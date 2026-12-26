@@ -11,8 +11,8 @@
 //! 装飾の表 [`super::ActorTextState::styles`] で引き直した [`crate::look::TextLook`] が観測点で、
 //! DirectWrite も GPU も要らない。
 
-use areka_sakura::contract::{ActorKey, CueCommand};
 use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand};
 
 use super::super::test_support::{cue, font, text};
 use super::super::{ActorTextState, TextItem, TextLayerState};

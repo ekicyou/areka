@@ -2,7 +2,7 @@ use super::test_support::{inline_positions, layout_guarded, zero_origin_region};
 use super::{CursorWarnGuard, FixedMetrics, LayoutEngine, WrapPlan};
 use crate::state::{CursorCoord, CursorUnit, TextItem};
 use crate::writing::WritingMode;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use log_capture_kit::count_levels;
 
 // ── 配線層の検証（`\_l` の行区切り・軸上書き・末尾蒸発） ──

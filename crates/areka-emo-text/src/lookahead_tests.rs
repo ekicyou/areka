@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use areka_emo_compose::{EmoWorld, fold_boxes};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TalkCue, TimePoint};
+use areka_sakura::contract::FONT_TAG_CARRIER;
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;

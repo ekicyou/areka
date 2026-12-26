@@ -29,11 +29,12 @@ use areka_emo_text::actor::{SurfaceKeyResolver, SurfaceRef, TextLayerRuntime};
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextLayerConfig};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimeSpan};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use wintf::ecs::{AlphaMaskResource, Arrangement, DPI, HitTest, OwnSurface, VisualDrawContent};
 
 /// シェルの面の native 原寸（サーフェス 1000 の絵）。

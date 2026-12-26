@@ -11,7 +11,7 @@ use crate::region::{ScaleContract, TextRegion};
 use crate::state::{TextLayerConfig, TextLayerState};
 use crate::surface::TextSurface;
 use crate::writing::WritingMode;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use dola::{TimePoint, TimeSpan};

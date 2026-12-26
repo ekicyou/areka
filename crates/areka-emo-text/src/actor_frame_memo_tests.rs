@@ -24,9 +24,10 @@
 //! `BreakMemo::runs` で見る: 見える字だけ増えるフレームは区切り直さず、項目が増えるか消すか切るかして
 //! 同じ数を書き直すと区切り直す。最後の 1 本は区切りの覚えの有無で読み戻しの画素が同じことを見る。
 
-use areka_sakura::contract::{APPEND_TAG_CARRIER, ActorKey, CueCommand, TalkCue};
+use areka_sakura::contract::APPEND_TAG_CARRIER;
 use bevy_ecs::prelude::World;
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 

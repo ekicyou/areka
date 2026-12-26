@@ -20,11 +20,11 @@ use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextLayerConfig};
 use areka_parsers::balloon::{BalloonModel, parse_str};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::ms;
 use support::{
     build_target_assets, cue, make_world_with_warp, present_at, read_container, render_frame,

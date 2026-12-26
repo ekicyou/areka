@@ -3,7 +3,7 @@
 //! 台本の読み手（`areka-parsers` の `sakura/decode.rs`）を通さず、読み手が出すのと同じ合図の列を
 //! 直接組む（`CueCommand::command_carrier("*", [])`）。
 
-use areka_sakura::contract::TalkCue;
+use dola::cue::TalkCue;
 
 use super::test_support::{applied, cue, items_of, spans, text};
 use super::*;

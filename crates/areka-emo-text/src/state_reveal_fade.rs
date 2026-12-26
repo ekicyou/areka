@@ -2,7 +2,8 @@
 
 use std::ops::Range;
 
-use areka_sakura::contract::{ActorKey, CueCommand, TimePoint, TimeSpan};
+use dola::cue::{ActorKey, CueCommand};
+use dola::{TimePoint, TimeSpan};
 
 use super::{RevealSchedule, TextLayerState};
 use crate::reveal_fade::{REVEAL_ARG, RevealMode, TEXT_COMMAND, fade_opacity, parse_reveal};

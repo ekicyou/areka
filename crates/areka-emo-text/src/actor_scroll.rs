@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use areka_emo_compose::BoxName;
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use tracing::{debug, trace};
 
 use crate::place::{PlaceKey, TextPlace};

@@ -22,7 +22,8 @@ use areka_emo_text::layout::{FixedMetrics, LayoutEngine, VisibleWindow, WrapPlan
 use areka_emo_text::region::{ImagePx, PhysicalPx, ScaleContract};
 use areka_emo_text::state::{TextItem, TextLayerState};
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimeSpan};
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 
 // ── テスト土台 ──────────────────────────────────────────────────────────────

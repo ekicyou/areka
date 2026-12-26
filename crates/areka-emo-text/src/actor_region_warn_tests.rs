@@ -43,9 +43,9 @@
 //! そして登録口の登録だけで完結する（描画資源は触らない——`present_frame` を呼ばない）。
 
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::cue::ActorKey;
 use log_capture_kit::CapturedEvent;
 
 use super::test_support::{

@@ -4,8 +4,8 @@
 //! COM を使わずに見る。箱の面を実際に作って提示する通しの 1 本だけが COM を使う（描画の中身の
 //! 確かめは `tests/box_attach_test.rs`）。箱の束はテストの中に持つ surfaces.txt の文面を畳んで作る（検体は読まない）。
 
-use areka_sakura::contract::{ActorKey, CueCommand};
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 

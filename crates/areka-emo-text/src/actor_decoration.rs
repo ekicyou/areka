@@ -18,7 +18,7 @@ use std::sync::Arc;
 use areka_emo_present::balloon_marker::MarkerImage;
 
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use tracing::{debug, error, warn};
 use wintf::ecs::GraphicsCore;
 

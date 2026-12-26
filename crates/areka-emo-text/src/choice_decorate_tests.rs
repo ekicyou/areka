@@ -543,7 +543,7 @@ fn vertical_big_glyph_column_band_is_40_and_overlap_is_fixed() {
     use crate::layout::{FixedMetrics, LayoutEngine, WrapPlan};
     use crate::look::{GlyphStyles, StyleTable, TextLook};
     use crate::state::TextItem;
-    use areka_sakura::contract::ActorKey;
+    use dola::cue::ActorKey;
     let default = TextLook {
         height: 20.0,
         ..TextLook::ukadoc_default()

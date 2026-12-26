@@ -4,10 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use areka_sakura::contract::{
-    APPEND_TAG_CARRIER, ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan,
-};
+use areka_sakura::contract::APPEND_TAG_CARRIER;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
+use dola::{TimePoint, TimeSpan};
 use tracing::Level;
 
 use super::parallel_tests::{

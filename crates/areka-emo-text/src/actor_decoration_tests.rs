@@ -10,8 +10,8 @@
 use areka_parsers::balloon::{
     BalloonCursor, BalloonModel, CursorColor, Font, FontColor, Origin, ValidRect,
 };
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::prelude::World;
+use dola::cue::ActorKey;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 use wintf::ecs::color::ComposeMode;

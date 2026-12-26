@@ -35,7 +35,7 @@
 
 use crate::region::TextRegion;
 use crate::state::{CursorCoord, CursorUnit};
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// `\_l` の軸（image 軸・X 正＝右・Y 正＝下）。

@@ -26,10 +26,11 @@ use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 use areka_emo_text::actor::{TextLayerRuntime, TextSlotBinding, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimeSpan};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use log_capture_kit::{ExpectField, capture, expect_one};
 use wintf::ecs::layout::{hit_test, hit_test_entity};
 use wintf::ecs::{

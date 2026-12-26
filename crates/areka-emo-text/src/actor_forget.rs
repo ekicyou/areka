@@ -1,7 +1,7 @@
 //! actor の子: 1 つの actor を忘れる口と、作成待ちの印を置く口。
 
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::debug;
 
 use super::{ActorRender, TextLayerRuntime};

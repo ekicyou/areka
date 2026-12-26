@@ -6,7 +6,7 @@ use super::{CursorWarnGuard, FixedMetrics, LayoutEngine, PositionedLine, WrapPla
 use crate::region::TextRegion;
 use crate::state::{CursorCoord, CursorUnit, TextItem};
 use crate::writing::WritingMode;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use log_capture_kit::capture;
 
 // ── 横書きの配線（範囲外記録の肯定側を含む） ──

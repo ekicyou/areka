@@ -10,7 +10,7 @@
 //! - 行送りの式が `TextLayerConfig::line_pitch` の 1 点だけを通ること（字面で固定する）
 
 use areka_sakura::cluster::clusters;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 use super::test_support::{IMAGE, model, rects};
 use super::{

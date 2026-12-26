@@ -3,7 +3,7 @@
 //! 受け口 [`EmoTextSink::emit_with`] は名前の形の `\b` だけ [`TextMsg::ProbedCue`] を積み、UI の取り出し
 //! （[`spawn_emo_text`]）は箱が見つからず空回しの写しでもないときだけ 1 回知らせる。実 channel・実 pump。
 
-use dola::TimeSpan;
+use dola::{TimePoint, TimeSpan};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -11,8 +11,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use areka_emo_compose::BoxName;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint};
-use dola::cue::{CueFinding, CueProbe, CueSink};
+use dola::cue::{ActorKey, CueCommand, CueFinding, CueProbe, CueSink, TalkCue};
 use log_capture_kit::count_levels;
 
 use super::test_support::{box_index, box_layout, cue, pump_until_idle};

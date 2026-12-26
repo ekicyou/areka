@@ -125,8 +125,9 @@ use areka_emo_text::viewbox_draw::DrawStats;
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::{BalloonModel, parse_str};
 use areka_parsers::charset::{DefaultEncoding, decode};
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimePoint, TimeSpan};
 use areka_sakura::duration::text_playback_duration;
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
+use dola::{TimePoint, TimeSpan};
 
 // `examples/` 直下に置くと Cargo が別のサンプルターゲットとして拾うため、サブディレクトリへ置いて
 // パス属性で接続する（そのディレクトリに `main.rs` は作らない——別ターゲットになる）。

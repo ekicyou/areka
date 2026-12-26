@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use tracing::{debug, warn};
 
 use crate::actor::SurfaceRef;

@@ -2,8 +2,8 @@
 //!
 //! 字は 50ms ごとに現れる。前の台詞「あいうえおか」は、3 字が見えた 110ms で中断して隠す。
 
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::TimeSpan;
 use dola::time::testing::ms;
 

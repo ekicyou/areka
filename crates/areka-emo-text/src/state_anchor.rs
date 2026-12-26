@@ -24,7 +24,7 @@
 
 use super::{ActorTextState, ChoiceSpan, SpanKind, TextLayerState};
 use crate::place::PlaceKey;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 impl ActorTextState {
     /// 今の文字の位置から始まる空の範囲を足し、「開いている」印を置く。

@@ -22,11 +22,13 @@ use areka_emo_text::actor::{ResolvedBalloonText, TextLayerRuntime, TextSlotBindi
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::parse_str;
 use areka_parsers::shell::parse;
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TalkCue, TimeSpan};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 use log_capture_kit::count_levels;
 use sample_ghost_kit::SampleRoot;

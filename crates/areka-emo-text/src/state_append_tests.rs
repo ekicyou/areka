@@ -4,7 +4,8 @@
 //! `actor_frame_memo_tests.rs` が見る。
 
 use areka_parsers::sakura::MARKER_COMMAND;
-use areka_sakura::contract::{APPEND_TAG_CARRIER, TalkCue};
+use areka_sakura::contract::APPEND_TAG_CARRIER;
+use dola::cue::TalkCue;
 use dola::time::testing::{at_ms, ms};
 use log_capture_kit::{CapturedEvent, capture};
 

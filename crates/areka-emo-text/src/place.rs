@@ -6,7 +6,7 @@
 //! （[`BoxName`](areka_emo_compose::BoxName)）で指す。
 
 pub use areka_emo_compose::TextPlace;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 /// スコープと文字の場所の組。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

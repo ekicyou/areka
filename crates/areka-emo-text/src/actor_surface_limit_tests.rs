@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_parsers::balloon::{BalloonModel, Font, FontColor, Origin, ValidRect};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::change_detection::DetectChangesMut;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use log_capture_kit::capture;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 
