@@ -9,8 +9,10 @@
   Builds the banner forms for fake screens and drops them without showing them, and starts the
   banner tool only with arguments that end it before any window. The hands-off wait runs on a fake
   clock, the desk status is read from sample texts, and the order of desk, banner and run is checked
-  with fake operations. Shows no window, sends no input, takes no desk. Prints one line per check,
-  ASCII only:
+  with fake operations. The pieces that touch the outside are checked with windowless pwsh children;
+  tools/real-run.ps1 itself is called only in ways it refuses before the desk and the banner. Shows
+  no window, sends no input, takes no desk. Writes only under target\real-run-selftest\<pid>\ and
+  removes it at the end. Prints one line per check, ASCII only:
     ok selftest <name>  /  FAIL selftest <name>: <reason>
 #>
 #Requires -Version 7
@@ -142,6 +144,34 @@ function Assert-RealRun([string]$Case, [hashtable]$Fake, [int]$Code, [string]$St
         Assert ($seen.Lines[$i] -clike $Lines[$i]) "${Case}: line '$($seen.Lines[$i])', wanted '$($Lines[$i])'"
     }
     $seen.Details
+}
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$work = Join-Path $repoRoot "target\real-run-selftest\$PID"
+
+# Calls the real tool. Every call must be refused before the desk and the banner: the commands do not
+# exist, and $DeskHome never names a folder with the desk app in it.
+function Assert-RunRefusal([string[]]$Arguments, [string]$Why, [string]$DeskHome = '', [string]$In = $PSScriptRoot) {
+    $homeBefore = $env:AREKA_IMPL_WATCH_HOME
+    Push-Location -LiteralPath $In
+    try {
+        $env:AREKA_IMPL_WATCH_HOME = $DeskHome
+        $r = Invoke-Utf8Child pwsh (@('-NoProfile', '-File', (Join-Path $PSScriptRoot 'real-run.ps1')) + $Arguments)
+    }
+    finally {
+        $env:AREKA_IMPL_WATCH_HOME = $homeBefore
+        Pop-Location
+    }
+    Assert ($r.Code -eq 90) "[$Arguments]: exit $($r.Code), wanted 90"
+    Assert ($r.Out -cmatch '\A[ -~]+\r?\n\z') "[$Arguments]: not one ASCII line: $($r.Out)"
+    Assert ($r.Out.TrimEnd() -clike "real-run: not started: $Why") "[$Arguments]: '$($r.Out.TrimEnd())', wanted '$Why'"
+    Assert ($r.ErrLines.Count -eq 0) "[$Arguments]: stderr $($r.ErrLines)"
+}
+
+# A windowless pwsh that runs $Script; the real wait reads its lines.
+function Assert-BannerWait([string]$Script, [scriptblock]$Body) {
+    $child = Start-LineProcess @('-NoProfile', '-Command', $Script)
+    try { & $Body $child } finally { Stop-LineProcess $child }
 }
 
 $screens = @(
@@ -359,6 +389,138 @@ $checks = [ordered]@{
         Assert-RealRun 'banner cannot be stopped' @{ stop = { throw 'stuck' } } 91 $all @($waiting, 'real-run: FAIL the banner was not stopped: stuck')
         Assert-RealRun 'banner cannot be stopped, run fails' @{ stop = { throw 'stuck' }; run = { 5 } } 5 $all @($waiting, 'real-run: FAIL the banner was not stopped: stuck')
     }
+    'banner line comes'       = {
+        Assert-BannerWait "'noise'; 'banner shown n=2'; 'banner red'; Start-Sleep 60" { param($child)
+            $got = Wait-ProcessLine $child 'banner shown' 60
+            Assert ($got -ceq '') "shown: '$got'"
+            $got = Wait-ProcessLine $child 'banner red' 60
+            Assert ($got -ceq '') "red: '$got'"
+            Assert (Test-LineProcess $child) 'the child is reported gone'
+            Stop-LineProcess $child
+            Assert (-not (Test-LineProcess $child)) 'the child is reported alive after the stop'
+        }
+    }
+    'banner ends without the line' = {
+        Assert-BannerWait "'noise'" { param($child)
+            $got = Wait-ProcessLine $child 'banner shown' 60
+            Assert ($got -clike '*process ended*') "'$got'"
+            $child.Process.WaitForExit()
+            Assert (-not (Test-LineProcess $child)) 'the child is reported alive'
+        }
+        $child = Start-LineProcess @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'real-run-banner.ps1'), '-ParentId', $noProcess)
+        try {
+            $got = Wait-ProcessLine $child 'banner shown' 60
+            Assert ($got -clike "error cannot open the parent process $noProcess*") "'$got'"
+        }
+        finally { Stop-LineProcess $child }
+    }
+    'banner line comes too late' = {
+        Assert-BannerWait "'ready'; 1..60 | ForEach-Object { Start-Sleep -Milliseconds 100; 'noise' }; 'banner shown n=1'; Start-Sleep 60" { param($child)
+            $got = Wait-ProcessLine $child 'ready' 60
+            Assert ($got -ceq '') "ready: '$got'"
+            $got = Wait-ProcessLine $child 'banner shown' 1
+            Assert ($got -clike '*no*1 s*') "'$got'"
+            # The read that was still open at the timeout must serve the next wait.
+            $got = Wait-ProcessLine $child 'banner shown' 60
+            Assert ($got -ceq '') "after a timeout: '$got'"
+            $got = Wait-ProcessLine $child 'banner red' 1
+            Assert ($got -clike '*no*1 s*') "silent child: '$got'"
+        }
+    }
+    'run gets its arguments'  = {
+        $words = @('-Quiet:x', '', 'a b', 'q"x', 'c:\tail dir\', '--', '--nocapture', "`u{5E2F}")
+        $null = New-Item -ItemType Directory -Force $work
+        $echo = Join-Path $work 'echo.ps1'
+        Set-Content -LiteralPath $echo ". '$PSScriptRoot\real-run.ps1'
+ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii @((Get-Location).Path, @(Get-RawArguments `$PSCommandPath))
+exit -1073741819"
+        $start = Join-Path $work 'start.ps1'
+        Set-Content -LiteralPath $start ". '$PSScriptRoot\real-run.ps1'
+`$run = Split-RunArguments @(Get-RawArguments `$PSCommandPath)
+`$run.Command[0] = Resolve-RunCommand `$run.Command[0]
+exit (Invoke-RunCommand `$run.Command)"
+        Push-Location -LiteralPath $work
+        try { $r = Invoke-Utf8Child pwsh (@('-NoProfile', '-File', $start, '--', 'pwsh', '-NoProfile', '-File', $echo) + $words) }
+        finally { Pop-Location }
+        Assert ($r.Code -eq -1073741819) "exit $($r.Code) $($r.Out) $($r.ErrLines)"
+        $got = $r.Out | ConvertFrom-Json
+        Assert ($got[0] -eq $work) "ran in $($got[0])"
+        Assert (($got[1] -join '|') -ceq ($words -join '|')) "arguments $($got[1] -join '|')"
+    }
+    'run command cannot start' = {
+        $null = New-Item -ItemType Directory -Force $work
+        $broken = Join-Path $work 'broken.exe'
+        Set-Content -LiteralPath $broken 'not a program'
+        $e = $null
+        try { $null = Invoke-RunCommand @($broken) } catch { $e = $_.Exception.GetBaseException() }
+        Assert ($e -is [System.ComponentModel.Win32Exception]) "no start error: $e"
+    }
+    'hands reader'            = {
+        $locked = $null
+        try { $seen = Read-Hands } catch { $locked = $_.Exception.GetBaseException().Message }
+        # A locked screen has no readable cursor; the reader must say so.
+        if ($null -ne $locked) { Assert ($locked -clike '*cursor*') $locked; return }
+        Assert ($seen.State -cmatch '\A-?\d+,-?\d+ [01]{254}\z') "state $($seen.State)"
+        Assert ($seen.ButtonDown -is [bool]) "button $($seen.ButtonDown)"
+    }
+    'one run per worktree'    = {
+        Assert ($runLockName -ceq "Local\areka-real-run-$((Split-Path -Leaf $repoRoot).ToLowerInvariant())") $runLockName
+        $name = "Local\areka-real-run-selftest-$PID"
+        # Open, not taken: the name must outlive the child for its lock to count as abandoned.
+        $open = [System.Threading.Mutex]::new($false, $name)
+        $child = Start-LineProcess @('-NoProfile', '-Command', ". '$PSScriptRoot\real-run.ps1'; `$lock = Enter-RunLock '$name'; `"taken `$(`$null -ne `$lock)`"; Start-Sleep 60")
+        try {
+            $got = Wait-ProcessLine $child 'taken True' 60
+            Assert ($got -ceq '') "child: '$got'"
+            Assert ($null -eq (Enter-RunLock $name)) 'taken twice'
+            Stop-LineProcess $child
+            $lock = Enter-RunLock $name
+            Assert ($null -ne $lock) 'the lock of a killed process was not taken'
+            $lock.ReleaseMutex()
+        }
+        finally { Stop-LineProcess $child; $open.Dispose() }
+    }
+    'desk names'              = {
+        $main = (Invoke-Utf8Child git @('-C', $repoRoot, 'worktree', 'list', '--porcelain')).Out -split '\r?\n' | Select-Object -First 1
+        Push-Location -LiteralPath $PSScriptRoot
+        try { $names = Get-DeskNames } finally { Pop-Location }
+        Assert ($names.Id -ceq (Split-Path -Leaf $repoRoot)) "id $($names.Id)"
+        Assert ("worktree $($names.Repo)" -ceq "worktree $(Split-Path -Leaf $main)") "repo $($names.Repo)"
+    }
+    'tool refuses bad arguments' = {
+        Assert-RunRefusal @() 'no -- *'
+        Assert-RunRefusal @('no-such-tool') 'no -- *'
+        Assert-RunRefusal @('--') 'no command after --'
+        Assert-RunRefusal @('-Quiet:x', '--', 'no-such-tool') 'unknown argument: -Quiet:x'
+        Assert-RunRefusal @('-Desk', '', '--', 'no-such-tool') '-Desk needs *'
+    }
+    'tool refuses a missing command' = {
+        Assert-RunRefusal @('--', 'no-such-tool', '--', '-Quiet:x', '', 'a "b"') 'command not found: no-such-tool*'
+        Assert-RunRefusal @('--', 'no-such-tool*') 'command not found: no-such-tool[*]*'
+        Assert-RunRefusal @('--', "no-`u{5E2F}") 'command not found: no-\u5E2F*'
+        Assert-RunRefusal @('--', (Join-Path $PSScriptRoot 'real-run.ps1')) 'command not found: *real-run.ps1*'
+        Assert-RunRefusal @('-Desk', 'x', '--', 'no-such-tool') 'command not found: no-such-tool*'
+    }
+    'tool refuses without a desk app' = {
+        Assert-RunRefusal @('-Desk', 'x', '--', 'pwsh') 'AREKA_IMPL_WATCH_HOME *'
+        Assert-RunRefusal @('-Desk', 'x', '--', 'pwsh') '*areka-impl-watch.exe*' $PSScriptRoot
+    }
+    'tool refuses bad desk names' = {
+        # An empty file stands in for the desk app: it can never start.
+        $fakeHome = Join-Path $work 'desk'
+        $badName = Join-Path $work 'bad name'
+        $null = New-Item -ItemType Directory -Force $fakeHome
+        $null = New-Item -ItemType File -Force (Join-Path $fakeHome 'areka-impl-watch.exe')
+        $r = Invoke-Utf8Child git @('init', '--quiet', $badName)
+        Assert ($r.Code -eq 0) "git init: $($r.ErrLines)"
+        Assert-RunRefusal @('-Desk', 'x', '--', 'pwsh') '*bad name*' $fakeHome $badName
+        $gitDirBefore = $env:GIT_DIR
+        try {
+            $env:GIT_DIR = Join-Path $work 'nowhere'
+            Assert-RunRefusal @('-Desk', 'x', '--', 'pwsh') 'git rev-parse *' $fakeHome
+        }
+        finally { $env:GIT_DIR = $gitDirBefore }
+    }
     'failure line is ASCII'   = {
         $line = Get-CheckLine 'x' { throw "boom `u{5E2F}" }
         Assert ($line -ceq 'FAIL selftest x: boom \u5E2F') $line
@@ -373,5 +535,8 @@ try {
         $line
     }
 }
-finally { foreach ($f in $forms) { $f.Dispose() } }
+finally {
+    foreach ($f in $forms) { $f.Dispose() }
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+}
 exit ([int]($failed -gt 0))
