@@ -1,7 +1,10 @@
 //! 段の表の行の数・重なり・引き方のテスト。
 
 use super::*;
-use areka_parsers::sakura::parse_noted;
+use crate::consumer_ledger::test_support::ledger_keys;
+use crate::consumer_ledger::{CommandConsumer, ConsumerLedger};
+use areka_parsers::sakura::{is_reserved_command_name, parse_noted};
+use areka_sylphya::keytable::{ByName, Home, KEY_TABLE};
 use std::collections::BTreeMap;
 
 /// 台本の先頭の命令の段。
@@ -265,5 +268,78 @@ fn the_document_table_matches_the_rows() {
     assert!(
         document_only.is_empty() && code_only.is_empty(),
         "only in doc/impact-tiers.md: {document_only:#?}\nonly in IMPACT_ROWS: {code_only:#?}"
+    );
+}
+
+/// 受け手の表の 1 組に名前と第 1 引数が合う行のうち、いちばん高い段。第 2 引数の条件は見ない。
+fn ledger_impact(name: &str, selector: Option<&str>) -> Option<Impact> {
+    IMPACT_ROWS
+        .iter()
+        .filter(|row| match row.form {
+            TagForm::Command {
+                name: row_name,
+                first,
+                ..
+            } => row_name == name && (selector.is_none() || first.is_none() || first == selector),
+            TagForm::Tag(spelling) => name.strip_prefix('\\') == Some(spelling),
+            TagForm::Variable | TagForm::Text => false,
+        })
+        .map(|row| row.impact)
+        .max()
+}
+
+#[test]
+fn every_command_with_a_consumer_has_a_row() {
+    let keys = ledger_keys(&ConsumerLedger::canonical());
+    assert!(!keys.is_empty());
+    let missing: Vec<_> = keys
+        .iter()
+        .filter(|(name, selector)| {
+            !is_reserved_command_name(name) && ledger_impact(name, selector.as_deref()).is_none()
+        })
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "受け手が在るのに段の表に行が無い (名前, 第 1 引数): {missing:?}"
+    );
+}
+
+#[test]
+fn no_name_a_script_can_write_is_kept_in_a_file() {
+    assert!(KEY_TABLE.iter().any(|row| row.home == Some(Home::File)));
+    assert!(KEY_TABLE.iter().any(|row| row.by_name == ByName::Writable));
+    let kept: Vec<_> = KEY_TABLE
+        .iter()
+        .filter(|row| row.by_name == ByName::Writable && row.home == Some(Home::File))
+        .map(|row| row.matches)
+        .collect();
+    assert!(
+        kept.is_empty(),
+        "台本から書けてファイルに残る名前は、set,property の段を決め直す: {kept:?}"
+    );
+}
+
+#[test]
+fn medium_and_high_commands_go_only_to_sinks_that_record() {
+    use CommandConsumer::{InstallSink, ReadmeSink, UpdateSink};
+    let ledger = ConsumerLedger::canonical();
+    let raised: Vec<_> = ledger_keys(&ledger)
+        .into_iter()
+        .filter(|(name, selector)| {
+            ledger_impact(name, selector.as_deref()).is_some_and(|impact| impact > Impact::Low)
+        })
+        .map(|(name, selector)| {
+            let consumer = ledger.consumer_of(&name, selector.as_deref());
+            (name, selector, consumer)
+        })
+        .collect();
+    assert!(!raised.is_empty());
+    let unrecorded: Vec<_> = raised
+        .iter()
+        .filter(|(.., consumer)| !matches!(consumer, Some(ReadmeSink | InstallSink | UpdateSink)))
+        .collect();
+    assert!(
+        unrecorded.is_empty(),
+        "段が中か高なのに、記録を残さない受け口が担当する: {unrecorded:?}"
     );
 }
