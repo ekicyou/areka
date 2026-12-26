@@ -197,3 +197,46 @@ WinUI の層には手を入れず、`windows-reactor` の工夫で直らなけ�
 3. 選択欄を包む部品の `on_pointer_entered` で `SetCursor(矢印)` を呼ぶ。スレッドに残った形が原因なら、一覧が開く前に矢印に変えられる。
 
 3 の見立て（スレッドの初めの形が見えている）が当たっていれば、2 か 3 が効く。
+
+## 10. 設計の段の調べと決め（2026-12-26）
+
+今ある窓に足すだけなので、軽い調べ（design-discovery-light）で済ませた。使ったスキルは `japanese-writing` だけである。areka は起動していない。
+
+### 確認したこと
+
+- **スレッド**: reactor のスレッドは 1 つで、`foundation.rs:114` の `spawn_actor("reactor", …)` が起こす。その上で上流の `Application::Start` が回る（上流の `src/native/app/mod.rs` の `run`）。`run_window` の処理も `on_pointer_entered` の呼び出しも、このスレッドで走る。
+- **イベントの届き方**: 閉包で渡すと待ち行列に入り、後から呼ばれる。`RoutedCallback` で渡すと、イベントの中ですぐ呼ばれ、戻り値が「処理済み」になる（上流の `src/declaration.rs` の `PointerCallback`、`src/native/winui/events.rs` の `dispatch_pointer`）。
+- **`pointer_cursor`**: `Border` にだけ在り、`InputSystemCursor` を作って `SetProtectedCursor` を呼ぶ（上流の `src/native/generated.rs:4502` の前後）。
+- **先例**: スライダーは `Border` で包み、`on_pointer_released` などを受けている（`window/settings.rs`）。`whole_window` は `RoutedCallback` を使う（`window/mod.rs`）。
+- **`PointerEntered`**: 親に付けた処理は、マウスが親の当たりの範囲に入った時に呼ばれる。子から親へ上がるのは珍しい場合だけである（[UIElement.PointerEntered](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointerentered)）。
+- **`SetCursor`**: 空の値を渡すとカーソルが消える。カーソルが自分の窓の中に在る時だけ呼ぶように、と書いてある（[SetCursor](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setcursor)）。ほかの窓の上に在る時に呼んだ結果は書いていない。
+- **束縛**: `LoadCursorW`・`SetCursor`・`IDC_ARROW` は `wintf.txt` に在り、短い名で書ける。`IDC_ARROW` は `PCSTR` で作られるので、`PCWSTR` へ読み替える（`crates/wintf/src/ecs/cursor/image.rs:94`）。`areka-reactor` の束縛は使っていない名前を許さないので、候補 2・3 を採らないなら指示書からも消す。
+- **道具**: 前の道具の部品 `reactor-compact-text-lib.ps1` と、帯の 2 つのファイルが `.kiro/specs/real-run-parts/samples/` に在る。カーソルを続けて読む部分と、一覧を開く筋書きは残っていない。
+
+### 推測のまま残ること
+
+- 一覧の窓が reactor のスレッドの窓であること（2 の `Popup.cpp` の読みから）と、残っているのがそのスレッドの形であること（3 の見立て）。候補 2 と 3 の効き目はこれに懸かる。
+- 選択欄の上に在るとき、包みの `PointerEntered` が押すより前に来ること。
+
+どちらも特定はせず、候補の測りの結果で採否を決める。
+
+### 決め
+
+| 決め | 理由 | 採らなかった案 |
+|---|---|---|
+| 軽い順に試し、最初に通った候補で止める | 小さい見た目の不具合なので、測りも直しも小さくする | 3 つとも測って比べる |
+| 選択欄を直に包む関数を `window/mod.rs` に 1 つ置く | 3 か所で同じ形になる。包みの中の寸法の指定を変えない | `rows.rs` の行の `Border` に付ける（選択欄のほかの部品の上でも働き、要件 2.4 に合わない）、新しいファイル（関数 1〜2 個のためには要らない） |
+| 試しのコードは環境変数で候補を選ぶ | ビルドが 1 回で済み、同じ実行ファイルで「工夫なし」とも比べられる | 候補ごとにビルドする |
+| 測りの道具は `target/` に置く 1 回きりの物にする | 採否が決まれば使わない。測り方は記録に残る | `reactor_real_run` に足す、`tools/` に足す |
+| 採る前に「工夫なし」で症状が出ることを確かめる | その時の机の状態で症状が出ていなければ、10 回の 0 は効いた証拠にならない | 初めの測りだけに頼る |
+
+### まとめ直し（synthesis）
+
+- 一般化: 3 つの選択欄は同じ問題なので、1 つの関数で足りる。
+- 在る物を使う: 上流の `Border` と `RoutedCallback`、Win32 の `SetCursor`、前の走りの道具の部品と帯。
+- 省いた物: 新しいモジュール、候補の組み合わせ、右クリックメニューの測り、`tools/` の道具。
+
+### 危険
+
+- `GetCursorInfo` の答えと見た目が食い違う報告がある（6）。前の測りでは、この PC で待ちの形を読めた。要件は読んだ値で採否を決めるので、設計もそれに従う。
+- 症状が出ない日がありうる。元のコードで 3 回立てても出なければ、候補を試さずに開発者へ伝える。
