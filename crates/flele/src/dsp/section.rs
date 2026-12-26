@@ -2,14 +2,6 @@
 //!
 //! 段は Andrew Simper の状態変数フィルタ（SVF）。計算は音声のスレッドで動くので、確保も panic もしない。
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "使い手の音の加工を、元の voice にまだ挿していない"
-    )
-)]
-
 #[cfg(test)]
 #[path = "section_tests.rs"]
 mod tests;

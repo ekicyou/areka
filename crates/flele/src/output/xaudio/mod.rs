@@ -21,8 +21,8 @@ use windows_core::{Error, HRESULT, Interface, PCWSTR, Result};
 use self::callback::EngineCallback;
 use self::voice::SourceVoice;
 use super::{
-    Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, OutputFormat, VoiceId,
-    VoiceSpec,
+    EffectKind, Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, OutputFormat,
+    VoiceId, VoiceSpec,
 };
 use crate::bindings::{
     AudioCategory_GameEffects, COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, E_INVALIDARG,
@@ -129,6 +129,8 @@ struct XaOutput {
     events: OutputEventSender,
     /// `commit` を待つ操作に付ける番号。
     operation_set: u32,
+    /// 音の加工に渡す、出力の周波数。加工を 1 度でも用意できなければ `None` にし、この出力の間は加工なしで作る。
+    effect_rate: Option<f32>,
     voices: BTreeMap<VoiceId, SourceVoice>,
     /// `Bus` の順。
     buses: [MixVoice<IXAudio2SubmixVoice>; 4],
@@ -222,6 +224,7 @@ impl XaOutput {
             clock,
             events,
             operation_set: 1,
+            effect_rate: Some(details.InputSampleRate as f32),
             voices: BTreeMap::new(),
             buses,
             master,
@@ -249,6 +252,16 @@ impl XaOutput {
             operation,
         });
     }
+
+    /// 音の加工に失敗し、それを省いて続けることを、エンジンへ知らせる。
+    fn omit_sound_effect(&self, error: &Error) {
+        let hresult = error.code();
+        tracing::debug!(?hresult, %error, "[output] failed to apply the effects of a voice");
+        (self.events)(OutputEvent::EffectOmitted {
+            effect: EffectKind::Sound,
+            code: hresult.0,
+        });
+    }
 }
 
 /// 次の操作の組の番号。0 は「すぐに効かせる」、`u32::MAX` は使えない番号なので飛ばす。
@@ -264,10 +277,23 @@ impl Output for XaOutput {
     fn create_voice(&mut self, spec: &VoiceSpec) -> Result<VoiceId> {
         let id = VoiceId::next();
         let bus = &self.buses[spec.bus as usize].0;
-        let events = Arc::clone(&self.events);
-        // SAFETY: `bus` は `engine` が作り、`XaOutput` を手放すまで壊さない。voice は `voices` に入り、
-        // 欄の順でどちらよりも先に壊れる。
-        let voice = unsafe { SourceVoice::new(&self.engine, bus, id, spec, self.clock, events) }?;
+        let create = |effect_rate| {
+            let events = Arc::clone(&self.events);
+            // SAFETY: `bus` は `engine` が作り、`XaOutput` を手放すまで壊さない。voice は `voices` に入り、
+            // 欄の順でどちらよりも先に壊れる。
+            unsafe {
+                SourceVoice::new(&self.engine, bus, id, spec, self.clock, events, effect_rate)
+            }
+        };
+        let voice = match create(self.effect_rate) {
+            Err(error) if self.effect_rate.is_some() => {
+                let voice = create(None)?;
+                self.effect_rate = None;
+                self.omit_sound_effect(&error);
+                voice
+            }
+            created => created?,
+        };
         self.voices.insert(id, voice);
         Ok(id)
     }
@@ -322,11 +348,16 @@ impl Output for XaOutput {
         }
     }
 
-    // 加工の操作は、voice とマスターに加工を挿すまで何もしない。
-    fn set_voice_effects(&mut self, _voice: VoiceId, _effects: &VoiceEffects) {}
+    fn set_voice_effects(&mut self, voice: VoiceId, effects: &VoiceEffects) {
+        if let Some(voice) = self.voices.get_mut(&voice)
+            && let Err(error) = voice.set_effects(effects, self.operation_set)
+        {
+            self.omit_sound_effect(&error);
+        }
+    }
 
-    fn loudness(&self, _voice: VoiceId) -> Option<Loudness> {
-        None
+    fn loudness(&self, voice: VoiceId) -> Option<Loudness> {
+        self.voices.get(&voice)?.loudness()
     }
 
     fn destroy_voice(&mut self, voice: VoiceId) {
@@ -343,6 +374,7 @@ impl Output for XaOutput {
         self.report(result, "set the gain of the master");
     }
 
+    // 響きとリミッターの操作は、それを挿すまで何もしない。
     fn set_bus_reverb(&mut self, _bus: Bus, _preset: Option<ReverbPreset>) -> Result<()> {
         Ok(())
     }
@@ -372,7 +404,10 @@ impl Output for XaOutput {
         unsafe { self.engine.StartEngine() }.ok()
     }
 
-    fn advance(&mut self, _now: i64, _events: &mut Vec<OutputEvent>) {}
+    fn advance(&mut self, _now: i64, events: &mut Vec<OutputEvent>) {
+        let reset = self.voices.iter().filter(|(_, voice)| voice.take_reset());
+        events.extend(reset.map(|(&id, _)| OutputEvent::EffectReset { voice: Some(id) }));
+    }
 
     fn next_deadline(&self) -> Option<i64> {
         None

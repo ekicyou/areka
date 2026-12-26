@@ -1,19 +1,30 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::offset_of;
+use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, Weak};
+use std::time::{Duration, Instant};
 
 use windows_core::{HRESULT, Interface};
 
+use super::super::effect::REFUSED as REFUSE_EFFECTS;
+use super::super::effect::tests::{format, lock, process};
+use super::super::tests::{events, has_device};
+use super::super::xapo::IXAPO;
+use super::super::{XaFactory, XaOutput};
 use super::*;
 use crate::bindings::{IXAudio2_Vtbl, IXAudio2SourceVoice_Vtbl};
 use crate::bindings_uncalled::IXAudio2VoiceCallback;
-use crate::output::OutputEvent;
+use crate::dsp::Processor;
+use crate::effects::Muffle;
+use crate::output::{EffectKind, Output, OutputEvent};
 use crate::types::Bus;
 
 const SLOTS: usize = size_of::<IXAudio2SourceVoice_Vtbl>() / size_of::<usize>();
 const REFUSED: HRESULT = HRESULT(-7);
 const NOW: i64 = 12_345;
+/// `spec` のファイルの周波数と違う、出力の周波数。
+const OUTPUT_RATE: f32 = 48_000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Call {
@@ -27,10 +38,13 @@ enum Call {
         align: u16,
         bits: u16,
         sends: Vec<*mut c_void>,
+        /// 挿した加工の、出口のチャンネル数。
+        effects: Vec<u32>,
     },
     Gain(f32, u32),
     Matrix(*mut c_void, u32, u32, Vec<f32>, u32),
     Ratio(f32, u32),
+    Effects(u32, Vec<u8>, u32),
     Start(u32, u32),
     Stop(u32, u32),
     Submit {
@@ -54,6 +68,7 @@ struct Fake {
     calls: RefCell<Vec<Call>>,
     refuse: Cell<&'static str>,
     callback: Cell<*mut c_void>,
+    effect: RefCell<Option<IUnknown>>,
     blocks: RefCell<Vec<Weak<Block>>>,
     /// 列に残ったブロックの数と、鳴らし終えたフレームの数。
     state: Cell<(u32, u64)>,
@@ -67,12 +82,21 @@ impl Fake {
         spec: &VoiceSpec,
         events: OutputEventSender,
     ) -> windows_core::Result<SourceVoice> {
+        self.create_at(spec, events, Some(OUTPUT_RATE))
+    }
+
+    fn create_at(
+        &self,
+        spec: &VoiceSpec,
+        events: OutputEventSender,
+        effect_rate: Option<f32>,
+    ) -> windows_core::Result<SourceVoice> {
         let raw = self.raw();
         let bus = bus();
         // SAFETY: `raw` は、使う関数の全部を表に持つ `Fake` を指し、`Fake` は voice より後に壊れる。`bus` は番地を比べるだけで、読まれない。
         unsafe {
             let engine = IXAudio2::from_raw_borrowed(&raw).unwrap();
-            SourceVoice::new(engine, &bus, VoiceId(3), spec, || NOW, events)
+            SourceVoice::new(engine, &bus, VoiceId(3), spec, || NOW, events, effect_rate)
         }
     }
 
@@ -154,6 +178,10 @@ fn fake() -> (Box<Fake>, OutputEventSender, Arc<Mutex<Vec<OutputEvent>>>) {
             offset_of!(IXAudio2SourceVoice_Vtbl, SetFrequencyRatio),
             set_frequency_ratio as *const (),
         ),
+        (
+            offset_of!(IXAudio2SourceVoice_Vtbl, base__.SetEffectParameters),
+            set_effect_parameters as *const (),
+        ),
     ] {
         table[offset / size_of::<usize>()] = function;
     }
@@ -165,6 +193,7 @@ fn fake() -> (Box<Fake>, OutputEventSender, Arc<Mutex<Vec<OutputEvent>>>) {
         calls: RefCell::default(),
         refuse: Cell::new(""),
         callback: Cell::new(std::ptr::null_mut()),
+        effect: RefCell::default(),
         blocks: RefCell::default(),
         state: Cell::default(),
         events: Arc::downgrade(&events),
@@ -199,7 +228,7 @@ unsafe extern "system" fn create_source_voice(
     max_ratio: f32,
     callback: *mut c_void,
     sends: *const XAUDIO2_VOICE_SENDS,
-    _effects: *const c_void,
+    effects: *const XAUDIO2_EFFECT_CHAIN,
 ) -> HRESULT {
     // SAFETY: 上のとおり。
     let (fake, format, sends) = unsafe {
@@ -214,6 +243,18 @@ unsafe extern "system" fn create_source_voice(
         (&*this.cast::<Fake>(), *format, sends)
     };
     fake.callback.set(callback);
+    // SAFETY: 上のとおり。加工なしなら null。
+    let effects = unsafe { effects.as_ref() }.map_or(Vec::new(), |chain| {
+        (0..chain.EffectCount as usize)
+            .map(|index| {
+                // SAFETY: 上のとおり。
+                let descriptor = unsafe { chain.pEffectDescriptors.add(index).read() };
+                let effect = descriptor.pEffect;
+                fake.effect.replace((*effect).clone());
+                descriptor.OutputChannels
+            })
+            .collect()
+    });
     let result = fake.call(
         "create",
         Call::Create {
@@ -226,6 +267,7 @@ unsafe extern "system" fn create_source_voice(
             align: format.nBlockAlign,
             bits: format.wBitsPerSample,
             sends,
+            effects,
         },
     );
     if result.is_ok() {
@@ -318,6 +360,21 @@ unsafe extern "system" fn set_frequency_ratio(this: *mut c_void, ratio: f32, set
     unsafe { &*this.cast::<Fake>() }.call("ratio", Call::Ratio(ratio, set))
 }
 
+unsafe extern "system" fn set_effect_parameters(
+    this: *mut c_void,
+    index: u32,
+    parameters: *const c_void,
+    bytes: u32,
+    set: u32,
+) -> HRESULT {
+    // SAFETY: 上のとおり。
+    let (fake, parameters) = unsafe {
+        let parameters = std::slice::from_raw_parts(parameters.cast::<u8>(), bytes as usize);
+        (&*this.cast::<Fake>(), parameters.to_vec())
+    };
+    fake.call("effects", Call::Effects(index, parameters, set))
+}
+
 #[test]
 fn a_voice_is_created_with_the_full_ratio_range_and_the_given_values() {
     let (fake, events, received) = fake();
@@ -336,6 +393,7 @@ fn a_voice_is_created_with_the_full_ratio_range_and_the_given_values() {
                 align: 8,
                 bits: 32,
                 sends: vec![bus().as_raw()],
+                effects: vec![2],
             },
             Call::Gain(0.5, 0),
             Call::Matrix(std::ptr::null_mut(), 2, 3, spec.matrix.clone(), 0),
@@ -500,4 +558,268 @@ fn the_played_count_never_goes_back_and_ends_at_all_the_submitted_frames() {
     assert_eq!(played(&voice, 1, 0), 90);
     assert_eq!(played(&voice, 0, 0), 110);
     assert_eq!(played(&voice, 0, 0), 110);
+}
+
+fn effects() -> VoiceEffects {
+    VoiceEffects {
+        equalizer: vec![6.0, -3.0, 0.0, 9.0, -12.0],
+        preamp: 3.0,
+        muffle: Some(Muffle::LowPass { cutoff: 2_000.0 }),
+        distance: 3.0,
+        metered: true,
+    }
+}
+
+/// 出力の周波数で求めた値。
+fn chain_params(effects: &VoiceEffects) -> ChainParams {
+    ChainParams::new(
+        effects,
+        &solve(&effects.equalizer, OUTPUT_RATE),
+        OUTPUT_RATE,
+    )
+}
+
+fn bytes(params: &ChainParams) -> Vec<u8> {
+    // SAFETY: `ChainParams` は `f32` と `u32` だけの並びで、詰め物が無い。
+    unsafe {
+        std::slice::from_raw_parts((&raw const *params).cast(), size_of::<ChainParams>()).to_vec()
+    }
+}
+
+#[test]
+fn the_given_effects_work_from_the_first_sample_at_the_rate_of_the_output() {
+    let (fake, events, _) = fake();
+    let spec = VoiceSpec {
+        effects: effects(),
+        ..spec()
+    };
+    let voice = fake.create(&spec, events).unwrap();
+    let mut samples: Vec<f32> = (0..960).map(|i| (i * i % 97) as f32 / 97.0 - 0.5).collect();
+    let mut expected = samples.clone();
+    let mut chain = SoundChain::new(&chain_params(&effects()));
+    chain.prepare(OUTPUT_RATE as u32, 2);
+    let level = chain.process(&mut expected).unwrap();
+
+    let xapo: IXAPO = fake.effect.take().unwrap().cast().unwrap();
+    lock(&xapo, &format(2, 32), 480).unwrap();
+    process(&xapo, &mut samples, 2, 1, true);
+    assert_eq!(samples, expected);
+    let measured = Loudness {
+        value: level,
+        time: NOW,
+    };
+    assert_eq!(voice.loudness(), Some(measured));
+}
+
+#[test]
+fn a_voice_without_a_rate_has_no_effect_and_ignores_effects() {
+    let (fake, events, _) = fake();
+    let mut voice = fake.create_at(&spec(), events, None).unwrap();
+    let calls = fake.take_calls();
+    assert!(matches!(&calls[0], Call::Create { effects, .. } if effects.is_empty()));
+    voice.set_effects(&effects(), 3).unwrap();
+    assert_eq!(fake.take_calls(), []);
+    assert_eq!(voice.loudness(), None);
+    assert!(!voice.take_reset());
+}
+
+#[test]
+fn new_effects_carry_the_operation_set_and_solve_only_a_changed_equalizer() {
+    let (fake, events, _) = fake();
+    let mut voice = fake.create(&spec(), events).unwrap();
+    fake.take_calls();
+    assert_eq!(voice.loudness(), None);
+    let mut given = effects();
+    voice.set_effects(&given, 6).unwrap();
+    let sent = |effects: &VoiceEffects, set| Call::Effects(0, bytes(&chain_params(effects)), set);
+    assert_eq!(fake.take_calls(), [sent(&given, 6)]);
+    assert!(voice.loudness().is_some());
+
+    let solved = |voice: &SourceVoice| voice.effect.as_ref().unwrap().sections.as_ptr();
+    let before = solved(&voice);
+    given.distance = 5.0;
+    given.metered = false;
+    voice.set_effects(&given, 7).unwrap();
+    assert_eq!(solved(&voice), before);
+    assert_eq!(fake.take_calls(), [sent(&given, 7)]);
+    assert_eq!(voice.loudness(), None);
+
+    given.equalizer[1] = 4.0;
+    voice.set_effects(&given, 8).unwrap();
+    assert_ne!(solved(&voice), before);
+    assert_eq!(fake.take_calls(), [sent(&given, 8)]);
+}
+
+#[test]
+fn refused_effects_leave_the_metering_as_it_was() {
+    let (fake, events, _) = fake();
+    let mut voice = fake.create(&spec(), events).unwrap();
+    fake.refuse.set("effects");
+    let refused = voice.set_effects(&effects(), 1);
+    assert_eq!(refused.unwrap_err().code(), REFUSED);
+    assert_eq!(voice.loudness(), None);
+}
+
+/// マスターの音量を 0 にした、本物の出力。デバイスの無い機械では `None`。
+fn silent_output() -> Option<(XaOutput, Receiver<OutputEvent>)> {
+    let (sender, received) = events();
+    let assembled = XaFactory::new(crate::now).assemble(sender);
+    if !has_device(&assembled) {
+        return None;
+    }
+    let mut output = assembled.unwrap();
+    output.set_master_gain(0.0);
+    output.commit();
+    Some((output, received))
+}
+
+fn real_spec(output: &XaOutput, effects: VoiceEffects) -> VoiceSpec {
+    let channels = usize::from(output.format().channels.count);
+    VoiceSpec {
+        matrix: vec![0.5; 2 * channels],
+        ratio: 1.0,
+        effects,
+        ..spec()
+    }
+}
+
+/// 全部のサンプルが `value` の、0.5 秒のブロック。
+fn level(seq: u64, value: f32) -> Arc<Block> {
+    Arc::new(Block {
+        seq,
+        frames: 22_050,
+        start_frame: 0,
+        last: false,
+        wraps: false,
+        pcm: vec![value; 44_100].into(),
+    })
+}
+
+fn wait_until(mut reached: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !reached() {
+        assert!(Instant::now() < deadline, "timed out");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn omissions(received: &Receiver<OutputEvent>) -> Vec<OutputEvent> {
+    let played = |event: &OutputEvent| matches!(event, OutputEvent::BlockEnded { .. });
+    received.try_iter().filter(|event| !played(event)).collect()
+}
+
+#[test]
+fn a_real_voice_plays_with_its_effects_and_releases_them_when_destroyed() {
+    let Some((mut output, received)) = silent_output() else {
+        return;
+    };
+    let amplified = |preamp| VoiceEffects {
+        preamp,
+        metered: true,
+        ..VoiceEffects::default()
+    };
+    let spec = real_spec(&output, amplified(20.0));
+    let voice = output.create_voice(&spec).unwrap();
+    for seq in 0..8 {
+        output.submit(voice, level(seq, 0.05), 0).unwrap();
+    }
+    output.start(voice).unwrap();
+    let near = |output: &XaOutput, wanted: f32| {
+        (output.loudness(voice).unwrap().value - wanted).abs() < 0.5
+    };
+    wait_until(|| near(&output, 50.0));
+
+    output.set_voice_effects(voice, &amplified(0.0));
+    let sent = crate::now();
+    wait_until(|| output.loudness(voice).unwrap().time > sent + 500_000);
+    assert!(near(&output, 50.0));
+    output.commit();
+    wait_until(|| near(&output, 5.0));
+
+    // 使えない番号の組なので、XAudio2 が断る。
+    let operation_set = std::mem::replace(&mut output.operation_set, u32::MAX);
+    output.set_voice_effects(voice, &amplified(20.0));
+    output.operation_set = operation_set;
+    let refused = omissions(&received);
+    assert!(matches!(
+        refused[..],
+        [OutputEvent::EffectOmitted { effect: EffectKind::Sound, code }] if code < 0
+    ));
+    let sent = crate::now();
+    wait_until(|| output.loudness(voice).unwrap().time > sent + 500_000);
+    assert!(near(&output, 5.0));
+
+    let abnormal = Arc::clone(&output.voices[&voice].effect.as_ref().unwrap().abnormal);
+    assert_eq!(Arc::strong_count(&abnormal), 3);
+    output.destroy_voice(voice);
+    assert_eq!(Arc::strong_count(&abnormal), 1);
+    assert_eq!(output.loudness(voice), None);
+    assert_eq!(omissions(&received), []);
+}
+
+#[test]
+fn a_real_voice_reports_that_its_effects_were_reset() {
+    let Some((mut output, received)) = silent_output() else {
+        return;
+    };
+    let spec = real_spec(&output, VoiceEffects::default());
+    let [broken, sound] = [f32::NAN, 0.05].map(|value| {
+        let voice = output.create_voice(&spec).unwrap();
+        output.submit(voice, level(0, value), 0).unwrap();
+        output.start(voice).unwrap();
+        voice
+    });
+    let mut events = Vec::new();
+    wait_until(|| {
+        output.advance(0, &mut events);
+        !events.is_empty()
+    });
+    let reset = OutputEvent::EffectReset {
+        voice: Some(broken),
+    };
+    assert_eq!(events, [reset]);
+    output.submit(broken, level(1, 0.05), 0).unwrap();
+    wait_until(|| output.frames_played(broken) > 30_000);
+    output.advance(0, &mut Vec::new());
+    events.clear();
+    output.advance(0, &mut events);
+    assert_eq!(events, []);
+    assert!(output.frames_played(sound) > 0);
+    assert_eq!(omissions(&received), []);
+}
+
+#[test]
+fn a_real_output_that_cannot_make_effects_plays_without_them() {
+    let Some((mut output, received)) = silent_output() else {
+        return;
+    };
+    let good = real_spec(&output, effects());
+    let bad = VoiceSpec {
+        sample_rate: 1,
+        ..good.clone()
+    };
+    // 加工のせいでない失敗では、加工をあきらめない。
+    assert!(output.create_voice(&bad).is_err());
+    let voice = output.create_voice(&good).unwrap();
+    assert!(output.loudness(voice).is_some());
+    assert_eq!(omissions(&received), []);
+
+    REFUSE_EFFECTS.set(true);
+    let first = output.create_voice(&good);
+    REFUSE_EFFECTS.set(false);
+    let omitted = omissions(&received);
+    assert!(matches!(
+        omitted[..],
+        [OutputEvent::EffectOmitted { effect: EffectKind::Sound, code }] if code < 0
+    ));
+    for voice in [first, output.create_voice(&good)] {
+        let voice = voice.unwrap();
+        output.submit(voice, level(0, 0.05), 0).unwrap();
+        output.start(voice).unwrap();
+        output.set_voice_effects(voice, &effects());
+        output.commit();
+        assert_eq!(output.loudness(voice), None);
+        wait_until(|| output.frames_played(voice) > 2_000);
+    }
+    assert_eq!(omissions(&received), []);
 }

@@ -88,7 +88,7 @@ fn params() -> Params {
     std::array::from_fn(|index| index as u32 * 0x0101_0101)
 }
 
-fn format(channels: u16, bits: u16) -> WAVEFORMATEX {
+pub(in super::super) fn format(channels: u16, bits: u16) -> WAVEFORMATEX {
     let align = channels * bits / 8;
     WAVEFORMATEX {
         wFormatTag: WAVE_FORMAT_IEEE_FLOAT as u16,
@@ -101,7 +101,7 @@ fn format(channels: u16, bits: u16) -> WAVEFORMATEX {
     }
 }
 
-fn lock(xapo: &IXAPO, format: &WAVEFORMATEX, frames: u32) -> HRESULT {
+pub(in super::super) fn lock(xapo: &IXAPO, format: &WAVEFORMATEX, frames: u32) -> HRESULT {
     let parameters = XAPO_LOCKFORPROCESS_PARAMETERS {
         pFormat: format,
         MaxFrameCount: frames,
@@ -111,7 +111,7 @@ fn lock(xapo: &IXAPO, format: &WAVEFORMATEX, frames: u32) -> HRESULT {
 }
 
 /// `samples` を上書きで処理させ、出口の印とフレーム数を返す。
-fn process(
+pub(in super::super) fn process(
     xapo: &IXAPO,
     samples: &mut [f32],
     channels: u32,

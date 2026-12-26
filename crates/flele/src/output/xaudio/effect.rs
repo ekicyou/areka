@@ -3,14 +3,9 @@
 //! `Process`・`SetParameters`・`Reset` は XAudio2 の音声のスレッドで動くので、確保・ロック・待ち・記録をしない。
 //! 中身が panic しても XAudio2 へは巻き戻らない（`extern "system"` の境でプロセスが止まる）。
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "元の voice とマスターに挿すまで使い手が無い")
-)]
-
 #[cfg(test)]
 #[path = "effect_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 use std::cell::{Cell, UnsafeCell};
 use std::ffi::c_void;
@@ -41,6 +36,12 @@ const BUFFER_VALID: u32 = 1;
 /// これより大きい値は、有限でも OS のリバーブを無限大にして戻らなくする。
 /// プリアンプと EQ を最大にして急に動かしたときの山（約 5,500 倍）は超えない。
 const LIMIT: f32 = 10_000.0;
+
+#[cfg(test)]
+thread_local! {
+    /// このスレッドで作る加工を、XAudio2 に断らせる。
+    pub(super) static REFUSED: Cell<bool> = const { Cell::new(false) };
+}
 
 /// 中身 `P` を XAudio2 に挿すための COM の部品。
 #[implement(IXAPO, IXAPOParameters)]
@@ -191,6 +192,10 @@ pub(super) fn with_chain(
 /// # Safety
 ///
 /// `voice` はまだ壊していないこと。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "マスターに挿すまで使い手が無い")
+)]
 pub(super) unsafe fn insert(voice: &IXAudio2Voice, effect: IUnknown, channels: u32) -> Result<()> {
     with_chain(effect, channels, |chain| {
         // SAFETY: `voice` が有効なことは呼び手が守る。`chain` は呼び出しの間だけ読まれる。
@@ -306,6 +311,10 @@ impl<P: Processor> IXAPO_Impl for Effect_Impl<P> {
             (input.pFormat.read_unaligned(), input.MaxFrameCount)
         };
         if !is_float(&format) {
+            return XAPO_E_FORMAT_UNSUPPORTED;
+        }
+        #[cfg(test)]
+        if REFUSED.get() {
             return XAPO_E_FORMAT_UNSUPPORTED;
         }
         // SAFETY: `AudioCell` の約束のとおり、ほかの口と重ならない。

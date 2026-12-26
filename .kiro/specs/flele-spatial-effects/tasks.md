@@ -110,7 +110,7 @@
   - _Dispatch: mechanical — 口の署名と記録の形を設計が与える_
   - _Requirements: 6.7, 7.4, 10.1_
 
-- [ ] 3.2 XAudio2 の元の voice に音の加工を挿し、値と測った音量を通す
+- [x] 3.2 XAudio2 の元の voice に音の加工を挿し、値と測った音量を通す
   - voice を作るときに、頼まれた値の入った加工を挿す。失敗したら加工なしでもう 1 度作り、成功したら省いたことを知らせ、その出力の間は加工なしで作る
   - 値の変更は、ほかの値と同じ `commit` で効かせる。EQ の列が前と同じなら補正を計算し直さない。値を渡すのに失敗したら、前の値のまま鳴らして省いた合図で知らせる
   - 測った音量を返し、異常の印を見つけたら、音ごとの「初めの状態に戻した」合図を返す
@@ -260,3 +260,4 @@
 - 2.7: `reverb_preset::native(種類)` は、リバーブに渡す値と、残響の長さ（100 ナノ秒の数）を返す。`flele` の使用許諾が `MIT AND Zlib` になったので、`/kiro-complete` で作り直す `THIRD-PARTY-NOTICES.md` は、`Cargo.lock` の差分が無くても変わる（zlib の一覧に `flele` が載る）。
 - 3.1: `output/mod.rs` の足した操作と合図に、`expect(dead_code)` が 1 行ずつ在る。使い始めたタスクがその行を消す。
 - 3.1: テストの `SilentOutput` の失敗の仕掛け（`fault`）は、1 度に 1 つだけ。音の加工を省いた合図は、次の `advance` で返る。マスターの省略と `EffectReset` は、`Rig::emit` で送る。
+- 3.2: `effect.rs` のテストだけの印 `REFUSED` を立てると、`LockForProcess` が断る。本物の XAudio2 で加工を失敗させるときに使う。`insert` の `expect(dead_code)` は 3.3 が消す。

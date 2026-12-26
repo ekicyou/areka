@@ -1,10 +1,5 @@
 //! 音の加工の中身（掛ける順・なめらかな移り・音量の測定・距離のこもり）。
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "元の voice に挿すまで使い手が無い")
-)]
-
 #[cfg(test)]
 #[path = "sound_chain_tests.rs"]
 mod tests;

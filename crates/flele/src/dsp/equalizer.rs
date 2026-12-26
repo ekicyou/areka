@@ -1,13 +1,5 @@
 //! EQ の帯域の表と、帯域の重なりを補正した係数。
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "使い手の音の加工を、元の voice にまだ挿していない"
-    )
-)]
-
 #[cfg(test)]
 #[path = "equalizer_tests.rs"]
 mod tests;

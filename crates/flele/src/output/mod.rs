@@ -152,16 +152,11 @@ pub(crate) enum OutputEvent {
         operation: &'static str,
     },
     /// 加工を用意できず、省いて続けている。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "加工を挿す出力ができるまで作り手が無い")
-    )]
     EffectOmitted {
         effect: EffectKind,
         code: i32,
     },
     /// 数でない値が出たので、加工を初めの状態に戻した。`None` はマスター。
-    #[expect(dead_code, reason = "加工を挿す出力ができるまで作り手が無い")]
     EffectReset {
         voice: Option<VoiceId>,
     },
@@ -170,10 +165,6 @@ pub(crate) enum OutputEvent {
 /// 省いた加工の種類。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EffectKind {
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "加工を挿す出力ができるまで作り手が無い")
-    )]
     Sound,
     /// エンジンの記録だけで使う。
     #[expect(dead_code, reason = "響きの失敗を記録するまで使い手が無い")]
