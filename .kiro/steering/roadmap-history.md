@@ -7239,3 +7239,71 @@ Opus
 5. **分割・まとめ・起票**: なし。
 6. **Fable/Opus**: C49 はリリースだけ。見込みのウェーブに Fable は無い。
 7. **開発者の決めが要る物**: なし。
+
+## 2026-12-26 棚卸65退避（`roadmap.md` から逐語で移した・main `cb4e13ef`）
+
+### 旧・ウェーブ表の C50 と文書だけの本線
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C50**（6 本・v0.4.2 1 本＋整理 1 本＋割り込み 4 本・Fable 0・Opus 6） | ① ✅ `msix-app-identity`（v0.4.2・A・20・12-26 着地） ② ✅ `doc-compat-architecture-rename`（整理・C・3〜5・12-26 着地） ③ ✅ `reactor-list-wait-cursor`（windows-reactor の窓・A・4・12-26 着地） ④ ✅ `flele-spatial-effects`（v0.5.0・A・12〜16・12-26 着地） ⑤ ✅ `script-impact-tiers`（版に縛らない・A・22・12-26 着地） ⑥ ✅ `real-run-parts`（版に縛らない・A・9・12-26 着地） | ① と ⑤ はタスク分解まで `main` に在るので `/kiro-validate-design <名>`。ほかの 4 本は `/kiro-start <名>` | 触るソースファイルの重なりは 0。① areka-user-data・areka-session（`roots/`・`ghost_switch*.rs`・`boot_config.rs` ほか）・areka-reactor の `api.rs`・`runtime_check.rs`・`reactor_thread/mod.rs`・本体の `main.rs`・`install/`・`update/`・`cli/listen.rs`・areka-mcp・`tool-bindings/src/main.rs`（**`Cargo.lock` の席はこの spec**）。開発機の測り（タスク 1.3）を最初に行う。② `doc/COMPAT_ARCHITECTURE.md` の改名と名指しの直し（クレート 16 ファイルのコメント・台帳 4 本の 152 行・未完了の spec の文書）。**6 本の最後に着地させ**、直前に `main` を取り込んでもう 1 度 grep する。③ `crates/areka-reactor/src/reactor_thread/window/` の中だけ。新しいファイルは `window/mod.rs` に足し、`reactor_thread/mod.rs`・`api.rs`・`runtime_check.rs`・`tool-bindings/src/main.rs` に触らない。④ `crates/flele` と `tool-bindings/src/flele.txt` だけ。`tool-bindings/src/main.rs` に触らない。arm64 の書き出しの確かめを実装の前に置く。⑤ areka-parsers の `sakura/`・areka-sakura の `strict.rs`・areka-runtime の `lib.rs`・areka-session の `readme*`・`log_history.rs`・本体の `mcp/`・`install/install_cue.rs`・`update/update_cue.rs`。⑥ `tools/` の新しい部品・`tools/mouse-input.ps1`・`doc/impl-watch.md`・`doc/testing.md`。`kiro-impl` の文に触らない。**約束**: ②の 16 ファイルと、古い名前を書いた台帳の行に、ほかの 5 本は触らない。`doc/README.md` は別々の行だけ。実機の確かめ（①・③・⑥）は排他テストの机を順に取る |
+| **文書だけの本線**（クラウド） | 仕様2（27 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。✅ `doc-compat-architecture-rename` が spec の文書を一斉に書き換えるので、C50 とは並べない。C51 から並べてよい |
+
+**C50 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C50 6本（v0.4.2 1本＋整理 1本＋割り込み 4本）
+【本来の次の版 v0.4.2】
+Opus
+/kiro-validate-design msix-app-identity
+
+【構造の整理】
+Opus
+/kiro-start doc-compat-architecture-rename
+
+【windows-reactor の窓（割り込み・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start reactor-list-wait-cursor
+
+【割り込み（後の版 v0.5.0・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start flele-spatial-effects
+
+【割り込み（版に縛らない・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-validate-design script-impact-tiers
+/kiro-start real-run-parts
+```
+
+### 旧・その先のウェーブ（C51 の分）
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C51（この 1 本だけ） | `crate-tangle-owners` | `crate-tangle-survey` の着地と、C50 までの背骨を触る spec の全部の着地。約 500 ファイルを触るので、ほかの spec を並べない。C50 の ✅ `msix-app-identity`・✅ `script-impact-tiers`・✅ `doc-compat-architecture-rename` とはファイルが重なるので、3 本の着地を必ず待つ | 済み（Opus） |
+
+```
+Wave C51（見込み）1本（整理 1本・この spec だけ）
+【構造の整理】
+Opus
+/kiro-validate-design crate-tangle-owners
+```
+
+### 旧・直接修正候補の注
+
+> **2026-12-26 棚卸64で直したもの**: ソースを列挙する部品の重複の注（`crates/ukadoc-survey/src/io/sources.rs`）・`structure.md` の `temp-path-kit` の使い手の一覧・`balloon-image-layer` の brief の行数・この文書の「1 ファイル 1,000 行」の実測と覚え書き 3 項目。`msix-store-release` の brief へ、ストアが `頬差分.pdn` を断ったときの手当てを申し送った。
+
+### 旧・棚卸64の裁定
+
+## 棚卸64の裁定（2026-12-26・main `08c717402`）
+
+> タグ `v0.4.1` を打った。今の版は v0.4.2（MSIX 版とストア公開・残り 4 本）。
+
+1. **測り直した範囲**: 15 本＝v0.4.2 の 4 本・windows-reactor の窓とメモリの調べ 2 本・整理 2 本・割り込みの候補 7 本。14 本の brief に再測定の節を書いた。`flele-spatial-effects` は変わりなし。
+2. **着地した 7 本の申し送り**: 起票が要る物は 0 件。持ち主の無かった 1 件（ストアと `頬差分.pdn`）を `msix-store-release` へ渡した。
+3. **分割・まとめ・起票**: なし。
+4. **ウェーブ C50**（6 本・Opus 6）: v0.4.2 の先頭は `msix-app-identity` だけ。ほかの 3 本はその着地を待つ。✅ `doc-compat-architecture-rename` は `crate-tangle-owners` の前に済ませる。
+5. **割り込みに取らなかった物**: `composite-shell`（38 タスク・約 90 ファイル。C51 の前に終わらない見込み）・`master-folder-resolve`（MSIX の 3 本と `main.rs`・areka-session が重なる。3 本の着地の後）・`keyframe-definition` と `flele-wma-decode`（`Cargo.lock` の席）・`shell-surfaces-split-files`（条件は満たす。版に縛らない列の方が先）・`roadmap-tools` と `impl-check-tools`（条件は満たす。席が無い。`roadmap-tools` は `kiro-next/SKILL.md` を ✅ `doc-compat-architecture-rename` と分け合うので、着地の後の方が安全）。
+6. **v0.4.2 の公開までの長さ**: C50〜C53 の 4 ウェーブで、C54 が公開。割り込みで延びない。`flele-spatial-effects` と `real-run-parts` は `crate-tangle-owners` とファイルが重ならない。
+7. **Fable/Opus**: C50 に Fable は無い。いちばん近いのは `flele-spatial-effects`（音の効果を足す新しい口）だが、`flele` の今の口に続けて足すだけなので Opus。
+8. **`/kiro-validate-design` で決める事**: `msix-app-identity`＝説明の行き先を `dist/README.txt` から `book/src/` へ替える・`doc/msix-packaging.md` 4 章の直しをタスクに足す・`gui_` のテストを `--ignored` つきで回す。`script-impact-tiers`＝次の起動まで残る名前が 7 つになった・`\![parallel…]` の行を「低」で足す。
+9. **開発者の決めが要る物**: なし。
