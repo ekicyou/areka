@@ -474,3 +474,7 @@ fn impact_where(hits: impl Fn(&TagForm) -> bool) -> Option<Impact> {
 #[cfg(test)]
 #[path = "impact_table_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "impact_table_catalog_tests.rs"]
+mod catalog_tests;
