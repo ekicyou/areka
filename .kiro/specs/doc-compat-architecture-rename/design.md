@@ -177,7 +177,7 @@ cargo test -q --locked -p ukadoc-survey
    ```bash
    git fetch -q origin main
    for s in msix-app-identity reactor-list-wait-cursor flele-spatial-effects script-impact-tiers real-run-parts; do
-     git cat-file -e "origin/main:.kiro/specs/completed/$s/spec.json" 2>/dev/null && echo "OK $s" || echo "WAIT $s"
+     MSYS_NO_PATHCONV=1 git cat-file -e "origin/main:.kiro/specs/completed/$s/spec.json" 2>/dev/null && echo "OK $s" || echo "WAIT $s"
    done
    ```
 
