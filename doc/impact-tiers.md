@@ -2,7 +2,7 @@
 
 さくらスクリプトのタグと MCP の道具が、どこまで影響するかを 3 つの段に分ける。段は正典（ukadoc）に無い areka の裁量である。
 
-areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在る。下の「タグの段の表」とこの表が、綴りか段で食い違うとテストが赤になる。タグを足すときは両方に行を足す。
+areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在る。下の「タグの段の表」とこの表が、綴りか段で食い違うとテストが赤になる。タグを足すときは両方に行を足す。`set_property` で書けて次の起動まで残る名前を足すときは、下の道具の表の `set_property` の行と `doc/ssp-mcp/areka-tools.md` の ⑻ の名前の並びを直す（名前の並びはテストが見張らない）。
 
 ## 段の決まり
 

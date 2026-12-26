@@ -298,3 +298,11 @@
   - `cargo check --workspace --all-targets -j 4`・触った 7 クレートの `cargo clippy --all-targets`・`cargo fmt --all -- --check`: 終了コード 0。clippy の警告は 0 件ではない。残っているのはどれもこの spec より前から在る行で、変えたファイルの中では `log_history.rs:315` と `crates/areka/src/mcp/check_script_tests.rs:160` の 2 件。この spec の書いた行の警告は 0 件。
   - 差分: `Cargo.toml`・`Cargo.lock` の変更は 0 件。注釈とテストの名前の中の spec の名前・要件の番号・タスクの番号は 0 件。期待を変えたテストは設計の表の中だけ（`render` の引数を足した `areka` の 2 ファイルが表から漏れていたので、表に足した）。
   - full suite: left to /kiro-complete
+- 最終検証（`/kiro-validate-impl`）: GO。Critical 0・Important 0。要件は 62 項のうち 61 が全部、5.6 が一部。実機の起動は `smoke_boot_loop_exit` の `gui_argv_direction_…` と `emo2_mcp_real_run` の 2 本が緑（排他テストの机で 1 回ずつ）。
+- `/kiro-complete` の棚卸で決めること:
+  - 要件 5.6 は「引数の誤りで効かないタグ」にも診断と段の行の両方を求めるが、今の `check_script` に診断の無い誤り（引数の無い `\![open,file]` など）では段の行だけが返る。診断は `check-script-arg-checks` が足す。要件の文に「それまでは段の行だけを返す」を足すかは開発者の判断。
+  - `alloc_talk_shiori_tests` の 1 回きりの赤は、`main` に在る `alloc-talk-cage-flakes` の brief の表へ渡す（`extra_sinks` にインストールと更新の受け口が増えたことも書く）。`overflow_order_tests` の赤（2 回）は `areka-test-parallel-flakes` の brief へ渡す。
+  - 切り替えの完了まで待たされた `set_property` の書き込みが失われる件（5.4 の控え）は、起票するか見送るかを決める。
+  - `sstp-receive`・`direct-sstp` の brief に「送り手は `TalkSender` の新しい種類にし、`ImpactCaller::of_talk` に呼び名を足す」を渡す。
+  - `areka-mcp` を変えたので、マージの後に `tools/mcp-bridge-install.ps1` を回すか、回さない理由を残す。
+  - 全体テストの前に `main` を取り込む（`tools/test-all.ps1` に段が 1 つ増えている）。
