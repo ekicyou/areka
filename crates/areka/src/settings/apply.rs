@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use areka_emo_atlas::{AnimationLimits, LimitKind, LimitSource, LimitsReport};
 use areka_emo_present::DisplayZoom;
+use areka_ghost::OutsideWriteTicket;
 use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::GhostSeatId;
@@ -87,14 +88,29 @@ fn plan(item: SettingId, value: &SettingValue, limits: &LimitsReport) -> Result<
     }
 }
 
+/// 席の記憶の口。持っている間は、そのゴーストを降ろす側が記憶を閉じるのを上限つきで待つ。
+pub(crate) struct SeatKvs {
+    kvs: Kvs,
+    _pending: OutsideWriteTicket,
+}
+
+impl std::ops::Deref for SeatKvs {
+    type Target = Kvs;
+
+    fn deref(&self) -> &Kvs {
+        &self.kvs
+    }
+}
+
 /// 席の実行系の、そのゴースト自身の問い手の記憶（MCP の `set_property` と同じ取り方）。
-pub(crate) fn seat_kvs(world: &World, seat: GhostSeatId) -> Option<Kvs> {
+pub(crate) fn seat_kvs(world: &World, seat: GhostSeatId) -> Option<SeatKvs> {
     let runtime = world.get_non_send::<GhostSeats>()?.get(seat)?.runtime()?;
-    Some(
-        runtime
+    Some(SeatKvs {
+        kvs: runtime
             .sylphya_reader()
             .kvs(ghost_asker_id(&runtime.mount().shiori.dir)),
-    )
+        _pending: runtime.outside_write_ticket(),
+    })
 }
 
 /// 窓で値が変わった知らせ。検査して書きの仕事を積み、書かないときはその番号を受けて窓を覚えた値へ戻す。

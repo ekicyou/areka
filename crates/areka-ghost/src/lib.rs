@@ -15,6 +15,7 @@
 //! - [`config`] — 運行設定の値源解決（`KanadeConfig` 値源・shell descript 読解）。
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
+//! - `outside_writes`（crate 内） — 実行系の外からの書きを数え、記憶を閉じる前に待つ部品。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。
 //! - [`prop_sink`] — 汎用プロパティ SET キュー（`areka.prop.set`）の受け口。
 //! - [`prop_set_script_sink`] — `\![set,property,名前,値]` の受け口（書きの列へ積む）。
@@ -42,6 +43,7 @@ pub mod dispatcher;
 mod dispatcher_hold;
 mod host_post_parse;
 mod host_request_sink;
+mod outside_writes;
 pub mod prop_get_sink;
 pub mod prop_set_script_sink;
 pub mod prop_sink;
@@ -66,6 +68,7 @@ mod test_log_capture;
 #[cfg(test)]
 mod test_support;
 
+pub use outside_writes::OutsideWriteTicket;
 pub use runtime::{
     BootShell, GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime,
     GhostShutdownError, ShioriWiring, SystemVarSource, SystemVarWiring, TickerMode, boot,

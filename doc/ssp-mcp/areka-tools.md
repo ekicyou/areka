@@ -465,7 +465,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 - **時間切れで答えた後も書かれうる**: 10 秒で `NG:areka did not respond within 10 seconds` と答えた後も、areka が受け取った書きはそのまま書く（取り消しの仕組みは無い）。
 - **同じゴーストの再読み込みの途中**: 再読み込みの前後で宛先は同じゴーストのままなので、「ゴーストが替わった」とは答えない。古い値の置き場が止まっていれば `NG:failed to write the property`、止まる前に書けば「書けた」と答えた値が再読み込みで消える（`ghost` などの層の寿命のとおり）。
-- **切り替えの途中の `app` の書き**: 切り替えが始まってから古い値の置き場が止まるまでの間に書きが走ると、`NG:Specified ghost is not active` と答えても `app` の層の値は書かれていることがある。
+- **切り替えや終了の途中の書き**: 受け付けた書きは、ゴーストを降ろすとき、その値の置き場が閉じる前に済ませる（3 秒まで待つ。超えた分は書かれず、記録に `outside_writes_abandoned` の警告が残る）。そのため `NG:Specified ghost is not active` や `NG:areka is shutting down` と答えても、値は書かれていることがある。
 
 ### SSP との違い
 

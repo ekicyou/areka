@@ -320,3 +320,27 @@ fn a_write_whose_inbox_was_closed_is_still_recorded() {
         None
     });
 }
+
+/// 積んだ書きが、降ろし始めた後にようやく走る形。降ろす側が待たなければ書きは失われる。
+#[test]
+fn a_write_still_queued_when_the_ghost_goes_down_is_written_before_its_memory_closes() {
+    let mut rig = rig();
+    let ghost = listed_value(&active(&rig.world));
+    let write = ("areka.scaling.shell", "150".to_owned(), Layer::Ghost);
+
+    let (down, events) = capture(|| {
+        push(
+            &mut rig.world,
+            Box::new(|| std::thread::sleep(std::time::Duration::from_millis(500))),
+        )
+        .expect("積める");
+        let _pending = push_set(&mut rig.world, &write);
+        let done = push_signal(&mut rig.world);
+        crate::mcp::close(&mut rig.world);
+        let down = rig.shutdown();
+        done.recv_timeout(SPIN_WAIT).expect("合図が届く");
+        down
+    });
+    assert!(down);
+    assert_eq!(recorded(&events), [expected(&ghost, &write)]);
+}
