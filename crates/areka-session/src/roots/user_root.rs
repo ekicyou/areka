@@ -25,7 +25,11 @@ pub(crate) fn layout() -> &'static Layout {
         } else {
             areka_user_data::establish
         };
-        establish(exe_dir().as_deref(), profile_env.as_deref())
+        establish(
+            exe_dir().as_deref(),
+            profile_env.as_deref(),
+            crate::package::run(),
+        )
     })
 }
 

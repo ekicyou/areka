@@ -2,9 +2,9 @@
 //! プロセスのはじめに 1 回だけ走る準備（[`establish`]）。利用者には何も尋ねない。記録の文は ASCII。
 
 use crate::{
-    AppProfile, CopyDone, Decision, Layout, Reason, Signals, USER_ROOT_ENV, Unlocatable, UserRoot,
-    UserRootOrigin, WINGET_MARKER_PREFIX, Writability, copy_tree_atomic, decide, profile_env_dir,
-    usable_profile_env,
+    AppProfile, CopyDone, Decision, Layout, PackageRun, Reason, Signals, USER_ROOT_ENV,
+    Unlocatable, UserRoot, UserRootOrigin, WINGET_MARKER_PREFIX, Writability, copy_tree_atomic,
+    decide, profile_env_dir, usable_profile_env,
 };
 use std::ffi::OsStr;
 use std::os::windows::fs::OpenOptionsExt;
@@ -81,13 +81,15 @@ fn marker_in(
 
 /// 本物の入力を読む薄い口（環境変数 2 つ・控えのファイル・書けるかの確かめ）。
 /// 控えが在れば書けるかは確かめない（判断は控えで決まる）。
-pub fn probe(exe_dir: Option<&Path>) -> Signals {
-    let (winget_marker, writability) = match exe_dir {
-        None => (
+/// MSIX 版の起動では、控えも書けるかも確かめない（入れ先の中身で置き場を決めない）。
+pub fn probe(exe_dir: Option<&Path>, package: &PackageRun) -> Signals {
+    let (winget_marker, writability) = match (package, exe_dir) {
+        (PackageRun::Msix(_), _) => (None, Writability::Writable),
+        (PackageRun::Zip { .. }, None) => (
             None,
             Writability::Unknown("exe folder is unknown".to_owned()),
         ),
-        Some(dir) => match find_winget_marker(dir) {
+        (PackageRun::Zip { .. }, Some(dir)) => match find_winget_marker(dir) {
             // 確かめていない。判断は控えで決まるので値は使われない。
             Some(marker) => (Some(marker), Writability::Writable),
             None => (None, exe_dir_writability(dir)),
@@ -98,13 +100,18 @@ pub fn probe(exe_dir: Option<&Path>) -> Signals {
         local_app_data: std::env::var_os("LOCALAPPDATA"),
         winget_marker,
         writability,
+        package: package.clone(),
     }
 }
 
 /// プロセスのはじめに 1 回: probe → decide → 書ける根を作る → 記憶の引き継ぎ → 記録。
 /// `profile_env` は [`crate::PROFILE_DIR_ENV`] の値（使える値が在れば引き継がない＝記憶はそちら）。
-pub fn establish(exe_dir: Option<&Path>, profile_env: Option<&OsStr>) -> Layout {
-    establish_from(&probe(exe_dir), exe_dir, profile_env)
+pub fn establish(
+    exe_dir: Option<&Path>,
+    profile_env: Option<&OsStr>,
+    package: &PackageRun,
+) -> Layout {
+    establish_from(&probe(exe_dir, package), exe_dir, profile_env)
 }
 
 /// [`establish`] の内側（本物の環境を読まない）。
@@ -127,9 +134,13 @@ pub(crate) fn establish_from(
 /// 読み取りだけの走りの準備: probe → decide → 記録。
 /// 書ける根は作らず（無ければ隣の形）、記憶も写さない。
 /// `profile_env` は形を変えない（空・相対の値の記録だけ・記憶の置き場は [`readonly_app_profile_dir`]）。
-pub fn establish_readonly(exe_dir: Option<&Path>, profile_env: Option<&OsStr>) -> Layout {
+pub fn establish_readonly(
+    exe_dir: Option<&Path>,
+    profile_env: Option<&OsStr>,
+    package: &PackageRun,
+) -> Layout {
     usable_profile_env(profile_env);
-    establish_readonly_from(&probe(exe_dir), exe_dir)
+    establish_readonly_from(&probe(exe_dir, package), exe_dir)
 }
 
 /// [`establish_readonly`] の内側（本物の環境を読まない）。判断と記録は [`establish_from`] と分け合う。

@@ -4,7 +4,8 @@
 
 use crate::test_support::{logged, profile, tree};
 use crate::{
-    AppProfile, Decision, Layout, Signals, Writability, app_profile_dir, decide, locate_app_profile,
+    AppProfile, Decision, Layout, PackageRun, Signals, Writability, app_profile_dir, decide,
+    locate_app_profile,
 };
 use log_capture_kit::{CapturedEvent, capture};
 use std::ffi::{OsStr, OsString};
@@ -32,6 +33,7 @@ fn winget_signals(lad: Option<&Path>) -> Signals {
         local_app_data: lad.map(OsString::from),
         winget_marker: Some("Areka.Areka.Portable_winget.db".to_owned()),
         writability: Writability::Writable,
+        package: PackageRun::UNPACKAGED,
     }
 }
 

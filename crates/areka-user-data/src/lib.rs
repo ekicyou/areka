@@ -61,6 +61,7 @@ pub struct Signals {
     /// 実行ファイルのフォルダの直下に在った winget の控えのファイルの名前（`None`＝無い）。
     pub winget_marker: Option<String>,
     pub writability: Writability,
+    pub package: PackageRun,
 }
 
 /// 書ける根がどこから決まったか。

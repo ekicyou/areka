@@ -1,6 +1,6 @@
 //! テストの道具（置き場の決めと準備のテストが分け合う・各 1 つ）。根はすべて `target\` の下。
 
-use crate::{Signals, Writability};
+use crate::{PackageRun, Signals, Writability};
 use log_capture_kit::CapturedEvent;
 use std::ffi::OsString;
 use std::fs;
@@ -30,6 +30,7 @@ pub(crate) fn env_signals(root: &Path) -> Signals {
         local_app_data: None,
         winget_marker: None,
         writability: Writability::Writable,
+        package: PackageRun::UNPACKAGED,
     }
 }
 

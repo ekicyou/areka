@@ -64,6 +64,9 @@ pub mod log_file;
 /// ゴーストの説明書。
 pub mod readme;
 
+/// プロセスに 1 つの package identity の判定。
+pub mod package;
+
 /// ベースウェアの根の並び。
 pub mod roots;
 

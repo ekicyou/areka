@@ -22,6 +22,7 @@ fn signals(
         local_app_data: lad.map(OsString::from),
         winget_marker: marker.map(str::to_owned),
         writability,
+        package: PackageRun::UNPACKAGED,
     }
 }
 

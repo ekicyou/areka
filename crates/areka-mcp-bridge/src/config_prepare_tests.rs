@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use areka_user_data::{Signals, Writability};
+use areka_user_data::{PackageRun, Signals, Writability};
 use log_capture_kit::{CapturedEvent, capture};
 use rmcp::model::{ListToolsResult, ServerPeerInfo};
 use serde_json::json;
@@ -56,6 +56,7 @@ fn winget_signals(lad: Option<&Path>) -> Signals {
         local_app_data: lad.map(OsString::from),
         winget_marker: Some("Areka.Areka.Portable_winget.db".to_owned()),
         writability: Writability::Writable,
+        package: PackageRun::UNPACKAGED,
     }
 }
 
