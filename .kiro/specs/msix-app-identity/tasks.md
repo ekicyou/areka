@@ -150,7 +150,7 @@
   - _Dispatch: mechanical — 出口の見方と返す値を設計が与える_
   - _Requirements: 3.1, 7.1, 7.3_
 
-- [ ] 4.3 (P) 更新の対象が入れ先の中になるときに断る
+- [x] 4.3 (P) 更新の対象が入れ先の中になるときに断る
   - 更新の対象に印を 1 つ足し、直に組んでいる所と試験を全部同じタスクで直す
   - 断りの試験は `worker_alias_tests.rs` に足す。`worker_tests.rs` は 974 行なので、印を埋めるだけにする
   - 断りはエイリアスと同じ道で `readonly` の失敗にし、記録の理由を入れ先の物にする。エイリアスのときの記録は変えない
@@ -247,3 +247,4 @@
 - 3.4: 切替を断ったことは、ほかの断りと同じく記録だけに残り、画面には出ない（設計どおり）。
 - 4.1: `StartupInstall::new` が本番の `is_msix()` を渡す 1 行には決定論の試験が無い。6.2 の実機のログで、`initial_install.nar` を入れ先に置いた包みを使うときは `initial_install_ignored` を、置かないときは無いことを見る。
 - 4.2: 空の根を渡すだけでは、シェルと追加ファイルの断りが `invalid type` になる（`areka-nar` が先に宛先のゴーストを探すため）。`CatalogDestinations::install` が断った根を覚え、`fileio` の失敗に替えて返す。
+- 4.3: 断りのイベント名はエイリアスと同じ `update_target_refused_alias` で、`reason` の `alias` と `install_folder` で見分ける。`worker_tests.rs` は 980 行なので、次に試験を足すときは別のファイルにする。

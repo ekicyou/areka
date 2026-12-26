@@ -42,6 +42,7 @@ fn balloon_order(dir: PathBuf) -> UpdateOrder {
             name: "B".to_owned(),
             descript_homeurl: Some("https://example.invalid/b1/".to_owned()),
             alias: false,
+            in_install_folder: false,
         }],
         reason: UpdateReason::Script,
         summary: SummaryKind::Result,
@@ -89,6 +90,7 @@ fn panic_in_get_reports_worker_panicked_and_leaves_the_write_stage() {
         kanade,
         roots: BasewareRoots::new(Vec::new()),
         exe_dir: None,
+        install_side: areka_session::package::InstallSide::Open,
     })
     .expect("仕事を渡す");
 

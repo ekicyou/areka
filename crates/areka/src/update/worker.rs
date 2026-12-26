@@ -28,7 +28,10 @@ use wintf::ecs::world::WakingSender;
 use super::procedure::{EngineRun, GhostResources, Raised, UpdatePorts, run_order};
 use super::{TargetKind, TargetSpec, UpdateOrder, UpdateTail, trimmed_homeurl};
 use areka_session::exit_wait::WorkGate;
-use areka_session::roots::user_root::{CopyPlan, copy_for_write, plan_copy};
+use areka_session::package::InstallSide;
+use areka_session::roots::user_root::{
+    CopyPlan, copy_or_refuse, plan_copy, refuses_install_folder,
+};
 
 /// 照会する SHIORI リソース（1 回の照会で 2 つ）。窓口の `homeurl` の照会も同じ名前を使う。
 pub(super) const HOMEURL: &str = "homeurl";
@@ -42,6 +45,8 @@ pub(crate) struct UpdateJob {
     pub roots: BasewareRoots,
     /// 実行ファイルのフォルダ（本番は `areka_session::roots::user_root::exe_dir()`・テストは差し替える）。
     pub exe_dir: Option<PathBuf>,
+    /// 入れ先を守るか（テストは差し替える）。
+    pub install_side: InstallSide,
 }
 
 /// 背景スレッドから窓口への頼み（返事は待たない）。
@@ -116,6 +121,7 @@ pub(crate) fn spawn_worker(
                 online_guard: Cell::new(None),
                 roots: job.roots,
                 exe_dir: job.exe_dir,
+                install_side: job.install_side,
             };
             let end = run_order(&job.order, &ports);
             // 口を落として通信中の数を戻してから「終わった」を頼む（窓口が `Idle` へ移る時点で戻っている）。
@@ -141,6 +147,8 @@ pub(crate) struct KanadePorts {
     roots: BasewareRoots,
     /// 実行ファイルのフォルダ（本番は `areka_session::roots::user_root::exe_dir()`・テストは差し替える）。
     exe_dir: Option<PathBuf>,
+    /// 入れ先を守るか（テストは差し替える）。
+    install_side: InstallSide,
 }
 
 impl UpdatePorts for KanadePorts {
@@ -284,16 +292,24 @@ impl UpdatePorts for KanadePorts {
     }
 
     /// バルーンとシェルの対象を写す口へ通して答えのフォルダへ替える（ゴーストの中のシェルは写す口が
-    /// そのまま返す）。ゴーストは起こしたフォルダ（写し）なので通さない。バルーンとシェルの更新先は
+    /// そのまま返す）。ゴーストは起こしたフォルダ（写し）なので写さない。バルーンとシェルの更新先は
     /// descript の homeurl だけなので、それの無いもの（`run_target` が飛ばす）も写さない。
     /// エイリアス由来は断るので写さない。シェルは、エイリアスのフォルダと重なれば同じ印を付けて断らせる。
+    /// 書くことになるフォルダがパッケージの入れ先の中なら、その印を付けて断らせる。
     fn prepare_target(&self, spec: &mut TargetSpec) {
+        if spec.alias {
+            return;
+        }
         let kind = match spec.kind {
-            TargetKind::Ghost => return,
+            TargetKind::Ghost => {
+                spec.in_install_folder =
+                    refuses_install_folder(&self.install_side, &self.roots, &spec.dir);
+                return;
+            }
             TargetKind::Shell => StoreKind::Shell,
             TargetKind::Balloon => StoreKind::Balloon,
         };
-        if spec.alias || spec.descript_homeurl.is_none() {
+        if spec.descript_homeurl.is_none() {
             return;
         }
         let exe_dir = self.exe_dir.as_deref();
@@ -306,7 +322,10 @@ impl UpdatePorts for KanadePorts {
                 return;
             }
         }
-        spec.dir = copy_for_write(&self.roots, exe_dir, kind, &spec.dir);
+        match copy_or_refuse(&self.install_side, &self.roots, exe_dir, kind, &spec.dir) {
+            Ok(used) => spec.dir = used,
+            Err(_) => spec.in_install_folder = true,
+        }
     }
 
     fn standard_started(&self) {

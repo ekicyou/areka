@@ -33,6 +33,7 @@ use crate::update::update_test_support::close;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateOrder, UpdateReason};
 use areka_ghost::{BasewareRoot, BasewareRoots};
 use areka_session::exit_wait::{ClosingWaits, begin_close, register_gate};
+use areka_session::package::InstallSide;
 
 // ---------------------------------------------------------------- 道具立て
 
@@ -93,6 +94,7 @@ fn ports_counting(
             online_guard: Cell::new(None),
             roots: BasewareRoots::new(Vec::new()),
             exe_dir: None,
+            install_side: InstallSide::Open,
         },
         asks,
     )
@@ -537,6 +539,7 @@ fn run_one(
         kanade,
         roots,
         exe_dir,
+        install_side: InstallSide::Open,
     })
     .expect("仕事を渡す");
     (asks, rx, jobs, handle)
@@ -692,6 +695,7 @@ fn balloon_dir_begin_dir(roots: BasewareRoots, exe: &Path, dir: PathBuf) -> Stri
         name: "B".to_owned(),
         descript_homeurl: Some(HOMEURL.to_owned()),
         alias: false,
+        in_install_folder: false,
     });
     let (new_fetch, made) = counting_fetch();
     let (asks, rx, jobs, handle) = run_one(
@@ -763,6 +767,7 @@ fn balloon_without_homeurl_is_skipped_and_not_copied() {
         name: "B".to_owned(),
         descript_homeurl: None,
         alias: false,
+        in_install_folder: false,
     });
     let (new_fetch, made) = counting_fetch();
     let (asks, rx, jobs, handle) = run_one(
@@ -805,6 +810,7 @@ fn abandoned_at_resources_does_not_copy_the_balloon_target() {
         name: "B".to_owned(),
         descript_homeurl: Some(HOMEURL.to_owned()),
         alias: false,
+        in_install_folder: false,
     });
     let (asks, rx, jobs, handle) = run_one(
         order,
