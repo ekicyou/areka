@@ -27,6 +27,7 @@
 | `audit-app-leftovers` | `a_long_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いと短い → 短いの残りが 0 と +164、別の回は +164 と −164 |
 | `reactor-list-wait-cursor` | `a_balloon_timeout_after_a_long_talk_leaves_nothing_beyond_one_after_a_short_talk` | 長い → 短いに +1,168、短い → 短いに −1,168（どちらも回数の差は 21） |
 | `real-run-parts` | `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red` | −164（40 のはずが −124。確保 2,401 回、解放 2,405 回） |
+| `script-impact-tiers` | `a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one` | 長い → 短いに +24、短い → 短いに −56（どちらも確保と解放の回数は同じ） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 
@@ -87,3 +88,9 @@
 ## 優先度の区分
 
 A（開発者が起票を頼んだ）。
+
+## 申し送り（script-impact-tiers より）
+
+- 上の表の 24・56 バイトの赤は、ほかのビルドと並べた走りで 1 回だけ出た。単独の 18 回は緑。回数が同じで量だけが違うので、ほかの行（164・768・1,168）と同じ原因とは限らない。
+- 足場 `alloc_talk_test_support.rs` の `extra_sinks` に、インストールと更新の本物の受け口が増えた。どちらもトークの始めに、出どころの控え（文字列 2 つ）を確保する。
+- 参照先: `.kiro/specs/completed/script-impact-tiers/tasks.md` の Implementation Notes の W4 と 5.3。

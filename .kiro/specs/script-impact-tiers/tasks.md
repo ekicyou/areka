@@ -306,3 +306,7 @@
   - `sstp-receive`・`direct-sstp` の brief に「送り手は `TalkSender` の新しい種類にし、`ImpactCaller::of_talk` に呼び名を足す」を渡す。
   - `areka-mcp` を変えたので、マージの後に `tools/mcp-bridge-install.ps1` を回すか、回さない理由を残す。
   - 全体テストの前に `main` を取り込む（`tools/test-all.ps1` に段が 1 つ増えている）。
+- 完了時の棚卸: その場で解決 0 件・申し送り 5 件・起票 0 件。
+  - 申し送り: `alloc-talk-cage-flakes`（赤の 1 行と、増えた受け口）・`areka-test-parallel-flakes`（件 14）・`sstp-receive`・`direct-sstp`（送り手の種類）・`script-consent-window`（段と出どころの引き方）。
+  - 見送り: 切り替えの完了まで待たされた `set_property` の書き込みは書かれないが、呼び手には `Specified ghost is not active` の答えが返り、記録も残らない。答えと動きが合っているので起票しない。
+  - 要件 5.6 の文は変えていない。引数の誤りの診断は `check-script-arg-checks` が足し、そこで全部を満たす。

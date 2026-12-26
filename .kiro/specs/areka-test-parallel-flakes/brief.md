@@ -142,3 +142,8 @@
 ## 件 13 の移し先
 
 - 件 13（`alloc_talk_*` の揺れ）は `alloc-talk-cage-flakes` へ移した。この spec では扱わない。上の件 13 の記録は、移した先が根拠として読む。
+
+## 申し送り（script-impact-tiers より）
+
+- **件 14**: `crates/areka-runtime` の `overflow_order_tests::never_passed_passed_zero_and_back_to_zero_look_and_behave_the_same`（`frame_overflow_order_tests.rs:856`）が、`cargo test -p areka-runtime` の全体の走りで 2 回赤になった。単独の走りと、ほかの全体の走りでは緑。原因は調べていない。
+- **参照先**: `.kiro/specs/completed/script-impact-tiers/tasks.md` の Implementation Notes。
