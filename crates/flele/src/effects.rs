@@ -26,7 +26,7 @@ pub struct Placement {
     pub distance: f32,
 }
 
-/// こもらせるフィルタ。周波数は Hz で 20〜20,000。
+/// こもらせるフィルタ。周波数は Hz で 20〜20,000。出力のサンプリング周波数の 45% より高い値は、そこまで下げて使う。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Muffle {
     /// 境目より高い成分を減らす。
