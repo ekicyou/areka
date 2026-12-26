@@ -647,7 +647,7 @@ OK:1 diagnostics
 | `log_history_tests.rs` の `rules_table_is_these_fourteen_rows_in_order` | 15 行目と名前 |
 | `crates/areka/src/session_tests/log_history_convention_body_tests.rs` の `locate` | 定数 `IMPACT_TARGET` で名乗る宛先も、在るとみなす |
 | `set_property_alias_tests.rs` の `a_valid_table_is_written_…` | `mcp_set_property_alias_written` の `kind`・`rows` を、影響の記録の `property_name`・`value` へ |
-| `areka-mcp` の `check_script_tests.rs`・`tools_own_socket_tests.rs` | `render` の引数 |
+| `areka-mcp` の `check_script_tests.rs`・`tools_own_socket_tests.rs`、`crates/areka/src/mcp/` の `check_script_tests.rs`・`named_scope_gpu_tests.rs` | `render` の引数（期待は変わらない） |
 | `areka-sakura/src/strict_tests.rs` の印と検出点の表・`check_script_judge_tests.rs` の `row04_…` | `ReservedCommand` の行を足す（足さなくても赤にならないので忘れやすい） |
 | `readme_tests.rs`・`opener_submit_tests.rs`・`opener_test_support.rs` | `impact: None` を足す |
 

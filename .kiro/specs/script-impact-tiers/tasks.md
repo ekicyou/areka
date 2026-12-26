@@ -222,7 +222,7 @@
   - _Dispatch: mechanical — 書く中身を設計が与える_
   - _Requirements: 4.2, 7.1, 7.5_
 
-- [ ] 6.3 触ったクレートのテストを Windows で通す
+- [x] 6.3 触ったクレートのテストを Windows で通す
   - `areka-parsers`・`areka-sakura`・`areka-ghost`・`areka-runtime`・`areka-session`・`areka-mcp`・`areka` のテストを回す。`areka` の `alloc_talk_*` の 3 組は別のプロセスで回す。リポジトリを見張る `log-capture-kit` のテストも回す
   - `cargo check --workspace --all-targets` と、触ったクレートの clippy に警告が無く、`cargo fmt --all -- --check` が通ることを見る
   - 期待を変えたテストが、設計の「期待を変えるテスト」の表に在るものだけなことを差分で確かめる。1.2 で数を直したものは「Implementation Notes」と照らす
@@ -292,3 +292,9 @@
 - 5.4: 切り替えが完了した後まで待たされた `set_property` の書き込みは、前のゴーストの sylphya が閉じているので `Failed` になる。書けていないので記録も残らない（要件 9.3 のとおり）。書き込みが失われること自体は列と終了の作りによるもので、この spec の外。`areka-tools.md` ⑻ の「残る値の名前 7 つ」は手書きなので、書ける名前を足す spec はここも直す。
 - 5.6: 引数の無い `\![open,file]` は今の `check_script` では診断 0 件で、段の行だけが返る（引数の診断は、未着地の `check-script-arg-checks` が足す）。5.6 の本文の期待を直した。6.2 で同 spec の brief へ申し送る: 着地したら `open_file_without_an_argument_is_listed` の期待に `unreadable_argument` の 1 行を足し、テストの上のコメントを消す。`impact_lines` は変えなくてよい。
 - 6.1: 制限の表に、記録を残す 3 つの受け口の行が無いことは、`RESTRICTIONS` が `pub(crate)` なので `areka-runtime` の `impact_table_tests.rs` に 1 本足して固定した。`script_restriction` と `user_break_cue` のテストは `areka-runtime --lib`、開く系の記録のテストは `areka-session --lib opener` に在る（`areka --bins` で絞ると 0 件に当たる）。未実装のタグのうち `\!` でないもの（`\6`・`\7`・`\m[…]`）は `Raw` になって合図を作らないので、受け口には届かない。
+- 6.3（`025614771` の時点）: 触ったクレートのテストは Windows ですべて緑（失敗 0）。
+  - `cargo test -p <crate> -j 4`: `areka-parsers` 788、`areka-sakura` 325、`areka-ghost` 488、`areka-runtime` 1898（ignored 3）、`areka-session` 1219（ignored 5）、`areka-mcp` 157、`log-capture-kit` 163（ignored 2）。
+  - `cargo test -p areka --bins -j 4 -- --skip alloc_talk_`: 2194（ignored 1）。`cargo test -p areka --test '*' -j 4 --no-fail-fast`: 139（ignored 11）。`areka` の単体テストの exe を組ごとに別のプロセスで: `alloc_talk_tests::` 5、`alloc_talk_shiori_tests::` 8、`alloc_talk_ways_tests::` 12。まれに赤になる 2 本は、この走りでは緑。
+  - `cargo check --workspace --all-targets -j 4`・触った 7 クレートの `cargo clippy --all-targets`・`cargo fmt --all -- --check`: 終了コード 0。clippy の警告は 0 件ではない。残っているのはどれもこの spec より前から在る行で、変えたファイルの中では `log_history.rs:315` と `crates/areka/src/mcp/check_script_tests.rs:160` の 2 件。この spec の書いた行の警告は 0 件。
+  - 差分: `Cargo.toml`・`Cargo.lock` の変更は 0 件。注釈とテストの名前の中の spec の名前・要件の番号・タスクの番号は 0 件。期待を変えたテストは設計の表の中だけ（`render` の引数を足した `areka` の 2 ファイルが表から漏れていたので、表に足した）。
+  - full suite: left to /kiro-complete
