@@ -12,6 +12,13 @@ use flele::{
 };
 use temp_path_kit::TempPath;
 
+#[allow(
+    clippy::upper_case_acronyms,
+    reason = "Windows の型の名前をそのまま使うため"
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
+
 const LIMIT: Duration = Duration::from_secs(10);
 const RATE: u32 = 8_000;
 
@@ -126,12 +133,8 @@ fn the_position_of_a_looping_sound_stays_in_the_loop() {
 
 /// 音を出すデバイスの有無。測った音量とは別の所から調べる。
 fn has_audio_device() -> bool {
-    #[link(name = "winmm")]
-    unsafe extern "system" {
-        fn waveOutGetNumDevs() -> u32;
-    }
     // SAFETY: 引数もポインタも無く、どのスレッドからいつ呼んでもよい。
-    unsafe { waveOutGetNumDevs() > 0 }
+    unsafe { bindings::waveOutGetNumDevs() > 0 }
 }
 
 #[test]

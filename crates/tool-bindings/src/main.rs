@@ -31,6 +31,7 @@ const INSTRUCTIONS: &[&str] = &[
     "crash-report-kit",
     "dola",
     "flele",
+    "flele.dev",
     "flele.uncalled",
     "pilot.dev",
     "real-run-kit",
