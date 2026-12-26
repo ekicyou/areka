@@ -84,6 +84,7 @@ fn submit_copies_the_context_and_sends_one_job() {
         job.context.baseware,
         Some(areka_ghost::BasewareRoots::single(root.dir().to_path_buf()))
     );
+    assert_eq!(job.context.impact, None);
 }
 
 #[test]

@@ -453,5 +453,9 @@ mod tests;
 mod execute_tests;
 
 #[cfg(test)]
+#[path = "opener_impact_tests.rs"]
+mod impact_tests;
+
+#[cfg(test)]
 #[path = "opener_submit_tests.rs"]
 mod submit_tests;
