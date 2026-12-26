@@ -269,4 +269,5 @@
 - 完了の棚卸で申し送る: `msix-store-release` へ「名前に `areka` を含むフォルダ」の案内をストアの正式な名前で確かめること。`msix-single-application` へ `BridgeCommand`・別名の案内の文・説明書が変わること。`double-boot-guard` へパスを揃える手順が `within.rs` の非公開の `resolved` に在ること。
 - 完了時にその場で解決: 4.6 の食い違い（`claude-desktop.md` と `usage-folders.md` の 2 文）を、コードに合わせて直した。`shell` と `balloon` は同じ鍵の表を通るので、扱いは同じ。
 - 完了時にその場で解決: `GENERATED_BINDINGS_COUNT` を 35 に直した。`flele-spatial-effects` もこの spec も 33 から 34 に直していたので、取り込みではぶつからず、試験だけが赤になった。
-- 完了の棚卸: その場で解決 2 件・申し送り 3 件（`msix-store-release`・`msix-single-application`・`double-boot-guard`）・起票 0 件。`start-menu-entry` への申し送りは済んでいた。
+- 完了の棚卸: その場で解決 3 件・申し送り 3 件（`msix-store-release`・`msix-single-application`・`double-boot-guard`）・起票 0 件。`start-menu-entry` への申し送りは済んでいた。
+- 完了時にその場で解決: help の全文の控え（`help_snapshot_tests.rs`）を、`script-impact-tiers` が変えた `check_script` の説明文に合わせた。全体テストの 1 回目で 2 本が赤になって分かった。
