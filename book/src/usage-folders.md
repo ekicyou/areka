@@ -196,7 +196,7 @@ C:\areka\areka.exe
 - 利用者ごとの置き場を使っていても、まだコピーされていない同梱のバルーンの記憶は、`areka.exe` のあるフォルダの `balloon` の中にあります。Microsoft Store から入れたときは、そこに記憶は作られません。
 - `AREKA_USER_ROOT` で場所を変えたときは、`%LOCALAPPDATA%\areka\` をそのフォルダに読み替えます。
 - Microsoft Store から入れたときは、`%LOCALAPPDATA%\areka\` を「[Microsoft Store から入れたとき](#microsoft-store-から入れたとき)」の `LocalState` フォルダに読み替えます。
-- シェルとバルーンの記憶のフォルダは普段の操作では作られません。[つないだ Claude Desktop](claude-desktop.md) などの AI が、シェルやバルーンに覚えさせる値を書いたときに作られます。
+- シェルとバルーンの記憶のフォルダは、普段の操作では作られません。
 
 たとえば zip で使っているとき、最初に出るゴースト「えも？？」（フォルダの名前は `emo2`）の記憶は、`areka.exe` のあるフォルダの `ghost\emo2\ghost\master\profile\areka\` にあります。
 
