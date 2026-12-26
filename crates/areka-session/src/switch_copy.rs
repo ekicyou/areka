@@ -2,7 +2,8 @@
 //!
 //! 切替の受理の直後に [`start`] が、写す要が在れば背景のスレッドで `copy_for_write` を走らせる。
 //! [`boot_dir`] は前のゴーストが止まった時点で起こすフォルダを答え、写し中なら段を「写し待ち」にする。
-//! UI スレッドは写しを待って止まらない。
+//! UI スレッドは写しを待って止まらない。ただし入れ先を守る走り（`InstallSide::Sealed`）では、受理が
+//! 今のゴーストへ何も送る前に同期で写し終えるので、[`start`] に写す物は残らない。
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};

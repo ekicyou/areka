@@ -3,6 +3,9 @@
 use super::*;
 use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
 use crate::ghost_swap::handover;
+use crate::package::InstallSide;
+use crate::roots::user_root::copy_or_refuse;
+use areka_ghost::StoreKind;
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
 pub(crate) struct ChangeRx(pub(crate) Receiver<ChangeRequestRaw>);
@@ -276,6 +279,7 @@ pub(super) fn no_boot_context(world: &World, seat: GhostSeatId) -> SwitchVerdict
 /// 受理の後半: 席の kanade へ切替の要求を送って席に予約 [`SwitchInFlight`] を立てる。席に予約が既に在れば
 /// `warn!(ghost_switch_busy)` で退ける（読み直しの窓口は入口を通らずここを呼ぶ）。文脈・置き場の送出端が無ければ `warn!(ghost_switch_no_context)`、
 /// 送出に失敗したら `error!(ghost_switch_send_failed)` で予約は立てない（送ってから立てるので、下ろすべき予約は残らない）。
+/// 入れ先を守る走りでは送る前に同期で写し、写せなければ `warn!(ghost_switch_copy_refused)` で断る（何も送らない）。
 pub(crate) fn accept_switch(
     world: &mut World,
     seat: GhostSeatId,
@@ -309,6 +313,33 @@ pub(crate) fn accept_switch(
         );
         return SwitchVerdict::NoContext;
     };
+
+    let side = crate::package::side_of(world);
+    if let InstallSide::Sealed { dir: install } = &side
+        && !crate::readonly::of(world)
+    {
+        match copy_or_refuse(
+            &side,
+            &ctx.roots,
+            Some(install),
+            StoreKind::Ghost,
+            &target.dir,
+        ) {
+            Ok(dir) => target.dir = dir,
+            Err(refused) => {
+                tracing::warn!(
+                    event = "ghost_switch_copy_refused",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    folder = %target.folder,
+                    dir = %refused.dir.display(),
+                    to = %refused.to.display(),
+                    "切替先を利用者ごとの置き場へ写せないので切替を断る（何も送らず、今のゴーストを続ける）"
+                );
+                return SwitchVerdict::CopyRefused;
+            }
+        }
+    }
 
     target.sakura_name = areka_ghost::catalog::sakura_name(&target.dir);
     let change = ChangeRequest {

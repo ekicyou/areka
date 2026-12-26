@@ -271,17 +271,6 @@ pub fn copy_unless_readonly(
     dir.to_path_buf()
 }
 
-/// 本番の口: [`copy_unless_readonly`] に走りの旗と実行ファイルのフォルダを渡す。
-pub(crate) fn writable_copy(roots: &BasewareRoots, kind: StoreKind, dir: &Path) -> PathBuf {
-    copy_unless_readonly(
-        crate::readonly::is_on(),
-        roots,
-        exe_dir().as_deref(),
-        kind,
-        dir,
-    )
-}
-
 /// 起動の解決へ渡す本番の口（ゴースト用・本体の `install::startup` が渡す）。
 pub fn writable_ghost(roots: &BasewareRoots, dir: &Path) -> Result<PathBuf, CopyRefused> {
     writable_ghost_with(

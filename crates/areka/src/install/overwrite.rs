@@ -134,7 +134,8 @@ fn request(world: &mut World) {
         | SwitchVerdict::CallBooting
         | SwitchVerdict::DisplaySwitched
         | SwitchVerdict::BootFailed
-        | SwitchVerdict::NotDisplayed => {
+        | SwitchVerdict::NotDisplayed
+        | SwitchVerdict::CopyRefused => {
             tracing::warn!(
                 event = "install_overwrite_unavailable",
                 verdict = ?verdict,
