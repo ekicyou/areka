@@ -1,14 +1,15 @@
 <#
 .SYNOPSIS
-  Self-test of the parts for real-machine runs (tools/real-run-banner.ps1). Exit code 0 = all
-  passed, 1 = a failure.
+  Self-test of the parts for real-machine runs (tools/real-run-banner.ps1, tools/real-run.ps1).
+  Exit code 0 = all passed, 1 = a failure.
 
 .DESCRIPTION
   pwsh -NoProfile -File tools/real-run.selftest.ps1
 
   Builds the banner forms for fake screens and drops them without showing them, and starts the
-  banner tool only with arguments that end it before any window. Shows no window, sends no input,
-  takes no desk. Prints one line per check, ASCII only:
+  banner tool only with arguments that end it before any window. The hands-off wait runs on a fake
+  clock and the desk status is read from sample texts. Shows no window, sends no input, takes no
+  desk. Prints one line per check, ASCII only:
     ok selftest <name>  /  FAIL selftest <name>: <reason>
 #>
 #Requires -Version 7
@@ -17,6 +18,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'tool-common.ps1')
 . (Join-Path $PSScriptRoot 'real-run-banner.ps1')
+. (Join-Path $PSScriptRoot 'real-run.ps1')
 
 function Assert([bool]$Cond, [string]$Why) { if (-not $Cond) { throw $Why } }
 
@@ -40,6 +42,50 @@ function Assert-BannerRefusal([string[]]$Arguments, [int]$Code, [string]$Line) {
     Assert ($r.Code -eq $Code) "[$Arguments]: exit $($r.Code), wanted $Code"
     Assert ($r.Out -cmatch "\A$Line\r?\n\z") "[$Arguments]: stdout $($r.Out)"
     Assert ($r.ErrLines.Count -eq 0) "[$Arguments]: stderr $($r.ErrLines)"
+}
+
+function Assert-RunArguments([string[]]$Argv, [string]$Purpose, [string[]]$Command) {
+    $r = Split-RunArguments $Argv
+    Assert ($r.Purpose -ceq $Purpose) "[$Argv]: purpose '$($r.Purpose)'"
+    Assert ($r.Command -is [string[]] -and ($r.Command -join '|') -ceq ($Command -join '|')) "[$Argv]: command $($r.Command -join '|')"
+}
+
+function Assert-RunArgumentsRefused([string[]]$Argv, [string]$Why) {
+    $message = $null
+    try { $null = Split-RunArguments $Argv } catch { $message = $_.Exception.Message }
+    Assert ($message -clike $Why) "[$Argv]: '$message', wanted '$Why'"
+}
+
+# $ReadAt gets the fake time in ms and returns what the reader returns.
+function Assert-HandsOff([string]$Case, [scriptblock]$ReadAt, [int]$EndsAt, [string]$Reason) {
+    $fake = @{ Ms = 0 }
+    $got = Wait-HandsOff { & $ReadAt $fake.Ms } { $fake.Ms } { param($ms) $fake.Ms += $ms }
+    Assert ($got -is [string] -and $got -clike $Reason) "${Case}: '$got', wanted '$Reason'"
+    Assert ($fake.Ms -eq $EndsAt) "${Case}: ended at $($fake.Ms) ms, wanted $EndsAt"
+}
+
+$me = 'kiro-impl-sample-a1b2c3'
+
+# $Want: the names of the answers that must be true; all the others must be false.
+function Assert-DeskStatus([string]$Case, [string]$Text, [string[]]$Want, [string]$Id = $me) {
+    $r = Read-DeskStatus $Text $Id 'areka'
+    $got = @('WatchAlive', 'TestMine', 'TestQueued', 'MergeMine' | Where-Object { $r[$_] })
+    Assert (($got -join ' ') -ceq ($Want -join ' ')) "${Case}: '$got', wanted '$Want'"
+}
+
+function New-DeskStatus([string]$Mine = "$me areka working", [string]$Test = 'none', [string]$TestQueue = 'none',
+    [string]$Merge = 'none', [string]$Sole = 'none', [string]$SoleQueue = 'none') {
+    @"
+participants=3 sole=$Sole test=$Test requests=1 merging=1 merge-queued=0 not-working=1 waits=3
+kiro-impl-other-0f0f0f areka working
+$Mine
+kiro-start-third-9e9e9e pasta stop-requested
+merge areka: holder=none queue=0 last=PR#281 414d43eb impl-watch 2026-10-10T01:00:00Z
+merge pasta: holder=$Merge queue=1 last=none
+impl: riding=2 sole=$Sole queue=$SoleQueue phase=stopping waiting-for=$me,kiro-start-third-9e9e9e
+test: holder=$Test queue=$TestQueue
+
+"@
 }
 
 $screens = @(
@@ -115,6 +161,87 @@ $checks = [ordered]@{
         try { $null = Open-BannerParent 4 } catch { $e = $_.Exception.GetBaseException() }
         Assert ($null -ne $e) 'no error for the System process'
         Assert ($e -is [System.ComponentModel.Win32Exception] -and $e.NativeErrorCode -eq 5) "not access denied: $e"
+    }
+    'run arguments kept'      = {
+        Assert-RunArguments @('--', 'cargo') '' @('cargo')
+        Assert-RunArguments @('-Desk', 'drag test', '--', 'cargo', 'test') 'drag test' @('cargo', 'test')
+        Assert-RunArguments @('-desk', 'x', '--', 'cargo') 'x' @('cargo')
+        Assert-RunArguments @('--', 'cargo', 'test', '--', '--nocapture') '' @('cargo', 'test', '--', '--nocapture')
+        Assert-RunArguments @('--', '--', 'x') '' @('--', 'x')
+        Assert-RunArguments @('--', 'tool', '-Quiet:x', '-Desk', 'y', '', 'a b') '' @('tool', '-Quiet:x', '-Desk', 'y', '', 'a b')
+    }
+    'run arguments refused'   = {
+        Assert-RunArgumentsRefused @() 'no -- *'
+        Assert-RunArgumentsRefused @('cargo', 'test') 'no -- *'
+        Assert-RunArgumentsRefused @('-Desk', 'x') 'no -- *'
+        Assert-RunArgumentsRefused @('--') 'no command after --'
+        Assert-RunArgumentsRefused @('-Desk', 'x', '--') 'no command after --'
+        Assert-RunArgumentsRefused @('--', '', 'x') 'no command after --'
+        Assert-RunArgumentsRefused @('-Desk', '--', 'cargo') '-Desk needs *'
+        Assert-RunArgumentsRefused @('-Desk', '', '--', 'cargo') '-Desk needs *'
+        Assert-RunArgumentsRefused @('-Desk', ' ', '--', 'cargo') '-Desk needs *'
+        Assert-RunArgumentsRefused @('-Quiet', '--', 'cargo') 'unknown argument: -Quiet'
+        Assert-RunArgumentsRefused @('-Desk:x', '--', 'cargo') 'unknown argument: -Desk:x'
+        Assert-RunArgumentsRefused @('-Desk', 'x', 'y', '--', 'cargo') 'unknown argument: y'
+        Assert-RunArgumentsRefused @('-Desk', 'x', '-Desk', 'y', '--', 'cargo') 'unknown argument: -Desk'
+    }
+    'hands off'               = {
+        Assert-HandsOff 'still' { @{ State = '5,5'; ButtonDown = $false } } 3000 ''
+        Assert-HandsOff 'key reported down all the time' { @{ State = '5,5 k16'; ButtonDown = $false } } 3000 ''
+        Assert-HandsOff 'moves for 5 s' { param($ms) @{ State = "$([Math]::Min($ms, 5000)),5"; ButtonDown = $false } } 8000 ''
+        Assert-HandsOff 'key at 2.9 s' { param($ms) @{ State = "5,5 $($ms -eq 2900)"; ButtonDown = $false } } 6000 ''
+        Assert-HandsOff 'button for 4 s' { param($ms) @{ State = '5,5'; ButtonDown = $ms -le 4000 } } 7000 ''
+        Assert-HandsOff 'still just in time' { param($ms) @{ State = "$([Math]::Min($ms, 87000)),5"; ButtonDown = $false } } 90000 ''
+    }
+    'hands stay on'           = {
+        $gaveUp = '*in use*90 s*'
+        Assert-HandsOff 'moves on' { param($ms) @{ State = "$ms,5"; ButtonDown = $false } } 90000 $gaveUp
+        Assert-HandsOff 'moves until 87.1 s' { param($ms) @{ State = "$([Math]::Min($ms, 87100)),5"; ButtonDown = $false } } 90000 $gaveUp
+        Assert-HandsOff 'button held' { @{ State = '5,5'; ButtonDown = $true } } 90000 $gaveUp
+        Assert-HandsOff 'state differs in case only' { param($ms) @{ State = ($ms % 200 ? 'a' : 'A'); ButtonDown = $false } } 90000 $gaveUp
+        Assert-HandsOff 'state differs in a control character only' { param($ms) @{ State = ($ms % 200 ? '5' : "5`0"); ButtonDown = $false } } 90000 $gaveUp
+    }
+    'hands unreadable'        = {
+        Assert-HandsOff 'from the start' { throw 'screen locked' } 0 '*cannot read*screen locked*'
+        Assert-HandsOff 'later' { param($ms) if ($ms -ge 1000) { throw 'screen locked' }; @{ State = '5,5'; ButtonDown = $false } } 1000 '*cannot read*screen locked*'
+    }
+    'desk watch'              = {
+        Assert-DeskStatus 'working' (New-DeskStatus) @('WatchAlive')
+        Assert-DeskStatus 'CRLF' ((New-DeskStatus) -replace '\r?\n', "`r`n") @('WatchAlive')
+        Assert-DeskStatus 'caller id in upper case' (New-DeskStatus) @('WatchAlive') $me.ToUpperInvariant()
+        foreach ($line in "$me areka working absent", "$me areka working awaiting-watch", "$me areka stop-requested",
+            "$me areka stop-requested absent", "$me areka stopped", "$me areka stopped absent", "$me pasta working",
+            "$me-2 areka working", "x-$me areka working", 'kiro-impl-fourth-7d7d7d areka working') {
+            Assert-DeskStatus $line (New-DeskStatus -Mine $line) @()
+        }
+        Assert-DeskStatus 'id is a prefix of another' (New-DeskStatus) @() 'kiro-impl'
+        Assert-DeskStatus 'id with pattern characters' (New-DeskStatus) @() $me.Replace('-', '.')
+        Assert-DeskStatus 'no state file' "no state file`n" @()
+        Assert-DeskStatus 'empty' '' @()
+    }
+    'desk test holder'        = {
+        Assert-DeskStatus 'me' (New-DeskStatus -Test $me) @('WatchAlive', 'TestMine')
+        Assert-DeskStatus 'me with the sole desk' (New-DeskStatus -Test $me -Sole $me) @('WatchAlive', 'TestMine')
+        Assert-DeskStatus 'caller id in upper case' (New-DeskStatus -Test $me) @('WatchAlive', 'TestMine') $me.ToUpperInvariant()
+        Assert-DeskStatus 'me without a watch' (New-DeskStatus -Mine "$me areka working absent" -Test $me) @('TestMine')
+        Assert-DeskStatus 'another' (New-DeskStatus -Test 'kiro-impl-other-0f0f0f') @('WatchAlive')
+        Assert-DeskStatus 'a longer id' (New-DeskStatus -Test "$me-2") @('WatchAlive')
+        Assert-DeskStatus 'only the sole desk' (New-DeskStatus -Sole $me) @('WatchAlive')
+        Assert-DeskStatus 'nobody, and an id named none' (New-DeskStatus) @() 'none'
+    }
+    'desk test queue'         = {
+        Assert-DeskStatus 'alone' (New-DeskStatus -TestQueue $me) @('WatchAlive', 'TestQueued')
+        Assert-DeskStatus 'among others' (New-DeskStatus -Test 'x' -TestQueue "a,$me,b") @('WatchAlive', 'TestQueued')
+        Assert-DeskStatus 'last' (New-DeskStatus -TestQueue "a,$me" -SoleQueue "a,$me") @('WatchAlive', 'TestQueued')
+        Assert-DeskStatus 'more fields after it' ((New-DeskStatus -TestQueue "a,$me").TrimEnd() + ' phase=none') @('WatchAlive', 'TestQueued')
+        Assert-DeskStatus 'others' (New-DeskStatus -TestQueue "a,$me-2,x-$me") @('WatchAlive')
+        Assert-DeskStatus 'only in the sole queue' (New-DeskStatus -SoleQueue $me) @('WatchAlive')
+    }
+    'desk merge holder'       = {
+        Assert-DeskStatus 'me' (New-DeskStatus -Merge $me) @('WatchAlive', 'MergeMine')
+        Assert-DeskStatus 'caller id in upper case' (New-DeskStatus -Merge $me) @('WatchAlive', 'MergeMine') $me.ToUpperInvariant()
+        Assert-DeskStatus 'another' (New-DeskStatus -Merge 'kiro-impl-other-0f0f0f') @('WatchAlive')
+        Assert-DeskStatus 'a longer id' (New-DeskStatus -Merge "$me-2") @('WatchAlive')
     }
     'failure line is ASCII'   = {
         $line = Get-CheckLine 'x' { throw "boom `u{5E2F}" }
