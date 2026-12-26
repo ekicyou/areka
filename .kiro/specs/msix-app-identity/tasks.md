@@ -182,7 +182,16 @@
   - _Dispatch: standard — 受け口の型と、開くたびの確かめを 2 つのクレートに通す_
   - _Requirements: 5.1, 5.2, 5.3, 7.1, 7.3_
 
-- [ ] 5. (P) 説明書と steering を直す
+- [ ] 4.6 入れ先のバルーンの記憶への書き込みを断る
+  - MSIX 版で、宛先のゴーストの今のバルーンが入れ先の中に在るとき、AI の `set_property` の層 `balloon` は、書かずに断る答えを返し、info を 1 件残す。今は書き込みが失敗し、記憶の書き込みの失敗として areka が終わる。
+  - 判定は書く直前に `side_of(world)` と今のバルーンのフォルダで行う。写しのバルーン・利用者が入れたバルーン・zip 版・ほかの層の答えは変えない。
+  - 記憶だけを利用者ごとの置き場へ書く形は採らない。中身の無いバルーンのフォルダが出来て、同梱のバルーンを隠しうる。
+  - 完了の形: 断ったときに入れ先のファイルとフォルダが増えず、areka が終わらないことを試験で確かめる。
+  - _Requirements: 3.1_
+  - _Boundary: InstallGuard（`areka/src/mcp/set_property.rs`）_
+  - _Dispatch: standard — 守りの判定と、書く道の手前の断りを合わせる_
+
+- [x] 5. (P) 説明書と steering を直す
   - 書く所は、設計の UserGuide の表のとおり `dist/README.txt` と `book/src/` の 5 つの章に分ける。`dist/README.txt` に足すのは「記憶の置き場」と「原因を調べるとき」だけ
   - `doc/msix-packaging.md` 4 章の警告・置き場の表・「外す」を、`LocalState` を使い `%LOCALAPPDATA%\areka` に触らない動きに合わせる
   - 設計の UserGuide の表の行を全部足す: MSIX 版の置き場・ログ・控え、zip 版と引き継がないこと、アンインストールで消えることと残し方、置き場の変え方と入れ先の中は指せないこと、`initial_install.nar`、更新しても Claude Desktop の設定を書き直さなくてよいこと
@@ -251,3 +260,5 @@
 - 4.4: 確認を省くと、確認と一緒に行う依存の追加（`AddPackageDependency`）も無くなる。MSIX 版の WinUI はマニフェストの依存だけで結ばれるので、6.2 の M10 で、WinUI が出ることと、ログの `reactor_runtime_check` が `outcome="skipped"` であることの両方を見る（画面だけでは見分けられない）。
 - 4.5: help の HTML の全文の控え（`help_snapshot_tests.rs`）には「areka 独自のツール」の一覧も入る。ツールを足す spec は控えも直す。
 - 4.5: `areka-mcp` の dev 依存に `temp-path-kit` を足した。5 で、`structure.md` の `temp-path-kit` の使い手の列に `areka-mcp` を足す。
+- 5: README と `usage-folders.md` は、`LocalState` の開き方を「`%LOCALAPPDATA%\Packages` の中の、名前に `areka` を含むフォルダ」と案内する。手元用の名前（`areka.LocalDev`）からの見込みなので、`msix-store-release` でストアの正式な名前を確かめ、違えば 2 つとも直す。
+- 5: アンインストールで消えることと、更新の後も Claude Desktop の設定を書き直さなくてよいことは、文にしたがまだ測っていない。6.2 で確かめ、違えば 6.3 で直す。

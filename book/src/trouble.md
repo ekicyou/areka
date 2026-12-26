@@ -230,8 +230,9 @@ areka は動いている間に起きたことを、記録（ログ）のファ�
 | --- | --- |
 | zip を展開して使っている | `areka.exe` のあるフォルダの `profile\areka\logs\` |
 | [利用者ごとの置き場](usage-folders.md#利用者ごとの置き場)を使っている（winget で入れたときなど） | `%LOCALAPPDATA%\areka\profile\areka\logs\` |
+| [Microsoft Store から入れた](usage-folders.md#microsoft-store-から入れたとき) | `%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\profile\areka\logs\` |
 
-`%LOCALAPPDATA%` で始まる場所は、エクスプローラーのアドレスバーに貼り付けると開けます。環境変数 `AREKA_USER_ROOT` で場所を変えたときは、`%LOCALAPPDATA%\areka\` をそのフォルダに読み替えます。
+表の 2 行目の場所は、エクスプローラーのアドレスバーに貼り付けると開けます。3 行目の場所は貼り付けられないので、「[Microsoft Store から入れたとき](usage-folders.md#microsoft-store-から入れたとき)」の手順で `LocalState` フォルダを開き、その中の `profile\areka\logs` へ進みます。環境変数 `AREKA_USER_ROOT` で場所を変えたときは、`%LOCALAPPDATA%\areka\` をそのフォルダに読み替えます。Microsoft Store から入れたときは、表の 3 行目の `LocalState\` をそのフォルダに読み替えます。
 
 ファイルは 1 日に 1 つで、名前に日付が入ります（例: `areka-2026-12-22.log`）。メモ帳などで開けます。困ったことが起きた日のファイルを開き、起きた時刻の近くを見てください。メモ帳では、Ctrl を押しながら F を押すと、文字を探せます。
 
