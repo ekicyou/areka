@@ -7,7 +7,7 @@
 > **どのタスクにも共通の決まり**: 触ったクレートのテストが緑になってから終える。全体テストは `/kiro-complete` で 1 回だけ走らせる。コードの注釈とテストの名前に、spec の名前・要件の番号・タスクの番号を書かない。`Cargo.toml` は変えない。
 
 - [ ] 1. 前提の測定と、実装の始めの確かめ
-- [ ] 1.1 Windows でしか分からない値を、その場限りの変更で測る
+- [x] 1.1 Windows でしか分からない値を、その場限りの変更で測る
   - W1: 2 つの受け口から `Clone` を外して `BootCueSink` を直に実装し、`areka` のテストが組み立てられるかを見る。外れたら、受け口を複製しているテストを `clone_box` に替える
   - W2: `None` の欄を持つ記録を 1 件出し、標準出力とログのファイルの行に欄が出ないかを見る。外れたら、開く系の記録を、控えの在る形と無い形の 2 つの呼び出しに分ける
   - W3: 更新の受け口に仮の記録を 1 行足し、`SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送って、その記録がテストで捕まり、通信へ進まないかを見る。外れたら、配送係の `begin_talk` までの今のテストと、受け口のテストの 2 つに分けて確かめる。本物の記録では 6.1 で確かめる
@@ -163,8 +163,8 @@
   - 2 つの受け口から `Clone` を外して `BootCueSink` を直に実装し、`begin_talk` で控えを作る。複製するときは控えを既定に戻す
   - 要求を送れて、読み取りだけの走りでないときに記録する。更新の受け口にも、読み取りだけの旗を渡せる作り方を足す。`new(tx)` の形・今の警告・送る要求の中身と順は変えない
   - テスト: 見本の表の 4 つと `\![execute,install,url,…]` を 2 つの出どころで回し、要求が届いて記録がちょうど 1 件残ること。引数の誤り・読み取りだけの走り（インストールの 2 つの形と更新）・受信端の無い送りでは影響の記録が 0 件で、今の記録がそのまま残ること。受信端だけを使い、窓口は回さない
-  - 上のテストと、`areka` のインストール・更新・起動の結線の今のテストが通る。W4 の確かめとして `alloc_talk_*` の 3 組が緑で、結果が「Implementation Notes」に在る
-  - _Boundary: InstallCueSink, UpdateCueSink, runtime_tests の script_impact_tests_
+  - 上のテストと、`areka` のインストール・更新・起動の結線の今のテストが通る。W4 の確かめとして、`alloc_talk_*` の足場（`alloc_talk_test_support.rs` の `extra_sinks`）に本物の 2 つの受け口を `TalkProbe` より前に足して残し、3 組が緑で、結果が「Implementation Notes」に在る
+  - _Boundary: InstallCueSink, UpdateCueSink, runtime_tests の script_impact_tests, alloc_talk_test_support_
   - _Depends: 2.2, 4.1_
   - _Dispatch: standard — 台本ごとの控えの持ち方と、断る道の分かれを組む_
   - _Requirements: 3.2, 3.3, 4.1, 4.2, 4.6, 4.7, 4.10, 8.2, 8.5_
@@ -203,7 +203,7 @@
 - [ ] 6. 通しの確かめと、残りの文書
 - [ ] 6.1 低のタグで記録が増えないことと、MCP からの通しの 1 本を確かめる
   - 見本の表のうち段が低の行を 3 つの受け口の全部へ配り、影響の記録が 0 件なことを見る
-  - `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件だけ残ることを見る。道具そのものの記録は残らず、答えの本文は今と同じである。名前が引けないので、通信へは進まない。1.1 で W3 が外れていれば、そこで決めた 2 つのテストに替える
+  - `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件だけ残ることを見る。道具そのものの記録は残らず、答えの本文は今と同じである。名前が引けないので、通信へは進まない。起動の挨拶が終わるまで台本は断られるので、`OK` が返るまで送り直す
   - 未実装の中・高のタグ（例 `\![execute,ping,localhost]`）を 3 つの受け口へ配っても、影響の記録が 0 件なことを見る
   - 正典の制限で止まるタグの今のテスト（`script_restriction_tests`・`user_break_cue_origin_tests`）を書き換えずに回し、今と同じ警告で止まることを見る。制限の表に、記録を残す 3 つの受け口の行が無いことも確かめる
   - 上のテストがすべて通り、W3 の結果が「Implementation Notes」に在る
@@ -232,3 +232,8 @@
   - _Requirements: 3.1, 3.2, 3.3, 8.1, 8.2, 8.3, 8.4, 8.5_
 
 ## Implementation Notes
+
+- W1（当たり）: `InstallCueSink`・`UpdateCueSink` から `Clone` を外して `BootCueSink` を直に実装しても、`cargo check -p areka --all-targets` が通る。受け口を複製しているテストは無く、`clone_box` への置き換えは要らない。型の説明の「[`Clone`] が要る」は 5.3 で直す。
+- W2（当たり）: 値が `None` の欄は、標準出力にもログのファイルにも名前ごと出ない。`Some` の欄は `event` のすぐ後ろに、書いた順で出る。記録の呼び出しは 1 つのままでよい。
+- W3（当たり）: `SwitchRig` のゴーストへ MCP の `sakurascript` で送った台本の記録は、`log_capture_kit::capture` で 1 件捕まる（`by="mcp:sakurascript"`）。窓口は `update_target_skipped`（`name_not_found`）→ `update_refused`（`NoTargets`）で止まり、背景のスレッドも起きない。起動の挨拶の再生が終わるまで `sakurascript` は `NG:the ghost cannot accept a script now` を返すので、`wait_steady()` の後も `OK` が返るまで送り直す。起動も含めて全部を 1 つの `capture` の中で行う。時間で待たずに終えるには、台本の後ろに `\![raise,OnProbe]\e` を足し、`rig.calls("A")` に `OnProbe` が見えた 2 回目の回りで止める。
+- W4（当たり）: 文字列 2 つの控えを `begin_talk` で作っても、`alloc_talk_*` の 3 組は緑（5・8・12 本）で、残る量は 0。`Arc` は要らない。ただし今の足場はインストールと更新の受け口を登録しないので、`extra_sinks` に 2 つを足して測った（わざと漏らすと赤になることも確かめた）。5.3 ではこの登録を残す。回し方は、`crates/areka` で単体テストの exe を `alloc_talk_tests::`・`alloc_talk_shiori_tests::`・`alloc_talk_ways_tests::` ごとに 1 プロセス（1 組 5〜8 分・並べてよい）。

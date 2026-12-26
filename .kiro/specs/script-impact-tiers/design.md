@@ -174,6 +174,7 @@ crates/
 | `crates/areka/src/mcp/set_property.rs` | 399 | 書く仕事の中で記録を呼ぶ・エイリアスの今の記録を消す |
 | `crates/areka/src/mcp/check_script.rs`・`mcp/mod.rs` | 81・207 | 段の行を作って渡す・モジュールの宣言 |
 | `crates/areka-mcp/src/tools/check_script.rs` | 120 | 段の行の型・`render` の引数・道具の説明 |
+| `crates/areka/src/runtime_tests/alloc_talk_test_support.rs` | — | 足場にインストールと更新の受け口を足す |
 | `doc/README.md`・`doc/ssp-mcp/areka-tools.md`・`doc/ssp-mcp/log-convention.md`・`doc/COMPAT_ARCHITECTURE.md` | — | 「文書」の節 |
 
 直すテストは「Testing Strategy」の「期待を変えるテスト」に書く。
@@ -618,7 +619,7 @@ OK:1 diagnostics
 - 引数の誤り・読み取りだけ（`install` の 2 つの形と更新）・受信端の落ちた送出で、影響の記録が 0 件になり、今の記録がそのまま残る。
 - 開く系で、行き先を解けない失敗と開くスレッドの無い失敗に段と出どころが載り、OS の断りでは `open_external` の 1 件だけに載る。説明書（`impact: None`）の記録は今の欄だけである。
 - 影響の記録を本物の `log_history::draft` に通すと `status` になる（4.4）。
-- 1 本だけ通しで確かめる: `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件残る。名前が引けないので通信へ進まない（未確認・W3）。
+- 1 本だけ通しで確かめる: `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件残る。名前が引けないので通信へ進まない（1.1 で確かめた）。
 
 ### 運び名（`decode_reserved_tests.rs`・`script_impact_tests.rs`・8.4）
 
@@ -652,7 +653,7 @@ OK:1 diagnostics
 ## Performance & Scalability
 
 - 増える仕事は、台本 1 本につき 3 つの受け口で名前の複製が 1 つずつ（`begin_talk`）と、受け口に当たったタグ 1 つにつき表の 1 回の走査（258 行の比較）だけである。低のタグの多くはほかの受け口が拾うので、走査も起きない。`check_script` は別のスレッドで走る。
-- 控えは台本の終わりに受け口と一緒に落ちる。後に残るメモリーは増えない（W4 で確かめる）。
+- 控えは台本の終わりに受け口と一緒に落ちる。後に残るメモリーは増えない（`alloc_talk_*` の足場に 2 つの受け口を足して見張る）。
 
 ## 設計済みの spec との着地の順
 
@@ -687,7 +688,7 @@ OK:1 diagnostics
 | W1 | 2 つの受け口から `Clone` を外して、`seat_cues.rs`・`play_into`・一致の檻のテストが組み立てられるか | 組み立てられる（どれも `impl CueSink` か `Box` で受けている） | 受け口を複製しているテストを `clone_box` に替える |
 | W2 | `None` の欄が標準出力とファイルの行に出ないか | 出ない | 開く系の記録を、控えの在る形と無い形の 2 つの呼び出しに分ける |
 | W3 | 通しのテストで、台本のスレッドの記録を捕まえられるか | 捕まえられる（足場が記録の受け手を運ぶ） | 配送係の `begin_talk` までの今のテストと、受け口のテストの 2 つに分けて確かめる |
-| W4 | トークの確保のテスト（`alloc_talk_*`）が通るか | 通る（残る量は 0 のまま） | 控えを `Arc` で持ち、複製の量を減らす |
+| W4 | トークの確保のテスト（`alloc_talk_*`。足場に 2 つの受け口を足して回す）が通るか | 通る（残る量は 0 のまま） | 控えを `Arc` で持ち、複製の量を減らす |
 | W5 | `rustfmt` の後の `impact_table.rs` の行数 | 1,000 行より少ない | 段ごとに行のファイルを分ける |
 
 ## 話し合いで決めたこと（2026-12-23）
