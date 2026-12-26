@@ -267,6 +267,7 @@ pwsh -NoProfile -File tools/real-run.ps1 [-Desk "<机の申し込みに書く内
 | 走りを始めなかった（引数の誤り・机・見張り・帯・手） | 90 | `real-run: not started: <理由>` |
 | 走りが 0 以外で終わった | 走りの終了コードのまま | 帯か机の失敗が重なれば、下の行も出す |
 | 走りは 0 で、途中で帯が消えた | 91 | `real-run: FAIL the banner went away during the run (run exit code <n>)` |
+| 走りは 0 で、帯を止められなかった | 91 | `real-run: FAIL the banner was not stopped: <理由>` |
 | 走りは 0 で、机を返せなかった | 91 | `real-run: FAIL the test desk was not returned: <理由>` に、手で返すコマンドを続ける |
 | 走りが 0 で、後始末も済んだ | 0 | 無し |
 

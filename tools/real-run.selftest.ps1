@@ -8,8 +8,9 @@
 
   Builds the banner forms for fake screens and drops them without showing them, and starts the
   banner tool only with arguments that end it before any window. The hands-off wait runs on a fake
-  clock and the desk status is read from sample texts. Shows no window, sends no input, takes no
-  desk. Prints one line per check, ASCII only:
+  clock, the desk status is read from sample texts, and the order of desk, banner and run is checked
+  with fake operations. Shows no window, sends no input, takes no desk. Prints one line per check,
+  ASCII only:
     ok selftest <name>  /  FAIL selftest <name>: <reason>
 #>
 #Requires -Version 7
@@ -86,6 +87,61 @@ impl: riding=2 sole=$Sole queue=$SoleQueue phase=stopping waiting-for=$me,kiro-s
 test: holder=$Test queue=$TestQueue
 
 "@
+}
+
+function New-DeskReply([int]$Code, [string]$Out = '', [string[]]$ErrLines = @()) {
+    [pscustomobject]@{ Code = $Code; Out = $Out; ErrLines = $ErrLines }
+}
+
+$deskHome = 'C:\desk home'
+$waiting = 'real-run: waiting for the test desk'
+$giveBack = "run: `"$deskHome\areka-impl-watch.exe`" return --id $me --desk test"
+$withdraw = "run: `"$deskHome\areka-impl-watch.exe`" cancel --id $me"
+$noWatch = "real-run: not started: no live watch for $me; run in the background: `"$deskHome\areka-impl-watch.exe`" watch --id $me --repo areka"
+
+# Runs Invoke-RealRun on fake operations. $Fake: step name -> what that step does instead of going
+# well. The steps, in the order of a good run: lock status1 request start shown red hands status2
+# alive1 run alive2 stop return; also cancel and say.
+# $Steps: the steps that must be called, in order. $Lines: patterns of the lines that must be printed.
+function Assert-RealRun([string]$Case, [hashtable]$Fake, [int]$Code, [string]$Steps, [string[]]$Lines, [string]$For = 'drag test') {
+    $seen = @{ Steps = @(); Lines = @(); Details = @(); Status = 0; Alive = 0 }
+    $step = { param([string]$Name, $Normal)
+        if ($Name -ne 'say') { $seen.Steps += $Name }
+        if ($Fake.ContainsKey($Name)) { & $Fake[$Name] } else { $Normal }
+    }
+    $fakeOps = @{
+        Lock        = { & $step 'lock' $true }
+        Desk        = { param([string[]]$Words)
+            $seen.Details += $Words -join '|'
+            if ($Words[0] -ne 'status') { return & $step $Words[0] (New-DeskReply 0) }
+            $seen.Status++
+            & $step "status$($seen.Status)" (New-DeskReply 0 ($seen.Status -eq 1 ? (New-DeskStatus) : (New-DeskStatus -Test $me)))
+        }
+        BannerStart = { & $step 'start' 'handle' }
+        BannerWait  = { param($Handle, [string]$Head, [int]$Seconds)
+            $seen.Details += "$Handle|$Head|$Seconds"
+            & $step ($Head -creplace '^banner ') ''
+        }
+        BannerAlive = { param($Handle) $seen.Alive++; & $step "alive$($seen.Alive)" ($Handle -eq 'handle') }
+        BannerStop  = { param($Handle) $seen.Details += "stop $Handle"; & $step 'stop' 'noise' }
+        HandsOff    = { & $step 'hands' '' }
+        Run         = { param([string[]]$Words) $seen.Details += "run $($Words -join '|')"; 'noise'; & $step 'run' 0 }
+        Say         = { param([string]$Text) $seen.Lines += $Text; & $step 'say' 'noise' }
+    }
+    $homeBefore = $env:AREKA_IMPL_WATCH_HOME
+    try {
+        $env:AREKA_IMPL_WATCH_HOME = $deskHome
+        $got = Invoke-RealRun @('tool', '-Quiet:x', '', 'a b') $For $me 'areka' $fakeOps
+    }
+    finally { $env:AREKA_IMPL_WATCH_HOME = $homeBefore }
+    Assert ($got -is [int] -and $got -eq $Code) "${Case}: returned '$got', wanted $Code"
+    Assert (($seen.Steps -join ' ') -ceq $Steps) "${Case}: steps '$($seen.Steps)', wanted '$Steps'"
+    Assert ($seen.Lines.Count -eq $Lines.Count) "${Case}: lines '$($seen.Lines -join "' '")'"
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        Assert ($seen.Lines[$i] -cmatch '\A[ -~]+\z') "${Case}: line not printable ASCII: $($seen.Lines[$i])"
+        Assert ($seen.Lines[$i] -clike $Lines[$i]) "${Case}: line '$($seen.Lines[$i])', wanted '$($Lines[$i])'"
+    }
+    $seen.Details
 }
 
 $screens = @(
@@ -242,6 +298,66 @@ $checks = [ordered]@{
         Assert-DeskStatus 'caller id in upper case' (New-DeskStatus -Merge $me) @('WatchAlive', 'MergeMine') $me.ToUpperInvariant()
         Assert-DeskStatus 'another' (New-DeskStatus -Merge 'kiro-impl-other-0f0f0f') @('WatchAlive')
         Assert-DeskStatus 'a longer id' (New-DeskStatus -Merge "$me-2") @('WatchAlive')
+    }
+    'run goes well'           = {
+        $withDesk = Assert-RealRun 'desk' @{} 0 'lock status1 request start shown red hands status2 alive1 run alive2 stop return' @($waiting)
+        $wanted = @('status', "request|--id|$me|--repo|areka|--desk|test|--purpose|drag test|--wait", 'handle|banner shown|60',
+            'handle|banner red|30', 'status', 'run tool|-Quiet:x||a b', 'stop handle', "return|--id|$me|--desk|test")
+        Assert (($withDesk -join "`n") -ceq ($wanted -join "`n")) "details: $($withDesk -join ' / ')"
+        Assert-RealRun 'no desk' @{} 0 'lock start shown red hands alive1 run alive2 stop' @() ''
+        Assert-RealRun 'desk held before' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Test $me) } } 0 'lock status1 start shown red hands status2 alive1 run alive2 stop' @()
+        Assert-RealRun 'printing fails' @{ say = { throw 'pipe closed' } } 0 'lock status1 request start shown red hands status2 alive1 run alive2 stop return' @($waiting)
+    }
+    'run not started, no desk taken' = {
+        Assert-RealRun 'locked' @{ lock = { $false } } 90 'lock' @('real-run: not started: *already running*')
+        Assert-RealRun 'lock error' @{ lock = { throw 'no mutex' } } 90 'lock' @('real-run: not started: no mutex')
+        Assert-RealRun 'status fails' @{ status1 = { New-DeskReply 1 '' @('state file is broken') } } 90 'lock status1' @('real-run: not started: *status*1*state file is broken')
+        Assert-RealRun 'status throws' @{ status1 = { throw "two`nlines `u{5E2F}" } } 90 'lock status1' @('real-run: not started: two*lines \u5E2F')
+        Assert-RealRun 'no watch' @{ status1 = { New-DeskReply 0 "no state file`n" } } 90 'lock status1' @($noWatch)
+        Assert-RealRun 'no watch, desk held before' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Mine "$me areka working absent" -Test $me) } } 90 'lock status1' @($noWatch)
+        Assert-RealRun 'queued before' @{ status1 = { New-DeskReply 0 (New-DeskStatus -TestQueue "a,$me") } } 90 'lock status1' @('real-run: not started: *already*queue*')
+        Assert-RealRun 'merge desk held' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Merge $me) } } 90 'lock status1' @('real-run: not started: *merge desk*')
+        Assert-RealRun 'merge and test desk held' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Merge $me -Test $me) } } 90 'lock status1' @('real-run: not started: *merge desk*')
+        Assert-RealRun 'request refused' @{ request = { New-DeskReply 3 '' @('not applied: holds merge') } } 90 'lock status1 request' @($waiting, 'real-run: not started: *request*3*not applied: holds merge')
+    }
+    'run not started, desk cleaned up' = {
+        Assert-RealRun 'wait for the desk fails' @{ request = { New-DeskReply 1 '' @('state.lock is busy') } } 90 'lock status1 request cancel' @($waiting, 'real-run: not started: *request*1*state.lock is busy')
+        Assert-RealRun 'wait for the desk throws' @{ request = { throw 'killed' } } 90 'lock status1 request cancel' @($waiting, 'real-run: not started: killed')
+        Assert-RealRun 'banner does not start' @{ start = { throw 'no pwsh' } } 90 'lock status1 request start cancel' @($waiting, 'real-run: not started: no pwsh')
+        Assert-RealRun 'banner not shown' @{ shown = { 'no line in 60 s' } } 90 'lock status1 request start shown stop cancel' @($waiting, 'real-run: not started: *banner*no line in 60 s')
+        Assert-RealRun 'banner not red' @{ red = { 'the process ended' } } 90 'lock status1 request start shown red stop cancel' @($waiting, 'real-run: not started: *banner*the process ended')
+        Assert-RealRun 'hands on' @{ hands = { 'still in use' } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use')
+        Assert-RealRun 'watch ended meanwhile' @{ status2 = { New-DeskReply 0 (New-DeskStatus -Mine "$me areka working absent" -Test $me) } } 90 'lock status1 request start shown red hands status2 stop cancel' @($waiting, $noWatch)
+        Assert-RealRun 'desk lost meanwhile' @{ status2 = { New-DeskReply 0 (New-DeskStatus) } } 90 'lock status1 request start shown red hands status2 stop cancel' @($waiting, 'real-run: not started: *no longer*test desk')
+        Assert-RealRun 'second status fails' @{ status2 = { New-DeskReply 1 '' @('broken') } } 90 'lock status1 request start shown red hands status2 stop cancel' @($waiting, 'real-run: not started: *status*1*broken')
+        Assert-RealRun 'banner gone before the run' @{ alive1 = { $false } } 90 'lock status1 request start shown red hands status2 alive1 stop cancel' @($waiting, 'real-run: not started: *banner*')
+        Assert-RealRun 'command cannot start' @{ run = { throw 'access denied' } } 90 'lock status1 request start shown red hands status2 alive1 run stop cancel' @($waiting, 'real-run: not started: access denied')
+        Assert-RealRun 'nothing to cancel' @{ hands = { 'still in use' }; cancel = { New-DeskReply 3 } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use')
+        Assert-RealRun 'cancel fails' @{ hands = { 'still in use' }; cancel = { New-DeskReply 1 '' @('busy') } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use', "real-run: FAIL the test desk was not returned: *cancel*1*busy; $withdraw")
+        Assert-RealRun 'banner cannot be stopped' @{ hands = { 'still in use' }; stop = { throw 'stuck' } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use', 'real-run: FAIL the banner was not stopped: stuck')
+        Assert-RealRun 'desk held before' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Test $me) }; hands = { 'still in use' } } 90 'lock status1 start shown red hands stop' @('real-run: not started: still in use')
+        Assert-RealRun 'no desk' @{ hands = { 'still in use' } } 90 'lock start shown red hands stop' @('real-run: not started: still in use') ''
+    }
+    'run started, then a failure' = {
+        $all = 'lock status1 request start shown red hands status2 alive1 run alive2 stop return'
+        $gone = 'real-run: FAIL the banner went away during the run (run exit code {0})'
+        $kept = "real-run: FAIL the test desk was not returned: *return*1*busy; $giveBack"
+        $busy = { New-DeskReply 1 '' @('state.lock', 'is busy') }
+        Assert-RealRun 'run fails' @{ run = { 5 } } 5 $all @($waiting)
+        Assert-RealRun 'run crashes' @{ run = { -1073741819 } } -1073741819 $all @($waiting)
+        Assert-RealRun 'run fails, desk held before' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Test $me) }; run = { 5 } } 5 'lock status1 start shown red hands status2 alive1 run alive2 stop' @()
+        Assert-RealRun 'run fails, no desk' @{ run = { 5 } } 5 'lock start shown red hands alive1 run alive2 stop' @() ''
+        Assert-RealRun 'banner gone' @{ alive2 = { $false } } 91 $all @($waiting, ($gone -f 0))
+        Assert-RealRun 'banner gone, run fails' @{ alive2 = { $false }; run = { 5 } } 5 $all @($waiting, ($gone -f 5))
+        Assert-RealRun 'banner unreadable, run fails' @{ alive2 = { throw 'x' }; run = { 5 } } 5 $all @($waiting, ($gone -f 5))
+        Assert-RealRun 'desk kept' @{ return = $busy } 91 $all @($waiting, $kept)
+        Assert-RealRun 'desk kept, run fails' @{ return = $busy; run = { 5 } } 5 $all @($waiting, $kept)
+        Assert-RealRun 'desk already gone' @{ return = { New-DeskReply 3 } } 91 $all @($waiting, "real-run: FAIL the test desk was not returned: *return*3; $giveBack")
+        Assert-RealRun 'return throws' @{ return = { throw 'no exe' } } 91 $all @($waiting, "real-run: FAIL the test desk was not returned: no exe; $giveBack")
+        Assert-RealRun 'banner gone, desk kept' @{ alive2 = { $false }; return = $busy } 91 $all @($waiting, ($gone -f 0), $kept)
+        Assert-RealRun 'banner gone, desk kept, run fails' @{ alive2 = { $false }; return = $busy; run = { 5 } } 5 $all @($waiting, ($gone -f 5), $kept)
+        Assert-RealRun 'banner cannot be stopped' @{ stop = { throw 'stuck' } } 91 $all @($waiting, 'real-run: FAIL the banner was not stopped: stuck')
+        Assert-RealRun 'banner cannot be stopped, run fails' @{ stop = { throw 'stuck' }; run = { 5 } } 5 $all @($waiting, 'real-run: FAIL the banner was not stopped: stuck')
     }
     'failure line is ASCII'   = {
         $line = Get-CheckLine 'x' { throw "boom `u{5E2F}" }
