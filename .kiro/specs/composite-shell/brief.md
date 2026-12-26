@@ -197,8 +197,8 @@ animation900.pattern0,add,500,0,40,12
 ## 申し送り（`crate-tangle-owners` より・2026-12-24）
 
 - 配置（`areka-placement`）は `areka-ghost` に依存しない。相手のシェルを探す `RootsShellLocator` は、`areka-placement` でなく `areka-runtime` に置く。
-- 設計の「`areka-placement` の `RootsShellLocator`」と合わない。実装を始めるときの /kiro-validate-design で直す。
-- 出どころ: `crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `composite-shell` の節（直す文が 1 つずつ在る）。
+- 設計とタスクの文は、この形に直してある。
+- 出どころ: `crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `composite-shell` の節。
 
 ## 申し送り（`shell-descript-default-surface` より・2026-12-24）
 
@@ -214,4 +214,3 @@ animation900.pattern0,add,500,0,40,12
 - 先に要るもの: 無し（「借りないで」の印と素材の識別子だけは `ghost-material-metadata` の後に効く）。
 - 並べられない相手: `puppet-shell`・`shell-surfaces-split-files`（同じ読み込みの道）。v0.4.2 の MSIX の 4 本とは、ソースの重なり 0。
 - 優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し（切るなら段 2 の 8・9）。
-- 古くなった記述: 設計の「`areka-placement` の `RootsShellLocator`」（上の `crate-tangle-owners` の申し送りのとおり、置き場は `areka-runtime`）。
