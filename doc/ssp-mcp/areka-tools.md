@@ -400,7 +400,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 <!-- set-property-answers:end -->
 
-- **書けた**: 値が次の起動で残るかどうかは添えない（それは鍵の表の住み場所が決める）。
+- **書けた**: 値が次の起動で残るかどうかは添えない（それは鍵の表の住み場所が決める）。次の起動まで残る名前（表示倍率の 2 つ・`areka.window.raiseontalk`・`areka.log.keepdays`・エイリアスの 3 つ）へ書けたときは、`get_log` の `status` に影響の記録が 1 件残る（`event="tool_impact"`・`impact="medium"`・`by="mcp:set_property"`・欄 `ghost`・`layer`・`property_name`・`value`）。時間切れやゴーストの切り替えなどで答えが「書けた」にならなくても、書けていれば残る。メモリーにだけ書く名前では残らない。
 - **断った**: 何も書かない。断った名前と問い手（宛先のゴーストの `shiori` のフォルダ）の分かる warn の記録が、値の置き場の側に全体でちょうど 1 件残る。MCP の側では重ねて記録しない。理由が引けない（値の置き場は断ったのに、鍵の表を引き直すと書ける名前になっている食い違い）ときだけ、MCP の側が error の記録を 1 件残す（`event = "mcp_set_property_reason_missing"`）。
 - **表示倍率の 2 つの名前**（`areka.scaling.shell`・`areka.scaling.balloonsync`）: `ghost` の層へだけ書ける。層と値を書く前に確かめ、合わなければ何も書かずに断り、warn の記録を 1 件残す（`event = "mcp_set_property_scaling_refused"`・欄 `ghost`・`property_name`・`layer`・`value`）。書けた・書けなかった・控えたの答えはほかの名前と同じ。
   - `areka.scaling.shell`: そのゴーストの表示倍率（％）。値は 25〜400 の整数の文字で、半角の数字だけを書く（空白・符号・先頭の 0・`%` は付けない）。覚えていなければ `100`。

@@ -169,7 +169,7 @@
   - _Dispatch: standard — 台本ごとの控えの持ち方と、断る道の分かれを組む_
   - _Requirements: 3.2, 3.3, 4.1, 4.2, 4.6, 4.7, 4.10, 8.2, 8.5_
 
-- [ ] 5.4 (P) MCP の `set_property` が残る値を書けたら、記録を 1 件残すようにする
+- [x] 5.4 (P) MCP の `set_property` が残る値を書けたら、記録を 1 件残すようにする
   - 残る名前かどうかは鍵の表の住み場所で決め、名前の一覧を別に持たない。書けたときだけ、書きの列のスレッドで、結果を UI へ返すより前に記録する
   - 呼ぶ所は、ふつうの書く仕事とエイリアスの書く仕事の 2 つにする。ふつうの書く仕事を積む 4 か所（表示倍率・話すときに手前に出る・残す日数・ふつうの名前）の全部が値を渡す。エイリアスの成功の今の記録は消し、それを見る今のテストの期待を影響の記録に替える。答えの本文と、断りの記録は変えない
   - `areka-tools.md` の `set_property` の節に、残る値を書けたら `status` に 1 件残ることを足す
@@ -289,3 +289,4 @@
 - `areka-kanade` の `steady_choice_script_tests.rs` を回す絞り込みは `--lib choice_script::tests`（10 本）。ファイルの名前では 0 本に当たって緑になる。
 - 5.3 の W4 の確かめ（当たり）: 本物の控え（`ImpactCaller`）を持つ 2 つの受け口を `alloc_talk_test_support.rs` の `extra_sinks` に `TalkProbe` より前に足して残した。3 組とも緑（`alloc_talk_tests` 5 本・`alloc_talk_shiori_tests` 8 本・`alloc_talk_ways_tests` 12 本）で、`Arc` は要らない。
 - 範囲外の申し送り: 5.3 の 1 回目の走り（ほかのビルドと並べていた）で、`alloc_talk_shiori_tests::a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回だけ赤になった（長い → 短い +24 B、短い → 短い −56 B。どちらも確保と解放の回数は同じ）。単独の 18 回（受け口の在る形と無い形で 9 回ずつ）と、その後の組の走りは緑。原因は未特定。控えはトークの写しと一緒に落ち、漏れなら確保の回数が解放より多くなるので、足した受け口が原因とは考えにくい。`alloc_talk_*` がまれに赤になることは、`audit-app-leftovers` と `reactor-compact-text` の記録にも在る。
+- 5.4: 切り替えが完了した後まで待たされた `set_property` の書き込みは、前のゴーストの sylphya が閉じているので `Failed` になる。書けていないので記録も残らない（要件 9.3 のとおり）。書き込みが失われること自体は列と終了の作りによるもので、この spec の外。`areka-tools.md` ⑻ の「残る値の名前 7 つ」は手書きなので、書ける名前を足す spec はここも直す。

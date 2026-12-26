@@ -18,6 +18,7 @@ mod raise_event;
 mod reload;
 mod sakurascript;
 mod set_property;
+mod set_property_impact;
 mod set_property_log_keep;
 mod set_property_raise_on_talk;
 mod set_property_scaling;
