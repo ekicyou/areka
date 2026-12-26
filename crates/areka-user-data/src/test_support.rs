@@ -60,3 +60,17 @@ pub(crate) fn logged<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a Cap
         .filter(|e| e.field_str("event") == Some(name))
         .collect()
 }
+
+/// `target` を指すジャンクションを `link` に作る。
+pub(crate) fn junction(link: &Path, target: &Path) {
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd を起こせる");
+    assert!(
+        out.status.success() && link.exists(),
+        "ジャンクションを作れない"
+    );
+}

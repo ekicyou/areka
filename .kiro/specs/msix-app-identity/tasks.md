@@ -23,7 +23,7 @@
   - _Dispatch: standard — OS の答えの分け方と長さの受け渡しを組む_
   - _Requirements: 1.1, 1.3, 7.2_
 
-- [ ] 1.2 自分のパッケージかを判定し、測りの道具で事実を並べて出す
+- [x] 1.2 自分のパッケージかを判定し、測りの道具で事実を並べて出す
   - 「同じか、その下か」の比べを新しいファイルに置き、今の写しの検査が使う綴りの比べもそこへ移す。写しの検査の動きは変えない
   - 判定は値から決める。自分のパッケージだけを MSIX 版の起動とし、別のアプリの物・読めない物・identity なしは zip 版の起動とする。`AppxManifest.xml` が隣に在るかも持たせる
   - 判定の記録を 1 件残す。読めないときだけ warn。入れ先に居るのに自分の identity が無いときは、別の warn を 1 件出す。文は ASCII
@@ -231,3 +231,5 @@
 ## Implementation Notes
 - 1.1: 指示書を足すと、`crates/log-capture-kit/tests/workspace_scan/mod.rs` の `GENERATED_BINDINGS_COUNT` も 1 つ増やす（34 にした）。
 - 1.1: `Found` の道は偽の関数で試験した。本物のパッケージの中の答えは 1.3 で測る。
+- 1.2: 本物の `%TEMP%` を使うコードを足すと、`crates/log-capture-kit/tests/temp_path_guard_test.rs` の表と件数 2 つも直す（`package_facts` の 1 件で 4 にした）。
+- 1.2: ジャンクションを作る試験の補助は `crates/areka-user-data/src/test_support.rs` に在る。

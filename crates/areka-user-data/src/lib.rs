@@ -16,13 +16,18 @@ mod bindings;
 mod copy;
 mod establish;
 mod package;
+mod within;
 
 pub use copy::{CopyDone, CopyError, CopyStats, copy_tree_atomic};
 pub use establish::{
     establish, establish_readonly, establish_readonly_from, locate_app_profile, open_dir_for_add,
     probe, readonly_app_profile_dir,
 };
-pub use package::{IdentityAnswer, read_identity};
+pub use package::{
+    IdentityAnswer, PackageIdentity, PackageRun, ZipWhy, detect_package_run, package_data_dir,
+    read_identity,
+};
+pub use within::is_same_or_below;
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
