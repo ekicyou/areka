@@ -7171,3 +7171,71 @@ Opus
 7. **Fable/Opus**: C48 に Fable は無い。要件定義が残るのは `raise-on-talk`（手前へ出す働きと設定の書き方に先例がある）と `reactor-compact-text`（並べ方は決まっている）。
 8. **開発者の決めが要る物**: なし。`crate-tangle-owners` の隣には何も並べない（`msix-notification-listener` と本体・kanade のファイルが重なる）。
 9. **見つけた穴**: `tasktray-ghost-icon` の要件 9.1 とタスク 4.2 が直すと決めた `dist/README.txt` の文は、今は `book/src/usage.md` に在る。`surface-overflow-draw` は、着地した `EmoPresenter::drawn_extent` が余白の無い大きさを答え続けることを確かめるテストが要る。手元の Rust は 1.101.0 で、`clippy-199-lints` の数は全部古い。
+
+## 2026-12-26 棚卸64退避（`roadmap.md` から逐語で移した・main `08c717402`）
+
+### 旧・版の段の行（v0.4.1）
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.4.1** | v0.4.0 の後に `main` へ入った直しを、zip 版で先に届ける。MSIX 版は v0.4.2 から | ✅ `emo-text-color-glyph-reuse`（12-25 着地・色つきの字形〔カラー絵文字〕と行の絵を GPU の絵として覚えて使い回す）・✅ `raise-on-talk`（12-26 着地・話し始めたゴーストを 1 回だけ手前に出す・ゴーストごとに入／切）＝**0 本** |
+
+### 旧・次のリリースへの申し送り（v0.4.1 で済んだ分）
+
+- **`v0.4.0` の後**・`raise-on-talk`: 話し始めたゴーストが、ほかの窓の後ろに居ても 1 回だけ手前に出る。既定で入なので、必ず見どころに載せ、設定の窓の「話すときに手前に出る」で切れることも書く。
+- **`v0.4.0` の後**・`msix-package-build`: 包む道具だけが入った。MSIX 版とストアはまだ出ないので、見どころで「MSIX 版が出た」と書かない（v0.4.2 から）。
+
+### 旧・ウェーブ表の C49
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C49**（リリース・v0.4.1 の spec は 0 本） | `/release 0.4.1` | `/release 0.4.1` | `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`dist/README.txt`・見どころを触る。`Cargo.lock` の席を使うので、`msix-app-identity` はタグの後に始める |
+
+**C49 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C49 リリース（v0.4.1 の spec は 0 本）
+【本来の次の版 v0.4.1】
+/release 0.4.1
+```
+
+### 旧・その先のウェーブ（C50 の分）
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C50 | `msix-app-identity` | タグ `v0.4.1`（版上げが `Cargo.lock` の席を使う）。最初に開発機の測り（タスク 1.3）を済ませる | 済み（Opus） |
+| C50 | `doc-compat-architecture-rename` | タグ `v0.4.1`。文書だけのウェーブが走っていないこと。残りの席は次の棚卸で割り込みから組む | Opus |
+| C50 | `reactor-list-wait-cursor` | windows-reactor の窓の割り込み。`msix-app-identity` は areka-reactor の `runtime_check.rs`・`api.rs`・`reactor_thread/mod.rs` を触りうるので、この spec は `reactor_thread/window/` の中で直す | Opus |
+
+```
+Wave C50（見込み）3本（v0.4.2 1本＋整理 1本＋割り込み 1本）
+【本来の次の版 v0.4.2】
+Opus
+/kiro-validate-design msix-app-identity
+
+【構造の整理】
+Opus
+/kiro-start doc-compat-architecture-rename
+
+【windows-reactor の窓（割り込み・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start reactor-list-wait-cursor
+```
+
+### 旧・直接修正候補の注
+
+> **2026-12-26 棚卸63で直したもの**: 無し。
+
+### 旧・棚卸63の裁定
+
+## 棚卸63の裁定（2026-12-26・main `4d99157a7`）
+
+> ウェーブ C48 の 6 本は全部着地した。今の版は v0.4.1。
+
+1. **v0.4.1 は今の `main` で出す**: 残っていた MSIX の 4 本を v0.4.2 へ移し、v0.4.1 の spec を 0 本にした。C49 が `/release 0.4.1`。
+2. **そう決めた訳**: 1 ウェーブ待っても MSIX の 4 本はそろわない。次のウェーブの中心の `msix-app-identity` は、記憶の置き場を決めるコードを触るのに、zip 版の利用者に足す物が無い。`crate-tangle-owners`（約 500 ファイル）も公開の後に入れる方が安全。
+3. **MSIX 版の初回は v0.4.2**: 公開まで C50〜C53 の 4 ウェーブ。`msix-single-application` と `msix-notification-listener` は `crates/areka/src/main.rs` を分け合うので、同じウェーブに置かない。ストアの活動の期限は 2027-03-23。
+4. **測り直した範囲**: 無し。C50 から先は、タグ `v0.4.1` の後の棚卸で brief を測り直して決める。着地した 7 本の記録に残る申し送りの読み直しも、そのときに行う。
+5. **分割・まとめ・起票**: なし。
+6. **Fable/Opus**: C49 はリリースだけ。見込みのウェーブに Fable は無い。
+7. **開発者の決めが要る物**: なし。

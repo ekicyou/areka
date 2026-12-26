@@ -124,16 +124,6 @@ MCP のエージェントは `sakurascript` と `raise_event` で、正典のタ
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝同意の窓（中・高の段のタグを出どころごとに確かめる窓）の部分だけ windows-reactor 待ち。影響の段の表・判定・記録はこの spec のまま版に縛らない列に残す。同意の窓を外すと規模は 10〜14（棚卸㉝の測り）。
 
-## 2026-12-08 棚卸52の再測定（main 899249f7）
-- **前提の変化**: `sakura-raise-directive` が `\![raise]`・`\![notify]` の受け手を作り、受け手の表 `crates/areka-runtime/src/consumer_ledger.rs`（419 行）に `raise`・`notify` の行が入った（403・404 行目・段は「低」の候補）。`mcp-user-response` が着地し `areka-tools.md` の重なりは消えた（今 490 行・独自のツールは 3 本）。`prop_sink.rs` はテストが外へ出て 277 行になったが、`areka.prop.set`（15 行目）は今も台本から書ける。`contract.rs` の `FONT_TAG_CARRIER`（76 行目）も同じ。外を開く入口は今も `crates/areka-session/src/readme/opener.rs`（424）の `submit`（191 行目）・`submit_for_talk`（212 行目）、出どころは `readme_cue.rs` 75 行目で捨てている。
-- **段の表の置き場**: 自然な置き場は先例 `script_restriction.rs` の隣の `areka-runtime` だが、`mod` を足す `crates/areka-runtime/src/lib.rs` は `windows` クレートを使う（228 行目の `windows::core::Error`）＝移行と重なる。`areka-sakura` は `areka-session` の通常の依存に無く `Cargo.toml` を直すことになる。表は `areka-session`（`lib.rs`・`readme.rs` は `windows` を使わない）に置けば、`opener.rs` からも本体の `check_script_judge.rs` からも今の依存で引ける。
-- **触るファイル**: 新規＝段の表・一致の検査・記録（`areka-session` の下）／`readme/{opener.rs, readme_cue.rs}` と兄弟のテスト／`crates/areka/src/mcp/check_script_judge.rs`（153）と `check_script_judge_tests.rs`（575）／答えの形が変わるなら `crates/areka/src/mcp/check_script.rs`（81）・`crates/areka-mcp/src/tools/check_script.rs`（120）・`doc/ssp-mcp/areka-tools.md`／内部の運び名を塞ぐなら `contract.rs`（87）か `prop_sink.rs`（277）。どれも `windows` クレートを使わず、`idle-talk-growth` の直しの候補とも重ならない。
-- **規模**: 10〜14 タスクのまま。
-- **先に要るもの**: 無し（先頭）。同じウェーブに置けない相手: `check_script_judge.rs` を触る `range-choice-tag`・`font-size-keywords`・`check-script-arg-checks`・`talk-fast-forward`／`areka-tools.md` を触る `mcp-shiori-query`／`readme_cue.rs`・`opener.rs` を触る `balloon-font-file`・`balloon-inline-image`・`sound-canon-tags`・`tasktray-ghost-icon`・`master-folder-resolve`・`readme-viewer`。人の手・机は要らない。
-- **優先度の区分**: A（開発者が段の分け方を示した）。**要件定義のモデル**: Opus（`script_restriction.rs` が先例・開く入口は 1 か所）。**分割の案**: 無し。
-- **見つけた穴・古くなった記述**: Current State の `emo2_boot/consumer_ledger.rs` と 10-05 の節の `open_external(kind, target, origin)` は古い（今は `crates/areka-runtime/src/consumer_ledger.rs`・`opener.rs` の `submit`）。「高」の候補の `\![execute,dumpsurface]`・`\![execute,dumpballoon]` は受け手が無い＝表には載せるが止める実物は無い。
-- **v0.2.0 の間の割り込み**: 可（段の表を `areka-session` に置く形なら、`windows` を使うファイルにも `Cargo.toml` にも触れない）。
-
 ## `settings-screen-map` の決まり（申し送り）
 
 正本は `doc/settings-map.md`。
@@ -160,3 +150,15 @@ MCP のエージェントは `sakurascript` と `raise_event` で、正典のタ
 
 - `talk-flow-tags` が先に着地していたら、段を引く `impact_of` に `SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）の腕を足す。足さないとコンパイルが止まる。
 - 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化 1: `raise-on-talk` が `areka.window.raiseontalk` を足した。`set_property` で書けて次の起動まで残る名前は、設計の 6 つから 7 つになった。残るかどうかは鍵の表で決める作りなので、直すのはテストの数だけ。`set_property.rs`（399）の `push_write` の呼び手は 4 か所になったので、全部に `value` を渡す。
+- 前提の変化 2: `parallel-visual-script` が着地した。受け手の表に `\![parallel…]` の行が増えたので、段の表と `doc/impact-tiers.md` に「低」で行を足す（足さないと 3.6 のテストが赤になる）。行の数の期待（低 200・合計 257）も直す。
+- 確かめたこと: パラレルの流れの受け口（`runtime_boot.rs` の `parallel_sinks`）には、開く系・インストール・更新が入っていない。`research.md` の R5 の心配（出どころが `unknown` になる）は起きない。
+- 数え直し: 検出点は 16 から 21、`check_script` の診断の一覧は 22 行（`doc/ssp-mcp/areka-tools.md`）。`get_log` の振り分けは 14 行のまま。`strict.rs` 295・`crates/areka-runtime/src/lib.rs` 808・`mcp/mod.rs` 207 行。
+- 着地の順の表の 13 本は、まだどれも着地していない。
+- 触るファイル: `design.md`「変えるファイル」のとおり。v0.4.2 の MSIX の 4 本・`reactor-list-wait-cursor` とはソースの重なり 0。`doc-compat-architecture-rename` とは、`doc/README.md` の別々の行と `doc/COMPAT_ARCHITECTURE.md` の §8 だけが重なる。後から着地する方が、文書の新しい名前で引き直す。依存の足し外しは無い。
+- 並べられない相手: `range-choice-tag`・`font-size-keywords`・`check-script-arg-checks`・`talk-fast-forward`（`check_script`）、`mcp-shiori-query`（`areka-tools.md`）、`balloon-font-file`・`balloon-inline-image`・`sound-canon-tags`・`tasktray-ghost-icon`・`master-folder-resolve`（`readme_cue.rs`・`opener.rs`）。
+- 規模: 22 タスク（承認済み）。実機の確かめ・机・人の手は要らない。先に要るもの: 無し。
+- 優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し。

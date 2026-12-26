@@ -82,3 +82,13 @@
 - 止めてよいプロセスは、自分が起こした帯だけ。
 - 帯を画面に出す確かめは、排他テストの机を取って行う。画面に出さない組み立ての検査は、机なしで回せる形にする。
 - 見込みの規模は XS〜S。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 今すぐ始められる。先に要るものは無い。帯の部品はリポジトリにまだ無く、`doc/impl-watch.md`・`doc/testing.md`・`kiro-impl` にも帯の決まりは無い。
+- 前提の変化: `hearing.md` の A が「写していない」とする `frames.rs`（画面の更新を 1 コマずつ受け取る見張り）は、`crates/pilot/examples/pilot-window-overflow/` に入った。`doc/impl-watch.md` には、窓を出すテストを `gui_` で分ける決まりが足された（PR #782）。帯の決まりは、その近くに書ける。
+- 見つけた穴: `reactor-list-wait-cursor` が使いたいカーソルの測りの道具（`target\t31\check.ps1`）は `samples/` に無く、今の作業木にも残っていない。必要なら作り直す。
+- 触るファイル: `tools/` の新しい部品と自己検査、`tools/test-all.ps1`（自己検査の段を足すなら 1 行）、`tools/mouse-input.ps1`（287 行・安全なマウス操作を入れるなら）、`doc/impl-watch.md`・`doc/testing.md`。`Cargo.lock` には触らない。`real-run-kit` から帯を出すと決めたときだけ `crates/real-run-kit` に触る。
+- 重なり: `crate-tangle-owners`・`msix-*`・`reactor-list-wait-cursor` とは無い。`impl-check-tools` と同じウェーブなら、`kiro-impl` の文は相手が受け持ち、この spec は `doc/` だけに書く。
+- 机: 帯を画面に出す確かめで、排他テストの机を短く取る。静かな机（単独の机）と長い走りは要らない。
+- 規模: 帯と安全なマウス操作までで 4〜7 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウドで文書を作れる（帯の確かめは実装の段）。分割の案: 無し。

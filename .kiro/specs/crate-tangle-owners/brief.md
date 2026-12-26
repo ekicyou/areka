@@ -67,12 +67,16 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 2. areka-ghost の `sink.rs` の再公開も同じく消すか。ghost の公開の形の一部として残す理由があるかを確かめる。
 3. 再公開を消した後、同じ物を再公開しないことをテストか lint で止めるか。止めるなら、どの形で止めるか。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
+## 2026-12-26 棚卸64の再測定（main 08c717402）
 
-- 前提の変化: 要件・設計・タスク（16）が `main` に在る。`v0.4.0` は公開した。再公開に `ParallelId`・`AppendHead` などが増え、配置から `areka_ghost` を引く所は 5 ファイル（`persist.rs`・`display_scaling_tests.rs`・`follow_test_support.rs`・`placement_prepare_tests.rs`・`placement_prepare_scaling_tests.rs`）。設計は決まりで書いてあるので、タスク 1.1 の数え直しで足りる。
-- 条件つきの 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、どれも未実装。タスク 2.2 は「当たる物なし」になる見込み。
-- 触るファイル: 設計のとおり（約 500 ファイル・`Cargo.lock`・依存の行を持つ各 `Cargo.toml`・`log-capture-kit` の新しい見張り・`crate-survey` の `limits.toml`・steering）。
-- 規模: 16 タスク。先に要るもの: `crate-tangle-survey` の着地。タスク 1.1 が着地を確かめて止まり、1.2 と 5.3 がその道具と表を使うので、同じウェーブには置けない。
-- 優先度の区分: A。`/kiro-validate-design` から始める。
-- 時期: 決め 2 は「この spec だけのウェーブ」。Rust のコードと `Cargo.lock` に触らない `msix-package-build` なら、触るファイルは重ならない。並べるかは開発者が決める。
-- 古くなった記述: Constraints の「v0.4.0 の C43 か C44 の割り込み」（要件の決め 2 が正）。
+- 前提の変化: `crate-tangle-survey` が着地した。設計の C9 の 5 行は、着地した道具の欄の名前と値に合う。`limits.toml` の行は 0。`gate` は全体テストに入っていないので手で回す。
+- 設計は今の `main` でも成り立つ。再公開の文の場所と、配置が `areka_ghost` から引く物（`profile_areka_root` だけ・5 ファイル）は同じ。C8 が使う `workspace_scan` の部品も全部在る。
+- `/kiro-validate-design` で見直す所:
+  - 引く側の数。`areka_sakura` 373 → 395 ファイル、`areka_kanade` 373 → 398、`areka_ghost` 258 → 268、`areka_talk` 76 → 92（`42f78cf` との比べ・コメントの字も含む）。
+  - areka-emo-text に `test-support` の機能が増えた。C11 の決まりではこの形も単独で組むが、タスク 3.1 の終わった姿には書かれていない。
+  - 1,000 行に近いファイル。`visual_tree_answer_test.rs` は 997 行（設計は 995）、`draw_metrics_styled_tests.rs` は 996 行。
+  - 条件つきの 7 本は、どれも未実装のまま。設計が増えた spec も、対象の 3 クレートへ別のクレートの物を再公開しない（字で探して確かめた）。タスク 2.2 は「当たる物なし」の見込み。
+- `msix-app-identity` が先に着地したとき: 設計の決まりは変わらない。C3 と同じ `areka-user-data` の `lib.rs`・`establish.rs`・`lib_tests.rs`・`Cargo.toml` と、`areka-session` の `boot_config.rs`、`structure.md` の同じ節が変わるので、そこを読み直す。C50 のほかの spec の着地では、設計は変わらない。
+- 触るファイル: 設計のとおり（約 500 ファイル・`Cargo.lock`）。ほかの spec とは並べない。
+- 規模: 16 タスク。先に要るもの: 無し。優先度の区分: A。`/kiro-validate-design` から始める。分割の案: 無し。
+- 古くなった記述: Constraints の「v0.4.0 の C43 か C44 の割り込み」、要件・設計・タスクの「`/release 0.4.0` の直後」（今の予定は C51）。

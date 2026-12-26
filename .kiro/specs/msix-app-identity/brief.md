@@ -68,17 +68,22 @@ identity の判定を `areka-user-data` か `areka-session` の低い層に 1 �
 - 1 つの exe で zip 版と MSIX 版の両方を動かす（ビルドを分けない）。
 - 管理者権限の要る手元の操作（自己署名の証明書を入れる）は開発者の手。実機の確かめは `msix-package-build` の手元のスクリプトが使えるまでは、ローカルで `Add-AppxPackage -Register` で包まずに identity を持たせる形（loose file の登録）でもよい。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
-
-- 前提の変化: 始める条件のタグ `v0.4.0` は公開済み。設計（`90ee4190f`）の後に変わったファイルのうち、この spec が触るのは `crates/areka/src/main.rs`・`crates/areka-session/src/boot_config.rs`・`crates/areka-reactor/src/{api,reactor_thread/mod}.rs`・`dist/README.txt`。コードの変わりは小さく、設計の口はそのまま使える。
-- 設計とずれた所（`/kiro-validate-design` で直す）: 設計の UserGuide の表が名指す `dist/README.txt` の節のうち、「記録のファイル（ログ）」「--install と initial_install.nar」「Claude Desktop からつなぐ」は無くなった。要件 8.6 のとおりマニュアルへ書く: `book/src/usage-folders.md`（置き場と記憶）・`trouble.md`（記録のファイル）・`options.md`（`initial_install.nar`）・`claude-desktop.md`（中継と控え）・`install.md`（外した後に残る物）。`dist/README.txt` に残すのは「記憶の置き場」と「原因を調べるとき」の行。
-- 触るファイル: 設計の File Structure Plan のとおり。`Cargo.lock` は `areka-user-data` の依存に 1 行足すだけで、新しいクレートは増えない。`tool-bindings` の `main.rs` を触る。
-- 並べられる相手: `msix-package-build`・`raise-on-talk` とはソースの重なり 0。`crate-tangle-survey` ともソースは重ならないが、2 本とも `Cargo.lock` を動かす＝「依存を足す spec は 1 ウェーブに 1 本」の席に当たるので、並べるかは棚卸で決める。`crate-tangle-owners`・`-interface`・`-tests-home`・`-src-folders` と `audit-app-leftovers`（`ghost_switch.rs`・`ghost_switch_boot.rs`）とは並べない。
-- 規模: 20 タスク（そのまま）。先に要るもの: なし。優先度の区分: A。
-- 止まる所: 1.3 は開発者の PC で測り、結果しだいで止まる。早めに回す。
-
 ## 2026-12-25 `msix-package-build` からの申し送り
 
 - 後の spec `msix-single-application` が、中継の別名をやめ、`areka.exe` の別名と引数で中継を起こす形へ替える。この spec は今の要件のまま進めてよい。
 - 別名から起こした中継が標準入出力で答えることは、`msix-package-build` が実機で確かめた（`research.md` 11.2 の W4）。開発機の測り（タスク 1.3）で、Claude Desktop から起こしたときの動きも記録しておくと、`msix-single-application` がそのまま使える。
 - 記憶の置き場を替えたら、`doc/msix-packaging.md` 4 章「起動して確かめる」の警告と置き場の表、「外す」の説明を、新しい置き場に合わせて直す。今の文は、パッケージの中で動いていることを areka が見分けない前提で書いてある。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化: 始める条件のタグ `v0.4.1` は公開済み。`audit-app-leftovers` の変更は、`ghost_switch.rs` の `use` の整理と、`ghost_switch_boot.rs` の降ろす処理を `shut_down_timed` へ移したことだけで、設計の口（`accept_switch`・`switch_to_default`・`writable_copy`・`prepare_ghost`）はそのまま在る。`raise-on-talk` と `msix-package-build` は、設計が触るソースを変えていない。`SwitchVerdict` を全部の腕で分けている所は、設計どおり `overwrite.rs` だけ。
+- 触るファイル: 設計の File Structure Plan のとおり。足すのは `doc/msix-packaging.md`（上の申し送り）。areka-reactor は `api.rs`（513）・`runtime_check.rs`（241）・`reactor_thread/mod.rs`（611）と隣の試験だけ。`tool-bindings` は `main.rs` と新しい `areka-user-data.txt`。`Cargo.lock` は `areka-user-data` に 1 行。行数に気を付ける物は `update/worker_tests.rs`（974）・`ghost_switch_tests.rs`（928）。
+- `/kiro-validate-design` で決めること:
+  1. 説明書の書き先。`dist/README.txt` に残すのは「記憶の置き場」と「原因を調べるとき」。ほかは `book/src/` の `usage-folders.md`（置き場）・`trouble.md`（記録）・`options.md`（`initial_install.nar`）・`claude-desktop.md`（中継と控え）・`install.md`（外した後）へ書く（要件 8.6）。
+  2. `doc/msix-packaging.md` の直しを、どのタスクに入れるか。設計の表にもタスク 5 にも無い。
+  3. タスク 6.1 の試験の走らせ方。`smoke_boot_loop_exit` と `startup_install_real_run` は `gui_` と `#[ignore]` が付いた。`--ignored gui_` を付けないと 1 本も走らずに緑になる。
+  4. 測りの表のうち、もう分かった分: 別名の `areka.exe` は `WindowsApps` の下の exe を動かす（M2 の一部）・別名のファイルは直下にでき、外すと消える（M9 の一部）・外すと `LocalState` も消える（M16 の一部）。版を上げても記憶は残る（M17 の一部・今の置き場 `LocalCache` で測った）。identity を持つか（M1・M7）と Claude Desktop（M6）は、まだ測っていない。
+  5. タスク 6.2 は、包む道具（`package.ps1 -Msix`・`msix-local.ps1`）が在る前提に直せる。
+- 並べられる相手: `reactor-list-wait-cursor` とは、向こうが `reactor_thread/window/` の中で直すなら重なり 0。`msix-single-application` は着地を待つ（`main.rs`・`cli/listen.rs`・`areka-mcp` の help を分け合う）。`crate-tangle-owners` とは並べない（`areka-user-data`・`areka-session`）。
+- 規模: 20 タスク（そのまま）。先に要るもの: なし。優先度の区分: A。分割はしない。
+- 止まる所: 1.3 は開発者の PC で測り、結果しだいで止まる。早めに回す。

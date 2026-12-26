@@ -59,15 +59,12 @@
 - 確かめていない: 第三者のゴーストで、根に `master` という名前のフォルダを偶然持つもの。要件の段で検体を開いて確かめる。
 - 区分 A。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-26 棚卸64の再測定（main 08c717402）
 
-- **前提の変化**: `freeshell-install` と `readme-viewer` が着地した。`ghost/master` を道として組む本番のコードは 13 か所・11 ファイル＝`crates/areka-ghost/src/{catalog.rs:476, shell_id.rs:68}`・`crates/areka-parsers/src/package/resolve_shell.rs:34`（`shiori_dir`）・`crates/areka-session/src/{boot_config.rs:284, boot_resolve.rs:411・606, readme/opener.rs:196, reload.rs:730, write_failure.rs:164}`・`crates/areka/src/{menu/readme_window.rs:154, reactor/icon_image.rs:21, update/desk.rs:536・780}`。在る／無いを見て選ぶ関数は今も無い。
-- **増えた 1 か所**: `shell_id.rs:68`（`shell_memory_root`）は、最上位のシェルの記憶の根を `ghost/master` の下に作る。master の解き方を替えると、この記憶の場所も一緒に動く。寄せる呼び手に入れる。
-- **最上位の `shell/` との関係**: 根の `shell/` を最上位のシェルの置き場と見るかは `catalog.rs` の `is_ghost_dir` で決まる（`catalog_shells.rs` の `holds_shared_shells`）。`/master` だけを持つゴーストのフォルダを根に足したときも、ゴーストと見分けられる形にする。
-- **触るファイル**: 上の 11 本とそのテスト・作者向けの文書・`doc/COMPAT_ARCHITECTURE.md` §8。`shiori_dir` を解く関数に育てれば、それを使う `crates/areka-placement/src/persist.rs`・`crates/areka-runtime/src/assets.rs` は触らずに済む。決めしだいで、`ghost\master\descript.txt` と書いた利用者向けの文言（`crates/areka-session/src/alert.rs:95`・`boot_config.rs:447`）。依存の足し外しは無い。
-- **規模**: 8〜12 タスク。分割の案はなし。
-- **先に要るもの**: 無い（`play-package` の前の先頭）。
-- **同じウェーブに置かない相手**: `ghost-material-metadata`・`ghost-uuid`（`catalog.rs`）。
-- **優先度の区分**: A（開発者の play 層の discovery で起票）。**要件定義のモデル**: Opus。
-- **古くなった記述**: Current State の「約 50 本」と行の番号は上で読む。
-- **要件で比べること**: 第三者のゴーストの根に `master` フォルダが在るかは未確認のまま。「在る」をフォルダの有無でなく `descript.txt` の有無で見る形も比べる。
+- 前提の変化: `raise-on-talk` で、設計が名指す `load_display_scaling`（`crates/areka-placement/src/display_scaling.rs`）が消えた。今は `lib.rs` が `load_restored_state` を 1 回呼び、その値を表示倍率と「話すときに手前に出る」の両方へ渡す。直すのは `lib.rs` の側だけになる。
+- 増えた呼び手: `crates/areka-runtime/examples/overflow-probe/setup.rs`（`surface-overflow-draw` が足した例）が、`prepare_ghost_windows` と `build_boot_assets_with_shell` を呼ぶ。タスク 4.1・4.2 の例の直しに足す。
+- 触るファイル: `design.md`「変えるファイル」のとおり。`crates/areka-session/src/ghost_session.rs`（778）・`ghost_session_runtime.rs`（257）・`ghost_switch_boot.rs`（453）・`runtime_boot.rs`（263）は、中身が少し動いた。依存の足し外しは無い。
+- 規模: 19 タスク（承認済み）。タスク 1 は Windows での測り。机は要らない。
+- 先に要るもの: 無し（`play-package` の前の先頭）。
+- 並べられない相手: `msix-app-identity`（`boot_config.rs`・`ghost_switch_boot.rs`・`ghost_switch_entry.rs`・`ghost_seat_extra.rs`・`write_failure.rs`・`areka-session` の `lib.rs`・`main.rs`・`update/desk.rs` が重なる）・`msix-single-application`（`main.rs`）・`msix-notification-listener`（`main.rs`）・`script-impact-tiers`（`readme/opener.rs`）・`ghost-material-metadata`・`ghost-uuid`（`catalog.rs`）。v0.4.2 の MSIX の 3 本が着地してから始める。
+- 優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し。

@@ -65,10 +65,12 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 - MSIX 版かどうかは `areka_session::package::is_msix()` で見分ける。別のアプリの identity を持つ起動は zip 版の扱いにし、ポーリングで拾う。
 - 出どころ: `msix-app-identity/design.md`「申し送り」。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
+## 2026-12-26 棚卸64の再測定（main 08c717402）
 
-- 前提の変化: `msix-app-identity` の設計が `main` に在り、判定の口 `areka_session::package::is_msix()` の形は決まっている。送ってよいイベントの名前の表は `crates/areka-kanade/src/schedule/events_allowed.rs`（198 行）に移った。新しいイベントは表の末尾に足す。
-- 先に要るもの: 要件・設計・タスク分解は `msix-app-identity` の設計だけで始められる。実装は着地を待つ（`is_msix()` を呼ぶ・`main.rs` を分け合う・identity を持つ実機の確かめが要る）。`msix-package-build` は要らない（在ると実機の確かめが楽）。
-- 触るファイル（見込み）: 通知を拾う新しいモジュール（`crates/areka/src/` の下）とテスト、`crates/areka/src/main.rs`、`events_allowed.rs`、WinRT の束縛の指示書（`crates/tool-bindings/src/`）と生成物、`doc/COMPAT_ARCHITECTURE.md`、`book/src/` の作者向けの章。ポーリングを裏のスレッドで回すなら `crates/areka-session` には触らない。
-- 整理の列との並び: `crate-tangle-interface` と `-tests-home` とは並べない（`main.rs` を分け合う）。`-owners` と `-src-folders` とは、触るのが上のファイルだけなら重なり 0 の見込み（設計で確かめる）。`-owners` と並べるときは、dola と areka-talk の型を持ち主の道で引き、再公開の道を新しく使わない。`areka/Cargo.toml` に依存を足さない。
-- 規模: 12〜18 タスク。優先度の区分: A。要件定義のモデル: Opus。
+- 前提の変化: `msix-package-build` が着地し、マニフェストの雛形は `userNotificationListener` をもう宣言している。この spec は `dist/msix/` に触らない。MSIX 版の実機の確かめは `tools/package.ps1 -Msix` と `tools/msix-local.ps1` でできる。タグ `v0.4.1` は公開済み。
+- `msix-app-identity` の設計は `main` に在り、判定の口 `areka_session::package::is_msix()` の形は決まっている。送ってよいイベントの名前の表は `crates/areka-kanade/src/schedule/events_allowed.rs`（198）で、新しいイベントは末尾に足す。
+- 先に要るもの: 要件・設計・タスク分解は今から始められる。実装は `msix-app-identity`（`is_msix()`）と `msix-single-application`（`main.rs` を分け合う）の着地を待つ。
+- 触るファイル（見込み）: 通知を拾う新しいモジュール（`crates/areka/src/` の下）とテスト、`crates/areka/src/main.rs`（727）、`events_allowed.rs`、束縛の指示書（`crates/tool-bindings/src/areka.txt`）と生成物 `crates/areka/src/bindings.rs`、`doc/COMPAT_ARCHITECTURE.md`（`doc-compat-architecture-rename` の後は新しい名前のファイル）、`book/src/` の作者向けの章。ポーリングを裏のスレッドで回すなら `crates/areka-session` には触らない。
+- 設計で決めること: 通知の API は非同期の答え（`IAsyncOperation`）を返す。今の `crates/areka/Cargo.toml` に `windows-future` は無い（`Cargo.lock` には在る）。依存を足すか、足さずに待つ形にするかを決める。足すなら `Cargo.lock` の席を使う。
+- 並べられる相手: `msix-store-release` と `reactor-window-reopen-growth` とは重なり 0。`msix-store-release` がプライバシーの頁を足すときに触る `book/src/SUMMARY.md` は、この spec では触らない（説明は今ある章に書く）。`crate-tangle-*` の残りの 4 本とは、同じウェーブに置かない。
+- 規模: 12〜18 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。
