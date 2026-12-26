@@ -89,7 +89,7 @@
 | `crates/areka-reactor/src/bindings.rs`（生成物） | 作り直す | なし |
 
 ### New Files
-- `.kiro/specs/reactor-list-wait-cursor/real-machine-check.md`: 測った結果と採否。採っても採らなくても作る。
+- `.kiro/specs/completed/reactor-list-wait-cursor/real-machine-check.md`: 測った結果と採否。採っても採らなくても作る。
 
 ### 一時の物（コミットしない）
 - `target/cursor-check/`: 測りの道具と生の記録。
