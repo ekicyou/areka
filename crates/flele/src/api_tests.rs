@@ -11,7 +11,7 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
-use crate::effects::Effects;
+use crate::effects::{Effects, Reverb, ReverbPreset};
 use crate::engine::thread_test_support::{BROKEN, Devices, SHORT, Tones};
 use crate::output::silent::Op;
 use crate::types::{EndReason, FadeIn, Looping, Position};
@@ -275,6 +275,29 @@ fn the_limiter_is_read_as_it_was_set() {
 }
 
 #[test]
+fn the_reverb_of_a_bus_is_read_as_it_was_set() {
+    let (mixer, _notices) = open(&Devices::default());
+    let read = || answer(&mixer.status()).unwrap().reverbs;
+    assert_eq!(read(), [None; 4]);
+    let cave = |mix| {
+        let preset = ReverbPreset::Cave;
+        Some(Reverb { preset, mix })
+    };
+    for (given, used) in [(40.0, 40.0), (-1.0, 0.0), (101.0, 100.0)] {
+        let ((), logs) = capture(|| {
+            assert_eq!(mixer.set_reverb(Bus::Effect, cave(given)), Ok(()));
+        });
+        assert_eq!(logs.len(), usize::from(given != used), "{given}");
+        assert_eq!(read(), [None, None, cave(used), None]);
+    }
+    let refused = mixer.set_reverb(Bus::Effect, cave(f32::NAN));
+    assert_eq!(refused, Err(Error::InvalidValue));
+    assert_eq!(read(), [None, None, cave(100.0), None]);
+    assert_eq!(mixer.set_reverb(Bus::Effect, None), Ok(()));
+    assert_eq!(read(), [None; 4]);
+}
+
+#[test]
 fn an_effect_that_cannot_be_made_is_refused_and_changes_nothing() {
     let (mixer, notices) = open(&Devices::default());
     let effects = Effects {
@@ -500,6 +523,11 @@ fn every_command_after_closing_answers_closed() {
         assert_eq!(other.set_bus_muted(Bus::Bgm, true), closed);
         assert_eq!(other.set_master_muted(true), closed);
         assert_eq!(other.set_limiter(true), closed);
+        for mix in [50.0, 101.0, f32::NAN] {
+            let preset = ReverbPreset::Cave;
+            let reverb = Some(Reverb { preset, mix });
+            assert_eq!(other.set_reverb(Bus::Bgm, reverb), closed);
+        }
         assert_eq!(other.prepare_output(), closed);
         assert_eq!(answer(&other.status()), Err(Error::Closed));
         assert_eq!(answer(&other.loudness(id)), Err(Error::Closed));

@@ -60,17 +60,9 @@ pub(crate) trait Output {
     fn set_master_gain(&mut self, gain: f32);
     /// 道を足す・中の響きを替える・道を外す。すぐに効く。呼ぶ前に `commit` を済ませ、響きの大きさを 0 にしておく。
     /// 道を足す・外すと、元の音の大きさが 1 に戻る。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "響きを変える口ができるまで使い手が無い")
-    )]
     fn set_bus_reverb(&mut self, bus: Bus, preset: Option<ReverbPreset>)
     -> Result<(), OutputError>;
     /// 元の音と響きの大きさ（割合）。次の `commit` で効く。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "響きを変える口ができるまで使い手が無い")
-    )]
     fn set_bus_mix(&mut self, bus: Bus, dry: f32, wet: f32);
     /// 次の `commit` で効く。
     fn set_limiter(&mut self, on: bool);
@@ -157,7 +149,6 @@ pub(crate) enum OutputEvent {
 pub(crate) enum EffectKind {
     Sound,
     /// エンジンの記録だけで使う。
-    #[expect(dead_code, reason = "響きの失敗を記録するまで使い手が無い")]
     Reverb,
     Master,
 }

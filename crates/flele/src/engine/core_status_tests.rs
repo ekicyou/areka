@@ -1,7 +1,7 @@
 use std::sync::mpsc::channel;
 
 use super::*;
-use crate::effects::{Effects, Muffle, Placement};
+use crate::effects::{Effects, Muffle, Placement, Reverb, ReverbPreset};
 use crate::engine::ReplySender;
 use crate::engine::core_test_support::*;
 use crate::status::{BusStatus, FadeStatus, SoundStatus};
@@ -71,6 +71,11 @@ fn fade(target: f32, duration: i64, at: i64, stop_at_end: bool) -> Fade {
     }
 }
 
+const REVERB: Option<Reverb> = Some(Reverb {
+    preset: ReverbPreset::Cave,
+    mix: 40.0,
+});
+
 #[test]
 fn every_field_is_read_with_the_newest_sound_first() {
     let mut rig = Rig::new();
@@ -95,6 +100,9 @@ fn every_field_is_read_with_the_newest_sound_first() {
         Command::SetMasterVolume(90.0),
         Command::SetMasterMuted(true),
         Command::SetLimiter(true),
+        Command::SetReverb(Bus::Voice, REVERB),
+        Command::SetReverb(Bus::Ambient, REVERB),
+        Command::SetReverb(Bus::Voice, None),
     ] {
         rig.send(Msg::Command(command));
     }
@@ -127,6 +135,7 @@ fn every_field_is_read_with_the_newest_sound_first() {
         ],
         duck: Ducking::default().depth,
         limiter: true,
+        reverbs: [None, None, None, REVERB],
         sounds: vec![
             SoundStatus {
                 length: None,

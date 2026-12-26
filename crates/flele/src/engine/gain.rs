@@ -98,7 +98,7 @@ pub(crate) fn limit_step(previous: f32, target: f32) -> f32 {
 
 /// 出力に書いた大きさ。
 pub(super) struct Written {
-    value: f32,
+    pub(super) value: f32,
     /// 今の区切りが始まったときの値。区切りの中で何度書いても、ここから上限までしか動かさない。
     base: f32,
 }
@@ -109,7 +109,7 @@ impl Written {
     }
 
     /// `target` へ近づける。書く値が変わったら、それを返す。
-    fn step(&mut self, target: f32, new_quantum: bool) -> Option<f32> {
+    pub(super) fn step(&mut self, target: f32, new_quantum: bool) -> Option<f32> {
         if new_quantum {
             self.base = self.value;
         }
@@ -117,9 +117,15 @@ impl Written {
         (value != std::mem::replace(&mut self.value, value)).then_some(value)
     }
 
+    /// 段を踏まずに `target` にする。書く値が変わったら `true`。
+    /// 動かす起点を残さないので、着いた値が効くのを合図で待たなくてよい。
+    pub(super) fn jump(&mut self, target: f32) -> bool {
+        std::mem::replace(self, Self::new(target)).value != target
+    }
+
     /// 次の区切りの合図が要るか。`target` に着いた後も、書いた値が効く区切りまでは要る。
     /// 合図を止めると区切りの変わり目が分からず、次に動かす起点が古いまま残る。
-    fn needs_tick(&self, target: f32) -> bool {
+    pub(super) fn needs_tick(&self, target: f32) -> bool {
         self.value != target || self.value != self.base
     }
 }
@@ -162,7 +168,11 @@ impl Level {
         }
     }
 
-    fn is_idle(&self, sounds: &BTreeMap<SoundId, SoundEntry>, tapering: &[Tapering]) -> bool {
+    pub(super) fn is_idle(
+        &self,
+        sounds: &BTreeMap<SoundId, SoundEntry>,
+        tapering: &[Tapering],
+    ) -> bool {
         !sounds
             .values()
             .filter(|sound| sound.playing().is_some())
@@ -188,12 +198,13 @@ impl Core {
         // 出力を組み立てると、`self.now` が進む。
         let now = self.now.max(now);
         self.write_idle_levels(now);
+        let reverbs_move = self.step_reverbs(new_quantum, now);
         let Some(output) = &mut self.output else {
             return;
         };
         // 書いた値は、次の区切りの頭で効く。
         let time = now + output.format().quantum;
-        let mut moving = !self.tapering.is_empty();
+        let mut moving = reverbs_move || !self.tapering.is_empty();
         for sound in self.sounds.values_mut() {
             let Some(voice) = sound.playing() else {
                 // 移りの途中で止まった voice は、もう聞こえないので、行き先を 1 回で書く。
@@ -240,7 +251,7 @@ impl Core {
         self.suspend_if_quiet(now);
     }
 
-    /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書く。
+    /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書き、響きもその場で替える。
     /// 効かせるのは呼び手。
     pub(super) fn write_idle_levels(&mut self, now: i64) {
         let Some(output) = &mut self.output else {
@@ -252,13 +263,12 @@ impl Core {
                 continue;
             }
             let target = level.target(duck);
-            if level.written.value != target {
+            if level.written.jump(target) {
                 level.write(&mut **output, target);
                 self.uncommitted = true;
             }
-            // 動かす起点を残さないので、着いた値が効くのを合図で待たなくてよい。
-            level.written = Written::new(target);
         }
+        self.settle_idle_reverbs();
     }
 
     /// 次に、鳴っている音のフェードの始めの値を書く時刻。始まった後は、区切りの合図で書く。

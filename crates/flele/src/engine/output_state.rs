@@ -150,6 +150,9 @@ impl Core {
         for level in self.buses.iter_mut().chain([&mut self.master]) {
             level.forget_written();
         }
+        for reverb in &mut self.reverbs {
+            reverb.forget_output();
+        }
         // 作ったばかりの出力のリミッターは、切ってある。
         if self.limiter {
             self.set_limiter(true);

@@ -22,7 +22,7 @@ pub(super) struct Taper {
 
 impl Taper {
     /// 次の大きさを書く前に呼ぶ。もう絞り終えていたら `true`。
-    fn pass(&mut self, new_quantum: bool, now: i64) -> bool {
+    pub(super) fn pass(&mut self, new_quantum: bool, now: i64) -> bool {
         if self.passes == 0 || new_quantum {
             self.passes += 1;
             self.deadline = now + TAPER_TIMEOUT;
@@ -137,6 +137,11 @@ impl Core {
             .values()
             .filter_map(|sound| sound.taper.as_ref())
             .chain(self.tapering.iter().map(|tapering| &tapering.taper))
+            .chain(
+                self.reverbs
+                    .iter()
+                    .filter_map(|reverb| reverb.fading.as_ref()),
+            )
             // `flush` の途中で始まった絞りは、まだ締め切りを持たない。次の区切りの合図で `flush` が決める。
             .filter(|taper| taper.passes > 0)
             .map(|taper| taper.deadline)

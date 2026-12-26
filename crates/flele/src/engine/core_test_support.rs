@@ -551,12 +551,14 @@ pub(super) fn assert_committed(ops: &[Op]) {
         match op {
             Op::Commit => assert!(std::mem::take(&mut waiting), "an empty commit"),
             Op::Start(_) => assert!(!waiting, "started before the commit"),
+            Op::SetBusReverb { .. } => assert!(!waiting, "switched before the commit"),
             Op::SetVoiceGain { .. }
             | Op::SetVoiceMatrix { .. }
             | Op::SetVoiceRatio { .. }
             | Op::SetVoiceEffects { .. }
             | Op::SetBusGain { .. }
             | Op::SetMasterGain(_)
+            | Op::SetBusMix { .. }
             | Op::SetLimiter(_) => waiting = true,
             _ => {}
         }

@@ -34,6 +34,9 @@ mod random_tests;
 #[path = "core_return_tests.rs"]
 mod return_tests;
 #[cfg(test)]
+#[path = "core_reverb_tests.rs"]
+mod reverb_tests;
+#[cfg(test)]
 #[path = "core_seek_tests.rs"]
 mod seek_tests;
 #[cfg(test)]
@@ -56,6 +59,7 @@ use super::duck::Duck;
 use super::finish::Tapering;
 use super::gain::{Level, Ramp};
 use super::output_state::Progress;
+use super::reverb::BusReverb;
 use super::sound::SoundEntry;
 use super::{Command, Msg};
 use crate::output::{EffectKind, Output, OutputError, OutputEvent, OutputFactory};
@@ -101,6 +105,8 @@ pub(crate) struct Core {
     /// [`Bus`] の並びの順。
     pub(super) buses: [Level; 4],
     pub(super) master: Level,
+    /// [`Bus`] の並びの順。
+    pub(super) reverbs: [BusReverb; 4],
     pub(super) limiter: bool,
     pub(super) duck: Duck,
     /// 出力に書いて、まだ `commit` していない値が在る。
@@ -148,6 +154,7 @@ impl Core {
             buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
                 .map(|bus| Level::new(Some(bus))),
             master: Level::new(None),
+            reverbs: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient].map(BusReverb::new),
             limiter: false,
             duck: Duck::new(),
             uncommitted: false,
@@ -259,6 +266,7 @@ impl Core {
             Command::SetMasterMuted(muted) => self.master.status.muted = muted,
             Command::SetDucking(ducking) => self.duck.settings = ducking,
             Command::SetLimiter(on) => self.set_limiter(on),
+            Command::SetReverb(bus, reverb) => self.set_reverb(bus, reverb),
             Command::PrepareOutput => self.ensure_output(),
             Command::Status { reply } => reply.send(Ok(self.snapshot())),
         }
@@ -273,6 +281,7 @@ impl Core {
             buses: self.buses.each_ref().map(|level| level.status),
             duck: self.duck.ratio.value(self.now),
             limiter: self.limiter,
+            reverbs: self.reverbs.each_ref().map(|reverb| reverb.wanted),
             // 番号の大きい音ほど新しい。
             sounds: self
                 .sounds
@@ -307,7 +316,13 @@ impl Core {
                 self.log_omission(effect, &OutputError::from_hresult(HRESULT(code)));
                 self.sound_effects_omitted |= effect == EffectKind::Sound && !kept;
             }
-            OutputEvent::EffectReset { voice } => self.log_effect_reset(voice),
+            OutputEvent::EffectReset { voice } => {
+                self.log_effect_reset(voice);
+                if voice.is_none() {
+                    // OS のリバーブは、1 度壊れた値を出すと、入れ替えるまで戻らないことがある。
+                    self.renew_reverbs();
+                }
+            }
         }
     }
 

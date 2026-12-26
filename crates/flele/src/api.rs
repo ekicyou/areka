@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 
 use crate::effects::{
-    Loudness, Muffle, Placement, check_effects, check_equalizer, check_muffle, check_placement,
-    check_preamp,
+    Loudness, Muffle, Placement, Reverb, check_effects, check_equalizer, check_muffle,
+    check_placement, check_preamp, check_reverb,
 };
 use crate::engine::{self, Command, EffectChange, Msg, ReplySender};
 use crate::output::OutputFactory;
@@ -221,6 +221,17 @@ impl Mixer {
     /// 出力を開く前や、デバイスが無い間に呼んでもよい。次に開く出力から効く。
     pub fn set_limiter(&self, on: bool) -> Result<(), Error> {
         self.send(Command::SetLimiter(on))
+    }
+
+    /// 系統のリバーブを変える。`None` なら外す。初めは、どの系統も無し。
+    ///
+    /// 系統の全部の音に掛かる。効きの割合だけを変えたときは、残響が続く。
+    /// 種類を変えるか外すと、前の残響は残らない。
+    ///
+    /// 出力を開く前や、デバイスが無い間に呼んでもよい。次に開く出力から効く。
+    pub fn set_reverb(&self, bus: Bus, reverb: Option<Reverb>) -> Result<(), Error> {
+        self.check_open()?;
+        self.send(Command::SetReverb(bus, check_reverb(reverb)?))
     }
 
     /// 開いている音・系統・マスターの状態を読む。

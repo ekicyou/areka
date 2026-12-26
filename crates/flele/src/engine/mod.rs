@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use self::core::Core;
 pub(crate) use self::effects::EffectChange;
-use crate::effects::Loudness;
+use crate::effects::{Loudness, Reverb};
 use crate::output::{OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderSpawner};
@@ -180,6 +180,7 @@ pub(crate) enum Command {
     SetMasterMuted(bool),
     SetDucking(Ducking),
     SetLimiter(bool),
+    SetReverb(Bus, Option<Reverb>),
     /// 最初の音の前に、出力を組み立てておく。
     PrepareOutput,
     Status {

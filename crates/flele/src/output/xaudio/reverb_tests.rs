@@ -243,6 +243,47 @@ fn a_real_bus_gets_a_reverb_changes_it_and_loses_it() {
     assert_eq!(mix(&output, Bus::Voice), dry_only);
 }
 
+#[test]
+fn a_real_bus_switches_its_reverb_while_the_engine_is_stopped() {
+    let Some((mut output, received, _)) = muted_output(false) else {
+        return;
+    };
+    let channels = u32::from(output.format().channels.count);
+    let buses = submixes(&output.engine);
+    let assert_no_failure = || {
+        let failed = |event| matches!(event, OutputEvent::Failed { .. });
+        assert!(!received.try_iter().any(failed));
+    };
+
+    output.suspend();
+    output.set_bus_reverb(Bus::Voice, Some(PRESETS[0])).unwrap();
+    output.set_bus_mix(Bus::Voice, 0.25, 0.75);
+    output.commit();
+    output.set_bus_mix(Bus::Voice, 0.25, 0.0);
+    output.commit();
+    output.set_bus_reverb(Bus::Voice, Some(PRESETS[1])).unwrap();
+    output.set_bus_mix(Bus::Voice, 0.5, 0.5);
+    output.commit();
+    assert_no_failure();
+    output.resume().unwrap();
+    wait_for_ticks(&received);
+    assert_eq!(submixes(&output.engine), buses + 2);
+    assert_mix(&output, Bus::Voice, 0.5, 0.5);
+    let path = output.reverbs[Bus::Voice as usize].as_ref().unwrap();
+    assert_eq!(parameters(&path.reverb.0), bytes(PRESETS[1]));
+
+    output.suspend();
+    output.set_bus_mix(Bus::Voice, 1.0, 0.0);
+    output.commit();
+    output.set_bus_reverb(Bus::Voice, None).unwrap();
+    assert_no_failure();
+    output.resume().unwrap();
+    wait_for_ticks(&received);
+    assert_no_failure();
+    assert_eq!(submixes(&output.engine), buses);
+    assert_eq!(mix(&output, Bus::Voice), (diagonal(channels, 1.0), None));
+}
+
 /// リバーブの出口を、マスターの代わりに、聞こえない計りへつないで見る。
 #[test]
 fn a_real_reverb_rings_on_until_it_is_replaced() {

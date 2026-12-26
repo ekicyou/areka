@@ -175,10 +175,6 @@ pub(crate) fn check_muffle(muffle: Option<Muffle>) -> Result<Option<Muffle>, Err
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "響きを変える口ができるまで使い手が無い")
-)]
 pub(crate) fn check_reverb(reverb: Option<Reverb>) -> Result<Option<Reverb>, Error> {
     let Some(Reverb { preset, mix }) = reverb else {
         return Ok(None);

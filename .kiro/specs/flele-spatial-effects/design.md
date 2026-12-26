@@ -539,7 +539,8 @@ enum EffectKind { Sound, Reverb, Master }   // Reverb はエンジンの記録�
 ```rust
 struct BusReverb {
     wanted: Option<Reverb>,
-    live: Option<ReverbPreset>,       // 今の出力に在る響き
+    attached: bool,                   // 響きの道が在る。替えに失敗した後や初めの状態に戻した後は、`live` が無くても在る
+    live: Option<ReverbPreset>,       // 今の出力に在って、使える響き
     failed: bool,                     // `wanted` の種類が変わるか、出力が新しくなると消す
     dry: Written, wet: Written,
     fading: Option<Taper>,

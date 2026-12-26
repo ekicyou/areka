@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::effects::Effects;
+use crate::effects::{Effects, Reverb};
 use crate::types::{Bus, Looping, PlayRequest, Position, SoundId};
 
 /// ある時刻のミキサーの状態。
@@ -16,6 +16,8 @@ pub struct Snapshot {
     pub buses: [BusStatus; 4],
     /// BGM に掛けている割合（0〜100）。
     pub duck: f32,
+    /// 系統ごとのリバーブ（[`Bus`] の並びの順）。範囲の外の値を渡されたなら、端に収めた後の値。
+    pub reverbs: [Option<Reverb>; 4],
     /// リミッターを入れているか。
     pub limiter: bool,
     /// 開いている音。新しく鳴らした順。
