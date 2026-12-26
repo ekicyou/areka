@@ -35,3 +35,6 @@ mod frame_schedule_tests;
 // 名前で書く 2 つの口（MCP の `set_property` と台本の `\![set,property]`）を本体の MCP の受け口で並べる 1 本。
 #[path = "property_set_ports_tests.rs"]
 mod property_set_ports_tests;
+// 台本を再生・strict・`check_script` に通す檻。本体の `mcp` の診断と、本体の受け口を使う。
+#[path = "script_impact_tests.rs"]
+mod script_impact_tests;

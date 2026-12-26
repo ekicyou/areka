@@ -118,7 +118,7 @@ OK:4 diagnostics
 | 1 | `unknown_tag` | 角括弧なしの知らないタグ | `\x` | `\e` |
 | 2 | `unknown_tag` | 角括弧つきの知らないタグ（`\i`・`\&` を含む） | `\i[5]`・`\&[amp]` | `\s[0]` |
 | 3 | `unknown_tag` | 旧い 2 連の `\q` | `\q[ID][題]` | `\q[題,ID]` |
-| 4 | `unknown_command` | 誰も拾わない `\!` の名前 | `\![nosuch]` | `\![open,readme]`・`\j[http://a/]` |
+| 4 | `unknown_command` | 誰も拾わない `\!` の名前 | `\![nosuch]`・`\![areka.prop.set,a,1]` | `\![open,readme]`・`\j[http://a/]` |
 | 5 | `unknown_command` | 名前は在るが、その第 1 引数を誰も拾わない | `\![set,nosuch]` | `\![set,zorder,0,1]` |
 | 6 | `missing_surface` | 今のシェルに無い数の ID・範囲外の数 | `\s[99999]`・`\s[-2]` | `\s[0]`・`\s[-1]` |
 | 7 | `missing_surface` | 今のシェルの別名の表に無い名前 | `\s[無い名前]` | 表に在る名前 |
@@ -314,7 +314,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | ReadUnknownTag | `unknown_tag` | 台本の解釈: `compile_strict` の命令の頭（読みの印 `UnknownTag`） | 再生がその命令に届いた | `\x` | `\e` |
 | ReadUnclosed | `unreadable_argument`（閉じていない） | 同（印 `Unclosed`） | 同 | `\s[0` | `\s[0]` |
 | ReadDefaulted | `unreadable_argument`（既定の値へ落とす） | 同（印 `ArgumentDefaulted`） | 同 | `\_w[abc]` | `\_w[500]` |
-| CommandUnhandled | `unknown_command` | 台本の解釈: `GenericCommand`・`Move` の腕（`\!` の受け取り手の台帳 `consumer_of` が None） | 同 | `\![nosuch]` | `\![open,readme]` |
+| CommandUnhandled | `unknown_command` | 台本の解釈: `GenericCommand`・`Move` の腕（`\!` の受け取り手の台帳 `consumer_of` が None）、または命令の頭（読みの印 `ReservedCommand`） | 同 | `\![nosuch]` | `\![open,readme]` |
 | ChoiceTimeoutUnreadable | `unreadable_argument`（既定の値へ落とす） | 台本の解釈: `GenericCommand` の腕（`parse_choice_timeout` が `Unreadable`） | 同 | `\![set,choicetimeout,abc]` | `\![set,choicetimeout,5000]` |
 | CharCodeDropped | `unreadable_argument`（出せない文字の番号） | 台本の解釈: `CharCodeDropped` の腕（読み手が `\_u[…]`・`\_m[…]` の番号を捨てた） | 同 | `\_u[0]` | `\_u[0x3000]` |
 | FontIgnored | `ignored` | 台本の解釈: `Font` の腕（文字の層の `classify_font_tag` が受け取るだけ） | 同 | `\f[sub,1]` | `\f[bold,1]` |

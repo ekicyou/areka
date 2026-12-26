@@ -37,7 +37,7 @@
   - _Dispatch: mechanical — 関数・印・写し先の形を設計が与える_
   - _Requirements: 6.1, 6.4, 6.5, 6.6, 7.6, 8.4_
 
-- [ ] 2.2 運び名を書いた台本が、再生・strict・`check_script` で同じに知らされることを確かめる
+- [x] 2.2 運び名を書いた台本が、再生・strict・`check_script` で同じに知らされることを確かめる
   - 新しいテストのファイルを `runtime_tests` に作って宣言を足し、受け手の表の鍵のうち書けない名前の全部を回す。名前の数は書かない
   - 名前ごとに、`check_script` の `unknown_command` が 1 件、strict の記録が 1 件、ふつうの再生の警告が 1 件（strict の再生では strict の記録と合わせて 2 件）で、警告から名前が分かり、前後の字が再生されることを見る
   - パラレルの流れの中に書いた運び名も、`check_script` と strict で `unknown_command` が 1 件になることを見る
@@ -244,3 +244,4 @@
 - 1.2 の網羅台帳: `owner` がこの spec の行は 0 件で、`roadmap-draft.md` にこの spec の `owner_count` は無い。登記は要らない。
 - `click-wait-tag` は命令 `ClickWait` と受け手の行 `(play, next)` を足す。`\![play,next,…]` は付録に無く、段は決まっていない。この spec の後に着地すると、`impact_of` の `match` でコンパイルが止まり、受け手の付け忘れのテストが赤になる。
 - 新しいワークツリーで `areka-ghost` の `--test ghost`（`shiori4_*`）を回すには、i686 の `areka-shiori-host`・`areka-shiori-testdll-v4` と、この PC 向けの `areka-shiori-host` を先に建てる（このワークツリーでは建ててある）。
+- `script_impact_tests.rs` の `play` は WARN と ERROR だけを返す。影響の記録（info）を見る 5.3・6.1 では、`log_capture_kit` の捕捉から影響の記録を拾う道を足す。
