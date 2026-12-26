@@ -126,7 +126,7 @@
 
 - `areka-sakura`・`areka-kanade`・`areka-ghost` では、別のクレートの型を再公開しない。`SstpShow` は `areka_talk::SstpShow` を直接引き、`areka-emo-text` に `areka-talk` の依存の行を足す。
 - 設計とタスクの文は、この形に直してある。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。
 
 ## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
 

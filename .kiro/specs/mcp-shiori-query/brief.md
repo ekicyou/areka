@@ -137,7 +137,7 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 
 - `areka-kanade` の `real.rs` に、頭の文字列と `has_prefix` の再公開を足さない。使うファイルが `areka_shiori_client` から直接引く。外へは文字列を出さず、組を作る関数 `PassThru::mcp(pairs)` を公開する。
 - 設計とタスクの文は、この形に直してある。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。
 
 ## 申し送り（`script-impact-tiers` より）
 

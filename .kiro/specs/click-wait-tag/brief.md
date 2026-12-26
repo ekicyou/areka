@@ -92,7 +92,7 @@
 
 - `areka-sakura` の `contract.rs` に再公開を足さない。待ちの型は、使う所が `areka_talk` から直接引く。
 - 設計とタスクの文は、この形に直してある。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。
 
 ## 申し送り（`script-impact-tiers` より）
 

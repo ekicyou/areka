@@ -79,7 +79,7 @@ main `436b5074` で確かめた。
 
 - `areka-kanade` の `real.rs` に `announced_references` の再公開を足さない。`events_baseware.rs` が `areka_shiori_client` から直接引く。
 - 設計とタスクの文は、この形に直してある。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。
 
 ## 申し送り（`key-press-event` より・2026-12-24）
 

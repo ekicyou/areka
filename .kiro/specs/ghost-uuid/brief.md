@@ -125,4 +125,4 @@ SSP 2.9.35 から、ゴースト・シェル・バルーンを名前の代わり
 
 - `areka-ghost` で `is_uuid_shape` を再公開しない。使う所が `areka_sylphya::key` から直接引く。
 - 設計とタスクの文は、この形に直してある。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。

@@ -198,7 +198,7 @@ animation900.pattern0,add,500,0,40,12
 
 - 配置（`areka-placement`）は `areka-ghost` に依存しない。相手のシェルを探す `RootsShellLocator` は、`areka-placement` でなく `areka-runtime` に置く。
 - 設計とタスクの文は、この形に直してある。
-- 出どころ: `crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `composite-shell` の節。
+- 出どころ: `completed/crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `composite-shell` の節。
 
 ## 申し送り（`shell-descript-default-surface` より・2026-12-24）
 
