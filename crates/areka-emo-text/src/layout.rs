@@ -59,7 +59,7 @@
 //! 領分で、本層は個数だけを受け取る。
 //!
 //! 渡される items は届いた字の列とは限らない。字は台本のタグとタグの間のひと続きごとに
-//! 分かれて届くため、分かち書きの折返しでは呼び手（`actor_present.rs` の `arrange_lines`）が、
+//! 分かれて届くため、分かち書きの折返しでは呼び手（`actor_arrange.rs` の `arrange_lines`）が、
 //! 再生の前に知らされた台本の全部から作った区間の全文（届いた字の列はその先頭）を渡し、
 //! 見える数で切らせる。全文が無い・届いた字の列が全文の先頭と食い違うときは届いた字の列を
 //! 渡す。どちらでも本層の規則は同じである。`visible_count` より後ろの items が効くのは、
@@ -105,6 +105,7 @@ use crate::look::{GlyphStyles, StyleId, TextLook};
 use crate::region::{ImagePx, PhysicalPx, ScaleContract, TextRegion};
 use crate::segment::SegmentPlan;
 use crate::state::{TextItem, TextLayerConfig};
+use crate::typeset_plan::TypesetPlan;
 use crate::writing::WritingMode;
 
 // 本ファイルは行配置の本体で、自己完結した補助 2 つ（塊の advance 合計・`\_l` の 1 軸
@@ -334,7 +335,8 @@ pub struct VisibleWindow {
 ///
 /// ゲート③（折返し判定）の分割点選択だけを分岐させるシーム。`CharByChar` は
 /// 既存の文字単位折返し（byte 等価の非回帰経路）、`Segmented` は事前計算済みの
-/// [`SegmentPlan`] を参照した分かち書きワードラップ（塊先決＋長大塊縮退）。
+/// [`SegmentPlan`] を参照した分かち書きワードラップ（塊先決＋長大塊縮退）、`Typeset` は
+/// 事前計算済みの [`TypesetPlan`] を参照した禁則の折返し（文節・単位の順に先決）。
 /// ゲート①（可視打切り）・②（保留フラッシュ）・④（配置）は分岐に依らず不変。
 #[derive(Clone, Copy, Debug)]
 pub enum WrapPlan<'a> {
@@ -342,6 +344,8 @@ pub enum WrapPlan<'a> {
     CharByChar,
     /// 分かち書きワードラップ（塊境界は事前計算済みの [`SegmentPlan`] を参照）。
     Segmented(&'a SegmentPlan),
+    /// 禁則の折返し（単位と文節は事前計算済みの [`TypesetPlan`] を参照）。
+    Typeset(&'a TypesetPlan),
 }
 
 /// 折返し・行送りの決定エンジン（純粋）。
@@ -367,6 +371,9 @@ impl LayoutEngine {
     ///     縮退する。塊内の残グリフは残数カウンタで追跡し追加判定なしで配置
     ///     （浮動丸めでの途中分割を構造排除）。plan に被覆されないグリフ（不整合）
     ///     は既存文字単位規則で配置される（優しい縮退）。
+    ///   - [`WrapPlan::Typeset`][]: 文節・単位の順に、今の行に入れば続けて置き、行頭からなら入れば
+    ///     手前で行を送る。どちらも入らない単位は 1 字ずつ折る（英数字の並びを含む単位は今の位置から、
+    ///     ほかの単位は行を送ってから）。
     /// - 折返し判定: `行内位置＋次グリフ幅 > 折返し基準` **または** `> 描画範囲の遠辺`
     ///   （3 方向共通・正準表・モジュール doc「行内軸の二段構え」）。遠辺の判定は
     ///   [`WrapPlan`] の分岐にも塊の途中かどうかにも依らず配置の直前に必ず通る。
@@ -388,7 +395,7 @@ impl LayoutEngine {
     ///
     /// 同一入力→同一出力。失敗経路なし（全入力で値を返す純関数）。
     ///
-    /// 本番の呼び手は 0 で、本番は [`layout_styled`](Self::layout_styled) を呼ぶ（`actor_present.rs`
+    /// 本番の呼び手は 0 で、本番は [`layout_styled`](Self::layout_styled) を呼ぶ（`actor_arrange.rs`
     /// の `arrange_lines` が唯一の本番の呼び出し点）。本関数は、非回帰の檻（`layout_styled_tests.rs`
     /// が装飾なしの出力を本関数の出力と突き合わせる）をはじめとする決定論テストと examples が呼ぶ入口である。
     #[allow(clippy::too_many_arguments)]
@@ -617,6 +624,9 @@ mod segmented_tests;
 #[cfg(test)]
 #[path = "layout_test_support.rs"]
 pub(crate) mod test_support;
+#[cfg(test)]
+#[path = "layout_typeset_tests.rs"]
+mod typeset_tests;
 #[cfg(test)]
 #[path = "layout_visible_window_tests.rs"]
 mod visible_window_tests;

@@ -84,7 +84,10 @@ pub mod sink;
 pub mod state;
 pub mod surface;
 mod talk_owner;
-#[cfg_attr(not(test), expect(dead_code, reason = "計画に従う配置の腕がまだ無い"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "ぶら下げと切れ目の空白の扱いがまだ無い")
+)]
 pub mod typeset_plan;
 mod underline;
 pub mod viewbox;
@@ -398,6 +401,10 @@ mod tests {
         ("layout_line_ops.rs", include_str!("layout_line_ops.rs")),
         ("layout_scan.rs", include_str!("layout_scan.rs")),
         ("layout_scan_glyph.rs", include_str!("layout_scan_glyph.rs")),
+        (
+            "layout_scan_typeset.rs",
+            include_str!("layout_scan_typeset.rs"),
+        ),
         ("layout_styled.rs", include_str!("layout_styled.rs")),
         (
             "layout_styled_tests.rs",
@@ -429,6 +436,10 @@ mod tests {
         (
             "layout_test_support.rs",
             include_str!("layout_test_support.rs"),
+        ),
+        (
+            "layout_typeset_tests.rs",
+            include_str!("layout_typeset_tests.rs"),
         ),
         (
             "layout_visible_window_tests.rs",
@@ -665,7 +676,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 131, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 133, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

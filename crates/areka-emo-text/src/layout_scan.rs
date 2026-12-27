@@ -11,6 +11,9 @@ use crate::state::CursorCoord;
 #[path = "layout_scan_glyph.rs"]
 mod glyph;
 
+#[path = "layout_scan_typeset.rs"]
+mod typeset;
+
 #[cfg(test)]
 thread_local! {
     /// 後ろの字を探す走査が見た項目の数（配置 1 回の手間が項目数に比例することの檻）。
@@ -129,7 +132,7 @@ impl LayoutEngine {
             // （移動が成立しなかった軸は含めない＝当該軸不動）。
             // 走査ローカル＝フレームを跨がない（newline-defer の `pending` と同型・同一フラッシュで合成）。
             pending_cursor: None,
-            // 先決済み塊の残グリフ数（Segmented 経路のみ使用）。正＝塊内（追加判定なし配置）・
+            // 先決済み塊の残グリフ数（Segmented と Typeset の経路だけが使う）。正＝塊内（追加判定なし配置）・
             // 0 かつ塊先頭でない＝plan 非被覆（既存 CharByChar 式で判定）——この 2 状態の区別が
             // 「塊は途中分割されない」の型保証。
             seg_remaining: 0,

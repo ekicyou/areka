@@ -134,6 +134,7 @@ impl Scan<'_, '_> {
                     !self.current.is_empty() && self.inline_pos + advance > self.soft
                 }
             }
+            WrapPlan::Typeset(plan) => self.typeset_feed(plan, advance),
         };
         // ③' 描画範囲の遠辺（hard）の判定。分岐（CharByChar／塊内／塊先頭／
         // 非被覆）に依らず**配置の直前に必ず**通す——これが「描画範囲の外へ
