@@ -9,6 +9,9 @@
 //! `writing.rs` の `WritingMode::resolve` と同一姿勢: 欠落/OFF は正常系（ログなし）、
 //! 未知値は値を含む `warn!` ＋ OFF フォールバック（縮退継続・log-first）。
 //!
+//! `line_break`（禁則の強さ）と `hanging_punctuation`（句読点のぶら下げ）の生の値も、同じ姿勢で
+//! [`Typesetting`] へ解決する。読めない値の警告は解決でなく `note_typesetting_declarations` が書く。
+//!
 //! **層規律**: 純粋層——`windows` 系 crate への依存を一切持たない（決定論檻）。
 
 use areka_parsers::balloon::BalloonModel;
@@ -59,6 +62,122 @@ impl WrapMode {
                 WrapMode::CharByChar
             }
         }
+    }
+}
+
+/// 禁則の強さ（バルーンのキー `line_break`）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum LineBreakRule {
+    /// どこでも切る（既定）。
+    #[default]
+    Anywhere,
+    /// ゆるい禁則。
+    Loose,
+    /// 普通の禁則。
+    Normal,
+    /// 厳しい禁則。
+    Strict,
+}
+
+/// 句読点のぶら下げ（バルーンのキー `hanging_punctuation`）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum HangingPunctuation {
+    /// ぶら下げない（既定）。
+    #[default]
+    None,
+    /// 行末の句読点を折り返し基準の外へ出す。
+    AllowEnd,
+}
+
+/// 行の組み方の 2 つの設定。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Typesetting {
+    /// 禁則の強さ。
+    pub line_break: LineBreakRule,
+    /// 句読点のぶら下げ。
+    pub hanging: HangingPunctuation,
+}
+
+impl Typesetting {
+    /// 2 キーの生の値を解く（小文字の完全一致・読めない値は既定・記録しない）。
+    pub fn resolve(model: &BalloonModel) -> Typesetting {
+        Typesetting {
+            line_break: model
+                .line_break_raw()
+                .and_then(line_break_of)
+                .unwrap_or_default(),
+            hanging: model
+                .hanging_punctuation_raw()
+                .and_then(hanging_of)
+                .unwrap_or_default(),
+        }
+    }
+
+    /// どちらの設定も既定か。
+    pub fn is_default(self) -> bool {
+        self == Typesetting::default()
+    }
+}
+
+fn line_break_of(raw: &str) -> Option<LineBreakRule> {
+    match raw {
+        "anywhere" => Some(LineBreakRule::Anywhere),
+        "loose" => Some(LineBreakRule::Loose),
+        "normal" => Some(LineBreakRule::Normal),
+        "strict" => Some(LineBreakRule::Strict),
+        _ => None,
+    }
+}
+
+fn hanging_of(raw: &str) -> Option<HangingPunctuation> {
+    match raw {
+        "none" => Some(HangingPunctuation::None),
+        "allow-end" => Some(HangingPunctuation::AllowEnd),
+        _ => None,
+    }
+}
+
+/// 行の組み方の宣言の生の値（前の装着・再追従の宣言と比べるため）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TypesettingDecl {
+    line_break: Option<String>,
+    hanging_punctuation: Option<String>,
+}
+
+impl TypesettingDecl {
+    /// 2 層マージ済み `BalloonModel` の 2 キーの生の値を写し取る。
+    pub(crate) fn of(model: &BalloonModel) -> TypesettingDecl {
+        TypesettingDecl {
+            line_break: model.line_break_raw().map(str::to_owned),
+            hanging_punctuation: model.hanging_punctuation_raw().map(str::to_owned),
+        }
+    }
+}
+
+/// 読めない値を、キーごとに「前が無いか、生の値が前と違う」ときだけ 1 件知らせる。
+#[cfg_attr(not(test), expect(dead_code, reason = "登録口への結線がまだ無い"))]
+pub(crate) fn note_typesetting_declarations(
+    model: &BalloonModel,
+    previous: Option<&TypesettingDecl>,
+) {
+    let current = TypesettingDecl::of(model);
+    if previous.is_none_or(|p| p.line_break != current.line_break)
+        && let Some(value) = current.line_break.as_deref()
+        && line_break_of(value).is_none()
+    {
+        tracing::warn!(
+            value,
+            "未知の line_break 値のため anywhere として扱う（受理語彙: anywhere / loose / normal / strict）"
+        );
+    }
+    if previous.is_none_or(|p| p.hanging_punctuation != current.hanging_punctuation)
+        && let Some(value) = current.hanging_punctuation.as_deref()
+        && hanging_of(value).is_none()
+    {
+        tracing::warn!(
+            value,
+            "未知の hanging_punctuation 値のため none として扱う（受理語彙: none / allow-end）"
+        );
     }
 }
 
@@ -173,5 +292,104 @@ mod tests {
             [("budoux_newline".to_owned(), "1".to_owned())].into();
         let merged = parse(&descript, Some(&image));
         assert_eq!(WrapMode::resolve(&merged), WrapMode::BudouxWordWrap);
+    }
+}
+
+#[cfg(test)]
+mod typesetting_tests {
+    use areka_parsers::balloon::{BalloonModel, parse_str};
+    use log_capture_kit::{capture, count_levels};
+    use tracing::Level;
+
+    use super::{
+        HangingPunctuation, LineBreakRule, Typesetting, TypesettingDecl,
+        note_typesetting_declarations,
+    };
+
+    fn model(line_break: Option<&str>, hanging: Option<&str>) -> BalloonModel {
+        parse_str("", None)
+            .with_line_break_raw(line_break.map(str::to_owned))
+            .with_hanging_punctuation_raw(hanging.map(str::to_owned))
+    }
+
+    fn resolve(line_break: Option<&str>, hanging: Option<&str>) -> Typesetting {
+        let model = model(line_break, hanging);
+        let (got, counts) = count_levels(|| Typesetting::resolve(&model));
+        assert_eq!(counts.warn, 0, "解決は記録しない");
+        got
+    }
+
+    /// 捕捉窓の中の WARN の（欄 `value`）の並び。
+    fn noted(current: &BalloonModel, previous: Option<&BalloonModel>) -> Vec<String> {
+        let previous = previous.map(TypesettingDecl::of);
+        let (_, events) = capture(|| note_typesetting_declarations(current, previous.as_ref()));
+        events
+            .iter()
+            .filter(|e| e.level == Level::WARN)
+            .map(|e| e.field_str("value").expect("欄 value").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn accepted_values_resolve() {
+        for (raw, rule) in [
+            ("anywhere", LineBreakRule::Anywhere),
+            ("loose", LineBreakRule::Loose),
+            ("normal", LineBreakRule::Normal),
+            ("strict", LineBreakRule::Strict),
+        ] {
+            assert_eq!(resolve(Some(raw), None).line_break, rule, "{raw}");
+        }
+        for (raw, hanging) in [
+            ("none", HangingPunctuation::None),
+            ("allow-end", HangingPunctuation::AllowEnd),
+        ] {
+            assert_eq!(resolve(None, Some(raw)).hanging, hanging, "{raw}");
+        }
+    }
+
+    #[test]
+    fn unwritten_and_unreadable_values_are_default() {
+        assert!(resolve(None, None).is_default());
+        for raw in ["Strict", "NORMAL", "", "auto", "first", "first allow-end"] {
+            assert_eq!(
+                resolve(Some(raw), Some(raw)),
+                Typesetting::default(),
+                "{raw}"
+            );
+        }
+        for raw in ["Allow-End", "last", "force-end", "first,allow-end"] {
+            assert_eq!(
+                resolve(None, Some(raw)).hanging,
+                HangingPunctuation::None,
+                "{raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn either_key_leaves_the_default() {
+        assert!(resolve(Some("anywhere"), Some("none")).is_default());
+        assert!(!resolve(Some("loose"), None).is_default());
+        assert!(!resolve(None, Some("allow-end")).is_default());
+    }
+
+    #[test]
+    fn unreadable_values_warn_once_per_key_with_the_raw_value() {
+        let broken = model(Some("auto"), Some("first allow-end"));
+        assert_eq!(noted(&broken, None), ["auto", "first allow-end"]);
+        assert_eq!(noted(&broken, Some(&broken)), [""; 0], "同じ値なら 0 件");
+        let changed = model(Some(""), Some("first allow-end"));
+        assert_eq!(noted(&changed, Some(&broken)), [""], "変わったキーだけ");
+        assert_eq!(noted(&model(None, Some("First")), Some(&broken)), ["First"]);
+    }
+
+    #[test]
+    fn unwritten_and_accepted_values_do_not_warn() {
+        let broken = model(Some("auto"), Some("first"));
+        for current in [model(None, None), model(Some("strict"), Some("allow-end"))] {
+            assert_eq!(noted(&current, None), [""; 0]);
+            assert_eq!(noted(&current, Some(&broken)), [""; 0]);
+        }
     }
 }
