@@ -80,7 +80,7 @@ pub struct EncodedRequest {
 ///   [`ABSENT_REFERENCE`] の位置は行を出さず番号だけ進める（欠番）
 ///
 /// 各行は CR+LF（0x0D 0x0A）で区切り、ヘッダ部の終端を空行（末尾二重 CRLF）で示す。
-/// `X-SSTP-PassThru` は送出しない。
+/// `X-MCP-PassThru-*` などの運ぶ見出しは、`req.headers.extra` に在るときだけ `ID` の直後に書く。
 ///
 /// 組み立ては一旦 `String` で行い、**全文をまとめて** `req.charset` で符号化する
 /// （ISO-2022-JP でも `Encoding::encode` が終端で ASCII 状態へ戻すため 1 回で足りる）。
@@ -171,6 +171,7 @@ pub(crate) fn push_references(out: &mut String, references: &[String]) {
 
 use crate::charset::CharsetPolicy;
 use crate::error::ShioriError;
+use crate::pass_thru::{PASS_THRU_PREFIXES, has_prefix};
 
 /// 解析済み SHIORI/3.0 response（status を潰さず保持）。
 ///
@@ -202,6 +203,10 @@ pub struct ParsedResponse {
     ///
     /// 解釈しない（`local`／`external` の判定と読めない値の warn は kanade）。
     pub security_level: Option<String>,
+    /// 頭が [`PASS_THRU_PREFIXES`] のどれかに一致した見出しの、名前と値（応答に現れた順・綴りのまま）。
+    ///
+    /// 値は頭の半角の空白とタブだけを落とす。同じ名前も全部残す。
+    pub pass_thru: Vec<(String, String)>,
 }
 
 /// ヘッダの名前と値で削るのは半角の空白とタブだけ（全角の空白は残す）。
@@ -276,6 +281,7 @@ fn scan_charset_header(bytes: &[u8]) -> Option<String> {
 ///   大文字小文字を無視。同じ名前のヘッダは後勝ち。
 /// - `Value` → `value`。`ErrorLevel`/`ErrorDescription` → 各 `Option`。
 ///   `SecurityLevel` → `security_level`（生の値）。
+/// - 頭が [`PASS_THRU_PREFIXES`] に一致するヘッダ → `pass_thru`（後勝ちにせず全部・値は頭だけを削る）。
 /// - 未知ヘッダ（`Reference0`/`Marker`/任意）は無視し parse を失敗させない。
 /// - `Charset` ヘッダ省略時は方針の中の文字コード（＝要求に用いた文字コード）を継承。
 ///
@@ -315,6 +321,7 @@ pub(crate) fn parse_response_with(
         error_level,
         error_description,
         security_level,
+        pass_thru,
     } = read_header_fields(lines, value_header);
 
     Ok(ParsedResponse {
@@ -325,6 +332,7 @@ pub(crate) fn parse_response_with(
         charset_header,
         decode_had_errors,
         security_level,
+        pass_thru,
     })
 }
 
@@ -335,9 +343,10 @@ pub(crate) struct HeaderFields {
     pub(crate) error_level: Option<String>,
     pub(crate) error_description: Option<String>,
     pub(crate) security_level: Option<String>,
+    pub(crate) pass_thru: Vec<(String, String)>,
 }
 
-/// 状態の行より後ろのヘッダ行から値・`ErrorLevel`・`ErrorDescription`・`SecurityLevel` を読む。
+/// 状態の行より後ろのヘッダ行から値・`ErrorLevel`・`ErrorDescription`・`SecurityLevel` と、運ぶ見出しを読む。
 pub(crate) fn read_header_fields<'a>(
     lines: impl Iterator<Item = &'a str>,
     value_header: &str,
@@ -360,6 +369,11 @@ pub(crate) fn read_header_fields<'a>(
         } else if name.eq_ignore_ascii_case("SecurityLevel") {
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#SecurityLevel_20_5bSSP_62e1_5f35_5d:1
             fields.security_level = Some(val.trim_matches(HEADER_BLANKS).to_string());
+        } else if PASS_THRU_PREFIXES.iter().any(|p| has_prefix(name, p)) {
+            fields.pass_thru.push((
+                name.to_string(),
+                val.trim_start_matches(HEADER_BLANKS).to_string(),
+            ));
         }
         // 未知ヘッダは読み飛ばす。`Charset` は復号前に `scan_charset_header` が拾い済みなので腕を持たない。
     }

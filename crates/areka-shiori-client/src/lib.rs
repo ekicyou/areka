@@ -48,6 +48,8 @@ pub mod host_sink;
 mod job;
 pub mod lifecycle;
 pub mod parent_window;
+/// 要求と応答で運ぶ見出しの頭の一覧と、頭の一致。
+pub mod pass_thru;
 pub mod process_host;
 /// 要求の追加のヘッダの入れ物（`RequestHeaders`・解釈しない wire 値）。
 pub mod request_headers;
@@ -64,6 +66,7 @@ pub use host_inbox::{HostInbox, INBOX_STOP_TIMEOUT};
 pub use host_sink::{HostAnswer, HostRequestSink, RejectingHostSink, log_to_tracing};
 pub use lifecycle::{HelperLifecycle, HelperStatus, ShutdownError};
 pub use parent_window::{ParentMessageWindow, SendError, WindowCreationError};
+pub use pass_thru::{MCP_PASS_THRU, PASS_THRU_PREFIXES, SSTP_PASS_THRU, has_prefix};
 pub use process_host::{
     ExitKind, HelperHandle, PARENT_HWND_ENV, REQUEST_TIMEOUT, poll_exit_kind, spawn,
 };

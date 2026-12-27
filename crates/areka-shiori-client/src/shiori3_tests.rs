@@ -21,6 +21,7 @@ fn parse_200_extracts_value() {
             charset_header: Some("UTF-8".to_string()),
             decode_had_errors: false,
             security_level: None,
+            pass_thru: vec![],
         }
     );
 }
