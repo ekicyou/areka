@@ -68,6 +68,8 @@ pub mod shell_box_hover;
 pub mod shell_carry;
 pub mod shell_cursor_assets;
 pub mod shell_cursor_table;
+/// 合成シェルが借りる相手を、根の並びで探す口。
+pub mod shell_locator;
 /// 表示の層から今のシェルとバルーンの事実を写す。
 pub mod skin_facts_copy;
 /// シェル・バルーンの切替の型。

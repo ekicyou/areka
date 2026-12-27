@@ -74,6 +74,8 @@ pub mod scale;
 /// 透過の宣言の読み（`read_use_self_alpha`）。descript.txt の本文から `use_self_alpha` 系の値を読み、
 /// 採った扱いを記録する。シェルとバルーンの入口が共用する `pub(crate)` 内部モジュール。
 pub(crate) mod self_alpha;
+/// 合成シェルが借りる相手のフォルダを探す口（`ShellLocator`）と、読み込みの対象（`ShellSource`）。
+pub mod shell_locator;
 /// シェルの読み込みの権威（`shell_target`）。シェルのフォルダから「焼いた絵＋面の表を必要な数だけ
 /// 組める値」（`ShellTarget`）を作る入口（`load_shell_target`・記録を黙らせた `load_shell_target_quiet`）と、
 /// fs を触らない核（`build_core`・テストは `build_shell_target` 経由）を持つ。「番号 → 面の画像」の

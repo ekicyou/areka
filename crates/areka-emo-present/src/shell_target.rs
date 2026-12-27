@@ -1,7 +1,7 @@
 //! シェルのフォルダから面の絵を組み立てる読み込みの入口（`shell_target`）。
 //!
 //! fs を触るのは [`load_shell_target`]（上限を渡す兄弟 [`load_shell_target_with_limits`]）と
-//! [`load_shell_target_quiet`] だけで、触らない核は `build_core`（テストは `build_shell_target`
+//! [`load_shell_target_quiet`]、相手を探す口も受ける [`load_shell_target_from`] だけで、触らない核は `build_core`（テストは `build_shell_target`
 //! 経由でメモリ上の復号器で通す）。
 //!
 //! `select_surface_images` は `surface<数字>.png` というファイル名の慣習だけで置かれた絵を、
@@ -29,8 +29,8 @@ use areka_emo_atlas::{
 };
 use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{
-    AssetColorSpace, BaseImageReport, BoxIssue, BoxLayout, BoxReport, ComposeMode, ElementKind,
-    EmoWorld, NestIssue, NestReport, ShapeIssue, element_kind, fold_boxes, shape_issues,
+    AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
+    NestReport, element_kind, fold_boxes, shape_issues,
 };
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::shell::{
@@ -40,6 +40,8 @@ use areka_parsers::shell::{
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
+use crate::shell_locator::{LoadMode, NoLocator, ShellSource};
+use issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
 const SURFACES_TXT: &str = "surfaces.txt";
@@ -321,7 +323,7 @@ pub fn load_shell_target_with_limits(
     decoder: &impl ElementDecoder,
     limits: AnimationLimits,
 ) -> Result<ShellTarget, ShellLoadError> {
-    load_shell_target_with(shell_dir, decoder, LoadRecords::Emit, limits)
+    load_without_lenders(shell_dir, decoder, LoadMode::Display(limits))
 }
 
 /// [`load_shell_target`] と同じ中身で読み、読み込みの記録を出さない（採寸の読み）。戻り値は [`load_shell_target`] と等しい。
@@ -333,23 +335,49 @@ pub fn load_shell_target_quiet(
     shell_dir: &Path,
     decoder: &impl ElementDecoder,
 ) -> Result<ShellTarget, ShellLoadError> {
-    // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が環境から取る）。
-    load_shell_target_with(
-        shell_dir,
-        decoder,
-        LoadRecords::Quiet,
-        AnimationLimits::current(),
-    )
+    load_without_lenders(shell_dir, decoder, LoadMode::Measure)
+}
+
+fn load_without_lenders(
+    dir: &Path,
+    decoder: &impl ElementDecoder,
+    mode: LoadMode,
+) -> Result<ShellTarget, ShellLoadError> {
+    let source = ShellSource {
+        dir,
+        ghost_dir: dir,
+        locator: &NoLocator,
+    };
+    load_shell_target_from(&source, decoder, mode)
+}
+
+/// 相手を探す口とゴーストのフォルダも受ける [`load_shell_target`]。`mode` が測りなら記録を出さない。
+///
+/// # Errors
+///
+/// [`load_shell_target`] と同じ 3 つ。
+pub fn load_shell_target_from(
+    source: &ShellSource<'_>,
+    decoder: &impl ElementDecoder,
+    mode: LoadMode,
+) -> Result<ShellTarget, ShellLoadError> {
+    let (records, limits) = match mode {
+        LoadMode::Display(limits) => (LoadRecords::Emit, limits),
+        // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が環境から取る）。
+        LoadMode::Measure => (LoadRecords::Quiet, AnimationLimits::current()),
+    };
+    load_shell_target_with(source, decoder, records, limits)
 }
 
 /// 読み込みの中身（1 本）。読み込みの記録は `records` が出すときだけ出し、3 つの失敗の
 /// `error!` は `records` に関わらず出す。
 fn load_shell_target_with(
-    shell_dir: &Path,
+    source: &ShellSource<'_>,
     decoder: &impl ElementDecoder,
     records: LoadRecords,
     limits: AnimationLimits,
 ) -> Result<ShellTarget, ShellLoadError> {
+    let shell_dir = source.dir;
     let names = list_file_names(shell_dir, records)?;
     let selection = select_surface_images(&names);
 
@@ -664,190 +692,6 @@ fn build_core(
     }
 }
 
-/// 入れ子の報告の 1 件を `warn!` 1 行にする（親・element・指した番号）。
-fn log_nest_issue(issue: &NestIssue) {
-    match issue {
-        NestIssue::MissingTarget {
-            surface,
-            element,
-            target,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            target = target.as_str(),
-            "shell: element定義が指したサーフェスが無いので置かない"
-        ),
-        NestIssue::Cycle {
-            surface,
-            element,
-            target,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            target = *target,
-            "shell: element定義の参照が循環するので、先祖へ戻る参照を置かない"
-        ),
-    }
-}
-
-/// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern・知らない sort）を 1 件 1 行の
-/// `warn!` にする。描かないメソッドの pattern と同じ pattern の循環は、描かない 1 行に寄せる。
-fn log_shape_issues(issues: &[ShapeIssue]) {
-    let undrawn: BTreeSet<(u32, u32, u32)> = issues
-        .iter()
-        .filter_map(|i| match i {
-            ShapeIssue::UndrawnPattern {
-                surface,
-                animation,
-                pattern,
-                ..
-            } => Some((*surface, *animation, *pattern)),
-            _ => None,
-        })
-        .collect();
-    for issue in issues {
-        match issue {
-            ShapeIssue::UnknownAnimationSort { value } => tracing::warn!(
-                value = value.as_str(),
-                "shell: animation-sort の値が ascend／descend でないので descend として組む"
-            ),
-            ShapeIssue::Cycle {
-                surface,
-                animation,
-                pattern,
-                target,
-            } => {
-                if !undrawn.contains(&(*surface, *animation, *pattern)) {
-                    tracing::warn!(
-                        surface_id = *surface,
-                        animation_id = *animation,
-                        pattern = *pattern,
-                        target = *target,
-                        "shell: pattern の参照が循環するので、先祖へ戻る参照を置かない"
-                    );
-                }
-            }
-            ShapeIssue::UndrawnPattern {
-                surface,
-                animation,
-                pattern,
-                method,
-            } => tracing::warn!(
-                surface_id = *surface,
-                animation_id = *animation,
-                pattern = *pattern,
-                method = method.as_str(),
-                "shell: areka が描けない描画メソッドの pattern を描かない"
-            ),
-        }
-    }
-}
-
-/// 箱の報告の 1 件を `warn!` 1 行にする（欄は報告の対象の欄そのまま）。
-fn log_box_issue(issue: &BoxIssue) {
-    match issue {
-        BoxIssue::BraceEmptyName { heading } => tracing::warn!(
-            heading = heading.as_str(),
-            "shell: 名前が空の balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceMissingSize { name } => tracing::warn!(
-            name = name.as_str(),
-            "shell: size の無い balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceBadSize { name, value } => tracing::warn!(
-            name = name.as_str(),
-            value = value.as_str(),
-            "shell: size が正の整数 2 つとして読めない balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceNumericName { name } => tracing::warn!(
-            name = name.as_str(),
-            "shell: 名前が整数として読める balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceReplaced { name } => tracing::warn!(
-            name = name.as_str(),
-            "shell: 同じ名前の balloon.*ブレスを後のもので置き換えた"
-        ),
-        BoxIssue::BraceKeyIgnored { name, key } => tracing::warn!(
-            name = name.as_str(),
-            key = key.as_str(),
-            "shell: 箱に当てはまらないキーを読み捨てた"
-        ),
-        BoxIssue::BraceBadFollow { name, value } => tracing::warn!(
-            name = name.as_str(),
-            value = value.as_str(),
-            "shell: font.follow の値が不正（scope として扱う）"
-        ),
-        BoxIssue::ElementBadNumber { surface, element } => tracing::warn!(
-            surface = *surface,
-            element = element.as_str(),
-            "shell: element番号が読めない箱の element定義を読み捨てた"
-        ),
-        BoxIssue::ElementUnknownBrace {
-            surface,
-            element,
-            name,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            "shell: 名前の balloon.*ブレスが無い箱の element定義を読み捨てた"
-        ),
-        BoxIssue::ElementBadPosition {
-            surface,
-            element,
-            name,
-            x,
-            y,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            x = x.as_str(),
-            y = y.as_str(),
-            "shell: X・Y が整数として読めない箱の element定義を読み捨てた"
-        ),
-        BoxIssue::ElementDuplicateName {
-            surface,
-            element,
-            name,
-            kept,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            kept = *kept,
-            "shell: 同じ名前の箱の element定義のうち element番号が最小でないものを読み捨てた"
-        ),
-        BoxIssue::ElementBelowImage {
-            surface,
-            element,
-            name,
-            image_element,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            image_element = *image_element,
-            "shell: 箱の element番号が画像の element番号より小さい（箱は画像より手前に描く）"
-        ),
-        BoxIssue::AppendTargetMissing { surface, name } => tracing::warn!(
-            surface = *surface,
-            name = name.as_str(),
-            "shell: surface.append*ブレスの追記先のサーフェスが無いので箱の element定義を読み捨てた"
-        ),
-        BoxIssue::InChildSurface {
-            parent,
-            child,
-            name,
-        } => tracing::warn!(
-            parent = *parent,
-            child = *child,
-            name = name.as_str(),
-            "shell: 子として置かれたサーフェスの箱は親の中に置かない"
-        ),
-    }
-}
-
 /// シェルのフォルダ**直下**の**ファイル**の名前を 1 回の走査で集める。
 ///
 /// フォルダそのものとサブフォルダの中身は 0 件である（`file_type().is_file()`）。非 UTF-8 の
@@ -933,6 +777,9 @@ mod regions;
 #[path = "shell_target_alias_file.rs"]
 mod alias_file;
 
+#[path = "shell_target_issue_log.rs"]
+mod issue_log;
+
 #[path = "shell_target_digit_image.rs"]
 mod digit_image;
 
@@ -987,6 +834,10 @@ mod shape_issues_tests;
 #[cfg(test)]
 #[path = "shell_target_quiet_tests.rs"]
 mod quiet_tests;
+
+#[cfg(test)]
+#[path = "shell_target_source_tests.rs"]
+mod source_tests;
 
 #[cfg(test)]
 #[path = "shell_target_append_bake_tests.rs"]

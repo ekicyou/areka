@@ -36,7 +36,7 @@ fn load_records(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
 }
 
 /// 戻り値の比べられる写し（索引表は `HashMap` を持ち `Debug` の順が定まらないので鍵の並びで写す）。
-fn fingerprint(target: &ShellTarget) -> String {
+pub(super) fn fingerprint(target: &ShellTarget) -> String {
     let keys: Vec<&areka_emo_atlas::AtlasKey> = (0..target.atlas.len() as u32)
         .map(|i| target.atlas.key(ElementId(i)))
         .collect();

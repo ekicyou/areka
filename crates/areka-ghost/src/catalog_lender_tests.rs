@@ -318,6 +318,45 @@ fn a_folder_without_descript_stops_the_search_at_its_tier() {
 }
 
 #[test]
+fn an_alias_whose_folder_has_no_descript_lets_the_next_step_answer() {
+    let mut f = fixture("catalog-lender-bare-alias");
+    put_bare(&f.work, "dress");
+    let alias = f.work.join("shell").join("dress");
+    f.alias_shells(&[("emo2", &alias)]);
+    let shared = put_shell(&f.a, "dress");
+    assert_found(
+        f.find(&f.home(), None, "dress"),
+        &shared,
+        LenderTier::Shared,
+        LenderHome::Shared,
+    );
+
+    let inner = put_shell(&f.emo2, "dress");
+    assert_found(
+        f.find(&f.home(), None, "dress"),
+        &inner,
+        LenderTier::Home,
+        f.home(),
+    );
+}
+
+#[test]
+fn an_unreadable_folder_in_an_upper_shared_store_does_not_hide_a_lower_one() {
+    let f = fixture("catalog-lender-bare-upper");
+    put_bare(&f.a, "dress");
+    let lower = put_shell(&f.b, "dress");
+
+    for home in [f.home(), LenderHome::Shared] {
+        assert_found(
+            f.find(&home, None, "dress"),
+            &lower,
+            LenderTier::Shared,
+            LenderHome::Shared,
+        );
+    }
+}
+
+#[test]
 fn folder_names_ignore_case_and_descript_names_do_not_count() {
     let f = fixture("catalog-lender-names");
     let inner = put_shell(&f.emo2, "Dress");
