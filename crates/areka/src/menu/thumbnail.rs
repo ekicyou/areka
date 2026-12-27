@@ -5,6 +5,7 @@ mod load;
 mod place;
 mod window;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,12 +14,13 @@ use areka_reactor::{PointedRow, ScreenRect};
 use bevy_ecs::prelude::*;
 use dola::{TimePoint, TimeSpan};
 use tracing::{debug, field, warn};
+use wintf::WindowCreationFailed;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{Monitor, Point, RectI, SizeI};
 
 use super::reactor_show;
 use film::Film;
-use place::{Screen, place};
+use place::{Screen, own_stage, place};
 use window::ThumbnailWindow;
 
 /// サムネイルの机（指している行と、その行の絵と、出している窓）。
@@ -38,6 +40,40 @@ struct ThumbnailDesk {
     play: Option<Play>,
     /// 出している窓と、置いた矩形。
     shown: Option<(ThumbnailWindow, RectI)>,
+    /// 1 回のメニューの表示の間に、もう記録に残した理由。
+    told: Told,
+}
+
+/// 記録に残した、ファイルと理由の組。選ぶ前に異常終了した仕事にはファイルが無い。
+#[derive(Default)]
+struct Told {
+    menu: Option<u64>,
+    reasons: HashSet<(Option<PathBuf>, String)>,
+}
+
+impl Told {
+    /// 別のメニューになっていれば、控えを空にする。
+    fn enter(&mut self, menu: u64) {
+        if self.menu.replace(menu) != Some(menu) {
+            self.reasons.clear();
+        }
+    }
+
+    /// `path` の `reason` を初めて残すなら真。
+    fn is_new(&mut self, path: &Option<PathBuf>, reason: &str) -> bool {
+        self.reasons.insert((path.clone(), reason.to_owned()))
+    }
+
+    fn warn(&mut self, event: &str, path: &Option<PathBuf>, reason: &str) {
+        if self.is_new(path, reason) {
+            warn!(
+                event,
+                path = path.as_ref().map(|path| field::display(path.display())),
+                reason,
+                "[thumbnail] the thumbnail is not shown as it is"
+            );
+        }
+    }
 }
 
 /// 動く絵の進み具合。
@@ -92,6 +128,7 @@ pub(super) fn follow(world: &mut World) {
 
 /// 次にコマが替わる時刻を返す。
 fn follow_at(world: &mut World, at: TimePoint) -> Option<TimePoint> {
+    drop_failed(world);
     track(world, at);
     advance(world, at)
 }
@@ -101,6 +138,28 @@ fn wake_at(next: Option<TimePoint>) {
     if let Some(next) = next {
         TickWaker::new().wake_at(next);
     }
+}
+
+/// 作れなかった窓を絵ごと消す。同じ行を指し続けている間は、作り直さない。
+fn drop_failed(world: &mut World) {
+    let shown = world.get_resource_or_init::<ThumbnailDesk>().shown.take();
+    let Some((window, rect)) = shown else {
+        return;
+    };
+    let failed = world.get::<WindowCreationFailed>(window.window).is_some();
+    let mut desk = world.resource_mut::<ThumbnailDesk>();
+    if !failed {
+        desk.shown = Some((window, rect));
+        return;
+    }
+    desk.play = None;
+    let path = desk.arrived.take().and_then(|report| report.path);
+    desk.told.warn(
+        "menu_thumbnail_window_failed",
+        &path,
+        "サムネイルの窓を作れません",
+    );
+    hide(world, (window, rect));
 }
 
 /// 指している行の変化に、窓と読む仕事を合わせる。
@@ -124,6 +183,9 @@ fn track(world: &mut World, at: TimePoint) {
         ?step,
         "[thumbnail::track] pointed menu row changed"
     );
+    if let Some((menu, _)) = &now {
+        desk.told.enter(*menu);
+    }
     desk.pointed = now;
     if step == Step::Keep {
         put(world, at);
@@ -150,6 +212,7 @@ fn put(world: &mut World, at: TimePoint) {
             arrived: Some(report),
             shown,
             play,
+            told,
             ..
         } = &mut *desk
         else {
@@ -158,8 +221,32 @@ fn put(world: &mut World, at: TimePoint) {
         let Some(loaded) = &report.loaded else {
             return;
         };
-        let rect = screen_of(world, pointed.row)
-            .and_then(|screen| place(pointed.row, &pointed.stages, &screen, loaded.size));
+        let screen = screen_of(world, pointed.row);
+        let rect = screen
+            .as_ref()
+            .and_then(|screen| place(pointed.row, &pointed.stages, screen, loaded.size));
+        if rect.is_none() {
+            // 隠れた行は画面の外に在ることもあるので、画面より先に段を見る。
+            let hidden = own_stage(pointed.row, &pointed.stages).is_none();
+            if screen.is_none() && !hidden {
+                let reason = "行の在る画面が見つかりません";
+                told.warn("menu_thumbnail_no_screen", &report.path, reason);
+            } else {
+                let reason = if hidden {
+                    "行が一覧のスクロールで隠れています"
+                } else {
+                    "段の左右に空きがありません"
+                };
+                if told.is_new(&report.path, reason) {
+                    debug!(
+                        event = "menu_thumbnail_unplaced",
+                        item = pointed.id.0,
+                        reason,
+                        "[thumbnail::put] no place for the thumbnail"
+                    );
+                }
+            }
+        }
         if shown.as_ref().map(|(_, rect)| *rect) == rect {
             return;
         }
@@ -290,20 +377,18 @@ fn arrive_at(
     report: load::Report,
     at: TimePoint,
 ) -> Option<TimePoint> {
-    world.get_resource_or_init::<ThumbnailDesk>().loading = false;
+    let mut desk = world.get_resource_or_init::<ThumbnailDesk>();
+    desk.loading = false;
+    // `follow_at` より先に残す: メニューが替わっていると、控えが空になる。
+    for reason in &report.warnings {
+        desk.told
+            .warn("menu_thumbnail_load_warning", &report.path, reason);
+    }
     // 同じ刻みの系より先に届いても、今の行と今の矩形で決める。
     follow_at(world, at);
-    if !report.warnings.is_empty() {
-        debug!(
-            event = "menu_thumbnail_load_warnings",
-            path = report.path.as_ref().map(|path| field::display(path.display())),
-            warnings = ?report.warnings,
-            "[thumbnail::arrive] the thumbnail was not read as it is"
-        );
-    }
     let mut desk = world.resource_mut::<ThumbnailDesk>();
     if generation == desk.generation.load(Ordering::Relaxed) {
-        desk.play = play_of(&report);
+        desk.play = play_of(&report, &mut desk.told);
         desk.arrived = Some(report);
         put(world, at);
         return advance(world, at);
@@ -326,19 +411,12 @@ fn arrive_at(
 }
 
 /// 動く絵なら、1 枚目から始める進み具合を返す。待ち時間の合計が 0 なら、警告を残して止まった絵として扱う。
-fn play_of(report: &load::Report) -> Option<Play> {
+fn play_of(report: &load::Report, told: &mut Told) -> Option<Play> {
     let loaded = report.loaded.as_ref()?;
     let film = Film::new(&loaded.delays_ms, loaded.loop_count);
     if film.is_none() && loaded.frames.len() > 1 {
-        warn!(
-            event = "menu_thumbnail_no_delay",
-            path = report
-                .path
-                .as_ref()
-                .map(|path| field::display(path.display())),
-            frames = loaded.frames.len(),
-            "[thumbnail::play_of] every frame delay is 0, showing only the first frame"
-        );
+        let reason = "すべてのコマの待ち時間が 0 なので、1 枚目だけを出します";
+        told.warn("menu_thumbnail_no_delay", &report.path, reason);
     }
     Some(Play {
         film: film?,

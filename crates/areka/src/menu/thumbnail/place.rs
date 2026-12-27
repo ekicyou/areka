@@ -9,6 +9,14 @@ pub(super) struct Screen {
     pub dpi: u32,
 }
 
+/// 行の中心を含む段。行が一覧のスクロールで隠れていれば `None`。
+pub(super) fn own_stage(row: ScreenRect, stages: &[ScreenRect]) -> Option<&ScreenRect> {
+    let (x, y) = (row.left.midpoint(row.right), row.top.midpoint(row.bottom));
+    stages
+        .iter()
+        .find(|s| (s.left..s.right).contains(&x) && (s.top..s.bottom).contains(&y))
+}
+
 /// 置く矩形（物理 px）。行がどの段にも見えていないか、段と重ならずに置ける幅が無ければ `None`。
 pub(super) fn place(
     row: ScreenRect,
@@ -16,10 +24,7 @@ pub(super) fn place(
     screen: &Screen,
     image: (u32, u32),
 ) -> Option<RectI> {
-    let (x, y) = (row.left.midpoint(row.right), row.top.midpoint(row.bottom));
-    let own = stages
-        .iter()
-        .find(|s| (s.left..s.right).contains(&x) && (s.top..s.bottom).contains(&y))?;
+    let own = own_stage(row, stages)?;
     let work = screen.work;
     let (work_left, work_right) = (i64::from(work.left), i64::from(work.right));
     let (work_top, work_bottom) = (i64::from(work.top), i64::from(work.bottom));

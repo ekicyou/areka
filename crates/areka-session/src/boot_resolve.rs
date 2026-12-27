@@ -349,7 +349,7 @@ pub(crate) fn resolve_balloon(
 }
 
 /// 本番の添字（std の `RandomState` のプロセスごとの鍵から。新規依存 0）。
-/// 質は問わない（初回起動の 1 回だけ・その後は記憶で固定）。`n == 0` は呼ばれない。
+/// 質は問わない（起動・切替・呼び出しでの選びと、メニューのサムネイルの候補選びに使う）。`n` は 1 以上。
 pub fn pick_index(n: usize) -> usize {
     (RandomState::new().hash_one(n) % n as u64) as usize
 }
