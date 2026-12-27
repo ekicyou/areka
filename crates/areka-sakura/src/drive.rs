@@ -814,7 +814,7 @@ mod lifecycle_tests;
 mod release_tests;
 #[cfg(test)]
 #[path = "drive_strict_tests.rs"]
-mod strict_tests;
+pub(crate) mod strict_tests;
 #[cfg(test)]
 #[path = "drive_test_support.rs"]
 pub(crate) mod test_support;
