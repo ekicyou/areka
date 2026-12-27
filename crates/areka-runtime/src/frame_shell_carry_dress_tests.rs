@@ -477,3 +477,30 @@ fn a_part_a_lender_added_to_another_is_dressed_by_name_and_survives_two_reloads(
     let hats = items.iter().filter(|item| item.category == "帽子");
     assert_eq!(hats.count(), 1, "{items:?}");
 }
+
+/// 借りた面に足した自前の帽子は、続けて 2 回のゴーストの読み直しで自前の番号のまま戻り、初めの `Show` から
+/// 足した面で点く。同じ番号の相手の着せ替えは着かない。
+#[test]
+fn an_own_part_added_to_a_lent_surface_survives_two_reloads() {
+    let own = alias("sakura", "0,[a:0]\n笑,[a:5]")
+        + "surface.append,a:0-5\n{\nanimation20.interval,bind\n\
+           animation20.pattern0,overlay,900,0,0,0\n}\n"
+        + &surface(900, "p20");
+    let fixture = fixture(&own);
+    let table = "sakura.bindgroup20.name,帽子,赤\nsakura.bindgroup9.name,帽子,青\n\
+                 sakura.bindgroup9.default,1\n";
+    write_shell(&fixture.ghost(), "own", &own, table);
+    write_lender(&fixture, "a", "sakura.bindgroup20.name,靴,革\n");
+    let cues = vec![emote(0, "笑"), bind("0", &["帽子", "赤", "1"])];
+    let first = session(&fixture, None, cues);
+    let second = session(&fixture, Some(first.carry), Vec::new());
+    let third = session(&fixture, Some(second.carry), Vec::new());
+    let hat = "own:20".to_owned();
+    for (worn, shows) in [(second.worn, second.shows), (third.worn, third.shows)] {
+        assert_eq!(worn[0], hat);
+        assert_eq!(shows, [("0".to_owned(), hat.clone())]);
+    }
+    let (assets, _) = fixture.boot(&[0]);
+    let lenders = assets.static_binds.lenders();
+    assert_eq!(lenders.gate(1_000_000_005, 20), 20, "足した面の鍵");
+}

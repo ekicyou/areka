@@ -174,12 +174,16 @@ impl<'a> Dressing<'a> {
     }
 
     /// 記録に書く鍵（今の借り口 → 自前 → 借り口の順で最初に在るもの）。どこにも無ければ `None`。
-    /// 今の借り口にだけ無ければ `debug!` を残す。
-    fn find(&self, part: &str) -> Option<u32> {
+    /// 今の借り口にも、今の面に足された分にも無ければ `debug!` を残す。
+    fn find(&self, states: &ScopeStates, part: &str) -> Option<u32> {
         if let Some(key) = self.key(self.shown, part) {
             return Some(key);
         }
-        let key = (self.lenders().into_iter()).find_map(|lender| self.key(lender, part))?;
+        let keys = || (self.lenders().into_iter()).filter_map(|lender| self.key(lender, part));
+        let key = keys().next()?;
+        if keys().any(|key| states.surface_carries(self.scope, key)) {
+            return Some(key);
+        }
         tracing::debug!(
             event = "bind_not_in_shown_surface",
             scope = %self.scope,
@@ -206,7 +210,7 @@ impl<'a> Dressing<'a> {
     }
 
     fn apply_part(&self, states: &mut ScopeStates, part: &str, on: bool) -> NamedBindResult {
-        let Some(id) = self.find(part) else {
+        let Some(id) = self.find(states, part) else {
             return NamedBindResult::NotFound;
         };
         let mut worn = self.worn(states);
@@ -240,7 +244,7 @@ impl<'a> Dressing<'a> {
         let outcome = states.redress(self.scope, BindSet::from_ids(worn), notes);
         (parts.into_iter())
             .filter_map(|part| {
-                let result = puts.get(&part)?.result(self.find(&part)?, &outcome);
+                let result = puts.get(&part)?.result(self.find(states, &part)?, &outcome);
                 Some(self.row(part, on, result))
             })
             .collect()

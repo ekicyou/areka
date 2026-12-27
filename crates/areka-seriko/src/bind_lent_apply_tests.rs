@@ -3,6 +3,9 @@
 //! 席 0 は自前、席 1・2 は借り口（面 100・200）。どの席の表も、カテゴリ「帽子」のパーツ x（10）・y（11）・z（12）から
 //! 幾つかと、触らないカテゴリ「靴」の x（20）・y（21・どちらも初めから着る）を持つ。
 
+use std::sync::Arc;
+
+use areka_parsers::shell::LenderId;
 use dola::cue::ActorKey;
 use dola::time::testing::at_ms;
 
@@ -682,6 +685,51 @@ fn a_name_missing_from_the_shown_surface_leaves_one_debug_line() {
         assert_eq!(results == [&NamedBindResult::NotFound], nowhere, "{at}");
         if nowhere {
             assert_eq!((stage.notes(), count(&logs, "bind")), (String::new(), 0));
+        }
+    }
+}
+
+/// 今の借りた面に足した着せ替えの名前では `debug!` を出さない（自前が足した分も、相手が足した分も）。
+/// 足していない借りた面と、隠れている間の足していない面では出す。
+#[test]
+fn a_part_added_to_the_shown_lent_surface_leaves_no_debug_line() {
+    let table = |hat| groups_of(&format!("charset,UTF-8\r\n{}", lines("sakura", hat)));
+    let own = table(("x", "", ""));
+    let lent = |hat| (table(hat).remove(&0).expect("表"), false);
+    let lenders = lenders_of(vec![lent(NONE), lent(("y", "", "")), lent(NONE)]);
+    // 相手 1 の面 100 に、自前が x を、相手 2 が y を足した。
+    let writers = [((100, 10), LenderId(0)), ((100, 11), LenderId(2))].into();
+    let lenders = Arc::new(
+        Arc::into_inner(lenders)
+            .expect("1 つ")
+            .with_writers(writers),
+    );
+    for (surface, missing) in [(100, 0), (300, 2)] {
+        for hidden in [false, true] {
+            let mut stage = Stage {
+                states: ScopeStates::new(DefaultBinds::with_lenders(&own, lenders.clone())),
+                resolver: BindResolver::with_lenders(&own, lenders.clone()),
+                scope: ActorKey::from("0"),
+                seats: 4,
+            };
+            stage.show(surface);
+            if hidden {
+                stage.hide();
+            }
+            for tokens in [["", "1"], ["", "0"], ["", ""]] {
+                let logs = capture_logs(|| {
+                    stage.bind(&["帽子", tokens[0], tokens[1]]);
+                });
+                let lines = count(&logs, "bind_not_in_shown_surface");
+                assert_eq!(lines, missing, "{surface} {hidden} {tokens:?}: {logs:#?}");
+            }
+            let logs = capture_logs(|| {
+                stage.bind(&["帽子", "x", "1"]);
+                stage.bind(&["帽子", "y", "1"]);
+            });
+            let lines = count(&logs, "bind_not_in_shown_surface");
+            assert_eq!(lines, missing, "{surface} {hidden}: {logs:#?}");
+            assert_eq!(stage.worn(), ["x", "", "y", ""]);
         }
     }
 }

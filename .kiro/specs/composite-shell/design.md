@@ -694,7 +694,7 @@ impl DefaultSurfaces {
 | 最初に出すサーフェスの候補が大きすぎる | 次の候補を使う | `error!` `composite_first_surface_oversized` | サーフェスの番号・幅・高さ |
 | 切り替えと読み直しで、出しているサーフェスの番号が変わった | 新しい番号へ直す | `debug!` `shell_switch_surface_renumbered` | スコープ・前の番号・新しい番号 |
 | 着せ替えの名前がどこにも無い | 操作を捨てる | `error!`（今の行のまま） | 今と同じ |
-| 名前が今の借り口にだけ無い | 覚える | `debug!` `bind_not_in_shown_surface` | スコープ・カテゴリ・パーツ |
+| 名前が今の借り口に無く、今のサーフェスに足した着せ替えにも無い | 覚える | `debug!` `bind_not_in_shown_surface` | スコープ・カテゴリ・パーツ |
 
 相手の `surfaces.txt` の中の崩れは、相手の作者の問題なので `debug!` で残す。取り込んだ後の表を調べる今の検査（無い面・循環・描けないメソッド・焼けない絵）も、行を書いたシェルの借り口で分け、相手の分は `debug!` にする。相手の絵の失敗は `shell_lender_picture_unreadable` の 1 行だけにする。
 

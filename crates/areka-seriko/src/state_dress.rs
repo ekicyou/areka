@@ -36,6 +36,11 @@ impl ScopeStates {
         self.static_binds.lenders()
     }
 
+    /// `scope` の最後に出した面で、着せ替えの鍵 `key` が指すアニメーションを持ち主が書いているか。
+    pub(crate) fn surface_carries(&self, scope: &ActorKey, key: u32) -> bool {
+        (self.last_surface(scope)).is_some_and(|id| self.lenders().animation_of(id, key).is_some())
+    }
+
     /// `scope` の着ている組を `worn` に替え、操作の結果 `notes` を順に控える（同じ名前の古い控えは消す）。
     pub(crate) fn redress(
         &mut self,

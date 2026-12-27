@@ -202,7 +202,7 @@ sakura.surface.alias
 - 合成シェルの `descript.txt` に、直に借りた相手と同じカテゴリ名とパーツ名の着せ替えを書くと、`default`・`mustselect`・`multiple` は合成シェルの値になります。書かなかった値は「指定なし」として扱います（初めは着けない、外せる、複数は着けられない）。同じ名前のパーツが 1 つの表に 2 つあるときは、後の行を使います。
 - 当たり判定に乗ると着せ替わる `bindgroup*.hover` は、出どころのシェルの設定で動きます。
 - `\s[-1]` で隠れている間は、直前に出していたサーフェスの出どころを使います。まだ何も出していなければ、合成シェル自身です。
-- どの出どころにも無い名前は `error`、今の出どころにだけ無い名前は `debug` の記録を残します。
+- どの出どころにも無い名前は `error`、今の出どころにも、今のサーフェスに足した着せ替えにも無い名前は `debug` の記録を残します。
 - `\![reload,ghost]` で持ち越す着せ替えは、借りたサーフェスの分も名前で持ち越します。
 
 ## 相手が無いとき
@@ -233,7 +233,7 @@ sakura.surface.alias
 | `composite_scope_without_surface` | error | スコープに最初に出すサーフェスが無い | スコープ、候補の番号 |
 | `composite_first_surface_oversized` | error | 最初に出すサーフェスの候補が大きすぎるので飛ばした | 番号、幅、高さ |
 | `shell_switch_surface_renumbered` | debug | 同じシェルの読み直し（`\![reload,shell]`）で、出しているサーフェスの番号が変わった | スコープ、前の番号、新しい番号 |
-| `bind_not_in_shown_surface` | debug | 着せ替えの名前が今の出どころに無い | スコープ、カテゴリ、パーツ |
+| `bind_not_in_shown_surface` | debug | 着せ替えの名前が、今の出どころにも、今のサーフェスに足した着せ替えにも無い | スコープ、カテゴリ、パーツ |
 | `reload_shell_bind_restored` | info | ゴーストの読み直しで着せ替えを戻した | 借りた相手と側、カテゴリ、パーツ、着脱 |
 | `reload_shell_bind_dropped` | warn | 読み直した後にその名前が無いので戻さなかった | 借りた相手と側、カテゴリ、パーツ、着脱 |
 

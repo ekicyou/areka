@@ -483,3 +483,6 @@ fn a_shell_that_borrows_nothing_names_from_the_descript_only() {
     };
     assert_eq!(assets.naming_defaults, expected);
 }
+
+#[path = "assets_composite_dress_tests.rs"]
+mod dress_tests;
