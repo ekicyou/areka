@@ -122,7 +122,7 @@ fn is_char_code_tag(word: &str) -> bool {
 /// `\_u[…]`・`\_m[…]` を最初の引数だけで読み、出せる番号は本文の字、捨てる番号は
 /// `CharCodeDropped` にする。上位のサロゲートの直後が下位のサロゲートの埋め込みなら、その
 /// トークンも消化して 1 字にする。組にならない片割れは捨てる。
-fn decode_char_code(
+pub(super) fn decode_char_code(
     word: &str,
     args: &[String],
     it: &mut SpannedTokens,

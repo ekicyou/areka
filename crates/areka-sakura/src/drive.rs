@@ -13,7 +13,7 @@
 //! 本層は配送・状態機械・完了判定を**自前実装しない**。talk アクターは dola の受動ランタイム
 //! [`dola::cue::CuePlayer`] を包み、注入時刻（`Tick`）を渡すだけの薄い glue に縮小する:
 //!
-//! - `Start` 受領時に上流 [`areka_parsers::sakura::parse`] → [`crate::compile::compile`] で
+//! - `Start` 受領時に上流 [`areka_parsers::sakura::parse_noted`] → [`crate::compile`] で
 //!   コンパイル済み台本 [`CueSheet`] を得る（アンカー未刻印）。空 sheet は時間軸駆動せず
 //!   即 [`TalkDone`] を返す（裸 `\-` は空 sheet＋Quit）。
 //! - **初回 `Tick(t)` で絶対開始時刻を刻印する**: talk の再生開始時刻（＝初回注入時刻 `t`）を
@@ -47,7 +47,8 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use std::sync::mpsc::Sender;
 
-use crate::compile::{compile_carrying, compile_strict};
+use crate::break_position::BreakTrail;
+use crate::compile::{compile_reads, compile_strict};
 use crate::contract::{SakuraMsg, SystemVarSnapshot, TalkHandle};
 use crate::parallel_flow::FlowStrict;
 use crate::playback::{MainStart, Playback};
@@ -290,14 +291,16 @@ pub(crate) struct TalkDriver<D> {
     picked: Option<String>,
     /// ゴースト名と判定の束（strict の台本でなければ使わない）。
     strict_hooks: Option<StrictHooks>,
-    /// strict の talk の `Start` 受領から初回 `Tick` まで: 合図ごとの位置と台本（覆いを作る材料・ゴースト名は控えの台帳が持つ）。
-    strict_arm: Option<(Vec<Option<Range<usize>>>, String)>,
+    /// 中断位置を求める材料（台本の全文を含む）。空でない表の talk だけが持つ。
+    trail: Option<BreakTrail>,
+    /// strict の talk の `Start` 受領から初回 `Tick` まで: 合図ごとの位置（覆いを作る材料・ゴースト名は控えの台帳が持つ）。
+    strict_arm: Option<Vec<Option<Range<usize>>>>,
     /// strict の talk の残りの控え（覆いと分け持つ）。自然な終わりで記録し、打ち切りでは捨てる。
     strict_ledger: Option<Rc<RefCell<StrictLedger>>>,
     /// まだ始まっていないパラレルの区間の表（始まる順）。
     sections: VecDeque<CueSheet>,
-    /// strict の talk の、台本と区間ごとの控え（`sections` と同じ並び）。
-    section_strict: Option<(String, VecDeque<StrictTrace>)>,
+    /// strict の talk の、区間ごとの控え（`sections` と同じ並び。strict でなければ空）。
+    section_strict: VecDeque<StrictTrace>,
     /// 直前に配った区間を始める合図の発火時刻（[`take_section`](Self::take_section) が取り出す）。
     section_mark: Rc<Cell<Option<TimePoint>>>,
 }
@@ -321,10 +324,11 @@ where
             carried: None,
             picked: None,
             strict_hooks,
+            trail: None,
             strict_arm: None,
             strict_ledger: None,
             sections: VecDeque::new(),
-            section_strict: None,
+            section_strict: VecDeque::new(),
             section_mark: Rc::default(),
         }
     }
@@ -346,10 +350,10 @@ where
 
         // talk 起動時に手渡された凍結スナップショットを参照してコンパイルする。
         // sakura は値源を所有せず、この凍結像だけを見る（provider 差替で本層は無改変＝差替シーム）。
+        let reads = areka_parsers::sakura::parse_noted(&script);
         let compiled = match self.strict_hooks.as_ref().filter(|_| strict) {
-            // strict: 印付きの読み → 控え付きの走査（合図の列は `compile` と同じ）。
+            // strict: 控え付きの走査（合図の列は `compile_reads` と同じ）。
             Some(hooks) => {
-                let reads = areka_parsers::sakura::parse_noted(&script);
                 let (compiled, trace, sections) = compile_strict(
                     &reads,
                     &self.system_vars,
@@ -358,18 +362,11 @@ where
                 );
                 let ledger = StrictLedger::new(hooks.ghost.clone(), &script, trace.pending);
                 self.strict_ledger = Some(Rc::new(RefCell::new(ledger)));
-                if !sections.is_empty() {
-                    self.section_strict = Some((script.clone(), sections.into()));
-                }
-                self.strict_arm = Some((trace.cue_spans, script));
+                self.section_strict = sections.into();
+                self.strict_arm = Some(trace.cue_spans);
                 compiled
             }
-            // 上流パーサで Instruction 列へ変換（再パースしない）→ 純粋コンパイル。
-            None => compile_carrying(
-                &areka_parsers::sakura::parse(&script),
-                &self.system_vars,
-                carry.as_deref(),
-            ),
+            None => compile_reads(&reads, &self.system_vars, carry.as_deref()),
         };
         self.carried = carry.map(|carry| carry.choices);
         self.sections = compiled.sections.into();
@@ -379,9 +376,11 @@ where
         if compiled.sheet.is_empty() {
             // 合図の無い strict の台本: 控えは全部「最後の合図より後ろ」なので終わりの前に記録する。
             self.finish_strict();
-            self.send_done(talk_id, compiled.end, false);
+            self.send_done(talk_id, compiled.end, false, None);
             return ControlFlow::Break(());
         }
+        let items = compiled.sheet.cues().len();
+        self.trail = Some(BreakTrail::new(script, reads, compiled.marks, items));
 
         // 非空 sheet: 刻印は初回 Tick に遅延（アンカー＝初回注入時刻）。台本を保持して継続。
         self.phase = TalkPhase::Armed {
@@ -418,18 +417,19 @@ where
                     talk_id,
                     TalkEndReason::Interrupted,
                     end == TalkEndReason::Quit,
+                    Some(0),
                 );
                 return ControlFlow::Break(());
             }
         };
         // 演者 sink を broadcast 登録（register 順: surface, text）。strict の talk は
         // 実の sink を全部覆いへ入れ、覆い 1 つを登録する（覆いが登録順のまま配る）。
-        match (self.strict_arm.take(), &self.strict_ledger) {
-            (Some((cue_spans, script)), Some(ledger)) => {
+        match (self.strict_arm.take(), &self.strict_ledger, &self.trail) {
+            (Some(cue_spans), Some(ledger), Some(trail)) => {
                 player.register_sink(Box::new(StrictTap::new(
                     std::mem::take(&mut self.sinks),
                     cue_spans,
-                    &script,
+                    trail.script(),
                     Rc::clone(ledger),
                 )));
             }
@@ -476,10 +476,11 @@ where
     pub(crate) fn take_section(&mut self) -> Option<(TimePoint, CueSheet, Option<FlowStrict<'_>>)> {
         let origin = self.section_mark.take()?;
         let sheet = self.sections.pop_front()?;
-        let strict = match (&self.strict_hooks, &mut self.section_strict) {
-            (Some(hooks), Some((script, traces))) => traces.pop_front().map(|trace| FlowStrict {
+        let trace = self.section_strict.pop_front();
+        let strict = match (&self.strict_hooks, &self.trail, trace) {
+            (Some(hooks), Some(trail), Some(trace)) => Some(FlowStrict {
                 ghost: hooks.ghost.clone(),
-                script,
+                script: trail.script(),
                 trace,
             }),
             _ => None,
@@ -517,7 +518,7 @@ where
             // strict の残りの控え（最後の合図より後ろの命令の誤り）も終わりの前に記録する。
             self.finish_strict();
             self.phase = TalkPhase::Idle;
-            self.send_done(talk_id, end, false);
+            self.send_done(talk_id, end, false, None);
             return ControlFlow::Break(());
         }
         if matches!(player.state(), CuePlayerState::WaitingForChoice)
@@ -607,25 +608,31 @@ where
     /// 予約している）を読み、`quit_reserved` として完了通知に載せる。終わり方そのものは
     /// `Interrupted` のままで種類は増やさず、予約を終了へ結び付けるかどうかは運行の側
     /// （areka-kanade）が判断する。
-    pub(crate) fn close(mut self) {
-        let (talk_id, end) = match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
+    ///
+    /// `last_tick` は再生が最後に進んだ時刻で、中断位置を求めるのに使う。
+    pub(crate) fn close(mut self, last_tick: Option<TimePoint>) {
+        let (talk_id, end, position) = match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
             TalkPhase::Driving {
                 talk_id,
                 player,
                 end,
             } => {
+                let position = self.trail.as_ref().zip(last_tick).map(|(trail, now)| {
+                    trail.position(player.unfinished_items(), now - player.origin())
+                });
                 // 受け口は中断の知らせの**前**に落とす（最後の合図を知らせより前に並べる・
                 // 自然終端と同じ理由）。
                 drop(player);
-                (talk_id, end)
+                (talk_id, end, position)
             }
-            TalkPhase::Armed { talk_id, end, .. } => (talk_id, end),
+            TalkPhase::Armed { talk_id, end, .. } => (talk_id, end, Some(0)),
             TalkPhase::Idle => return,
         };
         self.send_done(
             talk_id,
             TalkEndReason::Interrupted,
             end == TalkEndReason::Quit,
+            position,
         );
     }
 
@@ -732,12 +739,17 @@ where
     /// `TalkDone{reason, quit_reserved}` を送出する（受信端 drop は error ログ・黙殺しない）。
     ///
     /// `quit_reserved` は中断のとき、止めた時点で台本が終了を予約していたか（呼び出し側が phase の
-    /// 終わり方から判定する）。自然終端では `false`。
-    fn send_done(&self, talk_id: TalkId, reason: TalkEndReason, quit_reserved: bool) {
+    /// 終わり方から判定する）。自然終端では `false`。`break_position` も中断のときだけ在る。
+    fn send_done(
+        &self,
+        talk_id: TalkId,
+        reason: TalkEndReason,
+        quit_reserved: bool,
+        break_position: Option<usize>,
+    ) {
         let done = TalkDone {
-            talk_id,
-            reason,
-            quit_reserved,
+            break_position,
+            ..TalkDone::new(talk_id, reason, quit_reserved)
         };
         if self.done.send(D::from(done)).is_err() {
             tracing::error!(
@@ -802,7 +814,7 @@ mod lifecycle_tests;
 mod release_tests;
 #[cfg(test)]
 #[path = "drive_strict_tests.rs"]
-mod strict_tests;
+pub(crate) mod strict_tests;
 #[cfg(test)]
 #[path = "drive_test_support.rs"]
 pub(crate) mod test_support;

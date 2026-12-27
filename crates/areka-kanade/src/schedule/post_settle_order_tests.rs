@@ -51,11 +51,7 @@ fn pending(s: &State) -> Vec<Completion> {
 }
 
 fn done(talk_id: TalkId, reason: TalkEndReason) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id,
-        reason,
-        quit_reserved: false,
-    })
+    Input::TalkDone(TalkDone::new(talk_id, reason, false))
 }
 
 /// 定常で `tag` の付いた（`None` なら付かない）SEND のトークを始める。

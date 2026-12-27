@@ -174,11 +174,11 @@ fn explicit_stale_done_after_replacement_is_discarded_without_disturbing_current
     )))
     .expect("send Start(B)");
 
-    tx.send(DispatcherMsg::Done(TalkDone {
-        talk_id: talk_a,
-        reason: TalkEndReason::Interrupted,
-        quit_reserved: false,
-    }))
+    tx.send(DispatcherMsg::Done(TalkDone::new(
+        talk_a,
+        TalkEndReason::Interrupted,
+        false,
+    )))
     .expect("send manual stale Done(A)");
 
     // 占有 horizon=400ms を跨ぐ elapsed 500ms で B を完走させる。

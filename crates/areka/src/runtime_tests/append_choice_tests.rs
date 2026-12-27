@@ -184,7 +184,7 @@ fn breaking_before_the_first_tick_of_an_append_leaves_no_selectable_choice() {
     assert_eq!(rig.balloon_shown(), Some(false));
     assert_eq!(
         events_of(rig.harness()),
-        [get("OnBalloonBreak", &[r"\CXX\e", "0", ""])]
+        [get("OnBalloonBreak", &[r"\CXX\e", "0", "0"])]
     );
 
     rig.shutdown();

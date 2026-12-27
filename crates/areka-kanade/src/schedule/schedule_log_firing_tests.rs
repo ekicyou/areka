@@ -628,11 +628,7 @@ fn info_talk_done_interrupted_as_non_quit_logs() {
     // 選択タイムアウトの解除経路の正規の到達点で、どの reason だったかを info で観測できることを検証する。
     let ev = run_step(
         state_in(steady_with_talk(TalkId(5))),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(5),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(5), TalkEndReason::Interrupted, false)),
     );
     assert_logged(&ev, Level::INFO, "talk_done_interrupted_as_non_quit");
 }
@@ -706,11 +702,7 @@ fn late_done_after(replace: Input) -> Vec<CapturedEvent> {
         let (next, _) = step(state_in(steady_with_talk(TalkId(4))), replace, &cfg);
         let _ = step(
             next,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(4),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(4), TalkEndReason::Ended, false)),
             &cfg,
         );
     })

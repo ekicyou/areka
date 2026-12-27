@@ -302,11 +302,7 @@ fn choice_after_timeout_cancel_is_rejected() {
     // 3) Close funnel の完了通知（正規の TalkDone{Interrupted}）→ Steady{None} 復帰。
     let (s3, done_actions, ev) = step_capturing(
         s2,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Interrupted, false)),
         &cfg,
     );
     assert_logged(&ev, Level::INFO, "talk_done_interrupted_as_non_quit");
@@ -379,11 +375,7 @@ fn talk_done_of_target_talk_clears_choice_ledger() {
     let s = steady_with_ledger(TalkId(3), 6, &["OnMenu"], ChoicePhase::Waiting);
     let (next, actions) = step(
         s,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
         &config(),
     );
     assert!(matches!(next.phase, Phase::Steady { talk: None }));
@@ -400,11 +392,7 @@ fn talk_done_quit_clears_choice_ledger() {
     let s = steady_with_ledger(TalkId(3), 6, &["OnMenu"], ChoicePhase::Waiting);
     let (next, actions) = step(
         s,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Quit,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Quit, false)),
         &config(),
     );
     assert!(matches!(
@@ -482,11 +470,7 @@ fn close_request_during_a_choice_wait_cancels_it_and_reaches_the_handshake() {
     assert_choice_invariant(&pending);
     let (next, close_actions) = step(
         pending,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Interrupted, false)),
         &cfg,
     );
     assert!(matches!(next.phase, Phase::ClosePending { .. }));
@@ -733,11 +717,7 @@ fn choice_happy_path_emits_no_error_level_logs() {
         // 4) 旧 talk の遅延 Done（残余レース）→ 1 世代 stale 防御で info 棄却。
         let (s4, late) = step(
             s3,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(3),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
             &cfg,
         );
         phases = Some((staged, resolved, late, s4));

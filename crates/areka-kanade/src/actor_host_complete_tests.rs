@@ -82,11 +82,11 @@ fn close_sends_the_held_completions_before_on_close_in_the_placed_order() {
         })
         .expect("kanade に届く");
     rig.kanade
-        .send(KanadeMsg::TalkDone(TalkDone {
+        .send(KanadeMsg::TalkDone(TalkDone::new(
             talk_id,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }))
+            TalkEndReason::Ended,
+            false,
+        )))
         .expect("kanade に届く");
 
     loop {
@@ -215,11 +215,7 @@ fn every_request_processing_starts_with_no_held_completion() {
     let talk_id = playing.talk_id;
     process(
         &mut state,
-        Input::TalkDone(TalkDone {
-            talk_id,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(talk_id, TalkEndReason::Ended, false)),
     );
     assert!(state.completes.pending.is_empty());
     assert!(state.completes.awaiting.is_none());

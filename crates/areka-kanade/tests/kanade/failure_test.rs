@@ -274,11 +274,7 @@ fn unknown_talk_done_keeps_running_until_driven_close() {
     // 未知 talk_id の再生完了通知を注入（採番されていない 9999・reason=Ended）。現 Phase 維持で無害。
     send(
         &harness,
-        KanadeMsg::TalkDone(TalkDone {
-            talk_id: TalkId(9_999),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        KanadeMsg::TalkDone(TalkDone::new(TalkId(9_999), TalkEndReason::Ended, false)),
     );
 
     // 運行が継続していることを、driven な close で正常終了できることによって観測する。

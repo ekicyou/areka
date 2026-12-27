@@ -154,11 +154,11 @@ fn talk_number_change_does_not_discard_the_reply() {
     assert_eq!(actions.len(), 1);
     let (s, _) = step(
         s,
-        Input::TalkDone(areka_talk::TalkDone {
-            talk_id: TalkId(4),
-            reason: areka_talk::TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(areka_talk::TalkDone::new(
+            TalkId(4),
+            areka_talk::TalkEndReason::Ended,
+            false,
+        )),
         &cfg(),
     );
     let (_, actions) = reply(s, value("\\0返し\\e"));
@@ -252,11 +252,11 @@ fn failure_reply_during_playback_is_queued_and_starts_after_the_talk_ends() {
         assert_eq!(s.waits.entries().count(), 1, "{origin}");
         assert_eq!(crate::schedule::current_talk_id(&s.phase), Some(TalkId(4)));
 
-        let done = Input::TalkDone(areka_talk::TalkDone {
-            talk_id: TalkId(4),
-            reason: areka_talk::TalkEndReason::Ended,
-            quit_reserved: false,
-        });
+        let done = Input::TalkDone(areka_talk::TalkDone::new(
+            TalkId(4),
+            areka_talk::TalkEndReason::Ended,
+            false,
+        ));
         let (s, actions) = pass_translate(step(s, done, &cfg()), &cfg());
         assert!(s.waits.is_empty(), "{origin}");
         let started = actions
@@ -308,11 +308,11 @@ fn failure_reply_queued_during_playback_keeps_the_original_event_and_references(
         let queued = s.waits.entries().next().expect("列に入る");
         assert_eq!(queued.source, expected, "{origin}");
 
-        let done = Input::TalkDone(areka_talk::TalkDone {
-            talk_id: TalkId(4),
-            reason: areka_talk::TalkEndReason::Ended,
-            quit_reserved: false,
-        });
+        let done = Input::TalkDone(areka_talk::TalkDone::new(
+            TalkId(4),
+            areka_talk::TalkEndReason::Ended,
+            false,
+        ));
         let (_, actions) = step(s, done, &cfg());
         assert_eq!(translated_source(&actions), &expected, "{origin}");
     }

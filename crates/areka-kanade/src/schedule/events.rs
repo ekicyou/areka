@@ -74,7 +74,7 @@
 //! | `OnMouseEnter`・`OnMouseLeave`・`OnMouseEnterAll`・`OnMouseLeaveAll`・`OnMouseHover` | GET | `OnMouseMove` と同じ並び |
 //! | `OnMouseDragStart` | GET | Ref0/1=押した位置の x/y・Ref2=`"0"`・Ref3=スコープ・Ref4=当たり判定（無ければ空）・Ref5=`"0"`（左）・Ref6=`mouse` |
 //! | `OnMouseDragEnd` | GET | Ref0/1=終わった位置の x/y（取り消しは押した位置）・Ref2〜6 は `OnMouseDragStart` と同じ |
-//! | `OnBalloonBreak` | GET | Ref0=止めたトークの台本・Ref1=スコープ番号・Ref2=空（中断位置は作らない） |
+//! | `OnBalloonBreak` | GET | Ref0=止めたトークの台本・Ref1=スコープ番号・Ref2=中断位置の十進（分からなければ空） |
 //! | `OnBalloonClose` | GET | Ref0=閉じたバルーンに出ていた台本 |
 //! | `OnBalloonTimeout` | GET | Ref0=時間切れで隠れたバルーンに出ていた台本・Ref1=`0` |
 //! | `OnAnchorSelectEx` | GET | Ref0=アンカーの範囲の文字・Ref1=ID・Ref2 以降=引数（記述順・無ければ位置なし） |
@@ -753,18 +753,23 @@ pub fn on_choice_timeout(script: &str, snapshot: &ExecutionSnapshot) -> ShioriCa
 // どれも GET。送るかどうかの判断は `schedule/balloon_events.rs` が持ち、本節は
 // Reference の並びだけを持つ。Status は送る時点の状態から導く（[`on_choice_timeout`] と同じ）。
 
-/// `OnBalloonBreak`（GET・Ref0=止めたトークの台本・Ref1=スコープ番号の十進・Ref2=空）。
+/// `OnBalloonBreak`（GET・Ref0=止めたトークの台本・Ref1=スコープ番号の十進・Ref2=中断位置）。
 ///
-/// Reference は常に 3 個。Ref2（中断位置）は今は作らず空で送り、位置は保つ。
+/// Reference は常に 3 個。`position` は十進（UTF-16 の単位の数）で、分からなければ空（個数は保つ）。
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnBalloonBreak:1
 pub(crate) fn on_balloon_break(
     script: &str,
     scope: u32,
+    position: Option<usize>,
     snapshot: &ExecutionSnapshot,
 ) -> ShioriCall {
     ShioriCall::Get {
         id: EventId::Static("OnBalloonBreak"),
-        references: vec![script.to_string(), scope.to_string(), String::new()],
+        references: vec![
+            script.to_string(),
+            scope.to_string(),
+            position.map(|p| p.to_string()).unwrap_or_default(),
+        ],
         status: ExecutionStatus::derive(snapshot),
     }
 }

@@ -68,11 +68,11 @@ fn value(origin: &'static str, name: &str) -> Input {
 }
 
 fn done(state: &State, reason: TalkEndReason) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id: current_talk_id(&state.phase).expect("トークが流れている"),
+    Input::TalkDone(TalkDone::new(
+        current_talk_id(&state.phase).expect("トークが流れている"),
         reason,
-        quit_reserved: false,
-    })
+        false,
+    ))
 }
 
 fn is_host_complete(action: &Action) -> bool {
