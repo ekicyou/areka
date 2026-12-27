@@ -119,3 +119,4 @@
 - 全体テストはこの段では回していない（full suite: left to /kiro-complete）。
 - 新しいワークツリーでは、`shiori4` のテストが使う `areka-shiori-testdll-v4` と `areka-shiori-host` を、i686 と x86_64 の両方で先にビルドする。無いと 9 件が赤になる。
 - 画面の字と位置を突き合わせる走りは、配布用ビルドで行い、2 打目の直前に写さない。開発用ビルドで直前に写した 1 回目は、画面が 3 字少なく見えた（原因は推定のまま。`research.md`）。
+- 完了時の棚卸: その場で解決 0 件（最終検証の指摘 2 件は検証の中で直した）・申し送り 3 件（`click-wait-tag`・`talk-flow-tags`・`text-combine-upright` の `brief.md`）・起票 0 件。SSP の Reference0 が置き換えた後の文字列である違いは、`doc/compat-architecture.md` §8 に残る差として書いた。

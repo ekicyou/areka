@@ -102,3 +102,10 @@
 - 先に要るもの: 無し。最初に SSP を測る（測る前に開発者の許しを得る）。`clickwait` の絵柄は開発者に見せて決める。
 - 同じウェーブに置かない相手: `text-typesetting`・`timer-raise-directives`・`balloon-break-position`・`mcp-shiori-query`・`shiori-error-level-keep-value`・`shell-tooltip`・`composite-shell`。触る範囲が広いので、ほかの大きな spec とは別のウェーブに置く。
 - 優先度の区分: A。`talk-fast-forward` がこの spec を待つ。要件定義のモデル: 済み（実装から始める）。
+
+## 申し送り（`balloon-break-position` より）
+
+- `balloon-break-position` が先に着地した（2026-12-27）。中断位置の控えは `crates/areka-sakura/src/break_position.rs`（`ReachMark`・`BreakTrail`・`glyphs_of`）と `compile.rs` の `scan` に在る。合わせるのは本 spec の側になる。
+- することは、本 spec の `design.md` の `balloon-break-position` の行のとおり。`glyphs_of` の `match` は `_` を書いていないので、`ClickWait` の腕を足さないとコンパイルが止まる。
+- 位置の答えは UTF-16 のコードユニットで数える（SSP の測りに合わせた）。控えと `glyphs_of` は字（`clusters`）で数え、`BreakTrail::position` の最後の 1 か所だけで UTF-16 に直す。
+- 出どころ: `completed/balloon-break-position/design.md` と `doc/compat-architecture.md` §8 の「Reference2（中断位置）の数え方」。
