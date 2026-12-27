@@ -404,6 +404,64 @@ fn leaf_tone_follows_the_asset_and_compose_pair() {
 }
 
 #[test]
+fn leaf_tones_answer_the_colour_space_of_each_set() {
+    use areka_emo_compose::{ComposeMode, LenderFacts, LenderKey, Lenders, LentKeys};
+    use areka_parsers::package::ScopeBinds;
+    use std::collections::BTreeMap;
+
+    let keys = (0..4).map(|set| AtlasKey {
+        set: SetId(set),
+        rel_path: "a.png".into(),
+        kind: PictureKind::Normal,
+    });
+    let entry = AtlasEntry {
+        original: Size { w: 1, h: 1 },
+        placement: None,
+    };
+    let atlas = AtlasTable::new(keys.collect(), vec![entry; 4], Vec::new());
+    let answers = |world: &EmoWorld| {
+        let tones = LeafTones::of(world);
+        [0, 1, 2, 3].map(|element| tones.tone(&atlas, ElementId(element)))
+    };
+
+    let mut world = EmoWorld::build(&areka_parsers::shell::parse(""));
+    world.set_compose_mode(ComposeMode::U8);
+    for (asset, tone) in [
+        (AssetColorSpace::Srgb, LeafTone::AsIs),
+        (AssetColorSpace::Linear, LeafTone::Regamma),
+    ] {
+        world.set_asset_space(asset);
+        assert_eq!(answers(&world), [tone; 4], "{asset:?}: 組が 1 つ");
+    }
+
+    let facts = |set, asset_space| LenderFacts {
+        key: LenderKey {
+            borrower: ("home".into(), 0),
+            lender: (format!("lender{set}"), 0),
+        },
+        set: SetId(set),
+        asset_space,
+        animation_sort: None,
+        binds: ScopeBinds::default(),
+        direct: true,
+    };
+    let lenders = Lenders::new(
+        "home".into(),
+        vec![
+            facts(2, AssetColorSpace::Linear),
+            facts(1, AssetColorSpace::Srgb),
+        ],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    );
+    world.set_lenders(Arc::new(lenders), LentKeys::default());
+    use LeafTone::{AsIs, Degamma, Regamma};
+    assert_eq!(answers(&world), [Regamma, AsIs, Regamma, Regamma]);
+    world.set_compose_mode(ComposeMode::F16);
+    assert_eq!(answers(&world), [AsIs, Degamma, AsIs, AsIs]);
+}
+
+#[test]
 fn toned_leaves_are_recorded_once_and_leave_the_page_unchanged() {
     let mut gpu = GpuAtlas::new(&warp(), &two_picture_atlas()).expect("GpuAtlas");
     let device = gpu.device().clone();
@@ -411,18 +469,18 @@ fn toned_leaves_are_recorded_once_and_leave_the_page_unchanged() {
     let before = read_back(&device, &plain, 5, 5);
 
     let as_is = list_raw(
-        gpu.toned_leaf(ElementId(1), LeafDraw::Plain, LeafTone::AsIs)
+        gpu.toned_leaf(ElementId(1), LeafDraw::Plain, &LeafTone::AsIs.into())
             .expect("葉"),
     );
     assert_eq!(as_is, list_raw(&plain), "そのままは元の葉");
     let mut raws = Vec::new();
     for tone in [LeafTone::Degamma, LeafTone::Regamma] {
         let first = list_raw(
-            gpu.toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+            gpu.toned_leaf(ElementId(1), LeafDraw::Plain, &tone.into())
                 .expect("葉"),
         );
         let second = list_raw(
-            gpu.toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+            gpu.toned_leaf(ElementId(1), LeafDraw::Plain, &tone.into())
                 .expect("葉"),
         );
         assert_eq!(first, second, "{tone:?}: 2 度目は控えを返す");
@@ -451,9 +509,9 @@ fn toned_leaves_read_back_at_one_to_one() {
         h: 3,
     };
     let page = expected_leaf(5, 5, uv, 2, 0);
-    let read = |gpu: &mut GpuAtlas, tone| {
+    let read = |gpu: &mut GpuAtlas, tone: LeafTone| {
         let list = gpu
-            .toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+            .toned_leaf(ElementId(1), LeafDraw::Plain, &tone.into())
             .expect("葉")
             .clone();
         read_back(&device, &list, 5, 5)

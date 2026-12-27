@@ -9,7 +9,7 @@ use crate::bindings::ID2D1Device;
 
 use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::{DrawNodes, place};
-use crate::gpu_atlas::{GpuAtlas, LeafTone};
+use crate::gpu_atlas::{GpuAtlas, LeafTones};
 use crate::offscreen::draw_methods_warp_tests::Scene;
 
 type Px = [u8; 4];
@@ -70,12 +70,7 @@ fn draw_with(
         ))
         .id();
     DrawNodes::new(root)
-        .sync(
-            &mut world,
-            gpu,
-            &plan,
-            LeafTone::of(scene.world.asset_space(), compose),
-        )
+        .sync(&mut world, gpu, &plan, &LeafTones::of(&scene.world))
         .expect("節へ写す");
     let size = ((w as f32 * s).ceil() as u32, (h as f32 * s).ceil() as u32);
     let image = render_tree_offscreen(
