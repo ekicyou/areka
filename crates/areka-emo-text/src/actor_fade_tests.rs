@@ -97,6 +97,58 @@ fn line_fades_point_at_the_glyph_of_each_ordinal() {
     );
 }
 
+/// 表示しない空白（空文字の字）は薄れる字にも動く字にも入らず、後ろの字の番号はずれない。
+#[test]
+fn undisplayed_spaces_are_neither_fading_nor_moving() {
+    for (reveal, moves) in [("fade,100000", false), ("swing,100000", true)] {
+        let model = budoux_model().with_text_reveal_raw(Some(reveal.into()));
+        let mut rig = Rig::new();
+        rig.attach("0", &model, NINE_WIDE);
+        let mut talk = rig.play("\\0あ い \\nう \\n \\nえ", ANCHOR, Delivery::Staged);
+        let place = PlaceKey::balloon(&ActorKey::from("0"));
+        for t in talk.times.clone() {
+            talk.tick(t);
+        }
+        let now = talk.at(*talk.times.last().expect("時刻がある"));
+        let mut lines = rig.lines(&place, now);
+        for glyph in lines.iter_mut().flat_map(|line| &mut line.glyphs) {
+            if &*glyph.text == " " {
+                (glyph.text, glyph.advance) = ("".into(), 0.0);
+            }
+        }
+        let rt = rig.runtime.borrow();
+        let state = rt.state().place_state(&place).expect("届いた場所");
+        let got: Vec<(usize, Vec<usize>)> =
+            line_fades(state, &rt.layout_input[&place], now, &lines)
+                .iter()
+                .map(|fade| {
+                    let glyphs = fade
+                        .glyphs
+                        .iter()
+                        .map(|&(glyph, _)| glyph)
+                        .collect::<Vec<_>>();
+                    let moving = fade
+                        .moving
+                        .iter()
+                        .map(|g| g.glyph as usize)
+                        .collect::<Vec<_>>();
+                    let (seen, other) = if moves {
+                        (moving, glyphs)
+                    } else {
+                        (glyphs, moving)
+                    };
+                    assert!(other.is_empty(), "{reveal}: {other:?}");
+                    (fade.line, seen)
+                })
+                .collect();
+        assert_eq!(
+            got,
+            [(0, vec![0, 2]), (1, vec![0]), (3, vec![0])],
+            "{reveal}"
+        );
+    }
+}
+
 /// 薄れている途中の字が無ければ空。
 #[test]
 fn line_fades_are_empty_without_fading_glyphs() {

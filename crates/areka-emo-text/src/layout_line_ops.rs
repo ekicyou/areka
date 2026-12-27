@@ -1,6 +1,6 @@
-//! # layout_line_ops — 行配置の自己完結した補助 2 つ（純粋層・`layout.rs` の子）
+//! # layout_line_ops — 行配置の自己完結した補助（純粋層・`layout.rs` の子）
 //!
-//! [`segment_advance_sum`]（塊の advance 合計）と [`resolve_cursor_component`]
+//! [`segment_advance_sum`]（塊の advance 合計）・[`unit_extent`]（最後の 1 字の手前も測る形）と [`resolve_cursor_component`]
 //! （`\_l` の 1 軸ぶんの解決と記録への配線）を担う。親 `layout.rs` が `use` で引き直して呼ぶ。
 //!
 //! **層規律**: 純粋層——`windows` 系 crate への依存を一切持たない（決定論檻）。
@@ -37,8 +37,9 @@ thread_local! {
 /// 自分の装飾番号で測る）で数え、境目の先へは進まない。
 /// 渡された `items` の全部を走るため合計は `visible_count` に依存しない。
 /// 字は台本のタグとタグの間のひと続きごとに分かれて届くので、届いた字の列だけを渡すと塊の
-/// 後ろの字がまだ無く、字が届くたびに合計が変わりうる。分かち書きの折返しでは呼び手
-/// （`actor_present.rs` の `arrange_lines`）が、再生の前に知らされた台本の全部から作った区間の
+/// 後ろの字がまだ無く、字が届くたびに合計が変わりうる。分かち書きの折返しと、
+/// 禁則・ぶら下げの折返しでは呼び手
+/// （`actor_arrange.rs` の `arrange_lines`）が、再生の前に知らされた台本の全部から作った区間の
 /// 全文を渡すので合計は届き方に依らない。全文が無い・届いた字の列が全文の先頭と食い違うときは
 /// 届いた字の列が渡り、届いたぶんだけで合計する。
 pub(super) fn segment_advance_sum(
@@ -50,7 +51,33 @@ pub(super) fn segment_advance_sum(
     metrics: &dyn GlyphMetrics,
     styles: Option<&GlyphStyles<'_>>,
 ) -> f32 {
-    let mut sum = start;
+    unit_extent(items, len, base_serial, start, font_height, metrics, styles).end
+}
+
+/// 字のまとまりを置いたときの、最後の 1 字の手前と遠端の行内位置。
+pub(super) struct UnitExtent {
+    pub(super) before_last: f32,
+    pub(super) end: f32,
+}
+
+/// [`segment_advance_sum`] と同じ足し算で、最後の 1 字の手前の位置も返す。
+pub(super) fn unit_extent(
+    items: &[TextItem],
+    len: usize,
+    base_serial: usize,
+    start: f32,
+    font_height: f32,
+    metrics: &dyn GlyphMetrics,
+    styles: Option<&GlyphStyles<'_>>,
+) -> UnitExtent {
+    let mut extent = UnitExtent {
+        before_last: start,
+        end: start,
+    };
+    let mut add = |advance: f32| {
+        extent.before_last = extent.end;
+        extent.end += advance;
+    };
     let mut serial = 0usize;
     for item in items {
         #[cfg(test)]
@@ -65,19 +92,19 @@ pub(super) fn segment_advance_sum(
                 // 見た目込みの配置と食い違って折返し位置がずれる。
                 let (_, advance, _) =
                     glyph_style_advance(text, base_serial + serial, font_height, metrics, styles);
-                sum += advance;
+                add(advance);
                 serial += 1;
             }
             TextItem::Seam { tail } => {
                 for (text, id) in tail.iter().take(len.saturating_sub(serial)) {
-                    sum += style_advance(text, *id, font_height, metrics, styles).1;
+                    add(style_advance(text, *id, font_height, metrics, styles).1);
                 }
                 break;
             }
             TextItem::LineBreak { .. } | TextItem::CursorMove { .. } => {}
         }
     }
-    sum
+    extent
 }
 
 /// `\_l` の 1 軸ぶんを解決層へ委譲し、記録の 2 口へ配線する（配線層の責務そのもの）。

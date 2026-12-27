@@ -133,3 +133,12 @@
 - 字間は、`form_width`（`layout_form.rs`）が返す送り幅に、塊を 1 字として 1 回だけ足す。塊の 2 字目からは送り幅が 0 なので、足さない。
 - 親文字の途中でつなぎ目が切れるときの印は、`Seam.tail` の型を広げずに、`FormMarks` と同じ形の列で持てる。
 - 出どころ: `text-combine-upright/design.md`「次の棚卸へ渡すこと」と「着地の順と重なり」。
+
+## 申し送り（text-typesetting より）
+
+- `text-typesetting` が着地した。折り返しの計画は `crates/areka-emo-text/src/typeset_plan.rs` が作る。`TextItem` の種類ごとの扱いを決める所は `collect_run` の 1 か所で、`_` を使わない場合分けなので、種類を足すとコンパイルが止まる。決めることは同 spec の `design.md`「後の spec が使う口」に 5 つある。
+- **見直しが要る論点: 長い台詞の折り返しの重さ**。改行の無い 1,000 字を表示しながら、箱の違う絵を 50 往復すると、行の並べ方 1 回に最大 47 ms かかり、1 フレームを超える（release の測り）。`line_break` を書かない今までの折り返しでも同じで、`text-typesetting` の前からの重さである。
+  - つなぎ目（`TextItem::Seam`）は、残りの字をひと続きの終わりまで持つ。文節の終わりで切ると残った字が動きうるので、`text-typesetting` は短くしなかった。
+  - 区間の全文が無いときは、字が増えるたびに計画を全部作り直す。
+  - ルビがつなぎ目の持ち方か計画の作り方を変えるなら、この重さも合わせて決める。測り方は `completed/text-typesetting/verification/wrap-time.md` に在る。
+- 参照先: `completed/text-typesetting/design.md` の「`tail` の長さと計算の重さ」。

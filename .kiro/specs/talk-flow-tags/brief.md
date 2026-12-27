@@ -116,3 +116,10 @@
 - することは、本 spec の `design.md`「中断位置の控え」のとおり。相手の `design.md`・`tasks.md` へ書き足す手順は要らなくなった。`glyphs_of` の `match` は `_` を書いていないので、`SyncSpeech`・`WaitFromBase` の腕を足さないとコンパイルが止まる。
 - 位置の答えは UTF-16 のコードユニットで数える（SSP の測りに合わせた）。控えと `glyphs_of` は字（`clusters`）で数え、`BreakTrail::position` の最後の 1 か所だけで UTF-16 に直す。
 - 出どころ: `completed/balloon-break-position/design.md` と `doc/compat-architecture.md` §8 の「Reference2（中断位置）の数え方」。
+
+## 申し送り（text-typesetting より）
+
+- `text-typesetting` が先に着地した。タスク 5.2 の「着地済みなら、そのひと続きの集め方と計画にも同じ決まりを入れる」は、行う側になる。
+- 直す所は、`crates/areka-emo-text/src/typeset_plan.rs` の `collect_run`（折り返さない字の手前でひと続きを閉じる）と `typeset_plan` の番号の進め方、`layout_scan_typeset.rs` の置き方である。`collect_run` は `TextItem::Glyph { text }` と書いて全部の欄を並べているので、`no_wrap` の欄を足すとコンパイルが止まる。
+- `actor_arrange.rs` が、行の並べ方の入口（`arrange_lines`）の置き場になった。
+- 参照先: `completed/text-typesetting/design.md` の「後の spec が使う口」。

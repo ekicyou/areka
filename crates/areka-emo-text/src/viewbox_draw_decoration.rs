@@ -65,6 +65,7 @@ pub(crate) struct StyleRun {
 /// 文字範囲の数え方は選択肢の範囲算出（`viewbox_draw_render.rs` の `segment_text_range`）と同じ——行 TextLayout の
 /// text は各グリフの文字列（クラスタ）の連結なので、UTF-16 長の累積がそのまま文字位置になる
 /// （`𠮷` のようなサロゲートペアは 2 単位・ZWJ 列は部品の単位の合計）。グリフの無い行は区間 0 個。
+/// 表示しない空白（空文字の字）は区間を作らない（DirectWrite に長さ 0 の範囲を渡さない）。
 #[cfg(test)]
 pub(crate) fn style_runs(glyphs: &[PositionedGlyph]) -> Vec<StyleRun> {
     let mut runs = Vec::new();
@@ -78,6 +79,9 @@ fn style_runs_into(runs: &mut Vec<StyleRun>, glyphs: &[PositionedGlyph]) {
     let mut acc: u32 = 0;
     for g in glyphs {
         let units = g.text.encode_utf16().count() as u32;
+        if units == 0 {
+            continue;
+        }
         match runs.last_mut() {
             Some(last) if last.style == g.style => last.range.length += units,
             _ => runs.push(StyleRun {

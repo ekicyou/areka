@@ -100,3 +100,11 @@
 - `balloon-image-layer` がこの spec の後に、決めを 6 つ替える。座標の形を描く（要件 1.7・10.5・11.2）、リソースと TIFF では `--source` を使う（9.3）、exe/dll のリソースを出す（9.4・10.2）、引用符の無い exe/dll を文中の画像として読む（設計の決定 13）。base64 は、読めない引数として扱う。
 - この spec は今の決めのまま実装してよい。設計は「`ImageSeam` は座標の形のために残す」と書くが、向こうはこれを使わず、`FixedOverlaySeam` と一緒に消す。
 - 出どころ: `balloon-image-layer/requirements.md`「上流の決めから変える所」、同 `design.md`「討議で決めたこと」の 5。
+
+## 申し送り（text-typesetting より）
+
+- `text-typesetting` が先に着地した。本 spec の `design.md` は「`text-typesetting` にはまだ設計が無い」と書くが、今は `crates/areka-emo-text/src/typeset_plan.rs` に折り返しの計画が在る。
+- 本 spec がすること: `TextItem::Image` の腕を `collect_run` に足す（場合分けに `_` が無いので、足さないとコンパイルが止まる）。画像はひと続きを閉じ、計画に入れない。
+- 計画の番号も合わせる。`typeset_plan` は次のひと続きの始まりを、字の数だけ進めて決めている。画像も通し番号を 1 つ取るなら、その分も進めないと、画像の後ろの字の折り返しがずれる。
+- 画像の番号で `TypesetPlan::may_hang` を聞かない。`may_hang` は「その番号以前で始まる最後の単位」で答えるので、計画に無い番号を正しく見分けない。
+- 参照先: `completed/text-typesetting/design.md` の「後の spec が使う口」。

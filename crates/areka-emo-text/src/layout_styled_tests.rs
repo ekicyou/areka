@@ -947,3 +947,52 @@ fn marker_glyph_is_measured_as_an_ideographic_space() {
     assert_eq!(advance, 10.0);
     assert_eq!(*metrics.0.borrow(), ["\u{3000}"]);
 }
+
+/// 表示しない空白（空文字の字）は墨を測らず、後ろの字の装飾の番号だけを 1 つ進める。
+#[test]
+fn undisplayed_space_is_not_measured_for_ink_but_keeps_its_ordinal() {
+    struct Recording(std::cell::RefCell<Vec<(String, f32)>>);
+    impl GlyphMetrics for Recording {
+        fn advance(&self, _: &str, font_height: f32) -> f32 {
+            font_height
+        }
+        fn line_pitch(&self, font_height: f32) -> f32 {
+            font_height
+        }
+        fn line_box_height(&self, font_height: f32) -> f32 {
+            font_height
+        }
+        fn horizontal_ink(&self, text: &str, font_height: f32) -> super::GlyphInk {
+            self.0.borrow_mut().push((text.to_owned(), font_height));
+            FixedMetrics.horizontal_ink(text, font_height)
+        }
+    }
+    let default = TextLook::ukadoc_default();
+    let mut table = StyleTable::default();
+    let big = table.intern(&look_with_height(20.0), &default);
+    let region = TextRegion::resolve(
+        &model((None, None), (None, None)),
+        IMAGE,
+        WritingMode::HorizontalTb,
+    );
+    let mut lines = LayoutEngine::layout(
+        &glyph_items("あ い "),
+        4,
+        &region,
+        WritingMode::HorizontalTb,
+        10.0,
+        &FixedMetrics,
+        WrapPlan::CharByChar,
+    );
+    for at in [1, 3] {
+        lines[0].glyphs[at].text = "".into();
+    }
+    let ids = [StyleId::DEFAULT, StyleId::DEFAULT, big, StyleId::DEFAULT];
+    let metrics = Recording(Default::default());
+    let styles = styles(&table, &ids, &default);
+    super::styled::fill_line_ink(&mut lines, 10.0, &metrics, Some(&styles));
+    assert_eq!(
+        *metrics.0.borrow(),
+        [("あ".to_owned(), 10.0), ("い".to_owned(), 20.0)]
+    );
+}
