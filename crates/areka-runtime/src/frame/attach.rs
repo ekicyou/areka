@@ -255,6 +255,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         balloon_author_dpi,
         boxes,
         cursors,
+        // naming_defaults は attach では未使用（spawn_seriko の actor 構築が手渡す）。
+        naming_defaults: _,
         shell_source: _,
     } = assets;
     // 箱の束: 置き場所の表・`\s` の解決の閉包・フォントを探す場所の順を文字の層へ渡す。

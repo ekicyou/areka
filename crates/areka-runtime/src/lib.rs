@@ -195,8 +195,7 @@ use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_parsers::package::MountError;
 use areka_seriko::{
-    AnimationTable, NamingDefaults, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng,
-    spawn_seriko,
+    AnimationTable, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng, spawn_seriko,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -389,18 +388,6 @@ pub struct RuntimeInputs {
     pub boot_origin: BootOrigin,
     /// 合成シェルが借りる相手を探す根の並び（窓の大きさの測りと同じ値・`None` なら相手は見つからない）。
     pub roots: Option<areka_ghost::BasewareRoots>,
-}
-
-/// 名指しで出す既定の面の候補（名指しはスコープ 2 以降だけなので、書かれていない側は 2 の候補）。
-fn naming_defaults(default_surfaces: &DefaultSurfaces) -> NamingDefaults {
-    NamingDefaults {
-        written: default_surfaces
-            .written_candidates()
-            .into_iter()
-            .map(|(scope, candidates)| (ActorKey::from(scope.to_string()), candidates))
-            .collect(),
-        others: DefaultSurfaces::unwritten_candidates(2),
-    }
 }
 
 /// [`build_boot_assets_with_shell`] へ作者基準 DPI を供給する**唯一の呼び出し点**。
@@ -610,6 +597,7 @@ pub fn wire_runtime(
         balloon_author_dpi,
         boxes,
         cursors,
+        naming_defaults,
         shell_source,
     } = assets;
     // SERIKO ループ構成: シェル／バルーンの 2 表は
@@ -640,7 +628,7 @@ pub fn wire_runtime(
         pick_rng: seeded_rng(pick_seed),
         wait_rng: seeded_rng(wait_seed),
         text_routing: boxes.text_routing(),
-        naming_defaults: naming_defaults(default_surfaces),
+        naming_defaults,
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
     // `CueSink` と `Clone` を実装しているので spawn_seriko の戻り値を直接 surface sink として束へ載せる。
@@ -674,6 +662,8 @@ pub fn wire_runtime(
         boxes,
         // シェルのカーソルも装着の相が箱の束の隣で入れる。
         cursors,
+        // 名指しの既定は loop_config へ移送済み（attach は読まない）。
+        naming_defaults: Default::default(),
         shell_source,
     };
 

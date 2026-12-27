@@ -19,9 +19,9 @@ use crate::table::AnimationTable;
 /// 名指しで出す既定の面の候補（前から試す）。どちらも空なら名指しで面を出さない。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NamingDefaults {
-    /// descript に既定の面が書かれたスコープ → 候補の並び。
+    /// 自分の候補を持つスコープ（descript に既定の面が書かれたもの・合成シェルでは別名の在るものも）→ 候補の並び。
     pub written: BTreeMap<ActorKey, Vec<u32>>,
-    /// 書かれていないスコープの候補の並び。
+    /// そのほかのスコープの候補の並び。
     pub others: Vec<u32>,
 }
 
@@ -43,7 +43,7 @@ pub(super) fn on_scope_named<O: SurfaceOutput>(
     }
     let defaults = loop_runtime.naming_defaults();
     let candidates = defaults.written.get(scope).unwrap_or(&defaults.others);
-    let surface_ids = &loop_runtime.text_routing().surface_ids;
+    let surface_ids = loop_runtime.naming_surface_ids();
     let Some(&id) = candidates.iter().find(|id| surface_ids.contains(id)) else {
         if candidates.is_empty() {
             tracing::debug!(scope = %scope, "seriko: 名指しの既定の面の候補が無いので面を出さない");

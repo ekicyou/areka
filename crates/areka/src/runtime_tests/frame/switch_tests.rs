@@ -166,6 +166,7 @@ fn shell_built() -> SwapBuilt {
             bake_failures: Vec::new(),
             boxes: areka_runtime::shell_box_assets::ShellBoxAssets::default(),
             cursors: areka_runtime::shell_cursor_assets::ShellCursorAssets::default(),
+            naming_defaults: Default::default(),
             shell_source: None,
         },
         source: DescriptSource {

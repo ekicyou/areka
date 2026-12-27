@@ -80,6 +80,10 @@ fn an_absent_initial_number_follows_the_characters_alias_then_the_bulk_rows() {
     ] {
         assert_eq!(keys.initial_surface(character, number), want, "{why}");
     }
+    assert!(keys.insert(AliasOwner::Character(3), "通常".into(), vec![0]));
+    keys.lent.scope_bulks.insert(4, Vec::new());
+    let characters: std::collections::BTreeSet<u32> = keys.characters().collect();
+    assert_eq!(characters, [1, 3, 4].into(), "別名かまとめ書きを持つ番号");
     assert_eq!(
         written.initial_surface(1, 10),
         10,

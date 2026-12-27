@@ -411,3 +411,75 @@ fn an_oversized_candidate_is_recorded_once_by_the_display_and_never_by_the_measu
     let (_, events) = fixture.measure(&[0, 1, 2]);
     assert_eq!(errors(&events), [""; 0], "{events:?}");
 }
+
+/// 名指しの候補の（スコープ, 出す面の（借り口, 相手での番号）か、出せないときの候補）。
+fn naming_of(assets: &BootAssets, scope: &str) -> Result<(LenderId, u32), Vec<u32>> {
+    let naming = &assets.naming_defaults;
+    let candidates = naming.written.get(&ActorKey::from(scope));
+    let candidates = candidates.unwrap_or(&naming.others);
+    let lenders = assets.shells[0].emo_world.lenders();
+    let first = candidates.first().and_then(|&id| lenders.lent(id));
+    first.ok_or_else(|| candidates.clone())
+}
+
+/// 名指しの候補は、窓の無いスコープでも最初に出す面と同じ決まりで選ぶ。別名だけ・まとめ書きだけ・descript と
+/// 別名の両方のどれでも借りた面になる。出せる面が無ければ元の番号が残る。
+#[test]
+fn naming_candidates_follow_the_first_surface_of_every_scope_without_a_window() {
+    let own = surface(0, "p30")
+        + "surface12\n{\nelement0,overlay,p20.png,40000,0\n}\n"
+        + &alias("char2", "10,[a:0]")
+        + &alias("char3", "*,[lent:*]")
+        + &alias("char4", "15,[a:5]\n10,[a:0]")
+        + &alias("char5", "10,[gone:0]")
+        + &alias("char6", "10,[a:5]");
+    let mut fixture = fixture(&own);
+    let lent = surface(10, "p50");
+    write_shell(&fixture.ghost(), "lent", &lent, "");
+    let kv = areka_parsers::kv::parse_kv(
+        "char4.seriko.defaultsurface,15\nchar6.seriko.defaultsurface,12\nchar7.seriko.defaultsurface,12\n",
+    );
+    fixture.defaults = read_default_surfaces(&kv);
+    let (assets, events) = fixture.boot(&[0]);
+    assert_eq!(no_surface(&events), [], "窓の無いスコープは記録しない");
+
+    let (a, number) = naming_of(&assets, "4").unwrap();
+    assert_eq!(number, 5);
+    assert_eq!(naming_of(&assets, "2"), Ok((a, 0)));
+    let (bulk, number) = naming_of(&assets, "3").unwrap();
+    assert_eq!((bulk != a, number), (true, 10));
+    assert_eq!(naming_of(&assets, "5"), Err(vec![10]));
+    assert_eq!(
+        naming_of(&assets, "6"),
+        Ok((a, 5)),
+        "大きすぎる 12 は飛ばす"
+    );
+    assert_eq!(
+        naming_of(&assets, "7"),
+        Err(vec![10]),
+        "大きすぎる 12 は残さない"
+    );
+    assert_eq!(naming_of(&assets, "8"), Err(vec![10]));
+
+    let source = assets.shell_source.clone().expect("面の表の元が残る");
+    for scope in [2, 3, 4, 6] {
+        let (added, ..) = fixture.add(source.clone(), scope, &[0]);
+        let naming = naming_of(&assets, &scope.to_string());
+        assert_eq!(naming.ok(), first_lent(&added), "足した窓の最初の面");
+    }
+}
+
+/// 合成シェルでなければ、名指しの候補は descript と組み込みの番号だけから決まり、別名は見ない。
+#[test]
+fn a_shell_that_borrows_nothing_names_from_the_descript_only() {
+    let own = surface(0, "p30") + &alias("char2", "10,[0]") + &alias("char3", "10,[0]");
+    let mut fixture = fixture(&own);
+    let kv = areka_parsers::kv::parse_kv("char2.seriko.defaultsurface,30\n");
+    fixture.defaults = read_default_surfaces(&kv);
+    let (assets, _) = fixture.boot(&[0, 1]);
+    let expected = NamingDefaults {
+        written: [(ActorKey::from("2"), vec![30, 10])].into(),
+        others: vec![10],
+    };
+    assert_eq!(assets.naming_defaults, expected);
+}

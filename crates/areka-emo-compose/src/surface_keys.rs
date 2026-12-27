@@ -63,6 +63,13 @@ impl SurfaceKeys {
             .unwrap_or(number)
     }
 
+    /// 別名かまとめ書きをキャラクターのブレスに持つキャラクターの番号（重なりうる）。
+    pub fn characters(&self) -> impl Iterator<Item = u32> + '_ {
+        (self.characters.keys())
+            .chain(self.lent.scope_bulks.keys())
+            .copied()
+    }
+
     /// そのキャラクターの別名（無ければ None）。
     pub fn character_alias(&self, character: u32, key: &str) -> Option<&[u32]> {
         self.characters.get(&character)?.get(key).map(Vec::as_slice)

@@ -25,7 +25,7 @@ use areka_emo_present::shell_locator::{LoadMode, ShellLocator, ShellSource};
 use areka_emo_present::shell_target::load_shell_target_from;
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::{resolve_with_shell, shiori_dir};
-use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, SurfaceResolver};
+use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, NamingDefaults, SurfaceResolver};
 use dola::cue::ActorKey;
 use tracing::{error, warn};
 
@@ -171,6 +171,8 @@ pub struct BootAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（装着の相が箱の束の隣で NonSend へ入れる）。
     pub cursors: ShellCursorAssets,
+    /// 名指しで出す既定の面の候補（seriko へ手渡す）。
+    pub naming_defaults: NamingDefaults,
     /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
     pub shell_source: Option<ShellWorldSource>,
 }
@@ -295,6 +297,7 @@ pub fn build_boot_assets_with_shell(
         balloon_author_dpi: balloon_assets.author_dpi,
         boxes: shell_assets.boxes,
         cursors: shell_assets.cursors,
+        naming_defaults: shell_assets.naming_defaults,
         shell_source: shell_assets.shell_source,
     })
 }
@@ -325,6 +328,8 @@ pub struct ShellAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（cursorブレスとゴーストの descript の差し替え・読んだファイル）。
     pub cursors: ShellCursorAssets,
+    /// 名指しで出す既定の面の候補（起動とシェルの差し替えで同じ決まりから作る）。
+    pub naming_defaults: NamingDefaults,
     /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
     pub shell_source: Option<ShellWorldSource>,
 }
@@ -482,6 +487,11 @@ pub fn build_shell_assets_with_limits(
         .map(|scope_assets| AnimationTable::from_shell_world(&scope_assets.emo_world))
         .unwrap_or_else(AnimationTable::empty);
 
+    let naming_defaults = shells
+        .first()
+        .map(|scope_assets| naming_defaults(&scope_assets.emo_world, default_surfaces))
+        .unwrap_or_default();
+
     Ok(ShellAssets {
         shells,
         resolver,
@@ -492,8 +502,51 @@ pub fn build_shell_assets_with_limits(
         bake_failures,
         boxes,
         cursors,
+        naming_defaults,
         shell_source: Some(ShellWorldSource::new(target, shell_dir)),
     })
+}
+
+/// 名指しで出す既定の面の候補。名指しはスコープ 2 以降だけなので、書かれていない側は 2 以降の候補。
+/// 合成シェルでは、別名かまとめ書きの在るスコープも、窓が無くても載せる。
+pub(crate) fn naming_defaults(
+    world: &EmoWorld,
+    default_surfaces: &DefaultSurfaces,
+) -> NamingDefaults {
+    let mut written = default_surfaces.written_candidates();
+    let mut others = DefaultSurfaces::unwritten_candidates(2);
+    if world.lenders().is_composite() {
+        let mut scopes: BTreeSet<usize> = written.into_keys().collect();
+        scopes.extend(world.surface_keys().characters().map(|n| n as usize));
+        let candidates = |scope| naming_candidates(scope, world, default_surfaces);
+        others = (2..)
+            .find(|scope| !scopes.contains(scope))
+            .map(candidates)
+            .unwrap_or_default();
+        written = scopes.iter().map(|&s| (s, candidates(s))).collect();
+    }
+    NamingDefaults {
+        written: written
+            .into_iter()
+            .map(|(scope, candidates)| (ActorKey::from(scope.to_string()), candidates))
+            .collect(),
+        others,
+    }
+}
+
+/// 合成シェルの名指しの候補（[`first_surfaces`]）。出せる面が無ければ、シェルに無い元の番号を残す
+/// （名指しのときの seriko の `warn!` に番号が載る）。
+fn naming_candidates(
+    scope: usize,
+    world: &EmoWorld,
+    default_surfaces: &DefaultSurfaces,
+) -> Vec<u32> {
+    let mut candidates = first_surfaces(scope, world, default_surfaces);
+    if candidates.is_empty() {
+        candidates = default_surfaces.candidates(scope);
+        candidates.retain(|&id| world.surface(id).is_none());
+    }
+    candidates
 }
 
 /// スコープに最初に出す面の候補の並び（[`first_surfaces`]）。空（合成シェルで出せる面が無い）なら `error!` を 1 件残す。

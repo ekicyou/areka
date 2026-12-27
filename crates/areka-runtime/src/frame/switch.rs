@@ -139,6 +139,7 @@ mod test_open {
                             candidates: assets.boxes.fallback_candidates.clone(),
                         },
                         text_routing: assets.boxes.text_routing(),
+                        naming_defaults: assets.naming_defaults,
                         keep,
                     },
                     SwapFinish::Shell {

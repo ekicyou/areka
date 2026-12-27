@@ -141,6 +141,8 @@ pub enum SerikoReplace {
         fallback: crate::ShellSurfaceFallback,
         /// 新しいシェルの箱の材料（[`SerikoMsg::TextRoutingApplied`] が届いたときに効く）。
         text_routing: crate::TextRouting,
+        /// 新しいシェルの、名指しで出す既定の面の候補。
+        naming_defaults: NamingDefaults,
         /// 差し替えの後も残すスコープ（残さないスコープの状態は `Rebased` の前に忘れる）。
         keep: BTreeSet<ActorKey>,
     },
@@ -276,6 +278,7 @@ where
                         shell_table,
                         fallback,
                         text_routing,
+                        naming_defaults,
                         keep: _,
                     } => {
                         shell_table.check_hover_keys(&static_binds);
@@ -291,6 +294,8 @@ where
                         if loop_runtime.replace_shell_table(shell_table) {
                             loop_runtime.seed_talk_routes(&states);
                         }
+                        loop_runtime
+                            .replace_naming(naming_defaults, text_routing.surface_ids.clone());
                         next_routing = Some((text_routing, fallback));
                         (epoch, at, RebaseKind::Shell, Vec::new())
                     }

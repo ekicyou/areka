@@ -240,4 +240,19 @@ impl LoopRuntime {
     pub(crate) fn naming_defaults(&self) -> &crate::NamingDefaults {
         &self.config.naming_defaults
     }
+
+    /// 名指しの候補を選ぶ、今のシェルに在る面の番号。
+    pub(crate) fn naming_surface_ids(&self) -> &BTreeSet<u32> {
+        (self.replaced_surface_ids.as_ref()).unwrap_or(&self.config.text_routing.surface_ids)
+    }
+
+    /// シェルの差し替えで、名指しの候補と、それを選ぶ面の番号を入れ替える。
+    pub(crate) fn replace_naming(
+        &mut self,
+        defaults: crate::NamingDefaults,
+        surface_ids: BTreeSet<u32>,
+    ) {
+        self.config.naming_defaults = defaults;
+        self.replaced_surface_ids = Some(surface_ids);
+    }
 }

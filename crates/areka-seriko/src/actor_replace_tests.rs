@@ -81,6 +81,7 @@ fn shell_replace_emits_one_rebased_with_same_surface_and_new_default_binds() {
             shell_table: new,
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: NamingDefaults::default(),
             keep: super::test_support::keep_both(),
         },
         no_facts()
@@ -336,6 +337,7 @@ fn shell_replace_rebased_carries_fallback_surface_for_missing_current_surface() 
                 ]),
             },
             text_routing: crate::TextRouting::default(),
+            naming_defaults: NamingDefaults::default(),
             keep: super::test_support::keep_both(),
         },
         no_facts()
@@ -426,6 +428,7 @@ fn replace_after_actor_stopped_returns_false() {
             shell_table: AnimationTable::empty(),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: NamingDefaults::default(),
             keep: super::test_support::keep_both(),
         },
         no_facts()
@@ -465,6 +468,7 @@ fn box_table_notice_applies_the_material_of_the_last_shell_replace() {
                 shell_table: crate::test_support::table_of(&shell_text(SURFACES)),
                 fallback: crate::ShellSurfaceFallback::default(),
                 text_routing,
+                naming_defaults: NamingDefaults::default(),
                 keep: super::test_support::keep_both(),
             },
             no_facts()
@@ -537,6 +541,7 @@ fn shell_replace_rings_runonce_at_the_request_time_however_late_the_first_tick_i
             shell_table: crate::test_support::table_of(RUNONCE),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: NamingDefaults::default(),
             keep: super::test_support::keep_both(),
         },
         no_facts()

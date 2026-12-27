@@ -5,11 +5,15 @@ use std::path::Path;
 
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
+use areka_placement::seat_windows::put_seat_state;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::frame::test_support::placement_basis;
 use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
 use areka_runtime::target_map::shell_target;
 use areka_talk::{StartTalk, TalkId};
 use log_capture_kit::{CapturedEvent, capture};
+use wintf::ecs::RectI;
+use wintf::ecs::window::monitor::Monitor;
 
 use super::shell_balloon_switch_session_lap_test_support::*;
 use super::shell_balloon_switch_session_lap_tests::{
@@ -134,6 +138,7 @@ fn greeted() -> LapRig {
         standard_script(r"\0\s[0]\1\s[10]\0A\e")
             .get("OnShellChanged", Ok(None))
             .get("OnShellChanged", Ok(None))
+            .get("OnShellChanged", Ok(None))
     });
     let ended = |rig: &SwitchRig| {
         let wiring = rig.world.first_seat_map::<RuntimeWiring>();
@@ -233,5 +238,56 @@ fn a_composite_shell_is_switched_to_and_reloaded_without_its_lender() {
     });
     assert_eq!(count_event(&events, "skin_switch_failed"), 1, "{events:?}");
     assert_eq!(current_shell(&lap.rig).as_deref(), Some("combo"));
+    assert!(lap.rig.shutdown());
+}
+
+/// `\p[2]` を流し、3 人目に出た面の番号と絵の大きさを返す。
+fn name_the_third(lap: &mut LapRig) -> (u32, (u32, u32)) {
+    let shown = |rig: &SwitchRig| {
+        let wiring = rig.world.first_seat_map::<RuntimeWiring>().unwrap();
+        let (id, picture) = wiring.presenter().last_shown(shell_target(2))?;
+        picture.map(|p| (id, (p.width(), p.height())))
+    };
+    assert_eq!(shown(&lap.rig), None, "3 人目はまだ居ない");
+    play(lap, r"\![parallel]\p[2]\e");
+    assert!(lap.frames_until(UNBOUNDED, |rig| shown(rig).is_some()));
+    shown(&lap.rig).unwrap()
+}
+
+/// 名指しで出す面は、差し替えるたびに今のシェルの物になる。合成でないシェルへ替えれば今と同じ番号に戻る。
+#[test]
+fn naming_a_scope_after_a_switch_shows_the_first_surface_of_the_new_shell() {
+    let mut lap = greeted();
+    let rect = RectI {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
+    lap.rig.world.spawn(Monitor {
+        handle: 1,
+        bounds: rect,
+        work_area: rect,
+        dpi: 96,
+        is_primary: true,
+    });
+    let basis = placement_basis(Default::default(), 2);
+    put_seat_state(&mut lap.rig.world, GhostSeatId::FIRST, basis);
+    let shells = lap.rig.root.ghost_dir("A").join("shell");
+    let own = surfaces("tall", "small");
+    write_shell(&shells, "plain", &own, "");
+    let third = |from: &str| format!("char2.surface.alias\n{{\n10,[plain:{from}]\n}}\n");
+    write_shell(&shells, "tall", &(borrowing("plain") + &third("0")), "");
+    write_shell(&shells, "small", &(borrowing("plain") + &third("10")), "");
+
+    for (folder, (w, h)) in [("tall", TALL), ("small", SMALL)] {
+        change(&mut lap, folder);
+        let (id, size) = name_the_third(&mut lap);
+        assert_eq!(size, (w as u32, h as u32), "{folder}");
+        assert_ne!(id, 10, "{folder}: 借りた面");
+    }
+    change(&mut lap, "plain");
+    let (id, size) = name_the_third(&mut lap);
+    assert_eq!((id, size), (10, (SMALL.0 as u32, SMALL.1 as u32)));
     assert!(lap.rig.shutdown());
 }
