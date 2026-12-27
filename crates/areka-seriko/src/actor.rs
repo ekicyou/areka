@@ -112,6 +112,8 @@ pub enum SerikoMsg {
     },
     /// 外して作り直したスコープの今の面の出し直しの依頼（[`SerikoSink::send_reshow`]）。
     Reshow { actor: ActorKey },
+    /// まだ面を出していないスコープの、最後に出した面（[`SerikoSink::send_last_surface`]・表示は変えない）。
+    LastSurface { actor: ActorKey, surface: u32 },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
     /// トークの終わり（合図か置き直しの知らせを送った複製が落ちるときに 1 回・その後に届く）。
@@ -287,10 +289,7 @@ where
                         bind_resolver = new_bind_resolver;
                         states.rebase_shell(static_binds);
                         // 合図の前に今の面を戻り先へ替える＝最初から戻り先の面を出す。
-                        for outcome in states.fall_back_shell_surfaces(&fallback) {
-                            log_shell_fallback(&outcome);
-                        }
-                        states.fall_back_text_surfaces(&fallback);
+                        carry_surfaces(&mut states, &mut loop_runtime, &fallback);
                         if loop_runtime.replace_shell_table(shell_table) {
                             loop_runtime.seed_talk_routes(&states);
                         }
@@ -472,6 +471,10 @@ fn dispatch_message<O: SurfaceOutput>(
         }
         SerikoMsg::Reshow { actor } => {
             scope_arm::on_reshow(states, out, actor);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::LastSurface { actor, surface } => {
+            states.restore_last_surface(&actor, surface);
             return ControlFlow::Continue(());
         }
         SerikoMsg::OriginSet(notice) => {
@@ -741,8 +744,7 @@ pub use scope_arm::NamingDefaults;
 #[path = "actor_shell_arm.rs"]
 mod shell_arm;
 use shell_arm::{
-    log_balloon_fallback, log_balloon_missing, log_shell_fallback, on_stage, on_surface_shown,
-    rebased,
+    carry_surfaces, log_balloon_fallback, log_balloon_missing, on_stage, on_surface_shown, rebased,
 };
 #[cfg(test)]
 #[path = "actor_balloon_face_tests.rs"]
@@ -753,6 +755,10 @@ mod bind_loop_tests;
 #[cfg(test)]
 #[path = "actor_bind_noevent_tests.rs"]
 mod bind_noevent_tests;
+#[cfg(test)]
+#[path = "actor_carry_tests.rs"]
+mod carry_tests;
+
 #[cfg(test)]
 #[path = "actor_calls_tests.rs"]
 mod calls_tests;

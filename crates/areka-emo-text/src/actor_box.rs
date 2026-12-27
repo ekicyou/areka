@@ -133,6 +133,11 @@ impl TextLayerRuntime {
         self.box_layout = layout;
     }
 
+    /// シェルの切替: 今の番号を、同じ絵の新しい番号へ替える。[`Self::set_box_layout`] の直前に呼ぶ。
+    pub fn renumber_box_surfaces(&mut self, fallback: &SurfaceFallback) {
+        self.state.renumber_surfaces(fallback);
+    }
+
     /// シェルの切替: 今の面が新しいシェルに無いスコープを seriko と同じ戻り先へ替える。
     /// [`Self::set_box_layout`] の直後に呼ぶ。替えたスコープがあったときだけ区間の全文を求め直す。
     pub fn fall_back_box_surfaces(&mut self, fallback: &SurfaceFallback) {

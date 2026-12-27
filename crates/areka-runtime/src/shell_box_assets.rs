@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{AlphaParams, ElementDecoder};
-use areka_emo_compose::{AssetColorSpace, BoxLayout, BoxName, SurfaceKeys, box_index};
+use areka_emo_compose::{
+    AssetColorSpace, BoxLayout, BoxName, SurfaceKeys, SurfaceRenumber, box_index,
+};
 use areka_emo_present::balloon_marker::{ARROW_FAMILY, MarkerPair, resolve_marker_pair};
 use areka_emo_text::actor::{SurfaceRef, TextLayerRuntime};
 use areka_emo_text::state::{SurfaceFallback, SurfaceKeyOutcome};
@@ -29,6 +31,8 @@ pub struct ShellBoxAssets {
     pub font_dirs: Vec<PathBuf>,
     /// スコープごとの戻り先の候補の並び（`areka_placement::measure::first_surfaces`）。
     pub fallback_candidates: BTreeMap<ActorKey, Vec<u32>>,
+    /// 走っているシェルからの番号の引き継ぎ（起動では空・差し替えを頼むときに入れる）。
+    pub renumber: SurfaceRenumber,
     /// スコープ → 箱の名前 → 矢印の絵（シェルのフォルダから解いたもの・`resolve_box_markers`）。
     /// 足りない番号は文字の層がスコープの普通のバルーンの絵で埋める。
     pub markers: BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>>,
@@ -52,13 +56,16 @@ impl ShellBoxAssets {
             surface_ids,
             font_dirs,
             fallback_candidates,
+            renumber,
             markers,
         } = self;
         let resolver = SurfaceResolver::from_keys(aliases);
         let fallback = SurfaceFallback {
             surface_ids: surface_ids.clone(),
             candidates: fallback_candidates,
+            renumber,
         };
+        runtime.renumber_box_surfaces(&fallback);
         runtime.set_box_layout(
             world,
             layout,

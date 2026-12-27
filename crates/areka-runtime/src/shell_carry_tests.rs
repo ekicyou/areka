@@ -27,12 +27,17 @@ fn shell_with(ids: &'static [u32]) -> impl Fn(u32) -> bool {
 fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     // 持ち越し: 控えた面が在れば、descript の既定の面が在っても替えない。
     assert_eq!(
-        decide(1000, &[5, 0], shell_with(&[0, 5, 1000])),
+        decide(
+            &Default::default(),
+            1000,
+            &[5, 0],
+            shell_with(&[0, 5, 1000])
+        ),
         CarriedShow::Carried(1000)
     );
     // descript の面へ戻る。
     assert_eq!(
-        decide(1000, &[5, 0], shell_with(&[0, 5])),
+        decide(&Default::default(), 1000, &[5, 0], shell_with(&[0, 5])),
         CarriedShow::FellBack {
             missing: 1000,
             to: 5,
@@ -41,7 +46,7 @@ fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     );
     // descript の既定の面が組み込みと同じなら候補は 1 つ（飛ばした面は無い）。
     assert_eq!(
-        decide(1000, &[0], shell_with(&[0])),
+        decide(&Default::default(), 1000, &[0], shell_with(&[0])),
         CarriedShow::FellBack {
             missing: 1000,
             to: 0,
@@ -50,7 +55,7 @@ fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     );
     // 組み込みの面へ落ちる: 飛ばした descript の面が載る。
     assert_eq!(
-        decide(2011, &[11, 10], shell_with(&[0, 10])),
+        decide(&Default::default(), 2011, &[11, 10], shell_with(&[0, 10])),
         CarriedShow::FellBack {
             missing: 2011,
             to: 10,
@@ -59,7 +64,7 @@ fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     );
     // どれも無い: 出さず、候補の先頭（descript の既定の面）を載せる。
     assert_eq!(
-        decide(1000, &[11, 10], shell_with(&[0])),
+        decide(&Default::default(), 1000, &[11, 10], shell_with(&[0])),
         CarriedShow::Skipped {
             missing: 1000,
             descript: 11,

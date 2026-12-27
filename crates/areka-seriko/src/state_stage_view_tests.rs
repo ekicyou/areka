@@ -57,6 +57,7 @@ fn every_writer_of_the_stage_moves_the_generation() {
     assert_view_fresh(&mut view, &states, "バルーンを隠す");
 
     let fallback = ShellSurfaceFallback {
+        renumber: Default::default(),
         surface_ids: BTreeSet::from([20, 21]),
         candidates: BTreeMap::from([(s0.clone(), vec![21])]),
     };

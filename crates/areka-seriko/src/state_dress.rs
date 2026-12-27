@@ -1,6 +1,8 @@
 //! スコープごとの着せ替えの名前の控えと、今の借り口（`ScopeStates` の子）。
 
-use areka_emo_compose::{BindSet, Renumbered, SurfaceRenumber};
+use std::collections::BTreeMap;
+
+use areka_emo_compose::{BindSet, SurfaceRenumber};
 use areka_parsers::shell::LenderId;
 use dola::cue::ActorKey;
 
@@ -24,8 +26,7 @@ pub struct ScopeDress {
 impl ScopeStates {
     /// `scope` の今の借り口（最後に出したシェルの面の借り口。まだ何も出していなければ合成シェル自身）。
     pub fn current_lender(&self, scope: &ActorKey) -> LenderId {
-        self.surface_of(scope, Slot::Shell)
-            .or_else(|| self.hidden_from.get(scope).copied())
+        self.last_surface(scope)
             .and_then(|surface| self.static_binds.lenders().lent(surface))
             .map_or(LenderId::default(), |(lender, _)| lender)
     }
@@ -54,17 +55,47 @@ impl ScopeStates {
     /// 隠れているスコープの隠れる前の面を、差し替えの後の番号へ直す（無くなった面は忘れる）。
     pub(super) fn renumber_hidden(&mut self, renumber: &SurfaceRenumber) {
         self.hidden_from
-            .retain(|_, surface| match renumber.apply(*surface) {
-                Renumbered::Same => true,
-                Renumbered::To(to) => {
+            .retain(|_, surface| match renumber.carried(*surface) {
+                Some(to) => {
                     *surface = to;
                     true
                 }
-                Renumbered::Gone => false,
+                None => false,
             });
+    }
+
+    /// `scope` の、最後に出したシェルの面（隠れている間も答える）。
+    fn last_surface(&self, scope: &ActorKey) -> Option<u32> {
+        self.surface_of(scope, Slot::Shell)
+            .or_else(|| self.hidden_from.get(scope).copied())
+    }
+
+    /// 合成シェルなら、`scope` の最後に出した面を写しへ書く（借り口の無いシェルでは使い手が無い）。
+    pub(super) fn publish_last_surface(&self, scope: &ActorKey) {
+        if self.static_binds.lenders().is_composite()
+            && let Some(surface) = self.last_surface(scope)
+        {
+            self.worn.note_surface(scope, surface);
+        }
+    }
+
+    /// 合成シェルの、スコープごとの最後に出した面（合成シェルでなければ空）。
+    pub(super) fn last_surfaces(&self) -> BTreeMap<ActorKey, u32> {
+        if !self.static_binds.lenders().is_composite() {
+            return BTreeMap::new();
+        }
+        (self.scopes.keys().chain(self.hidden_from.keys()))
+            .filter_map(|scope| Some((scope.clone(), self.last_surface(scope)?)))
+            .collect()
+    }
+
+    /// まだ面を出していない `scope` の、最後に出した面を `surface` にする（表示は変えない）。
+    pub(crate) fn restore_last_surface(&mut self, scope: &ActorKey, surface: u32) {
+        self.hidden_from.insert(scope.clone(), surface);
+        self.publish_last_surface(scope);
     }
 }
 
 #[cfg(test)]
 #[path = "state_dress_tests.rs"]
-mod tests;
+pub(crate) mod tests;

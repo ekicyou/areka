@@ -21,10 +21,11 @@ use std::time::Instant;
 
 use areka_actor::ReplySender;
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
-use areka_emo_compose::EmoWorld;
+use areka_emo_compose::{EmoWorld, SurfaceRenumber};
 use areka_emo_present::PresentOutcome;
 use areka_emo_present::presenter::NativeExtent;
 use areka_ghost::BasewareRoots;
+use areka_seriko::DefaultBinds;
 use areka_sylphya::PersistKey;
 use tracing::{debug, error, info, warn};
 use wintf::ecs::world::TickWaker;
@@ -107,6 +108,16 @@ pub enum SwapBuilt {
         assets: BalloonAssets,
         natives: SwapNatives,
     },
+}
+
+impl SwapBuilt {
+    /// 走っているシェルの既定 `running` の借り口の表から、番号の引き継ぎの表を作って箱の束に入れる。
+    pub(crate) fn carry_numbers_from(&mut self, running: &DefaultBinds) {
+        if let Self::Shell { assets, .. } = self {
+            assets.boxes.renumber =
+                SurfaceRenumber::between(running.lenders(), assets.static_binds.lenders());
+        }
+    }
 }
 
 /// 差し替える側の絵を起動と同じ面で測った、スコープごとの元の大きさ（測れなかったスコープは無い）。

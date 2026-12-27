@@ -106,7 +106,7 @@ impl Fixture {
         RootsShellLocator::new(move || roots)
     }
 
-    fn boot(&self, scopes: &[u32]) -> (BootAssets, Vec<CapturedEvent>) {
+    pub(crate) fn boot(&self, scopes: &[u32]) -> (BootAssets, Vec<CapturedEvent>) {
         let (assets, events) = capture(|| {
             build_boot_assets_with_shell(
                 &self.ghost(),
@@ -140,7 +140,7 @@ impl Fixture {
     }
 
     /// 起動の後で `scope` を 1 つ足す。
-    fn add(
+    pub(crate) fn add(
         &self,
         source: ShellWorldSource,
         scope: u32,

@@ -137,6 +137,7 @@ mod test_open {
                         fallback: areka_seriko::ShellSurfaceFallback {
                             surface_ids: assets.boxes.surface_ids.clone(),
                             candidates: assets.boxes.fallback_candidates.clone(),
+                            renumber: assets.boxes.renumber.clone(),
                         },
                         text_routing: assets.boxes.text_routing(),
                         naming_defaults: assets.naming_defaults,
@@ -380,7 +381,7 @@ fn await_gap_again(
 /// 返信の送り手も消え、頼んだ段が脱落を見て印を消す）。
 fn commit(
     flight: &mut SkinSwitchInFlight,
-    built: SwapBuilt,
+    mut built: SwapBuilt,
     marked: Option<MarkedEnd>,
     wiring: &mut RuntimeWiring,
     world: &World,
@@ -438,6 +439,7 @@ fn commit(
         .filter_map(window_scope)
         .collect();
     let facts = skin_facts_copy::swapped(wiring.presenter(), &scopes, &built);
+    built.carry_numbers_from(&wiring.static_binds);
     let (targets, replace, finish) = split(built, epoch, at);
     let kept = targets.iter().map(|&(scope, ..)| scope).collect();
     // seriko は差し替えの依頼で静的な着せ替えを新しいシェルの既定へ置き直す。結線の写しも依頼が届いた

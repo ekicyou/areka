@@ -15,10 +15,10 @@ const FIRST: LenderId = LenderId(1);
 const SECOND: LenderId = LenderId(2);
 
 /// 相手の名前と、割り当てた番号 → 相手での番号。
-type Lent<'a> = (&'a str, &'a [(u32, u32)]);
+pub(crate) type Lent<'a> = (&'a str, &'a [(u32, u32)]);
 
 /// 合成シェル `home` の既定。借り口は `lent` の並びの順に 1 番から付く。
-fn composite(home: &str, lent: &[Lent]) -> DefaultBinds {
+pub(crate) fn composite(home: &str, lent: &[Lent]) -> DefaultBinds {
     let facts = lent
         .iter()
         .map(|&(name, _)| LenderFacts {
@@ -67,6 +67,7 @@ fn hide(states: &mut ScopeStates) -> LenderId {
 fn swap(states: &mut ScopeStates, to: DefaultBinds, known: &[u32], candidate: u32) -> LenderId {
     states.rebase_shell(to);
     states.fall_back_shell_surfaces(&ShellSurfaceFallback {
+        renumber: Default::default(),
         surface_ids: known.iter().copied().collect(),
         candidates: [(scope(), vec![candidate])].into(),
     });

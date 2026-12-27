@@ -4,7 +4,7 @@ use areka_emo_atlas::SetId;
 use areka_parsers::package::ScopeBinds;
 use areka_parsers::shell::LenderId;
 
-use super::{Renumbered, SurfaceRenumber};
+use super::{Renumbered, SettledSurface, SurfaceRenumber};
 use crate::lenders::{LenderFacts, LenderKey, Lenders};
 use crate::world::AssetColorSpace;
 
@@ -140,4 +140,53 @@ fn own_number_taken_by_a_new_assignment_is_gone() {
     let old = table("home", &[("home", "a", 0, &[(100, 1)])]);
     let new = table("home", &[("home", "a", 0, &[(100, 1), (7, 2)])]);
     assert_eq!(answers(&old, &new, [100, 7, 8]), [Same, Gone, Same]);
+}
+
+/// 引き継ぎは 1 度だけ辿る（番号が 100 → 101 → 102 とずれても、1 つ先で止まる）。
+#[test]
+fn settling_prefers_the_same_picture_then_the_first_existing_candidate() {
+    let old = table("home", &[("home", "a", 0, &[(100, 1), (101, 3), (103, 9)])]);
+    let new = table("home", &[("home", "a", 0, &[(101, 1), (102, 3)])]);
+    let renumber = SurfaceRenumber::between(&old, &new);
+    let settle = |current, candidates: &[u32]| {
+        renumber.settle(current, candidates, |id| [0, 7, 101, 102].contains(&id))
+    };
+    let got = [
+        settle(100, &[0]),
+        settle(101, &[0]),
+        settle(103, &[5, 7, 0]),
+        settle(9, &[0]),
+        settle(9, &[5]),
+    ];
+    use SettledSurface::{Carried, FellBack, Hidden};
+    assert_eq!(
+        got,
+        [Carried(101), Carried(102), FellBack(7), FellBack(0), Hidden]
+    );
+}
+
+/// 別のシェルでは、前の番号が切り替え先に在っても引き継がない。
+#[test]
+fn settling_in_another_shell_ignores_an_existing_assigned_number() {
+    let old = table("home", &[("home", "a", 0, &[(100, 1)])]);
+    let away = table("away", &[("away", "a", 0, &[(100, 1)])]);
+    let settled = SurfaceRenumber::between(&old, &away).settle(100, &[0], |_| true);
+    assert_eq!(settled, SettledSurface::FellBack(0));
+}
+
+/// 空の番号の集合は、合成シェルなら「面が 1 つも無い」、そうでなければ「材料が渡っていない」。
+#[test]
+fn an_empty_set_means_no_surface_only_for_a_composite_shell() {
+    let composite = table("home", &[]);
+    let ordinary = Lenders::default();
+    let answers = [
+        (&composite, &composite),
+        (&composite, &ordinary),
+        (&ordinary, &ordinary),
+    ]
+    .map(|(old, new)| {
+        let renumber = SurfaceRenumber::between(old, new);
+        (renumber.lacks_material(&[].into()), renumber.is_noop())
+    });
+    assert_eq!(answers, [(false, false), (true, true), (true, true)]);
 }

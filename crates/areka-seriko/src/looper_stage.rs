@@ -246,6 +246,23 @@ impl LoopRuntime {
         (self.replaced_surface_ids.as_ref()).unwrap_or(&self.config.text_routing.surface_ids)
     }
 
+    #[cfg(test)]
+    pub(crate) fn talk_surface(&self, scope: &ActorKey) -> Option<u32> {
+        self.feeds.get(scope)?.surface()
+    }
+
+    /// シェルの差し替えで、字の行き先を決める番号を、同じ絵の新しい番号へ替える。差し替えの後の合図はもう
+    /// 新しい番号で届くので、箱の表が効くのを待たない。
+    pub(crate) fn renumber_talk(&mut self, fallback: &crate::ShellSurfaceFallback) {
+        for (scope, feed) in &mut self.feeds {
+            feed.renumber_surface(
+                &fallback.renumber,
+                &fallback.surface_ids,
+                fallback.candidates_of(scope),
+            );
+        }
+    }
+
     /// シェルの差し替えで、名指しの候補と、それを選ぶ面の番号を入れ替える。
     pub(crate) fn replace_naming(
         &mut self,

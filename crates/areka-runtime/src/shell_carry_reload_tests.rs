@@ -131,7 +131,9 @@ fn reload(
     for &(scope, _) in shows {
         if let Some(surface) = carry.surface(scope) {
             let candidates = fallback_candidates(scope as usize, scope * 10);
-            let show = decide(surface, &candidates, |id| exists.contains(&id));
+            let show = decide(&Default::default(), surface, &candidates, |id| {
+                exists.contains(&id)
+            });
             carried_shows.push((scope, show));
         }
         if let Some(worn) = carry.binds(scope) {

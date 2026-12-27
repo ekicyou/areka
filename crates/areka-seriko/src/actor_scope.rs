@@ -160,6 +160,25 @@ impl SerikoSink {
     pub fn worn_binds(&self, scope: u32) -> Option<BindSet> {
         self.worn.get(&ActorKey::from(scope.to_string()))
     }
+
+    /// 合成シェルで窓のスコープ `scope` が最後に出した面（隠れている間も答える）。合成シェルでなければ `None`。
+    pub fn last_surface(&self, scope: u32) -> Option<u32> {
+        self.worn.last_surface(&ActorKey::from(scope.to_string()))
+    }
+
+    /// 窓のスコープ `scope` が最後に出した面を、表示を変えずに送る。
+    ///
+    /// 受信端消失（アクター停止後）は shutdown 中の期待事象ゆえ [`SerikoSink::send_tick`] と同じく
+    /// `debug!` で観測して戻る。
+    pub fn send_last_surface(&self, scope: u32, surface: u32) {
+        let actor = ActorKey::from(scope.to_string());
+        if let Err(err) = self.tx.send(SerikoMsg::LastSurface { actor, surface }) {
+            tracing::debug!(
+                msg = ?err.0,
+                "seriko: inbox が消失; 最後に出した面を配送できず破棄した（shutdown 中の期待事象）"
+            );
+        }
+    }
 }
 
 /// スコープのシェルの今の面をもう 1 度出す（面が決まっていない・隠したスコープは何も出さない）。

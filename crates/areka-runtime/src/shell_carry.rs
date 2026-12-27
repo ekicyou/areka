@@ -21,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use areka_emo_compose::BindSet;
+use areka_emo_compose::{BindSet, SettledSurface, SurfaceRenumber};
 use areka_seriko::{BIND_COMMAND, BindChoicePolicy, BindResolver, DefaultBinds, scope_namespace};
 use bevy_ecs::world::World;
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
@@ -31,7 +31,7 @@ use tracing::{error, info, warn};
 use super::frame::{RuntimeWiring, resolve_frame_now};
 use super::session_hooks::SessionHooks;
 use super::target_map::shell_target;
-use areka_placement::descript_window_keys::{fallback_candidates, first_existing};
+use areka_placement::descript_window_keys::fallback_candidates;
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 
@@ -42,6 +42,8 @@ use areka_placement::seat_windows::seat_windows;
 pub struct ShellCarry {
     surfaces: BTreeMap<u32, u32>,
     binds: BTreeMap<u32, BindSet>,
+    /// 合成シェルで面の出ていないスコープの、最後に出した面。
+    hidden: BTreeMap<u32, u32>,
     /// 読み直しの前のシェルの静的な着せ替えの既定（控えた着せ替えとの差が台本で着た・脱いだ分）。
     old_static: DefaultBinds,
 }
@@ -57,6 +59,16 @@ impl ShellCarry {
         self.binds.get(&scope)
     }
 
+    /// 控えた番号を、読み直したシェル（既定 `new_static`）の番号へ直す表。
+    pub(crate) fn renumber(&self, new_static: &DefaultBinds) -> SurfaceRenumber {
+        SurfaceRenumber::between(self.old_static.lenders(), new_static.lenders())
+    }
+
+    /// 面の出ていないスコープの最後に出した面（無ければ `None`）。
+    pub(crate) fn hidden(&self, scope: u32) -> Option<u32> {
+        self.hidden.get(&scope).copied()
+    }
+
     /// 読み直しの前のシェルの静的な着せ替えの既定。
     pub(crate) fn old_static(&self) -> &DefaultBinds {
         &self.old_static
@@ -66,7 +78,7 @@ impl ShellCarry {
 /// 控えた面を読み直したシェルで出し直すときの決め方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CarriedShow {
-    /// 控えた面が読み直したシェルにも在る。
+    /// 控えた面が読み直したシェルにも在る（番号は読み直したシェルのもの）。
     Carried(u32),
     /// 控えた面が無くなっていたので候補の並びの最初に在る面へ戻した。`passed_over` は、descript の
     /// 既定の面も無くて組み込みの既定の面へ落ちたときの descript の面。
@@ -78,6 +90,8 @@ pub enum CarriedShow {
     /// 控えた面も候補の並びのどの面も無い（出さない）。`descript` は候補の先頭（descript の既定の面）で、
     /// 記録に候補の並びを載せるために持つ。
     Skipped { missing: u32, descript: u32 },
+    /// 控えた面が無く、合成シェルに出せる候補も無い（出さない）。
+    NoCandidate { missing: u32 },
 }
 
 impl CarriedShow {
@@ -85,7 +99,7 @@ impl CarriedShow {
     pub(crate) fn surface(self) -> Option<u32> {
         match self {
             Self::Carried(id) | Self::FellBack { to: id, .. } => Some(id),
-            Self::Skipped { .. } => None,
+            Self::Skipped { .. } | Self::NoCandidate { .. } => None,
         }
     }
 }
@@ -107,28 +121,25 @@ pub struct CarriedBinds {
     pub dropped: Vec<u32>,
 }
 
-/// 控えた面 `carried` を読み直したシェルで出せるか決める（純粋）。在ればそのまま、無ければ戻り先の
-/// 候補の並び `candidates`（`areka_placement::descript_window_keys::fallback_candidates`）の最初に在る面、
-/// どれも無ければ出さない。
+/// 控えた面 `carried` を読み直したシェルで出せるか決める（純粋）。同じ絵が在ればその番号、無ければ戻り先の
+/// 候補の並び `candidates`（`areka_placement::measure::first_surfaces`）の最初に在る面、どれも無ければ出さない。
 pub(crate) fn decide(
+    renumber: &SurfaceRenumber,
     carried: u32,
     candidates: &[u32],
     exists: impl Fn(u32) -> bool,
 ) -> CarriedShow {
-    if exists(carried) {
-        return CarriedShow::Carried(carried);
-    }
+    let missing = carried;
     let descript = candidates.first().copied();
-    match first_existing(candidates, exists) {
-        Some(to) => CarriedShow::FellBack {
-            missing: carried,
+    match (renumber.settle(carried, candidates, exists), descript) {
+        (SettledSurface::Carried(id), _) => CarriedShow::Carried(id),
+        (SettledSurface::FellBack(to), _) => CarriedShow::FellBack {
+            missing,
             to,
             passed_over: descript.filter(|&d| d != to),
         },
-        None => CarriedShow::Skipped {
-            missing: carried,
-            descript: descript.unwrap_or(carried),
-        },
+        (SettledSurface::Hidden, Some(descript)) => CarriedShow::Skipped { missing, descript },
+        (SettledSurface::Hidden, None) => CarriedShow::NoCandidate { missing },
     }
 }
 
@@ -253,8 +264,9 @@ pub fn capture_for_reload(
             "seriko の送り手が無いので、読み直しの前の着せ替えを控えられない（面だけ持ち越す）"
         );
     }
-    let carry = snapshot(
-        windows.scopes().filter_map(|s| u32::try_from(s).ok()),
+    let scopes = || windows.scopes().filter_map(|s| u32::try_from(s).ok());
+    let mut carry = snapshot(
+        scopes(),
         |scope| presenter.current_surface_id(shell_target(scope)),
         |scope| {
             presenter.last_binds(shell_target(scope))?;
@@ -262,6 +274,12 @@ pub fn capture_for_reload(
         },
         wiring.static_binds.clone(),
     );
+    if let Some(sink) = sink {
+        carry.hidden = scopes()
+            .filter(|&scope| carry.surface(scope).is_none())
+            .filter_map(|scope| Some((scope, sink.last_surface(scope)?)))
+            .collect();
+    }
     info!(
         event = "reload_shell_captured",
         seat = seat.map(GhostSeatId::get),
@@ -287,6 +305,26 @@ pub fn hand_over(world: &mut World, seat: Option<GhostSeatId>, carry: Option<She
             ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             "新しい表示の結線が無いので、読み直しの前の面を渡せない"
         ),
+    }
+}
+
+/// 面の出ていないスコープの最後に出した面 `hidden`（読み直したシェルの番号）を、置き場のゴーストの seriko へ、
+/// 表示を変えずに送る。今の借り口を引く着せ替えの合図より前（[`replay`] の前）に呼ぶ。
+pub(crate) fn restore_hidden(world: &World, seat: GhostSeatId, hidden: &[(u32, u32)]) {
+    if hidden.is_empty() {
+        return;
+    }
+    let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) else {
+        warn!(
+            event = "reload_shell_replay_unavailable",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "置き場のゴーストの seriko が無いので、隠れているスコープの最後の面を渡せない"
+        );
+        return;
+    };
+    for &(scope, surface) in hidden {
+        sink.send_last_surface(scope, surface);
     }
 }
 
@@ -376,6 +414,15 @@ pub fn replay(
                 scope,
                 missing,
                 candidates = ?fallback_candidates(scope as usize, descript),
+                "読み直しの前の面も既定の面も読み直したシェルに無い——面を出さない"
+            ),
+            CarriedShow::NoCandidate { missing } => warn!(
+                event = "reload_shell_skipped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                scope,
+                missing,
+                candidates = %"[]",
                 "読み直しの前の面も既定の面も読み直したシェルに無い——面を出さない"
             ),
         }

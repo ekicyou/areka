@@ -187,9 +187,12 @@ fn emo2_reload_keeps_kero_default_surface_without_alias() {
         SurfaceTarget::Show(2110),
         "較正: 台本の相方の \\s[10] は別名で 2110"
     );
-    let shown = decide(10, &DefaultSurfaces::builtin().candidates(1), |id| {
-        boxes.surface_ids.contains(&id)
-    });
+    let shown = decide(
+        &Default::default(),
+        10,
+        &DefaultSurfaces::builtin().candidates(1),
+        |id| boxes.surface_ids.contains(&id),
+    );
     assert_eq!(shown, CarriedShow::Carried(10));
 
     let out = MockSurfaceOutput::new();

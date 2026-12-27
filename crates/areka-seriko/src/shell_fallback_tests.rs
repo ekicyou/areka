@@ -51,6 +51,7 @@ fn fall_back_rewrites_only_shown_scopes() {
     st.apply(&s3, SurfaceTarget::Show(33)); // どれも無い → 出さない
     st.apply(&s4, SurfaceTarget::Hide); // 非表示 → 替えない
     let fallback = ShellSurfaceFallback {
+        renumber: Default::default(),
         surface_ids: ids(&[3, 10, 15]),
         candidates: BTreeMap::from([
             (s0.clone(), vec![0]),
@@ -109,6 +110,7 @@ fn fall_back_hides_scope_without_candidate_list() {
     let s0 = ActorKey::from("0");
     st.apply(&s0, SurfaceTarget::Show(3));
     let outcomes = st.fall_back_shell_surfaces(&ShellSurfaceFallback {
+        renumber: Default::default(),
         surface_ids: ids(&[0]),
         candidates: BTreeMap::new(),
     });

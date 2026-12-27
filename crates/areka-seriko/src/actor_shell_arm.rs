@@ -11,9 +11,30 @@ use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
 use crate::state::{ApplyOutcome, BalloonFaceFallback, ScopeStates, Slot, StageFace, StageNote};
 use crate::stop_log::StopCause;
 
+/// シェルの差し替えで、表示の面・文字の層向けの番号の控え・字の行き先の番号を、同じ決め方で新しいシェルの
+/// 番号へ替える。
+pub(super) fn carry_surfaces(
+    states: &mut ScopeStates,
+    loop_runtime: &mut LoopRuntime,
+    fallback: &crate::ShellSurfaceFallback,
+) {
+    for outcome in states.fall_back_shell_surfaces(fallback) {
+        log_shell_fallback(&outcome);
+    }
+    states.fall_back_text_surfaces(fallback);
+    loop_runtime.renumber_talk(fallback);
+}
+
 /// シェルの差し替えで今の面を替えたスコープ 1 つぶんの記録。
 pub(super) fn log_shell_fallback(outcome: &crate::ShellFallbackOutcome) {
     match outcome {
+        crate::ShellFallbackOutcome::Renumbered { scope, from, to } => tracing::debug!(
+            event = "shell_switch_surface_renumbered",
+            scope = %scope,
+            from,
+            to,
+            "シェルの差し替えで、今の面の番号が変わった——同じ絵の新しい番号を出す"
+        ),
         crate::ShellFallbackOutcome::FellBack { scope, missing, to } => tracing::warn!(
             event = "shell_switch_surface_fell_back",
             scope = %scope,

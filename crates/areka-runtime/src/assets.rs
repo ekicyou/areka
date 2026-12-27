@@ -449,6 +449,7 @@ pub fn build_shell_assets_with_limits(
         surface_ids,
         font_dirs: box_font_search_dirs(&shell_dir, &model.shiori.dir),
         fallback_candidates,
+        renumber: Default::default(),
         // 箱の矢印の絵は面の絵と同じ透過と素材の色空間の宣言で読む。
         markers: resolve_box_markers(
             target.boxes(),

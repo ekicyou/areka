@@ -12,13 +12,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use areka_emo_compose::{BindSet, PatternState, SurfaceKeyOutcome, SurfaceRenumber};
+use areka_emo_compose::{
+    BindSet, PatternState, SettledSurface, SurfaceKeyOutcome, SurfaceRenumber,
+};
 use dola::cue::ActorKey;
 
 use crate::bind::{DefaultBinds, accumulate};
 use crate::output::DisplayCommand;
 use crate::resolve::SurfaceTarget;
-use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback, SurfaceKeep, decide};
+use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 
 #[path = "state_balloon_face.rs"]
 mod balloon_face;
@@ -27,6 +29,8 @@ pub(crate) use balloon_face::BalloonFaceFallback;
 
 #[path = "state_dress.rs"]
 mod dress;
+#[cfg(test)]
+pub(crate) use dress::tests::composite;
 pub use dress::{DressNote, ScopeDress};
 
 #[path = "state_hover.rs"]
@@ -271,6 +275,7 @@ impl ScopeStates {
                     return ApplyOutcome::Unchanged;
                 }
                 self.scopes.insert(scope.clone(), ScopeState::Shown(id));
+                self.publish_last_surface(scope);
                 self.touch_stage();
                 // surface 切替で当該シェル slot の格納 pattern を空へリセットする。新 surface のコマは
                 // 未生成ゆえ空 pattern で発行し、次の commit_pattern の baseline を空にする。
@@ -291,6 +296,7 @@ impl ScopeStates {
                     self.scopes.insert(scope.clone(), ScopeState::Hidden)
                 {
                     self.hidden_from.insert(scope.clone(), id);
+                    self.publish_last_surface(scope);
                 }
                 self.touch_stage();
                 ApplyOutcome::Changed(DisplayCommand::Hide {
@@ -382,14 +388,14 @@ impl ScopeStates {
     /// シェルの差し替えの戻り先。
     ///
     /// シェルの面で表示中（`Shown(id)`）のスコープだけを見て、今の面が新しいシェルに無ければ
-    /// `crate::shell_fallback::decide` の答えで `Shown(to)` か `Hidden` に書き換える。非表示・未表示の
+    /// [`SurfaceRenumber::settle`] の答えで `Shown(to)` か `Hidden` に書き換える。非表示・未表示の
     /// スコープは替えない。結果は書き換えたスコープだけをスコープの昇順で返す（記録は呼び手）。
     pub fn fall_back_shell_surfaces(
         &mut self,
         fallback: &ShellSurfaceFallback,
     ) -> Vec<ShellFallbackOutcome> {
         // 面の番号の集合が空＝材料なし（既定値）。どの面も「無い」と読んで全部隠さないよう替えない。
-        if fallback.surface_ids.is_empty() {
+        if fallback.lacks_material() {
             return Vec::new();
         }
         let shown: Vec<(ActorKey, u32)> = self
@@ -402,28 +408,35 @@ impl ScopeStates {
             .collect();
         let mut outcomes = Vec::new();
         for (scope, missing) in shown {
-            let candidates = fallback
-                .candidates
-                .get(&scope)
-                .map(Vec::as_slice)
-                .unwrap_or_default();
-            match decide(missing, candidates, &fallback.surface_ids) {
-                SurfaceKeep::Keep => continue,
-                SurfaceKeep::FallBack(to) => {
+            match fallback.settle(&scope, missing) {
+                SettledSurface::Carried(to) if to == missing => continue,
+                SettledSurface::Carried(to) => {
+                    self.scopes.insert(scope.clone(), ScopeState::Shown(to));
+                    outcomes.push(ShellFallbackOutcome::Renumbered {
+                        scope,
+                        from: missing,
+                        to,
+                    });
+                }
+                SettledSurface::FellBack(to) => {
                     self.scopes.insert(scope.clone(), ScopeState::Shown(to));
                     outcomes.push(ShellFallbackOutcome::FellBack { scope, missing, to });
                 }
-                SurfaceKeep::Hide => {
+                SettledSurface::Hidden => {
+                    let tried = fallback.candidates_of(&scope).to_vec();
                     self.scopes.insert(scope.clone(), ScopeState::Hidden);
                     self.hidden_from.remove(&scope);
                     outcomes.push(ShellFallbackOutcome::Hidden {
                         scope,
                         missing,
-                        tried: candidates.to_vec(),
+                        tried,
                     });
                 }
             }
             self.touch_stage();
+        }
+        if !outcomes.is_empty() && self.static_binds.lenders().is_composite() {
+            self.publish_worn();
         }
         outcomes
     }
@@ -431,22 +444,17 @@ impl ScopeStates {
     /// シェルの差し替えの戻り先を控えた `\s` の答えへ当てる: 控えの番号が新しいシェルに無ければ、候補の
     /// 最初に在る番号（無ければ非表示）へ替える（文字の層の戻り先と同じ答え）。番号の集合が空なら替えない。
     pub(crate) fn fall_back_text_surfaces(&mut self, fallback: &ShellSurfaceFallback) {
-        if fallback.surface_ids.is_empty() {
+        if fallback.lacks_material() {
             return;
         }
         for (scope, outcome) in &mut self.text_surfaces {
             let SurfaceKeyOutcome::Show(current) = *outcome else {
                 continue;
             };
-            let candidates = fallback
-                .candidates
-                .get(scope)
-                .map_or(&[][..], Vec::as_slice);
-            match decide(current, candidates, &fallback.surface_ids) {
-                SurfaceKeep::Keep => {}
-                SurfaceKeep::FallBack(to) => *outcome = SurfaceKeyOutcome::Show(to),
-                SurfaceKeep::Hide => *outcome = SurfaceKeyOutcome::Hide,
-            }
+            *outcome = fallback
+                .settle(scope, current)
+                .surface()
+                .map_or(SurfaceKeyOutcome::Hide, SurfaceKeyOutcome::Show);
         }
     }
 
