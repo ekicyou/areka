@@ -85,14 +85,14 @@ fn ctx(scope: u32) -> MenuContext {
 fn children_of(item: MenuItem) -> Vec<MenuItem> {
     match item.body {
         ItemBody::Submenu(children) => children,
-        ItemBody::Action(_) => panic!("「情報」はサブメニュー"),
+        ItemBody::Action(_) | ItemBody::Choice { .. } => panic!("「情報」はサブメニュー"),
     }
 }
 
 fn action_of(item: MenuItem) -> MenuAction {
     match item.body {
         ItemBody::Action(action) => action,
-        ItemBody::Submenu(_) => panic!("子は動作を持つ葉"),
+        ItemBody::Submenu(_) | ItemBody::Choice { .. } => panic!("子は動作を持つ葉"),
     }
 }
 

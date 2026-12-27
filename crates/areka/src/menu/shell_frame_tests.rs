@@ -17,7 +17,7 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::menu::ghost_frame::tests::{FrameShape, boot_context, shape};
+use crate::menu::ghost_frame::tests::{FrameShape, boot_context, searched_dirs, shape};
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use crate::session_tests::events_named;
 use areka_session::boot_config::BootContext;
@@ -213,7 +213,8 @@ fn rewiring_gives_a_fresh_registration_with_shell_and_balloon_frames() {
     );
 }
 
-/// ゴーストに結び付いたシェルのエイリアスは目録の並びに印無しで入る。
+/// ゴーストに結び付いたシェルのエイリアスは目録の並びに印無しで入り、サムネイルは
+/// 各シェルのフォルダから探す。
 #[test]
 fn alias_shell_is_listed_without_mark() {
     use areka_ghost::catalog_roots::{Aliases, ShellAlias};
@@ -236,7 +237,7 @@ fn alias_shell_is_listed_without_mark() {
     ctx.roots = ctx.roots.with_aliases(Aliases {
         shells: vec![ShellAlias {
             ghost: "A".to_owned(),
-            dir: outside,
+            dir: outside.clone(),
         }],
         ..Aliases::default()
     });
@@ -248,5 +249,16 @@ fn alias_shell_is_listed_without_mark() {
             ("海".to_owned(), true, Some(false)),
             ("通常".to_owned(), true, Some(false)),
         ])
+    );
+    assert_eq!(
+        searched_dirs(frame_item(&world, Frame::Shell).expect("枠")),
+        [
+            ("海".to_owned(), Some(vec![outside])),
+            (
+                "通常".to_owned(),
+                Some(vec![root.ghost_dir("A").join("shell").join("master")])
+            ),
+        ],
+        "サムネイルは一覧に出たそのシェルのフォルダから探す"
     );
 }

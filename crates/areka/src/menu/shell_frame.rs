@@ -7,7 +7,7 @@
 //! ゴーストを起こすたびに `ghost_session::boot_wired` が `wire_menu` の直後でやり直す。
 //! 子の並べ方は「バルーン」枠（`balloon_frame`）と共有する（[`skin_frame`]）。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use areka_ghost::Identity;
@@ -63,22 +63,25 @@ fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
             })
         })
     });
-    let shells = listed.into_iter().map(|entry| entry.identity).collect();
+    let shells = listed
+        .into_iter()
+        .map(|entry| (entry.identity, entry.dir))
+        .collect();
     skin_frame(Frame::Shell, SkinKind::Shell, shells, current.as_deref())
 }
 
-/// シェル・バルーンの枠の項目を組む。子のラベルは `name`（無ければフォルダ名）で目録の並びのまま、
+/// シェル・バルーンの枠の項目を、目録の（素性・フォルダ）の並びから組む。子のラベルは `name`（無ければフォルダ名）で目録の並びのまま、
 /// `current` と同じフォルダ名（`same_folder_name`）に印を付ける。子が 0 なら選べない見出し。子を選ぶとフォルダ名で指した
 /// 出どころ＝メニューの要求を入口へ出す。
 pub(super) fn skin_frame(
     frame: Frame,
     kind: SkinKind,
-    entries: Vec<Identity>,
+    entries: Vec<(Identity, PathBuf)>,
     current: Option<&str>,
 ) -> MenuItem {
     let children: Vec<MenuItem> = entries
         .into_iter()
-        .map(|identity| {
+        .map(|(identity, dir)| {
             let folder = identity.folder;
             MenuItem {
                 icon: None,
@@ -86,26 +89,29 @@ pub(super) fn skin_frame(
                 caption_resource: None,
                 enabled: true,
                 checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
-                body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
-                    let verdict = request_skin_switch(
-                        world,
-                        menu.seat,
-                        SkinRequest {
-                            kind,
-                            target: SkinSpec::Folder(folder.clone()),
-                            origin: SkinOrigin::Menu,
-                        },
-                    );
-                    tracing::debug!(
-                        event = "menu_skin_selected",
-                        seat = %menu.seat,
-                        ghost = seat_ghost_name(world, menu.seat),
-                        kind = ?kind,
-                        folder = %folder,
-                        verdict = ?verdict,
-                        "[menu] 「シェル」「バルーン」枠の子を選んだ"
-                    );
-                })),
+                body: ItemBody::Choice {
+                    thumbnail_dirs: vec![dir],
+                    action: Rc::new(move |world: &mut World, menu: &MenuContext| {
+                        let verdict = request_skin_switch(
+                            world,
+                            menu.seat,
+                            SkinRequest {
+                                kind,
+                                target: SkinSpec::Folder(folder.clone()),
+                                origin: SkinOrigin::Menu,
+                            },
+                        );
+                        tracing::debug!(
+                            event = "menu_skin_selected",
+                            seat = %menu.seat,
+                            ghost = seat_ghost_name(world, menu.seat),
+                            kind = ?kind,
+                            folder = %folder,
+                            verdict = ?verdict,
+                            "[menu] 「シェル」「バルーン」枠の子を選んだ"
+                        );
+                    }),
+                },
             }
         })
         .collect();

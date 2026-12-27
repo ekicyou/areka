@@ -44,7 +44,7 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     };
     let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
-        .map(|(folder, label, icon)| {
+        .map(|(folder, label, icon, thumbnail_dirs)| {
             let running = seat_running(world, &folder, None).is_some();
             MenuItem {
                 icon,
@@ -52,25 +52,28 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
                 caption_resource: None,
                 enabled: ghost_swap::name_candidate(world, &folder, menu.seat, false),
                 checked: Some(running),
-                body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
-                    let verdict = request_ghost_call(
-                        world,
-                        menu.seat,
-                        CallRequest {
-                            ghost: GhostSpec::Folder(folder.clone()),
-                            raise_event: true,
-                            origin: ChangeOrigin::Manual,
-                        },
-                    );
-                    tracing::debug!(
-                        event = "menu_call_ghost_selected",
-                        seat = %menu.seat,
-                        ghost = seat_ghost_name(world, menu.seat),
-                        folder = %folder,
-                        verdict = ?verdict,
-                        "[menu] 「他のゴーストを呼ぶ」枠の子を選んだ"
-                    );
-                })),
+                body: ItemBody::Choice {
+                    thumbnail_dirs,
+                    action: Rc::new(move |world: &mut World, menu: &MenuContext| {
+                        let verdict = request_ghost_call(
+                            world,
+                            menu.seat,
+                            CallRequest {
+                                ghost: GhostSpec::Folder(folder.clone()),
+                                raise_event: true,
+                                origin: ChangeOrigin::Manual,
+                            },
+                        );
+                        tracing::debug!(
+                            event = "menu_call_ghost_selected",
+                            seat = %menu.seat,
+                            ghost = seat_ghost_name(world, menu.seat),
+                            folder = %folder,
+                            verdict = ?verdict,
+                            "[menu] 「他のゴーストを呼ぶ」枠の子を選んだ"
+                        );
+                    }),
+                },
             }
         })
         .collect();

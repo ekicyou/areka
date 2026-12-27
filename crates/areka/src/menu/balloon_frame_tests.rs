@@ -12,7 +12,7 @@ use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::menu::ghost_frame::tests::{FrameShape, boot_context, shape};
+use crate::menu::ghost_frame::tests::{FrameShape, boot_context, searched_dirs, shape};
 use crate::menu::{Frame, MenuContext, wire_menu};
 
 /// 根の `balloon/<folder>/descript.txt` を書く。
@@ -35,6 +35,10 @@ fn wired_world(root: &BasewareRoot, with_context: bool) -> World {
 }
 
 fn balloon_shape(world: &World) -> Option<FrameShape> {
+    balloon_item(world).map(|item| shape(&item))
+}
+
+fn balloon_item(world: &World) -> Option<MenuItem> {
     crate::menu::staged_menu(world)
         .registry
         .snapshot(
@@ -45,7 +49,7 @@ fn balloon_shape(world: &World) -> Option<FrameShape> {
             },
         )
         .into_iter()
-        .find_map(|(f, item)| (f == Frame::Balloon).then(|| shape(&item)))
+        .find_map(|(f, item)| (f == Frame::Balloon).then_some(item))
 }
 
 /// 目録の並び（フォルダ名の昇順）のまま子が並び、ラベルは `name`（無ければフォルダ名）、今の
@@ -165,7 +169,8 @@ fn ghost_inner_balloons_listed_before_root_balloons() {
     );
 }
 
-/// ゴーストの中のバルーンを使っているとき、そこへ今と同じ印が付く。
+/// ゴーストの中のバルーンを使っているとき、そこへ今と同じ印が付き、サムネイルは各バルーンの
+/// フォルダから探す。
 #[test]
 fn current_ghost_inner_balloon_gets_the_mark() {
     let tmp = TempPath::under_target("balloon-frame-ghost-inner-mark");
@@ -187,5 +192,16 @@ fn current_ghost_inner_balloon_gets_the_mark() {
             ("内側".to_owned(), true, Some(true)),
             ("Alpha".to_owned(), true, Some(false)),
         ])
+    );
+    assert_eq!(
+        searched_dirs(balloon_item(&world).expect("枠")),
+        [
+            (
+                "内側".to_owned(),
+                Some(vec![root.ghost_dir("A").join("balloon").join("Inner")])
+            ),
+            ("Alpha".to_owned(), Some(vec![root.balloon_dir("Alpha")])),
+        ],
+        "サムネイルは一覧に出たそのバルーンのフォルダから探す"
     );
 }

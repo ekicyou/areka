@@ -5,8 +5,10 @@
 //! 切替の唯一の入口（[`request_ghost_switch`]）へ出す。登記はゴーストを起こすたびに
 //! `ghost_session::boot_wired` が `wire_menu` の直後でやり直す。
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
+use areka_ghost::catalog::ghost_thumbnail_dirs;
 use areka_ghost::catalog_roots::same_folder_name;
 use areka_kanade::ChangeOrigin;
 use areka_reactor::{MenuIcon, MenuPicture};
@@ -24,21 +26,24 @@ pub(crate) fn register(world: &mut World) {
     super::call_ghost_frame::register(world);
 }
 
-/// ゴーストの一覧の（フォルダ名, ラベル, 絵）。並びは根の並びの和で、ラベルは `name`（無ければフォルダ名）。
+/// ゴーストの一覧の（フォルダ名, ラベル, 絵, サムネイルを探すフォルダ）。並びは根の並びの和で、ラベルは `name`（無ければフォルダ名）。
 /// 絵は descript の `icon` の在るゴーストだけに付く。
-pub(super) fn ghost_entries(ctx: &BootContext) -> Vec<(String, String, Option<MenuIcon>)> {
+pub(super) fn ghost_entries(
+    ctx: &BootContext,
+) -> Vec<(String, String, Option<MenuIcon>, Vec<PathBuf>)> {
     areka_ghost::catalog_roots::list_ghosts(&ctx.roots)
         .into_iter()
         .map(|entry| {
             let folder = entry.identity.folder;
             let label = entry.identity.name.unwrap_or_else(|| folder.clone());
+            let thumbnail_dirs = ghost_thumbnail_dirs(&entry.dir);
             let icon = entry.icon.map(|file| {
                 MenuIcon::Picture(MenuPicture {
                     dir: entry.dir,
                     file,
                 })
             });
-            (folder, label, icon)
+            (folder, label, icon, thumbnail_dirs)
         })
         .collect()
 }
@@ -66,32 +71,35 @@ fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let current = seat_current(world, menu.seat).and_then(|c| c.ghost.folder.as_deref());
     let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
-        .map(|(folder, label, icon)| MenuItem {
+        .map(|(folder, label, icon, thumbnail_dirs)| MenuItem {
             icon,
             label,
             caption_resource: None,
             enabled: true,
             checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
-            body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
-                let verdict = request_ghost_switch(
-                    world,
-                    menu.seat,
-                    SwitchRequest {
-                        ghost: GhostSpec::Folder(folder.clone()),
-                        raise_event: true,
-                        origin: ChangeOrigin::Manual,
-                        boot_event: None,
-                    },
-                );
-                tracing::debug!(
-                    event = "menu_ghost_selected",
-                    seat = %menu.seat,
-                    ghost = seat_ghost_name(world, menu.seat),
-                    folder = %folder,
-                    verdict = ?verdict,
-                    "[menu] 「ゴースト」枠の子を選んだ"
-                );
-            })),
+            body: ItemBody::Choice {
+                thumbnail_dirs,
+                action: Rc::new(move |world: &mut World, menu: &MenuContext| {
+                    let verdict = request_ghost_switch(
+                        world,
+                        menu.seat,
+                        SwitchRequest {
+                            ghost: GhostSpec::Folder(folder.clone()),
+                            raise_event: true,
+                            origin: ChangeOrigin::Manual,
+                            boot_event: None,
+                        },
+                    );
+                    tracing::debug!(
+                        event = "menu_ghost_selected",
+                        seat = %menu.seat,
+                        ghost = seat_ghost_name(world, menu.seat),
+                        folder = %folder,
+                        verdict = ?verdict,
+                        "[menu] 「ゴースト」枠の子を選んだ"
+                    );
+                }),
+            },
         })
         .collect();
     frame(!children.is_empty(), children)

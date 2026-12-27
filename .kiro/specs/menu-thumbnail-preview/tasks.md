@@ -109,7 +109,7 @@
   - _Dispatch: standard — 透け方の新しい分岐を書く_
   - _Requirements: 2.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.7, 4.8, 7.1, 7.3, 8.1_
 
-- [ ] 2.4 4 つの一覧の行に、サムネイルを探すフォルダを結び付ける
+- [x] 2.4 4 つの一覧の行に、サムネイルを探すフォルダを結び付ける
   - 設計の「ThumbnailTargets」のとおり、行の中身に「選ぶ行」の枝を足し、4 つの一覧だけがこの枝を使う。選べる行だけ、項目の番号から探すフォルダの並びを引けるようにする
   - 行の中身の枝を全部並べている試験を、新しい枝に合わせる。項目を選んだ後の動作は変えない
   - 完了の姿: 4 つの一覧の行が正しいフォルダを持ち、印の付いた行が表に入り、選べない行が入らない試験が緑になる。項目を選んだ後の動作の今の試験が緑のままである
@@ -211,3 +211,4 @@
 - 2.1: サムネイルの探しは `thumbnail_files(&[PathBuf])`（渡した順にフォルダを見る）と `ghost_thumbnail_dirs(&Path)`。名前の順はバイトの順。`Identity::has_thumbnail` は外した。`.kiro/specs/completed` などの古い設計（`ghost-material-metadata`・`property-catalog-lists`）には外した値の記述が残る。
 - 2.2: `areka-emo-atlas` の `animated::read` は記録せずに `Reading { loaded, info, shrunk }` を返し、`load` が `warn_shrunk` で記録する。`Shrunk` は crate の中だけの公開。公開と `Display` は 2.3 で足す。
 - 2.3: `load_picture` は記録しない。呼ぶ側（2.7）が `Picture::shrunk` と `Err` の両方を `Report.warnings` に入れる。`Shrunk::OverLimit` の `Display` にはパスが無いので、パスは呼ぶ側が記録の欄に足す。1 コマの絵の `delay_ms` は 0 なので、「合計が 0」の警告はコマが 2 つ以上のときだけ出す。
+- 2.4: 4 つの一覧の行は `ItemBody::Choice { action, thumbnail_dirs }`。探すフォルダは `MenuPlan::thumbnail_dirs`（項目の番号 → フォルダの並び・選べる行だけ）から引く。3.1 で読み始めたら、この欄の `cfg_attr(not(test), expect(dead_code, ...))` を外す。

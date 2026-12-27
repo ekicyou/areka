@@ -5,6 +5,7 @@
 //! を作る純粋な計算を置く。OS の API にも World にも触れない。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use areka_reactor::MenuIcon;
 
@@ -38,6 +39,12 @@ pub(crate) enum PlanEntry {
 pub(crate) struct MenuPlan {
     pub entries: Vec<PlanEntry>,
     actions: HashMap<u32, (Frame, MenuAction)>,
+    /// 選べる「選ぶ行」の識別子から、サムネイルを探すフォルダの並びを引く表。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "指している行の絵を探すまで本番から読まない")
+    )]
+    pub thumbnail_dirs: HashMap<u32, Vec<PathBuf>>,
 }
 
 impl MenuPlan {
@@ -86,10 +93,18 @@ pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> 
     let mut items: HashMap<Frame, MenuItem> = snapshot.into_iter().collect();
     let mut entries: Vec<PlanEntry> = Vec::new();
     let mut actions = HashMap::new();
+    let mut thumbnail_dirs = HashMap::new();
     let mut next_id = 1;
     let mut row_of = |frame: Frame| {
         let item = items.remove(&frame)?;
-        Some(convert(frame, item, captions, &mut next_id, &mut actions))
+        Some(convert(
+            frame,
+            item,
+            captions,
+            &mut next_id,
+            &mut actions,
+            &mut thumbnail_dirs,
+        ))
     };
     for section in layout::SECTIONS {
         let rows: Vec<PlanEntry> = section
@@ -107,7 +122,11 @@ pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> 
         }
         entries.extend(rows);
     }
-    MenuPlan { entries, actions }
+    MenuPlan {
+        entries,
+        actions,
+        thumbnail_dirs,
+    }
 }
 
 /// まとめの見出し。子が無ければ出さず、選べる子が無ければ見出しも選べない。
@@ -124,38 +143,47 @@ fn group_entry(group: &Group, children: Vec<PlanEntry>) -> Option<PlanEntry> {
     })
 }
 
-/// 登記の 1 項目を計画の 1 要素へ写す。葉には識別子を払い出して動作を控え、サブメニューは
-/// 見出しに識別子を与えずに子項目へ降りる（＝識別子は深さ優先の出現順になる）。
+/// 登記の 1 項目を計画の 1 要素へ写す。葉には識別子を払い出して動作を控え（選べる「選ぶ行」は
+/// 探すフォルダも控え）、サブメニューは見出しに識別子を与えずに子項目へ降りる（＝識別子は深さ優先の出現順になる）。
 fn convert(
     frame: Frame,
     item: MenuItem,
     captions: &CaptionMap,
     next_id: &mut u32,
     actions: &mut HashMap<u32, (Frame, MenuAction)>,
+    thumbnail_dirs: &mut HashMap<u32, Vec<PathBuf>>,
 ) -> PlanEntry {
     let label = caption_for(&item, captions);
-    match item.body {
-        ItemBody::Action(action) => {
-            let id = *next_id;
-            *next_id += 1;
-            actions.insert(id, (frame, action));
-            PlanEntry::Item {
-                id,
+    let (action, dirs) = match item.body {
+        ItemBody::Action(action) => (action, None),
+        ItemBody::Choice {
+            action,
+            thumbnail_dirs,
+        } => (action, Some(thumbnail_dirs)),
+        ItemBody::Submenu(children) => {
+            return PlanEntry::Submenu {
                 label,
                 enabled: item.enabled,
-                checked: item.checked == Some(true),
                 icon: item.icon,
-            }
+                children: children
+                    .into_iter()
+                    .map(|child| convert(frame, child, captions, next_id, actions, thumbnail_dirs))
+                    .collect(),
+            };
         }
-        ItemBody::Submenu(children) => PlanEntry::Submenu {
-            label,
-            enabled: item.enabled,
-            icon: item.icon,
-            children: children
-                .into_iter()
-                .map(|child| convert(frame, child, captions, next_id, actions))
-                .collect(),
-        },
+    };
+    let id = *next_id;
+    *next_id += 1;
+    actions.insert(id, (frame, action));
+    if let Some(dirs) = dirs.filter(|_| item.enabled) {
+        thumbnail_dirs.insert(id, dirs);
+    }
+    PlanEntry::Item {
+        id,
+        label,
+        enabled: item.enabled,
+        checked: item.checked == Some(true),
+        icon: item.icon,
     }
 }
 

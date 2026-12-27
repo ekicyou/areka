@@ -82,7 +82,7 @@ fn item_of(world: &World, frame: Frame) -> MenuItem {
 fn action_of(world: &World, frame: Frame) -> MenuAction {
     match item_of(world, frame).body {
         ItemBody::Action(action) => action,
-        ItemBody::Submenu(_) => panic!("組込の項目は動作を持つ葉"),
+        ItemBody::Submenu(_) | ItemBody::Choice { .. } => panic!("組込の項目は動作を持つ葉"),
     }
 }
 
@@ -90,7 +90,7 @@ fn action_of(world: &World, frame: Frame) -> MenuAction {
 fn readme_child(world: &World) -> MenuItem {
     match item_of(world, Frame::Info).body {
         ItemBody::Submenu(mut children) => children.remove(0),
-        ItemBody::Action(_) => panic!("「情報」はサブメニュー"),
+        ItemBody::Action(_) | ItemBody::Choice { .. } => panic!("「情報」はサブメニュー"),
     }
 }
 

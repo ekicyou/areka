@@ -53,6 +53,7 @@ pub(crate) mod version_info;
 pub(crate) mod win32;
 
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
@@ -167,6 +168,11 @@ pub(crate) struct MenuItem {
 /// 項目の中身。動作を持つ葉か、子項目を登記順に並べたサブメニュー。
 pub(crate) enum ItemBody {
     Action(MenuAction),
+    /// ゴースト・シェル・バルーンの一覧で選ぶ行。`thumbnail_dirs` は、サムネイルを探すフォルダを先に見る順に並べる。
+    Choice {
+        action: MenuAction,
+        thumbnail_dirs: Vec<PathBuf>,
+    },
     /// 本番で作るのは「ゴースト」「シェル」「バルーン」枠（[`ghost_frame`]・[`shell_frame`]・
     /// [`balloon_frame`]・一覧をサブメニューで出す）。
     Submenu(Vec<MenuItem>),
