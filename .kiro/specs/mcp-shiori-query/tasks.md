@@ -159,7 +159,7 @@
   - _Requirements: 2.7_
 
 - [ ] 7. 実機で確かめる
-- [ ] 7.1 4 つの SHIORI の検体に問い合わせ、結果を記録する
+- [x] 7.1 4 つの SHIORI の検体に問い合わせ、結果を記録する
   - pasta・YAYA・里々・華和梨の検体に、設計の「確かめること」の 3 つのイベントを組つきで送る
   - pasta では、ヘッダだけなら喋らずにデータが届き、流れているトークが切れないこと、台本とヘッダの両方なら喋ってデータも届くことを必ず満たす。満たさなければ直す
   - ほかの 3 つが答えられないときは、送った要求と受けた応答の記録を見て、areka の側の誤りなら直し、SHIORI の側の限りなら結果を書く。里々は台本の無い応答に見出しが残るか、華和梨は SHIORI/2.x の往復を見る
@@ -180,3 +180,4 @@
 - `actor_query_tests.rs` の道具: `spawn` は回り役と殻で置き場を分け合う。置き場をつながない場面は、別の `ShioriProbe::default()` を渡す形を足す。`capture()` は呼んだスレッドの記録だけを見る。
 網羅台帳の 9 行（`Age`・`BalloonOffset`・`BaseID`・`MarkerSend`・`Marker`・`Reference0`・`Reference1_7e`・応答側の `Sender`・`ValueNotify`）と群 11 の共通 `note` は、`build_request` の説明に「送らないもの 3 つ」が在ると書いたままで、今のコードと合わない。この spec の範囲外なので直していない。
 `shiori-capability-notify` の `requirements.md` 2.3・2.4 は、応答の `X-SSTP-PassThru-*` を「読み飛ばしている」と書き、運ぶ見出しを載せない一覧に挙げていない。同 spec の実装の前の `/kiro-validate-design` で合わせる。
+実機の走りで見えた範囲外の件: `cursor.blendmethod` の `mergepennot` に未対応（`choice-marker-styling` の要件が触れている）。補助のプロセスが起動時に書く正常な 1 行を、areka が WARN（`helper_stderr`）で残す。

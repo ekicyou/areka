@@ -697,19 +697,18 @@ end
 
 #### SHIORI ごとの読み方と返し方
 
-確かさは、次の 4 つに分けて書く。
+確かさは、次の 3 つに分けて書く。
 
 - **areka で確かめた**: areka でゴーストを動かして見た。
-- **DLL だけで確かめた**: areka を通さず、`X-MCP-PassThru-Command` を付けた要求を SHIORI の DLL に直に渡し、応答を見た。
 - **文書だけ**: 文書を読んだだけで、動かしていない。
 - **不明**: 文書にも書き方が見つからない。
 
 | SHIORI（動かしたゴースト） | 要求のヘッダを読む | 応答にヘッダを足す |
 |---|---|---|
-| pasta（emo2） | `act.req.dic["X-MCP-PassThru-名前"]`。大文字と小文字は区別される。**areka で確かめた**のは、areka が前から送るヘッダ（`SenderType` など）を読む所まで。`X-MCP-PassThru-*` を読む所は**文書だけ** | `RES.no_content(表)`（204）・`RES.ok(台本, 表)`（200）・`RES.err(理由, 表)`（500）の表に書く。値の CR と LF は空白になる。**文書だけ** |
-| YAYA（claudia） | `ASEARCH` で `var.req.key` から名前の位置を引き、`var.req.rawvalue` の同じ位置を読む。`Sender` などは**areka で確かめた**。`X-MCP-PassThru-*` は**DLL だけで確かめた** | `SHIORI3FW.PushAdditionalReturn(名前, 値)`。200・204・400 のどれにも付く（400 は、イベントを読み替える関数で要求の種類を書き換えて作った）。**DLL だけで確かめた** |
-| 里々（R_POST_and_KOMAINU） | `（X-MCP-PassThru-名前）`。ヘッダが無いと、かっこの付いた名前がそのまま残る。`Sender` などは**areka で確かめた**。`X-MCP-PassThru-*` は**DLL だけで確かめた** | `＄返信ヘッダ「X-MCP-PassThru-名前」` の後ろに、タブで区切って値を書く。200 と 204 のどちらにも付く。**DLL だけで確かめた** |
-| 華和梨 7.4（dot_sakura・SHIORI/2.x） | 読む書き方が見つからない。`${system.Sender}` は読めるが、同じ形の `${system.SecurityLevel}` と `${system.Status}` は、areka が送っていても空になる。**areka で確かめた** | 専用の書き方は見つからない。`system.BalloonOffset` の値に改行を入れ、続きにヘッダの行を書くと、200 と 204 のどちらにも付く。**DLL だけで確かめた** |
+| pasta（emo2） | `act.req.dic["X-MCP-PassThru-名前"]`。大文字と小文字は区別される。**areka で確かめた** | `RES.no_content(表)`（204）・`RES.ok(台本, 表)`（200）・`RES.err(理由, 表)`（500）の表に書く。**areka で確かめた**。値の CR と LF が空白になることは**文書だけ** |
+| YAYA（claudia） | `ASEARCH` で `var.req.key` から名前の位置を引き、`var.req.rawvalue` の同じ位置を読む。**areka で確かめた** | `SHIORI3FW.PushAdditionalReturn(名前, 値)`。200・204・400 のどれにも付く（400 は、イベントを読み替える関数で要求の種類を書き換えて作った）。**areka で確かめた** |
+| 里々（R_POST_and_KOMAINU） | `（X-MCP-PassThru-名前）`。ヘッダが無いと、かっこの付いた名前がそのまま残る。**areka で確かめた** | `＄返信ヘッダ「X-MCP-PassThru-名前」` の後ろに、タブで区切って値を書く。200 と 204 のどちらにも付く。**areka で確かめた** |
+| 華和梨 7.4（dot_sakura・SHIORI/2.x） | 読む書き方が見つからない。`${system.Sender}` は読めるが、同じ形の `${system.SecurityLevel}` と `${system.Status}` は、areka が送っていても空になる。**areka で確かめた** | 専用の書き方は見つからない。`system.BalloonOffset` の値に改行を入れ、続きにヘッダの行を書くと、200 と 204 のどちらにも付く。**areka で確かめた** |
 | 華和梨 Phase 8（動かしていない） | `System.Request.*`。**文書だけ** | `System.Response.*`。**文書だけ** |
 | 蒼空（動かしていない） | `Shiori.Headers` で読める見込み。**文書だけ**で、任意の名前が入るとは書かれていない | **不明**。文書にあるのは Reference を返す `Shiori.ResponseReference` だけ |
 | 湊（動かしていない） | **不明**。文書にあるのは `reference` と `status` だけ | **不明** |
@@ -718,14 +717,16 @@ end
 
 #### `query_shiori` で問い合わせた結果
 
-上の辞書を足したゴーストへ、`passthru` に `{"Command":"status"}` を付けて送った結果。「まだ」は、確かめていないことを表す。
+上の辞書を足したゴーストへ、`passthru` に `{"Command":"status"}` を付けて送った結果（2026-12-27）。どの答えにも、データの行として `X-MCP-PassThru-Result` が 1 行付いた。表の「値」はその `value` である。辞書は `X-SSTP-PassThru-Hidden` も返すが、答えには入らなかった。
 
 | SHIORI | データだけを返す（`OnMcpProbeData`） | 台本とデータを返す（`OnMcpProbeTalk`） | エラー応答とデータを返す（`OnMcpProbeError`） |
 |---|---|---|---|
-| pasta | まだ | まだ | まだ |
-| YAYA | まだ | まだ | まだ |
-| 里々 | まだ | まだ | 対象外（エラー応答を返す書き方が見つからない） |
-| 華和梨 7.4 | まだ | まだ | 対象外（同じ） |
+| pasta | `OK:status=204 headers=1`。喋らない。値は `受け取った値=status` | `OK:status=200 headers=1`。喋る。値は同じ | `NG:status=500 headers=1`。喋らない。値は同じ |
+| YAYA | `OK:status=204 headers=1`。喋らない。値は `受け取った値=status` | `OK:status=200 headers=1`。喋る。値は同じ | `NG:status=400 headers=1`。喋らない。値は同じ |
+| 里々 | `OK:status=204 headers=1`。喋らない。値は `受け取った値=status` | `OK:status=200 headers=1`。喋る。値は同じ | 対象外（エラー応答を返す書き方が見つからない） |
+| 華和梨 7.4 | `OK:status=204 headers=1`。喋らない。値は `受け取った値=(なし)`（要求のヘッダを読めないため） | `OK:status=200 headers=1`。喋る。値は同じ | 対象外（同じ） |
+
+どの SHIORI でも、トークの再生中に `OnMcpProbeData` を送ると、データが返り、トークは最後まで続いた。`OnMcpProbeTalk` を送ると、再生中のトークは中断された。
 
 蒼空・湊・華和梨 Phase 8 は、試すゴーストが手元に無いので確かめていない。
 

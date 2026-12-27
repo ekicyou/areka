@@ -414,6 +414,49 @@ areka の `raise_event` の答えは、3 つとも `OnMcpProbeData` と `OnMcpPr
 - **エラー応答**: 作る手段が見つからないので、`OnMcpProbeError` を省いた。
 - **WARN**: 台本を返すたびに、`OnTranslate` へ 400 が返る。areka は元の台本で再生を続ける。辞書を足したこととは関係なく、起動のトークでも出る。
 
+### 13.5 4 つの SHIORI に `query_shiori` で問い合わせた結果
+
+**結果**: 4 つとも、ゴーストが足した `X-MCP-PassThru-Result` が答えに入った。要件 7.4 の 2 つは pasta で満たした。areka の側の誤りは見つからず、本番のコードは直していない。
+
+- **測り方**: 13.1 から 13.4 と同じ写しを作り直し、リポジトリの辞書だけを足した。debug 版の areka を検体ごとに起こし、起動のトークが終わってから `query_shiori` を送った。どの areka も `\-` で終了コード 0 で終わった。
+- **組**: 特に書かない限り、`passthru: {"Command":"status"}` を付けた。
+
+| SHIORI | `OnMcpProbeData` | `OnMcpProbeTalk` | `OnMcpProbeError` | `Result` の値 |
+|---|---|---|---|---|
+| pasta | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | `NG:status=500 headers=1` | `受け取った値=status` |
+| YAYA | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | `NG:status=400 headers=1` | `受け取った値=status` |
+| 里々 | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | 省いた（`OK:status=204 headers=0`） | `受け取った値=status` |
+| 華和梨 7.4 | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | 省いた（`OK:status=204 headers=0`） | `受け取った値=(なし)` |
+
+- **組を付けない `OnMcpProbeData`**: `Result` は、pasta・YAYA・華和梨が `受け取った値=(なし)`、里々が `受け取った値=（X-MCP-PassThru-Command）` だった。pasta・YAYA・里々の値は組の有無で変わるので、組の値を読んで返している。
+- **YAYA の 400**: 応答に `Charset` の行が無いが、日本語の値は壊れずに届いた。
+- **里々の 204**: 台本の無い応答にも見出しが残り、areka まで届いた。
+- **華和梨の SHIORI/2.x**: 組を付けた `GET Sentence` に答えが返り、応答の見出しも届いた（要件 2.5）。要求の見出しを読めないのは 13.4 のとおり SHIORI の側の限りである。
+
+**再生中のトークが切れないこと**: 約 8 秒のトークを `sakurascript` で始め、約 1.5 秒後に問い合わせた。トークの最後には `\![raise,OnMcpProbeTailA]` を書いてあり、このイベントが SHIORI へ送られれば、最後まで再生されたと分かる。
+
+| 途中で送ったもの | 結果（4 つとも同じ） |
+|---|---|
+| `OnMcpProbeData` と `OnMcpProbeError` | 直後の `get_status` は `talking` のまま。トークの開始から約 8.2 秒後に `OnMcpProbeTailA` が送られた |
+| `OnMcpProbeTalk`（比べるため。最後のイベントは `OnMcpProbeTailB`） | `OnMcpProbeTailB` は送られず、返った台本が始まった。再生中のトークは中断された |
+
+**`X-SSTP-PassThru-Hidden`**: どの答えにも出なかった。DEBUG の `pass_thru_other_route` は、見出しを返した問い合わせ 1 回につき 1 件で、名前だけが載った。pasta と YAYA は 7 件、里々と華和梨は 5 件（`OnMcpProbeError` の 2 回は見出しが無いので 0 件）である。この記録の target は `shiori-actor` なので、見るには `RUST_LOG` に `shiori-actor=debug` が要る。
+
+**WARN と ERROR**: ERROR は 4 つとも 0 件。WARN の原因は次のとおりで、`query_shiori` の動きを誤らせたものは無い。
+
+| 検体 | WARN | 件数 | 原因 |
+|---|---|---|---|
+| pasta・YAYA | `shiori_error_response`（500・400） | 各 2 | 検体の辞書。`OnMcpProbeError` がわざと返した |
+| 華和梨 | `OnTranslate` へ 400 | 6 | SHIORI の側。DLL に `TRANSLATE Sentence SHIORI/2.6` だけを直に渡しても 400 が返る。areka は元の台本で再生を続ける |
+| 華和梨 | 知らないタグ `\t` を捨てる | 2 | areka の側。`\t` に未対応（`sakura-time-critical` が作る）。起動のトークで出た |
+| YAYA・里々・華和梨 | `helper_stderr` | 各 1 | 誤りではない。補助のプロセスが起動時に標準エラーへ書く 1 行を、areka が WARN で残す |
+| YAYA | Shift_JIS として不正なバイト | 5 | 検体のバルーン。`charset` の行が無い UTF-8 の定義ファイルを、既定の Shift_JIS で読んだ。SHIORI の応答ではない |
+| 里々・華和梨 | バルーンの面が本体側の絵になった | 各 2 | 検体のバルーン。`\1` 側の絵が無い面がある |
+| 里々・華和梨 | `cursor.blendmethod` を `none` として扱う | 各 2 | areka の側。`mergepennot` に未対応 |
+| pasta | 折り返し位置が描画範囲の外 | 1 | 検体のバルーンの定義 |
+
+**確かめていないこと**: 蒼空と湊は検体が無いので確かめていない。任意の見出しを返す手段も文書に見つからない。
+
 ## 台帳の担当の決め（2026-12-27）
 
 - 決め: `X-SSTP-PassThru-*` の 2 行の `owner` は空のままにする。
