@@ -215,7 +215,7 @@ Remove-Item Env:AREKA_USER_ROOT
 
 `areka` とだけ打つと、winget 版も入っている PC では、そちらが起動することがあります。上のように、別名の場所を全部書きます。
 
-ゴーストが出て話し始めたら、起動しています。動いているのが MSIX 版かは、次で確かめます。`C:\Program Files\WindowsApps\areka.LocalDev_` で始まる行が在れば、MSIX 版です。
+ゴーストが出て話し始めたら、起動しています。動いているのが MSIX 版かは、次で確かめます。`C:\Program Files\WindowsApps\areka.LocalDev_` で始まる行が在れば、MSIX 版です。Claude Desktop が MSIX 版の中継を起こしていると、その行も出ます。先に Claude Desktop を終わらせてから確かめます。
 
 ```powershell
 Get-Process areka | ForEach-Object Path

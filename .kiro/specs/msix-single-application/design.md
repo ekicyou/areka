@@ -126,7 +126,7 @@ graph TD
 
 表の「外」は、C52 のほかの 5 本のソースと重ならない。文書は、ほかの spec も着地のときに直すことがあるので、同じ行に手を入れる `structure.md` と `tech.md` は最後のタスクで直す。
 
-触らないファイル: `crates/areka/src/cli/parse.rs`・`crates/areka-mcp/src/{lib,dispatch}.rs`・`help_snapshot_tests.rs`・`tools/package.ps1`・`tools/mcp-bridge-install.ps1`・`THIRD-PARTY-NOTICES.md`。`book/src/trouble.md` の 38 行は、zip 版の案内として今のまま正しい。
+触らないファイル: `crates/areka/src/cli/parse.rs`・`crates/areka-mcp/src/{lib,dispatch}.rs`・`help_snapshot_tests.rs`・`tools/package.ps1`（先頭の説明 1 行を除く）・`tools/mcp-bridge-install.ps1`・`THIRD-PARTY-NOTICES.md`。`book/src/trouble.md` の 38 行は、zip 版の案内として今のまま正しい。
 
 ## System Flows
 

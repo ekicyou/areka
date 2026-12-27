@@ -40,10 +40,10 @@ fn side_of_reads_the_resource_and_is_open_without_it() {
 
 #[test]
 fn the_alias_sits_directly_under_windows_apps() {
-    let name = "areka-mcp-bridge.exe";
+    let name = "areka.exe";
     assert_eq!(
         alias_path(Some(OsStr::new(r"C:\Users\u\AppData\Local")), name),
-        Path::new(r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\areka-mcp-bridge.exe")
+        Path::new(r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\areka.exe")
     );
     for unusable in [
         None,

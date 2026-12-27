@@ -113,3 +113,10 @@ areka を 2 回起こすと、何も言わずに 2 つ立つ。利用者は、�
 - `msix-app-identity` が先に着地した。`main.rs` の起動の順は、`package::run()` → `readonly::engage` → `write_failure::check_user_root()` → `log_file::start()` になった。`main_package_order_tests.rs` がこの並びを本文で固定している。
 - 設計の `settle` が使うパスを揃える手順は、`crates/areka-user-data/src/within.rs` の `resolved` に在る。今は非公開なので、設計のとおり公開して呼ぶ。
 - 出どころ: `completed/msix-app-identity/design.md`。
+
+## 申し送り（`msix-single-application` より・2026-12-27）
+
+- `areka.exe` に `--mcp-bridge` を付けると、窓もゴーストも出さず、MCP の中継だけが動く。Claude Desktop が起こすので、ゴーストの居る areka と同時に、何個も動く。見張りは、これを「動いている areka」に数えない。
+- `main` は、先頭の `cli::bridge::request()` で中継へ分かれて終わる。見張りをその後に置けば、中継は見張りを通らない。`main_package_order_tests.rs` がこの並びを本文で固定している。
+- 設計の `UnansweredAlert` の本文にある「タスク マネージャーで areka.exe を終了してください」は、中継の行も `areka.exe` なので、そのままでは中継を終わらせることがある。`--mcp-bridge` の付いていない行を選ぶ案内に直す。見分ける手順は、マニュアルの `book/src/usage.md` に在る。
+- 出どころ: `msix-single-application/requirements.md` と `design.md`。
