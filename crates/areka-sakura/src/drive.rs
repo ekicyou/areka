@@ -734,11 +734,7 @@ where
     /// `quit_reserved` は中断のとき、止めた時点で台本が終了を予約していたか（呼び出し側が phase の
     /// 終わり方から判定する）。自然終端では `false`。
     fn send_done(&self, talk_id: TalkId, reason: TalkEndReason, quit_reserved: bool) {
-        let done = TalkDone {
-            talk_id,
-            reason,
-            quit_reserved,
-        };
+        let done = TalkDone::new(talk_id, reason, quit_reserved);
         if self.done.send(D::from(done)).is_err() {
             tracing::error!(
                 talk_id = talk_id.0,

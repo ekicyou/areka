@@ -21,11 +21,7 @@ use tracing::Level;
 
 /// 完了の知らせを組む。
 pub(super) fn done(talk_id: TalkId, reason: TalkEndReason, quit_reserved: bool) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id,
-        reason,
-        quit_reserved,
-    })
+    Input::TalkDone(TalkDone::new(talk_id, reason, quit_reserved))
 }
 
 /// 入力を捕捉つきで入れる。
@@ -507,11 +503,7 @@ fn b2_close_pending_sends_nothing_for_each_cause() {
         talk_id: TalkId(3),
         scope: 0,
     };
-    let completed = TalkDone {
-        talk_id: TalkId(3),
-        reason: TalkEndReason::Interrupted,
-        quit_reserved: false,
-    };
+    let completed = TalkDone::new(TalkId(3), TalkEndReason::Interrupted, false);
     let mut out = None;
     let ev = capture(|| out = Some(after_talk_done(s, Vec::new(), &completed, Some(note))));
     let (s, actions) = out.expect("結果を返す");

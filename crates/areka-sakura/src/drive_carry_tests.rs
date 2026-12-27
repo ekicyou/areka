@@ -112,11 +112,7 @@ fn choice(id: &str) -> PendingChoice {
 }
 
 fn done(reason: TalkEndReason) -> TalkNotice {
-    TalkNotice::Done(TalkDone {
-        talk_id: TalkId(1),
-        reason,
-        quit_reserved: false,
-    })
+    TalkNotice::Done(TalkDone::new(TalkId(1), reason, false))
 }
 
 /// 届いた 1 通が選択待ちの知らせであることを確かめ、候補の ID と待ち時間の指令を返す。

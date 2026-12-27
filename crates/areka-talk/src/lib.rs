@@ -204,5 +204,16 @@ pub struct TalkDone {
     pub quit_reserved: bool,
 }
 
+impl TalkDone {
+    /// 番号・終端理由・終了の予約から完了の知らせを作る。
+    pub fn new(talk_id: TalkId, reason: TalkEndReason, quit_reserved: bool) -> Self {
+        Self {
+            talk_id,
+            reason,
+            quit_reserved,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

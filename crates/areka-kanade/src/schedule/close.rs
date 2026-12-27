@@ -327,11 +327,7 @@ mod tests {
 
         let (s2, actions2) = step(
             s1,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(5),
-                reason: TalkEndReason::Quit,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(5), TalkEndReason::Quit, false)),
             &config(),
         );
         assert!(matches!(
@@ -360,11 +356,7 @@ mod tests {
             let ev = capture(|| {
                 out = Some(step(
                     s1,
-                    Input::TalkDone(TalkDone {
-                        talk_id,
-                        reason,
-                        quit_reserved: false,
-                    }),
+                    Input::TalkDone(TalkDone::new(talk_id, reason, false)),
                     &config(),
                 ));
             });

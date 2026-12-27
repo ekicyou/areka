@@ -106,11 +106,7 @@ fn head_of_wait_queue_starts_only_when_idle() {
         steady(active(3, "OnMouseUp")),
         vec![
             send(SstpAsk::post(nobreak, None, "SEND")),
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(3),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
         ],
     );
     assert_eq!(kind, StartKind::WhenIdle);

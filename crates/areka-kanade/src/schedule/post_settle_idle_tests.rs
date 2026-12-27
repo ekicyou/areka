@@ -124,11 +124,11 @@ fn translated(script: &'static str) -> Feed {
 
 fn done(reason: TalkEndReason) -> Feed {
     Box::new(move |s| {
-        Input::TalkDone(TalkDone {
-            talk_id: current_talk_id(&s.phase).unwrap_or(TalkId(0)),
+        Input::TalkDone(TalkDone::new(
+            current_talk_id(&s.phase).unwrap_or(TalkId(0)),
             reason,
-            quit_reserved: false,
-        })
+            false,
+        ))
     })
 }
 

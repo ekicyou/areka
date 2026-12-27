@@ -430,11 +430,7 @@ fn boot_greeting_talkdone_correlates_without_unknown_error() {
     let events = capture(|| {
         let (next, actions) = step(
             s,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(1),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(1), TalkEndReason::Ended, false)),
             &cfg,
         );
         phase_is_none = matches!(next.phase, Phase::Steady { talk: None });
@@ -481,11 +477,7 @@ fn assert_boot_version_talkdone_accepted(
     let events = capture(|| {
         out = Some(step(
             s,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(1),
-                reason,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(1), reason, false)),
             cfg,
         ));
     });
