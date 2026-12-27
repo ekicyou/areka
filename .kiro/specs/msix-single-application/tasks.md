@@ -191,3 +191,4 @@
 - 1.3: 共有の試験（`fake_server.rs`）は `httparse` も使う。2.2 で `areka` の試験だけの依存に、`tokio`・`serde_json` のほか `httparse`（`Cargo.lock` に在る版）を足す。tokio の機能は `rt`・`net`・`time`・`io-util`・`sync` を自分で名指しする。
 - full suite: left to /kiro-complete
 - 4.2: `tools/msix.selftest.ps1` は表だけの部品で、単独で起こすと何も確かめずに終了コード 0 になる。入口は `tools/package.ps1 -SelfTest`（約 30 秒・ビルドなし・机なし）。`package.ps1` は、MSIX に入れない物を書いた先頭の説明 1 行だけを直した。
+- 5.1: タスク マネージャーの語（「詳細」「列の選択」「コマンド ライン」「タスクの終了」）は `Taskmgr.exe.mui` の文字列で確かめた。実物の窓では 6.1 の机を取ったときに見て、5.1 に印を付ける。
