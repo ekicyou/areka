@@ -30,10 +30,10 @@ mod fake_server;
 const EXIT_WAIT: Duration = Duration::from_secs(20);
 
 /// 終わった exe の終了コードと、標準出力・標準エラーの全部。
-struct Finished {
-    code: Option<i32>,
-    stdout: String,
-    stderr: String,
+pub(super) struct Finished {
+    pub(super) code: Option<i32>,
+    pub(super) stdout: String,
+    pub(super) stderr: String,
     /// 標準入力を閉じてから exe が終わるまで。
     waited: Duration,
 }
@@ -64,7 +64,7 @@ fn command(port: u16, profile_dir: &Path) -> Command {
 /// [`run_bridge`] の本体。`read_stdout` が偽なら、標準出力の管を開いたまま 1 バイトも読まない
 /// （標準入力だけ閉じて読まない相手。`Finished::stdout` は空）。`before_close` は書き終えた後、
 /// 標準入力を閉じる前に流すスレッドで呼ぶ（閉じる前に待つことがないなら何もしない `|| ()`）。
-fn run(
+pub(super) fn run(
     mut command: Command,
     input: &str,
     read_stdout: bool,
@@ -223,7 +223,7 @@ fn request(id: impl Into<Value>, method: &str, params: Value) -> String {
 }
 
 /// 最初の問い合わせの 1 行（版 `2025-06-18`）。
-fn initialize(id: impl Into<Value>) -> String {
+pub(super) fn initialize(id: impl Into<Value>) -> String {
     let params = json!({
         "protocolVersion": "2025-06-18",
         "capabilities": {},
@@ -250,7 +250,7 @@ fn called() -> Reply {
 
 /// 標準出力を応答の行に分ける。応答の行（LF で終わる、`id` と結果かエラーを持つ JSON-RPC の
 /// 1 行）のほかに 1 バイトでもあれば panic（記録・空の行・BOM・CR が無い）。
-fn answer_lines(done: &Finished) -> Vec<Value> {
+pub(super) fn answer_lines(done: &Finished) -> Vec<Value> {
     let Finished { stdout, stderr, .. } = done;
     let lines = stdout
         .strip_suffix('\n')

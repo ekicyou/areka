@@ -37,7 +37,7 @@
 ### Allowed Dependencies
 - 新しく足す向きは `areka` → `areka-mcp-bridge` の 1 本。`areka-mcp-bridge` → `areka-mcp`・`areka-user-data` は今のまま。逆向き（`areka-mcp-bridge` → `areka`）は作らない。
 - `areka` の本番のコードは tokio を直に引かず、公開の関数に tokio の型を出さない。
-- `areka` の `[dev-dependencies]` に、共有する試験のための `tokio` と `serde_json` を足す。どちらも `Cargo.lock` に在る版を使う。
+- `areka` の `[dev-dependencies]` に、共有する試験のための `tokio`・`serde_json`・`httparse`（偽の areka が使う）を足す。どれも `Cargo.lock` に在る版を使う。
 
 ### Revalidation Triggers
 - `--mcp-bridge` の名前・別名 `areka.exe`・アプリケーションの `Id="areka"` を変えるとき。公開の後は、登録済みの設定が切れる。
@@ -106,7 +106,7 @@ graph TD
 | `crates/areka-mcp-bridge/src/lib.rs` | `pub mod exe;` | 内 |
 | `crates/areka-mcp-bridge/Cargo.toml` | tokio の注釈の「main が回す」を合わせる。依存は変えない | 内 |
 | `crates/areka-mcp-bridge/tests/exe_test.rs` | exe のパスを渡して `exe_cases.rs` を読むだけにする | 内 |
-| `crates/areka/Cargo.toml`・`Cargo.lock` | `areka-mcp-bridge` と、試験の `tokio`・`serde_json`。28 行の注釈の「rmcp・tokio・hyper は areka-mcp 側に閉じる」を合わせる | 内 |
+| `crates/areka/Cargo.toml`・`Cargo.lock` | `areka-mcp-bridge` と、試験の `tokio`・`serde_json`・`httparse`。28 行の注釈の「rmcp・tokio・hyper は areka-mcp 側に閉じる」を合わせる | 内 |
 | `crates/areka/src/main.rs` | 先頭の分かれ道と、先頭の説明の起動の並び（7 行） | 内 |
 | `crates/areka/src/cli/mod.rs` | `pub(crate) mod bridge;` | 内 |
 | `crates/areka/src/cli/listen.rs`・`listen_tests.rs` | MSIX 版の別名を `areka.exe` にする | 内 |

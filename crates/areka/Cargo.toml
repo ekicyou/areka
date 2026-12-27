@@ -93,3 +93,7 @@ areka-input = { path = "../areka-input", features = ["test-support"] }
 areka-session = { path = "../areka-session", features = ["test-support"] }
 # オフラインの書き出しの検体の PNG を書き、書き出した PNG を RGBA で読む。
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# `areka.exe --mcp-bridge` の通しのテストが areka-mcp-bridge と共有する、偽の受け口と応答の読み取り（tests/mcp_bridge_exe_test.rs）。
+httparse = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
