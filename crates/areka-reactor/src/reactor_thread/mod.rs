@@ -9,6 +9,7 @@ mod metrics;
 mod notify_icon;
 mod pointed;
 mod receiver;
+mod routed_handler;
 mod tray;
 mod tray_picture;
 mod window;

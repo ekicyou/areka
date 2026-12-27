@@ -6,54 +6,229 @@ const ITEM: u32 = 0;
 const OTHER: u32 = 1;
 const HEADING: u32 = 2;
 
-fn on(row: u32) -> PointedState {
+const HERE: Cursor = Some((100, 200));
+const THERE: Cursor = Some((101, 200));
+const KEY: Signal = Signal::GotFocus(FocusState::Keyboard);
+
+fn row_of(state: &PointedState) -> Option<u32> {
+    state.current().map(|(row, _)| row)
+}
+
+/// カーソルが `HERE` で `ITEM` に乗った状態。
+fn pointed_at() -> PointedState {
     let mut state = PointedState::default();
-    assert!(state.arrive(row));
+    assert!(state.apply(Signal::PointerEntered, ITEM, HERE).changed);
+    state
+}
+
+/// カーソルが `HERE` に在るまま、キーで `ITEM` を選んだ状態。
+fn chosen_by_key() -> PointedState {
+    let mut state = PointedState::default();
+    assert!(state.apply(KEY, ITEM, HERE).changed);
     state
 }
 
 #[test]
 fn moving_ends_on_the_new_row_whichever_event_comes_first() {
-    let mut leave_first = on(ITEM);
-    assert!(leave_first.leave(ITEM));
-    assert_eq!(leave_first.0, None);
-    assert!(leave_first.arrive(OTHER));
-    assert_eq!(leave_first.0, Some(OTHER));
+    let mut leave_first = pointed_at();
+    assert!(
+        leave_first
+            .apply(Signal::PointerExited, ITEM, THERE)
+            .changed
+    );
+    assert_eq!(leave_first.current(), None);
+    assert!(
+        leave_first
+            .apply(Signal::PointerEntered, OTHER, THERE)
+            .changed
+    );
+    assert_eq!(row_of(&leave_first), Some(OTHER));
 
-    let mut arrive_first = on(ITEM);
-    assert!(arrive_first.arrive(OTHER));
-    assert!(!arrive_first.leave(ITEM));
-    assert_eq!(arrive_first.0, Some(OTHER));
+    let mut arrive_first = pointed_at();
+    assert!(
+        arrive_first
+            .apply(Signal::PointerEntered, OTHER, THERE)
+            .changed
+    );
+    assert!(
+        !arrive_first
+            .apply(Signal::PointerExited, ITEM, THERE)
+            .changed
+    );
+    assert_eq!(row_of(&arrive_first), Some(OTHER));
 }
 
 #[test]
 fn the_later_of_cursor_and_keyboard_wins() {
-    let mut state = on(ITEM);
-    assert!(state.arrive(OTHER), "the keyboard moves on");
-    assert!(!state.leave(ITEM), "the cursor leaves its older row");
-    assert!(state.arrive(ITEM), "the cursor comes back");
-    assert!(!state.leave(OTHER), "the keyboard selection goes away");
-    assert_eq!(state.0, Some(ITEM));
-}
-
-#[test]
-fn the_same_row_again_is_no_change() {
-    let mut state = on(ITEM);
-    assert!(!state.arrive(ITEM));
-    assert!(state.leave(ITEM));
-    assert!(!state.leave(ITEM));
-    assert_eq!(state.0, None);
+    let mut state = pointed_at();
+    assert!(state.apply(KEY, OTHER, HERE).changed);
+    assert_eq!(state.current(), Some((OTHER, Setter::Key)));
+    assert!(!state.apply(Signal::PointerExited, ITEM, THERE).changed);
+    assert!(state.apply(Signal::PointerEntered, HEADING, THERE).changed);
+    assert!(!state.apply(Signal::LostFocus, OTHER, THERE).changed);
+    assert_eq!(state.current(), Some((HEADING, Setter::Pointer)));
 }
 
 #[test]
 fn a_heading_takes_over_from_an_item_like_any_other_row() {
-    let mut state = on(ITEM);
-    assert!(state.arrive(HEADING));
-    assert!(!state.leave(ITEM));
-    assert_eq!(state.0, Some(HEADING));
-    assert!(state.arrive(ITEM));
-    assert!(!state.leave(HEADING));
-    assert_eq!(state.0, Some(ITEM));
+    let mut state = pointed_at();
+    assert!(state.apply(Signal::PointerEntered, HEADING, THERE).changed);
+    assert!(!state.apply(Signal::PointerExited, ITEM, THERE).changed);
+    assert_eq!(row_of(&state), Some(HEADING));
+}
+
+#[test]
+fn a_focus_moved_by_anything_but_a_key_changes_nothing() {
+    for focus in [
+        FocusState::Pointer,
+        FocusState::Programmatic,
+        FocusState::Unfocused,
+    ] {
+        let mut state = pointed_at();
+        let applied = state.apply(Signal::GotFocus(focus), HEADING, HERE);
+        assert!(!applied.changed && !applied.tell && applied.record);
+        assert_eq!(state.current(), Some((ITEM, Setter::Pointer)));
+
+        let mut nothing = PointedState::default();
+        assert!(!nothing.apply(Signal::GotFocus(focus), OTHER, HERE).changed);
+        assert_eq!(nothing.current(), None);
+    }
+}
+
+#[test]
+fn losing_the_focus_leaves_the_row() {
+    let mut state = chosen_by_key();
+    assert!(state.apply(Signal::LostFocus, ITEM, HERE).changed);
+    assert_eq!(state.current(), None);
+    assert!(state.apply(KEY, OTHER, HERE).changed);
+}
+
+#[test]
+fn rows_scrolled_under_a_resting_pointer_do_not_replace_the_row_chosen_by_key() {
+    let mut state = chosen_by_key();
+    for signal in [
+        Signal::PointerEntered,
+        Signal::PointerMoved,
+        Signal::PointerExited,
+    ] {
+        for row in [ITEM, OTHER] {
+            assert!(!state.apply(signal, row, HERE).changed, "{signal:?} {row}");
+            assert_eq!(state.current(), Some((ITEM, Setter::Key)));
+        }
+    }
+}
+
+#[test]
+fn the_pointer_counts_again_once_the_hand_moves_it() {
+    let mut entered = chosen_by_key();
+    assert!(entered.apply(Signal::PointerEntered, OTHER, THERE).changed);
+    assert_eq!(entered.current(), Some((OTHER, Setter::Pointer)));
+    assert!(
+        entered.apply(Signal::PointerExited, OTHER, HERE).changed,
+        "back at the old position the pointer still counts"
+    );
+
+    let mut moved = chosen_by_key();
+    assert!(!moved.apply(Signal::PointerEntered, OTHER, HERE).changed);
+    assert!(moved.apply(Signal::PointerMoved, OTHER, THERE).changed);
+    assert_eq!(moved.current(), Some((OTHER, Setter::Pointer)));
+
+    let mut exited = chosen_by_key();
+    assert!(exited.apply(Signal::PointerExited, ITEM, THERE).changed);
+    assert_eq!(exited.current(), None);
+}
+
+#[test]
+fn the_next_key_holds_the_pointer_at_its_new_position() {
+    let mut state = chosen_by_key();
+    assert!(state.apply(Signal::PointerMoved, OTHER, THERE).changed);
+    assert!(state.apply(KEY, ITEM, THERE).changed);
+    assert!(!state.apply(Signal::PointerEntered, OTHER, THERE).changed);
+    assert!(state.apply(Signal::PointerEntered, OTHER, HERE).changed);
+}
+
+#[test]
+fn an_unreadable_cursor_does_not_silence_the_pointer() {
+    let mut state = PointedState::default();
+    state.apply(KEY, ITEM, None);
+    assert!(state.apply(Signal::PointerEntered, OTHER, None).changed);
+
+    let mut state = chosen_by_key();
+    assert!(state.apply(Signal::PointerEntered, OTHER, None).changed);
+}
+
+#[test]
+fn the_same_row_keeps_the_later_of_pointer_and_key_as_its_setter() {
+    let mut state = pointed_at();
+    assert_eq!(state.leavable(), Some(ITEM));
+
+    assert!(!state.apply(KEY, ITEM, HERE).changed);
+    assert_eq!(state.current(), Some((ITEM, Setter::Key)));
+    assert_eq!(state.leavable(), None);
+
+    let applied = state.apply(Signal::PointerMoved, ITEM, THERE);
+    assert!(!applied.changed && !applied.tell && applied.record);
+    assert_eq!(state.leavable(), Some(ITEM));
+}
+
+#[test]
+fn leaving_the_menu_ends_the_row_and_a_move_on_it_brings_it_back() {
+    let mut state = pointed_at();
+    assert!(state.apply(Signal::PointerOutside, ITEM, THERE).changed);
+    assert_eq!((state.current(), state.leavable()), (None, None));
+    assert!(state.apply(Signal::PointerMoved, ITEM, HERE).changed);
+    assert_eq!(row_of(&state), Some(ITEM));
+}
+
+#[test]
+fn repeated_moves_on_the_same_row_are_neither_told_nor_recorded() {
+    let mut state = pointed_at();
+    assert_eq!(
+        state.apply(Signal::PointerMoved, ITEM, THERE),
+        Applied {
+            changed: false,
+            tell: false,
+            record: false
+        }
+    );
+}
+
+#[test]
+fn only_the_current_row_is_told_again_when_it_moves() {
+    for mut state in [pointed_at(), chosen_by_key()] {
+        let before = state.current();
+        let applied = state.apply(Signal::ViewportChanged, ITEM, HERE);
+        assert!(!applied.changed && applied.tell && applied.record);
+        let applied = state.apply(Signal::ViewportChanged, OTHER, HERE);
+        assert!(!applied.changed && !applied.tell && !applied.record);
+        assert_eq!(state.current(), before);
+    }
+}
+
+#[test]
+fn a_point_is_outside_only_when_no_stage_holds_it() {
+    let stages = [rect(-10, 0, 10, 20), rect(10, 5, 30, 40)];
+    for inside in [(-10, 0), (9, 19), (10, 5), (29, 39)] {
+        assert!(!is_outside(inside, &stages), "{inside:?}");
+    }
+    for outside in [(-11, 0), (30, 10), (0, 20), (15, 4)] {
+        assert!(is_outside(outside, &stages), "{outside:?}");
+    }
+    assert!(is_outside((0, 0), &[]));
+}
+
+#[test]
+fn the_record_names_what_moved_the_focus() {
+    let named = [
+        (FocusState::Unfocused, "Unfocused"),
+        (FocusState::Pointer, "Pointer"),
+        (FocusState::Keyboard, "Keyboard"),
+        (FocusState::Programmatic, "Programmatic"),
+    ];
+    for (state, name) in named {
+        assert_eq!(Signal::GotFocus(state).focus_state(), Some(name));
+    }
+    assert_eq!(Signal::LostFocus.focus_state(), None);
 }
 
 fn rect(left: i32, top: i32, right: i32, bottom: i32) -> ScreenRect {
@@ -89,30 +264,23 @@ fn neighbouring_rows_share_their_edge_at_a_fractional_scale() {
 }
 
 #[test]
-fn only_an_item_that_was_reached_is_told_with_its_rectangles() {
-    let id = Some(ItemId(7));
+fn only_an_item_is_told_with_its_rectangles() {
     let row = rect(1, 2, 3, 4);
     let stages = vec![rect(0, 0, 9, 9)];
-    let tell = |signal, id| told(signal, id, || Ok(row), || stages.clone());
+    let tell = |id| told(id, || Ok(row), || stages.clone());
     let expected = PointedRow {
         id: ItemId(7),
         row,
         stages: stages.clone(),
     };
-    for arrival in [Signal::PointerEntered, Signal::GotFocus] {
-        assert_eq!(tell(arrival, id), Some(expected.clone()));
-        assert_eq!(tell(arrival, None), None, "a heading");
-    }
-    for departure in [Signal::PointerExited, Signal::LostFocus] {
-        assert_eq!(tell(departure, id), None);
-    }
+    assert_eq!(tell(Some(ItemId(7))), Some(expected));
+    assert_eq!(tell(None), None);
 }
 
 #[test]
 fn an_unreadable_row_is_warned_about_and_told_as_nothing() {
     let (pointed, events) = capture(|| {
         told(
-            Signal::PointerEntered,
             Some(ItemId(7)),
             || Err("TransformToVisual: gone".to_string()),
             Vec::new,

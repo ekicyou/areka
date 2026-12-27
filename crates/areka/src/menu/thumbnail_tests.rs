@@ -117,19 +117,46 @@ fn one_window_follows_the_pointed_row_and_goes_when_none_is_pointed() {
 }
 
 #[test]
-fn a_moved_row_is_recorded_and_keeps_its_window() {
+fn a_moved_row_takes_its_window_along() {
     with_com_initialized(|| {
         let (mut world, fake) = world_with(FoundationState::Usable);
         world.insert_resource(WicCore::new().unwrap());
         open_menu(&mut world);
         fake.borrow_mut().pointed = row(1, 50);
-        let first = tick(&mut world);
+        let first = tick(&mut world)[0];
 
         fake.borrow_mut().pointed = row(1, 60);
-        let (moved, events) = capture(|| tick(&mut world));
+        let moved = tick(&mut world);
 
-        assert_eq!(moved, first);
-        assert_eq!(events_named(&events, "menu_thumbnail_pointed").len(), 1);
+        assert_eq!(moved, [(first.0, Point { x: 400, y: 60 }, first.2)]);
+    });
+}
+
+#[test]
+fn a_row_outside_every_stage_has_no_window_until_it_comes_back() {
+    with_com_initialized(|| {
+        let (mut world, fake) = world_with(FoundationState::Usable);
+        world.insert_resource(WicCore::new().unwrap());
+        open_menu(&mut world);
+
+        fake.borrow_mut().pointed = row(1, 600);
+        let (hidden, events) = capture(|| tick(&mut world));
+        assert_eq!(hidden, []);
+        assert!(!events.iter().any(|e| e.level == tracing::Level::WARN));
+
+        fake.borrow_mut().pointed = row(1, 50);
+        let shown = tick(&mut world);
+        assert_eq!(shown.len(), 1);
+
+        fake.borrow_mut().pointed = row(1, -100);
+        let (hidden, events) = capture(|| tick(&mut world));
+        assert_eq!(hidden, []);
+        assert!(!events.iter().any(|e| e.level == tracing::Level::WARN));
+
+        fake.borrow_mut().pointed = row(1, 70);
+        let back = tick(&mut world);
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].1, Point { x: 400, y: 70 });
     });
 }
 

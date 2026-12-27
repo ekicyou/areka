@@ -138,7 +138,9 @@ crates/
 │       └── window_tests.rs          # 束の中身の試験と、窓を出す gui_ の試験（#[ignore]）
 ├── areka-reactor/src/reactor_thread/
 │   ├── pointed.rs                   # 指している行の決め方（純粋）と、行の矩形の計算
-│   └── pointed_tests.rs
+│   ├── pointed_tests.rs
+│   ├── routed_handler.rs            # 処理済みのイベントでも呼ばれるカーソルの受け手の登録
+│   └── routed_handler_tests.rs
 ├── areka-emo-atlas/src/
 │   ├── picture.rs                   # 絵 1 枚を読む公開の関数
 │   └── picture_tests.rs
@@ -204,14 +206,30 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> None
-    None --> A: enter or focus A
-    A --> B: enter or focus B
+    None --> A: enter move or key on A
+    A --> B: enter move or key on B
     A --> None: leave or blur A
     B --> B: leave or blur A
     B --> None: leave or blur B
 ```
 
-乗った・選択が来たは、その行を今の行にする。離れた・選択が去ったは、その行が今の行のときだけ「無し」にする。行 A から B へ移るときに、A の「離れた」と B の「乗った」のどちらが先に来ても、結果は B になる。
+カーソルが来た・キーで選ばれたは、その行を今の行にする。離れた・選択が去ったは、その行が今の行のときだけ「無し」にする。行 A から B へ移るときに、A の「離れた」と B の「来た」のどちらが先に来ても、結果は B になる。
+
+今の行と一緒に、それを決めた物（カーソルかキー）を持つ。行が同じでも、決めた物は後から来た方に置き換える。
+
+| 合図 | 数える条件 | すること |
+|---|---|---|
+| `PointerEntered`・`PointerMoved` | カーソルの位置が、最後に数えたキーの時と違う | 今の行にする。決めた物はカーソル |
+| `GotFocus` | 行の `FocusState` が `Keyboard` | 今の行にする。決めた物はキー。その時のカーソルの位置を覚える |
+| `PointerExited` | `PointerEntered` と同じ | 今の行なら「無し」にする |
+| `LostFocus` | いつも | 今の行なら「無し」にする |
+| カーソルがメニューの外に在る（`PointerOutside`） | 今の行をカーソルが決めている | 「無し」にする |
+| `EffectiveViewportChanged` | 今の行の物 | 行は変えず、矩形を読み直して同じ行をもう一度知らせる |
+
+- **`FocusState` を見る理由**: WinUI3 は、カーソルを見出しに止めて子の段が開いたときと、タイマーで段が閉じたときにも、選択の印を動かして `GotFocus` を出す。カーソルが乗っただけでは出さない。キーを続けて速く押すと、通り過ぎた行の `GotFocus` が、選択が次の行へ移った後に届き、`FocusState` は `Unfocused` になる。その行は数えない。選択が止まった行は、届いた時にも選択を持っているので必ず数える。
+- **カーソルの位置を比べる理由**: キーで一覧がスクロールすると、止まっているカーソルの下へ来た行に `PointerEntered` が来る。手がカーソルを動かすまで、キーで選んだ行を保つ。位置を読めないときは数える。
+- **`PointerMoved` も数える理由**: `PointerEntered` は行の外から入ったときにしか来ない。キーの後に同じ行の中で手を動かしたときと、外へ出たことにした後で同じ行へ戻ったときは、`PointerMoved` で決まる。
+- **外に在るかを見に行く理由**: カーソルが 1 回でメニューの外へ飛び出すと、WinUI3 が `PointerExited` を出さないことがある。今の行をカーソルが決めている間だけ、100 ms ごとに `GetCursorPos` を読み、開いている段のどれにも入っていなければ「無し」にする。キーが決めた行では、カーソルが外に在っても絵を出し続けるので見ない。
 
 ## Requirements Traceability
 
@@ -372,7 +390,7 @@ World の資源 `ThumbnailDesk` が、今の行の鍵と `PointedRow`、世代�
 
 **`follow`（毎刻み）**:
 
-1. 開いているメニューから、通し番号・指している行・探すフォルダを読む。`OpenMenu` が無ければ（閉じた・Win32 のメニュー）行は無しとする。
+1. 開いているメニューから、通し番号・指している行・探すフォルダを読む。`OpenMenu` が無ければ（閉じた・Win32 のメニュー）行は無しとする。行が同じで矩形だけ違えば、`place` を引き直して窓を動かす。どの段にも入らない矩形（一覧がスクロールして見えなくなった行）なら、窓を消して警告にしない。窓がまだ無く、絵が在れば作る。
 2. `step` が `Clear` か `Load` なら、窓を消し、絵を捨て、世代を進める。`Load` なら `start_if_idle` を呼ぶ。これは `loading` が偽のときだけ、今の行のフォルダと世代で `load::start` を呼び、仕事を始められたときだけ `loading` を真にする。
 3. メニューの通し番号が替わったら、警告の控えを空にする。
 4. 出ている窓に `WindowCreationFailed` が付いていたら、`warn!` を残して窓を消し、絵を捨てる。
@@ -384,7 +402,7 @@ World の資源 `ThumbnailDesk` が、今の行の鍵と `PointedRow`、世代�
 1. 警告を、控えに無い物だけ `warn!` で残す。行が替わった後に届いた警告も残す。
 2. 世代が今と違えば、絵を捨て、今の行に探すフォルダが在れば `start_if_idle` を呼んで終わる。`follow` に任せないのは、次の刻みがいつ来るか決まっていないためである。
 3. `Film::new` が `None` でコマが 2 枚以上なら、待ち時間の合計が 0 という警告を残し、1 枚目だけにする。
-4. `Monitor` を引いて `place` を呼び、`Some` なら窓を作る。画面か自分の段が見つからないときは、1 と同じ控えを通して `warn!` を残す。置ける幅が無いときは要件どおりの動作なので、`debug!` に留める。
+4. `Monitor` を引いて `place` を呼び、`Some` なら窓を作る。画面が見つからないときは、1 と同じ控えを通して `warn!` を残す。自分の段が無いとき（スクロールで見えなくなった行）と、置ける幅が無いときは要件どおりの動作なので、`debug!` に留める。
 
 ### areka-reactor
 
@@ -400,17 +418,23 @@ Event::PartPointed { ticket: Ticket, pointed: Option<PointedRow> }
 // foundation.rs
 impl PendingOutcome { pub fn pointed(&self) -> Option<PointedRow>; }
 // reactor_thread/pointed.rs
-struct PointedState(Option<u32>);
-impl PointedState { fn arrive(&mut self, row: u32) -> bool; fn leave(&mut self, row: u32) -> bool; }
+enum Setter { Pointer, Key }
+struct PointedState { current: Option<(u32, Setter)>, key_cursor: Option<(i32, i32)> }
+/// `changed` は今の行が変わったか、`tell` は知らせるか、`record` は記録に残すか。
+struct Applied { changed: bool, tell: bool, record: bool }
+impl PointedState { fn apply(&mut self, signal: Signal, row: u32, cursor: Option<(i32, i32)>) -> Applied; }
 ```
 
-- `append_entries` は、項目と見出しの行の全部に通し番号を振り、`PointerEntered`・`GotFocus`・`PointerExited`・`LostFocus` を登録する。取り消しの物は、今の `Shown._revokers` に入れる。登録に失敗したら `warn!` を残し、メニューはそのまま出す。
+- `append_entries` は、項目と見出しの行の全部に通し番号を振り、`PointerEntered`・`PointerMoved`・`PointerExited`・`GotFocus`・`LostFocus`・`EffectiveViewportChanged` を登録する。登録した物は `Registrations` にまとめて `Shown` に入れ、メニューと一緒に取り消す。登録に失敗したら `warn!` を残し、メニューはそのまま出す。
+- カーソルの 3 つは、処理済みでも呼ばれる `AddHandler`（`handledEventsToo` = true）で登録する。見出しの行が `PointerEntered` を処理済みにするためである。`AddHandler` は、受け手を `IReference<PointerEventHandler>` の箱で受け取る。windows-core が総称の型から作る IID は WinUI3 の物と違うので、正しい IID の箱を `routed_handler.rs` に置く。取り消しは、同じ箱を `RemoveHandler` に渡す。
+- 外に在るかを見る時計は、土台の窓の `SetTimer`（100 ms）で動かし、`Shown` が持つ。今の行が無くなる・キーが決めた行になる・メニューが閉じる・次のメニューに替わるときに止める。
+- 記録は `menu_pointed_signal` に残す。並びは `row`・`item`・`signal`・`changed`・`focus_state`（`GotFocus` のときだけ）・`current`・`by_key`・`cursor` とする。数えなかった `GotFocus` も残す。`PointerMoved` は今の行か決めた物が変わったときだけ、`EffectiveViewportChanged` は今の行の物だけ残す。
 - `PointedState` は、メニューを組み立てるたびに新しく作り、`Shown` と一緒に捨てる。行の通し番号はメニューごとに 0 から始まるので、前のメニューの値を残すと最初の知らせが消えるためである。
-- `PointedState` が変わったときだけ知らせる。見出しを指したときは `None` を知らせる。選べない項目は WinUI3 がこれらのイベントを出さないので、前の行の「離れた」で `None` になる。
-- 行の矩形は、`TransformToVisual(null)` で得た左上と `ActualWidth`・`ActualHeight` に `XamlRoot.RasterizationScale` を掛け、土台の窓の `ClientToScreen` を足して作る。段の矩形は `thread_popups` の戻りを使う。どちらも、知らせるときに 1 回だけ読む。読めなければ `warn!` を残して `None` を知らせる。
+- 今の行が変わったときと、今の行の矩形か段の矩形が変わったときだけ知らせる。見出しを指したときは `None` を知らせる。選べない項目は WinUI3 がこれらのイベントを出さないので、前の行の「離れた」で `None` になる。
+- 行の矩形は、`TransformToVisual(null)` で得た左上と `ActualWidth`・`ActualHeight` に `XamlRoot.RasterizationScale` を掛け、土台の窓の `ClientToScreen` を足して作る。段の矩形は `thread_popups` の戻りを使う。どちらも、知らせるたびに 1 回読む。読めなければ `warn!` を残して `None` を知らせる。
 - `pump` は `PartOpened` と同じ道で受け口の `pointed` を上書きする。メニューが閉じて受け口が無くなった後の知らせは捨てられる。
 - `ledger.rs` の `on_event` は、この知らせを `PartOpened` と同じに素通しする。
-- `tool-bindings/src/areka-reactor.txt` に足す名前: `IUIElement::{add_PointerEntered, add_PointerExited, add_GotFocus, add_LostFocus, TransformToVisual}`、`IFrameworkElement::{get_ActualWidth, get_ActualHeight}`（`IUIElement::ActualSize` は `windows_numerics` の型を返し、依存を足さないと使えない）、`IGeneralTransform::TransformPoint`、`IXamlRoot::get_RasterizationScale`、`ClientToScreen`。
+- `tool-bindings/src/areka-reactor.txt` に足す名前: `IUIElement::{add_GotFocus, add_LostFocus, get_FocusState, AddHandler, RemoveHandler, TransformToVisual}`、`UIElement::{get_PointerEnteredEvent, get_PointerExitedEvent, get_PointerMovedEvent}`、`PointerEventHandler`、`FocusState`、`GetCursorPos`、`IFrameworkElement::{get_ActualWidth, get_ActualHeight, add_EffectiveViewportChanged}`（`IUIElement::ActualSize` は `windows_numerics` の型を返し、依存を足さないと使えない）、`IGeneralTransform::TransformPoint`、`IXamlRoot::get_RasterizationScale`、`ClientToScreen`。
 
 ### areka-emo-atlas
 
@@ -461,7 +485,9 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 | フォルダを読めない | 候補なしとして進む | `warn!`（フォルダ・理由） |
 | 絵を読めない・画素から絵の資源を作れない | 出さない。ほかの候補を試さない | `warn!`（ファイル・理由）を 1 回のメニューで 1 回 |
 | 途中のコマを読めない・上限を超える・待ち時間の合計が 0 | 1 枚目だけを出す | 同上（上限は、どれを超えたか） |
-| `WicCore`・`WintfTaskPool`・画面・自分の段が無い | 出さない | `warn!`（理由） |
+| `WicCore`・`WintfTaskPool`・画面が無い | 出さない | `warn!`（理由） |
+| 自分の段が無い（一覧のスクロールで行が見えない） | 出さない。見えたら出す | `debug!` |
+| 外に在るかを見る時計を始められない | 飛び出したときに絵が残る。ほかは使える | `areka-reactor` の `warn!` |
 | 読む仕事が異常終了した | 出さない。次の行は読める | `warn!`（理由） |
 | 窓を作れない・素通しにできない | 出さない | wintf の `error!` と、`follow` の `warn!` |
 | 行の矩形を読めない・イベントを登録できない | 出さない。メニューは使える | `areka-reactor` の `warn!` |
@@ -478,7 +504,8 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 ### Unit Tests
 
 - `thumbnail_files`: 拡張子の順、番号付きの名前、大小の混ざった名前、`thumbnail_a.png` を候補にしないこと、最上位に在れば `ghost/master/` を見ないこと。
-- `PointedState`: 「離れた」と「乗った」の順の入れ替え、カーソルとキーボードの食い違い、見出し。
+- `PointedState`: 「離れた」と「来た」の順の入れ替え、カーソルとキーボードの食い違い、見出し、`Keyboard` でない `GotFocus`、同じ行で決めた物が替わること、キーの後にカーソルが止まっている間のカーソルの合図、手が動いた後の合図、カーソルの位置を読めないとき、外へ出た後に同じ行へ戻ること、同じ行の中の動きを知らせず記録もしないこと、今の行の位置だけを知らせ直すこと。
+- `RoutedHandler` の箱: 正しい IID で答え、渡した受け手を返すこと。
 - `step`: 同じ行・別の行・対象外・メニューの替わり（同じ項目の番号）。
 - `place`: 右・左・上下の寄せ・高さでの縮め・幅での縮め・同じ幅なら右・置けない・子の段が左へ開いた並び・縦に重ならない段を障害にしないこと・拡大率 100% と 150%・原点が負の画面。
 - `Film`: 境目の時刻、遅れて数コマ進む、決まった回数の終わり、終わりなし、待ち時間 0 のコマ、合計 0。
@@ -487,7 +514,7 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 
 ### Integration Tests
 
-- `FakeFoundation` に指している行を置き、窓なしの World で `follow` と `arrive` を回す。行を変える・閉じる・遅れて届く・読めない・同じ警告が 1 回だけ、の実体の数と記録を見る。読んでいる途中に行を 3 つ続けて変え、走る仕事が 1 つだけで、終わりが届いた後に最後の行だけを読むこと、仕事が異常終了しても次の行を読めることも見る。受け取りと `follow` の順を入れ替えても、同じ刻みで前の絵の実体が残らないことを確かめる。
+- `FakeFoundation` に指している行を置き、窓なしの World で `follow` と `arrive` を回す。行を変える・閉じる・遅れて届く・読めない・同じ警告が 1 回だけ、の実体の数と記録を見る。行の矩形だけが変わったときに同じ窓が動くこと、どの段にも入らない行の窓が警告なしで消え、戻ると出ることも見る。読んでいる途中に行を 3 つ続けて変え、走る仕事が 1 つだけで、終わりが届いた後に最後の行だけを読むこと、仕事が異常終了しても次の行を読めることも見る。受け取りと `follow` の順を入れ替えても、同じ刻みで前の絵の実体が残らないことを確かめる。
 - 4 つの一覧の行が正しいフォルダを持ち、選べない行が表に入らないこと。`FakeFoundation` で Win32 の道へ逃げたとき、サムネイルの実体が 0 であること。
 
 ### GUI Tests（`gui_`＋`#[ignore]`）
@@ -507,21 +534,21 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 |---|---|
 | 窓を作る・壊す・大きさの違う窓に替えると、メニューが閉じるか。前面の窓と入力先が変わるか | 窓を壊すと閉じるなら、`WindowHidden` で隠して使い回す形に変え、`ThumbnailWindow` だけを直す。作る・見せるだけで閉じるなら、この設計は成り立たないので、`research.md` の案の比べに戻って開発者に聞く |
 | `ShowWindow` の前に素通しの指定を当てた窓で、絵が見え、クリックが後ろへ届くか | 絵が見えないなら、`AlwaysClickThrough` の当てる所を、隠して作った後・見せる前に移す |
-| `PointerEntered`・`PointerExited`・`GotFocus`・`LostFocus` の順。カーソルを外へ出した後に、カーソルによる `GotFocus` が遅れて来るか | 遅れて来るなら、`FocusState` が `Keyboard` の `GotFocus` だけを数える。変えるのは登録の所だけで、`PointedState` は変えない |
+| `PointerEntered`・`PointerExited`・`GotFocus`・`LostFocus` の順。カーソルを外へ出した後に、カーソルによる `GotFocus` が遅れて来るか | カーソルが乗っただけでは `GotFocus` は来ないが、段がタイマーで閉じると約 0.4 秒後に来る。`FocusState` が `Keyboard` の `GotFocus` だけを数える。`PointedState` には、今の行を決めた物と、キーの時のカーソルの位置を持たせる |
 | 行が 4 つのイベントのどれかを処理済みにして、登録した関数が呼ばれないことが無いか | 呼ばれないなら、処理済みでも呼ばれる `AddHandler` で登録する |
 | 選べない行・見出し・子の段を開いたときのイベント。子の行の `GotFocus`・`LostFocus` が、親の見出しの関数にも届くか | 選べない行がイベントを出すなら、選べない項目も見出しと同じに `None` を知らせる。親にも届くなら、イベントの `OriginalSource` が自分の行のときだけ数える |
 | 行の座標が、子の段の行と、拡大率 100% でない画面でも正しいか | ずれるなら、行の座標を段の窓ごとの原点から計算する。変えるのは `pointed.rs` の矩形の計算だけ |
-| 画面に入りきらない長い一覧で、キーボードの選択が画面の外の行へ動いたとき、行の矩形を読んだ後に一覧がスクロールするか | スクロールするなら、スクロールが終わったときに同じ行をもう一度知らせる。`follow` は、次の行と同じく窓の位置を直す。まだ絵を読んでいる途中なら、届いたときに新しい矩形を使う |
+| 画面に入りきらない長い一覧で、キーボードの選択が画面の外の行へ動いたとき、行の矩形を読んだ後に一覧がスクロールするか | キーでもホイールでもスクロールする。今の行の位置が変わるたびに（`EffectiveViewportChanged`）、同じ行をもう一度知らせる。`follow` は、次の行と同じく窓の位置を直す。まだ絵を読んでいる途中なら、届いたときに新しい矩形を使う |
 | 段が開いた直後の `thread_popups` の矩形が、その後も変わらないか | 変わるなら、段の `Opened` と大きさの変化のときに、同じ行をもう一度知らせる。`follow` は、行が同じで矩形だけ違うときに窓の位置を直す |
 
 ## Open Questions / Risks
 
-どれも、下に書いた仮定で設計した。1〜4 は最初のタスクで答えが出る。
+1〜4 は、最初のタスクの実機の確かめで分かった事実である（証拠は `research.md` の 13 節）。
 
-1. **行の座標**: `TransformToVisual(null)` は、段が別の窓でも、土台の窓を原点とする座標を返すと仮定した。
-2. **カーソルによる選択の印**: 行にカーソルが乗ると WinUI3 が `GotFocus` も出すが、「離れた」より後には来ないと仮定した。
-3. **段の矩形の落ち着き**: 行のイベントが来た時点で、段の窓の矩形は最後の値になっていると仮定した。
-4. **素通しの指定を先に当てた窓の描画**: 今のキャラクターの窓は見えた後に当てている。先に当てても描けると仮定した。
+1. **行の座標**: `TransformToVisual(null)` は、段が別の窓でも、土台の窓を原点とする座標を返す。200% と 150%、子の段の行で、画面の写しと 1 px も違わない。
+2. **カーソルによる選択の印**: カーソルが乗っただけでは、WinUI3 は `GotFocus` を出さない。カーソルを見出しに止めて段が開いたときと、段がタイマーで閉じたときに出す。後の方は、カーソルが見出しを離れてから約 0.4 秒後に来る。
+3. **段の矩形の落ち着き**: 行のイベントが来た時点で、段の窓の矩形は最後の値になっている。段は出た直後の数 ms だけ動くが、最初の行を知らせるのはその後である。
+4. **素通しの指定を先に当てた窓の描画**: 見せる前に当てても、絵は描かれ、クリックは後ろへ届く。
 5. **メニューとの隙間**: 段の矩形は影を含むので、絵は一覧の見える端から影の幅だけ離れる。重ならないという要件は満たし、開発者は隙間を許した。目立つかは、実機の写しで開発者が見る。
 
 **大きさの心配**: 上限いっぱいの動く絵は、1 枚で 268 MB ほどのメモリを使う。別の行を指すかメニューを閉じると捨てる。同時に読むのは 1 枚だけなので、読んでいる絵が何枚も重なることは無い。

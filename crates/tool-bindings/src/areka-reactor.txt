@@ -171,8 +171,12 @@
   SetCursor
   LoadCursorW
   IDC_ARROW
-  Microsoft.UI.Xaml.IUIElement::{add_PointerEntered, add_PointerExited, add_GotFocus, add_LostFocus, TransformToVisual}
-  Microsoft.UI.Xaml.IFrameworkElement::{get_ActualWidth, get_ActualHeight}
+  Microsoft.UI.Xaml.IUIElement::{add_GotFocus, add_LostFocus, get_FocusState, AddHandler, RemoveHandler, TransformToVisual}
+  Microsoft.UI.Xaml.IFrameworkElement::{get_ActualWidth, get_ActualHeight, add_EffectiveViewportChanged}
   Microsoft.UI.Xaml.Media.IGeneralTransform::TransformPoint
   Microsoft.UI.Xaml.IXamlRoot::get_RasterizationScale
   ClientToScreen
+  Microsoft.UI.Xaml.FocusState
+  Microsoft.UI.Xaml.UIElement::{get_PointerEnteredEvent, get_PointerExitedEvent, get_PointerMovedEvent}
+  Microsoft.UI.Xaml.Input.PointerEventHandler
+  GetCursorPos

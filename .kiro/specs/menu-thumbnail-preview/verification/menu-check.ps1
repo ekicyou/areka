@@ -4,6 +4,7 @@
 #   -Only     names of the steps to run (comma separated, e.g. A.sub,B.long); default: all.
 # Without -DryRun it takes the mouse and the keyboard: start it through tools/real-run.ps1 with the exclusive-test desk held.
 # It runs a copy of areka in target\realrun\menu-thumb\bin, so other builds cannot change it: delete bin to take a new build.
+# Exit codes: 0 all ok, 1 a step was bad or failed, 7 the mouse cannot be moved (nothing more was tried).
 # Everything it writes is under target\realrun\menu-thumb. It stops only the areka it started.
 param([switch]$DryRun, [string]$Only = '')
 Set-StrictMode -Version 3.0
@@ -314,6 +315,16 @@ function Test-Stages([string]$What) {
 }
 
 # ---- moving ----
+# Windows drops made input while an elevated window (Task Manager) has the input. One small move and back tells it; '' = the mouse moves.
+function Get-MouseBlock([scriptblock]$Mover = { param($x, $y) [D]::Move($x, $y) }) {
+    $c = [D]::Cursor(); $b = [Windows.Forms.Screen]::FromPoint([Drawing.Point]::new($c[0], $c[1])).Bounds
+    $dx = if ($c[0] -lt $b.X + $b.Width / 2) { 5 } else { -5 }
+    try { & $Mover ($c[0] + $dx) $c[1]; & $Mover $c[0] $c[1]; return '' }
+    catch {
+        $names = foreach ($id in [D]::FrontPid(), [D]::PidOf([D]::Under($c[0], $c[1]))) { "$((Get-Process -Id $id -ErrorAction Ignore).ProcessName) pid=$id" }
+        return "the mouse cannot be moved: $($_.Exception.GetBaseException().Message) | front window: $($names[0]) | under the cursor: $($names[1]) | $([D]::Front())"
+    }
+}
 function Move-Rest([int]$X, [int]$Y, [int]$Ms = 450) { [D]::Move($X, $Y); Start-Sleep -Milliseconds $Ms; Sync-Log }
 # Moves in small steps, as a hand does: across first, then up or down.
 function Move-Glide([int]$X, [int]$Y, [int]$Ms = 450) {
@@ -453,8 +464,10 @@ $Steps = [ordered]@{
         Note "signals of a submenu closed by its timer: $(Format-Signals $n)"
         $late = @($Signals | Select-Object -Skip $n2 | Where-Object { $_.Changed })
         Expect ($Cur -eq $b.Row -and $late.Count -eq 0) "rest the item stayed current ($Cur, wanted $($b.Row), changes=$($late.Count))"
-        Park-Outside $m; $n = $Signals.Count; Open-SubByKey $HEAD_GHOST; Start-Sleep -Milliseconds 300; Test-Shown 'first child by the RIGHT key' 2
-        Note "signals of a submenu opened by the RIGHT key: $(Format-Signals $n)"
+        # The signals are written even when the first child never becomes the current row.
+        Park-Outside $m; $n = $Signals.Count
+        try { Open-SubByKey $HEAD_GHOST } finally { Sync-Log; Note "signals of a submenu opened by the RIGHT key: $(Format-Signals $n)" }
+        Start-Sleep -Milliseconds 300; Test-Shown 'first child by the RIGHT key' 2
     }
     # Leaves the menu in small steps and in one jump, to the character on the left and over the picture on the right.
     leave = {
@@ -466,6 +479,10 @@ $Steps = [ordered]@{
             Note "leave $how $($to[0]) from $($from.Substring(17)) under=$([D]::Name([D]::Under($to[1], $y))) signals: $(Format-Signals $n)"
             Test-None "after $how $($to[0])" 1
         } }
+        # The menu window includes its shadow, where no row lies.
+        Move-Rest $a.X $y 500; Test-Shown 'before the jump onto the shadow' 1
+        $n = $Signals.Count; Move-Rest ($m.W.L + 5) $y 800; Note "jump onto the shadow signals: $(Format-Signals $n)"
+        Test-None 'after the jump onto the shadow' 1
     }
     keys  = {
         $m = Open-Known; Park-Outside $m; $n = $Signals.Count
@@ -477,7 +494,10 @@ $Steps = [ordered]@{
         $m = Open-Known; $a = $m.Items[-1]; Move-Rest $a.X (Get-Mid $a) 450; Test-Shown 'mouse' 1; $row = $Cur
         foreach ($i in 1..3) { Press-Key $UP 400; if ($Cur -ne $row) { break } }   # the selection may start on any row
         Test-Key 'mouse then key' 1; Expect ($Cur -ne $row) "mix the key moved the current row ($row to $Cur)"
-        [D]::Move($a.X + 3, (Get-Mid $a)); Start-Sleep -Milliseconds 400; Test-Shown 'mix small move on the row under the pointer' 1; Expect ($Cur -eq $a.Row) "mix the moved pointer makes its row current ($Cur, wanted $($a.Row))"
+        $n = $Signals.Count; [D]::Move($a.X + 3, (Get-Mid $a)); Start-Sleep -Milliseconds 400; Test-Shown 'mix small move on the row under the pointer' 1
+        Note "signals of the small move: $(Format-Signals $n)"; $by = @($Signals | Select-Object -Skip $n | Where-Object { $_.Changed })
+        Expect ($by.Count -eq 1 -and $by[0].Signal -eq 'PointerMoved') "mix the row changed once, by PointerMoved ($(($by | ForEach-Object Signal) -join ','))"
+        Expect ($Cur -eq $a.Row) "mix the moved pointer makes its row current ($Cur, wanted $($a.Row))"
         $b = $m.Items[-2]; Move-Rest $b.X (Get-Mid $b) 450; Test-Shown 'mouse again' 1; Expect ($Cur -eq $b.Row) "mix the pointer row is current ($Cur, wanted $($b.Row))"
         # An item selected by a key, then the pointer comes from outside onto a heading.
         Park-Outside $m; foreach ($i in 1..12) { Press-Key $UP 150; if ($null -ne $Told) { break } }
@@ -597,6 +617,9 @@ function Test-Parts {
     if (((Get-Bounds @($a, $b)) -join ',') -ne '-7,9,20,44' -or ((Get-Bounds @($a)) -join ',') -ne '5,9,20,30') { throw 'bounds' }
     $i = [Drawing.Bitmap]::new(100, 900); $j = [Drawing.Bitmap]::new(100, 900); $g = [Drawing.Graphics]::FromImage($j)
     if (Test-Moved $i $j) { throw 'moved: same' }; $g.Clear([Drawing.Color]::White); if (-not (Test-Moved $i $j)) { throw 'moved: other' }; $g.Dispose(); $i.Dispose(); $j.Dispose()
+    if (Get-MouseBlock {}) { throw 'mouse check: a mouse that moves' }
+    $m = Get-MouseBlock { throw 'stuck' }; Note "mouse check when stuck: $m"
+    if ($m -notmatch 'cannot be moved: stuck \| front window: .*pid=\d+ \| under the cursor: .*pid=\d+') { throw "mouse check: $m" }
     if ([D]::InputSize() -ne 40) { throw "INPUT size $([D]::InputSize())" }
     [D]::Watch($PID, "$Run\watch.log"); Start-Sleep -Milliseconds 200; [D]::EndWatch()
     if ((Get-Content "$Run\watch.log" | Select-Object -First 1) -notmatch 'WATCH front fg=') { throw 'watcher' }
@@ -616,6 +639,7 @@ if ($DryRun) {
     exit 0
 }
 if ([D]::FrontPid() -eq 0) { Say 'FAIL not started: no front window (screen saver or locked screen), input would be refused'; exit 1 }
+$block = Get-MouseBlock; if ($block) { Say "FAIL not started: $block"; exit 7 }
 $screens_ = [Windows.Forms.Screen]::AllScreens.Count
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 Get-ChildItem env:AREKA_* | Remove-Item
@@ -636,7 +660,7 @@ try {
     $null = Get-Character
     if (-not [D]::HasHost($P.Id)) { throw 'the reactor host window was not found' }
     [D]::Watch($P.Id, "$Run\watch.log")
-    foreach ($S in $Screens.Keys) {
+    :screens foreach ($S in $Screens.Keys) {
         $names = @($Screens[$S].Steps | Where-Object { -not $Only -or "$S.$_" -in $Only.Split(',') })
         if (-not $names) { continue }
         try { Set-OnCharacter; [D]::Drag($P.Id, $Screens[$S].X, 40); Start-Sleep -Milliseconds 500; $c = Get-Character; Say "$S character at $c"; if ([Math]::Abs(($c.L + $c.R) / 2 - $Screens[$S].X) -gt 400) { throw "not near x=$($Screens[$S].X)" } }
@@ -644,6 +668,7 @@ try {
         foreach ($name in $names) {
             if ($Clock.Elapsed.TotalSeconds -gt $LIMIT_S) { Say "$S.$name SKIP time"; $exit = 1; continue }
             if ($P.HasExited) { Say "$S.$name SKIP areka ended"; $exit = 1; continue }
+            $block = Get-MouseBlock; if ($block) { Say "$S.$name FAIL stopped: $block"; $exit = 7; break screens }
             $script:Bad = 0; Note "==== $S.$name"
             try { & $Steps[$name] | Out-Null; $end = if ($Bad) { "BAD $Bad" } else { 'ok' } }
             catch { $end = "FAIL line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"; try { Note-State 'at the failure'; Save-MenuShot "$S-$name-fail" } catch { Note "$_" } }

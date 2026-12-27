@@ -87,6 +87,19 @@ impl ThumbnailWindow {
         *current = BitmapSourceResource::new(frame.source().clone());
     }
 
+    /// 大きさはそのままで、窓を物理 px の位置へ動かす。
+    pub(super) fn move_to(&self, world: &mut World, position: Point) {
+        let Some(mut pos) = world.get_mut::<WindowPos>(self.window) else {
+            warn!(
+                event = "menu_thumbnail_window_missing",
+                entity = ?self.window,
+                "[thumbnail] 窓の実体が無いので動かせない"
+            );
+            return;
+        };
+        pos.position = Some(position);
+    }
+
     /// 窓の実体ごと消す（子も一緒に消える）。
     pub(super) fn despawn(self, world: &mut World) {
         world.despawn(self.window);

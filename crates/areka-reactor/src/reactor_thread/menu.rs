@@ -6,21 +6,21 @@ use std::ptr::null_mut;
 use std::time::Instant;
 
 use tracing::{debug, error, warn};
-use windows_core::{EventRevoker, IInspectable, Interface};
+use windows_core::{IInspectable, Interface};
 
 use super::host::XamlHost;
 use super::menu_picture::{MenuPictures, WaitingRow, call};
 use super::menu_row;
-use super::pointed::{self, PointedState, Signal};
+use super::pointed::{self, PointedState, Registrations, Setter, Signal};
 use super::tray_picture::monitor_dpi;
 use super::window;
-use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint, ScreenRect};
+use crate::api::{ItemId, MenuDescription, MenuEntry, PointedRow, ScreenPoint, ScreenRect};
 use crate::bindings::{
-    EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
+    DWORD, EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
     GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IFlyoutBase,
-    IUIElement, IsWindow, IsWindowVisible, LPARAM, MONITOR_DEFAULTTONEAREST, MenuFlyout,
+    IUIElement, IsWindow, IsWindowVisible, KillTimer, LPARAM, MONITOR_DEFAULTTONEAREST, MenuFlyout,
     MenuFlyoutItemBase, MonitorFromPoint, POINT, RECT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetForegroundWindow, SetWindowPos,
+    SetForegroundWindow, SetTimer, SetWindowPos, UINT, UINT_PTR,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -98,12 +98,60 @@ pub(super) fn yield_foreground_to_window() {
 struct Shown {
     ticket: Ticket,
     flyout: IFlyoutBase,
-    _revokers: Vec<EventRevoker>,
+    _registrations: Registrations,
     pointed: PointedState,
+    /// 主スレッドへ最後に知らせた行。
+    told: Option<PointedRow>,
+    leave_timer: Option<LeaveTimer>,
     at: ScreenPoint,
     started: Instant,
     foreground: HWND,
     host: HWND,
+}
+
+impl Shown {
+    /// 今の行をカーソルが決めている間だけ、外へ出ていないかを見に行く時計を動かす。
+    fn keep_leave_timer(&mut self) {
+        if self.pointed.leavable().is_none() {
+            self.leave_timer = None;
+        } else if self.leave_timer.is_none() {
+            self.leave_timer = LeaveTimer::start(self.host);
+        }
+    }
+}
+
+const LEAVE_TIMER: UINT_PTR = 1;
+const LEAVE_INTERVAL_MS: UINT = 100;
+
+/// カーソルがメニューの外へ出たかを見に行く時計。落とすと止まる。
+// WinUI sends no event when the pointer jumps out of the menu window, so nothing else can tell.
+struct LeaveTimer(HWND);
+
+impl LeaveTimer {
+    fn start(host: HWND) -> Option<Self> {
+        // SAFETY: `host` is the live host window of this thread, and `look_for_leaving` is a
+        // static function of the callback's type.
+        if unsafe { SetTimer(host, LEAVE_TIMER, LEAVE_INTERVAL_MS, Some(look_for_leaving)) } == 0 {
+            warn!(
+                error = %windows_core::Error::from_thread(),
+                "[menu::LeaveTimer] SetTimer failed; a pointer that jumps out of the menu is not noticed"
+            );
+            return None;
+        }
+        Some(Self(host))
+    }
+}
+
+impl Drop for LeaveTimer {
+    fn drop(&mut self) {
+        // SAFETY: KillTimer accepts any window handle and only fails when the timer is gone.
+        if !unsafe { KillTimer(self.0, LEAVE_TIMER) }.as_bool() {
+            debug!(
+                error = %windows_core::Error::from_thread(),
+                "[menu::LeaveTimer] KillTimer failed"
+            );
+        }
+    }
 }
 
 /// 開いている部品の結果を 1 回だけ決める控え。
@@ -176,7 +224,7 @@ impl MenuPart {
 
         let started = Instant::now();
         let mut waiting = Vec::new();
-        let (flyout, revokers) = match build(host, ticket, at, menu, &mut waiting) {
+        let (flyout, registrations) = match build(host, ticket, at, menu, &mut waiting) {
             Ok(built) => built,
             Err(detail) => {
                 release_foreground();
@@ -194,8 +242,10 @@ impl MenuPart {
             parts.shown = Some(Shown {
                 ticket,
                 flyout: flyout.clone(),
-                _revokers: revokers,
+                _registrations: registrations,
                 pointed: PointedState::default(),
+                told: None,
+                leave_timer: None,
                 at,
                 started,
                 foreground,
@@ -298,7 +348,7 @@ fn build(
     at: ScreenPoint,
     menu: &MenuDescription,
     waiting: &mut Vec<WaitingRow>,
-) -> Result<(IFlyoutBase, Vec<EventRevoker>), String> {
+) -> Result<(IFlyoutBase, Registrations), String> {
     host.move_to(at).map_err(call("SetWindowPos"))?;
     host.set_popup_bounds(menu.bounds)
         .map_err(call("SetShouldConstrainPopupsToWorkArea"))?;
@@ -319,24 +369,24 @@ fn build(
     base.SetXamlRoot(&root).map_err(call("SetXamlRoot"))?;
 
     let items = flyout.Items().map_err(call("Items"))?;
-    let mut revokers = Vec::new();
+    let mut registrations = Registrations::default();
     append_entries(
         &items,
         &menu.entries,
         ticket,
         &mut 0,
-        &mut revokers,
+        &mut registrations,
         waiting,
     )?;
-    revokers.push(
+    registrations.events.push(
         base.Opened(move |_, _| on_opened(ticket))
             .map_err(call("add Opened"))?,
     );
-    revokers.push(
+    registrations.events.push(
         base.Closed(move |_, _| on_closed(ticket))
             .map_err(call("add Closed"))?,
     );
-    Ok((base, revokers))
+    Ok((base, registrations))
 }
 
 fn append_entries(
@@ -344,7 +394,7 @@ fn append_entries(
     entries: &[MenuEntry],
     ticket: Ticket,
     next_row: &mut u32,
-    revokers: &mut Vec<EventRevoker>,
+    registrations: &mut Registrations,
     waiting: &mut Vec<WaitingRow>,
 ) -> Result<(), String> {
     for entry in entries {
@@ -352,19 +402,19 @@ fn append_entries(
             MenuEntry::Item(item) => {
                 let id = item.id;
                 let (row, click) = menu_row::item(item, move || on_click(ticket, id), waiting)?;
-                revokers.push(click);
-                watch_pointed(&row, ticket, next_row, Some(id), revokers);
+                registrations.events.push(click);
+                watch_pointed(&row, ticket, next_row, Some(id), registrations);
                 row
             }
             MenuEntry::Submenu(submenu) => {
                 let (row, children) = menu_row::submenu(submenu, waiting)?;
-                watch_pointed(&row, ticket, next_row, None, revokers);
+                watch_pointed(&row, ticket, next_row, None, registrations);
                 append_entries(
                     &children,
                     &submenu.entries,
                     ticket,
                     next_row,
-                    revokers,
+                    registrations,
                     waiting,
                 )?;
                 row
@@ -382,11 +432,11 @@ fn watch_pointed(
     ticket: Ticket,
     next_row: &mut u32,
     item: Option<ItemId>,
-    revokers: &mut Vec<EventRevoker>,
+    registrations: &mut Registrations,
 ) {
     let row = *next_row;
     *next_row += 1;
-    pointed::watch(element, row, revokers, move |signal, sender| {
+    pointed::watch(element, row, registrations, move |signal, sender| {
         on_pointed(ticket, row, item, signal, sender);
     });
 }
@@ -398,37 +448,83 @@ fn on_pointed(
     signal: Signal,
     sender: Option<&IInspectable>,
 ) {
+    let cursor = pointed::cursor();
     let applied = PARTS.with_borrow_mut(|parts| {
         let open = parts.verdict.is_open(ticket);
         let shown = parts.shown.as_mut().filter(|_| open)?;
-        Some((shown.pointed.apply(signal, row), shown.host))
+        let applied = shown.pointed.apply(signal, row, cursor);
+        if applied.record {
+            shown.keep_leave_timer();
+        }
+        Some((applied, shown.pointed.current(), shown.host))
     });
-    let Some((changed, host)) = applied else {
+    let Some((applied, current, host)) = applied else {
         return;
     };
-    debug!(
-        event = "menu_pointed_signal",
-        ticket,
-        row,
-        item = ?item,
-        signal = ?signal,
-        changed,
-        "[menu::on_pointed] menu row event"
-    );
-    if !changed {
+    if applied.record {
+        debug!(
+            event = "menu_pointed_signal",
+            ticket,
+            row,
+            item = ?item,
+            signal = %signal.name(),
+            changed = applied.changed,
+            focus_state = signal.focus_state().map(display),
+            current = ?current.map(|(row, _)| row),
+            by_key = current.is_some_and(|(_, setter)| setter == Setter::Key),
+            cursor = ?cursor,
+            "[menu::on_pointed] menu row event"
+        );
+    }
+    if !applied.tell {
         return;
     }
-    let stages = || {
-        let rects = thread_popups(host).into_iter().map(|(_, rect)| ScreenRect {
-            left: rect.left,
-            top: rect.top,
-            right: rect.right,
-            bottom: rect.bottom,
-        });
-        rects.collect()
-    };
-    let told = pointed::told(signal, item, || pointed::row_rect(sender, host), stages);
-    super::report_pointed(ticket, told);
+    let item = item.filter(|_| current.is_some_and(|(current, _)| current == row));
+    let told = pointed::told(
+        item,
+        || pointed::row_rect(sender, host),
+        || open_stages(host),
+    );
+    let is_new = PARTS.with_borrow_mut(|parts| {
+        let shown = parts.shown.as_mut()?;
+        Some(std::mem::replace(&mut shown.told, told.clone()) != told)
+    });
+    if is_new == Some(true) {
+        super::report_pointed(ticket, told);
+    }
+}
+
+/// 開いている段の窓の矩形。
+fn open_stages(host: HWND) -> Vec<ScreenRect> {
+    let rects = thread_popups(host).into_iter().map(|(_, rect)| ScreenRect {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+    });
+    rects.collect()
+}
+
+/// カーソルが決めた行から、カーソルがメニューの外へ出ていれば、去ったことにする。
+unsafe extern "system" fn look_for_leaving(_: HWND, _: UINT, _: UINT_PTR, _: DWORD) {
+    let watched = PARTS.with_borrow_mut(|parts| {
+        let shown = parts.shown.as_mut()?;
+        let row = shown
+            .pointed
+            .leavable()
+            .filter(|_| parts.verdict.is_open(shown.ticket));
+        if row.is_none() {
+            shown.leave_timer = None;
+        }
+        let item = shown.told.as_ref().map(|told| told.id);
+        Some((shown.ticket, row?, item, shown.host))
+    });
+    if let Some((ticket, row, item, host)) = watched
+        && let Some(cursor) = pointed::cursor()
+        && pointed::is_outside(cursor, &open_stages(host))
+    {
+        on_pointed(ticket, row, item, Signal::PointerOutside, None);
+    }
 }
 
 fn on_click(ticket: Ticket, id: ItemId) {
@@ -468,6 +564,9 @@ fn on_closed(ticket: Ticket) {
     // The closed menu stays in `shown` until the next open: dropping its revokers here would
     // revoke the handler that is running.
     let decided = PARTS.with_borrow_mut(|parts| {
+        if let Some(shown) = parts.shown.as_mut().filter(|shown| shown.ticket == ticket) {
+            shown.leave_timer = None;
+        }
         let end = parts.verdict.closed(ticket)?;
         let foreground = parts
             .shown

@@ -22,7 +22,7 @@ fn key(pointed: &Option<(u64, PointedRow)>) -> Option<(u64, ItemId)> {
     pointed.as_ref().map(|(menu, row)| (*menu, row.id))
 }
 
-/// 毎刻みの系（`Input` 段・メニューの結果を読む系の後）。指している行に合わせて絵の窓を出し入れする。
+/// 毎刻みの系（`Input` 段・メニューの結果を読む系の後）。指している行に合わせて絵の窓を出し入れし、行が動けば窓も動かす。
 pub(super) fn follow(world: &mut World) {
     let now = reactor_show::pointed_row(world);
     let mut desk = world.get_resource_or_init::<ThumbnailDesk>();
@@ -31,19 +31,19 @@ pub(super) fn follow(world: &mut World) {
     }
     let same_row = key(&desk.pointed) == key(&now);
     desk.pointed.clone_from(&now);
-    let old = if same_row { None } else { desk.shown.take() };
+    let mut shown = desk.shown.take();
+    let position = now.as_ref().and_then(|(_, row)| beside_stage(row));
     debug!(
         event = "menu_thumbnail_pointed",
         menu = now.as_ref().map(|(menu, _)| menu),
         item = now.as_ref().map(|(_, row)| row.id.0),
         row = ?now.as_ref().map(|(_, row)| row.row),
         stages = ?now.as_ref().map(|(_, row)| &row.stages),
+        same_row,
+        ?position,
         "[thumbnail::follow] pointed menu row changed"
     );
-    if same_row {
-        return;
-    }
-    if let Some(old) = old {
+    if let Some(old) = shown.take_if(|_| !same_row || position.is_none()) {
         let pos = world.get::<WindowPos>(old.window);
         debug!(
             event = "menu_thumbnail_hidden",
@@ -54,15 +54,26 @@ pub(super) fn follow(world: &mut World) {
         );
         old.despawn(world);
     }
-    if let Some((_, row)) = now {
-        let shown = show_fixed(world, &row);
-        world.resource_mut::<ThumbnailDesk>().shown = shown;
+    if let (Some((_, row)), Some(position)) = (&now, position) {
+        match &shown {
+            Some(window) => {
+                window.move_to(world, position);
+                debug!(
+                    event = "menu_thumbnail_moved",
+                    item = row.id.0,
+                    entity = ?window.window,
+                    ?position,
+                    "[thumbnail::follow] thumbnail window moved with its row"
+                );
+            }
+            None => shown = show_fixed(world, row, position),
+        }
     }
+    world.resource_mut::<ThumbnailDesk>().shown = shown;
 }
 
-/// 固定の絵（不透明の枠と半透明の塗り）を、行の在る段の右に出す。大きさと色は項目の番号の偶奇で替える。
-fn show_fixed(world: &mut World, pointed: &PointedRow) -> Option<ThumbnailWindow> {
-    const FRAME: i32 = 8;
+/// 行の在る段の右端で、上端が行にそろう点。行がどの段にも見えていなければ `None`。
+fn beside_stage(pointed: &PointedRow) -> Option<Point> {
     let ScreenRect {
         left,
         top,
@@ -70,18 +81,21 @@ fn show_fixed(world: &mut World, pointed: &PointedRow) -> Option<ThumbnailWindow
         bottom,
     } = pointed.row;
     let (x, y) = (left.midpoint(right), top.midpoint(bottom));
-    let stage = pointed
+    pointed
         .stages
         .iter()
-        .find(|s| (s.left..s.right).contains(&x) && (s.top..s.bottom).contains(&y));
-    let wic = world.get_resource::<WicCore>();
-    let (Some(stage), Some(wic)) = (stage, wic) else {
+        .find(|s| (s.left..s.right).contains(&x) && (s.top..s.bottom).contains(&y))
+        .map(|stage| Point::new(stage.right, top))
+}
+
+/// 固定の絵（不透明の枠と半透明の塗り）を `position` に出す。大きさと色は項目の番号の偶奇で替える。
+fn show_fixed(world: &mut World, pointed: &PointedRow, position: Point) -> Option<ThumbnailWindow> {
+    const FRAME: i32 = 8;
+    let Some(wic) = world.get_resource::<WicCore>() else {
         warn!(
             event = "menu_thumbnail_unavailable",
             item = pointed.id.0,
-            has_stage = stage.is_some(),
-            has_wic = wic.is_some(),
-            "[thumbnail::show_fixed] no thumbnail for the pointed row"
+            "[thumbnail::show_fixed] no thumbnail: WicCore is not in the world"
         );
         return None;
     };
@@ -115,7 +129,6 @@ fn show_fixed(world: &mut World, pointed: &PointedRow) -> Option<ThumbnailWindow
             return None;
         }
     };
-    let position = Point::new(stage.right, top);
     let shown = ThumbnailWindow::spawn(world, position, size, &picture);
     debug!(
         event = "menu_thumbnail_shown",
