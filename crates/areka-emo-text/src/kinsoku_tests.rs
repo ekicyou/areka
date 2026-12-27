@@ -199,6 +199,9 @@ fn ordinary_characters_break_everywhere() {
         ("あ", "\u{FE15}"),
         ("あ", "\u{FE19}"),
         ("あ", "㎏"),
+        // `\![*]` の印が占める字
+        ("あ", "\u{FFFC}"),
+        ("\u{FFFC}", "日"),
     ] {
         assert_eq!(answers(a, b), ALWAYS, "{a:?}{b:?}");
     }

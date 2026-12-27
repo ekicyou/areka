@@ -122,7 +122,8 @@ src/
 ├── layout_typeset_hang_tests.rs    # ぶら下げと、禁則・空白・文節との組み合わせ
 ├── layout_typeset_seam_tests.rs    # \C の全数検査
 ├── actor_arrange.rs                # actor_present.rs から移す arrange_lines
-├── actor_typeset_tests.rs          # 分かれて届く台本・全文なし・設定の変更・選択肢・箱
+├── actor_typeset_tests.rs          # 分かれて届く台本・全文なし・設定の変更・箱・\C
+├── actor_typeset_choice_tests.rs   # 選択肢・下線・スクロール・フェード（actor_present.rs の子）
 └── actor_typeset_warn_tests.rs     # 警告の件数と文言
 tests/
 ├── vertical_glyph_form_readback_test.rs    # 縦書きの字形の見張り
@@ -150,7 +151,7 @@ tests/
 | `actor_present.rs` | 987 → 約 930 | `arrange_lines` を移し、再公開する |
 | `actor_decoration.rs`・`actor_attach.rs`・`actor_box.rs` | 363・430・699 → 各 +2〜15 | 解決と警告の呼び出し |
 | `region.rs`・`region_inline_limit_tests.rs` | 463・— | `region.rs` の説明だけ直す。テストの説明文の「未実装」は 11.2 により残す |
-| `lib.rs` | 734 → 約 777 | 宣言と一覧。純粋層の数は 126 → 135、除外の一覧に `actor_typeset_*` の 2 本 |
+| `lib.rs` | 734 → 約 777 | 宣言と一覧。純粋層の数は 126 → 135、除外の一覧に `actor_typeset_*` の 3 本 |
 
 ほかに `crates/areka-parsers/src/balloon/model.rs`（828 → 約 864）・`parse.rs`（259 → 約 264）・`mod.rs`、`doc/compat-architecture.md` §8。実機の記録は `.kiro/specs/text-typesetting/verification/real-machine.md` に置く。
 
@@ -343,7 +344,7 @@ flowchart TD
 | BudouX の空白 | `今日は well-known な「本」です。`・8・文節 | `今日は `/`well-known な`/`「本」です。` |
 | 1 行に入らない文節 | 同上・6 | `今日は well-`/`known な`/`「本」です。` |
 | 英文 | `The quick brown fox jumps`・5.5 | `The quick `/`brown fox `/`jumps` |
-| 長すぎる並び | `価格は0123456789円`・8 | `価格は0123456789`/`円`。幅 4 の `0123456789」` は `01234567`/`89」` |
+| 長すぎる並び | `価格は0123456789円`・8 | 1 字ずつ: `価格は0123456789`/`円`。文節: `価格は`/`0123456789円`。幅 4 の `0123456789」` は `01234567`/`89」` |
 | 長すぎる記号の列 | `あ。。。。。。い`・3 | `あ。。`/`。。。`/`。い`（全体が 1 つの単位） |
 | 先頭の空白と長い並び | ` 0123456789`・5 | 空白だけの行/`0123456789`（文節の折り返しで ` そうだね。` を幅 5 に置くときも、空白だけの行ができる） |
 | 空白と閉じ括弧 | `ああ 」い`・2.5 | `あ`/`あ 」`/`い`（`あ 」` が 1 つの単位）。幅 2 では単位が 1 行に入らず `あ`/`あ `/`」い`（3.4） |
@@ -570,8 +571,8 @@ impl TalkLookahead {
 
 ### Integration Tests
 
-- `actor_typeset_tests`: `EMO2_BOOT_TALK` を分かれて届く形で流し、要件 11.4 の行と、字が動かないことを `reveal_violations` で確かめる（7.1〜7.3）。先渡しを落として、字が欠けず `warn` が 1 件（7.4）。全文が残ったまま設定だけを変え、計画が新しくなること（1.6）。本体側・相方側・箱を違う設定で同時に流す（7.6）。`normal` と `allow-end` で、話の途中にパラレルの流れの `\s` を当て、見えている字の行と位置が動かないこと（7.1・8.3 と同じ決まり）。
-- 同じファイル: 2 行に分かれた選択肢、ぶら下げた句読点を含む選択肢、消した空白を含む選択肢の範囲・当たり（9.1〜9.4）。行が増えたときのスクロール（9.5）。消した空白の後ろの字の装飾とフェードが正しい字に付くこと（5.5）。
+- `actor_typeset_tests`: `EMO2_BOOT_TALK` を分かれて届く形で流し、要件 11.4 の行と、字が動かないことを `reveal_violations` で確かめる（7.1〜7.3）。先渡しを落として、字が欠けず `warn` が 1 件（7.4）。全文が残ったまま設定だけを変え、計画が新しくなること（1.6）。本体側・相方側・箱を違う設定で同時に流す（7.6）。`normal` と `allow-end` で、話の途中にパラレルの流れの `\s` を当て、見えている字の行と位置が動かないこと（7.1・8.3 と同じ決まり）。句読点が届く前に台詞を止めて `\C` で書き足し、残った字の行と位置が動かないこと（8.3）。
+- `actor_typeset_choice_tests`: 2 行に分かれた選択肢、ぶら下げた句読点を含む選択肢、消した空白を含む選択肢の範囲・当たり（9.1〜9.4）。行が増えたときのスクロール（9.5）。消した空白の後ろの字の下線とフェードが正しい字に付くこと（5.5）。
 - `actor_typeset_warn_tests`: 装着・同じ値での付け直し・拡大率の変化・別の読めない値・箱で、件数と値を確かめる（1.4・6.3）。
 
 ### Pixel Tests（Windows）

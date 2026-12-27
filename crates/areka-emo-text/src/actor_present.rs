@@ -417,6 +417,7 @@ fn present_actor(
             ?physical_size,
             margin = ?area.margin,
             wrap = ?resolved.wrap,
+            typesetting = ?resolved.typesetting,
             "テキスト供給面を予約スロットへ装着した（ActorRender 不在時のみ・以降は Present のみ）"
         );
     }

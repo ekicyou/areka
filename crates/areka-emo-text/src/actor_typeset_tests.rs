@@ -12,12 +12,16 @@ use dola::time::testing::ms;
 use super::TextSlotBinding;
 use super::held::receive_msg;
 use super::lookahead_tests::{
-    ANCHOR, Delivery, EMO2_BOOT_TALK, NINE_WIDE, Rig, Stage, Talk, budoux_model, cells,
-    reveal_violations, rows_of, show, walk_injecting, walk_with, warns,
+    ANCHOR, Delivery, EMO2_BOOT_TALK, Rig, Stage, Talk, cells, reveal_violations, rows_of, show,
+    walk_injecting, walk_with, warns,
 };
-use super::test_support::{balloon, box_layout, box_name, capture_checked, fake_resolver};
+use super::test_support::{
+    balloon, box_layout, box_name, capture_checked, fake_resolver, pump_until_idle,
+};
+use crate::layout::PositionedLine;
 use crate::place::{PlaceKey, TextPlace};
 use crate::sink::TextMsg;
+use crate::state::TextItem;
 
 const KERO: &str = "1";
 
@@ -296,8 +300,17 @@ fn default_values_keep_the_old_plans() {
     }
 }
 
-/// 見えている字 1 つの（行, 行内の位置, 行の上端, 字）。
-type Shown = (usize, f32, f32, String);
+/// 見えている字 1 つの（行, 行内の位置, 行の左端と上端, 字）。
+type Shown = (usize, f32, (f32, f32), String);
+
+fn shown(lines: &[PositionedLine]) -> Vec<Shown> {
+    let glyphs = lines.iter().enumerate().flat_map(|(line, l)| {
+        let corner = (l.rect.left, l.rect.top);
+        let glyphs = l.glyphs.iter();
+        glyphs.map(move |g| (line, g.inline_pos, corner, g.text.to_string()))
+    });
+    glyphs.collect()
+}
 
 /// 1 字の間隔（50 ミリ秒）より細かい時刻の刻み。
 const FRAME: u32 = 25;
@@ -371,12 +384,7 @@ fn watch(rig: &mut Rig, talk: &mut Talk, places: &[PlaceKey], flows: &[(u32, &st
             let began = Instant::now();
             let lines = rig.lines(place, now);
             seen.slowest = seen.slowest.max(began.elapsed());
-            let glyphs = lines.iter().enumerate().flat_map(|(line, l)| {
-                let top = l.rect.top;
-                let glyphs = l.glyphs.iter();
-                glyphs.map(move |g| (line, g.inline_pos, top, g.text.to_string()))
-            });
-            frames.push(glyphs.collect());
+            frames.push(shown(&lines));
         }
     }
     seen
@@ -410,35 +418,123 @@ fn put_boxes(rig: &mut Rig, a: &str, b: &str) -> [PlaceKey; 2] {
     places
 }
 
-/// 全角 9 字の幅で、最初の字から最後の字まで 1 字ずつ、決まった行と位置に出る。
+/// 行内軸が全角 9 字の幅で、最初の字から最後の字まで 1 字ずつ、決まった行と位置に出る。
+/// 行送りは 22（字 20 ＋ 行間 2）で、縦書きの `vertical_rl` は右の端から左へ進む。
 #[test]
 fn every_glyph_of_the_boot_talk_appears_where_it_stays() {
-    let normal = budoux_model().with_line_break_raw(Some("normal".to_owned()));
-    for (model, want) in [
-        (budoux_model(), ["イイジャン！", "‥‥ええと、"]),
-        (normal, ["イイジャン！‥‥", "ええと、"]),
+    type Corners = [(f32, f32); 2];
+    let modes: [(&str, u32, (u32, u32), Corners); 3] = [
+        ("horizontal_tb", 0, (190, 200), [(0.0, 0.0), (0.0, 22.0)]),
+        ("vertical_rl", 200, (200, 190), [(180.0, 0.0), (158.0, 0.0)]),
+        ("vertical_lr", 0, (200, 190), [(0.0, 0.0), (22.0, 0.0)]),
+    ];
+    for (mode, x, image, corners) in modes {
+        for (line_break, want) in [
+            ("anywhere", ["イイジャン！", "‥‥ええと、"]),
+            ("normal", ["イイジャン！‥‥", "ええと、"]),
+        ] {
+            let case = format!("{mode} {line_break}");
+            let definition = format!(
+                "origin.x,{x}\norigin.y,0\nfont.height,20\nwriting_mode,{mode}\n\
+                 {PHRASE}line_break,{line_break}\n"
+            );
+            let model = parse_str(&definition, None);
+            let seen = watch_kero(EMO2_BOOT_TALK, &model, image, Delivery::Staged);
+            seen.assert_still(&case);
+            let frames = &seen.places[0];
+            let rows = want.iter().zip(corners).enumerate();
+            let want_places: Vec<Shown> = rows
+                .flat_map(|(line, (row, corner))| {
+                    let glyphs = row.chars().enumerate();
+                    glyphs.map(move |(at, c)| (line, (at * 20) as f32, corner, c.to_string()))
+                })
+                .collect();
+            assert_eq!(frames.last(), Some(&want_places), "{case}");
+            let mut counts: Vec<_> = frames.iter().map(Vec::len).collect();
+            counts.dedup();
+            assert_eq!(counts, Vec::from_iter(1..=12), "{case}: 1 字ずつ見た");
+        }
+    }
+}
+
+/// 句点が届く前に台詞を止め、`\C` で書き足しても、残った字は行も位置も動かない。
+/// `。` だけなら基準の外へぶら下がるので `気` は 1 行目に、`。」` なら入らないので 2 行目に在る。
+#[test]
+fn text_added_after_a_talk_cut_before_its_full_stop_moves_no_kept_glyph() {
+    let place = balloon(KERO);
+    for (wrap, rest, kept, end) in [
+        (
+            CHAR,
+            "。",
+            &["今日はいい天気"][..],
+            ["今日はいい天気", "はい"],
+        ),
+        (
+            PHRASE,
+            "。",
+            &["今日はいい天気"],
+            ["今日はいい天気", "はい"],
+        ),
+        (
+            CHAR,
+            "。」",
+            &["今日はいい天", "気"],
+            ["今日はいい天", "気はい"],
+        ),
+        (
+            PHRASE,
+            "。」",
+            &["今日は", "いい天気"],
+            ["今日は", "いい天気はい"],
+        ),
     ] {
-        let seen = watch_kero(EMO2_BOOT_TALK, &model, NINE_WIDE, Delivery::Staged);
-        seen.assert_still(want[0]);
-        let frames = &seen.places[0];
-        let places: Vec<_> = frames
-            .last()
-            .expect("フレームがある")
-            .iter()
-            .map(|(line, x, _, text)| (*line, *x, text.as_str()))
-            .collect();
-        let want_places: Vec<_> = want
-            .iter()
-            .enumerate()
-            .flat_map(|(line, row)| {
-                let glyphs = row.char_indices();
-                glyphs.map(move |(at, c)| (line, (at / 3 * 20) as f32, &row[at..at + c.len_utf8()]))
-            })
-            .collect();
-        assert_eq!(places, want_places);
-        let mut counts: Vec<_> = frames.iter().map(Vec::len).collect();
-        counts.dedup();
-        assert_eq!(counts, Vec::from_iter(1..=12), "1 字ずつ見た");
+        let case = format!("{wrap}{rest}");
+        let ((), notes) = noted(|| {
+            let mut rig = Rig::new();
+            rig.attach(KERO, &model(wrap, "normal", "allow-end"), IMAGE);
+            let script = format!("\\1今日はいい天気\\_w[500]{rest}");
+            let mut talk = rig.play(&script, ANCHOR, Delivery::Staged);
+            for t in (0..=400).step_by(FRAME as usize) {
+                talk.tick(ms(t));
+                rig.lines(&place, talk.at(ms(t)));
+            }
+            let before = shown(&rig.lines(&place, talk.at(ms(400))));
+            assert_eq!(rows(&before), kept, "{case}: 前提: 止めた所");
+            assert_eq!(
+                rig.runtime.borrow().glyphs_at(&place),
+                7,
+                "{case}: 前提: `{rest}` は届いていない"
+            );
+            drop(talk);
+            pump_until_idle();
+
+            let mut next = rig.play("\\C\\1はい", ANCHOR + ms(50_000), Delivery::Staged);
+            let waiting = shown(&rig.lines(&place, next.at(TimeSpan::ZERO)));
+            assert_eq!(waiting, before, "{case}: 合図が届くまで");
+            let seen = watch(&mut rig, &mut next, std::slice::from_ref(&place), &[]);
+            for frame in &seen.places[0] {
+                assert!(
+                    frame.starts_with(&before),
+                    "{case}: 残った字が動いた\n{before:?}\n{frame:?}"
+                );
+            }
+            seen.assert_still(&case);
+            assert_eq!(seen.last_rows(0), end, "{case}");
+
+            let rt = rig.runtime.borrow();
+            assert_eq!(rt.talk_openings().appends, 1, "{case}");
+            let state = rt.state().place_state(&place).expect("場所がある");
+            let tails: Vec<String> = state
+                .items()
+                .iter()
+                .filter_map(|item| match item {
+                    TextItem::Seam { tail } => Some(tail.iter().map(|(text, _)| &**text).collect()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(tails, [rest], "{case}: 届かなかった字が境目に残る");
+        });
+        assert_eq!(notes, [], "{case}");
     }
 }
 
