@@ -2,8 +2,9 @@
 
 use areka_input::hold::HoldGuard;
 use areka_reactor::{
-    FoundationState, Outcome, PageRequest, PartDescription, PendingOutcome, PopupBounds,
-    ScreenPoint, SettingsWindowDescription, TextWindowDescription, TextWindowId, UnavailableReason,
+    FoundationState, Outcome, PageRequest, PartDescription, PendingOutcome, PointedRow,
+    PopupBounds, ScreenPoint, SettingsWindowDescription, TextWindowDescription, TextWindowId,
+    UnavailableReason,
 };
 use bevy_ecs::world::World;
 #[cfg(test)]
@@ -65,6 +66,8 @@ pub(crate) fn outcome_step(outcome: &Outcome) -> OutcomeStep {
 
 /// WinUI3 で開いているメニュー（机に高々 1 つ）。結果を読む系が取り出して終える。
 pub(crate) struct OpenMenu {
+    /// 開いた順の通し番号（項目の番号はメニューごとに同じ数から始まる）。
+    serial: u64,
     ready: ReadyMenu,
     source: OutcomeSource,
     close_sent: bool,
@@ -85,6 +88,14 @@ impl OutcomeSource {
             OutcomeSource::Reactor(pending) => pending.take(),
             #[cfg(test)]
             OutcomeSource::Fake(fake) => fake.borrow_mut().outcome.take(),
+        }
+    }
+
+    fn pointed(&self) -> Option<PointedRow> {
+        match self {
+            OutcomeSource::Reactor(pending) => pending.pointed(),
+            #[cfg(test)]
+            OutcomeSource::Fake(fake) => fake.borrow().pointed.clone(),
         }
     }
 
@@ -113,6 +124,7 @@ pub(crate) struct FakeFoundation {
     pub shown: Vec<(TextWindowId, usize)>,
     pub settings: Vec<(SettingsWindowDescription, PageRequest)>,
     pub refreshed: Vec<SettingsWindowDescription>,
+    pub pointed: Option<PointedRow>,
 }
 
 pub(crate) fn foundation_state(world: &mut World) -> Option<FoundationState> {
@@ -222,12 +234,21 @@ fn open_winui(world: &mut World, ready: ReadyMenu) {
     };
     log_shown(&ready.request, ready.plan.item_count(), Via::WinUi3);
     let hold = hold_now.then(areka_input::hold::engage);
-    desk(world).open = Some(OpenMenu {
+    let mut desk = desk(world);
+    desk.last_serial += 1;
+    desk.open = Some(OpenMenu {
+        serial: desk.last_serial,
         ready,
         source,
         close_sent: false,
         hold,
     });
+}
+
+/// 開いているメニューの通し番号と、指している項目。Win32 のメニューの間は `None`。
+pub(super) fn pointed_row(world: &World) -> Option<(u64, PointedRow)> {
+    let open = world.get_non_send::<MenuDesk>()?.open.as_ref()?;
+    Some((open.serial, open.source.pointed()?))
 }
 
 /// 毎刻みの系（`Input` 段・汲む系と照会の返事の取り出しの後）。開いているメニューの結果を読む。

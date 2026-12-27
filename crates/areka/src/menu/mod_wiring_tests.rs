@@ -378,10 +378,10 @@ fn an_attached_handler_without_any_wiring_ignores_the_release() {
 }
 
 /// 結線は系を登録せず、続けて登録関数を呼ぶと（本番は `ghost_session::register_systems`）
-/// 入力の段へ system がちょうど 3 つ（返事の取り出し・「シェル位置初期化」の答えの見張り・
-/// WinUI3 のメニューの結果の読み）載る。
+/// 入力の段へ system がちょうど 5 つ（返事の取り出し・「シェル位置初期化」の答えの見張り・
+/// WinUI3 のメニューの結果の読み・アイコンの知らせの振り分け・サムネイル）載る。
 #[test]
-fn wiring_then_registering_puts_four_systems_into_the_input_schedule() {
+fn wiring_then_registering_puts_five_systems_into_the_input_schedule() {
     let (mut world, _rx) = wired_world();
     assert!(
         !world.resource::<Schedules>().contains(Input),
@@ -392,7 +392,7 @@ fn wiring_then_registering_puts_four_systems_into_the_input_schedule() {
 
     let schedules = world.resource::<Schedules>();
     let input = schedules.get(Input).expect("入力の段がある");
-    assert_eq!(input.systems_len(), 4);
+    assert_eq!(input.systems_len(), 5);
 }
 
 /// 登録された system は返事待ちを覗くものである。順序は本番と同じ: 結線と登録（窓はまだ無い）→ 窓を
@@ -473,10 +473,10 @@ fn registering_after_the_wiring_places_the_frame_in_order() {
 
 // ---------------------------------------------------------------- 登録と登記の一覧
 
-/// 登録専用の関数は単独で呼べ、入力の段へ返事の取り出し・答えの見張り・結果の読み・アイコンの知らせの振り分けの 4 つを足し、
+/// 登録専用の関数は単独で呼べ、入力の段へ返事の取り出し・答えの見張り・結果の読み・アイコンの知らせの振り分け・サムネイルの 5 つを足し、
 /// 持ち物は置かない。
 #[test]
-fn register_menu_poll_alone_adds_four_systems_without_wiring() {
+fn register_menu_poll_alone_adds_five_systems_without_wiring() {
     let mut world = empty_world();
 
     register_menu_poll(&mut world);
@@ -486,8 +486,8 @@ fn register_menu_poll_alone_adds_four_systems_without_wiring() {
         .get(Input)
         .map_or(0, |s| s.systems_len());
     assert_eq!(
-        input, 4,
-        "返事の取り出し・「シェル位置初期化」の答えの見張り・結果の読み・アイコンの知らせの振り分けの 4 本が載る"
+        input, 5,
+        "返事の取り出し・「シェル位置初期化」の答えの見張り・結果の読み・アイコンの知らせの振り分け・サムネイルの 5 本が載る"
     );
     assert!(
         !world.contains_non_send::<PendingSeatMenu>() && !world.contains_non_send::<MenuDesk>(),

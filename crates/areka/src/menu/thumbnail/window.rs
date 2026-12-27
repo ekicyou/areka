@@ -13,10 +13,6 @@ use wintf::{WindowExStyleFlags, WindowStyleFlags};
 use crate::bindings::{WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP};
 
 /// 出しているサムネイルの窓と、その絵を持つ子。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "机の系がつながるまで本番から呼ばない")
-)]
 pub(super) struct ThumbnailWindow {
     pub(super) window: Entity,
     pub(super) picture: Entity,
@@ -24,10 +20,6 @@ pub(super) struct ThumbnailWindow {
 
 impl ThumbnailWindow {
     /// 物理 px の位置と大きさで窓を作る。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "机の系がつながるまで本番から呼ばない")
-    )]
     pub(super) fn spawn(
         world: &mut World,
         position: Point,
@@ -81,12 +73,12 @@ impl ThumbnailWindow {
     /// 絵の資源だけを替える（画素は写さない）。
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "机の系がつながるまで本番から呼ばない")
+        expect(dead_code, reason = "動く絵を出すまで本番から呼ばない")
     )]
     pub(super) fn set_frame(&self, world: &mut World, frame: &BitmapSourceResource) {
         let Some(mut current) = world.get_mut::<BitmapSourceResource>(self.picture) else {
             warn!(
-                event = "thumbnail_picture_missing",
+                event = "menu_thumbnail_picture_missing",
                 entity = ?self.picture,
                 "[thumbnail] 絵の実体が無いのでコマを替えられない"
             );
@@ -96,10 +88,6 @@ impl ThumbnailWindow {
     }
 
     /// 窓の実体ごと消す（子も一緒に消える）。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "机の系がつながるまで本番から呼ばない")
-    )]
     pub(super) fn despawn(self, world: &mut World) {
         world.despawn(self.window);
     }
