@@ -10,10 +10,6 @@ pub(super) struct Screen {
 }
 
 /// 置く矩形（物理 px）。行がどの段にも見えていないか、段と重ならずに置ける幅が無ければ `None`。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "指している行の絵を読んで出すまで本番から呼ばない")
-)]
 pub(super) fn place(
     row: ScreenRect,
     stages: &[ScreenRect],

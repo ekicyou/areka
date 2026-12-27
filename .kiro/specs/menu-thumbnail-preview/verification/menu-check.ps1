@@ -86,9 +86,9 @@ public static class D {
     return Windows(pid).Where(w => w.Tid == hostTid && hostTid != 0 && w.Class != "areka-reactor-host" && w.Title != "windows-notifyicon" && w.Wd > 40 && w.Ht > 40).ToList();
   }
   public static bool HasHost(uint pid) { Menus(pid); return hostTid != 0; }
-  // Thumbnail windows: tool window that never activates, of one of the two fixed sizes, off the reactor thread.
+  // Thumbnail windows: topmost tool window that never activates and lets every click through, off the reactor thread.
   public static List<Win> Pictures(uint pid) {
-    return Windows(pid).Where(w => w.Tid != hostTid && (w.Ex & 0x08000080) == 0x08000080 && ((w.Wd == 240 && w.Ht == 160) || (w.Wd == 140 && w.Ht == 220))).ToList();
+    return Windows(pid).Where(w => w.Tid != hostTid && (w.Ex & 0x080800A8) == 0x080800A8).ToList();
   }
   public static string Front() {
     var f = GetForegroundWindow(); uint p; var tid = GetWindowThreadProcessId(f, out p); var g = new GTI(); g.cb = Marshal.SizeOf(typeof(GTI));
@@ -184,7 +184,16 @@ function Say([string]$Line) {
 $script:Bad = 0
 function Expect([bool]$Ok, [string]$What) { if ($Ok) { Note "ok  $What" } else { $script:Bad++; Say "  BAD $What" } }
 
-# ---- the test root: emo2 (from the committed sample) and light ghosts that only fill the lists ----
+# ---- the test root: emo2 (from the committed sample) and light ghosts that fill the lists, each with a thumbnail ----
+# An opaque frame of 8 px around a half transparent fill of the same colour. Two kinds, so that neighbours differ in size and colour.
+function Save-Thumbnail([string]$Path, [int]$Wd, [int]$Ht, [int]$R, [int]$G, [int]$B) {
+    $bmp = [Drawing.Bitmap]::new($Wd, $Ht, [Drawing.Imaging.PixelFormat]::Format32bppArgb); $draw = [Drawing.Graphics]::FromImage($bmp)
+    $fill = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(128, $R, $G, $B))
+    try {
+        $draw.CompositingMode = 'SourceCopy'; $draw.Clear([Drawing.Color]::FromArgb($R, $G, $B)); $draw.FillRectangle($fill, 8, 8, $Wd - 16, $Ht - 16)
+        $bmp.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $fill.Dispose(); $draw.Dispose(); $bmp.Dispose() }
+}
 function New-Root {
     if (-not (Test-Path "$V\sample\emo2\ghost\master\descript.txt")) {
         $lines = cargo run -q --locked --manifest-path "$W\Cargo.toml" -p sample-ghost-kit --bin nar-sample-path -- emo2
@@ -204,6 +213,7 @@ function New-Root {
         [IO.File]::WriteAllText("$g\install.txt", "charset,UTF-8`r`ntype,ghost`r`nname,Row $i`r`ndirectory,g{0:00}`r`n" -f $i)
         [IO.File]::WriteAllText("$g\ghost\master\descript.txt", "charset,UTF-8`r`ntype,ghost`r`nname,$('Row {0:00}' -f $i)`r`nsakura.name,Row`r`nkero.name,Row`r`n")
         Copy-Item -LiteralPath $shell -Destination "$g\shell\master\descript.txt"
+        if ($i % 2) { Save-Thumbnail "$g\thumbnail.png" 140 220 0 128 255 } else { Save-Thumbnail "$g\thumbnail.png" 240 160 255 128 0 }
     }
 }
 
@@ -228,7 +238,7 @@ function Read-Line([string]$Line) {
     elseif ($Line.Contains('event="menu_thumbnail_pointed"')) {
         $row = [regex]::Match($Line, 'row=Some\((ScreenRect \{[^}]*\})\)'); $item = [regex]::Match($Line, ' item=(\d+)')
         $stages = [regex]::Match($Line, 'stages=Some\(\[(.*?)\]\)')
-        $script:Told = if ($row.Success) { @{ At = $Line.Substring(0, 27); Item = [int]$item.Groups[1].Value; Row = (ConvertFrom-Rects $row.Value)[0]; Stages = ConvertFrom-Rects $stages.Value } } else { $null }
+        $script:Told = if ($row.Success) { @{ At = $Line.Substring(0, 27); Item = [int]$item.Groups[1].Value; Row = (ConvertFrom-Rects $row.Value)[0]; Stages = ConvertFrom-Rects $stages.Value; Target = $Line.Contains(' target=true') } } else { $null }
         $script:ToldCount++
     }
 }
@@ -250,7 +260,7 @@ function Wait-Event([string]$Name, [int]$From, [int]$Ms) {
     Wait-For $Name $Ms { if ($P.HasExited) { throw "areka ended, exit=$($P.ExitCode)" }; Sync-Log; for ($i = $From; $i -lt $Lines.Count; $i++) { if ($Lines[$i].Contains("event=`"$Name`"")) { return $Lines[$i] } } }
 }
 function Format-Signals([int]$From) { ($Signals | Select-Object -Skip $From | ForEach-Object { "$($_.At.Substring(17)) row$($_.Row) $($_.Signal) $($_.Changed) $($_.Focus)".TrimEnd() }) -join '; ' }
-function Format-Told { if ($Told) { "item=$($Told.Item) row=$($Told.Row -join ',') stages=$(($Told.Stages | ForEach-Object { $_ -join ',' }) -join ' | ') at=$($Told.At)" } else { 'none' } }
+function Format-Told { if ($Told) { "item=$($Told.Item) target=$($Told.Target) row=$($Told.Row -join ',') stages=$(($Told.Stages | ForEach-Object { $_ -join ',' }) -join ' | ') at=$($Told.At)" } else { 'none' } }
 
 # ---- looking ----
 function Save-Shot([string]$Name, [int]$L, [int]$T, [int]$R, [int]$B) {
@@ -275,19 +285,26 @@ function Note-State([string]$What) {
     foreach ($w in [D]::Menus($P.Id)) { Note "$What | menu $w" }
     foreach ($w in [D]::Pictures($P.Id)) { Note "$What | picture $w" }
 }
-# After a row is pointed at: the menus are still there, exactly one picture stands at the right edge of the row's stage, areka keeps the front.
+# After a row is pointed at: the menus are still there, areka keeps the front, and a row of the lists (every one here has a thumbnail) has exactly one picture beside its stage.
 function Test-Shown([string]$What, [int]$MenuCount) {
     Note-State $What
     $menus = [D]::Menus($P.Id); $pics = @([D]::Pictures($P.Id))
     Expect ($menus.Count -eq $MenuCount) "$What menus open=$($menus.Count) wanted=$MenuCount"
     Expect ([D]::FrontPid() -eq $P.Id) "$What front still areka"
     if (-not $Told) { Expect $false "$What no row was told"; return }
-    Expect ($pics.Count -eq 1) "$What pictures=$($pics.Count) wanted=1"
+    $want = if ($Told.Target) { 1 } else { 0 }
+    Expect ($pics.Count -eq $want) "$What pictures=$($pics.Count) wanted=$want"
     $x = ($Told.Row[0] + $Told.Row[2]) / 2; $y = ($Told.Row[1] + $Told.Row[3]) / 2
     $stage = @($menus | Where-Object { $x -ge $_.L -and $x -lt $_.R -and $y -ge $_.T -and $y -lt $_.B })
     Expect ($stage.Count -ge 1) "$What the told row is inside an open menu window"
     if ($pics.Count -eq 1 -and $stage.Count) {
-        Expect ($pics[0].L -eq $stage[0].R -and $pics[0].T -eq $Told.Row[1]) "$What picture at $($pics[0].L),$($pics[0].T) wanted $($stage[0].R),$($Told.Row[1])"
+        $pic = $pics[0]; $a = [Windows.Forms.Screen]::FromPoint([Drawing.Point]::new([int]$x, [int]$y)).WorkingArea
+        Expect ($pic.L -ge $a.Left -and $pic.T -ge $a.Top -and $pic.R -le $a.Right -and $pic.B -le $a.Bottom) "$What picture inside the work area $($a.Left),$($a.Top),$($a.Right),$($a.Bottom): $pic"
+        $over = @($menus | Where-Object { $pic.L -lt $_.R -and $_.L -lt $pic.R -and $pic.T -lt $_.B -and $_.T -lt $pic.B })
+        Expect ($over.Count -eq 0) "$What picture over no menu window: $pic"
+        $left = ($menus | Where-Object { $pic.T -lt $_.B -and $_.T -lt $pic.B } | Measure-Object L -Minimum).Minimum
+        $top = [Math]::Max([Math]::Min($Told.Row[1], $a.Bottom - $pic.Ht), $a.Top)
+        Expect (($pic.L -eq $stage[0].R -or $pic.R -eq $left) -and $pic.T -eq $top) "$What picture $pic touches its stage ($($stage[0].R) or $left), top wanted $top"
     }
 }
 function Test-None([string]$What, [int]$MenuCount) {
@@ -603,9 +620,9 @@ function Test-Parts {
     if ($null -ne $Cur -or $Signals[2].Focus -ne 'Pointer' -or $Signals[0].Focus -ne '') { throw 'signal line of an uncounted focus' }
     Read-Line ($d + '[x] m event="menu_pointed_signal" ticket=1 row=8 item=Some(ItemId(6)) signal=PointerMoved changed=true')
     if ($Cur -ne 8 -or (Format-Signals 2) -ne '00.000000Z row7 GotFocus False Pointer; 00.000000Z row8 PointerMoved True') { throw "signal line of a small move: $(Format-Signals 2)" }
-    Read-Line ($d + '[x] m event="menu_thumbnail_pointed" menu=1 item=3 row=Some(ScreenRect { left: -10, top: 2, right: 30, bottom: 4 }) stages=Some([ScreenRect { left: 1, top: 2, right: 3, bottom: 4 }, ScreenRect { left: 5, top: 6, right: 7, bottom: 8 }])')
-    if ((Format-Told) -notlike 'item=3 row=-10,2,30,4 stages=1,2,3,4 | 5,6,7,8 at=*') { throw "pointed line: $(Format-Told)" }
-    Read-Line ($d + '[x] m event="menu_thumbnail_pointed" row=None stages=None'); if ($Told) { throw 'pointed line of none' }
+    Read-Line ($d + '[x] m event="menu_thumbnail_pointed" menu=1 item=3 row=Some(ScreenRect { left: -10, top: 2, right: 30, bottom: 4 }) stages=Some([ScreenRect { left: 1, top: 2, right: 3, bottom: 4 }, ScreenRect { left: 5, top: 6, right: 7, bottom: 8 }]) target=true step=Load')
+    if ((Format-Told) -notlike 'item=3 target=True row=-10,2,30,4 stages=1,2,3,4 | 5,6,7,8 at=*') { throw "pointed line: $(Format-Told)" }
+    Read-Line ($d + '[x] m event="menu_thumbnail_pointed" row=None stages=None target=false step=Clear'); if ($Told) { throw 'pointed line of none' }
     # the events of a real opening: a heading tells only PointerExited
     $ev = { param($y, $row, $item, $sig) @{ Y = $y; Signals = @(@{ Row = $row; Item = $item; Signal = $sig }) } }
     $got = ConvertTo-Bands @((& $ev 885 0 None PointerExited), (& $ev 957 42 None PointerExited), (& $ev 969 84 'Some(1)' PointerEntered), (& $ev 981 84 'Some(1)' PointerMoved), (& $ev 1017 84 'Some(1)' PointerExited)) 825 7
@@ -624,6 +641,8 @@ function Test-Parts {
     [D]::Watch($PID, "$Run\watch.log"); Start-Sleep -Milliseconds 200; [D]::EndWatch()
     if ((Get-Content "$Run\watch.log" | Select-Object -First 1) -notmatch 'WATCH front fg=') { throw 'watcher' }
     Note "windows=$([D]::Windows($PID).Count) front=$([D]::Front()) samples=$([D]::Samples) gap=$([D]::MaxGapMs)"
+    $t = [Drawing.Bitmap]::new("$V\root\ghost\g02\thumbnail.png"); $px = "$($t.Width)x$($t.Height) $($t.GetPixel(120, 3)) $($t.GetPixel(20, 140))"; $t.Dispose()
+    if ($px -notmatch '^240x160 \S+ \[A=255, R=255, G=128, B=0\] \S+ \[A=128, R=25[45], G=12[78], B=0\]$') { throw "thumbnail: $px" }
     foreach ($n in $Screens.Values.Steps) { if (-not $Steps.Contains($n)) { throw "no step $n" } }
 }
 

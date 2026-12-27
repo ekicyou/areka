@@ -2,6 +2,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::Duration;
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::test_support::with_com_initialized;
@@ -9,23 +11,72 @@ use areka_reactor::{FoundationState, ItemId, Outcome, PointedRow, ScreenRect, Un
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use log_capture_kit::capture;
-use wintf::ecs::{AlwaysClickThrough, Input, Point, SizeI, WicCore, WindowHandle, WindowPos};
+use temp_path_kit::TempPath;
+use wintf::ecs::widget::bitmap_source::{BoxedCommand, WintfTaskPool};
+use wintf::ecs::{
+    AlwaysClickThrough, BitmapSourceResource, Input, Monitor, Point, RectI, SizeI, WicCore,
+    WindowHandle, WindowPos,
+};
 
+use super::{PointKey, Step, ThumbnailDesk, step};
 use crate::menu::captions::CaptionMap;
 use crate::menu::reactor_show::{FakeFoundation, begin};
 use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest, ReadyMenu};
-use crate::menu::{desk, plan, register_menu_poll, use_spawn_win32_for_test};
+use crate::menu::{
+    Frame, ItemBody, MenuItem, desk, plan, register_menu_poll, use_spawn_win32_for_test,
+};
 use crate::session_tests::events_named;
 
 type Fake = Rc<RefCell<FakeFoundation>>;
 
-fn world_with(state: FoundationState) -> (World, Fake) {
+/// 絵の在る 3 行（番号 1〜3・大きさはどれも違う）。
+const A: u32 = 1;
+const B: u32 = 2;
+const C: u32 = 3;
+const PICTURES: [(&str, u32, u32); 3] = [("a", 20, 10), ("b", 30, 40), ("c", 50, 20)];
+/// 探すフォルダに絵の無い行。
+const EMPTY: u32 = 4;
+/// サムネイルの対象でない行。
+const PLAIN: u32 = 5;
+
+fn put_pictures() -> TempPath {
+    let root = TempPath::new("thumbnail-desk");
+    for (name, width, height) in PICTURES {
+        std::fs::create_dir(root.child(name)).unwrap();
+        image::RgbaImage::new(width, height)
+            .save(root.child(name).join("thumbnail.png"))
+            .unwrap();
+    }
+    root
+}
+
+fn put_screen(world: &mut World, (left, top, right, bottom): (i32, i32, i32, i32), dpi: u32) {
+    let bounds = RectI {
+        left,
+        top,
+        right,
+        bottom,
+    };
+    world.spawn(Monitor {
+        handle: left as isize,
+        bounds,
+        work_area: RectI {
+            bottom: bottom - 40,
+            ..bounds
+        },
+        dpi,
+        is_primary: left == 0,
+    });
+}
+
+/// 指せる土台と、100% の画面 1 枚と、絵を読む土台の在る World。
+fn world() -> (World, Fake) {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     register_menu_poll(&mut world);
     use_spawn_win32_for_test(&mut world, |_, _| {});
     let fake = Rc::new(RefCell::new(FakeFoundation {
-        state,
+        state: FoundationState::Usable,
         outcome: None,
         opened: Vec::new(),
         closes: 0,
@@ -36,10 +87,37 @@ fn world_with(state: FoundationState) -> (World, Fake) {
         pointed: None,
     }));
     world.insert_non_send(Rc::clone(&fake));
+    world.insert_resource(WicCore::new().unwrap());
+    // 1 本なら、仕事は渡した順に終わる。
+    world.insert_resource(WintfTaskPool::with_threads(1));
+    put_screen(&mut world, (0, 0, 1920, 1080), 96);
     (world, fake)
 }
 
-fn open_menu(world: &mut World) {
+fn item(label: &str, body: ItemBody) -> MenuItem {
+    MenuItem {
+        label: label.to_owned(),
+        caption_resource: None,
+        enabled: true,
+        checked: None,
+        icon: None,
+        body,
+    }
+}
+
+fn open_menu(world: &mut World, root: &TempPath) {
+    let rows = ["a", "b", "c", "empty"]
+        .map(|name| {
+            let body = ItemBody::Choice {
+                action: Rc::new(|_, _| {}),
+                thumbnail_dirs: vec![root.child(name)],
+            };
+            item(name, body)
+        })
+        .into_iter()
+        .chain([item("plain", ItemBody::Action(Rc::new(|_, _| {})))])
+        .collect();
+    let list = item("ghosts", ItemBody::Submenu(rows));
     let raw = 0x1234 as *mut std::ffi::c_void;
     let entity = world.spawn(WindowHandle::from_raw(raw)).id();
     let flag = Rc::clone(&desk(world).in_flight);
@@ -53,7 +131,7 @@ fn open_menu(world: &mut World) {
             },
             screen_pos: (0, 0),
         },
-        plan: plan::build(Vec::new(), &CaptionMap::default()),
+        plan: plan::build(vec![(Frame::Ghost, list)], &CaptionMap::default()),
         guard: InFlightGuard::engage(&flag),
     };
     begin(world, ready);
@@ -77,7 +155,9 @@ fn row(id: u32, top: i32) -> Option<PointedRow> {
     })
 }
 
-fn thumbnails(world: &mut World) -> Vec<(Entity, Point, SizeI)> {
+type Shown = (Entity, Point, SizeI);
+
+fn thumbnails(world: &mut World) -> Vec<Shown> {
     world
         .query_filtered::<(Entity, &WindowPos), With<AlwaysClickThrough>>()
         .iter(world)
@@ -85,125 +165,359 @@ fn thumbnails(world: &mut World) -> Vec<(Entity, Point, SizeI)> {
         .collect()
 }
 
-fn tick(world: &mut World) -> Vec<(Entity, Point, SizeI)> {
+fn tick(world: &mut World) -> Vec<Shown> {
     world.run_schedule(Input);
     thumbnails(world)
 }
 
+/// 走っている仕事が終わるのを待ち、届いた命令を当てずに返す。
+fn arrivals(world: &World) -> Vec<BoxedCommand> {
+    let pool = world.resource::<WintfTaskPool>();
+    let (done, wait) = mpsc::channel();
+    pool.spawn(move |_| async move { done.send(()).unwrap() });
+    wait.recv_timeout(Duration::from_secs(60))
+        .expect("the pool runs every job");
+    pool.drain_commands()
+}
+
+/// 届いた命令を当てて、出ている窓を返す。
+fn deliver(world: &mut World, commands: Vec<BoxedCommand>) -> Vec<Shown> {
+    for command in commands {
+        command(world);
+    }
+    thumbnails(world)
+}
+
+/// 仕事が 1 つだけ届くのを確かめて当てる。
+#[track_caller]
+fn deliver_one(world: &mut World) -> Vec<Shown> {
+    let commands = arrivals(world);
+    assert_eq!(commands.len(), 1, "one job at a time");
+    deliver(world, commands)
+}
+
+/// `id` の絵 1 つだけが、行の段の右端に、行の上端をそろえて出ていること。窓の実体を返す。
+#[track_caller]
+fn assert_only(shown: &[Shown], id: u32, top: i32) -> Entity {
+    let (_, width, height) = PICTURES[id as usize - 1];
+    let size = SizeI::new(width as i32, height as i32);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!((shown[0].1, shown[0].2), (Point { x: 400, y: top }, size));
+    shown[0].0
+}
+
+/// 窓も、読んだ絵も、走っている仕事も無いこと。
+#[track_caller]
+fn assert_nothing_kept(world: &mut World) {
+    assert_eq!(thumbnails(world), []);
+    let mut pictures = world.query::<&BitmapSourceResource>();
+    assert_eq!(pictures.iter(world).count(), 0);
+    assert_eq!(arrivals(world).len(), 0);
+    let desk = world.resource::<ThumbnailDesk>();
+    assert!(desk.arrived.is_none());
+    assert!(!desk.loading);
+}
+
 #[test]
-fn one_window_follows_the_pointed_row_and_goes_when_none_is_pointed() {
+fn only_another_row_changes_what_is_shown() {
+    let key = |menu, item| Some(PointKey { menu, item });
+    for (before, now, target, expected) in [
+        (None, None, false, Step::Keep),
+        (key(1, 2), key(1, 2), true, Step::Keep),
+        (key(1, 2), key(1, 2), false, Step::Keep),
+        (None, key(1, 2), true, Step::Load),
+        (key(1, 2), key(1, 3), true, Step::Load),
+        (key(1, 2), key(2, 2), true, Step::Load),
+        (key(1, 2), key(1, 3), false, Step::Clear),
+        (key(1, 2), None, false, Step::Clear),
+    ] {
+        assert_eq!(step(before, now, target), expected, "{before:?} {now:?}");
+    }
+}
+
+#[test]
+fn the_picture_of_the_pointed_row_comes_and_goes_with_it() {
     with_com_initialized(|| {
-        let (mut world, fake) = world_with(FoundationState::Usable);
-        world.insert_resource(WicCore::new().unwrap());
-        open_menu(&mut world);
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
         assert_eq!(tick(&mut world), []);
 
-        fake.borrow_mut().pointed = row(1, 50);
-        let first = tick(&mut world);
-        assert_eq!(first.len(), 1);
-        assert_eq!(first[0].1, Point { x: 400, y: 50 });
+        fake.borrow_mut().pointed = row(A, 50);
+        assert_eq!(tick(&mut world), [], "nothing is shown before it is read");
+        let (first, events) = capture(|| deliver_one(&mut world));
+        let a = assert_only(&first, A, 50);
+        let logged = events_named(&events, "menu_thumbnail_shown");
+        assert_eq!(logged.len(), 1, "{events:?}");
+        let path = root.child("a").join("thumbnail.png");
+        assert_eq!(logged[0].field("path"), path.to_str());
         assert_eq!(tick(&mut world), first);
+        assert_eq!(arrivals(&world).len(), 0, "a shown row is not read again");
 
-        fake.borrow_mut().pointed = row(2, 80);
-        let second = tick(&mut world);
-        assert_eq!(second.len(), 1);
-        assert_eq!(second[0].1, Point { x: 400, y: 80 });
-        assert_ne!(second[0].0, first[0].0);
-        assert_ne!(second[0].2, first[0].2);
+        fake.borrow_mut().pointed = row(B, 80);
+        let (between, events) = capture(|| tick(&mut world));
+        assert_eq!(between, []);
+        assert_eq!(events_named(&events, "menu_thumbnail_hidden").len(), 1);
+        let b = assert_only(&deliver_one(&mut world), B, 80);
+        assert_ne!(a, b);
 
         fake.borrow_mut().pointed = None;
         assert_eq!(tick(&mut world), []);
+        assert_nothing_kept(&mut world);
+    });
+}
+
+#[test]
+fn a_row_without_a_picture_clears_the_one_before() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
+        for (id, jobs) in [(PLAIN, 0), (EMPTY, 1)] {
+            fake.borrow_mut().pointed = row(A, 50);
+            tick(&mut world);
+            assert_only(&deliver_one(&mut world), A, 50);
+
+            fake.borrow_mut().pointed = row(id, 80);
+            let (left, events) = capture(|| {
+                assert_eq!(tick(&mut world), []);
+                let commands = arrivals(&world);
+                assert_eq!(commands.len(), jobs, "{id}");
+                deliver(&mut world, commands)
+            });
+            assert_eq!(left, []);
+            assert!(!events.iter().any(|e| e.level == tracing::Level::WARN));
+        }
+    });
+}
+
+#[test]
+fn a_picture_that_comes_after_the_row_changed_is_dropped_and_the_new_row_is_read() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        for arrives_first in [true, false] {
+            let (mut world, fake) = world();
+            open_menu(&mut world, &root);
+            fake.borrow_mut().pointed = row(A, 50);
+            tick(&mut world);
+            let late = arrivals(&world);
+            assert_eq!(late.len(), 1);
+
+            fake.borrow_mut().pointed = row(B, 80);
+            let (left, events) = capture(|| {
+                if arrives_first {
+                    deliver(&mut world, late);
+                    tick(&mut world)
+                } else {
+                    tick(&mut world);
+                    deliver(&mut world, late)
+                }
+            });
+            assert_eq!(left, [], "arrives_first={arrives_first}");
+            assert_eq!(events_named(&events, "menu_thumbnail_dropped").len(), 1);
+
+            assert_only(&deliver_one(&mut world), B, 80);
+        }
+    });
+}
+
+#[test]
+fn only_the_last_of_three_quick_rows_is_read() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
+        // 仕事を走らせずに止めておく。
+        let (open, gate) = mpsc::channel::<()>();
+        let pool = world.resource::<WintfTaskPool>();
+        pool.spawn(move |_| async move { gate.recv().unwrap() });
+        for (id, top) in [(A, 50), (B, 80), (A, 50), (C, 110)] {
+            fake.borrow_mut().pointed = row(id, top);
+            assert_eq!(tick(&mut world), []);
+        }
+        open.send(()).unwrap();
+
+        assert_eq!(deliver_one(&mut world), []);
+        assert_only(&deliver_one(&mut world), C, 110);
+        assert_eq!(arrivals(&world).len(), 0);
+    });
+}
+
+#[test]
+fn closing_removes_the_picture() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
+        fake.borrow_mut().pointed = row(A, 50);
+        tick(&mut world);
+        assert_only(&deliver_one(&mut world), A, 50);
+
+        fake.borrow_mut().outcome = Some(Outcome::Dismissed);
+        assert_eq!(tick(&mut world), []);
+        assert_nothing_kept(&mut world);
+    });
+}
+
+#[test]
+fn a_picture_that_comes_as_the_menu_closes_is_not_kept() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        for arrives_first in [true, false] {
+            let (mut world, fake) = world();
+            open_menu(&mut world, &root);
+            fake.borrow_mut().pointed = row(A, 50);
+            tick(&mut world);
+            let late = arrivals(&world);
+            assert_eq!(late.len(), 1);
+
+            fake.borrow_mut().outcome = Some(Outcome::Dismissed);
+            if arrives_first {
+                deliver(&mut world, late);
+                tick(&mut world);
+            } else {
+                tick(&mut world);
+                deliver(&mut world, late);
+            }
+            assert_nothing_kept(&mut world);
+        }
+    });
+}
+
+#[test]
+fn the_same_item_number_in_the_next_menu_is_another_row() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
+        fake.borrow_mut().pointed = row(A, 50);
+        tick(&mut world);
+        let first = assert_only(&deliver_one(&mut world), A, 50);
+
+        // 閉じた刻みのうちに次のメニューが開く。
+        desk(&mut world).open = None;
+        open_menu(&mut world, &root);
+        assert_eq!(tick(&mut world), []);
+        let second = assert_only(&deliver_one(&mut world), A, 50);
+        assert_ne!(second, first);
     });
 }
 
 #[test]
 fn a_moved_row_takes_its_window_along() {
     with_com_initialized(|| {
-        let (mut world, fake) = world_with(FoundationState::Usable);
-        world.insert_resource(WicCore::new().unwrap());
-        open_menu(&mut world);
-        fake.borrow_mut().pointed = row(1, 50);
-        let first = tick(&mut world)[0];
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
+        fake.borrow_mut().pointed = row(C, 50);
+        tick(&mut world);
+        let window = assert_only(&deliver_one(&mut world), C, 50);
 
-        fake.borrow_mut().pointed = row(1, 60);
+        fake.borrow_mut().pointed = row(C, 60);
         let moved = tick(&mut world);
+        assert_eq!(assert_only(&moved, C, 60), window);
 
-        assert_eq!(moved, [(first.0, Point { x: 400, y: 60 }, first.2)]);
+        // 行と段の高さだけが変わり、置く所は同じ。
+        let mut taller = row(C, 60).unwrap();
+        taller.row.bottom += 10;
+        taller.stages[1].bottom += 100;
+        fake.borrow_mut().pointed = Some(taller);
+        let (same, events) = capture(|| tick(&mut world));
+        assert_eq!(same, moved);
+        assert_eq!(events_named(&events, "menu_thumbnail_pointed").len(), 1);
+        assert_eq!(events_named(&events, "menu_thumbnail_moved").len(), 0);
+
+        // 左右に 30 px ずつしか空いていない段では、縮めた大きさで出し直す。
+        let mut wide = row(C, 60).unwrap();
+        wide.stages = vec![rect(30, 0, 1890, 500)];
+        fake.borrow_mut().pointed = Some(wide);
+        let narrow = tick(&mut world);
+        assert_eq!(narrow.len(), 1);
+        assert_eq!(narrow[0].1, Point { x: 1890, y: 60 });
+        assert_eq!(narrow[0].2, SizeI::new(30, 12));
+        assert_eq!(arrivals(&world).len(), 0, "the same row is not read again");
+    });
+}
+
+#[test]
+fn a_picture_is_placed_by_where_its_row_is_when_it_comes() {
+    with_com_initialized(|| {
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
+        fake.borrow_mut().pointed = row(A, 50);
+        tick(&mut world);
+        let commands = arrivals(&world);
+
+        fake.borrow_mut().pointed = row(A, 90);
+        let shown = deliver(&mut world, commands);
+        assert_only(&shown, A, 90);
+        assert_eq!(tick(&mut world), shown);
     });
 }
 
 #[test]
 fn a_row_outside_every_stage_has_no_window_until_it_comes_back() {
     with_com_initialized(|| {
-        let (mut world, fake) = world_with(FoundationState::Usable);
-        world.insert_resource(WicCore::new().unwrap());
-        open_menu(&mut world);
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        open_menu(&mut world, &root);
 
-        fake.borrow_mut().pointed = row(1, 600);
-        let (hidden, events) = capture(|| tick(&mut world));
-        assert_eq!(hidden, []);
+        let ((), events) = capture(|| {
+            fake.borrow_mut().pointed = row(A, 600);
+            tick(&mut world);
+            assert_eq!(deliver_one(&mut world), []);
+
+            fake.borrow_mut().pointed = row(A, 50);
+            assert_only(&tick(&mut world), A, 50);
+
+            fake.borrow_mut().pointed = row(A, -100);
+            assert_eq!(tick(&mut world), []);
+
+            fake.borrow_mut().pointed = row(A, 70);
+            assert_only(&tick(&mut world), A, 70);
+        });
         assert!(!events.iter().any(|e| e.level == tracing::Level::WARN));
-
-        fake.borrow_mut().pointed = row(1, 50);
-        let shown = tick(&mut world);
-        assert_eq!(shown.len(), 1);
-
-        fake.borrow_mut().pointed = row(1, -100);
-        let (hidden, events) = capture(|| tick(&mut world));
-        assert_eq!(hidden, []);
-        assert!(!events.iter().any(|e| e.level == tracing::Level::WARN));
-
-        fake.borrow_mut().pointed = row(1, 70);
-        let back = tick(&mut world);
-        assert_eq!(back.len(), 1);
-        assert_eq!(back[0].1, Point { x: 400, y: 70 });
+        assert_eq!(arrivals(&world).len(), 0, "the picture is read once");
     });
 }
 
 #[test]
-fn closing_removes_the_window_and_the_next_menu_makes_its_own() {
+fn the_screen_under_the_row_decides_the_size() {
     with_com_initialized(|| {
-        let (mut world, fake) = world_with(FoundationState::Usable);
-        world.insert_resource(WicCore::new().unwrap());
-        open_menu(&mut world);
-        fake.borrow_mut().pointed = row(1, 50);
-        let first = tick(&mut world);
-        assert_eq!(first.len(), 1);
+        let root = put_pictures();
+        let (mut world, fake) = world();
+        put_screen(&mut world, (-1920, 0, 0, 1080), 144);
+        open_menu(&mut world, &root);
+        let at = |left: i32| {
+            Some(PointedRow {
+                id: ItemId(A),
+                row: rect(left + 10, 50, left + 190, 80),
+                stages: vec![rect(left, 0, left + 200, 500)],
+            })
+        };
+        fake.borrow_mut().pointed = at(-1800);
+        tick(&mut world);
+        let shown = deliver_one(&mut world);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].1, Point { x: -1600, y: 50 });
+        assert_eq!(shown[0].2, SizeI::new(30, 15));
 
-        // 閉じた刻みのうちに同じ番号の行を指す次のメニューが開いても、前の窓を残さない。
-        desk(&mut world).open = None;
-        open_menu(&mut world);
-        let second = tick(&mut world);
-        assert_eq!(second.len(), 1);
-        assert_ne!(second[0].0, first[0].0);
-
-        fake.borrow_mut().outcome = Some(Outcome::Dismissed);
-        assert_eq!(tick(&mut world), []);
+        fake.borrow_mut().pointed = at(3000);
+        assert_eq!(tick(&mut world), [], "no screen is there");
     });
 }
 
 #[test]
 fn the_win32_menu_shows_no_thumbnail() {
     with_com_initialized(|| {
+        let root = put_pictures();
+        let (mut world, fake) = world();
         let reason = UnavailableReason::RuntimeMissing;
-        let (mut world, fake) = world_with(FoundationState::Unavailable(reason));
-        world.insert_resource(WicCore::new().unwrap());
-        fake.borrow_mut().pointed = row(1, 50);
-        open_menu(&mut world);
+        fake.borrow_mut().state = FoundationState::Unavailable(reason);
+        fake.borrow_mut().pointed = row(A, 50);
+        open_menu(&mut world, &root);
         assert_eq!(tick(&mut world), []);
+        assert_eq!(arrivals(&world).len(), 0);
     });
-}
-
-#[test]
-fn without_wic_the_row_is_warned_and_nothing_is_shown() {
-    let (mut world, fake) = world_with(FoundationState::Usable);
-    open_menu(&mut world);
-    fake.borrow_mut().pointed = row(1, 50);
-
-    let (shown, events) = capture(|| tick(&mut world));
-
-    assert_eq!(shown, []);
-    let warned = events_named(&events, "menu_thumbnail_unavailable");
-    assert_eq!(warned.len(), 1, "{events:?}");
-    assert_eq!(warned[0].level, tracing::Level::WARN);
 }

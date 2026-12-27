@@ -19,7 +19,10 @@ use crate::panic_report::message_from_payload;
 /// 読んだ絵。
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "届いた絵を出すまで本番から読まない")
+    expect(
+        dead_code,
+        reason = "動く絵のコマを進めるまで待ち時間と回数を本番から読まない"
+    )
 )]
 pub(super) struct Loaded {
     pub(super) size: (u32, u32),
@@ -30,10 +33,6 @@ pub(super) struct Loaded {
 }
 
 /// 仕事 1 つの結果。候補が無ければ全部が空。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "届いた絵を出すまで本番から読まない")
-)]
 #[derive(Default)]
 pub(super) struct Report {
     /// 選んだファイル。

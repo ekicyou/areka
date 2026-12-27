@@ -2,11 +2,12 @@
 
 use areka_input::hold::HoldGuard;
 use areka_reactor::{
-    FoundationState, Outcome, PageRequest, PartDescription, PendingOutcome, PointedRow,
+    FoundationState, ItemId, Outcome, PageRequest, PartDescription, PendingOutcome, PointedRow,
     PopupBounds, ScreenPoint, SettingsWindowDescription, TextWindowDescription, TextWindowId,
     UnavailableReason,
 };
 use bevy_ecs::world::World;
+use std::path::PathBuf;
 #[cfg(test)]
 use std::{cell::RefCell, rc::Rc};
 
@@ -249,6 +250,12 @@ fn open_winui(world: &mut World, ready: ReadyMenu) {
 pub(super) fn pointed_row(world: &World) -> Option<(u64, PointedRow)> {
     let open = world.get_non_send::<MenuDesk>()?.open.as_ref()?;
     Some((open.serial, open.source.pointed()?))
+}
+
+/// 開いているメニューの項目 `item` の、サムネイルを探すフォルダの並び。サムネイルの対象でなければ `None`。
+pub(super) fn thumbnail_dirs(world: &World, item: ItemId) -> Option<Vec<PathBuf>> {
+    let open = world.get_non_send::<MenuDesk>()?.open.as_ref()?;
+    open.ready.plan.thumbnail_dirs.get(&item.0).cloned()
 }
 
 /// 毎刻みの系（`Input` 段・汲む系と照会の返事の取り出しの後）。開いているメニューの結果を読む。

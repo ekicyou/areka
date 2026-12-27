@@ -99,15 +99,16 @@ fn apply_arrivals(world: &mut World) -> usize {
     count
 }
 
-/// 途中の印を立てて仕事を 1 つ走らせ、届いた数と届いた物を返す。
+/// 途中の印を立てて `generation` の仕事を 1 つ走らせ、届いた数と、机がその世代の物として受け取った結果を返す。
 fn run_job(
     root: &TempPath,
     generation: u64,
     pick: impl Fn(usize) -> usize + Send + 'static,
-) -> (usize, Option<(u64, Report)>) {
+) -> (usize, Report) {
     let mut world = world();
     world.insert_resource(ThumbnailDesk {
         loading: true,
+        generation: Arc::new(AtomicU64::new(generation)),
         ..Default::default()
     });
     let latest = Arc::new(AtomicU64::new(7));
@@ -116,7 +117,7 @@ fn run_job(
     let count = apply_arrivals(&mut world);
     let mut desk = world.resource_mut::<ThumbnailDesk>();
     assert!(!desk.loading, "the desk can start the next job");
-    (count, desk.arrived.take())
+    (count, desk.arrived.take().expect("the generation matches"))
 }
 
 #[test]
@@ -213,9 +214,8 @@ fn a_readable_file_arrives_once() {
     let root = TempPath::new("thumbnail-load-readable");
     put_png(&root, "thumbnail.png");
     let second = put_png(&root, "thumbnail2.png");
-    let (count, arrived) = run_job(&root, 7, |candidates| candidates - 1);
-    let (generation, report) = arrived.unwrap();
-    assert_eq!((count, generation), (1, 7));
+    let (count, report) = run_job(&root, 7, |candidates| candidates - 1);
+    assert_eq!(count, 1);
     assert_eq!(report.path, Some(second));
     assert!(report.warnings.is_empty());
     assert_eq!(report.loaded.unwrap().frames.len(), 1);
@@ -224,8 +224,7 @@ fn a_readable_file_arrives_once() {
 #[test]
 fn a_folder_without_candidates_arrives_once_with_nothing() {
     let root = TempPath::new("thumbnail-load-none");
-    let (count, arrived) = run_job(&root, 7, |_| 0);
-    let (_, report) = arrived.unwrap();
+    let (count, report) = run_job(&root, 7, |_| 0);
     assert_eq!(count, 1);
     assert_eq!(report.path, None);
     assert!(report.warnings.is_empty());
@@ -238,8 +237,7 @@ fn an_unreadable_file_arrives_once_with_its_reason_and_no_other_file_is_tried() 
     let broken = put(&root, "thumbnail.png", b"not a picture");
     put_png(&root, "thumbnail1.png");
     put_png(&root, "thumbnail.jpg");
-    let (count, arrived) = run_job(&root, 7, |_| 0);
-    let (_, report) = arrived.unwrap();
+    let (count, report) = run_job(&root, 7, |_| 0);
     assert_eq!(count, 1);
     assert_eq!(report.path, Some(broken));
     assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
@@ -250,9 +248,8 @@ fn an_unreadable_file_arrives_once_with_its_reason_and_no_other_file_is_tried() 
 fn a_stale_job_arrives_once_without_a_picture() {
     let root = TempPath::new("thumbnail-load-stale");
     put_png(&root, "thumbnail.png");
-    let (count, arrived) = run_job(&root, 6, |_| 0);
-    let (generation, report) = arrived.unwrap();
-    assert_eq!((count, generation), (1, 6));
+    let (count, report) = run_job(&root, 6, |_| 0);
+    assert_eq!(count, 1);
     assert!(report.loaded.is_none());
 }
 
@@ -260,8 +257,7 @@ fn a_stale_job_arrives_once_without_a_picture() {
 fn a_panicking_job_arrives_once_with_the_reason() {
     let root = TempPath::new("thumbnail-load-panic");
     put_png(&root, "thumbnail.png");
-    let (count, arrived) = run_job(&root, 7, |_| panic!("pick blew up"));
-    let (_, report) = arrived.unwrap();
+    let (count, report) = run_job(&root, 7, |_| panic!("pick blew up"));
     assert_eq!(count, 1);
     assert!(report.loaded.is_none());
     assert_eq!(report.warnings.len(), 1);
@@ -287,8 +283,7 @@ fn only_one_job_runs_at_a_time() {
     assert_eq!(apply_arrivals(&mut world), 1);
     let mut desk = world.resource_mut::<ThumbnailDesk>();
     assert!(!desk.loading);
-    let (generation, report) = desk.arrived.take().unwrap();
-    assert_eq!(generation, 3);
+    let report = desk.arrived.take().expect("the job ran as generation 3");
     assert!(report.loaded.is_some());
 
     start_if_idle(&mut world, dirs);

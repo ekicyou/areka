@@ -40,10 +40,6 @@ pub(crate) struct MenuPlan {
     pub entries: Vec<PlanEntry>,
     actions: HashMap<u32, (Frame, MenuAction)>,
     /// 選べる「選ぶ行」の識別子から、サムネイルを探すフォルダの並びを引く表。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "指している行の絵を探すまで本番から読まない")
-    )]
     pub thumbnail_dirs: HashMap<u32, Vec<PathBuf>>,
 }
 
