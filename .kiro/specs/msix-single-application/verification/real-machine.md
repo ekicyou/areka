@@ -62,3 +62,29 @@
 | 使用中のメモリ（MB） | 12.87 | 6.54 | 11.96 | 6.04 | 5.92 | 30 以上 |
 
 表の「中継」は `areka-mcp-bridge.exe` を指す。時間には、areka を探す接続の待ち（300 ミリ秒）が 2 つとも同じだけ入る。
+
+## 4. 入れ直した MSIX（Claude Desktop なしで見られる項目）
+
+設定例と MSIX を直した後の作業木から包み直し、入れ替えて確かめた。4 項目とも、期待どおりだった。
+
+| 項目 | 値 |
+|---|---|
+| 日付 | 2026-12-27 |
+| 包んだコミット | `bbd5065fe` |
+| 包んだコマンド | `pwsh -NoProfile -File tools/package.ps1 -Arch x64 -Msix` |
+| 入れた物 | `areka.LocalDev_0.4.1.0_x64__n827cc1x854pp`（`tools/msix-local.ps1` の `sign` と `install`） |
+| 画面を出す確かめ | 排他テストの机を取り、`tools/real-run.ps1` の帯を出して走らせた |
+
+| 見た物 | 結果 |
+|---|---|
+| スタートメニュー | パッケージの項目は `areka` の 1 つだけ（`Get-StartApps`）。マニフェストのアプリケーションも、別名も、`areka.exe` の 1 つだけ。入れ先に `areka-mcp-bridge.exe` は無い |
+| 登録のページの設定例 | `command` が別名 `…\Microsoft\WindowsApps\areka.exe` の絶対パス、`args` が `["--mcp-bridge"]` |
+| 別名を切ったとき | 「設定」の「アプリ実行エイリアス」で `areka` を切ると、別名のファイルが消えた。ページの設定例は変わらず、「Windows の「設定」で「アプリ実行エイリアス」を開き、`areka.exe` を有効にしてください。」の 1 文だけが増えた。areka のログには `WARN` の `event="bridge_alias_missing"` が残った。オンに戻すと、ページは切る前と同じになった |
+| 標準入出力をつながない起動 | 同じコミットのリリース版の `areka.exe`（22,691,840 バイト）を `Start-Process -ArgumentList '--mcp-bridge'` で起こした。窓は出ず、終了コード 0 で終わった |
+
+ほかに分かったこと:
+
+- 入れ直した後も、`measure.ps1 -Mode alias` は `PASS`。
+- 別名で起こした中継は、動いている MSIX 版の areka につながり、`get_active_ghost_list` に「えも？？」と答えた。中継がもう 1 つ動いていても同じだった。
+- 中継から `\-` を送って areka を終わらせても、中継は動き続けた。標準入力を閉じると、終了コード 0 で終わった。
+- 中継の控えの置き場は `…\Packages\areka.LocalDev_n827cc1x854pp\LocalState\profile\areka\mcp-bridge`。
