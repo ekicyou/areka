@@ -79,3 +79,8 @@
 
 - `areka-test-parallel-flakes`: 並べたときの揺れの持ち主。
 - `impl-check-tools`: 全体テストの記録を読む道具を作る。記録の読み方を分け合える。
+
+## 申し送り（menu-thumbnail-preview より・2026-12-27）
+
+- `areka` の試験の実行ファイルは、走るほどメモリが増え、終わりに最大 6.5 GB を使う。背骨の足場が GPU の装置を放さないためである。直しは `spine-gpu-device-release` が持つ。
+- 同時に走らせる数をメモリの実測で決めるなら、この増え方を先に見込む。

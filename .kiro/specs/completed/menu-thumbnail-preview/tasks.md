@@ -229,3 +229,4 @@
 - 4.3: 実機の結果は research.md の 14 節。200%・150%・100% ですべて緑。実機の記録が無いのは、左右のどちらにも場所が無いとき（5.7）、「他のゴーストを呼ぶ」の項目を選ぶこと（6.8 の一部）、通知領域のメニューと項目の選択の 200% 以外。画面の写しには開発者のほかの窓が写るので、リポジトリにも PR にも入れない。4.1 の窓が見えていることの assert も足して緑だった。
 - 全体テストは `/kiro-complete` に任せる（full suite: left to /kiro-complete）。
 - 完了時にその場で解決: バルーンを切り替えるたびに出ていた警告「差し込み口の entity が居ない」をやめ、`debug!` にした（`crates/areka-emo-text/src/surface.rs` の `TextSurface::release`。区画は差し込み口の子孫なので、一緒に消えている）。
+- 完了の棚卸: その場で解決 1 件（上の警告）・申し送り 4 件（`alloc-talk-cage-flakes`・`full-test-speedup`・`shell-tooltip`・`popup-menu-shell-look`）・起票 1 件（`spine-gpu-device-release`。握っている物の調べから始まり、規模が spec 1 本に当たる）。

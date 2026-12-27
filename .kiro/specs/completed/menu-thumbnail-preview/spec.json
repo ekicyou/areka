@@ -1,9 +1,9 @@
 {
   "feature_name": "menu-thumbnail-preview",
   "created_at": "2026-12-27T09:10:39+09:00",
-  "updated_at": "2026-12-27T10:19:08+09:00",
+  "updated_at": "2026-12-27T22:37:10+09:00",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,

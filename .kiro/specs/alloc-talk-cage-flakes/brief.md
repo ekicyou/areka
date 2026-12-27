@@ -94,3 +94,9 @@ A（開発者が起票を頼んだ）。
 - 上の表の 24・56 バイトの赤は、ほかのビルドと並べた走りで 1 回だけ出た。単独の 18 回は緑。回数が同じで量だけが違うので、ほかの行（164・768・1,168）と同じ原因とは限らない。
 - 足場 `alloc_talk_test_support.rs` の `extra_sinks` に、インストールと更新の本物の受け口が増えた。どちらもトークの始めに、出どころの控え（文字列 2 つ）を確保する。
 - 参照先: `.kiro/specs/completed/script-impact-tiers/tasks.md` の Implementation Notes の W4 と 5.3。
+
+## 申し送り（menu-thumbnail-preview より・2026-12-27）
+
+- 3 つの組は、1 プロセスに 1 本ずつしか走らない。待つ側の試験がテストのスレッドを塞ぐので、`cargo test -p areka` をそのまま走らせると、ほかの試験も進まなくなる。今は 3 組を `--skip` で外して走らせている。
+- 論点: 待つ側がスレッドを塞がない形にするか、ふだんの走りから外す形にするか。
+- 組の足場 `alloc_talk_test_support.rs` は `SpineHarness` を使う。`SpineHarness` は捨てた後も GPU の装置を残す（`spine-gpu-device-release`）。
