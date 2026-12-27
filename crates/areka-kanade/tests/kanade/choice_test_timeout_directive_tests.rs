@@ -51,11 +51,11 @@ fn run_choice_wait(
     for &now in ticks {
         tx.send(KanadeMsg::Tick { now }).expect("send Tick");
     }
-    tx.send(KanadeMsg::TalkDone(TalkDone {
-        talk_id: TalkId(1),
-        reason: TalkEndReason::Interrupted,
-        quit_reserved: false,
-    }))
+    tx.send(KanadeMsg::TalkDone(TalkDone::new(
+        TalkId(1),
+        TalkEndReason::Interrupted,
+        false,
+    )))
     .expect("send TalkDone{Interrupted}");
     tx.send(KanadeMsg::CloseRequest {
         reason: CloseReason::User { scope: 0 },

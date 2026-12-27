@@ -130,7 +130,7 @@ pub(crate) fn bridge_command(
     if msix {
         return Some(BridgeCommand::Alias(areka_session::package::alias_path(
             local_app_data,
-            BRIDGE_EXE_FILE_NAME,
+            "areka.exe",
         )));
     }
     exe.map(|exe| BridgeCommand::Beside(exe.with_file_name(BRIDGE_EXE_FILE_NAME)))

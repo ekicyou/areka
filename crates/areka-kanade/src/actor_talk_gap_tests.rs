@@ -70,11 +70,11 @@ fn talking_rig() -> (Rig, TalkId) {
 
 fn talk_ended(rig: &Rig, talk_id: TalkId) {
     rig.kanade
-        .send(KanadeMsg::TalkDone(TalkDone {
+        .send(KanadeMsg::TalkDone(TalkDone::new(
             talk_id,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }))
+            TalkEndReason::Ended,
+            false,
+        )))
         .expect("kanade に届く");
 }
 

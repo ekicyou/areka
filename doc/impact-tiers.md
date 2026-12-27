@@ -336,6 +336,7 @@ areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在
 | 低 | `reload` | すべて | `\![reload,…]` と同じで、同じ素材を読み直すだけ |
 | 台本による | `sakurascript` | すべて | 段は台本の中のタグで決まる |
 | 台本による | `raise_event` | すべて | 段は台本の中のタグで決まる |
+| 台本による | `query_shiori` | すべて | 段は台本の中のタグで決まる |
 | 低 | `get_active_ghost_list` | すべて | 読むだけ |
 | 低 | `get_status` | すべて | 読むだけ |
 | 低 | `get_property` | すべて | 読むだけ |
@@ -383,6 +384,7 @@ areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在
 | `ghost` | ゴースト自身の台本（SHIORI が自分から送った台本を含む） |
 | `mcp:sakurascript` | MCP の `sakurascript` で送られた台本 |
 | `mcp:raise_event` | MCP の `raise_event` への応答の台本 |
+| `mcp:query_shiori` | MCP の `query_shiori` への応答の台本 |
 | `mcp:set_property` | MCP の `set_property`（台本を通らない） |
 | `other_ghost:名` | 別のゴースト「名」が起こしたイベントへの応答 |
 | `event_reply` | 台本が起こしたイベントへの応答（`\![raise,…]`・`\![get,property,…]` の返しなど） |

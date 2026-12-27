@@ -32,11 +32,7 @@ fn known_quit_from_steady_goes_to_unloading_quit() {
     let phase = steady_with_talk(TalkId(5));
     let (next, actions) = step(
         state_in(phase),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(5),
-            reason: TalkEndReason::Quit,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(5), TalkEndReason::Quit, false)),
         &config(),
     );
     assert!(matches!(
@@ -57,11 +53,7 @@ fn known_quit_from_close_talk_wait_goes_to_unloading_quit() {
     };
     let (next, actions) = step(
         state_in(phase),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(9),
-            reason: TalkEndReason::Quit,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(9), TalkEndReason::Quit, false)),
         &config(),
     );
     assert!(matches!(
@@ -166,11 +158,7 @@ fn unknown_talk_id_keeps_phase_and_emits_nothing() {
     let phase = steady_with_talk(TalkId(5));
     let (next, actions) = step(
         state_in(phase),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(999),
-            reason: TalkEndReason::Quit,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(999), TalkEndReason::Quit, false)),
         &config(),
     );
     // 未知 talk_id は reason=Quit でも横断遷移させず、現 Phase を維持する。
@@ -642,11 +630,7 @@ fn stale_choice_talk_done_is_demoted_to_info_and_keeps_state() {
     let ev = capture(|| {
         out = Some(step(
             state_with_prev_talk(TalkId(9), TalkId(3)),
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(3),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
             &cfg,
         ));
     });
@@ -675,11 +659,7 @@ fn truly_unknown_talk_done_still_logs_error() {
     let ev = capture(|| {
         out = Some(step(
             state_with_prev_talk(TalkId(9), TalkId(3)),
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(777),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(777), TalkEndReason::Ended, false)),
             &cfg,
         ));
     });
@@ -696,11 +676,7 @@ fn current_talk_done_clears_the_one_generation_stale_slot() {
     let cfg = config();
     let (after_current, _) = step(
         state_with_prev_talk(TalkId(9), TalkId(3)),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(9),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(9), TalkEndReason::Ended, false)),
         &cfg,
     );
     assert!(
@@ -712,11 +688,7 @@ fn current_talk_done_clears_the_one_generation_stale_slot() {
     let ev = capture(|| {
         out = Some(step(
             after_current,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(3),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
             &cfg,
         ));
     });

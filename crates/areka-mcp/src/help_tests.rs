@@ -222,19 +222,93 @@ fn desktop_example_without_a_path_shows_the_file_name_and_asks_to_replace_it() {
     );
 }
 
-/// 別名が見つからないときは、設定例に別名のパスを載せたまま、設定例のすぐ下に有効にする方法を足す。
+/// `\`・空白・`&` 入りの置き場にある別名。
+const ALIAS_PATH: &str = r"C:\Users\R&D team\WindowsApps\areka.exe";
+
+/// 4 つの場面 × 既定の番号と外の番号で、設定例の全体・並び・説明の exe の名前・案内がそろう。
 #[test]
-fn a_missing_alias_adds_how_to_turn_it_on_under_the_example() {
-    let path = Path::new(BRIDGE_PATH);
-    let missing = help_html(12345, Some(BridgeView::AliasMissing(path)));
-    let note = format!(
-        "<p>Windows の「設定」で「アプリ実行エイリアス」を開き、<code>{BRIDGE_EXE_FILE_NAME}</code> を有効にしてください。</p>\n"
+fn every_scene_shows_its_own_example_name_and_guidance() {
+    let (bridge, alias) = (Path::new(BRIDGE_PATH), Path::new(ALIAS_PATH));
+    let turn_on = "<p>Windows の「設定」で「アプリ実行エイリアス」を開き、<code>areka.exe</code> を有効にしてください。</p>\n";
+    let replace = "<p><code>command</code> の値は、areka.exe と同じフォルダにある中継の絶対パスに置き換えてください。</p>\n";
+    let after = "<p>書いた後に Claude Desktop を起動し直すと";
+    for (view, command, args, name, note) in [
+        (
+            Some(BridgeView::Alias(alias)),
+            ALIAS_PATH,
+            true,
+            "areka.exe",
+            "",
+        ),
+        (
+            Some(BridgeView::AliasMissing(alias)),
+            ALIAS_PATH,
+            true,
+            "areka.exe",
+            turn_on,
+        ),
+        (
+            Some(BridgeView::Path(bridge)),
+            BRIDGE_PATH,
+            false,
+            BRIDGE_EXE_FILE_NAME,
+            "",
+        ),
+        (
+            None,
+            BRIDGE_EXE_FILE_NAME,
+            false,
+            BRIDGE_EXE_FILE_NAME,
+            replace,
+        ),
+    ] {
+        for port in [DEFAULT_PORTS[0], 12345] {
+            let html = help_html(port, view);
+            let mut want = json!({ "command": command });
+            let mut order = vec!["\"command\""];
+            if args {
+                want["args"] = json!(["--mcp-bridge"]);
+                order.push("\"args\"");
+            }
+            if port == 12345 {
+                want["env"] = json!({ PORT_ENV: "12345" });
+                order.push("\"env\"");
+            }
+            assert_eq!(
+                desktop_example(&html),
+                json!({ "mcpServers": { "areka": want } }),
+                "{view:?} {port}: {html}"
+            );
+            let source = desktop_example_source(&html);
+            assert!(
+                order.iter().map(|key| source.find(key)).is_sorted(),
+                "{order:?}: {source}"
+            );
+            let section = desktop_section(&html);
+            assert!(
+                section.contains(&format!("stdio との中継（<code>{name}</code>）")),
+                "{view:?}: {html}"
+            );
+            let (_, below) = section.split_once("</code></pre>\n").expect("設定例が在る");
+            assert!(
+                below.starts_with(&format!("{note}{after}")),
+                "{view:?}: {html}"
+            );
+        }
+    }
+}
+
+/// 説明と案内の exe の名前も、`command` と同じ HTML の置き換えを通る。
+#[test]
+fn the_exe_name_is_escaped_like_the_command() {
+    let html = help_html(
+        12345,
+        Some(BridgeView::AliasMissing(Path::new(r"C:\x\a&b.exe"))),
     );
-    let section = desktop_section(&missing);
-    let (_, below) = section.split_once("</code></pre>\n").expect("設定例が在る");
-    assert!(below.starts_with(&note), "{missing}");
     assert_eq!(
-        missing.replacen(&note, "", 1),
-        help_html(12345, Some(BridgeView::Path(path)))
+        html.matches("<code>a&amp;b.exe</code>").count(),
+        2,
+        "{html}"
     );
+    assert!(!html.contains("a&b.exe"), "{html}");
 }

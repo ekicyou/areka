@@ -219,6 +219,45 @@ fn eleven_definitions_have_no_enum() {
     assert_eq!(enums, Vec::<String>::new());
 }
 
+/// オブジェクトの欄。値の型は `additionalProperties.type` で調べ、省略と `null` は通す。
+#[test]
+fn object_table() {
+    let s = obj(json!({
+        "properties": {
+            "passthru": { "type": "object", "additionalProperties": { "type": "string" } },
+            "loose": { "type": "object" }
+        }
+    }));
+    let not_object = Err("argument passthru must be object".to_owned());
+    let not_string = Err("argument passthru must be object of string".to_owned());
+    let cases: Vec<(&str, Value, Result<(), String>)> = vec![
+        ("省略", json!({}), Ok(())),
+        ("null の引数", json!({"passthru": null}), Ok(())),
+        ("空", json!({"passthru": {}}), Ok(())),
+        (
+            "文字列の値",
+            json!({"passthru": {"a": "x", "b": ""}}),
+            Ok(()),
+        ),
+        ("文字列", json!({"passthru": "a"}), not_object.clone()),
+        ("配列", json!({"passthru": ["a"]}), not_object),
+        (
+            "数の値",
+            json!({"passthru": {"a": "x", "b": 1}}),
+            not_string.clone(),
+        ),
+        ("null の値", json!({"passthru": {"a": null}}), not_string),
+        (
+            "additionalProperties の無い object は値を見ない",
+            json!({"loose": {"a": 1, "b": null}}),
+            Ok(()),
+        ),
+    ];
+    for (label, args, want) in cases {
+        assert_eq!(check_arguments(&s, &obj(args)), want, "{label}");
+    }
+}
+
 /// `as_integer` の読み方。
 #[test]
 fn as_integer_table() {

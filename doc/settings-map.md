@@ -662,6 +662,7 @@ SSP に無い areka だけの項目のうち、画面に置くもの（P18・P25
 | 設定を読むより先に効くので、画面から変えられない | `AREKA_USER_ROOT`・`AREKA_PROFILE_DIR`・`LOCALAPPDATA`（Windows の変数で、利用者ごとの置き場の場所を決める）・`--option readonly`・`--option nobootcheck`・`--option dontloadmodule` |
 | 開発と検査のためだけのもの | `AREKA_APP_SMOKE_EXIT_MS`・`AREKA_CHOICE_HOVER_INJECT`・`AREKA_NO_ALERT`・`AREKA_REACTOR_RUNTIME`・`AREKA_REACTOR_TRIAL`・`WINTF_CROSSHAIR`・`AREKA_PERF_THREAD_REPORT_SEC`・`AREKA_TICK_GATE`・`RUST_LOG`・`AREKA_SHIORI_REQUEST_TIMEOUT_MS`・`AREKA_BALLOON_TIMEOUT_MS`・`--offline-dump`・`--dump-shell`・`--dump-scope`・`--dump-surface-list`・`--dump-output-dir`・`--dump-output-prefix`・`--dump-error-log`・`--dump-bind`・`--dump-surface-option`・`--dump-animation` |
 | 親のプログラムから補助のプログラムへ値を渡すためのもの | `AREKA_SHIORI_PARENT_HWND`・`AREKA_SHIORI_LOAD_DIR`・`AREKA_SHIORI_NAME` |
+| Claude Desktop が付けるので、利用者が決めない | `--mcp-bridge` |
 | 1 回の起動だけの操作で、覚える値が無い | `--ghost`・位置の引数（ゴーストとバルーン）・`--install`・`--option callghost`・`--option deletesource`・`--help` |
 | 受け取るが、今の areka では何も変わらない | `--option` の `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`・`kiosk`、`--fmo-name`・`--ssf`・`--windowmode` |
 

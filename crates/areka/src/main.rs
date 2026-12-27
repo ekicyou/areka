@@ -4,6 +4,7 @@
 //!
 //! 起動と終了の中身は `areka-session` にあり、`main` は次の順につなぐ「アプリ起動の器」に徹する。
 //! 座標・配置は `areka-placement` が持ち、骨格自身は座標を一切持たない。
+//! - 中継の引数（`--mcp-bridge`）が在れば、中継だけを動かして終わる
 //! - ログ初期化（`RUST_LOG` が使えなければ info）・パニックハンドラ・起動オプションの読み取り
 //! - MSIX 版かの判定と、利用者ごとの置き場が使えるかの確かめ。使えなければ告知して終了コード 1
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
@@ -124,6 +125,10 @@ fn main() -> Result<()> {
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
+    // 中継は標準出力とファイルに記録を出さないので、panic の受け手と記録の用意より前に分かれる。
+    if let Some(request) = cli::bridge::request() {
+        return cli::bridge::run(&request);
+    }
     panic_report::install();
 
     // RUST_LOG が未設定・非UTF-8・不正な構文なら "info" へフォールバックする（panic 経路なし）。

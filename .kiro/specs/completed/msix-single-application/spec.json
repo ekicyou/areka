@@ -1,0 +1,22 @@
+{
+  "feature_name": "msix-single-application",
+  "created_at": "2026-12-27T00:10:59Z",
+  "updated_at": "2026-12-27T07:34:01Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

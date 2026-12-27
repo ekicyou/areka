@@ -37,7 +37,7 @@ rmcp = { version = "=3.12.1", default-features = false, features = [
     "client",
     "transport-streamable-http-client",
 ] }
-# 非同期ランタイムは main が回す current_thread 1 本だけ（中継は別のプロセスなので main が持ってよい）。
+# 非同期ランタイムは exe::run が回す current_thread 1 本だけ（中継は別のプロセスとして起きるので持ってよい）。
 tokio = { version = "1", features = ["rt", "net", "time", "io-std", "io-util", "sync"] }
 # rmcp の HTTP の口（StreamableHttpClient）の署名に出る型: BoxStream・HeaderName／HeaderValue・Sse。
 futures = "0.3"

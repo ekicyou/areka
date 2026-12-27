@@ -48,11 +48,7 @@ fn choice_deadline_holds_while_clock_is_stopped() {
     tick(&harness, at_ms(31_000));
     send(
         &harness,
-        KanadeMsg::TalkDone(TalkDone {
-            talk_id: TalkId(1),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        KanadeMsg::TalkDone(TalkDone::new(TalkId(1), TalkEndReason::Interrupted, false)),
     );
     send(
         &harness,

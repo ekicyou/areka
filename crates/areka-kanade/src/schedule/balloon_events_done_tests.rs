@@ -21,10 +21,14 @@ use tracing::Level;
 
 /// 完了の知らせを組む。
 pub(super) fn done(talk_id: TalkId, reason: TalkEndReason, quit_reserved: bool) -> Input {
+    Input::TalkDone(TalkDone::new(talk_id, reason, quit_reserved))
+}
+
+/// 中断で止まった完了の知らせを、中断位置つきで組む。
+fn interrupted(talk_id: TalkId, break_position: Option<usize>) -> Input {
     Input::TalkDone(TalkDone {
-        talk_id,
-        reason,
-        quit_reserved,
+        break_position,
+        ..TalkDone::new(talk_id, TalkEndReason::Interrupted, false)
     })
 }
 
@@ -98,11 +102,11 @@ fn steady_broken(scope: u32) -> (State, TalkId) {
 // --- B3: 中断で止まって定常へ戻ったら OnBalloonBreak ---
 
 /// 定常のトークを中断して止まり終えたら、定常へ戻った同じ `step` で `OnBalloonBreak` を 1 本送る
-/// （Reference0＝翻訳の後の最終の台本・Reference1＝scope・Reference2＝空）。
+/// （Reference0＝翻訳の後の最終の台本・Reference1＝scope・Reference2＝中断位置）。
 #[test]
 fn b3_break_then_steady_sends_balloon_break() {
     let (mut s, talk) = steady_broken(1);
-    let (actions, ev) = feed_capturing(&mut s, done(talk, TalkEndReason::Interrupted, false));
+    let (actions, ev) = feed_capturing(&mut s, interrupted(talk, Some(6)));
     assert!(
         matches!(s.phase, Phase::Steady { talk: None }),
         "定常へ戻る"
@@ -111,7 +115,7 @@ fn b3_break_then_steady_sends_balloon_break() {
         gets(&actions),
         vec![(
             "OnBalloonBreak",
-            &[FINAL.to_string(), "1".to_string(), String::new()][..]
+            &[FINAL.to_string(), "1".to_string(), "6".to_string()][..]
         )],
         "指示は OnBalloonBreak の GET 1 本だけ"
     );
@@ -121,17 +125,60 @@ fn b3_break_then_steady_sends_balloon_break() {
             field(line, "id"),
             field(line, "cause"),
             field(line, "scope"),
+            field(line, "position"),
             field(line, "talk_id")
         ),
         (
             Some("OnBalloonBreak"),
             Some("break"),
             Some("1"),
+            Some("6"),
             Some(talk.0.to_string().as_str())
         ),
-        "イベント名・きっかけ・scope・トークの番号を 1 行で記録する（要件 7.1）。\n捕捉={ev:#?}"
+        "イベント名・きっかけ・scope・中断位置・トークの番号を 1 行で記録する（要件 7.1）。\n捕捉={ev:#?}"
     );
     assert_not_logged(&ev, "balloon_event_not_sent");
+    assert_not_logged(&ev, "break_position_unknown");
+}
+
+/// 完了に中断位置が無ければ、Reference2 を空にして 3 個のまま送り、警告を 1 行残す。
+#[test]
+fn b3_completion_without_a_position_sends_it_empty_with_a_warning() {
+    let (mut s, talk) = steady_broken(1);
+    let (actions, ev) = feed_capturing(&mut s, interrupted(talk, None));
+    assert_eq!(
+        gets(&actions),
+        vec![(
+            "OnBalloonBreak",
+            &[FINAL.to_string(), "1".to_string(), String::new()][..]
+        )]
+    );
+    let warned = logged_once(&ev, Level::WARN, "break_position_unknown");
+    assert_eq!(
+        field(warned, "talk_id"),
+        Some(talk.0.to_string().as_str()),
+        "捕捉={ev:#?}"
+    );
+    let sent = logged_once(&ev, Level::INFO, "balloon_event_sent");
+    assert_eq!(field(sent, "position"), None);
+    assert_not_logged(&ev, "balloon_event_script_missing");
+}
+
+/// 控えの台本が空文字列でも、控えが在れば中断位置を渡す（最初の刻みの前の `0` を含む）。
+#[test]
+fn b3_empty_shown_script_still_passes_the_position() {
+    let (mut s, talk) = steady_broken(0);
+    s.shown.as_mut().expect("控えがある").script.clear();
+    let (actions, ev) = feed_capturing(&mut s, interrupted(talk, Some(0)));
+    assert_eq!(
+        gets(&actions),
+        vec![(
+            "OnBalloonBreak",
+            &[String::new(), "0".to_string(), "0".to_string()][..]
+        )]
+    );
+    assert_not_logged(&ev, "break_position_unknown");
+    assert_not_logged(&ev, "balloon_event_script_missing");
 }
 
 /// 応答が台本なら翻訳を通って新しいトークが始まり、204 なら定常のまま何もしない。
@@ -186,6 +233,7 @@ fn b4_break_but_ended_sends_balloon_close_once() {
     let line = logged_once(&ev, Level::INFO, "balloon_event_sent");
     assert_eq!(field(line, "cause"), Some("close"), "捕捉={ev:#?}");
     assert_eq!(field(line, "scope"), None, "scope は中断のときだけ載せる");
+    assert_eq!(field(line, "position"), None, "中断位置も同じ");
 
     let (mut s, talk) = steady_broken(0);
     s.shown.as_mut().expect("控えがある").close_sent = true;
@@ -507,11 +555,7 @@ fn b2_close_pending_sends_nothing_for_each_cause() {
         talk_id: TalkId(3),
         scope: 0,
     };
-    let completed = TalkDone {
-        talk_id: TalkId(3),
-        reason: TalkEndReason::Interrupted,
-        quit_reserved: false,
-    };
+    let completed = TalkDone::new(TalkId(3), TalkEndReason::Interrupted, false);
     let mut out = None;
     let ev = capture(|| out = Some(after_talk_done(s, Vec::new(), &completed, Some(note))));
     let (s, actions) = out.expect("結果を返す");
@@ -538,6 +582,7 @@ fn b2_close_pending_sends_nothing_for_each_cause() {
 // --- 控えが無い・番号が食い違う（構造上は起きない） ---
 
 /// 控えが無ければ Reference0 を空で送り、警告を残す。番号が食い違えば同じく空で送り、誤りを残す。
+/// どちらも、完了に中断位置が在っても数える相手の台本が無いので、Reference2 を空にして警告を足す。
 #[test]
 fn missing_or_mismatched_shown_sends_empty_script_with_a_warning() {
     for (label, shown, level) in [
@@ -574,18 +619,18 @@ fn missing_or_mismatched_shown_sends_empty_script_with_a_warning() {
                 talk_id: Some(TalkId(3)),
             },
         );
-        let (actions, ev) =
-            feed_capturing(&mut s, done(TalkId(3), TalkEndReason::Interrupted, false));
+        let (actions, ev) = feed_capturing(&mut s, interrupted(TalkId(3), Some(6)));
         assert_eq!(
             gets(&actions),
             vec![(
                 "OnBalloonBreak",
                 &[String::new(), "0".to_string(), String::new()][..]
             )],
-            "{label}: Reference0 を空で送る"
+            "{label}: Reference0 と Reference2 を空で送る"
         );
         let line = logged_once(&ev, level, "balloon_event_script_missing");
         assert_eq!(field(line, "id"), Some("OnBalloonBreak"), "{label}");
+        logged_once(&ev, Level::WARN, "break_position_unknown");
     }
 }
 

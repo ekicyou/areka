@@ -76,7 +76,7 @@
 - 今の行数: `compile.rs` 849（+37 で約 886）・`drive.rs` 808・`dispatcher.rs` 735・`crates/areka-talk/src/lib.rs` 208・`crates/dola/src/cue/runtime.rs` 447。
 - `TalkDone {` の字面は 49 ファイル・78 か所（定義などを含む）。移し替えの前に数え直す。
 - 触るファイル: 設計の File Structure Plan のとおり。kanade の `msg.rs`・`actor.rs`・`events_allowed.rs` には触らない。依存は足さない。
-- 台本の位置は、環境変数の置き換えと `OnTranslate` を済ませた文字列の中で数える。数える単位は Unicode の文字。
+- 台本の位置は、環境変数の置き換えと `OnTranslate` を済ませた文字列の中で数える。UTF-16 の単位で数える（要件 1.3）。
 - 規模: 12 タスク。分割なし。先に要るもの: 無し。最初のタスクで SSP を測る。
 - 同じウェーブに置かない相手: `click-wait-tag`（`compile.rs`・`drive.rs`・`dispatcher.rs`・`crates/areka-talk/src/lib.rs`・`crates/dola/src/cue/runtime.rs`）・`timer-raise-directives`（`schedule/script_raise_tests.rs`）・台本のコンパイルを触る spec の全部。
 - 優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

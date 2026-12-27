@@ -46,11 +46,7 @@ fn reply(s: State, outcome: ShioriOutcome) -> (State, Vec<Action>) {
 }
 
 fn talk_done(s: State, talk_id: TalkId, reason: TalkEndReason) -> (State, Vec<Action>) {
-    let done = TalkDone {
-        talk_id,
-        reason,
-        quit_reserved: false,
-    };
+    let done = TalkDone::new(talk_id, reason, false);
     step(s, Input::TalkDone(done), &cfg())
 }
 
@@ -412,11 +408,7 @@ fn break_talk(s: State, talk_id: TalkId, quit_reserved: bool) -> (State, Vec<Act
         matches!(actions.as_slice(), [Action::CancelChoice { talk_id: t }] if *t == talk_id),
         "中断の指示は定常と同じ（バルーンを隠す規則に触れない）"
     );
-    let done = TalkDone {
-        talk_id,
-        reason: TalkEndReason::Interrupted,
-        quit_reserved,
-    };
+    let done = TalkDone::new(talk_id, TalkEndReason::Interrupted, quit_reserved);
     step(s, Input::TalkDone(done), &cfg())
 }
 

@@ -444,11 +444,11 @@ fn path_ghost_changing_rewrites_the_change_script() {
         "切替の台詞の控えは最終の台詞（要件 6.2）"
     );
     // 台詞が終わって降ろすとき、停止通知の切替の中身の源（切替の帳簿の台詞）は最終の台詞のまま。
-    d.feed(Input::TalkDone(TalkDone {
+    d.feed(Input::TalkDone(TalkDone::new(
         talk_id,
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    }));
+        TalkEndReason::Ended,
+        false,
+    )));
     assert!(matches!(d.s.phase, Phase::Unloading { .. }));
     assert_eq!(script(&d).as_deref(), Some(FINAL));
 }

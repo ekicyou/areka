@@ -54,6 +54,7 @@ function Get-MsixContentFails([scriptblock]$Mutate = {}, [string]$Arch = 'x64') 
         'areka.exe'                                                = New-Pe ($Arch -eq 'x64' ? 0x8664 : 0xAA64) $true @('KERNEL32.dll')
         'areka-shiori-host.x86.exe'                                = New-Pe 0x014c $false @('KERNEL32.dll')
         'areka-shiori-host.arm64.exe'                              = New-Pe 0xAA64 $true @('KERNEL32.dll')
+        'areka-mcp-bridge.exe'                                     = New-Pe ($Arch -eq 'x64' ? 0x8664 : 0xAA64) $true @('KERNEL32.dll')
         'README.txt'                                               = & $bytes 'readme'
         "ghost/a (1)+b/100%25 `u{982C}`u{5DEE}`u{5206}.pdn"        = & $bytes 'pdn'
         'ghost/empty/'                                             = [byte[]]@()
@@ -85,7 +86,7 @@ function Get-MsixManifestFails([string[]]$Swaps = @(), [string[]]$Without = @(),
         $text = $text.Replace($Swaps[$i], $Swaps[$i + 1])
     }
     $entries = [ordered]@{ 'AppxManifest.xml' = [Text.Encoding]::UTF8.GetBytes($text) }
-    foreach ($n in 'areka.exe', 'areka-mcp-bridge.exe', 'Assets/StoreLogo.png', 'Assets/Square150x150Logo.png', 'Assets/Square44x44Logo%2Epng') {
+    foreach ($n in 'areka.exe', 'Assets/StoreLogo.png', 'Assets/Square150x150Logo.png', 'Assets/Square44x44Logo%2Epng') {
         $entries[$n] = [byte[]]@()
     }
     foreach ($n in $Without) { $entries.Remove($n) }
@@ -308,7 +309,7 @@ $msixChecks = [ordered]@{
             "$identity/@ProcessorArchitecture"               = 'x64'
             '/m:Package/m:Properties/m:DisplayName'          = 'areka'
             '/m:Package/m:Properties/m:PublisherDisplayName' = 'areka (local dev)'
-            '//uap:VisualElements/@DisplayName'              = 'areka', 'areka-mcp-bridge'
+            '//uap:VisualElements/@DisplayName'              = 'areka'
             "$deps/m:TargetDeviceFamily/@MinVersion"         = '10.0.22000.0'
             "$deps/m:PackageDependency/@Name"                = $runtime.Name, 'Microsoft.VCLibs.140.00.UWPDesktop'
             "$deps/m:PackageDependency[1]/@MinVersion"       = $runtime.Version
@@ -431,6 +432,10 @@ $msixChecks = [ordered]@{
             $r = Get-MsixContentFails $cases[$want]
             Assert ($r -ceq $want) "want '$want' got '$r'"
         }
+        foreach ($arch in 'x64', 'arm64') {
+            $r = Get-MsixContentFails { $msix['areka-mcp-bridge.exe'] = $zip['areka-mcp-bridge.exe'] } $arch
+            Assert ($r -ceq 'M1 unexpected entry: areka-mcp-bridge.exe') "excluded exe, ${arch}: $r"
+        }
     }
     'msix content machine'       = {
         $r = Get-MsixContentFails { $msix['areka-shiori-host.arm64.exe'] = $zip['areka-shiori-host.arm64.exe'] }
@@ -492,7 +497,8 @@ $msixChecks = [ordered]@{
         $listener = '<uap3:Capability Name="userNotificationListener"/>'
         $trust = '<rescap:Capability Name="runFullTrust"/>'
         $areka = 'Category="windows.appExecutionAlias" Executable="areka.exe"'
-        $bridge = 'Category="windows.appExecutionAlias" Executable="areka-mcp-bridge.exe"'
+        $registration = '<uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="areka.exe"/></uap5:AppExecutionAlias>'
+        $second = '<Application Id="second" Executable="areka.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="second"'
         # expected check, from, to, from, to, ...
         $cases = @(
             , @('F1 Identity Version', 'Version="1.2.3.0"', 'Version="1.2.3.1"')
@@ -518,17 +524,17 @@ $msixChecks = [ordered]@{
             , @('F4 capabilities', $trust, '')
             , @('F4 capabilities', $trust, '<Capability Name="runFullTrust"/>')
             , @('F4 capabilities', $listener, '<rescap:Capability Name="userNotificationListener"/>')
-            , @('F5 aliases', 'Alias="areka-mcp-bridge.exe"', 'Alias="bridge.exe"')
-            , @('F5 aliases', $bridge, $areka)
+            , @('F5 aliases', 'Alias="areka.exe"', 'Alias="other.exe"')
             , @('F5 aliases', $areka, 'Category="windows.appExecutionAlias"')
             , @('F5 aliases', $areka, 'Category="windows.other" Executable="areka.exe"')
-            # Both aliases point at the exe of their name, but each sits in the other Application.
-            , @('F5 aliases', $areka, 'SWAP', $bridge, $areka, 'SWAP', $bridge,
-                'Alias="areka.exe"', 'SWAP', 'Alias="areka-mcp-bridge.exe"', 'Alias="areka.exe"', 'SWAP', 'Alias="areka-mcp-bridge.exe"')
             , @('F5 aliases', '<uap5:ExecutionAlias Alias="areka.exe"/>', '')
             , @('F5 aliases', '<uap5:ExecutionAlias Alias="areka.exe"/>', '<uap5:ExecutionAlias Alias="areka.exe"/><uap3:ExecutionAlias Alias="a.exe"/>')
-            , @('F6 visible apps', ' AppListEntry="none"', '')
-            , @('F6 visible apps', 'AppListEntry="none"', 'AppListEntry="default"')
+            , @('F5 aliases', '<uap5:ExecutionAlias Alias="areka.exe"/>', '<uap5:ExecutionAlias Alias="areka.exe"/><uap5:ExecutionAlias Alias="areka-mcp-bridge.exe"/>')
+            , @('F5 aliases|F7 file missing', $areka, 'Category="windows.appExecutionAlias" Executable="areka-mcp-bridge.exe"')
+            , @('F5 aliases|F6 applications|F6 visible apps|F7 file missing', 'Id="areka" Executable="areka.exe"', 'Id="areka" Executable="areka-mcp-bridge.exe"')
+            , @('F5 aliases|F6 applications|F6 visible apps', '</Applications>',
+                "$second/><Extensions><uap5:Extension $areka>$registration</uap5:Extension></Extensions></Application></Applications>")
+            , @('F6 applications', '</Applications>', "$second AppListEntry=`"none`"/></Application></Applications>")
             , @('F6 visible apps', 'DisplayName="areka" ', 'DisplayName="areka" AppListEntry="none" ')
         )
         foreach ($c in $cases) {
@@ -537,20 +543,20 @@ $msixChecks = [ordered]@{
         }
     }
     'msix manifest files'        = {
-        foreach ($n in 'areka-mcp-bridge.exe', 'Assets/StoreLogo.png', 'Assets/Square150x150Logo.png') {
+        foreach ($n in 'areka.exe', 'Assets/StoreLogo.png', 'Assets/Square150x150Logo.png') {
             $r = @(Get-MsixManifestFails -Without $n) -join ' | '
             Assert ($r -ceq "F7 file missing: $n") "without ${n}: $r"
         }
         foreach ($c in @(@('<Logo>Assets\StoreLogo.png', '<Logo>Assets\Other.png'),
                 @('Square44x44Logo="Assets\Square44x44Logo.png"/>', 'Square44x44Logo="Assets\Other.png"/>'),
-                @('Square44x44Logo.png" AppListEntry', 'Square44x44Logo.png" Wide310x150Logo="Assets\Other.png" AppListEntry'))) {
+                @('Square44x44Logo="', 'Wide310x150Logo="Assets\Other.png" Square44x44Logo="'))) {
             $r = @(Get-MsixManifestFails $c) -join ' | '
             Assert ($r -ceq 'F7 file missing: Assets/Other.png') "$($c[1]): $r"
         }
     }
     'msix manifest all failures' = {
-        $r = @(Get-MsixManifestFails @('10.0.22000.0', '10.0.19041.0', ' AppListEntry="none"', '') -Without 'Assets/StoreLogo.png')
-        $want = "F2 OS minimum: got '10.0.19041.0', expected '10.0.22000.0'", "F6 visible apps: got 'areka-mcp-bridge.exe, areka.exe', expected 'areka.exe'", 'F7 file missing: Assets/StoreLogo.png'
+        $r = @(Get-MsixManifestFails @('10.0.22000.0', '10.0.19041.0', 'DisplayName="areka" ', 'DisplayName="areka" AppListEntry="none" ') -Without 'Assets/StoreLogo.png')
+        $want = "F2 OS minimum: got '10.0.19041.0', expected '10.0.22000.0'", "F6 visible apps: got '', expected 'areka.exe'", 'F7 file missing: Assets/StoreLogo.png'
         Assert (($r -join ' | ') -ceq ($want -join ' | ')) "got: $($r -join ' | ')"
 
         # Values of the identity stay out of the messages, whichever side they are on.

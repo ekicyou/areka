@@ -5,6 +5,7 @@
 pub mod cache;
 pub mod config;
 pub mod errors;
+pub mod exe;
 pub mod http;
 // 箱の見立て。クレートの中だけ（呼び手は `config::Config::from_env`）。
 mod redirect;

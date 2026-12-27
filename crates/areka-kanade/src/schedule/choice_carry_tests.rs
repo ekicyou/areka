@@ -85,11 +85,7 @@ fn go(state: State, input: Input) -> (State, Vec<Action>) {
 }
 
 fn done(talk_id: u64, reason: TalkEndReason) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id: TalkId(talk_id),
-        reason,
-        quit_reserved: false,
-    })
+    Input::TalkDone(TalkDone::new(TalkId(talk_id), reason, false))
 }
 
 fn choice_waiting(

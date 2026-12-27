@@ -379,9 +379,8 @@ impl DispatcherState {
         if self.hold.discard(talk_id, reason) {
             self.drop_kept_wait();
             self.forward_done(TalkDone {
-                talk_id,
-                reason: TalkEndReason::Interrupted,
-                quit_reserved: false,
+                break_position: Some(0),
+                ..TalkDone::new(talk_id, TalkEndReason::Interrupted, false)
             });
         }
         ControlFlow::Continue(())
@@ -541,11 +540,7 @@ impl DispatcherState {
             );
         }
         if let Some(talk_id) = self.active {
-            let done = TalkDone {
-                talk_id,
-                reason: TalkEndReason::Interrupted,
-                quit_reserved: false,
-            };
+            let done = TalkDone::new(talk_id, TalkEndReason::Interrupted, false);
             if self.inbox.send(DispatcherMsg::Done(done)).is_err() {
                 tracing::debug!(
                     talk_id = talk_id.0,

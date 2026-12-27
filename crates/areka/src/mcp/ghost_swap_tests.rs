@@ -4,7 +4,7 @@ use crate::session_tests::events_named;
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::KanadeMsg;
-use areka_mcp::tools::{Pending, get_status, raise_event, sakurascript};
+use areka_mcp::tools::{Pending, get_status, query_shiori, raise_event, sakurascript};
 use areka_session::ghost_swap;
 use log_capture_kit::{CapturedEvent, capture};
 
@@ -105,4 +105,24 @@ fn named_script_reaches_a_hidden_ghost_that_has_nothing_waiting() {
         kanades[0].try_iter().collect::<Vec<_>>()[..],
         [KanadeMsg::SstpSend { .. }, KanadeMsg::SstpNotify { .. }]
     ));
+}
+
+#[test]
+fn named_query_to_a_waiting_ghost_is_refused() {
+    let (mut world, actives, kanades) = pasta_hidden();
+    ghost_swap::hold_for_test(&mut world, actives[0].seat);
+    let query = ToolCall::QueryShiori(query_shiori::Args {
+        event: "OnProbeQuery".to_owned(),
+        references: vec![],
+        passthru: vec![],
+        ghost_name: Some("ぱすた".to_owned()),
+    });
+
+    let (pending, events) = call(&mut world, &actives, query);
+    assert_eq!(
+        body_and_error(&answer(&pending)),
+        ("NG:the ghost cannot accept a script now".to_owned(), true)
+    );
+    assert_eq!(withheld(&events), [[Some("Pasta"), Some("OnProbeQuery")]]);
+    assert!(kanades[0].try_recv().is_err());
 }

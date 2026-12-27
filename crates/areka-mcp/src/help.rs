@@ -1,6 +1,8 @@
 //! 登録案内の HTML（日本語・5 項目）。
 
-use crate::bridge_command::BridgeView;
+use std::path::Path;
+
+use crate::bridge_command::{BridgeCommand, BridgeView};
 use crate::dispatch::MCP_PATH;
 use crate::port::{DEFAULT_PORTS, FALLBACK_STEPS, PORT_ENV, candidates_from_env_value};
 use crate::tools::{OWN_TABLE, spec_from_definition};
@@ -14,14 +16,15 @@ pub const BRIDGE_EXE_FILE_NAME: &str = "areka-mcp-bridge.exe";
 /// `mcpServers` の断片、⑷ ポートの決まり方と変え方（既定の順・早い者勝ち・隣への退避・
 /// `AREKA_MCP_PORT` で 1 つを指定・`0` で待ち受けない）、⑸ Claude Desktop は中継を通す
 /// （`claude_desktop_config.json` の設定例。`command` は中継の場所 `bridge`・無ければ
-/// ファイル名だけにして絶対パスへの置き換えを頼む・別名が見つからなければ有効にする方法を添える。
+/// ファイル名だけにして絶対パスへの置き換えを頼む・別名なら `args` に中継の引数を載せ、
+/// 見つからなければ有効にする方法を添える。説明の exe の名前は `command` のファイル名と同じ。
 /// `env` は `port` が既定の候補の外のときだけ載せる。書いた後の起動し直しには、窓を閉じるだけでは終了しない旨を添える）。
 /// URL とコマンド例の番号は引数から取り、既定の順の説明は [`DEFAULT_PORTS`]・[`FALLBACK_STEPS`]
 /// から組む（数を手で書かない）。
 /// 続けて「areka 独自のツール」の節に [`OWN_TABLE`] の各行を `<code>名前</code> — 1 行` で並べる
 /// （名前は登録と同じ定義から読む）。
 /// 埋め込む値のうち数と定数（名前と 1 行は `<`・`>`・`&` を含まない）は HTML のエスケープが要らない。
-/// 中継のパスだけは JSON と HTML の 2 段で置き換える（貼れば正しい JSON になる）。
+/// 中継のパスだけは JSON と HTML の 2 段で置き換え（貼れば正しい JSON になる）、exe の名前は HTML の 1 段で置き換える。
 pub(crate) fn help_html(port: u16, bridge: Option<BridgeView<'_>>) -> String {
     // 読めない定義は登録の側（`register_row`）が `error!` で記録して登録しないので、ここでも載せない。
     let own_tools: String = OWN_TABLE
@@ -35,21 +38,31 @@ pub(crate) fn help_html(port: u16, bridge: Option<BridgeView<'_>>) -> String {
     let [first, second] = DEFAULT_PORTS;
     let (first_next, second_next) = (first + 1, second + 1);
     let (first_last, second_last) = (first + FALLBACK_STEPS, second + FALLBACK_STEPS);
+    let html_text = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let (path, args) = match bridge {
+        Some(BridgeView::Path(path)) => (path, String::new()),
+        Some(BridgeView::Alias(path) | BridgeView::AliasMissing(path)) => (
+            path,
+            format!(",\n      \"args\": [\"{}\"]", BridgeCommand::ARG),
+        ),
+        None => (Path::new(BRIDGE_EXE_FILE_NAME), String::new()),
+    };
     // Claude Desktop の設定例。置き場は JSON の文字列にしてから（`\` が重なる）HTML の 3 字を置き換える。
-    let command = serde_json::Value::from(match bridge {
-        Some(BridgeView::Path(path) | BridgeView::AliasMissing(path)) => {
-            path.to_string_lossy().into_owned()
-        }
-        None => BRIDGE_EXE_FILE_NAME.to_owned(),
-    })
-    .to_string()
-    .replace('&', "&amp;")
-    .replace('<', "&lt;")
-    .replace('>', "&gt;");
+    let command = html_text(&serde_json::Value::from(path.to_string_lossy()).to_string());
+    let exe_name = html_text(
+        &path
+            .file_name()
+            .unwrap_or(BRIDGE_EXE_FILE_NAME.as_ref())
+            .to_string_lossy(),
+    );
     let command_note = match bridge {
-        Some(BridgeView::Path(_)) => String::new(),
+        Some(BridgeView::Path(_) | BridgeView::Alias(_)) => String::new(),
         Some(BridgeView::AliasMissing(_)) => format!(
-            "<p>Windows の「設定」で「アプリ実行エイリアス」を開き、<code>{BRIDGE_EXE_FILE_NAME}</code> を有効にしてください。</p>\n"
+            "<p>Windows の「設定」で「アプリ実行エイリアス」を開き、<code>{exe_name}</code> を有効にしてください。</p>\n"
         ),
         None => "<p><code>command</code> の値は、areka.exe と同じフォルダにある中継の絶対パスに置き換えてください。</p>\n".to_owned(),
     };
@@ -100,12 +113,12 @@ pub(crate) fn help_html(port: u16, bridge: Option<BridgeView<'_>>) -> String {
 <code>{PORT_ENV}=0</code> で待ち受けない設定になります。</p>
 
 <h2>Claude Desktop</h2>
-<p>Claude Desktop は HTTP の MCP サーバを設定に直接書けないため、stdio との中継（<code>{BRIDGE_EXE_FILE_NAME}</code>）を通してつなぎます。
+<p>Claude Desktop は HTTP の MCP サーバを設定に直接書けないため、stdio との中継（<code>{exe_name}</code>）を通してつなぎます。
 設定ファイル <code>claude_desktop_config.json</code>（Claude Desktop の設定の画面から開けます）の <code>mcpServers</code> に次を加えます。</p>
 <pre><code>{{
   "mcpServers": {{
     "areka": {{
-      "command": {command}{env}
+      "command": {command}{args}{env}
     }}
   }}
 }}</code></pre>

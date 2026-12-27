@@ -171,9 +171,9 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 
 - **対象**: `OnBalloonClose`・`OnBalloonTimeout`・`OnBalloonBreak`。
 - **件数**: 3
-- **状態**: `OnBalloonClose`・`OnBalloonTimeout` は `implemented`、`OnBalloonBreak` は `degraded`
-  （Reference2 の中断位置を空で送る）。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
+- **状態**: 3 件とも `implemented`。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
   発火させていなかった）で、2026-10-06 に `areka-P0-balloon-lifecycle-events` が送るようにした。
+  `OnBalloonBreak` の中断位置（Reference2）は 2026-12-27 に `balloon-break-position` が入れた。
 - **テーマ**: 気配り
 - **優先度**: `C2`（仮置き）
 - **判断の根拠の場所**: 送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`
@@ -191,7 +191,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   新しいトークとして再生する。起動の途中・終了の握手の待ち・切替の途中・終了の要求を保留して
   いる間は送らず、後で送るために積んでもおかない。
   ログ: 送ったときは info のログ balloon_event_sent（イベント名・きっかけ・OnBalloonBreak なら
-  スコープ番号）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
+  スコープ番号と中断位置）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
   つきで 1 行出る。送出の直前に trace のログ shiori_request も出る。毎フレームの判定そのものは
   記録しない。
   転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
@@ -457,6 +457,10 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   `SenderType`・`SecurityOrigin` を送り、レスポンス側の `SecurityLevel` を読むようにした
   （`SenderType` とレスポンス側の `SecurityLevel` は `implemented`、`SecurityOrigin` は常に `null` を
   送る `degraded`）。この 3 行には下の共通 `note` は当たらず、各行の `note` を書き直した。
+  `X-SSTP-PassThru-` の 2 行は `absent` のままだが、ヘッダを運ぶ仕組みは在る。SSTP の受信は無く、
+  `sstp-receive` が作る。レスポンス側のものは読み飛ばさずに集め、MCP のツール `query_shiori` への
+  応答に在れば名前だけを debug のログに残す。この 2 行にも下の共通 `note` は当たらず、各行の `note` に
+  今の動きを書いた。
 - **テーマ**: 空（`[]`）
 - **優先度**: `D2`（仮置き）
 - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request` と
@@ -464,18 +468,21 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **共通 `note`**:
 
   ```
-  壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-  届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-  ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-  名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-  リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-  大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-  SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-  crates 以下のソースに 1 件も無い）。
+  壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+  ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+  X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
   ```
 
-  レスポンス側の `X-SSTP-PassThru-` の行には、上の文面に次の 1 文を足す。
+  リクエスト側の `BaseID` の行には、次の文を書く。
+
+  ```
+  壊れ方: 黙って壊れる。要求の組み立てに現れないので、ゴーストに届かない。
+  ログ: 1 行も出ない。書き出す文が並ぶだけで、「書かなかった」を記録する場所が無い。
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。BaseID を送るコードは crates 以下に無い。
+  ```
+
+  レスポンス側の `X-SSTP-PassThru-` の行には、次の 1 文も書く。
 
   ```
   廃止予定と明記された旧名 X-SSTP-Return- の注記は、正典ではこのレスポンス側の項目に付いている。
@@ -820,6 +827,8 @@ id は `ukadoc:list_shiori_event:<名前>:1` の形。名前は次の 248 件（
 ### 群 2a — バルーンの開閉を知らせない 3 件
 
 > **2026-10-06 の追記——この 3 件はもう送っている。** 仕様 `areka-P0-balloon-lifecycle-events` が、利用者の中断の後に定常へ戻ったときの `OnBalloonBreak`、時間切れでバルーンが隠れたときの `OnBalloonTimeout`、再生中のトークが無いときに読み終えたバルーンを左ダブルクリックで閉じたときの `OnBalloonClose` を送るようにし、台帳の 3 行を `OnBalloonClose`・`OnBalloonTimeout` は**実装済み**、`OnBalloonBreak` は**縮退**（Reference2 の中断位置を空で送る。追跡先は `balloon-break-position`）へ移して自分を担当として登記した。下の「今ある物」に書いた受け皿の型 `BalloonLifecycleNotice` は使われないまま消し、送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`、組み立ては `crates/areka-kanade/src/schedule/events.rs` の `on_balloon_break`・`on_balloon_close`・`on_balloon_timeout` に置いた。本文は調査時点の写しのまま残した。
+
+> **2026-12-27 の追記——`OnBalloonBreak` も実装済みになった。** `balloon-break-position` が Reference2 に中断位置を入れ、台帳の状態を**実装済み**へ移した。上の追記の「縮退」は 2026-10-06 の時点の値である。
 
 **利用者に何が起きるか**
 
