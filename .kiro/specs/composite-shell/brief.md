@@ -72,7 +72,7 @@ surface500
 {
 element0,overlay,my_ribbon.png,0,0
 }
-surface.append confiserie:0-9
+surface.append,confiserie:0-9
 {
 animation900.interval,bind
 animation900.pattern0,add,500,0,40,12
