@@ -7,7 +7,7 @@
 > `raise_event` を固定しているテスト（設計の一覧）は書き換えない。書き換えが要ると分かったら、直す前に開発者へ報告する。
 
 - [ ] 1. 検体を用意し、仮の答えを Windows で測る
-- [ ] 1.1 pasta の検体が起動し、知らない名前の見出しを読めることを確かめる
+- [x] 1.1 pasta の検体が起動し、知らない名前の見出しを読めることを確かめる
   - 設計の台本を `doc/ssp-mcp/query-shiori-probe/` に置き、emo2 の写しに足して今の areka で起こす
   - 読む側は、areka が今も送っていて pasta が個別に読まない見出しで確かめる。測り方と外れたときの直し方は、設計の「測る値と仮の答え」の 1 と 2 に従う
   - 完了の形: `research.md` に、起動の可否・ログの誤りの有無・見出しが綴りのまま読めたかが書いてあり、台本がリポジトリに在る。`doc/` の名前を見張るテスト（`log-capture-kit` の `doc_tree_guard_test`）が通る
@@ -168,3 +168,8 @@
   - _Depends: 1.1, 1.2, 5.5, 6.1_
   - _Dispatch: standard — 実機の記録を読み、誤りの側を見分ける_
   - _Requirements: 2.5, 4.7, 4.8, 6.4, 7.4, 7.5_
+
+## Implementation Notes
+
+- 全体テストは `/kiro-complete` に任せる（full suite: left to /kiro-complete）。各タスクは触ったクレートのテストだけを走らせる。
+- 実機の検体の準備と走りは `target\query-probe\run.py`（コミットしない）。`prepare <検体>` は机なし、`run <検体> [--tool query_shiori] EVENT[:json]` は排他テストの机が要る。

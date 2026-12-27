@@ -317,6 +317,39 @@ R4 なら、`EventId` の 2 つの `match` は今の `Sstp` の腕に `|` でつ
 - 置き場のつなぎ忘れはコンパイルで分からない。`areka-ghost` のつなぎのテストで見つける。
 - Windows で確かめていない事は、設計の「測る値と仮の答え」に書いた。
 
+## 13. 検体の起動と、見出しの読み取りの実測（2026-12-27）
+
+コードを書く前に、今の areka で確かめた。design.md の「測る値と仮の答え」の 1 と 2 の結果である。
+
+### 13.1 pasta（emo2）
+
+**結果**: 1 も 2 も仮の答えのとおりだった。検体の台本も、使う検体も変えない。
+
+| 測る値 | 結果 |
+|---|---|
+| 1. `scripts\main.lua` を足して起動するか | 起動する。`OnFirstBoot` の挨拶が再生され、`\-` で終了コード 0 で終わった |
+| 1. ログの誤り | areka・pasta とも ERROR は 0 件。WARN は下の 3 件で、台本の読み込みの失敗は無い |
+| 2. 見出しが綴りのまま読めるか | 読める。`act.req.dic["SecurityOrigin"]` は `null`（文字列）、`act.req.dic["SenderType"]` は `external,sstp` だった。小文字の `securityorigin` で引くと `nil` になるので、大文字と小文字は区別される |
+
+- **測り方**: `emo2.nar` を `target\` の下へ展開した写しに、`doc/ssp-mcp/query-shiori-probe/main.lua` を `scripts\main.lua` として置いた。debug 版の areka を `PASTA_DEBUG` を消して起こし、その areka の MCP（待受の持ち主のプロセス番号を確かめた）へ `raise_event` を送った。
+- **読む側に使った台本**: 写しの `main.lua` の末尾にだけ、`act.req.dic` の全部の名前と値を台本にして返すイベント `OnMcpProbeRead` を足した。リポジトリの台本には入れていない。返った台本は次のとおり（後ろの 3 つは、名前を指定して引いた値）。
+
+```text
+\0Charset=UTF-8 / ID=OnMcpProbeRead / SecurityLevel=local / SecurityOrigin=null / Sender=MCP / SenderType=external,sstp / Status=balloon(0=0/1=0) / SecurityOrigin->null / SenderType->external,sstp / securityorigin->nil\e
+```
+
+- **WARN の 3 件**: `emo2-kakukaku` の折り返し位置が描画範囲の外に在る（バルーンの定義による）、`OnMcpProbeError` がわざと返した 500、pasta の保存ファイルがまだ無い（写しが新しいため）。
+
+リポジトリの台本の 3 つのイベントも、`raise_event` で送って答えを見た。
+
+| イベント | `raise_event` の答え |
+|---|---|
+| `OnMcpProbeData` | `OK:the ghost returned no script.` |
+| `OnMcpProbeTalk` | `OK:the ghost returned a script and it is being played.` と `Script: \0データも返すよ。\e` |
+| `OnMcpProbeError` | `OK:the ghost returned no script.`（ログに 500 の WARN が 1 件） |
+
+**まだ確かめていないこと**: 今の `raise_event` の要求には、名前にハイフンを含む見出しが無い。`X-MCP-PassThru-*` を読めることと、応答の見出しが areka まで届くことは、実装の後の実機の確かめで見る。
+
 ## 台帳の担当の決め（2026-12-27）
 
 - 決め: `X-SSTP-PassThru-*` の 2 行の `owner` は空のままにする。
