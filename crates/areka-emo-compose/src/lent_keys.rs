@@ -1,6 +1,7 @@
 //! 借りたサーフェスを `\s` の鍵で引くための表（まとめ書きと相手ごとの表）。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// 並べた順に表を引き、番号の並びが空でない最初の行の先頭を採る。
 pub(crate) fn first_id<'a>(
@@ -46,8 +47,8 @@ pub struct LentKeys {
     pub shared_bulks: Vec<BulkRef>,
     /// スコープごとの別名のブレスに書いたまとめ書き。
     pub scope_bulks: BTreeMap<u32, Vec<BulkRef>>,
-    /// まとめ書きが指す表。
-    pub tables: Vec<KeyTable>,
+    /// まとめ書きが指す表（面の表どうしで分け合う）。
+    pub tables: Arc<[KeyTable]>,
 }
 
 impl LentKeys {

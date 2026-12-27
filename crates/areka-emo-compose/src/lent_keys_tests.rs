@@ -53,7 +53,7 @@ fn keys(rows: &[(AliasOwner, &str, &[u32])], lent: LentKeys) -> SurfaceKeys {
 fn shared(bulks: Vec<BulkRef>, tables: Vec<KeyTable>) -> SurfaceKeys {
     let lent = LentKeys {
         shared_bulks: bulks,
-        tables,
+        tables: tables.into(),
         ..LentKeys::default()
     };
     keys(&[], lent)
@@ -71,7 +71,7 @@ fn each_step_wins_over_all_later_steps() {
         known: BTreeSet::from([5]),
         shared_bulks: vec![],
         scope_bulks: BTreeMap::from([(0, vec![bulk("", 0)])]),
-        tables: vec![numbers(&[(5, LENT_1)])],
+        tables: [numbers(&[(5, LENT_1)])].into(),
     };
     for expected in [1, 2, 3] {
         assert_eq!(
@@ -94,10 +94,11 @@ fn each_step_wins_over_all_later_steps() {
 fn minus_one_hides_before_every_table() {
     let lent = LentKeys {
         scope_bulks: BTreeMap::from([(0, vec![bulk("", 0)])]),
-        tables: vec![KeyTable {
+        tables: [KeyTable {
             aliases: names(&[("-1", LENT_1)]),
             ..empty_table()
-        }],
+        }]
+        .into(),
         ..LentKeys::default()
     };
     let keys = keys(&[(AliasOwner::Shared, "-1", &[1])], lent);
@@ -131,7 +132,7 @@ fn assigned_number_returns_to_itself_for_every_character() {
     let lent = LentKeys {
         known: BTreeSet::from([0, LENT_1]),
         scope_bulks: BTreeMap::from([(0, vec![bulk("", 0)]), (1, vec![bulk("", 0)])]),
-        tables: vec![numbers(&[(0, LENT_2), (LENT_1, LENT_2)])],
+        tables: [numbers(&[(0, LENT_2), (LENT_1, LENT_2)])].into(),
         ..LentKeys::default()
     };
     let keys = keys(&[], lent);
@@ -150,7 +151,7 @@ fn number_found_nowhere_answers_as_without_bulks() {
         LentKeys {
             known: BTreeSet::from([0]),
             scope_bulks: BTreeMap::from([(0, vec![bulk("", 0)])]),
-            tables: vec![numbers(&[(5, LENT_1)])],
+            tables: [numbers(&[(5, LENT_1)])].into(),
             ..LentKeys::default()
         },
     );
@@ -168,7 +169,7 @@ fn bulk_rows_are_tried_shared_first_then_in_written_order() {
     let lent = LentKeys {
         shared_bulks: vec![bulk("a/", 0), bulk("a/", 1), bulk("a/b", 2)],
         scope_bulks: BTreeMap::from([(0, vec![bulk("a/", 3), bulk("", 4)])]),
-        tables: vec![
+        tables: [
             KeyTable {
                 names: names(&[("b1", 10)]),
                 ..empty_table()
@@ -186,7 +187,8 @@ fn bulk_rows_are_tried_shared_first_then_in_written_order() {
                 names: names(&[("a/b4", 44), ("a/b5", 45)]),
                 ..empty_table()
             },
-        ],
+        ]
+        .into(),
         ..LentKeys::default()
     };
     let keys = keys(&[], lent);

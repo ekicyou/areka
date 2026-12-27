@@ -43,13 +43,14 @@ fn bulk_rows_answer_the_same_in_playback_and_script_check() {
             known: BTreeSet::from([3, LENT]),
             shared_bulks: vec![bulk("まりか/")],
             scope_bulks: BTreeMap::from([(1, vec![bulk("")])]),
-            tables: vec![KeyTable {
+            tables: [KeyTable {
                 shared: BTreeMap::new(),
                 aliases: BTreeMap::from([("照れ".into(), vec![LENT])]),
                 names: BTreeMap::new(),
                 numbers: BTreeMap::from([(1, LENT)]),
                 bulks: Vec::new(),
-            }],
+            }]
+            .into(),
         },
     );
     let keys = world.alias_snapshot();

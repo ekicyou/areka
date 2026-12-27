@@ -32,14 +32,18 @@ pub(crate) struct ReadShell {
     /// 在るサーフェス → その `element` と `pattern` が指すサーフェス（無い番号も含む）。
     pub uses: BTreeMap<u32, BTreeSet<u32>>,
     /// フォルダの外を指すので除いた絵の、書かれたパス。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub outside: BTreeSet<String>,
     /// `surfaces.txt` の崩れ。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub issues: Vec<ShellIssue>,
     /// `alias.txt` の崩れ。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub alias_issues: Vec<ShellIssue>,
     pub use_self_alpha: UseSelfAlpha,
     pub asset_space: AssetColorSpace,
     /// `seriko.dpi`（書かれていないか読めなければ既定）。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub dpi: u16,
     pub binds: BindGroupDefaults,
 }

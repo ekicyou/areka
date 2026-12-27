@@ -78,9 +78,15 @@ impl Roots {
     }
 
     pub(super) fn with_source<R>(&self, run: impl FnOnce(&ShellSource<'_>) -> R) -> R {
+        self.with_shell("g/shell/me", run)
+    }
+
+    /// `<ゴースト>/shell/<シェル>` を読む対象として渡す。
+    pub(super) fn with_shell<R>(&self, place: &str, run: impl FnOnce(&ShellSource<'_>) -> R) -> R {
+        let (ghost, _) = place.split_once('/').expect("ゴーストのフォルダ");
         run(&ShellSource {
-            dir: &self.dir("g/shell/me"),
-            ghost_dir: &self.dir("g"),
+            dir: &self.dir(place),
+            ghost_dir: &self.dir(ghost),
             locator: &FolderLocator(self.0.path().to_owned()),
         })
     }

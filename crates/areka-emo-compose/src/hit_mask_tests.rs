@@ -112,7 +112,7 @@ fn load_reads_each_file_once_and_keeps_masks_per_color_and_invert() {
         region("Mask/A.png", [0, 0, 0], false),
         region("mask/a.png", [255, 0, 0], false),
     ];
-    let masks = RegionMasks::load(regions.iter(), base, &decoder);
+    let masks = RegionMasks::load(regions.iter(), |_| base, &decoder);
 
     assert_eq!(decoder.reads.borrow().len(), 1);
     assert!(masks.unreadable().is_empty());
@@ -138,7 +138,7 @@ fn unreadable_files_get_one_record_each_and_no_mask() {
         region("broken.png", [255, 0, 0], false),
         region("premul.png", [255, 0, 0], false),
     ];
-    let masks = RegionMasks::load(regions.iter(), base, &decoder);
+    let masks = RegionMasks::load(regions.iter(), |_| base, &decoder);
 
     let names: Vec<&str> = masks.unreadable().iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["missing.png", "broken.png", "premul.png"]);
@@ -263,7 +263,7 @@ fn spellings_of_one_file_are_read_once() {
         region(r"A\B.PNG", [255, 0, 0], false),
         region(r"a\b.Png", [255, 0, 0], false),
     ];
-    let masks = RegionMasks::load(regions.iter(), base, &decoder);
+    let masks = RegionMasks::load(regions.iter(), |_| base, &decoder);
 
     assert_eq!(*decoder.reads.borrow(), [base.join("a/b.png")]);
     for r in &regions {
@@ -283,7 +283,7 @@ fn unreadable_file_is_read_once_and_recorded_once() {
         region("GONE.png", [255, 0, 0], true),
         region("gone.png", [0, 0, 0], false),
     ];
-    let masks = RegionMasks::load(regions.iter(), base, &decoder);
+    let masks = RegionMasks::load(regions.iter(), |_| base, &decoder);
 
     assert_eq!(decoder.reads.borrow().len(), 1);
     assert_eq!(masks.unreadable().len(), 1);
@@ -292,26 +292,47 @@ fn unreadable_file_is_read_once_and_recorded_once() {
     }
 }
 
-/// 同じ名前の画像でも、借り口が違えば別のファイルとして読み、別のマスクを引く。
+/// 同じ名前の画像は、フォルダが違えば別に読み、同じフォルダの借り口どうしなら 1 度だけ読む。
 #[test]
-fn same_file_name_of_another_lender_is_another_mask() {
-    let base = Path::new("shell");
+fn each_lender_reads_from_its_own_folder_and_a_shared_folder_is_read_once() {
+    let (home, lender) = (Path::new("shell"), Path::new("lender"));
     let mut inner = MemoryDecoder::new();
-    inner.insert_unmultiplied(base.join("a.png"), row(&[RED]));
+    inner.insert_unmultiplied(home.join("a.png"), row(&[RED]));
+    inner.insert_unmultiplied(lender.join("a.png"), row(&[BLACK]));
     let decoder = Counting {
         inner,
         reads: RefCell::new(Vec::new()),
     };
     let own = region("a.png", [255, 0, 0], false);
-    let lent = |lender| CollisionRegion {
-        file: ElementPath::lent("a.png".into(), LenderId(lender)),
+    let lent = |file: &str, lender| CollisionRegion {
+        file: ElementPath::lent(file.into(), LenderId(lender)),
         ..own.clone()
     };
-    let loaded = [own.clone(), lent(1)];
-    let masks = RegionMasks::load(loaded.iter(), base, &decoder);
+    let loaded = [
+        own.clone(),
+        lent("a.png", 1),
+        lent("A.png", 2),
+        lent("gone.png", 1),
+        lent("gone.png", 2),
+    ];
+    let dir_of = |id| if id == LenderId(0) { home } else { lender };
+    let masks = RegionMasks::load(loaded.iter(), dir_of, &decoder);
 
-    assert_eq!(decoder.reads.borrow().len(), 2);
-    let (a, b) = (masks.get(&own).unwrap(), masks.get(&lent(1)).unwrap());
-    assert!(!Arc::ptr_eq(a, b));
-    assert!(masks.get(&lent(2)).is_none());
+    assert_eq!(
+        *decoder.reads.borrow(),
+        [
+            home.join("a.png"),
+            lender.join("a.png"),
+            lender.join("gone.png")
+        ]
+    );
+    assert_eq!(bits(masks.get(&own).unwrap()), [true]);
+    for id in [1, 2] {
+        assert_eq!(bits(masks.get(&lent("a.png", id)).unwrap()), [false]);
+    }
+    assert!(masks.get(&lent("a.png", 3)).is_none());
+    let [(file, _)] = masks.unreadable() else {
+        panic!("{:?}", masks.unreadable());
+    };
+    assert_eq!(*file, lent("gone.png", 1).file);
 }

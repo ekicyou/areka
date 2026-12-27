@@ -148,7 +148,7 @@ fn bulk_rows_agree_across_resolver_text_and_strict() {
             table: 0,
         }],
         scope_bulks: BTreeMap::new(),
-        tables: vec![table],
+        tables: [table].into(),
     };
     for shell in &mut assets.shells {
         shell

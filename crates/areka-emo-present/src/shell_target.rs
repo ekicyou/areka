@@ -22,6 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, BakeError, ElementDecoder, PackConfig, SetId,
@@ -30,9 +31,10 @@ use areka_emo_atlas::{
 use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{
     AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
-    NestReport, element_kind, fold_boxes, shape_issues,
+    Lenders, LentKeys, NestReport, element_kind, fold_boxes, shape_issues,
 };
 use areka_parsers::charset::{DefaultEncoding, decode};
+use areka_parsers::package::read_bindgroup_defaults;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
     Shell, ShellText, Surface,
@@ -41,6 +43,9 @@ use areka_parsers::shell::{
 use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
 use crate::shell_locator::{LoadMode, NoLocator, ShellSource};
+use crate::shell_weave::copy::OwnShell;
+use crate::shell_weave::sets::split_by_set;
+use crate::shell_weave::{SetDir, Woven, weave};
 use issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
@@ -195,7 +200,9 @@ pub struct ShellTarget {
     /// 読み込みで組んだ面の表（atlas は未装着・[`ShellTarget::take_world`] が 1 度だけ渡す）。
     world: Option<EmoWorld>,
     /// `region` の画像のマスクの集まり（組む面の表すべてが同じ実体を分け合う）。
-    region_masks: std::sync::Arc<areka_emo_compose::RegionMasks>,
+    region_masks: Arc<areka_emo_compose::RegionMasks>,
+    /// 借り口の表と鍵の表（合成シェルでなければ空・組む面の表すべてに載せる）。
+    lent: (Arc<Lenders>, LentKeys),
 }
 
 // `EmoWorld` は `Debug` を持たないので手で書く（面の表は有無だけを出す）。
@@ -219,6 +226,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("compose_mode", &self.compose_mode)
             .field("world", &self.world.as_ref().map(|_| "EmoWorld"))
             .field("region_masks", &self.region_masks.unreadable())
+            .field("lent", &self.lent)
             .finish()
     }
 }
@@ -254,6 +262,7 @@ impl ShellTarget {
     /// 読み込みの記録は出さない（装着の記録だけが組むたびに出る）。
     pub fn build_world(&self) -> EmoWorld {
         let mut world = EmoWorld::build_with_images_quiet(&self.shell, &self.images);
+        world.set_lenders(self.lent.0.clone(), self.lent.1.clone());
         world.bind_atlas(&self.atlas, SetId(0));
         world.set_region_masks(self.region_masks.clone());
         world.set_asset_space(self.asset_space);
@@ -296,7 +305,7 @@ impl ShellTarget {
 /// # Errors
 ///
 /// フォルダの一覧が取れない（[`ShellLoadError::List`]）・`surfaces.txt` が在るのに読めない
-/// （[`ShellLoadError::Read`]）・面が 1 つも無い（[`ShellLoadError::Empty`]）。
+/// （[`ShellLoadError::Read`]）・合成シェルでないのに面が 1 つも無い（[`ShellLoadError::Empty`]）。
 /// 一覧の中の 1 件だけが取れない場合は、その 1 件を飛ばして続行する（失敗にしない）。
 ///
 /// `surfaces.txt` が無い、または面を 1 つも定義しないときは、面の画像が 1 つ以上在れば画像だけで
@@ -438,7 +447,7 @@ fn load_shell_target_with(
     let unused =
         digit_image::resolve_digit_images(&mut shell, &mut issues, &names, &selection.images);
     let image_only = shell.surfaces.is_empty();
-    if image_only && selection.images.is_empty() {
+    if image_only && selection.images.is_empty() && !lent.uses_syntax {
         tracing::error!(
             shell_dir = %shell_dir.display(),
             surfaces_txt,
@@ -473,13 +482,37 @@ fn load_shell_target_with(
     );
     let asset_space = crate::asset_space::read_asset_space(shell_dir, descript.as_deref(), records);
 
+    let (shell, dirs, lent_tables) = if lent.uses_syntax {
+        let own = OwnShell {
+            shell,
+            lent: &lent,
+            images: &selection.images,
+            binds: &read_bindgroup_defaults(shell_dir, DefaultEncoding::Ansi),
+        };
+        let Woven {
+            shell,
+            lenders,
+            keys,
+            dirs,
+            ..
+        } = weave(source, own, use_self_alpha, records);
+        (shell, dirs, (lenders, keys))
+    } else {
+        let dir = shell_dir.to_path_buf();
+        let own = SetDir {
+            dir,
+            use_self_alpha,
+        };
+        (shell, vec![own], Default::default())
+    };
+
     let mut target = build_core(
         shell,
         &boxes,
         selection,
-        shell_dir,
+        &dirs,
+        lent_tables,
         decoder,
-        use_self_alpha,
         records,
         limits,
     );
@@ -553,7 +586,7 @@ fn load_shell_target_with(
                 "shell: 箱を読んだ（書かれた balloon.*ブレスの数・箱の置き場所を持つサーフェスの数）"
             );
         }
-        if image_only {
+        if image_only && !target.images.is_empty() {
             tracing::info!(
                 shell_dir = %shell_dir.display(),
                 surfaces_txt,
@@ -601,27 +634,32 @@ pub(crate) fn build_shell_target_with_boxes(
     decoder: &impl ElementDecoder,
     use_self_alpha: UseSelfAlpha,
 ) -> ShellTarget {
+    let own = SetDir {
+        dir: shell_dir.to_path_buf(),
+        use_self_alpha,
+    };
     build_core(
         shell,
         boxes,
         selection,
-        shell_dir,
+        &[own],
+        Default::default(),
         decoder,
-        use_self_alpha,
         LoadRecords::Emit,
         AnimationLimits::current(),
     )
 }
 
-/// 核の中身（1 本）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
+/// 核の中身（1 本）。`dirs` は絵の組ごとのフォルダと透過の設定（添字は [`SetId`]・0 はシェル自身）、
+/// `lent` は借り口の表と鍵の表（合成シェルでなければ空）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
 #[allow(clippy::too_many_arguments)] // 中の核 1 本の引数（上限を足して 8 つ）。束ねる型は作らない。
 fn build_core(
     shell: Shell,
     boxes: &[BoxDefinition],
     selection: SurfaceImageSelection,
-    shell_dir: &Path,
+    dirs: &[SetDir],
+    lent: (Arc<Lenders>, LentKeys),
     decoder: &impl ElementDecoder,
-    use_self_alpha: UseSelfAlpha,
     records: LoadRecords,
     limits: AnimationLimits,
 ) -> ShellTarget {
@@ -634,6 +672,7 @@ fn build_core(
     } else {
         EmoWorld::build_with_images_quiet(&shell, &images)
     };
+    probe.set_lenders(lent.0.clone(), lent.1.clone());
     let base_images = probe.base_images().clone();
     let dangling = probe.dangling_pattern_targets();
     let (box_layout, box_report) = fold_boxes(boxes, &images, &probe);
@@ -642,7 +681,7 @@ fn build_core(
         .filter(|&id| !box_layout.placements(id).is_empty())
         .count();
     let nest_report = probe.nest_report();
-    let region_masks = regions::load_region_masks(&probe, shell_dir, decoder, records);
+    let region_masks = regions::load_region_masks(&probe, dirs, decoder, records);
     probe.set_region_masks(region_masks.clone());
 
     // ここまで数字だけで残った element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
@@ -668,17 +707,25 @@ fn build_core(
             .map(|(&id, file)| base_image_surface(id, file)),
     );
 
-    let set = SurfaceSet {
-        appends,
-        surfaces: &surfaces,
-        base_dir: shell_dir,
-        alpha_params: AlphaParams { use_self_alpha },
-    };
-    let sets = std::slice::from_ref(&set);
-    let baked = if records.emits() {
-        bake_with_limits(sets, decoder, PackConfig::default(), limits)
+    let lists = if lent.0.is_composite() {
+        split_by_set(&surfaces, &lent.0, dirs.len())
     } else {
-        bake_quiet(sets, decoder, PackConfig::default())
+        vec![surfaces]
+    };
+    let sets: Vec<SurfaceSet> = (lists.iter().zip(dirs))
+        .map(|(surfaces, set)| SurfaceSet {
+            appends: appends.clone(),
+            surfaces,
+            base_dir: &set.dir,
+            alpha_params: AlphaParams {
+                use_self_alpha: set.use_self_alpha,
+            },
+        })
+        .collect();
+    let baked = if records.emits() {
+        bake_with_limits(&sets, decoder, PackConfig::default(), limits)
+    } else {
+        bake_quiet(&sets, decoder, PackConfig::default())
     };
 
     ShellTarget {
@@ -694,11 +741,12 @@ fn build_core(
         nest_report,
         ignored_pna: baked.ignored_pna,
         cursor_braces: Vec::new(),
-        use_self_alpha,
+        use_self_alpha: dirs[0].use_self_alpha,
         asset_space: AssetColorSpace::default(),
         compose_mode: ComposeMode::default(),
         world: Some(probe),
         region_masks,
+        lent,
     }
 }
 

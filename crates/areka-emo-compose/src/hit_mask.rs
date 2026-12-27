@@ -67,27 +67,27 @@ fn file_key(file: &ElementPath) -> FileKey {
 #[derive(Debug, Default)]
 pub struct RegionMasks {
     masks: HashMap<(FileKey, [u8; 3], bool), Arc<RegionMask>>,
-    unreadable: Vec<(String, String)>,
+    unreadable: Vec<(ElementPath, String)>,
 }
 
 impl RegionMasks {
-    /// 並びの中の `region` を全部たどり、ファイルごとに 1 度だけ `base_dir.join(書いた名前)` を
-    /// 乗算しない読みで読む。抜き色と透過の宣言は当てない。
-    pub fn load<'a>(
+    /// 並びの中の `region` を全部たどり、ファイルごとに 1 度だけ `dir_of(借り口).join(書いた名前)` を
+    /// 乗算しない読みで読む。同じフォルダの 2 つの借り口は、読んだ画像を分け合う。抜き色と透過の宣言は当てない。
+    pub fn load<'a, 'd>(
         regions: impl Iterator<Item = &'a CollisionRegion>,
-        base_dir: &Path,
+        dir_of: impl Fn(LenderId) -> &'d Path,
         decoder: &impl ElementDecoder,
     ) -> Self {
         let mut out = RegionMasks::default();
-        let mut images: HashMap<FileKey, Option<DecodedImage>> = HashMap::new();
+        let mut images: HashMap<(&Path, String), Option<DecodedImage>> = HashMap::new();
         for region in regions {
             let file = file_key(&region.file);
-            let image = images.entry(file.clone()).or_insert_with(|| {
-                match decoder.decode_unmultiplied(&base_dir.join(region.file.as_str())) {
+            let dir = dir_of(region.file.lender());
+            let image = images.entry((dir, file.1.clone())).or_insert_with(|| {
+                match decoder.decode_unmultiplied(&dir.join(region.file.as_str())) {
                     Ok(image) => Some(image),
                     Err(e) => {
-                        out.unreadable
-                            .push((region.file.as_str().to_string(), e.to_string()));
+                        out.unreadable.push((region.file.clone(), e.to_string()));
                         None
                     }
                 }
@@ -111,7 +111,7 @@ impl RegionMasks {
     }
 
     /// 読めなかったファイル（書いた名前と理由）。ファイルごとに 1 件。
-    pub fn unreadable(&self) -> &[(String, String)] {
+    pub fn unreadable(&self) -> &[(ElementPath, String)] {
         &self.unreadable
     }
 }

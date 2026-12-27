@@ -19,6 +19,8 @@ pub(crate) mod copy;
 pub(crate) mod number;
 #[path = "shell_weave_read.rs"]
 pub(crate) mod read;
+#[path = "shell_weave_sets.rs"]
+pub(crate) mod sets;
 #[path = "shell_weave_tables.rs"]
 mod tables;
 
@@ -31,10 +33,13 @@ pub(crate) struct Woven {
     /// 絵の組ごとのフォルダ（添字は `SetId`・0 は合成シェル）。
     pub dirs: Vec<SetDir>,
     /// たどった相手の全部（相手ごとの記録の元）。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub traced: Traced,
     /// 番号が入りきらず断ったサーフェス。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub unfit: Vec<(LenderId, u32)>,
     /// 写す行の上限に収まらず断ったサーフェス。
+    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub over_lines: Vec<(LenderId, u32)>,
 }
 
