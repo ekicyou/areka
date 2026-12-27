@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use areka_emo_atlas::{DecodeError, DecodedImage, ElementDecoder, MemoryDecoder};
-use areka_parsers::shell::CollisionRegion;
+use areka_parsers::shell::{CollisionRegion, ElementPath};
 
 use super::{RegionMasks, region_mask};
 
@@ -24,7 +24,7 @@ fn bits(mask: &super::RegionMask) -> Vec<bool> {
 
 fn region(file: &str, rgb: [u8; 3], invert: bool) -> CollisionRegion {
     CollisionRegion {
-        file: file.to_string(),
+        file: ElementPath::new(file.to_string()),
         red: rgb[0],
         green: rgb[1],
         blue: rgb[2],

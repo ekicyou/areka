@@ -3,7 +3,7 @@ use std::sync::Arc;
 use areka_emo_atlas::{DecodedImage, MemoryDecoder, WicDecoderArm};
 use areka_emo_compose::{RegionMap, RegionMasks};
 use areka_parsers::shell::{
-    Collision, CollisionBounds, CollisionName, CollisionRegion, CollisionShape,
+    Collision, CollisionBounds, CollisionName, CollisionRegion, CollisionShape, ElementPath,
 };
 use wintf::ecs::IdForm;
 
@@ -237,7 +237,7 @@ fn extreme_coordinates_saturate_without_panic() {
 
 fn region(file: &str, x: i64, y: i64) -> CollisionRegion {
     CollisionRegion {
-        file: file.to_string(),
+        file: ElementPath::new(file.to_string()),
         red: 255,
         green: 0,
         blue: 0,

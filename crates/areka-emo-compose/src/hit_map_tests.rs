@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use areka_emo_atlas::SetId;
-use areka_parsers::shell::{Collision, CollisionBounds, CollisionRegion, CollisionShape, parse};
+use areka_parsers::shell::{
+    Collision, CollisionBounds, CollisionRegion, CollisionShape, ElementPath, parse,
+};
 
 use super::{RegionMap, placed};
 use crate::budget::Budget;
@@ -294,7 +296,7 @@ fn plain_level_moves_every_shape_saturating() {
         CollisionShape::Polygon(vec![(1, 2), (6, 8)])
     );
     let r = CollisionRegion {
-        file: "a.png".into(),
+        file: ElementPath::new("a.png".into()),
         red: 1,
         green: 2,
         blue: 3,

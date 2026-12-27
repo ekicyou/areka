@@ -437,7 +437,7 @@ fn decode_collisionex_row(
                 return Err(CollisionExFault::BadRegion);
             };
             let region = CollisionRegion {
-                file,
+                file: ElementPath::new(file),
                 red,
                 green,
                 blue,

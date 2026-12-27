@@ -7,12 +7,14 @@
 //! Schedule/System を持たず、fold/compose が `&mut World`／`&World` を取る受動データストアとして使う。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use areka_parsers::shell::{OsuwariPoint, Shell, SortOrder};
 use bevy_ecs::prelude::{Component, Entity, Resource};
 use bevy_ecs::world::World;
 
 use crate::base_image::{BaseImageReport, SurfaceImages};
+use crate::lenders::Lenders;
 use crate::normalized::SurfaceMaster;
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::surface_keys::SurfaceKeys;
@@ -80,6 +82,7 @@ pub struct EmoWorld {
     world: World,
     compose_mode: ComposeMode,
     asset_space: AssetColorSpace,
+    pub(crate) lenders: Arc<Lenders>,
 }
 
 /// 合成の色空間（ゴーストの `areka.compose`・既定は `U8`）。
@@ -164,6 +167,7 @@ impl EmoWorld {
             world,
             compose_mode: ComposeMode::default(),
             asset_space: AssetColorSpace::default(),
+            lenders: Arc::default(),
         };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);

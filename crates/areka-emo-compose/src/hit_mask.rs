@@ -78,12 +78,13 @@ impl RegionMasks {
         let mut out = RegionMasks::default();
         let mut images: HashMap<String, Option<DecodedImage>> = HashMap::new();
         for region in regions {
-            let file = file_key(&region.file);
+            let file = file_key(region.file.as_str());
             let image = images.entry(file.clone()).or_insert_with(|| {
-                match decoder.decode_unmultiplied(&base_dir.join(&region.file)) {
+                match decoder.decode_unmultiplied(&base_dir.join(region.file.as_str())) {
                     Ok(image) => Some(image),
                     Err(e) => {
-                        out.unreadable.push((region.file.clone(), e.to_string()));
+                        out.unreadable
+                            .push((region.file.as_str().to_string(), e.to_string()));
                         None
                     }
                 }
@@ -100,7 +101,7 @@ impl RegionMasks {
     /// 読めなかったファイルの `region` には `None`。
     pub fn get(&self, region: &CollisionRegion) -> Option<&Arc<RegionMask>> {
         self.masks.get(&(
-            file_key(&region.file),
+            file_key(region.file.as_str()),
             [region.red, region.green, region.blue],
             region.invert,
         ))
