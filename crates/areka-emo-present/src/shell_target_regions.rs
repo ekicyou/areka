@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use areka_emo_atlas::ElementDecoder;
 use areka_emo_compose::{EmoWorld, RegionMasks};
-use areka_parsers::shell::CollisionShape;
+use areka_parsers::shell::{CollisionShape, ElementPath, LenderId};
 
 use crate::load_records::LoadRecords;
 use crate::shell_weave::SetDir;
@@ -32,7 +32,9 @@ pub(super) fn load_region_masks(
     };
     let masks = RegionMasks::load(regions, dir_of, decoder);
     if records.emits() {
-        for (file, reason) in masks.unreadable() {
+        // 相手の絵の失敗は、相手ごとの記録が出す。
+        let own = |(file, _): &&(ElementPath, String)| file.lender() == LenderId::default();
+        for (file, reason) in masks.unreadable().iter().filter(own) {
             tracing::warn!(
                 target: "areka_emo_present::shell_target",
                 file = file.as_str(),

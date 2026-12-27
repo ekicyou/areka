@@ -6,6 +6,7 @@ use std::sync::Arc;
 use areka_emo_atlas::SetId;
 use areka_parsers::package::ScopeBinds;
 use areka_parsers::shell::{LenderId, SortOrder};
+use bevy_ecs::prelude::Resource;
 
 use crate::lent_keys::LentKeys;
 use crate::world::{AliasMap, AssetColorSpace, DEFAULT_ANIMATION_SORT, EmoWorld};
@@ -35,6 +36,37 @@ pub struct LenderFacts {
     /// 合成シェルが直に借りたか。
     pub direct: bool,
 }
+
+/// 借りたサーフェスの、記録に書く出どころ（相手のフォルダの字・側・相手での番号）。
+pub(crate) type Origin<'a> = (&'a str, u32, u32);
+
+/// サーフェスの記録 1 行。自前（出どころが `None`）なら `$level`、借りたサーフェスなら、
+/// 割り当てた番号の代わりに出どころを書いて `debug!`。
+macro_rules! log_surface {
+    ($origin:expr, $level:ident, $([$($head:tt)+],)? $id:ident = $surface:expr, $($rest:tt)+) => {
+        match $origin {
+            None => tracing::$level!(
+                target: "areka_emo_compose",
+                $($($head)+,)?
+                $id = $surface,
+                $($rest)+
+            ),
+            Some((lender, side, number)) => tracing::debug!(
+                target: "areka_emo_compose",
+                $($($head)+,)?
+                lender,
+                side,
+                $id = number,
+                $($rest)+
+            ),
+        }
+    };
+}
+pub(crate) use log_surface;
+
+/// 畳み込みが記録のために引く借り口の表（面の表を組む入口が畳み込みの前に置く）。
+#[derive(Resource)]
+pub(crate) struct LentTable(pub(crate) Arc<Lenders>);
 
 /// どの着せ替えの集合にも入らない鍵。
 const NEVER_WORN: u32 = u32::MAX;
@@ -92,6 +124,13 @@ impl Lenders {
     /// サーフェスの借り口と相手での番号。自前なら `None`。
     pub fn lent(&self, surface: u32) -> Option<(LenderId, u32)> {
         self.surfaces.get(&surface).copied()
+    }
+
+    /// サーフェスの記録に書く出どころ。自前なら `None`。
+    pub(crate) fn origin(&self, surface: u32) -> Option<Origin<'_>> {
+        let (lender, number) = self.lent(surface)?;
+        let (folder, side) = &self.facts(lender)?.key.lender;
+        Some((folder, *side, number))
     }
 
     /// アニメーションを書いたシェルの借り口。

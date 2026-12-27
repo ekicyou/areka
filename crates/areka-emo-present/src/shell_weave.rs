@@ -15,6 +15,8 @@ use read::{ReadShell, Unreadable, read_shell};
 
 #[path = "shell_weave_copy.rs"]
 pub(crate) mod copy;
+#[path = "shell_weave_log.rs"]
+pub(crate) mod log;
 #[path = "shell_weave_number.rs"]
 pub(crate) mod number;
 #[path = "shell_weave_read.rs"]
@@ -33,13 +35,10 @@ pub(crate) struct Woven {
     /// 絵の組ごとのフォルダ（添字は `SetId`・0 は合成シェル）。
     pub dirs: Vec<SetDir>,
     /// たどった相手の全部（相手ごとの記録の元）。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub traced: Traced,
     /// 番号が入りきらず断ったサーフェス。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub unfit: Vec<(LenderId, u32)>,
     /// 写す行の上限に収まらず断ったサーフェス。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub over_lines: Vec<(LenderId, u32)>,
 }
 
@@ -104,6 +103,8 @@ pub(crate) struct Traced {
     /// （借りる側, 書かれた名前, 側）→ `lenders` の添字。`None` は借りる側自身を指すので断った名前。
     /// 合成シェル自身が借りる側なら、側は 0。
     pub links: BTreeMap<(Side, LenderName, u32), Option<usize>>,
+    /// 借りる側自身を指すので断った行き先（借りる側のフォルダの字, 書かれた字）。
+    pub selves: BTreeSet<(String, String)>,
     /// 同じ鍵のまま戻る、`*` だけの鍵のまとめ書きの輪（`lenders` の添字の並び・最後から先頭へ戻る）。
     /// 戻る参照は鍵を引く側が断るので、`links` には残る。
     pub loops: Vec<Vec<usize>>,
@@ -153,6 +154,7 @@ pub(crate) fn trace(source: &ShellSource<'_>, lent: &LentText, records: LoadReco
             lenders: Vec::new(),
             shells: Vec::new(),
             links: BTreeMap::new(),
+            selves: BTreeSet::new(),
             loops: Vec::new(),
         },
     };
@@ -178,6 +180,20 @@ struct Wish {
     name: LenderName,
     side: u32,
     id: Option<u32>,
+}
+
+impl Wish {
+    /// 行き先の字（`[ゴースト/]シェル:[側.]番号`）。
+    fn text(&self) -> String {
+        let name = log::written(&self.name);
+        let side = match self.side {
+            0 => String::new(),
+            1 => "kero.".to_string(),
+            n => format!("char{n}."),
+        };
+        let id = self.id.map_or("*".to_string(), |id| id.to_string());
+        format!("{name}:{side}{id}")
+    }
 }
 
 /// 借りる行の行き先を、書いた順に並べる。
@@ -235,6 +251,7 @@ struct Tracer<'a> {
 
 impl Tracer<'_> {
     fn borrow(&mut self, borrower: &Side, home: &ShellHome, wish: Wish, direct: bool) {
+        let text = wish.text();
         let link = (borrower.clone(), wish.name, wish.side);
         let number = match self.traced.links.get(&link) {
             Some(&number) => number,
@@ -245,6 +262,7 @@ impl Tracer<'_> {
             }
         };
         let Some(lender) = number.map(|n| &mut self.traced.lenders[n]) else {
+            self.traced.selves.insert((borrower.0.clone(), text));
             return;
         };
         let Ok(borrowed) = &mut lender.found else {

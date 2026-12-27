@@ -32,8 +32,8 @@ mod readme_names_tests;
 pub use readme_names::{README_NAMES, is_markdown_name, readme_candidates};
 
 mod resolve_bind;
-pub use resolve_bind::read_bindgroup_defaults;
 pub(crate) use resolve_bind::split_scope;
+pub use resolve_bind::{read_bindgroup_defaults, read_bindgroup_defaults_quiet};
 #[cfg(test)]
 mod resolve_bind_tests;
 

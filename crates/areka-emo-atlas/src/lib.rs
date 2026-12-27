@@ -20,6 +20,23 @@
 //! - 成果物契約型（正本）— [`AtlasTable`] ほか
 //! - 診断可能なエラー型 — [`BakeError`]・[`DecodeError`]
 
+/// 絵の崩れの記録 1 行。組 0（読むシェル自身）の絵は `warn!`、借りた相手の絵は、読んだファイルの
+/// `path` を添えて `debug!`。
+macro_rules! log_broken_picture {
+    ($key:expr, $path:expr, $($rest:tt)+) => {
+        if $key.set.0 == 0 {
+            tracing::warn!(target: "areka_emo_atlas", set = $key.set.0, $($rest)+)
+        } else {
+            tracing::debug!(
+                target: "areka_emo_atlas",
+                set = $key.set.0,
+                path = %$path.display(),
+                $($rest)+
+            )
+        }
+    };
+}
+
 mod animated;
 mod asis;
 mod bake;
@@ -50,7 +67,9 @@ pub struct BakeResult {
     pub table: AtlasTable,
     /// 脱落エントリのエラー集合。空でも成功扱い。
     pub errors: Vec<crate::error::BakeError>,
-    /// 焼いた絵のうち、同じ名前の `.pna` が添えてあったものの数（`.pna` は使っていない）。
+    /// [`BakeResult::errors`] の絵の組（添字は `errors` と同じ）。
+    pub error_sets: Vec<SetId>,
+    /// 組 0 の焼いた絵のうち、同じ名前の `.pna` が添えてあったものの数（`.pna` は使っていない）。
     pub ignored_pna: usize,
 }
 
@@ -131,6 +150,7 @@ fn bake_core(
     let manifest = ManifestDeriver.derive(sets);
 
     let mut errors: Vec<crate::error::BakeError> = Vec::new();
+    let mut error_sets: Vec<SetId> = Vec::new();
     // この呼び出しで全コマを載せた動く絵の画素の合計（上限の判定に使う・呼び出しごとに 0 から）。
     let mut used_pixels = 0u64;
     let mut ignored_pna = 0usize;
@@ -167,6 +187,7 @@ fn bake_core(
                 }
                 animated::Loaded::Failed(e) => {
                     errors.push(crate::error::BakeError::Decode(e));
+                    error_sets.push(key.set);
                     continue;
                 }
             };
@@ -194,7 +215,15 @@ fn bake_core(
         }
 
         if decoder.probe_pna(&path) {
-            ignored_pna += 1;
+            if key.set == SetId(0) {
+                ignored_pna += 1;
+            } else if records.emits() {
+                tracing::debug!(
+                    target: "areka_emo_atlas",
+                    path = %path.display(),
+                    "bake: 借りた相手の絵に添えてある .pna を使いません"
+                );
+            }
         }
 
         // 画素の扱いは絵ごとに 1 枚目で 1 回だけ決め、動く絵なら残りのコマにも同じ扱いを当てる。
@@ -237,9 +266,9 @@ fn bake_core(
 
         // 0 寸の element はゴースト制作者のミスの可能性が高いので警告する（ログだけで、生成結果は変えない）。
         if records.emits() && (trim.original.w == 0 || trim.original.h == 0) {
-            tracing::warn!(
-                target: "areka_emo_atlas",
-                set = key.set.0,
+            log_broken_picture!(
+                key,
+                path,
                 rel_path = key.rel_path.as_str(),
                 original_w = trim.original.w,
                 original_h = trim.original.h,
@@ -309,6 +338,7 @@ fn bake_core(
     BakeResult {
         table,
         errors,
+        error_sets,
         ignored_pna,
     }
 }

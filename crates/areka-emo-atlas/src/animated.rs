@@ -55,6 +55,7 @@ pub(crate) fn load(
             tracing::warn!(
                 target: "areka_emo_atlas",
                 set = key.set.0,
+                path = (key.set.0 != 0).then(|| tracing::field::display(path.display())),
                 rel_path = key.rel_path.as_str(),
                 kind = ?key.kind,
                 frame_count = info.frame_count,
@@ -108,9 +109,9 @@ pub(crate) fn load(
     match checked {
         Ok(anim) => Loaded::Frames(anim, pixels),
         Err(reason) => {
-            tracing::warn!(
-                target: "areka_emo_atlas",
-                set = key.set.0,
+            log_broken_picture!(
+                key,
+                path,
                 rel_path = key.rel_path.as_str(),
                 kind = ?key.kind,
                 reason = %reason,
@@ -163,9 +164,9 @@ fn shrink(
     match first.and_then(|img| accept(img, path)) {
         Ok(img) => Loaded::Still(img),
         Err(reason) => {
-            tracing::warn!(
-                target: "areka_emo_atlas",
-                set = key.set.0,
+            log_broken_picture!(
+                key,
+                path,
                 rel_path = key.rel_path.as_str(),
                 kind = ?key.kind,
                 reason = %reason,

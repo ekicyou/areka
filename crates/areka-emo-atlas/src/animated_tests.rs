@@ -731,3 +731,78 @@ fn pna_is_ignored_and_counted_for_every_declaration() {
         assert_eq!(dump(&with.table), dump(&without.table), "{decl:?}");
     }
 }
+
+/// 2 つ目の組（借りた相手）の絵の崩れは、ファイルのパスを添えた `debug!`。上限の `warn!` は残る。
+/// 添えてある `.pna` は組 0 の分だけを数える。
+#[test]
+fn broken_pictures_of_a_later_set_are_debug_with_the_file_path() {
+    let broken = || {
+        let mut dec = stills();
+        insert_anim(
+            &mut dec,
+            "anim.png",
+            3,
+            Err("first is broken".into()),
+            Err("frame 2 is broken".into()),
+        );
+        insert_still(&mut dec, "anim.png", image([X; 4], true));
+        dec.insert_pna(Path::new(BASE).join("a.png"));
+        dec
+    };
+    let surfaces = shell_of(&["a.png", "anim.png"]);
+    let own = shell_of(&["a.png"]);
+    let set = |surfaces| SurfaceSet {
+        surfaces,
+        base_dir: Path::new(BASE),
+        alpha_params: params(UseSelfAlpha::On),
+        appends: 0..0,
+    };
+    let sets = [set(&own), set(&surfaces)];
+    let run = |limits| {
+        crate::log_capture::capture_logs(|| {
+            bake_with_limits(&sets, &broken(), PackConfig::default(), limits)
+        })
+    };
+    let path = format!("path={}", Path::new(BASE).join("anim.png").display());
+
+    let (result, log) = run(AnimationLimits::default());
+    assert_eq!(result.ignored_pna, 1);
+    assert!(warns(&log).is_empty(), "{log}");
+    for words in [BROKEN, FELL_BACK] {
+        let mut lines = log.lines().filter(|l| l.contains(words));
+        let line = lines.next().expect("記録が在る");
+        assert!(
+            line.starts_with("level=DEBUG") && line.contains(&path),
+            "{line}"
+        );
+        assert!(lines.next().is_none(), "{log}");
+    }
+    assert_eq!(log.matches(".pna を使いません").count(), 1, "{log}");
+
+    let (_, log) = run(AnimationLimits {
+        max_frames: 2,
+        ..AnimationLimits::default()
+    });
+    let warns = warns(&log);
+    assert_eq!(warns.len(), 1, "{log}");
+    assert!(warns[0].contains(OVER) && warns[0].contains(&path), "{log}");
+}
+
+/// 焼けなかった絵は、どの組のものかを添えて返す。
+#[test]
+fn a_failure_carries_the_set_of_the_picture() {
+    let surfaces = shell_of(&["gone.png"]);
+    let set = |surfaces| SurfaceSet {
+        surfaces,
+        base_dir: Path::new(BASE),
+        alpha_params: params(UseSelfAlpha::On),
+        appends: 0..0,
+    };
+    let result = crate::bake(
+        &[set(&[]), set(&surfaces), set(&surfaces)],
+        &stills(),
+        PackConfig::default(),
+    );
+    assert_eq!(result.errors.len(), 2);
+    assert_eq!(result.error_sets, [1, 2].map(SetId));
+}

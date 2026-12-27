@@ -14,7 +14,8 @@ use bevy_ecs::prelude::{Component, Entity, Resource};
 use bevy_ecs::world::World;
 
 use crate::base_image::{BaseImageReport, SurfaceImages};
-use crate::lenders::Lenders;
+use crate::lenders::{Lenders, LentTable};
+use crate::lent_keys::LentKeys;
 use crate::normalized::SurfaceMaster;
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::surface_keys::SurfaceKeys;
@@ -143,7 +144,7 @@ impl EmoWorld {
     /// 結果は [`BaseImageReport`] として面の表に常駐し、以後は読むだけである
     /// （[`EmoWorld::base_images`]）。画素は持たない（不変条件のまま）。
     pub fn build_with_images(shell: &Shell, images: &BTreeMap<u32, String>) -> EmoWorld {
-        EmoWorld::build_with(shell, images, Records::Emit)
+        EmoWorld::build_with(shell, images, Arc::default(), Records::Emit)
     }
 
     /// 記録を出さない組み方の入口。
@@ -151,11 +152,31 @@ impl EmoWorld {
     /// [`EmoWorld::build_with_images`] と同じ面の表を組み、畳み込み（`fold.rs`）と土台の絵の決定
     /// （`base_image.rs`）の記録だけを出さない。装着・合成・アニメーションの表の記録は対象の外。
     pub fn build_with_images_quiet(shell: &Shell, images: &BTreeMap<u32, String>) -> EmoWorld {
-        EmoWorld::build_with(shell, images, Records::Quiet)
+        EmoWorld::build_with(shell, images, Arc::default(), Records::Quiet)
     }
 
-    /// 面の表を組む中身（入口 3 つが共有する 1 本）。`records` は記録の行を出すかどうかだけを切り替える。
-    fn build_with(shell: &Shell, images: &BTreeMap<u32, String>, records: Records) -> EmoWorld {
+    /// 借り口の表と鍵の表を載せて構築する。
+    ///
+    /// 面の表は [`EmoWorld::build_with_images`] の後に [`EmoWorld::set_lenders`] を呼んだものと同じ。
+    /// 借りたサーフェスの崩れの記録だけが、相手のフォルダと相手での番号を書いた `debug!` になる。
+    pub fn build_with_lenders(
+        shell: &Shell,
+        images: &BTreeMap<u32, String>,
+        lenders: Arc<Lenders>,
+        keys: LentKeys,
+    ) -> EmoWorld {
+        let mut world = EmoWorld::build_with(shell, images, lenders.clone(), Records::Emit);
+        world.set_lenders(lenders, keys);
+        world
+    }
+
+    /// 面の表を組む中身（入口が共有する 1 本）。`records` は記録の行を出すかどうかだけを切り替える。
+    fn build_with(
+        shell: &Shell,
+        images: &BTreeMap<u32, String>,
+        lenders: Arc<Lenders>,
+        records: Records,
+    ) -> EmoWorld {
         let mut world = World::new();
         world.insert_resource(SurfaceIndex::default());
         world.insert_resource(AliasMap::default());
@@ -165,12 +186,13 @@ impl EmoWorld {
         });
         world.insert_resource(SurfaceImages(images.clone()));
         world.insert_resource(records);
+        world.insert_resource(LentTable(lenders.clone()));
 
         let mut emo = EmoWorld {
             world,
             compose_mode: ComposeMode::default(),
             asset_space: AssetColorSpace::default(),
-            lenders: Arc::default(),
+            lenders,
         };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);

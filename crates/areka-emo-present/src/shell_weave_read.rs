@@ -8,17 +8,21 @@ use areka_emo_atlas::UseSelfAlpha;
 use areka_emo_compose::{AssetColorSpace, ElementKind, EmoWorld};
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::kv::parse_kv;
-use areka_parsers::package::{BindGroupDefaults, points_outside, read_bindgroup_defaults};
+use areka_parsers::package::{BindGroupDefaults, points_outside, read_bindgroup_defaults_quiet};
 use areka_parsers::shell::{
-    AliasFile, CollisionShape, LentText, PatternWord, Shell, ShellIssue, ShellText,
+    AliasFile, CollisionShape, ElementLine, LentText, PatternWord, Shell, ShellIssue, ShellText,
     parse_alias_file, parse_all, pattern_word,
 };
 
+use crate::asset_space::ASSET_SPACE_KEY;
 use crate::load_records::LoadRecords;
 use crate::scale::DEFAULT_AUTHOR_DPI;
 use crate::shell_target::alias_file::{ALIAS_TXT, prepend_aliases};
 use crate::shell_target::digit_image::resolve_digit_images;
-use crate::shell_target::{DESCRIPT_TXT, SURFACES_TXT, list_file_names, select_surface_images};
+use crate::shell_target::issue_log::undrawn_elements;
+use crate::shell_target::{
+    DESCRIPT_TXT, SURFACES_TXT, SurfaceImageSelection, list_file_names, select_surface_images,
+};
 
 /// 読んだ相手のフォルダ 1 つ。
 pub(crate) struct ReadShell {
@@ -29,23 +33,31 @@ pub(crate) struct ReadShell {
     pub lent: LentText,
     /// 番号 → `surface<番号>.png` のファイル名。
     pub images: BTreeMap<u32, String>,
+    /// 同じ番号に複数の絵が在ったもの（番号, 採った名前, 使わなかった名前）。
+    pub duplicates: Vec<(u32, String, Vec<String>)>,
+    /// 番号が大きすぎて使わない絵の名前。
+    pub overflow: Vec<String>,
+    /// サーフェスを先に読んだので使わなかった、`element` の数字と同じ名前の絵。
+    pub shadowed: BTreeSet<String>,
     /// 在るサーフェス → その `element` と `pattern` が指すサーフェス（無い番号も含む）。
     pub uses: BTreeMap<u32, BTreeSet<u32>>,
+    /// 在るサーフェスと、そのコマが指す無いサーフェスの組。
+    pub dangling: BTreeSet<(u32, u32)>,
+    /// 描けない描画メソッドの `element` の行。
+    pub undrawn: Vec<ElementLine>,
     /// フォルダの外を指すので除いた絵の、書かれたパス。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub outside: BTreeSet<String>,
     /// `surfaces.txt` の崩れ。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub issues: Vec<ShellIssue>,
     /// `alias.txt` の崩れ。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub alias_issues: Vec<ShellIssue>,
     pub use_self_alpha: UseSelfAlpha,
     pub asset_space: AssetColorSpace,
     /// `seriko.dpi`（書かれていないか読めなければ既定）。
-    #[allow(dead_code, reason = "相手ごとの記録がまだ読まない")]
     pub dpi: u16,
     pub binds: BindGroupDefaults,
+    /// `descript.txt` の、値か鍵が読めなかった行（使う設定と着せ替えだけ）。
+    pub unread_rows: Vec<String>,
 }
 
 /// 相手のフォルダのうち、読めなかったもの。
@@ -72,12 +84,20 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         }
     };
     let names = list_file_names(dir, records).map_err(|error| unreadable(dir, error))?;
-    let images = select_surface_images(&names).images;
+    let SurfaceImageSelection {
+        images,
+        duplicates,
+        overflow,
+    } = select_surface_images(&names);
     let ShellText {
         mut shell,
         mut lent,
         mut issues,
-        ..
+        undrawn,
+        image_elements,
+        // 箱とカーソルは相手から引き継がない。
+        boxes: _,
+        cursor_braces: _,
     } = parse_all(&text_of(SURFACES_TXT)?);
     let AliasFile {
         aliases,
@@ -86,33 +106,74 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
     let descript = text_of(DESCRIPT_TXT)?;
 
     prepend_aliases(&mut shell, &mut lent, aliases);
-    resolve_digit_images(&mut shell, &mut issues, &names, &images);
+    let shadowed = resolve_digit_images(&mut shell, &mut issues, &names, &images);
     let outside = drop_outside_pictures(&mut shell);
+    let use_self_alpha = crate::self_alpha::read_use_self_alpha(
+        "shell",
+        SELF_ALPHA_KEY,
+        dir,
+        Some(&descript),
+        LoadRecords::Quiet,
+    );
+    let asset_space =
+        crate::asset_space::read_asset_space(dir, Some(&descript), LoadRecords::Quiet);
+    let (binds, bind_rows) = read_bindgroup_defaults_quiet(dir, DefaultEncoding::Ansi);
+    let mut unread_rows = unread_settings(&descript, use_self_alpha, asset_space);
+    unread_rows.extend(bind_rows);
+    let world = EmoWorld::build_with_images_quiet(&shell, &images);
 
     Ok(ReadShell {
         dir: dir.to_path_buf(),
-        uses: surface_uses(&EmoWorld::build_with_images_quiet(&shell, &images)),
+        uses: surface_uses(&world),
+        dangling: world.dangling_pattern_targets(),
+        undrawn: undrawn_elements(undrawn, image_elements),
         shell,
         lent,
         images,
+        duplicates,
+        overflow,
+        shadowed,
         outside,
         issues,
         alias_issues,
-        use_self_alpha: crate::self_alpha::read_use_self_alpha(
-            "shell",
-            "seriko.use_self_alpha",
-            dir,
-            Some(&descript),
-            LoadRecords::Quiet,
-        ),
-        asset_space: crate::asset_space::read_asset_space(dir, Some(&descript), LoadRecords::Quiet),
-        dpi: parse_kv(&descript)
-            .get("seriko.dpi")
-            .and_then(|value| value.parse().ok())
-            .filter(|&dpi| dpi != 0)
-            .unwrap_or(DEFAULT_AUTHOR_DPI),
-        binds: read_bindgroup_defaults(dir, DefaultEncoding::Ansi),
+        use_self_alpha,
+        asset_space,
+        dpi: author_dpi(&descript),
+        binds,
+        unread_rows,
     })
+}
+
+const SELF_ALPHA_KEY: &str = "seriko.use_self_alpha";
+const DPI_KEY: &str = "seriko.dpi";
+
+/// `descript.txt` の `seriko.dpi`（書かれていないか読めなければ既定）。
+pub(crate) fn author_dpi(descript: &str) -> u16 {
+    parse_kv(descript)
+        .get(DPI_KEY)
+        .and_then(|value| parse_dpi(value))
+        .unwrap_or(DEFAULT_AUTHOR_DPI)
+}
+
+fn parse_dpi(value: &str) -> Option<u16> {
+    value.parse().ok().filter(|&dpi| dpi != 0)
+}
+
+/// 書かれているのに値が読めず、既定として扱う設定の行。
+fn unread_settings(descript: &str, alpha: UseSelfAlpha, space: AssetColorSpace) -> Vec<String> {
+    let rows = parse_kv(descript);
+    let unread = |key: &str, is_read: &dyn Fn(&str) -> bool| {
+        let value = rows.get(key).filter(|value| !is_read(value))?;
+        Some(format!("{key},{value}"))
+    };
+    let settings = [
+        unread(SELF_ALPHA_KEY, &|_| alpha != UseSelfAlpha::Undeclared),
+        unread(ASSET_SPACE_KEY, &|value| {
+            space != AssetColorSpace::Srgb || value.trim().eq_ignore_ascii_case("srgb")
+        }),
+        unread(DPI_KEY, &|value| parse_dpi(value).is_some()),
+    ];
+    settings.into_iter().flatten().collect()
 }
 
 /// フォルダの外を指す絵の行を定義から除き、書かれたパスを返す。

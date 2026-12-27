@@ -2,9 +2,21 @@
 
 use std::collections::BTreeSet;
 
+use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{BoxIssue, NestIssue, ShapeIssue};
+use areka_parsers::shell::ElementLine;
 
 const TARGET: &str = "areka_emo_present::shell_target";
+
+/// 描かない element定義の行。読み手が描けないとした行の後に、画像の行のうち合成が描けない語のものを続ける。
+pub(crate) fn undrawn_elements(
+    mut undrawn: Vec<ElementLine>,
+    images: Vec<ElementLine>,
+) -> Vec<ElementLine> {
+    let not_composed = |line: &ElementLine| !is_implemented_name(&line.method);
+    undrawn.extend(images.into_iter().filter(not_composed));
+    undrawn
+}
 
 /// 入れ子の報告の 1 件を `warn!` 1 行にする（親・element・指した番号）。
 pub(super) fn log_nest_issue(issue: &NestIssue) {

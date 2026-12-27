@@ -152,3 +152,53 @@ fn shared_owner_has_its_own_table() {
     assert_eq!(keys.character_alias(0, "通常"), None);
     assert_eq!(keys.surface_name("通常"), None);
 }
+
+/// 借りた面の上限の記録は `debug!` で、自前の面の「初めの 1 度」の `error!` を使い切らない。
+#[test]
+fn limits_reached_by_a_lent_surface_are_debug_and_leave_the_own_error() {
+    use crate::hit_import::attach_hit_regions_limited;
+    use crate::log_capture::capture_logs;
+    use crate::plan::build_extents_limited;
+    use crate::world::Records;
+
+    // 7 番は `a` の 1 番、9 番は自前。どちらも当たり判定 2 つの 10 番を置く。
+    let places = |id: u32| format!("surface{id}\n{{\nelement0,overlay,10,0,0\n}}\n");
+    let text =
+        places(7) + &places(9) + "surface10\n{\ncollision0,0,0,1,1,A\ncollision1,0,0,1,1,B\n}\n";
+    let lenders = Arc::new(Lenders::new(
+        "home".into(),
+        vec![facts("a", 1, AssetColorSpace::Srgb)],
+        BTreeMap::from([(7, (A, 1))]),
+        BTreeMap::new(),
+    ));
+    let mut world = EmoWorld::build(&parse(&text));
+    world.set_lenders(lenders, LentKeys::default());
+    let atlas = areka_emo_atlas::AtlasTable::new(Vec::new(), Vec::new(), Vec::new());
+    world.bind_atlas(&atlas, SetId(0));
+
+    let regions = capture_logs(|| attach_hit_regions_limited(&mut world, Records::Emit, 1));
+    let extents = capture_logs(|| {
+        build_extents_limited(&world, &atlas, 1);
+    });
+    for (logs, lent, own) in [
+        (
+            &regions,
+            "lender=\"a\" side=0 surface_id=1 ",
+            "surface_id=9 ",
+        ),
+        (&extents, "lender=\"a\" side=0 root=1 ", "root=9 "),
+    ] {
+        let lines: Vec<&str> = logs.lines().collect();
+        assert_eq!(lines.len(), 2, "{logs}");
+        assert!(
+            lines[0].starts_with("level=DEBUG") && lines[0].contains(lent),
+            "{logs}"
+        );
+        assert!(
+            lines[1].starts_with("level=ERROR") && lines[1].contains(own),
+            "{logs}"
+        );
+    }
+    let quiet = capture_logs(|| attach_hit_regions_limited(&mut world, Records::Quiet, 1));
+    assert_eq!(quiet, "");
+}

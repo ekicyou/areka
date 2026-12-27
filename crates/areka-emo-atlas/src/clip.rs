@@ -69,7 +69,8 @@ pub(crate) struct ClipViews {
 ///
 /// 番号は `(親の番号, 矩形)` の昇順に、0 番のコマの切り抜いた絵、続けて 1 番以降のコマの切り抜いた絵の
 /// 順に振る。`animations` は `append_frames` が返した動く絵の親の並び。画像と重ならない使い場所は
-/// 作らず、`records` が出すときだけ使い場所ごとに `warn!` を 1 件出す。親が焼けていない使い場所は
+/// 作らず、`records` が出すときだけ使い場所ごとに `warn!` を 1 件出す
+/// （組 0 だけ。借りたサーフェスの番号は割り当てたもので、作者の番号を知る読み手が記録する）。親が焼けていない使い場所は
 /// 何もしない。
 pub(crate) fn append_views(
     sets: &[SurfaceSet<'_>],
@@ -101,7 +102,7 @@ pub(crate) fn append_views(
         };
         let image = entries[first.0 as usize].original;
         if view_entry(&entries[first.0 as usize], u.clip).is_none() {
-            if records.emits() {
+            if records.emits() && u.set == 0 {
                 tracing::warn!(
                     target: "areka_emo_atlas",
                     dir = %sets[u.set as usize].base_dir.display(),

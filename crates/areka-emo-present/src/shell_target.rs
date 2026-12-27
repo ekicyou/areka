@@ -28,13 +28,12 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, BakeError, ElementDecoder, PackConfig, SetId,
     SurfaceSet, UseSelfAlpha, bake_quiet, bake_with_limits,
 };
-use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{
     AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
     Lenders, LentKeys, NestReport, element_kind, fold_boxes, shape_issues,
 };
 use areka_parsers::charset::{DefaultEncoding, decode};
-use areka_parsers::package::read_bindgroup_defaults;
+use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
     Shell, ShellText, Surface,
@@ -44,9 +43,11 @@ use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
 use crate::shell_locator::{LoadMode, NoLocator, ShellSource};
 use crate::shell_weave::copy::OwnShell;
+use crate::shell_weave::log::{LenderLoad, log_lenders, nest_surface, shape_surface};
+use crate::shell_weave::read::author_dpi;
 use crate::shell_weave::sets::split_by_set;
 use crate::shell_weave::{SetDir, Woven, weave};
-use issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
+use issue_log::{log_box_issue, log_nest_issue, log_shape_issues, undrawn_elements};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
 pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
@@ -175,6 +176,8 @@ pub struct ShellTarget {
     atlas: AtlasTable,
     /// 焼く段で落ちた絵（記録を出すのは [`load_shell_target`]）。
     bake_errors: Vec<BakeError>,
+    /// `bake_errors` の絵の組（添字は同じ）。
+    bake_error_sets: Vec<SetId>,
     /// 土台の絵の決定の結果。`build_core` が組んだ面の表から写して持つ（記録のために組み直さない）。
     base_images: BaseImageReport,
     /// 相手の面が存在しないコマの「(コマを持つ面, 相手の番号)」。
@@ -213,6 +216,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("images", &self.images)
             .field("atlas", &self.atlas)
             .field("bake_errors", &self.bake_errors)
+            .field("bake_error_sets", &self.bake_error_sets)
             .field("base_images", &self.base_images)
             .field("dangling", &self.dangling)
             .field("boxes", &self.boxes)
@@ -482,20 +486,25 @@ fn load_shell_target_with(
     );
     let asset_space = crate::asset_space::read_asset_space(shell_dir, descript.as_deref(), records);
 
+    let mut traced = None;
     let (shell, dirs, lent_tables) = if lent.uses_syntax {
         let own = OwnShell {
             shell,
             lent: &lent,
             images: &selection.images,
-            binds: &read_bindgroup_defaults(shell_dir, DefaultEncoding::Ansi),
+            // 崩れた行は、同じ descript.txt を読む呼び手が記録する。
+            binds: &read_bindgroup_defaults_quiet(shell_dir, DefaultEncoding::Ansi).0,
         };
         let Woven {
             shell,
             lenders,
             keys,
             dirs,
-            ..
+            traced: borrowed,
+            unfit,
+            over_lines,
         } = weave(source, own, use_self_alpha, records);
+        traced = Some((borrowed, unfit, over_lines));
         (shell, dirs, (lenders, keys))
     } else {
         let dir = shell_dir.to_path_buf();
@@ -545,30 +554,34 @@ fn load_shell_target_with(
                 "shell: element0 が在るため面の画像を土台に使わなかった"
             );
         }
-        for &(surface_id, dangling_target) in &target.dangling {
+        // 借りたサーフェスと相手の絵の分は、相手ごとの記録が出す。
+        let own = |surface| target.lent.0.lent(surface).is_none();
+        for &(surface_id, dangling_target) in target.dangling.iter().filter(|d| own(d.0)) {
             tracing::warn!(
                 surface_id,
                 target = dangling_target,
                 "shell: コマの相手の面が宣言も画像も無い（描かずに続行）"
             );
         }
-        for error in &target.bake_errors {
+        let error_sets = target.bake_error_sets.iter().copied();
+        let bake_errors: Vec<_> = error_sets.zip(&target.bake_errors).collect();
+        for (_, error) in bake_errors.iter().filter(|(set, _)| *set == SetId(0)) {
             tracing::error!(error = %error, "shell: shell bake で脱落した element");
         }
-        for issue in &target.nest_report.issues {
+        let nest = target.nest_report.issues.iter();
+        for issue in nest.filter(|issue| own(nest_surface(issue))) {
             log_nest_issue(issue);
         }
-        if let Some(world) = &target.world {
-            log_shape_issues(&shape_issues(world));
-        }
+        let shapes = target.world.as_ref().map(shape_issues).unwrap_or_default();
+        let own_shapes = shapes
+            .iter()
+            .filter(|issue| shape_surface(issue).is_none_or(own));
+        log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>());
         digit_image::log_surfaces_over_images(&unused);
         for issue in &target.box_report.issues {
             log_box_issue(issue);
         }
-        let not_composed = image_elements
-            .iter()
-            .filter(|line| !is_implemented_name(&line.method));
-        for line in undrawn.iter().chain(not_composed) {
+        for line in undrawn_elements(undrawn, image_elements) {
             tracing::warn!(
                 heading = line.heading.as_str(),
                 element = line.element.as_str(),
@@ -585,6 +598,23 @@ fn load_shell_target_with(
                 surfaces = target.box_surfaces,
                 "shell: 箱を読んだ（書かれた balloon.*ブレスの数・箱の置き場所を持つサーフェスの数）"
             );
+        }
+        if let (Some((traced, unfit, over_lines)), Some(world)) = (&traced, &target.world) {
+            log_lenders(&LenderLoad {
+                traced,
+                unfit,
+                over_lines,
+                refused: &lent.refused,
+                own_dpi: author_dpi(descript.as_deref().unwrap_or_default()),
+                dirs: &dirs,
+                atlas: &target.atlas,
+                bake_errors: &bake_errors,
+                regions: target.region_masks.unreadable(),
+                world,
+                dangling: &target.dangling,
+                nest: &target.nest_report.issues,
+                shapes: &shapes,
+            });
         }
         if image_only && !target.images.is_empty() {
             tracing::info!(
@@ -668,11 +698,12 @@ fn build_core(
     // 土台に使う画像は面の表を組んで初めて決まる（`element0` が在る面では使わない）。
     // この表は捨てずに持ち、`take_world` が 1 度渡す。
     let mut probe = if records.emits() {
-        EmoWorld::build_with_images(&shell, &images)
+        EmoWorld::build_with_lenders(&shell, &images, lent.0.clone(), lent.1.clone())
     } else {
-        EmoWorld::build_with_images_quiet(&shell, &images)
+        let mut quiet = EmoWorld::build_with_images_quiet(&shell, &images);
+        quiet.set_lenders(lent.0.clone(), lent.1.clone());
+        quiet
     };
-    probe.set_lenders(lent.0.clone(), lent.1.clone());
     let base_images = probe.base_images().clone();
     let dangling = probe.dangling_pattern_targets();
     let (box_layout, box_report) = fold_boxes(boxes, &images, &probe);
@@ -733,6 +764,7 @@ fn build_core(
         images,
         atlas: baked.table,
         bake_errors: baked.errors,
+        bake_error_sets: baked.error_sets,
         base_images,
         dangling,
         boxes: box_layout,
@@ -829,7 +861,7 @@ mod regions;
 pub(crate) mod alias_file;
 
 #[path = "shell_target_issue_log.rs"]
-mod issue_log;
+pub(crate) mod issue_log;
 
 #[path = "shell_target_digit_image.rs"]
 pub(crate) mod digit_image;
