@@ -60,7 +60,7 @@ pub mod shiori4;
 mod terminator;
 
 pub use charset::{Charset, CharsetNegotiator, CharsetPolicy, LabelError};
-pub use client::{Shiori3Client, map_get_reply};
+pub use client::{CarriedReply, Shiori3Client, map_get_reply};
 pub use error::{HandshakeError, RequestError, ShioriError, SpawnError};
 pub use host_inbox::{HostInbox, INBOX_STOP_TIMEOUT};
 pub use host_sink::{HostAnswer, HostRequestSink, RejectingHostSink, log_to_tracing};

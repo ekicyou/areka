@@ -761,3 +761,56 @@ fn a_3_0_notify_reading_status_errors_on_the_whole_400_and_500_ranges() {
         );
     }
 }
+
+// --- carried_reply ---------------------------
+
+/// 状態の番号と見出しは、判定がエラーでも 204 でも残り、判定は `map_get_reply` と同じ。
+#[test]
+fn carried_reply_keeps_the_status_and_headers_beside_the_get_judgment() {
+    // (応答の 1 行目, 残りの行, 状態, 値つきの Ok なら Some(Some)・値なしの Ok なら Some(None)・エラーなら None)
+    let rows = [
+        ("200 OK", "Value: hi\r\n", 200, Some(Some("hi"))),
+        ("200 OK", "", 200, Some(None)),
+        ("204 No Content", "", 204, Some(None)),
+        ("404 Not Found", "", 404, Some(None)),
+        ("503 Service Unavailable", "", 503, Some(None)),
+        ("400 Bad Request", "", 400, None),
+        ("500 Internal Server Error", "", 500, None),
+        ("200 OK", "ErrorLevel: warning\r\nValue: hi\r\n", 200, None),
+        ("200 OK", "ErrorLevel: warning\r\n", 200, None),
+    ];
+    for (line, rest, status, judged) in rows {
+        let resp = format!(
+            "SHIORI/3.0 {line}\r\nCharset: UTF-8\r\nSecurityLevel: external\r\n{rest}\
+             X-MCP-PassThru-B: 1\r\nX-MCP-PassThru-A: 2\r\n\r\n"
+        );
+        let parsed = parse_response(
+            resp.as_bytes(),
+            CharsetNegotiator::new(Charset::UTF_8, false).policy(),
+        )
+        .expect("解析できる");
+        let get = map_get_reply(parsed.clone());
+        let carried = carried_reply(parsed);
+
+        assert_eq!(carried.status, status, "{line} / {rest:?}");
+        assert_eq!(
+            carried.pass_thru,
+            [
+                ("X-MCP-PassThru-B".to_string(), "1".to_string()),
+                ("X-MCP-PassThru-A".to_string(), "2".to_string()),
+            ],
+            "{line} / {rest:?}"
+        );
+        assert_eq!(
+            format!("{:?}", carried.result),
+            format!("{get:?}"),
+            "{line} / {rest:?}"
+        );
+        let value = carried.result.ok().map(|r| r.map(|reply| reply.value));
+        assert_eq!(
+            value,
+            judged.map(|v| v.map(str::to_string)),
+            "{line} / {rest:?}"
+        );
+    }
+}
