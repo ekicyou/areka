@@ -10,12 +10,12 @@
 詳しくは `brief.md` にある。末尾の「棚卸66の再測定」が、それより前の記述より新しい。
 
 ## Introduction
-この spec は、`areka.exe` を Claude Desktop 向けの中継としても起こせるようにし、MSIX 版のアプリケーションを 1 つにする。`brief.md` の「決めたこと」は、ここで決め直さない。「提案（未決）」と、ソースを読んで分かった未決の点は、仮の答えで要件を書き、受け入れ基準に【仮 1】のような印を付けた。印の番号は、末尾の「議論で決めること」の番号である。
+この spec は、`areka.exe` を Claude Desktop 向けの中継としても起こせるようにし、MSIX 版のアプリケーションを 1 つにする。`brief.md` の「決めたこと」は、ここで決め直さない。「提案（未決）」と、ソースを読んで分かった未決の点は、末尾の「議論で決めたこと」のとおりに決めた。
 
 この文書で使う語:
 
 - **中継**: Claude Desktop と、動いている areka の間で、MCP の要求と応答を受け渡す働き。
-- **中継の引数**: `areka.exe` を中継として起こすための起動オプション。仮の名前は `--mcp-bridge`【仮 1】。
+- **中継の引数**: `areka.exe` を中継として起こすための起動オプション。名前は `--mcp-bridge` で、短い形は無い。
 - **中継としての起動**: `areka.exe` に中継の引数を付けた起動。
 - **ふつうの起動**: 中継の引数を付けない `areka.exe` の起動。
 - **今の中継**: この spec の前の `areka-mcp-bridge.exe`。
@@ -51,12 +51,12 @@
 **Objective:** As a Claude Desktop から areka を使う利用者, I want `areka.exe` を中継としても起こせること, so that 中継専用のアプリを別に登録しなくてもつなげる
 
 #### Acceptance Criteria
-1. When 中継の引数を付けて `areka.exe` が起動される, the areka shall そのプロセスで中継だけを動かす。【仮 1】
+1. When 中継の引数を付けて `areka.exe` が起動される, the areka shall そのプロセスで中継だけを動かす。
 2. While 中継としての起動である, the areka shall ゴースト・窓・トレイのアイコン・告知の画面を 1 つも出さない。
 3. While 中継としての起動である, the areka shall 起動中の印を書かず、消さず、MCP の番号で待ち受けない。
 4. While 中継としての起動である, the areka shall 控えのほかに、記憶の置き場のファイル（記録のファイルを含む）を作らず、書き換えず、消さない。異常終了のときも、今の中継と同じく、知らせのファイルを一時フォルダに書かない。
 5. While 中継としての起動である, the areka shall 同梱のゴーストを写さず、`initial_install.nar` を入れず、Windows App Runtime の有無を確かめない。
-6. When 中継の引数がほかの起動オプションやフォルダの指定と一緒に渡される, the areka shall 中継としてだけ動き、ほかの指定を効かせず、効かせなかったことを標準エラーに ASCII の warn で残す。【仮 2】
+6. When 中継の引数がほかの起動オプションやフォルダの指定と一緒に渡される, the areka shall 中継としてだけ動き、ほかの指定を効かせず、効かせなかったことを標準エラーに ASCII の warn で残す。
 7. The areka shall 中継の引数の名前を、ほかの起動オプションと同じく、大文字と小文字を区別せずに読む。
 8. If 中継の引数に `=` で値が付いている, then the areka shall 値を使わずに中継として動き、そのことを標準エラーに ASCII の warn で残す。
 9. When 中継の引数を付けずに `areka.exe` が起動される, the areka shall この spec の前と同じ起動の動きをし、同じ起動オプションを受ける。
@@ -81,7 +81,7 @@
 4. While 中継としての起動である, the areka shall 同じフォルダにある今の中継と同じ場所の控えを読み書きし、控えを使わない条件も同じにする。
 5. When 標準入力が閉じる, the areka shall 今の中継と同じ上限（6 秒）のうちに、終了コード 0 で終わる。
 6. If 標準入出力をつながずに中継としての起動がされる, then the areka shall 画面に何も出さずに終わる。
-7. The zip 版の配布物 shall `areka-mcp-bridge.exe` を今と同じ名前と場所で含む。【仮 3】
+7. The zip 版の配布物 shall `areka-mcp-bridge.exe` を今と同じ名前と場所で含む。
 8. When 利用者の登録済みの設定から `areka-mcp-bridge.exe` が起動される, the 中継 shall この spec の前と同じ応答・控え・終わり方をする。
 9. The 自動テスト shall 要件 1〜3 のうち、areka の窓を出さずに確かめられる項目を、`areka.exe` を中継の引数付きで実際に起こして確かめる。リリース版の窓の作りでだけ現れる動き（3.6 と、標準入出力がつながること）は、自動テストでなく要件 7 の実機の確かめで見る。
 
@@ -92,7 +92,7 @@
 1. The MSIX パッケージ shall アプリケーションを `areka.exe` の 1 つだけ登録する。
 2. The MSIX パッケージ shall 別名を `areka.exe` の 1 つだけ登録し、`areka-mcp-bridge.exe` の別名を登録しない。
 3. When 利用者が別名の `areka.exe` に中継の引数を付けて起動する, the areka shall MSIX 版の package identity を持って、中継として動く。
-4. The MSIX パッケージ shall `areka-mcp-bridge.exe` のファイルを、zip と同じ並びで含む。【仮 4】
+4. The MSIX パッケージ shall `areka-mcp-bridge.exe` のファイルを含まない。ほかのファイルは、この spec の前と同じ並びで含む。
 5. If マニフェストのアプリケーションか別名が 1 つでないか、`areka.exe` を指していない（一覧に出さず別名も持たない 2 つ目のアプリケーションがある形を含む）, then the 配布物の検査 shall 不合格にし、期待した値と見つけた値を印字する。
 6. The 検査の自動テスト shall アプリケーションが 2 つの形、一覧に出さず別名も持たないアプリケーションが 2 つ目にある形、別名が 2 つの形、別名が違う exe を指す形を、それぞれ不合格と判定することを確かめる。
 7. The MSIX パッケージ shall 表示名・アイコン・権限・依存・入れられる OS の下限・言語を、この spec の前と同じにする。
@@ -103,7 +103,7 @@
 #### Acceptance Criteria
 1. While MSIX 版の areka が動いている, when 利用者が登録のページを開く, the areka shall Claude Desktop の設定例の `command` に別名 `areka.exe` の絶対パスを、`args` に中継の引数を載せる。
 2. While MSIX 版の areka が動いている, if 登録のページを開いたときに別名 `areka.exe` が見つからない, then the areka shall warn をログに残し、5.1 と同じ設定例に、Windows の「アプリ実行エイリアス」で `areka.exe` を有効にする案内を添える。
-3. While zip 版の areka が動いている, when 利用者が登録のページを開く, the areka shall 今と同じ `areka-mcp-bridge.exe` の絶対パスを載せ、`args` を載せない。【仮 3】
+3. While zip 版の areka が動いている, when 利用者が登録のページを開く, the areka shall 今と同じ `areka-mcp-bridge.exe` の絶対パスを載せ、`args` を載せない。
 4. When areka が既定の候補の外の番号で待ち受けている, the areka shall 設定例の `env` に今と同じ形で番号を載せる。
 5. The areka shall 登録のページの設定例を、そのまま写して正しい JSON になる形で出す。
 6. The 登録のページ shall 中継の説明に、設定例の `command` と同じ exe の名前を書く。
@@ -127,8 +127,8 @@
 
 #### Acceptance Criteria
 1. When 実装を始める, the 開発者 shall 別名の `areka.exe` へ標準入力から `initialize` を 1 行渡し、標準出力に応答の行だけが返ることを、マニフェストと説明を直すより先に確かめる。
-2. When 7.1 の確かめができた, the 開発者 shall `areka.exe` の中継と `areka-mcp-bridge.exe` を同じ PC で比べ、起動から最初の応答までの時間、応答の後に待っている間のメモリ、`areka.exe` のファイルの大きさの増え方を記録する。【仮 5】
-3. If 7.1 か 7.2 の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。
+2. When 7.1 の確かめができた, the 開発者 shall `areka.exe` の中継と `areka-mcp-bridge.exe` を同じ PC で比べ、起動から最初の応答までの時間、応答の後に待っている間のメモリ、`areka.exe` のファイルの大きさの増え方を記録する。
+3. If 7.1 か 7.2 の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。`areka.exe` の中継が `areka-mcp-bridge.exe` より、待っている間のメモリで 30 MB 以上多いか、最初の応答で 1 秒以上遅いときも、前提と違うものとして扱い、実装を進める前に判断を仰ぐ。
 4. When MSIX 版を実機で確かめる, the 開発者 shall 次の結果を `.kiro/specs/msix-single-application/` に記録する。
    - Claude Desktop が、登録のページから写した設定で中継を起こし、動いている areka のツールを使えること。
    - 中継が動いている間に areka を起動し、終わらせられること。
@@ -138,7 +138,7 @@
    - 標準入出力をつながずに、リリース版の `areka.exe` を中継の引数付きで起こすと、画面に何も出さずに終わること。
 5. When 直したパッケージを WACK に掛ける, the WACK の報告書 shall 「アプリケーション数」を `PASS` とする。
 6. When WACK を掛け終える, the 開発者 shall `PASS` でない項目を、2026-12-25 の結果と比べて記録する。
-7. The 開発の道具 shall 中継として動く `areka.exe` を、ゴーストを動かす areka と取り違えない。洗い出した道具のうち取り違える物は直すか、使う前に Claude Desktop を終わらせるよう、その道具の説明に書く。【仮 6】
+7. The 開発の道具 shall 中継として動く `areka.exe` を、ゴーストを動かす areka と取り違えない。取り違える `tools/perf/check-quiet.ps1` は判定を変えず、使う前に Claude Desktop を終わらせるよう、その道具の説明に書く。
 
 ### Requirement 8: 着地の知らせ
 **Objective:** As a ストアの下書きを試す担当, I want この spec の着地と結果を知らせてほしい, so that アプリケーションが 1 つの形で下書きの試しを始められる
@@ -148,17 +148,16 @@
 2. If 伝言が届かない, then the 完了の手順 shall 同じ 3 つを開発者に知らせる。
 3. The 完了の手順 shall 下書きの試しの結果を、この spec の着地の条件に入れない。
 
-## 議論で決めること
-番号は、受け入れ基準の【仮 n】に対応する。
+## 議論で決めたこと
 
-| 番号 | 決めること | 仮の答え | 理由と、ほかの答えで変わること | 要件 |
+| 番号 | 議題 | 決めたこと | 理由と、ほかの答えで変わること | 要件 |
 |---|---|---|---|---|
 | 1 | 中継の引数の名前 | `--mcp-bridge`。短い形は作らない | SSP の起動オプションの一覧（SSP ヘルプ）と、areka の起動オプションの表に、同じ名前は無い（2026-12-27 に確かめた）。公開の後に変えると、登録済みの設定が切れる | 1.1 |
 | 2 | ほかの起動オプションと一緒に渡されたとき | 書いた順によらず、`--help` と `--offline-dump` よりも中継を優先する | Claude Desktop が起こすので、窓やブラウザーを開くと利用者に理由が分からない。エラーで終わる形にすると、設定の書き間違いに気付きやすい代わりに、つながらなくなる | 1.6 |
 | 3 | zip 版の `areka-mcp-bridge.exe` と設定例 | exe を残し、設定例も今のまま | 登録済みの設定が切れない。小さい exe で済み、ゴーストを動かす exe を Claude Desktop が掴まない。設定例を新しい形へそろえると、説明は 1 通りになるが、上の利点が無くなる | 3.7・5.3 |
-| 4 | MSIX の中の `areka-mcp-bridge.exe` | ファイルは残し、登録だけを外す | 中身を zip と同じ並びにする今の決まりを保てる。外すと、使わない約 3.4 MB が減り、WACK の「DPIAwarenessValidation」の `WARNING`（この exe を処理できないという文を含む）が消えるかは、報告書からは分からない。外す費用は、MSIX に入れない物の表（`tools/msix-common.ps1`）に名前を足すことと、その試しの直しである | 4.4 |
-| 5 | メモリと起動の長さの合格の線 | 線を決めず、測って記録する。今の中継より大きく増えたら、開発者に示して判断を仰ぐ | 今の中継の値も記録に無い。`areka.exe` は約 21 MB、`areka-mcp-bridge.exe` は約 3.4 MB（x64・0.4.0）で、増えることは見込まれる | 7.2・7.3 |
-| 6 | 静かさの確かめの道具（`tools/perf/check-quiet.ps1`）の扱い | 道具は直さず、説明に書く | `areka` という名前のプロセスが在るだけで「静かでない」と判定するので、中継が居る間は通らない。道具を直すなら、触るファイルが 1 つ増える | 7.7 |
+| 4 | MSIX の中の `areka-mcp-bridge.exe` | ファイルも登録も外す | MSIX 版では使う場面が無く、起こし方を 1 つに絞れる。MSIX に入れない物の表（`tools/msix-common.ps1`）に名前を足し、その試しを直す。WACK の「DPIAwarenessValidation」の `WARNING` が消えるかは、報告書からは分からない | 4.4 |
+| 5 | メモリと起動の長さの線 | 待っている間のメモリが 30 MB 以上多いか、最初の応答が 1 秒以上遅ければ、実装を進める前に開発者に示す | 線は実測から出した値でなく、相談する目安である。今の中継の値も記録に無い | 7.2・7.3 |
+| 6 | 静かさの確かめの道具（`tools/perf/check-quiet.ps1`） | 判定は変えず、説明に書く | `areka` という名前のプロセスが在るだけで「静かでない」とするが、開発機の中継はふだん `areka-mcp-bridge.exe` なので、当たる場面が少ない | 7.7 |
 
 ## まだ測っていないこと
 - `areka.exe` を中継として起こしたときと `areka-mcp-bridge.exe` の、メモリと起動の長さの比べ。`brief.md` は要件の段で示すよう求めているが、以前の spec の記録に値は見つからず、`areka.exe` の中継はまだ無い。要件 7.2 で測る。
