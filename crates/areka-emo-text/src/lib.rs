@@ -84,10 +84,7 @@ pub mod sink;
 pub mod state;
 pub mod surface;
 mod talk_owner;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "ぶら下げと切れ目の空白の扱いがまだ無い")
-)]
+#[cfg_attr(not(test), expect(dead_code, reason = "ぶら下げの扱いがまだ無い"))]
 pub mod typeset_plan;
 mod underline;
 pub mod viewbox;

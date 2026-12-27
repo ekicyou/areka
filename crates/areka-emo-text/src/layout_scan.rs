@@ -50,6 +50,8 @@ struct Scan<'a, 'w> {
     pending: Option<f32>,
     pending_cursor: Option<(Option<f32>, Option<f32>)>,
     seg_remaining: usize,
+    /// 今の行で、収まらない空白を表示しなかったか（次の字は幅にかかわらず次の行へ送る）。
+    line_full: bool,
     /// 今の項目の `items` での位置（塊の字幅の合計に `&items[item_cursor..]` を渡す）。
     item_cursor: usize,
     /// 後ろの字の覚え（`items` での位置・大きさ。字が無ければ `(items.len(), None)`）。
@@ -136,6 +138,7 @@ impl LayoutEngine {
             // 0 かつ塊先頭でない＝plan 非被覆（既存 CharByChar 式で判定）——この 2 状態の区別が
             // 「塊は途中分割されない」の型保証。
             seg_remaining: 0,
+            line_full: false,
             item_cursor: 0,
             next_glyph: None,
         };

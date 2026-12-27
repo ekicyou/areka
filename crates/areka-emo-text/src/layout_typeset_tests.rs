@@ -1,11 +1,13 @@
-//! 計画に従って行を分ける配置（`WrapPlan::Typeset`）の檻。空白とぶら下げの無い台詞だけを扱う。
+//! 計画に従って行を分ける配置（`WrapPlan::Typeset`）の檻。ぶら下げの無い台詞だけを扱う。
 //!
 //! 共通の前提: `FixedMetrics`・大きさ 10（全角の送り幅 10・半角 5）。幅は全角を 1 と数える。
 
 use super::test_support::{IMAGE, cursor_px, inline_positions, model_full, newline};
 use super::{FixedMetrics, GlyphMetrics, LayoutEngine, PositionedLine, WrapPlan};
 use crate::kinsoku::{CharTraits, may_break, traits_of};
+use crate::look::{GlyphStyles, StyleId, StyleTable, TextLook};
 use crate::region::TextRegion;
+use crate::segment::segment_plan;
 use crate::state::TextItem;
 use crate::typeset_plan::{TypesetRule, typeset_plan};
 use crate::wrap::{HangingPunctuation, LineBreakRule, Typesetting, WrapMode};
@@ -106,14 +108,16 @@ fn assert_lines(s: &str, width: f32, rule: TypesetRule, expected: &[&str]) {
                 expected,
                 "{s:?} 幅 {width} {mode:?} {rule:?}"
             );
-            let places = |lines: &[PositionedLine]| -> Vec<(usize, f32)> {
+            let places = |lines: &[PositionedLine]| -> Vec<(usize, String, f32)> {
                 lines
                     .iter()
                     .enumerate()
-                    .flat_map(|(n, l)| inline_positions(l).into_iter().map(move |p| (n, p)))
+                    .flat_map(|(n, l)| l.glyphs.iter().map(move |g| (n, g)))
+                    .map(|(n, g)| (n, g.text.to_string(), g.inline_pos))
                     .collect()
             };
             let all = places(&whole);
+            assert_eq!(all.len(), count, "{s:?} 表示しない空白も 1 字と数える");
             for visible in 0..count {
                 assert_eq!(
                     places(&at(visible)),
@@ -242,6 +246,154 @@ fn a_glyph_after_a_cursor_move_is_placed_where_it_was_sent() {
     }
 }
 
+#[test]
+fn a_space_that_does_not_fit_is_not_shown() {
+    use LineBreakRule::Normal;
+    let known = "今日は well-known な「本」です。";
+    let cases: &[(&str, f32, WrapMode, &[&str])] = &[
+        (
+            known,
+            8.0,
+            PHRASE,
+            &["今日は ", "well-known な", "「本」です。"],
+        ),
+        (
+            known,
+            6.0,
+            PHRASE,
+            &["今日は well-", "known な", "「本」です。"],
+        ),
+        (
+            "The quick brown fox jumps",
+            5.5,
+            CHAR,
+            &["The quick ", "brown fox ", "jumps"],
+        ),
+        ("ああ 」い", 2.5, CHAR, &["あ", "あ 」", "い"]),
+        ("ああ 」い", 2.0, CHAR, &["あ", "あ ", "」い"]),
+        ("ああ い", 2.0, CHAR, &["ああ", "い"]),
+        ("ああ   い", 2.5, CHAR, &["ああ ", "い"]),
+        ("ああ  ", 2.0, CHAR, &["ああ"]),
+        ("ああ  \nい", 2.0, CHAR, &["ああ", "い"]),
+    ];
+    for &(s, width, wrap, expected) in cases {
+        assert_lines(s, width, rule(wrap, Normal), expected);
+    }
+}
+
+#[test]
+fn spaces_at_the_head_of_a_talk_or_an_explicit_line_are_shown_while_they_fit() {
+    for wrap in [CHAR, PHRASE] {
+        let normal = rule(wrap, LineBreakRule::Normal);
+        assert_lines("  あい", 3.0, normal, &["  あい"]);
+        assert_lines("     あ", 2.0, normal, &["    ", "あ"]);
+        assert_lines("あ\n  い", 2.0, normal, &["あ", "  い"]);
+        assert_lines("ああ \n い", 2.0, normal, &["ああ", " い"]);
+        assert_lines(" 0123456789", 5.0, normal, &[" ", "0123456789"]);
+        assert_lines(" 0123456789", 4.0, normal, &[" 0123456", "789"]);
+    }
+    let phrase = rule(PHRASE, LineBreakRule::Normal);
+    assert_lines(" そうだね。", 5.0, phrase, &[" ", "そうだね。"]);
+}
+
+#[test]
+fn spaces_after_a_cursor_move_are_shown_while_they_fit() {
+    for mode in MODES {
+        let to = match mode {
+            WritingMode::HorizontalTb => cursor_px(20.0, 50.0),
+            WritingMode::VerticalRl | WritingMode::VerticalLr => cursor_px(50.0, 20.0),
+        };
+        for wrap in [CHAR, PHRASE] {
+            for (after, expected, places) in [
+                (" い", ["ああ ", " ", "い"], vec![20.0]),
+                ("   い", ["ああ ", "  ", "い"], vec![20.0, 25.0, 30.0]),
+            ] {
+                let items = [talk("ああ "), vec![to.clone()], talk(after)].concat();
+                let lines = layout(
+                    &items,
+                    3 + after.chars().count(),
+                    &region(mode, 30, 200),
+                    mode,
+                    10.0,
+                    rule(wrap, LineBreakRule::Normal),
+                );
+                assert_eq!(texts(&lines), expected, "{mode:?} {wrap:?}");
+                assert_eq!(inline_positions(&lines[1]), places, "{mode:?} {wrap:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn full_width_spaces_are_always_shown() {
+    for wrap in [CHAR, PHRASE] {
+        let normal = rule(wrap, LineBreakRule::Normal);
+        assert_lines("ああ　い", 2.0, normal, &["ああ", "　い"]);
+        assert_lines("ああ 　い", 2.0, normal, &["ああ", "　い"]);
+    }
+}
+
+#[test]
+fn the_glyph_after_an_unshown_space_starts_the_next_line_even_if_it_fits() {
+    let default = TextLook::ukadoc_default();
+    let mut table = StyleTable::default();
+    let mut sized = |height| {
+        let look = TextLook {
+            height,
+            ..TextLook::ukadoc_default()
+        };
+        table.intern(&look, &default)
+    };
+    let (big, small) = (sized(40.0), sized(2.0));
+    let short = [StyleId::DEFAULT, big, small];
+    let two_spaces = [StyleId::DEFAULT, big, small, small];
+    let mut long_run = [StyleId::DEFAULT; 8];
+    long_run[1] = big;
+    let seam = || TextItem::Seam { tail: [].into() };
+    for mode in MODES {
+        for (items, ids, expected) in [
+            (talk("あ い"), &short[..], &["あ", "い"][..]),
+            (
+                [talk("あ "), vec![seam()], talk("い")].concat(),
+                &short,
+                &["あ", "い"],
+            ),
+            (talk("あ  い"), &two_spaces, &["あ", "い"]),
+            (talk("あ abcdef"), &long_run, &["あ", "abcde", "f"]),
+        ] {
+            let plan = typeset_plan(&items, rule(CHAR, LineBreakRule::Normal));
+            let lines = LayoutEngine::layout_inner(
+                &items,
+                ids.len(),
+                &region(mode, 25, 200),
+                mode,
+                10.0,
+                &FixedMetrics,
+                WrapPlan::Typeset(&plan),
+                None,
+                Some(GlyphStyles {
+                    table: &table,
+                    ids,
+                    default: &default,
+                }),
+            );
+            assert_eq!(texts(&lines), expected, "{mode:?}");
+            let space = &lines[0].glyphs[1];
+            assert_eq!(
+                (&*space.text, space.inline_pos, space.advance, space.style),
+                ("", 10.0, 0.0, big),
+                "{mode:?}"
+            );
+            let r = &lines[0].rect;
+            assert_eq!(
+                (r.right - r.left, r.bottom - r.top),
+                (10.0, 10.0),
+                "表示しない空白は行の長さにも丈にも数えない: {mode:?}"
+            );
+        }
+    }
+}
+
 /// 決まった種の乱数（xorshift64）。
 struct Rng(u64);
 
@@ -255,6 +407,7 @@ impl Rng {
 }
 
 /// 素朴な計算: 1 字ずつ足し、超えたら行の中の最も後ろの切れ目まで戻って分ける（行ごとの字の位置）。
+/// 半角の空白は行を分けず、超えた分を空文字の字として行末に残す。
 fn go_back_to_the_last_break(
     run: &str,
     limit: f32,
@@ -273,16 +426,18 @@ fn go_back_to_the_last_break(
             .iter()
             .fold(0.0, |pos, g| pos + FixedMetrics.advance(g, font))
     };
+    let drops = |at: usize| line_break != LineBreakRule::Anywhere && glyphs[at] == " ";
     // 1 行に入らない英数字の並びの手前では分けない。
     let is_long_run = |at: usize| {
-        let end = (at + 1..=glyphs.len()).find(|&e| is_break(e)).unwrap();
+        let next = (at + 1..=glyphs.len()).find(|&e| is_break(e)).unwrap();
+        let end = (at + 1..=next).rfind(|&e| !drops(e - 1)).unwrap_or(at);
         far_end(at, end) > limit && traits[at..end].iter().any(|t| t.in_run())
     };
     let mut lines = Vec::new();
     let mut from = 0;
     let mut at = 0;
     while at < glyphs.len() {
-        if at > from && far_end(from, at + 1) > limit {
+        if at > from && !drops(at) && far_end(from, at + 1) > limit {
             let split = (from + 1..=at)
                 .rev()
                 .find(|&k| is_break(k))
@@ -300,8 +455,10 @@ fn go_back_to_the_last_break(
     lines
         .into_iter()
         .map(|(from, to)| {
-            let places = (from..to).map(|k| far_end(from, k)).collect();
-            (glyphs[from..to].concat(), places)
+            let hidden = |k: usize| k > from && drops(k) && far_end(from, k + 1) > limit;
+            let shown = (from..to).find(|&k| hidden(k)).unwrap_or(to);
+            let places = (from..to).map(|k| far_end(from, k.min(shown))).collect();
+            (glyphs[from..shown].concat(), places)
         })
         .collect()
 }
@@ -315,7 +472,7 @@ fn random_talks_match_going_back_to_the_last_break() {
         LineBreakRule::Strict,
     ];
     let alphabet: Vec<char> =
-        "あい漢字コーッ々・「（」）、。！？‥…—〜￥￡％１Ａabc0123.,:/-%$¥’\"'()!\n"
+        "あい漢字コーッ々・「（」）、。！？‥…—〜￥￡％１Ａabc0123.,:/-%$¥’\"'()!  　\n"
             .chars()
             .collect();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
@@ -359,4 +516,40 @@ fn random_talks_match_going_back_to_the_last_break() {
         wrapped += usize::from(expected.len() > s.split('\n').count());
     }
     assert!(wrapped > 5_000, "折り返した台詞が少ない: {wrapped}");
+}
+
+#[test]
+fn anywhere_matches_the_plain_plans_with_spaces() {
+    let alphabet: Vec<char> = "あい今日は天気です、。 　ab1  \n".chars().collect();
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    for _ in 0..1_000 {
+        let len = 1 + rng.below(20);
+        let s: String = (0..len)
+            .map(|_| alphabet[rng.below(alphabet.len())])
+            .collect();
+        let items = talk(&s);
+        let limit = 10 + 5 * rng.below(12) as i32;
+        let (soft, hard) = [(limit, 200), (200, limit), (limit, limit)][rng.below(3)];
+        let segments = segment_plan(&items);
+        for mode in MODES {
+            let region = region(mode, soft, hard);
+            for (wrap, plain) in [
+                (CHAR, WrapPlan::CharByChar),
+                (PHRASE, WrapPlan::Segmented(&segments)),
+            ] {
+                assert_eq!(
+                    layout(
+                        &items,
+                        len,
+                        &region,
+                        mode,
+                        10.0,
+                        rule(wrap, LineBreakRule::Anywhere)
+                    ),
+                    LayoutEngine::layout(&items, len, &region, mode, 10.0, &FixedMetrics, plain),
+                    "{s:?} {mode:?} {wrap:?} 基準 {soft} 上限 {hard}"
+                );
+            }
+        }
+    }
 }
