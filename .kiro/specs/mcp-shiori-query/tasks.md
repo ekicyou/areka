@@ -149,7 +149,7 @@
   - _Depends: 5.4_
   - _Dispatch: standard — 台帳の生成物の作り直しと、根拠の書き分けがある_
   - _Requirements: 6.5, 6.6_
-- [ ] 6.3 (P) `shiori-capability-notify` と見出しの表を合わせる
+- [x] 6.3 (P) `shiori-capability-notify` と見出しの表を合わせる
   - 同 spec が実装済みなら、見出しの表に「頭だけ一致すればよい」印と 3 行（知らせない）を足し、突き合わせのテストを設計の「ほかの spec との順」のとおり直す。この場合は 2.1 と 3.2 で先に直してあるので、ここでは漏れが無いかを見る
   - 未実装なら、同 spec の `design.md` に、表を作るときに入れる 3 行と印・突き合わせの直しを書き足す
   - 完了の形: 実装済みなら突き合わせのテストが通り、`capability` で知らせる見出しは変わらない。未実装なら、同 spec の `design.md` に取り決めが書いてある
@@ -179,3 +179,4 @@
 - `request_origin_tests::only_host_complete_carries_extra_headers` は中身は正しいが、`EventId::PassThru` も見出しを運ぶので名前が古くなった。書き換えない一覧のテストなので直していない（名前だけの直しは開発者の判断待ち）。
 - `actor_query_tests.rs` の道具: `spawn` は回り役と殻で置き場を分け合う。置き場をつながない場面は、別の `ShioriProbe::default()` を渡す形を足す。`capture()` は呼んだスレッドの記録だけを見る。
 網羅台帳の 9 行（`Age`・`BalloonOffset`・`BaseID`・`MarkerSend`・`Marker`・`Reference0`・`Reference1_7e`・応答側の `Sender`・`ValueNotify`）と群 11 の共通 `note` は、`build_request` の説明に「送らないもの 3 つ」が在ると書いたままで、今のコードと合わない。この spec の範囲外なので直していない。
+`shiori-capability-notify` の `requirements.md` 2.3・2.4 は、応答の `X-SSTP-PassThru-*` を「読み飛ばしている」と書き、運ぶ見出しを載せない一覧に挙げていない。同 spec の実装の前の `/kiro-validate-design` で合わせる。
