@@ -1,9 +1,10 @@
 //! ベースウェアの根の目録。
 //!
 //! 根の直下 `ghost/`・`balloon/`・`shell/` と、ゴーストの `shell/`・`balloon/` を**直下 1 段だけ**走査し、
-//! ゴースト・シェル・バルーンを素性（7 項目）付きで返す。同梱バルーン名
+//! ゴースト・シェル・バルーンを素性（6 項目）付きで返す。同梱バルーン名
 //! （`install.txt` の同梱の最初の 1 個＝無印 → `balloon0` の `*.directory`）・ゴーストの descript の
-//! 標準のバルーンの指定（`default.balloon.path`・`balloon`）と「そのフォルダはゴーストか」の判定も持つ。
+//! 標準のバルーンの指定（`default.balloon.path`・`balloon`）・「そのフォルダはゴーストか」の判定・
+//! サムネイルのファイルの探し方も持つ。
 //!
 //! - descript は `charset::decode`（既定 `Ansi`）＋`kv::parse_kv_lowercased` で読み、鍵は ASCII
 //!   小文字化して引く（空の値は無い・大小の違う同じ鍵は後の行が勝つ）。`menu`／`type` の
@@ -24,8 +25,8 @@ use areka_parsers::package::readme_candidates;
 
 /// descript のファイル名（ゴーストは `ghost/master/` の下・シェルとバルーンは最上位）。
 const DESCRIPT_FILE: &str = "descript.txt";
-/// サムネイルのファイル名（有無だけを見る）。
-const THUMBNAIL_FILE: &str = "thumbnail.png";
+/// サムネイルの拡張子（先に在るものほど優先する）。
+const THUMBNAIL_EXTENSIONS: [&str; 8] = ["png", "pnr", "jpg", "jpeg", "webp", "apng", "bmp", "gif"];
 
 /// 並びの項目の印。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -112,7 +113,7 @@ impl BasewareRoot {
     }
 }
 
-/// 素性（7 項目）。「無し」は None／false。7 項目以外は足さない。
+/// 素性（6 項目）。「無し」は None。6 項目以外は足さない。
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Identity {
     /// フォルダ名（UTF-8。非 UTF-8 名は `warn!` で除外）。
@@ -136,8 +137,6 @@ pub struct Identity {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#readme_2c_30d5_30a1_30a4_30eb_540d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#readme_2c_30d5_30a1_30a4_30eb_540d:1
     pub readme: Option<PathBuf>,
-    /// `<フォルダ>/thumbnail.png` の有無。
-    pub has_thumbnail: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,7 +164,7 @@ pub struct BalloonEntry {
 }
 
 /// `<根>/ghost/` の直下で `ghost/master/descript.txt` を持つフォルダ。素性は
-/// `ghost/master/descript.txt` から、readme と thumbnail.png はゴーストのフォルダ最上位で見る。
+/// `ghost/master/descript.txt` から、readme はゴーストのフォルダ最上位で見る。
 /// フォルダ名の昇順。
 pub(crate) fn scan_ghosts(root: &BasewareRoot) -> Vec<GhostEntry> {
     subdirs(&root.ghost_store())
@@ -479,35 +478,42 @@ fn master_descript(ghost_dir: &Path) -> PathBuf {
     ghost_dir.join("ghost").join("master").join(DESCRIPT_FILE)
 }
 
-/// 格納フォルダの直下 1 段のフォルダを（フォルダ名, パス）でバイト順に返す。
-/// 格納フォルダが無ければ 0 件。非 UTF-8 のフォルダ名は `warn!`＋除外。
-pub(crate) fn subdirs(store: &Path) -> Vec<(String, PathBuf)> {
-    let entries = match std::fs::read_dir(store) {
+/// フォルダの直下 1 段の項目のパス。フォルダが無ければ黙って 0 件、読めなければ `warn!`＋0 件。
+fn entries_in(folder: &Path) -> Vec<PathBuf> {
+    let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
         Err(err) => {
             tracing::warn!(
                 event = "catalog_store_unreadable",
-                path = %store.display(),
+                path = %folder.display(),
                 error = %err,
-                "格納フォルダが読めない——0 件として扱う"
+                "フォルダが読めない——0 件として扱う"
             );
             return Vec::new();
         }
     };
-    let mut dirs: Vec<(String, PathBuf)> = entries
+    entries
         .filter_map(|entry| match entry {
             Ok(entry) => Some(entry.path()),
             Err(err) => {
                 tracing::warn!(
                     event = "catalog_store_entry_unreadable",
-                    path = %store.display(),
+                    path = %folder.display(),
                     error = %err,
-                    "格納フォルダの項目が読めない——その項目を除く"
+                    "フォルダの項目が読めない——その項目を除く"
                 );
                 None
             }
         })
+        .collect()
+}
+
+/// 格納フォルダの直下 1 段のフォルダを（フォルダ名, パス）でバイト順に返す。
+/// 格納フォルダが無ければ 0 件。非 UTF-8 のフォルダ名は `warn!`＋除外。
+pub(crate) fn subdirs(store: &Path) -> Vec<(String, PathBuf)> {
+    let mut dirs: Vec<(String, PathBuf)> = entries_in(store)
+        .into_iter()
         .filter(|path| path.is_dir())
         .filter_map(
             |path| match path.file_name().map(|n| n.to_owned().into_string()) {
@@ -561,12 +567,67 @@ fn unreadable_is_none<T>(path: &Path, read: std::io::Result<T>) -> Option<T> {
     }
 }
 
+/// フォルダの並びを順に見て、最初に候補の在ったフォルダのサムネイルのファイルを、名前の順で返す。
+pub fn thumbnail_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    dirs.iter()
+        .map(|dir| thumbnails_in(dir))
+        .find(|files| !files.is_empty())
+        .unwrap_or_default()
+}
+
+/// ゴーストのサムネイルを探すフォルダ（最上位、`ghost/master/` の順）。
+pub fn ghost_thumbnail_dirs(top: &Path) -> Vec<PathBuf> {
+    vec![top.to_path_buf(), top.join("ghost").join("master")]
+}
+
+/// 1 つのフォルダの直下で、最も優先する拡張子のサムネイルのファイル全部。
+fn thumbnails_in(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<(usize, PathBuf)> = entries_in(dir)
+        .into_iter()
+        .filter_map(|path| Some((thumbnail_priority(&path)?, path)))
+        .filter(|(_, path)| is_regular_file(path))
+        .collect();
+    found.sort();
+    let best = found.first().map(|(priority, _)| *priority);
+    found
+        .into_iter()
+        .take_while(|(priority, _)| Some(*priority) == best)
+        .map(|(_, path)| path)
+        .collect()
+}
+
+/// `thumbnail<数字>.<拡張子>`（数字は無くてもよい・大小は区別しない）なら、拡張子の優先順。
+fn thumbnail_priority(path: &Path) -> Option<usize> {
+    let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+    let (stem, extension) = name.rsplit_once('.')?;
+    let number = stem.strip_prefix("thumbnail")?;
+    if !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    THUMBNAIL_EXTENSIONS.iter().position(|e| *e == extension)
+}
+
+fn is_regular_file(path: &Path) -> bool {
+    match std::fs::metadata(path) {
+        Ok(metadata) => metadata.is_file(),
+        Err(err) => {
+            tracing::warn!(
+                event = "catalog_thumbnail_unreadable",
+                path = %path.display(),
+                error = %err,
+                "サムネイルの候補を調べられない——候補から除く"
+            );
+            false
+        }
+    }
+}
+
 /// 比べるための値（trim＋ASCII 小文字化）。
 fn folded(descript: &BTreeMap<String, String>, key: &str) -> Option<String> {
     descript.get(key).map(|v| v.trim().to_ascii_lowercase())
 }
 
-/// 素性 7 項目を組む。readme と thumbnail.png は `top`（フォルダ最上位）で見る。
+/// 素性 6 項目を組む。readme は `top`（フォルダ最上位）で見る。
 fn identity(folder: String, top: &Path, descript: &BTreeMap<String, String>) -> Identity {
     let get = |key: &str| descript.get(key).cloned();
     let readme = readme_path(top, descript);
@@ -577,7 +638,6 @@ fn identity(folder: String, top: &Path, descript: &BTreeMap<String, String>) -> 
         craftmanw: get("craftmanw"),
         id: get("id"),
         readme,
-        has_thumbnail: top.join(THUMBNAIL_FILE).is_file(),
     }
 }
 
@@ -637,3 +697,6 @@ pub(crate) mod test_support;
 #[cfg(test)]
 #[path = "catalog_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "catalog_thumbnail_tests.rs"]
+mod thumbnail_tests;

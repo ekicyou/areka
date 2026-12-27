@@ -84,7 +84,7 @@
   - _Requirements: 1.1, 1.2, 1.7, 1.8, 5.1, 6.1, 6.2_
 
 - [ ] 2. 部品: 探す・読む・置く・動かす
-- [ ] 2.1 サムネイルのファイルを探す決まりを作り、使われていない有無の値を消す
+- [x] 2.1 サムネイルのファイルを探す決まりを作り、使われていない有無の値を消す
   - 設計の「ThumbnailSearch」のとおり、フォルダの並びを順に見て、最初に候補の在ったフォルダのファイルを名前の順で返す。ゴーストの探すフォルダの並びを返す関数も作る
   - フォルダが無いときは記録せず、それ以外の理由で読めないときは `warn!` を残して次へ進む
   - 一覧の「サムネイルの有無」の値と、それを見る試験の行を消す
@@ -208,3 +208,4 @@
 - full suite: left to /kiro-complete
 - 範囲外の発見（`/kiro-complete` の棚卸で起票する）: 背骨の足場 `SpineHarness`（`crates/areka/src/runtime_tests/spine.rs`）を使うテストは、足場を全部捨てた後も GPU の装置が放されない（参照の残り: D3D 112・D2D 11、数えるための 1 件ずつを含む）。テスト 1 本ごとに Intel の描画ドライバーのスレッドが約 22 本以上とメモリ約 150 MB が残り、`cargo test -p areka` の終わりには最大 1064 本・6.5 GB になる。この spec の変更を含まない実行ファイルでも同じである。握っている物と、本番でも漏れるかは未確認。
 - 1.6: 固定の絵は `thumbnail.rs` の `show_fixed` だけに在る（3.1 で置き換える）。いまは、すべての項目の行で絵が出る。同じ行が別の矩形で知らされたときは `menu_thumbnail_pointed` に残るだけで、窓は動かない。
+- 2.1: サムネイルの探しは `thumbnail_files(&[PathBuf])`（渡した順にフォルダを見る）と `ghost_thumbnail_dirs(&Path)`。名前の順はバイトの順。`Identity::has_thumbnail` は外した。`.kiro/specs/completed` などの古い設計（`ghost-material-metadata`・`property-catalog-lists`）には外した値の記述が残る。
