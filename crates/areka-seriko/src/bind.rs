@@ -296,8 +296,13 @@ impl BindResolver {
     /// カテゴリのパーツ名を、シェルの descript.txt に書かれた順（行の順・同じパーツ名は 1 度）で返す。
     /// 無いカテゴリは空。
     pub fn category_parts_in_order(&self, ns: BindNamespace, category: &str) -> Vec<String> {
+        self.parts_in(ns, LenderId::default(), category)
+    }
+
+    /// [`BindResolver::category_parts_in_order`] を借り口 `lender` の表で引く（0 は自前）。
+    fn parts_in(&self, ns: BindNamespace, lender: LenderId, category: &str) -> Vec<String> {
         let mut parts: Vec<String> = Vec::new();
-        for (_line, cat, part) in &self.scope(ns).written {
+        for (_line, cat, part) in &self.names(ns, lender).written {
             if cat == category && !parts.contains(part) {
                 parts.push(part.clone());
             }
@@ -542,6 +547,7 @@ pub enum NamedBindResult {
 /// 名前で 1 パーツを当てる決め方（名前の解決 → 方針 → 当てる）。画面の `\![bind]` と
 /// `--dump-bind` が共有する。複数可でないカテゴリの着衣は排他置換、
 /// 複数可の着衣は加算・mustselect 以外の脱衣は除去、今着ている mustselect のパーツの脱衣は外さない。
+/// 借り口が在れば、自前と全部の借り口へ 1 度に当て、結果を名前で控える。
 pub fn apply_named_bind(
     states: &mut crate::state::ScopeStates,
     resolver: &BindResolver,
@@ -553,6 +559,9 @@ pub fn apply_named_bind(
     let Some(ns) = scope_namespace(scope) else {
         return NamedBindResult::NoNamespace;
     };
+    if resolver.has_lenders() {
+        return lent::apply_part(states, resolver, ns, scope, category, part, on);
+    }
     let Some(id) = resolver.resolve(ns, category, part) else {
         return NamedBindResult::NotFound;
     };
@@ -584,13 +593,17 @@ pub struct AppliedBind {
 /// SSP の測りに合わせ、トグル形は今の着脱の反対を 1 回、カテゴリ単位形は定義の順
 /// （[`BindResolver::category_parts_in_order`]）に `0`／`1`／その時点の反対を 1 つずつ当てる。
 /// カテゴリにパーツが無ければ `NotFound`、スコープに名前の空間が無ければ `NoNamespace` を 1 つ返す
-/// （空の列を返さない）。`Malformed` は呼び手が先に除く前提で、渡されたら空の列（状態を変えない）。
+/// （空の列を返さない）。借り口が在れば、トグル形は今の借り口から見た着脱の反対を当て、カテゴリ単位形は
+/// どれかの表に在るパーツの全部に当てる。`Malformed` は呼び手が先に除く前提で、渡されたら空の列（状態を変えない）。
 pub fn apply_bind_directive(
     states: &mut crate::state::ScopeStates,
     resolver: &BindResolver,
     scope: &ActorKey,
     directive: &BindDirective,
 ) -> Vec<AppliedBind> {
+    if let Some(ns) = scope_namespace(scope).filter(|_| resolver.has_lenders()) {
+        return lent::apply_directive(states, resolver, ns, scope, directive);
+    }
     // `on` が `None` ならトグル（今着ていれば脱ぐ・着ていない／解けない名前なら着る）。
     let apply_one =
         |states: &mut crate::state::ScopeStates, category: &str, part: &str, on: Option<bool>| {

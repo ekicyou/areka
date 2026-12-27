@@ -16,7 +16,7 @@ use crate::bind::tests::groups_of;
 use crate::output::DisplayCommand;
 use crate::resolve::SurfaceTarget;
 use crate::state::{ScopeStates, Slot};
-use crate::test_support::{capture_logs, count, one_frame_pattern, part_frames};
+use crate::test_support::{capture_logs, count, lenders_of, one_frame_pattern, part_frames};
 use crate::{AnimationTable, DefaultBinds};
 
 const GROUPS: &str = "charset,UTF-8\r\nsakura.bindgroup10.name,己,十\r\n\
@@ -288,4 +288,36 @@ fn the_table_keeps_the_number_and_the_key_apart() {
     assert_eq!(keys(0), [(10, 10), (12, 12)]);
     assert_eq!(keys(100), [(10, 1010), (12, u32::MAX)]);
     assert_eq!(keys(200), [(10, 2010), (12, u32::MAX)]);
+}
+
+/// 名前を持つ 2 つの相手を 1 つの指令で着け外しする。出る指令と記録は 1 件ずつで、外すと今の面の動く絵のコマも
+/// 消える。どこにも無い名前は今までの `error!` を 1 行だけ残す。
+#[test]
+fn a_named_dress_reaches_every_lender_with_one_command_and_one_line() {
+    let dress = "charset,UTF-8\r\nsakura.bindgroup10.name,帽子,麦わら\r\n";
+    let table = || (groups_of(dress).remove(&0).expect("表"), true);
+    let mut rig = ActorRig::from_composite_shell(
+        &shell(&anim(10, "bind+always")),
+        &Default::default(),
+        lenders_of(vec![table(), table()]),
+    );
+    rig.hear_fired(at_ms(0), emote_cue(ms(0), "0", "100"));
+    for (on, worn) in [("1", vec![1010, 2010]), ("0", vec![])] {
+        let at = if on == "1" { 100 } else { 1000 };
+        let logs = capture_logs(|| {
+            let shows = bind(&mut rig, &["帽子", "麦わら", on], at);
+            assert_eq!(shows.len(), 1, "{shows:?}");
+        });
+        assert_eq!(count(&logs, "bind 適用"), 1, "{logs:#?}");
+        let binds = rig.states.worn_binds(&ActorKey::from("0"));
+        assert_eq!(binds.ids(), worn, "{on}");
+        assert_eq!(moves(&mut rig, "100", at + 100, at + 700), on == "1");
+    }
+    let logs = capture_logs(|| {
+        assert_eq!(bind(&mut rig, &["帽子", "無い", "1"], 2000), []);
+        assert_eq!(bind(&mut rig, &["無い", "", "1"], 2000), []);
+    });
+    assert_eq!(count(&logs, "名前解決できず"), 2, "{logs:#?}");
+    assert_eq!(count(&logs, "ERROR"), 2, "{logs:#?}");
+    assert_eq!(count(&logs, "bind_not_in_shown_surface"), 0, "{logs:#?}");
 }

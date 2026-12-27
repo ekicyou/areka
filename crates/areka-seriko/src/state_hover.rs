@@ -130,8 +130,8 @@ impl ScopeStates {
 
     /// 着ている組を写しへ書く。
     pub(super) fn publish_worn(&self) {
-        let worn = (self.dynamic_binds.iter())
-            .map(|(scope, binds)| (scope.clone(), binds.clone()))
+        let worn = (self.dress.iter())
+            .filter_map(|(scope, dress)| Some((scope.clone(), dress.worn.clone()?)))
             .collect();
         self.worn.replace(worn);
     }

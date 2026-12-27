@@ -6,9 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use areka_emo_compose::{
-    AssetColorSpace, BindSet, EmoWorld, LenderFacts, LenderKey, Lenders, SetId,
-};
+use areka_emo_compose::{BindSet, EmoWorld, Lenders};
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
 use areka_parsers::shell::LenderId;
 use dola::cue::ActorKey;
@@ -17,7 +15,7 @@ use dola::time::testing::at_ms;
 use super::super::tests::groups_of;
 use super::super::{BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, ScopeNames};
 use crate::state::ScopeStates;
-use crate::test_support::{capture_logs, count};
+use crate::test_support::{capture_logs, count, lenders_of};
 use crate::{AnimationTable, SurfaceTarget};
 
 const A: LenderId = LenderId(1);
@@ -43,28 +41,11 @@ fn table(shell: &str) -> ScopeBinds {
 
 /// どれも `LENT` を持つ 3 つの借り口。
 fn lenders() -> Arc<Lenders> {
-    let facts = |(name, direct): (&str, bool)| LenderFacts {
-        key: LenderKey {
-            borrower: ("home".into(), 0),
-            lender: (name.into(), 0),
-        },
-        set: SetId(1),
-        asset_space: AssetColorSpace::default(),
-        animation_sort: None,
-        binds: table(LENT),
-        direct,
-    };
-    let gates = [A, B, C]
-        .into_iter()
-        .flat_map(|lender| [10, 11, 12].map(|dress| ((lender, dress), lender.0 * 1000 + dress)));
-    Arc::new(Lenders::new(
-        "home".into(),
-        [("甲", true), ("乙", true), ("丙", false)]
-            .map(facts)
+    lenders_of(
+        [true, true, false]
+            .map(|direct| (table(LENT), direct))
             .into(),
-        [(100, (A, 0)), (200, (B, 0)), (300, (C, 0))].into(),
-        gates.collect(),
-    ))
+    )
 }
 
 fn worn(binds: &DefaultBinds, scope: &str) -> Vec<u32> {
