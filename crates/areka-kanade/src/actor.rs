@@ -33,7 +33,7 @@ use std::sync::mpsc::Sender;
 
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 
-use crate::actor_sstp::{FirstReply, Folded, SstpReply, first_reply_of};
+use crate::actor_sstp::{FirstReply, Folded, SstpReply, first_reply_of, fold_error_response};
 use crate::actor_stop::{StopTerm, notify_stop, send_notice, stop_term};
 use crate::actor_talk::send_talk_command;
 use crate::change::{KanadeNotice, RaiseOutcome, TalkGap};
@@ -550,7 +550,9 @@ fn execute_batch(
                     ShioriCall::Get { id, .. } | ShioriCall::Notify { id, .. } => match id {
                         EventId::Static(s) => *s,
                         EventId::Choice(_) => "OnChoiceEvent",
-                        EventId::Sstp(..) => crate::schedule::sstp::NOTIFY_ORIGIN,
+                        EventId::Sstp(..) | EventId::PassThru(_) => {
+                            crate::schedule::sstp::NOTIFY_ORIGIN
+                        }
                         EventId::Translate(_) => "OnTranslate",
                         EventId::Property(_) => crate::schedule::events::PROPERTY_EVENT_ORIGIN,
                         EventId::ScriptRaise(..) => {
@@ -665,7 +667,7 @@ fn execute_actions(
 /// - SHIORI のエラー応答（`Failed(ShioriFailure::Shiori | Status)`）は、GET なら `NoContent`、NOTIFY なら
 ///   `Notified` に写して返し、`warn!`（event=`shiori_error_response`）を 1 件残す（会話を続ける）。
 ///
-/// 検査と送出は [`round_trip_raw`] が受け持ち、写しは [`round_trip_folding`] が行う。
+/// 検査と送出は [`round_trip_raw`] が受け持ち、写しは [`fold_error_response`] が行う。
 pub(crate) fn round_trip_request(shiori: &Sender<ShioriMsg>, call: ShioriCall) -> ShioriOutcome {
     round_trip_folding(shiori, call).0
 }
@@ -680,30 +682,7 @@ pub(crate) fn round_trip_folding(
         ShioriCall::Notify { id, .. } => ("NOTIFY", id.clone()),
     };
     let outcome = round_trip_raw(shiori, call);
-
-    // エラー応答（400・500 など）は致命の失敗にせず「返事なし」に写す。
-    // GET は 204 相当の NoContent、NOTIFY は Notified として再投入する。
-    // 運行表は応答が GET か NOTIFY かを知らないので、種別を知るここで写す。回数の閾値は置かない。
-    // 他の 4 種（接続・期限切れ・通信・内部）は Failed のまま（Fault の判断は運行表のまま）。
-    let (e, status) = match outcome {
-        ShioriOutcome::Failed(ShioriFailure::Shiori(e)) => (e, None),
-        ShioriOutcome::Failed(ShioriFailure::Status { status, detail }) => (detail, Some(status)),
-        other => return (other, None),
-    };
-    tracing::warn!(
-        target: "kanade",
-        event = "shiori_error_response",
-        method,
-        id = %event_id.as_str(),
-        error = %e,
-        "SHIORI がエラー応答——返事なし（204）と同じ扱いで会話を続ける"
-    );
-    let folded = if method == "GET" {
-        ShioriOutcome::NoContent
-    } else {
-        ShioriOutcome::Notified
-    };
-    (folded, Some(Folded { status }))
+    fold_error_response(method, &event_id, outcome)
 }
 
 /// 送出の檻を通して送り、SHIORI の結果を写さずに返す（エラー応答も `Failed` のまま）。
@@ -803,6 +782,7 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
             EventId::Sstp(name, _) | EventId::Property(name) | EventId::ScriptRaise(name, _) => {
                 crate::sstp::validate_notify(name, references).is_ok()
             }
+            EventId::PassThru(id) => id.is_sendable(references),
             EventId::Translate(_) => crate::schedule::events::is_allowed_event_id("OnTranslate"),
             // 名前は固定なので許可の表を引かない。
             EventId::HostComplete(_) => true,

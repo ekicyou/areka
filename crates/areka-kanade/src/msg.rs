@@ -478,6 +478,8 @@ pub enum EventId {
     OtherGhost(crate::other_ghost::OtherGhostId),
     /// 移動の終わりの知らせ（`OnMoveComplete` か `On` で始まる ID・`schedule::move_complete` だけが作る・逐語）。
     MoveComplete(String),
+    /// 外から頼まれた、運ぶ見出しの組つきのイベント（名前は逐語）。
+    PassThru(crate::pass_thru::PassThruId),
 }
 
 impl EventId {
@@ -494,13 +496,15 @@ impl EventId {
             EventId::NumberedResource(numbered) => numbered.as_str(),
             EventId::OtherGhost(id) => id.name.as_str(),
             EventId::MoveComplete(name) => name.as_str(),
+            EventId::PassThru(id) => id.name.as_str(),
         }
     }
 
-    /// `ID` の直後に書く追加のヘッダ（[`EventId::HostComplete`] のほかは空）。
+    /// `ID` の直後に書く追加のヘッダ（[`EventId::HostComplete`] と [`EventId::PassThru`] のほかは空）。
     pub fn extra_headers(&self) -> &[(String, String)] {
         match self {
             EventId::HostComplete(extra) => extra,
+            EventId::PassThru(id) => id.pass_thru.headers(),
             _ => &[],
         }
     }

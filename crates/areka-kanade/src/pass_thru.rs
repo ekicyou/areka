@@ -1,8 +1,9 @@
-//! ゴーストへ運ぶ見出し（`X-MCP-PassThru-*` など）の組と、その検査。
+//! ゴーストへ運ぶ見出し（`X-MCP-PassThru-*` など）の組と、その検査、組つきのイベント。
 
 use areka_shiori_client::pass_thru::{MCP_PASS_THRU, has_prefix};
 
-use crate::sstp::LINE_BREAKERS;
+use crate::request_origin::RequestOrigin;
+use crate::sstp::{LINE_BREAKERS, validate_notify};
 
 /// 1 つの経路の頭と、検査を通った組。[`Self::new`] だけが作る（欄は公開しない）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +66,26 @@ impl PassThru {
     #[must_use]
     pub fn headers(&self) -> &[(String, String)] {
         &self.headers
+    }
+}
+
+/// 組つきのイベントの名前・出どころ・組（[`crate::msg::EventId::PassThru`] の中身）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassThruId {
+    pub name: String,
+    pub origin: RequestOrigin,
+    pub pass_thru: PassThru,
+}
+
+impl PassThruId {
+    /// 送出の檻が使う最後の守り: 名前が空でなく、名前・Reference・組のどれにも行を切る字が無い。
+    pub(crate) fn is_sendable(&self, references: &[String]) -> bool {
+        validate_notify(&self.name, references).is_ok()
+            && !self
+                .pass_thru
+                .headers
+                .iter()
+                .any(|(name, value)| name.contains(LINE_BREAKERS) || value.contains(LINE_BREAKERS))
     }
 }
 

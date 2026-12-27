@@ -2,18 +2,49 @@
 //!
 //! 振り分けの腕が運行表へ渡す前の状態で受け付けの判定と返信端を控え（[`SstpReply`]）、一括の処理の
 //! 後に [`answer`] で 1 回だけ送る。最初の往復の写し（[`FirstReply`]）は汎用の通知の入口の返事
-//! （[`RaiseOutcome`]）にも使う。
+//! （[`RaiseOutcome`]）にも使う。エラー応答を返事なしへ畳む写し（[`fold_error_response`]）もここに置く。
 
 use areka_actor::ReplySender;
 
 use crate::change::RaiseOutcome;
-use crate::msg::ShioriOutcome;
+use crate::msg::{EventId, ShioriFailure, ShioriOutcome};
 use crate::sstp::{SstpNotifyOutcome, SstpSendOutcome};
 
 /// 送出点がエラー応答を返事なしへ畳んだ印（`status` は状態の番号つきの失敗のときだけ `Some`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Folded {
     pub(crate) status: Option<u16>,
+}
+
+/// エラー応答だけを返事なしへ写し、畳んだ印を添える（ほかの結果はそのまま返す）。
+pub(crate) fn fold_error_response(
+    method: &'static str,
+    id: &EventId,
+    outcome: ShioriOutcome,
+) -> (ShioriOutcome, Option<Folded>) {
+    // エラー応答（400・500 など）は致命の失敗にせず「返事なし」に写す。
+    // GET は 204 相当の NoContent、NOTIFY は Notified として再投入する。
+    // 運行表は応答が GET か NOTIFY かを知らないので、種別を知るここで写す。回数の閾値は置かない。
+    // 他の 4 種（接続・期限切れ・通信・内部）は Failed のまま（Fault の判断は運行表のまま）。
+    let (e, status) = match outcome {
+        ShioriOutcome::Failed(ShioriFailure::Shiori(e)) => (e, None),
+        ShioriOutcome::Failed(ShioriFailure::Status { status, detail }) => (detail, Some(status)),
+        other => return (other, None),
+    };
+    tracing::warn!(
+        target: "kanade",
+        event = "shiori_error_response",
+        method,
+        id = %id.as_str(),
+        error = %e,
+        "SHIORI がエラー応答——返事なし（204）と同じ扱いで会話を続ける"
+    );
+    let folded = if method == "GET" {
+        ShioriOutcome::NoContent
+    } else {
+        ShioriOutcome::Notified
+    };
+    (folded, Some(Folded { status }))
 }
 
 /// 最初の一括の往復の結果（`ShioriOutcome` は複製できないので殻が写す）。
