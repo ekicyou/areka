@@ -109,6 +109,19 @@
 
 新しく `PASS` でなくなった項目は 0。
 
+## 6. Claude Desktop からの利用
+
+`claude_desktop_config.json` の `areka` の項目を、登録のページの設定例と同じ値（別名の絶対パスと `["--mcp-bridge"]`）に替え、開発者が Claude Desktop を起動し直して確かめた。確かめの後、元の値に戻した。4 と同じ MSIX で、3 つとも期待どおりだった。
+
+| 見た物 | 結果 |
+|---|---|
+| ツールの利用（2026-12-27） | Claude Desktop が入れ先の `areka.exe --mcp-bridge` を起こした。areka が居ない間の `get_active_ghost_list` は「見つからない」のエラー。areka を起動すると、Claude Desktop を起動し直さなくても、`get_active_ghost_list` に「えも？？」が返り、`sakurascript` に `OK` が返った |
+| areka の起動と終了 | 中継が 2 つ動いている間に areka を起動でき、ゴーストが出た。「窓際のぱすたさん」に切り替え、開発者がメニューの「すべて終了」を選ぶと、areka だけが終わり、中継は 2 つともプロセス ID が変わらず残った。もう一度起動すると、前回と同じ「窓際のぱすたさん」が出て、名前を取れた（この呼び出しに答えたのは、Claude が起こし直した中継。表の下の段落を参照） |
+| 同じ中継がつながり直すか | つながり直す。ツールを使った後で areka を終わらせて起動し、また呼ぶと、プロセス ID が同じ中継から新しい areka のゴーストの名前を取れた |
+| 控えの場所 | `…\Packages\areka.LocalDev_n827cc1x854pp\LocalState\profile\areka\mcp-bridge` に `server-info.json` と `tools.json` ができた |
+
+Claude Code のセッションでは、ツールがエラーを返した後、次の呼び出しに答えるまでの間に、Claude の側が中継を閉じて起こし直した（2 回とも。1 回目はエラーの約 1 秒後、2 回目は次の呼び出しのとき）。中継の記録は `finished quit=Closed` で、標準入力が閉じて正しく終わっている。areka の居ない間に 1 度呼ぶと中継のプロセス ID が変わるのは、このためである。
+
 ## 着地の知らせの下書き
 
 `/kiro-complete` でマージした後、着地したコミットを書き入れて、Claude Code のセッション「areka MSIX化・ストア公開・リリース自動化」へ送る。
