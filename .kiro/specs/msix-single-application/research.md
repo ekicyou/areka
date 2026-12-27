@@ -251,3 +251,40 @@ A がいちばん少ない変更で要件 3 を満たす。
 | brief「`main_package_order_tests.rs` … 引数を足すときは、この試験も見る」 | 固定しているのは呼び出しの頭だけ（`:40`）。`bridge_command` の呼び方を変えなければ当たらない |
 
 ほかに確かめた文（起動の並び・控えの場所の決まり・ファイルの行数・依存の門・設定例の形・`msix-local.ps1` の動き）は、コードと合っていた。
+
+## 11. 設計の段の調べと決め（2026-12-27）
+
+調べの種類は light（今ある仕組みの拡張）。使ったスキルは `kiro-spec-design` と `japanese-writing`。ビルドも試験も回していない。
+
+### 11.1 コードで確かめたこと
+
+| 確かめたこと | 所 | 設計への効き |
+|---|---|---|
+| 中継の `main.rs` は 106 行で、`Config::from_env()` の後は `service::run(config, stdin, stdout)` を呼ぶだけ | `crates/areka-mcp-bridge/src/main.rs` | 外側を丸ごとライブラリへ移せる |
+| `parse` は `-` か `/` で始まる引数を値として読まない | `crates/areka/src/cli/parse.rs` | 中継の引数はどこに書いても、ほかのオプションの値と混ざらない |
+| `=` の後ろが空なら値なしと読む | 同上 | `--mcp-bridge=` は warn を出さない |
+| `windows_core::Error` は `std::io::Error` から作れる | `windows-result` 0.101.0 | `main` の戻り値の型を変えずに済む |
+| 接続の待ちは 300 ミリ秒 | `exe_test.rs` の記録の期待値 `connect=300ms` | 測りの 1 回が約 3 秒に収まる |
+| `Cargo.lock` に `tokio` と `serde_json` は在る | `Cargo.lock` | 新しい外のクレートは増えない |
+| 今のマニフェストにも別名 `areka.exe` が在る | `dist/msix/AppxManifest.template.xml` | 要件 7.1 を、マニフェストを直す前に確かめられる |
+| `areka-mcp/src/lib.rs` は、同じウェーブの `mcp-shiori-query` の持ち場 | `roadmap.md` の C52 の表 | 引数の名前を、公開済みの `BridgeCommand` の関連定数にした |
+| tokio は「`crates/areka` へは出ない」と書いてある | `.kiro/steering/tech.md:50` | 事実でなくなる。要件 6.9 の並びには無い |
+
+### 11.2 選んだ形と、採らなかった形
+
+| 点 | 選んだ形 | 採らなかった形と理由 |
+|---|---|---|
+| 中継の外側 | `areka-mcp-bridge/src/exe.rs` に移し、2 つの `main` が呼ぶ | `areka` へ写す: 6 秒の見切りなどが 2 か所になり、片方だけ直す間違いが起きる。新しいクレート: 使い手が増えない。中継の exe を子として起こす: MSIX から exe を外す決めと合わない |
+| 関数の数 | `init_log` と `run` の 2 つ | 1 つにまとめる: 効かせなかった引数の warn を、記録の用意と中継の開始の間に出せない |
+| 引数の見分け | 先頭で、専用の小さい関数が読む | `parse.rs` の表に足す: `cli::read()` は panic の受け手と記録の用意の後に走るので、要件 1.4 と 3.2 を満たせない |
+| 引数の名前 | `BridgeCommand::ARG` | `help.rs` に置いて `lib.rs` から出す: ほかの spec の持ち場を触る。`areka` に置く: `help.rs` から読めない |
+| 設定例の形 | `BridgeView` に `Alias` を足す | `args` を値として持ち回る: 使い手が 1 つしかない |
+| 効かせなかった引数の記録 | 名前と値の数だけ | 値も出す: `--password` などの値が Claude Desktop の記録に残る |
+| アプリケーションの数の検査 | 全部の `Application` を数える行を 1 つ足す | 今の F5・F6 だけ: 一覧に出ず、別名も無い 2 つ目を見逃す |
+| 試験 | 本体を `exe_cases.rs` に移し、2 つのクレートの試験から読む | `areka` 用に書き写す: 2 つの exe が同じだと言えなくなる |
+
+### 11.3 残る不確かさ
+
+- 別名の `areka.exe` の標準入出力（要件 7.1）と、増えるメモリ（7.2）は、まだ測っていない。
+- `DPIAwarenessValidation` の警告が消えるかは、WACK を回すまで分からない。
+- 2026-12-27 の時点で、この PC に手元用のパッケージも、信頼した手元用の証明書も無い。
