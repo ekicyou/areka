@@ -87,6 +87,7 @@ fn map_get_reply_carries_the_raw_security_level() {
         charset_header: None,
         decode_had_errors: false,
         security_level: Some("external".to_string()),
+        pass_thru: vec![],
     };
     assert_eq!(
         map_get_reply(parsed).expect("200+value は Ok"),
@@ -108,6 +109,7 @@ fn map_get_reply_keeps_the_judgment_order() {
         charset_header: None,
         decode_had_errors: false,
         security_level: Some("local".to_string()),
+        pass_thru: vec![],
     };
     assert!(matches!(
         map_get_reply(with(400)),
@@ -132,6 +134,7 @@ fn map_get_result_200_with_value_is_some() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     // RequestError は PartialEq を持たないため、Ok 側を取り出して比較する。
     let ok = map_get_result(parsed).expect("200+value は Ok");
@@ -149,6 +152,7 @@ fn map_get_result_200_without_value_is_none() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let ok = map_get_result(parsed).expect("200 (Value 欠落) は Ok");
     assert_eq!(ok, None);
@@ -165,6 +169,7 @@ fn map_get_result_204_is_none() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let ok = map_get_result(parsed).expect("204 は Ok");
     assert_eq!(ok, None);
@@ -181,6 +186,7 @@ fn map_get_result_400_is_shiori_status_error() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let err = map_get_result(parsed).expect_err("400 は SHIORI エラー");
     assert!(
@@ -203,6 +209,7 @@ fn map_get_result_500_is_shiori_status_error() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let err = map_get_result(parsed).expect_err("500 は SHIORI エラー");
     assert!(
@@ -229,6 +236,7 @@ fn map_get_result_200_with_error_level_is_error() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let err = map_get_result(parsed).expect_err("ErrorLevel 付きはエラー");
     assert!(
@@ -255,6 +263,7 @@ fn map_get_result_311_tolerated_returns_value() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let ok = map_get_result(parsed).expect("311 は許容 status で Ok");
     assert_eq!(ok, Some("teach".to_string()));
@@ -271,6 +280,7 @@ fn map_get_result_312_tolerated_returns_value() {
         charset_header: None,
         decode_had_errors: false,
         security_level: None,
+        pass_thru: vec![],
     };
     let ok = map_get_result(parsed).expect("312 は許容 status で Ok");
     assert_eq!(ok, None);
@@ -748,6 +758,59 @@ fn a_3_0_notify_reading_status_errors_on_the_whole_400_and_500_ranges() {
             charset,
             Charset::UTF_8,
             "{line}: Charset を採ってはならない"
+        );
+    }
+}
+
+// --- carried_reply ---------------------------
+
+/// 状態の番号と見出しは、判定がエラーでも 204 でも残り、判定は `map_get_reply` と同じ。
+#[test]
+fn carried_reply_keeps_the_status_and_headers_beside_the_get_judgment() {
+    // (応答の 1 行目, 残りの行, 状態, 値つきの Ok なら Some(Some)・値なしの Ok なら Some(None)・エラーなら None)
+    let rows = [
+        ("200 OK", "Value: hi\r\n", 200, Some(Some("hi"))),
+        ("200 OK", "", 200, Some(None)),
+        ("204 No Content", "", 204, Some(None)),
+        ("404 Not Found", "", 404, Some(None)),
+        ("503 Service Unavailable", "", 503, Some(None)),
+        ("400 Bad Request", "", 400, None),
+        ("500 Internal Server Error", "", 500, None),
+        ("200 OK", "ErrorLevel: warning\r\nValue: hi\r\n", 200, None),
+        ("200 OK", "ErrorLevel: warning\r\n", 200, None),
+    ];
+    for (line, rest, status, judged) in rows {
+        let resp = format!(
+            "SHIORI/3.0 {line}\r\nCharset: UTF-8\r\nSecurityLevel: external\r\n{rest}\
+             X-MCP-PassThru-B: 1\r\nX-MCP-PassThru-A: 2\r\n\r\n"
+        );
+        let parsed = parse_response(
+            resp.as_bytes(),
+            CharsetNegotiator::new(Charset::UTF_8, false).policy(),
+        )
+        .expect("解析できる");
+        let get = map_get_reply(parsed.clone());
+        let carried = carried_reply(parsed);
+
+        assert_eq!(carried.status, status, "{line} / {rest:?}");
+        assert_eq!(
+            carried.pass_thru,
+            [
+                ("X-MCP-PassThru-B".to_string(), "1".to_string()),
+                ("X-MCP-PassThru-A".to_string(), "2".to_string()),
+            ],
+            "{line} / {rest:?}"
+        );
+        assert_eq!(
+            format!("{:?}", carried.result),
+            format!("{get:?}"),
+            "{line} / {rest:?}"
+        );
+        let value = carried.result.ok().map(|r| r.map(|reply| reply.value));
+        assert_eq!(
+            value,
+            judged.map(|v| v.map(str::to_string)),
+            "{line} / {rest:?}"
         );
     }
 }

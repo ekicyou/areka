@@ -15,6 +15,7 @@ mod get_expression_table;
 mod get_log;
 mod get_property;
 mod get_status;
+mod query_shiori;
 mod raise_event;
 mod reload;
 mod sakurascript;
@@ -96,7 +97,18 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
     let event = match &call {
         ToolCall::Sakurascript(_) => Some(call.name().to_owned()),
         ToolCall::RaiseEvent(args) => Some(args.event.clone()),
-        _ => None,
+        ToolCall::QueryShiori(args) => Some(args.event.clone()),
+        ToolCall::GetActiveGhostList
+        | ToolCall::GetStatus(_)
+        | ToolCall::GetExpressionTable(_)
+        | ToolCall::GetProperty(_)
+        | ToolCall::GetLog(_)
+        | ToolCall::Reload(_)
+        | ToolCall::DumpSurface(_)
+        | ToolCall::DumpBalloon(_)
+        | ToolCall::CheckScript(_)
+        | ToolCall::SetProperty(_)
+        | ToolCall::WaitUserResponse(_) => None,
     };
     // 失敗は `NG:` で終えて処理を呼ばない。成功はゴーストの名前を記録に添える。
     macro_rules! resolved {
@@ -142,6 +154,7 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
         // areka 独自のツール。解決の規則は省略を起動中へ解く 7 本と同じ。
         ToolCall::CheckScript(args) => resolved!(check_script, args, Omitted::UseActive),
         ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive),
+        ToolCall::QueryShiori(args) => resolved!(query_shiori, args, Omitted::UseActive),
         // `get_log` は解決しない。
         ToolCall::GetLog(args) => get_log::handle(actives, args, reply),
         // ゴースト名は省略を全ゴーストと読み、解いた名で記録を絞る。

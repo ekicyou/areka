@@ -2,7 +2,7 @@
 //!
 //! `SecurityLevel`・`SecurityOrigin`・`Sender`・`SenderType` の 4 つの値を、`Status` と同じく
 //! 解釈しない文字列として運ぶ。出どころの語彙は kanade が持ち、本クレートは
-//! 書くだけ。後続の spec は欄を足す（例 `X-MCP-PassThru-*`）。
+//! 書くだけ。`X-MCP-PassThru-*` などの行は `extra` で運ぶ。
 
 use crate::charset::Charset;
 use crate::shiori3::{Method, ShioriRequest};
@@ -18,7 +18,7 @@ pub struct RequestHeaders<'a> {
     pub sender: &'a str,
     /// `SenderType` ヘッダの値（例 `internal`）。
     pub sender_type: &'a str,
-    /// `ID` の直後に、この順で、名前と値を解釈せずに書く行。
+    /// 名前の行（`ID`・`Event`、2.x の翻訳は `Sender`）の直後に、この順で、名前と値を解釈せずに書く行。
     pub extra: &'a [(String, String)],
 }
 

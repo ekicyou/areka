@@ -316,3 +316,149 @@ R4 なら、`EventId` の 2 つの `match` は今の `Sstp` の腕に `|` でつ
 
 - 置き場のつなぎ忘れはコンパイルで分からない。`areka-ghost` のつなぎのテストで見つける。
 - Windows で確かめていない事は、設計の「測る値と仮の答え」に書いた。
+
+## 13. 検体の起動と、見出しの読み取りの実測（2026-12-27）
+
+コードを書く前に、今の areka で確かめた。design.md の「測る値と仮の答え」の 1〜3 の結果である。
+
+### 13.1 pasta（emo2）
+
+**結果**: 1 も 2 も仮の答えのとおりだった。検体の台本も、使う検体も変えない。
+
+| 測る値 | 結果 |
+|---|---|
+| 1. `scripts\main.lua` を足して起動するか | 起動する。`OnFirstBoot` の挨拶が再生され、`\-` で終了コード 0 で終わった |
+| 1. ログの誤り | areka・pasta とも ERROR は 0 件。WARN は下の 3 件で、台本の読み込みの失敗は無い |
+| 2. 見出しが綴りのまま読めるか | 読める。`act.req.dic["SecurityOrigin"]` は `null`（文字列）、`act.req.dic["SenderType"]` は `external,sstp` だった。小文字の `securityorigin` で引くと `nil` になるので、大文字と小文字は区別される |
+
+- **測り方**: `emo2.nar` を `target\` の下へ展開した写しに、`doc/ssp-mcp/query-shiori-probe/main.lua` を `scripts\main.lua` として置いた。debug 版の areka を `PASTA_DEBUG` を消して起こし、その areka の MCP（待受の持ち主のプロセス番号を確かめた）へ `raise_event` を送った。
+- **読む側に使った台本**: 写しの `main.lua` の末尾にだけ、`act.req.dic` の全部の名前と値を台本にして返すイベント `OnMcpProbeRead` を足した。リポジトリの台本には入れていない。返った台本は次のとおり（後ろの 3 つは、名前を指定して引いた値）。
+
+```text
+\0Charset=UTF-8 / ID=OnMcpProbeRead / SecurityLevel=local / SecurityOrigin=null / Sender=MCP / SenderType=external,sstp / Status=balloon(0=0/1=0) / SecurityOrigin->null / SenderType->external,sstp / securityorigin->nil\e
+```
+
+- **WARN の 3 件**: `emo2-kakukaku` の折り返し位置が描画範囲の外に在る（バルーンの定義による）、`OnMcpProbeError` がわざと返した 500、pasta の保存ファイルがまだ無い（写しが新しいため）。
+
+リポジトリの台本の 3 つのイベントも、`raise_event` で送って答えを見た。
+
+| イベント | `raise_event` の答え |
+|---|---|
+| `OnMcpProbeData` | `OK:the ghost returned no script.` |
+| `OnMcpProbeTalk` | `OK:the ghost returned a script and it is being played.` と `Script: \0データも返すよ。\e` |
+| `OnMcpProbeError` | `OK:the ghost returned no script.`（ログに 500 の WARN が 1 件） |
+
+**まだ確かめていないこと**: 今の `raise_event` の要求には、名前にハイフンを含む見出しが無い。`X-MCP-PassThru-*` を読めることと、応答の見出しが areka まで届くことは、実装の後の実機の確かめで見る。
+
+### YAYA・里々・華和梨に共通の測り方と結果の表
+
+「測る値と仮の答え」の 3 の結果を、13.2 から 13.4 に SHIORI ごとに書く。3 つとも、自作の辞書を足した写しが起動し、`Sender` を読めた。返す側は、DLL の答えまでを確かめた。
+
+- **置き方**: 書庫を `target\` の下へ展開した写しに、`doc/ssp-mcp/query-shiori-probe/` の辞書を置いた。読む側を試すイベント `OnMcpProbeRead` は写しにだけ足し、リポジトリの辞書には入れていない。
+- **areka での確かめ**: debug 版の areka を写しごとに起こし、MCP の `raise_event` でイベントを送った。どの写しも起動のトークを再生し、終了コード 0 で終わった。辞書の読み込みの失敗を示すログは無い。
+- **DLL だけの確かめ**: 今の areka は `X-MCP-PassThru-*` を送れない。そこで、32 ビットの PowerShell から検体の DLL を読み込み、`X-MCP-PassThru-Command: status` を加えた要求を直に渡して、応答の全文を見た。窓は出さない。areka がこの応答のヘッダを受け取って返す所は、実装の後の実機の確かめで見る。
+
+DLL が返した応答は次のとおり。「見出し」は `X-MCP-PassThru-Result` と `X-SSTP-PassThru-Hidden` の 2 つを指す。
+
+| イベント | YAYA | 里々 | 華和梨 7.4 |
+|---|---|---|---|
+| `OnMcpProbeData` | 204・見出し 2 つ | 204・見出し 2 つ | 204・見出し 2 つ（13.4 の回り道） |
+| `OnMcpProbeTalk` | 200・台本・見出し 2 つ | 200・台本・見出し 2 つ | 200・台本・見出し 2 つ（同じ回り道） |
+| `OnMcpProbeError` | 400・見出し 2 つ | 省いた（204・見出し 0） | 省いた（204・見出し 0） |
+| `Result` の値 | `受け取った値=status` | `受け取った値=status` | `受け取った値=(なし)`（要求の見出しを読めない） |
+
+areka の `raise_event` の答えは、3 つとも `OnMcpProbeData` と `OnMcpProbeError` が `OK:the ghost returned no script.`、`OnMcpProbeTalk` が `OK:the ghost returned a script and it is being played.` だった。
+
+### 13.2 YAYA（claudia）
+
+**結果**: 起動する。要求の見出しは全部読める。204 にも見出しが残る。仮の答えのとおりだった。
+
+- **辞書**: `mcp-probe.dic`（UTF-8）を `dic\normal\mcp-probe.dic` に置く。
+- **読む側**: `var.req.key` に名前、`var.req.rawvalue` に値が、同じ順で入る。`ASEARCH` で名前の位置を引く。areka で返った台本は次のとおり（最後は、今の areka が送らない見出しの位置を引いた値で、`-1` は「無い」）。
+
+```text
+\0Charset=Shift_JIS / SecurityLevel=local / SecurityOrigin=null / Sender=MCP / SenderType=external,sstp / Status=balloon(0=0/1=0) / ID=OnMcpProbeRead / X-MCP-PassThru-Command:-1\e
+```
+
+- **返す側**: `SHIORI3FW.PushAdditionalReturn` で足す。
+- **エラー応答**: イベントの関数から状態の番号は選べない。検体の `shiori3.dic` は、GET と NOTIFY のほかの要求に 400 を返し、そのときも足した見出しを付ける。そこで、イベントの名前を読み替える関数（`OnGhostEventTranslate` で始まる名前）の中で `REQ.COMMAND` を変えて 400 を作った。areka のログにも、400 を受けた WARN が 1 件出た。**番号は 500 でなく 400 なので、実装の後の実機の確かめでは `NG:status=400` を期待する。**
+
+### 13.3 里々（R_POST_and_KOMAINU）
+
+**結果**: 起動する。要求の見出しを読める。204 にも見出しが残る。仮の答えのとおりだった。
+
+- **辞書**: `dic-mcp-probe.txt`（UTF-8）を同じ名前で置く。名前が `dic` で始まるので、設定を足さなくても読まれる。
+- **読む側**: `（Sender）` のように、見出しの名前をかっこで囲む。areka で返った台本は次のとおり。
+
+```text
+\0\s[0]\1\s[10]\1\n\0Sender=MCP / SenderType=external,sstp / SecurityOrigin=null / SecurityLevel=local / Command=（X-MCP-PassThru-Command） / req=（request.Sender）\e
+```
+
+- **見出しが無いとき**: 上の `Command=` のように、かっこの付いた名前がそのまま残る。組を付けずに `OnMcpProbeData` を呼ぶと、`Result` は `受け取った値=（X-MCP-PassThru-Command）` になる。
+- **返す側**: `＄返信ヘッダ「名前」` に、タブで区切って値を書く。
+- **エラー応答**: 辞書から状態の番号を選ぶ書き方が文書（`satori:shiori/protocol`）に無いので、`OnMcpProbeError` を省いた。
+
+### 13.4 華和梨 7.4（dot_sakura）
+
+**結果**: 起動し、areka は SHIORI/2.x で話した（`GET Version` の答えが `SHIORI/2.6 200 OK`）。読めたのは `Sender` だけで、任意の要求の見出しは読めない。任意の見出しを返す正規の手段も無いが、回り道で返せる。
+
+- **辞書**: `mcp-probe.txt`（Shift_JIS）を同じ名前で置き、写しの `kawari.ini` に `dict : mcp-probe.txt` を 1 行足す。
+- **読む側**: `${system.Sender}` は `MCP` になった。同じ形で試した `${system.SecurityLevel}`・`${system.Status}`・`${system.X-MCP-PassThru-Command}` と、Phase 8 の書き方の `${System.Request.Sender}` は空になった。読み込んだ DLL の中の文字列にも、`System.Request` は無い。areka で返った台本は次のとおり。
+
+```text
+\0Sender=MCP / SecurityLevel= / Status= / Phase8= / Command=\e
+```
+
+- **返す側**: 7.4 は、`system.BalloonOffset` の値を応答の `BalloonOffset` に書く。この値に改行（`$(chr 13)$(chr 10)`）を入れ、続きに見出しを 2 行書いた。204 でも 200 でも残る。応答には `BalloonOffset: 0,0` も付く。
+- **`Result` の値**: 要求の見出しを読めないので、辞書に `受け取った値=(なし)` と書いてある。この検体で確かめられるのは、SHIORI/2.x の応答から見出しを受け取る所と、areka が組を付けて送っても答えが返る所である。
+- **エラー応答**: 作る手段が見つからないので、`OnMcpProbeError` を省いた。
+- **WARN**: 台本を返すたびに、`OnTranslate` へ 400 が返る。areka は元の台本で再生を続ける。辞書を足したこととは関係なく、起動のトークでも出る。
+
+### 13.5 4 つの SHIORI に `query_shiori` で問い合わせた結果
+
+**結果**: 4 つとも、ゴーストが足した `X-MCP-PassThru-Result` が答えに入った。要件 7.4 の 2 つは pasta で満たした。areka の側の誤りは見つからず、本番のコードは直していない。
+
+- **測り方**: 13.1 から 13.4 と同じ写しを作り直し、リポジトリの辞書だけを足した。debug 版の areka を検体ごとに起こし、起動のトークが終わってから `query_shiori` を送った。どの areka も `\-` で終了コード 0 で終わった。
+- **組**: 特に書かない限り、`passthru: {"Command":"status"}` を付けた。
+
+| SHIORI | `OnMcpProbeData` | `OnMcpProbeTalk` | `OnMcpProbeError` | `Result` の値 |
+|---|---|---|---|---|
+| pasta | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | `NG:status=500 headers=1` | `受け取った値=status` |
+| YAYA | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | `NG:status=400 headers=1` | `受け取った値=status` |
+| 里々 | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | 省いた（`OK:status=204 headers=0`） | `受け取った値=status` |
+| 華和梨 7.4 | `OK:status=204 headers=1` | `OK:status=200 headers=1`・台本を再生 | 省いた（`OK:status=204 headers=0`） | `受け取った値=(なし)` |
+
+- **組を付けない `OnMcpProbeData`**: `Result` は、pasta・YAYA・華和梨が `受け取った値=(なし)`、里々が `受け取った値=（X-MCP-PassThru-Command）` だった。pasta・YAYA・里々の値は組の有無で変わるので、組の値を読んで返している。
+- **YAYA の 400**: 応答に `Charset` の行が無いが、日本語の値は壊れずに届いた。
+- **里々の 204**: 台本の無い応答にも見出しが残り、areka まで届いた。
+- **華和梨の SHIORI/2.x**: 組を付けた `GET Sentence` に答えが返り、応答の見出しも届いた（要件 2.5）。要求の見出しを読めないのは 13.4 のとおり SHIORI の側の限りである。
+
+**再生中のトークが切れないこと**: 約 8 秒のトークを `sakurascript` で始め、約 1.5 秒後に問い合わせた。トークの最後には `\![raise,OnMcpProbeTailA]` を書いてあり、このイベントが SHIORI へ送られれば、最後まで再生されたと分かる。
+
+| 途中で送ったもの | 結果（4 つとも同じ） |
+|---|---|
+| `OnMcpProbeData` と `OnMcpProbeError` | 直後の `get_status` は `talking` のまま。トークの開始から約 8.2 秒後に `OnMcpProbeTailA` が送られた |
+| `OnMcpProbeTalk`（比べるため。最後のイベントは `OnMcpProbeTailB`） | `OnMcpProbeTailB` は送られず、返った台本が始まった。再生中のトークは中断された |
+
+**`X-SSTP-PassThru-Hidden`**: どの答えにも出なかった。DEBUG の `pass_thru_other_route` は、見出しを返した問い合わせ 1 回につき 1 件で、名前だけが載った。pasta と YAYA は 7 件、里々と華和梨は 5 件（`OnMcpProbeError` の 2 回は見出しが無いので 0 件）である。この記録の target は `shiori-actor` なので、見るには `RUST_LOG` に `shiori-actor=debug` が要る。
+
+**WARN と ERROR**: ERROR は 4 つとも 0 件。WARN の原因は次のとおりで、`query_shiori` の動きを誤らせたものは無い。
+
+| 検体 | WARN | 件数 | 原因 |
+|---|---|---|---|
+| pasta・YAYA | `shiori_error_response`（500・400） | 各 2 | 検体の辞書。`OnMcpProbeError` がわざと返した |
+| 華和梨 | `OnTranslate` へ 400 | 6 | SHIORI の側。DLL に `TRANSLATE Sentence SHIORI/2.6` だけを直に渡しても 400 が返る。areka は元の台本で再生を続ける |
+| 華和梨 | 知らないタグ `\t` を捨てる | 2 | areka の側。`\t` に未対応（`sakura-time-critical` が作る）。起動のトークで出た |
+| YAYA・里々・華和梨 | `helper_stderr` | 各 1 | 誤りではない。補助のプロセスが起動時に標準エラーへ書く 1 行を、areka が WARN で残す |
+| YAYA | Shift_JIS として不正なバイト | 5 | 検体のバルーン。`charset` の行が無い UTF-8 の定義ファイルを、既定の Shift_JIS で読んだ。SHIORI の応答ではない |
+| 里々・華和梨 | バルーンの面が本体側の絵になった | 各 2 | 検体のバルーン。`\1` 側の絵が無い面がある |
+| 里々・華和梨 | `cursor.blendmethod` を `none` として扱う | 各 2 | areka の側。`mergepennot` に未対応 |
+| pasta | 折り返し位置が描画範囲の外 | 1 | 検体のバルーンの定義 |
+
+**確かめていないこと**: 蒼空と湊は検体が無いので確かめていない。任意の見出しを返す手段も文書に見つからない。
+
+## 台帳の担当の決め（2026-12-27）
+
+- 決め: `X-SSTP-PassThru-*` の 2 行の `owner` は空のままにする。
+- 理由: 2 行は本 spec の後も `absent` のままで、対応済みにするのは `sstp-receive` である。本 spec を `owner` にすると、完了した spec が未対応の行の担当に残る。
+- 採らなかった案: 今 `sstp-receive` を `owner` にする。要件も無い spec の件数を `roadmap-draft.md` に登記することになり、同じファイルを直す `balloon-break-position` とも重なる。
