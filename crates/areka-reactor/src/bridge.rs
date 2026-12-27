@@ -46,10 +46,6 @@ pub(crate) enum Event {
         ticket: Ticket,
     },
     /// 指している行が変わった。`pointed` は項目を指していなければ `None`。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "メニューの行のイベントを登録するまで送り手が無い")
-    )]
     PartPointed {
         ticket: Ticket,
         pointed: Option<PointedRow>,

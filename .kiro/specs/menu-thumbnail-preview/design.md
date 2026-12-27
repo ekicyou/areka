@@ -407,10 +407,10 @@ impl PointedState { fn arrive(&mut self, row: u32) -> bool; fn leave(&mut self, 
 - `append_entries` は、項目と見出しの行の全部に通し番号を振り、`PointerEntered`・`GotFocus`・`PointerExited`・`LostFocus` を登録する。取り消しの物は、今の `Shown._revokers` に入れる。登録に失敗したら `warn!` を残し、メニューはそのまま出す。
 - `PointedState` は、メニューを組み立てるたびに新しく作り、`Shown` と一緒に捨てる。行の通し番号はメニューごとに 0 から始まるので、前のメニューの値を残すと最初の知らせが消えるためである。
 - `PointedState` が変わったときだけ知らせる。見出しを指したときは `None` を知らせる。選べない項目は WinUI3 がこれらのイベントを出さないので、前の行の「離れた」で `None` になる。
-- 行の矩形は、`TransformToVisual(null)` で得た左上と `ActualSize` に `XamlRoot.RasterizationScale` を掛け、土台の窓の `ClientToScreen` を足して作る。段の矩形は `thread_popups` の戻りを使う。どちらも、知らせるときに 1 回だけ読む。読めなければ `warn!` を残して `None` を知らせる。
+- 行の矩形は、`TransformToVisual(null)` で得た左上と `ActualWidth`・`ActualHeight` に `XamlRoot.RasterizationScale` を掛け、土台の窓の `ClientToScreen` を足して作る。段の矩形は `thread_popups` の戻りを使う。どちらも、知らせるときに 1 回だけ読む。読めなければ `warn!` を残して `None` を知らせる。
 - `pump` は `PartOpened` と同じ道で受け口の `pointed` を上書きする。メニューが閉じて受け口が無くなった後の知らせは捨てられる。
 - `ledger.rs` の `on_event` は、この知らせを `PartOpened` と同じに素通しする。
-- `tool-bindings/src/areka-reactor.txt` に足す名前: `IUIElement::{add_PointerEntered, add_PointerExited, add_GotFocus, add_LostFocus, get_ActualSize, TransformToVisual}`、`IGeneralTransform::TransformPoint`、`IXamlRoot::get_RasterizationScale`、`ClientToScreen`。
+- `tool-bindings/src/areka-reactor.txt` に足す名前: `IUIElement::{add_PointerEntered, add_PointerExited, add_GotFocus, add_LostFocus, TransformToVisual}`、`IFrameworkElement::{get_ActualWidth, get_ActualHeight}`（`IUIElement::ActualSize` は `windows_numerics` の型を返し、依存を足さないと使えない）、`IGeneralTransform::TransformPoint`、`IXamlRoot::get_RasterizationScale`、`ClientToScreen`。
 
 ### areka-emo-atlas
 

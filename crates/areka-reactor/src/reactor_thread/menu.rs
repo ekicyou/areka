@@ -6,14 +6,15 @@ use std::ptr::null_mut;
 use std::time::Instant;
 
 use tracing::{debug, error, warn};
-use windows_core::{EventRevoker, Interface};
+use windows_core::{EventRevoker, IInspectable, Interface};
 
 use super::host::XamlHost;
 use super::menu_picture::{MenuPictures, WaitingRow, call};
 use super::menu_row;
+use super::pointed::{self, PointedState, Signal};
 use super::tray_picture::monitor_dpi;
 use super::window;
-use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint};
+use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint, ScreenRect};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
     GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IFlyoutBase,
@@ -98,6 +99,7 @@ struct Shown {
     ticket: Ticket,
     flyout: IFlyoutBase,
     _revokers: Vec<EventRevoker>,
+    pointed: PointedState,
     at: ScreenPoint,
     started: Instant,
     foreground: HWND,
@@ -193,6 +195,7 @@ impl MenuPart {
                 ticket,
                 flyout: flyout.clone(),
                 _revokers: revokers,
+                pointed: PointedState::default(),
                 at,
                 started,
                 foreground,
@@ -317,7 +320,14 @@ fn build(
 
     let items = flyout.Items().map_err(call("Items"))?;
     let mut revokers = Vec::new();
-    append_entries(&items, &menu.entries, ticket, &mut revokers, waiting)?;
+    append_entries(
+        &items,
+        &menu.entries,
+        ticket,
+        &mut 0,
+        &mut revokers,
+        waiting,
+    )?;
     revokers.push(
         base.Opened(move |_, _| on_opened(ticket))
             .map_err(call("add Opened"))?,
@@ -333,6 +343,7 @@ fn append_entries(
     items: &windows_collections::IVector<MenuFlyoutItemBase>,
     entries: &[MenuEntry],
     ticket: Ticket,
+    next_row: &mut u32,
     revokers: &mut Vec<EventRevoker>,
     waiting: &mut Vec<WaitingRow>,
 ) -> Result<(), String> {
@@ -342,11 +353,20 @@ fn append_entries(
                 let id = item.id;
                 let (row, click) = menu_row::item(item, move || on_click(ticket, id), waiting)?;
                 revokers.push(click);
+                watch_pointed(&row, ticket, next_row, Some(id), revokers);
                 row
             }
             MenuEntry::Submenu(submenu) => {
                 let (row, children) = menu_row::submenu(submenu, waiting)?;
-                append_entries(&children, &submenu.entries, ticket, revokers, waiting)?;
+                watch_pointed(&row, ticket, next_row, None, revokers);
+                append_entries(
+                    &children,
+                    &submenu.entries,
+                    ticket,
+                    next_row,
+                    revokers,
+                    waiting,
+                )?;
                 row
             }
             MenuEntry::Separator => menu_row::separator()?,
@@ -354,6 +374,61 @@ fn append_entries(
         items.Append(&row).map_err(call("Items.Append"))?;
     }
     Ok(())
+}
+
+/// 行に通し番号を振り、指されたことを伝えさせる。見出しの `item` は `None`。
+fn watch_pointed(
+    element: &MenuFlyoutItemBase,
+    ticket: Ticket,
+    next_row: &mut u32,
+    item: Option<ItemId>,
+    revokers: &mut Vec<EventRevoker>,
+) {
+    let row = *next_row;
+    *next_row += 1;
+    pointed::watch(element, row, revokers, move |signal, sender| {
+        on_pointed(ticket, row, item, signal, sender);
+    });
+}
+
+fn on_pointed(
+    ticket: Ticket,
+    row: u32,
+    item: Option<ItemId>,
+    signal: Signal,
+    sender: Option<&IInspectable>,
+) {
+    let applied = PARTS.with_borrow_mut(|parts| {
+        let open = parts.verdict.is_open(ticket);
+        let shown = parts.shown.as_mut().filter(|_| open)?;
+        Some((shown.pointed.apply(signal, row), shown.host))
+    });
+    let Some((changed, host)) = applied else {
+        return;
+    };
+    debug!(
+        event = "menu_pointed_signal",
+        ticket,
+        row,
+        item = ?item,
+        signal = ?signal,
+        changed,
+        "[menu::on_pointed] menu row event"
+    );
+    if !changed {
+        return;
+    }
+    let stages = || {
+        let rects = thread_popups(host).into_iter().map(|(_, rect)| ScreenRect {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+        });
+        rects.collect()
+    };
+    let told = pointed::told(signal, item, || pointed::row_rect(sender, host), stages);
+    super::report_pointed(ticket, told);
 }
 
 fn on_click(ticket: Ticket, id: ItemId) {
