@@ -17,13 +17,6 @@ use super::arrive;
 use crate::panic_report::message_from_payload;
 
 /// 読んだ絵。
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "動く絵のコマを進めるまで待ち時間と回数を本番から読まない"
-    )
-)]
 pub(super) struct Loaded {
     pub(super) size: (u32, u32),
     /// コマはファイルの順。1 枚以上。

@@ -71,10 +71,6 @@ impl ThumbnailWindow {
     }
 
     /// 絵の資源だけを替える（画素は写さない）。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "動く絵を出すまで本番から呼ばない")
-    )]
     pub(super) fn set_frame(&self, world: &mut World, frame: &BitmapSourceResource) {
         let Some(mut current) = world.get_mut::<BitmapSourceResource>(self.picture) else {
             warn!(

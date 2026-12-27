@@ -1,15 +1,20 @@
 //! 指している行に合わせて絵の窓を出し入れする系の決定論テスト（土台の代役・窓なしの World）。
 
 use std::cell::RefCell;
+use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use areka_emo_atlas::LoopCount;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::test_support::with_com_initialized;
 use areka_reactor::{FoundationState, ItemId, Outcome, PointedRow, ScreenRect, UnavailableReason};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
+use dola::time::testing::at_ms;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, WintfTaskPool};
@@ -18,7 +23,8 @@ use wintf::ecs::{
     WindowHandle, WindowPos,
 };
 
-use super::{PointKey, Step, ThumbnailDesk, step};
+use super::load::{Loaded, Report};
+use super::{PointKey, Step, ThumbnailDesk, arrive_at, follow, follow_at, step};
 use crate::menu::captions::CaptionMap;
 use crate::menu::reactor_show::{FakeFoundation, begin};
 use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest, ReadyMenu};
@@ -519,5 +525,186 @@ fn the_win32_menu_shows_no_thumbnail() {
         open_menu(&mut world, &root);
         assert_eq!(tick(&mut world), []);
         assert_eq!(arrivals(&world).len(), 0);
+    });
+}
+
+/// 行 A の絵として `delays_ms` のコマの絵が 1000 ms に届いた World と、各コマの絵と、返った次の時刻。
+struct Playing {
+    world: World,
+    fake: Fake,
+    frames: Vec<BitmapSourceResource>,
+    next: Option<dola::TimePoint>,
+    _root: TempPath,
+}
+
+fn playing(delays_ms: &[u32], loop_count: LoopCount, top: i32) -> Playing {
+    let root = put_pictures();
+    let (mut world, fake) = world();
+    open_menu(&mut world, &root);
+    fake.borrow_mut().pointed = row(A, top);
+    assert_eq!(follow_at(&mut world, at_ms(900)), None);
+    // 置いたファイルの絵の代わりに、下で作る絵を届ける。
+    drop(arrivals(&world));
+    let wic = world.resource::<WicCore>().clone();
+    let make = || BitmapSourceResource::from_pbgra(&wic, 20, 10, 80, &[0; 800]).unwrap();
+    let frames: Vec<_> = delays_ms.iter().map(|_| make()).collect();
+    let copies = frames
+        .iter()
+        .map(|f| BitmapSourceResource::new(f.source().clone()));
+    let report = Report {
+        path: Some(PathBuf::from("moving.png")),
+        warnings: Vec::new(),
+        loaded: Some(Loaded {
+            size: (20, 10),
+            frames: copies.collect(),
+            delays_ms: delays_ms.to_vec(),
+            loop_count,
+        }),
+    };
+    let desk = world.resource::<ThumbnailDesk>();
+    let generation = desk.generation.load(Ordering::Relaxed);
+    let next = arrive_at(&mut world, generation, report, at_ms(1000));
+    Playing {
+        world,
+        fake,
+        frames,
+        next,
+        _root: root,
+    }
+}
+
+impl Playing {
+    /// 出ている絵のコマの番号。窓が無ければ `None`。
+    fn frame(&mut self) -> Option<usize> {
+        let mut pictures = self.world.query::<&BitmapSourceResource>();
+        let shown = pictures.iter(&self.world).next()?.source();
+        self.frames.iter().position(|f| f.source() == shown)
+    }
+
+    /// `ms` の刻みの後に出ているコマと、次に起きる時刻。
+    fn at(&mut self, ms: i64) -> (Option<usize>, Option<dola::TimePoint>) {
+        let next = follow_at(&mut self.world, at_ms(ms));
+        (self.frame(), next)
+    }
+}
+
+fn laps(count: u32) -> LoopCount {
+    LoopCount::Finite(NonZeroU32::new(count).unwrap())
+}
+
+#[test]
+fn a_moving_picture_changes_frames_on_time_and_stops_after_its_last_lap() {
+    with_com_initialized(|| {
+        let mut p = playing(&[100, 50, 30], laps(2), 50);
+        assert_eq!((p.frame(), p.next), (Some(0), Some(at_ms(1100))));
+        for (ms, frame, next) in [
+            (1099, 0, Some(1100)),
+            (1100, 1, Some(1150)),
+            (1150, 2, Some(1180)),
+            (1180, 0, Some(1280)),
+            // 刻みが遅れた分だけ飛ぶ。
+            (1335, 2, Some(1360)),
+            (1360, 2, None),
+            (9000, 2, None),
+        ] {
+            assert_eq!(p.at(ms), (Some(frame), next.map(at_ms)), "{ms}");
+        }
+    });
+}
+
+#[test]
+fn an_endless_picture_goes_back_to_its_first_frame() {
+    with_com_initialized(|| {
+        let mut p = playing(&[100, 50], LoopCount::Infinite, 50);
+        assert_eq!(p.at(1000 + 150 * 1000), (Some(0), Some(at_ms(151_100))));
+        assert_eq!(p.at(1000 + 150 * 1000 + 100).0, Some(1));
+    });
+}
+
+#[test]
+fn the_picture_is_swapped_only_when_the_frame_changes() {
+    with_com_initialized(|| {
+        // 2 枚目の待ち時間が 0 なので、1 周ごとに次の時刻が来ても 1 枚目のまま。
+        let mut p = playing(&[100, 0], LoopCount::Infinite, 50);
+        p.world.clear_trackers();
+        assert_eq!(p.at(1100), (Some(0), Some(at_ms(1200))));
+        let mut swapped = p
+            .world
+            .query_filtered::<Entity, Changed<BitmapSourceResource>>();
+        assert_eq!(swapped.iter(&p.world).count(), 0);
+    });
+}
+
+#[test]
+fn a_window_made_again_for_the_same_picture_goes_on_from_the_elapsed_time() {
+    with_com_initialized(|| {
+        let mut p = playing(&[100, 100, 100], LoopCount::Infinite, 50);
+        let before = thumbnails(&mut p.world)[0].0;
+        // 一覧がスクロールして行が隠れている間は、起きる時刻を預けない。
+        p.fake.borrow_mut().pointed = row(A, -100);
+        assert_eq!(p.at(1100), (None, None));
+        p.fake.borrow_mut().pointed = row(A, 70);
+        assert_eq!(p.at(1250), (Some(2), Some(at_ms(1300))));
+
+        // 左右に 10 px ずつしか空いていない段では、縮めた大きさで出し直す。
+        let mut wide = row(A, 70).unwrap();
+        wide.stages = vec![rect(10, 0, 1910, 500)];
+        p.fake.borrow_mut().pointed = Some(wide);
+        assert_eq!(p.at(1450), (Some(1), Some(at_ms(1500))));
+        assert_ne!(thumbnails(&mut p.world)[0].0, before);
+    });
+}
+
+#[test]
+fn a_picture_that_comes_while_its_row_is_hidden_starts_when_it_is_first_shown() {
+    with_com_initialized(|| {
+        let mut p = playing(&[100, 100], laps(1), 600);
+        assert_eq!((p.frame(), p.next), (None, None));
+        p.fake.borrow_mut().pointed = row(A, 50);
+        assert_eq!(p.at(5000), (Some(0), Some(at_ms(5100))));
+    });
+}
+
+#[test]
+fn nothing_wakes_the_tick_after_the_moving_picture_is_gone() {
+    with_com_initialized(|| {
+        let mut p = playing(&[100, 100], LoopCount::Infinite, 50);
+        p.fake.borrow_mut().pointed = None;
+        assert_eq!(p.at(1050), (None, None));
+        assert_eq!(p.at(1100), (None, None));
+        drop(p);
+
+        let mut p = playing(&[0], laps(1), 50);
+        assert_eq!((p.frame(), p.next), (Some(0), None));
+        assert_eq!(p.at(2000), (Some(0), None));
+    });
+}
+
+#[test]
+fn a_picture_whose_delays_are_all_zero_stays_on_its_first_frame_with_a_warning() {
+    with_com_initialized(|| {
+        for (delays, warnings) in [(&[0, 0, 0][..], 1), (&[0], 0), (&[0, 10], 0)] {
+            let (mut p, events) = capture(|| playing(delays, LoopCount::Infinite, 50));
+            let logged = events_named(&events, "menu_thumbnail_no_delay");
+            assert_eq!(logged.len(), warnings, "{delays:?}");
+            if let Some(warning) = logged.first() {
+                assert_eq!(warning.level, tracing::Level::WARN);
+                assert_eq!(warning.field("path"), Some("moving.png"));
+                assert_eq!(p.at(9000), (Some(0), None));
+            }
+        }
+    });
+}
+
+#[test]
+fn a_shown_moving_picture_leaves_its_next_time_with_the_waker() {
+    use wintf::ecs::world::tick_waker::testing;
+    with_com_initialized(|| {
+        let mut p = playing(&[100, 100], LoopCount::Infinite, 50);
+        let _guard = testing::lock();
+        testing::clear();
+        follow(&mut p.world);
+        let margin = dola::TimeSpan::from_millis(100);
+        assert!(testing::due_by(dola::now() + margin));
     });
 }

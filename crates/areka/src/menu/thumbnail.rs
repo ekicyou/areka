@@ -11,11 +11,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use areka_reactor::{PointedRow, ScreenRect};
 use bevy_ecs::prelude::*;
-use dola::TimePoint;
-use tracing::{debug, field};
+use dola::{TimePoint, TimeSpan};
+use tracing::{debug, field, warn};
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{Monitor, Point, RectI, SizeI};
 
 use super::reactor_show;
+use film::Film;
 use place::{Screen, place};
 use window::ThumbnailWindow;
 
@@ -32,8 +34,19 @@ struct ThumbnailDesk {
     loading: bool,
     /// 今の行の仕事の結果。行がスクロールで隠れて窓が無い間も持つ。
     arrived: Option<load::Report>,
+    /// `arrived` が動く絵のときだけ在る。
+    play: Option<Play>,
     /// 出している窓と、置いた矩形。
     shown: Option<(ThumbnailWindow, RectI)>,
+}
+
+/// 動く絵の進み具合。
+struct Play {
+    film: Film,
+    /// 初めて窓に出した時刻。窓を作り直しても変えない。
+    started: Option<TimePoint>,
+    /// 最後に窓に出したコマ。
+    frame: usize,
 }
 
 /// 行を見分ける鍵。項目の番号はメニューごとに同じ数から始まるので、メニューの通し番号も持つ。
@@ -73,6 +86,25 @@ fn step(before: Option<PointKey>, now: Option<PointKey>, target: bool) -> Step {
 
 /// 毎刻みの系（`Input` 段・メニューの結果を読む系の後）。指している行に合わせて絵の窓を出し入れし、行が動けば窓も動かす。
 pub(super) fn follow(world: &mut World) {
+    let next = follow_at(world, dola::now());
+    wake_at(next);
+}
+
+/// 次にコマが替わる時刻を返す。
+fn follow_at(world: &mut World, at: TimePoint) -> Option<TimePoint> {
+    track(world, at);
+    advance(world, at)
+}
+
+/// 預けられるのは全体で最も早い 1 つで、届くと消えるので、刻みごとに預け直す。
+fn wake_at(next: Option<TimePoint>) {
+    if let Some(next) = next {
+        TickWaker::new().wake_at(next);
+    }
+}
+
+/// 指している行の変化に、窓と読む仕事を合わせる。
+fn track(world: &mut World, at: TimePoint) {
     let now = reactor_show::pointed_row(world);
     if world.get_resource_or_init::<ThumbnailDesk>().pointed == now {
         return;
@@ -90,16 +122,17 @@ pub(super) fn follow(world: &mut World) {
         stages = ?now.as_ref().map(|(_, row)| &row.stages),
         target = dirs.is_some(),
         ?step,
-        "[thumbnail::follow] pointed menu row changed"
+        "[thumbnail::track] pointed menu row changed"
     );
     desk.pointed = now;
     if step == Step::Keep {
-        put(world);
+        put(world, at);
         return;
     }
-    desk.pointed_at = Some(dola::now());
+    desk.pointed_at = Some(at);
     desk.generation.fetch_add(1, Ordering::Relaxed);
     desk.arrived = None;
+    desk.play = None;
     if let Some(old) = desk.shown.take() {
         hide(world, old);
     }
@@ -109,13 +142,14 @@ pub(super) fn follow(world: &mut World) {
 }
 
 /// 読み終えた絵を、今の行の横に置く。もう出ていれば動かす。置く所が無い間は窓を消し、絵は残す。
-fn put(world: &mut World) {
+fn put(world: &mut World, at: TimePoint) {
     world.resource_scope(|world, mut desk: Mut<ThumbnailDesk>| {
         let ThumbnailDesk {
             pointed: Some((_, pointed)),
             pointed_at,
             arrived: Some(report),
             shown,
+            play,
             ..
         } = &mut *desk
         else {
@@ -149,8 +183,8 @@ fn put(world: &mut World) {
         let Some(rect) = rect else {
             return;
         };
-        let first = &loaded.frames[0];
-        let window = ThumbnailWindow::spawn(world, position_of(rect), size_of(rect), first);
+        let frame = &loaded.frames[play.as_ref().map_or(0, |play| play.frame)];
+        let window = ThumbnailWindow::spawn(world, position_of(rect), size_of(rect), frame);
         debug!(
             event = "menu_thumbnail_shown",
             item = pointed.id.0,
@@ -160,12 +194,41 @@ fn put(world: &mut World) {
             frames = loaded.frames.len(),
             ?rect,
             since_pointed = ?pointed_at
-                .and_then(|at| dola::now().span_since(at))
+                .and_then(|pointed_at| at.span_since(pointed_at))
                 .map(|span| span.to_std()),
             "[thumbnail::put] thumbnail window spawned"
         );
         *shown = Some((window, rect));
     });
+}
+
+/// 出ている動く絵のコマを `at` に合わせ、次に替わる時刻を返す。出ていないか止まっていれば `None`。
+fn advance(world: &mut World, at: TimePoint) -> Option<TimePoint> {
+    world.resource::<ThumbnailDesk>().play.as_ref()?;
+    world.resource_scope(|world, mut desk: Mut<ThumbnailDesk>| {
+        let ThumbnailDesk {
+            arrived:
+                Some(load::Report {
+                    loaded: Some(loaded),
+                    ..
+                }),
+            shown: Some((window, _)),
+            play: Some(play),
+            ..
+        } = &mut *desk
+        else {
+            return None;
+        };
+        let started = *play.started.get_or_insert(at);
+        let elapsed = at.span_since(started).unwrap_or(TimeSpan::ZERO);
+        let (frame, next) = play.film.frame_at(elapsed.to_std());
+        if frame != play.frame {
+            window.set_frame(world, &loaded.frames[frame]);
+            play.frame = frame;
+        }
+        // 型に収まらないほど先の時刻は来ない。
+        started.checked_add(TimeSpan::try_from(next?).ok()?)
+    })
 }
 
 fn hide(world: &mut World, (window, rect): (ThumbnailWindow, RectI)) {
@@ -216,9 +279,20 @@ fn start_if_idle(world: &mut World, dirs: Vec<PathBuf>) {
 
 /// 読む仕事の結果を受け取る。前の行の物なら捨て、今の行の仕事を始める。
 fn arrive(world: &mut World, generation: u64, report: load::Report) {
+    let next = arrive_at(world, generation, report, dola::now());
+    wake_at(next);
+}
+
+/// 次にコマが替わる時刻を返す。
+fn arrive_at(
+    world: &mut World,
+    generation: u64,
+    report: load::Report,
+    at: TimePoint,
+) -> Option<TimePoint> {
     world.get_resource_or_init::<ThumbnailDesk>().loading = false;
     // 同じ刻みの系より先に届いても、今の行と今の矩形で決める。
-    follow(world);
+    follow_at(world, at);
     if !report.warnings.is_empty() {
         debug!(
             event = "menu_thumbnail_load_warnings",
@@ -229,9 +303,10 @@ fn arrive(world: &mut World, generation: u64, report: load::Report) {
     }
     let mut desk = world.resource_mut::<ThumbnailDesk>();
     if generation == desk.generation.load(Ordering::Relaxed) {
+        desk.play = play_of(&report);
         desk.arrived = Some(report);
-        put(world);
-        return;
+        put(world, at);
+        return advance(world, at);
     }
     debug!(
         event = "menu_thumbnail_dropped",
@@ -247,6 +322,29 @@ fn arrive(world: &mut World, generation: u64, report: load::Report) {
     if let Some(dirs) = now.and_then(|item| reactor_show::thumbnail_dirs(world, item)) {
         start_if_idle(world, dirs);
     }
+    None
+}
+
+/// 動く絵なら、1 枚目から始める進み具合を返す。待ち時間の合計が 0 なら、警告を残して止まった絵として扱う。
+fn play_of(report: &load::Report) -> Option<Play> {
+    let loaded = report.loaded.as_ref()?;
+    let film = Film::new(&loaded.delays_ms, loaded.loop_count);
+    if film.is_none() && loaded.frames.len() > 1 {
+        warn!(
+            event = "menu_thumbnail_no_delay",
+            path = report
+                .path
+                .as_ref()
+                .map(|path| field::display(path.display())),
+            frames = loaded.frames.len(),
+            "[thumbnail::play_of] every frame delay is 0, showing only the first frame"
+        );
+    }
+    Some(Play {
+        film: film?,
+        started: None,
+        frame: 0,
+    })
 }
 
 #[cfg(test)]

@@ -5,20 +5,12 @@ use std::time::Duration;
 use areka_emo_atlas::LoopCount;
 
 /// 動く絵 1 つのコマの進め方。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "動く絵のコマを進めるまで本番から呼ばない")
-)]
 pub(super) struct Film {
     /// 各コマの終わりの時刻（1 周の始まりからのミリ秒の積み上げ）。最後の値が 1 周の合計。
     ends: Vec<u64>,
     loop_count: LoopCount,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "動く絵のコマを進めるまで本番から呼ばない")
-)]
 impl Film {
     /// コマが 1 枚か、待ち時間の合計が 0 なら `None`。
     pub(super) fn new(delays_ms: &[u32], loop_count: LoopCount) -> Option<Film> {
