@@ -120,7 +120,7 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
 
 /// 畳み込み 1 回で、見出しの番号ごとに本体の行を写す数の合計の上限（面と箱で 1 つずつ）。
 /// 読む側の上限は番号の数だけを抑えるので、本体の行数との積をここで抑える。仮の値で、測り直しの候補。
-pub(crate) const MAX_COPIED_LINES: usize = 1 << 20;
+pub const MAX_COPIED_LINES: usize = 1 << 20;
 
 /// 畳み込み 1 回で写した行の数と、上限を越えたことを記録済みか（[`may_copy`]・面と箱で 1 つずつ）。
 #[derive(Default)]
@@ -177,9 +177,12 @@ pub(crate) fn may_copy(
     false
 }
 
-/// 記述子の本体の行の数（数え方は面の [`crate::budget::surface_rows`] と同じ [`crate::budget::rows`]）。番号ごとに
-/// 写すのは pattern の列も全部なので、pattern の行も数える。
-fn body_lines(elements: &[Element], collisions: &[Collision], animations: &[Animation]) -> usize {
+/// 記述子の本体の、番号 1 つへ写す行の数。pattern の列も全部写すので、pattern の行も数える。
+pub fn body_lines(
+    elements: &[Element],
+    collisions: &[Collision],
+    animations: &[Animation],
+) -> usize {
     crate::budget::rows(elements.len().saturating_add(collisions.len()), animations)
 }
 
@@ -458,6 +461,11 @@ fn fold_alias(world: &mut World, alias: &SurfaceAlias, records: Records) {
             "未知の別名の持ち主: スキップ"
         );
     }
+}
+
+/// 見出しの記述子が指す番号を、除外を引いて記述順に返す（重なりは残す・記録は出さない）。
+pub fn expand_targets(targets: &[AppendTarget]) -> Vec<u32> {
+    expand_targets_with(targets, Records::Quiet)
 }
 
 /// ターゲット記述子を記述順に展開し、除外指定（`!N`／`!a-b`）を減算した id 列を返す。

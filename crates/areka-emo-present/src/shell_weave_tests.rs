@@ -50,10 +50,10 @@ impl ShellLocator for FolderLocator {
 }
 
 /// ゴースト `g` のシェル `me` を合成シェルとする根。
-struct Roots(TempPath);
+pub(super) struct Roots(TempPath);
 
 impl Roots {
-    fn new(shells: &[(&str, &str)]) -> Self {
+    pub(super) fn new(shells: &[(&str, &str)]) -> Self {
         let roots = Self(TempPath::under_target("shell-weave"));
         std::fs::create_dir_all(roots.dir("g/shell/me")).unwrap();
         for (place, surfaces) in shells {
@@ -69,11 +69,11 @@ impl Roots {
         roots
     }
 
-    fn dir(&self, place: &str) -> PathBuf {
+    pub(super) fn dir(&self, place: &str) -> PathBuf {
         self.0.path().join(place)
     }
 
-    fn trace(&self, own: &str) -> Traced {
+    pub(super) fn trace(&self, own: &str) -> Traced {
         let source = ShellSource {
             dir: &self.dir("g/shell/me"),
             ghost_dir: &self.dir("g"),
@@ -84,13 +84,13 @@ impl Roots {
 }
 
 /// 番号 `ids` の、絵を 1 枚ずつ持つブレス。
-fn faces(ids: &[u32]) -> String {
+pub(super) fn faces(ids: &[u32]) -> String {
     ids.iter()
         .map(|id| format!("surface{id}\n{{\nelement0,overlay,p{id}.png,0,0\n}}\n"))
         .collect()
 }
 
-fn sakura(rows: &str) -> String {
+pub(super) fn sakura(rows: &str) -> String {
     format!("sakura.surface.alias\n{{\n{rows}\n}}\n")
 }
 

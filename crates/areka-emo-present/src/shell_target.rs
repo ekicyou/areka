@@ -758,7 +758,7 @@ pub(crate) fn list_file_names(
 ///
 /// パスの綴りは採ったファイル名そのままで、面の表の層 0 の [`ElementPath`] と完全一致する。
 /// `AtlasTable::resolve` は文字列の完全一致で引くので、ここがずれると絵は記録も無く描かれない。
-fn base_image_surface(id: u32, file: &str) -> Surface {
+pub(crate) fn base_image_surface(id: u32, file: &str) -> Surface {
     Surface {
         targets: vec![AppendTarget::Single(id)],
         elements: vec![Element {
