@@ -1,7 +1,7 @@
 # Implementation Plan
 
 > 実装を始める前に `/kiro-validate-design mcp-shiori-query` を行い、今のコードとのずれを直す（文書だけのウェーブの約束）。
-> `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives` とは同時に実装しない。
+> `check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives`・`click-wait-tag`・`shiori-error-level-keep-value` とは同時に実装しない。
 > 実装・テスト・測りは Windows で行う。この計画を書いた環境では、どれも動かしていない。
 > 本番の呼び手が後のタスクで入る手には、それまで警告を抑える印を付け、呼び手を入れるタスクで外す（3.3 の分は 4.1、5.3 の分は 5.4 で外す）。テストが先に使う手は `#[cfg_attr(not(test), expect(dead_code))]`、どこからも使わない手は `#[expect(dead_code)]` とする。
 > `raise_event` を固定しているテスト（設計の一覧）は書き換えない。書き換えが要ると分かったら、直す前に開発者へ報告する。
@@ -40,7 +40,7 @@
   - _Requirements: 2.1, 2.2, 2.4, 2.5, 7.2_
 - [ ] 2.3 状態と見出しを返す GET を足す
   - 今の GET と、送って読むまでを分け合う。エラーかどうかは今の判定の結果だけから取り、条件を 2 か所に書かない
-  - 完了の形: `areka-shiori-client` のテストで、200・204・404・503・400・500・200＋`ErrorLevel` の状態が番号のまま残り、判定が今の GET と一致する。今の GET のテストはそのまま通る
+  - 完了の形: `areka-shiori-client` のテストで、200・204・404・503・400・500・200＋`ErrorLevel`（値の在る物と無い物）の状態が番号のまま残り、判定が今の GET と一致する。今の GET のテストはそのまま通る
   - _Dispatch: standard — 送受の共通の部分を切り出し、結果を分ける関数を作る_
   - _Requirements: 4.3, 4.4, 4.8_
 
@@ -56,7 +56,7 @@
   - 送る直前に、名前が空でないことと、名前・Reference・組に行を切る字が無いことを見る。破れていれば記録を残して送らない
   - 同じ変更で、エラー応答の写しを `actor.rs` から移し、行数を今より減らす
   - `shiori-capability-notify` が実装済みなら、イベントの全種類を並べるテストのコンパイルが止まる。設計の「ほかの spec との順」のとおり、要求の行と突き合わせを同じ変更で直す
-  - 完了の形: `areka-kanade` のテストで、壊れた組が SHIORI に届かず、記録が 1 件出る。`actor.rs` は 988 行より少なく、エラー応答の今のテストはそのまま通る
+  - 完了の形: `areka-kanade` のテストで、壊れた組が SHIORI に届かず、記録が 1 件出る。`actor.rs` は 978 行より少なく、エラー応答の今のテストはそのまま通る
   - _Dispatch: standard — 種類の追加が 3 つのファイルの分岐に及び、関数の移動もある_
   - _Requirements: 1.4, 2.1, 2.3, 3.4_
 - [ ] 3.3 SHIORI の回り役が、応答の事実を置き場へ書く
@@ -116,7 +116,8 @@
   - ツールの種類を足すと areka の振り分けのコンパイルが止まるので、登録・指示文・検査・依頼・答えへの写しを同じ変更で入れる
   - 断る順と文は設計の表のとおりにする。イベント名と Reference の誤りは `raise_event` と同じ文を分け合う。`raise_event` の台本の行の区切りも 5.3 の定数に差し替える。`raise_event` の出る字は変えない
   - 送らない時に記録する名前の振り分けから「残り全部」の腕をなくし、次のツールの書き忘れをコンパイルで知れるようにする
-  - 本数と指示文を固定している今のテストを、14 本と 6 文に直す
+  - 本数と指示文を固定している今のテストを、14 本と 6 文に直す。help の全文の控え（`help_snapshot_tests.rs`）の 2 か所にも行を足す
+  - `doc/impact-tiers.md` の道具の段の表に `query_shiori`（台本による）、出どころの呼び名の表に `mcp:query_shiori` を足す。道具の表は `areka-mcp` のテストが登録と比べるので、登録と同じ変更で入れる
   - 完了の形: `areka-mcp` と `areka` のテストで、14 本目に `query_shiori` が並び、先頭の 13 本の定義と並びは変わらない。偽の kanade への問い合わせに、状態とデータの行が返る
   - _Depends: 4.1, 5.1, 5.3_
   - _Dispatch: standard — 2 つのクレートをまたぐ配線で、形は設計に在る_
@@ -133,7 +134,8 @@
 - [ ] 6. 文書を合わせる
 - [ ] 6.1 (P) ツールの説明書に `query_shiori` を足す
   - 引数・断る条件・答えの文・例・`raise_event` との使い分け・時間切れの後の注意を書く。本数と並びの記述を実物に合わせる
-  - ツールを足す手順の表に、送らない時に記録する名前の振り分けの行を足す
+  - ツールを足す手順の表に、送らない時に記録する名前の振り分けの行と、`help_snapshot_tests.rs`・`doc/impact-tiers.md` の行を足す
+  - `\![parallel]` で始まる台本が返ったときは、今のトークを中断せずに再生すると書く
   - ゴーストの作者に向けて、SHIORI ごとの読み方と返し方の表を書く。「動かして確かめた」「文書で読んだだけ」「不明」を分け、実機の結果の欄は 7.1 で埋める
   - 完了の形: `doc/ssp-mcp/areka-tools.md` に節と表が在り、独自のツールの数が 4 本で揃っている
   - _Boundary: Documents（areka-tools.md）_
