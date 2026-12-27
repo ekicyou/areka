@@ -119,7 +119,7 @@ mod styled;
 #[path = "layout_scan.rs"]
 mod scan;
 
-use line_ops::{resolve_cursor_component, segment_advance_sum};
+use line_ops::{UnitExtent, resolve_cursor_component, segment_advance_sum, unit_extent};
 use styled::{LineHeights, fill_line_ink, glyph_style_advance, line_pitch_of};
 
 /// グリフ送りの注入点（metrics 依存の唯一の口）。
@@ -624,6 +624,9 @@ mod segmented_tests;
 #[cfg(test)]
 #[path = "layout_test_support.rs"]
 pub(crate) mod test_support;
+#[cfg(test)]
+#[path = "layout_typeset_hang_tests.rs"]
+mod typeset_hang_tests;
 #[cfg(test)]
 #[path = "layout_typeset_tests.rs"]
 mod typeset_tests;

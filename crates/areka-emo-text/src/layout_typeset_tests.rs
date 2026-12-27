@@ -1,4 +1,5 @@
-//! 計画に従って行を分ける配置（`WrapPlan::Typeset`）の檻。ぶら下げの無い台詞だけを扱う。
+//! 計画に従って行を分ける配置（`WrapPlan::Typeset`）の檻。ぶら下げの無い台詞だけを扱う
+//! （ぶら下げは `layout_typeset_hang_tests.rs`。並べて比べる道具は共に使う）。
 //!
 //! 共通の前提: `FixedMetrics`・大きさ 10（全角の送り幅 10・半角 5）。幅は全角を 1 と数える。
 
@@ -13,14 +14,17 @@ use crate::typeset_plan::{TypesetRule, typeset_plan};
 use crate::wrap::{HangingPunctuation, LineBreakRule, Typesetting, WrapMode};
 use crate::writing::WritingMode;
 
-const MODES: [WritingMode; 3] = [
+pub(super) const MODES: [WritingMode; 3] = [
     WritingMode::HorizontalTb,
     WritingMode::VerticalRl,
     WritingMode::VerticalLr,
 ];
 
-const CHAR: WrapMode = WrapMode::CharByChar;
-const PHRASE: WrapMode = WrapMode::BudouxWordWrap;
+pub(super) const CHAR: WrapMode = WrapMode::CharByChar;
+pub(super) const PHRASE: WrapMode = WrapMode::BudouxWordWrap;
+
+/// ぶら下げの対象の句読点の全部。
+pub(super) const MARKS: &str = "、。，．,.､｡\u{60C}\u{6D4}\u{FE50}\u{FE51}\u{FE52}";
 
 fn rule(wrap: WrapMode, line_break: LineBreakRule) -> TypesetRule {
     TypesetRule {
@@ -33,7 +37,7 @@ fn rule(wrap: WrapMode, line_break: LineBreakRule) -> TypesetRule {
 }
 
 /// 行内の開始 0・折り返し基準 `soft`・絶対上限 `hard` の領域。
-fn region(mode: WritingMode, soft: i32, hard: i32) -> TextRegion {
+pub(super) fn region(mode: WritingMode, soft: i32, hard: i32) -> TextRegion {
     let origin = (Some(0), Some(0));
     let model = match mode {
         WritingMode::HorizontalTb => model_full(
@@ -57,7 +61,7 @@ fn region(mode: WritingMode, soft: i32, hard: i32) -> TextRegion {
 }
 
 /// 1 字ずつの字の列（`\n` は改行）。
-fn talk(s: &str) -> Vec<TextItem> {
+pub(super) fn talk(s: &str) -> Vec<TextItem> {
     s.chars()
         .map(|c| match c {
             '\n' => newline(),
@@ -66,7 +70,7 @@ fn talk(s: &str) -> Vec<TextItem> {
         .collect()
 }
 
-fn layout(
+pub(super) fn layout(
     items: &[TextItem],
     visible: usize,
     region: &TextRegion,
@@ -85,7 +89,7 @@ fn layout(
     )
 }
 
-fn texts(lines: &[PositionedLine]) -> Vec<String> {
+pub(super) fn texts(lines: &[PositionedLine]) -> Vec<String> {
     lines
         .iter()
         .map(|l| l.glyphs.iter().map(|g| &*g.text).collect())
@@ -93,39 +97,55 @@ fn texts(lines: &[PositionedLine]) -> Vec<String> {
 }
 
 /// 幅 `width`（全角の字数）で並べた行が、3 つの書字方向で `expected` になることを確かめる。
-/// 基準と絶対上限のどちらが近い方でも同じになることと、見える数で前の字が動かないことも見る。
+/// 基準と絶対上限のどちらが近い方でも同じになることも見る。
 fn assert_lines(s: &str, width: f32, rule: TypesetRule, expected: &[&str]) {
+    for bounds in [(width, 20.0), (20.0, width)] {
+        assert_lines_at(s, bounds, rule, expected);
+    }
+}
+
+/// 折り返し基準と絶対上限（全角の字数）を `bounds` で渡す形。見える数で前の字が動かないことと、
+/// 行頭のほかの字が絶対上限を超えないことも見る。
+pub(super) fn assert_lines_at(s: &str, bounds: (f32, f32), rule: TypesetRule, expected: &[&str]) {
     let items = talk(s);
     let count = s.chars().filter(|&c| c != '\n').count();
-    let limit = (width * 10.0) as i32;
+    let (soft, hard) = ((bounds.0 * 10.0) as i32, (bounds.1 * 10.0) as i32);
     for mode in MODES {
-        for (soft, hard) in [(limit, 200), (200, limit)] {
-            let region = region(mode, soft, hard);
-            let at = |visible| layout(&items, visible, &region, mode, 10.0, rule);
-            let whole = at(count);
+        let region = region(mode, soft, hard);
+        let at = |visible| layout(&items, visible, &region, mode, 10.0, rule);
+        let whole = at(count);
+        assert_eq!(
+            texts(&whole),
+            expected,
+            "{s:?} 幅 {bounds:?} {mode:?} {rule:?}"
+        );
+        assert_within(&whole, hard, s);
+        let places = |lines: &[PositionedLine]| -> Vec<(usize, String, f32)> {
+            lines
+                .iter()
+                .enumerate()
+                .flat_map(|(n, l)| l.glyphs.iter().map(move |g| (n, g)))
+                .map(|(n, g)| (n, g.text.to_string(), g.inline_pos))
+                .collect()
+        };
+        let all = places(&whole);
+        assert_eq!(all.len(), count, "{s:?} 表示しない空白も 1 字と数える");
+        for visible in 0..count {
             assert_eq!(
-                texts(&whole),
-                expected,
-                "{s:?} 幅 {width} {mode:?} {rule:?}"
+                places(&at(visible)),
+                all[..visible],
+                "{s:?} 見える数 {visible}"
             );
-            let places = |lines: &[PositionedLine]| -> Vec<(usize, String, f32)> {
-                lines
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(n, l)| l.glyphs.iter().map(move |g| (n, g)))
-                    .map(|(n, g)| (n, g.text.to_string(), g.inline_pos))
-                    .collect()
-            };
-            let all = places(&whole);
-            assert_eq!(all.len(), count, "{s:?} 表示しない空白も 1 字と数える");
-            for visible in 0..count {
-                assert_eq!(
-                    places(&at(visible)),
-                    all[..visible],
-                    "{s:?} 見える数 {visible}"
-                );
-            }
         }
+    }
+}
+
+/// 表示する字の遠端が、行頭の字を除いて絶対上限を超えないことを確かめる。
+fn assert_within(lines: &[PositionedLine], hard: i32, s: &str) {
+    let after_head = lines.iter().flat_map(|l| l.glyphs.iter().skip(1));
+    for g in after_head.filter(|g| !g.text.is_empty()) {
+        let end = g.inline_pos + g.advance;
+        assert!(end <= hard as f32, "{s:?} 絶対上限 {hard} を超えた: {end}");
     }
 }
 
@@ -407,10 +427,12 @@ impl Rng {
 }
 
 /// 素朴な計算: 1 字ずつ足し、超えたら行の中の最も後ろの切れ目まで戻って分ける（行ごとの字の位置）。
-/// 半角の空白は行を分けず、超えた分を空文字の字として行末に残す。
+/// 半角の空白は行を分けず、超えた分を空文字の字として行末に残す。`hard` を渡すと、切れ目の手前の
+/// 句読点 1 字だけは `hard` まで許す。
 fn go_back_to_the_last_break(
     run: &str,
     limit: f32,
+    hard: Option<f32>,
     font: f32,
     line_break: LineBreakRule,
 ) -> Vec<(String, Vec<f32>)> {
@@ -427,17 +449,27 @@ fn go_back_to_the_last_break(
             .fold(0.0, |pos, g| pos + FixedMetrics.advance(g, font))
     };
     let drops = |at: usize| line_break != LineBreakRule::Anywhere && glyphs[at] == " ";
+    let overflows = |from: usize, at: usize| {
+        let hangs = |hard: f32| {
+            let next = (at + 1..glyphs.len()).find(|&k| !drops(k));
+            MARKS.contains(&glyphs[at])
+                && next.is_none_or(is_break)
+                && far_end(from, at) <= limit
+                && far_end(from, at + 1) <= hard
+        };
+        far_end(from, at + 1) > limit && !hard.is_some_and(hangs)
+    };
     // 1 行に入らない英数字の並びの手前では分けない。
     let is_long_run = |at: usize| {
         let next = (at + 1..=glyphs.len()).find(|&e| is_break(e)).unwrap();
         let end = (at + 1..=next).rfind(|&e| !drops(e - 1)).unwrap_or(at);
-        far_end(at, end) > limit && traits[at..end].iter().any(|t| t.in_run())
+        end > at && overflows(at, end - 1) && traits[at..end].iter().any(|t| t.in_run())
     };
     let mut lines = Vec::new();
     let mut from = 0;
     let mut at = 0;
     while at < glyphs.len() {
-        if at > from && !drops(at) && far_end(from, at + 1) > limit {
+        if at > from && !drops(at) && overflows(from, at) {
             let split = (from + 1..=at)
                 .rev()
                 .find(|&k| is_break(k))
@@ -463,8 +495,11 @@ fn go_back_to_the_last_break(
         .collect()
 }
 
-#[test]
-fn random_talks_match_going_back_to_the_last_break() {
+/// 折り返し基準と絶対上限を、行の幅から決める形。
+type Bounds = fn(i32) -> (i32, i32);
+
+/// 乱数の台詞を素朴な計算と比べ、ぶら下げで行が変わった台詞の数を返す。
+pub(super) fn compare_random_talks(hanging: HangingPunctuation, bounds: &[Bounds]) -> usize {
     const RULES: [LineBreakRule; 4] = [
         LineBreakRule::Anywhere,
         LineBreakRule::Loose,
@@ -477,6 +512,7 @@ fn random_talks_match_going_back_to_the_last_break() {
             .collect();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut wrapped = 0;
+    let mut hung = 0;
     for _ in 0..20_000 {
         let len = 1 + rng.below(20);
         let s: String = (0..len)
@@ -489,37 +525,65 @@ fn random_talks_match_going_back_to_the_last_break() {
             0 => (10.0, 5 + 5 * rng.below(16) as i32),
             _ => (0.1, 1),
         };
-        let (soft, hard) = [(limit, 200), (200, limit), (limit, limit)][rng.below(3)];
+        let (soft, hard) = bounds[rng.below(bounds.len())](limit);
         let items = talk(&s);
-        let actual: Vec<_> = layout(
+        let lines = layout(
             &items,
             len,
             &region(mode, soft, hard),
             mode,
             font,
-            rule(CHAR, line_break),
-        )
-        .iter()
-        .map(|l| {
-            let text: String = l.glyphs.iter().map(|g| &*g.text).collect();
-            (text, inline_positions(l))
-        })
-        .collect();
-        let expected: Vec<_> = s
-            .split('\n')
-            .flat_map(|run| go_back_to_the_last_break(run, limit as f32, font, line_break))
+            TypesetRule {
+                wrap: CHAR,
+                typesetting: Typesetting {
+                    line_break,
+                    hanging,
+                },
+            },
+        );
+        assert_within(&lines, hard, &s);
+        let actual: Vec<_> = texts(&lines)
+            .into_iter()
+            .zip(lines.iter().map(inline_positions))
             .collect();
+        let naive = |hard: Option<f32>| -> Vec<_> {
+            s.split('\n')
+                .flat_map(|run| {
+                    go_back_to_the_last_break(run, limit as f32, hard, font, line_break)
+                })
+                .collect()
+        };
+        let expected = naive((hanging == HangingPunctuation::AllowEnd).then_some(hard as f32));
         assert_eq!(
             actual, expected,
             "{s:?} {mode:?} {line_break:?} 大きさ {font} 基準 {soft} 上限 {hard}"
         );
         wrapped += usize::from(expected.len() > s.split('\n').count());
+        hung += usize::from(expected != naive(None));
     }
     assert!(wrapped > 5_000, "折り返した台詞が少ない: {wrapped}");
+    hung
 }
 
 #[test]
+fn random_talks_match_going_back_to_the_last_break() {
+    let hung = compare_random_talks(HangingPunctuation::None, &PLAIN_BOUNDS);
+    assert_eq!(hung, 0);
+}
+
+const PLAIN_BOUNDS: [Bounds; 3] = [
+    |limit| (limit, 200),
+    |limit| (200, limit),
+    |limit| (limit, limit),
+];
+
+#[test]
 fn anywhere_matches_the_plain_plans_with_spaces() {
+    compare_with_plain_plans(HangingPunctuation::None, &PLAIN_BOUNDS);
+}
+
+/// `anywhere` の配置が、1 字ずつの折り返しと文節の折り返しに一致することを乱数の台詞で確かめる。
+pub(super) fn compare_with_plain_plans(hanging: HangingPunctuation, bounds: &[Bounds]) {
     let alphabet: Vec<char> = "あい今日は天気です、。 　ab1  \n".chars().collect();
     let mut rng = Rng(0x2545_F491_4F6C_DD1D);
     for _ in 0..1_000 {
@@ -529,7 +593,7 @@ fn anywhere_matches_the_plain_plans_with_spaces() {
             .collect();
         let items = talk(&s);
         let limit = 10 + 5 * rng.below(12) as i32;
-        let (soft, hard) = [(limit, 200), (200, limit), (limit, limit)][rng.below(3)];
+        let (soft, hard) = bounds[rng.below(bounds.len())](limit);
         let segments = segment_plan(&items);
         for mode in MODES {
             let region = region(mode, soft, hard);
@@ -544,7 +608,13 @@ fn anywhere_matches_the_plain_plans_with_spaces() {
                         &region,
                         mode,
                         10.0,
-                        rule(wrap, LineBreakRule::Anywhere)
+                        TypesetRule {
+                            wrap,
+                            typesetting: Typesetting {
+                                line_break: LineBreakRule::Anywhere,
+                                hanging,
+                            },
+                        }
                     ),
                     LayoutEngine::layout(&items, len, &region, mode, 10.0, &FixedMetrics, plain),
                     "{s:?} {mode:?} {wrap:?} 基準 {soft} 上限 {hard}"

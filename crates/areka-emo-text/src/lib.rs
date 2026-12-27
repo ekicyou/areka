@@ -84,7 +84,6 @@ pub mod sink;
 pub mod state;
 pub mod surface;
 mod talk_owner;
-#[cfg_attr(not(test), expect(dead_code, reason = "ぶら下げの扱いがまだ無い"))]
 pub mod typeset_plan;
 mod underline;
 pub mod viewbox;
@@ -435,6 +434,10 @@ mod tests {
             include_str!("layout_test_support.rs"),
         ),
         (
+            "layout_typeset_hang_tests.rs",
+            include_str!("layout_typeset_hang_tests.rs"),
+        ),
+        (
             "layout_typeset_tests.rs",
             include_str!("layout_typeset_tests.rs"),
         ),
@@ -673,7 +676,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 133, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 134, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",
