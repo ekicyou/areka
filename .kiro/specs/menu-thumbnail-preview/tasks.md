@@ -46,7 +46,7 @@
   - _Dispatch: standard — WinUI3 のイベントの登録と座標の換算を書く_
   - _Requirements: 1.1, 1.2, 1.4, 1.5, 1.6, 7.4, 8.1_
 
-- [ ] 1.5 サムネイルの窓を作る・コマを替える・消す処理を作る
+- [x] 1.5 サムネイルの窓を作る・コマを替える・消す処理を作る
   - 設計の「ThumbnailWindow」のとおり、窓と絵を持つ子の実体を、物理 px の位置と大きさで作る
   - コマの差し替えは、画素を写さずに子の絵の資源だけを替える。消すときは窓の実体ごと消す
   - 完了の姿: 窓なしの World で、設計に並べた部品が全部付き、パスから読む部品が付かず、差し替えで絵が替わり、消すと実体が 0 になる試験が緑になる
@@ -203,3 +203,6 @@
 - 1.1: `BitmapSourceResource::from_pbgra` は `Err` を返すだけで記録しない。呼び手（2.7 の読む仕事）が `Report` の警告に入れる。
 - 1.3: `PendingOutcome::pointed()` はメニューが閉じた後も最後の値を返す（`opened()` と同じ）。閉じたことは `OpenMenu` の有無か結果で見る。未使用の抑えは `expect(dead_code)` で、使い始めると警告になるので、使うタスクが外す。
 - 1.4: 行の大きさは `ActualWidth`・`ActualHeight` で読む（`ActualSize` は依存を足さないと使えない。`design.md` を直した）。イベントの登録は `pointed::watch` の 1 か所に在り、鳴ったイベントは `debug!` の `menu_pointed_signal`（`ticket`・`row`・`item`・`signal`・`changed`）に残る。実機で変えるときはここだけを直す。
+- 1.5: 拡大率が二重に掛からないのは、窓に `BoxStyle` も `LayoutRoot` も付けないからである（`TaffyStyle` が付くと `Arrangement.scale` に拡大率が入る）。
+- `cargo test -p areka` は、`alloc_talk_*` の 3 組を必ず外す（`-- --skip alloc_talk_tests:: --skip alloc_talk_shiori_tests:: --skip alloc_talk_ways_tests::`）。3 組は 1 プロセスに 1 本ずつしか走らず、待つ側がテストのスレッドを塞ぐ。
+- full suite: left to /kiro-complete

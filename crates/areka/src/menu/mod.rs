@@ -44,6 +44,7 @@ pub(crate) mod runtime_guide;
 pub(crate) mod settings_frame;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
+mod thumbnail;
 pub(crate) mod tray_open;
 pub(crate) mod trigger;
 pub(crate) mod update_frame;
