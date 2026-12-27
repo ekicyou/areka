@@ -610,6 +610,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 **2026-12-24 の追加（`key-press-event`）**: `key-press-event` の行を 1 行足した。この spec がゴーストの窓でキーが押されたときに `OnKeyPress` を送るので、台帳 `ledger/shiori.toml` の 1 項目（`OnKeyPress`）の宛先をこの spec にした（それまで宛先が空だった）。状態は、実装が終わるまで未対応のままにする。この 1 項目は `linkage.md` の束「キーとゲームパッド」に属するので、段階 A の表の「キーとゲームパッド」の行にこの spec（1 件）を足した。束の構成は **6 件**（`linkage.md` の `members` を数えた）で、1 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。段階は順位表の写し、ウェーブはロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-24** のままにした。
 
+**2026-12-27 の追加（`balloon-break-position`）**: `balloon-break-position` の行を 1 行足した。この spec が `OnBalloonBreak` の Reference2 に中断位置を入れるので、台帳 `ledger/shiori.toml` の 1 項目（`OnBalloonBreak`）の宛先を `areka-P0-balloon-lifecycle-events` からこの spec へ移した。状態は、実装が終わるまで縮退のままにする。このため `areka-P0-balloon-lifecycle-events` の行の `owner_count` は 4 から 3 へ変わった（台帳 4 本の宛先の欄をこの名前で引いて数え直した値）。この 1 項目は `linkage.md` の束「会話」に属するので、段階 A の表と節の「会話」の行にこの spec（1 件）を足した。「会話」の束の構成は **46 件**（`linkage.md` の `members` を数えた）で、1 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・`bundle = "会話"`・`owner_count = 1`・`wave = "C52-⑥"` で、段階は「会話」が順位表で置かれている段階の写し、ウェーブは基準になるロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-27** にした。
+
 **候補 spec 名の案が既存の説明書と同じ綴りになっている行は 3 行あり、そのうち裁定が要るものは
 2 行である。** 数え方: 5 つの段階の表のうち案を置いた行（行数と、そこから新しい名前の数が
 どう決まるかは「読み方」にある。ここには写さない）の綴りを、いまの spec の置き場の直下に
@@ -644,8 +646,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 89
-snapshot_on = "2026-12-24"
+count = 90
+snapshot_on = "2026-12-27"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -839,7 +841,7 @@ wave = "W15"
 name = "areka-P0-balloon-lifecycle-events"
 stage = "A"
 bundle = "会話"
-owner_count = 4
+owner_count = 3
 wave = "C4-⑩"
 
 [[spec]]
@@ -1310,6 +1312,13 @@ stage = "A"
 bundle = "キーとゲームパッド"
 owner_count = 1
 wave = "C46-④"
+
+[[spec]]
+name = "balloon-break-position"
+stage = "A"
+bundle = "会話"
+owner_count = 1
+wave = "C52-⑥"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1322,7 +1331,7 @@ spec 台帳で、この表はそれを写した写真である。
 
 | 順位 | 束 | 候補 spec 名の案 | 依存する既存 spec | 波の案 |
 | ---: | --- | --- | --- | --- |
-| 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・4 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件） | 第 1 波（先頭ウェーブ） |
+| 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・3 件）／`balloon-break-position`（C52-⑥・1 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件） | 第 1 波（先頭ウェーブ） |
 | 2 | 窓の配置と重なり | `areka-P0-window-placement-canon` | `currentghost-property-tree`（W15・2 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（完了・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・6 件）／`stay-on-top-directives`（v0.1.0・3 件）／`shell-scale-linkage`（v0.1.0・7 件）／`mcp-scope-rect-property`（v0.1.0・2 件）／`defaultx-canon`（C39-③・36 件）／`currentghost-property-others`（いつか・5 件）／`scope-currentmonitor-property`（v0.4.0・4 件）／`balloon-script-offset-align`（C28-④・2 件）／`window-snap`（C43-③・8 件） | 第 1 波（先頭ウェーブ） |
 | 3 | 名前の記憶 | `areka-P0-user-name-memory` | `currentghost-property-tree`（W15・1 件）／`areka-P0-package-mount`（完了・2 件）／`areka-P0-sylphya`（完了・2 件）／`areka-P0-sakura-dialogue-tags`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件） | 第 1 波（先頭ウェーブ） |
 | 4 | 起動と挨拶 | `areka-P0-boot-greeting-canon` | `areka-P0-charset-canon`（完了・2 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・3 件） | 第 1 波（先頭ウェーブ） |
@@ -1453,7 +1462,7 @@ spec 台帳で、この表はそれを写した写真である。
 - 現状: 構成 46 件の状態は実装済み 24・未対応 15・語彙のみ 5・縮退 2（2026-10-10 に台帳から数え直した）で、`briefing.md` 7-7 が数えた「一般化で壊れる」75 件のうち 14 件がこの束にある。
 - 何が変わるか: 里々製・ヤヤ製の雛形が書く会話の綴りが素通りせずに再生され、バルーンの寿命と選択の待ちが台本の指定で決まるようになる。
 
-**依存する既存 spec**: `sakura-time-directives`（W16・4 件）／`areka-P0-balloon-lifecycle-events`（C4-⑩・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（完了・1 件）
+**依存する既存 spec**: `sakura-time-directives`（W16・4 件）／`areka-P0-balloon-lifecycle-events`（C4-⑩・3 件）／`balloon-break-position`（C52-⑥・1 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（完了・1 件）
 
 **構成 id（全 46 件）**
 

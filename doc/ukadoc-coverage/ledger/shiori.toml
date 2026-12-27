@@ -1318,7 +1318,7 @@ absent のまま変わらない。
 [entry."ukadoc:list_shiori_event:OnBalloonBreak:1"]
 status = "degraded"
 introduced = ""
-owner = "areka-P0-balloon-lifecycle-events"
+owner = "balloon-break-position"
 priority = "A1"
 values = ["気配り"]
 links = []

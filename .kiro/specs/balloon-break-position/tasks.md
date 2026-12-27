@@ -13,7 +13,7 @@
   - _Dispatch: standard — 測った値で要件と設計の決めを見直す_
   - _Requirements: 1.2, 1.3, 1.6, 2.1, 2.2, 2.3, 3.1_
 
-- [ ] 1.2 網羅の台帳の担当を登記する
+- [x] 1.2 網羅の台帳の担当を登記する
   - 台帳の `OnBalloonBreak` の `owner` を本 spec に替え、`roadmap-draft.md` の `owner_count` と spec の行・brief の件数・「会話」の表をそろえる。件数は、着手したときの値から数え直す。状態は `degraded` のまま残す
   - 報告を作り直す
   - 終わった姿: `cargo test -p ukadoc-survey` が緑になる
