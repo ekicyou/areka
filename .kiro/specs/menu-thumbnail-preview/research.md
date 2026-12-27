@@ -287,3 +287,51 @@ C52 の表で、ほかの仕様がこれらを挙げている所は見つから�
 - **設計で決めること 14**: 要件 6.2 には例外が無いので、クリックの素通しが効いた後で窓を見せる手順を、6 節の 12 と合わせて決める。
 - **開発者の決め（2026-12-27）**: 窓は wintf で作る（6 節の 1 は案 C で決着）。番号付きの絵も候補に入れ、指すたびに無作為に選ぶ。キャラクターの出し直しでは、メニューと同じ制約を認める（6 節の 13 と 7 節の 3 は決着）。選べない項目では出さない。透明度を持つ `.pnr` は、透明度を残して左上と同じ色も抜く（6 節の 9 は、`Normalizer` の `On` だけでは足りない）。
 - **無作為の選び方と試験**: 選ぶ関数は乱数の値を引数で受け、試験で結果を固定できるようにする。依存は足さない。
+
+## 11. 設計の段で調べたこと（2026-12-27）
+
+- **使ったスキル**: `kiro-spec-design`（調べ方は、今の仕組みへの足しなので軽い方）、`japanese-writing`。
+- **調べ方**: ソースを読むことと検索だけ。組み立て・試験・実機の確かめはしていない。
+
+### 確かめた口
+
+| 口 | 場所 | 分かったこと |
+|---|---|---|
+| `ClickThroughRegistryHandle::register` | `wintf/src/ecs/clickthrough/controller.rs` | 登録だけをする。`WS_EX_LAYERED`・`WS_EX_TRANSPARENT` は後の非同期の判定で付き、付いたかを知る公開の口は無い |
+| 窓の生成 | `wintf/src/runtime/window_factory.rs:46`・`:112` | 拡張スタイルの `WS_EX_LAYERED` は生成時に必ず落とす。スタイルを当ててから `ShowWindow` を呼ぶ。失敗は `WindowCreationFailed` と `error!` |
+| `apply_layered_companion`・`apply_click_through` | `wintf/src/win_style.rs:79`・`:105` | crate の中だけの関数。続けて呼べば素通しになる |
+| `BitmapSourceResource`・`draw_bitmap_sources` | `wintf/src/ecs/widget/bitmap_source/resource.rs:12`・`systems.rs:77` | 乗算済み BGRA を `Arrangement.size` の大きさに描く。`BitmapSource` の部品は要らない |
+| `BitmapSource` の hook | 同 `bitmap_source.rs:50` | 付けるとパスから 1 枚を読む仕事が走る。この機能では付けない |
+| `CreateBitmapFromMemory` | `wintf/src/bindings.rs:5818` | 使えない穴埋めの欄。`tool-bindings` の一覧に足す必要がある |
+| `WintfTaskPool`・`WicCore` | 同 `task_pool.rs`・`wic_core.rs` | 結果を送ると刻みが起き、`Input` 段で World に入る。`WicCore` は MTA をプロセスの終わりまで保つ |
+| `WindowHidden` | `wintf/src/ecs/window/window_hidden.rs` | 付け外しは刻みの後に前面を取らずに反映される。設計では使わない（悪い結果のときの代わり） |
+| `Monitor` | `wintf/src/ecs/window/monitor.rs:68` | 作業領域と DPI を持つ部品 |
+| `TickWaker::wake_at` | `wintf/src/ecs/world/tick_waker.rs:53` | 預かるのは全体で最も早い 1 つ |
+| `thread_popups` | `areka-reactor/src/reactor_thread/menu.rs:512` | 見えている最上位の窓の矩形（影を含む）。土台の窓・文章の窓・設定の窓は除く |
+| `animated::load`・`judge` | `areka-emo-atlas/src/animated.rs:35`・`limits.rs:239` | crate の中だけ。縮めた理由は中で記録し、呼び手へ返さない |
+| `Normalizer::plan`・`apply_to` | `areka-emo-atlas/src/normalize.rs:67`・`:94` | crate の中だけ。`AlphaRule` の 2 つの欄で、要件 3.1〜3.4 の 2 通りを表せる |
+| `pick_index` | `areka-session/src/boot_resolve.rs:351` | 公開の関数。標準ライブラリだけで動き、`areka` は `areka-session` に依存済み |
+| `MenuItem` を組む所 | `crates/areka/src` を検索 | 79 行。欄を足すとその全部を直すことになる |
+
+### まとめた・使い回した・減らした物
+
+- **まとめた**: 探し方を 1 つの関数にし、一覧の `has_thumbnail` とメニューの両方で使う。上限の判定と縮める段は `animated.rs` の 1 か所のままにし、焼きの段と共用する。
+- **使い回した**: 裏の仕事・描画・手前の帯・前面を取らない窓・起床の予約・無作為の番号は、今在る物を使う。
+- **減らした**: 読んだ絵の控え、窓の使い回し、出すまでの待ち時間、素通しの付け外しは作らない。
+
+### 設計での決め
+
+| 決め | 選ばなかった案 | 理由 |
+|---|---|---|
+| 知らせは受け口に最新の 1 つだけ置く | `Notice` で順に流す | 途中の行の知らせが溜まらず、閉じたメニューの知らせは受け口と一緒に消える |
+| 絵ごとに窓を作り直す | 1 枚の窓を隠して使い回す | 大きさの変更・画面をまたぐ移動・前の絵の残りの状態が要らない |
+| 素通しは窓の生成の中で当てる | 登録して後の判定に任せる | 見えてから素通しになるまでの間が無い。フレームを遅らせる手順も要らない |
+| 窓と絵の大きさは物理 px で持つ | `BoxStyle`（DIP）で持つ | DIP へ割って掛け直すと、切り上げで 1 px 増えることがある |
+| `.pnr` は透明度を掛ける前の値で比べる | 掛けた後の値で比べる | 半透明の別の色が同じ値になり、誤って抜ける |
+| `ItemBody` に枝を足す | `MenuItem` に欄を足す | サムネイルに関わらない所を直さずに済む |
+
+### 残る心配
+
+- 実機で決まる 4 つの仮定と、悪い結果のときに変えることは、`design.md` の「最初のタスク」と「Open Questions」に書いた。
+- `completed/reactor-compact-settings/layout.md` は、完了した spec の記録なので直さない。割り当ての変更は要件の A11 に在る。
+- ほかの 5 本（`msix-single-application`・`composite-shell`・`text-typesetting`・`mcp-shiori-query`・`balloon-break-position`）の文書を、`areka-emo-atlas`・`wintf`・`tool-bindings`・`areka-reactor`・`catalog.rs` で検索した。変更する対象としての記載は無い。`composite-shell` は `areka-emo-atlas` を「変更しない」と書いている。
