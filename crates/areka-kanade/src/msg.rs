@@ -343,6 +343,8 @@ pub enum KanadeMsg {
         strict: Option<bool>,
         reply: areka_actor::ReplySender<crate::sstp::SstpNotifyOutcome>,
     },
+    /// 組を添えて外から頼まれたイベント（MCP の `query_shiori`・GET）。許可の表を通さない。
+    SstpQuery(SstpQuery),
     /// SHIORI からの post（返信端なし）。殻は入力へ写すだけで返事を送らない。
     HostPost(crate::host_post::HostPost),
     /// `\![get,property]` の返しのイベント（台本のスレッド → kanade）。定常でだけ送る。
@@ -359,6 +361,17 @@ pub enum KanadeMsg {
     OtherGhostEvent(crate::other_ghost::OtherGhostEvent),
     /// ID つきの移動が終わった知らせ（UI → kanade）。
     MoveFinished(MoveFinished),
+}
+
+/// 組を添えて外から頼まれたイベントの頼み（応答の事実と台本を 1 つの返事で返す）。
+///
+/// 名前と Reference は呼び手が `sstp::validate_notify` で検査しておく（`KanadeMsg::SstpNotify` と同じ）。
+pub struct SstpQuery {
+    pub event: String,
+    pub references: Vec<String>,
+    /// 要求に付ける組（空でもよい）。
+    pub pass_thru: crate::pass_thru::PassThru,
+    pub reply: areka_actor::ReplySender<crate::sstp::SstpQueryOutcome>,
 }
 
 /// 移動の終わり方（`OnMoveComplete` の Reference2 の `complete`／`canceled`）。

@@ -122,7 +122,8 @@ pub fn spawn_kanade_with_stop_sink(
 /// 足した派生）。`seams` の展開と MAKOTO の口は、翻訳の依頼（`OnTranslate`）を実行するたびに
 /// kanade のスレッドで同期に呼ぶ（返るまで運行は進まない）。
 ///
-/// `liveness` は shiori のアクターが手伝いの死を書く置き場。失敗の返事を運行表へ入れ直す直前にだけ読む。
+/// `liveness` は shiori のアクターが手伝いの死と応答の事実を書く置き場。死は失敗の返事を運行表へ入れ直す
+/// 直前にだけ読み、事実は組つきの問い合わせに返事を組むたびに取り出す。
 pub fn spawn_kanade_translating(
     config: KanadeConfig,
     shiori: Sender<ShioriMsg>,
@@ -231,6 +232,11 @@ pub fn spawn_kanade_translating(
                         references,
                         ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict),
                     }
+                }
+                KanadeMsg::SstpQuery(query) => {
+                    let (input, pending) = crate::actor_sstp::query_input(&state, query, &liveness);
+                    sstp_reply = Some(pending);
+                    input
                 }
                 KanadeMsg::HostPost(post) => crate::actor_host_post::input_of(post),
                 KanadeMsg::PropertyEvent { id, references } => {

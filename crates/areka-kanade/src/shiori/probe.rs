@@ -116,7 +116,6 @@ impl ShioriProbe {
     }
 
     /// 事実を取り出して空にする（kanade の殻だけが、返事の後に呼ぶ）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn take_answer(&self) -> Option<AnswerFacts> {
         lock(&self.0.answer).take()
     }
