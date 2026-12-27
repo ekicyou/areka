@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use crate::kinsoku::{CharTraits, is_hanging_mark, may_break, traits_of};
+use crate::segment::run_starts;
 use crate::state::TextItem;
 use crate::wrap::{HangingPunctuation, LineBreakRule, Typesetting, WrapMode};
 
@@ -60,6 +61,15 @@ pub fn typeset_plan(items: &[TextItem], rule: TypesetRule) -> TypesetPlan {
             }
             from = at;
         }
+        if rule.wrap == WrapMode::BudouxWordWrap {
+            let starts = run.phrase_starts(rule.typesetting.line_break);
+            for (n, &from) in starts.iter().enumerate() {
+                if from < run.placed {
+                    let to = starts.get(n + 1).copied().unwrap_or(end);
+                    plan.phrases.push(run.unit(from..to, rule.typesetting));
+                }
+            }
+        }
         start += run.placed;
     }
     plan
@@ -101,6 +111,49 @@ fn collect_run<'a>(items: &mut std::slice::Iter<'a, TextItem>, start: usize) -> 
 }
 
 impl GlyphRun<'_> {
+    /// 文節の先頭の位置の列（狭義の昇順。どれも単位の先頭でもある）。
+    fn phrase_starts(&self, line_break: LineBreakRule) -> Vec<usize> {
+        let starts = run_starts(&self.clusters);
+        if line_break == LineBreakRule::Anywhere {
+            return starts;
+        }
+        let Some(head) = self.traits.iter().position(|t| !t.is_space()) else {
+            return Vec::new();
+        };
+        // 頭の空白の直後が切れ目でない（改行しない空白が続く）ときは、単位と同じく空白から始める。
+        let head = if head > 0 && self.phrase_may_start(head, line_break) {
+            head
+        } else {
+            0
+        };
+        let mut moved: Vec<usize> = starts
+            .into_iter()
+            .filter(|&at| at > 0)
+            .filter_map(|at| self.nearest_phrase_break(at, line_break))
+            .chain([head])
+            .collect();
+        moved.sort_unstable();
+        moved.dedup();
+        moved
+    }
+
+    /// `at` の手前の境を移す先。その向きに切れ目が無ければ `None`。
+    fn nearest_phrase_break(&self, at: usize, line_break: LineBreakRule) -> Option<usize> {
+        let is_break = |&at: &usize| self.phrase_may_start(at, line_break);
+        let before = self.traits[..at].iter().rfind(|t| !t.is_space());
+        if !is_break(&at) && before.is_some_and(|t| t.clings_to_next()) {
+            (1..at).rev().find(is_break)
+        } else {
+            (at..self.traits.len()).find(is_break)
+        }
+    }
+
+    /// `at` の手前に文節の境を置けるか。リーダーの列は 1 つの記号に見えるので、間に境を置かない。
+    fn phrase_may_start(&self, at: usize, line_break: LineBreakRule) -> bool {
+        may_break(&self.traits, at, line_break)
+            && !(self.traits[at - 1].is_leader() && self.traits[at].is_leader())
+    }
+
     fn unit(&self, range: Range<usize>, typesetting: Typesetting) -> Unit {
         let traits = &self.traits[range.clone()];
         let body = if typesetting.line_break == LineBreakRule::Anywhere {

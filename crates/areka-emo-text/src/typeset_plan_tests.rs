@@ -295,3 +295,224 @@ fn no_glyphs_make_no_units() {
         assert_eq!(normal(&items).units, []);
     }
 }
+
+/// 文節で折り返す計画（ぶら下げあり）。
+fn phrased(items: &[TextItem], line_break: LineBreakRule) -> TypesetPlan {
+    typeset_plan(
+        items,
+        TypesetRule {
+            wrap: WrapMode::BudouxWordWrap,
+            typesetting: Typesetting {
+                line_break,
+                hanging: HangingPunctuation::AllowEnd,
+            },
+        },
+    )
+}
+
+/// 台詞の、`starts` の字の手前（先頭を除く）へ `|` を入れる。
+fn marked(text: &str, starts: impl Iterator<Item = usize>) -> String {
+    let starts: Vec<usize> = starts.collect();
+    let mut out = String::new();
+    for (n, cluster) in areka_sakura::cluster::clusters(text).enumerate() {
+        if n > 0 && starts.contains(&n) {
+            out.push('|');
+        }
+        out.push_str(cluster);
+    }
+    out
+}
+
+/// BudouX の元の境と、移した後の文節の境。
+fn before_and_after(text: &str, rule: LineBreakRule) -> (String, String) {
+    let items = glyphs(text);
+    let raw = crate::segment::segment_plan(&items);
+    let plan = phrased(&items, rule);
+    (
+        marked(text, raw.segments().iter().map(|s| s.start)),
+        marked(text, plan.phrases.iter().map(|p| p.start)),
+    )
+}
+
+fn assert_moved(rule: LineBreakRule, before: &str, after: &str) {
+    let text = before.replace('|', "");
+    assert_eq!(
+        before_and_after(&text, rule),
+        (before.to_owned(), after.to_owned()),
+        "{rule:?}"
+    );
+}
+
+#[test]
+fn phrase_boundaries_move_to_the_nearest_break() {
+    for (before, after) in [
+        ("イイジャン！|‥‥ええと、", "イイジャン！‥‥|ええと、"),
+        (
+            "今日は| well-known な|「本」です。",
+            "今日は |well-known な|「本」です。",
+        ),
+        ("「|「え？」」と、|（笑）", "「「え？」」と、|（笑）"),
+        ("5‰と|10％と|℃", "5‰と|10％と℃"),
+        ("人々が|ヽ(´ー｀)ノと", "人々がヽ|(´ー｀)ノと"),
+        ("今日は|‥‥|「", "今日は‥‥|「"),
+        ("人々が|￥|「", "人々が|￥「"),
+        // 向きは、間の空白を飛ばして前の始め括弧で決まる。
+        ("今日は|「  |今日は|いい", "今日は|「  今日は|いい"),
+        // 前の境は後ろへ、後ろの境は手前へ移り、前後が入れ替わる。
+        ("今日は|\"（|「今日は", "今日|は\"（「今|日は"),
+    ] {
+        assert_moved(LineBreakRule::Normal, before, after);
+    }
+    // `loose` は通貨の後ろで分けてよいので、すでに切れ目にある境は動かない。
+    assert_moved(LineBreakRule::Loose, "人々が|￥|「", "人々が|￥|「");
+}
+
+#[test]
+fn phrases_are_measured_like_units() {
+    let phrases = |text| phrased(&glyphs(text), LineBreakRule::Normal).phrases;
+    assert_eq!(
+        phrases("今日は well-known な「本」です。"),
+        [unit(0, 3), run(4, 12), hung(16, 6)]
+    );
+    assert_eq!(phrases("イイジャン！‥‥ええと、"), [unit(0, 8), hung(8, 4)]);
+}
+
+#[test]
+fn a_pair_of_leaders_never_holds_a_phrase_boundary() {
+    let text = "イイジャン！‥‥ええと、";
+    assert_moved(
+        LineBreakRule::Loose,
+        "イイジャン！|‥‥ええと、",
+        "イイジャン！‥‥|ええと、",
+    );
+    let plan = phrased(&glyphs(text), LineBreakRule::Loose);
+    assert!(plan.unit_at(7).is_some(), "単位は `‥` の間で分けてよい");
+    assert_eq!(plan.phrase_at(7), None);
+}
+
+#[test]
+fn spaces_at_the_head_stay_out_of_the_phrases() {
+    let text = "  そうだね。";
+    let of = |items: &[TextItem]| phrased(items, LineBreakRule::Normal).phrases;
+    assert_eq!(of(&glyphs(text)), [hung(2, 5)]);
+    let items = joined(&[&glyphs("あ"), &[seam("")], &glyphs(text), &[newline()]]);
+    assert_eq!(of(&items), [unit(0, 1), hung(3, 5)]);
+    for items in [
+        glyphs("  "),
+        joined(&[&glyphs("  "), &[seam(" あ")]]),
+        joined(&[&glyphs("  "), &[newline()]]),
+    ] {
+        assert_eq!(of(&items), []);
+    }
+    // 空白と改行しない空白の間は切れ目でないので、単位と同じく空白から始まる。
+    assert_eq!(of(&glyphs("  \u{A0}あ")), [unit(0, 4)]);
+}
+
+#[test]
+fn a_boundary_that_moves_into_the_cut_glyphs_leaves_one_phrase() {
+    let items = joined(&[
+        &glyphs("イイジャン！"),
+        &[seam("‥‥ええと、")],
+        &glyphs("え"),
+    ]);
+    assert_eq!(
+        phrased(&items, LineBreakRule::Normal).phrases,
+        [unit(0, 8), unit(6, 1)]
+    );
+}
+
+const PIECES: [&str; 15] = [
+    "今日は",
+    "ヽ(´ー｀)ノ",
+    "「",
+    "（笑）",
+    "」と、",
+    " ",
+    "‥‥",
+    "イイジャン！",
+    "well-known",
+    "10％と",
+    "￥",
+    "\"",
+    "℃",
+    "\u{A0}",
+    "https://ex.com/",
+];
+
+const RULES: [LineBreakRule; 4] = [
+    LineBreakRule::Anywhere,
+    LineBreakRule::Loose,
+    LineBreakRule::Normal,
+    LineBreakRule::Strict,
+];
+
+#[test]
+fn every_phrase_boundary_is_also_a_unit_boundary() {
+    for a in PIECES {
+        for b in PIECES {
+            for c in PIECES {
+                let text = [a, b, c].concat();
+                let items = glyphs(&text);
+                for rule in RULES {
+                    let plan = phrased(&items, rule);
+                    let at = format!("{text:?} {rule:?} {plan:?}");
+                    assert!(
+                        plan.phrases.iter().all(|p| plan.unit_at(p.start).is_some()),
+                        "{at}"
+                    );
+                    assert!(plan.phrases.is_sorted_by(|p, q| p.start < q.start), "{at}");
+                    assert!(plan.phrases.iter().all(|p| p.body > 0), "{at}");
+                    let blank = text.chars().all(|c| c == ' ');
+                    assert_eq!(plan.phrases.is_empty(), blank && plan.drop_spaces, "{at}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn anywhere_keeps_the_phrases_of_the_plain_segmentation() {
+    for a in PIECES {
+        for b in PIECES {
+            let items = joined(&[
+                &glyphs(a),
+                &glyphs(b),
+                &[newline()],
+                &glyphs(b),
+                &[seam(a)],
+                &glyphs(a),
+                &[cursor()],
+                &glyphs(b),
+            ]);
+            let phrases: Vec<(usize, usize)> = phrased(&items, LineBreakRule::Anywhere)
+                .phrases
+                .iter()
+                .map(|p| (p.start, p.body))
+                .collect();
+            let plain: Vec<(usize, usize)> = crate::segment::segment_plan(&items)
+                .segments()
+                .iter()
+                .map(|s| (s.start, s.len))
+                .collect();
+            assert_eq!(phrases, plain, "{a:?} {b:?}");
+        }
+    }
+}
+
+/// どこで切っても、残った字で始まる文節は切る前と同じ。
+#[test]
+fn cutting_a_talk_does_not_change_the_phrases_that_remain() {
+    let sentence = " 今日は well-known な「本」です。イイジャン！‥‥ええと、「「え？」」と、（笑）人々がヽ(´ー｀)ノと";
+    let clusters: Vec<&str> = areka_sakura::cluster::clusters(sentence).collect();
+    for rule in RULES {
+        let whole = phrased(&glyphs(sentence), rule).phrases;
+        for cut in 1..=clusters.len() {
+            let items = joined(&[
+                &glyphs(&clusters[..cut].concat()),
+                &[seam(&clusters[cut..].concat())],
+            ]);
+            let expected: Vec<Unit> = whole.iter().copied().filter(|p| p.start < cut).collect();
+            assert_eq!(phrased(&items, rule).phrases, expected, "{rule:?} {cut}");
+        }
+    }
+}

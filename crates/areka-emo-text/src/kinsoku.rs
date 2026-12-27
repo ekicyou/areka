@@ -83,6 +83,16 @@ impl CharTraits {
     pub(crate) fn is_space(self) -> bool {
         self.row == Row::Space
     }
+
+    /// リーダーか。
+    pub(crate) fn is_leader(self) -> bool {
+        self.row == Row::Leader
+    }
+
+    /// 行末に置けない字（開き括弧類と前置の記号）か。
+    pub(crate) fn clings_to_next(self) -> bool {
+        matches!(self.row, Row::Open | Row::Prefix)
+    }
 }
 
 /// 見た目の字 1 つを、先頭の符号で分類する。
