@@ -8,6 +8,8 @@ use crate::load_records::LoadRecords;
 use crate::shell_locator::{LocateMiss, LocatedShell, ShellHome, ShellLocator, ShellSource};
 use read::{ReadShell, Unreadable, read_shell};
 
+#[path = "shell_weave_number.rs"]
+pub(crate) mod number;
 #[path = "shell_weave_read.rs"]
 pub(crate) mod read;
 

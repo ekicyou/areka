@@ -341,3 +341,20 @@ fn nothing_is_written_under_the_lenders() {
     assert_eq!(traced.shells.len(), 2);
     assert_eq!(listing(roots.0.path()), before);
 }
+
+#[test]
+fn one_folder_and_side_take_one_place_per_borrower_in_any_spelling() {
+    let a = faces(&[1]) + &sakura("n,[b:1,g/b:1]");
+    let roots = Roots::new(&[("g/shell/a", &a), ("g/shell/b", &faces(&[1]))]);
+    let traced = roots.trace(&sakura("x,[a:1,g/a:1,A:1,a:kero.1,b:1]\ny/*,[a:*]"));
+    let keys: Vec<_> = traced
+        .lenders
+        .iter()
+        .map(|l| {
+            let found = l.found.as_ref().expect("読めた相手");
+            (l.borrower.clone(), found.located.key.clone(), l.side)
+        })
+        .collect();
+    let distinct: BTreeSet<_> = keys.iter().collect();
+    assert_eq!((keys.len(), distinct.len()), (4, 4), "{keys:?}");
+}
