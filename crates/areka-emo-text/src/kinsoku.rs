@@ -35,15 +35,49 @@ enum Row {
     Hyphen,
     /// セ: 波ダッシュ類。
     Wave,
+    /// 半角の空白。
+    Space,
     /// 表に無い普通の字。
     Ordinary,
+}
+
+/// 英数字の並びでの役目。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RunKind {
+    /// 欧文の字母。
+    Letter,
+    /// 半角の数字。
+    Digit,
+    /// 半角の引用符。
+    Quote,
+    /// 半角の `-`。
+    Hyphen,
+    /// 半角の `/`。
+    Slash,
+    /// そのほかの半角の記号。
+    Symbol,
+    /// `’`。並びに入るのは両隣が字母のときだけ。
+    Apostrophe,
+    /// 半角の記号でない通貨と符号。並びの字ではない。
+    Currency,
+    /// 役目なし。
+    None,
 }
 
 /// 1 つの見た目の字の分類。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CharTraits {
     row: Row,
+    kind: RunKind,
     full_width: bool,
+}
+
+impl CharTraits {
+    /// 英数字の並びの字か（字母に挟まれた `’` は、両隣の字母で並びと分かるので含めない）。
+    pub(crate) fn in_run(self) -> bool {
+        use RunKind::*;
+        matches!(self.kind, Letter | Digit | Quote | Hyphen | Slash | Symbol)
+    }
 }
 
 /// 見た目の字 1 つを、先頭の符号で分類する。
@@ -51,9 +85,9 @@ pub(crate) fn traits_of(cluster: &str) -> CharTraits {
     let first = cluster.chars().next();
     // `1️⃣` のような組は、半角の字でなく絵文字である。
     let emoji_form = matches!(first, Some('!'..='~')) && cluster.contains(['\u{FE0F}', '\u{20E3}']);
-    let row = match first {
-        Some(c) if !emoji_form => row_of(c),
-        _ => Row::Ordinary,
+    let (row, kind) = match first {
+        Some(c) if !emoji_form => (row_of(c), run_kind_of(c)),
+        _ => (Row::Ordinary, RunKind::None),
     };
     let full_width = matches!(row, Row::Small | Row::Ordinary)
         && matches!(
@@ -67,7 +101,27 @@ pub(crate) fn traits_of(cluster: &str) -> CharTraits {
                 | '\u{20000}'..='\u{3FFFF}',
             )
         );
-    CharTraits { row, full_width }
+    CharTraits {
+        row,
+        kind,
+        full_width,
+    }
+}
+
+fn run_kind_of(c: char) -> RunKind {
+    match c {
+        'A'..='Z' | 'a'..='z' => RunKind::Letter,
+        '\u{00D7}' | '\u{00F7}' => RunKind::None,
+        '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}' => RunKind::Letter,
+        '0'..='9' => RunKind::Digit,
+        '"' | '\'' => RunKind::Quote,
+        '-' => RunKind::Hyphen,
+        '/' => RunKind::Slash,
+        '!'..='~' => RunKind::Symbol,
+        '\u{2019}' => RunKind::Apostrophe,
+        '\u{00A3}' | '\u{00A5}' | '\u{00B1}' | '\u{20AC}' => RunKind::Currency,
+        _ => RunKind::None,
+    }
 }
 
 fn row_of(c: char) -> Row {
@@ -138,17 +192,47 @@ fn row_of(c: char) -> Row {
         | '\u{FFE1}' | '\u{FFE5}' | '\u{FFE6}' => Row::Prefix,
         '\u{2010}' | '\u{2013}' => Row::Hyphen,
         '\u{301C}' | '\u{30A0}' | '\u{FF5E}' => Row::Wave,
+        ' ' => Row::Space,
         _ => Row::Ordinary,
     }
 }
 
+/// 半角の空白をはさんでも切れ目にしない対か。
+fn holds_across_spaces(a: Row, b: Row) -> bool {
+    a == Row::Open || matches!(b, Row::Close | Row::Stop | Row::HalfPunct)
+}
+
 /// `at` 番目の字の手前が切れ目か（`at` は 1..traits.len()・`rule` は `Anywhere` でないこと）。
 pub(crate) fn may_break(traits: &[CharTraits], at: usize, rule: LineBreakRule) -> bool {
-    use Row::*;
     let (a, b) = (traits[at - 1], traits[at]);
+    if b.row == Row::Space {
+        return false;
+    }
+    if a.row == Row::Space {
+        let before = traits[..at - 1].iter().rfind(|t| t.row != Row::Space);
+        return b.row != Row::Glue && !before.is_some_and(|t| holds_across_spaces(t.row, b.row));
+    }
+    if a.row == Row::Glue || b.row == Row::Glue || holds_across_spaces(a.row, b.row) {
+        return false;
+    }
+    let follows = |kind| at >= 2 && traits[at - 2].kind == kind;
+    match (a.kind, b.kind) {
+        (RunKind::Quote, _) | (_, RunKind::Quote) => return false,
+        (RunKind::Apostrophe, RunKind::Letter) if follows(RunKind::Letter) => return false,
+        (RunKind::Hyphen, RunKind::Letter) => return follows(RunKind::Letter),
+        (RunKind::Slash, RunKind::Digit) => return !follows(RunKind::Digit),
+        (RunKind::Slash, _) if b.in_run() => return true,
+        _ if a.in_run() && b.in_run() => return false,
+        (RunKind::Currency, RunKind::Digit) => return false,
+        _ => {}
+    }
+    may_break_by_row(a, b, rule)
+}
+
+fn may_break_by_row(a: CharTraits, b: CharTraits, rule: LineBreakRule) -> bool {
+    use Row::*;
     let loose = rule == LineBreakRule::Loose;
     match (a.row, b.row) {
-        (Glue, _) | (_, Glue | Close | Stop | HalfPunct) | (Open, _) => false,
         (EmDash, EmDash) | (HorizontalBar, HorizontalBar) => false,
         (before, Leader) => loose && before == Leader,
         (_, Hyphen) => loose && a.full_width,

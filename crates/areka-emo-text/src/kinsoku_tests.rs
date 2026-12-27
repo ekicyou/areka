@@ -254,3 +254,231 @@ fn hanging_marks_are_the_thirteen_punctuations() {
     assert!(!is_hanging_mark("あ"));
     assert!(!is_hanging_mark(""));
 }
+
+/// `|` を除いた字の並びを 1 字ずつ判定し、切れ目の全部に `|` を入れて返す。
+fn marked(text: &str, rule: LineBreakRule) -> String {
+    let chars: Vec<String> = each(text).filter(|c| c != "|").collect();
+    let traits: Vec<_> = chars.iter().map(|c| traits_of(c)).collect();
+    let mut out = String::new();
+    for (at, c) in chars.iter().enumerate() {
+        if at > 0 && may_break(&traits, at, rule) {
+            out.push('|');
+        }
+        out.push_str(c);
+    }
+    out
+}
+
+/// 3 つの値のどれでも、切れ目が `|` の所だけである。
+fn assert_breaks(expected: &[&str]) {
+    for text in expected {
+        for rule in RULES {
+            assert_eq!(marked(text, rule), *text, "{rule:?}");
+        }
+    }
+}
+
+/// 切れ目が `loose` と、そのほかの 2 つの値とで違う。
+fn assert_loose_differs(pairs: &[(&str, &str)]) {
+    for (loose, others) in pairs {
+        for (rule, expected) in RULES.into_iter().zip([loose, others, others]) {
+            assert_eq!(marked(loose, rule), **expected, "{rule:?}");
+        }
+    }
+}
+
+#[test]
+fn numbers_and_words_stay_whole() {
+    assert_breaks(&[
+        "example.com",
+        "10-20",
+        "foo_bar",
+        "2026/12/23",
+        "3.14",
+        "1,000",
+        "12:30",
+        "03-1234",
+        "50%",
+        "Àéɏ\u{1E00}\u{1EFF}z",
+    ]);
+}
+
+#[test]
+fn every_half_width_character_joins_a_run() {
+    for c in '!'..='~' {
+        let c = c.to_string();
+        assert_eq!(answers("a", &c), NEVER, "{c:?}");
+        let after = if c == "/" { ALWAYS } else { NEVER };
+        assert_eq!(answers(&c, "a"), after, "{c:?}");
+    }
+}
+
+#[test]
+fn characters_outside_the_letter_ranges_do_not_join_a_run() {
+    assert_breaks(&[
+        "a|×|b",
+        "a|÷|b",
+        "a|\u{00BF}|b",
+        "a|\u{0250}|b",
+        "a|\u{1F00}|b",
+        "１|２",
+        "Ａ|Ｂ",
+        "a|１|a",
+    ]);
+}
+
+#[test]
+fn a_run_splits_from_its_japanese_neighbours() {
+    assert_breaks(&[
+        "今|日|は |well-",
+        "¥1,000|円",
+        "『本』」|だ",
+        "あ|a1|あ",
+        "あ|(a)|あ",
+        "あ|-5|度",
+        "あ|50%|あ",
+    ]);
+    assert_loose_differs(&[("50|％", "50％")]);
+}
+
+#[test]
+fn a_hyphen_breaks_only_between_letters() {
+    assert_breaks(&[
+        "well-|known",
+        "é-|é",
+        "-a",
+        "1-a",
+        "a-1",
+        "a--b",
+        "a-(b)",
+        "a |-b",
+    ]);
+}
+
+#[test]
+fn a_slash_breaks_unless_between_digits() {
+    assert_breaks(&[
+        "and/|or",
+        "https://|ex.com/|a",
+        "1/2",
+        "1/|a",
+        "a/|1",
+        "/|1",
+        "/|a",
+        "a/|-1",
+        "a/|(b)",
+    ]);
+}
+
+#[test]
+fn the_table_applies_after_a_hyphen_or_a_slash() {
+    assert_breaks(&[
+        "a-|あ",
+        "a/|あ",
+        "1/|あ",
+        "a-…",
+        "a/…",
+        "a-。",
+        "a/）",
+        "a/,",
+        "a/\u{2060}b",
+    ]);
+    assert_loose_differs(&[("a-|っ", "a-っ"), ("a/|っ", "a/っ")]);
+}
+
+#[test]
+fn half_width_quotes_never_split_from_their_neighbours() {
+    assert_breaks(&["\"あ\"", "'あ'", "あ\"a\"あ", "a/\"b\"", "\"っ\"", "\"—\""]);
+}
+
+#[test]
+fn an_apostrophe_joins_only_between_letters() {
+    assert_breaks(&[
+        "don’t",
+        "don’t |stop",
+        "é’é",
+        "1’|2",
+        "a’|2",
+        "1’|a",
+        "あ’|a",
+        "a’|あ",
+        "’|a",
+    ]);
+}
+
+#[test]
+fn a_currency_or_sign_stays_with_the_following_digit() {
+    assert_breaks(&[
+        "-5", "+5", "$5", "¥100", "£5", "±5", "€5", "¥|あ", "£|a", "¥|１", "あ|¥1",
+    ]);
+    assert_loose_differs(&[("€|a", "€a"), ("±|あ", "±あ")]);
+}
+
+#[test]
+fn only_the_symbol_next_to_the_digit_is_kept_when_two_follow() {
+    assert_breaks(&["-|¥100", "+|£5", "-|€5", "¥|-5", "¥|£5", "$-5"]);
+    assert_loose_differs(&[("€|-5", "€-5")]);
+}
+
+#[test]
+fn spaces_stay_with_the_previous_character() {
+    assert_breaks(&[
+        "あ  |い",
+        "a  |b",
+        "a/ |b",
+        "— |—",
+        "あ |っ",
+        "あ |…",
+        "あ |\"a",
+    ]);
+}
+
+#[test]
+fn brackets_and_punctuation_hold_across_spaces() {
+    assert_breaks(&["あ 」", "「 あ", "あ  。", "「  あ", "あ /|a", "( a"]);
+}
+
+#[test]
+fn leading_spaces_have_no_previous_character_to_hold() {
+    assert_breaks(&[" |あ", "  |」", " |。"]);
+}
+
+#[test]
+fn glue_holds_after_a_space() {
+    assert_breaks(&[
+        "あ \u{00A0}い",
+        "あ  \u{2060}い",
+        " \u{00A0}い",
+        "あ\u{00A0} |い",
+    ]);
+}
+
+#[test]
+fn a_letter_with_a_combining_mark_is_a_letter() {
+    let traits = ["e\u{0301}", "-", "e\u{0301}"].map(traits_of);
+    for rule in RULES {
+        assert!(!may_break(&traits, 1, rule));
+        assert!(may_break(&traits, 2, rule));
+    }
+}
+
+#[test]
+fn run_characters_are_half_width_characters_and_letters() {
+    for c in ('!'..='~').chain(['é', '\u{1E00}']) {
+        assert!(traits_of(&c.to_string()).in_run(), "{c:?}");
+    }
+    for c in [
+        " ",
+        "",
+        "’",
+        "¥",
+        "€",
+        "×",
+        "あ",
+        "１",
+        "。",
+        "1\u{FE0F}\u{20E3}",
+    ] {
+        assert!(!traits_of(c).in_run(), "{c:?}");
+    }
+}
