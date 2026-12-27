@@ -27,6 +27,9 @@ mod parse_tests;
 mod text_reveal_tests;
 
 #[cfg(test)]
+mod typesetting_tests;
+
+#[cfg(test)]
 mod validation_tests;
 
 pub use face_pair::BalloonDirection;
