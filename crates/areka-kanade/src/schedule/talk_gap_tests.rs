@@ -130,11 +130,7 @@ fn user_break_with_quit_reservation_goes_to_closing() {
         },
         &cfg(),
     );
-    let done = TalkDone {
-        talk_id: TALK,
-        reason: TalkEndReason::Interrupted,
-        quit_reserved: true,
-    };
+    let done = TalkDone::new(TALK, TalkEndReason::Interrupted, true);
     let (mut s, actions) = step(s, Input::TalkDone(done), &cfg());
     assert!(
         matches!(
@@ -446,11 +442,7 @@ fn done_of(
     reason: TalkEndReason,
     quit_reserved: bool,
 ) -> (State, Vec<Action>) {
-    let done = TalkDone {
-        talk_id,
-        reason,
-        quit_reserved,
-    };
+    let done = TalkDone::new(talk_id, reason, quit_reserved);
     step(s, Input::TalkDone(done), &cfg())
 }
 

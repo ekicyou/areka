@@ -63,3 +63,10 @@
 
 - `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の段の表と `doc/impact-tiers.md` のタグの段の表に、`\![text,combine-upright,…]` の行を低で足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の低の行の数を直す。足さないと `every_command_with_a_consumer_has_a_row` が赤になる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`balloon-break-position` より）
+
+- `balloon-break-position` が先に着地した（2026-12-27）。中断位置の控えは `crates/areka-sakura/src/break_position.rs`（`ReachMark`・`BreakTrail`・`glyphs_of`）と `compile.rs` の `scan` に在る。合わせるのは本 spec の側になる。
+- することは、本 spec の `design.md`「着地の順と重なり」の `balloon-break-position` の行のとおり。`GenericCommand` は `glyphs_of` で 0 字になるので、足し忘れてもコンパイルは止まらない。
+- 位置の答えは UTF-16 のコードユニットで数える（SSP の測りに合わせた）。控えと `glyphs_of` は字（`clusters`）で数え、`BreakTrail::position` の最後の 1 か所だけで UTF-16 に直す。
+- 出どころ: `completed/balloon-break-position/design.md` と `doc/compat-architecture.md` §8 の「Reference2（中断位置）の数え方」。

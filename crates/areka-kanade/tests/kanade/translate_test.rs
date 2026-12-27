@@ -265,11 +265,7 @@ fn change_request() -> ChangeRequest {
 }
 
 fn talk_done(id: u64) -> KanadeMsg {
-    KanadeMsg::TalkDone(TalkDone {
-        talk_id: TalkId(id),
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    })
+    KanadeMsg::TalkDone(TalkDone::new(TalkId(id), TalkEndReason::Ended, false))
 }
 
 fn start(id: u64, script: &str) -> Seen {

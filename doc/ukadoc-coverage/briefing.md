@@ -981,13 +981,14 @@ items = 166
 2026-12-18 に `other-ghost-talk` が `OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` の 3 件を未対応から実装済みへ移した（`list_shiori_event` は実装済み 74・未対応 212 になった）。
 2026-12-19 に `mouse-hover-event` が `OnMouseHover` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 75・未対応 211 になった）。
 2026-12-24 に `key-press-event` が `OnKeyPress` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 76・未対応 210 になった）。
+2026-12-27 に `balloon-break-position` が `OnBalloonBreak` を縮退から実装済みへ移した（`list_shiori_event` は実装済み 77・縮退 0 になった）。
 
 ```toml
 [[barrier]]
 page = "list_shiori_event"
-implemented = 76
+implemented = 77
 vocabulary_only = 0
-degraded = 1
+degraded = 0
 absent = 210
 alias = 3
 not_applicable = 0
@@ -1069,18 +1070,16 @@ not_applicable = 0
 
 ### 4-3. 0 と書いた欄
 
-上の 2 つの囲みには 0 の欄が 14 ある（`not_applicable` 6・`alias` 4・`vocabulary_only` 2・`degraded` 1・`absent` 1）。
+上の 2 つの囲みには 0 の欄が 15 ある（`not_applicable` 6・`alias` 4・`vocabulary_only` 2・`degraded` 2・`absent` 1）。
 0 は「調べていない」ではなく「数えて 1 件も無かった」の印なので、内訳と理由を書く。数え方は
 いずれもこの節の冒頭と同じで、ページ別に数え直した結果である。
 
 - `not_applicable` は 6 行とも 0 である。台帳全体の対象外の項目（5-2 の `[priority_blank]` の
   `not_applicable`）は `list_shiori_event_ex`・`memo_shiorievent`・`list_sakura_script` の 3 ページ
   だけに乗っており、この 6 ページには 1 件も無い。
-- `degraded` は `list_shiori_resource` の 1 行が 0 である。このページには縮退させた実装が 1 つも無い。
-  ほかの 3 ページはこの列挙から外れた。`descript_shell` は 2026-10-06 に `areka-P0-self-alpha-declaration` が
-  `seriko.use_self_alpha` を縮退へ移したから、`list_shiori_event` は 2026-10-06 に
-  `areka-P0-balloon-lifecycle-events` が `OnBalloonBreak` を中断位置（Reference2）を空で送る縮退として
-  送り始めたから、`descript_ghost` は 2026-10-07 に `areka-P0-ghost-standard-balloon` が
+- `degraded` は `list_shiori_event`・`list_shiori_resource` の 2 行が 0 である。どちらのページにも今は
+  縮退させた実装が無い。ほかの 2 ページはこの列挙から外れた。`descript_shell` は 2026-10-06 に `areka-P0-self-alpha-declaration` が
+  `seriko.use_self_alpha` を縮退へ移したから、`descript_ghost` は 2026-10-07 に `areka-P0-ghost-standard-balloon` が
   `default.balloon.path` を縮退として登記したからである。
 - `alias` は `list_shiori_resource`・`descript_ghost`・`descript_balloon`・`descript_shell` の
   4 行が 0 である。別名の項目がこの 4 ページに 1 件も無い。
@@ -1090,7 +1089,8 @@ not_applicable = 0
   `name,ゴースト名` を、2026-09-24 に `areka-P0-baseware-root-layout` がゴーストの列挙の読み手
   （`areka-ghost` の `catalog::list_ghosts`）を置いて実装済みへ移したからである。`list_shiori_event` は、
   語彙のみだった 3 件（`OnBalloonClose`・`OnBalloonTimeout`・`OnBalloonBreak`）を 2026-10-06 に
-  `areka-P0-balloon-lifecycle-events` が送るようにし、実装済み 2 件と縮退 1 件へ移したからである。
+  `areka-P0-balloon-lifecycle-events` が送るようにし、実装済み 2 件と縮退 1 件へ移したからである
+  （その 1 件も 2026-12-27 に `balloon-break-position` が実装済みへ移した）。
 
 ## 5. 根拠表への参照
 

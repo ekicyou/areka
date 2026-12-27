@@ -9,26 +9,32 @@ use super::*;
 const SCRIPT: &str = "\\0\\s[0]長い台詞\\w9\\w9\\e";
 
 #[test]
-fn on_balloon_break_is_get_with_script_scope_and_empty_position() {
-    let (id, refs, status) = expect_get(on_balloon_break(SCRIPT, 1, &ExecutionSnapshot::INACTIVE));
+fn on_balloon_break_is_get_with_script_scope_and_position() {
+    let (id, refs, status) = expect_get(on_balloon_break(
+        SCRIPT,
+        1,
+        Some(6),
+        &ExecutionSnapshot::INACTIVE,
+    ));
     assert_eq!(id, "OnBalloonBreak");
-    assert_eq!(
-        refs.len(),
-        3,
-        "Reference0〜2 の 3 個（中断位置の位置を保つ）"
-    );
+    assert_eq!(refs.len(), 3, "Reference0〜2 の 3 個");
     assert_eq!(
         refs[0], SCRIPT,
         "Reference0＝止めたトークの台本（要件 1.2）"
     );
     assert_eq!(refs[1], "1", "Reference1＝スコープ番号の十進（要件 1.3）");
-    assert_eq!(refs[2], "", "Reference2（中断位置）は空（要件 1.4）");
+    assert_eq!(refs[2], "6", "Reference2＝中断位置の十進");
     assert_eq!(status, None, "Status は送る時点の状態から導く");
 }
 
 #[test]
-fn on_balloon_break_writes_scope_in_decimal_for_any_number() {
-    let (_, refs, _) = expect_get(on_balloon_break(SCRIPT, 12, &ExecutionSnapshot::INACTIVE));
+fn on_balloon_break_keeps_three_references_without_a_position() {
+    let (_, refs, _) = expect_get(on_balloon_break(
+        SCRIPT,
+        12,
+        None,
+        &ExecutionSnapshot::INACTIVE,
+    ));
     assert_eq!(
         refs,
         vec![SCRIPT.to_string(), "12".to_string(), String::new()]
@@ -67,7 +73,7 @@ fn balloon_builders_derive_status_from_the_snapshot() {
         ..ExecutionSnapshot::INACTIVE
     };
     for call in [
-        on_balloon_break(SCRIPT, 0, &active),
+        on_balloon_break(SCRIPT, 0, Some(6), &active),
         on_balloon_close(SCRIPT, &active),
         on_balloon_timeout(SCRIPT, &active),
     ] {

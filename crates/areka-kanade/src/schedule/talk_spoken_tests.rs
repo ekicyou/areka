@@ -118,11 +118,7 @@ fn queued_reply_is_sealed_with_the_queued_heard_event() {
     });
     let (state, actions) = step(state, value(SCRIPT, "OnRaiseOtherFailure"), &config());
     assert!(actions.is_empty());
-    let done = Input::TalkDone(TalkDone {
-        talk_id: TalkId(4),
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    });
+    let done = Input::TalkDone(TalkDone::new(TalkId(4), TalkEndReason::Ended, false));
     let (state, actions) = pass_translate(step(state, done, &config()), &config());
     let start = only_start(&actions);
     assert_eq!(start.script, SCRIPT);

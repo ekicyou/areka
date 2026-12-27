@@ -37,11 +37,7 @@ fn parallel_done(talk_id: TalkId, reason: ParallelEndReason) -> Input {
 }
 
 fn talk_done(talk_id: TalkId, reason: TalkEndReason) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id,
-        reason,
-        quit_reserved: false,
-    })
+    Input::TalkDone(TalkDone::new(talk_id, reason, false))
 }
 
 fn no_content() -> Input {

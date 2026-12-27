@@ -43,11 +43,7 @@ fn notify(tag: &str) -> Input {
 }
 
 fn done(talk_id: TalkId, reason: TalkEndReason) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id,
-        reason,
-        quit_reserved: false,
-    })
+    Input::TalkDone(TalkDone::new(talk_id, reason, false))
 }
 
 fn dropped(tag: &str) -> Completion {

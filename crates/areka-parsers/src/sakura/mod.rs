@@ -5,6 +5,7 @@
 //! - `lexer`  : 構文層（手書き線形スキャナ）
 //! - `decode` : 意味層（構文トークン → Instruction）
 //! - `parse`  : 公開 facade（`parse` と、位置と印つきの `parse_noted`）
+//! - `text_ends` : 本文の綴りの、字ごとの終わり（`lexer` と `decode` の読みを使う）
 //!
 //! 依存方向は `model ← lexer ← decode ← parse`。本 `mod.rs` は
 //! `parse` / `Instruction` / 値型と、字句解析と同じ規則で環境変数を置き換える
@@ -47,6 +48,11 @@ mod parse;
 #[cfg(test)]
 mod parse_tests;
 
+mod text_ends;
+
+#[cfg(test)]
+mod text_ends_tests;
+
 #[cfg(test)]
 mod validation_tests;
 
@@ -56,3 +62,4 @@ pub use model::{
     RAISE_TAG_CARRIER, Read, ReadNote, SurfaceArg, is_reserved_command_name,
 };
 pub use parse::{parse, parse_noted};
+pub use text_ends::text_char_ends;

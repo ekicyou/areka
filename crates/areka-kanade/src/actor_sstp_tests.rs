@@ -242,11 +242,11 @@ fn boot_greeting_refuses_until_it_ends() {
 
     // 受信は順に 1 件ずつなので、後から送った依頼は挨拶の終わりの処理の後に処理される。
     rig.kanade
-        .send(KanadeMsg::TalkDone(TalkDone {
-            talk_id: greeting,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }))
+        .send(KanadeMsg::TalkDone(TalkDone::new(
+            greeting,
+            TalkEndReason::Ended,
+            false,
+        )))
         .expect("kanade に届く");
     assert_eq!(
         send_script(&rig).recv_timeout(LIMIT).expect("返事が届く"),
