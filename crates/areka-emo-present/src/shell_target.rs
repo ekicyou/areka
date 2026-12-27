@@ -394,6 +394,7 @@ fn load_shell_target_with(
         image_elements,
         cursor_braces,
         mut issues,
+        lent: _,
     } = areka_parsers::shell::parse_all(&content);
     let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
     let unused =

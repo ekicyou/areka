@@ -1,4 +1,8 @@
-use super::{CollisionShape, ElementPath, LenderId, parse};
+use super::{
+    AliasOwner, AliasTarget, BulkAlias, CollisionShape, ElementPath, LenderId, LenderName,
+    LentFault, LentSurface, LentText, RefusedLent, ShellIssue, ShellText, parse, parse_alias_file,
+    parse_all,
+};
 
 #[test]
 fn paths_read_from_text_belong_to_the_shell_itself() {
@@ -19,4 +23,352 @@ fn lent_path_keeps_its_lender_and_differs_from_own() {
     let lent = ElementPath::lent("a.png".into(), LenderId(2));
     assert_eq!((lent.as_str(), lent.lender()), ("a.png", LenderId(2)));
     assert_ne!(lent, ElementPath::new("a.png".into()));
+}
+
+fn table(heading: &str, rows: &str) -> ShellText {
+    parse_all(&format!("{heading}\n{{\n{rows}\n}}\n"))
+}
+
+fn name(text: &str) -> LenderName {
+    LenderName::new(text).unwrap()
+}
+
+fn lent(lender: &str, side: u32, id: u32) -> AliasTarget {
+    AliasTarget::Lent(LentSurface {
+        lender: name(lender),
+        side,
+        id,
+    })
+}
+
+fn bulk(owner: AliasOwner, prefix: &str, lender: &str, side: u32) -> BulkAlias {
+    BulkAlias {
+        owner,
+        prefix: prefix.into(),
+        lender: name(lender),
+        side,
+    }
+}
+
+fn refused(text: &str, fault: LentFault) -> RefusedLent {
+    RefusedLent {
+        text: text.into(),
+        fault,
+    }
+}
+
+fn unreadable(heading: &str, text: &str) -> ShellIssue {
+    ShellIssue::UnreadableNumber {
+        heading: heading.into(),
+        text: text.into(),
+    }
+}
+
+fn rows(text: &ShellText) -> Vec<(&str, AliasOwner, &[u32])> {
+    (text.shell.aliases.iter())
+        .map(|a| (a.key.as_str(), a.owner, a.ids.as_slice()))
+        .collect()
+}
+
+#[test]
+fn shared_table_reads_every_form_of_target() {
+    let text = table(
+        "surface.alias",
+        "さくら/微笑み,[confiserie:1]\nうにゅう/微笑み,[citypop:kero.11]\nエモ/通常,[emo2/master:0]\n三人目,[trio:char2.7]\n本人,[trio:sakura.8]\nまりか/*,[marika:*]\n",
+    );
+    let own: &[u32] = &[];
+    assert_eq!(
+        rows(&text),
+        [
+            "さくら/微笑み",
+            "うにゅう/微笑み",
+            "エモ/通常",
+            "三人目",
+            "本人"
+        ]
+        .map(|key| (key, AliasOwner::Shared, own))
+    );
+    assert_eq!(text.shell.definitions.len(), 5);
+    let targets: Vec<_> = (text.lent.aliases.iter())
+        .map(|a| (a.alias, a.targets.clone()))
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            (0, vec![lent("confiserie", 0, 1)]),
+            (1, vec![lent("citypop", 1, 11)]),
+            (2, vec![lent("emo2/master", 0, 0)]),
+            (3, vec![lent("trio", 2, 7)]),
+            (4, vec![lent("trio", 0, 8)]),
+        ]
+    );
+    assert_eq!(
+        text.lent.bulks,
+        [bulk(AliasOwner::Shared, "まりか/", "marika", 0)]
+    );
+    assert!(text.lent.uses_syntax);
+    assert!(text.lent.refused.is_empty() && text.lent.overrides.is_empty());
+    assert!(text.issues.is_empty(), "{:?}", text.issues);
+}
+
+#[test]
+fn lender_name_splits_into_ghost_and_shell() {
+    let both = name("emo2/master");
+    assert_eq!((both.ghost(), both.shell()), (Some("emo2"), "master"));
+    let shell = name("foo..bar");
+    assert_eq!((shell.ghost(), shell.shell()), (None, "foo..bar"));
+}
+
+#[test]
+fn side_is_read_only_after_the_colon() {
+    let text = table("surface.alias", "a,[citypop.kero:11]");
+    assert_eq!(text.lent.aliases[0].targets, [lent("citypop.kero", 0, 11)]);
+}
+
+#[test]
+fn character_tables_take_lent_targets_even_for_numeric_keys() {
+    for (heading, owner) in [("sakura", 0), ("kero", 1), ("char2", 2)] {
+        let text = table(&format!("{heading}.surface.alias"), "10,[citypop:0]");
+        assert_eq!(rows(&text), [("10", AliasOwner::Character(owner), &[][..])]);
+        assert_eq!(text.lent.aliases[0].targets, [lent("citypop", 0, 0)]);
+        assert!(text.lent.uses_syntax && text.issues.is_empty(), "{heading}");
+    }
+}
+
+#[test]
+fn own_numbers_and_lenders_mix_in_written_order() {
+    let text = table("sakura.surface.alias", "前,[1]\n照れ,[3, citypop:0 ,x,5]");
+    assert_eq!(rows(&text)[1].2, [3, 5]);
+    assert_eq!(text.lent.aliases.len(), 1);
+    assert_eq!(text.lent.aliases[0].alias, 1);
+    assert_eq!(
+        text.lent.aliases[0].targets,
+        [
+            AliasTarget::Own(3),
+            lent("citypop", 0, 0),
+            AliasTarget::Own(5)
+        ]
+    );
+    assert_eq!(text.issues, [unreadable("sakura.surface.alias", "x")]);
+}
+
+#[test]
+fn shared_table_reads_rows_with_own_numbers_only() {
+    let text = table("surface.alias", "通常,[0,2]\n照れ,[x]");
+    assert_eq!(
+        rows(&text),
+        [
+            ("通常", AliasOwner::Shared, &[0, 2][..]),
+            ("照れ", AliasOwner::Shared, &[][..])
+        ]
+    );
+    assert_eq!(text.issues, [unreadable("surface.alias", "x")]);
+    assert_eq!(
+        text.lent,
+        LentText {
+            uses_syntax: true,
+            ..LentText::default()
+        }
+    );
+}
+
+#[test]
+fn shared_table_refuses_numeric_keys() {
+    let text = table("surface.alias", "10,[citypop:0,1]\n0,[1]\n2a,[1]");
+    assert_eq!(rows(&text), [("2a", AliasOwner::Shared, &[1][..])]);
+    assert_eq!(
+        text.lent.refused,
+        [
+            refused("10,[citypop:0,1]", LentFault::NumericSharedKey),
+            refused("0,[1]", LentFault::NumericSharedKey),
+        ]
+    );
+    assert!(text.lent.aliases.is_empty() && text.issues.is_empty());
+}
+
+#[test]
+fn bulk_rows_keep_written_order_and_their_owner() {
+    let text = parse_all(
+        "kero.surface.alias\n{\nうにゅう/*,[citypop:kero.*]\n*,[base:*]\n}\nsurface.alias\n{\nま*,[emo2/marika:char3.*]\n}\n",
+    );
+    assert_eq!(
+        text.lent.bulks,
+        [
+            bulk(AliasOwner::Character(1), "うにゅう/", "citypop", 1),
+            bulk(AliasOwner::Character(1), "", "base", 0),
+            bulk(AliasOwner::Shared, "ま", "emo2/marika", 3),
+        ]
+    );
+    assert!(text.shell.aliases.is_empty() && text.shell.definitions.is_empty());
+    assert!(text.lent.uses_syntax && text.issues.is_empty());
+}
+
+#[test]
+fn bulk_rows_without_a_usable_prefix_are_refused() {
+    for (heading, row, fault) in [
+        ("surface.alias", "*,[base:*]", LentFault::BareSharedBulk),
+        ("surface.alias", "1*,[base:*]", LentFault::NumericBulkPrefix),
+        (
+            "kero.surface.alias",
+            "1*,[base:*]",
+            LentFault::NumericBulkPrefix,
+        ),
+    ] {
+        let text = table(heading, row);
+        assert_eq!(text.lent.refused, [refused(row, fault)], "{heading}");
+        assert!(text.lent.bulks.is_empty() && text.shell.aliases.is_empty());
+        assert!(text.lent.uses_syntax && text.issues.is_empty());
+    }
+}
+
+/// `*` が片方だけの行・相手を書かない `*`・行き先が 2 つの行は、ふつうの別名の行。
+#[test]
+fn star_without_a_bulk_pair_is_an_ordinary_row() {
+    let heading = "sakura.surface.alias";
+    let text = table(heading, "表情*,[citypop:3]\n表情*,[4]");
+    assert_eq!(
+        rows(&text),
+        [
+            ("表情*", AliasOwner::Character(0), &[][..]),
+            ("表情*", AliasOwner::Character(0), &[4][..])
+        ]
+    );
+    assert_eq!(text.lent.aliases[0].targets, [lent("citypop", 0, 3)]);
+    assert!(text.lent.bulks.is_empty() && text.issues.is_empty());
+
+    for (row, dropped) in [
+        ("a,[base:*]", vec!["base:*"]),
+        ("*,[*]", vec!["*"]),
+        ("1*,[*]", vec!["*"]),
+        ("a*,[x:*,y:*]", vec!["x:*", "y:*"]),
+        ("a*,[x:1*]", vec!["x:1*"]),
+    ] {
+        let text = table(heading, row);
+        assert_eq!(rows(&text).len(), 1, "{row}");
+        assert_eq!(text.lent, LentText::default(), "{row}");
+        let dropped: Vec<_> = dropped.iter().map(|t| unreadable(heading, t)).collect();
+        assert_eq!(text.issues, dropped, "{row}");
+    }
+}
+
+#[test]
+fn unsearchable_lender_names_are_refused_and_only_that_target_is_dropped() {
+    for (target, fault) in [
+        ("..:0", LentFault::RelativePath),
+        ("../x:0", LentFault::RelativePath),
+        ("x/..:0", LentFault::RelativePath),
+        (r"..\x:0", LentFault::RelativePath),
+        (".:0", LentFault::RelativePath),
+        (".. :0", LentFault::RelativePath),
+        (r"C:\x:0", LentFault::AbsolutePath),
+        ("C:/x:0", LentFault::AbsolutePath),
+        ("/x:0", LentFault::AbsolutePath),
+        (r"\\server\x:0", LentFault::AbsolutePath),
+        ("a/b/c:0", LentFault::TooManySlashes),
+    ] {
+        let text = table("sakura.surface.alias", &format!("照れ,[1,{target}]"));
+        assert_eq!(text.lent.refused, [refused(target, fault)]);
+        assert_eq!(rows(&text)[0].2, [1], "{target}");
+        assert!(text.lent.aliases.is_empty(), "{target}");
+        assert!(text.lent.uses_syntax && text.issues.is_empty(), "{target}");
+    }
+    let text = table("surface.alias", "ま/*,[../x:*]");
+    assert_eq!(
+        text.lent.refused,
+        [refused("ま/*,[../x:*]", LentFault::RelativePath)]
+    );
+    assert!(text.lent.bulks.is_empty() && text.shell.aliases.is_empty());
+}
+
+/// 番号とも借りる書き方とも読めない行き先は、番号の崩れとして残すだけ。
+#[test]
+fn targets_in_neither_notation_stay_unreadable_numbers() {
+    let heading = "kero.surface.alias";
+    for target in [
+        "abc",
+        "citypop:",
+        "citypop:abc",
+        "citypop:-1",
+        "citypop:char1.3",
+        "citypop:char0.3",
+        "citypop:kero.",
+        "citypop:mob.3",
+        ":3",
+        "emo2/:3",
+        "a:b:3",
+        r"a\b:3",
+        r"C:\a.png",
+    ] {
+        let text = table(heading, &format!("9,[1,{target}]"));
+        assert_eq!(rows(&text)[0].2, [1], "{target}");
+        assert_eq!(text.issues, [unreadable(heading, target)]);
+        assert_eq!(text.lent, LentText::default(), "{target}");
+    }
+}
+
+#[test]
+fn fields_after_the_target_field_stay_unreadable() {
+    let heading = "kero.surface.alias";
+    let text = table(heading, "9,citypop:0,3\nま*,[marika:*],4");
+    assert_eq!(text.lent.aliases[0].targets, [lent("citypop", 0, 0)]);
+    assert_eq!(text.lent.bulks.len(), 1);
+    assert_eq!(
+        text.issues,
+        [unreadable(heading, "3"), unreadable(heading, "4")]
+    );
+}
+
+#[test]
+fn alias_file_does_not_read_the_lending_notation() {
+    let file = parse_alias_file(
+        "kero.surface.alias\n{\n10,[citypop:0,2]\nま/*,[marika:*]\n1*,[../x:*]\n}\nsurface.alias\n{\n通常,[0]\n}\n",
+    );
+    let rows: Vec<_> = (file.aliases.iter())
+        .map(|a| (a.key.as_str(), a.owner, a.ids.as_slice()))
+        .collect();
+    let kero = AliasOwner::Character(1);
+    assert_eq!(
+        rows,
+        [
+            ("10", kero, &[2][..]),
+            ("ま/*", kero, &[][..]),
+            ("1*", kero, &[][..])
+        ]
+    );
+    assert_eq!(
+        file.issues,
+        ["citypop:0", "marika:*", "../x:*"].map(|t| unreadable("kero.surface.alias", t))
+    );
+}
+
+#[test]
+fn text_without_the_notation_gives_an_empty_result() {
+    let text = parse_all(
+        "surface0\n{\nelement0,overlay,C:\\a.png,0,0\nname,笑顔\n}\nsakura.surface.alias\n{\n照れ,[0]\n}\n",
+    );
+    assert_eq!(text.lent, LentText::default());
+    assert_eq!(
+        text.shell.surfaces[0].elements[0].path.as_str(),
+        r"C:\a.png"
+    );
+}
+
+/// 相手を指す見出しは、まだ番号の崩れとして記録するだけ。
+#[test]
+fn lent_headings_are_still_unreadable_numbers() {
+    let text = parse_all(
+        "surface,confiserie:5\n{\nelement0,overlay,a.png,0,0\n}\nsurface.append,confiserie:0-9\n{\nelement0,overlay,a.png,0,0\n}\n",
+    );
+    assert_eq!(text.lent, LentText::default());
+    assert!(text.shell.surfaces.is_empty() && text.shell.appends.is_empty());
+    let (own, append) = ("surface,confiserie:5", "surface.append,confiserie:0-9");
+    assert_eq!(
+        text.issues,
+        [
+            unreadable(own, ""),
+            unreadable(own, "confiserie:5"),
+            unreadable(append, ""),
+            unreadable(append, "confiserie:0-9"),
+        ]
+    );
 }

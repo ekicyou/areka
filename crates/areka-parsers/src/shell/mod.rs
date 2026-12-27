@@ -11,7 +11,7 @@
 
 mod model;
 
-// 借りる相手を指す型。
+// 借りる相手を指す型と、別名の行にある借りる書き方の読み。
 mod lender;
 
 #[cfg(test)]
@@ -125,7 +125,10 @@ pub use boxes::{BoxBrace, BoxDefinition, BoxElementLine, BoxSurfaceLines, parse_
 pub use cursor::{CursorBrace, parse_cursor_braces};
 pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use element_options::ElementClip;
-pub use lender::LenderId;
+pub use lender::{
+    AliasTarget, BulkAlias, LenderId, LenderName, LentAlias, LentFault, LentSurface, LentTargets,
+    LentText, RefusedLent,
+};
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, CombinationFault, CombinedInterval,
