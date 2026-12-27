@@ -88,3 +88,38 @@
 1. 設計の討議（`/kiro-design-discussion composite-shell`）で、重大な指摘 1〜3 と軽い指摘を扱う。2 と軽い指摘 7 は、開発者の決めが要る。
 2. `design.md` を直した後に `/kiro-spec-tasks composite-shell` でタスクを作る。
 3. SSP の読み飛ばし方・起動の時間・メモリは、まだ測っていない。設計のとおり、実装の最初に Windows で測る。
+
+---
+
+# 実装前の突き合わせ（2026-12-27・main 30f9eab82）
+
+設計が `main` に入った後（`9033c2051`・2026-12-23）に着地した変更と、設計の名指しを突き合わせた。ソースを読んだだけで、ビルドと試験は走らせていない。
+
+**判定: GO**。部品の分け方と段の切り方は、今のコードでも成り立つ。直す所は下の 4 件で、`design.md`・`tasks.md`・`requirements.md` はまだ直していない（開発者の承認の後に直す）。
+
+## 直す所
+
+1. **`--offline-dump` が利用者のフォルダに書いてしまう**（要件 5.9・設計「探す口」の道の表の下の段落・タスク 6.7）
+   - 設計は `resolve_roots` を「書き込みはしない」と書く。実際は、その中の `user_root::layout()` が `areka_user_data::establish` を呼び、書ける根が無ければフォルダを作り、隣の記憶を写す（`crates/areka-session/src/roots/user_root.rs:23`・`crates/areka-user-data/src/establish.rs:119`）。書かないのは読み取りだけの旗が立っているときだけで、書き出しは旗を立てる処理（`crates/areka/src/main.rs:148`）より前に終わる。設計を書いた時点からの見落としである。
+   - 推奨: 合成シェルの書き出しでは、`offline_dump` が `resolve_roots` を呼ぶ前に `readonly::engage(true)` を呼ぶ。`main.rs` は同じウェーブの `msix-single-application` が触るので、`offline_dump` の中に置く。タスク 6.7 の試験に「書ける根のフォルダが無いときに、作られない」を足す。
+2. **画面の外で描く口に引数が増えた**（設計「絵ごとの色の直し方」・タスク 2.4）
+   - `surface-overflow-draw` の着地で、`render_plan_at` に余白 `reveal` が増え、`snapshot.rs` の呼び出しも変わった。
+   - 推奨: `asset` の代わりに `&LeafTones` を渡し、`reveal` はそのまま残す、と設計とタスクに書く。
+3. **網羅台帳の担当の登記**（要件 15.6 の 2 文目・タスクの前書き）
+   - `surface.alias` の行（`assets.toml` の `_2a_2c_5b_2a_5d`）が未対応なのは、複数の候補から乱数で選ばないためで、この spec はそこを変えない（要件の Out of scope）。担当に登記しても、完了した後にまた空へ戻すことになる。
+   - 推奨: 登記しない。要件 15.6 の 2 文目とタスクの前書きの「網羅台帳の担当の欄を登記する」を消し、行の記述の直し（タスク 7.1）だけを残す。要件が変わるので、開発者が決める。
+4. **古くなった字**
+   - 行数: `looper.rs` 933 → 940、`actor.rs` 791 → 804、`frame/switch.rs` 937 → 934、`ghost_session.rs` 763 → 778、`areka-placement` の `lib.rs` 662 → 693。1,000 行の上限に当たるファイルは増えていない。
+   - 「Testing Strategy」の「このクラウドで通せるのは `cargo check -p areka-parsers` だけである」は、実装を Windows で行うので消す。
+
+## ずれが無かった所
+
+| 見たもの | 結果 |
+|---|---|
+| 変えるファイル | 表の 70 本のソースが全部在る。新しいファイルの名前は、調べた 12 本がどれもまだ使われていない |
+| 名指しの型と関数 | 主な約 80 個を検索し、全部在った |
+| `crate-tangle-owners` | 設計とタスクは直し済み。`crate-survey gate` は 5 行とも上限の内。`areka-placement` から `areka-ghost` への依存を足さない形になっている |
+| `parallel-visual-script` | 流れの合図 `ParallelCue` は今の合図と同じ振り分けを通るので、着せ替えの当て方は変わらない |
+| 絵の色の直し方の使い手 | `LeafTone` を使うファイルは、表に在るものと `areka-emo-text/src/marker_surface.rs`。後者はバルーンの絵だけを扱い、変えなくてよい |
+| ほかの spec との約束 | `shell-descript-default-surface`・`dressup-change-events`・`dressup-state-save`・`ghost-material-metadata`・`shell-surfaces-split-files` はどれも未着地。名指しの既定の作り直しは、先に着地するこの spec が行う（設計のとおり） |
+| 同じウェーブの 5 本 | ソースの重なりは無い。`doc/compat-architecture.md` は `text-typesetting`・`mcp-shiori-query`・`balloon-break-position` も触り、`doc/ukadoc-coverage/report/` は `balloon-break-position` も作り直す。後に着地する側が、`main` を取り込んで合わせる |
