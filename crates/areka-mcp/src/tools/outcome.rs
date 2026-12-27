@@ -2,6 +2,9 @@
 
 use crate::{ToolContent, ToolOutcome};
 
+/// 結果の本文で、1 行目と後ろの行を区切る字（SSP 2.9.05 の生の本文で確かめた字）。
+pub const SCRIPT_LINE_BREAK: &str = "\r\n";
+
 /// ⑴ 素の値（OK: なし・isError: false）。
 pub fn value(text: impl Into<String>) -> ToolOutcome {
     ToolOutcome {

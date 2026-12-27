@@ -498,7 +498,7 @@ fn every_construction_function_returns_an_allowed_static_id() {
         on_choice_timeout("\\e", &snap),
         on_anchor_select_ex("文字", "ID", &[], &snap),
         on_anchor_select("ID", &snap),
-        on_balloon_break("\\e", 0, &snap),
+        on_balloon_break("\\e", 0, Some(2), &snap),
         on_balloon_close("\\e", &snap),
         on_balloon_timeout("\\e", &snap),
     ];

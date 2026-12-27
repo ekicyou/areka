@@ -244,11 +244,7 @@ fn a_waiting_script_keeps_its_turn_beside_a_nobreak_parallel() {
     let waiting: Vec<_> = state.waits.entries().map(|w| w.script.as_str()).collect();
     assert_eq!(waiting, [QUEUED]);
 
-    let end = Input::TalkDone(TalkDone {
-        talk_id: MAIN,
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    });
+    let end = Input::TalkDone(TalkDone::new(MAIN, TalkEndReason::Ended, false));
     let (state, actions, _) = run(state, end);
     assert_eq!(shape(&actions), ["translate"]);
     assert_eq!(current_talk_id(&state.phase), Some(TalkId(11)));

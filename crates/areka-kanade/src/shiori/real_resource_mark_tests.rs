@@ -1,5 +1,5 @@
-//! `real.rs` の兄弟のテスト: 接続の 4 つの手が共通の client の組み立てを呼び、その組み立てが版を
-//! client へ渡し、資源の印は GET の 2 つの手から呼んだときだけ・資源の一覧の判定の後ろにだけ付く
+//! `real.rs` の兄弟のテスト: 接続の往復の手が共通の client の組み立てを呼び、その組み立てが版を
+//! client へ渡し、資源の印は GET の手から呼んだときだけ・資源の一覧の判定の後ろにだけ付く
 //! ことを構造で固定する。
 //!
 //! 接続（[`super::ShioriConnection`]）は窓と中継が無いと組めないので、往復を回して確かめる代わりに
@@ -33,7 +33,7 @@ fn body_of(source: &str, imp: &str, name: &str) -> String {
 const HANDS: &str = "impl ShioriBackend for ShioriConnection {";
 
 #[test]
-fn the_four_hands_build_the_client_in_one_place_with_version_and_resource_mark() {
+fn the_hands_build_the_client_in_one_place_with_version_and_resource_mark() {
     let source = source();
     // 版と印は組み立ての 1 か所だけにある（手ごとに書き写すと片方だけ直して食い違う）。
     assert_eq!(
@@ -61,6 +61,7 @@ fn the_four_hands_build_the_client_in_one_place_with_version_and_resource_mark()
     for (name, call) in [
         ("get", "self.client(id, true)"),
         ("get_with_headers", "self.client(id, true)"),
+        ("get_carrying", "self.client(id, true)"),
         ("notify", "self.client(id, false)"),
         ("notify_with_headers", "self.client(id, false)"),
     ] {

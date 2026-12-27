@@ -87,3 +87,58 @@
 1. 設計の話し合いで、指摘 1〜3 と小さな直しを `design.md` に反映する。指摘 2 は ⑴ と ⑵ のどちらにするかを決める。
 2. 設計の「未決 1〜5」を確定する。未決 1（`ShioriProbe` の置き場）は、この検証では反対する理由が見つからなかった。
 3. `/kiro-spec-tasks mcp-shiori-query` へ進む。
+
+---
+
+# 実装前の再検証（2026-12-27）
+
+- 対象: `main` の `30f9eab82` のコードと、同じ時点の `design.md`・`tasks.md`・`requirements.md`
+- 方法: 設計のコミット `6c708d6db` からの差分と、設計が名指す所を読んだ。コンパイルもテストも走らせていない
+
+## まとめ
+
+**判定: GO**（下のずれ 1〜3 を `design.md` と `tasks.md` に反映してから実装する）。設計が名指すファイル・型・関数は、今も在って同じ形である。段の分け方・公開する型・要件は変わらない。
+
+## 直すずれ
+
+### 🔴 ずれ 1: ツールを足すと赤になるテストが 2 つ増えた
+
+- **問題**: 設計とタスク 5.4 は、直すテストに `tools_own_tests.rs` と `tools_own_socket_tests.rs` だけを挙げている。設計の後に着地した次の 2 つも、ツールの一覧を固定する。
+  - `crates/areka-mcp/src/help_snapshot_tests.rs`（`msix-app-identity`）: help の全文の控えを 2 つ持ち、独自のツールの行も含む。
+  - `crates/areka-mcp/src/tools/tools_impact_doc_tests.rs`（`script-impact-tiers`）: `doc/impact-tiers.md` の道具の表と `all_specs()` を比べる。
+- **影響**: 5.4 の完了の形を満たせない。
+- **直し方**: 5.4 で、控えの 2 か所に `query_shiori` の行を足し、`doc/impact-tiers.md` の道具の表に「台本による｜`query_shiori`｜すべて」、「出どころの呼び名」の表に `mcp:query_shiori` を足す。呼び名は送り手の名前から作られるので、コードは要らない。6.1 で `areka-tools.md` の ⑹ の手順の表にも、この 2 つのファイルを足す。
+- **要件**: 1.1・6.2・6.3
+- **ほかの spec**: 同じウェーブの `msix-single-application` も help の設定例を変えるので、同じ控えの別の行を直す見込みである。後に着地する側が、取り込んだ後にテストを走らせて合わせる。
+
+### 🔴 ずれ 2: 台帳の `owner` を本 spec にすると、完了した spec が未対応の行の担当に残る
+
+- **問題**: タスク 1.1 は `X-SSTP-PassThru-*` の 2 行の `owner` を書くとする。一方で要件 6.6 は、この 2 行を `absent` のままにする。2 行を対応済みにするのは `sstp-receive` である。
+- **影響**: 本 spec が完了すると、残りの仕事の担当が分からなくなる。
+- **直し方（推奨）**: `owner` は空のままにし、`note` に「SSTP の受信は `sstp-receive` が作る」と書く。`roadmap-draft.md` には触らない。同じファイルを直す `balloon-break-position` とも重ならなくなる。
+- **要件**: 6.6（文は変わらない）
+
+### 🔴 ずれ 3: `shiori-error-level-keep-value` の設計ができ、テストの分け方を求めている
+
+- **問題**: 同 spec は、200 で `ErrorLevel` が在る応答のうち、値の在る物だけを成功に変える。設計のテスト 5 は、値の有無を分けていない。
+- **影響**: 後に着地する側が、どちらの期待を変えるのかをテストから読み取れない。
+- **直し方**: テスト 5 とタスク 2.3 で、200＋`ErrorLevel` を値ありと値なしに分ける。今はどちらもエラーになる。`exchange_get` が `parse_for` を通ることも設計に書く。
+- **要件**: 4.3・4.4
+
+## 古くなった記述
+
+| 所 | 今の記述 | 直した後 |
+|---|---|---|
+| 設計・タスク 3.2 の `actor.rs` の行数 | 988 → 972、「988 行より少なく」 | 978 → 約 962、「978 行より少なく」 |
+| 設計のほかの行数 | `msg.rs` 740・`schedule/sstp.rs` 333・`tools/mod.rs` 261・`mcp/mod.rs` 203・`events.rs` 1,000 | 742・356・265・209・810 |
+| 設計の `runtime.rs` の行番号 | 747・790 | 785・828 |
+| 設計の `ShioriBackend` の実装の数 | 31 | 33（既定の実装が在るので直さない） |
+| 同時に実装しない相手 | `script-impact-tiers` を含む | 着地したので外し、`click-wait-tag` と `shiori-error-level-keep-value` を足す |
+
+## 設計のままでよい所
+
+- **パラレルの台本**（`parallel-visual-script`）: 先頭が `\![parallel]` の台本は、今のトークを中断せず、翻訳にも出さない。`query_shiori` は `on_notify_reply` を `raise_event` と分け合うので、要件 5.1 のとおり同じ動きになる。`areka-tools.md` の節に、この場合は中断しないと 1 行書く（6.1）。
+- **再公開の見張り**（`crate-tangle-owners`）: 設計は、頭の文字列を持ち主から直接引く形に直っている。
+- **`shiori-capability-notify`**: まだ実装されていない。タスク 6.3 の「未実装なら」の道を進む。
+- **検体**: `emo2.nar` は 2026-12-24 に差し替わったが、`scripts\main.lua` は今も無い。起動するかはタスク 1.1 で確かめる。
+- **同じウェーブの 5 本**: 本体のソースで重なる物は見つからなかった。`doc/compat-architecture.md` は `composite-shell`・`text-typesetting`・`balloon-break-position` も、台帳の `shiori.toml` は `balloon-break-position` も直すが、直す行が違う。

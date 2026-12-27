@@ -151,6 +151,10 @@ pub(crate) async fn call(tx: Sender<ToolRequest>, call: ToolCall, limit: Duratio
         Some(ToolContent::Text(text)) if result.is_error => text.as_str(),
         _ => "",
     };
+    // 2 行目より後は応答のデータの値が入りうるので、記録に残さない。
+    let text = text
+        .split_once(outcome::SCRIPT_LINE_BREAK)
+        .map_or(text, |(first, _)| first);
     debug!(
         tool,
         ghost = ghost.as_str(),

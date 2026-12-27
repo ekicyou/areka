@@ -301,7 +301,7 @@ fn check_values_rejects_only_unknown_hide_items() {
     assert_eq!(check("dump_surface", json!({ "hide": ["bogus"] })), Ok(()));
 }
 
-/// 12 本（SSP の 10 本と独自のツール）の詰め替えの結果の `ToolCall::name` が、その行の定義の名前と一致する。
+/// SSP の 10 本と独自のツールの詰め替えの結果の `ToolCall::name` が、その行の定義の名前と一致する。
 #[test]
 fn tool_call_name_matches_definition_for_every_row() {
     let full = json!({

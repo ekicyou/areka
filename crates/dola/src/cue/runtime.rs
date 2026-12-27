@@ -444,4 +444,9 @@ impl CuePlayer {
     pub fn current_barrier(&self) -> Option<&BarrierKind> {
         self.schedule.current_barrier()
     }
+
+    /// まだ済んでいない項目の数（区切りも数える。止まっている区切りは、解かれるまで済んでいない）。
+    pub fn unfinished_items(&self) -> usize {
+        self.schedule.remaining() + usize::from(self.current_barrier().is_some())
+    }
 }

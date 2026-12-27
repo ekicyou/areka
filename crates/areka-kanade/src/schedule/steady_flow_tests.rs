@@ -369,11 +369,7 @@ fn talk_ids_never_reused_across_mixed_origins() {
     // 当該 talk 完了 → 定常復帰。
     let (s2, _) = step(
         s1,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(5),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(5), TalkEndReason::Ended, false)),
         &config(),
     );
     // マウス起動（id=6・再利用しない）。
@@ -401,11 +397,7 @@ fn talk_ids_never_reused_across_mixed_origins() {
 fn steady_talk_done_ended_resumes_steady_and_pump_restarts() {
     let (next, actions) = step(
         steady_some(TalkId(3), 6),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
         &config(),
     );
     assert!(
@@ -433,11 +425,7 @@ fn steady_talk_done_ended_resumes_steady_and_pump_restarts() {
 fn steady_talk_done_interrupted_resumes_steady_same_as_ended() {
     let (next, actions) = step(
         steady_some(TalkId(3), 6),
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Interrupted, false)),
         &config(),
     );
     assert!(
@@ -455,11 +443,7 @@ fn steady_talk_done_with_pending_close_begins_handshake() {
     s.pending_close = Some(CloseReason::System);
     let (next, actions) = step(
         s,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Ended, false)),
         &config(),
     );
     assert!(

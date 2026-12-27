@@ -66,7 +66,7 @@ pub enum TalkSender {
     Runner,
     /// 実行するゴーストと別のゴースト。
     Ghost(String),
-    /// 道具（MCP の `sakurascript`・`raise_event`）。
+    /// 道具（MCP の `sakurascript`・`raise_event`・`query_shiori`）。
     Tool(String),
 }
 

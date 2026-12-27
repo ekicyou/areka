@@ -1,6 +1,6 @@
-# areka 独自の MCP ツール（2026-10-10 時点）
+# areka 独自の MCP ツール（2026-12-27 時点）
 
-SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property`・`wait_user_response` の 3 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
+SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property`・`wait_user_response`・`query_shiori` の 4 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
 
 - **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）と `crates/areka/src/mcp/check_script_impact.rs`（段の行を決める純粋な関数）
 - **文面の正本**: 下の ⑶ の文面が正本で、文面の定数（`crates/areka-sakura/src/strict.rs` の `MSG_*`。`check_script_judge.rs` はこれを直に使う）はこれを写したもの。文面を変えるときは、この文書と定数を同じ変更で直す。⑶ の 2 つの表と ⑺ の検出点の表は、strict の記録のテスト（`crates/areka/src/runtime_tests/strict_judges_tests.rs`）がこの文書から読んで記録と比べる。表は `<!-- …:begin -->`〜`<!-- …:end -->` の印で挟んであるので、印と表の列の並びを崩さない
@@ -29,12 +29,12 @@ SSP 2.9.42 で増えた旗と引数に、areka も同じ呼び方で答える。
 ## ⑴ 独自のツールとは
 
 - SSP に無い、areka だけのツール。名前に接頭辞は付けない（`check_script` のまま）。
-- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 13 本で、11 本目が `check_script`・12 本目が `set_property`・13 本目が `wait_user_response`）。先頭の 10 本の定義と並びは SSP 2.9.42 の `tools/list`（[tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json)）と同じのまま変えない。
+- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 14 本で、11 本目が `check_script`・12 本目が `set_property`・13 本目が `wait_user_response`・14 本目が `query_shiori`）。先頭の 10 本の定義と並びは SSP 2.9.42 の `tools/list`（[tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json)）と同じのまま変えない。
 - 引数の検査・`ghost_name` の解決・答えの待ちの上限・記録は、SSP と同じ 10 本と同じ規則で動く。
-  - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。13 本に無い名前も `-32602`。
+  - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。14 本に無い名前も `-32602`。
   - `ghost_name` を省くと、起動中のゴーストのうち最も後に起きた席が宛先。解決できないときは `isError: true` で、`ghost_name` を省いて起動中のゴーストが居なければ `NG:Specified ghost is not active`、`ghost_name` を渡してそれに当たるゴーストが居なければ（起動中のゴーストが居ないときも）`NG:Cannot find active ghost from specified name`。
   - 10 秒のうちに答えが出なければ `NG:areka did not respond within 10 seconds`、終了の途中なら `NG:areka is shutting down`（どちらも `isError: true`）。
-- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、`wait_user_response` も SSP に無い areka 独自のツールで、利用者の選択・アンカーの答えとゴーストへのマウスの操作を `since_id` の続きから返し、最大 8 秒待てる、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
+- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、`wait_user_response` も SSP に無い areka 独自のツールで、利用者の選択・アンカーの答えとゴーストへのマウスの操作を `since_id` の続きから返し、最大 8 秒待てる、`query_shiori` も SSP に無い areka 独自のツールで、データを添えてイベントを送り、応答の `X-MCP-PassThru-*` のヘッダのデータを返す（対応したゴーストだけが答え、返った台本は再生されて今のトークを中断し、時間切れの後でもイベントが届いていて後から喋ることがある）、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
 
 ## ⑵ `check_script` の引数と結果
 
@@ -210,11 +210,12 @@ OK:1 diagnostics
 | `check_script` | 在る（`tools/list` の 11 本目） | 無い |
 | `set_property` | 在る（`tools/list` の 12 本目） | 無い |
 | `wait_user_response` | 在る（`tools/list` の 13 本目） | 無い |
+| `query_shiori` | 在る（`tools/list` の 14 本目） | 無い |
 | 診断の基準 | **areka で**効くかどうか。SSP では効くタグでも、areka が対応していなければ診断が出る（例: `\i[…]`・`\&[…]` は `unknown_tag`、`\![timerraiseother,…]` は `unknown_command`） | — |
 | 台本の誤りを知る方法 | 再生する前に `check_script` で知る。再生中の誤りは、`sakurascript`・`raise_event` の `strict` でエラーログへ残す（⑺） | `sakurascript` などの `strict` で、再生中の誤りをエラーログへ残す |
 | 種類の名前と文面 | ⑶ のとおり。strict の記録（⑺）も同じ名前と文面 | strict の記録は `[GHOST/Script] surface not found (99999) at position 2 : <その位置から台本の終わりまで>` の形で、areka と違う（⑺ の「SSP の strict との違い」） |
 
-- SSP と同じ 10 本の答えは、独自のツールが増えても変わらない（SSP 向けの道具からは、11 本目から 13 本目が増えたことだけが見える）。
+- SSP と同じ 10 本の答えは、独自のツールが増えても変わらない（SSP 向けの道具からは、11 本目から 14 本目が増えたことだけが見える）。
 
 ## ⑹ あとからツールを 1 本足す手順
 
@@ -225,15 +226,17 @@ OK:1 diagnostics
 | 新規 | `crates/areka-mcp/src/tools/<ツール>.rs`（＋兄弟のテスト） | 定義（`DEFINITION`）・型の付いた引数（`Args`）・詰め替え（`parse`）・help に載せる日本語の 1 行（`SUMMARY_JA`。`<`・`>`・`&` を書かない） |
 | 新規 | `crates/areka/src/mcp/<ツール>.rs`（＋兄弟のテスト） | 答えを作る処理（`handle`） |
 | 追記 | `crates/areka-mcp/src/tools/mod.rs` | `pub mod`・`ToolCall` の変種と `name` の腕・`OWN_TABLE` の 1 行（表の長さの数も 1 増やす） |
-| 追記 | `crates/areka/src/mcp/mod.rs` | `mod`・`dispatch` の腕 1 本（`ghost_name` を解決するなら `resolved!` を通す） |
+| 追記 | `crates/areka/src/mcp/mod.rs` | `mod`・`dispatch` の腕 1 本（`ghost_name` を解決するなら `resolved!` を通す）と、同じ関数の頭で、送らない時に記録する名前を決める `match` の腕（交代モードで隠れていて台本が順番を待っているゴーストへは送らず、この名前を記録する。台本かイベントを届けるツールは `Some(名前)`、読むだけのツールなどは `None` の並びへ足す） |
 | 追記 | `crates/areka-mcp/src/handler.rs` | `INSTRUCTIONS` にツールの名前を足す |
 | 追記 | `crates/areka-mcp/src/tools/tools_own_tests.rs`・`tools_own_socket_tests.rs` | 本数（今の本数 → 1 つ増やす）と名前の並び |
+| 追記 | `crates/areka-mcp/src/help_snapshot_tests.rs` | help のページの全文の控え 2 つに、ツールの名前と日本語の 1 行 |
+| 追記 | `doc/impact-tiers.md` | 「MCP の道具の段の表」の 1 行（`tools_impact_doc_tests.rs` が登録と比べる）。台本を再生させるツールなら「出どころの呼び名」の表にも 1 行 |
 | 追記 | `doc/ssp-mcp/areka-tools.md`（この文書） | ツールの節 |
 | 触らない | `TABLE`・`entrances`・`tools_tests.rs`・`tools_socket_tests.rs`・`registry.rs`・`bridge.rs`・`help.rs`・`dispatch.rs`・`server.rs` | — |
 
 - 登録の順は `TABLE` の 10 行 → `OWN_TABLE` の行で、これがそのまま `tools/list` の並びになる。`all_entrances` も help も `OWN_TABLE` の同じ行を読むので、名前を手で 2 か所に書く所は無い。
 - 名前が SSP の 10 本と重なると 10 本の側が置き換わる。`tools_own_tests.rs` の名前の重複 0 の検査が赤で知らせる。
-- `ToolCall` に変種を足すと、`dispatch` の網羅の `match` がコンパイルで足し忘れを知らせる。
+- `ToolCall` に変種を足すと、`dispatch` の 2 つの網羅の `match` がコンパイルで足し忘れを知らせる。
 
 ## ⑺ strict の記録
 
@@ -555,3 +558,181 @@ latest_id=12 missed=false
 |---|---|---|
 | `wait_user_response` | 在る（areka 独自のツール） | 無い |
 | 時刻の形 | 協定世界時 `YYYY-MM-DDTHH:MM:SSZ` | — |
+
+## ⑽ `query_shiori` の引数と結果
+
+ゴーストへ、データを添えて SHIORI のイベントを送り、応答のヘッダに入ったデータを受け取る。渡したデータは `X-MCP-PassThru-<名前>` というヘッダで要求に付き、ゴーストも `X-MCP-PassThru-` で始まるヘッダでデータを返す。このヘッダは正典に無い areka の独自拡張で、答えられるのは対応する辞書を書いたゴーストだけである。対応していないゴーストでは `headers=0` になる。ゴーストが台本も返すと、`raise_event` と同じ規則で再生される。
+
+- **areka の根拠**: 定義・引数・答えの本文は `crates/areka-mcp/src/tools/query_shiori.rs`、断る文と答えの振り分けは `crates/areka/src/mcp/query_shiori.rs`、組の検査は `crates/areka-kanade/src/pass_thru.rs`。
+
+### 引数
+
+| 名前 | 型 | 必須 | 意味 |
+|---|---|---|---|
+| `event` | 文字列 | 必須 | SHIORI のイベント名（例 `OnAgentQuery`） |
+| `references` | 文字列の配列 | 任意 | Reference0 から順の値 |
+| `passthru` | 文字列を値に持つオブジェクト | 任意 | ゴーストへ渡すデータ。キーは、ヘッダの名前の `X-MCP-PassThru-` より後ろだけを書く。値はそのままヘッダの値になる。省くか `null` か空なら、ヘッダを付けない |
+| `ghost_name` | 文字列 | 任意 | 宛先のゴースト（⑴ と同じ） |
+
+- 要求は、応答を求める `GET` で 1 回だけ送られる。`Sender` などのヘッダと Reference は、同じ引数の `raise_event` と同じになる。
+- `passthru` のヘッダが付くのは、頼んだイベントの要求だけである。返った台本の翻訳（`OnTranslate`）や、台本が起こした別のイベントには付かない。
+- 名前の綴りは、大文字と小文字も含めてそのまま送られる。ヘッダの並びは約束しない。
+- 値に、ゴーストの文字コードで表せない文字があると、Reference と同じく数値文字参照に置き換えて送られ、ログに残る。答えには書かれない。
+
+### 断る条件
+
+次のどれかに当たると、SHIORI を呼ばずに断る。答えに載るのは、最初に見つかった誤りの 1 つだけである。
+
+| 場合 | 答え |
+|---|---|
+| `event` が無い・型が違う・`passthru` の値に文字列でないものがある | JSON-RPC の `-32602`（`passthru` の文は `argument passthru must be object` か `argument passthru must be object of string`） |
+| 宛先が見つからない | ⑴ の `NG:` の文 |
+| `event` が空か空白だけ | `NG:event is empty` |
+| `event` か `references` に CR・LF・NUL がある | `NG:event or reference contains a control character` |
+| 名前が空、または空白・`:`・制御文字・ASCII の外の文字を含む | `NG:passthru name "<名前>" is not usable: use one or more printable ASCII characters without spaces and colons` |
+| 名前に `X-MCP-PassThru-` まで書いた（大文字と小文字は区別しない） | `NG:passthru name "<名前>" must not include the prefix X-MCP-PassThru-: pass only the part after it` |
+| 大文字と小文字だけが違う名前が 2 つある | `NG:passthru names "<先>" and "<後>" are the same except for letter case` |
+| 値に CR・LF・NUL がある | `NG:passthru value of "<名前>" contains CR, LF or NUL` |
+
+- `NG:` の答えは、どれも `isError: true`。
+- 値が空でも、前後に空白があっても、CR・LF・NUL のほかの制御文字があっても断らずに送る。
+
+### 答えの文
+
+| 場合 | `isError` | 1 行目 |
+|---|---|---|
+| ゴーストが台本を返した | `false` | `OK:status=<状態> headers=<n>; the ghost returned a script and it is being played.` |
+| ゴーストが台本を返さなかった | `false` | `OK:status=<状態> headers=<n>; the ghost returned no script.` |
+| ゴーストがエラー応答を返した | `true` | `NG:status=<状態> headers=<n>; the ghost returned an error.` |
+| 応答の状態の番号が読めない | `true` | `NG:the ghost returned an unreadable response.` |
+| 起動・終了・切り替えの途中、または交代モードで隠れていて台本が順番を待っている | `true` | `NG:the ghost cannot accept a script now` |
+| SHIORI との通信が失敗した | `true` | `NG:Specified ghost is not active`（`ghost_name` を渡したときは `NG:Cannot find active ghost from specified name`） |
+| 時間切れ・終了の途中 | `true` | ⑴ の `NG:` の文 |
+
+行は CR LF で区切られ、次の順に並ぶ。
+
+1. 1 行目。`<状態>` は応答の状態の番号そのまま、`<n>` は次のデータの行の数。
+2. データの行。`X-MCP-PassThru-` で始まる応答のヘッダ 1 つにつき、JSON の 1 行 `{"name":"<ヘッダの名前の全体>","value":"<値>"}`。応答に現れた順に並び、同じ名前が 2 つあれば 2 行になる。JSON の欄の並びは約束しない。
+3. `Script: <台本>` の行。台本が返ったときだけ付く。台本は翻訳の前のもの。
+
+- エラー応答とは、状態が 400 か 500 の応答と、`ErrorLevel` の付いた応答（状態が 200 でも）である。データの行は付くが、台本が入っていても再生されず、`Script: ` の行も付かない。`ErrorLevel` と `ErrorDescription` の中身は答えに入らないので、ログで読む。
+- SHIORI/2.x のゴーストでは `ErrorLevel` と `ErrorDescription` を読まない。エラー応答かどうかは状態だけで決まり、この 2 つの中身はログにも残らない。
+- 404 や 503 など、ほかの番号は `OK:` で答え、番号で伝える。
+- SHIORI4 のゴーストが負の状態を返すと、`NG:status=<負の番号> headers=0; the ghost returned an error.` になる。
+- データのヘッダかどうかは、大文字と小文字を区別せずに見分ける。答えの `name` は応答の綴りのままで、`value` は先頭の半角の空白とタブだけが落ちる。長さでは切られない。
+- 状態が 204 の応答からも、200 と同じにデータを読む。
+- 応答に `X-SSTP-PassThru-` で始まるヘッダがあっても、答えには入らず、名前だけが debug の記録に残る。
+
+### 例
+
+次の答えは、話題 `Topic` を受け取って `Result` を返すように書いたゴーストのもの（辞書は後ろの「ゴーストの作者へ」にある）。
+
+```
+query_shiori: {"event":"OnAgentQuery","passthru":{"Topic":"好感度"}}
+```
+
+データだけが返ると、ゴーストは喋らない。
+
+```
+OK:status=204 headers=1; the ghost returned no script.
+{"name":"X-MCP-PassThru-Result","value":"好感度=80"}
+```
+
+台本も返ると、ゴーストが喋り、データも届く。
+
+```
+OK:status=200 headers=1; the ghost returned a script and it is being played.
+{"name":"X-MCP-PassThru-Result","value":"好感度=80"}
+Script: \0好感度は 80 だよ。\e
+```
+
+### 台本が返ったとき
+
+- 普通の台本は、今のトークを中断して再生される。台本が返らなければ、再生中のトーク・選択肢・表情は変わらない。
+- `\![parallel]` で始まる台本は、今のトークを中断せずに、その横で再生される。出ている字と選択肢も残る。答えの 1 行目は普通の台本と同じ `... a script and it is being played.` になる。`\![parallel,1]` から `\![parallel,0]` までの区間を持つだけの台本は、普通の台本として今のトークを中断する（[パラレルの書き方](../parallel-script.md)）。
+- `event` に `username` などの SHIORI のリソースの名前を渡しても、返った値は台本として再生される。値だけを読む使い方はできない。
+
+### `raise_event` との使い分け
+
+| したいこと | 使うツール |
+|---|---|
+| ゴーストの持つ情報を、データとして受け取る | `query_shiori` |
+| イベントにデータを添える | `query_shiori` |
+| 応答の状態の番号や、エラー応答だったことを知る | `query_shiori`（`raise_event` はエラー応答にも `OK:the ghost returned no script.` と答える） |
+| 辞書の反応やランダムトークを試す | `raise_event` |
+| 返った台本の誤りを記録に残す | `raise_event` の `strict`（⑺）。`query_shiori` に `strict` は無い |
+| SSP でも動く手順を書く | `raise_event`（`query_shiori` は SSP に無い） |
+
+同じイベントを両方のツールで送ると、ゴーストには 2 回届く。ゴーストが `X-MCP-PassThru-*` を返しても、`raise_event` の答えには入らない。
+
+### 時間切れの後の注意
+
+`NG:areka did not respond within 10 seconds` と答えた後も、頼みは取り消されない。
+
+- イベントはゴーストに届いていることがあり、後から返った台本は再生される。
+- すぐに送り直すと、同じイベントが 2 回届くことがある。ゴーストの状態を変えるイベントでは、`get_status` や `get_log` で様子を見てから送り直す。
+- 時間切れの後に返ったデータを受け取る方法は無い。
+- 応答を待つ間は、同じゴーストに聞くツール（`get_status`・`sakurascript`・`raise_event` など）も待たされる。
+
+### ゴーストの作者へ
+
+`query_shiori` に答えるには、イベントの中で要求のヘッダ `X-MCP-PassThru-<名前>` を読み、応答に `X-MCP-PassThru-` で始まるヘッダを足す。台本を返さなければ、ゴーストは喋らずにデータだけを渡せる。イベントの名前とデータの名前は、作者が決めてよい。
+
+pasta で前の例のように答える `scripts\main.lua`:
+
+```lua
+local REG = require("pasta.shiori.event.register")
+local RES = require("pasta.shiori.res")
+
+REG.OnAgentQuery = function(act)
+    local headers = {}
+    if act.req.dic["X-MCP-PassThru-Topic"] == "好感度" then
+        headers["X-MCP-PassThru-Result"] = "好感度=80"
+    end
+    return RES.no_content(headers)
+end
+```
+
+喋らせるときは、最後の行を `return RES.ok("\\0好感度は 80 だよ。\\e", headers)` にする。
+
+#### SHIORI ごとの読み方と返し方
+
+確かさは、次の 3 つに分けて書く。
+
+- **areka で確かめた**: areka でゴーストを動かして見た。
+- **文書だけ**: 文書を読んだだけで、動かしていない。
+- **不明**: 文書にも書き方が見つからない。
+
+| SHIORI（動かしたゴースト） | 要求のヘッダを読む | 応答にヘッダを足す |
+|---|---|---|
+| pasta（emo2） | `act.req.dic["X-MCP-PassThru-名前"]`。大文字と小文字は区別される。**areka で確かめた** | `RES.no_content(表)`（204）・`RES.ok(台本, 表)`（200）・`RES.err(理由, 表)`（500）の表に書く。**areka で確かめた**。値の CR と LF が空白になることは**文書だけ** |
+| YAYA（claudia） | `ASEARCH` で `var.req.key` から名前の位置を引き、`var.req.rawvalue` の同じ位置を読む。**areka で確かめた** | `SHIORI3FW.PushAdditionalReturn(名前, 値)`。200・204・400 のどれにも付く（400 は、イベントを読み替える関数で要求の種類を書き換えて作った）。**areka で確かめた** |
+| 里々（R_POST_and_KOMAINU） | `（X-MCP-PassThru-名前）`。ヘッダが無いと、かっこの付いた名前がそのまま残る。**areka で確かめた** | `＄返信ヘッダ「X-MCP-PassThru-名前」` の後ろに、タブで区切って値を書く。200 と 204 のどちらにも付く。**areka で確かめた** |
+| 華和梨 7.4（dot_sakura・SHIORI/2.x） | 読む書き方が見つからない。`${system.Sender}` は読めるが、同じ形の `${system.SecurityLevel}` と `${system.Status}` は、areka が送っていても空になる。**areka で確かめた** | 専用の書き方は見つからない。`system.BalloonOffset` の値に改行を入れ、続きにヘッダの行を書くと、200 と 204 のどちらにも付く。**areka で確かめた** |
+| 華和梨 Phase 8（動かしていない） | `System.Request.*`。**文書だけ** | `System.Response.*`。**文書だけ** |
+| 蒼空（動かしていない） | `Shiori.Headers` で読める見込み。**文書だけ**で、任意の名前が入るとは書かれていない | **不明**。文書にあるのは Reference を返す `Shiori.ResponseReference` だけ |
+| 湊（動かしていない） | **不明**。文書にあるのは `reference` と `status` だけ | **不明** |
+
+動かしたゴーストに足した辞書は [query-shiori-probe](query-shiori-probe/) に置いてある（`main.lua` が pasta、`mcp-probe.dic` が YAYA、`dic-mcp-probe.txt` が里々、`mcp-probe.txt` が華和梨 7.4）。
+
+#### `query_shiori` で問い合わせた結果
+
+上の辞書を足したゴーストへ、`passthru` に `{"Command":"status"}` を付けて送った結果（2026-12-27）。どの答えにも、データの行として `X-MCP-PassThru-Result` が 1 行付いた。表の「値」はその `value` である。辞書は `X-SSTP-PassThru-Hidden` も返すが、答えには入らなかった。
+
+| SHIORI | データだけを返す（`OnMcpProbeData`） | 台本とデータを返す（`OnMcpProbeTalk`） | エラー応答とデータを返す（`OnMcpProbeError`） |
+|---|---|---|---|
+| pasta | `OK:status=204 headers=1`。喋らない。値は `受け取った値=status` | `OK:status=200 headers=1`。喋る。値は同じ | `NG:status=500 headers=1`。喋らない。値は同じ |
+| YAYA | `OK:status=204 headers=1`。喋らない。値は `受け取った値=status` | `OK:status=200 headers=1`。喋る。値は同じ | `NG:status=400 headers=1`。喋らない。値は同じ |
+| 里々 | `OK:status=204 headers=1`。喋らない。値は `受け取った値=status` | `OK:status=200 headers=1`。喋る。値は同じ | 対象外（エラー応答を返す書き方が見つからない） |
+| 華和梨 7.4 | `OK:status=204 headers=1`。喋らない。値は `受け取った値=(なし)`（要求のヘッダを読めないため） | `OK:status=200 headers=1`。喋る。値は同じ | 対象外（同じ） |
+
+どの SHIORI でも、トークの再生中に `OnMcpProbeData` を送ると、データが返り、トークは最後まで続いた。`OnMcpProbeTalk` を送ると、再生中のトークは中断された。
+
+蒼空・湊・華和梨 Phase 8 は、試すゴーストが手元に無いので確かめていない。
+
+### SSP との違い
+
+| 項目 | areka | SSP |
+|---|---|---|
+| `query_shiori` | 在る（areka 独自のツール） | 無い |
+| `X-MCP-PassThru-*` のヘッダ | 要求に付け、応答から読む（areka の独自拡張） | — |

@@ -24,6 +24,8 @@ check-quiet.ps1 — 測定マシンが静かであることの自動確認
     開発者の手作業を前提条件にしない・要件 2.8＝閾値を超えていれば採り直す）。
   * HeavyProcessPresence … **在るだけで**該当。既定は areka——別の areka が起きていると
     負荷が軽くても GPU と合成器を分け合うので、測定条件そのものが変わる。
+    Claude Desktop が MSIX 版の中継（areka.exe --mcp-bridge）を起こしていると、その名前も
+    areka なので「静かでない」になる。使う前に Claude Desktop を終わらせること。
   CPU 時間を読めなかったプロセス（別の利用者・保護されたプロセス）は「遊休だと言えない」
   ので安全側に倒して該当とし、heavy_process_busy に n/a と書いて理由を見せる。
 

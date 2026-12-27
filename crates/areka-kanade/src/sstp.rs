@@ -1,4 +1,4 @@
-//! SSTP の入口の外向けの型と検査（結果 2 種・`NotifyArgError`・`validate_notify`）。
+//! SSTP の入口の外向けの型と検査（結果 3 種・`NotifyArgError`・`validate_notify`）。
 //!
 //! MCP の側の答えと送出の檻の両方が使う正本。`std` だけに依存する。
 
@@ -24,6 +24,31 @@ pub enum SstpNotifyOutcome {
     NotAccepted,
     /// 往復が失敗した、またはこの依頼の処理の中で kanade が止まった。
     Failed,
+}
+
+/// 組を添えて外から頼まれたイベント（`KanadeMsg::SstpQuery`）の結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SstpQueryOutcome {
+    /// SHIORI が応答を返した（エラー応答も含む）。
+    Answered(QueryAnswer),
+    /// 応答の状態の番号が読めない。
+    Unreadable,
+    /// 起動・終了・切替の手順の途中で送らなかった。
+    NotAccepted,
+    /// 往復が失敗した、またはこの依頼の処理の中で kanade が止まった。
+    Failed,
+}
+
+/// 問い合わせへの応答の事実と、再生を始めた台本。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueryAnswer {
+    /// 応答の状態の番号（SHIORI4 の負の状態ではその負の数）。
+    pub status: i32,
+    /// 応答の運ぶ見出し（名前の全体と値・現れた順）。
+    pub headers: Vec<(String, String)>,
+    pub is_error: bool,
+    /// 再生を始めた台本（SHIORI が返したまま・翻訳の前）。
+    pub script: Option<String>,
 }
 
 /// 頭書きの行を切る 3 字（CR・LF・NUL）。外からの値の検査と取り除きはこの 1 つで書く。

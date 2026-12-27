@@ -14,17 +14,24 @@ pub enum BridgeCommand {
 /// ページ 1 回分の中継の見せ方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BridgeView<'a> {
+    /// areka.exe の隣の中継。引数は要らない。
     Path(&'a Path),
-    /// 別名が見つからない（ページに有効にする方法を足す）。
+    /// 起動用の別名。中継の引数を付ける。
+    Alias(&'a Path),
+    /// 別名が見つからない（引数を付け、ページに有効にする方法を足す）。
     AliasMissing(&'a Path),
 }
 
 impl BridgeCommand {
+    /// areka.exe を中継として起こす起動オプション。
+    pub const ARG: &'static str = "--mcp-bridge";
+
     /// ページに載せる形。`exists` は別名のときだけ呼ぶ。
     pub(crate) fn view(&self, exists: impl FnOnce(&Path) -> bool) -> BridgeView<'_> {
         match self {
             Self::Alias(path) if !exists(path) => BridgeView::AliasMissing(path),
-            Self::Beside(path) | Self::Alias(path) => BridgeView::Path(path),
+            Self::Alias(path) => BridgeView::Alias(path),
+            Self::Beside(path) => BridgeView::Path(path),
         }
     }
 }

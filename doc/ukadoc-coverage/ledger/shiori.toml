@@ -136,9 +136,9 @@
 #
 # - **対象**: `OnBalloonClose`・`OnBalloonTimeout`・`OnBalloonBreak`。
 # - **件数**: 3
-# - **状態**: `OnBalloonClose`・`OnBalloonTimeout` は `implemented`、`OnBalloonBreak` は `degraded`
-#   （Reference2 の中断位置を空で送る）。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
+# - **状態**: 3 件とも `implemented`。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
 #   発火させていなかった）で、2026-10-06 に `areka-P0-balloon-lifecycle-events` が送るようにした。
+#   `OnBalloonBreak` の中断位置（Reference2）は 2026-12-27 に `balloon-break-position` が入れた。
 # - **テーマ**: 気配り
 # - **優先度**: `C2`（仮置き）
 # - **判断の根拠の場所**: 送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`
@@ -156,7 +156,7 @@
 #   新しいトークとして再生する。起動の途中・終了の握手の待ち・切替の途中・終了の要求を保留して
 #   いる間は送らず、後で送るために積んでもおかない。
 #   ログ: 送ったときは info のログ balloon_event_sent（イベント名・きっかけ・OnBalloonBreak なら
-#   スコープ番号）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
+#   スコープ番号と中断位置）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
 #   つきで 1 行出る。送出の直前に trace のログ shiori_request も出る。毎フレームの判定そのものは
 #   記録しない。
 #   転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
@@ -422,6 +422,10 @@
 #   `SenderType`・`SecurityOrigin` を送り、レスポンス側の `SecurityLevel` を読むようにした
 #   （`SenderType` とレスポンス側の `SecurityLevel` は `implemented`、`SecurityOrigin` は常に `null` を
 #   送る `degraded`）。この 3 行には下の共通 `note` は当たらず、各行の `note` を書き直した。
+#   `X-SSTP-PassThru-` の 2 行は `absent` のままだが、ヘッダを運ぶ仕組みは在る。SSTP の受信は無く、
+#   `sstp-receive` が作る。レスポンス側のものは読み飛ばさずに集め、MCP のツール `query_shiori` への
+#   応答に在れば名前だけを debug のログに残す。この 2 行にも下の共通 `note` は当たらず、各行の `note` に
+#   今の動きを書いた。
 # - **テーマ**: 空（`[]`）
 # - **優先度**: `D2`（仮置き）
 # - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request` と
@@ -429,18 +433,21 @@
 # - **共通 `note`**:
 #
 #   ```
-#   壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-#   届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-#   ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-#   名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-#   リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-#   大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-#   SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-#   crates 以下のソースに 1 件も無い）。
+#   壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+#   ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+#   X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 #   ```
 #
-#   レスポンス側の `X-SSTP-PassThru-` の行には、上の文面に次の 1 文を足す。
+#   リクエスト側の `BaseID` の行には、次の文を書く。
+#
+#   ```
+#   壊れ方: 黙って壊れる。要求の組み立てに現れないので、ゴーストに届かない。
+#   ログ: 1 行も出ない。書き出す文が並ぶだけで、「書かなかった」を記録する場所が無い。
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。BaseID を送るコードは crates 以下に無い。
+#   ```
+#
+#   レスポンス側の `X-SSTP-PassThru-` の行には、次の 1 文も書く。
 #
 #   ```
 #   廃止予定と明記された旧名 X-SSTP-Return- の注記は、正典ではこのレスポンス側の項目に付いている。
@@ -1316,29 +1323,30 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnBalloonBreak:1"]
-status = "degraded"
+status = "implemented"
 introduced = ""
-owner = "areka-P0-balloon-lifecycle-events"
+owner = "balloon-break-position"
 priority = "A1"
 values = ["気配り"]
 links = []
 note = """
-壊れ方: 一部だけ正典どおりでない。利用者がバルーンを左ダブルクリックして再生中のトークを止め、
-その後に定常へ戻ったとき（起動の挨拶・定常のトーク・切替の送り出しの台詞のどれを止めても、切替が
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。利用者がバルーンを左ダブル
+クリックして再生中のトークを止め、その後に定常へ戻ったとき（起動の挨拶・定常のトーク・切替の送り出しの台詞のどれを止めても、切替が
 中止されて定常へ戻るなら）に、止まり終えてから GET で 1 回送る。Ref0＝止めたトークの台本
 （OnTranslate を通した後のもの）・Ref1＝ダブルクリックされたバルーンの scope 番号（箱ならその箱が
-属するキャラクターの番号）は正典どおり。縮退は Ref2（中断位置）で、常に空で送る——台本の中の位置を
-字句から台本のコンパイル・再生・完了の知らせまで通す工事が要るため。追跡先は
-balloon-break-position。止めた台本が終了を予約していた・終了の握手の別れの台詞を止めた・
+属するキャラクターの番号）・Ref2＝中断位置（Ref0 の台本の先頭から、最後に達した字かタグの終わりまで
+の UTF-16 の単位の数。分からないときは空）。数え方は下の転記元の次の行にある。止めた台本が終了を予約していた・終了の握手の別れの台詞を止めた・
 保留の終了や保留の切替へ進むとき・終了の要求を保留している間は送らない。
-ログ: 送ったときは info のログ balloon_event_sent（cause=break・scope 付き）、送る場面に当たって
+ログ: 送ったときは info のログ balloon_event_sent（cause=break・scope と position 付き）、送る場面に当たって
 送らなかったときは info のログ balloon_event_not_sent が理由つきで 1 行出る。送出の直前に trace の
 ログ shiori_request も出る。
 転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
-OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（Ref2 の縮退と追跡先もそこに書いてある）。
+OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」と、次の行「OnBalloonBreak の Reference2（中断位置）の
+数え方」。
 根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 schedule/events.rs の構築関数 on_balloon_break が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
-crates/areka-kanade/src/schedule/balloon_events.rs の after_talk_done。
+crates/areka-kanade/src/schedule/balloon_events.rs の after_talk_done。位置の計算は
+crates/areka-sakura/src/break_position.rs。
 Reference 割当（正典）: Ref0＝中断の操作が起きたスクリプト・Ref1＝中断が
 起きたバルーンの scope 番号（本体側 0・相方側 1・以降も）・Ref2＝中断位置（スクリプト
 先頭からの文字数・さくらスクリプトのタグを含む）。
@@ -15618,15 +15626,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 """
 
 [entry."ukadoc:spec_shiori3:BalloonOffset_20_5bSSP_62e1_5f35_5d:1"]
@@ -15638,15 +15641,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 """
 
 [entry."ukadoc:spec_shiori3:BaseID_20_5bSSP_62e1_5f35_5d:1"]
@@ -15658,17 +15656,9 @@ values = []
 links = []
 note = """
 この行の向き: リクエスト側（ベースウェアが SHIORI へ送るヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
-この行は、上の「送らないもの」として名指しされている 3 つには含まれていない側である。送って
-いないことは他の 3 つと同じだが、送らないと書いてある場所が無い分だけ、読む人が見落としやすい。
+壊れ方: 黙って壊れる。要求の組み立てに現れないので、ゴーストに届かない。
+ログ: 1 行も出ない。書き出す文が並ぶだけで、「書かなかった」を記録する場所が無い。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。BaseID を送るコードは crates 以下に無い。
 """
 
 [entry."ukadoc:spec_shiori3:Charset:1"]
@@ -15798,15 +15788,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 """
 
 [entry."ukadoc:spec_shiori3:Marker_20_5bSSP_62e1_5f35_5d:1"]
@@ -15818,15 +15803,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 """
 
 [entry."ukadoc:spec_shiori3:Reference0:1"]
@@ -15838,15 +15818,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 正典ではコミュニケートの送り先を表す 1 本のヘッダで、リクエスト側の Reference* とは別の
 項目である。
 """
@@ -15860,15 +15835,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 この行は粗い。1 つの項目が Reference1 以降の可変個のヘッダをまとめて表しており、番号ごとの
 項目は正典に無い。
 """
@@ -15988,15 +15958,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 見出しが同じ項目がリクエスト側にもある（Sender:1）。この行はレスポンス側だけを表し、両者を
 1 つの行にまとめない。
 """
@@ -16081,15 +16046,10 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
 
 版番号: 見出しそのものが「ValueNotify [SSP拡張 2.5.35]」なので、この項目そのものの登場を示す
 2.5.35 を introduced に書いた。本文にはもう 2 つある。2.6.76 は「メソッドが NOTIFY でないときや
@@ -16117,15 +16077,16 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
+壊れ方: 黙って壊れる。ゴーストがこのヘッダを返しても、外のアプリには届かない。運ぶ仕組みは在る。SSTP の
+受信は無く、sstp-receive が作る。
+今の動き: 応答を読む側は、X-SSTP-PassThru- と X-MCP-PassThru-（areka の独自拡張）で始まるヘッダを、
+SHIORI/3.0・SHIORI/2.x・SHIORI4 のどれでも集める。MCP のツール query_shiori への応答では、
+X-MCP-PassThru- のものだけを答えに入れ、X-SSTP-PassThru- のものは値を捨てる。ほかの要求への応答では、
+集めたヘッダを使わない。
+ログ: query_shiori への応答に在れば、名前だけを debug のログ（pass_thru_other_route）に 1 件残す。ほかの
+要求への応答では 1 行も出ない。
+根拠の場所: crates/areka-shiori-client/src/pass_thru.rs の PASS_THRU_PREFIXES、同 shiori3.rs の
+read_header_fields、crates/areka-kanade/src/shiori/real.rs の carry_call。
 廃止予定と明記された旧名 X-SSTP-Return- の注記は、正典ではこのレスポンス側の項目に付いている。
 正典では同じ見出しがリクエスト側にもあり（[SSP 2.5.05～拡張] の項目）、そちらとは別の行として
 登記してある。この行は粗い。1 つの項目が X-SSTP-PassThru- で始まる可変個のヘッダをまとめて
@@ -16141,17 +16102,15 @@ values = []
 links = []
 note = """
 この行の向き: リクエスト側（ベースウェアが SHIORI へ送るヘッダ）。
-壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-crates 以下のソースに 1 件も無い）。
-build_request の説明が「送らないもの」として名指ししている 3 つのうちの 1 つ。正典では同じ
-見出しがレスポンス側にもあり（[SSP 2.5.03～拡張] の項目）、そちらとは別の行として登記して
+壊れ方: 黙って壊れる。外のアプリの SSTP の要求を受け取らないので、このヘッダはゴーストに届かない。運ぶ
+仕組みは在る。SSTP の受信は無く、sstp-receive が作る。
+今の動き: 要求に付ける組（PassThru）は、頭の文字列を選んで作れ、SHIORI/3.0・SHIORI/2.x・SHIORI4 の
+どの要求にも書ける。今この組を作るのは MCP のツール query_shiori だけで、頭は X-MCP-PassThru-（areka の
+独自拡張）である。X-SSTP-PassThru- のヘッダはどの要求にも付かない。
+ログ: 1 行も出ない。このヘッダを付けなかったことを記録する場所は無い。
+根拠の場所: crates/areka-kanade/src/pass_thru.rs の PassThru、crates/areka-shiori-client/src/shiori3.rs の
+push_header_lines、同 shiori2.rs の build_request。
+正典では同じ見出しがレスポンス側にもあり（[SSP 2.5.03～拡張] の項目）、そちらとは別の行として登記して
 ある。この行は粗い。1 つの項目が X-SSTP-PassThru- で始まる可変個のヘッダをまとめて表して
 おり、任意の文字列の部分ごとの項目は正典に無い。
 """

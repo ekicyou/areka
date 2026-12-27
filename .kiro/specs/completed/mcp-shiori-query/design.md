@@ -53,7 +53,7 @@
 - 要求の側には、追加の見出しを書く `RequestHeaders.extra` が在る。SHIORI/3.0 と SHIORI4 には書けるが、SHIORI/2.x の `build_request` は書かない。
 - 応答の側は、状態の番号と知らない見出しを、読み・判定・写し・往復・返事の 5 つの段で順に捨てる。204 は `Ok(None)` になり、見出しの置き場が無い。
 - 往復は 1 度に 1 つだけである。kanade は SHIORI の返事を同期で待つ。
-- `ShioriProbe` は、SHIORI の回り役と kanade の殻が共有する置き場である。回り役が返事より先に「手伝いの死の旗」を書き、殻が返事の後に読む。本番では `crates/areka-ghost/src/runtime.rs` の 747 行で作った物を、790 行で kanade へ渡している。
+- `ShioriProbe` は、SHIORI の回り役と kanade の殻が共有する置き場である。回り役が返事より先に「手伝いの死の旗」を書き、殻が返事の後に読む。本番では `crates/areka-ghost/src/runtime.rs` の 785 行で作った物を、828 行で kanade へ渡している。
 
 ### 応答の事実の運び方
 
@@ -93,7 +93,7 @@ graph LR
 |---|---|---|---|
 | D1 | 応答の事実は `ShioriProbe` の置き場で渡す | 上の表 | R4・R5・R6 |
 | D2 | 応答の読み手は、一覧に在る頭の見出しをいつも集める | 1 回の読みで済む。一致が無ければ `Vec` の確保が起きない | 頼まれたときだけ別の関数で読む案は、復号が 2 回になる。知らない見出しを全部集める案は、どの応答でも確保が増える |
-| D3 | `ShioriBackend` に、既定の実装を持つ手を 1 つ足す | 31 ある今の実装を直さずに済む | 今の手の戻り値を替える案は、本番とテストの上書きを直すことになる |
+| D3 | `ShioriBackend` に、既定の実装を持つ手を 1 つ足す | 33 ある今の実装を直さずに済む | 今の手の戻り値を替える案は、本番とテストの上書きを直すことになる |
 | D4 | エラーかどうかは `map_get_reply` の結果が `Err` かで決める | 判定が 1 か所に残り、`shiori-error-level-keep-value` とどちらが先でも合う | 状態の番号と `ErrorLevel` を自分で見る案は、条件が 2 か所に分かれる |
 | D5 | 組は、検査を通った物だけが作れる型 `PassThru` で運ぶ | MCP の側が検査を忘れると、値を作れない | 文字列の組のまま運ぶ案は、後の呼び手が検査を忘れうる |
 | D6 | `passthru` の型は `check.rs` で調べる | `array of string` と同じ書き方で、オブジェクトを一般に扱える | ツールごとの `check_values` に書く案は、次のツールでまた書くことになる |
@@ -144,7 +144,7 @@ sequenceDiagram
 
 ## File Structure Plan
 
-パスは 2026-12-23 の作業木で在ることを確かめた（「新」を除く）。行数は、かっこの中が今、矢印の後が見込みである。上限は 1 ファイル 1,000 行。
+パスと今の行数は 2026-12-27 の `main`（`30f9eab82`）で確かめた（「新」を除く）。行数は、かっこの中が今、矢印の後が見込みである。上限は 1 ファイル 1,000 行。
 
 ### 新しいファイル
 
@@ -179,24 +179,24 @@ doc/ssp-mcp/query-shiori-probe/
 - `crates/areka-shiori-client/src/shiori2.rs`（190 → 約 195） — `Event`・`ID` の行の直後（`TRANSLATE` では `Sender` の直後）に `extra` を書く。応答は `..parsed` で欄が残るので変えない。
 - `crates/areka-shiori-client/src/client.rs`（491 → 約 560） — `CarriedReply`・`get_carrying`・`carried_reply`。
 - `crates/areka-shiori-client/src/lib.rs` — `pub mod pass_thru;` と再び公開する名前。
-- `crates/areka-kanade/src/msg.rs`（740 → 約 765） — `KanadeMsg::SstpQuery`・`EventId::PassThru` と、`as_str`・`extra_headers` の腕。
+- `crates/areka-kanade/src/msg.rs`（742 → 約 767） — `KanadeMsg::SstpQuery`・`EventId::PassThru` と、`as_str`・`extra_headers` の腕。
 - `crates/areka-kanade/src/request_origin.rs`（144 → 145） — `of_event` の腕 1 つ。
 - `crates/areka-kanade/src/sstp.rs`（56 → 約 95） — `SstpQueryOutcome`・`QueryAnswer`。
 - `crates/areka-kanade/src/shiori/probe.rs`（311 → 約 330） — 置き場と、書く手・取り出す手。冒頭の説明の置き場の数も直す。
 - `crates/areka-kanade/src/shiori/real.rs`（670 → 約 750） — `ShioriBackend::get_carrying`・`carry_call`。
 - `crates/areka-kanade/src/actor_sstp.rs`（116 → 約 205） — `query_input`・`SstpReply::Query` と返事・`fold_error_response`（`actor.rs` から移す）。
-- `crates/areka-kanade/src/actor.rs`（988 → 972） — 下の節。
-- `crates/areka-kanade/src/schedule/sstp.rs`（333 → 約 370） — `QUERY_SHIORI_TOOL`・`SstpAsk::pass_thru`・`SstpAsk::mcp_query`・要求の組み立て・記録の欄 `tool`。
+- `crates/areka-kanade/src/actor.rs`（978 → 約 962） — 下の節。
+- `crates/areka-kanade/src/schedule/sstp.rs`（356 → 約 393） — `QUERY_SHIORI_TOOL`・`SstpAsk::pass_thru`・`SstpAsk::mcp_query`・要求の組み立て・記録の欄 `tool`。
 - `crates/areka-kanade/src/lib.rs` — `pub mod pass_thru;`。
 - `crates/areka-mcp/src/check.rs`（97 → 約 112） — `object` と `additionalProperties.type`。
 - `crates/areka-mcp/src/tools/outcome.rs`（43 → 46） — 行の区切り `SCRIPT_LINE_BREAK`。
 - `crates/areka-mcp/src/tools/bridge.rs` — `call` の記録を、本文の最初の CR LF までにする。
-- `crates/areka-mcp/src/tools/mod.rs`（261 → 約 272） — `pub mod`・`ToolCall::QueryShiori`・`name` の腕・`OWN_TABLE` の 4 行目。冒頭の説明のツールの名前。
+- `crates/areka-mcp/src/tools/mod.rs`（265 → 約 276） — `pub mod`・`ToolCall::QueryShiori`・`name` の腕・`OWN_TABLE` の 4 行目。冒頭の説明のツールの名前。
 - `crates/areka-mcp/src/handler.rs`（180） — `INSTRUCTIONS` の 6 文目と説明の数。
-- `crates/areka/src/mcp/mod.rs`（203 → 約 220） — `mod`・`dispatch` の 2 か所の腕。
+- `crates/areka/src/mcp/mod.rs`（209 → 約 226） — `mod`・`dispatch` の 2 か所の腕。
 - `crates/areka/src/mcp/raise_event.rs`（94 → 約 96） — 検査の誤りの文を関数 `notify_arg_text` にし、区切りを `outcome::SCRIPT_LINE_BREAK` にする。出る字は変えない。
 
-`crates/areka-kanade/src/schedule/events.rs`（1,000 行ちょうど）には触らない。
+`crates/areka-kanade/src/schedule/events.rs`（810 行）には触らない。
 
 ### `actor.rs` の行数
 
@@ -209,7 +209,7 @@ doc/ssp-mcp/query-shiori-probe/
 | 送出の檻 `refuse_unless_allowed` | `EventId::PassThru(id) => id.is_sendable(references),` | +1 |
 | `use` | `fold_error_response` | 0 |
 
-`actor.rs` の写しにこの変更を入れて `rustfmt` にかけ、972 行になることを確かめた（16 行の減り。コンパイルはしていない）。`currentghost-property-others`・`ondestroy-on-exit`・`sakura-time-critical`・`makoto-dll-host` が足す行は合わせて 10 行前後、`shell-tooltip` は 4 行、`timer-raise-directives` は 5 行で、全部で 20 行ほどになる。この spec の減りを含めれば 990 行台前半に収まる見込みである。ほかの spec が先に全部入ると 1,000 行を越えうるので、そのときは `main` の行数を数え直してから、この spec の移動を先に行う。新しいテストのモジュールの宣言は `actor_sstp.rs` に書き、`actor.rs` の行を使わない。
+この変更で 16 行減ることを、2026-12-23 に `actor.rs` の写しで確かめた（`rustfmt` をかけた。コンパイルはしていない）。今は 978 行なので、約 962 行になる。`currentghost-property-others`・`ondestroy-on-exit`・`sakura-time-critical`・`makoto-dll-host` が足す行は合わせて 10 行前後、`shell-tooltip` は 4 行、`timer-raise-directives` は 5 行で、全部で 20 行ほどになる。この spec の減りを含めれば 980 行台に収まる見込みである。ほかの spec が先に全部入ると 1,000 行に近づくので、そのときは `main` の行数を数え直してから、この spec の移動を先に行う。新しいテストのモジュールの宣言は `actor_sstp.rs` に書き、`actor.rs` の行を使わない。
 
 ### 変えるファイル（テスト）
 
@@ -217,6 +217,7 @@ doc/ssp-mcp/query-shiori-probe/
 - `crates/areka-shiori-client/src/shiori2_tests.rs` — `extra` を書く行の確かめを足す。
 - `crates/areka-kanade/src/shiori/real_resource_mark_tests.rs` — 手の表に `get_carrying` の行を足す。
 - `crates/areka-mcp/src/tools/tools_own_tests.rs`・`tools_own_socket_tests.rs` — 13 本を 14 本に、指示文を 6 文にする。
+- `crates/areka-mcp/src/help_snapshot_tests.rs` — help の全文の控え 2 つに、`query_shiori` の行を足す。`msix-single-application` も同じ控えの設定例の行を直す見込みなので、後に着地する側が `main` を取り込んで合わせる。
 - `crates/areka-mcp/src/check_tests.rs` — `object` の確かめを足す。
 - `crates/areka/src/mcp/ghost_swap_tests.rs` — 新しいテスト関数を 1 つ足す。今の関数は書き換えない。
 - `crates/areka-ghost/tests/ghost.rs` — 新しいテストのファイルを読む 1 行。
@@ -225,9 +226,10 @@ doc/ssp-mcp/query-shiori-probe/
 
 ### 変えるファイル（文書・実装のときだけ）
 
-- `doc/ssp-mcp/areka-tools.md` — 冒頭と ⑴ の本数と並び、⑹ の手順の表、新しい節 `query_shiori`。
+- `doc/ssp-mcp/areka-tools.md` — 冒頭と ⑴ の本数と並び、⑹ の手順の表（`dispatch` の振り分け・`help_snapshot_tests.rs`・`doc/impact-tiers.md` の行）、新しい節 `query_shiori`。節には、ゴーストが `\![parallel]` で始まる台本を返したときは、今のトークを中断せずに再生すると書く。
+- `doc/impact-tiers.md` — 道具の段の表に `query_shiori`（台本による・すべて）、「出どころの呼び名」の表に `mcp:query_shiori` を足す。道具の表は `tools_impact_doc_tests.rs` が登録と比べるので、ツールの登録と同じ変更で足す。呼び名は送り手の名前から作られるので、コードは足さない。
 - `doc/compat-architecture.md` — 8 章に `X-MCP-PassThru-*` の項、SHIORI/2.x の表（`GET Sentence`・`GET String` の行）に見出しを足す。
-- `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent` のまま。応答側の「読み飛ばす」という説明は、`query_shiori` への応答では名前だけ DEBUG に残ることに合わせて直す。
+- `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent`、`owner` は空のままにし、「運ぶ仕組みは在る。SSTP の受信は `sstp-receive` が作る」と書く。`roadmap-draft.md` には触らない。応答側の「読み飛ばす」という説明は、`query_shiori` への応答では名前だけ DEBUG に残ることに合わせて直す。
 
 ## Requirements Traceability
 
@@ -359,7 +361,7 @@ impl Shiori3Client<'_> {
 fn carried_reply(parsed: ParsedResponse) -> CarriedReply;
 ```
 
-- `get_with_headers` と `get_carrying` は、送って読むまでを中の関数 1 つで分け合う（`fn exchange_get(..) -> Result<Option<ParsedResponse>, RequestError>`）。`None` は「2.x の相手へ送らない」で、GET では起きない。起きたら 204・見出しなしとして返す。
+- `get_with_headers` と `get_carrying` は、送って読むまでを中の関数 1 つで分け合う（`fn exchange_get(..) -> Result<Option<ParsedResponse>, RequestError>`）。読みは今と同じく `parse_for` を通す（`shiori-error-level-keep-value` がそこに記録を足す）。`None` は「2.x の相手へ送らない」で、GET では起きない。起きたら 204・見出しなしとして返す。
 - `client.rs` の本文を読むテストが見るのは `notify_with_headers`・`notify_reading_status_with_headers`・`probe_version` だけで、この変更には当たらない。
 
 ### 進行の層
@@ -600,7 +602,7 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 
 この spec が足す記録には、組の値とデータのヘッダの値を載せない。名前と数だけを載せる。今の記録のうち、値に触れるのは次の 2 つである。
 
-- 橋の `call`（`crates/areka-mcp/src/tools/bridge.rs`）は、`isError: true` の本文を全部 DEBUG に残す。エラー応答ではデータのヘッダの値も載ってしまうので、**本文の最初の CR LF までだけを残す**ように直す。CR LF の入った `NG:` の本文を返すツールはほかに無いので、ほかのツールの記録は変わらない。
+- 橋の `call`（`crates/areka-mcp/src/tools/bridge.rs`）は、`isError: true` の本文を全部 DEBUG に残す。エラー応答ではデータのヘッダの値も載ってしまうので、**本文の最初の CR LF までだけを残す**ように直す。CR LF の入った `NG:` の本文を返しうるツールは、見た限り、呼び手が改行入りのエイリアスの行を渡したときの `set_property` だけである。このときも、答えの本文は全文のまま変わらない。
 - `shiori_request` の TRACE は Reference の値を残す。`raise_event` と同じ今の動きなので変えない。組は載らない。
 
 ## Testing Strategy
@@ -612,7 +614,7 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 2. 同じ 3 つの話し方の応答から、見出しが現れた順・応答の綴りで集まる。大小の違う頭・同じ名前 2 つ・値の頭の空白・全角の空白・空の値・204 を含める（4.1、4.2、4.8、7.2）。
 3. Shift_JIS の相手で、組の値の表せない文字が数値文字参照になり、置き換えた数に入る（2.4）。
 4. `has_prefix` の表（頭より短い名前・多バイトの文字・大小）（4.2）。
-5. `carried_reply`: 200・204・404・503・400・500・200＋`ErrorLevel` で、`status` が番号のまま残り、`result` が `map_get_reply` と同じになる（4.3、4.4）。
+5. `carried_reply`: 200・204・404・503・400・500・200＋`ErrorLevel`（`Value` の在る物と無い物を別の行にする）で、`status` が番号のまま残り、`result` が `map_get_reply` と同じになる（4.3、4.4）。
 
 ### 進行の層（`areka-kanade`）
 6. `PassThru::new` の表: 使えない名前 6 種（空・空白・`:`・制御文字・日本語・DEL）、頭つき（大小違い）、大小だけ違う重なり、値の CR・LF・NUL。通る側はバイト値 1・空・前後の空白・`!`・`~`（3.1〜3.5）。
@@ -633,7 +635,7 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 12. `sstp_notify_talk` の欄 `tool` が、2 つのツールで違う（5.6）。
 
 ### MCP とアプリの層
-13. 14 本・14 本目の名前・先頭の 13 本の定義と並びが今と同じ・指示文の 6 文（1.1、1.2、6.1）。help の 1 行は、`OWN_TABLE` を回る今の `help_tests.rs` が新しいツールも見る（6.2）。
+13. 14 本・14 本目の名前・先頭の 13 本の定義と並びが今と同じ・指示文の 6 文（1.1、1.2、6.1）。help の 1 行は、`OWN_TABLE` を回る今の `help_tests.rs` が新しいツールも見る（6.2）。全文の控え `help_snapshot_tests.rs` と、影響の段の表を見る `tools_impact_doc_tests.rs` も、行を足して緑にする。
 14. 実ソケットで、`passthru` がオブジェクトでない・値が数・値が `null` → `-32602` と文（1.5）。
 15. `render` の本文を逐語で固定する。要件の例・エラー応答・台本と見出しの両方・値に改行と引用符と `:`・見出し 0 件（4.1、4.3〜4.6）。
 16. 断る 4 種と `event`・`references` の誤りで、kanade に何も届かず、文が表のとおりになる（3.1〜3.4、3.6）。
@@ -713,8 +715,8 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
   - 同 spec が後: 同じ 3 行と印を、同 spec が表を作るときに入れる。同 spec の「要る spec が `KnownHeader` に足す」は、この spec が先に在るときは表がまだ無いので、表を作る側が入れる。受け手の `shiori-capability-notify` の設計にはまだこの取り決めが無いので、この spec の実装の文書のタスクで、同 spec の `design.md`（まだ `completed/` に無い場合）にこの行と上の突き合わせの直しを書き足す。
 - **`balloon-markers`**: 後に入る方が、`SstpAsk::mcp_query` の `show` を `None` にする（`raise_event` と同じ）。
 - **`sakura-time-critical`**: `accepts` を通るので、`query_shiori` も `raise_event` と同じく区間の中で割り込める。合わせる行は無い。
-- **`shiori-error-level-keep-value`**: 着地すると、200 で `Value` と `ErrorLevel` が在る応答は `OK:` になる。この spec のコードは直さない。
-- **同じウェーブに置かない**: `areka-tools.md` を触る `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives`（後の 2 つは `actor.rs` も触る）。
+- **`shiori-error-level-keep-value`**: 着地すると、200 で `Value` と `ErrorLevel` が在る応答は `OK:` になる。`Value` の無い応答はエラーのままである。この spec のコードは直さない。
+- **同じウェーブに置かない**: `areka-tools.md` を触る `check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives`・`click-wait-tag`（後の 3 つは `actor.rs` も触る）と、`client.rs`・`real.rs` を触る `shiori-error-level-keep-value`。
 
 ## タスクの順
 
@@ -738,3 +740,4 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 3. 組を断る 4 つの文と、`argument passthru must be object`・`argument passthru must be object of string` の文面は、この設計のとおりにする。
 4. 実機の検体は pasta・YAYA・里々・華和梨の 4 つにする。要件 7.4 の合否は pasta で決め、ほかの 3 つが返せないときは結果を記録する。
 5. `shiori-capability-notify` とは、後に実装する方が見出しの表を合わせる。この spec が先なら、同 spec の `design.md` へ書き足すことを、この spec の実装のタスクに入れる。
+6. 台帳の `X-SSTP-PassThru-*` の 2 行の `owner` は空のままにする（2026-12-27）。2 行を対応済みにするのは `sstp-receive` なので、担当は同 spec が実装のときに登記する。

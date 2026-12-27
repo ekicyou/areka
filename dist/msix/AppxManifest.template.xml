@@ -29,15 +29,6 @@
         </uap5:Extension>
       </Extensions>
     </Application>
-    <Application Id="arekaMcpBridge" Executable="areka-mcp-bridge.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="areka-mcp-bridge" Description="Claude Desktop と areka をつなぐ中継" BackgroundColor="transparent"
-        Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" AppListEntry="none"/>
-      <Extensions>
-        <uap5:Extension Category="windows.appExecutionAlias" Executable="areka-mcp-bridge.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="areka-mcp-bridge.exe"/></uap5:AppExecutionAlias>
-        </uap5:Extension>
-      </Extensions>
-    </Application>
   </Applications>
   <Capabilities>
     <uap3:Capability Name="userNotificationListener"/>

@@ -107,7 +107,7 @@ pub(crate) enum Input {
         /// 頼んだ者（strict・出どころ・送り手など）。
         ask: sstp::SstpAsk,
     },
-    /// 外から頼まれたイベント（MCP の `raise_event`・SHIORI の post の NOTIFY・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
+    /// 外から頼まれたイベント（MCP の `raise_event`・`query_shiori`・SHIORI の post の NOTIFY・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
     SstpNotify {
         event: String,
         /// 渡された Reference の列（補わない・そのまま送る）。

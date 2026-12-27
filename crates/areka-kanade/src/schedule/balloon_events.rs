@@ -100,8 +100,8 @@ fn log_not_sent(state: &State, id: &'static str, reason: &'static str, talk_id: 
 /// 3 つのイベントのきっかけ（送る GET と記録の語）。
 #[derive(Debug, Clone, Copy)]
 enum Cause {
-    /// 利用者の中断で止まった（`OnBalloonBreak`・scope 付き）。
-    Break { scope: u32 },
+    /// 利用者の中断で止まった（`OnBalloonBreak`・scope と中断位置付き。位置は分からなければ `None`）。
+    Break { scope: u32, position: Option<usize> },
     /// 読み終えたバルーンを閉じた（`OnBalloonClose`）。
     Close,
     /// 時間切れでバルーンが隠れた（`OnBalloonTimeout`）。
@@ -151,7 +151,10 @@ pub(super) fn after_talk_done(
         .is_some_and(|shown| std::mem::take(&mut shown.timeout_pending));
     let causes: Vec<Cause> = broke
         .map(|note| match done.reason {
-            TalkEndReason::Interrupted => Cause::Break { scope: note.scope },
+            TalkEndReason::Interrupted => Cause::Break {
+                scope: note.scope,
+                position: done.break_position,
+            },
             TalkEndReason::Ended | TalkEndReason::Quit => Cause::Close,
         })
         .into_iter()
@@ -286,15 +289,29 @@ fn send(state: &mut State, cause: Cause, talk_id: Option<TalkId>) -> Option<Acti
         log_not_sent(state, cause.id(), "already_sent", talk_id);
         return None;
     }
-    let script = shown_script(state, cause.id(), talk_id);
+    let shown = shown_script(state, cause.id(), talk_id);
+    let script = shown.unwrap_or_default();
     let snapshot = state.snapshot();
-    let (call, scope) = match cause {
-        Cause::Break { scope } => (
-            events::on_balloon_break(script, scope, &snapshot),
-            Some(scope),
-        ),
-        Cause::Close => (events::on_balloon_close(script, &snapshot), None),
-        Cause::Timeout => (events::on_balloon_timeout(script, &snapshot), None),
+    let (call, scope, position) = match cause {
+        Cause::Break { scope, position } => {
+            // 位置は Reference0 の中で数えた値なので、台本の控えが無ければ渡さない。
+            let position = shown.and(position);
+            if position.is_none() {
+                tracing::warn!(
+                    target: "kanade",
+                    event = "break_position_unknown",
+                    talk_id = talk_id.map(|t| t.0),
+                    "中断位置が分からない——Reference2 を空で送る"
+                );
+            }
+            (
+                events::on_balloon_break(script, scope, position, &snapshot),
+                Some(scope),
+                position,
+            )
+        }
+        Cause::Close => (events::on_balloon_close(script, &snapshot), None, None),
+        Cause::Timeout => (events::on_balloon_timeout(script, &snapshot), None, None),
     };
     tracing::info!(
         target: "kanade",
@@ -302,6 +319,7 @@ fn send(state: &mut State, cause: Cause, talk_id: Option<TalkId>) -> Option<Acti
         id = cause.id(),
         cause = cause.label(),
         scope,
+        position,
         talk_id = talk_id.map(|t| t.0),
         "バルーンのイベントを送る（要件 7.1）"
     );
@@ -309,18 +327,22 @@ fn send(state: &mut State, cause: Cause, talk_id: Option<TalkId>) -> Option<Acti
 }
 
 /// `talk_id` のトークの台本（Reference0 の源）。控えが無い・番号が食い違う（構造上は起きない）
-/// ときは空を返して記録する（出来事そのものは起きているので送る）。
-fn shown_script<'a>(state: &'a State, id: &'static str, talk_id: Option<TalkId>) -> &'a str {
+/// ときは `None` を返して記録する（出来事そのものは起きているので、呼び手は空で送る）。
+fn shown_script<'a>(
+    state: &'a State,
+    id: &'static str,
+    talk_id: Option<TalkId>,
+) -> Option<&'a str> {
     let talk_id = talk_id.map(|t| t.0);
     match &state.shown {
-        Some(shown) if Some(shown.talk_id.0) == talk_id => &shown.script,
+        Some(shown) if Some(shown.talk_id.0) == talk_id => Some(&shown.script),
         Some(shown) => {
             tracing::error!(target: "kanade", event = "balloon_event_script_missing", id, talk_id, shown_talk_id = shown.talk_id.0, "トークの控えの番号が食い違う——Reference0 を空で送る（設計 D9）");
-            ""
+            None
         }
         None => {
             tracing::warn!(target: "kanade", event = "balloon_event_script_missing", id, talk_id, "トークの控えが無い——Reference0 を空で送る（設計 D9）");
-            ""
+            None
         }
     }
 }

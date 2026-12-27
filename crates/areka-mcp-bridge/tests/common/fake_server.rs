@@ -1,7 +1,7 @@
 //! テスト用の偽の受け口（ループバックの空きポートで、方法ごとの台本で答える）。
 //!
-//! 部品のテスト（`src/lib.rs` が `cfg(test)` で読む）と通しのテスト（`tests/exe_test.rs`・
-//! `tests/real_receiver_test.rs`）がこの同じ 1 ファイルを `#[path]` で読む。根が違うので、
+//! 部品のテスト（`src/lib.rs` が `cfg(test)` で読む）と通しのテスト（`exe_cases.rs`・
+//! `tests/real_receiver_test.rs`）がこの同じ 1 ファイルを読む。根が違うので、
 //! 中継の項目を `crate::` で引かない。
 //! 自己確認（`fake_server_tests.rs`）は部品のテストの束（`src/lib.rs`）でだけ走る。
 //!

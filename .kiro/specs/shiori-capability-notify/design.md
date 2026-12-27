@@ -153,7 +153,7 @@ crates/areka-kanade/src/schedule/
 **確かめを足すテスト**
 
 - `crates/areka-shiori-client/src/shiori2_tests.rs`・`crates/areka-shiori-client/src/client_shiori2_tests.rs` — `basewareversion` のテストを、`capability` との 2 件の表にする。
-- `crates/areka-kanade/src/schedule/host_complete_tests.rs` — 追加の見出しの突き合わせ。表は `areka_shiori_client::capability::KNOWN_HEADERS` を直に使う（テストでの先例は `actor_other_ghost_tests.rs`）。
+- `crates/areka-kanade/src/schedule/host_complete_tests.rs` — 追加の見出しの突き合わせ（`EventId::PassThru` を含む。「運ぶ見出しの行」）。表は `areka_shiori_client::capability::KNOWN_HEADERS` を直に使う（テストでの先例は `actor_other_ghost_tests.rs`）。
 - `crates/areka-kanade/tests/kanade/failure_test.rs` — `capability` での失敗とエラー応答。
 
 中身を確かめるテストのうち、6 つの文字列を直に書くのは `capability_tests.rs` だけにする。ほかは `events::capability` から期待を作る。SSP の中身に合わせて直すとき、触るテストが 1 つで済む。
@@ -201,7 +201,7 @@ sequenceDiagram
 | 1.3, 1.4 | 切り替え・呼び出し・更新・読み直しでも同じ | BootCapability | どの起動も同じ `BootInit` を通る |
 | 1.5 | 2 度送らない | BootCapability | `Boot` は `Idle` でだけ受ける |
 | 2.1, 2.2 | 6 つを順に、小文字で | HeaderTable, CapabilityBuilder | `announced_references` |
-| 2.3 | 読まない・送らない見出しは載せない | HeaderTable, MatchingTests | 表に行を置かない |
+| 2.3 | 読まない・送らない見出しは載せない | HeaderTable, MatchingTests | 表に行を置かない。運ぶ見出しは `announced: false` の行 |
 | 2.4 | 拡張でない見出しは載せない | HeaderTable | `announced: false` の行 |
 | 2.5 | SSP の測りに合わせる | HeaderTable | 測る値と仮の答え |
 | 3.1, 3.2 | 2.x へ送らず、記録 1 行で続ける | Shiori2Route | `shiori2_event_not_sent` |
@@ -261,7 +261,24 @@ pub fn announced_references() -> Vec<String>;
 - 同じ向きに同じ名前の行を 2 つ置かない。
 - 表に無い見出しは「areka が扱わない」という意味になる。`Marker` や `BaseID` の行は置かない。
 - 表の対象は 3.0 と SHIORI4 の線に書く・読む見出しである。2.x だけの見出し（`Event`・`Sentence`・`String`）は入れない（決め C）。
-- 末尾の変わる名前（`X-MCP-PassThru-*` など）を前方一致で書く仕組みは作らない。今それを書くコードが無いからである。要る spec が `KnownHeader` に足す。
+- 末尾の変わる名前（`X-MCP-PassThru-*` など）は、次の「運ぶ見出しの行」のとおり、頭の一致で扱う。
+
+##### 運ぶ見出しの行（`mcp-shiori-query` との取り決め）
+
+`query_shiori` は、名前の後半を呼び手が決める見出しを要求に書き、応答から読む。表を作るときに、`KnownHeader` へ「頭だけ一致すればよい」印の欄を足し（上のコードには書いていない）、次の 3 行を置く。
+
+| 向き | `name` | `announced` | 印 |
+|---|---|---|---|
+| 要求 | `X-MCP-PassThru-` | `false` | 付ける |
+| 応答 | `X-MCP-PassThru-` | `false` | 付ける |
+| 応答 | `X-SSTP-PassThru-` | `false` | 付ける |
+
+頭の綴りは `areka_shiori_client::pass_thru` の `MCP_PASS_THRU`・`SSTP_PASS_THRU` に在り、頭の一致は `has_prefix`（大文字と小文字を区別しない）で調べる。突き合わせのテストは次のように書く。
+
+- **`EventId::PassThru`**: 全種類を作る所に値を 1 つ足し、`match` に腕を足す。値の組は `areka_kanade::pass_thru::PassThru::mcp` に 1 組以上を渡して作る（空の組では名前が出ない）。
+- **`extra_headers()` の名前**: 印の付いた要求の行とは頭で比べ、ほかの行とは名前の全体で比べる。
+- **読む見出し**: `eq_ignore_ascii_case("…")` で集めた名前と比べる相手から、印の付いた行を外す。代わりに、印の付いた応答の行の名前が `PASS_THRU_PREFIXES` と等しいことを確かめる（読み手は頭の一致を `has_prefix` で調べるので、この名前は集まらない）。
+- **`ParsedResponse` の分解**: `pass_thru` の欄には、印の付いた応答の 2 行を割り当てる。
 
 #### Shiori2Route
 
@@ -301,6 +318,7 @@ pub fn capability(snapshot: &ExecutionSnapshot) -> ShioriCall;
 | 載せる見出しは本当に読む（4.3） | `capability_tests.rs` | その見出しだけを持つ応答を `parse_response` に渡し、無いときと結果が変わる | 読み手から外した |
 
 - **ソースの検査が空振りしないための備え**: `eq_ignore_ascii_case(` の数が、集めた名前の数に `value_header` を渡す 1 か所を足した数と等しいことも確かめる。名前を定数や変数で渡す書き方が増えると赤になる。
+- **運ぶ見出し**: `EventId::PassThru`・`pass_thru` の欄・印の付いた行の比べ方は、「運ぶ見出しの行」に書いた。
 - **見つけられないもの**: `ParsedResponse` に欄を足さず、`eq_ignore_ascii_case` も使わない読み方を足したとき。読み手を表から動かす形にすれば無くせるが、本番の読み手に触るので採らない。
 
 ### Documents

@@ -86,6 +86,8 @@ CPU が分からないときは、Windows の「設定」→「システム」�
 
 [Claude Desktop とつないでいる](claude-desktop.md)方は、Claude Desktop も終わらせてから上げ直します。areka のフォルダにある `areka-mcp-bridge.exe` を Claude Desktop が動かしているので、そのままだと置き換えが途中で止まることがあります。
 
+**【0.4.2 から】** Claude Desktop の設定で、`areka.exe` に `--mcp-bridge` を付けて使っている方も同じです。
+
 1. areka を終わらせます。ゴーストを右クリックして、「すべて終了」を選びます。
 2. Claude Desktop とつないでいる方は、タスクバーの通知領域（時計の近く）にある Claude のアイコンから、Claude Desktop を終わらせます。窓を閉じるだけでは終わりません。
 3. `areka.exe` のあるフォルダを、丸ごと別の場所へ写します。うまくいかなかったときに戻すためです。
@@ -106,6 +108,8 @@ CPU が分からないときは、Windows の「設定」→「システム」�
 > フォルダを消すと、中にある後から入れたゴーストと記憶も消えます。残したい物は、先に別の場所へ写してください。
 
 [Claude Desktop とつないでいる](claude-desktop.md)方は、「[つなぐのをやめる](claude-desktop.md#つなぐのをやめる)」のとおりに設定を消し、Claude Desktop も終わらせてから外します。areka のフォルダにある `areka-mcp-bridge.exe` を Claude Desktop が動かしているので、そのままだとフォルダを消す操作が途中で止まることがあります。
+
+**【0.4.2 から】** Claude Desktop の設定で、`areka.exe` に `--mcp-bridge` を付けて使っている方も同じです。
 
 1. ゴーストを右クリックして、「すべて終了」を選びます。
 2. Claude Desktop とつないでいる方は、タスクバーの通知領域（時計の近く）にある Claude のアイコンから、Claude Desktop を終わらせます。窓を閉じるだけでは終わりません。
