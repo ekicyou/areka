@@ -69,6 +69,16 @@ impl Lenders {
         }
     }
 
+    /// 合成シェルのフォルダの字（合成シェルでなければ `None`）。
+    pub(crate) fn home(&self) -> Option<&str> {
+        self.home.as_deref()
+    }
+
+    /// 割り当てた番号 →（借り口, 相手での番号）。
+    pub(crate) fn surfaces(&self) -> &BTreeMap<u32, (LenderId, u32)> {
+        &self.surfaces
+    }
+
     /// 合成シェルの表か（相手が 1 つも見つからなくても真）。
     pub fn is_composite(&self) -> bool {
         self.home.is_some()

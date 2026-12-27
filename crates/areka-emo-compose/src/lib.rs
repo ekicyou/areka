@@ -93,6 +93,8 @@ mod lent_keys;
 pub use lent_keys::{BulkRef, KeyTable, LentKeys};
 mod lenders;
 pub use lenders::{LenderFacts, LenderKey, Lenders};
+mod surface_renumber;
+pub use surface_renumber::{Renumbered, SurfaceRenumber};
 pub mod hit_mask;
 pub use hit_mask::{RegionMask, RegionMasks, region_mask};
 mod hit_import;
