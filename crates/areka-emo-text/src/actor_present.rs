@@ -925,3 +925,7 @@ mod reveal_motion_tests;
 #[cfg(test)]
 #[path = "actor_scroll_fade_tests.rs"]
 mod scroll_fade_tests;
+
+#[cfg(test)]
+#[path = "actor_typeset_choice_tests.rs"]
+mod typeset_choice_tests;

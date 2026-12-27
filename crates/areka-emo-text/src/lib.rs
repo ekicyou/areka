@@ -610,6 +610,7 @@ mod tests {
         "actor_writing_warn_tests.rs",
         "actor_typeset_warn_tests.rs",
         "actor_typeset_tests.rs",
+        "actor_typeset_choice_tests.rs",
         "bindings.rs",
         "bindings_font_face4.rs",
         "draw.rs",

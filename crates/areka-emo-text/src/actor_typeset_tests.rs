@@ -29,7 +29,7 @@ const NEW_PATH: &str = "禁則・ぶら下げで区間の全文を使えない";
 const OLD_PATH: &str =
     "文節の折り返しで区間の全文を使えない——届いた字だけで区切って配置する（修正前の動き）";
 
-const CHAR: &str = "budoux_newline,0\n";
+pub(super) const CHAR: &str = "budoux_newline,0\n";
 const PHRASE: &str = "budoux_newline,1\n";
 
 /// 行の組み方のキーを書いていないバルーン。
@@ -37,7 +37,7 @@ fn plain(wrap: &str) -> BalloonModel {
     parse_str(&format!("{BALLOON}{wrap}"), None)
 }
 
-fn definition(wrap: &str, line_break: &str, hanging: &str) -> String {
+pub(super) fn definition(wrap: &str, line_break: &str, hanging: &str) -> String {
     format!("{BALLOON}{wrap}line_break,{line_break}\nhanging_punctuation,{hanging}\n")
 }
 
