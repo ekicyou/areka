@@ -211,6 +211,11 @@ fn gui_thumbnail_window_has_the_placed_rect() {
         .collect();
     for ((_, rect, dpi), &hwnd) in shown.iter().zip(&hwnds) {
         assert_eq!(os_rect(hwnd), *rect, "dpi={dpi}");
+        // SAFETY: 自分の窓が見えているかを OS に尋ねるだけ。
+        assert!(
+            unsafe { os::IsWindowVisible(hwnd) }.as_bool(),
+            "窓が見えていない"
+        );
     }
 
     // 行が動いたときの移動（大きさはそのまま）。
