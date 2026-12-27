@@ -365,13 +365,11 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 wack -Path C:\h
 
 全体の結果と、`PASS` でない項目とその文を印字します。画面では日本語が `\uXXXX` になるので、`C:\home\maz\git\areka\target\msix-local\wack-<日時>.txt` を読みます。同じ名前の `.xml` が WACK の報告書です。
 
-終了コードは全体の結果だけで決まり、`PASS` と `WARNING` は 0 です。0 でも、任意の検査（落ちても全体を不合格にしない検査）の `FAIL` が印字されることがあります。2026-12-25 に版 0.4.0 の x64 の `.msix` を掛けると、全体は `WARNING` で、次の 3 つが出ました。
+終了コードは全体の結果だけで決まり、`PASS` と `WARNING` は 0 です。0 でも、任意の検査（落ちても全体を不合格にしない検査）の `FAIL` が印字されることがあります。2026-12-27 に版 0.4.1 の x64 の手元用の `.msix` を掛けると、全体は `PASS` で、24 項目のうち `PASS` でないのは次の 1 つでした。
 
 | 項目の名前 | 結果 | 中身 |
 |---|---|---|
-| アプリケーション数 | `FAIL`（任意） | パッケージにアプリが 2 つ在る（areka と、Claude Desktop と areka をつなぐ中継 `areka-mcp-bridge.exe`）。ストアがこれで断るかは分からない |
-| ブロック済みの実行可能ファイル | `FAIL`（任意） | プロセスを起こす機能や `cmd.exe` などの文字を含むファイルが在る |
-| DPIAwarenessValidation | `WARNING` | 中継の exe を調べられず、パッケージが画面の拡大率（DPI）に対応していないと出る |
+| ブロック済みの実行可能ファイル | `FAIL`（任意） | `areka.exe` と `pasta.dll` にプロセスを起こす機能や `cmd.exe` などの文字が在り、同梱のゴーストの台本に `REG` の文字が在る |
 
 ## 7. ストアが版を断ったとき
 

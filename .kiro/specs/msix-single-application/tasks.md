@@ -159,7 +159,7 @@
   - _Requirements: 7.5, 7.6_
 
 - [ ] 7. 結果を文書に映し、着地に備える
-- [ ] 7.1 WACK の結果と、新しい依存の向きを文書に映す
+- [x] 7.1 WACK の結果と、新しい依存の向きを文書に映す
   - `doc/msix-packaging.md` の WACK の表と、`msix-store-release` の brief の残る指摘を、6.3 の結果で書き直す
   - `structure.md` の中継・MCP サーバー・`cli/` の節と、`tech.md` の tokio の項を、2 つの exe が同じ中継を呼ぶ形に合わせる。ほかの spec も直す文書なので、始める前に `main` の新しい変更を取り込む
   - 完了の形: 4 つの文書に、6.3 の結果と食い違う WACK の記述と、「本体は中継を参照しない」「tokio は `crates/areka` へ出ない」という古い記述が残っていない
