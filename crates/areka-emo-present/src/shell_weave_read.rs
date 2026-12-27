@@ -16,7 +16,7 @@ use areka_parsers::shell::{
 
 use crate::load_records::LoadRecords;
 use crate::scale::DEFAULT_AUTHOR_DPI;
-use crate::shell_target::alias_file::ALIAS_TXT;
+use crate::shell_target::alias_file::{ALIAS_TXT, prepend_aliases};
 use crate::shell_target::digit_image::resolve_digit_images;
 use crate::shell_target::{DESCRIPT_TXT, SURFACES_TXT, list_file_names, select_surface_images};
 
@@ -81,10 +81,7 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
     } = parse_alias_file(&text_of(ALIAS_TXT)?);
     let descript = text_of(DESCRIPT_TXT)?;
 
-    let added = aliases.len();
-    shell.prepend_aliases(aliases);
-    lent.aliases.iter_mut().for_each(|row| row.alias += added);
-    lent.bulks.iter_mut().for_each(|row| row.alias += added);
+    prepend_aliases(&mut shell, &mut lent, aliases);
     resolve_digit_images(&mut shell, &mut issues, &names, &images);
     let outside = drop_outside_pictures(&mut shell);
 

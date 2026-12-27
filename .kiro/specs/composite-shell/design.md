@@ -137,6 +137,8 @@ graph TB
 | `areka-emo-present/src/shell_weave.rs` | 取り込みの入口と、使うサーフェスのたどり | 1 |
 | `areka-emo-present/src/shell_weave_read.rs` | 相手 1 つの読み（`surfaces.txt`・`alias.txt`・`descript.txt`・画像の一覧） | 1 |
 | `areka-emo-present/src/shell_weave_number.rs` | 番号と着せ替えの鍵の割り当て（純粋） | 1 |
+| `areka-emo-present/src/shell_weave_copy.rs` | 借りたサーフェスを、番号を直して 1 つの `Shell` へ写す | 1 |
+| `areka-emo-present/src/shell_weave_tables.rs` | 借り口の表と鍵の表を、読んだ相手から組む | 1 |
 | `areka-emo-present/src/shell_weave_sets.rs` | 取り込んだ `Shell` を絵の組ごとの焼く一覧へ分ける | 1 |
 | `areka-emo-present/src/shell_weave_log.rs` | 相手ごとの記録 | 1 |
 | `areka-emo-present/src/shell_weave_override.rs` | 上書きの見出しと `シェル:画像` の置き換え | 2 |
@@ -407,6 +409,7 @@ impl SurfaceKeys {
 - 番号の段は、`known` に在る番号だけで止まる。無ければまとめ書きへ進み、まとめ書きにも無い数字は今と同じに `Surface(n)` を返す。
 - まとめ書きの残りの字は、指した表で同じ順に引く。残りが `-1` なら無いものとする（4.7）。
 - 同じ（表, 残りの字）へ戻ったら、その参照だけを無いものとする（7.7）。残りの字は短くなるか同じかなので、必ず止まる。
+- 無い候補を除くのは、合成シェルの行だけとする（1.7）。合成シェルでない相手の行は、相手を単体で使うときと同じに先頭の候補だけを見る。そのサーフェスが無いか断られていれば、どこにも無い番号を答え、ほかの絵を出さない（4.1・4.2）。
 - 相手の番号の段が見るのは相手の自前の番号だけで、相手が単体のときに割り当てられる番号は引けない。
 - `SurfaceResolver` はこの関数へ委ねる。台本の検査（`SkinFacts`）と文字の置き場所は `SurfaceResolver` を使っているので、3 か所の答えが揃う（3.9）。
 
@@ -439,9 +442,19 @@ pub(crate) struct Woven {
     pub lenders: Arc<Lenders>,
     pub keys: LentKeys,
     pub dirs: Vec<SetDir>,        // 絵の組ごとのフォルダと透過の設定。0 は合成シェル
+    pub traced: Traced,           // たどった相手の全部（記録の元）
+    pub unfit: Vec<(LenderId, u32)>,      // 番号が入りきらず断ったサーフェス
+    pub over_lines: Vec<(LenderId, u32)>, // 行の上限で断ったサーフェス
 }
-pub(crate) fn weave(source: &ShellSource<'_>, own: OwnShell<'_>, records: LoadRecords) -> Woven;
+pub(crate) fn weave(
+    source: &ShellSource<'_>,
+    own: OwnShell<'_>,
+    use_self_alpha: UseSelfAlpha,
+    records: LoadRecords,
+) -> Woven;
 ```
+
+使えない相手の借り口には、`dirs` の最後の次の番号を絵の組として付ける。この組に絵は無い。
 
 `load_shell_target_with` は、`uses_syntax` が偽なら今の道をそのまま通り、`weave` を呼ばない。
 
@@ -483,7 +496,7 @@ sequenceDiagram
 - 相手の `n` 番は `1_000_000_000 + k × 1_000_000 + n` とする。例: 3 つ目の借り口の 11 番は `1002000011`。
 - 使えないのは、自前の番号・別名の数字の鍵・数字の `name`・鍵が `*` だけのまとめ書きで呼べる番号と数字の鍵。
 - `n ≥ 1_000_000`・`k ≥ 1_000`・使えない番号と重なる分は、`2_000_000_000` から上の空きへ（`k`, `n`）の順に詰める。
-- 番号は `2_147_483_647` 以下に収める。符号つき 32 ビットで読む SHIORI でも扱えるようにするため。入りきらないサーフェスは無いものとし、`error!` を残す。
+- 番号は `2_147_483_647` 以下に収める。符号つき 32 ビットで読む SHIORI でも扱えるようにするため。入りきらないサーフェスは無いものとし、`error!` を残す。どこにも無い番号も、この範囲の大きい方から、自前の番号・割り当てた番号・使えない番号のどれでもないものを選ぶ。
 - 着せ替えの鍵は `3_000_000_000` から（`k`, 着せ替えの番号）の順に、自前の着せ替えの番号を避けて詰める。鍵は記録のほかには出ない。
 
 相手に番号が 1 つ増えても、ほかの番号は変わらない。借り口を途中に足すと、後ろの借り口の番号が変わる（6.7 のとおり文書に書く）。

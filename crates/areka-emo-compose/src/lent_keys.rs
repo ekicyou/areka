@@ -23,7 +23,7 @@ pub struct BulkRef {
 }
 
 /// 相手 1 つの、その側で引く表。相手が合成シェルなら `bulks` で次の表を指す。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyTable {
     /// 頭の無い `surface.alias` の別名。
     pub shared: BTreeMap<String, Vec<u32>>,

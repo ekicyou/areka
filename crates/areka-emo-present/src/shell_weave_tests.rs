@@ -74,12 +74,15 @@ impl Roots {
     }
 
     pub(super) fn trace(&self, own: &str) -> Traced {
-        let source = ShellSource {
+        self.with_source(|source| trace(source, &parse_all(own).lent, LoadRecords::Emit))
+    }
+
+    pub(super) fn with_source<R>(&self, run: impl FnOnce(&ShellSource<'_>) -> R) -> R {
+        run(&ShellSource {
             dir: &self.dir("g/shell/me"),
             ghost_dir: &self.dir("g"),
             locator: &FolderLocator(self.0.path().to_owned()),
-        };
-        trace(&source, &parse_all(own).lent, LoadRecords::Emit)
+        })
     }
 }
 

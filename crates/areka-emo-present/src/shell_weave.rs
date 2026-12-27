@@ -1,26 +1,89 @@
-//! 合成シェルが借りる相手を現れた順に読み、使うサーフェスをたどって、1 つのシェルへ写す。
+//! 取り込みの入口。合成シェルが借りる相手を現れた順に読み、使うサーフェスをたどる。
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
 
-use areka_emo_compose::fold::{MAX_COPIED_LINES, body_lines, expand_targets};
-use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
-use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
-use areka_parsers::shell::{
-    AliasOwner, AliasTarget, Animation, AppendTarget, Collision, CollisionShape, DefRef, Element,
-    ElementPath, LenderId, LenderName, LentText, PatternWord, PointHost, Shell, Surface,
-    pattern_word,
-};
+use areka_emo_atlas::UseSelfAlpha;
+use areka_emo_compose::{Lenders, LentKeys};
+use areka_parsers::shell::{AliasOwner, AliasTarget, LenderId, LenderName, LentText, Shell};
 
 use crate::load_records::LoadRecords;
 use crate::shell_locator::{LocateMiss, LocatedShell, ShellHome, ShellLocator, ShellSource};
-use crate::shell_target::base_image_surface;
-use number::{Numbered, Taken, assign};
+use copy::{Copied, OwnShell, copy_borrowed};
 use read::{ReadShell, Unreadable, read_shell};
 
+#[path = "shell_weave_copy.rs"]
+pub(crate) mod copy;
 #[path = "shell_weave_number.rs"]
 pub(crate) mod number;
 #[path = "shell_weave_read.rs"]
 pub(crate) mod read;
+#[path = "shell_weave_tables.rs"]
+mod tables;
+
+/// 取り込みの結果。
+pub(crate) struct Woven {
+    /// 借りたサーフェスを写したシェル。
+    pub shell: Shell,
+    pub lenders: Arc<Lenders>,
+    pub keys: LentKeys,
+    /// 絵の組ごとのフォルダ（添字は `SetId`・0 は合成シェル）。
+    pub dirs: Vec<SetDir>,
+    /// たどった相手の全部（相手ごとの記録の元）。
+    pub traced: Traced,
+    /// 番号が入りきらず断ったサーフェス。
+    pub unfit: Vec<(LenderId, u32)>,
+    /// 写す行の上限に収まらず断ったサーフェス。
+    pub over_lines: Vec<(LenderId, u32)>,
+}
+
+/// 絵の組 1 つの、絵を読むフォルダと透過の設定。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SetDir {
+    pub dir: PathBuf,
+    pub use_self_alpha: UseSelfAlpha,
+}
+
+/// 借りる相手を読み、使うサーフェスを合成シェルの定義へ取り込む。
+///
+/// `own` は、`alias.txt` の別名を混ぜ、自前の数字だけの `element` の欄を決めた後のもの。
+pub(crate) fn weave(
+    source: &ShellSource<'_>,
+    own: OwnShell<'_>,
+    use_self_alpha: UseSelfAlpha,
+    records: LoadRecords,
+) -> Woven {
+    let lent = own.lent;
+    let traced = trace(source, lent, records);
+    let copied = copy_borrowed(own, &traced);
+    let own_dir = SetDir {
+        dir: source.dir.to_path_buf(),
+        use_self_alpha,
+    };
+    let lender_dirs = traced.shells.iter().map(|read| SetDir {
+        dir: read.dir.clone(),
+        use_self_alpha: read.use_self_alpha,
+    });
+    let dirs = std::iter::once(own_dir).chain(lender_dirs).collect();
+    let lenders = Arc::new(tables::lenders(&traced, &copied.numbered));
+    let keys = tables::lent_keys(&traced, lent, &copied);
+    let Copied {
+        shell,
+        numbered,
+        over_lines,
+        ..
+    } = copied;
+    Woven {
+        shell,
+        lenders,
+        keys,
+        dirs,
+        traced,
+        unfit: numbered.unfit,
+        over_lines,
+    }
+}
 
 /// シェルのフォルダの字と側の組。
 type Side = (String, u32);
@@ -320,374 +383,6 @@ impl Traced {
     }
 }
 
-/// 合成シェル自身の定義。
-pub(crate) struct OwnShell<'a> {
-    pub shell: Shell,
-    /// 別名の添字は `shell.aliases` に合わせてある。
-    pub lent: &'a LentText,
-    pub images: &'a BTreeMap<u32, String>,
-    pub binds: &'a BindGroupDefaults,
-}
-
-/// 借りたサーフェスを写したシェル。
-pub(crate) struct Copied {
-    /// 自前の定義の前に、相手のブレスを番号ごとに置いたもの。自前の別名の候補は埋めてある。
-    pub shell: Shell,
-    /// 自前のサーフェスの番号（絵だけのものも含む）。
-    pub own: BTreeSet<u32>,
-    /// `numbers` は写したサーフェスだけを持つ。
-    pub numbered: Numbered,
-    /// 写す行の上限に収まらず断ったサーフェス。
-    pub over_lines: Vec<(LenderId, u32)>,
-}
-
-/// たどったサーフェスに番号を割り当て、1 つのシェルへ写す。
-pub(crate) fn copy_borrowed(own: OwnShell<'_>, traced: &Traced) -> Copied {
-    copy_within(own, traced, MAX_COPIED_LINES)
-}
-
-fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
-    let OwnShell {
-        mut shell,
-        lent,
-        images,
-        binds,
-    } = own;
-    let own: BTreeSet<u32> = EmoWorld::build_with_images_quiet(&shell, images)
-        .surface_ids()
-        .collect();
-    let lenders: Vec<Taken> = traced
-        .lenders
-        .iter()
-        .map(|lender| {
-            let Ok(borrowed) = &lender.found else {
-                return Taken::default();
-            };
-            let binds = traced.shells[borrowed.shell].binds.get(&lender.side);
-            Taken {
-                surfaces: borrowed.used.clone(),
-                dresses: binds.into_iter().flat_map(dress_numbers).collect(),
-            }
-        })
-        .collect();
-    let mut numbered = assign(
-        &lenders,
-        &forbidden_numbers(&own, &shell, lent, traced),
-        &own_dresses(&shell, binds),
-    );
-
-    let braces: Vec<_> = traced
-        .shells
-        .iter()
-        .map(|read| braces_by_surface(&read.shell))
-        .collect();
-    let sources = |lender: LenderId, id: u32| {
-        let borrowed = traced.lenders[lender.0 as usize - 1].found.as_ref().ok()?;
-        let defs = braces[borrowed.shell]
-            .get(&id)
-            .map_or(&[][..], Vec::as_slice);
-        Some((&traced.shells[borrowed.shell], defs))
-    };
-    let mut left = limit - own_lines(&shell, limit);
-    let mut over_lines = Vec::new();
-    numbered.numbers.retain(|&(lender, id), _| {
-        let lines = sources(lender, id).map_or(0, |(read, defs)| {
-            let head = head_brace(read, id, defs).map_or(0, |head| head.elements.len());
-            defs.iter()
-                .fold(head, |n, &def| n.saturating_add(lines_of(&read.shell, def)))
-        });
-        let fits = lines <= left;
-        if fits {
-            left -= lines;
-        } else {
-            over_lines.push((lender, id));
-        }
-        fits
-    });
-
-    // 割り当てる番号は `i32::MAX` までなので、上から探せば重ならない。
-    let mut unowned = (0..=u32::MAX).rev().filter(|id| !own.contains(id));
-    let nowhere = unowned.next().unwrap_or(u32::MAX);
-    let mut definitions = Vec::new();
-    for (&(lender, id), &number) in &numbered.numbers {
-        let Some((read, defs)) = sources(lender, id) else {
-            continue;
-        };
-        let renumber = Renumber {
-            lender,
-            numbers: &numbered.numbers,
-            nowhere,
-        };
-        copy_surface(
-            &mut shell,
-            &mut definitions,
-            (read, id, defs),
-            number,
-            &renumber,
-        );
-    }
-    shell.definitions.splice(0..0, definitions);
-    fill_aliases(&mut shell, lent, &own, traced, &numbered.numbers);
-    Copied {
-        shell,
-        own,
-        numbered,
-        over_lines,
-    }
-}
-
-/// 相手のサーフェス 1 つを定義するブレスを `shell` へ写し、その並びを `definitions` の末尾へ足す。
-fn copy_surface(
-    shell: &mut Shell,
-    definitions: &mut Vec<DefRef>,
-    (read, id, defs): (&ReadShell, u32, &[DefRef]),
-    number: u32,
-    renumber: &Renumber<'_>,
-) {
-    let mut add = |mut brace: Surface| {
-        brace.targets = vec![AppendTarget::Single(number)];
-        renumber.lines(
-            &mut brace.elements,
-            &mut brace.collisions,
-            &mut brace.animations,
-        );
-        shell.surfaces.push(brace);
-        DefRef::Surface(shell.surfaces.len() - 1)
-    };
-    definitions.extend(head_brace(read, id, defs).map(&mut add));
-    for &def in defs {
-        definitions.push(match def {
-            DefRef::Surface(at) => add(read.shell.surfaces[at].clone()),
-            DefRef::Append(at) => {
-                let mut brace = read.shell.appends[at].clone();
-                brace.targets = vec![AppendTarget::Single(number)];
-                renumber.lines(
-                    &mut brace.elements,
-                    &mut brace.collisions,
-                    &mut brace.animations,
-                );
-                shell.appends.push(brace);
-                DefRef::Append(shell.appends.len() - 1)
-            }
-            // 点は、すぐ前に写した持ち主のブレスに付ける。
-            DefRef::OsuwariPoint { point, .. } => match definitions.last() {
-                Some(&DefRef::Surface(at)) => DefRef::OsuwariPoint {
-                    host: PointHost::Surface(at),
-                    point,
-                },
-                Some(&DefRef::Append(at)) => DefRef::OsuwariPoint {
-                    host: PointHost::Append(at),
-                    point,
-                },
-                _ => continue,
-            },
-            _ => continue,
-        });
-    }
-}
-
-/// 借りたサーフェスに使えない番号: 自前の番号と、自前の表か `*` だけの鍵のまとめ書きで呼べる数字の鍵。
-fn forbidden_numbers(
-    own: &BTreeSet<u32>,
-    shell: &Shell,
-    lent: &LentText,
-    traced: &Traced,
-) -> BTreeSet<u32> {
-    fn numeric_keys(shell: &Shell, seen: impl Fn(AliasOwner) -> bool) -> impl Iterator<Item = u32> {
-        let rows = shell.aliases.iter().filter(move |row| seen(row.owner));
-        rows.filter_map(|row| row.key.as_str().parse().ok())
-    }
-    let mut forbidden = own.clone();
-    forbidden.extend(numeric_keys(shell, |_| true));
-    let borrower = (traced.own.clone(), 0);
-    let bare = lent.bulks.iter().filter(|b| b.prefix.is_empty());
-    let mut next: Vec<usize> = bare
-        .filter_map(|b| traced.link(&borrower, &b.lender, b.side))
-        .collect();
-    let mut visited = BTreeSet::new();
-    while let Some(at) = next.pop() {
-        let lender = &traced.lenders[at];
-        let Ok(borrowed) = &lender.found else {
-            continue;
-        };
-        if !visited.insert(at) {
-            continue;
-        }
-        let read = &traced.shells[borrowed.shell];
-        forbidden.extend(read.uses.keys());
-        forbidden.extend(numeric_keys(&read.shell, |owner| match owner {
-            AliasOwner::Character(side) => side == lender.side,
-            _ => true,
-        }));
-        next.extend(traced.passed_on(at));
-    }
-    forbidden
-}
-
-fn dress_numbers(binds: &ScopeBinds) -> impl Iterator<Item = u32> {
-    let named = binds.names.iter().map(|name| name.id);
-    let on = binds.default_on.iter().copied();
-    on.chain(named).chain(binds.hover.keys().copied())
-}
-
-/// 自前の着せ替えとアニメーションの番号。
-fn own_dresses(shell: &Shell, binds: &BindGroupDefaults) -> BTreeSet<u32> {
-    let surfaces = shell.surfaces.iter().flat_map(|s| &s.animations);
-    let appends = shell.appends.iter().flat_map(|a| &a.animations);
-    let animations = surfaces.chain(appends).map(|a| a.id);
-    animations
-        .chain(binds.values().flat_map(dress_numbers))
-        .collect()
-}
-
-/// サーフェスの番号ごとの、効くブレスとお座り位置（書いた順）。
-fn braces_by_surface(shell: &Shell) -> BTreeMap<u32, Vec<DefRef>> {
-    let mut braces: BTreeMap<u32, Vec<DefRef>> = BTreeMap::new();
-    for &def in &shell.definitions {
-        for id in expand_targets(targets_of(shell, def)) {
-            braces.entry(id).or_default().push(def);
-        }
-    }
-    braces
-}
-
-fn targets_of(shell: &Shell, def: DefRef) -> &[AppendTarget] {
-    match def {
-        DefRef::Surface(at)
-        | DefRef::OsuwariPoint {
-            host: PointHost::Surface(at),
-            ..
-        } => &shell.surfaces[at].targets,
-        DefRef::Append(at)
-        | DefRef::OsuwariPoint {
-            host: PointHost::Append(at),
-            ..
-        } => &shell.appends[at].targets,
-        _ => &[],
-    }
-}
-
-/// ブレス 1 つが、番号 1 つにつき写す行の数。
-fn lines_of(shell: &Shell, def: DefRef) -> usize {
-    match def {
-        DefRef::Surface(at) => {
-            let s = &shell.surfaces[at];
-            body_lines(&s.elements, &s.collisions, &s.animations)
-        }
-        DefRef::Append(at) => {
-            let a = &shell.appends[at];
-            body_lines(&a.elements, &a.collisions, &a.animations)
-        }
-        _ => 0,
-    }
-}
-
-/// 自前の定義が写す行の数。`limit` を超えるブレスは畳み込みが捨てるので数えない。
-fn own_lines(shell: &Shell, limit: usize) -> usize {
-    shell.definitions.iter().fold(0, |used, &def| {
-        let ids = expand_targets(targets_of(shell, def)).len();
-        let lines = ids.saturating_mul(lines_of(shell, def));
-        if lines <= limit - used {
-            used + lines
-        } else {
-            used
-        }
-    })
-}
-
-/// 絵の在るサーフェスの、相手のブレスの前に置くブレス。`element0` が在れば絵は入れない。
-///
-/// 絵の在る番号への `surface.append` は、番号のブレスより前に書いても効く。絵の一覧は写した先に
-/// 無いので、代わりのブレスが要る。
-fn head_brace(read: &ReadShell, id: u32, defs: &[DefRef]) -> Option<Surface> {
-    let mut head = base_image_surface(id, read.images.get(&id)?);
-    let drawn = |&def: &DefRef| match def {
-        DefRef::Surface(at) => read.shell.surfaces[at]
-            .elements
-            .iter()
-            .any(|e| e.layer == 0),
-        DefRef::Append(at) => read.shell.appends[at].elements.iter().any(|e| e.layer == 0),
-        _ => false,
-    };
-    if defs.iter().any(drawn) {
-        if matches!(defs[0], DefRef::Surface(_)) {
-            return None;
-        }
-        head.elements.clear();
-    }
-    Some(head)
-}
-
-/// 借り口 1 つの行の、サーフェスの番号と絵の持ち主の書き換え。アニメーションの番号は変えない。
-struct Renumber<'a> {
-    lender: LenderId,
-    numbers: &'a BTreeMap<(LenderId, u32), u32>,
-    /// 写していないサーフェスを指す番号。どこにも無い番号なので、何も描かない。
-    nowhere: u32,
-}
-
-impl Renumber<'_> {
-    fn number(&self, id: u32) -> u32 {
-        let number = self.numbers.get(&(self.lender, id));
-        number.copied().unwrap_or(self.nowhere)
-    }
-
-    fn lines(
-        &self,
-        elements: &mut [Element],
-        collisions: &mut [Collision],
-        animations: &mut [Animation],
-    ) {
-        for element in elements {
-            let path = match element_kind(&element.path) {
-                ElementKind::Surface(id) => self.number(id).to_string(),
-                _ => element.path.as_str().to_string(),
-            };
-            element.path = ElementPath::lent(path, self.lender);
-        }
-        for collision in collisions {
-            if let CollisionShape::Region(region) = &mut collision.shape {
-                region.file = ElementPath::lent(region.file.as_str().to_string(), self.lender);
-            }
-        }
-        for pattern in animations.iter_mut().flat_map(|a| &mut a.patterns) {
-            if pattern_word(pattern.method.as_str()) == PatternWord::Draw
-                && let Ok(id) = u32::try_from(pattern.surface_id)
-            {
-                pattern.surface_id = self.number(id).into();
-            }
-        }
-    }
-}
-
-/// 自前の別名の候補を、書いた順のまま、見つかったものだけにする。
-fn fill_aliases(
-    shell: &mut Shell,
-    lent: &LentText,
-    own: &BTreeSet<u32>,
-    traced: &Traced,
-    numbers: &BTreeMap<(LenderId, u32), u32>,
-) {
-    for row in &mut shell.aliases {
-        row.ids.retain(|id| own.contains(id));
-    }
-    let borrower = (traced.own.clone(), 0);
-    for row in &lent.aliases {
-        let found = row.targets.iter().filter_map(|target| match target {
-            AliasTarget::Own(id) => own.contains(id).then_some(*id),
-            AliasTarget::Lent(to) => {
-                let at = traced.link(&borrower, &to.lender, to.side)?;
-                numbers.get(&(LenderId(at as u32 + 1), to.id)).copied()
-            }
-        });
-        shell.aliases[row.alias].ids = found.collect();
-    }
-}
-
 #[cfg(test)]
 #[path = "shell_weave_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "shell_weave_copy_tests.rs"]
-mod copy_tests;

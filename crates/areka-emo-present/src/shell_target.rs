@@ -432,9 +432,9 @@ fn load_shell_target_with(
         image_elements,
         cursor_braces,
         mut issues,
-        lent: _,
+        mut lent,
     } = areka_parsers::shell::parse_all(&content);
-    let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
+    let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, &mut lent, records);
     let unused =
         digit_image::resolve_digit_images(&mut shell, &mut issues, &names, &selection.images);
     let image_only = shell.surfaces.is_empty();

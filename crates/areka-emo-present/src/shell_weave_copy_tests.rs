@@ -3,8 +3,10 @@
 use areka_emo_compose::SurfaceMaster;
 use areka_parsers::shell::{Interval, parse_all};
 
-use super::tests::{Roots, faces, sakura};
+use super::super::read::read_shell;
+use super::super::tests::{Roots, faces, sakura};
 use super::*;
+use crate::load_records::LoadRecords;
 
 /// 合成シェルの自前の分。
 #[derive(Default)]
@@ -181,7 +183,7 @@ fn a_copied_surface_is_the_one_the_lender_shows_alone() {
     for id in [7, 8, 9, 12] {
         std::fs::write(roots.dir(&format!("g/shell/a/surface{id}.png")), "").unwrap();
     }
-    let own = faces(&[7, 99, u32::MAX]) + &sakura("z,[z:1]\np/*,[a:*]");
+    let own = faces(&[7, 99, i32::MAX as u32]) + &sakura("z,[z:1]\np/*,[a:*]");
     let read = read_shell(&roots.dir("g/shell/a"), LoadRecords::Emit).unwrap();
     let alone = EmoWorld::build_with_images_quiet(&read.shell, &read.images);
     let copied = copy(&roots, mine(&own));
@@ -208,8 +210,9 @@ fn a_copied_surface_is_the_one_the_lender_shows_alone() {
 
 #[test]
 fn a_reference_to_a_surface_that_was_not_copied_hits_nothing() {
+    const MAX: u32 = i32::MAX as u32;
     let roots = Roots::new(&[("g/shell/a", LENDER)]);
-    let own = faces(&[99, u32::MAX, u32::MAX - 2]) + &sakura("x,[a:3]");
+    let own = faces(&[99, MAX, MAX - 2]) + &sakura("x,[a:3]");
     let copied = copy(&roots, mine(&own));
     let world = world(&copied.shell);
     assert_eq!(
@@ -218,9 +221,12 @@ fn a_reference_to_a_surface_that_was_not_copied_hits_nothing() {
             .unwrap()
             .elements[2]
             .kind,
-        ElementKind::Surface(u32::MAX - 1)
+        ElementKind::Surface(MAX - 1)
     );
-    assert!(world.surface(u32::MAX - 1).is_none());
+    assert!(world.surface(MAX - 1).is_none());
+
+    let keyed = copy(&roots, mine(&sakura("x,[a:3]\n2147483647,[99]")));
+    assert_eq!(keyed.nowhere, MAX - 1, "別名の数字の鍵も避ける");
 }
 
 #[test]
@@ -438,7 +444,7 @@ fn the_own_lines_are_reserved_and_a_surface_that_does_not_fit_is_refused_whole()
     assert_eq!(rows(&copied), [("p", &[1_000_000_001][..])]);
     assert_eq!(
         braces(&copied, 1_000_000_001)[1],
-        ("append", vec![("4294967295", 1)]),
+        ("append", vec![("2147483647", 1)]),
         "断ったサーフェスは指さない"
     );
     assert!(copied.shell.surfaces.iter().all(|s| s.elements.len() != 3));
