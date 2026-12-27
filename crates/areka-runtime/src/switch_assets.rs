@@ -24,6 +24,7 @@ use areka_emo_atlas::{AtlasTable, WicDecoderArm};
 use areka_emo_compose::EmoWorld;
 use areka_emo_present::PresentOutcome;
 use areka_emo_present::presenter::NativeExtent;
+use areka_emo_present::shell_locator::NoLocator;
 use areka_sylphya::PersistKey;
 use tracing::{debug, error, info, warn};
 use wintf::ecs::world::TickWaker;
@@ -266,6 +267,7 @@ fn build_shell(
     let assets = build_shell_assets(
         ghost_root,
         Some(folder),
+        &NoLocator,
         scopes,
         source.shell_author_dpi(),
         &default_surfaces,

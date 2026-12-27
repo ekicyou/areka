@@ -40,6 +40,7 @@ fn shell_assets(ghost_root: &Path) -> ShellAssets {
     build_shell_assets_with_limits(
         ghost_root,
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &[0, 1],
         96,
         &DefaultSurfaces::builtin(),

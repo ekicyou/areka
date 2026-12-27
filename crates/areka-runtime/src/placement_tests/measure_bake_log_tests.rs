@@ -189,6 +189,7 @@ fn boot_preparation_records_each_once() {
         build_shell_assets_with_limits(
             root.path(),
             None,
+            &areka_emo_present::shell_locator::NoLocator,
             &scopes,
             96,
             &defaults,

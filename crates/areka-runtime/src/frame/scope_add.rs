@@ -323,10 +323,15 @@ pub(super) fn ensure_scope(
     if primary_monitor(&monitors).is_none() {
         return fail_scope(wiring, seat, world, scope, 0, false, "no_primary_monitor");
     }
+    let open_scopes = seat_windows(world, seat)
+        .into_iter()
+        .flat_map(|gw| gw.scopes())
+        .collect();
     let build = (adds.builder)(ScopeBuildRequest {
         scope,
         shell: sources.shell.clone(),
         default_surfaces: sources.default_surfaces.clone(),
+        open_scopes,
         ghost_root: sources.ghost_root.clone(),
         balloon_root: sources.balloon_root.clone(),
         author_dpi: sources.author_dpi,

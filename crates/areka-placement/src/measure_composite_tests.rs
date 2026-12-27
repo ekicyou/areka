@@ -272,8 +272,9 @@ fn a_scope_measured_from_built_tables_matches_the_boot_measure() {
             .0
             .unwrap();
         with_tables(&ghost, 2, |shell, balloon| {
-            let one = measure_scope_in_tables(2, shell, balloon, &DefaultSurfaces::builtin())
-                .expect("欠けていても測れる");
+            let one =
+                measure_scope_in_tables(2, shell, balloon, &DefaultSurfaces::builtin(), &[0, 1])
+                    .expect("欠けていても測れる");
             assert_eq!((one.char_size.w, one.char_size.h), boot[2], "{own}");
 
             // 差し替えの測りは、代わりの大きさを使わずに失敗を返す。
@@ -298,7 +299,7 @@ fn records(own: &str, scopes: &[usize], key: &str) -> [Vec<CapturedEvent>; 2] {
     for &scope in scopes {
         with_tables(&ghost, scope as u32, |shell, balloon| {
             let (one, events) =
-                capture(|| measure_scope_in_tables(scope, shell, balloon, &defaults));
+                capture(|| measure_scope_in_tables(scope, shell, balloon, &defaults, &[0, 1]));
             one.unwrap();
             single.extend(events);
         });

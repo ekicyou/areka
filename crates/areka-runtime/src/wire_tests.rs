@@ -33,6 +33,7 @@ fn build_boot_assets_for_pairs_shell_and_balloon_author_dpi() {
             balloon: 144,
         },
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &DefaultSurfaces::builtin(),
         areka_emo_compose::ComposeMode::U8,
     )
@@ -67,6 +68,7 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
         ticker: TickerMode::Disabled,
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
+        roots: None,
     };
 
     let outcome = wire_runtime(
@@ -134,6 +136,7 @@ fn boot_balloon_faces_reach_seriko_before_the_first_script() {
         ticker: TickerMode::Disabled,
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
+        roots: None,
     };
     let (outcome, events) = capture(|| {
         wire_runtime(
@@ -189,6 +192,7 @@ fn boot_assets_drop_only_the_extra_scope_whose_balloon_fails() {
             &[0, 1, 2, 3],
             AuthorDpi::DEFAULT,
             None,
+            &areka_emo_present::shell_locator::NoLocator,
             &DefaultSurfaces::builtin(),
             areka_emo_compose::ComposeMode::U8,
         )
@@ -225,6 +229,7 @@ fn boot_assets_still_fail_when_scope1_balloon_fails() {
         &[0, 1, 2],
         AuthorDpi::DEFAULT,
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &DefaultSurfaces::builtin(),
         areka_emo_compose::ComposeMode::U8,
     );

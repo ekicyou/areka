@@ -232,7 +232,7 @@
   - _Dispatch: standard — 相手を探す口と、失敗にしない道を測りへ通す_
   - _Requirements: 3.8, 7.4, 12.1_
 
-- [ ] 6.2 起動の表示に、探す口と借り口の表を渡す
+- [x] 6.2 起動の表示に、探す口と借り口の表を渡す
   - 起動の表示の道へ根の並びを渡す。着せ替えの表・SERIKO の表・文字の置き場所・後から足すスコープに、借り口の表を渡す
   - 最初に出すサーフェスの無いスコープに `error!` を 1 行残し、何も出さずに続ける
   - 試験: sakura と kero に別の相手を使う合成シェルで、`\s` と着せ替えの指令が借りた番号と鍵で出る。相手が欠けても起動が通る。測りと表示の大きさが一致する
@@ -431,3 +431,7 @@
 - 6.1（6.3 へ）: 切り替えの `measure_char_native` は、合成シェルで欠けたスコープに `Err` を返す（設計どおり）。候補の選び方は 6.2 で決めた決まりにそろえる。
 - 6.1（6.4 へ・必須）: `written_candidates`・`unwritten_candidates`（areka-runtime の lib.rs）は `candidates_in` を通らない。`char*.surface.alias` だけが在るスコープと、頭つきのまとめ書きだけが在るスコープも入れる。`SurfaceKeys` にはスコープの一覧を返す口がまだ無い。
 - 6.1（6.5 へ）: 戻り先の候補は、新しいシェルの `candidates_in` から作る。
+- 6.2: 最初に出すサーフェスの決まりは `areka_placement::measure::first_surfaces` の 1 か所。探す口は `areka_runtime::shell_locator::boot_locator` で作る。areka-session の本番のコードは areka-emo-present を名指ししないので、依存は 6.1 の前の形に戻した。
+- 6.2（6.3 へ・必須）: `switch_assets.rs` はまだ `NoLocator` を渡す。差し替えも `build_shell_assets` を通るので、替えるまでは、合成シェルへ切り替えると `composite_scope_without_surface` が誤って出る。
+- 6.2（6.3 へ）: `first_surfaces` は呼ぶたびに `Composer` を作る。候補が大きすぎる合成シェルでは、今の `ExtentTooLarge` の `error!` がスコープごとに繰り返され、測りでも出る。組む前に `world.extent` で大きさを見るか、`Composer` を引数で渡して 1 度にする。
+- 6.2（6.5 へ・必須）: ゴーストの読み直しの `frame/attach.rs` は、戻り先の候補をまだ `[initial_surface_id, 組み込みの既定]` で作る。`first_surfaces` を使う。

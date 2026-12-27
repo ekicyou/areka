@@ -3,8 +3,8 @@
 //! `build_boot_assets` が、shell（`load_shell_target` を 1 回→scope ごとに `ShellTarget::take_world`）・
 //! balloon（scope ごとに `resolve_balloon_faces`→`build_balloon_target_from_faces`＋
 //! `load_scope_balloon_definitions`＝[`BalloonScopeAssets`]）・`SurfaceResolver`（`alias_snapshot()`）・
-//! 既定の着せ替えと名前の表（シェルの着せ替えの読みからスコープごとに `DefaultBinds::from_groups`・
-//! `BindResolver::from_groups`）を所有する。戻り値だけで以後ファイル I/O 不要にする
+//! 既定の着せ替えと名前の表（シェルの着せ替えの読みからスコープごとに `DefaultBinds::with_lenders`・
+//! `BindResolver::with_lenders`）を所有する。戻り値だけで以後ファイル I/O 不要にする
 //! （parse／bake は 1 回・`AtlasTable` は Clone 共有）。失敗は `BootWiringError` で観測可能にする。
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +21,8 @@ use areka_emo_present::balloon_definitions::{
     ScopeBalloonDefinitions, load_scope_balloon_definitions,
 };
 use areka_emo_present::compose_mode::read_compose_mode;
-use areka_emo_present::shell_target::load_shell_target_with_limits;
+use areka_emo_present::shell_locator::{LoadMode, ShellLocator, ShellSource};
+use areka_emo_present::shell_target::load_shell_target_from;
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::{resolve_with_shell, shiori_dir};
 use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, SurfaceResolver};
@@ -36,6 +37,7 @@ use super::shell_cursor_assets::{ShellCursorAssets, build_shell_cursors};
 use crate::balloon_face_facts::{BalloonPropsSource, collect_face_facts};
 use crate::balloon_props::BalloonNames;
 use areka_placement::DefaultSurfaces;
+use areka_placement::measure::first_surfaces;
 use areka_placement::source::read_kv_lenient;
 
 /// descript 定義ファイル名（読めないシェルを起動の失敗にするために読む）。
@@ -53,7 +55,7 @@ pub struct ScopeAssets {
     /// 共有アトラス（読み込み 1 回・Clone 共有）。
     pub atlas: AtlasTable,
     /// 初期表示 surface id＝descript の既定の面（`*.seriko.defaultsurface`・書いていなければ
-    /// 本体側 0／それ以外 10）。
+    /// 本体側 0／それ以外 10）。合成シェルでは [`first_surfaces`] の先頭。
     pub initial_surface_id: u32,
 }
 
@@ -228,6 +230,7 @@ pub fn build_boot_assets(
         shell_author_dpi,
         balloon_author_dpi,
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &DefaultSurfaces::builtin(),
         read_ghost_compose_mode(ghost_root),
     )
@@ -250,6 +253,7 @@ pub fn build_boot_assets_with_shell(
     shell_author_dpi: u16,
     balloon_author_dpi: u16,
     shell: Option<&str>,
+    locator: &dyn ShellLocator,
     default_surfaces: &DefaultSurfaces,
     compose_mode: ComposeMode,
 ) -> Result<BootAssets, BootWiringError> {
@@ -258,6 +262,7 @@ pub fn build_boot_assets_with_shell(
     let mut shell_assets = build_shell_assets(
         ghost_root,
         shell,
+        locator,
         scopes,
         shell_author_dpi,
         default_surfaces,
@@ -340,9 +345,11 @@ pub struct BalloonAssets {
 /// `shell` が `Some(名)` なら `shell/<名>/`、`None` なら既定の解決のシェルを読む
 /// （`resolve_with_shell`）。`compose_mode` は走っているゴーストの合成の色空間（ここでは読まない）。
 /// 失敗の種類は [`build_boot_assets`] のシェルの側と同じ。
+#[allow(clippy::too_many_arguments)]
 pub fn build_shell_assets(
     ghost_root: &Path,
     shell: Option<&str>,
+    locator: &dyn ShellLocator,
     scopes: &[u32],
     author_dpi: u16,
     default_surfaces: &DefaultSurfaces,
@@ -352,6 +359,7 @@ pub fn build_shell_assets(
     build_shell_assets_with_limits(
         ghost_root,
         shell,
+        locator,
         scopes,
         author_dpi,
         default_surfaces,
@@ -366,6 +374,7 @@ pub fn build_shell_assets(
 pub fn build_shell_assets_with_limits(
     ghost_root: &Path,
     shell: Option<&str>,
+    locator: &dyn ShellLocator,
     scopes: &[u32],
     author_dpi: u16,
     default_surfaces: &DefaultSurfaces,
@@ -376,8 +385,6 @@ pub fn build_shell_assets_with_limits(
     // 起点は ghost/master/descript.txt（placement source と同経路）。
     let model = resolve_with_shell(ghost_root, DefaultEncoding::Ansi, shell)
         .map_err(BootWiringError::Mount)?;
-
-    let bind_resolver = BindResolver::from_groups(&model.bindgroups);
 
     let shell_dir = model.shell.dir;
 
@@ -393,7 +400,12 @@ pub fn build_shell_assets_with_limits(
     // 読み込みの権威を **1 回**呼ぶ。文字コードの扱い・記録・失敗の種類はすべて権威が持つ。
     // 採寸（`areka_placement::measure`）も同じ入口を通るので、「番号 → 面の画像」の対応・土台の絵・
     // 透過の扱いが表示と採寸で食い違わない。
-    let mut target = load_shell_target_with_limits(&shell_dir, decoder, limits)?;
+    let source = ShellSource {
+        dir: &shell_dir,
+        ghost_dir: ghost_root,
+        locator,
+    };
+    let mut target = load_shell_target_from(&source, decoder, LoadMode::Display(limits))?;
     target.set_compose_mode(compose_mode);
     let atlas = target.atlas().clone();
     let bake_failures = target.bake_errors().iter().map(|e| e.to_string()).collect();
@@ -404,19 +416,21 @@ pub fn build_shell_assets_with_limits(
     let mut shells = Vec::with_capacity(scopes.len());
     let mut resolver_snapshot: Option<SurfaceKeys> = None;
     let mut surface_ids = BTreeSet::new();
+    let mut fallback_candidates = BTreeMap::new();
     for &scope in scopes {
         let emo_world = target.take_world();
         if resolver_snapshot.is_none() {
             resolver_snapshot = Some(emo_world.alias_snapshot());
             surface_ids = emo_world.surface_ids().collect();
         }
-        let initial_surface_id = default_surfaces.surface(scope as usize);
+        let candidates = first_surfaces_recorded(scope, (&emo_world, &atlas), default_surfaces);
         shells.push(ScopeAssets {
             scope,
             emo_world,
             atlas: atlas.clone(),
-            initial_surface_id,
+            initial_surface_id: initial_surface_id(scope, &candidates, default_surfaces),
         });
+        fallback_candidates.insert(ActorKey::from(scope.to_string()), candidates);
     }
     // scopes が空でも resolver は必ず構築する（空 alias 表＝解決なし）。
     let aliases = resolver_snapshot.unwrap_or_default();
@@ -426,13 +440,7 @@ pub fn build_shell_assets_with_limits(
         aliases: aliases.clone(),
         surface_ids,
         font_dirs: box_font_search_dirs(&shell_dir, &model.shiori.dir),
-        fallback_candidates: scopes
-            .iter()
-            .map(|&scope| {
-                let candidates = default_surfaces.candidates(scope as usize);
-                (ActorKey::from(scope.to_string()), candidates)
-            })
-            .collect(),
+        fallback_candidates,
         // 箱の矢印の絵は面の絵と同じ透過と素材の色空間の宣言で読む。
         markers: resolve_box_markers(
             target.boxes(),
@@ -456,7 +464,13 @@ pub fn build_shell_assets_with_limits(
     );
 
     // 既定の組はスコープ 0 に `sakura.*`・1 に `kero.*`・2 以上に `char*.*`。
-    let static_binds = DefaultBinds::from_groups(&model.bindgroups);
+    // 合成シェルでは、相手の既定と名前も着せ替えの鍵で足す（2 つに同じ借り口の表を渡す）。
+    let lenders = shells
+        .first()
+        .map(|scope_assets| Arc::clone(scope_assets.emo_world.lenders()))
+        .unwrap_or_default();
+    let static_binds = DefaultBinds::with_lenders(&model.bindgroups, Arc::clone(&lenders));
+    let bind_resolver = BindResolver::with_lenders(&model.bindgroups, lenders);
 
     // 全 scope が同一 `Shell` から build 済みで内容は scope 非依存なので、先頭 World から 1 度だけ組めば足りる
     // （**シェル面に限る**）。scope 資産が不在（空 scopes 等）なら空表。
@@ -477,6 +491,36 @@ pub fn build_shell_assets_with_limits(
         cursors,
         shell_source: Some(ShellWorldSource::new(target, shell_dir)),
     })
+}
+
+/// スコープに最初に出す面の候補の並び（[`first_surfaces`]）。空（合成シェルで出せる面が無い）なら `error!` を 1 件残す。
+pub(crate) fn first_surfaces_recorded(
+    scope: u32,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+) -> Vec<u32> {
+    let surfaces = first_surfaces(scope as usize, shell, default_surfaces);
+    if surfaces.is_empty() {
+        error!(
+            event = "composite_scope_without_surface",
+            scope,
+            candidates = ?default_surfaces.candidates(scope as usize),
+            "assets: 合成シェルに、このスコープへ最初に出せるサーフェスが無い——何も出さずに続ける"
+        );
+    }
+    surfaces
+}
+
+/// 候補の並びの先頭。出せる面が無ければ descript の既定の面の番号のまま（シェルに無いので何も出ない）。
+pub(crate) fn initial_surface_id(
+    scope: u32,
+    candidates: &[u32],
+    default_surfaces: &DefaultSurfaces,
+) -> u32 {
+    candidates
+        .first()
+        .copied()
+        .unwrap_or_else(|| default_surfaces.surface(scope as usize))
 }
 
 /// ゴーストの根の `ghost/master/descript.txt` から合成の色空間を読む（読めなければ `warn!` と `U8`）。
@@ -700,3 +744,7 @@ mod alias_tests;
 #[cfg(test)]
 #[path = "assets_compose_tests.rs"]
 mod compose_tests;
+
+#[cfg(test)]
+#[path = "assets_composite_tests.rs"]
+mod composite_tests;

@@ -27,7 +27,7 @@ pub struct ShellBoxAssets {
     pub surface_ids: BTreeSet<u32>,
     /// 箱の `font.name` のフォントを探す場所の順（`box_font_search_dirs`）。
     pub font_dirs: Vec<PathBuf>,
-    /// スコープごとの戻り先の候補の並び（`DefaultSurfaces::candidates`）。
+    /// スコープごとの戻り先の候補の並び（`areka_placement::measure::first_surfaces`）。
     pub fallback_candidates: BTreeMap<ActorKey, Vec<u32>>,
     /// スコープ → 箱の名前 → 矢印の絵（シェルのフォルダから解いたもの・`resolve_box_markers`）。
     /// 足りない番号は文字の層がスコープの普通のバルーンの絵で埋める。

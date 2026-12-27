@@ -9,11 +9,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use areka_emo_present::shell_locator::{NoLocator, ShellLocator};
 use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
 use areka_parsers::package::GhostNames;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
-use areka_runtime::shell_locator::RootsShellLocator;
+use areka_runtime::shell_locator::boot_locator;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
@@ -220,15 +219,11 @@ fn prepare_with_shell(
         .map(|ctx| ctx.roots.clone());
     let shell =
         running.or_else(|| crate::boot_resolve::decide_boot_shell(roots.as_ref(), &cfg.ghost_root));
-    let locator: Box<dyn ShellLocator> = match roots {
-        Some(roots) => Box::new(RootsShellLocator::new(move || roots)),
-        None => Box::new(NoLocator),
-    };
     let prepared = areka_placement::prepare_ghost_windows_for_shell(
         &cfg.ghost_root,
         &cfg.balloon_root,
         shell.as_deref(),
-        locator.as_ref(),
+        boot_locator(roots).as_ref(),
     )?;
     world
         .get_resource_or_init::<BootShellChoices>()
@@ -433,6 +428,7 @@ impl GhostBootInputs {
                 ticker: areka_ghost::TickerMode::Real(Default::default()),
                 app_profile_dir,
                 boot_origin,
+                roots: None,
             },
             helper_dir,
             modules,
@@ -673,13 +669,17 @@ impl BootTarget {
 /// 取り出した起動のシェル（[`take_boot_shell`]）で、結線へそのまま渡す。
 fn boot_wired(
     world: &mut World,
-    wiring: areka_runtime::RuntimeInputs,
+    mut wiring: areka_runtime::RuntimeInputs,
     target: BootTarget,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
     shell: Option<&str>,
 ) -> Result<GhostSession, BootWiringFailed> {
+    // 表示も、窓の大きさの測りと同じ根の並びで合成シェルの相手を探す。
+    wiring.roots = world
+        .get_resource::<crate::boot_config::BootContext>()
+        .map(|ctx| ctx.roots.clone());
     let ghost_dir = wiring.ghost_root.clone();
     let (kanade_stop, notices) = mpsc::channel();
 

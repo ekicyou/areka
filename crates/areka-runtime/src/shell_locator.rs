@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use areka_emo_present::shell_locator::{
-    LentTier, LocateMiss, LocatedShell, ShellHome, ShellLocator,
+    LentTier, LocateMiss, LocatedShell, NoLocator, ShellHome, ShellLocator,
 };
 use areka_ghost::BasewareRoots;
 use areka_ghost::catalog_lender::{
@@ -26,6 +26,14 @@ impl RootsShellLocator {
         Self {
             roots: LazyLock::new(Box::new(resolve)),
         }
+    }
+}
+
+/// 起動の測りと表示が使う口。根の並びが無ければ何も見つけない。
+pub fn boot_locator(roots: Option<BasewareRoots>) -> Box<dyn ShellLocator> {
+    match roots {
+        Some(roots) => Box::new(RootsShellLocator::new(move || roots)),
+        None => Box::new(NoLocator),
     }
 }
 

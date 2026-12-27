@@ -1,13 +1,17 @@
-//! 合成シェルで起きるとき、窓の大きさの測りが起動の根の並びで相手を見つけること。
+//! 合成シェルで起きるとき、窓の大きさの測りと表示の読みが、起動の根の並びで同じ相手を見つけること。
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_placement::seat_windows::seat_windows;
+use log_capture_kit::capture;
 
 use super::boot_scopes_tests::boot_scopes;
 use super::boot_shell_tests::{add_hidden_shell_from, remember_shell, rig_a};
+use super::prepare_ghost_windows;
+use crate::boot_resolve::boot_resolve_tests::count_event;
+use crate::ghost_switch_test_support::SwitchRig;
 
-/// 起動した席の、キャラクターの窓の倍率を掛ける前の大きさ（スコープ 0・1）。
-fn booted_sizes(boot_folder: &str, with_context: bool) -> [NativeExtent; 2] {
+/// 最上位の相手 `lender` から借りる `combo` を持ち、`boot_folder` のシェルで起きるゴースト A。
+fn combo_rig(boot_folder: &str, with_context: bool) -> SwitchRig {
     let mut rig = rig_a();
     let ghost_dir = rig.root.ghost_dir("A");
     let master = ghost_dir.join("shell").join("master");
@@ -26,7 +30,12 @@ fn booted_sizes(boot_folder: &str, with_context: bool) -> [NativeExtent; 2] {
         let context = crate::ghost_switch_test_support::boot_context(&rig.root, "A");
         rig.world.insert_resource(context);
     }
+    rig
+}
 
+/// 起動した席の、キャラクターの窓の倍率を掛ける前の大きさ（スコープ 0・1）。
+fn booted_sizes(boot_folder: &str, with_context: bool) -> [NativeExtent; 2] {
+    let mut rig = combo_rig(boot_folder, with_context);
     boot_scopes(&mut rig);
 
     let seat = areka_placement::test_support::ensure_first_seat(&mut rig.world);
@@ -49,5 +58,26 @@ fn without_the_boot_context_a_composite_shell_still_boots() {
     assert_eq!(
         booted_sizes("combo", false),
         [NativeExtent { w: 200, h: 200 }; 2]
+    );
+}
+
+/// 表示の読みも測りと同じ根の並びで相手を探す（記録を出すのは表示の読みだけ）。
+#[test]
+fn the_display_of_a_composite_shell_finds_the_lender_the_measure_found() {
+    let mut rig = combo_rig("combo", true);
+    let cfg = rig.cfg("A");
+    let ((), events) = capture(|| {
+        let _prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
+        rig.boot("A");
+    });
+    assert!(rig.shutdown());
+    assert_eq!(
+        [
+            "shell_lender_loaded",
+            "shell_lender_missing",
+            "composite_scope_without_surface"
+        ]
+        .map(|event| count_event(&events, event)),
+        [1, 0, 0]
     );
 }

@@ -51,6 +51,7 @@ fn named_shell_builds_assets_from_that_shells_pictures() {
         96,
         96,
         Some("second"),
+        &areka_emo_present::shell_locator::NoLocator,
         &areka_placement::DefaultSurfaces::builtin(),
         areka_emo_compose::ComposeMode::U8,
     )
@@ -125,6 +126,7 @@ fn a_composite_shells_broken_bindgroup_row_is_recorded_once() {
         build_shell_assets(
             root.path(),
             None,
+            &areka_emo_present::shell_locator::NoLocator,
             &[0],
             96,
             &areka_placement::DefaultSurfaces::builtin(),

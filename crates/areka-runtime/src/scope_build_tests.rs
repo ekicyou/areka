@@ -31,6 +31,7 @@ fn emo2_shell_source() -> ShellWorldSource {
     build_shell_assets(
         &emo2_root(),
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &[0, 1],
         96,
         &DefaultSurfaces::builtin(),
@@ -47,6 +48,7 @@ fn request(scope: u32, balloon_root: PathBuf) -> ScopeBuildRequest {
         scope,
         shell: emo2_shell_source(),
         default_surfaces: DefaultSurfaces::builtin(),
+        open_scopes: vec![0, 1],
         ghost_root: emo2_root(),
         balloon_root,
         author_dpi: AuthorDpi::DEFAULT,

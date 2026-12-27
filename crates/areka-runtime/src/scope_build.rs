@@ -22,7 +22,10 @@ use tracing::{error, warn};
 use wintf::ecs::world::TickWaker;
 
 use super::BootWiringError;
-use super::assets::{BalloonScopeAssets, ScopeAssets, build_balloon_assets};
+use super::assets::{
+    BalloonScopeAssets, ScopeAssets, build_balloon_assets, first_surfaces_recorded,
+    initial_surface_id,
+};
 use super::shell_box_assets::resolve_box_markers;
 use super::switch_assets::spawn_build_worker;
 
@@ -49,6 +52,8 @@ pub struct ScopeBuildRequest {
     pub scope: u32,
     pub shell: ShellWorldSource,
     pub default_surfaces: DefaultSurfaces,
+    /// 依頼の時に窓が在るスコープ（合成シェルで測れないときの代わりの大きさを探す）。
+    pub open_scopes: Vec<usize>,
     pub ghost_root: PathBuf,
     pub balloon_root: PathBuf,
     pub author_dpi: AuthorDpi,
@@ -150,11 +155,13 @@ fn build_scope_inner(request: &ScopeBuildRequest) -> Result<ScopeBuilt, ScopeBui
     )
     .remove(&ActorKey::from(scope.to_string()))
     .unwrap_or_default();
+    let candidates =
+        first_surfaces_recorded(scope, (&emo_world, &atlas), &request.default_surfaces);
     let shell = ScopeAssets {
         scope,
         emo_world,
         atlas,
-        initial_surface_id: request.default_surfaces.surface(scope as usize),
+        initial_surface_id: initial_surface_id(scope, &candidates, &request.default_surfaces),
     };
 
     let mut balloon_assets = build_balloon_assets(
@@ -180,6 +187,7 @@ fn build_scope_inner(request: &ScopeBuildRequest) -> Result<ScopeBuilt, ScopeBui
         (&shell.emo_world, &shell.atlas),
         (&balloon.emo_world, &balloon.atlas),
         &request.default_surfaces,
+        &request.open_scopes,
     )?;
     let windowposition = load_scope_windowpositions(&request.balloon_root, &[scope as usize])
         .remove(&(scope as usize));
