@@ -407,7 +407,7 @@ fn replacing_the_bundle_keeps_the_memory_and_recovery_logs_info_once() {
 // 描いた後に潰れたら、提示（`actor_present.rs`）が `TextSurface::release` で前の字の面を外す。ここは片付けの口
 // そのものを固定する: 差し込み口の面は差し込み口から文字の層の部品を外し、差し込み口の entity と
 // 窓の `Children` の並びは残す（付け直しで wintf の `visual_sync` が `Children` の順に入れ直す）。
-// 窓の子の面は窓の子ごと消す。差し込み口が居なければ警告して何もしない。
+// 窓の子の面は窓の子ごと消す。差し込み口が居なければ何もしない。
 
 mod release {
     use bevy_ecs::name::Name;
@@ -496,22 +496,27 @@ mod release {
         assert!(world.get_entity(slot).is_ok(), "差し込み口は残る");
     }
 
-    /// 差し込み口が居なければ警告 1 回で何もしない（ほかの entity に触れない）。
+    /// 差し込み口が先に消えていれば、警告を出さずに何もしない（ほかの entity に触れない）。
     #[test]
-    fn releasing_into_a_missing_slot_warns_and_does_nothing() {
+    fn releasing_into_a_missing_slot_does_nothing_without_a_warning() {
         let (mut world, window, slot, frame) = window_with_frame();
         let binding = TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE);
         let surface =
             TextSurface::attach(&mut world, &binding, &TextArea::flat((4, 3), (2.0, 1.0)))
                 .expect("装着");
+        let scroll = surface.scroll_node();
         world.despawn(slot);
+        assert!(
+            world.get_entity(scroll).is_err(),
+            "送りの節は差し込み口と一緒に消える"
+        );
 
         let ((), events) = capture(|| surface.release(&mut world));
         let warns = events
             .iter()
-            .filter(|e| e.level == tracing::Level::WARN)
+            .filter(|e| e.level <= tracing::Level::WARN)
             .count();
-        assert_eq!(warns, 1, "差し込み口が居ないときは警告 1 回");
+        assert_eq!(warns, 0, "バルーンの切り替えのたびに通る道なので警告しない");
         assert_eq!(window_children(&world, window), vec![frame]);
     }
 }
