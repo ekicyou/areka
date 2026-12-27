@@ -71,18 +71,6 @@
 - **件: 数字の並びが行をまたいで割れる**: `0123456789` が `0`／`123456789` のように行をまたいで割れ、行の頭に `:` が来る（同じ記録の振り分け 4）。行頭の `:` は本 spec の禁則が持つ（既定は `anywhere`）。数字の並び（と英単語）を 1 つの塊として割らないか、どこでも割るかは本 brief に明記が無く、本 spec で決める。SSP がどう組むかは測っていない。
 - どちらも正しい振る舞いが ukadoc で決まらず、SSP の測りと開発者の裁定が要るので、`default-balloon-selfmade` ではその場で直さずここへ足した。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
-- **前提の変化**（棚卸㉔の後）: `emo-text-dwrite-fidelity`（開き括弧の位置）・`default-balloon-selfmade` は着地した＝上の 2 つの追記の件の前提は満たす。`\!` の名前の表は `crates/areka-runtime/src/consumer_ledger.rs`（411・テストは兄弟へ出た）と一致の検査 `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` へ移った（棚卸㉓の `crates/areka/src/emo2_boot/` は古い）。配置の層は棚卸㉔から変わっていない（`layout.rs` の分割は済み＝Scope の「`layout.rs` の分割」は外す・ぶら下げの「未実装」の注記は `layout.rs` 35 行目・`layout_scan.rs` 89 行目）。予約キーは `writing.rs` 53 行目ほかに在る。
-- **触るファイル**: emo-text の `layout_scan_glyph.rs`（199）・`layout_scan.rs`（530）・`layout.rs`（626）・`wrap.rs`（177）・`segment.rs`（698）・`region.rs`（468）・`lookahead.rs`（335）・`actor_present.rs`（864）・`actor.rs`（850）・`state.rs`（725）・`writing.rs`（477）・`draw.rs`（481）・`draw_line_store.rs`（279）・`draw_metrics.rs`（644）・`viewbox_draw_render.rs`（627）・`lib.rs`（新しい禁則の表の席）、縦中横が押せる範囲に入るなら `choice.rs`（778）、`crates/areka-parsers/src/balloon/{model 794, parse 251}.rs`、名前の表の 2 本、`doc/compat-architecture.md` §8。新しいキーはバルーン定義ごとの値（`ResolvedBalloonText` の側）に置く。
-- **規模**: 20〜26（棚卸㉔の 17〜22 に、追記の 3 件＝括弧の詰め・行頭の空白・数字の並び）。
-- **先に要るもの**: 働きの前提は満たす。列の上では先頭でない（文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` の後・4 本とも未着手）。ぶら下がる未完了＝働きで 1 本（`text-ruby`）、列の順で約 10 本（`talk-fast-forward` から後ろ）。
-- **優先度の区分**: A のまま（roadmap「シェル内バルーン」節が開発者の 2026-10-01 の確定を出どころに挙げる）。
-- **要件定義のモデル**: Opus に改める（新しい境界・並行や時刻の約束・前例の無い骨組みの分かれ目のどれにも当たらない＝表示の単位は `balloon-color-emoji` の書記素の単位、全文の先読みは `budoux-reveal-reflow` が前例。議題が多いことだけでは Fable にしない）。
-- **分割の案**（棚卸㉓から持ち越し）: 前半 `text-typesetting`（禁則・ぶら下げ・行頭の空白・数字の並び・縦書きの字形の観測点＝配置の層・`lookahead.rs`・`actor_present.rs`・`actor.rs`・新しい禁則の表と `lib.rs`・`balloon/{model,parse}.rs`）／後半（仮の名前 `text-combine-upright`＝縦中横・字の向き・括弧の詰め＝`state.rs`・`lookahead.rs`・`layout_scan_glyph.rs`・`writing.rs`・`draw*.rs`・`viewbox_draw_render.rs`・`lib.rs`・`balloon/{model,parse}.rs`・名前の表の 2 本）。
-- **議題**（持ち越し）: ⑴ 禁則の表を手で書くか UAX#14 のクレートか（クレートなら依存の追加・手書きを推す） ⑵ 縦中横を自前で描く方式 ⑶ 1 字ずつの折り返し（`budoux_newline` なし）でも全文で禁則を決めるか・全文が無い・食い違ったときの落とし先 ⑷ 押せる範囲の中に縦中横があるときの当たりと下線（`state.rs` の `ChoiceSpan`・`choice.rs` の `glyph_cells`）。禁則の実例に emo2 の初回起動トークの行頭の「‥‥」（UAX #14 の LB22）が使える。
-- **見つけた穴・古くなった記述**: コードの穴は無い。本文 Current State の「`layout.rs` 977 行＝先に分割が要る」は済んだ。
-- **v0.2.0 の間の割り込み**: 不可（`draw.rs`・`draw_line_store.rs`・`draw_metrics.rs`・`viewbox_draw_render.rs`・`lib.rs` が windows-rs-migration の触る一覧に在り、字の向き・縦中横・括弧の詰めは DirectWrite の新しい呼び出しを要る。名前の表が同じウェーブの `sakura-raise-directive` と重なる。列の先頭でもない）。
-
 ## 申し送り（parallel-visual-script より）
 
 - **変わった事実**: 流れの `\s` で字の行き先が替わると、残りの台本の折り返しを組み直し、続きが移った字の後ろに境目（`TextItem::Seam`）を置く。
@@ -93,3 +81,16 @@
 
 - `talk-flow-tags` が先に着地していたら、`\_n` の区間の折り返さない字は、`collect_run` でひと続きを閉じ、禁則の計画に入れない。同じ決まりを `typeset_placement` にも入れる。この spec が先なら、向こうが足す。
 - 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- 前提の変化: 要件・設計・タスクは `main` に在る（12-23）。設計の後に `emo-text-color-glyph-reuse`・`parallel-visual-script`・`surface-overflow-draw`・`crate-tangle-owners` が着地した。`ActorKey`・`CueCommand`・`TalkCue` は `dola::cue` から直接引く。
+- 今の行数: `actor_present.rs` 987・`actor.rs` 942・`actor_box.rs` 699・`lib.rs` 734・`lookahead.rs` 403・`actor_decoration.rs` 363・`region.rs` 463。`actor_present.rs` は残り 13 行なので、`arrange_lines` を移すタスク 1.3 を、足す仕事より先に行う。
+- `lib.rs` の純粋な層の数は 126（設計は 122）。9 本足すと 135 になる。
+- 触るファイル: 設計の File Structure Plan のとおり。`crates/areka-emo-text/src/` に新しいファイルを足し、`crates/areka-parsers/src/balloon/{model,parse,mod}.rs` と `doc/compat-architecture.md` §8 を直す。依存は足さない。
+- 規模: 20 タスク。後半（縦中横・字の向き・括弧の詰め）は `text-combine-upright` に分けてある。これ以上は分けない。
+- 先に要るもの: 無し。`text-ruby` と `text-combine-upright` は、この spec の設計の上に作る。
+- 同じウェーブに置かない相手: `click-wait-tag`（`actor.rs`・`actor_present.rs`・`actor_box.rs`・`lookahead.rs`・`lib.rs`・`balloon/{model,parse,mod}.rs`）と、emo-text に新しいファイルを足す spec の全部。
+- 優先度の区分: A。要件定義のモデル: 済み（実装から始める）。
+- 見つけた穴: 設計の「表示しない空白を読む側」の表は、文字の絵の使い回し（`viewbox_draw_glyph_reuse.rs`・`viewbox_draw_pictures.rs`）が入る前に書いた。空文字の字が末尾に在る行をこの 2 本が正しく扱うかを、タスク 1.2 で確かめて表に足す。
+- 古くなった記述: 本文 Current State の「`layout.rs` 977 行＝先に分割が要る」（分割は済み・今は 629 行）。

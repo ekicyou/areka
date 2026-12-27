@@ -87,12 +87,15 @@
 - ツールチップは、文字の周りの余白を WinUI の標準より広げない。長い文は折り返し、空の行や飾りの余白を足さない。
 - 余白を変える必要が出たら、数は `reactor-compact-settings` の寸法の表に置く。ツールチップは操作する部品ではないので、`reactor-compact-settings` の着地は待たなくてよい。
 
-## 2026-12-24 棚卸61の再測定（main 00a33be94）
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
 
 - 要件・設計・タスク（22）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。先に要るものは無い。
-- ほかの設計との食い違い: この設計は `Token::Brace` に原文 `raw` を足す。`keyframe-definition` の設計は `Token` の形を変えず、`lex_with_lines` が行の番号と原文を別の並びで返す。先に着地した側の持ち方に、後の側が合わせる。同じ読み取りを 2 つ作らない。
-- どちらも `shell_target.rs`（992 行）を先に分ける。移す物は別（この spec は画像の選び方、相手は記録の関数）なので、後の側は行数を測り直す。
-- 行数の変化: `areka-kanade/src/actor.rs` は 988 → 978、`areka-reactor` の `api.rs` は 473 → 511、`reactor_thread/mod.rs` は 595 → 610、`menu.rs` は 596 → 575。どれも上限の内。
-- `popup-menu-redesign` で、`MenuPart::new` は絵の読み手を受け取り、行の組み立ては `menu_row.rs` へ移った。この spec が使う窓の数え方と前面の取り方は `menu.rs` に残っている。
-- 同じウェーブに置かない相手: `keyframe-definition`・`surface-overflow-draw`・`tasktray-ghost-icon`・`tasktray-balloon`・`master-folder-resolve`・`backlog-canon-store`・`minute-hour-events`。
+- 前提の変化: 型の再公開が無くなった。`areka-kanade`・`areka-ghost`・`areka-sakura` を通さず、持ち主のクレートから直接引く。再公開を足すと `crates/crate-survey/limits.toml` の上限で赤になる。設計の部品の置き場は、どれも変わらない。
+- 前提の変化: MCP の `set_property.rs` は、結果を答えにする所が `answer` にまとまった。`Rejected` の腕はここに足す。`tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` は今 64 行。
+- 前提の変化: 話し始めたゴーストが手前へ出るようになった。M8 で上げ直しの後の重なりを測るときは、この動きも入れる。
+- 行数の変化（設計の表との差）: `areka-kanade/src/actor.rs` 978・`msg.rs` 742、`areka-reactor` の `api.rs` 515・`reactor_thread/mod.rs` 617・`menu.rs` 575、`areka-runtime` の `lib.rs` 812・`frame/switch.rs` 934・`frame/wiring.rs` 459、`areka-session` の `ghost_session.rs` 778・`ghost_session_runtime.rs` 257。どれも上限の内。`shell_target.rs` は 992 のままなので、先に分ける。
+- `MenuPart::new` は絵の読み手を受け取り、行の組み立ては `menu_row.rs` に在る。この spec が使う窓の数え方と前面の取り方は `menu.rs` に残っている。
+- ほかの設計との食い違い: この設計は `Token::Brace` に原文 `raw` を足す。`keyframe-definition` の設計は `Token` の形を変えず、`lex_with_lines` が行の番号と原文を別の並びで返す。先に着地した側の持ち方に、後の側が合わせる。同じ読み取りを 2 つ作らない。`shell_target.rs` から先に移す物は互いに別なので、後の側は行数を測り直す。
+- 同じウェーブに置かない相手: `composite-shell`（`shell_target.rs`・シェルの読み取り・`areka-runtime` と `areka-session` の切り替え）・`menu-thumbnail-preview`（`areka-reactor` の同じファイル）・`click-wait-tag`・`mcp-shiori-query`・`timer-raise-directives`（どれも kanade の `actor.rs`・`msg.rs`）・`shiori-error-level-keep-value`（`msg.rs` の説明の文）・`keyframe-definition`・`tasktray-ghost-icon`・`tasktray-balloon`・`master-folder-resolve`・`backlog-canon-store`・`minute-hour-events`。
 - 人の手: 拡大率の違う 2 枚の画面で測る（M1〜M4）。主画面より上に置いた画面でも位置を見る。3 種類の部品がどれも不合格なら、止めて開発者に報告する。
+- 規模: 22 タスク。優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し。

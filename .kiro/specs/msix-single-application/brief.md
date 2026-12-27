@@ -80,16 +80,6 @@ MSIX 版のマニフェストは、アプリケーション（`<Application>`）
 - 規模: S〜M（8〜14 タスク）の見込み。要件定義のモデル: Opus。
 - 席（提案）: `msix-app-identity` の着地の後、`msix-store-release` の初回の提出の前。`crates/areka/src/main.rs` を触るので、同じファイルを触る spec とは並べない。
 
-## 2026-12-26 棚卸64の再測定（main 08c717402）
-
-- 前提の変化: 依存を見る門（`crates/crate-survey/limits.toml`）は着地したが、許す値の行は 0 件。中継を引く依存を足しても、今は当たらない。
-- 今のコードとの食い違い: `msix-app-identity` の着地で、help の中継のパスは `BRIDGE_EXE_FILE_NAME` を直に使う形から、`areka-mcp` の `BridgeCommand`（隣か別名か）になる。設定例に引数を足す変更は、その型の上で行う。中継の控えの場所も、向こうが決めた判定（exe のフォルダと identity）を通るので、`areka.exe` で起きても同じ答えになるかを確かめる。
-- 触るファイル: `crates/areka/src/main.rs`（727）・`cli/{mod,parse,listen}.rs`（`parse.rs` は 709・`parse_tests.rs` は 717）・`crates/areka/Cargo.toml`・`Cargo.lock`・`crates/areka-mcp-bridge/src/{main,lib}.rs`・`crates/areka-mcp/src/` の help・`dist/msix/AppxManifest.template.xml`・`tools/msix-common.ps1`（期待の表の F5 と F6）・`tools/msix.selftest.ps1`（1,231）・`doc/msix-packaging.md`（別名と「中継を確かめる」）・`book/src/{claude-desktop,options}.md`。
-- プロセスの名前で探す所: `tools/perf/heap-trace.ps1`（`Get-Process -Name 'areka'`）は中継も拾う。`tools/msix-local.ps1` はパッケージのフォルダで見るので、名前では間違えないが、Claude Desktop が起こした中継が居ると `install` と `remove` が止まる（今の中継でも同じ）。
-- 要件の議題に足す: 中継のコードが `areka.exe` に入るので、exe の大きさと `THIRD-PARTY-NOTICES.md` が変わるかを見る。
-- 先に要るもの: `msix-app-identity` の着地（同じウェーブには置けない・`Cargo.lock` の席も 2 本とも使う）。`msix-notification-listener` とは `main.rs` を分け合うので並べない。`msix-store-release` より前。
-- 規模: 8〜14 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。
-
 ## ストアの下書きの試し（受け持ちはこの spec の外）
 
 - **受け持ち**: Claude Code のセッション「areka MSIX化・ストア公開・リリース自動化」。この spec は、着地を知らせるところまでを受け持つ。
@@ -105,3 +95,19 @@ MSIX 版のマニフェストは、アプリケーション（`<Application>`）
 - 中継の置き場の判定は `areka-mcp-bridge/src/config.rs` が起動のときに 1 回だけ行い、areka は `areka_session::package` が行う。どちらも `areka-user-data` の同じ関数を呼ぶ。
 - 実機の測りのとき、`Get-AppxPackage` は「リセット」の直後の約 1 秒、パッケージを返さない。
 - 出どころ: `completed/msix-app-identity/` の `design.md` と `verification/real-machine.md`。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- 前提の変化: 先に要る `msix-app-identity` と `msix-package-build` は、どちらも着地した。今から始められる。
+- 依存を見る門（`crates/crate-survey/limits.toml`）の上限は 5 件。`areka-sakura`・`areka-kanade`・`areka-ghost` の再公開と、`areka-placement` から `areka-ghost` への依存だけを見るので、`areka` が `areka-mcp-bridge` を引いても当たらない。
+- 触るファイル（本体）: `crates/areka/src/main.rs`（743）・`cli/{mod,parse,listen}.rs`（75・709・166）とテスト（`parse_tests.rs` は 717。足す試験は別のファイルへ）・`crates/areka/Cargo.toml`・`Cargo.lock`・`crates/areka-mcp-bridge/src/{main,lib}.rs` と、中継の外側を移す新しいファイル。
+- 触るファイル（設定例）: `crates/areka-mcp/src/{bridge_command,help}.rs`（34・132）とテスト。`BridgeCommand` が持つのはパスだけで、設定例の JSON に `args` は無い。引数を持てるようにする。
+- 触るファイル（MSIX と説明）: `dist/msix/AppxManifest.template.xml`・`tools/msix-common.ps1`（期待の表の F5 と F6）・`tools/msix.selftest.ps1`（1,231）・`doc/msix-packaging.md`（別名・「中継を確かめる」・WACK の表）・`book/src/{claude-desktop,options,usage,trouble,install}.md`・`dist/README.txt`。MSIX から中継の exe を外すと決めたら、`tools/package.ps1`（904）も触る。
+- 分かれる場所: 今の `main` は、記録の用意（`log_history::init`）→ MSIX 版かの判定 → `cli::read` の順に進む。`cli::read` は記録を出すので、中継への分かれ道は、記録の用意より前に引数を見る別の口にする。
+- 控えの場所: 中継は「自分の隣に `areka.exe` が在るか」で決める。`areka.exe` で起きたときは自分自身が見つかるので、コードの上では今の中継と同じ答えになる。実機で確かめる。
+- 見つけた穴: `book/src/usage.md` の「反応しなくなったとき」の手順は、名前が `areka.exe` の行を選んでタスクを終わらせる。中継も `areka.exe` になると、どちらの行か見分けられない。見分け方を書く。
+- プロセスの名前で探す所: `tools/perf/heap-trace.ps1` は、exe の場所と起動の時刻でも絞る。中継と取り違えるのは、走りの間に同じ exe を中継として起こしたときだけ。`tools/msix-local.ps1` はパッケージのフォルダで見るので間違えない。ただし、Claude Desktop が起こした中継が居ると `install` と `remove` が止まる（今の中継でも同じ）。
+- 要件の議題に足す: 中継のコードが入る分だけ `areka.exe` が大きくなる。`THIRD-PARTY-NOTICES.md` は、中継の依存をもう載せているので、変わらない見込み。
+- 先に要るもの: なし。`msix-store-release` の初回の提出より前に終える。
+- 同じウェーブに置かない相手: `msix-notification-listener`（`main.rs`・`crates/areka/Cargo.toml`・`Cargo.lock`）と `msix-store-release`（`doc/msix-packaging.md`・初回の提出の形）。ほかに依存を足す spec とも並べない。
+- 規模: 8〜14 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。

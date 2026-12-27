@@ -7307,3 +7307,56 @@ Opus
 7. **Fable/Opus**: C50 に Fable は無い。いちばん近いのは `flele-spatial-effects`（音の効果を足す新しい口）だが、`flele` の今の口に続けて足すだけなので Opus。
 8. **`/kiro-validate-design` で決める事**: `msix-app-identity`＝説明の行き先を `dist/README.txt` から `book/src/` へ替える・`doc/msix-packaging.md` 4 章の直しをタスクに足す・`gui_` のテストを `--ignored` つきで回す。`script-impact-tiers`＝次の起動まで残る名前が 7 つになった・`\![parallel…]` の行を「低」で足す。
 9. **開発者の決めが要る物**: なし。
+
+## 2026-12-27 棚卸66退避（`roadmap.md` から逐語で移した・main `67bd7f922`）
+
+### 旧・ウェーブ表の C51 と文書だけの本線
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C51**（1 本・整理 1 本・Fable 0・Opus 1） | ① ✅ `crate-tangle-owners`（整理・A・16・12-27 着地） | タスク分解まで `main` に在るので `/kiro-validate-design <名>` | 約 500 ファイルを触る（areka-emo-text・areka-seriko・areka-runtime・areka-input・areka-session・areka-placement・areka-ghost・areka-kanade・areka-sakura・areka-user-data・本体・先進坑・`Cargo.lock`）。ほかの実装の spec は並べない。走っている spec は 0 本で、C50 の 6 本は全部着地した。着地するまで、背骨のクレートを触る直しを `main` へ入れない |
+| **文書だけの本線**（クラウド） | 仕様2（27 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C51 から並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
+
+**C51 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C51 1本（整理 1本・この spec だけ）
+【構造の整理】
+Opus
+/kiro-validate-design crate-tangle-owners
+```
+
+### 旧・その先のウェーブ（前書き・C52 の分・仕様2 から外した 1 本）
+
+見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C51 からのどのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C52 | `msix-single-application` | ✅ `msix-app-identity`・✅ `msix-package-build`（12-25 着地）の着地。`msix-store-release` の初回の提出の前に終える。`crates/areka/src/main.rs` を触る spec とは並べない | Opus |
+| 仕様2 | `menu-thumbnail-preview` | ✅ `popup-menu-redesign`（12-23 着地） | Opus |
+
+```
+Wave C52（見込み）1本（v0.4.2 1本）
+【本来の次の版 v0.4.2】
+Opus
+/kiro-start msix-single-application
+```
+
+### 旧・直接修正候補の注
+
+> **2026-12-26 棚卸65で直したもの**: この文書の「1 ファイル 1,000 行」の実測だけ。
+
+### 旧・棚卸65の裁定
+
+## 棚卸65の裁定（2026-12-26・main `cb4e13ef`）
+
+> ウェーブ C50 の 6 本は全部着地した。今の版は v0.4.2（残り 3 本）。
+
+1. **進め方**: 新しい起票も決めの変更も無いので、見込みを 1 つ進めるだけの短い棚卸にした。測り直したのは C51 の `crate-tangle-owners` の 1 本。
+2. **`crate-tangle-owners` の設計は今の `main` でも成り立つ**: 再公開の場所・配置が areka-ghost から引く物・文書を直す相手の spec の状態は変わらない。引く側のファイルが少し増えた。見直す所は brief の「棚卸65の再測定」に書いた。
+3. **MSIX の 3 本と `reactor-window-reopen-growth` は測り直していない**: C51 が約 500 ファイルを書き換えるので、今測っても古くなる。C51 の着地の後の棚卸で測る。
+4. **着地した 6 本の申し送り**: 持ち主の無い物は 0 件。
+5. **分割・まとめ・起票**: なし。
+6. **ウェーブ C51**（1 本・Opus）: 約 500 ファイルを触るので、割り込みも windows-reactor の席も置かない。v0.4.2 の公開まで C51〜C53 の 3 ウェーブで、C54 が公開。
+7. **Fable/Opus**: Fable は無い。
+8. **開発者の決めが要る物**: なし。
