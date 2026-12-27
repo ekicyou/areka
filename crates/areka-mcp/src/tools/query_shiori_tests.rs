@@ -67,8 +67,8 @@ fn args_reads_every_field_and_defaults_the_omitted_ones() {
         "ghost_name": "emo"
     }));
     assert_eq!(
-        args(&full),
-        Args {
+        parse(&full),
+        ToolCall::QueryShiori(Args {
             event: "OnAgentQuery".into(),
             references: vec!["a".into(), String::new()],
             passthru: vec![
@@ -76,17 +76,17 @@ fn args_reads_every_field_and_defaults_the_omitted_ones() {
                 ("Empty".into(), String::new())
             ],
             ghost_name: Some("emo".into()),
-        }
+        })
     );
-    let omitted = Args {
+    let omitted = ToolCall::QueryShiori(Args {
         event: "OnAgentQuery".into(),
         references: vec![],
         passthru: vec![],
         ghost_name: None,
-    };
-    assert_eq!(args(&object(json!({ "event": "OnAgentQuery" }))), omitted);
+    });
+    assert_eq!(parse(&object(json!({ "event": "OnAgentQuery" }))), omitted);
     assert_eq!(
-        args(&object(json!({
+        parse(&object(json!({
             "event": "OnAgentQuery", "references": null, "passthru": null, "ghost_name": null
         }))),
         omitted

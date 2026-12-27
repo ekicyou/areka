@@ -5,6 +5,7 @@
 
 use areka_kanade::KanadeMsg;
 use areka_kanade::sstp::{NotifyArgError, SstpNotifyOutcome, validate_notify};
+use areka_mcp::tools::outcome::SCRIPT_LINE_BREAK;
 use areka_mcp::tools::raise_event::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
@@ -14,9 +15,6 @@ use super::sakurascript::{NOT_NOW, UNAVAILABLE, since_id_if_strict, strict_note}
 
 /// 台本が返ったときの 1 行目（SSP の実測の文言）。
 const SCRIPT_RETURNED: &str = "OK:the ghost returned a script and it is being played.";
-
-/// 1 行目と `Script: ` の行の区切り（SSP 2.9.05 の生の本文で確かめた字）。
-const SCRIPT_LINE_BREAK: &str = "\r\n";
 
 /// 台本が返らなかったときの付言。
 const NO_SCRIPT: &str = "the ghost returned no script.";
@@ -30,16 +28,21 @@ const ASK: KanadeAsk = KanadeAsk {
     dropped_event: "mcp_raise_event_reply_dropped",
 };
 
+/// イベント名と Reference の誤りの文（`query_shiori` と共用）。
+pub(super) fn notify_arg_text(error: NotifyArgError) -> &'static str {
+    match error {
+        NotifyArgError::EmptyEvent => "event is empty",
+        NotifyArgError::ControlCharacter => "event or reference contains a control character",
+    }
+}
+
 /// イベントを 1 通送り、返事は待たずに `later` へ預ける。
 ///
 /// `ghost` は送り口が無いときの `warn!` の欄にだけ使う。成功の枝では記録を出さない（橋が `debug!` を残す）。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
     // 検査を破ったものは SHIORI を呼ばない（kanade へ送らない）。
     if let Err(e) = validate_notify(&args.event, &args.references) {
-        reply.send(outcome::ng(match e {
-            NotifyArgError::EmptyEvent => "event is empty",
-            NotifyArgError::ControlCharacter => "event or reference contains a control character",
-        }));
+        reply.send(outcome::ng(notify_arg_text(e)));
         return;
     }
     let since_id = since_id_if_strict(args.strict);

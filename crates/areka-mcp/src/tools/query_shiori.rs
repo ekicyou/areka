@@ -2,11 +2,11 @@
 
 use serde_json::{Map, Value, json};
 
+use super::ToolCall;
 use super::outcome::{self, SCRIPT_LINE_BREAK};
 use crate::ToolOutcome;
 
 /// このツールの定義。`ghost_name` の説明はほかのツールと同じ文。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(super) const DEFINITION: &str = r##"{
     "name": "query_shiori",
     "title": "Query Ghost Data via SHIORI Event",
@@ -44,7 +44,6 @@ pub(super) const DEFINITION: &str = r##"{
 }"##;
 
 /// help のページに載せる日本語の 1 行。help は HTML へエスケープせずに埋め込むので、`<`・`>`・`&` を書かない。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(super) const SUMMARY_JA: &str = "ゴーストへデータを添えてイベントを送り、応答のヘッダに入ったデータを受け取る（X-MCP-PassThru- に対応したゴーストだけが答える。台本が返ると再生する）";
 
 /// 型の付いた引数。
@@ -57,10 +56,9 @@ pub struct Args {
 }
 
 /// 検査を通った arguments を型の付いた引数へ詰め替える。`passthru` の省略と `null` は空の列。
-#[cfg_attr(not(test), expect(dead_code))]
-pub(super) fn args(args: &Map<String, Value>) -> Args {
+pub(super) fn parse(args: &Map<String, Value>) -> ToolCall {
     let passthru = args.get("passthru").and_then(Value::as_object);
-    Args {
+    ToolCall::QueryShiori(Args {
         event: super::required_string(args, "event"),
         references: super::string_list(args, "references"),
         passthru: passthru
@@ -69,7 +67,7 @@ pub(super) fn args(args: &Map<String, Value>) -> Args {
             .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
             .collect(),
         ghost_name: super::optional_string(args, "ghost_name"),
-    }
+    })
 }
 
 /// 答えの本文を組む。`is_error` なら `NG:`・`isError: true`。
