@@ -190,3 +190,7 @@
 - 6.3: 実機の見た目は、開発者が 2026-12-27 に合格と判定した（`verification/real-machine.md`）。
 - 全体テスト（`tools/test-all.ps1`）は回していない。`/kiro-complete` で 1 度回す。
 - 検証: 区間の全文が無いときは、字が増えるたびに計画を全部作り直す（決めたこと 9 で受け入れた作り）。つなぎ目の多い長い台詞では重くなりうるので、5.2 に書いた約 47 ms の件と合わせて完了の棚卸で扱う。
+- 完了の棚卸: その場で解決 0 件・申し送り 6 件・起票 0 件。
+  - 申し送り: まれに赤くなる色つきの字の試験 → `areka-test-parallel-flakes`（件 14）。長い台詞の折り返しの重さと、全文が無いときの作り直し → `text-ruby`。着地した後の実際 → `text-combine-upright`・`balloon-inline-image`・`talk-flow-tags`・`balloon-image-layer`。
+  - 直さなかったもの: ぱすたさんのバルーンの確かめ（2 つのキーは本 spec が新しく作ったので、公開済みのバルーンには無い）。`sample-ghost-kit` の片付けの警告（消せなかったフォルダは次の走りで回収されていた）。
+  - `.kiro/steering/structure.md` の新しいファイルの説明は、完了の文書更新で足す。
