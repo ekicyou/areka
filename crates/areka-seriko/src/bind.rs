@@ -293,6 +293,16 @@ impl BindResolver {
         lent.get(at as usize).unwrap_or(&NO_NAMES)
     }
 
+    /// 借り口 `lender` の表の `(カテゴリ, パーツ)` を書かれた順に返す（同じ名前は行の数だけ出る）。
+    pub(crate) fn written_in(
+        &self,
+        ns: BindNamespace,
+        lender: LenderId,
+    ) -> impl Iterator<Item = (&str, &str)> {
+        let written = self.names(ns, lender).written.iter();
+        written.map(|(_line, category, part)| (category.as_str(), part.as_str()))
+    }
+
     /// カテゴリのパーツ名を、シェルの descript.txt に書かれた順（行の順・同じパーツ名は 1 度）で返す。
     /// 無いカテゴリは空。
     pub fn category_parts_in_order(&self, ns: BindNamespace, category: &str) -> Vec<String> {

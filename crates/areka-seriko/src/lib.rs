@@ -21,9 +21,12 @@
 //!   から組む）。
 //! - bind ポリシー層 [`BindChoicePolicy`]／[`BindResolver::policy`]:
 //!   `bindoption` 宣言からカテゴリの 3 値ポリシー（mustselect／既定／複数可）を導く純関数群。
+//! - 着せ替えの一覧 [`dress_list`]／[`DressItem`]: スコープの今の絵で操作できる着せ替えの値。
 
 mod actor;
 mod bind;
+// 着せ替えの一覧の値。
+mod bind_list;
 // 働きのコマを時刻の順に当てる係。
 mod calls;
 mod cost_diag;
@@ -76,6 +79,7 @@ pub use bind::{
     BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, NamedBindResult, apply_named_bind,
     build_static_bindset, scope_namespace,
 };
+pub use bind_list::{DressItem, dress_list};
 pub use looper::SerikoLoopConfig;
 pub use output::{DisplayCommand, MockSurfaceOutput, RebaseKind, RebasedShow, SurfaceOutput};
 pub use resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
