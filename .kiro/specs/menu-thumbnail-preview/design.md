@@ -24,7 +24,7 @@
 
 ### This Spec Owns
 
-- サムネイルのファイルを探す決まり（`areka-ghost` の `catalog.rs`）。一覧の `has_thumbnail` も同じ関数で決める。
+- サムネイルのファイルを探す決まり（`areka-ghost` の `catalog.rs`）。本番で使われていない `Identity::has_thumbnail` は消す。
 - 「指している行」の決め方と、それを主スレッドへ知らせる `areka-reactor` の口。
 - サムネイルを読む・置く・動かす・消す処理（`crates/areka/src/menu/thumbnail.rs` と `thumbnail/`）。
 - 絵 1 枚を上限と透け方の決まりどおりに読む `areka-emo-atlas` の公開の関数 1 つ。
@@ -48,7 +48,7 @@
 ### Revalidation Triggers
 
 - `PointedRow` の欄か、`PendingOutcome::pointed` の意味が変わる。
-- `thumbnail_files` の探す順が変わる（一覧の `has_thumbnail` とメニューの両方が変わる）。
+- `thumbnail_files` の探す順が変わる。
 - `load_picture` の上限か透け方の決まりが変わる。
 - メニューの窓の作り方が変わる（段ごとに別の最上位の窓、という前提が崩れる）。
 - wintf の窓の生成の順（拡張スタイルを当ててから `ShowWindow`）が変わる。
@@ -158,7 +158,7 @@ C52 の行に在る物:
 - `FakeFoundation` の欄を全部書いている試験 — `reactor/icon_actions_tests.rs`・`settings/{flow,settings}_tests.rs` ほか。足す欄を書く。
 - `crates/areka-reactor/src/api.rs` — `ScreenRect`・`PointedRow` を足す。
 - `crates/areka-reactor/src/reactor_thread/mod.rs`・`menu.rs`・`menu_row.rs` — 行のイベントの登録と、知らせの送り口。
-- `crates/areka-ghost/src/catalog.rs` — 探す関数を足し、`has_thumbnail` をその結果で決める。
+- `crates/areka-ghost/src/catalog.rs` — 探す関数を足し、`has_thumbnail` と `THUMBNAIL_FILE` を消す。`catalog_test_support.rs` と `catalog_tests.rs` から、この値を見る所を除く。
 
 C52 の行に無い物（ほかの 5 本の spec の文書を検索し、どれも挙げていないことを確かめた）:
 
@@ -183,7 +183,7 @@ sequenceDiagram
     Row->>Slot: PartPointed with row and stages
     Desk->>Slot: read latest
     Desk->>Win: despawn old window
-    Desk->>Pool: load job with new generation
+    Desk->>Pool: load job with new generation if idle
     Pool->>Pool: search pick decode
     Pool->>Desk: arrive with generation
     alt generation is current
@@ -191,10 +191,12 @@ sequenceDiagram
         Desk->>Win: spawn window with first frame
     else stale
         Desk->>Desk: drop pictures
+        Desk->>Pool: load job for current row
     end
 ```
 
-- 世代は、指している行が変わるたび・メニューが閉じるたびに 1 つ進む数である。仕事は始める前に今の世代と比べ、違えば何も読まずに終わる。届いたときにもう一度比べる。
+- 世代は、指している行が変わるたび・メニューが閉じるたびに 1 つ進む数である。仕事は、探す前・絵を読む前・画素を絵の資源にする前に今の世代と比べ、違えばそこで終わる。届いたときにもう一度比べる。
+- 読む仕事は同時に 1 つだけ走らせる。走っている間に行が変わったら、窓を消して世代を進めるだけにし、仕事の終わりが届いたときに、その時点で指している行の仕事を始める。待ち行列は持たない。
 - 届いた絵を受け取る処理と `follow` は、どちらが先に走っても同じ結果になる。受け取りが先なら、`follow` が同じ刻みで窓の実体を消すので、`UISetup` は窓を作らない。`follow` が先なら、世代が進んでいるので受け取りが絵を捨てる。どちらでも、前の行の絵は 1 フレームも出ない。
 
 ### 指している行の決め方
@@ -222,12 +224,12 @@ stateDiagram-v2
 | 1.8 | 後から指した方だけ | PointedRows | `PointedState` | 指している行の決め方 |
 | 1.9 | 印の付いた項目でも出す | ThumbnailTargets | `ItemBody::Choice` | — |
 | 1.10 | 開き方によらず同じ | ThumbnailTargets, ThumbnailDesk | 開いた後の道は 1 本 | — |
+| 1.11 | 同時に読むのは 1 枚だけ | ThumbnailDesk, LoadJob | `start_if_idle` | 指してから出るまで |
 | 2.1, 2.4, 2.6 | 1 つのフォルダの探し方 | ThumbnailSearch | `thumbnail_files` | — |
 | 2.2, 2.3 | ゴースト・シェル・バルーンの探す所 | ThumbnailSearch, ThumbnailTargets | `ghost_thumbnail_dirs` | — |
 | 2.5 | 形式を中身で見分ける | PictureLoader | `load_picture` | — |
-| 2.7 | 一覧の有無と一致 | ThumbnailSearch | `identity` | — |
-| 2.8 | 開き直すと新しい絵 | LoadJob | 絵を取っておかない | — |
-| 2.9 | 無作為に 1 枚 | LoadJob | `pick_index` | 指してから出るまで |
+| 2.7 | 開き直すと新しい絵 | LoadJob | 絵を取っておかない | — |
+| 2.8 | 無作為に 1 枚 | LoadJob | `pick_index` | 指してから出るまで |
 | 3.1, 3.2, 3.3, 3.4 | 透け方 | PictureLoader | `load_picture` | — |
 | 3.5, 3.6 | `.pna` と `descript.txt` を使わない | PictureLoader, LoadJob | 引数に持たない | — |
 | 3.7 | 絵だけを出す | ThumbnailWindow | 窓の束 | — |
@@ -258,16 +260,16 @@ stateDiagram-v2
 
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
-| ThumbnailSearch | `areka-ghost` | サムネイルのファイルを探す | 2.1–2.4, 2.6, 2.7 | なし | Service |
+| ThumbnailSearch | `areka-ghost` | サムネイルのファイルを探す | 2.1–2.4, 2.6 | なし | Service |
 | ThumbnailTargets | `areka` メニュー | 項目と探すフォルダを結ぶ | 1.7, 1.9, 1.10, 2.2, 2.3, 6.8 | ThumbnailSearch (P0) | State |
 | PointedRows | `areka-reactor` | 指している行を決めて知らせる | 1.1–1.6, 1.8 | WinUI3 (P0) | Event |
 | PictureLoader | `areka-emo-atlas` | 絵 1 枚を読む | 2.5, 3.1–3.6, 4.7, 4.8, 7.1–7.3 | WIC・`image` (P0) | Service |
 | AlwaysClickThrough | wintf | 初めから素通しの窓を作る | 6.2, 7.4 | `win_style` (P0) | State |
-| LoadJob | `areka` メニュー | 裏で探し、選び、読む | 2.8, 2.9, 3.5, 3.6, 6.4, 6.5, 7.6, 7.7 | ThumbnailSearch, PictureLoader (P0) | Batch |
+| LoadJob | `areka` メニュー | 裏で探し、選び、読む | 1.11, 2.7, 2.8, 3.5, 3.6, 6.4, 6.5, 7.6, 7.7 | ThumbnailSearch, PictureLoader (P0) | Batch |
 | PlaceRule | `areka` メニュー | 位置と大きさを決める | 5.1–5.9 | なし | Service |
 | FilmRule | `areka` メニュー | 出すコマを決める | 4.1–4.6 | なし | Service |
 | ThumbnailWindow | `areka` メニュー | 窓を作る・替える・消す | 3.7, 5.10, 6.1–6.3 | wintf (P0) | State |
-| ThumbnailDesk | `areka` メニュー | 全部をつなぐ系と状態 | 1.1–1.6, 4.1–4.6, 6.6, 6.7, 6.9, 7.1–7.5, 7.7 | 上の全部 (P0) | State |
+| ThumbnailDesk | `areka` メニュー | 全部をつなぐ系と状態 | 1.1–1.6, 1.11, 4.1–4.6, 6.6, 6.7, 6.9, 7.1–7.5, 7.7 | 上の全部 (P0) | State |
 | Documents | 文書 | マニュアルと設定の地図 | 8.4–8.6 | なし | — |
 
 ### areka-ghost
@@ -283,7 +285,7 @@ pub fn ghost_thumbnail_dirs(top: &Path) -> Vec<PathBuf>;
 
 - 1 つのフォルダでは、直下のファイルの名前を 1 回だけ読み、ASCII の大小を区別せずに比べる。拡張子を `png`・`pnr`・`jpg`・`jpeg`・`webp`・`apng`・`bmp`・`gif` の順に見て、`thumbnail` の後ろが空か数字だけの名前が最初に見つかった拡張子の、合う名前の全部を候補にする。
 - フォルダが無いときは空を返し、記録しない。それ以外の理由でフォルダを読めないときは `warn!`（フォルダと理由）を残し、そのフォルダは候補なしとして次へ進む。
-- `identity` は、探すフォルダの並びも受け取る。呼び手 3 か所（`catalog.rs:190`・`:231`・`:282`）のうち、ゴーストだけが `ghost_thumbnail_dirs` を渡し、シェルとバルーンは最上位だけを渡す。`has_thumbnail` は `!thumbnail_files(dirs).is_empty()` にする。
+- `Identity::has_thumbnail` を消す。一覧を作るときには探さず、有無を知りたい所は `thumbnail_files` を呼ぶ。
 - `catalog` は公開のモジュールなので、`lib.rs` は変えない。
 
 ### crates/areka のメニュー
@@ -342,6 +344,7 @@ pub(super) fn start(world: &World, dirs: Vec<PathBuf>, generation: u64, latest: 
 ```
 
 - `start` は `WintfTaskPool::spawn` に仕事を渡す。仕事は、世代が今のままかを見てから、`thumbnail_files` → `choose`（本番は `areka_session::boot_resolve::pick_index`）→ `load_picture` → コマごとの `BitmapSourceResource` の順に進み、`thumbnail::arrive(world, generation, report)` を呼ぶ命令を送る。
+- 仕事は、どの終わり方でも `arrive` を呼ぶ命令を必ず 1 つ送る。途中で異常終了（panic）しても送れるように、送る処理を drop で動く番人の値に持たせ、理由を警告に入れる。送らないと、机が「読んでいる途中」のままになり、次の絵を読めなくなる。
 - WIC の読み手 `WicDecoderArm` は、仕事の中で作る。wintf の `WicCore` がプロセスの終わりまで MTA を保つので、裏のスレッドで COM を初期化し直さない。`WicCore` か `WintfTaskPool` が World に無いときは `warn!` を残し、出さない。
 - 選んだファイルを読めなくても、ほかの候補を試さない。候補が無いときは、警告の無い空の `Report` を返す。
 - 拡張子が `.pnr`（大小を区別しない）かどうかだけを `load_picture` に渡す。
@@ -365,20 +368,21 @@ enum Step { Keep, Clear, Load }
 fn step(before: Option<PointKey>, now: Option<PointKey>, target: bool) -> Step;
 ```
 
-World の資源 `ThumbnailDesk` が、今の行の鍵と `PointedRow`、世代（`Arc<AtomicU64>`）、出ている絵（窓と子の実体・`Loaded`・`Film`・出し始めの `TimePoint`・今のコマ）、警告の控え（`HashSet<(PathBuf, String)>`）を持つ。鍵にメニューの通し番号を含めるのは、項目の番号がメニューごとに同じ数から始まるためである。
+World の資源 `ThumbnailDesk` が、今の行の鍵と `PointedRow`、世代（`Arc<AtomicU64>`）、出ている絵（窓と子の実体・`Loaded`・`Film`・出し始めの `TimePoint`・今のコマ）、読む仕事が走っているかの印 `loading`、警告の控え（`HashSet<(PathBuf, String)>`）を持つ。鍵にメニューの通し番号を含めるのは、項目の番号がメニューごとに同じ数から始まるためである。
 
 **`follow`（毎刻み）**:
 
 1. 開いているメニューから、通し番号・指している行・探すフォルダを読む。`OpenMenu` が無ければ（閉じた・Win32 のメニュー）行は無しとする。
-2. `step` が `Clear` か `Load` なら、窓を消し、絵を捨て、世代を進める。`Load` なら `load::start` を呼ぶ。
+2. `step` が `Clear` か `Load` なら、窓を消し、絵を捨て、世代を進める。`Load` なら `start_if_idle` を呼ぶ。これは `loading` が偽のときだけ、今の行のフォルダと世代で `load::start` を呼び、`loading` を真にする。
 3. メニューの通し番号が替わったら、警告の控えを空にする。
 4. 出ている窓に `WindowCreationFailed` が付いていたら、`warn!` を残して窓を消し、絵を捨てる。
 5. 動く絵が出ていれば、`dola::now()` との差で `frame_at` を引き、コマが替わっていれば差し替え、次の時刻を `TickWaker::wake_at` に預ける。
 
 **`arrive`（裏の仕事の結果）**:
 
+0. `loading` を偽にする。
 1. 警告を、控えに無い物だけ `warn!` で残す。行が替わった後に届いた警告も残す。
-2. 世代が今と違えば、絵を捨てて終わる。
+2. 世代が今と違えば、絵を捨て、今の行に探すフォルダが在れば `start_if_idle` を呼んで終わる。`follow` に任せないのは、次の刻みがいつ来るか決まっていないためである。
 3. `Film::new` が `None` でコマが 2 枚以上なら、待ち時間の合計が 0 という警告を残し、1 枚目だけにする。
 4. `Monitor` を引いて `place` を呼び、`Some` なら窓を作る。画面か自分の段が見つからないときは、1 と同じ控えを通して `warn!` を残す。置ける幅が無いときは要件どおりの動作なので、`debug!` に留める。
 
@@ -458,6 +462,7 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 | 絵を読めない・画素から絵の資源を作れない | 出さない。ほかの候補を試さない | `warn!`（ファイル・理由）を 1 回のメニューで 1 回 |
 | 途中のコマを読めない・上限を超える・待ち時間の合計が 0 | 1 枚目だけを出す | 同上（上限は、どれを超えたか） |
 | `WicCore`・`WintfTaskPool`・画面・自分の段が無い | 出さない | `warn!`（理由） |
+| 読む仕事が異常終了した | 出さない。次の行は読める | `warn!`（理由） |
 | 窓を作れない・素通しにできない | 出さない | wintf の `error!` と、`follow` の `warn!` |
 | 行の矩形を読めない・イベントを登録できない | 出さない。メニューは使える | `areka-reactor` の `warn!` |
 | 描画の失敗・装置の失い | wintf の今の道で記録し、作り直す | 今のまま |
@@ -472,7 +477,7 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 
 ### Unit Tests
 
-- `thumbnail_files`: 拡張子の順、番号付きの名前、大小の混ざった名前、`thumbnail_a.png` を候補にしないこと、最上位に在れば `ghost/master/` を見ないこと、`has_thumbnail` との一致。
+- `thumbnail_files`: 拡張子の順、番号付きの名前、大小の混ざった名前、`thumbnail_a.png` を候補にしないこと、最上位に在れば `ghost/master/` を見ないこと。
 - `PointedState`: 「離れた」と「乗った」の順の入れ替え、カーソルとキーボードの食い違い、見出し。
 - `step`: 同じ行・別の行・対象外・メニューの替わり（同じ項目の番号）。
 - `place`: 右・左・上下の寄せ・高さでの縮め・幅での縮め・同じ幅なら右・置けない・子の段が左へ開いた並び・縦に重ならない段を障害にしないこと・拡大率 100% と 150%・原点が負の画面。
@@ -482,7 +487,7 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 
 ### Integration Tests
 
-- `FakeFoundation` に指している行を置き、窓なしの World で `follow` と `arrive` を回す。行を変える・閉じる・遅れて届く・読めない・同じ警告が 1 回だけ、の実体の数と記録を見る。受け取りと `follow` の順を入れ替えても、同じ刻みで前の絵の実体が残らないことを確かめる。
+- `FakeFoundation` に指している行を置き、窓なしの World で `follow` と `arrive` を回す。行を変える・閉じる・遅れて届く・読めない・同じ警告が 1 回だけ、の実体の数と記録を見る。読んでいる途中に行を 3 つ続けて変え、走る仕事が 1 つだけで、終わりが届いた後に最後の行だけを読むこと、仕事が異常終了しても次の行を読めることも見る。受け取りと `follow` の順を入れ替えても、同じ刻みで前の絵の実体が残らないことを確かめる。
 - 4 つの一覧の行が正しいフォルダを持ち、選べない行が表に入らないこと。`FakeFoundation` で Win32 の道へ逃げたとき、サムネイルの実体が 0 であること。
 
 ### GUI Tests（`gui_`＋`#[ignore]`）
@@ -517,6 +522,6 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 2. **カーソルによる選択の印**: 行にカーソルが乗ると WinUI3 が `GotFocus` も出すが、「離れた」より後には来ないと仮定した。
 3. **段の矩形の落ち着き**: 行のイベントが来た時点で、段の窓の矩形は最後の値になっていると仮定した。
 4. **素通しの指定を先に当てた窓の描画**: 今のキャラクターの窓は見えた後に当てている。先に当てても描けると仮定した。
-5. **メニューとの隙間**: 段の矩形は影を含むので、絵は一覧の見える端から影の幅だけ離れる。重ならないという要件は満たす。隙間が目立つかは、実機の写しで開発者が見る。
+5. **メニューとの隙間**: 段の矩形は影を含むので、絵は一覧の見える端から影の幅だけ離れる。重ならないという要件は満たし、開発者は隙間を許した。目立つかは、実機の写しで開発者が見る。
 
-**大きさの心配**: 上限いっぱいの動く絵は、1 枚で 268 MB ほどのメモリを使う。別の行を指すかメニューを閉じると捨てる。
+**大きさの心配**: 上限いっぱいの動く絵は、1 枚で 268 MB ほどのメモリを使う。別の行を指すかメニューを閉じると捨てる。同時に読むのは 1 枚だけなので、読んでいる絵が何枚も重なることは無い。

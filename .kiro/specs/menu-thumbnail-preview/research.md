@@ -335,3 +335,9 @@ C52 の表で、ほかの仕様がこれらを挙げている所は見つから�
 - 実機で決まる 4 つの仮定と、悪い結果のときに変えることは、`design.md` の「最初のタスク」と「Open Questions」に書いた。
 - `completed/reactor-compact-settings/layout.md` は、完了した spec の記録なので直さない。割り当ての変更は要件の A11 に在る。
 - ほかの 5 本（`msix-single-application`・`composite-shell`・`text-typesetting`・`mcp-shiori-query`・`balloon-break-position`）の文書を、`areka-emo-atlas`・`wintf`・`tool-bindings`・`areka-reactor`・`catalog.rs` で検索した。変更する対象としての記載は無い。`composite-shell` は `areka-emo-atlas` を「変更しない」と書いている。
+
+## 12. 設計の討議で決めたこと（2026-12-27 承認）
+
+- **読み込みは同時に 1 枚だけ**: 行を素早くなぞったときに、捨てるだけの読み込みが並んで走るのを防ぐ。`WintfTaskPool` は論理 CPU の数だけスレッドを持ち、ゴーストの窓を作る処理も使う。重い絵の直後に指した絵は、読み終わりを待つ。
+- **`Identity::has_thumbnail` は消す**: 本番のコードに読み手が無く、残すとメニューを開くたびに全部のゴーストのフォルダを読む。要件の旧 2.7 を外したので、旧 2.8・2.9 は 2.7・2.8 になった。この節より前の番号は旧番号のままである。
+- **影の幅の隙間は許す**: 影の幅を決め打ちして詰めると、Windows の更新で重なるおそれがある。
