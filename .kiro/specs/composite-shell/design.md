@@ -216,8 +216,8 @@ pub enum AliasTarget { Own(u32), Lent(LentSurface) }
 
 /// 候補に相手を含む別名の行。`alias` は `Shell.aliases` の添字で、取り込みが `ids` を埋める。
 pub struct LentAlias { pub alias: usize, pub targets: Vec<AliasTarget> }
-/// まとめ書き 1 行。`owner` は `Shared` か `Character`。
-pub struct BulkAlias { pub owner: AliasOwner, pub prefix: String, pub lender: LenderName, pub side: u32 }
+/// まとめ書き 1 行。`owner` は `Shared` か `Character`。`alias` は、次に来る別名の行の添字（書いた順を残すため）。
+pub struct BulkAlias { pub alias: usize, pub owner: AliasOwner, pub prefix: String, pub lender: LenderName, pub side: u32 }
 
 pub struct LentText {
     pub uses_syntax: bool,            // この spec の書き方を 1 か所でも使ったか（＝合成シェルか）
@@ -239,7 +239,7 @@ impl ElementPath {
 - 頭の無い `surface.alias` の行は `AliasOwner::Shared` で積む。数字だけの鍵は `refused` へ入れる（3.4）。
 - まとめ書きは、鍵と行き先の両方が `*` で終わり、行き先が 1 つの行とする。片方だけの行は、今の別名の行として読む（4.6）。
 - `*` の前が数字だけの鍵と、`Shared` の `*` だけの鍵は断る（4.4）。
-- `alias.txt` の読み手は `lender.rs` を呼ばない（3.10）。`prepend_aliases` で添字がずれるので、取り込みは足した数だけ `LentAlias.alias` を進める。
+- `alias.txt` の読み手は `lender.rs` を呼ばない（3.10）。`prepend_aliases` で添字がずれるので、取り込みは足した数だけ `LentAlias.alias` と `BulkAlias.alias` を進める。
 - `element` の欄（段 2）は `:` で見分ける。英字 1 字の後に `:\` か `:/` が続く欄は、今と同じにパスとして読む（12.1）。
 - 読み手は `シェル:画像` の字をそのまま `ElementPath`（借り口 0）に入れ、`uses_syntax` を立てる。`lender.rs` に相手と画像の名前へ分ける純粋な関数を置き、取り込みがそれを使って `ElementPath::lent` へ置き換える。
 - 見出し（段 2）は、今の読み手が `,` で分けた欄を 1 つずつ見て、`:` を含む欄を相手つきの記述子として読む。語の直後の番号が空で、後ろに相手を指す欄が在れば、空の欄を記録なしで飛ばす（`surface.append,confiserie:0-9`）。相手を指す欄が無い見出しは、今の `parse_targets` をそのまま通す。語の後を空白で区切った見出しは断り、`refused` へ入れる。箱の転記（`boxes.rs`）も同じ決まりで読む。
@@ -479,7 +479,7 @@ sequenceDiagram
 
 **番号の式（6.2〜6.4）**
 
-- 借り口に、`surfaces.txt` の登場順・見つけた順で `k = 0, 1, 2, …` を振る。`surfaces.txt` に書かれた借り口には、相手が見つからなくても `k` を振る。相手を 1 つ消しても、直に借りたほかの相手の番号は変わらない。
+- 借り口に、`surfaces.txt` の登場順・見つけた順で `k = 0, 1, 2, …` を振る。`surfaces.txt` に書かれた借り口には、相手が見つからなくても `k` を振る。相手を 1 つ消しても、直に借りたほかの相手の番号は変わらない。例外は、同じフォルダを `x` と `ghost/x` の 2 通りで書いた場合で、見つからない間は 2 つと数えるので後ろの番号がずれる。
 - 相手の `n` 番は `1_000_000_000 + k × 1_000_000 + n` とする。例: 3 つ目の借り口の 11 番は `1002000011`。
 - 使えないのは、自前の番号・別名の数字の鍵・数字の `name`・鍵が `*` だけのまとめ書きで呼べる番号と数字の鍵。
 - `n ≥ 1_000_000`・`k ≥ 1_000`・使えない番号と重なる分は、`2_000_000_000` から上の空きへ（`k`, `n`）の順に詰める。

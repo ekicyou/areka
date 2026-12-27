@@ -7,7 +7,7 @@ use areka_parsers::shell::{AliasFile, Shell, parse_alias_file};
 
 use crate::load_records::LoadRecords;
 
-const ALIAS_TXT: &str = "alias.txt";
+pub(crate) const ALIAS_TXT: &str = "alias.txt";
 
 /// シェルのフォルダの alias.txt の別名を shell の先頭へ混ぜて返す。無い・開けないときは shell のまま。
 pub(super) fn merge_shell_alias_file(

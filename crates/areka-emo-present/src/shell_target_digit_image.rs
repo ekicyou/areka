@@ -18,7 +18,7 @@ use crate::image_name::{PNG_ONLY, face_digits_of};
 /// `names` はシェルのフォルダのファイル名で、綴りの数字列どうしを比べる（`0100` は `100.png` に当たらない）。
 /// `images` は `surface<数字>.png` だけで建つサーフェスの表。
 /// `issues` は `shell` を作った読み手の崩れ（登場順のまま）で、書き換えた欄の切り抜きの崩れを画像のものへ直す。
-pub(super) fn resolve_digit_images(
+pub(crate) fn resolve_digit_images(
     shell: &mut Shell,
     issues: &mut Vec<ShellIssue>,
     names: &[String],

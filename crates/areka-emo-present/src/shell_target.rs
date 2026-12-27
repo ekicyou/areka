@@ -44,10 +44,10 @@ use crate::shell_locator::{LoadMode, NoLocator, ShellSource};
 use issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
-const SURFACES_TXT: &str = "surfaces.txt";
+pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
 
 /// シェルの設定ファイル名（透過の宣言 `seriko.use_self_alpha` を [`load_shell_target`] が読む）。
-const DESCRIPT_TXT: &str = "descript.txt";
+pub(crate) const DESCRIPT_TXT: &str = "descript.txt";
 
 /// シェルの面画像の接頭辞（大小無視で比較される）。
 const SURFACE_PREFIX: &str = "surface";
@@ -378,7 +378,17 @@ fn load_shell_target_with(
     limits: AnimationLimits,
 ) -> Result<ShellTarget, ShellLoadError> {
     let shell_dir = source.dir;
-    let names = list_file_names(shell_dir, records)?;
+    let names = list_file_names(shell_dir, records).map_err(|source| {
+        tracing::error!(
+            shell_dir = %shell_dir.display(),
+            error = %source,
+            "shell: シェルのフォルダの一覧に失敗（画像 0 件として先へ進まない）"
+        );
+        ShellLoadError::List {
+            path: shell_dir.to_path_buf(),
+            source,
+        }
+    })?;
     let selection = select_surface_images(&names);
 
     // 重複と桁溢れは `build_core` へ渡すと消えるので、渡す前に記録する。
@@ -700,18 +710,11 @@ fn build_core(
 ///
 /// バルーンの `enumerate_file_names` を流用しないのは、失敗の型がバルーン専用
 /// （`BalloonLoadError`）で、フォルダを除かないためである。
-fn list_file_names(shell_dir: &Path, records: LoadRecords) -> Result<Vec<String>, ShellLoadError> {
-    let read_dir = std::fs::read_dir(shell_dir).map_err(|source| {
-        tracing::error!(
-            shell_dir = %shell_dir.display(),
-            error = %source,
-            "shell: シェルのフォルダの一覧に失敗（画像 0 件として先へ進まない）"
-        );
-        ShellLoadError::List {
-            path: shell_dir.to_path_buf(),
-            source,
-        }
-    })?;
+pub(crate) fn list_file_names(
+    shell_dir: &Path,
+    records: LoadRecords,
+) -> std::io::Result<Vec<String>> {
+    let read_dir = std::fs::read_dir(shell_dir)?;
 
     let mut names: Vec<String> = Vec::new();
     for entry in read_dir {
@@ -775,13 +778,13 @@ fn base_image_surface(id: u32, file: &str) -> Surface {
 mod regions;
 
 #[path = "shell_target_alias_file.rs"]
-mod alias_file;
+pub(crate) mod alias_file;
 
 #[path = "shell_target_issue_log.rs"]
 mod issue_log;
 
 #[path = "shell_target_digit_image.rs"]
-mod digit_image;
+pub(crate) mod digit_image;
 
 #[cfg(test)]
 #[path = "shell_target_test_support.rs"]

@@ -41,8 +41,9 @@ fn lent(lender: &str, side: u32, id: u32) -> AliasTarget {
     })
 }
 
-fn bulk(owner: AliasOwner, prefix: &str, lender: &str, side: u32) -> BulkAlias {
+fn bulk(alias: usize, owner: AliasOwner, prefix: &str, lender: &str, side: u32) -> BulkAlias {
     BulkAlias {
+        alias,
         owner,
         prefix: prefix.into(),
         lender: name(lender),
@@ -104,7 +105,7 @@ fn shared_table_reads_every_form_of_target() {
     );
     assert_eq!(
         text.lent.bulks,
-        [bulk(AliasOwner::Shared, "まりか/", "marika", 0)]
+        [bulk(5, AliasOwner::Shared, "まりか/", "marika", 0)]
     );
     assert!(text.lent.uses_syntax);
     assert!(text.lent.refused.is_empty() && text.lent.overrides.is_empty());
@@ -208,9 +209,9 @@ fn bulk_rows_keep_written_order_and_their_owner() {
     assert_eq!(
         text.lent.bulks,
         [
-            bulk(AliasOwner::Character(1), "うにゅう/", "citypop", 1),
-            bulk(AliasOwner::Character(1), "", "base", 0),
-            bulk(AliasOwner::Shared, "ま", "emo2/marika", 3),
+            bulk(0, AliasOwner::Character(1), "うにゅう/", "citypop", 1),
+            bulk(0, AliasOwner::Character(1), "", "base", 0),
+            bulk(0, AliasOwner::Shared, "ま", "emo2/marika", 3),
         ]
     );
     assert!(text.shell.aliases.is_empty() && text.shell.definitions.is_empty());

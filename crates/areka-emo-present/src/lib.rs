@@ -82,6 +82,9 @@ pub mod shell_locator;
 /// 名前の判定（`select_surface_images`）は、バルーンの系列解決と同じ実装（`image_name::face_digits_of`）を
 /// 接頭辞 `surface` で共有する。
 pub mod shell_target;
+/// 合成シェルが借りる相手を読み、使うサーフェスをたどる段（`shell_weave`）。
+#[allow(dead_code, reason = "読み込みの入口からまだ呼んでいない")]
+pub(crate) mod shell_weave;
 /// タグの倍率（`TagScale`）。横・縦・符号を持つ倍率の描く・大きさ・逆算・上限・文字の計算。
 pub mod tag_scale;
 

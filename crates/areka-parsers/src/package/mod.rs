@@ -48,4 +48,6 @@ pub use model::{
     BindGroupDefaults, BindGroupName, GhostNames, MountError, MountModel, ScopeBinds, ShellMount,
     ShioriMount,
 };
-pub use resolve_shell::{default_shell_folder, read_ghost_names, resolve_with_shell, shiori_dir};
+pub use resolve_shell::{
+    default_shell_folder, points_outside, read_ghost_names, resolve_with_shell, shiori_dir,
+};

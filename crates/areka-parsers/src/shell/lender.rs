@@ -43,6 +43,8 @@ pub struct LentAlias {
 /// まとめ書き 1 行（鍵と行き先の両方が `*` で終わる別名）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BulkAlias {
+    /// この行の次に積まれる別名の、`Shell.aliases` の添字（別名の行との書いた順を比べる）。
+    pub alias: usize,
     /// `Shared` か `Character`。
     pub owner: AliasOwner,
     /// 鍵の `*` より前の字。
@@ -166,6 +168,7 @@ impl LentText {
                 Ok(lender) => {
                     self.uses_syntax = true;
                     self.bulks.push(BulkAlias {
+                        alias: index,
                         owner,
                         prefix: prefix.to_string(),
                         lender,
