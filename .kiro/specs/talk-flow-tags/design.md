@@ -671,7 +671,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | 同 ⑷ | `\![set,autoscroll,…]` の第 2 引数と、`\e`・`\-` より後ろの閉じ忘れを診ないこと | 8.3, 8.7 |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 9 行を `implemented`・持ち主 `talk-flow-tags`、注記を今の動きに。`\_s` は別名のまま。数の表と報告は同じフォルダの `README.md` の手順で作り直す | 9.1, 9.3 |
 | `.kiro/specs/backlog-canon-store/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「1 行の形」と、`\_s`・`\_n` を `voice_marks` に数えることを、相手のタスクとして書き足す（申し送りの漏れを防ぐ） | 2.10 |
-| `.kiro/specs/balloon-break-position/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「中断位置の控え」を相手のタスクとして書き足す | 2.3 |
+| `.kiro/specs/completed/balloon-break-position/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「中断位置の控え」を相手のタスクとして書き足す | 2.3 |
 | `.kiro/specs/` の `range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting`・`script-impact-tiers`・`overlap-offscreen-events` の `tasks.md` | 相手がまだ実装されていないときだけ。下の表の「相手がすること」を相手のタスクとして書き足す | 10.3 |
 | `.kiro/specs/click-wait-tag/` の `tasks.md`（無ければ `brief.md`） | 相手がまだ実装されていないときだけ。`\x` の腕の 1 行とテストを書き足す | 4.7 |
 | `doc/compat-architecture.md` §8 | 決定 1〜16 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
