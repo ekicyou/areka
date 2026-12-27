@@ -136,9 +136,9 @@
 #
 # - **対象**: `OnBalloonClose`・`OnBalloonTimeout`・`OnBalloonBreak`。
 # - **件数**: 3
-# - **状態**: `OnBalloonClose`・`OnBalloonTimeout` は `implemented`、`OnBalloonBreak` は `degraded`
-#   （Reference2 の中断位置を空で送る）。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
+# - **状態**: 3 件とも `implemented`。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
 #   発火させていなかった）で、2026-10-06 に `areka-P0-balloon-lifecycle-events` が送るようにした。
+#   `OnBalloonBreak` の中断位置（Reference2）は 2026-12-27 に `balloon-break-position` が入れた。
 # - **テーマ**: 気配り
 # - **優先度**: `C2`（仮置き）
 # - **判断の根拠の場所**: 送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`
@@ -156,7 +156,7 @@
 #   新しいトークとして再生する。起動の途中・終了の握手の待ち・切替の途中・終了の要求を保留して
 #   いる間は送らず、後で送るために積んでもおかない。
 #   ログ: 送ったときは info のログ balloon_event_sent（イベント名・きっかけ・OnBalloonBreak なら
-#   スコープ番号）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
+#   スコープ番号と中断位置）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
 #   つきで 1 行出る。送出の直前に trace のログ shiori_request も出る。毎フレームの判定そのものは
 #   記録しない。
 #   転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
@@ -1320,29 +1320,30 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnBalloonBreak:1"]
-status = "degraded"
+status = "implemented"
 introduced = ""
-owner = "areka-P0-balloon-lifecycle-events"
+owner = "balloon-break-position"
 priority = "A1"
 values = ["気配り"]
 links = []
 note = """
-壊れ方: 一部だけ正典どおりでない。利用者がバルーンを左ダブルクリックして再生中のトークを止め、
-その後に定常へ戻ったとき（起動の挨拶・定常のトーク・切替の送り出しの台詞のどれを止めても、切替が
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。利用者がバルーンを左ダブル
+クリックして再生中のトークを止め、その後に定常へ戻ったとき（起動の挨拶・定常のトーク・切替の送り出しの台詞のどれを止めても、切替が
 中止されて定常へ戻るなら）に、止まり終えてから GET で 1 回送る。Ref0＝止めたトークの台本
 （OnTranslate を通した後のもの）・Ref1＝ダブルクリックされたバルーンの scope 番号（箱ならその箱が
-属するキャラクターの番号）は正典どおり。縮退は Ref2（中断位置）で、常に空で送る——台本の中の位置を
-字句から台本のコンパイル・再生・完了の知らせまで通す工事が要るため。追跡先は
-balloon-break-position。止めた台本が終了を予約していた・終了の握手の別れの台詞を止めた・
+属するキャラクターの番号）・Ref2＝中断位置（Ref0 の台本の先頭から、最後に達した字かタグの終わりまで
+の UTF-16 の単位の数。分からないときは空）。数え方は下の転記元の次の行にある。止めた台本が終了を予約していた・終了の握手の別れの台詞を止めた・
 保留の終了や保留の切替へ進むとき・終了の要求を保留している間は送らない。
-ログ: 送ったときは info のログ balloon_event_sent（cause=break・scope 付き）、送る場面に当たって
+ログ: 送ったときは info のログ balloon_event_sent（cause=break・scope と position 付き）、送る場面に当たって
 送らなかったときは info のログ balloon_event_not_sent が理由つきで 1 行出る。送出の直前に trace の
 ログ shiori_request も出る。
 転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
-OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（Ref2 の縮退と追跡先もそこに書いてある）。
+OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」と、次の行「OnBalloonBreak の Reference2（中断位置）の
+数え方」。
 根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 schedule/events.rs の構築関数 on_balloon_break が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
-crates/areka-kanade/src/schedule/balloon_events.rs の after_talk_done。
+crates/areka-kanade/src/schedule/balloon_events.rs の after_talk_done。位置の計算は
+crates/areka-sakura/src/break_position.rs。
 Reference 割当（正典）: Ref0＝中断の操作が起きたスクリプト・Ref1＝中断が
 起きたバルーンの scope 番号（本体側 0・相方側 1・以降も）・Ref2＝中断位置（スクリプト
 先頭からの文字数・さくらスクリプトのタグを含む）。

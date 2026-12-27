@@ -86,11 +86,7 @@ fn choice_timeout_fires_then_204_cancels_and_rejects_later_choice() {
     // Close funnel の帰結（dispatcher が Close を転送し talk が返す通知）を檻が直接注入する。
     send(
         &harness,
-        KanadeMsg::TalkDone(TalkDone {
-            talk_id: TalkId(1),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        KanadeMsg::TalkDone(TalkDone::new(TalkId(1), TalkEndReason::Interrupted, false)),
     );
     // (4) 復帰後の pump——Steady{None} なら GET（Ref3=1）になる。
     tick(&harness, CHOICE_DEADLINE + ms(1_000));

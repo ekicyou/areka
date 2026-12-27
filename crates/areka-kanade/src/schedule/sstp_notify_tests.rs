@@ -309,11 +309,7 @@ fn notify_is_accepted_after_the_boot_greeting() {
     let greeting = current_talk_id(&s.phase).unwrap();
     let (s, _) = step(
         s,
-        Input::TalkDone(TalkDone {
-            talk_id: greeting,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(greeting, TalkEndReason::Ended, false)),
         &cfg,
     );
     assert!(accepts(&s), "挨拶の後は受け付けるはず");

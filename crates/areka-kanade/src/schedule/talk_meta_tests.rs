@@ -195,11 +195,7 @@ fn choice_timeout_reply_talk_is_sent_by_runner() {
 
 #[test]
 fn balloon_event_reply_talk_is_sent_by_runner() {
-    let ended = Input::TalkDone(TalkDone {
-        talk_id: TalkId(5),
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    });
+    let ended = Input::TalkDone(TalkDone::new(TalkId(5), TalkEndReason::Ended, false));
     let start = last_start(
         &config(),
         steady_none(),

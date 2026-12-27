@@ -74,11 +74,7 @@ fn nobreak_post(harness: &Harness, script: &str) {
 fn talk_done(harness: &Harness, id: u64) {
     send(
         harness,
-        KanadeMsg::TalkDone(TalkDone {
-            talk_id: TalkId(id),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        }),
+        KanadeMsg::TalkDone(TalkDone::new(TalkId(id), TalkEndReason::Ended, false)),
     );
 }
 

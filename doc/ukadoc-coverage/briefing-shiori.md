@@ -171,9 +171,9 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 
 - **対象**: `OnBalloonClose`・`OnBalloonTimeout`・`OnBalloonBreak`。
 - **件数**: 3
-- **状態**: `OnBalloonClose`・`OnBalloonTimeout` は `implemented`、`OnBalloonBreak` は `degraded`
-  （Reference2 の中断位置を空で送る）。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
+- **状態**: 3 件とも `implemented`。調査時点は 3 件とも `vocabulary-only`（M1 で意図的に
   発火させていなかった）で、2026-10-06 に `areka-P0-balloon-lifecycle-events` が送るようにした。
+  `OnBalloonBreak` の中断位置（Reference2）は 2026-12-27 に `balloon-break-position` が入れた。
 - **テーマ**: 気配り
 - **優先度**: `C2`（仮置き）
 - **判断の根拠の場所**: 送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`
@@ -191,7 +191,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   新しいトークとして再生する。起動の途中・終了の握手の待ち・切替の途中・終了の要求を保留して
   いる間は送らず、後で送るために積んでもおかない。
   ログ: 送ったときは info のログ balloon_event_sent（イベント名・きっかけ・OnBalloonBreak なら
-  スコープ番号）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
+  スコープ番号と中断位置）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
   つきで 1 行出る。送出の直前に trace のログ shiori_request も出る。毎フレームの判定そのものは
   記録しない。
   転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
@@ -824,6 +824,8 @@ id は `ukadoc:list_shiori_event:<名前>:1` の形。名前は次の 248 件（
 ### 群 2a — バルーンの開閉を知らせない 3 件
 
 > **2026-10-06 の追記——この 3 件はもう送っている。** 仕様 `areka-P0-balloon-lifecycle-events` が、利用者の中断の後に定常へ戻ったときの `OnBalloonBreak`、時間切れでバルーンが隠れたときの `OnBalloonTimeout`、再生中のトークが無いときに読み終えたバルーンを左ダブルクリックで閉じたときの `OnBalloonClose` を送るようにし、台帳の 3 行を `OnBalloonClose`・`OnBalloonTimeout` は**実装済み**、`OnBalloonBreak` は**縮退**（Reference2 の中断位置を空で送る。追跡先は `balloon-break-position`）へ移して自分を担当として登記した。下の「今ある物」に書いた受け皿の型 `BalloonLifecycleNotice` は使われないまま消し、送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`、組み立ては `crates/areka-kanade/src/schedule/events.rs` の `on_balloon_break`・`on_balloon_close`・`on_balloon_timeout` に置いた。本文は調査時点の写しのまま残した。
+
+> **2026-12-27 の追記——`OnBalloonBreak` も実装済みになった。** `balloon-break-position` が Reference2 に中断位置を入れ、台帳の状態を**実装済み**へ移した。上の追記の「縮退」は 2026-10-06 の時点の値である。
 
 **利用者に何が起きるか**
 

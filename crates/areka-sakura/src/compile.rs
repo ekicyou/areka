@@ -22,6 +22,8 @@
 //! 台本からスケジュールまで保存される。
 
 use crate::anchor_pair::{AnchorIssue, pair_anchors};
+use crate::break_position::ReachMark;
+use crate::cluster::cluster_count;
 use crate::contract::{
     APPEND_TAG_CARRIER, FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK,
 };
@@ -65,6 +67,16 @@ pub fn compile_carrying(
     carry: Option<&ChoiceCarry>,
 ) -> CompiledTalk {
     scan(instructions.iter(), vars, None, carry, false)
+}
+
+/// 位置つきの読みから組む [`compile_carrying`]。
+pub(crate) fn compile_reads(
+    reads: &[Read],
+    vars: &SystemVarSnapshot,
+    carry: Option<&ChoiceCarry>,
+) -> CompiledTalk {
+    let instructions = reads.iter().map(|read| &read.instruction);
+    scan(instructions, vars, None, carry, false)
 }
 
 /// パラレルの 1 本を組む。先頭の印を除き、頭の全消しを置かない。字を当てないので変数の値は受けない。
@@ -230,11 +242,13 @@ fn scan<'a>(
     let mut barriers: usize = 0;
     let mut main: Option<SheetProgress> = None;
     let mut sections: Vec<CueSheet> = Vec::new();
+    let mut marks: Vec<ReachMark> = Vec::new();
     // 終端命令なしで末尾に着いたら通常終了。
-    let end = effective
+    let (stop, end) = effective
         .clone()
-        .find_map(end_reason_of)
-        .unwrap_or(TalkEndReason::Ended);
+        .enumerate()
+        .find_map(|(index, instruction)| Some((index, end_reason_of(instruction)?)))
+        .unwrap_or((reads.len(), TalkEndReason::Ended));
     let append = starts_with_append(effective.clone());
     // 選択肢の待ち時間の最後の指定（`None`＝一度も書かれていない・`Some(None)`＝既定に戻した）。
     // 読むたびに上書きし、走査後の選択待ちの区切りへ 1 回だけ入れる。
@@ -292,7 +306,14 @@ fn scan<'a>(
                         scope,
                         cues,
                         barriers,
-                    } = close_section(main, section, &mut sections, tracer.as_deref_mut());
+                    } = close_section(
+                        main,
+                        section,
+                        index,
+                        &mut sections,
+                        &mut marks,
+                        tracer.as_deref_mut(),
+                    );
                 }
                 continue;
             }
@@ -310,6 +331,8 @@ fn scan<'a>(
         if let Some(directive) = choice_timeout {
             last_choice_timeout = Some(directive.value());
         }
+        let (before, start) = (cues.len(), offset);
+        let mut word_glyphs = 0;
         match instruction {
             // 明示ウェイトは offset へ吸収せず、duration だけを持つ Wait cue として発行する
             // （末尾・単独でも台本に残る）。時間は envelope duration が担い、コマンドは種別のみを表す。
@@ -458,6 +481,7 @@ fn scan<'a>(
                     crate::sysvar::ResolvedVar::PassThrough(s) => s,
                 };
                 let d = crate::duration::text_playback_duration(&expanded);
+                word_glyphs = cluster_count(&expanded);
                 cues.push(emit(scope, offset, d, CueCommand::Text(expanded)));
                 offset = offset + d;
             }
@@ -579,6 +603,18 @@ fn scan<'a>(
             let span = t.span();
             t.spans_up_to(cues.len() - barriers, Some(span));
         }
+        let emitted = cues.len() > before;
+        let switched = matches!(instruction, Instruction::SpeakerScope { .. });
+        if main.is_none() && !parallel_script && (emitted || switched) {
+            marks.push(ReachMark {
+                read: index,
+                items: before + usize::from(emitted),
+                start,
+                duration: offset.checked_sub(start).unwrap_or(TimeSpan::ZERO),
+                scope,
+                word_glyphs,
+            });
+        }
     }
 
     if let Some(main) = main {
@@ -587,7 +623,14 @@ fn scan<'a>(
             scope,
             cues,
             barriers,
-        } = close_section(main, cues, &mut sections, tracer.as_deref_mut());
+        } = close_section(
+            main,
+            cues,
+            stop - 1,
+            &mut sections,
+            &mut marks,
+            tracer.as_deref_mut(),
+        );
     }
 
     // 閉じの無いアンカーは走査の終わり（`\e`・`\-`・末尾）で閉じる。
@@ -628,6 +671,9 @@ fn scan<'a>(
             0,
             emit(0, TimeSpan::ZERO, TimeSpan::ZERO, CueCommand::ClearAll),
         );
+        for mark in &mut marks {
+            mark.items += 1;
+        }
         // 全消しは位置なしの順番 0。命令の合図と控えの順番はみな 1 つ後ろへずれる。
         if let Some(t) = tracer {
             t.trace.cue_spans.insert(0, None);
@@ -641,14 +687,19 @@ fn scan<'a>(
         sheet: CueSheet::new(cues),
         end,
         sections,
+        marks,
     }
 }
 
 /// 区間を閉じ、主の表の続きへ戻る。区間に合図が在れば、表を足して主の表へ区間を始める合図を置く。
+///
+/// `last_read` は区間の最後の命令（閉じる印。無ければ台本の最後に読む命令）の添字。
 fn close_section(
     mut main: SheetProgress,
     section: Vec<Cue>,
+    last_read: usize,
     sections: &mut Vec<CueSheet>,
+    marks: &mut Vec<ReachMark>,
     tracer: Option<&mut Tracer<'_>>,
 ) -> SheetProgress {
     if let Some(t) = tracer {
@@ -668,6 +719,15 @@ fn close_section(
         TimeSpan::ZERO,
         CueCommand::command_carrier(PARALLEL_COMMAND, vec!["1".to_string()]),
     ));
+    // 閉じる印が無く、最後の命令が読み捨てた字でも、長さ 0 なので綴りの終わりまでが一度に達する。
+    marks.push(ReachMark {
+        read: last_read,
+        items: main.cues.len(),
+        start: main.offset,
+        duration: TimeSpan::ZERO,
+        scope: main.scope,
+        word_glyphs: 0,
+    });
     main
 }
 
@@ -809,6 +869,8 @@ pub struct CompiledTalk {
     pub end: TalkEndReason,
     /// 開く印の順のパラレルの区間。主の表の i 番目の「区間を始める合図」が i 番目に当たる。
     pub sections: Vec<CueSheet>,
+    /// 主の表の命令が「達した」条件（命令の順）。
+    pub(crate) marks: Vec<ReachMark>,
 }
 
 #[cfg(test)]

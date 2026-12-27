@@ -52,11 +52,11 @@ fn reply(s: State, outcome: ShioriOutcome) -> State {
 fn talk_done(s: State, talk_id: TalkId, reason: TalkEndReason) -> State {
     step(
         s,
-        Input::TalkDone(TalkDone {
+        Input::TalkDone(TalkDone::new(
             talk_id,
             reason,
-            quit_reserved: matches!(reason, TalkEndReason::Quit),
-        }),
+            matches!(reason, TalkEndReason::Quit),
+        )),
         &cfg(),
     )
     .0
@@ -271,11 +271,11 @@ impl Run {
     }
 
     fn done(self, talk_id: TalkId, reason: TalkEndReason) -> Self {
-        self.input(Input::TalkDone(TalkDone {
+        self.input(Input::TalkDone(TalkDone::new(
             talk_id,
             reason,
-            quit_reserved: matches!(reason, TalkEndReason::Quit),
-        }))
+            matches!(reason, TalkEndReason::Quit),
+        )))
     }
 
     fn tick(self) -> Self {

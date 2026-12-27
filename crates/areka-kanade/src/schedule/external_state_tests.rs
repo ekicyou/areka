@@ -497,11 +497,7 @@ fn status_of(state: &State) -> Option<String> {
 }
 
 fn done(talk_id: TalkId, reason: TalkEndReason) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id,
-        reason,
-        quit_reserved: false,
-    })
+    Input::TalkDone(TalkDone::new(talk_id, reason, false))
 }
 
 /// 写しを満たしたトーク無しの定常から、場面の握手を実際の入力で進め、台詞の応答が返した

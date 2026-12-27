@@ -88,3 +88,54 @@
 1. 設計の議論で、軽い指摘 1〜6 を `design.md` に反映する。
 2. `/kiro-spec-tasks balloon-break-position` でタスクを作る。最初のタスクは、設計のとおり SSP の測定とする。
 3. Windows で `areka-kanade`・`areka-ghost`・`areka` のテストを動かす。どれも Linux では確かめていない。
+
+---
+
+# 実装前の再検証（2026-12-27・main `30f9eab82`）
+
+設計が見ていたコード（`e966dc7`）と今の `main` のずれを、ソースを読んで調べた。ビルド・テスト・SSP の測定はしていない。`origin/main` から新しく入ったコミットは無い。
+
+## 判定
+
+**GO**（下のずれを `design.md`・`tasks.md` に反映してから実装に入る）。位置の計算（控えと、済んでいない項目の数の比べ）は今の再生機でもそのまま成り立つ。ずれの大半は `parallel-visual-script`（12-24 着地）が作った。
+
+## 決めが要るずれ（1 件）
+
+**議題 1: 台本の終わりに在るパラレルの区間を、中断位置に含めるか**
+
+- 今の設計: 区間の中の命令は控えず、区間の後ろの命令に達したら、区間の綴りも含める。
+- 困る場面: `\q[はい,OnYes]\![parallel,1]\s[1]\![parallel,0]\e` を選択肢の待ちの間に止める。区間はもう始まっているが、後ろに命令が無いので、位置は `\q` の終わりの 12 になる。作者が残りの台本を切り出すと、区間をもう 1 度流す。要件 2 の目的（済んだタグをくり返さない）に合わない。
+- 推奨: 区間が始まったら、閉じる印までの綴りを全部含める。主の表には区間を始める合図が 1 つ在るので、閉じる印の所で控えを 1 件作る。`items` はその合図まで、`read` は閉じる印（閉じる印が無ければ、`\e` の直前か台本の最後の命令）、字は 0 とする。当てるタグの無い区間は始まらないので控えない。流れがどこまで進んだかは数えないので、要件の「パラレルの台本の進み具合を含めない」と食い違わない。要件 2.1 に、この読み方を 1 文足す。
+
+## 設計の書き直しだけで済むずれ
+
+| 番号 | 設計の記述 | 今のコード | 直し方 |
+|---|---|---|---|
+| 1 | `drive.rs` の `on_close` が、自分の `last_tick` で計算する | `TalkDriver` は `last_tick` を持たない。持ち主は `playback.rs` の `Playback`。止める口は `TalkDriver::close(self)` で、`Playback::close_main` だけが呼ぶ | `close` に最後の刻みの時刻を渡す。直すファイルに `crates/areka-sakura/src/playback.rs` を足す（同じウェーブのほかの spec は触らない） |
+| 2 | `scan` の入口は `compile` と `compile_strict` | パラレルの 1 本とその strict を足した 4 つが共有し、区間の間は積む先の表が替わる | 主の表に積む命令だけを控える。パラレルの 1 本と区間の中では作らない。印と読み捨てた命令は `continue` で抜けるので、控えは腕を通った後だけで作れば足りる |
+| 3 | 位置の無い完了を作る道は、今の本番に無い | `dispatcher.rs` の `rebuild_playback` が、再生の panic の後に `TalkDone` を組む | `TalkDone::new` で組み、位置は `None` のままにする。中断と重なれば、要件 4.2 のとおり空と警告になる。Error Handling の表を直す |
+| 4 | strict の台本は `trail.script()` から借りる | `section_strict` も台本の写しを持つ | こちらも `trail.script()` から借り、写しをなくす |
+| 5 | 計算はトークのスレッドで走る | 本番は配送（dispatcher）のスレッドで走る | 記述を直す。UI のスレッドではないので、結論は同じ |
+| 6 | `events.rs` を 1,000 行ちょうどに収め、`position` を `String` で受ける | 810 行 | 行を減らす工夫を外し、`Option<usize>` で受けて `events.rs` で変換する。タスク 4 の行数の条件も外す |
+| 7 | `TalkDone` の組み立ては 44 ファイル・72 か所 | 46 ファイル・74 か所（本番は `drive.rs` 1・`dispatcher.rs` 2） | 数を直す。タスク 2.3 も同じ |
+| 8 | `briefing.md` の `implemented` は 75 → 76 | 今は 76 | 76 → 77 にする |
+| 9 | 残る差の 1 件目は、行き先の箱が替わる台本 | 流れの `\s` も、主のトークの字の行き先を替える（`state_reroute.rs`） | 同じ差として 1 文足す。1 字のずれを許す決めは変えない |
+| 10 | 行数の見込みは `compile.rs` 704・`drive.rs` 809 | 今は 849・808 | 約 895・約 820 に直す。どちらも 1,000 行に収まる |
+
+## ほかの spec との約束
+
+相手の設計が後から決めた分を、「ほかの spec との合わせ方」の表に写す。どの相手もまだ着地していないので、本 spec のコードは増えない。
+
+| 相手 | 直すこと |
+|---|---|
+| `click-wait-tag` | 「`items` を `before` にする」を消す。相手は区切りの前に印の合図を作るので、`before + 1` のままで合う。`ClickWait` は 0 字 |
+| `parallel-visual-script` | 着地済みと書き、議題 1 の決めに替える |
+| `talk-flow-tags`（行を足す） | `\_s` の組の字は、作った合図の全部までを `items` にし、話者は組の全員とする |
+| `text-combine-upright`（行を足す） | 縦中横のタグの字数を `glyphs_of` で数える |
+| `balloon-image-layer`（行を足す） | `PlacedImage` は 0 字 |
+
+C52 のほかの 5 本と、触るファイルの重なりは無い。`TalkDone` の移し替えで触る `actor_sstp_tests.rs`・`sstp_tests.rs`・`sstp_notify_tests.rs` は、`mcp-shiori-query` が「書き換えない」と決めているファイルである。
+
+## 変わっていないこと
+
+`parse_noted`・`decode_char_code`・`clusters`・`chunk_reveal_offsets`・`CuePlayer::origin`・`current_barrier`・`remaining`・`shown_script`・`Cause::Break`・`after_talk_done`・`on_drop_held` は、設計の書くとおりの形で在る。テストの足場 `talk_handler` と `ScriptRig` も使える。`Instruction` の種類は増えていない。網羅の台帳の担当の登記は、タスク 1.2 に在る。

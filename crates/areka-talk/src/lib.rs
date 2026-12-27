@@ -202,6 +202,20 @@ pub struct TalkDone {
     /// 閉じ指示で止まった時点で、台本が終了（`\-`）を予約していたか。
     /// `reason == Interrupted` のときだけ意味を持つ。自然に終わったときは false。
     pub quit_reserved: bool,
+    /// 中断位置（台本の先頭からの UTF-16 の単位の数）。分からないときと、中断でないときは `None`。
+    pub break_position: Option<usize>,
+}
+
+impl TalkDone {
+    /// 中断位置の無い完了を作る。
+    pub fn new(talk_id: TalkId, reason: TalkEndReason, quit_reserved: bool) -> Self {
+        Self {
+            talk_id,
+            reason,
+            quit_reserved,
+            break_position: None,
+        }
+    }
 }
 
 #[cfg(test)]

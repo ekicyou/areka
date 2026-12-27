@@ -429,11 +429,7 @@ fn user_break_while_choice_waiting_drops_the_ledger_before_any_timeout() {
     // 完了通知（中断で終わった）の**後**の刻みでも同じ。
     let (after_done, done_actions) = step(
         before_done,
-        Input::TalkDone(TalkDone {
-            talk_id: TalkId(3),
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false,
-        }),
+        Input::TalkDone(TalkDone::new(TalkId(3), TalkEndReason::Interrupted, false)),
         &cfg,
     );
     assert_no_choice_timeout(&done_actions, "完了通知そのもの");
@@ -461,11 +457,11 @@ fn after_user_break(cfg: &KanadeConfig) -> State {
 
 /// 中断で終わった完了通知を組む。
 fn interrupted(quit_reserved: bool) -> Input {
-    Input::TalkDone(TalkDone {
-        talk_id: TalkId(3),
-        reason: TalkEndReason::Interrupted,
+    Input::TalkDone(TalkDone::new(
+        TalkId(3),
+        TalkEndReason::Interrupted,
         quit_reserved,
-    })
+    ))
 }
 
 /// 利用者の中断で止めた台本が終了を予約していたら、`\-` に辿り着いたのと同じ終了へ進む。
@@ -609,11 +605,7 @@ fn user_break_ledger_is_emptied_by_any_completion_of_the_current_talk() {
         });
         let (next, _actions) = step(
             state,
-            Input::TalkDone(TalkDone {
-                talk_id: TalkId(3),
-                reason,
-                quit_reserved: false,
-            }),
+            Input::TalkDone(TalkDone::new(TalkId(3), reason, false)),
             &cfg,
         );
         assert!(
