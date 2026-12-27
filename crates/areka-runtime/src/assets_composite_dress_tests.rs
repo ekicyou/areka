@@ -93,11 +93,13 @@ enum Step {
     Cue(TalkCue),
     /// この時刻（ms）まで刻む。
     Tick(i64),
+    /// スコープのこの当たり判定の名前に乗る（`None` は離れる）。
+    Hover(u32, Option<&'static str>, i64),
     /// 同じシェルへ差し替える（`\![reload,shell]`）。
     Reload,
 }
 
-use Step::{Cue, Reload, Tick};
+use Step::{Cue, Hover, Reload, Tick};
 
 impl Stage {
     /// 描いた面を 10 画素の枠ごとの字で書く。
@@ -141,6 +143,9 @@ impl Stage {
             match step {
                 Cue(cue) => sink.emit(cue),
                 Tick(at) => sink.send_tick(at_ms(at)),
+                Hover(scope, region, at) => {
+                    sink.send_hover(scope, region.map(str::to_string), at_ms(at));
+                }
                 Reload => {
                     let replace = SerikoReplace::Shell {
                         epoch: 1,
@@ -395,5 +400,28 @@ fn an_own_moving_hat_runs_on_a_lent_surface_and_calls_numbers_of_that_surface() 
             assert_eq!(looks(&RED), ran, "{interval}");
             assert_eq!(looks(&BLUE), [bare, ".T...B"], "{interval}");
         }
+    }
+}
+
+/// 相手の当たり判定に乗っている間だけ着る自前の帽子は、借りた面で出て、離れると消える。台本で着けた帽子は
+/// 離れても残る。同じ番号の相手の尻尾は、乗っても点かない。
+#[test]
+fn an_own_hat_worn_by_hovering_shows_on_lent_surfaces_only_while_hovering() {
+    let stage = stage(&hats(), &names("@.bindgroup900.hover,頭\n"));
+    for (at, scope) in [(0, "0"), (1, "1")] {
+        let looks = |face: &str, worn: &[&[&str]]| -> Vec<String> {
+            let mut steps: Vec<_> = worn.iter().map(|b| Cue(bind(scope, b))).collect();
+            steps.push(Cue(emote(scope, face)));
+            steps.extend([Some("足"), Some("頭"), None].map(|region| Hover(at, region, 100)));
+            stage.play(steps).into_iter().map(|(_, l)| l).collect()
+        };
+        let (bare, hat) = ("......", "..HR..");
+        for face in ["a/0", "a/1", "a/9"] {
+            assert_eq!(looks(face, &[]), [bare, hat, bare], "{scope} {face}");
+        }
+        assert_eq!(looks("a/1", &[&BLUE]), [".....B", "..HR.B", ".....B"]);
+        assert_eq!(looks("a/1", &[&RED]), [hat]);
+        let lit = looks("a/3", &[]);
+        assert!(lit.iter().all(|look| look == bare), "{scope} {lit:?}");
     }
 }

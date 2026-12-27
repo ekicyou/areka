@@ -53,6 +53,26 @@ impl ShellLocator for FolderLocator {
 pub(super) struct Roots(TempPath);
 
 impl Roots {
+    /// 根の下の全部のパスと、ファイルの中身。
+    pub(super) fn listing(&self) -> Vec<(PathBuf, Option<Vec<u8>>)> {
+        fn walk(dir: &Path, rows: &mut Vec<(PathBuf, Option<Vec<u8>>)>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, rows);
+                    rows.push((path, None));
+                } else {
+                    let bytes = std::fs::read(&path).unwrap();
+                    rows.push((path, Some(bytes)));
+                }
+            }
+        }
+        let mut rows = Vec::new();
+        walk(self.0.path(), &mut rows);
+        rows.sort();
+        rows
+    }
+
     pub(super) fn new(shells: &[(&str, &str)]) -> Self {
         let roots = Self(TempPath::under_target("shell-weave"));
         std::fs::create_dir_all(roots.dir("g/shell/me")).unwrap();
@@ -327,29 +347,14 @@ fn names(traced: &Traced) -> Vec<Vec<&str>> {
 
 #[test]
 fn nothing_is_written_under_the_lenders() {
-    fn listing(dir: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
-        let mut rows = Vec::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                rows.extend(listing(&path));
-                rows.push((path, None));
-            } else {
-                let bytes = std::fs::read(&path).unwrap();
-                rows.push((path, Some(bytes)));
-            }
-        }
-        rows.sort();
-        rows
-    }
     let roots = Roots::new(&[
         ("g/shell/a", &(faces(&[1]) + &sakura("*,[b:*]\nn,[gone:1]"))),
         ("g/shell/b", &faces(&[1])),
     ]);
-    let before = listing(roots.0.path());
+    let before = roots.listing();
     let traced = roots.trace(&sakura("x/*,[a:*]\ny,[h/none:1]"));
     assert_eq!(traced.shells.len(), 2);
-    assert_eq!(listing(roots.0.path()), before);
+    assert_eq!(roots.listing(), before);
 }
 
 #[test]

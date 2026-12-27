@@ -595,3 +595,29 @@ fn bulk_lines_that_no_key_reaches_make_no_loop() {
     let dec = painted(&roots, &[("g/shell/b", &["p1.png"])]);
     assert_eq!(loud(&load(&roots, &dec)), Vec::<&str>::new());
 }
+
+#[test]
+fn overrides_and_lent_pictures_write_nothing_under_the_lenders() {
+    let me = VERSION.to_string()
+        + "sakura.surface.alias\n{\n*,[a:*]\n}\n"
+        + "surface,a:3\n{\nelement0,overlay,own.png,0,0\n}\n"
+        + &append("surface.append,a:9", "own.png")
+        + &stack(0, &["a:p3.png", "h/b:hat.png", "h/b:none.png"]);
+    let roots = Roots::new(&[("g/shell/a", FACE), ("h/shell/b", ""), ("g/shell/me", &me)]);
+    let dec = painted(
+        &roots,
+        &[
+            ("g/shell/a", &["p3.png", "p9.png"]),
+            ("h/shell/b", &["hat.png"]),
+            ("g/shell/me", &["own.png"]),
+        ],
+    );
+    let before = roots.listing();
+    let loaded = load(&roots, &dec);
+    assert_eq!(
+        elements(&loaded, number(0, 3)),
+        [(0, "own.png", 0)],
+        "上書きが当たる"
+    );
+    assert_eq!(roots.listing(), before);
+}
