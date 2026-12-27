@@ -7,7 +7,7 @@
 param([int]$Percent = 0, [switch]$Restore)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$Saved = [IO.Path]::GetFullPath("$PSScriptRoot\..\..\..\..\target\realrun\menu-thumb\second-screen-scale.json")
+$Saved = [IO.Path]::GetFullPath("$(git -C $PSScriptRoot rev-parse --show-toplevel)\target\realrun\menu-thumb\second-screen-scale.json")
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices;

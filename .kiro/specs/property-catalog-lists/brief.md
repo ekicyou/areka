@@ -110,3 +110,9 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 - 設計が `settle` を足す `ghost_switch_boot.rs` の `take_down` と、`ghost_session_runtime.rs` の `rebuild_runtime_in_place` は、実行系を降ろして所要を記録する手順を、共有の関数 `shut_down_timed`（`ghost_session_runtime.rs`）で行う。
 - `settle` は、`take_down` では `shut_down_timed` の呼び出しの後（関数の終わり）に置けばよい。
 - 参照先: `completed/audit-app-leftovers/design.md` の Revalidation Triggers。
+
+## 申し送り（`menu-thumbnail-preview` より・2026-12-27）
+
+- 要件の決めの 5（サムネイルは最上位の `thumbnail.png` だけを見る）は、理由が成り立たなくなった。メニューはもう、8 つの拡張子・番号付きの名前・`ghost/master/` まで探す。実装を始める前に、決めの 5 と、設計の対応する行を決め直す。
+- 探す関数は `crates/areka-ghost/src/catalog.rs` に在る: `thumbnail_files`（候補のファイル全部を返す）と `ghost_thumbnail_dirs`（ゴーストの探すフォルダ）。`Identity::has_thumbnail` は無くなった。
+- SSP の `ghostlist(...).thumbnail` は、`.jpg`・`.pnr`・番号付きのファイルも返す（`menu-thumbnail-preview` の `requirements.md` の実測）。番号付きが複数在るときにどれを返すかも決める。

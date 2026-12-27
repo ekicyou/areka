@@ -159,17 +159,20 @@ C52 の行に在る物:
 - `ItemBody` の枝を全部並べている試験 — `menu/{info_frame,mod_wiring,roots_frame,seat_pair}_tests.rs` と `session_tests/shell_balloon_switch_session_tests.rs`。最後の 1 つは `Choice` の動作も受けるようにする。
 - `FakeFoundation` の欄を全部書いている試験 — `reactor/icon_actions_tests.rs`・`settings/{flow,settings}_tests.rs` ほか。足す欄を書く。
 - `crates/areka-reactor/src/api.rs` — `ScreenRect`・`PointedRow` を足す。
-- `crates/areka-reactor/src/reactor_thread/mod.rs`・`menu.rs`・`menu_row.rs` — 行のイベントの登録と、知らせの送り口。
+- `crates/areka-reactor/src/reactor_thread/mod.rs`・`menu.rs` — 行のイベントの登録と、知らせの送り口。
 - `crates/areka-ghost/src/catalog.rs` — 探す関数を足し、`has_thumbnail` と `THUMBNAIL_FILE` を消す。`catalog_test_support.rs` と `catalog_tests.rs` から、この値を見る所を除く。
 
 C52 の行に無い物（ほかの 5 本の spec の文書を検索し、どれも挙げていないことを確かめた）:
 
 - `crates/areka-reactor/src/bridge.rs`・`foundation.rs`・`ledger.rs`・`lib.rs` — 知らせの種類・受け口・帳簿の枝・型の公開。
 - `crates/areka-reactor/src/bindings.rs`・`crates/tool-bindings/src/areka-reactor.txt` — 束縛（生成物と一覧）。
-- `crates/areka-emo-atlas/src/animated.rs`・`limits.rs`・`normalize.rs`・`decode/image_arm.rs`・`lib.rs` — 読みの中を分けることと、公開の関数。
-- `crates/wintf/src/ecs/window/components.rs`・`ecs/window/mod.rs`・`ecs/mod.rs`・`runtime/window_factory.rs` — 素通しの窓の印。
+- `crates/areka-emo-atlas/src/animated.rs`・`limits.rs`・`normalize.rs`・`decode.rs`・`decode/image_arm.rs`・`lib.rs` — 読みの中を分けることと、公開の関数。
+- `crates/wintf/src/ecs/window/components.rs`・`ecs/mod.rs`・`runtime/window_factory.rs` — 素通しの窓の印。
 - `crates/wintf/src/ecs/widget/bitmap_source/resource.rs`・`crates/wintf/src/bindings.rs`・`crates/tool-bindings/src/wintf.txt` — 画素から絵の資源を作る関数と束縛。
-- `book/src/usage-menu.md`・`book/src/authors.md`・`doc/settings-map.md` — 文書。
+- `crates/areka/src/bindings.rs`・`crates/tool-bindings/src/areka.txt` — 窓の拡張スタイルの定数（生成物と一覧）。
+- `crates/areka/src/tick_gate_config_producers_tests.rs` — 起床の時刻を預けるファイルの表に 1 行。
+- `crates/areka-session/src/boot_resolve.rs`・`crates/wintf/src/ecs/widget/bitmap_source/wic_core.rs` — コメントだけ。
+- `book/src/usage-menu.md`・`authors.md`・`install.md`・`trouble.md`・`doc/settings-map.md` — 文書。
 
 ## System Flows
 

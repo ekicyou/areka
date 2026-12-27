@@ -12,7 +12,7 @@
 param([switch]$DryRun, [string]$On = 'A,B', [string]$Only = '')
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
-$W = (Resolve-Path "$PSScriptRoot\..\..\..\..").Path
+$W = (Resolve-Path (git -C $PSScriptRoot rev-parse --show-toplevel)).Path
 $V = "$W\target\realrun\menu-thumb"
 $Run = "$V\runs\$(Get-Date -Format 'MMdd-HHmmss')$(if ($DryRun) { '-dry' })"
 $GHOSTS = 60          # light ghosts next to the samples: the list has to scroll at 100% too
