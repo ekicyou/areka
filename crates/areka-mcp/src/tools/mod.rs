@@ -17,6 +17,7 @@ pub mod get_expression_table;
 pub mod get_log;
 pub mod get_property;
 pub mod get_status;
+pub mod query_shiori;
 pub mod raise_event;
 pub mod reload;
 pub mod sakurascript;
