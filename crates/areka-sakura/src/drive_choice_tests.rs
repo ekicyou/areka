@@ -359,7 +359,14 @@ fn choice_waiting_notifies_exactly_once_with_ids_horizon_and_timeout() {
         .expect("通知後の Close でも中断 ACK（TalkDone{Interrupted}）が返るべき");
     assert_eq!(
         done,
-        TalkDone::new(talk_id, TalkEndReason::Interrupted, false),
+        TalkDone {
+            break_position: Some(
+                r"\s[10]hello\_w[100]\q[選択A,targetA]"
+                    .encode_utf16()
+                    .count()
+            ),
+            ..TalkDone::new(talk_id, TalkEndReason::Interrupted, false)
+        },
         "Close は既存どおり Interrupted ACK（通知の追加で中断経路は変わらない）"
     );
     handle.actor.join().expect("body は正常終了する");

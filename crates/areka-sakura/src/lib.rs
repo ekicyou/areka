@@ -36,6 +36,7 @@
 
 pub mod anchor_pair;
 pub mod append;
+pub(crate) mod break_position;
 pub mod cluster;
 pub mod compile;
 pub mod contract;
