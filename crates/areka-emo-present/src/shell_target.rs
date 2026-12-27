@@ -36,7 +36,7 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    Shell, ShellText, Surface,
+    LenderId, Shell, ShellText, Surface,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -44,10 +44,12 @@ use crate::load_records::LoadRecords;
 use crate::shell_locator::{LoadMode, ShellSource};
 use crate::shell_weave::copy::OwnShell;
 use crate::shell_weave::log::{LenderLoad, log_lenders, nest_surface, shape_surface};
+use crate::shell_weave::override_log::{log_box_issues, log_overrides};
+use crate::shell_weave::overrides::aim_boxes;
 use crate::shell_weave::read::author_dpi;
 use crate::shell_weave::sets::split_by_set;
 use crate::shell_weave::{SetDir, Woven, weave};
-use issue_log::{log_box_issue, log_nest_issue, log_shape_issues, undrawn_elements};
+use issue_log::{log_nest_issue, log_shape_issues, undrawn_elements};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
 pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
@@ -442,7 +444,7 @@ fn load_shell_target_with(
     };
     let ShellText {
         shell,
-        boxes,
+        mut boxes,
         undrawn,
         image_elements,
         cursor_braces,
@@ -489,6 +491,7 @@ fn load_shell_target_with(
     let asset_space = crate::asset_space::read_asset_space(shell_dir, descript.as_deref(), records);
 
     let mut traced = None;
+    let mut writers = Vec::new();
     let (shell, dirs, lent_tables) = if lent.uses_syntax {
         let own = OwnShell {
             shell,
@@ -505,8 +508,13 @@ fn load_shell_target_with(
             traced: borrowed,
             unfit,
             over_lines,
+            own_braces,
+            writers: by_brace,
+            override_notes,
         } = weave(source, own, use_self_alpha, records);
-        traced = Some((borrowed, unfit, over_lines));
+        aim_boxes(&mut boxes, &shell, own_braces);
+        writers = by_brace;
+        traced = Some((borrowed, unfit, over_lines, override_notes));
         (shell, dirs, (lenders, keys))
     } else {
         let dir = shell_dir.to_path_buf();
@@ -522,6 +530,7 @@ fn load_shell_target_with(
         &boxes,
         selection,
         &dirs,
+        &writers,
         lent_tables,
         decoder,
         records,
@@ -572,17 +581,16 @@ fn load_shell_target_with(
         }
         let nest = target.nest_report.issues.iter();
         for issue in nest.filter(|issue| own(nest_surface(issue))) {
-            log_nest_issue(issue);
+            log_nest_issue(issue, None);
         }
         let shapes = target.world.as_ref().map(shape_issues).unwrap_or_default();
         let own_shapes = shapes
             .iter()
             .filter(|issue| shape_surface(issue).is_none_or(own));
-        log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>());
+        log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>(), None);
         digit_image::log_surfaces_over_images(&unused);
-        for issue in &target.box_report.issues {
-            log_box_issue(issue);
-        }
+        let traced_lenders = traced.as_ref().map(|t| &t.0);
+        log_box_issues(&target.box_report.issues, traced_lenders, &target.lent.0);
         for line in undrawn_elements(undrawn, image_elements) {
             tracing::warn!(
                 heading = line.heading.as_str(),
@@ -601,7 +609,7 @@ fn load_shell_target_with(
                 "shell: 箱を読んだ（書かれた balloon.*ブレスの数・箱の置き場所を持つサーフェスの数）"
             );
         }
-        if let (Some((traced, unfit, over_lines)), Some(world)) = (&traced, &target.world) {
+        if let (Some((traced, unfit, over_lines, notes)), Some(world)) = (&traced, &target.world) {
             log_lenders(&LenderLoad {
                 traced,
                 unfit,
@@ -617,6 +625,7 @@ fn load_shell_target_with(
                 nest: &target.nest_report.issues,
                 shapes: &shapes,
             });
+            log_overrides(notes, traced);
         }
         if image_only && !target.images.is_empty() {
             tracing::info!(
@@ -675,6 +684,7 @@ pub(crate) fn build_shell_target_with_boxes(
         boxes,
         selection,
         &[own],
+        &[],
         Default::default(),
         decoder,
         LoadRecords::Emit,
@@ -683,13 +693,14 @@ pub(crate) fn build_shell_target_with_boxes(
 }
 
 /// 核の中身（1 本）。`dirs` は絵の組ごとのフォルダと透過の設定（添字は [`SetId`]・0 はシェル自身）、
-/// `lent` は借り口の表と鍵の表（合成シェルでなければ空）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
-#[allow(clippy::too_many_arguments)] // 中の核 1 本の引数（上限を足して 8 つ）。束ねる型は作らない。
+/// `writers` はブレスごとの書いたシェルの借り口（[`Woven::writers`]）、`lent` は借り口の表と鍵の表（合成シェルでなければ空）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
+#[allow(clippy::too_many_arguments)] // 中の核 1 本の引数。束ねる型は作らない。
 fn build_core(
     shell: Shell,
     boxes: &[BoxDefinition],
     selection: SurfaceImageSelection,
     dirs: &[SetDir],
+    writers: &[LenderId],
     lent: (Arc<Lenders>, LentKeys),
     decoder: &impl ElementDecoder,
     records: LoadRecords,
@@ -741,7 +752,7 @@ fn build_core(
     );
 
     let lists = if lent.0.is_composite() {
-        split_by_set(&surfaces, &lent.0, dirs.len())
+        split_by_set(&surfaces, writers, &lent.0, dirs.len())
     } else {
         vec![surfaces]
     };

@@ -270,7 +270,8 @@ fn refused_headings_are_one_warning_each() {
     assert_eq!(
         got,
         r#"level=WARN message=shell: 借りる書き方を断った event="shell_lender_line_refused" text="surface.append a:1" reason="見出しの語と相手の名前が , でなく空白で区切られている"
-level=WARN message=shell: 借りる書き方を断った event="shell_lender_line_refused" text="a:kero.1" reason="見出しの番号に側が書かれている""#,
+level=WARN message=shell: 借りる書き方を断った event="shell_lender_line_refused" text="a:kero.1" reason="見出しの番号に側が書かれている"
+level=WARN message=shell: 見出しの相手が見つからない event="shell_lender_missing" name="a" file="surfaces.txt" heading="surface.append,a:0-9" searched=["<root>/g/shell", "<root>/shared"] reason="no_shell""#,
         "{got}"
     );
 }

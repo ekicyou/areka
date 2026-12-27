@@ -455,6 +455,32 @@ fn the_own_lines_are_reserved_and_a_surface_that_does_not_fit_is_refused_whole()
 }
 
 #[test]
+fn overrides_are_counted_with_the_own_lines_and_do_not_name_a_refused_surface() {
+    let roots = Roots::new(&[("g/shell/a", &(lines(1, 5) + &lines(2, 3) + &lines(3, 4)))]);
+    // 追記は 1 番と 3 番に 2 行ずつ、置き換えは 2 番に 1 行で、自前は 5 行。
+    let own = sakura("x/*,[a:*]")
+        + "surface.append,a:1,a:3\n{\nelement7,overlay,7.png,0,0\nelement8,overlay,8.png,0,0\n}\n"
+        + "surface,a:2\n{\nelement0,overlay,new.png,0,0\n}\n";
+    let whole = copy_up_to(&roots, mine(&own), 14);
+    assert!(whole.over_lines.is_empty());
+    let short = copy_up_to(&roots, mine(&own), 13);
+    let numbers = |id: u32| 1_000_000_000 + id;
+    assert_eq!(short.over_lines, [(LenderId(1), 3)]);
+    let world = world(&short.shell);
+    let ids: Vec<_> = world.surface_ids().collect();
+    assert_eq!(ids, [numbers(1), numbers(2)]);
+    assert_eq!(world.surface(numbers(1)).unwrap().elements.len(), 7);
+    let named = short.shell.appends[0].targets.clone();
+    assert_eq!(named, [AppendTarget::Single(numbers(1))]);
+
+    // 置き換えられて写さない相手の行は数えない。
+    let roots = Roots::new(&[("g/shell/a", &faces(&[1]))]);
+    let huge = "surface,a:1\n{\nelement0,overlay,a.png,0,0\n}\n";
+    let copied = copy_up_to(&roots, mine(&(sakura("x,[a:1]") + huge)), 1);
+    assert!(copied.over_lines.is_empty());
+}
+
+#[test]
 fn another_lender_does_not_change_the_copies_of_the_first() {
     let roots = Roots::new(&[("g/shell/a", LENDER), ("g/shell/b", LENDER)]);
     let of_a = |own: &str, k: u32| {
@@ -480,4 +506,34 @@ fn another_lender_does_not_change_the_copies_of_the_first() {
         rows.iter().map(|(_, master)| master.clone()).collect()
     };
     assert_eq!(shown(&second), shown(&first));
+}
+
+/// 相手 `b` が `c` に足した行も、写す行に数える。置き換えた元の行は数えない。
+#[test]
+fn rows_a_lender_wrote_on_its_lender_are_counted_too() {
+    let face = |id: u32, rows: u32| {
+        let rows: String = (0..rows)
+            .map(|n| format!("element{n},overlay,p.png,0,0\n"))
+            .collect();
+        format!("surface{id}\n{{\n{rows}}}\n")
+    };
+    let b = sakura("c/*,[c:*]")
+        + "surface.append,c:1\n{\nelement8,overlay,h.png,0,0\nelement9,overlay,h.png,0,0\n}\n\
+           surface.append,c:2\n{\nelement7,overlay,h.png,0,0\n}\n\
+           surface,c:2\n{\nelement0,overlay,h.png,0,0\n}\n";
+    let roots = Roots::new(&[
+        ("g/shell/c", &(face(1, 1) + &face(2, 5))),
+        ("g/shell/b", &b),
+    ]);
+    let over = |limit| {
+        let copied = copy_up_to(&roots, mine(&sakura("b/*,[b:*]")), limit);
+        copied
+            .over_lines
+            .iter()
+            .map(|&(_, id)| id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(over(4), Vec::<u32>::new());
+    assert_eq!(over(3), [2]);
+    assert_eq!(over(2), [1]);
 }

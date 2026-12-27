@@ -314,6 +314,7 @@ fn dispatch_block(
             return;
         }
         let index = shell.surfaces.len();
+        let lends = !lent.is_empty();
         reading.override_lent(DefRef::Surface(index), lent);
         shell.definitions.push(DefRef::Surface(index));
         // overlay・base 以外の element メソッド等は値にしない。
@@ -324,7 +325,7 @@ fn dispatch_block(
             animations: decode_animations(body, reading),
         });
         push_osuwari_point(shell, PointHost::Surface(index), body, reading);
-        decode_surface_names(shell, body);
+        decode_surface_names(shell, body, lends, reading);
     }
 
     // 未知ブロック（未対応ヘッダ）は何も積まない。
@@ -853,19 +854,30 @@ fn decode_alias_block(
 /// surface ブレスの本体の `name,定義名` を、最後に積んだ面の面の名前として積む。
 ///
 /// 指す番号は見出しの最初の `Single` か `Range` の始まり（除外は数えない）。無ければ積まない。
-fn decode_surface_names(shell: &mut Shell, body: &[Vec<String>]) {
+/// `lends`（見出しが相手を指す）なら、指す番号の無い名前を断る。
+fn decode_surface_names(
+    shell: &mut Shell,
+    body: &[Vec<String>],
+    lends: bool,
+    reading: &mut Reading,
+) {
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#name_2c_5b9a_7fa9_540d:1
-    let Some(id) = shell.surfaces.last().and_then(|surface| {
+    let id = shell.surfaces.last().and_then(|surface| {
         surface.targets.iter().find_map(|target| match *target {
             AppendTarget::Single(id) | AppendTarget::Range { start: id, .. } => Some(id),
             _ => None,
         })
-    }) else {
-        return;
-    };
+    });
     for fields in body {
         match fields.as_slice() {
             [key, name, ..] if key == "name" && !name.is_empty() => {
+                let Some(id) = id else {
+                    if lends {
+                        let text = format!("{} name,{name}", reading.heading);
+                        reading.refuse_lent(&text, LentFault::NameOfLent);
+                    }
+                    continue;
+                };
                 shell.definitions.push(DefRef::Alias(shell.aliases.len()));
                 shell.aliases.push(SurfaceAlias {
                     key: AliasKey::new(name.clone()),

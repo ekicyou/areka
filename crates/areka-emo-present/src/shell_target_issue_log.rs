@@ -18,8 +18,9 @@ pub(crate) fn undrawn_elements(
     undrawn
 }
 
-/// 入れ子の報告の 1 件を `warn!` 1 行にする（親・element・指した番号）。
-pub(super) fn log_nest_issue(issue: &NestIssue) {
+/// 入れ子の報告の 1 件を `warn!` 1 行にする（親・element・指した番号）。`shell` は、借りたサーフェスの上書きの中の誤りなら、
+/// 番号を持つ相手の書かれた名前（欄の番号は相手での番号に直してある）。ほかの 2 つの関数も同じ。
+pub(crate) fn log_nest_issue(issue: &NestIssue, shell: Option<&str>) {
     match issue {
         NestIssue::MissingTarget {
             surface,
@@ -27,6 +28,7 @@ pub(super) fn log_nest_issue(issue: &NestIssue) {
             target,
         } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = *element,
             target = target.as_str(),
@@ -38,6 +40,7 @@ pub(super) fn log_nest_issue(issue: &NestIssue) {
             target,
         } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = *element,
             target = *target,
@@ -48,7 +51,7 @@ pub(super) fn log_nest_issue(issue: &NestIssue) {
 
 /// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern・知らない sort）を 1 件 1 行の
 /// `warn!` にする。描かないメソッドの pattern と同じ pattern の循環は、描かない 1 行に寄せる。
-pub(super) fn log_shape_issues(issues: &[ShapeIssue]) {
+pub(crate) fn log_shape_issues(issues: &[ShapeIssue], shell: Option<&str>) {
     let undrawn: BTreeSet<(u32, u32, u32)> = issues
         .iter()
         .filter_map(|i| match i {
@@ -77,6 +80,7 @@ pub(super) fn log_shape_issues(issues: &[ShapeIssue]) {
                 if !undrawn.contains(&(*surface, *animation, *pattern)) {
                     tracing::warn!(
                         target: TARGET,
+                        shell,
                         surface_id = *surface,
                         animation_id = *animation,
                         pattern = *pattern,
@@ -92,6 +96,7 @@ pub(super) fn log_shape_issues(issues: &[ShapeIssue]) {
                 method,
             } => tracing::warn!(
                 target: TARGET,
+                shell,
                 surface_id = *surface,
                 animation_id = *animation,
                 pattern = *pattern,
@@ -103,7 +108,7 @@ pub(super) fn log_shape_issues(issues: &[ShapeIssue]) {
 }
 
 /// 箱の報告の 1 件を `warn!` 1 行にする（欄は報告の対象の欄そのまま）。
-pub(super) fn log_box_issue(issue: &BoxIssue) {
+pub(crate) fn log_box_issue(issue: &BoxIssue, shell: Option<&str>, child_shell: Option<&str>) {
     match issue {
         BoxIssue::BraceEmptyName { heading } => tracing::warn!(
             target: TARGET,
@@ -145,6 +150,7 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
         ),
         BoxIssue::ElementBadNumber { surface, element } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = element.as_str(),
             "shell: element番号が読めない箱の element定義を読み捨てた"
@@ -155,6 +161,7 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
             name,
         } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = *element,
             name = name.as_str(),
@@ -168,6 +175,7 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
             y,
         } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = *element,
             name = name.as_str(),
@@ -182,6 +190,7 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
             kept,
         } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = *element,
             name = name.as_str(),
@@ -195,6 +204,7 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
             image_element,
         } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             element = *element,
             name = name.as_str(),
@@ -203,6 +213,7 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
         ),
         BoxIssue::AppendTargetMissing { surface, name } => tracing::warn!(
             target: TARGET,
+            shell,
             surface = *surface,
             name = name.as_str(),
             "shell: surface.append*ブレスの追記先のサーフェスが無いので箱の element定義を読み捨てた"
@@ -213,6 +224,8 @@ pub(super) fn log_box_issue(issue: &BoxIssue) {
             name,
         } => tracing::warn!(
             target: TARGET,
+            shell,
+            child_shell,
             parent = *parent,
             child = *child,
             name = name.as_str(),

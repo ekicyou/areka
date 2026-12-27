@@ -107,6 +107,18 @@ fn undeclared_lent_animation_gets_a_gate_nobody_wears() {
 }
 
 #[test]
+fn an_animation_added_to_a_borrowed_surface_belongs_to_the_composite_shell() {
+    let lenders = two_lenders().with_writers(BTreeMap::from([((SURFACE_A, 20), OWN)]));
+    assert_eq!(lenders.animation_lender(SURFACE_A, 20), OWN);
+    assert_eq!(lenders.gate(SURFACE_A, 20), 20);
+    assert_eq!(lenders.animation_of(SURFACE_A, 20), Some(20));
+    // 相手のアニメーションと、ほかのサーフェスの同じ番号は変わらない。
+    assert_eq!(lenders.animation_lender(SURFACE_A, 10), A);
+    assert_eq!(lenders.animation_lender(SURFACE_B, 20), B);
+    assert_eq!(lenders.lent(SURFACE_A), Some((A, 11)));
+}
+
+#[test]
 fn composite_without_any_found_lender_is_still_composite() {
     let lenders = Lenders::new("home".into(), vec![], BTreeMap::new(), BTreeMap::new());
     assert!(lenders.is_composite());

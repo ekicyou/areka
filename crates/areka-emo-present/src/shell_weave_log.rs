@@ -7,11 +7,12 @@ use areka_emo_atlas::{AtlasTable, BakeError, DecodeError, ElementId, SetId};
 use areka_emo_compose::{EmoWorld, NestIssue, ShapeIssue};
 use areka_parsers::shell::{ElementPath, LenderId, LenderName, LentFault, RefusedLent, SortOrder};
 
+use super::override_log::{is_own_nest, is_own_shape, log_mistakes};
 use super::sets::set_of;
 use super::{LenderMiss, SetDir, Traced};
 use crate::shell_target::alias_file::ALIAS_TXT;
 
-const TARGET: &str = "areka_emo_present::shell_target";
+pub(super) const TARGET: &str = "areka_emo_present::shell_target";
 
 /// 相手ごとの記録の材料。
 pub(crate) struct LenderLoad<'a> {
@@ -41,6 +42,7 @@ pub(crate) fn log_lenders(load: &LenderLoad<'_>) {
     log_loops(load.traced);
     log_pictures(load);
     log_breakage(load);
+    log_mistakes(load);
 }
 
 /// 読めた相手のフォルダ（`Traced.shells` の添字）ごとの、それを指す借り口の添字。
@@ -194,11 +196,12 @@ fn fault_reason(fault: LentFault) -> &'static str {
         LentFault::TooManySlashes => "相手の名前の / が 2 つ以上",
         LentFault::SideInHeading => "見出しの番号に側が書かれている",
         LentFault::BlankInHeading => "見出しの語と相手の名前が , でなく空白で区切られている",
+        LentFault::NameOfLent => "相手だけを指す見出しに name が書かれている",
         LentFault::NotAName => "相手の名前がフォルダ名にならない",
     }
 }
 
-const SELF_REFERENCE: &str = "相手の名前が借りる側のシェル自身を指す";
+pub(super) const SELF_REFERENCE: &str = "相手の名前が借りる側のシェル自身を指す";
 
 /// 断った行と行き先。合成シェルのものは `warn!`、相手の中のものは `debug!`。
 fn log_refused(load: &LenderLoad<'_>) {
@@ -368,7 +371,9 @@ fn log_breakage(load: &LenderLoad<'_>) {
     };
     let dangling: BTreeSet<u32> = load.dangling.iter().map(|&(surface, _)| surface).collect();
     for surface in dangling {
-        if let (Some((name, n)), Some(targets)) = (lent(surface), missing_targets(surface)) {
+        if let (Some((name, n)), Some(targets)) = (lent(surface), missing_targets(surface))
+            && !targets.is_empty()
+        {
             tracing::debug!(
                 target: TARGET,
                 name,
@@ -386,7 +391,9 @@ fn log_breakage(load: &LenderLoad<'_>) {
         for element in elements.flat_map(|master| &master.elements) {
             let set = set_of(load.world.lenders(), element.path.lender());
             let picture = load.atlas.resolve(set, element.path.as_str());
-            if let (Some(clip), Some(picture)) = (element.clip, picture)
+            // 自前の絵の分は、焼く段が記録する。
+            if set != SetId(0)
+                && let (Some(clip), Some(picture)) = (element.clip, picture)
                 && !clip.is_empty()
                 && load.atlas.clipped(picture, clip).is_none()
             {
@@ -402,7 +409,7 @@ fn log_breakage(load: &LenderLoad<'_>) {
             }
         }
     }
-    for issue in load.nest {
+    for issue in load.nest.iter().filter(|issue| !is_own_nest(load, issue)) {
         if let Some((name, n)) = lent(nest_surface(issue)) {
             match issue {
                 NestIssue::MissingTarget { element, .. } => tracing::debug!(
@@ -422,7 +429,11 @@ fn log_breakage(load: &LenderLoad<'_>) {
             }
         }
     }
-    for issue in load.shapes {
+    for issue in load
+        .shapes
+        .iter()
+        .filter(|issue| !is_own_shape(load, issue))
+    {
         let Some((name, n)) = shape_surface(issue).and_then(lent) else {
             continue;
         };

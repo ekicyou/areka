@@ -17,7 +17,8 @@ use super::{Side, Traced};
 /// 借り口の表。絵の組は、合成シェルが 0、読んだ相手が `Traced.shells` の順に 1 から。
 ///
 /// 相手の着せ替えに重ねるのは、それを借りたシェルの表だけで、さらに外側のシェルの表は重ねない。
-/// 合成シェルが直に借りた分は、重ねる表がスコープで替わるのでそのままにする。
+/// 合成シェルが直に借りた分は、重ねる表がスコープで替わるのでそのままにする。相手が上書きした行の持ち主も、
+/// 相手を単体で使うときの表のままにする。
 pub(super) fn lenders(traced: &Traced, numbered: &Numbered) -> Lenders {
     let found = traced.lenders.iter().filter_map(|l| l.found.as_ref().ok());
     let folders: BTreeMap<&str, &ReadShell> = found
@@ -42,7 +43,9 @@ pub(super) fn lenders(traced: &Traced, numbered: &Numbered) -> Lenders {
         let read = &traced.shells[borrowed.shell];
         let mut binds = read.binds.get(&lender.side).cloned().unwrap_or_default();
         let (borrower, side) = &lender.borrower;
+        let itself = *borrower == borrowed.located.key;
         if !lender.direct
+            && !itself
             && let Some(over) = folders
                 .get(borrower.as_str())
                 .and_then(|r| r.binds.get(side))

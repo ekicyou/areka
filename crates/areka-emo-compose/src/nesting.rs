@@ -383,7 +383,7 @@ impl NestTable {
 }
 
 /// 入れ子の読み飛ばし 1 件。記録の形は下流の入口が決める。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum NestIssue {
     /// 指した番号のサーフェスが無い（u32 に収まらない数字を含む）。`target` は欄の原文。
     MissingTarget {

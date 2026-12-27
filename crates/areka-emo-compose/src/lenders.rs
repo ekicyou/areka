@@ -79,6 +79,7 @@ pub struct Lenders {
     surfaces: BTreeMap<u32, (LenderId, u32)>,
     gates: BTreeMap<(LenderId, u32), u32>,
     bindgroups: BTreeMap<u32, (LenderId, u32)>,
+    writers: BTreeMap<(u32, u32), LenderId>,
 }
 
 impl Lenders {
@@ -98,7 +99,15 @@ impl Lenders {
             surfaces,
             gates,
             bindgroups,
+            writers: BTreeMap::new(),
         }
+    }
+
+    /// 借りたサーフェスに借りる側が足したアニメーション（割り当てた番号, アニメーションの番号）→ 足したシェルの借り口
+    /// （合成シェル自身は 0）を載せる。相手のそのサーフェスに在る番号は入れない。
+    pub fn with_writers(mut self, writers: BTreeMap<(u32, u32), LenderId>) -> Self {
+        self.writers = writers;
+        self
     }
 
     /// 合成シェルのフォルダの字（合成シェルでなければ `None`）。
@@ -133,8 +142,11 @@ impl Lenders {
         Some((folder, *side, number))
     }
 
-    /// アニメーションを書いたシェルの借り口。
-    pub fn animation_lender(&self, surface: u32, _animation: u32) -> LenderId {
+    /// アニメーションを書いたシェルの借り口。自前と、借りたサーフェスに足した自前のアニメーションは 0。
+    pub fn animation_lender(&self, surface: u32, animation: u32) -> LenderId {
+        if let Some(&writer) = self.writers.get(&(surface, animation)) {
+            return writer;
+        }
         self.lent(surface)
             .map_or(LenderId::default(), |(lender, _)| lender)
     }

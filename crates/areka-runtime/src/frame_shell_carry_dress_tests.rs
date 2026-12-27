@@ -396,3 +396,84 @@ fn only_the_own_dress_crosses_between_an_ordinary_and_a_composite_shell() {
         "own:11 own:20 own:30 own:31 a:11 a:20 b:11"
     );
 }
+
+/// `m` が `b` を、`b` が `c` をまとめて借り、`b` は `c` の 5 番に自分の帽子を足す。`m` は同じ名前の帽子を初めから着せる。
+fn hatted(own: &str, descript: &str) -> Fixture {
+    let faces = surface(0, "p20") + &surface(5, "p50");
+    let bulk = |name: &str| alias("sakura", &format!("{name}/*,[{name}:*]"));
+    let hat = "surface.append,c:5\n{\nanimation30.interval,bind\n\
+               animation30.pattern0,overlay,0,0,0,0\n}\n";
+    let fixture = fixture(own);
+    let ghost = fixture.ghost();
+    write_shell(&ghost, "c", &faces, "");
+    write_shell(&ghost, "b", &(faces.clone() + &bulk("c") + hat), B);
+    write_shell(&ghost, "m", &hat_on_m().0, hat_on_m().1);
+    write_shell(&ghost, "own", own, descript);
+    fixture
+}
+
+fn hat_on_m() -> (String, &'static str) {
+    let faces = surface(0, "p20") + &alias("sakura", "b/*,[b:*]");
+    let hat = "sakura.bindgroup9.name,帽子,麦わら\nsakura.bindgroup9.default,1\n";
+    (faces, hat)
+}
+
+/// `b` が `c` の 5 番に足した帽子の鍵。
+fn hat_on_c(lenders: &Lenders) -> u32 {
+    let ends = |folder: &str, name| folder.rsplit(['/', '\\']).next() == Some(name);
+    let mut all = (1..).map_while(|k| Some((k, &lenders.facts(LenderId(k))?.key)));
+    let (k, _) = (all.find(|(_, key)| ends(&key.borrower.0, "B") && ends(&key.lender.0, "C")))
+        .expect("b の借りた c");
+    lenders.gate(1_000_000_000 + (k - 1) * 1_000_000 + 5, 30)
+}
+
+/// 相手が別の相手に足した着せ替えの既定は、相手を単体で使うときと同じになり、ほかの相手の有無で変わらない。
+#[test]
+fn the_default_of_a_part_a_lender_added_to_another_is_the_same_as_used_alone() {
+    let (m, descript) = hat_on_m();
+    let on = |own: &str, descript: &str| {
+        let (assets, _) = hatted(own, descript).boot(&[0]);
+        let key = hat_on_c(assets.static_binds.lenders());
+        let binds = assets.static_binds.for_scope(&ActorKey::from("0"));
+        binds.contains(key)
+    };
+    let alone = on(&m, descript);
+    for rows in ["m/*,[m:*]", "m/*,[m:*]\nb/*,[b:*]", "b/*,[b:*]\nm/*,[m:*]"] {
+        let me = surface(0, "p20") + &alias("sakura", rows);
+        assert_eq!(on(&me, OWN), alone, "{rows}");
+    }
+}
+
+/// 操作は、相手が別の相手に足した着せ替えにも名前で届き、続けて 2 回の読み直しを越える。一覧には 1 件だけ載る。
+#[test]
+fn a_part_a_lender_added_to_another_is_dressed_by_name_and_survives_two_reloads() {
+    let me = surface(0, "p20") + &alias("sakura", "笑,[b:5]\nb/*,[b:*]\nm/*,[m:*]");
+    let fixture = hatted(&me, OWN);
+    let wears = || {
+        let (assets, _) = fixture.boot(&[0]);
+        hat_on_c(assets.static_binds.lenders())
+    };
+    let key = wears();
+    let cues = vec![emote(0, "笑"), bind("0", &["帽子", "麦わら", "1"])];
+    let first = session(&fixture, None, cues);
+    let hats = |worn: &str| worn.matches("b:30").count();
+    // 直に借りた `b`・`m` の借りた `b`・`c` に足した行の持ち主。
+    assert_eq!(hats(&first.worn[0]), 3, "{:?}", first.worn);
+    let before = first.worn.clone();
+    let second = session(&fixture, Some(first.carry), Vec::new());
+    assert_eq!(second.worn, before);
+    let off = vec![bind("0", &["帽子", "麦わら", "0"])];
+    let third = session(&fixture, Some(second.carry), off);
+    assert_eq!(hats(&third.worn[0]), 0, "{:?}", third.worn);
+    assert_eq!(wears(), key, "読み直しても同じ鍵");
+    no_errors(&second.events);
+
+    let (assets, _) = fixture.boot(&[0]);
+    let mut states = areka_seriko::ScopeStates::new(assets.static_binds.clone());
+    let scope = ActorKey::from("0");
+    let face = areka_seriko::SurfaceTarget::Show(1_000_000_005);
+    states.apply(&scope, face);
+    let items = areka_seriko::dress_list(&assets.bind_resolver, &states, &scope);
+    let hats = items.iter().filter(|item| item.category == "帽子");
+    assert_eq!(hats.count(), 1, "{items:?}");
+}

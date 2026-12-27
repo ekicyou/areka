@@ -11,7 +11,7 @@ use areka_parsers::shell::{
 };
 
 use super::number::{Numbered, Taken, assign};
-use super::read::ReadShell;
+use super::overrides::{LentRow, OverrideNote, Overrides};
 use super::{Side, Traced};
 use crate::shell_target::base_image_surface;
 
@@ -34,6 +34,14 @@ pub(crate) struct Copied {
     pub numbered: Numbered,
     /// 写す行の上限に収まらず断ったサーフェス。
     pub over_lines: Vec<(LenderId, u32)>,
+    /// 自前の `surfaces`・`appends` の数（写したブレスはその後ろに並ぶ）。
+    pub own_braces: (usize, usize),
+    /// `surfaces`、`appends` の順に並べた、ブレスごとの書いたシェルの借り口。
+    pub writers: Vec<LenderId>,
+    /// 借りたサーフェスに上書きで足したアニメーション（サーフェスの番号, アニメーションの番号）→ 足したシェルの借り口。
+    pub animation_writers: BTreeMap<(u32, u32), LenderId>,
+    /// 当てられなかった上書き。
+    pub override_notes: Vec<OverrideNote>,
     /// どのサーフェスにも無い番号。写していないサーフェスの代わりに指す。
     pub nowhere: u32,
 }
@@ -75,6 +83,8 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         .find(|id| !forbidden.contains(id) && !assigned.contains(id))
         .unwrap_or(i32::MAX as u32);
 
+    let own_braces = (shell.surfaces.len(), shell.appends.len());
+    let mut overrides = Overrides::write(&mut shell, lent, traced, &numbered.numbers);
     let braces: Vec<_> = traced
         .shells
         .iter()
@@ -82,44 +92,88 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         .collect();
     let sources = |lender: LenderId, id: u32| {
         let borrowed = traced.lenders[lender.0 as usize - 1].found.as_ref().ok()?;
-        let defs = braces[borrowed.shell]
-            .get(&id)
-            .map_or(&[][..], Vec::as_slice);
-        Some((&traced.shells[borrowed.shell], defs))
+        let lent = traced.lent_rows.get(&(lender, id));
+        let theirs = braces[borrowed.shell].get(&id);
+        let theirs = theirs.filter(|_| !lent.is_some_and(|lent| lent.replaces));
+        let theirs = theirs.into_iter().flatten().map(|&def| LentRow {
+            writer: lender,
+            shell: borrowed.shell,
+            def,
+        });
+        let rows = theirs.chain(lent.into_iter().flat_map(|lent| lent.rows.iter().copied()));
+        let read = &traced.shells[borrowed.shell];
+        Some(Source {
+            image: read
+                .images
+                .get(&id)
+                .filter(|_| !lent.is_some_and(|lent| lent.replaces)),
+            rows: rows
+                .map(|row| (&traced.shells[row.shell].shell, row))
+                .collect(),
+        })
     };
     let mut left = limit - own_lines(&shell, limit);
     let mut over_lines = Vec::new();
-    numbered.numbers.retain(|&(lender, id), _| {
-        let lines = sources(lender, id).map_or(0, |(read, defs)| {
-            let head = head_brace(read, id, defs).map_or(0, |head| head.elements.len());
-            defs.iter()
-                .fold(head, |n, &def| n.saturating_add(lines_of(&read.shell, def)))
+    let mut refused = BTreeSet::new();
+    numbered.numbers.retain(|&(lender, id), number| {
+        let copied = sources(lender, id).filter(|_| !overrides.replaced.contains(number));
+        let lines = copied.map_or(0, |source| {
+            let head = head_brace(&source, id, false).map_or(0, |head| head.elements.len());
+            let rows = source.rows.iter();
+            rows.fold(head, |n, &(shell, row)| {
+                n.saturating_add(lines_of(shell, row.def))
+            })
         });
         let fits = lines <= left;
         if fits {
             left -= lines;
         } else {
             over_lines.push((lender, id));
+            refused.insert(*number);
         }
         fits
     });
+    overrides.forget(&mut shell, lent, &refused);
+    let rows = overrides.own_rows(&shell, traced, &numbered.numbers, |lender, id| {
+        let source = sources(lender, id);
+        let animations = source.iter().flat_map(Source::animations);
+        animations.map(|(_, animation)| animation).collect()
+    });
 
+    let own_animations = rows.animations.into_iter();
+    let mut animation_writers: BTreeMap<_, _> =
+        own_animations.map(|at| (at, LenderId::default())).collect();
+    let mut writers = Writers {
+        surfaces: vec![LenderId::default(); own_braces.0],
+        appends: vec![LenderId::default(); own_braces.1],
+    };
     let mut definitions = Vec::new();
     for (&(lender, id), &number) in &numbered.numbers {
-        let Some((read, defs)) = sources(lender, id) else {
+        let Some(source) = sources(lender, id) else {
             continue;
         };
-        let renumber = Renumber {
+        if overrides.replaced.contains(&number) {
+            continue;
+        }
+        let mut present = BTreeSet::new();
+        for (writer, animation) in source.animations() {
+            if present.insert(animation) && writer != lender {
+                animation_writers.insert((number, animation), writer);
+            }
+        }
+        let head = head_brace(&source, id, rows.drawn.contains(&number));
+        let renumber = |lender| Renumber {
             lender,
             numbers: &numbered.numbers,
             nowhere,
         };
         copy_surface(
             &mut shell,
+            &mut writers,
             &mut definitions,
-            (read, id, defs),
+            (head.map(|head| (lender, head)), &source.rows),
             number,
-            &renumber,
+            renumber,
         );
     }
     shell.definitions.splice(0..0, definitions);
@@ -129,41 +183,77 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         own,
         numbered,
         over_lines,
+        own_braces,
+        writers: [writers.surfaces, writers.appends].concat(),
+        animation_writers,
+        override_notes: overrides.notes,
         nowhere,
     }
 }
 
+/// 借りたサーフェス 1 つの元。相手自身の行の後ろに、それを借りた相手が上書きした行が続く。
+struct Source<'a> {
+    /// `surface<番号>.png` のファイル名。上書きが置き換えていれば無い。
+    image: Option<&'a String>,
+    rows: Vec<SourceRow<'a>>,
+}
+
+/// 写す行と、それが入っている定義。
+type SourceRow<'a> = (&'a Shell, LentRow);
+
+impl Source<'_> {
+    /// 書いた順の（書いたシェルの借り口, アニメーションの番号）。同じ番号の 2 つ目も入る。
+    /// 番号のブレスも絵も無いうちの追記は、畳み込みが捨てるので入らない。
+    fn animations(&self) -> impl Iterator<Item = (LenderId, u32)> + '_ {
+        let early = |row: &LentRow| self.image.is_none() && !matches!(row.def, DefRef::Surface(_));
+        let rows = self.rows.iter().skip_while(move |(_, row)| early(row));
+        rows.flat_map(|(shell, row)| {
+            let animations = animations_of(shell, row.def).iter();
+            animations.map(|animation| (row.writer, animation.id))
+        })
+    }
+}
+
+/// ブレスごとの、書いたシェルの借り口（添字は `Shell` の並びと同じ）。
+struct Writers {
+    surfaces: Vec<LenderId>,
+    appends: Vec<LenderId>,
+}
+
 /// 相手のサーフェス 1 つを定義するブレスを `shell` へ写し、その並びを `definitions` の末尾へ足す。
-fn copy_surface(
+fn copy_surface<'a>(
     shell: &mut Shell,
+    writers: &mut Writers,
     definitions: &mut Vec<DefRef>,
-    (read, id, defs): (&ReadShell, u32, &[DefRef]),
+    (head, rows): (Option<(LenderId, Surface)>, &[SourceRow<'_>]),
     number: u32,
-    renumber: &Renumber<'_>,
+    renumber: impl Fn(LenderId) -> Renumber<'a>,
 ) {
-    let mut add = |mut brace: Surface| {
+    let mut add = |writer, mut brace: Surface| {
         brace.targets = vec![AppendTarget::Single(number)];
-        renumber.lines(
+        renumber(writer).lines(
             &mut brace.elements,
             &mut brace.collisions,
             &mut brace.animations,
         );
         shell.surfaces.push(brace);
+        writers.surfaces.push(writer);
         DefRef::Surface(shell.surfaces.len() - 1)
     };
-    definitions.extend(head_brace(read, id, defs).map(&mut add));
-    for &def in defs {
-        definitions.push(match def {
-            DefRef::Surface(at) => add(read.shell.surfaces[at].clone()),
+    definitions.extend(head.map(|(lender, head)| add(lender, head)));
+    for &(from, row) in rows {
+        definitions.push(match row.def {
+            DefRef::Surface(at) => add(row.writer, from.surfaces[at].clone()),
             DefRef::Append(at) => {
-                let mut brace = read.shell.appends[at].clone();
+                let mut brace = from.appends[at].clone();
                 brace.targets = vec![AppendTarget::Single(number)];
-                renumber.lines(
+                renumber(row.writer).lines(
                     &mut brace.elements,
                     &mut brace.collisions,
                     &mut brace.animations,
                 );
                 shell.appends.push(brace);
+                writers.appends.push(row.writer);
                 DefRef::Append(shell.appends.len() - 1)
             }
             // 点は、すぐ前に写した持ち主のブレスに付ける。
@@ -248,18 +338,29 @@ fn braces_by_surface(shell: &Shell) -> BTreeMap<u32, Vec<DefRef>> {
     braces
 }
 
-fn targets_of(shell: &Shell, def: DefRef) -> &[AppendTarget] {
+/// お座り位置なら、それを書いたブレス。ほかはそのまま。
+pub(super) fn brace_of(def: DefRef) -> DefRef {
     match def {
-        DefRef::Surface(at)
-        | DefRef::OsuwariPoint {
-            host: PointHost::Surface(at),
-            ..
-        } => &shell.surfaces[at].targets,
-        DefRef::Append(at)
-        | DefRef::OsuwariPoint {
-            host: PointHost::Append(at),
-            ..
-        } => &shell.appends[at].targets,
+        DefRef::OsuwariPoint { host, .. } => match host {
+            PointHost::Surface(at) => DefRef::Surface(at),
+            PointHost::Append(at) => DefRef::Append(at),
+        },
+        _ => def,
+    }
+}
+
+fn targets_of(shell: &Shell, def: DefRef) -> &[AppendTarget] {
+    match brace_of(def) {
+        DefRef::Surface(at) => &shell.surfaces[at].targets,
+        DefRef::Append(at) => &shell.appends[at].targets,
+        _ => &[],
+    }
+}
+
+fn animations_of(shell: &Shell, def: DefRef) -> &[Animation] {
+    match def {
+        DefRef::Surface(at) => &shell.surfaces[at].animations,
+        DefRef::Append(at) => &shell.appends[at].animations,
         _ => &[],
     }
 }
@@ -292,22 +393,21 @@ fn own_lines(shell: &Shell, limit: usize) -> usize {
     })
 }
 
-/// 絵の在るサーフェスの、相手のブレスの前に置くブレス。`element0` が在れば絵は入れない。
+/// 絵の在るサーフェスの、相手のブレスの前に置くブレス。`element0` が在れば絵は入れない
+/// （`own_drawn` は、自前の追記が書いているか）。
 ///
 /// 絵の在る番号への `surface.append` は、番号のブレスより前に書いても効く。絵の一覧は写した先に
 /// 無いので、代わりのブレスが要る。
-fn head_brace(read: &ReadShell, id: u32, defs: &[DefRef]) -> Option<Surface> {
-    let mut head = base_image_surface(id, read.images.get(&id)?);
-    let drawn = |&def: &DefRef| match def {
-        DefRef::Surface(at) => read.shell.surfaces[at]
-            .elements
-            .iter()
-            .any(|e| e.layer == 0),
-        DefRef::Append(at) => read.shell.appends[at].elements.iter().any(|e| e.layer == 0),
+fn head_brace(source: &Source<'_>, id: u32, own_drawn: bool) -> Option<Surface> {
+    let mut head = base_image_surface(id, source.image?);
+    let drawn = |&(shell, row): &SourceRow<'_>| match row.def {
+        DefRef::Surface(at) => shell.surfaces[at].elements.iter().any(|e| e.layer == 0),
+        DefRef::Append(at) => shell.appends[at].elements.iter().any(|e| e.layer == 0),
         _ => false,
     };
-    if defs.iter().any(drawn) {
-        if matches!(defs[0], DefRef::Surface(_)) {
+    if own_drawn || source.rows.iter().any(drawn) {
+        let first = source.rows.first().map(|(_, row)| row.def);
+        if matches!(first, Some(DefRef::Surface(_))) {
             return None;
         }
         head.elements.clear();

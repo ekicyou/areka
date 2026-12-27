@@ -80,6 +80,8 @@ pub enum LentFault {
     SideInHeading,
     /// 見出しの語と相手の名前が、`,` でなく空白で区切られている。
     BlankInHeading,
+    /// 相手だけを指す見出しのブレスに `name` が書かれている。
+    NameOfLent,
     /// 相手の名前が空か、フォルダ名に使えない `\`・`:` を含む。`LentText.refused` には入らない（番号の崩れとして残す）。
     NotAName,
 }
