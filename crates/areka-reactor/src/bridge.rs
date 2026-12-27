@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::api::{
-    IconId, ItemId, Notice, PageRequest, PartDescription, ScreenPoint, SettingsWindowDescription,
-    TextWindowDescription, TextWindowId, TrayIcon, UnavailableReason,
+    IconId, ItemId, Notice, PageRequest, PartDescription, PointedRow, ScreenPoint,
+    SettingsWindowDescription, TextWindowDescription, TextWindowId, TrayIcon, UnavailableReason,
 };
 
 /// 結果の受け口を引く番号。
@@ -39,9 +39,25 @@ pub(crate) enum Job {
 /// reactor のスレッド → 主スレッド（出た順）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Event {
-    Ready { startup: Duration },
-    PartOpened { ticket: Ticket },
-    PartOutcome { ticket: Ticket, end: PartEnd },
+    Ready {
+        startup: Duration,
+    },
+    PartOpened {
+        ticket: Ticket,
+    },
+    /// 指している行が変わった。`pointed` は項目を指していなければ `None`。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "メニューの行のイベントを登録するまで送り手が無い")
+    )]
+    PartPointed {
+        ticket: Ticket,
+        pointed: Option<PointedRow>,
+    },
+    PartOutcome {
+        ticket: Ticket,
+        end: PartEnd,
+    },
     Ended(EndCause),
     Notice(Notice),
 }

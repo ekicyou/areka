@@ -7,6 +7,7 @@ mod menu_picture;
 mod menu_row;
 mod metrics;
 mod notify_icon;
+mod pointed;
 mod receiver;
 mod tray;
 mod tray_picture;
