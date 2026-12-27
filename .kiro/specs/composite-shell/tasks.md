@@ -23,7 +23,7 @@
   - _Dispatch: standard — どの動きを固定すれば崩れに気づけるかを選ぶ_
   - _Requirements: 12.1, 16.2_
 
-- [ ] 1.3 (P) 今の合成の計画と読み込みの記録を試験で固定する
+- [x] 1.3 (P) 今の合成の計画と読み込みの記録を試験で固定する
   - 合成でないシェルの合成の計画（重なりの順・入れ子・`import`・`region`・着せ替えの有無）と、読み込みの記録の行、測りの大きさを固定する
   - `:\` を含む `element` の欄、番号として読めない行き先と見出しが、今の記録を残すことも固定する
   - 読めない見本には `[abc]`・`surface abc` のような字を使う。`名前:番号` の形と頭の無い `surface.alias` は、この spec で動きが変わるので固定しない
@@ -356,3 +356,6 @@
 - 1.2: 写しの試験（`actor_dress_transcript_tests.rs`・`shell_carry_reload_tests.rs`）は areka-seriko の `debug!` の行まで固定する。合成でないシェルで行を足したり変えたりすると赤になる。
 - 1.2: `shell_carry_reload_tests.rs` は `frame/attach.rs` の決めの輪を写して回すので、`attach.rs` の結線は固定していない。6.6 のレビューで、合成でないシェルが今の道を通ることを `attach.rs` で直に見る。
 - 全部のタスク: 全体テストは `/kiro-complete` に残す（full suite: left to /kiro-complete）。SSP と areka は、書き出しだけの起動でも排他テストの机を取ってから起こす。
+- 1.3: 合成の計画は areka-emo-present の `shell_load_transcript_tests.rs` で固定した。areka-emo-compose を変えるタスクは `cargo test -p areka-emo-present` も回す。
+- 1.3（2.2 へ）: 合成でないシェルでは鍵とアニメーションの番号が等しいので、`bind_steps.rs` の `binds.contains` 2 か所・`nesting.rs` の `visible_imports`・`nesting_step.rs` の `edges_from` を番号のまま残しても 1.3 は緑のまま。2.2 で、鍵と番号が違う手組みの借り口に「着た着せ替えが別の着た着せ替えを `insert` する」形を入れて確かめる。
+- 1.3（3.1 へ）: 頭の無い `surface.alias` を読まないことを固定した今の試験が 2 本ある（`decode_tests_alias_tests.rs` の `alias_brace_without_character_scope_is_not_read`・`decode_tests_lenient_input_tests.rs` の `unreadable_numbers_are_skipped_not_zero`）。3.1 で新しい決まりに直す。`undrawn_tests.rs` も見る。

@@ -56,6 +56,9 @@ mod parse;
 mod parse_tests;
 
 #[cfg(test)]
+mod parse_unreadable_tests;
+
+#[cfg(test)]
 mod validation_tests;
 
 // 箱の転記: 画像の読み手とは別に、同じ文面から箱に関わる行だけを

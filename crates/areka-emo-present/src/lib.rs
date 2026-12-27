@@ -103,3 +103,6 @@ pub use tag_scale::TagScale;
 #[cfg(test)]
 #[global_allocator]
 static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
+#[cfg(test)]
+mod shell_load_transcript_tests;
