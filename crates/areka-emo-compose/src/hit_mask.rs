@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use areka_emo_atlas::{DecodedImage, ElementDecoder};
-use areka_parsers::shell::CollisionRegion;
+use areka_parsers::shell::{CollisionRegion, ElementPath, LenderId};
 
 /// 画素ごとに「当たる／当たらない」を持つ、画像と同じ大きさのマスク。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,15 +55,18 @@ pub fn region_mask(image: &DecodedImage, rgb: [u8; 3], invert: bool) -> RegionMa
     }
 }
 
-/// 同じファイルの見分け（区切りを揃え ASCII の大小文字を畳む）。
-fn file_key(file: &str) -> String {
-    file.replace('/', "\\").to_ascii_lowercase()
+/// 同じファイルの見分け（借り口と、区切りを揃え ASCII の大小文字を畳んだ名前）。
+type FileKey = (LenderId, String);
+
+fn file_key(file: &ElementPath) -> FileKey {
+    let name = file.as_str().replace('/', "\\").to_ascii_lowercase();
+    (file.lender(), name)
 }
 
 /// `region` の画像をファイルごとに 1 度読み、（ファイル・色・反転）ごとに持つマスクの集まり。
 #[derive(Debug, Default)]
 pub struct RegionMasks {
-    masks: HashMap<(String, [u8; 3], bool), Arc<RegionMask>>,
+    masks: HashMap<(FileKey, [u8; 3], bool), Arc<RegionMask>>,
     unreadable: Vec<(String, String)>,
 }
 
@@ -76,9 +79,9 @@ impl RegionMasks {
         decoder: &impl ElementDecoder,
     ) -> Self {
         let mut out = RegionMasks::default();
-        let mut images: HashMap<String, Option<DecodedImage>> = HashMap::new();
+        let mut images: HashMap<FileKey, Option<DecodedImage>> = HashMap::new();
         for region in regions {
-            let file = file_key(region.file.as_str());
+            let file = file_key(&region.file);
             let image = images.entry(file.clone()).or_insert_with(|| {
                 match decoder.decode_unmultiplied(&base_dir.join(region.file.as_str())) {
                     Ok(image) => Some(image),
@@ -101,7 +104,7 @@ impl RegionMasks {
     /// 読めなかったファイルの `region` には `None`。
     pub fn get(&self, region: &CollisionRegion) -> Option<&Arc<RegionMask>> {
         self.masks.get(&(
-            file_key(region.file.as_str()),
+            file_key(&region.file),
             [region.red, region.green, region.blue],
             region.invert,
         ))

@@ -8,7 +8,7 @@ use areka_parsers::package::ScopeBinds;
 use areka_parsers::shell::{LenderId, SortOrder};
 
 use crate::lent_keys::LentKeys;
-use crate::world::{AliasMap, AssetColorSpace, EmoWorld};
+use crate::world::{AliasMap, AssetColorSpace, DEFAULT_ANIMATION_SORT, EmoWorld};
 
 /// 借り口を読み直しをまたいで見分ける鍵（フォルダと側の組）。合成シェルが直に借りたとき、`borrower` の側は 0 に固定する。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -104,6 +104,33 @@ impl Lenders {
         self.gates.get(&(lender, bindgroup)).copied()
     }
 
+    /// 借り口の絵の組（自前なら `own`）。表に無い借り口は、よその絵を当てずに `None`。
+    pub(crate) fn set_of(&self, lender: LenderId, own: SetId) -> Option<SetId> {
+        if lender == LenderId::default() {
+            return Some(own);
+        }
+        let set = self.facts(lender).map(|facts| facts.set);
+        if set.is_none() {
+            tracing::error!(
+                target: "areka_emo_compose",
+                lender = lender.0,
+                "借り口の表に無い借り口の絵: 束縛しない"
+            );
+        }
+        set
+    }
+
+    /// サーフェスの重なりの順（自前なら `own`・相手に書かれていなければ既定）。
+    pub(crate) fn animation_sort<'a>(&'a self, surface: u32, own: &'a SortOrder) -> &'a SortOrder {
+        match self.lent(surface) {
+            None => own,
+            Some((lender, _)) => self
+                .facts(lender)
+                .and_then(|facts| facts.animation_sort.as_ref())
+                .unwrap_or(&DEFAULT_ANIMATION_SORT),
+        }
+    }
+
     /// サーフェスの中で、鍵 `gate` が指すアニメーションの番号。
     pub fn animation_of(&self, surface: u32, gate: u32) -> Option<u32> {
         let (lender, animation) = self
@@ -144,3 +171,7 @@ impl EmoWorld {
 #[cfg(test)]
 #[path = "lenders_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "lenders_plan_tests.rs"]
+mod plan_tests;

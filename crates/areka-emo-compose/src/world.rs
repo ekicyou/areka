@@ -61,6 +61,9 @@ pub struct ShellSettings {
     pub collision_sort: Option<SortOrder>,
 }
 
+/// `animation-sort` が書かれていないときの順（ukadoc 既定）。
+pub(crate) static DEFAULT_ANIMATION_SORT: SortOrder = SortOrder::Descend;
+
 /// 面の番号 → 外形（[`crate::plan::Extent`]）の表。[`EmoWorld::bind_atlas`] の最後に 1 度だけ
 /// 作り、以後は読むだけ（束縛の後で外形は変わらないので、合成のたびにたどり直さない）。
 #[derive(Debug, Default, Resource)]
@@ -286,7 +289,7 @@ impl EmoWorld {
         crate::fold::fold_shell_with(&mut self.world, shell, records);
     }
 
-    /// アトラス束縛（`resolve` は本呼び出しの一度きり）。
+    /// アトラス束縛（`resolve` は本呼び出しの一度きり）。`set` は自前の絵の組で、借りた絵は借り口の組から引く。
     ///
     /// `build` 後・compose 前に一度呼ぶ。全 surface entity の
     /// `SurfaceMaster.elements` を `AtlasTable::resolve` で `ElementId` へ解決し、平行な
@@ -312,9 +315,9 @@ impl EmoWorld {
                 .is_none(),
             "bind_atlas は同じ面の表に 1 度だけ呼ぶ"
         );
-        crate::atlas_bind::bind_atlas(&mut self.world, atlas, set);
+        crate::atlas_bind::bind_atlas(&mut self.world, &self.lenders, atlas, set);
         crate::film::decompose(&mut self.world, atlas);
-        crate::import::bind_imports(&mut self.world, atlas, set);
+        crate::import::bind_imports(&mut self.world, &self.lenders, atlas, set);
         let pictures = crate::fit::ElementFits::of_pictures(self, atlas);
         self.world.insert_resource(pictures);
         let (extents, nested) = crate::plan::build_extents(self, atlas);
@@ -375,14 +378,14 @@ impl EmoWorld {
     #[doc(hidden)]
     pub fn bind_imports_with(
         &mut self,
-        resolve: impl FnMut(
+        mut resolve: impl FnMut(
             &str,
         ) -> Option<(
             crate::import::ImportSheet,
             Option<crate::import::FirstFrameReason>,
         )>,
     ) {
-        crate::import::bind_imports_by(&mut self.world, resolve);
+        crate::import::bind_imports_by(&mut self.world, |_, path| resolve(path));
     }
 
     /// 分解しなかった動く絵と理由（相対パスの昇順）。
@@ -445,15 +448,14 @@ impl EmoWorld {
         }
     }
 
-    /// 実効 animation ソート順（未指定は ukadoc 既定 `Descend`）。合成のたびに読むので
+    /// シェル自身の実効 animation ソート順（未指定は ukadoc 既定 `Descend`）。合成のたびに読むので
     /// 写さずに借りる（知らない値でも確保しない）。
     pub fn animation_sort(&self) -> &SortOrder {
-        static DESCEND: SortOrder = SortOrder::Descend;
         self.world
             .resource::<ShellSettings>()
             .animation_sort
             .as_ref()
-            .unwrap_or(&DESCEND)
+            .unwrap_or(&DEFAULT_ANIMATION_SORT)
     }
 
     /// 実効 collision ソート順（未指定は `None`＝記述順）。

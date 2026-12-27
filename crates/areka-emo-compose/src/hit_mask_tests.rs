@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use areka_emo_atlas::{DecodeError, DecodedImage, ElementDecoder, MemoryDecoder};
-use areka_parsers::shell::{CollisionRegion, ElementPath};
+use areka_parsers::shell::{CollisionRegion, ElementPath, LenderId};
 
 use super::{RegionMasks, region_mask};
 
@@ -290,4 +290,28 @@ fn unreadable_file_is_read_once_and_recorded_once() {
     for r in &regions {
         assert!(masks.get(r).is_none());
     }
+}
+
+/// 同じ名前の画像でも、借り口が違えば別のファイルとして読み、別のマスクを引く。
+#[test]
+fn same_file_name_of_another_lender_is_another_mask() {
+    let base = Path::new("shell");
+    let mut inner = MemoryDecoder::new();
+    inner.insert_unmultiplied(base.join("a.png"), row(&[RED]));
+    let decoder = Counting {
+        inner,
+        reads: RefCell::new(Vec::new()),
+    };
+    let own = region("a.png", [255, 0, 0], false);
+    let lent = |lender| CollisionRegion {
+        file: ElementPath::lent("a.png".into(), LenderId(lender)),
+        ..own.clone()
+    };
+    let loaded = [own.clone(), lent(1)];
+    let masks = RegionMasks::load(loaded.iter(), base, &decoder);
+
+    assert_eq!(decoder.reads.borrow().len(), 2);
+    let (a, b) = (masks.get(&own).unwrap(), masks.get(&lent(1)).unwrap());
+    assert!(!Arc::ptr_eq(a, b));
+    assert!(masks.get(&lent(2)).is_none());
 }
