@@ -1,6 +1,7 @@
 use super::*;
 use crate::charset::{Charset, CharsetPolicy};
-use crate::shiori3::{Method, ParsedResponse};
+use crate::request_headers::RequestHeaders;
+use crate::shiori3::{Method, ParsedResponse, ShioriRequest};
 use crate::{shiori2, shiori3, shiori4};
 use areka_shiori_host_ipc::frames::encode_v4_reply;
 
@@ -82,5 +83,49 @@ fn a_response_without_pass_thru_headers_allocates_nothing_for_them() {
     for (dialect, parsed) in read_in_every_dialect(200, headers) {
         assert_eq!(parsed.value.as_deref(), Some("v"), "{dialect}");
         assert_eq!(parsed.pass_thru.capacity(), 0, "{dialect}");
+    }
+}
+
+#[test]
+fn every_dialect_writes_extra_headers_after_the_name_line() {
+    let sjis = Charset::for_label("Shift_JIS").expect("Shift_JIS");
+    let extra = [
+        ("X-MCP-PassThru-Mood".to_owned(), "a😀".to_owned()),
+        ("X-SSTP-PassThru-Empty".to_owned(), String::new()),
+    ];
+    let pairs = "X-MCP-PassThru-Mood: a😀\r\nX-SSTP-PassThru-Empty: \r\n";
+    let replaced_pairs = pairs.replace('😀', "&#128512;");
+    // 2.x の翻訳は名前の行が無いので、`Sender` の直後。
+    for (id, is_resource, before) in [
+        ("OnMcpProbe", false, "Event: OnMcpProbe\r\n"),
+        ("username", true, "ID: username\r\n"),
+        ("OnTranslate", false, "Sender: areka\r\n"),
+    ] {
+        let mut req = ShioriRequest {
+            method: Method::Get,
+            id,
+            references: &[],
+            headers: RequestHeaders::internal("areka"),
+            status: Some("talking"),
+            charset: sjis,
+        };
+        req.headers.extra = &extra;
+
+        let v2 = shiori2::build_request(&req, is_resource).expect("2.x");
+        let v3 = shiori3::build_request(&req);
+        for (dialect, encoded, before) in [
+            ("2.x", v2, before.to_owned()),
+            ("3.0", v3, format!("ID: {id}\r\n")),
+        ] {
+            let text = String::from_utf8(encoded.bytes).expect("ASCII");
+            let expected = format!("{before}{replaced_pairs}");
+            assert!(text.contains(&expected), "{dialect} {id}: {text}");
+            assert_eq!(encoded.replaced, 1, "{dialect} {id}");
+        }
+
+        let v4 = shiori4::build_request(&req);
+        let text = String::from_utf8_lossy(&v4.bytes);
+        let expected = format!("ID: {id}\r\n{pairs}");
+        assert!(text.contains(&expected), "SHIORI4 {id}: {text}");
     }
 }

@@ -393,3 +393,40 @@ fn headers_absent_in_2x_are_not_read() {
     assert_eq!(r.error_description, None);
     assert_eq!(r.security_level, None);
 }
+
+/// 追加の見出しは名前の行の直後（翻訳は `Sender` の直後）。表せない文字は数値文字参照。
+#[test]
+fn extra_headers_follow_the_name_line() {
+    let extra = [("X-MCP-PassThru-Mood".to_owned(), "あ😀".to_owned())];
+    let references = refs(&["x"]);
+    for (id, is_resource, expected) in [
+        (
+            "OnMcpProbe",
+            false,
+            &b"GET Sentence SHIORI/2.2\r\nCharset: Shift_JIS\r\nSecurityLevel: local\r\nSender: SSP\r\nEvent: OnMcpProbe\r\nX-MCP-PassThru-Mood: \x82\xa0&#128512;\r\nStatus: talking\r\nReference0: x\r\n\r\n"[..],
+        ),
+        (
+            "username",
+            true,
+            b"GET String SHIORI/2.5\r\nCharset: Shift_JIS\r\nSecurityLevel: local\r\nSecurityOrigin: null\r\nSender: SSP\r\nID: username\r\nX-MCP-PassThru-Mood: \x82\xa0&#128512;\r\nStatus: talking\r\nReference0: x\r\n\r\n",
+        ),
+        (
+            "OnTranslate",
+            false,
+            b"TRANSLATE Sentence SHIORI/2.6\r\nCharset: Shift_JIS\r\nSecurityLevel: local\r\nSecurityOrigin: null\r\nSender: SSP\r\nX-MCP-PassThru-Mood: \x82\xa0&#128512;\r\nStatus: talking\r\nSentence: x\r\n\r\n",
+        ),
+    ] {
+        let mut req = ShioriRequest {
+            method: Method::Get,
+            id,
+            references: &references,
+            headers: ssp_headers(),
+            status: Some("talking"),
+            charset: sjis(),
+        };
+        req.headers.extra = &extra;
+        let encoded = build_request(&req, is_resource).expect("送るはず");
+        assert_eq!(encoded.replaced, 1, "{id}");
+        assert_bytes(Some(encoded.bytes), expected);
+    }
+}

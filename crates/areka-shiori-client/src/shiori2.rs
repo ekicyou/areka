@@ -139,6 +139,9 @@ pub fn build_request(req: &ShioriRequest<'_>, is_resource: bool) -> Option<Encod
         Route::String => line("ID", req.id),
         Route::Translate => {}
     }
+    for (name, value) in h.extra {
+        line(name, value);
+    }
     if let Some(status) = req.status {
         line("Status", status);
     }
