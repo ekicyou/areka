@@ -120,7 +120,7 @@ graph TB
 
 ## File Structure Plan
 
-行数は 2026-12-23 の作業木で数えた。「段」は、その変更が要る最初の段である。テストは `structure.md` の決まりどおり、各ファイルの兄弟 `<stem>_tests.rs` に置く。
+行数は 2026-12-27 の `main`（30f9eab82）で数えた。「段」は、その変更が要る最初の段である。テストは `structure.md` の決まりどおり、各ファイルの兄弟 `<stem>_tests.rs` に置く。
 
 ### 新しいファイル
 
@@ -170,12 +170,12 @@ graph TB
 | `areka-seriko/src/{bind,actor_bind}.rs`（594・123） | 借り口が在るときだけ `bind_lent.rs` へ分かれる | 1 |
 | `areka-seriko/src/{state,state_hover}.rs`（919・138） | 欄 `dress` を 1 つ足す。写し `WornBinds` に名前の控えを含める | 1 |
 | `areka-seriko/src/{resolve,shell_fallback,actor_sink,lib}.rs` | 鍵の解決を `SurfaceKeys` へ。番号の引き継ぎ。控えを読む口と、着せ替えを借り口ごとに戻す口 | 1 |
-| `areka-seriko/src/{actor,actor_scope,looper,looper_stage}.rs`（791・177・933・−） | `SerikoReplace` に名指しの既定の候補を足し、差し替えで入れ替える。着せ替えを戻す合図を受ける | 1 |
+| `areka-seriko/src/{actor,actor_scope,looper,looper_stage}.rs`（804・178・940・243） | `SerikoReplace` に名指しの既定の候補を足し、差し替えで入れ替える。着せ替えを戻す合図を受ける | 1 |
 | `areka-emo-text/src/state_route.rs` | `SurfaceFallback` に番号の引き継ぎを持つ | 1 |
-| `areka-placement/src/{measure,descript_window_keys,lib}.rs`（637・281・662） | 最初に出すサーフェス・欠けたときの大きさ・`ShellLocator` の受け渡し | 1 |
+| `areka-placement/src/{measure,descript_window_keys,lib}.rs`（637・281・693） | 最初に出すサーフェス・欠けたときの大きさ・`ShellLocator` の受け渡し | 1 |
 | `areka-runtime/src/{assets,switch_assets,scope_build,shell_box_assets,shell_carry,lib}.rs` | 探す口の受け渡し・失敗に数えない絵・番号と着せ替えの引き継ぎ・`naming_defaults` を `candidates_in` から作る。`lib.rs` に `shell_locator` の宣言を足す | 1 |
-| `areka-runtime/src/frame/{switch,attach}.rs`（937・577） | 引き継ぎの材料を渡す。`switch.rs` に足すのは呼び出しだけ | 1 |
-| `areka-session/src/{ghost_session,shell_balloon_switch}.rs`（763・483） | 根の並びを渡す | 1 |
+| `areka-runtime/src/frame/{switch,attach}.rs`（934・577） | 引き継ぎの材料を渡す。`switch.rs` に足すのは呼び出しだけ | 1 |
+| `areka-session/src/{ghost_session,shell_balloon_switch}.rs`（778・483） | 根の並びを渡す | 1 |
 | `areka/src/offline_dump/{mod,bind_spec}.rs`（312・107） | 探す口と、借り口を含む着せ替えの表 | 1 |
 | `doc/compat-architecture.md`・`doc/README.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 対応表・文書の一覧・`surface.alias` の行の記述 | 1・2 |
 
@@ -505,7 +505,7 @@ impl LeafTones {
 }
 ```
 
-`DrawNodes::sync` と `GpuAtlas` の用意の口が、`LeafTone` の代わりに `&LeafTones` を受ける。葉は重ねる前に 1 枚ずつ合成の色空間へ直されるので、色空間の違う絵を 1 枚に混ぜても、重ねる計算は今と同じになる。
+`DrawNodes::sync` と `GpuAtlas` の用意の口が、`LeafTone` の代わりに `&LeafTones` を受ける。画面の外で描く口 `render_plan_at` は、色空間の引数 `asset` を `&LeafTones` に替え、余白の引数 `reveal` は今のまま残す。葉は重ねる前に 1 枚ずつ合成の色空間へ直されるので、色空間の違う絵を 1 枚に混ぜても、重ねる計算は今と同じになる。
 
 ### areka-seriko
 
@@ -733,7 +733,7 @@ impl DefaultSurfaces {
 
 ## Testing Strategy
 
-テストは Windows で動かす。このクラウドで通せるのは `cargo check -p areka-parsers` だけである。見本のシェルは、テストのコードの中の字と小さな画像で作り、配布されているシェルは使わない（16.4）。
+テストは Windows で動かす。見本のシェルは、テストのコードの中の字と小さな画像で作り、配布されているシェルは使わない（16.4）。
 
 | 番号 | 段 | 所 | 確かめること |
 |---|---|---|---|
