@@ -1,5 +1,6 @@
 //! メニューで指している行のサムネイル（絵の窓の出し入れ）。
 
+mod place;
 mod window;
 
 use areka_reactor::{ItemId, PointedRow, ScreenRect};
