@@ -98,7 +98,7 @@
   - _Boundary: ArgumentCheck_
   - _Dispatch: mechanical — `array of string` の検査に倣う_
   - _Requirements: 1.5_
-- [ ] 5.2 (P) 失敗の本文の記録を、1 行目だけにする
+- [x] 5.2 (P) 失敗の本文の記録を、1 行目だけにする
   - 本文の最初の CR LF までを残し、CR LF の無い本文は今と同じ全文を残す
   - 完了の形: `areka-mcp` のテストで、データの行を持つ `NG:` の本文から、値が記録に出ない。今の橋のテストはそのまま通る
   - _Boundary: areka-mcp の橋の記録_

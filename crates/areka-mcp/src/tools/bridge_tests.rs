@@ -238,6 +238,24 @@ fn failed_answer_puts_text_in_debug() {
     assert_eq!(count(&events, Level::WARN), 0, "{events:?}");
 }
 
+/// 失敗の本文が複数行なら、記録は 1 行目だけ（返す結果は全文のまま）。
+#[test]
+fn multiline_failure_logs_only_the_first_line() {
+    let body = "status=500; the ghost returned an error.\r\n{\"name\":\"X\",\"value\":\"secret\"}";
+    let (tx, rx) = mpsc::channel::<ToolRequest>();
+    let receiver = std::thread::spawn(move || {
+        let request = rx.recv().expect("要求が届く");
+        request.reply.send(outcome::ng(body));
+    });
+    let (got, events, _) = run(tx, LONG);
+    receiver.join().unwrap();
+    assert_eq!(got, outcome::ng(body));
+    assert_eq!(
+        the_debug(&events).field_str("text"),
+        Some("NG:status=500; the ghost returned an error.")
+    );
+}
+
 /// ⑸ 上限の後の送りは何も起こさない（待つ側はもう居ない・panic しない）。
 #[test]
 fn send_after_timeout_does_nothing() {

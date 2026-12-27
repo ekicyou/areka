@@ -602,7 +602,7 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 
 この spec が足す記録には、組の値とデータのヘッダの値を載せない。名前と数だけを載せる。今の記録のうち、値に触れるのは次の 2 つである。
 
-- 橋の `call`（`crates/areka-mcp/src/tools/bridge.rs`）は、`isError: true` の本文を全部 DEBUG に残す。エラー応答ではデータのヘッダの値も載ってしまうので、**本文の最初の CR LF までだけを残す**ように直す。CR LF の入った `NG:` の本文を返すツールはほかに無いので、ほかのツールの記録は変わらない。
+- 橋の `call`（`crates/areka-mcp/src/tools/bridge.rs`）は、`isError: true` の本文を全部 DEBUG に残す。エラー応答ではデータのヘッダの値も載ってしまうので、**本文の最初の CR LF までだけを残す**ように直す。CR LF の入った `NG:` の本文を返しうるツールは、見た限り、呼び手が改行入りのエイリアスの行を渡したときの `set_property` だけである。このときも、答えの本文は全文のまま変わらない。
 - `shiori_request` の TRACE は Reference の値を残す。`raise_event` と同じ今の動きなので変えない。組は載らない。
 
 ## Testing Strategy
