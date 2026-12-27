@@ -78,6 +78,11 @@ impl CharTraits {
         use RunKind::*;
         matches!(self.kind, Letter | Digit | Quote | Hyphen | Slash | Symbol)
     }
+
+    /// 半角の空白か。
+    pub(crate) fn is_space(self) -> bool {
+        self.row == Row::Space
+    }
 }
 
 /// 見た目の字 1 つを、先頭の符号で分類する。

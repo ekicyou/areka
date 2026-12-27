@@ -9,7 +9,7 @@
 //!
 //! 1. **純粋層**（[`state`]／[`place`]／[`writing`]／[`region`]／[`cursor_tag`]／[`layout`]／[`canvas`]／
 //!    [`viewbox`]／[`look`]／[`color`]／[`scroll_marker`]／[`segment`]／[`wrap`]／[`choice`]／
-//!    [`balloon_overrides`]／[`inline_marker`]／`kinsoku`／`lookahead`／`underline`）——
+//!    [`balloon_overrides`]／[`inline_marker`]／[`typeset_plan`]／`kinsoku`／`lookahead`／`underline`）——
 //!    `windows` 系 crate 非依存の決定論檻。純粋層モジュールに `windows` の import が
 //!    現れたらレビューエラー（本 crate のテストでも構造検証する）。
 //! 2. **COM 層**（[`draw`]／[`surface`]／[`viewbox_draw`]）——DirectWrite/D2D/WUC を
@@ -69,10 +69,6 @@ pub mod color;
 pub mod cursor_tag;
 pub mod draw;
 pub mod inline_marker;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "呼び手の折り返しの計画がまだ無い")
-)]
 mod kinsoku;
 pub mod layout;
 pub mod look;
@@ -88,6 +84,8 @@ pub mod sink;
 pub mod state;
 pub mod surface;
 mod talk_owner;
+#[cfg_attr(not(test), expect(dead_code, reason = "計画に従う配置の腕がまだ無い"))]
+pub mod typeset_plan;
 mod underline;
 pub mod viewbox;
 pub mod viewbox_draw;
@@ -363,6 +361,11 @@ mod tests {
         ("wrap.rs", include_str!("wrap.rs")),
         ("kinsoku.rs", include_str!("kinsoku.rs")),
         ("kinsoku_tests.rs", include_str!("kinsoku_tests.rs")),
+        ("typeset_plan.rs", include_str!("typeset_plan.rs")),
+        (
+            "typeset_plan_tests.rs",
+            include_str!("typeset_plan_tests.rs"),
+        ),
         // 装飾・先渡し・行の組み立て・描画の計画の純粋モジュールとその兄弟テスト／支援
         // （`draw_metrics.rs`／`draw_line_store.rs` は COM 層なので載せない）。
         ("color.rs", include_str!("color.rs")),
@@ -662,7 +665,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 129, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 131, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",
