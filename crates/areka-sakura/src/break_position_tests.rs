@@ -183,6 +183,7 @@ fn reached_tags_are_counted_and_the_end_of_script_is_not() {
         (r"\q[はい,OnYes]\1\e", 1000, 14),
         (r"\q[はい,OnYes]\0\e", 1000, 14),
         (r"\q[はい,OnYes]\n\e", 1000, 14),
+        (r"\q[はい,OnYes]\![nosuch]\e", 1000, 22),
         (r"あ\0い", 0, 1),
         (r"あ\0い", 50, 4),
         (r"あ\nい", 0, 1),
