@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use areka_emo_compose::{BindSet, PatternState, SurfaceKeyOutcome};
+use areka_emo_compose::{BindSet, PatternState, SurfaceKeyOutcome, SurfaceRenumber};
 use dola::cue::ActorKey;
 
 use crate::bind::{DefaultBinds, accumulate};
@@ -24,6 +24,9 @@ use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback, SurfaceK
 mod balloon_face;
 use balloon_face::BalloonAsk;
 pub(crate) use balloon_face::BalloonFaceFallback;
+
+#[path = "state_dress.rs"]
+mod dress;
 
 #[path = "state_hover.rs"]
 mod hover;
@@ -147,6 +150,8 @@ pub enum PatternApplyOutcome {
 pub struct ScopeStates {
     /// 話者スコープごとの現 surface 状態（スコープの昇順に並ぶ・[`ScopeStates::shown_slots`] の順）。
     scopes: BTreeMap<ActorKey, ScopeState>,
+    /// 隠れているスコープの、隠れる前に出していた面（出ているスコープの値は使わない・[`ScopeStates::current_lender`]）。
+    hidden_from: BTreeMap<ActorKey, u32>,
     /// バルーン面のスコープごとの現 surface 状態。同型 [`ScopeState`] だが `scopes` とは別 map で、
     /// `\b` の適用（`apply_balloon`）とバルーンの切り替え（`rebase_balloon_faces`）が書く
     /// （`apply()` は触らない・`static_binds` はバルーンでは使わない）。
@@ -198,6 +203,7 @@ impl ScopeStates {
     pub fn new(static_binds: DefaultBinds) -> Self {
         Self {
             scopes: BTreeMap::new(),
+            hidden_from: BTreeMap::new(),
             balloon: BTreeMap::new(),
             balloon_faces: BTreeMap::new(),
             balloon_asks: BTreeMap::new(),
@@ -280,7 +286,11 @@ impl ScopeStates {
                 if self.scopes.get(scope) == Some(&ScopeState::Hidden) {
                     return ApplyOutcome::Unchanged;
                 }
-                self.scopes.insert(scope.clone(), ScopeState::Hidden);
+                if let Some(ScopeState::Shown(id)) =
+                    self.scopes.insert(scope.clone(), ScopeState::Hidden)
+                {
+                    self.hidden_from.insert(scope.clone(), id);
+                }
                 self.touch_stage();
                 ApplyOutcome::Changed(DisplayCommand::Hide {
                     scope: scope.clone(),
@@ -353,8 +363,13 @@ impl ScopeStates {
     ///
     /// 静的な着せ替えを新しいシェルの既定へ入れ替え、動的な着せ替えとシェル側のパターンの
     /// 進行を消す（着せ替えの区分はシェルごとの定義ゆえ持ち越さない）。今の面（`scopes`・
-    /// `balloon`）とバルーン側のパターンの進行は保つ。発行はしない（合図は呼び手が出す）。
+    /// `balloon`）とバルーン側のパターンの進行は保つ。隠れる前の面は新しいシェルの番号へ直す。
+    /// 発行はしない（合図は呼び手が出す）。
     pub fn rebase_shell(&mut self, static_binds: DefaultBinds) {
+        self.renumber_hidden(&SurfaceRenumber::between(
+            self.static_binds.lenders(),
+            static_binds.lenders(),
+        ));
         self.static_binds = static_binds;
         self.dynamic_binds.clear();
         self.pattern_states
@@ -399,6 +414,7 @@ impl ScopeStates {
                 }
                 SurfaceKeep::Hide => {
                     self.scopes.insert(scope.clone(), ScopeState::Hidden);
+                    self.hidden_from.remove(&scope);
                     outcomes.push(ShellFallbackOutcome::Hidden {
                         scope,
                         missing,
@@ -731,6 +747,7 @@ impl ScopeStates {
             .cloned()
             .collect();
         self.scopes.retain(|scope, _| keep.contains(scope));
+        self.hidden_from.retain(|scope, _| keep.contains(scope));
         self.balloon.retain(|scope, _| keep.contains(scope));
         self.balloon_faces.retain(|scope, _| keep.contains(scope));
         self.balloon_asks.retain(|scope, _| keep.contains(scope));

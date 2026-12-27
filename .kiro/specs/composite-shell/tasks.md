@@ -195,7 +195,7 @@
   - _Dispatch: standard — 既定・上書き・鍵の 3 つを重ねる_
   - _Requirements: 8.6, 8.9, 8.13, 8.14_
 
-- [ ] 5.2 スコープごとに、今の借り口を覚える
+- [x] 5.2 スコープごとに、今の借り口を覚える
   - 最後に出したシェルのサーフェスから、今の借り口を引く。隠れている間は最後の値、まだ何も出していなければ合成シェル自身にする
   - シェルの差し替えでは、最後の値に番号の引き継ぎを当てる。無くなっていれば合成シェル自身に戻す
   - 試験: 隠している間と、まだ何も出していないときの答え。差し替えの後に古い借り口が残らない
@@ -416,3 +416,6 @@
 - 4.7（7.1 へ）: `shell_lender_*` の行と欄の一覧を文書に書くときは shell_weave_log.rs を見る。相手 1 つ＝フォルダ 1 つにつき 1 行。
 - 5.1（5.3・5.4 へ）: 借り口ごとの着せ替えの表は `BindResolver::resolve_in`・`policy_in` で引く（借り口 0 が自前）。番号はもう鍵に直してある。`category_ids`・`category_parts_in_order`・`name_of` は自前の表だけを読むので、要るなら非公開の `names(ns, lender)` を通して広げる。
 - 5.1（6.2・6.7 へ・必須）: `DefaultBinds` と `BindResolver` の両方を、`from_groups` から `with_lenders` へ替える（areka-runtime の assets.rs、areka の offline_dump）。片方だけ替えると、既定では着いている物を指令で外せない。
+- 5.2（5.3・5.4 へ）: 今の借り口は `ScopeStates::current_lender` で引く。借り口の番号は覚えず、最後に出したサーフェスから毎回引く。state.rs は 946 行なので、足す物は state_dress.rs へ置く。
+- 5.2（6.5 へ・必須）: 隠れているスコープの最後のサーフェスは `ShellCarry` に載っていない。ゴーストの読み直しでも運び、番号の引き継ぎを当てて、試験で見る。
+- 5.2（6.5 へ・必須）: `rebase_shell` は前の `Lenders` を捨てるので、その後の `fall_back_shell_surfaces`・`fall_back_text_surfaces` では引き継ぎの表を作れない。差し替えの前に作るか、`rebase_shell` から受け取る。隠れているスコープの控え（`hidden_from`）には `rebase_shell` がもう当てているので、2 度当てない。
