@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
 use areka_parsers::shell::{
-    AppendTarget, DefRef, ElementClip, ElementOptionFault, ElementPath, Shell, ShellIssue,
+    AppendTarget, DefRef, Element, ElementClip, ElementOptionFault, ElementPath, Shell, ShellIssue,
+    split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -24,13 +25,7 @@ pub(crate) fn resolve_digit_images(
     names: &[String],
     images: &BTreeMap<u32, String>,
 ) -> BTreeSet<String> {
-    let mut files: BTreeMap<String, &String> = BTreeMap::new();
-    for name in names {
-        if let Some((digits, _)) = face_digits_of("", name, PNG_ONLY) {
-            let file = files.entry(digits).or_insert(name);
-            *file = name.min(*file);
-        }
-    }
+    let files = digit_images(names);
     let mut unused = BTreeSet::new();
     let surfaces = shell.surfaces.iter().flat_map(|s| &s.elements);
     let appends = shell.appends.iter().flat_map(|a| &a.elements);
@@ -43,7 +38,7 @@ pub(crate) fn resolve_digit_images(
     let world = EmoWorld::build_with_images_quiet(shell, images);
     // 崩れはブレスを名指せない（同じ見出しのブレスが在りうる）ので、同じ番号・同じ綴りの行と登場順に突き合わせる。
     // 画像として読まない行も `None` で数えないと、後ろの崩れがずれる。
-    let mut clips: BTreeMap<(u32, String), VecDeque<Option<ElementClip>>> = BTreeMap::new();
+    let mut clips = ClipRows::new();
     for def in &shell.definitions {
         let brace = match *def {
             DefRef::Surface(i) => shell
@@ -62,6 +57,9 @@ pub(crate) fn resolve_digit_images(
         for element in elements {
             let kind = element_kind(&element.path);
             if kind == ElementKind::Image {
+                if lent_number(element) {
+                    push_clip(&mut clips, element, false);
+                }
                 continue;
             }
             let mut file = files.get(element.path.as_str());
@@ -72,17 +70,78 @@ pub(crate) fn resolve_digit_images(
                 unused.insert(name.to_string());
                 file = None;
             }
-            if let Some(clip) = element.options.clipping() {
-                clips
-                    .entry((element.layer, element.options.as_str().to_string()))
-                    .or_default()
-                    .push_back(file.map(|_| clip));
-            }
+            push_clip(&mut clips, element, file.is_some());
             if let Some(file) = file {
                 element.path = ElementPath::new(file.to_string());
             }
         }
     }
+    settle_rows(issues, clips);
+    unused
+}
+
+/// 数字だけの名前の画像（数字列 → ファイル名）。
+pub(crate) fn digit_images(names: &[String]) -> BTreeMap<String, String> {
+    let mut files: BTreeMap<String, &String> = BTreeMap::new();
+    for name in names {
+        if let Some((digits, _)) = face_digits_of("", name, PNG_ONLY) {
+            let file = files.entry(digits).or_insert(name);
+            *file = name.min(*file);
+        }
+    }
+    let files = files.into_iter();
+    files.map(|(digits, file)| (digits, file.clone())).collect()
+}
+
+/// サーフェスを置く行として崩れを積んだ、切り抜きを持つ `element` の行（番号と綴りごと・登場順）。
+/// 画像として読むと決めた行だけが矩形を持つ。
+type ClipRows = BTreeMap<(u32, String), VecDeque<Option<ElementClip>>>;
+
+fn push_clip(rows: &mut ClipRows, element: &Element, reads_as_image: bool) {
+    if let Some(clip) = element.options.clipping() {
+        rows.entry((element.layer, element.options.as_str().to_string()))
+            .or_default()
+            .push_back(reads_as_image.then_some(clip));
+    }
+}
+
+/// `シェル:番号` の欄か。
+fn lent_number(element: &Element) -> bool {
+    let split = split_lent_picture(element.path.as_str());
+    split.is_some_and(|(lender, name)| lender.is_ok() && name.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// サーフェスを置く行として読んだ、切り抜きを持つ `element` の行（登場順）。
+pub(crate) fn nested_clips(shell: &Shell) -> Vec<Element> {
+    let braces = shell.definitions.iter().map(|def| match *def {
+        DefRef::Surface(at) => shell.surfaces[at].elements.as_slice(),
+        DefRef::Append(at) => &shell.appends[at].elements,
+        _ => &[],
+    });
+    let nested = |e: &&Element| lent_number(e) || element_kind(&e.path) != ElementKind::Image;
+    braces
+        .flatten()
+        .filter(|e| e.options.clipping().is_some())
+        .filter(nested)
+        .cloned()
+        .collect()
+}
+
+/// `シェル:番号` の欄が決まった後に、画像として読む欄（`is_image`）の切り抜きの崩れを画像のものへ直す。
+pub(crate) fn settle_clips(
+    issues: &mut Vec<ShellIssue>,
+    nested: Vec<Element>,
+    is_image: impl Fn(&str) -> bool,
+) {
+    let mut rows = ClipRows::new();
+    for element in &nested {
+        let image = lent_number(element) && is_image(element.path.as_str());
+        push_clip(&mut rows, element, image);
+    }
+    settle_rows(issues, rows);
+}
+
+fn settle_rows(issues: &mut Vec<ShellIssue>, mut clips: ClipRows) {
     issues.retain_mut(|issue| {
         let ShellIssue::ElementOption {
             element,
@@ -103,7 +162,6 @@ pub(crate) fn resolve_digit_images(
             Some(_) => false,
         }
     });
-    unused
 }
 
 /// 見出しの番号（除外を引いた残り）が `id` 1 つだけか。

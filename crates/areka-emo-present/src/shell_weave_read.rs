@@ -11,14 +11,14 @@ use areka_parsers::kv::parse_kv;
 use areka_parsers::package::{BindGroupDefaults, points_outside, read_bindgroup_defaults_quiet};
 use areka_parsers::shell::{
     AliasFile, CollisionShape, ElementLine, LentText, PatternWord, Shell, ShellIssue, ShellText,
-    parse_alias_file, parse_all, pattern_word,
+    parse_alias_file, parse_all, pattern_word, split_lent_picture,
 };
 
 use crate::asset_space::ASSET_SPACE_KEY;
 use crate::load_records::LoadRecords;
 use crate::scale::DEFAULT_AUTHOR_DPI;
 use crate::shell_target::alias_file::{ALIAS_TXT, prepend_aliases};
-use crate::shell_target::digit_image::resolve_digit_images;
+use crate::shell_target::digit_image::{digit_images, resolve_digit_images};
 use crate::shell_target::issue_log::undrawn_elements;
 use crate::shell_target::{
     DESCRIPT_TXT, SURFACES_TXT, SurfaceImageSelection, list_file_names, select_surface_images,
@@ -41,6 +41,10 @@ pub(crate) struct ReadShell {
     pub shadowed: BTreeSet<String>,
     /// 在るサーフェス → その `element` と `pattern` が指すサーフェス（無い番号も含む）。
     pub uses: BTreeMap<u32, BTreeSet<u32>>,
+    /// 在るサーフェス → その `element` の欄のうち、別のシェルを指す `シェル:名前`。
+    pub lent_fields: BTreeMap<u32, Vec<String>>,
+    /// 数字だけの名前の画像（数字列 → ファイル名）。
+    pub digit_images: BTreeMap<String, String>,
     /// 在るサーフェスと、そのコマが指す無いサーフェスの組。
     pub dangling: BTreeSet<(u32, u32)>,
     /// 描けない描画メソッドの `element` の行。
@@ -125,6 +129,8 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
     Ok(ReadShell {
         dir: dir.to_path_buf(),
         uses: surface_uses(&world),
+        lent_fields: lent_fields(&world),
+        digit_images: digit_images(&names),
         dangling: world.dangling_pattern_targets(),
         undrawn: undrawn_elements(undrawn, image_elements),
         shell,
@@ -176,7 +182,7 @@ fn unread_settings(descript: &str, alpha: UseSelfAlpha, space: AssetColorSpace) 
     settings.into_iter().flatten().collect()
 }
 
-/// フォルダの外を指す絵の行を定義から除き、書かれたパスを返す。
+/// フォルダの外を指す絵の行を定義から除き、書かれたパスを返す。別のシェルを指す欄は、相手を探すときに調べる。
 fn drop_outside_pictures(shell: &mut Shell) -> BTreeSet<String> {
     let mut outside = BTreeSet::new();
     let mut inside = |path: &str| {
@@ -195,7 +201,10 @@ fn drop_outside_pictures(shell: &mut Shell) -> BTreeSet<String> {
         .iter_mut()
         .map(|a| (&mut a.elements, &mut a.collisions, &mut a.animations));
     for (elements, collisions, animations) in surfaces.chain(appends) {
-        elements.retain(|e| inside(e.path.as_str()));
+        elements.retain(|e| {
+            let path = e.path.as_str();
+            split_lent_picture(path).is_some() || inside(path)
+        });
         collisions.retain(|c| match &c.shape {
             CollisionShape::Region(region) => inside(region.file.as_str()),
             _ => true,
@@ -225,6 +234,19 @@ fn surface_uses(world: &EmoWorld) -> BTreeMap<u32, BTreeSet<u32>> {
         Some((id, nested.chain(drawn).collect()))
     };
     world.surface_ids().filter_map(uses_of).collect()
+}
+
+fn lent_fields(world: &EmoWorld) -> BTreeMap<u32, Vec<String>> {
+    let fields_of = |id| {
+        let elements = world.surface(id)?.elements.iter();
+        let fields = elements.map(|e| e.path.as_str());
+        let fields: Vec<_> = fields
+            .filter(|field| split_lent_picture(field).is_some())
+            .map(str::to_string)
+            .collect();
+        (!fields.is_empty()).then_some((id, fields))
+    };
+    world.surface_ids().filter_map(fields_of).collect()
 }
 
 #[cfg(test)]

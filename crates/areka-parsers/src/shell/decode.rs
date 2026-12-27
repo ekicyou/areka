@@ -208,8 +208,12 @@ impl Reading {
     fn element_options(&mut self, element: &Element) {
         let reading = read_options(element.options.as_str());
         let path = element.path.as_str();
-        // 入れ子の面の見分けは emo-compose の `element_kind` と同じ規則。
-        let nested = !path.is_empty() && path.bytes().all(|b| b.is_ascii_digit());
+        // 入れ子の面の見分けは emo-compose の `element_kind` と同じ規則。`シェル:番号` も同じに見る。
+        let number = match split_lent_picture(path) {
+            Some((Ok(_), number)) => number,
+            _ => path,
+        };
+        let nested = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
         let nested_fault = (nested && reading.clip.is_some()).then(|| {
             (
                 ElementOptionFault::NestedSurface,

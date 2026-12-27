@@ -12,6 +12,8 @@ use crate::shell_locator::LoadMode;
 use crate::shell_target::test_support::insert_solid;
 use crate::shell_target::{ShellTarget, load_shell_target_from};
 
+#[path = "shell_weave_picture_tests.rs"]
+mod picture_tests;
 #[path = "shell_weave_override_writer_tests.rs"]
 mod writer_tests;
 

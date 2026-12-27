@@ -36,7 +36,7 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    LenderId, Shell, ShellText, Surface,
+    LenderId, Shell, ShellText, Surface, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -493,6 +493,7 @@ fn load_shell_target_with(
     let mut traced = None;
     let mut writers = Vec::new();
     let (shell, dirs, lent_tables) = if lent.uses_syntax {
+        let clips = digit_image::nested_clips(&shell);
         let own = OwnShell {
             shell,
             lent: &lent,
@@ -511,10 +512,14 @@ fn load_shell_target_with(
             own_braces,
             writers: by_brace,
             override_notes,
+            own_clips,
         } = weave(source, own, use_self_alpha, records);
         aim_boxes(&mut boxes, &shell, own_braces);
+        digit_image::settle_clips(&mut issues, clips, |field| {
+            borrowed.reads_as_image(&borrowed.own, field)
+        });
         writers = by_brace;
-        traced = Some((borrowed, unfit, over_lines, override_notes));
+        traced = Some((borrowed, unfit, over_lines, override_notes, own_clips));
         (shell, dirs, (lenders, keys))
     } else {
         let dir = shell_dir.to_path_buf();
@@ -609,7 +614,9 @@ fn load_shell_target_with(
                 "shell: 箱を読んだ（書かれた balloon.*ブレスの数・箱の置き場所を持つサーフェスの数）"
             );
         }
-        if let (Some((traced, unfit, over_lines, notes)), Some(world)) = (&traced, &target.world) {
+        if let (Some((traced, unfit, over_lines, notes, own_clips)), Some(world)) =
+            (&traced, &target.world)
+        {
             log_lenders(&LenderLoad {
                 traced,
                 unfit,
@@ -624,6 +631,7 @@ fn load_shell_target_with(
                 dangling: &target.dangling,
                 nest: &target.nest_report.issues,
                 shapes: &shapes,
+                own_clips,
             });
             log_overrides(notes, traced);
         }
@@ -729,7 +737,7 @@ fn build_core(
     probe.set_region_masks(region_masks.clone());
 
     // ここまで数字だけで残った element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
-    // その名前の絵を読みに行って脱落の `error!` になるので外す。
+    // その名前の絵を読みに行って脱落の `error!` になるので外す。指す先の無い `シェル:名前` も開かない。
     let mut surfaces = shell.surfaces.clone();
     let appends_start = surfaces.len();
     surfaces.extend(shell.appends.iter().map(|append| Surface {
@@ -740,9 +748,10 @@ fn build_core(
     }));
     let appends = appends_start..surfaces.len();
     for surface in &mut surfaces {
-        surface
-            .elements
-            .retain(|e| element_kind(&e.path) == ElementKind::Image);
+        surface.elements.retain(|e| {
+            element_kind(&e.path) == ElementKind::Image
+                && split_lent_picture(e.path.as_str()).is_none()
+        });
     }
     surfaces.extend(
         base_images

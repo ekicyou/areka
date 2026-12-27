@@ -141,7 +141,8 @@ graph TB
 | `areka-emo-present/src/shell_weave_tables.rs` | 借り口の表と鍵の表を、読んだ相手から組む | 1 |
 | `areka-emo-present/src/shell_weave_sets.rs` | 取り込んだ `Shell` を絵の組ごとの焼く一覧へ分ける | 1 |
 | `areka-emo-present/src/shell_weave_log.rs` | 相手ごとの記録 | 1 |
-| `areka-emo-present/src/shell_weave_override.rs` | 上書きの見出しと `シェル:画像` の置き換え | 2 |
+| `areka-emo-present/src/shell_weave_override.rs` | 上書きの見出し | 2 |
+| `areka-emo-present/src/shell_weave_picture.rs` | `element` の欄の `シェル:名前` の指す先を決め、写した先の欄へ直す | 2 |
 | `areka-emo-present/src/shell_weave_override_log.rs` | 上書きの記録（当てられない見出し・中に書かれた誤り） | 2 |
 | `areka-seriko/src/bind_lent.rs` | 借り口が在るときの着せ替えの表・当て方 | 1 |
 | `areka-seriko/src/bind_restore.rs` | 読み直しの前の着せ替えを名前へ直し、同じ借り口へ戻す（要件 8.16） | 1 |
@@ -514,7 +515,7 @@ sequenceDiagram
 - 合成シェルが相手のサーフェスに書いた上書きは、その相手が別のシェルへ書いた上書きの行の中には効かない。その行が使うサーフェスは、相手を単体で使うときのままの絵になる。
 - 持ち主の着せ替えの既定は、相手の `descript.txt` の値だけで決める。相手を借りたシェルの値は重ねない。別のシェルから借りた分に、さらに外側のシェルの値を重ねないのと同じ決まりである。操作は、ほかの借り口と同じに名前で届く。
 - 上書きの中身は自前なので、借り口は 0 のままになる（10.7）。足したアニメーションを `animation_lender` が 0 と答える表へ載せる。同じ番号が相手に在れば相手の方が残り、`shell_lender_animation_duplicate`（`animation番号の二重定義`）を見出しと相手の組ごとに 1 行残す（11.6）。畳み込みの今の行は、借りたサーフェスでは `debug!` のままにする。
-- `シェル:画像` は、その相手を `sakura` 側で借りた借り口として足す。`:` の後ろが数字だけなら、相手のサーフェス → 同じ名前の画像の順に決める（11.2）。
+- `シェル:画像` は、その相手を `sakura` 側で借りた借り口として足す。`:` の後ろが数字だけなら、相手のサーフェス → 同じ名前の画像の順に決める（11.2）。借り口は、別名で借りた相手の後ろに並べる。`element` の欄を足しても、別名で借りた相手の番号は変わらない。
 
 #### 絵ごとの色の直し方（`gpu_atlas.rs`）
 
@@ -686,6 +687,8 @@ impl DefaultSurfaces {
 | 書き方の行・ブレスを断った（自分自身・`..`・数字の鍵・`1*` など） | その行だけ捨てる | `warn!` `shell_lender_line_refused` | 書かれた字・理由 |
 | `seriko.dpi` が違う | 原寸で取り込む | `warn!` `shell_lender_dpi_differs` | 名前・両方の値 |
 | 相手の絵が読めない | その絵だけ描かない | `warn!` `shell_lender_picture_unreadable` | 名前・ファイル |
+| `element` の欄が相手のフォルダの外か自分自身を指す | その絵だけ描かない | `warn!` `shell_lender_line_refused` | 書かれた字・理由 |
+| 自前の `--clipping` が相手の画像と重ならない | その絵だけ描かない | `warn!` | 見出し・`element` の番号・名前・ファイル・矩形 |
 | 番号か写す行の数が上限に届いた | そのサーフェスを無いものに | `error!` `shell_lender_too_large` | 名前・番号・届いた上限 |
 | 最初に出すサーフェスが無い | 何も出さずに続ける | `error!` `composite_scope_without_surface` | スコープ・候補 |
 | 最初に出すサーフェスの候補が大きすぎる | 次の候補を使う | `error!` `composite_first_surface_oversized` | サーフェスの番号・幅・高さ |
@@ -768,7 +771,7 @@ impl DefaultSurfaces {
 | 9.1, 9.2, 9.3, 9.4 | `dress_list` | T6 |
 | 10.1, 10.2, 10.4, 10.5, 10.6, 10.7, 10.8 | `shell_weave_override.rs` | T8 |
 | 10.3 | `lender.rs` の見出しの読み | T8 |
-| 11.1, 11.2, 11.3, 11.4 | `shell_weave_override.rs`・`ElementPath::lent` | T8 |
+| 11.1, 11.2, 11.3, 11.4 | `shell_weave_picture.rs`・`ElementPath::lent` | T8 |
 | 11.5, 11.6 | `animation_lender`・今の先勝ちの `warn!` | T8 |
 | 12.1 | 空の `Lenders`・分岐の外の道を変えない | T0 |
 | 12.2, 12.3, 12.4 | 読むだけの `find_lender`・パスの検査 | T3 |

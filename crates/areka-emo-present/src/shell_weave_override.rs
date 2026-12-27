@@ -1,6 +1,7 @@
 //! 借りたサーフェスの上書き。`シェル:番号` の見出しを、写した番号へ書き換える。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use areka_emo_compose::fold::expand_targets;
 use areka_emo_compose::{ElementKind, element_kind};
@@ -11,7 +12,8 @@ use areka_parsers::shell::{
 
 use super::copy::brace_of;
 use super::log::{SELF_REFERENCE, written};
-use super::{Borrowed, Side, Traced, TracedLender, reach};
+use super::picture::lent_fields;
+use super::{Borrowed, Side, Traced, TracedLender};
 use crate::shell_locator::LocateMiss;
 
 /// 見出しに書かれた相手の名前の指す先。
@@ -108,7 +110,7 @@ pub(super) struct OwnRows {
     pub animations: BTreeSet<(u32, u32)>,
 }
 
-fn brace_key(brace: DefRef) -> Option<(bool, usize)> {
+pub(super) fn brace_key(brace: DefRef) -> Option<(bool, usize)> {
     match brace {
         DefRef::Surface(at) => Some((true, at)),
         DefRef::Append(at) => Some((false, at)),
@@ -148,20 +150,55 @@ fn aimed<'a>(row: &'a LentTargets, borrower: &Side, traced: &'a Traced) -> Aimed
     aimed
 }
 
-/// `borrower` の側で読む `lent` が置き換える、（借り口の添字, 相手での番号）。使っていない番号も入る。
-pub(super) fn replaced_ids(
-    borrower: &Side,
+/// シェル 1 つが、相手のサーフェス 1 つに書いた行。
+#[derive(Default)]
+pub(super) struct Written {
+    /// 相手のブレスと画像を捨てて置き換えるか。
+    pub replaces: bool,
+    /// 効く行（書いた順）。
+    pub defs: Vec<DefRef>,
+}
+
+/// （相手のフォルダの字, 相手での番号）→ 書いた行。相手に無い番号も入る。
+pub(super) type WrittenOn = BTreeMap<(String, u32), Written>;
+
+/// `shell`・`lent` が書いた上書きの全部。`folder_of` は見出しの名前の指すフォルダの字。
+pub(super) fn written_on(
+    shell: &Shell,
     lent: &LentText,
-    traced: &Traced,
-) -> Vec<(usize, Vec<u32>)> {
-    let rows = lent.overrides.iter();
-    let rows = rows.filter(|row| matches!(row.brace, DefRef::Surface(_)));
-    let groups = rows.flat_map(|row| aimed(row, borrower, traced));
-    let each = groups.flat_map(|(ats, (_, items))| {
-        let ids = expand_targets(&items);
-        ats.iter().map(move |&at| (at, ids.clone()))
-    });
-    each.collect()
+    folder_of: impl Fn(&LenderName) -> Option<String>,
+) -> WrittenOn {
+    let mut hits: HashMap<(bool, usize), Vec<(String, u32)>> = HashMap::new();
+    for row in &lent.overrides {
+        let Some(brace) = brace_key(row.brace) else {
+            continue;
+        };
+        let mut items: BTreeMap<String, Vec<AppendTarget>> = BTreeMap::new();
+        for (name, target) in &row.targets {
+            if let Some(folder) = folder_of(name) {
+                items.entry(folder).or_default().push(target.clone());
+            }
+        }
+        for (folder, items) in items {
+            let ids = expand_targets(&items).into_iter();
+            let hits = hits.entry(brace).or_default();
+            hits.extend(ids.map(|id| (folder.clone(), id)));
+        }
+    }
+    let mut out = WrittenOn::new();
+    for &def in &shell.definitions {
+        let hits = brace_key(brace_of(def)).and_then(|brace| hits.get(&brace));
+        for hit in hits.into_iter().flatten() {
+            let written = out.entry(hit.clone()).or_default();
+            // 置き換える番号は、`surface` の見出しが来るまで在らないので、前の追記は当たらない。
+            if matches!(def, DefRef::Surface(_)) && !written.replaces {
+                written.replaces = true;
+                written.defs.clear();
+            }
+            written.defs.push(def);
+        }
+    }
+    out
 }
 
 /// `borrower` の側で読む `shell`・`lent` の、相手を指す見出しの指すサーフェスを、書いた順に並べる。
@@ -263,8 +300,8 @@ fn aims(
     out
 }
 
-/// ブレス 1 つの `element` とコマが指すサーフェスの番号。
-fn numbers_in(shell: &Shell, brace: (bool, usize)) -> Vec<u32> {
+/// ブレス 1 つの `element` とコマが指すサーフェスの番号と、別のシェルを指す `element` の欄。
+pub(super) fn lines_in(shell: &Shell, brace: (bool, usize)) -> (Vec<u32>, Vec<String>) {
     let (elements, animations) = match brace {
         (true, at) => (&shell.surfaces[at].elements, &shell.surfaces[at].animations),
         (false, at) => (&shell.appends[at].elements, &shell.appends[at].animations),
@@ -277,16 +314,22 @@ fn numbers_in(shell: &Shell, brace: (bool, usize)) -> Vec<u32> {
     let drawn = patterns
         .filter(|p| pattern_word(p.method.as_str()) == PatternWord::Draw)
         .filter_map(|p| u32::try_from(p.surface_id).ok());
-    nested.chain(drawn).collect()
+    (nested.chain(drawn).collect(), lent_fields(elements))
 }
 
 /// 借りた相手が、その相手の直に借りたサーフェスへ書いた上書きを集める。
 ///
 /// 上書きを書いた相手ごとに、行の持ち主を 1 つ作る。相手を借りた借り口を持ち主にすると、相手への合成シェルの
 /// 上書きと、借りたシェルの着せ替えの既定が、別の借り口から見たときにも出てしまう。
-pub(super) fn lent_rows(traced: &Traced) -> LentWritten {
+///
+/// `written` は書いたシェルのフォルダの字ごとの上書き、`owned` は書いた側ごとの、行の使う自分のサーフェス。
+pub(super) fn lent_rows(
+    traced: &Traced,
+    written: &BTreeMap<String, Rc<WrittenOn>>,
+    mut owned: BTreeMap<Side, BTreeSet<u32>>,
+) -> LentWritten {
     let mut out = LentWritten::default();
-    for (side, &at) in &traced.opened {
+    for (side, &at) in &traced.borrowing {
         // 合成シェルを相手が借り返すと、直に借りた写しを共有する。その上書きは自前の行として当てる。
         if *side == (traced.own.clone(), 0) {
             continue;
@@ -297,49 +340,49 @@ pub(super) fn lent_rows(traced: &Traced) -> LentWritten {
         let read = &traced.shells[borrowed.shell];
         let owner = LenderId((traced.lenders.len() + out.owners.len()) as u32 + 1);
         let writer = (Some(borrowed.shell), side);
-        let aims = aims(writer, &read.shell, &read.lent, traced, &mut out.notes);
-        let hits: HashMap<_, _> = aims.into_iter().map(|aim| (aim.brace, aim.hits)).collect();
-        let mut rows: BTreeMap<_, LentRows> = BTreeMap::new();
-        for &def in &read.shell.definitions {
-            let hits = brace_key(brace_of(def)).and_then(|brace| hits.get(&brace));
-            for &(lender, id) in hits.into_iter().flatten() {
-                let hit = traced.lenders[lender.0 as usize - 1].found.as_ref();
-                if !hit.is_ok_and(|hit| hit.used.contains(&id)) {
+        aims(writer, &read.shell, &read.lent, traced, &mut out.notes);
+        let Some(written) = written.get(&side.0) else {
+            continue;
+        };
+        let mut hit = false;
+        for (k, lender) in traced.lenders.iter().enumerate() {
+            let Ok(theirs) = &lender.found else {
+                continue;
+            };
+            if lender.borrower != *side {
+                continue;
+            }
+            for &id in &theirs.used {
+                let Some(written) = written.get(&(theirs.located.key.clone(), id)) else {
                     continue;
-                }
-                let lent = rows.entry((lender, id)).or_default();
-                // 置き換える番号は、`surface` の見出しが来るまで在らないので、前の追記は当たらない。
-                if matches!(def, DefRef::Surface(_)) && !lent.replaces {
-                    lent.replaces = true;
-                    lent.rows.clear();
-                }
-                lent.rows.push(LentRow {
+                };
+                hit = true;
+                let rows = written.defs.iter().map(|&def| LentRow {
                     writer: owner,
                     shell: borrowed.shell,
                     def,
                 });
+                let rows = LentRows {
+                    replaces: written.replaces,
+                    rows: rows.collect(),
+                };
+                out.rows.insert((LenderId(k as u32 + 1), id), rows);
             }
         }
-        if rows.is_empty() {
-            continue;
+        if hit {
+            out.owners.push(TracedLender {
+                borrower: side.clone(),
+                name: traced.lenders[at].name.clone(),
+                side: side.1,
+                direct: false,
+                found: Ok(Borrowed {
+                    located: borrowed.located.clone(),
+                    shell: borrowed.shell,
+                    used: owned.remove(side).unwrap_or_default(),
+                    missing: BTreeSet::new(),
+                }),
+            });
         }
-        let written = rows.values().flat_map(|lent| &lent.rows);
-        let braces: BTreeSet<_> = written.filter_map(|row| brace_key(row.def)).collect();
-        let asked = braces.into_iter().flat_map(|b| numbers_in(&read.shell, b));
-        out.owners.push(TracedLender {
-            borrower: side.clone(),
-            name: traced.lenders[at].name.clone(),
-            side: side.1,
-            direct: false,
-            found: Ok(Borrowed {
-                located: borrowed.located.clone(),
-                shell: borrowed.shell,
-                used: reach(asked, &read.uses, &BTreeSet::new()),
-                missing: BTreeSet::new(),
-            }),
-        });
-        // 当たる借り口はこの側の借りたものだけなので、ほかの側の行と鍵は重ならない。
-        out.rows.append(&mut rows);
     }
     out
 }
@@ -375,6 +418,12 @@ impl Overrides {
             out.headings.insert(aim.brace, aim.heading);
         }
         out
+    }
+
+    /// 書かれたままの見出し。`targets` は書き換えた後の番号。
+    pub fn heading_of(&self, brace: (bool, usize), targets: &[AppendTarget]) -> String {
+        let written = self.headings.get(&brace).cloned();
+        written.unwrap_or_else(|| heading(brace.0, targets, &[]))
     }
 
     /// 上限で断った番号を、書き換えた見出しから除く（残すと、在らない番号への追記として記録される）。
@@ -465,10 +514,7 @@ impl Overrides {
             });
             for (at, kind) in early.chain(twice) {
                 let key = brace_key(def).unwrap_or_default();
-                let heading = match self.headings.get(&key) {
-                    Some(written) => written.clone(),
-                    None => heading(key.0, targets, &[]),
-                };
+                let heading = self.heading_of(key, targets);
                 let of_shell = |found: &Borrowed| found.shell == at;
                 let mut lenders = traced.lenders.iter();
                 let Some(lender) = lenders.find(|l| l.found.as_ref().is_ok_and(of_shell)) else {

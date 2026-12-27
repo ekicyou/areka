@@ -8,10 +8,12 @@ use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
 use areka_parsers::shell::{
     AliasOwner, AliasTarget, Animation, AppendTarget, Collision, CollisionShape, DefRef, Element,
     ElementPath, LenderId, LentText, PatternWord, PointHost, Shell, Surface, pattern_word,
+    split_lent_picture,
 };
 
 use super::number::{Numbered, Taken, assign};
 use super::overrides::{LentRow, OverrideNote, Overrides};
+use super::picture::{LentClip, rewrite_own};
 use super::{Side, Traced};
 use crate::shell_target::base_image_surface;
 
@@ -42,6 +44,8 @@ pub(crate) struct Copied {
     pub animation_writers: BTreeMap<(u32, u32), LenderId>,
     /// 当てられなかった上書き。
     pub override_notes: Vec<OverrideNote>,
+    /// 自前の行が切り抜く、相手の画像。
+    pub own_clips: Vec<LentClip>,
     /// どのサーフェスにも無い番号。写していないサーフェスの代わりに指す。
     pub nowhere: u32,
 }
@@ -140,6 +144,30 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         animations.map(|(_, animation)| animation).collect()
     });
 
+    let mut own_clips = Vec::new();
+    for (at, brace) in shell.surfaces.iter_mut().enumerate() {
+        let heading = || overrides.heading_of((true, at), &brace.targets);
+        let numbers = &numbered.numbers;
+        rewrite_own(
+            &mut brace.elements,
+            traced,
+            numbers,
+            heading,
+            &mut own_clips,
+        );
+    }
+    for (at, brace) in shell.appends.iter_mut().enumerate() {
+        let heading = || overrides.heading_of((false, at), &brace.targets);
+        let numbers = &numbered.numbers;
+        rewrite_own(
+            &mut brace.elements,
+            traced,
+            numbers,
+            heading,
+            &mut own_clips,
+        );
+    }
+
     let own_animations = rows.animations.into_iter();
     let mut animation_writers: BTreeMap<_, _> =
         own_animations.map(|at| (at, LenderId::default())).collect();
@@ -164,6 +192,7 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         let head = head_brace(&source, id, rows.drawn.contains(&number));
         let renumber = |lender| Renumber {
             lender,
+            traced,
             numbers: &numbered.numbers,
             nowhere,
         };
@@ -187,6 +216,7 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         writers: [writers.surfaces, writers.appends].concat(),
         animation_writers,
         override_notes: overrides.notes,
+        own_clips,
         nowhere,
     }
 }
@@ -418,6 +448,7 @@ fn head_brace(source: &Source<'_>, id: u32, own_drawn: bool) -> Option<Surface> 
 /// 借り口 1 つの行の、サーフェスの番号と絵の持ち主の書き換え。アニメーションの番号は変えない。
 struct Renumber<'a> {
     lender: LenderId,
+    traced: &'a Traced,
     numbers: &'a BTreeMap<(LenderId, u32), u32>,
     /// 写していないサーフェスを指す番号。どこにも無い番号なので、何も描かない。
     nowhere: u32,
@@ -436,9 +467,14 @@ impl Renumber<'_> {
         animations: &mut [Animation],
     ) {
         for element in elements {
+            let field = element.path.as_str();
+            if split_lent_picture(field).is_some() {
+                element.path = self.traced.lent_path(self.lender, field, self.numbers);
+                continue;
+            }
             let path = match element_kind(&element.path) {
                 ElementKind::Surface(id) => self.number(id).to_string(),
-                _ => element.path.as_str().to_string(),
+                _ => field.to_string(),
             };
             element.path = ElementPath::lent(path, self.lender);
         }

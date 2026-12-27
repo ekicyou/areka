@@ -211,6 +211,7 @@ fn surfaces_refused_for_a_limit_are_one_error_per_lender_and_limit() {
             dangling: &Default::default(),
             nest: &[],
             shapes: &[],
+            own_clips: &[],
         })
     });
     let errors: Vec<&String> = lines

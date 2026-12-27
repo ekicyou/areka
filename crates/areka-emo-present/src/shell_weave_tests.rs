@@ -74,7 +74,8 @@ impl Roots {
     }
 
     pub(super) fn trace(&self, own: &str) -> Traced {
-        self.with_source(|source| trace(source, &parse_all(own).lent, LoadRecords::Emit))
+        let own = parse_all(own);
+        self.with_source(|source| trace(source, &own.shell, &own.lent, LoadRecords::Emit))
     }
 
     pub(super) fn with_source<R>(&self, run: impl FnOnce(&ShellSource<'_>) -> R) -> R {

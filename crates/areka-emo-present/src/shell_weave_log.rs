@@ -1,15 +1,16 @@
 //! 合成シェルが借りた相手ごとの、読み込みの記録。
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{AtlasTable, BakeError, DecodeError, ElementId, SetId};
 use areka_emo_compose::{EmoWorld, NestIssue, ShapeIssue};
 use areka_parsers::shell::{ElementPath, LenderId, LenderName, LentFault, RefusedLent, SortOrder};
 
 use super::override_log::{is_own_nest, is_own_shape, log_mistakes};
+use super::picture::LentClip;
 use super::sets::set_of;
-use super::{LenderMiss, SetDir, Traced};
+use super::{LenderMiss, SetDir, Traced, rings};
 use crate::shell_target::alias_file::ALIAS_TXT;
 
 pub(super) const TARGET: &str = "areka_emo_present::shell_target";
@@ -32,6 +33,8 @@ pub(crate) struct LenderLoad<'a> {
     pub dangling: &'a BTreeSet<(u32, u32)>,
     pub nest: &'a [NestIssue],
     pub shapes: &'a [ShapeIssue],
+    /// 自前の行が切り抜く、相手の画像。
+    pub own_clips: &'a [LentClip],
 }
 
 /// 相手ごとの記録を出す。相手はフォルダ 1 つを 1 つと数える。
@@ -39,8 +42,9 @@ pub(crate) fn log_lenders(load: &LenderLoad<'_>) {
     log_loaded(load);
     log_unusable(load);
     log_refused(load);
-    log_loops(load.traced);
+    log_loops(load);
     log_pictures(load);
+    log_own_clips(load);
     log_breakage(load);
     log_mistakes(load);
 }
@@ -186,7 +190,7 @@ fn log_unusable(load: &LenderLoad<'_>) {
     }
 }
 
-fn fault_reason(fault: LentFault) -> &'static str {
+pub(super) fn fault_reason(fault: LentFault) -> &'static str {
     match fault {
         LentFault::NumericSharedKey => "頭の無い surface.alias の鍵が数字だけ",
         LentFault::NumericBulkPrefix => "まとめ書きの * の前が数字だけ",
@@ -233,18 +237,110 @@ fn log_refused(load: &LenderLoad<'_>) {
             refused!(debug, text.as_str(), SELF_REFERENCE);
         }
     }
+    for (writer, text, reason) in &load.traced.refused_pictures {
+        if *writer == load.traced.own {
+            refused!(warn, text.as_str(), *reason);
+        } else {
+            let folder = Path::new(writer);
+            refused!(debug, text.as_str(), *reason, folder);
+        }
+    }
 }
 
-fn log_loops(traced: &Traced) {
-    for ring in &traced.loops {
+/// まとめ書きの輪と、相手をまたいで戻るサーフェスの輪。同じシェルの組は 1 行だけにする。
+fn log_loops(load: &LenderLoad<'_>) {
+    let traced = load.traced;
+    let shell_of = |at: usize| {
+        let borrowed = traced.lenders[at].found.as_ref().ok();
+        borrowed.map(|borrowed| borrowed.shell)
+    };
+    let shells_in = |ring: &[usize]| ring.iter().map(|&at| shell_of(at)).collect::<BTreeSet<_>>();
+    let names_in = |ring: &[usize]| {
         let names = ring.iter().chain(ring.first());
         let names: Vec<String> = names.map(|&at| written(&traced.lenders[at].name)).collect();
+        names.join(" → ")
+    };
+    let mut seen = BTreeSet::new();
+    for ring in &traced.loops {
+        seen.insert(shells_in(ring));
         tracing::warn!(
             target: TARGET,
             event = "shell_lender_cycle",
-            shells = names.join(" → "),
+            shells = names_in(ring),
             "shell: まとめ書きをたどると戻るので、戻る参照を使わない"
         );
+    }
+    for mut ring in surface_loops(load) {
+        ring.dedup_by_key(|at| shell_of(*at));
+        if ring.len() > 1 && shell_of(ring[0]) == shell_of(ring[ring.len() - 1]) {
+            ring.pop();
+        }
+        if ring.len() > 1 && seen.insert(shells_in(&ring)) {
+            tracing::warn!(
+                target: TARGET,
+                event = "shell_lender_cycle",
+                shells = names_in(&ring),
+                "shell: 借りたサーフェスをたどると戻るので、戻る参照を使わない"
+            );
+        }
+    }
+}
+
+/// 借りたサーフェスだけを通る輪（`Traced.lenders` の添字の並び）。
+fn surface_loops(load: &LenderLoad<'_>) -> Vec<Vec<usize>> {
+    let nest = load.nest.iter().filter_map(|issue| match issue {
+        NestIssue::Cycle {
+            surface, target, ..
+        } => Some((*surface, *target)),
+        NestIssue::MissingTarget { .. } => None,
+    });
+    let shapes = load.shapes.iter().filter_map(|issue| match issue {
+        ShapeIssue::Cycle {
+            surface, target, ..
+        } => Some((*surface, *target)),
+        _ => None,
+    });
+    let lenders = load.world.lenders();
+    let lent = |id| lenders.lent(id).map(|(lender, _)| lender.0 as usize - 1);
+    let cycle: BTreeSet<(u32, u32)> = nest
+        .chain(shapes)
+        .filter(|&(from, to)| lent(from).is_some() && lent(to).is_some())
+        .collect();
+    let ends = cycle.iter().flat_map(|&(from, to)| [from, to]);
+    let nodes: Vec<u32> = ends.collect::<BTreeSet<_>>().into_iter().collect();
+    let edges: Vec<Vec<usize>> = nodes
+        .iter()
+        .map(|&id| {
+            let to = cycle.range((id, 0)..=(id, u32::MAX));
+            to.filter_map(|(_, to)| nodes.binary_search(to).ok())
+                .collect()
+        })
+        .collect();
+    let rings = rings(&edges).into_iter();
+    rings
+        .map(|ring| ring.into_iter().filter_map(|n| lent(nodes[n])).collect())
+        .collect()
+}
+
+/// 自前の行が相手の画像と重ならない矩形で切り抜いたもの。焼く段は合成シェル自身の絵だけを記録する。
+fn log_own_clips(load: &LenderLoad<'_>) {
+    for own in load.own_clips {
+        let set = set_of(load.world.lenders(), own.picture.lender());
+        let picture = load.atlas.resolve(set, own.picture.as_str());
+        let at = own.picture.lender().0 as usize - 1;
+        if !own.clip.is_empty()
+            && picture.is_some_and(|picture| load.atlas.clipped(picture, own.clip).is_none())
+        {
+            tracing::warn!(
+                target: TARGET,
+                heading = own.heading.as_str(),
+                element = own.element,
+                name = written(&load.traced.lenders[at].name),
+                file = own.picture.as_str(),
+                clip = ?own.clip,
+                "shell: element定義の --clipping の矩形が相手の画像と重ならないので描かない"
+            );
+        }
     }
 }
 
@@ -391,11 +487,16 @@ fn log_breakage(load: &LenderLoad<'_>) {
         for element in elements.flat_map(|master| &master.elements) {
             let set = set_of(load.world.lenders(), element.path.lender());
             let picture = load.atlas.resolve(set, element.path.as_str());
+            let is_own = |own: &LentClip| {
+                (own.element, Some(own.clip), &own.picture)
+                    == (element.layer, element.clip, &element.path)
+            };
             // 自前の絵の分は、焼く段が記録する。
             if set != SetId(0)
                 && let (Some(clip), Some(picture)) = (element.clip, picture)
                 && !clip.is_empty()
                 && load.atlas.clipped(picture, clip).is_none()
+                && !load.own_clips.iter().any(is_own)
             {
                 tracing::debug!(
                     target: TARGET,
