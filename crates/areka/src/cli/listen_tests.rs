@@ -155,7 +155,7 @@ fn notes_log_one_warn_each() {
 fn the_msix_run_shows_the_alias_and_never_the_install_folder() {
     let exe = Path::new(r"C:\Program Files\WindowsApps\areka_1.2.3.0_x64__test\areka.exe");
     let local = OsStr::new(r"C:\Users\u\AppData\Local");
-    let alias = r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\areka-mcp-bridge.exe";
+    let alias = r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\areka.exe";
     for exe in [Some(exe), None] {
         assert_eq!(
             bridge_command(true, exe, Some(local)),
@@ -163,7 +163,7 @@ fn the_msix_run_shows_the_alias_and_never_the_install_folder() {
         );
         assert_eq!(
             bridge_command(true, exe, None),
-            Some(BridgeCommand::Alias("areka-mcp-bridge.exe".into()))
+            Some(BridgeCommand::Alias("areka.exe".into()))
         );
     }
 }
