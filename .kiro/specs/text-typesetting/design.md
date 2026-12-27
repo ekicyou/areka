@@ -95,7 +95,7 @@ graph TB
 | 10 値の持ち方 | 1 つの束 `Typesetting { line_break, hanging }` を、`wrap` と並ぶ 1 つの欄に置く | 2 つのキーは独立に働くが、どちらかが既定でなければ新しい経路に入るので、判定を 1 か所にできる |
 | 11 警告 | 同じ形の関数を `wrap.rs` に分け、呼ぶ所は `note_direction_declarations` と同じ 2 か所にする | 書字方向の矛盾の判定と混ざらない |
 | 12 字形の判定 | 案ア（墨の位置と縦横比）。游ゴシック 40px | 「字形の見張り」の節 |
-| 13 `actor_present.rs` の空き | `arrange_lines` を `actor_arrange.rs` へ移し、`actor_present.rs` から再公開する | 約 70 行空く。既存の参照は変わらない |
+| 13 `actor_present.rs` の空き | `arrange_lines` を `actor_arrange.rs` へ移し、`actor_present.rs` から再公開する | 約 60 行空く。既存の参照は変わらない |
 
 ### Technology Stack
 
@@ -107,7 +107,7 @@ graph TB
 
 ## File Structure Plan
 
-行数は 2026-12-23 の実測と、足した後の見込み。
+行数は 2026-12-27（main `30f9eab82`）の実測と、足した後の見込み。
 
 ### 新しいファイル（`crates/areka-emo-text/`）
 
@@ -145,12 +145,12 @@ tests/
 | `choice.rs` | 791 → 約 797 | `annotate_lines` が、空文字の字だけの範囲を出さない |
 | `actor_fade.rs` | 150 → 約 154 | 空文字の字を途中の字に入れない |
 | `viewbox_draw_decoration.rs` | — | `style_runs_into` が長さ 0 の区間を作らない |
-| `lookahead.rs` | 394 → 約 450 | `typeset_basis` と `Section` の欄 |
-| `actor.rs` | 888 → 約 892 | `ResolvedBalloonText` の欄 `typesetting` |
-| `actor_present.rs` | 962 → 約 895 | `arrange_lines` を移し、再公開する |
-| `actor_decoration.rs`・`actor_attach.rs`・`actor_box.rs` | 360・430・582 → 各 +2〜15 | 解決と警告の呼び出し |
-| `region.rs`・`region_inline_limit_tests.rs` | 468・— | `region.rs` の説明だけ直す。テストの説明文の「未実装」は 11.2 により残す |
-| `lib.rs` | 702 → 約 745 | 宣言と一覧。純粋層の数は 122 → 131、除外の一覧に `actor_typeset_*` の 2 本 |
+| `lookahead.rs` | 403 → 約 459 | `typeset_basis` と `Section` の欄 |
+| `actor.rs` | 942 → 約 946 | `ResolvedBalloonText` の欄 `typesetting` |
+| `actor_present.rs` | 987 → 約 930 | `arrange_lines` を移し、再公開する |
+| `actor_decoration.rs`・`actor_attach.rs`・`actor_box.rs` | 363・430・699 → 各 +2〜15 | 解決と警告の呼び出し |
+| `region.rs`・`region_inline_limit_tests.rs` | 463・— | `region.rs` の説明だけ直す。テストの説明文の「未実装」は 11.2 により残す |
+| `lib.rs` | 734 → 約 777 | 宣言と一覧。純粋層の数は 126 → 135、除外の一覧に `actor_typeset_*` の 2 本 |
 
 ほかに `crates/areka-parsers/src/balloon/model.rs`（828 → 約 864）・`parse.rs`（259 → 約 264）・`mod.rs`、`doc/compat-architecture.md` §8。実機の記録は `.kiro/specs/text-typesetting/verification/real-machine.md` に置く。
 
@@ -454,9 +454,10 @@ impl TalkLookahead {
 | `inline_marker::line_text_into` | 変更なし。行の文字列に何も足さないので、下線もアンカーの線も伸びない |
 | `viewbox_draw_decoration::style_runs_into` | 長さ 0 の区間を作らない。DirectWrite に長さ 0 の範囲を渡さずに済む |
 | `layout_styled::fill_line_ink` | 測らず、通し番号だけ進める |
-| `actor_fade::line_fades` | 途中の字に入れない |
+| `actor_fade::line_fades` | 途中の字（薄れる字と動く字の両方）に入れない |
 | `choice::annotate_lines` | 範囲がその行で空文字の字だけなら、範囲を出さない（9.3） |
 | `choice::glyph_cells` | 変更なし。送り幅 0 を今も除いている |
+| 字の絵の使い回し（`viewbox_draw_glyph_reuse.rs`・`viewbox_draw_pictures.rs`） | 変更なし。行の字の列を読まず、DirectWrite が返す字形だけを受け取る |
 
 空文字の字は既定の経路に現れないので、これらの分岐は既定の表示に影響しない。ぶら下げた句読点は普通の字として行に入り、押せる範囲・帯・行の矩形に自動で含まれる（9.1・9.2・9.4）。
 
@@ -493,7 +494,7 @@ impl TalkLookahead {
 | 消した空白の所に下線・帯が出ないか | 出ない | 同上 |
 | 欄を足した後も既存のテストが通るか | 通る | 既存のテストが使う形を変えてしまった所 |
 
-`areka-emo-text` はこの環境で組み立てられないので、始める前に Windows で今のテストを 1 回通し、基準の結果を取る。
+始める前に Windows で今のテストを 1 回通し、基準の結果を取る。
 
 ## Error Handling
 
