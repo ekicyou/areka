@@ -18,6 +18,7 @@ use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
+use areka_emo_present::shell_locator::ShellSource;
 use areka_placement::PlacementError;
 use areka_placement::descript_window_keys::DefaultSurfaces;
 use areka_placement::measure::test_support::{measure_baked, measure_with_reader};
@@ -407,9 +408,13 @@ fn public_measure_emits_no_load_records_and_same_own_records() {
         let balloon_dir = ghost.path().join("balloon");
         let defaults = DefaultSurfaces::builtin();
         let (sizes, events) = capture(|| {
-            measure_scope_sizes(&shell_dir, &balloon_dir, &SCOPES, &defaults, &|_| {
-                MeasureScaling::IDENTITY
-            })
+            measure_scope_sizes(
+                &ShellSource::without_lenders(&shell_dir),
+                &balloon_dir,
+                &SCOPES,
+                &defaults,
+                &|_| MeasureScaling::IDENTITY,
+            )
         });
         sizes.expect("採寸は通る");
         assert_eq!(
@@ -456,9 +461,13 @@ fn unreadable_shell_or_balloon_face0_errors_once_and_fails() {
         let defaults = DefaultSurfaces::builtin();
         let measure = |shell: &Path, balloon: &Path| {
             capture(|| {
-                measure_scope_sizes(shell, balloon, &SCOPES, &defaults, &|_| {
-                    MeasureScaling::IDENTITY
-                })
+                measure_scope_sizes(
+                    &ShellSource::without_lenders(shell),
+                    balloon,
+                    &SCOPES,
+                    &defaults,
+                    &|_| MeasureScaling::IDENTITY,
+                )
             })
         };
 

@@ -126,7 +126,9 @@ fn missing_balloon_fails_with_one_error_and_err() {
 fn the_worker_returns_the_native_sizes_of_the_boot_measure() {
     let built = build_scope(&request(2, emo2_balloon_root())).expect("組める");
     let boot = areka_placement::measure::measure_scope_sizes(
-        &emo2_root().join("shell/master"),
+        &areka_emo_present::shell_locator::ShellSource::without_lenders(
+            &emo2_root().join("shell/master"),
+        ),
         &emo2_balloon_root(),
         &[0, 1, 2],
         &DefaultSurfaces::builtin(),

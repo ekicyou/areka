@@ -41,7 +41,7 @@ use areka_parsers::shell::{
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
-use crate::shell_locator::{LoadMode, NoLocator, ShellSource};
+use crate::shell_locator::{LoadMode, ShellSource};
 use crate::shell_weave::copy::OwnShell;
 use crate::shell_weave::log::{LenderLoad, log_lenders, nest_surface, shape_surface};
 use crate::shell_weave::read::author_dpi;
@@ -356,12 +356,7 @@ fn load_without_lenders(
     decoder: &impl ElementDecoder,
     mode: LoadMode,
 ) -> Result<ShellTarget, ShellLoadError> {
-    let source = ShellSource {
-        dir,
-        ghost_dir: dir,
-        locator: &NoLocator,
-    };
-    load_shell_target_from(&source, decoder, mode)
+    load_shell_target_from(&ShellSource::without_lenders(dir), decoder, mode)
 }
 
 /// 相手を探す口とゴーストのフォルダも受ける [`load_shell_target`]。`mode` が測りなら記録を出さない。

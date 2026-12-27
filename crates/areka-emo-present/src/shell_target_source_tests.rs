@@ -9,7 +9,9 @@ use temp_path_kit::TempPath;
 use super::quiet_tests::fingerprint;
 use super::test_support::{describe, write_records_fixture};
 use super::*;
-use crate::shell_locator::{LentTier, LocateMiss, LocatedShell, ShellHome, ShellLocator};
+use crate::shell_locator::{
+    LentTier, LocateMiss, LocatedShell, NoLocator, ShellHome, ShellLocator,
+};
 
 /// どの名前にも同じフォルダを答え、尋ねられた回数を数える口。
 struct FixedLocator {

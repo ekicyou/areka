@@ -31,7 +31,7 @@ fn balloon_with_broken_scope2() -> TempDir {
 
 fn measure(balloon: &Path, ids: &[usize]) -> Result<MeasuredSizes, PlacementError> {
     measure_scope_sizes(
-        &emo2_root().join("shell/master"),
+        &ShellSource::without_lenders(&emo2_root().join("shell/master")),
         balloon,
         ids,
         &DefaultSurfaces::builtin(),
@@ -149,7 +149,7 @@ fn measure_in_tables_matches_the_boot_measure_for_scope2() {
         let one = measure_scope_in_tables(2, (&sw, &sa), (&bw, &ba), &DefaultSurfaces::builtin())
             .expect("スコープ 2 を測る");
         let boot = measure_scope_sizes(
-            &shell_dir,
+            &ShellSource::without_lenders(&shell_dir),
             &balloon_root(),
             &[0, 1, 2],
             &DefaultSurfaces::builtin(),

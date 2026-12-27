@@ -49,6 +49,20 @@ impl SurfaceKeys {
             .map_or(KeyAnswer::Unresolved, KeyAnswer::Surface)
     }
 
+    /// 最初に出すサーフェスの候補 `number` の行き先。合成シェルに `number` が無ければ、そのキャラクターの
+    /// 別名（並びの先頭）・まとめ書きの順に引く。先が無いときと、合成シェルでないときは `number` のまま。
+    pub fn initial_surface(&self, character: u32, number: u32) -> u32 {
+        let known = &self.lent.known;
+        if known.contains(&number) {
+            return number;
+        }
+        let key = number.to_string();
+        first_id([self.characters.get(&character)], &key)
+            .or_else(|| self.lent.find(Some(character), &key))
+            .filter(|id| known.contains(id))
+            .unwrap_or(number)
+    }
+
     /// そのキャラクターの別名（無ければ None）。
     pub fn character_alias(&self, character: u32, key: &str) -> Option<&[u32]> {
         self.characters.get(&character)?.get(key).map(Vec::as_slice)

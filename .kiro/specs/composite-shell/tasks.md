@@ -222,7 +222,7 @@
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 16.9_
 
 - [ ] 6. 段 1 の結線: 起動・切り替え・読み直し・書き出し
-- [ ] 6.1 最初に出すサーフェスと、欠けたときの窓の大きさを決める
+- [x] 6.1 最初に出すサーフェスと、欠けたときの窓の大きさを決める
   - 起動の測りの道へ、相手を探す口を引数で渡し、測りでも相手が見つかるようにする。配置は根の並びを知らない。呼び手のセッションの側も直す
   - 候補の番号が自前に無ければ、スコープの別名とまとめ書きで引く。合成シェルでなければ今と同じにする
   - 欠けたときの大きさは、自分の候補 → スコープ 0 → 測れた最も小さい番号のスコープ → 200×200 の順にする。窓は作り、何も出さない
@@ -423,3 +423,11 @@
 - 5.3（6.6 へ）: 控えは `ScopeStates::dress_notes` で読める。公開の写し `WornBinds` にはまだ入れておらず、`DressNote`・`ScopeDress` も lib.rs から出していない。読み直しで要るので 6.6 で足す。
 - 5.3（6.7 へ・必須）: areka の offline_dump/bind_spec.rs の `apply_bind_specs` は、`__ALL__` を自前の表だけで広げて名前ごとに当てる。画面と同じにするには、借り口ごとに当てる `apply_bind_directive`（いまは非公開）の道を使う。
 - 5.4: 一覧の値は `areka_seriko::dress_list`。呼び手はまだ無い（後のメニューの spec が使う）。相手の相手と同じ名前が自前にも在るときは、相手の相手の値が出る（自前の値を重ねるのは、直に借りた相手だけなので）。
+- 6.1（6.2 へ・必須）: `areka-runtime` の assets.rs（`initial_surface_id`・`fallback_candidates`）と scope_build.rs は、まだ `default_surfaces.surface(scope)`・`candidates(scope)` を使う。全部 `candidates_in(scope, world.surface_keys())` へ替える。
+- 6.1（6.2 へ・必須）: 合成シェルの測りは、絵を組めて大きさのある最初の候補を選ぶ。`DefaultSurfaces::initial_surface` は、在るだけの最初の候補を選ぶ。借りたサーフェスの絵が読めないと窓の大きさと絵が食い違うので、同じ決まりにそろえて試験で見る。
+- 6.1（6.2 へ・必須）: 表示の読みにも、測りと同じ探す口（`BootContext.roots`）とゴーストの根（`cfg.ghost_root`）を渡す。それまでは測りだけが相手を見つける。
+- 6.1（6.2 へ・必須）: 後から足すスコープの `measure_scope_in_tables` は、代わりの大きさをスコープ 0 と 1 からしか探さない。設計は「測れた中で番号が最も小さいもの」なので、開いているスコープの並びを `ScopeBuildRequest` で運ぶ。0 と 1 が欠けて 2 が在る形を試験で見る。
+- 6.1（6.2 へ）: 候補が 1 つも使えないとき、測りは何も残さない。`composite_scope_without_surface` だけが記録になる。
+- 6.1（6.3 へ）: 切り替えの `measure_char_native` は、合成シェルで欠けたスコープに `Err` を返す（設計どおり）。候補の選び方は 6.2 で決めた決まりにそろえる。
+- 6.1（6.4 へ・必須）: `written_candidates`・`unwritten_candidates`（areka-runtime の lib.rs）は `candidates_in` を通らない。`char*.surface.alias` だけが在るスコープと、頭つきのまとめ書きだけが在るスコープも入れる。`SurfaceKeys` にはスコープの一覧を返す口がまだ無い。
+- 6.1（6.5 へ）: 戻り先の候補は、新しいシェルの `candidates_in` から作る。

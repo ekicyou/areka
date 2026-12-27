@@ -79,6 +79,17 @@ pub struct ShellSource<'a> {
     pub locator: &'a dyn ShellLocator,
 }
 
+impl<'a> ShellSource<'a> {
+    /// 相手を探さずに読む対象。
+    pub fn without_lenders(dir: &'a Path) -> Self {
+        Self {
+            dir,
+            ghost_dir: dir,
+            locator: &NoLocator,
+        }
+    }
+}
+
 /// 読み込みの種類。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadMode {

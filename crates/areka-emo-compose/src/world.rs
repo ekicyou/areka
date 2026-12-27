@@ -356,7 +356,7 @@ impl EmoWorld {
 
     /// 面 `id` の外形（束縛のときに求めた表から引く）。表に無い（[`EmoWorld::bind_atlas`] の前・面が無い）
     /// なら 0×0。
-    pub(crate) fn extent(&self, id: u32) -> crate::plan::Extent {
+    pub fn extent(&self, id: u32) -> crate::plan::Extent {
         self.world
             .get_resource::<SurfaceExtents>()
             .and_then(|t| t.0.get(&id).copied())
@@ -452,6 +452,11 @@ impl EmoWorld {
     /// [`AliasMap`] を直接クローンするため、借用解決結果からドリフトしない。
     pub fn alias_snapshot(&self) -> SurfaceKeys {
         self.world.resource::<AliasMap>().0.clone()
+    }
+
+    /// 面の指定に使う名前の表。
+    pub fn surface_keys(&self) -> &SurfaceKeys {
+        &self.world.resource::<AliasMap>().0
     }
 
     /// そのキャラクターの別名の解決（未解決は warn ログ＋`None`）。

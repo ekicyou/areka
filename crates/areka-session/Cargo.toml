@@ -12,8 +12,7 @@ repository.workspace = true
 [features]
 # 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
 # 切替の足場が runtime の台本の SHIORI（spine）と偽の SHIORI の戻り値の型を使う。番人の crate は連鎖させない。
-# 倍率の読み手の支えが表示層の型を使う。
-test-support = ["dep:areka-shiori-client", "dep:areka-emo-present", "areka-runtime/test-support"]
+test-support = ["dep:areka-shiori-client", "areka-runtime/test-support"]
 
 [dependencies]
 # 窓・ECS の土台と描画の型（集めた層の系と窓の結線が名指す）。
@@ -32,8 +31,8 @@ areka-seriko = { path = "../areka-seriko" }
 areka-actor = { path = "../areka-actor" }
 # 書ける根の判断と写し（根の並び・切替の写し）。
 areka-user-data = { path = "../areka-user-data" }
-# 表示層の倍率の型（倍率と DPI の読み手のテストの支えが名指す・test-support でだけ付く）。
-areka-emo-present = { path = "../areka-emo-present", optional = true }
+# 合成シェルが借りる相手を探す口の型（倍率と DPI の読み手のテストの支えも倍率の型を名指す）。
+areka-emo-present = { path = "../areka-emo-present" }
 # 集めた層は配置・実行系・入力の上に乗り、本体（areka）には依存しない。
 areka-placement = { path = "../areka-placement" }
 areka-runtime = { path = "../areka-runtime" }
@@ -68,8 +67,6 @@ temp-path-kit = { path = "../temp-path-kit" }
 sample-ghost-kit = { path = "../sample-ghost-kit" }
 # 集めた層のテストが偽の SHIORI の戻り値の型を名前で引く（本番の表では optional・テストでは常に付ける）。
 areka-shiori-client = { path = "../areka-shiori-client" }
-# 表示層の倍率の型（テストと支えが名指す）。
-areka-emo-present = { path = "../areka-emo-present" }
 # テストの World に置く文字層・合成の型（本番の表には要らない・ワークスペースの中）。
 areka-emo-text = { path = "../areka-emo-text" }
 areka-emo-compose = { path = "../areka-emo-compose" }

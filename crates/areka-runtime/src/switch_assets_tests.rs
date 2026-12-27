@@ -501,7 +501,7 @@ fn swap_measures_the_same_faces_as_boot() {
     };
 
     let booted = areka_placement::measure::measure_scope_sizes(
-        &source.shell_dir,
+        &areka_emo_present::shell_locator::ShellSource::without_lenders(&source.shell_dir),
         &emo2_balloon_root(),
         &[0, 1],
         &read_default_surfaces(&source.ghost_kv),
