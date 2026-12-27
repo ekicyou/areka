@@ -59,6 +59,19 @@ use crate::shiori4;
 /// 撒かない。
 const DEFAULT_SENDER: &str = "areka";
 
+/// 応答が読めた GET の事実（状態の番号・運ぶ見出し・判定）。
+///
+/// `result` の判定は [`map_get_reply`] だけが行う。
+#[derive(Debug)]
+pub struct CarriedReply {
+    /// 応答の状態の番号（エラー応答でも応答のまま）。
+    pub status: u16,
+    /// 応答に現れた順の、運ぶ見出しの名前と値（[`ParsedResponse::pass_thru`]）。
+    pub pass_thru: Vec<(String, String)>,
+    /// [`Shiori3Client::get_with_headers`] と同じ判定の結果。
+    pub result: Result<Option<ValueReply>, RequestError>,
+}
+
 /// host-32 SHIORI 出口 API（downstream `kanade` が消費）。
 ///
 /// 「イベント→Value」の単一 request 出口 API であり、codec / wire / HGLOBAL の内部型を露出
@@ -180,6 +193,42 @@ impl<'a> Shiori3Client<'a> {
         status: Option<&str>,
         headers: &RequestHeaders<'_>,
     ) -> Result<Option<ValueReply>, RequestError> {
+        match self.exchange_get(id, references, status, headers)? {
+            Some(parsed) => map_get_reply(parsed),
+            None => Ok(None),
+        }
+    }
+
+    /// [`Shiori3Client::get_with_headers`] と同じ GET を送り、状態と運ぶ見出しも返す。
+    ///
+    /// # Errors
+    /// 応答が読めなかったとき（通信の失敗・`ShioriError::Parse`・`ShioriError::Abi`）だけ。
+    /// SHIORI のエラー応答は [`CarriedReply::result`] に入る。
+    pub fn get_carrying(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<CarriedReply, RequestError> {
+        Ok(match self.exchange_get(id, references, status, headers)? {
+            Some(parsed) => carried_reply(parsed),
+            None => CarriedReply {
+                status: 204,
+                pass_thru: Vec::new(),
+                result: Ok(None),
+            },
+        })
+    }
+
+    /// GET を送り、応答を読むまで。`None` は「2.x の相手へは送らない」。
+    fn exchange_get(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<Option<ParsedResponse>, RequestError> {
         let timeout = self.effective_timeout();
         // 現在の文字コードを先に取り出す（交渉状態の可変借用と読みを同時に持たない）。
         let charset = self.negotiator.current();
@@ -194,7 +243,7 @@ impl<'a> Shiori3Client<'a> {
         // 採用と記録は `map_get_result` より前（応答が 204／400／500 でも `Charset` ヘッダは
         // 採用対象）。
         let parsed = parse_for(self.version, self.negotiator, &req, &resp, self.is_resource)?;
-        map_get_reply(parsed)
+        Ok(Some(parsed))
     }
 
     /// 片道イベントを送る（同期 `request()` 往復・応答破棄）。
@@ -480,6 +529,15 @@ pub fn map_get_reply(parsed: ParsedResponse) -> Result<Option<ValueReply>, Reque
         value,
         security_level,
     }))
+}
+
+/// 読めた応答を、状態・運ぶ見出し・判定に分ける純関数。
+fn carried_reply(mut parsed: ParsedResponse) -> CarriedReply {
+    CarriedReply {
+        status: parsed.status,
+        pass_thru: std::mem::take(&mut parsed.pass_thru),
+        result: map_get_reply(parsed),
+    }
 }
 
 #[cfg(test)]

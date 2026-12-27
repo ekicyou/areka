@@ -62,6 +62,7 @@ Claude Desktop を areka より先に起動していても、areka のツール�
 <li><code>check_script</code> — 台本を再生せずに確かめ、areka で効かないタグ・コマンド、今のシェルとバルーンに無い ID を位置つきで返し、演技を超えるタグ 1 つにつき段（impact の high か medium）の 1 行を足す（ゴーストには何もさせない）</li>
 <li><code>set_property</code> — 名前を指定して値を書く（書いてよい名前は areka が決める・書いた値は get_property で読み返せる）</li>
 <li><code>wait_user_response</code> — 利用者の選択・アンカーの答えとゴーストへのマウスの操作を since_id の続きから返し、最大 8 秒待てる（時刻は協定世界時）</li>
+<li><code>query_shiori</code> — ゴーストへデータを添えてイベントを送り、応答のヘッダに入ったデータを受け取る（X-MCP-PassThru- に対応したゴーストだけが答える。台本が返ると再生する）</li>
 </ul>
 </body>
 </html>
@@ -122,6 +123,7 @@ Claude Desktop を areka より先に起動していても、areka のツール�
 <li><code>check_script</code> — 台本を再生せずに確かめ、areka で効かないタグ・コマンド、今のシェルとバルーンに無い ID を位置つきで返し、演技を超えるタグ 1 つにつき段（impact の high か medium）の 1 行を足す（ゴーストには何もさせない）</li>
 <li><code>set_property</code> — 名前を指定して値を書く（書いてよい名前は areka が決める・書いた値は get_property で読み返せる）</li>
 <li><code>wait_user_response</code> — 利用者の選択・アンカーの答えとゴーストへのマウスの操作を since_id の続きから返し、最大 8 秒待てる（時刻は協定世界時）</li>
+<li><code>query_shiori</code> — ゴーストへデータを添えてイベントを送り、応答のヘッダに入ったデータを受け取る（X-MCP-PassThru- に対応したゴーストだけが答える。台本が返ると再生する）</li>
 </ul>
 </body>
 </html>

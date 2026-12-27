@@ -36,6 +36,7 @@ pub fn parse_response(frame: &[u8]) -> Result<ParsedResponse, ShioriError> {
         error_level,
         error_description,
         security_level,
+        pass_thru,
     } = shiori3::read_header_fields(text.split("\r\n").flat_map(|l| l.split('\n')), "Value");
     Ok(ParsedResponse {
         status,
@@ -45,6 +46,7 @@ pub fn parse_response(frame: &[u8]) -> Result<ParsedResponse, ShioriError> {
         charset_header: None,
         decode_had_errors: false,
         security_level,
+        pass_thru,
     })
 }
 

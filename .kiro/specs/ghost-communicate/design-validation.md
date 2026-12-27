@@ -20,7 +20,7 @@
 ### 🔴 1. `mcp-shiori-query` の台本は再生されるのに、「再生しない」として宛先を捨てる
 
 - **問題**: 「ほかの spec との順」の `mcp-shiori-query` の行は、「宛先は捨てる（再生しないため）」と書く。同 spec の台本は再生される。
-- **根拠**: `.kiro/specs/mcp-shiori-query/design.md` の答えの表（136 行）は「台本あり → 再生する」とし、266 行は `on_notify_reply` で再生の規則を `raise_event` にそろえると書く。`carry_call` は、今の GET の腕と同じ関数で `ShioriOutcome` へ写す（452 行）。
+- **根拠**: `.kiro/specs/completed/mcp-shiori-query/design.md` の答えの表（136 行）は「台本あり → 再生する」とし、266 行は `on_notify_reply` で再生の規則を `raise_event` にそろえると書く。`carry_call` は、今の GET の腕と同じ関数で `ShioriOutcome` へ写す（452 行）。
 - **影響**: 書いてあるとおりに作ると、`query_shiori` で頼んだイベントの返事だけ、宛先と `Marker` が消える。要件 1.2（どのイベントへの応答からも同じに読む）と 9.1 に反する。
 - **直し方**: 行を「`carry_call` も `Annotated` を返す。殻はほかの GET と同じに添え物を分け、台本を再生し終えたら送る。MCP への答えには台本だけを使う」に替える。`communicate_step_tests.rs` に、組つきの往復でも宛先が残る場合を足す（後に着地する側が書く）。
 - **要件**: 1.2・9.1　**設計の場所**: 「ほかの spec との順」

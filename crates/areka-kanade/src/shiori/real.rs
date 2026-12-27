@@ -24,16 +24,18 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use areka_actor::{ActorHandle, spawn_actor};
+use areka_shiori_client::pass_thru::has_prefix;
 use areka_shiori_client::{
-    CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox, ParentMessageWindow,
-    RequestError, RequestHeaders, Shiori3Client, ShioriError, ShioriVersion, ShutdownError,
-    ValueReply,
+    CarriedReply, CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox,
+    ParentMessageWindow, RequestError, RequestHeaders, Shiori3Client, ShioriError, ShioriVersion,
+    ShutdownError, ValueReply,
 };
 
 use super::probe::{ShioriBusy, ShioriProbe, ShioriUnblock};
 use crate::msg::{
     EventId, KanadeMsg, ShioriCall, ShioriDownKind, ShioriFailure, ShioriMsg, ShioriOutcome,
 };
+use crate::pass_thru::{AnswerFacts, PassThru};
 use crate::request_origin::{OriginWire, RequestOrigin, read_response_level};
 use crate::schedule::resources::is_allowed_resource_id;
 
@@ -106,6 +108,31 @@ pub trait ShioriBackend {
             security_level: None,
         }))
     }
+    /// 組つきの GET（応答の状態の番号と、運ぶ見出しも受け取る）。
+    ///
+    /// 既定は [`Self::get_with_headers`] を呼び、値が在れば 200、無ければ 204、
+    /// [`ShioriError::Status`] ならその番号とし、見出しは空にする。
+    fn get_carrying(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<CarriedReply, RequestError> {
+        let (status, result) = match self.get_with_headers(id, references, status, headers) {
+            Ok(Some(reply)) => (200, Ok(Some(reply))),
+            Ok(None) => (204, Ok(None)),
+            Err(RequestError::Shiori(e @ ShioriError::Status { status, .. })) => {
+                (status, Err(RequestError::Shiori(e)))
+            }
+            Err(e) => return Err(e),
+        };
+        Ok(CarriedReply {
+            status,
+            pass_thru: Vec::new(),
+            result,
+        })
+    }
     /// ヘッダつきの NOTIFY。既定はヘッダを使わず [`Self::notify`] を呼ぶ。
     fn notify_with_headers(
         &mut self,
@@ -167,7 +194,7 @@ pub const IDLE_INTERVAL: Duration = Duration::from_millis(500);
 pub const HELPER_EXIT_GRACE: Duration = Duration::from_millis(100);
 
 impl ShioriConnection {
-    /// 4 つの手が共通に使う client の組み立て: 接続の版を渡し、`resource`（GET の手）のときに
+    /// 往復の手が共通に使う client の組み立て: 接続の版を渡し、`resource`（GET の手）のときに
     /// 限り資源の印を付ける。版と印をここ 1 か所で決めるので、手ごとに食い違わない。
     fn client(&mut self, id: &str, resource: bool) -> Shiori3Client<'_> {
         // フィールド別借用（窓は共有・交渉状態は可変で、別フィールドゆえ同時に借りられる）。
@@ -214,6 +241,17 @@ impl ShioriBackend for ShioriConnection {
         // ヘッダを線へ渡し、応答のレベルは解釈せず生のまま返す（判定は kanade）。
         self.client(id, true)
             .get_with_headers(id, references, status, headers)
+    }
+
+    fn get_carrying(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<CarriedReply, RequestError> {
+        self.client(id, true)
+            .get_carrying(id, references, status, headers)
     }
 
     fn notify_with_headers(
@@ -315,10 +353,76 @@ fn headers_of<'a>(wire: &'a OriginWire, extra: &'a [(String, String)]) -> Reques
     }
 }
 
+/// GET の結果を [`ShioriOutcome`] へ写す（組の有無によらず同じ）。
+fn outcome_of_get(id: &EventId, result: Result<Option<ValueReply>, RequestError>) -> ShioriOutcome {
+    match result {
+        Ok(Some(reply)) => {
+            let level = read_response_level(reply.security_level.as_deref(), id.as_str());
+            ShioriOutcome::Value(reply.value, level)
+        }
+        Ok(None) => ShioriOutcome::NoContent,
+        Err(e) => ShioriOutcome::Failed(map_error(e)),
+    }
+}
+
+/// 組つきの GET を 1 件送り、応答の事実を置き場へ書いてから、ふつうの GET と同じ結果を返す。
+///
+/// 事実の無い失敗（通信の失敗）でも `None` で上書きし、前の問いの事実を残さない。
+/// `pass_thru` と別の経路の見出しは事実に入れず、名前だけを DEBUG に 1 件残す。
+fn carry_call(
+    backend: &mut dyn ShioriBackend,
+    id: &EventId,
+    pass_thru: &PassThru,
+    references: &[String],
+    status: Option<&str>,
+    probe: &ShioriProbe,
+) -> ShioriOutcome {
+    let wire = RequestOrigin::of_event(id).wire();
+    let headers = headers_of(&wire, pass_thru.headers());
+    let (facts, result) = match backend.get_carrying(id.as_str(), references, status, &headers) {
+        Ok(reply) => {
+            let (headers, others): (Vec<_>, Vec<_>) = reply
+                .pass_thru
+                .into_iter()
+                .partition(|(name, _)| has_prefix(name, pass_thru.prefix()));
+            if !others.is_empty() {
+                let names: Vec<&str> = others.iter().map(|(name, _)| name.as_str()).collect();
+                tracing::debug!(
+                    target: "shiori-actor",
+                    event = "pass_thru_other_route",
+                    id = id.as_str(),
+                    names = ?names,
+                    "応答に別の経路の見出しが在る——答えに入れない"
+                );
+            }
+            let facts = AnswerFacts::Answered {
+                status: i32::from(reply.status),
+                headers,
+                is_error: reply.result.is_err(),
+            };
+            (Some(facts), reply.result)
+        }
+        Err(e) => {
+            let facts = match &e {
+                RequestError::Shiori(ShioriError::Abi { status }) => Some(AnswerFacts::Answered {
+                    status: *status,
+                    headers: Vec::new(),
+                    is_error: true,
+                }),
+                RequestError::Shiori(ShioriError::Parse) => Some(AnswerFacts::Unreadable),
+                _ => None,
+            };
+            (facts, Err(e))
+        }
+    };
+    probe.set_answer(facts);
+    outcome_of_get(id, result)
+}
+
 /// 1 件の [`ShioriCall`] を backend へ dispatch し [`ShioriOutcome`] へ写す（本番・テスト共通）。
 ///
 /// GET・NOTIFY とも要求の出どころの規則（[`RequestOrigin::of_event`]）から入れ物を作り、
-/// ヘッダつきのメソッドだけを呼ぶ。
+/// ヘッダつきのメソッドだけを呼ぶ。組つきの GET だけは [`carry_call`] へ回し、ほかは `probe` に触らない。
 ///
 /// GET: `Ok(Some)`→`Value`（応答の生のレベルを [`read_response_level`] で読んで載せる）
 /// ・`Ok(None)`→`NoContent`・`Err`→`Failed(map_error(..))`。
@@ -327,7 +431,11 @@ fn headers_of<'a>(wire: &'a OriginWire, extra: &'a [(String, String)]) -> Reques
 /// `status`（[`crate::status::ExecutionStatus`]）は呼出直前に `render()` して wire 値
 /// （`Option<&str>`・`None`＝ヘッダ行なし）へ落とし、そのまま backend へ渡す
 /// （語彙は kanade 所有）。
-fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutcome {
+fn handle_call(
+    backend: &mut dyn ShioriBackend,
+    call: ShioriCall,
+    probe: &ShioriProbe,
+) -> ShioriOutcome {
     match call {
         ShioriCall::Get {
             id,
@@ -335,21 +443,25 @@ fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutco
             status,
         } => {
             let status_wire = status.render();
+            if let EventId::PassThru(carried) = &id {
+                return carry_call(
+                    backend,
+                    &id,
+                    &carried.pass_thru,
+                    &references,
+                    status_wire.as_deref(),
+                    probe,
+                );
+            }
             let wire = RequestOrigin::of_event(&id).wire();
             // wire 形（`as_str()`）のみを backend へ渡す——出所カテゴリは境界を跨がない。
-            match backend.get_with_headers(
+            let result = backend.get_with_headers(
                 id.as_str(),
                 &references,
                 status_wire.as_deref(),
                 &headers_of(&wire, id.extra_headers()),
-            ) {
-                Ok(Some(reply)) => {
-                    let level = read_response_level(reply.security_level.as_deref(), id.as_str());
-                    ShioriOutcome::Value(reply.value, level)
-                }
-                Ok(None) => ShioriOutcome::NoContent,
-                Err(e) => ShioriOutcome::Failed(map_error(e)),
-            }
+            );
+            outcome_of_get(&id, result)
         }
         ShioriCall::Notify {
             id,
@@ -485,7 +597,7 @@ fn run_shiori_loop(
                     id: id.to_string(),
                     notify,
                 });
-                let outcome = handle_call(backend.as_mut(), call);
+                let outcome = handle_call(backend.as_mut(), call, &probe);
                 // 応答より先に書く（応答を受け取った側が見る値を往復の後の値に揃える）。
                 probe.set_busy(ShioriBusy::Idle);
                 // 返事より先に旗を立て、殻が失敗を入れ直す時点で手伝いの死を知れるようにする。
@@ -652,6 +764,10 @@ mod probe_tests;
 #[cfg(test)]
 #[path = "real_headers_tests.rs"]
 mod headers_tests;
+
+#[cfg(test)]
+#[path = "real_carry_tests.rs"]
+mod carry_tests;
 
 #[cfg(test)]
 #[path = "real_resource_mark_tests.rs"]

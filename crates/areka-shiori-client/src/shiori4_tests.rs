@@ -72,6 +72,7 @@ fn parse_200_reads_value_and_security_level() {
             charset_header: None,
             decode_had_errors: false,
             security_level: Some("local".into()),
+            pass_thru: vec![],
         }
     );
 }

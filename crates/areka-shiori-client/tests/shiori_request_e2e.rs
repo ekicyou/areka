@@ -36,7 +36,8 @@ use std::path::PathBuf;
 
 use areka_shiori_client::process_host::LOAD_ACK_TIMEOUT;
 use areka_shiori_client::{
-    Charset, CharsetNegotiator, ParentMessageWindow, Shiori3Client, poll_exit_kind, spawn,
+    Charset, CharsetNegotiator, ParentMessageWindow, RequestHeaders, Shiori3Client, poll_exit_kind,
+    spawn,
 };
 use areka_shiori_host_ipc::MsgTag;
 
@@ -113,6 +114,17 @@ fn request_e2e_get_value_and_notify_discard() {
         value,
         Some(EXPECTED_GET_VALUE.to_string()),
         "GET は fixture 固定 Value を返す（request line=GET＋ID=OnTestValue が正しく届いた証拠・R6.3/6.9）"
+    );
+
+    // 状態と見出しも返す GET は、同じ往復で同じ値を返す。
+    let carried = client
+        .get_carrying(TEST_GET_ID, &[], None, &RequestHeaders::internal("areka"))
+        .expect("応答が読める");
+    assert_eq!(carried.status, 200);
+    assert!(carried.pass_thru.is_empty());
+    assert_eq!(
+        carried.result.expect("200 は Ok").map(|reply| reply.value),
+        Some(EXPECTED_GET_VALUE.to_string())
     );
 
     // NOTIFY: 片道イベント（fixture は 204・client は応答を破棄して Ok(())）。

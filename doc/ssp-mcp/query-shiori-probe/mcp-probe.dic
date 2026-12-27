@@ -1,0 +1,35 @@
+McpProbe.PushHeaders : void
+{
+	_i = ASEARCH('X-MCP-PassThru-Command',var.req.key)
+	_value = '(なし)'
+	if _i >= 0 {
+		_value = var.req.rawvalue[_i]
+	}
+	SHIORI3FW.PushAdditionalReturn('X-MCP-PassThru-Result','受け取った値=' + _value)
+	SHIORI3FW.PushAdditionalReturn('X-SSTP-PassThru-Hidden','返らないはず')
+}
+
+OnMcpProbeData
+{
+	McpProbe.PushHeaders
+}
+
+OnMcpProbeTalk
+{
+	McpProbe.PushHeaders
+	'\0データも返すよ。\e'
+}
+
+OnMcpProbeError
+{
+	McpProbe.PushHeaders
+}
+
+// shiori3.dic は GET と NOTIFY のほかの要求に 400 を返すので、イベントを読み替える所で要求の種類を変える。
+OnGhostEventTranslate.McpProbe
+{
+	if _argv[0] == 'OnMcpProbeError' {
+		McpProbe.PushHeaders
+		REQ.COMMAND = 'ERROR'
+	}
+}
