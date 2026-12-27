@@ -5,7 +5,7 @@
 どのタスクも、終わった時点でワークスペース全体がビルドでき、今ある試験と 1.2・1.3 の試験が緑のままであること。新しい試験は、設計の「新しいファイル」の兄弟の `<stem>_tests.rs` に書く。見本のシェルは試験の中で作り、一時のフォルダは `target\` の下に置く。設計の節の名前は「」で指す。
 
 - [ ] 1. 作る前の測りと、今の動きの固定
-- [ ] 1.1 SSP が新しい書き方をどう読み飛ばすかを測る
+- [x] 1.1 SSP が新しい書き方をどう読み飛ばすかを測る
   - 開発者の許しは 2026-12-27 に出た。始める前に SSP が動いていないかを見て、動いていれば開発者に閉じてよい時を聞く。自分が起こしていない SSP は終わらせない
   - 自作の小さなシェルに、頭の無い `surface.alias`・`/` や `*` を含む鍵・`名前:番号` の行き先・`surface,名前:番号` と `surface.append,名前:番号` の見出し・`:` を含む `element` の欄を 1 つずつ書き、同じファイルのほかの定義が SSP で読めるかを見る。見出しは、自前の 0 番と 0〜9 番に中身が当たらないかも見る
   - 結果を `research.md` の「設計へ持ち越す調べ」に、SSP の版と一緒に書く
@@ -359,3 +359,4 @@
 - 1.3: 合成の計画は areka-emo-present の `shell_load_transcript_tests.rs` で固定した。areka-emo-compose を変えるタスクは `cargo test -p areka-emo-present` も回す。
 - 1.3（2.2 へ）: 合成でないシェルでは鍵とアニメーションの番号が等しいので、`bind_steps.rs` の `binds.contains` 2 か所・`nesting.rs` の `visible_imports`・`nesting_step.rs` の `edges_from` を番号のまま残しても 1.3 は緑のまま。2.2 で、鍵と番号が違う手組みの借り口に「着た着せ替えが別の着た着せ替えを `insert` する」形を入れて確かめる。
 - 1.3（3.1 へ）: 頭の無い `surface.alias` を読まないことを固定した今の試験が 2 本ある（`decode_tests_alias_tests.rs` の `alias_brace_without_character_scope_is_not_read`・`decode_tests_lenient_input_tests.rs` の `unreadable_numbers_are_skipped_not_zero`）。3.1 で新しい決まりに直す。`undrawn_tests.rs` も見る。
+- 1.1（7.1 へ）: SSP は、スコープの別名の表で `シェル:番号` を指す行き先を 0 番の候補として読む。`10,[citypop:0]` を書くと、SSP の `\s[10]` は 0 番を出す。文書の「SSP では正しく出ない」の説明に入れる（research.md の 10.1）。
