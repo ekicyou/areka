@@ -121,7 +121,7 @@
 6. The マニュアル shall この spec で増えた機能の説明に、使える最初の版の印を付ける。
 7. The `dist/README.txt` shall 起動オプションの一覧に中継の引数を 1 行で載せる。
 8. The `doc/msix-packaging.md` shall 別名の説明、中継を確かめるコマンド、WACK の結果の表を、アプリケーションが 1 つの形に合わせる。
-9. The 開発者向けの文書 shall 新しい起こし方と食い違わない。対象は、`doc/settings-map.md` の起動オプションの表、`.kiro/steering/structure.md` の中継と MCP サーバーの節、`.kiro/specs/msix-store-release/brief.md` の残る WACK の指摘とする。
+9. The 開発者向けの文書 shall 新しい起こし方と食い違わない。対象は、`doc/settings-map.md` の起動オプションの表、`.kiro/steering/structure.md` の中継と MCP サーバーと `cli/` の節、`.kiro/steering/tech.md` の tokio の項、`doc/ssp-mcp/bridge-diff-areka.md` が挙げる試験と定数の置き場、`.kiro/specs/msix-store-release/brief.md` の残る WACK の指摘とする。
 
 ### Requirement 7: 実機の確かめ
 **Objective:** As a areka を配る開発者, I want 新しい起こし方が実機で動くことと、増える負担の大きさを知りたい, so that 公開の後に起こし方を変えずに済む
@@ -129,7 +129,7 @@
 #### Acceptance Criteria
 1. When 実装を始める, the 開発者 shall 別名の `areka.exe` へ標準入力から `initialize` を 1 行渡し、標準出力に応答の行だけが返ることを、マニフェストと説明を直すより先に確かめる。
 2. When 7.1 の確かめができた, the 開発者 shall `areka.exe` の中継と `areka-mcp-bridge.exe` を同じ PC で比べ、起動から最初の応答までの時間、応答の後に待っている間のメモリ、`areka.exe` のファイルの大きさの増え方を記録する。
-3. If 7.1 か 7.2 の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。`areka.exe` の中継が `areka-mcp-bridge.exe` より、待っている間のメモリで 30 MB 以上多いか、最初の応答で 1 秒以上遅いときも、前提と違うものとして扱い、実装を進める前に判断を仰ぐ。
+3. If 7.1 か 7.2 の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。`areka.exe` の中継が `areka-mcp-bridge.exe` より、待っている間のメモリ（専用メモリと、共有分を含む使用中のメモリのどちらか）で 30 MB 以上多いか、最初の応答で 1 秒以上遅いときも、前提と違うものとして扱い、実装を進める前に判断を仰ぐ。
 4. When MSIX 版を実機で確かめる, the 開発者 shall 次の結果を `.kiro/specs/msix-single-application/` に記録する。
    - Claude Desktop が、登録のページから写した設定で中継を起こし、動いている areka のツールを使えること。
    - 中継が動いている間に areka を起動し、終わらせられること。

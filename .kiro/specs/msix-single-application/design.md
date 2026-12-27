@@ -121,8 +121,8 @@ graph TD
 | `doc/settings-map.md`・`.kiro/steering/structure.md`・`.kiro/specs/msix-store-release/brief.md` | 要件 6.9 | **外** |
 | `crates/areka-mcp-bridge/tests/common/fake_server.rs` | 先頭の説明の、読む側のファイル名 | 内 |
 | `crates/areka-user-data/examples/package_facts.rs` | 見る別名を `areka.exe` だけにする（53 行） | **外** |
-| `doc/ssp-mcp/bridge-diff-areka.md` | `tests/exe_test.rs` と `main.rs` を指す行（39〜109 行のうち 10 行）を、移した先のファイル名に合わせる | **外**。要件 6.9 の並びにも無い（「決めきれない点」の 1） |
-| `.kiro/steering/tech.md` | tokio の項の「`crates/areka` へは出ない」 | **外**。要件 6.9 の並びにも無い（「決めきれない点」の 1） |
+| `doc/ssp-mcp/bridge-diff-areka.md` | `tests/exe_test.rs` と `main.rs` を指す行（39〜109 行のうち 10 行）を、移した先のファイル名に合わせる | **外** |
+| `.kiro/steering/tech.md` | tokio の項の「`crates/areka` へは出ない」 | **外** |
 
 表の「外」は、C52 のほかの 5 本のソースと重ならない。文書は、ほかの spec も着地のときに直すことがあるので、同じ行に手を入れる `structure.md` と `tech.md` は最後のタスクで直す。
 
@@ -455,11 +455,11 @@ graph TD
 ## Performance & Scalability
 - `areka.exe` は `d2d1`・`d3d11`・`dwrite` などを起動のときに読み込むので、中継として起こしても `areka-mcp-bridge.exe` より重い見込みである。どれだけ重いかは 3 で測る。線を超えたときの手は、遅延読み込みか、小さい入口のアプリ（要件の決めの 7）で、開発者と決める。
 
-## 決めきれない点（仮の答えで書いた）
+## 設計の議論で決めたこと
 
-| 番号 | 点 | 仮の答え | 違う答えで変わること |
+| 番号 | 議題 | 決めたこと | 違う答えで変わること |
 |---|---|---|---|
-| 1 | 要件 6.9 の並びに無い `.kiro/steering/tech.md` を直すか | 直す。「`crates/areka` へは出ない」の 1 文が事実でなくなるため | 直さなければ、steering に誤りが残る |
+| 1 | `.kiro/steering/tech.md` と `doc/ssp-mcp/bridge-diff-areka.md` も直すか | 両方直し、要件 6.9 の並びに足す。tech.md は、「`crates/areka` へは出ない」の 1 文が事実でなくなるため | 直さなければ、文書に誤りが残る |
 | 2 | `areka` の試験に `tokio` と `serde_json` を直の依存として足すか | 足す。2 つの exe を同じ試験で回せて、要件 3 の「今の中継と同じ」を丸ごと確かめられる | 足さなければ、偽の areka を使わない少ない項目だけになり、つながる場面は実機の 7.4 でしか見ない |
 | 3 | 効かせなかった引数を、どこまで記録するか | 起動オプションの名前と、値の数だけ | 値も出すと、書き間違いに気付きやすい代わりに、`--password` などの値が Claude Desktop の記録に残る |
 | 4 | 要件 7.3 の「待っている間のメモリ」を、どの値で見るか | `PrivateMemorySize64` と `WorkingSet64` のどちらかが 30 MB 以上多ければ、超えたとする | 前者だけにすると、共有の DLL の分を数えない |
