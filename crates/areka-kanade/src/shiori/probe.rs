@@ -1,6 +1,6 @@
 //! SHIORI の待ちを見張って外から解く部品（[`ShioriProbe`]）。
 //!
-//! shiori のアクターの外に置く 4 つの置き場をまとめる（プロセス内で共有・`Arc`）:
+//! shiori のアクターの外に置く 5 つの置き場をまとめる（プロセス内で共有・`Arc`）:
 //!
 //! - **今の呼び出し**（[`ShioriBusy`]）: shiori のアクターだけが [`ShioriProbe::set_busy`] で
 //!   書き、見張りだけが読む。
@@ -8,6 +8,8 @@
 //!   据える。別スレッドから呼んで、止まっている往復を終わらせる（本番は補助プロセスを終わらせる）。
 //! - **手伝いの死の旗**: shiori のアクターが手伝いのプロセスの終わりを初めて観測したときに立て、
 //!   戻さない。kanade の殻と areka-session が [`ShioriProbe::helper_exited`] で読む。
+//! - **応答の事実**（[`AnswerFacts`]）: 組つきの要求が終わるたびに、shiori のアクターが返事より
+//!   先に上書きし、kanade の殻が返事の後に取り出す。
 //! - **見張り**: [`ShioriProbe::arm`] が 1 本のスレッドを起こし、上限（[`WaitBudget`]）で発火する。
 //!   上限の前に後始末が終われば [`CutGuard::finish`] が見張りを止める。
 //!
@@ -18,13 +20,15 @@
 //! 「打ち切った」かどうかは、SHIORI の往復が返したエラーの種類でなく、この部品の結果
 //! （[`ShioriCut`]）で決める（補助プロセスを終わらせた往復は kanade には期限切れと同じ形で見える）。
 //!
-//! areka-shiori-client の型は持たない（areka-shiori-client を import してよいのは `real.rs` だけ）。環境変数は読まない。
+//! areka-shiori-client の型は持たない（通信の型を import してよいのは `real.rs` だけ）。環境変数は読まない。
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+
+use crate::pass_thru::AnswerFacts;
 
 /// 往復の外から待ちを解く手（別スレッドから呼ぶ）。失敗は理由の文字列で返す。
 pub type ShioriUnblock = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
@@ -84,6 +88,7 @@ struct ProbeInner {
     armed: Mutex<Armed>,
     outcome: AtomicU8,
     helper_exited: AtomicBool,
+    answer: Mutex<Option<AnswerFacts>>,
 }
 
 /// 置き場の鍵。持ち手が panic しても中身は単純な値なので、そのまま読み書きを続ける。
@@ -103,6 +108,17 @@ impl ShioriProbe {
 
     pub(crate) fn note_helper_exited(&self) {
         self.0.helper_exited.store(true, Ordering::Release);
+    }
+
+    /// 組つきの往復の事実を書く（shiori のアクターだけが、返事より先に呼ぶ）。無ければ `None` で上書きする。
+    pub(crate) fn set_answer(&self, facts: Option<AnswerFacts>) {
+        *lock(&self.0.answer) = facts;
+    }
+
+    /// 事実を取り出して空にする（kanade の殻だけが、返事の後に呼ぶ）。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn take_answer(&self) -> Option<AnswerFacts> {
+        lock(&self.0.answer).take()
     }
 
     /// 今の呼び出しを書く（shiori のアクターだけが呼ぶ）。

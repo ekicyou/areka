@@ -89,6 +89,20 @@ impl PassThruId {
     }
 }
 
+/// 組つきの往復の応答から読んだ事実。SHIORI の回り役が書き、kanade の殻が取り出す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnswerFacts {
+    /// 応答が読めた。`status` は応答の番号（SHIORI4 の負の状態ではその負の数）、`headers` は
+    /// 要求と同じ経路の見出し（現れた順）。
+    Answered {
+        status: i32,
+        headers: Vec<(String, String)>,
+        is_error: bool,
+    },
+    /// 応答の状態の番号が読めない。
+    Unreadable,
+}
+
 #[cfg(test)]
 #[path = "pass_thru_tests.rs"]
 mod tests;
