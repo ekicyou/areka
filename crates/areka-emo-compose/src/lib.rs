@@ -92,6 +92,8 @@ pub use surface_keys::{KeyAnswer, SurfaceKeys};
 mod lent_keys;
 pub use lent_keys::{BulkRef, KeyTable, LentKeys};
 mod lenders;
+/// [`LenderFacts::set`] の型。
+pub use areka_emo_atlas::SetId;
 pub use lenders::{LenderFacts, LenderKey, Lenders};
 mod surface_renumber;
 pub use surface_renumber::{Renumbered, SurfaceRenumber};

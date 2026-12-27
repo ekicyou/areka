@@ -117,7 +117,7 @@ impl ActorRig {
         );
         let mut rig = Self::configured(
             config,
-            BindResolver::from_groups(groups),
+            BindResolver::with_lenders(groups, lenders.clone()),
             BindSet::default(),
         );
         rig.resolver = SurfaceResolver::from_keys(world.alias_snapshot());
