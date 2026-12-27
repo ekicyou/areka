@@ -608,6 +608,21 @@ pub struct AppliedBind {
     pub result: NamedBindResult,
 }
 
+/// カテゴリの全部のパーツを当てる。画面の `\![bind,カテゴリ,,1]`・`,,0]` と `--dump-bind` が共有する。
+pub fn apply_named_category(
+    states: &mut crate::state::ScopeStates,
+    resolver: &BindResolver,
+    scope: &ActorKey,
+    category: &str,
+    on: bool,
+) -> Vec<AppliedBind> {
+    let directive = BindDirective::CategoryWide {
+        category: category.to_owned(),
+        on: Some(on),
+    };
+    apply_bind_directive(states, resolver, scope, &directive)
+}
+
 /// 読んだ着せ替えの指令を、パーツ 1 つずつ [`apply_named_bind`] で当てる。返す列は当てた順。
 ///
 /// SSP の測りに合わせ、トグル形は今の着脱の反対を 1 回、カテゴリ単位形は定義の順

@@ -76,8 +76,8 @@ mod test_support;
 pub use actor::{BIND_COMMAND, BIND_NOEVENT_COMMAND};
 pub use actor::{NamingDefaults, SerikoMsg, SerikoReplace, SerikoSink, spawn_seriko};
 pub use bind::{
-    BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, DressCarry, NamedBindResult,
-    apply_named_bind, build_static_bindset, scope_namespace,
+    AppliedBind, BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, DressCarry,
+    NamedBindResult, apply_named_bind, apply_named_category, build_static_bindset, scope_namespace,
 };
 pub use bind_list::{DressItem, dress_list};
 pub use looper::SerikoLoopConfig;
