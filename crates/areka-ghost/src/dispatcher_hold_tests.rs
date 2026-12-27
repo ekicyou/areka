@@ -182,7 +182,10 @@ fn dropped_start_sends_interrupted_done_to_kanade() {
     );
     assert_eq!(
         f.kanade_done(),
-        Some(TalkDone::new(TalkId(1), TalkEndReason::Interrupted, false))
+        Some(TalkDone {
+            break_position: Some(0),
+            ..TalkDone::new(TalkId(1), TalkEndReason::Interrupted, false)
+        })
     );
     assert_eq!(f.started(), 0);
     assert!(

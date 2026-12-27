@@ -378,7 +378,10 @@ impl DispatcherState {
     fn on_drop_held(&mut self, talk_id: TalkId, reason: &'static str) -> ControlFlow<()> {
         if self.hold.discard(talk_id, reason) {
             self.drop_kept_wait();
-            self.forward_done(TalkDone::new(talk_id, TalkEndReason::Interrupted, false));
+            self.forward_done(TalkDone {
+                break_position: Some(0),
+                ..TalkDone::new(talk_id, TalkEndReason::Interrupted, false)
+            });
         }
         ControlFlow::Continue(())
     }
