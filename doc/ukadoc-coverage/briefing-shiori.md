@@ -457,6 +457,10 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   `SenderType`・`SecurityOrigin` を送り、レスポンス側の `SecurityLevel` を読むようにした
   （`SenderType` とレスポンス側の `SecurityLevel` は `implemented`、`SecurityOrigin` は常に `null` を
   送る `degraded`）。この 3 行には下の共通 `note` は当たらず、各行の `note` を書き直した。
+  `X-SSTP-PassThru-` の 2 行は `absent` のままだが、ヘッダを運ぶ仕組みは在る。SSTP の受信は無く、
+  `sstp-receive` が作る。レスポンス側のものは読み飛ばさずに集め、MCP のツール `query_shiori` への
+  応答に在れば名前だけを debug のログに残す。この 2 行にも下の共通 `note` は当たらず、各行の `note` に
+  今の動きを書いた。
 - **テーマ**: 空（`[]`）
 - **優先度**: `D2`（仮置き）
 - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request` と
@@ -475,7 +479,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   crates 以下のソースに 1 件も無い）。
   ```
 
-  レスポンス側の `X-SSTP-PassThru-` の行には、上の文面に次の 1 文を足す。
+  レスポンス側の `X-SSTP-PassThru-` の行には、次の 1 文も書く。
 
   ```
   廃止予定と明記された旧名 X-SSTP-Return- の注記は、正典ではこのレスポンス側の項目に付いている。

@@ -141,7 +141,7 @@
   - _Depends: 5.4_
   - _Dispatch: standard — 使い分けと SHIORI ごとの書き方を書き起こす_
   - _Requirements: 6.3, 6.4_
-- [ ] 6.2 (P) 互換の文書と網羅台帳を直す
+- [x] 6.2 (P) 互換の文書と網羅台帳を直す
   - `X-MCP-PassThru-*` が areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書く。SHIORI/2.x の要求と応答の表に行を足す
   - 台帳の `X-SSTP-PassThru-*` の要求側と応答側の 2 行に「運ぶ仕組みは在る。SSTP の受信は無く、`sstp-receive` が作る」と書く。状態と `owner`（空）は変えず、`roadmap-draft.md` にも触らない。「読み飛ばす」の説明も今の動きに直す
   - 完了の形: 台帳の検査と `ukadoc-survey` の整合のテストが通り、2 行の状態が `absent`、`owner` が空のままである
@@ -178,3 +178,4 @@
 - `alloc_talk_*` は偽の `ShioriBackend` を使うので、線の読み手を通らない（約 17 分かかる）。一致する見出しが無いときに確保しないことは、`areka-shiori-client` の `pass_thru.capacity() == 0` のテストが見る。
 - `request_origin_tests::only_host_complete_carries_extra_headers` は中身は正しいが、`EventId::PassThru` も見出しを運ぶので名前が古くなった。書き換えない一覧のテストなので直していない（名前だけの直しは開発者の判断待ち）。
 - `actor_query_tests.rs` の道具: `spawn` は回り役と殻で置き場を分け合う。置き場をつながない場面は、別の `ShioriProbe::default()` を渡す形を足す。`capture()` は呼んだスレッドの記録だけを見る。
+網羅台帳の 9 行（`Age`・`BalloonOffset`・`BaseID`・`MarkerSend`・`Marker`・`Reference0`・`Reference1_7e`・応答側の `Sender`・`ValueNotify`）と群 11 の共通 `note` は、`build_request` の説明に「送らないもの 3 つ」が在ると書いたままで、今のコードと合わない。この spec の範囲外なので直していない。

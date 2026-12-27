@@ -1014,12 +1014,13 @@ ukadoc は SHIORI/3.0 の要求と応答だけを書き、SHIORI/2.x の要求�
 | 3.0 での種類 | 2.x の要求の行 | 見出し（この並び） | SSP との違い |
 |---|---|---|---|
 | 版の確かめ（areka が足す） | `GET Version SHIORI/2.6` | `Charset`・`Sender` | `Charset` は今の文字コード（SSP は `UTF-8` 固定）・`Sender: areka` |
-| 台本を求めるイベント（GET・資源の一覧に無い名前） | `GET Sentence SHIORI/2.2` | `Charset`・`SecurityLevel`・`Sender`・`Event`・`[Status]`・`Reference0…` | `BaseEvent` は書かない（areka は 3.0 でも `BaseID` を送っていない） |
-| 通知だけのイベント（3.0 では NOTIFY） | `GET Sentence SHIORI/2.2`（GET で送る） | 上と同じ | 答えは 3.0 の NOTIFY と同じく捨てる |
-| 資源の問い合わせ（GET・kanade の資源の一覧に載る名前） | `GET String SHIORI/2.5` | `Charset`・`SecurityLevel`・`SecurityOrigin`・`Sender`・`ID`・`[Status]` | 今の areka は資源の問い合わせに References を付けない。付く資源ができたら 3.0 と同じ値を同じ番号で `Status` の後に書く（SSP では測っていない） |
-| 台本の翻訳（GET・`OnTranslate`） | `TRANSLATE Sentence SHIORI/2.6` | `Charset`・`SecurityLevel`・`SecurityOrigin`・`Sender`・`[Status]`・`Sentence` | `Sentence` の値は 3.0 の `Reference0`。References は書かない（SSP も書かない） |
+| 台本を求めるイベント（GET・資源の一覧に無い名前） | `GET Sentence SHIORI/2.2` | `Charset`・`SecurityLevel`・`Sender`・`Event`・`[X-MCP-PassThru-*]`・`[Status]`・`Reference0…` | `BaseEvent` は書かない（areka は 3.0 でも `BaseID` を送っていない） |
+| 通知だけのイベント（3.0 では NOTIFY） | `GET Sentence SHIORI/2.2`（GET で送る） | 上と同じ（`X-MCP-PassThru-*` は付かない） | 答えは 3.0 の NOTIFY と同じく捨てる |
+| 資源の問い合わせ（GET・kanade の資源の一覧に載る名前） | `GET String SHIORI/2.5` | `Charset`・`SecurityLevel`・`SecurityOrigin`・`Sender`・`ID`・`[X-MCP-PassThru-*]`・`[Status]` | 今の areka は資源の問い合わせに References を付けない。付く資源ができたら 3.0 と同じ値を同じ番号で `Status` の後に書く（SSP では測っていない） |
+| 台本の翻訳（GET・`OnTranslate`） | `TRANSLATE Sentence SHIORI/2.6` | `Charset`・`SecurityLevel`・`SecurityOrigin`・`Sender`・`[X-MCP-PassThru-*]`・`[Status]`・`Sentence` | `Sentence` の値は 3.0 の `Reference0`。References は書かない（SSP も書かない） |
 
 - 見出しの値は 3.0 と同じ（`SecurityOrigin` は `null`・`Event`／`ID` の値は 3.0 の `ID` の値）。`SenderType` は 2.x のどの要求にも書かない（SSP も書かない・測 6）。References の欠番の位置は 3.0 と同じく行を出さず番号だけ進める。
+- `X-MCP-PassThru-*` は areka の独自拡張で、MCP のツール `query_shiori` が送る要求にだけ付く。返った台本の翻訳の要求には付かない（下の「データを運ぶ見出し `X-MCP-PassThru-*`」）。SSP の記録には無い。
 - **送らない行**: `basewareversion`（3.0 では NOTIFY）は 2.x の相手へ送らず、`debug!`（`shiori2_event_not_sent`）を 1 行出す（SSP も送らなかった・測 5）。SSP が 2.x の相手へ送る `NOTIFY OwnerGhostName SHIORI/2.3`（`Ghost` 見出し）・`NOTIFY OtherGhostName SHIORI/2.3`・3.0 の相手へ送る `capability` は、areka が今どのゴーストへも送っていないので組まない。
 
 **見出しの対応**（2.x の応答の読み・出どころ: 研究記録 10.3 節・測 4）
@@ -1030,6 +1031,7 @@ ukadoc は SHIORI/3.0 の要求と応答だけを書き、SHIORI/2.x の要求�
 | `Value`（資源の値） | `String` | 同じに扱う |
 | `ErrorLevel`・`ErrorDescription`・`SecurityLevel` | 2.x に無い | 読まない（3.0 で見出しの無い答えと同じ扱い） |
 | `Charset` | `Charset` | 3.0 と同じ採用の規則（GET の答えだけ） |
+| `X-MCP-PassThru-*`（areka の独自拡張）・`X-SSTP-PassThru-*` | 同じ | 3.0 と同じに集める（下の「データを運ぶ見出し `X-MCP-PassThru-*`」） |
 | 状態の行の番号 | 同じ（`200`・`204`・`400` など） | 3.0 と同じ振り分け |
 
 **3.0 のゴーストへの違い**は、読み込みの直後の `GET Version` の 1 本と、`load` へ渡すパスの形（§5「過去互換経路」）の 2 つだけで、ほかの要求のバイトと応答の読み方は変えない。
@@ -1037,6 +1039,20 @@ ukadoc は SHIORI/3.0 の要求と応答だけを書き、SHIORI/2.x の要求�
 - 実機: 「．さくら」は areka で起動の挨拶・時間のトーク・`OnClose` の終了のトークを話し、面を出して終了コード 0 で終わった（2026-10-24）。`OnClose` の形は SSP では測っておらず（研究記録 10.5 節）、areka の実機の 1 回で、ほかのイベントと同じ `GET Sentence` の形で台本が返ることを確かめた。
 - 根拠の場所: `crates/areka-shiori-client/src/shiori2.rs`（`version_probe_request`・`decide_version`・組み替えの表の 1 か所 `route`・`build_request`・`parse_response`）。判定は兄弟の `shiori2_tests.rs`。
 - 出典 spec: `shiori2-protocol`（要件 1.4・2.1・3.7・4.7・6.4・8.1）。
+
+### データを運ぶ見出し `X-MCP-PassThru-*`（areka 独自・ukadoc に無い）
+
+`X-MCP-PassThru-<名前>` は、MCP のツール `query_shiori` がゴーストとデータをやり取りするための SHIORI の見出しで、正典に無い areka の独自拡張である。正典の `X-SSTP-PassThru-*` と同じく、要求の見出しでデータを渡し、応答の見出しでデータを受け取る。引数・答えの文・ゴーストの辞書の書き方は [areka-tools.md](ssp-mcp/areka-tools.md) の ⑽ にある。
+
+| 項目 | 決め | 根拠の場所 |
+|---|---|---|
+| 名前を `X-SSTP-PassThru-*` と分けた理由 | 正典は `X-SSTP-PassThru-*` を、SSTP からイベントの通知が来た場合に限って要求と応答に付くものと定め、SSTP 以外のときは要求に足さず、応答のものは無視するとしている（ukadoc「SHIORI/3.0」の要求と応答）。MCP は SSTP ではないので、同じ名前を使うと正典の定めから外れる。名前を分けると、ゴーストは SSTP からの問い合わせと MCP からの問い合わせを見分けられる | `crates/areka-shiori-client/src/pass_thru.rs` の `MCP_PASS_THRU`・`SSTP_PASS_THRU` |
+| `X-` で始まる名付け | 伺かの慣わしに従った。ukadoc の写しを探しても、「`X-` で始まる見出しは自由に名付けてよい」と書いた原文は見つからなかった。慣わしの例は、SSP の `X-SSTP-PassThru-*` と、pasta の `X-Error-Reason`・`X-Warn-Reason`・`X-Pasta-Time` | — |
+| 要求 | `query_shiori` の要求にだけ、`ID` の直後へ 1 行ずつ書く。並びは約束しない。SHIORI/2.x での位置は上の「組み替えの表」のとおり。`X-SSTP-PassThru-*` は付けない | `crates/areka-kanade/src/pass_thru.rs` の `PassThru`・`crates/areka-shiori-client/src/shiori3.rs` の `push_header_lines`・`shiori2.rs` の `build_request` |
+| 応答 | SHIORI/3.0・SHIORI/2.x・SHIORI4 のどれでも、`X-MCP-PassThru-` か `X-SSTP-PassThru-` で始まる見出しを、大文字と小文字を区別せずに集める。`query_shiori` の答えには `X-MCP-PassThru-*` だけを入れ、`X-SSTP-PassThru-*` は名前だけを `debug!`（`pass_thru_other_route`）に残す。ほかの要求への応答では、どちらも使わず、記録も残さない | `crates/areka-shiori-client/src/shiori3.rs` の `read_header_fields`・`crates/areka-kanade/src/shiori/real.rs` の `carry_call` |
+| SSTP との関係 | areka は SSTP を受信しないので、`X-SSTP-PassThru-*` は未対応である。受信は `sstp-receive` が作り、同じ仕組みを頭だけ替えて使う | 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の `X-SSTP-PassThru-*` の 2 行 |
+
+- 出典 spec: `mcp-shiori-query`（要件 2・4・6.5）。
 
 ### パラレルの印 `\![parallel]`・`\![parallel,1]`・`\![parallel,0]`（areka 独自・ukadoc に無い）
 
