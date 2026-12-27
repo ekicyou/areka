@@ -1,0 +1,3 @@
+McpProbeHeaders : $(set system.BalloonOffset "0,0"$(chr 13)$(chr 10)"X-MCP-PassThru-Result: 受け取った値=(なし)"$(chr 13)$(chr 10)"X-SSTP-PassThru-Hidden: 返らないはず")
+event.OnMcpProbeData : ${McpProbeHeaders}
+event.OnMcpProbeTalk : ${McpProbeHeaders}\0データも返すよ。\e

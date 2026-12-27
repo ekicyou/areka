@@ -1,0 +1,8 @@
+＊OnMcpProbeData
+＄返信ヘッダ「X-MCP-PassThru-Result」	受け取った値=（X-MCP-PassThru-Command）
+＄返信ヘッダ「X-SSTP-PassThru-Hidden」	返らないはず
+
+＊OnMcpProbeTalk
+＄返信ヘッダ「X-MCP-PassThru-Result」	受け取った値=（X-MCP-PassThru-Command）
+＄返信ヘッダ「X-SSTP-PassThru-Hidden」	返らないはず
+：データも返すよ。
