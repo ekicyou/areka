@@ -1,4 +1,4 @@
-# areka 独自の MCP ツール（2026-10-10 時点）
+# areka 独自の MCP ツール（2026-12-27 時点）
 
 SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property`・`wait_user_response`・`query_shiori` の 4 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
 

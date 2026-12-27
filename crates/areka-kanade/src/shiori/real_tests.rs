@@ -757,9 +757,8 @@ fn connect_failure_reports_shiori_down_and_answers_requests_with_handshake() {
 ///
 /// `ShioriConnection` の構築には実窓と実 helper が要り、純 x64 のテストでは組み立てられない
 /// （実機依存の檻は作らない）。ゆえに「作り直していない」ことは**本番ファイル
-/// `real.rs` 1 本の本文**で機械的に確かめる: そこに交渉状態の構築子が 1 つも無く、応答待ち・
-/// 片道の 2 つの入口とそのヘッダつき版 2 つの計 4 つが
-/// 共通に呼ぶ client の組み立て 1 か所だけが接続のフィールドを借用して結線へ渡している（往復の手が
+/// `real.rs` 1 本の本文**で機械的に確かめる: そこに交渉状態の構築子が 1 つも無く、往復の手が
+/// 共通に呼ぶ client の組み立て 1 か所だけが接続のフィールドを借用して結線へ渡している（どの手も
 /// その組み立てを呼ぶことは `real_resource_mark_tests.rs` が固定する）。
 ///
 /// 検査の射程はこの 1 ファイルに限る（「クレート全体に構築子が無い」ではない）。交渉状態を
@@ -782,6 +781,6 @@ fn the_connection_owns_one_negotiator_and_never_mints_one_per_call() {
     assert_eq!(
         SOURCE.matches("&mut self.negotiator").count(),
         1,
-        "往復の手が共通に呼ぶ client の組み立て 1 か所だけが接続のフィールドを借用して結線へ渡すべき（要件 5.1）"
+        "往復の手が共通に呼ぶ client の組み立て 1 か所だけが接続のフィールドを借用して結線へ渡すべき"
     );
 }
