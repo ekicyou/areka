@@ -409,3 +409,7 @@ impl Traced {
 #[cfg(test)]
 #[path = "shell_weave_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shell_weave_doc_tests.rs"]
+mod doc_tests;
