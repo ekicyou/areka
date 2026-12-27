@@ -404,8 +404,15 @@ fn spaces_at_the_head_stay_out_of_the_phrases() {
     ] {
         assert_eq!(of(&items), []);
     }
-    // 空白と改行しない空白の間は切れ目でないので、単位と同じく空白から始まる。
-    assert_eq!(of(&glyphs("  \u{A0}あ")), [unit(0, 4)]);
+    // 頭の空白は、改行しない空白の手前でも分ける。
+    for glue in ["\u{A0}", "\u{2060}"] {
+        let plan = phrased(&glyphs(&format!("  {glue}あ")), LineBreakRule::Normal);
+        assert_eq!(plan.phrases, [unit(2, 2)], "{glue:?}");
+        assert_eq!(plan.units, [unit(0, 0), unit(2, 2)], "{glue:?}");
+        // ひと続きの途中の空白は、前の字と改行しない空白につながったままである。
+        let inside = normal(&glyphs(&format!("い  {glue}あ")));
+        assert_eq!(inside.units, [unit(0, 5)], "{glue:?}");
+    }
 }
 
 #[test]

@@ -53,7 +53,7 @@ pub fn typeset_plan(items: &[TextItem], rule: TypesetRule) -> TypesetPlan {
         let end = run.traits.len();
         let mut from = 0;
         for at in 1..=end {
-            if at < end && !anywhere && !may_break(&run.traits, at, rule.typesetting.line_break) {
+            if at < end && !anywhere && !run.may_break(at, rule.typesetting.line_break) {
                 continue;
             }
             if from < run.placed {
@@ -120,12 +120,6 @@ impl GlyphRun<'_> {
         let Some(head) = self.traits.iter().position(|t| !t.is_space()) else {
             return Vec::new();
         };
-        // 頭の空白の直後が切れ目でない（改行しない空白が続く）ときは、単位と同じく空白から始める。
-        let head = if head > 0 && self.phrase_may_start(head, line_break) {
-            head
-        } else {
-            0
-        };
         let mut moved: Vec<usize> = starts
             .into_iter()
             .filter(|&at| at > 0)
@@ -148,9 +142,17 @@ impl GlyphRun<'_> {
         }
     }
 
+    /// `at` の手前が切れ目か。ひと続きの頭の空白の後は、続く字によらず切れ目とみなす
+    /// （改行しない空白が続いても、次の字から始まるまとまりを先決めできるようにする）。
+    fn may_break(&self, at: usize, line_break: LineBreakRule) -> bool {
+        let after_head_spaces =
+            !self.traits[at].is_space() && self.traits[..at].iter().all(|t| t.is_space());
+        after_head_spaces || may_break(&self.traits, at, line_break)
+    }
+
     /// `at` の手前に文節の境を置けるか。リーダーの列は 1 つの記号に見えるので、間に境を置かない。
     fn phrase_may_start(&self, at: usize, line_break: LineBreakRule) -> bool {
-        may_break(&self.traits, at, line_break)
+        self.may_break(at, line_break)
             && !(self.traits[at - 1].is_leader() && self.traits[at].is_leader())
     }
 

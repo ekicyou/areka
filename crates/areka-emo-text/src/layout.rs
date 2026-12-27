@@ -628,6 +628,9 @@ pub(crate) mod test_support;
 #[path = "layout_typeset_hang_tests.rs"]
 mod typeset_hang_tests;
 #[cfg(test)]
+#[path = "layout_typeset_seam_tests.rs"]
+mod typeset_seam_tests;
+#[cfg(test)]
 #[path = "layout_typeset_tests.rs"]
 mod typeset_tests;
 #[cfg(test)]
