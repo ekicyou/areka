@@ -844,6 +844,10 @@ mod writing_warn_tests;
 mod typeset_warn_tests;
 
 #[cfg(test)]
+#[path = "actor_typeset_tests.rs"]
+mod typeset_tests;
+
+#[cfg(test)]
 #[path = "actor_region_collapse_tests.rs"]
 mod region_collapse_tests;
 

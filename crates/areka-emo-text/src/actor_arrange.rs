@@ -5,6 +5,7 @@ use crate::layout::{GlyphMetrics, LayoutEngine, PositionedLine, WrapPlan};
 use crate::lookahead::{Basis, TalkLookahead};
 use crate::place::PlaceKey;
 use crate::state::TextLayerState;
+use crate::typeset_plan::{TypesetRule, typeset_plan};
 use crate::wrap::WrapMode;
 
 use super::super::{ResolvedBalloonText, decoration};
@@ -18,8 +19,9 @@ use super::BreakMemo;
 /// warn の抑えだけで行の列には効かない）。
 ///
 /// 見える数はいつも届いた内容の表示の時刻から出す（字の表示の時刻を変えない）。文節の
-/// 折り返しで区間の全文があり、届いた内容がその先頭と一致するときは、全文の字の列・区切り・装飾で
-/// 配置する——見えている字の行は見える数だけで決まり、後から届く字で動かない。
+/// 折り返しか、禁則・ぶら下げの設定が在るときに、区間の全文があり、届いた内容がその先頭と
+/// 一致するなら、全文の字の列・区切り・装飾で配置する——見えている字の行は
+/// 見える数だけで決まり、後から届く字で動かない。
 ///
 /// 字は台本のタグとタグの間のひと続きごとに、それぞれの時刻に分かれて届くので、届いた内容は
 /// 台詞の途中までのことが多い。区間の全文は、再生の前に知らされた台本の全部を空回しして作る
@@ -39,12 +41,26 @@ pub(in super::super) fn arrange_lines(
 ) -> Option<Vec<PositionedLine>> {
     let arrived = state.place_state(place)?;
     let visible = arrived.reveal().visible(frame_now);
-    // 配置に使う内容（字の列・装飾）と折返し計画。1 字ずつ（CharByChar）は今の呼び方のまま
-    // 区切りを計算せず、区間の全文にも触れない。文節（BudouxWordWrap）は
-    // 区間の全文の持ち主に聞き、全文なら全文の側の字の列・区切り・装飾（番号・表）で、そうでなければ
-    // 届いた字で区切る（warn は持ち主が出す）。字の無い行の丈は今の見た目でなく後ろの字
+    // 配置に使う内容（字の列・装飾）と折返し計画。禁則・ぶら下げが既定なら、1 字ずつ（CharByChar）は
+    // 区切りを計算せず、区間の全文にも触れない。文節（BudouxWordWrap）と、禁則・ぶら下げの
+    // 設定が在るときは、区間の全文の持ち主に聞き、全文なら全文の側の字の列・区切り・装飾（番号・表）で、
+    // そうでなければ届いた字で区切る（warn は持ち主が出す）。字の無い行の丈は今の見た目でなく後ろの字
     // から引く（`Scan::following_glyph_height`・後ろに字が無いときだけ `font_height`）。
+    let arrived_plan;
     let (content, wrap) = match resolved.wrap {
+        wrap if !resolved.typesetting.is_default() => {
+            let rule = TypesetRule {
+                wrap,
+                typesetting: resolved.typesetting,
+            };
+            match lookahead.typeset_basis(place, arrived, rule) {
+                Some((content, plan)) => (content, WrapPlan::Typeset(plan)),
+                None => {
+                    arrived_plan = typeset_plan(arrived.items(), rule);
+                    (arrived, WrapPlan::Typeset(&arrived_plan))
+                }
+            }
+        }
         WrapMode::CharByChar => (arrived, WrapPlan::CharByChar),
         WrapMode::BudouxWordWrap => match lookahead.basis(place, arrived) {
             Basis::Full { content, plan } => (content, WrapPlan::Segmented(plan)),

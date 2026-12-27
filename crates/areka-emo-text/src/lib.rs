@@ -609,6 +609,7 @@ mod tests {
         "actor_underline_present_tests.rs",
         "actor_writing_warn_tests.rs",
         "actor_typeset_warn_tests.rs",
+        "actor_typeset_tests.rs",
         "bindings.rs",
         "bindings_font_face4.rs",
         "draw.rs",
