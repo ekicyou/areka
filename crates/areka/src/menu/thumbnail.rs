@@ -1,8 +1,13 @@
 //! メニューで指している行のサムネイル（絵の窓の出し入れ）。
 
 mod film;
+mod load;
 mod place;
 mod window;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use areka_reactor::{ItemId, PointedRow, ScreenRect};
 use bevy_ecs::prelude::*;
@@ -18,6 +23,12 @@ struct ThumbnailDesk {
     /// メニューの通し番号と、最後に見た行。
     pointed: Option<(u64, PointedRow)>,
     shown: Option<ThumbnailWindow>,
+    /// 今の世代。読む仕事は、始めたときの世代と違えば途中でやめる。
+    generation: Arc<AtomicU64>,
+    /// 読む仕事が走っているか（同時に 1 つだけ）。
+    loading: bool,
+    /// 届いた結果と、その仕事を始めたときの世代。
+    arrived: Option<(u64, load::Report)>,
 }
 
 fn key(pointed: &Option<(u64, PointedRow)>) -> Option<(u64, ItemId)> {
@@ -141,6 +152,29 @@ fn show_fixed(world: &mut World, pointed: &PointedRow, position: Point) -> Optio
         "[thumbnail::show_fixed] thumbnail window spawned"
     );
     Some(shown)
+}
+
+/// 読む仕事が走っていなければ、今の世代で `dirs` を探して読む仕事を始める。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "指している行の絵を読み始めるまで本番から呼ばない")
+)]
+fn start_if_idle(world: &mut World, dirs: Vec<PathBuf>) {
+    let desk = world.get_resource_or_init::<ThumbnailDesk>();
+    if desk.loading {
+        return;
+    }
+    let latest = Arc::clone(&desk.generation);
+    let generation = latest.load(Ordering::Relaxed);
+    let started = load::start(world, dirs, generation, latest);
+    world.resource_mut::<ThumbnailDesk>().loading = started;
+}
+
+/// 読む仕事の結果を受け取る。
+fn arrive(world: &mut World, generation: u64, report: load::Report) {
+    let mut desk = world.get_resource_or_init::<ThumbnailDesk>();
+    desk.loading = false;
+    desk.arrived = Some((generation, report));
 }
 
 #[cfg(test)]
