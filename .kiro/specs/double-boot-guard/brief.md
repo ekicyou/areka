@@ -119,4 +119,4 @@ areka を 2 回起こすと、何も言わずに 2 つ立つ。利用者は、�
 - `areka.exe` に `--mcp-bridge` を付けると、窓もゴーストも出さず、MCP の中継だけが動く。Claude Desktop が起こすので、ゴーストの居る areka と同時に、何個も動く。見張りは、これを「動いている areka」に数えない。
 - `main` は、先頭の `cli::bridge::request()` で中継へ分かれて終わる。見張りをその後に置けば、中継は見張りを通らない。`main_package_order_tests.rs` がこの並びを本文で固定している。
 - 設計の `UnansweredAlert` の本文にある「タスク マネージャーで areka.exe を終了してください」は、中継の行も `areka.exe` なので、そのままでは中継を終わらせることがある。`--mcp-bridge` の付いていない行を選ぶ案内に直す。見分ける手順は、マニュアルの `book/src/usage.md` に在る。
-- 出どころ: `msix-single-application/requirements.md` と `design.md`。
+- 出どころ: `completed/msix-single-application/requirements.md` と `design.md`。

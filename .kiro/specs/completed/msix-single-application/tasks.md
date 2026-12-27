@@ -192,3 +192,4 @@
 - full suite: left to /kiro-complete
 - 4.2: `tools/msix.selftest.ps1` は表だけの部品で、単独で起こすと何も確かめずに終了コード 0 になる。入口は `tools/package.ps1 -SelfTest`（約 30 秒・ビルドなし・机なし）。`package.ps1` は、MSIX に入れない物を書いた先頭の説明 1 行だけを直した。
 - 5.1: タスク マネージャーの語（「詳細」「列の選択」「コマンド ライン」「タスクの終了」）は `Taskmgr.exe.mui` の文字列で確かめたが、実物の窓（2026-12-27・Windows 10.0.26300）では、「詳細」で「コマンド ライン」にチェックを付けても列が出なかった。「プロセス」では、見出しの右クリックから出した「コマンド ライン」の列に `--mcp-bridge` が見えたので、説明をその手順に直した。
+- 完了時の棚卸: その場で解決 4 件（`4753fbc35`＝`doc/msix-packaging.md` の見分けの注意・`design.md` の触らないファイルの但し書き・`areka-session` の試験の別名・`double-boot-guard` への申し送りの漏れ）、申し送り 1 件（`double-boot-guard` の brief）、起票 0 件。
