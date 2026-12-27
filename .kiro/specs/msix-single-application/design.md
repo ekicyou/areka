@@ -106,8 +106,8 @@ graph TD
 | `crates/areka-mcp-bridge/src/lib.rs` | `pub mod exe;` | 内 |
 | `crates/areka-mcp-bridge/Cargo.toml` | tokio の注釈の「main が回す」を合わせる。依存は変えない | 内 |
 | `crates/areka-mcp-bridge/tests/exe_test.rs` | exe のパスを渡して `exe_cases.rs` を読むだけにする | 内 |
-| `crates/areka/Cargo.toml`・`Cargo.lock` | `areka-mcp-bridge` と、試験の `tokio`・`serde_json` | 内 |
-| `crates/areka/src/main.rs` | 先頭の分かれ道 | 内 |
+| `crates/areka/Cargo.toml`・`Cargo.lock` | `areka-mcp-bridge` と、試験の `tokio`・`serde_json`。28 行の注釈の「rmcp・tokio・hyper は areka-mcp 側に閉じる」を合わせる | 内 |
+| `crates/areka/src/main.rs` | 先頭の分かれ道と、先頭の説明の起動の並び（7 行） | 内 |
 | `crates/areka/src/cli/mod.rs` | `pub(crate) mod bridge;` | 内 |
 | `crates/areka/src/cli/listen.rs`・`listen_tests.rs` | MSIX 版の別名を `areka.exe` にする | 内 |
 | `crates/areka/src/main_package_order_tests.rs` | 分かれ道が `panic_report::install()` より前に在ることを足す | 外（本体の試験） |
@@ -119,6 +119,9 @@ graph TD
 | `tools/perf/check-quiet.ps1` | 先頭の説明だけ | **外** |
 | `book/src/{claude-desktop,options,usage,install}.md`・`dist/README.txt` | 要件 6.1〜6.7 | **外** |
 | `doc/settings-map.md`・`.kiro/steering/structure.md`・`.kiro/specs/msix-store-release/brief.md` | 要件 6.9 | **外** |
+| `crates/areka-mcp-bridge/tests/common/fake_server.rs` | 先頭の説明の、読む側のファイル名 | 内 |
+| `crates/areka-user-data/examples/package_facts.rs` | 見る別名を `areka.exe` だけにする（53 行） | **外** |
+| `doc/ssp-mcp/bridge-diff-areka.md` | `tests/exe_test.rs` と `main.rs` を指す行（39〜109 行のうち 10 行）を、移した先のファイル名に合わせる | **外**。要件 6.9 の並びにも無い（「決めきれない点」の 1） |
 | `.kiro/steering/tech.md` | tokio の項の「`crates/areka` へは出ない」 | **外**。要件 6.9 の並びにも無い（「決めきれない点」の 1） |
 
 表の「外」は、C52 のほかの 5 本のソースと重ならない。文書は、ほかの spec も着地のときに直すことがあるので、同じ行に手を入れる `structure.md` と `tech.md` は最後のタスクで直す。
@@ -345,11 +348,12 @@ pub(crate) enum BridgeView<'a> {
 | `book/src/options.md` | 「効く起動オプション」の表の下に `--mcp-bridge` の小さい節を足す。Claude Desktop が使う物なので打つ必要は無いことを書く。表の数（11 個）は変えない。246 行の中継の名前に `areka.exe --mcp-bridge` を足す | 6.2, 6.6 |
 | `book/src/usage.md` | 止める手順の「詳細」の後に、`areka.exe` が 2 行以上あるときの見分け方を足す。列の見出しを右クリックし、「列の選択」で「コマンド ライン」を出し、`--mcp-bridge` の付いていない行を選ぶ。付いた行を止めたときは、Claude Desktop を起動し直せばつなぎ直せることを、同じ手順の中に書く | 6.3, 6.4, 6.6 |
 | `book/src/install.md` | zip の上げ直しと外す手順の注意に、`areka.exe` を中継に使っている人も同じく Claude Desktop を先に終わらせることを足す | 6.5, 6.6 |
-| `dist/README.txt` | 起動オプションの一覧に 1 行。`--help` の行の前に置く | 6.7 |
+| `dist/README.txt` | 起動オプションの一覧に 1 行。`--help` の行の前に置く。タスク マネージャーで `areka.exe` を終わらせる案内（33 行）に、2 行以上あるときはコマンド ラインに `--mcp-bridge` の付いていない行を選ぶことを足す | 6.7 |
 | `doc/msix-packaging.md` | 177 行の別名を 1 つにする。「中継を確かめる」のコマンドを `areka.exe` と `--mcp-bridge` にする。WACK の表は、7.5 の結果で書き直す | 6.8 |
 | `doc/settings-map.md` | 7.5 節の「親のプログラムから補助のプログラムへ値を渡すためのもの」とは別に、「Claude Desktop が付けるので、利用者が決めない」の行を足し、`--mcp-bridge` を載せる | 6.9 |
-| `.kiro/steering/structure.md` | 中継の節の「本体からは 1 行も参照されない leaf の bin」・Modules・試験の並びと、MCP サーバーの節の依存の向き | 6.9 |
+| `.kiro/steering/structure.md` | 中継の節の「本体からは 1 行も参照されない leaf の bin」・Modules・試験の並びと、MCP サーバーの節の依存の向き。`cli/` のファイルの並びと、引数を記録の用意の後に読むと書いた所（313 行） | 6.9 |
 | `.kiro/steering/tech.md` | tokio の項で、`areka` も中継として起きたときは `areka-mcp-bridge` の `current_thread` を回すことと、試験だけの直接の依存 | 6.9 |
+| `doc/ssp-mcp/bridge-diff-areka.md` | 根拠に挙げた試験と定数の置き場 | 6.9 |
 | `.kiro/specs/msix-store-release/brief.md` | 残る WACK の指摘を、7.6 の結果で書き直す | 6.9 |
 | `tools/perf/check-quiet.ps1` | 先頭の説明に、Claude Desktop が MSIX 版の中継を起こしていると名前が `areka` なので「静かでない」になること、使う前に Claude Desktop を終わらせることを書く。判定と版は変えない | 7.7 |
 
@@ -380,7 +384,9 @@ pub(crate) enum BridgeView<'a> {
 - **SharedExeCases**: `exe_test.rs` の試験を、そのまま `common/exe_cases.rs` へ移す。exe を起こす所だけを、呼び手の `fn bridge() -> Command`（`super::bridge()`）に替える。
   - `areka-mcp-bridge/tests/exe_test.rs` は `areka-mcp-bridge.exe` を渡す（3.8）。
   - `areka/tests/mcp_bridge_exe_test.rs` は `areka.exe` と `BridgeCommand::ARG` を渡し、`#[path = "../../areka-mcp-bridge/tests/common/exe_cases.rs"]` で同じファイルを読む（3.1〜3.5・2.2・2.5）。Cargo が exe のパスを渡すのは自分のクレートの試験だけなので、入口は 2 つ要る。
-  - 1 本足す: 誰も待ち受けない番号で起こして `initialize` に組み込みの答えが返った後、`FakeServer::start_on` で偽の areka を起こし、同じプロセスの `tools/call` に答えが返る（2.4）。
+  - 1 本足す: 誰も待ち受けない番号で起こして `initialize` に組み込みの答えが返った後、`FakeServer::start_on` で偽の areka を起こし、同じプロセスの `tools/call` に答えが返る（2.4）。今の `run` は、入力を全部書いて exe の終わりまで待つので使えない。応答を 1 行読んでから次の行を書く補助を足す。
+  - 1 本足す: `RUST_LOG=error` で起こすと、info の記録が標準エラーに出ない（3.3）。今の `run` は `RUST_LOG` を消すので、値を渡せる形にする。
+  - 終わるまでの長さを見る試験（`exe_test.rs` の 505〜518 行）は、要求が偽の areka に届いてから標準入力を閉じる形に直す。測る長さに exe の起動が入ると、大きい `areka.exe` で不安定になるためである。同じファイルの 528 行の試験が、もうこの形を使っている。
 - **`areka.exe` だけの試験**（`mcp_bridge_exe_test.rs`）: `--offline-dump x --Ghost あ --MCP-BRIDGE=1` で起こす。`AREKA_MCP_PORT=0` とし、`AREKA_USER_ROOT`・`LOCALAPPDATA`・`TEMP`・`TMP` は `target\` の下の空のフォルダの、まだ無い子を指す。`AREKA_PROFILE_DIR` は外す。
   - 標準出力は応答の行だけ、終了コード 0。
   - 標準エラーに ASCII の warn が 2 件。まだ無い `AREKA_USER_ROOT` のため控えなしで動く記録も 1 件あり、隣の `areka.exe`（自分）を見つけたことが分かる（3.4）。
@@ -456,3 +462,4 @@ graph TD
 | 1 | 要件 6.9 の並びに無い `.kiro/steering/tech.md` を直すか | 直す。「`crates/areka` へは出ない」の 1 文が事実でなくなるため | 直さなければ、steering に誤りが残る |
 | 2 | `areka` の試験に `tokio` と `serde_json` を直の依存として足すか | 足す。2 つの exe を同じ試験で回せて、要件 3 の「今の中継と同じ」を丸ごと確かめられる | 足さなければ、偽の areka を使わない少ない項目だけになり、つながる場面は実機の 7.4 でしか見ない |
 | 3 | 効かせなかった引数を、どこまで記録するか | 起動オプションの名前と、値の数だけ | 値も出すと、書き間違いに気付きやすい代わりに、`--password` などの値が Claude Desktop の記録に残る |
+| 4 | 要件 7.3 の「待っている間のメモリ」を、どの値で見るか | `PrivateMemorySize64` と `WorkingSet64` のどちらかが 30 MB 以上多ければ、超えたとする | 前者だけにすると、共有の DLL の分を数えない |
