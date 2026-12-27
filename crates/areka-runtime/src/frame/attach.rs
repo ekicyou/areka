@@ -288,6 +288,15 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     let mut carried_shows = Vec::new();
     let mut carried_hidden = Vec::new();
     let mut carried_binds = Vec::new();
+    let by_lender = (carry.as_ref()).is_some_and(|c| c.restores_by_lender(&static_binds));
+    // 窓の無いスコープの着せ替えも、次に名指されたときのために戻す。
+    let carried_dress = (carry.iter().filter(|_| by_lender))
+        .flat_map(|c| c.dress())
+        .map(|(&scope, dress)| {
+            let decided = shell_carry::decide_dress(scope, dress, &static_binds, &bind_resolver);
+            (scope, decided)
+        })
+        .collect();
     let tools = MeasureTools::default();
 
     for item in &plan.items {
@@ -315,7 +324,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
             (carry.as_ref().and_then(|c| c.hidden(scope)))
                 .and_then(|id| Some((scope, renumber.carried(id)?))),
         );
-        if let Some(binds) = carry.as_ref().and_then(|c| c.binds(scope)) {
+        if !by_lender && let Some(binds) = carry.as_ref().and_then(|c| c.binds(scope)) {
             let decided = shell_carry::decide_binds(
                 scope,
                 binds,
@@ -341,8 +350,10 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     );
 
     // ghost の読み直しの前の面と着せ替えを、台本の `\s[面]`・`\![bind,…]` と同じ道で seriko へ出し直す
-    // （target は装着済み）。
+    // （target は装着済み）。合成シェルの着せ替えは借り口ごとに、面の合図より先に送る（初めの `Show` が
+    // 着せ替えた姿になる）。
     shell_carry::restore_hidden(world, seat, &carried_hidden);
+    shell_carry::restore_dress(world, seat, carried_dress);
     shell_carry::replay(world, seat, &carried_shows, &carried_binds);
 
     // strict の判定に使う今のシェルとバルーンの事実を、装着した表示の層から入れる。

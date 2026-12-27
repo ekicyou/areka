@@ -543,6 +543,10 @@ mod switch_basis_tests;
 mod shell_carry_composite_tests;
 
 #[cfg(test)]
+#[path = "frame_shell_carry_dress_tests.rs"]
+mod shell_carry_dress_tests;
+
+#[cfg(test)]
 #[path = "frame_chain_rule_tests.rs"]
 mod chain_rule_tests;
 

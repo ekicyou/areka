@@ -445,7 +445,11 @@ fn commit(
     // seriko は差し替えの依頼で静的な着せ替えを新しいシェルの既定へ置き直す。結線の写しも依頼が届いた
     // 時点で置き直す（ghost の読み直しで控える着せ替えの基準）。
     let new_static = match &replace {
-        SerikoReplace::Shell { static_binds, .. } => Some(static_binds.clone()),
+        SerikoReplace::Shell {
+            static_binds,
+            bind_resolver,
+            ..
+        } => Some((static_binds.clone(), bind_resolver.clone())),
         SerikoReplace::Balloon { .. } => None,
     };
     let mut replies = Vec::new();
@@ -491,7 +495,7 @@ fn commit(
         "seriko へ差し替えを頼んだ"
     );
     if let Some(new_static) = new_static {
-        wiring.static_binds = new_static;
+        (wiring.static_binds, wiring.bind_resolver) = new_static;
     }
     flight.stage = SkinSwitchStage::Committed {
         epoch,

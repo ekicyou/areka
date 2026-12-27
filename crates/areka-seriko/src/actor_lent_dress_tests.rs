@@ -321,3 +321,34 @@ fn a_named_dress_reaches_every_lender_with_one_command_and_one_line() {
     assert_eq!(count(&logs, "ERROR"), 2, "{logs:#?}");
     assert_eq!(count(&logs, "bind_not_in_shown_surface"), 0, "{logs:#?}");
 }
+
+/// 面を出しているスコープへ読み直しの前の着せ替えが届いたら、書かれた相手だけを着せて 1 件だけ出し直す。
+/// もう 1 度届いても出さない。
+#[test]
+fn a_restored_dress_redraws_a_shown_scope_once() {
+    let dress = "charset,UTF-8\r\nsakura.bindgroup10.name,帽子,麦わら\r\n";
+    let table = || (groups_of(dress).remove(&0).expect("表"), true);
+    let lenders = lenders_of(vec![table(), table()]);
+    let carried = crate::DressCarry {
+        lender: Some(lenders.facts(LenderId(2)).expect("相手").key.clone()),
+        category: "帽子".into(),
+        part: "麦わら".into(),
+        on: true,
+    };
+    let mut rig = ActorRig::from_composite_shell(&shell(""), &Default::default(), lenders);
+    rig.hear_fired(at_ms(0), emote_cue(ms(0), "0", "200"));
+    let mut restore = |t| {
+        rig.send(SerikoMsg::DressRestore {
+            actor: ActorKey::from("0"),
+            at: at_ms(t),
+            carried: vec![carried.clone()],
+            notes: Vec::new(),
+        })
+    };
+    let shows = restore(100);
+    let [DisplayCommand::Show { binds, .. }] = &shows[..] else {
+        panic!("1 件の Show: {shows:?}")
+    };
+    assert_eq!(binds.ids(), [2010]);
+    assert_eq!(restore(200), []);
+}

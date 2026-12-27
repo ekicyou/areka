@@ -31,6 +31,11 @@ use dola::cue::ActorKey;
 mod lent;
 use lent::lent_tables;
 
+#[path = "bind_restore.rs"]
+mod restore;
+pub use restore::DressCarry;
+pub(crate) use restore::restore_dress;
+
 /// スコープの番号ごとの既定の着せ替えの組。
 ///
 /// [`DefaultBinds::uniform`] はどのスコープにも同じ組を返す（1 組を全スコープで共有する）。
@@ -413,7 +418,12 @@ impl BindResolver {
     ///
     /// [`resolve`]: BindResolver::resolve
     pub fn name_of(&self, ns: BindNamespace, id: u32) -> Option<(&str, &str)> {
-        self.scope(ns)
+        self.name_in(ns, LenderId::default(), id)
+    }
+
+    /// [`BindResolver::name_of`] を借り口 `lender` の表で引く（0 は自前）。
+    fn name_in(&self, ns: BindNamespace, lender: LenderId, id: u32) -> Option<(&str, &str)> {
+        self.names(ns, lender)
             .table
             .iter()
             .find(|(_key, v)| **v == id)

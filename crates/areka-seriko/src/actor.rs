@@ -46,11 +46,11 @@ use areka_sakura::SCOPE_TAG_CARRIER;
 use dola::TimePoint;
 use dola::cue::{ActorKey, CueCommand, CueTarget, OriginNotice, TalkCue, cue_target_of};
 
-use crate::bind::BindResolver;
+use crate::bind::{BindResolver, DressCarry, restore_dress};
 use crate::looper::{LoopRuntime, SerikoLoopConfig};
 use crate::output::{DisplayCommand, RebaseKind, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
+use crate::state::{ApplyOutcome, DressNote, ScopeStates, Slot, StageNote};
 use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
@@ -114,6 +114,13 @@ pub enum SerikoMsg {
     Reshow { actor: ActorKey },
     /// まだ面を出していないスコープの、最後に出した面（[`SerikoSink::send_last_surface`]・表示は変えない）。
     LastSurface { actor: ActorKey, surface: u32 },
+    /// ゴーストの読み直しの前の着せ替え（[`SerikoSink::send_dress_restore`]）。
+    DressRestore {
+        actor: ActorKey,
+        at: TimePoint,
+        carried: Vec<DressCarry>,
+        notes: Vec<DressNote>,
+    },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
     /// トークの終わり（合図か置き直しの知らせを送った複製が落ちるときに 1 回・その後に届く）。
@@ -475,6 +482,17 @@ fn dispatch_message<O: SurfaceOutput>(
         }
         SerikoMsg::LastSurface { actor, surface } => {
             states.restore_last_surface(&actor, surface);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::DressRestore {
+            actor,
+            at,
+            carried,
+            notes,
+        } => {
+            bind_arm::redress(states, loop_runtime, out, &actor, at, |states| {
+                restore_dress(states, bind_resolver, &actor, &carried, notes)
+            });
             return ControlFlow::Continue(());
         }
         SerikoMsg::OriginSet(notice) => {

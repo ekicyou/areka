@@ -143,8 +143,10 @@ graph TB
 | `areka-emo-present/src/shell_weave_log.rs` | 相手ごとの記録 | 1 |
 | `areka-emo-present/src/shell_weave_override.rs` | 上書きの見出しと `シェル:画像` の置き換え | 2 |
 | `areka-seriko/src/bind_lent.rs` | 借り口が在るときの着せ替えの表・当て方 | 1 |
+| `areka-seriko/src/bind_restore.rs` | 読み直しの前の着せ替えを名前へ直し、同じ借り口へ戻す（要件 8.16） | 1 |
 | `areka-seriko/src/bind_list.rs` | 着せ替えの一覧の値（要件 9） | 1 |
 | `areka-seriko/src/state_dress.rs` | `ScopeStates` の子。名前の控えと、最後に出した借り口 | 1 |
+| `areka-runtime/src/shell_carry_dress.rs` | 読み直しで戻す着せ替えの控えと、戻す分・落とす分の決め | 1 |
 | `areka-runtime/src/shell_locator.rs` | `ShellLocator` を `BasewareRoots` で実装する | 1 |
 | `doc/composite-shell.md`（根の `doc/`） | 作者向けの文書 | 1・2 |
 
@@ -570,12 +572,15 @@ E は、その名前を持ち `multiple` でない所の、同じカテゴリの
 /// 前の既定との差 1 件。`lender` が `None` なら自前。
 pub struct DressCarry { pub lender: Option<LenderKey>, pub category: String, pub part: String, pub on: bool }
 /// 新しいシェルの表で、書かれた借り口だけに当てる。控えも一緒に戻す。
-impl SerikoSink { pub fn send_dress_restore(&self, scope: ActorKey, carried: Vec<DressCarry>, notes: Vec<DressNote>); }
+impl SerikoSink { pub fn send_dress_restore(&self, scope: ActorKey, at: TimePoint, carried: Vec<DressCarry>, notes: Vec<DressNote>); }
 ```
 
 - 降ろす前に、`worn` と前の既定の差を `DressCarry` へ直す。読み直した後に、同じ `LenderKey` の借り口の新しい既定の上へ当てる。無くなった借り口と名前は落とす。
+- 隠れているスコープ・一度もサーフェスを出していないスコープ・読み直しで窓の無くなるスコープ（2 番から後）の着せ替えと控えも運ぶ。サーフェスは出さない。
 - `\![bind,…]` の合図は全部の借り口に当たるので使わない。着ける方と外す方の決まりは、今の `decide_binds` を借り口 1 つごとに当てる。
-- 合成シェルでなければ、今の `decide_binds` と `\![bind,…]` の道をそのまま通る。
+- 読み直しの前か後のどちらかが合成シェルなら、この道を通る。何も借りなくなったシェルには自前の分だけが戻り、控えは捨てる。何も借りていなかったシェルの分は、自前にだけ戻る。
+- 落とした物は、着けた分も脱いだ分も `reload_shell_bind_dropped`（`warn!`）に 1 件ずつ残す。
+- 前も後も合成シェルでなければ、今の `decide_binds` と `\![bind,…]` の道をそのまま通る。
 
 **今の借り口**: 最後に出したシェルのサーフェスから `Lenders::lent` で引く。隠れている間も最後の値を使い、まだ何も出していなければ 0 とする（8.12）。シェルの差し替えと読み直しでは、最後の値にも `SurfaceRenumber` を当て、`Gone` なら 0 に戻す。戻り先のサーフェスへ替えたときも、ここを更新する。
 

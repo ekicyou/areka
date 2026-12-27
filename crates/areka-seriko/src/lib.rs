@@ -76,8 +76,8 @@ mod test_support;
 pub use actor::{BIND_COMMAND, BIND_NOEVENT_COMMAND};
 pub use actor::{NamingDefaults, SerikoMsg, SerikoReplace, SerikoSink, spawn_seriko};
 pub use bind::{
-    BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, NamedBindResult, apply_named_bind,
-    build_static_bindset, scope_namespace,
+    BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, DressCarry, NamedBindResult,
+    apply_named_bind, build_static_bindset, scope_namespace,
 };
 pub use bind_list::{DressItem, dress_list};
 pub use looper::SerikoLoopConfig;
@@ -87,7 +87,8 @@ pub use settle::{settle_surface, settle_time};
 pub use shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 pub use skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 pub use state::{
-    ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageFace, StageNote,
+    ApplyOutcome, BindApplyOutcome, DressNote, PatternApplyOutcome, ScopeStates, Slot, StageFace,
+    StageNote,
 };
 pub use table::{
     AnimationTable, FrameAct, FrameWait, LapLength, LoopAnimation, LoopFrame, LoopTrigger,

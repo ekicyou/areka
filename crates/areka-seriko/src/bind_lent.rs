@@ -46,6 +46,11 @@ impl BindResolver {
     pub(super) fn has_lenders(&self) -> bool {
         !self.lent_elsewhere.is_empty()
     }
+
+    /// 着せ替えの持ち主: 自前（0）と全部の借り口。
+    pub(super) fn owners(&self) -> impl Iterator<Item = LenderId> + use<> {
+        (0..=self.lent_elsewhere.len() as u32).map(LenderId)
+    }
 }
 
 /// [`super::apply_named_bind`] の、借り口が在るとき。
@@ -141,8 +146,7 @@ impl<'a> Dressing<'a> {
 
     /// 自前（0）と全部の借り口。
     fn lenders(&self) -> Vec<LenderId> {
-        let last = self.resolver.lent_elsewhere.len() as u32;
-        (0..=last).map(LenderId).collect()
+        self.resolver.owners().collect()
     }
 
     fn key(&self, lender: LenderId, part: &str) -> Option<u32> {

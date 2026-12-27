@@ -16,6 +16,9 @@
 //!    （[`replay`]・面の出ていないスコープの着せ替えは状態だけが変わるので、最初の `Show` から着せ替えた
 //!    姿になる）。seriko の状態・ループのアニメも台本と同じ道で立つ。
 //!
+//! 読み直しの前か後のシェルが合成シェルなら、着せ替えは借り口ごとの名前で控え、`\![bind,…]` を使わずに
+//! 同じ借り口だけへ戻す（[`decide_dress`]・[`restore_dress`]）。
+//!
 //! シェル側のパターン（アニメ）の進行は持ち越さない（新しい seriko で最初から動く）。バルーンの面も
 //! 持ち越さない（バルーンは台詞の外では見えず、次の台詞の `\b` が決める）。
 
@@ -35,8 +38,13 @@ use areka_placement::descript_window_keys::fallback_candidates;
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 
+#[path = "shell_carry_dress.rs"]
+mod dress;
+use dress::CarriedDress;
+pub(crate) use dress::{decide_dress, restore_dress};
+
 /// 控えたシェルの状態（スコープ → 表示中の面・最後に表示したときの着せ替えの集合）。
-/// 非表示・未表示のスコープは面が載らない。一度も表示していないスコープは着せ替えも載らない。
+/// 非表示・未表示のスコープは `surfaces` に載らない。一度も表示していないスコープは `binds` にも載らない。
 // 公開の `capture_for_reload`・`hand_over` が名指すので開ける
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShellCarry {
@@ -44,6 +52,9 @@ pub struct ShellCarry {
     binds: BTreeMap<u32, BindSet>,
     /// 合成シェルで面の出ていないスコープの、最後に出した面。
     hidden: BTreeMap<u32, u32>,
+    /// 借り口ごとの名前に直した着せ替え（読み直しの前か後が合成シェルのときだけ使う）。隠れているスコープ・
+    /// 一度も表示していないスコープ・窓の無いスコープの分も載る。
+    dress: BTreeMap<u32, CarriedDress>,
     /// 読み直しの前のシェルの静的な着せ替えの既定（控えた着せ替えとの差が台本で着た・脱いだ分）。
     old_static: DefaultBinds,
 }
@@ -67,6 +78,16 @@ impl ShellCarry {
     /// 面の出ていないスコープの最後に出した面（無ければ `None`）。
     pub(crate) fn hidden(&self, scope: u32) -> Option<u32> {
         self.hidden.get(&scope).copied()
+    }
+
+    /// 着せ替えを借り口ごとの名前で戻すか（読み直しの前か後が合成シェル）。
+    pub(crate) fn restores_by_lender(&self, new_static: &DefaultBinds) -> bool {
+        self.old_static.lenders().is_composite() || new_static.lenders().is_composite()
+    }
+
+    /// 借り口ごとの名前に直したスコープごとの着せ替え（既定のままのスコープは載らない）。
+    pub(crate) fn dress(&self) -> &BTreeMap<u32, CarriedDress> {
+        &self.dress
     }
 
     /// 読み直しの前のシェルの静的な着せ替えの既定。
@@ -278,6 +299,12 @@ pub fn capture_for_reload(
         carry.hidden = scopes()
             .filter(|&scope| carry.surface(scope).is_none())
             .filter_map(|scope| Some((scope, sink.last_surface(scope)?)))
+            .collect();
+        carry.dress = (sink.dressed_scopes().into_iter())
+            .filter_map(|scope| {
+                let (defaults, names) = (&wiring.static_binds, &wiring.bind_resolver);
+                Some((scope, CarriedDress::capture(sink, scope, defaults, names)?))
+            })
             .collect();
     }
     info!(

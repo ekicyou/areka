@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use areka_emo_compose::{BindSet, SurfaceRenumber};
+use areka_emo_compose::{BindSet, Lenders, SurfaceRenumber};
 use areka_parsers::shell::LenderId;
 use dola::cue::ActorKey;
 
@@ -31,6 +31,11 @@ impl ScopeStates {
             .map_or(LenderId::default(), |(lender, _)| lender)
     }
 
+    /// 今のシェルの借り口の表。
+    pub(crate) fn lenders(&self) -> &Lenders {
+        self.static_binds.lenders()
+    }
+
     /// `scope` の着ている組を `worn` に替え、操作の結果 `notes` を順に控える（同じ名前の古い控えは消す）。
     pub(crate) fn redress(
         &mut self,
@@ -38,11 +43,16 @@ impl ScopeStates {
         worn: BindSet,
         notes: Vec<DressNote>,
     ) -> BindApplyOutcome {
-        let outcome = self.commit_bind(scope, worn);
+        let noted = !notes.is_empty();
         let kept = &mut self.dress.entry(scope.clone()).or_default().notes;
         for note in notes {
             kept.retain(|old| (&old.category, &old.part) != (&note.category, &note.part));
             kept.push(note);
+        }
+        let outcome = self.commit_bind(scope, worn);
+        // 組が替わったときは `commit_bind` が控えも写している。
+        if noted && outcome == BindApplyOutcome::Unchanged {
+            self.publish_worn();
         }
         outcome
     }

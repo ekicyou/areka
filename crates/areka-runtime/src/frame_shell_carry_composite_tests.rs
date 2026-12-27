@@ -34,7 +34,7 @@ use crate::shell_carry::{ShellCarry, capture_for_reload};
 use crate::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use crate::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildRequest, build_swap};
 
-type Records = Arc<Mutex<Vec<DisplayCommand>>>;
+pub(super) type Records = Arc<Mutex<Vec<DisplayCommand>>>;
 
 /// 相手 `a` の 5 番に割り当たる番号。
 const FACE: u32 = 1_000_000_005;
@@ -53,7 +53,7 @@ fn grow(fixture: &Fixture) {
 /// 両方のスコープに `a` の 5 番を出す。
 const BOTH: [(u32, &str); 2] = [(0, "笑"), (1, "5")];
 
-fn emote(scope: u32, key: &str) -> TalkCue {
+pub(super) fn emote(scope: u32, key: &str) -> TalkCue {
     let command = CueCommand::Emote { key: key.into() };
     TalkCue {
         command,
@@ -131,6 +131,10 @@ fn switch(
 
     edit();
     let new = built(fixture, to);
+    let SwapBuilt::Shell { assets, .. } = &new else {
+        panic!("シェルの依頼にはシェルの結果が返る")
+    };
+    let names = assets.bind_resolver.clone();
     world.insert_resource(wintf::ecs::FrameTime(at_ms(1_000)));
     world.insert_resource(SessionHooks {
         seriko_sink: seated_sink,
@@ -165,6 +169,7 @@ fn switch(
     wiring.swap_slot = Arc::downgrade(&slot);
     wiring.static_binds = running;
     run_switch_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
+    assert_eq!(wiring.bind_resolver, names, "名前表も新しいシェルのもの");
 
     let flight = areka_placement::seat::take_from_seat_map::<SkinSwitchInFlight>(
         &mut world,
@@ -294,14 +299,14 @@ fn a_scope_added_after_a_switch_borrows_from_the_new_shell() {
 }
 
 /// 席に据えた seriko 1 つぶん。
-struct Seated {
-    sink: SerikoSink,
-    actor: ActorHandle,
-    records: Records,
+pub(super) struct Seated {
+    pub(super) sink: SerikoSink,
+    pub(super) actor: ActorHandle,
+    pub(super) records: Records,
 }
 
 /// 合成シェル `own` を `carry` つきで装着し、本物の表を持つ seriko を据えた世界。
-fn attach(
+pub(super) fn attach(
     fixture: &Fixture,
     carry: Option<ShellCarry>,
 ) -> (crate::spine::GpuPermit, World, RuntimeWiring, Seated) {
@@ -336,7 +341,7 @@ fn attach(
 }
 
 /// seriko が出した指令を表示層へ当てる。
-fn present(world: &mut World, wiring: &mut RuntimeWiring, records: &Records) {
+pub(super) fn present(world: &mut World, wiring: &mut RuntimeWiring, records: &Records) {
     for command in records.lock().unwrap().iter() {
         let command = crate::adapter::map_display_command(command.clone()).expect("数のスコープ");
         wiring.presenter.apply(world, command);
