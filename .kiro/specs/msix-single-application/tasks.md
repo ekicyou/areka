@@ -167,7 +167,7 @@
   - _Dispatch: mechanical — 直す所を設計の表が示している_
   - _Requirements: 6.8, 6.9_
 
-- [ ] 7.2 触った所の試験を通し、開発機の中継と着地の知らせを用意する
+- [x] 7.2 触った所の試験を通し、開発機の中継と着地の知らせを用意する
   - `cargo test -p areka-mcp-bridge`・`-p areka-mcp`・`-p areka`・`-p log-capture-kit`、`cargo check --workspace --all-targets`、`tools/package.ps1 -SelfTest` を回す
   - `tools/mcp-bridge-install.ps1` で、開発者の机の中継を置き直す
   - 着地の知らせの下書きを、実機の結果の記録の末尾に書く。中身は着地したコミット（着地の後に埋める）・areka の版・WACK の「アプリケーション数」の結果の 3 つ

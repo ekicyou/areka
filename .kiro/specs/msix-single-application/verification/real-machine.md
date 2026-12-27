@@ -108,3 +108,13 @@
 | DPIAwarenessValidation | `WARNING` | `PASS` |
 
 新しく `PASS` でなくなった項目は 0。
+
+## 着地の知らせの下書き
+
+`/kiro-complete` でマージした後、着地したコミットを書き入れて、Claude Code のセッション「areka MSIX化・ストア公開・リリース自動化」へ送る。
+
+> `msix-single-application` が `main` に着地しました。
+>
+> - 着地したコミット: （着地の後に書き入れる）
+> - areka の版: 0.4.1（次に出す版は 0.4.2）
+> - WACK の「アプリケーション数」: `PASS`（2026-12-27・x64 の手元用の MSIX・全体も `PASS`）
