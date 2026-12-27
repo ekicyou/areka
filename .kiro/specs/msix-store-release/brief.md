@@ -87,18 +87,24 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - MSIX の Application は `areka.exe` の 1 つ。初回の提出の手順は、この形で書く。
 - WACK で `PASS` でない項目は「ブロック済みの実行可能ファイル」（任意）だけで、全体は `PASS`。認定の注意書きで触れるかを要件の段で決める。
 - 記録: `completed/msix-single-application` の `verification/real-machine.md` 5。
-- タグ `v0.4.2` を打つ前に、Partner Center の下書きへ `.msixupload` を試しに上げ、先頭が 0 の版が通るかを見る（`design.md` の W8。時期と受け持ちは、下の「ストアの下書きの試しと、開発者登録の今の状態」）。断られたら `tools/msix-common.ps1` の `ConvertTo-MsixVersion` の 1 行と自動テストを直してからタグを打つ（`doc/msix-packaging.md` 7 章）。
+- 先頭が 0 の版は、Partner Center の下書きに受け付けられた（結果は、下の「ストアの下書きの試しと、開発者登録の今の状態」）。`tools/msix-common.ps1` の `ConvertTo-MsixVersion` は直さない。認定で断られたときだけ、`doc/msix-packaging.md` 7 章のとおりに直す。
 - CI からの呼び方と拾う名前は、`msix-package-build` の `design.md`「CI への約束」。名前が `areka-localdev-` で始まる物は提出しない。
 - Identity の値は引数で渡す。空の引数は終了コード 3 で止まる。環境変数だけで渡すと、3 つとも空のときに手元用の物ができて、終了コード 0 になる。
 - `makepri` の出力に Identity の Name が出る。CI の記録に出したくなければマスクする。
 - まだ通していないので、次に本物を作るときに通す: `doc/msix-packaging.md` 5 章のとおりに取り寄せたフォルダを渡す `install` と `sandbox`、`MaxVersionTested` が `10.0.26300.0` の物の導入と起動、ストア用の値で作った物と束の WACK。arm64 の物は、入れたことも起こしたことも無い（`research.md` 11.7）。
-- ストアが `頬差分.pdn`（同梱のシェルに入っている絵の元の書類）を断らないかは、まだ分からない。`makeappx` と WACK は通った。断られたら `tools/msix-common.ps1` の `$MSIX_EXCLUDE` に足し、入れないファイルが増えることを開発者に知らせる。
+- `頬差分.pdn` と `online.pdn`（同梱のシェルに入っている絵の元の書類）が入ったままで、下書きに受け付けられた。認定で断られたら `tools/msix-common.ps1` の `$MSIX_EXCLUDE` に足し、入れないファイルが増えることを開発者に知らせる。
 
 ## ストアの下書きの試しと、開発者登録の今の状態
 
-- **下書きの試しの受け持ち**: Claude Code のセッション「areka MSIX化・ストア公開・リリース自動化」。`msix-single-application` の着地の後に 1 回行う。上げる前に開発者の了解を取り、提出はしない。
-- **要件に入れること**: 初回の提出の手順を書く前に、上のセッションへ試しの結果を聞く。見るのは、先頭が 0 の版・`頬差分.pdn`・下書きに上げた包みを消せるか・使った版の番号に影響が残るか。答えが得られなければ、開発者に聞く。
-- 試しで版を断られていたら、`ConvertTo-MsixVersion` の直し（`doc/msix-packaging.md` 7 章）がタグ `v0.4.2` より前に着地していることを、手順の条件に入れる。受け付けの段を通っても、認定を通るとは限らない。
+- **下書きの試しは済み**（2026-12-27）。main `10763f60f` からストア用の Identity で作った `areka-0.4.1.msixupload`（35.7 MB・x64 と arm64）を、下書きのパッケージの画面に上げた。提出はしていない。
+  - 先頭が 0 の版: 受け付けられた。`v0.4.1.0` と表示され、エラーは無い。初回の版は `0.4.2.0` のまま進める。
+  - `.pdn`: 指摘は無い。
+  - 警告は 1 件だけ: `runFullTrust` は制限付きの capability なので、使うには承認が要る。`userNotificationListener` への警告は無い。
+  - 画面の capability の一覧には、こちらのマニフェストに無い `Microsoft.storeFilter.core.notSupported_8wekyb3d8bbwe` も出る。意味は確かめていない。
+  - 包みを消せるか: 「Remove」の後に「Save」を押すと消える。開き直して、消えたことを確かめた。
+  - まだ分からないこと: 認定を通るか。使った版の番号に影響が残るか（同じ版を上げ直していない。初回の版とは番号が違う）。
+- **下書きは残してある**。パッケージは空で、ほかの欄は未記入。初回の提出はこの下書き（「申請 1」）から続ける。
+- **要件に入れること**: 申請の文に `runFullTrust` が要る理由を書く。
 - **済んでいること**: 開発者登録・アプリ開発者契約の承諾・アプリ名「areka」の予約・発行元名を `ekicyou` にすること。開発者の手の作業のチェックリストからは外す。
 - **Identity の値と製品 ID**: Partner Center の「製品管理」の「製品 ID」で見る。Identity の値はこのリポジトリに書かない。
 - **日付**: 名前の予約は、2027-03-24 ごろまでに提出しないと無効になる。
@@ -106,7 +112,7 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 
 ## 申し送り（`msix-app-identity` より・2026-12-26 着地）
 
-- `dist/README.txt` と `book/src/usage-folders.md` は、MSIX 版の記憶の場所を「`%LOCALAPPDATA%\Packages` の中の、名前に `areka` を含むフォルダ」と案内している。手元用の名前（`areka.LocalDev`）から見込んで書いた。ストアの正式な名前に `areka` が入るかを確かめ、違えば 2 つとも直す。
+- `dist/README.txt` と `book/src/usage-folders.md` は、MSIX 版の記憶の場所を「`%LOCALAPPDATA%\Packages` の中の、名前に `areka` を含むフォルダ」と案内している。手元用の名前（`areka.LocalDev`）から見込んで書いた。ストアの正式な名前に `areka` が入るかを確かめ、違えば 2 つとも直す。 → 確かめた。正式な名前に `areka` が入っているので、2 つとも直さなくてよい。
 - 実機で分かったこと: 版を上げても、記憶と別名と Claude Desktop の設定は使える。アンインストールと Windows の「リセット」では、記憶も入れたゴーストも消える。README の違いの表に使える。
 - パッケージ版でない Claude Desktop から別名で中継を起こせるかは、測っていない。
 - 出どころ: `completed/msix-app-identity/verification/real-machine.md`。
