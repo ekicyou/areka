@@ -21,7 +21,7 @@
   - _Dispatch: standard — 束縛の追加と unsafe の条件を伴う_
   - _Requirements: 3.1_
 
-- [ ] 1.2 初めからクリックを素通しする窓の印を wintf に足す
+- [x] 1.2 初めからクリックを素通しする窓の印を wintf に足す
   - 設計の「AlwaysClickThrough」のとおり、印の在る窓には、見せる前に素通しの指定を当てる。当てるのに失敗したら窓を捨て、作れなかった印を残す
   - 印の無い窓の作り方は変えない
   - 完了の姿: `gui_always_click_through_window_is_transparent_before_it_is_shown` が、作った刻みの終わりに 3 つの拡張スタイルが付き、前面の窓が変わらないことを確かめて緑になる。wintf の今の試験も緑のままである
