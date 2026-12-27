@@ -162,6 +162,27 @@ fn no_reply_times_out_with_one_warn_and_one_debug() {
     assert_eq!(events.len(), 2, "{events:?}");
 }
 
+/// `query_shiori` も同じ上限の `NG:` で終わる。
+#[test]
+fn query_shiori_times_out_like_the_other_tools() {
+    let limit = Duration::from_millis(50);
+    let (tx, _rx) = mpsc::channel();
+    let query = ToolCall::QueryShiori(crate::tools::query_shiori::Args {
+        event: "OnAgentQuery".to_owned(),
+        references: vec![],
+        passthru: vec![],
+        ghost_name: None,
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .expect("tokio");
+    assert_eq!(
+        runtime.block_on(call(tx, query, limit)),
+        outcome::ng("areka did not respond within 0.05 seconds")
+    );
+}
+
 /// ⑵ 受け口を落としてから呼ぶ → 上限を待たずに shutting down・warn! 1 件。
 #[test]
 fn closed_inbox_answers_shutting_down_without_waiting() {

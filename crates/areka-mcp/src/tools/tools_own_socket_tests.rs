@@ -203,6 +203,29 @@ fn sakurascript_missing_script_and_string_strict_are_invalid_params() {
     );
 }
 
+/// `query_shiori` の `passthru` がオブジェクトでない・値が数・値が `null` は `-32602`・受け手へ届かない。
+#[test]
+fn query_shiori_bad_passthru_is_invalid_params() {
+    for (passthru, message) in [
+        (json!("x"), "argument passthru must be object"),
+        (
+            json!({ "a": 1 }),
+            "argument passthru must be object of string",
+        ),
+        (
+            json!({ "a": null }),
+            "argument passthru must be object of string",
+        ),
+    ] {
+        assert_invalid_params(
+            all_entrances(LONG_WAIT),
+            "query_shiori",
+            json!({ "event": "OnAgentQuery", "passthru": passthru }),
+            message,
+        );
+    }
+}
+
 /// `dump_balloon` の `hide` の項目でない値・配列でない値・文字列でない要素は `-32602`・受け手へ届かない。
 #[test]
 fn dump_balloon_bad_hide_is_invalid_params() {
