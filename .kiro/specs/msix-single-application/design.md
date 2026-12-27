@@ -80,7 +80,7 @@ graph TD
 | CLI | `std::env::args_os` | 中継の引数を見る | 引数のクレートは足さない |
 | Runtime | tokio `current_thread`・rmcp `=3.12.1` | 中継の実行 | `areka-mcp-bridge` の中に閉じる。版は変えない |
 | Packaging | MSIX マニフェスト（`uap5` の別名）・`tools/msix-common.ps1` | 入口を 1 つにする | 新しい道具は無い |
-| 試験 | `cargo test`・`tools/msix.selftest.ps1`・WACK | | |
+| 試験 | `cargo test`・`tools/package.ps1 -SelfTest`・WACK | | |
 
 ## File Structure Plan
 
@@ -394,7 +394,7 @@ pub(crate) enum BridgeView<'a> {
 - どの試験も窓を出さず、机の本物の番号（9801〜9830）を使わないので、机は要らない。待つ長さは、今の `exe_test.rs` と同じ約 6 秒である。
 
 ### 道具の試験
-- `pwsh -NoProfile -File <作業木>\tools\msix.selftest.ps1`（4.5・4.6）。
+- `pwsh -NoProfile -File <作業木>\tools\package.ps1 -SelfTest`（4.5・4.6）。`msix.selftest.ps1` は試しの表だけを持つので、単独で起こしても何も確かめない。
 - `cargo test -p areka-mcp-bridge`・`-p areka-mcp`・`-p areka`・`-p log-capture-kit`・`cargo check --workspace --all-targets`。全体テストは `/kiro-complete` の 1 回だけ。
 
 ## 作業の順と実機の確かめ

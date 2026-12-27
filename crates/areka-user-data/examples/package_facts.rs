@@ -50,13 +50,12 @@ fn main() {
     match &local {
         Some(local) => {
             let aliases = local.join("Microsoft").join("WindowsApps");
-            for name in ["areka.exe", "areka-mcp-bridge.exe"] {
-                place(&format!("alias[{name}]"), &aliases.join(name));
-                let key = format!("family_alias[{name}]");
-                match &family {
-                    Some(family) => place(&key, &aliases.join(family).join(name)),
-                    None => fact(&key, Err::<&str, _>("no package identity")),
-                }
+            let name = "areka.exe";
+            place(&format!("alias[{name}]"), &aliases.join(name));
+            let key = format!("family_alias[{name}]");
+            match &family {
+                Some(family) => place(&key, &aliases.join(family).join(name)),
+                None => fact(&key, Err::<&str, _>("no package identity")),
             }
         }
         None => fact("local_app_data", Err::<&str, _>("LOCALAPPDATA is not set")),

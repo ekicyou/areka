@@ -96,7 +96,7 @@
   - 今の道具の試験を 1 つの形に直し、設計の表の 5 つの不合格の例と、中継の exe が MSIX に入った例（x64・arm64）を足す
   - 開発用の確かめの道具（`package_facts`）が見る別名を `areka.exe` だけにする
   - 包む道具は、始めと終わりで作業木の状態が違うと止まる。このため 4.1 と並べて進めない
-  - 完了の形: `tools/msix.selftest.ps1` が全部通り、包んだ x64 の MSIX が検査に合格し、中に `areka-mcp-bridge.exe` が無く、zip には在る
+  - 完了の形: `tools/package.ps1 -SelfTest` が全部通り、包んだ x64 の MSIX が検査に合格し、中に `areka-mcp-bridge.exe` が無く、zip には在る
   - _Boundary: MsixManifest, MsixCheck, package_facts_
   - _Depends: 3.3_
   - _Dispatch: standard — 検査の行を足し、多くの例を組み直す_
@@ -168,7 +168,7 @@
   - _Requirements: 6.8, 6.9_
 
 - [ ] 7.2 触った所の試験を通し、開発機の中継と着地の知らせを用意する
-  - `cargo test -p areka-mcp-bridge`・`-p areka-mcp`・`-p areka`・`-p log-capture-kit`、`cargo check --workspace --all-targets`、`tools/msix.selftest.ps1` を回す
+  - `cargo test -p areka-mcp-bridge`・`-p areka-mcp`・`-p areka`・`-p log-capture-kit`、`cargo check --workspace --all-targets`、`tools/package.ps1 -SelfTest` を回す
   - `tools/mcp-bridge-install.ps1` で、開発者の机の中継を置き直す
   - 着地の知らせの下書きを、実機の結果の記録の末尾に書く。中身は着地したコミット（着地の後に埋める）・areka の版・WACK の「アプリケーション数」の結果の 3 つ
   - 完了の形: 上の試験が全部通り、置き直しの道具が終了コード 0 で終わり、下書きが下の「着地の後にすること」のとおりに送れる形で在る
@@ -190,3 +190,4 @@
 
 - 1.3: 共有の試験（`fake_server.rs`）は `httparse` も使う。2.2 で `areka` の試験だけの依存に、`tokio`・`serde_json` のほか `httparse`（`Cargo.lock` に在る版）を足す。tokio の機能は `rt`・`net`・`time`・`io-util`・`sync` を自分で名指しする。
 - full suite: left to /kiro-complete
+- 4.2: `tools/msix.selftest.ps1` は表だけの部品で、単独で起こすと何も確かめずに終了コード 0 になる。入口は `tools/package.ps1 -SelfTest`（約 30 秒・ビルドなし・机なし）。`package.ps1` は、MSIX に入れない物を書いた先頭の説明 1 行だけを直した。
