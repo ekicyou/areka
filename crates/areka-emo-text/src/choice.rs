@@ -59,6 +59,7 @@ pub struct LineChoiceSegment {
 /// [`LineChoiceSegment`] を 1 つ出す（折返し跨ぎは行別分割）。
 ///
 /// - 空範囲スパン（`start >= end`・空 `text` 選択肢）はセグメントを生まない（非退行）。
+/// - 範囲がその行で表示しない空白（空文字の字）だけなら、その行のセグメントを生まない。
 /// - 可視 prefix（部分リビール）の打切りは構造的に成立する: `lines` の配置済みグリフ総数は
 ///   `visible_count` ゆえ、スパン末尾がそれを超えても行カバー範囲との交差が
 ///   `min(glyph_range.end, visible_count)` で自然に切れる（浮動小数比較を交差判定に用いない）。
@@ -79,9 +80,11 @@ pub fn annotate_lines(lines: &[PositionedLine], spans: &[ChoiceSpan]) -> Vec<Lin
             let line_end = line_start + line.glyphs.len();
             let lo = span_start.max(line_start);
             let hi = span_end.min(line_end);
-            if lo < hi {
-                let first = &line.glyphs[lo - line_start];
-                let last = &line.glyphs[hi - 1 - line_start];
+            if lo < hi
+                && let glyphs = &line.glyphs[lo - line_start..hi - line_start]
+                && glyphs.iter().any(|g| !g.text.is_empty())
+            {
+                let (first, last) = (&glyphs[0], &glyphs[glyphs.len() - 1]);
                 segments.push(LineChoiceSegment {
                     line_index,
                     ordinal: span.ordinal,

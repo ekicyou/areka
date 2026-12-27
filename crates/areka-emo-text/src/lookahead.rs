@@ -24,6 +24,7 @@ use crate::reveal_fade::RevealMode;
 use crate::segment::{SegmentPlan, segment_plan};
 use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState, is_append_carrier};
 use crate::talk_owner::TalkOwner;
+use crate::typeset_plan::{TypesetPlan, TypesetRule, typeset_plan};
 
 /// 借りた形の `\s` の閉包（[`crate::actor::SurfaceKeyResolver`] の中身）。
 pub(crate) type ResolveSurface<'a> = dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome + 'a;
@@ -93,6 +94,11 @@ impl ClearCounts {
 struct Section {
     content: ActorTextState,
     plan: Option<SegmentPlan>,
+    /// 禁則とぶら下げの計画と、それを作った設定。
+    typeset: Option<(TypesetRule, TypesetPlan)>,
+    /// `typeset` を作った回数（検査だけの数）。
+    #[cfg(test)]
+    typeset_runs: u32,
 }
 
 /// 配置に使う字の列（[`TalkLookahead::basis`] の答え）。
@@ -271,6 +277,12 @@ impl TalkLookahead {
         self.counts.number(place)
     }
 
+    /// 場所の今の区間の禁則の計画を作った回数（検査の読み口）。
+    #[cfg(test)]
+    pub(crate) fn typeset_runs(&self, place: &PlaceKey) -> u32 {
+        self.sections[&(place.clone(), self.number(place))].typeset_runs
+    }
+
     /// 写し `copy` で合図の列を空回しし、区間の全文を控える。番号は
     /// `counts` で振る。`added` は始めから「この区間に足した」ことにする場所。
     fn rehearse(
@@ -321,6 +333,9 @@ impl TalkLookahead {
             let section = Section {
                 content: content.clone(),
                 plan: None,
+                typeset: None,
+                #[cfg(test)]
+                typeset_runs: 0,
             };
             self.sections.insert((place, n), section);
         }
@@ -356,26 +371,56 @@ impl TalkLookahead {
     /// 配置に使う字の列を答える。全文が無い・食い違うときは [`Basis::Arrived`] を返し、
     /// （場所, 区間）ごとに初回だけ warn を残す。届いた内容に字が 1 つも無ければ warn しない。
     pub(crate) fn basis(&mut self, place: &PlaceKey, arrived: &ActorTextState) -> Basis<'_> {
+        let message =
+            "文節の折り返しで区間の全文を使えない——届いた字だけで区切って配置する（修正前の動き）";
+        let Some(section) = self.usable_section(place, arrived, message) else {
+            return Basis::Arrived;
+        };
+        let plan = section
+            .plan
+            .get_or_insert_with(|| segment_plan(section.content.items()));
+        Basis::Full {
+            content: &section.content,
+            plan,
+        }
+    }
+
+    /// 区間の全文と、設定 `rule` でのその計画（設定が同じ間は使い回す）。全文が無い・食い違うときは
+    /// `None`（記録の決まりと出し済みの印は [`basis`](Self::basis) と共有する）。
+    pub(crate) fn typeset_basis(
+        &mut self,
+        place: &PlaceKey,
+        arrived: &ActorTextState,
+        rule: TypesetRule,
+    ) -> Option<(&ActorTextState, &TypesetPlan)> {
+        let message = "禁則・ぶら下げで区間の全文を使えない";
+        let section = self.usable_section(place, arrived, message)?;
+        section.typeset.take_if(|(built_for, _)| *built_for != rule);
+        let (_, plan) = section.typeset.get_or_insert_with(|| {
+            #[cfg(test)]
+            {
+                section.typeset_runs += 1;
+            }
+            (rule, typeset_plan(section.content.items(), rule))
+        });
+        Some((&section.content, plan))
+    }
+
+    /// 場所の今の区間。全文が無いか、届いた内容と食い違えば `None` を返し、`message` を
+    /// （場所, 区間）ごとに 1 度だけ記録する。
+    fn usable_section(
+        &mut self,
+        place: &PlaceKey,
+        arrived: &ActorTextState,
+        message: &str,
+    ) -> Option<&mut Section> {
         let key = (place.clone(), self.counts.number(place));
         let reason = match self.sections.get(&key) {
             None => "先渡しが無い",
             Some(section) if !begins_with(&section.content, arrived) => {
                 "届いた字が先渡しと食い違う"
             }
-            Some(_) => {
-                return self
-                    .sections
-                    .get_mut(&key)
-                    .map_or(Basis::Arrived, |section| {
-                        let plan = section
-                            .plan
-                            .get_or_insert_with(|| segment_plan(section.content.items()));
-                        Basis::Full {
-                            content: &section.content,
-                            plan,
-                        }
-                    });
-            }
+            Some(_) => return self.sections.get_mut(&key),
         };
         // 字の数は装飾番号の列の長さ（字ごとに 1 つ・改行とカーソル移動は数えない）。
         let arrived_glyphs = arrived.glyph_styles().len();
@@ -390,11 +435,11 @@ impl TalkLookahead {
                 reason,
                 arrived_glyphs,
                 full_glyphs,
-                "文節の折り返しで区間の全文を使えない——届いた字だけで区切って配置する（修正前の動き）"
+                "{message}"
             );
             self.warned.insert(key);
         }
-        Basis::Arrived
+        None
     }
 }
 

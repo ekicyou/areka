@@ -65,3 +65,35 @@
 重大な指摘は計画の作り方に 1 文を足せば直り、部品の分け方・依存の向き・型には影響しない。ほかに要件を満たせない所や、既存の作りとの食い違いは見つからなかった。Windows でしか測れない値（字形のしきい値、空文字の字を含む行の描画）は、外れたときに直す所まで設計に書いてある。
 
 次は `/kiro-design-discussion text-typesetting` で、重大な指摘 1 と軽い指摘を扱い、その後 `/kiro-spec-tasks text-typesetting` へ進む。
+
+---
+
+# 実装前の再検証（2026-12-27・main `30f9eab82`）
+
+- 目的: 設計が `main` に入った後（`e5017874f` より後）に進んだコードと、設計のずれを探す。設計の良し悪しは論じ直していない。
+- 確かめ方: `areka-emo-text`・`areka-parsers` の差分と今のソースを読んだ。テストは走らせていない。下の 5 件は、開発者の承認（2026-12-27）を受けて `design.md`・`tasks.md` に反映した。
+
+## 要約
+
+**判定: GO**。部品の分け方・型・依存の向き・要件は、今のコードの上でもそのまま成り立つ。折り返しの本体（`layout_scan_glyph.rs` の ③、`layout_scan.rs` の `Seam` の腕、`layout_line_ops.rs` の遠端の計算）と、`BalloonModel` のキーの写し方は変わっていない。書き足すことが 2 件、表と数の直しが 3 件ある。
+
+## ずれと直し方の案
+
+| 番号 | ずれ | 直し方の案 | 直す所 |
+|---|---|---|---|
+| 1 | つなぎ目（`TextItem::Seam`）を置くのは `\C` だけではなくなった。`parallel-visual-script` が、パラレルの流れの `\s` で続きの字が別の場所へ移るときにも置く（`actor_held.rs` の `apply_parallel_surface`、`state_append.rs` の `pin_arrived_runs`、`state_reroute.rs` の `take_rest`）。`tail` の作り方は `\C` と同じ `rest_of_run` なので、設計の「単位の切れ方」1〜4 はそのまま当てはまる。設計とテストは `\C` しか挙げていない | 「つなぎ目の決まり」に、流れの `\s` のつなぎ目にも同じ決まりを当てると書く。`normal` とぶら下げで流れの `\s` を通し、見えている字が動かないことを確かめるテストを足す | `design.md`「つなぎ目の決まり」・Integration Tests、タスク 5.2 |
+| 2 | `brief.md` の申し送り（境目の続きを読む範囲と、折り返しの重さ）に、設計が答えていない。改行の無い約 1,000 字で箱の違う絵を 50 往復すると、今の文節の計算で最大 43 ms かかる（`parallel-visual-script` の測り） | `tail` は短くしない。単位の終わり・ぶら下げの可否・文節の境の移動は後ろの字で決まるので、文節の終わりで切ると残った字が動きうる。全文の計画は `Section` に覚えるので、計算は空回しのやり直しごとに 1 回で済む。同じ台本を `normal` で流した時間を 1 度測り、記録に残す | `design.md`「決めたこと」の表、タスク 5.2 |
+| 3 | 「表示しない空白を読む側」の表は、字の絵の使い回し（`viewbox_draw_glyph_reuse.rs`・`viewbox_draw_pictures.rs`）が入る前に書かれた | 2 本とも行の字の列（`PositionedGlyph`）を読まず、DirectWrite が返す字形だけを受け取るので、変更は要らない。表に「変更なし」の行を足し、絵文字の後ろに空文字の字がある行も画素で確かめる。`actor_fade::line_fades` は、薄れる字と動く字の両方で空文字の字を除くと書く | `design.md` の表、タスク 1.2 |
+| 4 | 行数と数が古い | `actor_present.rs` 987 → 約 930（移す `arrange_lines` は説明を含めて約 60 行）、`actor.rs` 942、`actor_box.rs` 699、`actor_decoration.rs` 363、`lookahead.rs` 403、`region.rs` 463、`lib.rs` 734 → 約 777。純粋層の数は 126 → 135 | `design.md`「変えるファイル」、タスク 1.2 の「131」と 1.3 の「900 行前後」 |
+| 5 | 実機の走りの決まりが増えた（`doc/testing.md`「マウスかキーボードを奪う走りに帯を付ける」） | マウスやキーボードを奪う操作をするときは `tools/real-run.ps1` で包む、と書く | タスク 6.3 |
+
+## ほかの spec との約束
+
+- **字の項目の種類**: `balloon-inline-image` は未着地で、`takes_ordinal` もまだ無い。設計とタスク 3.3 のとおり、`Glyph` だけを数える。
+- **`talk-flow-tags`**: 未着地。`\_n` の区間を計画に入れない決まりは、向こうの設計とタスクが足す。食い違いは無い。
+- **`text-combine-upright`**: 純粋層の数を 131 → 143 と書いているが、「その時点の数に 12 を足す」とも書いてある。ここでは直さない。
+- **同じウェーブ（C52）**: 触るソースファイルの重なりは無い。`composite-shell` が触る `state_route.rs` に、本 spec は触らない。`doc/compat-architecture.md` は `composite-shell`・`mcp-shiori-query`・`balloon-break-position` も直すので、後に着地する方が取り込みで合わせる。
+
+## 登記
+
+網羅台帳（`doc/ukadoc-coverage/`）に本 spec の行は無い。2 つのキーは areka 独自で、登記は要らない。

@@ -31,8 +31,9 @@
 //! **描画範囲の行内軸の遠辺**（[`TextRegion::inline_limit`]・`validrect` の当該辺＝
 //! 「ここを超えてはならない」絶対上限）である。折返しはどちらかを超えそうなら起き、
 //! 遠辺の判定は折返し方式にも塊の途中かどうかにも依らず**配置の直前に必ず**通る。
-//! 2 つの値は片方へ丸め込まない（絶対上限の意味論と、行末禁則文字が基準を超えて
-//! ぶら下がる余地〔未実装〕を残すため）。折返し基準が遠辺の内にあるバルーン
+//! 2 つの値は片方へ丸め込まない（絶対上限の意味論を保ち、行末の句読点を基準の外へ
+//! ぶら下げる `hanging_punctuation,allow-end` を成り立たせるため。ぶら下げる句読点は、
+//! 基準を超えても遠辺を超えなければ今の行に置く）。折返し基準が遠辺の内にあるバルーン
 //! （通常の定義）では遠辺の判定は決して発火せず、出力は本規則の導入前と一致する。
 //! 例外は分かち書きの塊の途中で `\_l` が行内位置を跳ばすときで、塊の中の字は折返し基準と
 //! 比べないので、遠辺の判定が塊を割って折り返す（`layout_scan_glyph.rs` の ③'）。
@@ -59,13 +60,14 @@
 //! 領分で、本層は個数だけを受け取る。
 //!
 //! 渡される items は届いた字の列とは限らない。字は台本のタグとタグの間のひと続きごとに
-//! 分かれて届くため、分かち書きの折返しでは呼び手（`actor_present.rs` の `arrange_lines`）が、
-//! 再生の前に知らされた台本の全部から作った区間の全文（届いた字の列はその先頭）を渡し、
-//! 見える数で切らせる。全文が無い・届いた字の列が全文の先頭と食い違うときは届いた字の列を
-//! 渡す。どちらでも本層の規則は同じである。`visible_count` より後ろの items が効くのは、
-//! 分かち書きの塊の幅の合計（見えている字が塊の途中で切れても、塊全体の幅で塊の前の行送りを
-//! 決める）と、見えている最後の字の後ろの改行・カーソル移動を先に読むこと（次の字が置かれる
-//! まで保留されるだけで、行の割り当てには出ない）の 2 つだけである。
+//! 分かれて届くため、分かち書きの折返しと、禁則・ぶら下げの折返しでは呼び手
+//! （`actor_arrange.rs` の `arrange_lines`）が、再生の前に知らされた台本の全部から作った区間の
+//! 全文（届いた字の列はその先頭）を渡し、見える数で切らせる。全文が無い・届いた字の
+//! 列が全文の先頭と食い違うときは届いた字の列を渡す。どちらでも本層の規則は同じである。
+//! `visible_count` より後ろの items が効くのは、
+//! 分かち書きの塊（禁則の折返しでは単位と文節）の幅の合計（見えている字が塊の途中で切れても、
+//! 塊全体の幅で塊の前の行送りを決める）と、見えている最後の字の後ろの改行・カーソル移動を
+//! 先に読むこと（次の字が置かれるまで保留されるだけで、行の割り当てには出ない）の 2 つだけである。
 //! ただし先に読んだぶんの記録（カーソル移動の縮退の `warn!`／`debug!`・有限でない改行の `warn!`）は、
 //! その改行・カーソル移動が再生されるより先に出ることがある（`actor_present.rs` の全部を組み直す経路）。
 //!
@@ -105,6 +107,7 @@ use crate::look::{GlyphStyles, StyleId, TextLook};
 use crate::region::{ImagePx, PhysicalPx, ScaleContract, TextRegion};
 use crate::segment::SegmentPlan;
 use crate::state::{TextItem, TextLayerConfig};
+use crate::typeset_plan::TypesetPlan;
 use crate::writing::WritingMode;
 
 // 本ファイルは行配置の本体で、自己完結した補助 2 つ（塊の advance 合計・`\_l` の 1 軸
@@ -118,7 +121,7 @@ mod styled;
 #[path = "layout_scan.rs"]
 mod scan;
 
-use line_ops::{resolve_cursor_component, segment_advance_sum};
+use line_ops::{UnitExtent, resolve_cursor_component, segment_advance_sum, unit_extent};
 use styled::{LineHeights, fill_line_ink, glyph_style_advance, line_pitch_of};
 
 /// グリフ送りの注入点（metrics 依存の唯一の口）。
@@ -334,7 +337,8 @@ pub struct VisibleWindow {
 ///
 /// ゲート③（折返し判定）の分割点選択だけを分岐させるシーム。`CharByChar` は
 /// 既存の文字単位折返し（byte 等価の非回帰経路）、`Segmented` は事前計算済みの
-/// [`SegmentPlan`] を参照した分かち書きワードラップ（塊先決＋長大塊縮退）。
+/// [`SegmentPlan`] を参照した分かち書きワードラップ（塊先決＋長大塊縮退）、`Typeset` は
+/// 事前計算済みの [`TypesetPlan`] を参照した禁則の折返し（文節・単位の順に先決）。
 /// ゲート①（可視打切り）・②（保留フラッシュ）・④（配置）は分岐に依らず不変。
 #[derive(Clone, Copy, Debug)]
 pub enum WrapPlan<'a> {
@@ -342,6 +346,8 @@ pub enum WrapPlan<'a> {
     CharByChar,
     /// 分かち書きワードラップ（塊境界は事前計算済みの [`SegmentPlan`] を参照）。
     Segmented(&'a SegmentPlan),
+    /// 禁則の折返し（単位と文節は事前計算済みの [`TypesetPlan`] を参照）。
+    Typeset(&'a TypesetPlan),
 }
 
 /// 折返し・行送りの決定エンジン（純粋）。
@@ -367,6 +373,9 @@ impl LayoutEngine {
     ///     縮退する。塊内の残グリフは残数カウンタで追跡し追加判定なしで配置
     ///     （浮動丸めでの途中分割を構造排除）。plan に被覆されないグリフ（不整合）
     ///     は既存文字単位規則で配置される（優しい縮退）。
+    ///   - [`WrapPlan::Typeset`][]: 文節・単位の順に、今の行に入れば続けて置き、行頭からなら入れば
+    ///     手前で行を送る。どちらも入らない単位は 1 字ずつ折る（英数字の並びを含む単位は今の位置から、
+    ///     ほかの単位は行を送ってから）。
     /// - 折返し判定: `行内位置＋次グリフ幅 > 折返し基準` **または** `> 描画範囲の遠辺`
     ///   （3 方向共通・正準表・モジュール doc「行内軸の二段構え」）。遠辺の判定は
     ///   [`WrapPlan`] の分岐にも塊の途中かどうかにも依らず配置の直前に必ず通る。
@@ -379,7 +388,8 @@ impl LayoutEngine {
     /// 塊先決は `visible_count` に依存しない（seg_sum は渡された `items` の全部から算出）。
     /// 渡された字の列と plan が同じなら、見える数を増やしても前の字の行は動かない。字が届くたびに
     /// 字の列そのものが伸びる呼び方（届いた字の列で区切って渡す）ではこの性質は成り立たないので、
-    /// 分かち書きの折返しの呼び手は区間の全文を渡す（モジュール doc「可視 prefix 規則」）。
+    /// 分かち書きの折返しと、禁則・ぶら下げの折返しの呼び手は区間の全文を渡す
+    /// （モジュール doc「可視 prefix 規則」）。
     /// ゲート①が④より先にあるため、塊途中で可視が切れても配置済み prefix の行は動かない。
     /// 塊前行送りは行が空でないときだけ＝空行を作らない（
     /// `\_l` の直後で行が空のまま行内位置が行頭でない場合も、長大塊と同じ char 規則へ落ちる）。
@@ -388,7 +398,7 @@ impl LayoutEngine {
     ///
     /// 同一入力→同一出力。失敗経路なし（全入力で値を返す純関数）。
     ///
-    /// 本番の呼び手は 0 で、本番は [`layout_styled`](Self::layout_styled) を呼ぶ（`actor_present.rs`
+    /// 本番の呼び手は 0 で、本番は [`layout_styled`](Self::layout_styled) を呼ぶ（`actor_arrange.rs`
     /// の `arrange_lines` が唯一の本番の呼び出し点）。本関数は、非回帰の檻（`layout_styled_tests.rs`
     /// が装飾なしの出力を本関数の出力と突き合わせる）をはじめとする決定論テストと examples が呼ぶ入口である。
     #[allow(clippy::too_many_arguments)]
@@ -617,6 +627,15 @@ mod segmented_tests;
 #[cfg(test)]
 #[path = "layout_test_support.rs"]
 pub(crate) mod test_support;
+#[cfg(test)]
+#[path = "layout_typeset_hang_tests.rs"]
+mod typeset_hang_tests;
+#[cfg(test)]
+#[path = "layout_typeset_seam_tests.rs"]
+mod typeset_seam_tests;
+#[cfg(test)]
+#[path = "layout_typeset_tests.rs"]
+mod typeset_tests;
 #[cfg(test)]
 #[path = "layout_visible_window_tests.rs"]
 mod visible_window_tests;

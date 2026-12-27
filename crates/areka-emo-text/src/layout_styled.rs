@@ -106,7 +106,7 @@ fn glyph_style_ink(
 /// 横書きの行ごとに [`PositionedLine::ink_overhang`] と [`PositionedLine::ink_top_inset`] を埋める。
 ///
 /// 字ごとの模型: 行の基線＝字の基線の最大、下がり＝字の「インクの下端−基線」の最大、
-/// 上がり＝字の「基線−インクの上端」の最大。
+/// 上がり＝字の「基線−インクの上端」の最大。表示しない空白（空文字の字）は測らない。
 pub(super) fn fill_line_ink(
     lines: &mut [PositionedLine],
     font_height: f32,
@@ -117,8 +117,12 @@ pub(super) fn fill_line_ink(
     for line in lines {
         let (mut baseline, mut descent, mut rise) = (f32::MIN, f32::MIN, f32::MIN);
         for glyph in &line.glyphs {
-            let ink = glyph_style_ink(&glyph.text, ordinal, font_height, metrics, styles);
+            let at = ordinal;
             ordinal += 1;
+            if glyph.text.is_empty() {
+                continue;
+            }
+            let ink = glyph_style_ink(&glyph.text, at, font_height, metrics, styles);
             baseline = baseline.max(ink.baseline);
             descent = descent.max(ink.ink_bottom - ink.baseline);
             rise = rise.max(ink.baseline - ink.ink_top);

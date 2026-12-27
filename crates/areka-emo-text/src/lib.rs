@@ -9,7 +9,7 @@
 //!
 //! 1. **純粋層**（[`state`]／[`place`]／[`writing`]／[`region`]／[`cursor_tag`]／[`layout`]／[`canvas`]／
 //!    [`viewbox`]／[`look`]／[`color`]／[`scroll_marker`]／[`segment`]／[`wrap`]／[`choice`]／
-//!    [`balloon_overrides`]／[`inline_marker`]／`lookahead`／`underline`）——
+//!    [`balloon_overrides`]／[`inline_marker`]／[`typeset_plan`]／`kinsoku`／`lookahead`／`underline`）——
 //!    `windows` 系 crate 非依存の決定論檻。純粋層モジュールに `windows` の import が
 //!    現れたらレビューエラー（本 crate のテストでも構造検証する）。
 //! 2. **COM 層**（[`draw`]／[`surface`]／[`viewbox_draw`]）——DirectWrite/D2D/WUC を
@@ -69,6 +69,7 @@ pub mod color;
 pub mod cursor_tag;
 pub mod draw;
 pub mod inline_marker;
+mod kinsoku;
 pub mod layout;
 pub mod look;
 mod lookahead;
@@ -83,6 +84,7 @@ pub mod sink;
 pub mod state;
 pub mod surface;
 mod talk_owner;
+pub mod typeset_plan;
 mod underline;
 pub mod viewbox;
 pub mod viewbox_draw;
@@ -237,6 +239,7 @@ mod tests {
         ),
         ("actor_forget.rs", include_str!("actor_forget.rs")),
         ("actor_present.rs", include_str!("actor_present.rs")),
+        ("actor_arrange.rs", include_str!("actor_arrange.rs")),
         ("actor_held.rs", include_str!("actor_held.rs")),
         ("actor_held_tests.rs", include_str!("actor_held_tests.rs")),
         (
@@ -355,6 +358,13 @@ mod tests {
         ("viewbox.rs", include_str!("viewbox.rs")),
         ("viewbox_diff.rs", include_str!("viewbox_diff.rs")),
         ("wrap.rs", include_str!("wrap.rs")),
+        ("kinsoku.rs", include_str!("kinsoku.rs")),
+        ("kinsoku_tests.rs", include_str!("kinsoku_tests.rs")),
+        ("typeset_plan.rs", include_str!("typeset_plan.rs")),
+        (
+            "typeset_plan_tests.rs",
+            include_str!("typeset_plan_tests.rs"),
+        ),
         // 装飾・先渡し・行の組み立て・描画の計画の純粋モジュールとその兄弟テスト／支援
         // （`draw_metrics.rs`／`draw_line_store.rs` は COM 層なので載せない）。
         ("color.rs", include_str!("color.rs")),
@@ -387,6 +397,10 @@ mod tests {
         ("layout_line_ops.rs", include_str!("layout_line_ops.rs")),
         ("layout_scan.rs", include_str!("layout_scan.rs")),
         ("layout_scan_glyph.rs", include_str!("layout_scan_glyph.rs")),
+        (
+            "layout_scan_typeset.rs",
+            include_str!("layout_scan_typeset.rs"),
+        ),
         ("layout_styled.rs", include_str!("layout_styled.rs")),
         (
             "layout_styled_tests.rs",
@@ -418,6 +432,18 @@ mod tests {
         (
             "layout_test_support.rs",
             include_str!("layout_test_support.rs"),
+        ),
+        (
+            "layout_typeset_hang_tests.rs",
+            include_str!("layout_typeset_hang_tests.rs"),
+        ),
+        (
+            "layout_typeset_seam_tests.rs",
+            include_str!("layout_typeset_seam_tests.rs"),
+        ),
+        (
+            "layout_typeset_tests.rs",
+            include_str!("layout_typeset_tests.rs"),
         ),
         (
             "layout_visible_window_tests.rs",
@@ -582,6 +608,9 @@ mod tests {
         "actor_tests.rs",
         "actor_underline_present_tests.rs",
         "actor_writing_warn_tests.rs",
+        "actor_typeset_warn_tests.rs",
+        "actor_typeset_tests.rs",
+        "actor_typeset_choice_tests.rs",
         "bindings.rs",
         "bindings_font_face4.rs",
         "draw.rs",
@@ -653,7 +682,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 126, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 135, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

@@ -11,6 +11,9 @@ use crate::state::CursorCoord;
 #[path = "layout_scan_glyph.rs"]
 mod glyph;
 
+#[path = "layout_scan_typeset.rs"]
+mod typeset;
+
 #[cfg(test)]
 thread_local! {
     /// 後ろの字を探す走査が見た項目の数（配置 1 回の手間が項目数に比例することの檻）。
@@ -47,6 +50,8 @@ struct Scan<'a, 'w> {
     pending: Option<f32>,
     pending_cursor: Option<(Option<f32>, Option<f32>)>,
     seg_remaining: usize,
+    /// 今の行で、収まらない空白を表示しなかったか（次の字は幅にかかわらず次の行へ送る）。
+    line_full: bool,
     /// 今の項目の `items` での位置（塊の字幅の合計に `&items[item_cursor..]` を渡す）。
     item_cursor: usize,
     /// 後ろの字の覚え（`items` での位置・大きさ。字が無ければ `(items.len(), None)`）。
@@ -85,8 +90,8 @@ impl LayoutEngine {
         let heights = LineHeights::new(font_height);
         // 行内軸の二段構え: 折返し基準（soft・「超えたら
         // 折り返す」）と描画範囲の遠辺（hard・「超えてはならない」絶対上限）を**別の値**として
-        // 持つ。`min` へ畳み込まない——畳むと絶対上限の意味論も、行末禁則文字が基準を超えて
-        // ぶら下がる余地（本仕様では未実装）も表せなくなる。
+        // 持つ。`min` へ畳み込まない——畳むと絶対上限の意味論も、行末の句読点を基準の外へ
+        // ぶら下げることも表せなくなる。
         let soft = region.wrap_threshold();
         let hard = region.inline_limit();
         let start = region.start();
@@ -129,10 +134,11 @@ impl LayoutEngine {
             // （移動が成立しなかった軸は含めない＝当該軸不動）。
             // 走査ローカル＝フレームを跨がない（newline-defer の `pending` と同型・同一フラッシュで合成）。
             pending_cursor: None,
-            // 先決済み塊の残グリフ数（Segmented 経路のみ使用）。正＝塊内（追加判定なし配置）・
+            // 先決済み塊の残グリフ数（Segmented と Typeset の経路だけが使う）。正＝塊内（追加判定なし配置）・
             // 0 かつ塊先頭でない＝plan 非被覆（既存 CharByChar 式で判定）——この 2 状態の区別が
             // 「塊は途中分割されない」の型保証。
             seg_remaining: 0,
+            line_full: false,
             item_cursor: 0,
             next_glyph: None,
         };

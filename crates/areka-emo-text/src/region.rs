@@ -158,8 +158,8 @@ impl ScaleContract {
 /// [`wrap_threshold`](Self::wrap_threshold)（`wordwrappoint` 由来）は「**ここを超えたら
 /// 折り返す**」折返しの基準であり、[`inline_limit`](Self::inline_limit)（`validrect` の
 /// 当該遠辺）は「**ここを超えてはならない**」絶対上限である。2 値は独立に保持し、
-/// 一方をもう一方へ丸め込まない——丸め込むと絶対上限の意味論も、行末の禁則文字が基準を
-/// 超えてぶら下がる余地（折返しの遅延）も表せなくなる（開発者裁定 2026-09-05）。
+/// 一方をもう一方へ丸め込まない——丸め込むと絶対上限の意味論も、行末の句読点を基準の外へ
+/// ぶら下げることも表せなくなる（開発者裁定 2026-09-05）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextRegion {
     /// validrect 絶対矩形の左辺（image px）。

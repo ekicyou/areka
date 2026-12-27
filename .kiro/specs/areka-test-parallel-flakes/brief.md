@@ -142,3 +142,12 @@
 ## 件 13 の移し先
 
 - 件 13（`alloc_talk_*` の揺れ）は `alloc-talk-cage-flakes` へ移した。この spec では扱わない。上の件 13 の記録は、移した先が根拠として読む。
+
+## 申し送り（text-typesetting より）
+
+- **件 14**: `areka-emo-text` の `viewbox_draw::glyphs::reuse::tests::bake::baked_and_placed_vertical_emoji_match_the_direct_draw` が、`cargo test -p areka-emo-text -p areka-parsers` の中で 1 回赤になった（2026-12-27）。
+  - 赤の文: `👨‍👩‍👧 3 縦書き=true k=1 (-1.0, 1.0) U8 Vector2 { x: 81.75, y: 79.75 } 大きい下敷き: 違う画素 8`。
+  - `text-typesetting` がコードを変える前の木で出たので、その変更が原因ではない。この 1 本だけを 4 回回すと、4 回とも緑だった。原因は調べていない。
+  - 色つきの字を焼いて置いた絵と、直に描いた絵の画素を比べる実 GPU の試験である。焼いた絵が誤っているのか、直の描きが揺れたのかは、赤の文からは分からない。
+  - `full-test-speedup` も、所要の長い試験としてこの試験を挙げている。
+- **参照先**: `completed/text-typesetting/verification/baseline.md`。

@@ -56,6 +56,8 @@ pub struct BalloonModel {
     vertical_raw: Option<String>,
     text_reveal_raw: Option<String>,
     text_scroll_out_raw: Option<String>,
+    line_break_raw: Option<String>,
+    hanging_punctuation_raw: Option<String>,
     font_decoration_raw: FontDecorationRaw,
     font_shadow_raw: FontShadowRaw,
     disable_font: DisableFont,
@@ -67,7 +69,7 @@ pub struct BalloonModel {
 impl BalloonModel {
     /// 各 sub-struct を束ねて集約ルートを構築する（同クレート写像・テスト用）。
     ///
-    /// 後から足した欄（`cursor`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・`text_scroll_out_raw`・書体・影・無効表示・矢印・
+    /// 後から足した欄（`cursor`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・`text_scroll_out_raw`・`line_break_raw`・`hanging_punctuation_raw`・書体・影・無効表示・矢印・
     /// 印の絵の名前・読めなかった鍵）はここでは未指定（各 `Default`・`None`・空）で初期化し、
     /// `balloon::parse` が `with_*` で重ねる。
     pub fn new(
@@ -92,6 +94,8 @@ impl BalloonModel {
             vertical_raw: None,
             text_reveal_raw: None,
             text_scroll_out_raw: None,
+            line_break_raw: None,
+            hanging_punctuation_raw: None,
             font_decoration_raw: FontDecorationRaw::default(),
             font_shadow_raw: FontShadowRaw::default(),
             disable_font: DisableFont::default(),
@@ -140,6 +144,20 @@ impl BalloonModel {
     /// （`with_text_reveal_raw` 流儀）。未宣言は `None` を渡す。
     pub fn with_text_scroll_out_raw(mut self, text_scroll_out_raw: Option<String>) -> Self {
         self.text_scroll_out_raw = text_scroll_out_raw;
+        self
+    }
+
+    /// areka 拡張キー `line_break` の生文字列を差し替えた値を返す additive ビルダ
+    /// （`with_vertical_raw` 流儀）。未宣言は `None` を渡す。
+    pub fn with_line_break_raw(mut self, line_break_raw: Option<String>) -> Self {
+        self.line_break_raw = line_break_raw;
+        self
+    }
+
+    /// areka 拡張キー `hanging_punctuation` の生文字列を差し替えた値を返す additive ビルダ
+    /// （`with_vertical_raw` 流儀）。未宣言は `None` を渡す。
+    pub fn with_hanging_punctuation_raw(mut self, hanging_punctuation_raw: Option<String>) -> Self {
+        self.hanging_punctuation_raw = hanging_punctuation_raw;
         self
     }
 
@@ -235,6 +253,22 @@ impl BalloonModel {
     /// 下流 emo テキスト層の責務・parser は転記に徹する）。未指定は `None`。
     pub fn budoux_newline(&self) -> Option<&str> {
         self.budoux_newline.as_deref()
+    }
+
+    /// areka 拡張キー `line_break`（禁則の強さ）の生文字列を読み取る。
+    ///
+    /// 2 層マージ済みの生値をそのまま転記したもので、語彙の判定・既定・警告は下流の責務。
+    /// 未宣言は `None`。
+    pub fn line_break_raw(&self) -> Option<&str> {
+        self.line_break_raw.as_deref()
+    }
+
+    /// areka 拡張キー `hanging_punctuation`（句読点のぶら下げ）の生文字列を読み取る。
+    ///
+    /// 2 層マージ済みの生値をそのまま転記したもので、語彙の判定・既定・警告は下流の責務。
+    /// 未宣言は `None`。
+    pub fn hanging_punctuation_raw(&self) -> Option<&str> {
+        self.hanging_punctuation_raw.as_deref()
     }
 
     /// cursor.* 選択肢マーカースタイルモデル `cursor` を参照で読み取る。
