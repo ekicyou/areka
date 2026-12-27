@@ -1,7 +1,7 @@
 use super::{
-    AliasOwner, AliasTarget, BulkAlias, CollisionShape, ElementPath, LenderId, LenderName,
-    LentFault, LentSurface, LentText, RefusedLent, ShellIssue, ShellText, parse, parse_alias_file,
-    parse_all,
+    AliasOwner, AliasTarget, AppendTarget, BoxDefinition, BulkAlias, CollisionShape, DefRef,
+    ElementPath, LenderId, LenderName, LentFault, LentSurface, LentTargets, LentText, RefusedLent,
+    ShellIssue, ShellText, parse, parse_alias_file, parse_all, split_lent_picture,
 };
 
 #[test]
@@ -368,22 +368,297 @@ fn text_without_the_notation_gives_an_empty_result() {
     );
 }
 
-/// 相手を指す見出しは、まだ番号の崩れとして記録するだけ。
+fn heading(text: &str) -> ShellText {
+    table(text, "element0,overlay,a.png,0,0\nelement1,balloon,箱,1,2")
+}
+
+/// ブレスの本体を持つ側の、見出しに書かれた自前の記述子。箱の転記も同じ並びを持つ。
+fn own_targets(text: &ShellText) -> Vec<(DefRef, Vec<AppendTarget>)> {
+    let shell = &text.shell;
+    let own: Vec<_> = (shell.definitions.iter())
+        .map(|&def| match def {
+            DefRef::Surface(at) => (def, shell.surfaces[at].targets.clone()),
+            DefRef::Append(at) => (def, shell.appends[at].targets.clone()),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let (mut surfaces, mut appends) = (0, 0);
+    let boxes: Vec<_> = (text.boxes.iter())
+        .map(|b| match b {
+            BoxDefinition::Surface(lines) => {
+                surfaces += 1;
+                assert_eq!(lines.elements.len(), 1);
+                (DefRef::Surface(surfaces - 1), lines.targets.clone())
+            }
+            BoxDefinition::Append(lines) => {
+                appends += 1;
+                assert_eq!(lines.elements.len(), 1);
+                (DefRef::Append(appends - 1), lines.targets.clone())
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(own, boxes);
+    own
+}
+
+fn range(start: u32, end: u32) -> AppendTarget {
+    AppendTarget::Range { start, end }
+}
+
 #[test]
-fn lent_headings_are_still_unreadable_numbers() {
-    let text = parse_all(
-        "surface,confiserie:5\n{\nelement0,overlay,a.png,0,0\n}\nsurface.append,confiserie:0-9\n{\nelement0,overlay,a.png,0,0\n}\n",
-    );
-    assert_eq!(text.lent, LentText::default());
-    assert!(text.shell.surfaces.is_empty() && text.shell.appends.is_empty());
-    let (own, append) = ("surface,confiserie:5", "surface.append,confiserie:0-9");
+fn headings_split_own_numbers_from_lent_ones() {
+    use AppendTarget::{Exclude, ExcludeRange, Single};
+    let conf = |target| (name("confiserie"), target);
+    for (numbers, own, lent) in [
+        (",confiserie:5", vec![], vec![conf(Single(5))]),
+        (",confiserie:0", vec![], vec![conf(Single(0))]),
+        (",confiserie:0-9", vec![], vec![conf(range(0, 9))]),
+        (
+            ",confiserie:0-9,confiserie:!3",
+            vec![],
+            vec![conf(range(0, 9)), conf(Exclude(3))],
+        ),
+        (
+            ",confiserie:0-9,confiserie:!3-5",
+            vec![],
+            vec![conf(range(0, 9)), conf(ExcludeRange { start: 3, end: 5 })],
+        ),
+        (
+            ", confiserie: 0-9 , emo2/master:7",
+            vec![],
+            vec![conf(range(0, 9)), (name("emo2/master"), Single(7))],
+        ),
+        ("1,confiserie:0-9", vec![Single(1)], vec![conf(range(0, 9))]),
+        (
+            "1-5,confiserie:0-9,!3,7,citypop.kero:2",
+            vec![range(1, 5), Exclude(3), Single(7)],
+            vec![conf(range(0, 9)), (name("citypop.kero"), Single(2))],
+        ),
+        (",4,confiserie:5", vec![Single(4)], vec![conf(Single(5))]),
+        (" 1,confiserie:5", vec![Single(1)], vec![conf(Single(5))]),
+    ] {
+        for (word, brace) in [
+            ("surface", DefRef::Surface(0)),
+            ("surface.append", DefRef::Append(0)),
+        ] {
+            let text = heading(&format!("{word}{numbers}"));
+            assert_eq!(
+                own_targets(&text),
+                [(brace, own.clone())],
+                "{word}{numbers}"
+            );
+            let expected = LentText {
+                uses_syntax: true,
+                overrides: vec![LentTargets {
+                    brace,
+                    targets: lent.clone(),
+                }],
+                ..LentText::default()
+            };
+            assert_eq!(text.lent, expected, "{word}{numbers}");
+            assert!(text.issues.is_empty(), "{:?}", text.issues);
+        }
+    }
+}
+
+/// 上書きは、前後のふつうのブレスを挟んでも、本体と箱の行の同じブレスを指す。
+#[test]
+fn overrides_point_at_their_own_brace_among_ordinary_ones() {
+    let body = "{\nelement0,overlay,a.png,0,0\nelement1,balloon,箱,1,2\n}\n";
+    let headings = [
+        "surface0",
+        "surface,abc",
+        "surface,confiserie:5",
+        "surface.append0",
+        "surface.append,confiserie:0-9",
+        "surface.append confiserie:1",
+        "surface1,confiserie:6",
+        "surface.append1",
+    ];
+    let text = parse_all(&headings.map(|h| format!("{h}\n{body}")).concat());
+    use AppendTarget::Single;
     assert_eq!(
-        text.issues,
+        own_targets(&text),
         [
-            unreadable(own, ""),
-            unreadable(own, "confiserie:5"),
-            unreadable(append, ""),
-            unreadable(append, "confiserie:0-9"),
+            (DefRef::Surface(0), vec![Single(0)]),
+            (DefRef::Surface(1), vec![]),
+            (DefRef::Append(0), vec![Single(0)]),
+            (DefRef::Append(1), vec![]),
+            (DefRef::Surface(2), vec![Single(1)]),
+            (DefRef::Append(2), vec![Single(1)]),
         ]
     );
+    let overrides: Vec<_> = (text.lent.overrides.iter())
+        .map(|o| (o.brace, o.targets[0].1.clone()))
+        .collect();
+    assert_eq!(
+        overrides,
+        [
+            (DefRef::Surface(1), Single(5)),
+            (DefRef::Append(1), range(0, 9)),
+            (DefRef::Surface(2), Single(6)),
+        ]
+    );
+}
+
+#[test]
+fn headings_refuse_sides_and_unsearchable_names_one_item_at_a_time() {
+    for (item, fault) in [
+        ("citypop:kero.11", LentFault::SideInHeading),
+        ("citypop:sakura.0-9", LentFault::SideInHeading),
+        ("citypop:char2.!3", LentFault::SideInHeading),
+        ("citypop:!kero.3", LentFault::SideInHeading),
+        ("../x:5", LentFault::RelativePath),
+        (r"C:\x:5", LentFault::AbsolutePath),
+        ("a/b/c:5", LentFault::TooManySlashes),
+    ] {
+        let text = heading(&format!("surface.append,{item}"));
+        assert_eq!(text.lent.refused, [refused(item, fault)]);
+        assert!(own_targets(&text).is_empty() && text.lent.overrides.is_empty());
+        assert!(text.lent.uses_syntax && text.issues.is_empty(), "{item}");
+
+        let text = heading(&format!("surface1,{item},confiserie:5"));
+        assert_eq!(text.lent.refused, [refused(item, fault)]);
+        assert_eq!(
+            own_targets(&text),
+            [(DefRef::Surface(0), vec![AppendTarget::Single(1)])]
+        );
+        assert_eq!(
+            text.lent.overrides[0].targets,
+            [(name("confiserie"), AppendTarget::Single(5))]
+        );
+    }
+}
+
+#[test]
+fn headings_split_by_a_blank_are_refused_whole() {
+    for written in [
+        "surface confiserie:5",
+        "surface.append confiserie:0-9",
+        "surface.append confiserie:0-9,confiserie:!3,7",
+        "surface.append1 confiserie:0-9",
+        "surface.append\tconfiserie:0-9",
+        "surface ../x:5",
+    ] {
+        let text = heading(written);
+        assert_eq!(
+            text.lent,
+            LentText {
+                uses_syntax: true,
+                refused: vec![refused(written, LentFault::BlankInHeading)],
+                ..LentText::default()
+            }
+        );
+        assert!(own_targets(&text).is_empty() && text.issues.is_empty());
+    }
+}
+
+/// 相手を指すと読めない項目だけの見出しは、番号の崩れとして残すだけ。
+#[test]
+fn headings_without_a_readable_lender_stay_unreadable_numbers() {
+    for (written, dropped) in [
+        ("surface,abc", &["", "abc"][..]),
+        ("surface,confiserie:", &["", "confiserie:"]),
+        ("surface.append,confiserie:abc", &["", "confiserie:abc"]),
+        ("surface.append,confiserie:-1", &["", "confiserie:-1"]),
+        ("surface,:5", &["", ":5"]),
+        ("surface,a:b:5", &["", "a:b:5"]),
+        ("surface abc:x", &[" abc:x"]),
+        ("surfaceconfiserie:5", &["confiserie:5"]),
+    ] {
+        let text = heading(written);
+        assert_eq!(text.lent, LentText::default(), "{written}");
+        assert!(own_targets(&text).is_empty(), "{written}");
+        let dropped: Vec<_> = dropped.iter().map(|t| unreadable(written, t)).collect();
+        assert_eq!(text.issues, dropped);
+    }
+    let written = "surface.append,confiserie:0-9,,confiserie:x";
+    let text = heading(written);
+    assert_eq!(text.lent.overrides[0].targets.len(), 1);
+    assert_eq!(
+        text.issues,
+        [unreadable(written, ""), unreadable(written, "confiserie:x")]
+    );
+}
+
+#[test]
+fn lent_ranges_share_the_width_cap_with_own_ones() {
+    let text = heading("surface.append0-9,confiserie:0-4294967295,confiserie:3");
+    assert_eq!(
+        text.lent.overrides[0].targets,
+        [(name("confiserie"), AppendTarget::Single(3))]
+    );
+    let [ShellIssue::RangeTooWide { text, .. }] = &text.issues[..] else {
+        panic!("{:?}", text.issues);
+    };
+    assert_eq!(text, "confiserie:0-4294967295");
+}
+
+#[test]
+fn lent_pictures_keep_the_written_field_and_mark_the_shell() {
+    for field in [
+        "confiserie:ribbon.png",
+        "emo2/master:parts/ribbon.png",
+        "confiserie:5",
+        "a:b.png",
+        "../x:a.png",
+    ] {
+        for heading in ["surface0", "surface.append0", "surface,confiserie:0"] {
+            let text = table(heading, &format!("element0,overlay,{field},3,4"));
+            assert!(text.lent.uses_syntax, "{field}");
+            assert!(text.lent.refused.is_empty() && text.issues.is_empty());
+            let shell = &text.shell;
+            let surfaces = shell.surfaces.iter().flat_map(|s| &s.elements);
+            let elements: Vec<_> = surfaces
+                .chain(shell.appends.iter().flat_map(|a| &a.elements))
+                .collect();
+            assert_eq!(elements[0].path, ElementPath::new(field.into()));
+            assert_eq!((elements[0].x, elements[0].y), (3, 4));
+        }
+    }
+    for field in [r"C:\a.png", "c:/a", "a.png", "5", "confiserie:", ":a.png"] {
+        let text = table("surface0", &format!("element0,overlay,{field},0,0"));
+        assert_eq!(text.lent, LentText::default(), "{field}");
+        assert_eq!(text.shell.surfaces[0].elements[0].path.as_str(), field);
+    }
+    let text = table(
+        "surface0",
+        "element0,balloon,a:b,0,0\nanimation0.pattern0,import,a:b.png,0,0,0\ncollisionex0,R,region,a:b.png,1,2,3",
+    );
+    assert_eq!(text.lent, LentText::default());
+}
+
+#[test]
+fn a_picture_field_splits_into_the_lender_and_the_picture() {
+    for (field, lender, picture) in [
+        ("confiserie:ribbon.png", "confiserie", "ribbon.png"),
+        ("emo2/master:parts/a.png", "emo2/master", "parts/a.png"),
+        ("confiserie:kero.png", "confiserie", "kero.png"),
+        ("confiserie:kero.5", "confiserie", "kero.5"),
+        ("confiserie: 5", "confiserie", "5"),
+        ("confiserie:../a.png", "confiserie", "../a.png"),
+        ("c:a.png", "c", "a.png"),
+    ] {
+        assert_eq!(
+            split_lent_picture(field),
+            Some((Ok(name(lender)), picture)),
+            "{field}"
+        );
+    }
+    assert_eq!(
+        split_lent_picture("../x:a.png"),
+        Some((Err(LentFault::RelativePath), "a.png"))
+    );
+    for field in [
+        r"C:\a.png",
+        "c:/a",
+        "C:/x:a.png",
+        "a.png",
+        "confiserie:",
+        ":a.png",
+        "a:b:c.png",
+    ] {
+        assert_eq!(split_lent_picture(field), None, "{field}");
+    }
 }

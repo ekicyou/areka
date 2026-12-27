@@ -250,6 +250,31 @@ fn a_lender_naming_itself_stays_at_debug() {
     );
 }
 
+#[test]
+fn refused_headings_are_one_warning_each() {
+    let body = "\n{\nelement1,overlay,me.png,1,1\n}\n";
+    let headings = [
+        "surface.append a:1",
+        "surface,a:kero.1",
+        "surface.append,a:0-9",
+    ];
+    let me = "surface0\n{\nelement0,overlay,me.png,0,0\n}\n".to_string()
+        + &headings.map(|heading| format!("{heading}{body}")).concat();
+    let roots = Roots::new(&[("g/shell/me", &me)]);
+    let dec = pictures(&roots, &[("g/shell/me", "me.png", 4)]);
+    let lines = load(&roots, &dec, display());
+    let loud: Vec<&str> = (lines.iter().map(String::as_str))
+        .filter(|l| l.starts_with("level=WARN") || l.starts_with("level=ERROR"))
+        .collect();
+    let got = loud.join("\n");
+    assert_eq!(
+        got,
+        r#"level=WARN message=shell: 借りる書き方を断った event="shell_lender_line_refused" text="surface.append a:1" reason="見出しの語と相手の名前が , でなく空白で区切られている"
+level=WARN message=shell: 借りる書き方を断った event="shell_lender_line_refused" text="a:kero.1" reason="見出しの番号に側が書かれている""#,
+        "{got}"
+    );
+}
+
 /// 組み立ての段と焼く段で見つかる崩れと、読めない設定を持つ相手 `a` を、両側で借りる合成シェル。
 /// 合成シェルの 0 番も、`element0` を 2 度書いている。
 fn broken_inside() -> (Roots, MemoryDecoder) {

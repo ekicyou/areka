@@ -11,7 +11,7 @@
 
 mod model;
 
-// 借りる相手を指す型と、別名の行にある借りる書き方の読み。
+// 借りる相手を指す型と、借りる書き方の読み。
 mod lender;
 
 #[cfg(test)]
@@ -68,7 +68,7 @@ mod parse_unreadable_tests;
 mod validation_tests;
 
 // 箱の転記: 画像の読み手とは別に、同じ文面から箱に関わる行だけを
-// 原文のまま並べる。`decode::parse_targets` を見出しの読み取りとして共用する。
+// 原文のまま並べる。`lender::read_heading` を見出しの読み取りとして共用する。
 mod boxes;
 
 #[cfg(test)]
@@ -127,7 +127,7 @@ pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use element_options::ElementClip;
 pub use lender::{
     AliasTarget, BulkAlias, LenderId, LenderName, LentAlias, LentFault, LentSurface, LentTargets,
-    LentText, RefusedLent,
+    LentText, RefusedLent, split_lent_picture,
 };
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,

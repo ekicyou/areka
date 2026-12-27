@@ -192,6 +192,8 @@ fn fault_reason(fault: LentFault) -> &'static str {
         LentFault::AbsolutePath => "相手の名前が絶対パス",
         LentFault::RelativePath => "相手の名前が . か .. を含む",
         LentFault::TooManySlashes => "相手の名前の / が 2 つ以上",
+        LentFault::SideInHeading => "見出しの番号に側が書かれている",
+        LentFault::BlankInHeading => "見出しの語と相手の名前が , でなく空白で区切られている",
         LentFault::NotAName => "相手の名前がフォルダ名にならない",
     }
 }

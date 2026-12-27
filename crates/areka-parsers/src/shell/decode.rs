@@ -12,7 +12,7 @@
 //!   alias／append は "surface" を含むので、`surfaceNNN` より**先**に判定する。
 //! - descriptブレスとトップレベル行（`Token::TopLevel`）からは `animation-sort`／`collision-sort`
 //!   だけを読む。charset・version など他の行は保持しない。
-//! - `surfaceNNN`・`surface.append*` は見出しの記述子（`N,M`・`N-M`・`!N`）を `parse_targets` で
+//! - `surfaceNNN`・`surface.append*` は見出しの記述子（`N,M`・`N-M`・`!N`）を `lender::read_heading` で
 //!   展開せずに捕捉し、本体の element（`overlay`・`base`）・collision・animation を共有の
 //!   `decode_elements`・`decode_collisions`・`decode_animations` で読む。
 //! - `sakura.`・`kero.`・`char<N>.` の `surface.alias` と頭の無い `surface.alias` は `KEY,[id,...]` を持ち主つきの不透明キー＋順序付き ID へ写す（重複も保持）。
@@ -33,7 +33,9 @@ use super::element_method_words::is_image_element_method;
 use super::element_options::read_options;
 use super::interval::read_interval;
 use super::legacy::{self, FormatSeen, LegacyKey};
-use super::lender::LentText;
+use super::lender::{
+    LenderName, LentFault, LentTargets, LentText, read_heading, split_lent_picture,
+};
 use super::lexer::{Token, heading_text};
 use super::model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
@@ -89,6 +91,46 @@ impl Reading {
         let heading = self.heading.clone();
         let text = text.to_string();
         self.issues.push(ShellIssue::RangeTooWide { heading, text });
+    }
+
+    /// 借りる書き方を使ったことを残す。
+    pub(super) fn mark_lent(&mut self) {
+        if let Some(lent) = &mut self.lent {
+            lent.uses_syntax = true;
+        }
+    }
+
+    pub(super) fn refuse_lent(&mut self, text: &str, fault: LentFault) {
+        if let Some(lent) = &mut self.lent {
+            lent.refuse(text.to_string(), fault);
+        }
+    }
+
+    /// 今の見出しを丸ごと断る（語と相手の名前を空白で区切った見出し）。
+    pub(super) fn refuse_heading(&mut self) {
+        self.refuse_lent(&self.heading.clone(), LentFault::BlankInHeading);
+    }
+
+    fn override_lent(&mut self, brace: DefRef, targets: Vec<(LenderName, AppendTarget)>) {
+        if let Some(lent) = &mut self.lent
+            && !targets.is_empty()
+        {
+            lent.overrides.push(LentTargets { brace, targets });
+        }
+    }
+
+    /// 範囲の幅をシェル全体の合計に足す。上限を越える範囲は足さずに崩れを積み、`false` を返す。
+    pub(super) fn admits(&mut self, target: &AppendTarget, field: &str) -> bool {
+        if let AppendTarget::Range { start, end } = target {
+            // 逆向きの範囲も同じ幅で数える（少なく見積もらない）。
+            let width = u64::from(start.abs_diff(*end)) + 1;
+            if self.range_width + width > RANGE_WIDTH_CAP {
+                self.too_wide(field);
+                return false;
+            }
+            self.range_width += width;
+        }
+        true
     }
 
     /// 読み込みの終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積む。
@@ -266,12 +308,13 @@ fn dispatch_block(
     }
     if let Some(header_number) = head.strip_prefix("surface") {
         let rest = header.get(1..).unwrap_or(&[]);
-        let targets = parse_targets(header_number, rest, reading);
-        if targets.is_empty() {
+        let (targets, lent) = read_heading(header_number, rest, reading);
+        if targets.is_empty() && lent.is_empty() {
             // 記述子が 1 つも残らないブレスは積まない。
             return;
         }
         let index = shell.surfaces.len();
+        reading.override_lent(DefRef::Surface(index), lent);
         shell.definitions.push(DefRef::Surface(index));
         // overlay・base 以外の element メソッド等は値にしない。
         shell.surfaces.push(Surface {
@@ -313,6 +356,9 @@ fn decode_elements(body: &[Vec<String>], reading: &mut Reading) -> Vec<Element> 
                 method: DrawMethod::new(field_string(fields, 1)),
                 options: ElementOptions::new(fields.get(5..).unwrap_or_default().join(",")),
             };
+            if split_lent_picture(element.path.as_str()).is_some() {
+                reading.mark_lent();
+            }
             reading.element_options(&element);
             elements.push(element);
         }
@@ -648,7 +694,7 @@ fn animation_slot<'a>(
 
 /// `surface.append*` 追記ブロックを `SurfaceAppend` へ decode し `shell.appends` へ積む。
 ///
-/// - ターゲット指定はヘッダから `parse_targets` で記述子リストとして捕捉する（展開しない）。
+/// - ターゲット指定はヘッダから `read_heading` で記述子リストとして捕捉する（展開しない）。
 /// - element・collision・animation・お座り位置は通常 surface と同じ読み手で読む。
 /// - append は出現順で `shell.appends` に保持する。
 /// - 失敗しない（`Result` でない・パニックしない）。
@@ -661,12 +707,13 @@ fn decode_append_block(
     let head = header.first().map(String::as_str).unwrap_or("");
     let header_number = head.strip_prefix("surface.append").unwrap_or("");
     let rest = header.get(1..).unwrap_or(&[]);
-    let targets = parse_targets(header_number, rest, reading);
-    if targets.is_empty() {
+    let (targets, lent) = read_heading(header_number, rest, reading);
+    if targets.is_empty() && lent.is_empty() {
         return;
     }
 
     let index = shell.appends.len();
+    reading.override_lent(DefRef::Append(index), lent);
     shell.definitions.push(DefRef::Append(index));
     shell.appends.push(SurfaceAppend {
         targets,
@@ -689,45 +736,32 @@ fn push_osuwari_point(
     }
 }
 
-/// append ターゲット指定を記述子リスト `Vec<AppendTarget>` へ捕捉する（展開しない）。
+/// 自前の番号の 1 欄を記述子にする（ヘッダ数値・列挙要素で共用）。
 ///
-/// ヘッダ数値 `header` を **第1要素**とし、後続 `rest`（列挙・範囲）を続けた順序付きリストを返す。
-/// ヘッダ数値は列挙された単一 ID と同格に扱い、カテゴリ番号的な特別扱いはしない。範囲 `a-b` は
-/// `Range` 記述子として保持し、個別 ID へ展開しない（展開・実 surface ツリーへの転記は下流）。
-///
-/// 入力例: `header="10"`, `rest=["2100-2110", "2200-2210"]`
-///   → `[Single(10), Range{2100,2110}, Range{2200,2210}]`。
-/// 入力例: `header="2200"`, `rest=[]` → `[Single(2200)]`。
-///
-/// 読めない記述子と、範囲の幅の合計が上限を越える記述子は飛ばし、`reading` に崩れを積む。
-/// 箱の転記も同じ関数を通るので同じ上限がかかる。
-pub(super) fn parse_targets(
-    header: &str,
-    rest: &[String],
-    reading: &mut Reading,
-) -> Vec<AppendTarget> {
-    std::iter::once(header)
-        .chain(rest.iter().map(String::as_str))
-        .filter_map(|field| parse_target_element(field, reading))
-        .collect()
+/// 読めない欄（`UnreadableNumber`）と、範囲の幅の合計が上限を越える欄（`RangeTooWide`）は、
+/// 0 にせず `None`。番号の値と除外の範囲（広げない）には上限をかけない。
+/// 箱の転記も同じ読みを通るので同じ上限がかかる。
+pub(super) fn parse_target_element(field: &str, reading: &mut Reading) -> Option<AppendTarget> {
+    let Some(target) = read_target(field) else {
+        reading.unreadable(field);
+        return None;
+    };
+    reading.admits(&target, field).then_some(target)
 }
 
-/// 単一ターゲットフィールドを `AppendTarget` へ写像する（ヘッダ数値・列挙要素で共用）。
+/// 番号の欄を記述子へ写す（読めなければ `None`）。
 ///
 /// - 先頭 `!` は除外指定（`!N`→`Exclude`・`!a-b`→`ExcludeRange`）。記述子のまま保持し減算しない。
 /// - `-` を含むフィールドは `a-b` 範囲とみなし `Range{start,end}` を返す（展開しない）。それ以外は `Single`。
 ///   範囲の両端は trim する。
-/// - 読めない数は 0 にせず `None`（`UnreadableNumber`）。
-/// - `Range` の幅（`end - start + 1`・`u64`）をシェル全体で足し、合計が `RANGE_WIDTH_CAP` を越えるなら
-///   `None`（`RangeTooWide`）。番号の値と除外の範囲（広げない）にはかけない。
-fn parse_target_element(field: &str, reading: &mut Reading) -> Option<AppendTarget> {
+pub(super) fn read_target(field: &str) -> Option<AppendTarget> {
     let number = |text: &str| text.trim().parse::<u32>().ok();
     let pair = |text: &str| {
         let (start, end) = text.split_once('-')?;
         Some((number(start)?, number(end)?))
     };
     // 除外指定 `!`（satori 実例・ukadoc）。
-    let target = match field.strip_prefix('!') {
+    match field.strip_prefix('!') {
         Some(excluded) if excluded.contains('-') => {
             pair(excluded).map(|(start, end)| AppendTarget::ExcludeRange { start, end })
         }
@@ -736,21 +770,7 @@ fn parse_target_element(field: &str, reading: &mut Reading) -> Option<AppendTarg
             pair(field).map(|(start, end)| AppendTarget::Range { start, end })
         }
         None => number(field).map(AppendTarget::Single),
-    };
-    let Some(target) = target else {
-        reading.unreadable(field);
-        return None;
-    };
-    if let AppendTarget::Range { start, end } = target {
-        // 逆向きの範囲も同じ幅で数える（少なく見積もらない）。
-        let width = u64::from(start.abs_diff(end)) + 1;
-        if reading.range_width + width > RANGE_WIDTH_CAP {
-            reading.too_wide(field);
-            return None;
-        }
-        reading.range_width += width;
     }
-    Some(target)
 }
 
 /// トップレベル行が `animation-sort`／`collision-sort` なら値を `shell` へ充填する。

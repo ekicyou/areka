@@ -1,6 +1,6 @@
-//! 借りる相手（ほかのシェル）を指す型と、`surfaces.txt` の別名の行にある借りる書き方の読み。
+//! 借りる相手（ほかのシェル）を指す型と、`surfaces.txt` の別名の行・見出し・`element` の画像の欄にある借りる書き方の読み。
 
-use super::decode::{Reading, alias_items};
+use super::decode::{Reading, alias_items, parse_target_element, read_target};
 use super::model::{AliasOwner, AppendTarget, DefRef};
 use crate::package::split_scope;
 
@@ -54,7 +54,7 @@ pub struct BulkAlias {
     pub side: u32,
 }
 
-/// 相手を指す見出しのブレス 1 つ。本体は `Shell` の `surfaces`・`appends` に在る。
+/// 相手を指す見出しのブレス 1 つ。本体と自前の番号は `Shell` の `surfaces`・`appends` に在る。
 #[derive(Clone, Debug, PartialEq)]
 pub struct LentTargets {
     pub brace: DefRef,
@@ -76,14 +76,18 @@ pub enum LentFault {
     RelativePath,
     /// 相手の名前に `/` が 2 つ以上ある。
     TooManySlashes,
+    /// 見出しの番号に側が書かれている。
+    SideInHeading,
+    /// 見出しの語と相手の名前が、`,` でなく空白で区切られている。
+    BlankInHeading,
     /// 相手の名前が空か、フォルダ名に使えない `\`・`:` を含む。`LentText.refused` には入らない（番号の崩れとして残す）。
     NotAName,
 }
 
-/// 断った行か行き先。
+/// 断った行・行き先・見出し。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefusedLent {
-    /// 書かれた字（行ごと断ったら行の全部、行き先だけならその行き先）。
+    /// 書かれた字（行ごと断ったら行の全部、行き先か見出しの項目だけならその字）。
     pub text: String,
     pub fault: LentFault,
 }
@@ -96,7 +100,7 @@ pub struct LentText {
     pub aliases: Vec<LentAlias>,
     /// 書いた順。
     pub bulks: Vec<BulkAlias>,
-    /// 相手を指す見出し。まだ読まないので、いつも空。
+    /// 相手を指す見出し（書いた順）。
     pub overrides: Vec<LentTargets>,
     pub refused: Vec<RefusedLent>,
 }
@@ -211,7 +215,7 @@ impl LentText {
         Some(ids)
     }
 
-    fn refuse(&mut self, text: String, fault: LentFault) {
+    pub(super) fn refuse(&mut self, text: String, fault: LentFault) {
         self.uses_syntax = true;
         self.refused.push(RefusedLent { text, fault });
     }
@@ -230,15 +234,72 @@ fn bulk_pair<'a>(key: &'a str, value: &str) -> Option<(&'a str, LenderRead, u32)
     (rest.trim() == "*").then_some((prefix, lender, side))
 }
 
-/// `[ゴースト/]シェル:[側.]残り` を分ける。`:` が無いか、相手の名前と読めなければ `None`。
-fn split_lender(item: &str) -> Option<(LenderRead, u32, &str)> {
+/// `[ゴースト/]シェル:残り` を分ける。`:` が無いか、相手の名前と読めなければ `None`。
+fn split_name(item: &str) -> Option<(LenderRead, &str)> {
     let (lender, rest) = item.rsplit_once(':')?;
     let lender = LenderName::new(lender);
-    if lender == Err(LentFault::NotAName) {
+    (lender != Err(LentFault::NotAName)).then_some((lender, rest.trim()))
+}
+
+/// `[ゴースト/]シェル:[側.]残り` を分ける。
+fn split_lender(item: &str) -> Option<(LenderRead, u32, &str)> {
+    let (lender, rest) = split_name(item)?;
+    let (side, rest) = split_scope(rest).unwrap_or((0, rest));
+    Some((lender, side, rest))
+}
+
+/// `surface`・`surface.append` の見出しの番号を、自前の記述子と相手つきの記述子に分ける（展開しない）。
+///
+/// `first` は語の直後の字、`rest` は `,` で分けた後ろの欄。読めない欄は飛ばして崩れを積む。
+pub(super) fn read_heading(
+    first: &str,
+    rest: &[String],
+    reading: &mut Reading,
+) -> (Vec<AppendTarget>, Vec<(LenderName, AppendTarget)>) {
+    let (mut own, mut lent) = (Vec::new(), Vec::new());
+    if first.contains(char::is_whitespace) && lent_target(first).is_some() {
+        reading.refuse_heading();
+        return (own, lent);
+    }
+    let lends = rest.iter().any(|field| lent_target(field).is_some());
+    if lends {
+        reading.mark_lent();
+    }
+    if !(first.is_empty() && lends) {
+        own.extend(parse_target_element(first, reading));
+    }
+    for field in rest {
+        match lent_target(field) {
+            None => own.extend(parse_target_element(field, reading)),
+            Some(Ok((lender, target))) if reading.admits(&target, field) => {
+                lent.push((lender, target));
+            }
+            Some(Ok(_)) => {}
+            Some(Err(fault)) => reading.refuse_lent(field, fault),
+        }
+    }
+    (own, lent)
+}
+
+/// 見出しの 1 欄が相手を指すなら、相手と記述子か、断る理由。
+fn lent_target(field: &str) -> Option<Result<(LenderName, AppendTarget), LentFault>> {
+    let (lender, number) = split_name(field)?;
+    let side = split_scope(number.strip_prefix('!').unwrap_or(number));
+    let target = read_target(side.map_or(number, |(_, number)| number))?;
+    Some(match (lender, side) {
+        (Err(fault), _) => Err(fault),
+        (Ok(_), Some(_)) => Err(LentFault::SideInHeading),
+        (Ok(lender), None) => Ok((lender, target)),
+    })
+}
+
+/// `element` の画像の欄の `[ゴースト/]シェル:画像` を、相手と画像の名前へ分ける。
+/// ドライブで始まるパスと、相手を指さない欄は `None`。画像の名前の中身は調べない。
+pub fn split_lent_picture(field: &str) -> Option<(Result<LenderName, LentFault>, &str)> {
+    if is_drive_path(field) {
         return None;
     }
-    let (side, rest) = split_scope(rest.trim()).unwrap_or((0, rest));
-    Some((lender, side, rest))
+    split_name(field).filter(|(_, picture)| !picture.is_empty())
 }
 
 fn is_digits(text: &str) -> bool {
