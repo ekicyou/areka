@@ -346,7 +346,7 @@ pub(crate) enum BridgeView<'a> {
 |---|---|---|
 | `book/src/claude-desktop.md` | 「中継」の説明を zip 版と Microsoft Store 版に分ける。Store 版の設定例（`command` と `args`）を JSON で足す。別名が切れているときに有効にする名前を `areka.exe` にする。つながらないときに確かめる exe の名前と `args` を、入れ方ごとに書く。Store 版で番号を変える人には、`args` と `env` の両方が載ることを書く | 6.1, 6.6 |
 | `book/src/options.md` | 「効く起動オプション」の表の下に `--mcp-bridge` の小さい節を足す。Claude Desktop が使う物なので打つ必要は無いことを書く。表の数（11 個）は変えない。246 行の中継の名前に `areka.exe --mcp-bridge` を足す | 6.2, 6.6 |
-| `book/src/usage.md` | 止める手順の「詳細」の後に、`areka.exe` が 2 行以上あるときの見分け方を足す。列の見出しを右クリックし、「列の選択」で「コマンド ライン」を出し、`--mcp-bridge` の付いていない行を選ぶ。付いた行を止めたときは、Claude Desktop を起動し直せばつなぎ直せることを、同じ手順の中に書く | 6.3, 6.4, 6.6 |
+| `book/src/usage.md` | 止める手順の「詳細」の後に、`areka.exe` が 2 行以上あるときの見分け方を足す。「プロセス」に移り、列の見出しを右クリックして「コマンド ライン」を出し、`--mcp-bridge` の付いていない行を選ぶ。付いた行を止めたときは、Claude Desktop を起動し直せばつなぎ直せることを、同じ手順の中に書く | 6.3, 6.4, 6.6 |
 | `book/src/install.md` | zip の上げ直しと外す手順の注意に、`areka.exe` を中継に使っている人も同じく Claude Desktop を先に終わらせることを足す | 6.5, 6.6 |
 | `dist/README.txt` | 起動オプションの一覧に 1 行。`--help` の行の前に置く。タスク マネージャーで `areka.exe` を終わらせる案内（33 行）に、2 行以上あるときはコマンド ラインに `--mcp-bridge` の付いていない行を選ぶことを足す | 6.7 |
 | `doc/msix-packaging.md` | 177 行の別名を 1 つにする。「中継を確かめる」のコマンドを `areka.exe` と `--mcp-bridge` にする。WACK の表は、7.5 の結果で書き直す | 6.8 |
@@ -357,7 +357,7 @@ pub(crate) enum BridgeView<'a> {
 | `.kiro/specs/msix-store-release/brief.md` | 残る WACK の指摘を、7.6 の結果で書き直す | 6.9 |
 | `tools/perf/check-quiet.ps1` | 先頭の説明に、Claude Desktop が MSIX 版の中継を起こしていると名前が `areka` なので「静かでない」になること、使う前に Claude Desktop を終わらせることを書く。判定と版は変えない | 7.7 |
 
-マニュアルの印は **【0.4.2 から】** で、付け方は `book/AUTHORING.md` 7 章に従う。タスク マネージャーの列の名前（「列の選択」「コマンド ライン」）は、実機で見てから書く。
+マニュアルの印は **【0.4.2 から】** で、付け方は `book/AUTHORING.md` 7 章に従う。タスク マネージャーの列の名前は、実機で見てから書く。「詳細」の「列の選択」で「コマンド ライン」にチェックを付けても列が出ない PC が在ったので、見分けには「プロセス」の列を使う。
 
 `dist/README.txt` の同梱物の行（187 行）は zip と MSIX で共通なので、`areka-mcp-bridge.exe` を残す。x64 の MSIX に無い `areka-shiori-host.arm64.exe` も、今そう書いてある。
 
