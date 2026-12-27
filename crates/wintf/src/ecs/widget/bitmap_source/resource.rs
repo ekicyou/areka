@@ -3,8 +3,12 @@
 //! CPU側（BitmapSourceResource）とGPU側（BitmapSourceGraphics）のリソース。
 
 use super::alpha_mask::AlphaMask;
+use super::systems::pbgra32_layout;
+use super::wic_core::WicCore;
+use crate::bindings::{E_INVALIDARG, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory2};
 use crate::com::shared::{D2D1Bitmap1, WICBitmapSource};
 use bevy_ecs::prelude::*;
+use windows_core::{Error, Result};
 
 /// CPU側画像リソース（WIC BitmapSource + αマスク）
 #[derive(Component)]
@@ -32,6 +36,45 @@ impl BitmapSourceResource {
             source,
             alpha_mask: None,
         }
+    }
+
+    /// メモリの画素（PBGRA32・1 行 `stride` バイト）の写しから作成
+    ///
+    /// `stride` が 1 行の画素より狭いか、`pixels` が `stride * height` バイトに足りなければ `Err` を返す。
+    pub fn from_pbgra(
+        wic: &WicCore,
+        width: u32,
+        height: u32,
+        stride: u32,
+        pixels: &[u8],
+    ) -> Result<Self> {
+        let pixels = pbgra32_layout(width, height)
+            .filter(|&(row, _)| stride >= row)
+            .and_then(|_| stride.checked_mul(height))
+            .and_then(|size| pixels.get(..size as usize))
+            .ok_or_else(|| {
+                Error::new(
+                    E_INVALIDARG,
+                    format!(
+                        "pbgra {width}x{height} stride {stride} len {}",
+                        pixels.len()
+                    ),
+                )
+            })?;
+        let factory: &IWICImagingFactory2 = wic.factory().as_interface();
+        // SAFETY: `pixels` はちょうど `stride * height` バイト（足りなければ上で `Err` を返す）で、その長さを大きさとして渡す。
+        // WIC は呼び出しの間だけ画素を読んで写しを持ち、渡した先へは書かない。
+        let bitmap = unsafe {
+            factory.CreateBitmapFromMemory(
+                width,
+                height,
+                &GUID_WICPixelFormat32bppPBGRA,
+                stride,
+                pixels.len() as u32,
+                pixels.as_ptr().cast_mut(),
+            )
+        }?;
+        Ok(Self::new(WICBitmapSource::new((*bitmap).clone())))
     }
 
     /// BitmapSourceへの参照を取得
