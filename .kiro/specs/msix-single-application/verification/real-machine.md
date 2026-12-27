@@ -88,3 +88,23 @@
 - 別名で起こした中継は、動いている MSIX 版の areka につながり、`get_active_ghost_list` に「えも？？」と答えた。中継がもう 1 つ動いていても同じだった。
 - 中継から `\-` を送って areka を終わらせても、中継は動き続けた。標準入力を閉じると、終了コード 0 で終わった。
 - 中継の控えの置き場は `…\Packages\areka.LocalDev_n827cc1x854pp\LocalState\profile\areka\mcp-bridge`。
+
+## 5. WACK
+
+署名した x64 の MSIX（4 と同じ物）を、開発者が管理者の窓で掛けた。全体は `PASS` で、24 項目のうち `PASS` でないのは 1 つ。
+
+| 項目 | 値 |
+|---|---|
+| 日付 | 2026-12-27 |
+| 掛けたコマンド | `pwsh -NoProfile -File tools/msix-local.ps1 wack -Path target/msix-local/signed/areka-localdev-0.4.1-x64.msix`（実際は絶対パス） |
+| WACK の版 | 10.0.28000.3231 |
+
+2026-12-25 に `PASS` でなかった 3 項目との比べ:
+
+| 項目の名前 | 2026-12-25（版 0.4.0） | 今回 |
+|---|---|---|
+| アプリケーション数 | `FAIL`（任意） | `PASS` |
+| ブロック済みの実行可能ファイル | `FAIL`（任意） | `FAIL`（任意）。`areka.exe`・`pasta.dll` にプロセスを起こす機能や `cmd.exe` などの文字が在り、同梱のゴーストの台本に `REG` の文字が在る |
+| DPIAwarenessValidation | `WARNING` | `PASS` |
+
+新しく `PASS` でなくなった項目は 0。
