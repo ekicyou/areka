@@ -20,6 +20,8 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use super::*;
+use crate::menu::captions::CaptionMap;
+use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{MenuAction, wire_menu};
 use crate::session_tests::events_named;
 use areka_session::boot_config::BootContext;
@@ -95,7 +97,9 @@ pub(crate) fn shape(item: &MenuItem) -> FrameShape {
             .iter()
             .map(|c| (c.label.clone(), c.enabled, c.checked))
             .collect(),
-        ItemBody::Action(_) => panic!("「ゴースト」枠は子を持つ見出しのはず"),
+        ItemBody::Action(_) | ItemBody::Choice { .. } => {
+            panic!("「ゴースト」枠は子を持つ見出しのはず")
+        }
     };
     (
         item.label.clone(),
@@ -115,8 +119,8 @@ fn child_action(item: &MenuItem, label: &str) -> MenuAction {
         .find(|c| c.label == label)
         .unwrap_or_else(|| panic!("子 {label} が無い"));
     match &child.body {
-        ItemBody::Action(action) => action.clone(),
-        ItemBody::Submenu(_) => panic!("子は葉のはず"),
+        ItemBody::Choice { action, .. } => action.clone(),
+        _ => panic!("子は選ぶ行のはず"),
     }
 }
 
@@ -218,6 +222,41 @@ fn only_children_whose_descript_has_icon_get_a_picture() {
             ("B".to_owned(), None),
         ]
     );
+}
+
+/// 印の付いた今のゴーストも含めて、探すフォルダ（最上位、`ghost/master/` の順）を引ける。
+#[test]
+fn every_child_including_the_current_has_folders_to_search() {
+    let tmp = TempPath::new("ghost-frame-thumbnail");
+    let root = fixture_root(&tmp);
+    let (world, _rx) = wired_world(Some(boot_context(&root, "B")));
+    let dirs = |folder: &str| {
+        let top = root.ghost_dir(folder);
+        Some(vec![top.clone(), top.join("ghost").join("master")])
+    };
+
+    assert_eq!(
+        searched_dirs(ghost_item(&world).expect("枠")),
+        [("Alice".to_owned(), dirs("A")), ("B".to_owned(), dirs("B")),]
+    );
+}
+
+/// 枠の項目を計画にしたときの、子の（ラベル・サムネイルを探すフォルダ）の列。
+pub(crate) fn searched_dirs(item: MenuItem) -> Vec<(String, Option<Vec<PathBuf>>)> {
+    // 並びの表は枠の種類で中身を見分けないので、どの一覧も「ゴースト」枠として計画にする。
+    let plan = build(vec![(Frame::Ghost, item)], &CaptionMap::default());
+    let [PlanEntry::Submenu { children, .. }] = plan.entries.as_slice() else {
+        panic!("子を持つ見出しが 1 つのはず: {:?}", plan.entries);
+    };
+    children
+        .iter()
+        .map(|child| match child {
+            PlanEntry::Item { id, label, .. } => {
+                (label.clone(), plan.thumbnail_dirs.get(id).cloned())
+            }
+            _ => panic!("子は葉のはず: {child:?}"),
+        })
+        .collect()
 }
 
 pub(crate) fn picture(root: &BasewareRoot, folder: &str, file: &str) -> MenuIcon {

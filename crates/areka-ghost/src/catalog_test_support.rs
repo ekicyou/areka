@@ -81,7 +81,7 @@ pub(super) fn sjis_descript() -> Vec<u8> {
 
 /// 一時の根。`_tmp` を束縛している間だけ実在する。
 ///
-/// - `ghost/`: `alpha`（素性 7 項目が全部ある・install.txt で `kaku` を同梱・シェル 2 つの
+/// - `ghost/`: `alpha`（素性 6 項目が全部ある・install.txt で `kaku` を同梱・シェル 2 つの
 ///   うち `hidden` は `menu,hidden`）・`beta`（素性はほぼ無し）・`empty`（descript の無い
 ///   フォルダ）・`stray.txt`（フォルダ以外の項目）
 /// - `balloon/`: `StayseeBalloon`（`type` 無し・`Shift_JIS` の偽の既定バルーン）・`kaku`
@@ -101,7 +101,6 @@ pub(super) fn temp_root(label: &str) -> TempRoot {
         "charset,UTF-8\nname,Alpha\ncraftman,maker\ncraftmanw,作り手\nid,AlphaId\nreadme,manual.txt\n",
     );
     put(&alpha.join("manual.txt"), b"m");
-    put(&alpha.join("thumbnail.png"), b"p");
     put(
         &alpha.join("install.txt"),
         b"charset,UTF-8\nballoon.directory,kaku\n",

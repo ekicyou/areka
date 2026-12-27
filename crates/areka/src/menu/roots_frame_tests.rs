@@ -84,7 +84,7 @@ pub(super) fn children(item: &MenuItem) -> Vec<(String, bool)> {
             .iter()
             .map(|c| (c.label.clone(), c.enabled))
             .collect(),
-        ItemBody::Action(_) => panic!("外すはサブメニュー"),
+        ItemBody::Action(_) | ItemBody::Choice { .. } => panic!("外すはサブメニュー"),
     }
 }
 

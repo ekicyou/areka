@@ -109,7 +109,7 @@ pub(crate) fn apply_to(img: DecodedImage, rule: AlphaRule) -> NormalizedImage {
 }
 
 /// 左上の 1 画素（`[b, g, r, a]`）。幅か高さが 0 の絵は持たない。
-fn top_left(img: &DecodedImage) -> Option<[u8; 4]> {
+pub(crate) fn top_left(img: &DecodedImage) -> Option<[u8; 4]> {
     if img.width == 0 || img.height == 0 {
         return None;
     }

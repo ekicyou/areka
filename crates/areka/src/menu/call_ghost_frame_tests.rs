@@ -17,7 +17,7 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use crate::menu::captions::CaptionMap;
-use crate::menu::ghost_frame::tests::{boot_context, picture, pictures, shape};
+use crate::menu::ghost_frame::tests::{boot_context, picture, pictures, searched_dirs, shape};
 use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{Frame, ItemBody, MenuAction, MenuContext, MenuItem, wire_menu};
 use crate::session_tests::events_named;
@@ -80,8 +80,8 @@ fn child_action(item: &MenuItem, label: &str) -> MenuAction {
         .find(|c| c.label == label)
         .unwrap_or_else(|| panic!("子 {label} が無い"));
     match &child.body {
-        ItemBody::Action(action) => action.clone(),
-        ItemBody::Submenu(_) => panic!("子は葉のはず"),
+        ItemBody::Choice { action, .. } => action.clone(),
+        _ => panic!("子は選ぶ行のはず"),
     }
 }
 
@@ -113,6 +113,27 @@ fn children_share_the_ghost_list_and_running_ghost_is_checked_and_grey() {
                 ("Carol".to_owned(), true, Some(false)),
             ],
         )
+    );
+}
+
+/// 選べる子だけが、探すフォルダ（最上位、`ghost/master/` の順）を引ける。灰色の `A` は引けない。
+#[test]
+fn only_selectable_children_have_folders_to_search() {
+    let tmp = TempPath::new("call-ghost-frame-thumbnail");
+    let root = fixture_root(&tmp);
+    let (world, _rx) = wired_world(Some(boot_context(&root, "A")));
+    let dirs = |folder: &str| {
+        let top = root.ghost_dir(folder);
+        vec![top.clone(), top.join("ghost").join("master")]
+    };
+
+    assert_eq!(
+        searched_dirs(item_of(&world, Frame::CallGhost).expect("枠")),
+        [
+            ("Alice".to_owned(), None),
+            ("B".to_owned(), Some(dirs("B"))),
+            ("Carol".to_owned(), Some(dirs("C"))),
+        ]
     );
 }
 

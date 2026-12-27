@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 ///
 /// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
 /// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
-const AREKA_PRODUCERS: [(&str, &str, &str); 64] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 65] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -286,6 +286,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 64] = [
         "areka/menu/readme_window.rs",
         crate_source!("areka", "src/menu/readme_window.rs"),
         "waking_channel()",
+    ),
+    (
+        "areka/menu/thumbnail.rs",
+        crate_source!("areka", "src/menu/thumbnail.rs"),
+        "TickWaker::new().wake_at(",
     ),
     (
         "areka/menu/trigger.rs",

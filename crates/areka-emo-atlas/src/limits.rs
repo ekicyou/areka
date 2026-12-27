@@ -226,10 +226,14 @@ pub(crate) fn read_env_values(
 
 /// 超えた上限（ページの一辺は利用者が変える上限ではないが、同じに縮める）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Exceeded {
+pub enum Exceeded {
+    /// コマの枚数。
     Frames,
+    /// 動く絵 1 つの全コマの画素の量。
     Pixels,
+    /// 動く絵の全コマの画素の量の合計。
     TotalPixels,
+    /// 余白を足した一辺が、ページの一辺に収まらない。
     PageSide,
 }
 

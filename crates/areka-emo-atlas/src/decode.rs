@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use crate::table::LoopCount;
 
-mod image_arm;
+pub(crate) mod image_arm;
 mod sniff;
 pub(crate) mod wic_arm;
 

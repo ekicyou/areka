@@ -13,8 +13,8 @@ use tracing::{debug, error, info};
 
 use crate::api::{
     FoundationConfig, FoundationState, IconId, Notice, Outcome, PageRequest, PartDescription,
-    ScreenPoint, SettingsWindowDescription, StartFailure, TextWindowDescription, TextWindowId,
-    TrayIcon, UnavailableReason,
+    PointedRow, ScreenPoint, SettingsWindowDescription, StartFailure, TextWindowDescription,
+    TextWindowId, TrayIcon, UnavailableReason,
 };
 use crate::bridge::{EndCause, Event, Job, Ticket};
 use crate::ledger::{Admission, Ledger, Resolved};
@@ -26,6 +26,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 #[derive(Default)]
 struct Received {
     opened: bool,
+    pointed: Option<PointedRow>,
     outcome: Option<Outcome>,
 }
 
@@ -174,8 +175,8 @@ impl Foundation {
             Admission::Answered(ticket, outcome) => PendingOutcome {
                 ticket,
                 slot: Arc::new(Mutex::new(Received {
-                    opened: false,
                     outcome: Some(outcome),
+                    ..Received::default()
                 })),
             },
         }
@@ -244,6 +245,12 @@ impl Foundation {
             if let Event::PartOpened { ticket } = event {
                 if let Some(slot) = self.slots.get(&ticket).and_then(Weak::upgrade) {
                     lock(&slot).opened = true;
+                }
+                continue;
+            }
+            if let Event::PartPointed { ticket, pointed } = event {
+                if let Some(slot) = self.slots.get(&ticket).and_then(Weak::upgrade) {
+                    lock(&slot).pointed = pointed;
                 }
                 continue;
             }
@@ -377,6 +384,11 @@ impl PendingOutcome {
     /// 部品が画面に開いたことが伝わったか（結果を取った後も残る）。
     pub fn opened(&self) -> bool {
         lock(&self.slot).opened
+    }
+
+    /// 最後に伝わった、メニューで指している項目（結果が届いた後も残る）。
+    pub fn pointed(&self) -> Option<PointedRow> {
+        lock(&self.slot).pointed.clone()
     }
 }
 

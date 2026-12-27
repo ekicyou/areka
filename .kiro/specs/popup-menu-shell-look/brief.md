@@ -178,3 +178,8 @@
 - **引き継ぐこと**: `sakura.recommendsites` の判定は、`popup-menu-extra-resources` の ⑵ と一緒に持つ。SSP の着せ替えのメニューの並びは `completed/areka-P0-pasta-in-windows-verification/ssp-measurement.md` に在り、残りの並び（カテゴリの順・仕切り）は実機で 1 回見る。サブキャラクターのメニューにも着せ替えが出る（SSP ヘルプ「右クリックメニュー」）。
 - **同じウェーブに置かない相手**: `composite-shell`・`dressup-change-events`・`dressup-state-save`（`areka-seriko` の着せ替え）・`menu-thumbnail-preview`・`start-menu-entry`・`tasktray-minimize`（`menu/`）。
 - **規模**: 6〜9。**優先度の区分**: A。**要件定義のモデル**: Opus。**分割の案**: なし。
+
+## 申し送り（menu-thumbnail-preview より・2026-12-27）
+
+- メニューの項目は、サムネイルを探すフォルダを持てるようになった（`ItemBody::Choice` の `thumbnail_dirs`）。着せ替えの項目に絵は要らないので、空のままでよい。
+- 同じウェーブに置かない相手のうち、`menu-thumbnail-preview` は着地した。

@@ -38,7 +38,7 @@ fn balloon_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let balloons = areka_ghost::catalog_roots::balloons_for(&ctx.roots, &current.ghost.dir)
         .listed
         .into_iter()
-        .map(|entry| entry.identity)
+        .map(|entry| (entry.identity, entry.dir))
         .collect();
     skin_frame(
         Frame::Balloon,

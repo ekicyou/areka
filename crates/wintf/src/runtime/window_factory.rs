@@ -31,11 +31,13 @@ use crate::bindings::{
     SetWindowPos, SetWindowTextW, ShowWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
     WS_EX_TOPMOST, WS_VISIBLE,
 };
+use crate::win_style::{apply_click_through, apply_layered_companion};
 use crate::{WindowExStyleFlags, WindowStyleFlags};
 
 use crate::ecs::HasGraphicsResources;
 use crate::ecs::window::{
-    ShowWithoutActivation, StayOnTop, Window, WindowHandle, WindowHidden, WindowPos, WindowStyle,
+    AlwaysClickThrough, ShowWithoutActivation, StayOnTop, Window, WindowHandle, WindowHidden,
+    WindowPos, WindowStyle,
 };
 use crate::ecs::world::EcsWorld;
 use crate::runtime::window_registry::WindowRegistry;
@@ -97,6 +99,22 @@ fn mark_creation_failed(world: &mut World, entity: Entity, e: impl std::fmt::Deb
     world.entity_mut(entity).insert(WindowCreationFailed);
 }
 
+/// 見せる前の窓をクリックの素通しにする。できなければ窓を捨てて失敗の印を入れ、`None` を返す。
+fn make_click_through(
+    world: &mut World,
+    entity: Entity,
+    lib_window: LibWindow<WndState>,
+) -> Option<LibWindow<WndState>> {
+    let hwnd = WindowHandle::from_raw(lib_window.hwnd()).hwnd();
+    match apply_layered_companion(hwnd).and_then(|()| apply_click_through(hwnd, true)) {
+        Ok(()) => Some(lib_window),
+        Err(e) => {
+            mark_creation_failed(world, entity, e);
+            None
+        }
+    }
+}
+
 /// 宣言的ウィンドウ生成をライブラリ経由へ橋渡しするファクトリ。`create_windows`
 /// （`&mut World` 排他システム）が呼ぶ。
 pub(crate) struct EcsWindowFactory;
@@ -131,6 +149,7 @@ impl EcsWindowFactory {
         let pos = entity_ref.get::<WindowPos>().copied().unwrap_or_default();
         let stay_on_top = entity_ref.contains::<StayOnTop>();
         let show_command = initial_show_command(entity_ref.contains::<ShowWithoutActivation>());
+        let always_click_through = entity_ref.contains::<AlwaysClickThrough>();
         let hidden = entity_ref.contains::<WindowHidden>();
         if hidden {
             style.style = WindowStyleFlags(style.style.0 & !(WS_VISIBLE as u32));
@@ -148,13 +167,21 @@ impl EcsWindowFactory {
             entity,
         };
         let wndproc = make_wndproc();
-        let lib_window = match LibWindow::new_ex(WindowType::TopLevel, ex_style.0, state, wndproc) {
-            Ok(w) => w,
-            Err(e) => {
-                mark_creation_failed(world, entity, e);
+        let mut lib_window =
+            match LibWindow::new_ex(WindowType::TopLevel, ex_style.0, state, wndproc) {
+                Ok(w) => w,
+                Err(e) => {
+                    mark_creation_failed(world, entity, e);
+                    return;
+                }
+            };
+        // `WS_VISIBLE` を持つスタイルは `apply_initial_state` で窓を見せうるので、その前に当てる。
+        if always_click_through {
+            let Some(w) = make_click_through(world, entity, lib_window) else {
                 return;
-            }
-        };
+            };
+            lib_window = w;
+        }
         let handle = WindowHandle::from_raw(lib_window.hwnd());
         let hwnd = handle.hwnd();
 
@@ -277,6 +304,10 @@ mod window_factory_stay_on_top_tests;
 #[cfg(test)]
 #[path = "window_factory_show_tests.rs"]
 mod window_factory_show_tests;
+
+#[cfg(test)]
+#[path = "window_factory_click_through_tests.rs"]
+mod window_factory_click_through_tests;
 
 #[cfg(test)]
 #[path = "window_factory_creation_tests.rs"]

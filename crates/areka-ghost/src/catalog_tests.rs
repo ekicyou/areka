@@ -66,7 +66,7 @@ fn ghosts_are_folders_with_master_descript_in_byte_order() {
 }
 
 #[test]
-fn identity_reads_seven_items_and_decodes_shift_jis() {
+fn identity_reads_every_item_and_decodes_shift_jis() {
     let tmp = TempPath::new("catalog-identity");
     let root = BasewareRoot::new(tmp.path().to_path_buf());
     let mut sjis = sjis_descript();
@@ -74,7 +74,6 @@ fn identity_reads_seven_items_and_decodes_shift_jis() {
     let dir = root.balloon_dir("sjis");
     put(&dir.join("descript.txt"), &sjis);
     put(&dir.join("manual.txt"), b"m");
-    put(&dir.join("thumbnail.png"), b"p");
 
     let listed = scan_balloons(&root);
     assert_eq!(listed.len(), 1);
@@ -87,7 +86,6 @@ fn identity_reads_seven_items_and_decodes_shift_jis() {
             craftmanw: Some("作者".into()),
             id: Some("StayseeBalloon".into()),
             readme: Some(dir.join("manual.txt")),
-            has_thumbnail: true,
         }
     );
 }
@@ -109,7 +107,6 @@ fn readme_falls_back_to_the_default_names_when_the_key_is_absent_or_dangling() {
     assert_eq!(listed[0].identity.folder, "dangling");
     assert_eq!(listed[0].identity.readme, Some(dangling.join("readme.txt")));
     assert_eq!(listed[1].identity.readme, Some(with.join("readme.txt")));
-    assert!(!listed[1].identity.has_thumbnail);
 }
 
 #[test]
@@ -219,7 +216,7 @@ fn is_ghost_dir_checks_master_descript_only() {
     assert!(!is_ghost_dir(&tmp.path().join("nothing")));
 }
 
-/// 一時の根: 件数・採否・7 項目・バイト順・Shift_JIS の復号を全部突き合わせる。
+/// 一時の根: 件数・採否・6 項目・バイト順・Shift_JIS の復号を全部突き合わせる。
 #[test]
 fn temp_root_lists_requirement_8_1_layout() {
     let TempRoot { _tmp, root } = temp_root("catalog-layout");
@@ -248,7 +245,6 @@ fn temp_root_lists_requirement_8_1_layout() {
                     craftmanw: Some("作り手".into()),
                     id: Some("AlphaId".into()),
                     readme: Some(alpha.join("manual.txt")),
-                    has_thumbnail: true,
                 },
                 icon: None,
             },
@@ -294,7 +290,6 @@ fn temp_root_lists_requirement_8_1_layout() {
                     craftmanw: Some("作者".into()),
                     id: Some("StayseeBalloon".into()),
                     readme: Some(staysee.join("readme.txt")),
-                    has_thumbnail: false,
                 },
             },
             BalloonEntry {
@@ -350,7 +345,6 @@ fn sample_root_emo2_lists_one_ghost_one_balloon() {
                 craftmanw: Some("えちょ".into()),
                 id: Some("emo2".into()),
                 readme: Some(ghost.join("readme.md")),
-                has_thumbnail: false,
             },
             icon: None,
         }]
@@ -382,7 +376,6 @@ fn sample_root_emo2_lists_one_ghost_one_balloon() {
                 craftmanw: Some("えちょ".into()),
                 id: None,
                 readme: Some(shell.join("readme.txt")),
-                has_thumbnail: false,
             },
         }]
     );

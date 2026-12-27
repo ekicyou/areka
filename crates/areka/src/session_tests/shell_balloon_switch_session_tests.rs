@@ -142,7 +142,7 @@ fn menu_children(
         .iter()
         .find(|c| c.label == pick)
         .and_then(|c| match &c.body {
-            ItemBody::Action(action) => Some(action.clone()),
+            ItemBody::Action(action) | ItemBody::Choice { action, .. } => Some(action.clone()),
             ItemBody::Submenu(_) => None,
         });
     let shape = children.into_iter().map(|c| (c.label, c.checked)).collect();

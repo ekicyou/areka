@@ -66,6 +66,7 @@ fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
         shown: Vec::new(),
         settings: Vec::new(),
         refreshed: Vec::new(),
+        pointed: None,
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, fake)
