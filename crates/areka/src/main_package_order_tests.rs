@@ -21,6 +21,17 @@ fn main_judges_then_checks_the_user_root_before_opening_the_log_file() {
     assert!(at.is_sorted(), "main.rs の並びが違う: {at:?}");
 }
 
+/// 中継は知らせのファイルも記録のファイルも作らないので、その用意より前に分かれる。
+#[test]
+fn main_branches_to_the_bridge_before_the_panic_report_and_the_log() {
+    let code = code_only(include_str!("main.rs"));
+    let request = "cli::bridge::request()";
+    assert_eq!(code.matches(request).count(), 1, "見分けるのは 1 回");
+    for later in ["panic_report::install()", "log_history::init()"] {
+        assert!(index_of(&code, request) < index_of(&code, later), "{later}");
+    }
+}
+
 /// 守りを読む最初のゴーストより前に、入れ先を守るかを World に据える。
 #[test]
 fn main_puts_the_install_guard_in_the_world_once_before_the_first_ghost() {

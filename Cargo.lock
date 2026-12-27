@@ -39,6 +39,7 @@ dependencies = [
  "areka-input",
  "areka-kanade",
  "areka-mcp",
+ "areka-mcp-bridge",
  "areka-nar",
  "areka-parsers",
  "areka-placement",

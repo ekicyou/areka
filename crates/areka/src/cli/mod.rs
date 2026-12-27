@@ -3,6 +3,7 @@
 //! 引数の列を読む口と、読んだ中身の型。読んだ値は `main` が起動の解決・MCP の待受・
 //! SHIORI の結線へ渡す。
 
+pub(crate) mod bridge;
 pub(crate) mod help;
 pub(crate) mod listen;
 pub(crate) mod parse;

@@ -25,8 +25,10 @@ areka-sylphya = { path = "../areka-sylphya" }
 areka-nar = { path = "../areka-nar" }
 # ネットワーク更新のエンジンと HTTP の取得（更新の手続き・インストールの URL 取得）。
 areka-update = { path = "../areka-update" }
-# MCP サーバの受け口（rmcp・tokio・hyper は areka-mcp 側に閉じる）。
+# MCP サーバの受け口（rmcp・tokio・hyper は areka-mcp と areka-mcp-bridge の中に閉じる）。
 areka-mcp = { path = "../areka-mcp" }
+# Claude Desktop 向けの中継（`--mcp-bridge` で起きたときだけ動かす）。
+areka-mcp-bridge = { path = "../areka-mcp-bridge" }
 # 窓配置（窓の印・ゴーストの窓の表・バルーン位置の戻し。ドロップ・メニュー・MCP の check_script・examples/emo-present）。
 areka-placement = { path = "../areka-placement" }
 # 実行系（描画の結線・台帳・シェルとバルーンの解決・読み直しの引数。インストールの机・MCP・書き出し）。

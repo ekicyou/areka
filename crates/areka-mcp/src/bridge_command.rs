@@ -20,6 +20,9 @@ pub(crate) enum BridgeView<'a> {
 }
 
 impl BridgeCommand {
+    /// areka.exe を中継として起こす起動オプション。
+    pub const ARG: &'static str = "--mcp-bridge";
+
     /// ページに載せる形。`exists` は別名のときだけ呼ぶ。
     pub(crate) fn view(&self, exists: impl FnOnce(&Path) -> bool) -> BridgeView<'_> {
         match self {
