@@ -8,7 +8,7 @@
 > 字の一覧・判定の順・例の表は `design.md` を見る。各タスクは、対応する表の例をそのままテストの期待値に使う。
 
 - [ ] 1. 土台: 基準の測定と、共有する部品の準備
-- [ ] 1.1 今のテストの基準を取り、縦書きの字形の見張りを作る
+- [x] 1.1 今のテストの基準を取り、縦書きの字形の見張りを作る
   - Windows で `areka-emo-text` と `areka-parsers` の今のテストを 1 回通し、件数と結果を spec の `verification/` に記録する
   - 游ゴシック 40px で、句読点・括弧・長音符の墨の矩形を 2 つの縦書きと横書きで測り、`design.md`「縦書きの字形の見張り」の仮のしきい値と比べる。外れたら、`design.md`「Windows でしか確かめられない値」の「直す所」に従って直し、実測値を同じ記録に残す
   - 書体が無いときは失敗し、違った字と書字方向を失敗の文に出す。描画の設定と既存の縦書きのテストは変えない
@@ -164,3 +164,8 @@
   - 結果と画像を `verification/real-machine.md` に残す。見た目の合否は開発者が決める
   - _Dispatch: standard — 実機の表示を用意して記録する_
   - _Requirements: 11.1, 11.7_
+
+## Implementation Notes
+
+- 1.1: `viewbox_draw::glyphs::reuse::tests::bake::baked_and_placed_vertical_emoji_match_the_direct_draw` は、変更前の木でも全体のテストの中でまれに失敗する（単独では通る）。本 spec の範囲外で、完了の棚卸で扱う。
+- 1.1: clippy は変更前から警告があり、`-D warnings` では通らない。触ったファイルに新しい警告を足さないことを確かめる。
