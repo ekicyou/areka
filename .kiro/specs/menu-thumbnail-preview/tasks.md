@@ -206,3 +206,4 @@
 - 1.5: 拡大率が二重に掛からないのは、窓に `BoxStyle` も `LayoutRoot` も付けないからである（`TaffyStyle` が付くと `Arrangement.scale` に拡大率が入る）。
 - `cargo test -p areka` は、`alloc_talk_*` の 3 組を必ず外す（`-- --skip alloc_talk_tests:: --skip alloc_talk_shiori_tests:: --skip alloc_talk_ways_tests::`）。3 組は 1 プロセスに 1 本ずつしか走らず、待つ側がテストのスレッドを塞ぐ。
 - full suite: left to /kiro-complete
+- 範囲外の発見（`/kiro-complete` の棚卸で起票する）: 背骨の足場 `SpineHarness`（`crates/areka/src/runtime_tests/spine.rs`）を使うテストは、足場を全部捨てた後も GPU の装置が放されない（参照の残り: D3D 112・D2D 11、数えるための 1 件ずつを含む）。テスト 1 本ごとに Intel の描画ドライバーのスレッドが約 22 本以上とメモリ約 150 MB が残り、`cargo test -p areka` の終わりには最大 1064 本・6.5 GB になる。この spec の変更を含まない実行ファイルでも同じである。握っている物と、本番でも漏れるかは未確認。
