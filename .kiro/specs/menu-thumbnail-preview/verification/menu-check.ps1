@@ -3,6 +3,7 @@
 #   -DryRun   builds the root and checks the parts that need no window: no areka, no input, no window.
 #   -Only     names of the steps to run (comma separated, e.g. A.sub,B.long); default: all.
 # Without -DryRun it takes the mouse and the keyboard: start it through tools/real-run.ps1 with the exclusive-test desk held.
+# It runs a copy of areka in target\realrun\menu-thumb\bin, so other builds cannot change it: delete bin to take a new build.
 # Everything it writes is under target\realrun\menu-thumb. It stops only the areka it started.
 param([switch]$DryRun, [string]$Only = '')
 Set-StrictMode -Version 3.0
@@ -11,7 +12,7 @@ $W = (Resolve-Path "$PSScriptRoot\..\..\..\..").Path
 $V = "$W\target\realrun\menu-thumb"
 $Run = "$V\runs\$(Get-Date -Format 'MMdd-HHmmss')$(if ($DryRun) { '-dry' })"
 $GHOSTS = 40          # light ghosts next to emo2
-$LIMIT_S = 165        # no new step after this many seconds
+$LIMIT_S = 180        # no new step after this many seconds
 $null = New-Item -ItemType Directory -Force "$Run\shots", "$Run\temp"
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -184,9 +185,13 @@ function Expect([bool]$Ok, [string]$What) { if ($Ok) { Note "ok  $What" } else {
 
 # ---- the test root: emo2 (from the committed sample) and light ghosts that only fill the lists ----
 function New-Root {
-    $lines = cargo run -q --locked --manifest-path "$W\Cargo.toml" -p sample-ghost-kit --bin nar-sample-path -- emo2
-    if ($LASTEXITCODE -ne 0) { throw "nar-sample-path emo2 exit=$LASTEXITCODE" }
-    $emo2 = ($lines | Where-Object { $_ -like 'folder=*' } | Select-Object -First 1) -replace '^folder=', ''
+    if (-not (Test-Path "$V\sample\emo2\ghost\master\descript.txt")) {
+        $lines = cargo run -q --locked --manifest-path "$W\Cargo.toml" -p sample-ghost-kit --bin nar-sample-path -- emo2
+        if ($LASTEXITCODE -ne 0) { throw "nar-sample-path emo2 exit=$LASTEXITCODE" }
+        $null = New-Item -ItemType Directory -Force "$V\sample"
+        Copy-Item -LiteralPath (($lines | Where-Object { $_ -like 'folder=*' } | Select-Object -First 1) -replace '^folder=', '') -Destination "$V\sample\emo2" -Recurse
+    }
+    $emo2 = "$V\sample\emo2"
     foreach ($d in "$V\root", "$V\profile") { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
     $null = New-Item -ItemType Directory -Force "$V\root\ghost", "$V\root\balloon", "$V\profile"
     Copy-Item -LiteralPath $emo2 -Destination "$V\root\ghost\emo2" -Recurse
@@ -214,9 +219,9 @@ function ConvertFrom-Rects([string]$Text) {
 function Read-Line([string]$Line) {
     if ($Line.Contains('event="menu_pointed_signal"')) {
         if ($Line -match ' row=(\d+) item=(\S+) signal=(\w+) changed=(\w+)') {
-            $s = @{ At = $Line.Substring(0, 27); Row = [int]$Matches[1]; Item = $Matches[2]; Signal = $Matches[3]; Changed = $Matches[4] -eq 'true' }
+            $s = @{ At = $Line.Substring(0, 27); Row = [int]$Matches[1]; Item = $Matches[2]; Signal = $Matches[3]; Changed = $Matches[4] -eq 'true'; Focus = [regex]::Match($Line, ' focus_state=(\w+)').Groups[1].Value }
             $script:Signals.Add($s)
-            if ($s.Changed) { $script:Cur = if ($s.Signal -in 'PointerEntered', 'GotFocus') { $s.Row } else { $null } }
+            if ($s.Changed) { $script:Cur = if ($s.Signal -in 'PointerEntered', 'PointerMoved', 'GotFocus') { $s.Row } else { $null } }
         }
     }
     elseif ($Line.Contains('event="menu_thumbnail_pointed"')) {
@@ -243,6 +248,7 @@ function Wait-For([string]$What, [int]$Ms, [scriptblock]$Test) {
 function Wait-Event([string]$Name, [int]$From, [int]$Ms) {
     Wait-For $Name $Ms { if ($P.HasExited) { throw "areka ended, exit=$($P.ExitCode)" }; Sync-Log; for ($i = $From; $i -lt $Lines.Count; $i++) { if ($Lines[$i].Contains("event=`"$Name`"")) { return $Lines[$i] } } }
 }
+function Format-Signals([int]$From) { ($Signals | Select-Object -Skip $From | ForEach-Object { "$($_.At.Substring(17)) row$($_.Row) $($_.Signal) $($_.Changed) $($_.Focus)".TrimEnd() }) -join '; ' }
 function Format-Told { if ($Told) { "item=$($Told.Item) row=$($Told.Row -join ',') stages=$(($Told.Stages | ForEach-Object { $_ -join ',' }) -join ' | ') at=$($Told.At)" } else { 'none' } }
 
 # ---- looking ----
@@ -290,11 +296,11 @@ function Test-None([string]$What, [int]$MenuCount) {
     Expect ($pics -eq 0) "$What pictures=$pics wanted=0"
     if ($MenuCount -ge 0) { Expect ($menus -eq $MenuCount) "$What menus open=$menus wanted=$MenuCount" }
 }
-# The told row rectangle against real pointer hits just inside and just outside its top and bottom.
+# The told row rectangle against real pointer hits. A row answers inside a margin of 2 of its 31 units; the pointer hits no row on the margin.
 function Test-Edges([string]$What) {
     Sync-Log; if (-not $Told) { Expect $false "$What edges: no row was told"; return }
-    $row = $Cur; $r = $Told.Row; $x = [int](($r[0] + $r[2]) / 2)
-    foreach ($e in @(@('top+2', ($r[1] + 2), $true), @('top-4', ($r[1] - 4), $false), @('bottom-3', ($r[3] - 3), $true), @('bottom+3', ($r[3] + 3), $false))) {
+    $row = $Cur; $r = $Told.Row; $x = [int](($r[0] + $r[2]) / 2); $m = [int](($r[3] - $r[1]) * 2 / 31)
+    foreach ($e in @(@('top inner', ($r[1] + $m + 2), $true), @('top margin', ($r[1] + 1), $false), @('top outer', ($r[1] - $m - 2), $false), @('bottom inner', ($r[3] - $m - 3), $true), @('bottom margin', ($r[3] - 1), $false), @('bottom outer', ($r[3] + $m + 2), $false))) {
         [D]::Move($x, $e[1]); Start-Sleep -Milliseconds 120; Sync-Log
         Expect (($Cur -eq $row) -eq $e[2]) "$What edge $($e[0]) y=$($e[1]) current=$Cur row=$row same_wanted=$($e[2])"
     }
@@ -309,14 +315,33 @@ function Test-Stages([string]$What) {
 
 # ---- moving ----
 function Move-Rest([int]$X, [int]$Y, [int]$Ms = 450) { [D]::Move($X, $Y); Start-Sleep -Milliseconds $Ms; Sync-Log }
+# Moves in small steps, as a hand does: across first, then up or down.
+function Move-Glide([int]$X, [int]$Y, [int]$Ms = 450) {
+    $c = [D]::Cursor(); $stops = @(, @($X, $c[1])) + @(, @($X, $Y))
+    foreach ($to in $stops) {
+        $c = [D]::Cursor(); $n = [Math]::Max(1, [int]([Math]::Max([Math]::Abs($to[0] - $c[0]), [Math]::Abs($to[1] - $c[1])) / 10))
+        for ($i = 1; $i -le $n; $i++) { [D]::Move($c[0] + [int](($to[0] - $c[0]) * $i / $n), $c[1] + [int](($to[1] - $c[1]) * $i / $n)); Start-Sleep -Milliseconds 4 }
+    }
+    Start-Sleep -Milliseconds $Ms; Sync-Log
+}
+# True when the content of a menu window moved between two pictures of it.
+function Test-Moved($A, $B) {
+    $n = 0; $x0 = [int]($A.Width * 0.15); $x1 = [int]($A.Width * 0.6)
+    for ($y = 20; $y -lt $A.Height - 20; $y += 7) { for ($x = $x0; $x -lt $x1; $x += 7) { if ([Math]::Abs($A.GetPixel($x, $y).G - $B.GetPixel($x, $y).G) -gt 60) { $n++ } } }
+    $n -gt 40
+}
 function Press-Key([int]$Vk, [int]$Ms = 300) { [D]::Key($P.Id, $Vk); Start-Sleep -Milliseconds $Ms; Sync-Log }
 $DOWN = 0x28; $UP = 0x26; $RIGHT = 0x27; $ESC = 0x1B
 function Close-Menu {
     for ($i = 0; $i -lt 4 -and [D]::Menus($P.Id).Count; $i++) { [D]::Key($P.Id, $ESC); Start-Sleep -Milliseconds 250 }
     if ([D]::Menus($P.Id).Count) { throw 'the menu did not close with Esc' }
 }
+# The main character is the largest one at the start. Later it is the same window: on the 150% screen it is smaller than the other character.
+$script:CharH = [IntPtr]::Zero
 function Get-Character {
-    Wait-For 'the character window' 30000 { [D]::Windows($P.Id) | Where-Object { -not $_.Owned -and $_.Wd -gt 200 -and $_.Ht -gt 300 -and $_.Class -notlike 'areka-reactor*' } | Sort-Object { - $_.Wd * $_.Ht } | Select-Object -First 1 }
+    if ($CharH -ne [IntPtr]::Zero) { $c = [D]::Windows($P.Id) | Where-Object { $_.H -eq $CharH }; if (-not $c) { throw 'the character window is gone' }; return $c }
+    $c = Wait-For 'the character window' 30000 { [D]::Windows($P.Id) | Where-Object { -not $_.Owned -and $_.Wd -gt 200 -and $_.Ht -gt 300 -and $_.Class -notlike 'areka-reactor*' } | Sort-Object { - $_.Wd * $_.Ht } | Select-Object -First 1 }
+    $script:CharH = $c.H; $c
 }
 # Puts the cursor on an opaque point of the character, from the top down.
 function Set-OnCharacter {
@@ -337,91 +362,157 @@ function Open-Menu {
     $w = [D]::Menus($P.Id); if ($w.Count -ne 1) { throw "menu windows after open=$($w.Count)" }
     $w[0]
 }
-# Hits of the pointer on the way down: which row answers at which y. Independent of the rectangles areka reads.
-function Read-Bands($Popup, [int]$MaxY = [int]::MaxValue) {
-    $bands = [Collections.Generic.List[object]]::new(); $x = $Popup.L + [int]($Popup.Wd * 0.4); $end = [Math]::Min($Popup.B, $MaxY)
-    [D]::Move($x, $Popup.T + 2); Start-Sleep -Milliseconds 80; Sync-Log
-    for ($y = $Popup.T + 14; $y -lt $end; $y += 12) {
-        [D]::Move($x, $y); Start-Sleep -Milliseconds 28; Sync-Log
-        if ($null -eq $Cur) { continue }
-        $last = if ($bands.Count) { $bands[$bands.Count - 1] }
-        if ($last -and $last.Row -eq $Cur) { $last.Y1 = $y } else { $bands.Add(@{ Row = $Cur; Item = $Signals[$Signals.Count - 1].Item; Y0 = $y; Y1 = $y; X = $x }) }
+# Which row answers at which y, from the signals on the way down. Independent of the rectangles areka reads.
+# A submenu heading tells only that the pointer left it, so its band runs from the end of the band above. A row without any signal gives no band.
+function ConvertTo-Bands($Samples, [int]$Top, [int]$X) {
+    $bands = [ordered]@{}; $from = $Top
+    foreach ($m in $Samples) {
+        foreach ($g in $m.Signals) {
+            if ($g.Signal -notin 'PointerEntered', 'PointerExited') { continue }
+            $key = "$($g.Row)"
+            if ($g.Signal -eq 'PointerEntered') { if (-not $bands.Contains($key)) { $bands[$key] = @{ Row = $g.Row; Item = $g.Item; Y0 = $m.Y; Y1 = $m.Y; X = $X; Via = 'enter' } } }
+            elseif ($bands.Contains($key)) { $bands[$key].Y1 = [Math]::Max($m.Y - 12, $bands[$key].Y0); $from = $m.Y }
+            else { $bands[$key] = @{ Row = $g.Row; Item = $g.Item; Y0 = $from; Y1 = [Math]::Max($m.Y - 12, $from); X = $X; Via = 'exit' }; $from = $m.Y }
+        }
     }
-    foreach ($b in $bands) { Note "band row=$($b.Row) item=$($b.Item) y=$($b.Y0)..$($b.Y1)" }
-    , $bands.ToArray()
+    , @($bands.Values)
+}
+function Read-Bands($Popup, [int]$MaxY = [int]::MaxValue) {
+    $x = $Popup.L + [int]($Popup.Wd * 0.4); $end = [Math]::Min($Popup.B, $MaxY); $samples = [Collections.Generic.List[object]]::new()
+    Sync-Log; $n = $Signals.Count
+    for ($y = $Popup.T + 12; $y -le $end; $y += 12) {
+        [D]::Move($x, $y); Start-Sleep -Milliseconds 28; Sync-Log
+        if ($Signals.Count -gt $n) { $samples.Add(@{ Y = $y; Signals = $Signals.GetRange($n, $Signals.Count - $n).ToArray() }); $n = $Signals.Count }
+    }
+    $bands = ConvertTo-Bands $samples ($Popup.T + 12) $x
+    foreach ($b in $bands) { Note "band row=$($b.Row) item=$($b.Item) y=$($b.Y0)..$($b.Y1) via=$($b.Via)" }
+    , $bands
 }
 $script:Bands = @{}
 # Opens the menu and gives its rows; the rows are read again only when the menu stands somewhere else.
 function Open-Known {
     $w = Open-Menu; $key = "$($w.L),$($w.T),$($w.R),$($w.B)"
     if (-not $script:Bands.ContainsKey($key)) {
-        $b = Read-Bands $w; if ($b.Count -lt 8) { throw "rows found=$($b.Count)" }; $script:Bands[$key] = $b
+        $b = Read-Bands $w; $script:Bands[$key] = $b; Say "  note: root rows that answered=$($b.Count): $(($b | ForEach-Object Row) -join ',')"
         $w = Open-Menu; if ("$($w.L),$($w.T),$($w.R),$($w.B)" -ne $key) { Note "the menu moved from $key" }
     }
-    @{ W = $w; Rows = $script:Bands[$key] }
+    $rows = $script:Bands[$key]
+    @{ W = $w; Rows = $rows; Items = @($rows | Where-Object { $_.Item -ne 'None' }) }
 }
 function Get-Mid($Band) { [int](($Band.Y0 + $Band.Y1) / 2) }
 # Hovers a heading and gives its submenu window as soon as it shows.
 function Open-Sub($M, [int]$Row) {
-    $h = $M.Rows | Where-Object { $_.Row -eq $Row } | Select-Object -First 1; if (-not $h) { throw "no heading row $Row" }
+    $h = $M.Rows | Where-Object { $_.Row -eq $Row } | Select-Object -First 1; if (-not $h) { throw "heading row $Row did not answer" }
     [D]::Move($h.X, (Get-Mid $h))
     Wait-For "the submenu of row $Row" 3000 { [D]::Menus($P.Id) | Where-Object { $_.H -ne $M.W.H } | Select-Object -First 1 }
 }
 $HEAD_GHOST = 0; $HEAD_CALL = $GHOSTS + 2   # rows are numbered in order, children included
+# After a key: the row that got the focus is the current one, and only an item has a picture.
+function Test-Key([string]$What, [int]$MenuCount = -1) {
+    Sync-Log; $g = $Signals | Where-Object Signal -eq 'GotFocus' | Select-Object -Last 1
+    if (-not $g) { Expect $false "$What no GotFocus so far"; return }
+    Expect ($Cur -eq $g.Row) "$What current=$Cur, last GotFocus on row $($g.Row)"
+    if ($MenuCount -lt 0) { $MenuCount = [D]::Menus($P.Id).Count; Expect ($MenuCount -gt 0) "$What the menu is open" }
+    if ($g.Item -eq 'None') { Test-None $What $MenuCount } else { Test-Shown $What $MenuCount }
+}
+# Moves the selection inside the open level until the wanted row has it. The menu may open with the first row already selected.
+function Select-ByKey([int]$Row) {
+    foreach ($i in 1..25) { Press-Key $DOWN 120; if ($Cur -eq $Row) { return } }
+    throw "the keys did not reach row $Row, current=$Cur"
+}
+# Opens the submenu of a heading by keys; the first child gets the selection.
+function Open-SubByKey([int]$Row) {
+    Select-ByKey $Row; [D]::Key($P.Id, $RIGHT)
+    $null = Wait-For "the submenu of row $Row by key" 3000 { Sync-Log; [D]::Menus($P.Id).Count -ge 2 -and $null -ne $Cur -and $Cur -ne $Row }
+}
 function Park-Outside($M) { Move-Rest ($M.W.L - 60) ($M.W.T + 6) 250 }
 
 # ---- the steps ----
 $Steps = [ordered]@{
-    open  = { $m = Open-Known; Move-Rest $m.Rows[-1].X (Get-Mid $m.Rows[-1]); Test-Shown 'open' 1; Save-MenuShot "$S-open"; Test-Edges 'open'; Test-Stages 'open' }
+    open  = { $m = Open-Known; Move-Rest $m.Items[-1].X (Get-Mid $m.Items[-1]); Test-Shown 'open' 1; Save-MenuShot "$S-open"; Test-Edges 'open'; Test-Stages 'open' }
     hover = {
-        $m = Open-Known; $a = $m.Rows[-2]; $b = $m.Rows[-1]
+        $m = Open-Known; $a = $m.Items[-2]; $b = $m.Items[-1]
         Move-Rest $a.X (Get-Mid $a) 700; Test-Shown 'item1' 1
         Move-Rest $b.X (Get-Mid $b) 700; Test-Shown 'item2' 1
         foreach ($i in 1..12) { [D]::Move($a.X, (Get-Mid $a)); Start-Sleep -Milliseconds 20; [D]::Move($b.X, (Get-Mid $b)); Start-Sleep -Milliseconds 20 }
         Start-Sleep -Milliseconds 400; Test-Shown 'item1-item2 x12 fast' 1
+        # From outside straight onto a heading: does anything tell that the pointer came?
+        Park-Outside $m; $n = $Signals.Count; $h = $m.Rows[0]; Move-Rest $h.X (Get-Mid $h) 900
+        Note "signals of a heading from outside: $(Format-Signals $n)"
+        Move-Rest $b.X (Get-Mid $b) 450
         $h = $m.Rows[0]; Move-Rest $h.X (Get-Mid $h) 120; Test-None 'heading' -1
     }
+    # WinUI opens and closes a submenu on the menu delay and moves the focus each time, with no key. That must not change what the resting pointer points at.
+    rest  = {
+        $m = Open-Known; $b = $m.Items[-1]; $n = $Signals.Count
+        $null = Open-Sub $m $HEAD_GHOST; Start-Sleep -Milliseconds 500; Test-None 'pointer rests on the heading, submenu open' 2
+        Note "signals of a submenu opened by hover: $(Format-Signals $n)"; $n = $Signals.Count
+        Move-Rest $b.X (Get-Mid $b) 150; Expect ($Cur -eq $b.Row) "rest the item under the pointer is current ($Cur, wanted $($b.Row))"; $n2 = $Signals.Count
+        $null = Wait-For 'the submenu to close on its timer' 2000 { [D]::Menus($P.Id).Count -eq 1 }
+        Start-Sleep -Milliseconds 700; Test-Shown 'item 0.7 s after the submenu closed' 1
+        Note "signals of a submenu closed by its timer: $(Format-Signals $n)"
+        $late = @($Signals | Select-Object -Skip $n2 | Where-Object { $_.Changed })
+        Expect ($Cur -eq $b.Row -and $late.Count -eq 0) "rest the item stayed current ($Cur, wanted $($b.Row), changes=$($late.Count))"
+        Park-Outside $m; $n = $Signals.Count; Open-SubByKey $HEAD_GHOST; Start-Sleep -Milliseconds 300; Test-Shown 'first child by the RIGHT key' 2
+        Note "signals of a submenu opened by the RIGHT key: $(Format-Signals $n)"
+    }
+    # Leaves the menu in small steps and in one jump, to the character on the left and over the picture on the right.
     leave = {
-        $m = Open-Known; $a = $m.Rows[-1]; Move-Rest $a.X (Get-Mid $a) 500; Test-Shown 'before leave' 1
-        $n = $Signals.Count; Park-Outside $m; Start-Sleep -Milliseconds 1300; Sync-Log
-        Note "signals after leaving: $(($Signals | Select-Object -Skip $n | ForEach-Object { "$($_.At.Substring(17)) row$($_.Row) $($_.Signal) $($_.Changed)" }) -join '; ')"
-        Test-None 'after leave' 1
+        $m = Open-Known; $a = $m.Items[-1]; $y = Get-Mid $a
+        foreach ($to in @('left', ($m.W.L - 60)), @('right', ($m.W.R + 40))) { foreach ($how in 'glide', 'jump') {
+            Move-Rest $a.X $y 500; Test-Shown "before $how $($to[0])" 1
+            $n = $Signals.Count; $from = [D]::Now()
+            if ($how -eq 'glide') { Move-Glide $to[1] $y 800 } else { Move-Rest $to[1] $y 800 }
+            Note "leave $how $($to[0]) from $($from.Substring(17)) under=$([D]::Name([D]::Under($to[1], $y))) signals: $(Format-Signals $n)"
+            Test-None "after $how $($to[0])" 1
+        } }
     }
     keys  = {
         $m = Open-Known; Park-Outside $m; $n = $Signals.Count
-        foreach ($k in $UP, $UP, $DOWN, $UP) { Press-Key $k 350; Test-Shown "key $k" 1 }
-        Note "key signals: $(($Signals | Select-Object -Skip $n | ForEach-Object { "row$($_.Row) $($_.Signal) $($_.Changed)" }) -join '; ')"
+        Note-State 'opened, no key yet'
+        foreach ($k in $UP, $UP, $DOWN, $DOWN, $DOWN, $DOWN) { Press-Key $k 350; Test-Key "key $k" 1 }
+        Note "key signals: $(Format-Signals $n)"
     }
     mix   = {
-        $m = Open-Known; $a = $m.Rows[-1]; Move-Rest $a.X (Get-Mid $a) 450; Test-Shown 'mouse' 1; $row = $Cur
-        Press-Key $UP 400; Test-Shown 'mouse then key' 1; Expect ($Cur -ne $row) "mix the key moved the current row ($row -> $Cur)"
-        [D]::Move($a.X + 3, (Get-Mid $a)); Start-Sleep -Milliseconds 400; Note-State 'mix small move on the row under the pointer'
-        $b = $m.Rows[-2]; Move-Rest $b.X (Get-Mid $b) 450; Test-Shown 'mouse again' 1; Expect ($Cur -eq $b.Row) "mix the pointer row is current ($Cur)"
+        $m = Open-Known; $a = $m.Items[-1]; Move-Rest $a.X (Get-Mid $a) 450; Test-Shown 'mouse' 1; $row = $Cur
+        foreach ($i in 1..3) { Press-Key $UP 400; if ($Cur -ne $row) { break } }   # the selection may start on any row
+        Test-Key 'mouse then key' 1; Expect ($Cur -ne $row) "mix the key moved the current row ($row to $Cur)"
+        [D]::Move($a.X + 3, (Get-Mid $a)); Start-Sleep -Milliseconds 400; Test-Shown 'mix small move on the row under the pointer' 1; Expect ($Cur -eq $a.Row) "mix the moved pointer makes its row current ($Cur, wanted $($a.Row))"
+        $b = $m.Items[-2]; Move-Rest $b.X (Get-Mid $b) 450; Test-Shown 'mouse again' 1; Expect ($Cur -eq $b.Row) "mix the pointer row is current ($Cur, wanted $($b.Row))"
+        # An item selected by a key, then the pointer comes from outside onto a heading.
+        Park-Outside $m; foreach ($i in 1..12) { Press-Key $UP 150; if ($null -ne $Told) { break } }
+        Note-State 'an item by key, pointer outside'; $h = $m.Rows[0]; Move-Rest $h.X (Get-Mid $h) 250; Test-None 'pointer from outside onto a heading' -1
     }
     sub   = {
-        $m = Open-Known; $w = Open-Sub $m $HEAD_GHOST; $x = [int](($w.L + $w.R) / 2)
-        Move-Rest $x ($w.T + 160) 150; Note-State 'child right after opening'; $early = $Told
-        Start-Sleep -Milliseconds 1200; Test-Shown 'child' 2; Test-Stages 'child 1.2 s later'
-        Expect ($null -ne $early) 'child told right after opening'
-        $n = $Signals.Count
-        $w = [D]::Menus($P.Id) | Where-Object H -eq $w.H; if (-not $w) { throw 'the submenu is gone' }
-        foreach ($i in 1..4) { Move-Rest $x ($w.T + 160 + 80 * $i) 500; Test-Shown "child slow $i" 2 }
-        Save-MenuShot "$S-child"; Test-Edges 'child'
+        # The submenu window still moves right after it shows, and the menu closes it after the menu delay when the pointer jumps there and rests. So wait, then glide.
+        $m = Open-Known; $null = Open-Sub $m $HEAD_GHOST; Start-Sleep -Milliseconds 500; Test-None 'submenu open, pointer on its heading' 2
+        $w = [D]::Menus($P.Id) | Where-Object { $_.H -ne $m.W.H } | Select-Object -First 1; if (-not $w) { throw 'the submenu is gone' }
+        $x = [int](($w.L + $w.R) / 2); Move-Glide $x ($w.T + 150)
+        # The pointer may have stopped on the margin between two rows.
+        foreach ($i in 1..3) { if ($Told) { break }; Move-Rest $x ([D]::Cursor()[1] + 5) 200 }
+        Test-Shown 'child first pointed at' 2; Test-Stages 'child first pointed at'; if (-not $Told) { throw 'no child is told' }
+        $h = $Told.Row[3] - $Told.Row[1]; $n = $Signals.Count
+        # Rows of 46.5 pixels are told as 46 or 47, so the middle is taken from the last told row.
+        foreach ($i in 1..4) { if (-not $Told) { throw 'no child is told' }; $want = $Cur + 2; Move-Glide $x ([int](($Told.Row[1] + $Told.Row[3]) / 2 + 2 * $h)) 400; Test-Shown "child slow $i" 2; Expect ($Cur -eq $want) "child slow $i is the row under the pointer ($Cur, wanted $want)" }
+        Save-MenuShot "$S-child"; Test-Edges 'child'; if (-not $Told) { throw 'no child is told after the edges' }
+        $end = [int](($Told.Row[1] + $Told.Row[3]) / 2)
         for ($y = $w.T + 60; $y -lt $w.B - 60; $y += 10) { [D]::Move($x, $y); Start-Sleep -Milliseconds 2 }
-        Start-Sleep -Milliseconds 500; Sync-Log; Test-Shown 'child fast sweep' 2
+        Move-Rest $x $end 500; Test-Shown 'child fast sweep' 2
         $heads = @($Signals | Select-Object -Skip $n | Where-Object { $_.Row -eq $HEAD_GHOST })
         Note "signals of the heading while on its children: $($heads.Count) $(($heads | ForEach-Object Signal) -join ',')"
         Expect ($heads.Count -eq 0) "child events do not reach the heading ($($heads.Count))"
         $h = $m.Rows[0]; Move-Rest $h.X (Get-Mid $h) 500; Test-None 'back on the heading' 2
     }
     click = {
-        $m = Open-Known; $w = Open-Sub $m $HEAD_GHOST; Move-Rest ([int](($w.L + $w.R) / 2)) ($w.T + 320) 700; Test-Shown 'child' 2
+        $m = Open-Known; Park-Outside $m; Open-SubByKey $HEAD_GHOST; foreach ($i in 1..4) { Press-Key $DOWN 150 }
+        Start-Sleep -Milliseconds 400; Test-Shown 'child by key' 2
         $p1 = [D]::Pictures($P.Id) | Select-Object -First 1; if (-not $p1) { throw 'no picture' }
-        # The green window stands only where the picture comes, so it covers neither the menu nor the character.
+        # The green window stands only where the picture comes, so it covers neither the menu nor the character. The next picture is made after it, in front of it.
         [D]::ShowTarget($p1.L + 4, $p1.T - 200, 300, 700); Start-Sleep -Milliseconds 250
-        $cx = $p1.L + 60; $cy = $p1.T + 125; Move-Rest $cx $cy 400; Note-State 'pointer beside the menu'
-        Press-Key $DOWN 500; Test-Shown 'key with the pointer on the picture' 2
-        $pic = [D]::Pictures($P.Id) | Select-Object -First 1; if (-not $pic) { throw 'no picture under the pointer' }
+        Press-Key $DOWN 600; Test-Shown 'next child, picture over the green window' 2
+        $pic = [D]::Pictures($P.Id) | Select-Object -First 1; if (-not $pic) { throw 'no picture after the key' }
+        $cx = $pic.L + 60; $cy = $pic.T + 100; Move-Rest $cx $cy 400; Test-Shown 'pointer on the picture' 2
+        $pic = [D]::Pictures($P.Id) | Select-Object -First 1; if (-not $pic) { throw 'the picture is gone when the pointer is on it' }
         $in = $cx -ge $pic.L -and $cx -lt $pic.R -and $cy -ge $pic.T -and $cy -lt $pic.B; Expect $in "the pointer is on the picture $pic"
         $under = [D]::Under($cx, $cy); Note "under=$([D]::Name($under)) target=$([D]::Name([D]::Target)) hittest=$([D]::HitTest($pic.H, $cx, $cy)) (-1 = transparent)"
         Expect ($under -eq [D]::Target) "what lies under the pointer is the window behind the picture"
@@ -439,35 +530,47 @@ $Steps = [ordered]@{
         $first = $HEAD_CALL + 1; Note "first rows of the call list: $(($b | ForEach-Object { "$($_.Row)@$($_.Y0)..$($_.Y1)" }) -join ' '); the grey row is $first"
         $grey = @($Signals | Select-Object -Skip $n | Where-Object { $_.Row -eq $first })
         Note "signals of the grey row by the pointer: $($grey.Count) $(($grey | ForEach-Object Signal) -join ',')"
-        $e = $b | Where-Object { $_.Row -eq $first + 1 } | Select-Object -First 1; if (-not $e) { throw 'the second row was not found' }
-        Move-Rest $x (Get-Mid $e) 500; Test-Shown 'row next to the grey one' 2; Sync-Log; $h = $Told.Row[3] - $Told.Row[1]
-        Move-Rest $x ((Get-Mid $e) - $h - 4) 600; Save-MenuShot "$S-grey"; Test-None 'on the grey row' 2
-        $n = $Signals.Count; Move-Rest $x (Get-Mid $e) 300; foreach ($k in $UP, $DOWN, $DOWN, $UP) { Press-Key $k 250; Note-State "key $k next to the grey row" }
-        Note "signals by the keys: $(($Signals | Select-Object -Skip $n | ForEach-Object { "row$($_.Row) $($_.Signal) $($_.Changed)" }) -join '; ')"
+        $e = $b | Where-Object { $_.Item -ne 'None' -and $_.Y1 - $_.Y0 -ge 24 } | Select-Object -First 1; if (-not $e) { throw 'no selectable row answered' }
+        Move-Rest $x (Get-Mid $e) 500; Test-Shown 'row next to the grey one' 2; if (-not $Told) { throw 'the selectable row was not told' }
+        $gy = [int](($Told.Row[1] + $Told.Row[3]) / 2) - ($Told.Row[3] - $Told.Row[1]) * ($Cur - $first); Note "grey row y=$gy"
+        Move-Rest $x $gy 600; Save-MenuShot "$S-grey"; Test-None 'on the grey row' 2
+        $n = $Signals.Count; foreach ($k in $UP, $DOWN, $DOWN, $UP) { Press-Key $k 450; Test-Key "key $k next to the grey row" 2 }
+        Note "signals by the keys: $(Format-Signals $n)"
     }
     long  = {
-        $m = Open-Known; Park-Outside $m; Press-Key $DOWN 250; Expect ($Cur -eq $HEAD_GHOST) "long the first key is on the heading ($Cur)"
-        [D]::Key($P.Id, $RIGHT); Wait-For 'the first child by key' 3000 { Sync-Log; $Told } | Out-Null
+        $m = Open-Known; Park-Outside $m; Open-SubByKey $HEAD_GHOST
         Note-State 'first child by key, at once'; Start-Sleep -Milliseconds 900; Test-Shown 'first child by key' 2; Test-Stages 'first child by key 0.9 s later'
         foreach ($i in 1..33) { [D]::Key($P.Id, $DOWN); Start-Sleep -Milliseconds 40 }
         Sync-Log; Note-State 'down x33, at once'; Start-Sleep -Milliseconds 900; Test-Shown 'down x33' 2; Save-MenuShot "$S-long1"
         Press-Key $DOWN 900; Test-Shown 'down once more past the end' 2; Save-MenuShot "$S-long2"
         # Does the told rectangle still hold the row once the scroll is over?
-        Sync-Log; $row = $Cur; $r = $Told.Row; $x = [int](($r[0] + $r[2]) / 2); $y = [int](($r[1] + $r[3]) / 2); $u = [D]::Under($x, $y)
+        Sync-Log; if (-not $Told) { throw 'no row is told after the scroll' }; $row = $Cur; $r = $Told.Row; $x = [int](($r[0] + $r[2]) / 2); $y = [int](($r[1] + $r[3]) / 2); $u = [D]::Under($x, $y)
         if ([D]::PidOf($u) -eq $P.Id) { [D]::Move($x, $y); Start-Sleep -Milliseconds 300; Sync-Log; Note-State 'pointer on the told rectangle'; Expect ($Cur -eq $row) "long the row under the told rectangle is the told row ($Cur, told $row)" }
         else { Expect $false "long the told rectangle $($r -join ',') lies outside the menu, under it: $([D]::Name($u))" }
         # The other end: scrolling back up.
         foreach ($i in 1..30) { [D]::Key($P.Id, $UP); Start-Sleep -Milliseconds 40 }
-        Start-Sleep -Milliseconds 900; Test-Shown 'up x30' 2; Save-MenuShot "$S-long3"
-        [D]::Move([int](($Told.Row[0] + $Told.Row[2]) / 2), [int](($Told.Row[1] + $Told.Row[3]) / 2)); $row = $Cur; Start-Sleep -Milliseconds 300; Sync-Log
+        Start-Sleep -Milliseconds 900; Save-MenuShot "$S-long3"
+        # The pointer rested on the list all the while: the rows that scrolled under it must not take the place of the row chosen by key.
+        Test-Key 'up x30, pointer resting on the list' 2
+        if (-not $Told) { throw 'no row is told after scrolling up' }
+        $row = $Cur; $x = [int](($Told.Row[0] + $Told.Row[2]) / 2); $y = [int](($Told.Row[1] + $Told.Row[3]) / 2)
+        # Then the hand moves a little on the row that scrolled under the pointer. The pointer may stand on the margin between two rows, so three heights.
+        $c = [D]::Cursor(); foreach ($d in 0, 4, 8) { [D]::Move($c[0] + 3, $c[1] + $d); Start-Sleep -Milliseconds 200; Sync-Log; if ($Cur -ne $row) { break } }
+        Note-State 'small move after the keys'; $c = [D]::Cursor()
+        Expect ($Cur -ne $row -and $Told -and $c[1] -ge $Told.Row[1] -and $c[1] -lt $Told.Row[3]) "long the moved pointer makes the row under it current ($row to $Cur)"
+        [D]::Move($x, $y); Start-Sleep -Milliseconds 300; Sync-Log
         Expect ($Cur -eq $row) "long after scrolling up the row under the told rectangle is the told row ($Cur, told $row)"
         # The wheel moves rows under a still pointer.
-        [D]::Wheel($P.Id, -3); Start-Sleep -Milliseconds 900; Note-State 'after the wheel'; Save-MenuShot "$S-wheel"
+        if (-not $Told) { throw 'no row is told before the wheel' }; $old = $Told.Row -join ','; $w = [D]::Menus($P.Id) | Where-Object { $_.H -ne $m.W.H } | Select-Object -First 1
+        $a = Save-Shot "$S-wheel0" $w.L $w.T $w.R $w.B; [D]::Wheel($P.Id, -3); Start-Sleep -Milliseconds 900; $b = Save-Shot "$S-wheel1" $w.L $w.T $w.R $w.B
+        $moved = Test-Moved $a $b; $a.Dispose(); $b.Dispose(); Note-State 'after the wheel'; Save-MenuShot "$S-wheel"; Expect $moved 'long the wheel scrolled the list'
+        $new = if ($Told) { $Told.Row -join ',' } else { 'none' }; Expect ($new -ne $old) "long after the wheel the row is told again ($old -> $new)"
+        if ($Told) { $y = ($Told.Row[1] + $Told.Row[3]) / 2; if ($y -ge $w.T -and $y -lt $w.B) { Test-Shown 'after the wheel' 2 } else { Expect ([D]::Pictures($P.Id).Count -eq 0) 'long no picture for a row that scrolled out' } }
     }
 }
 $Screens = [ordered]@{
-    A = @{ X = 1300; Steps = 'open', 'hover', 'leave', 'keys', 'mix', 'sub', 'click', 'grey', 'long' }
-    B = @{ X = -1400; Steps = 'open', 'sub', 'click', 'long' }
+    A = @{ X = 1300; Steps = 'open', 'hover', 'rest', 'leave', 'keys', 'mix', 'sub', 'click', 'grey', 'long' }
+    B = @{ X = -1400; Steps = 'open', 'leave', 'sub', 'click', 'long' }
 }
 
 function Test-Parts {
@@ -476,14 +579,24 @@ function Test-Parts {
     if ($Cur -ne 5 -or $Signals.Count -ne 1) { throw 'signal line' }
     Read-Line ($d + '[x] m event="menu_pointed_signal" ticket=1 row=5 item=Some(ItemId(3)) signal=LostFocus changed=true')
     if ($null -ne $Cur) { throw 'signal line of a leave' }
+    Read-Line ($d + '[x] m event="menu_pointed_signal" ticket=1 row=7 item=None signal=GotFocus changed=false focus_state=Pointer')
+    if ($null -ne $Cur -or $Signals[2].Focus -ne 'Pointer' -or $Signals[0].Focus -ne '') { throw 'signal line of an uncounted focus' }
+    Read-Line ($d + '[x] m event="menu_pointed_signal" ticket=1 row=8 item=Some(ItemId(6)) signal=PointerMoved changed=true')
+    if ($Cur -ne 8 -or (Format-Signals 2) -ne '00.000000Z row7 GotFocus False Pointer; 00.000000Z row8 PointerMoved True') { throw "signal line of a small move: $(Format-Signals 2)" }
     Read-Line ($d + '[x] m event="menu_thumbnail_pointed" menu=1 item=3 row=Some(ScreenRect { left: -10, top: 2, right: 30, bottom: 4 }) stages=Some([ScreenRect { left: 1, top: 2, right: 3, bottom: 4 }, ScreenRect { left: 5, top: 6, right: 7, bottom: 8 }])')
     if ((Format-Told) -notlike 'item=3 row=-10,2,30,4 stages=1,2,3,4 | 5,6,7,8 at=*') { throw "pointed line: $(Format-Told)" }
     Read-Line ($d + '[x] m event="menu_thumbnail_pointed" row=None stages=None'); if ($Told) { throw 'pointed line of none' }
+    # the events of a real opening: a heading tells only PointerExited
+    $ev = { param($y, $row, $item, $sig) @{ Y = $y; Signals = @(@{ Row = $row; Item = $item; Signal = $sig }) } }
+    $got = ConvertTo-Bands @((& $ev 885 0 None PointerExited), (& $ev 957 42 None PointerExited), (& $ev 969 84 'Some(1)' PointerEntered), (& $ev 981 84 'Some(1)' PointerMoved), (& $ev 1017 84 'Some(1)' PointerExited)) 825 7
+    if ((($got | ForEach-Object { "$($_.Row):$($_.Y0)-$($_.Y1)" }) -join ' ') -ne '0:825-873 42:885-945 84:969-1005') { throw "bands: $(($got | ForEach-Object { "$($_.Row):$($_.Y0)-$($_.Y1)" }) -join ' ')" }
     # the log reader keeps a cut line for the next read
     [IO.File]::WriteAllText($Stdout, "one`ntw"); Sync-Log; [IO.File]::AppendAllText($Stdout, "o`n"); Sync-Log
     if (($Lines -join ',') -ne 'one,two') { throw "log reader: $($Lines -join ',')" }
     $a = [Win]@{ L = 5; T = 9; R = 20; B = 30 }; $b = [Win]@{ L = -7; T = 11; R = 15; B = 44 }
     if (((Get-Bounds @($a, $b)) -join ',') -ne '-7,9,20,44' -or ((Get-Bounds @($a)) -join ',') -ne '5,9,20,30') { throw 'bounds' }
+    $i = [Drawing.Bitmap]::new(100, 900); $j = [Drawing.Bitmap]::new(100, 900); $g = [Drawing.Graphics]::FromImage($j)
+    if (Test-Moved $i $j) { throw 'moved: same' }; $g.Clear([Drawing.Color]::White); if (-not (Test-Moved $i $j)) { throw 'moved: other' }; $g.Dispose(); $i.Dispose(); $j.Dispose()
     if ([D]::InputSize() -ne 40) { throw "INPUT size $([D]::InputSize())" }
     [D]::Watch($PID, "$Run\watch.log"); Start-Sleep -Milliseconds 200; [D]::EndWatch()
     if ((Get-Content "$Run\watch.log" | Select-Object -First 1) -notmatch 'WATCH front fg=') { throw 'watcher' }
@@ -493,7 +606,9 @@ function Test-Parts {
 
 # ---- the run ----
 New-Root
-foreach ($f in 'areka.exe', 'areka-shiori-host.x86.exe', 'areka-shiori-host.x64.exe') { if (-not (Test-Path "$W\target\debug\$f")) { throw "missing target\debug\$f" } }
+$null = New-Item -ItemType Directory -Force "$V\bin"
+foreach ($f in 'areka.exe', 'areka-shiori-host.x86.exe', 'areka-shiori-host.x64.exe') { if (-not (Test-Path "$V\bin\$f")) { Copy-Item "$W\target\debug\$f" "$V\bin\$f" } }
+Note "areka.exe sha256=$((Get-FileHash "$V\bin\areka.exe").Hash) built=$((Get-Item "$V\bin\areka.exe").LastWriteTimeUtc.ToString('s'))"
 if ($DryRun) {
     Test-Parts
     $n = @(Get-ChildItem "$V\root\ghost" -Directory).Count
@@ -510,7 +625,7 @@ $vars = @{
     RUST_LOG = 'info,areka::menu=debug,areka_reactor=debug'
 }
 $Clock = [Diagnostics.Stopwatch]::StartNew()
-$P = Start-Process "$W\target\debug\areka.exe" -PassThru -NoNewWindow -WorkingDirectory $Run -Environment $vars `
+$P = Start-Process "$V\bin\areka.exe" -PassThru -NoNewWindow -WorkingDirectory $Run -Environment $vars `
     -ArgumentList "`"$V\root\ghost\emo2`"", "`"$V\root\balloon\emo2-kakukaku`"" -RedirectStandardOutput $Stdout -RedirectStandardError "$Run\areka.stderr.log"
 $null = $P.Handle
 $exit = 0
@@ -524,7 +639,7 @@ try {
     foreach ($S in $Screens.Keys) {
         $names = @($Screens[$S].Steps | Where-Object { -not $Only -or "$S.$_" -in $Only.Split(',') })
         if (-not $names) { continue }
-        try { Set-OnCharacter; [D]::Drag($P.Id, $Screens[$S].X, 40); Start-Sleep -Milliseconds 500; Say "$S character at $(Get-Character)" }
+        try { Set-OnCharacter; [D]::Drag($P.Id, $Screens[$S].X, 40); Start-Sleep -Milliseconds 500; $c = Get-Character; Say "$S character at $c"; if ([Math]::Abs(($c.L + $c.R) / 2 - $Screens[$S].X) -gt 400) { throw "not near x=$($Screens[$S].X)" } }
         catch { Say "$S FAIL move the character: $($_.Exception.Message)"; $exit = 1 }
         foreach ($name in $names) {
             if ($Clock.Elapsed.TotalSeconds -gt $LIMIT_S) { Say "$S.$name SKIP time"; $exit = 1; continue }

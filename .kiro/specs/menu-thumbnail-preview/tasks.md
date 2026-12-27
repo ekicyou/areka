@@ -66,7 +66,7 @@
   - _Dispatch: standard — クレートをまたぐ統合のタスク_
   - _Requirements: 1.3, 1.4, 1.6, 6.7, 6.9_
 
-- [ ] 1.7 実機の WinUI3 のメニューで、設計の仮定を全部確かめる
+- [x] 1.7 実機の WinUI3 のメニューで、設計の仮定を全部確かめる
   - ワークツリーの `target\` の下に実機の根を作る。一覧が画面に入りきらない数のゴーストと、選べない行を 1 つ以上入れる。4.3 でも使う
   - 設計の「最初のタスク: 実機の確かめ」の表の 8 行を、1 行ずつ確かめる。拡大率 100% でない画面でも確かめる
   - 確かめた手順・記録の行・画面の写し・良い結果か悪い結果かを `research.md` の新しい節に書く
@@ -212,3 +212,5 @@
 - 2.2: `areka-emo-atlas` の `animated::read` は記録せずに `Reading { loaded, info, shrunk }` を返し、`load` が `warn_shrunk` で記録する。`Shrunk` は crate の中だけの公開。公開と `Display` は 2.3 で足す。
 - 2.3: `load_picture` は記録しない。呼ぶ側（2.7）が `Picture::shrunk` と `Err` の両方を `Report.warnings` に入れる。`Shrunk::OverLimit` の `Display` にはパスが無いので、パスは呼ぶ側が記録の欄に足す。1 コマの絵の `delay_ms` は 0 なので、「合計が 0」の警告はコマが 2 つ以上のときだけ出す。
 - 2.4: 4 つの一覧の行は `ItemBody::Choice { action, thumbnail_dirs }`。探すフォルダは `MenuPlan::thumbnail_dirs`（項目の番号 → フォルダの並び・選べる行だけ）から引く。3.1 で読み始めたら、この欄の `cfg_attr(not(test), expect(dead_code, ...))` を外す。
+- 1.7: 結果は `research.md` の 13 章。直す物は「1.8 で直す所」、走りで見る所は「1.8 の走りで見る所」に在る。1.8 の走りの前に `target\realrun\menu-thumb\bin` を消す（消さないと古い areka.exe が動く）。`FocusState` の値はまだ実機で見ていない。
+- 1.7（1.8 で `menu-check.ps1` に足す物）: (1) `A.rest` の `focus_state` の記録は、子の段の絵を待つ前に書く。(2) メニューの窓の矩形は影を含むので、窓の縁から 5 px ほど内側へ飛んで止まる確かめを 1 つ足す。(3) `A.long`・`B.long` の 4 px・8 px の動きは隣の行へ移ることがあるので、`PointerMoved` の判定は `A.mix` で行う。
