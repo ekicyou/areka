@@ -18,6 +18,7 @@ const TALK: LoopTrigger = Talk {
 fn anim(trigger: LoopTrigger, needs_bind: bool, once_first: bool) -> LoopAnimation {
     LoopAnimation {
         id: 3,
+        gate: 3,
         trigger,
         needs_bind,
         once_first,
@@ -118,6 +119,30 @@ fn origin_is_the_later_of_visible_and_dressed() {
         armed.origin(&bound, Some(&on(2500, 0)), None),
         None,
         "隠れている"
+    );
+}
+
+/// 有効になった時刻と文字の数えの控えは、番号でなく鍵で引く。
+#[test]
+fn dressed_time_and_count_are_looked_up_by_the_key() {
+    let lent = |trigger| LoopAnimation {
+        gate: 1003,
+        ..anim(trigger, true, false)
+    };
+    let by_key = |at, counted| BindsOn::from([(1003, on(at, counted)[&3])]);
+    let armed = armed_at(1000);
+    assert_eq!(
+        armed.origin(&lent(Runonce), Some(&by_key(2500, 0)), None),
+        Some(at_ms(2500))
+    );
+    assert_eq!(
+        armed.origin(&lent(Runonce), Some(&on(2500, 0)), None),
+        None,
+        "番号だけが同じ"
+    );
+    assert_eq!(
+        talk_starts(&lent(TALK), (4, 9), Some(&by_key(1160, 4))),
+        talk_starts(&anim(TALK, true, false), (4, 9), Some(&on(1160, 4)))
     );
 }
 
@@ -331,6 +356,7 @@ fn forget_clears_only_the_given_animation() {
     let p = anim(PERIODIC, true, true);
     let other = LoopAnimation {
         id: 4,
+        gate: 4,
         ..anim(Runonce, false, false)
     };
     let mut armed = armed_at(1000);

@@ -605,7 +605,7 @@ impl ScopeStates {
         }
     }
 
-    /// bind から外れた ID の保持コマをシェル slot から取り除く。
+    /// bind から外れた鍵 `removed` の指す ID の保持コマをシェル slot から取り除く。
     ///
     /// `-1` 終端を持たないアニメは末尾到達後も最終コマを保持する。その ID が bind 集合から外れたときの
     /// 後始末だけをここで行う。対象は [`Slot::Shell`] のみ（バルーン面 slot は不変）。
@@ -617,10 +617,20 @@ impl ScopeStates {
         if removed.is_empty() {
             return;
         }
+        let surface = self.surface_of(scope, Slot::Shell);
+        let lenders = self.static_binds.lenders();
         let Some(pattern) = self.pattern_states.get_mut(&(scope.clone(), Slot::Shell)) else {
             return;
         };
-        for &id in removed {
+        for &gate in removed {
+            // 合成シェルで面が隠れていると鍵の指す番号が決まらない。残ったコマは次に面を出すときに消える。
+            let animation = match surface {
+                Some(sid) => lenders.animation_of(sid, gate),
+                None => (!lenders.is_composite()).then_some(gate),
+            };
+            let Some(id) = animation else {
+                continue;
+            };
             if !pattern.holds(None, id) {
                 continue;
             }

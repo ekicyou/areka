@@ -100,7 +100,17 @@ impl ActorRig {
         surfaces: &str,
         groups: &areka_parsers::package::BindGroupDefaults,
     ) -> Self {
-        let world = areka_emo_compose::EmoWorld::build(&areka_parsers::shell::parse(surfaces));
+        Self::from_composite_shell(surfaces, groups, Default::default())
+    }
+
+    /// [`ActorRig::from_shell`] に借り口の表 `lenders` を載せたもの。
+    pub(super) fn from_composite_shell(
+        surfaces: &str,
+        groups: &areka_parsers::package::BindGroupDefaults,
+        lenders: Arc<areka_emo_compose::Lenders>,
+    ) -> Self {
+        let mut world = areka_emo_compose::EmoWorld::build(&areka_parsers::shell::parse(surfaces));
+        world.set_lenders(lenders.clone(), Default::default());
         let config = crate::looper::tests::cfg(
             crate::AnimationTable::from_shell_world(&world),
             crate::looper::tests::always_fire(),
@@ -111,7 +121,7 @@ impl ActorRig {
             BindSet::default(),
         );
         rig.resolver = SurfaceResolver::from_keys(world.alias_snapshot());
-        rig.states = ScopeStates::new(crate::DefaultBinds::from_groups(groups));
+        rig.states = ScopeStates::new(crate::DefaultBinds::with_lenders(groups, lenders));
         rig
     }
 

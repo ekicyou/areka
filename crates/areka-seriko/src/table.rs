@@ -135,8 +135,10 @@ pub struct LoopFrame {
 /// 1 本の採録済みループアニメ（interval トリガ＋非空コマ列）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoopAnimation {
-    /// animation ID（bind ゲート・合成整列のキー）。
+    /// animation ID（コマ・時計・合成整列のキー）。
     pub id: u32,
+    /// 着せ替えの鍵（着せ替えの集合と比べるのはこちら。借りていないサーフェスでは `id` と同じ）。
+    pub gate: u32,
     /// 駆動トリガ（[`LoopTrigger`] の 7 種のどれか）。
     pub trigger: LoopTrigger,
     /// 着せ替えが有効な間だけ動くか（`BindRandom` は引き金が自分で持つので偽）。
@@ -470,6 +472,7 @@ impl AnimationTable {
 
                 table.entry(surface_id).or_default().push(LoopAnimation {
                     id: anim.id,
+                    gate: world.lenders().gate(surface_id, anim.id),
                     trigger,
                     needs_bind,
                     once_first,
@@ -525,6 +528,7 @@ impl AnimationTable {
                 sheet.id,
                 LoopAnimation {
                     id: 0,
+                    gate: 0,
                     trigger: LoopTrigger::Always {
                         lap: LapLength::Fixed(period),
                         laps: sheet.laps,

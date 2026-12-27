@@ -40,7 +40,7 @@ pub struct LenderFacts {
 const NEVER_WORN: u32 = u32::MAX;
 
 /// 借り口の表。空なら合成シェルでない。
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Lenders {
     home: Option<String>,
     facts: Vec<LenderFacts>,

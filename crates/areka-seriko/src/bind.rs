@@ -20,7 +20,9 @@ pub fn build_static_bindset(default_on: &[u32]) -> areka_emo_compose::BindSet {
 }
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use areka_emo_compose::Lenders;
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
 use areka_parsers::shell::CollisionName;
 use dola::cue::ActorKey;
@@ -38,15 +40,16 @@ pub struct DefaultBinds {
     fallback: areka_emo_compose::BindSet,
     /// スコープの番号ごとの `bindgroupN.hover,名前`（組の番号 → 当たり判定の名前）。
     hover: BTreeMap<u32, BTreeMap<u32, CollisionName>>,
+    /// 着せ替えの鍵とアニメーションの番号の対応。
+    lenders: Arc<Lenders>,
 }
 
 impl DefaultBinds {
     /// どのスコープにも同じ組。
     pub fn uniform(binds: areka_emo_compose::BindSet) -> Self {
         Self {
-            by_scope: BTreeMap::new(),
             fallback: binds,
-            hover: BTreeMap::new(),
+            ..Self::default()
         }
     }
 
@@ -54,14 +57,18 @@ impl DefaultBinds {
     pub fn single(scope: u32, binds: areka_emo_compose::BindSet) -> Self {
         Self {
             by_scope: BTreeMap::from([(scope, binds)]),
-            fallback: areka_emo_compose::BindSet::default(),
-            hover: BTreeMap::new(),
+            ..Self::default()
         }
     }
 
     /// シェルの着せ替えの読みから、スコープ 0 に `sakura.*`・1 に `kero.*`・2 以上に `char*.*` の
     /// `default,1` を当てる。書かれていないスコープは空の組。
     pub fn from_groups(groups: &BindGroupDefaults) -> Self {
+        Self::with_lenders(groups, Arc::default())
+    }
+
+    /// [`DefaultBinds::from_groups`] に、着せ替えの鍵を読む借り口の表 `lenders` を付ける。
+    pub fn with_lenders(groups: &BindGroupDefaults, lenders: Arc<Lenders>) -> Self {
         Self {
             by_scope: groups
                 .iter()
@@ -73,7 +80,13 @@ impl DefaultBinds {
                 .filter(|(_, binds)| !binds.hover.is_empty())
                 .map(|(n, binds)| (*n, binds.hover.clone()))
                 .collect(),
+            lenders,
         }
+    }
+
+    /// 着せ替えの鍵とアニメーションの番号の対応（合成シェルでなければ空の表）。
+    pub fn lenders(&self) -> &Arc<Lenders> {
+        &self.lenders
     }
 
     /// hover の鍵を（スコープの番号, 組の番号, 当たり判定の名前）で順に返す。

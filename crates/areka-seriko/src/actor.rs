@@ -767,6 +767,9 @@ mod hover_scene_tests;
 #[path = "actor_inbox_capacity_tests.rs"]
 mod inbox_capacity_tests;
 #[cfg(test)]
+#[path = "actor_lent_dress_tests.rs"]
+mod lent_dress_tests;
+#[cfg(test)]
 #[path = "actor_origin_tests.rs"]
 mod origin_tests;
 #[cfg(test)]
