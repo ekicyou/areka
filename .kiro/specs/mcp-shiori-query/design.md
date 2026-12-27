@@ -229,7 +229,7 @@ doc/ssp-mcp/query-shiori-probe/
 - `doc/ssp-mcp/areka-tools.md` — 冒頭と ⑴ の本数と並び、⑹ の手順の表（`dispatch` の振り分け・`help_snapshot_tests.rs`・`doc/impact-tiers.md` の行）、新しい節 `query_shiori`。節には、ゴーストが `\![parallel]` で始まる台本を返したときは、今のトークを中断せずに再生すると書く。
 - `doc/impact-tiers.md` — 道具の段の表に `query_shiori`（台本による・すべて）、「出どころの呼び名」の表に `mcp:query_shiori` を足す。道具の表は `tools_impact_doc_tests.rs` が登録と比べるので、ツールの登録と同じ変更で足す。呼び名は送り手の名前から作られるので、コードは足さない。
 - `doc/compat-architecture.md` — 8 章に `X-MCP-PassThru-*` の項、SHIORI/2.x の表（`GET Sentence`・`GET String` の行）に見出しを足す。
-- `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent` のまま。応答側の「読み飛ばす」という説明は、`query_shiori` への応答では名前だけ DEBUG に残ることに合わせて直す。
+- `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent`、`owner` は空のままにし、「運ぶ仕組みは在る。SSTP の受信は `sstp-receive` が作る」と書く。`roadmap-draft.md` には触らない。応答側の「読み飛ばす」という説明は、`query_shiori` への応答では名前だけ DEBUG に残ることに合わせて直す。
 
 ## Requirements Traceability
 
@@ -740,3 +740,4 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 3. 組を断る 4 つの文と、`argument passthru must be object`・`argument passthru must be object of string` の文面は、この設計のとおりにする。
 4. 実機の検体は pasta・YAYA・里々・華和梨の 4 つにする。要件 7.4 の合否は pasta で決め、ほかの 3 つが返せないときは結果を記録する。
 5. `shiori-capability-notify` とは、後に実装する方が見出しの表を合わせる。この spec が先なら、同 spec の `design.md` へ書き足すことを、この spec の実装のタスクに入れる。
+6. 台帳の `X-SSTP-PassThru-*` の 2 行の `owner` は空のままにする（2026-12-27）。2 行を対応済みにするのは `sstp-receive` なので、担当は同 spec が実装のときに登記する。

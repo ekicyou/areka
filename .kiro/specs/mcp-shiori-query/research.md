@@ -316,3 +316,9 @@ R4 なら、`EventId` の 2 つの `match` は今の `Sstp` の腕に `|` でつ
 
 - 置き場のつなぎ忘れはコンパイルで分からない。`areka-ghost` のつなぎのテストで見つける。
 - Windows で確かめていない事は、設計の「測る値と仮の答え」に書いた。
+
+## 台帳の担当の決め（2026-12-27）
+
+- 決め: `X-SSTP-PassThru-*` の 2 行の `owner` は空のままにする。
+- 理由: 2 行は本 spec の後も `absent` のままで、対応済みにするのは `sstp-receive` である。本 spec を `owner` にすると、完了した spec が未対応の行の担当に残る。
+- 採らなかった案: 今 `sstp-receive` を `owner` にする。要件も無い spec の件数を `roadmap-draft.md` に登記することになり、同じファイルを直す `balloon-break-position` とも重なる。

@@ -10,8 +10,7 @@
 - [ ] 1.1 pasta の検体が起動し、知らない名前の見出しを読めることを確かめる
   - 設計の台本を `doc/ssp-mcp/query-shiori-probe/` に置き、emo2 の写しに足して今の areka で起こす
   - 読む側は、areka が今も送っていて pasta が個別に読まない見出しで確かめる。測り方と外れたときの直し方は、設計の「測る値と仮の答え」の 1 と 2 に従う
-  - 実装の始めの登記として、網羅台帳の `X-SSTP-PassThru-*` の 2 行の `owner` と、`roadmap-draft.md` の `owner_count` を書き、台帳の検査を通す
-  - 完了の形: `research.md` に、起動の可否・ログの誤りの有無・見出しが綴りのまま読めたかが書いてあり、台本がリポジトリに在る。`doc/` の名前を見張るテスト（`log-capture-kit` の `doc_tree_guard_test`）と台帳の検査が通る
+  - 完了の形: `research.md` に、起動の可否・ログの誤りの有無・見出しが綴りのまま読めたかが書いてあり、台本がリポジトリに在る。`doc/` の名前を見張るテスト（`log-capture-kit` の `doc_tree_guard_test`）が通る
   - _Dispatch: standard — 実機の記録を読んで判定する_
   - _Requirements: 7.4_
 - [ ] 1.2 YAYA・里々・華和梨の検体の辞書を書き、起動と読む側を確かめる
@@ -144,8 +143,8 @@
   - _Requirements: 6.3, 6.4_
 - [ ] 6.2 (P) 互換の文書と網羅台帳を直す
   - `X-MCP-PassThru-*` が areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書く。SHIORI/2.x の要求と応答の表に行を足す
-  - 台帳の `X-SSTP-PassThru-*` の要求側と応答側の 2 行に「運ぶ仕組みは在る・SSTP の受信は無い」と書き、状態は変えない。「読み飛ばす」の説明も今の動きに直す
-  - 完了の形: 台帳の検査と `ukadoc-survey` の整合のテストが通り、2 行の状態が `absent` のままである
+  - 台帳の `X-SSTP-PassThru-*` の要求側と応答側の 2 行に「運ぶ仕組みは在る。SSTP の受信は無く、`sstp-receive` が作る」と書く。状態と `owner`（空）は変えず、`roadmap-draft.md` にも触らない。「読み飛ばす」の説明も今の動きに直す
+  - 完了の形: 台帳の検査と `ukadoc-survey` の整合のテストが通り、2 行の状態が `absent`、`owner` が空のままである
   - _Boundary: Documents（compat-architecture.md・台帳）_
   - _Depends: 5.4_
   - _Dispatch: standard — 台帳の生成物の作り直しと、根拠の書き分けがある_
