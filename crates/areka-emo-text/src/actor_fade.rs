@@ -13,7 +13,7 @@ use crate::state::ActorTextState;
 use crate::viewbox::{GlyphPose, LineGlyphFade, PosedGlyph};
 use crate::writing::WritingMode;
 
-/// 途中の字を、配置の行ごとの薄れているだけの字（行の中の字の番号と不透明度）と動いている字（姿つき）へ直す。
+/// 途中の字を、配置の行ごとの薄れているだけの字（行の中の字の番号と不透明度）と動いている字（姿つき）へ直す。表示しない空白（空文字の字）は入れない。
 pub(super) fn line_fades(
     state: &ActorTextState,
     resolved: &ResolvedBalloonText,
@@ -33,6 +33,10 @@ pub(super) fn line_fades(
         let Some(positioned) = lines.get(line) else {
             break;
         };
+        let glyph = fading.ordinal - start;
+        if positioned.glyphs[glyph].text.is_empty() {
+            continue;
+        }
         if out.last().is_none_or(|last| last.line != line) {
             out.push(LineGlyphFade {
                 line,
@@ -43,7 +47,6 @@ pub(super) fn line_fades(
         let Some(row) = out.last_mut() else {
             break;
         };
-        let glyph = fading.ordinal - start;
         match fading.motion {
             None => row.glyphs.push((glyph, fading.opacity)),
             Some(motion) => row.moving.push(PosedGlyph {

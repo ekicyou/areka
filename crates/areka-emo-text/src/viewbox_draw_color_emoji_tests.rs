@@ -7,9 +7,14 @@ use crate::bindings::IDWriteFactory2;
 use crate::bindings::{
     D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
 };
-use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, HighlightPaint, ResidentContent};
+use crate::canvas::{
+    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
+};
+use crate::choice::test_support::span;
+use crate::choice::{ResolvedChoiceStyle, annotate_lines, decorate_canvas, line_bands};
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont};
-use crate::layout::WrapPlan;
+use crate::layout::{PositionedGlyph, WrapPlan};
+use crate::look::{StyleId, StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextLayerConfig;
 use crate::writing::WritingMode;
@@ -348,4 +353,135 @@ fn hovered_choice_keeps_emoji_own_colors() {
         );
     }
     rig.keep(exec);
+}
+
+/// 下線つきの行と選択肢の帯つきの行は、表示しない空白（空文字の字）が末尾・途中・単独の行に在っても、
+/// 空白の無い行と画素が同じ。字だけの行と絵文字を含む行・下線が既定の見た目か字の装飾か・3 方式。
+#[test]
+fn undisplayed_spaces_leave_underlines_and_bands_pixel_identical() {
+    let mut rig = rig_with_emoji_font();
+    let model = model(black());
+    let plain = ResolvedFont::resolve(&model);
+    let mut underlined = plain.clone();
+    underlined.looks.default.underline = true;
+    let factory = rig
+        .core()
+        .dwrite_factory()
+        .expect("GraphicsCore::dwrite_factory 失敗")
+        .clone();
+    let hover = ResolvedChoiceStyle::SquareFill {
+        fill: (105, 25, 25),
+        text: (255, 255, 255),
+    };
+
+    let mut shoot = |mode: WritingMode,
+                     text: &str,
+                     font: &ResolvedFont,
+                     (look, blank_look): (Option<&TextLook>, &TextLook),
+                     band: bool,
+                     blanks: &[usize]| {
+        let default = &font.looks.default;
+        let mut styles = StyleTable::default();
+        let style = look.map_or(StyleId::DEFAULT, |look| styles.intern(look, default));
+        let blank_style = styles.intern(blank_look, default);
+        let region = TextRegion::resolve(&model, IMAGE, mode);
+        let metrics = DWriteMetrics::new(
+            factory.as_interface::<IDWriteFactory2>(),
+            font,
+            mode,
+            &TextLayerConfig::default(),
+        )
+        .expect("DWriteMetrics::new 失敗");
+        let items = glyph_items(text);
+        let (mut lines, _, window) = layout_frame(
+            &items,
+            items.len(),
+            &region,
+            mode,
+            FONT_PX as f32,
+            &metrics,
+            WrapPlan::CharByChar,
+        );
+        assert_eq!(lines.len(), 1, "「{text}」は 1 行");
+        lines[0].glyphs.iter_mut().for_each(|g| g.style = style);
+        // 行の矩形で切り取られると、伸びた帯が画素に出ない。
+        match mode {
+            WritingMode::HorizontalTb => lines[0].rect.right += 12.0,
+            _ => lines[0].rect.bottom += 12.0,
+        }
+        let blank = |inline_pos: f32| PositionedGlyph {
+            text: "".into(),
+            inline_pos,
+            advance: 0.0,
+            style: blank_style,
+        };
+        // 2 行目は字の無い行。`blanks` が在れば空文字の字だけの行にする。
+        let mut second = lines[0].clone();
+        second.glyphs.clear();
+        for &at in blanks.iter().rev() {
+            let glyphs = &mut lines[0].glyphs;
+            let pos = match glyphs.get(at) {
+                Some(next) => next.inline_pos,
+                None => glyphs.last().map_or(0.0, |g| g.inline_pos + g.advance),
+            };
+            glyphs.insert(at, blank(pos));
+            second.glyphs = vec![blank(glyphs[0].inline_pos)];
+        }
+        lines.push(second);
+
+        let mut canvas = ContentCanvas::from_layout(&lines, &region, mode);
+        if band {
+            let glyphs = lines.iter().map(|line| line.glyphs.len()).sum();
+            canvas = decorate_canvas(
+                canvas,
+                &annotate_lines(&lines, &[span(0, 0..glyphs)]),
+                Some(0),
+                hover,
+                font.color,
+                &region,
+                mode,
+                &line_bands(&lines, mode, &metrics),
+            );
+        }
+        let mut surface = rig.attach(IMAGE, 1.0);
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+        exec.render_styled(
+            &canvas,
+            &window,
+            font,
+            mode,
+            &ScaleContract::new(1.0),
+            &mut surface,
+            rig.tree_world(),
+            &styles,
+        )
+        .expect("render_styled 失敗");
+        let px = rig.read(&surface);
+        rig.keep(exec);
+        px
+    };
+
+    let line_look = &underlined.looks.default;
+    let red_line = TextLook {
+        color: (255, 0, 0),
+        ..line_look.clone()
+    };
+    for mode in MODES {
+        for text in ["あいう", "あ😀い"] {
+            let bare = shoot(mode, text, &plain, (None, &red_line), false, &[]);
+            for (font, look) in [(&underlined, None), (&plain, Some(line_look))] {
+                for band in [false, true] {
+                    let tag = format!("{mode:?}「{text}」装飾 {} 帯 {band}", look.is_some());
+                    let mut shot =
+                        |blanks: &[usize]| shoot(mode, text, font, (look, &red_line), band, blanks);
+                    let want = shot(&[]);
+                    assert!(want != bare, "{tag}: 下線が出る");
+                    let filled = count_in_x_band(&want, IMAGE.0, 0, IMAGE.0, |px| px == FILL_BGRA);
+                    assert_eq!(filled > 0, band, "{tag}: 帯の画素 {filled}");
+                    assert!(shot(&[3]) == want, "{tag}: 末尾の空文字の字");
+                    assert!(shot(&[1, 2, 3]) == want, "{tag}: 途中と末尾の空文字の字");
+                }
+            }
+        }
+    }
 }
