@@ -29,14 +29,34 @@ pub(crate) enum Loaded {
 }
 
 /// 動く絵を 1 枚へ縮めた理由。
+/// `Display` は記録に出す文。
 #[derive(Debug)]
-pub(crate) enum Shrunk {
+pub enum Shrunk {
     /// 上限を超えたので、全コマを読まなかった。
     OverLimit(Exceeded),
     /// 全コマを読めなかったか、読めたコマが見出しと合わなかった。
     Unreadable(DecodeError),
     /// 縮めるための 1 枚目も読めず、今までの 1 枚読みへ移った。
     FirstFrameUnreadable(DecodeError),
+}
+
+impl std::fmt::Display for Shrunk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Shrunk::OverLimit(exceeded) => write!(
+                f,
+                "動く絵が上限（{}）を超えたので 1 枚だけ読みます",
+                exceeded_name(*exceeded)
+            ),
+            Shrunk::Unreadable(reason) => {
+                write!(f, "動く絵として読めなかったので 1 枚だけ読みます: {reason}")
+            }
+            Shrunk::FirstFrameUnreadable(reason) => write!(
+                f,
+                "動く絵の 1 枚目を読めなかったので、静止画の読み方で 1 枚だけ読みます: {reason}"
+            ),
+        }
+    }
 }
 
 /// 絵 1 つを読んだ結果と、記録に要る値。

@@ -101,7 +101,7 @@
   - _Dispatch: standard — 結果と文面を変えずに中を分ける_
   - _Requirements: 4.7, 7.3_
 
-- [ ] 2.3 絵 1 枚を、上限と透け方の決まりどおりに読む公開の関数を作る
+- [x] 2.3 絵 1 枚を、上限と透け方の決まりどおりに読む公開の関数を作る
   - 設計の「PictureLoader」のとおり、中身で形式を見分け、コマ・待ち時間・繰り返し回数・縮めた理由を返す。動く GIF は 1 枚目だけになる
   - 左上の色を抜くときは、透明度を掛けない値で 4 つの値を比べ、全部のコマから抜いてから掛ける。掛ける式は今の関数を crate の中で共用する
   - 完了の姿: 設計の試験の一覧の `load_picture` の項目が全部緑になる。中身が JPEG・APNG・WebP の `thumbnail.png` と、動く GIF の試験も緑になる
@@ -210,3 +210,4 @@
 - 1.6: 固定の絵は `thumbnail.rs` の `show_fixed` だけに在る（3.1 で置き換える）。いまは、すべての項目の行で絵が出る。同じ行が別の矩形で知らされたときは `menu_thumbnail_pointed` に残るだけで、窓は動かない。
 - 2.1: サムネイルの探しは `thumbnail_files(&[PathBuf])`（渡した順にフォルダを見る）と `ghost_thumbnail_dirs(&Path)`。名前の順はバイトの順。`Identity::has_thumbnail` は外した。`.kiro/specs/completed` などの古い設計（`ghost-material-metadata`・`property-catalog-lists`）には外した値の記述が残る。
 - 2.2: `areka-emo-atlas` の `animated::read` は記録せずに `Reading { loaded, info, shrunk }` を返し、`load` が `warn_shrunk` で記録する。`Shrunk` は crate の中だけの公開。公開と `Display` は 2.3 で足す。
+- 2.3: `load_picture` は記録しない。呼ぶ側（2.7）が `Picture::shrunk` と `Err` の両方を `Report.warnings` に入れる。`Shrunk::OverLimit` の `Display` にはパスが無いので、パスは呼ぶ側が記録の欄に足す。1 コマの絵の `delay_ms` は 0 なので、「合計が 0」の警告はコマが 2 つ以上のときだけ出す。

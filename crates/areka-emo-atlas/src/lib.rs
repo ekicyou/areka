@@ -17,6 +17,7 @@
 //! - α トリミング（外へ出す型は無い）
 //! - packing 座標算出 — [`PackConfig`]
 //! - 頁バッファへの焼付 — 入口は [`bake`]
+//! - 絵 1 枚だけの読み（アトラスに焼かない・サムネイル用）— 入口は [`load_picture`]
 //! - 成果物契約型（正本）— [`AtlasTable`] ほか
 //! - 診断可能なエラー型 — [`BakeError`]・[`DecodeError`]
 
@@ -38,6 +39,7 @@ mod limits;
 mod manifest;
 mod normalize;
 mod pack;
+mod picture;
 mod table;
 mod trim;
 
@@ -340,6 +342,9 @@ pub use normalize::{AlphaParams, UseSelfAlpha};
 pub use normalize::{NormalizedImage, Normalizer};
 
 pub use pack::PackConfig;
+
+pub use animated::Shrunk;
+pub use picture::{Picture, PictureFrame, load_picture};
 
 pub use error::BakeError;
 
