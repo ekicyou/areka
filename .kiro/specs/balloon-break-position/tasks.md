@@ -76,7 +76,7 @@
   - _Dispatch: standard — 決まった種で台本を並べ、刻みと解除を進める組み立て_
   - _Requirements: 1.2, 2.1, 2.2, 5.3_
 
-- [ ] 4. kanade: Reference2 と記録に中断位置を入れる
+- [x] 4. kanade: Reference2 と記録に中断位置を入れる
   - 中断の完了が持つ位置を、`OnBalloonBreak` の Reference2 に 10 進で入れ、送った記録にも載せる
   - 位置が無いか、台本の控えが無いときは Reference2 を空にし、設計の警告を 1 行残す。Reference はいつも 3 個にする。控えの有無は、台本が空文字列かどうかで判断しない
   - `events.rs` は設計のとおりに直す
