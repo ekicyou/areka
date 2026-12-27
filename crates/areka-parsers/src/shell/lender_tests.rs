@@ -111,6 +111,20 @@ fn shared_table_reads_every_form_of_target() {
     assert!(text.issues.is_empty(), "{:?}", text.issues);
 }
 
+/// 積まない行（断った行・まとめ書き）が前に在っても、添字は積んだ別名を指す。
+#[test]
+fn lent_alias_index_skips_rows_that_are_not_stored() {
+    let text = table(
+        "surface.alias",
+        "通常,[0]\n10,[citypop:0]\nま/*,[marika:*]\n照れ,[citypop:1]",
+    );
+    let [lent_alias] = &text.lent.aliases[..] else {
+        panic!("{:?}", text.lent.aliases);
+    };
+    assert_eq!(text.shell.aliases[lent_alias.alias].key.as_str(), "照れ");
+    assert_eq!(lent_alias.alias, 1);
+}
+
 #[test]
 fn lender_name_splits_into_ghost_and_shell() {
     let both = name("emo2/master");

@@ -56,7 +56,7 @@ const SHELL_DESCRIPT_FILE: &str = "descript.txt";
 /// 走査は `parse_kv_with_line` の `BTreeMap` 反復順（キー昇順）で決定的。名前は書いた行の順に
 /// 並べ直し、重複 (カテゴリ, パーツ) は下流 seriko が後勝ち＝後の行で引く。
 /// shell descript が不在・読取不能なら空を返す（致命でない・不在のほかは `warn!`）。
-pub(super) fn read_bindgroup_defaults(
+pub fn read_bindgroup_defaults(
     shell_dir: &Path,
     default_encoding: DefaultEncoding,
 ) -> BindGroupDefaults {
