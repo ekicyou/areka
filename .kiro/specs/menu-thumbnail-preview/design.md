@@ -154,6 +154,8 @@ C52 の行に在る物:
 - `crates/areka/src/menu/plan.rs` — `MenuPlan` に、項目の番号からサムネイルを探すフォルダの並びを引く表を足す。
 - `crates/areka/src/menu/reactor_show.rs` — `OpenMenu` に通し番号を足し、`OutcomeSource` と `FakeFoundation` に指している行を返す口を足す。
 - `crates/areka/src/menu/ghost_frame.rs`・`call_ghost_frame.rs`・`shell_frame.rs`・`balloon_frame.rs` — 行の `body` を `Choice` にし、探すフォルダを渡す。`skin_frame` は `Identity` と一緒にフォルダのパスを受ける。同じ名前の `_tests.rs` も直す。
+- `ItemBody` の枝を全部並べている試験 — `menu/{info_frame,mod_wiring,roots_frame,seat_pair}_tests.rs` と `session_tests/shell_balloon_switch_session_tests.rs`。最後の 1 つは `Choice` の動作も受けるようにする。
+- `FakeFoundation` の欄を全部書いている試験 — `reactor/icon_actions_tests.rs`・`settings/{flow,settings}_tests.rs` ほか。足す欄を書く。
 - `crates/areka-reactor/src/api.rs` — `ScreenRect`・`PointedRow` を足す。
 - `crates/areka-reactor/src/reactor_thread/mod.rs`・`menu.rs`・`menu_row.rs` — 行のイベントの登録と、知らせの送り口。
 - `crates/areka-ghost/src/catalog.rs` — 探す関数を足し、`has_thumbnail` をその結果で決める。
@@ -378,7 +380,7 @@ World の資源 `ThumbnailDesk` が、今の行の鍵と `PointedRow`、世代�
 1. 警告を、控えに無い物だけ `warn!` で残す。行が替わった後に届いた警告も残す。
 2. 世代が今と違えば、絵を捨てて終わる。
 3. `Film::new` が `None` でコマが 2 枚以上なら、待ち時間の合計が 0 という警告を残し、1 枚目だけにする。
-4. `Monitor` を引いて `place` を呼び、`Some` なら窓を作る。画面か自分の段が見つからないときは `warn!` を残す。置ける幅が無いときは要件どおりの動作なので、`debug!` に留める。
+4. `Monitor` を引いて `place` を呼び、`Some` なら窓を作る。画面か自分の段が見つからないときは、1 と同じ控えを通して `warn!` を残す。置ける幅が無いときは要件どおりの動作なので、`debug!` に留める。
 
 ### areka-reactor
 
@@ -399,6 +401,7 @@ impl PointedState { fn arrive(&mut self, row: u32) -> bool; fn leave(&mut self, 
 ```
 
 - `append_entries` は、項目と見出しの行の全部に通し番号を振り、`PointerEntered`・`GotFocus`・`PointerExited`・`LostFocus` を登録する。取り消しの物は、今の `Shown._revokers` に入れる。登録に失敗したら `warn!` を残し、メニューはそのまま出す。
+- `PointedState` は、メニューを組み立てるたびに新しく作り、`Shown` と一緒に捨てる。行の通し番号はメニューごとに 0 から始まるので、前のメニューの値を残すと最初の知らせが消えるためである。
 - `PointedState` が変わったときだけ知らせる。見出しを指したときは `None` を知らせる。選べない項目は WinUI3 がこれらのイベントを出さないので、前の行の「離れた」で `None` になる。
 - 行の矩形は、`TransformToVisual(null)` で得た左上と `ActualSize` に `XamlRoot.RasterizationScale` を掛け、土台の窓の `ClientToScreen` を足して作る。段の矩形は `thread_popups` の戻りを使う。どちらも、知らせるときに 1 回だけ読む。読めなければ `warn!` を残して `None` を知らせる。
 - `pump` は `PartOpened` と同じ道で受け口の `pointed` を上書きする。メニューが閉じて受け口が無くなった後の知らせは捨てられる。
@@ -418,7 +421,7 @@ pub fn load_picture(decoder: &impl ElementDecoder, path: &Path, limits: Animatio
 ```
 
 - `animated::load` を、読んで縮めた理由を値で返す部分と、その理由を今の文面で記録する部分に分ける。`load_picture` は前の部分だけを使う。上限の判定（`judge`）・コマの検査・縮める 3 段は 1 か所のままになる。`Exceeded` は公開にする。
-- 上限は `AnimationLimits::current()` を呼び手が渡す。合計の画素は、この絵 1 枚だけで数える。
+- 上限は `AnimationLimits::current()` を呼び手が渡す。合計の画素は、この絵 1 枚だけで数える。`judge` に渡す `PackConfig` は、シェルの絵と同じ `PackConfig::default()` にする。頁の一辺の上限も、シェルの絵と同じになる。
 - 透け方は `AlphaRule` で表す。`key_top_left` が偽なら、透明度を持つ絵はそのまま、持たない絵は不透明にする（今の `Full` と同じ）。真なら、透明度を残し、1 枚目の左上の 4 つの値と同じ画素を全部のコマで透明にする。
 - `key_top_left` が真のときは、色に透明度を掛けない読み（`decode_unmultiplied` など）で比べ、抜いてから掛ける。掛けた後の値で比べると、半透明の別の色が同じ値になり、誤って抜けることがある。掛ける式は `image_arm.rs` の今の関数を crate の中で共用する。
 - 動く GIF は `probe_animation` が動く絵と答えないので、今の 1 枚読みで 1 枚目だけになる。
@@ -500,9 +503,10 @@ pub fn from_pbgra(wic: &WicCore, width: u32, height: u32, stride: u32, pixels: &
 | 窓を作る・壊す・大きさの違う窓に替えると、メニューが閉じるか。前面の窓と入力先が変わるか | 窓を壊すと閉じるなら、`WindowHidden` で隠して使い回す形に変え、`ThumbnailWindow` だけを直す。作る・見せるだけで閉じるなら、この設計は成り立たないので、`research.md` の案の比べに戻って開発者に聞く |
 | `ShowWindow` の前に素通しの指定を当てた窓で、絵が見え、クリックが後ろへ届くか | 絵が見えないなら、`AlwaysClickThrough` の当てる所を、隠して作った後・見せる前に移す |
 | `PointerEntered`・`PointerExited`・`GotFocus`・`LostFocus` の順。カーソルを外へ出した後に、カーソルによる `GotFocus` が遅れて来るか | 遅れて来るなら、`FocusState` が `Keyboard` の `GotFocus` だけを数える。変えるのは登録の所だけで、`PointedState` は変えない |
-| 行が `PointerEntered` を処理済みにして、登録した関数が呼ばれないことが無いか | 呼ばれないなら、処理済みでも呼ばれる `AddHandler` で登録する |
-| 選べない行・見出し・子の段を開いたときのイベント | 選べない行がイベントを出すなら、選べない項目も見出しと同じに `None` を知らせる |
+| 行が 4 つのイベントのどれかを処理済みにして、登録した関数が呼ばれないことが無いか | 呼ばれないなら、処理済みでも呼ばれる `AddHandler` で登録する |
+| 選べない行・見出し・子の段を開いたときのイベント。子の行の `GotFocus`・`LostFocus` が、親の見出しの関数にも届くか | 選べない行がイベントを出すなら、選べない項目も見出しと同じに `None` を知らせる。親にも届くなら、イベントの `OriginalSource` が自分の行のときだけ数える |
 | 行の座標が、子の段の行と、拡大率 100% でない画面でも正しいか | ずれるなら、行の座標を段の窓ごとの原点から計算する。変えるのは `pointed.rs` の矩形の計算だけ |
+| 画面に入りきらない長い一覧で、キーボードの選択が画面の外の行へ動いたとき、行の矩形を読んだ後に一覧がスクロールするか | スクロールするなら、スクロールが終わったときに同じ行をもう一度知らせる。`follow` は、次の行と同じく窓の位置を直す。まだ絵を読んでいる途中なら、届いたときに新しい矩形を使う |
 | 段が開いた直後の `thread_popups` の矩形が、その後も変わらないか | 変わるなら、段の `Opened` と大きさの変化のときに、同じ行をもう一度知らせる。`follow` は、行が同じで矩形だけ違うときに窓の位置を直す |
 
 ## Open Questions / Risks
