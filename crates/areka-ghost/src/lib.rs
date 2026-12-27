@@ -10,6 +10,7 @@
 //! - [`runtime`] — boot 手順・`GhostRuntime`・終了統括（`shutdown`／`into_parts`）・起動失敗の器
 //!   （`GhostBootError`）。
 //! - [`catalog`] — ベースウェアの根の目録（ゴースト・シェル・バルーンの列挙と素性・同梱バルーン）。
+//! - [`catalog_lender`] — 合成シェルが借りる相手（ほかのシェル）のフォルダを探す。
 //! - [`catalog_roots`] — 根の並び（上ほど先に探す）と、フォルダ名・根の比べ方。
 //! - [`catalog_shells`] — シェルを探す 3 段と、根の最上位の `shell/` のシェル。
 //! - [`config`] — 運行設定の値源解決（`KanadeConfig` 値源・shell descript 読解）。
@@ -36,6 +37,7 @@
 //! `GhostHandles`／`GhostShutdownError`／`SystemVarSource`／`SystemVarWiring` を re-export する。
 
 pub mod catalog;
+pub mod catalog_lender;
 pub mod catalog_roots;
 pub mod catalog_shells;
 pub mod config;

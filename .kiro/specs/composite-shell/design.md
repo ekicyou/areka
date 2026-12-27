@@ -155,7 +155,7 @@ graph TB
 | `areka-parsers/src/shell/{parse,mod}.rs`（88・131） | `ShellText.lent`・公開の並び | 1 |
 | `areka-parsers/src/shell/{boxes,undrawn}.rs`（127・69） | 上書きのブレスの中の箱を捨てずに運ぶ | 2 |
 | `areka-parsers/src/package/{resolve_bind,mod}.rs`（328・46） | `read_bindgroup_defaults` を公開する | 1 |
-| `areka-ghost/src/{catalog_shells,lib}.rs`（213・−） | `alias_shells` を `pub(crate)` に。公開の並び | 1 |
+| `areka-ghost/src/{catalog_shells,lib}.rs`（213・−） | `find_shell` の「エイリアス → ゴーストの中」を `pub(crate)` の `find_own_shell` に分け、`find_lender` と共有する。公開の並び | 1 |
 | `areka-ghost/src/catalog_roots.rs`（605） | `pub(crate)` の `root_key` を `pub` にする | 1 |
 | `areka-emo-compose/src/world.rs`（581） | `build_with` が空の `Lenders` を置く。`asset_space` を組ごとの値で返す口 | 1 |
 | `areka-emo-compose/src/surface_keys.rs`（52） | `Shared` の表と `LentKeys` を持つ | 1 |
