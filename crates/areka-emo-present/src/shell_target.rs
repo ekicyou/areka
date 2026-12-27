@@ -246,6 +246,13 @@ impl ShellTarget {
         &self.bake_errors
     }
 
+    /// 焼く段で落ちた絵のうち、シェル自身の絵の一覧（借りた相手の絵を除く）。
+    pub fn own_bake_errors(&self) -> impl Iterator<Item = &BakeError> {
+        let sets = self.bake_error_sets.iter();
+        let errors = sets.zip(&self.bake_errors);
+        errors.filter_map(|(set, error)| (*set == SetId(0)).then_some(error))
+    }
+
     /// 箱の定義の表とサーフェス番号ごとの置き場所の表（箱の無いシェルでは空）。
     pub fn boxes(&self) -> &BoxLayout {
         &self.boxes
@@ -560,7 +567,7 @@ fn load_shell_target_with(
         }
         let error_sets = target.bake_error_sets.iter().copied();
         let bake_errors: Vec<_> = error_sets.zip(&target.bake_errors).collect();
-        for (_, error) in bake_errors.iter().filter(|(set, _)| *set == SetId(0)) {
+        for error in target.own_bake_errors() {
             tracing::error!(error = %error, "shell: shell bake で脱落した element");
         }
         let nest = target.nest_report.issues.iter();

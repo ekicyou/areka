@@ -670,6 +670,7 @@ impl DefaultSurfaces {
 | 相手の絵が読めない | その絵だけ描かない | `warn!` `shell_lender_picture_unreadable` | 名前・ファイル |
 | 番号か写す行の数が上限に届いた | そのサーフェスを無いものに | `error!` `shell_lender_too_large` | 名前・番号・届いた上限 |
 | 最初に出すサーフェスが無い | 何も出さずに続ける | `error!` `composite_scope_without_surface` | スコープ・候補 |
+| 最初に出すサーフェスの候補が大きすぎる | 次の候補を使う | `error!` `composite_first_surface_oversized` | サーフェスの番号・幅・高さ |
 | 着せ替えの名前がどこにも無い | 操作を捨てる | `error!`（今の行のまま） | 今と同じ |
 | 名前が今の借り口にだけ無い | 覚える | `debug!` `bind_not_in_shown_surface` | スコープ・カテゴリ・パーツ |
 

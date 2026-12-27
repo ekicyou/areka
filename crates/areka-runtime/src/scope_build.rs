@@ -155,8 +155,12 @@ fn build_scope_inner(request: &ScopeBuildRequest) -> Result<ScopeBuilt, ScopeBui
     )
     .remove(&ActorKey::from(scope.to_string()))
     .unwrap_or_default();
-    let candidates =
-        first_surfaces_recorded(scope, (&emo_world, &atlas), &request.default_surfaces);
+    let candidates = first_surfaces_recorded(
+        scope,
+        &emo_world,
+        &request.default_surfaces,
+        &mut Default::default(),
+    );
     let shell = ScopeAssets {
         scope,
         emo_world,

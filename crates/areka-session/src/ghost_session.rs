@@ -769,6 +769,10 @@ mod boot_log_ghost_tests;
 #[path = "shell_balloon_switch_session_lap_tests.rs"]
 pub(crate) mod shell_balloon_switch_session_lap_tests;
 
+#[cfg(test)]
+#[path = "shell_balloon_switch_composite_tests.rs"]
+mod shell_balloon_switch_composite_tests;
+
 #[cfg(any(test, feature = "test-support"))]
 #[path = "shell_balloon_switch_session_lap_test_support.rs"]
 pub mod shell_balloon_switch_session_lap_test_support;

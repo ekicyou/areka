@@ -34,25 +34,45 @@ const DRESSED: &str = "surface0\n{\nelement0,overlay,p20.png,0,0\n}\n\
 
 /// 根の `ghost/g/shell/` に、合成シェル `own`・相手 `a`（sakura の着せ替え）・`b`（kero の着せ替え）・
 /// 0 番の絵が壊れた `torn` を置く。
-struct Fixture {
+pub(crate) struct Fixture {
     root: TempPath,
-    defaults: DefaultSurfaces,
+    pub(crate) defaults: DefaultSurfaces,
 }
 
-fn alias(side: &str, row: &str) -> String {
+pub(crate) fn alias(side: &str, row: &str) -> String {
     format!("{side}.surface.alias\n{{\n{row}\n}}\n")
 }
 
-fn surface(id: u32, picture: &str) -> String {
+pub(crate) fn surface(id: u32, picture: &str) -> String {
     format!("surface{id}\n{{\nelement0,overlay,{picture}.png,0,0\n}}\n")
 }
 
-fn fixture(own: &str) -> Fixture {
+/// `shell/<folder>/` を書く。絵は 20・30・50 の四角と、読めない `broken.png`。
+pub(crate) fn write_shell(ghost: &Path, folder: &str, surfaces: &str, descript: &str) {
+    let dir = ghost.join("shell").join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let surfaces = format!("charset,UTF-8\n{surfaces}");
+    std::fs::write(dir.join("surfaces.txt"), surfaces).unwrap();
+    let descript = format!("charset,UTF-8\nseriko.use_self_alpha,1\n{descript}");
+    std::fs::write(dir.join("descript.txt"), descript).unwrap();
+    for side in [20, 30, 50] {
+        image::RgbaImage::from_pixel(side, side, image::Rgba([200, 30, 30, 255]))
+            .save(dir.join(format!("p{side}.png")))
+            .unwrap();
+    }
+    std::fs::write(dir.join("broken.png"), b"not a png").unwrap();
+}
+
+pub(crate) fn fixture(own: &str) -> Fixture {
     let root = TempPath::under_target("assets-composite");
     let ghost = root.path().join("ghost").join("g");
     let master = ghost.join("ghost").join("master");
     std::fs::create_dir_all(&master).unwrap();
-    std::fs::write(master.join("descript.txt"), "charset,UTF-8\n").unwrap();
+    std::fs::write(
+        master.join("descript.txt"),
+        "charset,UTF-8\nkero.name,kero\n",
+    )
+    .unwrap();
     let binds = |side: &str, category: &str| {
         format!(
             "{side}.bindgroup10.name,{category},赤\n{side}.bindgroup10.default,1\n{side}.bindgroup11.name,{category},青\n"
@@ -64,19 +84,8 @@ fn fixture(own: &str) -> Fixture {
         ("b", DRESSED.to_owned(), binds("kero", "帽子")),
         ("torn", surface(0, "broken"), String::new()),
     ] {
-        let dir = ghost.join("shell").join(folder);
-        std::fs::create_dir_all(&dir).unwrap();
-        let surfaces = format!("charset,UTF-8\n{surfaces}");
-        std::fs::write(dir.join("surfaces.txt"), surfaces).unwrap();
-        let descript = format!("charset,UTF-8\nseriko.use_self_alpha,1\n{descript}");
-        std::fs::write(dir.join("descript.txt"), descript).unwrap();
-        for side in [20, 30, 50] {
-            image::RgbaImage::from_pixel(side, side, image::Rgba([200, 30, 30, 255]))
-                .save(dir.join(format!("p{side}.png")))
-                .unwrap();
-        }
+        write_shell(&ghost, folder, &surfaces, &descript);
     }
-    std::fs::write(ghost.join("shell/torn/broken.png"), b"not a png").unwrap();
     Fixture {
         root,
         defaults: DefaultSurfaces::builtin(),
@@ -84,12 +93,16 @@ fn fixture(own: &str) -> Fixture {
 }
 
 impl Fixture {
-    fn ghost(&self) -> std::path::PathBuf {
+    pub(crate) fn ghost(&self) -> std::path::PathBuf {
         self.root.path().join("ghost").join("g")
     }
 
+    pub(crate) fn roots(&self) -> BasewareRoots {
+        BasewareRoots::single(self.root.path().to_path_buf())
+    }
+
     fn locator(&self) -> RootsShellLocator {
-        let roots = BasewareRoots::single(self.root.path().to_path_buf());
+        let roots = self.roots();
         RootsShellLocator::new(move || roots)
     }
 
@@ -110,7 +123,7 @@ impl Fixture {
         (assets.expect("起動の資産を組める"), events)
     }
 
-    fn measure(&self, scopes: &[usize]) -> (Vec<ScopeInput>, Vec<CapturedEvent>) {
+    pub(crate) fn measure(&self, scopes: &[usize]) -> (Vec<ScopeInput>, Vec<CapturedEvent>) {
         let (ghost_dir, locator) = (self.ghost(), self.locator());
         let source = ShellSource {
             dir: &ghost_dir.join("shell").join("own"),
@@ -150,7 +163,7 @@ impl Fixture {
 }
 
 /// 最初に出すサーフェスの無い記録の（水準, スコープ, 候補）。
-fn no_surface(events: &[CapturedEvent]) -> Vec<(tracing::Level, String, String)> {
+pub(crate) fn no_surface(events: &[CapturedEvent]) -> Vec<(tracing::Level, String, String)> {
     events
         .iter()
         .filter(|e| e.field_str("event") == Some(NO_SURFACE))
@@ -161,7 +174,7 @@ fn no_surface(events: &[CapturedEvent]) -> Vec<(tracing::Level, String, String)>
         .collect()
 }
 
-fn missing(scope: &str, candidates: &str) -> (tracing::Level, String, String) {
+pub(crate) fn missing(scope: &str, candidates: &str) -> (tracing::Level, String, String) {
     (tracing::Level::ERROR, scope.into(), candidates.into())
 }
 
@@ -371,4 +384,30 @@ fn a_shell_that_borrows_nothing_keeps_its_candidates_and_records_nothing() {
     assert_eq!(added.initial_surface_id, 12);
     assert_eq!(no_surface(&events), []);
     assert_eq!(no_surface(&added_events), []);
+}
+
+/// 大きすぎて飛ばした候補の記録は、同じ候補を持つスコープが何人いても表示の読みに 1 行だけ残り、測りには残らない。
+#[test]
+fn an_oversized_candidate_is_recorded_once_by_the_display_and_never_by_the_measure() {
+    let own = surface(0, "p30")
+        + "surface12\n{\nelement0,overlay,p20.png,40000,0\n}\n"
+        + &alias("kero", "10,[a:5]")
+        + &alias("char2", "10,[a:0]");
+    let mut fixture = fixture(&own);
+    let kv = areka_parsers::kv::parse_kv(
+        "kero.seriko.defaultsurface,12\nchar2.seriko.defaultsurface,12\n",
+    );
+    fixture.defaults = read_default_surfaces(&kv);
+    let errors = |events: &[CapturedEvent]| {
+        let errors = events.iter().filter(|e| e.level == tracing::Level::ERROR);
+        errors
+            .map(|e| e.field("surface_id").unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let (assets, events) = fixture.boot(&[0, 1, 2]);
+    assert_eq!(errors(&events), ["12"], "{events:?}");
+    let widths: Vec<u32> = assets.shells.iter().map(first_width).collect();
+    assert_eq!(widths, [30, 50, 20]);
+    let (_, events) = fixture.measure(&[0, 1, 2]);
+    assert_eq!(errors(&events), [""; 0], "{events:?}");
 }

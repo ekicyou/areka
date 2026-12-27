@@ -176,13 +176,20 @@ fn native_extent(size: SizePx) -> NativeExtent {
 }
 
 /// 組んだシェルの面の表から、起動と同じ面（既定の面の候補のうちシェルに在る最初の面）の元の大きさを測る。
+/// 合成シェルで、最初に出せる面の無いスコープは `Err`（代わりの大きさは使わない）。
 pub fn measure_char_native(
     scope: usize,
     shell: (&EmoWorld, &AtlasTable),
     default_surfaces: &DefaultSurfaces,
 ) -> Result<NativeExtent, String> {
+    let mut composer = Composer::new();
+    if shell.0.lenders().is_composite() {
+        return own_composite_size(&mut composer, shell, default_surfaces, scope)
+            .map(native_extent)
+            .ok_or_else(|| "合成シェルに、最初に出せるサーフェスが無い".to_owned());
+    }
     let surface_id = initial_surface_of(shell, default_surfaces, scope);
-    compose_size(&mut Composer::new(), shell.0, shell.1, surface_id).map(native_extent)
+    compose_size(&mut composer, shell.0, shell.1, surface_id).map(native_extent)
 }
 
 /// 組んだバルーンの面の表から、起動と同じ面 0 の元の大きさを測る。
@@ -271,19 +278,18 @@ pub fn measure_scope_in_tables(
 }
 
 /// スコープに最初に出す面の候補の並び（前から試す・測りと表示と戻り先が同じ並びを使う）。
-/// 合成シェルでは絵を組めて大きさのある候補だけ、合成シェルでなければ [`DefaultSurfaces::candidates`] と等しい。
+/// 合成シェルでは大きさがあり上限を越えない候補だけ、合成シェルでなければ [`DefaultSurfaces::candidates`] と等しい。
 pub fn first_surfaces(
     scope: usize,
-    (world, atlas): (&EmoWorld, &AtlasTable),
+    world: &EmoWorld,
     default_surfaces: &DefaultSurfaces,
 ) -> Vec<u32> {
     let mut candidates = default_surfaces.candidates_in(scope, world.surface_keys());
     if world.lenders().is_composite() {
-        let mut composer = Composer::new();
+        // 組んで確かめると、組めない候補の `error!` がスコープごと・測りごとに出るので、外形だけで決める。
         candidates.retain(|&id| {
-            // 描く絵の無い面の合成は `error!` を残すので、外形で先に除く。
             let extent = world.extent(id);
-            extent.w > 0 && extent.h > 0 && compose_size(&mut composer, world, atlas, id).is_ok()
+            extent.w > 0 && extent.h > 0 && !extent.exceeds_limit()
         });
     }
     candidates
@@ -298,7 +304,7 @@ fn initial_surface_of(
 ) -> u32 {
     let world = shell.0;
     let exists = |id| world.surface(id).is_some();
-    let id = first_existing(&first_surfaces(scope, shell, default_surfaces), exists)
+    let id = first_existing(&first_surfaces(scope, world, default_surfaces), exists)
         .unwrap_or(builtin_default_surface(scope));
     // どの候補も無いときは記録せず、合成の失敗の扱いへ委ねる。
     if exists(id) {
@@ -332,6 +338,29 @@ fn warn_if_default_missing(
 /// 合成シェルのどのスコープも測れないときの大きさ。
 const EMPTY_COMPOSITE_SIZE: SizePx = SizePx { w: 200, h: 200 };
 
+/// 合成シェルの `scope` に最初に出す面の大きさ。出せる面が無ければ `None`。
+fn own_composite_size(
+    composer: &mut Composer,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+) -> Option<SizePx> {
+    let (id, size) = first_composite_size(composer, shell, default_surfaces, scope)?;
+    warn_if_default_missing(shell.0, default_surfaces, scope, id);
+    Some(size)
+}
+
+fn first_composite_size(
+    composer: &mut Composer,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+) -> Option<(u32, SizePx)> {
+    let id = *first_surfaces(scope, shell.0, default_surfaces).first()?;
+    let size = compose_size(composer, shell.0, shell.1, id).ok()?;
+    Some((id, size))
+}
+
 /// 合成シェルの 1 スコープの窓の大きさ。相手が欠けて測れなくても窓は作る。
 ///
 /// そのスコープの候補のうち測れる最初の面 → スコープ 0 → `others` のうち測れる最も小さい番号のスコープ →
@@ -344,19 +373,13 @@ fn composite_char_size(
     scope: usize,
     others: &[usize],
 ) -> SizePx {
-    let mut measure = |scope: usize| {
-        let id = *first_surfaces(scope, shell, default_surfaces).first()?;
-        let size = compose_size(composer, shell.0, shell.1, id).ok()?;
-        Some((id, size))
-    };
-    if let Some((used, size)) = measure(scope) {
-        warn_if_default_missing(shell.0, default_surfaces, scope, used);
+    if let Some(size) = own_composite_size(composer, shell, default_surfaces, scope) {
         return size;
     }
     let others: BTreeSet<usize> = others.iter().copied().collect();
     std::iter::once(0)
         .chain(others)
-        .find_map(measure)
+        .find_map(|scope| first_composite_size(composer, shell, default_surfaces, scope))
         .map_or(EMPTY_COMPOSITE_SIZE, |(_, size)| size)
 }
 

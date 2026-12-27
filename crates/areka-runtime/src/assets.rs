@@ -315,7 +315,8 @@ pub struct ShellAssets {
     pub loop_table: AnimationTable,
     /// シェル面の作者基準 DPI（呼び手の値の素通し）。
     pub author_dpi: u16,
-    /// 焼く段で落ちた絵の理由（`ShellTarget::bake_errors` の写し・記録は読み込みの権威が出し済み）。
+    /// 焼く段で落ちたシェル自身の絵の理由（`ShellTarget::own_bake_errors` の写し・記録は読み込みの権威が
+    /// 出し済み）。合成シェルが借りた相手の絵は入れない（読めなければその絵だけを描かない）。
     ///
     /// 起動（[`build_boot_assets_with_shell`]）は読まずに今日どおり読み飛ばして続ける。切替は
     /// 空でなければ差し替えの前の失敗にする。
@@ -408,7 +409,7 @@ pub fn build_shell_assets_with_limits(
     let mut target = load_shell_target_from(&source, decoder, LoadMode::Display(limits))?;
     target.set_compose_mode(compose_mode);
     let atlas = target.atlas().clone();
-    let bake_failures = target.bake_errors().iter().map(|e| e.to_string()).collect();
+    let bake_failures = target.own_bake_errors().map(|e| e.to_string()).collect();
 
     // `take_world` の 1 つ目は読み込みで組んだ面の表を受け取り、2 つ目から組み直す。EmoWorld は非 Clone・
     // 装着で move 消費ゆえ scope 数だけ要る。同じ `ShellTarget` から作るので内容は毎回同じで、resolver 用の
@@ -417,13 +418,15 @@ pub fn build_shell_assets_with_limits(
     let mut resolver_snapshot: Option<SurfaceKeys> = None;
     let mut surface_ids = BTreeSet::new();
     let mut fallback_candidates = BTreeMap::new();
+    let mut oversized = BTreeSet::new();
     for &scope in scopes {
         let emo_world = target.take_world();
         if resolver_snapshot.is_none() {
             resolver_snapshot = Some(emo_world.alias_snapshot());
             surface_ids = emo_world.surface_ids().collect();
         }
-        let candidates = first_surfaces_recorded(scope, (&emo_world, &atlas), default_surfaces);
+        let candidates =
+            first_surfaces_recorded(scope, &emo_world, default_surfaces, &mut oversized);
         shells.push(ScopeAssets {
             scope,
             emo_world,
@@ -494,12 +497,28 @@ pub fn build_shell_assets_with_limits(
 }
 
 /// スコープに最初に出す面の候補の並び（[`first_surfaces`]）。空（合成シェルで出せる面が無い）なら `error!` を 1 件残す。
+/// 大きすぎて飛ばした候補は、`oversized` にまだ無いものだけを `error!` に残して足す。
 pub(crate) fn first_surfaces_recorded(
     scope: u32,
-    shell: (&EmoWorld, &AtlasTable),
+    world: &EmoWorld,
     default_surfaces: &DefaultSurfaces,
+    oversized: &mut BTreeSet<u32>,
 ) -> Vec<u32> {
-    let surfaces = first_surfaces(scope as usize, shell, default_surfaces);
+    let surfaces = first_surfaces(scope as usize, world, default_surfaces);
+    if world.lenders().is_composite() {
+        for id in default_surfaces.candidates_in(scope as usize, world.surface_keys()) {
+            let extent = world.extent(id);
+            if extent.exceeds_limit() && oversized.insert(id) {
+                error!(
+                    event = "composite_first_surface_oversized",
+                    surface_id = id,
+                    w = extent.w,
+                    h = extent.h,
+                    "assets: 合成シェルの最初に出す候補の外形が上限を越える——この候補を飛ばす"
+                );
+            }
+        }
+    }
     if surfaces.is_empty() {
         error!(
             event = "composite_scope_without_surface",
@@ -747,4 +766,4 @@ mod compose_tests;
 
 #[cfg(test)]
 #[path = "assets_composite_tests.rs"]
-mod composite_tests;
+pub(crate) mod composite_tests;

@@ -102,6 +102,15 @@ pub struct Extent {
     pub h: u32,
 }
 
+impl Extent {
+    /// 一辺の上限 [`MAX_EXTENT`] か面積の上限 [`MAX_AREA`] を越えるか（越える外形は合成できない）。
+    pub fn exceeds_limit(self) -> bool {
+        self.w > MAX_EXTENT
+            || self.h > MAX_EXTENT
+            || u64::from(self.w) * u64::from(self.h) > MAX_AREA
+    }
+}
+
 /// 命令列の走査の作業場（8⑷）。合成器が 1 つ持ち、走査のたびに中身を空へ戻して使い回す
 /// （同じ入力の繰り返しで容量が伸びないことは `golden_tests_determinism_budget_tests.rs` が確かめる）。
 ///
@@ -617,10 +626,7 @@ pub(crate) fn build_plan(
 
     // 外形が GPU の面の最大寸か面積の上限を越える → 命令を積まず、絵も確保させずに失敗を返す（壊れた
     // シェルで巨大な確保を試みて落ちない）。
-    if extent.w > MAX_EXTENT
-        || extent.h > MAX_EXTENT
-        || u64::from(extent.w) * u64::from(extent.h) > MAX_AREA
-    {
+    if extent.exceeds_limit() {
         let first = scratch.failed_reported.insert(surface_id);
         log_failure!(
             first,

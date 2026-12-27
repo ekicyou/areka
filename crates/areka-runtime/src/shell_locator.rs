@@ -29,7 +29,7 @@ impl RootsShellLocator {
     }
 }
 
-/// 起動の測りと表示が使う口。根の並びが無ければ何も見つけない。
+/// 起動の測りと表示・シェルの差し替えが使う口。根の並びが無ければ何も見つけない。
 pub fn boot_locator(roots: Option<BasewareRoots>) -> Box<dyn ShellLocator> {
     match roots {
         Some(roots) => Box::new(RootsShellLocator::new(move || roots)),
