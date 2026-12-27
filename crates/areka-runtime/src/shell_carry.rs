@@ -435,6 +435,10 @@ fn cue(origin: TimePoint, scope: u32, command: CueCommand) -> TalkCue {
 #[path = "shell_carry_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "shell_carry_reload_tests.rs"]
+mod reload_tests;
+
 // areka-runtime のテストと本体のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "shell_carry_test_support.rs"]

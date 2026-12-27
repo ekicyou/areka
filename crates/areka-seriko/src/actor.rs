@@ -755,6 +755,9 @@ mod calls_tests;
 #[path = "actor_dispatch_tests.rs"]
 mod dispatch_tests;
 #[cfg(test)]
+#[path = "actor_dress_transcript_tests.rs"]
+mod dress_transcript_tests;
+#[cfg(test)]
 #[path = "actor_event_time_tests.rs"]
 mod event_time_tests;
 #[cfg(test)]

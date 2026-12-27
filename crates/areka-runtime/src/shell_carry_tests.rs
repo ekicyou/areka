@@ -234,6 +234,11 @@ fn char2_names() -> BindResolver {
 /// シェルの descript.txt `shell` を持つゴーストを作業フォルダ（`target\` の下）に組み、本番と同じ
 /// シェルの読み（`resolve_with_shell` → `BindResolver::from_groups`）で着せ替えの名前表を作る。
 fn names_of(shell: &str) -> BindResolver {
+    BindResolver::from_groups(&groups_of(shell))
+}
+
+/// シェルの descript.txt `shell` を、本番と同じシェルの読みで着せ替えの読みにする。
+pub(super) fn groups_of(shell: &str) -> areka_parsers::package::BindGroupDefaults {
     let work = sample_ghost_kit::WorkDir::new().expect("作業フォルダを取れる");
     let master = work.path().join("ghost").join("master");
     std::fs::create_dir_all(&master).expect("ghost/master を作る");
@@ -242,13 +247,13 @@ fn names_of(shell: &str) -> BindResolver {
     let shell_dir = work.path().join("shell").join("master");
     std::fs::create_dir_all(&shell_dir).expect("shell/master を作る");
     std::fs::write(shell_dir.join("descript.txt"), shell).expect("シェルの descript.txt を書く");
-    let model = areka_parsers::package::resolve_with_shell(
+    areka_parsers::package::resolve_with_shell(
         work.path(),
         areka_parsers::charset::DefaultEncoding::Utf8,
         None,
     )
-    .expect("検体のシェルは解決できる");
-    BindResolver::from_groups(&model.bindgroups)
+    .expect("検体のシェルは解決できる")
+    .bindgroups
 }
 
 /// ⑷ スコープ 2 は自分（`char2`）の名前表で引く: 名前の在る着た服 B は着る、`char2` に名前の無い

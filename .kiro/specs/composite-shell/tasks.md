@@ -14,7 +14,7 @@
   - _Dispatch: standard — 実機の測りと、進めるかどうかの切り分け_
   - _Requirements: 16.6, 16.7_
 
-- [ ] 1.2 (P) 今の着せ替えと `\s` の答えを試験で固定する
+- [x] 1.2 (P) 今の着せ替えと `\s` の答えを試験で固定する
   - コードは変えず、合成でないシェル（同梱の検体と自作）で今の値を採り、期待値として書く
   - `\s` の答え（別名・名前・番号・無い番号・`-1`）、表示の指令の番号と着せ替えの番号の組、記録の行を固定する
   - 着せ替えは、複数を選べないカテゴリで「Y を着けて外す」「Y・Z を着けて Z を外す」、`mustselect` を外す、`,,` の反転、当たり判定に乗る着せ替え、ゴーストの読み直しでの持ち越しを含める
@@ -350,3 +350,9 @@
   - 完了: 結果が `design.md` の「Windows でしか測れない値」の表に在る
   - _Dispatch: standard — 実機の確かめと、外れたときの切り分け_
   - _Requirements: 5.4, 11.1, 16.1, 16.8_
+
+## Implementation Notes
+
+- 1.2: 写しの試験（`actor_dress_transcript_tests.rs`・`shell_carry_reload_tests.rs`）は areka-seriko の `debug!` の行まで固定する。合成でないシェルで行を足したり変えたりすると赤になる。
+- 1.2: `shell_carry_reload_tests.rs` は `frame/attach.rs` の決めの輪を写して回すので、`attach.rs` の結線は固定していない。6.6 のレビューで、合成でないシェルが今の道を通ることを `attach.rs` で直に見る。
+- 全部のタスク: 全体テストは `/kiro-complete` に残す（full suite: left to /kiro-complete）。SSP と areka は、書き出しだけの起動でも排他テストの机を取ってから起こす。
