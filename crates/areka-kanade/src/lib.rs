@@ -46,6 +46,7 @@ mod actor_translate;
 pub mod msg;
 pub mod online;
 pub mod other_ghost;
+pub mod pass_thru;
 pub mod request_origin;
 // schedule の消費者はランタイム層の actor.rs シェル（[`crate::actor::spawn_kanade`]）。
 pub(crate) mod schedule;
