@@ -19,7 +19,7 @@
   - _Dispatch: mechanical — 移す物と公開の形を設計が示している_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.8_
 
-- [ ] 1.3 建てた exe を起こす試験を、起こす exe を選べる形に分ける
+- [x] 1.3 建てた exe を起こす試験を、起こす exe を選べる形に分ける
   - 今の試験の本体を共有のファイルへ移し、`areka-mcp-bridge.exe` の側は exe を渡して読むだけにする。偽の areka の説明にある試験のファイル名も合わせる
   - 応答を 1 行読んでから次の行を書く補助を足し、「誰も居ない番号で組み込みの答えが返った後、偽の areka を起こすと、同じプロセスのツールの呼び出しに答えが返る」を試す
   - 環境変数 `RUST_LOG` を渡せる形にし、`error` のとき info の記録が標準エラーに出ないことを試す
@@ -185,3 +185,8 @@
 3. セッションが見つからないか送れなければ、同じ 3 つを開発者に知らせる。
 
 下書きの試しの結果は待たない。着地の条件にも入れない。
+
+## Implementation Notes
+
+- 1.3: 共有の試験（`fake_server.rs`）は `httparse` も使う。2.2 で `areka` の試験だけの依存に、`tokio`・`serde_json` のほか `httparse`（`Cargo.lock` に在る版）を足す。tokio の機能は `rt`・`net`・`time`・`io-util`・`sync` を自分で名指しする。
+- full suite: left to /kiro-complete
