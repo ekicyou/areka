@@ -93,7 +93,7 @@
   - _Dispatch: standard — 新しい探し方の分岐を書く_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.6, 8.1_
 
-- [ ] 2.2 動く絵の読みを、理由を値で返す部分と記録する部分に分ける
+- [x] 2.2 動く絵の読みを、理由を値で返す部分と記録する部分に分ける
   - シェルの絵の読みを、読んで 1 枚へ縮めた理由を値で返す部分と、今の文面で記録する部分に分ける。上限の判定・コマの検査・縮める段は 1 か所のままにする
   - 超えた上限を表す型を公開にする
   - 完了の姿: 動く絵の今の試験が、1 行も直さずに緑になる。縮めた理由が値で返る試験が緑になる
@@ -209,3 +209,4 @@
 - 範囲外の発見（`/kiro-complete` の棚卸で起票する）: 背骨の足場 `SpineHarness`（`crates/areka/src/runtime_tests/spine.rs`）を使うテストは、足場を全部捨てた後も GPU の装置が放されない（参照の残り: D3D 112・D2D 11、数えるための 1 件ずつを含む）。テスト 1 本ごとに Intel の描画ドライバーのスレッドが約 22 本以上とメモリ約 150 MB が残り、`cargo test -p areka` の終わりには最大 1064 本・6.5 GB になる。この spec の変更を含まない実行ファイルでも同じである。握っている物と、本番でも漏れるかは未確認。
 - 1.6: 固定の絵は `thumbnail.rs` の `show_fixed` だけに在る（3.1 で置き換える）。いまは、すべての項目の行で絵が出る。同じ行が別の矩形で知らされたときは `menu_thumbnail_pointed` に残るだけで、窓は動かない。
 - 2.1: サムネイルの探しは `thumbnail_files(&[PathBuf])`（渡した順にフォルダを見る）と `ghost_thumbnail_dirs(&Path)`。名前の順はバイトの順。`Identity::has_thumbnail` は外した。`.kiro/specs/completed` などの古い設計（`ghost-material-metadata`・`property-catalog-lists`）には外した値の記述が残る。
+- 2.2: `areka-emo-atlas` の `animated::read` は記録せずに `Reading { loaded, info, shrunk }` を返し、`load` が `warn_shrunk` で記録する。`Shrunk` は crate の中だけの公開。公開と `Display` は 2.3 で足す。
