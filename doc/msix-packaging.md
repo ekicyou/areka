@@ -174,7 +174,7 @@ Windows は、信頼する証明書で署名した MSIX だけを入れます。
 
 `tools/msix-local.ps1` で行います。この章の操作が扱えるのは手元用の MSIX だけで、ストア用の物は断ります。下のコマンドの版（`0.4.1`）は、作った版に替えます。
 
-手元用の MSIX とストアから入れた areka は、Windows からは別のアプリに見え、両方入ります。どちらもコマンド `areka` と `areka-mcp-bridge`（別名。パッケージが登録する起動用の名前）を持ちますが、効くのはどちらか一方だけです。
+手元用の MSIX とストアから入れた areka は、Windows からは別のアプリに見え、両方入ります。どちらもコマンド `areka`（別名。パッケージが登録する起動用の名前）を持ちますが、効くのはどちらか一方だけです。
 
 ### 署名
 
@@ -231,12 +231,13 @@ Select-String -Path C:\home\maz\git\areka\target\msix-trial\profile\areka\logs\a
 
 ### 中継を確かめる
 
-中継 `areka-mcp-bridge.exe` は、Claude Desktop と areka をつなぐプログラムです。ふだんは Claude Desktop が起こし、この PC の中で待ち受けている areka を番号（9801 など）で探します。winget 版の areka が動いていれば、そちらにつながることもあります。
+中継は、Claude Desktop と areka をつなぐプログラムです。MSIX 版では、`areka.exe` を `--mcp-bridge` 付きで起こすと中継になります。ふだんは Claude Desktop が起こし、この PC の中で待ち受けている areka を番号（9801 など）で探します。winget 版の areka が動いていれば、そちらにつながることもあります。
 
 次は、中継が別名で起き、標準入出力で答えるかを確かめるコマンドです。`AREKA_MCP_PORT` を `0` にするので、areka を探さず、動いていなくても確かめられます。中継は areka の情報の控えを記憶の置き場に書くことがあるので、`AREKA_PROFILE_DIR` で試し用のフォルダを指します。どちらの環境変数も中継だけに渡り、端末には残りません。全部をまとめて打ちます。
 
 ```powershell
-$start = [Diagnostics.ProcessStartInfo]::new("$env:LOCALAPPDATA\Microsoft\WindowsApps\areka-mcp-bridge.exe")
+$start = [Diagnostics.ProcessStartInfo]::new("$env:LOCALAPPDATA\Microsoft\WindowsApps\areka.exe")
+$start.Arguments = '--mcp-bridge'
 $start.UseShellExecute = $false
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
