@@ -88,7 +88,7 @@ pub use plan::{MAX_AREA, MAX_EXTENT};
 pub use plan_bounds::{ShellBounds, shell_bounds};
 pub use plan_issues::{ShapeIssue, shape_issues};
 mod surface_keys;
-pub use surface_keys::SurfaceKeys;
+pub use surface_keys::{KeyAnswer, SurfaceKeys};
 mod lent_keys;
 pub use lent_keys::{BulkRef, KeyTable, LentKeys};
 mod lenders;

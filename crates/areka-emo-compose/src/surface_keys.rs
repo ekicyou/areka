@@ -4,7 +4,18 @@ use std::collections::BTreeMap;
 
 use areka_parsers::shell::AliasOwner;
 
-use crate::lent_keys::LentKeys;
+use crate::lent_keys::{LentKeys, first_id};
+
+/// `\s` の鍵を引いた答え。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyAnswer {
+    /// 隠す（`-1`）。
+    Hide,
+    /// このサーフェスを出す（シェルに在るとは限らない）。
+    Surface(u32),
+    /// 解けない。
+    Unresolved,
+}
 
 /// 面の指定に使う名前の表。キャラクターごとの別名と、全キャラクター共通の別名と面の名前を分けて持つ。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -16,6 +27,28 @@ pub struct SurfaceKeys {
 }
 
 impl SurfaceKeys {
+    /// そのキャラクターの `\s[key]` を解く。
+    ///
+    /// 順: `-1` → 頭の無い別名 → キャラクターの別名 → 面の名前 → 在る番号 → まとめ書き → どこにも無い番号。
+    /// 別名と名前は字面で引き、番号の並びが空なら無いものとして次へ進み、並びの先頭を採る。
+    /// `character` が None なら、キャラクターの表は引かない。
+    pub fn resolve(&self, character: Option<u32>, key: &str) -> KeyAnswer {
+        let number = key.parse::<i64>().ok();
+        if number == Some(-1) {
+            return KeyAnswer::Hide;
+        }
+        let aliases = character.and_then(|n| self.characters.get(&n));
+        if let Some(id) = first_id([Some(&self.shared), aliases, Some(&self.names)], key) {
+            return KeyAnswer::Surface(id);
+        }
+        let number = number.and_then(|n| u32::try_from(n).ok());
+        number
+            .filter(|n| self.lent.known.contains(n))
+            .or_else(|| self.lent.find(character, key))
+            .or(number)
+            .map_or(KeyAnswer::Unresolved, KeyAnswer::Surface)
+    }
+
     /// そのキャラクターの別名（無ければ None）。
     pub fn character_alias(&self, character: u32, key: &str) -> Option<&[u32]> {
         self.characters.get(&character)?.get(key).map(Vec::as_slice)
