@@ -3,7 +3,7 @@
 //! balloon descript の `budoux_newline` 転記値（2層マージ後勝ち解決済み・生文字列）を
 //! `WrapMode`（`CharByChar`／`BudouxWordWrap`）へ解決する。
 //! 受理値は bool 2 値（ON＝`1`/`true`・OFF＝`0`/`false`）に閉じるが、解決結果型は将来の
-//! ワードラップ戦略名（禁則強化・欧文ハイフネーション等）を variant 追加で第一級化しうる
+//! ワードラップ戦略名（欧文ハイフネーション等）を variant 追加で第一級化しうる
 //! enum シームとする。
 //!
 //! `writing.rs` の `WritingMode::resolve` と同一姿勢: 欠落/OFF は正常系（ログなし）、
@@ -27,7 +27,7 @@ const VALUE_OFF_FALSE: &str = "false";
 
 /// `budoux_newline` 宣言の解決結果（折返しモード・将来の戦略名第一級化シーム）。
 ///
-/// 受理語彙は bool 2 値だが、型は将来のワードラップ戦略名（禁則強化・欧文
+/// 受理語彙は bool 2 値だが、型は将来のワードラップ戦略名（欧文
 /// ハイフネーション等）を variant 追加で第一級化しうる enum とする。折返し計画
 /// （`WrapPlan`）への写像は layout 層の領分。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

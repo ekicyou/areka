@@ -90,8 +90,8 @@ impl LayoutEngine {
         let heights = LineHeights::new(font_height);
         // 行内軸の二段構え: 折返し基準（soft・「超えたら
         // 折り返す」）と描画範囲の遠辺（hard・「超えてはならない」絶対上限）を**別の値**として
-        // 持つ。`min` へ畳み込まない——畳むと絶対上限の意味論も、行末禁則文字が基準を超えて
-        // ぶら下がる余地（本仕様では未実装）も表せなくなる。
+        // 持つ。`min` へ畳み込まない——畳むと絶対上限の意味論も、行末の句読点を基準の外へ
+        // ぶら下げることも表せなくなる。
         let soft = region.wrap_threshold();
         let hard = region.inline_limit();
         let start = region.start();
