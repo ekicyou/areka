@@ -25,7 +25,7 @@
   - _Boundary: 表示しない空白を読む側_
   - _Dispatch: standard — 複数の読み手に分岐を足す_
   - _Requirements: 5.5, 9.3, 11.2_
-- [ ] 1.3 行の並べ方を選ぶ処理を別のファイルへ移す
+- [x] 1.3 行の並べ方を選ぶ処理を別のファイルへ移す
   - `arrange_lines` を動きを変えずに `actor_arrange.rs` へ移し、元の場所から再公開する
   - `actor_present.rs` が 930 行前後まで減り、既存のテストが無改変で通る（`lib.rs` の一覧と数だけは直す）
   - _Boundary: actor_arrange_
@@ -170,3 +170,4 @@
 - 1.1: `viewbox_draw::glyphs::reuse::tests::bake::baked_and_placed_vertical_emoji_match_the_direct_draw` は、変更前の木でも全体のテストの中でまれに失敗する（単独では通る）。本 spec の範囲外で、完了の棚卸で扱う。
 - 1.1: clippy は変更前から警告があり、`-D warnings` では通らない。触ったファイルに新しい警告を足さないことを確かめる。
 - 1.2: `layout_styled_tests.rs` は 998 行、`choice_tests.rs` は 967 行。これらの範囲のテストを足すときは別のファイルに置く。
+- 1.3: `layout.rs`・`layout_line_ops.rs`・`segment.rs` の説明は、`arrange_lines` の置き場を `actor_present.rs` と書いたままである。これらのファイルを触るタスクで `actor_arrange.rs` に直す。
