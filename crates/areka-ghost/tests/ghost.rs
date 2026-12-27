@@ -46,3 +46,6 @@ mod script_raise_e2e_test;
 // `shiori4_host_sink_e2e_test`（本番の結線の受け側を通す、問い合わせ・post・`OnHostComplete` の e2e）。
 #[path = "ghost/shiori4_host_sink_e2e_test.rs"]
 mod shiori4_host_sink_e2e_test;
+// `sstp_query_test`（組つきの問い合わせが本番の結線で事実を持って返る e2e）。
+#[path = "ghost/sstp_query_test.rs"]
+mod sstp_query_test;
