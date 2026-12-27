@@ -468,15 +468,18 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **共通 `note`**:
 
   ```
-  壊れ方: 黙って壊れる。リクエスト側の 4 つは組み立てに現れないので相手に届かず、レスポンス側の 11 は
-  届いても読まずに捨てるので、ゴーストが返した指示は無かったことになる。
-  ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
-  名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
-  リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
-  大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
-  SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
-  crates 以下のソースに 1 件も無い）。
+  壊れ方: 黙って壊れる。ゴーストが返しても読まずに捨てるので、返した指示は無かったことになる。
+  ログ: 1 行も出ない。応答のヘッダを読む繰り返しは、Value・ErrorLevel・ErrorDescription・SecurityLevel と、
+  X-SSTP-PassThru-・X-MCP-PassThru- で始まるヘッダだけを取り、ほかの名前では何もせず次の行へ進む。
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response と read_header_fields。
+  ```
+
+  リクエスト側の `BaseID` の行には、次の文を書く。
+
+  ```
+  壊れ方: 黙って壊れる。要求の組み立てに現れないので、ゴーストに届かない。
+  ログ: 1 行も出ない。書き出す文が並ぶだけで、「書かなかった」を記録する場所が無い。
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。BaseID を送るコードは crates 以下に無い。
   ```
 
   レスポンス側の `X-SSTP-PassThru-` の行には、次の 1 文も書く。

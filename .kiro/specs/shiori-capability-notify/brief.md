@@ -86,3 +86,10 @@ main `436b5074` で確かめた。
 - 許す名前の表 `ALLOWED_EVENT_IDS` は `crates/areka-kanade/src/schedule/events_allowed.rs` へ移った。`events.rs` から同じ名前で再公開しているので、呼ぶ側は変わらない。`capability` の 2 行（URL と名前）は、新しいファイルの表の末尾に足す。
 - `events.rs` は 810 行に減った。設計の「1,000 行で、上限に達している」と、行数を減らすために `baseware_version` を別のファイルへ移す決めは、前提が変わった。移すかどうかを、実装を始めるときの /kiro-validate-design で見直す。
 - 出どころ: `completed/key-press-event/design.md`「許す名前の表」。
+
+## 申し送り（`mcp-shiori-query` より・2026-12-27）
+
+- areka は、応答の `X-MCP-PassThru-*` と `X-SSTP-PassThru-*` を読み飛ばさずに集め、要求には `X-MCP-PassThru-*` を書く（`query_shiori` のときだけ）。
+- 見出しの表に入れる 3 行と突き合わせのテストの直し方は、同 spec の設計の「運ぶ見出しの行」に書いた。
+- 要件の文が、これに合っていない。要件 2.3 は応答の `X-SSTP-PassThru-*` を「読み飛ばしている」と書き、2.4 の載せない見出しに運ぶ見出しが無い。`capability` に載せないことは変わらない。実装を始めるときの /kiro-validate-design で文を直す。
+- 出どころ: `completed/mcp-shiori-query/design.md`「ほかの spec との順」。

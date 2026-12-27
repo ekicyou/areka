@@ -178,6 +178,6 @@
 - `alloc_talk_*` は偽の `ShioriBackend` を使うので、線の読み手を通らない（約 17 分かかる）。一致する見出しが無いときに確保しないことは、`areka-shiori-client` の `pass_thru.capacity() == 0` のテストが見る。
 - `request_origin_tests::only_host_complete_carries_extra_headers` は中身は正しいが、`EventId::PassThru` も見出しを運ぶので名前が古くなった。書き換えない一覧のテストなので直していない（名前だけの直しは開発者の判断待ち）。
 - `actor_query_tests.rs` の道具: `spawn` は回り役と殻で置き場を分け合う。置き場をつながない場面は、別の `ShioriProbe::default()` を渡す形を足す。`capture()` は呼んだスレッドの記録だけを見る。
-網羅台帳の 9 行（`Age`・`BalloonOffset`・`BaseID`・`MarkerSend`・`Marker`・`Reference0`・`Reference1_7e`・応答側の `Sender`・`ValueNotify`）と群 11 の共通 `note` は、`build_request` の説明に「送らないもの 3 つ」が在ると書いたままで、今のコードと合わない。この spec の範囲外なので直していない。
-`shiori-capability-notify` の `requirements.md` 2.3・2.4 は、応答の `X-SSTP-PassThru-*` を「読み飛ばしている」と書き、運ぶ見出しを載せない一覧に挙げていない。同 spec の実装の前の `/kiro-validate-design` で合わせる。
-実機の走りで見えた範囲外の件: `cursor.blendmethod` の `mergepennot` に未対応（`choice-marker-styling` の要件が触れている）。補助のプロセスが起動時に書く正常な 1 行を、areka が WARN（`helper_stderr`）で残す。
+- 完了時にその場で解決: 網羅台帳の 9 行（`Age`・`BalloonOffset`・`BaseID`・`MarkerSend`・`Marker`・`Reference0`・`Reference1_7e`・応答側の `Sender`・`ValueNotify`）と群 11 の共通 `note` を、今のコードの動きに直した。
+- 申し送り: `shiori-capability-notify` の `requirements.md` 2.3・2.4 の文が今の動きと合わない。同 spec の `brief.md` に書いた。
+- 直さない: `cursor.blendmethod` の `mergepennot` は、`choice-marker-styling` が `none` への縮退と決めている。補助のプロセスの起動の 1 行（`helper_stderr`）は、`doc/testing.md` の実機の手順が読むので、WARN のまま残す。
