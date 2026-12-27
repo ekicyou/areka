@@ -340,12 +340,12 @@ pub(super) struct Loaded { pub size: (u32, u32), pub frames: Vec<BitmapSourceRes
 pub(super) struct Report { pub path: Option<PathBuf>, pub warnings: Vec<String>, pub loaded: Option<Loaded> }
 /// 候補から 1 つを `pick` で選ぶ。候補が無ければ `None`。
 pub(super) fn choose(files: Vec<PathBuf>, pick: impl Fn(usize) -> usize) -> Option<PathBuf>;
-pub(super) fn start(world: &World, dirs: Vec<PathBuf>, generation: u64, latest: Arc<AtomicU64>);
+pub(super) fn start(world: &World, dirs: Vec<PathBuf>, generation: u64, latest: Arc<AtomicU64>) -> bool;
 ```
 
 - `start` は `WintfTaskPool::spawn` に仕事を渡す。仕事は、世代が今のままかを見てから、`thumbnail_files` → `choose`（本番は `areka_session::boot_resolve::pick_index`）→ `load_picture` → コマごとの `BitmapSourceResource` の順に進み、`thumbnail::arrive(world, generation, report)` を呼ぶ命令を送る。
 - 仕事は、どの終わり方でも `arrive` を呼ぶ命令を必ず 1 つ送る。途中で異常終了（panic）しても送れるように、送る処理を drop で動く番人の値に持たせ、理由を警告に入れる。送らないと、机が「読んでいる途中」のままになり、次の絵を読めなくなる。
-- WIC の読み手 `WicDecoderArm` は、仕事の中で作る。wintf の `WicCore` がプロセスの終わりまで MTA を保つので、裏のスレッドで COM を初期化し直さない。`WicCore` か `WintfTaskPool` が World に無いときは `warn!` を残し、出さない。
+- WIC の読み手 `WicDecoderArm` は、仕事の中で作る。wintf の `WicCore` がプロセスの終わりまで MTA を保つので、裏のスレッドで COM を初期化し直さない。`WicCore` か `WintfTaskPool` が World に無いときは `warn!` を残し、仕事を始めずに `false` を返す。
 - 選んだファイルを読めなくても、ほかの候補を試さない。候補が無いときは、警告の無い空の `Report` を返す。
 - 拡張子が `.pnr`（大小を区別しない）かどうかだけを `load_picture` に渡す。
 
@@ -373,7 +373,7 @@ World の資源 `ThumbnailDesk` が、今の行の鍵と `PointedRow`、世代�
 **`follow`（毎刻み）**:
 
 1. 開いているメニューから、通し番号・指している行・探すフォルダを読む。`OpenMenu` が無ければ（閉じた・Win32 のメニュー）行は無しとする。
-2. `step` が `Clear` か `Load` なら、窓を消し、絵を捨て、世代を進める。`Load` なら `start_if_idle` を呼ぶ。これは `loading` が偽のときだけ、今の行のフォルダと世代で `load::start` を呼び、`loading` を真にする。
+2. `step` が `Clear` か `Load` なら、窓を消し、絵を捨て、世代を進める。`Load` なら `start_if_idle` を呼ぶ。これは `loading` が偽のときだけ、今の行のフォルダと世代で `load::start` を呼び、仕事を始められたときだけ `loading` を真にする。
 3. メニューの通し番号が替わったら、警告の控えを空にする。
 4. 出ている窓に `WindowCreationFailed` が付いていたら、`warn!` を残して窓を消し、絵を捨てる。
 5. 動く絵が出ていれば、`dola::now()` との差で `frame_at` を引き、コマが替わっていれば差し替え、次の時刻を `TickWaker::wake_at` に預ける。
