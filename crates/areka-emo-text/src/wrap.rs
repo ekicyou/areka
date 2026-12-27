@@ -155,7 +155,6 @@ impl TypesettingDecl {
 }
 
 /// 読めない値を、キーごとに「前が無いか、生の値が前と違う」ときだけ 1 件知らせる。
-#[cfg_attr(not(test), expect(dead_code, reason = "登録口への結線がまだ無い"))]
 pub(crate) fn note_typesetting_declarations(
     model: &BalloonModel,
     previous: Option<&TypesettingDecl>,

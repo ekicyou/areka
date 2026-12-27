@@ -11,6 +11,7 @@ use crate::place::PlaceKey;
 use crate::region::{TextRegion, inline_axis_name};
 #[cfg(doc)]
 use crate::state::TextLayerState;
+use crate::wrap::{TypesettingDecl, note_typesetting_declarations};
 use crate::writing::{DirectionDecl, note_direction_declarations};
 
 use super::decoration;
@@ -41,11 +42,17 @@ impl ResolveInputs {
         CursorFallback::of(self.model.cursor())
     }
 
-    /// 覚えた入力の書字方向の宣言の生の値（書字方向の記録の「前の宣言」）。
-    fn direction_decl(&self) -> DirectionDecl {
-        DirectionDecl::of(&self.model)
+    /// 覚えた入力の宣言の生の値（書字方向と行の組み方の記録の「前の宣言」）。
+    fn declarations(&self) -> Declarations {
+        (
+            DirectionDecl::of(&self.model),
+            TypesettingDecl::of(&self.model),
+        )
     }
 }
+
+/// 生の値で前と比べる宣言の組（書字方向・行の組み方）。
+type Declarations = (DirectionDecl, TypesettingDecl);
 
 /// 粗いバルーン定義（折返し基準が描画範囲の遠辺の外）を「装着ごとに 1 件」だけ知らせる。
 ///
@@ -138,7 +145,7 @@ impl TextLayerRuntime {
     /// 描画範囲の潰れの記録（`note_region_collapse`）は、「読み込み（装着）1 回につき 1 件」という意味を
     /// 持つ層であるここが書く。`origin` の警告の本体だけは `actor_decoration.rs` に置く。
     ///
-    /// 書字方向の宣言の警告と矛盾併記の記録は書かない。本口は解決済みの値を受け取る試験の口なので、
+    /// 書字方向と行の組み方の宣言の警告、書字方向の矛盾併記の記録は書かない。本口は解決済みの値を受け取る試験の口なので、
     /// 記録は解決させた側（装着・再追従が通る `remember_inputs`、箱の表の受け取り）が持つ。
     pub fn register_actor(
         &mut self,
@@ -212,7 +219,7 @@ impl TextLayerRuntime {
         model: &BalloonModel,
         background: (u8, u8, u8),
         resolved: ResolvedBalloonText,
-        previous_direction: Option<DirectionDecl>,
+        previous_declarations: Option<Declarations>,
     ) {
         let place = PlaceKey::balloon(actor);
         // 飾りの警告の前の値は、記憶を消す直の登録口より前に取り出す。
@@ -225,7 +232,7 @@ impl TextLayerRuntime {
             binding.image_size,
             background,
             previous,
-            previous_direction,
+            previous_declarations,
         );
     }
 
@@ -236,19 +243,20 @@ impl TextLayerRuntime {
             .map(ResolveInputs::cursor_fallback)
     }
 
-    /// 場所の記憶の入力から取り出した書字方向の宣言（記憶が無ければ `None`）。
-    fn direction_decl_at(&self, place: &PlaceKey) -> Option<DirectionDecl> {
+    /// 場所の記憶の入力から取り出した宣言の生の値（記憶が無ければ `None`）。
+    fn declarations_at(&self, place: &PlaceKey) -> Option<Declarations> {
         self.resolve_inputs
             .get(place)
-            .map(ResolveInputs::direction_decl)
+            .map(ResolveInputs::declarations)
     }
 
     /// 解き直しの入力を場所の記憶へ入れ直す。装着・再追従の作り直しは `register_actor` の後、
     /// 再追従の中の段は解いた値が `layout_input` に等しいと確かめた後に呼ぶ（不変条件を保つ）。
     ///
     /// 選択肢の飾りの縮退の値は `previous`（入れ直す前の記憶の値・呼び手が `register_actor` の前に
-    /// 取り出す）と比べて警告し（`warn_cursor_fallback`）、書字方向の宣言も `previous_direction` と
-    /// 生の値で比べて記録する（`note_direction_declarations`）。
+    /// 取り出す）と比べて警告し（`warn_cursor_fallback`）、書字方向と行の組み方の宣言も
+    /// `previous_declarations` と生の値で比べて記録する（`note_direction_declarations`・
+    /// `note_typesetting_declarations`）。
     #[expect(
         clippy::too_many_arguments,
         reason = "前の値 2 つは記憶を消す直の登録口より前に呼び手が取り出す"
@@ -261,14 +269,15 @@ impl TextLayerRuntime {
         image_size: (u32, u32),
         background: (u8, u8, u8),
         previous: Option<CursorFallback>,
-        previous_direction: Option<DirectionDecl>,
+        previous_declarations: Option<Declarations>,
     ) {
         decoration::warn_cursor_fallback(
             &self.balloon_label_of(actor),
             &CursorFallback::of(model.cursor()),
             previous.as_ref(),
         );
-        note_direction_declarations(model, previous_direction.as_ref());
+        note_direction_declarations(model, previous_declarations.as_ref().map(|it| &it.0));
+        note_typesetting_declarations(model, previous_declarations.as_ref().map(|it| &it.1));
         let inputs = ResolveInputs {
             model: model.clone(),
             image_size,
@@ -363,7 +372,7 @@ impl TextLayerRuntime {
         if current == binding && self.layout_input.get(&place) == Some(&resolved) {
             // 中の段: 解いた値が今と同じ——記憶だけを新しい入力へ替える（不変条件は保たれる）。
             let previous = self.cursor_fallback_at(&place);
-            let previous_direction = self.direction_decl_at(&place);
+            let previous_declarations = self.declarations_at(&place);
             self.remember_inputs(
                 actor,
                 place,
@@ -371,7 +380,7 @@ impl TextLayerRuntime {
                 binding.image_size,
                 background,
                 previous,
-                previous_direction,
+                previous_declarations,
             );
             return trace_unchanged(actor, k_new);
         }
@@ -380,14 +389,14 @@ impl TextLayerRuntime {
         // 純粋状態には触れない＝リビール進行・確定行は保存される。
         let collapsed = resolved.region.is_collapsed();
         // 前の宣言は、記憶を消す直の登録口（`finish_registration` の中）より前に取り出す。
-        let previous_direction = self.direction_decl_at(&place);
+        let previous_declarations = self.declarations_at(&place);
         self.finish_registration(
             actor,
             binding,
             model,
             background,
             resolved,
-            previous_direction,
+            previous_declarations,
         );
         // 描画資源だけを破棄する。次 present_frame の初回解決分岐が新しい k・面実寸で再生成する。
         // 新しい領域が潰れているときは捨てずに残す: World を持つ提示が同じフレームの下流で
