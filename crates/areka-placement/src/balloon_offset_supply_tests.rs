@@ -240,8 +240,9 @@ fn synth_ghost_with_author_offset(
 
 /// scope 0 の合流欄を `prepare_stages_for_shell` の出力から取り出す。
 fn merged_offset(ghost_root: &Path, balloon_dir: &Path, primary_dpi: u32) -> Option<(i32, i32)> {
-    let stages = prepare_stages_for_shell(ghost_root, balloon_dir, Some(primary_dpi), None)
-        .expect("合成ゴーストの準備は成功する");
+    let stages =
+        prepare_stages_for_shell(ghost_root, balloon_dir, Some(primary_dpi), None, &NoLocator)
+            .expect("合成ゴーストの準備は成功する");
     stages.cfg.scopes[&0].balloon_offset
 }
 
@@ -291,8 +292,9 @@ fn prepare_merges_each_supply_in_its_own_axis_and_reaches_the_placement() {
         let (ghost_root, balloon_dir) =
             synth_ghost_with_author_offset(&root, "120", "144", Some((266, -129)), (100, -40));
 
-        let stages = prepare_stages_for_shell(&ghost_root, &balloon_dir, Some(240), None)
-            .expect("合成ゴーストの準備");
+        let stages =
+            prepare_stages_for_shell(&ghost_root, &balloon_dir, Some(240), None, &NoLocator)
+                .expect("合成ゴーストの準備");
 
         assert_eq!(
             stages.cfg.scopes[&0].balloon_offset,
@@ -452,8 +454,9 @@ fn descript_field_excludes_the_windowposition_part_after_merge() {
         let root = TempDir::new();
         let (ghost_root, balloon_dir) =
             synth_ghost_with_author_offset(&root, "120", "144", Some((266, -129)), (100, -40));
-        let stages = prepare_stages_for_shell(&ghost_root, &balloon_dir, Some(240), None)
-            .expect("合成ゴーストの準備");
+        let stages =
+            prepare_stages_for_shell(&ghost_root, &balloon_dir, Some(240), None, &NoLocator)
+                .expect("合成ゴーストの準備");
         assert_eq!(stages.cfg.scopes[&0].balloon_offset, Some((643, -295)));
         assert_eq!(stages.cfg.scopes[&0].balloon_offset_descript_x, 200);
         assert_eq!(stages.cfg.scopes[&1].balloon_offset_descript_x, 0);

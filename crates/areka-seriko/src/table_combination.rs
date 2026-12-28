@@ -35,9 +35,9 @@ impl LoopAnimation {
     }
 
     /// 止まった再生が、台本の着せ替えで外れたものか。乗っている名前が外れただけなら偽（`lent` は離れた名前が
-    /// 見た目の組へ貸していた組の番号）。
+    /// 見た目の組へ貸していた組の鍵）。
     pub(crate) fn stopped_by_script(&self, gates: &SlotGates<'_>, lent: &[u32]) -> bool {
-        !lent.contains(&self.id) && (self.hover_open(gates) || !self.wears(gates.binds))
+        !lent.contains(&self.gate) && (self.hover_open(gates) || !self.wears(gates.binds))
     }
 
     /// 続けてよいか: 着せ替えの門と、ループの形の hover なら名前が一致すること。1 回の形の hover は
@@ -61,7 +61,7 @@ impl LoopAnimation {
 
     /// 着せ替えの条件を満たすか（要らなければ常に真。`BindRandom` は引き金が自分で見るので真）。
     fn wears(&self, binds: &BindSet) -> bool {
-        !self.needs_bind || binds.contains(self.id)
+        !self.needs_bind || binds.contains(self.gate)
     }
 }
 

@@ -122,9 +122,13 @@ fn first_existing_picks_the_first_present_candidate() {
 fn initial_surface_is_first_present_candidate_else_builtin() {
     // descript が kero の既定の面に 12 を書いた（候補は 12・10）。
     let ds = read_default_surfaces(&kv(&[("kero.seriko.defaultsurface", "12")]));
-    assert_eq!(ds.initial_surface(1, |_| false), builtin_default_surface(1));
-    assert_eq!(ds.initial_surface(1, |id| id == 10), 10);
-    assert_eq!(ds.initial_surface(1, |_| true), 12);
+    let keys = SurfaceKeys::default();
+    assert_eq!(
+        ds.initial_surface(1, &keys, |_| false),
+        builtin_default_surface(1)
+    );
+    assert_eq!(ds.initial_surface(1, &keys, |id| id == 10), 10);
+    assert_eq!(ds.initial_surface(1, &keys, |_| true), 12);
 }
 
 /// シェルのスコープ個別 `0` がゴーストの `true` に勝つ。

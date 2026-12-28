@@ -14,6 +14,7 @@ use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
 use crate::film::{FilmSkipReason, check};
+use crate::lenders::Lenders;
 use crate::normalized::SurfaceMaster;
 use crate::pattern::ImportFrame;
 use crate::pattern_word::{PatternWord, pattern_word};
@@ -153,20 +154,22 @@ impl ImportTable {
     }
 }
 
-/// 束縛の済んだ面の表の `import` の行を解き、[`ImportTable`] を置く（モジュール冒頭）。
-pub(crate) fn bind_imports(world: &mut World, atlas: &AtlasTable, set: SetId) {
-    bind_imports_by(world, |path| {
+/// 束縛の済んだ面の表の `import` の行を解き、[`ImportTable`] を置く（モジュール冒頭）。絵は animation の借り口の
+/// 組から引く（自前なら `set`）。
+pub(crate) fn bind_imports(world: &mut World, lenders: &Lenders, atlas: &AtlasTable, set: SetId) {
+    bind_imports_by(world, |key, path| {
+        let set = lenders.set_of(lenders.animation_lender(key.surface, key.animation), set)?;
         let parent = atlas.resolve(set, path)?;
         let reason = first_frame_reason(parent, atlas);
         Some((sheet_of(parent, atlas, reason.is_none()), reason))
     });
 }
 
-/// [`bind_imports`] の中身。欄 2 のパスから絵のコマの列（`frames[0]` が親）と 1 枚目だけの理由を引く答えを受ける
+/// [`bind_imports`] の中身。行の位置と欄 2 のパスから絵のコマの列（`frames[0]` が親）と 1 枚目だけの理由を引く答えを受ける
 /// （焼けていなければ `None`）。
 pub(crate) fn bind_imports_by(
     world: &mut World,
-    mut resolve: impl FnMut(&str) -> Option<(ImportSheet, Option<FirstFrameReason>)>,
+    mut resolve: impl FnMut(ImportKey, &str) -> Option<(ImportSheet, Option<FirstFrameReason>)>,
 ) {
     let mut masters: Vec<&SurfaceMaster> = world.query::<&SurfaceMaster>().iter(world).collect();
     masters.sort_by_key(|m| m.id);
@@ -186,7 +189,7 @@ pub(crate) fn bind_imports_by(
                 let found = if pattern.target.is_empty() {
                     Err(ImportIssueKind::EmptyName)
                 } else {
-                    resolve(&pattern.target).ok_or(ImportIssueKind::NotBaked)
+                    resolve(key, &pattern.target).ok_or(ImportIssueKind::NotBaked)
                 };
                 let (used, kind) = match found {
                     Ok((sheet, reason)) => {

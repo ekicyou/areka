@@ -354,6 +354,7 @@ fn accept_skin_with(
             balloon_dir: ctx.balloon_dir.clone(),
             compose_mode: ctx.compose_mode,
             scopes,
+            roots: ctx.roots.clone(),
         },
         SkinKind::Balloon => SwitchBuildRequest::Balloon {
             dir: target.dir.clone(),

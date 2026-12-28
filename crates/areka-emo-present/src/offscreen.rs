@@ -2,8 +2,7 @@
 
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{
-    AssetColorSpace, BindSet, ComposeError, ComposeMode, ComposedSurface, Composer, DrawPlan,
-    EmoWorld, PatternState,
+    BindSet, ComposeError, ComposeMode, ComposedSurface, Composer, DrawPlan, EmoWorld, PatternState,
 };
 use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
@@ -15,7 +14,7 @@ use crate::bindings::ID2D1Device;
 use crate::command::{PresentError, device_err};
 use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::{DrawNodes, place};
-use crate::gpu_atlas::{GpuAtlas, LeafTone};
+use crate::gpu_atlas::{GpuAtlas, LeafTones};
 
 /// 画面の外の描き手。`--offline-dump`・WARP のテスト・書き出しの共通の入口。
 pub struct OffscreenRenderer {
@@ -60,18 +59,18 @@ impl OffscreenRenderer {
             self.gpu = Some(GpuAtlas::new(&self.device, atlas)?);
         }
         let gpu = self.gpu.as_mut().expect("直前に用意した");
-        Self::render_plan(gpu, &plan, world.compose_mode(), world.asset_space())
+        Self::render_plan(gpu, &plan, world.compose_mode(), &LeafTones::of(world))
     }
 
-    /// `gpu` の装置で計画を、合成の色空間 `compose` の入れ物に、葉を素材の色空間 `asset` から直して原寸に描く。描けなければ `ComposeError::Render`（`error!` は描く口が残す）。
+    /// `gpu` の装置で計画を、合成の色空間 `compose` の入れ物に、葉を組ごとの直し方 `tones` で直して原寸に描く。描けなければ `ComposeError::Render`（`error!` は描く口が残す）。
     pub(crate) fn render_plan(
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
         compose: ComposeMode,
-        asset: AssetColorSpace,
+        tones: &LeafTones,
     ) -> Result<ComposedSurface, PresentError> {
         let extent = (plan.extent.w, plan.extent.h);
-        Self::render_plan_at(gpu, plan, compose, asset, extent, [0.0; 4])
+        Self::render_plan_at(gpu, plan, compose, tones, extent, [0.0; 4])
     }
 
     /// 計画を `size` の大きさに縮めて描く（軸ごとの係数で外形の全部を `size` に収める）。
@@ -80,7 +79,7 @@ impl OffscreenRenderer {
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
         compose: ComposeMode,
-        asset: AssetColorSpace,
+        tones: &LeafTones,
         size: (u32, u32),
         reveal: [f32; 4],
     ) -> Result<ComposedSurface, PresentError> {
@@ -98,7 +97,7 @@ impl OffscreenRenderer {
                 root_compose_mode(compose),
             ))
             .id();
-        DrawNodes::new(root).sync(&mut world, gpu, plan, LeafTone::of(asset, compose))?;
+        DrawNodes::new(root).sync(&mut world, gpu, plan, tones)?;
         let [left, top, right, bottom] = reveal;
         let view = Aabb::new(0.0 - left, 0.0 - top, w as f32 + right, h as f32 + bottom);
         let image = render_tree_offscreen_in(

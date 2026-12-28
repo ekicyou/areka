@@ -59,3 +59,10 @@
 - 1 ファイル 1,000 行（`shell_target.rs` は 941 行＝足す分は新しいファイルへ）。
 - 決定論のテストは必達。実機の根と一時フォルダはワークツリーの `target\` の下だけ。
 - 要件定義のモデル: Opus（今の読み手を複数のファイルへ広げるだけ）。規模の見込み: S〜M（5〜8 タスク）。
+
+## 申し送り（`composite-shell` より・2026-12-28）
+
+- 本番で `surfaces.txt` を開く所は 2 か所になった。合成シェル自身の分は今までの読み込みの入口（`areka-emo-present/src/shell_target.rs`）、借りる相手の分は `shell_weave_read.rs` の `read_shell`。設計の「1 か所」を直し、相手のフォルダの `surfaces***.txt` も同じ決まりで読むかを決める。
+- 読み込みの入口は `load_shell_target_from(ShellSource, …)` に変わった。字を読む口は `parse_all` で、借りる書き方（`LentText`）を一緒に返す。その中の行の指し方は、`Shell` の並びの添字である。複数のファイルを 1 つの `Shell` にするとき、添字がずれないかを見る。
+- 今の行数: `shell_target.rs` 957、`shell/decode.rs` 954。
+- 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。

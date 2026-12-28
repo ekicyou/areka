@@ -88,7 +88,15 @@ pub use plan::{MAX_AREA, MAX_EXTENT};
 pub use plan_bounds::{ShellBounds, shell_bounds};
 pub use plan_issues::{ShapeIssue, shape_issues};
 mod surface_keys;
-pub use surface_keys::SurfaceKeys;
+pub use surface_keys::{KeyAnswer, SurfaceKeys};
+mod lent_keys;
+pub use lent_keys::{BulkRef, KeyTable, LentKeys};
+mod lenders;
+/// [`LenderFacts::set`] の型。
+pub use areka_emo_atlas::SetId;
+pub use lenders::{LenderFacts, LenderKey, Lenders};
+mod surface_renumber;
+pub use surface_renumber::{Renumbered, SettledSurface, SurfaceRenumber};
 pub mod hit_mask;
 pub use hit_mask::{RegionMask, RegionMasks, region_mask};
 mod hit_import;

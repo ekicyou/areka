@@ -7,6 +7,7 @@ use areka_parsers::shell::Element;
 use bevy_ecs::hierarchy::Children;
 use wintf::com::shared::D2D1CommandList;
 
+use crate::gpu_atlas::LeafTone;
 use crate::gpu_atlas::tests::{another_warp, two_picture_atlas, warp};
 use crate::presenter::test_support::{bake_world, elem, shell_of, surface};
 
@@ -155,7 +156,12 @@ impl Bed {
 
     fn sync(&mut self, items: Vec<PlanItem>) {
         self.nodes
-            .sync(&mut self.world, &mut self.gpu, &plan(items), LeafTone::AsIs)
+            .sync(
+                &mut self.world,
+                &mut self.gpu,
+                &plan(items),
+                &LeafTone::AsIs.into(),
+            )
             .expect("写し");
     }
 
@@ -328,7 +334,7 @@ fn a_plan_that_differs_only_in_origins_keeps_every_node_untouched() {
     bed.gpu = GpuAtlas::new(&warp(), &atlas).expect("GpuAtlas");
     let sync = |bed: &mut Bed, plan| {
         bed.nodes
-            .sync(&mut bed.world, &mut bed.gpu, plan, LeafTone::AsIs)
+            .sync(&mut bed.world, &mut bed.gpu, plan, &LeafTone::AsIs.into())
             .expect("写し")
     };
     assert_eq!(sync(&mut bed, &first), 1);
@@ -549,7 +555,7 @@ fn growing_back_reuses_the_hidden_nodes() {
                 &mut bed.world,
                 &mut bed.gpu,
                 &plan(five.clone()),
-                LeafTone::AsIs,
+                &LeafTone::AsIs.into(),
             )
             .expect("写し");
         assert_eq!(rebuilt, 0);
@@ -564,7 +570,7 @@ fn growing_back_reuses_the_hidden_nodes() {
                 &mut bed.world,
                 &mut bed.gpu,
                 &plan(seven.clone()),
-                LeafTone::AsIs,
+                &LeafTone::AsIs.into(),
             )
             .expect("写し");
         assert_eq!(rebuilt, 2, "見えるように戻した項の数");

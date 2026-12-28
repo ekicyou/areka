@@ -21,10 +21,10 @@ impl NestTable {
     /// `surface` から出る辺の先を `visit(先, 辺)` へ渡す（`surface == top` なら一番上の欄を、
     /// それ以外は部品 `surface` の欄を読む）。`top` へ戻る辺は渡さない。
     ///
-    /// 渡す順は ① element定義の子 → ② 有効な着せ替え（`binds` に在る）の描くコマの先（同じ animation の
+    /// 渡す順は ① element定義の子 → ② 有効な着せ替え（鍵が `binds` に在る）の描くコマの先（同じ animation の
     /// 番号にコマが在ればコマが置き換えるので渡さない）→ ②' `always` の経過 0 の先（その animation の欄が
     /// 「載っていない」ときだけ）→ ③ その段の欄のコマのうち描画メソッドが動くものの先。②' と ③ は、
-    /// `bind` を含む組み合わせ（[`is_gated_bind`](Self::is_gated_bind)）なら `binds` に在るものだけ。
+    /// `bind` を含む組み合わせ（[`is_gated_bind`](Self::is_gated_bind)）なら鍵が `binds` に在るものだけ。
     /// 先は部品として入れる面だけ（`flatten_surface` と同じ辺）。
     /// 同じ先を何度渡してもよい（重なりの除去は呼び手が持つ）。
     pub fn edges_from(
@@ -43,14 +43,15 @@ impl NestTable {
         let is_top = surface == top;
         let parts = self.parts(surface);
         let key = (!is_top).then_some(PartKey::Surface(surface));
+        let worn = |id: u32| binds.contains(parts.map_or(id, |p| p.gate(id)));
         // 純 `bind` のコマは無効でも数える。
-        let dressed = |id: u32| !self.is_gated_bind(surface, id) || binds.contains(id);
+        let dressed = |id: u32| !self.is_gated_bind(surface, id) || worn(id);
         if let Some(p) = parts {
             for &child in &p.children {
                 emit(child, NestEdge::Element);
             }
             for &(id, target) in &p.bind_targets {
-                if binds.contains(id) && !pattern.holds(key, id) {
+                if worn(id) && !pattern.holds(key, id) {
                     emit(target, NestEdge::Bind { animation: id });
                 }
             }

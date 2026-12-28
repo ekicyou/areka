@@ -50,6 +50,7 @@ fn try_build(
         prepared.author_dpi.shell,
         prepared.author_dpi.balloon,
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &DefaultSurfaces::builtin(),
         read_ghost_compose_mode(&ghost_root),
     )?;

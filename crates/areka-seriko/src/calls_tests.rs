@@ -88,6 +88,7 @@ fn mv(wait_ms: u32, x: i64, y: i64) -> LoopFrame {
 fn anim(id: u32, trigger: LoopTrigger, frames: Vec<LoopFrame>) -> LoopAnimation {
     LoopAnimation {
         id,
+        gate: id,
         trigger,
         needs_bind: false,
         once_first: false,

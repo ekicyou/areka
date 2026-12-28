@@ -486,6 +486,7 @@ impl BootedSeat {
             balloon_dir: self.balloon_root.clone(),
             compose_mode: ComposeMode::U8,
             scopes,
+            roots: areka_ghost::BasewareRoots::new(Vec::new()),
         })
         .unwrap_or_else(|e| panic!("シェルの資産づくりは通る: {e:?}"))
     }

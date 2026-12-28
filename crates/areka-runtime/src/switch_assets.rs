@@ -21,9 +21,11 @@ use std::time::Instant;
 
 use areka_actor::ReplySender;
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
-use areka_emo_compose::EmoWorld;
+use areka_emo_compose::{EmoWorld, SurfaceRenumber};
 use areka_emo_present::PresentOutcome;
 use areka_emo_present::presenter::NativeExtent;
+use areka_ghost::BasewareRoots;
+use areka_seriko::DefaultBinds;
 use areka_sylphya::PersistKey;
 use tracing::{debug, error, info, warn};
 use wintf::ecs::world::TickWaker;
@@ -31,6 +33,7 @@ use wintf::ecs::world::TickWaker;
 use super::BootWiringError;
 use super::assets::{BalloonAssets, ShellAssets, build_balloon_assets, build_shell_assets};
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use crate::shell_locator::boot_locator;
 /// 合成の色空間（切り替えの依頼が運ぶ値・emo-compose を直に持たない層が名指す）。
 pub use areka_emo_compose::ComposeMode;
 use areka_placement::PlacementError;
@@ -49,13 +52,14 @@ pub enum SwitchBuildRequest {
     /// シェル: ゴーストの根と、`shell/` の下のフォルダ名（目録に在る名前だけを渡す＝
     /// `resolve_with_shell` は名前を検査しない）、走っているバルーンのフォルダ（配置の値の
     /// `windowposition` と作者の DPI をここで読む）、走っているゴーストの合成の色空間、
-    /// 依頼の時点の窓のスコープの列。
+    /// 依頼の時点の窓のスコープの列、合成シェルが借りる相手を探す根の並び。
     Shell {
         ghost_root: PathBuf,
         folder: String,
         balloon_dir: PathBuf,
         compose_mode: ComposeMode,
         scopes: Vec<u32>,
+        roots: BasewareRoots,
     },
     /// バルーン: バルーンのフォルダと、走っているゴーストの合成の色空間、依頼の時点の窓のスコープの列。
     Balloon {
@@ -104,6 +108,16 @@ pub enum SwapBuilt {
         assets: BalloonAssets,
         natives: SwapNatives,
     },
+}
+
+impl SwapBuilt {
+    /// 走っているシェルの既定 `running` の借り口の表から、番号の引き継ぎの表を作って箱の束に入れる。
+    pub(crate) fn carry_numbers_from(&mut self, running: &DefaultBinds) {
+        if let Self::Shell { assets, .. } = self {
+            assets.boxes.renumber =
+                SurfaceRenumber::between(running.lenders(), assets.static_binds.lenders());
+        }
+    }
 }
 
 /// 差し替える側の絵を起動と同じ面で測った、スコープごとの元の大きさ（測れなかったスコープは無い）。
@@ -216,7 +230,15 @@ pub(crate) fn build_swap(request: &SwitchBuildRequest) -> Result<SwapBuilt, Swit
             balloon_dir,
             compose_mode,
             scopes,
-        } => build_shell(ghost_root, folder, balloon_dir, *compose_mode, scopes),
+            roots,
+        } => build_shell(
+            ghost_root,
+            folder,
+            balloon_dir,
+            *compose_mode,
+            scopes,
+            roots,
+        ),
         SwitchBuildRequest::Balloon {
             dir,
             compose_mode,
@@ -251,6 +273,7 @@ fn build_shell(
     balloon_dir: &Path,
     compose_mode: ComposeMode,
     requested: &[u32],
+    roots: &BasewareRoots,
 ) -> Result<SwapBuilt, SwitchBuildError> {
     let source = load_descript_source_for_shell(ghost_root, Some(folder))?;
     let declared = declared_scopes(&source.ghost_kv, &source.shell_kv);
@@ -266,6 +289,7 @@ fn build_shell(
     let assets = build_shell_assets(
         ghost_root,
         Some(folder),
+        boot_locator(Some(roots.clone())).as_ref(),
         scopes,
         source.shell_author_dpi(),
         &default_surfaces,
@@ -352,3 +376,7 @@ fn keep_measured(
 #[cfg(test)]
 #[path = "switch_assets_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "switch_assets_composite_tests.rs"]
+mod composite_tests;

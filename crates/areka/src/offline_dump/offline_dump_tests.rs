@@ -374,6 +374,7 @@ fn each_scope_dumps_its_own_default_binds_and_dump_bind() {
     let Ok(screen) = areka_runtime::assets::build_shell_assets(
         ghost.path(),
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &[0, 1, 2, 3],
         96,
         &areka_placement::DefaultSurfaces::builtin(),

@@ -34,10 +34,10 @@ impl PresentTarget {
         size: (u32, u32),
         reveal: [f32; 4],
     ) -> Result<ComposedSurface, String> {
-        let (compose, asset) = (self.emo_world.compose_mode(), self.emo_world.asset_space());
+        let (compose, tones) = (self.emo_world.compose_mode(), &self.tones);
         let mut gpu = self.gpu.borrow_mut();
         let drawn = match gpu.as_mut() {
-            Some(gpu) => OffscreenRenderer::render_plan_at(gpu, plan, compose, asset, size, reveal),
+            Some(gpu) => OffscreenRenderer::render_plan_at(gpu, plan, compose, tones, size, reveal),
             None => hardware_device()
                 .and_then(|device| GpuAtlas::new(&device, &self.atlas))
                 .and_then(|fresh| {
@@ -45,7 +45,7 @@ impl PresentTarget {
                         gpu.insert(fresh),
                         plan,
                         compose,
-                        asset,
+                        tones,
                         size,
                         reveal,
                     )
