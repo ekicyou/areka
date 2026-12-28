@@ -155,7 +155,7 @@ crates/areka-kanade/src/
 **areka**
 
 - `crates/areka/src/main.rs` — `mod os_notification`、据え付けの 1 行、`wire_body_after_runtime` でのメニューの登記の 1 行。
-- `crates/areka/src/menu/mod.rs` — `Frame::OsNotification` と `Frame::ALL`（16 → 17）。
+- `crates/areka/src/menu/mod.rs` — `Frame::OsNotification` と `Frame::ALL`（16 → 17）。ファイルの頭の説明と `.kiro/steering/structure.md` の「枠 16 種」も 17 に直す。
 - `crates/areka/src/menu/captions.rs`・`layout.rs`・`icons.rs`・`crates/areka/menu-icons/README.md` — 既定の名前・位置・絵。
 - `crates/areka/src/menu/{layout,captions,icons,mod_registry,mod_wiring}_tests.rs` — 項目が 1 つ増えた分の期待値。
 - `crates/areka/src/tick_gate_config_producers_tests.rs` — `os_notification/mod.rs` の行を足す。`shell-tooltip` も 1 行足すので、後に着地する方が数を合わせる。
@@ -171,7 +171,7 @@ crates/areka-kanade/src/
 
 **areka-sylphya**
 
-- `crates/areka-sylphya/src/persist/mod.rs`・`keytable.rs` — 鍵を 1 つ足す。
+- `crates/areka-sylphya/src/persist/mod.rs`・`crates/areka-sylphya/src/keytable.rs` — 鍵を 1 つ足す。
 - `crates/areka-sylphya/src/persist/persist_tests.rs`・`keytable_tests.rs`。
 
 **areka-kanade**
@@ -183,7 +183,7 @@ crates/areka-kanade/src/
 
 **文書**
 
-- `doc/compat-architecture.md`・`doc/settings-map.md`・`book/src/authors.md`・`book/src/usage-menu.md`・`book/src/trouble.md`・`.kiro/steering/tech.md`（足したクレートの用途）・`THIRD-PARTY-NOTICES.md`（作り直して差が出たときだけ）。
+- `doc/compat-architecture.md`・`doc/settings-map.md`・`book/src/authors.md`・`book/src/usage-menu.md`・`book/src/trouble.md`・`.kiro/steering/tech.md`（足したクレートの用途）・`.kiro/steering/structure.md`（枠の数）・`THIRD-PARTY-NOTICES.md`（作り直して差が出たときだけ）。
 
 ## System Flows
 
@@ -267,7 +267,7 @@ flowchart TB
 | 3.10 | 待機の CPU | Watcher | 実機の確かめ |
 | 3.11 | UI を止めない | スレッドの分担 | 裏のスレッド |
 | 4.1, 4.2, 4.3, 4.5 | 新しい通知だけ | Watcher | `seen` |
-| 4.4 | 切り替えで重ねない | Watcher | `seen` を持ち越す |
+| 4.4 | 切り替えで重ねない | Watcher | 拾っている途中で拾い方が替わる道が無い |
 | 4.6 | 届いた順 | Watcher | 時刻の順 |
 | 4.7 | areka 自身の通知 | Watcher・WindowsPort | `own_family` |
 | 4.8 | 拾えない場合の説明 | 文書 | `authors.md`・`usage-menu.md` |
@@ -367,9 +367,11 @@ impl<P: Port> Watcher<P> {
 
 - 許可の確かめを 30 秒ごとにするのは、直前の読み取りが長引いても 60 秒を超えないようにするためである。
 - 起動のときは、選択によらず許可を 1 回だけ確かめて記録する。許可の状態を見るだけで、通知は読まない。
-- 許可を確かめられないときは `Access::Unknown(番号)` として扱い、警告を 1 回記録する。
+- 許可を確かめられないときは `Access::Unknown(番号)` として扱い、警告を 1 回記録する。`Choose(true)` のときも同じで、問い合わせも設定の画面も出さず、30 秒後に見直す。
+- 拾い始めるのは `method` が `None` のときだけとする。同意の答えを待つ間に定期の確かめが「許した」を見つけて拾い始め、その後に `Consent` の「許した」が届いても、2 度目は始めない。
 - 拾い始めは「登録 → 一覧を読んで番号を覚える」の順とする。逆にすると、その間に届いた通知を失う。
-- 選択をやめたときと許可を失ったときは、登録を外し、`seen` と `method` を `None` に戻す。登録に失敗して読み取りへ切り替えるときは、`seen` をそのまま使う。
+- 選択をやめたときと許可を失ったときは、登録を外し、`seen` と `method` を `None` に戻す。登録の失敗は拾い始めにしか起きず、そのとき `seen` は `None` なので、拾っている途中で拾い方が替わる道は無い（4.4）。
+- `seen` は毎回、今の一覧に置き換える。Windows が欠けのある一覧を成功として返すと、次に戻った通知をもう一度送る。許可の取り消しで空になる場合だけは、一覧の後の確かめで防ぐ。それ以外の欠けは見たことが無いので、受け入れる。
 - 並べ替えは `created` の昇順、同じ時刻は番号の昇順とする。中身を読むのは新しい物だけである。
 - `family` が `own_family` と同じ通知は送らず、番号だけを記録する。`own_family` が `None` なら比べない。
 - 中身を読めなかった通知は、番号とエラーの番号を記録して飛ばし、次の回にも読み直さない。
@@ -386,7 +388,8 @@ impl<P: Port> Watcher<P> {
 
 ```rust
 /// 同意を求める。答えは待たず、後で Command::Consent として送る。
-pub(super) fn ask_consent(tx: Sender<Command>);
+/// 答えの受け口を登録できなかったとき（`when` の `Err`）も、失敗の `Consent` を送る。
+pub(super) fn ask_consent(tx: Sender<Command>, waiting: Arc<AtomicBool>);
 /// 専用のスレッドで Windows の設定の通知の頁を開く。失敗は警告に残す。
 pub(super) fn open_settings();
 ```
@@ -402,7 +405,8 @@ pub(crate) fn toggle(world: &mut World);
 - `install` は、覚えていた選択を読み、窓口を据え、裏のスレッドを起こし、届け物の処理を `Input` の段に足し、`exit_wait` に片付けを登記する。スレッドを起こせなければ警告を記録し、残りの起動を続ける。
 - 窓口は `NonSend` で、選択・命令の送り口・届け物の受け口・2 つの関数（`ask_consent`・`open_settings`）を持つ。関数を欄に置くのは、テストで Windows を呼ばないためである。
 - `toggle` は、選択を替え、保存し、`Choose` を送る。送れない（スレッドが居ない）ときは警告を記録する。
-- 届け物の処理は、`Notice` を `send_get_to_all` へ渡す。選択が「受け取らない」か `FirstExit` が在れば捨てる。
+- 届け物の処理は、`Notice` を `send_get_to_all` へ渡し、`AskConsent` で同意を求め、`OpenSettings` で設定を開く。選択が「受け取らない」か `FirstExit` が在れば、3 つとも捨てる。
+- `Choose(false)` は `consent_pending` も下ろす。捨てた `AskConsent` には答えが来ないためである。窓が出たまま選び直されたときに 2 つ目を出さないよう、窓口も答えを待っているかを 1 つ持ち、待つ間の `AskConsent` は捨てる。答えは窓口を通らずに `Consent` として届くので、窓口の印は答えの処理が下ろす。
 - `waking_channel` を使うのはこのファイルだけにする。届け物が無い間、UI スレッドは起きない。
 
 **選択の保存**
@@ -410,7 +414,7 @@ pub(crate) fn toggle(world: &mut World);
 - 鍵は `PersistKey::OsNotification`、正式な名前は `areka.osnotification.receive`、値は `true`・`false`、無いときは `false` とする。知らない値は警告を記録して `false` とみなす。
 - `keytable.rs` では、名前からの書き込みを断る行（`ByName::Refused(FixedWriterOnly)`）にする。MCP とゴーストの台本は、利用者の代わりに受け取りを始められない。
 - 書きは `save_scope` を UI スレッドから直に呼ぶ。`Kvs` の書き方は、失敗すると `write_failure::fatal` で areka を終わらせるので、1.4 と合わない。`Degraded` は警告だけ、`Withheld`（readonly）は記録だけにする。
-- `save_scope` は、ほかの areka が書いている間、最大 1 秒待つ。交代モードの記憶と同じ性質で、利用者がメニューを選んだときにだけ起きる。
+- `save_scope` は、ほかの areka が書いている間、最大 1 秒待つ。席の並びの記憶（`seat_roster.rs`）と同じ性質で、利用者がメニューを選んだときにだけ起きる。
 
 ### event
 
@@ -526,10 +530,11 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 偽の `Port` は、許可・一覧・中身・登録の結果を欄に持ち、呼ばれた回数を数える。スレッドも本物の時計も使わず、`handle`・`tick`・`wait` を直に呼ぶ。
 
 - **`watcher_tests.rs`**
-  - 選択が「受け取らない」の間、許可が「許した」でも `list` と `read` が 0 回（1.1）。
+  - 選択が「受け取らない」の間、許可が「許した」でも `list` と `read` が 0 回。選択をやめた後に遅れて届いた `Changed` でも 0 回（1.1）。
   - 許可の 3 つの状態ごとの `Choose(true)` の動き、同意の答え 4 通り（許した・拒んだ・閉じた・失敗）、2 つ目の求めが出ないこと、起動だけでは求めないこと（1.5〜1.12, 1.14）。
   - 許可の変化の記録が 1 回ずつで、`wait` が決まりの表のとおりであること（2.2〜2.5, 3.5）。
-  - 登録の成功・失敗と、失敗の後に読み取りで続くこと。`seen` を持ち越して重ねないこと（3.1〜3.4, 4.4）。
+  - 登録の成功・失敗と、失敗の後は読み取りで続き、登録をやり直さないこと（3.1〜3.4, 4.4）。
+  - 同意の答えを待つ間に定期の確かめで拾い始めた後、`Consent` の「許した」が届いても、登録が 1 回で、覚えた番号が残ること。
   - 残っていた通知を送らないこと。新しい 2 件を時刻の順に送ること。消えた通知で送らないこと。選び直しと許し直しの間の通知を送らないこと（4.1〜4.6）。
   - 許可の取り消しで一覧が空になっても、許し直した後に古い通知を送らないこと（4.3）。
   - 一覧の失敗の記録が 1 回で、回復を記録すること。1 件の失敗で残りを送ること（3.7〜3.9）。
@@ -537,7 +542,7 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 - **`event_tests.rs`**: 打ち消し・置き換え・区切り・空の値（5.2〜5.6, 5.10）。
 - **`mod_tests.rs`**: 選択の読み書き（保存先は一時フォルダ）、書けないときに選択が残り終了の指示が出ないこと、readonly で書かないこと、選択をやめた後と `FirstExit` の後の届け物を捨てること、片付けの後に `Quit` が届くこと（1.3, 1.4, 7.2〜7.4）。
 - **`other_ghost_notice_tests.rs`**: 全員に 1 回ずつ届くこと、とばした席の記録（5.8, 5.9）。
-- **`private_event_tests.rs`・`script_log_tests.rs`**: `trace` まで記録を集め、目印の文字列を入れた `OnOSNotification` とその `OnTranslate` を通しても、目印が 1 度も出ないこと。ほかのイベントの記録が変わらないこと（6.4, 6.5）。
+- **`private_event_tests.rs`・`script_log_tests.rs`**: `actor.rs` の `round_trip_raw` を通して（`loggable` だけを呼ぶと、記録の行を元に戻しても緑のままになる）、`trace` まで記録を集め、目印の文字列を入れた `OnOSNotification` とその `OnTranslate` を通しても、目印が 1 度も出ないこと。ほかのイベントの記録が変わらないこと（6.4, 6.5）。
 - **記録に中身が無いこと（6.3）**: `watcher_tests.rs` と `mod_tests.rs` の全部の失敗の枝でも、同じ目印で確かめる。
 - **メニュー**: 印が選択と一致すること、選ぶと切り替わること、並びと絵の表（1.2）。
 
