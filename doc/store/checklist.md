@@ -37,9 +37,9 @@ areka を Microsoft Store へ初めて出し、その後の提出と winget の 
 
 ## 1. Identity の値を確かめる
 
-Secrets の `MSIX_IDENTITY_NAME`・`MSIX_IDENTITY_PUBLISHER` と、変数の `MSIX_PUBLISHER_DISPLAY_NAME` は登録してあります（2026-12-28 に名前だけを確かめました）。値が正しいかは、まだ確かめていません。GitHub は Secrets の値を見せないので、できたファイルの中の値で確かめます。
+Secrets の `MSIX_IDENTITY_NAME`・`MSIX_IDENTITY_PUBLISHER` と、変数の `MSIX_PUBLISHER_DISPLAY_NAME` は登録してあります。2026-12-28 に、試しの走りでできたファイルの中の値が、Partner Center の画面と 3 つとも同じことを確かめました。登録した値を変えていなければ、この節は済んでいます。変えたら、行い直します。GitHub は Secrets の値を見せないので、できたファイルの中の値で確かめます。
 
-開く画面: [Partner Center](https://partner.microsoft.com/dashboard) で areka の製品を開き、左の「Product management」（製品管理）の「Product identity」（製品 ID）（[公式の説明](https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details)）。
+開く画面: [Partner Center](https://partner.microsoft.com/dashboard) で「アプリとゲーム」→「areka」を開き、製品の概要のページに在る「製品 ID」（Product identity）の欄を広げます（[公式の説明](https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details)）。
 
 - [ ] 次の 3 つと「Store ID」が画面に出ることを確かめる
 

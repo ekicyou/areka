@@ -217,7 +217,8 @@ winget-pkgs とフォークへの書き込みと、ストアへの提出は、1 
 - 段「Release を公開」と「後始末」は飛ばされた。走りの後も、最新の Release とタグは v0.4.1 のまま、`ekicyou` の winget の PR も 0.4.1 が最新のままだった。
 - 記録に `CN=` は 0 件だった。
 - `runs-on` は `windows-2025` だが、割り当てられたイメージは `windows-2025-vs2026`（版 20261213.340.1）だった。Visual Studio 2027 のイメージでのビルドは確かめていない（3.2）。
-- 成果物の中の Identity の値が Partner Center の値と同じかは、見ていない（`doc/store/checklist.md` の 3 で開発者が比べる）。
+- 成果物の中の x64 と arm64 の版は、どちらも `0.4.1.0` だった。
+- 開発者がサインインした Partner Center の「製品 ID」の欄と、成果物の中の 3 つの値（名前・発行者・発行者の表示名）を、2026-12-28 に SHA-256 で比べた。x64 も arm64 も、3 つとも同じだった。値は表示も記録もしていない。
 
 ### 2.8 着地の前に残っている確かめ
 
@@ -254,7 +255,6 @@ Identity の値が 1 つも無い試しの走り（要件 1.9）は、GitHub で
 | 本物のタグの走りで、zip 版と提出用のファイルが同じコミットからそろうこと | タグを打つまで動かせない | 最初の `/release`。タグの走りが成功し、段「zip を作る」が本物の `package.ps1 -Arch all -Msix` を回している。成果物 `msixupload` に `areka-{版}.msixupload` が在る。Release の添付は、今までと同じ 5 つ（zip 2 つ・`.sha256` 2 つ・`release-notes-v{版}.md`）だけで、`.msixupload` は無い。本文は見どころのファイルで始まる（`procedure.md` 6.2 の GitHub Release の行） |
 | `store-winget.yml` が手での起動で動くこと | `main` に在るワークフローだけが起きる | 着地の後。`gh workflow run store-winget.yml -f version=0.4.1` で、`winget: exists` の行が出て、ストアは止めていると出る。新しい PR は出ない |
 | `release.yml` の終わりで `store-winget.yml` が起きること | 同じ | 着地の後の最初の `release.yml` の走り。試しの走りの後は、仕事が全部飛ばされた走りが載る。提出と PR まで進むのは、最初の `/release` |
-| 登録した Identity の値が正しいこと | GitHub は Secrets の値を見せない。名前が在ることだけを確かめた | `/release` の前。開発者が、チェックリストの 1 と 3 で、できたファイルの中の値と Partner Center の画面を見比べる |
 | winget のトークンが受け付けられること | 値を読めない。名前が在ることだけを確かめた | 着地の後の、上の手での起動 |
 | フォークへの枝・コミットと、`winget-pkgs` への PR | 本物の PR になる | 最初の `/release`。`winget: created` の行と、PR の 4 つのファイルを見る |
 | 本物の秘密の値と Identity の値が記録に出ないこと | 作り物の値でだけ確かめた | 着地の後の手での起動と、最初の `/release` の 2 つの走り（`release.yml`・`store-winget.yml`）。記録を `CN=`・`ghp_` で検索して 0 件。資格情報と製品 ID は、`STORE_SUBMIT` を `on` にした後の最初の走りで、「ストアへ提出する」の段の記録を読む |
@@ -286,4 +286,4 @@ Identity の値が 1 つも無い試しの走り（要件 1.9）は、GitHub で
 | `winget install -e --name areka -s msstore` で areka が見つかること | ストアにまだ無い | ストアでの公開の後。`winget search -e --name areka -s msstore` で見る（チェックリストの 8）。「【ストアでの公開の後】」の印も、そのときに外す |
 | ストア版が自動で上がり、記憶と後から入れたゴーストが残ること | ストアに 2 つ目の版が出るまで起きない | ストアで 2 つ目の版が公開された後に、ストアから入れた areka で見る |
 
-開発者の手で行う作業（値の見比べ・トークンの管理・初回の提出・資格情報の登録・`STORE_SUBMIT`）には、この spec の作業では手を付けていない。
+開発者の手で行う作業のうち、値の見比べは 2.7 で済んだ。ほか（トークンの管理・初回の提出・資格情報の登録・`STORE_SUBMIT`）には、この spec の作業では手を付けていない。
