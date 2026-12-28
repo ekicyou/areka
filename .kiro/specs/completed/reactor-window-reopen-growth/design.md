@@ -128,7 +128,7 @@ crates/areka/tests/
     ├── races.rs            # `close_races`: 閉じる前後に説明書を頼む
     ├── ways.rs             # `close_ways`: 4 つの閉じ方
     └── shell_find.ps1      # タスクバーのボタン・見本・メニューの項目を探す（`ways.rs` が使う）
-.kiro/specs/reactor-window-reopen-growth/
+.kiro/specs/completed/reactor-window-reopen-growth/
 └── title-bar-comparison.png   # 今の帯と OS 標準の題名の帯の画像
 ```
 
@@ -141,7 +141,7 @@ crates/areka/tests/
 - `crates/areka-reactor/src/reactor_thread/window/{bounds,text}_tests.rs` — 上の 2 つの試験。
 - `.kiro/steering/tech.md` — 「上流に頼る所」へ手放しが頼る動きを足す。上流か WinUI の側の増えが残るときは、測り直しも足す。
 - `.kiro/steering/structure.md`・`doc/testing.md` — 足したファイルと、走らせ方。
-- `.kiro/specs/reactor-window-reopen-growth/research.md` — 測った値と結論。
+- `.kiro/specs/completed/reactor-window-reopen-growth/research.md` — 測った値と結論。
 
 **条件つき**: 持ち主が areka の側と決まったときだけ、`reactor_thread/app.rs`・`window/` の持ち主の所と隣の試験を直す。それ以外のファイルに原因が在れば、直す前に開発者の判断を仰ぐ。
 
