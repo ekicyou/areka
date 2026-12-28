@@ -132,3 +132,8 @@
   - `cargo test -p log-capture-kit -p tool-bindings --locked` → 失敗 0
   - `cargo clippy -p flele --all-targets --locked` は警告 0、`cargo fmt --all -- --check` は成功、`Cargo.lock` は `origin/main` と差分 0
   - full suite: left to /kiro-complete
+- 検証: 公開の口（`Mixer`）から XAudio2 まで、音量 0% で検体を流す使い捨てのテストを 1 回走らせた。再生の終わり・区間のループ 3 周・終わりより後ろへのシーク・映像つき・音声 2 本・無いファイル・終わりちょうどからの始まりの、知らせと誤りの種類が要件どおりだった。
+- `/kiro-complete` への申し送り: `.kiro/steering/structure.md` の `flele` の機能の説明に `wma` を足して 5 つに直す。`tech.md` に、WMA は `mfplat.dll`・`mfreadwrite.dll` を使うときに読むことを足す。`roadmap.md` の `flele-wma-decode` の行を完了に直す。
+- `/kiro-complete` への申し送り: `sound-canon-tags` の brief は WMA を「足す予定」と書いているので直す。長さの分からない形式（WMA を含む）では、シークのときのファイルの読み取りの失敗も「範囲の外」で返る（`stream/` の前からの決まり。記録には本当の理由が出る）ことも伝える。
+- `/kiro-complete` への申し送り: `flele-music-formats` の brief も同じ所を直し、Media Foundation で読むなら「シークの前に読み手を作り直す」「途中で切れた ASF は大きさを直して見せる」が要ることを伝える。
+- 確かめていないこと: DRM つきのファイル、Lossless、N エディション、arm64 の機械での動き、鳴っている途中で `ReadSample` が誤りを返す場合。
