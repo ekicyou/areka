@@ -130,10 +130,6 @@ pub(super) fn keep_minimum(
 }
 
 /// 控えに在って、まだ閉じ始めていない窓かどうか。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no caller outside the tests yet")
-)]
 pub(super) fn is_open(hwnd: HWND) -> bool {
     with_kept(|kept| kept.get(&hwnd).is_some_and(|kept| !kept.closing)) == Some(true)
 }

@@ -1,8 +1,18 @@
 //! 閉じた文章の窓の記述を手放してよいかの判断。
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use crate::api::TextWindowId;
+
+thread_local! {
+    static WAITING: RefCell<Waiting> = RefCell::new(Waiting::default());
+}
+
+/// reactor のスレッドに 1 つだけ在る控えを使う。
+pub(super) fn waiting<R>(f: impl FnOnce(&mut Waiting) -> R) -> R {
+    WAITING.with_borrow_mut(f)
+}
 
 /// まだ窓になっていない、文章の窓を出す頼みの控え。
 #[derive(Default)]
