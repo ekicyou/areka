@@ -68,7 +68,10 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "windows-collections",
  "windows-core",
+ "windows-future",
+ "windows-time",
  "wintf",
 ]
 
@@ -2937,6 +2940,7 @@ checksum = "6c1de418ec955682054a08c9a2925719c76af9408397fd89fc7c2418bd3b2551"
 dependencies = [
  "windows-core",
  "windows-link 0.101.0",
+ "windows-threading",
 ]
 
 [[package]]

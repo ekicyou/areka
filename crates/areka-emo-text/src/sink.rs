@@ -140,7 +140,7 @@ impl EmoTextSink {
                 at = %lost.at,
                 fire_time = %lost.fire_time,
                 actor = ?lost.actor,
-                command = ?lost.command,
+                command = lost.command.kind(),
                 "EmoTextSink::emit: cue delivery failed (UI text drain stopped); \
                  dropping cue and continuing"
             );
@@ -526,6 +526,19 @@ mod tests {
             counts.error, 3,
             "停止後の emit/close は 1 呼び出しにつき error 1 件のみ（panic なし・受理継続）"
         );
+    }
+
+    #[test]
+    fn a_failed_delivery_is_logged_without_the_words_of_the_talk() {
+        let (mut sink, _terminated, _records) = spawn_recording_drain(None);
+        sink.close();
+        pump_until_idle();
+        let ((), events) = log_capture_kit::capture(|| {
+            sink.emit(cue("0", ms(1000), CueCommand::Text("目印の文".into())));
+        });
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].field_str("command"), Some("Text"));
+        assert!(!format!("{events:?}").contains("目印の文"), "{events:?}");
     }
 
     // ── 先渡し（TextMsg::Upcoming） ──

@@ -62,7 +62,7 @@ impl CueSink for PropGetCueSink {
                     "PropGetCueSink: 自分宛（{PROP_GET_CUE_NAME}）の非正準 Custom params を良性スキップ"
                 ),
                 _ => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "PropGetCueSink: 非キャリア／他人宛の cue を良性スキップ（担当外）"
                 ),
             }
@@ -73,7 +73,6 @@ impl CueSink for PropGetCueSink {
         if name != PROP_GET_CUE_NAME || tokens.first() != Some(&PROP_GET_SELECTOR) {
             debug!(
                 name,
-                tokens = ?tokens,
                 "PropGetCueSink: 担当外の命令を良性スキップ（名前と第 1 引数で選別）"
             );
             return;

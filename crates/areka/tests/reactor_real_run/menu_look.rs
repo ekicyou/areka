@@ -68,7 +68,7 @@ const CALL: &str = "他のゴーストを呼ぶ";
 const SWAP: &str = "交代モード";
 const SWAP_FRAME: &str = "frame=GhostSwap";
 const ON: &str = "オン";
-const FIRST_LEVEL: [&str; 13] = [
+const FIRST_LEVEL: [&str; 14] = [
     GHOSTS,
     CALL,
     SWAP,
@@ -78,6 +78,7 @@ const FIRST_LEVEL: [&str; 13] = [
     "ネットワーク更新",
     "インストール…",
     "置き場",
+    "通知を受け取る",
     "設定…",
     "情報",
     "終了",

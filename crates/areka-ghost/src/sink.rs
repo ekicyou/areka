@@ -18,7 +18,7 @@
 //! （登録順＝broadcast 順＝決定論）。
 
 use areka_talk::{ParallelId, ReleaseLine, ScriptOrigin, TalkId, TalkMeta};
-use dola::cue::{CueCommand, CueSink, TalkCue};
+use dola::cue::{CueSink, TalkCue};
 
 /// `boot` が要求する複製可能 sink。
 ///
@@ -82,7 +82,7 @@ impl CueSink for LogSink {
             fire_time = %cue.fire_time,
             at = %cue.at,
             actor = %cue.actor,
-            command_kind = command_kind(&cue.command),
+            command_kind = cue.command.kind(),
             "talk cue emitted (production default LogSink)"
         );
     }
@@ -107,33 +107,10 @@ impl CueSink for DiscardSink {
     fn emit(&mut self, _cue: TalkCue) {}
 }
 
-/// `CueCommand` の variant 名を返す（ログの `command_kind` フィールド用）。
-///
-/// 明示的な variant ごとの match により、dola が将来 variant を追加した際に
-/// コンパイラが再検討を強制する（catch-all を置かない・`dola::cue::cue_target_of`
-/// と同じ流儀）。
-fn command_kind(command: &CueCommand) -> &'static str {
-    match command {
-        CueCommand::Text(_) => "Text",
-        CueCommand::Clear => "Clear",
-        CueCommand::Emote { .. } => "Emote",
-        CueCommand::Choice { .. } => "Choice",
-        CueCommand::Custom { .. } => "Custom",
-        CueCommand::NewLine { .. } => "NewLine",
-        CueCommand::BalloonSurface { .. } => "BalloonSurface",
-        CueCommand::ShowSurface { .. } => "ShowSurface",
-        CueCommand::Cursor { .. } => "Cursor",
-        CueCommand::Wait => "Wait",
-        CueCommand::ClearAll => "ClearAll",
-        CueCommand::AnchorBegin { .. } => "AnchorBegin",
-        CueCommand::AnchorEnd => "AnchorEnd",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dola::cue::ActorKey;
+    use dola::cue::{ActorKey, CueCommand};
     use dola::{TimePoint, TimeSpan};
     use log_capture_kit::CapturedEvent as CanonicalEvent;
     // `actor` は `%cue.actor`（Display 経由）で `record_debug` に届くので `field_str` では落ちる。
@@ -230,60 +207,5 @@ mod tests {
         assert_eq!(event.at, Some(TimeSpan::from_millis(3250)));
         assert_eq!(event.actor.as_deref(), Some("1"));
         assert_eq!(event.command_kind.as_deref(), Some("NewLine"));
-    }
-
-    /// 全 `CueCommand` variant が期待どおりの `command_kind` へ写ることを確認する。本体の `command_kind` は
-    /// catch-all を持たないので、variant が増えるとコンパイラが直しを迫る。このテストへの追加は手で行う。
-    #[test]
-    fn command_kind_covers_every_cue_command_variant() {
-        assert_eq!(command_kind(&CueCommand::Text("x".into())), "Text");
-        assert_eq!(command_kind(&CueCommand::Clear), "Clear");
-        assert_eq!(
-            command_kind(&CueCommand::Emote {
-                key: "smile".into()
-            }),
-            "Emote"
-        );
-        assert_eq!(
-            command_kind(&CueCommand::Choice {
-                id: "yes".into(),
-                text: "はい".into(),
-                references: vec![],
-            }),
-            "Choice"
-        );
-        assert_eq!(
-            command_kind(&CueCommand::Custom {
-                command: "fade".into(),
-                params: dola::DynamicValue::Null,
-            }),
-            "Custom"
-        );
-        assert_eq!(command_kind(&CueCommand::NewLine { ratio: 1.0 }), "NewLine");
-        assert_eq!(
-            command_kind(&CueCommand::BalloonSurface { key: "2".into() }),
-            "BalloonSurface"
-        );
-        assert_eq!(
-            command_kind(&CueCommand::ShowSurface { id: 2100 }),
-            "ShowSurface"
-        );
-        assert_eq!(
-            command_kind(&CueCommand::Cursor {
-                x: "5em".into(),
-                y: "2lh".into(),
-            }),
-            "Cursor"
-        );
-        assert_eq!(command_kind(&CueCommand::Wait), "Wait");
-        assert_eq!(command_kind(&CueCommand::ClearAll), "ClearAll");
-        assert_eq!(
-            command_kind(&CueCommand::AnchorBegin {
-                id: "OnJump".into(),
-                references: vec![],
-            }),
-            "AnchorBegin"
-        );
-        assert_eq!(command_kind(&CueCommand::AnchorEnd), "AnchorEnd");
     }
 }

@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 16 種（[`Frame::ALL`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 17 種（[`Frame::ALL`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -21,6 +21,7 @@
 //! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）・
 //! [`tray_open`]（通知領域のアイコンの右クリックからメニューを開く入口）・
 //! [`close_all_frame`]（「すべて終了」枠の供給関数）・
+//! [`os_notification_frame`]（「通知を受け取る」枠の供給関数）・
 //! [`thumbnail`]（指している行のサムネイル）。
 
 pub(crate) mod balloon_frame;
@@ -34,6 +35,7 @@ mod icons;
 pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 mod layout;
+pub(crate) mod os_notification_frame;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
 pub(crate) mod readme_load;
@@ -103,6 +105,8 @@ pub(crate) enum Frame {
     RootFront,
     /// 置き場を外す
     RootRemove,
+    /// 通知を受け取る
+    OsNotification,
     /// 設定…
     Settings,
     /// 情報
@@ -115,7 +119,7 @@ pub(crate) enum Frame {
 
 impl Frame {
     /// 全部の枠（判別値の順）。画面の並びの意味は持たない。
-    pub(crate) const ALL: [Frame; 16] = [
+    pub(crate) const ALL: [Frame; 17] = [
         Frame::Ghost,
         Frame::CallGhost,
         Frame::GhostSwap,
@@ -128,6 +132,7 @@ impl Frame {
         Frame::RootAdd,
         Frame::RootFront,
         Frame::RootRemove,
+        Frame::OsNotification,
         Frame::Settings,
         Frame::Info,
         Frame::Close,

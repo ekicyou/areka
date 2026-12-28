@@ -700,7 +700,8 @@ fn sysvar_expansion_from_snapshot_is_deterministic() {
 }
 
 /// 知らないタグの `Raw` は合図を作らず、`raw_ignored` の警告を 1 行だけ残して捨てる。
-/// 欄は綴りの先頭 64 字（`head`）とバイト数（`bytes`）。後ろの台本は今までどおり。
+/// 欄は綴りの `[` まで（`head`・`\![` は命令の名前まで・長くても 64 字）とバイト数（`bytes`）。`[` の後ろは台詞を含みうるので
+/// 記録に載せない。後ろの台本は今までどおり。
 #[test]
 fn raw_is_dropped_with_one_warning() {
     // 閉じの無い `[` で残りが 1 つの Raw になった形（65 字・非 ASCII を含む）。
@@ -717,8 +718,7 @@ fn raw_is_dropped_with_one_warning() {
         .collect();
     assert_eq!(warned.len(), 1, "{events:?}");
     assert_eq!(warned[0].field_str("event"), Some("raw_ignored"));
-    let head: String = raw.chars().take(64).collect();
-    assert_eq!(warned[0].field("head"), Some(head.as_str()));
+    assert_eq!(warned[0].field("head"), Some("\\s["));
     assert_eq!(
         warned[0].field("bytes"),
         Some(raw.len().to_string().as_str())
@@ -726,6 +726,68 @@ fn raw_is_dropped_with_one_warning() {
     let cues = assert_clear_all_prefix_and_rest(compiled.sheet.cues());
     assert_eq!(cues.len(), 1, "Raw は合図を作らない");
     assert_eq!(command_of(&cues[0]), &CueCommand::Text("hi".into()));
+}
+
+/// 引数つきの知らないタグ（`\![…]` を除く）は、`[` までしか記録に残らない。
+#[test]
+fn raw_with_arguments_is_recorded_up_to_its_bracket() {
+    let raw = format!("\\x[{}]", "あ".repeat(70));
+    let ((), events) = log_capture_kit::capture(|| {
+        compile(&[Instruction::Raw(raw.clone())]);
+    });
+    assert_eq!(events[0].field("head"), Some("\\x["));
+    assert_eq!(
+        events[0].field("bytes"),
+        Some(raw.len().to_string().as_str())
+    );
+}
+
+/// `\![…]` だけは命令の名前まで記録に残る（名前に使える字が続く間だけ）。
+#[test]
+fn bang_raw_keeps_its_command_name_only() {
+    for (raw, head) in [
+        ("\\![raise,\"OnX]目印の文を読むよ\\_w[500]", "\\![raise"),
+        ("\\![areka.prop.set,a,b]", "\\![areka.prop.set"),
+        ("\\![\"目印の文]", "\\!["),
+        ("\\![目印]", "\\!["),
+        ("\\s[\"0]目印の文\\n[half]", "\\s["),
+        ("\\x[abc]", "\\x["),
+    ] {
+        let ((), events) = log_capture_kit::capture(|| {
+            compile(&[Instruction::Raw(raw.into())]);
+        });
+        assert_eq!(events[0].field("head"), Some(head), "{raw}");
+    }
+    let long = format!("\\![{}]", "a".repeat(70));
+    let ((), events) = log_capture_kit::capture(|| {
+        compile(&[Instruction::Raw(long.clone())]);
+    });
+    assert_eq!(events[0].field("head"), Some(&long[..64]));
+}
+
+/// 引数の頭の `"` が閉じないと、`]` で終わる台本でも残りの台詞が 1 つの `Raw` になる。
+/// その台詞はどのレベルの記録にも残らない。
+#[test]
+fn unclosed_quote_never_puts_the_talk_into_a_record() {
+    for script in [
+        "\\s[\"0]目印の文\\n[half]",
+        "\\![raise,\"OnX]目印の文を読むよ\\_w[500]",
+    ] {
+        let read = areka_parsers::sakura::parse(script);
+        let ((), events) = log_capture_kit::capture(|| {
+            compile(&read);
+        });
+        assert!(
+            events
+                .iter()
+                .any(|ev| ev.field_str("event") == Some("raw_ignored")),
+            "{script}: {events:?}"
+        );
+        assert!(
+            !format!("{events:?}").contains("目印"),
+            "{script}: {events:?}"
+        );
+    }
 }
 
 /// 前に Text があるとき、SystemVar の展開 Text はその前の offset から始まり、後続はそこへ展開分の D を足した時刻になる。

@@ -7,7 +7,7 @@ use super::*;
 use crate::prop_write_queue::{
     PropWritePort, PropWriteQueue, ghost_layer_port, spawn_prop_write_queue,
 };
-use crate::test_log_capture::{CapturedEvent, assert_logged_event, capture};
+use crate::test_log_capture::{CapturedEvent, assert_logged_event, capture, capture_events};
 use areka_sylphya::fast::FastHome;
 use areka_sylphya::{
     PersistScope, PropPath, PullShape, ScopeRoots, SylphyaInit, SylphyaParts, spawn_sylphya,
@@ -275,4 +275,40 @@ fn stopped_queue_still_reads_and_logs_one_error() {
     let errors = events.iter().filter(|e| e.level == Level::ERROR).count();
     assert_eq!(errors, 1);
     assert_logged_event(&events, Level::ERROR, TARGET, "property_get_settle_failed");
+}
+
+/// 台詞の文字と、担当外の `\!` の引数は、本 crate のどの受け口の記録にも（`trace` まで）出ない。
+#[test]
+fn words_of_a_talk_never_reach_the_log_of_any_sink() {
+    const WORDS: &str = "目印の文";
+    let (parts, get, _rx, writes) = rig_with_port(None);
+    let (kanade, _kanade_rx) = mpsc::channel();
+    let mut sinks: Vec<Box<dyn CueSink>> = vec![
+        Box::new(get),
+        Box::new(crate::prop_set_script_sink::ScriptPropSetCueSink::new(
+            writes,
+        )),
+        Box::new(crate::prop_sink::PropSetCueSink::new(
+            parts.publisher.clone(),
+        )),
+        Box::new(crate::script_raise_sink::ScriptRaiseCueSink::new(kanade)),
+        Box::new(crate::sink::LogSink::new()),
+    ];
+    let other = carrier("noexistword", &["noexistword", WORDS]);
+    let text = TalkCue {
+        command: CueCommand::Text(WORDS.into()),
+        ..other.clone()
+    };
+    let events = capture_events(|| {
+        for sink in &mut sinks {
+            sink.emit(text.clone());
+            sink.emit(other.clone());
+        }
+    });
+    let named = events
+        .iter()
+        .filter(|ev| ev.field_str("command") == Some("Text"))
+        .count();
+    assert_eq!(named, 4, "{events:?}");
+    assert!(!format!("{events:?}").contains(WORDS), "{events:?}");
 }

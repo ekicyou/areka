@@ -194,6 +194,25 @@ pub enum CueCommand {
 }
 
 impl CueCommand {
+    /// 種類（variant）の名前。台詞の文字や引数を含まないので、担当外の合図の記録にはこれを書く。
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Text(_) => "Text",
+            Self::Clear => "Clear",
+            Self::Emote { .. } => "Emote",
+            Self::Choice { .. } => "Choice",
+            Self::Custom { .. } => "Custom",
+            Self::NewLine { .. } => "NewLine",
+            Self::BalloonSurface { .. } => "BalloonSurface",
+            Self::ShowSurface { .. } => "ShowSurface",
+            Self::Cursor { .. } => "Cursor",
+            Self::Wait => "Wait",
+            Self::ClearAll => "ClearAll",
+            Self::AnchorBegin { .. } => "AnchorBegin",
+            Self::AnchorEnd => "AnchorEnd",
+        }
+    }
+
     /// `\![name,args...]` の汎用キャリア正準形を構築する（生成はこの一点を通す）。
     ///
     /// `Custom { command: name, params: DynamicValue::Array([String…]) }` を組む。

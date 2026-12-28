@@ -40,7 +40,7 @@ impl CueSink for ScriptPropSetCueSink {
                     "ScriptPropSetCueSink: 自分宛（{PROP_SET_SCRIPT_CUE_NAME}）の非正準 Custom params を良性スキップ"
                 ),
                 _ => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "ScriptPropSetCueSink: 非キャリア／他人宛の cue を良性スキップ（担当外）"
                 ),
             }

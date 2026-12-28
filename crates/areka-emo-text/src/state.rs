@@ -652,7 +652,7 @@ impl TextLayerState {
                         .apply_font_args(&cue.actor, &tokens, quiet);
                 }
                 None => {
-                    tracing::debug!(actor = %cue.actor, command = ?cue.command, "文字状態機械が消費しない cue を無視（上流 routing の対象外流入）");
+                    tracing::debug!(actor = %cue.actor, command = cue.command.kind(), "文字状態機械が消費しない cue を無視（上流 routing の対象外流入）");
                 }
             },
             // 名前の形の `\b[名前]`（鍵が整数として読めない）は行き先の切り替え。
@@ -671,7 +671,7 @@ impl TextLayerState {
             | CueCommand::ShowSurface { .. }
             | CueCommand::BalloonSurface { .. }
             | CueCommand::Wait => {
-                tracing::debug!(actor = %cue.actor, command = ?cue.command, "文字状態機械が消費しない cue を無視（上流 routing の対象外流入）");
+                tracing::debug!(actor = %cue.actor, command = cue.command.kind(), "文字状態機械が消費しない cue を無視（上流 routing の対象外流入）");
             }
         }
         box_missing

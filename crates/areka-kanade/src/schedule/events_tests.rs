@@ -181,7 +181,7 @@ fn on_close_notify_is_notify_with_reason_and_derived_status() {
 }
 
 /// 許可 ID の固定: 表が期待の集合と完全一致し
-/// `OnTalk`/`OnHour` を含まない。載る語はすべて正典（ukadoc）の固定イベント ID で、語を足す
+/// `OnTalk`/`OnHour` を含まない。載る語は `OnOSNotification` を除いてすべて正典（ukadoc）の固定イベント ID で、語を足す
 /// ときは本表と期待の集合の両方へ足す。
 #[test]
 fn allowed_event_ids_are_exactly_the_listed_set_and_exclude_ontalk_onhour() {
@@ -266,6 +266,7 @@ fn allowed_event_ids_are_exactly_the_listed_set_and_exclude_ontalk_onhour() {
             "OnNotifyOtherFailure",
             "OnMoveComplete",
             "OnKeyPress",
+            "OnOSNotification",
         ]
     );
 }

@@ -611,6 +611,11 @@ fn non_shell_broadcast_reception_is_benign_debug_no_warn_error() {
         flow.0
     );
     assert!(
+        flow.0.contains("command=\"Text\"") && !flow.0.contains("アヒル"),
+        "担当外の合図は種類だけを書き、台詞の文字を書かない: {}",
+        flow.0
+    );
+    assert!(
         records.lock().expect("records mutex poisoned").is_empty(),
         "担当外 cue では発行しない（action 無視・skip）"
     );
