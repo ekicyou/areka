@@ -278,7 +278,8 @@ stateDiagram-v2
 | Asking | 返事の線が切れた（kanade が終わった） | Idle | 理由 `not_sent`。ふつうの終了でも起きるので警告しない |
 | Opening | `Shown` | Shown | 出したと記録 |
 | Opening | `Failed` | Idle | `warn!`（理由） |
-| Opening・Shown | `Closed` | Idle | 自分で消えた・別の求めに替わったと記録 |
+| Shown | `Failed` | Idle | `warn!`（理由）。機会の記録は、出したときに済んでいる |
+| Opening・Shown | `Closed` | Idle | 自分で消えた・別の求めに替わったと記録（`cause` は `Dismissed`）。Opening なら、先に機会の理由 `ended_before_shown` を記録 |
 | Asking | 消すきっかけ | Idle | 受け口ごと番を捨てる |
 | Opening・Shown | 消すきっかけ | Idle | `hide` |
 
@@ -643,6 +644,8 @@ pub struct TooltipPort {
 struct TooltipTurns(Option<TooltipTurn>);
 
 struct TooltipTurn {
+    /// 始めたときの口。資源が先に無くなっても消せるように、複製を持つ。
+    port: TooltipPort,
     seat: GhostSeatId,
     window: Entity,
     scope: u32,
@@ -651,7 +654,8 @@ struct TooltipTurn {
     step: TurnStep,
 }
 
-enum TextSource { Definition, Shiori }
+/// `None` は、文字が決まらないまま終わったとき。
+enum TextSource { None, Definition, Shiori }
 
 enum TurnStep {
     Asking(ReplyReceiver<Option<ResourceOutcome>>),
@@ -681,7 +685,7 @@ fn drop_orphan(world: &mut World);
 - `opportunity` のときに前の番が残っていれば、先に終える（別の席の番など）。
 - 定義リストは番の窓の席の `RuntimeWiring::shell_tooltips()` から引く。`RuntimeWiring` が無ければ定義なしとして進む。
 - 出す点は、出す刻みの `overs` の窓の点（窓の左上＋窓の中の点）。答えを待つ間に動いていれば、動いた後の点になる。
-- `extent` は `wintf::ecs::cursor::cursor_size_for_dpi(窓の DPI)`。カーソルの絵のどこが指す点でも、標準の大きさの絵なら矩形に入る。
+- `extent` は `wintf::ecs::cursor::cursor_size_for_dpi(窓の DPI)`。カーソルの絵のどこが指す点でも、標準の大きさの絵なら矩形に入る。0 が返ったら（大きさが読めない）、96 DPI で 32 ピクセルの標準の大きさを窓の DPI に合わせて使い、`debug!` を残す。
 - `buttons_held` は今 `spent` の後は読まれない。番が在る刻みだけ `advance` が読む。
 - 文字は機会のときに決まる。答えを待つ間にサーフェスが替わっても、同じ滞在なら返った文字を出す。
 
@@ -690,9 +694,12 @@ fn drop_orphan(world: &mut World);
 | `shell_tooltip_opportunity`（機会 1 回につき 1 件・結果が決まったとき） | `debug!` | `seat`・`scope`・`region`・`source`（`definition`・`shiori`・`none`）・`shown`・`reason` |
 | `shell_tooltip_hidden` | `debug!` | `seat`・`scope`・`region`・`cause` |
 | `shell_tooltip_query_failed` | `warn!` | `seat`・`scope`・`region`・`reason` |
+| `shell_tooltip_cursor_size_unreadable` | `debug!` | `dpi` |
 | `shell_tooltip_show_failed` | `warn!` | `seat`・`scope`・`region`・`reason` |
 
 `reason` の語: `starting`・`unavailable`・`leaving`（以上は問い合わせていない）・`not_sent`（kanade が送らなかった）・`no_answer`（送って文字が無かった）・`query_failed`・`show_failed`・`ended_before_shown`。出したときは空。
+
+`cause` の語: 消すきっかけの表の順に `SeatGone`・`Leaving`・`Hidden`・`Pressed`・`InputClosed`・`LeftRegion`。ほかに、次の機会が来た `Replaced` と、自分で消えたか別の求めに替わった `Dismissed`。
 
 ### 本体と土台
 

@@ -16,6 +16,18 @@ fn other_backslash_and_percent_notations_stay_as_written() {
 }
 
 #[test]
+fn a_doubled_backslash_before_n_becomes_a_backslash_and_a_line_break() {
+    assert_eq!(display_text(r"a\\nb"), "a\\\nb");
+}
+
+#[test]
+fn an_unreadable_cursor_size_falls_back_to_the_standard_size_at_the_dpi() {
+    assert_eq!(extent_or_standard(48, 144), 48);
+    assert_eq!(extent_or_standard(0, 96), 32);
+    assert_eq!(extent_or_standard(0, 144), 48);
+}
+
+#[test]
 fn cursor_box_is_centred_on_a_point_at_negative_coordinates() {
     assert_eq!(
         cursor_box((-1500, -20), 32),
