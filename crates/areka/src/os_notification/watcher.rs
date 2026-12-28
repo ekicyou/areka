@@ -1,7 +1,8 @@
 //! 通知を受け取るかの選択と Windows の許可から、拾うか・何を頼むかを決める裏のスレッドの判断。
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use super::event::{Content, references};
 
@@ -63,10 +64,14 @@ pub(super) struct Watcher<P: Port> {
     list_error: Option<i32>,
     consent_pending: bool,
     own_family: Option<String>,
+    /// 今の回に許可を確かめたか。拾っている間は、一覧も読んだことになる。
+    checked: bool,
 }
 
 impl<P: Port> Watcher<P> {
     /// 覚えていた選択で作り、許可を 1 回確かめる。`own_family` は MSIX 版の自分の家族名。
+    ///
+    /// 選択が「受け取る」なら拾い始めるところまで行い、Windows の答えを待つ。裏のスレッドの上で作る。
     pub(super) fn new(
         port: P,
         choice: bool,
@@ -84,9 +89,49 @@ impl<P: Port> Watcher<P> {
             list_error: None,
             consent_pending: false,
             own_family,
+            checked: false,
         };
         watcher.tick();
         watcher
+    }
+
+    /// 命令を待って動く。`Quit` が来るか送り手が全部居なくなると、拾うのをやめて戻る。
+    pub(super) fn run(&mut self, commands: &Receiver<Command>) {
+        let mut checked = Instant::now();
+        loop {
+            let timeout = self
+                .wait()
+                .map(|wait| wait.saturating_sub(checked.elapsed()));
+            let Some(batch) = next_batch(commands, timeout) else {
+                break;
+            };
+            if self.turn(batch, checked.elapsed()) {
+                checked = Instant::now();
+            }
+        }
+        if self.method.is_some() {
+            self.stop();
+        }
+    }
+
+    /// 溜まっていた命令を処理し、前の確かめから時間が過ぎていれば確かめる。確かめたかを返す。
+    fn turn(&mut self, batch: Vec<Command>, since_check: Duration) -> bool {
+        self.checked = false;
+        let mut signalled = false;
+        for command in batch {
+            match command {
+                Command::Changed => signalled = true,
+                other => self.handle(other),
+            }
+        }
+        // 知らせは全部、この回の処理より前に届いている。途中で一覧を読んだなら読み直さない。
+        if signalled && !self.checked {
+            self.handle(Command::Changed);
+        }
+        if !self.checked && self.wait().is_some_and(|wait| since_check >= wait) {
+            self.tick();
+        }
+        self.checked
     }
 
     /// 命令を 1 つ処理する。`Quit` は繰り返しの側が見る。
@@ -171,6 +216,7 @@ impl<P: Port> Watcher<P> {
     fn refresh_access(&mut self) -> Access {
         let access = self.port.access().unwrap_or_else(Access::Unknown);
         self.note_access(access);
+        self.checked = true;
         access
     }
 
@@ -302,6 +348,21 @@ impl<P: Port> Watcher<P> {
             ),
         }
     }
+}
+
+/// 届いている命令をまとめて取り出す。時間が過ぎたら空、`Quit` が在るか送り手が居なければ `None`。
+fn next_batch(commands: &Receiver<Command>, timeout: Option<Duration>) -> Option<Vec<Command>> {
+    let first = match timeout {
+        Some(timeout) => commands.recv_timeout(timeout),
+        None => commands.recv().map_err(RecvTimeoutError::from),
+    };
+    let batch: Vec<_> = match first {
+        Ok(first) => std::iter::once(first).chain(commands.try_iter()).collect(),
+        Err(RecvTimeoutError::Timeout) => Vec::new(),
+        Err(RecvTimeoutError::Disconnected) => return None,
+    };
+    let quit = batch.iter().any(|c| matches!(c, Command::Quit));
+    (!quit).then_some(batch)
 }
 
 #[cfg(test)]

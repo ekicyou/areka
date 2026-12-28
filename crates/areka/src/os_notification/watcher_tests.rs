@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::mpsc;
 
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
@@ -14,6 +15,7 @@ struct Item {
     family: Option<String>,
     app: String,
     title: String,
+    body: String,
     error: Option<i32>,
 }
 
@@ -52,6 +54,7 @@ impl FakePort {
                 family: None,
                 app: "app".to_owned(),
                 title: format!("t{id}"),
+                body: "body".to_owned(),
                 error: None,
             },
         ));
@@ -95,7 +98,7 @@ impl Port for FakePort {
             None => Ok(Content {
                 family: item.family.clone(),
                 app: Some(item.app.clone()),
-                texts: vec![item.title.clone(), "body".to_owned()],
+                texts: vec![item.title.clone(), item.body.clone()],
             }),
         }
     }
@@ -161,6 +164,11 @@ impl Bench {
         self.watcher.tick();
     }
 
+    /// 命令を全部積み、送り手が居なくなったところから繰り返しを回す。
+    fn run(&mut self, commands: impl IntoIterator<Item = Command>) {
+        self.watcher.run(&queued(commands));
+    }
+
     fn picking(&self) -> bool {
         self.watcher.method.is_some()
     }
@@ -181,6 +189,14 @@ impl Bench {
             .map(|references| references[1].clone())
             .collect()
     }
+}
+
+fn queued(commands: impl IntoIterator<Item = Command>) -> mpsc::Receiver<Command> {
+    let (tx, rx) = mpsc::channel();
+    for command in commands {
+        tx.send(command).unwrap();
+    }
+    rx
 }
 
 fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
@@ -695,6 +711,7 @@ fn no_record_carries_the_content() {
         item.family = Some(MARK.to_owned());
         item.app = MARK.to_owned();
         item.title = MARK.to_owned();
+        item.body = MARK.to_owned();
     };
     let (sent, events) = capture(|| {
         let mut port = FakePort::new(Err(FAILED));
@@ -720,7 +737,7 @@ fn no_record_carries_the_content() {
         bench.watcher.tick();
         bench.notices.take()
     });
-    assert_eq!(sent, [[MARK, MARK, "body"]]);
+    assert_eq!(sent, [[MARK, MARK, MARK]]);
     for name in [
         "os_notification_access",
         "os_notification_consent_failed",
@@ -735,4 +752,108 @@ fn no_record_carries_the_content() {
         assert!(!named(&events, name).is_empty(), "{name}");
     }
     assert!(!format!("{events:?}").contains(MARK));
+}
+
+#[test]
+fn queued_signals_and_a_choice_read_the_list_once() {
+    use Command::{Changed, Choose};
+    for (choice, titles) in [(false, vec![]), (true, vec!["t1"])] {
+        let mut bench = Bench::msix(choice, Ok(Access::Allowed));
+        bench.port().arrive(1, 1);
+        bench.port().calls.take();
+        bench.run([Changed, Choose(true), Changed, Changed]);
+        assert_eq!(bench.port().count("list"), 1, "{choice}");
+        assert_eq!(bench.titles(), titles, "{choice}");
+    }
+
+    let mut bench = Bench::msix(true, Ok(Access::Allowed));
+    bench.port().arrive(1, 1);
+    bench.port().calls.take();
+    bench.run([Changed, Changed, Changed]);
+    assert_eq!(bench.port().count("list"), 1);
+    assert_eq!(bench.titles(), ["t1"]);
+}
+
+#[test]
+fn signals_queued_before_turning_off_read_nothing() {
+    let mut bench = Bench::msix(true, Ok(Access::Allowed));
+    bench.port().arrive(1, 1);
+    bench.port().calls.take();
+    bench.run([Command::Changed, Command::Choose(false)]);
+    assert_eq!(bench.port().calls.take(), ["unsubscribe"]);
+    assert_eq!(bench.titles(), [""; 0]);
+}
+
+#[test]
+fn other_commands_run_in_the_order_they_came() {
+    use Command::{Choose, Consent};
+    let mut bench = Bench::zip(false, Ok(Access::Unspecified));
+    bench.run([Choose(true), Consent(Err(FAILED)), Choose(false)]);
+    assert_eq!(bench.delivered(), ["ask", "settings"]);
+    assert!(!bench.watcher.choice);
+}
+
+#[test]
+fn quit_drops_everything_queued_with_it() {
+    use Command::{Changed, Choose, Quit};
+    let mut bench = Bench::msix(true, Ok(Access::Allowed));
+    bench.port().arrive(1, 1);
+    bench.port().calls.take();
+    // 知らせの受け取りの処理が送り口を持ち続けるので、送り手が残っていても戻ること。
+    let (tx, rx) = mpsc::channel();
+    for command in [Changed, Choose(true), Quit, Choose(true), Changed] {
+        tx.send(command).unwrap();
+    }
+    bench.watcher.run(&rx);
+    assert_eq!(bench.port().calls.take(), ["unsubscribe"]);
+    assert_eq!(bench.titles(), [""; 0]);
+    assert!(!bench.picking());
+
+    let mut bench = Bench::zip(false, Ok(Access::Unspecified));
+    let ((), events) = capture(|| bench.run([Choose(true), Quit, Choose(true)]));
+    assert_eq!(bench.delivered(), [""; 0]);
+    assert_eq!(named(&events, "os_notification_stopped").len(), 0);
+}
+
+#[test]
+fn a_batch_is_empty_on_timeout_and_none_at_the_end() {
+    let (tx, rx) = mpsc::channel();
+    let batch = || next_batch(&rx, Some(Duration::ZERO)).map(|batch| batch.len());
+    assert_eq!(batch(), Some(0));
+    tx.send(Command::Changed).unwrap();
+    tx.send(Command::Choose(true)).unwrap();
+    assert_eq!(batch(), Some(2));
+    tx.send(Command::Changed).unwrap();
+    drop(tx);
+    assert_eq!(batch(), Some(1));
+    assert_eq!(batch(), None);
+    assert!(next_batch(&rx, None).is_none());
+}
+
+#[test]
+fn the_periodic_check_runs_when_due_whatever_is_queued() {
+    // 拾っていない間の知らせは何もしないので、確かめた数に入れない。
+    let mut bench = Bench::msix(true, Ok(Access::Denied));
+    bench.port().calls.take();
+    let early = CHECK_INTERVAL - Duration::from_millis(1);
+    assert!(!bench.watcher.turn(vec![Command::Changed], early));
+    assert_eq!(bench.port().calls.take(), [""; 0]);
+    for batch in [vec![], vec![Command::Changed]] {
+        assert!(bench.watcher.turn(batch, CHECK_INTERVAL));
+        assert_eq!(bench.port().calls.take(), ["access"]);
+    }
+
+    // 命令で確かめたばかりなら重ねず、選択をやめたなら確かめない。
+    assert!(
+        bench
+            .watcher
+            .turn(vec![Command::Choose(true)], CHECK_INTERVAL)
+    );
+    assert_eq!(bench.port().calls.take(), ["access"]);
+    assert!(
+        !bench
+            .watcher
+            .turn(vec![Command::Choose(false)], CHECK_INTERVAL)
+    );
+    assert_eq!(bench.port().calls.take(), [""; 0]);
 }
