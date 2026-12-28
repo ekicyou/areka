@@ -342,6 +342,13 @@ fn forbidden_numbers(
         rows.filter_map(|row| row.key.as_str().parse().ok())
     }
     let mut forbidden = own.clone();
+    // 行の上限で畳み込みに入らなかったブレスも、`Overrides::write` の後には入りうる。
+    forbidden.extend(
+        shell
+            .surfaces
+            .iter()
+            .flat_map(|s| expand_targets(&s.targets)),
+    );
     forbidden.extend(numeric_keys(shell, |_| true));
     let borrower = (traced.own.clone(), 0);
     let bare = lent.bulks.iter().filter(|b| b.prefix.is_empty());

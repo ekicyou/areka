@@ -382,6 +382,17 @@ fn no_assigned_number_can_be_called_as_something_else() {
     assert!(copied.own.is_disjoint(&assigned) && copied.own.contains(&n(2)));
 }
 
+/// 畳み込みに入らなかった自前のブレスの番号も、割り当てに使わない。
+#[test]
+fn a_number_of_an_own_brace_the_fold_dropped_is_not_assigned() {
+    let roots = Roots::new(&[("g/shell/a", &faces(&[1]))]);
+    let own = faces(&[1_000_000_001]);
+    let traced = roots.trace(&own);
+    let parsed = parse_all(&own);
+    let forbidden = forbidden_numbers(&BTreeSet::new(), &parsed.shell, &parsed.lent, &traced);
+    assert_eq!(forbidden, BTreeSet::from([1_000_000_001]));
+}
+
 #[test]
 fn keys_avoid_the_dress_up_and_animation_numbers_of_the_composite_shell() {
     let roots = Roots::new(&[("g/shell/a", &faces(&[1]))]);
