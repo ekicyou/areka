@@ -37,6 +37,8 @@ mod child;
 mod common;
 #[path = "reactor_real_run/desktop.rs"]
 mod desktop;
+#[path = "window_reopen_real_run/fresh.rs"]
+mod fresh;
 #[path = "window_reopen_real_run/growth.rs"]
 mod growth;
 #[path = "window_reopen_real_run/menu.rs"]
@@ -57,6 +59,7 @@ use bindings::{PostMessageW, WM_CLOSE};
 use child::{Child, Meter};
 use common::per_monitor;
 use desktop::{HOST_CLASS, Records, Win, windows_of};
+use fresh::fresh_run;
 use growth::{
     Sample, Slopes, Verdict, build_stamp, first_fitted_round, fit, judge, read_idle, write_idle,
 };
@@ -531,6 +534,12 @@ fn close_races() {
 #[test]
 fn close_ways() {
     ways_run("close_ways");
+}
+
+/// 増えは測らない。回数は 1 でよい。巻き・タブ・拡大率を変えて閉じた説明書が、開き直すと初めの見え方に戻り、クリックなしで本文がキーを受けるかを見る。
+#[test]
+fn reopen_fresh() {
+    fresh_run("reopen_fresh");
 }
 
 #[test]

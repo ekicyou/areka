@@ -1060,3 +1060,108 @@ $env:AREKA_WINDOW_REOPEN="1"; pwsh -NoProfile -File <絶対パス>\tools\real-ru
 - 印の順は、走らせ直すだけでは確かめられない。`bounds.rs` の `minimum_proc` に一時の記録を足して建て直す必要がある。
 
 測った値・記録・写しは `target\window-reopen\ways-7\` に在る。
+
+## 27. 今ある実機の試験と、開き直した窓の見え方で、動きを確かめる（2026-12-28）
+
+- **今ある実機の試験は 7 件とも合格し、areka は終了コード 0 で終わり、プロセスは残らなかった。** 7 件の試験のコードは変えていない。
+- **開き直した説明書は、最初のタブ・拡大率 100%・先頭からの表示に戻り、クリックなしで本文がキーを受けた（`reopen_fresh`）。**
+- **単独で閉じた文章の窓は、7 回とも記述を手放した（`reactor_text_window_released`）。**
+- **areka を終えるときに閉じた文章の窓 9 枚には、手放した記録も `reactor_text_window_release_skipped` も出なかった。** `release_skipped` は、実機では一度も見ていない。
+
+### 今ある 7 件の条件
+
+- 相手は、帯の下で起こした areka（リリースビルド・検体は emo2）。コミットは `9ac3c605f` で、未コミットの変更は無い。25・26 節の一時の記録を外した後のコードから建てた。
+- 排他テストの机を持って回し、終わった後に返した（20:54:29〜20:59:48）。
+- 試験は 1 件ずつ回した。プロセスは各試験の前後に、この作業場の `target\` の下から起きた、名前に `areka` を含む物を数えた。7 件とも前後で 0 だった。
+- 試験の道具は、合格した回の areka の記録を消す。走っている間にハードリンクを作り、記録を残した。
+- 窓を出さない試験も合格した（`areka-reactor` 406 件、`window_reopen_real_run` 53 件。`reopen_fresh` を足した後の `window_reopen_real_run` は 58 件）。
+
+### 今ある 7 件の結果
+
+名前が `present_` で始まる 6 件は `reactor_real_run`、`three_readmes…` は `readme_markdown_real_run` の試験である。
+
+| 試験 | 結果 | 終了コード | 残ったプロセス | 示すこと |
+|---|---|---|---|---|
+| `present_info_opens_raises_and_closes_only_the_window_on_close_request` | 合格 | 0 | 無し | バージョン情報の窓が開き、前へ出す頼みの後も 1 枚で、`WM_CLOSE` でその窓だけが閉じる |
+| `present_info_closes_with_areka_while_the_window_is_open` | 合格 | 0 | 無し | バージョン情報の窓を開いたまま areka を終えられる |
+| `present_settings_opens_raises_and_closes_only_the_window_on_close_request` | 合格 | 0 | 無し | 設定の窓で、上の 1 行目と同じ |
+| `present_settings_closes_with_areka_while_the_window_is_open` | 合格 | 0 | 無し | 設定の窓を開いたまま areka を終えられ、閉じた記録が出る |
+| `present_readme_close_request_closes_only_the_readme_window` | 合格 | 0 | 無し | 説明書の窓を閉じても、バージョン情報の窓と土台の窓は残る |
+| `present_readme_opens_a_one_megabyte_readme_while_the_character_keeps_drawing` | 合格 | 0 | 無し | 約 1MB の説明書を開く間も、描画の tick が途切れない |
+| `three_readmes_at_the_limits_open_while_the_character_keeps_drawing` | 合格 | 0（5 回とも） | 無し | 上限いっぱいの 3 つのタブが開き、描画の tick が途切れず、窓を閉じた後に終われる |
+
+`three_readmes…` が出した値は次のとおりである。単位はミリ秒。
+
+| 回 | 選ばれたタブの中身 | 開くまで（`open_ms`） | 応えなかった最長の時間 | 閉じるまで |
+|---|---|---|---|---|
+| 1 | `pixels` | 1206 | 2152 | 407 |
+| 2 | `bytes` | 1009 | 3401 | 714 |
+| 3 | `table` | 903 | 952 | 515 |
+| 4 | `bytes` | 903 | 1262 | 407 |
+| 5 | `bytes` | 905 | 1934 | 306 |
+
+試験の上限は、応えなかった最長の時間が 5000 ミリ秒、tick の窓の実長が 2000 ミリ秒である。開くまでの時間と閉じるまでの時間に上限は無い。
+
+### 開き直した窓の見え方（`reopen_fresh`・1 回）
+
+今ある 7 件は窓を開き直さないので、走りを 1 つ足した。1 つの走りの中で写しを撮り、画素を比べる。
+
+1. 説明書を開いて写す（A）。PageDown を押して写す（B）。
+2. 2 つ目のタブを選んで写す（C1）。拡大率を 400% にして写す（C2）。
+3. Esc で閉じ、手放した記録を待つ。もう一度開き、同じ場所と大きさで写す（D）。
+4. 開き直した後はクリックせずに、PageDown を押して写す（E）。
+
+比べる範囲は、題名の帯・左右の端・下の端を除いた 1402×1197 画素である。変わったかどうかは、そこからタブの列と下の端の行も除いた本文（1402×1061 画素）で見る。色の成分の差が 8 を超える画素を、違う画素と数える。
+
+| 比べた写し | 求めたこと | 違う画素 |
+|---|---|---|
+| A と D | 同じ（100 画素以下） | 0 |
+| B と E | 同じ（100 画素以下） | 0 |
+| A と B | 違う（本文の 2% 以上） | 939057 |
+| A と C1 | 違う | 863986 |
+| B と C1 | 違う | 335449 |
+| C1 と C2 | 違う | 258949 |
+| A と C2 | 違う | 917616 |
+| B と C2 | 違う | 414445 |
+
+- **示すこと**: 巻き・タブ・拡大率を変えて閉じても、開き直した窓は初めの見え方に戻る。本文は、クリックなしで PageDown を受ける。最初に開いた窓も、クリックなしで受けた。
+- **示さないこと**: 直しの前との違い。窓の部品は、手放しを入れる前も、開くたびに作り直されていた（`text.rs` の `TextWindow::new`、上流の `application.rs`）。直しの前のビルドでは、この走りを回していない。
+- **条件**: コミットは `9ac3c605f` に、この試験の未コミットの変更を足した物である。製品のコードは変えていない。排他テストの机を持って回し、終わった後に返した（21:19:54〜21:21:57）。areka は終了コード 0 で終わった。
+- **1 回目の走り（`fresh-1`）**: キャラクターのランダムトークの窓が説明書に重なり、B と E の比べで止まった。その後、説明書を画面の左の端へ寄せ、ほかの窓が重なった写しは比べずに撮り直すように、試験を直した。
+- **`close_ways` の回し直し**: 窓を開く手順と手放しを待つ手順を、`reopen_fresh` と共有する関数へ移した。その後に `close_ways` を回し直し、4 つの閉じ方のどれでも手放した記録が出た（`ways-8`）。この回に一時の記録は無いので、`WM_CLOSE` の印の順は見ていない。
+
+### 要件ごとに分かったこと
+
+- **1.8**: 机を持って回し、終わった後に返した。
+- **5.3**: 開き直した説明書の最初のタブは、見えている範囲で、前と同じ中身だった（`reopen_fresh`）。
+- **7.1**: 開き直した説明書が、最初のタブ・拡大率 100%・先頭から表示され、本文がクリックなしでキーを受けることを確かめた（`reopen_fresh`）。「直しの前と同じ」は、部品が前から開くたびに作り直されていたことをコードで読んだだけである。
+- **7.2**: 開いている窓への頼みで「前へ出す」記録が出て、窓が 1 枚のままであることを、3 種類の窓で確かめた。窓の重なりの順と前面の窓は調べない。
+- **7.3**: `WM_CLOSE` を受けた窓だけが消え、土台の窓が残り、areka が終わらないことを確かめた。閉じた後も描画の tick が出ることは `three_readmes…` が調べる。キャラクターが画面に残って見えることは、7 件とも調べない。26 節の `close_ways` の写しには、3 回閉じた後にも 2 体の一部が写っている。
+- **7.4**: 窓を閉じた後に終えた回も、開いたまま終えた回も、終了コード 0 だった。プロセスが残らないことは、試験でなく走りの前後の数え上げで確かめた。
+- **7.5**: 説明書・バージョン情報・設定の窓の今ある実機の試験は、全部合格した。
+
+### 開いたまま areka を終えたときの記録
+
+記録の順は、どの回も次のとおりだった。
+
+1. `app_exit`
+2. 土台の通知領域のアイコンを外す記録（`tray_icon_removed`）
+3. 窓が無くなる記録（`reactor_window_minimum_released`）
+4. `reactor_text_window_closed`
+5. `reactor_stop`
+
+手放した記録も `release_skipped` も出ていない。`release_skipped` は、終了の知らせを送れなかったときにだけ出る。出ていないので、知らせは送れたと読める。その知らせは処理されずに捨てられたとみられる【推測】。コードのレビューは、終了の頼みから土台の片づけまでの間は送りが受け付けられ、知らせはどちらの記録も残さず捨てられる、害は無い、と述べている。記録の順はこの説明と食い違わない。ただし、土台が終了の頼みを処理した時刻と、知らせを捨てたことを示す記録は無い。記録だけからは、捨てられたのか、処理されて何も手放さなかったのかを区別できない。
+
+設定の窓を開いたまま終えた回には `reactor_notice_discarded`（`Settings(Closed)`）が出た。これは設定の窓が閉じたことを areka の側へ伝える通知で、手放しの知らせとは別である。
+
+### 走らせ方
+
+```powershell
+$env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File <絶対パス>\tools\real-run.ps1 -- cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test reactor_real_run -- present_info present_settings present_readme --nocapture --test-threads=1
+$env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File <絶対パス>\tools\real-run.ps1 -- cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test readme_markdown_real_run three_readmes -- --nocapture
+$env:AREKA_WINDOW_REOPEN="1"; pwsh -NoProfile -File <絶対パス>\tools\real-run.ps1 -- cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test window_reopen_real_run reopen_fresh -- --exact --nocapture
+```
+
+`reopen_fresh` は、ビルドの後、帯の秒読みを含めて 2 分ほどで終わる。帯が出ている間は、マウスとキーボードに触らない。主の画面の左の端に、常に手前に出る窓を置かない。キャラクターは、初めに立つ右側から動かさない。ほかの窓が重なると、60 秒まで待ってから、その窓のクラスと矩形を書いて止まる。
+
+`reopen_fresh` の値・記録・写しは `target\window-reopen\fresh-2\` に在る。今ある 7 件の試験の出力と areka の記録は `target\window-reopen\existing\`、`three_readmes…` の値と画面の写しは `target\readme-markdown\` に在る。上のコマンドで回し直すと、合格した回の areka の記録は残らない。

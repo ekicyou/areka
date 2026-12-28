@@ -102,19 +102,9 @@ pub fn ways_run(name: &'static str) {
 }
 
 fn close_once(rec: &mut Records, run: &mut Run, way: Way) -> Result<Closed, String> {
-    let pid = run.pid();
-    let shown = || titled(pid, &README).filter(|w| w.visible);
     let before = lines_with(run, TEXT_WINDOW).len();
-    let opened = lines_with(run, README.opened).len();
     let released = lines_with(run, RELEASED).len();
-    park_cursor(trial_point().1);
-    play(run, README.script)?;
-    record(run, README.opened, opened)?;
-    wait_until("showing the window", || Ok(shown()))?;
-    sleep(OPEN_FOR);
-    let window = shown().ok_or("the window closed by itself")?;
-    to_upper_right(&window)?;
-    let window = shown().ok_or("the window closed by itself")?;
+    let window = open_readme(run, Place::UpperRight)?;
     bring_front(&window)?;
     let sent_us = match way {
         Way::TitleBar => {
@@ -153,22 +143,48 @@ fn close_once(rec: &mut Records, run: &mut Run, way: Way) -> Result<Closed, Stri
             sent?
         }
     };
+    wait_released(run, released)?;
+    judge_close(&lines_with(run, TEXT_WINDOW).split_off(before), sent_us)
+}
+
+/// 主の画面で、開いた窓を寄せる所。
+#[derive(Clone, Copy)]
+pub enum Place {
+    UpperRight,
+    /// 左の端。右に立つキャラクターとバルーン、左上に出る帯のどちらにも重ならない。
+    Left,
+}
+
+/// 説明書の窓を開き、`place` へ寄せる。
+pub fn open_readme(run: &mut Run, place: Place) -> Result<Win, String> {
+    let pid = run.pid();
+    let shown = || titled(pid, &README).filter(|w| w.visible);
+    let opened = lines_with(run, README.opened).len();
+    park_cursor(trial_point().1);
+    play(run, README.script)?;
+    record(run, README.opened, opened)?;
+    wait_until("showing the window", || Ok(shown()))?;
+    sleep(OPEN_FOR);
+    let window = shown().ok_or("the window closed by itself")?;
+    move_to(&window, place)?;
+    shown().ok_or_else(|| "the window closed by itself".into())
+}
+
+/// 手放した記録が `released` 件を超え、窓が消えるまで待つ。
+pub fn wait_released(run: &Run, released: usize) -> Result<(), String> {
     let secs = PACE.after_close.as_secs();
     wait_new(run, RELEASED, released, secs)
         .ok_or_else(|| format!("no new record {RELEASED} in {secs} s"))?;
     wait_until("closing the window", || {
-        Ok(titled(pid, &README).is_none().then_some(()))
-    })?;
-    judge_close(&lines_with(run, TEXT_WINDOW).split_off(before), sent_us)
+        Ok(titled(run.pid(), &README).is_none().then_some(()))
+    })
 }
 
 /// タスクバーのボタンに乗せて窓ごとの見本を出し、この窓の見本を右クリックして「閉じる」を選ぶ。
 ///
 /// ボタンは実行ファイルの場所で選ぶので、見本に出るのは、この走りの areka の窓だけである。
 fn by_taskbar(rec: &mut Records, window: &Win) -> Result<i64, String> {
-    // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
-    let dpi = unsafe { GetDpiForWindow(window.h) } as i32;
-    let px = |dip: i32| dip * dpi / 96;
+    let px = |dip: i32| px(window, dip);
     let (bar, [left, top, right, bottom]) = taskbar()?;
     let id = format!("Appid: {}", env!("CARGO_BIN_EXE_areka"));
     let row = (top + bottom) / 2;
@@ -243,21 +259,29 @@ fn found(line: &str) -> Option<(i32, i32)> {
 
 /// 題名の帯の、右の端から `from_right`（拡大率 100% の画素）の点。
 fn caption_point(window: &Win, from_right: i32) -> (i32, i32) {
-    // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
-    let dpi = unsafe { GetDpiForWindow(window.h) } as i32;
     (
-        window.rect[2] - from_right * dpi / 96,
-        window.rect[1] + 16 * dpi / 96,
+        window.rect[2] - px(window, from_right),
+        window.rect[1] + px(window, 16),
     )
 }
 
-/// 窓を主の画面の右上へ寄せる。開く場所は毎回ずれ、題名の帯がほかの窓の下に隠れることがある。
-fn to_upper_right(window: &Win) -> Result<(), String> {
+/// 拡大率 100% の画素の数を、窓の画面の画素の数にする。
+pub fn px(window: &Win, dip: i32) -> i32 {
+    // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
+    dip * unsafe { GetDpiForWindow(window.h) } as i32 / 96
+}
+
+/// 窓を `place` へ寄せる。開く場所は毎回ずれ、題名の帯がほかの窓の下に隠れることがある。
+fn move_to(window: &Win, place: Place) -> Result<(), String> {
     let work = trial_point().1;
-    let x = work[2] - (window.rect[2] - window.rect[0]);
+    let (x, y) = match place {
+        Place::UpperRight => (work[2] - (window.rect[2] - window.rect[0]), work[1] + 20),
+        // 窓の矩形の左の端は、見えない枠である。
+        Place::Left => (work[0] - px(window, 6), work[1] + px(window, 40)),
+    };
     let flags = (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32;
     // SAFETY: 列挙した窓へ値だけを渡す。窓が消えていれば失敗が返るだけ。
-    let moved = unsafe { SetWindowPos(window.h, HWND_TOP, x, work[1] + 20, 0, 0, flags) };
+    let moved = unsafe { SetWindowPos(window.h, HWND_TOP, x, y, 0, 0, flags) };
     if !moved.as_bool() {
         return Err("the window was not moved".into());
     }
@@ -266,7 +290,7 @@ fn to_upper_right(window: &Win) -> Result<(), String> {
 }
 
 /// 前面でなければ、題名の帯の何も無い所を押して前へ出す。
-fn bring_front(window: &Win) -> Result<(), String> {
+pub fn bring_front(window: &Win) -> Result<(), String> {
     if in_front(window).is_err() {
         // 手前に出たままの、ほかの窓が帯の一部を隠すことがある。左の題と右の 3 つのボタンは避ける。
         let at = (160..=520)
@@ -280,7 +304,7 @@ fn bring_front(window: &Win) -> Result<(), String> {
     in_front(window)
 }
 
-fn in_front(window: &Win) -> Result<(), String> {
+pub fn in_front(window: &Win) -> Result<(), String> {
     if foreground() == window.h as isize {
         Ok(())
     } else {
@@ -331,7 +355,7 @@ fn may_be_preview(class: &str) -> bool {
 }
 
 /// 窓のクラス（窓が無効なら空）。
-fn class_of(h: HWND) -> String {
+pub fn class_of(h: HWND) -> String {
     let mut class = [0u16; 256];
     // SAFETY: class はローカルの配列で、長さも渡す。窓が無効なら 0 を返すだけ。
     let n = unsafe {
@@ -345,7 +369,7 @@ fn class_of(h: HWND) -> String {
 }
 
 /// 点が `window` に当たることを確かめて押す。押す直前の時刻を返す。
-fn click(window: HWND, (x, y): (i32, i32), down: i32, up: i32) -> Result<i64, String> {
+pub fn click(window: HWND, (x, y): (i32, i32), down: i32, up: i32) -> Result<i64, String> {
     mouse(0, x, y);
     sleep(KEY_GAP);
     top_at(window, (x, y))?;
