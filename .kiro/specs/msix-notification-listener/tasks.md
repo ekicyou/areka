@@ -111,7 +111,7 @@
   - _Dispatch: mechanical — 既存の項目と同じ形_
   - _Requirements: 1.2, 10.1_
 
-- [ ] 5. 説明
+- [x] 5. 説明
 - [x] 5.1 (P) 作者向けの説明を書く
   - `doc/compat-architecture.md` と `book/src/authors.md` に、`design.md`「文書の変更」が挙げる中身を書く。台詞の例は、書いた Reference の値から実際に作れる物にする
   - マニュアルの新しい説明に【0.4.2 から】が付き、`mdbook build` が通る
@@ -119,7 +119,7 @@
   - _Boundary: 作者向けの文書_
   - _Dispatch: standard — 例と戻し方の文を起こす_
   - _Requirements: 4.8, 6.8, 8.1, 8.2, 8.5, 8.6_
-- [ ] 5.2 (P) 利用者向けの説明を書く
+- [x] 5.2 (P) 利用者向けの説明を書く
   - `book/src/usage-menu.md` に始め方・やめ方・許可との関係・拾わない場合・中身の扱い、`book/src/trouble.md` に省く物と省けない物を書く
   - 新しい説明に【0.4.2 から】が付き、`mdbook build` が通る。`dist/README.txt`・`book/src/install.md`・`dist/msix/` に差分が無い
   - _Depends: 1.3_
