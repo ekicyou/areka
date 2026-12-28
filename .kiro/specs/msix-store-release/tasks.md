@@ -255,3 +255,6 @@
 - 初回の提出の前に開発者が決める事（6.1 で見つけた）: 同梱のゴーストに、14 歳とされる「むらさき」への性的な冗談、台詞に無作為に入る性的な語（人の名前とも組み合わさる）、学校に通う「ギャル」「男の子」との冗談が在る。消すか変えることを勧める。中身とファイルの一覧は `doc/store/listing.md` の「年齢の区分の質問」に在る。7.2 のチェックリストの「初回の提出の前の確かめ」に必ず載せる。
 - 7.2 へ: 申請の画面には、設計に無い欄（サポートの連絡先・「Product declarations」の OneDrive への自動の控えと、生成 AI の働きの申告）も在る。チェックリストで触れる。
 - 7.1 へ: `doc_tree_guard_test` は、`doc/README.md` に `doc/store/` の行が足されるまで赤い。
+- 8.2 へ: Secrets の `MSIX_IDENTITY_NAME`・`MSIX_IDENTITY_PUBLISHER`・`WINGET_PKGS_TOKEN` と変数の `MSIX_PUBLISHER_DISPLAY_NAME` は、2026-12-28 に登録された（名前だけ `gh` で確かめた。値が正しいかは未確認）。試しの走りは「3 つ在る」の道を通るので、合格の条件を「zip と `.msixupload` ができ、成果物 `msixupload` に残る。Release・タグ・winget の PR が増えず、ストアへも提出しない」に読み替える。Identity が無いときの道は、段の本文を手元で回した結果と `pr-check` で確かめる。
+- 7.2 へ: 上の 4 つの登録は済み。`PARTNER_CENTER_*` の 4 つ・`STORE_PRODUCT_ID`・`STORE_SUBMIT` は未登録。チェックリストには、済んだ作業を「次に行う作業」として載せず、値の確かめ方とトークンの更新のしかたを残す。winget のフォークの「Sync fork」は、リリースの直前に行う。
+- 7.3 へ: 手元の Claude の設定（`autoMode.allow`）の `/release` の文は、7.3 が決める新しい文に、開発者が差し替える。
