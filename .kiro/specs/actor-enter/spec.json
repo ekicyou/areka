@@ -1,16 +1,16 @@
 {
   "feature_name": "actor-enter",
   "created_at": "2026-12-28T10:33:34+09:00",
-  "updated_at": "2026-12-28T10:34:53+09:00",
+  "updated_at": "2026-12-28T11:24:01+09:00",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
