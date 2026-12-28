@@ -92,7 +92,7 @@
   - _Dispatch: mechanical — 走りの名と表の欄が設計に在る_
   - _Requirements: 1.8, 2.5, 6.1, 6.2, 6.5, 8.1_
 
-- [ ] 2.4 サムネイルの出ないメニューを測る
+- [x] 2.4 サムネイルの出ないメニューを測る
   - `foundation_idle` と `foundation_menu` を 100 回ずつ回す。マウスは動かさない
   - 2 本の値と判定が `research.md` の表に在る
   - _Dispatch: mechanical — 走りの名と表の欄が設計に在る_
