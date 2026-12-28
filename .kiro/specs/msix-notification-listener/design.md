@@ -276,7 +276,7 @@ flowchart TB
 | 6.1, 6.2 | 保存も送信もしない | os_notification 全体 | Security Considerations |
 | 6.3, 6.6, 6.7 | 記録・panic・持つ物 | Watcher・event・窓口 | Security Considerations |
 | 6.4 | `trace` の Reference | private_event | `loggable` |
-| 6.5 | 台詞の全文 | private_event・`script_log.rs` | `is_private` |
+| 6.5 | 台詞の全文 | private_event・`script_log.rs`・合図の記録 | `is_private`・合図の種類だけの記録 |
 | 6.8 | 防げない物の説明 | 文書 | `authors.md`・`trouble.md` |
 | 7.1 | ゴーストを出さない起動 | `main.rs` | 据え付けの位置 |
 | 7.2 | readonly | 窓口 | `save_choice` の `Withheld` の枝 |
@@ -473,6 +473,12 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 ```
 
 - `script_log.rs` の `record` は、出どころのイベントが `is_private` なら、表示の語はそのまま（`Ghost:OnOSNotification`）、台本の代わりに「（通知への返事のため、台詞を省きました）」を `emit` へ渡す。翻訳を通った台本も、出どころは元のイベントのままなので同じ枝に入る。
+
+### 合図の記録（dola と、台詞の受け口を持つクレート）
+
+- 再生は、台詞を合図（`CueCommand`）に分けて全部の受け口へ配る。担当外の合図を `debug` で丸ごと書く受け口が在り、`RUST_LOG` で `debug` より細かい段を出すと、台詞の文字がログのファイルに残る（6.5）。
+- `CueCommand` に、種類の名前だけを返す口を 1 つ置き、担当外の記録はそれを書く。台詞の出どころによらず省く。受け口は出どころを知らないためである。
+- 自分宛の命令の書き方の誤りを知らせる警告は、今のまま値を書く。タグの引数に入れた中身は、要件 6.8 の「防げない物」に当たる。
 
 ### 文書の変更
 
