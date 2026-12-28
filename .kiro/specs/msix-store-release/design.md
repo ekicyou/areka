@@ -141,7 +141,7 @@ book/src/
 
 | ファイル | 直す所 |
 |---|---|
-| `.github/workflows/release.yml` | 段「zip を作る」に `-Msix` と Identity を足す。段「提出用のファイルの確かめ」と「提出用のファイルを残す」を、「5 つの確かめ」と「Release を公開」の間に足す |
+| `.github/workflows/release.yml` | `runs-on` を `windows-2025` にする。段「zip を作る」に `-Msix` と Identity を足す。段「提出用のファイルの確かめ」と「提出用のファイルを残す」を、「5 つの確かめ」と「Release を公開」の間に足す |
 | `tools/test-all.ps1` | 段 `store submit check` と `winget pr check` と、冒頭の説明 2 行 |
 | `dist/winget/pr-body.md` | 「Validated manifest locally with」を「Validated manifest with」にする（CI が検査しても正しい文にする） |
 | `.claude/skills/release/SKILL.md`・`procedure.md` | 「`/release` の手順の直し」の表のとおり |
@@ -151,6 +151,7 @@ book/src/
 | `book/src/install.md` | 冒頭の文・「どちらで入れるか」の列・ストア版の入れ方、起動、上げ直し、外し方・最後の節の文 |
 | `book/src/usage-folders.md`・`book/src/claude-desktop.md` | 入れ方を zip と winget の 2 通りとして書いている文（前者は 14 行目、後者は 18・40・67 行目と、その前後） |
 | `book/src/usage.md`・`book/src/options.md`・`book/src/index.md` | 起動の表・winget かどうかの見分け方・フォルダの場所と上げ直しの案内。どれも読む人を zip と winget だけに分けている |
+| `book/src/authors.md`・`book/src/trouble.md`・`book/src/options-dump.md`・`book/src/usage-menu.md` | 入れ方を zip と winget だけに分けている文と、バージョン情報の窓に足した行の説明 |
 | `book/src/SUMMARY.md` | 「プライバシーポリシー」の行 |
 | `book/AUTHORING.md` | 2 節に、ポリシーのページは案内役の口調を使わないという例外。4 節の見本を `install.md` の冒頭と同じ文にそろえる。10 節の確かめの一覧を例外に合わせる |
 | `doc/README.md` | 表に `release-flow.md` と `store/` の行 |
@@ -825,7 +826,6 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | `store-winget.yml` が `workflow_run` と手での起動で動くこと | `main` に在るワークフローだけが起きる | 着地の後。`-f version=0.4.1` で起動すると、winget は在る PR を見つけて終わり、ストアは止まっていると出る。外へは何も出ない |
 | プライバシーポリシーのページが、サインインせずに開けること | `manual.yml` は `main` からだけ公開する | 着地の後、`/release` の前。チェックリストの 4 |
 | 本物のタグの走りで、成果物 `msixupload` が残り、Release の添付が 5 つのままであること | タグを打つまで動かせない | 最初の `/release` |
-| 登録した Identity の値が正しいこと | GitHub は Secrets の値を見せない。Partner Center の画面と見比べるのは開発者の作業 | チェックリストの 1 と 3 |
 | winget の枝・コミット・PR、classic のトークンの権限 | 本物の PR になる | 最初の `/release` |
 | ストアへの提出・状態の JSON の実物・`--replacePackages` の結果 | 初回の公開が済むまで動かせない | `STORE_SUBMIT` を `on` にした後の最初の版 |
 | 無料のアプリの価格を `msstore` が受け付けること | 同上。価格が `Base` という値で返ると、`msstore` は提出を止める | 同上 |
@@ -853,7 +853,7 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 4. PR を開き、PR の確かめが成功するのを見てからマージする。この spec の PR だけは、要件 12.3 のために終わりを待つ。
 5. ここで止まる。登録してある値の確かめ・`/release`・初回の提出と、その後の資格情報と `STORE_SUBMIT` の設定は、開発者がチェックリストで行う。
 
-**着地の後は、チェックリストの 1 と 2 を済ませてから `/release` を打つ。** Identity の 3 つの値と winget のトークンは登録してあるが、正しいかは確かめていない。Identity の値が手元用の値なら、タグの走りが何も公開せずに止まる。ほかの誤りなら、Release は出るが、ストアが受け付けないファイルができる。トークンが使えなければ、Release は出るが winget の PR だけが失敗する。`composite-shell` の着地は待たない。
+**着地の後は、チェックリストの 1 と 2 を済ませてから `/release` を打つ。** Identity の 3 つの値は登録してあり、Partner Center の値と同じことを確かめた。winget のトークンは登録してあるが、使えるかは確かめていない。Identity の値が手元用の値なら、タグの走りが何も公開せずに止まる。ほかの誤りなら、Release は出るが、ストアが受け付けないファイルができる。トークンが使えなければ、Release は出るが winget の PR だけが失敗する。`composite-shell` の着地は待たない。
 
 戻し方: `store-winget.yml` だけを止めたいときは、GitHub の画面でそのワークフローを無効にする。Release と crates.io は今までどおり出る。
 
