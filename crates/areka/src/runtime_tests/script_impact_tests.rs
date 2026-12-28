@@ -106,7 +106,10 @@ fn check(script: &str) -> Vec<(&'static str, String, &'static str)> {
 #[track_caller]
 fn assert_ignored_warning(event: &CapturedEvent, tag: &str) {
     assert_eq!(event.field_str("event"), Some("raw_ignored"), "{tag}");
-    assert_eq!(event.field("head"), Some(tag), "{tag}");
+    // 記録の `head` は命令の名前（英数字と `.`・`_`・`-`）までで、引数を持たない。
+    let name = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let head = tag.split_at(3 + tag[3..].find(|c| !name(c)).unwrap_or(0)).0;
+    assert_eq!(event.field("head"), Some(head), "{tag}");
 }
 
 /// strict の記録が `check_script` と同じ種類・文面・綴りを持つ。

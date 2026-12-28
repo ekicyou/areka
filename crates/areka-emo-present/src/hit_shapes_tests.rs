@@ -3,7 +3,7 @@ use std::sync::Arc;
 use areka_emo_atlas::{DecodedImage, MemoryDecoder, WicDecoderArm};
 use areka_emo_compose::{RegionMap, RegionMasks};
 use areka_parsers::shell::{
-    Collision, CollisionBounds, CollisionName, CollisionRegion, CollisionShape,
+    Collision, CollisionBounds, CollisionName, CollisionRegion, CollisionShape, ElementPath,
 };
 use wintf::ecs::IdForm;
 
@@ -237,7 +237,7 @@ fn extreme_coordinates_saturate_without_panic() {
 
 fn region(file: &str, x: i64, y: i64) -> CollisionRegion {
     CollisionRegion {
-        file: file.to_string(),
+        file: ElementPath::new(file.to_string()),
         red: 255,
         green: 0,
         blue: 0,
@@ -264,7 +264,7 @@ fn region_is_placed_at_its_position_and_converted_once() {
     let unreadable = region("missing.png", 0, 0);
     let masks = RegionMasks::load(
         [&placed, &unreadable].into_iter(),
-        std::path::Path::new("shell"),
+        |_| std::path::Path::new("shell"),
         &dec,
     );
     let regions = [
@@ -320,7 +320,7 @@ fn imported_region_is_placed_at_its_shifted_position() {
         },
     );
     let r = region("r.png", 0, 0);
-    let masks = RegionMasks::load([&r].into_iter(), std::path::Path::new("shell"), &dec);
+    let masks = RegionMasks::load([&r].into_iter(), |_| std::path::Path::new("shell"), &dec);
     let shifted = CollisionRegion {
         x: 3,
         y: 4,
@@ -371,7 +371,7 @@ fn masks_4x2(x: i64, y: i64) -> (RegionMasks, CollisionRegion) {
         },
     );
     let r = region("r.png", x, y);
-    let masks = RegionMasks::load([&r].into_iter(), std::path::Path::new("shell"), &dec);
+    let masks = RegionMasks::load([&r].into_iter(), |_| std::path::Path::new("shell"), &dec);
     (masks, r)
 }
 

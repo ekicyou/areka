@@ -56,10 +56,10 @@ fn on_the_screen(presenter: &EmoPresenter) -> Pic {
     let mut plan = empty_plan();
     plan.items = screen(presenter, A).items;
     (plan.extent.w, plan.extent.h) = t.native_size.expect("表示済み");
-    let (compose, asset) = (t.emo_world.compose_mode(), t.emo_world.asset_space());
+    let compose = t.emo_world.compose_mode();
     let mut gpu = t.gpu.borrow_mut();
     let gpu = gpu.as_mut().expect("直前に置いた");
-    pic(&OffscreenRenderer::render_plan(gpu, &plan, compose, asset).expect("描ける"))
+    pic(&OffscreenRenderer::render_plan(gpu, &plan, compose, &t.tones).expect("描ける"))
 }
 
 /// 値を映さない口の答え: 面を指定した書き出し（表示中の面・別の面）・縮小の絵・計画の絵。

@@ -3,13 +3,14 @@ use std::sync::mpsc;
 
 use areka_input::{MouseWiring, RegionSource};
 use areka_kanade::{ChangeOrigin, KanadeMsg, KanadeNotice, ShioriMethod};
-use areka_placement::seat::put_in_seat_map;
+use areka_placement::seat::{put_in_seat_map, take_from_seat_map};
 use areka_runtime::hit_region::HitRegion;
 use log_capture_kit::capture;
 
 use super::*;
-use crate::boot_resolve::boot_resolve_tests::count_event;
+use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use crate::ghost_swap::{enter_for_test, hold_for_test, install};
 use crate::ghost_switch::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::{SeatClosing, request_close};
@@ -272,4 +273,84 @@ fn a_dead_kanade_is_logged_and_the_next_recipient_still_gets_it() {
     assert_eq!(sent, 1);
     assert_eq!(count_event(&events, "other_ghost_notice_send_failed"), 1);
     assert_eq!(seats[0].kanade.try_iter().count(), 1);
+}
+
+/// 届いた GET のイベントの名前と Reference。
+fn got(seat: &Seat) -> Vec<(String, Vec<String>)> {
+    seat.kanade
+        .try_iter()
+        .map(|msg| match msg {
+            KanadeMsg::RaiseEvent {
+                id,
+                references,
+                method: ShioriMethod::Get,
+                reply: None,
+            } => (id, references),
+            _ => panic!("GET の送りではない"),
+        })
+        .collect()
+}
+
+#[test]
+fn send_to_all_reaches_each_awake_ghost_once() {
+    let (world, seats) = world_with(&["A", "B"]);
+    send_get_to_all(&world, "OnX", &s(&["r0", "r1"]));
+    for seat in &seats {
+        assert_eq!(got(seat), vec![("OnX".to_owned(), s(&["r0", "r1"]))]);
+    }
+}
+
+#[test]
+fn send_to_all_skips_busy_seats_for_good_and_logs_no_reference() {
+    let (mut world, seats) = world_with(&["A", "B", "C", "D", "E"]);
+    install(&mut world);
+    enter_for_test(&mut world, seats[0].id);
+    hold_for_test(&mut world, seats[4].id);
+    let (close_tx, _close_rx) = mpsc::channel();
+    put_in_seat_map(
+        &mut world,
+        seats[1].id,
+        MouseWiring::new(close_tx, RegionSource::Mock(no_hit)),
+    );
+    request_close(&mut world, seats[1].id, 0);
+    let (seat, inflight) = switching(seats[2].id);
+    put_in_seat_map(&mut world, seat, inflight);
+    put_in_seat_map(
+        &mut world,
+        seats[3].id,
+        ArrivalPending::Called {
+            caller: seats[0].id,
+            caller_folder: "A".into(),
+        },
+    );
+    // 終了の頼みで届いた分は、この試験の対象ではない。
+    let _ = seats[1].kanade.try_iter().count();
+
+    let ((), events) = capture(|| send_get_to_all(&world, "OnX", &s(&["secret-marker"])));
+
+    assert_eq!(got(&seats[0]).len(), 1);
+    for seat in &seats[1..] {
+        assert!(got(seat).is_empty());
+    }
+    let skipped: Vec<_> = events
+        .iter()
+        .filter(|e| format!("{e:?}").contains("event_skipped_seat"))
+        .collect();
+    assert_eq!(skipped.len(), 3, "{events:?}");
+    for (event, seat) in skipped.iter().zip(&seats[1..4]) {
+        assert_eq!(event.level, tracing::Level::INFO);
+        let text = format!("{event:?}");
+        assert!(text.contains(&seat.id.to_string()), "{text}");
+        assert!(text.contains("OnX"), "{text}");
+    }
+    assert_one_event(&events, "ghost_swap_event_withheld", tracing::Level::INFO);
+    assert!(!format!("{events:?}").contains("secret-marker"));
+
+    // 途中が明けても、とばした分は後から届かない。
+    take_from_seat_map::<SwitchInFlight>(&mut world, seats[2].id);
+    take_from_seat_map::<ArrivalPending>(&mut world, seats[3].id);
+    send_get_to_all(&world, "OnY", &[]);
+    for seat in &seats[2..4] {
+        assert_eq!(got(seat), vec![("OnY".to_owned(), vec![])]);
+    }
 }

@@ -30,6 +30,90 @@ windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) ->
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
 windows_core::link!("user32.dll" "system" fn SetWindowTextW(hwnd : HWND, lpstring : windows_core::PCWSTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn TrackPopupMenuEx(hmenu : HMENU, uflags : UINT, x : i32, y : i32, hwnd : HWND, lptpm : LPTPMPARAMS) -> windows_core::BOOL);
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdaptiveNotificationText(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    AdaptiveNotificationText,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for AdaptiveNotificationText {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IAdaptiveNotificationText>();
+}
+unsafe impl windows_core::Interface for AdaptiveNotificationText {
+    type Vtable = <IAdaptiveNotificationText as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IAdaptiveNotificationText as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for AdaptiveNotificationText {
+    type Target = IAdaptiveNotificationText;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for AdaptiveNotificationText {
+    const NAME: &'static str = "Windows.UI.Notifications.AdaptiveNotificationText";
+}
+unsafe impl Send for AdaptiveNotificationText {}
+unsafe impl Sync for AdaptiveNotificationText {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppDisplayInfo(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    AppDisplayInfo,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for AppDisplayInfo {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IAppDisplayInfo>();
+}
+unsafe impl windows_core::Interface for AppDisplayInfo {
+    type Vtable = <IAppDisplayInfo as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IAppDisplayInfo as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for AppDisplayInfo {
+    type Target = IAppDisplayInfo;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for AppDisplayInfo {
+    const NAME: &'static str = "Windows.ApplicationModel.AppDisplayInfo";
+}
+unsafe impl Send for AppDisplayInfo {}
+unsafe impl Sync for AppDisplayInfo {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppInfo(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    AppInfo,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for AppInfo {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IAppInfo>();
+}
+unsafe impl windows_core::Interface for AppInfo {
+    type Vtable = <IAppInfo as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IAppInfo as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for AppInfo {
+    type Target = IAppInfo;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for AppInfo {
+    const NAME: &'static str = "Windows.ApplicationModel.AppInfo";
+}
+unsafe impl Send for AppInfo {}
+unsafe impl Sync for AppInfo {}
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BITMAPINFO {
@@ -115,6 +199,106 @@ pub type HWND = *mut HWND__;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HWND__ {
     pub unused: i32,
+}
+windows_core::imp::define_winrt_interface!(
+    IAdaptiveNotificationText,
+    IAdaptiveNotificationText_Vtbl,
+    0x46d4a3be_609a_4326_a40b_bfde872034a3
+);
+impl IAdaptiveNotificationText {
+    pub(crate) fn Text(&self) -> windows_core::Result<String> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Text)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| {
+                let hstring: windows_core::HSTRING = core::mem::transmute(result__);
+                hstring.to_string_lossy()
+            })
+        }
+    }
+}
+#[repr(C)]
+pub struct IAdaptiveNotificationText_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Text: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IAppDisplayInfo,
+    IAppDisplayInfo_Vtbl,
+    0x1aeb1103_e4d4_41aa_a4f6_c4a276e79eac
+);
+impl IAppDisplayInfo {
+    pub(crate) fn DisplayName(&self) -> windows_core::Result<String> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).DisplayName)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| {
+                let hstring: windows_core::HSTRING = core::mem::transmute(result__);
+                hstring.to_string_lossy()
+            })
+        }
+    }
+}
+#[repr(C)]
+pub struct IAppDisplayInfo_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub DisplayName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IAppInfo,
+    IAppInfo_Vtbl,
+    0xcf7f59b3_6a09_4de8_a6c0_5792d56880d1
+);
+impl IAppInfo {
+    pub(crate) fn DisplayInfo(&self) -> windows_core::Result<AppDisplayInfo> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).DisplayInfo)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn PackageFamilyName(&self) -> windows_core::Result<String> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).PackageFamilyName)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| {
+                let hstring: windows_core::HSTRING = core::mem::transmute(result__);
+                hstring.to_string_lossy()
+            })
+        }
+    }
+}
+#[repr(C)]
+pub struct IAppInfo_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    Id: usize,
+    AppUserModelId: usize,
+    pub DisplayInfo: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub PackageFamilyName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
 }
 pub const ICON_BIG: i32 = 1;
 pub const ICON_SMALL: i32 = 0;
@@ -292,6 +476,98 @@ pub struct IModalWindow_Vtbl {
     pub Show: unsafe extern "system" fn(*mut core::ffi::c_void, HWND) -> windows_core::HRESULT,
 }
 pub type INT = i32;
+windows_core::imp::define_winrt_interface!(
+    INotification,
+    INotification_Vtbl,
+    0x108037fe_eb76_4f82_97bc_da07530a2e20
+);
+impl INotification {
+    pub(crate) fn Visual(&self) -> windows_core::Result<NotificationVisual> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Visual)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct INotification_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    ExpirationTime: usize,
+    SetExpirationTime: usize,
+    pub Visual: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    INotificationBinding,
+    INotificationBinding_Vtbl,
+    0xf29e4b85_0370_4ad3_b4ea_da9e35e7eabf
+);
+impl INotificationBinding {
+    pub(crate) fn GetTextElements(
+        &self,
+    ) -> windows_core::Result<windows_collections::IVectorView<AdaptiveNotificationText>> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetTextElements)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct INotificationBinding_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    Template: usize,
+    SetTemplate: usize,
+    Language: usize,
+    SetLanguage: usize,
+    Hints: usize,
+    pub GetTextElements: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    INotificationVisual,
+    INotificationVisual_Vtbl,
+    0x68835b8e_aa56_4e11_86d3_5f9a6957bc5b
+);
+impl INotificationVisual {
+    pub(crate) fn GetBinding(
+        &self,
+        templatename: &str,
+    ) -> windows_core::Result<NotificationBinding> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetBinding)(
+                windows_core::Interface::as_raw(self),
+                core::mem::transmute_copy(&windows_core::HSTRING::from(templatename)),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct INotificationVisual_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    Language: usize,
+    SetLanguage: usize,
+    Bindings: usize,
+    pub GetBinding: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
 windows_core::imp::define_interface!(
     IShellItem,
     IShellItem_Vtbl,
@@ -325,6 +601,205 @@ pub struct IShellItem_Vtbl {
     ) -> windows_core::HRESULT,
     GetAttributes: usize,
     Compare: usize,
+}
+windows_core::imp::define_winrt_interface!(
+    IUserNotification,
+    IUserNotification_Vtbl,
+    0xadf7e52f_4e53_42d5_9c33_eb5ea515b23e
+);
+impl IUserNotification {
+    pub(crate) fn Notification(&self) -> windows_core::Result<Notification> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Notification)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn AppInfo(&self) -> windows_core::Result<AppInfo> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).AppInfo)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn Id(&self) -> windows_core::Result<u32> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Id)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub(crate) fn CreationTime(&self) -> windows_core::Result<windows_time::DateTime> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreationTime)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+}
+#[repr(C)]
+pub struct IUserNotification_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Notification: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub AppInfo: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub Id: unsafe extern "system" fn(*mut core::ffi::c_void, *mut u32) -> windows_core::HRESULT,
+    pub CreationTime: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows_time::DateTime,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IUserNotificationChangedEventArgs,
+    IUserNotificationChangedEventArgs_Vtbl,
+    0xb6bd6839_79cf_4b25_82c0_0ce1eef81f8c
+);
+#[repr(C)]
+pub struct IUserNotificationChangedEventArgs_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    IUserNotificationListener,
+    IUserNotificationListener_Vtbl,
+    0x62553e41_8a06_4cef_8215_6033a5be4b03
+);
+impl IUserNotificationListener {
+    pub(crate) fn RequestAccessAsync(
+        &self,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<UserNotificationListenerAccessStatus>>
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).RequestAccessAsync)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn GetAccessStatus(
+        &self,
+    ) -> windows_core::Result<UserNotificationListenerAccessStatus> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetAccessStatus)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub(crate) fn NotificationChanged<F>(
+        &self,
+        handler: F,
+    ) -> windows_core::Result<windows_core::EventRevoker>
+    where
+        F: Fn(
+                windows_core::Ref<UserNotificationListener>,
+                windows_core::Ref<UserNotificationChangedEventArgs>,
+            ) + Send
+            + Sync
+            + 'static,
+    {
+        let handler: TypedEventHandler<UserNotificationListener, UserNotificationChangedEventArgs> = {
+            let com = windows_core::imp::DelegateBox::<
+                TypedEventHandler<UserNotificationListener, UserNotificationChangedEventArgs>,
+                F,
+            >::new(
+                &TypedEventHandlerBox::<
+                    UserNotificationListener,
+                    UserNotificationChangedEventArgs,
+                    F,
+                >::VTABLE,
+                handler,
+            );
+            unsafe { core::mem::transmute(windows_core::imp::box_new(com)) }
+        };
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            let token__ = (windows_core::Interface::vtable(self).NotificationChanged)(
+                windows_core::Interface::as_raw(self),
+                windows_core::Interface::as_raw(&handler),
+                &mut result__,
+            )
+            .map(|| result__)?;
+            Ok(windows_core::EventRevoker::new(
+                self.clone(),
+                token__,
+                windows_core::Interface::vtable(self).RemoveNotificationChanged,
+            ))
+        }
+    }
+    pub(crate) fn GetNotificationsAsync(
+        &self,
+        kinds: NotificationKinds,
+    ) -> windows_core::Result<
+        windows_future::IAsyncOperation<windows_collections::IVectorView<UserNotification>>,
+    > {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetNotificationsAsync)(
+                windows_core::Interface::as_raw(self),
+                kinds,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IUserNotificationListener_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub RequestAccessAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub GetAccessStatus: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut UserNotificationListenerAccessStatus,
+    ) -> windows_core::HRESULT,
+    pub NotificationChanged: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut i64,
+    ) -> windows_core::HRESULT,
+    pub RemoveNotificationChanged:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i64) -> windows_core::HRESULT,
+    pub GetNotificationsAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        NotificationKinds,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IUserNotificationListenerStatics,
+    IUserNotificationListenerStatics_Vtbl,
+    0xff6123cf_4386_4aa3_b73d_b804e5b63b23
+);
+#[repr(C)]
+pub struct IUserNotificationListenerStatics_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Current: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IWICBitmapDecoder,
@@ -648,6 +1123,139 @@ pub const MF_POPUP: i32 = 16;
 pub const MF_SEPARATOR: i32 = 2048;
 pub const MF_STRING: i32 = 0;
 pub const MF_UNCHECKED: i32 = 0;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Notification(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    Notification,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for Notification {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, INotification>();
+}
+unsafe impl windows_core::Interface for Notification {
+    type Vtable = <INotification as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <INotification as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for Notification {
+    type Target = INotification;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Notification {
+    const NAME: &'static str = "Windows.UI.Notifications.Notification";
+}
+unsafe impl Send for Notification {}
+unsafe impl Sync for Notification {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NotificationBinding(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    NotificationBinding,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for NotificationBinding {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, INotificationBinding>();
+}
+unsafe impl windows_core::Interface for NotificationBinding {
+    type Vtable = <INotificationBinding as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <INotificationBinding as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for NotificationBinding {
+    type Target = INotificationBinding;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for NotificationBinding {
+    const NAME: &'static str = "Windows.UI.Notifications.NotificationBinding";
+}
+unsafe impl Send for NotificationBinding {}
+unsafe impl Sync for NotificationBinding {}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct NotificationKinds(pub u32);
+impl NotificationKinds {
+    pub const Toast: Self = Self(1);
+}
+impl windows_core::imp::TypeKind for NotificationKinds {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for NotificationKinds {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"enum(Windows.UI.Notifications.NotificationKinds;u4)",
+    );
+    const NAME: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"Windows.UI.Notifications.NotificationKinds");
+}
+impl NotificationKinds {
+    pub const fn contains(&self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+impl core::ops::BitOr for NotificationKinds {
+    type Output = Self;
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+impl core::ops::BitAnd for NotificationKinds {
+    type Output = Self;
+    fn bitand(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+}
+impl core::ops::BitOrAssign for NotificationKinds {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0.bitor_assign(other.0);
+    }
+}
+impl core::ops::BitAndAssign for NotificationKinds {
+    fn bitand_assign(&mut self, other: Self) {
+        self.0.bitand_assign(other.0);
+    }
+}
+impl core::ops::Not for NotificationKinds {
+    type Output = Self;
+    fn not(self) -> Self {
+        Self(self.0.not())
+    }
+}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NotificationVisual(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    NotificationVisual,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for NotificationVisual {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, INotificationVisual>();
+}
+unsafe impl windows_core::Interface for NotificationVisual {
+    type Vtable = <INotificationVisual as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <INotificationVisual as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for NotificationVisual {
+    type Target = INotificationVisual;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for NotificationVisual {
+    const NAME: &'static str = "Windows.UI.Notifications.NotificationVisual";
+}
+unsafe impl Send for NotificationVisual {}
+unsafe impl Sync for NotificationVisual {}
 pub const OFN_EXPLORER: i32 = 524288;
 pub const OFN_FILEMUSTEXIST: i32 = 4096;
 pub const OFN_HIDEREADONLY: i32 = 4;
@@ -767,8 +1375,212 @@ pub const TPM_LEFTALIGN: i32 = 0;
 pub const TPM_RETURNCMD: i32 = 256;
 pub const TPM_RIGHTBUTTON: i32 = 2;
 pub const TPM_TOPALIGN: i32 = 0;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TypedEventHandler<TSender, TResult>(
+    windows_core::IUnknown,
+    core::marker::PhantomData<TSender>,
+    core::marker::PhantomData<TResult>,
+)
+where
+    TSender: windows_core::RuntimeType + 'static,
+    TResult: windows_core::RuntimeType + 'static;
+unsafe impl<
+    TSender: windows_core::RuntimeType + 'static,
+    TResult: windows_core::RuntimeType + 'static,
+> windows_core::Interface for TypedEventHandler<TSender, TResult>
+{
+    type Vtable = TypedEventHandler_Vtbl<TSender, TResult>;
+    const IID: windows_core::GUID =
+        windows_core::GUID::from_signature(<Self as windows_core::RuntimeType>::SIGNATURE);
+}
+impl<TSender: windows_core::RuntimeType + 'static, TResult: windows_core::RuntimeType + 'static>
+    windows_core::RuntimeType for TypedEventHandler<TSender, TResult>
+{
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::new()
+        .push_slice(b"pinterface({9de1c534-6ae1-11e0-84e1-18a905bcc53f}")
+        .push_slice(b";")
+        .push_other(TSender::SIGNATURE)
+        .push_slice(b";")
+        .push_other(TResult::SIGNATURE)
+        .push_slice(b")");
+}
+#[repr(C)]
+pub struct TypedEventHandler_Vtbl<TSender, TResult>
+where
+    TSender: windows_core::RuntimeType + 'static,
+    TResult: windows_core::RuntimeType + 'static,
+{
+    base__: windows_core::IUnknown_Vtbl,
+    Invoke: unsafe extern "system" fn(
+        this: *mut core::ffi::c_void,
+        sender: windows_core::imp::AbiType<TSender>,
+        args: windows_core::imp::AbiType<TResult>,
+    ) -> windows_core::HRESULT,
+    TSender: core::marker::PhantomData<TSender>,
+    TResult: core::marker::PhantomData<TResult>,
+}
+struct TypedEventHandlerBox<
+    TSender,
+    TResult,
+    F: Fn(windows_core::Ref<TSender>, windows_core::Ref<TResult>) + Send + Sync + 'static,
+>(core::marker::PhantomData<(TSender, TResult, fn() -> F)>)
+where
+    TSender: windows_core::RuntimeType + 'static,
+    TResult: windows_core::RuntimeType + 'static;
+impl<
+    TSender: windows_core::RuntimeType + 'static,
+    TResult: windows_core::RuntimeType + 'static,
+    F: Fn(windows_core::Ref<TSender>, windows_core::Ref<TResult>) + Send + Sync + 'static,
+> TypedEventHandlerBox<TSender, TResult, F>
+{
+    const VTABLE : TypedEventHandler_Vtbl < TSender , TResult , > = TypedEventHandler_Vtbl::< TSender , TResult , > { base__ : windows_core::IUnknown_Vtbl { QueryInterface : windows_core::imp::DelegateBox::< TypedEventHandler < TSender , TResult > , F >::QueryInterface , AddRef : windows_core::imp::DelegateBox::< TypedEventHandler < TSender , TResult > , F >::AddRef , Release : windows_core::imp::DelegateBox::< TypedEventHandler < TSender , TResult > , F >::Release , } , Invoke : Self::Invoke , TSender : core::marker::PhantomData::< TSender > , TResult : core::marker::PhantomData::< TResult > } ;
+    unsafe extern "system" fn Invoke(
+        this: *mut core::ffi::c_void,
+        sender: windows_core::imp::AbiType<TSender>,
+        args: windows_core::imp::AbiType<TResult>,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            let this = &*(this as *mut *mut core::ffi::c_void
+                as *mut windows_core::imp::DelegateBox<TypedEventHandler<TSender, TResult>, F>);
+            (this.invoke)(
+                core::mem::transmute_copy(&sender),
+                core::mem::transmute_copy(&args),
+            );
+            windows_core::HRESULT(0)
+        }
+    }
+}
 pub type UINT = u32;
 pub type UINT_PTR = usize;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UserNotification(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    UserNotification,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for UserNotification {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IUserNotification>();
+}
+unsafe impl windows_core::Interface for UserNotification {
+    type Vtable = <IUserNotification as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IUserNotification as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for UserNotification {
+    type Target = IUserNotification;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for UserNotification {
+    const NAME: &'static str = "Windows.UI.Notifications.UserNotification";
+}
+unsafe impl Send for UserNotification {}
+unsafe impl Sync for UserNotification {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UserNotificationChangedEventArgs(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    UserNotificationChangedEventArgs,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for UserNotificationChangedEventArgs {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IUserNotificationChangedEventArgs>();
+}
+unsafe impl windows_core::Interface for UserNotificationChangedEventArgs {
+    type Vtable = <IUserNotificationChangedEventArgs as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID =
+        <IUserNotificationChangedEventArgs as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for UserNotificationChangedEventArgs {
+    type Target = IUserNotificationChangedEventArgs;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for UserNotificationChangedEventArgs {
+    const NAME: &'static str = "Windows.UI.Notifications.UserNotificationChangedEventArgs";
+}
+unsafe impl Send for UserNotificationChangedEventArgs {}
+unsafe impl Sync for UserNotificationChangedEventArgs {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UserNotificationListener(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    UserNotificationListener,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl UserNotificationListener {
+    pub(crate) fn Current() -> windows_core::Result<Self> {
+        Self::IUserNotificationListenerStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Current)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        })
+    }
+    fn IUserNotificationListenerStatics<
+        R,
+        F: FnOnce(&IUserNotificationListenerStatics) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<
+            UserNotificationListener,
+            IUserNotificationListenerStatics,
+        > = windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeType for UserNotificationListener {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IUserNotificationListener>();
+}
+unsafe impl windows_core::Interface for UserNotificationListener {
+    type Vtable = <IUserNotificationListener as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IUserNotificationListener as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for UserNotificationListener {
+    type Target = IUserNotificationListener;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for UserNotificationListener {
+    const NAME: &'static str = "Windows.UI.Notifications.Management.UserNotificationListener";
+}
+unsafe impl Send for UserNotificationListener {}
+unsafe impl Sync for UserNotificationListener {}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct UserNotificationListenerAccessStatus(pub i32);
+impl UserNotificationListenerAccessStatus {
+    pub const Unspecified: Self = Self(0);
+    pub const Allowed: Self = Self(1);
+    pub const Denied: Self = Self(2);
+}
+impl windows_core::imp::TypeKind for UserNotificationListenerAccessStatus {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for UserNotificationListenerAccessStatus {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"enum(Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus;i4)",
+    );
+    const NAME: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus",
+    );
+}
 pub type WICBitmapDitherType = i32;
 pub const WICBitmapDitherTypeNone: WICBitmapDitherType = 0;
 pub type WICBitmapPaletteType = i32;

@@ -91,7 +91,7 @@ pub struct BoxReport {
 }
 
 /// 報告の種類。すべて原因と対象を欄に持つ（欄の文字列は原文のまま）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum BoxIssue {
     /// `balloon.` の後ろが空のブレス。採らない。
     BraceEmptyName { heading: String },

@@ -26,6 +26,29 @@ fn open_err(path: &Path) -> OpenError {
     }
 }
 
+/// 1 チャンネルの中の `hz` の波の、0 番のフレームで位相 0 の成分と、それと 1/4 周期ずれた成分。
+#[cfg(any(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+))]
+pub(super) fn tone_levels(samples: &[f32], channel: usize, rate: u32, hz: f32) -> (f32, f32) {
+    use std::f32::consts::TAU;
+
+    let one: Vec<f32> = samples.iter().copied().skip(channel).step_by(2).collect();
+    let (sine, cosine) = one
+        .iter()
+        .enumerate()
+        .fold((0.0, 0.0), |(sine, cosine), (i, sample)| {
+            let phase = TAU * hz * i as f32 / rate as f32;
+            (sine + sample * phase.sin(), cosine + sample * phase.cos())
+        });
+    let scale = 2.0 / one.len() as f32;
+    (sine * scale, cosine * scale)
+}
+
 #[test]
 fn heads_select_the_format() {
     for (head, feature) in [
@@ -36,6 +59,7 @@ fn heads_select_the_format() {
         (MP3_FRAME, "mp3"),
         (b"\xff\xf3\x40\xc0", "mp3"),
         (b"\xff\xe3\x40\xc0", "mp3"),
+        (WMA, "wma"),
     ] {
         assert_eq!(
             detect(head).map(|(name, _)| name),
@@ -47,8 +71,7 @@ fn heads_select_the_format() {
 
 #[test]
 fn unknown_heads_are_unsupported() {
-    let unknown: [&[u8]; 12] = [
-        WMA,
+    let unknown: [&[u8]; 11] = [
         b"MThd\0\0\0\x06\0\x01\0\x02\x01\xe0MT",
         b"\0\0\0\x20ftypM4A \0\0\0\0",
         b"RIFF\x24\0\0\0AVI LIST",
@@ -76,7 +99,13 @@ fn missing_file_and_folder_fail_to_open() {
     assert_eq!(open_err(dir.path()).kind, FailureKind::Open);
 }
 
-#[cfg(not(all(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
+#[cfg(not(all(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+)))]
 #[test]
 fn disabled_format_names_its_feature() {
     for (enabled, head, feature) in [
@@ -84,6 +113,7 @@ fn disabled_format_names_its_feature() {
         (cfg!(feature = "vorbis"), OGG, "`vorbis`"),
         (cfg!(feature = "flac"), FLAC, "`flac`"),
         (cfg!(feature = "mp3"), MP3_FRAME, "`mp3`"),
+        (cfg!(feature = "wma"), WMA, "`wma`"),
     ] {
         if enabled {
             continue;

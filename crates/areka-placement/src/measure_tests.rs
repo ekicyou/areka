@@ -15,7 +15,13 @@ use log_capture_kit::{ExpectField, capture, expect_one};
 type Measured = Result<MeasuredSizes, PlacementError>;
 /// 組み込みの既定の面で測る（今の期待値はどれも組み込みの面 0／10 の大きさ）。
 fn measure_builtin(s: &Path, b: &Path, ids: &[usize], k: &MeasureScaling) -> Measured {
-    measure_scope_sizes(s, b, ids, &DefaultSurfaces::builtin(), &|_| *k)
+    measure_scope_sizes(
+        &ShellSource::without_lenders(s),
+        b,
+        ids,
+        &DefaultSurfaces::builtin(),
+        &|_| *k,
+    )
 }
 
 /// 片方のスコープだけ連動の強制が在るとき、大きさはそれぞれのスコープの倍率で出て、
@@ -37,7 +43,7 @@ fn measure_scales_each_scope_with_its_own_zooms_and_returns_native_sizes() {
     let scaling = |scope: usize| scope_scaling(96, AuthorDpi::DEFAULT, seat.zooms(scope as u32));
     with_com_initialized(|| {
         let out = measure_scope_sizes(
-            &emo2("shell/master"),
+            &ShellSource::without_lenders(&emo2("shell/master")),
             &balloon_root(),
             &[0, 1],
             &DefaultSurfaces::builtin(),
@@ -771,7 +777,7 @@ fn measure_emo2_fixture_applies_k_end_to_end() {
 ///
 /// **この検査がここに居る理由**: 文字コードの読みの檻が固定するのは `charset::decode` と
 /// `shell::parse` を組み合わせた結果の等値——すなわちパーサ層の性質であって、
-/// 採寸の本番経路（`measure.rs` が呼ぶ `load_shell_target_quiet`）の読取が実際に `decode` を
+/// 採寸の本番経路（`measure.rs` が呼ぶ `load_shell_target_from`）の読取が実際に `decode` を
 /// 通っているかどうかには触れない。配線を `read_to_string` へ戻してもパーサ層の検査は緑のまま
 /// 通り抜ける。本番経路が復号を経由することを押さえるのは、採寸の入口を呼ぶ本ファイルの役目。
 #[test]

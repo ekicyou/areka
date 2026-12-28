@@ -24,6 +24,7 @@ const FIXED_WRITER_NAMES: &[&str] = &[
     "areka.balloon.offset.scope(0).scaling",
     "areka.log.keepdays",
     "areka.window.raiseontalk",
+    "areka.osnotification.receive",
     "currentghost.scope(0).scaling",
     "currentghost.balloon.scope(1).scaling",
     "currentghost.scope(0).currentmonitor.dpi",
@@ -50,6 +51,7 @@ fn every_persist_key() -> Vec<PersistKey> {
         | PersistKey::AnimatedImageMaxPixels
         | PersistKey::AnimatedImageMaxTotalPixels
         | PersistKey::LogKeepDays
+        | PersistKey::OsNotification
         | PersistKey::BalloonOffsetZoom { .. }
         | PersistKey::WindowAdjacent { .. } => key,
     };
@@ -79,6 +81,7 @@ fn every_persist_key() -> Vec<PersistKey> {
             PersistKey::AnimatedImageMaxPixels,
             PersistKey::AnimatedImageMaxTotalPixels,
             PersistKey::LogKeepDays,
+            PersistKey::OsNotification,
         ]
         .map(witness),
     );
@@ -91,14 +94,14 @@ fn production_table_validates() {
 }
 
 #[test]
-fn production_table_has_24_file_rows_and_4_fast_rows() {
+fn production_table_has_25_file_rows_and_4_fast_rows() {
     let shapes = |home| {
         KEY_TABLE
             .iter()
             .filter(|r| matches!(r.matches, KeyMatch::Shape(_)) && r.home == Some(home))
             .count()
     };
-    assert_eq!(shapes(Home::File), 24);
+    assert_eq!(shapes(Home::File), 25);
     assert_eq!(shapes(Home::Fast), 4);
 }
 
@@ -140,6 +143,7 @@ fn every_persist_key_canonical_name_hits_a_file_row() {
             PersistKey::DisplayZoom => Some("100"),
             PersistKey::BalloonSync | PersistKey::RaiseOnTalk => Some("true"),
             PersistKey::LogKeepDays => Some("7"),
+            PersistKey::OsNotification => Some("false"),
             _ => None,
         };
         assert_eq!(row.default, default, "{name}");

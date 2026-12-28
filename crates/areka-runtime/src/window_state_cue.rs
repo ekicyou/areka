@@ -117,7 +117,7 @@ impl dola::cue::CueSink for WindowStateCueSink {
                 return;
             }
             debug!(
-                command = ?cue.command,
+                command = cue.command.kind(),
                 "WindowStateCueSink: 開けない荷物・キャリアでない cue を良性に読み飛ばす（担当外・宛名の規律）"
             );
             return;

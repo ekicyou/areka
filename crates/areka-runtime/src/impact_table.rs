@@ -191,6 +191,8 @@ pub static IMPACT_ROWS: &[ImpactRow] = &[
     low(bang("anim")),
     low(bang("bind")),
     low(bang("bind-noevent")),
+    low(bang_arg("actor", "enter")),
+    low(bang_arg("actor", "leave")),
     low(bang("effect")),
     low(bang("effect2")),
     low(bang("filter")),

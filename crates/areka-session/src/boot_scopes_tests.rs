@@ -30,7 +30,7 @@ fn append(path: &Path, lines: &str) {
 }
 
 /// 準備の後に窓を投函し、閉包を走らせて席の窓のスコープを返す（準備が結線へ渡す集まりと一緒に）。
-fn boot_scopes(rig: &mut SwitchRig) -> (Vec<u32>, Vec<usize>) {
+pub(super) fn boot_scopes(rig: &mut SwitchRig) -> (Vec<u32>, Vec<usize>) {
     let cfg = rig.cfg("A");
     let prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
     let descript_scopes = prepared.descript.scopes.clone();

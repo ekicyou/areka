@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_emo_compose::{BoxName, BoxSelect, TextRoute};
+use areka_emo_compose::{BoxName, BoxSelect, SurfaceRenumber, TextRoute};
 use dola::cue::ActorKey;
 
 pub use areka_emo_compose::SurfaceKeyOutcome;
@@ -20,6 +20,14 @@ pub struct SurfaceFallback {
     pub surface_ids: BTreeSet<u32>,
     /// スコープごとの戻り先の候補の並び（descript の既定の面 → 組み込みの既定の面）。
     pub candidates: BTreeMap<ActorKey, Vec<u32>>,
+    /// 前のシェルからの番号の引き継ぎ。
+    pub renumber: SurfaceRenumber,
+}
+
+impl SurfaceFallback {
+    fn candidates_of(&self, actor: &ActorKey) -> &[u32] {
+        self.candidates.get(actor).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// スコープ 1 つの行き先の状態。記録の無いスコープは「非表示・普通のバルーン」と同じ。
@@ -77,6 +85,18 @@ impl TextLayerState {
         tracing::debug!(actor = %actor, ?surface, dest = ?self.destination(actor), "\\s による行き先の決定");
     }
 
+    /// シェルの切替: 各スコープの今の番号を、同じ絵の新しい番号へ替える（[`TextRoute::renumber`]）。
+    /// [`Self::set_box_index`] の前に 1 度だけ呼ぶ。
+    pub fn renumber_surfaces(&mut self, fallback: &SurfaceFallback) {
+        for (actor, scope) in &mut self.routes {
+            scope.route.renumber(
+                &fallback.renumber,
+                &fallback.surface_ids,
+                fallback.candidates_of(actor),
+            );
+        }
+    }
+
     /// シェルの切替: 今の面が新しいシェルに無いスコープだけを、候補の最初に在る面（無ければ非表示）へ
     /// 替える（行き先の引き直しは [`Self::route_surface`] に任せる）。非表示のスコープは替えない。
     /// 替えたスコープがあれば `true`。
@@ -85,13 +105,9 @@ impl TextLayerState {
             .routes
             .iter()
             .filter_map(|(actor, scope)| {
-                let candidates = fallback
-                    .candidates
-                    .get(actor)
-                    .map_or(&[][..], Vec::as_slice);
                 let outcome = scope
                     .route
-                    .fallback_outcome(&fallback.surface_ids, candidates)?;
+                    .fallback_outcome(&fallback.surface_ids, fallback.candidates_of(actor))?;
                 Some((actor.clone(), scope.route.surface()?, outcome))
             })
             .collect();

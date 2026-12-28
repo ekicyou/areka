@@ -153,6 +153,8 @@ pub struct RuntimeWiring {
     /// 今のシェルの静的な着せ替えの既定（起動の資産から・シェルの差し替えで置き直す）。ghost の読み直しで
     /// 控える着せ替えを「この既定との差」にするのに使う。
     pub static_binds: areka_seriko::DefaultBinds,
+    /// 今のシェルの着せ替えの名前表（`static_binds` と同じ時に置き直す）。
+    pub(crate) bind_resolver: areka_seriko::BindResolver,
     /// スコープの倍率と DPI の表（ゴーストの起動ごとに新しい）。
     /// 書き手は毎フレームの相、読み手は実行系の読み口（`rewire_runtime_consumers` が登録する）。
     pub(super) scope_scale: ScopeScaleCells,
@@ -190,6 +192,7 @@ impl RuntimeWiring {
         assets: BootAssets,
     ) -> Self {
         let static_binds = assets.static_binds.clone();
+        let bind_resolver = assets.bind_resolver.clone();
         let (scaling_tx, scaling_rx) = ScalingSender::channel(None);
         Self {
             presenter,
@@ -230,6 +233,7 @@ impl RuntimeWiring {
             // 控えは読み直しの起こし直しだけが渡す（ふつうの起動・切替は無し）。
             shell_carry: None,
             static_binds,
+            bind_resolver,
             scope_scale: ScopeScaleCells::default(),
             scope_adds: ScopeAdds::default(),
             balloon_props: BalloonPropsTable::default(),

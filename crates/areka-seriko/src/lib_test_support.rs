@@ -1,9 +1,14 @@
 //! 層をまたぐテストの道具の受け口。`lib.rs` がテストのときだけ
 //! `crate::test_support` として繋ぐ。表・役者・状態・部品・時刻の各テストが同じ定義を使う。
 
+use std::sync::Arc;
+
 use areka_emo_compose::{
-    Cell, ComposeMethod, EmoWorld, FilmId, PartKey, PatternFrame, PatternState,
+    AssetColorSpace, Cell, ComposeMethod, EmoWorld, FilmId, LenderFacts, LenderKey, Lenders,
+    PartKey, PatternFrame, PatternState, SetId,
 };
+use areka_parsers::package::ScopeBinds;
+use areka_parsers::shell::LenderId;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 use dola::{TimePoint, TimeSpan};
@@ -25,6 +30,30 @@ pub(crate) const KINDS: [&str; 6] = [
 /// 動く絵と手書きの `always` を置いた検体のシェル（中身は同じフォルダの README）。
 pub(crate) const ANIMATED_PLAYBACK_SHELL: &str =
     include_str!("../../areka-emo-compose/tests/fixtures/animated-playback/shell/surfaces.txt");
+
+/// 着せ替えの表と「直に借りたか」の並びから組む、借り口の表。借り口 n（1 から）の面 0 は 100n 番、
+/// 着せ替えの番号 d の鍵は 1000n + d になる。
+pub(crate) fn lenders_of(tables: Vec<(ScopeBinds, bool)>) -> Arc<Lenders> {
+    let mut gates = std::collections::BTreeMap::new();
+    let mut surfaces = std::collections::BTreeMap::new();
+    let mut facts = Vec::new();
+    for (n, (binds, direct)) in (1..).zip(tables) {
+        surfaces.insert(100 * n, (LenderId(n), 0));
+        gates.extend((binds.names.iter()).map(|b| ((LenderId(n), b.id), 1000 * n + b.id)));
+        facts.push(LenderFacts {
+            key: LenderKey {
+                borrower: ("home".into(), 0),
+                lender: (format!("相手{n}"), 0),
+            },
+            set: SetId(1),
+            asset_space: AssetColorSpace::default(),
+            animation_sort: None,
+            binds,
+            direct,
+        });
+    }
+    Arc::new(Lenders::new("home".into(), facts, surfaces, gates))
+}
 
 /// 本文を本番と同じ順（読み手 → 畳み込み → 表）で表にする。
 pub(crate) fn table_of(text: &str) -> AnimationTable {

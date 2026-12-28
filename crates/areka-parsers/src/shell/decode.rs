@@ -12,10 +12,11 @@
 //!   alias／append は "surface" を含むので、`surfaceNNN` より**先**に判定する。
 //! - descriptブレスとトップレベル行（`Token::TopLevel`）からは `animation-sort`／`collision-sort`
 //!   だけを読む。charset・version など他の行は保持しない。
-//! - `surfaceNNN`・`surface.append*` は見出しの記述子（`N,M`・`N-M`・`!N`）を `parse_targets` で
+//! - `surfaceNNN`・`surface.append*` は見出しの記述子（`N,M`・`N-M`・`!N`）を `lender::read_heading` で
 //!   展開せずに捕捉し、本体の element（`overlay`・`base`）・collision・animation を共有の
 //!   `decode_elements`・`decode_collisions`・`decode_animations` で読む。
-//! - `sakura.`・`kero.`・`char<N>.` の `surface.alias` は `KEY,[id,...]` を持ち主つきの不透明キー＋順序付き ID へ写す（重複も保持）。
+//! - `sakura.`・`kero.`・`char<N>.` の `surface.alias` と頭の無い `surface.alias` は `KEY,[id,...]` を持ち主つきの不透明キー＋順序付き ID へ写す（重複も保持）。
+//!   ほかのシェルから借りる書き方は `lender` が読む。
 //! - 読めない番号は 0 にせず飛ばして崩れ（`ShellIssue`）を積む。範囲の幅は
 //!   シェル全体の合計に上限 `RANGE_WIDTH_CAP` をかける。崩れの知らせ
 //!   （`Token::Unclosed`／`Token::Reopened`）は `parse_all` が写すので、ここでは読まない。
@@ -32,6 +33,9 @@ use super::element_method_words::is_image_element_method;
 use super::element_options::read_options;
 use super::interval::read_interval;
 use super::legacy::{self, FormatSeen, LegacyKey};
+use super::lender::{
+    LenderName, LentFault, LentTargets, LentText, read_heading, split_lent_picture,
+};
 use super::lexer::{Token, heading_text};
 use super::model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
@@ -51,9 +55,19 @@ pub(crate) struct Reading {
     pub(crate) issues: Vec<ShellIssue>,
     formats: FormatSeen,
     option_lines: Vec<(u32, String, Vec<AnimationOptionFault>)>,
+    /// ほかのシェルから借りる書き方の読み。`None` なら読まない（alias.txt）。
+    pub(super) lent: Option<LentText>,
 }
 
 impl Reading {
+    /// 借りる書き方も読む（surfaces.txt）。
+    pub(super) fn with_lent() -> Self {
+        Self {
+            lent: Some(LentText::default()),
+            ..Self::default()
+        }
+    }
+
     /// ブレスの見出しを崩れの名指しに使う原文として控える。
     pub(crate) fn begin(&mut self, header: &[String]) {
         self.heading = heading_text(header);
@@ -66,10 +80,57 @@ impl Reading {
             .push(ShellIssue::UnreadableNumber { heading, text });
     }
 
+    /// 別名の値は欄 1 の `[id,...]` だけ。角括弧の無い `6,2106,2206` の 2 つ目より後は読まないので崩れに積む。
+    pub(super) fn unread_extras(&mut self, fields: &[String]) {
+        for extra in fields.iter().skip(2) {
+            self.unreadable(extra);
+        }
+    }
+
     fn too_wide(&mut self, text: &str) {
         let heading = self.heading.clone();
         let text = text.to_string();
         self.issues.push(ShellIssue::RangeTooWide { heading, text });
+    }
+
+    /// 借りる書き方を使ったことを残す。
+    pub(super) fn mark_lent(&mut self) {
+        if let Some(lent) = &mut self.lent {
+            lent.uses_syntax = true;
+        }
+    }
+
+    pub(super) fn refuse_lent(&mut self, text: &str, fault: LentFault) {
+        if let Some(lent) = &mut self.lent {
+            lent.refuse(text.to_string(), fault);
+        }
+    }
+
+    /// 今の見出しを丸ごと断る（語と相手の名前を空白で区切った見出し）。
+    pub(super) fn refuse_heading(&mut self) {
+        self.refuse_lent(&self.heading.clone(), LentFault::BlankInHeading);
+    }
+
+    fn override_lent(&mut self, brace: DefRef, targets: Vec<(LenderName, AppendTarget)>) {
+        if let Some(lent) = &mut self.lent
+            && !targets.is_empty()
+        {
+            lent.overrides.push(LentTargets { brace, targets });
+        }
+    }
+
+    /// 範囲の幅をシェル全体の合計に足す。上限を越える範囲は足さずに崩れを積み、`false` を返す。
+    pub(super) fn admits(&mut self, target: &AppendTarget, field: &str) -> bool {
+        if let AppendTarget::Range { start, end } = target {
+            // 逆向きの範囲も同じ幅で数える（少なく見積もらない）。
+            let width = u64::from(start.abs_diff(*end)) + 1;
+            if self.range_width + width > RANGE_WIDTH_CAP {
+                self.too_wide(field);
+                return false;
+            }
+            self.range_width += width;
+        }
+        true
     }
 
     /// 読み込みの終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積む。
@@ -147,8 +208,12 @@ impl Reading {
     fn element_options(&mut self, element: &Element) {
         let reading = read_options(element.options.as_str());
         let path = element.path.as_str();
-        // 入れ子の面の見分けは emo-compose の `element_kind` と同じ規則。
-        let nested = !path.is_empty() && path.bytes().all(|b| b.is_ascii_digit());
+        // 入れ子の面の見分けは emo-compose の `element_kind` と同じ規則。`シェル:番号` も同じに見る。
+        let number = match split_lent_picture(path) {
+            Some((Ok(_), number)) => number,
+            _ => path,
+        };
+        let nested = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
         let nested_fault = (nested && reading.clip.is_some()).then(|| {
             (
                 ElementOptionFault::NestedSurface,
@@ -187,7 +252,7 @@ pub(crate) fn empty_shell() -> Shell {
 #[cfg(test)]
 pub(crate) fn decode(tokens: Vec<Token>) -> Shell {
     let mut shell = empty_shell();
-    let mut reading = Reading::default();
+    let mut reading = Reading::with_lent();
     for token in &tokens {
         decode_token(&mut shell, token, &mut reading);
     }
@@ -234,7 +299,7 @@ fn dispatch_block(
         return;
     }
     if head == "surface.alias" {
-        // 正典の綴りは `sakura.`・`kero.`・`char*.` の 3 つだけ（`surface` の番号の無い surface も作らない）。
+        decode_alias_block(shell, body, AliasOwner::Shared, reading);
         return;
     }
     if let Some(owner) = alias_owner(head) {
@@ -247,12 +312,14 @@ fn dispatch_block(
     }
     if let Some(header_number) = head.strip_prefix("surface") {
         let rest = header.get(1..).unwrap_or(&[]);
-        let targets = parse_targets(header_number, rest, reading);
-        if targets.is_empty() {
+        let (targets, lent) = read_heading(header_number, rest, reading);
+        if targets.is_empty() && lent.is_empty() {
             // 記述子が 1 つも残らないブレスは積まない。
             return;
         }
         let index = shell.surfaces.len();
+        let lends = !lent.is_empty();
+        reading.override_lent(DefRef::Surface(index), lent);
         shell.definitions.push(DefRef::Surface(index));
         // overlay・base 以外の element メソッド等は値にしない。
         shell.surfaces.push(Surface {
@@ -262,7 +329,7 @@ fn dispatch_block(
             animations: decode_animations(body, reading),
         });
         push_osuwari_point(shell, PointHost::Surface(index), body, reading);
-        decode_surface_names(shell, body);
+        decode_surface_names(shell, body, lends, reading);
     }
 
     // 未知ブロック（未対応ヘッダ）は何も積まない。
@@ -294,6 +361,9 @@ fn decode_elements(body: &[Vec<String>], reading: &mut Reading) -> Vec<Element> 
                 method: DrawMethod::new(field_string(fields, 1)),
                 options: ElementOptions::new(fields.get(5..).unwrap_or_default().join(",")),
             };
+            if split_lent_picture(element.path.as_str()).is_some() {
+                reading.mark_lent();
+            }
             reading.element_options(&element);
             elements.push(element);
         }
@@ -437,7 +507,7 @@ fn decode_collisionex_row(
                 return Err(CollisionExFault::BadRegion);
             };
             let region = CollisionRegion {
-                file,
+                file: ElementPath::new(file),
                 red,
                 green,
                 blue,
@@ -629,7 +699,7 @@ fn animation_slot<'a>(
 
 /// `surface.append*` 追記ブロックを `SurfaceAppend` へ decode し `shell.appends` へ積む。
 ///
-/// - ターゲット指定はヘッダから `parse_targets` で記述子リストとして捕捉する（展開しない）。
+/// - ターゲット指定はヘッダから `read_heading` で記述子リストとして捕捉する（展開しない）。
 /// - element・collision・animation・お座り位置は通常 surface と同じ読み手で読む。
 /// - append は出現順で `shell.appends` に保持する。
 /// - 失敗しない（`Result` でない・パニックしない）。
@@ -642,12 +712,13 @@ fn decode_append_block(
     let head = header.first().map(String::as_str).unwrap_or("");
     let header_number = head.strip_prefix("surface.append").unwrap_or("");
     let rest = header.get(1..).unwrap_or(&[]);
-    let targets = parse_targets(header_number, rest, reading);
-    if targets.is_empty() {
+    let (targets, lent) = read_heading(header_number, rest, reading);
+    if targets.is_empty() && lent.is_empty() {
         return;
     }
 
     let index = shell.appends.len();
+    reading.override_lent(DefRef::Append(index), lent);
     shell.definitions.push(DefRef::Append(index));
     shell.appends.push(SurfaceAppend {
         targets,
@@ -670,45 +741,32 @@ fn push_osuwari_point(
     }
 }
 
-/// append ターゲット指定を記述子リスト `Vec<AppendTarget>` へ捕捉する（展開しない）。
+/// 自前の番号の 1 欄を記述子にする（ヘッダ数値・列挙要素で共用）。
 ///
-/// ヘッダ数値 `header` を **第1要素**とし、後続 `rest`（列挙・範囲）を続けた順序付きリストを返す。
-/// ヘッダ数値は列挙された単一 ID と同格に扱い、カテゴリ番号的な特別扱いはしない。範囲 `a-b` は
-/// `Range` 記述子として保持し、個別 ID へ展開しない（展開・実 surface ツリーへの転記は下流）。
-///
-/// 入力例: `header="10"`, `rest=["2100-2110", "2200-2210"]`
-///   → `[Single(10), Range{2100,2110}, Range{2200,2210}]`。
-/// 入力例: `header="2200"`, `rest=[]` → `[Single(2200)]`。
-///
-/// 読めない記述子と、範囲の幅の合計が上限を越える記述子は飛ばし、`reading` に崩れを積む。
-/// 箱の転記も同じ関数を通るので同じ上限がかかる。
-pub(super) fn parse_targets(
-    header: &str,
-    rest: &[String],
-    reading: &mut Reading,
-) -> Vec<AppendTarget> {
-    std::iter::once(header)
-        .chain(rest.iter().map(String::as_str))
-        .filter_map(|field| parse_target_element(field, reading))
-        .collect()
+/// 読めない欄（`UnreadableNumber`）と、範囲の幅の合計が上限を越える欄（`RangeTooWide`）は、
+/// 0 にせず `None`。番号の値と除外の範囲（広げない）には上限をかけない。
+/// 箱の転記も同じ読みを通るので同じ上限がかかる。
+pub(super) fn parse_target_element(field: &str, reading: &mut Reading) -> Option<AppendTarget> {
+    let Some(target) = read_target(field) else {
+        reading.unreadable(field);
+        return None;
+    };
+    reading.admits(&target, field).then_some(target)
 }
 
-/// 単一ターゲットフィールドを `AppendTarget` へ写像する（ヘッダ数値・列挙要素で共用）。
+/// 番号の欄を記述子へ写す（読めなければ `None`）。
 ///
 /// - 先頭 `!` は除外指定（`!N`→`Exclude`・`!a-b`→`ExcludeRange`）。記述子のまま保持し減算しない。
 /// - `-` を含むフィールドは `a-b` 範囲とみなし `Range{start,end}` を返す（展開しない）。それ以外は `Single`。
 ///   範囲の両端は trim する。
-/// - 読めない数は 0 にせず `None`（`UnreadableNumber`）。
-/// - `Range` の幅（`end - start + 1`・`u64`）をシェル全体で足し、合計が `RANGE_WIDTH_CAP` を越えるなら
-///   `None`（`RangeTooWide`）。番号の値と除外の範囲（広げない）にはかけない。
-fn parse_target_element(field: &str, reading: &mut Reading) -> Option<AppendTarget> {
+pub(super) fn read_target(field: &str) -> Option<AppendTarget> {
     let number = |text: &str| text.trim().parse::<u32>().ok();
     let pair = |text: &str| {
         let (start, end) = text.split_once('-')?;
         Some((number(start)?, number(end)?))
     };
     // 除外指定 `!`（satori 実例・ukadoc）。
-    let target = match field.strip_prefix('!') {
+    match field.strip_prefix('!') {
         Some(excluded) if excluded.contains('-') => {
             pair(excluded).map(|(start, end)| AppendTarget::ExcludeRange { start, end })
         }
@@ -717,21 +775,7 @@ fn parse_target_element(field: &str, reading: &mut Reading) -> Option<AppendTarg
             pair(field).map(|(start, end)| AppendTarget::Range { start, end })
         }
         None => number(field).map(AppendTarget::Single),
-    };
-    let Some(target) = target else {
-        reading.unreadable(field);
-        return None;
-    };
-    if let AppendTarget::Range { start, end } = target {
-        // 逆向きの範囲も同じ幅で数える（少なく見積もらない）。
-        let width = u64::from(start.abs_diff(end)) + 1;
-        if reading.range_width + width > RANGE_WIDTH_CAP {
-            reading.too_wide(field);
-            return None;
-        }
-        reading.range_width += width;
     }
-    Some(target)
 }
 
 /// トップレベル行が `animation-sort`／`collision-sort` なら値を `shell` へ充填する。
@@ -776,6 +820,7 @@ pub(crate) fn alias_owner(head: &str) -> Option<AliasOwner> {
 /// - **値は順序付き数値 ID**: field[1] の角括弧を剥がし、内側をカンマ分割して u32 へ写す。
 ///   読めない項目は 0 にせず飛ばして崩れを積む。
 /// - **重複キーは潰さない**: 同一キーの複数出現を全保持する（衝突解決は下流）。
+/// - まとめ書きと断った行は積まない（`lender` が控える）。
 /// - キー欠落は読み飛ばす。値欠落・空 `[]` は空 ids で保持する。
 fn decode_alias_block(
     shell: &mut Shell,
@@ -783,40 +828,60 @@ fn decode_alias_block(
     owner: AliasOwner,
     reading: &mut Reading,
 ) {
+    let mut lent = reading.lent.take();
     for fields in body {
         let key = match fields.first() {
             Some(k) => k,
             None => continue,
         };
+        let ids = match &mut lent {
+            Some(lent) => lent.read_alias_row(shell.aliases.len(), owner, fields, reading),
+            None => Some(parse_alias_ids(
+                fields.get(1).map(String::as_str).unwrap_or(""),
+                reading,
+            )),
+        };
+        let Some(ids) = ids else {
+            continue;
+        };
         shell.definitions.push(DefRef::Alias(shell.aliases.len()));
         shell.aliases.push(SurfaceAlias {
             key: AliasKey::new(key.clone()),
-            ids: parse_alias_ids(fields.get(1).map(String::as_str).unwrap_or(""), reading),
+            ids,
             owner,
         });
-        // 値は欄 1 の `[id,...]` だけ。角括弧の無い `6,2106,2206` の 2 つ目より後は読まないので崩れに積む。
-        for extra in fields.iter().skip(2) {
-            reading.unreadable(extra);
-        }
+        reading.unread_extras(fields);
     }
+    reading.lent = lent;
 }
 
 /// surface ブレスの本体の `name,定義名` を、最後に積んだ面の面の名前として積む。
 ///
 /// 指す番号は見出しの最初の `Single` か `Range` の始まり（除外は数えない）。無ければ積まない。
-fn decode_surface_names(shell: &mut Shell, body: &[Vec<String>]) {
+/// `lends`（見出しが相手を指す）なら、指す番号の無い名前を断る。
+fn decode_surface_names(
+    shell: &mut Shell,
+    body: &[Vec<String>],
+    lends: bool,
+    reading: &mut Reading,
+) {
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#name_2c_5b9a_7fa9_540d:1
-    let Some(id) = shell.surfaces.last().and_then(|surface| {
+    let id = shell.surfaces.last().and_then(|surface| {
         surface.targets.iter().find_map(|target| match *target {
             AppendTarget::Single(id) | AppendTarget::Range { start: id, .. } => Some(id),
             _ => None,
         })
-    }) else {
-        return;
-    };
+    });
     for fields in body {
         match fields.as_slice() {
             [key, name, ..] if key == "name" && !name.is_empty() => {
+                let Some(id) = id else {
+                    if lends {
+                        let text = format!("{} name,{name}", reading.heading);
+                        reading.refuse_lent(&text, LentFault::NameOfLent);
+                    }
+                    continue;
+                };
                 shell.definitions.push(DefRef::Alias(shell.aliases.len()));
                 shell.aliases.push(SurfaceAlias {
                     key: AliasKey::new(name.clone()),
@@ -834,24 +899,28 @@ fn decode_surface_names(shell: &mut Shell, body: &[Vec<String>]) {
 /// 前後の `[` `]` は無くてもよい。空要素・非数値は飛ばして崩れを積む。
 /// 空（`[]` または空文字列）は空 `Vec` を返す。
 fn parse_alias_ids(value: &str, reading: &mut Reading) -> Vec<u32> {
+    alias_items(value)
+        .filter_map(|item| {
+            let id = item.parse::<u32>().ok();
+            if id.is_none() {
+                reading.unreadable(item);
+            }
+            id
+        })
+        .collect()
+}
+
+/// alias 値フィールドの角括弧を剥がし、`,` で分けた項目（trim 済み）を返す。中身が空なら 0 件。
+pub(super) fn alias_items(value: &str) -> impl Iterator<Item = &str> {
     let inner = value
         .strip_prefix('[')
         .and_then(|s| s.strip_suffix(']'))
         .unwrap_or(value)
         .trim();
-    if inner.is_empty() {
-        return Vec::new();
-    }
-    inner
-        .split(',')
-        .filter_map(|s| {
-            let id = s.trim().parse::<u32>().ok();
-            if id.is_none() {
-                reading.unreadable(s.trim());
-            }
-            id
-        })
-        .collect()
+    (!inner.is_empty())
+        .then(|| inner.split(',').map(str::trim))
+        .into_iter()
+        .flatten()
 }
 
 /// 文字コードごとの固定物 4 種が同一の解析結果を産むことを固定する兄弟テスト。

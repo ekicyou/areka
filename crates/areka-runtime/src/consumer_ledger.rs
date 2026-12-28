@@ -75,7 +75,8 @@ pub enum CommandConsumer {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cscaling_2c_500d_7387_5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cscaling_2c_6a2a_500d_7387_2c_7e26_500d_7387_2c_30aa_30d7_30b7_30e7_30f3_5d:1
     MoveSink,
-    /// `\![bind]`・`\![bind-noevent]`（着せ替え）の担当消費者（表示系 seriko）。
+    /// `\![bind]`・`\![bind-noevent]`（着せ替え）と、areka 独自の登場と退場
+    /// `\![actor,enter,…]`・`\![actor,leave,…]` の担当消費者（表示系 seriko）。
     Seriko,
     /// 重なり指定・重なり解除の担当消費者
     /// （[`ZOrderCueSink`](super::zorder_cue::ZOrderCueSink)）。名前だけでは決まらず、
@@ -412,6 +413,8 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
             WindowStateSink,
         ),
         (areka_seriko::BIND_NOEVENT_COMMAND, None, Seriko),
+        (areka_seriko::ACTOR_COMMAND, Some("enter"), Seriko),
+        (areka_seriko::ACTOR_COMMAND, Some("leave"), Seriko),
         (areka_parsers::sakura::MARKER_COMMAND, None, TextLayer),
         (
             areka_emo_text::reveal_fade::TEXT_COMMAND,

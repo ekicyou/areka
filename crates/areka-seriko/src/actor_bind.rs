@@ -3,7 +3,8 @@
 //! [`super::dispatch_message`] が名前で選んだ正準キャリアだけがここへ来る。2 つの名前は同じに当て、
 //! 記録の `name` の欄だけで分かれる。SHIORI へ送る道は持たない。
 
-use dola::cue::TalkCue;
+use dola::TimePoint;
+use dola::cue::{ActorKey, TalkCue};
 
 use super::emit_display;
 use crate::bind::{BindDirective, BindResolver, NamedBindResult, apply_bind_directive};
@@ -32,13 +33,28 @@ pub(super) fn on_bind<O: SurfaceOutput>(
         return;
     }
 
-    // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の着せ替えで判定してから替える。
-    let at = cue.fire_time;
-    let caught = loop_runtime.catch_up(&cue.actor, Slot::Shell, at, states);
-    let before = loop_runtime.before_dressing(&cue.actor, states);
+    // 出来事の時刻は合図の発火時刻。
+    redress(
+        states,
+        loop_runtime,
+        out,
+        &cue.actor,
+        cue.fire_time,
+        |states| apply_and_log(bind_resolver, states, cue, name, &directive),
+    );
+}
+
+/// 着せ替えの指令を当てて、パーツごとに記録する。面を出し直す指令は最後の 1 件だけを返す。
+fn apply_and_log(
+    bind_resolver: &BindResolver,
+    states: &mut ScopeStates,
+    cue: &TalkCue,
+    name: &str,
+    directive: &BindDirective,
+) -> Option<DisplayCommand> {
     // 形ごとの当て方は `apply_bind_directive`（パーツ 1 つずつ `apply_named_bind`）。ここは記録と発行だけ。
     let mut last_changed: Option<DisplayCommand> = None;
-    for applied in apply_bind_directive(states, bind_resolver, &cue.actor, &directive) {
+    for applied in apply_bind_directive(states, bind_resolver, &cue.actor, directive) {
         let (category, part, on) = (&applied.category, &applied.part, applied.on);
         match applied.result {
             NamedBindResult::NoNamespace => {
@@ -101,11 +117,27 @@ pub(super) fn on_bind<O: SurfaceOutput>(
         }
     }
 
-    let restored = loop_runtime.note_dressed(&cue.actor, at, before, states);
-    if let Some(command) = restored.or(last_changed) {
+    last_changed
+}
+
+/// `scope` の着せ替えを時刻 `at` に `apply` で替え、変われば今の絵で 1 回だけ出す。`apply` は面を出し直す指令を返す。
+pub(super) fn redress<O: SurfaceOutput>(
+    states: &mut ScopeStates,
+    loop_runtime: &mut LoopRuntime,
+    out: &mut O,
+    scope: &ActorKey,
+    at: TimePoint,
+    apply: impl FnOnce(&mut ScopeStates) -> Option<DisplayCommand>,
+) {
+    // `at` までの区切りを今の着せ替えで判定してから替える。
+    let caught = loop_runtime.catch_up(scope, Slot::Shell, at, states);
+    let before = loop_runtime.before_dressing(scope, states);
+    let changed = apply(states);
+    let restored = loop_runtime.note_dressed(scope, at, before, states);
+    if let Some(command) = restored.or(changed) {
         // 途中の姿は出さず、最後の集合で 1 件だけ。部品のコマを載せ直した Show があればそれを出す。
         let command = loop_runtime
-            .refresh(&cue.actor, Slot::Shell, at, states)
+            .refresh(scope, Slot::Shell, at, states)
             .unwrap_or(command);
         emit_display(out, command);
     } else if let Some(command) = caught {

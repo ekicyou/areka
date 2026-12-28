@@ -11,8 +11,8 @@ use super::element_fit_warp_tests::{
     AT, CANVAS, CLEAR, Picture, Px, SIZE, assert_drawn, at, face, ground, paint, scene, solid,
     stills, words,
 };
-use crate::gpu_atlas::GpuAtlas;
 use crate::gpu_atlas::tests::warp;
+use crate::gpu_atlas::{GpuAtlas, LeafTones};
 
 /// 左・上・右・下。
 pub(super) type Sides = [f64; 4];
@@ -64,8 +64,8 @@ impl Stage {
             &mut issues,
         );
         assert_eq!(issues, []);
-        let (compose, asset) = (world.compose_mode(), world.asset_space());
-        let drawn = OffscreenRenderer::render_plan(&mut self.gpu, &out, compose, asset);
+        let (compose, tones) = (world.compose_mode(), LeafTones::of(world));
+        let drawn = OffscreenRenderer::render_plan(&mut self.gpu, &out, compose, &tones);
         let drawn = drawn.expect("画面の外へ描く");
         assert_eq!((drawn.width(), drawn.height()), CANVAS, "外形は変わらない");
         drawn

@@ -8,10 +8,12 @@
 //! - 公開型の派生は `Clone, Debug, PartialEq` に留める（`serde` / `Eq` / `Hash` は付けない）。
 //! - 公開 enum（`Interval` / `AppendTarget`）は `#[non_exhaustive]`。
 //! - opaque NewType（`ElementPath` / `AliasKey` / `CollisionName`）はフィールド非公開・
-//!   `new()` と `as_str` のみ公開。
+//!   `new()` と `as_str` のみ公開（`ElementPath` は借り口の番号も持つ）。
 //! - descript ヘッダ・charset はモデルに保持しない。
 //!
-//! 依存方向 `model ← lexer ← decode ← parse` の最上流。例外は animation の option の値の型（`AnimationOptions`）と、崩れの記録の重さ `tracing::Level` だけ。
+//! 依存方向 `model ← lexer ← decode ← parse` の最上流。例外は animation の option の値の型（`AnimationOptions`）・借り口の番号（`LenderId`）と、崩れの記録の重さ `tracing::Level` だけ。
+
+use super::lender::LenderId;
 
 /// surfaces.txt 全体のルート集約（下流共有 I/O 契約）。
 /// descript ヘッダ・charset は保持しない。
@@ -127,19 +129,32 @@ impl ElementOptions {
     }
 }
 
-/// element 画像パスの opaque 中身（読込・検証しない）。
+/// element 画像パスの opaque 中身と、画像を持つシェルの借り口（読込・検証しない）。
 #[derive(Clone, Debug, PartialEq)]
-pub struct ElementPath(String);
+pub struct ElementPath {
+    inner: String,
+    lender: LenderId,
+}
 
 impl ElementPath {
-    /// 無加工の画像パス文字列を保持する `ElementPath` を構築する。
+    /// 無加工の画像パス文字列を保持する、自前（借り口 0）の `ElementPath` を構築する。
     pub fn new(inner: String) -> Self {
-        ElementPath(inner)
+        Self::lent(inner, LenderId::default())
+    }
+
+    /// 借り口 `lender` のシェルが持つ画像の `ElementPath` を構築する。
+    pub fn lent(inner: String, lender: LenderId) -> Self {
+        ElementPath { inner, lender }
     }
 
     /// 画像パスの opaque 中身を読み取る（改変不可）。
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.inner
+    }
+
+    /// 画像を持つシェルの借り口。
+    pub fn lender(&self) -> LenderId {
+        self.lender
     }
 }
 
@@ -454,7 +469,7 @@ pub struct CollisionBounds {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CollisionRegion {
     /// 書いたまま（区切りも大小文字も変えない・開かない）。
-    pub file: String,
+    pub file: ElementPath,
     pub red: u8,
     pub green: u8,
     pub blue: u8,
@@ -540,6 +555,8 @@ pub enum AliasOwner {
     Character(u32),
     /// surface ブレスの `name,定義名`（どのキャラクターからも引ける）。
     SurfaceName,
+    /// 頭の無い `surface.alias` のブレス（どのキャラクターからも、その別名より先に引ける）。
+    Shared,
 }
 
 /// alias キーの opaque 中身（意味解釈しない）。

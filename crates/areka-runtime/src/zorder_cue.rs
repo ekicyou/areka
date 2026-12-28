@@ -100,11 +100,11 @@ impl dola::cue::CueSink for ZOrderCueSink {
                     "ZOrderCueSink: 自分宛（set/reset）の開けない荷物を良性に読み飛ばす（宛名の規律）"
                 ),
                 CueCommand::Custom { .. } => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "ZOrderCueSink: 他人宛の開けない荷物を良性に読み飛ばす（担当外・宛名の規律）"
                 ),
                 _ => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "ZOrderCueSink: キャリアでない cue を良性に読み飛ばす（担当外）"
                 ),
             }

@@ -47,7 +47,11 @@ pub(super) static SECTIONS: &[&[Row]] = &[
         Row::Frame(Frame::Install),
         Row::Group(&ROOTS),
     ],
-    &[Row::Frame(Frame::Settings), Row::Frame(Frame::Info)],
+    &[
+        Row::Frame(Frame::OsNotification),
+        Row::Frame(Frame::Settings),
+        Row::Frame(Frame::Info),
+    ],
     &[Row::Frame(Frame::Close), Row::Frame(Frame::CloseAll)],
 ];
 

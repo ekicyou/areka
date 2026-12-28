@@ -78,3 +78,10 @@
 - 見積もりは 5〜8 タスク。
 - 読み取りだけの走りでは書かない（`areka-sylphya` の控えの仕組みに従う）。
 - 上の「分かっていないこと」は、要件の議題の前に SSP で測る。測れなければ、仮の答えに「未確認」と書く。
+
+## 申し送り（`actor-enter` より・2026-12-28 の着地）
+
+- **変わった事実**: `actor-enter` が先に着地した。登場は、`crates/areka-seriko/src/state_cast.rs` の `replace_dress` がスコープの着せ替え（`ScopeDress`）を丸ごと替える。`\![bind,…]` の受け手（`actor_bind.rs` の `on_bind`）と `apply_bind` は通らない。替えた後に `publish_worn` を呼ぶので、`SerikoSink::worn_binds` で読む写しは、登場でも変わる。
+- **見直しが要る論点**: 写しから記録を作ると、登場のたびに記録が変わり、要件 7.4 に反する。記録は利用者の操作を受けた所で作り、登場と退場では作らない。戻した着せ替えは、初めに登場した人がそのまま持つ（名札の付いたことの無い場所では着せ替えを替えない）。
+- **この spec が足す物**: 設計のテスト 23（登場と退場で記録が変わらず、初めの人は戻した姿で立つ）。後から着地する側が足す約束なので、この spec の持ち分になった。
+- **参照先**: `.kiro/specs/completed/actor-enter/` の `requirements.md` の Adjacent expectations と、`design.md` の Revalidation Triggers。

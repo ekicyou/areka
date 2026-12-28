@@ -238,3 +238,28 @@ fn hover_keys_warn_once_per_missing_name_and_missing_bind_animation() {
         "{logs:?}"
     );
 }
+
+/// 番号だけが同じ相手のアニメーションは、自前の組に当たるものに数えない。
+#[test]
+fn a_lent_animation_of_the_same_number_does_not_serve_an_own_hover_key() {
+    let mut world = EmoWorld::build(&areka_parsers::shell::parse(
+        "surface7\n{\ncollision0,0,0,10,10,閉じる\nanimation30.interval,bind\n\
+         animation30.pattern0,overlay,10,0,0,0\n}\n",
+    ));
+    let lender = areka_parsers::shell::LenderId(1);
+    let lenders = areka_emo_compose::Lenders::new(
+        "home".into(),
+        Vec::new(),
+        [(7, (lender, 7))].into(),
+        [((lender, 30), 1030)].into(),
+    );
+    world.set_lenders(std::sync::Arc::new(lenders), Default::default());
+    let table = AnimationTable::from_world(&world);
+    let mut groups = areka_parsers::package::BindGroupDefaults::new();
+    let name = areka_parsers::shell::CollisionName::new("閉じる".into());
+    groups.entry(0).or_default().hover.insert(30, name);
+    let (_, logs) = capture_lines(LineFormat::LevelTargetFields, || {
+        table.check_hover_keys(&crate::DefaultBinds::from_groups(&groups))
+    });
+    assert_eq!(count(&logs, "hover_bindgroup_without_bind_animation"), 1);
+}

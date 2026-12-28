@@ -8,11 +8,12 @@
 //! - `balloon.名前`ブレス: 見出しの `balloon.` より後ろを名前とし、本体の行を欄の列のまま持つ。
 //! - `surface*`ブレス・`surface.append*`ブレス: 箱の element定義が 0 件でも 1 件ずつ並べる
 //!   （畳み込みが「その時点で既にあるサーフェス」を追えるようにするため）。見出しは
-//!   画像の読み手と同じ `decode::parse_targets` で読む。
+//!   画像の読み手と同じ `lender::read_heading` で読む。
 //! - 箱の element定義 `elementN,balloon,名前,X,Y` は番号・名前・X・Y を文字列のまま持ち、
 //!   欠けた欄は空文字列にする。
 
-use super::decode::{Reading, field_string, is_box_element_method, parse_targets};
+use super::decode::{Reading, field_string, is_box_element_method};
+use super::lender::read_heading;
 use super::model::AppendTarget;
 use super::parse::parse_all;
 
@@ -40,7 +41,10 @@ pub struct BoxBrace {
 /// `surface*`・`surface.append*`ブレスの見出しと箱の element定義。
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxSurfaceLines {
-    /// 見出しの番号の記述子（展開しない・画像の読み手と同じ読み方）。
+    /// 見出しの自前の番号の記述子（展開しない・画像の読み手と同じ読み方）。
+    ///
+    /// 相手だけを指すブレスでは空。`n` 番目の `Surface`・`Append` は `Shell` の `surfaces[n]`・`appends[n]` と
+    /// 同じブレスなので、相手を指す記述子は `LentTargets.brace` で引く。
     pub targets: Vec<AppendTarget>,
     /// 箱の element定義（登場順）。
     pub elements: Vec<BoxElementLine>,
@@ -106,8 +110,8 @@ fn surface_lines(
     body: &[Vec<String>],
     reading: &mut Reading,
 ) -> Option<BoxSurfaceLines> {
-    let targets = parse_targets(number, rest, reading);
-    if targets.is_empty() {
+    let (targets, lent) = read_heading(number, rest, reading);
+    if targets.is_empty() && lent.is_empty() {
         return None;
     }
     let elements = body

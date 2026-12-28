@@ -8,7 +8,7 @@ use wintf::ecs::world::TickWaker;
 
 use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::DrawNodes;
-use crate::gpu_atlas::{GpuAtlas, LeafTone};
+use crate::gpu_atlas::{GpuAtlas, LeafTones};
 
 use super::picture_changed::notify_picture_changed;
 use super::scale_change::{AppliedScale, ScaleChange};
@@ -185,17 +185,13 @@ impl EmoPresenter {
         } else {
             target.budget.planned()
         };
-        let tone = LeafTone::of(
-            target.emo_world.asset_space(),
-            target.emo_world.compose_mode(),
-        );
         target.looks.apply(target_id, plan, &target.atlas);
         prepare_gpu(
             world,
             target.gpu.get_mut(),
             &target.atlas,
             target.looks.drawn(plan),
-            tone,
+            &target.tones,
             cache_hit && target.looks.is_empty(),
             target_id,
             &mut target.failure_note,
@@ -298,7 +294,7 @@ impl EmoPresenter {
         let gpu = target.gpu.get_mut().as_mut().expect("直前に用意した");
         let nodes = target.nodes.as_mut().expect("装着と一緒に作る");
         let drawn = target.looks.drawn(&entry.plan);
-        let rebuilt = nodes.sync(world, gpu, drawn, tone)?;
+        let rebuilt = nodes.sync(world, gpu, drawn, &target.tones)?;
         target.budget.note_rebuilds(rebuilt);
         let plan_items = u32::try_from(drawn.items.len()).unwrap_or(u32::MAX);
         let plan_groups = drawn
@@ -493,7 +489,7 @@ pub(super) fn prepare_gpu(
     gpu: &mut Option<GpuAtlas>,
     atlas: &AtlasTable,
     plan: &DrawPlan,
-    tone: LeafTone,
+    tones: &LeafTones,
     reuse: bool,
     target_id: TargetId,
     note: &mut Option<(&'static str, i32)>,
@@ -511,7 +507,7 @@ pub(super) fn prepare_gpu(
     else {
         if reuse && let Some(gpu) = gpu.as_mut() {
             return gpu
-                .prepare(plan, tone, *note)
+                .prepare(plan, tones, *note)
                 .map_err(|e| remember(note, e));
         }
         // 同じ原因の続きは 2 回目から DEBUG。原因は返す `Device` の値と同じ。
@@ -536,12 +532,12 @@ pub(super) fn prepare_gpu(
     let repeat = *note;
     if let Some(gpu) = gpu.as_mut().filter(|g| *g.device() == device) {
         return gpu
-            .prepare(plan, tone, repeat)
+            .prepare(plan, tones, repeat)
             .map_err(|e| remember(note, e));
     }
     let mut fresh = GpuAtlas::new_with(&device, atlas, repeat).map_err(|e| remember(note, e))?;
     fresh
-        .prepare(plan, tone, repeat)
+        .prepare(plan, tones, repeat)
         .map_err(|e| remember(note, e))?;
     *gpu = Some(fresh);
     Ok(())

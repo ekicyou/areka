@@ -82,7 +82,7 @@ impl dola::cue::CueSink for InstallCueSink {
                 ),
                 _ => debug!(
                     event = "install_cue_skip",
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "[InstallCueSink] 担当外の cue を読み飛ばす"
                 ),
             }

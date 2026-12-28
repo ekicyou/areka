@@ -56,11 +56,11 @@ impl CueSink for PropSetCueSink {
                     "PropSetCueSink: 自分宛（{PROP_SET_CUE_NAME}）の非正準 Custom params を良性スキップ"
                 ),
                 CueCommand::Custom { .. } => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "PropSetCueSink: 他人宛/未知名の非正準 Custom params を良性スキップ（担当外）"
                 ),
                 _ => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "PropSetCueSink: 非キャリア cue を良性スキップ（担当外・R6.2）"
                 ),
             }

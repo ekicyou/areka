@@ -7,6 +7,7 @@ use windows_numerics::Matrix3x2;
 use wintf::ecs::render_tree_offscreen;
 
 use crate::bindings::ID2D1Device;
+use crate::gpu_atlas::LeafTone;
 use crate::gpu_atlas::tests::{
     assert_within_one, gamma_step, list_raw, map_rgb, two_picture_atlas, warp,
 };
@@ -63,7 +64,7 @@ impl Bed {
 
     fn sync(&mut self, tone: LeafTone) -> usize {
         self.nodes
-            .sync(&mut self.world, &mut self.gpu, &plan(), tone)
+            .sync(&mut self.world, &mut self.gpu, &plan(), &tone.into())
             .expect("写し")
     }
 
@@ -80,7 +81,7 @@ impl Bed {
         vec![
             list_raw(
                 self.gpu
-                    .toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+                    .toned_leaf(ElementId(1), LeafDraw::Plain, &tone.into())
                     .expect("葉"),
             ),
             list_raw(self.gpu.fill((2, 2)).expect("塗り")),

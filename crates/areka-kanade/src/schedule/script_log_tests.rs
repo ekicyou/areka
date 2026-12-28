@@ -245,6 +245,39 @@ fn sstp_notify_is_logged_once_as_the_event_name() {
     assert_one(&records, "Ghost:OnAiTalk", "\\h訳した頼まれた\\e");
 }
 
+/// 通知への返事は、名前と省いたことだけを残す（翻訳の後の台本も、ほかの種別の記録も含めて）。
+#[test]
+fn notification_reply_is_logged_without_its_script() {
+    const MARK: &str = "ひみつの目印";
+    let script = format!("\\h{MARK}\\e");
+    let events = capture(|| {
+        let (s, actions) = step(
+            steady(None),
+            Input::RaiseEvent {
+                id: "OnOSNotification".to_string(),
+                references: vec![MARK.to_string(); 3],
+                method: crate::change::ShioriMethod::Get,
+            },
+            &config(),
+        );
+        assert_eq!(last_get(&actions), "OnOSNotification");
+        answer(s, &script, &format!("{script}訳"));
+    });
+    assert!(!format!("{events:?}").contains(MARK), "{events:?}");
+    let records: Vec<_> = events
+        .iter()
+        .filter(|e| e.target == TARGET)
+        .map(|e| (e.fields["label"].as_str(), e.message.as_deref()))
+        .collect();
+    assert_eq!(
+        records,
+        [(
+            "Ghost:OnOSNotification",
+            Some("（通知への返事のため、台詞を省きました）")
+        )]
+    );
+}
+
 /// 終了の挨拶（OnClose の応答）は `Ghost:OnClose`。
 #[test]
 fn close_greeting_is_logged_once_as_ghost_onclose() {

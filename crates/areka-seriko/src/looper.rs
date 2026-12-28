@@ -27,7 +27,7 @@
 //!
 //! bind の書込 API（`apply_bind` 等）は一切呼ばない（read-only 参照のみ）。
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use areka_emo_compose::{BindSet, ImportFrame, PatternFrame, PatternState};
 use dola::TimePoint;
@@ -218,6 +218,9 @@ pub(crate) struct LoopRuntime {
     drafts: Vec<PatternState>,
     /// `\s` で離れた面の `shared-index` の再生の控え（直後の作り直しが使う）。
     carry: SharedCarry,
+    /// 最後のシェルの差し替えの後のシェルに在る面の番号。箱の材料は文字の層の知らせまで前のままなので、
+    /// 名指しはこちらで選ぶ（差し替えの前は `None`）。
+    replaced_surface_ids: Option<BTreeSet<u32>>,
 }
 
 /// 刻みの作業の入れ物: 再生中の番号・引き金の期限（開始の時刻, 排他のアニメーションでない, animation）・
@@ -380,6 +383,7 @@ impl LoopRuntime {
             work: TickWork::default(),
             drafts: Vec::new(),
             carry: SharedCarry::default(),
+            replaced_surface_ids: None,
         }
     }
 

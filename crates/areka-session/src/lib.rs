@@ -120,7 +120,7 @@ pub(crate) mod ghost_call_progress;
 pub(crate) mod seat_arrival;
 
 /// 周りへの知らせの受け手・Reference・送り。
-pub(crate) mod other_ghost_notice;
+pub mod other_ghost_notice;
 
 /// 他のゴーストへ送れなかった理由と失敗のイベントの Reference。
 pub(crate) mod other_ghost_failure;

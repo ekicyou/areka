@@ -7,12 +7,15 @@
 //! Schedule/System を持たず、fold/compose が `&mut World`／`&World` を取る受動データストアとして使う。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use areka_parsers::shell::{OsuwariPoint, Shell, SortOrder};
 use bevy_ecs::prelude::{Component, Entity, Resource};
 use bevy_ecs::world::World;
 
 use crate::base_image::{BaseImageReport, SurfaceImages};
+use crate::lenders::{Lenders, LentTable};
+use crate::lent_keys::LentKeys;
 use crate::normalized::SurfaceMaster;
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::surface_keys::SurfaceKeys;
@@ -59,6 +62,9 @@ pub struct ShellSettings {
     pub collision_sort: Option<SortOrder>,
 }
 
+/// `animation-sort` が書かれていないときの順（ukadoc 既定）。
+pub(crate) static DEFAULT_ANIMATION_SORT: SortOrder = SortOrder::Descend;
+
 /// 面の番号 → 外形（[`crate::plan::Extent`]）の表。[`EmoWorld::bind_atlas`] の最後に 1 度だけ
 /// 作り、以後は読むだけ（束縛の後で外形は変わらないので、合成のたびにたどり直さない）。
 #[derive(Debug, Default, Resource)]
@@ -80,6 +86,7 @@ pub struct EmoWorld {
     world: World,
     compose_mode: ComposeMode,
     asset_space: AssetColorSpace,
+    pub(crate) lenders: Arc<Lenders>,
 }
 
 /// 合成の色空間（ゴーストの `areka.compose`・既定は `U8`）。
@@ -137,7 +144,7 @@ impl EmoWorld {
     /// 結果は [`BaseImageReport`] として面の表に常駐し、以後は読むだけである
     /// （[`EmoWorld::base_images`]）。画素は持たない（不変条件のまま）。
     pub fn build_with_images(shell: &Shell, images: &BTreeMap<u32, String>) -> EmoWorld {
-        EmoWorld::build_with(shell, images, Records::Emit)
+        EmoWorld::build_with(shell, images, Arc::default(), Records::Emit)
     }
 
     /// 記録を出さない組み方の入口。
@@ -145,11 +152,31 @@ impl EmoWorld {
     /// [`EmoWorld::build_with_images`] と同じ面の表を組み、畳み込み（`fold.rs`）と土台の絵の決定
     /// （`base_image.rs`）の記録だけを出さない。装着・合成・アニメーションの表の記録は対象の外。
     pub fn build_with_images_quiet(shell: &Shell, images: &BTreeMap<u32, String>) -> EmoWorld {
-        EmoWorld::build_with(shell, images, Records::Quiet)
+        EmoWorld::build_with(shell, images, Arc::default(), Records::Quiet)
     }
 
-    /// 面の表を組む中身（入口 3 つが共有する 1 本）。`records` は記録の行を出すかどうかだけを切り替える。
-    fn build_with(shell: &Shell, images: &BTreeMap<u32, String>, records: Records) -> EmoWorld {
+    /// 借り口の表と鍵の表を載せて構築する。
+    ///
+    /// 面の表は [`EmoWorld::build_with_images`] の後に [`EmoWorld::set_lenders`] を呼んだものと同じ。
+    /// 借りたサーフェスの崩れの記録だけが、相手のフォルダと相手での番号を書いた `debug!` になる。
+    pub fn build_with_lenders(
+        shell: &Shell,
+        images: &BTreeMap<u32, String>,
+        lenders: Arc<Lenders>,
+        keys: LentKeys,
+    ) -> EmoWorld {
+        let mut world = EmoWorld::build_with(shell, images, lenders.clone(), Records::Emit);
+        world.set_lenders(lenders, keys);
+        world
+    }
+
+    /// 面の表を組む中身（入口が共有する 1 本）。`records` は記録の行を出すかどうかだけを切り替える。
+    fn build_with(
+        shell: &Shell,
+        images: &BTreeMap<u32, String>,
+        lenders: Arc<Lenders>,
+        records: Records,
+    ) -> EmoWorld {
         let mut world = World::new();
         world.insert_resource(SurfaceIndex::default());
         world.insert_resource(AliasMap::default());
@@ -159,11 +186,13 @@ impl EmoWorld {
         });
         world.insert_resource(SurfaceImages(images.clone()));
         world.insert_resource(records);
+        world.insert_resource(LentTable(lenders.clone()));
 
         let mut emo = EmoWorld {
             world,
             compose_mode: ComposeMode::default(),
             asset_space: AssetColorSpace::default(),
+            lenders,
         };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);
@@ -282,7 +311,7 @@ impl EmoWorld {
         crate::fold::fold_shell_with(&mut self.world, shell, records);
     }
 
-    /// アトラス束縛（`resolve` は本呼び出しの一度きり）。
+    /// アトラス束縛（`resolve` は本呼び出しの一度きり）。`set` は自前の絵の組で、借りた絵は借り口の組から引く。
     ///
     /// `build` 後・compose 前に一度呼ぶ。全 surface entity の
     /// `SurfaceMaster.elements` を `AtlasTable::resolve` で `ElementId` へ解決し、平行な
@@ -308,9 +337,9 @@ impl EmoWorld {
                 .is_none(),
             "bind_atlas は同じ面の表に 1 度だけ呼ぶ"
         );
-        crate::atlas_bind::bind_atlas(&mut self.world, atlas, set);
+        crate::atlas_bind::bind_atlas(&mut self.world, &self.lenders, atlas, set);
         crate::film::decompose(&mut self.world, atlas);
-        crate::import::bind_imports(&mut self.world, atlas, set);
+        crate::import::bind_imports(&mut self.world, &self.lenders, atlas, set);
         let pictures = crate::fit::ElementFits::of_pictures(self, atlas);
         self.world.insert_resource(pictures);
         let (extents, nested) = crate::plan::build_extents(self, atlas);
@@ -327,7 +356,7 @@ impl EmoWorld {
 
     /// 面 `id` の外形（束縛のときに求めた表から引く）。表に無い（[`EmoWorld::bind_atlas`] の前・面が無い）
     /// なら 0×0。
-    pub(crate) fn extent(&self, id: u32) -> crate::plan::Extent {
+    pub fn extent(&self, id: u32) -> crate::plan::Extent {
         self.world
             .get_resource::<SurfaceExtents>()
             .and_then(|t| t.0.get(&id).copied())
@@ -371,14 +400,14 @@ impl EmoWorld {
     #[doc(hidden)]
     pub fn bind_imports_with(
         &mut self,
-        resolve: impl FnMut(
+        mut resolve: impl FnMut(
             &str,
         ) -> Option<(
             crate::import::ImportSheet,
             Option<crate::import::FirstFrameReason>,
         )>,
     ) {
-        crate::import::bind_imports_by(&mut self.world, resolve);
+        crate::import::bind_imports_by(&mut self.world, |_, path| resolve(path));
     }
 
     /// 分解しなかった動く絵と理由（相対パスの昇順）。
@@ -425,6 +454,11 @@ impl EmoWorld {
         self.world.resource::<AliasMap>().0.clone()
     }
 
+    /// 面の指定に使う名前の表。
+    pub fn surface_keys(&self) -> &SurfaceKeys {
+        &self.world.resource::<AliasMap>().0
+    }
+
     /// そのキャラクターの別名の解決（未解決は warn ログ＋`None`）。
     pub fn resolve_alias(&self, character: u32, key: &str) -> Option<&[u32]> {
         match self
@@ -441,15 +475,14 @@ impl EmoWorld {
         }
     }
 
-    /// 実効 animation ソート順（未指定は ukadoc 既定 `Descend`）。合成のたびに読むので
+    /// シェル自身の実効 animation ソート順（未指定は ukadoc 既定 `Descend`）。合成のたびに読むので
     /// 写さずに借りる（知らない値でも確保しない）。
     pub fn animation_sort(&self) -> &SortOrder {
-        static DESCEND: SortOrder = SortOrder::Descend;
         self.world
             .resource::<ShellSettings>()
             .animation_sort
             .as_ref()
-            .unwrap_or(&DESCEND)
+            .unwrap_or(&DEFAULT_ANIMATION_SORT)
     }
 
     /// 実効 collision ソート順（未指定は `None`＝記述順）。
