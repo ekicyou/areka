@@ -495,7 +495,7 @@ fn dispatch_message<O: SurfaceOutput>(
             // Balloon 系（Text/NewLine/Clear/ClearAll/Choice→emo-text の担当）。
             tracing::debug!(
                 target = ?other,
-                command = ?cue.command,
+                command = cue.command.kind(),
                 "seriko: 担当外（非 Shell）cue を broadcast 受信; action を無視し duration を honor して読み飛ばす（正常経路）"
             );
             return ControlFlow::Continue(());
@@ -511,7 +511,7 @@ fn dispatch_message<O: SurfaceOutput>(
                     if matches!(cue.command, CueCommand::Wait) {
                         // Wait は「分類不能」でなく「どの演者の担当でもない」ゆえ文言を分ける。
                         tracing::debug!(
-                            command = ?cue.command,
+                            command = cue.command.kind(),
                             "seriko: 純粋 Wait cue を broadcast 受信; どの演者の担当でもない待ち＝action なし・duration は焼き込み絶対時刻が担うため読み飛ばす（正常経路）"
                         );
                     } else if let CueCommand::Custom { command, .. } = &cue.command {
@@ -526,7 +526,7 @@ fn dispatch_message<O: SurfaceOutput>(
                             );
                         } else {
                             tracing::debug!(
-                                command = ?cue.command,
+                                command = cue.command.kind(),
                                 "seriko: 他人宛/未知名の非正準 Custom params を読み飛ばす（担当外・報告責任は宛名の担当者・D8④）"
                             );
                         }
@@ -534,7 +534,7 @@ fn dispatch_message<O: SurfaceOutput>(
                         // dola に variant が増えたときの防御（今 `cue_target_of` が None を返すのは Wait と
                         // Custom だけで、どちらも上で捌く）。broadcast 下では一律良性ゆえ debug!。
                         tracing::debug!(
-                            command = ?cue.command,
+                            command = cue.command.kind(),
                             "seriko: 担当の演者がいない cue を broadcast 受信; 読み飛ばす（正常経路）"
                         );
                     }
@@ -553,7 +553,7 @@ fn dispatch_message<O: SurfaceOutput>(
                         // 前置きの一致では選ばない（名前自己選別・一意性は areka 消費者台帳が保証）。
                         tracing::debug!(
                             name,
-                            command = ?cue.command,
+                            command = cue.command.kind(),
                             "seriko: 担当外コマンド名のキャリア cue を読み飛ばす（名前自己選別）"
                         );
                         return ControlFlow::Continue(());
@@ -652,7 +652,7 @@ fn dispatch_message<O: SurfaceOutput>(
         // 万一新 variant が Shell 分類されたら記録して skip（panic しない）。
         other => {
             tracing::warn!(
-                command = ?other,
+                command = other.kind(),
                 "seriko: 未知の Shell 系 command を受領; 読み飛ばす"
             );
             return ControlFlow::Continue(());

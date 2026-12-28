@@ -55,7 +55,7 @@ impl dola::cue::CueSink for ReloadCueSink {
                 }
                 _ => debug!(
                     event = "reload_cue_skip",
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "[ReloadCueSink] 担当外の cue を読み飛ばす"
                 ),
             }
@@ -67,9 +67,7 @@ impl dola::cue::CueSink for ReloadCueSink {
         let Some(reload) = parse_script(name, &params) else {
             debug!(
                 event = "reload_cue_skip",
-                name,
-                ?params,
-                "[ReloadCueSink] 担当外のコマンドを読み飛ばす（自己選別）"
+                name, "[ReloadCueSink] 担当外のコマンドを読み飛ばす（自己選別）"
             );
             return;
         };

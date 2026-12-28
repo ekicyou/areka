@@ -95,7 +95,7 @@ impl dola::cue::CueSink for UpdateCueSink {
                 ),
                 _ => debug!(
                     event = "update_cue_skip",
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "[UpdateCueSink] 担当外の cue を読み飛ばす"
                 ),
             }

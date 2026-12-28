@@ -169,7 +169,7 @@ impl SerikoSink {
                 at = %dropped.at,
                 fire_time = %dropped.fire_time,
                 scope = %dropped.actor,
-                command = ?dropped.command,
+                command = dropped.command.kind(),
                 "seriko inbox が消失: surface 発火を配送できず破棄した（受信端全消失）"
             );
         }

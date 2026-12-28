@@ -172,7 +172,7 @@ impl dola::cue::CueSink for NoUserBreakCueSink {
         // ある（`\![enter,onlinemode]` は本受け口の担当ではない）。
         let Some((name, params)) = cue.command.as_command_carrier() else {
             debug!(
-                command = ?cue.command,
+                command = cue.command.kind(),
                 "NoUserBreakCueSink: 運搬でない cue を良性に読み飛ばす（担当外）"
             );
             return;

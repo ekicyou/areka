@@ -57,7 +57,7 @@ impl dola::cue::CueSink for SwitchCueSink {
         let Some((name, params)) = cue.command.as_command_carrier() else {
             debug!(
                 event = "switch_cue_skip",
-                command = ?cue.command,
+                command = cue.command.kind(),
                 "[SwitchCueSink] 担当外の cue を読み飛ばす"
             );
             return;
