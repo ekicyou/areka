@@ -1,6 +1,6 @@
 ---
 inclusion: manual
-updated_at: 2026-12-27
+updated_at: 2026-12-28
 ---
 
 # Roadmap — areka（α 後・M3 へ向けた並べ直し）
@@ -49,7 +49,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 - **最小実装＋薄い拡張シーム**: 使う分だけ実装し、拡張は型/レジストリの口だけ残す。抽象は「2 例目の実物」が要求してから。動く資産から建てる。
 - **粒度基準**: 1 ユニット＝単一 pass/fail の独立観測。純粋層は fixture/mock 直入力で切る。UI 位置決め・座標系は本番ゴースト（実 emo2）＋実 DPI（≠96）が観測条件（記憶 areka-placement-real-ghost-first）。
 - **語彙完備・配線ゼロの追跡**: 先送りシームには狭い `#[allow(dead_code)]`＋実在理由の doc を義務付け、消費者ゼロの検出は棚卸の定期監査項目。
-- **1 ファイル 1,000 行**: 機械の番人 `crates/log-capture-kit/tests/file_length_guard_test.rs`（例外表・暗黙増加不可・**どの spec も例外表に触れない**）。2026-12-27 棚卸66の実測で上限の近く（本番のファイル）: emo-present の `shell_target.rs` 992・`actor_present.rs` 987・`crates/areka-emo-text/src/look.rs` 983・`crates/areka-runtime/src/placement_tests/transition_judge.rs` 982・kanade の `actor.rs` 978・`drain_resnap.rs` 976・`balloon_visibility_phase.rs` 974・`viewbox_draw_underline.rs` 966・`viewbox_draw_glyphs.rs` 956・kanade の `schedule/steady.rs` 954・seriko の `looper.rs` 940・areka-sakura の `compile.rs` 849。テストのファイル: `transition_judge_tests.rs` 999・`viewbox_draw_underline_tests.rs` 999・`crates/areka-emo-text/tests/visual_tree_answer_test.rs` 998・`viewbox_draw_glyph_reuse_tests.rs` 996・`draw_metrics_styled_tests.rs` 996・`with_default_guard_test.rs` 984・`draw_line_store_tests.rs` 984・`viewbox_draw_decoration_tests.rs` 977・`crates/areka/src/update/worker_tests.rs` 980・wintf の `insets_message_tests.rs` 956・`switch_finish_tests.rs` 954・areka-input の `user_break_tests.rs` 972・`actor_region_warn_tests.rs` 967（例外表に載るものは番人の表が正本）。足すときは新しいファイルへ。
+- **1 ファイル 1,000 行**: 機械の番人 `crates/log-capture-kit/tests/file_length_guard_test.rs`（例外表・暗黙増加不可・**どの spec も例外表に触れない**）。2026-12-28 棚卸67の実測で上限の近く（本番のファイル）: emo-present の `shell_target.rs` 992（`composite-shell` の着地で 949 になる見込み）・`crates/areka-emo-text/src/look.rs` 983・`drain_resnap.rs` 976・`balloon_visibility_phase.rs` 974・`viewbox_draw_underline.rs` 966・kanade の `actor.rs` 964・`viewbox_draw_glyphs.rs` 956・kanade の `schedule/steady.rs` 954・emo-text の `actor.rs` 952・wintf の `zorder_pair.rs` 950・seriko の `looper.rs` 940・areka-ghost の `runtime.rs` 940・areka-sakura の `compile.rs` 911。`composite-shell` の着地で seriko の `state.rs` が 955、`areka-parsers` の `shell/decode.rs` が 954 になる見込み。テストのファイル: `transition_judge_tests.rs` 999・`layout_styled_tests.rs` 998・`thumbnail_tests.rs` 970・`choice_tests.rs` 967・`viewbox_draw_underline_tests.rs` 999・`crates/areka-emo-text/tests/visual_tree_answer_test.rs` 998・`viewbox_draw_glyph_reuse_tests.rs` 996・`draw_metrics_styled_tests.rs` 996・`with_default_guard_test.rs` 984・`draw_line_store_tests.rs` 984・`viewbox_draw_decoration_tests.rs` 977・`crates/areka/src/update/worker_tests.rs` 980・wintf の `insets_message_tests.rs` 956・`switch_finish_tests.rs` 954・areka-input の `user_break_tests.rs` 972・`actor_region_warn_tests.rs` 967（例外表に載るものは番人の表が正本）。足すときは新しいファイルへ。
 - **決定論テスト網羅は必達**・**ログ無し失敗経路の禁止**・**終了経路は正規実装**（記憶 deterministic-test-coverage-mandate／areka-log-first-no-silent-failure／canonical-not-minimal-lifecycle）。
 - **外部依存の追加は `tech.md` へ「意図的依存追加」を登記し開発者が承認する**（`encoding_rs` の前例）。α で登記したのは **`miniz_oxide` 0.9（`nar-install`・2026-09-18 承認済・推移的依存は `adler2` 1 本。2026-10-04 に `mcp-dump-images` が PNG の圧縮でも使うことを承認）**、`md-5` は要らなくなった（`update-engine` 2026-09-24 完了＝MD5 は OS の CNG・`tech.md` 登記済み）。HTTP は WinHTTP（`windows-core` と自分の非公開の束縛）で crate を足さない。
 
@@ -86,7 +86,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 
 今の申し送りは無い。
 
-## ウェーブ編成（着手順の正本・2026-12-27 棚卸66）
+## ウェーブ編成（着手順の正本・2026-12-28 棚卸67）
 
 > 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 6 つだけ＝表の末尾への追記（`doc/compat-architecture.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**・マニュアル `book/src/` の**別々の節**。文書だけの段は置かない（仕様1〜仕様6 は 2026-12-23 の開発者の指示による例外）。
 > **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 6 本**取る（2026-12-09 開発者「１ウェーブ最大は６スペック」）。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
@@ -101,8 +101,9 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 
 | Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
 |---|---|---|---|
-| **C52**（6 本・v0.4.2 1 本＋割り込み 5 本・Fable 0・Opus 6） | ① ✅ `msix-single-application`（v0.4.2・A・17・12-27 着地） ② ✅ `menu-thumbnail-preview`（windows-reactor の席・A・21・12-27 着地） ③ `composite-shell`（v0.5.0・A・38） ④ ✅ `text-typesetting`（版に縛らない・A・20・12-27 着地） ⑤ ✅ `mcp-shiori-query`（版に縛らない・A・20・12-27 着地） ⑥ ✅ `balloon-break-position`（版に縛らない・C・12・12-27 着地） | ① ② は `/kiro-start <名>`。③〜⑥ はタスク分解まで `main` に在るので `/kiro-validate-design <名>` | 6 本の間でも、C53 の 3 本とも、触るソースファイルの重なりは 0。<br>① `crates/areka/src/main.rs`・`cli/{mod,parse,listen}.rs`・`crates/areka/Cargo.toml`・`Cargo.lock` の席・`crates/areka-mcp-bridge/`・`crates/areka-mcp/src/{bridge_command,help}.rs`・`dist/msix/`・`tools/msix-common.ps1`・`tools/msix.selftest.ps1`・`doc/msix-packaging.md`<br>② `crates/areka/src/menu/`・`areka-reactor` の `api.rs` と `reactor_thread/{mod,menu,menu_row}.rs`・`areka-ghost` の `catalog.rs`<br>③ `areka-parsers` の `shell/` と `package/`・`areka-ghost` の `catalog_{shells,roots}.rs` と `lib.rs`・`areka-emo-compose`・`areka-emo-present`・`areka-seriko`・emo-text の `state_route.rs`・`areka-placement`・`areka-runtime`・`areka-session`・本体の `offline_dump/`<br>④ emo-text（新しいファイルの席）・`areka-parsers` の `balloon/{model,parse,mod}.rs`<br>⑤ `areka-shiori-client`・kanade の `msg.rs`・`actor.rs`・`actor_sstp.rs`・`sstp.rs`・`schedule/sstp.rs`・`shiori/`・`areka-mcp` の `check.rs`・`handler.rs`・`tools/`・本体の `mcp/`<br>⑥ `areka-parsers` の `sakura/`・`dola` の `cue/runtime.rs`・`areka-talk` の `lib.rs`・`areka-sakura` の `compile.rs`・`drive.rs`・`areka-ghost` の `dispatcher.rs`・kanade の `schedule/{balloon_events,events,close}.rs`<br>**約束**: `Cargo.lock` を変えるのは ① だけ。`main.rs` に触るのも ① だけ（② の見張りは `register_menu_poll` の中に足す）。`areka-mcp` は、① が `help.rs`・`bridge_command.rs`・`dispatch.rs`、⑤ がそのほか。② は `areka-ghost` の `lib.rs` に触らない（③ が触る）。`crates/areka-kanade/src/schedule/events_allowed.rs` には、どれも触らない（C53 の `msix-notification-listener` が使う）。③ は C53 の間に着地が延びてもよいが、`crate-tangle-interface`（C55）の前には着地させる |
-| **文書だけの本線**（クラウド） | 仕様2（25 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C52 からも並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
+| **C53**（6 本・v0.4.2 2 本＋割り込み 4 本・Fable 0・Opus 6） | ① `msix-notification-listener`（v0.4.2・A・12〜18） ② `msix-store-release`（v0.4.2・A・16〜24） ③ `reactor-window-reopen-growth`（メモリリークの調べの席・B・5〜9） ④ `shell-tooltip`（windows-reactor の席・A・22） ⑤ `actor-enter`（v0.5.0・A・8〜12） ⑥ `flele-wma-decode`（v0.5.0・A・3〜4） | ④ はタスク分解まで `main` に在るので `/kiro-validate-design <名>`。ほかは `/kiro-start <名>` | **進め方**: 6 本とも、要件・設計・タスク分解（④ は設計の確かめ）を `composite-shell` と並行して進める。**実装は、`composite-shell` が着地してから、`main` を取り込んで始める**（下の「C53 の進め方」）。<br>**触るファイル**（6 本の間で、触る本番のソースファイルの重なりは 0）:<br>① `crates/areka/src/main.rs`・通知を拾う新しいモジュール・`crates/areka/Cargo.toml`・根の `Cargo.toml`・`Cargo.lock` の席・kanade の `schedule/events_allowed.rs` と `events_tests.rs`・`crates/tool-bindings/src/areka.txt` と `crates/areka/src/bindings.rs`・`book/src/authors.md`<br>② `.github/workflows/`・`.claude/skills/release/`・`dist/winget/`・`README.md`・`dist/README.txt`・`book/src/install.md`・`doc/msix-packaging.md`・申請の文<br>③ `areka-reactor` の `reactor_thread/app.rs`・`reactor_thread/window/`・新しい `examples/`<br>④ `areka-reactor` の `api.rs`・`lib.rs`・`bindings.rs`・`reactor_thread/{mod,menu}.rs` と新しいファイル・kanade の `actor.rs`・`msg.rs`・`actor_resources.rs`・`schedule/resources.rs`・`areka-parsers` の `shell/`・`areka-emo-present` の `shell_target.rs`・`areka-runtime` の `assets.rs`・`frame/`・`areka-session`（一覧は設計）<br>⑤ `areka-seriko` の `actor.rs`・`actor_bind.rs`・`state.rs`・`state_dress.rs` と新しいファイル・`areka-runtime` の `consumer_ledger.rs`・`impact_table.rs`・`areka-sakura` の `parallel.rs`・`doc/impact-tiers.md`<br>⑥ `crates/flele/`・`crates/tool-bindings/src/` の `main.rs` と新しい `flele.wma.txt`<br>**約束**: `Cargo.lock` を変えるのは ① だけ。② は ① の後に着地する（申請の文とプライバシーポリシーが ① の動きを書くため）。`dist/README.txt` と `book/src/install.md` は ② が持ち、① は書かない。③ は `reactor_thread/{mod,menu,pointed}.rs` と `bindings.rs` に触らない＝メニューの増えは測って記録し、直すなら ④ の着地の後にする。同時に起こす知らせの数を固定する試験 `crates/areka/src/tick_gate_config_producers_tests.rs` は、④ が 1 件足す。① も足すなら、後に着地する方が数を合わせる。6 本とも `crate-tangle-interface`（C55）の前に着地させる。③〜⑥ の着地は v0.4.2 の公開を待たせない |
+| **進行中**（C52 の残り 1 本） | `composite-shell`（v0.5.0・A・38 タスクは全部済み） | 作業中のセッションが持つ | 触るファイルは手元のブランチ `claude/kiro-impl-composite-shell-93df38` の差分（247 本・`Cargo.lock`・`main.rs`・kanade には触らない）。C52 のほかの 5 本は 12-27 に着地した |
+| **文書だけの本線**（クラウド） | 仕様2（23 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C53 とも並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
 | **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal` | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
 
 **分け合う所（先に設計が `main` に入った方が決める）**
@@ -115,39 +116,44 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 - シェルとゴーストの書き間違いを知らせる型（`ShellIssue`・`FileIssue`）: `shell-surfaces-split-files`・`config-parse-diagnostics`。
 - 網羅台帳の行と `ukadoc:` の印を変える spec は、`ukadoc-catalog-refresh`（台帳のすべての行を書き換える）と同じウェーブに置かない。
 
-**C52 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+**C53 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
 
 ```
-Wave C52 6本（v0.4.2 1本＋割り込み 5本）
+Wave C53 6本（v0.4.2 2本＋割り込み 4本）
 【本来の次の版 v0.4.2】
 Opus
-/kiro-start msix-single-application
+/kiro-start msix-notification-listener
+/kiro-start msix-store-release
+
+【メモリリークの調べ（版に縛らない・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start reactor-window-reopen-growth
 
 【windows-reactor（割り込み・v0.4.2 の着地を遅らせない）】
 Opus
-/kiro-start menu-thumbnail-preview
+/kiro-validate-design shell-tooltip
 
 【割り込み（後の版 v0.5.0・v0.4.2 の着地を遅らせない）】
 Opus
-/kiro-validate-design composite-shell
-
-【割り込み（版に縛らない・v0.4.2 の着地を遅らせない）】
-Opus
-/kiro-validate-design text-typesetting
-/kiro-validate-design mcp-shiori-query
-/kiro-validate-design balloon-break-position
+/kiro-start actor-enter
+/kiro-start flele-wma-decode
 ```
 
-### その先のウェーブ（2026-12-27 の見込み）
+**C53 の進め方**（2026-12-28 開発者の指示。C53 だけの例外）:
 
-見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C52 からのどのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
+1. 要件・設計・タスク分解は、`composite-shell` の着地を待たずに進める。`composite-shell` と触るファイルが重なる ④ と ⑤ も並べてよい。
+2. ④ と ⑤ の設計は、`main` でなく `composite-shell` のブランチの中身に合わせる。読むだけにして、書き込みもビルドもしない。変わる口は各 brief の「棚卸67の再測定」に在る。
+3. 実装は 6 本とも、`composite-shell` が着地した後に始める。着地したかは、`origin/main` に `.kiro/specs/completed/composite-shell/` が在るかで見る。
+4. 実装の前に `main` を取り込む（`/kiro-impl` の Step 0）。着地した中身が設計と違えば、設計とタスクを先に直す。
+
+### その先のウェーブ（2026-12-28 の見込み）
+
+見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C53 からのどのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
 
 仕様3 からは「入る条件」の設計が `main` に入った spec から 1 本ずつ始めてよい（ウェーブの全部がそろうのを待たない）。「の設計」と書いていない行も、相手の設計が `main` に在ればよい。「着地」と書いた行だけは、実装が `main` に入るのを待つ。
 
 | ウェーブ | spec | 入る条件 | 要件定義 |
 |---|---|---|---|
-| C53 | `msix-notification-listener`・`msix-store-release` | ✅ `msix-app-identity`・✅ `msix-package-build`（12-25 着地）・✅ `crate-tangle-owners`・✅ `msix-single-application`（12-27 着地）の着地（`msix-notification-listener` は本体と kanade を触る）。`msix-store-release` の認定とプライバシーの文は、`msix-notification-listener` の着地の後に見直すので、`msix-store-release` を後に着地させる。空いた席は次の棚卸で選ぶ | Opus |
-| C53 | `reactor-window-reopen-growth` | ✅ `reactor-compact-text` の着地（`window/text.rs`・12-25 着地）。`/release` の直前のメモリリークの調べの席 | Opus |
 | C54 | `/release 0.4.2` | v0.4.2 の spec が 0 本 | — |
 | C55（この 1 本だけ） | `crate-tangle-interface` | ✅ `crate-tangle-owners`（12-27 着地）。C54 までの spec が全部着地してから始める | Opus |
 | C56（この 1 本だけ） | `crate-tangle-tests-home` | `crate-tangle-interface` の着地 | Opus |
@@ -159,14 +165,12 @@ Opus
 | 仕様2 | `text-reveal-keyframe` | `keyframe-definition` | Opus |
 | 仕様2 | `anim-script-control` | `seriko-script-triggers` | Opus |
 | 仕様2 | `element-keyframe-motion` | `keyframe-definition`・`surface-overflow-draw` | Opus |
-| 仕様2 | `actor-enter` | `composite-shell` | Opus |
 | 仕様2 | `desktop-change-events` | `os-state-events` | Opus |
 | 仕様2 | `now-playing-events` | `os-state-events` | Opus |
 | 仕様2 | `makoto-reload-directives` | `makoto-dll-host` | Opus |
 | 仕様2 | `sstp-receive` | ✅ `mcp-shiori-query`（12-27 着地）。要件の段で「受け口」16〜20 と `sstp-receive-methods` 10〜13 に切る | Opus |
 | 仕様2 | `backlog-marks-rollback` | `backlog-canon-store` | Opus |
 | 仕様2 | `tasktray-icon-animation` | `tasktray-ghost-icon` | Opus |
-| 仕様2 | `msix-notification-listener` | ✅ `msix-app-identity` | Opus |
 | 仕様2 | `update-check-options` | `network-update-canon-order` | Opus |
 | 仕様2 | `puppet-d3d11-draw` | `nicxlive-rs` | Opus |
 | 仕様2 | `sakura-time-directives` | ✅ `parallel-visual-script`（12-24 着地） | Opus |
@@ -181,7 +185,6 @@ Opus
 | 仕様3 | `balloon-link-hover` | `link-context-copy`・`shell-tooltip` | Opus |
 | 仕様3 | `element-keyframe-image` | `element-keyframe-motion` | Opus |
 | 仕様3 | `keyframe-script-control` | `element-keyframe-motion`・✅ `parallel-visual-script`（12-24 着地） | Opus |
-| 仕様3 | `msix-store-release` | ✅ `msix-app-identity`・`msix-package-build`・`msix-notification-listener` | Opus |
 | 仕様3 | `backlog-viewer` | `backlog-marks-rollback`・✅ `reactor-compact-settings` | Opus |
 | 仕様3 | `shell-multi-compose` | `composite-shell`・`actor-enter`・`ghost-material-metadata`・✅ `parallel-visual-script`（12-24 着地）。要件の段で 5 本ほどに切る（48〜70 タスク） | Fable |
 | 仕様3 | `puppet-blend-full` | `puppet-d3d11-draw` | Opus |
@@ -201,29 +204,13 @@ Opus
 | 仕様6 | `puppet-sample-shell` | `puppet-keyframe-param` | Opus |
 
 ```
-Wave C53（見込み）3本（v0.4.2 2本＋割り込み 1本）
-【本来の次の版 v0.4.2】
-Opus
-/kiro-start msix-notification-listener
-/kiro-start msix-store-release
-
-【メモリリークの調べ（版に縛らない）】
-Opus
-/kiro-start reactor-window-reopen-growth
-```
-
-```
 Wave C54（見込み）リリース（v0.4.2 の spec は 0 本）
 【本来の次の版 v0.4.2】
 /release 0.4.2
 ```
 
 ```
-Wave 仕様2（見込み） 25本（文書だけ・Fable 1・Opus 24）
-【後の版 v0.4.2】
-Opus
-/kiro-start msix-notification-listener
-
+Wave 仕様2（見込み） 23本（文書だけ・Fable 1・Opus 22）
 【後の版 v0.4.5】
 Opus
 /kiro-start text-reveal-keyframe
@@ -231,7 +218,6 @@ Opus
 
 【後の版 v0.5.0】
 Opus
-/kiro-start actor-enter
 /kiro-start backlog-marks-rollback
 /kiro-start sound-canon-tags
 
@@ -266,11 +252,7 @@ Opus
 ```
 
 ```
-Wave 仕様3（見込み） 14本（文書だけ・Fable 1・Opus 13）
-【後の版 v0.4.2】
-Opus
-/kiro-start msix-store-release
-
+Wave 仕様3（見込み） 13本（文書だけ・Fable 1・Opus 12）
 【後の版 v0.4.5】
 Opus
 /kiro-start element-keyframe-image
@@ -388,7 +370,7 @@ Opus
 
 - **棚卸㉓で列に足したこと**（表の行は上の書き換えだけ・ここが足し分の正本）:
   - **列をまたぐ重なり**: 文字とバルーンの列の頭 ✅ `anchor-tag-canon`（10-10 着地）は、`OnAnchorSelect` を送るために kanade の `msg.rs`・`actor.rs`・`lib.rs`・`schedule/{events,mod}.rs` も触る＝kanade の列の頭（`mcp-kanade-tools`・✅ `farewell-talk-status`・`script-security-level`・`sakura-time-critical`）と同じウェーブに置けなかった（どちらも 10-10 に着地したので、この重なりは済んだ話）。
-  - **`\!` の名前を足す spec の共有の席**（`mcp-author-tools` の着地でできた）: `check_script` は `crates/areka/src/emo2_boot/consumer_ledger.rs` に無い `\!` の名前を「知らない命令」と答える＝`\!` の名前を足す spec はどれも、この表に行を足し `consumer_ledger_agreement_tests.rs` に見本を足す（`mcp-reload`・`seriko-script-triggers`・`text-ruby`・✅ `text-reveal-fade`・`balloon-markers`・`sakura-time-directives`・`sakura-time-critical`・`property-query-channels`・`sakura-embed-directive`・`makoto-reload-directives`・`inputbox-user-input`）。互いに直列。
+  - **`\!` の名前を足す spec の共有の席**（`mcp-author-tools` の着地でできた）: `check_script` は `crates/areka-runtime/src/consumer_ledger.rs` に無い `\!` の名前を「知らない命令」と答える＝`\!` の名前を足す spec はどれも、この表に行を足し `consumer_ledger_agreement_tests.rs` に見本を足す（`mcp-reload`・`seriko-script-triggers`・`text-ruby`・✅ `text-reveal-fade`・`balloon-markers`・`sakura-time-directives`・`sakura-time-critical`・`property-query-channels`・`sakura-embed-directive`・`makoto-reload-directives`・`inputbox-user-input`）。互いに直列。
   - **カタログの鎖**（`crates/areka-ghost/src/catalog.rs`・`crates/areka/src/{boot_resolve,boot_config}.rs` を 3 本が作り直す）: `baseware-root-list`（C5-⑤）→ `ghost-inner-balloon` → `shell-companion-balloon`。バルーンの項目に「どこから来たか」の欄が要るのは前の 2 本＝先に着地する `baseware-root-list` が決める。`ghost-inner-balloon` の「`shell-companion-balloon` の後」は働きの依存でなくファイルの順だった。
   - **kanade の列**: ✅ `farewell-talk-status`（10-10 着地・`schedule/mod.rs` は判定の本体 1 か所だけ）→ `mcp-kanade-tools`（最初のタスクで `msg.rs` の中のテストを兄弟へ出し、`schedule/mod.rs` を割る。許可の表の迂回は `schedule/change.rs` の `on_raise_event` に作る。`src/change.rs`・`schedule/boot.rs` には触らない＝`mcp-reload` と並べられる）→ `script-security-level` → ✅ `mcp-shiori-query`（12-27 着地）→ `mcp-strict-errors`。`mouse-click-wheel-events`・`inputbox-user-input`（棚卸㉓で起票）は `schedule/events.rs` を触るのでこの列。
   - **シェルの element の列の読み手の鎖**（`shell/{model,decode}.rs`）: ✅ `seriko-trigger-intervals`（10-10 着地）→ ✅ `collisionex-regions`（11-17 着地）→ ✅ `draw-methods-canon`（11-28 着地）→ ✅ `animated-image-import`（12-03 着地）→ ✅ `element-clipping-option`（12-03 着地）。`config-parse-diagnostics`（棚卸㉓で起票）は読み手の `kv/parse.rs`・`shell/`・`balloon/parse.rs` を触るので、この鎖と文字とバルーンの列の両方が空いたとき。`balloon-canon-residue` は seriko の `actor.rs` を触るので ✅ `seriko-trigger-intervals`（10-10 着地）の後。
@@ -480,7 +462,7 @@ Opus
 | `talk-fast-forward` | 優先・区分 A | クリックで進める・進める命令 `\![play,fastforward]`・既読スキップ `\![play,fastmode]`・出し直し `\![play,again]` | M〜L（18〜23・後半は `click-wait-tag` へ切り出した） | 文字とバルーンの列・コンパイルの列 | ✅ `parallel-visual-script`（✅ `shell-balloon`） | − |
 | `click-wait-tag`（**12-23 起票**・棚卸60で `talk-fast-forward` から切り出し） | 優先・区分 A | クリック待ち `\x`・`\x[noclear]`・待ちの印 `clickwaitmarker.*`・続きの命令 `\![play,next,…]`（brief に `parallel-visual-script` の申し送り＝起点の置き直しの後の先渡し）（brief に `balloon-break-position` の申し送り＝中断位置の控え） | 29 タスク・実装を始められる | 文字とバルーンの列・コンパイルの列（`talk-fast-forward` と同じ時に実装しない） | なし | − |
 | `balloon-markers` | 優先・区分 A | `onlinemarker`・`number`・SSTP の印（表示だけ）・装飾の系列（brief に `emo-text-color-glyph-reuse` の申し送り＝`LineKey` と `needs_exact` に入れる物） | 28 タスク・実装を始められる | 文字とバルーンの列 | `balloon-scroll-arrows` | − |
-| `text-ruby` | 優先・区分 A | ルビ `\![text,ruby,親文字,ルビ]`・`line_height`・`letter_spacing`（brief に `text-typesetting` の申し送り＝長い台詞の折り返しの重さ） | M〜L（13〜17） | 文字とバルーンの列 | ✅ `text-typesetting` | − |
+| `text-ruby` | 優先・区分 A | ルビ `\![text,ruby,親文字,ルビ]`・`line_height`・`letter_spacing`（brief に `text-typesetting` の申し送り＝長い台詞の折り返しの重さ） | M〜L（15〜18） | 文字とバルーンの列 | ✅ `text-typesetting` | − |
 | `text-align-shadow-canon` | 優先・区分 C | `\f[align]`／`\f[valign]`・影。**20 を超えそうなら「影」と「寄せ」に切る** | L（18〜22・一度切り出した spec＝超えたら要件の段で影 → 寄せ） | 文字とバルーンの列 | ✅ `text-typesetting` | − |
 | `choice-marker-styling` | 優先・区分 C | `\f[cursor*]` 10 項目と本物の下線（brief に `emo-text-color-glyph-reuse` の申し送り＝`LineKey` と `needs_exact` に入れる物） | 17 タスク・実装を始められる | 文字とバルーンの列 | ✅ `anchor-tag-canon`（10-10 着地・同じ `choice.rs`） | − |
 | `balloon-element-order` | 優先・区分 A | `balloon` の element定義を並び順どおりの重ね順で描く。wintf の兄弟の重なり順（描画と当たり判定が逆）の裁定の持ち主 | 30 タスク・実装を始められる | シェルの element の列 | `shell-balloon`・`animated-image-playback` | ○ |
@@ -517,7 +499,7 @@ Opus
 | `config-parse-diagnostics`（**10-10 起票**・棚卸㉓で覚え書きから・優先度は低い） | その他・区分 C | 設定の読み取り（`parse_kv`・`shell::parse`・`balloon::parse`）が捨てた行・読まなかったキーを言えるようにする（値で返す形を推す・ログの上限と水準が議題） | 28 タスク・実装を始められる | 読み手の鎖（シェルの element の列）と文字とバルーンの列の両方が空いたとき | なし | − |
 | `font-size-keywords`（**10-10 起票**・棚卸㉓で覚え書きから） | その他・区分 C | `\f[height,…]` のスタイルシートのキーワード（`larger` など）で字の大きさを変える（今は語彙だけ受けて記録を出す。ukadoc は語の一覧も大きさの対応も書いていない＝areka の決まりを作る） | 4 タスク・実装を始められる | 文字とバルーンの列（`look.rs`・`state_decoration.rs`）と `mcp/check_script_judge.rs` | なし | − |
 | `inputbox-user-input`（**10-10 起票**・棚卸㉓で覚え書きから・11-01 windows-reactor 待ち） | その他・区分 C | 入力欄 `\![open,inputbox]`・`\![close,inputbox,ID]` と `OnUserInput`・`OnUserInputCancel`（パスワード・日付・スライダーなどの兄弟の入力欄は範囲外）。文字の入力の部品を `areka-reactor` に作り、`balloon-communicatebox` も使う | M（12〜16） | windows-reactor・`areka-reactor`・`crates/areka-runtime/src/consumer_ledger.rs`・kanade の `schedule/` | ✅ `reactor-compact-settings` | − |
-| `popup-menu-shell-look`（**10-18 起票**・棚卸㉗・v0.1.0 → 11-01 windows-reactor 待ち） | 優先・区分 A | 着せ替えのメニュー（`sakura.menu,auto`・bindgroup の名前・`mustselect`）を、標準の MenuFlyout のサブメニューで出す。シェルの `menu.*`（色・絵・文字）を自前で描くことは範囲の外（生きている決まり 6） | S〜M（6〜9） | windows-reactor・`crates/areka/src/menu/`・`crates/areka-seriko/src/{actor_bind,bind,state}.rs` | ✅ `popup-menu-redesign`・`dressup-change-events` | − |
+| `popup-menu-shell-look`（**10-18 起票**・棚卸㉗・v0.1.0 → 11-01 windows-reactor 待ち） | 優先・区分 A | 着せ替えのメニュー（`sakura.menu,auto`・bindgroup の名前・`mustselect`）を、標準の MenuFlyout のサブメニューで出す。シェルの `menu.*`（色・絵・文字）を自前で描くことは範囲の外（生きている決まり 6） | S〜M（7〜10） | windows-reactor・`crates/areka/src/menu/`・`crates/areka-seriko/src/{actor_bind,bind,state}.rs` | ✅ `popup-menu-redesign`・`dressup-change-events`・`composite-shell` | − |
 | `balloon-dpi-switch-redraw`（**11-01 起票**・`alert-dialog-per-monitor-dpi` の完了時の棚卸＝同 spec の件 2） | バグ・区分 B | ゴーストを拡大率の違うモニタへ移した後にバルーンが枠なしで矢印だけ見えた件を、会話の途中と会話の後で撮り分けて見分け、描き直しの欠けなら直す（作りどおりなら SSP と同じかを ukadoc と SSP の MCP で確かめる） | S〜M | — | ✅ `alert-dialog-per-monitor-dpi` | − |
 | `ondestroy-on-exit`（**10-22 起票**・棚卸㉘・完了 `mcp-reload` の残り物） | その他・区分 C | 終了とゴーストの切り替えで、SHIORI を降ろす前に `OnDestroy`（NOTIFY）を送る（リロードの場面は `mcp-reload` が済ませた）・網羅台帳の行の直し・送る順は SSP で測る | 14 タスク・実装を始められる | kanade の列（✅ `script-security-level`〔10-23 着地＝済み〕・`mouse-click-wheel-events` と同じウェーブに置かない） | — | − |
 | `install-package-type`（**10-23 起票**・棚卸㉙・覚え書きから格上げ・いつか） | その他・区分 C | `install.txt` の `type,package`（ゴースト・シェル・バルーンなどをまとめた書庫）を、今の「知らない種類」で断る形から、中の 1 つずつを入れる形へ。1 つが断られたら残りを入れるか・完了のイベントの送り方は SSP で測る | 20 タスク・実装を始められる | インストールの列（`crates/areka-nar/src/{manifest,plan,lib}.rs`・`crates/areka/src/install/{procedure,judge}.rs`＝`startup-install-option` と `judge.rs`・`readonly-mode` と `install/`） | なし（`bootghost` を起動の道へ渡すのは `startup-install-option` の後） | − |
@@ -553,7 +535,7 @@ Opus
 | `balloon-directional-offset-keys`（**11-27 起票**・`balloon-script-offset-align` の要件の討議で切り出し） | その他・区分 C | descript（シェルとゴースト）の `balloon.offsetx`／`offsety` の後ろに方向の 1 文字（`l`・`r`・`c`・`b`）を付けた綴りと、surfaces.txt の surfaceブレスのバルーンのずらし（`sakura.`・`kero.`・接頭辞なし・`offset.x`／`offset.y`）を読み、ukadoc の探す順と優先（surfaces.txt ＞ シェルの descript ＞ ゴーストの descript・方向つき ＞ 接尾辞なし・`b` → `c` → 接尾辞なし）で 1 組を選んでバルーンを置く。サーフェスの切り替えで選び直す。台本の `@` の相対の指定と `\![set,balloonalign]` の基準もこの選び方に付け替える。網羅台帳 `assets.toml` の 10 行は `absent`・A2。ukadoc が黙っている点（層と接尾辞の掛け合わせ・「そのサーフェス」のスコープ）は要件の段で SSP で測る。件 2＝`\![set,balloonalign]` の `center`・`bottom` と `windowposition.x` のキーワードで、SSP はバルーンを本体の窓の上下の端に接して置かない（`keyword_balloon_pos` は窓の端）＝要件の段で SSP の基準（面の見える範囲か当たりの矩形か）を測り、合わせるかを決める。細部は brief（brief に `balloon-offset-rescale-fix` の申し送り＝待ちの間に預けた操作の列と、材料の写し） | 23 タスク・実装を始められる | いつか・`crates/areka-placement/src/` の `config.rs`・`resolver.rs`・`lib.rs`（`scale_then_merge`）・`follow/keyword_base.rs`、`crates/areka-parsers/src/shell/{model,decode}.rs`（シェルの element の列の読み手＝同じウェーブに置かない）、サーフェスの値を置き方へ渡す道（設計の段） | `balloon-script-offset-align`（`resolver.rs`・台本の値の層）・✅ `descript-window-keys`・✅ `balloon-flip-side-rules` | − |
 | `shell-surfaces-split-files`（**11-28 起票**・`ghost-alias-file` の要件の討議で切り出し） | その他・区分 C | シェルのフォルダの分けた surfaces のファイル（`surfaces2.txt`・`surfaces3.txt` など・ukadoc の「シェル」のページの「分割された surfaces の追加ファイル」）を ukadoc の決まりの名前と順で探して読み、`surfaces.txt` と 1 つの設定として扱う。今の areka は `shell_target.rs` の `SURFACES_TXT` の 1 枚だけを読む。検体＝SSP の `2024_12_iyago`（`surfaces2.txt` に `surface.append` の当たり判定）。ukadoc が黙っている点（読む順・同じ面の定義の重なり）は SSP で測る | 12 タスク・実装を始められる | シェルの element の列（`shell/decode.rs`・`shell_target.rs` の兄弟のファイル） | ✅ `ghost-alias-file`（11-29 着地） | − |
 | `shiori-capability-notify`（**12-15 起票**・`/kiro-discovery`） | その他・区分 C | 正典の `capability`（NOTIFY）を、SHIORI/3.0 の相手へ起動の始めに送る。areka が実際に送る・読む見出しだけを `request.〜`・`response.〜` で並べ、一覧と実物のずれをテストで止める。2.x へは送らない。細部は brief | 12 タスク・実装を始められる | kanade の進行の列（`schedule/{boot,events,events_allowed}.rs`・brief に `key-press-event` の申し送り＝`events.rs` は 810 行に減り、設計の前提が変わった・`mcp-shiori-query` の申し送り＝運ぶ見出しの 3 行と要件 2.3・2.4 の文） | なし | − |
-| `dressup-change-events`（**10-31 起票**・`script-small-tags` の要件の討議の議題 3） | その他・区分 C | 着せ替えの後の `OnDressupChanged`・`OnNotifyDressupInfo` を送る（`\![bind,…]` の後と起動のとき・メニューができたらメニューの後も）。`\![bind-noevent,…]` とゴーストの読み直しの持ち越し（`shell_carry.rs`）からは送らない。網羅台帳 `shiori.toml` の 2 行・持ち主なし。mustselect の脱衣の WARN の量は ✅ `balloon-append-tags` の件 3 が持つ。版の置き場は次の棚卸で。細部は brief | 35 タスク・実装を始められる | seriko の `actor.rs`（`script-small-tags` と同じウェーブに置かない）・kanade の `schedule/events.rs` | ✅ `script-small-tags`（`bind-noevent` の受け手と 2 つの名前の区別・10-31 着地） | − |
+| `dressup-change-events`（**10-31 起票**・`script-small-tags` の要件の討議の議題 3） | その他・区分 C | 着せ替えの後の `OnDressupChanged`・`OnNotifyDressupInfo` を送る（`\![bind,…]` の後と起動のとき・メニューができたらメニューの後も）。`\![bind-noevent,…]` とゴーストの読み直しの持ち越し（`shell_carry.rs`）からは送らない。網羅台帳 `shiori.toml` の 2 行・持ち主なし。mustselect の脱衣の WARN の量は ✅ `balloon-append-tags` の件 3 が持つ。版の置き場は次の棚卸で。細部は brief | 33 タスク・実装を始められる | seriko の `actor.rs`（`script-small-tags` と同じウェーブに置かない）・kanade の `schedule/events.rs` | ✅ `script-small-tags`（`bind-noevent` の受け手と 2 つの名前の区別・10-31 着地） | − |
 | `balloon-communicatebox`（**10-23 起票**・`pasta-in-windows-verification` の申し送り・v0.1.0 → 11-01 windows-reactor 待ち） | 優先・区分 A | 話しかける入力欄 CommunicateBox（バルーンの `communicatebox.*`・`\![open,communicatebox]`・`\![close,communicatebox]`・`OnCommunicate`・`OnCommunicateInputCancel`）。文字の入力の部品は `inputbox-user-input` が作る物を使う | M〜L（14〜19・棚卸㉙・20 を超えたら入力の部品と開け閉め〔先〕／見た目の鍵〔後〕に切る） | `consumer_ledger.rs`・kanade の許可の表・バルーンの読み手 | `inputbox-user-input`・（実機の確かめは、ぱすたの書庫の直し〔ghost_dev の `c32229e`・未リリース〕の後。それまでは `doc/pasta-real-run.md` の入れ方で） | −（棚卸㉛で要件定義を Opus に改めた・棚卸㉝でこの印を直した） |
 | `sound-canon-tags`（**10-28 起票**・`/kiro-discovery`・N3「音の層」の前半・議題 8） | その他・区分 C | 正典の音のタグ（`\_v`・`\_V`・`\8`・`\![sound,play／loop／stop／pause／resume／wait／load／option…]`）と音のプロパティ 18 葉の値を、サウンドのサブシステム `flele` で鳴らす（4 系統のどれに入れるかと、pasta の取り決めとの合わせ方は要件の段）。相対パスは `talk-script-metadata` の関数で解く。音楽 CD・動画・ノベルの音の拡張は外す | M〜L（20〜26・土台が `flele` に移るので要件の段で測り直す） | ノベルゲーム基盤（`flele` の後） | `flele`・`talk-script-metadata`・v0.2.0 の時刻の土台 | − |
 | `ghost-material-metadata`（**10-28 起票**・`/kiro-discovery`・M1「素材 ID とメタデータ契約」・議題 5〜7・11） | その他・区分 A | 素材 ID（`種別:id`・同梱は親を前置・元は descript の `id`、空ならフォルダ名）と探す順（叩き台＝`/play/{play}/shell/{shell}/` → `/free-shell/{shell}/` → `/ghost/{shell}/shell/master/`）・正典のキー（`craftmanurl` など）を使い、足りない分（ライセンス・支援先・role・借りないで・演劇である・席の要件）だけ areka の独自キーで descript に足す・借用はオプトアウト・目録の素性の拡張（完了 `baseware-root-layout` の要件 2.9 を改める）。フリーシェルのインストールと最上位の `shell/` は `freeshell-install` が持つ。要件の段の最初に pasta のセッションへ相談して P2（`pasta_check validate`）を決める | 29 タスク・実装を始められる | ノベルゲーム基盤 | なし（✅ `freeshell-install`） | − |
@@ -644,9 +626,9 @@ Opus
 
 ## 直接修正候補（spec なし）
 
-> **2026-12-27 棚卸66で直したもの**: 「1 ファイル 1,000 行」の実測・`main.rs` の行数（743）・台帳の `popup-menu-shell-look` の前提（`dressup-change-events` を足した）・版に縛らない列と仕様2 の本数・`composite-shell` の brief の古い並べ方の文。
+> **2026-12-28 棚卸67で直したもの**: 「1 ファイル 1,000 行」の実測・台帳の 3 行（`dressup-change-events` のタスクの数・`text-ruby` と `popup-menu-shell-look` の規模）・`popup-menu-shell-look` の前提（`composite-shell` を足した）・受け口の表 `consumer_ledger.rs` のパス。
 >
-> それより前は history「2026-12-27 棚卸66退避」の旧「直接修正候補」から辿る。
+> それより前は history「2026-12-28 棚卸67退避」の旧「直接修正候補」から辿る。
 
 残っている候補: 1 件。
 
@@ -667,19 +649,21 @@ Opus
 11. **メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ組む**（2026-12-12 開発者・頻繁に行うものではない）。ほかのウェーブには入れない。メモリだけの走りは机も伝言も帯も要らない。例外と取り方は「ウェーブ編成」の同じ名の決まり。割り込みは後の版の全部と版に縛らない列から取り、1 ウェーブをなるべく 6 本にする（同じ日の開発者「割り込みは次の版「以降全て」です。例えば影響範囲が限定的でウェーブのピースにハマるスペックがあるなら、全版から候補としてよい。大事なのはリリースまでのウェーブ数に影響させずに、１ウエーブをなるべく６本にすること」）。
 12. **しばらくの間、各ウェーブの 1 席を windows-reactor の列に充てる**（2026-12-09 開発者「reacotr関係は常に割り込みで入れていき、無理に班に含めないのも良いかなあと思ってる。なんていうか、ウェーブの１本はしばらくreactor関係がよいかなあと。勿論並走できるようになってきたらガンガン入れていいけどね」）。reactor の spec は版の行に入れず、いつも割り込みで取る。今の版の先頭の後・ほかの割り込みの前に取り、6 本に数える。並べられるならもっと入れてよい。今の版の先頭だけで席が埋まるときは、並び順のいちばん下の先頭を次のウェーブへ回してよい（今の版の着地のウェーブ数が増えないときだけ）。解くのは開発者。
 
-## 棚卸66の裁定（2026-12-27・main `67bd7f922`）
+## 棚卸67の裁定（2026-12-28・main `13ced3d8c`）
 
-> ウェーブ C51 の `crate-tangle-owners` は着地した。今の版は v0.4.2（残り 2 本）。
+> ウェーブ C52 は 5 本が着地し、`composite-shell` だけが進行中。今の版は v0.4.2（残り 2 本）。
 
-1. **測り直した 14 本**: 今の版の 3 本・メモリリークの調べの `reactor-window-reopen-growth`・空いた席の候補 10 本（`shell-tooltip`・`menu-thumbnail-preview`・`popup-menu-shell-look`・`composite-shell`・`text-typesetting`・`timer-raise-directives`・`shiori-error-level-keep-value`・`balloon-break-position`・`mcp-shiori-query`・`click-wait-tag`）。`crate-tangle-owners` で設計の骨組みが崩れた spec は無い。
-2. **ウェーブ C52**（6 本・Opus 6・Fable 0）: 今の版の先頭は `msix-single-application` だけ。`msix-notification-listener` は `main.rs`・`crates/areka/Cargo.toml`・`Cargo.lock` を分け合うので、C53 のまま。v0.4.2 の公開まで C52・C53 の 2 ウェーブで、割り込みを入れても増えない。C54 が公開。
-3. **windows-reactor の席は `menu-thumbnail-preview`**: 起票の古さでは `shell-tooltip` が先だが、`composite-shell` と `shell_target.rs` ほか、`mcp-shiori-query` と kanade の `msg.rs`・`actor.rs` を分け合う。`menu-thumbnail-preview` なら 6 本そろう。`shell-tooltip` は、拡大率の違う 2 枚の画面も要る。
-4. **v0.4.5 からは 0 本**: 先頭の `keyframe-definition` が `Cargo.lock` の席を使う（C52 の席は ✅ `msix-single-application` が使った）。`crate-tangle-src-folders` の後のまま。
-5. **v0.5.0 の先頭のうち入れなかった物**: `ghost-material-metadata`・`master-folder-resolve`（`main.rs`）・`backlog-canon-store`・`flele-wma-decode`・`sound-canon-tags`（`Cargo.lock`）。
-6. **版に縛らない列で入れなかった物**: `click-wait-tag`（`composite-shell`・`text-typesetting` ほかと重なる）・`shiori-error-level-keep-value` と `timer-raise-directives`（`mcp-shiori-query` と kanade の `msg.rs`・`client.rs` ほかで重なる）・`popup-menu-shell-look`（`dressup-change-events` を待つ）。
-7. **申し送り**: `crate-tangle-owners` の残り物で、持ち主の無い物は 0 件。
-8. **分割・まとめ・起票**: なし。`composite-shell` は 38 タスクだが、切り出しは済んでいるので分けない。
-9. **開発者の手が要る物**: `composite-shell` と `balloon-break-position` の最初の SSP の測り（始める前に開発者の了解を取る）・`menu-thumbnail-preview` の絵を出す窓を描く側の決め（要件の討議）・`msix-single-application` の WACK（管理者の窓）。
+1. **`composite-shell` との調整**: 同セッションに残りと触るファイルを尋ねた。38 タスクは全部済み、実装の検証の直しが残る。`Cargo.lock` には触らない。C53 の設計が同じブランチを読むことと、実装を着地の後に始めることに、困る点は無い。
+2. **測り直した 13 本**: 今の版の 2 本・メモリリークの調べの `reactor-window-reopen-growth`・空いた席の候補 10 本（`shell-tooltip`・`popup-menu-shell-look`・`dressup-change-events`・`actor-enter`・`click-wait-tag`・`text-ruby`・`minute-hour-events`・`timer-raise-directives`・`shiori-error-level-keep-value`・`flele-wma-decode`）。
+3. **ウェーブ C53**（6 本・Opus 6・Fable 0）: v0.4.2 の 2 本は触るファイルを分け合わないので、同じウェーブに置き、`msix-store-release` を後に着地させる。v0.4.2 の公開まであと 1 ウェーブで、割り込みを入れても増えない。C54 が公開。
+4. **`composite-shell` と重なる spec も候補にした**: 実装を着地の後に始めるので、重なりは席を取らない理由にならない。`shell-tooltip` と `actor-enter` がこれで入った。
+5. **windows-reactor の席は `shell-tooltip`**: `reactor-window-reopen-growth` とは同じクレートだが、ファイルを分ける約束で並べる。`popup-menu-shell-look` は `dressup-change-events` の実装を待つ。
+6. **v0.4.5 からは 0 本**: 先頭の `keyframe-definition` が `Cargo.lock` の席を使う（C53 の席は `msix-notification-listener` が使う）。
+7. **v0.5.0 からは 2 本**: `actor-enter` は `composite-shell` だけを待っていた。`flele-wma-decode` は `Cargo.lock` に触らないので入れた（棚卸66 が触るとしたのは誤り）。入れなかった物は、`ghost-material-metadata`・`master-folder-resolve`（`main.rs`）・`backlog-canon-store`（`Cargo.lock`）・`sound-canon-tags`（`flele-wma-decode` を待つ）。
+8. **版に縛らない列で入れなかった物**: `click-wait-tag`・`timer-raise-directives`・`shiori-error-level-keep-value`（kanade の `msg.rs` を `shell-tooltip` と分け合う）・`minute-hour-events`・`dressup-change-events`（それに加えて `events_allowed.rs` を `msix-notification-listener` と分け合う）・`text-ruby`（`consumer_ledger.rs` を `actor-enter` と分け合う）。
+9. **申し送り**: 着地した 5 本の残り物で、持ち主の無い物は 0 件。
+10. **分割・まとめ・起票**: なし。
+11. **開発者の手が要る物**: `shell-tooltip` の拡大率の違う 2 枚の画面での測り・`msix-store-release` のストアの操作。
 
 ## 着手手順
 
@@ -1399,7 +1383,7 @@ Opus
 - [x] stay-on-top-directives -- （2026-10-31 に完了）`\v`・`\![set,windowstate,stayontop]`。v0.1.0。Dependencies: areka-P0-zorder-scope-inversion
 - [x] script-small-tags -- `\_u`・`\_m`・`\![bind-noevent]`・`\![*]`。v0.1.0。Dependencies: なし
 - [x] descript-window-keys -- （2026-10-24 に完了）`seriko.defaultsurface`・`balloon.dontmove`・`\![lock/unlock,balloonmove]`。v0.1.0。Dependencies: なし
-- [ ] popup-menu-shell-look -- 着せ替えのメニュー（`menu.*` のオーナードローは範囲の外）。Dependencies: popup-menu-redesign
+- [ ] popup-menu-shell-look -- 着せ替えのメニュー（`menu.*` のオーナードローは範囲の外）。Dependencies: popup-menu-redesign, dressup-change-events, composite-shell
 - [x] shell-mouse-cursor -- （2026-10-30 に完了）シェルの `sakura.cursor` ほかで当たりの上のマウスカーソルを替える。v0.1.0。Dependencies: mouse-click-wheel-events
 
 ### mcp-kanade-tools の持ち越し（2026-10-19 完了時の棚卸で `/kiro-discovery` で起票）
@@ -1872,6 +1856,10 @@ Opus
 > 分割・まとめ・新しい brief は、どれも無し。
 
 ### 棚卸66の分割と起票（2026-12-27 `/kiro-next`）
+
+> 分割・まとめ・新しい brief は、どれも無し。
+
+### 棚卸67の分割と起票（2026-12-28 `/kiro-next`）
 
 > 分割・まとめ・新しい brief は、どれも無し。
 

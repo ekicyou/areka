@@ -102,3 +102,23 @@ main `436b5074` で確かめた。
 - 役者の登場と退場で着せ替えを出し入れしても、`dressup-state-save` の記録は変えない。登場の「シェルの初期状態」は生の `static_binds` を使い、最初に登場した役者は、戻した今の姿のまま立つ。
 - 着せ替えの出し入れは `ScopeDress` を丸ごと動かす。取り出しと差し込みの口は、この spec が足す。後に着地した側がつなぎ、登場と退場で記録が変わらないテストを足す。
 - 出どころ: `dressup-state-save/design.md`「上流との合わせ方」、`composite-shell/design.md`「借り口が在るときの着せ替え」。
+
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+
+- 前提の変化: 本文の `state.rs` の `dynamic_binds: HashMap<ActorKey, BindSet>` は、`composite-shell` で `dress: HashMap<ActorKey, ScopeDress>` に変わる。`ScopeDress` は、着ている集合（`worn`）と、名前で着せた控え（`notes`）を持つ。
+- `composite-shell` から取り込む物: 退場で控えるときは `ScopeDress` を丸ごと取り出し、再登場で丸ごと戻す。`worn` だけを控えると、借りた面に替わったときの着せ直しが効かない。戻した後は、`actor_bind.rs` の `redress` と同じ手順で表示と控えを更新する。
+- `composite-shell` から取り込む物: 「初登場＝シェルの初期状態」は `worn` が `None` の状態で、貸す側の既定の着衣も入る。面の番号は控えない（シェルを読み直すと、借りた面の番号は変わる）。
+- 「要件の段で決めること」の 2（シェルの切り替え）に足す事実: `worn` の鍵は、同じシェルの間だけ正しい。`rebase_shell` は `dress` を空にする。控えを残すなら、持ち越しと同じ `DressCarry`（貸す側の名前と着せ替えの名前）に直す。残さないなら捨てる。
+- 触るファイル: `crates/areka-seriko/src/{actor 804→839, actor_bind 123→155, state 919→955, state_dress（composite-shell の新しいファイル）}.rs`・新しいファイル 1 つ（印: 新）・`crates/areka-runtime/src/{consumer_ledger 464, consumer_ledger_test_support, impact_table 480, impact_table_tests}.rs`・`doc/impact-tiers.md`・`crates/areka-sakura/src/parallel.rs`（流れで当てるかの表）。`state.rs` は上限に近いので、足す分は `state_dress.rs` か新しいファイルに置く。
+- 触らないもの: kanade・`main.rs`・`Cargo.lock`・emo-text。
+- 先に要るもの: `composite-shell` だけ。`dressup-change-events` が先に着地していたら、登場と退場の着せ替えは知らせを送らない扱いにする。
+- 同じウェーブに置かない相手: `dressup-change-events`・`dressup-state-save`・`popup-menu-shell-look`（`areka-seriko`）・`click-wait-tag`・`text-ruby`・`timer-raise-directives`（`consumer_ledger.rs`・`impact_table.rs`）。
+- 規模: 8〜12。優先度の区分: A。要件定義のモデル: Opus。分割の案: なし。
+- 古くなった記述: 本文の Constraints の行数（965・885）は、上の数に読み替える。
+
+## C53 の進め方（2026-12-28 開発者の指示）
+
+- 要件・設計・タスク分解は、`composite-shell` の着地を待たずに進める。
+- **実装は、`composite-shell` が `main` に着地してから始める**。`origin/main` に `.kiro/specs/completed/composite-shell/` が在れば着地している。無ければ、タスク分解の承認の後で止まって待つ。
+- 着地の後、`main` を取り込んでから `/kiro-impl` に入る。着地した中身が設計と違えば、`design.md` と `tasks.md` を先に直す。
+- 着地までは、設計を `main` でなく、手元のブランチ `claude/kiro-impl-composite-shell-93df38` の中身に合わせる（`git show <ブランチ>:<パス>` で読む。書き込みとビルドはしない）。先に読む物は、同ブランチの `.kiro/specs/composite-shell/design.md`・`tasks.md` の Implementation Notes・`doc/composite-shell.md`。

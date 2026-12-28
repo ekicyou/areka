@@ -79,15 +79,6 @@
 3. スリープや時計の変更で正時を飛び越したときに、時報を送るか捨てるか。
 4. 交代モードで隠れているゴーストに送るか。
 
-## 2026-12-24 棚卸61の再測定（main 00a33be94）
-
-- **前提の変化（`parallel-visual-script` の着地）**: イベントの返事に、パラレルの台本（`\![parallel]` で始まる物）が加わった。kanade の `on_reply` は、これを今のトークと並べて再生し、トーク中の状態にはしない。
-  - 設計の「返事ごとの動き」の表に、この返事の行が無い。時報や 1 分ごとのイベントにパラレルの台本が返った後も、次のイベントは GET・Reference3＝1 のままになる。表に行を足し、テストを 1 本足す。
-- **行数**: `schedule/events.rs` は 1,000 のままなので、許す名前の表を `events_allowed.rs` へ先に移す。`actor.rs` 978・`schedule/steady.rs` 954・`areka-ghost` の `runtime.rs` 903。
-- **規模**: 13 タスク。**先に要るもの**: 無い。`Cargo.lock`・`dist/README.txt` には触れない。
-- **同じウェーブに置かない相手**: `key-press-event`・`tasktray-balloon`（`events.rs`・`events_allowed.rs`）・`shell-tooltip`（`actor.rs`・`msg.rs`）・`master-folder-resolve`・`ghost-material-metadata`（`boot_config.rs`）・`backlog-canon-store`・`composite-shell`（`ghost_session.rs`）。
-- **優先度の区分**: C。
-
 ## 申し送り（`surface-restore-event` より・2026-12-24）
 
 - 話せるかどうかの値は、1 つの関数から読む。`surface-restore-event` が足すパッシブモードとインダクションモードでは、話していなくても話せない。後に実装する側がつなぐ。
@@ -98,3 +89,15 @@
 
 - `OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 にも、`overlap-offscreen-events` のタスク 5.2 が用意する値の読み口をつなぐ。向こうが先に着地していたら、この spec がつなぐ。3 つのイベントを 1 つの関数から作れば、そのまま入る。
 - 出どころ: `overlap-offscreen-events/tasks.md`「この spec の外へ渡すこと」。
+
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+
+- 前提の変化: `key-press-event` の着地で、許す名前の表は `schedule/events_allowed.rs`（198）に在る。表を移す仕事は無くなり、末尾に 2 行を足すだけになった。`events.rs` は 815 行。
+- 前提の変化: `mcp-shiori-query` が、外から送る口 `KanadeMsg::SstpQuery` を足した。設計の「同じ名前が、ほかの入口から来たとき」の表には、MCP の `raise_event` と同じ行に `query_shiori` を足して読む。`Tick` の腕と、値を渡す道は変わっていない。
+- **設計に残る穴**: パラレルの台本（`\![parallel]` で始まる返事）の行が、設計の「返事ごとの動き」の表に無い。この返事は今のトークと並べて再生され、トーク中の状態にならない。時報や 1 分ごとのイベントに返った後も、次のイベントは GET・Reference3＝1 のままになる。表に行を足し、テストを 1 本足す。
+- 今の行数: `kanade/actor.rs` 964・`msg.rs` 759・`schedule/mod.rs` 831・`schedule/steady.rs` 954・`schedule/types.rs` 486・`ghost/runtime.rs` 940・`session/ghost_session.rs` 778・`session/boot_config.rs` 833。どれも足した後で 1,000 行に収まる。
+- `composite-shell` から取り込む物: `session/ghost_session.rs` が変わる。`TickerMode::Real(Default::default())` の行は残り、隣に欄 `roots` が増えるだけなので、設計はそのまま使える。`doc/compat-architecture.md` も両方が触る。
+- 触るファイル: 設計の File Structure Plan のとおり（`events_allowed.rs` は新しいファイルでなく、変えるファイル）。`Cargo.lock`・`main.rs`・`consumer_ledger.rs` には触らない。
+- 先に要るもの: 無し。最初のタスクで SSP を測る。
+- 同じウェーブに置かない相手: `timer-raise-directives`・`shiori-error-level-keep-value`・`shell-tooltip`・`click-wait-tag`・`dressup-change-events`（どれも `msg.rs` ほか kanade の同じファイル）・`msix-notification-listener`（`events_allowed.rs`）・`master-folder-resolve` と `ghost-material-metadata`（`boot_config.rs`）・`backlog-canon-store`（`ghost_session.rs`）。
+- 規模: 13 タスク。分割はしない。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

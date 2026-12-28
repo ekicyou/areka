@@ -92,20 +92,22 @@
 - `\![play,next,…]` の段を `doc/impact-tiers.md` の段の決まりで決め、段の表（`impact_table.rs` と同文書）に行を足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の行の数を直す。受け手の行 `(play, next)` を足すと、行が無いあいだ `every_command_with_a_consumer_has_a_row` が赤になる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
 
-## 2026-12-27 棚卸66の再測定（main 67bd7f922）
-
-- 前提の変化: 要件・設計・タスクは `main` に在る（12-23）。`parallel-visual-script`・`script-impact-tiers`・`key-press-event`・`audit-app-leftovers`・`surface-overflow-draw`・`crate-tangle-owners` が着地した。型は持ち主のクレート（`dola`・`areka-talk`）から直接引く。議題は設計で決まっている。
-- 数を固定するテストの今の値: 検出点 21（設計は 16 → 21。今からは 26 になる）・emo-text の純粋な層 126（設計は 122）・受け口 13 と起動の列 17・`TickWaker` の一覧 64。タスク 1.1 で設計を直す。
-- 今の行数: `actor_present.rs` 987・kanade の `actor.rs` 978・`balloon_visibility_phase.rs` 974・`crates/areka-ghost/src/runtime.rs` 940・`crates/areka-emo-text/src/actor.rs` 942・`compile.rs` 849・`drive.rs` 808・`state.rs` 806・`dispatcher.rs` 735・`actor_box.rs` 699。先に関数を移してから足す順を守る。`events.rs` は 810 行に減ったが、使わないのは同じ。
-- 触るファイル: 設計の File Structure Plan のとおりと、`crates/areka-runtime/src/impact_table.rs`・`impact_table_tests.rs`・`doc/impact-tiers.md`（申し送りのとおり）。依存は足さない。emo-text に新しいファイルを足す。
-- 規模: 29 タスク（上限は 30）。影響の段の表と、パラレルの流れとの合わせ方は、今のタスクの中に入れる。30 を超えそうなら、タスク 1.3 のとおり開発者に諮る。
-- 先に要るもの: 無し。最初に SSP を測る（測る前に開発者の許しを得る）。`clickwait` の絵柄は開発者に見せて決める。
-- 同じウェーブに置かない相手: `text-typesetting`・`timer-raise-directives`・`balloon-break-position`・`mcp-shiori-query`・`shiori-error-level-keep-value`・`shell-tooltip`・`composite-shell`。触る範囲が広いので、ほかの大きな spec とは別のウェーブに置く。
-- 優先度の区分: A。`talk-fast-forward` がこの spec を待つ。要件定義のモデル: 済み（実装から始める）。
-
 ## 申し送り（`balloon-break-position` より）
 
 - `balloon-break-position` が先に着地した（2026-12-27）。中断位置の控えは `crates/areka-sakura/src/break_position.rs`（`ReachMark`・`BreakTrail`・`glyphs_of`）と `compile.rs` の `scan` に在る。合わせるのは本 spec の側になる。
 - することは、本 spec の `design.md` の `balloon-break-position` の行のとおり。`glyphs_of` の `match` は `_` を書いていないので、`ClickWait` の腕を足さないとコンパイルが止まる。
 - 位置の答えは UTF-16 のコードユニットで数える（SSP の測りに合わせた）。控えと `glyphs_of` は字（`clusters`）で数え、`BreakTrail::position` の最後の 1 か所だけで UTF-16 に直す。
 - 出どころ: `completed/balloon-break-position/design.md` と `doc/compat-architecture.md` §8 の「Reference2（中断位置）の数え方」。
+
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+
+- 前提の変化（`balloon-break-position`）: `break_position.rs` の `glyphs_of` に、クリック待ちの腕（0 字）を足す。`prev_glyph` を消す条件にも、クリック待ちと `\![play,next]` を足す。`drive.rs` は `parse_noted`・`BreakTrail`・`TalkDone::new` を使う形に変わったので、設計の差し込む位置を読み直す。
+- 前提の変化（`text-typesetting`）: 行の割り当ては `actor_arrange.rs` へ移り、`actor_present.rs` は 932 行になった。先読みに禁則の計画が加わったので、ページを消した後も全文と食い違わないことを確かめる。
+- `composite-shell` から取り込む物: 同じファイル（emo-text の `actor_box.rs`、seriko の `actor.rs`・`talk.rs`・`looper_trigger.rs`、`areka-runtime` の `lib.rs`・`frame.rs`・`frame/{wiring, scope_add}.rs`・`shell_box_assets.rs`、`areka-session` の `runtime_boot.rs`）を触るが、場所は別で、設計と食い違う所は無い。借りた面の番号は、記録や控えに書かない。
+- 数を固定するテストの今の値: 検出点 21（この spec で 26）・emo-text の純粋な層 135・受け口 13 と起動の列 17・`AREKA_PRODUCERS` 65。タスク 1.1 で設計を直す。
+- 今の行数: `compile.rs` 911（足すと 970 行前後になるので、先に分けるかを決める）・`balloon_visibility_phase.rs` 974・kanade の `actor.rs` 964・`msg.rs` 759・`crates/areka-ghost/src/runtime.rs` 940・emo-text の `actor.rs` 952・`state.rs` 806・`drive.rs` 820・`dispatcher.rs` 730。
+- 触るファイル: 設計のとおりと、`consumer_ledger.rs`（`(play, next)` の行）・`impact_table.rs`・`impact_table_tests.rs`・`doc/impact-tiers.md`。kanade は `msg.rs`・`actor.rs`・`schedule/{mod, types, user_break, script_raise}.rs`（`events.rs`・`events_allowed.rs`・`steady.rs` は触らない）。emo-text に新しいファイルを 4 つ足す。`main.rs`・`Cargo.lock` には触らない。
+- 規模: 29 タスク（上限は 30）。影響の段の表と、パラレルの流れとの合わせ方は、今のタスクの中に入れる。30 を超えそうなら、タスク 1.3 のとおり開発者に諮る。
+- 先に要るもの: 無し。最初に SSP を測る（測る前に開発者の許しを得る）。`clickwait` の絵柄は開発者に見せて決める。
+- 同じウェーブに置かない相手: `text-ruby`（emo-text・`consumer_ledger.rs`）・`timer-raise-directives`・`shell-tooltip`・`dressup-change-events`・`minute-hour-events`・`shiori-error-level-keep-value`（kanade）・`actor-enter`（seriko・`consumer_ledger.rs`）。
+- 優先度の区分: A。`talk-fast-forward` がこの spec を待つ。要件定義のモデル: 済み（実装から始める）。分割の案: 無し。
