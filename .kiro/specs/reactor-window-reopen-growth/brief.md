@@ -96,8 +96,6 @@ WinUI3 で描く文章の窓（説明書・バージョン情報）を開いて�
 
 ## C53 の進め方（2026-12-28 開発者の指示）
 
-- 要件・設計・タスク分解は、`composite-shell` の着地を待たずに進める。
-- **実装は、`composite-shell` が `main` に着地してから始める**。`origin/main` に `.kiro/specs/completed/composite-shell/` が在れば着地している。無ければ、タスク分解の承認の後で止まって待つ。
-- 着地の後、`main` を取り込んでから `/kiro-impl` に入る。着地した中身が設計と違えば、`design.md` と `tasks.md` を先に直す。
+- **`composite-shell` の着地は待たない**。タスク分解が承認されたら、そのまま `/kiro-impl` に入ってよい。触るファイルの重なりは無い。
+- 着地の前に `main` を取り込む。
 - `shell-tooltip` が同じウェーブで `reactor_thread/{mod,menu}.rs` と `bindings.rs` を触る。この spec はこの 3 つと `pointed.rs` に触らない。メニューの増えは測って記録し、直すなら `shell-tooltip` の着地の後にする。上の「並べない方がよい」は、この約束で解く。
-- 要件と設計に要る調べ（今の `main` での採り直しと切り分け）は、着地の前に行ってよい。製品のコードの直しは着地の後。

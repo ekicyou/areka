@@ -132,7 +132,6 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 
 ## C53 の進め方（2026-12-28 開発者の指示）
 
-- 要件・設計・タスク分解は、`composite-shell` の着地を待たずに進める。
-- **実装は、`composite-shell` が `main` に着地してから始める**。`origin/main` に `.kiro/specs/completed/composite-shell/` が在れば着地している。無ければ、タスク分解の承認の後で止まって待つ。
-- 着地の後、`main` を取り込んでから `/kiro-impl` に入る。着地した中身が設計と違えば、`design.md` と `tasks.md` を先に直す。
+- **`composite-shell` の着地は待たない**。タスク分解が承認されたら、そのまま `/kiro-impl` に入ってよい。ソースコードの重なりは無い。`doc/README.md` に行を足すときだけ重なるので、競合したら両方の行を残す。
+- 着地の前に `main` を取り込む。
 - `msix-notification-listener` の後に着地する。着地の前に `main` を取り込み、申請の文・プライバシーポリシー・README の違いの表を見直す。
