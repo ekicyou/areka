@@ -110,7 +110,7 @@
 3. The flele の README shall WMA の位置の数え方と、長さが分からないものとして扱われることと、ファイル全体のループではつなぎ目に末尾の余分が入る場合があることを書く。
 4. The flele の README shall DRM つきのファイルを読まないことを書く。
 5. The flele の README shall 鳴ることを確かめた WMA の種類を書き、確かめていない種類をそれと分かるように書く。
-6. The flele の README shall Standard と Professional のほかの WMA では、長い曲の後ろへ戻るループとシークで音が途切れる場合があることを書く。
+6. The flele の README shall Standard と Professional のほかの WMA、ヘッダーに時間の無い WMA、音声が遅れて始まる WMA では、長い曲の後ろへ戻るループとシークで音が途切れる場合があることを書く。
 
 ## 決まっていること（`flele` の要件と設計の討議で承認済み・2026-12-23）
 

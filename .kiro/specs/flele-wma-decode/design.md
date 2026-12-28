@@ -81,7 +81,7 @@ graph TB
 |---|---|---|
 | ファイルの渡し方 | `open` が開いた `File` を、自作の `IStream` に載せて MF へ渡す | 書き込みで開くことを妨げず〔測〕、`OpenReader` の形も変わらない |
 | シークの仕方 | シークのたびに `IMFSourceReader` を作り直し、最初の `ReadSample` より前に `SetCurrentPosition` を呼ぶ | 読んだ後の読み手で `SetCurrentPosition` を呼ぶと、次の `ReadSample` が返らなくなることがある〔測〕 |
-| 途中で切れた判定 | 読めたフレームの数を、ヘッダーの時間と比べる | 壊れたファイルでは、サンプルの時刻がでたらめになることがある〔測〕 |
+| 途中で切れた判定 | 最初のサンプルの時刻に、読めたフレームの数の時間を足し、ヘッダーの時間と比べる | 壊れたファイルでは、サンプルの時刻がでたらめになることがある〔測〕 |
 | DLL の寿命 | 引けた DLL は手放さず、プロセスの終わりまで残す | MF は自分のスレッドを持ち、本当に外れた場合の安全を確かめられていない |
 | `Reader` の `Send` | 条件を外す | COM のポインターは `Send` でない。外しても、テストを含めて警告なしに組み立てられる〔測〕 |
 
@@ -259,6 +259,9 @@ fn open_with(file: File, platform: &str, read_write: &str) -> Result<WmaReader, 
 /// 読み手を作る。音声が 1 本で映像が無いことを確かめ、出力を `MFAudioFormat_Float` に決める。
 fn open_source(functions: &Functions, file: &Arc<File>) -> Result<IMFSourceReader, OpenError>;
 
+/// 読めた音声の終わりが、ヘッダーの時間より 1 秒以上手前か。
+fn is_cut_off(header_time: Option<i64>, origin: i64, position: u64, sample_rate: u32) -> bool;
+
 /// 着いたブロックの番号。確かでなければ `None`。
 fn landed_frame(since_origin: i64, sample_rate: u32) -> Option<u64>;
 
@@ -294,13 +297,16 @@ struct WmaReader {
 **`read`**
 
 - `chunk` の残りを渡し、無くなれば次のサンプルを読む。バッファーのバイトを `f32` に写してから `Unlock` する。
+- バッファーの長さがフレームの大きさ（4 バイト × チャンネルの数）で割り切れなければ、`ReadError` にする。端数を残すと、読み取りが終わらなくなるためである。
 - サンプルも終わりの印も無い返事（`STREAMTICK` など）では、読み続ける。
 - `MF_SOURCE_READERF_ERROR` と `MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED` は `ReadError` にする。
 - 終わりの印が来たら、途中で切れたかどうかを判定する。
 
 **途中で切れた判定**（3.7）
 
-- 条件は「`header_time` が在り、`header_time − position の時間 ≥ 1 秒`」で、満たせば `ReadError` を返す。
+- 条件は「`header_time` が在り、`header_time − (origin + position の時間) ≥ 1 秒`」で、満たせば `ReadError` を返す。
+- `origin` も足すのは、ヘッダーの時間が、音声の始まる前の時間を含むためである。足さないと、音声が 1 秒以上遅れて始まる正常なファイルを失敗にしてしまう〔測〕。
+- 式は純粋な関数 `is_cut_off(header_time, origin, position, sample_rate)` に分け、数だけでテストする。
 
 | 場面 | 結果 |
 |---|---|
@@ -322,6 +328,7 @@ struct WmaReader {
 
 - 位置を渡す `PROPVARIANT` は、束縛の型に `VT_I8` を入れて作る。確保した物を持たないので、後片付けは要らない。
 - 欄は宣言の順に捨てられる。`source` を先頭、`_session` を最後に置き、読み手 → `MFShutdown` → `CoUninitialize` の順を守る。
+- 開く途中で失敗したときも同じ順にするため、`open_with` では `Session` を `source` より前の変数に置く。`Session` は、`MFStartup` が成功した後にだけ作る。
 - `SetCurrentPosition` を最初の `ReadSample` より前に呼ぶ決まりは、コードの形からは理由が分からないので、コメントに書く。
 - **所要**: 5 分の曲の途中へのシークは最大 12 ミリ秒だった〔測〕。先に作るブロックは約 400 ミリ秒分（`PREFETCH_BLOCKS`）なので、ループの戻りで音は途切れない。先頭からの読み直しは、30 秒の音の終わりまでで 90〜180 ミリ秒かかる〔測〕。長い Voice と Lossless では 400 ミリ秒を超える〔推測〕。
 
@@ -364,6 +371,7 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 - **スレッド**: MF は、読み手のスレッドのほかに、自分のスレッドからも呼ぶ〔測〕。`#[implement]` は `Send` と `Sync` を求める。`File` は `Sync` で、位置は `Mutex` で守るので、`unsafe impl` は要らない。呼び出しが重なったことは、測った範囲では無かった。
 - `Read` は `FileExt::seek_read` で、自分の位置から読む。作り直した読み手どうしが同じ `File` を持っても、位置は混ざらない。
 - `Read` は、頼まれた分を読み切るか終わりに着くまで続ける。足りなければ `S_FALSE`、読めなければ `STG_E_READFAULT` を返す。前より手前（負の位置）への `Seek` は `STG_E_INVALIDFUNCTION` を返す。
+- `Read` の `pcbRead` と `Seek` の `plibNewPosition` は、空のことがある。書く前に確かめる。
 - COM の呼び出しの中で panic すると、プロセスが落ちる。`unwrap` を使わず、`Mutex` の毒も `PoisonError::into_inner` で外す。
 
 ### ComGuard（`com.rs`）
@@ -386,7 +394,7 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 
 - 頭の 2 行は `--out crates/flele/src/bindings_wma.rs` と `--dead-code`。
 - **メソッド**: `IMFSourceReader::{GetCurrentMediaType, GetNativeMediaType, GetPresentationAttribute, ReadSample, SetCurrentMediaType, SetCurrentPosition, SetStreamSelection}`、`IMFAttributes::{GetGUID, GetUINT32, SetGUID}`、`IMFSample::{ConvertToContiguousBuffer}`、`IMFMediaBuffer::{Lock, Unlock}`。
-- **型**: `IMFMediaType`・`STATSTG`（`PROPVARIANT` は、メソッドの引数として入る）。
+- **型**: `STATSTG` だけを書く。`IMFMediaType` と `PROPVARIANT` は、メソッドの引数として入る。`IMFMediaType` を名前だけで書くと、使わないメソッドが生成され、警告が出る〔測〕。
 - **定数**: 上の節に出た `MF_*`・`MFAudioFormat_Float`・`MFMediaType_Audio`・`MFMediaType_Video`・`MFSTARTUP_LITE`・`STGTY_STREAM`・`STREAM_SEEK_*`・`VT_I8`・`VT_UI8`・`E_NOTIMPL`・`STG_E_*`。
 - 関数は 1 つも書かない。生成物に `link!` が無いことを確かめる。
 
@@ -399,7 +407,8 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 - 位置 0 はデコードした最初のサンプルで、長さは分からない。ファイル全体のループでは、つなぎ目に末尾の余分が入る場合がある（6.3）。
 - DRM つきのファイルは読まない。映像つきのファイルと、音声が 2 本以上のファイルも読まない（6.4）。
 - 鳴ることを確かめた種類は Standard・Professional・Voice。Lossless は確かめていない（6.5）。
-- Standard と Professional のほかでは、長い曲の後ろへ戻るループとシークで音が途切れる場合がある（6.6）。ヘッダーに時間の無いファイルも同じである。
+- Standard と Professional のほかでは、長い曲の後ろへ戻るループとシークで音が途切れる場合がある（6.6）。ヘッダーに時間の無いファイルと、音声が遅れて始まる Standard と Professional も同じである。
+- License の節の「The file formats are read with symphonia」を、WMA は Windows の Media Foundation で読むことが分かる文に直す。
 
 検体の README には、3 つの検体の行・作り直す命令・新しい上限（WMA は 1 つ 20 KB 未満、合計 120 KB 未満）を書く。
 
@@ -441,7 +450,8 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 
 9. **機能が無い扱い**: `open_with` に無い DLL の名前を渡す。1 つ目だけ・2 つ目だけの両方で、`Unsupported` と機能が無い文を確かめる（3.3・5.3）。
 10. **番号の決め方**: `landed_frame` が、±1 ミリ秒のずれを 512 の倍数に直し、離れた値では `None` を返す（2.2）。
-11. **見分けと切った機能**: `mod_tests.rs` の表に WMA を足す（1.2・4.3・5.6）。
+11. **途中で切れた判定**: `is_cut_off` が、`origin` が 2 秒で最後まで読めた場合は偽、1 秒以上手前で終わった場合は真、時間が無い場合は偽を返す（3.7）。
+12. **見分けと切った機能**: `mod_tests.rs` の表に WMA を足す（1.2・4.3・5.6）。
 
 ### 確かめる命令
 
@@ -454,6 +464,7 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 
 - **`ReadSample` が返らない**: 作り直してから移る形では起きなかったが、起きないと示す文書は無い。起きると、その音の読み手のスレッドが残る。ほかの音は続く。
 - **512 の倍数**: 文書に無い性質である。1 ミリ秒の検査で外れを見つけるが、偶然に近くへ着いた誤りは見つけられない。
+- **音声が遅れて始まるファイル**: 手前へ移っても指定より後ろに着きやすく、先頭からの読み直しが増える（2 秒遅れで 207 回のうち 74 回、5 秒遅れで 148 回〔測〕）。位置は正しいが、長い曲では音が途切れることがある。
 - **時刻が飛ぶファイル**: 途中が壊れるなどして時刻に隙間が在ると、先頭から数えた番号と、手前へ移って決めた番号が隙間の分だけずれる。隙間が合わせて 1 秒以上なら、終わりで失敗になる。
 
 ## 規模
