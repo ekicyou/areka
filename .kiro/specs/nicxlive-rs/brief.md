@@ -129,3 +129,9 @@ nicxlive について一次資料で確かめたこと（2026-12-15・HEAD `5308
 - 規模: 18〜26 タスク。分割の案: なし。先に要るもの: 無し。
 - 優先度の区分: D。要件定義のモデル: Fable（C++ との境目と、crates.io に出す公開の API を、前例の無いところから決める）。
 - クラウドでできること: 上流のソースは取り寄せて読めるので、「まだ確かめていないこと」は設計の段でコードから確かめる。MSVC の 3 つの的のビルドだけは CI か開発者の PC が要るので、最初のタスクに置く。
+
+## 申し送り（`msix-store-release` より）
+
+- **ランナーの名札**: 名札 `windows-2025-vs2026` は廃止に向かう（actions/runner-images の課題 15373）。`release.yml`・`pr-check.yml`・`store-winget.yml` は `windows-2025` に替えた。この spec の brief・設計・タスク（決定 7・技術の表・M9・的のビルドの CI のタスク）は古い名札のままなので、使う名札を見直す。2026-12-28 の走りでは、`windows-2025` に Visual Studio 2026 のイメージが割り当てられた。割り当てが Visual Studio 2027 に替わった後のビルドは、確かめていない。
+- **PR で走るワークフロー**: 設計は、自分のワークフローを「PR で走る初めての workflow」と書いている。先に `.github/workflows/pr-check.yml` が入った（配布物を作れることと、winget のマニフェストの検査。必須の条件ではない）。文書だけの PR を外すパスの書き方・同時の走りの取りやめ・時間の上限は、このファイルに前例が在る。`tech.md` の GitHub Actions の行も書き替わっている。
+- 参照先: `.kiro/specs/completed/msix-store-release/` の `design.md` と、`verification.md` の 2.7（試しの走り）と 3.2（まだ確かめていないこと）。
