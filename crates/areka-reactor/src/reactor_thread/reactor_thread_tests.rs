@@ -8,7 +8,7 @@ use tracing::Level;
 
 use super::tray::{self, TrayInput};
 use super::*;
-use crate::api::{REQUIRED_RUNTIME, RuntimeVersion, ScreenPoint, ScreenRect, TooltipDescription};
+use crate::api::{REQUIRED_RUNTIME, RuntimeVersion, ScreenRect};
 use crate::bridge::Ticket;
 
 const FOUND: RuntimeVersion = RuntimeVersion([2, 7, 2, 0]);
@@ -394,23 +394,107 @@ pub(super) fn install_body() -> Receiver<Event> {
     rx
 }
 
+fn open_tip(ticket: Ticket) -> Job {
+    Job::Open {
+        ticket,
+        at: ScreenPoint { x: 0, y: 0 },
+        part: PartDescription::Tooltip(TooltipDescription {
+            text: "a".to_string(),
+            avoid: ScreenRect {
+                left: 0,
+                top: 0,
+                right: 1,
+                bottom: 1,
+            },
+        }),
+    }
+}
+
+#[derive(Default)]
+struct FakeParts {
+    calls: RefCell<Vec<(&'static str, Ticket)>>,
+    menu_open: Cell<bool>,
+}
+
+impl FakeParts {
+    fn call(&self, name: &'static str, ticket: Ticket) {
+        self.calls.borrow_mut().push((name, ticket));
+    }
+}
+
+impl PartSteps for FakeParts {
+    fn menu_is_open(&self) -> bool {
+        self.menu_open.get()
+    }
+    fn open_menu(&self, ticket: Ticket, _: ScreenPoint, _: &MenuDescription) {
+        self.call("open_menu", ticket);
+        self.menu_open.set(true);
+    }
+    fn close_menu(&self, ticket: Ticket) {
+        self.call("close_menu", ticket);
+    }
+    fn open_tooltip(&self, ticket: Ticket, _: ScreenPoint, _: &TooltipDescription) {
+        self.call("open_tooltip", ticket);
+    }
+    fn close_tooltip(&self, ticket: Ticket) {
+        self.call("close_tooltip", ticket);
+    }
+    fn retire_tooltip(&self) {
+        self.call("retire_tooltip", 0);
+    }
+}
+
+#[test]
+fn a_menu_after_a_tooltip_clears_the_tooltip_before_it_opens() {
+    let parts = FakeParts::default();
+    run_part_job(open_tip(1), Some(&parts));
+    run_part_job(open(2), Some(&parts));
+    assert_eq!(
+        parts.calls.take(),
+        [("open_tooltip", 1), ("retire_tooltip", 0), ("open_menu", 2)]
+    );
+}
+
+#[test]
+fn a_tooltip_is_refused_while_a_menu_is_open_and_shown_after_it_closed() {
+    let rx = install_body();
+    let parts = FakeParts::default();
+    run_part_job(open(1), Some(&parts));
+    parts.calls.take();
+    let ((), events) = capture(|| run_part_job(open_tip(2), Some(&parts)));
+    assert_eq!(parts.calls.take(), []);
+    let Ok(Event::PartOutcome {
+        ticket: 2,
+        end: PartEnd::Failed { detail },
+    }) = rx.try_recv()
+    else {
+        panic!("no failure for the tooltip job");
+    };
+    assert!(detail.contains("menu"), "{detail}");
+    assert_eq!(named(&events, "reactor_job_failed").len(), 1, "{events:?}");
+
+    parts.menu_open.set(false);
+    run_part_job(open_tip(3), Some(&parts));
+    BODY.set(None);
+    assert_eq!(parts.calls.take(), [("open_tooltip", 3)]);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn a_close_job_reaches_both_parts() {
+    let parts = FakeParts::default();
+    run_part_job(Job::Close { ticket: 6 }, Some(&parts));
+    assert_eq!(
+        parts.calls.take(),
+        [("close_menu", 6), ("close_tooltip", 6)]
+    );
+}
+
 #[test]
 fn a_tooltip_job_without_the_host_window_is_answered_with_one_failure_and_a_record() {
     let rx = install_body();
     let ((), events) = capture(|| {
-        run_job(Job::Open {
-            ticket: 7,
-            at: ScreenPoint { x: 0, y: 0 },
-            part: PartDescription::Tooltip(TooltipDescription {
-                text: "a".to_string(),
-                avoid: ScreenRect {
-                    left: 0,
-                    top: 0,
-                    right: 1,
-                    bottom: 1,
-                },
-            }),
-        });
+        run_job(open_tip(7));
     });
     BODY.set(None);
     let Ok(Event::PartOutcome {

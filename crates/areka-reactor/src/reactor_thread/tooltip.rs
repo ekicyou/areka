@@ -18,9 +18,10 @@ use crate::api::{PopupBounds, ScreenPoint, ScreenRect, TooltipDescription};
 use crate::bindings::{
     Flyout, FlyoutPlacementMode, FlyoutShowMode, FrameworkElement, GWL_EXSTYLE, GetWindowLongPtrW,
     HWND, HWND_TOPMOST, IFlyout, IFlyoutBase, IFrameworkElement, ITextBlock, IUIElement,
-    MONITOR_DEFAULTTONEAREST, MonitorFromPoint, POINT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, Size, Style, TextBlock, TextWrapping,
-    Thickness, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT, XamlReader,
+    IsWindowVisible, MONITOR_DEFAULTTONEAREST, MonitorFromPoint, POINT, RECT, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, Size, Style,
+    TextBlock, TextWrapping, Thickness, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, XamlReader,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -77,16 +78,27 @@ struct Shown {
 struct Tip {
     shown: Option<Shown>,
     report: Option<Report>,
+    /// 開いたツールチップの窓。閉じた知らせか、消して画面から無くなったのを見るまで控える。
+    windows: Vec<(Ticket, HWND)>,
 }
 
 impl Tip {
     fn take(&mut self, ticket: Ticket) -> Option<Shown> {
         self.shown.take_if(|shown| shown.ticket == ticket)
     }
+
+    fn forget_gone(&mut self, on_screen: impl Fn(HWND) -> bool) {
+        self.windows.retain(|&(_, hwnd)| on_screen(hwnd));
+    }
 }
 
 thread_local! {
     static TIP: RefCell<Tip> = RefCell::new(Tip::default());
+}
+
+/// ツールチップの窓。消した後も、閉じた知らせが来るまで画面に残る物を含む。
+pub(super) fn open_hwnds() -> Vec<HWND> {
+    TIP.with_borrow(|tip| tip.windows.iter().map(|&(_, hwnd)| hwnd).collect())
 }
 
 /// ツールチップの部品。reactor のスレッドに 1 つだけ置き、土台の窓より先に落とす。
@@ -135,6 +147,7 @@ impl Drop for TooltipPart {
     fn drop(&mut self) {
         let shown = TIP.with_borrow_mut(|tip| {
             tip.report = None;
+            tip.windows.clear();
             tip.shown.take()
         });
         if let Some(shown) = shown
@@ -145,9 +158,24 @@ impl Drop for TooltipPart {
     }
 }
 
+// The system may give the handle of a closed window to the next part before Closed arrives.
+/// 消して、その場で画面から無くなった窓を控えから外す。
+fn hide(widget: &dyn Widget) -> windows_core::Result<()> {
+    let hidden = widget.hide();
+    if hidden.is_ok() {
+        TIP.with_borrow_mut(|tip| tip.forget_gone(is_on_screen));
+    }
+    hidden
+}
+
+fn is_on_screen(hwnd: HWND) -> bool {
+    // SAFETY: IsWindowVisible accepts any handle and gives false when the window is gone.
+    unsafe { IsWindowVisible(hwnd) }.as_bool()
+}
+
 // Answered here and not in on_closed: a flyout hidden before it opened raises no Closed.
 fn dismiss(shown: Shown) {
-    match shown.widget.hide() {
+    match hide(&*shown.widget) {
         Ok(()) => finish(shown.ticket),
         Err(e) => fail(shown.ticket, "close", format!("Hide: {e}")),
     }
@@ -172,11 +200,13 @@ fn show(
         .map_err(call("SetMaxHeight"))?;
 
     let flyout = build(host, ticket, &text, placement)?;
+    // Read before TIP is borrowed: thread_popups asks TIP for the tooltip windows.
+    let before = windows_on_screen(host.hwnd());
     TIP.with_borrow_mut(|state| {
         state.shown = Some(Shown {
             ticket,
             widget: Rc::new(flyout.clone()),
-            before: windows_on_screen(host.hwnd()),
+            before,
             host: host.hwnd(),
             at,
             size: frame_size((measured.0, measured.1.min(height)), scale),
@@ -308,9 +338,12 @@ fn build(
     })
     .map_err(call("add Opening"))?
     .into_token();
-    base.Opened(move |_, _| on_opened(ticket))
-        .map_err(call("add Opened"))?
-        .into_token();
+    base.Opened(move |sender, _| {
+        let flyout = sender.as_ref().and_then(|s| s.cast::<IFlyoutBase>().ok());
+        on_opened(ticket, flyout.as_ref().map(|f| f as &dyn Widget));
+    })
+    .map_err(call("add Opened"))?
+    .into_token();
     base.Closed(move |_, _| on_closed(ticket))
         .map_err(call("add Closed"))?
         .into_token();
@@ -347,35 +380,48 @@ fn frame_style() -> windows_core::Result<Style> {
 
 fn on_opening(ticket: Ticket, widget: &dyn Widget) {
     let wanted = TIP.with_borrow(|tip| tip.shown.as_ref().is_some_and(|s| s.ticket == ticket));
-    if !wanted && let Err(e) = widget.hide() {
-        warn!(ticket, error = %e, "[tooltip::on_opening] Hide of a tooltip closed before it opened failed");
+    if !wanted {
+        hide_unwanted(ticket, widget);
     }
 }
 
-fn on_opened(ticket: Ticket) {
+fn hide_unwanted(ticket: Ticket, widget: &dyn Widget) {
+    if let Err(e) = widget.hide() {
+        warn!(ticket, error = %e, "[tooltip::hide_unwanted] Hide of a tooltip closed before it opened failed");
+    }
+}
+
+/// `widget` は開いた部品。もう求められていなければ消す。
+fn on_opened(ticket: Ticket, widget: Option<&dyn Widget>) {
     let Some((before, host, at, size, started)) = TIP.with_borrow_mut(|tip| {
         let shown = tip.shown.as_mut().filter(|s| s.ticket == ticket)?;
         let before = std::mem::take(&mut shown.before);
         Some((before, shown.host, shown.at, shown.size, shown.started))
     }) else {
+        if let Some(widget) = widget {
+            hide_unwanted(ticket, widget);
+        }
         return;
     };
     let open_ms = started.elapsed().as_millis() as u64;
-    let windows = appeared(windows_on_screen(host), &before);
+    // Before the windows are noted: thread_popups leaves out every noted window.
+    let (windows, rects): (Vec<_>, Vec<_>) = appeared(thread_popups(host), &before)
+        .into_iter()
+        .map(|(hwnd, r)| (hwnd, [r.left, r.top, r.right, r.bottom]))
+        .unzip();
+    TIP.with_borrow_mut(|tip| {
+        tip.windows
+            .extend(windows.iter().map(|&hwnd| (ticket, hwnd)))
+    });
     if let Err(detail) = pass_mouse_through(&windows) {
         if let Some(shown) = TIP.with_borrow_mut(|tip| tip.take(ticket)) {
-            if let Err(e) = shown.widget.hide() {
+            if let Err(e) = hide(&*shown.widget) {
                 warn!(ticket, error = %e, "[tooltip::on_opened] Hide of the failed tooltip failed");
             }
             fail(ticket, "open", detail);
         }
         return;
     }
-    let rects: Vec<_> = thread_popups(host)
-        .into_iter()
-        .filter(|(hwnd, _)| windows.contains(hwnd))
-        .map(|(_, r)| [r.left, r.top, r.right, r.bottom])
-        .collect();
     debug!(
         event = "reactor_part_opened",
         ticket,
@@ -391,7 +437,11 @@ fn on_opened(ticket: Ticket) {
 }
 
 fn on_closed(ticket: Ticket) {
-    if TIP.with_borrow_mut(|tip| tip.take(ticket)).is_some() {
+    let shown = TIP.with_borrow_mut(|tip| {
+        tip.windows.retain(|&(opened, _)| opened != ticket);
+        tip.take(ticket)
+    });
+    if shown.is_some() {
         finish(ticket);
     }
 }
@@ -404,8 +454,8 @@ fn windows_on_screen(host: HWND) -> Vec<HWND> {
 }
 
 /// 出す前には見えていなかった窓。
-fn appeared(mut now: Vec<HWND>, before: &[HWND]) -> Vec<HWND> {
-    now.retain(|hwnd| !before.contains(hwnd));
+fn appeared(mut now: Vec<(HWND, RECT)>, before: &[HWND]) -> Vec<(HWND, RECT)> {
+    now.retain(|(hwnd, _)| !before.contains(hwnd));
     now
 }
 
@@ -427,9 +477,10 @@ fn let_mouse_through(hwnd: HWND) -> Result<(), String> {
     const MARKS: isize = (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize;
     // SAFETY: SetWindowLongPtrW accepts any window handle and only fails when it is gone.
     unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style(hwnd) | MARKS) };
-    if ex_style(hwnd) & MARKS != MARKS {
+    let style = ex_style(hwnd);
+    if style & MARKS != MARKS {
         let e = windows_core::Error::from_thread();
-        return Err(format!("SetWindowLongPtrW: {e}"));
+        return Err(format!("SetWindowLongPtrW: left style {style:#x}: {e}"));
     }
     // SAFETY: `hwnd` may be gone by now, which only makes the call fail.
     unsafe {
@@ -476,4 +527,4 @@ fn report(ticket: Ticket, end: PartEnd) {
 
 #[cfg(test)]
 #[path = "tooltip_tests.rs"]
-mod tests;
+pub(super) mod tests;

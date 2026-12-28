@@ -12,6 +12,7 @@ use super::host::XamlHost;
 use super::menu_picture::{MenuPictures, WaitingRow, call};
 use super::menu_row;
 use super::pointed::{self, PointedState, Registrations, Setter, Signal};
+use super::tooltip;
 use super::tray_picture::monitor_dpi;
 use super::window;
 use crate::api::{ItemId, MenuDescription, MenuEntry, PointedRow, ScreenPoint, ScreenRect};
@@ -190,6 +191,11 @@ impl Verdict {
     fn abandon(&mut self, ticket: Ticket) -> bool {
         self.open.take_if(|(open, _)| *open == ticket).is_some()
     }
+}
+
+/// 結果の決まっていないメニューが在るか。
+pub(super) fn is_open() -> bool {
+    PARTS.with_borrow(|parts| parts.verdict.open.is_some())
 }
 
 /// メニューの形の部品。reactor のスレッドに 1 つだけ置き、土台の窓より先に落とす。
@@ -640,9 +646,16 @@ fn counts_as_reactor_window(on_reactor_thread: bool, hwnd: HWND, texts: &[HWND])
     on_reactor_thread && !texts.contains(&hwnd)
 }
 
-/// このスレッドの窓のうち、メニューの窓として数えるか。土台の窓と開いている文章の窓・設定の窓は数えない。
-fn is_menu_window(hwnd: HWND, host: HWND, texts: &[HWND]) -> bool {
-    hwnd != host && !texts.contains(&hwnd)
+/// このスレッドの窓のうち、メニューの窓として数えるか。土台の窓と `left_out` の窓は数えない。
+fn is_menu_window(hwnd: HWND, host: HWND, left_out: &[HWND]) -> bool {
+    hwnd != host && !left_out.contains(&hwnd)
+}
+
+/// 土台の窓のほかに、メニューの窓に数えない窓。文章の窓・設定の窓・ツールチップの窓。
+fn left_out() -> Vec<HWND> {
+    let mut left_out = window::open_hwnds();
+    left_out.extend(tooltip::open_hwnds());
+    left_out
 }
 
 /// 閉じた後、前面が reactor のスレッドの窓に残っていれば開く前の窓へ戻す。戻したかを語で返す。
@@ -682,17 +695,17 @@ fn raise_topmost(windows: &[(HWND, RECT)]) {
     }
 }
 
-/// このスレッドの見えている最上位の窓のうち、土台の窓と文章の窓でない物とその矩形。
+/// このスレッドの見えている最上位の窓のうち、土台の窓と `left_out` の窓でない物とその矩形。
 pub(super) fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     struct Collect {
         host: HWND,
-        texts: Vec<HWND>,
+        left_out: Vec<HWND>,
         rects: Vec<(HWND, RECT)>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
         // SAFETY: `lparam` is the `Collect` borrowed by `thread_popups` for the whole enumeration.
         let collect = unsafe { &mut *(lparam as *mut Collect) };
-        if !is_menu_window(hwnd, collect.host, &collect.texts) {
+        if !is_menu_window(hwnd, collect.host, &collect.left_out) {
             return true.into();
         }
         // SAFETY: `hwnd` is a live window handed over by EnumThreadWindows.
@@ -708,7 +721,7 @@ pub(super) fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     }
     let mut collect = Collect {
         host,
-        texts: window::open_hwnds(),
+        left_out: left_out(),
         rects: Vec::new(),
     };
     // SAFETY: `visit` only touches `collect` through `lparam`, which outlives this synchronous

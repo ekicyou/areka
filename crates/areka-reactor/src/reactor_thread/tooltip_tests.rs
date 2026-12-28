@@ -129,9 +129,9 @@ fn dropping_the_part_hides_the_tooltip_without_an_answer() {
 fn a_tooltip_whose_window_cannot_be_found_is_hidden_and_failed() {
     let _part = TooltipPart::new(record);
     let widget = put(7, Fake::default());
-    on_opened(8);
+    on_opened(8, None);
     assert!(REPORTED.take().is_empty());
-    let ((), _) = capture(|| on_opened(7));
+    let ((), _) = capture(|| on_opened(7, None));
     on_closed(7);
     assert_eq!(widget.hidden.get(), 1);
     let reported = REPORTED.take();
@@ -155,10 +155,75 @@ fn a_tooltip_closed_before_it_opened_is_stopped_when_it_starts_to_open() {
 }
 
 #[test]
+fn a_tooltip_closed_before_it_opened_is_hidden_again_if_it_opens_anyway() {
+    let part = TooltipPart::new(record);
+    let widget = put(8, Fake::default());
+    part.close(8);
+    on_opened(8, Some(&*widget));
+    assert_eq!(widget.hidden.get(), 2);
+    assert_eq!(REPORTED.take(), vec![(8, PartEnd::Dismissed)]);
+}
+
+/// 開いたツールチップの窓として控えさせる。
+pub(in crate::reactor_thread) fn note_window(ticket: Ticket, hwnd: HWND) {
+    TIP.with_borrow_mut(|tip| tip.windows.push((ticket, hwnd)));
+}
+
+/// 閉じた知らせを届ける。
+pub(in crate::reactor_thread) fn tell_closed(ticket: Ticket) {
+    on_closed(ticket);
+}
+
+#[test]
+fn a_dismissed_tooltip_keeps_only_the_windows_still_on_the_screen() {
+    let (lingering, gone) = (1 as HWND, 2 as HWND);
+    note_window(1, lingering);
+    note_window(1, gone);
+    TIP.with_borrow_mut(|tip| tip.forget_gone(|hwnd| hwnd == lingering));
+    assert_eq!(open_hwnds(), [lingering]);
+}
+
+#[test]
+fn hiding_a_tooltip_frees_its_window_for_the_next_part_at_once() {
+    let part = TooltipPart::new(record);
+    let window = Hidden::at(RECT::default());
+    put(1, Fake::default());
+    note_window(1, window.0);
+    part.retire();
+    assert!(open_hwnds().is_empty());
+}
+
+#[test]
+fn a_tooltip_that_refuses_to_hide_keeps_its_window_until_it_closes() {
+    let part = TooltipPart::new(record);
+    let window = Hidden::at(RECT::default());
+    put(
+        1,
+        Fake {
+            refuses: true,
+            ..Fake::default()
+        },
+    );
+    note_window(1, window.0);
+    let ((), _) = capture(|| part.retire());
+    assert_eq!(open_hwnds(), [window.0]);
+    on_closed(1);
+    assert!(open_hwnds().is_empty());
+}
+
+#[test]
+fn a_late_close_of_the_previous_tooltip_keeps_the_window_of_the_next_one() {
+    let reused = 5 as HWND;
+    note_window(2, reused);
+    on_closed(1);
+    assert_eq!(open_hwnds(), [reused]);
+}
+
+#[test]
 fn only_windows_that_were_not_there_before_belong_to_the_tooltip() {
-    let window = |n: usize| n as HWND;
+    let window = |n: usize| (n as HWND, RECT::default());
     assert_eq!(
-        appeared(vec![window(1), window(2), window(3)], &[window(2)]),
+        appeared(vec![window(1), window(2), window(3)], &[window(2).0]),
         [window(1), window(3)]
     );
 }
@@ -183,7 +248,8 @@ fn a_gone_window_cannot_be_marked() {
         let window = Hidden::at(RECT::default());
         window.0
     };
-    assert!(let_mouse_through(gone).is_err());
+    let detail = let_mouse_through(gone).unwrap_err();
+    assert!(detail.contains("style 0x0"), "{detail}");
 }
 
 #[test]
