@@ -25,7 +25,7 @@
 
 ## 前提: composite-shell の着地
 
-この設計は、`main` に未着地の `composite-shell` のブランチ `claude/kiro-impl-composite-shell-93df38`（先端 `4b9c01d30`）のコードを読んで書いた。`ScopeDress`・`redress`・`WornBinds` はこのブランチにだけ在る。
+この設計は、着地の前の `composite-shell` のブランチ `claude/kiro-impl-composite-shell-93df38`（先端 `4b9c01d30`）のコードを読んで書いた。`composite-shell` は PR #811 で `main` に着地し、下の形がどれも着地したコードと同じことを確かめた（research.md の 10）。
 
 - 実装は、`origin/main` に `.kiro/specs/completed/composite-shell/` が在ることを確かめ、`main` を取り込んでから始める。
 - 取り込んだ後に、次の形を確かめ直す。違えば、先にこの文書とタスクを直す。

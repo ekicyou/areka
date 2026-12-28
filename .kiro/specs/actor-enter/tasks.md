@@ -4,7 +4,7 @@
 >
 > **確かめ方**: 各タスクの完了は、触ったクレートのテストで判定する。全体テストは `/kiro-complete` の 1 回だけとする。
 
-- [ ] 1. 前提を確かめる: `composite-shell` の着地を取り込み、設計が当てにする形を見直す
+- [x] 1. 前提を確かめる: `composite-shell` の着地を取り込み、設計が当てにする形を見直す
   - `origin/main` を取り込み、`.kiro/specs/completed/composite-shell/` が在ることを確かめる。無ければ、コードに触らずに止まる
   - design.md の「前提」に並べた形（着せ替えの覚え方、入れ替えの口と最後の 1 件だけを出す決まり、差し替えの腕の順、2 つのファイルの行数、影響の段の件数）を、着地したコードと 1 つずつ照らす
   - 違う所が在れば、コードを書く前に design.md とこの tasks.md を直す
@@ -132,3 +132,10 @@
   - 比べた結果と記録の件数（0 件なら 0 件と書く）が research.md に載る
   - _Dispatch: standard — 実機の見え方を比べて判断する_
   - _Requirements: 4.7, 8.5_
+
+## Implementation Notes
+
+- 1: `capture_logs_flow` は `actor` の子からしか見えない。`state_cast_tests.rs` では `lib_test_support.rs` の `capture_logs` を使う。
+- 1: 窓際のぱすたさんの書庫は、照合値を確かめて `target/nar-samples/fetched/` に置いた。6.2 では `nar-sample-path` で開いて使う（取り寄せは要らない）。
+- 1: 実機で起こす時の環境変数は、比べる 2 つのビルドで同じにする。`real-run-kit` は research.md 10.4 の一覧のほかに `AREKA_REACTOR_RUNTIME`・`AREKA_APP_SMOKE_EXIT_MS`・`TEMP`・`TMP` も渡している。
+- 全体テストは `/kiro-complete` に任せる（full suite: left to /kiro-complete）。

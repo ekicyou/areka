@@ -278,3 +278,77 @@
 |---|---|---|
 | しまった着せ替えの件数の上限 | 設けない | 1 件が小さく、捨てる仕組みが在る。上限で捨てると、久しぶりに登場した人が断りなく初期状態に戻る |
 | 実機の確かめ（要件 8.4） | 1 回だけ行い、常設の実機テストは足さない | 交代の決まりは決定論のテストが毎回確かめ、絵を出す道は `\![bind-noevent,…]` と同じである |
+
+## 10. 着手前の確かめ（タスク 1）
+
+- 調べた日: 2026-12-28。土台は `5ac87e680`（`origin/main` の `fe9ad51e3` を取り込んだ所）である。
+- `.kiro/specs/completed/composite-shell/` は在る（PR #811、`60b58b3c4`）。
+- 設計が読んだ先端 `4b9c01d30` と土台を `git diff` で比べた。`areka-seriko`・`areka-sakura`・`areka-session`・`areka`・`dola`・`book` の差は 0 ファイルである。`areka-runtime` の差は `shell_carry.rs` とそのテストの 2 ファイルで、どちらもこの spec は変えない。
+
+### 10.1 設計の前提と着地したコード
+
+| 項目 | 結果 |
+|---|---|
+| `ScopeDress { worn: Option<BindSet>, notes: Vec<DressNote> }` | 差なし（`state_dress.rs`） |
+| `worn_binds`・`show_visible`・`recompute_visible`・`publish_worn` | 差なし。`show_visible` の引数は `(scope, &before, logged)` で、設計の `show_visible(scope, &before, true)` と合う |
+| `redress` の引数 | 差なし。`(states, loop_runtime, out, scope, at, apply)` で、`apply` は `Option<DisplayCommand>` を返す（`actor_bind.rs`）。同じ名前の `ScopeStates::redress`（`state_dress.rs`）は別の関数である |
+| 最後の 1 件だけを出す決まり | 差なし。`redress` は `emit_display` を最大 1 回呼ぶ |
+| 差し替えの腕の順 | 差なし。シェルもバルーンも `forget_unkept` が先で、その後に `rebase_shell` か `rebase_balloon` を呼ぶ |
+| `ScopeStates::retain_scopes` の本番の呼び手 | 差なし。`actor_scope.rs` の `forget_unkept` の 1 か所だけ |
+| `state.rs` の行数 | 差なし。955 行。10 行ほど足して約 965 行になり、1,000 行に収まる |
+| `actor.rs` の行数 | 差なし。839 行。16 行ほど足して約 855 行になり、1,000 行に収まる |
+| 影響の段の件数 | 差なし。`(41, 16, 201)`。2 行を足した後の期待値は `(41, 16, 203)` |
+| 台帳・影響の段・パラレルの表に在る `actor` の行 | 0 件。新しい行とぶつからない |
+| 新しく作るファイルの名前 | `areka-seriko/src` の `*cast*` と `doc/actor-enter.md` は 0 件。ぶつからない |
+| 変えるファイルと、足す場所の節 | 全部在る。`doc/compat-architecture.md` のパラレルの印の節と、`book/src/authors.md` の「フリーシェルとパラレル」を含む |
+
+### 10.2 テストの道具
+
+| 道具 | 結果 |
+|---|---|
+| `ActorRig` | 在る（`actor_test_support.rs`）。合成シェルは `from_composite_shell` で組む |
+| `carrier_cue` | 在る（`dola` の `cue/test_support.rs`）。`areka-seriko` は開発用の依存で使っている |
+| `groups_of` | 在る（`areka-seriko` の `bind_tests.rs`） |
+| `capture_logs_flow` | 在る（`actor_test_support.rs`）。`actor` の子からだけ見える。`state_cast_tests.rs` では `lib_test_support.rs` の `capture_logs` を使う |
+| `spawn_seriko` へ差し替えを送る形 | 在る（`actor_replace_tests.rs`・`actor_carry_tests.rs` ほか） |
+| `rebuild_runtime_in_place` | 在る（`areka-session` の `ghost_session_runtime.rs`）。今あるテストは `ghost_session_runtime_tests.rs` |
+| `doc_tree_guard_test` | 在る（`log-capture-kit` のテスト。`cargo test -p log-capture-kit --test doc_tree_guard_test`） |
+
+違いは 0 件だった。design.md は、`composite-shell` が未着地だと書いた文だけを直した。tasks.md は変えていない。
+
+### 10.3 pasta の取り決めの版 3
+
+まだ書かれていないので、命令の名前と決まりは**突き合わせていない**。pasta の手元の `main`（`4a1531b4`）では、`actor-enter-contract` に `brief.md` だけが在る。取り決めの章 `baseware-contract.md` の並びの命令は、今も `\![play,cast,…]` である。
+
+`brief.md` の案の命令は `\![actor,enter,名前,スコープ]` と `\![actor,leave[,名前]]` で、名前と引数の順はこの spec と同じである。ただし `brief.md` は、この案を決定ではないとしている。
+
+### 10.4 「この spec の前」のビルド
+
+| 項目 | 中身 |
+|---|---|
+| 置き場 | `C:\home\maz\git\areka\.claude\worktrees\kiro-start-actor-enter-8f7da5\target\actor-enter-before\` |
+| コミット | `5ac87e680`（コードの変更なし） |
+| プロファイル | `dev`（debug）。比べる側も `cargo build -p areka` で作る |
+| `areka.exe` の SHA-256 | `d5a8e798e05be147918aa71b7a836783f7eeb0ec2243836440c2a02ab2bfc025` |
+| `areka-shiori-host.x86.exe` の SHA-256 | `84b3ecf091f33e105374b08f23477a10ebb704718478cb7f1fd76b2c8d77deaf` |
+| `areka-shiori-host.x64.exe` の SHA-256 | `d331b1bbf849f8247049f735d11a5da7a6ada5adef9675f3aa3805e0e384bd99` |
+| 一緒に置いた物 | `ghost\emo2`、`balloon\` の `emo2-kakukaku`・`StayseeBalloon`・`areka-balloon` |
+| 確かめ | 写し元とバイトで比べ、exe 3 つとフォルダ 4 つが同じ。全部で 198 ファイル。起動はしていない |
+| 足りない物 | 窓際のぱすたさん（`ghost\pasta-in-windows`）。このワークツリーに書庫が無く、公開の置き場から取り寄せる必要が在る |
+
+タスク 6.2 での使い方:
+
+1. 窓際のぱすたさんを取り寄せて開く。areka のビルドには依らないので、後から足しても「この spec の前」は変わらない。
+   - `pwsh -NoProfile -File C:\home\maz\git\areka\.claude\worktrees\kiro-start-actor-enter-8f7da5\tools\sample-fetch.ps1`
+   - ワークツリーの根で `cargo run -q --locked -p sample-ghost-kit --bin nar-sample-path -- pasta-in-windows` を実行し、出力の `folder=` のフォルダを `ghost\pasta-in-windows` へ写す。
+2. 起動すると、ゴーストが自分のフォルダに記憶と記録を書く。元を汚さないように、`actor-enter-before` を回ごとに `target` の下へ写し、写しの方を起こす。この spec のビルドの側は、同じ写しの exe 3 つだけを差し替えて作る。
+3. 環境変数は `real-run-kit` と同じにする。`AREKA_ROOT` に写しのフォルダ、`AREKA_PROFILE_DIR` に回ごとの空のフォルダ、`AREKA_MCP_PORT` に空いた番号を渡し、`AREKA_NO_ALERT=1`・`NO_COLOR=1`・`PASTA_DEBUG=0`・`RUST_LOG=info` を置く。`AREKA_USER_ROOT` は外す。
+4. 排他テストの机を取り、`pwsh -NoProfile -File tools/real-run.ps1 -- <写し>\areka.exe <写し>\ghost\<ゴースト>` の形で、帯を付けて起こす。
+
+### 10.5 土台のテスト
+
+| コマンド | 結果 |
+|---|---|
+| `cargo test -p areka-seriko` | 1,233 件が通った。失敗 0 件、無視 0 件 |
+| `cargo test -p areka-runtime` | 1,956 件が通った。失敗 0 件、無視 3 件 |
+| `cargo fmt --all -- --check` | 差 0 件 |
