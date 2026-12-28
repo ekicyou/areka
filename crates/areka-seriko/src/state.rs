@@ -27,6 +27,10 @@ mod balloon_face;
 use balloon_face::BalloonAsk;
 pub(crate) use balloon_face::BalloonFaceFallback;
 
+#[path = "state_cast.rs"]
+mod cast;
+use cast::Cast;
+
 #[path = "state_dress.rs"]
 mod dress;
 #[cfg(test)]
@@ -179,6 +183,8 @@ pub struct ScopeStates {
     ///
     /// [`worn_binds`]: ScopeStates::worn_binds
     dress: HashMap<ActorKey, ScopeDress>,
+    /// 名札と、しまった着せ替え（書き換えるのは `state_cast.rs` だけ）。
+    cast: Cast,
     /// スコープごとの乗っている名前（乗っていないスコープは無い）。
     hover: BTreeMap<ActorKey, HoverSeat>,
     /// 見た目の組（着ている組 ∪ 乗っている名前に結び付いた組）。着ている組と同じスコープは無い。
@@ -215,6 +221,7 @@ impl ScopeStates {
             static_binds,
             // 空で起動。既定 on/off は pre-populate せず worn_binds のフォールバックで実現する。
             dress: HashMap::new(),
+            cast: Cast::default(),
             hover: BTreeMap::new(),
             visible: BTreeMap::new(),
             worn: WornBinds::default(),
@@ -932,6 +939,9 @@ fn empty_pattern() -> &'static PatternState {
 #[cfg(test)]
 #[path = "state_bind_pattern_tests.rs"]
 mod bind_pattern_tests;
+#[cfg(test)]
+#[path = "state_cast_tests.rs"]
+mod cast_tests;
 #[cfg(test)]
 #[path = "state_hover_tests.rs"]
 mod hover_tests;
