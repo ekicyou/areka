@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_emo_compose::{SurfaceKeyOutcome, SurfaceKeys};
+use areka_emo_compose::{KeyAnswer, SurfaceKeyOutcome, SurfaceKeys};
 use dola::cue::ActorKey;
 
 /// 解決結果（非表示センチネル・未解決を型で区別する）。
@@ -56,27 +56,13 @@ impl SurfaceResolver {
 
     /// 話し手 `actor` の `\s[key]` を解く（純粋・副作用なし・ログは呼び手）。
     ///
-    /// 順: `-1`（`i64` で読む）→ 話し手の別名 → 面の名前 → `u32` の番号 → 解けない。
-    /// 別名と名前は鍵の字面で引き、番号の並びが空なら無いものとして次へ進み、並びの先頭を採る。
-    /// 話し手の綴りが数字でなければキャラクターの別名は引かない。
+    /// 引く順は [`SurfaceKeys::resolve`] が持つ。話し手の綴りが数字でなければ、キャラクターの表は引かない。
     pub fn resolve(&self, actor: &ActorKey, key: &str) -> SurfaceTarget {
-        let number = key.parse::<i64>().ok();
-        if number == Some(-1) {
-            return SurfaceTarget::Hide;
+        match self.keys.resolve(actor.as_str().parse().ok(), key) {
+            KeyAnswer::Surface(id) => SurfaceTarget::Show(id),
+            KeyAnswer::Hide => SurfaceTarget::Hide,
+            KeyAnswer::Unresolved => SurfaceTarget::Unresolved,
         }
-        let alias = actor
-            .as_str()
-            .parse::<u32>()
-            .ok()
-            .and_then(|character| self.keys.character_alias(character, key))
-            .and_then(<[u32]>::first);
-        let name = || self.keys.surface_name(key).and_then(<[u32]>::first);
-        if let Some(&id) = alias.or_else(name) {
-            return SurfaceTarget::Show(id);
-        }
-        number
-            .and_then(|n| u32::try_from(n).ok())
-            .map_or(SurfaceTarget::Unresolved, SurfaceTarget::Show)
     }
 }
 
@@ -129,6 +115,10 @@ pub fn resolve_balloon_key(key: &str) -> BalloonResolve {
 #[cfg(test)]
 #[path = "resolve_text_tests.rs"]
 mod text_tests;
+
+#[cfg(test)]
+#[path = "resolve_lent_tests.rs"]
+mod lent_tests;
 
 #[cfg(test)]
 mod tests {

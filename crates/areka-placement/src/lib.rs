@@ -144,6 +144,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use areka_emo_present::balloon::load_scope_balloon_model_quiet;
+use areka_emo_present::shell_locator::{NoLocator, ShellLocator, ShellSource};
 use areka_emo_present::{ScalePolicy, derive_scale};
 use tracing::{error, info, warn};
 use wintf::ecs::DPI;
@@ -457,12 +458,13 @@ pub(crate) fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u3
 /// `primary_dpi` は起動時 k₀ の分子（primary モニタ DPI・物理 DPI 値）。取得不能
 /// （モニタ 0 台等）は `None` を渡す。[`build_measure_scaling`] が `error!`＋96 相当へ縮退させる。
 ///
-/// `shell` は [`source::load_descript_source_for_shell`] へそのまま渡す。
+/// `shell` は [`source::load_descript_source_for_shell`] へ、`locator` は採寸の読みへそのまま渡す。
 fn prepare_stages_for_shell(
     ghost_root: &Path,
     balloon_root: &Path,
     primary_dpi: Option<u32>,
     shell: Option<&str>,
+    locator: &dyn ShellLocator,
 ) -> Result<PreparedStages, PlacementError> {
     let src = source::load_descript_source_for_shell(ghost_root, shell)?;
     let mut cfg = config::build_placement_config(&src.ghost_kv, &src.shell_kv);
@@ -489,7 +491,11 @@ fn prepare_stages_for_shell(
     let scaling_of =
         |scope: usize| scope_scaling(measure_dpi, author_dpi, display_scaling.zooms(scope as u32));
     let sizes = measure::measure_scope_sizes(
-        &src.shell_dir,
+        &ShellSource {
+            dir: &src.shell_dir,
+            ghost_dir: ghost_root,
+            locator,
+        },
         balloon_root,
         &scope_ids,
         &default_surfaces,
@@ -553,18 +559,20 @@ pub fn prepare_ghost_windows(
     ghost_root: &Path,
     balloon_root: &Path,
 ) -> Result<PreparedPlacement, PlacementError> {
-    prepare_ghost_windows_for_shell(ghost_root, balloon_root, None)
+    prepare_ghost_windows_for_shell(ghost_root, balloon_root, None, &NoLocator)
 }
 
 /// [`prepare_ghost_windows`] のシェル名つきの兄弟。
 ///
 /// `shell` が `Some(名)` なら配置の値（シェルの `descript.txt`）と採寸のシェルのフォルダを
 /// `ghost_root/shell/<名>` から取る。名前の先が無ければ既定のシェルへ
-/// 黙って戻らず `Err(PlacementError::Mount)` を返す。それ以外は [`prepare_ghost_windows`] と同じ。
+/// 黙って戻らず `Err(PlacementError::Mount)` を返す。`locator` は合成シェルが借りる相手のフォルダを探す口。
+/// それ以外は [`prepare_ghost_windows`] と同じ。
 pub fn prepare_ghost_windows_for_shell(
     ghost_root: &Path,
     balloon_root: &Path,
     shell: Option<&str>,
+    locator: &dyn ShellLocator,
 ) -> Result<PreparedPlacement, PlacementError> {
     let monitors = enumerate_monitors();
     // 列挙の直後＝準備段の失敗より手前で出す。準備が倒れて起動窓を開けずに終わった運転の
@@ -579,7 +587,7 @@ pub fn prepare_ghost_windows_for_shell(
     // 準備段（load→config→measure）を work area の検査より先に走らせる。
     // 準備段の失敗（Mount・DescriptRead・Measure）はモニタ列挙異常より手前の事象として
     // 報告される（headless でも Mount が返る契約）。
-    let stages = prepare_stages_for_shell(ghost_root, balloon_root, primary_dpi, shell)?;
+    let stages = prepare_stages_for_shell(ghost_root, balloon_root, primary_dpi, shell, locator)?;
     let areas = default_pos::DesktopAreas {
         primary: work_area_of(primary)?,
         monitors: follow::MonitorSnapshot::from_monitors(&monitors),
@@ -604,7 +612,8 @@ pub fn prepare_ghost_windows_with_work_area(
     work_area: RectPx,
     primary_dpi: Option<u32>,
 ) -> Result<PreparedPlacement, PlacementError> {
-    Ok(prepare_stages_for_shell(ghost_root, balloon_root, primary_dpi, None)?.resolve(work_area))
+    let stages = prepare_stages_for_shell(ghost_root, balloon_root, primary_dpi, None, &NoLocator)?;
+    Ok(stages.resolve(work_area))
 }
 
 /// モニタ列挙結果から primary モニタを選ぶ（work area と k₀ DPI の共通の出所）。

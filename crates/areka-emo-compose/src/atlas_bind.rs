@@ -11,6 +11,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
+use crate::lenders::Lenders;
 use crate::nesting::ElementKind;
 use crate::normalized::SurfaceMaster;
 use crate::world::AtlasBinding;
@@ -25,7 +26,8 @@ pub(crate) fn asis_picture(world: &World, id: ElementId) -> Option<ElementId> {
 }
 
 /// 全 surface entity の `SurfaceMaster.elements` を `AtlasTable::resolve` で一度きり
-/// `ElementId` へ束縛し、平行な `AtlasBinding` を entity へ挿入する。
+/// `ElementId` へ束縛し、平行な `AtlasBinding` を entity へ挿入する。絵は element の借り口の組から引く
+/// （自前なら `set`）。
 ///
 /// resolve は本関数（構築時）でのみ呼ぶ。束縛後の compose 経路に resolve 呼び出しは無い。
 /// `ElementPath.as_str()` は無改変で `AtlasTable` の `rel_path` キーと同一規約ゆえ、
@@ -34,7 +36,7 @@ pub(crate) fn asis_picture(world: &World, id: ElementId) -> Option<ElementId> {
 /// `--clipping` の矩形を持つ element は切り抜いた絵へ束縛し、切り抜いた絵が無ければ `None`＋`debug` になる。
 ///
 /// `AtlasBinding.0` は `SurfaceMaster.elements` と同じ添字で並ぶ（index 対応の契約）。
-pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
+pub(crate) fn bind_atlas(world: &mut World, lenders: &Lenders, atlas: &AtlasTable, set: SetId) {
     // 借用衝突回避のため、先に (entity, 束縛結果) を不変クエリで確定してから挿入する。
     let mut bindings: Vec<(Entity, AtlasBinding)> = Vec::new();
     let mut asis = HashMap::new();
@@ -50,6 +52,7 @@ pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
                     return None;
                 }
                 let rel_path = element.path.as_str();
+                let set = lenders.set_of(element.path.lender(), set)?;
                 match atlas.resolve(set, rel_path) {
                     Some(id) => {
                         let asis_id = atlas.resolve_asis(set, rel_path);

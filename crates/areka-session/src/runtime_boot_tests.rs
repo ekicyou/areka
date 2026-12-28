@@ -281,6 +281,7 @@ fn failed_boot_leaves_world_unchanged() {
         ticker: TickerMode::Disabled,
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
+        roots: None,
     };
 
     let result = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None);
@@ -412,6 +413,7 @@ fn emo2_inputs(sample: &SampleRoot, backend: impl ShioriBackend + Send + 'static
         ticker: TickerMode::Disabled,
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
+        roots: None,
     }
 }
 

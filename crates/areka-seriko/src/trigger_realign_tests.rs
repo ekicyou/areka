@@ -10,6 +10,7 @@ use std::num::NonZeroU32;
 fn talk3() -> LoopAnimation {
     LoopAnimation {
         id: 1,
+        gate: 1,
         trigger: LoopTrigger::Talk {
             every: NonZeroU32::new(3).expect("正"),
         },

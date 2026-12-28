@@ -2,7 +2,7 @@
 
 use crate::shell::{
     Collision, CollisionBounds, CollisionExFault, CollisionName, CollisionRegion, CollisionShape,
-    ShellIssue, parse_all,
+    ElementPath, ShellIssue, parse_all,
 };
 
 fn rect(left: i64, top: i64, right: i64, bottom: i64) -> CollisionShape {
@@ -83,7 +83,7 @@ fn claudia_like_collisionex_rows_enter_the_list_in_written_order() {
     );
     let region = |file: &str, invert| {
         CollisionShape::Region(CollisionRegion {
-            file: file.into(),
+            file: ElementPath::new(file.into()),
             red: if invert { 1 } else { 0 },
             green: if invert { 2 } else { 255 },
             blue: if invert { 3 } else { 7 },
@@ -285,7 +285,7 @@ collisionex1,b,circle,1,2,3
 
 fn region(file: &str, rgb: (u8, u8, u8), invert: bool) -> CollisionShape {
     CollisionShape::Region(CollisionRegion {
-        file: file.into(),
+        file: ElementPath::new(file.into()),
         red: rgb.0,
         green: rgb.1,
         blue: rgb.2,

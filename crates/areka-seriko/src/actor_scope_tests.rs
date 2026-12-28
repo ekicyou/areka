@@ -95,6 +95,60 @@ fn without_naming_defaults_naming_shows_nothing() {
     assert!(rig.hear(named("3")).is_empty());
 }
 
+/// シェルの差し替えの後の名指しは、文字の層が箱の表を受ける前でも、新しいシェルの候補と面で選ぶ。
+#[test]
+fn naming_after_a_shell_replace_uses_the_candidates_and_surfaces_of_the_new_shell() {
+    use dola::cue::CueSink;
+    use dola::time::testing::at_ms;
+    let routing = |ids: &[u32]| TextRouting {
+        surface_ids: ids.iter().copied().collect(),
+        ..TextRouting::default()
+    };
+    let naming = |id| NamingDefaults {
+        written: [(ActorKey::from("2"), vec![id])].into(),
+        others: vec![10],
+    };
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let (mut sink, handle) = spawn_seriko(
+        SurfaceResolver::new(BTreeMap::new()),
+        crate::DefaultBinds::uniform(BindSet::default()),
+        BindResolver::empty(),
+        SerikoLoopConfig {
+            text_routing: routing(&[10, 70]),
+            naming_defaults: naming(70),
+            ..SerikoLoopConfig::disabled()
+        },
+        out,
+    );
+    CueSink::emit(&mut sink, named("2"));
+    for (epoch, id, ids) in [(1, 80, &[80, 10][..]), (2, 10, &[10]), (3, 70, &[10])] {
+        assert!(sink.send_replace(
+            SerikoReplace::Shell {
+                epoch,
+                at: at_ms(0),
+                resolver: SurfaceResolver::new(BTreeMap::new()),
+                static_binds: crate::DefaultBinds::uniform(BindSet::default()),
+                bind_resolver: BindResolver::empty(),
+                shell_table: crate::table::AnimationTable::empty(),
+                fallback: crate::ShellSurfaceFallback::default(),
+                text_routing: routing(ids),
+                naming_defaults: naming(id),
+                keep: BTreeSet::new(),
+            },
+            no_facts()
+        ));
+        CueSink::emit(&mut sink, named("2"));
+    }
+    sink.close().expect("Close を送れること");
+    handle.join().expect("Close で正常終了する");
+    let recorded = records.lock().unwrap().clone();
+    let shows: Vec<_> = (recorded.into_iter())
+        .filter(|c| matches!(c, DisplayCommand::Show { .. }))
+        .collect();
+    assert_eq!(shown(&shows), [("2", 70), ("2", 80), ("2", 10)]);
+}
+
 fn balloon_cue(scope: &str, key: &str) -> TalkCue {
     cue(
         ms(0),
@@ -188,6 +242,7 @@ fn a_scope_not_kept_by_a_replace_shows_its_surface_again() {
         shell_table: crate::table::AnimationTable::empty(),
         fallback: crate::ShellSurfaceFallback::default(),
         text_routing: TextRouting::default(),
+        naming_defaults: NamingDefaults::default(),
         keep: [ActorKey::from("0")].into(),
     };
     CueSink::emit(&mut sink, emote_cue(ms(0), "0", "10"));

@@ -363,10 +363,7 @@ pub(super) fn rebase_talk_boxes(
     fallback: &crate::ShellSurfaceFallback,
 ) {
     for (scope, feed) in feeds.iter_mut() {
-        let candidates = fallback
-            .candidates
-            .get(scope)
-            .map_or(&[][..], Vec::as_slice);
+        let candidates = fallback.candidates_of(scope);
         realign_scope(armed, scope, &feed.rebase_boxes(at, routing, candidates));
     }
 }

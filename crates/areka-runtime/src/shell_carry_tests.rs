@@ -27,12 +27,17 @@ fn shell_with(ids: &'static [u32]) -> impl Fn(u32) -> bool {
 fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     // 持ち越し: 控えた面が在れば、descript の既定の面が在っても替えない。
     assert_eq!(
-        decide(1000, &[5, 0], shell_with(&[0, 5, 1000])),
+        decide(
+            &Default::default(),
+            1000,
+            &[5, 0],
+            shell_with(&[0, 5, 1000])
+        ),
         CarriedShow::Carried(1000)
     );
     // descript の面へ戻る。
     assert_eq!(
-        decide(1000, &[5, 0], shell_with(&[0, 5])),
+        decide(&Default::default(), 1000, &[5, 0], shell_with(&[0, 5])),
         CarriedShow::FellBack {
             missing: 1000,
             to: 5,
@@ -41,7 +46,7 @@ fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     );
     // descript の既定の面が組み込みと同じなら候補は 1 つ（飛ばした面は無い）。
     assert_eq!(
-        decide(1000, &[0], shell_with(&[0])),
+        decide(&Default::default(), 1000, &[0], shell_with(&[0])),
         CarriedShow::FellBack {
             missing: 1000,
             to: 0,
@@ -50,7 +55,7 @@ fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     );
     // 組み込みの面へ落ちる: 飛ばした descript の面が載る。
     assert_eq!(
-        decide(2011, &[11, 10], shell_with(&[0, 10])),
+        decide(&Default::default(), 2011, &[11, 10], shell_with(&[0, 10])),
         CarriedShow::FellBack {
             missing: 2011,
             to: 10,
@@ -59,7 +64,7 @@ fn decide_keeps_the_carried_surface_or_falls_back_to_the_default() {
     );
     // どれも無い: 出さず、候補の先頭（descript の既定の面）を載せる。
     assert_eq!(
-        decide(1000, &[11, 10], shell_with(&[0])),
+        decide(&Default::default(), 1000, &[11, 10], shell_with(&[0])),
         CarriedShow::Skipped {
             missing: 1000,
             descript: 11,
@@ -234,6 +239,11 @@ fn char2_names() -> BindResolver {
 /// シェルの descript.txt `shell` を持つゴーストを作業フォルダ（`target\` の下）に組み、本番と同じ
 /// シェルの読み（`resolve_with_shell` → `BindResolver::from_groups`）で着せ替えの名前表を作る。
 fn names_of(shell: &str) -> BindResolver {
+    BindResolver::from_groups(&groups_of(shell))
+}
+
+/// シェルの descript.txt `shell` を、本番と同じシェルの読みで着せ替えの読みにする。
+pub(super) fn groups_of(shell: &str) -> areka_parsers::package::BindGroupDefaults {
     let work = sample_ghost_kit::WorkDir::new().expect("作業フォルダを取れる");
     let master = work.path().join("ghost").join("master");
     std::fs::create_dir_all(&master).expect("ghost/master を作る");
@@ -242,13 +252,13 @@ fn names_of(shell: &str) -> BindResolver {
     let shell_dir = work.path().join("shell").join("master");
     std::fs::create_dir_all(&shell_dir).expect("shell/master を作る");
     std::fs::write(shell_dir.join("descript.txt"), shell).expect("シェルの descript.txt を書く");
-    let model = areka_parsers::package::resolve_with_shell(
+    areka_parsers::package::resolve_with_shell(
         work.path(),
         areka_parsers::charset::DefaultEncoding::Utf8,
         None,
     )
-    .expect("検体のシェルは解決できる");
-    BindResolver::from_groups(&model.bindgroups)
+    .expect("検体のシェルは解決できる")
+    .bindgroups
 }
 
 /// ⑷ スコープ 2 は自分（`char2`）の名前表で引く: 名前の在る着た服 B は着る、`char2` に名前の無い
@@ -389,8 +399,9 @@ fn replay_without_frame_time_logs_an_error_and_sends_no_cue() {
 }
 
 /// スコープ 0 に服 A（100）を着せた seriko を本体の口に据え、`show` ならスコープ 0 の面を hover の鍵の
-/// 組（200）つきで表示層に出してから、読み直しの前の控えを取る。
-fn capture_with_worn_dress(show: bool) -> ShellCarry {
+/// 組（200）つきで表示層に出してから、読み直しの前の控えを取る。`pending` は、前の読み直しから
+/// 渡されてまだ使われていない控え。
+fn capture_with_worn_dress(show: bool, pending: Option<ShellCarry>) -> ShellCarry {
     use crate::frame::shared_test_support::wiring_with;
     use crate::frame::test_support::{gpu_attach_world, placement_basis};
     use crate::session_hooks::test_support::{seat_sink, seated_sink};
@@ -477,6 +488,7 @@ fn capture_with_worn_dress(show: bool) -> ShellCarry {
             },
         );
     }
+    wiring.shell_carry = pending;
     world.put_first_seat_map(wiring);
     capture_for_reload(&world, Some(GhostSeatId::FIRST), true).expect("控える")
 }
@@ -485,7 +497,7 @@ fn capture_with_worn_dress(show: bool) -> ShellCarry {
 /// hover の鍵の組（200）は持ち越さない。
 #[test]
 fn capture_carries_the_worn_binds_not_the_shown_hover_group() {
-    let carry = capture_with_worn_dress(true);
+    let carry = capture_with_worn_dress(true, None);
     assert!(carry.surface(0).is_some(), "前提: 面は表示層から控える");
     assert_eq!(carry.binds(0), Some(&set(&[100])), "{carry:?}");
 }
@@ -493,6 +505,19 @@ fn capture_carries_the_worn_binds_not_the_shown_hover_group() {
 /// 面をまだ出していないスコープは、着ている組が在っても着せ替えを控えない。
 #[test]
 fn capture_skips_the_worn_binds_of_a_scope_not_shown_yet() {
-    let carry = capture_with_worn_dress(false);
+    let carry = capture_with_worn_dress(false, None);
     assert_eq!(carry.binds(0), None, "{carry:?}");
+}
+
+/// 装着の前に次の読み直しが来たら、まだ使われていない控えをそのまま持ち越す。
+#[test]
+fn capture_keeps_the_carry_that_no_window_has_used_yet() {
+    let pending = snapshot(
+        [1],
+        |_| Some(7),
+        |_| Some(set(&[300])),
+        DefaultBinds::uniform(set(&[])),
+    );
+    let carry = capture_with_worn_dress(true, Some(pending.clone()));
+    assert_eq!(carry, pending);
 }

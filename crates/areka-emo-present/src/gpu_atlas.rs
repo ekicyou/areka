@@ -2,10 +2,11 @@
 
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
+use std::sync::Arc;
 
 use areka_emo_atlas::{AtlasTable, ElementId, Placement};
 use areka_emo_compose::{
-    AssetColorSpace, ComposeMode, DrawPlan, Fit, IRect, Mix, PlanItem, Transform,
+    AssetColorSpace, ComposeMode, DrawPlan, EmoWorld, Fit, IRect, Mix, PlanItem, Transform,
 };
 
 use windows_core::Interface;
@@ -75,6 +76,41 @@ impl LeafTone {
             | (AssetColorSpace::Linear, ComposeMode::F16) => Self::AsIs,
             (AssetColorSpace::Srgb, ComposeMode::F16) => Self::Degamma,
             (AssetColorSpace::Linear, ComposeMode::U8) => Self::Regamma,
+        }
+    }
+}
+
+/// 絵の組ごとの葉の直し方。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct LeafTones {
+    /// 表に無い組の直し方（シェル自身と同じ）。
+    own: LeafTone,
+    by_set: Arc<[LeafTone]>,
+}
+
+impl LeafTones {
+    pub(crate) fn of(world: &EmoWorld) -> Self {
+        let tone = |asset| LeafTone::of(asset, world.compose_mode());
+        Self {
+            own: tone(world.asset_space()),
+            by_set: world.asset_spaces().into_iter().map(tone).collect(),
+        }
+    }
+
+    /// 絵 `element` の組の直し方。
+    pub(crate) fn tone(&self, atlas: &AtlasTable, element: ElementId) -> LeafTone {
+        let set = atlas.key(element).set.0 as usize;
+        self.by_set.get(set).copied().unwrap_or(self.own)
+    }
+}
+
+/// どの組にも同じ直し方。
+#[cfg(test)]
+impl From<LeafTone> for LeafTones {
+    fn from(own: LeafTone) -> Self {
+        Self {
+            own,
+            ..Self::default()
         }
     }
 }
@@ -212,21 +248,21 @@ impl GpuAtlas {
         self.leaf_with(element, None)
     }
 
-    /// 絵 `element` を描き方 `draw` で描き、`tone` で直した列。
+    /// 絵 `element` を描き方 `draw` で描き、`tones` のその絵の組の直し方で直した列。
     pub(crate) fn toned_leaf(
         &mut self,
         element: ElementId,
         draw: LeafDraw,
-        tone: LeafTone,
+        tones: &LeafTones,
     ) -> Result<&D2D1CommandList, PresentError> {
-        self.drawn_leaf_with(element, draw, tone, None)
+        self.drawn_leaf_with(element, draw, tones, None)
     }
 
     /// 計画の絵と黒の塗りの葉を前もって全部記録する（節を触る前に、失敗し得る記録を済ませる）。
     pub(crate) fn prepare(
         &mut self,
         plan: &DrawPlan,
-        tone: LeafTone,
+        tones: &LeafTones,
         repeat: Repeat,
     ) -> Result<(), PresentError> {
         for item in &plan.items {
@@ -239,7 +275,7 @@ impl GpuAtlas {
                     ..
                 } => {
                     let draw = LeafDraw::of(fit, transform, opacity);
-                    self.drawn_leaf_with(element, draw, tone, repeat)?;
+                    self.drawn_leaf_with(element, draw, tones, repeat)?;
                 }
                 PlanItem::Fill { rect } => {
                     self.fill_with((rect.w, rect.h), repeat)?;
@@ -262,9 +298,10 @@ impl GpuAtlas {
         &mut self,
         element: ElementId,
         draw: LeafDraw,
-        tone: LeafTone,
+        tones: &LeafTones,
         repeat: Repeat,
     ) -> Result<&D2D1CommandList, PresentError> {
+        let tone = tones.tone(&self.atlas, element);
         if draw == LeafDraw::Plain {
             return self.toned_leaf_with(element, tone, repeat);
         }

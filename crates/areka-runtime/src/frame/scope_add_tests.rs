@@ -218,6 +218,7 @@ impl Rig {
         let shell = build_shell_assets(
             &emo2_root(),
             None,
+            &areka_emo_present::shell_locator::NoLocator,
             &[0],
             96,
             &DefaultSurfaces::builtin(),
@@ -384,6 +385,11 @@ fn naming_makes_and_attaches_windows_on_the_tick_the_result_arrives_then_replays
     rig.phase();
     assert_eq!(rig.requested(), vec![3], "組み立ての依頼は 1 件");
     assert!(!rig.wiring.attached(), "作成待ちのあいだは済んでいない");
+    assert_eq!(
+        rig.requests.borrow()[0].0.open_scopes,
+        rig.window_scopes(),
+        "依頼は開いているスコープを運ぶ"
+    );
     assert_eq!(rig.window_scopes(), vec![0, 1], "結果が届くまで窓は無い");
 
     let shell = shell_target(3);

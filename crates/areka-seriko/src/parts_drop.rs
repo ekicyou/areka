@@ -36,7 +36,7 @@ pub(super) fn gate(anim: &LoopAnimation, gates: &SlotGates<'_>) -> Gate {
     }
     match anim.trigger {
         LoopTrigger::Random { k } => Gate::Lottery(k),
-        LoopTrigger::BindRandom { k } if gates.binds.contains(anim.id) => Gate::Lottery(k),
+        LoopTrigger::BindRandom { k } if gates.binds.contains(anim.gate) => Gate::Lottery(k),
         LoopTrigger::BindRandom { .. } => Gate::Off,
         LoopTrigger::Always { laps, .. } => Gate::Always { laps },
         LoopTrigger::Runonce
@@ -49,7 +49,7 @@ pub(super) fn gate(anim: &LoopAnimation, gates: &SlotGates<'_>) -> Gate {
 /// 絵を置き続けてよいか（1 回の形の hover は名前を見ない。`bind+random` は `binds` に在るときだけ）。
 pub(super) fn kept(anim: &LoopAnimation, gates: &SlotGates<'_>) -> bool {
     anim.may_continue(gates)
-        && !matches!(anim.trigger, LoopTrigger::BindRandom { .. } if !gates.binds.contains(anim.id))
+        && !matches!(anim.trigger, LoopTrigger::BindRandom { .. } if !gates.binds.contains(anim.gate))
 }
 
 /// 部品 `part` の animation のうち `undressed` が真のものの時計を時刻 `at` で捨てる（`history` に足し、
@@ -84,7 +84,7 @@ fn log_undressed(scope: &ActorKey, part: PartKey, animation_id: u32) {
 }
 
 impl PartClocks {
-    /// 新しく有効になった着せ替えの番号 `fresh` の、着せ替えが要る animation の時計・止めた `always` の印・
+    /// 新しく有効になった着せ替えの鍵 `fresh` の、着せ替えが要る animation の時計・止めた `always` の印・
     /// 引き金の印と周を、見えていない部品の分も捨てる（次に見えた評価が頭から始める）。
     pub(crate) fn forget_dressed(
         &mut self,
@@ -96,11 +96,10 @@ impl PartClocks {
             return;
         };
         let renewed = |(part, id): ClockKey| {
-            fresh.contains(&id)
-                && table
-                    .part_animations(part)
-                    .iter()
-                    .any(|a| a.id == id && a.needs_bind)
+            table
+                .part_animations(part)
+                .iter()
+                .any(|a| a.id == id && a.needs_bind && fresh.contains(&a.gate))
         };
         container.clocks.retain(|&key, clock| {
             let renewed = renewed(key);
@@ -111,8 +110,10 @@ impl PartClocks {
         });
         container.stopped.retain(|&key| !renewed(key));
         for (&part, state) in &mut container.armed {
-            for &id in fresh.iter().filter(|&&id| renewed((part, id))) {
-                state.forget(id);
+            for anim in table.part_animations(part) {
+                if renewed((part, anim.id)) {
+                    state.forget(anim.id);
+                }
             }
         }
     }

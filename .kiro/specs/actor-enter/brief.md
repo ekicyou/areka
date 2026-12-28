@@ -121,4 +121,4 @@ main `436b5074` で確かめた。
 - 要件・設計・タスク分解は、`composite-shell` の着地を待たずに進める。
 - **実装は、`composite-shell` が `main` に着地してから始める**。`origin/main` に `.kiro/specs/completed/composite-shell/` が在れば着地している。無ければ、タスク分解の承認の後で止まって待つ。
 - 着地の後、`main` を取り込んでから `/kiro-impl` に入る。着地した中身が設計と違えば、`design.md` と `tasks.md` を先に直す。
-- 着地までは、設計を `main` でなく、手元のブランチ `claude/kiro-impl-composite-shell-93df38` の中身に合わせる（`git show <ブランチ>:<パス>` で読む。書き込みとビルドはしない）。先に読む物は、同ブランチの `.kiro/specs/composite-shell/design.md`・`tasks.md` の Implementation Notes・`doc/composite-shell.md`。
+- 着地までは、設計を `main` でなく、手元のブランチ `claude/kiro-impl-composite-shell-93df38` の中身に合わせる（`git show <ブランチ>:<パス>` で読む。書き込みとビルドはしない）。先に読む物は、同ブランチの `.kiro/specs/completed/composite-shell/design.md`・`tasks.md` の Implementation Notes・`doc/composite-shell.md`。

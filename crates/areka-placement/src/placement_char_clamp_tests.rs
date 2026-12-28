@@ -34,8 +34,9 @@ fn emily_shaped_shell_prepare_places_scopes_zero_to_four() {
         )
         .expect("shell descript");
 
-        let prepared = prepare_ghost_windows_for_shell(&ghost_root, &balloon_dir, Some("master"))
-            .expect("えみりの形のゴーストの準備は成功する");
+        let prepared =
+            prepare_ghost_windows_for_shell(&ghost_root, &balloon_dir, Some("master"), &NoLocator)
+                .expect("えみりの形のゴーストの準備は成功する");
 
         let scopes: Vec<usize> = prepared.placements.iter().map(|p| p.scope).collect();
         assert_eq!(scopes, vec![0, 1, 2, 3, 4]);
