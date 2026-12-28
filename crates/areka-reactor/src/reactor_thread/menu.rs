@@ -683,7 +683,7 @@ fn raise_topmost(windows: &[(HWND, RECT)]) {
 }
 
 /// このスレッドの見えている最上位の窓のうち、土台の窓と文章の窓でない物とその矩形。
-fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
+pub(super) fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     struct Collect {
         host: HWND,
         texts: Vec<HWND>,

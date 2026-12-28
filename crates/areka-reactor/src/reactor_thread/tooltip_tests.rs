@@ -1,0 +1,222 @@
+use std::cell::Cell;
+use std::ptr::null_mut;
+
+use log_capture_kit::capture;
+
+use super::*;
+use crate::bindings::{
+    GWL_EXSTYLE, GetWindowLongPtrW, RECT, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TRANSPARENT,
+};
+use crate::bridge::PartEnd;
+use crate::reactor_thread::window::tests::Hidden;
+
+thread_local! {
+    static REPORTED: RefCell<Vec<(Ticket, PartEnd)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn record(ticket: Ticket, end: PartEnd) {
+    REPORTED.with_borrow_mut(|reported| reported.push((ticket, end)));
+}
+
+#[derive(Default)]
+struct Fake {
+    hidden: Cell<u32>,
+    refuses: bool,
+}
+
+impl Widget for Fake {
+    fn hide(&self) -> windows_core::Result<()> {
+        self.hidden.set(self.hidden.get() + 1);
+        if self.refuses {
+            return Err(windows_core::Error::new(
+                windows_core::HRESULT(0x8000_FFFF_u32 as i32),
+                "no",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn put(ticket: Ticket, widget: Fake) -> Rc<Fake> {
+    let widget = Rc::new(widget);
+    TIP.with_borrow_mut(|tip| {
+        tip.shown = Some(Shown {
+            ticket,
+            widget: widget.clone(),
+            before: Vec::new(),
+            host: null_mut(),
+            at: ScreenPoint { x: 0, y: 0 },
+            size: (0, 0),
+            started: Instant::now(),
+        });
+    });
+    widget
+}
+
+#[test]
+fn only_the_matching_ticket_closes_the_tooltip_and_it_is_answered_once() {
+    let part = TooltipPart::new(record);
+    let widget = put(2, Fake::default());
+    part.close(1);
+    assert_eq!((widget.hidden.get(), REPORTED.take()), (0, vec![]));
+
+    part.close(2);
+    part.close(2);
+    on_closed(2);
+    part.retire();
+    assert_eq!(widget.hidden.get(), 1);
+    assert_eq!(REPORTED.take(), vec![(2, PartEnd::Dismissed)]);
+}
+
+#[test]
+fn a_tooltip_that_goes_away_by_itself_is_answered_once_without_hiding_it() {
+    let part = TooltipPart::new(record);
+    let widget = put(3, Fake::default());
+    on_closed(9);
+    assert!(REPORTED.take().is_empty());
+    on_closed(3);
+    part.close(3);
+    assert_eq!(widget.hidden.get(), 0);
+    assert_eq!(REPORTED.take(), vec![(3, PartEnd::Dismissed)]);
+}
+
+#[test]
+fn making_room_for_the_next_part_dismisses_the_one_on_screen() {
+    let part = TooltipPart::new(record);
+    let widget = put(4, Fake::default());
+    part.retire();
+    part.retire();
+    assert_eq!(widget.hidden.get(), 1);
+    assert_eq!(REPORTED.take(), vec![(4, PartEnd::Dismissed)]);
+}
+
+#[test]
+fn a_tooltip_that_refuses_to_hide_is_answered_as_failed() {
+    let part = TooltipPart::new(record);
+    put(
+        5,
+        Fake {
+            refuses: true,
+            ..Fake::default()
+        },
+    );
+    let ((), events) = capture(|| part.close(5));
+    let reported = REPORTED.take();
+    assert!(
+        matches!(&reported[..], [(5, PartEnd::Failed { detail })] if detail.starts_with("Hide")),
+        "{reported:?}"
+    );
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::ERROR)
+        .collect();
+    assert_eq!(errors.len(), 1, "{events:?}");
+    assert_eq!(errors[0].field_str("event"), Some("reactor_job_failed"));
+}
+
+#[test]
+fn dropping_the_part_hides_the_tooltip_without_an_answer() {
+    let part = TooltipPart::new(record);
+    let widget = put(6, Fake::default());
+    drop(part);
+    on_closed(6);
+    assert_eq!(widget.hidden.get(), 1);
+    assert!(REPORTED.take().is_empty());
+}
+
+#[test]
+fn a_tooltip_whose_window_cannot_be_found_is_hidden_and_failed() {
+    let _part = TooltipPart::new(record);
+    let widget = put(7, Fake::default());
+    on_opened(8);
+    assert!(REPORTED.take().is_empty());
+    let ((), _) = capture(|| on_opened(7));
+    on_closed(7);
+    assert_eq!(widget.hidden.get(), 1);
+    let reported = REPORTED.take();
+    assert!(
+        matches!(&reported[..], [(7, PartEnd::Failed { detail })] if detail.contains("window")),
+        "{reported:?}"
+    );
+}
+
+#[test]
+fn a_tooltip_closed_before_it_opened_is_stopped_when_it_starts_to_open() {
+    let part = TooltipPart::new(record);
+    let widget = put(8, Fake::default());
+    on_opening(8, &*widget);
+    assert_eq!(widget.hidden.get(), 0);
+    part.close(8);
+    assert_eq!(widget.hidden.get(), 1);
+    on_opening(8, &*widget);
+    assert_eq!(widget.hidden.get(), 2);
+    assert_eq!(REPORTED.take(), vec![(8, PartEnd::Dismissed)]);
+}
+
+#[test]
+fn only_windows_that_were_not_there_before_belong_to_the_tooltip() {
+    let window = |n: usize| n as HWND;
+    assert_eq!(
+        appeared(vec![window(1), window(2), window(3)], &[window(2)]),
+        [window(1), window(3)]
+    );
+}
+
+fn style_of(window: &Hidden) -> i32 {
+    // SAFETY: the window is alive.
+    unsafe { GetWindowLongPtrW(window.0, GWL_EXSTYLE) as i32 }
+}
+
+#[test]
+fn the_marks_that_pass_the_mouse_are_added_to_the_ones_already_there() {
+    let window = Hidden::at(RECT::default());
+    let_mouse_through(window.0).unwrap();
+    let marks = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    let wanted = marks | WS_EX_TOOLWINDOW;
+    assert_eq!(style_of(&window) & wanted, wanted);
+}
+
+#[test]
+fn a_gone_window_cannot_be_marked() {
+    let gone = {
+        let window = Hidden::at(RECT::default());
+        window.0
+    };
+    assert!(let_mouse_through(gone).is_err());
+}
+
+#[test]
+fn the_text_is_as_wide_as_the_standard_tooltip_allows_or_the_work_area_if_narrower() {
+    assert_eq!(text_width_limit(1920, 1.0), 300.0);
+    assert_eq!(text_width_limit(3840, 2.0), 300.0);
+    let narrow = text_width_limit(300, 1.5);
+    assert!(needed_size((narrow, 10.0), 1.5).0 <= 300, "{narrow}");
+    assert!(narrow > 150.0, "{narrow}");
+    assert_eq!(text_width_limit(10, 1.0), 0.0);
+}
+
+#[test]
+fn text_that_fits_the_chosen_side_is_not_cut() {
+    for scale in [1.0, 1.25, 1.5, 2.25] {
+        for height in [16.0, 47.88, 480.3] {
+            let (_, needed) = needed_size((100.0, height), scale);
+            let limit = text_height_limit(needed, scale).unwrap();
+            assert!(limit >= height, "{scale} {height} {limit}");
+        }
+    }
+}
+
+#[test]
+fn text_taller_than_the_room_is_cut_to_stay_inside_it() {
+    for scale in [1.0, 1.5] {
+        let limit = text_height_limit(200, scale).unwrap();
+        assert!(needed_size((100.0, limit), scale).1 <= 200, "{scale}");
+        assert!(limit > 200.0 / scale - 30.0, "{scale} {limit}");
+    }
+}
+
+#[test]
+fn a_room_smaller_than_the_frame_holds_no_text() {
+    assert_eq!(text_height_limit(10, 1.0), None);
+}

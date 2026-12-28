@@ -1,0 +1,479 @@
+//! ツールチップの部品。
+
+use std::cell::RefCell;
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::time::Instant;
+
+use tracing::{debug, error, warn};
+use windows_core::Interface;
+
+use super::host::XamlHost;
+use super::menu::{Report, thread_popups};
+use super::menu_picture::call;
+use super::receiver::work_area_of;
+use super::tooltip_place::{Placement, Side, place};
+use super::tray_picture::monitor_dpi;
+use crate::api::{PopupBounds, ScreenPoint, ScreenRect, TooltipDescription};
+use crate::bindings::{
+    Flyout, FlyoutPlacementMode, FlyoutShowMode, FrameworkElement, GWL_EXSTYLE, GetWindowLongPtrW,
+    HWND, HWND_TOPMOST, IFlyout, IFlyoutBase, IFrameworkElement, ITextBlock, IUIElement,
+    MONITOR_DEFAULTTONEAREST, MonitorFromPoint, POINT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, Size, Style, TextBlock, TextWrapping,
+    Thickness, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT, XamlReader,
+};
+use crate::bridge::{PartEnd, Ticket};
+
+/// 文字の周りの余白。標準の `ToolTip` と同じ。
+const PADDING: Thickness = Thickness {
+    left: 9.0,
+    top: 6.0,
+    right: 9.0,
+    bottom: 8.0,
+};
+const BORDER: f64 = 1.0;
+const FONT_SIZE: f64 = 12.0;
+
+/// 枠を含む幅の上限。標準の `ToolTip` と同じ。
+const MAX_WIDTH: f64 = 320.0;
+
+const FRAME_WIDTH: f64 = PADDING.left + PADDING.right + 2.0 * BORDER;
+const FRAME_HEIGHT: f64 = PADDING.top + PADDING.bottom + 2.0 * BORDER;
+
+// WinUI keeps 4 between a flyout and its target, and the target is 1 high.
+/// 土台の窓の位置と枠の間に WinUI が空ける高さ。
+const GAP: f64 = 5.0;
+
+// WinUI moves a flyout that crosses the work area by any fraction to another side of its target.
+/// 画素への丸めで枠が育つ分の余り。
+const ROUNDING: f64 = 2.0;
+
+/// 出した部品への操作。種類ごとに中身が違う。
+trait Widget {
+    /// 画面から消す。まだ開いていなければ、開くのを取りやめる。
+    fn hide(&self) -> windows_core::Result<()>;
+}
+
+impl Widget for IFlyoutBase {
+    fn hide(&self) -> windows_core::Result<()> {
+        self.Hide()
+    }
+}
+
+/// まだ終わりを知らせていないツールチップ。取り出した所が 1 回だけ終わりを知らせる。
+struct Shown {
+    ticket: Ticket,
+    widget: Rc<dyn Widget>,
+    /// 出す前から見えていた窓。
+    before: Vec<HWND>,
+    host: HWND,
+    at: ScreenPoint,
+    /// 測った枠の大きさ（物理ピクセル）。
+    size: (i32, i32),
+    started: Instant,
+}
+
+#[derive(Default)]
+struct Tip {
+    shown: Option<Shown>,
+    report: Option<Report>,
+}
+
+impl Tip {
+    fn take(&mut self, ticket: Ticket) -> Option<Shown> {
+        self.shown.take_if(|shown| shown.ticket == ticket)
+    }
+}
+
+thread_local! {
+    static TIP: RefCell<Tip> = RefCell::new(Tip::default());
+}
+
+/// ツールチップの部品。reactor のスレッドに 1 つだけ置き、土台の窓より先に落とす。
+pub(super) struct TooltipPart {
+    _thread: PhantomData<*const ()>,
+}
+
+impl TooltipPart {
+    pub(super) fn new(report: Report) -> Self {
+        TIP.with_borrow_mut(|tip| tip.report = Some(report));
+        Self {
+            _thread: PhantomData,
+        }
+    }
+
+    /// `at` のそばに、避ける範囲と重ならないように出す。前に出したものは先に片付ける。
+    pub(super) fn open(
+        &self,
+        host: &XamlHost,
+        ticket: Ticket,
+        at: ScreenPoint,
+        tip: &TooltipDescription,
+    ) {
+        self.retire();
+        if let Err(detail) = show(host, ticket, at, tip) {
+            fail(ticket, "open", detail);
+        }
+    }
+
+    /// 番号の合うツールチップを消す。
+    pub(super) fn close(&self, ticket: Ticket) {
+        if let Some(shown) = TIP.with_borrow_mut(|tip| tip.take(ticket)) {
+            dismiss(shown);
+        }
+    }
+
+    /// 番号によらず、出ているツールチップを消す。
+    pub(super) fn retire(&self) {
+        if let Some(shown) = TIP.with_borrow_mut(|tip| tip.shown.take()) {
+            dismiss(shown);
+        }
+    }
+}
+
+impl Drop for TooltipPart {
+    fn drop(&mut self) {
+        let shown = TIP.with_borrow_mut(|tip| {
+            tip.report = None;
+            tip.shown.take()
+        });
+        if let Some(shown) = shown
+            && let Err(e) = shown.widget.hide()
+        {
+            warn!(error = %e, "[tooltip::TooltipPart] Hide on teardown failed");
+        }
+    }
+}
+
+// Answered here and not in on_closed: a flyout hidden before it opened raises no Closed.
+fn dismiss(shown: Shown) {
+    match shown.widget.hide() {
+        Ok(()) => finish(shown.ticket),
+        Err(e) => fail(shown.ticket, "close", format!("Hide: {e}")),
+    }
+}
+
+fn show(
+    host: &XamlHost,
+    ticket: Ticket,
+    at: ScreenPoint,
+    tip: &TooltipDescription,
+) -> Result<(), String> {
+    const NO_ROOM: &str = "the work area has no room for the tooltip";
+    let started = Instant::now();
+    let (work, scale) = screen_at(at)?;
+    let text = text_block(&tip.text, text_width_limit(work.right - work.left, scale))
+        .map_err(call("TextBlock"))?;
+    let measured = measure(&text).map_err(call("Measure"))?;
+    let placement = place(at, tip.avoid, needed_size(measured, scale), work).ok_or(NO_ROOM)?;
+    let height = text_height_limit(placement.max_height, scale).ok_or(NO_ROOM)?;
+    text.cast::<IFrameworkElement>()
+        .and_then(|text| text.SetMaxHeight(height))
+        .map_err(call("SetMaxHeight"))?;
+
+    let flyout = build(host, ticket, &text, placement)?;
+    TIP.with_borrow_mut(|state| {
+        state.shown = Some(Shown {
+            ticket,
+            widget: Rc::new(flyout.clone()),
+            before: windows_on_screen(host.hwnd()),
+            host: host.hwnd(),
+            at,
+            size: frame_size((measured.0, measured.1.min(height)), scale),
+            started,
+        });
+    });
+    // No borrow of TIP may be held here: ShowAt raises Opening synchronously.
+    let shown = host
+        .anchor()
+        .cast::<FrameworkElement>()
+        .and_then(|anchor| flyout.ShowAt(&anchor));
+    match shown {
+        Err(e) if TIP.with_borrow_mut(|tip| tip.take(ticket)).is_some() => {
+            Err(format!("ShowAt: {e}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// 点の在る画面の作業域と拡大率。
+fn screen_at(at: ScreenPoint) -> Result<(ScreenRect, f64), String> {
+    // SAFETY: MonitorFromPoint takes the point by value and always gives the nearest monitor.
+    let monitor =
+        unsafe { MonitorFromPoint(POINT { x: at.x, y: at.y }, MONITOR_DEFAULTTONEAREST as u32) };
+    let work = work_area_of(monitor).ok_or("GetMonitorInfoW failed")?;
+    let dpi = monitor_dpi(monitor).ok_or("GetDpiForMonitor failed")?;
+    let work = ScreenRect {
+        left: work.left,
+        top: work.top,
+        right: work.right,
+        bottom: work.bottom,
+    };
+    Ok((work, f64::from(dpi) / 96.0))
+}
+
+fn text_block(text: &str, max_width: f64) -> windows_core::Result<TextBlock> {
+    let block = TextBlock::new()?;
+    let element = block.cast::<ITextBlock>()?;
+    element.SetFontSize(FONT_SIZE)?;
+    element.SetTextWrapping(TextWrapping::Wrap)?;
+    element.SetText(text)?;
+    block.cast::<IFrameworkElement>()?.SetMaxWidth(max_width)?;
+    Ok(block)
+}
+
+fn measure(text: &TextBlock) -> windows_core::Result<(f64, f64)> {
+    let element = text.cast::<IUIElement>()?;
+    element.Measure(Size {
+        width: f32::INFINITY,
+        height: f32::INFINITY,
+    })?;
+    let size = element.DesiredSize()?;
+    Ok((f64::from(size.width), f64::from(size.height)))
+}
+
+/// 文字の幅の上限（DIP）。
+fn text_width_limit(work_width: i32, scale: f64) -> f64 {
+    let room = f64::from(work_width) / scale - ROUNDING;
+    (room.min(MAX_WIDTH) - FRAME_WIDTH).max(0.0)
+}
+
+/// 文字の大きさ（DIP）から、置くのに要る大きさ（物理ピクセル）。
+fn needed_size((width, height): (f64, f64), scale: f64) -> (i32, i32) {
+    frame_size((width + ROUNDING, height + GAP + ROUNDING), scale)
+}
+
+/// 文字の大きさ（DIP）から、枠の大きさ（物理ピクセル）。
+fn frame_size((width, height): (f64, f64), scale: f64) -> (i32, i32) {
+    let pixels = |logical: f64| (logical * scale).ceil() as i32;
+    (pixels(width + FRAME_WIDTH), pixels(height + FRAME_HEIGHT))
+}
+
+/// 選んだ側の空き（物理ピクセル）に収まる文字の高さ（DIP）。枠も入らなければ `None`。
+fn text_height_limit(max_height: i32, scale: f64) -> Option<f64> {
+    let room = f64::from(max_height) / scale - FRAME_HEIGHT - GAP - ROUNDING;
+    (room > 0.0).then_some(room)
+}
+
+fn build(
+    host: &XamlHost,
+    ticket: Ticket,
+    text: &TextBlock,
+    placement: Placement,
+) -> Result<IFlyoutBase, String> {
+    host.move_to(ScreenPoint {
+        x: placement.left,
+        y: placement.edge_y,
+    })
+    .map_err(call("SetWindowPos"))?;
+    host.set_popup_bounds(PopupBounds::WorkArea)
+        .map_err(call("SetShouldConstrainPopupsToWorkArea"))?;
+    host.apply_app_theme();
+
+    let flyout = Flyout::new().map_err(call("Flyout::new"))?;
+    let content = flyout.cast::<IFlyout>().map_err(call("cast IFlyout"))?;
+    content.SetContent(text).map_err(call("SetContent"))?;
+    let frame = frame_style().map_err(call("frame_style"))?;
+    content
+        .SetFlyoutPresenterStyle(&frame)
+        .map_err(call("SetFlyoutPresenterStyle"))?;
+
+    let base = flyout
+        .cast::<IFlyoutBase>()
+        .map_err(call("cast IFlyoutBase"))?;
+    base.SetPlacement(match placement.side {
+        Side::Below => FlyoutPlacementMode::BottomEdgeAlignedLeft,
+        Side::Above => FlyoutPlacementMode::TopEdgeAlignedLeft,
+    })
+    .map_err(call("SetPlacement"))?;
+    base.SetShowMode(FlyoutShowMode::Transient)
+        .map_err(call("SetShowMode"))?;
+    base.SetAreOpenCloseAnimationsEnabled(false)
+        .map_err(call("SetAreOpenCloseAnimationsEnabled"))?;
+    base.SetShouldConstrainToRootBounds(false)
+        .map_err(call("SetShouldConstrainToRootBounds"))?;
+    let root = host
+        .anchor()
+        .cast::<IUIElement>()
+        .and_then(|anchor| anchor.XamlRoot())
+        .map_err(call("XamlRoot"))?;
+    base.SetXamlRoot(&root).map_err(call("SetXamlRoot"))?;
+
+    // The handlers live as long as the flyout: one shown while the previous part is still going
+    // away opens later on its own, and on_opening must be there to stop it if it was closed.
+    base.Opening(move |sender, _| {
+        if let Some(flyout) = sender.as_ref().and_then(|s| s.cast::<IFlyoutBase>().ok()) {
+            on_opening(ticket, &flyout);
+        }
+    })
+    .map_err(call("add Opening"))?
+    .into_token();
+    base.Opened(move |_, _| on_opened(ticket))
+        .map_err(call("add Opened"))?
+        .into_token();
+    base.Closed(move |_, _| on_closed(ticket))
+        .map_err(call("add Closed"))?
+        .into_token();
+    Ok(base)
+}
+
+/// 標準の枠を、標準の `ToolTip` の余白・幅・角に替え、送りと影を止めた様式。
+fn frame_style() -> windows_core::Result<Style> {
+    let Thickness {
+        left,
+        top,
+        right,
+        bottom,
+    } = PADDING;
+    // The default maximum height would cut a text the work area has room for.
+    XamlReader::Load(&format!(
+        r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="FlyoutPresenter" BasedOn="{{StaticResource DefaultFlyoutPresenterStyle}}">
+    <Setter Property="Padding" Value="{left},{top},{right},{bottom}"/>
+    <Setter Property="BorderThickness" Value="{BORDER}"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="MaxWidth" Value="{MAX_WIDTH}"/>
+    <Setter Property="MaxHeight" Value="100000"/>
+    <Setter Property="IsDefaultShadowEnabled" Value="False"/>
+    <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled"/>
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled"/>
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+</Style>"#
+    ))?
+    .cast()
+}
+
+fn on_opening(ticket: Ticket, widget: &dyn Widget) {
+    let wanted = TIP.with_borrow(|tip| tip.shown.as_ref().is_some_and(|s| s.ticket == ticket));
+    if !wanted && let Err(e) = widget.hide() {
+        warn!(ticket, error = %e, "[tooltip::on_opening] Hide of a tooltip closed before it opened failed");
+    }
+}
+
+fn on_opened(ticket: Ticket) {
+    let Some((before, host, at, size, started)) = TIP.with_borrow_mut(|tip| {
+        let shown = tip.shown.as_mut().filter(|s| s.ticket == ticket)?;
+        let before = std::mem::take(&mut shown.before);
+        Some((before, shown.host, shown.at, shown.size, shown.started))
+    }) else {
+        return;
+    };
+    let open_ms = started.elapsed().as_millis() as u64;
+    let windows = appeared(windows_on_screen(host), &before);
+    if let Err(detail) = pass_mouse_through(&windows) {
+        if let Some(shown) = TIP.with_borrow_mut(|tip| tip.take(ticket)) {
+            if let Err(e) = shown.widget.hide() {
+                warn!(ticket, error = %e, "[tooltip::on_opened] Hide of the failed tooltip failed");
+            }
+            fail(ticket, "open", detail);
+        }
+        return;
+    }
+    let rects: Vec<_> = thread_popups(host)
+        .into_iter()
+        .filter(|(hwnd, _)| windows.contains(hwnd))
+        .map(|(_, r)| [r.left, r.top, r.right, r.bottom])
+        .collect();
+    debug!(
+        event = "reactor_part_opened",
+        ticket,
+        x = at.x,
+        y = at.y,
+        rects = ?rects,
+        measured = ?size,
+        open_ms,
+        topmost = windows.iter().all(|&hwnd| ex_style(hwnd) & WS_EX_TOPMOST as isize != 0),
+        "[tooltip::on_opened] tooltip opened"
+    );
+    super::report_opened(ticket);
+}
+
+fn on_closed(ticket: Ticket) {
+    if TIP.with_borrow_mut(|tip| tip.take(ticket)).is_some() {
+        finish(ticket);
+    }
+}
+
+fn windows_on_screen(host: HWND) -> Vec<HWND> {
+    thread_popups(host)
+        .into_iter()
+        .map(|(hwnd, _)| hwnd)
+        .collect()
+}
+
+/// 出す前には見えていなかった窓。
+fn appeared(mut now: Vec<HWND>, before: &[HWND]) -> Vec<HWND> {
+    now.retain(|hwnd| !before.contains(hwnd));
+    now
+}
+
+fn pass_mouse_through(windows: &[HWND]) -> Result<(), String> {
+    if windows.is_empty() {
+        return Err("the window of the tooltip was not found".to_string());
+    }
+    windows.iter().try_for_each(|&hwnd| let_mouse_through(hwnd))
+}
+
+fn ex_style(hwnd: HWND) -> isize {
+    // SAFETY: GetWindowLongPtrW accepts any window handle and gives 0 when it is gone.
+    unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) }
+}
+
+/// マウスを下の窓へ通す印を付け、前面を取らずに一番手前へ置く。
+fn let_mouse_through(hwnd: HWND) -> Result<(), String> {
+    // A window drawn by DirectComposition passes the mouse only with both LAYERED and TRANSPARENT.
+    const MARKS: isize = (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize;
+    // SAFETY: SetWindowLongPtrW accepts any window handle and only fails when it is gone.
+    unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style(hwnd) | MARKS) };
+    if ex_style(hwnd) & MARKS != MARKS {
+        let e = windows_core::Error::from_thread();
+        return Err(format!("SetWindowLongPtrW: {e}"));
+    }
+    // SAFETY: `hwnd` may be gone by now, which only makes the call fail.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED) as u32,
+        )
+    }
+    .ok()
+    .map_err(call("SetWindowPos"))
+}
+
+fn finish(ticket: Ticket) {
+    debug!(
+        event = "reactor_part_closed",
+        ticket,
+        outcome = ?PartEnd::Dismissed,
+        "[tooltip::finish] tooltip closed"
+    );
+    report(ticket, PartEnd::Dismissed);
+}
+
+fn fail(ticket: Ticket, job: &'static str, detail: String) {
+    error!(
+        event = "reactor_job_failed",
+        ticket,
+        job,
+        detail = %detail,
+        "[tooltip::fail] tooltip job failed"
+    );
+    report(ticket, PartEnd::Failed { detail });
+}
+
+fn report(ticket: Ticket, end: PartEnd) {
+    if let Some(report) = TIP.with_borrow(|tip| tip.report) {
+        report(ticket, end);
+    }
+}
+
+#[cfg(test)]
+#[path = "tooltip_tests.rs"]
+mod tests;

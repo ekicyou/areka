@@ -180,3 +180,18 @@
   Microsoft.UI.Xaml.UIElement::{get_PointerEnteredEvent, get_PointerExitedEvent, get_PointerMovedEvent}
   Microsoft.UI.Xaml.Input.PointerEventHandler
   GetCursorPos
+  GWL_EXSTYLE
+  GetWindowLongPtrW
+  SWP_FRAMECHANGED
+  Microsoft.UI.Xaml.Controls.Flyout::CreateInstance
+  Microsoft.UI.Xaml.Controls.IFlyout::{put_Content, put_FlyoutPresenterStyle}
+  Microsoft.UI.Xaml.Controls.ITextBlock::{put_FontSize, put_Text, put_TextWrapping}
+  Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode::{TopEdgeAlignedLeft}
+  Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowMode::{Transient}
+  Microsoft.UI.Xaml.Controls.Primitives.IFlyoutBase::{add_Opening, put_AreOpenCloseAnimationsEnabled, put_ShowMode}
+  Microsoft.UI.Xaml.Controls.Primitives.Popup::CreateInstance
+  Microsoft.UI.Xaml.Controls.TextBlock::CreateInstance
+  Microsoft.UI.Xaml.Controls.ToolTip::CreateInstance
+  Microsoft.UI.Xaml.IFrameworkElement::{put_MaxHeight, put_MaxWidth}
+  Microsoft.UI.Xaml.IUIElement::{get_DesiredSize, Measure}
+  Microsoft.UI.Xaml.TextWrapping::{Wrap}

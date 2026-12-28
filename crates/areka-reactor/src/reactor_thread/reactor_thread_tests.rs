@@ -395,7 +395,7 @@ pub(super) fn install_body() -> Receiver<Event> {
 }
 
 #[test]
-fn a_tooltip_job_is_answered_with_one_failure_and_a_record() {
+fn a_tooltip_job_without_the_host_window_is_answered_with_one_failure_and_a_record() {
     let rx = install_body();
     let ((), events) = capture(|| {
         run_job(Job::Open {
@@ -420,7 +420,7 @@ fn a_tooltip_job_is_answered_with_one_failure_and_a_record() {
     else {
         panic!("no failure for the tooltip job");
     };
-    assert!(detail.contains("tooltip"), "{detail}");
+    assert!(detail.contains("host window"), "{detail}");
     assert!(rx.try_recv().is_err());
     let failed = named(&events, "reactor_job_failed");
     assert_eq!(failed.len(), 1, "{events:?}");

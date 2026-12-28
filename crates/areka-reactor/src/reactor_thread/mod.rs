@@ -10,10 +10,7 @@ mod notify_icon;
 mod pointed;
 mod receiver;
 mod routed_handler;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the part that draws the tooltip calls it")
-)]
+mod tooltip;
 mod tooltip_place;
 mod tray;
 mod tray_picture;
@@ -37,6 +34,7 @@ use crate::runtime_check::{self, RuntimeReport};
 use host::XamlHost;
 use menu::MenuPart;
 use menu_picture::MenuPictures;
+use tooltip::TooltipPart;
 use tray::{OsShell, TrayIcons, TrayInput};
 
 /// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。
@@ -318,9 +316,10 @@ struct Body {
     failure: Option<String>,
 }
 
-/// 土台の窓と部品。`menu` が先に落ち、一覧の絵の読み手もそこで終わる。
+/// 土台の窓と部品。部品が窓より先に落ち、一覧の絵の読み手もそこで終わる。
 struct Stage {
     menu: MenuPart,
+    tooltip: TooltipPart,
     host: XamlHost,
 }
 
@@ -451,6 +450,7 @@ impl StageSteps for OsStage {
         let host = XamlHost::create(on_ready).map_err(|e| format!("XamlHost::create: {e}"))?;
         STAGE.set(Some(Stage {
             menu: MenuPart::new(report_part, pictures),
+            tooltip: TooltipPart::new(report_part),
             host,
         }));
         Ok(())
@@ -572,10 +572,15 @@ fn run_part_job(job: Job, stage: Option<&Stage>) {
             (PartDescription::Menu(menu), Some(stage)) => {
                 stage.menu.open(&stage.host, ticket, at, &menu)
             }
-            (PartDescription::Menu(_), None) => fail_open(ticket, "the host window is gone"),
-            (PartDescription::Tooltip(_), _) => fail_open(ticket, "no part draws a tooltip yet"),
+            (PartDescription::Tooltip(tip), Some(stage)) => {
+                stage.tooltip.open(&stage.host, ticket, at, &tip)
+            }
+            (_, None) => fail_open(ticket, "the host window is gone"),
         },
-        (Job::Close { ticket }, Some(stage)) => stage.menu.close(ticket),
+        (Job::Close { ticket }, Some(stage)) => {
+            stage.menu.close(ticket);
+            stage.tooltip.close(ticket);
+        }
         _ => {}
     }
 }

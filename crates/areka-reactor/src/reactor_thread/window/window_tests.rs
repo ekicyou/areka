@@ -11,10 +11,10 @@ use crate::bindings::{
 use crate::reactor_thread::receiver::work_area_of;
 
 /// 画面に出さない窓。
-pub(super) struct Hidden(pub(super) HWND);
+pub(in crate::reactor_thread) struct Hidden(pub(in crate::reactor_thread) HWND);
 
 impl Hidden {
-    pub(super) fn at(window: RECT) -> Self {
+    pub(in crate::reactor_thread) fn at(window: RECT) -> Self {
         // SAFETY: "STATIC" is a system class and every pointer is null or a static
         // NUL-terminated string; the window is never shown.
         let hwnd = unsafe {
