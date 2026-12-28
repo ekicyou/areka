@@ -10,7 +10,7 @@
     4. dist/winget/ の 4 つの雛形の印を置き換え、target/winget/<版>/ に書く（在れば作り直す）。改行と BOM は雛形のまま。
        PR の本文も target/winget/<版>-pr-body.md に組む
     5. -SourceCommit の areka が要る Windows App Runtime の版を、マニフェストの MinimumVersion と比べる
-    6. winget validate で検査する
+    6. winget validate で検査する。先頭の行の URL の警告だけは通す（ランナーの古い winget は、新しい ManifestVersion を知らない）
     7. フォーク ekicyou/winget-pkgs に、フォーク自身の master から枝を作る。枝が在れば、そのまま使う
     8. 枝に足したコミットがまだ無ければ、4 つのファイルを 1 つのコミットで置く
     9. 枝を読み直す。足した物がその 4 つだけで、中身が手元と同じでなければ、PR を出さずに失敗する
@@ -96,6 +96,17 @@ function Assert-RuntimeVersion([string]$InstallerText, [string]$Required) {
     $have = $found[0].Groups[1].Value
     $want = ($Required -split '\.')[0..2] -join '.'
     if ($have -cne $want) { throw "Windows App Runtime version mismatch: the manifest has MinimumVersion $have, areka requires $want" }
+}
+
+# winget validate の結果が、合格か、雛形の先頭の行の URL の警告だけなら $true。
+# ManifestVersion を知らない古い winget は、知っている版の URL と比べてこの警告を出す。ほかの警告は通さない
+function Test-ValidateResult([int]$Code, [string]$Text) {
+    if ($Code -eq 0) { return $true }
+    # 0x8A150028 = 警告つきの合格
+    if ($Code -ne -1978335192) { return $false }
+    $flat = $Text -replace '\s+', ' '
+    $all = [regex]::Matches($flat, 'Manifest (Warning|Error):').Count
+    $all -gt 0 -and $all -eq [regex]::Matches($flat, 'Manifest Warning: The schema header URL does not match the expected pattern\.').Count
 }
 
 # compare の JSON が、$Blobs（パス → blob の SHA）を足しただけの 1 コミットでなければ throw
@@ -185,6 +196,16 @@ if ($SelfTest) {
         }
         Assert-Throw { Assert-RuntimeVersion $installer.Replace('MinimumVersion', 'Other') '2.6.4.0' } 'found 0'
         Assert-Throw { Assert-RuntimeVersion ($installer * 2) '2.6.4.0' } 'found 2'
+    }
+    Test-Item 'validate-result' {
+        $header = "Manifest Warning: The schema header URL does not match`r`n the expected pattern. Value: x File: a.yaml`r`n"
+        $lead = "Manifest validation succeeded with warnings.`r`n"
+        Assert-Equal (Test-ValidateResult 0 '') $true
+        Assert-Equal (Test-ValidateResult -1978335192 ($lead + $header * 4)) $true
+        Assert-Equal (Test-ValidateResult -1978335192 ($lead + $header + 'Manifest Warning: Other.')) $false
+        Assert-Equal (Test-ValidateResult -1978335192 ($lead + $header + 'Manifest Error: Other.')) $false
+        Assert-Equal (Test-ValidateResult -1978335192 $lead) $false
+        Assert-Equal (Test-ValidateResult -1978335191 ($lead + $header)) $false
     }
     Test-Item 'branch-changes' {
         $blobs = [ordered]@{}
@@ -287,7 +308,10 @@ try {
     $installer = [IO.File]::ReadAllText((Join-Path $outDir 'Areka.Areka.Portable.installer.yaml'))
     Assert-RuntimeVersion $installer (Get-RequiredRuntime $sources[0] $sources[1]).Version
 
-    $null = Invoke-Tool 'winget validate' 'winget' @('validate', '--manifest', $outDir, '--disable-interactivity')
+    $r = Invoke-Utf8Child 'winget' @('validate', '--manifest', $outDir, '--disable-interactivity')
+    $said = ((@($r.Out) + $r.ErrLines) -join ' ' -replace '\s+', ' ').Trim()
+    if (-not (Test-ValidateResult $r.Code $said)) { throw "winget validate exited with code $($r.Code): $said" }
+    if ($r.Code) { Write-Host "winget validate: passed with schema header warnings only: $(Show-Ascii $said 0)" }
     if ($DryRun) { Exit-Result 0 "winget: valid $Version (dry run)" }
 
     # 上流の master から作ると、フォークに無いワークフローのファイルが入り、workflow の権限が無いトークンでは断られる

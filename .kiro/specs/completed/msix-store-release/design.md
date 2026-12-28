@@ -564,7 +564,7 @@ tools/winget-pr.ps1 -SelfTest
 3. `gh api repos/ekicyou/areka/releases/tags/v{版}` から、2 つの zip の `digest` と公開日（UTC の日付）を読む。`digest` が `sha256:` と 64 桁でなければ失敗。
 4. 雛形の 4 つの印を置き換え、`target/winget/{版}/` に書く。`@` で囲んだ印が残っていたら失敗。改行と BOM は雛形のまま変えない。
 5. `git show {SourceCommit}:crates/areka-reactor/src/api.rs` と `runtime_check.rs` を `Get-RequiredRuntime` に渡し、頭の 3 つの数字を `MinimumVersion` と比べる。違えば 2 つの版を出して失敗。
-6. `winget validate --manifest {フォルダ} --disable-interactivity`。0 でなければ失敗。`-DryRun` はここで終わる。
+6. `winget validate --manifest {フォルダ} --disable-interactivity`。0 でなければ失敗。ただし、警告つきの合格（`0x8A150028`）で、警告が全部「先頭の行の URL が形に合わない」なら通す。ランナーの `winget` は古く、雛形の `ManifestVersion` を知らないので、この警告を必ず出す。`-DryRun` はここで終わる。
 7. フォークに枝 `Areka.Areka.Portable-{版}` を作る。先頭は、フォーク自身の `master`。枝が在れば、そのまま使う。
 8. `compare` の `ahead_by` が 0 のときだけ、`createCommitOnBranch` で 4 ファイルを 1 つのコミットにして置く。
 9. `compare` を読み直し、`ahead_by` が 1、変更が `manifests/a/Areka/Areka/Portable/{版}/` の下の `added` 4 つだけ、各 SHA が手元のファイルの `git hash-object --no-filters` と同じであることを確かめる。違えば PR を出さずに失敗。
