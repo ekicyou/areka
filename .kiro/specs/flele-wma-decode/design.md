@@ -126,7 +126,7 @@ crates/tool-bindings/src/
 - `crates/flele/src/reader/symphonia_specimen_tests.rs` — `tone_levels` を `mod_tests.rs` へ移す。
 - `crates/flele/src/dynlib.rs` — 解放の失敗の記録の頭を `[output]` から `[dynlib]` に変える。
 - `crates/flele/src/output/xaudio/mod.rs` — `ComGuard` を `com.rs` から使う。
-- `crates/flele/src/output/xaudio/mod_tests.rs` — `ComGuard` の 3 つのテストはここに残す。`use super::*` で届くので、直しは要らない見込みである〔推測〕。
+- `crates/flele/src/output/xaudio/mod_tests.rs` — `ComGuard` の 3 つのテストはここに残す。テストが使う `CoInitializeEx` などは、移した後の `mod.rs` では使わなくなるので、テストの側で `use` する。
 - `crates/flele/README.md` と `crates/flele/tests/specimens/README.md` — 「README」の節のとおりに直す。
 - `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"flele.wma"` を足す。
 - `crates/log-capture-kit/tests/workspace_scan/mod.rs` — `GENERATED_BINDINGS_COUNT` を 1 増やす（今の `main` では 35 → 36）。指示書を 1 枚足すと、数を固定したテストが落ちるためである。
