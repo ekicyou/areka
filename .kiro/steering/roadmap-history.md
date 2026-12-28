@@ -7360,3 +7360,79 @@ Opus
 6. **ウェーブ C51**（1 本・Opus）: 約 500 ファイルを触るので、割り込みも windows-reactor の席も置かない。v0.4.2 の公開まで C51〜C53 の 3 ウェーブで、C54 が公開。
 7. **Fable/Opus**: Fable は無い。
 8. **開発者の決めが要る物**: なし。
+
+## 2026-12-28 棚卸67退避（`roadmap.md` から逐語で移した・main `13ced3d8c`）
+
+### 旧・ウェーブ表の C52 と文書だけの本線
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C52**（6 本・v0.4.2 1 本＋割り込み 5 本・Fable 0・Opus 6） | ① ✅ `msix-single-application`（v0.4.2・A・17・12-27 着地） ② ✅ `menu-thumbnail-preview`（windows-reactor の席・A・21・12-27 着地） ③ `composite-shell`（v0.5.0・A・38） ④ ✅ `text-typesetting`（版に縛らない・A・20・12-27 着地） ⑤ ✅ `mcp-shiori-query`（版に縛らない・A・20・12-27 着地） ⑥ ✅ `balloon-break-position`（版に縛らない・C・12・12-27 着地） | ① ② は `/kiro-start <名>`。③〜⑥ はタスク分解まで `main` に在るので `/kiro-validate-design <名>` | 6 本の間でも、C53 の 3 本とも、触るソースファイルの重なりは 0。<br>① `crates/areka/src/main.rs`・`cli/{mod,parse,listen}.rs`・`crates/areka/Cargo.toml`・`Cargo.lock` の席・`crates/areka-mcp-bridge/`・`crates/areka-mcp/src/{bridge_command,help}.rs`・`dist/msix/`・`tools/msix-common.ps1`・`tools/msix.selftest.ps1`・`doc/msix-packaging.md`<br>② `crates/areka/src/menu/`・`areka-reactor` の `api.rs` と `reactor_thread/{mod,menu,menu_row}.rs`・`areka-ghost` の `catalog.rs`<br>③ `areka-parsers` の `shell/` と `package/`・`areka-ghost` の `catalog_{shells,roots}.rs` と `lib.rs`・`areka-emo-compose`・`areka-emo-present`・`areka-seriko`・emo-text の `state_route.rs`・`areka-placement`・`areka-runtime`・`areka-session`・本体の `offline_dump/`<br>④ emo-text（新しいファイルの席）・`areka-parsers` の `balloon/{model,parse,mod}.rs`<br>⑤ `areka-shiori-client`・kanade の `msg.rs`・`actor.rs`・`actor_sstp.rs`・`sstp.rs`・`schedule/sstp.rs`・`shiori/`・`areka-mcp` の `check.rs`・`handler.rs`・`tools/`・本体の `mcp/`<br>⑥ `areka-parsers` の `sakura/`・`dola` の `cue/runtime.rs`・`areka-talk` の `lib.rs`・`areka-sakura` の `compile.rs`・`drive.rs`・`areka-ghost` の `dispatcher.rs`・kanade の `schedule/{balloon_events,events,close}.rs`<br>**約束**: `Cargo.lock` を変えるのは ① だけ。`main.rs` に触るのも ① だけ（② の見張りは `register_menu_poll` の中に足す）。`areka-mcp` は、① が `help.rs`・`bridge_command.rs`・`dispatch.rs`、⑤ がそのほか。② は `areka-ghost` の `lib.rs` に触らない（③ が触る）。`crates/areka-kanade/src/schedule/events_allowed.rs` には、どれも触らない（C53 の `msix-notification-listener` が使う）。③ は C53 の間に着地が延びてもよいが、`crate-tangle-interface`（C55）の前には着地させる |
+| **文書だけの本線**（クラウド） | 仕様2（25 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C52 からも並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
+
+**C52 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C52 6本（v0.4.2 1本＋割り込み 5本）
+【本来の次の版 v0.4.2】
+Opus
+/kiro-start msix-single-application
+
+【windows-reactor（割り込み・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start menu-thumbnail-preview
+
+【割り込み（後の版 v0.5.0・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-validate-design composite-shell
+
+【割り込み（版に縛らない・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-validate-design text-typesetting
+/kiro-validate-design mcp-shiori-query
+/kiro-validate-design balloon-break-position
+```
+
+### 旧・その先のウェーブ（前書き・C53 の分・仕様2 と仕様3 から外した 3 本）
+
+見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C52 からのどのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C53 | `msix-notification-listener`・`msix-store-release` | ✅ `msix-app-identity`・✅ `msix-package-build`（12-25 着地）・✅ `crate-tangle-owners`・✅ `msix-single-application`（12-27 着地）の着地（`msix-notification-listener` は本体と kanade を触る）。`msix-store-release` の認定とプライバシーの文は、`msix-notification-listener` の着地の後に見直すので、`msix-store-release` を後に着地させる。空いた席は次の棚卸で選ぶ | Opus |
+| C53 | `reactor-window-reopen-growth` | ✅ `reactor-compact-text` の着地（`window/text.rs`・12-25 着地）。`/release` の直前のメモリリークの調べの席 | Opus |
+| 仕様2 | `actor-enter` | `composite-shell` | Opus |
+| 仕様2 | `msix-notification-listener` | ✅ `msix-app-identity` | Opus |
+| 仕様3 | `msix-store-release` | ✅ `msix-app-identity`・`msix-package-build`・`msix-notification-listener` | Opus |
+
+```
+Wave C53（見込み）3本（v0.4.2 2本＋割り込み 1本）
+【本来の次の版 v0.4.2】
+Opus
+/kiro-start msix-notification-listener
+/kiro-start msix-store-release
+
+【メモリリークの調べ（版に縛らない）】
+Opus
+/kiro-start reactor-window-reopen-growth
+```
+
+### 旧・直接修正候補の注
+
+> **2026-12-27 棚卸66で直したもの**: 「1 ファイル 1,000 行」の実測・`main.rs` の行数（743）・台帳の `popup-menu-shell-look` の前提（`dressup-change-events` を足した）・版に縛らない列と仕様2 の本数・`composite-shell` の brief の古い並べ方の文。
+
+### 旧・棚卸66の裁定
+
+## 棚卸66の裁定（2026-12-27・main `67bd7f922`）
+
+> ウェーブ C51 の `crate-tangle-owners` は着地した。今の版は v0.4.2（残り 2 本）。
+
+1. **測り直した 14 本**: 今の版の 3 本・メモリリークの調べの `reactor-window-reopen-growth`・空いた席の候補 10 本（`shell-tooltip`・`menu-thumbnail-preview`・`popup-menu-shell-look`・`composite-shell`・`text-typesetting`・`timer-raise-directives`・`shiori-error-level-keep-value`・`balloon-break-position`・`mcp-shiori-query`・`click-wait-tag`）。`crate-tangle-owners` で設計の骨組みが崩れた spec は無い。
+2. **ウェーブ C52**（6 本・Opus 6・Fable 0）: 今の版の先頭は `msix-single-application` だけ。`msix-notification-listener` は `main.rs`・`crates/areka/Cargo.toml`・`Cargo.lock` を分け合うので、C53 のまま。v0.4.2 の公開まで C52・C53 の 2 ウェーブで、割り込みを入れても増えない。C54 が公開。
+3. **windows-reactor の席は `menu-thumbnail-preview`**: 起票の古さでは `shell-tooltip` が先だが、`composite-shell` と `shell_target.rs` ほか、`mcp-shiori-query` と kanade の `msg.rs`・`actor.rs` を分け合う。`menu-thumbnail-preview` なら 6 本そろう。`shell-tooltip` は、拡大率の違う 2 枚の画面も要る。
+4. **v0.4.5 からは 0 本**: 先頭の `keyframe-definition` が `Cargo.lock` の席を使う（C52 の席は ✅ `msix-single-application` が使った）。`crate-tangle-src-folders` の後のまま。
+5. **v0.5.0 の先頭のうち入れなかった物**: `ghost-material-metadata`・`master-folder-resolve`（`main.rs`）・`backlog-canon-store`・`flele-wma-decode`・`sound-canon-tags`（`Cargo.lock`）。
+6. **版に縛らない列で入れなかった物**: `click-wait-tag`（`composite-shell`・`text-typesetting` ほかと重なる）・`shiori-error-level-keep-value` と `timer-raise-directives`（`mcp-shiori-query` と kanade の `msg.rs`・`client.rs` ほかで重なる）・`popup-menu-shell-look`（`dressup-change-events` を待つ）。
+7. **申し送り**: `crate-tangle-owners` の残り物で、持ち主の無い物は 0 件。
+8. **分割・まとめ・起票**: なし。`composite-shell` は 38 タスクだが、切り出しは済んでいるので分けない。
+9. **開発者の手が要る物**: `composite-shell` と `balloon-break-position` の最初の SSP の測り（始める前に開発者の了解を取る）・`menu-thumbnail-preview` の絵を出す窓を描く側の決め（要件の討議）・`msix-single-application` の WACK（管理者の窓）。

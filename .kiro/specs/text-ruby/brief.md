@@ -52,69 +52,6 @@
 - `line_height` の既定は今の行送り（文字の高さ＋2px）と同じ結果になること＝既存の決定論テストが無改変で緑。
 - 1 ファイル 1,000 行。決定論テスト網羅は必達。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 文字まわりの直列の列（`text-typesetting` の後・同じ `layout` 系）。棚卸⑳では個別の再測定をしていない＝着手のときに照合する。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: M〜L（12〜16 タスク）。切らない。
-- 前提の状態: `text-typesetting`（同じ配置の層・禁則の単位）が**未着手**＝未。`emo-text-file-split`・`shell-balloon` は着地済み。
-- 崩れた前提／古くなった位置:
-  - `TextItem` の定義は `state.rs`（`pub enum TextItem`）。配置の本体は分割で `layout_scan.rs`（`layout_inner` の駆動・`Scan`・`finish_line`）と `layout_scan_glyph.rs`（`Scan::glyph`＝親文字の単位の折り返し判定はここ）へ移った。描画は `viewbox_draw_render.rs`。
-  - **`line_gap` は今ランタイム共通**: 行送りの調整値は `state.rs` の `TextLayerConfig`（欄は `line_gap` だけ・既定 2.0）にあり、行送りは `TextLayerConfig::line_pitch`、計測側は `draw_metrics.rs` の `line_pitch`、選択肢の強調の帯は `choice.rs` が `metrics.line_pitch` を読む。バルーンのキー `line_height`／`letter_spacing` は**バルーン定義ごと**の値なので、ランタイム共通の `TextLayerConfig` ではなく `ResolvedBalloonText`（`actor.rs`）の側に置く必要がある。そうしないと普通のバルーンとシェル内バルーンの箱（同じ `ResolvedBalloonText::resolve_with_background` を通る・`actor_box.rs` の `register_box`）で別々の値を持てない。行送りの式の 1 点（`line_pitch`）の持ち主が変わる＝`draw_metrics.rs`・`choice.rs` の帯まで追随する。
-  - 箱の定義は `areka-emo-compose/src/boxes.rs` で同じ `balloon::parse` を通る＝キーを足せば `balloon.名前`ブレスにも書ける（参考ゴーストの `1.9`・`0.08em` は箱に書く想定）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{state.rs（`TextItem`・`TextLayerConfig`・`CueCommand::Custom` の腕で `\![text,ruby,…]`）, layout.rs, layout_scan.rs, layout_scan_glyph.rs}`
-  - `crates/areka-emo-text/src/{actor.rs（ResolvedBalloonText）, draw_metrics.rs, choice.rs, viewbox_draw_render.rs, viewbox_diff.rs}`（行送りの持ち主・ルビの描画と描き直しの範囲）
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`（`line_height`・`letter_spacing`）
-  - 新規（ルビの配置）＋`crates/areka-emo-text/src/lib.rs`
-  - `doc/compat-architecture.md` §8
-- 議題（答えで作業が変わるものだけ）: `line_height` を入れたとき、選択肢の強調の帯（`choice.rs` の `highlight_band_extent`）を本文の高さに合わせるか行送り全体に合わせるか（ルビが行の間隔の内側に入るので、帯がルビに重なるかが変わる）。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M〜L（12〜16 タスク）のまま。切らない。
-- 前提の状態: `text-typesetting`（同じ配置の層・禁則の単位）は今も未着手＝未。列の上では `balloon-markers` の後。C3 で文字の層に入ったのは `shell-balloon-frame-align`（`actor_box.rs`・`actor.rs` の注記）だけで、配置・描画・台本の受け取りの側（`layout*.rs`・`state.rs`・`draw_metrics.rs`・`choice.rs`・`viewbox_*.rs`・`areka-parsers/src/balloon/`・`areka-sakura`）は 1 行も動いていない。
-- 崩れた前提／古くなった位置:
-  - 棚卸㉑の位置は全部そのまま当たる（`state.rs` の `pub enum TextItem`・`TextLayerConfig` と `line_pitch`、`draw_metrics.rs` の `line_pitch`、`choice.rs` の `highlight_band_extent`、`actor.rs` の `ResolvedBalloonText`、`actor_box.rs` の `register_box` が `ResolvedBalloonText::resolve_with_background` を呼ぶ所）。
-  - **棚卸㉑の一覧に抜けていた行送りの 1 点**: 配置の側の行送りは `layout_styled.rs` の `line_pitch_of`（`metrics.line_pitch` を呼ぶ）を通り、`layout_scan.rs`・`layout_scan_glyph.rs` がそれを読む（要件 7.8「行送りの式は 1 点だけ」）。`line_height` はこの 1 点と計測側の `line_pitch` を一緒に替える。
-  - 箱の置き場所は `shell-balloon-frame-align` で「シェルの窓がいま表示している絵の番号」から決まるようになった（`sync_boxes` の引数が絵の番号の組へ）。箱の定義の読み（`register_box` が `ResolvedBalloonText` を解く所）は変わらない＝本 spec のキーの載せ場所には響かない。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{state.rs, layout.rs, layout_styled.rs, layout_scan.rs, layout_scan_glyph.rs, draw_metrics.rs, choice.rs, actor.rs, viewbox_draw_render.rs, viewbox_diff.rs, lib.rs}`＋新規（ルビの配置）
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/compat-architecture.md` §8
-- 議題: 棚卸㉑のまま（強調の帯を本文の高さに合わせるか行送り全体に合わせるか）。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - `budoux-reveal-reflow`（10-06 着地）が文字の層に「先読み」を足した（`crates/areka-emo-text/src/lookahead.rs`）。台本の全文を先に求め、届いた内容がその先頭と一致するときだけ全文で配置する。新しい項目（ルビつきの親文字）を `state.rs` の `TextItem` に足すと、先読みも同じ項目を扱う: 空回しは同じ `apply_cue` を通るので内容は自動で入るが、「その区間に何かを足した合図か」の見分け（`lookahead.rs` の中の合図の種類の並び）と、「届いた内容が全文の先頭と一致するか」の比べにルビを入れる。入れ忘れると、黙って修正前の動き（届いた字だけで区切る）へ落ちる。
-  - 全文が先に分かるので、「親文字の単位の中で折り返さない」は全文で先に決められる（`text-typesetting` が 1 字ずつの折り返しでも全文を使う形に広げていれば、それに乗る）。
-  - `mcp-author-tools`（10-08 着地）で、台本の検査が `\!` の受け取り手の表に無い名前を「知らない命令」と答える。`\![text,ruby,…]` は表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行）に 1 行と、一致の検査（`consumer_ledger_agreement_tests.rs`）に見本が要る（`text-typesetting` が `text` の行を先に作っていれば、選び分けの語を 1 つ足すだけ）。
-  - 配置・計測・描画・読み手の側（`layout_styled.rs` の `line_pitch_of`・`draw_metrics.rs`・`choice.rs`・`viewbox_*.rs`・`crates/areka-parsers/src/balloon/`）は C4 で無変更。`state.rs`・`actor.rs` には先読みの欄と「空回し」の印が足されただけで、`TextItem`・`TextLayerConfig`・`ResolvedBalloonText` の位置は棚卸㉒のまま当たる。
-- 触るファイル: 棚卸㉒の一覧に、emo-text の `lookahead.rs` と受け取り手の表の 2 本を足す。ルビの配置は新しいファイル＝**emo-text にファイルを足す**（`lib.rs` の席を使う。純粋の数は今 73）。
-- 規模: 13〜17 タスク（棚卸㉒は 12〜16。先読みの扱いで 1 増えた）。
-- 分割の案: 切らない。
-- 先に要るもの: `text-typesetting`（禁則の単位・全文の使い分け）＝未着手。列の順は `balloon-markers` の後。
-- 優先度の区分: A（roadmap「シェル内バルーン」節の開発者の確定 7「ルビ」）。
-- 要件定義のモデル: Fable（選択肢の強調の帯は開発者に決めてもらう分かれ目・行送りの持ち主が替わる・先読みとの噛み合わせ）。
-- 議題: 棚卸㉑のまま（強調の帯を本文の高さに合わせるか行送り全体に合わせるか）。
-- 見つけた穴・古くなった記述: なし。
-
 ## 申し送り（text-reveal-fade より）
 
 - ルビの字は親文字の序数の不透明度（`RevealSchedule::opacity_of`）を読み、親文字と同じ字の絵に描く（ルビの区間に親文字と同じ見分けの筆を差す）。
@@ -142,3 +79,17 @@
   - 区間の全文が無いときは、字が増えるたびに計画を全部作り直す。
   - ルビがつなぎ目の持ち方か計画の作り方を変えるなら、この重さも合わせて決める。測り方は `completed/text-typesetting/verification/wrap-time.md` に在る。
 - 参照先: `completed/text-typesetting/design.md` の「`tail` の長さと計算の重さ」。
+
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+
+- 前提の変化: `text-typesetting` が着地した。ルビは、その設計の「後の spec が使う口」（`completed/text-typesetting/design.md`）に従う。`TextItem` に種類を足すと、`typeset_plan.rs` の `collect_run` で腕が要る。親文字の間は切れない印を付け、`\C` のつなぎ目（`TextItem::Seam`）が親文字をどう切るかも設計に書く。
+- 前提の変化: `line_height`・`letter_spacing` はバルーンごとの値なので、`line_break`・`hanging_punctuation` と同じ道（`balloon/model.rs` → `ResolvedBalloonText`）に載せる。シェル内の箱も同じ `balloon::parse` を通るので、箱にも書ける。
+- 行送りを使う所: `state.rs` の `TextLayerConfig::line_pitch`・`draw_metrics.rs`・`layout_styled.rs` の `line_pitch_of`・`choice.rs`・`cursor_tag.rs`（`lh`）・`layout_scan.rs`。式は 1 つのまま、全部を一緒に替える。
+- 前提の変化: `balloon-break-position` が着地した。`areka-sakura` の `break_position.rs` は、汎用のコマンドを字数に数えない。親文字の字数を数えるように足さないと、中断した位置がずれる。先読み（`lookahead.rs`）の合図の見分けにも、ルビを入れる。
+- `composite-shell` から取り込む物: ほぼ無い（重なるのは `actor_box.rs`・`state_route.rs` だけで、場所は別）。
+- 触るファイル: `crates/areka-emo-text/src/{state 806, layout 648, layout_styled, layout_scan, layout_scan_glyph, layout_scan_typeset, typeset_plan, actor 952, actor_arrange, draw_metrics, choice 794, cursor_tag, lookahead, viewbox_draw_render 780, viewbox_diff, lib 763}.rs`・新しいファイル（ルビの配置）・`crates/areka-parsers/src/balloon/{model 862, parse}.rs`・`crates/areka-sakura/src/{break_position, compile 911}.rs`・`crates/areka-runtime/src/{consumer_ledger, consumer_ledger_test_support, impact_table, impact_table_tests}.rs`・`doc/`（`compat-architecture.md` §8・`impact-tiers.md`）。kanade・`main.rs`・`Cargo.lock` には触らない。
+- 規模: 15〜18（つなぎ目と禁則の計画の分で増えた）。分割の案: なし。先に要るもの: 無し（`text-typesetting` は着地済み）。
+- 優先度の区分: A（開発者の確定 7「ルビ」）。要件定義のモデル: Opus（`text-typesetting` に手本が在る）。
+- 議題: `line_height` を入れたとき、選択肢の強調の帯（`choice.rs` の `highlight_band_extent`）を本文の高さに合わせるか、行送り全体に合わせるか。帯がルビに重なるかが変わる。
+- 同じウェーブに置かない相手: `click-wait-tag`・`text-combine-upright`・`balloon-inline-image`（emo-text）・`actor-enter`・`timer-raise-directives`（`consumer_ledger.rs`・`impact_table.rs`）。
+- 古くなった記述: 受け取り手の表は `crates/areka-runtime/src/consumer_ledger.rs`（464 行）。`(text, reveal)` の行が手本になる。純粋な層の数は 135。
