@@ -49,6 +49,8 @@ fn each_scenario_is_read_with_its_point() {
         ("info:10,20", TrialScenario::Info),
         ("readme:10,20", TrialScenario::Readme),
         ("settings:10,20", TrialScenario::Settings),
+        ("tooltip:10,20", TrialScenario::Tooltip),
+        ("tooltip-cycle:10,20", TrialScenario::TooltipCycle),
     ] {
         let os = OsString::from(text);
         let (env, events) = capture(|| resolve(None, Some(&os), false));
@@ -93,6 +95,10 @@ fn negative_coordinates_and_surrounding_spaces_are_accepted() {
         trial_of(" cycle:-1920,-5 ").map(|t| t.point),
         Some(ScreenPoint { x: -1920, y: -5 })
     );
+    assert_eq!(
+        trial_of("tooltip:-1707, 130").map(|t| t.point),
+        Some(ScreenPoint { x: -1707, y: 130 })
+    );
 }
 
 #[test]
@@ -107,6 +113,8 @@ fn unreadable_trial_values_warn_once_and_are_ignored() {
         "walk:1,2",
         ":1,2",
         "Cycle:1,2",
+        "tooltip",
+        "tooltip_cycle:1,2",
     ] {
         let os = OsString::from(text);
         let (env, events) = capture(|| resolve(None, Some(&os), false));

@@ -251,7 +251,9 @@ fn pick_waits_for_the_answer_and_closes_after_thirty_seconds() {
 
 #[test]
 fn the_description_has_one_item_with_a_fixed_id_and_label() {
-    let PartDescription::Menu(menu) = description(TrialScenario::Pick) else {
+    let PartDescription::Menu(menu) =
+        description(TrialScenario::Pick, ScreenPoint { x: 0, y: 0 }, 0)
+    else {
         panic!("expected Menu");
     };
     assert_eq!(menu.entries.len(), 1);
@@ -289,7 +291,9 @@ fn walk<'a>(entries: &'a [MenuEntry], out: &mut Vec<&'a MenuEntry>) {
 
 #[test]
 fn the_probe_description_has_every_kind_of_the_vocabulary_with_distinct_ids() {
-    let PartDescription::Menu(menu) = description(TrialScenario::Probe) else {
+    let PartDescription::Menu(menu) =
+        description(TrialScenario::Probe, ScreenPoint { x: 0, y: 0 }, 0)
+    else {
         panic!("expected Menu");
     };
     let mut all = Vec::new();
@@ -581,4 +585,122 @@ fn the_settings_trial_adds_the_info_run_with_the_settings_window() {
         InfoKind::Settings
     );
     assert!(world.get_non_send::<TrialRun>().is_none());
+}
+
+fn tooltip_text(scenario: TrialScenario, round: usize) -> String {
+    match description(scenario, ScreenPoint { x: -100, y: 50 }, round) {
+        PartDescription::Tooltip(tip) => tip.text,
+        PartDescription::Menu(_) => panic!("expected Tooltip"),
+    }
+}
+
+#[test]
+fn tooltip_shows_each_of_the_four_texts_for_seventy_seconds_in_order() {
+    let mut s = script(TrialScenario::Tooltip);
+    let state = FoundationState::Usable;
+    let mut now = Instant::now();
+    let mut texts = Vec::new();
+    let mut step = s.advance(&state, None, now);
+    while !s.finished() {
+        assert_eq!(step.acts, [Act::Open]);
+        texts.push(tooltip_text(TrialScenario::Tooltip, s.rounds));
+        assert!(s.on_opened(now));
+        let early = s.advance(&state, None, now + Duration::from_secs(69));
+        assert_eq!(early.acts, []);
+        now += Duration::from_secs(70);
+        assert_eq!(s.advance(&state, None, now).acts, [Act::Close]);
+        step = s.advance(&state, Some(&Outcome::Dismissed), now);
+    }
+    assert_eq!(texts.len(), 4);
+    assert_eq!(texts[0].lines().count(), 1);
+    assert_eq!(texts[1].lines().count(), 3);
+    assert!(texts[2].len() >= 200 && !texts[2].contains(char::is_whitespace));
+    assert!(texts[3].lines().count() >= 200);
+}
+
+#[test]
+fn tooltip_cycle_rests_five_seconds_then_shows_the_short_text_twenty_times_with_a_rest_between() {
+    let mut s = script(TrialScenario::TooltipCycle);
+    let state = FoundationState::Usable;
+    let mut now = Instant::now();
+    let starting = s.advance(&FoundationState::Starting, None, now);
+    assert_eq!(starting, Step::default());
+    now += Duration::from_secs(1);
+    let lead = now + Duration::from_secs(5);
+    let rest = s.advance(&state, None, now);
+    assert_eq!((rest.acts, rest.wake_at), (vec![], Some(lead)));
+    let early = s.advance(&state, None, lead - Duration::from_millis(1));
+    assert_eq!((early.acts, early.wake_at), (vec![], Some(lead)));
+    now = lead;
+    let mut step = s.advance(&state, None, now);
+    let mut opens = 0;
+    loop {
+        assert_eq!(step.acts, [Act::Open]);
+        assert_eq!(
+            tooltip_text(TrialScenario::TooltipCycle, s.rounds),
+            tooltip_text(TrialScenario::Tooltip, 0)
+        );
+        opens += 1;
+        s.on_opened(now);
+        now += Duration::from_secs(2);
+        assert_eq!(s.advance(&state, None, now).acts, [Act::Close]);
+        let rest = s.advance(&state, Some(&Outcome::Dismissed), now);
+        assert_eq!(rest.acts, []);
+        if s.finished() {
+            break;
+        }
+        let next = now + Duration::from_secs(2);
+        assert_eq!(rest.wake_at, Some(next));
+        let early = s.advance(&state, None, next - Duration::from_millis(1));
+        assert_eq!((early.acts, early.wake_at), (vec![], Some(next)));
+        now = next;
+        step = s.advance(&state, None, now);
+    }
+    assert_eq!(opens, 20);
+}
+
+#[test]
+fn tooltip_cycle_opens_at_once_when_the_foundation_is_unavailable() {
+    let mut s = script(TrialScenario::TooltipCycle);
+    let state = FoundationState::Unavailable(UnavailableReason::RuntimeMissing);
+    assert_eq!(s.advance(&state, None, Instant::now()).acts, [Act::Open]);
+}
+
+#[test]
+fn a_request_is_recorded_once_at_info_with_its_round() {
+    let ((), events) = capture(|| record_requested(3));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].level, Level::INFO);
+    assert_eq!(
+        events[0].field_str("event"),
+        Some("reactor_trial_requested")
+    );
+    assert_eq!(events[0].field("round"), Some("3"));
+}
+
+#[test]
+fn an_opening_is_told_once_per_round() {
+    let mut s = script(TrialScenario::Tooltip);
+    let now = Instant::now();
+    assert!(!s.on_opened(now));
+    s.advance(&FoundationState::Usable, None, now);
+    assert!(s.on_opened(now));
+    assert!(!s.on_opened(now));
+}
+
+#[test]
+fn the_tooltip_avoids_a_square_around_the_point() {
+    let at = ScreenPoint { x: -100, y: 50 };
+    let PartDescription::Tooltip(tip) = description(TrialScenario::Tooltip, at, 0) else {
+        panic!("expected Tooltip");
+    };
+    assert_eq!(
+        tip.avoid,
+        ScreenRect {
+            left: -116,
+            top: 34,
+            right: -84,
+            bottom: 66
+        }
+    );
 }

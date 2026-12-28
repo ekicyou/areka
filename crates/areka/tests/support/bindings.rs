@@ -9,6 +9,7 @@ windows_core::link!("user32.dll" "system" fn FindWindowW(lpclassname : windows_c
 windows_core::link!("kernel32.dll" "system" fn FreeLibrary(hlibmodule : HMODULE) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetAncestor(hwnd : HWND, gaflags : UINT) -> HWND);
 windows_core::link!("user32.dll" "system" fn GetClassNameW(hwnd : HWND, lpclassname : windows_core::PWSTR, nmaxcount : i32) -> i32);
+windows_core::link!("user32.dll" "system" fn GetCursorInfo(pci : PCURSORINFO) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetCursorPos(lppoint : LPPOINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetDpiForWindow(hwnd : HWND) -> UINT);
 windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
@@ -60,6 +61,19 @@ pub const COINIT_MULTITHREADED: COINIT = 0;
 pub type CONTROLTYPEID = i32;
 pub const CUIAutomation: windows_core::GUID =
     windows_core::GUID::from_u128(0xff48dba4_60ef_4201_aa87_54103eef594e);
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CURSORINFO {
+    pub cbSize: DWORD,
+    pub flags: DWORD,
+    pub hCursor: HCURSOR,
+    pub ptScreenPos: POINT,
+}
+impl Default for CURSORINFO {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
 pub type DPI_AWARENESS_CONTEXT = *mut DPI_AWARENESS_CONTEXT__;
 pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: DPI_AWARENESS_CONTEXT = -4 as _;
 #[repr(C)]
@@ -488,6 +502,7 @@ pub struct KEYBDINPUT {
     pub dwExtraInfo: ULONG_PTR,
 }
 pub const KEYEVENTF_KEYUP: i32 = 2;
+pub const KEYEVENTF_UNICODE: i32 = 4;
 pub const LOAD_LIBRARY_AS_DATAFILE: i32 = 2;
 pub type LONG = i32;
 #[cfg_attr(target_arch = "x86", allow(dead_code))]
@@ -518,6 +533,8 @@ pub const MONITOR_DEFAULTTONULL: i32 = 0;
 pub const MOUSEEVENTF_ABSOLUTE: i32 = 32768;
 pub const MOUSEEVENTF_LEFTDOWN: i32 = 2;
 pub const MOUSEEVENTF_LEFTUP: i32 = 4;
+pub const MOUSEEVENTF_MIDDLEDOWN: i32 = 32;
+pub const MOUSEEVENTF_MIDDLEUP: i32 = 64;
 pub const MOUSEEVENTF_MOVE: i32 = 1;
 pub const MOUSEEVENTF_RIGHTDOWN: i32 = 8;
 pub const MOUSEEVENTF_RIGHTUP: i32 = 16;
@@ -585,6 +602,7 @@ impl Default for NOTIFYICONIDENTIFIER {
         unsafe { core::mem::zeroed() }
     }
 }
+pub type PCURSORINFO = *mut CURSORINFO;
 pub type PDWORD_PTR = *mut ULONG_PTR;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -627,6 +645,7 @@ pub const VK_LWIN: i32 = 91;
 pub const VK_RETURN: i32 = 13;
 pub const VK_RIGHT: i32 = 39;
 pub const VK_SHIFT: i32 = 16;
+pub const WM_CHAR: i32 = 258;
 pub const WM_CLOSE: i32 = 16;
 pub const WM_NULL: i32 = 0;
 #[repr(C)]

@@ -121,6 +121,7 @@ $env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- 
 - 筋書き `info`（`present_info_` で始まる 2 本）は、バージョン情報の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、areka の終了では窓も一緒に閉じることを確かめる
 - 筋書き `readme`（`present_readme_` で始まる 2 本）は、説明書の窓の閉鎖要求では説明書の窓だけが消えること、約 1 MB の説明書を開いても演者の描画が続くことを確かめる
 - 筋書き `settings`（`present_settings_` で始まる 2 本）は、設定の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、窓を開いたまま areka を終えても終了コード 0 でプロセスが残らないことを確かめる
+- ツールチップの測り（`gui_tooltip_` で始まる 4 本・`#[ignore]`）は、筋書き `tooltip`・`tooltip-cycle` で、カーソルとの往復・前面の窓・1 回目の押下・大きさと場所を測り、答えを `target\reactor-tooltip\` に残す。`-- --ignored gui_tooltip_ --test-threads=1 --nocapture` を付けて回す。所要は `crates/areka/tests/reactor_real_run/tooltip.rs` の頭に書いてある
 - 1 本だけ回すときは名前を足す（例: `present_pick`）
 
 ### 上限いっぱいの説明書の実機の確かめ

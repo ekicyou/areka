@@ -18,6 +18,10 @@ pub(crate) enum TrialScenario {
     Info,
     Readme,
     Settings,
+    /// 4 つの文のツールチップを順に置く。
+    Tooltip,
+    /// 短い文のツールチップを出し入れする。
+    TooltipCycle,
 }
 
 /// `AREKA_REACTOR_TRIAL` の読み解いた値。
@@ -123,6 +127,8 @@ fn parse_trial(value: &str) -> Option<TrialSpec> {
         "info" => TrialScenario::Info,
         "readme" => TrialScenario::Readme,
         "settings" => TrialScenario::Settings,
+        "tooltip" => TrialScenario::Tooltip,
+        "tooltip-cycle" => TrialScenario::TooltipCycle,
         _ => return None,
     };
     let (x, y) = point.split_once(',')?;
