@@ -43,7 +43,7 @@ areka は、デスクトップにキャラクターを表示する Windows 用�
 
 キャラクターは吹き出しで話し、マウスで触ると反応します。話す内容と反応のしかたは、キャラクターによって違います。areka では、デスクトップに住むキャラクターを「ゴースト」と呼びます。絵や台詞は、それぞれのゴーストの作者が作った物で、areka はそれを動かします。
 
-2 つのゴースト「えも？？」と「窓際のぱすたさん」が最初から入っているので、入れてすぐに使えます。初めての起動では「えも？？」が出ます。
+作例として、2 つのゴースト「えも？？」と「窓際のぱすたさん」が最初から入っているので、入れてすぐに使えます。初めての起動では「えも？？」が出ます。
 
 【主な機能】
 ・「伺か」用に配られているゴーストを、後から入れて使えます。キャラクターの見た目（シェル）と吹き出し（バルーン）も足せます。
@@ -70,7 +70,7 @@ areka is a Windows app that displays characters on your desktop.
 
 The characters talk in speech bubbles and react when you touch them with the mouse. What they say and how they react depends on the character. In areka, a character that lives on your desktop is called a "ghost". The artwork and lines are made by each ghost's own author, and areka runs them.
 
-Two ghosts, "えも？？" (Emo??) and "窓際のぱすたさん" (Pasta in Windows), are included, so you can start right after installation. "えも？？" appears the first time you start areka.
+Two sample ghosts, "えも？？" (Emo??) and "窓際のぱすたさん" (Pasta in Windows), are included, so you can start right after installation. "えも？？" appears the first time you start areka.
 
 IMPORTANT: The user interface and the lines spoken by the included ghosts are in Japanese only.
 

@@ -14,7 +14,7 @@ Microsoft Store の申請で、認定（提出したアプリを Microsoft が�
 | 欄 | 上限 | 英語の文 |
 |---|---|---|
 | Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,219 字 |
-| Notes for certification | MSIX 用の同じページに上限の記載がない。MSI/EXE 用の同じ名前の欄は 2,000 字なので（[Product declarations for MSI/EXE app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/product-declarations)）、2,000 字に収める | 1,998 字 |
+| Notes for certification | MSIX 用の同じページに上限の記載がない。MSI/EXE 用の同じ名前の欄は 2,000 字なので（[Product declarations for MSI/EXE app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/product-declarations)）、2,000 字に収める | 1,995 字 |
 
 写した後に、画面で文の終わりまで入っていることを確かめます。
 
@@ -55,14 +55,14 @@ areka は、利用者のふつうの権限で動きます。管理者の権限�
 English:
 
 ```text
-areka is a display engine specialized in running desktop characters ("ghosts"). The artwork, lines, and reactions belong to each ghost (two are included), made by its own author, not to areka itself. All text is in Japanese. No account, paid service, or additional file is needed. Windows installs the packages areka needs.
+areka is a display engine specialized in running desktop characters ("ghosts"). The artwork, lines, and reactions belong to each ghost (two included as samples), made by its own author, not to areka itself. All text is in Japanese. No account, paid service, or extra file is needed. Windows installs the packages areka needs.
 
 STEPS
 1. Open "areka" from Start. Two characters appear on the desktop and talk in speech bubbles. There is no main window. Wait until they stop talking.
 2. Double-click a character. In the choices it shows, click "閉じる" (Close, the last). The character answers. The choices disappear after about 30 seconds; if so, double-click again.
 3. Right-click a character. In the menu, open "情報" (Information, third from the bottom) and choose "バージョン情報" (Version information). A window shows the version. Close it.
 4. Right-click a character and choose "通知を受け取る" (Receive notifications). If Windows asks permission, allow it. Let another app show a notification. A ghost that supports notifications talks about it.
-5. Right-click a character and choose "すべて終了" (Exit all, the last item). The characters say goodbye and areka closes.
+5. Right-click a character and choose "すべて終了" (Exit all, the last). The characters say goodbye and areka closes.
 
 NOTIFICATIONS
 areka uses userNotificationListener so that ghosts can react to notifications. It reads none until the user chooses the item in step 4. It passes the app name, title, and body to all running ghosts, and does not save or send them itself. A ghost's program could do so, and text a ghost reuses may remain in areka's log or reach an AI app the user connected. Details: https://ekicyou.github.io/areka/privacy.html
@@ -77,7 +77,7 @@ Users can add ghosts made by others. These are extensions users choose and may c
 日本語:
 
 ```text
-areka は、デスクトップのキャラクター（「ゴースト」）を動かすことに特化した表示エンジンです。キャラクターの絵・台詞・反応は、areka 本体ではなく、それぞれの作者が作ったゴースト（2 つを同梱）の側にあります。文はすべて日本語です。アカウントも、有料のサービスも、追加のファイルも要りません。areka が依存するパッケージは、Windows が入れます。
+areka は、デスクトップのキャラクター（「ゴースト」）を動かすことに特化した表示エンジンです。キャラクターの絵・台詞・反応は、areka 本体ではなく、それぞれの作者が作ったゴースト（作例として 2 つを同梱）の側にあります。文はすべて日本語です。アカウントも、有料のサービスも、追加のファイルも要りません。areka が依存するパッケージは、Windows が入れます。
 
 手順
 1. スタートメニューから「areka」を開きます。デスクトップに 2 人のキャラクターが出て、吹き出しで話します。メインの窓はありません。話し終わるまで待ちます。
