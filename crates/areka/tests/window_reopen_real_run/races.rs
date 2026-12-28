@@ -13,11 +13,13 @@ use crate::{FOLDER, OPEN_FOR, PACE, gate, post_close, press_close};
 
 /// 頼みが土台に届く数ミリ秒前に出る記録。
 const LOADED: &str = "event=\"readme_window_loaded\"";
-const TEXT_WINDOW: &str = "event=\"reactor_text_window_";
-const RELEASED: &str = "event=\"reactor_text_window_released\"";
+pub const TEXT_WINDOW: &str = "event=\"reactor_text_window_";
+pub const RELEASED: &str = "event=\"reactor_text_window_released\"";
 const LOADED_POLL: Duration = Duration::from_millis(1);
 /// 最初の回で、`LOADED` を見てから `WM_CLOSE` を送るまでの間。
 const FIRST_DELAY_MS: u64 = 5;
+/// 開いている窓が頼みを受けたと認める、`WM_CLOSE` を送ってからの上限。送った窓は、すぐ後に閉じ始めているはずなので。
+const RAISED_LIMIT_US: i64 = 5_000;
 const DAY_US: i64 = 86_400_000_000;
 
 /// 2 度目の頼みが届いたときの、窓の様子。
@@ -40,10 +42,7 @@ struct Race {
 ///
 /// `sent_us` は、`WM_CLOSE` を送った時刻（1 日の始まりからのマイクロ秒・UTC）。
 fn judge_race(lines: &[String], sent_us: i64) -> Result<Race, String> {
-    let names: Vec<&str> = lines
-        .iter()
-        .filter_map(|line| line.split_once(TEXT_WINDOW)?.1.split('"').next())
-        .collect();
+    let names = event_names(lines);
     let (asked, asked_at) = match names[..] {
         ["requested", "opened", "raised", "closed", "released"] => (Asked::Before, 2),
         [
@@ -88,21 +87,34 @@ fn judge_race(lines: &[String], sent_us: i64) -> Result<Race, String> {
     {
         return Err(format!("body_bytes of the opened windows: {bytes:?}"));
     }
-    let from_sent = |at: usize| {
-        let us = clock_us(&lines[at]).ok_or("a record has no time")?;
-        // 日をまたいでも、近い方の差にする。
-        Ok::<_, String>((us - sent_us + DAY_US / 2).rem_euclid(DAY_US) - DAY_US / 2)
-    };
     let closed_at = names.iter().position(|name| *name == "closed").unwrap_or(0);
     let race = Race {
         asked,
-        asked_us: from_sent(asked_at)?,
-        closed_us: from_sent(closed_at)?,
+        asked_us: us_after(&lines[asked_at], sent_us)?,
+        closed_us: us_after(&lines[closed_at], sent_us)?,
     };
     if asked == Asked::During && race.asked_us < 0 {
         return Err("the open window did not take the request".into());
     }
+    if asked == Asked::Before && race.asked_us > RAISED_LIMIT_US {
+        return Err("the closing window was raised".into());
+    }
     Ok(race)
+}
+
+/// 文章の窓の記録の名（`opened` など）を、出た順に並べる。
+pub fn event_names(lines: &[String]) -> Vec<&str> {
+    lines
+        .iter()
+        .filter_map(|line| line.split_once(TEXT_WINDOW)?.1.split('"').next())
+        .collect()
+}
+
+/// 記録の行が、`sent_us`（1 日の始まりからのマイクロ秒・UTC）の何マイクロ秒後に出たか。
+pub fn us_after(line: &str, sent_us: i64) -> Result<i64, String> {
+    let us = clock_us(line).ok_or("a record has no time")?;
+    // 日をまたいでも、近い方の差にする。
+    Ok((us - sent_us + DAY_US / 2).rem_euclid(DAY_US) - DAY_US / 2)
 }
 
 /// 記録の行の頭の時刻（`2026-12-28T09:09:34.761977Z`）を、1 日の始まりからのマイクロ秒にする。
@@ -251,17 +263,17 @@ fn race_once(
     judge_race(&lines(run), sent_us)
 }
 
-fn now_us() -> i64 {
+pub fn now_us() -> i64 {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("1970 年より後の時計");
     (now.as_micros() % DAY_US as u128) as i64
 }
 
-const SENT_US: i64 = 36_000_000_000;
+pub const SENT_US: i64 = 36_000_000_000;
 
 /// 作った記録。各行は `名前@WM_CLOSE からのミリ秒`。
-fn log(events: &str) -> Vec<String> {
+pub fn log(events: &str) -> Vec<String> {
     let line = |event: &str| {
         let (name, ms) = event.split_once('@').unwrap();
         let us = SENT_US + ms.parse::<i64>().unwrap() * 1000;
@@ -344,6 +356,16 @@ fn an_empty_or_different_content_fails_the_round() {
 fn a_window_taken_as_closing_before_it_was_asked_to_close_fails_the_round() {
     let events = DURING.replace("requested@3", "requested@-3");
     assert!(judge_race(&log(&events), SENT_US).is_err());
+}
+
+#[test]
+fn a_window_raised_well_after_it_was_asked_to_close_fails_the_round() {
+    let judged = |ms| {
+        let events = BEFORE.replace("raised@-1", &format!("raised@{ms}"));
+        judge_race(&log(&events), SENT_US)
+    };
+    assert_eq!(judged(5), race(Asked::Before, 5000, 9000));
+    assert!(judged(6).is_err());
 }
 
 #[test]

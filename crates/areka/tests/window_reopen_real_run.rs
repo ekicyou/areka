@@ -43,6 +43,8 @@ mod growth;
 mod menu;
 #[path = "window_reopen_real_run/races.rs"]
 mod races;
+#[path = "window_reopen_real_run/ways.rs"]
+mod ways;
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -59,6 +61,7 @@ use growth::{
     Sample, Slopes, Verdict, build_stamp, first_fitted_round, fit, judge, read_idle, write_idle,
 };
 use races::race_run;
+use ways::ways_run;
 
 const ROUNDS_ENV: &str = "AREKA_WINDOW_REOPEN";
 const FOLDER: &str = "window-reopen";
@@ -319,7 +322,7 @@ fn press_close(
     sleep(OPEN_FOR);
     let window = shown().ok_or("the window closed by itself")?;
     if round == 1 {
-        picture(rec, window.rect);
+        picture(rec, "open", window.rect);
     }
     post_close(&window)
 }
@@ -346,7 +349,7 @@ fn reopen_menu(child: &mut Child, rec: &mut Records, round: usize) -> Result<(),
             .filter(|w| w.visible && w.class != HOST_CLASS)
             .max_by_key(area)
             .ok_or("the menu has no visible window")?;
-        picture(rec, menu.rect);
+        picture(rec, "open", menu.rect);
     }
     // 前面を失ったメニューは、頼まなくても閉じる。
     child.expect_silence()?;
@@ -354,8 +357,8 @@ fn reopen_menu(child: &mut Child, rec: &mut Records, round: usize) -> Result<(),
     child.expect_line("closed")
 }
 
-fn picture(rec: &mut Records, rect: [i32; 4]) {
-    let line = match rec.shot("open", rect) {
+fn picture(rec: &mut Records, label: &str, rect: [i32; 4]) {
+    let line = match rec.shot(label, rect) {
         Ok(path) => format!("picture: {}", path.display()),
         Err(reason) => format!("picture: failed ({reason})"),
     };
@@ -522,6 +525,12 @@ fn areka_menu_thumbnail() {
 #[test]
 fn close_races() {
     race_run("close_races");
+}
+
+/// 増えは測らない。回数は 1 でよい。「×」・Alt+F4・Esc・タスクバーの「閉じる」のどれで閉じても、記述を手放すかを見る。
+#[test]
+fn close_ways() {
+    ways_run("close_ways");
 }
 
 #[test]

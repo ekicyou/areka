@@ -90,7 +90,7 @@ impl ThumbnailMenu {
             let mut windows = child.menus();
             windows.extend(child.others());
             if let Some(rect) = around(&windows) {
-                picture(rec, rect);
+                picture(rec, "open", rect);
             }
         }
         close(child, closed)?;
