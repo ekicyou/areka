@@ -304,3 +304,81 @@ Q1〜Q12 は、すべて推奨案で確定した。決めたことは `requireme
 - `msstore` の動きは、ソースと説明を読んだだけで、動かしていない。
 - ポリシー 10.2.2 に areka がどう当たるかは、認定の担当者の判断による。
 - 公開のリポジトリの成果物を、サインインした第三者のアカウントで取れるかは試していない。
+
+## 11. 設計の段で調べたこと（2026-12-28）
+
+### まとめ
+
+- **対象**: `msix-store-release`。今の CI とスクリプトに足す形の、外部のサービスを含む拡張。
+- **調べ方**: 9 章の案ウを前提に、`msstore` v0.4.5 のソース、GitHub の公式の説明、winget の道具のソース、今の走りの記録を読んだ。どれも読むだけで、道具・ワークフロー・テストは動かしていない。
+- 使ったスキル: `kiro-spec-design`・`japanese-writing`。
+- 効いた事実は次の 3 つ。
+  1. `msstore publish` は、公開済みの申請が在ると、進行中の申請を聞かずに消して作り直す。提出の前に状態を読む段が要る。
+  2. `release.yml` の「後始末」は、公開済みの Release も消す。公開の後に段を足せない。
+  3. `workflow_run` と手での起動は、`main` に在るワークフローでしか起きない。着地の前に本物は試せない。
+
+### 調べの記録
+
+**`msstore` v0.4.5**（`microsoft/msstore-cli` のタグ `v0.4.5` のソース）
+
+- `apps get` と `submission get` は、JSON を標準出力へ、人が読む文を標準エラーへ出す（`Helpers/StandardOutput.cs`・`OutputStreamResolver.cs`）。`submission get` は、進行中の申請が在ればそれを、無ければ公開済みの申請を返す。
+- JSON には `FileUploadUrl`（期限つきで書き込める URL）が入る。記録へ出さない。
+- `publish` は、送った後の状態が `CommitStarted` の間だけ待つ。認定は待たない。失敗は 0 でない終了コードになる。
+- 一度も公開していないアプリへの `.msixupload` の提出は、`NotImplementedException` で止まりうる。初回は手で行う、という要件と合う。
+- `--replacePackages` が無いと、同じ拡張子の古い物を 1 つだけ外す。付けると、前の物を全部外してから新しい物を足す。
+- 送る時間の上限は既定で 100 秒。`--uploadTimeout` で延ばせる。
+- `MSStoreCLI-win-x64.zip` の SHA256 は `a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060`。
+
+**ストアの申請の API**（Microsoft Learn「Manage app submissions」）
+
+- 新しい申請は、前に公開した申請の写しとして作られる。
+- 状態は `None`・`Canceled`・`PendingCommit`・`CommitStarted`・`CommitFailed`・`PendingPublication`・`Publishing`・`Published`・`PublishFailed`・`PreProcessing`・`PreProcessingFailed`・`Certification`・`CertificationFailed`・`Release`・`ReleaseFailed` のどれか。
+- API で作った申請を Partner Center で書き換えると、その申請は API から続けられなくなる。
+
+**GitHub**
+
+- `workflow_run` の走りは既定の枝の中身で動き、秘密の値を読める。元の走りの結論によらず起きるので、自分で絞る。
+- `release.yml` のタグの走りは、`head_branch` がタグの名前、`event` が `push` になる（0.3.0・0.4.0・0.4.1 で確かめた）。
+- `commits/refs/tags/v0.4.1` は、注釈付きのタグが指すコミットを返す。`commits/tags/v0.4.1` は 422 になる。
+- `actions/upload-artifact` の v7.0.2 は `cf430e030ddbb5b0abf93d22962f4752f3646cd9`。
+
+**winget**
+
+- `wingetcreate` は、`microsoft/winget-pkgs` の `master` の先頭からフォークの枝を作る。フォークが大きく遅れていると作れないことがある、という注がソースに在る。`komac` の説明は、`public_repo` だけの classic のトークンを求める。
+- フォーク `ekicyou/winget-pkgs` の `master` は 51,918 コミット遅れている。
+- ランナーの一覧の文書（`Windows2025-VS2026-Readme.md`）に `winget` の行は無い。`actions/runner-images` の課題 13688 は、ランナーの上で `winget` を使っている。`winget validate` が動くかは、PR の確かめで見る。
+
+**`msix-notification-listener` の要件**（別のセッションの枝。着地していない）
+
+- イベントは `OnOSNotification`、Reference は送り元の名前・題・本文。同意はメニューの項目から求める。MSIX 版は知らせの受け取り、zip 版は 5 秒ごとの読み取りで拾う。
+- ゴーストの返事の台本は、全文を記録に書かない。ただし、中身を別のイベントの台詞に使うと記録に残る。ポリシーの文は、着地した動きに合わせて直す。
+- 設計の承認の後と実機の確かめの後に、この spec へ動きと手順が渡される（その要件 9）。
+
+### 決めの記録（8 章の答え）
+
+| 8 章 | 答え | 選ばなかった形 |
+|---|---|---|
+| 1 | `store-winget.yml` の 1 ファイルに、独立した job を 2 つ | 2 ファイル。版と走りを決める段が 2 か所になる |
+| 2 | 走りの題 `store-winget v{版}` で見分ける | `headBranch`。`workflow_run` の走りでは `main` になる |
+| 3 | 進行中の申請が、その版の提出済みの物なら成功、ほかは触らずに失敗 | 自動で消して作り直す |
+| 4 | `msstore` は Release から直に取り、版と SHA256 を固定。`--replacePackages` を付ける | 公式の Action。取り寄せた物のハッシュを固定できない |
+| 5 | リポジトリの Secrets 8 つと変数 2 つ。製品 ID は Secret | GitHub の環境 |
+| 6 | 段の中で変数へ写し、環境変数から消してから引数で渡す | `AREKA_MSIX_*` のまま渡す |
+| 7 | `tools/winget-pr.ps1`。`-DryRun` と `-SelfTest` | ワークフローの本文に書く。手元で試せない |
+| 8 | 枝の元は `microsoft/winget-pkgs` の `master` の先頭。`workflow` の権限は付けない | フォークの `master`。元が古すぎる |
+| 9 | x64 と arm64 の 2 つに分ける。外すのは 5 つのパス | 1 つの job。約 18 分かかる |
+| 10 | `doc/store/` に 3 つの文書と画像 | `doc/` の直下に並べる |
+| 11 | `doc/release-flow.md` を新しく作る | `doc/msix-packaging.md` に足す。作り方と混ざる |
+| 12 | 1 ページに日英。最初に仮の文で `build.mjs` を回す | 日英で 2 ページ。要件の決めと違う |
+
+### まとめ直しの結果
+
+- **共通にした物**: 版と走りを決める段は、タグの後の起動と手での起動で同じ確かめを使う。やり直しの専用の口は作らず、GitHub の「Re-run」と手での起動で足りるようにした。
+- **在る物を使った所**: ビルドは `package.ps1`、ランタイムの版は `Get-RequiredRuntime`、子の出力は `Invoke-Utf8Child`、マニフェストは `dist/winget/` の雛形、提出は `msstore`、受け渡しは `gh run download`。
+- **作らなかった物**: 提出だけ・winget だけを選ぶ入力、共通の composite action、自動のやり直し、失敗の通知。
+
+### 残る危険
+
+- `msstore` の実物の JSON と、提出した後の `ApplicationPackages` の `FileName`・`Version` の形は見ていない。形が違えば、状態の表の最後の行で失敗して止まる。誤って提出する向きには倒れない。
+- 状態を読んでから提出するまでの間に、開発者が Partner Center で申請を作ると、その申請は消される。提出の間は Partner Center を触らない、と `doc/release-flow.md` に書く。
+- 英語の節で `build.mjs` の検索の検査に落ちるかもしれない。文を書く前に試す。
