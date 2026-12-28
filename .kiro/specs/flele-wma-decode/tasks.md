@@ -33,7 +33,7 @@
   - _Dispatch: standard — COM の口の約束を、手書きの表の上で守る_
   - _Requirements: 1.4, 3.8, 3.9_
 
-- [ ] 2.2 (P) WMA の検体 3 つを作り、作り直す手順を書く
+- [x] 2.2 (P) WMA の検体 3 つを作り、作り直す手順を書く
   - 頭の注意書きに在る `ffmpeg` で、次の命令から作る。音声の元は、3 秒・22,050 Hz の基準の音（`tone.wma`）と、1 秒・22,050 Hz の基準の音（ほかの 2 つ）である
     - `tone.wma`: `-f lavfi -i "$tone" -c:a wmav2 -b:a 32k -bitexact`
     - `two-audio.wma`: `-f lavfi -i "$tone" -t 0.1 -map 0 -map 0 -c:a wmav2 -b:a 32k -packet_size 1024 -bitexact`
