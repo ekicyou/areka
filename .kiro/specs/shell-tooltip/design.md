@@ -56,7 +56,7 @@
 - `areka-input` は `areka-reactor` を引かない（`crates/areka-reactor/src/lib_tests.rs` の `areka_reactor_outside_areka_is_red`）。
 - `areka-reactor` は当たり判定・スコープ・SHIORI・バルーンを知らない。
 - WinUI の束縛は `crates/tool-bindings/src/areka-reactor.txt` に名前を足し、`cargo run -p tool-bindings areka-reactor` で作り直す。束縛の型は crate の外へ出さない。
-- `crates/areka-kanade/src/schedule/events.rs`（1,000 行）には何も足さない。
+- `crates/areka-kanade/src/schedule/events.rs` には何も足さない。
 
 ### Revalidation Triggers
 
@@ -128,7 +128,7 @@ graph TB
 
 ## File Structure Plan
 
-行数は 2026-12-23 の `main` から分かれたこのブランチの実測。上限は 1,000 行。
+行数は 2026-12-28 の `composite-shell` のブランチの実測（本書の実装は、その着地の後に始める）。上限は 1,000 行。
 
 ### 部品とファイルの対応
 
@@ -136,7 +136,7 @@ graph TB
 | --- | --- |
 | TooltipBrace | `areka-parsers/src/shell/tooltip.rs`・`lexer.rs` |
 | ShellTooltipTable | `areka-runtime/src/shell_tooltip_table.rs` |
-| ShellLoadPath | `areka-emo-present/src/shell_target.rs`・`areka-runtime/src/{assets,lib,skin_switch}.rs`・`areka-runtime/src/frame/{switch,wiring}.rs` |
+| ShellLoadPath | `areka-emo-present/src/{shell_target,shell_weave_read}.rs`・`areka-runtime/src/{assets,lib,skin_switch}.rs`・`areka-runtime/src/frame/{switch,wiring}.rs` |
 | SetHandler | `areka-sylphya/src/{set_handler,guardian,reader,key,kvs}.rs` |
 | ShellTooltipProps | `areka-session/src/ghost_session_shell_tooltips.rs` |
 | ReferencedQuery | `areka-kanade/src/{actor_resources,msg}.rs`・`areka-kanade/src/schedule/resources.rs` |
@@ -151,7 +151,6 @@ graph TB
 | --- | --- |
 | `crates/areka-parsers/src/shell/tooltip.rs` | `TooltipBrace` と、閉じたブレス 1 つの転記 `tooltip_brace` |
 | `crates/areka-parsers/src/shell/tooltip_tests.rs` | 転記と、ほかの読み取りが変わらないことのテスト |
-| `crates/areka-emo-present/src/shell_target_images.rs` | `shell_target.rs` から移す `SurfaceImageSelection`・`select_surface_images`・`base_image_surface`（動きを変えない先行の分け） |
 | `crates/areka-runtime/src/shell_tooltip_table.rs` | `ShellTooltipTable`・`TooltipEntry`・`TooltipSetError`・`build_shell_tooltips`（読み取りと警告） |
 | `crates/areka-runtime/src/shell_tooltip_table_tests.rs` | 上のテスト |
 | `crates/areka-sylphya/src/set_handler.rs` | `SetHandler`・`SetRequest`・登録の表 |
@@ -174,36 +173,37 @@ graph TB
 | ファイル | 行数 | 変えること |
 | --- | --- | --- |
 | `crates/areka-parsers/src/shell/lexer.rs` | 210 | `Token::Brace` に `raw` を足す・`is_brace_name` に `.tooltips` を足す |
-| `crates/areka-parsers/src/shell/{parse,decode,mod}.rs` | 88・885・131 | `ShellText.tooltip_braces`・腕の `..`・`TooltipBrace` の公開 |
+| `crates/areka-parsers/src/shell/{parse,decode,mod}.rs` | 92・954・144 | `ShellText.tooltip_braces`・腕の `..`・`TooltipBrace` の公開 |
 | `crates/areka-parsers/src/shell/{lexer_tests,legacy_tests}.rs` | 266・248 | `Token::Brace` の組み立て |
-| `crates/areka-emo-present/src/shell_target.rs` | 992 | 先に約 80 行を子へ移し、`tooltip_braces` の欄・`Debug`・読み口・受け渡しを足す（着地で約 925 行） |
+| `crates/areka-emo-present/src/shell_target.rs` | 949 | `tooltip_braces` の欄・`Debug`・読み口・受け渡しを足す（約 10 行。分けは要らない） |
+| `crates/areka-emo-present/src/shell_weave_read.rs` | — | 借りる相手の `ShellText` を開く所に `tooltip_braces: _` を足す（引き継がない） |
 | `crates/areka-runtime/src/shell_cursor_table.rs` | 354 | `heading_scope` に語尾の引数を足し、`pub(crate)` にする（動きは同じ） |
-| `crates/areka-runtime/src/assets.rs` | 702 | `ShellAssets`・`BootAssets` に `tooltips` |
-| `crates/areka-runtime/src/lib.rs` | 787 | モジュールの宣言・`BootAssets` の組み直し 2 行 |
+| `crates/areka-runtime/src/assets.rs` | 823 | `ShellAssets`・`BootAssets` に `tooltips` |
+| `crates/areka-runtime/src/lib.rs` | 812 | モジュールの宣言・`BootAssets` の組み直し 2 行 |
 | `crates/areka-runtime/src/skin_switch.rs` | 171 | `SwapFinish::Shell` に `tooltips` |
-| `crates/areka-runtime/src/frame/switch.rs` | 937 | 受け渡しと `finish_shell` の入れ替え（約 6 行。分けは要らない） |
-| `crates/areka-runtime/src/frame/attach.rs` | 577 | `BootAssets` を開く所の 1 行 |
-| `crates/areka-runtime/src/frame/wiring.rs` | 451 | `shell_tooltips` の欄と読み口・`PropertyTables` の欄 |
-| `crates/areka-runtime/src/session_hooks.rs` | 82 | `seat_leaving` と `NO_BODY` の答え |
+| `crates/areka-runtime/src/frame/switch.rs` | 941 | 受け渡しと `finish_shell` の入れ替え（約 6 行。分けは要らない） |
+| `crates/areka-runtime/src/frame/attach.rs` | 599 | `BootAssets` を開く所の 1 行 |
+| `crates/areka-runtime/src/frame/wiring.rs` | 463 | `shell_tooltips` の欄と読み口・`PropertyTables` の欄 |
+| `crates/areka-runtime/src/session_hooks.rs` | 85 | `seat_leaving` と `NO_BODY` の答え |
 | `crates/areka-sylphya/src/{lib,key,kvs,reader,guardian}.rs` | 42・429・331・215・523 | 公開・`selector_text`・`Rejected`・`register_set`・受け手への分岐 |
 | `crates/areka-ghost/src/{prop_write_queue,host_request_sink}.rs` | 122・192 | `Rejected` の腕（`debug!` と、断った答え） |
-| `crates/areka/src/mcp/set_property.rs` | 372 | `Rejected` の腕 |
+| `crates/areka/src/mcp/set_property.rs` | 432 | `Rejected` の腕 |
 | `crates/areka/src/mcp/set_property_tests.rs`・`crates/areka-ghost/src/{prop_write_queue,host_request_sink}_tests.rs` | — | `Rejected` の行を足す |
-| `crates/areka-session/src/{ghost_session,ghost_session_runtime,hooks,seat_closing}.rs` | 763・218・147・637 | モジュールの宣言・登録・`seat_leaving` の中身 |
-| `crates/areka-session/src/shell_balloon_switch.rs` | 483 | `accept_skin_with` で刻みを 1 回起こす 1 行 |
-| `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行（要素の数も 1 増やす） |
-| `crates/areka-kanade/src/msg.rs` | 740 | `KanadeMsg::ReferencedResourceQuery` と中身の型 |
-| `crates/areka-kanade/src/actor.rs` | 988 | 腕を 4 行足す（992 行。これより増やさない） |
+| `crates/areka-session/src/{ghost_session,ghost_session_runtime,hooks,seat_closing}.rs` | 790・257・148・637 | モジュールの宣言・登録・`seat_leaving` の中身 |
+| `crates/areka-session/src/shell_balloon_switch.rs` | 484 | `accept_skin_with` で刻みを 1 回起こす 1 行 |
+| `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行（要素の数は 65 → 66。`msix-notification-listener` も足すなら、後に着地する方が合わせる） |
+| `crates/areka-kanade/src/msg.rs` | 759 | `KanadeMsg::ReferencedResourceQuery` と中身の型 |
+| `crates/areka-kanade/src/actor.rs` | 964 | 腕を 4 行足す（968 行） |
 | `crates/areka-kanade/src/actor_resources.rs` | 134 | `answer_referenced` |
-| `crates/areka-kanade/src/schedule/resources.rs` | 336 | 許可の表に `tooltip`・Reference つきの組み立て・一覧のテスト |
-| `crates/areka-input/src/lib.rs` | 675 | `pub mod tooltip_port` |
+| `crates/areka-kanade/src/schedule/resources.rs` | 339 | 許可の表に `tooltip`・Reference つきの組み立て・一覧のテスト |
+| `crates/areka-input/src/lib.rs` | 676 | `pub mod tooltip_port` |
 | `crates/areka-input/src/char_watch.rs` | 663 | 番の進め 2 か所・`send_rest` からの機会 1 か所・子モジュールの宣言 |
 | `crates/areka-input/Cargo.toml` | — | `areka-actor` を `[dependencies]` へ移す |
-| `crates/areka-reactor/src/{api,lib}.rs` | 473・32 | `TooltipDescription`・`ScreenRect` |
-| `crates/areka-reactor/src/reactor_thread/{mod,menu}.rs` | 595・596 | `Stage.tooltip` と仕事の振り分け・窓の数え方 |
-| `crates/areka-reactor/src/{foundation_tests.rs,reactor_thread/reactor_thread_tests.rs}` | 661・542 | 2 種類になる `PartDescription` の照合 |
+| `crates/areka-reactor/src/{api,lib}.rs` | 533・33 | `TooltipDescription`（矩形は今ある `ScreenRect` を使う） |
+| `crates/areka-reactor/src/reactor_thread/{mod,menu}.rs` | 623・749 | `Stage.tooltip` と仕事の振り分け・窓の数え方 |
+| `crates/areka-reactor/src/{foundation_tests.rs,reactor_thread/reactor_thread_tests.rs}` | 730・569 | 2 種類になる `PartDescription` の照合 |
 | `crates/tool-bindings/src/areka-reactor.txt`・`crates/areka-reactor/src/bindings.rs` | — | 選んだ種類の束縛（生成物） |
-| `crates/areka/src/reactor/{mod,env,trial}.rs` とその `_tests.rs` | 26・134・555 | 口の据え付け・筋書き `tooltip:x,y` |
+| `crates/areka/src/reactor/{mod,env,trial}.rs` とその `_tests.rs` | 26・140・559 | 口の据え付け・筋書き `tooltip:x,y` |
 | `crates/areka/src/menu/tray_open_tests.rs`・`crates/areka/src/reactor/trial_tests.rs` | — | `PartDescription` の照合が 1 種類で済まなくなる所 |
 | `BootAssets`・`ShellAssets`・`SwapFinish::Shell` を組むテストの支え | — | 欄を 1 つ足す: `areka-runtime` の `frame_test_support.rs`・`skin_facts_copy_tests.rs`・`assets_alias_tests.rs`・`frame/scope_delta_tests.rs`、`areka-input` の `balloon_test_support.rs`、`areka` の `runtime_tests/spine.rs`・`runtime_tests/frame/switch*_tests.rs` |
 | `doc/ssp-mcp/areka-tools.md` | — | `set_property` の答えの表に断りの行を足す（テストがこの表と突き合わせる） |
@@ -468,7 +468,7 @@ pub(crate) fn build_shell_tooltips(braces: &[TooltipBrace]) -> ShellTooltipTable
 - **SHIORI だけの読み直し**: `RuntimeWiring` が残るので、SET の結果も残る。
 - **ゴーストの起動・切り替え・読み直し**: `RuntimeWiring` が新しくなるので、表も新しい。
 - 読み口は `RuntimeWiring::shell_tooltips(&self) -> &ShellTooltipTable`、登録用は `PropertyTables.shell_tooltips`。
-- `shell_target.rs` の先行の分けは、記録を出さない 3 つの項目だけを移す。記録を出す関数を移すと、記録の `target`（`areka_emo_present::shell_target`）が変わる。
+- 合成シェルでは、借りる側のシェル自身の tooltipブレスだけを読む。貸す側のブレスは `shell_weave_read.rs` で捨て、読めない行の警告も出さない。
 
 ### プロパティ
 
@@ -570,7 +570,7 @@ pub(crate) fn answer_referenced(state: &State, shiori: &Sender<ShioriMsg>, query
 ```
 
 - 送るのは、`Phase::Steady` で、`pending_close` と `pending_change` のどちらも無いときだけ。今の `queryable` は `Steady` だけを見るが、終了と切り替えの保留中は `OnMouseHover` も送られない（`schedule/steady.rs` の `on_mouse`）。`tooltip` だけが届くのを防ぐ。今の `ResourceQuery` の門は変えない。
-- 許可の表に `tooltip` を足す。一覧のテストは名前と説明が 26 名だが要素は 27 なので、28 に直す。名前に数を入れない形へ改める。
+- 許可の表に `tooltip` を足す。今の一覧は 28 名なので 29 名になる。一覧のテストは、名前に数を入れない形へ改める。
 - 応答の写しは今の `outcome_of`。400・500 は `NoContent` になり、kanade の今の警告が残る。通信の失敗と時間切れは `Failed(理由)`。
 - 運行の状態機械を通らないので、答えは台本にならない。往復の間は kanade のスレッドだけが塞がる。描画・マウス・再生は別のスレッドで進む。答えが遅い間に次のイベントが遅れるのは、どの GET でも同じ。
 
@@ -730,10 +730,7 @@ pub(super) fn install(world: &mut World);
 #### TooltipPart（areka-reactor）
 
 ```rust
-// api.rs
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScreenRect { pub left: i32, pub top: i32, pub right: i32, pub bottom: i32 }
-
+// api.rs（`ScreenRect` は今ある公開の型を使う）
 /// 前面もマウスも取らない、文字だけの小さな窓の記述。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TooltipDescription { pub text: String, pub avoid: ScreenRect }
@@ -770,7 +767,7 @@ pub(super) fn place(at: ScreenPoint, avoid: ScreenRect, size: (i32, i32), work: 
    窓が 1 つも見つからないときも `Failed` にする。
 7. 前面を取る・戻す処理（`take_foreground`・`restore_foreground`）は呼ばない。
 
-**土台の窓とメニューの分け合い**: 土台の窓は今の 1 つを使う。収める範囲（作業域か画面全体）は、メニューもツールチップも開くたびに当てるので混ざらない。`Job::Open` がメニューなら先に `tooltip.retire()` を呼ぶ。`menu.rs` の `thread_popups` は `tooltip::open_hwnds()` も除く。控えは閉じた知らせで消すので、同じ窓がメニューに使い回されてもメニューとして数えられる。`Job::Close` は両方の部品へ渡し、番号の合う方だけが動く。
+**土台の窓とメニューの分け合い**: 土台の窓は今の 1 つを使う。収める範囲（作業域か画面全体）は、メニューもツールチップも開くたびに当てるので混ざらない。`Job::Open` がメニューなら先に `tooltip.retire()` を呼ぶ。`menu.rs` の `thread_popups` は `tooltip::open_hwnds()` も除く。除くのはこの 1 か所だけにする。最前面の言い直しと、指している行の知らせ（`open_stages`）が、どちらもこの関数を使うため。控えは閉じた知らせで消すので、同じ窓がメニューに使い回されてもメニューとして数えられる。`Job::Close` は両方の部品へ渡し、番号の合う方だけが動く。
 
 **種類の仮の答え**: `Flyout`（`ShowMode = Transient`・枠の様式を差し替え・開閉の動きなし・送りの部品は止める）。前面を取らずに 20 回出た記録が `completed/reactor-foundation/brief.md` に在るのは、この種類だけだから。次の候補は `Popup`（外を押しても消えない設定）、その次は `ToolTip`。種類を知るのは `tooltip.rs` だけで、替えても公開の型は変わらない。束縛には、選んだ種類・`TextBlock`・大きさの測り・枠の様式の名前と、窓の印を読み書きする `GetWindowLongPtrW`・`GWL_EXSTYLE` を足す。3 種類の名前が winmd に在ることは確かめたが、束縛は作っていない。測りの後で、選ばなかった種類の名前を指示書から外す。
 
@@ -818,7 +815,7 @@ pub(super) fn place(at: ScreenPoint, avoid: ScreenRect, size: (i32, i32), work: 
 | M5 | 余白・折り返し・切り方（W5） | 余白 9,6,9,8・幅の上限 320 | 100% の画面で、文字の外の余白がこの値以下。幅 320 以下。長い文が折り返す。作業域を越える文は作業域の中で切れる。測った大きさと出た窓の大きさの差が各辺 2 DIP 以内 | `tooltip.rs` の様式。差が大きければ、開いた後の実寸で置き直す |
 | M6 | 主画面の上・左の画面（W6） | 合う | y が負・x が負の画面で、窓が作業域の中に在り、避ける範囲と重ならない | `tooltip_place.rs` か、土台の窓の動かし方 |
 | M7 | 拡大率の違う 2 枚（W7） | 合う | 100% と 150% 以上で、M5・M6 の線を満たす | `tooltip.rs` の DPI の読み方 |
-| M8 | 出した時点の重なり（W8） | キャラクターより手前 | 「常に手前に表示」のオンとオフの両方で、開いた知らせの時点でキャラクターより上。上げ直された後の重なりは測って記録するだけ | `tooltip.rs` の `HWND_TOPMOST` の当て方 |
+| M8 | 出した時点の重なり（W8） | キャラクターより手前 | 「常に手前に表示」のオンとオフの両方で、開いた知らせの時点でキャラクターより上。上げ直された後の重なりは測って記録するだけ。「常に手前に表示」がオンで「話すときに手前に出る」が入のゴーストが、`OnMouseHover` に台詞で答える場面を含める。隠れたら、値を付けて開発者に報告し、扱いを決めてもらう | `tooltip.rs` の `HWND_TOPMOST` の当て方 |
 | M9 | 頼んでから見えるまで（W9） | 16 ミリ秒以下（先進坑の最長） | 20 回の最長が 100 ミリ秒以下 | `tooltip.rs`。初回だけ遅いなら記録して残す |
 | M10 | カーソルの絵との重なり | 標準の大きさなら重ならない | 標準・システムの設定で大きくしたカーソル・ゴーストの `.cur` の 3 つで重ならない | `tooltip_turn.rs` の `extent` の決め方（設定の大きさを読む） |
 | M11 | メニューとの順 | 混ざらない | 出ている間に右クリックして、ツールチップが残らずメニューだけが手前に出る。20 回とも | `menu.rs` の窓の数え方・`retire` |
@@ -846,6 +843,7 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 - `Head` と `HEAD` の 2 行が 1 件になり、番号と綴りは先、文字は後。警告は先の行に 1 件（1.5・1.6）。
 - 同じ文から tooltipブレスを抜いたものと、`Shell`・箱・cursorブレスが等しい。見出しと `{` の間に注の行がある形、`surface5` の直後に来る形、tooltipブレスの `}` だけが抜けた形を含む（1.8）。
 - 崩れの列（行の番号を持つ）まで等しいことは、tooltipブレスを最後に置いた整った文だけで比べる。
+- 合成シェルで、貸す側の tooltipブレスが借りる側の定義に混ざらず、その警告も出ない（4.9・9.2）。
 - シェルを 1 回読み込むと同じ警告が 1 回だけ出て、採寸の静かな読みでは出ない（9.2）。
 
 ### プロパティ（areka-sylphya・areka-session）
@@ -881,13 +879,14 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 - 起動中の `show` は仕事を送らず `Failed` になる。閉じた後に `progress` を 2 回読んでも `Closed`（7.4・8.1）。
 - 2 つ目の `show` で前のものへ閉じる仕事が出て、前の番号の `hide` が新しいものに効かない（8.2・8.3）。
 - `place`: 下に入る・上へ回る・どちらも入らない・右の端・負の座標・拡大率 150% の作業域。どの答えも避ける範囲と重ならない（6.6〜6.8）。
+- ツールチップの窓は、最前面の言い直しにも、指している行の知らせの窓の矩形にも入らない。
 - 公開の型に `Flyout`・`Popup`・`ToolTip` の名が出ない（`lib_tests.rs` の字面の検査に足す・8.6）。
 - `Cargo.toml` の依存の番人と、束縛の食い違いの確かめ（`tool-bindings --check`）が緑。
 
 ## 実装の順と前提
 
 1. `TooltipPart` の試作と M1〜M5。止める決まりに当たれば、ここで終える。
-2. 動きを変えない先行の分け（`shell_target.rs`）と `heading_scope` の引数。
+2. `heading_scope` の引数（動きを変えない先行の直し）。
 3. 読み取り・表・受け渡し。
 4. `SetHandler` とプロパティ。
 5. `ReferencedQuery`（3・4 と並べて進められる）。
