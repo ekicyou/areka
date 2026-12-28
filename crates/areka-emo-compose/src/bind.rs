@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-/// 有効 bind 集合（animation ID の整列済み集合・`Send` 所有・重複なし）。
+/// 有効 bind 集合（着せ替えの鍵の整列済み集合・`Send` 所有・重複なし）。自前の着せ替えの鍵は animation ID。
 ///
 /// 内部表現は昇順・重複除去済みの共有列 `Arc<[u32]>`（opaque）。複製は参照の数の足しだけで、作り直すのは構築時のみ。呼び手が渡した順序には依存せず、
 /// [`from_ids`] が構築時に一度だけ整列＋dedup する。以降 [`contains`] は二分探索、
@@ -34,12 +34,12 @@ impl BindSet {
         BindSet(v.into())
     }
 
-    /// 指定 animation ID が有効集合に含まれるか（昇順前提の二分探索）。
-    pub fn contains(&self, animation_id: u32) -> bool {
-        self.0.binary_search(&animation_id).is_ok()
+    /// 指定した着せ替えの鍵が有効集合に含まれるか（昇順前提の二分探索）。
+    pub fn contains(&self, gate: u32) -> bool {
+        self.0.binary_search(&gate).is_ok()
     }
 
-    /// 有効 animation ID の昇順スライス。
+    /// 有効な着せ替えの鍵の昇順スライス。
     pub fn ids(&self) -> &[u32] {
         &self.0
     }

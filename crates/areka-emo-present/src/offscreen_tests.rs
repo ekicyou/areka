@@ -155,7 +155,7 @@ fn a_plan_that_cannot_be_drawn_is_a_render_error_of_its_surface() {
         items: Vec::new(),
     };
     let err =
-        OffscreenRenderer::render_plan(&mut gpu, &plan, ComposeMode::U8, AssetColorSpace::Srgb)
+        OffscreenRenderer::render_plan(&mut gpu, &plan, ComposeMode::U8, &LeafTones::default())
             .expect_err("描けない大きさ");
     assert!(
         matches!(

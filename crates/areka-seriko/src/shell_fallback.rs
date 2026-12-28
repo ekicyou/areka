@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use areka_emo_compose::{SettledSurface, SurfaceRenumber};
 use dola::cue::ActorKey;
 
 /// シェルの差し替えで、今の面が新しいシェルに無いときの戻り先。
@@ -15,11 +16,35 @@ pub struct ShellSurfaceFallback {
     pub surface_ids: BTreeSet<u32>,
     /// スコープごとの戻り先の候補の並び（前から試す）。載っていないスコープは候補なし。
     pub candidates: BTreeMap<ActorKey, Vec<u32>>,
+    /// 前のシェルからの番号の引き継ぎ。
+    pub renumber: SurfaceRenumber,
+}
+
+impl ShellSurfaceFallback {
+    /// `scope` の戻り先の候補の並び。
+    pub(crate) fn candidates_of(&self, scope: &ActorKey) -> &[u32] {
+        self.candidates.get(scope).map_or(&[], Vec::as_slice)
+    }
+
+    /// 番号の集合の材料が無いか（[`SurfaceRenumber::lacks_material`]）。
+    pub(crate) fn lacks_material(&self) -> bool {
+        self.renumber.lacks_material(&self.surface_ids)
+    }
+
+    /// `scope` の今の番号 `current` の代わりに出す番号。
+    pub(crate) fn settle(&self, scope: &ActorKey, current: u32) -> SettledSurface {
+        self.renumber
+            .settle(current, self.candidates_of(scope), |id| {
+                self.surface_ids.contains(&id)
+            })
+    }
 }
 
 /// 書き換えたスコープ 1 つぶんの結果（記録の材料）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellFallbackOutcome {
+    /// 同じ絵の番号が `from` から `to` へ変わった。
+    Renumbered { scope: ActorKey, from: u32, to: u32 },
     /// 今の面が無く、候補の `to` へ替えた。
     FellBack {
         scope: ActorKey,
@@ -45,17 +70,15 @@ pub(crate) enum SurfaceKeep {
     Hide,
 }
 
-/// 1 スコープ分の決め方（純粋）: 今の面が在れば `Keep`、無ければ候補の最初に在る面、どれも無ければ `Hide`。
-///
-/// バルーンの面の選び直しも使う（今の面＝頼んだ面、候補＝前の面 → 面 0。`Hide` でも隠さず前の面のまま）。
+/// バルーンの面の選び直しの 1 スコープ分の決め方（純粋）: 今の面が在れば `Keep`、無ければ候補の最初に在る面、
+/// どれも無ければ `Hide`（今の面＝頼んだ面、候補＝前の面 → 面 0。`Hide` でも隠さず前の面のまま）。
 pub fn decide(current: u32, candidates: &[u32], surface_ids: &BTreeSet<u32>) -> SurfaceKeep {
-    if surface_ids.contains(&current) {
-        return SurfaceKeep::Keep;
+    let exists = |id| surface_ids.contains(&id);
+    match SurfaceRenumber::default().settle(current, candidates, exists) {
+        SettledSurface::Carried(_) => SurfaceKeep::Keep,
+        SettledSurface::FellBack(to) => SurfaceKeep::FallBack(to),
+        SettledSurface::Hidden => SurfaceKeep::Hide,
     }
-    candidates
-        .iter()
-        .find(|id| surface_ids.contains(id))
-        .map_or(SurfaceKeep::Hide, |&id| SurfaceKeep::FallBack(id))
 }
 
 #[cfg(test)]

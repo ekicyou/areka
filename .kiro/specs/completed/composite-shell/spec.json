@@ -1,9 +1,9 @@
 {
   "feature_name": "composite-shell",
   "created_at": "2026-12-23T10:40:35Z",
-  "updated_at": "2026-12-23T12:39:40Z",
+  "updated_at": "2026-12-28T05:36:06Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,

@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use areka_emo_compose::SurfaceKeys;
 use tracing::{debug, warn};
 
 use super::config::{scope_prefixes, scoped_value};
@@ -50,6 +51,18 @@ impl DefaultSurfaces {
         fallback_candidates(scope, self.surface(scope))
     }
 
+    /// 合成シェルの戻り先の候補の並び: 無い番号は、そのスコープの別名かまとめ書きの先に直す
+    /// （[`SurfaceKeys::initial_surface`]）。合成シェルでなければ [`Self::candidates`] と等しい。
+    pub fn candidates_in(&self, scope: usize, keys: &SurfaceKeys) -> Vec<u32> {
+        let mut candidates = self.candidates(scope);
+        if let Ok(character) = u32::try_from(scope) {
+            for id in &mut candidates {
+                *id = keys.initial_surface(character, *id);
+            }
+        }
+        candidates
+    }
+
     /// descript に書かれたスコープごとの戻り先の候補の並び。
     pub fn written_candidates(&self) -> BTreeMap<usize, Vec<u32>> {
         self.written
@@ -63,10 +76,16 @@ impl DefaultSurfaces {
         vec![builtin_default_surface(scope)]
     }
 
-    /// スコープに最初に出す面: 候補の並びのうちシェルに在る最初の面、どれも無ければ組み込みの既定の面
+    /// スコープに最初に出す面: 候補の並び（[`Self::candidates_in`]）のうちシェルに在る最初の面、どれも無ければ組み込みの既定の面
     /// （測りと手本が同じ答えを使うので、窓の大きさと表示する面の原寸が一致する）。
-    pub fn initial_surface(&self, scope: usize, exists: impl Fn(u32) -> bool) -> u32 {
-        first_existing(&self.candidates(scope), exists).unwrap_or(builtin_default_surface(scope))
+    pub fn initial_surface(
+        &self,
+        scope: usize,
+        keys: &SurfaceKeys,
+        exists: impl Fn(u32) -> bool,
+    ) -> u32 {
+        first_existing(&self.candidates_in(scope, keys), exists)
+            .unwrap_or(builtin_default_surface(scope))
     }
 }
 

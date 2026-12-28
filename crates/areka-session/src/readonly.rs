@@ -16,7 +16,7 @@ static ON: AtomicBool = AtomicBool::new(false);
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReadOnlyRun;
 
-/// 起動の前に 1 度だけ呼ぶ（呼び手は `main` だけ）。`on` が真なら旗・保存の口の範囲・記録を立てる。
+/// 起動の前に 1 度だけ呼ぶ（呼び手は `main` と、起動せずに終える合成シェルの書き出しだけ）。`on` が真なら旗・保存の口の範囲・記録を立てる。
 pub fn engage(on: bool) {
     if !on {
         return;
@@ -25,7 +25,7 @@ pub fn engage(on: bool) {
     areka_sylphya::persist::withhold::withhold_everything();
     tracing::info!(
         event = "readonly_engaged",
-        "[readonly] --option readonly により、読み取りだけで起動する（記憶・利用者ごとの置き場・ゴーストのフォルダへ書かない）"
+        "[readonly] 読み取りだけで走る（記憶・利用者ごとの置き場・ゴーストのフォルダへ書かない）"
     );
 }
 

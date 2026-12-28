@@ -153,6 +153,17 @@ pub struct SurfaceParts {
     pub always_rest: Vec<(u32, u32)>,
     /// 純 `bind` の手順の `import` の段のうち、取り込んだ絵の子を持つもの（昇順）。
     pub bind_imports: Vec<ImportKey>,
+    /// 着せ替えの種類の animation の番号と着せ替えの鍵。違うものだけを番号の昇順に（自前の面では空）。
+    pub gates: Vec<(u32, u32)>,
+}
+
+impl SurfaceParts {
+    /// この行の animation `animation` の着せ替えの鍵。
+    pub fn gate(&self, animation: u32) -> u32 {
+        self.gates
+            .binary_search_by_key(&animation, |&(id, _)| id)
+            .map_or(animation, |i| self.gates[i].1)
+    }
 }
 
 impl NestTable {
@@ -238,15 +249,24 @@ impl NestTable {
                 })
                 .collect();
             always_rest.sort_unstable();
-            let row = SurfaceParts {
+            let mut row = SurfaceParts {
                 children,
                 bind_targets,
                 gated_bind_ids,
                 films,
                 always_rest,
                 bind_imports,
+                gates: Vec::new(),
             };
             if row != SurfaceParts::default() {
+                row.gates = master
+                    .animations
+                    .iter()
+                    .filter(|a| a.interval.needs_bind())
+                    .map(|a| (a.id, world.lenders().gate(id, a.id)))
+                    .filter(|(animation, gate)| animation != gate)
+                    .collect();
+                row.gates.sort_unstable();
                 surfaces.insert(id, row);
             }
         }
@@ -337,12 +357,9 @@ impl NestTable {
                 continue;
             };
             let level = (s != top).then_some(PartKey::Surface(s));
-            out.extend(
-                p.bind_imports
-                    .iter()
-                    .copied()
-                    .filter(|k| binds.contains(k.animation) && !pattern.holds(level, k.animation)),
-            );
+            out.extend(p.bind_imports.iter().copied().filter(|k| {
+                binds.contains(p.gate(k.animation)) && !pattern.holds(level, k.animation)
+            }));
         }
         out.sort_unstable();
         out.dedup();
@@ -366,7 +383,7 @@ impl NestTable {
 }
 
 /// 入れ子の読み飛ばし 1 件。記録の形は下流の入口が決める。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum NestIssue {
     /// 指した番号のサーフェスが無い（u32 に収まらない数字を含む）。`target` は欄の原文。
     MissingTarget {

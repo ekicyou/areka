@@ -410,6 +410,7 @@ fn boot_basis_and_switch_basis_give_the_same_positions() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     })
     .unwrap_or_else(|e| panic!("同じシェルの資産づくりは成功する: {e:?}"));
     let SwapBuilt::Shell {

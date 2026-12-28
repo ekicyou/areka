@@ -95,7 +95,7 @@ fn draw(items: Vec<PlanItem>) -> Drawn {
     let mut plan = plan(items);
     (plan.extent.w, plan.extent.h) = CANVAS;
     DrawNodes::new(root)
-        .sync(&mut world, &mut gpu, &plan, LeafTone::AsIs)
+        .sync(&mut world, &mut gpu, &plan, &LeafTone::AsIs.into())
         .expect("写し");
     let image = render_tree_offscreen(
         gpu.device().as_interface::<ID2D1Device>(),

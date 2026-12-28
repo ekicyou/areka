@@ -6,8 +6,6 @@ use areka_emo_compose::{
     DrawPlan, LookField, LookIssue, LookScratch, Looks, PicturePath, apply_looks,
 };
 
-use crate::gpu_atlas::LeafTone;
-
 use super::budget::empty_plan;
 use super::show::prepare_gpu;
 use super::{AtlasTable, EmoPresenter, PresentError, PresentOutcome, TargetId, World};
@@ -167,7 +165,6 @@ impl EmoPresenter {
             return self.apply_show(world, target, surface_id, binds, pattern, false);
         };
 
-        let tone = LeafTone::of(t.emo_world.asset_space(), t.emo_world.compose_mode());
         t.looks.apply(target, &entry.plan, &t.atlas);
         let drawn = t.looks.drawn(&entry.plan);
         prepare_gpu(
@@ -175,14 +172,14 @@ impl EmoPresenter {
             t.gpu.get_mut(),
             &t.atlas,
             drawn,
-            tone,
+            &t.tones,
             t.looks.is_empty(),
             target,
             &mut t.failure_note,
         )?;
         let gpu = t.gpu.get_mut().as_mut().expect("直前に用意した");
         let nodes = t.nodes.as_mut().expect("見えている対象は装着済み");
-        let rebuilt = nodes.sync(world, gpu, drawn, tone)?;
+        let rebuilt = nodes.sync(world, gpu, drawn, &t.tones)?;
         t.budget.note_rebuilds(rebuilt);
         t.looks.mark_shown();
         t.failure_note = None;

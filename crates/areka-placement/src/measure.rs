@@ -2,7 +2,7 @@
 //!
 //! 起動（`ghost_session`・`runtime`）と同じ中身の公開 API 経路（シェル読み込みの権威。
 //! 起動は `load_shell_target`・採寸は記録を出さない
-//! `areka_emo_present::shell_target::load_shell_target_quiet` → `ShellTarget::take_world` → `Composer::plan`）で、各スコープの初期 surface と
+//! `areka_emo_present::shell_target::load_shell_target_from`（`LoadMode::Measure`） → `ShellTarget::take_world` → `Composer::plan`）で、各スコープの初期 surface と
 //! そのスコープが解決したバルーン面 0 を bind なし合成し、原寸
 //! （物理 px [`SizePx`]）を得る。
 //!
@@ -28,16 +28,16 @@
 //! # 読み手の段と記録
 //!
 //! 採寸は窓の大きさを知るためだけの読み込みなので、読み込みの記録（シェル・透過の宣言・
-//! 系列の解決）は出さない入口（`_quiet`）を呼ぶ。記録は起動の資産の組み立ての 1 回だけが出す。
+//! 系列の解決）は出さない入口（`LoadMode::Measure`・`_quiet`）を呼ぶ。記録は起動の資産の組み立ての 1 回だけが出す。
 //! 採寸自身の記録（既定の面が無い・scope 0 で代える・失敗・k 適用）は残す。
 //! 焼く段と面の表を組む段の記録も黙る:
-//! シェルは `load_shell_target_quiet`（焼く段と面の表の組み方も出さない）、バルーンの面 0 は
+//! シェルは `load_shell_target_from`（`LoadMode::Measure`・焼く段と面の表の組み方も出さない）、バルーンの面 0 は
 //! `build_balloon_target_from_faces_quiet` を通る。起動を止める失敗の `error!` は出す。
 //! 読み手は [`measure_native_scope_sizes`]（本物の読み手を作る）→ [`measure_with_reader`]
 //! （動く絵を 1 枚目だけで読む [`first_frame::FirstFrameDecoder`] で包む・数える読み手の
 //! 差し込み口）→ [`measure_baked`]（受けた読み手で焼いて測る）の 3 段で渡る。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use areka_emo_atlas::{AtlasTable, ElementDecoder, WicDecoderArm};
@@ -47,10 +47,11 @@ use areka_emo_present::balloon::{
     load_balloon_declarations_quiet, resolve_balloon_faces_quiet,
 };
 use areka_emo_present::presenter::NativeExtent;
-use areka_emo_present::shell_target::load_shell_target_quiet;
+use areka_emo_present::shell_locator::{LoadMode, ShellSource};
+use areka_emo_present::shell_target::load_shell_target_from;
 use tracing::{error, warn};
 
-use super::descript_window_keys::DefaultSurfaces;
+use super::descript_window_keys::{DefaultSurfaces, builtin_default_surface, first_existing};
 use super::display_scaling::StandardSizes;
 use super::resolver::{ScopeInput, SizePx};
 use crate::error::PlacementError;
@@ -118,6 +119,8 @@ impl SizeKind {
 /// そのスコープが解決したバルーン面 0 を bind なし合成して原寸（物理 px）を得る。
 ///
 /// - 合成失敗したスコープは scope0 の寸法で代替し `warn!`（窓自体は生やす）
+/// - 合成シェルでは、キャラ surface の採寸は失敗しない（どのスコープも測れなければ 200×200）。残す記録は、
+///   既定の面が無く組み込みの面で測ったときの `warn!` だけ
 /// - スコープ 2 以降の採寸が成立しないときは `error!` を 1 件残してそのスコープを結果から外す
 ///   （結果の `scopes` は `scope_ids` の部分列になる）
 /// - scope0 の採寸自体（shell アセット構築含む）・スコープ 0・1 のバルーン面 0 の
@@ -141,14 +144,13 @@ impl SizeKind {
 ///
 /// 失敗の scope 帰属は native 段・k 適用段のいずれでも実スコープ番号で一貫する。
 pub fn measure_scope_sizes(
-    shell_dir: &Path,
+    shell: &ShellSource<'_>,
     balloon_root: &Path,
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
     scaling: &dyn Fn(usize) -> MeasureScaling,
 ) -> Result<MeasuredSizes, PlacementError> {
-    let measured =
-        measure_native_scope_sizes(shell_dir, balloon_root, scope_ids, default_surfaces)?;
+    let measured = measure_native_scope_sizes(shell, balloon_root, scope_ids, default_surfaces)?;
     let mut natives = BTreeMap::new();
     let scopes = keep_measured(measured.into_iter().map(|input| {
         let scaled = scale_scope_input(input, &scaling(input.scope))?;
@@ -174,13 +176,20 @@ fn native_extent(size: SizePx) -> NativeExtent {
 }
 
 /// 組んだシェルの面の表から、起動と同じ面（既定の面の候補のうちシェルに在る最初の面）の元の大きさを測る。
+/// 合成シェルで、最初に出せる面の無いスコープは `Err`（代わりの大きさは使わない）。
 pub fn measure_char_native(
     scope: usize,
     shell: (&EmoWorld, &AtlasTable),
     default_surfaces: &DefaultSurfaces,
 ) -> Result<NativeExtent, String> {
-    let surface_id = initial_surface_of(shell.0, default_surfaces, scope);
-    compose_size(&mut Composer::new(), shell.0, shell.1, surface_id).map(native_extent)
+    let mut composer = Composer::new();
+    if shell.0.lenders().is_composite() {
+        return own_composite_size(&mut composer, shell, default_surfaces, scope)
+            .map(native_extent)
+            .ok_or_else(|| "合成シェルに、最初に出せるサーフェスが無い".to_owned());
+    }
+    let surface_id = initial_surface_of(shell, default_surfaces, scope);
+    compose_size(&mut composer, shell.0, shell.1, surface_id).map(native_extent)
 }
 
 /// 組んだバルーンの面の表から、起動と同じ面 0 の元の大きさを測る。
@@ -222,7 +231,9 @@ fn keep_measured(
 /// 組んだ面の表（シェルとそのスコープのバルーン）から 1 スコープの窓の大きさを測る。
 ///
 /// キャラクターの面は `default_surfaces` の候補の並びからシェルに在る最初の面で測り、合成に
-/// 失敗したらスコープ 0 の既定の面の大きさで代える（起動と同じ）。バルーンは面 0 で測る。
+/// 失敗したらスコープ 0 の既定の面の大きさで代える（起動と同じ）。合成シェルではスコープ 0 も測れなければ、
+/// 開いているスコープ `open_scopes` のうち測れる最も小さい番号、それも無ければ決まった大きさにする。
+/// バルーンは面 0 で測る。
 /// 倍率を掛ける前の元の大きさを返す（倍率は窓を作る時に席の今の値で掛ける）。スコープ 2 以降の失敗は
 /// 記録せずに `Err` を返す（記録は呼び手が 1 件残す）。
 pub fn measure_scope_in_tables(
@@ -230,22 +241,27 @@ pub fn measure_scope_in_tables(
     shell: (&EmoWorld, &AtlasTable),
     balloon: (&EmoWorld, &AtlasTable),
     default_surfaces: &DefaultSurfaces,
+    open_scopes: &[usize],
 ) -> Result<ScopeInput, PlacementError> {
     let (shell_world, shell_atlas) = shell;
     let mut composer = Composer::new();
-    let surface_id = initial_surface_of(shell_world, default_surfaces, scope);
-    let char_size = match compose_size(&mut composer, shell_world, shell_atlas, surface_id) {
-        Ok(size) => size,
-        Err(reason) => {
-            warn!(
-                scope,
-                surface_id,
-                reason = %reason,
-                "measure: スコープの採寸合成に失敗（scope0 の寸法で代替）"
-            );
-            let scope0_id = initial_surface_of(shell_world, default_surfaces, 0);
-            compose_size(&mut composer, shell_world, shell_atlas, scope0_id)
-                .map_err(|reason| PlacementError::Measure { scope, reason })?
+    let char_size = if shell_world.lenders().is_composite() {
+        composite_char_size(&mut composer, shell, default_surfaces, scope, open_scopes)
+    } else {
+        let surface_id = initial_surface_of(shell, default_surfaces, scope);
+        match compose_size(&mut composer, shell_world, shell_atlas, surface_id) {
+            Ok(size) => size,
+            Err(reason) => {
+                warn!(
+                    scope,
+                    surface_id,
+                    reason = %reason,
+                    "measure: スコープの採寸合成に失敗（scope0 の寸法で代替）"
+                );
+                let scope0_id = initial_surface_of(shell, default_surfaces, 0);
+                compose_size(&mut composer, shell_world, shell_atlas, scope0_id)
+                    .map_err(|reason| PlacementError::Measure { scope, reason })?
+            }
         }
     };
     let balloon_size = compose_size(&mut composer, balloon.0, balloon.1, 0).map_err(|reason| {
@@ -261,23 +277,110 @@ pub fn measure_scope_in_tables(
     })
 }
 
+/// スコープに最初に出す面の候補の並び（前から試す・測りと表示と戻り先が同じ並びを使う）。
+/// 合成シェルでは大きさがあり上限を越えない候補だけ、合成シェルでなければ [`DefaultSurfaces::candidates`] と等しい。
+pub fn first_surfaces(
+    scope: usize,
+    world: &EmoWorld,
+    default_surfaces: &DefaultSurfaces,
+) -> Vec<u32> {
+    let mut candidates = default_surfaces.candidates_in(scope, world.surface_keys());
+    if world.lenders().is_composite() {
+        // 組んで確かめると、組めない候補の `error!` がスコープごと・測りごとに出るので、外形だけで決める。
+        candidates.retain(|&id| {
+            let extent = world.extent(id);
+            extent.w > 0 && extent.h > 0 && !extent.exceeds_limit()
+        });
+    }
+    candidates
+}
+
 /// 候補の並びのうちシェルに在る最初の面。どれも無ければ組み込みの面で合成し、
 /// 失敗の扱い（本体側は Err・相方側は本体側の大きさ）へ委ねる。
-fn initial_surface_of(world: &EmoWorld, default_surfaces: &DefaultSurfaces, scope: usize) -> u32 {
+fn initial_surface_of(
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+) -> u32 {
+    let world = shell.0;
     let exists = |id| world.surface(id).is_some();
-    let id = default_surfaces.initial_surface(scope, exists);
-    let wanted = default_surfaces.surface(scope);
+    let id = first_existing(&first_surfaces(scope, world, default_surfaces), exists)
+        .unwrap_or(builtin_default_surface(scope));
     // どの候補も無いときは記録せず、合成の失敗の扱いへ委ねる。
-    if id != wanted && exists(id) {
+    if exists(id) {
+        warn_if_default_missing(world, default_surfaces, scope, id);
+    }
+    id
+}
+
+/// 候補の並びの先頭がシェルに無く、後ろの候補 `used` で測るときに `warn!` を 1 件残す。
+fn warn_if_default_missing(
+    world: &EmoWorld,
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+    used: u32,
+) {
+    let candidates = default_surfaces.candidates_in(scope, world.surface_keys());
+    if candidates
+        .first()
+        .is_some_and(|&id| world.surface(id).is_none())
+    {
         warn!(
             event = "default_surface_missing",
             scope,
-            missing = wanted,
-            to = id,
+            missing = default_surfaces.surface(scope),
+            to = used,
             "default_surface_missing: descript の既定の面がシェルに無い——組み込みの面で測る"
         );
     }
-    id
+}
+
+/// 合成シェルのどのスコープも測れないときの大きさ。
+const EMPTY_COMPOSITE_SIZE: SizePx = SizePx { w: 200, h: 200 };
+
+/// 合成シェルの `scope` に最初に出す面の大きさ。出せる面が無ければ `None`。
+fn own_composite_size(
+    composer: &mut Composer,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+) -> Option<SizePx> {
+    let (id, size) = first_composite_size(composer, shell, default_surfaces, scope)?;
+    warn_if_default_missing(shell.0, default_surfaces, scope, id);
+    Some(size)
+}
+
+fn first_composite_size(
+    composer: &mut Composer,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+) -> Option<(u32, SizePx)> {
+    let id = *first_surfaces(scope, shell.0, default_surfaces).first()?;
+    let size = compose_size(composer, shell.0, shell.1, id).ok()?;
+    Some((id, size))
+}
+
+/// 合成シェルの 1 スコープの窓の大きさ。相手が欠けて測れなくても窓は作る。
+///
+/// そのスコープの候補のうち測れる最初の面 → スコープ 0 → `others` のうち測れる最も小さい番号のスコープ →
+/// [`EMPTY_COMPOSITE_SIZE`]。測れる面が無いことの記録は表示の読みが出すので、ここで残すのは
+/// `scope` の既定の面が無く組み込みの面で測ったこと（[`warn_if_default_missing`]）だけ。
+fn composite_char_size(
+    composer: &mut Composer,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scope: usize,
+    others: &[usize],
+) -> SizePx {
+    if let Some(size) = own_composite_size(composer, shell, default_surfaces, scope) {
+        return size;
+    }
+    let others: BTreeSet<usize> = others.iter().copied().collect();
+    std::iter::once(0)
+        .chain(others)
+        .find_map(|scope| first_composite_size(composer, shell, default_surfaces, scope))
+        .map_or(EMPTY_COMPOSITE_SIZE, |(_, size)| size)
 }
 
 /// native 採寸（k 非適用の原寸・[`measure_scope_sizes`] の第 1 段）。
@@ -286,7 +389,7 @@ fn initial_surface_of(world: &EmoWorld, default_surfaces: &DefaultSurfaces, scop
 /// バルーン面 0 の双方を採寸して [`ScopeInput`] を組む。
 /// 失敗規約・代替規約は [`measure_scope_sizes`] のドキュメントに同じ。
 fn measure_native_scope_sizes(
-    shell_dir: &Path,
+    shell: &ShellSource<'_>,
     balloon_root: &Path,
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
@@ -299,13 +402,7 @@ fn measure_native_scope_sizes(
             reason: format!("WicDecoderArm 生成失敗: {e}"),
         }
     })?;
-    measure_with_reader(
-        &decoder,
-        shell_dir,
-        balloon_root,
-        scope_ids,
-        default_surfaces,
-    )
+    measure_with_reader(&decoder, shell, balloon_root, scope_ids, default_surfaces)
 }
 
 /// 受けた読み手を採寸の読み手（動く絵を 1 枚目だけで読む）で包んで測る。
@@ -313,19 +410,13 @@ fn measure_native_scope_sizes(
 /// 数える読み手を差し込む口。戻り値は [`measure_baked`] に包まない読み手を渡したときと等しい。
 fn measure_with_reader(
     reader: &impl ElementDecoder,
-    shell_dir: &Path,
+    shell: &ShellSource<'_>,
     balloon_root: &Path,
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
 ) -> Result<Vec<ScopeInput>, PlacementError> {
     let decoder = first_frame::FirstFrameDecoder::new(reader);
-    measure_baked(
-        &decoder,
-        shell_dir,
-        balloon_root,
-        scope_ids,
-        default_surfaces,
-    )
+    measure_baked(&decoder, shell, balloon_root, scope_ids, default_surfaces)
 }
 
 /// 受けた読み手で焼いて scope ごとの原寸を測る（native 採寸の本体）。
@@ -333,42 +424,50 @@ fn measure_with_reader(
 /// 読み込みは記録を出さない入口で行う。採寸自身の記録は残す。
 fn measure_baked(
     decoder: &impl ElementDecoder,
-    shell_dir: &Path,
+    shell: &ShellSource<'_>,
     balloon_root: &Path,
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
 ) -> Result<Vec<ScopeInput>, PlacementError> {
-    let (shell_world, shell_atlas) = build_shell_assets(shell_dir, decoder)?;
+    let (shell_world, shell_atlas) = build_shell_assets(shell, decoder)?;
     let mut composer = Composer::new();
-    let initial_surface = |scope: usize| initial_surface_of(&shell_world, default_surfaces, scope);
+    let shell = (&shell_world, &shell_atlas);
+    let initial_surface = |scope: usize| initial_surface_of(shell, default_surfaces, scope);
 
-    // 基準採寸。失敗は代替根拠が無いので hard Err。
-    let scope0_id = initial_surface(0);
-    let scope0_size =
-        compose_size(&mut composer, &shell_world, &shell_atlas, scope0_id).map_err(|reason| {
+    // 合成シェルは代わりの大きさも `composite_char_size` が決めるので、基準を持たない。
+    let scope0_size = if shell_world.lenders().is_composite() {
+        None
+    } else {
+        // 基準採寸。失敗は代替根拠が無いので hard Err。
+        let scope0_id = initial_surface(0);
+        let size = compose_size(&mut composer, &shell_world, &shell_atlas, scope0_id);
+        Some(size.map_err(|reason| {
             error!(surface_id = scope0_id, reason = %reason, "measure: scope0 の採寸合成に失敗");
             PlacementError::Measure { scope: 0, reason }
-        })?;
+        })?)
+    };
 
     // バルーンの基層の宣言は 1 回だけ読む（記録は出さない）。
     let balloon_declarations = load_balloon_declarations_quiet(balloon_root);
     let mut measured = Vec::with_capacity(scope_ids.len());
     for &scope in scope_ids {
-        let char_size = if scope == 0 {
-            scope0_size
-        } else {
-            let surface_id = initial_surface(scope);
-            match compose_size(&mut composer, &shell_world, &shell_atlas, surface_id) {
-                Ok(size) => size,
-                Err(reason) => {
-                    // 窓自体は生やすので scope0 寸法で代替する。
-                    warn!(
-                        scope,
-                        surface_id,
-                        reason = %reason,
-                        "measure: スコープの採寸合成に失敗（scope0 の寸法で代替）"
-                    );
-                    scope0_size
+        let char_size = match scope0_size {
+            None => composite_char_size(&mut composer, shell, default_surfaces, scope, scope_ids),
+            Some(scope0_size) if scope == 0 => scope0_size,
+            Some(scope0_size) => {
+                let surface_id = initial_surface(scope);
+                match compose_size(&mut composer, &shell_world, &shell_atlas, surface_id) {
+                    Ok(size) => size,
+                    Err(reason) => {
+                        // 窓自体は生やすので scope0 寸法で代替する。
+                        warn!(
+                            scope,
+                            surface_id,
+                            reason = %reason,
+                            "measure: スコープの採寸合成に失敗（scope0 の寸法で代替）"
+                        );
+                        scope0_size
+                    }
                 }
             }
         };
@@ -483,11 +582,10 @@ fn scale_size_px(
     Ok(SizePx { w, h })
 }
 
-/// shell dir から採寸用の `(EmoWorld, AtlasTable)` を組む（シェル読み込みの権威を呼ぶだけ）。
+/// 読み込みの対象から採寸用の `(EmoWorld, AtlasTable)` を組む（シェル読み込みの権威を呼ぶだけ）。
 ///
 /// 一覧・`surfaces.txt` の読取と解析・「番号 → 面の画像」の決定・bake はすべて
-/// [`areka_emo_present::shell_target::load_shell_target`]（ここでは記録を出さない兄弟の
-/// `load_shell_target_quiet`）が行う。起動時の資産組立（`areka_runtime::assets::build_shell_assets`）も
+/// [`load_shell_target_from`]（ここでは記録を出さない [`LoadMode::Measure`]）が行う。起動時の資産組立（`areka_runtime::assets::build_shell_assets`）も
 /// 同じ入口を通るので、採寸した窓寸と実際に合成される枠が食い違わない（列挙の規則が
 /// 2 実装に分かれると実機でしか現れない欠陥になる。`measure_balloon_surface0` の説明と同じ理由）。
 ///
@@ -495,13 +593,15 @@ fn scale_size_px(
 /// [`PlacementError::Measure`]（`scope: 0`）へ畳む。真因のログは権威が `error!` で既に出して
 /// いるので、ここでは出し直さない。
 fn build_shell_assets(
-    shell_dir: &Path,
+    shell: &ShellSource<'_>,
     decoder: &impl ElementDecoder,
 ) -> Result<(EmoWorld, AtlasTable), PlacementError> {
     let mut target =
-        load_shell_target_quiet(shell_dir, decoder).map_err(|reason| PlacementError::Measure {
-            scope: 0,
-            reason: reason.to_string(),
+        load_shell_target_from(shell, decoder, LoadMode::Measure).map_err(|reason| {
+            PlacementError::Measure {
+                scope: 0,
+                reason: reason.to_string(),
+            }
         })?;
     let atlas = target.atlas().clone();
     Ok((target.take_world(), atlas))
@@ -630,6 +730,11 @@ mod default_surface_tests;
 #[cfg(test)]
 #[path = "measure_scope_exclude_tests.rs"]
 mod scope_exclude_tests;
+
+// 合成シェルの測り（借りた面・欠けたときの大きさ・記録）と、合成シェルでないシェルが変わらないこと。
+#[cfg(test)]
+#[path = "measure_composite_tests.rs"]
+mod composite_tests;
 
 // 採寸の読み手 FirstFrameDecoder の檻。
 #[cfg(test)]

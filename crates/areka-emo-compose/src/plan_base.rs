@@ -109,7 +109,9 @@ pub(crate) fn root_base(
         surface_id,
         binds,
         pattern,
-        sort: world.animation_sort(),
+        sort: world
+            .lenders()
+            .animation_sort(surface_id, world.animation_sort()),
         offset_x: 0,
         offset_y: 0,
         is_top_level: true,

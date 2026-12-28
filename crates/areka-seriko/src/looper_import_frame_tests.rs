@@ -14,6 +14,7 @@ use crate::timeline::stop_frame;
 fn anim(trigger: LoopTrigger, frames: Vec<crate::table::LoopFrame>) -> LoopAnimation {
     LoopAnimation {
         id: 4,
+        gate: 4,
         trigger,
         needs_bind: false,
         once_first: false,

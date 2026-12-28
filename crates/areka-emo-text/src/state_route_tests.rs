@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use areka_emo_compose::BoxName;
+use areka_emo_compose::{BoxName, Lenders, SurfaceRenumber};
 use areka_sakura::contract::FONT_TAG_CARRIER;
 use dola::cue::TalkCue;
 use log_capture_kit::{CapturedEvent, capture};
@@ -433,6 +433,7 @@ fn rehearsal_copy_marks_only_the_copy() {
 /// 新しいシェルの面の番号の集合と、スコープ "0" の候補の並び。
 fn fallback(surface_ids: &[u32], candidates: &[u32]) -> SurfaceFallback {
     SurfaceFallback {
+        renumber: Default::default(),
         surface_ids: surface_ids.iter().copied().collect(),
         candidates: BTreeMap::from([(key("0"), candidates.to_vec())]),
     }
@@ -445,6 +446,23 @@ fn fall_back_keeps_surface_present_in_new_shell() {
     let before = state.clone();
     assert!(!state.fall_back_surfaces(&fallback(&[0, 2], &[0])));
     assert_eq!(state, before, "今の面が在れば何も替えない");
+}
+
+/// 面の無い合成シェルへの切替では、材料が空でも隠す。行き先を決め直すのは表を替えるときだけ。
+#[test]
+fn renumbering_into_an_empty_composite_shell_hides() {
+    let empty = Lenders::new("home".into(), Vec::new(), BTreeMap::new(), BTreeMap::new());
+    let mut state = state_with_boxes();
+    show(&mut state, "0", 2);
+    let before = state.clone();
+    state.renumber_surfaces(&fallback(&[], &[0]));
+    assert_eq!(state, before, "合成シェルでなければ替えない");
+    state.renumber_surfaces(&SurfaceFallback {
+        renumber: SurfaceRenumber::between(&Lenders::default(), &empty),
+        ..fallback(&[], &[0])
+    });
+    assert_eq!(state.current_surface(&key("0")), None);
+    assert_eq!(state.destination(&key("0")), before.destination(&key("0")));
 }
 
 #[test]

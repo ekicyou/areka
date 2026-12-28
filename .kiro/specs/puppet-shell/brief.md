@@ -71,3 +71,9 @@ param,Eye:: Left:: Blink,0
 - 既定の動作を変えない。`descript.txt` にパペットのキーが無いシェルは今と 1 つも変わらない。
 - 不正な記述は読み飛ばして記録し、台詞は止めない。
 - パペットのキーの名前は、正典（ukadoc）のキーとぶつからない名前にする。
+
+## 申し送り（`composite-shell` より・2026-12-28）
+
+- 読み込みの入口は `areka-emo-present/src/shell_target.rs` の `load_shell_target_from(ShellSource, …)`。`ShellSource` に、相手を探す口（`ShellLocator`）が入る。
+- 合成シェルは、相手がパペットのシェルのときを扱っていない。借りられないと記録するか、絵として借りるかを、要件で決める。
+- 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。

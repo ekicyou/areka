@@ -177,6 +177,7 @@ fn replace_swaps_facts_between_cues() {
             shell_table: AnimationTable::empty(),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: NamingDefaults::default(),
             keep: super::test_support::keep_both(),
         },
         old.with_shells(SurfaceKeys::default(), shell_ids),

@@ -38,7 +38,7 @@ pub(super) fn draw_top(
     }
     let k = match anim.trigger {
         LoopTrigger::Random { k } => k,
-        LoopTrigger::BindRandom { k } if binds.contains(anim.id) => k,
+        LoopTrigger::BindRandom { k } if binds.contains(anim.gate) => k,
         _ => return false,
     };
     // この刻みで `-1` か末尾に着いた再生は再生中と見なさない（働きのコマは今の時刻まで当て済み・部品と同じ見方）。

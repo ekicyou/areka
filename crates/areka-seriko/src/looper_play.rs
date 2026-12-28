@@ -129,7 +129,8 @@ pub(super) fn advance_top_anchors(
 /// 着せ替えか乗っている名前から外れて、進行が止める再生か。
 pub(super) fn undressed(anim: &LoopAnimation, gates: &SlotGates<'_>) -> bool {
     !anim.may_continue(gates)
-        || matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !gates.binds.contains(anim.id)
+        || matches!(anim.trigger, LoopTrigger::BindRandom { .. })
+            && !gates.binds.contains(anim.gate)
 }
 
 /// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた

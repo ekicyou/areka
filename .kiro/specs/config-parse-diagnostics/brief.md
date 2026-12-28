@@ -88,3 +88,9 @@
 - `sakura.`・`kero.`・`char*.seriko.defaultsurface` は、シェルの `descript.txt` でも読むキーになる。後に着地した側が、読むキーの登録をゴーストとシェルの両方に直す。
 - 設計の登録の表では、ゴーストの分だけに在る。`shell-descript-default-surface` が先に着地していれば、実装を始めるときの /kiro-validate-design で直す。
 - 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。
+
+## 申し送り（`composite-shell` より・2026-12-28）
+
+- 件: `surfaces.txt` のコマの行（`pattern`）の番号に `シェル:番号` と書くと、数字でない書き方と同じく、記録なしで 0 と読む。合成シェルの作者が間違えやすい書き方なので、読めない行として記録に残す。
+- `shell::parse` のほかに、借りる書き方も返す `parse_all` が増えた。本番の読み込みはこちらを使う。借りる書き方を断った行は、もう `shell_lender_line_refused` で記録に残る。
+- 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。

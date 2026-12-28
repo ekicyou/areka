@@ -102,6 +102,15 @@ pub struct Extent {
     pub h: u32,
 }
 
+impl Extent {
+    /// 一辺の上限 [`MAX_EXTENT`] か面積の上限 [`MAX_AREA`] を越えるか（越える外形は合成できない）。
+    pub fn exceeds_limit(self) -> bool {
+        self.w > MAX_EXTENT
+            || self.h > MAX_EXTENT
+            || u64::from(self.w) * u64::from(self.h) > MAX_AREA
+    }
+}
+
 /// 命令列の走査の作業場（8⑷）。合成器が 1 つ持ち、走査のたびに中身を空へ戻して使い回す
 /// （同じ入力の繰り返しで容量が伸びないことは `golden_tests_determinism_budget_tests.rs` が確かめる）。
 ///
@@ -260,7 +269,7 @@ struct Walk<'a> {
     atlas: &'a AtlasTable,
     binds: &'a BindSet,
     pattern: &'a PatternState,
-    /// 走査の頭で 1 度だけ読んだ animation-sort。
+    /// 走査の頭で 1 度だけ読んだ、シェル自身の animation-sort。
     sort: &'a SortOrder,
 }
 
@@ -283,7 +292,7 @@ impl<'a> Walk<'a> {
             surface_id,
             binds: self.binds,
             pattern: self.pattern,
-            sort: self.sort,
+            sort: self.world.lenders().animation_sort(surface_id, self.sort),
             offset_x: x,
             offset_y: y,
             is_top_level,
@@ -299,12 +308,12 @@ impl<'a> Walk<'a> {
 /// 1. **静的 element 層**（i）: 合成対象 surface 自身の element を layer 昇順・同 layer は登場順で
 ///    先頭へ積む（**下＝基底層**・[`push_static_element_ops`]）。
 /// 2. **着せ替え・コマの層**（ii）: 合成対象 surface の `SurfaceMaster.animations` のうち、
-///    interval が着せ替えの種類（[`Interval::needs_bind`]）**かつ** animation id が
+///    interval が着せ替えの種類（[`Interval::needs_bind`]）**かつ** 着せ替えの鍵が
 ///    `binds` に含まれる animation を「有効 bind」とし、`always` と今のコマとともに
 ///    **2 段ソート順**で静的層の**後（＝上）**へ積む。コマの無い純 [`Interval::Bind`] は読み込みのときに
 ///    作った手順の全部のコマを描き、`bind` を含む組み合わせはコマがあるとき
 ///    だけそのコマを描く（`bind+always` はコマが無ければ経過 0 を描く）。
-///    - **段1（animation-sort）**: [`EmoWorld::animation_sort`] が
+///    - **段1（animation-sort）**: 段の面を書いたシェルの値（自前なら [`EmoWorld::animation_sort`]）が
 ///      [`SortOrder::Descend`]（既定）→ animation id **昇順**に描画（大 id が上）。[`SortOrder::Ascend`]
 ///      → id **降順**に描画（小 id が上）。これが画家のアルゴリズムの画素積層写像。
 ///    - **段2**: 上記方向の中で animation id をキーに整列する。
@@ -494,6 +503,12 @@ impl Level<'_> {
         (!self.is_top_level).then_some(PartKey::Surface(self.surface_id))
     }
 
+    /// この段の animation `id` の着せ替えが有効か（集合は鍵で引く）。
+    pub(crate) fn worn(&self, id: u32) -> bool {
+        self.binds
+            .contains(self.world.lenders().gate(self.surface_id, id))
+    }
+
     /// この段の animation `id` の欄の読み。
     pub(crate) fn cell(&self, id: u32) -> Cell<'_> {
         self.pattern.cell(self.part_key(), id)
@@ -611,10 +626,7 @@ pub(crate) fn build_plan(
 
     // 外形が GPU の面の最大寸か面積の上限を越える → 命令を積まず、絵も確保させずに失敗を返す（壊れた
     // シェルで巨大な確保を試みて落ちない）。
-    if extent.w > MAX_EXTENT
-        || extent.h > MAX_EXTENT
-        || u64::from(extent.w) * u64::from(extent.h) > MAX_AREA
-    {
+    if extent.exceeds_limit() {
         let first = scratch.failed_reported.insert(surface_id);
         log_failure!(
             first,

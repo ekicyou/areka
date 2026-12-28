@@ -116,14 +116,10 @@ fn alias_brace_heading_decides_owner() {
     }
 }
 
-/// 接頭の無い `surface.alias` と `char0.`・`char1.` は読まない。
+/// `char0.`・`char1.` は読まない。
 #[test]
 fn alias_brace_without_character_scope_is_not_read() {
-    for head in [
-        "surface.alias",
-        "char0.surface.alias",
-        "char1.surface.alias",
-    ] {
+    for head in ["char0.surface.alias", "char1.surface.alias"] {
         let input = format!("{head}\n{{\n9,[7]\n}}\n");
         let shell = decode(lex(&input));
         assert!(shell.aliases.is_empty(), "{head}");

@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::boxes::{BoxLayout, BoxName};
+use crate::surface_renumber::SurfaceRenumber;
 
 /// スコープの中の文字の場所。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -101,6 +102,24 @@ impl TextRoute {
     /// 台詞の頭・箱の表の差し替え: 行き先を今の番号の既定へ戻す（番号は変えない）。
     pub fn reset(&mut self, boxes: &BTreeMap<u32, Vec<BoxName>>) {
         self.dest = default_dest(boxes, self.surface);
+    }
+
+    /// シェルの切替で箱の表を替える前に、今の番号だけを新しいシェルの番号（無ければ候補の最初に在る番号・
+    /// 非表示）へ替える。行き先は、続く [`Self::reset`] が新しい表で決める。
+    pub fn renumber(
+        &mut self,
+        renumber: &SurfaceRenumber,
+        surface_ids: &BTreeSet<u32>,
+        candidates: &[u32],
+    ) {
+        if renumber.is_noop() || renumber.lacks_material(surface_ids) {
+            return;
+        }
+        self.surface = self.surface.and_then(|current| {
+            renumber
+                .settle(current, candidates, |id| surface_ids.contains(&id))
+                .surface()
+        });
     }
 
     /// シェルの切替の戻り先: 今の番号が新しいシェルに無いときだけ、候補の最初に在る番号（無ければ非表示）の答え。

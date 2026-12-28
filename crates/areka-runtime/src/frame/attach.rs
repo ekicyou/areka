@@ -16,7 +16,6 @@ use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
-use areka_placement::descript_window_keys::fallback_candidates;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
@@ -70,8 +69,7 @@ pub struct PlannedAttach {
     /// 初期表示 surface id（`ScopeAssets.initial_surface_id`）。
     ///
     /// attach フェーズはこの値でシェル初回表示を駆動しない（シェルは最初の `\s` cue まで非表示）。
-    /// ghost の読み直しで控えた面が読み直したシェルに無いときの戻り先（descript の既定の面・違えば
-    /// 続けて組み込みの既定の面の候補の並び）として使う。
+    /// ghost の読み直しの戻り先は、箱の束の候補の並び（`ShellBoxAssets::fallback_candidates`）で決める。
     pub initial_surface_id: u32,
     /// `assets.shells` 内の対応添字（attach フェーズの add 消費用）。
     pub shell_index: usize,
@@ -255,12 +253,15 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         balloon_author_dpi,
         boxes,
         cursors,
+        // naming_defaults は attach では未使用（spawn_seriko の actor 構築が手渡す）。
+        naming_defaults: _,
         shell_source: _,
     } = assets;
     // 箱の束: 置き場所の表・`\s` の解決の閉包・フォントを探す場所の順を文字の層へ渡す。
     // 全スコープで共有する 1 束ゆえループの前に 1 度。ゴーストの切替は文字の層ごと作り直し、
     // この相がもう 1 度走って新しいシェルの束を渡す。
     wiring.scope_adds.box_markers.clone_from(&boxes.markers);
+    let fallback_candidates = boxes.fallback_candidates.clone();
     boxes.hand_to(&mut wiring.runtime.borrow_mut(), world);
     // シェルのカーソルも同じく新しいシェルの分へ入れ替える。
     cursors.hand_to(world, Some(seat));
@@ -281,12 +282,26 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     // ghost の読み直しの前に控えた面と着せ替え（読み直しの起こし直しのときだけ在る）。装着
     // できたシェルごとに、読み直したシェルで出す面と着せ替えを決めておき、ループの後で seriko へ送る。
     let carry = wiring.shell_carry.take();
+    let renumber = (carry.as_ref())
+        .map(|c| c.renumber(&static_binds))
+        .unwrap_or_default();
     let mut carried_shows = Vec::new();
+    let mut carried_hidden = Vec::new();
     let mut carried_binds = Vec::new();
+    let by_lender = (carry.as_ref()).is_some_and(|c| c.restores_by_lender(&static_binds));
+    // 窓の無いスコープの着せ替えも、次に名指されたときのために戻す。
+    let carried_dress = (carry.iter().filter(|_| by_lender))
+        .flat_map(|c| c.dress())
+        .map(|(&scope, dress)| {
+            let decided = shell_carry::decide_dress(scope, dress, &static_binds, &bind_resolver);
+            (scope, decided)
+        })
+        .collect();
     let tools = MeasureTools::default();
 
     for item in &plan.items {
         let scope = item.scope;
+        let key = ActorKey::from(scope.to_string());
         // 控えた面が読み直したシェルに在るかは、装着で move する前の World で引く。
         let carried = carry
             .as_ref()
@@ -294,8 +309,9 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
             .and_then(|id| {
                 let shell_world = &pool.shells.get(item.shell_index)?.as_ref()?.emo_world;
                 Some(shell_carry::decide(
+                    &renumber,
                     id,
-                    &fallback_candidates(scope as usize, item.initial_surface_id),
+                    fallback_candidates.get(&key).map_or(&[], Vec::as_slice),
                     |s| shell_world.surface(s).is_some(),
                 ))
             });
@@ -304,8 +320,11 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         }
         attached_count += 1;
         carried_shows.extend(carried.map(|show| (scope, show)));
-        if let Some(binds) = carry.as_ref().and_then(|c| c.binds(scope)) {
-            let key = ActorKey::from(scope.to_string());
+        carried_hidden.extend(
+            (carry.as_ref().and_then(|c| c.hidden(scope)))
+                .and_then(|id| Some((scope, renumber.carried(id)?))),
+        );
+        if !by_lender && let Some(binds) = carry.as_ref().and_then(|c| c.binds(scope)) {
             let decided = shell_carry::decide_binds(
                 scope,
                 binds,
@@ -331,7 +350,10 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     );
 
     // ghost の読み直しの前の面と着せ替えを、台本の `\s[面]`・`\![bind,…]` と同じ道で seriko へ出し直す
-    // （target は装着済み）。
+    // （target は装着済み）。合成シェルの着せ替えは借り口ごとに、面の合図より先に送る（初めの `Show` が
+    // 着せ替えた姿になる）。
+    shell_carry::restore_hidden(world, seat, &carried_hidden);
+    shell_carry::restore_dress(world, seat, carried_dress);
     shell_carry::replay(world, seat, &carried_shows, &carried_binds);
 
     // strict の判定に使う今のシェルとバルーンの事実を、装着した表示の層から入れる。

@@ -33,25 +33,35 @@ pub(crate) fn build_ghost(
     shells: &[ShellSpec<'_>],
 ) -> TempPath {
     let root = TempPath::under_target(label);
-    let ghost_master = root.path().join("ghost").join("master");
+    write_ghost(root.path(), ghost_descript, shells);
+    root
+}
+
+/// [`build_ghost`] の中身を `root` に書く。
+pub(crate) fn write_ghost(root: &Path, ghost_descript: Option<&[&str]>, shells: &[ShellSpec<'_>]) {
+    let ghost_master = root.join("ghost").join("master");
     std::fs::create_dir_all(&ghost_master).expect("ゴーストのフォルダ作成");
     if let Some(lines) = ghost_descript {
         write_lines(&ghost_master.join("descript.txt"), &[], lines);
     }
     for shell in shells {
-        let dir = root.path().join("shell").join(shell.folder);
-        std::fs::create_dir_all(&dir).expect("シェルのフォルダ作成");
-        write_lines(
-            &dir.join("descript.txt"),
-            &["seriko.use_self_alpha,1"],
-            shell.descript,
-        );
-        write_lines(&dir.join("surfaces.txt"), &[], shell.surfaces);
-        for image in shell.images {
-            write_solid_png(&dir.join(image.name), image);
-        }
+        write_shell(root, shell);
     }
-    root
+}
+
+/// `root` の `shell/<フォルダ>/` にシェルを書く。
+pub(crate) fn write_shell(root: &Path, shell: &ShellSpec<'_>) {
+    let dir = root.join("shell").join(shell.folder);
+    std::fs::create_dir_all(&dir).expect("シェルのフォルダ作成");
+    write_lines(
+        &dir.join("descript.txt"),
+        &["seriko.use_self_alpha,1"],
+        shell.descript,
+    );
+    write_lines(&dir.join("surfaces.txt"), &[], shell.surfaces);
+    for image in shell.images {
+        write_solid_png(&dir.join(image.name), image);
+    }
 }
 
 /// runonce の面（土台の上に 100・101・102 を 100ms ずつ）。

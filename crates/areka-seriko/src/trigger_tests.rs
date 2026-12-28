@@ -10,6 +10,7 @@ use std::num::NonZeroU32;
 fn runonce(id: u32) -> LoopAnimation {
     LoopAnimation {
         id,
+        gate: id,
         trigger: LoopTrigger::Runonce,
         needs_bind: false,
         once_first: false,
@@ -22,6 +23,7 @@ fn runonce(id: u32) -> LoopAnimation {
 fn periodic(id: u32, period_ms: u32) -> LoopAnimation {
     LoopAnimation {
         id,
+        gate: id,
         trigger: LoopTrigger::Periodic {
             period: ms(period_ms),
         },
@@ -36,6 +38,7 @@ fn periodic(id: u32, period_ms: u32) -> LoopAnimation {
 fn talk(id: u32, every: u32) -> LoopAnimation {
     LoopAnimation {
         id,
+        gate: id,
         trigger: LoopTrigger::Talk {
             every: NonZeroU32::new(every).expect("正"),
         },

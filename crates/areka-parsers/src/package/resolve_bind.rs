@@ -56,9 +56,37 @@ const SHELL_DESCRIPT_FILE: &str = "descript.txt";
 /// 走査は `parse_kv_with_line` の `BTreeMap` 反復順（キー昇順）で決定的。名前は書いた行の順に
 /// 並べ直し、重複 (カテゴリ, パーツ) は下流 seriko が後勝ち＝後の行で引く。
 /// shell descript が不在・読取不能なら空を返す（致命でない・不在のほかは `warn!`）。
-pub(super) fn read_bindgroup_defaults(
+pub fn read_bindgroup_defaults(
     shell_dir: &Path,
     default_encoding: DefaultEncoding,
+) -> BindGroupDefaults {
+    read_bindgroups(shell_dir, default_encoding, &mut None)
+}
+
+/// [`read_bindgroup_defaults`] と同じ転記を、記録を出さずに行い、崩れた行（`鍵,値`）を添えて返す。
+pub fn read_bindgroup_defaults_quiet(
+    shell_dir: &Path,
+    default_encoding: DefaultEncoding,
+) -> (BindGroupDefaults, Vec<String>) {
+    let mut broken = Some(Vec::new());
+    let defaults = read_bindgroups(shell_dir, default_encoding, &mut broken);
+    (defaults, broken.unwrap_or_default())
+}
+
+/// 崩れた行を、`$quiet` に集めるか、集めない読みなら `warn!` で残す。
+macro_rules! broken_row {
+    ($quiet:expr, $key:expr, $value:expr, $($rest:tt)+) => {
+        match $quiet {
+            Some(rows) => rows.push(format!("{},{}", $key, $value)),
+            None => tracing::warn!(key = %$key, $($rest)+),
+        }
+    };
+}
+
+fn read_bindgroups(
+    shell_dir: &Path,
+    default_encoding: DefaultEncoding,
+    quiet: &mut Option<Vec<String>>,
 ) -> BindGroupDefaults {
     let descript = shell_dir.join(SHELL_DESCRIPT_FILE);
     // shell descript は存在確定していない。読めなければ空（bindgroup 定義なしと同義）。
@@ -69,11 +97,13 @@ pub(super) fn read_bindgroup_defaults(
             return BindGroupDefaults::default();
         }
         Err(e) => {
-            tracing::warn!(
-                path = %descript.display(),
-                error = %e,
-                "シェルの descript.txt が読めないため着せ替えの定義を読まない"
-            );
+            if quiet.is_none() {
+                tracing::warn!(
+                    path = %descript.display(),
+                    error = %e,
+                    "シェルの descript.txt が読めないため着せ替えの定義を読まない"
+                );
+            }
             return BindGroupDefaults::default();
         }
     };
@@ -87,8 +117,10 @@ pub(super) fn read_bindgroup_defaults(
             if key.starts_with(CHAR_SCOPE_PREFIX)
                 && (key.contains(".bindgroup") || key.contains(".bindoption"))
             {
-                tracing::warn!(
-                    key = %key,
+                broken_row!(
+                    quiet,
+                    key,
+                    value,
                     line = *line,
                     "着せ替えの鍵の char の番号が 2 以上の数でないため読まない"
                 );
@@ -98,14 +130,16 @@ pub(super) fn read_bindgroup_defaults(
         // --- .default 経路（値 "1" のみ on・"0" は off・ほかは off のまま記録する）---
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.bindgroup_2a.default_2c_6570_5024:1
         if let Some(id) = parse_bindgroup_id(rest, BINDGROUP_PREFIX, BINDGROUP_DEFAULT_SUFFIX) {
-            let Some(id) = checked_id(id, key, *line) else {
+            let Some(id) = checked_id(id, key, value, *line, quiet) else {
                 continue;
             };
             match value.as_str() {
                 "1" => defaults.entry(scope).or_default().default_on.push(id),
                 "0" => {}
-                _ => tracing::warn!(
-                    key = %key,
+                _ => broken_row!(
+                    quiet,
+                    key,
+                    value,
                     line = *line,
                     value = %value,
                     "bindgroup .default の値が 0/1 でないため off として読む"
@@ -117,8 +151,8 @@ pub(super) fn read_bindgroup_defaults(
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.bindgroup_2a.name_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_30b5_30e0_30cd_30a4_30eb_540d:1
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.bindgroup_2a.name_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_30b5_30e0_30cd_30a4_30eb_540d:1
         if let Some(id) = parse_bindgroup_id(rest, BINDGROUP_PREFIX, BINDGROUP_NAME_SUFFIX) {
-            if let Some(id) = checked_id(id, key, *line)
-                && let Some(name) = parse_bindgroup_name(id, key, value, *line)
+            if let Some(id) = checked_id(id, key, value, *line, quiet)
+                && let Some(name) = parse_bindgroup_name(id, key, value, *line, quiet)
             {
                 defaults.entry(scope).or_default().names.push(name);
             }
@@ -126,11 +160,13 @@ pub(super) fn read_bindgroup_defaults(
         }
         // --- .hover 経路（値は当たり判定の名前）---
         if let Some(id) = parse_bindgroup_id(rest, BINDGROUP_PREFIX, BINDGROUP_HOVER_SUFFIX) {
-            if let Some(id) = checked_id(id, key, *line) {
+            if let Some(id) = checked_id(id, key, value, *line, quiet) {
                 let collision = value.trim();
                 if collision.is_empty() {
-                    tracing::warn!(
-                        key = %key,
+                    broken_row!(
+                        quiet,
+                        key,
+                        value,
                         line = *line,
                         scope,
                         group = id,
@@ -160,13 +196,15 @@ pub(super) fn read_bindgroup_defaults(
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.bindoption_2a.group_2c_30ab_30c6_30b4_30ea_540d_2c_30aa_30d7_30b7_30e7_30f3:1
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.bindoption_2a.group_2c_30ab_30c6_30b4_30ea_540d_2c_30aa_30d7_30b7_30e7_30f3:1
         if let Some(index) = parse_bindgroup_id(rest, BINDOPTION_PREFIX, BINDOPTION_GROUP_SUFFIX) {
-            if checked_id(index, key, *line).is_none() {
+            if checked_id(index, key, value, *line, quiet).is_none() {
                 continue;
             }
             // 崩れた宣言（カテゴリ空・認識語ゼロ）は寛容に読み流すが記録は残す。
             let Some(decl) = parse_bindoption_options(value) else {
-                tracing::warn!(
-                    key = %key,
+                broken_row!(
+                    quiet,
+                    key,
+                    value,
                     line = *line,
                     value = %value,
                     "bindoption .group の宣言が読めないため読み流す"
@@ -263,12 +301,20 @@ fn parse_bindgroup_id<'a>(key: &'a str, prefix: &str, suffix: &str) -> Option<&'
     key.strip_prefix(prefix)?.strip_suffix(suffix)
 }
 
-/// 番号の欄を [`decimal_u32`] で読み、外れたら鍵と行つきで `warn!` して `None`。
-fn checked_id(number: &str, key: &str, line: usize) -> Option<u32> {
+/// 番号の欄を [`decimal_u32`] で読み、外れたら鍵と行つきで `warn!` して（`quiet` なら集めて）`None`。
+fn checked_id(
+    number: &str,
+    key: &str,
+    value: &str,
+    line: usize,
+    quiet: &mut Option<Vec<String>>,
+) -> Option<u32> {
     let id = decimal_u32(number);
     if id.is_none() {
-        tracing::warn!(
-            key = %key,
+        broken_row!(
+            quiet,
+            key,
+            value,
             line,
             "bindgroup・bindoption の番号が数字だけの形でないため読まない"
         );
@@ -291,7 +337,13 @@ fn decimal_u32(number: &str) -> Option<u32> {
 /// サムネイル名として不透明保持）。第 1 フィールド（カテゴリ名）か第 2 フィールド（パーツ名）が
 /// 欠落／trim 後に空なら **転記対象外**（鍵と行つきの `warn!` を残し `None` を返す・
 /// 捏造しない）。第 3 フィールドが欠落／空なら `thumbnail == None`。展開・alias 解決はしない（転写層原則）。
-fn parse_bindgroup_name(id: u32, key: &str, value: &str, line: usize) -> Option<BindGroupName> {
+fn parse_bindgroup_name(
+    id: u32,
+    key: &str,
+    value: &str,
+    line: usize,
+    quiet: &mut Option<Vec<String>>,
+) -> Option<BindGroupName> {
     let mut fields = value.splitn(3, ',');
     let category = fields.next().unwrap_or("").trim();
     let part = fields.next().map(str::trim).unwrap_or("");
@@ -299,8 +351,10 @@ fn parse_bindgroup_name(id: u32, key: &str, value: &str, line: usize) -> Option<
 
     // カテゴリ名かパーツ名の無い宣言は正典上不完全＝転記しない（着せ替え ID を捏造しない）。
     if category.is_empty() || part.is_empty() {
-        tracing::warn!(
-            key = %key,
+        broken_row!(
+            quiet,
+            key,
+            value,
             line,
             value = %value,
             "bindgroup .name 宣言にカテゴリ名かパーツ名が無い（正典上不完全）ため転記対象外"
