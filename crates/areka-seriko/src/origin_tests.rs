@@ -16,6 +16,7 @@ const PART: Option<PartKey> = Some(PartKey::Surface(5));
 fn anim(id: u32, trigger: LoopTrigger, frames: &[(i64, u32)]) -> LoopAnimation {
     LoopAnimation {
         id,
+        gate: id,
         trigger,
         needs_bind: false,
         once_first: false,
@@ -347,6 +348,7 @@ fn holding_clock_without_a_drawn_frame_crosses_the_record() {
     };
     let a = LoopAnimation {
         id: 7,
+        gate: 7,
         trigger: LoopTrigger::Random { k: 1 },
         needs_bind: false,
         once_first: false,

@@ -417,6 +417,7 @@ fn shell_replace_ignores_the_attached_balloon_faces() {
             shell_table: AnimationTable::empty(),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: NamingDefaults::default(),
             keep: keep_both(),
         };
         assert!(sink.send_replace(replace, facts(&[(0, &[0])])));

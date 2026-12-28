@@ -19,7 +19,7 @@ use wintf::numerics::{Aabb, Transform2D};
 
 use crate::bindings::*;
 use crate::command::PresentError;
-use crate::gpu_atlas::{GpuAtlas, LeafDraw, LeafTone, hollow_groups};
+use crate::gpu_atlas::{GpuAtlas, LeafDraw, LeafTones, hollow_groups};
 
 /// 計画の重ね方 → 節の混ぜ方（写しはこの 1 か所）。
 pub(crate) fn mix_mode_of(mix: Mix) -> MixMode {
@@ -98,7 +98,7 @@ pub(crate) struct DrawNodes {
     /// 節の葉を記録した装置（替われば残す節の葉も差し替える）。
     device: Option<D2D1Device>,
     /// 節の葉の直し方（替われば残す節の葉も差し替える）。
-    tone: LeafTone,
+    tones: LeafTones,
 }
 
 /// 計画の 1 項と、それを写した節。外から `clip`（範囲の切り抜き）→ `node` → `cut`（まとめの中の切り抜き）。
@@ -128,7 +128,7 @@ impl DrawNodes {
             parents: Vec::new(),
             hollow: Vec::new(),
             device: None,
-            tone: LeafTone::AsIs,
+            tones: LeafTones::default(),
         }
     }
 
@@ -137,13 +137,13 @@ impl DrawNodes {
     /// 計画が短くなって余った後ろの節は消さずに隠し、次に伸びたら見えるように戻して使う（戻した項も
     /// 作り直した数に入れる）。形の違う所から後ろは、隠してある節も含めて消す。
     ///
-    /// `gpu` の装置か `tone` が前の写しと違えば、残す節の葉も差し替える。絵の節には `tone` で直した葉を載せる。
+    /// `gpu` の装置か `tones` が前の写しと違えば、残す節の葉も差し替える。絵の節には `tones` で直した葉を載せる。
     pub(crate) fn sync(
         &mut self,
         world: &mut World,
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
-        tone: LeafTone,
+        tones: &LeafTones,
     ) -> Result<usize, PresentError> {
         let extent = (plan.extent.w, plan.extent.h);
         self.hollow.clear();
@@ -163,7 +163,7 @@ impl DrawNodes {
             self.drop_from(world, keep);
         }
         let shown = self.live.min(keep);
-        let relink = self.device.as_ref() != Some(gpu.device()) || self.tone != tone;
+        let relink = self.device.as_ref() != Some(gpu.device()) || self.tones != *tones;
         let parents = &mut self.parents;
         parents.clear();
         parents.push((self.root, (0.0, 0.0)));
@@ -177,14 +177,14 @@ impl DrawNodes {
                 let back = i >= shown;
                 if back {
                     // 隠している間の装置・直し方の替わりを取りこぼさないよう、葉は必ず差し替える。
-                    update(world, gpu, &mut self.slots[i], item, around, tone)?;
+                    update(world, gpu, &mut self.slots[i], item, around, tones)?;
                     show(world, &self.slots[i], true);
                 } else if relink || self.slots[i].item != *item || self.slots[i].around != around {
-                    update(world, gpu, &mut self.slots[i], item, around, tone)?;
+                    update(world, gpu, &mut self.slots[i], item, around, tones)?;
                 }
             } else {
                 self.slots
-                    .push(spawn(world, gpu, parent, item, around, tone)?);
+                    .push(spawn(world, gpu, parent, item, around, tones)?);
             }
             self.live = self.live.max(i + 1);
             match item {
@@ -214,7 +214,7 @@ impl DrawNodes {
         }
         self.live = plan.items.len();
         self.device = Some(gpu.device().clone());
-        self.tone = tone;
+        self.tones = tones.clone();
         Ok(plan.items.len() - shown)
     }
 
@@ -360,7 +360,7 @@ fn parts(
     gpu: &mut GpuAtlas,
     item: &PlanItem,
     around: Around,
-    tone: LeafTone,
+    tones: &LeafTones,
 ) -> Result<Option<Parts>, PresentError> {
     Ok(Some(match *item {
         PlanItem::Image {
@@ -380,7 +380,7 @@ fn parts(
             Parts {
                 content: Some(VisualDrawContent {
                     local_aabb: Aabb::new(0.0, 0.0, size.0, size.1),
-                    command_list: gpu.toned_leaf(element, draw, tone)?.clone(),
+                    command_list: gpu.toned_leaf(element, draw, tones)?.clone(),
                     interpolation_mode: draw.interpolation(),
                     // 不透明度を持つ絵は、まとめを閉じるときに重ねる。
                     mix_mode: if sheet { MixMode::default() } else { mix_mode },
@@ -466,7 +466,7 @@ fn spawn(
     parent: Entity,
     item: &PlanItem,
     around: Around,
-    tone: LeafTone,
+    tones: &LeafTones,
 ) -> Result<Slot, PresentError> {
     let mut slot = Slot {
         item: item.clone(),
@@ -475,7 +475,7 @@ fn spawn(
         node: None,
         cut: None,
     };
-    let Some(parts) = parts(gpu, item, around, tone)? else {
+    let Some(parts) = parts(gpu, item, around, tones)? else {
         return Ok(slot);
     };
     slot.clip = parts
@@ -511,9 +511,9 @@ fn update(
     slot: &mut Slot,
     item: &PlanItem,
     around: Around,
-    tone: LeafTone,
+    tones: &LeafTones,
 ) -> Result<(), PresentError> {
-    if let Some(parts) = parts(gpu, item, around, tone)? {
+    if let Some(parts) = parts(gpu, item, around, tones)? {
         let (turn, place) = parts.clip.unzip();
         set(world, slot.clip, turn);
         set(world, slot.clip, place);

@@ -7,6 +7,7 @@
 
 use areka_parsers::shell::Animation;
 
+use crate::lenders::{Lenders, log_surface};
 use crate::normalized::SurfaceMaster;
 use crate::world::Records;
 
@@ -37,13 +38,14 @@ pub(crate) fn rows(lines: usize, animations: &[Animation]) -> usize {
 
 /// 走査 1 回の範囲の残りの数と、報告済みの印。
 #[derive(Debug)]
-pub(crate) struct Budget {
+pub(crate) struct Budget<'a> {
     limit: usize,
     left: usize,
     reported: bool,
+    lenders: Option<&'a Lenders>,
 }
 
-impl Budget {
+impl<'a> Budget<'a> {
     /// 記録を出す予算（テストの口・本番の走査は記録の出し分けを渡す [`Budget::with_records`]）。
     #[cfg(test)]
     pub(crate) fn new(limit: usize) -> Self {
@@ -56,7 +58,14 @@ impl Budget {
             limit,
             left: limit,
             reported: !records.emits(),
+            lenders: None,
         }
+    }
+
+    /// 借りたサーフェスが根なら、尽きた記録を相手のフォルダと相手での番号を書いた `debug!` にする。
+    pub(crate) fn naming(self, lenders: &'a Lenders) -> Self {
+        let lenders = Some(lenders);
+        Self { lenders, ..self }
     }
 
     /// 面に 1 つ入る前に呼ぶ。入る 1 とその面の行の数 `rows`（[`surface_rows`]）をまとめて引けたら true。
@@ -89,10 +98,11 @@ impl Budget {
             return;
         }
         self.reported = true;
-        tracing::error!(
-            target: "areka_emo_compose",
-            walk,
-            root,
+        log_surface!(
+            self.lenders.and_then(|lenders| lenders.origin(root)),
+            error,
+            [walk],
+            root = root,
             budget = self.limit,
             "入れ子の広がりが予算を越えた: まだ入っていない枝を捨てる"
         );

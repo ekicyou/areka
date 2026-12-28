@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use areka_emo_compose::{BoxName, SurfaceKeyOutcome, TextPlace, TextRoute};
+use areka_emo_compose::{BoxName, SurfaceKeyOutcome, SurfaceRenumber, TextPlace, TextRoute};
 use areka_sakura::cluster::cluster_count;
 use areka_sakura::reveal::chunk_reveal_offsets;
 use dola::{TimeDelta, TimePoint, TimeSpan};
@@ -113,6 +113,21 @@ impl TalkFeed {
         let dropped = self.cut_unrevealed(at);
         self.route.reset(&routing.boxes);
         dropped
+    }
+
+    #[cfg(test)]
+    pub(crate) fn surface(&self) -> Option<u32> {
+        self.route.surface()
+    }
+
+    /// シェルの差し替え: 今の番号だけを新しいシェルの番号へ替える（[`TextRoute::renumber`]）。
+    pub(crate) fn renumber_surface(
+        &mut self,
+        renumber: &SurfaceRenumber,
+        surface_ids: &BTreeSet<u32>,
+        candidates: &[u32],
+    ) {
+        self.route.renumber(renumber, surface_ids, candidates);
     }
 
     /// シェルの切替（効いた時刻 `at`）: 箱の場所のその時刻より後に現れる字を捨て、箱の場所を塊の頭から

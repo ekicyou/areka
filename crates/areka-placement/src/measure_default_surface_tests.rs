@@ -30,9 +30,13 @@ fn measure_chars(
     let mut result = None;
     with_com_initialized(|| {
         let (out, events) = capture(|| {
-            measure_scope_sizes(shell, &balloon_root(), &[0, 1], defaults, &|_| {
-                MeasureScaling::IDENTITY
-            })
+            measure_scope_sizes(
+                &ShellSource::without_lenders(shell),
+                &balloon_root(),
+                &[0, 1],
+                defaults,
+                &|_| MeasureScaling::IDENTITY,
+            )
             .expect("測りは通る")
         });
         let sizes = out

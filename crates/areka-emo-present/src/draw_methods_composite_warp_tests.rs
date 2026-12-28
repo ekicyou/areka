@@ -39,7 +39,7 @@ fn draw_with(
     let mut world = World::new();
     let root = world.spawn((Visual::default(), place(0, 0, w, h))).id();
     DrawNodes::new(root)
-        .sync(&mut world, gpu, plan, LeafTone::AsIs)
+        .sync(&mut world, gpu, plan, &LeafTone::AsIs.into())
         .expect("節へ写す");
     let mut q = world.query::<&mut VisualDrawContent>();
     for mut c in q.iter_mut(&mut world) {

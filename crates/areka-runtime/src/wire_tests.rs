@@ -33,6 +33,7 @@ fn build_boot_assets_for_pairs_shell_and_balloon_author_dpi() {
             balloon: 144,
         },
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &DefaultSurfaces::builtin(),
         areka_emo_compose::ComposeMode::U8,
     )
@@ -67,6 +68,7 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
         ticker: TickerMode::Disabled,
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
+        roots: None,
     };
 
     let outcome = wire_runtime(
@@ -134,6 +136,7 @@ fn boot_balloon_faces_reach_seriko_before_the_first_script() {
         ticker: TickerMode::Disabled,
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
+        roots: None,
     };
     let (outcome, events) = capture(|| {
         wire_runtime(
@@ -189,6 +192,7 @@ fn boot_assets_drop_only_the_extra_scope_whose_balloon_fails() {
             &[0, 1, 2, 3],
             AuthorDpi::DEFAULT,
             None,
+            &areka_emo_present::shell_locator::NoLocator,
             &DefaultSurfaces::builtin(),
             areka_emo_compose::ComposeMode::U8,
         )
@@ -225,6 +229,7 @@ fn boot_assets_still_fail_when_scope1_balloon_fails() {
         &[0, 1, 2],
         AuthorDpi::DEFAULT,
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &DefaultSurfaces::builtin(),
         areka_emo_compose::ComposeMode::U8,
     );
@@ -238,11 +243,78 @@ fn naming_defaults_come_from_descript_default_surfaces() {
         "char2.seriko.defaultsurface,30
 ",
     );
-    let defaults =
-        naming_defaults(&areka_placement::descript_window_keys::read_default_surfaces(&ghost_kv));
+    let defaults = crate::assets::naming_defaults(
+        &areka_emo_compose::EmoWorld::build(&areka_parsers::shell::parse("")),
+        &areka_placement::descript_window_keys::read_default_surfaces(&ghost_kv),
+    );
     assert_eq!(
         defaults.written.get(&ActorKey::from("2".to_string())),
         Some(&vec![30, 10])
     );
     assert_eq!(defaults.others, vec![10]);
+}
+
+/// 合成シェルで起きたとき、`\p[2]` の既定の面はそのシェルの別名から引く（窓が無くても）。別名の無い 3 には
+/// 出せる面が無く、警告が 1 件残る。
+#[test]
+fn a_composite_boot_hands_the_borrowed_first_surfaces_to_naming() {
+    use crate::assets::composite_tests::{alias, fixture, surface};
+    fn name_then_fail(
+        _: &mut World,
+        _: RuntimeInputs,
+        sources: &CueSinkSources,
+        _: Sender<KanadeNotice>,
+        _: Option<&str>,
+    ) -> Result<areka_ghost::GhostRuntime, GhostBootError> {
+        let mut sink = sources.surface.clone();
+        for scope in ["2", "3"] {
+            sink.emit(dola::cue::test_support::carrier_cue(
+                scope,
+                areka_sakura::SCOPE_TAG_CARRIER,
+                &[],
+            ));
+        }
+        while sink.close().is_ok() {
+            std::thread::yield_now();
+        }
+        Err(GhostBootError::Mount(MountError::StartPointMissing {
+            expected: PathBuf::new(),
+        }))
+    }
+
+    let fixture = fixture(&(surface(0, "p30") + &alias("char2", "10,[a:0]")));
+    let inputs = RuntimeInputs {
+        ghost_root: fixture.ghost(),
+        balloon_root: emo2_balloon_root(),
+        shiori: ShioriWiring::Helper {
+            helper_dir: PathBuf::from("helper"),
+        },
+        ticker: TickerMode::Disabled,
+        app_profile_dir: None,
+        boot_origin: BootOrigin::Plain,
+        roots: Some(fixture.roots()),
+    };
+    let (_, events) = capture(|| {
+        wire_runtime(
+            &mut World::new(),
+            inputs,
+            &[0, 1],
+            AuthorDpi::DEFAULT,
+            None,
+            std::sync::mpsc::channel().0,
+            Some("own"),
+            &DefaultSurfaces::builtin(),
+            name_then_fail,
+        )
+    });
+    let missing: Vec<_> = events
+        .iter()
+        .filter(|e| e.message().contains("名指しの既定の面の候補"))
+        .map(|e| (e.level, e.field("scope"), e.field("candidates")))
+        .collect();
+    assert_eq!(
+        missing,
+        [(tracing::Level::WARN, Some("3"), Some("[10]"))],
+        "{events:?}"
+    );
 }

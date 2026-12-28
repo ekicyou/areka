@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use areka_emo_atlas::{DecodedImage, ElementDecoder};
-use areka_parsers::shell::CollisionRegion;
+use areka_parsers::shell::{CollisionRegion, ElementPath, LenderId};
 
 /// 画素ごとに「当たる／当たらない」を持つ、画像と同じ大きさのマスク。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,32 +55,37 @@ pub fn region_mask(image: &DecodedImage, rgb: [u8; 3], invert: bool) -> RegionMa
     }
 }
 
-/// 同じファイルの見分け（区切りを揃え ASCII の大小文字を畳む）。
-fn file_key(file: &str) -> String {
-    file.replace('/', "\\").to_ascii_lowercase()
+/// 同じファイルの見分け（借り口と、区切りを揃え ASCII の大小文字を畳んだ名前）。
+type FileKey = (LenderId, String);
+
+fn file_key(file: &ElementPath) -> FileKey {
+    let name = file.as_str().replace('/', "\\").to_ascii_lowercase();
+    (file.lender(), name)
 }
 
 /// `region` の画像をファイルごとに 1 度読み、（ファイル・色・反転）ごとに持つマスクの集まり。
 #[derive(Debug, Default)]
 pub struct RegionMasks {
-    masks: HashMap<(String, [u8; 3], bool), Arc<RegionMask>>,
-    unreadable: Vec<(String, String)>,
+    masks: HashMap<(FileKey, [u8; 3], bool), Arc<RegionMask>>,
+    unreadable: Vec<(ElementPath, String)>,
 }
 
 impl RegionMasks {
-    /// 並びの中の `region` を全部たどり、ファイルごとに 1 度だけ `base_dir.join(書いた名前)` を
-    /// 乗算しない読みで読む。抜き色と透過の宣言は当てない。
-    pub fn load<'a>(
+    /// 並びの中の `region` を全部たどり、ファイルごとに 1 度だけ `dir_of(借り口).join(書いた名前)` を
+    /// 乗算しない読みで読む。同じフォルダの 2 つの借り口は、読んだ画像とマスクを分け合う。抜き色と透過の宣言は当てない。
+    pub fn load<'a, 'd>(
         regions: impl Iterator<Item = &'a CollisionRegion>,
-        base_dir: &Path,
+        dir_of: impl Fn(LenderId) -> &'d Path,
         decoder: &impl ElementDecoder,
     ) -> Self {
         let mut out = RegionMasks::default();
-        let mut images: HashMap<String, Option<DecodedImage>> = HashMap::new();
+        let mut images: HashMap<(&Path, String), Option<DecodedImage>> = HashMap::new();
+        let mut shared: HashMap<_, Arc<RegionMask>> = HashMap::new();
         for region in regions {
             let file = file_key(&region.file);
-            let image = images.entry(file.clone()).or_insert_with(|| {
-                match decoder.decode_unmultiplied(&base_dir.join(&region.file)) {
+            let dir = dir_of(region.file.lender());
+            let image = images.entry((dir, file.1.clone())).or_insert_with(|| {
+                match decoder.decode_unmultiplied(&dir.join(region.file.as_str())) {
                     Ok(image) => Some(image),
                     Err(e) => {
                         out.unreadable.push((region.file.clone(), e.to_string()));
@@ -90,9 +95,10 @@ impl RegionMasks {
             });
             let Some(image) = image else { continue };
             let rgb = [region.red, region.green, region.blue];
-            out.masks
-                .entry((file, rgb, region.invert))
+            let mask = shared
+                .entry((dir, file.1.clone(), rgb, region.invert))
                 .or_insert_with(|| Arc::new(region_mask(image, rgb, region.invert)));
+            out.masks.insert((file, rgb, region.invert), mask.clone());
         }
         out
     }
@@ -107,7 +113,7 @@ impl RegionMasks {
     }
 
     /// 読めなかったファイル（書いた名前と理由）。ファイルごとに 1 件。
-    pub fn unreadable(&self) -> &[(String, String)] {
+    pub fn unreadable(&self) -> &[(ElementPath, String)] {
         &self.unreadable
     }
 }

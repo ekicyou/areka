@@ -12,6 +12,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
 use areka_parsers::package::GhostNames;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_runtime::shell_locator::boot_locator;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
@@ -213,18 +214,16 @@ fn prepare_with_shell(
         }
         found
     });
-    let shell = running.or_else(|| {
-        crate::boot_resolve::decide_boot_shell(
-            world
-                .get_resource::<crate::boot_config::BootContext>()
-                .map(|ctx| &ctx.roots),
-            &cfg.ghost_root,
-        )
-    });
+    let roots = world
+        .get_resource::<crate::boot_config::BootContext>()
+        .map(|ctx| ctx.roots.clone());
+    let shell =
+        running.or_else(|| crate::boot_resolve::decide_boot_shell(roots.as_ref(), &cfg.ghost_root));
     let prepared = areka_placement::prepare_ghost_windows_for_shell(
         &cfg.ghost_root,
         &cfg.balloon_root,
         shell.as_deref(),
+        boot_locator(roots).as_ref(),
     )?;
     world
         .get_resource_or_init::<BootShellChoices>()
@@ -429,6 +428,7 @@ impl GhostBootInputs {
                 ticker: areka_ghost::TickerMode::Real(Default::default()),
                 app_profile_dir,
                 boot_origin,
+                roots: None,
             },
             helper_dir,
             modules,
@@ -669,13 +669,17 @@ impl BootTarget {
 /// 取り出した起動のシェル（[`take_boot_shell`]）で、結線へそのまま渡す。
 fn boot_wired(
     world: &mut World,
-    wiring: areka_runtime::RuntimeInputs,
+    mut wiring: areka_runtime::RuntimeInputs,
     target: BootTarget,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
     shell: Option<&str>,
 ) -> Result<GhostSession, BootWiringFailed> {
+    // 表示も、窓の大きさの測りと同じ根の並びで合成シェルの相手を探す。
+    wiring.roots = world
+        .get_resource::<crate::boot_config::BootContext>()
+        .map(|ctx| ctx.roots.clone());
     let ghost_dir = wiring.ghost_root.clone();
     let (kanade_stop, notices) = mpsc::channel();
 
@@ -754,12 +758,20 @@ pub(crate) mod boot_shell_tests;
 mod boot_scopes_tests;
 
 #[cfg(test)]
+#[path = "boot_composite_shell_tests.rs"]
+mod boot_composite_shell_tests;
+
+#[cfg(test)]
 #[path = "boot_log_ghost_tests.rs"]
 mod boot_log_ghost_tests;
 
 #[cfg(test)]
 #[path = "shell_balloon_switch_session_lap_tests.rs"]
 pub(crate) mod shell_balloon_switch_session_lap_tests;
+
+#[cfg(test)]
+#[path = "shell_balloon_switch_composite_tests.rs"]
+mod shell_balloon_switch_composite_tests;
 
 #[cfg(any(test, feature = "test-support"))]
 #[path = "shell_balloon_switch_session_lap_test_support.rs"]

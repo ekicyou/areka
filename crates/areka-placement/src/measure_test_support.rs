@@ -4,12 +4,13 @@
 use std::path::Path;
 
 use areka_emo_atlas::ElementDecoder;
+use areka_emo_present::shell_locator::ShellSource;
 
 use crate::descript_window_keys::DefaultSurfaces;
 use crate::error::PlacementError;
 use crate::resolver::ScopeInput;
 
-/// [`super::measure_with_reader`] へそのまま渡す。
+/// [`super::measure_with_reader`] へ、相手を探さない対象で渡す。
 pub fn measure_with_reader(
     reader: &impl ElementDecoder,
     shell_dir: &Path,
@@ -17,10 +18,11 @@ pub fn measure_with_reader(
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
 ) -> Result<Vec<ScopeInput>, PlacementError> {
-    super::measure_with_reader(reader, shell_dir, balloon_root, scope_ids, default_surfaces)
+    let shell = ShellSource::without_lenders(shell_dir);
+    super::measure_with_reader(reader, &shell, balloon_root, scope_ids, default_surfaces)
 }
 
-/// [`super::measure_baked`] へそのまま渡す。
+/// [`super::measure_baked`] へ、相手を探さない対象で渡す。
 pub fn measure_baked(
     decoder: &impl ElementDecoder,
     shell_dir: &Path,
@@ -30,7 +32,7 @@ pub fn measure_baked(
 ) -> Result<Vec<ScopeInput>, PlacementError> {
     super::measure_baked(
         decoder,
-        shell_dir,
+        &ShellSource::without_lenders(shell_dir),
         balloon_root,
         scope_ids,
         default_surfaces,

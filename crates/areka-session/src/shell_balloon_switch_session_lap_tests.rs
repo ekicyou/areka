@@ -89,6 +89,11 @@ impl Look {
         !self.children.is_empty() && self.children.iter().all(|c| c.len() == 2)
     }
 
+    /// 窓寸の並び（scope の順）。
+    pub(super) fn sizes(self) -> Vec<Option<(i32, i32)>> {
+        self.sizes
+    }
+
     fn entities(&self) -> BTreeSet<Entity> {
         self.children.iter().flatten().copied().collect()
     }

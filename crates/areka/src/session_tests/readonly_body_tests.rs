@@ -49,7 +49,7 @@ fn files_calling(files: &[(String, String)], needle: &str, def: &str) -> Vec<Str
 // 針は実行時に組む（この試験の源そのものが当たらないように）。
 
 #[test]
-fn engage_is_called_only_from_main() {
+fn engage_is_called_only_from_main_and_the_offline_dump() {
     let mut files = all_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
     files.extend(
         all_sources(&areka_session::crate_source_test_support::crate_path(
@@ -66,7 +66,7 @@ fn engage_is_called_only_from_main() {
 
     let mut outside: Vec<String> = files_calling(&files, &["readonly::", "engage"].concat(), &def)
         .into_iter()
-        .filter(|rel| rel != "main.rs")
+        .filter(|rel| rel != "main.rs" && rel != "offline_dump/mod.rs")
         .collect();
     // `use super::*` で名前だけで呼べる所（このモジュールとその試験）は、裸の呼び出しも禁じる。
     let bare: Vec<(String, String)> = files
@@ -83,7 +83,7 @@ fn engage_is_called_only_from_main() {
     outside.extend(files_calling(&bare, &["engage", "("].concat(), &def));
     assert!(
         outside.is_empty(),
-        "main.rs の外から engage を呼ぶ所: {outside:?}"
+        "main.rs と offline_dump の外から engage を呼ぶ所: {outside:?}"
     );
 }
 
