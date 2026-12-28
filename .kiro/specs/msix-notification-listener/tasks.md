@@ -187,3 +187,4 @@
 - 拾い始めた直後の最初の一覧の読み取りが失敗すると、初めて読めるまでに届いた通知は、前から在った物として覚えるだけで送らない（`watcher.rs` の `pick`）。
 - 3.10 の測りは、Windows の一覧に通知が 12 件在るときの値。件数が多いときの CPU 時間は測っていない。
 - `actor-enter`（PR#814）を取り込み、`cue_command_log_guard_test` の `OWN_ADDRESS` に `crates/areka-seriko/src/actor_cast.rs` を足した（自分宛の命令の誤りの記録）。
+- 完了の棚卸（2026-12-28）: その場で解決 0 件・申し送り 2 件（`alloc-talk-cage-flakes` に赤の値 2 行、`tasktray-balloon` に自分の通知の拾い直し）・起票 0 件。

@@ -94,3 +94,7 @@
 
 - `msix-notification-listener` は、ほかのアプリの Windows の通知を拾い、`OnOSNotification` でゴーストへ送る。台本から出した通知を拾い直すと、通知を出す返事がまた通知を呼び、止まらなくなる。
 - MSIX 版で areka 自身の通知を除く処理は `msix-notification-listener` が作る。zip 版の見分けは、この spec が使う通知の出し方で決まるので、この spec が作る。先に着地した方に合わせて、後から着地する方が確かめる。
+- **この spec の `requirements.md`・`design.md`・`tasks.md` には、areka 自身の通知を拾い直すことの記載が無い**（2026-12-28 に確かめた）。実装の前に次の 2 つを要件とタスクに足すかを決める。
+  - zip 版: `msix-notification-listener` は自分の通知を見分けない。何も足さないと、台本の通知を `OnOSNotification` が拾い、返事がまた通知を出す繰り返しになりうる。
+  - MSIX 版: 自分のパッケージの家族名の通知は送らない。確かめたのは、包みの中で動かしたコマンドが出したトーストだけで、この spec が使う出し方（`Shell_NotifyIcon`）の通知に同じ家族名が付くかは測っていない。家族名を読めなかった通知は、そのまま送られる。
+- 参照先: `.kiro/specs/completed/msix-notification-listener/design.md` の Revalidation Triggers と、`verification/handover.md` の B。
