@@ -99,6 +99,7 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
         let mine = mine.into_iter().map(|(_, o)| o).collect();
         watch_seat(world, seat, mine, &news, &mut read_lines);
     }
+    tooltip_turn::drop_orphan(world);
     for (_, over) in overs {
         crate::seat_route::warn_unresolved_once::<MouseWiring>(world, over.window);
     }
@@ -433,6 +434,7 @@ fn watch_seat(
         }
     }
     send_anims(world, seat, anims);
+    tooltip_turn::advance(world, seat, &overs);
 
     let mut earliest: Option<u64> = None;
     watch_rest(world, seat, &overs, &moved_windows, now_ms, &mut earliest);
@@ -521,7 +523,8 @@ fn watch_rest(
     }
 }
 
-/// 期限が来た窓の今の面の当たり判定で止まったを送る。名前があれば送れたかに関わらずその滞在を使い切る。
+/// 期限が来た窓の今の面の当たり判定で止まったを送り、送れたらツールチップを出す機会を渡す。
+/// 名前があれば送れたかに関わらずその滞在を使い切る。
 fn send_rest(world: &mut World, seat: GhostSeatId, o: &Over) {
     if o.transparent {
         tracing::debug!(
@@ -545,7 +548,7 @@ fn send_rest(world: &mut World, seat: GhostSeatId, o: &Over) {
         scope: o.scope,
         x: hit.surface_point.0,
         y: hit.surface_point.1,
-        region: Some(region),
+        region: Some(region.clone()),
         kind: MouseEventKind::Hover(HoverEdge::Rest),
     };
     let sent = wiring.send_mouse(input, "hover_rest");
@@ -554,6 +557,7 @@ fn send_rest(world: &mut World, seat: GhostSeatId, o: &Over) {
     }
     if sent {
         push_hover_cursor(world, o.window);
+        tooltip_turn::opportunity(world, seat, o, hit.surface_point, region);
     }
 }
 
@@ -622,6 +626,10 @@ mod anim_tests;
 #[cfg(test)]
 #[path = "char_watch_rest_tests.rs"]
 mod rest_tests;
+
+#[cfg(test)]
+#[path = "char_watch_tooltip_tests.rs"]
+mod tooltip_tests;
 
 /// OS の「マウスを止めたと見なす時間」（ms）。読めなければ 400 で続け、警告はプロセスで 1 回だけ。
 pub(crate) fn os_hover_ms() -> u64 {

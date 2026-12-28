@@ -52,7 +52,7 @@ fn fake<R>(f: impl FnOnce(&mut Fake) -> R) -> R {
 }
 
 /// 番号は 1 から、出した順。
-const PORT: TooltipPort = TooltipPort {
+pub(crate) const PORT: TooltipPort = TooltipPort {
     ready: |_| fake(|f| f.ready.clone()),
     show: |_, request| {
         fake(|f| {
@@ -87,8 +87,7 @@ fn no_hit(scope: u32, x: i64, y: i64) -> HitRegion {
     }
 }
 
-/// スコープ 1 の窓の `Head` の上で、滞在の 1 回を使った所。
-fn rig() -> Rig {
+pub(crate) fn reset_fake() {
     fake(|f| {
         *f = Fake {
             ready: TooltipReady::Ready,
@@ -97,6 +96,11 @@ fn rig() -> Rig {
             hides: Vec::new(),
         }
     });
+}
+
+/// スコープ 1 の窓の `Head` の上で、滞在の 1 回を使った所。
+fn rig() -> Rig {
+    reset_fake();
     let (mut world, rx) = world_with_wiring(no_hit, Box::new(|| 0));
     world.insert_resource(PORT);
     let window = world
@@ -221,15 +225,15 @@ impl Rig {
     }
 }
 
-fn set_progress(progress: TooltipProgress) {
+pub(crate) fn set_progress(progress: TooltipProgress) {
     fake(|f| f.progress = progress);
 }
 
-fn shows() -> Vec<TooltipRequest> {
+pub(crate) fn shows() -> Vec<TooltipRequest> {
     fake(|f| f.shows.clone())
 }
 
-fn hides() -> Vec<TooltipId> {
+pub(crate) fn hides() -> Vec<TooltipId> {
     fake(|f| f.hides.clone())
 }
 
@@ -259,7 +263,7 @@ fn lines(events: &[CapturedEvent]) -> Vec<String> {
         .collect()
 }
 
-fn logged(f: impl FnOnce()) -> Vec<String> {
+pub(crate) fn logged(f: impl FnOnce()) -> Vec<String> {
     lines(&capture(f).1)
 }
 
@@ -672,6 +676,31 @@ fn failing_and_leaving_in_the_same_tick_keeps_the_warning() {
         ]
     );
     assert!(r.is_idle());
+}
+
+#[test]
+fn closing_by_itself_and_a_press_in_the_same_tick_hides_once_as_pressed() {
+    let mut r = Rig::shown();
+    set_progress(TooltipProgress::Closed);
+    r.over.pressed = true;
+    let log = logged(|| {
+        r.advance();
+        r.advance();
+    });
+    assert_eq!(log, ["DEBUG hidden Pressed"]);
+    assert_eq!(hides(), [TooltipId(1)]);
+}
+
+/// 滞在の覚えが残っていても、カーソルの居る窓の並びに無ければ出たとみなす。
+#[test]
+fn a_window_missing_from_the_present_cursors_hides_once_as_left() {
+    let mut r = Rig::shown();
+    let log = logged(|| {
+        advance(&mut r.world, SEAT, &[]);
+        advance(&mut r.world, SEAT, &[]);
+    });
+    assert_eq!(log, ["DEBUG hidden LeftRegion"]);
+    assert_eq!(hides(), [TooltipId(1)]);
 }
 
 #[test]

@@ -39,3 +39,16 @@ fn cursor_box_is_centred_on_a_point_at_negative_coordinates() {
         }
     );
 }
+
+#[test]
+fn cursor_box_stops_at_the_ends_of_the_coordinates() {
+    assert_eq!(
+        cursor_box((i32::MIN, i32::MAX), 32),
+        TooltipRect {
+            left: i32::MIN,
+            top: i32::MAX - 32,
+            right: i32::MIN + 32,
+            bottom: i32::MAX,
+        }
+    );
+}

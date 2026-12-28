@@ -2,7 +2,6 @@
 //!
 //! 番はプロセスに 1 つ。文字の決め方（定義リスト、無ければゴーストの答え）・改行の読み方・避ける矩形・
 //! 消すきっかけもここが決める。出し消しは [`TooltipPort`] に頼み、答えも表示も待たない。
-#![cfg_attr(not(test), expect(dead_code, reason = "見張りがまだ番を呼ばない"))]
 
 use areka_actor::ReplyReceiver;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
@@ -395,10 +394,10 @@ pub(crate) fn display_text(raw: &str) -> String {
 pub(crate) fn cursor_box(at: (i32, i32), extent: i32) -> TooltipRect {
     let (x, y) = at;
     TooltipRect {
-        left: x - extent,
-        top: y - extent,
-        right: x + extent,
-        bottom: y + extent,
+        left: x.saturating_sub(extent),
+        top: y.saturating_sub(extent),
+        right: x.saturating_add(extent),
+        bottom: y.saturating_add(extent),
     }
 }
 
@@ -408,4 +407,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "tooltip_turn_state_tests.rs"]
-mod state_tests;
+pub(super) mod state_tests;
