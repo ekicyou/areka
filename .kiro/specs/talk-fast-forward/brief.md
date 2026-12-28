@@ -143,4 +143,4 @@
 
 - `\![play,again]` の出し直しでは、`actor-enter` がしまった着せ替えを全員分捨てる（今立っている人の名札は残す）。捨てる働きは `actor-enter` が `areka-seriko` に用意してテストする。印を読んでこの働きを呼ぶ結線は、この spec の持ち分。
 - `actor-enter` は `consumer_ledger.rs` に `play,again` の行を足さない。
-- 根拠は `.kiro/specs/actor-enter/requirements.md` の要件 5.6（完了の後は `.kiro/specs/completed/actor-enter/`）。
+- 根拠は `.kiro/specs/completed/actor-enter/requirements.md` の要件 5.6。
