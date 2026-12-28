@@ -2,6 +2,7 @@
 
 mod blocks;
 mod bounds;
+mod held;
 mod rows;
 mod settings;
 mod text;
@@ -12,21 +13,33 @@ use tracing::warn;
 use windows_core::PCWSTR;
 use windows_reactor::{Border, ComboBox, KeyEventInfo, PointerEventInfo, RoutedCallback, View};
 
+use crate::api::TextWindowId;
 use crate::bindings::{HWND, IDC_ARROW, LoadCursorW, SetCursor};
 
 pub(super) use settings::{
     PageCall, SettingsWindow, SettingsWindowInput, has_pages, next_page_call,
     open_hwnd as open_settings_hwnd,
 };
-pub(super) use text::{
-    ShowLog, TextWindow, TextWindowInput, open_hwnd, replaces, show_log, showable,
-};
+pub(super) use text::{ShowLog, TextWindow, TextWindowInput, replaces, show_log, showable};
 
 /// 開いている文章の窓と設定の窓の取っ手。
 pub(super) fn open_hwnds() -> Vec<HWND> {
     let mut open = text::open_hwnds();
     open.extend(settings::open_hwnd());
     open
+}
+
+/// 文章の窓を出す頼みを受けた。開いている窓に届かなければ控え、残す記録の種類を答える。
+pub(super) fn ask_text_window(id: TextWindowId) -> ShowLog {
+    let reaches_open = text::reaches_open(id);
+    held::waiting(|waiting| waiting.asked(id, reaches_open));
+    show_log(reaches_open)
+}
+
+/// 閉じた文章の窓の記述を手放してよいか。
+pub(super) fn releases_text_window(id: TextWindowId) -> bool {
+    let open = text::reaches_open(id);
+    held::waiting(|waiting| waiting.releases(id, open))
 }
 
 /// 選択欄の包み。マウスが入ったときにカーソルを矢印にする。

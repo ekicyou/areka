@@ -14,12 +14,12 @@ use windows_reactor::{
 };
 
 use super::blocks::{self, Drawing, FailedImages};
-use super::bounds;
-use super::{arrow_list, whole_window};
+use super::{arrow_list, bounds, held, whole_window};
 use crate::api::{
     CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
 };
 use crate::bindings::{Clipboard, DataPackage, HWND};
+use crate::reactor_thread::app;
 use crate::reactor_thread::metrics::{
     BUTTON_PADDING, COMBO_MIN_WIDTH, FOOTER_LINE, MIN_TEXT_CLIENT, OUTER_SIDE, OUTER_TOP,
     PART_AROUND, PART_GAP, PART_HEIGHT, PART_WIDTH, TEXT_CLIENT,
@@ -68,8 +68,13 @@ fn selected_after(selected: Option<usize>, tabs: usize) -> Option<usize> {
 }
 
 /// 鍵の開いている文章の窓の取っ手。
-pub(in crate::reactor_thread) fn open_hwnd(id: TextWindowId) -> Option<HWND> {
+fn open_hwnd(id: TextWindowId) -> Option<HWND> {
     OPEN_HWNDS.with_borrow(|open| open.get(&id).copied())
+}
+
+/// 鍵の窓が開いていて、まだ閉じ始めていないか。
+pub(super) fn reaches_open(id: TextWindowId) -> bool {
+    open_hwnd(id).is_some_and(bounds::is_open)
 }
 
 /// 開いている文章の窓の取っ手を全部の鍵について。
@@ -79,6 +84,12 @@ pub(in crate::reactor_thread) fn open_hwnds() -> Vec<HWND> {
 
 fn own(id: TextWindowId, hwnd: HWND) {
     OPEN_HWNDS.with_borrow_mut(|open| open.insert(id, hwnd));
+}
+
+fn opened(id: TextWindowId, hwnd: HWND) {
+    own(id, hwnd);
+    let still_open = reaches_open(id);
+    held::waiting(|waiting| waiting.opened(id, still_open));
 }
 
 fn clears(stored: Option<HWND>, own: Option<HWND>) -> bool {
@@ -379,7 +390,7 @@ impl Component for TextWindow {
                 let input = context.input();
                 self.own = Some(hwnd as HWND);
                 self.minimum = minimum;
-                own(input.id, hwnd as HWND);
+                opened(input.id, hwnd as HWND);
                 info!(
                     event = "reactor_text_window_opened",
                     window = input.id.0,
@@ -559,6 +570,7 @@ impl Drop for TextWindow {
             window = self.id.0,
             "[window::text::TextWindow::drop] the text window closed"
         );
+        app::text_window_closed(self.id);
     }
 }
 

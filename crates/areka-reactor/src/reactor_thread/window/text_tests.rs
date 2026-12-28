@@ -4,6 +4,9 @@ use log_capture_kit::capture;
 
 use super::*;
 use crate::api::{Block, BlockBody, CopyButton, TabBody, TextRun, TextTab, TextWindowId};
+use crate::bindings::RECT;
+use crate::reactor_thread::window::tests::Hidden;
+use crate::reactor_thread::window::{ask_text_window, releases_text_window};
 
 fn description(body: &str) -> TextWindowDescription {
     TextWindowDescription {
@@ -408,4 +411,56 @@ fn a_refused_focus_is_asked_again_a_limited_number_of_times() {
     assert!(asks_again(0));
     assert!(asks_again(FOCUS_TRIES - 2));
     assert!(!asks_again(FOCUS_TRIES - 1));
+}
+
+#[test]
+fn a_show_waits_unless_an_open_window_takes_it() {
+    let readme = TextWindowId(1);
+    let window = Hidden::at(RECT {
+        left: 0,
+        top: 0,
+        right: 320,
+        bottom: 320,
+    });
+    assert_eq!(ask_text_window(readme), ShowLog::Requested);
+    assert!(!releases_text_window(readme));
+
+    assert_eq!(
+        bounds::keep_minimum("text", window.0, MIN_TEXT_CLIENT),
+        None
+    );
+    opened(readme, window.0);
+    assert_eq!(ask_text_window(readme), ShowLog::Raised);
+    assert!(!releases_text_window(readme), "the window is open");
+
+    // The handle stays recorded until the window's parts are dropped.
+    drop(window);
+    assert!(open_hwnd(readme).is_some());
+    assert!(releases_text_window(readme));
+    assert_eq!(ask_text_window(readme), ShowLog::Requested);
+    assert!(!releases_text_window(readme));
+}
+
+#[test]
+fn a_closed_window_that_cannot_reach_the_application_is_only_logged() {
+    let ((), events) = capture(|| drop(TextWindow::new(TextWindowId(1), Instant::now())));
+    let shown: Vec<_> = events
+        .iter()
+        .map(|e| (e.level, e.field_str("event"), e.field("window")))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (
+                tracing::Level::INFO,
+                Some("reactor_text_window_closed"),
+                Some("1")
+            ),
+            (
+                tracing::Level::DEBUG,
+                Some("reactor_text_window_release_skipped"),
+                Some("1")
+            ),
+        ]
+    );
 }
