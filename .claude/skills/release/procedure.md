@@ -2,7 +2,7 @@
 
 areka のリリース 1 回分の手順。段・コマンド・判定・表はこの文書が正本で、`SKILL.md` は約束と段の要約だけを持つ。もとは繰り返し spec `areka-P0-release-cycle` の設計とタスクで、2026-10-11 にここへ移した（同 spec は `.kiro/specs/completed/` の記録で、実行には使わない）。
 
-使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`・`curl.exe`・`winget`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
+使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`・`curl.exe`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
 
 ## 読み方
 
@@ -18,6 +18,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
   | `{確かめた main}` | 手元の確かめ（段 3）を回した作業木が取り込んでいる main の先端の SHA（1.1 で覚える） | 取り直せない。覚えていなければ、4.2 の「再開で覚えていないとき」のとおりにする |
   | `{番号}` | 版上げの PR の番号 | `gh pr list --head {枝} --state all --json number,title` |
   | `{id}` | 走りの番号 | 6.1 の `gh run list` |
+  | `{Release の終わり}` | Release の走りの job が終わった時刻 | 6.1 の `gh run view … --json jobs` |
   | `{試行}` | 待つ試行の番号（新しい走りは 1。再実行のたびに 1 増える） | `gh run view {id} --json attempt` |
 - **`git` の決まり**: `git fetch`・`git push`・`git ls-remote` には必ず `--quiet` を付け、標準エラーは捨てる。成否は終了コードと、その後の読み直し（`ls-remote`・`gh`）で決める。
 - **判定**: 各項目の「判定」は、その場で取り直したコマンドの出力と終了コードで確かめる。当たらなければ、その項目に書いた止まり方で止まる。
@@ -33,6 +34,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 - `git add -A`・`git add .`。足す物は名前を挙げる。
 - main へ直接 push する操作（0 回）。
 - 手元からの `gh release create`・`gh release upload`・`cargo publish`。公開はリリース CI が行う。
+- 手元からのストアへの提出と、`microsoft/winget-pkgs`・そのフォークへの書き込み（枝・コミット・PR）。どちらも `store-winget.yml` が行う。`tools/store-submit.ps1` と `tools/winget-pr.ps1` は回さない。
 - `tools/`・`.github/workflows/`・各クレートの書き換え。
 
 ### 止まり方の決まり
@@ -49,7 +51,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 
   ```
   リリース未完了: v{版}（止まった項目: <番号>・理由）
-  - 公開済みの公開先: <GitHub Release・crates.io のクレート・winget のうち出ているもの。無ければ「なし」>
+  - 公開済みの公開先: <GitHub Release・crates.io のクレート・ストアへの提出・winget の PR のうち出ているもの。無ければ「なし」>
   - 残っている公開先: <出ていない公開先と、その走りの結論。無ければ「なし」>
   - 原因の区分: <6.3 の表の行／当たらなかった判定の名前>
   - 公開前に止めた場合: どの公開先にも公開していない
@@ -57,7 +59,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
   - 再開の方法: 同じワークツリーで /release をもう 1 度打つ（「再開のときの事実の読み方」で続きを決める）
   ```
 
-  公開済みかは、`gh release view v{版} --json isDraft`（無い・下書きは未公開）と `pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}`（出た名前が未公開のクレート）で読む。
+  公開済みかは、`gh release view v{版} --json isDraft`（無い・下書きは未公開）と `pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}`（出た名前が未公開のクレート）で読む。ストアへの提出と winget の PR は、6.2 の表の行で読む。タグを push する前に止まったときは、どちらも「出ていない」とする。
 
 ## 段 1: 前提を確かめる
 
@@ -108,6 +110,22 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 - `git ls-remote --quiet --tags {remote} refs/tags/v{版}` が 0 行であること。在れば止まる（同じ版で出し直さない）。
 - `cargo set-version --version` が終了コード 0 かを読み、2.1 のやり方（いつものやり方か代わりのやり方）を決めておく。
 - 判定: `v{版}` が無く、`{版}` が数字 3 つの形である。
+
+### 1.6 直近の PR の確かめが成功していることを見る
+
+`main` への PR では、`pr-check.yml` が x64 と arm64 の配布物と winget のマニフェストを確かめる。マージはこの確かめを待たないので、版を上げる前に結果を読む。
+
+- 次の 2 つを読む。
+
+  ```bash
+  gh run list --workflow pr-check.yml --limit 100 --json headSha,status,conclusion,url,createdAt --jq '.[] | [.headSha, .status, .conclusion, .url, .createdAt] | @tsv'
+  gh pr list --state merged --base main --limit 50 --json number,title,headRefOid,mergedAt --jq 'sort_by(.mergedAt) | reverse | .[] | [.headRefOid, .number, .mergedAt, .title] | @tsv'
+  ```
+
+- 2 つ目（マージの新しい順）を上から見て、1 列目のコミットが 1 つ目の 1 列目に在る最初の PR を取る。文書だけの PR は走りが無いので飛ばされる。同じコミットの走りが 2 本以上在れば、いちばん新しい走りを取る。
+- 開いたままの PR の失敗は見ない。リリースする中身に入っていないからである。
+- 段 2 以降から続ける再開では、版を上げる前に済んでいるので、もう一度は見ない。
+- 判定: 2 つとも終了コード 0 で、取った走りが `completed` で `success`。終わっていない・成功でない・当たる PR が無いときは、PR の番号・走りの URL・状態を示して止まる。走りのやり直しも直しも、開発者が決める。
 
 ## 段 2: 版を上げる
 
@@ -325,7 +343,7 @@ else echo "desk: id=$ID repo=$R"; fi
 ### 4.3 squash マージする
 
 - マージの直前に main をもう一度読み（`git fetch --quiet {remote} main`）、動いていたら 4.2 に戻る。
-- PR の CI は待たない（段 3 で全部を確かめてある）。`gh pr merge {番号} --squash --subject "chore(release): v{版}"`（`--subject` で squash のコミットの件名を版上げの題だけにする。`--delete-branch` は付けない。枝は、公開の後に見どころの直しを頼まれたときに使う）。
+- PR の CI は待たない（段 3 で全部を確かめてあり、直近に入った PR の確かめは 1.6 で見てある）。`gh pr merge {番号} --squash --subject "chore(release): v{版}"`（`--subject` で squash のコミットの件名を版上げの題だけにする。`--delete-branch` は付けない。枝は、公開の後に見どころの直しを頼まれたときに使う）。
 - 判定: `gh pr view {番号} --json state,mergeCommit` が `MERGED` を返す。squash のコミット `{sha}` を覚える。マージの成否はこの読み直しだけで決める。
 
 ## 段 5: タグを打つ
@@ -348,18 +366,31 @@ else echo "desk: id=$ID repo=$R"; fi
 
 ## 段 6: 見守る
 
-### 6.1 2 本の走りを見つけて裏で待つ
+### 6.1 走りを見つけて裏で待つ
+
+待つ走りは、`release.yml`（Release の走り）・`crates-io.yml`（公開の走り）・`store-winget.yml`（ストアと winget の走り）の 3 本。初めの 2 本はタグの push で同時に起き、3 本目は Release の走りの終わりで起きる。
 
 - `gh run list --workflow release.yml --event push --json databaseId,headSha,headBranch,status,conclusion` から、`headBranch` が `v{版}` で `headSha` が `{sha}` の走りを取る。`crates-io.yml` も同じ。数分待っても見つからなければ報告する。
+- **ストアと winget の走り**: Release の走りが `success` で終わってから探す。`success` でなければ、3 本目の仕事は全部飛ばされるので、探さずに 6.2 へ進む。
+
+  ```bash
+  gh run view {id} --json jobs --jq '[.jobs[].completedAt] | max'
+  gh run list --workflow store-winget.yml --limit 20 --json databaseId,displayTitle,status,conclusion,createdAt --jq '.[] | select(.displayTitle == "store-winget v{版}" and .conclusion != "skipped" and .createdAt >= "{Release の終わり}")'
+  ```
+
+  - 1 つ目の `{id}` は Release の走りの番号で、出た時刻が `{Release の終わり}`。2 つ目の出力のうち、`createdAt` がいちばん新しい走りを取る。再開のときも、手で起動した走りを読むときも、同じ条件で取る。
+  - `headBranch` では見分けない（この走りでは `main` になる）。`skipped` の走りと `{Release の終わり}` より前の走りを外すのは、失敗した Release の走りの終わりでも、仕事が全部飛ばされた同じ題の走りが起きるからである。
+  - 当たる走りが無ければ、まだ起きていないと読んで待つ。数分待っても見つからなければ、6.2 のストアと winget の行を赤とする。
 - 走りごとに、次の 1 行を Bash の `run_in_background` で回し、終わりの知らせを待つ（新しい走りの `{試行}` は 1）。
 
   ```bash
   until [ "$(gh run view {id} --json attempt -q .attempt)" -ge {試行} ]; do sleep 10; done; gh run watch {id} --exit-status --interval 60
   ```
 
-  Release の走りは最長 150 分、公開の走りは Release の緑を最長 120 分待ってから出す。裏の待ちが上限で切れたら掛け直す。走りの状態は `gh run view {id} --json status,conclusion,attempt` でいつでも読み直せる。`--exit-status` の終了コードは判定に使わない（判定は 6.2）。
-- **再実行の後の追い方**: `gh run rerun {id}` は同じ走りの番号のまま試行を 1 つ足す。`{試行}` を再実行の前の `attempt` に 1 を足した値にして、上の 1 行を掛け直す。1 行の頭の `until` が、新しい試行が立つまで待つので、終わった前の試行を読み違えない。`gh run watch` は走りのいちばん新しい試行を追う。
-- 判定: 2 本の走りの番号が取れ、どちらも終わった（`gh run view {id} --json status` が `completed`）。
+  Release の走りは最長 150 分、公開の走りは Release の緑を最長 120 分待ってから出す。ストアと winget の走りは、job `store` が最長 45 分、`winget` が最長 20 分（別の版の `store` が動いていれば、その終わりを待つぶん延びる）。裏の待ちが上限で切れたら掛け直す。走りの状態は `gh run view {id} --json status,conclusion,attempt` でいつでも読み直せる。`--exit-status` の終了コードは判定に使わない（判定は 6.2）。
+- **再実行の後の追い方**: `gh run rerun {id}`（`--failed` を付けたときも）は同じ走りの番号のまま試行を 1 つ足す。`{試行}` を再実行の前の `attempt` に 1 を足した値にして、上の 1 行を掛け直す。1 行の頭の `until` が、新しい試行が立つまで待つので、終わった前の試行を読み違えない。`gh run watch` は走りのいちばん新しい試行を追う。Release の走りをやり直して緑になったら、`{Release の終わり}` を読み直して 3 本目を探し直す。
+- **手で起動した後の追い方**: `gh workflow run store-winget.yml` は新しい走りを作る。前の走りより `createdAt` が新しい走りが出るのを待ち、`{試行}` 1 で追う。
+- 判定: 3 本（Release の走りが `success` でなければ 2 本）の走りの番号が取れ、どれも終わった（`gh run view {id} --json status` が `completed`）。3 本目が見つからなかったときは、残りの 2 本が終わっていればよい。
 
 ### 6.2 緑を判定する
 
@@ -369,81 +400,62 @@ else echo "desk: id=$ID repo=$R"; fi
 | GitHub Release | `gh release view v{版} --json isDraft,assets,url,body` | `isDraft` が `false`。添わった物がちょうど 5 つ＝`areka-{版}-x64.zip`・`areka-{版}-x64.zip.sha256`・`areka-{版}-arm64.zip`・`areka-{版}-arm64.zip.sha256`・`release-notes-v{版}.md`。`body`（本文）が、タグのコミットの見どころのファイル（`git show {sha}:doc/release-notes/v{版}.md`）の中身で始まる |
 | 公開の走り | `gh run view {id} --json conclusion` | `success` |
 | crates.io | `pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}`（作業木の版が `{版}` のまま回す） | 終了コード 0 で、標準出力が 0 行 |
+| ストアへの提出 | 下の 1 つ目のコマンドの、job `store` と段「ストアへ提出する」 | job が `success`。段が `success` なら提出したか、もう済んでいた。段が `skipped` なら、変数 `STORE_SUBMIT` が `on` でないので提出を止めている（これも緑） |
+| winget の PR | 同じコマンドの job `winget` と、下の 2 つ目のコマンド | job が `success` で、`ekicyou` が出したその版の PR が 1 本在る |
+
+```bash
+gh run view {id} --json jobs --jq '.jobs[] | "\(.name) \(.conclusion)", (.steps[] | select(.name == "ストアへ提出する") | "  \(.name) \(.conclusion)")'
+gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state,author --jq '.[] | [.author.login, .state, .url] | @tsv'
+```
+
+- 1 つ目の `{id}` は、ストアと winget の走りの番号。job `resolve` が赤なら `store` と `winget` は飛ばされるので、2 つの行とも赤になる。
+- winget の PR は、出した人まで見る。CI は、ほかの人が同じ名前の枝から出した PR も「もう在る」と数えて、緑で終わるからである。`ekicyou` の PR が無ければ、その人の PR の URL を示し、赤とする。
+- Release の走りが赤なら、ストアと winget の行は「走っていない」とし、6.3 では Release の走りの行だけを当てはめる。
 
 - 本文の比べ方: どちらも改行を LF にそろえ、見どころのファイルの末尾の空白と空行を除いて、バイトの並びで比べる。`git show` と `gh` の出力を、端末の文字コードを通して読まない（文字コードが 932 の端末では日本語が壊れ、偽の赤になる）。出力はファイルへ流してから読む（`gh … --jq .body` は末尾に LF を 1 つ足す）。
 - 見どころの直しの PR（題 `docs(release): v{版} の見どころの直し`）が `MERGED` の版は、本文を比べる相手を `{remote}/main` のファイル（`git show {remote}/main:doc/release-notes/v{版}.md`）にする。
-- 判定: 表の全部の行が緑。Release の URL を覚えて 6.4 へ。赤の行が在れば 6.3 へ。
+- 判定: 表の全部の行が緑。Release の URL を覚えて 6.4 へ。赤の行が在れば、Release の走りが緑の回は 6.4 の読み取りを先に済ませてから、6.3 へ。
 
 ### 6.3 赤のときは決まりを当てはめ、開発者に決めてもらう
 
-見えた事実を下の表に当てはめて示し、止まる。やり直すかどうかは、どの行でも開発者が決める。自分では決めない。
+見えた事実を下の表に当てはめて、やり直し方と一緒に示し、止まる。やり直すかどうかは、どの行でも開発者が決める。自分では決めない。失敗の文ごとのやり直し方は、`doc/release-flow.md` の 4 章に在る（そこの A は失敗した所の「Re-run」、B は `store-winget.yml` の手での起動、C は次の版）。Secrets・変数・Partner Center・winget のフォークの操作は、開発者が行う。
 
 | 見えたこと | 当てはめ | してよいこと |
 |---|---|---|
-| Release の走りが赤 | その版の Release が残っていない（下書きも無い）、かつ原因が通信の失敗・時間切れ・取り消し | 開発者が決めたら、同じ走りを「Re-run」する（`gh run rerun {id}` か画面） |
-| Release の走りが赤 | 上の 2 つのどちらかを満たさない。または、タグのコミットの直しが要る | 同じ版で出し直さない。タグを動かさない。原因を直す spec を `/kiro-discovery` で起票し、直したら次の版で出す。どの公開先にも出ていなければ、開発者は「タグの付け直し」も選べる |
+| Release の走りが赤 | その版の Release が残っていない（下書きも無い）、かつ原因が次のどちらか: ⑴ 通信の失敗・時間切れ・取り消し ⑵ Identity の設定の漏れか誤り（段「zip を作る」の `missing MSIX identity settings: …` か、段「提出用のファイルの確かめ」の `missing areka-{版}.msixupload` で、名前に `areka-localdev-` の付いたファイルも一緒に出ているとき） | 開発者が決めたら、同じ走りを「Re-run」する（`gh run rerun {id}` か画面）。⑵ は、開発者が Secrets と変数を直した後に行う。コミットは変わらない。緑になったら、先に赤で終わっている公開の走りも「Re-run」する |
+| Release の走りが赤 | 上の行の「Release が残っていない」か「原因」のどちらかを満たさない。または、タグのコミットの直しが要る | 同じ版で出し直さない。タグを動かさない。原因を直す spec を `/kiro-discovery` で起票し、直したら次の版で出す。どの公開先にも出ていなければ、開発者は「タグの付け直し」も選べる。段「後始末」が消し残した Release（`a release for tag 'v{版}' may remain`）は、開発者が GitHub の画面で消せば、上の行の「残っていない」に当たる |
 | 公開の走りが赤 | `doc/crates-io-publish.md` 5 節の切り分けに当てはめる | 同じ版のまま「Re-run」か「Run workflow」で残りを出してよい。次の版で出し直すのは、タグのコミットのコードや公開前の確かめのスクリプトの誤りのときだけで、そのときは起票する |
 | 公開の走りだけが赤 | Release の走りは `release.yml` が固定した版の Rust、公開の走りは最新の安定版 | 版の差を先に疑う |
-| Release の公開より後の段（winget など。公開の走りを除く）が赤 | — | 同じ版で出し直さない。原因を直す spec を起票する |
+| ストアへの提出か winget の処理だけが赤（Release の走りは緑） | 6.4 の 1 の行を、`doc/release-flow.md` の 4 章の `resolve`・`store`・`winget` の表に当てはめる | Release と crates.io は出し直さない。Release の走りもやり直さない。開発者が決めたら、その表のとおりに A（`gh run rerun {id} --failed`）か B（`gh workflow run store-winget.yml -f version={版}`）でやり直す。B は 2 つの job を動かすが、済んだ方は何もせずに成功で終わる。走りそのものが見つからないときは B だけ。スクリプトか雛形の直しが要れば、起票して `main` に入れてから B。やり直さずに後へ回すことも選べる |
 
 - 起票は、開発者の判断を得てから、主文脈がこの作業の枝で `/kiro-discovery` を回す。起票のコミットは、この枝から起票だけの PR として出す（マージは開発者の指示で）。`/kiro-discovery` が brief と roadmap に書く分は、起票の成果物で、この手順の「roadmap を書き換えない」には当たらない。起票の PR が main に入るまで、見どころの直しは待つ（枝に起票のコミットが残っていると、直しの PR に混ざる）。
-- 判定: 赤が 0 件、または赤のすべてに開発者の判断があり、やり直しの結果が緑か、起票した spec の名前を覚えた。赤が無い回は何もしない。
+- やり直した後は、6.1 の追い方で終わりを待ち、6.2 を当て直す。
+- 判定: 赤が 0 件、または赤のすべてに開発者の判断があり、やり直しの結果が緑か、起票した spec の名前か、後へ回す公開先を覚えた。赤が無い回は何もしない。
 
-### 6.4 winget-pkgs へ更新の PR を出す
+### 6.4 ストアと winget の結果を読む
 
-名乗りは `Areka.Areka.Portable`。6.2 の Release の走りと GitHub Release の行が緑なら行う（公開の走りの赤は妨げない）。雛形は `dist/winget/` の 4 つの `.yaml` と `pr-body.md`。出し先は `microsoft/winget-pkgs`、枝はフォーク `ekicyou/winget-pkgs` の `Areka.Areka.Portable-{版}`。
+どれも読むだけで、提出も PR も起こさない。公開の走りが赤でも行う。
 
-1. `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state` を読む。1 本でも在れば、出し終えている。その URL を覚え、2〜6 を飛ばす。
-2. マニフェストを組んで検査する。`digest` は GitHub が持つ zip の SHA256。
-
-   ```bash
-   V={版}; O=target/winget/$V; rm -rf $O; mkdir -p $O
-   digest() { gh release view v$V --json assets -q ".assets[]|select(.name==\"areka-$V-$1.zip\").digest" | sed 's/^sha256://' | tr a-f A-F; }
-   X=$(digest x64); A=$(digest arm64); D=$(gh release view v$V --json publishedAt -q '.publishedAt[:10]')
-   for f in dist/winget/*.yaml; do sed -e "s/@VERSION@/$V/g" -e "s/@SHA256_X64@/$X/" -e "s/@SHA256_ARM64@/$A/" -e "s/@RELEASE_DATE@/$D/" $f > $O/${f##*/}; done
-   sed "s/@VERSION@/$V/g" dist/winget/pr-body.md > $O-pr-body.md
-   grep -E '^ *(PackageVersion|InstallerSha256|ReleaseDate):' $O/*.installer.yaml
-   winget validate --manifest "$(cygpath -w $O)" --disable-interactivity; echo "exit=$?"
-   ```
-
-   版・日付・64 桁の SHA256 が 2 つ埋まり、`exit=0` であること。`MinimumVersion` は `crates/areka-reactor/src/api.rs` の `REQUIRED_RUNTIME` の頭の 3 つの数字と同じであること。違えば、PR を出さずに止まる。
-3. フォークに枝を作る。先頭は `gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq .object.sha` の値（`{先頭}`）。枝がもう在れば（`Reference already exists`）、そのまま次へ進む。
+1. ストアと winget の走り（`{id}`）の結果の行を読む。走りが無ければ飛ばす。
 
    ```bash
-   gh api repos/ekicyou/winget-pkgs/git/refs -f ref=refs/heads/Areka.Areka.Portable-{版} -f sha={先頭}
+   gh run view {id} --log | grep -aoE '((store|winget): (submitted|already|created|exists)|FAIL (store-submit|winget-pr):|##\[error\]).*'
    ```
 
-4. 4 ファイルを 1 つのコミットで置く。`gh api repos/microsoft/winget-pkgs/compare/master...ekicyou:Areka.Areka.Portable-{版} --jq .ahead_by` が 0 のときだけ、頼みの中身を手元で組み、
+   - `store: submitted {版}` は提出した、`store: already in progress {版} ({状態})` は提出が済んでいて認定か公開の途中、`store: already published {版}` は公開が済んでいる。止めている回は、`store:` の行が出ない。止めているかどうかは、6.2 で読んだ段の結果で決める。
+   - `winget: created {URL}` は PR を出した、`winget: exists {URL}` はその版の PR がもう在った。
+   - `FAIL …` と `##[error]…` は失敗の理由。6.3 で示す。
+2. 6.2 で読んだその版の winget の PR の状態を見る。`CLOSED`（マージされずに閉じた）なら、その PR からは winget に載らないので、最後の報告に書く。
+3. `gh pr list --repo microsoft/winget-pkgs --author ekicyou --state open --json number,title,url,labels` を読み、前の版の PR も含めて、直しを求める印（`Needs-Author-Feedback` や失敗の印）を最後の報告に書く。`Needs-Author-Feedback` は 10 日応えないと PR が自動で閉じられる。
 
-   ```bash
-   V={版}; B=Areka.Areka.Portable-$V; O=target/winget/$V; H=$(gh api repos/ekicyou/winget-pkgs/git/ref/heads/$B --jq .object.sha)
-   { printf '{"query":"mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}","variables":{"input":{"branch":{"repositoryNameWithOwner":"ekicyou/winget-pkgs","branchName":"%s"},"expectedHeadOid":"%s","message":{"headline":"New version: Areka.Areka.Portable version %s"},"fileChanges":{"additions":[' $B $H $V
-     s=; for f in $O/*.yaml; do printf '%s{"path":"manifests/a/Areka/Areka/Portable/%s/%s","contents":"%s"}' "$s" $V ${f##*/} $(base64 -w0 $f); s=,; done
-     printf ']}}}}'; } > $O-commit.json
-   ```
-
-   次の 1 行で送る。
-
-   ```bash
-   gh api graphql --input target/winget/{版}-commit.json
-   ```
-
-5. 置いた中身を読み直す。`gh api repos/microsoft/winget-pkgs/compare/master...ekicyou:Areka.Areka.Portable-{版} --jq '.ahead_by, (.files[]|.status+" "+.filename+" "+.sha)'` が、`1` と、`manifests/a/Areka/Areka/Portable/{版}/` の下の `added` 4 つだけで、各 SHA が `git hash-object --no-filters target/winget/{版}/*.yaml` と同じであること。
-6. PR を出す。
-
-   ```bash
-   gh pr create --repo microsoft/winget-pkgs --base master --head ekicyou:Areka.Areka.Portable-{版} --title "New version: Areka.Areka.Portable version {版}" --body-file target/winget/{版}-pr-body.md
-   ```
-
-- winget の側の検査と承認は待たない。前の版の PR が開いたままでも出す（1 つの PR に 1 つの版）。
-- `gh pr list --repo microsoft/winget-pkgs --author ekicyou --state open --json number,title,url,labels` を読み、前の版の PR も含めて、直しを求める印（`Needs-Author-Feedback` や失敗の印）を最後の報告に書く。`Needs-Author-Feedback` は 10 日応えないと PR が自動で閉じられる。
-- 判定: 1 の問い合わせがその版の PR を 1 本返す。外れたら 6.3 の「Release の公開より後の段」の行に当てはめる。
+- ストアの認定と、winget の側の検査と承認は待たない。
+- 判定: ストアへの提出の状態（提出した・済んでいた・止めている・失敗）と、winget の PR の URL（無ければ「無い」）を覚えた。
 
 ### タグの付け直し
 
 開発者がその回に明示して承認したときだけ行う（「タグを付け直してよい」）。承認は 1 回の付け直しにだけ効く。
 
-1. どこにも公開していないことを確かめる。`gh release view v{版} --json isDraft` が「無い」（下書きも無い）、`pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}` が公開する全部のクレートの名前を出す、winget の PR が無い。1 つでも外れたら、付け直さずに止まる。
+1. どこにも公開していないことを確かめる。`gh release view v{版} --json isDraft` が「無い」（下書きも無い）、`pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}` が公開する全部のクレートの名前を出す、題が `store-winget v{版}` のどの走りでも段「ストアへ提出する」が `success` でない、winget の PR が無い（後の 2 つは 6.2 のコマンドで読む。`{Release の終わり}` の条件は外し、題の合う走りを全部見る）。1 つでも外れたら、付け直さずに止まる。
 2. 直しは、ふつうの PR で main に入っていること。`git fetch --quiet {remote} main` の後、`git rev-parse {remote}/main` を新しい `{sha}` とし、5.1 の 1・2 つ目（main からの到達・`Cargo.toml` の 3 行の版）と、そのコミットでの `git show {sha}:doc/release-notes/v{版}.md` が在ることを確かめる。
 3. 付け直して、その 1 本だけを押す。この 2 つは許可の一覧に入れない。開発者が、そのたびに許可の確認に答える。
 
@@ -458,10 +470,11 @@ else echo "desk: id=$ID repo=$R"; fi
 
 日本語で、次を 1 つの報告にまとめて終える。記録のコミットは作らず、roadmap も書き換えない（記録は GitHub の Release の頁。6.3 の起票で `/kiro-discovery` が書く分は除く）。
 
-- 1 行目: 6.2 が全部緑で、6.4 の PR が出ていれば `リリース完了: v{版}`。起票して次の版へ回した赤が残るなら `リリース未完了: v{版}（起票: <spec の名前>）`。
+- 1 行目: 6.2 が全部緑なら `リリース完了: v{版}`。赤が残るなら `リリース未完了: v{版}（起票: <spec の名前>・後へ回した公開先: <名前>）`（無い方は書かない）。
 - 版・タグのコミット `{sha}`・GitHub Release の URL。
-- Release の走りと公開の走りの結果（赤で起票した spec の名前）。
-- winget の PR の URL（取り込みは winget の側の承認待ち）と、開いている前の版の PR・直しを求める印。
+- Release の走り・公開の走り・ストアと winget の走りの結果（赤で起票した spec の名前）。
+- ストアへの提出の状態: 提出した・済んでいた（認定か公開の途中か、公開済みか）・止めている・失敗のどれか。止めている回は、提出用のファイルの場所（Release の走りの URL と、その成果物 `msixupload`。90 日で消える）と、初回の提出のチェックリスト `doc/store/checklist.md` を載せる。
+- winget の PR の URL と状態（取り込みは winget の側の承認待ち）、開いている前の版の PR・直しを求める印。
 - 版上げのやり方（いつものやり方か代わりのやり方）。
 - 同梱ゴースト（2.4）: emo2 を差し替えたかどうかと sha256。`BUNDLE_PASTA` が `$true` の回は窓際のぱすたさんの sha256 も（Release の走りは組み立てのときに公開の最新のぱすたを取るので、3.1 の後にぱすたが公開し直していれば配布物のぱすたはそれになる）。
 - 途中で main を取り込んだ回は、取り込んだ題名と、見どころに足したかどうか。
@@ -495,8 +508,8 @@ else echo "desk: id=$ID repo=$R"; fi
 | この枝の版上げの PR が無く、上の 2 行に当たらず、`git status --porcelain` が 0 行 | 段 1 から（新しい回） |
 | この枝の版上げの PR が開いている | `git status --porcelain` が 0 行でなければ止まる。`{旧版}` は `git show {remote}/main:Cargo.toml` の版。「確かめた main」は覚えていない物として、4.2 から（4.2 の 2〜6 を必ず 1 回行う。3.1 を回していない main との組み合わせをマージしない） |
 | この枝の版上げの PR が `MERGED` で、`git ls-remote --quiet --tags {remote} refs/tags/v{版}` が 0 行 | 段 5 から（段 2〜4 をやり直さない）。`{sha}` はその PR の `mergeCommit`。手元にだけタグが在るときの扱いは 5.1 と 5.2 が持つ |
-| この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数の版の指示は無いか、`{版}` と同じ | 段 6 から。`{sha}` はその PR の `mergeCommit` で、リモートのタグがそれを指すことを 5.2 の判定のコマンドで確かめる（違えば止まる。「タグの付け直し」をした版は、付け直した先のコミットを `{sha}` とする）。6.1 で走りを読み直し、6.2 を当てる。全部緑なら、6.4（PR が在れば 1 だけで済む）と段 7 の報告を行って終える。**新しい版は始めない** |
-| この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数で `{版}` より新しい版が指示されている | 前の回の 6.2 を先に当て、全部緑のときだけ、指示の版の新しい回として段 1 から。緑でなければ、前の回の段 6 から |
+| この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数の版の指示は無いか、`{版}` と同じ | 段 6 から。`{sha}` はその PR の `mergeCommit` で、リモートのタグがそれを指すことを 5.2 の判定のコマンドで確かめる（違えば止まる。「タグの付け直し」をした版は、付け直した先のコミットを `{sha}` とする）。6.1 で走りを読み直し、6.2 を当てる。全部緑なら、6.4 の読み取りと段 7 の報告を行って終える。再開は読むだけで、提出も PR も起こさない。**新しい版は始めない** |
+| この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数で `{版}` より新しい版が指示されている | 前の回の 6.2 を先に当て、全部緑のときだけ、指示の版の新しい回として段 1 から。緑でなければ、前の回の段 6 から。ただし赤がストアか winget の行だけのとき（`store-winget.yml` の走りが無い前の版を含む）は、その事実を示して止まり、開発者が次の版へ進むと決めたら段 1 から |
 
 - 上のどれにも当たらなければ、止まって、見えた事実（PR・作業木の変更・枝の差分）を報告する。
 - マージの後、日が空いても、タグを打つ相手は同じ squash のコミットのまま変わらない。
@@ -506,18 +519,24 @@ else echo "desk: id=$ID repo=$R"; fi
 
 次が変わったら、この文書を見直す。
 
+- `store-winget.yml` の名前・きっかけ・走りの題（`store-winget v{版}`）・job の名前（`resolve`・`store`・`winget`）と待ちの上限・段の名前「ストアへ提出する」と、それが飛ばされる条件（変数 `STORE_SUBMIT`）。
+- `pr-check.yml` の名前・きっかけ・外すパス（1.6 が、走りの無い PR を文書だけの PR と読む）。
+- `tools/store-submit.ps1`・`tools/winget-pr.ps1` の終わり方と、印字する結果の行（6.4）。
+- `release.yml` と `pr-check.yml` の Rust の版（`RUST_TOOLCHAIN`）と道具の版。片方を変えたら、もう片方もそろえる。
+- Identity の設定の名前（`MSIX_IDENTITY_NAME`・`MSIX_IDENTITY_PUBLISHER`・`MSIX_PUBLISHER_DISPLAY_NAME`）と、足りないときに出る文（6.3）。成果物の名前 `msixupload` と残す日数。
+- `doc/release-flow.md` の 4 章のやり直し方（6.3 が指している）と、`doc/store/checklist.md` の場所。
 - `release.yml`・`crates-io.yml` のきっかけ（タグ `v*` の push）・待ちの上限・Release に添える物の数（今は 5 つ）・Release の本文のもと（今はその版の見どころのファイル）。
 - 版の置き場（今は根の `Cargo.toml` の 3 行だけ）。4 行目が増えたら段 1.3・2.1・3.2・5.1 と再開の表を直す。
 - `tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1` の引数の名前や終了コードの意味。
 - `areka-impl-watch.exe` のコマンドの名前・引数・出力の 1 行・終了コードの意味（`doc/impl-watch.md`）。変われば「机の段」の呼ぶ形と終わり方の表を合わせ直す。
 - 見どころのファイルの置き場所・名前（今は `doc/release-notes/v{版}.md`）。
 - 配布の zip の名前・中の `areka.exe` の位置・対応する OS・利用者の物の置き場（`dist/winget/` の雛形を直す）。winget-pkgs のマニフェストの書式の版と PR のひな形（雛形と `pr-body.md` を直す）。
-- この文書の節の名前（「再開のときの事実の読み方」「止まり方の決まり」「机の段」「タグの付け直し」「公開の後に見どころの直しを頼まれたら」「開発者の設定」）。`SKILL.md` が名前で指している。
+- この文書の節の名前（「再開のときの事実の読み方」「止まり方の決まり」「机の段」「タグの付け直し」「公開の後に見どころの直しを頼まれたら」「開発者の設定」）。`SKILL.md`・`doc/release-flow.md`・`doc/store/checklist.md` が名前で指している。
 
 ## 開発者の設定（初めて打つ前に）
 
 この手順は、開発者に聞かずに `gh pr merge` とタグの push を行う。自動モードの見張りがこれを止めるときは、開発者の設定（`C:\Users\maz-o\.claude\settings.json` の `autoMode.allow`）に、次の文のルールを足してもらう。手順の側から設定は触らない。
 
-> Release: when the user's message is the `/release` command (optionally with a version), the agent may push its harness worktree branch, create the version-bump PR with `gh pr create --base main` titled `chore(release): v{version}`, squash-merge that PR with `gh pr merge --squash`, create the tag `v{version}` on that squash commit and push only that tag (`git push <remote> refs/tags/v{version}`). When the user then asks for a fix of the highlights of that version, the agent may also run `gh release edit v{version} --notes-file` and create and squash-merge a PR that changes only `doc/release-notes/v{version}.md`. After the Release is published, the agent may also create the branch `Areka.Areka.Portable-{version}` in the fork `ekicyou/winget-pkgs`, commit that version's 4 manifest files to it with `gh api graphql --input target/winget/{version}-commit.json`, and open one PR from it with `gh pr create --repo microsoft/winget-pkgs`. This does not cover `--admin`, bypassing required checks, merging any other PR, pushing directly to main, `--force`, `--tags`, moving or deleting a pushed tag, `gh run rerun`, or `gh release delete`. The guarded re-tag of 「タグの付け直し」 (`git tag -f` and `git push --force` of that one tag, only when nothing was published) is never allowed automatically: the developer approves it in chat and then answers the permission prompt each time.
+> Release: when the user's message is the `/release` command (optionally with a version), the agent may push its harness worktree branch, create the version-bump PR with `gh pr create --base main` titled `chore(release): v{version}`, squash-merge that PR with `gh pr merge --squash`, create the tag `v{version}` on that squash commit and push only that tag (`git push <remote> refs/tags/v{version}`). When the user then asks for a fix of the highlights of that version, the agent may also run `gh release edit v{version} --notes-file` and create and squash-merge a PR that changes only `doc/release-notes/v{version}.md`. This does not cover `--admin`, bypassing required checks, merging any other PR, pushing directly to main, `--force`, `--tags`, moving or deleting a pushed tag, `gh run rerun`, `gh workflow run`, `gh release delete`, submitting to the Microsoft Store, or creating a branch, commit or PR in `microsoft/winget-pkgs` or its fork. The guarded re-tag of 「タグの付け直し」 (`git tag -f` and `git push --force` of that one tag, only when nothing was published) is never allowed automatically: the developer approves it in chat and then answers the permission prompt each time.
 
-外へ出るコマンド（`git push`・`gh pr create`・`gh pr merge`・`gh release edit`・`gh run rerun`・6.4 の 3 と 4 の `gh api`）は、1 回のツール呼び出しに単独の 1 行で打つ。`cd … &&` や `; echo` とつなぐと、許可の規則（`Bash(gh pr merge:*)` など）に当たらず、断られる。手元だけで終わるコマンド（読むだけの `git`・`gh … view`・6.1 の待ちの 1 行など）は、この決まりに入らない。
+外へ出るコマンド（`git push`・`gh pr create`・`gh pr merge`・`gh release edit`・`gh run rerun`・`gh workflow run`）は、1 回のツール呼び出しに単独の 1 行で打つ。`cd … &&` や `; echo` とつなぐと、許可の規則（`Bash(gh pr merge:*)` など）に当たらず、断られる。手元だけで終わるコマンド（読むだけの `git`・`gh … view`・6.1 の待ちの 1 行など）は、この決まりに入らない。

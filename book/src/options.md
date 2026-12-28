@@ -18,7 +18,7 @@
 - **記憶**: 前回のゴーストなど、areka が次の起動のために覚えておくことです。詳しくは「[記憶の場所](usage-folders.md#記憶の場所)」にあります。
 - **記録**: 動いている間に起きたことを書いたファイルです。詳しくは「[記録のファイル](trouble.md#記録のファイル)」にあります。
 - **SSP**: areka と同じようにゴーストを動かすアプリです。
-- **winget**: コマンドでアプリを入れる、Windows の仕組みです。areka を winget で入れたかどうかは、起動のしかたで分かります。ターミナルで `areka` と打って起動しているなら winget、`areka.exe` を開いているなら zip です。
+- **winget**: コマンドでアプリを入れる、Windows の仕組みです。areka を winget で入れたかどうかの調べ方は「[起動する](usage.md#起動する)」にあります。
 - **環境変数**: 起動するアプリに渡す、Windows の設定値です。
 
 ## 書き方
@@ -27,13 +27,13 @@
 
 1. areka が動いていれば終了します。
 2. スタートメニューで「コマンド プロンプト」を検索して開きます。
-3. `areka.exe` のあるフォルダへ移ります。`C:\areka` は、`areka.exe` を置いた場所に書き換えます。winget で入れた方はこの手順を飛ばします。
+3. `areka.exe` のあるフォルダへ移ります。`C:\areka` は、`areka.exe` を置いた場所に書き換えます。winget か Microsoft Store で入れた方はこの手順を飛ばします。
 
    ```bat
    cd /d C:\areka
    ```
 
-4. 起動オプションを付けて打ちます。winget で入れた方は、この章のどの例でも、`areka.exe` の代わりに `areka` と打ちます。
+4. 起動オプションを付けて打ちます。winget か Microsoft Store で入れた方は、この章のどの例でも、`areka.exe` の代わりに `areka` と打ちます。
 
    ```bat
    areka.exe --ghost emo2 --option nobootcheck,dontloadmodule

@@ -165,7 +165,7 @@ Windows は、信頼する証明書で署名した MSIX だけを入れます。
 
 ### Identity の値
 
-ストア用の MSIX を作るときだけ要ります。
+ストア用の MSIX を作るときだけ要ります。CI で作るときの値の設定は、[チェックリスト](store/checklist.md) を見てください。
 
 - [ ] Partner Center で areka の製品を開き、製品の ID のページ（「製品管理」の「製品 ID」）で、`Package/Identity/Name`・`Package/Identity/Publisher`・`Package/Properties/PublisherDisplayName` の 3 つを確かめる
 - [ ] 2 章の「Identity の渡し方」で、その 3 つを渡して作る

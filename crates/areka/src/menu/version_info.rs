@@ -6,6 +6,7 @@ pub(crate) const TITLE: &str = "areka のバージョン情報";
 const HEADER_TAB: &str = "バージョン情報";
 const BODY_TAB: &str = "第三者のライセンス";
 pub(crate) const REPOSITORY_URL: &str = "https://github.com/ekicyou/areka";
+pub(crate) const PRIVACY_POLICY_URL: &str = "https://ekicyou.github.io/areka/privacy.html";
 
 const LICENSE: &str = include_str!("../../../../LICENSE-MIT");
 const THIRD_PARTY_NOTICES: &str = include_str!("../../../../THIRD-PARTY-NOTICES.md");
@@ -24,7 +25,7 @@ pub(crate) fn report_line(version: &str, arch: &str) -> String {
 
 pub(crate) fn header(version: &str, arch: &str, license: &str) -> String {
     format!(
-        "{}\n{REPOSITORY_URL}\n\n{license}",
+        "{}\n{REPOSITORY_URL}\nプライバシーポリシー: {PRIVACY_POLICY_URL}\n\n{license}",
         report_line(version, arch)
     )
 }

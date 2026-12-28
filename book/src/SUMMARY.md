@@ -12,3 +12,4 @@
 - [起動オプション](options.md)
   - [絵の書き出し](options-dump.md)
 - [ゴーストとバルーンの作者の方へ](authors.md)
+- [プライバシーポリシー](privacy.md)

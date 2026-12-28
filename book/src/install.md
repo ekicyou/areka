@@ -1,31 +1,36 @@
 # 入れ方
 
-areka を、貴方のパソコンに入れる章です。入れ方は zip と winget の 2 通りあります。どちらを選んでも、わたしは付いてきますよ？ 選べるのは、入れ方だけです。
+areka を、貴方のパソコンに入れる章です。入れ方は zip・winget・Microsoft Store の 3 通りあります。どれを選んでも、わたしは付いてきますよ？ 選べるのは、入れ方だけです。
 
 この章を読むと、次のことができます。
 
-- zip と winget のどちらで入れるかを決める
+- zip・winget・Microsoft Store のどれで入れるかを決める
 - areka を入れて、起動する
 - ゴーストと記憶を残したまま、新しい版に上げ直す
 - areka を外し、残った物を片付ける
 
-全部を読まなくてもかまいません。入れ方が決まっていれば、「[zip で入れる](#zip-で入れる)」か「[winget で入れる](#winget-で入れる)」へ進んでください。
+全部を読まなくてもかまいません。入れ方が決まっていれば、「[zip で入れる](#zip-で入れる)」「[winget で入れる](#winget-で入れる)」「[Microsoft Store から入れる](#microsoft-store-から入れる)」のどれかへ進んでください。Microsoft Store の入れ方には **【ストアでの公開の後】** の印を付けています。areka が Microsoft Store で公開された後に使えます。
 
 winget で 0.0.2 を入れた方は、上げ直す前に「[0.0.2 から上げ直す方へ](#002-から上げ直す方へ)」を読んでください。上げ直すと消える物があります。
 
 ## どちらで入れるか
 
-どちらで入れても、使える areka の機能は同じです。フォルダを自分で決めたい方は zip、コマンドで上げ直したい方は winget が合います。
+どれで入れても、areka でできることはほとんど同じです。フォルダを自分で決めたい方は zip、コマンドで上げ直したい方は winget、上げ直しを任せたい方は Microsoft Store が合います。
 
-| | zip | winget |
-| --- | --- | --- |
-| 入れ方 | ダウンロードして展開する | ターミナルでコマンドを打つ |
-| areka が入る場所 | 貴方が決めたフォルダ | winget が決めたフォルダ |
-| 起動のしかた | `areka.exe` を開く | ターミナルで `areka` と打つ |
-| 後から入れたゴーストと記憶の場所 | `areka.exe` と同じフォルダの中 | `%LOCALAPPDATA%\areka\` |
-| 上げ直し方 | 新しい zip を同じフォルダに展開する | コマンドを打つ |
-| 上げ直したときの、同梱のゴースト | 新しい zip の中身に替わる（記憶は残る） | 替わらない。「ネットワーク更新」で新しくする |
-| 新しい版が使える時期 | 公開されてすぐ | 公開から日数がかかることがある |
+| | zip | winget | Microsoft Store **【ストアでの公開の後】** |
+| --- | --- | --- | --- |
+| 入れ方 | ダウンロードして展開する | ターミナルでコマンドを打つ | ターミナルでコマンドを打つか、Microsoft Store のアプリで探す |
+| areka が入る場所 | 貴方が決めたフォルダ | winget が決めたフォルダ | Windows が決めたフォルダ |
+| 起動のしかた | `areka.exe` を開く | ターミナルで `areka` と打つ | スタートメニューの「areka」を開く |
+| 後から入れたゴーストと記憶の場所 | `areka.exe` と同じフォルダの中 | `%LOCALAPPDATA%\areka\` | `%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` |
+| 上げ直し方 | 新しい zip を同じフォルダに展開する | コマンドを打つ | Microsoft Store が自動で上げ直す |
+| 上げ直したときの、同梱のゴースト | 新しい zip の中身に替わる（記憶は残る） | 替わらない。「ネットワーク更新」で新しくする | 替わらない。「ネットワーク更新」で新しくする |
+| 新しい版が使える時期 | 公開されてすぐ | 公開から日数がかかることがある | 公開から日数がかかることがある |
+| areka を外したときの、後から入れたゴーストと記憶 | `areka.exe` のあるフォルダを消すと、一緒に消える | 残る | 一緒に消える |
+| **【0.4.2 から】** [Windows の通知](privacy.md#windows-の通知)の拾い方 | 5 秒ごとに読む | 5 秒ごとに読む | 届いたときに、Windows から知らせを受ける |
+| [Claude Desktop とつなぐ](claude-desktop.md)中継（頼みを areka へ取り次ぐプログラム）の起動のしかた | Claude Desktop が `areka-mcp-bridge.exe` を動かす | Claude Desktop が `areka-mcp-bridge.exe` を動かす | Claude Desktop が `areka.exe` に `--mcp-bridge` を付けて動かす |
+
+**【0.4.2 から】** 通知は、右クリックメニューの「通知を受け取る」を選ぶまで読まれません。5 秒ごとに読む入れ方では、その間に届いて消えた通知は拾われません。
 
 表とこの後の説明に出る言葉の意味は、次のとおりです。
 
@@ -34,6 +39,7 @@ winget で 0.0.2 を入れた方は、上げ直す前に「[0.0.2 から上げ�
 - **記憶**: 前回使ったゴーストや、ゴーストごとに選んだ見た目とバルーンなど、areka が覚えていることです。ファイルに保存されます。詳しくは「[記憶の場所](usage-folders.md#記憶の場所)」にあります。
 - **ターミナル**: コマンドを文字で打つ、Windows のアプリです。この章で「打つ」と書いた所は、文字を入れて Enter キーを押します。
 - **winget**: アプリを入れる・上げ直す・外すための、Microsoft のコマンドです。
+- **Microsoft Store**: Windows に入っている、アプリを探して入れるための Microsoft のアプリです。
 - **`%LOCALAPPDATA%`**: 利用者ごとのデータが入るフォルダを指します。エクスプローラーのアドレス欄に `%LOCALAPPDATA%` と打つと開けます。
 - **環境変数**: Windows やアプリが読む、名前の付いた設定です。
 
@@ -131,7 +137,7 @@ zip を書き込めない場所に展開していたときは、後から入れ�
 2. 次のコマンドを打ちます。
 
    ```console
-   winget install Areka.Areka.Portable
+   winget install -e --id Areka.Areka.Portable
    ```
 
 3. 質問や、管理者の許可を求める画面が出たら、読んで答えます。
@@ -145,7 +151,7 @@ zip を書き込めない場所に展開していたときは、後から入れ�
 
 「えも？？」がデスクトップに出たら、起動できています。2 回目からもターミナルで `areka` と打って起動します。スタートメニューには出ません。
 
-winget は、areka が使う Microsoft の部品「[Windows App Runtime](#windows-app-runtime)」も一緒に入れます。管理者の許可を求める画面は、この部品を入れるためのものです。許可を出せないパソコンでは、`winget install Areka.Areka.Portable --skip-dependencies` と打つと、areka だけを入れます。
+winget は、areka が使う Microsoft の部品「[Windows App Runtime](#windows-app-runtime)」も一緒に入れます。管理者の許可を求める画面は、この部品を入れるためのものです。許可を出せないパソコンでは、`winget install -e --id Areka.Areka.Portable --skip-dependencies` と打つと、areka だけを入れます。
 
 `areka` が見つからないと出たら、入れる前から開いていたターミナルで打っていないか、確かめてください。
 
@@ -185,6 +191,61 @@ winget は、areka が使う Microsoft の部品「[Windows App Runtime](#window
 
 今の版が 0.0.2 でなければ、後から入れたゴーストと記憶は、外しても残ります。消し方は「[外した後に残る物](#外した後に残る物)」にあります。
 
+## Microsoft Store から入れる
+
+**【ストアでの公開の後】** この節の入れ方は、areka が Microsoft Store で公開された後に使えます。コマンドを打っても areka が見つからないときは、まだ公開されていないことがあります。zip か winget で入れてください。
+
+新しい版が出ると、Microsoft Store が自動で上げ直します。貴方がうっかり忘れていても、ですよ？ CPU に合う方も自動で選ばれます。Microsoft の署名が付くので、「Windows によって PC が保護されました」の警告は出ません。
+
+zip や winget で使っていた areka の記憶と、後から入れたゴーストは引き継がれません。詳しくは「[Microsoft Store から入れたとき](usage-folders.md#microsoft-store-から入れたとき)」にあります。
+
+1. ターミナルを開きます。
+2. 次のコマンドを打ちます。
+
+   ```console
+   winget install -e --name areka -s msstore
+   ```
+
+3. 利用条件などに同意するか聞かれたら、読んで答えます。
+4. 終わったら、スタートメニューから「areka」を開きます。
+
+「えも？？」がデスクトップに出たら、起動できています。2 回目からもスタートメニューから開きます。ターミナルで `areka` と打っても起動しますが、winget で入れた areka もあるパソコンでは、そちらが起動することがあります。
+
+コマンドを使わずに、Microsoft Store のアプリで「areka」を検索して入れてもかまいません。どちらで入れても、areka が使う Microsoft の部品「[Windows App Runtime](#windows-app-runtime)」が一緒に入ります。
+
+### Microsoft Store の areka を新しい版に上げ直す
+
+普段は、何もしなくてかまいません。後から入れたゴーストと記憶は、上げ直しても残ります。同梱のゴーストは、winget で入れたときと同じで、「[ネットワーク更新](usage-ghosts.md#更新する)」を選ぶと新しくなります。
+
+すぐに上げ直したいときと、Microsoft Store の設定でアプリの更新を一時停止しているときは、次の手順で上げ直します。
+
+1. ゴーストを右クリックして、「すべて終了」を選びます。
+2. [Claude Desktop とつないでいる](claude-desktop.md)方は、タスクバーの通知領域（時計の近く）にある Claude のアイコンから、Claude Desktop を終わらせます。窓を閉じるだけでは終わりません。
+3. スタートメニューから「Microsoft Store」を開きます。
+4. 「ダウンロード」を選びます。
+5. 更新プログラムを確かめるボタンを押します。
+6. areka の更新が終わったら、スタートメニューから「areka」を開きます。
+
+配布のページにある新しい版に上がらないときは、その版がまだ Microsoft Store で公開されていないことがあります。日を置いてやり直してください。
+
+### Microsoft Store から入れた areka を外すとき
+
+> **注意**
+>
+> アンインストールすると、areka の記憶と、後から入れたゴースト・バルーン・フリーシェルは一緒に消えます。Windows の「設定」で areka を「リセット」しても同じ物が消え、areka は初めて使うときの状態に戻ります。残したい物があるときは、外す前やリセットする前に、次の手順 3 と 4 で写してください。
+
+[Claude Desktop とつないでいる](claude-desktop.md)方は、先に「[つなぐのをやめる](claude-desktop.md#つなぐのをやめる)」のとおりに設定を消します。
+
+1. ゴーストを右クリックして、「すべて終了」を選びます。
+2. Claude Desktop とつないでいる方は、タスクバーの通知領域にある Claude のアイコンから、Claude Desktop を終わらせます。
+3. 残したい物がある方は、「[Microsoft Store から入れたとき](usage-folders.md#microsoft-store-から入れたとき)」の手順で、`LocalState` フォルダを開きます。
+4. `LocalState` フォルダを別の場所へコピーします。
+5. Windows の「設定」→「アプリ」→「インストールされているアプリ」を開きます。
+6. 「areka」の右にある「…」を押して、「アンインストール」を選びます。
+7. 確かめる画面が出たら、「アンインストール」を押します。
+
+環境変数 `AREKA_USER_ROOT` で置き場を変えていた方の物は、そのフォルダに残ります。ほかに残る物は「[外した後に残る物](#外した後に残る物)」にあります。
+
 ## 管理者の端末で使うとき
 
 「管理者の端末」は、管理者として開いたターミナルのことです。スタートメニューで「ターミナル」を検索し、右クリックして「管理者として実行」を選ぶと開きます。`--scope` は、誰のために入れるかを winget に伝える、コマンドの付け足しです。areka を入れるのにも、上げ直すのにも、普通は要りません。
@@ -213,7 +274,7 @@ winget は、areka が使う Microsoft の部品「[Windows App Runtime](#window
 管理者の端末で、`--scope machine` を付けて打ちます。
 
 ```console
-winget install Areka.Areka.Portable --scope machine
+winget install -e --id Areka.Areka.Portable --scope machine
 ```
 
 - areka は `C:\Program Files\WinGet\Packages\` の下に入ります。
@@ -257,7 +318,7 @@ Windows App Runtime は、Windows のアプリが画面を作るのに使う、M
 | [説明書の窓](usage-menu.md#説明書の窓) | areka の窓で開き、ゴースト・シェル・バルーンの説明書を読める | ゴーストの説明書だけが、メモ帳など、いつもそのファイルを開くアプリで開く |
 | [バージョン情報の窓](usage-menu.md#バージョン情報の窓) | 開く | 開かず、案内が出る |
 
-winget で areka を入れるときは、winget が一緒に入れます。zip で入れたときと、一緒に入らなかったときは、次の手順で入れます。
+winget か Microsoft Store で areka を入れるときは、一緒に入ります。zip で入れたときと、winget で一緒に入らなかったときは、次の手順で入れます。
 
 1. [Microsoft のダウンロードのページ](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)を開きます。メニューの「Windows App Runtime のご案内...」からも、同じページを開けます。
 2. 安定版（Stable）の表で、一番新しい 2.x の版を探します。
@@ -306,7 +367,7 @@ winget で入れた 0.0.2 を最初に上げ直すと、次の物が消えます
 
 ## 外した後に残る物
 
-areka を外しても、次の物は残ります。要らなければ、手で消します。Microsoft Store から入れた areka は扱いが違うので、「[Microsoft Store から入れた areka を外すとき](#microsoft-store-から入れた-areka-を外すとき)」を読んでください。
+areka を外しても、次の物は残ります。要らなければ、手で消します。Microsoft Store から入れた areka では、後から入れたゴーストと記憶は残りません。外す前に「[Microsoft Store から入れた areka を外すとき](#microsoft-store-から入れた-areka-を外すとき)」を読んでください。
 
 | 残る物 | 場所 | 残るとき |
 | --- | --- | --- |
@@ -324,20 +385,10 @@ areka を外しても、次の物は残ります。要らなければ、手で�
 
 環境変数で利用者ごとの置き場（`%LOCALAPPDATA%\areka\`）を変えていた方は、そのフォルダを代わりに見てください。詳しくは「[場所を変える](usage-folders.md#場所を変える)」にあります。
 
-### Microsoft Store から入れた areka を外すとき
-
-アンインストールすると、areka の記憶と、後から入れたゴースト・バルーン・フリーシェルは一緒に消えます。Windows の「設定」で areka を「リセット」しても同じ物が消え、areka は初めて使うときの状態に戻ります。残したい物があるときは、外す前やリセットする前に次の手順で写してください。
-
-1. ゴーストを右クリックして、「すべて終了」を選びます。
-2. 「[Microsoft Store から入れたとき](usage-folders.md#microsoft-store-から入れたとき)」の手順で、`LocalState` フォルダを開きます。
-3. `LocalState` フォルダを別の場所へコピーします。
-
-環境変数 `AREKA_USER_ROOT` で置き場を変えていた方の物は、そのフォルダに残ります。
-
 ## `cargo install` では入らない理由
 
 `cargo` は、プログラミング言語 Rust の開発に使うコマンドです。使ったことが無ければ、この節は読まなくてかまいません。
 
-`cargo install areka` と打っても、使える areka は入りません。crates.io にある `areka` は、名前を確保するためのものです。areka が動くのに必要なファイルも付いてきません。zip か winget で入れてください。
+`cargo install areka` と打っても、使える areka は入りません。crates.io にある `areka` は、名前を確保するためのものです。areka が動くのに必要なファイルも付いてきません。zip・winget・Microsoft Store のどれかで入れてください。
 
 入れ終わったら、次は「[使い方](usage.md)」です。起動した後のことは、そちらで案内しますね。
