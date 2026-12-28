@@ -70,6 +70,7 @@ pub mod shell_cursor_assets;
 pub mod shell_cursor_table;
 /// 合成シェルが借りる相手を、根の並びで探す口。
 pub mod shell_locator;
+pub mod shell_tooltip_table;
 /// 表示の層から今のシェルとバルーンの事実を写す。
 pub mod skin_facts_copy;
 /// シェル・バルーンの切替の型。
