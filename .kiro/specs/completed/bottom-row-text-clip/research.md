@@ -122,7 +122,7 @@
 
 ### 4.3 `text-typesetting` との関係
 
-`text-typesetting` の brief は禁則・ぶら下げ・縦中横・字の向きで、行の高さと行送りを変えない（`.kiro/specs/text-typesetting/brief.md`）。行送りを変えるのは `text-ruby`（バルーンのキー `line_height`・行送りの持ち主を `ResolvedBalloonText` へ移す・`text-ruby/brief.md:52,71,91`）。`visible_window` を変える予定の spec は `balloon-scroll-fade`・`balloon-markers`・`text-align-shadow-canon`（各 brief）。要件の Boundary Context の「`text-typesetting` は行の高さと行送りを変える」は相手の取り違えで、相手は `text-ruby`（行送り）と上の 3 本（`visible_window`）になる。案 A の口を「行ごとの下端」で作れば、`line_height` が入っても同じ口で済む。
+`text-typesetting` の brief は禁則・ぶら下げ・縦中横・字の向きで、行の高さと行送りを変えない（`.kiro/specs/completed/text-typesetting/brief.md`）。行送りを変えるのは `text-ruby`（バルーンのキー `line_height`・行送りの持ち主を `ResolvedBalloonText` へ移す・`text-ruby/brief.md:52,71,91`）。`visible_window` を変える予定の spec は `balloon-scroll-fade`・`balloon-markers`・`text-align-shadow-canon`（各 brief）。要件の Boundary Context の「`text-typesetting` は行の高さと行送りを変える」は相手の取り違えで、相手は `text-ruby`（行送り）と上の 3 本（`visible_window`）になる。案 A の口を「行ごとの下端」で作れば、`line_height` が入っても同じ口で済む。
 
 ## 5. 件 6 の直し方の選び
 

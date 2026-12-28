@@ -113,11 +113,11 @@ fn choice_wait_began_follows_choice_waiting_once_per_talk() {
         .collect();
     assert_eq!(
         rest,
-        vec![Event::Done(TalkDone {
-            talk_id: TalkId(840),
-            reason: TalkEndReason::Ended,
-            quit_reserved: false,
-        })],
+        vec![Event::Done(TalkDone::new(
+            TalkId(840),
+            TalkEndReason::Ended,
+            false
+        ))],
         "解決の後に始まりは再び配られない（1 トークに 1 回）"
     );
 }

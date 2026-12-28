@@ -72,6 +72,7 @@ impl RequestOrigin {
                 origin: ScriptOrigin::GHOST,
             },
             EventId::Sstp(_, origin) | EventId::Translate(origin) => origin.clone(),
+            EventId::PassThru(id) => id.origin.clone(),
             // `\![get,property]` の返しのイベント。
             EventId::Property(_) => RequestOrigin {
                 sender: SenderName::Areka,

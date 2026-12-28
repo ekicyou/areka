@@ -26,7 +26,7 @@
 //!   切らない）。字は台本のタグとタグの間のひと続きごとに別の時刻に届くので、届いた字の列は
 //!   台詞の途中までのことが多い。何を渡すかは呼び手が決める——再生の前に知らされた台本の全部から
 //!   作った区間の全文（`lookahead.rs` の `TalkLookahead` が区間ごとに 1 度だけ区切る）と、
-//!   `arrange_lines`（`actor_present.rs`）が全文を持たないとき・届いた字の列が全文の先頭と
+//!   `arrange_lines`（`actor_arrange.rs`）が全文を持たないとき・届いた字の列が全文の先頭と
 //!   食い違うときに区切る届いた字の列の 2 通り。後者は字が届くたびに末尾の塊が変わりうるので、
 //!   [`BreakMemo`] が前の区切りを残し、開いている run（最後の区切りの後ろ）の後ろだけを区切り
 //!   直す（結果は [`segment_plan`] と同じ）。
@@ -108,8 +108,6 @@ static PARSER: OnceLock<budouy::Parser> = OnceLock::new();
 /// 渡された items の全部（区間の全文、または届いた字の列——モジュール doc「何で区切るか」）から
 /// run 別に分かち書き境界を計算する（純関数・決定論）。
 pub fn segment_plan(items: &[TextItem]) -> SegmentPlan {
-    let parser = PARSER.get_or_init(budouy::model::load_default_japanese_parser);
-
     let mut plan = SegmentPlan::default();
     let mut glyph_index: usize = 0;
     let mut run_text = String::new();
@@ -118,21 +116,7 @@ pub fn segment_plan(items: &[TextItem]) -> SegmentPlan {
 
     let flush_run =
         |segments: &mut Vec<Segment>, run_text: &str, run_item_lens: &[usize], run_start: usize| {
-            if run_text.is_empty() {
-                return;
-            }
-            #[cfg(test)]
-            SEGMENTED_CHARS.with(|c| c.set(c.get() + run_text.chars().count()));
-            let chunk_byte_lens: Vec<usize> =
-                parser.parse(run_text).iter().map(String::len).collect();
-            // 前提（塊の連結＝run の文字列）は debug_assert だけで確かめる。作り直しのたびに
-            // 走るので、崩れても記録は出さず最後の塊へまとめる。
-            debug_assert_eq!(chunk_byte_lens.iter().sum::<usize>(), run_text.len());
-            segments.extend(assign_items_to_chunks(
-                &chunk_byte_lens,
-                run_item_lens,
-                run_start,
-            ));
+            segments.extend(run_segments(run_text, run_item_lens, run_start));
         };
 
     for item in items {
@@ -171,6 +155,30 @@ pub fn segment_plan(items: &[TextItem]) -> SegmentPlan {
     flush_run(&mut plan.segments, &run_text, &run_item_lens, run_start);
 
     plan
+}
+
+/// 1 つの run を budouy で区切り、塊の列にする（字の無い run は塊を生まない）。
+fn run_segments(run_text: &str, run_item_lens: &[usize], run_start: usize) -> Vec<Segment> {
+    if run_text.is_empty() {
+        return Vec::new();
+    }
+    let parser = PARSER.get_or_init(budouy::model::load_default_japanese_parser);
+    #[cfg(test)]
+    SEGMENTED_CHARS.with(|c| c.set(c.get() + run_text.chars().count()));
+    let chunk_byte_lens: Vec<usize> = parser.parse(run_text).iter().map(String::len).collect();
+    // 前提（塊の連結＝run の文字列）は debug_assert だけで確かめる。作り直しのたびに
+    // 走るので、崩れても記録は出さず最後の塊へまとめる。
+    debug_assert_eq!(chunk_byte_lens.iter().sum::<usize>(), run_text.len());
+    assign_items_to_chunks(&chunk_byte_lens, run_item_lens, run_start)
+}
+
+/// ひと続きの字（1 要素が 1 つの見た目の字）の、各塊の先頭の字の位置（昇順・空でなければ 0 で始まる）。
+pub(crate) fn run_starts(clusters: &[&str]) -> Vec<usize> {
+    let item_lens: Vec<usize> = clusters.iter().map(|c| c.len()).collect();
+    run_segments(&clusters.concat(), &item_lens, 0)
+        .iter()
+        .map(|s| s.start)
+        .collect()
 }
 
 /// run の各アイテムを「先頭バイトが属する塊」へ割り当て、空でない塊を序数の列にする（純粋・budouy 非依存）。

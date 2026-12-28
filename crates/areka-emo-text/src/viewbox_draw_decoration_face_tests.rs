@@ -340,3 +340,31 @@ fn f4_all_missing_runs_measure_the_same_advances_as_the_line() {
     looks.push(default);
     assert_line_matches_measurement(fonts, &font, "aWikipediab", &looks);
 }
+
+// ────────────────────────── 表示しない空白（空文字の字）の区間
+
+/// 空文字の字は長さ 0 の区間を作らず、間に在っても前後の同じ見た目の区間を分けない。
+#[test]
+fn undisplayed_spaces_make_no_zero_length_run() {
+    let (one, two) = (StyleId(1), StyleId(2));
+    let runs = |glyphs: &[PositionedGlyph]| -> Vec<(u32, u32, u32)> {
+        style_runs(glyphs)
+            .iter()
+            .map(|r| (r.range.startPosition, r.range.length, r.style.0))
+            .collect()
+    };
+    let glyphs = [
+        glyph("", two),
+        glyph("あ", one),
+        glyph("", two),
+        glyph("😀", one),
+        glyph("", one),
+        glyph("い", two),
+        glyph("", StyleId::DEFAULT),
+    ];
+    assert_eq!(runs(&glyphs), [(0, 3, 1), (3, 1, 2)]);
+    assert!(
+        runs(&[glyph("", one)]).is_empty(),
+        "空文字だけの行は区間 0 個"
+    );
+}

@@ -9,14 +9,16 @@ use super::translate::{self, ScriptSource};
 use super::wait_queue::Waiting;
 use super::{Action, Phase, State, events};
 use crate::host_post::{PostOptions, PostTicket};
-use crate::msg::{KanadeConfig, ShioriCall, ShioriOutcome};
+use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriOutcome};
+use crate::pass_thru::{PassThru, PassThruId};
 use crate::request_origin::{RequestOrigin, SenderName};
+use crate::status::{ExecutionSnapshot, ExecutionStatus};
 use areka_talk::{ScriptOrigin, TalkSender, is_parallel_script};
 use events::SourceEvent;
 
 /// SSTP SEND のトークの `ActiveTalk::origin`（記録用）。
 pub(crate) const SEND_ORIGIN: &str = "SstpSend";
-/// SSTP NOTIFY の応答の `origin`（殻が `EventId::Sstp` の往復に載せる固定のラベル）。
+/// SSTP NOTIFY の応答の `origin`（殻が `EventId::Sstp`・`EventId::PassThru` の往復に載せる固定のラベル）。
 pub(crate) const NOTIFY_ORIGIN: &str = "SstpNotify";
 /// 起動の挨拶のトークの `ActiveTalk::origin`（`schedule/boot.rs` の `to_baseware_version` もこの定数を置く）。
 pub(super) const BOOT_GREETING_ORIGIN: &str = "boot";
@@ -24,6 +26,8 @@ pub(super) const BOOT_GREETING_ORIGIN: &str = "boot";
 pub(crate) const SAKURASCRIPT_TOOL: &str = "sakurascript";
 /// MCP の `raise_event` が頼むイベントの応答の送り手の名。
 pub(crate) const RAISE_EVENT_TOOL: &str = "raise_event";
+/// MCP の `query_shiori` が頼むイベントの応答の送り手の名。
+pub(crate) const QUERY_SHIORI_TOOL: &str = "query_shiori";
 
 /// 外からの台本・イベントを頼んだ者。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +43,8 @@ pub(crate) struct SstpAsk {
     pub notranslate: bool,
     /// 結果の知らせの宛て（`Tag` 付きの post だけ）。
     pub ticket: Option<PostTicket>,
+    /// 要求に付ける組。`Some` なら応答の事実も読む（空の組でも `Some`）。
+    pub pass_thru: Option<PassThru>,
 }
 
 impl SstpAsk {
@@ -51,6 +57,7 @@ impl SstpAsk {
             nobreak: false,
             notranslate: false,
             ticket: None,
+            pass_thru: None,
         }
     }
 
@@ -63,6 +70,16 @@ impl SstpAsk {
             nobreak: false,
             notranslate: false,
             ticket: None,
+            pass_thru: None,
+        }
+    }
+
+    /// MCP の `query_shiori` の頼み（送り手の名と組のほかは、strict を省いた `raise_event` と同じ）。
+    pub(crate) fn mcp_query(pass_thru: PassThru) -> Self {
+        Self {
+            sender: TalkSender::Tool(QUERY_SHIORI_TOOL.into()),
+            pass_thru: Some(pass_thru),
+            ..Self::mcp_notify(None)
         }
     }
 
@@ -81,6 +98,15 @@ impl SstpAsk {
                 command: command.into(),
                 tag,
             }),
+            pass_thru: None,
+        }
+    }
+
+    /// 記録に載せる道具の名前（post では空）。
+    fn tool(&self) -> &str {
+        match &self.sender {
+            TalkSender::Tool(name) => name,
+            TalkSender::Runner | TalkSender::Ghost(_) => "",
         }
     }
 }
@@ -229,12 +255,12 @@ pub(crate) struct NotifyStage {
 /// 名前か Reference が [`crate::sstp::validate_notify`] を破っていれば（呼び手の不具合）送らずに
 /// `warn!`（`sstp_notify_invalid`）を 1 件残して空の一括を返す（送出の檻で `Failed(Internal)` に
 /// なりゴーストが倒れる道へ入れない・控えが在れば 400）。受け付けたら応答待ちの控えを置いて任意の名前の
-/// GET を 1 つ返す（`nobreak` でも送出は待たせない）。
+/// GET を 1 つ返す（`nobreak` でも送出は待たせない）。組は頼みから取り出して GET へ移す。
 pub(super) fn on_notify(
     mut state: State,
     event: String,
     references: Vec<String>,
-    ask: SstpAsk,
+    mut ask: SstpAsk,
 ) -> (State, Vec<Action>) {
     if !accepts(&state) {
         tracing::debug!(target: "kanade", event = "sstp_not_accepted", kind = "notify", phase = super::phase_label(&state.phase), "普段の状態でない——外から頼まれたイベントを受け付けない");
@@ -248,10 +274,17 @@ pub(super) fn on_notify(
         }
         return (state, Vec::new());
     }
-    tracing::debug!(target: "kanade", event = "sstp_notify_sent", command = "NOTIFY", tagged = ask.ticket.is_some(), name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
-    let call = events::sstp_notify(event, references, ask.origin.clone(), &state.snapshot());
+    let pass_thru = ask.pass_thru.take();
+    let pair_count = pass_thru.as_ref().map_or(0, |p| p.headers().len());
+    tracing::debug!(target: "kanade", event = "sstp_notify_sent", command = "NOTIFY", tool = ask.tool(), pass_thru = pair_count, tagged = ask.ticket.is_some(), name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
+    let origin = ask.origin.clone();
+    let snapshot = state.snapshot();
+    let call = match pass_thru {
+        None => events::sstp_notify(event, references, origin, &snapshot),
+        Some(pass_thru) => carrying_get(event, references, origin, pass_thru, &snapshot),
+    };
     let ShioriCall::Get { id, references, .. } = &call else {
-        unreachable!("events::sstp_notify は GET を組む")
+        unreachable!("外から頼まれたイベントは GET で組む")
     };
     let source = SourceEvent {
         id: id.clone(),
@@ -261,13 +294,32 @@ pub(super) fn on_notify(
     (state, vec![Action::ShioriRequest(call)])
 }
 
+/// 組つきの GET（`EventId::PassThru`・組のほかは [`events::sstp_notify`] と同じ）。
+fn carrying_get(
+    name: String,
+    references: Vec<String>,
+    origin: RequestOrigin,
+    pass_thru: PassThru,
+    snapshot: &ExecutionSnapshot,
+) -> ShioriCall {
+    ShioriCall::Get {
+        id: EventId::PassThru(PassThruId {
+            name,
+            origin,
+            pass_thru,
+        }),
+        references,
+        status: ExecutionStatus::derive(snapshot),
+    }
+}
+
 /// 応答待ちの控えが在るときの `Input::ShioriReply` の腕（`route` が `on_shiori_reply` より先に呼ぶ）。
 ///
 /// 控えを必ず取り出し、控えが在れば結果を決める（輸送路の失敗は 500・ほかは答えたとして 200）。
 /// 相が `Steady` で空でない（空白だけも含む・[`super::has_script`]）台本なら、`nobreak` は出どころを応答の
 /// レベルで下げて列の最後へ入れ、そうでなければ [`on_send`] と同じ採番と枠の差し替えで新しいトークを始め
 /// （`origin = NOTIFY_ORIGIN`）、再生の開始に strict の印と送り手を書く。翻訳は `step` の出口の規則が
-/// 元のイベント（`EventId::Sstp`）の出どころで預ける（`notranslate` なら翻訳しない印を置く）。
+/// 元のイベント（`EventId::Sstp`・`EventId::PassThru`）の出どころで預ける（`notranslate` なら翻訳しない印を置く）。
 /// パラレルの 1 本は `nobreak` でも列へ入れず、枠・帳簿に触らない開始にする（翻訳もしない）。空・204
 /// （エラー応答は殻が 204 に写す）は何もせず今のトークを残す。それ以外（失敗など）は
 /// `on_shiori_reply` へ渡す。
@@ -317,7 +369,7 @@ pub(super) fn on_notify_reply(
             let parallel = matches!(start, Action::StartParallel(_));
             mark_strict(&mut start, ask.strict);
             mark_sender(&mut start, &ask.sender);
-            tracing::info!(target: "kanade", event = "sstp_notify_talk", command = "NOTIFY", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, parallel = parallel.then_some(true), "外から頼まれたイベントの台本を新しいトークとして始める");
+            tracing::info!(target: "kanade", event = "sstp_notify_talk", command = "NOTIFY", tool = ask.tool(), tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, parallel = parallel.then_some(true), "外から頼まれたイベントの台本を新しいトークとして始める");
             if ask.notranslate {
                 state.completes.no_translate = Some(talk_id);
             }

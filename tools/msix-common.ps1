@@ -147,7 +147,7 @@ function New-MsixAssets([string]$IconDir, [string]$AssetsDir) {
     @($scaled.Keys) + @($copied.Keys)
 }
 
-$MSIX_EXCLUDE   = @{ x64 = @('areka-shiori-host.arm64.exe'); arm64 = @() }   # zip に在って .msix に入れない物
+$MSIX_EXCLUDE   = @{ x64 = @('areka-shiori-host.arm64.exe', 'areka-mcp-bridge.exe'); arm64 = @('areka-mcp-bridge.exe') }   # zip に在って .msix に入れない物
 $MSIX_FOOTPRINT = @('AppxManifest.xml', 'AppxBlockMap.xml', '[Content_Types].xml', 'resources.pri')
 
 # .msix の項目の名前の % 符号化（UTF-8）を 1 回だけ復号し、区切りを / に揃える。
@@ -243,8 +243,8 @@ function Test-MsixManifest([string]$MsixPath, [pscustomobject]$Expected) {
         , @('F3 runtime minimum version', "/m:Package/m:Dependencies/m:PackageDependency[@Name!='$vclibs']", '@MinVersion', $Expected.Runtime.Version)
         , @('F4 capabilities', '//*[local-name()="Capabilities"]/*', $element,
             @("$uap/3 Capability userNotificationListener", "$foundation/restrictedcapabilities Capability runFullTrust"))
-        , @('F5 aliases', '//*[local-name()="ExecutionAlias"]', $alias,
-            @('areka.exe > areka.exe > areka.exe', 'areka-mcp-bridge.exe > areka-mcp-bridge.exe > areka-mcp-bridge.exe'))
+        , @('F5 aliases', '//*[local-name()="ExecutionAlias"]', $alias, 'areka.exe > areka.exe > areka.exe')
+        , @('F6 applications', '//*[local-name()="Application"]', '@Executable', 'areka.exe')
         , @('F6 visible apps', '//m:Application[not(uap:VisualElements/@AppListEntry="none")]', '@Executable', 'areka.exe')
     )
     foreach ($row in $rows) {

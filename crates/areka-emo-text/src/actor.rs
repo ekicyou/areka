@@ -36,7 +36,7 @@ use crate::state::{
 };
 use crate::surface::TextSurface;
 use crate::viewbox_draw::{DrawStats, LayerPictures, ViewboxExecutor, pictures_in};
-use crate::wrap::WrapMode;
+use crate::wrap::{Typesetting, WrapMode};
 use crate::writing::WritingMode;
 
 /// actor の装着先（結線側が emo-present `TextSlotView` から構築して routing へ登録する）。
@@ -117,7 +117,7 @@ impl TextSlotBinding {
 /// （`TextLayerRuntime.layout_input` の値型）。
 ///
 /// 解決は既存の一点解決口（[`WritingMode::resolve`]／[`TextRegion::resolve`]／
-/// [`ResolvedFont::resolve`]／[`WrapMode::resolve`]）の合成で、本型は束ねるだけ。
+/// [`ResolvedFont::resolve`]／[`WrapMode::resolve`]／[`Typesetting::resolve`]）の合成で、本型は束ねるだけ。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedBalloonText {
     /// 2 層マージ済み `writing_mode` の解釈結果。
@@ -128,6 +128,8 @@ pub struct ResolvedBalloonText {
     pub font: Arc<ResolvedFont>,
     /// 折返しモードの解釈結果（`budoux_newline` 語彙解決・ON 時のみ分かち書き境界を計算）。
     pub wrap: WrapMode,
+    /// 禁則の強さと句読点のぶら下げ（キー `line_break`・`hanging_punctuation`）。
+    pub typesetting: Typesetting,
     /// hover ハイライトスタイルの解決正規形（balloon `cursor.*` モデル＋既定文字色から一点解決）。
     /// 装飾（`decorate_canvas`）が hover 行へ焼く塗り/文字色の源。
     pub choice_style: ResolvedChoiceStyle,
@@ -836,6 +838,14 @@ mod region_warn_tests;
 #[cfg(test)]
 #[path = "actor_writing_warn_tests.rs"]
 mod writing_warn_tests;
+
+#[cfg(test)]
+#[path = "actor_typeset_warn_tests.rs"]
+mod typeset_warn_tests;
+
+#[cfg(test)]
+#[path = "actor_typeset_tests.rs"]
+mod typeset_tests;
 
 #[cfg(test)]
 #[path = "actor_region_collapse_tests.rs"]

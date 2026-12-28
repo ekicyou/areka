@@ -938,3 +938,30 @@ fn band_extent_does_not_panic_on_nan_and_matches_clamp_for_finite() {
         }
     }
 }
+
+/// 範囲がその行で表示しない空白（空文字の字）だけなら出さず、後ろの字の通し番号はずれない。
+#[test]
+fn a_range_of_only_undisplayed_spaces_yields_no_segment() {
+    let mut lines = [
+        line(
+            (0.0, 0.0, 20.0, 10.0),
+            &[(0.0, 10.0), (10.0, 0.0), (10.0, 10.0), (20.0, 0.0)],
+        ),
+        line((0.0, 12.0, 20.0, 22.0), &[(0.0, 10.0), (10.0, 10.0)]),
+    ];
+    for at in [1, 3] {
+        lines[0].glyphs[at].text = "".into();
+    }
+    let segs = annotate_lines(
+        &lines,
+        &[span(0, 0..4), span(1, 1..2), span(2, 3..5), span(3, 5..6)],
+    );
+    assert_eq!(
+        segs,
+        [
+            seg(0, 0, (0.0, 20.0)),
+            seg(1, 2, (0.0, 10.0)),
+            seg(1, 3, (10.0, 20.0)),
+        ]
+    );
+}

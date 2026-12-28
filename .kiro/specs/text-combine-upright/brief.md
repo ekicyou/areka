@@ -63,3 +63,19 @@
 
 - `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の段の表と `doc/impact-tiers.md` のタグの段の表に、`\![text,combine-upright,…]` の行を低で足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の低の行の数を直す。足さないと `every_command_with_a_consumer_has_a_row` が赤になる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`balloon-break-position` より）
+
+- `balloon-break-position` が先に着地した（2026-12-27）。中断位置の控えは `crates/areka-sakura/src/break_position.rs`（`ReachMark`・`BreakTrail`・`glyphs_of`）と `compile.rs` の `scan` に在る。合わせるのは本 spec の側になる。
+- することは、本 spec の `design.md`「着地の順と重なり」の `balloon-break-position` の行のとおり。`GenericCommand` は `glyphs_of` で 0 字になるので、足し忘れてもコンパイルは止まらない。
+- 位置の答えは UTF-16 のコードユニットで数える（SSP の測りに合わせた）。控えと `glyphs_of` は字（`clusters`）で数え、`BreakTrail::position` の最後の 1 か所だけで UTF-16 に直す。
+- 出どころ: `completed/balloon-break-position/design.md` と `doc/compat-architecture.md` §8 の「Reference2（中断位置）の数え方」。
+
+## 申し送り（text-typesetting より）
+
+- 前提の `text-typesetting` が着地した。本 spec の `design.md` と実際が違う所を挙げる。
+  - `lib.rs` の純粋な層の数は、今は 135 である（設計は 131）。12 本足すと 147 になる。
+  - 切れ目の判定は `kinsoku::may_break(&[CharTraits], at, rule)` で、字の間の「切らない」印を受け取る引数は無い。印を `CharTraits` に持たせるか、`typeset_plan.rs` の `GlyphRun::may_break` で見るかを決める。`anywhere` のときは `typeset_plan` がどちらも呼ばずに 1 字ずつ切るので、塊の中を切らない判定はその手前にも要る。
+  - ひと続きの頭の空白は、いつも空白だけの単位（`body` が 0）になり、次の字から新しい単位が始まる。
+  - `actor_present.rs` は 932 行、`lookahead.rs` は 448 行である。
+- 参照先: `completed/text-typesetting/tasks.md` の Implementation Notes の 4.2・4.4。

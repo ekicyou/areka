@@ -5765,6 +5765,30 @@ impl IWICImagingFactory {
             .and_then(|| windows_core::imp::from_abi(result__))
         }
     }
+    pub(crate) unsafe fn CreateBitmapFromMemory(
+        &self,
+        uiwidth: UINT,
+        uiheight: UINT,
+        pixelformat: *const windows_core::GUID,
+        cbstride: UINT,
+        cbbuffersize: UINT,
+        pbbuffer: *mut BYTE,
+    ) -> windows_core::Result<IWICBitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromMemory)(
+                windows_core::Interface::as_raw(self),
+                uiwidth,
+                uiheight,
+                pixelformat,
+                cbstride,
+                cbbuffersize,
+                pbbuffer,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
 }
 #[repr(C)]
 pub struct IWICImagingFactory_Vtbl {
@@ -5815,7 +5839,16 @@ pub struct IWICImagingFactory_Vtbl {
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
     CreateBitmapFromSourceRect: usize,
-    CreateBitmapFromMemory: usize,
+    pub CreateBitmapFromMemory: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UINT,
+        UINT,
+        *const windows_core::GUID,
+        UINT,
+        UINT,
+        *mut BYTE,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     CreateBitmapFromHBITMAP: usize,
     CreateBitmapFromHICON: usize,
     CreateComponentEnumerator: usize,

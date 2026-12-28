@@ -234,7 +234,7 @@ where
     /// 主のトークだけを閉じる（`TalkDone{Interrupted}` を 1 回送る）。流れは残る。
     pub fn close_main(&mut self) {
         match self.main.take() {
-            Some(main) => main.driver.close(),
+            Some(main) => main.driver.close(self.last_tick),
             None => {
                 tracing::debug!("Close received without active playback state; no ACK sent");
             }

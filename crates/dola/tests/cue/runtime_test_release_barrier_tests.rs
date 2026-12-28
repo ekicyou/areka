@@ -151,3 +151,20 @@ fn release_after_completion_is_ignored() {
     assert_eq!(player.resolve_release(at_ms(20)), None);
     assert!(player.is_completed());
 }
+
+#[test]
+fn unfinished_items_counts_the_stopped_barrier_until_released() {
+    let (mut player, _log) = player_with(vec![]);
+    assert_eq!(player.unfinished_items(), 4);
+    player.tick(at_ms(50));
+    assert_eq!(player.unfinished_items(), 3);
+
+    player.tick(at_ms(150));
+    assert_eq!(player.state(), &CuePlayerState::WaitingForRelease);
+    assert_eq!(player.unfinished_items(), 3);
+
+    player.resolve_release(at_ms(150));
+    assert_eq!(player.unfinished_items(), 2);
+    player.tick(at_ms(10_000));
+    assert_eq!(player.unfinished_items(), 0);
+}

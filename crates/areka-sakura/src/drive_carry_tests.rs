@@ -112,10 +112,13 @@ fn choice(id: &str) -> PendingChoice {
 }
 
 fn done(reason: TalkEndReason) -> TalkNotice {
+    TalkNotice::Done(TalkDone::new(TalkId(1), reason, false))
+}
+
+fn interrupted_at(position: usize) -> TalkNotice {
     TalkNotice::Done(TalkDone {
-        talk_id: TalkId(1),
-        reason,
-        quit_reserved: false,
+        break_position: Some(position),
+        ..TalkDone::new(TalkId(1), TalkEndReason::Interrupted, false)
     })
 }
 
@@ -252,7 +255,8 @@ fn close_after_an_early_pick_ends_the_talk() {
         }
         assert!(rig.pick("a").is_continue());
         assert!(rig.driver.handle(SakuraMsg::Close).is_break());
-        assert_eq!(rig.notices(), [done(TalkEndReason::Interrupted)]);
+        let position = if before_first_tick { 0 } else { 3 };
+        assert_eq!(rig.notices(), [interrupted_at(position)]);
     }
 }
 
@@ -310,7 +314,7 @@ fn kept_reaches_the_sink_before_the_talk_ends() {
     assert_eq!(rig.keep(), [choice("own")]);
     assert!(rig.driver.handle(SakuraMsg::Close).is_break());
     assert_eq!(rig.log(), ["XX", "began", "kept", "ended"]);
-    assert_eq!(rig.notices(), [done(TalkEndReason::Interrupted)]);
+    assert_eq!(rig.notices(), [interrupted_at(13)]);
 }
 
 /// strict の台本は、引き継ぎがあって早い選択で終わる時も、最後の合図より後ろの誤りまで記録する。

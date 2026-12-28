@@ -151,7 +151,7 @@ fn leaf(snapshot: &[(Frame, MenuItem)], frame: Frame) -> super::MenuAction {
         .body
     {
         ItemBody::Action(action) => action.clone(),
-        ItemBody::Submenu(_) => panic!("{frame:?} は葉のはず"),
+        ItemBody::Submenu(_) | ItemBody::Choice { .. } => panic!("{frame:?} は葉のはず"),
     }
 }
 
@@ -416,7 +416,8 @@ fn a_shell_chosen_on_b_menu_starts_the_switch_on_b() {
     let ItemBody::Submenu(children) = &shell.body else {
         panic!("「シェル」枠は子を持つ見出しのはず");
     };
-    let ItemBody::Action(choose) = &children.first().expect("シェルの子").body else {
+    let ItemBody::Choice { action: choose, .. } = &children.first().expect("シェルの子").body
+    else {
         panic!("シェルの子は葉のはず");
     };
     choose(&mut rig.world, &MenuContext { seat, scope: 0 });

@@ -320,6 +320,11 @@ fn a_notice_resolves_no_ticket_and_leaves_the_state() {
     ] {
         assert!(ledger.on_event(Event::Notice(notice)).is_empty());
     }
+    let pointed = Event::PartPointed {
+        ticket: tickets[0],
+        pointed: None,
+    };
+    assert!(ledger.on_event(pointed).is_empty());
     assert_eq!(ledger.state(), FoundationState::Usable);
     assert_eq!(
         ledger.request_stop(),

@@ -65,6 +65,15 @@ pub struct ScreenPoint {
     pub y: i32,
 }
 
+/// 画面の矩形（物理ピクセル）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenRect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
 /// 呼び手が決める項目の id。土台は意味を解釈しない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ItemId(pub u32);
@@ -141,6 +150,15 @@ pub enum PopupBounds {
     WorkArea,
     /// 画面全体。
     Monitor,
+}
+
+/// メニューで指している項目。矩形は知らせた時点のもの。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PointedRow {
+    pub id: ItemId,
+    pub row: ScreenRect,
+    /// 開いている段の、影を含む窓の矩形。
+    pub stages: Vec<ScreenRect>,
 }
 
 /// 部品を開いた結果。

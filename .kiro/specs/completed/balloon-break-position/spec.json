@@ -1,0 +1,22 @@
+{
+  "feature_name": "balloon-break-position",
+  "created_at": "2026-12-23T12:55:31Z",
+  "updated_at": "2026-12-27T04:24:47Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

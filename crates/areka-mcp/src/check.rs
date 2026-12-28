@@ -13,6 +13,7 @@ const MAX_EXACT_FLOAT_INTEGER: f64 = 9_007_199_254_740_992.0;
 ///   `ghost_name` は調べない（欠落は名前の解決へ回す）。
 /// - 型: `schema["properties"]` の各欄のうち `null` でない値だけを調べ、違えば `argument <名前> must be <型>`。
 ///   `array` の `items.type` に要素が合わないときは `argument <名前> must be array of <型>`。
+///   `object` の `additionalProperties.type` に値が合わないときは `argument <名前> must be object of <型>`。
 ///   未知の `type` と `properties` に無い欄は見ない。
 /// - 決まった値: 型の後に、`enum` の並びのどれとも等しくない値を `argument <名前> must be one of <値, …>` で拒む。
 ///   値は文字列なら引用符なしの中身、ほかは JSON の綴りで `, ` 区切り。
@@ -53,6 +54,17 @@ pub(crate) fn check_arguments(
         {
             return Err(format!("argument {name} must be array of {item_ty}"));
         }
+        let value_ty = prop
+            .get("additionalProperties")
+            .and_then(|a| a.get("type"))
+            .and_then(Value::as_str);
+        if let (Some(object), Some(value_ty)) = (value.as_object(), value_ty)
+            && object
+                .values()
+                .any(|v| matches_type(value_ty, v) == Some(false))
+        {
+            return Err(format!("argument {name} must be object of {value_ty}"));
+        }
         if let Some(allowed) = prop.get("enum").and_then(Value::as_array)
             && !allowed.contains(value)
         {
@@ -76,6 +88,7 @@ fn matches_type(ty: &str, value: &Value) -> Option<bool> {
         "boolean" => value.is_boolean(),
         "integer" => as_integer(value).is_some(),
         "array" => value.is_array(),
+        "object" => value.is_object(),
         _ => return None,
     })
 }

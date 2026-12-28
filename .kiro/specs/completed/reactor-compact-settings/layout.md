@@ -20,7 +20,7 @@ areka が WinUI 3（`windows-reactor`）で描く画面の、並べ方と寸法�
 | 同意の窓 | `areka-reactor` | まだ無い | `script-consent-window` | 同じ |
 | バックログの窓 | `areka-reactor` | まだ無い | `backlog-viewer` | 3 節の寸法と 8 節。下の端の行は 6 節と同じ |
 | ツールチップ | `areka-reactor`（今は wintf） | 描く部品の種類が未決 | `shell-tooltip`・`balloon-link-hover` | WinUI の標準のまま。寸法を足さない |
-| 見本の絵の窓 | `areka-reactor` | まだ無い | `menu-thumbnail-preview` | 絵だけ。余白 0 |
+| 見本の絵の窓 | wintf（`menu-thumbnail-preview` の要件で決定） | 在る | `menu-thumbnail-preview` | 絵だけ。余白 0 |
 
 次の物はこの案の外にある。バルーンとキャラクターは wintf が描く。`tasktray-balloon` の通知は OS が描く。`link-context-copy` の小さなメニューは、brief が Win32 のメニューで作ると書いている。`fullscreen-consent` は、確認の窓を作るかどうかが brief の中で食い違っている。
 

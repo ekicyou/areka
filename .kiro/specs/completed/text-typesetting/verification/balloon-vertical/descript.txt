@@ -1,0 +1,16 @@
+charset,UTF-8
+type,balloon
+name,kakukaku for emo-gs (vertical, kinsoku)
+
+use_self_alpha,1
+
+writing_mode,vertical_rl
+line_break,strict
+hanging_punctuation,allow-end
+
+font.name,Yu Gothic UI
+font.height,16
+
+font.color.r,0
+font.color.g,0
+font.color.b,0

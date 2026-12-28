@@ -162,6 +162,27 @@ fn no_reply_times_out_with_one_warn_and_one_debug() {
     assert_eq!(events.len(), 2, "{events:?}");
 }
 
+/// `query_shiori` も同じ上限の `NG:` で終わる。
+#[test]
+fn query_shiori_times_out_like_the_other_tools() {
+    let limit = Duration::from_millis(50);
+    let (tx, _rx) = mpsc::channel();
+    let query = ToolCall::QueryShiori(crate::tools::query_shiori::Args {
+        event: "OnAgentQuery".to_owned(),
+        references: vec![],
+        passthru: vec![],
+        ghost_name: None,
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .expect("tokio");
+    assert_eq!(
+        runtime.block_on(call(tx, query, limit)),
+        outcome::ng("areka did not respond within 0.05 seconds")
+    );
+}
+
 /// ⑵ 受け口を落としてから呼ぶ → 上限を待たずに shutting down・warn! 1 件。
 #[test]
 fn closed_inbox_answers_shutting_down_without_waiting() {
@@ -236,6 +257,24 @@ fn failed_answer_puts_text_in_debug() {
         Some("NG:Specified ghost is not active")
     );
     assert_eq!(count(&events, Level::WARN), 0, "{events:?}");
+}
+
+/// 失敗の本文が複数行なら、記録は 1 行目だけ（返す結果は全文のまま）。
+#[test]
+fn multiline_failure_logs_only_the_first_line() {
+    let body = "status=500; the ghost returned an error.\r\n{\"name\":\"X\",\"value\":\"secret\"}";
+    let (tx, rx) = mpsc::channel::<ToolRequest>();
+    let receiver = std::thread::spawn(move || {
+        let request = rx.recv().expect("要求が届く");
+        request.reply.send(outcome::ng(body));
+    });
+    let (got, events, _) = run(tx, LONG);
+    receiver.join().unwrap();
+    assert_eq!(got, outcome::ng(body));
+    assert_eq!(
+        the_debug(&events).field_str("text"),
+        Some("NG:status=500; the ghost returned an error.")
+    );
 }
 
 /// ⑸ 上限の後の送りは何も起こさない（待つ側はもう居ない・panic しない）。

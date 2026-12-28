@@ -103,11 +103,7 @@ fn replaced_talk_number_sends_nothing_with_one_info() {
 fn raise_ahead_of_its_talk_done_is_still_sent() {
     let (s, actions, _) = run(playing(), raise("OnX", &[], ShioriMethod::Get, 4));
     assert_eq!(sent(&actions).1.as_str(), "OnX");
-    let done = TalkDone {
-        talk_id: TalkId(4),
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    };
+    let done = TalkDone::new(TalkId(4), TalkEndReason::Ended, false);
     let (s, _) = step(s, Input::TalkDone(done), &cfg());
     assert!(matches!(s.phase, Phase::Steady { talk: None }));
 }

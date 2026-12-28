@@ -7,7 +7,9 @@ mod menu_picture;
 mod menu_row;
 mod metrics;
 mod notify_icon;
+mod pointed;
 mod receiver;
+mod routed_handler;
 mod tray;
 mod tray_picture;
 mod window;
@@ -22,7 +24,7 @@ use tracing::{error, info, warn};
 
 use crate::api::{
     FoundationConfig, HiddenWindow, Notice, NotifyIconSource, PartDescription, PictureSource,
-    REQUIRED_RUNTIME, RuntimeCheck, StartFailure, TraySource, UnavailableReason,
+    PointedRow, REQUIRED_RUNTIME, RuntimeCheck, StartFailure, TraySource, UnavailableReason,
 };
 use crate::bindings::HWND;
 use crate::bridge::{EndCause, Event, Job, PartEnd, Ticket};
@@ -597,6 +599,10 @@ fn send_notice(notice: Notice) {
 
 fn report_opened(ticket: Ticket) {
     with_body(|body| body.events.send(Event::PartOpened { ticket }));
+}
+
+fn report_pointed(ticket: Ticket, pointed: Option<PointedRow>) {
+    with_body(|body| body.events.send(Event::PartPointed { ticket, pointed }));
 }
 
 fn report_part(ticket: Ticket, end: PartEnd) {

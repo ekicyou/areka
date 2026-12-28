@@ -161,6 +161,17 @@ pub struct OnIconicThumbnail(
 pub struct ShowWithoutActivation;
 
 // ============================================================================
+// AlwaysClickThrough
+// ============================================================================
+
+/// 窓を見せる前からクリックを素通しする（`WS_EX_LAYERED | WS_EX_TRANSPARENT`）印。
+///
+/// 窓を作るときだけ読む。作った後に付け外ししても窓は変わらない。素通しにできなければ窓を捨て、
+/// [`WindowCreationFailed`](crate::WindowCreationFailed) を付ける。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct AlwaysClickThrough;
+
+// ============================================================================
 // OnSessionEnd
 // ============================================================================
 

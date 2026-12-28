@@ -55,3 +55,8 @@
 
 - `script-impact-tiers` が先に着地していたら、増えた命令 `Instruction::PlacedImage` を `impact_of`（`crates/areka-runtime/src/impact_table.rs`）に足す（鍵 `_b`）。足さないとコンパイルが止まる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（text-typesetting より）
+
+- `text-typesetting` が先に着地し、`arrange_lines` は `crates/areka-emo-text/src/actor_arrange.rs` に移った。本 spec の `design.md`「ほかの設計との合わせ方」の表の「先に着地していたら」の側になる。
+- `actor_present.rs` は 932 行である。

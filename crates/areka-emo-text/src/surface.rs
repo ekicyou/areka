@@ -323,7 +323,7 @@ impl TextSurface {
 
     /// 片付け: 差し込み口の区画は送りの節（余白つきなら余白つきの面）を部分木ごと消し、差し込み口から `OwnSurface` と合成の色空間を外して `Arrangement` を
     /// 既定へ戻す（差し込み口の entity と窓の `Children` の並びは残る）。差し込み口が先に消えていれば
-    /// `warn!` して何もしない。箱の文字の面は持ち主を部分木ごと消す。
+    /// （バルーンの切り替え）、部分木も一緒に消えているので何もしない。箱の文字の面は持ち主を部分木ごと消す。
     pub fn release(self, world: &mut World) {
         let (lines, slot) = match self.kind {
             Kind::Box(..) => return despawn_box_owner(world, self.owner),
@@ -335,9 +335,9 @@ impl TextSurface {
             self.owner
         };
         let Ok(mut slot) = world.get_entity_mut(slot) else {
-            tracing::warn!(
+            tracing::debug!(
                 ?slot,
-                "release: 差し込み口の entity が居ない——文字の区画を外せない"
+                "release: 差し込み口が先に消えている——文字の区画も一緒に消えたので何もしない"
             );
             return;
         };

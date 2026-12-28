@@ -1,0 +1,67 @@
+# Brief: spine-gpu-device-release
+
+> 2026-12-27 `/kiro-discovery` で起票。出どころは `menu-thumbnail-preview` の実装中の発見（完了の棚卸）。
+
+- 優先度の区分: B（資源の片付け漏れ）。版に縛らない（道具と手入れ）。
+
+## Problem
+
+背骨の足場 `SpineHarness` を使うテストは、足場を全部捨てた後も GPU の装置を放さない。テストを走らせるほどメモリとスレッドが積み上がり、`cargo test -p areka` は終わりに最大 6.5 GB を使う。
+
+- **開発者**: 並べて走らせるほかのビルドやテストのメモリが足りなくなる。
+- **利用者**: 本番の片付けの経路に同じ漏れが在れば、ゴーストを替えるたびにメモリが増える。在るかは確かめていない。
+
+## Current State
+
+- 足場は `crates/areka/src/runtime_tests/spine.rs`。GPU の装置は `make_world_with_gpu` が、`areka_runtime::frame::test_support::gpu_on` を通して作る。
+- 足場を捨てた後に残る参照の数は、D3D が 112、D2D が 11（どちらも、数えるための 1 件を含む）。
+- テスト 1 本ごとに、Intel の描画ドライバーのスレッドが約 22 本以上と、メモリ約 150 MB が残る。
+- `cargo test -p areka` の終わりには、スレッドが最大 1,064 本、メモリが 6.5 GB になる。
+- `menu-thumbnail-preview` の変更を含まない実行ファイルでも同じである。
+- 装置を握っている物は分かっていない。本番の片付けで同じ物が残るかも分かっていない。
+
+## Desired Outcome
+
+- 足場を捨てた後に装置を握っている物が、名前で分かっている。
+- 足場を捨てると装置が放され、テストの本数を増やしてもメモリとスレッドが積み上がらない。
+- 本番の片付け（ゴーストの切り替えと終了）で同じ漏れが在るかが確かめられ、在れば直っている。
+
+## Approach
+
+### 提案（未決・要件の議題）
+
+1. 足場を 1 つだけ作って捨てる小さな試験を用意し、残る参照の数を観測する。
+2. 足場の部品を 1 つずつ外し、参照の数が減る部品を探す。
+3. 見つかった持ち主が製品の型なら、製品を直す。足場だけの物なら、足場を直す。
+4. 「捨てた後に装置が残らない」ことを、数で固定する試験を 1 本残す。
+
+## Scope
+
+- **In**: 装置を握っている物の特定、その直し、本番の片付けでの有無の確かめ、戻りを防ぐ試験。
+- **Out**: 全体テストの並べ方と所要（`full-test-speedup`）。負荷の下で赤になるテスト（`areka-test-parallel-flakes`・`wintf-gpu-test-load-flakes`）。
+
+## Boundary Candidates
+
+- 足場の片付け（`runtime_tests/spine.rs`・`areka-runtime` の `frame/test_support`）
+- 製品の側の持ち主の片付け（原因が製品に在ったとき）
+
+## Out of Boundary
+
+- GPU の試験を WARP などへ替えること（実のハードウェア GPU で行う決まり）
+- 同時に作る装置の数の絞り（`GpuPermit`）の見直し
+
+## Upstream / Downstream
+
+- **Upstream**: なし。
+- **Downstream**: `full-test-speedup`。同時に走らせる数をメモリの実測で決めるので、この漏れが直ると決め方が変わる。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `full-test-speedup`・`alloc-talk-cage-flakes`（同じ足場を使う試験）・`areka-test-parallel-flakes`・`reactor-window-reopen-growth`・`text-record-heap-growth`（どちらも別の場所のメモリの増え）
+
+## Constraints
+
+- メモリの大きさと参照の数を見るだけの走りは、窓を出さなければ机が要らない（`doc/impl-watch.md`）。
+- 規模の見込み: 原因しだいで決まらない。要件の前に、握っている物を突き止める調べを先に行う。
+- 要件定義のモデル: Opus。Windows の実 GPU で調べるので、クラウドでは進めない。

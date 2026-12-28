@@ -440,3 +440,48 @@ fn pbgra32_layout_reports_overflow_instead_of_wrapping() {
     // 行の幅が u32 を超える
     assert_eq!(pbgra32_layout(u32::MAX, 1), None);
 }
+
+// ============================================================
+// メモリの画素から作る — CPU だけ
+// ============================================================
+
+#[test]
+fn from_pbgra_reads_back_same_pixels() {
+    use crate::com::wic::WICBitmapSourceExt;
+
+    with_com_initialized(|| {
+        let wic = WicCore::new().unwrap();
+        // 2×2・行の終わりに 4 バイトの詰め物
+        let mut pixels: Vec<u8> = (0..24).collect();
+        let resource = BitmapSourceResource::from_pbgra(&wic, 2, 2, 12, &pixels).unwrap();
+        // 資源は写しを持つので、元を書き換えても変わらない
+        pixels.fill(0xFF);
+
+        let source: &crate::bindings::IWICBitmapSource = resource.source().as_interface();
+        assert_eq!(source.get_size().unwrap(), (2, 2));
+        let mut read = [0u8; 16];
+        source.copy_pixels(None, 8, &mut read).unwrap();
+        assert_eq!(
+            read,
+            [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19]
+        );
+    });
+}
+
+#[test]
+fn from_pbgra_rejects_layout_that_does_not_fit() {
+    with_com_initialized(|| {
+        let wic = WicCore::new().unwrap();
+        let pixels = [0u8; 24];
+        let make = |width, height, stride, len: usize| {
+            BitmapSourceResource::from_pbgra(&wic, width, height, stride, &pixels[..len])
+        };
+        assert!(make(2, 2, 12, 24).is_ok());
+        assert!(make(2, 2, 12, 23).is_err(), "画素が 1 バイト足りない");
+        assert!(make(2, 2, 7, 24).is_err(), "行の幅が画素の幅より狭い");
+        // u32 で掛けると 4 と 0 に化ける大きさ
+        assert!(make(0x4000_0001, 1, 4, 24).is_err());
+        assert!(make(1, 0x4000_0000, 4, 24).is_err());
+        assert!(make(1, 2, 0x8000_0000, 24).is_err());
+    });
+}

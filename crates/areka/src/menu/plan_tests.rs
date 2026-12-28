@@ -77,6 +77,46 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     (frame, trace)
 }
 
+/// 探すフォルダを引けるのは選べる「選ぶ行」だけ（印の有無は問わない）。選んだときの動作は葉と同じに引ける。
+/// 先頭に項目を足しても表は変わらない。
+#[test]
+fn only_selectable_choices_have_thumbnail_dirs() {
+    let choice = |tag: &'static str, enabled, checked| {
+        let item = leaf(tag, tag);
+        let ItemBody::Action(action) = item.body else {
+            panic!("葉のはず");
+        };
+        MenuItem {
+            enabled,
+            checked: Some(checked),
+            body: ItemBody::Choice {
+                action,
+                thumbnail_dirs: vec![PathBuf::from(tag), PathBuf::from("next")],
+            },
+            ..item
+        }
+    };
+    let children = vec![
+        choice("plain", true, false),
+        choice("marked", true, true),
+        choice("grey", false, true),
+        leaf("動作だけ", "action"),
+    ];
+    let plan = build(
+        vec![(Frame::Ghost, submenu("ゴースト", children))],
+        &CaptionMap::default(),
+    )
+    .with_leading_item("案内".into(), Frame::Info, guide_action());
+
+    let dirs = |tag: &str| vec![PathBuf::from(tag), PathBuf::from("next")];
+    assert_eq!(
+        plan.thumbnail_dirs,
+        HashMap::from([(1, dirs("plain")), (2, dirs("marked"))])
+    );
+    assert_eq!(run(&plan, 2), (Frame::Ghost, vec!["marked"]));
+    assert_eq!(plan.item_count(), 5);
+}
+
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。
 #[test]
 fn readme_and_close_only_are_separated_by_one_line() {

@@ -205,6 +205,9 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
         ),
     );
 
+    let line_break = get_raw(merged, "line_break");
+    let hanging_punctuation = get_raw(merged, "hanging_punctuation");
+
     BalloonModel::new(
         windowposition,
         origin,
@@ -219,6 +222,8 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
     .with_vertical_raw(vertical)
     .with_text_reveal_raw(text_reveal)
     .with_text_scroll_out_raw(text_scroll_out)
+    .with_line_break_raw(line_break)
+    .with_hanging_punctuation_raw(hanging_punctuation)
     .with_font_decoration_raw(font_decoration_raw)
     .with_font_shadow_raw(font_shadow_raw)
     .with_disable_font(disable_font)

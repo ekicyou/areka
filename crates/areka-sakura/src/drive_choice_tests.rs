@@ -360,9 +360,12 @@ fn choice_waiting_notifies_exactly_once_with_ids_horizon_and_timeout() {
     assert_eq!(
         done,
         TalkDone {
-            talk_id,
-            reason: TalkEndReason::Interrupted,
-            quit_reserved: false
+            break_position: Some(
+                r"\s[10]hello\_w[100]\q[選択A,targetA]"
+                    .encode_utf16()
+                    .count()
+            ),
+            ..TalkDone::new(talk_id, TalkEndReason::Interrupted, false)
         },
         "Close は既存どおり Interrupted ACK（通知の追加で中断経路は変わらない）"
     );
@@ -522,11 +525,7 @@ fn choice_waiting_is_not_renotified_after_resolve_and_done_follows() {
         .expect("2 通目は TalkDone（解決で即時 settle・追加 Tick 不要）");
     assert_eq!(
         second,
-        TalkNotice::Done(TalkDone {
-            talk_id,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false
-        }),
+        TalkNotice::Done(TalkDone::new(talk_id, TalkEndReason::Ended, false)),
         "2 通目は TalkDone{{Ended}}（解決後に ChoiceWaiting が再送されない）"
     );
 
@@ -609,11 +608,7 @@ fn script_without_choices_never_notifies_choice_waiting() {
         .expect("自然終端で通知が 1 通届く");
     assert_eq!(
         first,
-        TalkNotice::Done(TalkDone {
-            talk_id,
-            reason: TalkEndReason::Ended,
-            quit_reserved: false
-        }),
+        TalkNotice::Done(TalkDone::new(talk_id, TalkEndReason::Ended, false)),
         "選択肢の無い台本の 1 通目は TalkDone{{Ended}}（ChoiceWaiting は出ない）"
     );
 

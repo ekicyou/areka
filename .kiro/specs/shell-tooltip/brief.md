@@ -99,3 +99,8 @@
 - 同じウェーブに置かない相手: `composite-shell`（`shell_target.rs`・シェルの読み取り・`areka-runtime` と `areka-session` の切り替え）・`menu-thumbnail-preview`（`areka-reactor` の同じファイル）・`click-wait-tag`・`mcp-shiori-query`・`timer-raise-directives`（どれも kanade の `actor.rs`・`msg.rs`）・`shiori-error-level-keep-value`（`msg.rs` の説明の文）・`keyframe-definition`・`tasktray-ghost-icon`・`tasktray-balloon`・`master-folder-resolve`・`backlog-canon-store`・`minute-hour-events`。
 - 人の手: 拡大率の違う 2 枚の画面で測る（M1〜M4）。主画面より上に置いた画面でも位置を見る。3 種類の部品がどれも不合格なら、止めて開発者に報告する。
 - 規模: 22 タスク。優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し。
+
+## 申し送り（menu-thumbnail-preview より・2026-12-27）
+
+- `areka-reactor` のメニューに、指している行を知らせる仕組みが入った。`reactor_thread/pointed.rs` が増え、`bridge.rs` の `Event` に種類が 1 つ、`api.rs` に `PointedRow` と `PendingOutcome::pointed` が増えた。設計の表の行数は測り直す。
+- 前面を取らず、クリックを素通しにする絵の窓が、本体の `crates/areka/src/menu/thumbnail.rs` に在る。窓を見せる前に素通しの指定を当てる。参照先は `completed/menu-thumbnail-preview/design.md`。

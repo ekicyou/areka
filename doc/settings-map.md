@@ -263,7 +263,7 @@ SSP では 1 つの用事の項目がいくつものページに散らばって�
 | P30 | 音の大きさ | このゴースト › 音 | ゴーストごと | 3 | まだ無い | 無い。持ち主の spec もまだ無い（`sound-canon-tags` も音量の項目は作らない） | 手段なし |
 | P07 | キャラクターの透け具合 | 見た目 › 透け具合 | areka 全体 | 3 | まだ無い | 無い | 手段なし |
 | P08 | バルーンの透け具合 | 見た目 › 透け具合 | areka 全体 | 3 | まだ無い | 無い | 手段なし |
-| P09 | 選ぶときに見本の絵を出す | 見た目 › 右クリックメニュー | areka 全体 | 3 | まだ無い | 無い。見本の絵を出す働きは `menu-thumbnail-preview` が作る。出すかを切り替える項目は、その spec も作らない | 手段なし |
+| P09 | 選ぶときに見本の絵を出す | 見た目 › 右クリックメニュー | areka 全体 | 3 | まだ無い | 在る。WinUI3 の右クリックメニューで一覧の項目を指している間、いつも見本の絵（サムネイル）を出す。出すかを切り替える項目はまだ無い。持ち主は `menu-thumbnail-preview` | 手段なし |
 | P10 | 項目の名前をゴーストに任せる | 見た目 › 右クリックメニュー | areka 全体 | 3 | まだ無い | 在る。ゴーストが項目の名前を返せば、いつもその名前で出す。ふつうの名前に戻す働きは無い | 手段なし |
 | P11 | 文字の出る速さ | 会話 › 話の進み方 | areka 全体 | 3 | まだ無い | 在る。1 文字 50 ミリ秒の固定 | 手段なし |
 | P12 | 話し終えてから閉じるまでの時間 | 会話 › 話の進み方 | areka 全体 | 3 | まだ無い | 在る。既定は 30 秒の固定。ゴーストは台本の指示で、その話だけの時間を決められる | 環境変数 `AREKA_BALLOON_TIMEOUT_MS`（ミリ秒。閉じるのを確かめる検査のために置いたもの） |
@@ -635,7 +635,7 @@ SSP に無い areka だけの項目のうち、画面に置くもの（P18・P25
 | ⑴ 右クリックメニューの今の項目 | 今の 20 項目（ゴースト・他のゴーストを呼ぶ・交代モード・シェル・バルーン・位置を戻す・シェル位置初期化・バルーン位置初期化・ネットワーク更新・インストール…・置き場・置き場を追加…・置き場を先頭へ・置き場を外す・設定…・情報・説明書・バージョン情報・終了・すべて終了）。値を決めるのは交代モードと置き場の 3 項目で、ほかは見出しか、今すぐ行う操作か、7.1 のとおり数えない選ぶ操作 | P18・N19 | 2 |
 | ⑵ 製品が読む環境変数 | 本番のソース（範囲は 7.5 に書く）が名前を決めて読む環境変数 | P24（`AREKA_MCP_PORT`）・P26（`AREKA_ANIMATED_IMAGE_MAX_FRAMES`）・P27（`AREKA_ANIMATED_IMAGE_MAX_PIXELS`）・P28（`AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS`）・N19（`AREKA_ROOT`）・N69（エイリアスの 3 つ） | 6 |
 | ⑶ `set_property` で書ける覚える値 | MCP の `set_property` で書けて、次の起動でも効く鍵。areka が読む覚える値の鍵はふつう名前では書けず、例外は表示倍率の 2 つ（`areka.scaling.shell`・`areka.scaling.balloonsync`）と、「話すときに手前に出る」（`areka.window.raiseontalk`）と、記録を残す日数（`areka.log.keepdays`）と、エイリアスの 3 つだけ | P01・P02・P04・P29・N69 | 5 |
-| ⑷ 未完了の spec | brief のうち、設定画面を待つものと、利用者が変える値を足すもの | P01・P02（`shell-balloon-scale-setting`）・P09（`menu-thumbnail-preview`）・P25（`areka-usage-stats`）・P29（`log-file-retention`）・P30（`sound-canon-tags` が範囲の外に置いた音量）。P06 と P24 は働きの持ち主（`sound-canon-tags`・`sstp-receive`）だけを書く | 6 |
+| ⑷ 未完了の spec | brief のうち、設定画面を待つものと、利用者が変える値を足すもの | P01・P02（`shell-balloon-scale-setting`）・P25（`areka-usage-stats`）・P29（`log-file-retention`）・P30（`sound-canon-tags` が範囲の外に置いた音量）。P06 と P24 は働きの持ち主（`sound-canon-tags`・`sstp-receive`）だけを書く | 5 |
 | ⑸ 起動オプション | `dist/README.txt` に載っているすべての起動オプション | P16（`--random`）・P24（`--sstp-listen`） | 2 |
 
 ⑷ で調べて載せる項目が 0 件だった spec:
@@ -662,6 +662,7 @@ SSP に無い areka だけの項目のうち、画面に置くもの（P18・P25
 | 設定を読むより先に効くので、画面から変えられない | `AREKA_USER_ROOT`・`AREKA_PROFILE_DIR`・`LOCALAPPDATA`（Windows の変数で、利用者ごとの置き場の場所を決める）・`--option readonly`・`--option nobootcheck`・`--option dontloadmodule` |
 | 開発と検査のためだけのもの | `AREKA_APP_SMOKE_EXIT_MS`・`AREKA_CHOICE_HOVER_INJECT`・`AREKA_NO_ALERT`・`AREKA_REACTOR_RUNTIME`・`AREKA_REACTOR_TRIAL`・`WINTF_CROSSHAIR`・`AREKA_PERF_THREAD_REPORT_SEC`・`AREKA_TICK_GATE`・`RUST_LOG`・`AREKA_SHIORI_REQUEST_TIMEOUT_MS`・`AREKA_BALLOON_TIMEOUT_MS`・`--offline-dump`・`--dump-shell`・`--dump-scope`・`--dump-surface-list`・`--dump-output-dir`・`--dump-output-prefix`・`--dump-error-log`・`--dump-bind`・`--dump-surface-option`・`--dump-animation` |
 | 親のプログラムから補助のプログラムへ値を渡すためのもの | `AREKA_SHIORI_PARENT_HWND`・`AREKA_SHIORI_LOAD_DIR`・`AREKA_SHIORI_NAME` |
+| Claude Desktop が付けるので、利用者が決めない | `--mcp-bridge` |
 | 1 回の起動だけの操作で、覚える値が無い | `--ghost`・位置の引数（ゴーストとバルーン）・`--install`・`--option callghost`・`--option deletesource`・`--help` |
 | 受け取るが、今の areka では何も変わらない | `--option` の `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`・`kiosk`、`--fmo-name`・`--ssf`・`--windowmode` |
 

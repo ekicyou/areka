@@ -28,8 +28,47 @@ pub(crate) enum Loaded {
     Failed(DecodeError),
 }
 
-/// 鍵 1 つを読む。`used` はこの `bake` で既に全コマを載せた動く絵の画素の合計
-/// （足すのは呼び手）。`premultiplied` が偽なら、どの段も色に α を掛けない読みで読む。
+/// 動く絵を 1 枚へ縮めた理由。
+/// `Display` は記録に出す文。
+#[derive(Debug)]
+pub enum Shrunk {
+    /// 上限を超えたので、全コマを読まなかった。
+    OverLimit(Exceeded),
+    /// 全コマを読めなかったか、読めたコマが見出しと合わなかった。
+    Unreadable(DecodeError),
+    /// 縮めるための 1 枚目も読めず、今までの 1 枚読みへ移った。
+    FirstFrameUnreadable(DecodeError),
+}
+
+impl std::fmt::Display for Shrunk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Shrunk::OverLimit(exceeded) => write!(
+                f,
+                "動く絵が上限（{}）を超えたので 1 枚だけ読みます",
+                exceeded_name(*exceeded)
+            ),
+            Shrunk::Unreadable(reason) => {
+                write!(f, "動く絵として読めなかったので 1 枚だけ読みます: {reason}")
+            }
+            Shrunk::FirstFrameUnreadable(reason) => write!(
+                f,
+                "動く絵の 1 枚目を読めなかったので、静止画の読み方で 1 枚だけ読みます: {reason}"
+            ),
+        }
+    }
+}
+
+/// 絵 1 つを読んだ結果と、記録に要る値。
+pub(crate) struct Reading {
+    pub loaded: Loaded,
+    /// 動く絵の見出し（静止画なら無し）。
+    pub info: Option<AnimationInfo>,
+    /// 1 枚へ縮めた理由（起きた順・縮めていなければ空）。
+    pub shrunk: Vec<Shrunk>,
+}
+
+/// 鍵 1 つを読み、1 枚へ縮めた理由を `warn!` で出す。引数の意味は [`read`] と同じ。
 pub(crate) fn load(
     decoder: &impl ElementDecoder,
     path: &Path,
@@ -39,9 +78,90 @@ pub(crate) fn load(
     used: u64,
     premultiplied: bool,
 ) -> Loaded {
-    let Some(info) = decoder.probe_animation(path) else {
-        return still(decoder, path, premultiplied);
+    let reading = read(decoder, path, limits, cfg, used, premultiplied);
+    for reason in &reading.shrunk {
+        warn_shrunk(key, path, reading.info, reason);
+    }
+    reading.loaded
+}
+
+fn warn_shrunk(key: &AtlasKey, path: &Path, info: Option<AnimationInfo>, reason: &Shrunk) {
+    match reason {
+        Shrunk::OverLimit(exceeded) => tracing::warn!(
+            target: "areka_emo_atlas",
+            set = key.set.0,
+            path = (key.set.0 != 0).then(|| tracing::field::display(path.display())),
+            rel_path = key.rel_path.as_str(),
+            kind = ?key.kind,
+            frame_count = info.map(|i| i.frame_count),
+            width = info.map(|i| i.width),
+            height = info.map(|i| i.height),
+            exceeded = exceeded_name(*exceeded),
+            "bake: 動く絵が上限を超えたので 1 枚だけ読みます"
+        ),
+        Shrunk::Unreadable(reason) => log_broken_picture!(
+            key,
+            path,
+            rel_path = key.rel_path.as_str(),
+            kind = ?key.kind,
+            reason = %reason,
+            "bake: 動く絵として読めなかったので 1 枚だけ読みます"
+        ),
+        Shrunk::FirstFrameUnreadable(reason) => log_broken_picture!(
+            key,
+            path,
+            rel_path = key.rel_path.as_str(),
+            kind = ?key.kind,
+            reason = %reason,
+            "bake: 動く絵の 1 枚目を読めなかったので、今までの読み方で 1 枚だけ読みます"
+        ),
+    }
+}
+
+/// 絵 1 つを読み、1 枚へ縮めた理由を値で返す（記録は出さない）。`used` はこの `bake` で既に
+/// 全コマを載せた動く絵の画素の合計（足すのは呼び手）。`premultiplied` が偽なら、どの段も色に
+/// α を掛けない読みで読む。
+pub(crate) fn read(
+    decoder: &impl ElementDecoder,
+    path: &Path,
+    limits: AnimationLimits,
+    cfg: PackConfig,
+    used: u64,
+    premultiplied: bool,
+) -> Reading {
+    let info = decoder.probe_animation(path);
+    let mut shrunk = Vec::new();
+    let loaded = match info {
+        Some(info) => read_animation(
+            decoder,
+            path,
+            info,
+            limits,
+            cfg,
+            used,
+            premultiplied,
+            &mut shrunk,
+        ),
+        None => still(decoder, path, premultiplied),
     };
+    Reading {
+        loaded,
+        info,
+        shrunk,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn read_animation(
+    decoder: &impl ElementDecoder,
+    path: &Path,
+    info: AnimationInfo,
+    limits: AnimationLimits,
+    cfg: PackConfig,
+    used: u64,
+    premultiplied: bool,
+    shrunk: &mut Vec<Shrunk>,
+) -> Loaded {
     // 縮める道も同じ寸法で読むので、一辺の上限を越える見出しは縮めずに読めなかった絵にする。
     if let Err(source) = pixel_len(info.width, info.height) {
         return Loaded::Failed(DecodeError::Decode {
@@ -52,19 +172,8 @@ pub(crate) fn load(
     let pixels = match judge(info, limits, used, cfg) {
         Ok(pixels) => pixels,
         Err(exceeded) => {
-            tracing::warn!(
-                target: "areka_emo_atlas",
-                set = key.set.0,
-                path = (key.set.0 != 0).then(|| tracing::field::display(path.display())),
-                rel_path = key.rel_path.as_str(),
-                kind = ?key.kind,
-                frame_count = info.frame_count,
-                width = info.width,
-                height = info.height,
-                exceeded = exceeded_name(exceeded),
-                "bake: 動く絵が上限を超えたので 1 枚だけ読みます"
-            );
-            return shrink(decoder, path, key, info, premultiplied);
+            shrunk.push(Shrunk::OverLimit(exceeded));
+            return shrink(decoder, path, info, premultiplied, shrunk);
         }
     };
     let frames = if premultiplied {
@@ -109,15 +218,8 @@ pub(crate) fn load(
     match checked {
         Ok(anim) => Loaded::Frames(anim, pixels),
         Err(reason) => {
-            log_broken_picture!(
-                key,
-                path,
-                rel_path = key.rel_path.as_str(),
-                kind = ?key.kind,
-                reason = %reason,
-                "bake: 動く絵として読めなかったので 1 枚だけ読みます"
-            );
-            shrink(decoder, path, key, info, premultiplied)
+            shrunk.push(Shrunk::Unreadable(reason));
+            shrink(decoder, path, info, premultiplied, shrunk)
         }
     }
 }
@@ -152,9 +254,9 @@ fn accept(img: DecodedImage, path: &Path) -> Result<DecodedImage, DecodeError> {
 fn shrink(
     decoder: &impl ElementDecoder,
     path: &Path,
-    key: &AtlasKey,
     info: AnimationInfo,
     premultiplied: bool,
+    shrunk: &mut Vec<Shrunk>,
 ) -> Loaded {
     let first = if premultiplied {
         decoder.decode_first_frame(path, info)
@@ -164,14 +266,7 @@ fn shrink(
     match first.and_then(|img| accept(img, path)) {
         Ok(img) => Loaded::Still(img),
         Err(reason) => {
-            log_broken_picture!(
-                key,
-                path,
-                rel_path = key.rel_path.as_str(),
-                kind = ?key.kind,
-                reason = %reason,
-                "bake: 動く絵の 1 枚目を読めなかったので、今までの読み方で 1 枚だけ読みます"
-            );
+            shrunk.push(Shrunk::FirstFrameUnreadable(reason));
             still(decoder, path, premultiplied)
         }
     }

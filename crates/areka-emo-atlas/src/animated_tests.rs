@@ -806,3 +806,64 @@ fn a_failure_carries_the_set_of_the_picture() {
     assert_eq!(result.errors.len(), 2);
     assert_eq!(result.error_sets, [1, 2].map(SetId));
 }
+
+/// 縮めた理由は、読む部分だけを呼んでも起きた順に値で返り、読む部分は `warn!` を出さない。
+#[test]
+fn reading_returns_the_shrink_reasons_as_values_without_logging() {
+    use crate::animated::{Loaded, Shrunk, read};
+    use crate::limits::Exceeded;
+
+    let path = Path::new(BASE).join("anim.png");
+    let run = |first: Result<DecodedImage, String>, frames, limits, cfg| {
+        let mut dec = MemoryDecoder::new();
+        insert_anim(&mut dec, "anim.png", 3, first, frames);
+        insert_still(&mut dec, "anim.png", image([Y; 4], true));
+        let (reading, log) =
+            crate::log_capture::capture_logs(|| read(&dec, &path, limits, cfg, 0, true));
+        assert!(warns(&log).is_empty(), "reading does not warn: {log}");
+        reading
+    };
+    let anim = opaque_frames();
+    let first = anim.frames[0].image.clone();
+
+    for r in reasons(&anim) {
+        let name = r.name;
+        let want = match name {
+            "frames" => Some(Exceeded::Frames),
+            "pixels" => Some(Exceeded::Pixels),
+            "total pixels" => Some(Exceeded::TotalPixels),
+            "page side" => Some(Exceeded::PageSide),
+            _ => None,
+        };
+        let reading = run(Ok(first.clone()), r.frames, r.limits, r.cfg);
+        assert!(
+            matches!(&reading.loaded, Loaded::Still(img) if img.bgra == first.bgra),
+            "{name}: frame 0"
+        );
+        match (reading.shrunk.as_slice(), want) {
+            ([Shrunk::OverLimit(got)], Some(want)) => assert_eq!(*got, want, "{name}"),
+            ([Shrunk::Unreadable(e)], None) => {
+                assert!(e.to_string().contains(r.says), "{name}: {e}")
+            }
+            (other, _) => panic!("{name}: unexpected reasons {other:?}"),
+        }
+    }
+
+    let d = AnimationLimits::default();
+    let cfg = PackConfig::default();
+    let reading = run(Err("no first".into()), Err("no frames".into()), d, cfg);
+    assert!(matches!(&reading.loaded, Loaded::Still(img) if img.bgra == Y.repeat(4)));
+    assert!(
+        matches!(
+            reading.shrunk.as_slice(),
+            [Shrunk::Unreadable(all), Shrunk::FirstFrameUnreadable(one)]
+                if all.to_string().contains("no frames") && one.to_string().contains("no first")
+        ),
+        "both steps are reported in order: {:?}",
+        reading.shrunk
+    );
+
+    let reading = run(Ok(first.clone()), Ok(anim.clone()), d, cfg);
+    assert!(matches!(&reading.loaded, Loaded::Frames(got, 12) if got.frames.len() == 3));
+    assert!(reading.shrunk.is_empty(), "a full read has no reason");
+}

@@ -4,6 +4,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use super::super::{glyph_style_advance, segment_advance_sum};
+use super::typeset::Placement;
 use super::{
     PositionedGlyph, Scan, WrapPlan, apply_pending_cursor, apply_pending_newline, finish_line,
     finish_pending_line, line_pitch_of, try_advance,
@@ -134,6 +135,14 @@ impl Scan<'_, '_> {
                     !self.current.is_empty() && self.inline_pos + advance > self.soft
                 }
             }
+            WrapPlan::Typeset(plan) => match self.typeset_placement(plan, text, advance) {
+                Placement::Stay => false,
+                Placement::Feed => true,
+                Placement::Drop => {
+                    self.push_unshown(style);
+                    return ControlFlow::Continue(());
+                }
+            },
         };
         // ③' 描画範囲の遠辺（hard）の判定。分岐（CharByChar／塊内／塊先頭／
         // 非被覆）に依らず**配置の直前に必ず**通す——これが「描画範囲の外へ

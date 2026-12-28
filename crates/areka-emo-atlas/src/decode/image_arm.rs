@@ -187,7 +187,7 @@ fn into_bgra(rgba: RgbaImage, has_alpha: bool, premultiplied: bool) -> DecodedIm
 }
 
 /// 色を乗算する（`(c × a + 127) / 255`・WIC と全 65,536 通りで一致する式）。
-fn premultiply(c: u8, a: u8) -> u8 {
+pub(crate) fn premultiply(c: u8, a: u8) -> u8 {
     ((u32::from(c) * u32::from(a) + 127) / 255) as u8
 }
 

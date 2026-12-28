@@ -10,9 +10,9 @@ use super::*;
 use crate::api::{
     CopyButton, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry,
     MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PageRequest, PictureSource,
-    PopupBounds, RuntimeCheck, SettingsNotice, SettingsPageId, SettingsWindowDescription,
-    StartFailure, TabBody, TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource,
-    UnavailableReason,
+    PointedRow, PopupBounds, RuntimeCheck, ScreenRect, SettingsNotice, SettingsPageId,
+    SettingsWindowDescription, StartFailure, TabBody, TextTab, TextWindowDescription, TextWindowId,
+    TrayIcon, TraySource, UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -663,5 +663,68 @@ fn an_opening_leaves_the_single_outcome_as_it_was() {
         !ended_first.opened(),
         "an opening after the outcome is ignored"
     );
+    assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
+}
+
+fn pointed_row(id: u32) -> PointedRow {
+    let rect = |left| ScreenRect {
+        left,
+        top: 20,
+        right: left + 100,
+        bottom: 50,
+    };
+    PointedRow {
+        id: ItemId(id),
+        row: rect(-30),
+        stages: vec![rect(-40), rect(60)],
+    }
+}
+
+#[test]
+fn only_the_latest_pointed_row_is_kept_for_its_own_receiver() {
+    let (mut f, events) = started_with_events();
+    let mut first = f.open(AT, menu(1));
+    let second = f.open(AT, menu(2));
+    let send = |pointed| {
+        events.send(Event::PartPointed {
+            ticket: first.ticket,
+            pointed,
+        });
+    };
+    assert_eq!(first.pointed(), None);
+
+    send(Some(pointed_row(1)));
+    send(Some(pointed_row(2)));
+    f.pump(Instant::now());
+    assert_eq!(first.pointed(), Some(pointed_row(2)));
+    assert_eq!(first.pointed(), Some(pointed_row(2)), "reading keeps it");
+    assert_eq!(second.pointed(), None);
+
+    send(None);
+    f.pump(Instant::now());
+    assert_eq!(first.pointed(), None);
+    assert_eq!(first.take(), None);
+    assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
+}
+
+#[test]
+fn a_pointed_row_after_the_menu_closed_is_dropped() {
+    let (mut f, events) = started_with_events();
+    let mut pending = f.open(AT, menu(1));
+    let pointing = |id| Event::PartPointed {
+        ticket: pending.ticket,
+        pointed: Some(pointed_row(id)),
+    };
+
+    events.send(pointing(1));
+    events.send(Event::PartOutcome {
+        ticket: pending.ticket,
+        end: PartEnd::Dismissed,
+    });
+    events.send(pointing(2));
+    f.pump(Instant::now());
+
+    assert_eq!(pending.pointed(), Some(pointed_row(1)));
+    assert_eq!(pending.take(), Some(Outcome::Dismissed));
     assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
 }

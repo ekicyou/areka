@@ -151,3 +151,7 @@
 
 - 世界で 1 つの値と偽装への手当ては、正典の UUID と metainfo-standard の検証の決まりに任せる。外の U1 に登記簿は置かない。
 - 上の本文と `requirements.md` の「登記簿」への言及は、この決めで読み替える。
+
+## 申し送り（menu-thumbnail-preview より・2026-12-27）
+
+- `Identity::has_thumbnail` は、`menu-thumbnail-preview` の着地で無くなる。設計が写している `Identity` の形から、この欄を除く。サムネイルの有無は `catalog.rs` の `thumbnail_files` で調べる。

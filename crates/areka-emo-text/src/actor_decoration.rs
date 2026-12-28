@@ -37,7 +37,7 @@ use crate::scroll_marker::ResolvedMarkerPlacement;
 use crate::state::{ActorTextState, TextLayerConfig};
 use crate::surface::TextSurface;
 use crate::viewbox_draw::{LayerPictures, ViewboxExecutor};
-use crate::wrap::WrapMode;
+use crate::wrap::{Typesetting, WrapMode};
 use crate::writing::WritingMode;
 
 /// 描画実行部と計測器を組み、全部通ってから `attach` で供給面を付けて 1 actor 分の描画資源にする。
@@ -251,6 +251,7 @@ impl ResolvedBalloonText {
             region: TextRegion::resolve(model, image_size, mode),
             font: Arc::new(font),
             wrap: WrapMode::resolve(model),
+            typesetting: Typesetting::resolve(model),
             choice_style,
             markers: ResolvedMarkerPlacement::resolve(model.arrow_keys(), image_size),
             reveal: RevealMode::resolve(model),

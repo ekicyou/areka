@@ -231,6 +231,7 @@ fn fake_foundation(world: &mut World) -> Rc<RefCell<FakeFoundation>> {
         shown: Vec::new(),
         settings: Vec::new(),
         refreshed: Vec::new(),
+        pointed: None,
     }));
     world.insert_non_send(Rc::clone(&fake));
     fake

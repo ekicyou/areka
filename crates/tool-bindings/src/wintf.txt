@@ -380,7 +380,7 @@
   IWICBitmapFrameDecode::{}
   IWICBitmapSource::{CopyPalette, CopyPixels, GetPixelFormat, GetSize}
   IWICFormatConverter::{Initialize}
-  IWICImagingFactory::{CreateBitmap, CreateBitmapFromSource, CreateComponentInfo, CreateDecoderFromFilename, CreateFormatConverter, CreatePalette}
+  IWICImagingFactory::{CreateBitmap, CreateBitmapFromMemory, CreateBitmapFromSource, CreateComponentInfo, CreateDecoderFromFilename, CreateFormatConverter, CreatePalette}
   IWICImagingFactory2::{}
   IWICPalette::{HasAlpha}
   IWICPixelFormatInfo2::{SupportsTransparency}

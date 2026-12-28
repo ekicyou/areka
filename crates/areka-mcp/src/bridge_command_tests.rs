@@ -8,15 +8,16 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
+use crate::ToolRegistry;
 use crate::help::help_tests::desktop_example;
 use crate::testkit::{HELP, request};
-use crate::{BRIDGE_EXE_FILE_NAME, ToolRegistry};
 
 const GUIDANCE: &str = "「アプリ実行エイリアス」";
+const ALIAS_EXE: &str = "areka.exe";
 
 #[test]
 fn only_the_alias_is_looked_up() {
-    let path = Path::new(r"C:\x\areka-mcp-bridge.exe");
+    let path = Path::new(r"C:\x\areka.exe");
     let beside = BridgeCommand::Beside(path.to_path_buf());
     assert_eq!(
         beside.view(|_| panic!("隣は在るかを見ない")),
@@ -24,7 +25,7 @@ fn only_the_alias_is_looked_up() {
     );
     let alias = BridgeCommand::Alias(path.to_path_buf());
     for (exists, want) in [
-        (true, BridgeView::Path(path)),
+        (true, BridgeView::Alias(path)),
         (false, BridgeView::AliasMissing(path)),
     ] {
         let view = alias.view(|asked| {
@@ -53,7 +54,7 @@ fn missing_warns(events: &[log_capture_kit::CapturedEvent]) -> usize {
 #[test]
 fn the_guidance_follows_the_alias_on_every_view() {
     let dir = TempPath::under_target("bridge-alias");
-    let alias = dir.child(BRIDGE_EXE_FILE_NAME);
+    let alias = dir.child(ALIAS_EXE);
     let (pages, events) = capture(|| {
         let server = crate::start(
             &[0],
@@ -76,6 +77,11 @@ fn the_guidance_follows_the_alias_on_every_view() {
             json!(alias),
             "{page}"
         );
+        assert_eq!(
+            desktop_example(page)["mcpServers"]["areka"]["args"],
+            json!([BridgeCommand::ARG]),
+            "{page}"
+        );
     }
     assert_eq!(missing_warns(&events), 3, "{events:?}");
 }
@@ -84,7 +90,7 @@ fn the_guidance_follows_the_alias_on_every_view() {
 #[test]
 fn an_alias_that_cannot_be_followed_is_still_found() {
     let dir = TempPath::under_target("bridge-alias-link");
-    let (target, alias) = (dir.child("target"), dir.child(BRIDGE_EXE_FILE_NAME));
+    let (target, alias) = (dir.child("target"), dir.child(ALIAS_EXE));
     fs::create_dir(&target).unwrap();
     let out = std::process::Command::new("cmd")
         .args(["/c", "mklink", "/J"])

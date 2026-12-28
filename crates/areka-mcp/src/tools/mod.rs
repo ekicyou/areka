@@ -1,6 +1,6 @@
 //! SSP 2.9.42 と同じ 10 本のツールの入口。
 //!
-//! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script`・`set_property`・`wait_user_response`）・
+//! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script`・`set_property`・`wait_user_response`・`query_shiori`）・
 //! 検査を通った呼び出し・登録表を組む受け口・中継へ渡す定義の列（[`all_specs`]）を置く。
 //! 各ツールの定義と引数の詰め替えはツールごとのファイルに持つ。
 
@@ -17,6 +17,7 @@ pub mod get_expression_table;
 pub mod get_log;
 pub mod get_property;
 pub mod get_status;
+pub mod query_shiori;
 pub mod raise_event;
 pub mod reload;
 pub mod sakurascript;
@@ -55,6 +56,8 @@ pub enum ToolCall {
     SetProperty(set_property::Args),
     /// areka 独自のツール。
     WaitUserResponse(wait_user_response::Args),
+    /// areka 独自のツール。
+    QueryShiori(query_shiori::Args),
 }
 
 impl ToolCall {
@@ -74,6 +77,7 @@ impl ToolCall {
             ToolCall::CheckScript(_) => "check_script",
             ToolCall::SetProperty(_) => "set_property",
             ToolCall::WaitUserResponse(_) => "wait_user_response",
+            ToolCall::QueryShiori(_) => "query_shiori",
         }
     }
 }
@@ -103,7 +107,7 @@ pub(crate) const TABLE: [(&str, Parse); 10] = [
 
 /// areka 独自のツールの表（定義, 詰め替え, help に載せる日本語の 1 行）。SSP の 10 本の後に登録する
 /// 後続のツールはここへ 1 行足す。
-pub(crate) const OWN_TABLE: [(&str, Parse, &str); 3] = [
+pub(crate) const OWN_TABLE: [(&str, Parse, &str); 4] = [
     (
         check_script::DEFINITION,
         check_script::parse,
@@ -118,6 +122,11 @@ pub(crate) const OWN_TABLE: [(&str, Parse, &str); 3] = [
         wait_user_response::DEFINITION,
         wait_user_response::parse,
         wait_user_response::SUMMARY_JA,
+    ),
+    (
+        query_shiori::DEFINITION,
+        query_shiori::parse,
+        query_shiori::SUMMARY_JA,
     ),
 ];
 

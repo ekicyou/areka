@@ -53,6 +53,7 @@ fn flow(on_boot: &'static str) -> Flow {
         shown: Vec::new(),
         settings: Vec::new(),
         refreshed: Vec::new(),
+        pointed: None,
     }));
     rig.world.insert_non_send(Rc::clone(&fake));
     let seat = first_seat(&rig.world).expect("A の席");

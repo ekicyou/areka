@@ -788,6 +788,7 @@ pub const WM_SETICON: i32 = 128;
 pub type WORD = u16;
 pub type WPARAM = usize;
 pub const WS_EX_APPWINDOW: i32 = 262144;
+pub const WS_EX_NOACTIVATE: i32 = 134217728;
 pub const WS_EX_TOOLWINDOW: i32 = 128;
 pub const WS_EX_TOPMOST: i32 = 8;
 pub const WS_MAXIMIZEBOX: i32 = 65536;
