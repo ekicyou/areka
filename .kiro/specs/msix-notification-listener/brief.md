@@ -89,4 +89,4 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 
 - kanade の `actor.rs` に触らない約束は、SHIORI へ送る中身の記録（`shiori_request`）の 1 行に限って解く。行数は増やさない。`msg.rs` には触らないまま。
 - 同意の入口をメニューに置くので、`crates/areka/src/menu/` と `book/src/usage-menu.md` も触るファイルに入る。
-- 実機の試しは設計の前に行う（要件 10）。
+- 実機の試しは設計の前に行った（`research.md` の 12 章）。どちらの版でも Windows の同意の窓は出ず、最初から許可済みだった。「受け取るか」の選択を areka が保存するので、`doc/settings-map.md` も触るファイルに入る。
