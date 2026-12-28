@@ -300,3 +300,110 @@ fn every_move_of_a_name_is_recorded_with_what_became_of_the_dress() {
         assert!(line.ends_with(&fields), "{fields} でない: {line}");
     }
 }
+
+#[test]
+fn leaving_stows_one_dress_and_keeps_the_picture() {
+    let mut states = setup();
+    enter(&mut states, "さくら", &s0());
+    enter(&mut states, "うにゅう", &s1());
+    wear(&mut states, &s0(), &["帽子", "麦わら", "1"]);
+    let same = states.worn_binds(&s0()).clone();
+    states.redress(&s0(), same, vec![note("王冠")]);
+
+    let logs = capture_logs(|| states.leave("さくら"));
+
+    assert_leave_records(&logs, &[("さくら", "0")]);
+    assert_eq!(states.surface_of(&s0(), Slot::Shell), Some(10));
+    assert_eq!(states.current_binds(&s0()).ids(), [NORMAL, STRAW]);
+    assert_eq!(states.dress_notes(&s0()), [note("王冠")]);
+
+    enter(&mut states, "まゆら", &s0());
+    assert_eq!(worn(&states, &s0()), [NORMAL], "前の人の服は残らない");
+    enter(&mut states, "さくら", &s0());
+    assert_eq!(worn(&states, &s0()), [NORMAL, STRAW]);
+    let logs = capture_logs(|| assert_eq!(states.enter("うにゅう", &s1()), None));
+    assert_eq!(logs, [""; 0], "ほかの人は居るまま");
+}
+
+#[test]
+fn leaving_while_absent_changes_and_records_nothing() {
+    let mut states = setup();
+    enter(&mut states, "さくら", &s0());
+    wear(&mut states, &s0(), &["帽子", "麦わら", "1"]);
+    states.leave("さくら");
+    wear(&mut states, &s0(), &["帽子", "ベレー", "1"]);
+    enter(&mut states, "うにゅう", &s1());
+
+    let logs = capture_logs(|| {
+        states.leave("さくら");
+        states.leave("まゆら");
+    });
+
+    assert_eq!(logs, [""; 0]);
+    let logs = capture_logs(|| assert_eq!(states.enter("うにゅう", &s1()), None));
+    assert_eq!(logs, [""; 0], "居る人の名札は残る");
+    enter(&mut states, "さくら", &s0());
+    assert_eq!(worn(&states, &s0()), [NORMAL, STRAW], "しまった物は残る");
+}
+
+#[test]
+fn everyone_leaving_keeps_stowed_dresses_and_unlabelled_places() {
+    let s2 = ActorKey::from("2");
+    let mut states = setup();
+    enter(&mut states, "まゆら", &s0());
+    wear(&mut states, &s0(), &["飾り", "リボン", "1"]);
+    enter(&mut states, "さくら", &s0());
+    wear(&mut states, &s0(), &["帽子", "麦わら", "1"]);
+    enter(&mut states, "うにゅう", &s1());
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+    states.apply_bind(&s2, FLOWER, true);
+
+    let logs = capture_logs(|| states.leave_all());
+
+    assert_leave_records(&logs, &[("さくら", "0"), ("うにゅう", "1")]);
+    assert_eq!(worn(&states, &s0()), [NORMAL, STRAW]);
+    assert_eq!(worn(&states, &s1()), [JITO, STRAW]);
+    assert_eq!(capture_logs(|| states.leave_all()), [""; 0]);
+
+    assert_eq!(enter(&mut states, "ななし", &s2), None, "名札の無い場所");
+    assert_eq!(worn(&states, &s2), [FLOWER]);
+    enter(&mut states, "はじめ", &s1());
+    assert_eq!(worn(&states, &s1()), [JITO], "空いた場所");
+    enter(&mut states, "まゆら", &s1());
+    assert_eq!(worn(&states, &s1()), [NORMAL, RIBBON]);
+    enter(&mut states, "うにゅう", &s0());
+    assert_eq!(worn(&states, &s0()), [JITO, STRAW]);
+    enter(&mut states, "さくら", &s0());
+    assert_eq!(worn(&states, &s0()), [NORMAL, STRAW]);
+}
+
+#[test]
+fn dress_changed_in_a_vacated_place_belongs_to_no_one() {
+    let mut states = setup();
+    enter(&mut states, "さくら", &s0());
+    states.leave("さくら");
+
+    states.apply(&s0(), SurfaceTarget::Show(11));
+    wear(&mut states, &s0(), &["帽子", "ベレー", "1"]);
+    assert_eq!(states.surface_of(&s0(), Slot::Shell), Some(11));
+    assert_eq!(worn(&states, &s0()), [NORMAL, BERET]);
+
+    let logs = capture_logs(|| {
+        enter(&mut states, "うにゅう", &s0());
+    });
+    assert_eq!(logs.len(), 1, "しまった記録は無い: {logs:#?}");
+    assert_eq!(worn(&states, &s0()), [NORMAL]);
+    assert_eq!(states.dress_notes(&s0()), []);
+    enter(&mut states, "さくら", &s0());
+    assert_eq!(worn(&states, &s0()), [NORMAL]);
+}
+
+fn assert_leave_records(logs: &[String], expected: &[(&str, &str)]) {
+    assert_eq!(logs.len(), expected.len(), "{logs:#?}");
+    for (line, (who, scope)) in logs.iter().zip(expected) {
+        let fields =
+            format!(r#"name="actor" verb="leave" who={who:?} scope={scope} dress="stowed""#);
+        assert!(line.starts_with("level=INFO "), "{line}");
+        assert!(line.ends_with(&fields), "{fields} でない: {line}");
+    }
+}
