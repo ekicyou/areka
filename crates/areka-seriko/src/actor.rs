@@ -62,6 +62,9 @@ pub const BIND_COMMAND: &str = "bind";
 /// （SHIORI へ送るイベントは 0）。
 pub const BIND_NOEVENT_COMMAND: &str = "bind-noevent";
 
+/// `\![actor,…]`（アクターの登場と退場）の命令名。
+pub const ACTOR_COMMAND: &str = "actor";
+
 /// seriko アクターの inbox メッセージ（areka-actor inbox 規約・投函経路は inbox 一貫）。
 ///
 /// 共有 Close 型は無い規約に従い、`SakuraMsg::Close` を先例に自前 `Close` を持つ。
@@ -747,6 +750,9 @@ fn leaving(
 
 #[path = "actor_bind.rs"]
 mod bind_arm;
+
+#[path = "actor_cast.rs"]
+mod cast_arm;
 
 #[path = "actor_hover.rs"]
 mod hover_arm;
