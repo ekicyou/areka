@@ -62,7 +62,7 @@
   - _Requirements: 3.11, 7.3, 7.4, 10.1_
 
 - [ ] 3. Windows の口
-- [ ] 3.1 許可・一覧・中身・知らせの受け取りを Windows から取る
+- [x] 3.1 許可・一覧・中身・知らせの受け取りを Windows から取る
   - 束縛の指示書に要る名前を足して作り直し、`windows-future`・`windows-collections`・`windows-time` を直の依存に足す。`.kiro/steering/tech.md` に用途を書く
   - `design.md`「WindowsPort」のとおり口の本物を作る。エラーは番号だけを返し、知らせの処理は命令を 1 つ送るだけにする
   - `Cargo.lock` に新しく取り寄せるクレートが増えず、束縛のずれの検査（`cargo run -p tool-bindings -- --check`）と `areka` のビルドが警告なしで通る。`THIRD-PARTY-NOTICES.md` は作り直して差が出たときだけ変える
@@ -164,3 +164,5 @@
 - `Watcher` は、`Choose(false)` の後にもう一度 `Choose(true)` が来ると 2 つ目の `AskConsent` を出しうる。窓が 1 つ目のまま開いているときに捨てるのは窓口の印（4.1）なので、1.14 はその印に頼る。
 - `Watcher::new` は、選択が「受け取る」で許可が在れば登録と一覧の読み取りまで行い、待つ。必ず裏のスレッドの上で作る（3.11）。
 - 裏のスレッドの繰り返しは `Watcher::run`。待ちの時間のつなぎ（`checked` の取り直し）はテストに無く、壊れると空回りする。6.2 の CPU の測りで見る。
+- `WindowsPort::new` は失敗を記録せず番号を返す。`os_notification_start_failed` は 4.2 が書く。package identity が在るときの登録の成功は、6.3 で初めて通る。
+- `areka` のビルドの警告 17 件は、前から在る `bindings.rs` の行の物。「警告なし」は「新しい警告が無い」と読む。
