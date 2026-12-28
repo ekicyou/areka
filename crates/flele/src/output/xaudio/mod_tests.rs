@@ -8,6 +8,7 @@ use log_capture_kit::capture;
 use super::effect::REFUSED;
 use super::effect::tests::{format, lock, process};
 use super::*;
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use crate::dsp::Processor;
 
 const S_OK: HRESULT = HRESULT(0);

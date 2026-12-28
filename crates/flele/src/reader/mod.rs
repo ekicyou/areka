@@ -8,6 +8,8 @@ mod tests;
 
 use std::fs::File;
 use std::io::{Read, Seek};
+#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+use std::ops::RangeInclusive;
 use std::path::Path;
 
 use crate::types::FailureKind;
@@ -20,8 +22,14 @@ const SYMPHONIA: Option<OpenReader> = Some(symphonia::open);
 #[cfg(not(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
 const SYMPHONIA: Option<OpenReader> = None;
 
+#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+const MAX_CHANNELS: usize = 8;
+/// `xaudio2_9.dll` が受ける周波数。SDK 28000 のヘッダーの上限 384,000 は、DLL が断る。
+#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+const SAMPLE_RATES: RangeInclusive<u32> = 1_000..=200_000;
+
 /// 形式ごとの読み手の口。
-pub(crate) trait Reader: Send {
+pub(crate) trait Reader {
     fn info(&self) -> &SourceInfo;
     /// out に最大 max_frames フレームを足し、足したフレームの数を返す。0 はファイルの終わり。
     fn read(&mut self, out: &mut Vec<f32>, max_frames: usize) -> Result<usize, ReadError>;
@@ -101,6 +109,20 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
         OpenError::unsupported(format_args!("the feature `{feature}` is disabled"))
     })?;
     open_reader(file)
+}
+
+/// 読める周波数とチャンネルの数でなければ、知らない形式にする。
+#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+fn check_format(sample_rate: u32, channels: usize) -> Result<(), OpenError> {
+    if !SAMPLE_RATES.contains(&sample_rate) {
+        return Err(OpenError::unsupported(format_args!(
+            "sample rate {sample_rate} Hz"
+        )));
+    }
+    if !(1..=MAX_CHANNELS).contains(&channels) {
+        return Err(OpenError::unsupported(format_args!("{channels} channels")));
+    }
+    Ok(())
 }
 
 /// 頭の並びから、読む機能の名前と、それが入っているかを返す。

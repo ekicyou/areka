@@ -11,10 +11,8 @@ mod xapo;
 
 use std::collections::BTreeMap;
 use std::ops::Deref;
-use std::ptr::null_mut;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::{self, ThreadId};
 
 use windows_core::{Error, HRESULT, IUnknown, Interface, PCWSTR, Result};
 
@@ -27,11 +25,11 @@ use super::{
     VoiceId, VoiceSpec,
 };
 use crate::bindings::{
-    AudioCategory_GameEffects, COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, E_INVALIDARG,
-    E_POINTER, IXAudio2, IXAudio2Extension, IXAudio2MasteringVoice, IXAudio2SubmixVoice,
-    IXAudio2Voice, RPC_E_CHANGED_MODE, XAUDIO2_COMMIT_NOW, XAUDIO2_USE_DEFAULT_PROCESSOR,
-    XAUDIO2_VOICE_DETAILS,
+    AudioCategory_GameEffects, E_INVALIDARG, E_POINTER, IXAudio2, IXAudio2Extension,
+    IXAudio2MasteringVoice, IXAudio2SubmixVoice, IXAudio2Voice, XAUDIO2_COMMIT_NOW,
+    XAUDIO2_USE_DEFAULT_PROCESSOR, XAUDIO2_VOICE_DETAILS,
 };
+use crate::com::ComGuard;
 use crate::dsp::limiter::Limiter;
 use crate::dsp::sound_chain::VoiceEffects;
 use crate::dynlib::Library;
@@ -77,34 +75,6 @@ impl OutputFactory for XaFactory {
             output.map(|output| Box::new(output) as Box<dyn Output>),
             (self.clock)(),
         )
-    }
-}
-
-/// スレッドを COM に入れたことの印。最後の持ち主が手放すと、COM から出る。
-struct ComGuard(ThreadId);
-
-impl ComGuard {
-    /// 別の形（STA）で入っているスレッドは、そのまま使えて、こちらが出てもいけないので `None`。
-    fn enter() -> Result<Option<Arc<Self>>> {
-        // SAFETY: 第 1 引数は null と決まっている。成功した分は `drop` が 1 回だけ戻す。
-        match unsafe { CoInitializeEx(null_mut(), COINIT_MULTITHREADED as u32) } {
-            RPC_E_CHANGED_MODE => Ok(None),
-            result => result
-                .ok()
-                .map(|()| Some(Arc::new(Self(thread::current().id())))),
-        }
-    }
-}
-
-impl Drop for ComGuard {
-    fn drop(&mut self) {
-        if self.0 != thread::current().id() {
-            tracing::error!("[output] COM was entered on another thread and stays initialized");
-            return;
-        }
-        // SAFETY: `enter` がこのスレッドで成功した 1 回分を戻す。XAudio2 の物は持ち主の `XaOutput` が
-        // この印より先に壊すので、もう残っていない。
-        unsafe { CoUninitialize() };
     }
 }
 

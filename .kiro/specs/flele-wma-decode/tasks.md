@@ -5,7 +5,7 @@
 > `ffmpeg` 9.1 は PATH に無い。winget のフォルダ（`%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg_*\ffmpeg-9.1-full_build\bin\ffmpeg.exe`）に在る。
 
 - [ ] 1. 土台: 移し替えと束縛
-- [ ] 1.1 WMA の読み手と共用する物を、動きを変えずに移す
+- [x] 1.1 WMA の読み手と共用する物を、動きを変えずに移す
   - スレッドの COM の出入りの番人を、XAudio2 の出力から独立したモジュールへ移し、記録の頭を `[com]` に変える。`// SAFETY:` は設計の「ComGuard」の節の文に書き直す
   - チャンネルの数とサンプリング周波数の範囲の検査を、symphonia の読み手から読み手の選択の側へ移す。誤りの文は変えない。この段では、今の 4 つの機能のどれかが入っているときだけ組み込む
   - 読み手の口から `Send` の条件を外す。DLL を手放せなかったときの記録の頭を `[dynlib]` に変える
