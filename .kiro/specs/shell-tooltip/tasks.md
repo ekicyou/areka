@@ -153,7 +153,7 @@
   - _Dispatch: standard — 今の印を読む口と、2 つの道に効く起こし_
   - _Requirements: 5.5, 3.8_
 
-- [ ] 6.2 (P) ツールチップの口の型と、文字・範囲の純関数を作る
+- [x] 6.2 (P) ツールチップの口の型と、文字・範囲の純関数を作る
   - 使えるか・出す・消す・進み具合の 4 つの口と、渡す型を、設計の形で足す。`balloon-link-hover` が同じ crate から使える
   - `\n` の 2 字・CR・CRLF を改行にし、ほかの `\` と `%` の書き方を字のまま残す関数を作る
   - カーソルの点を中心にした避ける矩形を、画面の拡大率に合う標準のカーソルの大きさから作る関数を作る
@@ -261,3 +261,7 @@
 - 5: `doc/ukadoc-coverage/ledger/shiori.toml` の `ukadoc:list_shiori_resource:tooltip:1` の注記（許可の表に無い）は、もう事実でない。7.2 で直す。
 - 6.1: 入力の層からは `world.get_resource::<SessionHooks>()` で取り、`(hooks.seat_leaving)(world, seat)` で読む（`SessionHooks::of` は使えない）。資源が無ければ偽とみなす。
 - 6.1: `seat_leaving` はシェルとゴーストの切り替えを含まない。6.3 では `SkinSwitchInFlight`（`kind == Shell`）と `ghost_switch_in_flight` も見る。台本の `\-` は、窓が閉じたことで分かる。
+- 6.2: `display_text` と `cursor_box` の `expect(dead_code)` は、6.3 で呼んだら外す。`tooltip_turn.rs` の先頭の説明も、番に合わせて書き足す。
+- 6.2: `\\n` は `\` と改行になる（要件 6.1 の字面のとおり）。見張るテストが無いので、6.3 で 1 行足す。
+- 6.2: カーソルの大きさは `wintf` の `cursor_size_for_dpi` から取る。`u32` で、取れないときは記録なしに 0 を返す。0 のときの扱いを、呼ぶ側で決める。
+- 6.2: 依存の境は `areka-reactor` の `dependencies_stay_inside_the_boundary` が本物の Cargo.toml を読んで見張る。

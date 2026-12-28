@@ -608,6 +608,9 @@ fn wheel_box(
 #[path = "cursor_answer.rs"]
 pub mod cursor_answer;
 
+#[path = "tooltip_turn.rs"]
+mod tooltip_turn;
+
 #[cfg(test)]
 #[path = "char_watch_tests.rs"]
 mod tests;
