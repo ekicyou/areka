@@ -131,7 +131,7 @@ doc/
         └── pasta-desktop.png       # 掲載に使う画面の写し（日英で共用・1366×768 以上）
 book/src/
 └── privacy.md                      # プライバシーポリシー（日本語と英語）
-.kiro/specs/msix-store-release/
+.kiro/specs/completed/msix-store-release/
 └── verification.md                 # 検証の記録（ポリシーの根拠の表・確かめた範囲と確かめられない範囲）
 ```
 
