@@ -30,6 +30,11 @@ const SYMPHONIA: Option<OpenReader> = Some(symphonia::open);
 #[cfg(not(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
 const SYMPHONIA: Option<OpenReader> = None;
 
+#[cfg(feature = "wma")]
+const WMA: Option<OpenReader> = Some(wma::open);
+#[cfg(not(feature = "wma"))]
+const WMA: Option<OpenReader> = None;
+
 #[cfg(any(
     feature = "wav",
     feature = "vorbis",
@@ -47,6 +52,9 @@ const MAX_CHANNELS: usize = 8;
     feature = "wma"
 ))]
 const SAMPLE_RATES: RangeInclusive<u32> = 1_000..=200_000;
+
+/// ASF（WMA の入れ物）のファイルの頭の GUID。
+const ASF_HEADER: &[u8] = b"\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\0\xaa\0\x62\xce\x6c";
 
 /// 形式ごとの読み手の口。
 pub(crate) trait Reader {
@@ -123,9 +131,9 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
         .map_err(OpenError::io)?;
     file.rewind().map_err(OpenError::io)?;
 
-    let (feature, enabled) =
+    let (feature, open_reader) =
         detect(&head).ok_or_else(|| OpenError::unsupported("unknown file header"))?;
-    let open_reader = SYMPHONIA.filter(|_| enabled).ok_or_else(|| {
+    let open_reader = open_reader.ok_or_else(|| {
         OpenError::unsupported(format_args!("the feature `{feature}` is disabled"))
     })?;
     open_reader(file)
@@ -151,16 +159,19 @@ fn check_format(sample_rate: u32, channels: usize) -> Result<(), OpenError> {
     Ok(())
 }
 
-/// 頭の並びから、読む機能の名前と、それが入っているかを返す。
-fn detect(head: &[u8]) -> Option<(&'static str, bool)> {
+/// 頭の並びから、読む機能の名前と、それが入っていれば開き手を返す。
+fn detect(head: &[u8]) -> Option<(&'static str, Option<OpenReader>)> {
+    let symphonia = |feature, enabled: bool| Some((feature, SYMPHONIA.filter(|_| enabled)));
     if head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE") {
-        Some(("wav", cfg!(feature = "wav")))
+        symphonia("wav", cfg!(feature = "wav"))
     } else if head.starts_with(b"OggS") {
-        Some(("vorbis", cfg!(feature = "vorbis")))
+        symphonia("vorbis", cfg!(feature = "vorbis"))
     } else if head.starts_with(b"fLaC") {
-        Some(("flac", cfg!(feature = "flac")))
+        symphonia("flac", cfg!(feature = "flac"))
     } else if head.starts_with(b"ID3") || is_mp3_frame(head) {
-        Some(("mp3", cfg!(feature = "mp3")))
+        symphonia("mp3", cfg!(feature = "mp3"))
+    } else if head.starts_with(ASF_HEADER) {
+        Some(("wma", WMA))
     } else {
         None
     }

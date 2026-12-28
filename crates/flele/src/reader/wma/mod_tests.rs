@@ -334,6 +334,19 @@ fn read_all(reader: &mut dyn Reader) -> Result<Vec<f32>, ReadError> {
     Ok(out)
 }
 
+#[test]
+fn the_reader_selection_opens_wma_by_its_head_not_its_extension() {
+    if missing_dll() {
+        return;
+    }
+    let dir = TempPath::new("flele-wma-extension");
+    let path = dir.child("sound.wav");
+    std::fs::write(&path, specimen("tone.wma")).unwrap();
+    let mut reader = crate::reader::open(&path).unwrap();
+    assert_eq!(reader.info().sample_rate, 22_050);
+    assert_eq!(read_all(reader.as_mut()).unwrap().len(), 65_536 * 2);
+}
+
 /// ファイルの性質の塊が始まる所。
 fn file_properties(bytes: &[u8]) -> usize {
     let id = b"\xa1\xdc\xab\x8c\x47\xa9\xcf\x11\x8e\xe4\x00\xc0\x0c\x20\x53\x65";

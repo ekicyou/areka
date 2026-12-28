@@ -59,6 +59,7 @@ fn heads_select_the_format() {
         (MP3_FRAME, "mp3"),
         (b"\xff\xf3\x40\xc0", "mp3"),
         (b"\xff\xe3\x40\xc0", "mp3"),
+        (WMA, "wma"),
     ] {
         assert_eq!(
             detect(head).map(|(name, _)| name),
@@ -70,8 +71,7 @@ fn heads_select_the_format() {
 
 #[test]
 fn unknown_heads_are_unsupported() {
-    let unknown: [&[u8]; 12] = [
-        WMA,
+    let unknown: [&[u8]; 11] = [
         b"MThd\0\0\0\x06\0\x01\0\x02\x01\xe0MT",
         b"\0\0\0\x20ftypM4A \0\0\0\0",
         b"RIFF\x24\0\0\0AVI LIST",
@@ -99,7 +99,13 @@ fn missing_file_and_folder_fail_to_open() {
     assert_eq!(open_err(dir.path()).kind, FailureKind::Open);
 }
 
-#[cfg(not(all(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
+#[cfg(not(all(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+)))]
 #[test]
 fn disabled_format_names_its_feature() {
     for (enabled, head, feature) in [
@@ -107,6 +113,7 @@ fn disabled_format_names_its_feature() {
         (cfg!(feature = "vorbis"), OGG, "`vorbis`"),
         (cfg!(feature = "flac"), FLAC, "`flac`"),
         (cfg!(feature = "mp3"), MP3_FRAME, "`mp3`"),
+        (cfg!(feature = "wma"), WMA, "`wma`"),
     ] {
         if enabled {
             continue;
