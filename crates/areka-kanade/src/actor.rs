@@ -727,7 +727,7 @@ pub(crate) fn round_trip_raw(shiori: &Sender<ShioriMsg>, mut call: ShioriCall) -
         event = "shiori_request",
         method = %method,
         id = %id,
-        references = ?references,
+        references = ?crate::private_event::loggable(id, references),
         status = ?status_wire,
         sender = &*origin_wire.sender,
         sender_type = %origin_wire.sender_type,
