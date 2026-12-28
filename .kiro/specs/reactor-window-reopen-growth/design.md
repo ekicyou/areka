@@ -69,6 +69,7 @@ graph TB
     Areka[areka.exe]
     Up[example window_reopen]
     Found[example foundation_reopen]
+    Win[window mod.rs]
     Held[window held.rs]
     App[app.rs texts]
     Text[text.rs]
@@ -79,10 +80,12 @@ graph TB
     Runner -->|stdin and WM_CLOSE| Found
     Areka --> App
     Found --> App
-    App --> Held
+    App --> Win
+    Win --> Held
+    Win --> Text
     Text --> Held
     Text --> Bounds
-    App --> Bounds
+    Text -->|閉じた知らせ| App
     App --> Reactor
     Up --> Reactor
 ```
@@ -111,8 +114,22 @@ crates/areka-reactor/examples/
 crates/areka-reactor/src/reactor_thread/window/
 ├── held.rs                 # 閉じた文章の窓の記述を手放してよいかの判断
 └── held_tests.rs
+crates/areka-reactor/src/reactor_thread/
+└── app_tests.rs            # 閉じた知らせで、その鍵の記述だけを手放すことの試験
 crates/areka/tests/
-└── window_reopen_real_run.rs  # 開閉をくり返し、private とハンドルの増えを出す走り
+├── window_reopen_real_run.rs  # 走りの入口と、開閉のくり返し・結果の書き出し
+└── window_reopen_real_run/
+    ├── areka.rs            # areka を起こし、MCP から台本を送って開閉する
+    ├── child.rs            # 比べるプログラムの起動と、private とハンドルの読み取り
+    ├── fresh.rs            # `reopen_fresh`: 開き直した窓の見え方を画素で比べる
+    ├── growth.rs           # 1 回あたりの増えの計算と判定
+    ├── growth_tests.rs     # 上の計算の、窓を出さない試験
+    ├── menu.rs             # 右クリックメニューの開閉と、サムネイルを出す操作
+    ├── races.rs            # `close_races`: 閉じる前後に説明書を頼む
+    ├── ways.rs             # `close_ways`: 4 つの閉じ方
+    └── shell_find.ps1      # タスクバーのボタン・見本・メニューの項目を探す（`ways.rs` が使う）
+.kiro/specs/reactor-window-reopen-growth/
+└── title-bar-comparison.png   # 今の帯と OS 標準の題名の帯の画像
 ```
 
 ### Modified Files
@@ -123,6 +140,7 @@ crates/areka/tests/
 - `crates/areka-reactor/src/reactor_thread/window/bounds.rs` — `WM_CLOSE` を受けた窓に印を付け、開いているかを答える。
 - `crates/areka-reactor/src/reactor_thread/window/{bounds,text}_tests.rs` — 上の 2 つの試験。
 - `.kiro/steering/tech.md` — 「上流に頼る所」へ手放しが頼る動きを足す。上流か WinUI の側の増えが残るときは、測り直しも足す。
+- `.kiro/steering/structure.md`・`doc/testing.md` — 足したファイルと、走らせ方。
 - `.kiro/specs/reactor-window-reopen-growth/research.md` — 測った値と結論。
 
 **条件つき**: 持ち主が areka の側と決まったときだけ、`reactor_thread/app.rs`・`window/` の持ち主の所と隣の試験を直す。それ以外のファイルに原因が在れば、直す前に開発者の判断を仰ぐ。
@@ -376,9 +394,9 @@ $env:AREKA_WINDOW_REOPEN="100"; pwsh -NoProfile -File <絶対パス>\tools\real-
 
 **2.5 の確かめ**: `areka_readme` と `areka_settings` の終わりに、閉じた窓の記録と `reactor_window_minimum_released` の数を比べ、違えば走りを失敗にする。記録の段は `areka_reactor=debug` を含める。
 
-**机**: `*_idle` は窓を出さないので机を取らない。ほかの走りは、1 本ごとに排他テストの机を取って返す。
+**机**: `*_idle` は、窓を開閉せずメモリの量を観測するだけなので机を取らない。ほかの走りは、1 本ごとに排他テストの机を取って返す。
 
-**帯**: 画面に窓を出す走りは、マウスやキーを送らなくても、すべて `tools/real-run.ps1` で包んで回す。`*_idle` は窓を出さないので包まない。
+**帯**: 画面に窓を出す走りは、マウスやキーを送らなくても、すべて `tools/real-run.ps1` で包んで回す。`*_idle` も包む。`areka_idle` は areka を、`upstream_idle` は操作の窓を画面に出し、`foundation_idle` は目に見えない土台の窓（2×2 画素・完全に透明）を出すためである。
 
 **この形にした理由**: 外からのスクリプト（PowerShell）でも書けるが、検体の写し・MCP の接続・窓の列挙・記録の待ちを作り直すことになる。実機の試験なら、足すのは開閉のくり返しと計算だけで済む。
 
@@ -507,7 +525,8 @@ impl Waiting {
 - `held_tests.rs`: 1 つの鍵の控えが、ほかの鍵の答えを変えないこと（5.5）。
 - `held_tests.rs`: 新しい窓が開いた後に古い窓の知らせが届いても、手放さないこと（5.4）。
 - `bounds_tests.rs`: `WM_CLOSE` を渡した窓が、元の処理が呼ばれる時点で「開いていない」と答えること。渡していない窓と、控えの無い窓の答え（5.2）。
-- `window_reopen_real_run.rs`: 傾きの計算（作った数の列。段なし・段 1 つ・段 2 つ・20 回ごとに 10〜20 MB 戻る列）と、待つだけの結果が無い・合わないときに判定を出さないこと（1.3・1.5）。
+- `app_tests.rs`: 閉じた知らせで、その鍵の記述だけが無くなり、ほかの鍵の記述は残ること（5.1・5.5）。
+- `window_reopen_real_run/growth_tests.rs`: 傾きの計算（作った数の列。段なし・段 1 つ・段 2 つ・20 回ごとに 10〜20 MB 戻る列）と、待つだけの結果が無い・合わないときに判定を出さないこと（1.3・1.5）。
 
 ### 実機の試験（机を持って回す）
 
@@ -517,7 +536,8 @@ impl Waiting {
   - 開いた窓の `body_bytes` は 0 にならない。
   - 最後に閉じて 3 秒後に、手放した記録が在る（5.1）。
   - 別に開いた設定の窓の位置と取っ手は変わらない（5.5）。
-- 「×」・Alt+F4・タスクバーの「閉じる」・Esc で 1 回ずつ閉じ、手放した記録が在ることを見る。前の 3 つは、`bounds.rs` の `WM_CLOSE` の印が閉じた知らせより先に付くことを、一時の記録で確かめる。一時の記録は残さない。
+- `close_ways`: 「×」・Alt+F4・タスクバーの「閉じる」・Esc で 1 回ずつ閉じ、手放した記録が在ることを見る。前の 3 つは、`bounds.rs` の `WM_CLOSE` の印が閉じた知らせより先に付くことを、一時の記録で確かめる。一時の記録は残さない。
+- `reopen_fresh`: 巻き・タブ・拡大率を変えて説明書を閉じ、開き直した窓が初めの見え方に戻り、クリックなしで本文がキーを受けることを見る（7.1）。
 - 今ある実機の試験のうち、`reactor_real_run` の `info`・`readme`・`settings` の試験と、`readme_markdown_real_run` に合格する（7.1〜7.5）。
 
 ### 測り

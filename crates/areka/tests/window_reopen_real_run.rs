@@ -4,8 +4,8 @@
 //! 回数が [`JUDGE_ROUNDS`](growth::JUDGE_ROUNDS) より少ない走りは当たりを付けるだけで、増えの有無は決めない。
 //!
 //! 走りは 1 つずつ、名前を指して回す。先に、同じ組の待つだけの走り（`*_idle`）を同じ回数で回しておく。
-//! 窓を出す走りは、排他テストの机を持ち、`tools/real-run.ps1` で包んで帯の下で回す（待つだけの走りには
-//! どちらも要らない）。PowerShell:
+//! 待つだけの走りも areka や操作の窓を出すので、どの走りも `tools/real-run.ps1` で包んで帯の下で回す。
+//! 排他テストの机は、待つだけの走りのほかで取る。PowerShell:
 //!
 //! ```text
 //! cargo build --release --manifest-path <絶対パス>\Cargo.toml -p areka-reactor --examples
