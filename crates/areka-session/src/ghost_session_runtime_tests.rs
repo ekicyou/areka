@@ -288,14 +288,22 @@ fn a_rebuild_keeps_the_stowed_dress_for_the_next_arrival() {
     let untouched = wears(&rig, ARM_STRETCHED, EYES_GLARING);
     sink(&rig).emit(carrier_cue("actor", &["enter", "さくら", "0"]));
     let restored = wears(&rig, ARM_FOLDED, EYES_NORMAL);
+    sink(&rig).emit(carrier_cue("actor", &["enter", "うにゅう", "0"]));
+    let seat_kept = wears(&rig, ARM_STRETCHED, EYES_GLARING);
     drop(old);
     assert!(rig.shutdown(), "組み直した単位を降ろせる");
 
     assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
     assert_eq!(
-        (sakura_dressed, sakura_stowed, untouched, restored),
-        (true, true, true, true),
-        "(さくらが着替えた・しまわれて別の人の姿になった・組み直しでは変わらない・さくらの姿が戻る)"
+        (
+            sakura_dressed,
+            sakura_stowed,
+            untouched,
+            restored,
+            seat_kept
+        ),
+        (true, true, true, true, true),
+        "(さくらが着替えた・しまわれて別の人の姿になった・組み直しでは変わらない・さくらの姿が戻る・組み直しの時に居た人の姿も戻る)"
     );
 }
 
