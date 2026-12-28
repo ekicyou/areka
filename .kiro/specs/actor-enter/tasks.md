@@ -146,3 +146,5 @@
 - 4.1: `cargo test -p areka` は、建てる時間も入れて 30 分ほどかかった。後のタスクでは、触ったテストだけを名前で絞って回す。
 - 6.1: MCP の `get_log` は、`info` の行を決まった出どころの分しか載せない（`log_history.rs` の `RULES`）。`actor` の行は記録のファイルか標準出力で見る。
 - 6.2: 窓際のぱすたさんの起動の直後に、吹き出しが初めて見える時が前後のビルドで約 36 ミリ秒ずれた。原因は示せていない（research.md 12.4）。
+- 着地の前: `msix-notification-listener` が先に `main` に入っていたら、取り込んだ後に `crates/log-capture-kit/tests/cue_command_log_guard_test.rs` の `OWN_ADDRESS` へ `"crates/areka-seriko/src/actor_cast.rs"` を `actor_bind.rs` の後に足し、件数を 15 から 16 にする（件数は、その時のファイルで数え直す）。`on_cast` の `command = ?cue.command` は、名前が `actor` で担当の命令だけが通る行なので、自分宛ての扱いでよい。git は競合を出さないので、忘れるとテストが赤になる。
+- 着地の前: `doc/compat-architecture.md` は `msix-notification-listener` と同じ所に節を足している。競合したら両方の節を残す。
