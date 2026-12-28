@@ -681,6 +681,19 @@ windows_core::imp::define_winrt_interface!(
     0x62553e41_8a06_4cef_8215_6033a5be4b03
 );
 impl IUserNotificationListener {
+    pub(crate) fn RequestAccessAsync(
+        &self,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<UserNotificationListenerAccessStatus>>
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).RequestAccessAsync)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
     pub(crate) fn GetAccessStatus(
         &self,
     ) -> windows_core::Result<UserNotificationListenerAccessStatus> {
@@ -754,7 +767,10 @@ impl IUserNotificationListener {
 #[repr(C)]
 pub struct IUserNotificationListener_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
-    RequestAccessAsync: usize,
+    pub RequestAccessAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub GetAccessStatus: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut UserNotificationListenerAccessStatus,
