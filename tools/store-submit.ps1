@@ -1,17 +1,44 @@
 <#
 .SYNOPSIS
-  ストアの今の申請を読んで、その版の MSIX を提出するかを決める。
+  ストアの今の申請を読んで、その版の MSIX を提出するかを決め、要るときだけ msstore で提出する。
 
 .DESCRIPTION
-  持っているのは、判断の関数と自分の検査だけ。-SelfTest を付けずに回すと、何も提出せずに終了コード 1 で終わる。
+  順に行い、1 つ失敗したらそこで終わる。
+    1. 値の確かめ: 下の 5 つの環境変数と、3 つの引数
+    2. msstore reconfigure で資格情報を設定する
+    3. msstore apps get と submission get で、今の申請を読む
+    4. Get-StoreAction の表で決める（上から順に当てる）。書きかけの申請と、ほかの版の申請には触らない
+    5. 提出するときだけ msstore publish を呼ぶ。認定の結果は待たない
+  読む環境変数（読んだ後、このプロセスから消す）:
+    PARTNER_CENTER_TENANT_ID・PARTNER_CENTER_SELLER_ID・PARTNER_CENTER_CLIENT_ID・PARTNER_CENTER_CLIENT_SECRET・
+    STORE_PRODUCT_ID
 
-  判断は Get-StoreAction の表で行う（上から順に当てる）。書きかけの申請と、ほかの版の申請には触らない。
+  結果は 1 行で印字し、GITHUB_STEP_SUMMARY が在ればそのファイルにも足す:
+    store: submitted <版>
+    store: already in progress <版> (<状態>)
+    store: already published <版>
+    FAIL store-submit: <理由>
+  msstore の標準出力は、期限つきで書き込める URL を含むので印字しない。失敗のときに、標準エラーの末尾を出す。
+  その前に次の物を消す:
+    表の行（申請のエラーなど。捨てたことと、詳細が Partner Center に在ることを出す）・5 つの値・
+    apps get が返したパッケージの名前と発行者・URL の ? より後ろ
+  終了コード: 0 提出した・すでに提出か公開が済んでいる／1 失敗／3 値が足りないか引数が不正（知らない引数は 1）
 
   -SelfTest はネットも msstore も使わない。1 項目 1 行:
     ok selftest <名前>  /  FAIL selftest <名前>: <理由>
   終了コード: 0 全部通った／1 失敗
 
+.PARAMETER Version
+  提出する areka の版 X.Y.Z（v を付けない）。
+
+.PARAMETER Package
+  提出する .msixupload のファイル。
+
+.PARAMETER Msstore
+  msstore.exe のファイル。
+
 .EXAMPLE
+  pwsh -NoProfile -File tools/store-submit.ps1 -Version 0.4.2 -Package areka-0.4.2.msixupload -Msstore msstore/msstore.exe
   pwsh -NoProfile -File tools/store-submit.ps1 -SelfTest
 #>
 #Requires -Version 7.3
@@ -84,7 +111,36 @@ function Get-StoreAction([System.Collections.IDictionary]$App, [System.Collectio
 
 # URL の ? より後ろを消す。msstore は長い行を折り返すので、URL は空白が来るまで改行をまたいで続く物とみなす（次の行の
 # 頭の語も消えうる）。行に分けたり切り詰めたりする前の全文に当てる
-function Remove-UrlQuery([string]$Text) { $Text -replace '(https?://[^?\x20\t]*)\?[^\x20\t]*', '$1' }
+function Remove-UrlQuery([string]$Text) {
+    $scheme = 'https'.ToCharArray() -join '[\r\n]*' -replace 's\z', 's?[\r\n]*:[\r\n]*/[\r\n]*/'
+    $Text -replace "($scheme[^?\x20\t]*)\?[^\x20\t]*", '$1'
+}
+
+# 外の道具が書いた文から、端末の色の指示・$Secrets の値・URL の ? より後ろを消す。値は、折り返しで途中に空白か改行が
+# 入った形と、URL 用に符号化した形も消す。切り詰める前の全文に当てる（切った後だと、値の一部が残る）
+function Protect-Text([string]$Text, [string[]]$Secrets) {
+    $Text = $Text -replace '\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\))'
+    $forms = $Secrets | ForEach-Object { $_; [Uri]::EscapeDataString($_) } | ForEach-Object { $_ -replace '\s' } |
+        Where-Object { $_ } | Sort-Object Length -Descending
+    $patterns = $forms | ForEach-Object { ($_.ToCharArray() | ForEach-Object { [regex]::Escape($_) }) -join '\s*' }
+    if ($patterns) { $Text = $Text -replace ($patterns -join '|'), '***' }
+    Remove-UrlQuery $Text
+}
+
+# アプリの JSON から、記録に出さないパッケージの名前と発行者を返す
+function Get-IdentityValues([System.Collections.IDictionary]$App) {
+    'PackageIdentityName', 'PublisherName', 'PackageFamilyName' | ForEach-Object { $App[$_] } | Where-Object { $_ }
+}
+
+# 標準エラーの末尾を 1 行にして返す（頭に ": " が付く）。何も無ければ空。
+# 表の行は、罫線を含む行ごと捨てる。セルの中で折り返した値は罫線と空白で分かれ、Protect-Text では消せない
+function Get-ErrorTail([string[]]$Lines, [string[]]$Secrets) {
+    $kept = @($Lines -notmatch '[\u2500-\u257F]')
+    $text = ((Protect-Text ($kept -join "`n") $Secrets) -replace '\s+', ' ').Trim()
+    if ($text.Length -gt 500) { $text = '...' + $text.Substring($text.Length - 500) }
+    if ($kept.Count -lt $Lines.Count) { $text = "$text (a table was omitted; its details are in Partner Center)".Trim() }
+    $text ? ": $text" : ''
+}
 
 # =============================================================================
 # -SelfTest
@@ -178,10 +234,95 @@ if ($SelfTest) {
     Test-Item 'url-query' {
         Assert-Equal (Remove-UrlQuery 'PUT https://a.example/b?sig=LEAK&se=LEAK failed; see HTTP://c.example/d?x=LEAK') 'PUT https://a.example/b failed; see HTTP://c.example/d'
         Assert-Equal (Remove-UrlQuery "at https://a.example/lo`nng?sig=LE`nAK`nLEAK end") "at https://a.example/lo`nng end"
+        Assert-Equal (Remove-UrlQuery "uri='ht`ntps:/`r`n/a.example/b?sig=LEAK end") "uri='ht`ntps:/`r`n/a.example/b end"
         Assert-Equal (Remove-UrlQuery 'really? https://a.example/b (why?)') 'really? https://a.example/b (why?)'
+    }
+    Test-Item 'protect-text' {
+        $secrets = 'ab+c/1', 'ab+c/12', '9XYZ', ' '
+        Assert-Equal (Protect-Text 'one two' @('one', 'two')) '*** ***'
+        Assert-Equal (Protect-Text "x ab+c/12 AB+`n  c/1 ab%2Bc%2F1 9x`r`nyz end" $secrets) 'x *** *** *** *** end'
+        Assert-Equal (Protect-Text "`e[31m9X`e[0mYZ`e[0m https://a.example/9XYZ?sig=LE`nAK end" $secrets) '*** https://a.example/*** end'
+        Assert-Equal (Protect-Text 'a b' @()) 'a b'
+    }
+    Test-Item 'identity-values' {
+        $app = @{ PackageIdentityName = '1Fake.Id'; PublisherName = 'CN=Fake Pub'; PackageFamilyName = '1Fake.Id_abc' }
+        Assert-Equal (Protect-Text "1fake.Id_abc 1Fake.`nId CN=Fake`nPub end" (Get-IdentityValues $app)) '*** *** *** end'
+        Assert-Equal @(Get-IdentityValues @{ PublisherName = ''; PackageFamilyName = $null }).Count 0
+    }
+    Test-Item 'error-tail' {
+        $omitted = '(a table was omitted; its details are in Partner Center)'
+        $border = "`u{250C}`u{2500}`u{252C}`u{2500}`u{2510}"
+        $productId = "`u{2502} 1/2 `u{2502} https://a.example/9X `u{2502}", "`u{2502}     `u{2502} YZ/submissions/1    `u{2502}"
+        $query = "`u{2502} Upload `u{2502} https://a.example/b?sig=LE `u{2502}", "`u{2502}        `u{2502} AK&se=LEAK                 `u{2502}"
+        foreach ($rows in $productId, $query, @("Details `u{2502} expected: CN=Fake")) {
+            Assert-Equal (Get-ErrorTail (@('Errors', $border) + $rows + 'failed.') @('9XYZ')) ": Errors failed. $omitted"
+        }
+        Assert-Equal (Get-ErrorTail @($border) @()) ": $omitted"
+        Assert-Equal (Get-ErrorTail (@($border) + 'x' * 600) @()) ": ...$('x' * 500) $omitted"
+        Assert-Equal (Get-ErrorTail @('one', 'two') @()) ': one two'
+        Assert-Equal (Get-ErrorTail @() @()) ''
     }
     exit ($failed ? 1 : 0)
 }
 
-Write-Host 'FAIL store-submit: nothing was submitted; this script has no submit path, only -SelfTest' -ForegroundColor Red
-exit 1
+# =============================================================================
+# 提出
+# =============================================================================
+$values = @{}
+foreach ($name in $STORE_ENV) { $values[$name] = [Environment]::GetEnvironmentVariable($name) }
+# msstore には引数で渡すので、子のプロセスの環境には残さない
+$STORE_ENV | ForEach-Object { Remove-Item "Env:$_" -ErrorAction Ignore }
+$secrets = @($values.Values)
+
+function Exit-Result([int]$Code, [string]$Line) {
+    Write-Host $Line -ForegroundColor ($Code ? 'Red' : 'Green')
+    if ($env:GITHUB_STEP_SUMMARY) { [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "$Line`n", [Text.UTF8Encoding]::new($false)) }
+    exit $Code
+}
+
+function Exit-Failure([int]$Code, [string]$Message) {
+    Exit-Result $Code "FAIL store-submit: $(Show-Ascii (Protect-Text $Message $secrets) 0)"
+}
+
+# $What は失敗の文に出す名前。引数は資格情報を含むので、文に出さない
+function Invoke-Msstore([string]$What, [string[]]$Arguments) {
+    $r = Invoke-Utf8Child $msstoreFile $Arguments
+    if ($r.Code) { throw "msstore $What exited with code $($r.Code)$(Get-ErrorTail $r.ErrLines $secrets)" }
+    $r
+}
+
+function Read-Store([string]$Kind, [string]$What, [string[]]$Arguments) {
+    $r = Invoke-Msstore $What $Arguments
+    try { ConvertFrom-StoreJson $Kind $r.Out } catch { throw "$($_.Exception.Message)$(Get-ErrorTail $r.ErrLines $secrets)" }
+}
+
+$missing = @(Get-MissingNames $values)
+if ($missing) { Exit-Failure 3 "missing values: $($missing -join ', ')" }
+try { $null = ConvertTo-MsixVersion $Version } catch { Exit-Failure 3 $_.Exception.Message }
+foreach ($name in 'Package', 'Msstore') {
+    $path = Get-Variable $name -ValueOnly
+    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { Exit-Failure 3 "-$name is not a file: $path" }
+}
+
+try {
+    $packageFile = Convert-Path -LiteralPath $Package
+    $msstoreFile = Convert-Path -LiteralPath $Msstore
+    $product = $values.STORE_PRODUCT_ID
+
+    $null = Invoke-Msstore 'reconfigure' @('reconfigure', '--tenantId', $values.PARTNER_CENTER_TENANT_ID, '--sellerId', $values.PARTNER_CENTER_SELLER_ID,
+        '--clientId', $values.PARTNER_CENTER_CLIENT_ID, '--clientSecret', $values.PARTNER_CENTER_CLIENT_SECRET)
+    $app = Read-Store app 'apps get' @('apps', 'get', $product)
+    $secrets += @(Get-IdentityValues $app)
+    $submission = Read-Store submission 'submission get' @('submission', 'get', $product)
+    $action = Get-StoreAction $app $submission $Version
+    # --replacePackages が無いと、msstore が古い物を外しきらないことがある
+    if ($action.Action -eq 'Submit') {
+        $null = Invoke-Msstore 'publish' @('publish', $packageFile, '--appId', $product, '--replacePackages', '--uploadTimeout', '1800')
+    }
+} catch { Exit-Failure 1 $_.Exception.Message }
+
+switch ($action.Action) {
+    'Submit' { Exit-Result 0 "store: submitted $Version" }
+    'Skip' { Exit-Result 0 $action.Message }
+    default { Exit-Failure 1 $action.Message }
+}

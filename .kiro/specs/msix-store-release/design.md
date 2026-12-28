@@ -530,7 +530,12 @@ tools/store-submit.ps1 -SelfTest
 **Implementation Notes**
 
 - `msstore` は JSON を標準出力へ、人が読む文を標準エラーへ出す。`Invoke-Utf8Child` で別々に受ける。
-- 標準出力は印字しない。申請の JSON には、期限つきで書き込める URL（`FileUploadUrl`）が入る。失敗のときに出すのは、標準エラーの末尾から URL の `?` より後ろを消し、`Show-Ascii` に通した物だけにする。
+- 標準出力は印字しない。申請の JSON には、期限つきで書き込める URL（`FileUploadUrl`）が入る。失敗のときに出すのは、標準エラーから次の物を消し、残りの末尾を `Show-Ascii` に通した物だけにする。
+  - 表の行。罫線（U+2500〜U+257F）を含む行は、行ごと捨てる。`msstore` は申請のエラー・警告・認定の報告を表で書き、エラーの文はパッケージの名前と発行者を含みうる。折り返したセルの中では、値が罫線と空白で分かれるので、伏せ字にできない。捨てたときは、表を省いたことと、詳細が Partner Center に在ることを ASCII で出す。
+  - 5 つの環境変数の値。
+  - `apps get` が返した `PackageIdentityName`・`PublisherName`・`PackageFamilyName`。`apps get` が成功した後の文から消す。空か、無い項目は飛ばす。
+  - URL の `?` より後ろ。
+- `msstore` v0.4.5 の表は、出力先が端末でなくても罫線で書かれ、ASCII の枠には替わらない。
 - `msstore` に `--verbose` を付けない。付けると、同じ URL が標準エラーにも出る。
 
 #### WingetPr
