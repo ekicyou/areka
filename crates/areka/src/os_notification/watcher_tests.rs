@@ -8,76 +8,143 @@ use super::*;
 
 const FAILED: i32 = 0x8000_4005_u32 as i32;
 
+#[derive(Clone)]
+struct Item {
+    created: i64,
+    family: Option<String>,
+    app: String,
+    title: String,
+    error: Option<i32>,
+}
+
 struct FakePort {
-    access: Result<Access, i32>,
-    access_calls: Cell<u32>,
-    list_calls: Cell<u32>,
-    read_calls: Cell<u32>,
+    access: Cell<Result<Access, i32>>,
+    /// 一覧を読んでいる間に変わる許可。
+    access_during_list: Cell<Option<Access>>,
+    items: Vec<(u32, Item)>,
+    list_error: Option<i32>,
+    subscribe_error: Option<i32>,
+    calls: RefCell<Vec<&'static str>>,
+}
+
+impl FakePort {
+    fn new(access: Result<Access, i32>) -> Self {
+        Self {
+            access: Cell::new(access),
+            access_during_list: Cell::new(None),
+            items: Vec::new(),
+            list_error: None,
+            subscribe_error: None,
+            calls: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn allowed() -> Self {
+        Self::new(Ok(Access::Allowed))
+    }
+
+    /// 通知センターに 1 件足す。題は `t` と番号。
+    fn arrive(&mut self, id: u32, created: i64) -> &mut Item {
+        self.items.push((
+            id,
+            Item {
+                created,
+                family: None,
+                app: "app".to_owned(),
+                title: format!("t{id}"),
+                error: None,
+            },
+        ));
+        &mut self.items.last_mut().unwrap().1
+    }
+
+    fn count(&self, name: &str) -> usize {
+        self.calls.borrow().iter().filter(|c| **c == name).count()
+    }
 }
 
 impl Port for FakePort {
-    type Item = ();
+    type Item = Item;
 
     fn access(&self) -> Result<Access, i32> {
-        self.access_calls.set(self.access_calls.get() + 1);
-        self.access
+        self.calls.borrow_mut().push("access");
+        self.access.get()
     }
 
-    fn list(&self) -> Result<Vec<(u32, ())>, i32> {
-        self.list_calls.set(self.list_calls.get() + 1);
-        Ok(Vec::new())
+    fn list(&self) -> Result<Vec<(u32, Item)>, i32> {
+        self.calls.borrow_mut().push("list");
+        if let Some(access) = self.access_during_list.take() {
+            self.access.set(Ok(access));
+        }
+        match self.list_error {
+            Some(code) => Err(code),
+            // Windows は、許していないときにエラーでなく空の一覧を返す。
+            None if self.access.get() != Ok(Access::Allowed) => Ok(Vec::new()),
+            None => Ok(self.items.clone()),
+        }
     }
 
-    fn created(&self, _item: &()) -> i64 {
-        0
+    fn created(&self, item: &Item) -> i64 {
+        item.created
     }
 
-    fn read(&self, _item: &()) -> Result<Content, i32> {
-        self.read_calls.set(self.read_calls.get() + 1);
-        Err(FAILED)
+    fn read(&self, item: &Item) -> Result<Content, i32> {
+        self.calls.borrow_mut().push("read");
+        match item.error {
+            Some(code) => Err(code),
+            None => Ok(Content {
+                family: item.family.clone(),
+                app: Some(item.app.clone()),
+                texts: vec![item.title.clone(), "body".to_owned()],
+            }),
+        }
     }
 
     fn subscribe(&mut self) -> Result<(), i32> {
-        Ok(())
+        self.calls.borrow_mut().push("subscribe");
+        self.subscribe_error.map_or(Ok(()), Err)
     }
 
-    fn unsubscribe(&mut self) {}
+    fn unsubscribe(&mut self) {
+        self.calls.borrow_mut().push("unsubscribe");
+    }
 }
+
+const OWN: &str = "areka_test";
 
 struct Bench {
     watcher: Watcher<FakePort>,
     out: Rc<RefCell<Vec<&'static str>>>,
+    notices: Rc<RefCell<Vec<Vec<String>>>>,
 }
 
 impl Bench {
     fn zip(choice: bool, access: Result<Access, i32>) -> Self {
-        Self::new(choice, access, None)
+        Self::new(FakePort::new(access), choice, None)
     }
 
     fn msix(choice: bool, access: Result<Access, i32>) -> Self {
-        Self::new(choice, access, Some("areka_test".to_owned()))
+        Self::new(FakePort::new(access), choice, Some(OWN))
     }
 
-    fn new(choice: bool, access: Result<Access, i32>, own_family: Option<String>) -> Self {
-        let port = FakePort {
-            access,
-            access_calls: Cell::new(0),
-            list_calls: Cell::new(0),
-            read_calls: Cell::new(0),
-        };
+    fn new(port: FakePort, choice: bool, own_family: Option<&str>) -> Self {
         let out = Rc::new(RefCell::new(Vec::new()));
-        let sink = out.clone();
-        let deliver = Box::new(move |delivery| {
-            sink.borrow_mut().push(match delivery {
-                Delivery::Notice(_) => "notice",
-                Delivery::AskConsent => "ask",
-                Delivery::OpenSettings => "settings",
-            })
+        let notices = Rc::new(RefCell::new(Vec::new()));
+        let (sink, notice_sink) = (out.clone(), notices.clone());
+        let deliver = Box::new(move |delivery| match delivery {
+            Delivery::Notice(references) => notice_sink.borrow_mut().push(references),
+            Delivery::AskConsent => sink.borrow_mut().push("ask"),
+            Delivery::OpenSettings => sink.borrow_mut().push("settings"),
         });
         Self {
-            watcher: Watcher::new(port, choice, own_family, deliver),
+            watcher: Watcher::new(port, choice, own_family.map(str::to_owned), deliver),
             out,
+            notices,
         }
+    }
+
+    fn port(&mut self) -> &mut FakePort {
+        &mut self.watcher.port
     }
 
     fn choose(&mut self, on: bool) {
@@ -90,7 +157,7 @@ impl Bench {
 
     /// Windows の側の許可を変えてから、待ちの時間が過ぎたことにする。
     fn tick_with(&mut self, access: Result<Access, i32>) {
-        self.watcher.port.access = access;
+        self.watcher.port.access.set(access);
         self.watcher.tick();
     }
 
@@ -104,6 +171,15 @@ impl Bench {
 
     fn delivered(&self) -> Vec<&'static str> {
         self.out.take()
+    }
+
+    /// 前に見た後に届いた通知の題。
+    fn titles(&self) -> Vec<String> {
+        self.notices
+            .take()
+            .into_iter()
+            .map(|references| references[1].clone())
+            .collect()
     }
 }
 
@@ -124,7 +200,9 @@ fn boot_checks_access_once_and_never_asks() {
     ] {
         for choice in [false, true] {
             let (bench, events) = capture(|| Bench::zip(choice, access));
-            assert_eq!(bench.watcher.port.access_calls.get(), 1);
+            // 拾い始めると、一覧の後でもう一度確かめる。
+            let checks = if bench.picking() { 2 } else { 1 };
+            assert_eq!(bench.watcher.port.count("access"), checks);
             assert_eq!(named(&events, "os_notification_access").len(), 1);
             assert_eq!(bench.delivered(), [""; 0], "{access:?} {choice}");
             assert_eq!(bench.picking(), choice && access == Ok(Access::Allowed));
@@ -159,7 +237,7 @@ fn choosing_acts_on_each_access_state() {
 #[test]
 fn choosing_uses_the_access_of_that_moment() {
     let mut bench = Bench::zip(false, Ok(Access::Denied));
-    bench.watcher.port.access = Ok(Access::Allowed);
+    bench.port().access.set(Ok(Access::Allowed));
     bench.choose(true);
     assert_eq!(bench.delivered(), [""; 0]);
     assert!(bench.picking());
@@ -177,6 +255,9 @@ fn consent_answers() {
         bench.choose(true);
         assert_eq!(bench.delivered(), ["ask"]);
 
+        if answer.is_ok() {
+            bench.port().access.set(answer);
+        }
         let ((), events) = capture(|| bench.consent(answer));
         assert_eq!(bench.delivered(), delivered, "{answer:?}");
         assert_eq!(bench.picking(), picking, "{answer:?}");
@@ -259,22 +340,10 @@ fn turning_off_stops_at_once_and_reads_nothing_afterwards() {
     assert!(!bench.picking());
     assert_eq!(named(&events, "os_notification_stopped").len(), 1);
 
-    let port = &bench.watcher.port;
-    let calls = (
-        port.access_calls.get(),
-        port.list_calls.get(),
-        port.read_calls.get(),
-    );
+    bench.port().arrive(1, 1);
+    bench.port().calls.take();
     bench.watcher.handle(Command::Changed);
-    let port = &bench.watcher.port;
-    assert_eq!(
-        calls,
-        (
-            port.access_calls.get(),
-            port.list_calls.get(),
-            port.read_calls.get()
-        )
-    );
+    assert_eq!(bench.port().calls.take(), [""; 0]);
 }
 
 #[test]
@@ -340,10 +409,330 @@ fn wait_follows_choice_access_and_method() {
 
     let mut bench = Bench::msix(true, Ok(Access::Allowed));
     assert_eq!(bench.wait_secs(), Some(30));
-    bench.watcher.list_error = Some(FAILED);
+    bench.port().list_error = Some(FAILED);
+    bench.watcher.tick();
     assert_eq!(bench.wait_secs(), Some(5));
     bench.tick_with(Ok(Access::Denied));
     assert_eq!(bench.wait_secs(), Some(30));
     bench.choose(false);
     assert_eq!(bench.wait_secs(), None);
+}
+
+#[test]
+fn nothing_is_read_while_not_receiving() {
+    for own in [None, Some(OWN)] {
+        let mut port = FakePort::allowed();
+        port.arrive(1, 1);
+        let mut bench = Bench::new(port, false, own);
+        bench.watcher.handle(Command::Changed);
+        assert_eq!(bench.port().calls.take(), ["access"]);
+        assert_eq!(bench.titles(), [""; 0]);
+    }
+}
+
+#[test]
+fn starting_subscribes_before_the_first_list() {
+    let mut bench = Bench::msix(true, Ok(Access::Allowed));
+    assert_eq!(
+        bench.port().calls.take(),
+        ["access", "subscribe", "list", "access"]
+    );
+    bench.watcher.tick();
+    assert_eq!(bench.port().calls.take(), ["access", "list", "access"]);
+
+    let mut bench = Bench::zip(true, Ok(Access::Allowed));
+    assert_eq!(bench.port().calls.take(), ["access", "list", "access"]);
+}
+
+#[test]
+fn a_new_notice_arrives_once_by_the_periodic_check_alone() {
+    for own in [None, Some(OWN)] {
+        let mut port = FakePort::allowed();
+        port.arrive(1, 1);
+        let mut bench = Bench::new(port, true, own);
+        bench.port().arrive(2, 2);
+        bench.watcher.tick();
+        assert_eq!(bench.notices.take(), [["app", "t2", "body"]]);
+        bench.watcher.tick();
+        bench.watcher.handle(Command::Changed);
+        assert_eq!(bench.titles(), [""; 0]);
+        assert_eq!(bench.port().count("read"), 1);
+    }
+}
+
+#[test]
+fn a_signal_picks_the_new_notice_once() {
+    let mut bench = Bench::msix(true, Ok(Access::Allowed));
+    bench.port().arrive(1, 1);
+    bench.watcher.handle(Command::Changed);
+    assert_eq!(bench.titles(), ["t1"]);
+    bench.watcher.handle(Command::Changed);
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), [""; 0]);
+}
+
+#[test]
+fn new_notices_go_in_the_order_of_arrival() {
+    let mut bench = Bench::zip(true, Ok(Access::Allowed));
+    for (id, created) in [(9, 30), (4, 20), (7, 10), (3, 20)] {
+        bench.port().arrive(id, created);
+    }
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), ["t7", "t3", "t4", "t9"]);
+}
+
+#[test]
+fn a_removed_notice_sends_nothing() {
+    let mut port = FakePort::allowed();
+    port.arrive(1, 1);
+    port.arrive(2, 2);
+    let mut bench = Bench::new(port, true, None);
+    bench.port().items.remove(0);
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), [""; 0]);
+    assert_eq!(bench.watcher.seen.as_ref().unwrap().len(), 1);
+}
+
+#[test]
+fn notices_that_came_while_not_picking_are_not_new() {
+    for own in [None, Some(OWN)] {
+        let mut bench = Bench::new(FakePort::allowed(), true, own);
+        bench.choose(false);
+        bench.port().arrive(1, 1);
+        bench.choose(true);
+        bench.watcher.tick();
+        assert_eq!(bench.titles(), [""; 0]);
+
+        bench.tick_with(Ok(Access::Denied));
+        bench.port().arrive(2, 2);
+        bench.tick_with(Ok(Access::Allowed));
+        bench.watcher.tick();
+        assert_eq!(bench.titles(), [""; 0]);
+
+        bench.port().arrive(3, 3);
+        bench.watcher.tick();
+        assert_eq!(bench.titles(), ["t3"]);
+        let subscribed = if own.is_some() { 3 } else { 0 };
+        assert_eq!(bench.port().count("subscribe"), subscribed);
+        assert_eq!(
+            bench.port().count("unsubscribe"),
+            subscribed.saturating_sub(1)
+        );
+    }
+}
+
+#[test]
+fn an_empty_list_by_revocation_does_not_make_old_notices_new() {
+    let mut port = FakePort::allowed();
+    port.arrive(1, 1);
+    let mut bench = Bench::new(port, true, None);
+    bench.port().access_during_list.set(Some(Access::Denied));
+    let ((), events) = capture(|| bench.watcher.tick());
+    assert!(!bench.picking());
+    assert_eq!(named(&events, "os_notification_stopped").len(), 1);
+
+    bench.tick_with(Ok(Access::Allowed));
+    bench.watcher.tick();
+    assert!(bench.picking());
+    assert_eq!(bench.titles(), [""; 0]);
+}
+
+#[test]
+fn a_failed_subscription_falls_back_to_polling_for_good() {
+    let mut port = FakePort::allowed();
+    port.subscribe_error = Some(FAILED);
+    port.arrive(1, 1);
+    let (mut bench, events) = capture(|| Bench::new(port, true, Some(OWN)));
+    let failed = named(&events, "os_notification_subscribe_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].level, Level::WARN);
+    assert_eq!(failed[0].field("code"), Some("0x80004005"));
+    assert_eq!(methods(&events), ["Poll"]);
+    assert_eq!(bench.wait_secs(), Some(5));
+
+    bench.port().arrive(2, 2);
+    bench.watcher.tick();
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), ["t2"]);
+
+    bench.port().subscribe_error = None;
+    bench.choose(false);
+    let ((), events) = capture(|| bench.choose(true));
+    assert_eq!(methods(&events), ["Poll"]);
+    assert_eq!(bench.port().count("subscribe"), 1);
+}
+
+#[test]
+fn the_method_is_recorded_when_picking_starts() {
+    for (own, method) in [(None, "Poll"), (Some(OWN), "Subscribe")] {
+        let (mut bench, events) = capture(|| Bench::new(FakePort::allowed(), true, own));
+        assert_eq!(methods(&events), [method]);
+        let ((), events) = capture(|| bench.watcher.tick());
+        assert_eq!(methods(&events), [""; 0]);
+    }
+}
+
+fn methods(events: &[CapturedEvent]) -> Vec<&str> {
+    named(events, "os_notification_started")
+        .iter()
+        .filter_map(|e| e.field("method"))
+        .collect()
+}
+
+#[test]
+fn a_late_consent_keeps_the_subscription_and_the_seen_numbers() {
+    let mut port = FakePort::new(Ok(Access::Unspecified));
+    port.arrive(1, 1);
+    let mut bench = Bench::new(port, false, Some(OWN));
+    bench.choose(true);
+    bench.tick_with(Ok(Access::Allowed));
+    bench.port().arrive(2, 2);
+    bench.consent(Ok(Access::Allowed));
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), ["t2"]);
+    assert_eq!(bench.port().count("subscribe"), 1);
+}
+
+#[test]
+fn a_list_failure_is_recorded_once_and_so_is_the_recovery() {
+    const OTHER: i32 = 0x8007_0005_u32 as i32;
+    let mut port = FakePort::allowed();
+    port.arrive(1, 1);
+    let mut bench = Bench::new(port, true, Some(OWN));
+    let ((), events) = capture(|| {
+        for error in [
+            Some(FAILED),
+            Some(FAILED),
+            Some(OTHER),
+            None,
+            None,
+            Some(OTHER),
+        ] {
+            bench.port().list_error = error;
+            bench.watcher.tick();
+        }
+    });
+    let records: Vec<_> = events
+        .iter()
+        .map(|e| (e.level, e.field_str("event").unwrap(), e.field("code")))
+        .collect();
+    let (failed, recovered) = (
+        "os_notification_list_failed",
+        "os_notification_list_recovered",
+    );
+    assert_eq!(
+        records,
+        [
+            (Level::WARN, failed, Some("0x80004005")),
+            (Level::WARN, failed, Some("0x80070005")),
+            (Level::INFO, recovered, None),
+            (Level::WARN, failed, Some("0x80070005")),
+        ]
+    );
+
+    bench.port().list_error = None;
+    bench.port().arrive(2, 2);
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), ["t2"]);
+}
+
+#[test]
+fn a_list_failure_is_recorded_again_after_a_restart() {
+    let mut bench = Bench::zip(true, Ok(Access::Allowed));
+    bench.port().list_error = Some(FAILED);
+    let ((), events) = capture(|| {
+        bench.watcher.tick();
+        bench.choose(false);
+        bench.choose(true);
+    });
+    assert_eq!(named(&events, "os_notification_list_failed").len(), 2);
+}
+
+#[test]
+fn an_unreadable_notice_is_skipped_for_good() {
+    let mut bench = Bench::zip(true, Ok(Access::Allowed));
+    bench.port().arrive(1, 1);
+    bench.port().arrive(2, 2).error = Some(FAILED);
+    bench.port().arrive(3, 3);
+    let ((), events) = capture(|| bench.watcher.tick());
+    assert_eq!(bench.titles(), ["t1", "t3"]);
+    let failed = named(&events, "os_notification_read_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].level, Level::WARN);
+    assert_eq!(failed[0].field("id"), Some("2"));
+    assert_eq!(failed[0].field("code"), Some("0x80004005"));
+
+    bench.watcher.tick();
+    assert_eq!(bench.titles(), [""; 0]);
+    assert_eq!(bench.port().count("read"), 3);
+}
+
+#[test]
+fn own_notices_are_dropped_only_when_the_own_family_is_known() {
+    for (own, titles) in [
+        (Some(OWN), vec!["t2", "t3"]),
+        (None, vec!["t1", "t2", "t3"]),
+    ] {
+        let mut bench = Bench::new(FakePort::allowed(), true, own);
+        bench.port().arrive(1, 1).family = Some(OWN.to_owned());
+        bench.port().arrive(2, 2).family = Some("other_test".to_owned());
+        bench.port().arrive(3, 3);
+        let ((), events) = capture(|| bench.watcher.tick());
+        assert_eq!(bench.titles(), titles);
+        let skipped: Vec<_> = named(&events, "os_notification_own_skipped")
+            .iter()
+            .map(|e| e.field("id"))
+            .collect();
+        assert_eq!(skipped, vec![Some("1"); 3 - titles.len()]);
+    }
+}
+
+#[test]
+fn no_record_carries_the_content() {
+    const MARK: &str = "目印の文";
+    let marked = |bench: &mut Bench, id: u32| {
+        let item = bench.port().arrive(id, id.into());
+        item.family = Some(MARK.to_owned());
+        item.app = MARK.to_owned();
+        item.title = MARK.to_owned();
+    };
+    let (sent, events) = capture(|| {
+        let mut port = FakePort::new(Err(FAILED));
+        port.subscribe_error = Some(FAILED);
+        let mut bench = Bench::new(port, true, Some(MARK));
+        marked(&mut bench, 1);
+        bench.tick_with(Ok(Access::Unspecified));
+        bench.choose(true);
+        bench.consent(Err(FAILED));
+        bench.tick_with(Ok(Access::Allowed));
+
+        marked(&mut bench, 2);
+        marked(&mut bench, 3);
+        bench.port().items[2].1.error = Some(FAILED);
+        marked(&mut bench, 4);
+        bench.port().items[3].1.family = None;
+        bench.port().list_error = Some(FAILED);
+        bench.watcher.tick();
+        bench.port().list_error = None;
+        bench.watcher.tick();
+
+        bench.port().access_during_list.set(Some(Access::Denied));
+        bench.watcher.tick();
+        bench.notices.take()
+    });
+    assert_eq!(sent, [[MARK, MARK, "body"]]);
+    for name in [
+        "os_notification_access",
+        "os_notification_consent_failed",
+        "os_notification_subscribe_failed",
+        "os_notification_started",
+        "os_notification_list_failed",
+        "os_notification_list_recovered",
+        "os_notification_own_skipped",
+        "os_notification_read_failed",
+        "os_notification_stopped",
+    ] {
+        assert!(!named(&events, name).is_empty(), "{name}");
+    }
+    assert!(!format!("{events:?}").contains(MARK));
 }

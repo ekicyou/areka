@@ -1,8 +1,9 @@
 //! 通知を受け取るかの選択と Windows の許可から、拾うか・何を頼むかを決める裏のスレッドの判断。
 
+use std::collections::HashSet;
 use std::time::Duration;
 
-use super::event::Content;
+use super::event::{Content, references};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 const CHECK_INTERVAL: Duration = Duration::from_secs(30);
@@ -57,6 +58,8 @@ pub(super) struct Watcher<P: Port> {
     access: Option<Access>,
     method: Option<Method>,
     poll_only: bool,
+    /// 知らせ済みの通知の番号。`None` なら、次の一覧は残っていた物として覚えるだけにする。
+    seen: Option<HashSet<u32>>,
     list_error: Option<i32>,
     consent_pending: bool,
     own_family: Option<String>,
@@ -77,6 +80,7 @@ impl<P: Port> Watcher<P> {
             access: None,
             method: None,
             poll_only: own_family.is_none(),
+            seen: None,
             list_error: None,
             consent_pending: false,
             own_family,
@@ -105,7 +109,7 @@ impl<P: Port> Watcher<P> {
         }
     }
 
-    /// 待ちの時間が過ぎたときの確かめ。
+    /// 待ちの時間が過ぎたときの確かめ。拾っている間は一覧も読む。
     pub(super) fn tick(&mut self) {
         self.refresh_access();
         self.follow();
@@ -147,10 +151,8 @@ impl<P: Port> Watcher<P> {
                     answer = ?access,
                     "[os_notification] 同意の問い合わせの答えが届きました"
                 );
-                // 許さない答えは、Windows の設定で先に許されていることがあるので、許可の値にしない。
-                if access == Access::Allowed {
-                    self.note_access(access);
-                    self.follow();
+                if self.choice && access == Access::Allowed {
+                    self.tick();
                 }
             }
             Err(code) => {
@@ -194,16 +196,31 @@ impl<P: Port> Watcher<P> {
         self.choice && self.access == Some(Access::Allowed)
     }
 
-    /// 選択と許可に合わせて、拾い始めるか拾うのをやめる。
+    /// 選択と、確かめたばかりの許可に合わせて、拾い始めるか、1 回拾うか、拾うのをやめる。
     fn follow(&mut self) {
         match (self.ready(), self.method.is_some()) {
-            (true, false) => self.start(),
+            (true, false) => {
+                // 逆の順にすると、その間に届いた通知を失う。
+                self.start();
+                self.pick();
+            }
+            (true, true) => self.pick(),
             (false, true) => self.stop(),
-            (true, true) | (false, false) => {}
+            (false, false) => {}
         }
     }
 
     fn start(&mut self) {
+        if !self.poll_only
+            && let Err(code) = self.port.subscribe()
+        {
+            self.poll_only = true;
+            tracing::warn!(
+                event = "os_notification_subscribe_failed",
+                code = format_args!("{code:#010x}"),
+                "[os_notification] 知らせの受け取りを始められないので、一定の間隔の読み取りで拾います"
+            );
+        }
         let method = if self.poll_only {
             Method::Poll
         } else {
@@ -218,11 +235,72 @@ impl<P: Port> Watcher<P> {
     }
 
     fn stop(&mut self) {
-        self.method = None;
+        if self.method.take() == Some(Method::Subscribe) {
+            self.port.unsubscribe();
+        }
+        self.seen = None;
+        self.list_error = None;
         tracing::info!(
             event = "os_notification_stopped",
             "[os_notification] 通知を拾うのをやめました"
         );
+    }
+
+    /// 一覧を読み、覚えていない番号の通知だけを届いた順に渡す。
+    fn pick(&mut self) {
+        let mut items = match self.port.list() {
+            Ok(items) => items,
+            Err(code) => {
+                if self.list_error.replace(code) != Some(code) {
+                    tracing::warn!(
+                        event = "os_notification_list_failed",
+                        code = format_args!("{code:#010x}"),
+                        "[os_notification] 通知の一覧を読めないので、後で読み直します"
+                    );
+                }
+                return;
+            }
+        };
+        // 許可を取り消すと一覧はエラーでなく空になる。それを覚えると、許し直した後に古い通知を送ってしまう。
+        self.refresh_access();
+        if !self.ready() {
+            self.stop();
+            return;
+        }
+        if self.list_error.take().is_some() {
+            tracing::info!(
+                event = "os_notification_list_recovered",
+                "[os_notification] 通知の一覧をまた読めるようになりました"
+            );
+        }
+        let now = items.iter().map(|(id, _)| *id).collect();
+        let Some(seen) = self.seen.replace(now) else {
+            return;
+        };
+        items.retain(|(id, _)| !seen.contains(id));
+        items.sort_by_cached_key(|(id, item)| (self.port.created(item), *id));
+        for (id, item) in &items {
+            self.send(*id, item);
+        }
+    }
+
+    fn send(&mut self, id: u32, item: &P::Item) {
+        match self.port.read(item) {
+            Ok(content) if self.own_family.is_some() && content.family == self.own_family => {
+                tracing::info!(
+                    event = "os_notification_own_skipped",
+                    id,
+                    "[os_notification] areka 自身の通知なので送りません"
+                );
+            }
+            Ok(content) => (self.out)(Delivery::Notice(references(&content))),
+            Err(code) => tracing::warn!(
+                event = "os_notification_read_failed",
+                id,
+                code = format_args!("{code:#010x}"),
+                "[os_notification] 通知の中身を読めないので、この 1 件を飛ばします"
+            ),
+        }
     }
 }
 
