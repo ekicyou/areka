@@ -28,6 +28,7 @@ use std::path::PathBuf;
 
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_compose::{BindSet, Composer, EmoWorld, PatternState};
+use areka_emo_present::shell_locator::ShellSource;
 use areka_emo_present::shell_target::load_shell_target;
 
 use super::first_frame::FirstFrameDecoder;
@@ -87,8 +88,9 @@ fn assert_both_paths_agree(template: &Template) {
 
         // 採寸経路（`measure.rs` が本番で通る 2 段と、1 枚目だけで読む本番の読み手）
         let reader = FirstFrameDecoder::new(&decoder);
-        let (measure_world, measure_atlas) = build_shell_assets(&template.shell_dir, &reader)
-            .unwrap_or_else(|e| panic!("{}: 採寸経路の資産構築に失敗: {e}", template.name));
+        let (measure_world, measure_atlas) =
+            build_shell_assets(&ShellSource::without_lenders(&template.shell_dir), &reader)
+                .unwrap_or_else(|e| panic!("{}: 採寸経路の資産構築に失敗: {e}", template.name));
         let measured = |id: u32, composer: &mut Composer| -> (i32, i32) {
             let size =
                 compose_size(composer, &measure_world, &measure_atlas, id).unwrap_or_else(|e| {
@@ -233,7 +235,7 @@ fn the_blind_spot_guard_rejects_every_form_the_scanner_cannot_read() {
 
 /// 採寸側がシェルの読み込みを自前でやり直していない。
 ///
-/// `build_shell_assets` は `load_shell_target_quiet`（`load_shell_target` の記録を出さない兄弟）を
+/// `build_shell_assets` は `load_shell_target_from`（記録を出さない `LoadMode::Measure`）を
 /// 呼ぶだけで、一覧・`surfaces.txt` の読取と解析・
 /// 「番号 → 面の画像」の決定・焼きはすべて権威が持つ。ここへ自前の解析が戻ると、
 /// 列挙の規則が 2 実装へ分かれて「採寸した窓寸と実際に合成される枠がずれる」——上の外形の一致は

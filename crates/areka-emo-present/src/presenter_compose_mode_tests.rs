@@ -2,8 +2,20 @@
 
 use super::*;
 
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
 use areka_actor::reply_channel;
-use areka_emo_compose::{AssetColorSpace, ComposeMode};
+use areka_emo_atlas::{
+    AlphaParams, MemoryDecoder, PackConfig, SetId, SurfaceSet, UseSelfAlpha, bake,
+};
+use areka_emo_compose::{
+    AssetColorSpace, ComposeMode, LenderFacts, LenderKey, Lenders, LentKeys, Look, Looks, PathStep,
+    PicturePath,
+};
+use areka_parsers::package::ScopeBinds;
+use areka_parsers::shell::{ElementPath, LenderId};
 use bevy_ecs::system::SystemState;
 use wintf::ecs::color::ComposeMode as RootMode;
 use wintf::ecs::{SurfaceImage, SurfaceReadback};
@@ -185,4 +197,178 @@ fn an_f16_balloon_is_drawn_into_f16_containers_on_screen_and_off_screen() {
     assert_eq!(mode, RootMode::F16, "バルーンの描画面の根");
     assert_within_one(&container, &u8_container, "バルーンの画面の入れ物");
     assert_within_one(&export, &u8_container, "バルーンの画面の外の読み");
+}
+
+/// 相手の絵の塗りの種（自前は 40）。
+const LENT_SALT: u8 = 90;
+
+/// 左に自前の絵（sRGB）、右に相手の絵（リニア）を重ねずに並べた面。
+fn mixed_assets(compose: ComposeMode) -> (EmoWorld, AtlasTable) {
+    let mut lent = elem("p.png", i64::from(SIZE.0), 0);
+    lent.path = ElementPath::lent("p.png".to_string(), LenderId(1));
+    let own = elem("p.png", 0, 0);
+    let (home, friend) = (Path::new("shell/home"), Path::new("shell/friend"));
+    let mut dec = MemoryDecoder::new();
+    for (dir, salt) in [(home, 40), (friend, LENT_SALT)] {
+        let page = gradient(SIZE.0, SIZE.1, salt);
+        dec.insert(dir.join("p.png"), SIZE.0, SIZE.1, SIZE.0 * 4, page, true);
+    }
+    let surfaces = [
+        [surface(FACE, vec![own.clone()])],
+        [surface(FACE, vec![lent.clone()])],
+    ];
+    let set = |surfaces, base_dir| SurfaceSet {
+        appends: 0..0,
+        surfaces,
+        base_dir,
+        alpha_params: AlphaParams {
+            use_self_alpha: UseSelfAlpha::On,
+        },
+    };
+    let baked = bake(
+        &[set(&surfaces[0], home), set(&surfaces[1], friend)],
+        &dec,
+        PackConfig::default(),
+    );
+    assert!(baked.errors.is_empty(), "{:?}", baked.errors);
+
+    let mut world = EmoWorld::build(&shell_of(vec![surface(FACE, vec![own, lent])]));
+    world.set_compose_mode(compose);
+    world.set_asset_space(AssetColorSpace::Srgb);
+    let friend = LenderFacts {
+        key: LenderKey {
+            borrower: ("home".into(), 0),
+            lender: ("friend".into(), 0),
+        },
+        set: SetId(1),
+        asset_space: AssetColorSpace::Linear,
+        animation_sort: None,
+        binds: ScopeBinds::default(),
+        direct: true,
+    };
+    let lenders = Lenders::new(
+        "home".into(),
+        vec![friend],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    );
+    world.set_lenders(Arc::new(lenders), LentKeys::default());
+    world.bind_atlas(&baked.table, SetId(0));
+    (world, baked.table)
+}
+
+/// 絵 1 枚だけのシェル。
+fn alone_assets(compose: ComposeMode, asset: AssetColorSpace, salt: u8) -> (EmoWorld, AtlasTable) {
+    let (mut world, atlas) = bake_world(
+        shell_of(vec![surface(FACE, vec![elem("p.png", 0, 0)])]),
+        vec![("p.png", SIZE.0, SIZE.1, gradient(SIZE.0, SIZE.1, salt))],
+    );
+    world.set_compose_mode(compose);
+    world.set_asset_space(asset);
+    (world, atlas)
+}
+
+fn present((emo_world, atlas): (EmoWorld, AtlasTable)) -> (World, EmoPresenter) {
+    let mut world = make_world_with_gpu();
+    let mut presenter = EmoPresenter::new();
+    let window = spawn_window_with_dpi(&mut world, 96);
+    presenter.attach_target(TARGET, window, emo_world, atlas, 96);
+    show_ok(&mut presenter, &mut world, TARGET, FACE);
+    paint_screen(&mut world);
+    (world, presenter)
+}
+
+fn side_by_side(left: &[u8], right: &[u8]) -> Vec<u8> {
+    let row = SIZE.0 as usize * 4;
+    left.chunks(row)
+        .zip(right.chunks(row))
+        .flat_map(|(l, r)| [l, r].concat())
+        .collect()
+}
+
+/// 混ぜた面を `draw` で描いた絵が、シェルを 1 つずつ描いた絵を並べたものと 1 画素も違わないこと。
+fn assert_mixed_matches_each_alone(draw: impl Fn((EmoWorld, AtlasTable)) -> Vec<u8>) {
+    for compose in [ComposeMode::U8, ComposeMode::F16] {
+        let own = draw(alone_assets(compose, AssetColorSpace::Srgb, 40));
+        let lent = draw(alone_assets(compose, AssetColorSpace::Linear, LENT_SALT));
+        let wrong = draw(alone_assets(compose, AssetColorSpace::Srgb, LENT_SALT));
+        assert_ne!(lent, wrong, "{compose:?}: 場面が直し方の違いを見分ける");
+        assert_eq!(
+            draw(mixed_assets(compose)),
+            side_by_side(&own, &lent),
+            "{compose:?}"
+        );
+    }
+}
+
+#[test]
+fn a_mixed_surface_on_screen_corrects_each_picture_from_its_own_set() {
+    assert_mixed_matches_each_alone(|assets| {
+        let (mut world, presenter) = present(assets);
+        read_container(&mut world, &presenter)
+    });
+}
+
+#[test]
+fn a_mixed_surface_in_the_snapshot_corrects_each_picture_from_its_own_set() {
+    assert_mixed_matches_each_alone(|assets| last_shown(&present(assets).1));
+}
+
+#[test]
+fn a_mixed_surface_off_screen_corrects_each_picture_from_its_own_set() {
+    assert_mixed_matches_each_alone(|(world, atlas)| {
+        crate::OffscreenRenderer::warp()
+            .expect("WARP の描き手")
+            .render(
+                &world,
+                &atlas,
+                FACE,
+                &BindSet::default(),
+                &PatternState::default(),
+            )
+            .expect("画面の外へ描く")
+            .bytes()
+            .to_vec()
+    });
+}
+
+#[test]
+fn values_on_a_mixed_surface_keep_the_correction_of_each_picture() {
+    for compose in [ComposeMode::U8, ComposeMode::F16] {
+        let alone = |asset, salt| last_shown(&present(alone_assets(compose, asset, salt)).1);
+        let own = alone(AssetColorSpace::Srgb, 40);
+        let lent = alone(AssetColorSpace::Linear, LENT_SALT);
+
+        let (mut world, mut presenter) = present(mixed_assets(compose));
+        let width = SIZE.0 as f32;
+        let looks: Looks = [(0, width), (1, -width)]
+            .into_iter()
+            .map(|(nth, x)| {
+                let path = PicturePath {
+                    root: FACE,
+                    steps: vec![PathStep::Element { number: 0, nth }],
+                };
+                let look = Look {
+                    translate: (x, 0.0),
+                    ..Look::default()
+                };
+                (path, look)
+            })
+            .collect();
+        presenter
+            .set_target_looks(&mut world, TARGET, &looks)
+            .expect("値を映せる");
+        paint_screen(&mut world);
+        let swapped = side_by_side(&lent, &own);
+        assert_eq!(
+            read_container(&mut world, &presenter),
+            swapped,
+            "{compose:?}: 画面"
+        );
+        let redrawn = presenter
+            .compose_last_shown(TARGET)
+            .expect("表示済み")
+            .expect("描ける");
+        assert_eq!(redrawn.bytes(), swapped, "{compose:?}: 描き直し");
+    }
 }

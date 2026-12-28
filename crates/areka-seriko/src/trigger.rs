@@ -64,7 +64,7 @@ pub(crate) struct BindOn {
     pub(crate) counted: u64,
 }
 
-/// 有効な着せ替えの番号 → 有効になった時刻の控え。
+/// 有効な着せ替えの鍵 → 有効になった時刻の控え。
 pub(crate) type BindsOn = BTreeMap<u32, BindOn>;
 
 /// 1 回の判定で `talk` に渡す文字の窓（面ごとに刻み 1 回作る・部品も同じ窓を使う）。
@@ -138,7 +138,7 @@ impl Armed {
         if !anim.needs_bind {
             return Some(since);
         }
-        Some(since.max(binds_on?.get(&anim.id)?.at))
+        Some(since.max(binds_on?.get(&anim.gate)?.at))
     }
 
     /// 今の判定で `anim` を始めるなら、何時に始まったことにするかを、古い順に `out` へ入れ直す（再生中かは
@@ -187,7 +187,7 @@ impl Armed {
                 // 見え始めより後に有効になった着せ替えは、その時までに数え終えた文字の次から数える。
                 let base = binds_on
                     .filter(|_| anim.needs_bind)
-                    .and_then(|on| on.get(&anim.id))
+                    .and_then(|on| on.get(&anim.gate))
                     .filter(|on| on.at > window.since)
                     .map_or(0, |on| on.counted);
                 // 今見えている数が減った刻みは何も数えない。区切りは base + k × every 字目で、窓より後の

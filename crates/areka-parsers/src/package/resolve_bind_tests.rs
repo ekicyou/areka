@@ -824,3 +824,25 @@ mod bindgroup_warning_tests {
         assert_eq!(warns[1].field("line"), Some("2"));
     }
 }
+
+#[test]
+fn quiet_reading_transcribes_the_same_and_records_nothing() {
+    let dir = temp_path_kit::TempPath::under_target("bind-quiet");
+    let rows = "sakura.bindgroup010.default,1\nsakura.bindgroup1.default,x\nsakura.bindgroup2.name,a\n\
+                sakura.bindgroup3.hover,\nsakura.bindoption0.group,,\nchar1.bindgroup1.default,1\n\
+                sakura.bindgroup4.default,1\n";
+    std::fs::write(dir.child("descript.txt"), rows).unwrap();
+    use crate::charset::DefaultEncoding;
+    let (loud, loud_lines) = log_capture_kit::capture(|| {
+        super::read_bindgroup_defaults(dir.path(), DefaultEncoding::Utf8)
+    });
+    let ((quiet, broken), quiet_lines) = log_capture_kit::capture(|| {
+        super::read_bindgroup_defaults_quiet(dir.path(), DefaultEncoding::Utf8)
+    });
+    assert_eq!(quiet, loud);
+    assert_eq!((loud_lines.len(), quiet_lines.len()), (6, 0));
+    let mut written: Vec<&str> = rows.lines().collect();
+    written.pop();
+    written.sort_unstable();
+    assert_eq!(broken, written);
+}

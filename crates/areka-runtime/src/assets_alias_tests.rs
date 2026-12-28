@@ -4,8 +4,10 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use areka_emo_atlas::{AnimationLimits, WicDecoderArm};
+use areka_emo_compose::{BulkRef, KeyTable, Lenders, LentKeys};
 use areka_emo_text::actor::SurfaceRef;
 use areka_emo_text::state::SurfaceKeyOutcome;
 use areka_placement::DefaultSurfaces;
@@ -38,6 +40,7 @@ fn shell_assets(ghost_root: &Path) -> ShellAssets {
     build_shell_assets_with_limits(
         ghost_root,
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &[0, 1],
         96,
         &DefaultSurfaces::builtin(),
@@ -128,6 +131,47 @@ fn emo2_kero_aliases_agree_across_resolver_text_and_strict() {
     );
 }
 
+/// まとめ書きを載せたシェルでも、3 つの道の答えが揃う。
+#[test]
+fn bulk_rows_agree_across_resolver_text_and_strict() {
+    let mut assets = shell_assets(&emo2_root());
+    let table = KeyTable {
+        shared: BTreeMap::new(),
+        aliases: BTreeMap::from([("照れ".into(), vec![2106])]),
+        names: BTreeMap::new(),
+        numbers: BTreeMap::from([(1, 2110), (2, 987_654)]),
+        bulks: Vec::new(),
+    };
+    let lent = LentKeys {
+        known: assets.boxes.surface_ids.clone(),
+        shared_bulks: vec![BulkRef {
+            prefix: "まりか/".into(),
+            table: 0,
+        }],
+        scope_bulks: BTreeMap::new(),
+        tables: [table].into(),
+    };
+    for shell in &mut assets.shells {
+        shell
+            .emo_world
+            .set_lenders(Arc::new(Lenders::default()), lent.clone());
+    }
+    let keys = assets.shells[0].emo_world.alias_snapshot();
+    assets.resolver = SurfaceResolver::from_keys(keys.clone());
+    assets.boxes.aliases = keys;
+    assert_three_paths_agree(
+        &assets,
+        &[
+            (0, "まりか/1", Answer::Show(2110)),
+            (1, "まりか/照れ", Answer::Show(2106)),
+            (0, "まりか/2", Answer::Absent(987_654)),
+            (0, "まりか/-1", Answer::Unresolved),
+            (0, "まりか/3", Answer::Unresolved),
+            (1, "0", Answer::Show(2100)),
+        ],
+    );
+}
+
 /// 読み直しで出し直す面は別名を通らない: 相方の既定の面 10 は、別名 `10,[2110]` のある emo2 でも 10 のまま。
 #[test]
 fn emo2_reload_keeps_kero_default_surface_without_alias() {
@@ -143,9 +187,12 @@ fn emo2_reload_keeps_kero_default_surface_without_alias() {
         SurfaceTarget::Show(2110),
         "較正: 台本の相方の \\s[10] は別名で 2110"
     );
-    let shown = decide(10, &DefaultSurfaces::builtin().candidates(1), |id| {
-        boxes.surface_ids.contains(&id)
-    });
+    let shown = decide(
+        &Default::default(),
+        10,
+        &DefaultSurfaces::builtin().candidates(1),
+        |id| boxes.surface_ids.contains(&id),
+    );
     assert_eq!(shown, CarriedShow::Carried(10));
 
     let out = MockSurfaceOutput::new();

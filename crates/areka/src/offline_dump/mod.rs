@@ -1,7 +1,8 @@
 //! オフラインの書き出し（`--offline-dump`）の走り。
 //!
 //! ゴーストを起こさず、窓も出さずに、指定のシェルの面を PNG のファイルへ書き出し、その間の
-//! 記録を CSV に残して終了コードを返す。areka の記憶・置き場・MCP・窓の部品は呼ばない。
+//! 記録を CSV に残して終了コードを返す。areka の記憶・置き場・MCP・窓の部品は呼ばない。例外は合成シェルで、
+//! 借りる相手を探す根の並びとエイリアスだけを、読み取りだけの旗を立ててから読む。
 //!
 //! 順番: 始めの info → ゴーストの名前 → 写しの窓を開ける → スコープ →
 //! `--dump-shell` → シェルの解決 → COM → シェルの読み込み → 面の段 → 写しの窓を閉じる →
@@ -11,9 +12,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
-use areka_emo_atlas::WicDecoderArm;
+use areka_emo_atlas::{AnimationLimits, WicDecoderArm};
 use areka_emo_compose::{EmoWorld, shell_bounds};
-use areka_emo_present::{OffscreenRenderer, ShellTarget, load_shell_target};
+use areka_emo_present::shell_locator::{LoadMode, ShellSource};
+use areka_emo_present::shell_target::load_shell_target_from;
+use areka_emo_present::{OffscreenRenderer, ShellTarget};
+use areka_ghost::BasewareRoots;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{BindGroupDefaults, read_ghost_names, resolve_with_shell};
 use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, ScopeStates};
@@ -21,7 +25,8 @@ use dola::cue::ActorKey;
 
 use crate::cli::OfflineDumpRequest;
 use areka_runtime::shell_balloon_resolve::{find_by_name_or_folder, shell_candidates};
-use areka_session::log_history;
+use areka_runtime::shell_locator::RootsShellLocator;
+use areka_session::{boot_config, log_history, readonly, roots};
 
 /// `--dump-bind` の読みと、スコープの着せ替えへの当て方。
 mod bind_spec;
@@ -187,8 +192,16 @@ fn load_shell(root: &Path, want: Option<&str>) -> Option<LoadedShell> {
             );
         })
         .ok()?;
-    // 失敗は load_shell_target 自身が error! を出す。
-    let mut target = load_shell_target(&model.shell.dir, &decoder).ok()?;
+    // 根は、合成シェルの読み込みが相手を探すときにだけ求まる。
+    let ghost_dir = root.to_path_buf();
+    let source = ShellSource {
+        dir: &model.shell.dir,
+        ghost_dir: root,
+        locator: &RootsShellLocator::new(move || lender_roots(&ghost_dir)),
+    };
+    // 失敗は load_shell_target_from 自身が error! を出す。
+    let mode = LoadMode::Display(AnimationLimits::current());
+    let mut target = load_shell_target_from(&source, &decoder, mode).ok()?;
     target.set_compose_mode(areka_runtime::assets::read_ghost_compose_mode(root));
     let world = target.take_world();
     tracing::info!(
@@ -202,6 +215,34 @@ fn load_shell(root: &Path, want: Option<&str>) -> Option<LoadedShell> {
         target,
         world,
     })
+}
+
+/// 合成シェルの相手を探す根の並び。旗を先に立てるので、利用者のフォルダは作らず、記憶も写さない。
+/// 決まらなければ `warn!` を 1 行残し、ゴーストのフォルダの 2 つ上を根にする。
+fn lender_roots(ghost_dir: &Path) -> BasewareRoots {
+    readonly::engage(true);
+    match roots::resolve_roots(&boot_config::default_app_profile_dir()) {
+        Ok(found) => {
+            tracing::info!(
+                event = "offline_dump_roots_resolved",
+                roots = ?found.status,
+                skipped = ?found.skipped,
+                memory_fell_back = found.memory_fell_back,
+                "[offline_dump] 借りる相手を探す根を決めました"
+            );
+            found.roots
+        }
+        Err(error) => {
+            let above = ghost_dir.ancestors().nth(2).unwrap_or(ghost_dir);
+            tracing::warn!(
+                event = "offline_dump_roots_undecided",
+                error = ?error,
+                root = %above.display(),
+                "[offline_dump] 根の並びが決まらないので、ゴーストのフォルダの 2 つ上で借りる相手を探します"
+            );
+            BasewareRoots::single(above.to_path_buf())
+        }
+    }
 }
 
 /// 面の段。シェルを読めた走りで、写しの窓を閉じる前に 1 度だけ呼ぶ。面の指定が無ければ表と下地を
@@ -220,8 +261,10 @@ fn surface_stage(req: &OfflineDumpRequest, scope: u32, shell: LoadedShell) -> Du
         return DumpTally::default();
     };
 
-    let resolver = BindResolver::from_groups(&bindgroups);
-    let mut states = ScopeStates::new(DefaultBinds::from_groups(&bindgroups));
+    // 既定と指定の両方に、借り口の名前と鍵を足す（借り口の無いシェルでは空の表）。
+    let lenders = world.lenders();
+    let resolver = BindResolver::with_lenders(&bindgroups, lenders.clone());
+    let mut states = ScopeStates::new(DefaultBinds::with_lenders(&bindgroups, lenders.clone()));
     if let Some(raw) = req.bind.as_deref() {
         let specs = bind_spec::read_bind_specs(raw);
         bind_spec::apply_bind_specs(&specs, scope, &resolver, &mut states);
@@ -310,3 +353,7 @@ mod offline_dump_tests;
 #[cfg(test)]
 #[path = "offline_dump_compose_tests.rs"]
 mod offline_dump_compose_tests;
+
+#[cfg(test)]
+#[path = "offline_dump_composite_tests.rs"]
+mod offline_dump_composite_tests;

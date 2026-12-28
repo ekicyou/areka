@@ -80,16 +80,17 @@ pub(crate) fn load(
 ) -> Loaded {
     let reading = read(decoder, path, limits, cfg, used, premultiplied);
     for reason in &reading.shrunk {
-        warn_shrunk(key, reading.info, reason);
+        warn_shrunk(key, path, reading.info, reason);
     }
     reading.loaded
 }
 
-fn warn_shrunk(key: &AtlasKey, info: Option<AnimationInfo>, reason: &Shrunk) {
+fn warn_shrunk(key: &AtlasKey, path: &Path, info: Option<AnimationInfo>, reason: &Shrunk) {
     match reason {
         Shrunk::OverLimit(exceeded) => tracing::warn!(
             target: "areka_emo_atlas",
             set = key.set.0,
+            path = (key.set.0 != 0).then(|| tracing::field::display(path.display())),
             rel_path = key.rel_path.as_str(),
             kind = ?key.kind,
             frame_count = info.map(|i| i.frame_count),
@@ -98,17 +99,17 @@ fn warn_shrunk(key: &AtlasKey, info: Option<AnimationInfo>, reason: &Shrunk) {
             exceeded = exceeded_name(*exceeded),
             "bake: 動く絵が上限を超えたので 1 枚だけ読みます"
         ),
-        Shrunk::Unreadable(reason) => tracing::warn!(
-            target: "areka_emo_atlas",
-            set = key.set.0,
+        Shrunk::Unreadable(reason) => log_broken_picture!(
+            key,
+            path,
             rel_path = key.rel_path.as_str(),
             kind = ?key.kind,
             reason = %reason,
             "bake: 動く絵として読めなかったので 1 枚だけ読みます"
         ),
-        Shrunk::FirstFrameUnreadable(reason) => tracing::warn!(
-            target: "areka_emo_atlas",
-            set = key.set.0,
+        Shrunk::FirstFrameUnreadable(reason) => log_broken_picture!(
+            key,
+            path,
             rel_path = key.rel_path.as_str(),
             kind = ?key.kind,
             reason = %reason,

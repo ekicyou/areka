@@ -72,3 +72,11 @@
 - ほかの設計との食い違い: `shell-tooltip` の設計は `Token::Brace` に原文を足し、この設計は `lex_with_lines` が別の並びで返す。先に着地した側に、後の側が合わせる。`shell_target.rs` はどちらも先に分ける。
 - 同じ番号の element は「番号と、同じ番号の行の中の何行目か（描かない行も数える）」で見分ける（`crates/areka-emo-compose/src/origin.rs` の `PathStep::Element`）。
 - 古くなった記述: Current State の「読むのは `--clipping` だけ」「原文は正規化で落ちる」と行の番号、Constraints の「`decode.rs` は 861 行」「17〜21 タスク」。
+
+## 申し送り（`composite-shell` より・2026-12-28）
+
+- `ElementPath` に借り口の欄（`LenderId`）が増えた。画像の道を作るときは `ElementPath::new`（自前）か `lent`（相手）を使う。
+- 借りたサーフェスは、`shell_weave_copy.rs` が相手の行を写して作る。`@keyframes` と `element` の新しいオプションを借りた絵でも効かせるかと、相手の `@keyframes` の名前を自前とどう分けるかを、設計で決める。
+- 記録の関数を移す先に決めていた `shell_target_issue_log.rs` は、もう在る（235 行）。その分のタスクは要らない。
+- 読み込みの入口は `load_shell_target_from(ShellSource, …)` に変わった。今の行数: `shell_target.rs` 957、`shell/decode.rs` 954、`fold.rs` 684、`world.rs` 614。
+- 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。

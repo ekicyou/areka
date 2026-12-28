@@ -156,6 +156,7 @@ pub fn boot_runtime(
         ticker,
         app_profile_dir,
         boot_origin,
+        roots: _,
     } = inputs;
     let (sinks, lines) = runtime_sinks(world, sources);
     let boot_options = runtime_boot_options(

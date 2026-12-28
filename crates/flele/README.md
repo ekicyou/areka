@@ -190,21 +190,32 @@ If an effect cannot be set up, the sound plays without it and a warning is logge
 | Ogg Vorbis | `vorbis` |
 | FLAC | `flac` |
 | MP3 | `mp3` |
+| WMA | `wma` |
 
-All four features are on by default. To pick only some, turn the default features off:
+All five features are on by default. To pick only some, turn the default features off:
 
 ```toml
 flele = { git = "https://github.com/ekicyou/areka", default-features = false, features = ["wav", "vorbis"] }
 ```
 
 - The format is recognized from the start of the file, not from its extension. A file in a format whose feature is off ends with `Failed` (`FailureKind::Unsupported`), and the message names the feature.
-- Not supported: WMA, Opus, AAC, MIDI and other formats, and Ogg files with more than one stream.
+- Not supported: Opus, AAC, MIDI and other formats, and Ogg files with more than one stream.
 - Files may have 1 to 8 channels and a sample rate of 1,000 to 200,000 Hz. More than two channels are mixed down to front left and front right.
 - Files are read while they play.
 
-**Loops.** `Looping::Whole` repeats the whole file. `Looping::Range` plays from the start position to the end of the region, then repeats the region. Its numbers are sample frames at the file's own sample rate (one frame covers all channels), and the end is not included. `Looping::FromTags` takes the region from the `LOOPSTART` and `LOOPLENGTH` (or `LOOPEND`) comments of an Ogg Vorbis or FLAC file, and loops the whole file if they are missing or unusable.
+**Loops.** `Looping::Whole` repeats the whole file. `Looping::Range` plays from the start position to the end of the region, then repeats the region. Its numbers are sample frames at the file's own sample rate (one frame covers all channels), and the end is not included. `Looping::FromTags` takes the region from the `LOOPSTART` and `LOOPLENGTH` (or `LOOPEND`) comments of an Ogg Vorbis or FLAC file, and loops the whole file if they are missing or unusable. WMA tags are not read, so a WMA file loops as a whole.
 
 **MP3 positions.** If the file records how many samples the encoder added (the LAME tag does), positions and the length leave them out. If it does not, position 0 is the first decoded sample and the length is unknown.
+
+### WMA
+
+WMA is decoded by Windows (Media Foundation). On the N editions of Windows, WMA files, and only those, end with `Failed` until the Media Feature Pack is installed.
+
+- Position 0 is the first decoded sample, counted at the file's sample rate. The length is unknown, also in `status`.
+- What the encoder added at the end is not removed, so a loop of the whole file may have a little extra sound at the join.
+- Files with DRM are not read, and neither are files with video or with two or more audio streams.
+- Windows Media Audio Standard, Professional and Voice have been checked to play. Lossless has not been checked. No kind is refused just for being that kind, if Windows can decode it.
+- In a long file, a seek or a loop that goes to a position far from the start may leave a gap if the file is neither Standard nor Professional, if its header records no duration, or if it is a Standard or Professional file whose audio starts late.
 
 ## Time
 
@@ -226,7 +237,7 @@ The audio device is not opened until the first `play` or `prepare_output`. After
 
 ## License
 
-[MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). The file formats are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0.
+[MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). WAV, Ogg Vorbis, FLAC and MP3 are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0. WMA is read with the Media Foundation of Windows.
 
 The reverb presets and their conversion (`src/dsp/reverb_preset.rs`) are rewritten in Rust, with changes, from [FAudio](https://github.com/FNA-XNA/FAudio), Copyright (c) 2011-2024 Ethan Lee, Luigi Auriemma, and the MonoGame Team, under the zlib license. The full notice is at the top of that file. The license of this crate is therefore `MIT AND Zlib`.
 

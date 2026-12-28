@@ -68,6 +68,8 @@ pub mod shell_box_hover;
 pub mod shell_carry;
 pub mod shell_cursor_assets;
 pub mod shell_cursor_table;
+/// 合成シェルが借りる相手を、根の並びで探す口。
+pub mod shell_locator;
 /// 表示の層から今のシェルとバルーンの事実を写す。
 pub mod skin_facts_copy;
 /// シェル・バルーンの切替の型。
@@ -182,6 +184,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use areka_emo_compose::ComposeMode;
+use areka_emo_present::shell_locator::ShellLocator;
 use areka_emo_present::shell_target::ShellLoadError;
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
@@ -192,8 +195,7 @@ use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_parsers::package::MountError;
 use areka_seriko::{
-    AnimationTable, NamingDefaults, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng,
-    spawn_seriko,
+    AnimationTable, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng, spawn_seriko,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -209,6 +211,7 @@ use self::assets::{
 };
 use self::frame::{RuntimeWiring, frame_system};
 use self::move_cue::PositionCue;
+use self::shell_locator::boot_locator;
 use self::talk_clock::TalkClock;
 use self::talk_lifecycle::TalkLifecycleSignal;
 use self::window_state_cue::WindowStateDirective;
@@ -383,18 +386,8 @@ pub struct RuntimeInputs {
     /// 起動の由来（ふつう・切替で来た・前回落ちた）。`areka_ghost::boot_with_origin` へ渡る
     /// （`GhostBootOptions` に欄を足さない）。
     pub boot_origin: BootOrigin,
-}
-
-/// 名指しで出す既定の面の候補（名指しはスコープ 2 以降だけなので、書かれていない側は 2 の候補）。
-fn naming_defaults(default_surfaces: &DefaultSurfaces) -> NamingDefaults {
-    NamingDefaults {
-        written: default_surfaces
-            .written_candidates()
-            .into_iter()
-            .map(|(scope, candidates)| (ActorKey::from(scope.to_string()), candidates))
-            .collect(),
-        others: DefaultSurfaces::unwritten_candidates(2),
-    }
+    /// 合成シェルが借りる相手を探す根の並び（窓の大きさの測りと同じ値・`None` なら相手は見つからない）。
+    pub roots: Option<areka_ghost::BasewareRoots>,
 }
 
 /// [`build_boot_assets_with_shell`] へ作者基準 DPI を供給する**唯一の呼び出し点**。
@@ -405,12 +398,14 @@ fn naming_defaults(default_surfaces: &DefaultSurfaces) -> NamingDefaults {
 /// 構築側にある）。名前付きフィールドを持つ [`AuthorDpi`] から**この 1 箇所だけ**で
 /// 位置引数へ落とし、その 1 箇所を檻に入れる（`wire_runtime` は生の `u16` を触らない）。
 /// `shell` は起動のシェル（`None` は既定のシェル）。
+#[allow(clippy::too_many_arguments)]
 fn build_boot_assets_for(
     ghost_root: &Path,
     balloon_root: &Path,
     scopes: &[u32],
     author_dpi: AuthorDpi,
     shell: Option<&str>,
+    locator: &dyn ShellLocator,
     default_surfaces: &DefaultSurfaces,
     compose_mode: ComposeMode,
 ) -> Result<BootAssets, BootWiringError> {
@@ -421,6 +416,7 @@ fn build_boot_assets_for(
         author_dpi.shell,
         author_dpi.balloon,
         shell,
+        locator,
         default_surfaces,
         compose_mode,
     )
@@ -541,6 +537,7 @@ pub fn wire_runtime(
         scopes,
         author_dpi,
         shell,
+        boot_locator(inputs.roots.clone()).as_ref(),
         default_surfaces,
         compose_mode,
     ) {
@@ -600,6 +597,7 @@ pub fn wire_runtime(
         balloon_author_dpi,
         boxes,
         cursors,
+        naming_defaults,
         shell_source,
     } = assets;
     // SERIKO ループ構成: シェル／バルーンの 2 表は
@@ -630,7 +628,7 @@ pub fn wire_runtime(
         pick_rng: seeded_rng(pick_seed),
         wait_rng: seeded_rng(wait_seed),
         text_routing: boxes.text_routing(),
-        naming_defaults: naming_defaults(default_surfaces),
+        naming_defaults,
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
     // `CueSink` と `Clone` を実装しているので spawn_seriko の戻り値を直接 surface sink として束へ載せる。
@@ -664,6 +662,8 @@ pub fn wire_runtime(
         boxes,
         // シェルのカーソルも装着の相が箱の束の隣で入れる。
         cursors,
+        // 名指しの既定は loop_config へ移送済み（attach は読まない）。
+        naming_defaults: Default::default(),
         shell_source,
     };
 

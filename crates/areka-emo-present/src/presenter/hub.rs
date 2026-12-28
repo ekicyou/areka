@@ -4,6 +4,7 @@
 //! `super::show`、`ReplaceTarget` は `super::replace`、DPI 再スケールは `super::refresh`、照会系は
 //! `super::read`、当たり判定は `super::hit` に分かれる（いずれも同一型の別 `impl` ブロック）。
 
+use crate::gpu_atlas::LeafTones;
 use crate::hit_shapes::HitMasks;
 use crate::scale::DisplayZoom;
 
@@ -71,6 +72,7 @@ impl EmoPresenter {
         self.targets.insert(
             target,
             PresentTarget {
+                tones: LeafTones::of(&emo_world),
                 emo_world,
                 atlas,
                 composer: Composer::new(),

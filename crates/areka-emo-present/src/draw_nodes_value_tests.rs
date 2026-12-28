@@ -183,7 +183,9 @@ fn an_opaque_picture_carries_its_matrix_and_the_leaf_that_fits_it() {
             ..NODE
         };
         assert_eq!(got, [want]);
-        let leaf = bed.gpu.toned_leaf(ElementId(0), draw, LeafTone::AsIs);
+        let leaf = bed
+            .gpu
+            .toned_leaf(ElementId(0), draw, &LeafTone::AsIs.into());
         let leaf = leaf.expect("葉").clone();
         assert_eq!(bed.leaf(bed.order()[0]), leaf, "{draw:?}");
     }
@@ -556,7 +558,7 @@ fn a_group_that_empties_and_refills_leaves_no_trace() {
     wider.extent = Extent { w: 90, h: 70 };
     bed.sync(empty);
     bed.nodes
-        .sync(&mut bed.world, &mut bed.gpu, &wider, LeafTone::AsIs)
+        .sync(&mut bed.world, &mut bed.gpu, &wider, &LeafTone::AsIs.into())
         .expect("写し");
     let content = bed.world.get::<VisualDrawContent>(bed.order()[0]);
     let area = content.expect("範囲だけの中身").local_aabb;
@@ -667,7 +669,9 @@ fn every_leaf_of_a_valued_plan_is_prepared_before_the_nodes() {
     let mut items = valued_items(0);
     items.extend([group(0, 0, REDUCE, None), PlanItem::GroupEnd]);
     let mut bed = Bed::new();
-    let prepared = bed.gpu.prepare(&plan(items.clone()), LeafTone::AsIs, None);
+    let prepared = bed
+        .gpu
+        .prepare(&plan(items.clone()), &LeafTone::AsIs.into(), None);
     prepared.expect("用意");
     let _armed = crate::display::arm_display_fault(crate::display::DisplayFault::EndDraw);
     bed.sync(items);

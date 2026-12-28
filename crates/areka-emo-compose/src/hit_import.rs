@@ -21,6 +21,7 @@ use bevy_ecs::prelude::Component;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
 use crate::fit::Fit;
 use crate::hit_map::{RegionMap, placed};
+use crate::lenders::log_surface;
 use crate::nesting::ElementKind;
 use crate::normalized::SurfaceMaster;
 use crate::world::{EmoWorld, Records, SurfaceIndex};
@@ -74,18 +75,21 @@ pub(crate) fn attach_hit_regions_limited(emo: &mut EmoWorld, records: Records, l
     // 広がりの予算の `error!` は呼び出し 1 回に 1 行（2 根目からは黙らせる・他の読み込みの走査と同じ）。
     let mut reported = !records.emits();
     let mut over_reported = false;
+    let lenders = emo.lenders();
     for id in emo.surface_ids() {
         let Some(master) = emo.surface(id) else {
             continue;
         };
-        let walk_records = if reported {
+        // 借りた面の記録は `debug!` なので、自前の面の「初めの 1 度」に数えない。
+        let origin = lenders.origin(id);
+        let walk_records = if origin.map_or(reported, |_| !records.emits()) {
             Records::Quiet
         } else {
             Records::Emit
         };
-        let mut budget = Budget::with_records(VISIT_BUDGET, walk_records);
+        let mut budget = Budget::with_records(VISIT_BUDGET, walk_records).naming(lenders);
         let regions = regions_of(emo, master, &mut budget, Some(&mut memo));
-        reported |= budget.reported();
+        reported |= origin.is_none() && budget.reported();
         // 列は［持ち込み］→［直接］なので、長さが違えば持ち込みが在る（根は領域を切り詰めない）。
         let imported = regions.list.len() - master.collisions.len();
         if imported > left {
@@ -93,10 +97,11 @@ pub(crate) fn attach_hit_regions_limited(emo: &mut EmoWorld, records: Records, l
             if !records.emits() {
                 continue;
             }
-            if !over_reported {
-                over_reported = true;
-                tracing::error!(
-                    target: "areka_emo_compose",
+            if origin.is_some() || !over_reported {
+                over_reported |= origin.is_none();
+                log_surface!(
+                    origin,
+                    error,
                     surface_id = id,
                     imported,
                     left,

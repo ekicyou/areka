@@ -242,6 +242,7 @@ pub(super) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, Scripted
             ticker: areka_ghost::TickerMode::Disabled,
             app_profile_dir: None,
             boot_origin: BootOrigin::Plain,
+            roots: None,
         },
         helper_dir: PathBuf::from("session_tests/使わない/helper"),
         modules: areka_session::boot_request::ModulePolicy::Load,

@@ -61,11 +61,11 @@ impl AnimationTable {
         }
     }
 
-    /// 組 `group` の `bind` を持つ animation（番号が組の番号と同じ・着せ替えが要る）がどの面にあるか。
+    /// 組 `group` の `bind` を持つ animation（着せ替えの鍵が組の番号と同じ・着せ替えが要る）がどの面にあるか。
     fn has_bind_animation(&self, group: u32) -> bool {
         self.animations.iter().any(|(&surface_id, anims)| {
             anims.iter().any(|a| {
-                a.id == group
+                a.gate == group
                     && (a.needs_bind
                         || matches!(a.trigger, LoopTrigger::BindRandom { .. })
                         || self.is_pure_bind(surface_id, a.id))

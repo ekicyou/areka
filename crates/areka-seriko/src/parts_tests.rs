@@ -739,6 +739,7 @@ fn picture_frame_written_to_a_part_is_kept_when_another_part_is_unwritten() {
     use dola::time::testing::ms;
     let anim = LoopAnimation {
         id: 0,
+        gate: 0,
         trigger: LoopTrigger::Random { k: 1 },
         needs_bind: false,
         once_first: false,

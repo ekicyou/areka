@@ -480,6 +480,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            naming_defaults: _,
             shell_source,
         } = assets;
         let boxes = choices.boxes.unwrap_or(boxes);
@@ -560,6 +561,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            naming_defaults: Default::default(),
             shell_source,
         };
 
