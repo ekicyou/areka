@@ -217,10 +217,6 @@ fn log_issue(issue: &TooltipIssue) {
 }
 
 /// 転記から表を作り、読めない所を警告に残す（失敗しない）。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "シェルの読み込みがまだ呼んでいない")
-)]
 pub(crate) fn build_shell_tooltips(braces: &[TooltipBrace]) -> ShellTooltipTable {
     let (lists, issues) = read_tooltip_braces(braces);
     issues.iter().for_each(log_issue);

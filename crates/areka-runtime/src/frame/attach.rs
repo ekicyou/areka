@@ -253,6 +253,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         balloon_author_dpi,
         boxes,
         cursors,
+        // tooltips の取っ手は結線の組み立て（`RuntimeWiring::new`）が持った。
+        tooltips: _,
         // naming_defaults は attach では未使用（spawn_seriko の actor 構築が手渡す）。
         naming_defaults: _,
         shell_source: _,

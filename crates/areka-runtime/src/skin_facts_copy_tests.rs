@@ -70,6 +70,7 @@ fn shell_built() -> SwapBuilt {
             bake_failures: Vec::new(),
             boxes: crate::shell_box_assets::ShellBoxAssets::default(),
             cursors: crate::shell_cursor_assets::ShellCursorAssets::default(),
+            tooltips: Default::default(),
             naming_defaults: Default::default(),
             shell_source: None,
         },

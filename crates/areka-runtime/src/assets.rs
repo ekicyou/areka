@@ -34,6 +34,7 @@ use super::balloon_background;
 use super::scope_build::ShellWorldSource;
 use super::shell_box_assets::{ShellBoxAssets, box_font_search_dirs, resolve_box_markers};
 use super::shell_cursor_assets::{ShellCursorAssets, build_shell_cursors};
+use super::shell_tooltip_table::{ShellTooltipTable, build_shell_tooltips};
 use crate::balloon_face_facts::{BalloonPropsSource, collect_face_facts};
 use crate::balloon_props::BalloonNames;
 use areka_placement::DefaultSurfaces;
@@ -171,6 +172,8 @@ pub struct BootAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（装着の相が箱の束の隣で NonSend へ入れる）。
     pub cursors: ShellCursorAssets,
+    /// ツールチップの定義リスト（毎フレームの結線が組み立ての時点で持つ）。
+    pub tooltips: ShellTooltipTable,
     /// 名指しで出す既定の面の候補（seriko へ手渡す）。
     pub naming_defaults: NamingDefaults,
     /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
@@ -297,6 +300,7 @@ pub fn build_boot_assets_with_shell(
         balloon_author_dpi: balloon_assets.author_dpi,
         boxes: shell_assets.boxes,
         cursors: shell_assets.cursors,
+        tooltips: shell_assets.tooltips,
         naming_defaults: shell_assets.naming_defaults,
         shell_source: shell_assets.shell_source,
     })
@@ -328,6 +332,8 @@ pub struct ShellAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（cursorブレスとゴーストの descript の差し替え・読んだファイル）。
     pub cursors: ShellCursorAssets,
+    /// ツールチップの定義リスト。
+    pub tooltips: ShellTooltipTable,
     /// 名指しで出す既定の面の候補（起動とシェルの差し替えで同じ決まりから作る）。
     pub naming_defaults: NamingDefaults,
     /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
@@ -503,6 +509,7 @@ pub fn build_shell_assets_with_limits(
         bake_failures,
         boxes,
         cursors,
+        tooltips: build_shell_tooltips(target.tooltip_braces()),
         naming_defaults,
         shell_source: Some(ShellWorldSource::new(target, shell_dir)),
     })

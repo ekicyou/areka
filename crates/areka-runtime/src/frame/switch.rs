@@ -40,6 +40,7 @@ use crate::session_hooks::SessionHooks;
 use crate::shell_balloon_resolve::SkinCandidate;
 use crate::shell_box_assets::ShellBoxAssets;
 use crate::shell_cursor_assets::ShellCursorAssets;
+use crate::shell_tooltip_table::ShellTooltipTable;
 use crate::skin_facts_copy;
 use crate::skin_switch::{
     BalloonSwapScope, SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish, skin_ref_name,
@@ -149,6 +150,7 @@ mod test_open {
                         restored,
                         boxes: assets.boxes,
                         cursors: assets.cursors,
+                        tooltips: assets.tooltips,
                         declared,
                         shell_source: assets.shell_source,
                         natives,
@@ -593,12 +595,14 @@ fn step_committed(
             restored,
             boxes,
             cursors,
+            tooltips,
             declared,
             shell_source,
             natives,
         } => {
             finish_shell(
                 wiring, world, hooks, seat, &target, &source, &balloon, &restored, boxes, cursors,
+                &tooltips,
             );
             write_swapped_standard_sizes(world, seat, SkinKind::Shell, &standard_before, &natives);
             let author_dpi = source.shell_author_dpi();
@@ -684,7 +688,7 @@ pub(super) fn next_default_basis(
 }
 
 /// シェルの後始末。順は本体のとおり。
-#[allow(clippy::too_many_arguments)] // 後始末の残りの欄をそのまま受ける（箱の束とカーソルを足した形）
+#[allow(clippy::too_many_arguments)] // 後始末の残りの欄をそのまま受ける（箱の束・カーソル・ツールチップの定義リストを足した形）
 fn finish_shell(
     wiring: &mut RuntimeWiring,
     world: &mut World,
@@ -696,6 +700,7 @@ fn finish_shell(
     restored: &[(PersistKey, String)],
     boxes: ShellBoxAssets,
     cursors: ShellCursorAssets,
+    tooltips: &ShellTooltipTable,
 ) {
     // 新しいシェルの箱の束を文字の層へ渡す: 前の箱の面と
     // 箱の文字を捨て、今のサーフェス番号を保ったまま行き先を新しい表で引き直す（`\s` を書かない
@@ -725,6 +730,8 @@ fn finish_shell(
     }
     // 新しいシェルのカーソルを入れ、今の状態のまま出し直してから前のを捨てる。
     cursors.hand_to(world, Some(seat));
+    // 登録済みの読み手が同じ表を見続けるよう、取っ手は替えない。
+    wiring.shell_tooltips.replace_from(tooltips);
     // 配置の解決は窓寸を入力に取るので、drain が置き換えで積んだ窓寸の報告をここで先に窓へ
     // 反映し、新しいシェルの寸法で解かせる（同じフレームの後段の照合は取り出し済みで何もしない）。
     reconcile_reported_sizes(&mut wiring.presenter, seat, world);

@@ -1,0 +1,81 @@
+//! 本物の起動（切替の試験台）を通し、tooltipブレスの定義リストが席の配線に届き、読み直しで保たれることを見る。
+
+use std::io::Write as _;
+
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::shell_tooltip_table::ShellTooltipTable;
+use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
+use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig};
+
+use super::ghost_session_switch_tests::{A_TO_B, ghost_a, ghost_b, lap_rig, pump_to_welcomed};
+
+/// A のシェルにだけ tooltipブレスを足して起こす。
+fn booted_rig(a: FakeShiori) -> SwitchRig {
+    let mut rig = lap_rig(a, ghost_b());
+    let surfaces = rig.cfg("A").ghost_root.join("shell/master/surfaces.txt");
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(surfaces)
+        .and_then(|mut f| f.write_all(b"\r\nsakura.tooltips\r\n{\r\nHead,written\r\n}\r\n"))
+        .expect("A のシェルに tooltipブレスを足せる");
+    rig.boot("A");
+    assert!(rig.wait_steady(), "A が定常に着く");
+    rig
+}
+
+fn table(rig: &SwitchRig) -> ShellTooltipTable {
+    rig.world
+        .first_seat_map::<RuntimeWiring>()
+        .expect("毎フレームの配線がある")
+        .property_tables()
+        .shell_tooltips
+}
+
+fn head(table: &ShellTooltipTable) -> Option<String> {
+    table.by_name(0, "Head").map(|e| e.text)
+}
+
+/// SHIORI だけの読み直しの後も、SET した文字が残り、前に受け取った取っ手と同じ表のまま。
+#[test]
+fn shiori_reload_keeps_the_set_tooltips() {
+    let mut rig = booted_rig(ghost_a("\\0A\\e", None));
+    let earlier = table(&rig);
+    let booted = head(&earlier);
+    earlier.set_by_name(0, "Head", "set").unwrap();
+    let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let reloaded = head(&table(&rig));
+    earlier.set_by_name(0, "Head", "set again").unwrap();
+    let same = head(&table(&rig));
+    let down = rig.shutdown();
+
+    assert!(matches!(rebuilt, RuntimeRebuild::Rebuilt), "{rebuilt:?}");
+    assert_eq!(
+        (booted, reloaded, same, down),
+        (
+            Some("written".to_owned()),
+            Some("set".to_owned()),
+            Some("set again".to_owned()),
+            true
+        ),
+        "（起動の後・読み直しの後・前の取っ手で書き換えた後・降ろせた）"
+    );
+}
+
+/// B へ替えた後の席は、A の定義も A への SET も持たない。
+#[test]
+fn switching_to_another_ghost_starts_from_its_own_tooltips() {
+    let mut rig = booted_rig(ghost_a(A_TO_B, None));
+    table(&rig).set_by_name(0, "Added", "set").unwrap();
+    let booted = table(&rig).count(0);
+    let welcomed = pump_to_welcomed(&mut rig, "B", 1);
+    let switched = table(&rig).count(0);
+    let down = rig.shutdown();
+
+    assert_eq!(
+        (booted, welcomed, switched, down),
+        (2, true, 0, true),
+        "（A の件数・B の定常・B の件数・降ろせた）"
+    );
+}

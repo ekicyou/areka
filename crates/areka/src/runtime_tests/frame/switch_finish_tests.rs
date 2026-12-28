@@ -125,6 +125,7 @@ fn shell_finish() -> SwapFinish {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        tooltips: Default::default(),
         declared: [0, 1].into(),
         shell_source: None,
     }
@@ -608,6 +609,7 @@ fn shell_finish_moves_char_windows_to_the_new_alignment() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        tooltips: Default::default(),
         declared: [0, 1].into(),
         shell_source: None,
     };
@@ -721,6 +723,7 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        tooltips: Default::default(),
         declared: [0, 1].into(),
         shell_source: None,
     };
@@ -853,6 +856,7 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        tooltips: Default::default(),
         declared: [0, 1].into(),
         shell_source: None,
     };

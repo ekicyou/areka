@@ -257,6 +257,7 @@ mod ghost_session_reload_tests;
 mod ghost_session_restart_tests;
 mod ghost_session_scope_rect_boot_tests;
 mod ghost_session_scope_scale_boot_tests;
+mod ghost_session_shell_tooltips_boot_tests;
 mod ghost_session_strict_tests;
 mod ghost_session_switch_tests;
 mod log_history_convention_body_tests;

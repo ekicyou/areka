@@ -302,6 +302,35 @@ fn attach_hands_the_boot_shell_cursors_to_the_world() {
     );
 }
 
+/// 起動の資産のツールチップの定義リストは結線を組んだ時点で読め、装着より前の書き換えを装着の相が戻さない。
+#[test]
+fn boot_tooltips_are_held_from_wiring_and_attach_keeps_an_earlier_set() {
+    let (_gpu, mut world, _gw) = gpu_attach_world();
+    let assets = synth_assets(&[(0, 0), (1, 10)]);
+    assets.tooltips.set_by_name(0, "Head", "boot").unwrap();
+    let mut wiring = wiring_with(
+        assets,
+        Rc::new(RefCell::new(TextLayerRuntime::new(
+            TextLayerConfig::default(),
+        ))),
+        EmoPresenter::new(),
+    );
+    let head = |wiring: &RuntimeWiring| wiring.shell_tooltips().by_name(0, "Head").map(|e| e.text);
+    let booted = head(&wiring);
+    wiring
+        .shell_tooltips()
+        .set_by_name(0, "Head", "set")
+        .unwrap();
+
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
+
+    assert_eq!(
+        (booted, wiring.attached, head(&wiring)),
+        (Some("boot".to_owned()), true, Some("set".to_owned())),
+        "(装着の前, 装着した, 装着の後)"
+    );
+}
+
 /// 観測可能な完了条件: **相方側 scope の文字描画領域が相方側
 /// 定義から解決される**。実 emo2 fixture＋実 GPU で本番 attach を駆動し、per-scope の
 /// [`BalloonModel`] が

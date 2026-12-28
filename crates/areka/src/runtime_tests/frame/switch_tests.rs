@@ -146,7 +146,7 @@ fn empty_atlas() -> AtlasTable {
 /// scope 0・1 の新しいシェルの資産（作者の DPI は 120）。
 ///
 /// 本体の切り替えのテスト 4 本も同じ資産を使うので、純関数を確かめるテストの土台でもここに置く。
-fn shell_built() -> SwapBuilt {
+pub(super) fn shell_built() -> SwapBuilt {
     SwapBuilt::Shell {
         natives: Default::default(),
         assets: ShellAssets {
@@ -166,6 +166,7 @@ fn shell_built() -> SwapBuilt {
             bake_failures: Vec::new(),
             boxes: areka_runtime::shell_box_assets::ShellBoxAssets::default(),
             cursors: areka_runtime::shell_cursor_assets::ShellCursorAssets::default(),
+            tooltips: Default::default(),
             naming_defaults: Default::default(),
             shell_source: None,
         },
