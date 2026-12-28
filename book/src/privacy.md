@@ -20,8 +20,8 @@ areka が利用者の情報をどう扱うかを書いたページです。The E
 受け取った内容をゴーストのプログラムがどう扱うかは、ゴーストの作者が決めます。areka は、次のことを防げません。
 
 - ゴーストのプログラムが、内容を自分で保存したり、外へ送ったりすること。
-- 内容が areka の記録のファイルに残ること。ゴーストが通知を受け取ってすぐに返す台詞は、記録では省かれます。ゴーストが内容を、選択肢の文字・別のきっかけで話す台詞・ほかのゴーストへ回す台詞に使うと、記録に残ることがあります。
-- 内容が AI のアプリへ渡ること。利用者が AI のアプリとつないでいると、バルーン（台詞が出る吹き出し）の絵や記録を通じて渡ることがあります。
+- 内容が areka の記録のファイルに残ること。ゴーストが通知を受け取ってすぐに返す台詞は、記録では省かれます。それでも、ゴーストが内容を、選択肢の文字・別のきっかけで話す台詞・開く URL・記録に残すように頼む文などに使ったときと、内容を受け取った別のゴーストが話したときは、記録に残ることがあります。環境変数 `RUST_LOG` で記録を詳しくしていると、残る物が増えます。詳しくは「[人に渡す前に](trouble.md#人に渡す前に)」にあります。
+- 内容が AI のアプリへ渡ること。利用者が AI のアプリとつないでいると、バルーン（台詞が出る吹き出し）の絵・利用者が選んだ選択肢・記録を通じて渡ることがあります。
 
 ## PC に残る情報
 
@@ -112,8 +112,8 @@ This policy applies to areka whether you installed it from the zip file, with wi
 The author of each ghost decides how its program handles the content it receives. areka cannot prevent the following.
 
 - The ghost's program may store the content or send it elsewhere.
-- The content may remain in areka's log files. The line a ghost speaks immediately in response to a notification is left out of the log. If the ghost uses the content in the text of a choice, in a line spoken for another reason, or in a line passed to another ghost, it may remain in the log.
-- The content may reach an AI app. If you have connected an AI app, it may receive the content through pictures of the balloon (the speech bubble that shows a ghost's lines) or through the log.
+- The content may remain in areka's log files. The line a ghost speaks immediately in response to a notification is left out of the log. Even so, the content may remain in the log if the ghost uses it in places such as the text of a choice, a line spoken for another reason, a URL it opens, or text it asks areka to log, or if another ghost that received the content speaks it. If you make the log more detailed with the environment variable `RUST_LOG`, more may remain. More details are on another page, in Japanese: "[人に渡す前に](trouble.md#人に渡す前に)" (before you share log files).
+- The content may reach an AI app. If you have connected an AI app, it may receive the content through pictures of the balloon (the speech bubble that shows a ghost's lines), through the choices you selected, or through the log.
 
 ### Information kept on your PC
 
@@ -154,7 +154,7 @@ areka does not encrypt these files. The following people and programs can read t
 - Files in the folder where you extracted the zip file, and in folders you chose yourself, can be read by anyone who can read that folder. Depending on where it is, other users of the same PC can read them too.
 - Programs running under the same Windows account, including the programs of ghosts, can read these files.
 
-More detailed locations are on these pages in Japanese: "[記憶の場所](usage-folders.md#記憶の場所)" (saved state) and "[記録のファイル](trouble.md#記録のファイル)" (log files).
+More detailed locations are on other pages, in Japanese: "[記憶の場所](usage-folders.md#記憶の場所)" (saved state) and "[記録のファイル](trouble.md#記録のファイル)" (log files).
 
 ### Information that leaves your PC
 
@@ -176,7 +176,7 @@ areka has no function that sends logs or usage statistics to the developer. Thro
 - The programs of ghosts run with the permissions of your Windows account. They receive information from areka such as your clicks, your answers to choices, and the locations of files you drop on a character.
 - Keys you press while a character or balloon window has the keyboard focus are passed to the program of the ghost of that window. It receives the name and code of the key, how many times it repeated while held down, and whether Shift, Ctrl, or Alt was pressed with it. While Japanese input is on, every character key is passed as the same code, 229, and the character you typed is not passed. Keys you press in the windows of other apps are not passed.
 
-Items that begin with `--` are startup options. Add them after `areka.exe` when you start areka, for example `areka.exe --option readonly`. If you installed areka with winget or from the Microsoft Store, type `areka --option readonly`. More details are on this page in Japanese: "[起動オプション](options.md)" (startup options).
+Items that begin with `--` are startup options. Add them after `areka.exe` when you start areka, for example `areka.exe --option readonly`. If you installed areka with winget or from the Microsoft Store, type `areka --option readonly`. More details are on another page, in Japanese: "[起動オプション](options.md)" (startup options).
 
 ### Contact
 

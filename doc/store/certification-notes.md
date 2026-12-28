@@ -5,7 +5,6 @@ Microsoft Store の申請で、認定（提出したアプリを Microsoft が�
 ## 使い方
 
 - 英語の `text` の囲みの中を、そのまま欄に写します。日本語の文は、開発者が中身を確かめるための訳で、申請には入れません。
-- ◆ の付いた見出しは、Windows の通知の働きに触れる下書きです。働きが `main` に入った後に、実際の動きと照らして直します。それまでは申請に使いません。
 - 提出する版ごとに、手順のとおりに動くことと、WACK（ストアの検査の一部を手元で回す道具）の結果を確かめます。
 - パッケージの名前や製品 ID など、ストアが割り当てた値は、この文書に書きません。
 
@@ -14,7 +13,7 @@ Microsoft Store の申請で、認定（提出したアプリを Microsoft が�
 | 欄 | 上限 | 英語の文 |
 |---|---|---|
 | Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,219 字 |
-| Notes for certification | MSIX 用の同じページに上限の記載がない。MSI/EXE 用の同じ名前の欄は 2,000 字なので（[Product declarations for MSI/EXE app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/product-declarations)）、2,000 字に収める | 1,995 字 |
+| Notes for certification | MSIX 用の同じページに上限の記載がない。MSI/EXE 用の同じ名前の欄は 2,000 字なので（[Product declarations for MSI/EXE app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/product-declarations)）、2,000 字に収める | 1,999 字 |
 
 写した後に、画面で文の終わりまで入っていることを確かめます。
 
@@ -48,9 +47,9 @@ areka は、デスクトップにキャラクター（「ゴースト」）を�
 areka は、利用者のふつうの権限で動きます。管理者の権限を求めず、ドライバーも Windows のサービスも入れません。
 ```
 
-## Notes for certification の欄 ◆
+## Notes for certification の欄
 
-通知に触れているのは、手順の 4 と「NOTIFICATIONS」の段落です。同梱のゴーストが通知に反応する台詞を持つかと、画面に何が見えるかは、通知の働きが `main` に入った後に実機で確かめて、手順の 4 に書きます。
+手順の 4 で話すのは、初めての起動で出る同梱のゴースト「えも？？」の 2 人です。通知について話す台詞は、sha256 が `83cb575d…9ead` の `emo2.nar` で確かめました。リポジトリの `vendors/sample_ghost/emo2.nar` はこれより古く、その台詞がありません。`/release` が公開の最新に入れ替えるので、提出する物は、入れ替えた後の版で作ります。
 
 English:
 
@@ -59,13 +58,13 @@ areka is a display engine specialized in running desktop characters ("ghosts"). 
 
 STEPS
 1. Open "areka" from Start. Two characters appear on the desktop and talk in speech bubbles. There is no main window. Wait until they stop talking.
-2. Double-click a character. In the choices it shows, click "閉じる" (Close, the last). The character answers. The choices disappear after about 30 seconds; if so, double-click again.
+2. Double-click a character. In the choices it shows, click "閉じる" (Close, the last). The character answers. If the choices disappear (in about 30 seconds), double-click again.
 3. Right-click a character. In the menu, open "情報" (Information, third from the bottom) and choose "バージョン情報" (Version information). A window shows the version. Close it.
-4. Right-click a character and choose "通知を受け取る" (Receive notifications). If Windows asks permission, allow it. Let another app show a notification. A ghost that supports notifications talks about it.
-5. Right-click a character and choose "すべて終了" (Exit all, the last). The characters say goodbye and areka closes.
+4. Right-click a character and choose "通知を受け取る" (Receive notifications). If Windows asks permission, allow it. Let another app show a new notification. The characters talk about it and may name the app, but never show the title or text.
+5. In the same menu, choose "すべて終了" (Exit all, the last). The characters say goodbye and areka closes.
 
 NOTIFICATIONS
-areka uses userNotificationListener so that ghosts can react to notifications. It reads none until the user chooses the item in step 4. It passes the app name, title, and body to all running ghosts, and does not save or send them itself. A ghost's program could do so, and text a ghost reuses may remain in areka's log or reach an AI app the user connected. Details: https://ekicyou.github.io/areka/privacy.html
+areka uses userNotificationListener to let ghosts react to notifications. It reads none until the user chooses that item. It passes the app name, title, and body to running ghosts, and does not save or send them itself. A ghost's program could do so, and text a ghost reuses may remain in areka's log or reach an AI app the user connected. Details: https://ekicyou.github.io/areka/privacy.html
 
 WACK
 The optional test "Blocked executables" fails. areka.exe starts its helper and opens links, files, and programs. areka.exe and pasta.dll contain process-launch APIs or names such as cmd.exe. "REG" in the ghost scripts is a variable name.
@@ -83,11 +82,11 @@ areka は、デスクトップのキャラクター（「ゴースト」）を�
 1. スタートメニューから「areka」を開きます。デスクトップに 2 人のキャラクターが出て、吹き出しで話します。メインの窓はありません。話し終わるまで待ちます。
 2. キャラクターをダブルクリックします。吹き出しに出た選択肢の「閉じる」（最後の項目）をクリックします。キャラクターが答えます。選択肢は約 30 秒で消えます。消えたら、もう一度ダブルクリックします。
 3. キャラクターを右クリックします。メニューの「情報」（下から 3 つ目）を開き、「バージョン情報」を選びます。版を示す窓が出ます。窓を閉じます。
-4. キャラクターを右クリックし、「通知を受け取る」を選びます。Windows が許可を求めたら、許可します。次に、別のアプリに通知を出させます。通知に対応しているゴーストは、それについて話します。
-5. キャラクターを右クリックし、「すべて終了」（一番下の項目）を選びます。キャラクターが別れの挨拶をして、areka が終わります。
+4. キャラクターを右クリックし、「通知を受け取る」を選びます。Windows が許可を求めたら、許可します。次に、別のアプリに新しい通知を出させます。2 人のキャラクターが、それについて話します。アプリの名前を言うことはありますが、通知の題と本文は表示しません。
+5. 同じメニューで「すべて終了」（一番下の項目）を選びます。キャラクターが別れの挨拶をして、areka が終わります。
 
 通知
-areka は、ゴーストが通知に反応できるように userNotificationListener を使います。利用者が手順 4 の項目を選ぶまで、通知は 1 件も読みません。アプリの名前・題・本文を、動いているすべてのゴーストに渡します。areka 自身は、保存も送信もしません。ゴーストのプログラムは、保存や送信ができます。ゴーストが使い回した文は、areka の記録に残ることや、利用者がつないだ AI のアプリに渡ることがあります。詳しくは https://ekicyou.github.io/areka/privacy.html にあります。
+areka は、ゴーストが通知に反応できるように userNotificationListener を使います。利用者がその項目を選ぶまで、通知は 1 件も読みません。アプリの名前・題・本文を、動いているゴーストに渡します。areka 自身は、保存も送信もしません。ゴーストのプログラムは、保存や送信ができます。ゴーストが使い回した文は、areka の記録に残ることや、利用者がつないだ AI のアプリに渡ることがあります。詳しくは https://ekicyou.github.io/areka/privacy.html にあります。
 
 WACK
 任意の検査「ブロック済みの実行可能ファイル」は不合格になります。areka.exe は、補助プログラムを起動し、リンク・ファイル・プログラムを開きます。areka.exe と pasta.dll には、プロセスを起動する API か、cmd.exe などの名前が入っています。ゴーストの台本にある「REG」は、変数の名前です。

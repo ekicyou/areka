@@ -4,23 +4,23 @@
 
 `book/src/privacy.md` に書いた areka の動きと、根拠のコードか文書を並べる。日本語の節と英語の節は同じ中身なので、行は 1 つにまとめる。`crates/` の後の名前は、ファイルの中の関数か定数である。
 
-### 1.1 Windows の通知（下書き）
+### 1.1 Windows の通知
 
-根拠の `msix-notification-listener` は、まだ `main` に着地していない。次の表の行は全部が下書きで、着地したコードと文書でタスク 8.3 が確かめ直す。「通知の要件」は、枝 `claude/kiro-start-msix-notification-listener-db2cb6`（コミット `a62dee869`）の同 spec の `requirements.md`、「通知の設計」は同じ枝の `design.md` を指す。
+根拠は、着地した `msix-notification-listener`（PR #815・コミット `14db0952b`）のコードと文書である。`crates/areka/src/os_notification/` は「`os_notification/`」と書く。「実機」は 2.9 の走り、「通知の実機」は `.kiro/specs/completed/msix-notification-listener/verification/real-machine-msix.md` を指す。
 
 | 番号 | 書いた動き | 根拠 |
 |---|---|---|
-| N1 | 0.4.2 から、ほかのアプリの通知を読み、動いているゴーストに渡す。目的はゴーストの反応 | 通知の要件の Introduction・5.8。能力の宣言は `dist/msix/AppxManifest.template.xml` の `userNotificationListener` |
-| N2 | 「通知を受け取る」を選ぶまで読まない | 通知の要件 1.1・1.3、通知の設計「メニューの項目」 |
-| N3 | 選んだときに、Windows が許可を求めることがある | 通知の要件 1.6・1.9。求めが出ない PC もある（同「実機の試し」）ので「ことがある」と書く |
-| N4 | 読むのは、送り元のアプリの名前・題・本文。動いている全部のゴーストに渡す | 通知の要件 5.2・5.8 |
-| N5 | ファイルに保存せず、ネットワークへ送らない | 通知の要件 6.1・6.2 |
-| N6 | もう一度選ぶと外れる | 通知の要件 1.2・1.8 |
-| N7 | Windows の設定の「プライバシーとセキュリティ」で許可を取り消せる | 通知の要件 1.7・2.2。取り消せることは Microsoft Learn「Notification listener: Access all notifications」、設定の場所は「Policy CSP - Privacy」の LetAppsAccessNotifications |
-| N8 | ゴーストのプログラムが保存・送信することを防げない | 通知の要件 6.8 の ⑴ |
-| N9 | すぐに返す台詞は記録で省かれる | 通知の要件 6.4・6.5 |
-| N10 | 選択肢の文字・別のきっかけの台詞・ほかのゴーストへ回す台詞に使うと、記録に残ることがある | 通知の要件 6.8 の ⑵ |
-| N11 | AI のアプリに、バルーンの絵や記録を通じて渡ることがある | `crates/areka/src/mcp/dump_balloon.rs` の `answer`（最後に描いたバルーンの背景と文字を絵で返す）、`crates/areka/src/mcp/get_log.rs` の `answer`。通知の要件は、記録に省く台詞もバルーンには出す（6.5） |
+| N1 | 0.4.2 から、ほかのアプリの通知を読み、動いているゴーストに渡す。目的はゴーストの反応 | `os_notification/mod.rs` の `handle_deliveries`、`book/src/usage-menu.md`「通知を受け取る」。能力の宣言は `dist/msix/AppxManifest.template.xml` の `userNotificationListener` |
+| N2 | 「通知を受け取る」を選ぶまで読まない | `os_notification/mod.rs` の `read_choice`（保存した選択が無ければ切れている）・`toggle`、`os_notification/watcher.rs` の `follow`（受け取ると選び、許可が在る間だけ拾う） |
+| N3 | 選んだときに、Windows が許可を求めることがある | `os_notification/watcher.rs` の `turn_on`（まだ決まっていないときだけ尋ねる）、`book/src/usage-menu.md`「Windows の許可」。実機では初めから許可されていて、求めは出なかった |
+| N4 | 読むのは、送り元のアプリの名前・題・本文。動いている全部のゴーストに渡す | `os_notification/event.rs` の `references`、`os_notification/mod.rs` の `handle_deliveries`（`send_get_to_all`）。起動・終了・切り替えの途中のゴーストと、交代モードで隠れて順番を待つゴーストには届かない（`book/src/usage-menu.md`「届かない通知」）。ポリシーは、渡す範囲を広いほうに書いている |
+| N5 | ファイルに保存せず、ネットワークへ送らない | `os_notification/` に、ファイルへ書く所と通信する所は無い。保存するのは選択だけ（`os_notification/mod.rs` の `save_choice`）。`book/src/authors.md`「通知の中身の扱い」 |
+| N6 | もう一度選ぶと外れる | `os_notification/mod.rs` の `toggle`、`os_notification/watcher.rs` の `stop`、通知の実機 |
+| N7 | Windows の設定の「プライバシーとセキュリティ」で許可を取り消せる | `book/src/usage-menu.md`「Windows の許可」（変えると 1 分以内に止まる）、`os_notification/windows_port.rs` の `SETTINGS_URI`、通知の実機 |
+| N8 | ゴーストのプログラムが保存・送信することを防げない | `book/src/authors.md`「通知の中身の扱い」の表、1.3 の E13 |
+| N9 | すぐに返す台詞は記録で省かれる | `crates/areka-kanade/src/schedule/script_log.rs` の `OMITTED_SCRIPT`、`crates/areka-kanade/src/private_event.rs` の `is_private`・`loggable`。実機の記録でも、台詞は決まった文に替わっていた |
+| N10 | 選択肢の文字・別のきっかけの台詞・開く URL・記録に残すよう頼む文などに使ったときと、内容を受け取った別のゴーストが話したときは、記録に残ることがある。`RUST_LOG` で詳しくすると残る物が増える | `book/src/trouble.md`「人に渡す前に」、`book/src/authors.md`「通知の中身の扱い」、通知の spec の `verification/handover.md` の A の 3 の (5) |
+| N11 | AI のアプリに、バルーンの絵・利用者が選んだ選択肢・記録を通じて渡ることがある | `crates/areka/src/mcp/dump_balloon.rs` の `answer`（最後に描いたバルーンの背景と文字を絵で返す）、`crates/areka/src/mcp/wait_user_response.rs` の `handle`、`crates/areka/src/mcp/get_log.rs` の `answer`、`book/src/authors.md`「通知の中身の扱い」。記録で省く台詞も、バルーンには出る（実機の画面の写し） |
 
 ### 1.2 PC に残る情報
 
@@ -81,7 +81,7 @@
 | 道 | 使う所 | ポリシーの場面 |
 |---|---|---|
 | WinHTTP | `crates/areka/src/update/worker.rs` と `crates/areka/src/install/fetch_url.rs` の 2 つだけ | ネットワーク更新・URL からのインストール |
-| `ShellExecuteExW` | `crates/areka-session/src/readme/os_port.rs` だけ。使うのは、`crates/areka-session/src/readme/opener.rs`（リンクと台本）・`crates/areka/src/menu/runtime_guide.rs`（Windows App Runtime の案内）・`crates/areka/src/cli/help.rs`（areka の説明書） | リンクやファイルを開くことと、プログラムの起動 |
+| `ShellExecuteExW` | `crates/areka-session/src/readme/os_port.rs` だけ。使うのは、`crates/areka/src/os_notification/windows_port.rs`（Windows の設定の通知の画面。渡すのは決まった `ms-settings:` の宛先だけ）・`crates/areka-session/src/readme/opener.rs`（リンクと台本）・`crates/areka/src/menu/runtime_guide.rs`（Windows App Runtime の案内）・`crates/areka/src/cli/help.rs`（areka の説明書） | リンクやファイルを開くことと、プログラムの起動 |
 | `127.0.0.1` の待ち受け | `crates/areka-mcp/src/server.rs`。中継（`crates/areka-mcp-bridge/src/http.rs`）は、ここへつなぐだけ | AI のアプリとの接続 |
 | ゴーストのプログラムを動かすプロセス | `crates/areka-shiori-client/src/process_host.rs` | ゴーストのプログラムが行う通信 |
 | クリップボード | `crates/areka-reactor/src/reactor_thread/window/text.rs`。バージョン情報の窓のボタンだけが使う | 載せない。利用者が押したときに、版と CPU の種類だけを写すため（`crates/areka/src/menu/version_info.rs` の `report_line`） |
@@ -93,6 +93,9 @@
 - SSTP: 受ける働きも送る働きも無い（`book/src/trouble.md`「今の areka でできないこと」）。
 - `SendMessage`: ゴーストのプログラムを動かすプロセスとのやり取り（`crates/areka-shiori-host-ipc`）と、areka 自身の窓への指示（`crates/wintf`・`crates/wintf-winmsg-executor`）だけに使う。
 - エラーの知らせ: ファイルに書くだけで送らない（`crates/areka/src/panic_report.rs`）。
+- Windows の通知: 読んだ内容はゴーストに渡すだけで、通信する所は無い（`crates/areka/src/os_notification/`）。
+
+`main` を取り込んだ後（コミット `ecd346580`）に、取り込みで増えた行を同じ種類の名前で検索した。増えた道は、上の表に書いた Windows の設定の画面だけだった。
 
 ## 2. 着地の前に確かめた事
 
@@ -117,7 +120,7 @@ winget-pkgs とフォークへの書き込みと、ストアへの提出は、1 
 
 ### 2.2 自分の検査と試験
 
-2026-12-28 に、コミット `1bacfaafe` の作業木で回した。その後に直したのは、この spec の文書と、`doc/store/checklist.md` に足した 1 行だけである。
+2026-12-28 に、コミット `1bacfaafe` の作業木で回した。その後に直したのは、この spec の文書と、`doc/store/checklist.md` に足した 1 行と、2.9 に書いた通知の見直しだけである。
 
 | 確かめ | コマンド | 結果 |
 |---|---|---|
@@ -192,7 +195,7 @@ winget-pkgs とフォークへの書き込みと、ストアへの提出は、1 
 | 1 起動と会話 | 書いたとおり | 2 回目の画面の写し、1 回目の記録 |
 | 2 ダブルクリックと「閉じる」 | 書いたとおり | 同じ |
 | 3 右クリックメニューと「バージョン情報」 | 書いたとおり | 同じ |
-| 4 通知 | 行っていない | 働きがまだ `main` に無い |
+| 4 通知 | この 2 回では行っていない | 働きが `main` に入った後に、2.9 で行った |
 | 5 「すべて終了」 | areka が終わった。別れの台詞は 1 回目の記録に在るが、写しは撮れなかった（写す前に窓が閉じた） | 1 回目の記録 |
 
 手順 2 の、選択肢が約 30 秒で消えることは、画面では見ていない。期限が 30 秒後に置かれたことは記録に在る。スタートメニューからの起動・MSIX 版・新しい PC では行っていない。
@@ -202,9 +205,9 @@ winget-pkgs とフォークへの書き込みと、ストアへの提出は、1 
 申請の文と画像は、次のことを確かめた。
 
 - `doc/store/images/pasta-desktop.png` は 1600×900 の PNG である。写っているのは「窓際のぱすたさん」とバルーンと無地の背景だけで、「えも？？」のシェル・ほかの窓・利用者の名前は写っていない。PNG の中に、文字の情報（`tEXt`・`iTXt`・`zTXt`・`eXIf`）は無い。
-- `doc/store/listing.md` の欄の字数と個数は、同じ文書の上限の表に全部収まる。`doc/store/certification-notes.md` の英語の 2 つの欄は 1,219 字と 1,995 字で、文書の表と同じである。
+- `doc/store/listing.md` の欄の字数と個数は、同じ文書の上限の表に全部収まる。`doc/store/certification-notes.md` の英語の 2 つの欄は 1,219 字と 1,999 字で、文書の表と同じである。
 - 追加のライセンス条項の MIT の文は、日本語用も英語用も `LICENSE-MIT` と同じである。
-- 掲載情報の機能のうち、通知のほかは、今のマニュアルの `usage-ghosts.md`・`usage-menu.md`・`usage-multiple.md`・`claude-desktop.md` に使い方が在る。
+- 掲載情報の機能は、`main` を取り込んだ後のマニュアルの `usage-ghosts.md`・`usage-menu.md`・`usage-multiple.md`・`claude-desktop.md` に使い方が在る。
 - 注意書きの WACK の段落は、手元用の x64 のパッケージ（版 0.4.1）を 2026-12-27 に掛けた結果を元にしている。根拠は `certification-notes.md` の「WACK について書いたことの根拠」に在る。
 
 ### 2.7 GitHub での試しの走り
@@ -226,14 +229,63 @@ winget-pkgs とフォークへの書き込みと、ストアへの提出は、1 
 |---|---|---|
 | `pr-check.yml` の 3 つの仕事が GitHub で成功すること | 走りがまだ無い | この spec の PR を開いたとき。3 つとも成功するまでマージしない。同じ PR で動く `manual.yml` の `check` も、成功を見る |
 | 全体テスト（新しい 2 段を含む） | 回していない | `/kiro-complete` の 1 回 |
-| 通知の文と、認定の手順の 4 | 下書きのまま | タスク 8.3。`msix-notification-listener` の着地の後に、実機で行う。掲載情報の機能が今の版に在ることも確かめ直す。`book/src/privacy.md` を直したら、日本語と英語の「最後に直した日」も直す |
-| この spec を、`msix-notification-listener` より先に着地させないこと | PR は開いていない。`msix-notification-listener` は着地していない | タスク 8.3 が済むまで、この spec の PR をマージしない |
+| ストアから入れた areka と、`/release` で組む版での認定の手順 | 2.9 は、手元用の Identity の 0.4.1 で行った | 提出する物ができたとき。同梱の `emo2.nar` は `/release` が公開の最新に入れ替える |
+| この spec を、`msix-notification-listener` より先に着地させないこと | 満たした。`msix-notification-listener` は PR #815 で `main` に入り、この枝に取り込んだ | 残っていない |
 
 Identity の値が 1 つも無い試しの走り（要件 1.9）は、GitHub では回さない。値を登録してあるので、試しの走りは「3 つ在る」の道を通るからである。代わりに、次の 3 つで確かめる。
 
 - 値が 1 つも無いとき、`package.ps1` に Identity の引数を渡さずに進むことと、手元用の物だけができたとき、提出用のファイルを作っていないことを走りの結果に書いて成功で終わること: 2.3 の `release.yml` の 2 行。
 - 本物の `package.ps1` が、値を渡さなくても GitHub の上で手元用の物を作れること: この spec の PR を開いたときの `pr-check.yml`（x64 と arm64 を別々に作る）。
 - x64 と arm64 を 1 回で作り、束までできること: 2026-12-25 に手元で通した結果（`.kiro/specs/completed/msix-package-build/research.md` の 11.7）。
+
+### 2.9 通知の文の見直しと、認定の手順の実機
+
+2026-12-28 に `main` を取り込み（コミット `ecd346580`）、設計の「通知の spec に合わせて書く所」を、着地したコードと文書に 1 か所ずつ照らした。
+
+| 所 | 結果 | 根拠 |
+|---|---|---|
+| `book/src/privacy.md` の「Windows の通知」の日英 | 記録に残る道に、開く URL・記録に残すよう頼む文・別のゴーストが話す場合・`RUST_LOG` を足した。AI のアプリに渡る道に、選んだ選択肢を足した。ほかの文は合っている。最後に直した日は、日英とも 2026-12-28 | 1.1 の N1〜N11 |
+| `doc/store/listing.md` の説明と主な機能 | 合っている。文は変えていない | N1・N2・N4。反応が違うことは、返事をするかをゴーストが決めるため（`book/src/usage-menu.md`「届かない通知」） |
+| 同じ文書の年齢の区分の表 | 通知を渡すことの行は合っている。同梱のゴーストの事実を、公開中の 2 つの書庫の台詞に合わせて直し、読んだ書庫の sha256 を書いた | N4・N8・N11、2 つの書庫の辞書 |
+| `doc/store/certification-notes.md` の `userNotificationListener` の理由 | 合っている | N1・N2・N5 |
+| 同じ文書の手順の 4 と「NOTIFICATIONS」 | 2 人が通知について話すことと、題と本文が出ないことを書いた。渡す相手を「動いているゴースト」にした。字数を収めるため、手順の 2 と 5 の言い方も縮めた | 下の実機、N4 |
+| `README.md` の違いの表と、その下の文 | 合っている。変えていない | `os_notification/watcher.rs` の `POLL_INTERVAL`（5 秒）・`Method`、N2 |
+| `book/src/install.md` の違いの表と、その下の文 | 合っている。変えていない | 同じ。間に消えた通知は、`book/src/usage-menu.md`「届かない通知」 |
+| `doc/store/checklist.md` | 下書きの印に頼る行を、機能の説明と年齢の区分の表を提出する版に照らす行に替えた | — |
+| この記録の 1.1・1.4・2.6・2.8 | 着地した物に合わせた | — |
+
+手順の 3 の「情報」がメニューの下から 3 番目、「すべて終了」が一番下であることは、取り込んだ後の `crates/areka/src/menu/layout.rs` と実機で合っている。
+
+**実機の条件**
+
+- PC は 1 台（Windows 11 Pro 10.0.26300・x64）。記憶は空で、記録の細かさは既定。
+- 物は、コミット `ecd346580` から `tools/package.ps1 -Arch x64 -Msix` で作った 0.4.1 の MSIX。手元用の Identity（`areka.LocalDev`）で、署名の前の sha256 は `f0a1b5c81a1c038c0efe1ea25b994121bf48855b5b87ecdb300cea84c4fbd622`。
+- 同梱のゴーストは、どちらも公開中の書庫。`emo2.nar` は `83cb575de16e00cc65740a2109321054cd070168a6e1e170141829c787e79ead`、`pasta-in-windows.nar` は `ccca83c3e1d6ef054bd7e87d575c60554d9c85d41c3f81c8ba13dadddd3cfc67`。`emo2.nar` は、作る間だけ `vendors/sample_ghost/` に置き、元に戻した。
+- `tools/msix-local.ps1` で署名して入れ、終わった後に外した。起動は、スタートメニューの項目と同じ `shell:AppsFolder` の宛先を使った。
+- 通知は、「Windows PowerShell」の名前で本物のトーストを 5 回出した。題と本文は、探しやすい作り物の語にした。
+
+**結果**
+
+| 手順 | 結果 |
+|---|---|
+| 1 起動と会話 | 「えも？？」の 2 人（むらさき・エモ）が出て話した。「窓際のぱすたさん」は、手順のとおりでは出ない |
+| 2 ダブルクリックと「閉じる」 | 選択肢が出て、「閉じる」に返事をした |
+| 3 「バージョン情報」 | 窓が開き、プライバシーポリシーの URL が見えた |
+| 4 通知 | 印が付いた。許可の求めは出なかった（初めから許可されていた）。5 回とも「えも？？」が通知について話し、バルーンの写しで台詞を確かめた。アプリの名前を言う台詞と、言わない台詞が在った。見た写しに、題と本文の語は無い |
+| 5 「すべて終了」 | 別れの台詞が見え、終了コード 0 で終わった。残ったプロセスは無い |
+
+手順には無いが、4 回目の通知の前に「他のゴーストを呼ぶ」で「窓際のぱすたさん」を呼んだ。2 回とも通知について話し、写しで台詞を確かめた。
+
+次のことは確かめていない: 許可の求めの窓、許可を断ったとき、スタートメニューの項目を押すこと、ストアから入れた物、0.4.2 の物、arm64、ほかの PC。
+
+**検査のやり直し**
+
+文を直した後に、2.2 のうち文書に関わる物と、2.4・2.5 の検索を回し直した。
+
+- `node book/tools/build.mjs`・`node --test book/tools/build.test.mjs`・`doc_tree_guard_test`・`tools/encoding-check.ps1`・`git diff --check` は、全部通った。`target/book/privacy.html` に日英の見出しが在り、`trouble.html` の「人に渡す前に」へのリンク先も在る。
+- 名前・段・リンクの照らし合わせに、新しい食い違いは無い。入れ方を 2 通りとして書いた文も 0 件である。`main` から入った「zip と winget」の文は、5 秒ごとに読む入れ方を指している。
+- `main` との差分で足した行に、秘密の値・ストアのパッケージの名前・発行者・製品 ID は 0 件である。
+- `tasks.md` の `/kiro-complete` への申し送りの「3 つの仕事（x64・arm64・winget）」は、`pr-check.yml` の `package`（x64 と arm64 の 2 本）と `winget` に合う。
 
 ## 3. 着地・最初のタグ・初回の提出まで確かめられない事
 
