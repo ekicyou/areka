@@ -95,7 +95,7 @@
   - _Requirements: 1.1, 1.3, 2.3, 2.6, 2.7, 2.8, 5.2_
 
 - [ ] 4. 仕上げ
-- [ ] 4.1 README に WMA の条件を書く
+- [x] 4.1 README に WMA の条件を書く
   - 設計の「README」の節の 7 項目を、今の README と同じ英語の文体で書く。N エディション・位置と長さ・DRM と映像と音声の本数・確かめた種類・音が途切れる場合・License の節の文を含む
   - 形式の表・既定の機能の数・読めない形式の一覧が、実際の機能と合っている。README の例を含む `cargo test -p flele --doc --locked` が通る
   - _Boundary: README_
