@@ -34,6 +34,8 @@ const PADDING: Thickness = Thickness {
 };
 const BORDER: f64 = 1.0;
 const FONT_SIZE: f64 = 12.0;
+/// 影の高さ。標準の `ToolTip` と同じで、`Flyout` の標準の影（32）より小さい。
+const SHADOW: f64 = 16.0;
 
 /// 枠を含む幅の上限。標準の `ToolTip` と同じ。
 const MAX_WIDTH: f64 = 320.0;
@@ -192,12 +194,15 @@ fn show(
     let (work, scale) = screen_at(at)?;
     let text = text_block(&tip.text, text_width_limit(work.right - work.left, scale))
         .map_err(call("TextBlock"))?;
-    let measured = measure(&text).map_err(call("Measure"))?;
+    let mut measured = measure(&text).map_err(call("Measure"))?;
     let placement = place(at, tip.avoid, needed_size(measured, scale), work).ok_or(NO_ROOM)?;
     let height = text_height_limit(placement.max_height, scale).ok_or(NO_ROOM)?;
     text.cast::<IFrameworkElement>()
         .and_then(|text| text.SetMaxHeight(height))
         .map_err(call("SetMaxHeight"))?;
+    if measured.1 > height {
+        measured = keep_whole_lines(&text, height).map_err(call("SetMaxLines"))?;
+    }
 
     let flyout = build(host, ticket, &text, placement)?;
     // Read before TIP is borrowed: thread_popups asks TIP for the tooltip windows.
@@ -260,6 +265,35 @@ fn measure(text: &TextBlock) -> windows_core::Result<(f64, f64)> {
     })?;
     let size = element.DesiredSize()?;
     Ok((f64::from(size.width), f64::from(size.height)))
+}
+
+/// 高さに収まる行だけを残し、その大きさを返す。1 行も収まらなければ、1 行を途中で切る。
+fn keep_whole_lines(text: &TextBlock, height: f64) -> windows_core::Result<(f64, f64)> {
+    let element = text.cast::<ITextBlock>()?;
+    let size_of = |lines| {
+        element.SetMaxLines(lines)?;
+        measure(text)
+    };
+    let lines = lines_within(height, |lines| Ok(size_of(lines)?.1))?;
+    size_of(lines)
+}
+
+/// 高さに収まる行の数。`height_of` は、その行数までの文字の高さ。
+fn lines_within(
+    height: f64,
+    mut height_of: impl FnMut(i32) -> windows_core::Result<f64>,
+) -> windows_core::Result<i32> {
+    // A line is never lower than its letters.
+    let (mut fits, mut over) = (1, (height / FONT_SIZE) as i32 + 1);
+    while over - fits > 1 {
+        let lines = (fits + over) / 2;
+        if height_of(lines)? <= height {
+            fits = lines;
+        } else {
+            over = lines;
+        }
+    }
+    Ok(fits)
 }
 
 /// 文字の幅の上限（DIP）。
@@ -350,7 +384,7 @@ fn build(
     Ok(base)
 }
 
-/// 標準の枠を、標準の `ToolTip` の余白・幅・角に替え、送りと影を止めた様式。
+/// 標準の `ToolTip` と同じ余白・幅・角・影で、文字だけを載せる様式。
 fn frame_style() -> windows_core::Result<Style> {
     let Thickness {
         left,
@@ -369,10 +403,15 @@ fn frame_style() -> windows_core::Result<Style> {
     <Setter Property="MaxWidth" Value="{MAX_WIDTH}"/>
     <Setter Property="MaxHeight" Value="100000"/>
     <Setter Property="IsDefaultShadowEnabled" Value="False"/>
-    <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled"/>
-    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
-    <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled"/>
-    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="FlyoutPresenter">
+                <ContentPresenter Content="{{TemplateBinding Content}}" Background="{{TemplateBinding Background}}" BackgroundSizing="InnerBorderEdge" BorderBrush="{{TemplateBinding BorderBrush}}" BorderThickness="{{TemplateBinding BorderThickness}}" CornerRadius="{{TemplateBinding CornerRadius}}" Padding="{{TemplateBinding Padding}}" Translation="0,0,{SHADOW}">
+                    <ContentPresenter.Shadow><ThemeShadow/></ContentPresenter.Shadow>
+                </ContentPresenter>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
 </Style>"#
     ))?
     .cast()

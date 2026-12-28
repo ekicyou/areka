@@ -242,41 +242,6 @@ impl windows_core::RuntimeName for Clipboard {
     const NAME: &'static str = "Windows.ApplicationModel.DataTransfer.Clipboard";
 }
 #[repr(transparent)]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ContentControl(windows_core::IUnknown);
-windows_core::imp::interface_hierarchy!(
-    ContentControl,
-    windows_core::IUnknown,
-    windows_core::IInspectable
-);
-windows_core::imp::required_hierarchy!(
-    ContentControl,
-    Control,
-    FrameworkElement,
-    UIElement,
-    DependencyObject
-);
-impl windows_core::RuntimeType for ContentControl {
-    const SIGNATURE: windows_core::imp::ConstBuffer =
-        windows_core::imp::ConstBuffer::for_class::<Self, IContentControl>();
-}
-unsafe impl windows_core::Interface for ContentControl {
-    type Vtable = <IContentControl as windows_core::Interface>::Vtable;
-    const IID: windows_core::GUID = <IContentControl as windows_core::Interface>::IID;
-    const INSPECTABLE: bool = true;
-}
-impl core::ops::Deref for ContentControl {
-    type Target = IContentControl;
-    fn deref(&self) -> &Self::Target {
-        unsafe { core::mem::transmute(self) }
-    }
-}
-impl windows_core::RuntimeName for ContentControl {
-    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.ContentControl";
-}
-unsafe impl Send for ContentControl {}
-unsafe impl Sync for ContentControl {}
-#[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ContentSizePolicy(pub i32);
 impl ContentSizePolicy {
@@ -1204,15 +1169,6 @@ pub struct IClipboardStatics_Vtbl {
         *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
     pub Flush: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
-}
-windows_core::imp::define_winrt_interface!(
-    IContentControl,
-    IContentControl_Vtbl,
-    0x07e81761_11b2_52ae_8f8b_4d53d2b5900a
-);
-#[repr(C)]
-pub struct IContentControl_Vtbl {
-    pub base__: windows_core::IInspectable_Vtbl,
 }
 windows_core::imp::define_winrt_interface!(
     IControl,
@@ -2439,15 +2395,6 @@ pub struct IPointerRoutedEventArgs_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
 }
 windows_core::imp::define_winrt_interface!(
-    IPopup,
-    IPopup_Vtbl,
-    0x4e3ab19d_2f95_579c_9535_906c58629437
-);
-#[repr(C)]
-pub struct IPopup_Vtbl {
-    pub base__: windows_core::IInspectable_Vtbl,
-}
-windows_core::imp::define_winrt_interface!(
     IResourceDictionary,
     IResourceDictionary_Vtbl,
     0x1b690975_a710_5783_a6e1_15836f6186c2
@@ -2536,6 +2483,15 @@ impl ITextBlock {
             .ok()
         }
     }
+    pub(crate) fn SetMaxLines(&self, value: i32) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetMaxLines)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
 }
 #[repr(C)]
 pub struct ITextBlock_Vtbl {
@@ -2567,6 +2523,26 @@ pub struct ITextBlock_Vtbl {
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
+    Inlines: usize,
+    Padding: usize,
+    SetPadding: usize,
+    LineHeight: usize,
+    SetLineHeight: usize,
+    LineStackingStrategy: usize,
+    SetLineStackingStrategy: usize,
+    IsTextSelectionEnabled: usize,
+    SetIsTextSelectionEnabled: usize,
+    SelectedText: usize,
+    ContentStart: usize,
+    ContentEnd: usize,
+    SelectionStart: usize,
+    SelectionEnd: usize,
+    BaselineOffset: usize,
+    SelectionHighlightColor: usize,
+    SetSelectionHighlightColor: usize,
+    MaxLines: usize,
+    pub SetMaxLines:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i32) -> windows_core::HRESULT,
 }
 windows_core::imp::define_winrt_interface!(
     IToggleMenuFlyoutItem,
@@ -2598,30 +2574,6 @@ windows_core::imp::define_winrt_interface!(
 );
 #[repr(C)]
 pub struct IToggleMenuFlyoutItemFactory_Vtbl {
-    pub base__: windows_core::IInspectable_Vtbl,
-    pub CreateInstance: unsafe extern "system" fn(
-        *mut core::ffi::c_void,
-        *mut core::ffi::c_void,
-        *mut *mut core::ffi::c_void,
-        *mut *mut core::ffi::c_void,
-    ) -> windows_core::HRESULT,
-}
-windows_core::imp::define_winrt_interface!(
-    IToolTip,
-    IToolTip_Vtbl,
-    0x67e93d74_5e93_59a1_91bf_413efbeb904c
-);
-#[repr(C)]
-pub struct IToolTip_Vtbl {
-    pub base__: windows_core::IInspectable_Vtbl,
-}
-windows_core::imp::define_winrt_interface!(
-    IToolTipFactory,
-    IToolTipFactory_Vtbl,
-    0xbcbb3720_2db8_54e1_8806_fcbed38949a9
-);
-#[repr(C)]
-pub struct IToolTipFactory_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
     pub CreateInstance: unsafe extern "system" fn(
         *mut core::ffi::c_void,
@@ -4070,46 +4022,6 @@ impl windows_core::RuntimeName for PointerRoutedEventArgs {
 }
 unsafe impl Send for PointerRoutedEventArgs {}
 unsafe impl Sync for PointerRoutedEventArgs {}
-#[repr(transparent)]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Popup(windows_core::IUnknown);
-windows_core::imp::interface_hierarchy!(Popup, windows_core::IUnknown, windows_core::IInspectable);
-windows_core::imp::required_hierarchy!(Popup, FrameworkElement, UIElement, DependencyObject);
-impl Popup {
-    pub(crate) fn new() -> windows_core::Result<Self> {
-        Self::IActivationFactory(|f| f.ActivateInstance::<Self>())
-    }
-    fn IActivationFactory<
-        R,
-        F: FnOnce(&windows_core::imp::IGenericFactory) -> windows_core::Result<R>,
-    >(
-        callback: F,
-    ) -> windows_core::Result<R> {
-        static SHARED: windows_core::imp::FactoryCache<Popup, windows_core::imp::IGenericFactory> =
-            windows_core::imp::FactoryCache::new();
-        SHARED.call(callback)
-    }
-}
-impl windows_core::RuntimeType for Popup {
-    const SIGNATURE: windows_core::imp::ConstBuffer =
-        windows_core::imp::ConstBuffer::for_class::<Self, IPopup>();
-}
-unsafe impl windows_core::Interface for Popup {
-    type Vtable = <IPopup as windows_core::Interface>::Vtable;
-    const IID: windows_core::GUID = <IPopup as windows_core::Interface>::IID;
-    const INSPECTABLE: bool = true;
-}
-impl core::ops::Deref for Popup {
-    type Target = IPopup;
-    fn deref(&self) -> &Self::Target {
-        unsafe { core::mem::transmute(self) }
-    }
-}
-impl windows_core::RuntimeName for Popup {
-    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.Primitives.Popup";
-}
-unsafe impl Send for Popup {}
-unsafe impl Sync for Popup {}
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RECT {
@@ -4454,63 +4366,6 @@ impl windows_core::RuntimeName for ToggleMenuFlyoutItem {
 }
 unsafe impl Send for ToggleMenuFlyoutItem {}
 unsafe impl Sync for ToggleMenuFlyoutItem {}
-#[repr(transparent)]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ToolTip(windows_core::IUnknown);
-windows_core::imp::interface_hierarchy!(
-    ToolTip,
-    windows_core::IUnknown,
-    windows_core::IInspectable
-);
-windows_core::imp::required_hierarchy!(
-    ToolTip,
-    ContentControl,
-    Control,
-    FrameworkElement,
-    UIElement,
-    DependencyObject
-);
-impl ToolTip {
-    pub(crate) fn new() -> windows_core::Result<Self> {
-        Self::IToolTipFactory(|this| unsafe {
-            let mut result__ = core::mem::zeroed();
-            (windows_core::Interface::vtable(this).CreateInstance)(
-                windows_core::Interface::as_raw(this),
-                core::ptr::null_mut(),
-                &mut None::<windows_core::IInspectable> as *mut _ as _,
-                &mut result__,
-            )
-            .and_then(|| windows_core::imp::from_abi(result__))
-        })
-    }
-    fn IToolTipFactory<R, F: FnOnce(&IToolTipFactory) -> windows_core::Result<R>>(
-        callback: F,
-    ) -> windows_core::Result<R> {
-        static SHARED: windows_core::imp::FactoryCache<ToolTip, IToolTipFactory> =
-            windows_core::imp::FactoryCache::new();
-        SHARED.call(callback)
-    }
-}
-impl windows_core::RuntimeType for ToolTip {
-    const SIGNATURE: windows_core::imp::ConstBuffer =
-        windows_core::imp::ConstBuffer::for_class::<Self, IToolTip>();
-}
-unsafe impl windows_core::Interface for ToolTip {
-    type Vtable = <IToolTip as windows_core::Interface>::Vtable;
-    const IID: windows_core::GUID = <IToolTip as windows_core::Interface>::IID;
-    const INSPECTABLE: bool = true;
-}
-impl core::ops::Deref for ToolTip {
-    type Target = IToolTip;
-    fn deref(&self) -> &Self::Target {
-        unsafe { core::mem::transmute(self) }
-    }
-}
-impl windows_core::RuntimeName for ToolTip {
-    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.ToolTip";
-}
-unsafe impl Send for ToolTip {}
-unsafe impl Sync for ToolTip {}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TypedEventHandler<TSender, TResult>(

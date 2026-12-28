@@ -286,3 +286,14 @@ fn text_taller_than_the_room_is_cut_to_stay_inside_it() {
 fn a_room_smaller_than_the_frame_holds_no_text() {
     assert_eq!(text_height_limit(10, 1.0), None);
 }
+
+#[test]
+fn only_the_lines_that_fit_whole_are_kept() {
+    let kept = |height: f64, line: fn(i32) -> f64| lines_within(height, |n| Ok(line(n))).unwrap();
+    for height in [48.0, 60.0, 63.9] {
+        assert_eq!(kept(height, |n| f64::from(n) * 16.0), 3, "{height}");
+    }
+    assert_eq!(kept(64.0, |n| f64::from(n) * 16.0), 4);
+    assert_eq!(kept(60.0, |n| f64::from(n) * 16.0 + 10.0), 3);
+    assert_eq!(kept(10.0, |n| f64::from(n) * 16.0), 1);
+}
