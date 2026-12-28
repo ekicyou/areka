@@ -4,7 +4,7 @@
 > コードのコメントとテストの名前に、spec の名前と要件の番号を書かない。`unsafe` には必ず `// SAFETY:` を書く。`Cargo.lock` は変えない。
 > `ffmpeg` 9.1 は PATH に無い。winget のフォルダ（`%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg_*\ffmpeg-9.1-full_build\bin\ffmpeg.exe`）に在る。
 
-- [ ] 1. 土台: 移し替えと束縛
+- [x] 1. 土台: 移し替えと束縛
 - [x] 1.1 WMA の読み手と共用する物を、動きを変えずに移す
   - スレッドの COM の出入りの番人を、XAudio2 の出力から独立したモジュールへ移し、記録の頭を `[com]` に変える。`// SAFETY:` は設計の「ComGuard」の節の文に書き直す
   - チャンネルの数とサンプリング周波数の範囲の検査を、symphonia の読み手から読み手の選択の側へ移す。誤りの文は変えない。この段では、今の 4 つの機能のどれかが入っているときだけ組み込む
@@ -13,7 +13,7 @@
   - _Dispatch: mechanical — 移す物と新しい文を設計が与える_
   - _Requirements: 1.5, 1.6_
 
-- [ ] 1.2 機能 `wma` と、Media Foundation の束縛を足す
+- [x] 1.2 機能 `wma` と、Media Foundation の束縛を足す
   - 機能 `wma` を、ほかのクレートを引かない形で足し、既定に入れる
   - 束縛の指示書に、設計の「束縛」の節のメソッド・型・定数だけを書き、生成の一覧に足して生成物をコミットする。関数は書かない。束縛のモジュールは非公開で、機能 `wma` が入っているときだけ組み込む
   - 指示書の数を固定したテストの数を 1 増やす。始める前に今の数を確かめ、取り込んだ `main` で変わっていれば、その数に 1 を足す
@@ -109,3 +109,9 @@
   - _Boundary: flele の組み立て_
   - _Dispatch: mechanical — 走らせる命令と通る条件が決まっている_
   - _Requirements: 4.1, 4.2, 4.4, 4.5, 4.6, 4.7, 4.8, 5.4, 5.5_
+
+## Implementation Notes
+
+- 1.2: 束縛の `MF_VERSION`・`MFSTARTUP_LITE`・`MF_SOURCE_READER_*`・`MF_SOURCE_READERF_*` は `i32` で出る。`u32` を受ける口へ渡すときは変換が要る。
+- 1.2: `S_FALSE` は束縛に無い。使う所で `HRESULT(1)` を定数にする（`output/xaudio/mod_tests.rs` と同じ形）。
+- 1.2: 使わない束縛の警告が 40 件残る。3.1 で 0 にする（使わない名前は指示書から除いて生成し直す）。

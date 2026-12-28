@@ -11,11 +11,12 @@ license = "MIT AND Zlib"
 repository.workspace = true
 
 [features]
-default = ["wav", "vorbis", "flac", "mp3"]
+default = ["wav", "vorbis", "flac", "mp3", "wma"]
 wav = ["dep:symphonia", "symphonia/wav", "symphonia/pcm", "symphonia/adpcm"]
 vorbis = ["dep:symphonia", "symphonia/ogg", "symphonia/vorbis"]
 flac = ["dep:symphonia", "symphonia/flac"]
 mp3 = ["dep:symphonia", "symphonia/mp3", "symphonia/id3v2"]
+wma = []
 
 [dependencies]
 dola = { workspace = true }

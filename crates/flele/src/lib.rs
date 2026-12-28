@@ -16,6 +16,15 @@ mod bindings;
     reason = "windows-bindgen は、関数の表だけを使うコールバックにも呼ぶ側のメソッドを出す"
 )]
 mod bindings_uncalled;
+#[cfg(feature = "wma")]
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings_wma;
 mod com;
 mod dsp;
 mod dynlib;
