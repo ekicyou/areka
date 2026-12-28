@@ -3,14 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use areka_emo_compose::fold::expand_targets;
+use areka_emo_compose::fold::{MAX_COPIED_LINES, expand_targets};
 use areka_emo_compose::{ElementKind, element_kind};
 use areka_parsers::shell::{
     Animation, AppendTarget, BoxDefinition, BoxSurfaceLines, DefRef, Element, LenderId, LenderName,
     LentTargets, LentText, PatternWord, Shell, pattern_word,
 };
 
-use super::copy::brace_of;
+use super::copy::{LinesLeft, brace_of, lines_of, long_lines, long_text};
 use super::log::{SELF_REFERENCE, written};
 use super::picture::lent_fields;
 use super::{Borrowed, Side, Traced, TracedLender};
@@ -23,25 +23,26 @@ pub(crate) enum OverrideTo {
     /// 見出しを書いたシェル自身。
     Own,
     NotBorrowed,
-    NotFound(LocateMiss),
+    NotFound(Rc<LocateMiss>),
 }
 
 /// 当てられなかった上書き 1 件。
 pub(crate) struct OverrideNote {
     /// 見出しを書いた相手（`Traced.shells` の添字）。合成シェル自身なら `None`。
     pub(super) writer: Option<usize>,
-    pub(super) heading: String,
-    pub(super) name: LenderName,
-    pub(super) kind: NoteKind,
+    pub(super) heading: Rc<str>,
+    /// 見出しに書かれた相手。相手を指さないブレスなら `None`。
+    pub(super) name: Option<LenderName>,
+    pub(super) kind: Rc<NoteKind>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum NoteKind {
     Refused {
         text: String,
         reason: &'static str,
     },
-    NotFound(LocateMiss),
+    NotFound(Rc<LocateMiss>),
     /// 相手に無い番号。
     Missing(BTreeSet<u32>),
     /// 相手には在るが、見出しを書いたシェルが使っていない番号。
@@ -61,16 +62,18 @@ pub(super) struct Overrides {
     /// 相手のブレスと画像を捨てて置き換える番号。
     pub replaced: BTreeSet<u32>,
     pub notes: Vec<OverrideNote>,
+    /// 入りきらないブレスを断って、見出しの番号を空にしたか。
+    pub emptied: bool,
     /// 書き換える前の見出し（鍵は [`brace_key`]）。
-    headings: HashMap<(bool, usize), String>,
+    headings: HashMap<(bool, usize), Rc<str>>,
 }
 
 /// 見出し 1 つと、その指すサーフェス。
 struct Aim {
     brace: (bool, usize),
-    heading: String,
-    /// （借り口, 相手での番号）。使っていない番号も入る。
-    hits: Vec<(LenderId, u32)>,
+    heading: Rc<str>,
+    /// 合成シェル自身の見出しの（指す借り口の全部, 相手での番号）。使っていない番号も入る。
+    hits: Vec<(Rc<[LenderId]>, u32)>,
 }
 
 /// 相手が書いた上書きの行 1 つ（ブレスか、お座り位置）。
@@ -84,11 +87,22 @@ pub(super) struct LentRow {
 }
 
 /// 借りたサーフェス 1 つに、それを借りた相手が書いた上書き。
-#[derive(Default)]
 pub(super) struct LentRows {
-    /// 借りられた側のブレスと画像を捨てて置き換えるか。
-    pub replaces: bool,
-    pub rows: Vec<LentRow>,
+    /// 行の持ち主の借り口。
+    writer: LenderId,
+    /// 書いた相手（`Traced.shells` の添字）。
+    shell: usize,
+    pub written: Rc<Written>,
+}
+
+impl LentRows {
+    pub fn rows(&self) -> impl Iterator<Item = LentRow> + '_ {
+        self.written.defs.iter().map(|&def| LentRow {
+            writer: self.writer,
+            shell: self.shell,
+            def,
+        })
+    }
 }
 
 /// 相手が書いた上書きの全部。
@@ -140,9 +154,9 @@ type Aimed<'a> = BTreeMap<&'a [usize], (&'a LenderName, Vec<AppendTarget>)>;
 /// 見出し `row` の項目を、指す借り口の組ごとに分ける。除外は組の中だけに効く。
 fn aimed<'a>(row: &'a LentTargets, borrower: &Side, traced: &'a Traced) -> Aimed<'a> {
     let mut aimed = Aimed::new();
+    let names = traced.overrides.get(borrower);
     for (name, target) in &row.targets {
-        let to = traced.overrides.get(&(borrower.clone(), name.clone()));
-        if let Some(OverrideTo::Lent(ats)) = to {
+        if let Some(OverrideTo::Lent(ats)) = names.and_then(|names| names.get(name)) {
             let items = &mut aimed.entry(ats).or_insert((name, Vec::new())).1;
             items.push(target.clone());
         }
@@ -160,7 +174,7 @@ pub(super) struct Written {
 }
 
 /// （相手のフォルダの字, 相手での番号）→ 書いた行。相手に無い番号も入る。
-pub(super) type WrittenOn = BTreeMap<(String, u32), Written>;
+pub(super) type WrittenOn = BTreeMap<(String, u32), Rc<Written>>;
 
 /// `shell`・`lent` が書いた上書きの全部。`folder_of` は見出しの名前の指すフォルダの字。
 pub(super) fn written_on(
@@ -185,7 +199,7 @@ pub(super) fn written_on(
             hits.extend(ids.map(|id| (folder.clone(), id)));
         }
     }
-    let mut out = WrittenOn::new();
+    let mut out: BTreeMap<_, Written> = BTreeMap::new();
     for &def in &shell.definitions {
         let hits = brace_key(brace_of(def)).and_then(|brace| hits.get(&brace));
         for hit in hits.into_iter().flatten() {
@@ -198,37 +212,46 @@ pub(super) fn written_on(
             written.defs.push(def);
         }
     }
-    out
+    let out = out.into_iter();
+    out.map(|(hit, written)| (hit, Rc::new(written))).collect()
 }
+
+/// シェル 1 つの記録済みの（見出しの添字, 名前, 理由）。側を変えて借りても、同じ記録は 1 つにする。
+type Seen = BTreeSet<(usize, LenderName, Rc<NoteKind>)>;
 
 /// `borrower` の側で読む `shell`・`lent` の、相手を指す見出しの指すサーフェスを、書いた順に並べる。
 ///
-/// 除外は相手ごとに分けて引く。当てられない分は `notes` へ足す（`writer` は [`OverrideNote`] の欄）。
+/// 除外は相手ごとに分けて引く。当てられない分は、`seen` に無いものだけを `notes` へ足す（`writer` は [`OverrideNote`] の欄）。
 fn aims(
     (writer, borrower): (Option<usize>, &Side),
     shell: &Shell,
     lent: &LentText,
     traced: &Traced,
+    seen: &mut Seen,
     notes: &mut Vec<OverrideNote>,
 ) -> Vec<Aim> {
     let mut out = Vec::new();
     let mut unfound: BTreeSet<String> = BTreeSet::new();
-    for row in &lent.overrides {
+    let names = traced.overrides.get(borrower);
+    for (at, row) in lent.overrides.iter().enumerate() {
         let Some((brace, targets)) = brace_key(row.brace).zip(targets_of(shell, row.brace)) else {
             continue;
         };
         let heading = heading(brace.0, targets, &row.targets);
-        let mut note = |name: &LenderName, kind| {
-            notes.push(OverrideNote {
-                writer,
-                heading: heading.clone(),
-                name: name.clone(),
-                kind,
-            });
+        let mut note = |name: &LenderName, kind: NoteKind| {
+            let kind = Rc::new(kind);
+            if seen.insert((at, name.clone(), kind.clone())) {
+                notes.push(OverrideNote {
+                    writer,
+                    heading: heading.clone(),
+                    name: Some(name.clone()),
+                    kind,
+                });
+            }
         };
         let mut unaimed: BTreeMap<&LenderName, (&OverrideTo, Vec<String>)> = BTreeMap::new();
         for (name, target) in &row.targets {
-            match traced.overrides.get(&(borrower.clone(), name.clone())) {
+            match names.and_then(|names| names.get(name)) {
                 Some(OverrideTo::Lent(_)) | None => {}
                 Some(to) => {
                     let items = &mut unaimed.entry(name).or_insert((to, Vec::new())).1;
@@ -248,16 +271,20 @@ fn aims(
                 continue;
             };
             let uses = &traced.shells[first.shell].uses;
+            let lenders: Rc<[LenderId]> = found.iter().map(|&(lender, _)| lender).collect();
             let (mut missing, mut unused) = (BTreeSet::new(), BTreeSet::new());
             for id in expand_targets(&items) {
                 if !uses.contains_key(&id) {
                     missing.insert(id);
                     continue;
                 }
-                if found.iter().all(|(_, b)| !b.used.contains(&id)) {
+                if !unused.contains(&id) && found.iter().all(|(_, b)| !b.used.contains(&id)) {
                     unused.insert(id);
                 }
-                hits.extend(found.iter().map(|&(lender, _)| (lender, id)));
+                // 番号へ書き換えるのは、合成シェル自身の見出しだけ。
+                if writer.is_none() {
+                    hits.push((lenders.clone(), id));
+                }
             }
             for (ids, kind) in [
                 (missing, NoteKind::Missing as fn(_) -> _),
@@ -329,6 +356,7 @@ pub(super) fn lent_rows(
     mut owned: BTreeMap<Side, BTreeSet<u32>>,
 ) -> LentWritten {
     let mut out = LentWritten::default();
+    let (mut seen, mut seen_of) = (Seen::new(), None);
     for (side, &at) in &traced.borrowing {
         // 合成シェルを相手が借り返すと、直に借りた写しを共有する。その上書きは自前の行として当てる。
         if *side == (traced.own.clone(), 0) {
@@ -340,7 +368,11 @@ pub(super) fn lent_rows(
         let read = &traced.shells[borrowed.shell];
         let owner = LenderId((traced.lenders.len() + out.owners.len()) as u32 + 1);
         let writer = (Some(borrowed.shell), side);
-        aims(writer, &read.shell, &read.lent, traced, &mut out.notes);
+        if seen_of.replace(borrowed.shell) != Some(borrowed.shell) {
+            seen.clear();
+        }
+        let (shell, lent) = (&read.shell, &read.lent);
+        aims(writer, shell, lent, traced, &mut seen, &mut out.notes);
         let Some(written) = written.get(&side.0) else {
             continue;
         };
@@ -357,14 +389,10 @@ pub(super) fn lent_rows(
                     continue;
                 };
                 hit = true;
-                let rows = written.defs.iter().map(|&def| LentRow {
+                let rows = LentRows {
                     writer: owner,
                     shell: borrowed.shell,
-                    def,
-                });
-                let rows = LentRows {
-                    replaces: written.replaces,
-                    rows: rows.collect(),
+                    written: written.clone(),
                 };
                 out.rows.insert((LenderId(k as u32 + 1), id), rows);
             }
@@ -391,37 +419,100 @@ impl Overrides {
     /// 合成シェルの相手を指す見出しを、`numbers` の番号だけの見出しへ書き換える。
     ///
     /// 自前の番号も広げるのは、自前の除外が割り当てた番号に届かないようにするため。
+    /// 行の数は畳み込みと同じく、定義の順に `limit` まで数える。入りきらない見出しと、長い行の写しが
+    /// `limit` に収まらない見出しは、番号を並べきる前に丸ごと断り、相手のサーフェスを置き換えない。
+    /// 相手を指さないブレスも、入りきらなければ番号を空にして断る。残すと、後で見出しから番号が減った空きに
+    /// 畳み込みが入れ、ここで数えた後ろの見出しを捨てる。
     pub fn write(
         shell: &mut Shell,
         lent: &LentText,
         traced: &Traced,
         numbers: &BTreeMap<(LenderId, u32), u32>,
+        limit: usize,
     ) -> Self {
         let mut out = Self::default();
+        // 行の数、長い行、写した番号の数（空のブレスは行の数に入らない）。
+        let mut left = [limit; 3].map(LinesLeft);
         let borrower = (traced.own.clone(), 0);
-        let aims = aims((None, &borrower), shell, lent, traced, &mut out.notes);
-        for aim in aims {
-            let (replaces, at) = aim.brace;
-            let targets = match replaces {
-                true => &mut shell.surfaces[at].targets,
-                false => &mut shell.appends[at].targets,
+        let mut seen = Seen::new();
+        let writer = (None, &borrower);
+        let aims = aims(writer, shell, lent, traced, &mut seen, &mut out.notes);
+        let mut aims: HashMap<_, _> = aims.into_iter().map(|aim| (aim.brace, aim)).collect();
+        for def in shell.definitions.clone() {
+            let Some(mut ids) = targets_of(shell, def).map(expand_targets) else {
+                continue;
             };
-            let own = expand_targets(targets);
-            let copies: Vec<u32> = (aim.hits.iter())
-                .filter_map(|hit| numbers.get(hit).copied())
-                .collect();
-            if replaces {
-                out.replaced.extend(&copies);
+            let lines = lines_of(shell, def);
+            let Some(aim) = brace_key(def).and_then(|brace| aims.remove(&brace)) else {
+                if !left[0].takes(ids.len(), lines)
+                    && let Some((brace, targets)) = brace_key(def).zip(targets_mut(shell, def))
+                {
+                    let heading = heading(brace.0, targets, &[]);
+                    targets.clear();
+                    out.refuse(None, &heading, TOO_MANY);
+                    out.headings.insert(brace, heading);
+                    out.emptied = true;
+                }
+                continue;
+            };
+            let long = long_lines(shell, def);
+            let before = [left[0].0, left[1].0, left[2].0];
+            let own = ids.len();
+            let mut takes = |n: usize, copies: usize| {
+                if !left[0].takes(n, lines) || !left[2].takes(copies, 1) {
+                    Some(TOO_MANY)
+                } else if !left[1].takes(n, long) {
+                    Some(TOO_LONG)
+                } else {
+                    None
+                }
+            };
+            let mut refused = takes(own, 0);
+            let hits = aim.hits.iter();
+            let mut hits = hits.flat_map(|(lenders, id)| lenders.iter().map(move |&l| (l, *id)));
+            while refused.is_none()
+                && let Some(number) = hits.find_map(|hit| numbers.get(&hit))
+            {
+                refused = takes(1, 1);
+                ids.push(*number);
             }
-            let ids = own.into_iter().chain(copies);
-            *targets = ids.map(AppendTarget::Single).collect();
+            let Some(targets) = targets_mut(shell, def) else {
+                continue;
+            };
+            targets.clear();
+            if let Some(reason) = refused {
+                left = before.map(LinesLeft);
+                let row = lent.overrides.iter().find(|row| row.brace == def);
+                if let Some((name, _)) = row.and_then(|row| row.targets.first()) {
+                    out.refuse(Some(name.clone()), &aim.heading, reason);
+                }
+                out.emptied = true;
+            } else {
+                if matches!(def, DefRef::Surface(_)) {
+                    out.replaced.extend(&ids[own..]);
+                }
+                targets.extend(ids.into_iter().map(AppendTarget::Single));
+            }
             out.headings.insert(aim.brace, aim.heading);
         }
         out
     }
 
+    /// 見出し `heading` のブレスを丸ごと断った記録を足す。
+    fn refuse(&mut self, name: Option<LenderName>, heading: &Rc<str>, reason: &'static str) {
+        self.notes.push(OverrideNote {
+            writer: None,
+            heading: heading.clone(),
+            name,
+            kind: Rc::new(NoteKind::Refused {
+                text: heading.to_string(),
+                reason,
+            }),
+        });
+    }
+
     /// 書かれたままの見出し。`targets` は書き換えた後の番号。
-    pub fn heading_of(&self, brace: (bool, usize), targets: &[AppendTarget]) -> String {
+    pub fn heading_of(&self, brace: (bool, usize), targets: &[AppendTarget]) -> Rc<str> {
         let written = self.headings.get(&brace).cloned();
         written.unwrap_or_else(|| heading(brace.0, targets, &[]))
     }
@@ -440,11 +531,13 @@ impl Overrides {
 
     /// 自前の定義だけの `shell` を書いた順に見て、借りたサーフェスに書いた行を集める。
     /// 割り当てた番号を直に書いた見出しの行も入る。`animations_of` は、相手がその番号に書いたアニメーション。
+    /// `left` は自前のブレスが写せる行の残り。
     pub fn own_rows(
         &mut self,
         shell: &Shell,
         traced: &Traced,
         numbers: &BTreeMap<(LenderId, u32), u32>,
+        mut left: LinesLeft,
         animations_of: impl Fn(LenderId, u32) -> BTreeSet<u32>,
     ) -> OwnRows {
         let origins: BTreeMap<u32, (LenderId, u32)> = numbers
@@ -465,10 +558,14 @@ impl Overrides {
                 }
                 _ => continue,
             };
+            let ids = expand_targets(targets);
+            if !left.takes(ids.len(), lines_of(shell, def)) {
+                continue;
+            }
             let drawn = elements.iter().any(|e| e.layer == 0);
             let mut early: BTreeMap<usize, BTreeSet<u32>> = BTreeMap::new();
             let mut twice: BTreeMap<usize, (BTreeSet<u32>, BTreeSet<u32>)> = BTreeMap::new();
-            for number in expand_targets(targets) {
+            for number in ids {
                 let Some(&(lender, id)) = origins.get(&number) else {
                     continue;
                 };
@@ -523,8 +620,8 @@ impl Overrides {
                 self.notes.push(OverrideNote {
                     writer: None,
                     heading,
-                    name: lender.name.clone(),
-                    kind,
+                    name: Some(lender.name.clone()),
+                    kind: Rc::new(kind),
                 });
             }
         }
@@ -546,25 +643,54 @@ fn lent_item(name: &LenderName, target: &AppendTarget) -> String {
     format!("{}:{}", written(name), number_item(target))
 }
 
-/// 見出しの字。自前の番号を先に並べる。
-fn heading(replaces: bool, own: &[AppendTarget], lent: &[(LenderName, AppendTarget)]) -> String {
-    let word = if replaces {
-        "surface"
-    } else {
-        "surface.append"
-    };
-    let mut items: Vec<String> = own.iter().map(number_item).collect();
-    if items.is_empty() {
-        items.push(String::new());
+/// 見出し 1 つにつき名前の数だけ記録が出るので、長い見出しは途中で切る。
+const MAX_HEADING: usize = 1_000;
+
+/// 記録に書く見出しの字。自前の番号を先に並べ、[`MAX_HEADING`] 字を超えたら `…` で切る。
+fn heading(replaces: bool, own: &[AppendTarget], lent: &[(LenderName, AppendTarget)]) -> Rc<str> {
+    let mut text = match replaces {
+        true => "surface",
+        false => "surface.append",
     }
-    items.extend(lent.iter().map(|(name, target)| lent_item(name, target)));
-    format!("{word}{}", items.join(","))
+    .to_string();
+    let lent = lent.iter().map(|(name, target)| lent_item(name, target));
+    let blank = own.is_empty().then(String::new);
+    let items = blank.into_iter().chain(own.iter().map(number_item));
+    for (at, item) in items.chain(lent).enumerate() {
+        if at > 0 {
+            text.push(',');
+        }
+        text.push_str(&item);
+        if text.len() > MAX_HEADING && cut(&mut text) {
+            break;
+        }
+    }
+    text.into()
 }
+
+/// [`MAX_HEADING`] 字を超えた分を `…` に替える。替えたら `true`。
+pub(super) fn cut(text: &mut String) -> bool {
+    let end = text.char_indices().nth(MAX_HEADING).map(|(end, _)| end);
+    if let Some(end) = end {
+        text.replace_range(end.., "…");
+    }
+    end.is_some()
+}
+
+pub(super) const TOO_LONG: &str = "長い行を写す量が上限を超える";
+pub(super) const TOO_MANY: &str = "写す行の数が上限を超える";
 
 /// 箱の並びの見出しを、取り込んだ `shell` の番号へ合わせる。`own` は自前の `surfaces`・`appends` の数。
 ///
+/// 長い名前の箱を写す量が上限を超えるブレスは、箱を捨てて返り値の数に入れる。
 /// 先頭に、写したサーフェスを箱の無いブレスとして置く。無いと、そこへの `surface.append` の箱が捨てられる。
-pub(crate) fn aim_boxes(boxes: &mut Vec<BoxDefinition>, shell: &Shell, own: (usize, usize)) {
+pub(crate) fn aim_boxes(
+    boxes: &mut Vec<BoxDefinition>,
+    shell: &Shell,
+    own: (usize, usize),
+) -> usize {
+    let mut left = LinesLeft(MAX_COPIED_LINES);
+    let mut dropped = 0;
     let mut surfaces = shell.surfaces[..own.0].iter().map(|s| &s.targets);
     let mut appends = shell.appends[..own.1].iter().map(|a| &a.targets);
     for definition in boxes.iter_mut() {
@@ -575,6 +701,11 @@ pub(crate) fn aim_boxes(boxes: &mut Vec<BoxDefinition>, shell: &Shell, own: (usi
         };
         if let Some(targets) = targets {
             lines.targets.clone_from(targets);
+            let long = long_text(format!("{:?}", lines.elements).len(), lines.elements.len());
+            if !left.takes(targets.len(), long) {
+                lines.elements.clear();
+                dropped += 1;
+            }
         }
     }
     let copied = shell.surfaces[own.0..].iter().flat_map(|s| &s.targets);
@@ -583,6 +714,7 @@ pub(crate) fn aim_boxes(boxes: &mut Vec<BoxDefinition>, shell: &Shell, own: (usi
         elements: Vec::new(),
     };
     boxes.insert(0, BoxDefinition::Surface(copied));
+    dropped
 }
 
 #[cfg(test)]

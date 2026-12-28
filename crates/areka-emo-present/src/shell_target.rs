@@ -46,8 +46,9 @@ use crate::shell_weave::copy::OwnShell;
 use crate::shell_weave::log::{LenderLoad, log_lenders, nest_surface, shape_surface};
 use crate::shell_weave::override_log::{log_box_issues, log_overrides};
 use crate::shell_weave::overrides::aim_boxes;
+use crate::shell_weave::picture::image_fields;
 use crate::shell_weave::read::author_dpi;
-use crate::shell_weave::sets::split_by_set;
+use crate::shell_weave::sets::{BakeList, split_by_set};
 use crate::shell_weave::{SetDir, Woven, weave};
 use issue_log::{log_nest_issue, log_shape_issues, undrawn_elements};
 
@@ -514,9 +515,16 @@ fn load_shell_target_with(
             override_notes,
             own_clips,
         } = weave(source, own, use_self_alpha, records);
-        aim_boxes(&mut boxes, &shell, own_braces);
+        let dropped = aim_boxes(&mut boxes, &shell, own_braces);
+        if dropped > 0 && records.emits() {
+            tracing::warn!(
+                braces = dropped,
+                "shell: 長い名前の箱を写す量が上限を超えるので、箱を置かない"
+            );
+        }
+        let is_image = image_fields(&borrowed.pictures);
         digit_image::settle_clips(&mut issues, clips, |field| {
-            borrowed.reads_as_image(&borrowed.own, field)
+            is_image.contains(&(borrowed.own.as_str(), field))
         });
         writers = by_brace;
         traced = Some((borrowed, unfit, over_lines, override_notes, own_clips));
@@ -761,14 +769,14 @@ fn build_core(
     );
 
     let lists = if lent.0.is_composite() {
-        split_by_set(&surfaces, writers, &lent.0, dirs.len())
+        split_by_set(surfaces, &appends, writers, &lent.0, dirs.len())
     } else {
-        vec![surfaces]
+        vec![BakeList { surfaces, appends }]
     };
     let sets: Vec<SurfaceSet> = (lists.iter().zip(dirs))
-        .map(|(surfaces, set)| SurfaceSet {
-            appends: appends.clone(),
-            surfaces,
+        .map(|(list, set)| SurfaceSet {
+            appends: list.appends.clone(),
+            surfaces: &list.surfaces,
             base_dir: &set.dir,
             alpha_params: AlphaParams {
                 use_self_alpha: set.use_self_alpha,

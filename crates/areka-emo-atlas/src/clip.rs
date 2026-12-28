@@ -1,6 +1,6 @@
 //! element定義の `--clipping` で切り抜いた絵のエントリを作る。
 
-use areka_parsers::shell::{AppendTarget, ElementClip};
+use areka_parsers::shell::{AppendTarget, ElementClip, Surface};
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -13,8 +13,18 @@ pub(crate) struct ClipUse<'a> {
     pub(crate) set: u32,
     pub(crate) rel_path: &'a str,
     pub(crate) clip: ElementClip,
-    pub(crate) heading: String,
+    /// 書いた面と、それが `surface.append` のブレスか。見出しの字は [`Self::heading`] が作る。
+    pub(crate) brace: (&'a Surface, bool),
     pub(crate) element: u32,
+}
+
+impl ClipUse<'_> {
+    /// 番号の多い見出しの字を element の数だけ持たないよう、記録するときに作る。
+    pub(crate) fn heading(&self) -> String {
+        let (surface, append) = self.brace;
+        let word = if append { "surface.append" } else { "surface" };
+        heading(word, &surface.targets)
+    }
 }
 
 /// 全部の組の面の element定義のうち、空でない切り抜きの矩形を持つ行（組・面・element の順）。
@@ -22,11 +32,7 @@ pub(crate) fn clip_uses<'a>(sets: &'a [SurfaceSet<'a>]) -> Vec<ClipUse<'a>> {
     let mut uses = Vec::new();
     for (set, surfaces) in sets.iter().enumerate() {
         for (face, surface) in surfaces.surfaces.iter().enumerate() {
-            let brace = if surfaces.appends.contains(&face) {
-                "surface.append"
-            } else {
-                "surface"
-            };
+            let brace = (surface, surfaces.appends.contains(&face));
             for element in &surface.elements {
                 let Some(clip) = element.options.clipping().filter(|c| !c.is_empty()) else {
                     continue;
@@ -35,7 +41,7 @@ pub(crate) fn clip_uses<'a>(sets: &'a [SurfaceSet<'a>]) -> Vec<ClipUse<'a>> {
                     set: set as u32,
                     rel_path: element.path.as_str(),
                     clip,
-                    heading: heading(brace, &surface.targets),
+                    brace,
                     element: element.layer,
                 });
             }
@@ -106,7 +112,7 @@ pub(crate) fn append_views(
                 tracing::warn!(
                     target: "areka_emo_atlas",
                     dir = %sets[u.set as usize].base_dir.display(),
-                    heading = u.heading.as_str(),
+                    heading = u.heading(),
                     element = u.element,
                     clip = ?u.clip,
                     image_w = image.w,

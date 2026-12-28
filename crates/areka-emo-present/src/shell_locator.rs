@@ -45,7 +45,7 @@ pub enum LentTier {
 }
 
 /// 見つからなかった相手。`searched` は探したフォルダ（探した順）、`reason` は記録に載せる理由の語。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LocateMiss {
     pub searched: Vec<PathBuf>,
     pub reason: &'static str,

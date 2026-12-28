@@ -3,6 +3,7 @@
 use areka_emo_compose::SurfaceMaster;
 use areka_parsers::shell::{Interval, parse_all};
 
+use super::super::overrides::{NoteKind, TOO_MANY};
 use super::super::read::read_shell;
 use super::super::tests::{Roots, faces, sakura};
 use super::*;
@@ -480,6 +481,16 @@ fn overrides_are_counted_with_the_own_lines_and_do_not_name_a_refused_surface() 
     assert!(copied.over_lines.is_empty());
 }
 
+/// 中身の無いブレスも、番号ごとに 1 つ写るので 1 行に数える。
+#[test]
+fn an_empty_brace_counts_as_one_line() {
+    let a = lines(1, 1) + &"surface.append1-3\n{\n}\n".repeat(4);
+    let roots = Roots::new(&[("g/shell/a", &a)]);
+    let over = |limit| copy_up_to(&roots, mine(&sakura("x,[a:1]")), limit).over_lines;
+    assert_eq!(over(5), []);
+    assert_eq!(over(4), [(LenderId(1), 1)]);
+}
+
 #[test]
 fn another_lender_does_not_change_the_copies_of_the_first() {
     let roots = Roots::new(&[("g/shell/a", LENDER), ("g/shell/b", LENDER)]);
@@ -536,4 +547,103 @@ fn rows_a_lender_wrote_on_its_lender_are_counted_too() {
     assert_eq!(over(4), Vec::<u32>::new());
     assert_eq!(over(3), [2]);
     assert_eq!(over(2), [1]);
+}
+
+/// 前の自前のブレスで行の上限が埋まり、畳み込みが捨てる `surface` の見出しは、相手のサーフェスを置き換えない。
+#[test]
+fn a_replacing_heading_the_fold_drops_leaves_the_surfaces_of_the_lender() {
+    let roots = Roots::new(&[("g/shell/c", &faces(&[1, 2, 3]))]);
+    let body = "{\nelement1,overlay,a.png,0,0\nelement2,overlay,b.png,0,0\n}\n";
+    let left = |limit: usize| {
+        let own = sakura("c/*,[c:*]") + &format!("surface90-92\n{body}surface,c:1-3\n{body}");
+        let copied = copy_up_to(&roots, mine(&own), limit);
+        let theirs = |number: &&u32| !braces(&copied, **number).is_empty();
+        let kept = copied.numbered.numbers.values().filter(theirs).count();
+        let notes = copied.override_notes.iter().map(|note| match &*note.kind {
+            NoteKind::Refused { reason, .. } => *reason,
+            _ => "ほかの理由",
+        });
+        (kept, notes.collect::<Vec<_>>())
+    };
+    // 自前の 6 行と見出しの 6 行が入れば置き換え、相手のブレスは写さない。
+    assert_eq!(left(12), (0, vec![]));
+    assert_eq!(left(11), (3, vec![TOO_MANY]));
+}
+
+/// 畳み込みと同じ数え方で、`limit` に入りきらず捨てられるブレスの数。
+fn dropped_by_the_fold(shell: &Shell, limit: usize) -> usize {
+    let mut left = LinesLeft(limit);
+    let mut dropped = 0;
+    for &def in &shell.definitions {
+        let ids = expand_targets(targets_of(shell, def));
+        if !left.takes(ids.len(), lines_of(shell, def)) {
+            dropped += 1;
+        }
+    }
+    dropped
+}
+
+fn rows_under(heading: &str, rows: u32) -> String {
+    let rows: String = (1..=rows)
+        .map(|n| format!("element{n},overlay,p.png,0,0\n"))
+        .collect();
+    format!("{heading}\n{{\n{rows}}}\n")
+}
+
+/// 行の上限で相手のサーフェスを断ると、それを指す見出しから番号が減る。入りきらなかった自前のブレスを残すと、
+/// 畳み込みがその空きに入れ、後ろの置き換える見出しを捨てて、借りたサーフェスが消える。
+#[test]
+fn an_own_brace_that_does_not_fit_is_refused_with_its_numbers() {
+    let roots = Roots::new(&[("g/shell/c", &faces(&[1, 2, 3]))]);
+    let own = sakura("c/*,[c:*]")
+        + &rows_under("surface.append,c:1", 6)
+        + &rows_under("surface60", 7)
+        + &rows_under("surface,c:2", 4);
+    let copied = copy_up_to(&roots, mine(&own), 10);
+    assert_eq!(copied.over_lines, [(LenderId(1), 1), (LenderId(1), 3)]);
+    assert_eq!(dropped_by_the_fold(&copied.shell, 10), 0);
+    let world = world(&copied.shell);
+    let ids: Vec<_> = world.surface_ids().collect();
+    assert_eq!(ids, [1_000_000_002], "置き換えた 2 番だけが在る");
+    assert_eq!(world.surface(ids[0]).unwrap().elements.len(), 4);
+    assert_eq!(copied.own, BTreeSet::new(), "断ったブレスの番号は残らない");
+    let notes = copied.override_notes.iter();
+    let notes: Vec<_> = notes.map(|note| (&*note.heading, &*note.kind)).collect();
+    let refused = NoteKind::Refused {
+        text: "surface60".to_string(),
+        reason: TOO_MANY,
+    };
+    assert_eq!(notes, [("surface60", &refused)]);
+
+    // 断った見出しの自前の番号も、ほかのブレスに無ければ残らない。
+    let own =
+        sakura("c/*,[c:*]") + &rows_under("surface71", 1) + &rows_under("surface70-71,c:1", 2);
+    let own_has = |limit| {
+        let own = copy_up_to(&roots, mine(&own), limit).own;
+        [70, 71].map(|id| own.contains(&id))
+    };
+    assert_eq!(own_has(6), [false, true]);
+    assert_eq!(own_has(7), [true, true]);
+}
+
+/// 数えた後で見出しの番号が減っても、取り込みが残したブレスは、どの上限でも畳み込みに全部入る。
+#[test]
+fn the_fold_drops_no_brace_that_the_copy_kept() {
+    let roots = Roots::new(&[("g/shell/c", &faces(&[1, 2, 3]))]);
+    let reserved = rows_under("surface.append,c:1", 6)
+        + &rows_under("surface60", 7)
+        + &rows_under("surface,c:2", 4);
+    let mixed = rows_under("surface80-81", 2)
+        + &rows_under("surface.append,c:1-3", 2)
+        + &rows_under("surface82", 3)
+        + &rows_under("surface83,c:2", 2)
+        + &rows_under("surface.append84,c:3,c:1", 1)
+        + &rows_under("surface85", 1);
+    for braces in [reserved, mixed] {
+        let own = sakura("c/*,[c:*]") + &braces;
+        for limit in 0..=24 {
+            let copied = copy_up_to(&roots, mine(&own), limit);
+            assert_eq!(dropped_by_the_fold(&copied.shell, limit), 0, "上限 {limit}");
+        }
+    }
 }

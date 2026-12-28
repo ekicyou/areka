@@ -7,7 +7,7 @@ use areka_emo_atlas::{AtlasTable, BakeError, DecodeError, ElementId, SetId};
 use areka_emo_compose::{EmoWorld, NestIssue, ShapeIssue};
 use areka_parsers::shell::{ElementPath, LenderId, LenderName, LentFault, RefusedLent, SortOrder};
 
-use super::override_log::{is_own_nest, is_own_shape, log_mistakes};
+use super::override_log::{is_own_nest, is_own_shape, log_mistakes, own_nests};
 use super::picture::LentClip;
 use super::sets::set_of;
 use super::{LenderMiss, SetDir, Traced, rings};
@@ -40,6 +40,7 @@ pub(crate) struct LenderLoad<'a> {
 /// 相手ごとの記録を出す。相手はフォルダ 1 つを 1 つと数える。
 pub(crate) fn log_lenders(load: &LenderLoad<'_>) {
     log_loaded(load);
+    log_crowded(load.traced);
     log_unusable(load);
     log_refused(load);
     log_loops(load);
@@ -68,6 +69,8 @@ pub(super) fn written(name: &LenderName) -> String {
 /// 読んだ相手・無い番号・`seriko.dpi` の違い・上限で断ったサーフェス。
 fn log_loaded(load: &LenderLoad<'_>) {
     let pixels = picture_pixels(load.atlas);
+    let [all_unfit, all_over_lines] =
+        [load.unfit, load.over_lines].map(|rows| rows.iter().collect::<BTreeSet<_>>());
     for (shell, entries) in by_shell(load.traced) {
         let read = &load.traced.shells[shell];
         let first = &load.traced.lenders[entries[0]];
@@ -86,9 +89,9 @@ fn log_loaded(load: &LenderLoad<'_>) {
             missing.extend(&borrowed.missing);
             for &n in &borrowed.used {
                 let refused = (id, n);
-                if load.unfit.contains(&refused) {
+                if all_unfit.contains(&refused) {
                     unfit.insert(n);
-                } else if load.over_lines.contains(&refused) {
+                } else if all_over_lines.contains(&refused) {
                     over_lines.insert(n);
                 } else {
                     taken.insert(n);
@@ -137,6 +140,21 @@ fn log_loaded(load: &LenderLoad<'_>) {
                 );
             }
         }
+    }
+}
+
+/// 上限に届いたので断った借り口。初めの 1 つだけを書く。
+fn log_crowded(traced: &Traced) {
+    if let Some(crowded) = &traced.crowded {
+        tracing::warn!(
+            target: TARGET,
+            event = "shell_lender_too_many",
+            name = written(&crowded.name),
+            borrower = crowded.borrower.as_str(),
+            lenders = crowded.lenders,
+            limit = crowded.limit,
+            "shell: 借りる相手が多すぎるので、この後に見つけた相手を使わない。借りるシェルかスコープを減らすこと"
+        );
     }
 }
 
@@ -262,7 +280,9 @@ fn log_loops(load: &LenderLoad<'_>) {
     };
     let mut seen = BTreeSet::new();
     for ring in &traced.loops {
-        seen.insert(shells_in(ring));
+        if !seen.insert(shells_in(ring)) {
+            continue;
+        }
         tracing::warn!(
             target: TARGET,
             event = "shell_lender_cycle",
@@ -333,7 +353,7 @@ fn log_own_clips(load: &LenderLoad<'_>) {
         {
             tracing::warn!(
                 target: TARGET,
-                heading = own.heading.as_str(),
+                heading = &*own.heading,
                 element = own.element,
                 name = written(&load.traced.lenders[at].name),
                 file = own.picture.as_str(),
@@ -510,7 +530,8 @@ fn log_breakage(load: &LenderLoad<'_>) {
             }
         }
     }
-    for issue in load.nest.iter().filter(|issue| !is_own_nest(load, issue)) {
+    let own = own_nests(load);
+    for issue in load.nest.iter().filter(|issue| !is_own_nest(&own, issue)) {
         if let Some((name, n)) = lent(nest_surface(issue)) {
             match issue {
                 NestIssue::MissingTarget { element, .. } => tracing::debug!(

@@ -9,7 +9,7 @@ use super::*;
 use crate::shell_locator::LentTier;
 
 /// 根の下の `<ゴースト>/shell/<シェル>` と `shared/<シェル>` を探す口。
-struct FolderLocator(PathBuf);
+pub(super) struct FolderLocator(pub(super) PathBuf);
 
 fn key_of(dir: &Path) -> String {
     dir.to_string_lossy().to_lowercase().replace('\\', "/")

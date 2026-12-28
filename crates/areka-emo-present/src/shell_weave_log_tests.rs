@@ -8,6 +8,7 @@ use super::*;
 use crate::shell_locator::LoadMode;
 use crate::shell_target::load_shell_target_from;
 use crate::shell_target::test_support::insert_solid;
+use crate::shell_weave::limit_tests::mutual;
 use crate::shell_weave::tests::{Roots, faces, sakura};
 
 fn write(roots: &Roots, place: &str, file: &str, text: &str) {
@@ -231,6 +232,43 @@ fn surfaces_refused_for_a_limit_are_one_error_per_lender_and_limit() {
     }
     // 断った分は取り込んだ数に入れない（a は 1・2・3 のうち 1 だけが残る）。
     assert!(lines.iter().any(|l| l.contains("surfaces=1 ")), "{lines:?}");
+}
+
+#[test]
+fn too_many_lenders_are_one_warning_and_none_while_measuring() {
+    let roots = mutual(40);
+    let me = sakura("p/*,[b:*]\nq,[b:kero.1]");
+    write(&roots, "g/shell/me", "surfaces.txt", &me);
+    write(&roots, "g/shell/me", "descript.txt", "charset,UTF-8\n");
+    let dec = pictures(
+        &roots,
+        &[("g/shell/b", "p1.png", 2), ("g/shell/c", "p1.png", 2)],
+    );
+    let of = |mode| -> Vec<String> {
+        let lines = load(&roots, &dec, mode).into_iter();
+        lines
+            .filter(|line| line.contains("shell_lender_"))
+            .collect()
+    };
+    let lines = of(display());
+    let warnings: Vec<_> = lines
+        .iter()
+        .filter(|l| !l.starts_with("level=INFO"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    for word in [
+        "level=WARN",
+        "event=\"shell_lender_too_many\"",
+        "name=\"b\"",
+        "borrower=\"<root>/g/shell/c\"",
+        "lenders=1000",
+        "limit=\"借り口の数\"",
+        "借りるシェルかスコープを減らすこと",
+    ] {
+        assert!(warnings[0].contains(word), "{word}: {warnings:?}");
+    }
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(of(LoadMode::Measure), Vec::<String>::new());
 }
 
 /// 相手の中の書き方の崩れは、自分自身を指す行も含めて相手の作者の問題なので `warn!` にしない。

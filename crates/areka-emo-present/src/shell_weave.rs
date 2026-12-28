@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use areka_emo_atlas::UseSelfAlpha;
+use areka_emo_compose::fold::MAX_COPIED_LINES;
 use areka_emo_compose::{Lenders, LentKeys};
 use areka_parsers::shell::{
     AliasOwner, AliasTarget, DefRef, LenderId, LenderName, LentText, Shell,
@@ -20,7 +21,7 @@ use overrides::{
     LentRows, LentWritten, OverrideNote, OverrideTo, WrittenOn, brace_key, lent_rows, lines_in,
     written_on,
 };
-use picture::{LentClip, PictureTo, RefusedPicture, lent_fields};
+use picture::{LentClip, PictureTo, RefusedPicture, image_fields, lent_fields};
 use read::{ReadShell, Unreadable, read_shell};
 
 #[path = "shell_weave_copy.rs"]
@@ -126,6 +127,40 @@ pub(crate) fn weave(
 /// シェルのフォルダの字と側の組。
 type Side = (String, u32);
 
+/// 借りる相手の上限。
+#[derive(Clone, Copy)]
+struct Limits {
+    entries: usize,
+    /// 借り口ごとに数えた、相手のファイルの行（[`ReadShell::rows`]）の合計。
+    rows: usize,
+    /// 相手の定義を読んで番号ごとに写した行（[`ReadShell::lines`]）と、使うサーフェスの指す先としてたどった数の合計。
+    lines: usize,
+}
+
+// 側を変えて借り返す 2 つのシェルは、数百行で数十万の借り口を作れる。
+const LIMITS: Limits = Limits {
+    entries: 1_000,
+    rows: 2 * MAX_COPIED_LINES,
+    lines: 2 * MAX_COPIED_LINES,
+};
+
+/// 上限に届いて初めに断った借り口。以後の新しい借り口も断る。
+pub(crate) struct Crowded {
+    pub borrower: String,
+    pub name: LenderName,
+    /// 断るまでに並んだ借り口の数。
+    pub lenders: usize,
+    pub limit: &'static str,
+}
+
+/// 借り口にならない理由。
+enum NoEntry {
+    /// 借りる側自身を指す。
+    Own,
+    /// 上限に届いた。
+    Full,
+}
+
 /// 借りる相手の全部と、使うサーフェス。
 pub(crate) struct Traced {
     /// 合成シェル自身のフォルダの字。
@@ -147,8 +182,8 @@ pub(crate) struct Traced {
     /// 同じ鍵のまま戻る、`*` だけの鍵のまとめ書きの輪（`lenders` の添字の並び・最後から先頭へ戻る）。
     /// 戻る参照は鍵を引く側が断るので、`links` には残る。
     pub loops: Vec<Vec<usize>>,
-    /// （借りる側, 上書きの見出しに書いた相手の名前）→ 指す先。合成シェル自身が借りる側なら、側は 0。
-    pub overrides: BTreeMap<(Side, LenderName), OverrideTo>,
+    /// 借りる側 → 上書きの見出しに書いた相手の名前 → 指す先。合成シェル自身が借りる側なら、側は 0。
+    pub overrides: BTreeMap<Side, BTreeMap<LenderName, OverrideTo>>,
     /// まとめ書きで借りたので別名もたどった側 → 初めにそれを借りた借り口（`lenders` の添字）。
     pub opened: BTreeMap<Side, usize>,
     /// 別のシェルを借りうる側（`opened` と、`element` の欄で借りた側）→ 初めにそれを借りた借り口。
@@ -157,6 +192,7 @@ pub(crate) struct Traced {
     lent_rows: BTreeMap<(LenderId, u32), LentRows>,
     /// 借りた相手が書いた上書きのうち、当てられなかったもの。
     pub lent_notes: Vec<OverrideNote>,
+    pub crowded: Option<Crowded>,
 }
 
 /// 借り口 1 つ。
@@ -195,13 +231,29 @@ pub(crate) fn trace(
     lent: &LentText,
     records: LoadRecords,
 ) -> Traced {
+    trace_within(source, shell, lent, records, LIMITS)
+}
+
+fn trace_within(
+    source: &ShellSource<'_>,
+    shell: &Shell,
+    lent: &LentText,
+    records: LoadRecords,
+    limits: Limits,
+) -> Traced {
     let (own, home) = source.locator.own_home(source.ghost_dir, source.dir);
     let mut tracer = Tracer {
         locator: source.locator,
         records,
+        limits,
+        rows: 0,
+        lines: 0,
         me: (shell, lent),
         homes: BTreeMap::from([(own.clone(), home)]),
+        located: BTreeMap::new(),
+        whole: BTreeSet::new(),
         written: BTreeMap::new(),
+        walked: BTreeMap::new(),
         next: VecDeque::new(),
         owned: BTreeMap::new(),
         read: BTreeMap::new(),
@@ -221,13 +273,17 @@ pub(crate) fn trace(
             borrowing: BTreeMap::new(),
             lent_rows: BTreeMap::new(),
             lent_notes: Vec::new(),
+            crowded: None,
         },
     };
     let borrower = (own, 0);
     for wish in wishes(lent, |_| true, |_| true) {
         tracer.borrow(&borrower, wish);
     }
-    while let Some((borrower, shell)) = tracer.waiting.pop_front() {
+    // 上限に届いた後に開く側の借り口は、どれも新しいので断られる。
+    while tracer.traced.crowded.is_none()
+        && let Some((borrower, shell)) = tracer.waiting.pop_front()
+    {
         let ReadShell { shell, lent, .. } = &tracer.traced.shells[shell];
         let seen =
             |owner| owner == AliasOwner::Shared || owner == AliasOwner::Character(borrower.1);
@@ -330,6 +386,9 @@ fn wishes(
     rows.into_iter().map(|(_, wish)| wish).collect()
 }
 
+/// 名前から相手のフォルダを探した結果。
+type Located = Result<LocatedShell, Rc<LocateMiss>>;
+
 /// 借り口が同じかを比べる相手。見つからない相手は書かれた名前（小文字）で比べる。
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Whose {
@@ -338,7 +397,7 @@ enum Whose {
 }
 
 impl Whose {
-    fn of(located: &Result<LocatedShell, LocateMiss>, name: &LenderName) -> Self {
+    fn of(located: &Located, name: &LenderName) -> Self {
         match located {
             Ok(located) => Self::Folder(located.key.clone()),
             Err(_) => Self::Missing(
@@ -360,12 +419,23 @@ enum Holder {
 struct Tracer<'a> {
     locator: &'a dyn ShellLocator,
     records: LoadRecords,
+    limits: Limits,
+    /// 並んだ借り口の行の合計。
+    rows: usize,
+    /// 読んだ定義の行と、たどった指す先の合計。
+    lines: usize,
     /// 合成シェル自身の定義と借りる書き方。
     me: (&'a Shell, &'a LentText),
     /// フォルダの字 → 属する入れ物。
     homes: BTreeMap<String, ShellHome>,
+    /// （借りる側のフォルダの字, 書かれた名前）→ 探した結果。
+    located: BTreeMap<(String, LenderName), Located>,
+    /// まとめ書きで全部のサーフェスを使う借り口。
+    whole: BTreeSet<usize>,
     /// 上書きを書いたシェルのフォルダの字 → 書いた上書き。
     written: BTreeMap<String, Rc<WrittenOn>>,
+    /// 上書きを書いた側 → 指す先を足し終えたブレス（[`brace_key`]）。
+    walked: BTreeMap<Side, BTreeSet<(bool, usize)>>,
     /// 使うと決めたが、まだ先をたどっていないサーフェス。
     next: VecDeque<(Holder, u32)>,
     /// [`Holder::Writer`] の使うサーフェス。
@@ -381,15 +451,22 @@ struct Tracer<'a> {
 impl Tracer<'_> {
     fn borrow(&mut self, borrower: &Side, wish: Wish) {
         let text = wish.text();
-        let Some(at) = self.entry(borrower, &wish.name, wish.side) else {
-            self.traced.selves.insert((borrower.0.clone(), text));
-            return;
+        let at = match self.entry(borrower, &wish.name, wish.side) {
+            Ok(at) => at,
+            Err(NoEntry::Own) => {
+                self.traced.selves.insert((borrower.0.clone(), text));
+                return;
+            }
+            Err(NoEntry::Full) => return,
         };
         let Ok(borrowed) = &mut self.traced.lenders[at].found else {
             return;
         };
         let uses = &self.traced.shells[borrowed.shell].uses;
         let Some(id) = wish.id else {
+            if !self.whole.insert(at) {
+                return;
+            }
             let side = (borrowed.located.key.clone(), wish.side);
             if let Entry::Vacant(opened) = self.traced.opened.entry(side.clone()) {
                 opened.insert(at);
@@ -408,46 +485,82 @@ impl Tracer<'_> {
         }
     }
 
-    /// 名前の指す借り口の添字。借りる側自身を指すなら `None`。
-    fn entry(&mut self, borrower: &Side, name: &LenderName, side: u32) -> Option<usize> {
+    /// 名前の指す借り口の添字。
+    fn entry(&mut self, borrower: &Side, name: &LenderName, side: u32) -> Result<usize, NoEntry> {
         let link = (borrower.clone(), name.clone(), side);
         if let Some(&number) = self.traced.links.get(&link) {
-            return number;
+            return number.ok_or(NoEntry::Own);
         }
         let number = self.find(borrower, name, side);
-        self.traced.links.insert(link, number);
+        if !matches!(number, Err(NoEntry::Full)) {
+            self.traced
+                .links
+                .insert(link, number.as_ref().ok().copied());
+        }
         number
     }
 
+    /// `folder` のシェルが書いた名前から、相手のフォルダを探す。
+    fn locate(&mut self, folder: &str, name: &LenderName) -> Located {
+        let located = self.located.entry((folder.to_string(), name.clone()));
+        let locate = || self.locator.locate(&self.homes[folder], name);
+        located.or_insert_with(|| locate().map_err(Rc::new)).clone()
+    }
+
     /// 相手を探して読み、まだ無ければ借り口の並びに足す。
-    fn find(&mut self, borrower: &Side, name: &LenderName, side: u32) -> Option<usize> {
-        let located = self.locator.locate(&self.homes[&borrower.0], name);
+    fn find(&mut self, borrower: &Side, name: &LenderName, side: u32) -> Result<usize, NoEntry> {
+        let located = self.locate(&borrower.0, name);
         if located.as_ref().is_ok_and(|l| l.key == borrower.0) {
-            return None;
+            return Err(NoEntry::Own);
         }
-        let whose = Whose::of(&located, name);
+        let place = (borrower.clone(), Whose::of(&located, name), side);
+        if let Some(&at) = self.numbers.get(&place) {
+            return Ok(at);
+        }
         let next = self.traced.lenders.len();
-        let number = *self
-            .numbers
-            .entry((borrower.clone(), whose, side))
-            .or_insert(next);
-        if number == next {
-            if let Ok(located) = &located {
-                let home = self.homes.entry(located.key.clone());
-                home.or_insert_with(|| located.home.clone());
-            }
-            let found = located
-                .map_err(LenderMiss::NotFound)
-                .and_then(|located| self.read_once(located).map_err(LenderMiss::Unreadable));
-            self.traced.lenders.push(TracedLender {
-                borrower: borrower.clone(),
-                name: name.clone(),
-                side,
-                direct: *borrower == (self.traced.own.clone(), 0),
-                found,
-            });
+        if self.traced.crowded.is_some() {
+            return Err(NoEntry::Full);
         }
-        Some(number)
+        if next >= self.limits.entries {
+            return Err(self.crowd(borrower, name, "借り口の数"));
+        }
+        if let Ok(located) = &located {
+            let home = self.homes.entry(located.key.clone());
+            home.or_insert_with(|| located.home.clone());
+        }
+        let found = located
+            .map_err(|miss| LenderMiss::NotFound((*miss).clone()))
+            .and_then(|located| self.read_once(located).map_err(LenderMiss::Unreadable));
+        if let Ok(borrowed) = &found {
+            let rows = self.rows + self.traced.shells[borrowed.shell].rows(side);
+            if rows > self.limits.rows {
+                return Err(self.crowd(borrower, name, "相手のファイルの行の数"));
+            }
+            if self.lines > self.limits.lines {
+                return Err(self.crowd(borrower, name, "相手の定義の行の数"));
+            }
+            self.rows = rows;
+        }
+        self.numbers.insert(place, next);
+        self.traced.lenders.push(TracedLender {
+            borrower: borrower.clone(),
+            name: name.clone(),
+            side,
+            direct: *borrower == (self.traced.own.clone(), 0),
+            found,
+        });
+        Ok(next)
+    }
+
+    fn crowd(&mut self, borrower: &Side, name: &LenderName, limit: &'static str) -> NoEntry {
+        let lenders = self.traced.lenders.len();
+        self.traced.crowded.get_or_insert_with(|| Crowded {
+            borrower: borrower.0.clone(),
+            name: name.clone(),
+            lenders,
+            limit,
+        });
+        NoEntry::Full
     }
 
     /// 相手に在るサーフェス `id` を使うものに足す。
@@ -506,10 +619,26 @@ impl Tracer<'_> {
                 }
             }
             let read = &self.traced.shells[shell];
-            let ids: Vec<u32> = read.uses[&id].iter().copied().collect();
+            let ids = &read.uses[&id];
             let fields = read.lent_fields.get(&id).cloned().unwrap_or_default();
-            for id in ids {
-                self.take(&holder, id);
+            // まとめ書きの借り口は、もう全部のサーフェスを使っている。
+            if !matches!(holder, Holder::Lender(at) if self.whole.contains(&at)) {
+                self.lines += ids.len();
+                if self.lines > self.limits.lines {
+                    let at = match &holder {
+                        Holder::Lender(at) => Some(at),
+                        Holder::Writer(side) => self.traced.borrowing.get(side),
+                    };
+                    if let Some(&at) = at {
+                        let TracedLender { borrower, name, .. } = &self.traced.lenders[at];
+                        let (borrower, name) = (borrower.clone(), name.clone());
+                        self.crowd(&borrower, &name, "相手の定義の行の数");
+                    }
+                    return;
+                }
+                for id in ids.clone() {
+                    self.take(&holder, id);
+                }
             }
             if let Holder::Lender(at) = holder
                 && !fields.is_empty()
@@ -527,7 +656,11 @@ impl Tracer<'_> {
         let Some(&Ok(shell)) = self.read.get(&writer.0) else {
             return;
         };
-        for brace in defs.iter().filter_map(|&def| brace_key(def)) {
+        // どのサーフェスに当たっても指す先は同じなので、側とブレスごとに 1 度だけたどる。
+        let walked = self.walked.entry(writer.clone()).or_default();
+        let braces = defs.iter().filter_map(|&def| brace_key(def));
+        let braces: Vec<_> = braces.filter(|&brace| walked.insert(brace)).collect();
+        for brace in braces {
             let (ids, fields) = lines_in(&self.traced.shells[shell].shell, brace);
             for id in ids {
                 self.take(&Holder::Writer(writer.clone()), id);
@@ -543,37 +676,44 @@ impl Tracer<'_> {
         if let Some(written) = self.written.get(folder) {
             return written.clone();
         }
-        let (shell, lent) = match self.read.get(folder) {
-            _ if folder == self.traced.own => self.me,
-            Some(&Ok(at)) => {
-                let read = &self.traced.shells[at];
-                (&read.shell, &read.lent)
+        let names = self.text_of(folder).map(|(_, lent)| names_of(lent));
+        let mut folders: BTreeMap<LenderName, String> = BTreeMap::new();
+        for name in names.into_iter().flatten() {
+            if let Ok(located) = self.locate(folder, &name)
+                && located.key != folder
+            {
+                folders.insert(name, located.key);
             }
-            _ => return Rc::default(),
+        }
+        let Some((shell, lent)) = self.text_of(folder) else {
+            return Rc::default();
         };
-        let written = Rc::new(written_on(shell, lent, |name| {
-            let located = self.locator.locate(self.homes.get(folder)?, name).ok()?;
-            (located.key != folder).then_some(located.key)
-        }));
+        let written = Rc::new(written_on(shell, lent, |name| folders.get(name).cloned()));
         self.written.insert(folder.to_string(), written.clone());
         written
     }
 
-    /// `borrower` が上書きの見出しに書いた名前の指す先を引く。借り口を並べ終えた後に呼ぶ。
-    fn aim_all(&mut self, borrower: &Side) {
-        let lent = match self.read.get(&borrower.0) {
-            _ if borrower.0 == self.traced.own => self.me.1,
-            Some(&Ok(at)) => &self.traced.shells[at].lent,
-            _ => return,
-        };
-        for name in names_of(lent) {
-            let to = self.aim(borrower, &name);
-            self.traced.overrides.insert((borrower.clone(), name), to);
+    /// `folder` のシェルの定義と借りる書き方。読めていなければ `None`。
+    fn text_of(&self, folder: &str) -> Option<(&Shell, &LentText)> {
+        if folder == self.traced.own {
+            return Some(self.me);
         }
+        let read = &self.traced.shells[*self.read.get(folder)?.as_ref().ok()?];
+        Some((&read.shell, &read.lent))
     }
 
-    fn aim(&self, borrower: &Side, name: &LenderName) -> OverrideTo {
-        let located = self.locator.locate(&self.homes[&borrower.0], name);
+    /// `borrower` が上書きの見出しに書いた名前の指す先を引く。借り口を並べ終えた後に呼ぶ。
+    fn aim_all(&mut self, borrower: &Side) {
+        let names = self.text_of(&borrower.0).map(|(_, lent)| names_of(lent));
+        let names = names.into_iter().flatten();
+        let aimed: BTreeMap<_, _> = names
+            .map(|name| (name.clone(), self.aim(borrower, &name)))
+            .collect();
+        self.traced.overrides.insert(borrower.clone(), aimed);
+    }
+
+    fn aim(&mut self, borrower: &Side, name: &LenderName) -> OverrideTo {
+        let located = self.locate(&borrower.0, name);
         if located.as_ref().is_ok_and(|l| l.key == borrower.0) {
             return OverrideTo::Own;
         }
@@ -593,13 +733,13 @@ impl Tracer<'_> {
 
     /// 相手の `シェル:番号` の行の、切り抜きの崩れを決まった読み方に合わせる。
     fn settle_clips(&mut self) {
+        let images = image_fields(&self.traced.pictures);
         for (folder, at) in &self.read {
             if let Ok(at) = *at {
-                let mut issues = std::mem::take(&mut self.traced.shells[at].issues);
-                let is_image = |field: &str| self.traced.reads_as_image(folder, field);
-                let nested = nested_clips(&self.traced.shells[at].shell);
-                settle_clips(&mut issues, nested, is_image);
-                self.traced.shells[at].issues = issues;
+                let read = &mut self.traced.shells[at];
+                let nested = nested_clips(&read.shell);
+                let is_image = |field: &str| images.contains(&(folder.as_str(), field));
+                settle_clips(&mut read.issues, nested, is_image);
             }
         }
     }
@@ -608,6 +748,7 @@ impl Tracer<'_> {
         let shells = &mut self.traced.shells;
         let read = self.read.entry(located.key.clone()).or_insert_with(|| {
             shells.push(read_shell(&located.dir, self.records)?);
+            self.lines += shells[shells.len() - 1].lines;
             Ok(shells.len() - 1)
         });
         Ok(Borrowed {
@@ -693,6 +834,14 @@ impl Traced {
 #[cfg(test)]
 #[path = "shell_weave_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shell_weave_limit_tests.rs"]
+mod limit_tests;
+
+#[cfg(test)]
+#[path = "shell_weave_cost_tests.rs"]
+mod cost_tests;
 
 #[cfg(test)]
 #[path = "shell_weave_doc_tests.rs"]

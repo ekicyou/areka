@@ -96,6 +96,7 @@ fn what_does_not_fit_under_the_signed_maximum_is_left_out() {
         &set(&[]),
         &set(&[]),
         2_147_483_646..=2_147_483_647,
+        MAX_BORROWED,
     );
     assert_eq!(
         rows(&numbered.numbers),
@@ -106,6 +107,17 @@ fn what_does_not_fit_under_the_signed_maximum_is_left_out() {
         ]
     );
     assert_eq!(numbered.unfit, [(LenderId(1), 1_000_002)]);
+}
+
+#[test]
+fn what_is_past_the_limit_is_left_out_and_the_earlier_ones_keep_their_numbers() {
+    let lenders = [taking(&[1, 2]), taking(&[3, 4]), taking(&[5])];
+    let all = assign(&lenders, &set(&[]), &set(&[]));
+    let cut = assign_within(&lenders, &set(&[]), &set(&[]), SPILL, 3);
+    assert_eq!(rows(&cut.numbers), rows(&all.numbers)[..3]);
+    assert_eq!(cut.unfit, [(LenderId(2), 4), (LenderId(3), 5)]);
+    let exact = assign_within(&lenders, &set(&[]), &set(&[]), SPILL, 5);
+    assert_eq!(exact, all);
 }
 
 #[test]

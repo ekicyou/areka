@@ -7,7 +7,7 @@ use areka_parsers::shell::{LenderId, PatternWord, pattern_word};
 
 use super::Traced;
 use super::log::{LenderLoad, TARGET, nest_surface, shape_surface, written};
-use super::overrides::{NoteKind, OverrideNote};
+use super::overrides::{NoteKind, OverrideNote, cut};
 use crate::shell_target::SURFACES_TXT;
 use crate::shell_target::issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
 
@@ -15,10 +15,10 @@ use crate::shell_target::issue_log::{log_box_issue, log_nest_issue, log_shape_is
 /// `debug!` に留める。
 pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
     for note in notes.iter().chain(&traced.lent_notes) {
-        let name = written(&note.name);
-        let (name, heading) = (name.as_str(), note.heading.as_str());
+        let name = note.name.as_ref().map(written).unwrap_or_default();
+        let (name, heading) = (name.as_str(), &*note.heading);
         if let Some(writer) = note.writer {
-            let event = match &note.kind {
+            let event = match &*note.kind {
                 NoteKind::Refused { .. } => "shell_lender_line_refused",
                 NoteKind::NotFound(_) => "shell_lender_missing",
                 NoteKind::Missing(_) => "shell_lender_surface_missing",
@@ -26,18 +26,20 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 NoteKind::Early(_) => "shell_lender_append_early",
                 NoteKind::Duplicate { .. } => "shell_lender_animation_duplicate",
             };
+            let mut detail = format!("{:?}", note.kind);
+            cut(&mut detail);
             tracing::debug!(
                 target: TARGET,
                 event,
                 name,
                 folder = %traced.shells[writer].dir.display(),
                 heading,
-                detail = ?note.kind,
+                detail = %detail,
                 "shell: 借りる相手の上書きを当てない"
             );
             continue;
         }
-        match &note.kind {
+        match &*note.kind {
             NoteKind::Refused { text, reason } => tracing::warn!(
                 target: TARGET,
                 event = "shell_lender_line_refused",
@@ -108,21 +110,35 @@ fn written_number(traced: &Traced, lenders: &Lenders, surface: u32) -> Option<(S
     Some((written(&entry.name), n))
 }
 
+/// 合成シェルの作者が書いた `element` の行（サーフェス, `element` の番号, 欄）。
+pub(super) type OwnNests<'a> = HashSet<(u32, u32, &'a str)>;
+
+/// 入れ子の報告が在るサーフェスの、合成シェルの作者が書いた行を集める。
+pub(super) fn own_nests<'a>(load: &'a LenderLoad<'_>) -> OwnNests<'a> {
+    let surfaces: BTreeSet<u32> = load.nest.iter().map(nest_surface).collect();
+    let rows = surfaces.into_iter().flat_map(|id| {
+        let master = load.world.surface(id).into_iter();
+        let elements = master.flat_map(|master| &master.elements);
+        elements.map(move |e| (id, e))
+    });
+    let own = rows.filter(|(_, e)| e.path.lender() == LenderId::default());
+    own.map(|(id, e)| (id, e.layer, e.path.as_str())).collect()
+}
+
 /// 合成シェルの作者が書いた `element` の行の報告か。
-pub(super) fn is_own_nest(load: &LenderLoad<'_>, issue: &NestIssue) -> bool {
-    let (element, path) = match issue {
+pub(super) fn is_own_nest(own: &OwnNests<'_>, issue: &NestIssue) -> bool {
+    match issue {
         NestIssue::MissingTarget {
-            element, target, ..
-        } => (*element, target.clone()),
+            surface,
+            element,
+            target,
+        } => own.contains(&(*surface, *element, target.as_str())),
         NestIssue::Cycle {
-            element, target, ..
-        } => (*element, target.to_string()),
-    };
-    let master = load.world.surface(nest_surface(issue));
-    let mut elements = master.into_iter().flat_map(|master| &master.elements);
-    elements.any(|e| {
-        e.layer == element && e.path.as_str() == path && e.path.lender() == LenderId::default()
-    })
+            surface,
+            element,
+            target,
+        } => own.contains(&(*surface, *element, target.to_string().as_str())),
+    }
 }
 
 /// 合成シェルの作者が書いたアニメーションの報告か。
@@ -190,7 +206,8 @@ pub(super) fn log_mistakes(load: &LenderLoad<'_>) {
     }
 
     let mut seen = HashSet::new();
-    for issue in load.nest.iter().filter(|issue| is_own_nest(load, issue)) {
+    let own = own_nests(load);
+    for issue in load.nest.iter().filter(|issue| is_own_nest(&own, issue)) {
         let Some((shell, n)) = written(nest_surface(issue)) else {
             continue;
         };

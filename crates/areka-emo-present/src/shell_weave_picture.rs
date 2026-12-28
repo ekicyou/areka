@@ -1,12 +1,13 @@
 //! `element` の画像の欄の `シェル:名前`。相手の画像かサーフェスを決め、写した先の欄へ書き換える。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use areka_parsers::package::points_outside;
 use areka_parsers::shell::{Element, ElementClip, ElementPath, LenderId, split_lent_picture};
 
 use super::log::{SELF_REFERENCE, fault_reason};
-use super::{Holder, Side, Traced, Tracer};
+use super::{Holder, NoEntry, Side, Traced, Tracer};
 
 /// `シェル:名前` の指す先。借り口は `Traced.lenders` の添字。
 pub(crate) enum PictureTo {
@@ -26,7 +27,7 @@ const NO_NUMBER: &str = "相手に、その番号のサーフェスも同じ名�
 
 /// 合成シェルの作者が切り抜いた、相手の画像。
 pub(crate) struct LentClip {
-    pub heading: String,
+    pub heading: Rc<str>,
     pub element: u32,
     pub picture: ElementPath,
     pub clip: ElementClip,
@@ -62,7 +63,11 @@ impl Tracer<'_> {
         if points_outside(picture) {
             return Err(OUTSIDE);
         }
-        let at = self.entry(writer, &lender, 0).ok_or(SELF_REFERENCE)?;
+        let at = match self.entry(writer, &lender, 0) {
+            Ok(at) => at,
+            Err(NoEntry::Own) => return Err(SELF_REFERENCE),
+            Err(NoEntry::Full) => return Ok(PictureTo::Nothing),
+        };
         let Ok(borrowed) = &mut self.traced.lenders[at].found else {
             return Ok(PictureTo::Nothing);
         };
@@ -119,14 +124,18 @@ impl Traced {
         };
         path.unwrap_or_else(|| ElementPath::lent(field.to_string(), writer))
     }
+}
 
-    /// フォルダの字が `folder` のシェルの欄 `field` を、画像として読むか。
-    pub(crate) fn reads_as_image(&self, folder: &str, field: &str) -> bool {
-        let sides = self.pictures.iter();
-        sides
-            .filter(|((side, written), _)| side.0 == folder && written == field)
-            .any(|(_, to)| matches!(to, PictureTo::Image(..)))
-    }
+/// 画像として読む欄（書いたシェルのフォルダの字, 書かれた字）。
+pub(crate) fn image_fields(
+    pictures: &BTreeMap<(Side, String), PictureTo>,
+) -> BTreeSet<(&str, &str)> {
+    let images = pictures
+        .iter()
+        .filter(|(_, to)| matches!(to, PictureTo::Image(..)));
+    images
+        .map(|((side, field), _)| (side.0.as_str(), field.as_str()))
+        .collect()
 }
 
 /// 自前のブレス 1 つの `シェル:名前` の欄を書き換え、相手の画像を切り抜く行を `clips` へ足す。
@@ -134,7 +143,7 @@ pub(super) fn rewrite_own(
     elements: &mut [Element],
     traced: &Traced,
     numbers: &BTreeMap<(LenderId, u32), u32>,
-    heading: impl Fn() -> String,
+    heading: impl Fn() -> Rc<str>,
     clips: &mut Vec<LentClip>,
 ) {
     for element in elements {

@@ -70,7 +70,7 @@
 
 ### 今の作りで変えない所
 - 読み込みの入口は `load_shell_target_with` の 1 本で、測り・起動・切り替え・`--offline-dump` が共有する。
-- `areka-emo-atlas` は、フォルダと透過の設定が違う `SurfaceSet` を何組でも焼ける。変更しない。
+- `areka-emo-atlas` は、フォルダと透過の設定が違う `SurfaceSet` を何組でも焼ける。焼き方は変えず、記録の水準と欄、焼けなかった絵の組を返す欄（`BakeResult::error_sets`）だけを変える。
 - サーフェスの表・SERIKO の表・表示先は、シェルに 1 つのままとする。
 
 ### 全体の形
@@ -159,30 +159,44 @@ graph TB
 | `areka-parsers/src/shell/decode.rs`（885） | 頭の無い `surface.alias` と相手つきの行を `lender.rs` へ渡す分岐だけ。段 2 で見出しの分岐 | 1・2 |
 | `areka-parsers/src/shell/model.rs`（860） | `ElementPath` に借り口の欄。`CollisionRegion.file` を `ElementPath` へ。`AliasOwner::Shared` | 1 |
 | `areka-parsers/src/shell/{parse,mod}.rs`（88・131） | `ShellText.lent`・公開の並び | 1 |
-| `areka-parsers/src/shell/{boxes,undrawn}.rs`（127・69） | 上書きのブレスの中の箱を捨てずに運ぶ | 2 |
+| `areka-parsers/src/shell/boxes.rs`（127） | 上書きのブレスの中の箱を捨てずに運ぶ | 2 |
 | `areka-parsers/src/package/{resolve_bind,mod}.rs`（328・46） | `read_bindgroup_defaults` を公開する | 1 |
+| `areka-parsers/src/package/resolve_shell.rs`（231） | `points_outside` を `pub` にする | 1 |
+| `areka-emo-atlas/src/{animated,clip,lib}.rs`（265・234・384） | 借りた絵の崩れは、読んだファイルのパスを添えて `debug!` にする。`BakeResult::error_sets` で、焼けなかった絵の組を返す | 1・2 |
 | `areka-ghost/src/{catalog_shells,lib}.rs`（213・−） | `find_shell` の「エイリアス → ゴーストの中」を `pub(crate)` の `find_own_shell` に分け、`find_lender` と共有する。公開の並び | 1 |
 | `areka-ghost/src/catalog_roots.rs`（605） | `pub(crate)` の `root_key` を `pub` にする | 1 |
 | `areka-emo-compose/src/world.rs`（581） | `build_with` が空の `Lenders` を置く。`asset_space` を組ごとの値で返す口 | 1 |
 | `areka-emo-compose/src/surface_keys.rs`（52） | `Shared` の表と `LentKeys` を持つ | 1 |
-| `areka-emo-compose/src/{atlas_bind,import,hit_mask}.rs`（276・318・117） | 絵を借り口の組で引く | 1 |
+| `areka-emo-compose/src/{atlas_bind,import,hit_mask}.rs`（276・318・117） | 絵を借り口の組で引く。`region` のマスクは、同じフォルダを読む借り口の間で共有する | 1 |
 | `areka-emo-compose/src/{plan,plan_base,plan_order,bind_steps,nesting,nesting_step}.rs` | 着せ替えの判定を鍵で行う。重なりの順を段ごとに引く | 1 |
 | `areka-emo-compose/src/{text_route,lib}.rs`（161・275） | 番号の引き継ぎを受ける。公開の並び | 1 |
+| `areka-emo-compose/src/{budget,hit_import,outline_walk}.rs`（171・328・249） | 借りたサーフェスで走査の予算が尽きた記録を、相手のフォルダと相手での番号を書いた `debug!` にする。自前の「初めの 1 度」の `error!` には数えない | 1 |
+| `areka-emo-compose/src/fold.rs`（659） | 借りたサーフェスの記録を分ける。`MAX_COPIED_LINES`・`body_lines`・`expand_targets` を公開する | 1 |
+| `areka-emo-compose/src/{boxes,plan_issues}.rs`（464・93） | `BoxIssue`・`ShapeIssue` に `Hash` を付ける | 2 |
+| `areka-emo-compose/src/bind.rs`（83） | `BindSet` の値を着せ替えの鍵として説明する（動きは同じ） | 1 |
 | `areka-emo-present/src/shell_target.rs`（992） | 記録の写しを外へ移してから、取り込みの呼び出しと `ShellSource` を受ける入口を足す。増減で 992 行以下に保つ | 1 |
 | `areka-emo-present/src/shell_target_regions.rs`（43） | 組ごとのフォルダで読む | 1 |
-| `areka-emo-present/src/{gpu_atlas,draw_nodes,offscreen,lib}.rs`・`presenter/{show,looks,snapshot}.rs` | 葉の直し方を絵ごとに引く `LeafTones` | 1 |
+| `areka-emo-present/src/shell_target_digit_image.rs`（146） | 数字だけの `element` の決めを相手の読みと共有する。`シェル:名前` の欄の切り抜きの崩れを、指す先が決まってから合わせる | 1・2 |
+| `areka-emo-present/src/shell_target_alias_file.rs`（51） | `alias.txt` の別名を混ぜるときに `LentText` の添字を進め、相手の読みと共有する | 1 |
+| `areka-emo-present/src/{gpu_atlas,draw_nodes,offscreen,lib}.rs`・`presenter/{hub,target,show,looks,snapshot}.rs` | 葉の直し方を絵ごとに引く `LeafTones` | 1 |
 | `areka-seriko/src/{table,table_combination,table_hover}.rs`（713・153・99） | `LoopAnimation.gate`（着せ替えの鍵）と、その比べ | 1 |
-| `areka-seriko/src/{looper_bind,looper_start,looper_play,parts_drop,parts_walk,trigger}.rs` | `BindSet` と `BindsOn` を引く所だけ、`anim.id` を `anim.gate` へ | 1 |
+| `areka-seriko/src/{looper_bind,looper_start,looper_play,parts_drop,parts_walk,trigger,table_import}.rs` | `BindSet` と `BindsOn` を引く所だけ、`anim.id` を `anim.gate` へ | 1 |
 | `areka-seriko/src/{bind,actor_bind}.rs`（594・123） | 借り口が在るときだけ `bind_lent.rs` へ分かれる | 1 |
 | `areka-seriko/src/{state,state_hover}.rs`（919・138） | 欄 `dress` を 1 つ足す。写し `WornBinds` に名前の控えを含める | 1 |
-| `areka-seriko/src/{resolve,shell_fallback,actor_sink,lib}.rs` | 鍵の解決を `SurfaceKeys` へ。番号の引き継ぎ。控えを読む口と、着せ替えを借り口ごとに戻す口 | 1 |
+| `areka-seriko/src/{resolve,shell_fallback,lib}.rs` | 鍵の解決を `SurfaceKeys` へ。番号の引き継ぎ。控えを読む口と、着せ替えを借り口ごとに戻す口 | 1 |
+| `areka-seriko/src/{looper_trigger,actor_shell_arm,talk}.rs`（404・156・269） | 差し替えのときに、表示・文字の層・字の行き先の番号を同じ決め方で新しい番号へ替える | 1 |
 | `areka-seriko/src/{actor,actor_scope,looper,looper_stage}.rs`（804・178・940・243） | `SerikoReplace` に名指しの既定の候補を足し、差し替えで入れ替える。着せ替えを戻す合図を受ける | 1 |
-| `areka-emo-text/src/state_route.rs` | `SurfaceFallback` に番号の引き継ぎを持つ | 1 |
+| `areka-emo-text/src/{state_route,actor_box}.rs`（−・699） | `SurfaceFallback` に番号の引き継ぎを持つ。箱の番号を差し替えで替える口 | 1 |
 | `areka-placement/src/{measure,descript_window_keys,lib}.rs`（637・281・693） | 最初に出すサーフェス・欠けたときの大きさ・`ShellLocator` の受け渡し | 1 |
 | `areka-runtime/src/{assets,switch_assets,scope_build,shell_box_assets,shell_carry,lib}.rs` | 探す口の受け渡し・失敗に数えない絵・番号と着せ替えの引き継ぎ・`naming_defaults` を `candidates_in` から作る。`lib.rs` に `shell_locator` の宣言を足す | 1 |
 | `areka-runtime/src/frame/{switch,attach}.rs`（934・577） | 引き継ぎの材料を渡す。`switch.rs` に足すのは呼び出しだけ | 1 |
-| `areka-session/src/{ghost_session,shell_balloon_switch}.rs`（778・483） | 根の並びを渡す | 1 |
+| `areka-runtime/src/frame/{scope_add,wiring}.rs`（633・459） | 開いているスコープの並びを資産の組み立てへ渡す。今のシェルの着せ替えの名前表を持つ | 1 |
+| `areka-runtime/src/frame.rs`（613） | テストのファイルの宣言だけ | 1 |
+| `areka-session/src/{ghost_session,shell_balloon_switch,runtime_boot}.rs`（778・483・263） | 根の並びを渡す。`runtime_boot.rs` は、増えた欄を読み飛ばすだけ | 1 |
+| `areka-session/src/readonly.rs`（51） | 起動せずに終える絵の書き出しからも呼ぶので、記録の文を合わせる | 1 |
+| `areka-placement/examples/window-placement.rs`・`areka-runtime/examples/overflow-probe/setup.rs`（498・124） | 変わった引数に合わせる | 1 |
 | `areka/src/offline_dump/{mod,bind_spec}.rs`（312・107） | 探す口と、借り口を含む着せ替えの表 | 1 |
+| `book/src/options-dump.md`（根の `book/`） | 借りるシェルの絵の書き出しでは、置き場の一覧と開発中のフォルダの登録を読むこと | 1 |
 | `doc/compat-architecture.md`・`doc/README.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 対応表・文書の一覧・`surface.alias` の行の記述 | 1・2 |
 
 `crates/areka-kanade/src/schedule/events.rs` には触らない。この spec はイベントを足さない。
@@ -284,7 +298,7 @@ pub fn find_lender(roots: &BasewareRoots, home: &LenderHome, ghost: Option<&str>
 
 - `lender_home` は `shell_tier` の答えを写す。エイリアスのシェルは、登録先のゴーストを入れ物とする（決め 11）。
 - 相手の相手は、相手の `home` を基準に探す（5.11）。
-- 同じ名前のフォルダに `descript.txt` が無ければ、次の段へ進まずに `LenderMiss` を返す（2.10）。
+- 同じ名前のフォルダに `descript.txt` が無いとき、探すのをやめるのはゴーストの `shell/` の中だけで、次の段へ進まずに `LenderMiss` を返す。エイリアスの登録先と根の最上位の `shell/` の中では、そのフォルダを飛ばして次を探す。シェルの切り替えと同じ `find_own_shell`・`find_shared_shell` を使うので、同じ答えになる（2.10）。
 - 読むだけで、SHIORI には触れない。
 
 #### 探す口（`areka-emo-present/src/shell_locator.rs`）
@@ -490,7 +504,26 @@ sequenceDiagram
 4. **写す**: 使うサーフェス 1 つごとに、それを含む相手のブレスを `targets` が 1 つのブレスへ写す。`element`・`pattern`・別名の番号は割り当てた番号へ直し、画像と `region` のパスには借り口を付ける。`element0` が無く `surface*.png` が在れば、`element0` だけのブレスを、その番号の相手のブレスの先頭に置く。後ろに置くと、画像だけのサーフェスへの `surface.append` が捨てられる。段 2 の上書きを当てた後に決めるので、今の「`element0` が在れば画像を使わない」と揃う。
 5. **自前の別名を埋める**: 候補から見つからないものを除く（1.7）。空になった行は、今の「空の別名は次へ進む」に乗る。合成シェルの自前だけの行にも同じ決まりを当てる。
 6. **引き継がないものは写さない**: cursor・tooltips・`balloon.名前` のブレスと、箱の `element`（5.7）。
-7. **焼く**: 絵の組ごとに `SurfaceSet` を作る。組は合成シェル、相手の現れた順に並ぶ。`asis` の判定が参照をたどれるように、どの組にも全部のサーフェスの骨組みを入れ、`element` と `import` の行だけを持ち主で絞る。
+7. **焼く**: 絵の組ごとに `SurfaceSet` を作る。組は合成シェル、相手の現れた順に並ぶ。`element` の行は絵の持ち主の組へ、`import` の行は書いたシェルの組へ移し、同じ行を 2 つの組に置かない。`asis` のコマが指すサーフェスの絵は、分ける前に選び、その絵の組へ `asis` の行として足す。相手が何個あっても、サーフェスの写しは増えない。
+
+**上限**: 小さい `surfaces.txt` から大きい手間とメモリを作れるので、読み込み 1 回につき次の上限を置く。
+
+| 数えるもの | 上限 | 届いたとき |
+|---|---|---|
+| 借り口 | 1,000 個 | それより後の新しい借り口を断る |
+| 借り口ごとに引く表の行。サーフェスと、その側の別名の候補・まとめ書き・着せ替えは 1 行、`シェル:名前` の欄と見出しの行き先は側ごとに探し直すので 4 行と数える | `MAX_COPIED_LINES` の 2 倍 | 同じ |
+| 相手の定義を番号ごとに広げた行（フォルダごとに 1 度）と、使うサーフェスの指す先としてたどった数の合計。まとめ書きの借り口は全部を使うので、指す先をたどらない | `MAX_COPIED_LINES` の 2 倍 | 同じ |
+| 番号を割り当てる借りたサーフェス | 262,144 個 | 後のサーフェスを無いものにする |
+| 写す行 | `MAX_COPIED_LINES` | 後のサーフェスを無いものにする。相手を指す自前の見出しは上書きを当てず、箱はその行を捨てる |
+
+- 初めの 3 つのどれかに届くと、行き先を無いものとして扱う。先に並んだ借り口・番号・順は変わらない。
+- 側を変えながら借り返す 2 つのシェルは、数百行で数十万個の借り口を作れる。
+- 別名・まとめ書き・着せ替えは、借りる側の表に入る分だけを数える。50 個のシェルを 2 つの側で借り、どの側にも別名が 5,000 個ある合成シェルは約 100 万行で、上限の半分に収まる。
+- 番号で借りる相手が多く、どれも大きいとき（500 面に 100 行ずつのシェルなら約 41 個）は、相手の定義を広げた行の上限に届く。それより後の相手は断り、`warn!` を 1 行残す。
+- 相手を指す自前の見出しは、定義の順に、畳み込みと同じ数え方（番号の数 × ブレスの行の数）で写す行を数える。入りきらない見出しは、番号と借り口の組を並べきる前に断り、上書きを当てない。置き換える `surface` の見出しを断っても、借りたサーフェスは相手の見た目のまま残る。相手を指さない自前のブレスも同じ順に数え、入りきらなければ番号を空にして断る。残すと、行の上限で相手のサーフェスを断って見出しの番号が減ったときに、畳み込みがその空きへ入れ、数えた後ろの見出しを捨てる。ブレスを 1 つでも断ったら、自前の番号を、残ったブレスと絵の一覧から集め直す。同じ番号を何度も並べた見出しは、その数だけ当たるので、数もその分を数える。空のブレスは行の数に入らないので、並べた組の数を同じ上限で数える。
+- 1 行の字が 256 字を超えるときは、超えた 64 字ごとに 1 行と数える。長い名前の 1 行を数千のサーフェスへ写すと、行の数が少なくてもメモリを使うため。ふつうの行は 256 字を超えない。
+- 名前を探すのは（借りる側のフォルダ, 名前）につき 1 度だけにする。相手の見出しのブレスの行を見るのは、（書いた借り口, ブレス）につき 1 度だけにする。行の指す先は、当たったサーフェスによらない。
+- 上書きを当てられない記録は、同じシェルの中で中身が同じなら、側が違っても 1 つにする。記録に載せる見出しは 1,000 字で切り、字を記録どうしで共有する。
 
 相手の画像と `region` のパスが相手のフォルダの外（`..`・絶対パス）を指すときは、読まずに落とす（11.3・12.4）。
 
@@ -689,7 +722,11 @@ impl DefaultSurfaces {
 | 相手の絵が読めない | その絵だけ描かない | `warn!` `shell_lender_picture_unreadable` | 名前・ファイル |
 | `element` の欄が相手のフォルダの外か自分自身を指す | その絵だけ描かない | `warn!` `shell_lender_line_refused` | 書かれた字・理由 |
 | 自前の `--clipping` が相手の画像と重ならない | その絵だけ描かない | `warn!` | 見出し・`element` の番号・名前・ファイル・矩形 |
-| 番号か写す行の数が上限に届いた | そのサーフェスを無いものに | `error!` `shell_lender_too_large` | 名前・番号・届いた上限 |
+| 番号か、借りたサーフェスの数か、写す行の数が上限に届いた | そのサーフェスを無いものに | `error!` `shell_lender_too_large` | 名前・番号・届いた上限 |
+| 借り口の数か、引く表の行か、相手の定義の行の合計が上限に届いた | それより後の新しい借り口を断り、先に並んだものはそのまま使う | 読み込み 1 回につき 1 行の `warn!` `shell_lender_too_many` | 初めに断った名前・借りる側・並んだ借り口の数・届いた上限 |
+| 合成シェルの相手を指す見出しの写す行の数か、そこに書いた長い行が、写す行の上限を超える | 見出しの上書きを当てない。借りたサーフェスは相手の見た目のまま残る | `warn!` `shell_lender_line_refused` | 見出し・理由 |
+| 合成シェルの相手を指さないブレスが、写す行の上限に入りきらない | そのブレスを捨てる | `warn!` `shell_lender_line_refused` | 見出し・理由 |
+| 合成シェルの見出しに書いた長い名前の箱が、写す行の上限を超える | 箱を置かない | `warn!` | 捨てたブレスの数 |
 | 最初に出すサーフェスが無い | 何も出さずに続ける | `error!` `composite_scope_without_surface` | スコープ・候補 |
 | 最初に出すサーフェスの候補が大きすぎる | 次の候補を使う | `error!` `composite_first_surface_oversized` | サーフェスの番号・幅・高さ |
 | 切り替えと読み直しで、出しているサーフェスの番号が変わった | 新しい番号へ直す | `debug!` `shell_switch_surface_renumbered` | スコープ・前の番号・新しい番号 |

@@ -7,12 +7,12 @@ use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
 use areka_parsers::shell::{
     AliasOwner, AliasTarget, Animation, AppendTarget, Collision, CollisionShape, DefRef, Element,
-    ElementPath, LenderId, LentText, PatternWord, PointHost, Shell, Surface, pattern_word,
-    split_lent_picture,
+    ElementPath, LenderId, LentText, PatternWord, PointHost, Shell, Surface, SurfaceAppend,
+    pattern_word, split_lent_picture,
 };
 
 use super::number::{Numbered, Taken, assign};
-use super::overrides::{LentRow, OverrideNote, Overrides};
+use super::overrides::{LentRow, LentRows, OverrideNote, Overrides, brace_key};
 use super::picture::{LentClip, rewrite_own};
 use super::{Side, Traced};
 use crate::shell_target::base_image_surface;
@@ -62,7 +62,7 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         images,
         binds,
     } = own;
-    let own: BTreeSet<u32> = EmoWorld::build_with_images_quiet(&shell, images)
+    let mut own: BTreeSet<u32> = EmoWorld::build_with_images_quiet(&shell, images)
         .surface_ids()
         .collect();
     let lenders: Vec<Taken> = traced
@@ -88,7 +88,14 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         .unwrap_or(i32::MAX as u32);
 
     let own_braces = (shell.surfaces.len(), shell.appends.len());
-    let mut overrides = Overrides::write(&mut shell, lent, traced, &numbered.numbers);
+    let mut overrides = Overrides::write(&mut shell, lent, traced, &numbered.numbers, limit);
+    // ブレスを断ると、畳み込みに入る自前のブレスが、番号を集めたときと変わる。
+    if overrides.emptied {
+        let kept = shell.surfaces.iter();
+        let kept = kept.flat_map(|s| expand_targets(&s.targets));
+        let kept = kept.filter(|id| !assigned.contains(id));
+        own = kept.chain(images.keys().copied()).collect();
+    }
     let braces: Vec<_> = traced
         .shells
         .iter()
@@ -98,25 +105,26 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         let borrowed = traced.lenders[lender.0 as usize - 1].found.as_ref().ok()?;
         let lent = traced.lent_rows.get(&(lender, id));
         let theirs = braces[borrowed.shell].get(&id);
-        let theirs = theirs.filter(|_| !lent.is_some_and(|lent| lent.replaces));
+        let theirs = theirs.filter(|_| !lent.is_some_and(|lent| lent.written.replaces));
         let theirs = theirs.into_iter().flatten().map(|&def| LentRow {
             writer: lender,
             shell: borrowed.shell,
             def,
         });
-        let rows = theirs.chain(lent.into_iter().flat_map(|lent| lent.rows.iter().copied()));
+        let rows = theirs.chain(lent.into_iter().flat_map(LentRows::rows));
         let read = &traced.shells[borrowed.shell];
         Some(Source {
             image: read
                 .images
                 .get(&id)
-                .filter(|_| !lent.is_some_and(|lent| lent.replaces)),
+                .filter(|_| !lent.is_some_and(|lent| lent.written.replaces)),
             rows: rows
                 .map(|row| (&traced.shells[row.shell].shell, row))
                 .collect(),
         })
     };
     let mut left = limit - own_lines(&shell, limit);
+    let mut long: BTreeMap<(usize, Option<(bool, usize)>), usize> = BTreeMap::new();
     let mut over_lines = Vec::new();
     let mut refused = BTreeSet::new();
     numbered.numbers.retain(|&(lender, id), number| {
@@ -125,7 +133,10 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
             let head = head_brace(&source, id, false).map_or(0, |head| head.elements.len());
             let rows = source.rows.iter();
             rows.fold(head, |n, &(shell, row)| {
-                n.saturating_add(lines_of(shell, row.def))
+                let long = long.entry((row.shell, brace_key(row.def)));
+                let long = *long.or_insert_with(|| long_lines(shell, row.def));
+                // 空のブレスも、番号ごとに 1 つ写る。
+                n.saturating_add(lines_of(shell, row.def).max(1) + long)
             })
         });
         let fits = lines <= left;
@@ -138,7 +149,8 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         fits
     });
     overrides.forget(&mut shell, lent, &refused);
-    let rows = overrides.own_rows(&shell, traced, &numbered.numbers, |lender, id| {
+    let own_left = LinesLeft(limit);
+    let rows = overrides.own_rows(&shell, traced, &numbered.numbers, own_left, |lender, id| {
         let source = sources(lender, id);
         let animations = source.iter().flat_map(Source::animations);
         animations.map(|(_, animation)| animation).collect()
@@ -273,10 +285,25 @@ fn copy_surface<'a>(
     definitions.extend(head.map(|(lender, head)| add(lender, head)));
     for &(from, row) in rows {
         definitions.push(match row.def {
-            DefRef::Surface(at) => add(row.writer, from.surfaces[at].clone()),
+            // 見出しは写さない（番号の多い見出しを、番号の数だけ写すことになる）。
+            DefRef::Surface(at) => {
+                let brace = &from.surfaces[at];
+                let brace = Surface {
+                    targets: Vec::new(),
+                    elements: brace.elements.clone(),
+                    collisions: brace.collisions.clone(),
+                    animations: brace.animations.clone(),
+                };
+                add(row.writer, brace)
+            }
             DefRef::Append(at) => {
-                let mut brace = from.appends[at].clone();
-                brace.targets = vec![AppendTarget::Single(number)];
+                let brace = &from.appends[at];
+                let mut brace = SurfaceAppend {
+                    targets: vec![AppendTarget::Single(number)],
+                    elements: brace.elements.clone(),
+                    collisions: brace.collisions.clone(),
+                    animations: brace.animations.clone(),
+                };
                 renumber(row.writer).lines(
                     &mut brace.elements,
                     &mut brace.collisions,
@@ -341,7 +368,7 @@ fn forbidden_numbers(
     forbidden
 }
 
-fn dress_numbers(binds: &ScopeBinds) -> impl Iterator<Item = u32> {
+pub(super) fn dress_numbers(binds: &ScopeBinds) -> impl Iterator<Item = u32> {
     let named = binds.names.iter().map(|name| name.id);
     let on = binds.default_on.iter().copied();
     on.chain(named).chain(binds.hover.keys().copied())
@@ -396,7 +423,7 @@ fn animations_of(shell: &Shell, def: DefRef) -> &[Animation] {
 }
 
 /// ブレス 1 つが、番号 1 つにつき写す行の数。
-fn lines_of(shell: &Shell, def: DefRef) -> usize {
+pub(super) fn lines_of(shell: &Shell, def: DefRef) -> usize {
     match def {
         DefRef::Surface(at) => {
             let s = &shell.surfaces[at];
@@ -410,17 +437,49 @@ fn lines_of(shell: &Shell, def: DefRef) -> usize {
     }
 }
 
-/// 自前の定義が写す行の数。`limit` を超えるブレスは畳み込みが捨てるので数えない。
-fn own_lines(shell: &Shell, limit: usize) -> usize {
-    shell.definitions.iter().fold(0, |used, &def| {
-        let ids = expand_targets(targets_of(shell, def)).len();
-        let lines = ids.saturating_mul(lines_of(shell, def));
-        if lines <= limit - used {
-            used + lines
-        } else {
-            used
+/// ブレス 1 つの長い行の、行の上限に足して数える分。
+pub(super) fn long_lines(shell: &Shell, def: DefRef) -> usize {
+    let text = match def {
+        DefRef::Surface(at) => {
+            let s = &shell.surfaces[at];
+            format!("{:?}", (&s.elements, &s.collisions, &s.animations))
         }
-    })
+        DefRef::Append(at) => {
+            let a = &shell.appends[at];
+            format!("{:?}", (&a.elements, &a.collisions, &a.animations))
+        }
+        _ => return 0,
+    };
+    long_text(text.len(), lines_of(shell, def))
+}
+
+/// `lines` 行を書き出した `text` 字のうち、1 行 256 字を超えた分を 64 字ごとに 1 行と数える。
+///
+/// 数十 KB の名前や多角形も 1 行なので、行の数だけでは写す量を抑えられない。
+pub(super) fn long_text(text: usize, lines: usize) -> usize {
+    text.saturating_sub(256 * (lines + 1)) / 64
+}
+
+/// 写せる行の残り。入りきらないブレスは畳み込みが捨てる。
+pub(super) struct LinesLeft(pub usize);
+
+impl LinesLeft {
+    /// `ids` 個の番号へ `lines` 行ずつ写すブレスが入るなら、その分を引く。
+    pub(super) fn takes(&mut self, ids: usize, lines: usize) -> bool {
+        let left = self.0.checked_sub(ids.saturating_mul(lines));
+        self.0 = left.unwrap_or(self.0);
+        left.is_some()
+    }
+}
+
+/// 定義の全部が写す行の数。`limit` に入りきらないブレスは数えない。
+pub(super) fn own_lines(shell: &Shell, limit: usize) -> usize {
+    let mut left = LinesLeft(limit);
+    for &def in &shell.definitions {
+        let ids = expand_targets(targets_of(shell, def));
+        left.takes(ids.len(), lines_of(shell, def));
+    }
+    limit - left.0
 }
 
 /// 絵の在るサーフェスの、相手のブレスの前に置くブレス。`element0` が在れば絵は入れない

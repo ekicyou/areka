@@ -72,7 +72,7 @@ pub struct RegionMasks {
 
 impl RegionMasks {
     /// 並びの中の `region` を全部たどり、ファイルごとに 1 度だけ `dir_of(借り口).join(書いた名前)` を
-    /// 乗算しない読みで読む。同じフォルダの 2 つの借り口は、読んだ画像を分け合う。抜き色と透過の宣言は当てない。
+    /// 乗算しない読みで読む。同じフォルダの 2 つの借り口は、読んだ画像とマスクを分け合う。抜き色と透過の宣言は当てない。
     pub fn load<'a, 'd>(
         regions: impl Iterator<Item = &'a CollisionRegion>,
         dir_of: impl Fn(LenderId) -> &'d Path,
@@ -80,6 +80,7 @@ impl RegionMasks {
     ) -> Self {
         let mut out = RegionMasks::default();
         let mut images: HashMap<(&Path, String), Option<DecodedImage>> = HashMap::new();
+        let mut shared: HashMap<_, Arc<RegionMask>> = HashMap::new();
         for region in regions {
             let file = file_key(&region.file);
             let dir = dir_of(region.file.lender());
@@ -94,9 +95,10 @@ impl RegionMasks {
             });
             let Some(image) = image else { continue };
             let rgb = [region.red, region.green, region.blue];
-            out.masks
-                .entry((file, rgb, region.invert))
+            let mask = shared
+                .entry((dir, file.1.clone(), rgb, region.invert))
                 .or_insert_with(|| Arc::new(region_mask(image, rgb, region.invert)));
+            out.masks.insert((file, rgb, region.invert), mask.clone());
         }
         out
     }

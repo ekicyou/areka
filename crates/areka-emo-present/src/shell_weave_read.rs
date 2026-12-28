@@ -5,15 +5,17 @@ use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::UseSelfAlpha;
+use areka_emo_compose::fold::MAX_COPIED_LINES;
 use areka_emo_compose::{AssetColorSpace, ElementKind, EmoWorld};
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::kv::parse_kv;
 use areka_parsers::package::{BindGroupDefaults, points_outside, read_bindgroup_defaults_quiet};
 use areka_parsers::shell::{
-    AliasFile, CollisionShape, ElementLine, LentText, PatternWord, Shell, ShellIssue, ShellText,
-    parse_alias_file, parse_all, pattern_word, split_lent_picture,
+    AliasFile, AliasOwner, CollisionShape, ElementLine, LentText, PatternWord, Shell, ShellIssue,
+    ShellText, parse_alias_file, parse_all, pattern_word, split_lent_picture,
 };
 
+use super::copy::{dress_numbers, own_lines};
 use crate::asset_space::ASSET_SPACE_KEY;
 use crate::load_records::LoadRecords;
 use crate::scale::DEFAULT_AUTHOR_DPI;
@@ -62,6 +64,19 @@ pub(crate) struct ReadShell {
     pub binds: BindGroupDefaults,
     /// `descript.txt` の、値か鍵が読めなかった行（使う設定と着せ替えだけ）。
     pub unread_rows: Vec<String>,
+    /// どの側から借りても借り口ごとに表へ入る行の数（サーフェス・借りる欄・見出しの行き先・側によらない別名とまとめ書き）。
+    shared_rows: usize,
+    /// 側 → その側の借り口だけが表へ入れる行の数（別名・まとめ書き・着せ替え）。
+    side_rows: BTreeMap<u32, usize>,
+    /// サーフェスの表を組むときに番号ごとに写した行の数。
+    pub lines: usize,
+}
+
+impl ReadShell {
+    /// `side` を借りる借り口 1 つの表へ入る行の数。
+    pub fn rows(&self, side: u32) -> usize {
+        self.shared_rows + self.side_rows.get(&side).copied().unwrap_or(0)
+    }
 }
 
 /// 相手のフォルダのうち、読めなかったもの。
@@ -124,12 +139,32 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
     let (binds, bind_rows) = read_bindgroup_defaults_quiet(dir, DefaultEncoding::Ansi);
     let mut unread_rows = unread_settings(&descript, use_self_alpha, asset_space);
     unread_rows.extend(bind_rows);
+    let lines = own_lines(&shell, MAX_COPIED_LINES);
     let world = EmoWorld::build_with_images_quiet(&shell, &images);
+    let uses = surface_uses(&world);
+    let lent_fields = lent_fields(&world);
+    let fields = lent_fields.values().map(Vec::len);
+    let headings = lent.overrides.iter().map(|o| o.targets.len());
+    // 借りる欄と見出しの行き先は、側ごとに名前から引いて残すので、ほかの行の 4 倍ほどかかる。
+    let mut shared_rows = uses.len() + 4 * fields.chain(headings).sum::<usize>();
+    let mut side_rows: BTreeMap<u32, usize> = BTreeMap::new();
+    let plain = shell.aliases.iter().map(|a| (a.owner, 1 + a.ids.len()));
+    let mixed = lent.aliases.iter();
+    let mixed = mixed.map(|a| (shell.aliases[a.alias].owner, a.targets.len()));
+    let bulks = lent.bulks.iter().map(|b| (b.owner, 1));
+    let dresses = binds.iter();
+    let dresses = dresses.map(|(&side, b)| (AliasOwner::Character(side), dress_numbers(b).count()));
+    for (owner, rows) in plain.chain(mixed).chain(bulks).chain(dresses) {
+        *match owner {
+            AliasOwner::Character(side) => side_rows.entry(side).or_default(),
+            _ => &mut shared_rows,
+        } += rows;
+    }
 
     Ok(ReadShell {
         dir: dir.to_path_buf(),
-        uses: surface_uses(&world),
-        lent_fields: lent_fields(&world),
+        uses,
+        lent_fields,
         digit_images: digit_images(&names),
         dangling: world.dangling_pattern_targets(),
         undrawn: undrawn_elements(undrawn, image_elements),
@@ -147,6 +182,9 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         dpi: author_dpi(&descript),
         binds,
         unread_rows,
+        shared_rows,
+        side_rows,
+        lines,
     })
 }
 

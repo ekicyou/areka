@@ -7,7 +7,7 @@ use areka_parsers::shell::{AliasOwner, LenderId, SortOrder, parse};
 
 use super::{LenderFacts, LenderKey, Lenders};
 use crate::lent_keys::{BulkRef, LentKeys};
-use crate::surface_keys::SurfaceKeys;
+use crate::surface_keys::{KeyAnswer, SurfaceKeys};
 use crate::world::{AssetColorSpace, EmoWorld};
 
 const OWN: LenderId = LenderId(0);
@@ -160,9 +160,16 @@ fn shared_owner_has_its_own_table() {
     let mut keys = SurfaceKeys::default();
     assert!(keys.insert(AliasOwner::Shared, "通常".into(), vec![3]));
     assert!(!keys.is_empty());
-    assert_eq!(keys.shared_alias("通常"), Some(&[3][..]));
     assert_eq!(keys.character_alias(0, "通常"), None);
     assert_eq!(keys.surface_name("通常"), None);
+    for character in [None, Some(0), Some(1)] {
+        let answer = keys.resolve(character, "通常");
+        assert_eq!(answer, KeyAnswer::Surface(3), "{character:?}");
+    }
+    // ほかの表に同じ鍵が在っても、上書きせずに先に引かれる。
+    assert!(keys.insert(AliasOwner::Character(0), "通常".into(), vec![4]));
+    assert!(keys.insert(AliasOwner::SurfaceName, "通常".into(), vec![5]));
+    assert_eq!(keys.resolve(Some(0), "通常"), KeyAnswer::Surface(3));
 }
 
 /// 借りた面の上限の記録は `debug!` で、自前の面の「初めの 1 度」の `error!` を使い切らない。

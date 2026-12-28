@@ -330,6 +330,11 @@ fn each_lender_reads_from_its_own_folder_and_a_shared_folder_is_read_once() {
     for id in [1, 2] {
         assert_eq!(bits(masks.get(&lent("a.png", id)).unwrap()), [false]);
     }
+    let same = [1, 2].map(|id| masks.get(&lent("a.png", id)).unwrap());
+    assert!(
+        Arc::ptr_eq(same[0], same[1]),
+        "マスクも借り口ごとに作らない"
+    );
     assert!(masks.get(&lent("a.png", 3)).is_none());
     let [(file, _)] = masks.unreadable() else {
         panic!("{:?}", masks.unreadable());

@@ -80,11 +80,6 @@ impl SurfaceKeys {
         self.names.get(key).map(Vec::as_slice)
     }
 
-    /// 頭の無い `surface.alias` の別名（無ければ None）。
-    pub fn shared_alias(&self, key: &str) -> Option<&[u32]> {
-        self.shared.get(key).map(Vec::as_slice)
-    }
-
     /// 後勝ちで載せる。知らない持ち主は載せず false。
     pub fn insert(&mut self, owner: AliasOwner, key: String, ids: Vec<u32>) -> bool {
         match owner {
