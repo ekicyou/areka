@@ -41,6 +41,8 @@ mod desktop;
 mod growth;
 #[path = "window_reopen_real_run/menu.rs"]
 mod menu;
+#[path = "window_reopen_real_run/races.rs"]
+mod races;
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -56,6 +58,7 @@ use desktop::{HOST_CLASS, Records, Win, windows_of};
 use growth::{
     Sample, Slopes, Verdict, build_stamp, first_fitted_round, fit, judge, read_idle, write_idle,
 };
+use races::race_run;
 
 const ROUNDS_ENV: &str = "AREKA_WINDOW_REOPEN";
 const FOLDER: &str = "window-reopen";
@@ -163,6 +166,12 @@ fn repeat(
     mut read: impl FnMut() -> Result<Sample, String>,
     mut cycle: impl FnMut(&mut Records, usize) -> Result<(), String>,
 ) -> Result<Rounds, String> {
+    rec.add(format!(
+        "pace: every {} s, read {} s after close, run limit {} s, 1 MB = 1048576 bytes",
+        pace.interval.as_secs(),
+        pace.after_close.as_secs(),
+        pace.limit.as_secs()
+    ));
     let before = read().map_err(|e| format!("before the first round: {e}"))?;
     rec.add(format!(
         "before: private_mb={:.2} handles={}",
@@ -279,12 +288,6 @@ fn conditions(rec: &mut Records, exe: &Path, child: &str, rounds: usize) -> Resu
     rec.add(format!("exe_modified_unix_ns: {stamp}"));
     rec.add(format!("commit: {commit}"));
     rec.add(format!("rounds: {rounds}"));
-    rec.add(format!(
-        "pace: every {} s, read {} s after close, run limit {} s, 1 MB = 1048576 bytes",
-        PACE.interval.as_secs(),
-        PACE.after_close.as_secs(),
-        PACE.limit.as_secs()
-    ));
     Ok(())
 }
 
@@ -318,6 +321,10 @@ fn press_close(
     if round == 1 {
         picture(rec, window.rect);
     }
+    post_close(&window)
+}
+
+fn post_close(window: &Win) -> Result<(), String> {
     // SAFETY: 列挙した窓へ値だけを送る。窓が消えていれば失敗が返るだけ。
     let sent = unsafe { PostMessageW(window.h, WM_CLOSE as u32, 0, 0) };
     if sent.as_bool() {
@@ -509,6 +516,12 @@ fn areka_settings() {
 #[test]
 fn areka_menu_thumbnail() {
     areka_run("areka_menu_thumbnail", Act::Menu);
+}
+
+/// 増えは測らない。閉じる前後の頼みが、どの順でも失われないかを見る。
+#[test]
+fn close_races() {
+    race_run("close_races");
 }
 
 #[test]

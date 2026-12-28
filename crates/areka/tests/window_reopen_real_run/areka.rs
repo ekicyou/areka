@@ -10,7 +10,7 @@ use sample_ghost_kit::ascii;
 
 use crate::child::{Meter, WAIT, wait_until};
 use crate::common::{json, per_monitor, wait_new};
-use crate::desktop::{self, Records, windows_of};
+use crate::desktop::{self, Records, Win, windows_of};
 use crate::menu::{ThumbnailMenu, reactor_thread};
 use crate::{
     FOLDER, PACE, Rounds, START_WAIT, conditions, gate, idle_name, press_close, repeat, report,
@@ -29,9 +29,9 @@ const NOTHING: &str = r"\0\e";
 
 /// 台本で開く areka の窓。
 pub struct AppWindow {
-    script: &'static str,
+    pub script: &'static str,
     title_end: &'static str,
-    opened: &'static str,
+    pub opened: &'static str,
     closed: &'static str,
 }
 
@@ -68,17 +68,26 @@ pub fn areka_run(name: &'static str, act: Act) {
     per_monitor();
     let mut rec = Records::new(FOLDER, name);
     let exe = Path::new(env!("CARGO_BIN_EXE_areka"));
-    let run = measure(&mut rec, exe, act, rounds);
-    report(&mut rec, name, exe, rounds, run);
-}
-
-fn measure(rec: &mut Records, exe: &Path, act: Act, rounds: usize) -> Result<Rounds, String> {
-    let started = Instant::now();
     let does = match act {
         Act::Nothing => NOTHING,
         Act::Window(window) => window.script,
         Act::Menu => "right click menu with a thumbnail",
     };
+    let run = with_areka(&mut rec, does, rounds, |rec, child, started| {
+        reopen_areka(rec, child, act, started, rounds)
+    });
+    report(&mut rec, name, exe, rounds, run);
+}
+
+/// areka を起こして `job` をさせ、areka の記録を残して閉じる。`job` には、子を起こす前の時刻も渡す。
+pub fn with_areka<T>(
+    rec: &mut Records,
+    does: &str,
+    rounds: usize,
+    job: impl FnOnce(&mut Records, &mut desktop::Child, Instant) -> Result<T, String>,
+) -> Result<T, String> {
+    let started = Instant::now();
+    let exe = Path::new(env!("CARGO_BIN_EXE_areka"));
     conditions(rec, exe, &format!("areka emo2 {does}"), rounds)?;
     let run = RealRun::new(exe)
         .launch(Launch::Sample {
@@ -95,7 +104,7 @@ fn measure(rec: &mut Records, exe: &Path, act: Act, rounds: usize) -> Result<Rou
         run,
         reactor_tid: None,
     };
-    let done = reopen_areka(rec, &mut child, act, started, rounds);
+    let done = job(rec, &mut child, started);
     // 子を閉じる所で落ちても、止まった回と理由と記録を残す。
     if let Err(reason) = &done {
         rec.add(format!("stopped: {reason}"));
@@ -124,6 +133,12 @@ fn complete_sample(staged: &Staged<'_>) {
     .expect("サムネイルを写す");
 }
 
+pub fn wait_boot_talk(run: &Run) -> Result<(), String> {
+    wait_new(run, BOOT_TALK_DONE, 0, BOOT_TALK_SECS)
+        .map(|_| ())
+        .ok_or_else(|| format!("the boot talk did not end in {BOOT_TALK_SECS} s"))
+}
+
 fn reopen_areka(
     rec: &mut Records,
     child: &mut desktop::Child,
@@ -131,8 +146,7 @@ fn reopen_areka(
     started: Instant,
     rounds: usize,
 ) -> Result<Rounds, String> {
-    wait_new(&child.run, BOOT_TALK_DONE, 0, BOOT_TALK_SECS)
-        .ok_or_else(|| format!("the boot talk did not end in {BOOT_TALK_SECS} s"))?;
+    wait_boot_talk(&child.run)?;
     let mut meter = Meter::start(child.run.pid())?;
     sleep(START_WAIT);
     if matches!(act, Act::Menu) {
@@ -157,7 +171,14 @@ fn reopen_areka(
     Ok(done)
 }
 
-fn play(run: &mut Run, script: &str) -> Result<(), String> {
+/// `window` の題の窓（隠れた窓も含む）。
+pub fn titled(pid: u32, window: &AppWindow) -> Option<Win> {
+    windows_of(pid)
+        .into_iter()
+        .find(|w| w.title.ends_with(window.title_end))
+}
+
+pub fn play(run: &mut Run, script: &str) -> Result<(), String> {
     let args = format!("{{\"script\":{}}}", json(script));
     match run.call("sakurascript", &args) {
         Ok(reply) if !reply.is_error => Ok(()),
@@ -176,24 +197,23 @@ fn reopen_app_window(
     round: usize,
 ) -> Result<(), String> {
     let pid = run.pid();
-    let titled = || {
-        windows_of(pid)
-            .into_iter()
-            .find(|w| w.title.ends_with(window.title_end))
-    };
+    let titled = || titled(pid, window);
     let shown = || titled().filter(|w| w.visible);
-    let record = |run: &Run, line: &str| {
-        wait_new(run, line, round - 1, WAIT.as_secs())
-            .ok_or_else(|| format!("no record {line} in {} s", WAIT.as_secs()))
-    };
     play(run, window.script)?;
-    record(run, window.opened)?;
+    record(run, window.opened, round - 1)?;
     wait_until("showing the window", || Ok(shown()))?;
     press_close(rec, round, shown)?;
-    record(run, window.closed)?;
+    record(run, window.closed, round - 1)?;
     wait_until("closing the window", || {
         Ok(titled().is_none().then_some(()))
     })
+}
+
+/// `needle` の記録が `count` 本を超えるまで待つ。
+pub fn record(run: &Run, needle: &str, count: usize) -> Result<(), String> {
+    wait_new(run, needle, count, WAIT.as_secs())
+        .map(|_| ())
+        .ok_or_else(|| format!("no new record {needle} in {} s", WAIT.as_secs()))
 }
 
 /// 閉じた窓の数だけ、最小の大きさの控えが消えたか。
