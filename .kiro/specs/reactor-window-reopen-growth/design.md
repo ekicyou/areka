@@ -392,6 +392,7 @@ $env:AREKA_WINDOW_REOPEN="100"; pwsh -NoProfile -File <絶対パス>\tools\real-
 | `blank` | `window_frame`（`TitleBar` を置く） | なし |
 | `text` | 同上 | `TextBlock` 1 つ |
 | `text-os-caption` | `window_title` だけ（OS 標準の帯） | `text` と同じ |
+| `text-strip` | `window_frame`。開いて 500 ミリ秒後に `TitleBar` を宣言から外し、標準出力へ `stripped` を 1 行出す | `text` と同じ |
 | `list` | `window_frame` | `Border` で包んだ `ComboBox` |
 
 - `list` は、マウスが入ったときの処理に、破棄されると標準出力へ `released` を 1 行出す値を持たせる。閉じた数と `released` の数が合えば、処理は解放されている。`Border` そのものは、`upstream_text` と比べてハンドルが増えないことで見る。

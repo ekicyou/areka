@@ -1,26 +1,32 @@
 //! `windows-reactor` だけで窓の開閉をくり返す、メモリの増えの最小の再現。
 //!
 //! 標準入力の `open` の行ごとに確かめの窓を 1 つ開き、標準入力が閉じたら終わる。
-//! 窓は外から `WM_CLOSE` で閉じる。
+//! 窓は外から `WM_CLOSE` で閉じる。`text-strip` の窓は、開いて少しするとタイトルバーを宣言から外し、
+//! 標準出力へ `stripped` の行を出す。
 //!
 //! ```text
-//! cargo run --release --manifest-path <絶対パス>\Cargo.toml -p areka-reactor --example window_reopen -- <blank|text|text-os-caption|list>
+//! cargo run --release --manifest-path <絶対パス>\Cargo.toml -p areka-reactor --example window_reopen -- <blank|text|text-os-caption|text-strip|list>
 //! ```
 
+use std::time::Duration;
+
 use windows_reactor::{
-    App, Border, ComboBox, Component, ComponentContext, PointerEventInfo, RoutedCallback,
-    TextBlock, View, ViewContext, WindowVisuals,
+    App, Border, ComboBox, Component, ComponentContext, ComponentTimer, Grid, PointerEventInfo,
+    RoutedCallback, TextBlock, View, ViewContext, WindowVisuals,
 };
 
 const CONTROL_TITLE: &str = "window_reopen control";
 const TEST_TITLE: &str = "window_reopen test";
 const TEXT: &str = "開閉をくり返して、閉じた窓が残すメモリを確かめる。";
+/// `text-strip` の窓を作ってから、タイトルバーを外すまで。
+const STRIP_AFTER: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Content {
     Blank,
     Text,
     TextOsCaption,
+    TextStrip,
     List,
 }
 
@@ -63,14 +69,24 @@ impl Component for Control {
     }
 }
 
-struct Test;
+struct Test {
+    stripped: bool,
+    _strip: Option<ComponentTimer>,
+}
 
 impl Component for Test {
     type Input = Content;
     type Message = ();
 
-    fn create(_: &Content, _: &ComponentContext<Self>) -> Self {
-        Self
+    fn create(content: &Content, context: &ComponentContext<Self>) -> Self {
+        Self {
+            stripped: false,
+            _strip: (*content == Content::TextStrip).then(|| context.set_timeout(STRIP_AFTER, ())),
+        }
+    }
+
+    fn update(&mut self, (): (), _: &ComponentContext<Self>) {
+        self.stripped = true;
     }
 
     fn view(&self, content: &Content, context: &mut ViewContext<Self>) -> View {
@@ -83,6 +99,17 @@ impl Component for Test {
                 context.window_title(TEST_TITLE);
                 text().into()
             }
+            Content::TextStrip if self.stripped => {
+                context.window_title(TEST_TITLE);
+                // Runs after the declaration without the title bar reached the native window.
+                context.use_effect("stripped", (), || {
+                    println!("stripped");
+                    None
+                });
+                // Upstream panics when the kind of the root changes, so the grid of `window_frame` stays.
+                Grid::new().children((text(),)).into()
+            }
+            Content::TextStrip => context.window_frame(TEST_TITLE, text()),
             Content::List => context.window_frame(TEST_TITLE, wrapped_list()),
         }
     }
@@ -115,9 +142,10 @@ fn main() -> windows_core::Result<()> {
         Some("blank") => Content::Blank,
         Some("text") => Content::Text,
         Some("text-os-caption") => Content::TextOsCaption,
+        Some("text-strip") => Content::TextStrip,
         Some("list") => Content::List,
         _ => {
-            eprintln!("usage: window_reopen <blank|text|text-os-caption|list>");
+            eprintln!("usage: window_reopen <blank|text|text-os-caption|text-strip|list>");
             std::process::exit(2);
         }
     };

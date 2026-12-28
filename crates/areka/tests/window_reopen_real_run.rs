@@ -91,6 +91,8 @@ enum Opens {
     Nothing,
     /// 題で探し、`WM_CLOSE` で閉じる窓。
     Window(&'static str),
+    /// 開いた後に自分でタイトルバーを外す窓。外した知らせを待ってから閉じる。
+    StrippedWindow(&'static str),
     Menu,
 }
 
@@ -241,7 +243,8 @@ fn reopen_example(
         || meter.read(),
         |rec, round| match opens {
             Opens::Nothing => child.alive(),
-            Opens::Window(title) => reopen_window(&mut child, title, rec, round),
+            Opens::Window(title) => reopen_window(&mut child, title, false, rec, round),
+            Opens::StrippedWindow(title) => reopen_window(&mut child, title, true, rec, round),
             Opens::Menu => reopen_menu(&mut child, rec, round),
         },
     )?;
@@ -288,6 +291,7 @@ fn conditions(rec: &mut Records, exe: &Path, child: &str, rounds: usize) -> Resu
 fn reopen_window(
     child: &mut Child,
     title: &str,
+    strips: bool,
     rec: &mut Records,
     round: usize,
 ) -> Result<(), String> {
@@ -296,6 +300,9 @@ fn reopen_window(
     let shown = || titled().filter(|w| w.visible);
     child.send("open")?;
     child.wait_for("opening the window", shown)?;
+    if strips {
+        child.expect_line("stripped")?;
+    }
     press_close(rec, round, shown)?;
     child.wait_for("closing the window", || titled().is_none().then_some(()))
 }
@@ -439,6 +446,17 @@ fn upstream_text_os_caption() {
         "window_reopen",
         "text-os-caption",
         UPSTREAM_WINDOW,
+    );
+}
+
+/// 閉じる前にタイトルバーを宣言から外す。
+#[test]
+fn upstream_text_strip() {
+    example_run(
+        "upstream_text_strip",
+        "window_reopen",
+        "text-strip",
+        Opens::StrippedWindow("window_reopen test"),
     );
 }
 
