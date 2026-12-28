@@ -400,8 +400,8 @@ impl<P: Port> Watcher<P> {
 ### WindowsPort
 
 - 裏のスレッドの始めに `CoInitializeEx(COINIT_MULTITHREADED)` を呼び、`UserNotificationListener::Current()` を 1 つ持つ。どちらかに失敗したら `os_notification_start_failed` を警告に残し、スレッドを終える（7.5）。
-- `list` は `GetNotificationsAsync(Toast)` を `join` で待ち、番号と `UserNotification` を返す。番号の取れない要素は飛ばす。
-- `read` は、`AppInfo` から表示名と家族名、`Visual` の `GetBinding("ToastGeneric")` から文の要素を取る。表示名と家族名は取れなければ `None` とする。`ToastGeneric` の組が無いときは、文の要素を空にする。文の要素を読む途中のエラーは `Err` とする。
+- `list` は `GetNotificationsAsync(Toast)` を `join` で待ち、番号と `UserNotification` を返す。番号の取れない要素は飛ばし、エラーの番号が変わるまで 1 回だけ警告を残す。
+- `read` は、`AppInfo` から表示名と家族名、`Visual` の `GetBinding("ToastGeneric")` から文の要素を取る。表示名と家族名は取れなければ `None` とし、取れなかった値の名前とエラーの番号を `debug` で残す。パッケージの無いアプリで取れないのが普通かどうかは公式の文書に無いので、警告にはしない。`ToastGeneric` の組が無いときは、文の要素を空にする。文の要素を読む途中のエラーは `Err` とする。
 - `NotificationChanged` の処理は `Command::Changed` を送るだけで、引数を読まない。
 - エラーは `HRESULT` の数だけを上へ渡す。Windows のエラーの文は渡さない。
 - 同じファイルに、UI スレッドが呼ぶ 2 つの関数を置く。
@@ -540,7 +540,7 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 
 ## Error Handling
 
-どの失敗も areka を止めない。記録に書くのは、通知の番号・件数・拾い方・許可の状態・エラーの番号だけである。
+どの失敗も areka を止めない。記録に書くのは、通知の番号・件数・拾い方・許可の状態・読めなかった値の種類・エラーの番号だけである。
 
 | 起きたこと | 動き | 記録 |
 | --- | --- | --- |
@@ -549,6 +549,9 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 | 登録の失敗 | その起動の間は読み取り | `os_notification_subscribe_failed`（warn）と、拾い方の `os_notification_started`（info） |
 | 一覧の失敗 | 5 秒後に読み直す | `os_notification_list_failed`（warn・番号が変わるまで 1 回）、戻ったら `os_notification_list_recovered`（info） |
 | 1 件の中身の失敗 | その 1 件を飛ばす | `os_notification_read_failed`（warn） |
+| 番号の取れない要素 | その要素を飛ばす | `os_notification_id_failed`（warn・番号が変わるまで 1 回） |
+| 届いた時刻が取れない | いちばん古い物として並べる | `os_notification_time_failed`（warn） |
+| 送り元の表示名か家族名が取れない | 無いものとして送る | `os_notification_value_missing`（debug） |
 | 同意を求められない | 設定の画面を開く | `os_notification_consent_failed`（warn） |
 | 設定の画面を開けない | 何もしない | `os_notification_settings_failed`（warn） |
 | 選択を保存できない | その起動の間は選択のとおり | `os_notification_choice_unsaved`（warn） |

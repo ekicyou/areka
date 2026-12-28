@@ -169,7 +169,7 @@ ukadoc を MCP の道具で引いた。
 #### Acceptance Criteria
 1. The areka shall 通知の中身をファイルや記憶の置き場に保存しない。
 2. The areka shall 通知の中身をネットワークへ送らない。
-3. The areka shall この機能の記録に、どの段でも通知の中身を書かない。書いてよい物は、通知の番号・件数・拾い方・許可の状態・エラーの番号とする。
+3. The areka shall この機能の記録に、どの段でも通知の中身を書かない。書いてよい物は、通知の番号・件数・拾い方・許可の状態・エラーの番号・読めなかった値の種類とする。
 4. When `OnOSNotification` を SHIORI へ送るとき, the areka shall 最も細かい段の記録にも Reference の値を書かない。その返事を `OnTranslate` で SHIORI へ送るときと、再生した台本を `OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak`・`OnChoiceTimeout` で SHIORI へ送るときも同じとする。
 5. When `OnOSNotification` の返事の台本を再生するとき, the areka shall 台本の全文の代わりに、イベントの名前と、全文を省いたことだけを記録する。
 6. If 通知を扱っている間に異常終了した, then the areka shall panic の知らせに通知の中身を書かない。

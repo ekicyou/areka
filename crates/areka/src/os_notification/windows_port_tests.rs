@@ -26,6 +26,48 @@ fn elements_are_all_read_in_order() {
     assert_eq!(elements(&view).unwrap(), [3, 1, 2]);
 }
 
+#[test]
+fn items_without_a_number_are_skipped_and_warned_once_until_the_code_changes() {
+    let last = Cell::new(None);
+    let other = || Error::from_hresult(windows_core::HRESULT(0x8007_0005_u32 as i32));
+    let readings: [(Vec<Result<u32>>, usize); 6] = [
+        (vec![Ok(1), Err(failure()), Ok(2)], 1),
+        (vec![Ok(1), Err(failure()), Ok(2)], 0),
+        (vec![Ok(1), Err(other()), Ok(2)], 1),
+        (vec![Ok(1), Ok(2)], 0),
+        (vec![Ok(1), Err(other()), Err(other()), Ok(2)], 1),
+        (vec![Ok(1), Ok(2)], 0),
+    ];
+    for (ids, warnings) in readings {
+        let items: Vec<_> = ids.into_iter().map(|id| (id, ())).collect();
+        let (kept, events) = capture(|| numbered(items, &last));
+        assert_eq!(kept, [(1, ()), (2, ())]);
+        assert_eq!(
+            count(&events, "os_notification_id_failed", tracing::Level::WARN),
+            warnings
+        );
+    }
+}
+
+#[test]
+fn a_value_that_cannot_be_read_is_empty_and_leaves_only_a_debug_record() {
+    let (value, events) = capture(|| noted("family", Ok("made-up".to_owned())));
+    assert_eq!(value.as_deref(), Some("made-up"));
+    assert!(events.is_empty());
+
+    let (value, events) = capture(|| noted("family", Err::<String, _>(failure())));
+    assert_eq!(value, None);
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        count(
+            &events,
+            "os_notification_value_missing",
+            tracing::Level::DEBUG
+        ),
+        1
+    );
+}
+
 const FAILED: i32 = 0x8000_4005_u32 as i32;
 
 fn failure() -> Error {

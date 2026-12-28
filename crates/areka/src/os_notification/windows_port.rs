@@ -1,5 +1,6 @@
 //! Windows の通知の口の本物。許可・一覧・中身・知らせの受け取りを `UserNotificationListener` から取る。
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -28,6 +29,8 @@ pub(super) struct WindowsPort {
     commands: Sender<Command>,
     /// 知らせの受け取りの登録。落とすと外れる。
     changed: Option<EventRevoker>,
+    /// 続いている、番号の読み取りの失敗。
+    id_error: Cell<Option<i32>>,
 }
 
 impl WindowsPort {
@@ -44,6 +47,7 @@ impl WindowsPort {
             listener: UserNotificationListener::Current().map_err(code)?,
             commands,
             changed: None,
+            id_error: Cell::new(None),
         })
     }
 }
@@ -62,22 +66,37 @@ impl Port for WindowsPort {
             .and_then(|operation| operation.join())
             .and_then(|view| elements(&view))
             .map_err(code)?;
-        Ok(items
-            .into_iter()
-            .filter_map(|item| Some((item.Id().ok()?, item)))
-            .collect())
+        let items = items.into_iter().map(|item| (item.Id(), item));
+        Ok(numbered(items, &self.id_error))
     }
 
     fn created(&self, item: &UserNotification) -> i64 {
-        item.CreationTime().map_or(0, |time| time.universal_time)
+        match item.CreationTime() {
+            Ok(time) => time.universal_time,
+            Err(error) => {
+                tracing::warn!(
+                    event = "os_notification_time_failed",
+                    code = format_args!("{:#010x}", code(error)),
+                    "[os_notification] 通知の時刻を読めないので、いちばん古い物として並べます"
+                );
+                0
+            }
+        }
     }
 
     fn read(&self, item: &UserNotification) -> std::result::Result<Content, i32> {
         let texts = texts(item).map_err(code)?;
-        let app = item.AppInfo().ok();
+        let app = noted("app_info", item.AppInfo());
         Ok(Content {
-            family: app.as_ref().and_then(|app| app.PackageFamilyName().ok()),
-            app: app.and_then(|app| app.DisplayInfo().ok()?.DisplayName().ok()),
+            family: app
+                .as_ref()
+                .and_then(|app| noted("family", app.PackageFamilyName())),
+            app: app.and_then(|app| {
+                noted(
+                    "display_name",
+                    app.DisplayInfo().and_then(|info| info.DisplayName()),
+                )
+            }),
             texts,
         })
     }
@@ -179,6 +198,48 @@ fn to_access(status: UserNotificationListenerAccessStatus) -> Access {
 /// 集まりの要素を順に全部読む。`IntoIterator` は途中の失敗を「終わり」にするので使わない。
 fn elements<T: RuntimeType + 'static>(view: &IVectorView<T>) -> Result<Vec<T>> {
     (0..view.Size()?).map(|index| view.GetAt(index)).collect()
+}
+
+/// 番号の取れた要素だけを返す。読めない要素は一覧に残り続けるので、警告は `last` と番号が違うときだけ残す。
+fn numbered<T>(
+    items: impl IntoIterator<Item = (Result<u32>, T)>,
+    last: &Cell<Option<i32>>,
+) -> Vec<(u32, T)> {
+    let mut failed = None;
+    let kept = items
+        .into_iter()
+        .filter_map(|(id, item)| match id {
+            Ok(id) => Some((id, item)),
+            Err(error) => {
+                failed.get_or_insert(code(error));
+                None
+            }
+        })
+        .collect();
+    if last.replace(failed) != failed
+        && let Some(code) = failed
+    {
+        tracing::warn!(
+            event = "os_notification_id_failed",
+            code = format_args!("{code:#010x}"),
+            "[os_notification] 番号を読めない通知を飛ばします"
+        );
+    }
+    kept
+}
+
+/// 送り元の値。パッケージの無いアプリで取れないのが普通かどうかは公式の文書に無いので、警告にはしない。
+fn noted<T>(what: &'static str, value: Result<T>) -> Option<T> {
+    value
+        .map_err(|error| {
+            tracing::debug!(
+                event = "os_notification_value_missing",
+                what,
+                code = format_args!("{:#010x}", code(error)),
+                "[os_notification] 通知の送り元の値を読めないので、無いものとして扱います"
+            );
+        })
+        .ok()
 }
 
 /// 通知の文の要素。`ToastGeneric` の組が無ければ空。
