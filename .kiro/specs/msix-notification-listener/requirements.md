@@ -156,7 +156,7 @@ ukadoc を MCP の道具で引いた。
 2. The areka shall Reference0 に送り元のアプリの表示名、Reference1 に題、Reference2 に本文を入れる。
 3. The areka shall 通知の文の最初の要素を題とし、残りの要素を本文とする。
 4. When 本文の要素が 2 つ以上あるとき, the areka shall 要素をバイト値 1 で区切って Reference2 に入れる。
-5. When 送り元の名前・題・本文の要素の中に改行かタブがあるとき, the areka shall それを半角空白に置き換える。
+5. When 送り元の名前・題・本文の要素の中に改行・タブ・バイト値 1 があるとき, the areka shall それを半角空白に置き換える。
 6. If 送り元の名前・題・本文のどれかが無い, then the areka shall その Reference を空文字にし、ほかの Reference の位置を変えない。
 7. The areka shall `OnOSNotification` を返事を受ける形（GET）で送り、返った台本をほかのイベントの返事と同じ決まりで再生する。
 8. When 新しい通知が届いたとき, the areka shall 起きているゴーストのすべてに送る。
@@ -170,7 +170,7 @@ ukadoc を MCP の道具で引いた。
 1. The areka shall 通知の中身をファイルや記憶の置き場に保存しない。
 2. The areka shall 通知の中身をネットワークへ送らない。
 3. The areka shall この機能の記録に、どの段でも通知の中身を書かない。書いてよい物は、通知の番号・件数・拾い方・許可の状態・エラーの番号とする。
-4. When `OnOSNotification` を SHIORI へ送るとき, the areka shall 最も細かい段の記録にも Reference の値を書かない。その返事を `OnTranslate` で SHIORI へ送るときも同じとする。
+4. When `OnOSNotification` を SHIORI へ送るとき, the areka shall 最も細かい段の記録にも Reference の値を書かない。その返事を `OnTranslate` で SHIORI へ送るときと、再生した台本を `OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak`・`OnChoiceTimeout` で SHIORI へ送るときも同じとする。
 5. When `OnOSNotification` の返事の台本を再生するとき, the areka shall 台本の全文の代わりに、イベントの名前と、全文を省いたことだけを記録する。
 6. If 通知を扱っている間に異常終了した, then the areka shall panic の知らせに通知の中身を書かない。
 7. The areka shall 通知を拾う部分では、通知の中身をイベントを送り終えた後まで持ち続けない。くり返しを防ぐために持つ物は、通知を見分ける番号だけとする。
@@ -227,6 +227,6 @@ ukadoc を MCP の道具で引いた。
 | 4 | areka 自身の通知 | 除く。この spec は MSIX 版だけを作り、zip 版は `tasktray-balloon` へ申し送る。ほかのアプリは除かない | 通知を出す返事がまた通知を呼ぶのを止める。zip 版の見分けは通知の出し方で決まる | 4.7 |
 | 5 | イベントの名前と Reference | `OnOSNotification`。送り元・題・本文の 3 つ | 本文が無いと、題が人の名前だけの通知で用件が分からない。ほかの値は後ろに足せる | 5.1・5.2 |
 | 6 | 送る相手 | 起きている全員 | 正典の `OnRecycleBinStatusUpdate` と同じ | 5.8 |
-| 7 | 中身に含まれるさくらスクリプト | `\` と `%` を打ち消し、改行とタブを半角空白にして送る | 通知の文は第三者が書く。外から来た文を渡す正典の `OnExecuteICalComplete` と同じ形 | 5.5・5.10・8.2 |
-| 8 | 記録に書かない範囲 | `OnOSNotification` と、その返事の `OnTranslate` の Reference、返事の台詞の全文を省く。ほかの経路は説明に書く | `actor.rs` の変更は記録の 1 行だけにし、`shell-tooltip` の担当へ知らせる | 6.4・6.5・6.8 |
+| 7 | 中身に含まれるさくらスクリプト | `\` と `%` を打ち消し、改行・タブ・バイト値 1 を半角空白にして送る | 通知の文は第三者が書く。外から来た文を渡す正典の `OnExecuteICalComplete` と同じ形 | 5.5・5.10・8.2 |
+| 8 | 記録に書かない範囲 | `OnOSNotification` と、その返事の `OnTranslate` の Reference、台本を送り直す 4 つのイベントの Reference、返事の台詞の全文を省く。ほかの経路は説明に書く | `actor.rs` の変更は記録の 1 行だけにし、`shell-tooltip` の担当へ知らせる | 6.4・6.5・6.8 |
 | 9 | 実機の試し | 設計の前に行った。zip 版は一覧の読み取りで、MSIX 版は知らせの受け取りで拾える | 公式の記載が無い所を、推測で設計しない | 3.1・3.2・10.2〜10.4 |
