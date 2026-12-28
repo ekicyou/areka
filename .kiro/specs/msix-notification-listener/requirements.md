@@ -64,7 +64,11 @@ ukadoc を MCP の道具で引いた。
 - 同じ頁は、初めて動かすときの流れの中で許可を求めるよう勧めている。
 - 通知の文は複数の要素に分かれている。最初の要素を題、残りを本文として扱う例が載っている。
 
-確かめていないこと: MSIX 版で知らせの受け取りが実際に働くか。zip 版で同意の問い合わせが出て、一覧が読めるか。どちらも設計の前に実機で確かめる（要件 10）。
+### 実機の試し（`research.md` の 12 章）
+
+- **zip 版の形（package identity 無し）**: 同意の問い合わせを一度も出さないうちから許可は「許した」で、求めても問い合わせは出ない。一覧と中身は読めて、新しい通知も見つかる。知らせの受け取りは `0x80070490` で始められない。
+- したがって zip 版では、Windows の許可だけでは利用者が自分で決めたことにならない。zip 版だけ、受け取るかの選択を areka が持つ（要件 1.12〜1.16）。
+- **MSIX 版の形**: まだ確かめていない。設計の前に確かめる（要件 10）。
 
 ### 今の areka の動き
 
@@ -82,7 +86,7 @@ ukadoc を MCP の道具で引いた。
   - 通知を読む能力の宣言は、着地済みの `msix-package-build` のマニフェストに在る。`dist/msix/` は変えない。
   - 掲載情報・プライバシーポリシー・認定の注意書き・`dist/README.txt`・`book/src/install.md` は `msix-store-release` が書く。この spec は触らず、決まった動きを要件 9 で渡す。
   - 台本から通知を出す働きは `tasktray-balloon` が持つ。MSIX 版で自分の通知を除くことは要件 4 で決める。zip 版の見分けは通知の出し方で決まるので、`tasktray-balloon` へ申し送る。
-  - `doc/settings-map.md` の、この spec の設定画面の項目は 0 件のまま変えない。
+  - 設定画面の項目はこの spec では作らない。zip 版の「受け取るか」の値は、`doc/settings-map.md` に「通信とプライバシー」の P の行として書く（要件 8.7）。
 
 ## Requirements
 
@@ -90,17 +94,22 @@ ukadoc を MCP の道具で引いた。
 **Objective:** As a areka の利用者, I want 通知を読ませるかを自分で決め、後から変えられること, so that 知らないうちに通知を読まれない
 
 #### Acceptance Criteria
-1. While 許可が「許した」でない, the areka shall 通知を読まず、`OnOSNotification` を送らない。
+1. While 許可が「許した」でないか、zip 版で「受け取る」が選ばれていない, the areka shall 通知を読まず、`OnOSNotification` を送らない。
 2. The areka shall 起動しただけでは同意の問い合わせを出さない。
 3. The areka shall 右クリックメニューに、通知を読む許可のための項目を 1 つ置く。
-4. When 許可が「まだ答えていない」のときに利用者がその項目を選んだとき, the areka shall 同意の問い合わせを出す。
-5. When 許可が「許した」か「拒んだ」のときに利用者がその項目を選んだとき, the areka shall 許可を変えられる Windows の設定の画面を開く。
+4. While MSIX 版として動いている, when 許可が「まだ答えていない」のときに利用者がその項目を選んだとき, the areka shall 同意の問い合わせを出す。
+5. While MSIX 版として動いている, when 許可が「許した」か「拒んだ」のときに利用者がその項目を選んだとき, the areka shall 許可を変えられる Windows の設定の画面を開く。
 6. If 同意の問い合わせを出せなかった, then the areka shall 理由を警告として記録し、許可を変えられる Windows の設定の画面を開く。
 7. If Windows の設定の画面を開けなかった, then the areka shall 理由を警告として記録する。
 8. When 利用者が同意の問い合わせで許したとき, the areka shall 再起動を待たずに通知を拾い始める。
 9. When 利用者が拒んだか、答えずに問い合わせを閉じたとき, the areka shall 結果を記録し、利用者がもう一度メニューの項目を選ぶまで同意を求めない。
 10. While 同意の問い合わせが出ている, the areka shall ゴーストの表示・会話・終了の操作を止めない。
 11. While 同意の問い合わせが出ている, when 利用者がメニューの項目をもう一度選んだとき, the areka shall 2 つ目の問い合わせを出さない。
+12. While zip 版として動いている, when 利用者がその項目を選んだとき, the areka shall 「受け取る」と「受け取らない」を切り替え、その場で通知を拾い始めるかやめる。
+13. While zip 版として動いている, the areka shall 今「受け取る」になっているかをメニューの項目で示す。
+14. The areka shall zip 版の選択を保存して次の起動でも使い、選んだことが無いときは「受け取らない」とする。
+15. If zip 版の選択を保存できなかった, then the areka shall 理由を警告として記録し、その起動の間は選択のとおりに動く。
+16. While zip 版として動いていて許可が「許した」でない, when 利用者が「受け取る」を選んだとき, the areka shall 許可を変えられる Windows の設定の画面を開く。
 
 ### Requirement 2: 許可が途中で変わったとき
 **Objective:** As a areka の利用者, I want Windows の設定で変えた許可が動いている areka に効くこと, so that やめたいときにすぐやめられる
@@ -117,7 +126,7 @@ ukadoc を MCP の道具で引いた。
 
 #### Acceptance Criteria
 1. While MSIX 版として動いていて許可が「許した」, the areka shall 知らせの受け取りで通知を拾う。
-2. While zip 版として動いていて許可が「許した」, the areka shall 読み取りで通知を拾う。
+2. While zip 版として動いていて、許可が「許した」で「受け取る」が選ばれている, the areka shall 読み取りで通知を拾う。
 3. If 知らせの受け取りを始められなかった, then the areka shall 理由を警告として記録し、その起動の間は読み取りで通知を拾う。
 4. The areka shall どちらの拾い方で動いているかを、拾い始めたときと切り替えたときに記録する。
 5. While 読み取りで拾っている, the areka shall 5 秒の間隔で一覧を読む。
@@ -134,7 +143,7 @@ ukadoc を MCP の道具で引いた。
 #### Acceptance Criteria
 1. When 許可された後に新しい通知が届いたとき, the areka shall その通知について `OnOSNotification` を各ゴーストへ 1 回だけ送る。
 2. When 通知を拾い始めたとき, the areka shall その時点で通知センターに残っていた通知を新しい通知として扱わない。
-3. When 取り消された許可が戻って拾い直すとき, the areka shall 拾っていなかった間に届いた通知を新しい通知として扱わない。
+3. When 取り消された許可が戻るか、zip 版で「受け取る」が選び直されて拾い直すとき, the areka shall 拾っていなかった間に届いた通知を新しい通知として扱わない。
 4. When 知らせの受け取りから読み取りへ切り替えたとき, the areka shall すでに知らせた通知をもう一度知らせない。
 5. When 通知が消されたとき, the areka shall イベントを送らない。
 6. When 1 回の読み取りで新しい通知が 2 つ以上見つかったとき, the areka shall 届いた順に、1 つの通知につき 1 つのイベントを送る。
@@ -174,7 +183,7 @@ ukadoc を MCP の道具で引いた。
 
 #### Acceptance Criteria
 1. The areka shall ゴーストを出さない起動（MCP の中継・`--help`・`--offline-dump`）では、許可を確かめず、通知を拾わない。
-2. Where `--option readonly` で起動した, the areka shall 普通の起動と同じに通知を拾い、この機能のために何も保存しない。
+2. Where `--option readonly` で起動した, the areka shall 普通の起動と同じに通知を拾い、この機能のために何も保存しない。zip 版の選択の変更は、その起動の間だけ効く。
 3. When areka が終わるとき, the areka shall 知らせの受け取りと読み取りをやめ、それより後にイベントを送らない。
 4. While 同意の問い合わせか一覧の読み取りの答えを待っている, when 利用者が areka を終わらせたとき, the areka shall その答えを待たずに終わる。
 5. If 通知を拾う働きを始められなかった, then the areka shall 理由を警告として記録し、ほかの働きを普段どおりに動かす。
@@ -189,6 +198,7 @@ ukadoc を MCP の道具で引いた。
 4. The areka shall マニュアルの記録を人に渡す前の説明に、通知の中身の扱いを書く。
 5. The areka shall マニュアルに足す説明に、`book/AUTHORING.md` の決まりどおりの版の印を付ける。
 6. The areka shall `dist/README.txt`・`book/src/install.md`・`dist/msix/` を変えない。
+7. The areka shall zip 版の「受け取るか」の値を、`doc/settings-map.md` の 4 節・5 節・7.2 節に書く。
 
 ### Requirement 9: ストアの申請への申し送り
 **Objective:** As a ストアの申請の文を書く `msix-store-release` の担当, I want 決まった動きを受け取ること, so that プライバシーポリシーと審査の手順が実物と合う
@@ -208,6 +218,7 @@ ukadoc を MCP の道具で引いた。
 5. If zip 版で同意の問い合わせが出ないまま許可が「許した」になると分かった, then the 担当者 shall zip 版では利用者がメニューで「受け取る」を選ぶまで通知を読まず、その選択を保存する形に要件を直す。
 6. The 担当者 shall MSIX 版と zip 版の両方の実機で、許す・拒む・取り消す・許し直すの 4 つと、ほかのアプリの通知が 1 回だけ届くことを確かめる。
 7. The 担当者 shall 実機の確かめの証拠に、本物の私信を残さない。
+8. The 担当者 shall zip 版の実機で、「受け取る」を選ぶ前に通知を読まないことと、選択が次の起動に残ることを確かめる。
 
 ## 要件の討議で決めたこと
 
@@ -221,4 +232,4 @@ ukadoc を MCP の道具で引いた。
 | 6 | 送る相手 | 起きている全員 | 正典の `OnRecycleBinStatusUpdate` と同じ | 5.8 |
 | 7 | 中身に含まれるさくらスクリプト | `\` と `%` を打ち消し、改行とタブを半角空白にして送る | 通知の文は第三者が書く。外から来た文を渡す正典の `OnExecuteICalComplete` と同じ形 | 5.5・5.10・8.2 |
 | 8 | 記録に書かない範囲 | `OnOSNotification` と、その返事の `OnTranslate` の Reference、返事の台詞の全文を省く。ほかの経路は説明に書く | `actor.rs` の変更は記録の 1 行だけにし、`shell-tooltip` の担当へ知らせる | 6.4・6.5・6.8 |
-| 9 | 実機の試し | 設計の前に行う。zip 版で読めなければ MSIX 版だけの機能にする。問い合わせなしで許可済みになるなら、メニューで選ぶまで読まない | 結果で要件と設計が変わる | 10.2〜10.5 |
+| 9 | 実機の試し | 設計の前に行う。zip 版で読めなければ MSIX 版だけの機能にする。問い合わせなしで許可済みになるなら、メニューで選ぶまで読まない | 結果で要件と設計が変わる。zip 版は「問い合わせなしで許可済み」だったので、要件 1.12〜1.16 を置いた | 1.12〜1.16・10.2〜10.5 |
