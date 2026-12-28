@@ -178,8 +178,8 @@ pub struct ScopeStates {
     /// per-scope の着せ替え。動的な組（[`ScopeDress::worn`]）を持つ scope はその組を、持たない
     /// scope は `static_binds`（既定・初期値）を着ている組とする（[`worn_binds`]）。
     ///
-    /// 起動時は空（書き込むのは `apply_bind`）。空である限り [`worn_binds`] は全 scope で
-    /// `static_binds` を返す。
+    /// 起動時は空（書き込むのは `apply_bind` と、着せ替えを丸ごと替える `replace_dress`）。
+    /// 空である限り [`worn_binds`] は全 scope で `static_binds` を返す。
     ///
     /// [`worn_binds`]: ScopeStates::worn_binds
     dress: HashMap<ActorKey, ScopeDress>,
@@ -755,7 +755,8 @@ impl ScopeStates {
     }
 
     /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控え・在るバルーンの面の集まり・`\b` の
-    /// 控えを捨て、捨てたスコープのうち面か `\b` の控えを持っていたもの（昇順）を返す。捨てる前に、居る人の着せ替えをしまって名札を外す。
+    /// 控えを捨て、捨てたスコープのうち面か `\b` の控えを持っていたもの（昇順）を返す。
+    /// 捨てる前に、居る人の着せ替えをしまって名札を外す。
     pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) -> BTreeSet<ActorKey> {
         let forgotten: BTreeSet<ActorKey> = (self.scopes.keys())
             .chain(self.balloon.keys())

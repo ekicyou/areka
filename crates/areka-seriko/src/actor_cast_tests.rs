@@ -231,6 +231,20 @@ fn an_arrival_draws_and_animates_like_bind_noevent() {
     }
     let held = (cast.states).current_pattern(&ActorKey::from("0"), Slot::Shell);
     assert!(top_frames(held).contains(&(20, 121)), "帽子は動いている");
+
+    // 待ちを挟まずに続く `\s` は、入れ替えた後の着せ替えで出る。
+    let at = at_ms(8000);
+    let face_after = |rig: &mut ActorRig, dressing| {
+        rig.hear_fired(at, dressing);
+        rig.hear_fired(at, emote_cue(ms(0), "0", "105"))
+    };
+    let entered = face_after(
+        &mut cast,
+        carrier_cue("1", ACTOR_COMMAND, &["enter", "うにゅう", "0"]),
+    );
+    let bound = face_after(&mut bind, wear("帽子", "麦わら", "0"));
+    assert_eq!(entered, bound);
+    assert_eq!(shows(&entered), [("0", 105, &[10][..])]);
 }
 
 /// `tokens` の合図が残した、名前の欄が `actor` の記録。

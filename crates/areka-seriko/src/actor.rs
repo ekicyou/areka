@@ -422,7 +422,8 @@ pub(crate) fn handle_message<O: SurfaceOutput>(
 ///   `Emote{key}`／`ShowSurface{id}`／`BalloonSurface` のみが解決層へ進む一本経路。担当外（非 Shell・純粋 Wait）は
 ///   良性 `debug!`＋skip（正常経路・duration honor）、破損入力は `warn!`/`error!`＋skip。常に `Continue`。
 ///   `cue_target_of == None` 枝の内側（Wait 判定より前）に `\![bind]` 名前自己選別分岐を持ち、
-///   名前が `bind` か `bind-noevent` のキャリアだけを着せ替えの腕（`actor_bind.rs`）へ渡す。
+///   名前が `bind` か `bind-noevent` のキャリアは着せ替えの腕（`actor_bind.rs`）へ、担当の `actor` は
+///   登場と退場の腕（`actor_cast.rs`）へ渡す。
 fn dispatch_message<O: SurfaceOutput>(
     resolver: &SurfaceResolver,
     bind_resolver: &BindResolver,
