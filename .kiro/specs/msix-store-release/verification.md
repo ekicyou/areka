@@ -1,0 +1,95 @@
+# 検証の記録: msix-store-release
+
+## 1. プライバシーポリシーに書いた動きと根拠
+
+`book/src/privacy.md` に書いた areka の動きと、根拠のコードか文書を並べる。日本語の節と英語の節は同じ中身なので、行は 1 つにまとめる。`crates/` の後の名前は、ファイルの中の関数か定数である。
+
+### 1.1 Windows の通知（下書き）
+
+根拠の `msix-notification-listener` は、まだ `main` に着地していない。次の表の行は全部が下書きで、着地したコードと文書でタスク 8.3 が確かめ直す。「通知の要件」は、枝 `claude/kiro-start-msix-notification-listener-db2cb6`（コミット `a62dee869`）の同 spec の `requirements.md`、「通知の設計」は同じ枝の `design.md` を指す。
+
+| 番号 | 書いた動き | 根拠 |
+|---|---|---|
+| N1 | 0.4.2 から、ほかのアプリの通知を読み、動いているゴーストに渡す。目的はゴーストの反応 | 通知の要件の Introduction・5.8。能力の宣言は `dist/msix/AppxManifest.template.xml` の `userNotificationListener` |
+| N2 | 「通知を受け取る」を選ぶまで読まない | 通知の要件 1.1・1.3、通知の設計「メニューの項目」 |
+| N3 | 選んだときに、Windows が許可を求めることがある | 通知の要件 1.6・1.9。求めが出ない PC もある（同「実機の試し」）ので「ことがある」と書く |
+| N4 | 読むのは、送り元のアプリの名前・題・本文。動いている全部のゴーストに渡す | 通知の要件 5.2・5.8 |
+| N5 | ファイルに保存せず、ネットワークへ送らない | 通知の要件 6.1・6.2 |
+| N6 | もう一度選ぶと外れる | 通知の要件 1.2・1.8 |
+| N7 | Windows の設定の「プライバシーとセキュリティ」で許可を取り消せる | 通知の要件 1.7・2.2。取り消せることは Microsoft Learn「Notification listener: Access all notifications」、設定の場所は「Policy CSP - Privacy」の LetAppsAccessNotifications |
+| N8 | ゴーストのプログラムが保存・送信することを防げない | 通知の要件 6.8 の ⑴ |
+| N9 | すぐに返す台詞は記録で省かれる | 通知の要件 6.4・6.5 |
+| N10 | 選択肢の文字・別のきっかけの台詞・ほかのゴーストへ回す台詞に使うと、記録に残ることがある | 通知の要件 6.8 の ⑵ |
+| N11 | AI のアプリに、バルーンの絵や記録を通じて渡ることがある | `crates/areka/src/mcp/dump_balloon.rs` の `answer`（最後に描いたバルーンの背景と文字を絵で返す）、`crates/areka/src/mcp/get_log.rs` の `answer`。通知の要件は、記録に省く台詞もバルーンには出す（6.5） |
+
+### 1.2 PC に残る情報
+
+| 番号 | 書いた動き | 根拠 |
+|---|---|---|
+| L1 | 記憶の中身は、前回のゴースト・位置と大きさ・設定の値など。消すまで残る | `book/src/usage-folders.md`「記憶の場所」「記憶を消す」、`crates/areka-sylphya/src/keytable.rs`（`areka.last.ghost`・`areka.window.scope(*).x`・`areka.scaling.shell` など） |
+| L2 | 記録の中身は、台詞・選んだ選択肢の文字・フォルダとファイルの場所・URL・メールのリンクの宛先と文・ゴーストのプログラムが頼んだ文など | `book/src/trouble.md`「人に渡す前に」、`crates/areka-kanade/src/schedule/script_log.rs` の `emit`、`crates/areka-kanade/src/schedule/steady.rs` の `choice_accepted`、`crates/areka-session/src/readme/opener.rs` の `execute`（OS へ渡す行き先を欄 `destination` に書く。メールのリンクは、`resolve` が作った `mailto:` の綴りがそのまま入る）、`crates/areka-update/src/lib.rs` の `walk` |
+| L3 | 記録は、何も設定しなければ今日を含めて 7 日分。古いファイルを消すのは、起動したときと、動いている間に日付が変わったときだけ。起動しなければ残り、`--option readonly` の起動でも消さない | `crates/areka-session/src/log_file/retention.rs` の `DEFAULT_KEEP_DAYS`・`is_expired`・`prune`。`prune` を呼ぶ印を立てるのは、`crates/areka-session/src/log_file.rs` の `start_on`（起動のとき。読み取りだけの起動では、その前に戻る）と `append_with`（日付が変わった後の最初の記録）の 2 か所だけ。`book/src/trouble.md`「記録のファイル」「残す日数」 |
+| L4 | 日数は「設定…」の「記録を残す日数」で変えられる。「設定…」の窓は、Windows App Runtime が入っている PC で開く | `book/src/trouble.md`「残す日数」、`doc/settings-map.md` の P29、`book/src/usage-menu.md`「設定の窓」「Windows App Runtime が無いとき」 |
+| L5 | エラーの知らせは、版・日時・エラーの文などを `%TEMP%` の `areka-panic-` で始まるファイルに書く。areka は消さない | `crates/areka/src/panic_report.rs` の `install`・`format_header`・`write_report`。このファイルを消すコードは無い |
+| L6 | 取り寄せたファイルは `%TEMP%\areka\download\` に置き、インストールの後に消す。消せなかった物は、7 日を過ぎた後の次の取り寄せで消す | `crates/areka/src/install/fetch_url.rs` の `download_dir`・`sweep_old`・`KEEP`、`book/src/authors.md`（`%TEMP%\areka\download\` の説明） |
+| L7 | zip 版の場所は `areka.exe` のあるフォルダ。フォルダを消すと一緒に消える | `crates/areka-user-data/src/establish.rs` の `probe`・`establish`、`book/src/install.md`「zip の areka を外す」 |
+| L8 | winget 版と、書き込めないフォルダの zip 版は `%LOCALAPPDATA%\areka\`。外しても残る | 同じ `probe`（winget の控えと、書けるかの確かめ）、`book/src/usage-folders.md`「利用者ごとの置き場」、`book/src/install.md`「外した後に残る物」 |
+| L9 | ストア版はパッケージの `LocalState`。アンインストールか「リセット」で消える | `crates/areka-user-data/src/package.rs` の `package_data_dir`、`.kiro/specs/completed/msix-app-identity/verification/real-machine.md` の表（実機でフォルダごと消えた） |
+| L10 | areka の記憶は `profile\areka\`、記録はその中の `logs\` | `crates/areka-user-data/src/lib.rs` の `app_profile_dir`、`crates/areka-session/src/log_file.rs` の `LOGS_DIR`・`open` |
+| L11 | ゴースト・シェル・バルーンごとの記憶は、それぞれのフォルダの中の `profile\areka\` | `book/src/usage-folders.md`「記憶の場所」の表 |
+| L12 | 足した置き場と、`AREKA_USER_ROOT`・`AREKA_PROFILE_DIR` のフォルダの中の物は、外した後も残る | `book/src/install.md`「外した後に残る物」「Microsoft Store から入れた areka を外すとき」、`crates/areka-user-data/src/lib.rs` の `USER_ROOT_ENV`・`PROFILE_DIR_ENV`。areka に外すときの処理は無く、消えるのは入れ方の仕組みが消すフォルダだけ |
+| L13 | `%TEMP%` の物は、外しただけでは消えない | `%TEMP%` は L7〜L9 のフォルダの外に在る。MSIX 版でも本物の `%TEMP%` に書かれる（`.kiro/specs/completed/msix-app-identity/verification/measure.md` の M15） |
+| L14 | 「すべて終了」で終わらせてから、`logs` か `profile\areka` を消す。areka の記憶のフォルダを消すと記録も消える | `book/src/usage-folders.md`「記憶を消す」。`logs` は次の起動で作り直される（`crates/areka-session/src/log_file.rs` の `open`） |
+| L15 | ゴーストのプログラムが書いたファイルは、この手順では消えない。中身と場所は作者が決める | `book/src/usage-folders.md`「記憶を消す」、`book/src/options.md`「それでも書かれる物」 |
+| L16 | `--option readonly` で、記憶と記録を書かない | `crates/areka-session/src/readonly.rs` の `engage`、`crates/areka-session/src/log_file.rs` の `start`、`book/src/options.md`「何も書かずに起動する」 |
+| L17 | areka は暗号化しない | 書き手は `crates/areka-session/src/log_file.rs` の `open` と `crates/areka-sylphya` の SQLite で、暗号化のコードは無い |
+| L18 | `%LOCALAPPDATA%` と `%TEMP%` の物は、同じアカウントの利用者と管理者が読める | 2026-12-28 に Windows 11 Pro 10.0.26300 で `Get-Acl` を読んだ。`%LOCALAPPDATA%\areka`・その中の `logs`・`%TEMP%`・別のパッケージの `LocalState` の許可は、SYSTEM・Administrators・本人（`LocalState` はほかにそのパッケージ自身）だけだった。areka は許可を付け替えない |
+| L19 | zip を展開したフォルダと利用者が決めたフォルダは、場所によってはほかの利用者も読める | 同じ日の `Get-Acl` で、`C:\` の直下から引き継がれる許可に `BUILTIN\Users` の読み取りが在った。areka は許可を付け替えない |
+| L20 | 同じアカウントで動くプログラムと、ゴーストのプログラムも読める | L18 の許可は利用者ごとで、プログラムごとではない。ゴーストのプログラムの権限は E13 |
+| L21 | 中継の控え（areka の版などの情報とツールの一覧）は、areka の記憶の中の `mcp-bridge\` に入る。中継を `areka.exe` の無いフォルダに置いたときは `%LOCALAPPDATA%\areka\mcp-bridge\`、Microsoft Store 版の Claude Desktop では `Claude_…\LocalCache\Local\areka\` に入ることがある。この 2 つは外しても残る | `crates/areka-mcp-bridge/src/cache.rs` の `save_server_info`・`save_tools`、`crates/areka-mcp-bridge/src/config.rs` の `CACHE_DIR_NAME`、`book/src/claude-desktop.md`「控えのファイル」「Microsoft Store 版の Claude Desktop」。どちらの場所も L7〜L9 のフォルダの外に在る |
+| L22 | winget で 0.0.2 から上げ直して使っていたときは、0.0.2 が書いた記憶が `WinGet\Packages` の中に残る | `book/src/install.md`「外した後に残る物」の表・「0.0.2 から上げ直す方へ」 |
+
+### 1.3 外へ出る情報
+
+| 番号 | 書いた動き | 根拠 |
+|---|---|---|
+| E1 | 記録や利用の統計を開発者へ送る働きは無い | 1.4 の調べ、`book/src/trouble.md`「人に渡す前に」、`doc/settings-map.md` の P25（利用の統計は「無い」） |
+| E2 | 情報が渡る場面は 5 つ | 1.4 の調べ |
+| E3 | ネットワーク更新と URL からのインストールで、URL・areka の版・接続元の IP アドレスが伝わる | `crates/areka-update/src/winhttp.rs` の `USER_AGENT`・`get`、`crates/areka-update/src/lib.rs` の `walk`（定義ファイルと、手元と違うファイルの URL を取る）、`crates/areka/src/install/fetch_url.rs` の `download`。IP アドレスは、HTTP の接続で相手に必ず伝わる |
+| E4 | 利用者の名前や記録を付け足さない | 同じ `get`（GET だけで、追加のヘッダ・参照元・本文を渡さない） |
+| E5 | 更新はメニューと台本から始まる。台本からは、確かめる画面なしに始まる | `crates/areka/src/update/mod.rs` の `UpdateReason`、`crates/areka/src/update/desk.rs` の `hand_over`、`doc/impact-tiers.md`「段ごとの扱い」（中と高は尋ねない） |
+| E6 | 台本が指す URL からの取り寄せは、確かめる画面なしに始まる。利用条件のファイルが在るときだけ、入れる前に画面が出て、断れる | `crates/areka/src/install/install_cue.rs`、`crates/areka/src/install/desk.rs` の `queue_fetch`、`crates/areka/src/install/procedure.rs` の `terms_step` |
+| E7 | `--option readonly` で、更新も URL からのインストールも始まらない | `crates/areka/src/update/readonly_refusal.rs`、`crates/areka/src/install/install_cue.rs`（読み取りだけの走りでは断る）、`book/src/options.md`「何も書かずに起動する」 |
+| E8 | リンク・メール・ファイルを Windows の既定のアプリで開く。台本は、PC の中のプログラムも起動できる。台本からは確かめる画面なしに開いて起動し、止める設定は無い | `crates/areka-session/src/readme/destination.rs` の `classify`・`classify_link`（`\![open,file,…]` は `Target::Program` になる）、`crates/areka-session/src/readme/opener.rs` の `execute`・`resolve`（`Target::Program` は、環境変数を展開し、在るファイルか、名前だけなら OS のパス探索に任せて、「開く」で OS へ渡す。権限は下げない）、`crates/areka-session/src/readme/os_port.rs` の `shell_execute`、`doc/impact-tiers.md`「段ごとの扱い」。利用者が押すリンクは `book/src/usage-menu.md` の説明書の窓、案内の画面は `crates/areka/src/menu/runtime_guide.rs` の `run_guide`（「はい」のときだけ Microsoft のダウンロードのページを開く）。設定の全項目は `doc/settings-map.md` の 7.2 |
+| E9 | つなぐ先の URL と台本は作者が決め、受け取った情報を URL に含められる | `crates/areka/src/update/worker.rs` の `HOMEURL`（更新先はゴーストのプログラムに尋ねる）、`crates/areka/src/install/judge.rs` の `script_request`、`crates/areka-session/src/readme/destination.rs` の `classify` の `browser`・`mailer`（書かれた文字のまま渡す） |
+| E10 | `http://` の URL では、通信が暗号化されない | `crates/areka-update/src/winhttp.rs` の `get`（`http` では `WINHTTP_FLAG_SECURE` を付けない）、`crates/areka/src/install/judge.rs` の `is_http`（どちらの URL も受ける） |
+| E11 | AI のアプリに、ゴーストの名前と状態・キャラクターとバルーンの絵・記録・選択肢とマウスの操作・設定の値などが渡る | `crates/areka-mcp/src/tools/` の `get_active_ghost_list`・`get_status`・`dump_surface`・`dump_balloon`・`get_log`・`wait_user_response`・`get_property`、`book/src/claude-desktop.md`「つなぐ先と控え」 |
+| E12 | 待ち受けは設定なしで始まり、パスワードなどの確かめは無く、同じ PC のプログラムならつなげる。ほかの PC からはつなげない。`AREKA_MCP_PORT` の `0` か `--sstp-listen none` で受け付けない | `crates/areka/src/main.rs` の `main`（いつも `start_mcp` を呼ぶ）、`crates/areka-mcp/src/port.rs` の `DEFAULT_PORTS`・`candidates_from_env_value`、`crates/areka-mcp/src/server.rs` の `start`（`127.0.0.1` だけに束ねる）、`crates/areka-mcp/src/gate.rs` の `check`（`Origin` と `Host` だけを見る）、`crates/areka-mcp-bridge/src/http.rs` の `post_message`（「areka は無状態で認証も無い」）、`crates/areka/src/cli/listen.rs` の `ListenPlan`・`ports_to_try`（`--sstp-listen` に番号が在れば、`AREKA_MCP_PORT` の候補を使わない）、`book/src/options.md`「待ち受け先を決める」 |
+| E13 | ゴーストのプログラムは、利用者のアカウントの権限で動く | `crates/areka-shiori-client/src/process_host.rs` の `spawn_command`（権限を下げずに子のプロセスを起こす）、`dist/msix/AppxManifest.template.xml` の `runFullTrust` |
+| E14 | ゴーストのプログラムは、クリック・選択肢の答え・落としたファイルの場所などを受け取る。キャラクターかバルーンの窓がキーの入力先の間に押したキーも、その窓のゴーストが受け取る（キーの名前と番号・押し続けた回数・Shift と Ctrl と Alt）。日本語入力がオンの文字キーは 229 で渡り、打った字は渡らない。ほかのアプリに向けたキーは渡らない | `crates/areka-kanade/src/schedule/events_allowed.rs`（`OnMouseClick`・`OnChoiceSelectEx`・`OnDirectoryDrop`・`OnKeyPress` など）、`crates/areka/src/file_drop.rs` の `on_ghost_files_dropped`。キーは `crates/areka/src/menu/shortcut.rs` の `on_ghost_key_down`・`attach_shortcut_receivers`（キャラクターの窓とバルーンの窓に受け手を差す。全体の近道は使わない）から `crates/areka/src/key_press/mod.rs` の `on_key_down`・`send`・`references`。229 は `doc/compat-architecture.md` の「日本語入力がオンのときの文字キー」の行。キーを全体で見張る API のうち、RegisterHotKey と RegisterRawInputDevices を呼ぶ所は製品の crate に無い。フックを掛けるのは `crates/wintf-winmsg-executor/src/util/msg_filter_hook.rs` の `SetWindowsHookExW` だけで、自分のスレッドのメッセージを見る `WH_MSGFILTER` である |
+| E15 | ゴーストのプログラムの通信の相手と内容は作者が決める | E13 のとおり、areka はプログラムの通信を制限しない |
+| E16 | `--option dontloadmodule` で、ゴーストのプログラムを読み込まず、ゴーストは話さない | `crates/areka-ghost/src/shiori_wiring.rs`（何を聞かれても中身なしで答える SHIORI）、`book/src/options.md`「`--option dontloadmodule`」 |
+| E17 | AI のアプリに渡った情報の扱いは、提供元が決める | E11 のとおり、答えは接続元に渡り、areka にその先を決める働きは無い |
+| E18 | 起動オプションは `areka.exe` の後ろに付ける。winget とストアでは `areka` と打つ | `book/src/options.md`、`dist/README.txt`「起動オプション」、`dist/msix/AppxManifest.template.xml` の起動用の別名 |
+
+「最後に直した日と当てはまる版」と「問い合わせ先」の節は、areka の動きを書いていない。3 つの入れ方で違う点は、L7〜L9 と E18 に在る。
+
+### 1.4 情報が外へ出る道の調べ
+
+2026-12-28 に、製品に入る crate の `src/`（テストと、開発の道具の crate を除く）を、通信・別のアプリの起動・別のプロセスの起動・クリップボードに関わる名前（`WinHttp`・`TcpListener`・`TcpStream`・`ShellExecute`・`Command::new`・`CreateProcess`・`SendMessage`・`CreateFileMapping`・`CreateNamedPipe`・`Clipboard`・`https://` など）で検索した。
+
+| 道 | 使う所 | ポリシーの場面 |
+|---|---|---|
+| WinHTTP | `crates/areka/src/update/worker.rs` と `crates/areka/src/install/fetch_url.rs` の 2 つだけ | ネットワーク更新・URL からのインストール |
+| `ShellExecuteExW` | `crates/areka-session/src/readme/os_port.rs` だけ。使うのは、`crates/areka-session/src/readme/opener.rs`（リンクと台本）・`crates/areka/src/menu/runtime_guide.rs`（Windows App Runtime の案内）・`crates/areka/src/cli/help.rs`（areka の説明書） | リンクやファイルを開くことと、プログラムの起動 |
+| `127.0.0.1` の待ち受け | `crates/areka-mcp/src/server.rs`。中継（`crates/areka-mcp-bridge/src/http.rs`）は、ここへつなぐだけ | AI のアプリとの接続 |
+| ゴーストのプログラムを動かすプロセス | `crates/areka-shiori-client/src/process_host.rs` | ゴーストのプログラムが行う通信 |
+| クリップボード | `crates/areka-reactor/src/reactor_thread/window/text.rs`。バージョン情報の窓のボタンだけが使う | 載せない。利用者が押したときに、版と CPU の種類だけを写すため（`crates/areka/src/menu/version_info.rs` の `report_line`） |
+
+次の物は、外へ出さない。
+
+- 説明書の中の画像: 同じフォルダの中のファイルだけを読む（`crates/areka/src/markdown/images.rs`）。
+- 台本の HTTP・WebSocket・ping などのタグ: 段の表（`crates/areka-runtime/src/impact_table.rs`）に名前が在るだけで、働きは無い。
+- SSTP: 受ける働きも送る働きも無い（`book/src/trouble.md`「今の areka でできないこと」）。
+- `SendMessage`: ゴーストのプログラムを動かすプロセスとのやり取り（`crates/areka-shiori-host-ipc`）と、areka 自身の窓への指示（`crates/wintf`・`crates/wintf-winmsg-executor`）だけに使う。
+- エラーの知らせ: ファイルに書くだけで送らない（`crates/areka/src/panic_report.rs`）。
