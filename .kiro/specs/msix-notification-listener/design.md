@@ -571,7 +571,7 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 - `os_notification` の中では、中身を `format!`・`panic!`・`expect` の文に入れない。Windows のエラーは番号だけを持ち回る。
 - 中身は、読んだ 1 件を Reference に組み立てて UI スレッドへ渡し、席へ送ったところで手放す。残すのは番号だけである（6.7）。
 - 保存する値は選択だけで、通信の口は使わない（6.1, 6.2）。
-- `OnOSNotification` の返事の台本が別のイベントへ回る道（`research.md` 2.2 の P5〜P8）は防がない。areka 自身が台本を送り直す P4 は `loggable` が省く。作者と利用者向けの説明で知らせる（6.8）。
+- `OnOSNotification` の返事の台本が別のイベントへ回る道（`research.md` 2.2 の P5〜P8）は防がず、作者と利用者向けの説明で知らせる（6.8）。areka 自身が台本を送り直す P4 は `loggable` が省く。
 - 受け取りを始められるのは利用者のメニューの操作だけで、MCP と台本からは変えられない。
 
 ## 設計の討議で決めたこと
