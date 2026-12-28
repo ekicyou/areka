@@ -37,7 +37,11 @@ fn rig_with(on_boot: String) -> (SwitchRig, Sender<ToolRequest>) {
 }
 
 /// 受け口へ 1 件送り、答えが届くまで汲む（届かなければ None）。
-fn ask(rig: &mut SwitchRig, requests: &Sender<ToolRequest>, call: ToolCall) -> Option<ToolOutcome> {
+pub(crate) fn ask(
+    rig: &mut SwitchRig,
+    requests: &Sender<ToolRequest>,
+    call: ToolCall,
+) -> Option<ToolOutcome> {
     let (req, pending) = ToolRequest::new(call);
     requests.send(req).expect("受け口が居る");
     let deadline = Instant::now() + SPIN_WAIT;
@@ -53,7 +57,7 @@ fn ask(rig: &mut SwitchRig, requests: &Sender<ToolRequest>, call: ToolCall) -> O
     }
 }
 
-fn references_of(rig: &SwitchRig, event: &str) -> Option<Vec<String>> {
+pub(crate) fn references_of(rig: &SwitchRig, event: &str) -> Option<Vec<String>> {
     rig.calls("A")
         .into_iter()
         .flatten()

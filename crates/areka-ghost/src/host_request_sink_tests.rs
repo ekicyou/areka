@@ -236,17 +236,15 @@ fn each_write_outcome_maps_to_its_answer_and_record() {
     ];
     for (outcome, status, reason, record) in cases {
         let mut answer = None;
-        let events = capture(|| answer = Some(write_answer(outcome.clone(), "my.flag")));
+        let events = capture_events(|| answer = Some(write_answer(outcome.clone(), "my.flag")));
         let answer = answer.unwrap();
         assert_eq!(answer.status, status, "{outcome:?}");
         assert_eq!(header(&answer, "Reason"), reason, "{outcome:?}");
-        match record {
-            Some((level, event)) => assert_logged_event(&events, level, TARGET, event),
-            None => assert!(
-                !events.iter().any(|e| e.target == TARGET),
-                "{outcome:?}: {events:?}"
-            ),
-        }
+        let records: Vec<_> = events
+            .iter()
+            .map(|e| (e.level, e.field_str("event").unwrap_or_default()))
+            .collect();
+        assert_eq!(records, Vec::from_iter(record), "{outcome:?}");
     }
 }
 

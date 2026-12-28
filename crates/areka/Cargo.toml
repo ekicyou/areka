@@ -77,6 +77,8 @@ areka-user-data = { path = "../areka-user-data" }
 tracing-subscriber = { workspace = true }
 # ShioriBackend の戻り値型（RequestError/ExitKind/ShutdownError/HelperStatus）を名前で参照する背骨の足場と、台本の SHIORI で起動を組むテスト。areka-kanade はこれらを re-export しない。
 areka-shiori-client = { path = "../areka-shiori-client" }
+# 本物の helper から本体へプロパティの書きを頼むテストが読む、試験用の v4 DLL。
+areka-shiori-testdll-v4 = { path = "../areka-shiori-testdll-v4" }
 # ログ捕捉テストの硬化機構。テスト専用・[dependencies] へは置かない。
 log-capture-kit = { path = "../log-capture-kit" }
 alloc-count-kit = { path = "../alloc-count-kit" }

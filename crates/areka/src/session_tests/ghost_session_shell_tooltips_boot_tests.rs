@@ -15,21 +15,26 @@ use areka_sylphya::{
 
 use super::ghost_session_switch_tests::{A_TO_B, ghost_a, ghost_b, lap_rig, pump_to_welcomed};
 
-/// A のシェルにだけ tooltipブレスを足して起こす。
-fn booted_rig(a: FakeShiori) -> SwitchRig {
-    let mut rig = lap_rig(a, ghost_b());
+/// A のシェルにだけ tooltipブレスを足した土台（まだ起こさない）。
+pub(super) fn tooltip_rig(a: FakeShiori) -> SwitchRig {
+    let rig = lap_rig(a, ghost_b());
     let surfaces = rig.cfg("A").ghost_root.join("shell/master/surfaces.txt");
     std::fs::OpenOptions::new()
         .append(true)
         .open(surfaces)
         .and_then(|mut f| f.write_all(b"\r\nsakura.tooltips\r\n{\r\nHead,written\r\n}\r\n"))
         .expect("A のシェルに tooltipブレスを足せる");
+    rig
+}
+
+fn booted_rig(a: FakeShiori) -> SwitchRig {
+    let mut rig = tooltip_rig(a);
     rig.boot("A");
     assert!(rig.wait_steady(), "A が定常に着く");
     rig
 }
 
-fn table(rig: &SwitchRig) -> ShellTooltipTable {
+pub(super) fn table(rig: &SwitchRig) -> ShellTooltipTable {
     rig.world
         .first_seat_map::<RuntimeWiring>()
         .expect("毎フレームの配線がある")

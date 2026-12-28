@@ -104,7 +104,7 @@
   - _Dispatch: standard — カーソルの道に倣い、複数の crate をつなぐ_
   - _Requirements: 4.9, 4.13, 9.2, 9.3_
 
-- [ ] 4. プロパティ 5 行の値と SET
+- [x] 4. プロパティ 5 行の値と SET
 - [x] 4.1 (P) 名前での書きを受け手へ渡す口を作る
   - 名前の形ごとに書きの受け手を登録できるようにし、番人が鍵の表より先に渡す。受け手には、読んだ名前と書かれた綴りの両方を渡す。綴りの取り出しは、名前の読み手と同じ区切りの関数を使う
   - ゴーストの層のほかへの書きは、受け手を呼ばずに断る。断ったら、番人が警告を 1 件だけ残す。値は記録しない
@@ -125,7 +125,7 @@
   - _Dispatch: standard — 読みは手本が在り、SET と綴りの扱いが新しい_
   - _Requirements: 1.6, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.12, 4.13, 6.3, 9.3_
 
-- [ ] 4.3 台本・SHIORI・MCP の 3 つの道で同じに働くことを確かめる
+- [x] 4.3 台本・SHIORI・MCP の 3 つの道で同じに働くことを確かめる
   - 同じ SET（替える・足す・消す・範囲の外）を 3 つの道から行い、定義リストの中身と警告の件数が同じになる
   - 同じ台本の「SET の後の GET」が、新しい文字を返す
   - 3 つの道のテストが緑
@@ -252,3 +252,6 @@
 - 4.2: `textlist(007)` は `7` として引き、足すときも `7` で残す（設計のとおり）。
 - 4.2: 結合のテストでの読みは `runtime().sylphya_reader().resolve_dotted_str`、書きは `.kvs(asker).set(PersistScope::Ghost, …)`。`booted_rig` は `Head`＝`written` の 1 行で始まる。
 - 4.2: `doc/ukadoc-coverage/ledger/property.toml` の 5 行は、まだ `vocabulary-only`。7.2 で直す。`structure.md` の一覧に `ghost_session_shell_tooltips.rs` も要るかを、7.2 で見る。
+- 4.3: `cargo test -p areka` は、先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` が要る（SHIORI の道のテストが本物の補助プロセスを使う。無いと、そのコマンドを示して赤になる）。`tools/test-all.ps1` は自分でビルドする。7.2 で `tech.md` のタスクの確かめの段に 1 文足す。
+- 4.3: 7.2 で、`structure.md` の「v4 のテスト DLL を読むクレート」の並びに `areka` を足す。
+- 4.3: 本物の SHIORI をつないだ `SwitchRig` では、起動のあいさつが終わるまで外からのイベントは `NotAccepted`。`pump_talking_until` の中で送り直す。
