@@ -5,6 +5,8 @@ mod symphonia;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+#[cfg(feature = "wma")]
+mod wma;
 
 use std::fs::File;
 use std::io::{Read, Seek};
