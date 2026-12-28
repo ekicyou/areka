@@ -1,5 +1,7 @@
 //! WMA の読み手のテスト。
 
+use std::cell::Cell;
+use std::ffi::c_void;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -10,11 +12,11 @@ use temp_path_kit::TempPath;
 use windows_core::HRESULT;
 
 use super::file_stream::{IStream, file_stream};
-use super::{WmaReader, is_cut_off, open, open_with};
+use super::{CreateSourceReader, WmaReader, is_cut_off, landed_frame, open, open_with};
 use crate::bindings::E_POINTER;
 use crate::bindings_wma::{
-    E_NOTIMPL, STATSTG, STG_E_INVALIDFUNCTION, STG_E_READFAULT, STGTY_STREAM, STREAM_SEEK,
-    STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
+    E_NOTIMPL, IMFSourceReader, STATSTG, STG_E_INVALIDFUNCTION, STG_E_READFAULT, STGTY_STREAM,
+    STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
 };
 use crate::reader::tests::tone_levels;
 use crate::reader::{ChannelLayout, OpenError, ReadError, Reader, SourceInfo};
@@ -404,22 +406,179 @@ fn seek_lands_on_the_exact_frame_and_refuses_the_end() {
     if missing_dll() {
         return;
     }
-    let mut reader = open_bytes(&specimen("tone.wma")).unwrap();
-    let whole = read_all(&mut reader).unwrap();
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
     let frames = whole.len() / 2;
-    for frame in [frames - 1, 40_001, 2_048, 2_047, 1, 0] {
-        reader.seek(frame as u64).unwrap();
-        assert!(
-            read_all(&mut reader).unwrap() == whole[frame * 2..],
-            "{frame}"
-        );
+    for fast_seek in [true, false] {
+        let mut reader = open_bytes(&tone).unwrap();
+        reader.fast_seek = fast_seek;
+        for frame in [
+            frames - 1,
+            40_960,
+            40_959,
+            40_001,
+            22_051,
+            22_050,
+            2_048,
+            2_047,
+            1,
+            0,
+        ] {
+            reader.seek(frame as u64).unwrap();
+            assert!(
+                read_all(&mut reader).unwrap() == whole[frame * 2..],
+                "{fast_seek} {frame}"
+            );
+        }
+
+        reader.seek(30_000).unwrap();
+        reader.read(&mut Vec::new(), 100).unwrap();
+        let end = frames as u64;
+        for frame in [end, end + 1, end + 22_050, u64::MAX] {
+            assert!(reader.seek(frame).is_err(), "{fast_seek} {frame}");
+        }
+        assert!(read_all(&mut reader).unwrap() == whole[2 * 30_100..]);
+    }
+}
+
+thread_local! {
+    /// 本物の関数と、このスレッドが読み手を作った回数。
+    static OPENS: Cell<(Option<CreateSourceReader>, u32)> = const { Cell::new((None, 0)) };
+}
+
+unsafe extern "system" fn counted_open(
+    bytes: *mut c_void,
+    attributes: *mut c_void,
+    out: *mut Option<IMFSourceReader>,
+) -> HRESULT {
+    let (create, opens) = OPENS.get();
+    OPENS.set((create, opens + 1));
+    // SAFETY: 引数を、同じ約束の本物の関数へそのまま渡す。
+    unsafe { create.unwrap()(bytes, attributes, out) }
+}
+
+/// シークの結果と、その間に読み手を作った回数。
+fn seek_counting_opens(reader: &mut WmaReader, frame: u64) -> (Result<(), ReadError>, u32) {
+    let create = reader.functions.create_source_reader;
+    OPENS.set((Some(create), 0));
+    reader.functions.create_source_reader = counted_open;
+    let result = reader.seek(frame);
+    reader.functions.create_source_reader = create;
+    (result, OPENS.get().1)
+}
+
+#[test]
+fn seek_trusts_block_times_only_when_they_give_a_sure_frame() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    // `origin` を早めると、時刻から決めた番号だけがその分ずれる。先頭から数えた番号はずれない。
+    for (name, fast_seek, early, frame, opens, shift) in [
+        ("moved", true, 512, 40_001, 1, 512),
+        ("just over a second", true, 512, 22_051, 1, 512),
+        ("a second", true, 512, 22_050, 1, 0),
+        ("another kind", false, 512, 40_001, 1, 0),
+        ("between two blocks", true, 256, 40_001, 2, 0),
+    ] {
+        let mut reader = open_bytes(&tone).unwrap();
+        reader.fast_seek = fast_seek;
+        reader.origin -= early * 10_000_000 / 22_050;
+        let (result, opened) = seek_counting_opens(&mut reader, frame);
+        result.unwrap();
+        assert_eq!(opened, opens, "{name}");
+        let start = 2 * (frame as usize - shift);
+        assert!(read_all(&mut reader).unwrap() == whole[start..], "{name}");
+    }
+}
+
+#[test]
+fn seek_starts_over_when_it_lands_after_the_frame() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    // Media Foundation は、ヘッダーの時間とデータの大きさの割合から移る先を決める。
+    // 欄の時間は、始まる前にためる時間（ミリ秒）を含む。
+    let properties = file_properties(&tone);
+    let lead = u64::from_le_bytes(tone[properties + 80..][..8].try_into().unwrap());
+    let short_time = with_u64(&tone, properties + 64, lead * 10_000 + 5_000_000);
+    let mut reader = open_bytes(&short_time).unwrap();
+    assert!(reader.fast_seek);
+    let (result, opens) = seek_counting_opens(&mut reader, 27_000);
+    result.unwrap();
+    assert_eq!(opens, 2);
+    assert!(read_all(&mut reader).unwrap() == whole[2 * 27_000..]);
+}
+
+#[test]
+fn seek_starts_over_when_moving_fails_or_gives_no_block() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    for (name, bytes, early) in [
+        ("no header time", &without_header_time(&tone), 0),
+        ("negative time", &tone, 100_000_000),
+    ] {
+        let mut reader = open_bytes(bytes).unwrap();
+        reader.fast_seek = true;
+        reader.origin -= early;
+        let (result, opens) = seek_counting_opens(&mut reader, 40_001);
+        result.unwrap();
+        assert_eq!(opens, 2, "{name}");
+        let mut out = Vec::new();
+        reader.read(&mut out, 1_000).unwrap();
+        assert!(out == whole[2 * 40_001..2 * 41_001], "{name}");
+    }
+}
+
+#[test]
+fn seek_far_past_the_end_is_refused_without_starting_over() {
+    if missing_dll() {
+        return;
+    }
+    let mut reader = open_bytes(&specimen("tone.wma")).unwrap();
+    for (frame, opens) in [(200_000, 1), (u64::MAX, 0)] {
+        let (result, opened) = seek_counting_opens(&mut reader, frame);
+        assert!(result.unwrap_err().0.contains("past the end"), "{frame}");
+        assert_eq!(opened, opens, "{frame}");
     }
 
-    reader.seek(100).unwrap();
-    for frame in [frames as u64, frames as u64 + 1, u64::MAX] {
-        assert!(reader.seek(frame).is_err(), "{frame}");
+    // 移る先の時刻は `origin` を含む。
+    reader.origin += 1_000_000_000;
+    let (result, opened) = seek_counting_opens(&mut reader, 40_001);
+    assert!(result.unwrap_err().0.contains("past the end"));
+    assert_eq!(opened, 1);
+}
+
+#[test]
+fn landed_frame_rounds_a_millisecond_and_refuses_the_rest() {
+    let time = |frames: f64, rate: u32| (frames * 1e7 / f64::from(rate)).round() as i64;
+    for rate in [8_000, 22_050, 44_100, 48_000] {
+        for frame in [0, 512, 1_536, 44_032, 512 * 1_000_000] {
+            for error in [-10_000, 0, 10_000] {
+                let landed = landed_frame(time(frame as f64, rate) + error, rate);
+                assert_eq!(landed, Some(frame), "{rate} {frame} {error}");
+            }
+        }
     }
-    assert!(read_all(&mut reader).unwrap() == whole[200..]);
+    for (frames, expected) in [
+        (512.0 + 23.4, Some(512)),
+        (512.0 + 23.6, None),
+        (512.0 - 23.4, Some(512)),
+        (512.0 - 23.6, None),
+        (768.0, None),
+        (-23.4, Some(0)),
+        (-23.6, None),
+        (-512.0, None),
+    ] {
+        assert_eq!(landed_frame(time(frames, 22_050), 22_050), expected);
+    }
+    assert_eq!(landed_frame(i64::MIN, 22_050), None);
 }
 
 #[test]
@@ -435,6 +594,10 @@ fn cut_off_file_fails_only_when_the_header_has_its_time() {
     let error = read_all(&mut reader).unwrap_err();
     assert!(error.0.contains("header"), "{error}");
     assert!(read_all(&mut reader).is_err());
+    reader.seek(26_000).unwrap();
+    let mut out = Vec::new();
+    reader.read(&mut out, 1_000).unwrap();
+    assert!(out == whole[2 * 26_000..2 * 27_000]);
 
     let mut reader = open_bytes(&without_header_time(half)).unwrap();
     assert_eq!((reader.header_time, reader.fast_seek), (None, false));

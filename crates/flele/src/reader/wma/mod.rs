@@ -15,13 +15,14 @@ use windows_core::{GUID, HRESULT, IUnknown, Interface};
 use super::{ChannelLayout, OpenError, ReadError, Reader, SourceInfo, check_format};
 use crate::bindings::E_POINTER;
 use crate::bindings_wma::{
-    IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_E_INVALIDSTREAMNUMBER,
-    MF_E_TOPO_CODEC_NOT_FOUND, MF_E_UNSUPPORTED_BYTESTREAM_TYPE, MF_MT_AUDIO_CHANNEL_MASK,
-    MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
-    MF_PD_DURATION, MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
-    MF_SOURCE_READER_MEDIASOURCE, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED,
-    MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READERF_ERROR, MF_VERSION, MFAudioFormat_Float,
-    MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_LITE, PROPVARIANT, VT_UI8,
+    IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_E_INVALID_POSITION,
+    MF_E_INVALIDSTREAMNUMBER, MF_E_TOPO_CODEC_NOT_FOUND, MF_E_UNSUPPORTED_BYTESTREAM_TYPE,
+    MF_MT_AUDIO_CHANNEL_MASK, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
+    MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_PD_DURATION, MF_SOURCE_READER_ALL_STREAMS,
+    MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_MEDIASOURCE,
+    MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED, MF_SOURCE_READERF_ENDOFSTREAM,
+    MF_SOURCE_READERF_ERROR, MF_VERSION, MFAudioFormat_Float, MFMediaType_Audio, MFMediaType_Video,
+    MFSTARTUP_LITE, PROPVARIANT, VT_I8, VT_UI8,
 };
 use crate::com::ComGuard;
 use crate::dynlib::Library;
@@ -215,26 +216,96 @@ impl Reader for WmaReader {
 
     fn seek(&mut self, frame: u64) -> Result<(), ReadError> {
         let count = self.info.channels.count;
-        let channels = usize::from(count);
-        // 読んだ後の `source` で位置を移すと、読み取りが返らなくなることがあるので、作り直す。
-        let source =
-            open_source(&self.functions, &self.file).map_err(|error| ReadError(error.message))?;
-        let mut chunk = Vec::new();
-        let mut position = 0;
-        while read_block(&source, count, &mut chunk)?.is_some() {
-            let start = position;
-            position += (chunk.len() / channels) as u64;
+        let lead = u64::from(self.info.sample_rate);
+        let landed = match frame.checked_sub(lead) {
+            Some(start @ 1..) if self.fast_seek => self.land(start, frame)?,
+            _ => None,
+        };
+        let (source, mut chunk, mut start) = match landed {
+            Some(landed) => landed,
+            None => {
+                let source = self.reopen()?;
+                let mut chunk = Vec::new();
+                read_block(&source, count, &mut chunk)?;
+                (source, chunk, 0)
+            }
+        };
+        while !chunk.is_empty() {
+            let position = start + (chunk.len() / usize::from(count)) as u64;
             if frame < position {
                 self.source = source;
                 self.position = position;
-                self.used = (frame - start) as usize * channels;
+                self.used = (frame - start) as usize * usize::from(count);
                 self.chunk = chunk;
                 self.ended = false;
                 return Ok(());
             }
+            start = position;
+            read_block(&source, count, &mut chunk)?;
         }
-        Err(ReadError(format!("frame {frame} is past the end")))
+        Err(past_the_end(frame))
     }
+}
+
+impl WmaReader {
+    fn reopen(&self) -> Result<IMFSourceReader, ReadError> {
+        open_source(&self.functions, &self.file).map_err(|error| ReadError(error.message))
+    }
+
+    /// 作り直した読み手を `start` のあたりへ移し、最初の塊と、その始まりの番号を付けて返す。
+    /// 番号が確かでないか `frame` より後ろなら `None`、`frame` が終わりより後ろと分かれば誤り。
+    fn land(
+        &self,
+        start: u64,
+        frame: u64,
+    ) -> Result<Option<(IMFSourceReader, Vec<f32>, u64)>, ReadError> {
+        let rate = i128::from(self.info.sample_rate);
+        let time = i128::from(self.origin) + i128::from(start) * SECOND / rate;
+        let time = i64::try_from(time).map_err(|_| past_the_end(frame))?;
+        // 1 度でも読んだ読み手で位置を移すと、次の `ReadSample` が返らなくなることがある。
+        // だから `self.source` は移さず、作り直した読み手を、何も読まないうちに移す。
+        let source = self.reopen()?;
+        let mut position = PROPVARIANT::default();
+        // SAFETY: `VT_I8` のときの中身は `hVal` で、後片付けの要る物を持たない。
+        unsafe {
+            let position = &mut *position.Anonymous.Anonymous;
+            position.vt = VT_I8 as _;
+            position.Anonymous.hVal.QuadPart = time;
+        }
+        // SAFETY: `source` は生きていて、2 つの引数は呼び出しの間生きている。空の GUID は 100ns の時刻を示す。
+        let moved = unsafe { source.SetCurrentPosition(&GUID::zeroed(), &position) };
+        if moved == MF_E_INVALID_POSITION {
+            return Err(past_the_end(frame));
+        }
+        if moved.is_err() {
+            return Ok(None);
+        }
+        let mut chunk = Vec::new();
+        let Ok(Some(time)) = read_block(&source, self.info.channels.count, &mut chunk) else {
+            return Ok(None);
+        };
+        Ok(time
+            .checked_sub(self.origin)
+            .and_then(|time| landed_frame(time, self.info.sample_rate))
+            .filter(|&landed| landed <= frame)
+            .map(|landed| (source, chunk, landed)))
+    }
+}
+
+fn past_the_end(frame: u64) -> ReadError {
+    ReadError(format!("frame {frame} is past the end"))
+}
+
+/// 手前へ移って着いた塊の始まりの番号。番号 0 からの時刻（100ns）で決め、確かでなければ `None`。
+fn landed_frame(since_origin: i64, sample_rate: u32) -> Option<u64> {
+    // Standard と Professional の塊は 512 の倍数から始まる。時刻はミリ秒の刻みなので、ずれは 1 ミリ秒までである。
+    const STEP: i128 = 512;
+    let rate = i128::from(sample_rate);
+    let near = (i128::from(since_origin) * rate + SECOND / 2).div_euclid(SECOND);
+    let frame = (near + STEP / 2).div_euclid(STEP) * STEP;
+    ((near - frame).abs() <= rate / 1_000 + 1)
+        .then_some(frame)
+        .and_then(|frame| u64::try_from(frame).ok())
 }
 
 /// 読めた音声の終わり（`position`）が、ヘッダーの時間より 1 秒以上手前か。
