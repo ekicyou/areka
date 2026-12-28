@@ -150,12 +150,14 @@ book/src/
 | `dist/README.txt` | 「■ 起動」にストアから入れたときの起動、末尾の案内にポリシーの URL（BOM と LF を保つ） |
 | `book/src/install.md` | 冒頭の文・「どちらで入れるか」の列・ストア版の入れ方、起動、上げ直し、外し方・最後の節の文 |
 | `book/src/usage-folders.md`・`book/src/claude-desktop.md` | 入れ方を zip と winget の 2 通りとして書いている文（前者は 14 行目、後者は 18・40・67 行目と、その前後） |
+| `book/src/usage.md`・`book/src/options.md`・`book/src/index.md` | 起動の表・winget かどうかの見分け方・フォルダの場所と上げ直しの案内。どれも読む人を zip と winget だけに分けている |
 | `book/src/SUMMARY.md` | 「プライバシーポリシー」の行 |
 | `book/AUTHORING.md` | 2 節に、ポリシーのページは案内役の口調を使わないという例外。4 節の見本を `install.md` の冒頭と同じ文にそろえる。10 節の確かめの一覧を例外に合わせる |
 | `doc/README.md` | 表に `release-flow.md` と `store/` の行 |
 | `doc/msix-packaging.md` | 3 章「Identity の値」に、CI の設定は `doc/store/checklist.md` を見るという 1 行 |
 | `.kiro/steering/roadmap.md` | 配布と公開の決めのうち、winget の決まり・きっかけ・後段の起こし方・CI の 4 か所 |
-| `.kiro/steering/tech.md` | GitHub Actions がタグの push のときだけ動くと書いた文 |
+| `.kiro/steering/tech.md` | GitHub Actions がタグの push のときだけ動くと書いた文・全体テストの段の一覧に新しい 2 段 |
+| `.claude/skills/kiro-complete/SKILL.md` | 全体テストの検査の組の一覧に、新しい 2 段 |
 | `.kiro/steering/structure.md` | `tools/` と `.github/workflows/` の一覧に、新しい 4 つのファイル |
 
 ## System Flows
