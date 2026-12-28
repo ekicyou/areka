@@ -13,6 +13,7 @@ use areka_seriko::{
     BindResolver, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 use log_capture_kit::{LineFormat, capture_lines};
+use wintf::ecs::world::tick_waker::testing;
 
 use super::*;
 use crate::body_systems::NO_BODY;
@@ -388,4 +389,27 @@ fn a_shell_outside_the_ghost_switches_with_its_absolute_folder() {
         (carried(&wip), carried(&top), carried(&inner)),
         (absolute(&wip), absolute(&top), Some("wip".to_owned()))
     );
+}
+
+/// シェルの切替を受けたら、組み立ての終わりを待たずに次の刻みを起こす。
+#[test]
+fn an_accepted_shell_switch_wakes_the_tick() {
+    let _lock = testing::lock();
+    let (mut world, _kanade, _tmp) = world_with_context();
+    let verdict = request_skin_switch_with(
+        &mut world,
+        GhostSeatId::FIRST,
+        SkinRequest {
+            kind: SkinKind::Shell,
+            ..balloon_named("balloon2")
+        },
+        |_| 0,
+        &mut [None, None],
+        &mut |_, _| vec![candidate()],
+        &mut |_| {
+            testing::clear();
+            mpsc::channel().1
+        },
+    );
+    assert_eq!((verdict, testing::woken()), (SkinVerdict::Accepted, true));
 }

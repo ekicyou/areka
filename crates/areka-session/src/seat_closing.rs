@@ -186,6 +186,11 @@ pub fn is_closing(world: &World, seat: GhostSeatId) -> bool {
         .is_some_and(|c| c.contains(seat))
 }
 
+/// 席が終わりに入ったか（1 体の終了・全体の終了・アプリの終わり）。
+pub(crate) fn seat_leaving(world: &World, seat: GhostSeatId) -> bool {
+    is_closing(world, seat) || app_ending(world)
+}
+
 /// 切替の続きが、閉じた後の席を起こさないか（アプリの終わりの最中・席を降ろした後なら真）。
 pub(crate) fn boot_withheld_for_close(world: &World, seat: GhostSeatId) -> bool {
     app_ending(world)

@@ -6,6 +6,7 @@ use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, GhostSeatNames, SeatMapForTest, forget_seat, put_in_seat_map,
 };
 use areka_runtime::hit_region::HitRegion;
+use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
 use log_capture_kit::capture;
 
 use super::*;
@@ -263,5 +264,33 @@ fn an_unwired_seat_is_not_counted_as_closing() {
         closes(&b_rx),
         user(0),
         "送れなかった席はまだ止まりかけでない"
+    );
+}
+
+/// 入力の層が引く口は、1 体の終了では閉じた席だけ、全体の終了とアプリの終わりではどの席も真。
+#[test]
+fn the_seat_leaving_hook_is_true_for_each_of_the_three_endings() {
+    let leaving = |end: fn(&mut World, GhostSeatId)| {
+        let mut world = World::new();
+        crate::hooks::install(&mut world);
+        let (a, _a_rx) = seat(&mut world, "a");
+        let (b, _b_rx) = seat(&mut world, "b");
+        end(&mut world, a);
+        let hook = world.resource::<SessionHooks>().seat_leaving;
+        assert!(
+            !(NO_BODY.seat_leaving)(&world, a),
+            "本体の無い World の答え"
+        );
+        (hook(&world, a), hook(&world, b))
+    };
+    assert_eq!(
+        [
+            leaving(|_, _| {}),
+            leaving(|world, a| request_close(world, a, 0)),
+            leaving(|world, a| request_close_all(world, a, 0)),
+            leaving(|world, _| begin_app_ending(world)),
+        ],
+        [(false, false), (true, false), (true, true), (true, true)],
+        "(閉じた席, もう 1 つの席) が 何も無し・1 体・全体・アプリの終わり の順で違う"
     );
 }
