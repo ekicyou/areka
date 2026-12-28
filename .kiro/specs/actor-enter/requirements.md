@@ -133,7 +133,7 @@
 **Objective:** As a ゴーストの作者, I want 書き誤りが記録と検査で分かること, so that 着せ替えが入れ替わらない原因を探せる
 
 #### Acceptance Criteria
-1. If `\![actor,enter,…]` の名前かスコープが無い、名前が空である、またはスコープが 0 以上の整数でない, then the areka shall 着せ替えも名札も変えずにその命令だけを飛ばし、`\![bind,…]` の書き誤りと同じ水準の記録を 1 件残す
+1. If `\![actor,enter,…]` の名前かスコープが無い、名前が空である、またはスコープが `\p[…]` で読める 0 以上の整数でない, then the areka shall 着せ替えも名札も変えずにその命令だけを飛ばし、`\![bind,…]` の書き誤りと同じ水準の記録を 1 件残す
 2. If `\![actor,leave,]` のように名前の欄が空である, then the areka shall 全員の退場とは読まず、着せ替えも名札も変えずに記録を 1 件残す
 3. If `\![actor,…]` の第 1 引数が `enter` でも `leave` でもない, then the areka shall ほかの知らない `\!` の命令と同じに扱う
 4. When 正典の `"…"` の引用で書かれた、`,` を含む名前が届く, the areka shall 引用の中の全体を 1 つの名前として使う
