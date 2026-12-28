@@ -81,14 +81,21 @@ WinUI3 で描く文章の窓（説明書・バージョン情報）を開いて�
 - 今の行数は、`window/mod.rs` が 74、`window/text.rs` が 567、`window/settings.rs` が 859。
 - 閉じた窓でこの `Border` と処理が解放されるかは、測っていない。増え方の切り分けで見る論点になる。
 
-## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
 
-- 前提の変化: `reactor-compact-text` と `reactor-list-wait-cursor` が着地した。窓ごとに小さくできる限りを控えるが、`WM_NCDESTROY` で消すので、控えが積もる形ではない。窓の記述を `app.rs` の `texts` に持ち続ける形は同じ。
-- 増えが直ったかは測り直していない。設定の窓の開閉は、今も測っていない。上の表の数は、小さい寸法の辞書を足す前のもの。着手のときに、今の `main` で開く前と 10 分の走りを採り直す。
-- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/app.rs`（273）・`window/text.rs`（567）・`window/settings.rs`（859）・`window/bounds.rs`（224）・`window/mod.rs`（74）と隣の試験。
+- 前提の変化: `menu-thumbnail-preview` の着地で、右クリックメニューは開くたびに、行ごとの受け手（指した・離れたの知らせ）を登録するようになった。受け手は `reactor_thread/pointed.rs` の `Registrations` が持ち、メニューを落とすと取り消す作り。サムネイルの窓も開く。メニューの増えを測るときは、サムネイルが出る場合と出ない場合を分ける。
+- 文章の窓と設定の窓のファイルは変わっていない。上の表の数は小さい寸法の辞書を足す前のもので、増えが直ったかも、設定の窓の開閉も測っていない。着手のときに、今の `main` で開く前と 10 分の走りを採り直す。
+- 窓の記述を `app.rs` の `texts` に持ち続ける形は同じ。小さくできる限りの控えは `WM_NCDESTROY` で消すので、積もる形ではない。
+- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/app.rs`（273）・`window/text.rs`（567）・`window/settings.rs`（859）・`window/bounds.rs`（224）・`window/mod.rs`（74）と隣の試験。メニューの増えまで直すなら `reactor_thread/menu.rs`（749）・`pointed.rs`（336）も。
 - 切り分けの小さいプログラムは `crates/areka-reactor/examples/`（新しいフォルダ）に置く。`crates/pilot/Cargo.toml` に `windows-reactor` や `areka-reactor` を足すと、依存を見る試験（`crates/areka-reactor/src/lib_tests.rs`）が赤になる。`crates/pilot/` を使うなら、`examples/` の下に自分の `Cargo.toml` と `Cargo.lock` を持つプログラムとして置く。
-- 根の `Cargo.lock` は触らない見込み。
+- 根の `Cargo.lock` は触らない見込み。`composite-shell` との重なりは 0。
 - 先に要るもの: なし。席は `/release` の直前のウェーブ。
-- 並べられる相手: `msix-notification-listener`（`crates/areka`・`areka-kanade`）と `msix-store-release`（CI と文書）とは重なり 0。
-- 同じウェーブに置かない相手: `areka-reactor` の `window/` か `app.rs` を触る spec。`shell-tooltip` は `reactor_thread/{mod,menu}.rs` と `bindings.rs` を触る。直しがそこへ及ぶと重なるので、並べない方がよい。
+- 並べられる相手: `msix-notification-listener` と `msix-store-release`（重なり 0）。
+- 同じウェーブに置かない相手: `areka-reactor` の `window/` か `app.rs` を触る spec。`shell-tooltip` は `reactor_thread/{mod,menu}.rs` と `bindings.rs` を触るので、並べない方がよい。
 - 規模: 5〜9 タスク。上流の側と分かれば記録で終わる。優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。分割はしない。
+
+## C53 の進め方（2026-12-28 開発者の指示）
+
+- **`composite-shell` の着地は待たない**。タスク分解が承認されたら、そのまま `/kiro-impl` に入ってよい。触るファイルの重なりは無い。
+- 着地の前に `main` を取り込む。
+- `shell-tooltip` が同じウェーブで `reactor_thread/{mod,menu}.rs` と `bindings.rs` を触る。この spec はこの 3 つと `pointed.rs` に触らない。メニューの増えは測って記録し、直すなら `shell-tooltip` の着地の後にする。上の「並べない方がよい」は、この約束で解く。

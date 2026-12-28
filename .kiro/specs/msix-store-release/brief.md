@@ -117,14 +117,21 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - パッケージ版でない Claude Desktop から別名で中継を起こせるかは、測っていない。
 - 出どころ: `completed/msix-app-identity/verification/real-machine.md`。
 
-## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
 
-- 前提の変化: `msix-package-build` と `msix-app-identity` が着地した。`release.yml` は今 `package.ps1 -Arch all` を呼んでいるので、`-Msix` と Identity の 3 つの引数を足せば、zip と `.msixupload` が 1 回でできる。
-- 古くなった記述: 「PR では CI が何も走らない」は違う。`.github/workflows/manual.yml` がマニュアルを検査する。Rust のビルドを確かめるワークフローはまだ無い。「In」の「`dist/README.txt` のインストール方法」は `book/src/install.md` に読み替える（`dist/README.txt` にインストールの節は無い）。「Upstream」に `msix-single-application` を足して読む。
-- `book/src/install.md` の「どちらで入れるか」の表は、今も zip と winget の 2 列だけ。ストア版の列をこの spec で足す。`dist/README.txt` と `book/src/usage-folders.md` には、MSIX 版の記憶の場所と、消える物の説明がもう在る。
-- プライバシーポリシーの公開の URL は、マニュアルのサイトの頁にできる（要件の議題）。その場合は `book/src/SUMMARY.md` も触る。
-- 写し漏れに注意: winget の手順 6.4 の、`MinimumVersion` と `REQUIRED_RUNTIME` を突き合わせる判定も、CI へ一緒に移す。
-- 触るファイル: `.github/workflows/release.yml`（383）と PR 用の新しいワークフロー、`.claude/skills/release/{SKILL,procedure}.md`（47・523）、`dist/winget/`、ストア申請の文（新規）、`README.md`（145）、`book/src/install.md`（338）、`doc/msix-packaging.md`（7 章）と `doc/` のリリースの流れ、`roadmap.md` の配布と公開の決め。Rust と `Cargo.lock` は触らない。
-- 先に要るもの: `msix-single-application` の着地（README の違いの表・初回の提出の形）。`msix-notification-listener` とは並べて走れる。ただし、認定の手順の文とプライバシーポリシーは向こうの動きを書くので、向こうの着地の後に見直してから、この spec を着地させる。
-- 同じウェーブに置かない相手: `msix-single-application`（`doc/msix-packaging.md`）。並べられる相手: `msix-notification-listener`・`reactor-window-reopen-growth`（重なり 0）。
+- 前提の変化: `msix-single-application` が着地し、Application は `areka.exe` の 1 つになった。MSIX 版の中継は `areka.exe --mcp-bridge` で、`areka-mcp-bridge.exe` は MSIX に入らない（zip 版と winget 版には残る）。README の違いの表に、この違いも書ける。
+- 前提の変化: 下書きの試しが済み、版は `0.4.2.0` のまま進める。「ストアの版は 1 つ目が 0 だと断られる」の確かめと、`.pdn` の心配は、認定で断られたときだけの話になった。
+- **新しい議題**: 契約により、プライバシーポリシーへのリンクが、アプリの中などの見える所にも要る。`dist/README.txt`（`--help` で開く説明書）に書けば Rust は触らない。バージョン情報の窓に出すなら `crates/areka/src/menu/version_info.rs` を触る。
+- 今も成り立つこと: `release.yml` は `package.ps1 -Arch all` を呼んでいる。`-Msix` と Identity の 3 つの引数を足せば、zip と `.msixupload` が 1 回でできる。winget の手順 6.4 の、`MinimumVersion` と `REQUIRED_RUNTIME` を突き合わせる判定も、CI へ一緒に移す。
+- 古くなった記述: 「PR では CI が何も走らない」は違う（`manual.yml` がマニュアルを検査する。Rust のビルドを確かめるワークフローは無い）。「In」の「`dist/README.txt` のインストール方法」は `book/src/install.md` に読み替える。
+- 触るファイル: `.github/workflows/release.yml`（383）と PR 用の新しいワークフロー・`.claude/skills/release/SKILL.md`（47）と `procedure.md`（523）・`dist/winget/`・ストア申請の文（新規）・`README.md`（145）・`dist/README.txt`（244）・`book/src/install.md`（343。「どちらで入れるか」の表にストア版の列を足す）・`doc/msix-packaging.md`（403）と `doc/` のリリースの流れ（新しい文書なら `doc/README.md` の表も）・`roadmap.md` の配布と公開の決め。ポリシーをマニュアルの頁にするなら `book/src/SUMMARY.md` も。`Cargo.lock` は触らない。
+- `composite-shell` と重なるのは、`doc/README.md` に行を足すときの 1 か所だけ。
+- `msix-notification-listener` とは分け合うファイルが無い見込みで、並べて走れる。申請の文・プライバシーポリシー・README の違いの表は向こうの動きを書くので、向こうの着地の後に `main` を取り込んで見直し、この spec は後に着地する。
+- `reactor-window-reopen-growth` とも重なり 0。
 - 規模: 16〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。
+
+## C53 の進め方（2026-12-28 開発者の指示）
+
+- **`composite-shell` の着地は待たない**。タスク分解が承認されたら、そのまま `/kiro-impl` に入ってよい。ソースコードの重なりは無い。`doc/README.md` に行を足すときだけ重なるので、競合したら両方の行を残す。
+- 着地の前に `main` を取り込む。
+- `msix-notification-listener` の後に着地する。着地の前に `main` を取り込み、申請の文・プライバシーポリシー・README の違いの表を見直す。

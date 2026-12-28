@@ -72,3 +72,16 @@
 - 新しい外部クレートは足さない。`Cargo.lock` は変わらない見込み。
 - 失敗の経路は記録を 1 行残す。panic しない。メッセージボックスは出さない。
 - `flele` の要件で WMA から移した分: 2.1・2.8・15.12・15.13・16.5。
+
+## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+
+- 前提の変化: `flele-spatial-effects` が 12-26 に着地し、`crates/flele/src/` に `dsp/`・`effects.rs` が増えた。読み手（`reader/mod.rs` 131 行・`reader/symphonia.rs` 442 行）の口は切り離されたまま。
+- 触るファイル: `crates/flele/` の `Cargo.toml`（機能 `wma`）・`src/reader/mod.rs`・新しい `src/reader/wma.rs` と `src/bindings_wma.rs`・検体・README と、`crates/tool-bindings/src/` の `main.rs`（`INSTRUCTIONS` に 1 行）・新しい `flele.wma.txt`。
+- `Cargo.lock` は触らない見込み（新しい依存は無い）。要ると分かったら、`msix-notification-listener` の着地の後にする。
+- 規模: 3〜4 タスク。先に要るもの: 無し（`composite-shell` との重なりは 0）。
+- 優先度の区分: A。要件定義のモデル: Opus。分割の案: なし。
+
+## C53 の進め方（2026-12-28 開発者の指示）
+
+- **`composite-shell` の着地は待たない**。タスク分解が承認されたら、そのまま `/kiro-impl` に入ってよい。触るファイルの重なりは無い。
+- 着地の前に `main` を取り込む。
