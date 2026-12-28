@@ -114,7 +114,7 @@
 
 `/kiro-discovery` で、サウンドのサブシステム `flele`（新しいクレート・XAudio2）を起票した。この spec はその上に積む。
 
-- **再生の土台**: Approach の「再生の土台は OS の Media Foundation」は `flele` に置き換わる。デコードは `flele` が持つ（wav・Ogg Vorbis・FLAC・MP3 は symphonia で読む。WMA は `flele-wma-decode` が足すので、この spec より先に取る）。この spec は、正典のタグとプロパティを `flele` の口へつなぐ。
+- **再生の土台**: Approach の「再生の土台は OS の Media Foundation」は `flele` に置き換わる。デコードは `flele` が持つ（wav・Ogg Vorbis・FLAC・MP3 は symphonia で読む。WMA は Media Foundation で読む。`flele-wma-decode` で着地済み）。この spec は、正典のタグとプロパティを `flele` の口へつなぐ。
 - **系統**: `flele` は BGM・ボイス・効果音・環境音の 4 系統とマスターを持つ。正典のタグをどの系統に入れるか（たとえば `loop` は BGM、`play` は効果音）と、系統を指す書き方は、この spec の要件の段で決める。依頼 04 の「区分ごとの音量は SHIORI が掛け合わせるので、areka は区分を持たない」と食い違うので、取り決めの版の扱いを要件の段の最初に pasta のセッションへ相談する。系統の音量が 100 のままなら、SHIORI が掛け合わせた `--volume` は今と同じに聞こえる。
 - **オプション**: `--balance`・`--rate`・`--seektime`・一時停止・再開は `flele` の口で受ける。`--eq` は `flele-spatial-effects` が器を作る。`--spectrum` と `OnSoundSpectrum` は範囲の外（ロードマップの覚え書き「音」）。
 - **待ち**: `\_V`・`\![sound,wait]` の待ちは、`flele` が出す声の終わりの時刻（dola の時刻）で解く。外の完了を待つ区切りは dola に在る（`crates/dola/src/cue/command.rs` の `BarrierKind::WaitForRelease`・`CuePlayer::resolve_release` で解く・先例は `--event=` つきの同期の `\![move]`）。これを使うかは設計の段で決める。`talk-linked-voice` も同じ継ぎ目を使う。
@@ -128,3 +128,9 @@
 - **引き継ぎ**: 同じファイルを新しく鳴らしても、前の音の EQ とプリアンプは引き継がない。
 - **論点**: 断られた `--eq` をゴーストへどう伝えるか（記録だけか）を、この spec の要件の段で決める。
 - 参照: `.kiro/specs/completed/flele-spatial-effects/design.md` と `crates/flele/README.md` の「Effects」。
+
+## 申し送り（flele-wma-decode より）
+
+- **変わった事実**: `flele` は WMA を読む。長さは「分からない」（状態の `length` は `None`）として扱い、ループのタグは読まない。Windows に読む機能が無い（N エディションなど）ときは、WMA だけが「形式を読めない」の失敗になる。
+- **見直しが要る論点**: 長さの分からない形式（WMA と、長さの無い MP3 など）では、シークと始まりの位置の失敗がすべて「範囲の外」で返る。ファイルの読み取りが失敗したときも同じで、本当の理由は記録にだけ出る（`crates/flele/src/stream/` の `BlockMaker::seek` と `serve`）。タグの側で 2 つを見分ける必要があるなら、公開の `Error` に種類を足すかを決める。
+- **参照先**: `.kiro/specs/completed/flele-wma-decode/design.md` の「WmaReader」と「Error Handling」。

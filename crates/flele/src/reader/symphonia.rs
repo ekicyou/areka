@@ -2,7 +2,6 @@
 
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
-use std::ops::RangeInclusive;
 
 use ::symphonia::core::audio::Channels;
 use ::symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
@@ -19,11 +18,8 @@ use ::symphonia::core::meta::MetadataOptions;
 use ::symphonia::core::units::{Duration, Timestamp};
 use ::symphonia::default::{get_codecs, get_probe};
 
-use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo};
+use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo, check_format};
 
-const MAX_CHANNELS: usize = 8;
-/// `xaudio2_9.dll` が受ける周波数。SDK 28000 のヘッダーの上限 384,000 は、DLL が断る。
-const SAMPLE_RATES: RangeInclusive<u32> = 1_000..=200_000;
 /// 長さの分からない wav では、symphonia がシークの先のバイトの位置を検査せずに掛け算する。
 const MAX_SEEK_FRAME: u64 = 1 << 40;
 /// MP3 の枠は、前の枠の重なりと、前の枠に置いたビットを使う。
@@ -92,16 +88,9 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         .ok_or_else(|| OpenError::unsupported("no audio parameters"))?;
 
     let sample_rate = params.sample_rate.unwrap_or(0);
-    if !SAMPLE_RATES.contains(&sample_rate) {
-        return Err(OpenError::unsupported(format_args!(
-            "sample rate {sample_rate} Hz"
-        )));
-    }
     let channels = params.channels.as_ref().unwrap_or(&Channels::None);
     let count = channels.count();
-    if !(1..=MAX_CHANNELS).contains(&count) {
-        return Err(OpenError::unsupported(format_args!("{count} channels")));
-    }
+    check_format(sample_rate, count)?;
 
     let format_id = format.format_info().format;
     let is_wav = format_id == FORMAT_ID_WAVE;

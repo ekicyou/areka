@@ -48,7 +48,7 @@ impl Drop for Library {
     fn drop(&mut self) {
         // SAFETY: `self.0` は `open` が読んだモジュールで、解放はここの 1 回だけ。
         if let Err(error) = unsafe { FreeLibrary(self.0) }.ok() {
-            tracing::warn!(hresult = ?error.code(), error = %error, "[output] failed to unload a DLL");
+            tracing::warn!(hresult = ?error.code(), error = %error, "[dynlib] failed to unload a DLL");
         }
     }
 }
