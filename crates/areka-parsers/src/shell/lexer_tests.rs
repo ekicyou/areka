@@ -23,6 +23,7 @@ fn brace(header: &[&str], body: &[&[&str]]) -> Token {
     Token::Brace {
         header: fields(header),
         body: body.iter().map(|line| fields(line)).collect(),
+        raw: Vec::new(),
     }
 }
 

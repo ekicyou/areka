@@ -265,7 +265,7 @@ pub(crate) fn decode(tokens: Vec<Token>) -> Shell {
 /// 失敗しない（`Result` でない）。飛ばしたものは `reading` に崩れを積む。
 pub(crate) fn decode_token(shell: &mut Shell, token: &Token, reading: &mut Reading) {
     match token {
-        Token::Brace { header, body } => {
+        Token::Brace { header, body, .. } => {
             reading.begin(header);
             dispatch_block(shell, header, body, reading);
         }

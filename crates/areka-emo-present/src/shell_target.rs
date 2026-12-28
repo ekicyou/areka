@@ -36,7 +36,7 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    LenderId, Shell, ShellText, Surface, split_lent_picture,
+    LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -197,6 +197,8 @@ pub struct ShellTarget {
     ignored_pna: usize,
     /// cursorブレスの転記（検証は下流）。
     cursor_braces: Vec<CursorBrace>,
+    /// tooltipブレスの転記（検証は下流）。
+    tooltip_braces: Vec<TooltipBrace>,
     /// 透過の宣言（面の絵を焼いたのと同じ値・箱の矢印の絵も同じ扱いで読む）。
     use_self_alpha: UseSelfAlpha,
     /// 絵の素材の色空間（シェルの `areka.colorspace`・組む面の表すべてに載せる）。
@@ -228,6 +230,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("nest_report", &self.nest_report)
             .field("ignored_pna", &self.ignored_pna)
             .field("cursor_braces", &self.cursor_braces)
+            .field("tooltip_braces", &self.tooltip_braces)
             .field("use_self_alpha", &self.use_self_alpha)
             .field("asset_space", &self.asset_space)
             .field("compose_mode", &self.compose_mode)
@@ -264,6 +267,11 @@ impl ShellTarget {
     /// cursorブレスの転記（cursorブレスの無いシェルでは空）。
     pub fn cursor_braces(&self) -> &[CursorBrace] {
         &self.cursor_braces
+    }
+
+    /// tooltipブレスの転記（シェル自身の分だけ・借りた相手の分は入らない）。
+    pub fn tooltip_braces(&self) -> &[TooltipBrace] {
+        &self.tooltip_braces
     }
 
     /// 透過の宣言（シェルの `seriko.use_self_alpha`・面の絵を焼いたのと同じ値）。
@@ -449,6 +457,7 @@ fn load_shell_target_with(
         undrawn,
         image_elements,
         cursor_braces,
+        tooltip_braces,
         mut issues,
         mut lent,
     } = areka_parsers::shell::parse_all(&content);
@@ -550,6 +559,7 @@ fn load_shell_target_with(
         limits,
     );
     target.cursor_braces = cursor_braces;
+    target.tooltip_braces = tooltip_braces;
     target.asset_space = asset_space;
     if let Some(world) = target.world.as_mut() {
         world.set_asset_space(asset_space);
@@ -803,6 +813,7 @@ fn build_core(
         nest_report,
         ignored_pna: baked.ignored_pna,
         cursor_braces: Vec::new(),
+        tooltip_braces: Vec::new(),
         use_self_alpha: dirs[0].use_self_alpha,
         asset_space: AssetColorSpace::default(),
         compose_mode: ComposeMode::default(),

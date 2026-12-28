@@ -1,7 +1,7 @@
-//! 公開 facade（parse・parse_all）— 1 回の字句分けから 6 つの結果と崩れを返す純粋関数。
+//! 公開 facade（parse・parse_all）— 1 回の字句分けから 7 つの結果と崩れを返す純粋関数。
 //!
 //! デコード済みの surfaces.txt 文字列を 1 回だけ字句に分け（`lexer::lex`）、閉じたブレスの列を
-//! 画像の読み手（`decode::decode_token` → `Shell`）・箱・描けない行・cursorブレスの転記へ 1 本の輪で渡し、
+//! 画像の読み手（`decode::decode_token` → `Shell`）・箱・描けない行・cursorブレス・tooltipブレスの転記へ 1 本の輪で渡し、
 //! 字句の段の崩れと読みで飛ばした記述子（`decode::Reading`）を登場順の `ShellIssue` へ集める。
 //! 状態も I/O も持たず、記録も出さない（記録は読み込む側・依存方向 `model ← lexer ← decode ← parse`）。
 //!
@@ -17,6 +17,7 @@ use super::decode::{Reading, decode_token, empty_shell};
 use super::lender::LentText;
 use super::lexer::{Token, lex};
 use super::model::{Shell, ShellIssue};
+use super::tooltip::{TooltipBrace, tooltip_brace};
 use super::undrawn::{ElementLine, undrawn_lines};
 
 /// 1 回の読みの結果（`parse_all`）。4 つの公開の読み手はこの射影。
@@ -32,13 +33,15 @@ pub struct ShellText {
     pub image_elements: Vec<ElementLine>,
     /// cursorブレスの転記（`parse_cursor_braces` と同じ）。
     pub cursor_braces: Vec<CursorBrace>,
+    /// tooltipブレスの転記（行は原文のまま・登場順）。
+    pub tooltip_braces: Vec<TooltipBrace>,
     /// 読みで飛ばした・区切り直した崩れ（登場順）。記録は読み込む側が出す。
     pub issues: Vec<ShellIssue>,
     /// ほかのシェルから借りる書き方（断った書き方を含む）。記録は読み込む側が出す。
     pub lent: LentText,
 }
 
-/// デコード済み surfaces.txt 文字列を 1 回だけ字句に分け、6 つの結果と崩れを返す純粋関数（失敗しない）。
+/// デコード済み surfaces.txt 文字列を 1 回だけ字句に分け、7 つの結果と崩れを返す純粋関数（失敗しない）。
 pub fn parse_all(input: &str) -> ShellText {
     let tokens = lex(input);
     let mut shell = empty_shell();
@@ -49,13 +52,15 @@ pub fn parse_all(input: &str) -> ShellText {
     let mut undrawn = Vec::new();
     let mut image_elements = Vec::new();
     let mut cursor_braces = Vec::new();
+    let mut tooltip_braces = Vec::new();
     for token in &tokens {
         decode_token(&mut shell, token, &mut reading);
         match token {
-            Token::Brace { header, body } => {
+            Token::Brace { header, body, raw } => {
                 boxes.extend(transcribe_block(header, body, &mut box_reading));
                 undrawn_lines(header, body, &mut undrawn, &mut image_elements);
                 cursor_braces.extend(cursor_brace(header, body));
+                tooltip_braces.extend(tooltip_brace(header, raw));
             }
             Token::TopLevel(_) => {}
             Token::Unclosed { heading, line } => reading.issues.push(ShellIssue::UnclosedAtEnd {
@@ -78,6 +83,7 @@ pub fn parse_all(input: &str) -> ShellText {
         undrawn,
         image_elements,
         cursor_braces,
+        tooltip_braces,
         issues: reading.issues,
         lent: reading.lent.unwrap_or_default(),
     }

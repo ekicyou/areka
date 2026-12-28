@@ -9,7 +9,7 @@ use areka_emo_compose::{
     AssetColorSpace, BindSet, ComposeMethod, ComposeMode, Composer, EmoWorld, KeyAnswer, PathStep,
     PatternFrame, PatternState, PlanItem, shell_bounds,
 };
-use areka_parsers::shell::{CollisionShape, ElementPath};
+use areka_parsers::shell::{CollisionShape, ElementPath, TooltipBrace};
 
 use super::super::tests::{Roots, faces, sakura};
 use super::*;
@@ -518,4 +518,28 @@ fn a_missing_lender_or_picture_leaves_the_rest_working() {
     assert!(!plain.world.lenders().is_composite());
     assert!(own == drawn(&plain.world, plain.target.atlas(), 0, &[1, 3], &[]));
     assert_eq!(hits(&me.world, 0), hits(&plain.world, 0));
+}
+
+#[test]
+fn a_lenders_tooltip_braces_do_not_reach_the_borrower() {
+    let tooltips = |heading: &str, row: &str| format!("{heading}\n{{\n{row}\n}}\n");
+    let lender = faces(&[1])
+        + &tooltips("sakura.tooltips", "Head,貸す側")
+        + &tooltips("x.tooltips", "読めない");
+    let own = sakura("x,[a:1]") + &tooltips("kero.tooltips", "Bust,借りる側 , です");
+    let roots = Roots::new(&[("g/shell/a", &lender), ("g/shell/me", &own)]);
+    let dec = MemoryDecoder::new();
+    let load = |source: &ShellSource<'_>| load_shell_target_from(source, &dec, LoadMode::Measure);
+    let target = roots.with_source(load).expect("読める");
+    assert!(
+        target.build_world().surface(1_000_000_001).is_some(),
+        "相手から借りている"
+    );
+    assert_eq!(
+        target.tooltip_braces(),
+        [TooltipBrace {
+            heading: "kero.tooltips".to_string(),
+            lines: vec!["Bust,借りる側 , です".to_string()],
+        }]
+    );
 }
