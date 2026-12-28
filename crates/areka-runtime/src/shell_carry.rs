@@ -254,6 +254,7 @@ pub fn snapshot(
 
 /// 窓口自身の ghost の読み直しのときだけ、降ろす前に表示中の面と着せ替えを控える（それ以外は
 /// `None`＝今までどおり）。結線か窓の一覧が無ければ空の控え（`warn!` を 1 件）。
+/// 前の読み直しの控えがまだ装着に使われていなければ、それをそのまま返す。
 /// 門の答え `carries`（`reload::carries_shell_state`）は呼び手が渡す。
 pub fn capture_for_reload(
     world: &World,
@@ -263,10 +264,18 @@ pub fn capture_for_reload(
     if !carries {
         return None;
     }
-    let (Some(wiring), Some(windows)) = (
-        seat.and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat)),
-        seat.and_then(|seat| seat_windows(world, seat)),
-    ) else {
+    let wiring = seat.and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat));
+    if let Some(pending) = wiring.and_then(|wiring| wiring.shell_carry.clone()) {
+        info!(
+            event = "reload_shell_carry_kept",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
+            "前の読み直しの控えがまだ使われていないので、そのまま持ち越す"
+        );
+        return Some(pending);
+    }
+    let (Some(wiring), Some(windows)) = (wiring, seat.and_then(|seat| seat_windows(world, seat)))
+    else {
         warn!(
             event = "reload_shell_carry_unavailable",
             seat = seat.map(GhostSeatId::get),

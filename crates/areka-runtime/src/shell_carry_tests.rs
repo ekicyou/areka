@@ -399,8 +399,9 @@ fn replay_without_frame_time_logs_an_error_and_sends_no_cue() {
 }
 
 /// スコープ 0 に服 A（100）を着せた seriko を本体の口に据え、`show` ならスコープ 0 の面を hover の鍵の
-/// 組（200）つきで表示層に出してから、読み直しの前の控えを取る。
-fn capture_with_worn_dress(show: bool) -> ShellCarry {
+/// 組（200）つきで表示層に出してから、読み直しの前の控えを取る。`pending` は、前の読み直しから
+/// 渡されてまだ使われていない控え。
+fn capture_with_worn_dress(show: bool, pending: Option<ShellCarry>) -> ShellCarry {
     use crate::frame::shared_test_support::wiring_with;
     use crate::frame::test_support::{gpu_attach_world, placement_basis};
     use crate::session_hooks::test_support::{seat_sink, seated_sink};
@@ -487,6 +488,7 @@ fn capture_with_worn_dress(show: bool) -> ShellCarry {
             },
         );
     }
+    wiring.shell_carry = pending;
     world.put_first_seat_map(wiring);
     capture_for_reload(&world, Some(GhostSeatId::FIRST), true).expect("控える")
 }
@@ -495,7 +497,7 @@ fn capture_with_worn_dress(show: bool) -> ShellCarry {
 /// hover の鍵の組（200）は持ち越さない。
 #[test]
 fn capture_carries_the_worn_binds_not_the_shown_hover_group() {
-    let carry = capture_with_worn_dress(true);
+    let carry = capture_with_worn_dress(true, None);
     assert!(carry.surface(0).is_some(), "前提: 面は表示層から控える");
     assert_eq!(carry.binds(0), Some(&set(&[100])), "{carry:?}");
 }
@@ -503,6 +505,19 @@ fn capture_carries_the_worn_binds_not_the_shown_hover_group() {
 /// 面をまだ出していないスコープは、着ている組が在っても着せ替えを控えない。
 #[test]
 fn capture_skips_the_worn_binds_of_a_scope_not_shown_yet() {
-    let carry = capture_with_worn_dress(false);
+    let carry = capture_with_worn_dress(false, None);
     assert_eq!(carry.binds(0), None, "{carry:?}");
+}
+
+/// 装着の前に次の読み直しが来たら、まだ使われていない控えをそのまま持ち越す。
+#[test]
+fn capture_keeps_the_carry_that_no_window_has_used_yet() {
+    let pending = snapshot(
+        [1],
+        |_| Some(7),
+        |_| Some(set(&[300])),
+        DefaultBinds::uniform(set(&[])),
+    );
+    let carry = capture_with_worn_dress(true, Some(pending.clone()));
+    assert_eq!(carry, pending);
 }
