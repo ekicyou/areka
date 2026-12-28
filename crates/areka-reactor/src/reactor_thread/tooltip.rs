@@ -1,8 +1,11 @@
 //! ツールチップの部品。
 
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::marker::PhantomData;
+use std::ptr::null_mut;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::Instant;
 
 use tracing::{debug, error, warn};
@@ -76,12 +79,38 @@ struct Shown {
     started: Instant,
 }
 
-#[derive(Default)]
 struct Tip {
     shown: Option<Shown>,
     report: Option<Report>,
     /// 開いたツールチップの窓。閉じた知らせか、消して画面から無くなったのを見るまで控える。
     windows: Vec<(Ticket, HWND)>,
+    /// `windows` のうち、ほかのスレッドへ知らせる 1 枚の置き場。
+    published: &'static AtomicPtr<c_void>,
+}
+
+/// 出ているツールチップの窓。reactor のスレッドだけが書く。
+static OPEN: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
+
+/// 出ているツールチップの窓。何枚か在れば一番奥の 1 枚。どのスレッドからも待たずに読める。
+pub fn tooltip_window() -> Option<*mut c_void> {
+    let hwnd = OPEN.load(Ordering::SeqCst);
+    (!hwnd.is_null()).then_some(hwnd)
+}
+
+impl Default for Tip {
+    fn default() -> Self {
+        Self {
+            shown: None,
+            report: None,
+            windows: Vec::new(),
+            // Tests run side by side and each thread has its own Tip.
+            published: if cfg!(test) {
+                Box::leak(Box::default())
+            } else {
+                &OPEN
+            },
+        }
+    }
 }
 
 impl Tip {
@@ -89,8 +118,24 @@ impl Tip {
         self.shown.take_if(|shown| shown.ticket == ticket)
     }
 
-    fn forget_gone(&mut self, on_screen: impl Fn(HWND) -> bool) {
-        self.windows.retain(|&(_, hwnd)| on_screen(hwnd));
+    fn note(&mut self, ticket: Ticket, windows: &[HWND]) {
+        self.windows
+            .extend(windows.iter().map(|&hwnd| (ticket, hwnd)));
+        self.publish();
+    }
+
+    fn keep(&mut self, wanted: impl Fn(Ticket, HWND) -> bool) {
+        self.windows.retain(|&(ticket, hwnd)| wanted(ticket, hwnd));
+        self.publish();
+    }
+
+    /// いちばん新しいツールチップの、一番奥の窓を知らせる。
+    fn publish(&self) {
+        let newest = self.windows.last().map(|&(ticket, _)| ticket);
+        // The windows of one tooltip are brought to the top in this order, so the first is the lowest.
+        let lowest = (self.windows.iter()).find(|&&(ticket, _)| Some(ticket) == newest);
+        let hwnd = lowest.map_or(null_mut(), |&(_, hwnd)| hwnd.cast());
+        self.published.store(hwnd, Ordering::SeqCst);
     }
 }
 
@@ -149,7 +194,6 @@ impl Drop for TooltipPart {
     fn drop(&mut self) {
         let shown = TIP.with_borrow_mut(|tip| {
             tip.report = None;
-            tip.windows.clear();
             tip.shown.take()
         });
         if let Some(shown) = shown
@@ -157,6 +201,8 @@ impl Drop for TooltipPart {
         {
             warn!(error = %e, "[tooltip::TooltipPart] Hide on teardown failed");
         }
+        // Not before Hide: the tooltip is still on the screen until then.
+        TIP.with_borrow_mut(|tip| tip.keep(|_, _| false));
     }
 }
 
@@ -165,7 +211,7 @@ impl Drop for TooltipPart {
 fn hide(widget: &dyn Widget) -> windows_core::Result<()> {
     let hidden = widget.hide();
     if hidden.is_ok() {
-        TIP.with_borrow_mut(|tip| tip.forget_gone(is_on_screen));
+        TIP.with_borrow_mut(|tip| tip.keep(|_, hwnd| is_on_screen(hwnd)));
     }
     hidden
 }
@@ -448,11 +494,7 @@ fn on_opened(ticket: Ticket, widget: Option<&dyn Widget>) {
         .into_iter()
         .map(|(hwnd, r)| (hwnd, [r.left, r.top, r.right, r.bottom]))
         .unzip();
-    TIP.with_borrow_mut(|tip| {
-        tip.windows
-            .extend(windows.iter().map(|&hwnd| (ticket, hwnd)))
-    });
-    if let Err(detail) = pass_mouse_through(&windows) {
+    if let Err(detail) = bring_to_front(ticket, &windows) {
         if let Some(shown) = TIP.with_borrow_mut(|tip| tip.take(ticket)) {
             if let Err(e) = hide(&*shown.widget) {
                 warn!(ticket, error = %e, "[tooltip::on_opened] Hide of the failed tooltip failed");
@@ -477,7 +519,7 @@ fn on_opened(ticket: Ticket, widget: Option<&dyn Widget>) {
 
 fn on_closed(ticket: Ticket) {
     let shown = TIP.with_borrow_mut(|tip| {
-        tip.windows.retain(|&(opened, _)| opened != ticket);
+        tip.keep(|opened, _| opened != ticket);
         tip.take(ticket)
     });
     if shown.is_some() {
@@ -496,6 +538,15 @@ fn windows_on_screen(host: HWND) -> Vec<HWND> {
 fn appeared(mut now: Vec<(HWND, RECT)>, before: &[HWND]) -> Vec<(HWND, RECT)> {
     now.retain(|(hwnd, _)| !before.contains(hwnd));
     now
+}
+
+/// 窓を控えてから、マウスを通す印を付けて一番手前へ置く。
+fn bring_to_front(ticket: Ticket, windows: &[HWND]) -> Result<(), String> {
+    // Noted first: a raise on another thread that finished before is overtaken by HWND_TOPMOST, and
+    // one that reads after the note stays below. One that read before the note and writes after
+    // HWND_TOPMOST is neither, so the raising side has to read the note again after its write.
+    TIP.with_borrow_mut(|tip| tip.note(ticket, windows));
+    pass_mouse_through(windows)
 }
 
 fn pass_mouse_through(windows: &[HWND]) -> Result<(), String> {

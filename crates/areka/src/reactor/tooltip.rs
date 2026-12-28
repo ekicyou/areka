@@ -11,8 +11,9 @@ use bevy_ecs::prelude::*;
 #[cfg(test)]
 use std::{cell::RefCell, rc::Rc};
 use tracing::warn;
-use wintf::ecs::Input;
+use wintf::ecs::window::BandCeiling;
 use wintf::ecs::world::TickWaker;
+use wintf::ecs::{Input, WindowHandle};
 
 use super::{ReactorDesk, ReactorPumped};
 
@@ -42,7 +43,8 @@ enum Part {
     Fake(Rc<RefCell<tests::FakePart>>),
 }
 
-/// 口と持ち物を World へ据え、進み具合の変化で次の刻みを起こす系を足す（1 回）。
+/// 口と持ち物と、ゴーストの窓が手前へ出ない相手（出ているツールチップ）を World へ据え、
+/// 進み具合の変化で次の刻みを起こす系を足す（1 回）。
 pub(super) fn install(world: &mut World) {
     world.insert_non_send(TooltipDesk::default());
     world.insert_resource(TooltipPort {
@@ -51,6 +53,9 @@ pub(super) fn install(world: &mut World) {
         hide,
         progress,
     });
+    world.insert_resource(BandCeiling(|| {
+        areka_reactor::tooltip_window().map(WindowHandle::from_raw)
+    }));
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, wake_on_change.after(ReactorPumped));

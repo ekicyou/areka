@@ -193,7 +193,7 @@ graph TB
 | `crates/areka-session/src/{ghost_session,ghost_session_runtime,hooks,seat_closing}.rs` | 790・257・148・637 | モジュールの宣言・登録・`seat_leaving` の中身 |
 | `crates/areka-session/src/shell_balloon_switch.rs` | 484 | `accept_skin_with` で刻みを 1 回起こす 1 行 |
 | `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行と `reactor/tooltip.rs` の 1 行（要素の数は 65 → 67。`msix-notification-listener` も足すなら、後に着地する方が合わせる） |
-| `crates/wintf/src/ecs/window/window_band.rs` とテスト | 330 | `BandCeiling` と、Enter・Raise の挿入位置 |
+| `crates/wintf/src/ecs/window/{window_band,window_beside}.rs` とテスト | 330・— | `BandCeiling` と、Enter・Raise の挿入位置・並べ直しの見送り |
 | `crates/areka-kanade/src/msg.rs` | 759 | `KanadeMsg::ReferencedResourceQuery` と中身の型 |
 | `crates/areka-kanade/src/actor.rs` | 964 | 腕を 4 行足す（968 行） |
 | `crates/areka-kanade/src/actor_resources.rs` | 134 | `answer_referenced` |
@@ -789,16 +789,22 @@ pub(super) fn place(at: ScreenPoint, avoid: ScreenRect, size: (i32, i32), work: 
 // wintf window_band.rs
 /// 帯へ入れる窓・上げる窓が、その下に留まる窓を答える口。無ければ帯の最上へ出す。
 #[derive(Resource, Clone, Copy)]
-pub struct BandCeiling(pub fn() -> Option<HWND>);
+pub struct BandCeiling(pub fn() -> Option<WindowHandle>);
 
 // areka-reactor（公開）
 /// 出ているツールチップの窓。どのスレッドからも読める。
-pub fn tooltip_window() -> Option<…>;
+pub fn tooltip_window() -> Option<*mut c_void>;
 ```
 
 - 控えはプロセスに 1 つの値（`AtomicIsize` など）で、reactor のスレッドが書き、主スレッドが書き込みの直前に読む。知らせを待たないので、開いた刻みの上げ直しにも効く。
-- 書く順は「控えに載せる → `HWND_TOPMOST` を当てる」。主スレッドが載る前に読んで窓を最上へ上げても、その後の `HWND_TOPMOST` がツールチップを上へ戻す。載った後に読めば、窓は下に入る。どちらの順でも、ツールチップが上に残る。
-- 控えは、消すとき・閉じた知らせ・部品を落とすときに空にする。消えた窓の番号が残っていて `SetWindowPos` が断られたら、`HWND_TOPMOST` で書き直す。
+- 書く順は「控えに載せる → `HWND_TOPMOST` を当てる」。主スレッドが先に書き終えれば、その後の `HWND_TOPMOST` がツールチップを上へ戻す。載った後に読めば、窓は下に入る。
+- 主スレッドが読んでから書くまでの間に、控えへ載せて `HWND_TOPMOST` を当て終わると、窓がツールチップの上へ出る。だから、`HWND_TOPMOST` で書いた後は控えを読み直し、ツールチップが在れば、その下へ入れ直す。
+- 上限に使うのは、自分のプロセスの、帯に入っている窓だけ。まだ帯に入っていない窓のすぐ下へ入れると、書いた窓が帯から出てしまう。消せずに控えに残った番号は、窓が消えた後に別のアプリの窓が使い回すことがある。書く窓のどれかが上限の窓と同じときも使わない。
+- 1 回の指令の途中で挿入位置が替わったら、全部の窓をもう 1 度書き、奥から手前の並びを保つ。
+- **限り**: 上の 2 つ目の順で入れ直すまでの間と、WinUI が窓を見せてから控えへ載せるまでの間に上げ直しが来ると、ごく短い間だけ隠れる。無くすには 2 つのスレッドの間の錠が要り、主スレッドが待つことになるので採らない。
+- `window_beside.rs`: ほかのアプリの最前面の窓の隣（手前か奥）に座る窓は、書くとツールチップの手前へ出る間、並べ直しを見送り、ツールチップが消えてから行う。見送るのは、帯の最上へ出す Enter と、ツールチップより手前に居る窓の直後へ置く書き込みで、書く前と、書いた後の確かめの両方で見る。ツールチップの直後か、それより奥の窓の直後へ置く書き込みは見送らない。
+- 奥に座る窓は、ツールチップの直後へ置いても、間にほかのアプリの窓が無ければ「相手の奥」になる。それでも見送るのは、書く間にツールチップが消えると挿入位置を断られ、直らないまま警告が残るため。防ぐには、断られたときの直し方がもう 1 つ要る。
+- 控えは、消して窓が画面から無くなったとき・閉じた知らせ・部品を落とすときに空にする。消えた窓の番号が残っていて `SetWindowPos` が断られたら、控えを読み直し、無ければ `HWND_TOPMOST` で書き直す。
 - 使うのは Enter と Raise の 1 回目の書き込みだけ。Leave と、帯の外へ戻す書き込みは変えない。上限の窓が無いときの書き込みは今と同じ。
 - 口は `reactor::install`（`attach`）が `TooltipPort` と一緒に据える。`areka-reactor` も wintf も、互いを引かない。
 

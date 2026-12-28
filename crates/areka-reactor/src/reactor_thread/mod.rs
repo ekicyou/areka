@@ -36,6 +36,7 @@ use host::XamlHost;
 use menu::MenuPart;
 use menu_picture::MenuPictures;
 use tooltip::TooltipPart;
+pub use tooltip::tooltip_window;
 use tray::{OsShell, TrayIcons, TrayInput};
 
 /// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。

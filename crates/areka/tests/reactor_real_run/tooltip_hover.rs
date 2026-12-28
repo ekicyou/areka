@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use real_run_kit::{Launch, RealRun, Run};
 
-use super::answers::{contains, edges_in, measured_of, overlaps, plant_memory, planted_place};
+use super::answers::{edges_in, measured_of, overlaps, plant_memory, planted_place};
 use super::{
     Asked, NUDGE_EVERY, TIP_CLOSED, TIP_OPENED, character_standing, facts, glide, judged_look,
     on_tip, on_window, other_rect, settled_tip,
@@ -34,11 +34,12 @@ use crate::desktop::{
     Child, DESK, Records, click, field_text, foreground, gate_closed, hwnds, tap, trial_point,
     wait_line, windows_of,
 };
-use crate::probe::{close_window, inside, menus_above, spawn_other_window, topmost, verdict};
+use crate::probe::{close_window, inside, menus_above, spawn_other_window, verdict};
 use crate::screens::{
     Screen, cursor_extent, cursor_picture, cursor_setting, hover_ms, screens, wait_desktop,
 };
 use crate::{DIALOG_CLASS, FAILURES, field_u64};
+use order::{in_front, record_orders};
 
 /// 番（areka-input）と重なりの上げ直しを debug、SHIORI へ送る要求を trace まで開ける。
 const LOG: &str = "info,areka_reactor=debug,areka::reactor=debug,areka_input=debug,\
@@ -632,112 +633,6 @@ fn gui_tooltip_hover_on_every_screen() {
     assert!(failed.is_empty(), "途中で止まった画面: {failed:?}");
 }
 
-/// ツールチップがキャラクターより手前か。見えている土台の窓が 1 つでなければ `None`。
-fn in_front(stage: &Stage) -> Option<bool> {
-    let wins = windows_of(stage.child.run.pid());
-    let menus = stage.child.menus();
-    let [tip] = menus.as_slice() else {
-        return None;
-    };
-    menus_above(&hwnds(&wins), &[tip.h as isize], &[stage.h as isize])
-}
-
-/// 出てから `limit` までの重なりの読み（時刻と、手前か）。
-fn watch(stage: &Stage, limit: Duration) -> Vec<(u64, Option<bool>)> {
-    let until = Instant::now() + limit;
-    let mut seen: Vec<(u64, Option<bool>)> = Vec::new();
-    while Instant::now() < until {
-        seen.push((now_ms(), in_front(stage)));
-        sleep(Duration::from_millis(5));
-    }
-    seen
-}
-
-/// 読みの始めと、後ろへ回った最初の時刻。
-fn order_of(seen: &[(u64, Option<bool>)]) -> (Option<bool>, Option<u64>) {
-    let first = seen.first().and_then(|s| s.1);
-    let behind = seen.iter().find(|s| s.1 == Some(false)).map(|s| s.0);
-    (first, behind)
-}
-
-/// 帯で止めて出し、出た時点の重なりと、`act` の後の重なりを 1 行にする。
-fn record_order(
-    rec: &mut Records,
-    stage: &mut Stage,
-    stay_on_top: bool,
-    region: &Region,
-    raise: &str,
-    act: impl FnOnce(&mut Stage),
-) {
-    let (opened, raised) = (stage.count(TIP_OPENED), stage.count(raise));
-    stage.enter(region);
-    // Read as soon as the record is there: wait_new looks only every 100 ms.
-    let until = Instant::now() + Duration::from_secs(OPEN_SECS);
-    while stage.count(TIP_OPENED) == opened && Instant::now() < until {
-        sleep(Duration::from_millis(2));
-    }
-    let mut seen = watch(stage, Duration::from_millis(300));
-    act(stage);
-    seen.extend(watch(stage, Duration::from_millis(2_500)));
-    let line = lines_with(&stage.child.run, TIP_OPENED)
-        .get(opened)
-        .cloned();
-    let opened_ms = line.as_deref().and_then(stamp_ms);
-    let raised_ms = lines_with(&stage.child.run, raise)
-        .get(raised)
-        .and_then(|l| stamp_ms(l));
-    let (at_open, behind) = order_of(&seen);
-    let since = |from: Option<u64>| Some(behind? as i64 - from? as i64);
-    let word = if stay_on_top { "on" } else { "off" };
-    let tip = settled_tip(&stage.child).map(|(tip, _)| tip);
-    if let Some([l, t, r, b]) = tip {
-        let shot = rec.shot(
-            &format!("order-{word}-{}", region.name),
-            [l - 60, t - 60, r + 60, b + 60],
-        );
-        if let Err(e) = shot {
-            rec.add(format!("# no shot: {e}"));
-        }
-    }
-    let on_character = tip.is_some_and(|tip| contains(stage.rect, super::center(tip)));
-    rec.add(format!(
-        "front stay_on_top={word} character_topmost={} region={} first_read_after_ms={:?} answer={}",
-        topmost(stage.h),
-        region.name,
-        opened_ms.and_then(|from| Some(seen.first()?.0 as i64 - from as i64)),
-        if line.is_none() || topmost(stage.h) != stay_on_top {
-            "unmeasured(not_shown_or_wrong_band)".to_owned()
-        } else {
-            at_open.map_or("unmeasured(no_single_window)".to_owned(), |front| {
-                verdict(front).to_owned()
-            })
-        }
-    ));
-    rec.add(format!(
-        "raised stay_on_top={word} region={} raised_after_ms={:?} behind_after_open_ms={:?} behind_after_raise_ms={:?} at_the_end_in_front={:?} tooltip_over_the_character={on_character} answer={}",
-        region.name,
-        raised_ms.zip(opened_ms).map(|(r, o)| r as i64 - o as i64),
-        since(opened_ms),
-        since(raised_ms),
-        seen.last().and_then(|s| s.1),
-        match (raised_ms, behind) {
-            (None, _) => "unmeasured(not_raised)",
-            (_, None) => "stays_in_front",
-            (_, Some(_)) => "hidden_by_the_character",
-        }
-    ));
-    stage.leave();
-}
-
-fn record_orders(rec: &mut Records, stage: &mut Stage, stay_on_top: bool) {
-    record_order(rec, stage, stay_on_top, SHORT, RAISED_BY_SCRIPT, |stage| {
-        stage.send(r"\v\e")
-    });
-    record_order(rec, stage, stay_on_top, TALK, RAISED_FOR_TALK, |_| {});
-    // The balloon of the talk would lie over the menus and the next readings.
-    sleep(Duration::from_secs(2));
-}
-
 /// メニューの 1 回で見たもの。
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct MenuRound {
@@ -993,6 +888,9 @@ fn gui_tooltip_hover_without_the_runtime() {
         "土台の無い起動の答えが違う: {failures:?}"
     );
 }
+
+#[path = "tooltip_order.rs"]
+mod order;
 
 #[cfg(test)]
 #[path = "tooltip_hover_tests.rs"]

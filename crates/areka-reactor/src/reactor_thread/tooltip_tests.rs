@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::ptr::null_mut;
 
 use log_capture_kit::capture;
 
@@ -45,7 +44,7 @@ fn put(ticket: Ticket, widget: Fake) -> Rc<Fake> {
             ticket,
             widget: widget.clone(),
             before: Vec::new(),
-            host: null_mut(),
+            host: std::ptr::null_mut(),
             at: ScreenPoint { x: 0, y: 0 },
             size: (0, 0),
             started: Instant::now(),
@@ -166,7 +165,7 @@ fn a_tooltip_closed_before_it_opened_is_hidden_again_if_it_opens_anyway() {
 
 /// 開いたツールチップの窓として控えさせる。
 pub(in crate::reactor_thread) fn note_window(ticket: Ticket, hwnd: HWND) {
-    TIP.with_borrow_mut(|tip| tip.windows.push((ticket, hwnd)));
+    TIP.with_borrow_mut(|tip| tip.note(ticket, &[hwnd]));
 }
 
 /// 閉じた知らせを届ける。
@@ -179,7 +178,7 @@ fn a_dismissed_tooltip_keeps_only_the_windows_still_on_the_screen() {
     let (lingering, gone) = (1 as HWND, 2 as HWND);
     note_window(1, lingering);
     note_window(1, gone);
-    TIP.with_borrow_mut(|tip| tip.forget_gone(|hwnd| hwnd == lingering));
+    TIP.with_borrow_mut(|tip| tip.keep(|_, hwnd| hwnd == lingering));
     assert_eq!(open_hwnds(), [lingering]);
 }
 
@@ -217,6 +216,58 @@ fn a_late_close_of_the_previous_tooltip_keeps_the_window_of_the_next_one() {
     note_window(2, reused);
     on_closed(1);
     assert_eq!(open_hwnds(), [reused]);
+}
+
+fn published() -> HWND {
+    TIP.with_borrow(|tip| tip.published.load(Ordering::SeqCst).cast())
+}
+
+#[test]
+fn the_window_is_told_to_other_threads_before_it_is_brought_to_the_top() {
+    let gone = [3 as HWND, 4 as HWND];
+    assert!(published().is_null());
+    // Both windows are gone, so the marking stops at the first and HWND_TOPMOST is never reached.
+    bring_to_front(1, &gone).unwrap_err();
+    assert_eq!(published(), gone[0]);
+}
+
+#[test]
+fn the_lowest_window_of_the_newest_tooltip_is_the_one_told() {
+    let window = |n: usize| n as HWND;
+    TIP.with_borrow_mut(|tip| tip.note(1, &[window(1), window(2)]));
+    assert_eq!(published(), window(1));
+    TIP.with_borrow_mut(|tip| tip.note(2, &[window(3), window(4)]));
+    assert_eq!(published(), window(3));
+    on_closed(1);
+    assert_eq!(published(), window(3));
+    on_closed(2);
+    assert!(published().is_null());
+}
+
+#[test]
+fn the_window_is_told_until_the_tooltip_has_left_the_screen() {
+    struct Watch(RefCell<Vec<HWND>>);
+    impl Widget for Watch {
+        fn hide(&self) -> windows_core::Result<()> {
+            self.0.borrow_mut().push(published());
+            Ok(())
+        }
+    }
+    for teardown in [false, true] {
+        let part = TooltipPart::new(record);
+        let window = Hidden::at(RECT::default());
+        put(1, Fake::default());
+        let watch = Rc::new(Watch(RefCell::default()));
+        TIP.with_borrow_mut(|tip| tip.shown.as_mut().unwrap().widget = watch.clone());
+        note_window(1, window.0);
+        if teardown {
+            drop(part);
+        } else {
+            part.close(1);
+        }
+        assert_eq!(watch.0.take(), [window.0], "{teardown}");
+        assert!(published().is_null(), "{teardown}");
+    }
 }
 
 #[test]

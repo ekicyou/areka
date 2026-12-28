@@ -1,5 +1,6 @@
 //! 本物のツールチップの測りの読みと答えの決めの試験（子を起こさない・常時のテストで走る）。
 
+use super::order::{order_of, raised_answer};
 use super::*;
 
 const LEFT: Screen = Screen {
@@ -104,6 +105,30 @@ fn the_order_is_taken_at_the_first_reading() {
     assert_eq!(order_of(&seen), (Some(true), Some(12)));
     assert_eq!(order_of(&seen[..2]), (Some(true), None));
     assert_eq!(order_of(&[]), (None, None));
+}
+
+#[test]
+fn a_raise_is_met_only_when_the_tooltip_is_in_front_at_every_reading() {
+    let front = [(5, Some(true)), (30, Some(true)), (50, Some(true))];
+    let of = |raised, seen: &[_]| raised_answer(Some(4), raised, seen);
+    assert_eq!(of(Some(30), &front), "met");
+    for behind in 0..3 {
+        let mut seen = front;
+        seen[behind].1 = Some(false);
+        assert_eq!(of(Some(30), &seen), "not_met", "{behind}");
+        seen[behind].1 = None;
+        let answer = of(Some(30), &seen);
+        assert_eq!(answer, "unmeasured(no_single_window)", "{behind}");
+    }
+    assert_eq!(of(None, &front), "unmeasured(not_raised)");
+    assert_eq!(
+        raised_answer(None, Some(30), &front),
+        "unmeasured(not_raised)"
+    );
+    assert_eq!(of(Some(3), &front), "unmeasured(raised_before_it_opened)");
+    let late = "unmeasured(no_reading_after_the_raise)";
+    assert_eq!(of(Some(50), &front), late);
+    assert_eq!(of(Some(30), &[]), late);
 }
 
 #[test]

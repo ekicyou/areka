@@ -327,4 +327,5 @@ fn what_uses_the_foundation_is_attached_with_the_port() {
     world.init_resource::<Schedules>();
     super::super::attach(&mut world, None);
     assert!(world.contains_resource::<TooltipPort>());
+    assert!(world.contains_resource::<BandCeiling>());
 }
