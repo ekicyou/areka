@@ -1,7 +1,9 @@
+use std::cell::Cell;
+
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;
-use crate::bindings::{POINT, WM_APP};
+use crate::bindings::{POINT, WM_APP, WM_CLOSE};
 use crate::reactor_thread::window::tests::{Hidden, primary_work_area};
 
 const TEXT: (f64, f64) = (480.0, 320.0);
@@ -21,6 +23,10 @@ const ORIGINAL_ANSWER: MINMAXINFO = MINMAXINFO {
     ptMaxTrackSize: point(7, 8),
 };
 
+thread_local! {
+    static OPEN_AT_CLOSE: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
 /// 差し替える前の窓の処理の代わり。`WM_APP` では、処理の中で同じ窓の最小を尋ね直す。
 unsafe extern "system" fn original_proc(
     hwnd: HWND,
@@ -32,6 +38,11 @@ unsafe extern "system" fn original_proc(
         WM_GETMINMAXINFO => {
             // SAFETY: the tests pass a live MINMAXINFO.
             unsafe { *(lparam as *mut MINMAXINFO) = ORIGINAL_ANSWER };
+            ORIGINAL_RESULT
+        }
+        // Not handed to DefWindowProcW, which would destroy the window.
+        WM_CLOSE => {
+            OPEN_AT_CLOSE.set(Some(is_open(hwnd)));
             ORIGINAL_RESULT
         }
         // SAFETY: the tests pass a live MINMAXINFO with WM_APP too.
@@ -186,6 +197,7 @@ fn an_unreadable_scale_leaves_the_original_answer_and_is_recorded_once() {
                 minimum: TEXT,
                 original: Some(original_proc),
                 answer_failed: false,
+                closing: false,
             },
         )
     });
@@ -198,6 +210,21 @@ fn an_unreadable_scale_leaves_the_original_answer_and_is_recorded_once() {
     assert_eq!(failed[0].field_str("step"), Some("answer"));
     assert!(failed[0].field_str("error").is_some(), "{events:?}");
     with_kept(|kept| kept.clear());
+}
+
+#[test]
+fn a_window_is_no_longer_open_by_the_time_the_original_hears_of_the_close() {
+    let (closed, other, unkept) = (window(), window(), window());
+    assert_eq!(keep_minimum("text", closed.0, TEXT), None);
+    assert_eq!(keep_minimum("text", other.0, TEXT), None);
+    assert!(is_open(closed.0));
+    assert!(!is_open(unkept.0), "no record");
+
+    assert_eq!(ask(closed.0, WM_CLOSE).0, ORIGINAL_RESULT);
+    assert_eq!(OPEN_AT_CLOSE.get(), Some(false));
+    assert!(!is_open(closed.0));
+    assert!(is_open(other.0));
+    assert!(!is_open(unkept.0));
 }
 
 #[test]
