@@ -335,7 +335,7 @@ sequenceDiagram
 **使い方**: 環境変数 `AREKA_WINDOW_REOPEN` に回数を入れ、走りの名を 1 つ指す。未設定なら、どの走りも何もせずに終わる。
 
 ```powershell
-$env:AREKA_WINDOW_REOPEN="100"; cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test window_reopen_real_run areka_readme -- --exact --nocapture
+$env:AREKA_WINDOW_REOPEN="100"; pwsh -NoProfile -File <絶対パス>\tools\real-run.ps1 -- cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test window_reopen_real_run areka_readme -- --exact --nocapture
 ```
 
 `AREKA_REACTOR_REAL_RUN` とは別の変数にし、門の判断もこの試験の中に書く。今ある実機の試験を回すときに、長い走りが一緒に始まらない。
@@ -372,11 +372,13 @@ $env:AREKA_WINDOW_REOPEN="100"; cargo test --release --manifest-path <絶対パ�
 - MCP の道はソースで確かめた。`sakurascript` は台本を流す役へ渡り、`readme_cue.rs` が 2 つのタグを受け、`main.rs` の結線で `show_readme` と `settings::open_from_script` に届く。くり返しは実機で試していない。
 - バージョン情報を開くタグは見つからなかった。説明書と同じ部品 `TextWindow` で作られ、鍵と記述だけが違うので、測りの対象にしない。`research.md` には「測っていない・説明書と同じ部品」と書く。
 - **開けないときの代わり**: 当たりの走りで台本の道が動かなければ、文章の窓は `foundation_text` で判定する。設定の窓は、`foundation_reopen` に設定の窓の記述を 1 つ足して測る。`crates/areka/src/reactor/` の筋書きは広げない。
-- サムネイルは、右クリックの後にキーで行を選んで出るかを先に試す。出ればマウスを動かすのは最初の 1 回だけになる。出なければマウスで行を指す。どちらでも、この走りは `tools/real-run.ps1` の帯の下で回す。
+- サムネイルは、右クリックの後にキーで行を選んで出るかを先に試す。出ればマウスを動かすのは最初の 1 回だけになる。出なければマウスで行を指す。
 
 **2.5 の確かめ**: `areka_readme` と `areka_settings` の終わりに、閉じた窓の記録と `reactor_window_minimum_released` の数を比べ、違えば走りを失敗にする。記録の段は `areka_reactor=debug` を含める。
 
 **机**: `*_idle` は窓を出さないので机を取らない。ほかの走りは、1 本ごとに排他テストの机を取って返す。
+
+**帯**: 画面に窓を出す走りは、マウスやキーを送らなくても、すべて `tools/real-run.ps1` で包んで回す。`*_idle` は窓を出さないので包まない。
 
 **この形にした理由**: 外からのスクリプト（PowerShell）でも書けるが、検体の写し・MCP の接続・窓の列挙・記録の待ちを作り直すことになる。実機の試験なら、足すのは開閉のくり返しと計算だけで済む。
 

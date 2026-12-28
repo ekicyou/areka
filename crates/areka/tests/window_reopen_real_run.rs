@@ -4,17 +4,16 @@
 //! 回数が [`JUDGE_ROUNDS`](growth::JUDGE_ROUNDS) より少ない走りは当たりを付けるだけで、増えの有無は決めない。
 //!
 //! 走りは 1 つずつ、名前を指して回す。先に、同じ組の待つだけの走り（`*_idle`）を同じ回数で回しておく。
-//! 窓を出す走りは排他テストの机を持って回す（待つだけの走りには要らない）。PowerShell:
+//! 窓を出す走りは、排他テストの机を持ち、`tools/real-run.ps1` で包んで帯の下で回す（待つだけの走りには
+//! どちらも要らない）。PowerShell:
 //!
 //! ```text
 //! cargo build --release --manifest-path <絶対パス>\Cargo.toml -p areka-reactor --examples
-//! $env:AREKA_WINDOW_REOPEN="100"; cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test window_reopen_real_run upstream_text -- --exact --nocapture
+//! $env:AREKA_WINDOW_REOPEN="100"; pwsh -NoProfile -File <絶対パス>\tools\real-run.ps1 -- cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test window_reopen_real_run upstream_text -- --exact --nocapture
 //! ```
 //!
 //! areka を相手にする走りは、走りと同じ頼み方の `--no-run` で先に建てておく。`cargo build` は機能の違う
 //! 別の areka.exe を同じ場所へ置くことがあり、更新時刻が変わると待つだけの走りと比べられない。
-//!
-//! `areka_menu_thumbnail` はマウスとキーを送るので、`tools/real-run.ps1` の帯の下で回す。
 //!
 //! 条件・回ごとの値・結果は `target\window-reopen\<走りの名>.txt` に残る。areka の記録は隣の
 //! `<走りの名>-areka.log` に残る。
