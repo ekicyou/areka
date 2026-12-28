@@ -375,8 +375,8 @@ impl ScopeStates {
 
     /// シェルの定義の差し替え。
     ///
-    /// 静的な着せ替えを新しいシェルの既定へ入れ替え、動的な着せ替え・名前の控え・シェル側のパターンの
-    /// 進行を消す（着せ替えの区分はシェルごとの定義ゆえ持ち越さない）。今の面（`scopes`・
+    /// 静的な着せ替えを新しいシェルの既定へ入れ替え、動的な着せ替え・名前の控え・しまった着せ替え・
+    /// シェル側のパターンの進行を消す（着せ替えの区分はシェルごとの定義ゆえ持ち越さない）。今の面（`scopes`・
     /// `balloon`）とバルーン側のパターンの進行は保つ。隠れる前の面は新しいシェルの番号へ直す。
     /// 発行はしない（合図は呼び手が出す）。
     pub fn rebase_shell(&mut self, static_binds: DefaultBinds) {
@@ -386,6 +386,7 @@ impl ScopeStates {
         ));
         self.static_binds = static_binds;
         self.dress.clear();
+        self.discard_stowed();
         self.pattern_states
             .retain(|(_, slot), _| *slot != Slot::Shell);
         self.recompute_all_visible();
@@ -754,7 +755,7 @@ impl ScopeStates {
     }
 
     /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控え・在るバルーンの面の集まり・`\b` の
-    /// 控えを捨て、捨てたスコープのうち面か `\b` の控えを持っていたもの（昇順）を返す。
+    /// 控えを捨て、捨てたスコープのうち面か `\b` の控えを持っていたもの（昇順）を返す。捨てる前に、居る人の着せ替えをしまって名札を外す。
     pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) -> BTreeSet<ActorKey> {
         let forgotten: BTreeSet<ActorKey> = (self.scopes.keys())
             .chain(self.balloon.keys())
@@ -762,6 +763,7 @@ impl ScopeStates {
             .filter(|scope| !keep.contains(*scope))
             .cloned()
             .collect();
+        self.vacate_lost(keep);
         self.scopes.retain(|scope, _| keep.contains(scope));
         self.hidden_from.retain(|scope, _| keep.contains(scope));
         self.balloon.retain(|scope, _| keep.contains(scope));

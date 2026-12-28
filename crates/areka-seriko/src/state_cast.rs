@@ -1,6 +1,6 @@
 //! スコープに居る人の名札と、名前ごとのしまった着せ替え（`ScopeStates` の子）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use dola::cue::ActorKey;
 
@@ -70,6 +70,28 @@ impl ScopeStates {
             return BindApplyOutcome::Unchanged;
         }
         self.show_visible(scope, &before, true)
+    }
+
+    /// しまった着せ替えを全員分捨てる。名札と空いた場所の印は残す。
+    pub(crate) fn discard_stowed(&mut self) {
+        let count = std::mem::take(&mut self.cast.stowed).len();
+        if count > 0 {
+            tracing::info!(
+                name = "actor",
+                verb = "discard",
+                count,
+                dress = "discarded",
+                "seriko: しまった着せ替えを捨てた"
+            );
+        }
+    }
+
+    /// `keep` に無いスコープに居る人を、着せ替えをしまって外す（そのスコープの着せ替えを捨てる前に呼ぶ）。
+    pub(super) fn vacate_lost(&mut self, keep: &BTreeSet<ActorKey>) {
+        let scopes: Vec<_> = self.cast.seats.keys().cloned().collect();
+        for scope in scopes.iter().filter(|scope| !keep.contains(*scope)) {
+            self.vacate(scope, "scope_lost");
+        }
     }
 
     fn seat_of(&self, who: &str) -> Option<ActorKey> {

@@ -312,7 +312,7 @@ fn leaving_stows_one_dress_and_keeps_the_picture() {
 
     let logs = capture_logs(|| states.leave("さくら"));
 
-    assert_leave_records(&logs, &[("さくら", "0")]);
+    assert_stowed_records(&logs, "leave", &[("さくら", "0")]);
     assert_eq!(states.surface_of(&s0(), Slot::Shell), Some(10));
     assert_eq!(states.current_binds(&s0()).ids(), [NORMAL, STRAW]);
     assert_eq!(states.dress_notes(&s0()), [note("王冠")]);
@@ -360,7 +360,7 @@ fn everyone_leaving_keeps_stowed_dresses_and_unlabelled_places() {
 
     let logs = capture_logs(|| states.leave_all());
 
-    assert_leave_records(&logs, &[("さくら", "0"), ("うにゅう", "1")]);
+    assert_stowed_records(&logs, "leave", &[("さくら", "0"), ("うにゅう", "1")]);
     assert_eq!(worn(&states, &s0()), [NORMAL, STRAW]);
     assert_eq!(worn(&states, &s1()), [JITO, STRAW]);
     assert_eq!(capture_logs(|| states.leave_all()), [""; 0]);
@@ -398,11 +398,132 @@ fn dress_changed_in_a_vacated_place_belongs_to_no_one() {
     assert_eq!(worn(&states, &s0()), [NORMAL]);
 }
 
-fn assert_leave_records(logs: &[String], expected: &[(&str, &str)]) {
+#[test]
+fn losing_a_scope_stows_its_occupant_and_keeps_the_place_vacated() {
+    let mut states = setup();
+    enter(&mut states, "さくら", &s0());
+    wear(&mut states, &s0(), &["帽子", "ベレー", "1"]);
+    enter(&mut states, "うにゅう", &s1());
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+    let same = states.worn_binds(&s1()).clone();
+    states.redress(&s1(), same, vec![note("王冠")]);
+    let keep = BTreeSet::from([s0()]);
+
+    let logs = capture_logs(|| {
+        states.retain_scopes(&keep);
+        states.rebase_balloon();
+    });
+
+    assert_stowed_records(&logs, "scope_lost", &[("うにゅう", "1")]);
+    assert_eq!(worn(&states, &s0()), [NORMAL, BERET]);
+    assert_seated(&mut states, "さくら", &s0());
+    let again = capture_logs(|| {
+        states.retain_scopes(&keep);
+    });
+    assert_eq!(again, [""; 0], "空いた場所が消えても記録しない");
+
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+    enter(&mut states, "まゆら", &s1());
+    assert_eq!(worn(&states, &s1()), [JITO], "空いた場所の印が残る");
+    enter(&mut states, "うにゅう", &s0());
+    assert_eq!(worn(&states, &s0()), [JITO, STRAW]);
+    assert_eq!(states.dress_notes(&s0()), [note("王冠")]);
+}
+
+#[test]
+fn replacing_the_shell_discards_every_stowed_dress_and_keeps_remaining_names() {
+    let mut states = setup();
+    for who in ["まゆら", "さくら"] {
+        enter(&mut states, who, &s0());
+        wear(&mut states, &s0(), &["帽子", "麦わら", "1"]);
+    }
+    enter(&mut states, "うにゅう", &s1());
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+    let shell = SHELL.replace(
+        "bindgroup21.name",
+        "bindgroup21.default,1\r\nsakura.bindgroup21.name",
+    );
+
+    let logs = capture_logs(|| {
+        states.retain_scopes(&BTreeSet::from([s0()]));
+        states.rebase_shell(DefaultBinds::from_groups(&groups_of(&shell)));
+    });
+
+    assert_stowed_records(&logs[..1], "scope_lost", &[("うにゅう", "1")]);
+    assert_discard_record(&logs[1..], 2);
+    assert_eq!(worn(&states, &s0()), [NORMAL, BERET], "新しいシェルの既定");
+    assert_seated(&mut states, "さくら", &s0());
+
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+    enter(&mut states, "うにゅう", &s1());
+    assert_eq!(worn(&states, &s1()), [JITO], "外れた人も初登場になる");
+    enter(&mut states, "まゆら", &s1());
+    assert_eq!(worn(&states, &s1()), [JITO], "前からしまってあった人も");
+}
+
+#[test]
+fn discarding_stowed_dresses_touches_neither_names_nor_worn_dresses() {
+    let mut states = setup();
+    for who in ["まゆら", "さくら"] {
+        enter(&mut states, who, &s0());
+        wear(&mut states, &s0(), &["帽子", "麦わら", "1"]);
+    }
+    enter(&mut states, "うにゅう", &s1());
+    states.leave("うにゅう");
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+
+    let logs = capture_logs(|| states.discard_stowed());
+
+    assert_discard_record(&logs, 2);
+    assert_eq!(capture_logs(|| states.discard_stowed()), [""; 0]);
+    assert_eq!(worn(&states, &s0()), [NORMAL, STRAW]);
+    assert_eq!(worn(&states, &s1()), [JITO, STRAW]);
+    assert_seated(&mut states, "さくら", &s0());
+    enter(&mut states, "うにゅう", &s1());
+    assert_eq!(worn(&states, &s1()), [JITO], "空いた場所の印が残る");
+    enter(&mut states, "まゆら", &s0());
+    assert_eq!(worn(&states, &s0()), [NORMAL], "初登場になる");
+}
+
+#[test]
+fn replacing_definitions_without_any_name_records_nothing() {
+    let mut states = setup();
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+
+    let logs = capture_logs(|| {
+        states.retain_scopes(&BTreeSet::from([s0()]));
+        states.rebase_shell(DefaultBinds::from_groups(&groups_of(SHELL)));
+        states.discard_stowed();
+    });
+
+    assert_eq!(logs, [""; 0]);
+    wear(&mut states, &s1(), &["帽子", "麦わら", "1"]);
+    assert_eq!(
+        enter(&mut states, "さくら", &s1()),
+        None,
+        "名札の無い場所のまま"
+    );
+}
+
+fn assert_seated(states: &mut ScopeStates, who: &str, scope: &ActorKey) {
+    let logs = capture_logs(|| assert_eq!(states.enter(who, scope), None));
+    assert_eq!(logs, [""; 0], "{who} は {scope} に居るまま");
+}
+
+fn assert_discard_record(logs: &[String], count: usize) {
+    let [line] = logs else {
+        panic!("1 件でない: {logs:#?}");
+    };
+    let fields = format!(r#"name="actor" verb="discard" count={count} dress="discarded""#);
+    assert!(line.starts_with("level=INFO "), "{line}");
+    assert!(line.ends_with(&fields), "{fields} でない: {line}");
+}
+
+fn assert_stowed_records(logs: &[String], verb: &str, expected: &[(&str, &str)]) {
     assert_eq!(logs.len(), expected.len(), "{logs:#?}");
     for (line, (who, scope)) in logs.iter().zip(expected) {
         let fields =
-            format!(r#"name="actor" verb="leave" who={who:?} scope={scope} dress="stowed""#);
+            format!(r#"name="actor" verb={verb:?} who={who:?} scope={scope} dress="stowed""#);
         assert!(line.starts_with("level=INFO "), "{line}");
         assert!(line.ends_with(&fields), "{fields} でない: {line}");
     }
