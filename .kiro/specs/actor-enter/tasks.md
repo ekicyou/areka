@@ -146,5 +146,6 @@
 - 4.1: `cargo test -p areka` は、建てる時間も入れて 30 分ほどかかった。後のタスクでは、触ったテストだけを名前で絞って回す。
 - 6.1: MCP の `get_log` は、`info` の行を決まった出どころの分しか載せない（`log_history.rs` の `RULES`）。`actor` の行は記録のファイルか標準出力で見る。
 - 6.2: 窓際のぱすたさんの起動の直後に、吹き出しが初めて見える時が前後のビルドで約 36 ミリ秒ずれた。原因は示せていない（research.md 12.4）。
-- 着地の前: `msix-notification-listener` が先に `main` に入っていたら、取り込んだ後に `crates/log-capture-kit/tests/cue_command_log_guard_test.rs` の `OWN_ADDRESS` へ `"crates/areka-seriko/src/actor_cast.rs"` を `actor_bind.rs` の後に足し、件数を 15 から 16 にする（件数は、その時のファイルで数え直す）。`on_cast` の `command = ?cue.command` は、名前が `actor` で担当の命令だけが通る行なので、自分宛ての扱いでよい。git は競合を出さないので、忘れるとテストが赤になる。
-- 着地の前: `doc/compat-architecture.md` は `msix-notification-listener` と同じ所に節を足している。競合したら両方の節を残す。
+- `msix-notification-listener` との合流: この spec が先に着地した。後から着地する向こうが、見張りのテスト `cue_command_log_guard_test.rs` の `OWN_ADDRESS` に `"crates/areka-seriko/src/actor_cast.rs"` を足して件数を 1 増やし、`doc/compat-architecture.md` は両方の節を残す。`on_cast` の `command = ?cue.command` は、名前が `actor` で担当の命令だけが通る行なので、自分宛ての扱いでよい。
+- 完了時にその場で解決: 登場の直後に待ちなしで出すサーフェスのテスト（要件 4.5）と、古くなった説明コメント 3 か所。
+- 完了時の棚卸: その場で解決 2 件、申し送り 2 件（`dressup-state-save`・`dressup-change-events`）、起票 0 件。pasta の取り決めの版 3 は、まだ書かれていないので突き合わせていない。
