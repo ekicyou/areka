@@ -27,6 +27,15 @@ use crate::schedule::resources::ResourceOutcome;
 use crate::status::ExecutionStatus;
 use dola::{TimeDelta, TimePoint, TimeSpan};
 
+/// Reference つきのリソース 1 件の照会。
+pub struct ReferencedResourceQuery {
+    pub id: crate::schedule::resource_id::ResourceId,
+    /// Reference0 から順（空の文字も位置を保つ）。
+    pub references: Vec<String>,
+    /// `None` は、答えられる状態でないので SHIORI へ送らなかった。
+    pub reply: areka_actor::ReplySender<Option<ResourceOutcome>>,
+}
+
 /// close 指示の理由（ukadoc OnClose Ref0 への写像: User→"user"・System→"system"）。
 ///
 /// `User` は終了操作を受けた窓のスコープ番号（本体 0／相方 1）を運び、通常握手の `OnClose` の
@@ -286,6 +295,8 @@ pub enum KanadeMsg {
             Vec<(crate::schedule::resource_id::ResourceId, ResourceOutcome)>,
         >,
     },
+    /// Reference つきのリソース 1 件の照会（UI → kanade）。状態機械を経ず殻がその場で答える。
+    ReferencedResourceQuery(ReferencedResourceQuery),
     /// ゴーストの切替の要求（UI → kanade）。名前の突き合わせは UI 側で済んでいる。
     /// 受理しなかったときは運行の通知で「切替の中止（受理しなかった）」が返る。
     ChangeGhost(crate::change::ChangeRequest),

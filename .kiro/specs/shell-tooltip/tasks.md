@@ -134,7 +134,7 @@
   - _Dispatch: standard — 3 つの入口をまたぐ結合のテスト_
   - _Requirements: 4.11, 9.3_
 
-- [ ] 5. (P) ゴーストへ `tooltip` を Reference つきで問い合わせる口を作る
+- [x] 5. (P) ゴーストへ `tooltip` を Reference つきで問い合わせる口を作る
   - リソース 1 件を Reference つきで聞く知らせを足し、答えに「送らなかった」を分けて持たせる。`actor.rs` は 970 行を越えず、`events.rs` には足さない
   - 運行の定常の段でない・終了の保留中・切り替えの保留中は、SHIORI へ送らない。今のリソースの問い合わせの門は変えない
   - 許可の表に `tooltip` を足し、一覧のテストの名前から数を外して、中身を 29 に合わせる
@@ -255,3 +255,7 @@
 - 4.3: `cargo test -p areka` は、先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` が要る（SHIORI の道のテストが本物の補助プロセスを使う。無いと、そのコマンドを示して赤になる）。`tools/test-all.ps1` は自分でビルドする。7.2 で `tech.md` のタスクの確かめの段に 1 文足す。
 - 4.3: 7.2 で、`structure.md` の「v4 のテスト DLL を読むクレート」の並びに `areka` を足す。
 - 4.3: 本物の SHIORI をつないだ `SwitchRig` では、起動のあいさつが終わるまで外からのイベントは `NotAccepted`。`pump_talking_until` の中で送り直す。
+- 5: 問い合わせは `KanadeMsg::ReferencedResourceQuery(ReferencedResourceQuery { id: ResourceId::Fixed("tooltip"), references, reply })`。答えの `None` は送らなかった、`Some(NoContent)` は 204・400・500、`Some(Value(""))` は空の 200（文字なしとして扱う）、`Some(Failed(理由))` は通信の失敗。送り手が落ちたら kanade は終わっている。
+- 5: `Failed` の警告は kanade では出ない。6.3 が、スコープと当たり判定と理由をつけて記録する。
+- 5: `OnMouseHover` は 7 つ目の Reference（`mouse`）を持つ。`tooltip` の 6 つと比べるときは、先の 6 つだけを比べる。
+- 5: `doc/ukadoc-coverage/ledger/shiori.toml` の `ukadoc:list_shiori_resource:tooltip:1` の注記（許可の表に無い）は、もう事実でない。7.2 で直す。

@@ -14,16 +14,16 @@
 //!
 //! # 範囲
 //! 許可集合と判定（[`ALLOWED_RESOURCE_IDS`]／[`is_allowed_resource_id`]）・照会構築関数
-//! （汎用の [`resource_get`]）・結果語彙
+//! （汎用の [`resource_get`]・Reference つきの `resource_get_with`）・結果語彙
 //! [`ResourceOutcome`]・注入シーム [`ResourceSink`]（boot 系列 prefetch から呼ばれる）を持つ。
-//! prefetch 段そのものの挿入は `boot.rs`（OnInitialize 後・OnFirstBoot 前）が、メニューからの
-//! 任意時点の照会は `actor_resources.rs` が担う。
+//! prefetch 段そのものの挿入は `boot.rs`（OnInitialize 後・OnFirstBoot 前）が、メニューと
+//! ツールチップの任意時点の照会は `actor_resources.rs` が担う。
 
 use crate::msg::{ShioriCall, ShioriOutcome};
 use crate::schedule::resource_id::ResourceId;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 
-/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 17 名＋更新 2 名＋既定位置 8 名の 28 名）。
+/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 17 名＋更新 2 名＋既定位置 8 名＋ツールチップ 1 名の 29 名）。
 ///
 /// イベント発火の許可集合（[`crate::schedule::events::ALLOWED_EVENT_IDS`]）とは**別族**である。
 /// egress ガードは「イベント許可 ∨ リソース許可」で判定するため、本集合の要素は許可外拒否を
@@ -34,6 +34,7 @@ use crate::status::{ExecutionSnapshot, ExecutionStatus};
 /// ・「バルーン位置初期化」の項目名・「すべて終了」の項目名・「他のゴーストを呼ぶ」の項目名・「設定…」の項目名
 /// ・「ネットワーク更新」の項目名の古い名前 `updatebuttoncaption`
 /// ・「情報」枠の項目名 `inforootbutton.caption` と「バージョン情報」の項目名 `firststaffbutton.caption`
+/// ・シェルのツールチップの文字 `tooltip`
 /// である。`popupmenu.type` 系は**問い合わせない**裁定なので載せない。
 /// n≧2 の `char*.popupmenu.visible` は番号つきの名前（[`ResourceId::Numbered`]）として運ぶので載せない。
 ///
@@ -62,8 +63,7 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     "sakura.popupmenu.visible",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.popupmenu.visible:1
     "kero.popupmenu.visible",
-    // ネットワーク更新の更新先と番号の起点。Reference 付きの照会になる
-    // `other_homeurl_override` は載せない。
+    // ネットワーク更新の更新先と番号の起点。問い合わせない `other_homeurl_override` は載せない。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#homeurl:1
     "homeurl",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#useorigin1:1
@@ -105,6 +105,9 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     "kero.defaultleft",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaulttop:1
     "kero.defaulttop",
+    // シェルのツールチップの文字。Reference つきで聞く。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#tooltip:1
+    "tooltip",
 ];
 
 /// `id` がリソース送出許可集合（[`ALLOWED_RESOURCE_IDS`]）に属するかを判定する。
@@ -124,9 +127,18 @@ pub fn is_allowed_resource_id(id: &str) -> bool {
 /// [`is_allowed_resource_id`] で行い、許可外は `ShioriFailure::Internal` で拒否される。
 /// 番号つきの名前は `EventId::NumberedResource` として渡り、型が許可の族を示す。
 pub fn resource_get(id: &ResourceId, snapshot: &ExecutionSnapshot) -> ShioriCall {
+    resource_get_with(id, Vec::new(), snapshot)
+}
+
+/// [`resource_get`] と同じ GET を、Reference つきで組み立てる（Reference0 から順）。
+pub(crate) fn resource_get_with(
+    id: &ResourceId,
+    references: Vec<String>,
+    snapshot: &ExecutionSnapshot,
+) -> ShioriCall {
     ShioriCall::Get {
         id: id.event_id(),
-        references: Vec::new(),
+        references,
         status: ExecutionStatus::derive(snapshot),
     }
 }
@@ -187,9 +199,9 @@ pub type ResourceSink = Box<dyn Fn(&'static str, ResourceOutcome) + Send>;
 mod tests {
     use super::*;
 
-    /// リソース許可集合は厳密にこの 28 名（語彙の凍結檻）。
+    /// リソース許可集合は厳密にこの並びの名前だけ（語彙の凍結檻）。
     #[test]
-    fn allowed_resource_ids_are_exactly_the_twenty_eight_names() {
+    fn allowed_resource_ids_are_exactly_the_listed_names() {
         assert_eq!(
             ALLOWED_RESOURCE_IDS,
             &[
@@ -221,8 +233,9 @@ mod tests {
                 "kero.defaulty",
                 "kero.defaultleft",
                 "kero.defaulttop",
+                "tooltip",
             ],
-            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋「設定…」の項目名＋「情報」枠と「バージョン情報」の項目名＋本体側／相方側の既定位置 4 語ずつと「すべて終了」の項目名の 28 名"
+            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋「設定…」の項目名＋「情報」枠と「バージョン情報」の項目名＋本体側／相方側の既定位置 4 語ずつと「すべて終了」の項目名＋シェルのツールチップの 29 名"
         );
     }
 
@@ -234,7 +247,6 @@ mod tests {
             "sakura.popupmenu.type",
             "kero.popupmenu.type",
             "char2.popupmenu.type",
-            // Reference 付きの照会は送らない。
             "other_homeurl_override",
         ] {
             assert!(
