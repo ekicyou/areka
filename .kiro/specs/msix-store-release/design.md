@@ -440,11 +440,13 @@ concurrency:
 - 段は 1 つ。題の値を環境変数 `TAG` で受け、次を順に確かめる。
   1. `^v[0-9]+\.[0-9]+\.[0-9]+\z` に合う。
   2. `gh api repos/{repo}/commits/refs/tags/{TAG}` でタグのコミットを読む（注釈付きのタグでも、指しているコミットが返る。`tags/{TAG}` の形は 422 になる）。
-  3. `gh api repos/{repo}/actions/workflows/release.yml/runs`（`event=push`・`branch={TAG}`・`status=success`）から、`head_branch` が `TAG`、`head_sha` がタグのコミット、`head_repository.full_name` が自分のリポジトリの走りを取り、いちばん新しい 1 本を選ぶ。無ければ、何も出さずに失敗で終わる。
+  3. 元になる `release.yml` の走りを決める。`workflow_run` のときは、`github.event.workflow_run.id` の走りを `gh api repos/{repo}/actions/runs/{id}` で直に読み、下と同じ条件を確かめる。終わったばかりの走りは、一覧にすぐ載るとは限らないからである。手での起動のときは、`gh api repos/{repo}/actions/workflows/release.yml/runs`（`event=push`・`branch={TAG}`・`status=success`）から、`head_branch` が `TAG`、`head_sha` がタグのコミット、`head_repository.full_name` が自分のリポジトリの走りを取り、いちばん新しい 1 本を選ぶ。無ければ、何も出さずに失敗で終わる。
 - 出力は `version`・`sha`・`run_id`。後の job はこの 3 つだけを使い、元の出来事の値を直に読まない。
 - 手での起動でも同じ確かめを通る。タグを付け直した版では、古いコミットの走りが 3 で外れる。
 
 **job `store`**（`needs: resolve`・上限 45 分）
+
+この job にだけ、版によらない `concurrency`（`group: store-submit`・`cancel-in-progress: false`）を足す。2 つの版の job が同時に状態を読み、後の方が先の方の申請を消すことを防ぐ。待っている間にもっと新しい版の job が並ぶと、先に待っていた方は取りやめになる。そのときは、取りやめになった版を提出しなくてよい。
 
 | 順 | 段 | 中身 |
 |---|---|---|
@@ -499,6 +501,7 @@ tools/store-submit.ps1 -SelfTest
 1. 5 つの環境変数を確かめる。空の物が在れば、名前だけを全部出して 3 で終わる。
 2. `msstore reconfigure --tenantId … --sellerId … --clientId … --clientSecret …`。
 3. `msstore apps get {製品 ID}` と `msstore submission get {製品 ID}` の標準出力（JSON）を読む。
+   どちらかが申請やアプリの形の JSON でなければ、失敗で終わる。`msstore` は、アプリが見つからないときも `-1` という JSON を書き、終了コード 0 で終わるからである。
 4. 関数 `Get-StoreAction` が、下の状態の表で動きを決める。
 5. 提出するときは `msstore publish {ファイル} --appId {製品 ID} --replacePackages --uploadTimeout 1800`。終了コードが 0 でなければ失敗。
 6. 結果を 1 行で印字し、走りの結果にも書く。形は `store: submitted {版}`・`store: already in progress {版} ({状態})`・`store: already published {版}`。
@@ -525,7 +528,8 @@ tools/store-submit.ps1 -SelfTest
 **Implementation Notes**
 
 - `msstore` は JSON を標準出力へ、人が読む文を標準エラーへ出す。`Invoke-Utf8Child` で別々に受ける。
-- 標準出力は印字しない。申請の JSON には、期限つきで書き込める URL（`FileUploadUrl`）が入る。失敗のときに出すのは、標準エラーの末尾を `Show-Ascii` に通した物だけにする。
+- 標準出力は印字しない。申請の JSON には、期限つきで書き込める URL（`FileUploadUrl`）が入る。失敗のときに出すのは、標準エラーの末尾から URL の `?` より後ろを消し、`Show-Ascii` に通した物だけにする。
+- `msstore` に `--verbose` を付けない。付けると、同じ URL が標準エラーにも出る。
 
 #### WingetPr
 
@@ -568,7 +572,7 @@ tools/winget-pr.ps1 -SelfTest
 **自分の検査（2 つのスクリプトに共通）**
 
 - 判断の関数は、ネットを使わずに `-SelfTest` で確かめる。`tools/test-all.ps1` に 1 段ずつ足す。
-- `store-submit.ps1` は、状態の表の 7 行と、足りない値の名前を確かめる。
+- `store-submit.ps1` は、状態の表の 7 行・足りない値の名前・申請の形でない JSON（`-1`）・URL の `?` より後ろを消すことを確かめる。
 - `winget-pr.ps1` は、印の置き換え・残った印・`digest` の形・ランタイムの版の食い違い・読み直しの判定（ファイルが 5 つ・`modified`・SHA の違い）を確かめる。
 - 印字は ASCII だけにする。
 
@@ -614,6 +618,7 @@ concurrency:
 
 | 所 | 直し |
 |---|---|
+| 冒頭の「使う道具」 | 手元で使わなくなる `winget` を消す |
 | 「止まり方の決まり」 | 報告の形の「公開済みの公開先」に、ストアへの提出を足す |
 | 段 1（1.6 を新しく足す） | 直近の PR の確かめを見る（下の「1.6 の読み方」） |
 | 4.3 | 「PR の CI は待たない」の理由に、「直近に入った PR の確かめは 1.6 で見てある」を足す |
@@ -640,14 +645,15 @@ concurrency:
 **走りの見分け方**
 
 - `gh run list --workflow store-winget.yml --limit 20 --json databaseId,displayTitle,status,conclusion,createdAt` から、`displayTitle` が `store-winget v{版}` の、いちばん新しい走りを取る。`headBranch` は使えない。`workflow_run` の走りでは `main` になる。
-- Release の走りが緑で終わってから起きる。数分待っても見つからなければ報告する。
+- 候補は、`conclusion` が `skipped` でなく、`createdAt` が Release の走りの終わった時刻以後の物に限る。`workflow_run` は元の走りが失敗しても起きるので、タグの走りをやり直した後には、全部の job が飛ばされた同じ題の走りが残っているからである。再開のときと、手で起動した走りを読むときも、同じ条件で選ぶ。
+- 当たる走りが無ければ、まだ起きていないと読んで待つ。数分待っても見つからなければ報告する。
 
 **結果の読み方**
 
 | 相手 | やり方 | 緑の条件 |
 |---|---|---|
 | ストアへの提出 | `gh run view {id} --json jobs` の job `store` と、その段「ストアへ提出する」 | job が `success`。段が `success` なら提出した（記録の `store: …` の行で、提出したか、済んでいたかを読む）。`skipped` なら止めている |
-| winget | `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state` | その版の PR が 1 本在る |
+| winget | `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state` | job `winget` が `success` で終わり、その版の PR が 1 本在る |
 
 ### VersionInfoUrl
 
@@ -724,7 +730,8 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 |---|---|---|
 | 0 | 目安の 2 つの期限（名前の予約は 2027-03-24 頃まで、アプリ 1 本の公開は 2027-03-23 まで） | — |
 | 1 | Partner Center で Identity の 3 つの値を確かめ、Secrets 2 つと変数 1 つに入れる | `/release` の前 |
-| 2 | winget のトークン（classic・`public_repo`・期限つき）を作り、フォークを「Sync fork」し、`WINGET_PKGS_TOKEN` に入れる | `/release` の前 |
+| 2 | winget のトークン（classic・`public_repo`・期限は 90 日以内）を作り、フォークを「Sync fork」し、`WINGET_PKGS_TOKEN` に入れる | `/release` の前 |
+| 2 の後 | 手元の Claude の設定（`autoMode.allow`）の `/release` の文を、`procedure.md`「開発者の設定」の新しい文に替える | `/release` の前 |
 | 3 | `release.yml` を手で起動して試しの走りを回し、成果物 `msixupload` から x64 の `.msix` を取り出して WACK に掛ける。まだ通していない手元の導入の確かめも行う。arm64 の実機で確かめていないことを書く | 初回の提出の前 |
 | 4 | `/release` を打つ。提出の変数は設定しない | — |
 | 5 | タグの走りの成果物を「申請 1」に上げ、`listing.md` と `certification-notes.md` を欄に写して提出する | Release の後 90 日以内 |
@@ -733,6 +740,7 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | 8 | 公開の後: 入れ方の文書の「【ストアでの公開の後】」を外す | 公開の後 |
 
 - どの行にも、開く画面・入れる項目・終わったことの確かめ方を書く。トークンと資格情報の表には、期限・書き込める範囲・更新のしかたを書く。classic のトークンは、開発者のすべての公開リポジトリに書き込めることも書く。
+- トークンの期限を 90 日以内にするのは、Microsoft の別のリポジトリで、それより長い classic のトークンが断られた例が在るからである。`winget-pkgs` に同じ決まりが掛かるかは確かめていない。
 - 済んでいる作業は載せない。
 - `.msixupload` と `.msixbundle` は zip と同じ形なので、名前を `.zip` に変えて開けば x64 の `.msix` を取り出せる。
 
@@ -769,7 +777,8 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | MSIX の作成・成果物を残す所 | 何も公開されない | `release.yml` が赤 | 今の 6.3 の表 |
 | 条件に合うタグの走りが無い | ストアと winget だけ | `resolve` が赤 | 版とタグを確かめる |
 | 提出の値が足りない | ストアだけ | `store` が赤。名前が出る | 設定してやり直す |
-| 書きかけか別の版の申請が在る | ストアだけ | `store` が赤。状態が出る | Partner Center で片づけてやり直す |
+| 前の版の申請が認定中か公開の途中 | ストアだけ | `store` が赤。状態が出る | 申請を消さない。前の版の公開が済んでからやり直す |
+| 書きかけか失敗した申請が在る | ストアだけ | `store` が赤。状態が出る | Partner Center で片づけてやり直す |
 | 提出の通信の失敗 | ストアだけ | `store` が赤 | 残った申請を消してやり直す |
 | マニフェストの検査・版の食い違い | winget だけ | `winget` が赤 | `main` で直し、手で起動してやり直す |
 | トークンの期限切れ | winget だけ | `winget` が赤（401） | トークンを作り直してやり直す |
@@ -808,6 +817,7 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | Identity を渡した試しの走り | Secrets の設定が開発者の作業 | チェックリストの 3 |
 | winget の枝・コミット・PR、classic のトークンの権限 | 本物の PR になる | 最初の `/release` |
 | ストアへの提出・状態の JSON の実物・`--replacePackages` の結果 | 初回の公開が済むまで動かせない | `STORE_SUBMIT` を `on` にした後の最初の版 |
+| 無料のアプリの価格を `msstore` が受け付けること | 同上。価格が `Base` という値で返ると、`msstore` は提出を止める | 同上 |
 | 前の申請から、認定の注意書きと掲載情報が引き継がれること | 同上。公式の説明は、新しい申請を前の公開済みの申請の写しと書いている | 同上 |
 
 着地の後の手での起動は、`WINGET_PKGS_TOKEN` が無いと `winget` が赤になる。その赤は、名前を出して止まることの確かめになる。
