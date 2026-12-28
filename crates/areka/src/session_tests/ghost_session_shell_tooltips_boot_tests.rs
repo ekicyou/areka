@@ -6,8 +6,12 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_tooltip_table::ShellTooltipTable;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig};
+use areka_sylphya::{
+    AskerContext, AskerId, DottedResolution, PersistScope, SylphyaReader, WriteOutcome,
+};
 
 use super::ghost_session_switch_tests::{A_TO_B, ghost_a, ghost_b, lap_rig, pump_to_welcomed};
 
@@ -35,6 +39,57 @@ fn table(rig: &SwitchRig) -> ShellTooltipTable {
 
 fn head(table: &ShellTooltipTable) -> Option<String> {
     table.by_name(0, "Head").map(|e| e.text)
+}
+
+const HEAD: &str = "currentghost.seriko.tooltip.scope(0).textlist(Head).text";
+
+fn reader(rig: &SwitchRig) -> &SylphyaReader {
+    session_for_test(&rig.world)
+        .and_then(|session| session.runtime())
+        .expect("置き場に実行系がある")
+        .sylphya_reader()
+}
+
+fn read_head(rig: &SwitchRig) -> Option<String> {
+    let asker = AskerContext {
+        asker: AskerId::new("test"),
+    };
+    match reader(rig).resolve_dotted_str(&asker, HEAD) {
+        DottedResolution::Value(value) => Some(value),
+        DottedResolution::NotFound => None,
+    }
+}
+
+fn set_head(rig: &SwitchRig, value: &str) -> WriteOutcome {
+    reader(rig)
+        .kvs(AskerId::new("test"))
+        .set(PersistScope::Ghost, HEAD, value)
+}
+
+/// プロパティの名前は起動した席の表を読み書きし、SHIORI だけの読み直しの後の新しい実行系でも同じ表を指す。
+#[test]
+fn the_property_names_read_and_write_the_seat_table_across_a_shiori_reload() {
+    let mut rig = booted_rig(ghost_a("\\0A\\e", None));
+    let booted = read_head(&rig);
+    let first = set_head(&rig, "set");
+    let held = head(&table(&rig));
+    let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let reloaded = read_head(&rig);
+    let second = set_head(&rig, "set again");
+    let held_again = head(&table(&rig));
+    let down = rig.shutdown();
+
+    assert!(matches!(rebuilt, RuntimeRebuild::Rebuilt), "{rebuilt:?}");
+    assert_eq!(
+        (booted.as_deref(), first, held.as_deref()),
+        (Some("written"), WriteOutcome::Written, Some("set")),
+        "（起動の後の読み・SET の答え・表の文字）"
+    );
+    assert_eq!(
+        (reloaded.as_deref(), second, held_again.as_deref(), down),
+        (Some("set"), WriteOutcome::Written, Some("set again"), true),
+        "（読み直しの後の読み・SET の答え・表の文字・降ろせた）"
+    );
 }
 
 /// SHIORI だけの読み直しの後も、SET した文字が残り、前に受け取った取っ手と同じ表のまま。

@@ -212,3 +212,37 @@ fn shell_reload_returns_the_tooltips_to_the_shell_through_the_same_handle() {
         "(窓口の終わり, 件数, Head の文字)"
     );
 }
+
+/// シェルの切り替えに失敗したら、SET した定義も前のシェルの定義もそのまま残る。
+#[test]
+fn a_failed_shell_switch_leaves_the_tooltips_as_they_were() {
+    let mut finish = shell_finish();
+    let SwapFinish::Shell { tooltips, .. } = &mut finish else {
+        unreachable!("shell_finish はシェルの残り")
+    };
+    tooltips.set_by_name(0, "Next", "next shell").unwrap();
+    let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
+    let table = rig.wiring.property_tables().shell_tooltips;
+    table.set_by_name(0, "Head", "written").unwrap();
+    table.set_by_name(0, "Added", "set").unwrap();
+
+    answer(&mut rig, 0, Ok(()));
+    answer(&mut rig, 1, attach_failure());
+    let events = frame(&mut rig);
+
+    let row = |at| table.by_index(0, at).map(|e| (e.name, e.text));
+    let entry = |name: &str, text: &str| Some((name.to_owned(), text.to_owned()));
+    assert_eq!(
+        (
+            count(&events, "skin_switch_failed", Level::ERROR),
+            stage(&rig.world),
+            [row(0), row(1), row(2)]
+        ),
+        (
+            1,
+            None,
+            [entry("Head", "written"), entry("Added", "set"), None]
+        ),
+        "(失敗の記録, 相の印, 定義リスト)"
+    );
+}

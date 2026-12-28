@@ -52,10 +52,18 @@ pub(crate) fn rewire_runtime_consumers(
     if let Some(seat) = seat {
         super::ghost_session_scope_rect::wire(world, seat, runtime);
     }
-    // 倍率と DPI・バルーンのプロパティの読み手を毎フレームの配線の表で登録する。
-    let (scope_scale, balloon_props) = tables.map(|t| (t.scope_scale, t.balloon_props)).unzip();
+    // 倍率と DPI・バルーンのプロパティ・ツールチップの定義リストの読み手を毎フレームの配線の表で登録する。
+    let (scope_scale, balloon_props, shell_tooltips) = match tables {
+        Some(t) => (
+            Some(t.scope_scale),
+            Some(t.balloon_props),
+            Some(t.shell_tooltips),
+        ),
+        None => (None, None, None),
+    };
     super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), scope_scale);
     super::ghost_session_balloon_props::wire(runtime.sylphya_reader(), balloon_props);
+    super::ghost_session_shell_tooltips::wire(runtime.sylphya_reader(), shell_tooltips);
 }
 
 /// 降ろす相手。記録の文と、失敗のときも所要を残すかが違う。

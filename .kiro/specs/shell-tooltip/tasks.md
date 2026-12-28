@@ -115,7 +115,7 @@
   - _Dispatch: standard, effort high — 新しい公開の口だが、形と約束は設計が決めている_
   - _Requirements: 4.4, 4.5, 4.6, 4.8, 4.11, 4.12_
 
-- [ ] 4.2 5 行の読み手と 2 つの受け手を登録する
+- [x] 4.2 5 行の読み手と 2 つの受け手を登録する
   - 件数・番号での名前と文字・名前での名前と文字を読めるようにする。`text` の 2 つの形だけに SET の受け手を登録し、`count` と `name` は今の断りのままにする
   - 数字だけの名前は名前として引く。足すときは、書かれた綴りを残す。断りの理由の文は、4.1 が文書の表に書いた文と同じにする
   - 登録は、今のプロパティの読み手と同じ、起動が戻った後の所で行う
@@ -248,3 +248,7 @@
 - 4.1: `doc/ssp-mcp/areka-tools.md` に、読み取りだけの走りでも `text` の 2 つの名前は受け付けることを 1 行足す（4.2 で行う）。
 - 4.1: `.kiro/steering/structure.md` の `areka-sylphya` のファイルの一覧に `set_handler.rs` が無い。7.2 で足す。
 - 4.1: 警告 `property_set_rejected` は番人のスレッドから出る。テストで数えるときは、記録を取る窓の中で番人を起こす。
+- 4.2: 3.3 で残したシェルの切り替えの失敗のテストと、4.1 で残した断りの理由の突き合わせ・文書の 1 行は済んだ。
+- 4.2: `textlist(007)` は `7` として引き、足すときも `7` で残す（設計のとおり）。
+- 4.2: 結合のテストでの読みは `runtime().sylphya_reader().resolve_dotted_str`、書きは `.kvs(asker).set(PersistScope::Ghost, …)`。`booted_rig` は `Head`＝`written` の 1 行で始まる。
+- 4.2: `doc/ukadoc-coverage/ledger/property.toml` の 5 行は、まだ `vocabulary-only`。7.2 で直す。`structure.md` の一覧に `ghost_session_shell_tooltips.rs` も要るかを、7.2 で見る。
