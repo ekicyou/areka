@@ -186,4 +186,4 @@
 - 範囲外（2026-12-28 に開発者が決めた）: 同梱の emo2 に `OnOSNotification` の台詞を足す。台詞の入った emo2 は公開済みで、次の `/release` が同梱の emo2 に取り込む。窓際のぱすたさんにも足され、公開済み（組み立てが最新を取り寄せる）。同梱の 2 体が本物の通知に台詞を話すのは、まだ見ていない。
 - 拾い始めた直後の最初の一覧の読み取りが失敗すると、初めて読めるまでに届いた通知は、前から在った物として覚えるだけで送らない（`watcher.rs` の `pick`）。
 - 3.10 の測りは、Windows の一覧に通知が 12 件在るときの値。件数が多いときの CPU 時間は測っていない。
-- `actor-enter` と合流すると、`crates/areka-seriko/src/actor_cast.rs` が自分宛の命令の誤りの記録に合図を丸ごと書くので、`cue_command_log_guard_test` が赤になる。`OWN_ADDRESS` にこのファイルを足せば直る。直し方は `actor-enter` のセッションへ伝え済み。
+- `actor-enter`（PR#814）を取り込み、`cue_command_log_guard_test` の `OWN_ADDRESS` に `crates/areka-seriko/src/actor_cast.rs` を足した（自分宛の命令の誤りの記録）。

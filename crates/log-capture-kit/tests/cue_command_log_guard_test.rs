@@ -22,7 +22,7 @@ const TOKENS: [&str; 4] = [
 ];
 
 /// 自分宛の誤りの記録を 1 つずつ持つファイル（パスの順）。
-const OWN_ADDRESS: [&str; 15] = [
+const OWN_ADDRESS: [&str; 16] = [
     "crates/areka-ghost/src/prop_get_sink.rs",
     "crates/areka-ghost/src/prop_set_script_sink.rs",
     "crates/areka-ghost/src/prop_sink.rs",
@@ -35,6 +35,7 @@ const OWN_ADDRESS: [&str; 15] = [
     "crates/areka-runtime/src/zorder_cue.rs",
     "crates/areka-seriko/src/actor.rs",
     "crates/areka-seriko/src/actor_bind.rs",
+    "crates/areka-seriko/src/actor_cast.rs",
     "crates/areka-session/src/readme/readme_cue.rs",
     "crates/areka/src/install/install_cue.rs",
     "crates/areka/src/update/update_cue.rs",

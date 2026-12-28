@@ -33,6 +33,7 @@
 | `keyframe-grammar.md` | シェルの絵・バルーンを動かすキーフレームの書き方の正本（surfaces.txt の `keyframe.*`・台本の `\![keyframe,…]`・`--easing`） | 今も効く |
 | `composite-shell.md` | ほかのシェルのサーフェスを借りる合成シェルの書き方の、シェルの作者向けの説明。例はテストが読む | 今も効く |
 | `parallel-script.md` | トークを止めずに見た目を動かすパラレルの書き方（`\![parallel]`・`\![parallel,1]`・`\![parallel,0]`）の、ゴーストの作者向けの説明。例の表は `check_script` のテストが読む | 今も効く |
+| `actor-enter.md` | 1 つのスコープを交代で使う人ごとに着せ替えを分ける命令（`\![actor,enter,…]`・`\![actor,leave,…]`）の、ゴーストと SHIORI の作者向けの説明 | 今も効く |
 | `freeshell.md` | フリーシェル（どのゴーストからも使えるシェル）の書式の基準（`install.txt`・`descript.txt` の書き方・入れ先と探す順・記憶・更新・断られる書き方） | 今も効く |
 | `settings-map.md` | 設定画面の地図（項目の一覧と扱い・ページの分け方・段ごとの姿・新しい項目の置き場所の決まり・正典の ID の対応） | 今も効く |
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |

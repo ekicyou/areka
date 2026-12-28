@@ -505,10 +505,11 @@ areka は通知の中身をファイルに保存せず、ネットワークへ�
 
 ## フリーシェルとパラレル
 
-どちらも areka だけの仕組みで、UKADOC には載っていません。書き方はそれぞれの文書にあります。
+どれも areka だけの仕組みで、UKADOC には載っていません。書き方はそれぞれの文書にあります。
 
 - [フリーシェルの書式](https://github.com/ekicyou/areka/blob/main/doc/freeshell.md): どのゴーストでも着られるシェルの、作り方と配り方
 - [パラレル（ほかの台詞と並行して流す台本）の書き方](https://github.com/ekicyou/areka/blob/main/doc/parallel-script.md): 台詞を止めずに、表情や位置を動かす台本の書き方
+- **【0.4.2 から】** [登場と退場の書き方](https://github.com/ekicyou/areka/blob/main/doc/actor-enter.md): 1 つのスコープを何人かで交代に使うときに、着せ替えを人ごとに分ける台本の書き方
 
 使う人から見たフリーシェルの説明は「[フリーシェルを使う](usage-ghosts.md#フリーシェルを使う)」にあります。
 

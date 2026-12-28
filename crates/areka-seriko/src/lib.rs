@@ -73,7 +73,7 @@ mod sample_test_support;
 #[path = "lib_test_support.rs"]
 mod test_support;
 
-pub use actor::{BIND_COMMAND, BIND_NOEVENT_COMMAND};
+pub use actor::{ACTOR_COMMAND, BIND_COMMAND, BIND_NOEVENT_COMMAND};
 pub use actor::{NamingDefaults, SerikoMsg, SerikoReplace, SerikoSink, spawn_seriko};
 pub use bind::{
     AppliedBind, BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, DressCarry,
