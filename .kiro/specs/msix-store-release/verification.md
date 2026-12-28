@@ -96,7 +96,7 @@
 
 ## 2. 着地の前に確かめた事
 
-どの確かめも、外へ何も出さずに行った。winget-pkgs とフォークへの書き込み・ストアへの提出・枝の push・走りの起動は、1 度も行っていない。まだ済んでいない確かめは 2.7 に、着地するまで分からない事は 3 章に書く。
+winget-pkgs とフォークへの書き込みと、ストアへの提出は、1 度も行っていない。外へ出したのは、2.7 の枝の push と試しの走りの起動だけである。まだ済んでいない確かめは 2.8 に、着地するまで分からない事は 3 章に書く。
 
 ### 2.1 `/release` の手順の読み取りのコマンド
 
@@ -207,11 +207,22 @@
 - 掲載情報の機能のうち、通知のほかは、今のマニュアルの `usage-ghosts.md`・`usage-menu.md`・`usage-multiple.md`・`claude-desktop.md` に使い方が在る。
 - 注意書きの WACK の段落は、手元用の x64 のパッケージ（版 0.4.1）を 2026-12-27 に掛けた結果を元にしている。根拠は `certification-notes.md` の「WACK について書いたことの根拠」に在る。
 
-### 2.7 着地の前に残っている確かめ
+### 2.7 GitHub での試しの走り
+
+2026-12-28 に、開発者の許しを得て枝を push し、`release.yml` を手で起動した。
+
+- 走り: https://github.com/ekicyou/areka/actions/runs/52262882540（コミット `8dd8e28ea1b910e0c3ec644727793e78cfe02ac0`・約 14 分・成功）
+- 本物の `package.ps1 -Arch all -Msix` が動き、`msix checks M1-M3 and F1-F7 all passed` が 2 回、`msix checks B1-B3 all passed` が 1 回出た。
+- x64 と arm64 の zip と `.sha256`、`areka-0.4.1.msixupload` ができた。成果物 `msixupload` が残り、期限は 2027-03-28 である。
+- 段「Release を公開」と「後始末」は飛ばされた。走りの後も、最新の Release とタグは v0.4.1 のまま、`ekicyou` の winget の PR も 0.4.1 が最新のままだった。
+- 記録に `CN=` は 0 件だった。
+- `runs-on` は `windows-2025` だが、割り当てられたイメージは `windows-2025-vs2026`（版 20261213.340.1）だった。Visual Studio 2027 のイメージでのビルドは確かめていない（3.2）。
+- 成果物の中の Identity の値が Partner Center の値と同じかは、見ていない（`doc/store/checklist.md` の 3 で開発者が比べる）。
+
+### 2.8 着地の前に残っている確かめ
 
 | 事 | 今の状態 | 確かめる時と方法 |
 |---|---|---|
-| 試しの走り。本物の `package.ps1 -Arch all -Msix` で zip と `.msixupload` を作る | 行っていない。この spec では、手元でも本物を回していない | タスク 8.2。枝の push に開発者の許しが要る。マージの前に `gh workflow run release.yml --ref {枝}` で行い、走りの URL とコミットをここに書く。成果物 `msixupload` に `areka-{版}.msixupload` が在り、Release・タグ・winget の PR が増えていないことを見る。記録では、`msix checks M1-M3 and F1-F7 all passed` が 2 回と `msix checks B1-B3 all passed` が 1 回出ること（MSIX の版が `{版}.0` であることも、ここで比べられる）と、`CN=` の検索が 0 件であること（発行者の値が出ていない）を見る |
 | `pr-check.yml` の 3 つの仕事が GitHub で成功すること | 走りがまだ無い | この spec の PR を開いたとき。3 つとも成功するまでマージしない。同じ PR で動く `manual.yml` の `check` も、成功を見る |
 | 全体テスト（新しい 2 段を含む） | 回していない | `/kiro-complete` の 1 回 |
 | 通知の文と、認定の手順の 4 | 下書きのまま | タスク 8.3。`msix-notification-listener` の着地の後に、実機で行う。掲載情報の機能が今の版に在ることも確かめ直す。`book/src/privacy.md` を直したら、日本語と英語の「最後に直した日」も直す |
@@ -249,6 +260,7 @@ Identity の値が 1 つも無い試しの走り（要件 1.9）は、GitHub で
 | 本物の秘密の値と Identity の値が記録に出ないこと | 作り物の値でだけ確かめた | 着地の後の手での起動と、最初の `/release` の 2 つの走り（`release.yml`・`store-winget.yml`）。記録を `CN=`・`ghp_` で検索して 0 件。資格情報と製品 ID は、`STORE_SUBMIT` を `on` にした後の最初の走りで、「ストアへ提出する」の段の記録を読む |
 | 文書だけの PR で `pr-check.yml` が動かないこと | この spec の PR はワークフローも変えるので、必ず動く | 着地の後の、文書だけの最初の PR。`pr-check` の走りが無い |
 | 新しいコミットで、前の確かめが取りやめになること・失敗した処理の名前が記録に残ること | GitHub の上でだけ起きる。設定と終了コードの渡し方は 2.3 で確かめた | 走りの間にコミットを足した最初の PR（前の走りが `cancelled`）と、最初に失敗した走り（記録に `FAIL {段の名前}`） |
+| Visual Studio 2027 のイメージでのビルド | 2.7 の走りでは、`windows-2025` にまだ Visual Studio 2026 のイメージが割り当てられた | GitHub が割り当てを切り替えた後の最初の走り。走りの記録の「Set up job」の `Image:` で分かる |
 
 ### 3.3 ストア
 
