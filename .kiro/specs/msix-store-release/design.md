@@ -731,7 +731,7 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | Intent | リリースの流れと、開発者の手で行う作業を読める |
 | Requirements | 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 11.10, 11.11, 11.12, 11.13 |
 
-`doc/release-flow.md` の章: 1. 流れの図と順／2. 毎回 CI が行うこと／3. 初回だけ手で行うこと（`doc/store/checklist.md` へのリンク）／4. 失敗したときの影響とやり直し方の表（書きかけの申請の消し方と、提出の走りの間は Partner Center で申請を触らないことを含む）／5. Secrets と変数の名前。パッケージの作り方は `doc/msix-packaging.md`、crates.io のやり直しは `doc/crates-io-publish.md` を参照する。
+`doc/release-flow.md` の章: 1. 流れの図と順／2. 毎回 CI が行うこと／3. 初回だけ手で行うこと（`doc/store/checklist.md` へのリンク）／4. 失敗したときの影響とやり直し方の表（書きかけの申請と失敗した申請の片づけ方と、提出の走りの間は Partner Center で申請を触らないことを含む）／5. Secrets と変数の名前。パッケージの作り方は `doc/msix-packaging.md`、crates.io のやり直しは `doc/crates-io-publish.md` を参照する。
 
 `doc/store/checklist.md` の順:
 
@@ -787,8 +787,8 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | 条件に合うタグの走りが無い | ストアと winget だけ | `resolve` が赤 | 版とタグを確かめる |
 | 提出の値が足りない | ストアだけ | `store` が赤。名前が出る | 設定してやり直す |
 | 前の版の申請が認定中か公開の途中 | ストアだけ | `store` が赤。状態が出る | 申請を消さない。前の版の公開が済んでからやり直す |
-| 書きかけか失敗した申請が在る | ストアだけ | `store` が赤。状態が出る | Partner Center で片づけてやり直す |
-| 提出の通信の失敗 | ストアだけ | `store` が赤 | 残った申請を消してやり直す |
+| 書きかけか失敗した申請が在る | ストアだけ | `store` が赤。状態が出る | 理由を読み、申請を消す。CI が作った申請は Partner Center で書き換えない（誤りの状態になりうる）。直す物が無ければやり直す。申請の欄だけの直しは開発者が新しい申請を作って提出し、パッケージの直しは次の版で出す |
+| 提出の通信の失敗 | ストアだけ | `store` が赤 | やり直す。書きかけの申請が残っていて止まったら、消してもう一度やり直す |
 | マニフェストの検査・版の食い違い | winget だけ | `winget` が赤 | `main` で直し、手で起動してやり直す |
 | トークンの期限切れ | winget だけ | `winget` が赤（401） | トークンを作り直してやり直す |
 
