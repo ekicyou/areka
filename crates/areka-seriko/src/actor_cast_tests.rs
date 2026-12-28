@@ -1,21 +1,29 @@
 //! `\![actor,…]` の引数の読み分けと、合図から絵の指令・記録までの檻。
 
+use dola::cue::CueSink;
 use dola::cue::test_support::carrier_cue;
 use dola::time::testing::{at_ms, ms};
 
 use super::super::test_support::{
-    ActorRig, capture_logs_flow, emote_cue, noncanonical_custom_cue, single_show, top_frames,
+    ActorRig, capture_logs_flow, emote_cue, no_facts, noncanonical_custom_cue, single_show,
+    top_frames,
 };
-use super::super::{ACTOR_COMMAND, BIND_NOEVENT_COMMAND};
+use super::super::{
+    ACTOR_COMMAND, BIND_NOEVENT_COMMAND, NamingDefaults, SerikoMsg, SerikoReplace, SerikoSink,
+    spawn_seriko,
+};
 use super::*;
 use crate::bind::tests::groups_of;
-use crate::output::DisplayCommand;
-use crate::state::Slot;
+use crate::output::{DisplayCommand, MockSurfaceOutput};
+use crate::state::{DressNote, Slot};
+use crate::test_support::lenders_of;
+use crate::{AnimationTable, BindResolver, DefaultBinds, SerikoLoopConfig, SurfaceResolver};
 
 const DESCRIPT: &str = "charset,UTF-8\r\n\
 sakura.bindgroup10.name,目,ノーマル\r\n\
 sakura.bindgroup10.default,1\r\n\
 sakura.bindgroup20.name,帽子,麦わら\r\n\
+sakura.bindgroup30.name,飾り,リボン\r\n\
 kero.bindgroup11.name,目,ジト\r\n\
 kero.bindgroup11.default,1\r\n";
 
@@ -45,12 +53,12 @@ fn actor(rig: &mut ActorRig, tokens: &[&str]) -> Vec<DisplayCommand> {
     rig.hear(carrier_cue("0", ACTOR_COMMAND, tokens))
 }
 
+fn wear(category: &str, part: &str, on: &str) -> TalkCue {
+    carrier_cue("0", BIND_NOEVENT_COMMAND, &[category, part, on])
+}
+
 fn hat(rig: &mut ActorRig, on: &str) {
-    rig.hear(carrier_cue(
-        "0",
-        BIND_NOEVENT_COMMAND,
-        &["帽子", "麦わら", on],
-    ));
+    rig.hear(wear("帽子", "麦わら", on));
 }
 
 fn worn(rig: &ActorRig, scope: &str) -> Vec<u32> {
@@ -318,4 +326,304 @@ fn a_broken_carrier_addressed_to_actor_warns() {
     assert!(commands.is_empty());
     assert_eq!(logs.matches("level=WARN").count(), 1, "{logs}");
     assert!(logs.contains("name=\"actor\""), "{logs}");
+}
+
+/// 本番と同じ受け口へ `send` の物を続けて送り、（名前の欄が `actor` の記録, 出た指令）を返す。
+fn through_actor(send: impl FnOnce(&mut SerikoSink)) -> (Vec<String>, Vec<DisplayCommand>) {
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let groups = groups_of(DESCRIPT);
+    let (logs, ()) = capture_logs_flow(|| {
+        let (mut sink, handle) = spawn_seriko(
+            SurfaceResolver::new(Default::default()),
+            DefaultBinds::from_groups(&groups),
+            BindResolver::from_groups(&groups),
+            SerikoLoopConfig::disabled(),
+            out,
+        );
+        send(&mut sink);
+        sink.close().expect("Close を送れること");
+        handle.join().expect("Close で正常終了する");
+    });
+    let logs = (logs.lines())
+        .filter(|line| line.contains("name=\"actor\""))
+        .map(str::to_owned)
+        .collect();
+    let commands = records.lock().unwrap().clone();
+    (logs, commands)
+}
+
+fn emit(sink: &mut SerikoSink, cues: impl IntoIterator<Item = TalkCue>) {
+    for cue in cues {
+        CueSink::emit(sink, cue);
+    }
+}
+
+fn cast(tokens: &[&str]) -> TalkCue {
+    carrier_cue("0", ACTOR_COMMAND, tokens)
+}
+
+/// 同じ宣言のシェルへの差し替え。残すのはスコープ 0 だけ。
+fn shell_keeping_0() -> SerikoReplace {
+    let groups = groups_of(DESCRIPT);
+    SerikoReplace::Shell {
+        epoch: 1,
+        at: at_ms(0),
+        resolver: SurfaceResolver::new(Default::default()),
+        static_binds: DefaultBinds::from_groups(&groups),
+        bind_resolver: BindResolver::from_groups(&groups),
+        shell_table: AnimationTable::empty(),
+        fallback: Default::default(),
+        text_routing: Default::default(),
+        naming_defaults: NamingDefaults::default(),
+        keep: [ActorKey::from("0")].into(),
+    }
+}
+
+/// 残すのはスコープ 0 だけ。
+fn balloon_keeping_0() -> SerikoReplace {
+    SerikoReplace::Balloon {
+        epoch: 1,
+        at: at_ms(0),
+        balloon_tables: Default::default(),
+        keep: [ActorKey::from("0")].into(),
+    }
+}
+
+/// さくらの帽子がしまってあり、帽子のまゆらが居るスコープ 1 が無くなる差し替えの後に、`after` が出した指令。
+fn shows_after(replace: SerikoReplace, after: impl IntoIterator<Item = TalkCue>) -> Vec<Shown> {
+    let (_, commands) = through_actor(|sink| {
+        emit(
+            sink,
+            [
+                emote_cue(ms(0), "0", "0"),
+                emote_cue(ms(0), "1", "0"),
+                wear("帽子", "麦わら", "1"),
+                cast(&["enter", "まゆら", "0"]),
+                cast(&["enter", "まゆら", "1"]),
+                cast(&["enter", "さくら", "0"]),
+                wear("帽子", "麦わら", "1"),
+                cast(&["enter", "うにゅう", "0"]),
+            ],
+        );
+        assert!(sink.send_replace(replace, no_facts()));
+        emit(sink, after);
+    });
+    let rebased = (commands.iter())
+        .position(|command| matches!(command, DisplayCommand::Rebased { .. }))
+        .expect("差し替えの合図");
+    (shows(&commands[rebased + 1..]).into_iter())
+        .map(|(scope, surface, binds)| (scope.to_owned(), surface, binds.to_vec()))
+        .collect()
+}
+
+type Shown = (String, u32, Vec<u32>);
+
+fn on_0(binds: &[u32]) -> Shown {
+    ("0".to_owned(), 0, binds.to_vec())
+}
+
+#[test]
+fn a_shell_replacement_discards_every_stowed_dress_and_the_lost_scopes_too() {
+    let hat = || wear("帽子", "麦わら", "1");
+    let shown = shows_after(
+        shell_keeping_0(),
+        [
+            hat(),
+            cast(&["enter", "さくら", "0"]),
+            hat(),
+            cast(&["enter", "まゆら", "0"]),
+        ],
+    );
+    let (hatted, initial) = (on_0(&[10, 20]), on_0(&[10]));
+    assert_eq!(shown, [hatted.clone(), initial.clone(), hatted, initial]);
+}
+
+#[test]
+fn a_balloon_replacement_keeps_stowed_dresses_and_stows_the_lost_scope() {
+    let shown = shows_after(
+        balloon_keeping_0(),
+        [
+            cast(&["enter", "さくら", "0"]),
+            wear("帽子", "麦わら", "0"),
+            cast(&["enter", "まゆら", "0"]),
+        ],
+    );
+    assert_eq!(shown, [on_0(&[10, 20]), on_0(&[10]), on_0(&[10, 20])]);
+}
+
+#[test]
+fn replacements_log_nothing_while_the_command_is_unused() {
+    let replay = |label: Option<TalkCue>| {
+        let (logs, _) = through_actor(|sink| {
+            emit(
+                sink,
+                [emote_cue(ms(0), "0", "0"), emote_cue(ms(0), "1", "0")],
+            );
+            emit(sink, [wear("帽子", "麦わら", "1")]);
+            emit(sink, label);
+            assert!(sink.send_replace(balloon_keeping_0(), no_facts()));
+            assert!(sink.send_replace(shell_keeping_0(), no_facts()));
+        });
+        logs
+    };
+    assert_eq!(replay(None), [""; 0]);
+    let used = replay(Some(cast(&["enter", "さくら", "1"])));
+    assert_eq!(used.len(), 3, "登場・消滅・破棄: {used:?}");
+}
+
+#[test]
+fn commands_queued_together_apply_in_written_order() {
+    let (_, commands) = through_actor(|sink| {
+        emit(
+            sink,
+            [
+                emote_cue(ms(0), "0", "0"),
+                cast(&["enter", "さくら", "0"]),
+                wear("帽子", "麦わら", "1"),
+                cast(&["enter", "うにゅう", "0"]),
+                wear("飾り", "リボン", "1"),
+                cast(&["enter", "さくら", "0"]),
+                cast(&["enter", "うにゅう", "0"]),
+            ],
+        );
+    });
+    let binds: Vec<_> = (shows(&commands).into_iter()).map(|show| show.2).collect();
+    let expected: [&[u32]; 6] = [&[10], &[10, 20], &[10], &[10, 30], &[10, 20], &[10, 30]];
+    assert_eq!(binds, expected);
+}
+
+#[test]
+fn a_stowed_name_is_unknown_to_another_ghost_and_to_the_next_run() {
+    let first_arrival = |rig: &mut ActorRig| {
+        hat(rig, "1");
+        actor(rig, &["enter", "まゆら", "0"]);
+        let shown = actor(rig, &["enter", "さくら", "0"]);
+        assert_eq!(shows(&shown), [("0", 0, &[10][..])]);
+    };
+    let (mut one, mut other) = (stage(), stage());
+    hat(&mut one, "1");
+    actor(&mut one, &["enter", "さくら", "0"]);
+    actor(&mut one, &["enter", "うにゅう", "0"]);
+    first_arrival(&mut other);
+    let back = actor(&mut one, &["enter", "さくら", "0"]);
+    assert_eq!(shows(&back), [("0", 0, &[10, 20][..])]);
+
+    actor(&mut one, &["leave"]);
+    drop(one);
+    first_arrival(&mut stage());
+}
+
+#[test]
+fn labels_and_stowed_dresses_outlive_the_talk() {
+    let mut rig = stage();
+    hat(&mut rig, "1");
+    actor(&mut rig, &["enter", "さくら", "0"]);
+    actor(&mut rig, &["enter", "うにゅう", "0"]);
+    rig.send(SerikoMsg::TalkEnded);
+    assert!(
+        logged(&mut rig, &["enter", "うにゅう", "0"]).is_empty(),
+        "まだ居る"
+    );
+    let back = actor(&mut rig, &["enter", "さくら", "0"]);
+    assert_eq!(shows(&back), [("0", 0, &[10, 20][..])]);
+}
+
+#[test]
+fn arrivals_and_departures_send_only_what_bind_noevent_sends() {
+    let mut rig = stage();
+    let bound = rig.hear(wear("帽子", "麦わら", "1"));
+    assert_eq!(bound.len(), 1);
+    let kind = std::mem::discriminant(&bound[0]);
+    let table: [(&[&str], usize); 7] = [
+        (&["enter", "さくら", "0"], 0),
+        (&["enter", "うにゅう", "0"], 1),
+        (&["enter", "さくら", "0"], 1),
+        (&["enter", "さくら", "1"], 1),
+        (&["leave", "さくら"], 0),
+        (&["enter", "まゆら", "1"], 1),
+        (&["leave"], 0),
+    ];
+    for (tokens, count) in table {
+        let sent = actor(&mut rig, tokens);
+        assert_eq!(sent.len(), count, "{tokens:?}: {sent:?}");
+        for command in &sent {
+            assert_eq!(std::mem::discriminant(command), kind, "{command:?}");
+        }
+    }
+}
+
+/// 自前の面 0 と、帽子だけを持つ相手 1 の面 100、帽子とリボンを持つ相手 2 の面 200 の舞台。出ているのは面 100。
+fn composite_stage() -> ActorRig {
+    let table = |lines: &str| {
+        let descript = format!("charset,UTF-8\r\nsakura.bindgroup10.name,帽子,麦わら\r\n{lines}");
+        (groups_of(&descript).remove(&0).expect("表"), true)
+    };
+    let anim = |id: u32| {
+        let (first, second) = (id + 300, id + 310);
+        format!(
+            "animation{id}.interval,bind+always\nanimation{id}.pattern0,overlay,{first},0\n\
+             animation{id}.pattern1,overlay,{second},500\n\
+             animation{id}.pattern2,overlay,{first},500\n"
+        )
+    };
+    let surfaces = format!(
+        "surface0\n{{\n}}\nsurface100\n{{\n{0}}}\nsurface200\n{{\n{0}{1}}}\n\
+         surface310\n{{\n}}\nsurface311\n{{\n}}\nsurface320\n{{\n}}\nsurface321\n{{\n}}\n",
+        anim(10),
+        anim(11)
+    );
+    let lenders = lenders_of(vec![
+        table(""),
+        table("sakura.bindgroup11.name,飾り,リボン\r\n"),
+    ]);
+    let mut rig = ActorRig::from_composite_shell(&surfaces, &Default::default(), lenders);
+    rig.hear(emote_cue(ms(0), "0", "100"));
+    rig
+}
+
+#[test]
+fn a_restored_dress_works_on_surfaces_borrowed_from_another_shell() {
+    let mut rig = composite_stage();
+    actor(&mut rig, &["enter", "さくら", "0"]);
+    hat(&mut rig, "1");
+    rig.hear(wear("飾り", "リボン", "1"));
+    let other = actor(&mut rig, &["enter", "うにゅう", "0"]);
+    assert_eq!(shows(&other), [("0", 100, &[][..])]);
+    let back = actor(&mut rig, &["enter", "さくら", "0"]);
+    assert_eq!(shows(&back), [("0", 100, &[1010, 2010, 2011][..])]);
+
+    let shown = rig.hear_fired(at_ms(100), emote_cue(ms(0), "0", "200"));
+    assert_eq!(shows(&shown), [("0", 200, &[1010, 2010, 2011][..])]);
+    rig.tick(at_ms(600));
+    let held = (rig.states).current_pattern(&ActorKey::from("0"), Slot::Shell);
+    assert_eq!(top_frames(held), [(10, 320), (11, 321)]);
+
+    // 着脱を書かない操作は、面に無い名前の今の着脱を名前の控えから読む。
+    rig.hear_fired(at_ms(700), emote_cue(ms(0), "0", "100"));
+    rig.hear_fired(
+        at_ms(700),
+        carrier_cue("0", BIND_NOEVENT_COMMAND, &["飾り", "リボン"]),
+    );
+    assert_eq!(worn(&rig, "0"), [1010, 2010]);
+}
+
+#[test]
+fn an_arrival_that_swaps_only_the_notes_updates_the_shared_copy() {
+    let mut rig = composite_stage();
+    let copy = rig.states.worn_copy();
+    let scope = ActorKey::from("0");
+    actor(&mut rig, &["enter", "さくら", "0"]);
+    rig.hear(wear("飾り", "リボン", "0"));
+    let ribbon_off = [DressNote {
+        category: "飾り".into(),
+        part: "リボン".into(),
+        on: false,
+    }];
+    assert_eq!(copy.notes(&scope), ribbon_off);
+
+    assert!(actor(&mut rig, &["enter", "うにゅう", "0"]).is_empty());
+    assert_eq!(copy.notes(&scope), []);
+    assert!(actor(&mut rig, &["enter", "さくら", "0"]).is_empty());
+    assert_eq!(copy.notes(&scope), ribbon_off);
 }
