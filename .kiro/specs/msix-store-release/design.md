@@ -633,11 +633,11 @@ concurrency:
 | 4.3 | 「PR の CI は待たない」の理由に、「直近に入った PR の確かめは 1.6 で見てある」を足す |
 | 6.1 | 題を「走りを見つけて裏で待つ」にし、3 本目 `store-winget.yml` を足す（下の「走りの見分け方」） |
 | 6.2 | 表に、ストアと winget の行を足す（下の「結果の読み方」） |
-| 6.3 | 最後の行を「ストアへの提出か winget の処理だけが赤」に替える。Release と crates.io は出し直さない。してよいことは、`doc/release-flow.md` のやり直し方のどちらか。開発者が決めるまで行わない |
+| 6.3 | 1 行目のやり直せる原因に、Identity の設定の漏れか誤りを足す。最後の行を「ストアへの提出か winget の処理だけが赤」に替える。Release と crates.io は出し直さない。してよいことは、`doc/release-flow.md` のやり直し方のどちらか。開発者が決めるまで行わない |
 | 6.4 | マニフェストを組む・枝を作る・PR を出す手順を消し、「ストアと winget の結果を読む」にする。`gh pr list --author ekicyou` で前の版の `Needs-Author-Feedback` を読む所は残す |
 | 「タグの付け直し」1 | どこにも公開していない条件に、「`store-winget v{版}` の走りで、ストアへの提出が成功していない」を足す |
 | 段 7 | 1 行目の条件を「6.2 が全部緑」にする。ストアへの提出の状態（提出した・済んでいた・止めている）を足す。止めているときは、Release の走りの URL（成果物 `msixupload`）と `doc/store/checklist.md` を載せる |
-| 「再開のときの事実の読み方」 | タグが在る行の「6.4（PR が在れば 1 だけで済む）」を「6.4 の読み取り」にする。再開は読むだけで、提出も PR も起こさない |
+| 「再開のときの事実の読み方」 | タグが在る行の「6.4（PR が在れば 1 だけで済む）」を「6.4 の読み取り」にする。再開は読むだけで、提出も PR も起こさない。次の版が指示されている行で、前の版の赤がストアか winget だけなら、示して止まり、開発者が決めたら次の版へ進む |
 | 「見直すきっかけ」 | `store-winget.yml`・`pr-check.yml`・`tools/store-submit.ps1`・`tools/winget-pr.ps1` の名前・題・終わり方・印字の形。`release.yml` と `pr-check.yml` の Rust と道具の版をそろえること。Identity の設定の名前 |
 | 「開発者の設定」 | 許可のルールの文から、winget のフォークの枝・コミット・PR の部分を消す。外へ出るコマンドの一覧から「6.4 の 3 と 4 の `gh api`」を消し、`gh workflow run` を足す |
 
@@ -662,7 +662,7 @@ concurrency:
 | 相手 | やり方 | 緑の条件 |
 |---|---|---|
 | ストアへの提出 | `gh run view {id} --json jobs` の job `store` と、その段「ストアへ提出する」 | job が `success`。段が `success` なら提出した（記録の `store: …` の行で、提出したか、済んでいたかを読む）。`skipped` なら止めている |
-| winget | `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state` | job `winget` が `success` で終わり、その版の PR が 1 本在る |
+| winget | `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state,author` | job `winget` が `success` で終わり、`ekicyou` が出したその版の PR が 1 本在る（CI は、ほかの人が同じ名前の枝から出した PR でも `winget: exists` で成功する） |
 
 ### VersionInfoUrl
 

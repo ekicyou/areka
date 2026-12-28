@@ -93,3 +93,33 @@
 - SSTP: 受ける働きも送る働きも無い（`book/src/trouble.md`「今の areka でできないこと」）。
 - `SendMessage`: ゴーストのプログラムを動かすプロセスとのやり取り（`crates/areka-shiori-host-ipc`）と、areka 自身の窓への指示（`crates/wintf`・`crates/wintf-winmsg-executor`）だけに使う。
 - エラーの知らせ: ファイルに書くだけで送らない（`crates/areka/src/panic_report.rs`）。
+
+## 2. 着地の前に確かめた事
+
+### 2.1 `/release` の手順の読み取りのコマンド
+
+2026-12-28 に、コミット `d9551eb9c` の作業木で、`.claude/skills/release/procedure.md` に新しく書いたコマンドを、文書から取り出してそのまま回した。版は 0.4.1、走りの番号は v0.4.1 の Release の走り `51870665083` を使った。どれも読むだけである。
+
+| 所 | コマンド | 結果 |
+|---|---|---|
+| 1.6 | `gh pr list --state merged --base main …` | 終了コード 0。マージの新しい順に 50 行。先頭は PR 813 |
+| 1.6 | `gh run list --workflow pr-check.yml …` の名前を `manual.yml` に替えた物 | 終了コード 0、28 行。PR の一覧と照らすと、走りの無い PR 813・812 を飛ばし、PR 811 の成功した走りに当たった |
+| 6.1 | `gh run view {id} --json jobs --jq '[.jobs[].completedAt] \| max'` | 終了コード 0。`2026-12-26T00:44:28Z`。同じ走りの `updatedAt` はこれより 1 秒遅いので、比べる時刻には job の終わりを使う |
+| 6.1 | `gh run list --workflow store-winget.yml …` の名前と題を、`release.yml` と `chore(release): v0.4.1` に替えた物 | 終了コード 0。時刻の条件を走りの始まりにすると 1 本、終わりにすると 0 本で、題と時刻の両方で絞れた |
+| 6.2 | `gh run view {id} --json jobs …` | 終了コード 0。段の名前を Release の走りに在る「Release を公開」に替えると、job と段の結果が 1 行ずつ出た |
+| 6.2 | `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-0.4.1 …` | 終了コード 0。`ekicyou`・`MERGED`・PR 517630 の URL |
+| 6.4 | `gh run view {id} --log \| grep …` | 記録は読めた。Release の走りには当たる行が無く、0 行（正しい）。`grep` だけに作り物の 10 行を渡すと、結果と失敗の 8 行が出て、止めている回の行と、スクリプトの名前を含むだけの行は出なかった |
+| 6.4 | `gh pr list --repo microsoft/winget-pkgs --author ekicyou --state open …` | 終了コード 0。`[]`（開いている PR は 0 本） |
+
+手順と `SKILL.md` に、手元で winget のマニフェストを組む・枝を作る・コミットする・PR を出すコマンドは 0 件である（`gh pr create --repo microsoft`・`createCommitOnBranch`・`git/refs`・`api graphql`・`winget validate` の検索が、どれも 0 件）。
+
+## 3. 最初のタグまで確かめられない事
+
+### 3.1 `/release` の手順
+
+| 事 | 理由 | 確かめる時 |
+|---|---|---|
+| 1.6 の `gh run list --workflow pr-check.yml …` | `pr-check.yml` がまだ `main` に無く、2026-12-28 は HTTP 404（終了コード 1）で終わる | 着地の後、`main` への PR の走りが 1 本終わってから |
+| 6.1 の `gh run list --workflow store-winget.yml …` | 同じく `store-winget.yml` が `main` に無く、HTTP 404（終了コード 1） | 着地の後の手での起動（`gh workflow run store-winget.yml -f version=0.4.1`）で題を確かめる。タグの走りから起きる分は、最初の `/release` |
+| 6.2 の job `store`・`winget` と段「ストアへ提出する」、6.4 の結果の行 | 走りがまだ 1 本も無い | 同じ手での起動。提出した回の行は、`STORE_SUBMIT` を `on` にした後の最初の版 |
+| 6.3 の A（`gh run rerun {id} --failed`）と B（`gh workflow run`） | 外に書き込む操作なので回していない | 失敗したときと、着地の後の手での起動 |
