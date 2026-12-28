@@ -252,6 +252,7 @@ fn main() -> Result<()> {
         .insert_non_send(ecs::window::OtherWindows::win32());
     // 最初の絵を読み込む前に、覚えた動く絵の上限を据える。
     settings::load_at_boot(&default_app_profile_dir());
+    os_notification::install(app.world().borrow_mut().world_mut());
 
     // tick の門を入れる（`AREKA_TICK_GATE=1|0` が A/B と安全弁として上書きする）。
     tick_gate_config::apply(&mut app.world().borrow_mut());

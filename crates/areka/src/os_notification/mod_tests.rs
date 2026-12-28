@@ -1,8 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-use areka_kanade::{KanadeMsg, KanadeNotice, ShioriMethod};
+use areka_kanade::{KanadeMsg, KanadeNotice, ShioriMethod, WaitBudget};
 use areka_placement::seat::GhostSeatIndex;
 use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
@@ -13,6 +15,8 @@ use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
+use super::event::Content;
+use super::watcher::Access;
 use super::*;
 use crate::session_tests::{levels_of, tree, unwritable};
 
@@ -314,4 +318,184 @@ fn without_a_desk_the_choice_reads_as_off_and_toggling_does_nothing() {
     toggle(&mut world);
     handle_deliveries(&mut world);
     assert!(!is_on(&world));
+}
+
+/// 許可は「許した」。2 回目からの一覧に、新しい通知が 1 件在る。
+struct FakePort {
+    /// 本物の知らせの受け取りと同じく送り口を持ち続ける。窓口が無くなっても通り道は閉じない。
+    _commands: Sender<Command>,
+    /// 送り手が居る間、許可の答えが返らない。
+    held: Receiver<()>,
+    lists: Cell<u32>,
+    listed: Sender<()>,
+}
+
+impl Port for FakePort {
+    type Item = ();
+
+    fn access(&self) -> Result<Access, i32> {
+        let _ = self.held.recv();
+        Ok(Access::Allowed)
+    }
+
+    fn list(&self) -> Result<Vec<(u32, ())>, i32> {
+        let _ = self.listed.send(());
+        let earlier = self.lists.replace(self.lists.get() + 1);
+        Ok((earlier > 0).then_some((1, ())).into_iter().collect())
+    }
+
+    fn created(&self, (): &()) -> i64 {
+        0
+    }
+
+    fn read(&self, (): &()) -> Result<Content, i32> {
+        Ok(Content {
+            family: None,
+            app: Some("app".to_owned()),
+            texts: vec!["t".to_owned(), "body".to_owned()],
+        })
+    }
+
+    fn subscribe(&mut self) -> Result<(), i32> {
+        Ok(())
+    }
+
+    fn unsubscribe(&mut self) {}
+}
+
+struct Installed {
+    bench: Bench,
+    commands: Sender<Command>,
+    release: Sender<()>,
+    listed: Receiver<()>,
+    thread: JoinHandle<()>,
+}
+
+fn bench_to_install(on: bool) -> Bench {
+    let mut bench = Bench::new(on);
+    bench.world.remove_non_send::<Desk>();
+    bench.world.init_resource::<Schedules>();
+    store(&bench.app_dir(), &on.to_string());
+    bench
+}
+
+/// 「受け取る」を覚えた状態で、偽の口と本物のスレッドを据える。
+fn install_fake() -> Installed {
+    let mut bench = bench_to_install(true);
+    let app_dir = bench.app_dir();
+    let (release, held) = mpsc::channel();
+    let (listed_tx, listed) = mpsc::channel();
+    let (commands_tx, commands) = mpsc::channel();
+    let mut thread = None;
+    install_with(
+        &mut bench.world,
+        app_dir,
+        Some("own".to_owned()),
+        |body| {
+            thread = Some(std::thread::spawn(body));
+            Ok(())
+        },
+        move |commands| {
+            let _ = commands_tx.send(commands.clone());
+            Ok(FakePort {
+                _commands: commands,
+                held,
+                lists: Cell::new(0),
+                listed: listed_tx,
+            })
+        },
+    );
+    Installed {
+        bench,
+        commands: commands.recv().expect("口が作られる"),
+        release,
+        listed,
+        thread: thread.expect("スレッドが起きる"),
+    }
+}
+
+#[test]
+fn a_picked_notice_reaches_the_ghost_through_the_input_schedule() {
+    let Installed {
+        mut bench,
+        commands,
+        release,
+        listed,
+        thread,
+    } = install_fake();
+    let (kanade, _notices) = bench.seat("A");
+    assert!(is_on(&bench.world));
+    drop(release);
+    listed.recv().expect("残っていた物を覚える一覧");
+    // 3 回目の一覧が始まれば、2 回目で拾った物はもう届いている。
+    for _ in 0..2 {
+        commands.send(Command::Changed).expect("スレッドが居る");
+        listed.recv().expect("知らせの後の一覧");
+    }
+    bench.world.run_schedule(Input);
+    assert_eq!(raised(&kanade), [refs("t")]);
+
+    exit_wait::begin_close(&mut bench.world);
+    thread.join().expect("Quit で終わる");
+}
+
+#[test]
+fn exiting_sends_quit_and_does_not_wait_for_an_unanswered_call() {
+    let Installed {
+        mut bench,
+        commands: _commands,
+        release,
+        listed: _listed,
+        thread,
+    } = install_fake();
+    let ((), events) = capture(|| {
+        exit_wait::begin_close(&mut bench.world).wait(WaitBudget {
+            started: Instant::now(),
+            limit: Duration::ZERO,
+        });
+    });
+    assert!(!thread.is_finished());
+    assert!(levels_of(&events, "exit_wait_timeout").is_empty());
+    assert!(bench.world.get_non_send::<Desk>().is_none());
+
+    drop(release);
+    thread.join().expect("Quit で終わる");
+}
+
+#[test]
+fn failing_to_start_leaves_a_warning_and_the_rest_keeps_working() {
+    for thread_starts in [false, true] {
+        let mut bench = bench_to_install(false);
+        let app_dir = bench.app_dir();
+        let ((), events) = capture(|| {
+            install_with(
+                &mut bench.world,
+                app_dir,
+                None,
+                |body| {
+                    if !thread_starts {
+                        return Err(io::Error::from_raw_os_error(8));
+                    }
+                    body();
+                    Ok(())
+                },
+                |_| Err::<FakePort, _>(-1),
+            );
+        });
+        assert_eq!(
+            levels_of(&events, "os_notification_start_failed"),
+            [Level::WARN]
+        );
+
+        let ((), events) = capture(|| toggle(&mut bench.world));
+        assert_eq!(
+            levels_of(&events, "os_notification_watcher_gone"),
+            [Level::WARN]
+        );
+        assert!(is_on(&bench.world));
+        assert!(read_choice(&bench.app_dir()));
+        bench.world.run_schedule(Input);
+        exit_wait::begin_close(&mut bench.world);
+        assert!(!bench.exiting());
+    }
 }

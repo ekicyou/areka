@@ -4,20 +4,28 @@ mod event;
 mod watcher;
 mod windows_port;
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use areka_session::app_exit::FirstExit;
+use areka_session::boot_config::default_app_profile_dir;
 use areka_session::boot_resolve::read_app_values;
+use areka_session::exit_wait::{self, WorkGate};
 use areka_session::other_ghost_notice::send_get_to_all;
+use areka_session::package;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
+use wintf::ecs::pointer::dispatch_pointer_events;
+use wintf::ecs::world::{Input, waking_channel};
 
 use event::EVENT_ID;
-use watcher::{Command, Delivery};
+use watcher::{Command, Delivery, Port, Watcher};
+use windows_port::WindowsPort;
 
 /// 通知を受け取るかの選択と、裏のスレッドとの通り道を持つ窓口。UI スレッドだけで使う。
 struct Desk {
@@ -29,6 +37,94 @@ struct Desk {
     asking: Arc<AtomicBool>,
     ask_consent: Box<dyn Fn(Sender<Command>, Arc<AtomicBool>)>,
     open_settings: Box<dyn Fn()>,
+}
+
+/// 窓口を据え、通知を拾う裏のスレッドを起こし、終了の片付けを登記する（`main.rs` が起動のときに 1 回）。
+///
+/// 拾う働きを始められなくても、警告を残すだけで起動は続く。
+pub(crate) fn install(world: &mut World) {
+    let own_family = package::run()
+        .identity()
+        .map(|identity| identity.family_name.clone());
+    install_with(
+        world,
+        default_app_profile_dir(),
+        own_family,
+        |body| {
+            std::thread::Builder::new()
+                .name("os-notification".to_owned())
+                .spawn(body)
+                .map(drop)
+        },
+        WindowsPort::new,
+    );
+}
+
+fn install_with<P: Port>(
+    world: &mut World,
+    app_dir: PathBuf,
+    own_family: Option<String>,
+    start_thread: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<()>,
+    make_port: impl FnOnce(Sender<Command>) -> Result<P, i32> + Send + 'static,
+) {
+    let on = read_choice(&app_dir);
+    let (commands, orders) = std::sync::mpsc::channel();
+    let (deliver, deliveries) = waking_channel();
+    let port_commands = commands.clone();
+    // 口も `Watcher` も Windows の答えを待つことがあるので、裏のスレッドの上で作る。
+    let body = Box::new(move || {
+        let port = match make_port(port_commands) {
+            Ok(port) => port,
+            Err(code) => {
+                tracing::warn!(
+                    event = "os_notification_start_failed",
+                    code = format_args!("{code:#010x}"),
+                    "[os_notification] Windows の通知の口を用意できないので、この起動では通知を拾いません"
+                );
+                return;
+            }
+        };
+        let out = Box::new(move |delivery| {
+            // 送れないのは、終了の片付けで窓口が無くなった後だけ。
+            let _ = deliver.send(delivery);
+        });
+        Watcher::new(port, on, own_family, out).run(&orders);
+    });
+    if let Err(error) = start_thread(body) {
+        tracing::warn!(
+            event = "os_notification_start_failed",
+            code = error.raw_os_error(),
+            "[os_notification] 通知を拾うスレッドを起こせないので、この起動では通知を拾いません"
+        );
+    }
+    world.insert_non_send(Desk {
+        on,
+        app_dir,
+        commands,
+        deliveries,
+        asking: Arc::default(),
+        ask_consent: Box::new(windows_port::ask_consent),
+        open_settings: Box::new(windows_port::open_settings),
+    });
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(Input, handle_deliveries.after(dispatch_pointer_events));
+    // 門は「書いている最中」にしない。終了は裏のスレッドを待たない。
+    exit_wait::register_gate(
+        world,
+        "os-notification",
+        Arc::new(WorkGate::default()),
+        close,
+    );
+}
+
+/// 終了の片付け。裏のスレッドは待たない。
+fn close(world: &mut World) {
+    if let Some(desk) = world.remove_non_send::<Desk>() {
+        // 知らせの受け取りも送り口を持つので、窓口を外すだけではスレッドは終わらない。
+        // 送れないのは、スレッドが始められずに終わっていたときだけ。
+        let _ = desk.commands.send(Command::Quit);
+    }
 }
 
 /// 「通知を受け取る」が選ばれているか。
