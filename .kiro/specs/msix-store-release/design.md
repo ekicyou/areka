@@ -576,7 +576,7 @@ tools/winget-pr.ps1 -SelfTest
 - フォーク `ekicyou/winget-pkgs` 自身の `master` の先頭を使う。`workflow` の権限が無いトークンでは、フォークに無い中身のワークフローのファイルを含む枝を作れない（GitHub の公式の説明）。上流の `.github/workflows` は変わるので、上流の先頭から作ると、失敗する版が出る。フォークの `master` から作れば、ワークフローのファイルは在る物と同じなので、`public_repo` だけで足りる見込みである。
 - 足すのは新しいファイル 4 つだけなので、`master` が上流より古くても、PR の差分は変わらない。
 - 手順 8 と 9 の `compare` は、今と同じく上流の `master` と比べる。フォークの `master` に上流に無いコミットが在ると、`ahead_by` が 1 にならず、PR を出さずに失敗する。そのときは、開発者がフォークの画面で「Sync fork」を押し、作った枝を消してからやり直す。
-- フォークの `master` は、CI から上流に合わせない。チェックリストに、トークンを作るときに「Sync fork」を 1 度押す手順を入れる。
+- フォークの `master` は、CI から上流に合わせない。チェックリストに、`/release` の直前に「Sync fork」を押す手順を入れる。
 
 **自分の検査（2 つのスクリプトに共通）**
 
@@ -738,11 +738,11 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | 順 | 作業 | 時期 |
 |---|---|---|
 | 0 | 目安の 2 つの期限（名前の予約は 2027-03-24 頃まで、アプリ 1 本の公開は 2027-03-23 まで） | — |
-| 1 | Partner Center で Identity の 3 つの値を確かめ、Secrets 2 つと変数 1 つに入れる | `/release` の前 |
-| 2 | winget のトークン（classic・`public_repo`・期限は 90 日以内）を作り、フォークを「Sync fork」し、`WINGET_PKGS_TOKEN` に入れる | `/release` の前 |
+| 1 | 登録してある Identity の 3 つの値（Secrets 2 つと変数 1 つ）が、Partner Center の画面と同じことを確かめる | `/release` の前 |
+| 2 | 登録してある winget のトークン（classic・`public_repo`・期限は 90 日以内）の権限と期限を確かめ、フォークを「Sync fork」する | `/release` の前。「Sync fork」は直前 |
 | 2 の後 | 手元の Claude の設定（`autoMode.allow`）の `/release` の文を、`procedure.md`「開発者の設定」の新しい文に替える | `/release` の前 |
-| 3 | `release.yml` を手で起動して試しの走りを回し、成果物 `msixupload` から x64 の `.msix` を取り出して WACK に掛ける。まだ通していない手元の導入の確かめも行う。arm64 の実機で確かめていないことを書く | 初回の提出の前 |
-| 4 | `/release` を打つ。提出の変数は設定しない | — |
+| 3 | `release.yml` を手で起動して試しの走りを回し、成果物 `msixupload` から x64 の `.msix` を取り出して WACK に掛ける。まだ通していない手元の導入の確かめも行う。arm64 の実機で確かめていないことを書く | 試しの走りと値の比べは `/release` の前。残りは初回の提出の前 |
+| 4 | 公開されたプライバシーポリシーのページを開けることを確かめてから、`/release` を打つ。提出の変数は設定しない | 1 と 2 の後 |
 | 5 | タグの走りの成果物を「申請 1」に上げ、`listing.md` と `certification-notes.md` を欄に写して提出する | Release の後 90 日以内 |
 | 6 | 認定で断られたとき: 先頭の 0 は `doc/msix-packaging.md` 7 章、`.pdn` のファイルは `tools/msix-common.ps1` の `$MSIX_EXCLUDE` に足す | 断られたときだけ |
 | 7 | 公開の後: Entra ID のアプリを登録し、Partner Center で役割を割り当て、資格情報 4 つと製品 ID を Secrets に入れ、最後に `STORE_SUBMIT` を `on` にする | 公開の後 |
@@ -809,7 +809,7 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | 0.4.1 の Release でマニフェストを組み、検査に通る | `winget-pr.ps1 -DryRun`（手元と PR の確かめ） | 3.2, 3.4 |
 | タグの走り・試しの走りごとの Identity の数の分かれ道 | 段の本文を手元で回す。`package.ps1` は引数を印字する偽物に替える | 1.5, 1.9, 1.10 |
 | `resolve` の確かめ | 本文を手元で回す。`TAG` に `v0.4.1` と、形の違う値・無いタグを入れる（読むだけ） | 1.4, 2.7, 3.9 |
-| Identity が無い試しの走りで、zip と束まででき、何も公開されない | `gh workflow run release.yml --ref {枝}`。約 20 分 | 1.8, 1.9 |
+| Identity を渡した試しの走りで、zip と `.msixupload` ができ、何も公開されない | `gh workflow run release.yml --ref {枝}`。約 20 分 | 1.1, 1.8 |
 | この spec の PR で、x64・arm64・winget の 3 つが成功する | PR を開く | 4.1–4.6, 12.3 |
 | `msstore` v0.4.5 を取り寄せて `--help` が動く | 段の本文を手元で回す。資格情報は渡さない | 2.1 |
 | 窓の行の並びと URL | `version_info_tests.rs` | 8.9, 8.10 |
@@ -823,13 +823,15 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 | 事 | 理由 | 確かめる時 |
 |---|---|---|
 | `store-winget.yml` が `workflow_run` と手での起動で動くこと | `main` に在るワークフローだけが起きる | 着地の後。`-f version=0.4.1` で起動すると、winget は在る PR を見つけて終わり、ストアは止まっていると出る。外へは何も出ない |
-| Identity を渡した試しの走り | Secrets の設定が開発者の作業 | チェックリストの 3 |
+| プライバシーポリシーのページが、サインインせずに開けること | `manual.yml` は `main` からだけ公開する | 着地の後、`/release` の前。チェックリストの 4 |
+| 本物のタグの走りで、成果物 `msixupload` が残り、Release の添付が 5 つのままであること | タグを打つまで動かせない | 最初の `/release` |
+| 登録した Identity の値が正しいこと | GitHub は Secrets の値を見せない。Partner Center の画面と見比べるのは開発者の作業 | チェックリストの 1 と 3 |
 | winget の枝・コミット・PR、classic のトークンの権限 | 本物の PR になる | 最初の `/release` |
 | ストアへの提出・状態の JSON の実物・`--replacePackages` の結果 | 初回の公開が済むまで動かせない | `STORE_SUBMIT` を `on` にした後の最初の版 |
 | 無料のアプリの価格を `msstore` が受け付けること | 同上。価格が `Base` という値で返ると、`msstore` は提出を止める | 同上 |
 | 前の申請から、認定の注意書きと掲載情報が引き継がれること | 同上。公式の説明は、新しい申請を前の公開済みの申請の写しと書いている | 同上 |
 
-着地の後の手での起動は、`WINGET_PKGS_TOKEN` が無いと `winget` が赤になる。その赤は、名前を出して止まることの確かめになる。
+`WINGET_PKGS_TOKEN` は登録してある。着地の後の手での起動で `winget` が赤になり、理由に `401` が出れば、トークンが期限切れか取り消しである。
 
 ## Security Considerations
 
@@ -849,9 +851,9 @@ URL は `https://ekicyou.github.io/areka/privacy.html`。`manual.yml` が `main`
 2. 試しの走りと、手元の確かめを行う。
 3. `msix-notification-listener` の着地を待ち、`main` を取り込む。◆ の所を見直す。`doc/README.md` が衝突したら、両方の行を残す。
 4. PR を開き、PR の確かめが成功するのを見てからマージする。この spec の PR だけは、要件 12.3 のために終わりを待つ。
-5. ここで止まる。Secrets と変数の設定・試しの提出・`/release` は、開発者がチェックリストで行う。
+5. ここで止まる。登録してある値の確かめ・`/release`・初回の提出と、その後の資格情報と `STORE_SUBMIT` の設定は、開発者がチェックリストで行う。
 
-**着地の後は、チェックリストの 1 と 2 が済むまで `/release` を打てない。** 1 が無いと、タグの走りが何も公開せずに止まる。2 が無いと、Release は出るが winget の PR だけが失敗する。`composite-shell` の着地は待たない。
+**着地の後は、チェックリストの 1 と 2 を済ませてから `/release` を打つ。** Identity の 3 つの値と winget のトークンは登録してあるが、正しいかは確かめていない。Identity の値が手元用の値なら、タグの走りが何も公開せずに止まる。ほかの誤りなら、Release は出るが、ストアが受け付けないファイルができる。トークンが使えなければ、Release は出るが winget の PR だけが失敗する。`composite-shell` の着地は待たない。
 
 戻し方: `store-winget.yml` だけを止めたいときは、GitHub の画面でそのワークフローを無効にする。Release と crates.io は今までどおり出る。
 

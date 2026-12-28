@@ -96,6 +96,8 @@
 
 ## 2. 着地の前に確かめた事
 
+どの確かめも、外へ何も出さずに行った。winget-pkgs とフォークへの書き込み・ストアへの提出・枝の push・走りの起動は、1 度も行っていない。まだ済んでいない確かめは 2.7 に、着地するまで分からない事は 3 章に書く。
+
 ### 2.1 `/release` の手順の読み取りのコマンド
 
 2026-12-28 に、コミット `d9551eb9c` の作業木で、`.claude/skills/release/procedure.md` に新しく書いたコマンドを、文書から取り出してそのまま回した。版は 0.4.1、走りの番号は v0.4.1 の Release の走り `51870665083` を使った。どれも読むだけである。
@@ -113,7 +115,115 @@
 
 手順と `SKILL.md` に、手元で winget のマニフェストを組む・枝を作る・コミットする・PR を出すコマンドは 0 件である（`gh pr create --repo microsoft`・`createCommitOnBranch`・`git/refs`・`api graphql`・`winget validate` の検索が、どれも 0 件）。
 
-## 3. 最初のタグまで確かめられない事
+### 2.2 自分の検査と試験
+
+2026-12-28 に、コミット `1bacfaafe` の作業木で回した。その後に直したのは、この spec の文書と、`doc/store/checklist.md` に足した 1 行だけである。
+
+| 確かめ | コマンド | 結果 |
+|---|---|---|
+| ストアへ提出する道具の判断 | `pwsh -NoProfile -NonInteractive -File tools/store-submit.ps1 -SelfTest` | 終了コード 0、30 項目が全部 `ok` |
+| winget の PR を出す道具の判断 | `pwsh -NoProfile -NonInteractive -File tools/winget-pr.ps1 -SelfTest` | 終了コード 0、9 項目が全部 `ok` |
+| 公開済みの Release からのマニフェストと `winget validate` | `pwsh -NoProfile -NonInteractive -File tools/winget-pr.ps1 -DryRun`（`pr-check.yml` と同じ引数） | 終了コード 0、`winget: valid 0.4.1 (dry run)` |
+| 道具とワークフローの文字 | `pwsh -NoProfile -File tools/encoding-check.ps1` | 終了コード 0、`encoding check: all passed` |
+| マニュアルの組み立て | `node book/tools/build.mjs` | 終了コード 0 |
+| 組み立ての道具の試験 | `node --test book/tools/build.test.mjs` | 45 件が合格 |
+| `doc/README.md` の表 | `cargo test -p log-capture-kit --test doc_tree_guard_test` | 9 件が合格 |
+| バージョン情報の窓と `dist/README.txt` | `cargo test -p areka -- menu::version_info menu::info_frame user_readme_does_not_mention` | 19 件が合格。窓を出す試験は無い |
+| ワークフローの書式 | `actionlint`（1.7.12）を `release.yml`・`store-winget.yml`・`pr-check.yml` に掛けた | 3 つとも誤り 0 件 |
+| Rust の整形 | `cargo fmt --all -- --check` | 終了コード 0 |
+
+### 2.3 ワークフローの段の本文と、道具の動き
+
+同じ作業木で、ワークフローから段の本文を取り出し、GitHub と同じ包み方で回した。秘密の値は作り物で、`package.ps1`・`msstore`・書き込みに使う `gh` は、呼ばれ方を記録する偽物に替えた。確かめるための台本は、リポジトリに入れていない。
+
+| 相手 | 確かめた事 | 結果 |
+|---|---|---|
+| `release.yml` の「zip を作る」 | タグの走りと試しの走りごとに、Identity の値が 0〜3 個のときの動き。足りない名前が出て、値は出ない。終了コードがそのまま返る | 38 項目が合格 |
+| `release.yml` の「提出用のファイルの確かめ」「提出用のファイルを残す」 | ファイルが在るとき・無いとき・手元用の名前のときの動きと、段の並び・残す日数 | 17 項目が合格 |
+| `store-winget.yml` の `resolve` | 起きる条件・版の形・タグとコミットと走りの照らし合わせ。`v0.4.1` と、無いタグ・合わない走りは、本物の GitHub を読んだ | 88 項目が合格 |
+| `store-winget.yml` の `store` と `winget` | 提出の変数が `on` のときだけ進む。秘密の値は 6 つがそれぞれ 1 つの段だけに現れる。本物の `msstore` v0.4.5 を取り寄せて `--help` が動き、ハッシュが違うと開かずに止まる | 79 項目が合格 |
+| `pr-check.yml` | 設計のきっかけ・外すパスと同じで、Rust と道具の版が `release.yml` と同じ。`secrets.` の参照が 0 件 | 合格 |
+| `release.yml` の変えていない所 | `main` との差分は、段「zip を作る」と、足した 2 つの段だけ。「リリースノートを作る」「5 つの確かめ」「Release を公開」は `main` と同じなので、Release の添付 5 つと本文の作り方は変わらない | 差分を読んで確かめた |
+| 失敗がほかを止めないこと | `store` と `winget` は `resolve` だけを待ち、互いを待たない。`store-winget.yml` の `GITHUB_TOKEN` は `contents: read` と `actions: read` だけで、Release を消せない。`crates-io.yml` は `main` のままで、`store-winget` を読まない | ワークフローを読んで確かめた |
+| `tools/store-submit.ps1` | 偽の `msstore` で、提出する・しない・失敗の道。提出しないと決めた道では、提出の呼び出しが 0 回。どの道でも、出力に資格情報・製品 ID・URL の `?` より後ろが出ない | 30 項目が合格 |
+| `tools/winget-pr.ps1` | 偽の `gh`・`git`・`winget` で、PR が在る・新しく出す・途中で切れた枝から続ける・トークンが無い・途中の失敗。呼んだ順と終了コードが設計と合う | 26 項目が合格 |
+
+### 2.4 できた物どうしの照らし合わせ
+
+同じ作業木で、ワークフロー・道具・`/release` の手順・文書・steering から名前と文を取り出して比べた。
+
+| 比べた物 | 結果 |
+|---|---|
+| Secrets の 8 つと変数の 2 つの名前 | ワークフローが読む名前と、道具・手順・文書・設計の名前が同じ。ワークフローに無い名前は 0 件。`doc/release-flow.md`・`doc/store/checklist.md`・設計には 10 個が全部在る |
+| 成果物の名前 `msixupload` と残す日数 90 日 | 残す側・受け取る側・手順・文書で同じ |
+| 走りの題 `store-winget v{版}`、仕事と段の名前 | 手順と文書が指す名前が、ワークフローに在る |
+| 印字の形 | 手順・文書・設計に書いた、結果の行と失敗の文の元が、全部ワークフローか道具に在る |
+| 道具の引数 | ワークフローと文書の呼び出しに、道具に無い引数は 0 件 |
+| Rust と道具の版・Action のコミット・ランナーの名札 | `release.yml` と `pr-check.yml` で同じ。名札は `store-winget.yml` も同じ |
+| 全体テストの新しい 2 段 | `tools/test-all.ps1`・`tech.md`・`/kiro-complete` の一覧で、名前と順が同じ |
+| 文書の中のリンク | 66 本の先のファイルと見出しが全部在る |
+| `/release` の `SKILL.md` と `procedure.md` | 概要・失敗のときの表・再開の表・許可の設定の文・見直すきっかけを読み比べた。食い違いは無い |
+| 入れ方の数 | `README.md`・`dist/README.txt`・`book/` を「2 通り」「zip と winget」「zip か winget」「どちら」で検索し、当たりを読んだ。入れ方を 2 通りとして書いたままの文は 0 件 |
+| 日本語と英語のポリシー | 見出し 5 つ・表の 18 行・箇条書き 27 行の数が同じ。組み立てた `target/book/privacy.html` に、両方の見出しが在る |
+| マージの条件 | `main` に枝の保護もルールセットも無い（2026-12-28 に `gh api` で読んだ）。`pr-check.yml` は必須の条件ではない |
+| ポリシーの URL と、winget 版・ストア版のコマンド | 窓・`dist/README.txt`・掲載情報の URL が同じ。`README.md` と `install.md` のコマンドが同じ |
+
+ワークフロー・道具・`/release` の手順・利用者向けの文書に、直しの要る食い違いは無かった。Identity の値と winget のトークンが登録されたのに、設計のチェックリストの表・確かめの表・着地の順と、タスク 8.2 の合格の条件が登録の前の書き方だったので、合わせた。`doc/store/checklist.md` の 4 には、公開されたポリシーのページを開いて確かめる行を足した。
+
+### 2.5 値が書かれていないことの検索
+
+`main` との分かれ目から `1bacfaafe` までの差分で、足した 4,633 行を大文字と小文字を区別せずに検索し、当たりを読んだ。1 行が複数の語に当たることがある。
+
+| 語 | 行 | 中身 |
+|---|---|---|
+| `Identity` | 78 | 設定の名前・説明・変数と関数の名前と、道具の自分の検査が使う作り物の値 |
+| `CN=` | 5 | この語で検索するという説明の 2 行と、自分の検査が使う作り物の `CN=Fake` の 3 行 |
+| `9N` | 2 | どちらも、この語で検索するという説明 |
+| `secret` | 108 | 設定の名前・`secrets.` の参照・変数の名前・画面の名前・説明 |
+
+秘密の値・パッケージの名前・発行者・製品 ID は 0 件である。製品 ID・GitHub のトークン・GUID の形の文字列も 0 件だった。枝の途中のコミットの差分でも、`CN=` の値は作り物だけで、製品 ID とトークンの形は 0 件だった。`1bacfaafe` の後に直した 4 つの文書（この spec の 3 つと `doc/store/checklist.md`）の行も同じように検索し、値は 0 件だった。
+
+### 2.6 認定の手順と、申請の文と画像
+
+2026-12-28 に、`doc/store/certification-notes.md` の手順を、デバッグ版の `areka.exe` と空の記憶で 2 回行った。どちらも終了コード 0 で終わった。
+
+| 手順 | 結果 | 根拠 |
+|---|---|---|
+| 1 起動と会話 | 書いたとおり | 2 回目の画面の写し、1 回目の記録 |
+| 2 ダブルクリックと「閉じる」 | 書いたとおり | 同じ |
+| 3 右クリックメニューと「バージョン情報」 | 書いたとおり | 同じ |
+| 4 通知 | 行っていない | 働きがまだ `main` に無い |
+| 5 「すべて終了」 | areka が終わった。別れの台詞は 1 回目の記録に在るが、写しは撮れなかった（写す前に窓が閉じた） | 1 回目の記録 |
+
+手順 2 の、選択肢が約 30 秒で消えることは、画面では見ていない。期限が 30 秒後に置かれたことは記録に在る。スタートメニューからの起動・MSIX 版・新しい PC では行っていない。
+
+手順 3 の写しでは、バージョン情報の窓の 3 行目に、プライバシーポリシーの URL が出ている。
+
+申請の文と画像は、次のことを確かめた。
+
+- `doc/store/images/pasta-desktop.png` は 1600×900 の PNG である。写っているのは「窓際のぱすたさん」とバルーンと無地の背景だけで、「えも？？」のシェル・ほかの窓・利用者の名前は写っていない。PNG の中に、文字の情報（`tEXt`・`iTXt`・`zTXt`・`eXIf`）は無い。
+- `doc/store/listing.md` の欄の字数と個数は、同じ文書の上限の表に全部収まる。`doc/store/certification-notes.md` の英語の 2 つの欄は 1,219 字と 1,995 字で、文書の表と同じである。
+- 追加のライセンス条項の MIT の文は、日本語用も英語用も `LICENSE-MIT` と同じである。
+- 掲載情報の機能のうち、通知のほかは、今のマニュアルの `usage-ghosts.md`・`usage-menu.md`・`usage-multiple.md`・`claude-desktop.md` に使い方が在る。
+- 注意書きの WACK の段落は、手元用の x64 のパッケージ（版 0.4.1）を 2026-12-27 に掛けた結果を元にしている。根拠は `certification-notes.md` の「WACK について書いたことの根拠」に在る。
+
+### 2.7 着地の前に残っている確かめ
+
+| 事 | 今の状態 | 確かめる時と方法 |
+|---|---|---|
+| 試しの走り。本物の `package.ps1 -Arch all -Msix` で zip と `.msixupload` を作る | 行っていない。この spec では、手元でも本物を回していない | タスク 8.2。枝の push に開発者の許しが要る。マージの前に `gh workflow run release.yml --ref {枝}` で行い、走りの URL とコミットをここに書く。成果物 `msixupload` に `areka-{版}.msixupload` が在り、Release・タグ・winget の PR が増えていないことを見る。記録では、`msix checks M1-M3 and F1-F7 all passed` が 2 回と `msix checks B1-B3 all passed` が 1 回出ること（MSIX の版が `{版}.0` であることも、ここで比べられる）と、`CN=` の検索が 0 件であること（発行者の値が出ていない）を見る |
+| `pr-check.yml` の 3 つの仕事が GitHub で成功すること | 走りがまだ無い | この spec の PR を開いたとき。3 つとも成功するまでマージしない。同じ PR で動く `manual.yml` の `check` も、成功を見る |
+| 全体テスト（新しい 2 段を含む） | 回していない | `/kiro-complete` の 1 回 |
+| 通知の文と、認定の手順の 4 | 下書きのまま | タスク 8.3。`msix-notification-listener` の着地の後に、実機で行う。掲載情報の機能が今の版に在ることも確かめ直す。`book/src/privacy.md` を直したら、日本語と英語の「最後に直した日」も直す |
+| この spec を、`msix-notification-listener` より先に着地させないこと | PR は開いていない。`msix-notification-listener` は着地していない | タスク 8.3 が済むまで、この spec の PR をマージしない |
+
+Identity の値が 1 つも無い試しの走り（要件 1.9）は、GitHub では回さない。値を登録してあるので、試しの走りは「3 つ在る」の道を通るからである。代わりに、次の 3 つで確かめる。
+
+- 値が 1 つも無いとき、`package.ps1` に Identity の引数を渡さずに進むことと、手元用の物だけができたとき、提出用のファイルを作っていないことを走りの結果に書いて成功で終わること: 2.3 の `release.yml` の 2 行。
+- 本物の `package.ps1` が、値を渡さなくても GitHub の上で手元用の物を作れること: この spec の PR を開いたときの `pr-check.yml`（x64 と arm64 を別々に作る）。
+- x64 と arm64 を 1 回で作り、束までできること: 2026-12-25 に手元で通した結果（`.kiro/specs/completed/msix-package-build/research.md` の 11.7）。
+
+## 3. 着地・最初のタグ・初回の提出まで確かめられない事
 
 ### 3.1 `/release` の手順
 
@@ -122,4 +232,46 @@
 | 1.6 の `gh run list --workflow pr-check.yml …` | `pr-check.yml` がまだ `main` に無く、2026-12-28 は HTTP 404（終了コード 1）で終わる | 着地の後、`main` への PR の走りが 1 本終わってから |
 | 6.1 の `gh run list --workflow store-winget.yml …` | 同じく `store-winget.yml` が `main` に無く、HTTP 404（終了コード 1） | 着地の後の手での起動（`gh workflow run store-winget.yml -f version=0.4.1`）で題を確かめる。タグの走りから起きる分は、最初の `/release` |
 | 6.2 の job `store`・`winget` と段「ストアへ提出する」、6.4 の結果の行 | 走りがまだ 1 本も無い | 同じ手での起動。提出した回の行は、`STORE_SUBMIT` を `on` にした後の最初の版 |
+| 1〜7 の段を通して打ち、4 つの公開先の結果と最後の報告がそろうこと | リリースはこの spec の外で、開発者が打つ | 最初の `/release`。最後の報告に、ストアへの提出を止めていること・`msixupload` の在る走りの URL・`doc/store/checklist.md`・winget の PR の URL と、前の版の PR に付いた直しを求める印（無ければ無いこと）が在るかを見る |
+| 途中で切れた後の打ち直しで、済んだ公開・提出・PR を繰り返さないこと | リリースが途中で切れていない | 途中で切れた最初の回。再開の表と、CI の `already`・`exists` の行で見る |
 | 6.3 の A（`gh run rerun {id} --failed`）と B（`gh workflow run`） | 外に書き込む操作なので回していない | 失敗したときと、着地の後の手での起動 |
+
+### 3.2 CI
+
+| 事 | 理由 | 確かめる時と方法 |
+|---|---|---|
+| 本物のタグの走りで、zip 版と提出用のファイルが同じコミットからそろうこと | タグを打つまで動かせない | 最初の `/release`。タグの走りが成功し、段「zip を作る」が本物の `package.ps1 -Arch all -Msix` を回している。成果物 `msixupload` に `areka-{版}.msixupload` が在る。Release の添付は、今までと同じ 5 つ（zip 2 つ・`.sha256` 2 つ・`release-notes-v{版}.md`）だけで、`.msixupload` は無い。本文は見どころのファイルで始まる（`procedure.md` 6.2 の GitHub Release の行） |
+| `store-winget.yml` が手での起動で動くこと | `main` に在るワークフローだけが起きる | 着地の後。`gh workflow run store-winget.yml -f version=0.4.1` で、`winget: exists` の行が出て、ストアは止めていると出る。新しい PR は出ない |
+| `release.yml` の終わりで `store-winget.yml` が起きること | 同じ | 着地の後の最初の `release.yml` の走り。試しの走りの後は、仕事が全部飛ばされた走りが載る。提出と PR まで進むのは、最初の `/release` |
+| 登録した Identity の値が正しいこと | GitHub は Secrets の値を見せない。名前が在ることだけを確かめた | `/release` の前。開発者が、チェックリストの 1 と 3 で、できたファイルの中の値と Partner Center の画面を見比べる |
+| winget のトークンが受け付けられること | 値を読めない。名前が在ることだけを確かめた | 着地の後の、上の手での起動 |
+| フォークへの枝・コミットと、`winget-pkgs` への PR | 本物の PR になる | 最初の `/release`。`winget: created` の行と、PR の 4 つのファイルを見る |
+| 本物の秘密の値と Identity の値が記録に出ないこと | 作り物の値でだけ確かめた | 着地の後の手での起動と、最初の `/release` の 2 つの走り（`release.yml`・`store-winget.yml`）。記録を `CN=`・`ghp_` で検索して 0 件。資格情報と製品 ID は、`STORE_SUBMIT` を `on` にした後の最初の走りで、「ストアへ提出する」の段の記録を読む |
+| 文書だけの PR で `pr-check.yml` が動かないこと | この spec の PR はワークフローも変えるので、必ず動く | 着地の後の、文書だけの最初の PR。`pr-check` の走りが無い |
+| 新しいコミットで、前の確かめが取りやめになること・失敗した処理の名前が記録に残ること | GitHub の上でだけ起きる。設定と終了コードの渡し方は 2.3 で確かめた | 走りの間にコミットを足した最初の PR（前の走りが `cancelled`）と、最初に失敗した走り（記録に `FAIL {段の名前}`） |
+
+### 3.3 ストア
+
+| 事 | 理由 | 確かめる時と方法 |
+|---|---|---|
+| 本物の提出用のファイルが WACK に通ること | ストア用の値で作ったファイルがまだ無い | 初回の提出の前。チェックリストの 3 と 5 |
+| 手元に入れて起動すること・Windows Sandbox での起動 | この spec では行っていない | 初回の提出の前。チェックリストの 3 |
+| arm64 の実機で入れて起動すること | arm64 の PC が無い | 初回の提出の前に用意できたとき。用意できなければ、確かめないまま出すかを開発者が決める（チェックリストの 3） |
+| 掲載の画像を使ってよいか | 開発者が決める | 初回の提出の前（チェックリストの 5） |
+| 分類・価格・市場・年齢の区分の答え | `listing.md` に在るのは案で、質問の全文は申請の画面でだけ読める | 初回の提出。開発者が決める（チェックリストの 5） |
+| 欄に文の終わりまで入ること・認定に通ること | 申請の画面に入れていない | 初回の提出（チェックリストの 5 と 6） |
+| 個人のアカウントで Entra ID のアプリを足せること | 公式の説明からは分からない | 初回の公開の後（チェックリストの 7） |
+| `msstore` での提出・ストアが返す申請の JSON・`--replacePackages` の結果 | `msstore` は、公開済みのアプリの更新だけを出せる。偽の `msstore` でだけ確かめた | 資格情報と読み取りは、`STORE_SUBMIT` を `on` にした後、公開済みの版での手での起動。提出は、その次の版の `/release` |
+| 無料のアプリの価格を `msstore` が受け付けること | 同じ | 同じ。`on` にする前に、チェックリストの 7 で価格の画面を見る |
+| 認定の注意書きと掲載情報が、次の申請に引き継がれること | 同じ | CI が提出した最初の版の申請を、Partner Center で見る |
+
+### 3.4 公開されるページと、ストア版の入れ方
+
+| 事 | 理由 | 確かめる時と方法 |
+|---|---|---|
+| <https://ekicyou.github.io/areka/privacy.html> を、サインインせずに開けること | `manual.yml` は `main` からだけ公開する。2026-12-28 は HTTP 404 | 着地の後、`main` の `manual.yml` の走りが成功してから、`/release` の前。GitHub にサインインしていないブラウザーの窓で開き、日本語の節と英語の節の両方を見る（チェックリストの 4）。バージョン情報の窓・`dist/README.txt`・掲載情報・認定の注意書きが、この URL を案内している |
+| `README.md` の表の、ポリシーの「Windows の通知」へのリンク | 同じ | 同じ時に、`README.md` から開く |
+| `winget install -e --name areka -s msstore` で areka が見つかること | ストアにまだ無い | ストアでの公開の後。`winget search -e --name areka -s msstore` で見る（チェックリストの 8）。「【ストアでの公開の後】」の印も、そのときに外す |
+| ストア版が自動で上がり、記憶と後から入れたゴーストが残ること | ストアに 2 つ目の版が出るまで起きない | ストアで 2 つ目の版が公開された後に、ストアから入れた areka で見る |
+
+開発者の手で行う作業（値の見比べ・トークンの管理・初回の提出・資格情報の登録・`STORE_SUBMIT`）には、この spec の作業では手を付けていない。

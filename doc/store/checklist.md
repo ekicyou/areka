@@ -189,6 +189,7 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 wack -Path C:\h
 ## 4. `/release` を打つ
 
 - [ ] 1 と 2 が終わり、「Sync fork」を押したことを確かめる
+- [ ] プライバシーポリシーのページが公開されていることを確かめる。[manual の走り](https://github.com/ekicyou/areka/actions/workflows/manual.yml)のうち、`main` のいちばん新しい走りが成功した後に、GitHub にサインインしていないブラウザーの窓（InPrivate など）で <https://ekicyou.github.io/areka/privacy.html> を開く。日本語の節と英語の節の両方が読めればよい。バージョン情報の窓・`dist/README.txt`・申請の文が、このページを案内している
 - [ ] 変数 `STORE_SUBMIT` を設定していないことを確かめる。次の一覧に `STORE_SUBMIT` が無ければよい
 
   ```powershell
