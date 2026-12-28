@@ -137,3 +137,4 @@
 - `/kiro-complete` への申し送り: `sound-canon-tags` の brief は WMA を「足す予定」と書いているので直す。長さの分からない形式（WMA を含む）では、シークのときのファイルの読み取りの失敗も「範囲の外」で返る（`stream/` の前からの決まり。記録には本当の理由が出る）ことも伝える。
 - `/kiro-complete` への申し送り: `flele-music-formats` の brief も同じ所を直し、Media Foundation で読むなら「シークの前に読み手を作り直す」「途中で切れた ASF は大きさを直して見せる」が要ることを伝える。
 - 確かめていないこと: DRM つきのファイル、Lossless、N エディション、arm64 の機械での動き、鳴っている途中で `ReadSample` が誤りを返す場合。
+- 完了時の棚卸: その場で解決 1 件（`design.md` の生成物の行数を実際の 1,091 に直した）・申し送り 2 件（`sound-canon-tags`・`flele-music-formats` の brief）・起票 0 件。

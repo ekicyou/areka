@@ -93,7 +93,7 @@ graph TB
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
 | デコード | Media Foundation（`IMFSourceReader`） | ASF の読み取りと WMA のデコード | Windows の部品。動的に引く |
-| 束縛 | `windows-bindgen` 0.103・`windows-core` 0.101 | MF の型と定数 | 生成物は約 1,160 行〔測〕。`PROPVARIANT` を含む |
+| 束縛 | `windows-bindgen` 0.103・`windows-core` 0.101 | MF の型と定数 | 生成物は約 1,091 行〔測〕。`PROPVARIANT` を含む |
 | 検体 | `ffmpeg` 9.1 | `wmav2` の検体を作る | 今の検体と同じ道具 |
 
 ## File Structure Plan
