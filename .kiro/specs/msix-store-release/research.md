@@ -365,7 +365,7 @@ Q1〜Q12 は、すべて推奨案で確定した。決めたことは `requireme
 | 5 | リポジトリの Secrets 8 つと変数 2 つ。製品 ID は Secret | GitHub の環境 |
 | 6 | 段の中で変数へ写し、環境変数から消してから引数で渡す | `AREKA_MSIX_*` のまま渡す |
 | 7 | `tools/winget-pr.ps1`。`-DryRun` と `-SelfTest` | ワークフローの本文に書く。手元で試せない |
-| 8 | 枝の元は `microsoft/winget-pkgs` の `master` の先頭。`workflow` の権限は付けない | フォークの `master`。元が古すぎる |
+| 8 | 枝の元はフォーク自身の `master` の先頭。`workflow` の権限は付けない | 上流の `master` の先頭。`.github/workflows` が変わると、`public_repo` だけのトークンでは枝を作れない。フォークの `master` の古さは、トークンを作るときの「Sync fork」で直す |
 | 9 | x64 と arm64 の 2 つに分ける。外すのは 5 つのパス | 1 つの job。約 18 分かかる |
 | 10 | `doc/store/` に 3 つの文書と画像 | `doc/` の直下に並べる |
 | 11 | `doc/release-flow.md` を新しく作る | `doc/msix-packaging.md` に足す。作り方と混ざる |
@@ -382,3 +382,4 @@ Q1〜Q12 は、すべて推奨案で確定した。決めたことは `requireme
 - `msstore` の実物の JSON と、提出した後の `ApplicationPackages` の `FileName`・`Version` の形は見ていない。形が違えば、状態の表の最後の行で失敗して止まる。誤って提出する向きには倒れない。
 - 状態を読んでから提出するまでの間に、開発者が Partner Center で申請を作ると、その申請は消される。提出の間は Partner Center を触らない、と `doc/release-flow.md` に書く。
 - 英語の節で `build.mjs` の検索の検査に落ちるかもしれない。文を書く前に試す。
+- フォークの `master` に、上流に無いコミットは 0（2026-12-28 に `compare` で確かめた）。`public_repo` だけのトークンでこの枝を作れるかは、最初の `/release` まで確かめられない。
