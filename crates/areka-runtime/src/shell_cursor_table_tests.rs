@@ -9,7 +9,8 @@ use areka_parsers::shell::parse_cursor_braces;
 
 use super::{
     CursorIssue, CursorRows, CursorScene, GhostCursorKeys, RowReason, Shape, ShapeReason,
-    SystemCursor, candidate_paths, parse_shape, read_cursor_braces, read_ghost_cursor_keys,
+    SystemCursor, candidate_paths, heading_scope, parse_shape, read_cursor_braces,
+    read_ghost_cursor_keys,
 };
 
 type Rows = BTreeMap<(u32, String, CursorScene), Shape<String>>;
@@ -429,4 +430,10 @@ mousedown0,Head,system:wait
     assert_eq!(rows.get(0, "Head", CursorScene::Hover), None);
     assert_eq!(rows.get(1, "Bust", CursorScene::Down), None);
     assert_eq!(rows.get(0, "Tail", CursorScene::Up), None);
+}
+
+#[test]
+fn heading_scope_reads_the_suffix_it_is_given() {
+    assert_eq!(heading_scope("char2.tooltips", ".tooltips"), Some(2));
+    assert_eq!(heading_scope("char2.cursor", ".tooltips"), None);
 }

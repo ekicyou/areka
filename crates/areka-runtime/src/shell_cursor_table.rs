@@ -185,9 +185,9 @@ const SYSTEM_NAMES: [(&str, SystemCursor); 10] = [
     ("wait", SystemCursor::Wait),
 ];
 
-/// cursorブレスの見出しをスコープへ（`sakura.cursor`→0・`kero.cursor`→1・`char<数>.cursor`→その数）。
-fn heading_scope(heading: &str) -> Option<u32> {
-    match heading.strip_suffix(".cursor")? {
+/// ブレスの見出しをスコープへ（`sakura<語尾>`→0・`kero<語尾>`→1・`char<数><語尾>`→その数）。
+pub(crate) fn heading_scope(heading: &str, suffix: &str) -> Option<u32> {
+    match heading.strip_suffix(suffix)? {
         "sakura" => Some(0),
         "kero" => Some(1),
         name => {
@@ -231,7 +231,7 @@ pub(crate) fn read_cursor_braces(braces: &[CursorBrace]) -> (CursorRows<String>,
     let mut origin: BTreeMap<(u32, String, CursorScene), (String, String)> = BTreeMap::new();
     let mut issues = Vec::new();
     for brace in braces {
-        let Some(scope) = heading_scope(&brace.heading) else {
+        let Some(scope) = heading_scope(&brace.heading, ".cursor") else {
             issues.push(CursorIssue::HeadingUnreadable {
                 heading: brace.heading.clone(),
             });
