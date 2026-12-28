@@ -1,0 +1,103 @@
+# 認定の担当者へ渡す文
+
+Microsoft Store の申請で、認定（提出したアプリを Microsoft が審査すること）の担当者へ渡す文です。Partner Center（ストアの開発者向けの管理画面）の「Submission options」のページに入れます。このページの文は、ストアの利用者には見えません。
+
+## 使い方
+
+- 英語の `text` の囲みの中を、そのまま欄に写します。日本語の文は、開発者が中身を確かめるための訳で、申請には入れません。
+- ◆ の付いた見出しは、Windows の通知の働きに触れる下書きです。働きが `main` に入った後に、実際の動きと照らして直します。それまでは申請に使いません。
+- 提出する版ごとに、手順のとおりに動くことと、WACK（ストアの検査の一部を手元で回す道具）の結果を確かめます。
+- パッケージの名前や製品 ID など、ストアが割り当てた値は、この文書に書きません。
+
+欄の上限と、英語の文の字数は次のとおりです（2026-12-28 に確かめました。改行も 1 字と数えます）。
+
+| 欄 | 上限 | 英語の文 |
+|---|---|---|
+| Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,219 字 |
+| Notes for certification | MSIX 用の同じページに上限の記載がない。MSI/EXE 用の同じ名前の欄は 2,000 字なので（[Product declarations for MSI/EXE app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/product-declarations)）、2,000 字に収める | 1,903 字 |
+
+写した後に、画面で文の終わりまで入っていることを確かめます。
+
+## Restricted capabilities の欄
+
+`runFullTrust` が要る理由を書きます。通知を読む `userNotificationListener` は、この欄の対象（restricted capability）ではないので、次の「Notes for certification」に書きます。
+
+English:
+
+```text
+areka is a Win32 desktop app (EntryPoint="Windows.FullTrustApplication") that shows characters ("ghosts") on the desktop. It uses runFullTrust to do the following.
+
+1. Start a helper process. The program of a ghost is a DLL, and most of these DLLs, including those of the two included ghosts, are 32-bit. areka.exe is 64-bit and cannot load them, so it starts areka-shiori-host.x86.exe from its own package, and that process loads the DLL. A 64-bit helper is also included for 64-bit DLLs.
+2. Show transparent windows directly on the desktop. Clicks on the transparent parts go to the window behind. For this, areka reads the cursor position and the mouse button state, and changes Win32 window styles.
+3. Use files and programs. Users can install ghosts from files and keep them in folders they choose. Ghost scripts can open links and files and start programs.
+4. While running, listen for connections from the same PC (127.0.0.1 only), so that an AI app the user connects, such as Claude Desktop, can make a ghost talk. The AI app starts areka.exe with --mcp-bridge as a relay.
+
+areka runs with the user's normal permissions. It does not ask for administrator rights and does not install drivers or Windows services.
+```
+
+日本語:
+
+```text
+areka は、デスクトップにキャラクター（「ゴースト」）を表示する Win32 のデスクトップアプリです（EntryPoint="Windows.FullTrustApplication"）。runFullTrust は、次のことに使います。
+
+1. 補助プログラムの起動。ゴーストのプログラムは DLL で、同梱の 2 つを含めて、ほとんどが 32 ビットです。64 ビットの areka.exe には読み込めないので、パッケージの中の areka-shiori-host.x86.exe を起動し、そのプロセスが DLL を読み込みます。64 ビットの DLL 用に、64 ビットの補助プログラムも入っています。
+2. デスクトップへの透過の窓の表示。透明な所のクリックは、後ろの窓に届きます。そのために、カーソルの位置とマウスのボタンの状態を読み、Win32 の窓のスタイルを変えます。
+3. ファイルとプログラムの利用。利用者は、ゴーストをファイルから入れ、自分で選んだフォルダに置けます。ゴーストの台本は、リンクとファイルを開き、プログラムを起動できます。
+4. 動いている間の、同じ PC の中（127.0.0.1 だけ）からの接続の待ち受け。利用者がつないだ AI のアプリ（Claude Desktop など）が、ゴーストに話させるためです。AI のアプリは、areka.exe を --mcp-bridge 付きで起動し、中継として使います。
+
+areka は、利用者のふつうの権限で動きます。管理者の権限を求めず、ドライバーも Windows のサービスも入れません。
+```
+
+## Notes for certification の欄 ◆
+
+通知に触れているのは、手順の 4 と「NOTIFICATIONS」の段落です。同梱のゴーストが通知に反応する台詞を持つかと、画面に何が見えるかは、通知の働きが `main` に入った後に実機で確かめて、手順の 4 に書きます。
+
+English:
+
+```text
+areka shows characters ("ghosts") that talk on the desktop. All text is in Japanese. No account, paid service, or additional file is needed. Windows installs the packages areka depends on.
+
+STEPS
+1. Open "areka" from Start. Two characters appear on the desktop and talk in speech bubbles. There is no main window. Wait until they stop talking.
+2. Double-click a character. In the choices that appear in a speech bubble, click "閉じる" (Close, the last one). The character answers. The choices disappear after about 30 seconds; if so, double-click again.
+3. Right-click a character. In the menu, open "情報" (Information, third from the bottom) and choose "バージョン情報" (Version information). A window shows the version. Close it.
+4. Right-click a character and choose "通知を受け取る" (Receive notifications). If Windows asks for permission, allow it. Then let another app show a notification. A ghost that supports notifications talks about it.
+5. Right-click a character and choose "すべて終了" (Exit all, the last item). The characters say goodbye and areka closes.
+
+NOTIFICATIONS
+areka uses userNotificationListener so that ghosts can react to notifications. It reads none until the user chooses the item in step 4. It passes the app name, title, and body to all running ghosts, and does not save or send them itself. A ghost's program could do so, and text a ghost reuses may remain in areka's log or reach an AI app the user connected. Details: https://ekicyou.github.io/areka/privacy.html
+
+WACK
+The optional test "Blocked executables" fails. areka.exe starts its helper and opens links, files, and programs. areka.exe and pasta.dll contain process-launch APIs or names such as cmd.exe. "REG" in the ghost scripts is a variable name.
+
+ADDED GHOSTS
+Users can add ghosts made by others. These are extensions the user chooses, and may contain programs (DLLs). A ghost's script can also start an update or an installation.
+```
+
+日本語:
+
+```text
+areka は、デスクトップで話すキャラクター（「ゴースト」）を表示します。文はすべて日本語です。アカウントも、有料のサービスも、追加のファイルも要りません。areka が依存するパッケージは、Windows が入れます。
+
+手順
+1. スタートメニューから「areka」を開きます。デスクトップに 2 人のキャラクターが出て、吹き出しで話します。メインの窓はありません。話し終わるまで待ちます。
+2. キャラクターをダブルクリックします。吹き出しに出た選択肢の「閉じる」（最後の項目）をクリックします。キャラクターが答えます。選択肢は約 30 秒で消えます。消えたら、もう一度ダブルクリックします。
+3. キャラクターを右クリックします。メニューの「情報」（下から 3 つ目）を開き、「バージョン情報」を選びます。版を示す窓が出ます。窓を閉じます。
+4. キャラクターを右クリックし、「通知を受け取る」を選びます。Windows が許可を求めたら、許可します。次に、別のアプリに通知を出させます。通知に対応しているゴーストは、それについて話します。
+5. キャラクターを右クリックし、「すべて終了」（一番下の項目）を選びます。キャラクターが別れの挨拶をして、areka が終わります。
+
+通知
+areka は、ゴーストが通知に反応できるように userNotificationListener を使います。利用者が手順 4 の項目を選ぶまで、通知は 1 件も読みません。アプリの名前・題・本文を、動いているすべてのゴーストに渡します。areka 自身は、保存も送信もしません。ゴーストのプログラムは、保存や送信ができます。ゴーストが使い回した文は、areka の記録に残ることや、利用者がつないだ AI のアプリに渡ることがあります。詳しくは https://ekicyou.github.io/areka/privacy.html にあります。
+
+WACK
+任意の検査「ブロック済みの実行可能ファイル」は不合格になります。areka.exe は、補助プログラムを起動し、リンク・ファイル・プログラムを開きます。areka.exe と pasta.dll には、プロセスを起動する API か、cmd.exe などの名前が入っています。ゴーストの台本にある「REG」は、変数の名前です。
+
+後から入れるゴースト
+利用者は、ほかの人が作ったゴーストを足せます。利用者が選んで足す拡張で、中にプログラム（DLL）を含むことがあります。ゴーストの台本から、更新やインストールが始まることもあります。
+```
+
+### WACK について書いたことの根拠
+
+- 結果と中身は、[MSIX 版の作り方と確かめ方](../msix-packaging.md)の「WACK」にあります。手元用の x64 のパッケージ（版 0.4.1）を 2026-12-27 に掛けた結果です。全体は合格で、合格でない項目はこの 1 つだけでした。
+- 項目の英語の名前と、任意の検査がストアの審査に使われないことは、[Windows Desktop Bridge app tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests) にあります。
+- 提出する物を WACK に掛けて、ほかの項目も合格でなくなったときは、その項目と理由を英語の文に足します。
