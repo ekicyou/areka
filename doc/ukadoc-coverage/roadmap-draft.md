@@ -646,8 +646,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 90
-snapshot_on = "2026-12-27"
+count = 91
+snapshot_on = "2026-12-29"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -1141,8 +1141,8 @@ wave = "v0.1.0"
 [[spec]]
 name = "currentghost-property-others"
 none = true
-reason = "束はまだ割り当てていない。currentghost-property-tree の完了で、その spec が持ち主だった行のうち balloon の読み取りより外の 34 行と currentghost.balloon.mousecursor.* の 4 行の宛先をこの名前へ付け替えた（38 件・状態は変えていない）。"
-owner_count = 38
+reason = "束はまだ割り当てていない。currentghost-property-tree の完了で、その spec が持ち主だった行のうち balloon の読み取りより外の 34 行と currentghost.balloon.mousecursor.* の 4 行の宛先をこの名前へ付け替えた（38 件・状態は変えていない）。seriko.tooltip の 5 行は shell-tooltip が持ち、この名前の件数は 33 件。"
+owner_count = 33
 wave = "いつか"
 
 [[spec]]
@@ -1319,6 +1319,13 @@ stage = "A"
 bundle = "会話"
 owner_count = 1
 wave = "C52-⑥"
+
+[[spec]]
+name = "shell-tooltip"
+stage = "A"
+bundle = "撫で"
+owner_count = 7
+wave = "C53-④"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1345,7 +1352,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 10 | バルーンのリンク | `anchor-style-canon`（既存 spec がそのまま引受先・構成 60 件のうち未対応の 59 件の全数を `owner` に持つ。残る 1 件は `areka-P0-anchor-tag-canon` が実装済みにした） | `anchor-style-canon`（文字とバルーンの列・59 件）／`areka-P0-anchor-tag-canon`（C5-①・1 件） | 第 2 波 |
 | 10 | マウスの矢印 | `areka-P0-mouse-cursor-canon` | `currentghost-property-tree`（W15・15 件）／`shell-mouse-cursor`（v0.1.0・2 件） | 第 2 波 |
 | 11 | メニュー | `areka-P0-ownerdraw-menu-canon` | `areka-P0-popup-menu-minimal`（A0・8 件）／`property-catalog-lists`（W16・4 件）／`areka-P0-shell-balloon-switch`（B8・2 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件）／`areka-P0-ghost-install`（B5-②・1 件）／`areka-P0-network-update`（B7・1 件）／`areka-P0-ghost-shell-balloon-switch`（B3-①・1 件）／`areka-P0-move-canon`（v0.0.3・1 件）／`areka-P0-window-link-directives`（C10-②・1 件）／`popup-menu-shell-look`（v0.1.0・22 件）／`popup-menu-extra-resources`（C15-⑥・1 件） | 第 2 波 |
-| 12 | 撫で | `areka-P0-touch-events-canon` | `currentghost-property-tree`（W15・5 件）／`areka-P0-shell-parse`（完了・1 件）／`areka-P0-mouse-drag-events`（C3-④・2 件）／`mouse-click-wheel-events`（v0.1.0・3 件）／`collisionex-regions`（C22-①・1 件）／`mouse-hover-event`（C44-③・1 件） | 第 2 波 |
+| 12 | 撫で | `areka-P0-touch-events-canon` | `currentghost-property-tree`（W15・5 件）／`areka-P0-shell-parse`（完了・1 件）／`areka-P0-mouse-drag-events`（C3-④・2 件）／`mouse-click-wheel-events`（v0.1.0・3 件）／`collisionex-regions`（C22-①・1 件）／`mouse-hover-event`（C44-③・1 件）／`shell-tooltip`（C53-④・7 件） | 第 2 波 |
 | 13 | バルーンの付属画像 | `areka-P0-balloon-inline-image` | `balloon-canon-residue`（W14・4 件）／`balloon-scroll-arrows`（v0.1.0・5 件） | 第 2 波 |
 | 14 | イベントの呼び起こし | `areka-P0-raise-event-tag` | `property-query-channels`（W14・1 件） | 第 2 波 |
 | 14 | 選択肢の目印 | `areka-P0-choice-marker-rest`（残余） | `choice-marker-styling`（W16・39 件）／`script-small-tags`（v0.1.0・1 件） | 第 2 波 |

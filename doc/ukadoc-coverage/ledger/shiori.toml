@@ -15094,25 +15094,19 @@ areka の素の言葉のままになる。
 """
 
 [entry."ukadoc:list_shiori_resource:tooltip:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "shell-tooltip"
 priority = "A12"
 values = ["触れ合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 絵の上にマウスを乗せたときに出す小さな吹き出しの文字。カーソルの座標・どちら側か・
-当たり判定の名前が参照値で渡る。
-無いと失うもの: 絵の上にカーソルを乗せてもゴーストからの小さな一言が出ず、どこを触っているのか手応え
-が返らない。
+実装済み。名前の付いた当たり判定の上でカーソルが止まり、シェルの定義リストにその名前が無いとき、OnMouseHover の後に 1 回だけ問い合わせる。Reference0・1 はカーソルの x・y、2 と 5 は 0、3 はスコープの番号、4 は当たり判定名。返った文字をツールチップで出し、台本としては再生しない。
+壊れ方: 無い。空と値なし（204）とエラー応答は何も出さない。答えが届く前にカーソルが当たり判定を出たら捨てる。起動中・終了中・切り替え中と、ツールチップの土台が使えない間は送らない。
+ログ: 通信の失敗は shell_tooltip_query_failed（warn）。機会ごとの結果は shell_tooltip_opportunity（debug）。
+実装: 許可の表は crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS、問い合わせと表示は crates/areka-input/src/tooltip_turn.rs。
+テスト: crates/areka-kanade/src/actor_resources_referenced_tests.rs・crates/areka-input/src/tooltip_turn_tests.rs・crates/areka-input/src/tooltip_turn_state_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#tooltip:1
 """
 
 [entry."ukadoc:list_shiori_resource:updatebutton.caption:1"]

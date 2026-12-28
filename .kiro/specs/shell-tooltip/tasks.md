@@ -206,7 +206,7 @@
   - _Dispatch: standard — 手順と線は設計に在り、外れたときの直しに判断が要る_
   - _Requirements: 5.5, 6.7, 6.8, 6.9, 6.10, 6.11, 7.1, 7.2, 9.4, 9.5_
 
-- [ ] 7.2 網羅台帳と互換の記録を実物に合わせる
+- [x] 7.2 網羅台帳と互換の記録を実物に合わせる
   - tooltipブレスの 1 行・SHIORI の `tooltip` の 1 行・プロパティの 5 行の計 7 行を実物に合わせ、持ち主をこの spec にする
   - `roadmap-draft.md` に `shell-tooltip` の行（`owner_count` は 7）を足し、行の数を 1 増やし、`currentghost-property-others` の件数を 5 減らす（2026-12-28 の時点では 90 → 91 と 38 → 33。始めるときの値で数え直す）
   - 領域ごとの報告と要約は、`ukadoc-survey` の `report` と `report-summary` で作り直す。手で書かない
@@ -276,3 +276,5 @@
 - 6.5: 7.1 の `AREKA_REACTOR_RUNTIME=absent` では、最初に止まった機会で `tooltip_unavailable`（`reason=RuntimeMissing`）が 1 件だけ出る。起動の時点では出ない。
 - 6.5: 筋書き（`tooltip:`・`tooltip-cycle:`）と本物の番は、同じ土台の 1 枚を取り合う。1 つの測りで混ぜない。
 - 6.5: `structure.md` の `reactor/` の並びに `tooltip.rs` が無い。7.2 で足す。
+- 7.2: 7.1 の M8 の結果が出たら、`doc/compat-architecture.md` §8 の「出した後の重なり」の限りを、測った結果と突き合わせる。
+- 7.2（範囲外の発見）: `ledger/property.toml` の `seriko.cursor…name` の 2 行も、`書き込み:` が短い形の説明になっていて、完全な形のキーの振る舞い（受理＋警告＋非反映）と合わない。`ログ:` の行も同じ。

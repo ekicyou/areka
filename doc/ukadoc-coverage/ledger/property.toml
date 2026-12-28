@@ -1064,74 +1064,92 @@ note = """
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist.count:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+実装済み。そのスコープの定義リストの件数を返す。定義の無いスコープは 0。
+壊れ方: 無い。スコープの番号が 0 以上の整数でないときは値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist.count:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.name:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
-語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
+実装済み。定義リストの ID2 番目（0 から・surfaces.txt に書いた順）の当たり判定名を、書かれた綴りで返す。
+壊れ方: 無い。範囲の外は値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.tooltip.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.name:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.text:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5bset_2cproperty_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_5024_5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
+実装済み。定義リストの ID2 番目の表示する文字を読み書きする。
+壊れ方: 無い。範囲の外は読むと値なし、SET は断る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。断った SET は property_set_rejected（warn・値は記録しない）。
+書き込み: 正典 SET有効（⒜印） / areka 定義リストを書き換える。空の文字は定義を消す。シェルを読み込み直すと tooltipブレスの内容へ戻り、終了をまたいで保存しない / 一致
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.text:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.name:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
-語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
+実装済み。指定した名前の定義の当たり判定名を、書かれた綴りで返す。当たり判定名は半角の英字の大小を区別せずに引く。数字だけの名前も名前として引くが、頭に 0 の付く数字と 4294967295 を越える数字の名前は引けない。
+壊れ方: 無い。定義が無ければ値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.tooltip.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.name:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.text:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5bset_2cproperty_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_5024_5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
+実装済み。指定した名前の定義の表示する文字を読み書きする。定義の無い名前への SET はリストの末尾に足す。当たり判定名は半角の英字の大小を区別せずに引く。数字だけの名前も名前として引くが、頭に 0 の付く数字と 4294967295 を越える数字の名前は引けない。
+壊れ方: 無い。定義が無ければ値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。断った SET は property_set_rejected（warn・値は記録しない）。
+書き込み: 正典 SET有効（⒜印） / areka 定義リストを書き換える。空の文字は定義を消す。シェルを読み込み直すと tooltipブレスの内容へ戻り、終了をまたいで保存しない / 一致
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.text:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.zorder:1"]

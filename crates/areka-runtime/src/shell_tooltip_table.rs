@@ -135,6 +135,7 @@ enum RowReason {
     EmptyText,
 }
 
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#_5f53_305f_308a_5224_5b9a_540d_2c_8868_793a_5185_5bb9:1
 fn read_row(line: &str) -> Result<(&str, &str), RowReason> {
     let (name, text) = line.split_once(',').ok_or(RowReason::NoComma)?;
     let name = name.trim();
