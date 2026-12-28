@@ -29,7 +29,8 @@
   - PR の確かめ。
   - `/release` のスキルの手順の直し。
   - ストアの申請の文と画像（掲載情報・プライバシーポリシー・認定の注意書き）。
-  - 利用者向けの文書（`README.md`・`dist/README.txt`・`book/src/install.md`）と、開発者向けの文書（`doc/`・`roadmap.md` の配布と公開の決め）。
+  - 利用者向けの文書（`README.md`・`dist/README.txt`・`book/src/install.md` と、入れ方を 2 通りとして書いているマニュアルのほかのページ）と、開発者向けの文書（`doc/`・`roadmap.md` の配布と公開の決め）。
+  - バージョン情報の窓にプライバシーポリシーの URL を出す 1 行（`crates/areka/src/menu/version_info.rs`）とそのテスト。
   - 開発者の手で行う作業のチェックリスト。
 - **Out of scope**:
   - MSIX のマニフェストと、パッケージを作るスクリプトの働き。
