@@ -1,10 +1,10 @@
 //! 検体（`tests/specimens/`）を形式ごとに読むテスト。
 
-use std::f32::consts::TAU;
 use std::path::{Path, PathBuf};
 
 use temp_path_kit::TempPath;
 
+use super::super::tests::tone_levels;
 use super::super::{ChannelLayout, LoopTags, OpenError, Reader, SourceInfo, open};
 use crate::types::FailureKind;
 
@@ -88,20 +88,6 @@ fn read_all(reader: &mut dyn Reader) -> Vec<f32> {
     let mut out = Vec::new();
     while reader.read(&mut out, 700).unwrap() > 0 {}
     out
-}
-
-/// 1 チャンネルの中の `hz` の波の、0 番のフレームで位相 0 の成分と、それと 1/4 周期ずれた成分。
-fn tone_levels(samples: &[f32], channel: usize, rate: u32, hz: f32) -> (f32, f32) {
-    let one: Vec<f32> = samples.iter().copied().skip(channel).step_by(2).collect();
-    let (sine, cosine) = one
-        .iter()
-        .enumerate()
-        .fold((0.0, 0.0), |(sine, cosine), (i, sample)| {
-            let phase = TAU * hz * i as f32 / rate as f32;
-            (sine + sample * phase.sin(), cosine + sample * phase.cos())
-        });
-    let scale = 2.0 / one.len() as f32;
-    (sine * scale, cosine * scale)
 }
 
 fn assert_seeks_match(reader: &mut dyn Reader, whole: &[f32], frames: &[usize], name: &str) {
