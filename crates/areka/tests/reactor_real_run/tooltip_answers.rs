@@ -1,6 +1,8 @@
 //! ツールチップの測りの読み（記録・窓の並び・写し）と、答えの決め。
 
-use super::{CYCLES, NUDGES, REGION, ROUND_TRIPS, TRIES};
+use std::path::Path;
+
+use super::{CYCLES, NUDGES, REGION, ROUND_TRIPS, TRIES, center};
 use crate::bindings::HWND;
 use crate::desktop::{HOST_CLASS, Win, hwnds};
 use crate::probe::{inside, menus_above, verdict};
@@ -82,6 +84,29 @@ pub(super) fn tip_in_front(
 
 pub(super) fn contains([l, t, r, b]: [i32; 4], (x, y): (i32, i32)) -> bool {
     x >= l && x < r && y >= t && y < b
+}
+
+/// その画面に中心が在る、持ち主の無い窓のうちいちばん大きいもの。拡大率の低い画面のキャラクターは、
+/// ほかの画面のキャラクターより小さいことが在るので、画面を絞ってから比べる。
+pub(super) fn character_on(wins: &[Win], work: [i32; 4]) -> Option<&Win> {
+    wins.iter()
+        .filter(|w| !w.owned && contains(work, center(w.rect)))
+        .max_by_key(|w| i64::from(w.rect[2] - w.rect[0]) * i64::from(w.rect[3] - w.rect[1]))
+}
+
+/// その画面の下端に立たせるための、記憶に書く位置（窓の下端の中央の x と、窓の上端の y）。
+pub(super) fn planted_place([l, t, r, b]: [i32; 4]) -> (i32, i32) {
+    ((l + r) / 2, t + (b - t) / 4)
+}
+
+/// ゴーストの記憶のファイル `sylphya.toml` に、キャラクター 0 の位置を書く。本体は、ゴーストを初めて
+/// 起こすときにこのファイルを取り込む。
+pub(super) fn plant_memory(ghost: &Path, (x, y): (i32, i32)) {
+    let memory = ghost.join(r"ghost\master\profile\areka");
+    let text = format!("format-version = 1\n[window.\"0\"]\nx = \"{x}\"\ny = \"{y}\"\n");
+    std::fs::create_dir_all(&memory)
+        .and_then(|()| std::fs::write(memory.join("sylphya.toml"), text))
+        .unwrap_or_else(|e| panic!("{} に記憶を植えられない: {e}", memory.display()));
 }
 
 /// 1 往復で見たもの。`moves` はツールチップの上で届いた移動の数。

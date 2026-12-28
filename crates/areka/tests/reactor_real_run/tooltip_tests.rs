@@ -106,6 +106,52 @@ fn win(h: isize, tid: u32, class: &str, visible: bool) -> Win {
     }
 }
 
+/// 拡大率の低い画面に立つキャラクターは、ほかの画面のキャラクターより小さくなる。
+#[test]
+fn the_character_is_the_largest_window_of_its_own_screen() {
+    const LEFT: [i32; 4] = [-2560, 195, 0, 1795];
+    let at_rect = |h, rect, owned| Win {
+        rect,
+        owned,
+        ..win(h, 7, "Char", true)
+    };
+    let wins = [
+        at_rect(4, [-1900, 600, -900, 1500], true),
+        at_rect(3, [-2071, 1195, -1567, 1795], false),
+        at_rect(2, [1444, 904, 2116, 1704], false),
+        at_rect(1, [-1567, 974, -994, 1795], false),
+    ];
+    let on = |work| character_on(&wins, work).map(|w| w.h as isize);
+    assert_eq!(on(LEFT), Some(1));
+    assert_eq!(on([0, 0, 2880, 1704]), Some(2));
+    assert_eq!(on([2880, 0, 4000, 1000]), None);
+}
+
+/// 起動の採寸（868×1374）は、出した後の大きさより大きい。どの大きさでも窓の中心が目当ての画面に入る。
+#[test]
+fn the_planted_place_is_restored_on_the_wanted_screen() {
+    const LEFT: [i32; 4] = [-2560, 195, 0, 1795];
+    let (x, y) = planted_place(LEFT);
+    for height in [821, 1094, 1374] {
+        assert!(contains(LEFT, (x, y + height / 2)), "{height}");
+    }
+    let ghost = temp_path_kit::TempPath::under_target("tooltip-planted-memory");
+    plant_memory(ghost.path(), (x, y));
+    std::fs::write(ghost.path().join(r"ghost\master\descript.txt"), "name,a\n").unwrap();
+    let restored = areka_placement::persist::load_restored_state(ghost.path());
+    let values: Vec<(String, &str)> = restored
+        .iter()
+        .map(|(key, value)| (key.to_canonical_key(), value.as_str()))
+        .collect();
+    assert_eq!(
+        values,
+        [
+            ("areka.window.scope(0).x".to_owned(), "-1280"),
+            ("areka.window.scope(0).y".to_owned(), "595"),
+        ]
+    );
+}
+
 #[test]
 fn only_one_visible_tooltip_before_the_character_counts() {
     const REACTOR: u32 = 7;

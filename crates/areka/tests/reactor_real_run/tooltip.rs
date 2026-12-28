@@ -1,7 +1,8 @@
 //! 筋書き `tooltip`・`tooltip-cycle` でツールチップの実機の振る舞いを測る走り。
 //!
-//! 先に 1 度子を起こしてキャラクターの居場所と、体の上の点を決め（2 枚目の画面では、ドラッグで運ぶ）、
-//! 同じ記憶の置き場でもう 1 度起こして、その点へツールチップを出させる。検体の写しの当たり判定は、
+//! 先に 1 度子を起こしてキャラクターの居場所と、体の上の点を決め、もう 1 度起こして、その点へツールチップを
+//! 出させる。検体は起動ごとに新しい写しなので、位置の記憶は次の起動へ残らない。2 枚目の画面では、
+//! どちらの起動の写しにも同じ位置の記憶を植え、同じ所に立たせる。検体の写しの当たり判定は、
 //! 体の全体の 1 つに替える（撫でに答える台詞が出ず、点と文字の両方が 1 つの当たり判定に入る）。
 //!
 //! 答えは 1 行（`<点の名> <欄>=<値> ... answer=<答え>`）で `target\reactor-tooltip\<走り>.txt` へ、
@@ -30,15 +31,15 @@ use super::probe::{
 };
 use super::{FAILURES, OUTCOME, RUST_LOG, TRIAL_ENV, field_u64, near};
 use crate::bindings::{
-    CURSORINFO, GetCursorInfo, HWND, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
-    MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, POINT, SendInput, VK_CONTROL,
-    VK_ESCAPE, WindowFromPoint,
+    CURSORINFO, GetCursorInfo, GetWindowThreadProcessId, HWND, INPUT, INPUT_0, INPUT_KEYBOARD,
+    KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
+    POINT, SendInput, VK_CONTROL, VK_ESCAPE, WindowFromPoint,
 };
 use crate::common::{lines_with, mouse, wait_new};
 use crate::desktop::{
-    Child, DESK, HOST_CLASS, Records, Win, click, field_text, foreground, gate_closed, hit_point,
-    tap, thread_of, trial_point, wait_line, windows_of,
+    Child, DESK, HOST_CLASS, Records, Win, click, field_text, foreground, gate_closed, tap,
+    thread_of, trial_point, wait_line, windows_of,
 };
 use answers::*;
 
@@ -58,8 +59,14 @@ const CYCLES: usize = 20;
 const ROUND_TRIPS: usize = 20;
 /// 1 往復のうち、ツールチップの上でカーソルを小さく動かす回数。
 const NUDGES: usize = 4;
+/// 小さく動かす間隔。本体は同じ当たり判定の中の移動を 100 ミリ秒に 1 件までしか送らず、刻みも揺れるので、
+/// 近い間隔では届いた移動も数に出ない。
+const NUDGE_EVERY: Duration = Duration::from_millis(250);
 const TRIES: usize = 10;
 const DRAG_PX: i32 = 40;
+/// キャラクターが落ち着くのを待つ読みの回数の上限（1 回 40 ミリ秒）と、点の上に立つのを待つ長さ。
+const STAND_TRIES: usize = 250;
+const STAND_LIMIT: Duration = Duration::from_secs(8);
 /// 4 つの文を 70 秒ずつ置く長さと、起動の余り。
 const TEXTS_LIMIT: Duration = Duration::from_secs(360);
 /// 1 回目の前の 5 秒の休みと、2 秒の出しと 2 秒の休みを 20 回と、起動の余り。
@@ -72,22 +79,35 @@ const SETTLE_TRIES: usize = 50;
 /// ツールチップを出させる点と、その画面。
 struct Spot {
     profile: PathBuf,
+    /// ゴーストの記憶に植えた位置。無ければ既定の位置に立つ。
+    planted: Option<(i32, i32)>,
+    /// 点を決めたときのキャラクターの窓の矩形。
+    stood: [i32; 4],
     at: (i32, i32),
     work: [i32; 4],
 }
 
-/// `trial` は筋書きの名と点。無ければ土台を起こさない。
-fn spawn(trial: Option<(&str, (i32, i32))>, profile: &Path, log: &str, limit: Duration) -> Run {
+/// `trial` は筋書きの名と点。無ければ土台を起こさない。`planted` は `Spot` の同じ名の欄。
+fn spawn(
+    trial: Option<(&str, (i32, i32))>,
+    profile: &Path,
+    planted: Option<(i32, i32)>,
+    log: &str,
+    limit: Duration,
+) -> Run {
     let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
         .launch(Launch::Sample {
             name: "emo2".into(),
             balloon: Some("emo2-kakukaku".into()),
         })
-        .before_spawn(|staged| {
-            let path = staged
+        .before_spawn(move |staged| {
+            let ghost = staged
                 .ghost_folder()
-                .expect("検体の写しのゴーストのフォルダが無い")
-                .join(r"shell\master\surfaces.txt");
+                .expect("検体の写しのゴーストのフォルダが無い");
+            if let Some(place) = planted {
+                plant_memory(ghost, place);
+            }
+            let path = ghost.join(r"shell\master\surfaces.txt");
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("{} を読めない: {e}", path.display()));
             let text = one_region(&text);
@@ -137,7 +157,7 @@ fn on_window(h: HWND, (x, y): (i32, i32)) -> bool {
 /// 点・その下に出る短い文・間の道と、ドラッグで横へずれた分までが、体の上に載る点。
 fn body_point(c: &Win) -> Option<(i32, i32)> {
     let scale = |v: i32| v * dpi_of(c.h) as i32 / 96;
-    let tip = (scale(30), AVOID + scale(22));
+    let tip = (scale(37), AVOID + scale(21));
     let around = [
         (0, 0),
         tip,
@@ -157,6 +177,77 @@ fn body_point(c: &Win) -> Option<(i32, i32)> {
         })
 }
 
+/// その画面のキャラクターの窓。大きさと位置が落ち着くまで待つ。
+fn character_standing(child: &Child, work: [i32; 4]) -> Win {
+    let read = || {
+        sleep(Duration::from_millis(40));
+        character_on(&child.others(), work).map(|w| (w.h as isize, w.rect))
+    };
+    let (h, _) = settled(read, STAND_TRIES).unwrap_or_else(|| {
+        panic!(
+            "画面 {work:?} に落ち着いたキャラクターの窓が無い: {}",
+            facts(child, center(work))
+        )
+    });
+    let found = child.others().into_iter().find(|w| w.h as isize == h);
+    found.expect("落ち着いたキャラクターの窓が消えた")
+}
+
+/// 外れたときに要る事実: 点の下の窓、子の窓、位置を戻した記録。
+fn facts(child: &Child, (x, y): (i32, i32)) -> String {
+    // SAFETY: POINT を値で渡す照会。
+    let under = unsafe { WindowFromPoint(POINT { x, y }) };
+    let mut pid = 0u32;
+    // SAFETY: pid はローカルの u32 で、そこへ書くだけ。
+    unsafe { GetWindowThreadProcessId(under, &mut pid) };
+    let whose = windows_of(pid)
+        .into_iter()
+        .find(|w| w.h == under)
+        .map(|w| (w.class, w.title, w.rect));
+    let wins: Vec<_> = child
+        .others()
+        .iter()
+        .map(|w| (w.h as isize, w.owned, w.rect, dpi_of(w.h)))
+        .collect();
+    let restored = lines_with(&child.run, "merge_scope restore");
+    let cursor = cursor();
+    let front = foreground();
+    format!(
+        "point=({x}, {y}) under={:#x} pid={pid} child_pid={} whose={whose:?} front={front:#x} \
+         cursor={cursor:?}\nwindows(hwnd, owned, rect, dpi)={wins:?}\nrestored={restored:#?}",
+        under as isize,
+        child.run.pid(),
+    )
+}
+
+/// ツールチップを出した子のキャラクターが、点・ツールチップの中ほど・
+/// その間のどこでも、いちばん手前でマウスを受けることを確かめて、その窓を返す。
+fn stand(rec: &mut Records, child: &Child, spot: &Spot, tip: (i32, i32)) -> HWND {
+    let (x, y) = spot.at;
+    let points = [tip, ((x + tip.0) / 2, (y + tip.1) / 2), spot.at];
+    let until = Instant::now() + STAND_LIMIT;
+    loop {
+        let c = character_standing(child, spot.work);
+        let missed = points.into_iter().find(|&p| !on_window(c.h, p));
+        if missed.is_none() {
+            rec.add(format!(
+                "# stands rect={:?} stood={:?} dpi={}",
+                c.rect,
+                spot.stood,
+                dpi_of(c.h)
+            ));
+            return c.h;
+        }
+        assert!(
+            Instant::now() < until,
+            "キャラクターが点の下でマウスを受けない: rect={:?} stood={:?} missed={missed:?}\n{}",
+            c.rect,
+            spot.stood,
+            facts(child, missed.unwrap_or(spot.at))
+        );
+    }
+}
+
 /// 子を 1 度起こし、キャラクターを `work` の画面に置いて、体の上の点を決める。
 fn arrange(rec: &mut Records, name: &str, work: [i32; 4]) -> Spot {
     let profile = std::path::absolute(
@@ -171,15 +262,10 @@ fn arrange(rec: &mut Records, name: &str, work: [i32; 4]) -> Spot {
     {
         panic!("{} を消せない: {e}", profile.display());
     }
-    let child = Child::ready(spawn(None, &profile, RUST_LOG, CYCLE_LIMIT), false);
-    let mut c = child.character();
-    if !inside(c.rect, work) {
-        let from = hit_point(c.h, c.rect).expect("キャラクターの窓の上に押せる点が無い");
-        let to = ((work[0] + work[2]) / 2, work[3] - (c.rect[3] - from.1));
-        drag(from, to);
-        sleep(Duration::from_secs(1));
-        c = child.character();
-    }
+    let planted = (work != trial_point().1).then(|| planted_place(work));
+    let run = spawn(None, &profile, planted, RUST_LOG, CYCLE_LIMIT);
+    let child = Child::ready(run, false);
+    let c = character_standing(&child, work);
     rec.add(format!(
         "# character rect={:?} dpi={} work={work:?}",
         c.rect,
@@ -194,22 +280,30 @@ fn arrange(rec: &mut Records, name: &str, work: [i32; 4]) -> Spot {
         panic!(
             "点と短い文の両方が載る体の上の点が無い: {:?}\n{}",
             c.rect,
-            child.run.output()
+            facts(&child, center(c.rect))
         )
     });
     rec.add(format!("# point={at:?}"));
     child.end(rec);
-    Spot { profile, at, work }
+    Spot {
+        profile,
+        planted,
+        stood: c.rect,
+        at,
+        work,
+    }
 }
 
 /// 点の上でカーソルを揺らし、当たり判定の中の移動が SHIORI へ届き始めるまで待つ。
-fn wait_region_moves(run: &Run, (x, y): (i32, i32)) {
+fn wait_region_moves(child: &Child, (x, y): (i32, i32)) {
+    let run = &child.run;
     let until = Instant::now() + Duration::from_secs(STEADY_SECS);
     let mut i = 0;
     while moves_in(&run.output()) == 0 {
         assert!(
             Instant::now() < until,
-            "当たり判定の中の移動が {STEADY_SECS} 秒の内に届かない\n{}",
+            "当たり判定の中の移動が {STEADY_SECS} 秒の内に届かない: {}\n{}",
+            facts(child, (x, y)),
             run.output()
         );
         i += 1;
@@ -262,9 +356,13 @@ fn settled_tip(child: &Child) -> Option<([i32; 4], u32)> {
 }
 
 /// 点とツールチップの間の往復と、その前に記録に出ていた出入りの数。ツールチップが消えたら、そこまでを返す。
-fn round_trips(child: &Child, at: (i32, i32), tip: (i32, i32)) -> (usize, Vec<Round>) {
+fn round_trips(
+    child: &Child,
+    character: HWND,
+    at: (i32, i32),
+    tip: (i32, i32),
+) -> (usize, Vec<Round>) {
     let run = &child.run;
-    let character = child.character().h;
     let shape = cursor().0;
     let mut rounds = Vec::new();
     let told_before = edges_in(&run.output());
@@ -276,7 +374,7 @@ fn round_trips(child: &Child, at: (i32, i32), tip: (i32, i32)) -> (usize, Vec<Ro
         let came = on_tip(child, character);
         for i in 1..=NUDGES as i32 {
             mouse(0, tip.0 + i % 2 * 3, tip.1);
-            sleep(Duration::from_millis(120));
+            sleep(NUDGE_EVERY);
         }
         let over = cursor().0;
         sleep(Duration::from_secs(1));
@@ -386,6 +484,7 @@ fn texts_on(name: &'static str, work: [i32; 4]) {
     let run = spawn(
         Some(("tooltip", spot.at)),
         &spot.profile,
+        spot.planted,
         MOUSE_LOG,
         TEXTS_LIMIT,
     );
@@ -393,8 +492,9 @@ fn texts_on(name: &'static str, work: [i32; 4]) {
     let child = Child::present(run);
     let first = record_look(&mut rec, &child, &spot, 1, &first, 0);
     let one_line = first[3] - first[1];
-    wait_region_moves(&child.run, spot.at);
-    let (told_before, rounds) = round_trips(&child, spot.at, center(first));
+    let character = stand(&mut rec, &child, &spot, center(first));
+    wait_region_moves(&child, spot.at);
+    let (told_before, rounds) = round_trips(&child, character, spot.at, center(first));
     for (i, r) in rounds.iter().enumerate() {
         rec.add(format!("# round {} {r:?}", i + 1));
     }
@@ -412,7 +512,6 @@ fn texts_on(name: &'static str, work: [i32; 4]) {
     let idle_from = Instant::now();
     let second = record_look(&mut rec, &child, &spot, 2, &second, one_line);
     let closed = || lines_with(&child.run, TIP_CLOSED).len() - 1;
-    let character = child.character().h;
     sleep(IDLE.saturating_sub(idle_from.elapsed()));
     let after_idle = closed();
     let mut seen = vec![tip_now(&child, character).is_some()];
@@ -468,7 +567,17 @@ fn gui_tooltip_texts_on_the_other_screen() {
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let (_, work) = other_monitor_point().expect("2 枚目の画面が無い");
+    // The app in front is moved off the measured screen: a new window may open behind it there.
+    let rect = other_rect(trial_point().1);
+    let other = spawn_other_window(rect);
+    click(center(rect).0, center(rect).1);
     texts_on("other", work);
+    close_window(other);
+}
+
+/// 別のアプリの窓を置く所（帯の無い、作業域の右上）。
+fn other_rect(work: [i32; 4]) -> [i32; 4] {
+    [work[2] - 360, work[1] + 40, work[2] - 40, work[1] + 260]
 }
 
 /// IME を通さずに 1 字を打つ。
@@ -507,7 +616,7 @@ fn gui_tooltip_cycle_keeps_the_foreground() {
     let mut rec = Records::new(OUT_DIR, "cycle");
     let work = trial_point().1;
     let spot = arrange(&mut rec, "cycle", work);
-    let rect = [work[2] - 360, work[1] + 40, work[2] - 40, work[1] + 260];
+    let rect = other_rect(work);
     let other = spawn_other_window(rect);
     let focus = || {
         click(center(rect).0, center(rect).1);
@@ -517,6 +626,7 @@ fn gui_tooltip_cycle_keeps_the_foreground() {
     let run = spawn(
         Some(("tooltip-cycle", spot.at)),
         &spot.profile,
+        spot.planted,
         RUST_LOG,
         CYCLE_LIMIT,
     );
@@ -677,12 +787,13 @@ fn gui_tooltip_first_press_reaches_the_character() {
         let run = spawn(
             Some(("tooltip-cycle", spot.at)),
             &spot.profile,
+            spot.planted,
             MOUSE_LOG,
             CYCLE_LIMIT,
         );
         wait_line(&run, TIP_OPENED, 0);
         let child = Child::present(run);
-        wait_region_moves(&child.run, spot.at);
+        wait_region_moves(&child, spot.at);
         let character = child.character().h;
         while let Some(k) = (0..PRESSES.len())
             .filter(|&k| tries[k] < TRIES)
