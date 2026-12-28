@@ -8,7 +8,7 @@ use tracing::Level;
 
 use super::tray::{self, TrayInput};
 use super::*;
-use crate::api::{REQUIRED_RUNTIME, RuntimeVersion, ScreenPoint};
+use crate::api::{REQUIRED_RUNTIME, RuntimeVersion, ScreenPoint, ScreenRect, TooltipDescription};
 use crate::bridge::Ticket;
 
 const FOUND: RuntimeVersion = RuntimeVersion([2, 7, 2, 0]);
@@ -362,6 +362,69 @@ fn jobs_wait_for_the_host_and_then_run_in_order() {
         Step::Run(Job::Close { ticket: 1 })
     );
     assert_eq!(next_step(false, true, || rx.try_recv().ok()), Step::Wait);
+}
+
+/// このスレッドに本体の控えを置き、知らせの受け手を返す。
+pub(super) fn install_body() -> Receiver<Event> {
+    let (_jobs_tx, jobs) = mpsc::channel();
+    let (tx, rx) = mpsc::channel();
+    BODY.set(Some(Body {
+        jobs,
+        events: EventSender(tx),
+        stop: Arc::new(AtomicBool::new(false)),
+        waker: Arc::new(OnceLock::new()),
+        icon: NotifyIconSource {
+            ico_bytes: &[],
+            ico_path: Default::default(),
+            tooltip: String::new(),
+        },
+        tray: TraySource {
+            standard_icon: 0,
+            decode: |_| Err(String::new()),
+        },
+        menu_pictures: PictureSource {
+            resolve: |dir, file| Ok(dir.join(file)),
+            decode: |_| Err(String::new()),
+        },
+        startup: None,
+        ready: false,
+        exiting: false,
+        failure: None,
+    }));
+    rx
+}
+
+#[test]
+fn a_tooltip_job_is_answered_with_one_failure_and_a_record() {
+    let rx = install_body();
+    let ((), events) = capture(|| {
+        run_job(Job::Open {
+            ticket: 7,
+            at: ScreenPoint { x: 0, y: 0 },
+            part: PartDescription::Tooltip(TooltipDescription {
+                text: "a".to_string(),
+                avoid: ScreenRect {
+                    left: 0,
+                    top: 0,
+                    right: 1,
+                    bottom: 1,
+                },
+            }),
+        });
+    });
+    BODY.set(None);
+    let Ok(Event::PartOutcome {
+        ticket: 7,
+        end: PartEnd::Failed { detail },
+    }) = rx.try_recv()
+    else {
+        panic!("no failure for the tooltip job");
+    };
+    assert!(detail.contains("tooltip"), "{detail}");
+    assert!(rx.try_recv().is_err());
+    let failed = named(&events, "reactor_job_failed");
+    assert_eq!(failed.len(), 1, "{events:?}");
+    assert_eq!(failed[0].level, Level::ERROR);
 }
 
 #[test]

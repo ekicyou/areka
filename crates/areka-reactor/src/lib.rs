@@ -25,7 +25,7 @@ pub use api::{
     SettingControl, SettingId, SettingValue, SettingsBanner, SettingsItem, SettingsNotice,
     SettingsPage, SettingsPageId, SettingsSection, SettingsSubject, SettingsWindowDescription,
     StartFailure, SubmenuDescription, TabBody, TextRun, TextTab, TextWindowDescription,
-    TextWindowId, TrayIcon, TraySource, UnavailableReason, UnusablePicture,
+    TextWindowId, TooltipDescription, TrayIcon, TraySource, UnavailableReason, UnusablePicture,
 };
 pub use foundation::{Foundation, PendingOutcome, StopReport};
 

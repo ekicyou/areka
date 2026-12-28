@@ -131,7 +131,10 @@ fn opened(fake: &Rc<RefCell<FakeFoundation>>) -> Vec<(ScreenPoint, PopupBounds, 
     fake.borrow()
         .opened
         .iter()
-        .map(|(at, PartDescription::Menu(menu))| {
+        .map(|(at, part)| {
+            let PartDescription::Menu(menu) = part else {
+                panic!("メニューを期待: {part:?}");
+            };
             let label = match &menu.entries[0] {
                 MenuEntry::Item(item) => item.label.text.clone(),
                 other => panic!("項目を期待: {other:?}"),

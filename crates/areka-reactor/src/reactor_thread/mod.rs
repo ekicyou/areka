@@ -10,6 +10,11 @@ mod notify_icon;
 mod pointed;
 mod receiver;
 mod routed_handler;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the part that draws the tooltip calls it")
+)]
+mod tooltip_place;
 mod tray;
 mod tray_picture;
 mod window;
@@ -563,28 +568,28 @@ fn run_job(job: Job) {
 
 fn run_part_job(job: Job, stage: Option<&Stage>) {
     match (job, stage) {
-        (
-            Job::Open {
-                ticket,
-                at,
-                part: PartDescription::Menu(menu),
-            },
-            Some(stage),
-        ) => stage.menu.open(&stage.host, ticket, at, &menu),
-        (Job::Open { ticket, .. }, None) => {
-            let detail = "the host window is gone".to_string();
-            error!(
-                event = "reactor_job_failed",
-                ticket,
-                job = "open",
-                detail = %detail,
-                "[reactor_thread::run_job] menu job failed"
-            );
-            report_part(ticket, PartEnd::Failed { detail });
-        }
+        (Job::Open { ticket, at, part }, stage) => match (part, stage) {
+            (PartDescription::Menu(menu), Some(stage)) => {
+                stage.menu.open(&stage.host, ticket, at, &menu)
+            }
+            (PartDescription::Menu(_), None) => fail_open(ticket, "the host window is gone"),
+            (PartDescription::Tooltip(_), _) => fail_open(ticket, "no part draws a tooltip yet"),
+        },
         (Job::Close { ticket }, Some(stage)) => stage.menu.close(ticket),
         _ => {}
     }
+}
+
+fn fail_open(ticket: Ticket, detail: &str) {
+    error!(
+        event = "reactor_job_failed",
+        ticket,
+        job = "open",
+        detail = %detail,
+        "[reactor_thread::run_job] part job failed"
+    );
+    let detail = detail.to_string();
+    report_part(ticket, PartEnd::Failed { detail });
 }
 
 /// 右クリックの知らせは、前面を取る権利の在るうちに前面を控えて取ってから送る。

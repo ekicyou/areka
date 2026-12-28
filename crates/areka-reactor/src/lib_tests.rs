@@ -28,9 +28,11 @@ fn api_types_are_send_and_owned() {
     assert_owned::<StartFailure>();
     assert_owned::<RuntimeVersion>();
     assert_owned::<ScreenPoint>();
+    assert_owned::<ScreenRect>();
     assert_owned::<ItemId>();
     assert_owned::<PartDescription>();
     assert_owned::<MenuDescription>();
+    assert_owned::<TooltipDescription>();
     assert_owned::<MenuEntry>();
     assert_owned::<MenuItemDescription>();
     assert_owned::<SubmenuDescription>();
@@ -80,6 +82,13 @@ const REACTOR_MANIFEST: &str = "crates/areka-reactor/Cargo.toml";
 const BODY_MANIFEST: &str = "crates/areka/Cargo.toml";
 const WINUI_INSTRUCTION: &str = "crates/tool-bindings/src/areka-reactor.txt";
 const WINUI_WINMD: &str = "crates/tool-bindings/winmd/winui";
+/// `pub use` で crate の外へ出る型の置き場。
+const PUBLIC_SURFACE: &[&str] = &[
+    "crates/areka-reactor/src/lib.rs",
+    "crates/areka-reactor/src/api.rs",
+    "crates/areka-reactor/src/foundation.rs",
+];
+const WINUI_TOOLTIP_WIDGETS: &[&str] = &["Flyout", "Popup", "ToolTip"];
 const UPPER_LAYER_CRATES: &[&str] = &[
     "areka",
     "areka-session",
@@ -120,6 +129,19 @@ fn spelling_violations(files: &[Text]) -> Vec<String> {
                     "{path}:{}: reactor_thread の外へ見える公開の項目: {line}",
                     n + 1
                 ));
+            }
+        }
+    }
+    found
+}
+
+fn widget_name_violations(files: &[Text]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (path, body) in files {
+        for (n, line) in body.lines().enumerate() {
+            let words = line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+            for word in words.filter(|w| WINUI_TOOLTIP_WIDGETS.contains(w)) {
+                found.push(format!("{path}:{}: WinUI の種類の名 {word}", n + 1));
             }
         }
     }
@@ -411,6 +433,26 @@ fn item_seen_only_inside_reactor_thread_is_allowed_in_window_area() {
         "pub(in crate::reactor_thread) struct A;\n",
     )];
     assert_eq!(spelling_violations(&files), Vec::<String>::new());
+}
+
+#[test]
+fn the_public_surface_does_not_name_the_widget_that_draws_a_tooltip() {
+    let root = workspace_root();
+    let files: Vec<Text> = PUBLIC_SURFACE.iter().map(|p| read_text(&root, p)).collect();
+    assert_eq!(widget_name_violations(&files), Vec::<String>::new());
+}
+
+#[test]
+fn a_widget_name_on_the_public_surface_is_red_only_as_a_whole_word() {
+    let files = [text(
+        "crates/areka-reactor/src/api.rs",
+        "pub bounds: PopupBounds,\npub struct TooltipDescription;\npub a: Flyout,\npub b: Option<Popup>,\n/// ToolTipで描く。\n",
+    )];
+    let found = widget_name_violations(&files);
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (line, name) in found.iter().zip([":3: ", ":4: ", ":5: "]) {
+        assert!(line.contains(name), "{found:?}");
+    }
 }
 
 #[test]

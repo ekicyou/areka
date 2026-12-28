@@ -251,7 +251,9 @@ fn pick_waits_for_the_answer_and_closes_after_thirty_seconds() {
 
 #[test]
 fn the_description_has_one_item_with_a_fixed_id_and_label() {
-    let PartDescription::Menu(menu) = description(TrialScenario::Pick);
+    let PartDescription::Menu(menu) = description(TrialScenario::Pick) else {
+        panic!("expected Menu");
+    };
     assert_eq!(menu.entries.len(), 1);
     let MenuEntry::Item(item) = &menu.entries[0] else {
         panic!("expected Item");
@@ -287,7 +289,9 @@ fn walk<'a>(entries: &'a [MenuEntry], out: &mut Vec<&'a MenuEntry>) {
 
 #[test]
 fn the_probe_description_has_every_kind_of_the_vocabulary_with_distinct_ids() {
-    let PartDescription::Menu(menu) = description(TrialScenario::Probe);
+    let PartDescription::Menu(menu) = description(TrialScenario::Probe) else {
+        panic!("expected Menu");
+    };
     let mut all = Vec::new();
     walk(&menu.entries, &mut all);
     let items: Vec<&MenuItemDescription> = all
