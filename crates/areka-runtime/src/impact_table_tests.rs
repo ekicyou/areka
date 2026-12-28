@@ -78,7 +78,7 @@ fn each_tier_has_the_expected_number_of_rows() {
             count(Impact::Medium),
             count(Impact::Low)
         ),
-        (41, 16, 201)
+        (41, 16, 203)
     );
 }
 
