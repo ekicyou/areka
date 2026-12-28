@@ -129,6 +129,32 @@ fn char_window_gets_the_expected_shapes() {
 }
 
 #[test]
+fn only_the_cur_pictures_are_told_apart_from_the_stock_shapes() {
+    let mut assets = ShellCursorAssets::default();
+    let file = areka_runtime::shell_cursor_assets::CursorFile::Cur(BUNDLED[0].1.to_vec());
+    assets.files.push(file);
+    assets
+        .rows
+        .rows
+        .insert((1, "Head".into(), CursorScene::Up), Shape::File(0));
+    let mut world = wired_world(Some(assets));
+    let w0 = char_window(&mut world, 0);
+    let w1 = char_window(&mut world, 1);
+    let cur = |w, x| {
+        show(&world, w, x);
+        super::shows_cur_picture(&world, w)
+    };
+    assert!(
+        !super::shows_cur_picture(&world, w0),
+        "まだ形を出していない"
+    );
+    assert!(!cur(w0, 60), "指差しは標準の形");
+    assert!(cur(w0, 10), "手は同梱の絵");
+    assert!(!cur(w0, 200), "矢印は標準の形");
+    assert!(cur(w1, 60), "シェルのファイル");
+}
+
+#[test]
 fn see_through_keeps_the_shape() {
     let mut world = wired_world(Some(ShellCursorAssets::default()));
     let w = char_window(&mut world, 0);

@@ -217,7 +217,7 @@ fn outcome_word(line: Option<&str>) -> String {
     }
 }
 
-fn topmost(h: HWND) -> bool {
+pub(crate) fn topmost(h: HWND) -> bool {
     // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
     (unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as i64 & i64::from(WS_EX_TOPMOST)) != 0
 }

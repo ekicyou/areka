@@ -381,3 +381,26 @@ fn a_window_settles_after_several_equal_reads() {
     );
     assert_eq!(settled(|| None::<i32>, 20), None);
 }
+
+#[test]
+fn blanks_are_counted_from_the_inside_of_the_border() {
+    let frame = [44, 38, 192, 102];
+    let blank = blanks(&picture([255, 255, 255], frame), frame, 192).expect("字が見つからない");
+    // The letters begin 20 pixels inside the frame and lie on every third column.
+    assert_eq!((blank[1], blank[3]), (9.0, 9.0));
+    assert!((9.0..=10.0).contains(&blank[0]) && (9.0..=10.0).contains(&blank[2]));
+    let at_150 = blanks(&picture([255, 255, 255], frame), frame, 144).expect("字が見つからない");
+    assert_eq!((at_150[1], at_150[3]), (12.0, 12.0));
+    let plain = image::RgbImage::from_pixel(236, 151, image::Rgb([249, 249, 249]));
+    assert_eq!(blanks(&plain, frame, 192), None);
+}
+
+#[test]
+fn blanks_wider_than_the_standard_tooltip_are_not_met() {
+    assert_eq!(blanks_answer([10.0, 9.0, 10.0, 10.0]), "met");
+    for i in 0..4 {
+        let mut wide = [10.0, 9.0, 10.0, 10.0];
+        wide[i] = 14.0;
+        assert_eq!(blanks_answer(wide), "not_met", "{i}");
+    }
+}

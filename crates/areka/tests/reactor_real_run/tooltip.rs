@@ -399,6 +399,72 @@ fn round_trips(
     (told_before, rounds)
 }
 
+/// 出したツールチップの、写しを撮る前に分かっていること（欄は `Look` の同じ名の欄）。
+struct Asked {
+    window: [i32; 4],
+    measured: (i32, i32),
+    dpi: u32,
+    work: [i32; 4],
+    avoid: [i32; 4],
+    taller_than: i32,
+}
+
+/// 落ち着いた窓を写し、枠（読めなければ窓）の矩形と、大きさ・場所・余白の答えの文を返す。
+fn judged_look(rec: &Records, child: &Child, label: &str, asked: Asked) -> ([i32; 4], String) {
+    let Asked {
+        window,
+        measured,
+        dpi,
+        work,
+        avoid,
+        taller_than,
+    } = asked;
+    let margin = 24;
+    let region = [
+        window[0] - margin,
+        window[1] - margin,
+        window[2] + margin,
+        window[3] + margin,
+    ];
+    let seen = rec.shot(label, region).and_then(|path| {
+        if !matches!(child.menus().as_slice(), [tip] if tip.rect == window) {
+            return Err("the_window_changed_during_the_shot".to_owned());
+        }
+        let img = image::open(&path).map_err(|e| e.to_string())?.to_rgb8();
+        let size = img.dimensions();
+        let [l, t] = to_pixels([window[0], window[1]], region, size);
+        let [r, b] = to_pixels([window[2], window[3]], region, size);
+        let frame = frame_in(&img, [l, t, r, b], dpi).ok_or("no_frame")?;
+        let blank = blanks(&img, frame, dpi).ok_or("no_letters")?;
+        Ok((to_screen(frame, region, size), blank))
+    });
+    match seen {
+        Ok((frame, blank)) => {
+            let look = Look {
+                window,
+                frame,
+                measured,
+                dpi,
+                work,
+                avoid,
+                taller_than,
+            };
+            let text = format!(
+                "frame={frame:?} margins={:?} gap={:?} width={:.1} taller_than={taller_than} in_work={} clear_of_point={} blanks={blank:.1?} blanks_answer={} answer={}",
+                look.margins(),
+                look.gap(),
+                look.width(),
+                inside(look.frame, look.work),
+                !overlaps(look.frame, look.avoid),
+                blanks_answer(blank),
+                look.answer()
+            );
+            (frame, text)
+        }
+        Err(e) => (window, format!("answer=unmeasured({e})")),
+    }
+}
+
 /// 1 つの文の大きさ・場所・窓の印を 1 行にして、枠（読めなければ窓）の矩形を返す。
 /// `taller_than` は `Look` の同じ名の欄。
 fn record_look(
@@ -415,49 +481,20 @@ fn record_look(
         panic!("ツールチップの窓が 1 つに落ち着かない: {now:?} {line}")
     });
     let request = wait_line(&child.run, TRIAL_OPENED, round - 1);
-    let margin = 24;
-    let region = [
-        window[0] - margin,
-        window[1] - margin,
-        window[2] + margin,
-        window[3] + margin,
-    ];
-    let frame = rec.shot(&format!("text{round}"), region).and_then(|path| {
-        if !matches!(child.menus().as_slice(), [tip] if tip.rect == window) {
-            return Err("the_window_changed_during_the_shot".to_owned());
-        }
-        let img = image::open(&path).map_err(|e| e.to_string())?.to_rgb8();
-        let size = img.dimensions();
-        let [l, t] = to_pixels([window[0], window[1]], region, size);
-        let [r, b] = to_pixels([window[2], window[3]], region, size);
-        frame_in(&img, [l, t, r, b], dpi)
-            .map(|frame| to_screen(frame, region, size))
-            .ok_or_else(|| "no_frame".to_owned())
-    });
     let (x, y) = spot.at;
-    let judged = match &frame {
-        Ok(frame) => {
-            let look = Look {
-                window,
-                frame: *frame,
-                measured,
-                dpi,
-                work: spot.work,
-                avoid: [x - AVOID, y - AVOID, x + AVOID, y + AVOID],
-                taller_than,
-            };
-            format!(
-                "frame={frame:?} margins={:?} gap={:?} width={:.1} taller_than={taller_than} in_work={} clear_of_point={} answer={}",
-                look.margins(),
-                look.gap(),
-                look.width(),
-                inside(look.frame, look.work),
-                !overlaps(look.frame, look.avoid),
-                look.answer()
-            )
-        }
-        Err(e) => format!("answer=unmeasured({e})"),
-    };
+    let (frame, judged) = judged_look(
+        rec,
+        child,
+        &format!("text{round}"),
+        Asked {
+            window,
+            measured,
+            dpi,
+            work: spot.work,
+            avoid: [x - AVOID, y - AVOID, x + AVOID, y + AVOID],
+            taller_than,
+        },
+    );
     rec.add(format!(
         "look text={round} opened_at={:?} window={window:?} measured={measured:?} dpi={dpi} \
          topmost={} open_ms={:?} request_ms={:?} {judged}",
@@ -466,7 +503,7 @@ fn record_look(
         field_u64(line, "open_ms"),
         field_u64(&request, "request_ms"),
     ));
-    frame.unwrap_or(window)
+    frame
 }
 
 /// 失敗の記録の有無を残して子を閉じる。
@@ -853,6 +890,9 @@ fn gui_tooltip_first_press_reaches_the_character() {
 
 #[path = "tooltip_answers.rs"]
 mod answers;
+
+#[path = "tooltip_hover.rs"]
+mod hover;
 
 #[cfg(test)]
 #[path = "tooltip_tests.rs"]

@@ -16,6 +16,12 @@ const SIZE_GAP: f64 = 2.0;
 const MAX_WIDTH: f64 = 320.0;
 /// 枠の地の色のざらつき。縁の色との差（9 ほど）より小さい。
 const BODY_NOISE: u8 = 4;
+/// 字とみなす、地の色との差。
+const LETTER: u8 = 60;
+/// 標準の `ToolTip` の余白（左・上・右・下・論理の画素）。
+const PADDING: [f64; 4] = [9.0, 6.0, 9.0, 8.0];
+/// 字の形と文字の枠の間に、フォントが持つ隙間の上限（標準の `ToolTip` で測ると 4 まで）。
+const LETTER_BLANK: f64 = 4.0;
 const SAME_READS: usize = 5;
 
 fn quads(text: &str) -> Vec<[i32; 4]> {
@@ -264,20 +270,54 @@ impl Look {
     }
 }
 
-/// 写しの中の枠（縁を含む・画素の座標）。窓の中ほどの地の色から、色の違う縁まで外へたどる。
-/// 縁が窓の内に見つからなければ `None`。
-pub(super) fn frame_in(img: &image::RgbImage, window: [u32; 4], dpi: u32) -> Option<[u32; 4]> {
-    let [l, t, r, b] = window;
+/// 窓か枠の中ほどの地の色。
+fn body_color(img: &image::RgbImage, [l, t, r, b]: [u32; 4]) -> [u8; 3] {
     let (w, h) = (r - l, b - t);
-    let middle = l + w / 4..r - w / 4;
-    let body: [u8; 3] = std::array::from_fn(|c| {
+    std::array::from_fn(|c| {
         let mut values: Vec<u8> = (t + h / 4..b - h / 4)
-            .flat_map(|y| middle.clone().map(move |x| (x, y)))
+            .flat_map(|y| (l + w / 4..r - w / 4).map(move |x| (x, y)))
             .map(|(x, y)| img.get_pixel(x, y).0[c])
             .collect();
         values.sort_unstable();
         values.get(values.len() / 2).copied().unwrap_or(0)
-    });
+    })
+}
+
+/// 縁の内側から字の形までの隙間（左・上・右・下・論理の画素）。字が見つからなければ `None`。
+pub(super) fn blanks(img: &image::RgbImage, frame: [u32; 4], dpi: u32) -> Option<[f64; 4]> {
+    // Past the round corners, short of the least padding.
+    let inset = 4 * dpi / 96;
+    let body = body_color(img, frame);
+    let [l, t, r, b] = frame;
+    let letters: Vec<(u32, u32)> = (t + inset..b.checked_sub(inset)?)
+        .flat_map(|y| (l + inset..r.saturating_sub(inset)).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let p = img.get_pixel(x, y).0;
+            (0..3).any(|c| p[c].abs_diff(body[c]) > LETTER)
+        })
+        .collect();
+    // The border is drawn in whole pixels: 2 at 150%.
+    let scale = f64::from(dpi) / 96.0;
+    let logical = |px: u32| (f64::from(px) - scale.round()) / scale;
+    Some([
+        logical(letters.iter().map(|p| p.0).min()? - l),
+        logical(letters.iter().map(|p| p.1).min()? - t),
+        logical(r - 1 - letters.iter().map(|p| p.0).max()?),
+        logical(b - 1 - letters.iter().map(|p| p.1).max()?),
+    ])
+}
+
+pub(super) fn blanks_answer(blanks: [f64; 4]) -> &'static str {
+    verdict((0..4).all(|i| blanks[i] <= PADDING[i] + LETTER_BLANK))
+}
+
+/// 写しの中の枠（縁を含む・画素の座標）。窓の中ほどの地の色から、色の違う縁まで外へたどる。
+/// 縁が窓の内に見つからなければ `None`。
+pub(super) fn frame_in(img: &image::RgbImage, window: [u32; 4], dpi: u32) -> Option<[u32; 4]> {
+    let [l, t, r, b] = window;
+    let w = r - l;
+    let middle = l + w / 4..r - w / 4;
+    let body = body_color(img, window);
     let is_body = |x: u32, y: u32| {
         let p = img.get_pixel(x, y).0;
         (0..3).all(|c| p[c].abs_diff(body[c]) <= BODY_NOISE)

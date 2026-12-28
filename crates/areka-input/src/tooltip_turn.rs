@@ -3,6 +3,9 @@
 //! 番はプロセスに 1 つ。文字の決め方（定義リスト、無ければゴーストの答え）・改行の読み方・避ける矩形・
 //! 消すきっかけもここが決める。出し消しは [`TooltipPort`] に頼み、答えも表示も待たない。
 
+use std::ptr::null_mut;
+use std::sync::Once;
+
 use areka_actor::ReplyReceiver;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
@@ -13,11 +16,13 @@ use areka_runtime::session_hooks::SessionHooks;
 use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight};
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
+use windows_core::w;
 use wintf::ecs::cursor::cursor_size_for_dpi;
 use wintf::ecs::{DPI, WindowHidden};
 
-use super::{Over, window_origin};
+use super::{Over, cursor_answer, window_origin};
 use crate::MouseWiring;
+use crate::bindings::{ERROR_FILE_NOT_FOUND, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use crate::tooltip_port::{
     TooltipId, TooltipPort, TooltipProgress, TooltipReady, TooltipRect, TooltipRequest,
 };
@@ -311,12 +316,53 @@ fn show(world: &mut World, port: TooltipPort, over: &Over, raw: &str) -> Tooltip
     );
     let dpi = world.get::<DPI>(over.window).copied().unwrap_or_default();
     let dpi = u32::from(dpi.dpi_x);
+    let mut size = cursor_size_for_dpi(dpi);
+    if !cursor_answer::shows_cur_picture(world, over.window) {
+        size = size_with_setting(size, cursor_base_size(), dpi);
+    }
     let request = TooltipRequest {
         text: display_text(raw),
         at,
-        avoid: cursor_box(at, extent_or_standard(cursor_size_for_dpi(dpi), dpi)),
+        avoid: cursor_box(at, extent_or_standard(size, dpi)),
     };
     (port.show)(world, request)
+}
+
+/// OS の標準の形が画面に出る大きさ。`base` は設定の「カーソルの大きさ」（96 DPI のピクセル・標準は 32）で、
+/// 標準より大きい、設定に在りうる値だけを使う（純粋）。
+fn size_with_setting(size: u32, base: Option<u32>, dpi: u32) -> u32 {
+    match base {
+        Some(base @ 33..=256) => size.max((base * dpi).div_ceil(96)),
+        _ => size,
+    }
+}
+
+/// 設定の「カーソルの大きさ」。`GetSystemMetricsForDpi` には表れないので、レジストリから読む。
+fn cursor_base_size() -> Option<u32> {
+    let mut value = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: value と size は生きた変数で、RRF_RT_REG_DWORD なので書かれるのは 4 バイトまで。
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Control Panel\Cursors"),
+            w!("CursorBaseSize"),
+            RRF_RT_REG_DWORD as u32,
+            null_mut(),
+            (&raw mut value).cast(),
+            &mut size,
+        )
+    };
+    if status != 0 && status != ERROR_FILE_NOT_FOUND {
+        static SAID: Once = Once::new();
+        SAID.call_once(|| {
+            warn!(
+                event = "shell_tooltip_cursor_setting_unreadable",
+                status, "カーソルの大きさの設定が読めないので、標準の大きさで避ける"
+            );
+        });
+    }
+    (status == 0).then_some(value)
 }
 
 /// カーソルの大きさ。読めなかった（0）ときは、標準の 32（96 DPI）を画面の拡大率に合わせる。

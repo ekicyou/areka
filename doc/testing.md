@@ -121,7 +121,8 @@ $env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- 
 - 筋書き `info`（`present_info_` で始まる 2 本）は、バージョン情報の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、areka の終了では窓も一緒に閉じることを確かめる
 - 筋書き `readme`（`present_readme_` で始まる 2 本）は、説明書の窓の閉鎖要求では説明書の窓だけが消えること、約 1 MB の説明書を開いても演者の描画が続くことを確かめる
 - 筋書き `settings`（`present_settings_` で始まる 2 本）は、設定の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、窓を開いたまま areka を終えても終了コード 0 でプロセスが残らないことを確かめる
-- ツールチップの測り（`gui_tooltip_` で始まる 4 本・`#[ignore]`）は、筋書き `tooltip`・`tooltip-cycle` で、カーソルとの往復・前面の窓・1 回目の押下・大きさと場所を測り、答えを `target\reactor-tooltip\` に残す。`-- --ignored gui_tooltip_ --test-threads=1 --nocapture` を付けて回す。所要は `crates/areka/tests/reactor_real_run/tooltip.rs` の頭に書いてある
+- ツールチップの測り（`gui_tooltip_` で始まる 7 本・`#[ignore]`）のうち 4 本は、筋書き `tooltip`・`tooltip-cycle` で、カーソルとの往復・前面の窓・1 回目の押下・大きさと場所を測り、答えを `target\reactor-tooltip\` に残す。`-- --ignored gui_tooltip_ --test-threads=1 --nocapture` を付けて回す。所要は `crates/areka/tests/reactor_real_run/tooltip.rs` の頭に書いてある
+- 残りの 3 本（`gui_tooltip_hover_` で始まる）は、筋書きを使わず、当たり判定の上でカーソルを止めて本物のツールチップを出す。画面ごとの場所と大きさ・カーソルの絵との重なり・キャラクターやメニューとの順・土台の無い起動を測り、答えを `target\reactor-tooltip-hover\` に残す。`-- --ignored gui_tooltip_hover_ --test-threads=1 --nocapture` を付けて回す。画面の並び・拡大率・カーソルの大きさは読むだけで変えない。替えた設定で測るときは、設定を替えてから `gui_tooltip_hover_on_every_screen` の 1 本を回す。測れる点と測れない点は、`screens.txt` の始めの `can_measure` の行に出る
 - 1 本だけ回すときは名前を足す（例: `present_pick`）
 
 ### 上限いっぱいの説明書の実機の確かめ

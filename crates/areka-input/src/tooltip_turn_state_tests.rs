@@ -336,8 +336,9 @@ fn a_defined_text_is_shown_without_asking() {
     let log = logged(|| r.opportunity());
     assert_eq!(log, [""; 0], "結果が決まるまで記録しない");
     assert!(r.query().is_none());
-    let extent = wintf::ecs::cursor::cursor_size_for_dpi(144) as i32;
-    assert!(extent > 0);
+    let size = cursor_size_for_dpi(144);
+    assert!(size > 0);
+    let extent = size_with_setting(size, cursor_base_size(), 144) as i32;
     assert_eq!(
         shows(),
         [TooltipRequest {

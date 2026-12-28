@@ -22,7 +22,7 @@
 
 - バルーンのツールチップ・`balloon_tooltip`・`OnChoiceHover`・`OnAnchorHover`（`balloon-link-hover`）。
 - カーソルの形と `currentghost.seriko.cursor.*`、当たり判定の形、`OnMouseHover` の送り方。
-- ツールチップが出た後に、キャラクターの窓が手前へ上げ直されて重なることの直し（`reactor-popup-menu-followup`）。
+- メニューが開いた後に、キャラクターの窓が手前へ上げ直されて重なることの直し（`reactor-popup-menu-followup`）。
 - 数字の名前の読み方（頭の 0・`u32` を越える桁）の直し。
 
 ## Boundary Commitments
@@ -37,6 +37,7 @@
 - ツールチップの口 `TooltipPort`（`areka-input` が型を持ち、本体が中身を据える）。
 - `areka-reactor` の部品 `PartDescription::Tooltip` と、部品の種類・余白・場所の決め方。
 - 席が終わりに入ったかを答える口 `SessionHooks::seat_leaving`。
+- 帯の働き（wintf `window_band.rs`）に足す「上限の窓」の口 `BandCeiling` と、そこへ据えるツールチップの窓。
 
 ### Out of Boundary
 
@@ -192,6 +193,7 @@ graph TB
 | `crates/areka-session/src/{ghost_session,ghost_session_runtime,hooks,seat_closing}.rs` | 790・257・148・637 | モジュールの宣言・登録・`seat_leaving` の中身 |
 | `crates/areka-session/src/shell_balloon_switch.rs` | 484 | `accept_skin_with` で刻みを 1 回起こす 1 行 |
 | `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行と `reactor/tooltip.rs` の 1 行（要素の数は 65 → 67。`msix-notification-listener` も足すなら、後に着地する方が合わせる） |
+| `crates/wintf/src/ecs/window/window_band.rs` とテスト | 330 | `BandCeiling` と、Enter・Raise の挿入位置 |
 | `crates/areka-kanade/src/msg.rs` | 759 | `KanadeMsg::ReferencedResourceQuery` と中身の型 |
 | `crates/areka-kanade/src/actor.rs` | 964 | 腕を 4 行足す（968 行） |
 | `crates/areka-kanade/src/actor_resources.rs` | 134 | `answer_referenced` |
@@ -355,7 +357,7 @@ stateDiagram-v2
 | 6.6 | 作業域に収める | TooltipPart・TooltipPlace | `max_height`・M5 | 表示 |
 | 6.7 | カーソルと重ねない・拡大率 | TooltipTurn・TooltipPlace | `TooltipRequest.avoid`・M7・M10 | 表示 |
 | 6.8 | 負の座標 | TooltipPlace | `i32` のまま計算・M6 | 表示 |
-| 6.9 | 前面を変えない・手前 | TooltipPart | M2・M8 | 表示 |
+| 6.9 | 前面を変えない・手前 | TooltipPart・BandCeiling | M2・M8 | 表示 |
 | 6.10 | 余分な出入りを送らない | TooltipPart | マウスを通す窓・M1 | 表示 |
 | 6.11 | 1 回目の押下 | TooltipPart・TooltipTurn | M3 | 表示 |
 | 7.1 | 使えなければ出さない | TooltipDesk・TooltipTurn | `TooltipReady::Unavailable` | 番の状態 |
@@ -685,7 +687,11 @@ fn drop_orphan(world: &mut World);
 - `opportunity` のときに前の番が残っていれば、先に終える（別の席の番など）。
 - 定義リストは番の窓の席の `RuntimeWiring::shell_tooltips()` から引く。`RuntimeWiring` が無ければ定義なしとして進む。
 - 出す点は、出す刻みの `overs` の窓の点（窓の左上＋窓の中の点）。答えを待つ間に動いていれば、動いた後の点になる。
-- `extent` は `wintf::ecs::cursor::cursor_size_for_dpi(窓の DPI)`。カーソルの絵のどこが指す点でも、標準の大きさの絵なら矩形に入る。0 が返ったら（大きさが読めない）、96 DPI で 32 ピクセルの標準の大きさを窓の DPI に合わせて使い、`debug!` を残す。
+- `extent` は、画面に出るカーソルの絵の大きさ。カーソルの絵のどこが指す点でも、絵が矩形に入る。
+  - もとの大きさは `wintf::ecs::cursor::cursor_size_for_dpi(窓の DPI)`。この値には、Windows の設定の「カーソルの大きさ」が表れない。
+  - 出している形が OS の標準の形なら、設定の大きさ（レジストリの `HKCU\Control Panel\Cursors` の `CursorBaseSize`・96 DPI のピクセル・標準は 32）を窓の DPI に合わせ、大きい方を使う。出すたびに読むので、areka の起動中に設定を変えても効く。使うのは 33〜256 だけで、値が無い・読めない・範囲の外なら、もとの大きさのまま。読めなかったときは、プロセスで 1 回だけ `warn!` を残す。
+  - 出している形が `.cur` の絵（ゴーストのファイルと同梱の手・つかむ手）なら、設定で大きくならないので、もとの大きさのまま。形は `cursor_answer::shows_cur_picture` が答える。
+  - 0 が返ったら（大きさが読めない）、96 DPI で 32 ピクセルの標準の大きさを窓の DPI に合わせて使い、`debug!` を残す。
 - `buttons_held` は今 `spent` の後は読まれない。番が在る刻みだけ `advance` が読む。
 - 文字は機会のときに決まる。答えを待つ間にサーフェスが替わっても、同じ滞在なら返った文字を出す。
 
@@ -695,6 +701,7 @@ fn drop_orphan(world: &mut World);
 | `shell_tooltip_hidden` | `debug!` | `seat`・`scope`・`region`・`cause` |
 | `shell_tooltip_query_failed` | `warn!` | `seat`・`scope`・`region`・`reason` |
 | `shell_tooltip_cursor_size_unreadable` | `debug!` | `dpi` |
+| `shell_tooltip_cursor_setting_unreadable`（プロセスで 1 回だけ） | `warn!` | `status` |
 | `shell_tooltip_show_failed` | `warn!` | `seat`・`scope`・`region`・`reason` |
 
 `reason` の語: `starting`・`unavailable`・`leaving`（以上は問い合わせていない）・`not_sent`（kanade が送らなかった）・`no_answer`（送って文字が無かった）・`query_failed`・`show_failed`・`ended_before_shown`。出したときは空。
@@ -776,6 +783,25 @@ pub(super) fn place(at: ScreenPoint, avoid: ScreenRect, size: (i32, i32), work: 
    窓が 1 つも見つからないときも `Failed` にする。
 7. 前面を取る・戻す処理（`take_foreground`・`restore_foreground`）は呼ばない。
 
+**上げ直しで隠れない形（`BandCeiling`）**: 帯の働き（`window_band.rs` の `write_band`）は、窓を帯へ入れるときと上げるときに `HWND_TOPMOST` を挿入位置に使うので、出ているツールチップの上へ出てしまう。挿入位置を「ツールチップの窓のすぐ下」に替える。後から上げ直す形では、必ず 1 度は隠れるので採らない。
+
+```rust
+// wintf window_band.rs
+/// 帯へ入れる窓・上げる窓が、その下に留まる窓を答える口。無ければ帯の最上へ出す。
+#[derive(Resource, Clone, Copy)]
+pub struct BandCeiling(pub fn() -> Option<HWND>);
+
+// areka-reactor（公開）
+/// 出ているツールチップの窓。どのスレッドからも読める。
+pub fn tooltip_window() -> Option<…>;
+```
+
+- 控えはプロセスに 1 つの値（`AtomicIsize` など）で、reactor のスレッドが書き、主スレッドが書き込みの直前に読む。知らせを待たないので、開いた刻みの上げ直しにも効く。
+- 書く順は「控えに載せる → `HWND_TOPMOST` を当てる」。主スレッドが載る前に読んで窓を最上へ上げても、その後の `HWND_TOPMOST` がツールチップを上へ戻す。載った後に読めば、窓は下に入る。どちらの順でも、ツールチップが上に残る。
+- 控えは、消すとき・閉じた知らせ・部品を落とすときに空にする。消えた窓の番号が残っていて `SetWindowPos` が断られたら、`HWND_TOPMOST` で書き直す。
+- 使うのは Enter と Raise の 1 回目の書き込みだけ。Leave と、帯の外へ戻す書き込みは変えない。上限の窓が無いときの書き込みは今と同じ。
+- 口は `reactor::install`（`attach`）が `TooltipPort` と一緒に据える。`areka-reactor` も wintf も、互いを引かない。
+
 **土台の窓とメニューの分け合い**: 土台の窓は今の 1 つを使う。収める範囲（作業域か画面全体）は、メニューもツールチップも開くたびに当てるので混ざらない。`Job::Open` がメニューなら先に `tooltip.retire()` を呼ぶ。`menu.rs` の `thread_popups` は `tooltip::open_hwnds()` も除く。除くのはこの 1 か所だけにする。最前面の言い直しと、指している行の知らせ（`open_stages`）が、どちらもこの関数を使うため。控えは閉じた知らせで消すので、同じ窓がメニューに使い回されてもメニューとして数えられる。`Job::Close` は両方の部品へ渡し、番号の合う方だけが動く。
 
 **種類の仮の答え**: `Flyout`（`ShowMode = Transient`・枠の様式を差し替え・開閉の動きなし・送りの部品は止める）。前面を取らずに 20 回出た記録が `completed/reactor-foundation/brief.md` に在るのは、この種類だけだから。次の候補は `Popup`（外を押しても消えない設定）、その次は `ToolTip`。種類を知るのは `tooltip.rs` だけで、替えても公開の型は変わらない。束縛には、選んだ種類・`TextBlock`・大きさの測り・枠の様式の名前と、窓の印を読み書きする `GetWindowLongPtrW`・`GWL_EXSTYLE` を足す。3 種類の名前が winmd に在ることは確かめたが、束縛は作っていない。測りの後で、選ばなかった種類の名前を指示書から外す。
@@ -824,9 +850,9 @@ pub(super) fn place(at: ScreenPoint, avoid: ScreenRect, size: (i32, i32), work: 
 | M5 | 余白・折り返し・切り方（W5） | 余白 9,6,9,8・幅の上限 320 | 100% の画面で、文字の外の余白がこの値以下。幅 320 以下。長い文が折り返す。作業域を越える文は作業域の中で切れる。測った大きさと出た窓の大きさの差が各辺 2 DIP 以内 | `tooltip.rs` の様式。差が大きければ、開いた後の実寸で置き直す |
 | M6 | 主画面の上・左の画面（W6） | 合う | y が負・x が負の画面で、窓が作業域の中に在り、避ける範囲と重ならない | `tooltip_place.rs` か、土台の窓の動かし方 |
 | M7 | 拡大率の違う 2 枚（W7） | 合う | 100% と 150% 以上で、M5・M6 の線を満たす | `tooltip.rs` の DPI の読み方 |
-| M8 | 出した時点の重なり（W8） | キャラクターより手前 | 「常に手前に表示」のオンとオフの両方で、開いた知らせの時点でキャラクターより上。上げ直された後の重なりは測って記録するだけ。「常に手前に表示」がオンで「話すときに手前に出る」が入のゴーストが、`OnMouseHover` に台詞で答える場面を含める。隠れたら、値を付けて開発者に報告し、扱いを決めてもらう | `tooltip.rs` の `HWND_TOPMOST` の当て方 |
+| M8 | 出した時点と、上げ直した後の重なり（W8） | キャラクターより手前 | 「常に手前に表示」のオンとオフの両方で、開いた知らせの時点でキャラクターより上。`\v` で上げ直した後と、「話すときに手前に出る」が入のゴーストが `OnMouseHover` に台詞で答えた後も、読んだすべての時点でキャラクターより上 | `tooltip.rs` の `HWND_TOPMOST` の当て方・`BandCeiling` |
 | M9 | 頼んでから見えるまで（W9） | 16 ミリ秒以下（先進坑の最長） | 20 回の最長が 100 ミリ秒以下 | `tooltip.rs`。初回だけ遅いなら記録して残す |
-| M10 | カーソルの絵との重なり | 標準の大きさなら重ならない | 標準・システムの設定で大きくしたカーソル・ゴーストの `.cur` の 3 つで重ならない | `tooltip_turn.rs` の `extent` の決め方（設定の大きさを読む） |
+| M10 | カーソルの絵との重なり | 設定の大きさを読むので重ならない | 標準・システムの設定で大きくしたカーソル・ゴーストの `.cur` の 3 つで重ならない | `tooltip_turn.rs` の `extent` の決め方（設定の大きさを読む） |
 | M11 | メニューとの順 | 混ざらない | 出ている間に右クリックして、ツールチップが残らずメニューだけが手前に出る。20 回とも | `menu.rs` の窓の数え方・`retire` |
 
 余白と幅の数は WinUI の公開ソースの値で、使っている Windows App Runtime の版と同じかは確かめていない。M5 で、同じ版の標準の `ToolTip` を並べて出し、違えばその値に合わせる。
@@ -914,5 +940,5 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 1. **部品の種類**は `Flyout` から測る。替わるのは `tooltip.rs` だけ。
 2. **切り替え・終了の途中に来た機会**では、定義リストの文字も出さない。出すと次の刻みで消えるため。
 3. **書きの受け手の登録**は `boot_runtime` が戻った後にする。もし起動直後の台本か SHIORI の `load` の中の SET が断られるのを見たら、`crates/areka-ghost/src/runtime.rs` の `spawn_ghost_sylphya` の直後へ登録を移す。
-4. **カーソルの絵の大きさ**は、窓の DPI の標準の大きさで見積もる（M10）。
+4. **カーソルの絵の大きさ**は、窓の DPI の標準の大きさで見積もる（M10）。M10 で、設定で大きくしたカーソルと重なると分かったので、OS の標準の形には設定の大きさを使うことにした（「TooltipTurn」の `extent`）。
 5. **ゴーストの層のほかへの SET**（MCP で `layer` を名指ししたとき）は断る。表示倍率の名前と同じ扱い。

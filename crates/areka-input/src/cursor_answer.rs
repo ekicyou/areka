@@ -132,6 +132,18 @@ impl CharCursors {
     }
 }
 
+/// 窓に最後に出した形が `.cur` の絵か（OS の標準の形と違い、設定で大きくしたカーソルにならない）。
+pub(super) fn shows_cur_picture(world: &World, window: Entity) -> bool {
+    let Some(cursors) = world.get_non_send::<CharCursors>() else {
+        return false;
+    };
+    match cursors.windows.borrow().get(&window) {
+        Some((_, (_, Some((Shape::System(s), _))))) => BUNDLED.iter().any(|(k, _)| k == s),
+        Some((_, (_, Some((Shape::File(_), _))))) => true,
+        _ => false,
+    }
+}
+
 /// 消えたキャラクターの窓の形の状態を消す。
 pub(crate) fn forget_dead_windows(world: &World) {
     if let Some(cursors) = world.get_non_send::<CharCursors>() {
