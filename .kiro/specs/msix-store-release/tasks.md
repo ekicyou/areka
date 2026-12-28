@@ -83,7 +83,7 @@
   - _Dispatch: standard — 走りの選び方と条件の確かめを組む_
   - _Requirements: 1.4, 1.8, 2.7, 3.9_
 
-- [ ] 3.2 ストアへの提出と winget の PR を、互いに独立した仕事としてつなぐ
+- [x] 3.2 ストアへの提出と winget の PR を、互いに独立した仕事としてつなぐ
   - 提出の変数が `on` のときだけ、提出用のファイルの受け取り・`msstore` の取り寄せ・提出を行う。違えば「止めている」と走りの結果に書いて成功する
   - ストアの仕事にだけ、版によらない `concurrency` を付ける。winget の仕事は、`main` のスクリプトとタグのコミットを使う
   - 秘密の値は、使う段の `env` にだけ書く。`msstore` は SHA256 を確かめてから開く
@@ -251,3 +251,4 @@
 - 7.3 への申し送り: `winget-pr.ps1` は、ほかの人が同じ名前の枝から出した PR も「在る」と数えて、緑で終わる。`/release` は、`winget: exists` の PR が `ekicyou` の物かを確かめて報告する。
 - 3.2・3.3 への申し送り: ランナーの `gh` は、公開の物を読むだけでも `GH_TOKEN` が要る。`winget-pr.ps1 -DryRun` の段には `github.token` を渡す。
 - full suite: left to /kiro-complete（2.5 で足した 2 段が `tools/test-all.ps1` の中で回るのは、そのときが最初）。
+- 8.2 の前に開発者が決める事: ランナーの名札 `windows-2025-vs2026` は、2026-12-01 から廃止に向かう（actions/runner-images の課題 15373。消える日は書かれていない）。替える先は `windows-2025`（Visual Studio 2027）。`release.yml`・`store-winget.yml`・`pr-check.yml`・design.md をまとめて替え、8.2 の試しの走りで確かめる。決まるまでは設計の名札のまま使う。

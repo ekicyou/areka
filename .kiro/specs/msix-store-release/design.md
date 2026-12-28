@@ -442,7 +442,7 @@ concurrency:
 - 段は 1 つ。題の値を環境変数 `TAG` で受け、次を順に確かめる。
   1. `^v[0-9]+\.[0-9]+\.[0-9]+\z` に合う。
   2. `gh api repos/{repo}/commits/refs/tags/{TAG}` でタグのコミットを読む（注釈付きのタグでも、指しているコミットが返る。`tags/{TAG}` の形は 422 になる）。
-  3. 元になる `release.yml` の走りを決める。`workflow_run` のときは、`github.event.workflow_run.id` の走りを `gh api repos/{repo}/actions/runs/{id}` で直に読み、下と同じ条件を確かめる。終わったばかりの走りは、一覧にすぐ載るとは限らないからである。手での起動のときは、`gh api repos/{repo}/actions/workflows/release.yml/runs`（`event=push`・`branch={TAG}`・`status=success`）から、`head_branch` が `TAG`、`head_sha` がタグのコミット、`head_repository.full_name` が自分のリポジトリの走りを取り、いちばん新しい 1 本を選ぶ。無ければ、何も出さずに失敗で終わる。
+  3. 元になる `release.yml` の走りを決める。`workflow_run` のときは、`github.event.workflow_run.id` の走りを `gh api repos/{repo}/actions/runs/{id}` で直に読み、`.github/workflows/release.yml` の走りであることと、下と同じ条件を確かめる。終わったばかりの走りは、一覧にすぐ載るとは限らないからである。手での起動のときは、`gh api repos/{repo}/actions/workflows/release.yml/runs`（`event=push`・`branch={TAG}`・`status=success`）から、`head_branch` が `TAG`、`head_sha` がタグのコミット、`head_repository.full_name` が自分のリポジトリの走りを取り、いちばん新しい 1 本を選ぶ。無ければ、何も出さずに失敗で終わる。
 - 出力は `version`・`sha`・`run_id`。後の job はこの 3 つだけを使い、元の出来事の値を直に読まない。
 - 手での起動でも同じ確かめを通る。タグを付け直した版では、古いコミットの走りが 3 で外れる。
 
