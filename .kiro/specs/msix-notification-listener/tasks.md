@@ -15,7 +15,7 @@
   - _Boundary: event_
   - _Dispatch: mechanical — 置き換えの順と並びが設計に在る_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.10, 10.1_
-- [ ] 1.2 (P) 「受け取るか」を保存する鍵を足す
+- [x] 1.2 (P) 「受け取るか」を保存する鍵を足す
   - App の範囲の鍵を 1 つ足し、名前からの書き込みを断る行にする。`areka-session` の警告に出す呼び名も足す
   - 鍵の表・名前の往復・MCP と台本からの書き込みが断られること・保存の失敗の呼び名のテストが、`areka-sylphya` と `areka-session` で通る
   - _Boundary: PersistKey::OsNotification_

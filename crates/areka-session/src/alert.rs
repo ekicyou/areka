@@ -138,6 +138,7 @@ pub(crate) fn remembered_text(failure: &PersistFailure) -> String {
             | PersistKey::AnimatedImageMaxTotalPixels => "動く絵の上限",
             PersistKey::BootCount | PersistKey::VanishCount => "ゴーストのプロパティ",
             PersistKey::LogKeepDays => "記録を残す日数",
+            PersistKey::OsNotification => "通知を受け取るか",
         };
         if !words.contains(&word) {
             words.push(word);

@@ -151,6 +151,8 @@ pub enum PersistKey {
     AnimatedImageMaxTotalPixels,
     /// 記録を残す日数 → 正準 key `areka.log.keepdays`。値は 1〜9999999999 の整数の文字（既定 7）。載せるスコープは呼び手の契約（本番は App）。
     LogKeepDays,
+    /// OS の通知を受け取るか → 正準 key `areka.osnotification.receive`。値は `true`／`false`（既定 `false`）。載せるスコープは呼び手の契約（本番は App）。
+    OsNotification,
 }
 
 impl PersistKey {
@@ -187,6 +189,7 @@ impl PersistKey {
                 "areka.animated_image.max_total_pixels".to_string()
             }
             PersistKey::LogKeepDays => "areka.log.keepdays".to_string(),
+            PersistKey::OsNotification => "areka.osnotification.receive".to_string(),
         }
     }
 
@@ -228,6 +231,7 @@ impl PersistKey {
                 PersistKey::AnimatedImageMaxPixels,
                 PersistKey::AnimatedImageMaxTotalPixels,
                 PersistKey::LogKeepDays,
+                PersistKey::OsNotification,
             ]
             .into_iter()
             .find(|k| k.to_canonical_key() == key)
