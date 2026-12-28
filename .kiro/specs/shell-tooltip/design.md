@@ -191,7 +191,7 @@ graph TB
 | `crates/areka/src/mcp/set_property_tests.rs`・`crates/areka-ghost/src/{prop_write_queue,host_request_sink}_tests.rs` | — | `Rejected` の行を足す |
 | `crates/areka-session/src/{ghost_session,ghost_session_runtime,hooks,seat_closing}.rs` | 790・257・148・637 | モジュールの宣言・登録・`seat_leaving` の中身 |
 | `crates/areka-session/src/shell_balloon_switch.rs` | 484 | `accept_skin_with` で刻みを 1 回起こす 1 行 |
-| `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行（要素の数は 65 → 66。`msix-notification-listener` も足すなら、後に着地する方が合わせる） |
+| `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行と `reactor/tooltip.rs` の 1 行（要素の数は 65 → 67。`msix-notification-listener` も足すなら、後に着地する方が合わせる） |
 | `crates/areka-kanade/src/msg.rs` | 759 | `KanadeMsg::ReferencedResourceQuery` と中身の型 |
 | `crates/areka-kanade/src/actor.rs` | 964 | 腕を 4 行足す（968 行） |
 | `crates/areka-kanade/src/actor_resources.rs` | 134 | `answer_referenced` |
@@ -706,7 +706,8 @@ fn drop_orphan(world: &mut World);
 #### TooltipDesk（areka）
 
 ```rust
-struct Live { id: TooltipId, outcome: PendingOutcome, progress: TooltipProgress }
+/// `part` は、結果が届いた後と、仕事を送らなかったときに空。
+struct Live { id: TooltipId, part: Option<PendingOutcome>, progress: TooltipProgress }
 
 /// 口の中身（NonSend）。
 struct TooltipDesk {
@@ -731,7 +732,8 @@ pub(super) fn install(world: &mut World);
 
 - `show`: 土台が `Usable` でなければ仕事を送らず、番号だけを返して `progress` を `Failed` にする。土台は起動中の仕事を溜めて後で出すので、呼び手が `ready` を見忘れても、さかのぼって出ないようにするため（要件 7.4）。
 - `progress`: 何度読んでも同じ答えを返す。`live` と番号が違えば `Closed`。結果が届いていれば、`Failed`・`Unavailable`・`Stopped` は `Failed(理由)`、`Dismissed` は `Closed`。届いておらず `opened()` が真なら `Shown`、偽なら `Opening`。
-- 受け口を結果が来るまで `closing` に残す。先に落とすと、土台が 1 回ごとに `info!`（`reactor_outcome_discarded`）を残すため。片付けは次の呼び出しのついでに行う。
+- 受け口を結果が来るまで `closing` に残す。先に落とすと、土台が 1 回ごとに `info!`（`reactor_outcome_discarded`）を残すため。片付けは、次の項の系が毎刻み行う。
+- 知らせを汲む系（`ReactorPumped`）は見張りの後に走るので、その刻みの番は知らせを読めない。汲んだ後に走る系を 1 つ足し、`live` の進み具合が変わった刻みだけ `TickWaker` で次の刻みを起こす。変わらない刻みは起こさない。
 - 仕事は 1 本の線で送った順に届く。ボタンを押した刻みは「ツールチップを消す → メニューを開く」の順になる。
 
 #### TooltipPart（areka-reactor）

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 ///
 /// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
 /// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
-const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 67] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -308,6 +308,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
         "TickWaker::new().wake_after(",
     ),
     (
+        "areka/reactor/tooltip.rs",
+        crate_source!("areka", "src/reactor/tooltip.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
         "areka/reactor/trial.rs",
         crate_source!("areka", "src/reactor/trial.rs"),
         "TickWaker::new().wake_after(",
@@ -361,7 +366,7 @@ fn every_areka_producer_wakes_the_tick() {
 
 /// wintf に依存できない背景のエンジンで、線へ届けた後に配送の知らせ（`areka_actor::delivered`）を
 /// 出す所（見出し・中身・呼出の数）。知らせは本体の `tick_gate_config` が次の tick の起床へ結ぶ。
-const DELIVERY_REPORTERS: [(&str, &str, usize); 3] = [
+const DELIVERY_REPORTERS: [(&str, &str, usize); 4] = [
     (
         "areka-kanade/actor_stop.rs",
         crate_source!("areka-kanade", "src/actor_stop.rs"),
@@ -370,6 +375,11 @@ const DELIVERY_REPORTERS: [(&str, &str, usize); 3] = [
     (
         "areka-mcp/tools/bridge.rs",
         crate_source!("areka-mcp", "src/tools/bridge.rs"),
+        1,
+    ),
+    (
+        "areka-reactor/reactor_thread/mod.rs",
+        crate_source!("areka-reactor", "src/reactor_thread/mod.rs"),
         1,
     ),
     (

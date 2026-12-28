@@ -5,6 +5,7 @@ mod env;
 pub(crate) mod icon_actions;
 mod icon_image;
 mod seat_icons;
+mod tooltip;
 mod trial;
 
 use bevy_ecs::world::World;
@@ -17,10 +18,16 @@ pub(crate) fn register(world: &mut World) {
     seat_icons::register(world);
 }
 
-/// 環境変数を 1 回読み、土台を起こし、確かめの走りが在れば最小の消費者を足す。
+/// 環境変数を 1 回読み、土台を起こし、確かめの走りが在れば最小の消費者も足す。
 pub(crate) fn install(world: &mut World) {
     let env = env::read();
     desk::install(world, env.runtime_check);
+    attach(world, env.trial);
+}
+
+/// 起こした土台を使うものを足す。
+fn attach(world: &mut World, trial: Option<env::TrialSpec>) {
     seat_icons::sync_all(world);
-    trial::install(world, env.trial);
+    tooltip::install(world);
+    trial::install(world, trial);
 }
