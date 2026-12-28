@@ -109,3 +109,9 @@
 - 役者の差し替えを選ぶ画面は、描く側であるこの spec が持つ。`ghost-material-metadata` は、差し替えられる役者と候補を答えて、選んだ結果を覚える口までを作る。
 - 画面を作るかどうかと、いつ作るかは、この spec の要件で決める。合成シェルの借り先を入れ替える画面でも、同じ口を使う。
 - 出どころ: `ghost-material-metadata/requirements.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`composite-shell` より・2026-12-28）
+
+- 相手のシェルを探す所は `areka-ghost/src/catalog_lender.rs` の `find_lender`。読み込みからは `ShellLocator`（本物は `areka-runtime/src/shell_locator.rs`）を通して呼ぶ。別に作らずに使う。
+- 借りたサーフェスには、読み込みのたびに 1,000,000,000 からの番号を割り当てる。番号を控えて持ち越す所は、`areka-emo-compose/src/surface_renumber.rs` の `SurfaceRenumber` を通す。
+- 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。
