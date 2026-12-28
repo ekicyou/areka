@@ -14,7 +14,7 @@ use super::looks::TargetLooks;
 use super::overflow::TargetOverflow;
 use super::scale_change::AppliedScale;
 use crate::draw_nodes::DrawNodes;
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTones};
 use crate::hit_shapes::HitMasks;
 
 use super::{
@@ -69,6 +69,8 @@ pub enum VisibilityOwnership {
 pub(super) struct PresentTarget {
     /// 合成入力（構築時 `bind_atlas` 済み・不変）。
     pub(super) emo_world: EmoWorld,
+    /// `emo_world` の、絵の組ごとの葉の直し方。
+    pub(super) tones: LeafTones,
     /// アトラス正本（不変・`InvalidateCache` の再合成源）。
     pub(super) atlas: AtlasTable,
     /// 合成器（状態非保持・スクラッチのみ再利用）。

@@ -46,11 +46,11 @@ use areka_sakura::SCOPE_TAG_CARRIER;
 use dola::TimePoint;
 use dola::cue::{ActorKey, CueCommand, CueTarget, OriginNotice, TalkCue, cue_target_of};
 
-use crate::bind::BindResolver;
+use crate::bind::{BindResolver, DressCarry, restore_dress};
 use crate::looper::{LoopRuntime, SerikoLoopConfig};
 use crate::output::{DisplayCommand, RebaseKind, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
+use crate::state::{ApplyOutcome, DressNote, ScopeStates, Slot, StageNote};
 use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
@@ -112,6 +112,15 @@ pub enum SerikoMsg {
     },
     /// 外して作り直したスコープの今の面の出し直しの依頼（[`SerikoSink::send_reshow`]）。
     Reshow { actor: ActorKey },
+    /// まだ面を出していないスコープの、最後に出した面（[`SerikoSink::send_last_surface`]・表示は変えない）。
+    LastSurface { actor: ActorKey, surface: u32 },
+    /// ゴーストの読み直しの前の着せ替え（[`SerikoSink::send_dress_restore`]）。
+    DressRestore {
+        actor: ActorKey,
+        at: TimePoint,
+        carried: Vec<DressCarry>,
+        notes: Vec<DressNote>,
+    },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
     /// トークの終わり（合図か置き直しの知らせを送った複製が落ちるときに 1 回・その後に届く）。
@@ -141,6 +150,8 @@ pub enum SerikoReplace {
         fallback: crate::ShellSurfaceFallback,
         /// 新しいシェルの箱の材料（[`SerikoMsg::TextRoutingApplied`] が届いたときに効く）。
         text_routing: crate::TextRouting,
+        /// 新しいシェルの、名指しで出す既定の面の候補。
+        naming_defaults: NamingDefaults,
         /// 差し替えの後も残すスコープ（残さないスコープの状態は `Rebased` の前に忘れる）。
         keep: BTreeSet<ActorKey>,
     },
@@ -276,6 +287,7 @@ where
                         shell_table,
                         fallback,
                         text_routing,
+                        naming_defaults,
                         keep: _,
                     } => {
                         shell_table.check_hover_keys(&static_binds);
@@ -284,13 +296,12 @@ where
                         bind_resolver = new_bind_resolver;
                         states.rebase_shell(static_binds);
                         // 合図の前に今の面を戻り先へ替える＝最初から戻り先の面を出す。
-                        for outcome in states.fall_back_shell_surfaces(&fallback) {
-                            log_shell_fallback(&outcome);
-                        }
-                        states.fall_back_text_surfaces(&fallback);
+                        carry_surfaces(&mut states, &mut loop_runtime, &fallback);
                         if loop_runtime.replace_shell_table(shell_table) {
                             loop_runtime.seed_talk_routes(&states);
                         }
+                        loop_runtime
+                            .replace_naming(naming_defaults, text_routing.surface_ids.clone());
                         next_routing = Some((text_routing, fallback));
                         (epoch, at, RebaseKind::Shell, Vec::new())
                     }
@@ -467,6 +478,21 @@ fn dispatch_message<O: SurfaceOutput>(
         }
         SerikoMsg::Reshow { actor } => {
             scope_arm::on_reshow(states, out, actor);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::LastSurface { actor, surface } => {
+            states.restore_last_surface(&actor, surface);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::DressRestore {
+            actor,
+            at,
+            carried,
+            notes,
+        } => {
+            bind_arm::redress(states, loop_runtime, out, &actor, at, |states| {
+                restore_dress(states, bind_resolver, &actor, &carried, notes)
+            });
             return ControlFlow::Continue(());
         }
         SerikoMsg::OriginSet(notice) => {
@@ -736,8 +762,7 @@ pub use scope_arm::NamingDefaults;
 #[path = "actor_shell_arm.rs"]
 mod shell_arm;
 use shell_arm::{
-    log_balloon_fallback, log_balloon_missing, log_shell_fallback, on_stage, on_surface_shown,
-    rebased,
+    carry_surfaces, log_balloon_fallback, log_balloon_missing, on_stage, on_surface_shown, rebased,
 };
 #[cfg(test)]
 #[path = "actor_balloon_face_tests.rs"]
@@ -749,11 +774,18 @@ mod bind_loop_tests;
 #[path = "actor_bind_noevent_tests.rs"]
 mod bind_noevent_tests;
 #[cfg(test)]
+#[path = "actor_carry_tests.rs"]
+mod carry_tests;
+
+#[cfg(test)]
 #[path = "actor_calls_tests.rs"]
 mod calls_tests;
 #[cfg(test)]
 #[path = "actor_dispatch_tests.rs"]
 mod dispatch_tests;
+#[cfg(test)]
+#[path = "actor_dress_transcript_tests.rs"]
+mod dress_transcript_tests;
 #[cfg(test)]
 #[path = "actor_event_time_tests.rs"]
 mod event_time_tests;
@@ -763,6 +795,9 @@ mod hover_scene_tests;
 #[cfg(test)]
 #[path = "actor_inbox_capacity_tests.rs"]
 mod inbox_capacity_tests;
+#[cfg(test)]
+#[path = "actor_lent_dress_tests.rs"]
+mod lent_dress_tests;
 #[cfg(test)]
 #[path = "actor_origin_tests.rs"]
 mod origin_tests;

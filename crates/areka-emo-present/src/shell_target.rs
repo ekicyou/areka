@@ -1,7 +1,7 @@
 //! シェルのフォルダから面の絵を組み立てる読み込みの入口（`shell_target`）。
 //!
 //! fs を触るのは [`load_shell_target`]（上限を渡す兄弟 [`load_shell_target_with_limits`]）と
-//! [`load_shell_target_quiet`] だけで、触らない核は `build_core`（テストは `build_shell_target`
+//! [`load_shell_target_quiet`]、相手を探す口も受ける [`load_shell_target_from`] だけで、触らない核は `build_core`（テストは `build_shell_target`
 //! 経由でメモリ上の復号器で通す）。
 //!
 //! `select_surface_images` は `surface<数字>.png` というファイル名の慣習だけで置かれた絵を、
@@ -22,30 +22,41 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, BakeError, ElementDecoder, PackConfig, SetId,
     SurfaceSet, UseSelfAlpha, bake_quiet, bake_with_limits,
 };
-use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{
-    AssetColorSpace, BaseImageReport, BoxIssue, BoxLayout, BoxReport, ComposeMode, ElementKind,
-    EmoWorld, NestIssue, NestReport, ShapeIssue, element_kind, fold_boxes, shape_issues,
+    AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
+    Lenders, LentKeys, NestReport, element_kind, fold_boxes, shape_issues,
 };
 use areka_parsers::charset::{DefaultEncoding, decode};
+use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    Shell, ShellText, Surface,
+    LenderId, Shell, ShellText, Surface, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
+use crate::shell_locator::{LoadMode, ShellSource};
+use crate::shell_weave::copy::OwnShell;
+use crate::shell_weave::log::{LenderLoad, log_lenders, nest_surface, shape_surface};
+use crate::shell_weave::override_log::{log_box_issues, log_overrides};
+use crate::shell_weave::overrides::aim_boxes;
+use crate::shell_weave::picture::image_fields;
+use crate::shell_weave::read::author_dpi;
+use crate::shell_weave::sets::{BakeList, split_by_set};
+use crate::shell_weave::{SetDir, Woven, weave};
+use issue_log::{log_nest_issue, log_shape_issues, undrawn_elements};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
-const SURFACES_TXT: &str = "surfaces.txt";
+pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
 
 /// シェルの設定ファイル名（透過の宣言 `seriko.use_self_alpha` を [`load_shell_target`] が読む）。
-const DESCRIPT_TXT: &str = "descript.txt";
+pub(crate) const DESCRIPT_TXT: &str = "descript.txt";
 
 /// シェルの面画像の接頭辞（大小無視で比較される）。
 const SURFACE_PREFIX: &str = "surface";
@@ -168,6 +179,8 @@ pub struct ShellTarget {
     atlas: AtlasTable,
     /// 焼く段で落ちた絵（記録を出すのは [`load_shell_target`]）。
     bake_errors: Vec<BakeError>,
+    /// `bake_errors` の絵の組（添字は同じ）。
+    bake_error_sets: Vec<SetId>,
     /// 土台の絵の決定の結果。`build_core` が組んだ面の表から写して持つ（記録のために組み直さない）。
     base_images: BaseImageReport,
     /// 相手の面が存在しないコマの「(コマを持つ面, 相手の番号)」。
@@ -193,7 +206,9 @@ pub struct ShellTarget {
     /// 読み込みで組んだ面の表（atlas は未装着・[`ShellTarget::take_world`] が 1 度だけ渡す）。
     world: Option<EmoWorld>,
     /// `region` の画像のマスクの集まり（組む面の表すべてが同じ実体を分け合う）。
-    region_masks: std::sync::Arc<areka_emo_compose::RegionMasks>,
+    region_masks: Arc<areka_emo_compose::RegionMasks>,
+    /// 借り口の表と鍵の表（合成シェルでなければ空・組む面の表すべてに載せる）。
+    lent: (Arc<Lenders>, LentKeys),
 }
 
 // `EmoWorld` は `Debug` を持たないので手で書く（面の表は有無だけを出す）。
@@ -204,6 +219,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("images", &self.images)
             .field("atlas", &self.atlas)
             .field("bake_errors", &self.bake_errors)
+            .field("bake_error_sets", &self.bake_error_sets)
             .field("base_images", &self.base_images)
             .field("dangling", &self.dangling)
             .field("boxes", &self.boxes)
@@ -217,6 +233,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("compose_mode", &self.compose_mode)
             .field("world", &self.world.as_ref().map(|_| "EmoWorld"))
             .field("region_masks", &self.region_masks.unreadable())
+            .field("lent", &self.lent)
             .finish()
     }
 }
@@ -230,6 +247,13 @@ impl ShellTarget {
     /// 焼く段で落ちた絵の一覧（`emo2` では 0 件）。
     pub fn bake_errors(&self) -> &[BakeError] {
         &self.bake_errors
+    }
+
+    /// 焼く段で落ちた絵のうち、シェル自身の絵の一覧（借りた相手の絵を除く）。
+    pub fn own_bake_errors(&self) -> impl Iterator<Item = &BakeError> {
+        let sets = self.bake_error_sets.iter();
+        let errors = sets.zip(&self.bake_errors);
+        errors.filter_map(|(set, error)| (*set == SetId(0)).then_some(error))
     }
 
     /// 箱の定義の表とサーフェス番号ごとの置き場所の表（箱の無いシェルでは空）。
@@ -252,6 +276,7 @@ impl ShellTarget {
     /// 読み込みの記録は出さない（装着の記録だけが組むたびに出る）。
     pub fn build_world(&self) -> EmoWorld {
         let mut world = EmoWorld::build_with_images_quiet(&self.shell, &self.images);
+        world.set_lenders(self.lent.0.clone(), self.lent.1.clone());
         world.bind_atlas(&self.atlas, SetId(0));
         world.set_region_masks(self.region_masks.clone());
         world.set_asset_space(self.asset_space);
@@ -294,7 +319,7 @@ impl ShellTarget {
 /// # Errors
 ///
 /// フォルダの一覧が取れない（[`ShellLoadError::List`]）・`surfaces.txt` が在るのに読めない
-/// （[`ShellLoadError::Read`]）・面が 1 つも無い（[`ShellLoadError::Empty`]）。
+/// （[`ShellLoadError::Read`]）・合成シェルでないのに面が 1 つも無い（[`ShellLoadError::Empty`]）。
 /// 一覧の中の 1 件だけが取れない場合は、その 1 件を飛ばして続行する（失敗にしない）。
 ///
 /// `surfaces.txt` が無い、または面を 1 つも定義しないときは、面の画像が 1 つ以上在れば画像だけで
@@ -321,7 +346,7 @@ pub fn load_shell_target_with_limits(
     decoder: &impl ElementDecoder,
     limits: AnimationLimits,
 ) -> Result<ShellTarget, ShellLoadError> {
-    load_shell_target_with(shell_dir, decoder, LoadRecords::Emit, limits)
+    load_without_lenders(shell_dir, decoder, LoadMode::Display(limits))
 }
 
 /// [`load_shell_target`] と同じ中身で読み、読み込みの記録を出さない（採寸の読み）。戻り値は [`load_shell_target`] と等しい。
@@ -333,24 +358,55 @@ pub fn load_shell_target_quiet(
     shell_dir: &Path,
     decoder: &impl ElementDecoder,
 ) -> Result<ShellTarget, ShellLoadError> {
-    // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が環境から取る）。
-    load_shell_target_with(
-        shell_dir,
-        decoder,
-        LoadRecords::Quiet,
-        AnimationLimits::current(),
-    )
+    load_without_lenders(shell_dir, decoder, LoadMode::Measure)
+}
+
+fn load_without_lenders(
+    dir: &Path,
+    decoder: &impl ElementDecoder,
+    mode: LoadMode,
+) -> Result<ShellTarget, ShellLoadError> {
+    load_shell_target_from(&ShellSource::without_lenders(dir), decoder, mode)
+}
+
+/// 相手を探す口とゴーストのフォルダも受ける [`load_shell_target`]。`mode` が測りなら記録を出さない。
+///
+/// # Errors
+///
+/// [`load_shell_target`] と同じ 3 つ。
+pub fn load_shell_target_from(
+    source: &ShellSource<'_>,
+    decoder: &impl ElementDecoder,
+    mode: LoadMode,
+) -> Result<ShellTarget, ShellLoadError> {
+    let (records, limits) = match mode {
+        LoadMode::Display(limits) => (LoadRecords::Emit, limits),
+        // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が環境から取る）。
+        LoadMode::Measure => (LoadRecords::Quiet, AnimationLimits::current()),
+    };
+    load_shell_target_with(source, decoder, records, limits)
 }
 
 /// 読み込みの中身（1 本）。読み込みの記録は `records` が出すときだけ出し、3 つの失敗の
 /// `error!` は `records` に関わらず出す。
 fn load_shell_target_with(
-    shell_dir: &Path,
+    source: &ShellSource<'_>,
     decoder: &impl ElementDecoder,
     records: LoadRecords,
     limits: AnimationLimits,
 ) -> Result<ShellTarget, ShellLoadError> {
-    let names = list_file_names(shell_dir, records)?;
+    let shell_dir = source.dir;
+    let names = list_file_names(shell_dir, records).map_err(|source| {
+        tracing::error!(
+            shell_dir = %shell_dir.display(),
+            error = %source,
+            "shell: シェルのフォルダの一覧に失敗（画像 0 件として先へ進まない）"
+        );
+        ShellLoadError::List {
+            path: shell_dir.to_path_buf(),
+            source,
+        }
+    })?;
     let selection = select_surface_images(&names);
 
     // 重複と桁溢れは `build_core` へ渡すと消えるので、渡す前に記録する。
@@ -389,17 +445,18 @@ fn load_shell_target_with(
     };
     let ShellText {
         shell,
-        boxes,
+        mut boxes,
         undrawn,
         image_elements,
         cursor_braces,
         mut issues,
+        mut lent,
     } = areka_parsers::shell::parse_all(&content);
-    let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
+    let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, &mut lent, records);
     let unused =
         digit_image::resolve_digit_images(&mut shell, &mut issues, &names, &selection.images);
     let image_only = shell.surfaces.is_empty();
-    if image_only && selection.images.is_empty() {
+    if image_only && selection.images.is_empty() && !lent.uses_syntax {
         tracing::error!(
             shell_dir = %shell_dir.display(),
             surfaces_txt,
@@ -434,13 +491,61 @@ fn load_shell_target_with(
     );
     let asset_space = crate::asset_space::read_asset_space(shell_dir, descript.as_deref(), records);
 
+    let mut traced = None;
+    let mut writers = Vec::new();
+    let (shell, dirs, lent_tables) = if lent.uses_syntax {
+        let clips = digit_image::nested_clips(&shell);
+        let own = OwnShell {
+            shell,
+            lent: &lent,
+            images: &selection.images,
+            // 崩れた行は、同じ descript.txt を読む呼び手が記録する。
+            binds: &read_bindgroup_defaults_quiet(shell_dir, DefaultEncoding::Ansi).0,
+        };
+        let Woven {
+            shell,
+            lenders,
+            keys,
+            dirs,
+            traced: borrowed,
+            unfit,
+            over_lines,
+            own_braces,
+            writers: by_brace,
+            override_notes,
+            own_clips,
+        } = weave(source, own, use_self_alpha, records);
+        let dropped = aim_boxes(&mut boxes, &shell, own_braces);
+        if dropped > 0 && records.emits() {
+            tracing::warn!(
+                braces = dropped,
+                "shell: 長い名前の箱を写す量が上限を超えるので、箱を置かない"
+            );
+        }
+        let is_image = image_fields(&borrowed.pictures);
+        digit_image::settle_clips(&mut issues, clips, |field| {
+            is_image.contains(&(borrowed.own.as_str(), field))
+        });
+        writers = by_brace;
+        traced = Some((borrowed, unfit, over_lines, override_notes, own_clips));
+        (shell, dirs, (lenders, keys))
+    } else {
+        let dir = shell_dir.to_path_buf();
+        let own = SetDir {
+            dir,
+            use_self_alpha,
+        };
+        (shell, vec![own], Default::default())
+    };
+
     let mut target = build_core(
         shell,
         &boxes,
         selection,
-        shell_dir,
+        &dirs,
+        &writers,
+        lent_tables,
         decoder,
-        use_self_alpha,
         records,
         limits,
     );
@@ -473,30 +578,33 @@ fn load_shell_target_with(
                 "shell: element0 が在るため面の画像を土台に使わなかった"
             );
         }
-        for &(surface_id, dangling_target) in &target.dangling {
+        // 借りたサーフェスと相手の絵の分は、相手ごとの記録が出す。
+        let own = |surface| target.lent.0.lent(surface).is_none();
+        for &(surface_id, dangling_target) in target.dangling.iter().filter(|d| own(d.0)) {
             tracing::warn!(
                 surface_id,
                 target = dangling_target,
                 "shell: コマの相手の面が宣言も画像も無い（描かずに続行）"
             );
         }
-        for error in &target.bake_errors {
+        let error_sets = target.bake_error_sets.iter().copied();
+        let bake_errors: Vec<_> = error_sets.zip(&target.bake_errors).collect();
+        for error in target.own_bake_errors() {
             tracing::error!(error = %error, "shell: shell bake で脱落した element");
         }
-        for issue in &target.nest_report.issues {
-            log_nest_issue(issue);
+        let nest = target.nest_report.issues.iter();
+        for issue in nest.filter(|issue| own(nest_surface(issue))) {
+            log_nest_issue(issue, None);
         }
-        if let Some(world) = &target.world {
-            log_shape_issues(&shape_issues(world));
-        }
-        digit_image::log_surfaces_over_images(&unused);
-        for issue in &target.box_report.issues {
-            log_box_issue(issue);
-        }
-        let not_composed = image_elements
+        let shapes = target.world.as_ref().map(shape_issues).unwrap_or_default();
+        let own_shapes = shapes
             .iter()
-            .filter(|line| !is_implemented_name(&line.method));
-        for line in undrawn.iter().chain(not_composed) {
+            .filter(|issue| shape_surface(issue).is_none_or(own));
+        log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>(), None);
+        digit_image::log_surfaces_over_images(&unused);
+        let traced_lenders = traced.as_ref().map(|t| &t.0);
+        log_box_issues(&target.box_report.issues, traced_lenders, &target.lent.0);
+        for line in undrawn_elements(undrawn, image_elements) {
             tracing::warn!(
                 heading = line.heading.as_str(),
                 element = line.element.as_str(),
@@ -514,7 +622,28 @@ fn load_shell_target_with(
                 "shell: 箱を読んだ（書かれた balloon.*ブレスの数・箱の置き場所を持つサーフェスの数）"
             );
         }
-        if image_only {
+        if let (Some((traced, unfit, over_lines, notes, own_clips)), Some(world)) =
+            (&traced, &target.world)
+        {
+            log_lenders(&LenderLoad {
+                traced,
+                unfit,
+                over_lines,
+                refused: &lent.refused,
+                own_dpi: author_dpi(descript.as_deref().unwrap_or_default()),
+                dirs: &dirs,
+                atlas: &target.atlas,
+                bake_errors: &bake_errors,
+                regions: target.region_masks.unreadable(),
+                world,
+                dangling: &target.dangling,
+                nest: &target.nest_report.issues,
+                shapes: &shapes,
+                own_clips,
+            });
+            log_overrides(notes, traced);
+        }
+        if image_only && !target.images.is_empty() {
             tracing::info!(
                 shell_dir = %shell_dir.display(),
                 surfaces_txt,
@@ -562,27 +691,34 @@ pub(crate) fn build_shell_target_with_boxes(
     decoder: &impl ElementDecoder,
     use_self_alpha: UseSelfAlpha,
 ) -> ShellTarget {
+    let own = SetDir {
+        dir: shell_dir.to_path_buf(),
+        use_self_alpha,
+    };
     build_core(
         shell,
         boxes,
         selection,
-        shell_dir,
+        &[own],
+        &[],
+        Default::default(),
         decoder,
-        use_self_alpha,
         LoadRecords::Emit,
         AnimationLimits::current(),
     )
 }
 
-/// 核の中身（1 本）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
-#[allow(clippy::too_many_arguments)] // 中の核 1 本の引数（上限を足して 8 つ）。束ねる型は作らない。
+/// 核の中身（1 本）。`dirs` は絵の組ごとのフォルダと透過の設定（添字は [`SetId`]・0 はシェル自身）、
+/// `writers` はブレスごとの書いたシェルの借り口（[`Woven::writers`]）、`lent` は借り口の表と鍵の表（合成シェルでなければ空）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
+#[allow(clippy::too_many_arguments)] // 中の核 1 本の引数。束ねる型は作らない。
 fn build_core(
     shell: Shell,
     boxes: &[BoxDefinition],
     selection: SurfaceImageSelection,
-    shell_dir: &Path,
+    dirs: &[SetDir],
+    writers: &[LenderId],
+    lent: (Arc<Lenders>, LentKeys),
     decoder: &impl ElementDecoder,
-    use_self_alpha: UseSelfAlpha,
     records: LoadRecords,
     limits: AnimationLimits,
 ) -> ShellTarget {
@@ -591,9 +727,11 @@ fn build_core(
     // 土台に使う画像は面の表を組んで初めて決まる（`element0` が在る面では使わない）。
     // この表は捨てずに持ち、`take_world` が 1 度渡す。
     let mut probe = if records.emits() {
-        EmoWorld::build_with_images(&shell, &images)
+        EmoWorld::build_with_lenders(&shell, &images, lent.0.clone(), lent.1.clone())
     } else {
-        EmoWorld::build_with_images_quiet(&shell, &images)
+        let mut quiet = EmoWorld::build_with_images_quiet(&shell, &images);
+        quiet.set_lenders(lent.0.clone(), lent.1.clone());
+        quiet
     };
     let base_images = probe.base_images().clone();
     let dangling = probe.dangling_pattern_targets();
@@ -603,11 +741,11 @@ fn build_core(
         .filter(|&id| !box_layout.placements(id).is_empty())
         .count();
     let nest_report = probe.nest_report();
-    let region_masks = regions::load_region_masks(&probe, shell_dir, decoder, records);
+    let region_masks = regions::load_region_masks(&probe, dirs, decoder, records);
     probe.set_region_masks(region_masks.clone());
 
     // ここまで数字だけで残った element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
-    // その名前の絵を読みに行って脱落の `error!` になるので外す。
+    // その名前の絵を読みに行って脱落の `error!` になるので外す。指す先の無い `シェル:名前` も開かない。
     let mut surfaces = shell.surfaces.clone();
     let appends_start = surfaces.len();
     surfaces.extend(shell.appends.iter().map(|append| Surface {
@@ -618,9 +756,10 @@ fn build_core(
     }));
     let appends = appends_start..surfaces.len();
     for surface in &mut surfaces {
-        surface
-            .elements
-            .retain(|e| element_kind(&e.path) == ElementKind::Image);
+        surface.elements.retain(|e| {
+            element_kind(&e.path) == ElementKind::Image
+                && split_lent_picture(e.path.as_str()).is_none()
+        });
     }
     surfaces.extend(
         base_images
@@ -629,17 +768,25 @@ fn build_core(
             .map(|(&id, file)| base_image_surface(id, file)),
     );
 
-    let set = SurfaceSet {
-        appends,
-        surfaces: &surfaces,
-        base_dir: shell_dir,
-        alpha_params: AlphaParams { use_self_alpha },
-    };
-    let sets = std::slice::from_ref(&set);
-    let baked = if records.emits() {
-        bake_with_limits(sets, decoder, PackConfig::default(), limits)
+    let lists = if lent.0.is_composite() {
+        split_by_set(surfaces, &appends, writers, &lent.0, dirs.len())
     } else {
-        bake_quiet(sets, decoder, PackConfig::default())
+        vec![BakeList { surfaces, appends }]
+    };
+    let sets: Vec<SurfaceSet> = (lists.iter().zip(dirs))
+        .map(|(list, set)| SurfaceSet {
+            appends: list.appends.clone(),
+            surfaces: &list.surfaces,
+            base_dir: &set.dir,
+            alpha_params: AlphaParams {
+                use_self_alpha: set.use_self_alpha,
+            },
+        })
+        .collect();
+    let baked = if records.emits() {
+        bake_with_limits(&sets, decoder, PackConfig::default(), limits)
+    } else {
+        bake_quiet(&sets, decoder, PackConfig::default())
     };
 
     ShellTarget {
@@ -647,6 +794,7 @@ fn build_core(
         images,
         atlas: baked.table,
         bake_errors: baked.errors,
+        bake_error_sets: baked.error_sets,
         base_images,
         dangling,
         boxes: box_layout,
@@ -655,195 +803,12 @@ fn build_core(
         nest_report,
         ignored_pna: baked.ignored_pna,
         cursor_braces: Vec::new(),
-        use_self_alpha,
+        use_self_alpha: dirs[0].use_self_alpha,
         asset_space: AssetColorSpace::default(),
         compose_mode: ComposeMode::default(),
         world: Some(probe),
         region_masks,
-    }
-}
-
-/// 入れ子の報告の 1 件を `warn!` 1 行にする（親・element・指した番号）。
-fn log_nest_issue(issue: &NestIssue) {
-    match issue {
-        NestIssue::MissingTarget {
-            surface,
-            element,
-            target,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            target = target.as_str(),
-            "shell: element定義が指したサーフェスが無いので置かない"
-        ),
-        NestIssue::Cycle {
-            surface,
-            element,
-            target,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            target = *target,
-            "shell: element定義の参照が循環するので、先祖へ戻る参照を置かない"
-        ),
-    }
-}
-
-/// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern・知らない sort）を 1 件 1 行の
-/// `warn!` にする。描かないメソッドの pattern と同じ pattern の循環は、描かない 1 行に寄せる。
-fn log_shape_issues(issues: &[ShapeIssue]) {
-    let undrawn: BTreeSet<(u32, u32, u32)> = issues
-        .iter()
-        .filter_map(|i| match i {
-            ShapeIssue::UndrawnPattern {
-                surface,
-                animation,
-                pattern,
-                ..
-            } => Some((*surface, *animation, *pattern)),
-            _ => None,
-        })
-        .collect();
-    for issue in issues {
-        match issue {
-            ShapeIssue::UnknownAnimationSort { value } => tracing::warn!(
-                value = value.as_str(),
-                "shell: animation-sort の値が ascend／descend でないので descend として組む"
-            ),
-            ShapeIssue::Cycle {
-                surface,
-                animation,
-                pattern,
-                target,
-            } => {
-                if !undrawn.contains(&(*surface, *animation, *pattern)) {
-                    tracing::warn!(
-                        surface_id = *surface,
-                        animation_id = *animation,
-                        pattern = *pattern,
-                        target = *target,
-                        "shell: pattern の参照が循環するので、先祖へ戻る参照を置かない"
-                    );
-                }
-            }
-            ShapeIssue::UndrawnPattern {
-                surface,
-                animation,
-                pattern,
-                method,
-            } => tracing::warn!(
-                surface_id = *surface,
-                animation_id = *animation,
-                pattern = *pattern,
-                method = method.as_str(),
-                "shell: areka が描けない描画メソッドの pattern を描かない"
-            ),
-        }
-    }
-}
-
-/// 箱の報告の 1 件を `warn!` 1 行にする（欄は報告の対象の欄そのまま）。
-fn log_box_issue(issue: &BoxIssue) {
-    match issue {
-        BoxIssue::BraceEmptyName { heading } => tracing::warn!(
-            heading = heading.as_str(),
-            "shell: 名前が空の balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceMissingSize { name } => tracing::warn!(
-            name = name.as_str(),
-            "shell: size の無い balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceBadSize { name, value } => tracing::warn!(
-            name = name.as_str(),
-            value = value.as_str(),
-            "shell: size が正の整数 2 つとして読めない balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceNumericName { name } => tracing::warn!(
-            name = name.as_str(),
-            "shell: 名前が整数として読める balloon.*ブレスを採らない"
-        ),
-        BoxIssue::BraceReplaced { name } => tracing::warn!(
-            name = name.as_str(),
-            "shell: 同じ名前の balloon.*ブレスを後のもので置き換えた"
-        ),
-        BoxIssue::BraceKeyIgnored { name, key } => tracing::warn!(
-            name = name.as_str(),
-            key = key.as_str(),
-            "shell: 箱に当てはまらないキーを読み捨てた"
-        ),
-        BoxIssue::BraceBadFollow { name, value } => tracing::warn!(
-            name = name.as_str(),
-            value = value.as_str(),
-            "shell: font.follow の値が不正（scope として扱う）"
-        ),
-        BoxIssue::ElementBadNumber { surface, element } => tracing::warn!(
-            surface = *surface,
-            element = element.as_str(),
-            "shell: element番号が読めない箱の element定義を読み捨てた"
-        ),
-        BoxIssue::ElementUnknownBrace {
-            surface,
-            element,
-            name,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            "shell: 名前の balloon.*ブレスが無い箱の element定義を読み捨てた"
-        ),
-        BoxIssue::ElementBadPosition {
-            surface,
-            element,
-            name,
-            x,
-            y,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            x = x.as_str(),
-            y = y.as_str(),
-            "shell: X・Y が整数として読めない箱の element定義を読み捨てた"
-        ),
-        BoxIssue::ElementDuplicateName {
-            surface,
-            element,
-            name,
-            kept,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            kept = *kept,
-            "shell: 同じ名前の箱の element定義のうち element番号が最小でないものを読み捨てた"
-        ),
-        BoxIssue::ElementBelowImage {
-            surface,
-            element,
-            name,
-            image_element,
-        } => tracing::warn!(
-            surface = *surface,
-            element = *element,
-            name = name.as_str(),
-            image_element = *image_element,
-            "shell: 箱の element番号が画像の element番号より小さい（箱は画像より手前に描く）"
-        ),
-        BoxIssue::AppendTargetMissing { surface, name } => tracing::warn!(
-            surface = *surface,
-            name = name.as_str(),
-            "shell: surface.append*ブレスの追記先のサーフェスが無いので箱の element定義を読み捨てた"
-        ),
-        BoxIssue::InChildSurface {
-            parent,
-            child,
-            name,
-        } => tracing::warn!(
-            parent = *parent,
-            child = *child,
-            name = name.as_str(),
-            "shell: 子として置かれたサーフェスの箱は親の中に置かない"
-        ),
+        lent,
     }
 }
 
@@ -855,18 +820,11 @@ fn log_box_issue(issue: &BoxIssue) {
 ///
 /// バルーンの `enumerate_file_names` を流用しないのは、失敗の型がバルーン専用
 /// （`BalloonLoadError`）で、フォルダを除かないためである。
-fn list_file_names(shell_dir: &Path, records: LoadRecords) -> Result<Vec<String>, ShellLoadError> {
-    let read_dir = std::fs::read_dir(shell_dir).map_err(|source| {
-        tracing::error!(
-            shell_dir = %shell_dir.display(),
-            error = %source,
-            "shell: シェルのフォルダの一覧に失敗（画像 0 件として先へ進まない）"
-        );
-        ShellLoadError::List {
-            path: shell_dir.to_path_buf(),
-            source,
-        }
-    })?;
+pub(crate) fn list_file_names(
+    shell_dir: &Path,
+    records: LoadRecords,
+) -> std::io::Result<Vec<String>> {
+    let read_dir = std::fs::read_dir(shell_dir)?;
 
     let mut names: Vec<String> = Vec::new();
     for entry in read_dir {
@@ -910,7 +868,7 @@ fn list_file_names(shell_dir: &Path, records: LoadRecords) -> Result<Vec<String>
 ///
 /// パスの綴りは採ったファイル名そのままで、面の表の層 0 の [`ElementPath`] と完全一致する。
 /// `AtlasTable::resolve` は文字列の完全一致で引くので、ここがずれると絵は記録も無く描かれない。
-fn base_image_surface(id: u32, file: &str) -> Surface {
+pub(crate) fn base_image_surface(id: u32, file: &str) -> Surface {
     Surface {
         targets: vec![AppendTarget::Single(id)],
         elements: vec![Element {
@@ -930,10 +888,13 @@ fn base_image_surface(id: u32, file: &str) -> Surface {
 mod regions;
 
 #[path = "shell_target_alias_file.rs"]
-mod alias_file;
+pub(crate) mod alias_file;
+
+#[path = "shell_target_issue_log.rs"]
+pub(crate) mod issue_log;
 
 #[path = "shell_target_digit_image.rs"]
-mod digit_image;
+pub(crate) mod digit_image;
 
 #[cfg(test)]
 #[path = "shell_target_test_support.rs"]
@@ -986,6 +947,10 @@ mod shape_issues_tests;
 #[cfg(test)]
 #[path = "shell_target_quiet_tests.rs"]
 mod quiet_tests;
+
+#[cfg(test)]
+#[path = "shell_target_source_tests.rs"]
+mod source_tests;
 
 #[cfg(test)]
 #[path = "shell_target_append_bake_tests.rs"]

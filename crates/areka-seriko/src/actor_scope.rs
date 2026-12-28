@@ -9,19 +9,20 @@ use dola::TimePoint;
 use dola::cue::{ActorKey, TalkCue};
 
 use super::{SerikoMsg, SerikoReplace, SerikoSink, emit_display, show_shell};
+use crate::bind::DressCarry;
 use crate::looper::LoopRuntime;
 use crate::output::{DisplayCommand, SurfaceOutput};
 use crate::resolve::SurfaceTarget;
 use crate::skin_facts::SkinFacts;
-use crate::state::{ScopeStates, Slot};
+use crate::state::{DressNote, ScopeStates, Slot};
 use crate::table::AnimationTable;
 
 /// 名指しで出す既定の面の候補（前から試す）。どちらも空なら名指しで面を出さない。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NamingDefaults {
-    /// descript に既定の面が書かれたスコープ → 候補の並び。
+    /// 自分の候補を持つスコープ（descript に既定の面が書かれたもの・合成シェルでは別名の在るものも）→ 候補の並び。
     pub written: BTreeMap<ActorKey, Vec<u32>>,
-    /// 書かれていないスコープの候補の並び。
+    /// そのほかのスコープの候補の並び。
     pub others: Vec<u32>,
 }
 
@@ -43,7 +44,7 @@ pub(super) fn on_scope_named<O: SurfaceOutput>(
     }
     let defaults = loop_runtime.naming_defaults();
     let candidates = defaults.written.get(scope).unwrap_or(&defaults.others);
-    let surface_ids = &loop_runtime.text_routing().surface_ids;
+    let surface_ids = loop_runtime.naming_surface_ids();
     let Some(&id) = candidates.iter().find(|id| surface_ids.contains(id)) else {
         if candidates.is_empty() {
             tracing::debug!(scope = %scope, "seriko: 名指しの既定の面の候補が無いので面を出さない");
@@ -159,6 +160,61 @@ impl SerikoSink {
     /// `None`（既定のまま）。
     pub fn worn_binds(&self, scope: u32) -> Option<BindSet> {
         self.worn.get(&ActorKey::from(scope.to_string()))
+    }
+
+    /// 合成シェルで窓のスコープ `scope` が最後に出した面（隠れている間も答える）。合成シェルでなければ `None`。
+    pub fn last_surface(&self, scope: u32) -> Option<u32> {
+        self.worn.last_surface(&ActorKey::from(scope.to_string()))
+    }
+
+    /// 着ている組か名前の控えの在るスコープ（昇順・窓が無くても、面を出していなくても載る）。
+    pub fn dressed_scopes(&self) -> BTreeSet<u32> {
+        self.worn.scopes()
+    }
+
+    /// 窓のスコープ `scope` の名前の控え（操作の古い順・合成シェルでなければ空）。
+    pub fn dress_notes(&self, scope: u32) -> Vec<DressNote> {
+        self.worn.notes(&ActorKey::from(scope.to_string()))
+    }
+
+    /// ゴーストの読み直しの前の着せ替えを送る: 既定との差 `carried` を、書かれた持ち主だけに当て、控え `notes` も
+    /// 戻す。`at` は当てる時刻。
+    ///
+    /// 受信端消失（アクター停止後）は shutdown 中の期待事象ゆえ [`SerikoSink::send_tick`] と同じく
+    /// `debug!` で観測して戻る。
+    pub fn send_dress_restore(
+        &self,
+        scope: ActorKey,
+        at: TimePoint,
+        carried: Vec<DressCarry>,
+        notes: Vec<DressNote>,
+    ) {
+        let msg = SerikoMsg::DressRestore {
+            actor: scope,
+            at,
+            carried,
+            notes,
+        };
+        if let Err(err) = self.tx.send(msg) {
+            tracing::debug!(
+                msg = ?err.0,
+                "seriko: inbox が消失; 読み直しの前の着せ替えを配送できず破棄した（shutdown 中の期待事象）"
+            );
+        }
+    }
+
+    /// 窓のスコープ `scope` が最後に出した面を、表示を変えずに送る。
+    ///
+    /// 受信端消失（アクター停止後）は shutdown 中の期待事象ゆえ [`SerikoSink::send_tick`] と同じく
+    /// `debug!` で観測して戻る。
+    pub fn send_last_surface(&self, scope: u32, surface: u32) {
+        let actor = ActorKey::from(scope.to_string());
+        if let Err(err) = self.tx.send(SerikoMsg::LastSurface { actor, surface }) {
+            tracing::debug!(
+                msg = ?err.0,
+                "seriko: inbox が消失; 最後に出した面を配送できず破棄した（shutdown 中の期待事象）"
+            );
+        }
     }
 }
 

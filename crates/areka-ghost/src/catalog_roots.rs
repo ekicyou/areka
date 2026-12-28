@@ -578,7 +578,8 @@ pub fn same_root(a: &Path, b: &Path) -> bool {
     root_key(a) == root_key(b)
 }
 
-pub(crate) fn root_key(p: &Path) -> String {
+/// 同じ根かを比べる鍵（絶対化し、末尾の区切りを落として `fold_key` に通した綴り）。
+pub fn root_key(p: &Path) -> String {
     // 絶対化に失敗する（空のパス等）ときはそのままの綴りで比べる。
     let abs = std::path::absolute(p).unwrap_or_else(|e| {
         tracing::warn!(

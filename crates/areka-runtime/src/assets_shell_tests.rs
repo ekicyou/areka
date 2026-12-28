@@ -51,6 +51,7 @@ fn named_shell_builds_assets_from_that_shells_pictures() {
         96,
         96,
         Some("second"),
+        &areka_emo_present::shell_locator::NoLocator,
         &areka_placement::DefaultSurfaces::builtin(),
         areka_emo_compose::ComposeMode::U8,
     )
@@ -97,4 +98,46 @@ fn shell_without_any_surface_maps_to_shell_empty_with_folder_wording() {
         !text.contains("surfaces.txt"),
         "surfaces.txt が無い場合もあるので、そのファイルの話にしない: {text}"
     );
+}
+
+/// 合成シェル自身の崩れた着せ替えの行は、資産づくり 1 回で 1 行だけ記録する。
+#[test]
+fn a_composite_shells_broken_bindgroup_row_is_recorded_once() {
+    let root = temp_path_kit::TempPath::under_target("composite-bind-once");
+    let shell = root.path().join("shell").join("master");
+    let master = root.path().join("ghost").join("master");
+    for dir in [&shell, &master] {
+        std::fs::create_dir_all(dir).expect("フォルダを作れる");
+    }
+    std::fs::write(master.join("descript.txt"), "charset,UTF-8\n").expect("ghost descript");
+    std::fs::write(
+        shell.join("descript.txt"),
+        "charset,UTF-8\nsakura.bindgroup010.default,1\n",
+    )
+    .expect("shell descript");
+    std::fs::write(
+        shell.join("surfaces.txt"),
+        "surface0\n{\n}\nsakura.surface.alias\n{\n10,[nobody:1]\n}\n",
+    )
+    .expect("surfaces.txt");
+    let decoder = areka_emo_atlas::WicDecoderArm::new().expect("WIC の復号器を作れる");
+
+    let (assets, lines) = log_capture_kit::capture(|| {
+        build_shell_assets(
+            root.path(),
+            None,
+            &areka_emo_present::shell_locator::NoLocator,
+            &[0],
+            96,
+            &areka_placement::DefaultSurfaces::builtin(),
+            areka_emo_compose::ComposeMode::U8,
+            &decoder,
+        )
+    });
+    assets.expect("合成シェルの資産を作れる");
+    let broken = lines
+        .iter()
+        .filter(|line| format!("{line:?}").contains("番号が数字だけの形でない"))
+        .count();
+    assert_eq!(broken, 1, "{lines:?}");
 }

@@ -77,6 +77,7 @@ fn switched_modes(ghost_root: &Path, boot: ComposeMode) -> (Vec<ComposeMode>, Ve
         balloon_dir: emo2_balloon_root(),
         compose_mode: boot,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     })
     .expect("シェルの切り替えの資産づくりは成功する");
     let SwapBuilt::Shell { assets: shell, .. } = shell else {

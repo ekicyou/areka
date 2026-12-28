@@ -286,9 +286,12 @@ fn build_and_spawn(world: &mut World) {
         if let Some(char_e) = windows.char_window(scope) {
             let emo_world = shell_target.build_world();
             // 初期 surface id: 測りと同じ答え（窓寸法と表示 surface の原寸が一致する）。
-            let surface_id = prepared
-                .default_surfaces
-                .initial_surface(scope, |id| emo_world.surface(id).is_some());
+            let surface_id =
+                prepared
+                    .default_surfaces
+                    .initial_surface(scope, emo_world.surface_keys(), |id| {
+                        emo_world.surface(id).is_some()
+                    });
             pending.push(PendingTarget {
                 target: TargetId(scope_u32 * 2),
                 window: char_e,

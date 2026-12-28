@@ -83,7 +83,7 @@ fn folder_name(value: &str) -> Option<&OsStr> {
 }
 
 /// 基のフォルダから外へ出うる相対パスか（`..`・根・ドライブ／UNC の頭を含む）。
-fn points_outside(value: &str) -> bool {
+pub fn points_outside(value: &str) -> bool {
     Path::new(value).components().any(|c| {
         matches!(
             c,

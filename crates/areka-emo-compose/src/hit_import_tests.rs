@@ -454,6 +454,6 @@ fn parent_direct_region_drops_child_same_name() {
     assert_eq!(names, ["R", "E", "C", "P", "G"]);
     assert!(matches!(
         w.hit_regions(0).unwrap()[4].shape,
-        CollisionShape::Region(ref r) if r.file == "p.png"
+        CollisionShape::Region(ref r) if r.file.as_str() == "p.png"
     ));
 }

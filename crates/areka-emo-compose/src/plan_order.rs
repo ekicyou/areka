@@ -32,7 +32,7 @@ use {super::push_bind_layer, crate::pattern::PatternState};
 ///
 /// # bind 非所属コマの合流拒否（最後の砦）
 ///
-/// 上記の合流で、**当 surface の `bind` を含む組み合わせ**に属する id のコマは `binds.contains(id)` のときだけ
+/// 上記の合流で、**当 surface の `bind` を含む組み合わせ**に属する id のコマは着せ替えが有効（[`Level::worn`]）なときだけ
 /// 合流する。`-1` 終端を持たないアニメは末尾到達後に最終コマを保持する仕様ゆえ、着せ替え ID が bind
 /// 集合から外れても保持コマが残り得る。上流の掃除が漏れても**外れたパーツが表示に残らない**
 /// 不変量を合成計画側でも保証する。**bind に属さないアニメ（純 `random` の `interval` 等）のコマは
@@ -56,7 +56,7 @@ pub(crate) fn order_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
             .iter()
             .filter(|a| {
                 if a.interval.needs_bind() {
-                    level.binds.contains(a.id)
+                    level.worn(a.id)
                 } else {
                     a.interval.is_always()
                 }
@@ -70,7 +70,7 @@ pub(crate) fn order_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
     for id in level.pattern.drawn_ids(part) {
         // 最後の砦: `bind` を含む組み合わせのコマは bind 集合に属するときだけ
         // 合流する。純 `bind` のコマは呼ばれて始まったものだけなので、無効でも合流する。bind に属さないアニメは無条件で合流する。
-        if is_gated_animation(master, &s.anims, id) && !level.binds.contains(id) {
+        if is_gated_animation(master, &s.anims, id) && !level.worn(id) {
             tracing::debug!(
                 target: "areka_emo_compose",
                 surface_id,

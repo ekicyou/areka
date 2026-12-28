@@ -17,7 +17,7 @@ use crate::pattern_word::{PatternWord, pattern_word};
 use crate::world::EmoWorld;
 
 /// 定義だけで決まる形の誤り 1 件。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ShapeIssue {
     /// `animation-sort` の値（原文）が `ascend`／`descend` でない。シェル全体に 1 つの欄なので面の番号は
     /// 持たない。合成は既定 `descend` として組む。
