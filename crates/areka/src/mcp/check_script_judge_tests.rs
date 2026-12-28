@@ -168,6 +168,20 @@ fn row05_call_ghost_is_known() {
 }
 
 #[test]
+fn row05_actor_enter_and_leave_are_known_but_other_first_arguments_are_not() {
+    silent(r"\![actor,enter,さくら,0]");
+    silent(r"\![actor,leave,さくら]");
+    silent(r"\![actor,leave]");
+    silent(r#"\![actor,enter,"さくら,姉",0]"#);
+    silent(r#"\![actor,leave,"さくら,姉"]"#);
+    fires(
+        r"\![actor,dance]",
+        Kind::UnknownCommand,
+        MSG_UNKNOWN_COMMAND,
+    );
+}
+
+#[test]
 fn row06_raw_surface_id_missing_or_out_of_range() {
     fires(r"\s[99999]", Kind::MissingSurface, MSG_MISSING_SURFACE);
     fires(r"\s[-2]", Kind::MissingSurface, MSG_MISSING_SURFACE);
