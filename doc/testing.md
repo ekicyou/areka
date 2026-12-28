@@ -125,10 +125,10 @@ $env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- 
 
 ### 上限いっぱいの説明書の実機の確かめ
 
-`crates/areka/tests/readme_markdown_real_run.rs` は、検体 `emo2` の写しのゴースト・シェル・バルーンに上限いっぱいの `readme.md` と画像を置き、説明書の窓を開く。`AREKA_REACTOR_REAL_RUN` を置いたときだけ子を起こし、置かないときは素通りする。本物の窓を出すので、排他テストの机を借りて回す（`doc/impl-watch.md`）。マウスとキーの入力は送らない。応えない時間の上限は最適化したビルドの実測から決めたので、必ず `--release` を付ける。
+`crates/areka/tests/readme_markdown_real_run.rs` は、検体 `emo2` の写しのゴースト・シェル・バルーンに上限いっぱいの `readme.md` と画像を置き、説明書の窓を開く。`AREKA_REACTOR_REAL_RUN` を置いたときだけ子を起こし、置かないときは素通りする。本物の窓を出すので、排他テストの机を借りて回す（`doc/impl-watch.md`）。マウスとキーの入力は送らないが、窓が開発者の入力を奪いうるので、帯も付ける（「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」）。応えない時間の上限は最適化したビルドの実測から決めたので、必ず `--release` を付ける。
 
 ```powershell
-$env:AREKA_REACTOR_REAL_RUN="1"; cargo test --release -p areka --test readme_markdown_real_run three_readmes -- --nocapture
+$env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --release -p areka --test readme_markdown_real_run three_readmes -- --nocapture
 ```
 
 - 置く場所を回して 3 回起こし、いちばん長く応えなかった置き方をもう 2 回起こす
@@ -137,26 +137,26 @@ $env:AREKA_REACTOR_REAL_RUN="1"; cargo test --release -p areka --test readme_mar
 
 ### emo2 の実機の試験とくり返し
 
-emo2 の検体を本物の areka で起こす試験は 2 本ある。どちらも環境変数で明示したときだけ子を起こし、明示しなければ素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借りる（`doc/impl-watch.md`）。1 本ずつ回し、ほかの実機の試験や負荷の走りと重ねない。回す前に、回す回数と所要時間の見込みを示しておく。
+emo2 の検体を本物の areka で起こす試験は 2 本ある。どちらも環境変数で明示したときだけ子を起こし、明示しなければ素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借り（`doc/impl-watch.md`）、帯を付けて回す（「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」）。1 本ずつ回し、ほかの実機の試験や負荷の走りと重ねない。回す前に、回す回数と所要時間の見込みを示しておく。
 
 #### 回し方
 
 件 1 の試験（`crates/areka/tests/emo2_real_run.rs`）は、新しい写しから emo2 を 1 回起こし、印（wire 成立・装着・`wrap=BudouxWordWrap`）を待ってから利用者と同じ閉じ方で閉じ、終了コード 0 を確かめる。1 回では揺れを見落とすので、3 回続けて回す。
 
 ```powershell
-$env:AREKA_EMO2_REAL_RUN="1"; cargo test -p areka --test emo2_real_run -- --nocapture
+$env:AREKA_EMO2_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test -p areka --test emo2_real_run -- --nocapture
 ```
 
 100% 相当で回すときは、子にだけ `__COMPAT_LAYER` を渡す `AREKA_EMO2_COMPAT_LAYER` に互換モードの値を置く（まず `DPIUNAWARE`、効かなければ `GDIDPISCALING DPIUNAWARE`）。時間の 1 行の `primary_dpi=96` で効いたことを見る（200% なら `192`）。
 
 ```powershell
-$env:AREKA_EMO2_REAL_RUN="1"; $env:AREKA_EMO2_COMPAT_LAYER="DPIUNAWARE"; cargo test -p areka --test emo2_real_run -- --nocapture
+$env:AREKA_EMO2_REAL_RUN="1"; $env:AREKA_EMO2_COMPAT_LAYER="DPIUNAWARE"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test -p areka --test emo2_real_run -- --nocapture
 ```
 
 くり返しの試験（`crates/areka/tests/emo2_first_load_repeat.rs`）は、新しい写しからの最初の起動を `AREKA_EMO2_REPEAT` の回数だけ回し、成功・LOAD の失敗・ほかの失敗を数える。基本の条件は 20 回以上回す。
 
 ```powershell
-$env:AREKA_EMO2_REPEAT="20"; cargo test -p areka --test emo2_first_load_repeat -- --nocapture
+$env:AREKA_EMO2_REPEAT="20"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test -p areka --test emo2_first_load_repeat -- --nocapture
 ```
 
 LOAD の失敗が 1 回でも出たら、`AREKA_EMO2_REPEAT_DROP` で取り合いの相手を 1 つずつ外した 3 つの条件を、基本と同じ回数ずつ回して失敗の数を比べる。
@@ -169,7 +169,7 @@ LOAD の失敗が 1 回でも出たら、`AREKA_EMO2_REPEAT_DROP` で取り合�
 | `no-mcp` | 待つ間の MCP の呼び出しを止める |
 
 ```powershell
-$env:AREKA_EMO2_REPEAT="20"; $env:AREKA_EMO2_REPEAT_DROP="gap"; cargo test -p areka --test emo2_first_load_repeat -- --nocapture
+$env:AREKA_EMO2_REPEAT="20"; $env:AREKA_EMO2_REPEAT_DROP="gap"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test -p areka --test emo2_first_load_repeat -- --nocapture
 ```
 
 `AREKA_EMO2_REPEAT` が数でない・0 のときと、`AREKA_EMO2_REPEAT_DROP` が上の 3 つ以外のときは、子を起こさずに理由を書いて赤になる。同じ PowerShell で続けて回すときは、前に置いた環境変数が残るので、要らないものは `Remove-Item Env:AREKA_EMO2_REPEAT_DROP` などで消す。
@@ -205,6 +205,8 @@ emo2_first_load_repeat: condition=basic runs=20 ok=19 load_failed=1 other_failed
 件 2 は、200% と 100% 相当で合わせて 32 回起こして LOAD の失敗が 0 回だったので、再現しないとして記録した。根拠と各回の値は `.kiro/specs/completed/areka-P0-emo2-real-run-stability/verification.md` にある。次に同じ赤が出たら、上の順で証拠を読み、比べの 3 条件を回す。
 
 ## マウスかキーボードを奪う走りに帯を付ける
+
+areka・ゴースト・窓を実際のデスクトップに出す走りは、マウスやキーを送らなくても対象になる（基準は `doc/impl-watch.md` の「判定の基準」）。
 
 走り 1 本は `tools/real-run.ps1` で包む。順番は、作業木の鍵 → 机（`-Desk` のとき）→ 帯 → 20 秒の予告 → マウスとキーボードが 3 秒使われないのを待つ（上限 90 秒）→ コマンドを 1 回 → 帯を消す → 机を返す。同じ作業木の 2 本目は断られる。
 
