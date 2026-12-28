@@ -341,6 +341,42 @@ jobs:
           }
           exit 0
 
+      - name: 提出用のファイルの確かめ
+        id: upload
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # 入力は環境変数だけ（PUBLISH・VERSION・GITHUB_OUTPUT・GITHUB_STEP_SUMMARY）。手元でも差し替えて同じ本文を回せる
+          $dir = Join-Path (Get-Location).Path 'target/package'
+          $name = "areka-$env:VERSION.msixupload"
+          $path = Join-Path $dir $name
+          if (Test-Path -LiteralPath $path -PathType Leaf) {
+            Write-Host "ok: $name (SHA256 $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()))"
+            "path=$path" >> $env:GITHUB_OUTPUT
+          } elseif ($env:PUBLISH -ceq 'true') {
+            # 手元用の Identity が設定されていると名前が areka-localdev- で始まるので、在る物の名前も出す
+            $found = @(Get-ChildItem -LiteralPath $dir -Filter '*.msixupload' -File -ErrorAction Ignore | ForEach-Object Name)
+            $found = if ($found.Count) { $found -join ', ' } else { '(none)' }
+            Write-Host "::error::missing $name (found: $found); areka-localdev-* means the MSIX identity settings hold the local dev values"
+            exit 1
+          } else {
+            $text = "dry run: a local dev build was made; $name, the file to submit to the Store, was not made.`n"
+            [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, $text, [Text.UTF8Encoding]::new($false))
+          }
+          exit 0
+
+      - name: 提出用のファイルを残す
+        if: steps.upload.outputs.path != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: msixupload
+          path: ${{ steps.upload.outputs.path }}
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+          # 同じ走りの Re-run で名前がぶつからないようにする
+          overwrite: true
+
       - name: Release を公開
         if: env.PUBLISH == 'true'
         timeout-minutes: 10
