@@ -1,0 +1,214 @@
+# 公開の後の段: 公開が済んだ版を、ストアへの提出と winget の PR へ渡す。
+# きっかけは 2 つだけ:
+#   - release.yml の走りの終わり（workflow_run）: 成功したタグの push の走りだけを受ける。試しの走りと失敗した走りでは何もしない
+#   - 手での起動（workflow_dispatch・入力 version・main からだけ）: やり直しの口。Release は作り直さない
+# この走りは秘密の値を持って main の中身で動く。元の走りのコードは動かさない。
+name: store-winget
+run-name: store-winget ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 出す版（v を付けない。例 0.4.2）
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read  # release.yml の走りと成果物を読む
+
+concurrency:
+  # 版ごとに分ける。全体で 1 つにすると、試しの走りで起きた空の走りが、待っている本物の走りを押し出すことがある
+  group: store-winget-${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  # 後の job は、ここが確かめた version・sha・run_id だけを使う（元の出来事の値を直に読まない）
+  resolve:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+    steps:
+      - name: 版と走りを決める
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          # 入力は環境変数だけ（上の 4 つと GITHUB_REPOSITORY・GITHUB_OUTPUT）。手元でも差し替えて同じ本文を回せる
+          # 読むだけ。出力は全部を確かめた後の 1 か所でだけ書く
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z') {
+            Write-Host "::error::tag $($env:TAG | ConvertTo-Json -EscapeHandling EscapeNonAscii) is not v followed by three numbers (e.g. v0.4.2; type the input version without v)"
+            exit 1
+          }
+          # 注釈付きのタグでも、指しているコミットが返る。gh は失敗の本文も標準出力へ出すので、終了コードを先に見る
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/refs/tags/$env:TAG" --jq '.sha'
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot read the commit of tag $env:TAG (gh api exited with code $LASTEXITCODE)"
+            exit 1
+          }
+          # path は、後ろに @main のような参照が付いて返ることがある
+          $fields = '[.id, (.path | split("@")[0]), .event, .conclusion, .head_branch, .head_sha, .head_repository.full_name] | @tsv'
+          if ($env:EVENT -ceq 'workflow_run') {
+            # 終わったばかりの走りは一覧にすぐ載るとは限らないので、番号で直に読む
+            $rows = @(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" --jq $fields)
+          } else {
+            $rows = @(gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=push&branch=$env:TAG&status=success&per_page=100" --jq ".workflow_runs[] | $fields")
+          }
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot read the release.yml run for tag $env:TAG (gh api exited with code $LASTEXITCODE)"
+            exit 1
+          }
+          # 番号のほかの欄を、字のとおりに丸ごと比べる（-ceq は文化に従い、幅のない字を無視する）
+          $want = @('.github/workflows/release.yml', 'push', 'success', $env:TAG, $sha, $env:GITHUB_REPOSITORY) -join "`t"
+          $runId = $rows | ForEach-Object {
+            $id, $rest = $_.Split("`t", 2)
+            if ([string]::Equals($rest, $want, [StringComparison]::Ordinal)) { [long]$id }
+          } | Sort-Object -Descending | Select-Object -First 1
+          if (-not $runId) {
+            Write-Host "::error::no successful release.yml run was started by pushing tag $env:TAG at commit $sha (event $env:EVENT, run id '$env:RUN_ID')"
+            exit 1
+          }
+          Write-Host "tag $env:TAG, commit $sha, release.yml run $runId"
+          @("version=$($env:TAG.Substring(1))", "sha=$sha", "run_id=$runId") >> $env:GITHUB_OUTPUT
+          exit 0
+
+  store:
+    needs: resolve
+    runs-on: windows-2025
+    timeout-minutes: 45
+    concurrency:
+      # この job だけ、版によらず 1 つずつ動かす。2 つの版が同時に状態を読むと、後の方が先の方の申請を消すことがある
+      group: store-submit
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # 止めている間は後の段が skipped になる。/release は、段「ストアへ提出する」の skipped で見分ける
+      - name: 提出の変数を読む
+        id: switch
+        env:
+          STORE_SUBMIT: ${{ vars.STORE_SUBMIT }}
+        run: |
+          # 字のとおりに比べる（-ceq は文化に従い、幅のない字を無視する）
+          if ([string]::Equals($env:STORE_SUBMIT, 'on', [StringComparison]::Ordinal)) {
+            'submit=true' >> $env:GITHUB_OUTPUT
+          } else {
+            $line = "store: submission is off (the variable STORE_SUBMIT is not 'on')"
+            Write-Host $line
+            $line >> $env:GITHUB_STEP_SUMMARY
+          }
+          exit 0
+
+      # ref を書かないので、起動した時の main になる。Re-run でも同じコミットを使う
+      - name: 取り出し
+        if: steps.switch.outputs.submit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 提出用のファイルを受け取る
+        if: steps.switch.outputs.submit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ needs.resolve.outputs.run_id }}
+        run: |
+          gh run download $env:RUN_ID --repo $env:GITHUB_REPOSITORY --name msixupload --dir target/msixupload
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot download the artifact msixupload of run $env:RUN_ID (gh run download exited with code $LASTEXITCODE; artifacts are kept for 90 days)"
+            exit 1
+          }
+
+      - name: msstore を取り寄せる
+        if: steps.switch.outputs.submit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 次の段で資格情報を渡す道具なので、中身をハッシュで固定し、確かめてから開く
+          $zip = 'target/msstore-zip/MSStoreCLI-win-x64.zip'
+          $expected = 'a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060'
+          gh release download v0.4.5 --repo microsoft/msstore-cli --pattern MSStoreCLI-win-x64.zip --dir target/msstore-zip
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot download msstore (gh release download exited with code $LASTEXITCODE)"
+            exit 1
+          }
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne $expected) {
+            Write-Host "::error::SHA256 of MSStoreCLI-win-x64.zip differs (expected $expected, actual $actual)"
+            exit 1
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath target/msstore
+
+      - name: ストアへ提出する
+        if: steps.switch.outputs.submit == 'true'
+        env:
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_SELLER_ID: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          # 結果の 1 行も失敗の理由も、道具が印字して走りの結果に書く
+          pwsh -NoProfile -NonInteractive -File ./tools/store-submit.ps1 -Version $env:VERSION -Package "target/msixupload/areka-$env:VERSION.msixupload" -Msstore target/msstore/msstore.exe
+          $code = $LASTEXITCODE
+          # 子の終了コードをそのまま段の終了コードにする（-Command は 0 と 1 以外を 1 に潰すので先にホストへ渡す）
+          $host.SetShouldExit($code)
+          exit $code
+
+  winget:
+    needs: resolve
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # スクリプトと雛形は main の物を使う。公開の後に見つかった誤りを main で直し、同じ版でやり直せるようにする
+      - name: 取り出し
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 要る Windows App Runtime の版は、main でなくその版のコミットから読む
+      - name: タグのコミットを足す
+        env:
+          SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          git fetch --depth 1 origin $env:SHA
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot fetch commit $env:SHA (git fetch exited with code $LASTEXITCODE)"
+            exit 1
+          }
+
+      - name: winget の PR を出す
+        env:
+          WINGET_PKGS_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          # 結果の 1 行も失敗の理由も、道具が印字して走りの結果に書く
+          pwsh -NoProfile -NonInteractive -File ./tools/winget-pr.ps1 -Version $env:VERSION -SourceCommit $env:SHA
+          $code = $LASTEXITCODE
+          # 子の終了コードをそのまま段の終了コードにする（-Command は 0 と 1 以外を 1 に潰すので先にホストへ渡す）
+          $host.SetShouldExit($code)
+          exit $code

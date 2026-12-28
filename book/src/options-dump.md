@@ -161,7 +161,7 @@ SSP の `3`（Critical）は areka では出ません。
 `C:\ghosts\myghost` のゴーストから、0 番・10 番・100 番から 110 番の面を `C:\dump` に書き出す例です。場所と番号は、貴方の物に書き換えてください。
 
 1. スタートメニューで「コマンド プロンプト」を検索して開きます。
-2. `areka.exe` のあるフォルダへ移ります。`C:\areka` は、`areka.exe` を置いた場所に書き換えます。winget で入れた方はこの手順を飛ばします。
+2. `areka.exe` のあるフォルダへ移ります。`C:\areka` は、`areka.exe` を置いた場所に書き換えます。winget か Microsoft Store で入れた方はこの手順を飛ばします。
 
    ```bat
    cd /d C:\areka
@@ -173,7 +173,7 @@ SSP の `3`（Critical）は areka では出ません。
    mkdir C:\dump
    ```
 
-4. 書き出します。winget で入れた方は、`areka.exe` の代わりに `areka` と打ちます。
+4. 書き出します。winget か Microsoft Store で入れた方は、`areka.exe` の代わりに `areka` と打ちます。
 
    ```bat
    start "" /wait areka.exe --offline-dump C:\ghosts\myghost --dump-surface-list "0,10,100-110" --dump-output-dir C:\dump --dump-error-log C:\dump\log.csv

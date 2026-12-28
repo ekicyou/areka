@@ -31,6 +31,8 @@
   - helper を写す道具の自分の検査（tools/sync-helpers.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - sample fetch check: 取り寄せの段の自分の検査（tools/sample-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - package check: 梱包の道具の自分の検査（tools/package.ps1 -SelfTest を別のプロセスで・コミット済みの検体を読むだけ・ネットを使わない）
+  - store submit check: ストアへ提出する道具の自分の検査（tools/store-submit.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  - winget pr check: winget へ PR を出す道具の自分の検査（tools/winget-pr.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - exe install check: exe を机へ置く道具の自分の検査（tools/exe-install.selftest.ps1 を別のプロセスで・偽の置き場で回す）
   - load flake check: 揺れるテストの道具の自分の検査（tools/load-flake.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - mouse input check: マウス入力の道具の自分の検査（tools/mouse-input.ps1 -SelfTest を別のプロセスで・ネットを使わない）
@@ -109,6 +111,8 @@ if ($ChecksOnly) {
     Step 'helper sync check' { pwsh -NoProfile -File tools/sync-helpers.ps1 -SelfTest }
     Step 'sample fetch check' { pwsh -NoProfile -File tools/sample-fetch.ps1 -SelfTest }
     Step 'package check' { pwsh -NoProfile -File tools/package.ps1 -SelfTest }
+    Step 'store submit check' { pwsh -NoProfile -File tools/store-submit.ps1 -SelfTest }
+    Step 'winget pr check' { pwsh -NoProfile -File tools/winget-pr.ps1 -SelfTest }
     Step 'exe install check' { pwsh -NoProfile -File tools/exe-install.selftest.ps1 }
     Step 'load flake check' { pwsh -NoProfile -File tools/load-flake.ps1 -SelfTest }
     Step 'mouse input check' { pwsh -NoProfile -File tools/mouse-input.ps1 -SelfTest }

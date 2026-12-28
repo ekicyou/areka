@@ -95,7 +95,7 @@ areka とつないだ AI のアプリに、`set_property`（areka の値を書�
    "C:\areka\areka.exe"
    ```
 
-   winget で入れた方は、代わりに `areka` と打ちます。
+   winget で入れた方は、代わりに `areka` と打ちます。Microsoft Store から入れた方は、手順 2 から 4 の代わりに、「[場所を変える](usage-folders.md#場所を変える)」の `AREKA_USER_ROOT` と同じ手順で、変数を Windows の環境変数に登録し、スタートメニューから areka を起動します。登録するときは、`"` は要りません。
 
 5. キャラクターを右クリックして、登録した種類の一覧に名前が出ていることを確かめます。
 

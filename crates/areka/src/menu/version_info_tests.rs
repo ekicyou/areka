@@ -27,10 +27,16 @@ fn header_order_and_content() {
     let lines: Vec<&str> = h.lines().collect();
     assert_eq!(lines[0], "areka 0.4.0 (x64)");
     assert_eq!(lines[1], REPOSITORY_URL);
-    assert_eq!(lines[2], "");
-    assert_eq!(lines[3], "LICENSE TEXT");
+    assert_eq!(
+        lines[2],
+        "プライバシーポリシー: https://ekicyou.github.io/areka/privacy.html"
+    );
+    assert_eq!(lines[3], "");
+    assert_eq!(lines[4], "LICENSE TEXT");
     assert!(!h.contains("Windows App Runtime"));
     assert!(!h.contains("Windows 1"));
+    let readme = include_str!("../../../../dist/README.txt");
+    assert!(readme.contains(PRIVACY_POLICY_URL));
 }
 
 #[test]
