@@ -17,7 +17,6 @@ pub(super) struct Cast {
 
 impl ScopeStates {
     /// `who` を `scope` に登場させて名札を付け替え、着せ替えを替えるならその中身を返す（まだ着せない）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn enter(&mut self, who: &str, scope: &ActorKey) -> Option<ScopeDress> {
         let from = self.seat_of(who);
         if from.as_ref() == Some(scope) {
@@ -38,7 +37,6 @@ impl ScopeStates {
     }
 
     /// `who` を居るスコープから退場させる。居なければ何も変えない。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn leave(&mut self, who: &str) {
         if let Some(scope) = self.seat_of(who) {
             self.vacate(&scope, "leave");
@@ -46,7 +44,6 @@ impl ScopeStates {
     }
 
     /// 居る人を全員退場させる。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn leave_all(&mut self) {
         let scopes: Vec<_> = self.cast.seats.keys().cloned().collect();
         for scope in &scopes {
@@ -55,7 +52,6 @@ impl ScopeStates {
     }
 
     /// `scope` の着せ替えを丸ごと `dress` に替える。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn replace_dress(
         &mut self,
         scope: &ActorKey,

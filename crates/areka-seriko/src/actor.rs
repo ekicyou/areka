@@ -545,13 +545,15 @@ fn dispatch_message<O: SurfaceOutput>(
                         );
                     } else if let CueCommand::Custom { command, .. } = &cue.command {
                         // 非正準 params の Custom: 宛名で severity を峻別する。`Custom{command}`
-                        // フィールドは開封失敗でも読めるため宛名で判断する——宛名 `bind`＝自分宛の壊れ物
+                        // フィールドは開封失敗でも読めるため宛名で判断する——宛名 `bind`・`actor`＝自分宛の壊れ物
                         // ゆえ warn!（ワイヤ破損は宛名の担当者が報告）・他人宛/未知名＝担当外ゆえ debug!。
-                        if command == BIND_COMMAND || command == BIND_NOEVENT_COMMAND {
+                        if [BIND_COMMAND, BIND_NOEVENT_COMMAND, ACTOR_COMMAND]
+                            .contains(&command.as_str())
+                        {
                             tracing::warn!(
                                 name = command.as_str(),
                                 command = ?cue.command,
-                                "seriko: 自分宛（bind）の非正準 Custom params を読み飛ばす（ワイヤ破損・D8④）"
+                                "seriko: 自分宛（bind・actor）の非正準 Custom params を読み飛ばす（ワイヤ破損・D8④）"
                             );
                         } else {
                             tracing::debug!(
@@ -569,10 +571,16 @@ fn dispatch_message<O: SurfaceOutput>(
                     }
                     return ControlFlow::Continue(());
                 }
-                // 正準キャリア（`Custom` の String Array）。名前自己選別で `\p`（名指し）と bind を消費する。
+                // 正準キャリア（`Custom` の String Array）。名前自己選別で `\p`（名指し）・actor・bind を消費する。
                 Some((name, tokens)) => {
                     if name == SCOPE_TAG_CARRIER {
                         scope_arm::on_scope_named(states, loop_runtime, out, &cue, &tokens);
+                        return ControlFlow::Continue(());
+                    }
+                    if name == ACTOR_COMMAND
+                        && let Some(directive) = cast_arm::parse(&tokens)
+                    {
+                        cast_arm::on_cast(states, loop_runtime, out, &cue, directive);
                         return ControlFlow::Continue(());
                     }
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bbind_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_6570_5024_5d:1
