@@ -10,7 +10,13 @@ mod wma;
 
 use std::fs::File;
 use std::io::{Read, Seek};
-#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+#[cfg(any(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+))]
 use std::ops::RangeInclusive;
 use std::path::Path;
 
@@ -24,10 +30,22 @@ const SYMPHONIA: Option<OpenReader> = Some(symphonia::open);
 #[cfg(not(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
 const SYMPHONIA: Option<OpenReader> = None;
 
-#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+#[cfg(any(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+))]
 const MAX_CHANNELS: usize = 8;
 /// `xaudio2_9.dll` が受ける周波数。SDK 28000 のヘッダーの上限 384,000 は、DLL が断る。
-#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+#[cfg(any(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+))]
 const SAMPLE_RATES: RangeInclusive<u32> = 1_000..=200_000;
 
 /// 形式ごとの読み手の口。
@@ -114,7 +132,13 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
 }
 
 /// 読める周波数とチャンネルの数でなければ、知らない形式にする。
-#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+#[cfg(any(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+))]
 fn check_format(sample_rate: u32, channels: usize) -> Result<(), OpenError> {
     if !SAMPLE_RATES.contains(&sample_rate) {
         return Err(OpenError::unsupported(format_args!(

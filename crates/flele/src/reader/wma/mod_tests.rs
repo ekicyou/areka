@@ -1,6 +1,8 @@
 //! WMA の読み手のテスト。
 
 use std::fs::File;
+use std::io::Write;
+use std::path::Path;
 use std::ptr::null_mut;
 use std::sync::Arc;
 
@@ -8,11 +10,14 @@ use temp_path_kit::TempPath;
 use windows_core::HRESULT;
 
 use super::file_stream::{IStream, file_stream};
+use super::{WmaReader, open_with};
 use crate::bindings::E_POINTER;
 use crate::bindings_wma::{
     E_NOTIMPL, STATSTG, STG_E_INVALIDFUNCTION, STG_E_READFAULT, STGTY_STREAM, STREAM_SEEK,
     STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
 };
+use crate::reader::{ChannelLayout, OpenError, SourceInfo};
+use crate::types::FailureKind;
 
 const S_OK: HRESULT = HRESULT(0);
 const S_FALSE: HRESULT = HRESULT(1);
@@ -171,4 +176,113 @@ fn threads_sharing_a_stream_read_every_byte_once() {
     });
     words.sort_unstable();
     assert!(words.into_iter().eq(0..2_000));
+}
+
+fn specimen(name: &str) -> Vec<u8> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/specimens");
+    std::fs::read(folder.join(name)).unwrap()
+}
+
+/// 検体を読むのに要る DLL が Windows に無ければ、飛ばすことを書いて真を返す。
+fn missing_dll() -> bool {
+    let system32 = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32");
+    let missing = [
+        "mfplat.dll",
+        "mfreadwrite.dll",
+        "mfasfsrcsnk.dll",
+        "WMADMOD.DLL",
+    ]
+    .into_iter()
+    .find(|name| !system32.join(name).exists());
+    if let Some(name) = missing {
+        // `println!` は、成功したテストでは表示されない。
+        writeln!(std::io::stderr(), "skipped a WMA test: no {name}").unwrap();
+    }
+    missing.is_some()
+}
+
+fn open_bytes(bytes: &[u8]) -> Result<WmaReader, OpenError> {
+    let (_dir, file) = file_of(bytes);
+    let file = Arc::into_inner(file).unwrap();
+    open_with(file, "mfplat.dll", "mfreadwrite.dll")
+}
+
+#[test]
+fn opening_reads_the_format_and_the_first_block() {
+    if missing_dll() {
+        return;
+    }
+    let reader = open_bytes(&specimen("tone.wma")).unwrap();
+    assert_eq!(
+        reader.info,
+        SourceInfo {
+            sample_rate: 22_050,
+            channels: ChannelLayout {
+                count: 2,
+                mask: None,
+            },
+            length: None,
+            seekable: true,
+            loop_tags: None,
+        }
+    );
+    assert!(reader.fast_seek);
+    let seconds = reader.header_time.unwrap() as f64 / 1e7;
+    assert!((2.9..3.2).contains(&seconds), "{seconds}");
+    let origin = reader.origin as f64 / 1e7;
+    assert!((0.0..0.1).contains(&origin), "{origin}");
+    assert_eq!(reader.position, reader.chunk.len() as u64 / 2);
+    assert!(reader.chunk.iter().any(|sample| sample.abs() > 0.1));
+}
+
+#[test]
+fn file_without_blocks_opens_and_leaves_the_end_to_reading() {
+    if missing_dll() {
+        return;
+    }
+    let bytes = specimen("tone.wma");
+    let header = u64::from_le_bytes(bytes[16..24].try_into().unwrap()) as usize;
+    // データの塊の頭は 50 バイト。
+    let reader = open_bytes(&bytes[..header + 50]).unwrap();
+    assert_eq!((reader.origin, reader.position), (0, 0));
+    assert!(reader.chunk.is_empty() && !reader.ended);
+}
+
+#[test]
+fn unreadable_contents_are_unsupported() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let garbage = [&tone[..16], &[0xa5; 4_096]].concat();
+    for (name, bytes, reason) in [
+        ("cut in the header", tone[..100].to_vec(), ""),
+        ("garbage after the head", garbage, ""),
+        ("two-audio.wma", specimen("two-audio.wma"), "2 audio"),
+        ("video.wma", specimen("video.wma"), "1 video"),
+    ] {
+        let error = open_bytes(&bytes).err().expect(name);
+        assert_eq!(error.kind, FailureKind::Unsupported, "{name}");
+        assert!(error.message.contains(reason), "{name}: {error}");
+        assert!(!error.message.contains("no feature"), "{name}: {error}");
+    }
+    open_bytes(&tone).unwrap();
+}
+
+#[test]
+fn missing_dll_or_function_is_a_missing_windows_feature() {
+    let missing = "no-such-library-for-test.dll";
+    for (platform, read_write) in [
+        (missing, "mfreadwrite.dll"),
+        ("mfplat.dll", missing),
+        ("kernel32.dll", "mfreadwrite.dll"),
+    ] {
+        let (_dir, file) = file_of(b"");
+        let file = Arc::into_inner(file).unwrap();
+        let error = open_with(file, platform, read_write).err().unwrap();
+        assert_eq!(error.kind, FailureKind::Unsupported, "{platform}");
+        let reason = "Windows has no feature to read this WMA file \
+            (N editions need the Media Feature Pack): ";
+        assert!(error.message.contains(reason), "{error}");
+    }
 }

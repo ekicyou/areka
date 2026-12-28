@@ -44,7 +44,7 @@
   - _Dispatch: mechanical — 命令と大きさと書く中身が決まっている_
   - _Requirements: 5.1, 5.7_
 
-- [ ] 2.3 Media Foundation を使うときに読み、WMA のファイルを開く
+- [x] 2.3 Media Foundation を使うときに読み、WMA のファイルを開く
   - DLL の関数 5 つを名前で引き、全部引けたときだけ DLL をプロセスの終わりまで残す。Media Foundation の起動と停止を音ごとに対にし、開く途中で失敗しても、読み手 → 停止 → COM から出る、の順で片付ける
   - 設計の「開く処理」の 6 つの手順のとおりに開く。音声が 1 本でないファイルと映像を持つファイルを断り、範囲の検査を通し、長さとループのタグは「無い」とする。範囲の検査は、機能 `wma` だけの形でも組み込む
   - 失敗の種類と説明の文は、設計の「Error Handling」の表に合わせる
@@ -115,3 +115,5 @@
 - 1.2: 束縛の `MF_VERSION`・`MFSTARTUP_LITE`・`MF_SOURCE_READER_*`・`MF_SOURCE_READERF_*` は `i32` で出る。`u32` を受ける口へ渡すときは変換が要る。
 - 1.2: `S_FALSE` は束縛に無い。使う所で `HRESULT(1)` を定数にする（`output/xaudio/mod_tests.rs` と同じ形）。
 - 1.2: 使わない束縛の警告が 40 件残る。3.1 で 0 にする（使わない名前は指示書から除いて生成し直す）。
+- 2.3: `open`（`Box<dyn Reader>` を返す口・DLL の名前は `mfplat.dll` と `mfreadwrite.dll`）はまだ無い。2.4 で `Reader` の実装と一緒に足す。ブロックを読む部分（`read_block`・`copy_samples`）は 2.3 で在るので、2.4 は使い回す。
+- 2.3: `tone.wma` にはチャンネルの配置（channel mask）の属性が無く、`None` になる。
