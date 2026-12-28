@@ -102,7 +102,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| CI | GitHub Actions・`windows-2025-vs2026` | ビルド・提出・winget の PR・PR の確かめ | `release.yml` と同じランナー |
+| CI | GitHub Actions・`windows-2025` | ビルド・提出・winget の PR・PR の確かめ | `release.yml` と同じランナー |
 | 成果物 | `actions/upload-artifact` v7.0.2（`cf430e030ddbb5b0abf93d22962f4752f3646cd9`） | 提出用のファイルを 90 日残す | 受け取りは `gh run download` を使い、Action を足さない |
 | ストア | `msstore` v0.4.5・`MSStoreCLI-win-x64.zip` | 提出の状態を読む・提出する | SHA256 `a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060` を確かめてから使う |
 | winget | `winget validate`・`gh api` | マニフェストの検査・枝・コミット・PR | ランナーの物を使う |
@@ -605,7 +605,7 @@ concurrency:
   cancel-in-progress: true
 ```
 
-- **job `package`**: `matrix.arch` は `x64` と `arm64`、`fail-fast: false`、ランナーは `windows-2025-vs2026`、上限 60 分。段は `release.yml` の「改行の設定」「取り出し」「Rust の固定」「道具の用意」と同じ物の後に、`package.ps1 -Arch {arch} -Msix` を呼ぶ 1 段。引数の Identity は渡さないので、手元用の物ができる。
+- **job `package`**: `matrix.arch` は `x64` と `arm64`、`fail-fast: false`、ランナーは `windows-2025`、上限 60 分。段は `release.yml` の「改行の設定」「取り出し」「Rust の固定」「道具の用意」と同じ物の後に、`package.ps1 -Arch {arch} -Msix` を呼ぶ 1 段。引数の Identity は渡さないので、手元用の物ができる。
 - **job `winget`**: `tools/winget-pr.ps1 -DryRun`。公開済みのいちばん新しい Release でマニフェストを組み、ランナーの `winget` で検査する。`GH_TOKEN` は読むだけの `github.token`。雛形の誤りと、ランナーで `winget validate` が動くことを、タグの前に確かめられる。
 - 外すパスは上の 5 つだけにする。`**/*.md` では外さない。`THIRD-PARTY-NOTICES.md` は zip に入り、`areka.exe` にも埋め込まれるからである。`dist/` も外さない。
 - 1 つの CPU 種別ずつ作るので、束と `.msixupload` は確かめない。束まで見ると 1 つの job で約 18 分かかり、分ければ約 10 分で終わる。束は、着地の前の試しの走りと、タグの走りが確かめる。

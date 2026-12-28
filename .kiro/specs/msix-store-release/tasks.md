@@ -251,7 +251,7 @@
 - 7.3 への申し送り: `winget-pr.ps1` は、ほかの人が同じ名前の枝から出した PR も「在る」と数えて、緑で終わる。`/release` は、`winget: exists` の PR が `ekicyou` の物かを確かめて報告する。
 - 3.2・3.3 への申し送り: ランナーの `gh` は、公開の物を読むだけでも `GH_TOKEN` が要る。`winget-pr.ps1 -DryRun` の段には `github.token` を渡す。
 - full suite: left to /kiro-complete（2.5 で足した 2 段が `tools/test-all.ps1` の中で回るのは、そのときが最初）。
-- 8.2 の前に開発者が決める事: ランナーの名札 `windows-2025-vs2026` は、2026-12-01 から廃止に向かう（actions/runner-images の課題 15373。消える日は書かれていない）。替える先は `windows-2025`（Visual Studio 2027）。`release.yml`・`store-winget.yml`・`pr-check.yml`・design.md をまとめて替え、8.2 の試しの走りで確かめる。決まるまでは設計の名札のまま使う。
+- 範囲外（`nicxlive-rs`）: ランナーの名札 `windows-2025-vs2026` は廃止に向かう（actions/runner-images の課題 15373）。この spec の 3 つのワークフローは `windows-2025` に替えた。`nicxlive-rs` の設計とタスクは、まだ古い名札で書いてある。
 - 7.2 へ: 申請の画面には、設計に無い欄（サポートの連絡先・「Product declarations」の OneDrive への自動の控えと、生成 AI の働きの申告）も在る。チェックリストで触れる。
 - 8.2 へ: Secrets の `MSIX_IDENTITY_NAME`・`MSIX_IDENTITY_PUBLISHER`・`WINGET_PKGS_TOKEN` と変数の `MSIX_PUBLISHER_DISPLAY_NAME` は、2026-12-28 に登録された（名前だけ `gh` で確かめた。値が正しいかは未確認）。試しの走りは「3 つ在る」の道を通るので、合格の条件を「zip と `.msixupload` ができ、成果物 `msixupload` に残る。Release・タグ・winget の PR が増えず、ストアへも提出しない」に読み替える。Identity が無いときの道は、段の本文を手元で回した結果と `pr-check` で確かめる。
 - 7.2 へ: 上の 4 つの登録は済み。`PARTNER_CENTER_*` の 4 つ・`STORE_PRODUCT_ID`・`STORE_SUBMIT` は未登録。チェックリストには、済んだ作業を「次に行う作業」として載せず、値の確かめ方とトークンの更新のしかたを残す。winget のフォークの「Sync fork」は、リリースの直前に行う。

@@ -17,7 +17,7 @@ env:
 
 jobs:
   release:
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 150
     env:
       # 本番（Release を公開する）はタグの push のときだけ。それ以外は乾いた走り。

@@ -22,7 +22,7 @@ env:
 
 jobs:
   package:
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -72,7 +72,7 @@ jobs:
 
   # 公開済みのいちばん新しい Release で、winget のマニフェストの雛形とランナーの winget validate を確かめる
   winget:
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 20
     defaults:
       run:

@@ -35,7 +35,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 10
     defaults:
       run:
@@ -93,7 +93,7 @@ jobs:
 
   store:
     needs: resolve
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 45
     concurrency:
       # この job だけ、版によらず 1 つずつ動かす。2 つの版が同時に状態を読むと、後の方が先の方の申請を消すことがある
@@ -177,7 +177,7 @@ jobs:
 
   winget:
     needs: resolve
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 20
     defaults:
       run:
