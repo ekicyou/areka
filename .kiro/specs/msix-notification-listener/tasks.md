@@ -78,7 +78,7 @@
   - _Dispatch: standard — 非同期の答えを命令へ直す_
   - _Requirements: 1.6, 1.7, 1.12, 1.13, 1.14, 10.1_
 
-- [ ] 4. 結線
+- [x] 4. 結線
 - [x] 4.1 窓口で、選択の保存・切り替え・届け物の処理を行う
   - UI を起こす通り道は 4.2 で作る。このタスクでは届け物の受け口を渡される形にする
   - 選択の読み書き、切り替え、届け物の 3 種類の処理、二重の同意の求めの防ぎを作る。保存の失敗で areka を終わらせない
@@ -95,7 +95,7 @@
   - _Boundary: 窓口, main_
   - _Dispatch: standard — 起動と終了の順につなぐ_
   - _Requirements: 3.11, 7.1, 7.2, 7.3, 7.4, 7.5, 10.1_
-- [ ] 4.3 右クリックメニューに「通知を受け取る」を足す
+- [x] 4.3 右クリックメニューに「通知を受け取る」を足す
   - 名前・位置・手で描いたベルの絵を、`design.md`「メニューの項目」と `menu-icons/README.md` の決まりのとおりに足す。図柄の表、メニューの説明、`.kiro/steering/structure.md` の枠の数も直す
   - `main.rs` に登記の 1 行を足す。登記の一覧を書き下した `session_tests` の再起動・切り替えのテストと、実機の試験のメニューの並び（`reactor_real_run/menu_look.rs`）の期待値も直す
   - モジュールの宣言の `dead_code` の許しを外す
@@ -168,3 +168,4 @@
 - `areka` のビルドの警告 17 件は、前から在る `bindings.rs` の行の物。「警告なし」は「新しい警告が無い」と読む。
 - `ask_consent` の「待っている」印は、呼ぶ前に窓口が立てる。答えがその場で来ると、呼び出しが戻る前に印が下りるので、後から立てると立ったままになる。
 - 完了の棚卸で `alloc-talk-cage-flakes` へ渡す: 4.2 の `areka` 全部の走りで 2 件が赤になった。`a_second_box_talk_through_shiori_leaves_no_live_bytes`（差 -3584、期待 0。brief の表に無い値）と `one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red`（204、期待 40）。同じコードでその組だけを回し直すと 12 件とも緑。
+- `reactor_real_run/menu_look.rs` の期待値は直して建てただけで、実機では走らせていない。6.1 の実機の確かめのときにメニューの並びとベルの絵を目で見る。

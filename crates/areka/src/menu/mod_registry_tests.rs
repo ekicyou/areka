@@ -49,9 +49,9 @@ fn replaced_lines(lines: &[String]) -> Vec<&String> {
         .collect()
 }
 
-/// 全部の枠の列と登記の添字が食い違わない: 枠は 16 個で、判別値が添字に一致する。
+/// 全部の枠の列と登記の添字が食い違わない: 枠は 17 個で、判別値が添字に一致する。
 #[test]
-fn all_is_the_sixteen_frames_and_matches_slot_indices() {
+fn all_is_the_seventeen_frames_and_matches_slot_indices() {
     assert_eq!(
         Frame::ALL,
         [
@@ -67,6 +67,7 @@ fn all_is_the_sixteen_frames_and_matches_slot_indices() {
             Frame::RootAdd,
             Frame::RootFront,
             Frame::RootRemove,
+            Frame::OsNotification,
             Frame::Settings,
             Frame::Info,
             Frame::Close,

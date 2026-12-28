@@ -65,7 +65,6 @@ mod settings;
 mod write_queue;
 
 /// ほかのアプリの通知を拾ってゴーストへ届ける。
-#[allow(dead_code)]
 mod os_notification;
 
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
@@ -471,6 +470,7 @@ fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntim
     menu::reset_pos_frame::register(world);
     menu::reset_balloon_pos_frame::register(world);
     menu::close_all_frame::register(world);
+    menu::os_notification_frame::register(world);
     // 置換語 %lastghostname・%lastobjectname の載せ直し（記憶の置き場は起こすたびに新しくなる）。
     install::names::reseed(world, runtime);
 }

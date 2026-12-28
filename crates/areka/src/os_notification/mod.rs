@@ -118,6 +118,18 @@ fn install_with<P: Port>(
     );
 }
 
+/// 裏のスレッドを起こさずに窓口を据える（メニューの項目のテスト用）。
+#[cfg(test)]
+pub(crate) fn install_for_test(world: &mut World, app_dir: PathBuf) {
+    install_with(
+        world,
+        app_dir,
+        None,
+        |_| Ok(()),
+        |_| Err::<WindowsPort, i32>(0),
+    );
+}
+
 /// 終了の片付け。裏のスレッドは待たない。
 fn close(world: &mut World) {
     if let Some(desk) = world.remove_non_send::<Desk>() {

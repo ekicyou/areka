@@ -25,7 +25,7 @@ use super::{Frame, ItemBody, MenuItem};
 ///
 /// 並びは [`Frame::ALL`] と同じで、判別値がそのまま添字になる（[`resource_for`]・
 /// [`default_label`] はその前提で引く。並びが崩れたら兄弟テストが赤になる）。
-/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「交代モード」は
+/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「交代モード」「通知を受け取る」は
 /// SSP に当たる SHIORI のリソース名が無いので `None` で、いつも既定名で出る。
 ///
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html
@@ -66,6 +66,7 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (None, Frame::RootAdd, "置き場を追加…"),
     (None, Frame::RootFront, "置き場を先頭へ"),
     (None, Frame::RootRemove, "置き場を外す"),
+    (None, Frame::OsNotification, "通知を受け取る"),
     (
         Some("configurationbutton.caption"),
         Frame::Settings,
