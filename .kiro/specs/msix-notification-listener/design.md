@@ -6,7 +6,7 @@
 
 **Users**: ゴーストの作者は、送り元・題・本文を使って台詞を書く。利用者は、受け取るかをメニューで決め、いつでもやめられる。
 
-**Impact**: 実行体 `areka` に、通知を拾う裏のスレッドを 1 本足す。kanade は、送ってよいイベントの名前が 1 つ増え、このイベントに関わる記録と、台本を送り直す 4 つのイベントの記録で中身を省く。ほかのイベントの動きは変えない。
+**Impact**: 実行体 `areka` に、通知を拾う裏のスレッドを 1 本足す。kanade は、送ってよいイベントの名前が 1 つ増え、このイベントに関わる記録と、台本を送り直す 4 つのイベントの記録で中身を省く。台詞の受け口（6 つのクレート）は、担当外の合図の種類だけを記録に書く。areka-sakura は、知らないタグを `[` までで切って記録に書く（`\![` だけは命令の名前まで残す）。この 2 つは台詞の出どころによらない。ほかのイベントの動きは変えない。
 
 ### Goals
 
@@ -29,6 +29,7 @@
 - `OnOSNotification` の名前・Reference の並び・打ち消しの決まり。
 - 「受け取るか」の値（`PersistKey::OsNotification`）と、右クリックメニューの項目「通知を受け取る」。
 - `OnOSNotification` とその返事、台本を送り直す 4 つのイベントについて、kanade の記録で中身を省く決まり（`crates/areka-kanade/src/private_event.rs`）。
+- 合図の種類の名前を返す口（`dola` の `CueCommand::kind()`）と、担当外の合図の記録にそれを書く決まり。知らないタグの記録を切る決まり（`crates/areka-sakura/src/compile.rs`）。ワークスペースの全部の受け口の見張り（`crates/log-capture-kit/tests/cue_command_log_guard_test.rs`）。
 - 作者と利用者向けの説明、`doc/settings-map.md` の P31 の行。
 
 ### Out of Boundary
@@ -49,6 +50,7 @@
 
 - `OnOSNotification` の Reference の並びか打ち消しの決まりを変えるとき: 作者向けの説明・`msix-store-release` の申請の文・`private_event.rs`。
 - `OnTranslate` の Reference の並び（特に Reference2 の元のイベントの名前）を変えるとき: `private_event.rs` の判定。
+- `CueCommand::kind()` の返す物を変えるとき、合図を丸ごと書く受け口を足すか変えるとき: 要件 6.5 と、`cue_command_log_guard_test.rs` の許可表 `OWN_ADDRESS`。
 - `tasktray-balloon` が通知の出し方を決めたとき: 自分の通知を除く決まり。
 - 設定画面に「受け取るか」の項目を足すとき: `PersistKey::OsNotification` の書き手と、メニューの印の読み方。
 
@@ -138,6 +140,7 @@ crates/areka/src/os_notification/
 ├── watcher.rs              # 裏のスレッドの判断と待ちの繰り返し・Port の約束・命令と届け物の型
 ├── watcher_tests.rs        # 偽の Port で判断を直に呼ぶ
 ├── windows_port.rs         # Port の本物・同意の求め・Windows の設定を開く
+├── windows_port_tests.rs
 ├── event.rs                # 通知の中身の型（Content）・Reference の組み立てと打ち消し
 └── event_tests.rs
 crates/areka/src/menu/
@@ -148,6 +151,8 @@ crates/areka/menu-icons/
 crates/areka-kanade/src/
 ├── private_event.rs        # 中身を記録に出さないイベントの判定
 └── private_event_tests.rs
+crates/log-capture-kit/tests/
+└── cue_command_log_guard_test.rs   # 合図を丸ごと書く記録の見張り
 ```
 
 ### Modified Files
@@ -157,7 +162,8 @@ crates/areka-kanade/src/
 - `crates/areka/src/main.rs` — `mod os_notification`、据え付けの 1 行、`wire_body_after_runtime` でのメニューの登記の 1 行。
 - `crates/areka/src/menu/mod.rs` — `Frame::OsNotification` と `Frame::ALL`（16 → 17）。ファイルの頭の説明と `.kiro/steering/structure.md` の「枠 16 種」も 17 に直す。
 - `crates/areka/src/menu/captions.rs`・`layout.rs`・`icons.rs`・`crates/areka/menu-icons/README.md` — 既定の名前・位置・絵。
-- `crates/areka/src/menu/{layout,captions,icons,mod_registry,mod_wiring}_tests.rs` — 項目が 1 つ増えた分の期待値。
+- `crates/areka/src/menu/{layout,captions,icons,mod_registry,plan}_tests.rs`・`crates/areka/src/session_tests/ghost_session_{restart,switch}_tests.rs`・`crates/areka/tests/reactor_real_run/menu_look.rs` — 項目が 1 つ増えた分。
+- `crates/areka/src/main_package_order_tests.rs` — ゴーストを出さない起動が、据え付けより前に終わること。
 - `crates/areka/src/tick_gate_config_producers_tests.rs` — `os_notification/mod.rs` の行を足す。`shell-tooltip` も 1 行足すので、後に着地する方が数を合わせる。
 - `crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`（生成）。
 - `Cargo.toml`・`crates/areka/Cargo.toml`・`Cargo.lock` — 上の 3 クレート。
@@ -172,7 +178,7 @@ crates/areka-kanade/src/
 **areka-sylphya**
 
 - `crates/areka-sylphya/src/persist/mod.rs`・`crates/areka-sylphya/src/keytable.rs` — 鍵を 1 つ足す。
-- `crates/areka-sylphya/src/persist/persist_tests.rs`・`keytable_tests.rs`。
+- `crates/areka-sylphya/src/persist/persist_tests.rs`・`keytable_tests.rs`・`store/table_rows_tests.rs`。
 
 **areka-kanade**
 
@@ -180,6 +186,19 @@ crates/areka-kanade/src/
 - `crates/areka-kanade/src/lib.rs` — `private_event` の宣言。
 - `crates/areka-kanade/src/schedule/script_log.rs`・`script_log_tests.rs` — 台本の全文を省く。
 - `crates/areka-kanade/src/schedule/events_allowed.rs`・`events_tests.rs` — 名前を末尾に足し、「載る ID はすべて正典」という説明を「`OnOSNotification` だけは areka 独自」と直す。
+
+**合図と知らないタグの記録（6.5）**
+
+- `crates/dola/src/cue/command.rs`・`command_tests.rs` — `CueCommand::kind()`。
+- 担当外の合図の記録を `kind()` に替える受け口:
+  - `crates/areka-ghost/src/` の `prop_get_sink.rs`・`prop_set_script_sink.rs`・`prop_sink.rs`・`script_raise_sink.rs`・`sink.rs`（同じ働きの `command_kind` を消す）
+  - `crates/areka-runtime/src/` の `call_cue.rs`・`change_cue.rs`・`move_cue.rs`・`reload_cue.rs`・`scope_cue.rs`・`switch_cue.rs`・`user_break_cue.rs`・`window_state_cue.rs`・`zorder_cue.rs`
+  - `crates/areka-seriko/src/actor.rs`・`actor_sink.rs`
+  - `crates/areka-emo-text/src/sink.rs`・`state.rs`
+  - `crates/areka-session/src/readme/readme_cue.rs`
+  - `crates/areka/src/install/install_cue.rs`・`crates/areka/src/update/update_cue.rs`
+- `crates/areka-sakura/src/compile.rs` — 知らないタグの記録を切る。
+- テスト: `areka-ghost` の `prop_get_sink_tests.rs`、`areka-runtime` の `scope_cue_tests.rs`、`areka-seriko` の `actor_dispatch_tests.rs`・`actor_parallel_tests.rs`、`areka-sakura` の `compile_arm_tests.rs`・`compile_parallel_tests.rs`、`areka` の `runtime_tests/consumer_ledger_agreement_tests.rs`・`runtime_tests/script_impact_tests.rs`。
 
 **文書**
 
@@ -479,6 +498,8 @@ pub(crate) fn loggable<'a>(id: &str, references: &'a Vec<String>) -> &'a dyn Deb
 - 再生は、台詞を合図（`CueCommand`）に分けて全部の受け口へ配る。担当外の合図を `debug` で丸ごと書く受け口が在り、`RUST_LOG` で `debug` より細かい段を出すと、台詞の文字がログのファイルに残る（6.5）。
 - `CueCommand` に、種類の名前だけを返す口を 1 つ置き、担当外の記録はそれを書く。台詞の出どころによらず省く。受け口は出どころを知らないためである。
 - 自分宛の命令の書き方の誤りを知らせる警告は、今のまま値を書く。タグの引数に入れた中身は、要件 6.8 の「防げない物」に当たる。
+- 知らないタグの記録（`raw_ignored`）は、綴りを `[` までで切る。`\![` だけは命令の名前まで残す。長くても 64 字にする。`[` や `"` が閉じていないと、残りの台本が全部 1 つのタグとして読まれるためである。
+- `cue_command_log_guard_test.rs` が、合図を丸ごと書く行をワークスペース全体で探し、自分宛の誤りを知らせる行の許可表 `OWN_ADDRESS` と比べる。探すのは決まった 4 つの綴り（`TOKENS`）だけなので、別の名前の変数で書いた行は見つからない。
 
 ### 文書の変更
 
