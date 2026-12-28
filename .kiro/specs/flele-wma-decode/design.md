@@ -42,7 +42,7 @@
 - 今ある依存だけを使う: `windows-core`（`#[implement]` と `#[interface]` を含む）・`thiserror`・`tracing`。`Cargo.lock` は変えない。
 - 実行時の DLL は System32 の `mfplat.dll` と `mfreadwrite.dll`。必ず `dynlib.rs` で引き、`link!` で結ばない。
 - 依存の向き: `types` → `dynlib`・`com`・`bindings*` → `reader/wma` → `reader/mod` → `stream` → `engine`。`reader` の本体は `stream` と `output` を使わない。テストは `stream` を使ってよい。
-- 触る場所: `crates/flele/` と、`crates/tool-bindings/src/` の `main.rs`・`flele.wma.txt` だけ。
+- 触る場所: `crates/flele/` と、`crates/tool-bindings/src/` の `main.rs`・`flele.wma.txt` と、`crates/log-capture-kit/tests/workspace_scan/mod.rs` の指示書の数だけ。
 
 ### Revalidation Triggers
 
@@ -129,6 +129,7 @@ crates/tool-bindings/src/
 - `crates/flele/src/output/xaudio/mod_tests.rs` — `ComGuard` の 3 つのテストはここに残す。`use super::*` で届くので、直しは要らない見込みである〔推測〕。
 - `crates/flele/README.md` と `crates/flele/tests/specimens/README.md` — 「README」の節のとおりに直す。
 - `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"flele.wma"` を足す。
+- `crates/log-capture-kit/tests/workspace_scan/mod.rs` — `GENERATED_BINDINGS_COUNT` を 1 増やす（今の `main` では 35 → 36）。指示書を 1 枚足すと、数を固定したテストが落ちるためである。
 
 ## System Flows
 
@@ -410,7 +411,7 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 - Standard と Professional のほかでは、長い曲の後ろへ戻るループとシークで音が途切れる場合がある（6.6）。ヘッダーに時間の無いファイルと、音声が遅れて始まる Standard と Professional も同じである。
 - License の節の「The file formats are read with symphonia」を、WMA は Windows の Media Foundation で読むことが分かる文に直す。
 
-検体の README には、3 つの検体の行・作り直す命令・新しい上限（WMA は 1 つ 20 KB 未満、合計 120 KB 未満）を書く。
+検体の README には、3 つの検体の行・作り直す命令・新しい上限（WMA は 1 つ 20 KB 未満、README を除いた合計は 120 KB＝120,000 バイト未満）を書く。
 
 ## Error Handling
 
@@ -458,6 +459,7 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 - 4 つの形: `cargo check -p flele --all-targets --locked` に、何も付けない・`--no-default-features`・`--no-default-features --features wma`・`--no-default-features --features wav,vorbis,flac,mp3` を付け、警告 0 で通る。`wma` だけの形では `cargo test -p flele --lib reader` も走らせ、`cargo tree` に symphonia が出ないことを見る。
 - arm64: `cargo check -p flele --locked --target aarch64-pc-windows-msvc`。
 - 束縛: `cargo run -p tool-bindings -- --check` と `tools/bindings-api-guard.ps1 -Package flele`。
+- 指示書の数: `cargo test -p log-capture-kit --locked`。
 - `Cargo.lock` に差分が無いこと。
 
 ## Risks
@@ -475,3 +477,14 @@ pub(super) fn file_stream(file: Arc<File>) -> IStream;
 2. FileStream と、WmaReader の開く処理・`read`・途中で切れた判定。検体もここで足す。
 3. `seek` と、ループのつなぎ目のテスト。
 4. README と、4 つの形・arm64・束縛の確かめ。
+
+## 設計討議で決めたこと（2026-12-28 承認）
+
+| 議題 | 決めたこと | 理由 |
+|---|---|---|
+| 触る場所 | `log-capture-kit` のテストの、指示書の数も直す | 直さないと全体テストが落ちる。既存の指示書に混ぜると、機能 `wma` を切ったときに束縛を外せない |
+| 時刻に隙間の在るファイル | 受け入れる。シークの先が隙間の分だけずれることが在る | 毎回先頭から読むと、正常な長い曲のループまで途切れる |
+| 読み取りの時間切れ | 作らない | 作り直す形では約 2 万回で一度も止まらなかった。作るには、全部の形式が使う `stream/` を変えることになる |
+| WMA を読む機能が無い場合の見分けとテストの飛ばし方 | 「Error Handling」と「飛ばす条件」のとおり | 予想と違う値が返っても、違うのは説明の文だけである。読めないだけで飛ばすと、読み手の壊れを見逃す |
+| 終わりを 1 秒以内だけ過ぎたシーク | 先頭から読み直して確かめる | ヘッダーの時間には誤差が在り、時間だけで断ると、終わり際の正しいシークも断るおそれがある |
+| 断る検体 | `two-audio.wma` と `video.wma` を足す | 無いと、断る動きをテストで確かめられない |

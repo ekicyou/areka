@@ -32,7 +32,7 @@
 - **Adjacent expectations**:
   - `sound-canon-tags` は、正典の wma の約束をこの spec で満たされたものとして使う。
   - `flele-music-formats` は、Media Foundation で読む案を選んだときに、この spec の仕組みを使う。
-  - 触るのは `crates/flele/` と、`crates/tool-bindings/src/` の `main.rs`・`flele.wma.txt` だけにする。
+  - 触るのは `crates/flele/` と、`crates/tool-bindings/src/` の `main.rs`・`flele.wma.txt` と、`crates/log-capture-kit/tests/workspace_scan/mod.rs` の指示書の数だけにする。
 
 ## Requirements
 
@@ -99,7 +99,7 @@
 4. If テストを走らせた機械に WMA を読む機能が無いとき, the WMA のテスト shall 飛ばしたことを出力に示して成功で終わる。
 5. If WMA を読む機能が在る機械で検体を読めないとき, the WMA のテスト shall 飛ばさずに失敗する。
 6. Where 機能 `wma` が切られているとき, the flele のテスト shall WMA の頭の並びを断り、説明の文に `wma` が入ることを確かめる。
-7. The flele の作業 shall WMA の検体を 1 つ 20 KB 未満にし、検体の合計の上限を 120 KB に改めて、検体の README に書く。
+7. The flele の作業 shall WMA の検体を 1 つ 20 KB 未満にし、README を除いた検体の合計の上限を 120 KB に改めて、検体の README に書く。
 
 ### Requirement 6: README
 **Objective:** As a flele を使う開発者, I want WMA が鳴る条件と位置の数え方を README で読めること, so that 鳴らないときの理由が分かる
@@ -132,4 +132,4 @@
 | 映像つき・音声 2 本以上 | 「形式を読めない」の失敗にする | 正典に在るのは wma だけで、2 本以上のストリームを持つ Ogg も断っている | 3.2 |
 | WMA の種類 | 種類を理由に断らない。README には確かめた種類を書く | Lossless は検体を作れず、確かめられなかった | 1.7・6.5 |
 | 末尾の余分 | 取り除かず、README に書く | 正しい終わりを知る手段が無い。測った余分は最大 33 ミリ秒で、先頭には無かった | 2.1・2.7・6.3 |
-| 検体の大きさ | 1 つ 20 KB 未満、合計 120 KB 未満 | 途中へのシークを確かめるには、1 秒より長い音が要る | 5.1・5.7 |
+| 検体の大きさ | 1 つ 20 KB 未満、README を除いた合計 120 KB 未満 | 途中へのシークを確かめるには、1 秒より長い音が要る | 5.1・5.7 |
