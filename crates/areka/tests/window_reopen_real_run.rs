@@ -11,8 +11,14 @@
 //! $env:AREKA_WINDOW_REOPEN="100"; cargo test --release --manifest-path <絶対パス>\Cargo.toml -p areka --test window_reopen_real_run upstream_text -- --exact --nocapture
 //! ```
 //!
-//! 条件・回ごとの値・結果は `target\window-reopen\<走りの名>.txt` に残る。
+//! areka を相手にする走りは、走りと同じ頼み方の `--no-run` で先に建てておく。`cargo build` は機能の違う
+//! 別の areka.exe を同じ場所へ置くことがあり、更新時刻が変わると待つだけの走りと比べられない。
+//!
+//! 条件・回ごとの値・結果は `target\window-reopen\<走りの名>.txt` に残る。areka の記録は隣の
+//! `<走りの名>-areka.log` に残る。
 
+#[path = "window_reopen_real_run/areka.rs"]
+mod areka;
 #[allow(
     dead_code,
     non_snake_case,
@@ -39,6 +45,7 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use areka::{README, SETTINGS, areka_run};
 use bindings::{PostMessageW, WM_CLOSE};
 use child::{Child, Meter};
 use common::per_monitor;
@@ -286,6 +293,16 @@ fn reopen_window(
     let shown = || titled().filter(|w| w.visible);
     child.send("open")?;
     child.wait_for("opening the window", shown)?;
+    press_close(rec, round, shown)?;
+    child.wait_for("closing the window", || titled().is_none().then_some(()))
+}
+
+/// 開いた窓を少し置いてから、`WM_CLOSE` を送る。
+fn press_close(
+    rec: &mut Records,
+    round: usize,
+    shown: impl Fn() -> Option<Win>,
+) -> Result<(), String> {
     sleep(OPEN_FOR);
     let window = shown().ok_or("the window closed by itself")?;
     if round == 1 {
@@ -293,10 +310,11 @@ fn reopen_window(
     }
     // SAFETY: 列挙した窓へ値だけを送る。窓が消えていれば失敗が返るだけ。
     let sent = unsafe { PostMessageW(window.h, WM_CLOSE as u32, 0, 0) };
-    if !sent.as_bool() {
-        return Err("WM_CLOSE was not taken".into());
+    if sent.as_bool() {
+        Ok(())
+    } else {
+        Err("WM_CLOSE was not taken".into())
     }
-    child.wait_for("closing the window", || titled().is_none().then_some(()))
 }
 
 fn reopen_menu(child: &mut Child, rec: &mut Records, round: usize) -> Result<(), String> {
@@ -450,6 +468,21 @@ fn foundation_text() {
 #[test]
 fn foundation_menu() {
     example_run("foundation_menu", "foundation_reopen", "menu", Opens::Menu);
+}
+
+#[test]
+fn areka_idle() {
+    areka_run("areka_idle", None);
+}
+
+#[test]
+fn areka_readme() {
+    areka_run("areka_readme", Some(&README));
+}
+
+#[test]
+fn areka_settings() {
+    areka_run("areka_settings", Some(&SETTINGS));
 }
 
 #[test]

@@ -16,6 +16,23 @@ const END_WAIT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// `ready` が値か失敗を返すまで待つ。
+pub fn wait_until<T>(
+    what: &str,
+    mut ready: impl FnMut() -> Result<Option<T>, String>,
+) -> Result<T, String> {
+    let until = Instant::now() + WAIT;
+    loop {
+        if let Some(value) = ready()? {
+            return Ok(value);
+        }
+        if Instant::now() >= until {
+            return Err(format!("{what} took more than {} s", WAIT.as_secs()));
+        }
+        sleep(POLL);
+    }
+}
+
 /// 起こした子。破棄で、残っていれば止める。
 pub struct Child {
     name: &'static str,
@@ -98,17 +115,10 @@ impl Child {
         what: &str,
         mut ready: impl FnMut() -> Option<T>,
     ) -> Result<T, String> {
-        let until = Instant::now() + WAIT;
-        loop {
-            if let Some(value) = ready() {
-                return Ok(value);
-            }
-            self.alive()?;
-            if Instant::now() >= until {
-                return Err(format!("{what} took more than {} s", WAIT.as_secs()));
-            }
-            sleep(POLL);
-        }
+        wait_until(what, || match ready() {
+            None => self.alive().map(|()| None),
+            found => Ok(found),
+        })
     }
 
     /// 標準入力を閉じ、終了コード 0 で終わるのを待って、読んでいない行を返す。
