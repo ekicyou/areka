@@ -112,7 +112,7 @@
   - _Requirements: 1.2, 10.1_
 
 - [ ] 5. 説明
-- [ ] 5.1 (P) 作者向けの説明を書く
+- [x] 5.1 (P) 作者向けの説明を書く
   - `doc/compat-architecture.md` と `book/src/authors.md` に、`design.md`「文書の変更」が挙げる中身を書く。台詞の例は、書いた Reference の値から実際に作れる物にする
   - マニュアルの新しい説明に【0.4.2 から】が付き、`mdbook build` が通る
   - _Depends: 1.1_

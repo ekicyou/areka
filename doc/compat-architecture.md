@@ -1069,6 +1069,31 @@ ukadoc に、今のトークを止めずに台本を再生する書き方は無�
 | SHIORI へ知らせないこと | 流れの始まりと終わりでイベントを送らず、`Status` に `talking` を立てず、`OnTranslate`・`OnOtherGhostTalk` も送らない。返事が `\![parallel]` の台本なら、台本が返ったと数えて続きの段のイベントを送らず、主のトークは台本が返らなかったときと同じに進める。`Tag` つきで頼まれた台本だけは、流れの終わりに `OnHostComplete` を送る | `crates/areka-kanade/src/schedule/parallel.rs` の `split_reply`・`start_and_unload`・`crates/areka-kanade/src/schedule/host_complete.rs` |
 | SSP での読まれ方 | 3 つの印を知らない命令として読み飛ばし、残りを普通のトークとして再生する。区間の中の字も出て、字の無い `\![parallel]` の台本でも前の台詞が消える | SSP の測り（2026-12-22・`sakurascript` で 3 本）。測った台本と見え方は [parallel-script.md](parallel-script.md) の 10 章 |
 
+### OS の通知を知らせるイベント `OnOSNotification`（areka 独自・ukadoc に無い）
+
+`OnOSNotification` は、ほかのアプリが出した Windows の通知（トースト）をゴーストへ知らせる areka 独自のイベントである。ukadoc を `Notification`・`Toast`・`トースト`・`通知センター` などで引いても、同じ働きのイベントは無かった（2026-12-28）。`OnNotifyOSInfo` はベースウェアが OS の情報を渡すイベントで、`OnTrayBalloonClick` と `OnTrayBalloonTimeout` は台本から出したトレイのバルーンのイベントなので、どちらも別の物である。作者向けの説明と台詞の例は、マニュアルの [authors.md](../book/src/authors.md) の「Windows の通知に反応する」にある。
+
+| 項目 | 決め | 根拠の場所 |
+|---|---|---|
+| 送る条件 | メニューの「通知を受け取る」が選ばれ、Windows の許可が「許した」の間だけ拾う。選択の初めの値は「受け取らない」で、MCP と台本からは変えられない | `crates/areka/src/os_notification/watcher.rs` の `ready`・`mod.rs` の `read_choice` |
+| Reference | Reference0 は送り元のアプリの表示名、Reference1 は題（通知の文の最初の要素）、Reference2 は本文（残りの要素をバイト値 1 で区切った文）。いつも 3 つ送り、無い値は空文字にする | `crates/areka/src/os_notification/event.rs` の `references` |
+| 打ち消し | 値の要素ごとに、CRLF・CR・LF・タブ・バイト値 1 をそれぞれ半角空白 1 つに置き換え、次に `\` を `\\`、`%` を `\%` に置き換える。本文は、その後でバイト値 1 でつなぐ。通知の文は第三者が書くので、台詞に入れたときにさくらスクリプトとして動かないようにする | 同 `clean` |
+| 送り方と相手 | 起きているゴーストの全員へ、起きた順に GET で送る。返った台本は、ほかのイベントの返事と同じ決まりで再生し、再生中のトークは新しい台本に置き換わる | `crates/areka-session/src/other_ghost_notice.rs` の `send_get_to_all` |
+| 送らない場合 | 起動・終了・切り替えの途中のゴーストと、交代モードで隠れていて台本が順番待ちのゴーストには送らない。溜めておかず、後からも送らない。送らなかったことは、イベントの名前とゴーストだけを記録する | 同 `recipients`・`send_get`、`crates/areka-kanade/src/schedule/change.rs` の `drop_reason` |
+| 数と順 | 1 つの通知につき 1 つのイベントを、通知の作られた時刻の順に送る。知らせ済みかどうかは通知の番号だけで見分けるので、同じ番号のまま中身が書き換わった通知は送らない | `crates/areka/src/os_notification/watcher.rs` の `pick` |
+| 拾い方 | MSIX 版は Windows の知らせを受けて一覧を読み、知らせが来なくても 30 秒の間隔で読む。zip 版と、知らせの受け取りを始められなかった MSIX 版は、5 秒の間隔で一覧を読む。どちらでもイベントの名前・Reference・相手は同じである | 同 `start`・`wait` |
+| 拾わない通知 | 拾い始めたときに残っていた通知、拾っていない間に届いた通知、一覧を読む前に消えた通知、中身を読めなかった通知。MSIX 版では areka 自身の通知も除く。zip 版は自分の通知を見分けない | 同 `pick`・`send` |
+| 記録 | `OnOSNotification` とその `OnTranslate` の Reference、返事の台本の全文を書かない。台本を Reference に載せて送り直す `OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak`・`OnChoiceTimeout` とその `OnTranslate` の Reference は、通知への返事かどうかによらず書かない。台詞を運ぶ合図の受け口は、担当外の合図を種類の名前だけで記録し、台詞の文字を書かない | `crates/areka-kanade/src/private_event.rs`・`schedule/script_log.rs`・`crates/dola/src/cue/command.rs` の `CueCommand::kind` |
+
+中身を保存する・ネットワークへ送る処理は持たない。ただし、SHIORI へ渡した後の中身は守りきれない。次の道は防がず、マニュアルで作者に知らせる。
+
+- SHIORI が自分で保存・送信する。SHIORI が返すエラーの文や、記録に残すよう頼む文に入れる。
+- 選択肢とアンカーの文字と ID に入れる（選ばれると記録に残る）。文字・ID・引数は、選ばれると MCP の `wait_user_response` の答えにも入る。`script:` の選択肢では、選ばれると台本の全文が台詞の記録に残る。
+- 別のイベントの Reference・台詞や、ほかのタグの引数に入れる。知らないタグの記録には綴りの先頭 64 字までが、値を読めないタグの記録にはその値が残ることがある（閉じの無い `[` より後ろの文字は書かない）。
+- ほかのゴーストへ回る。`OnOtherGhostTalk` の Reference4 に返事の台本、Reference5 に元の Reference の全部が入り、`\-` で終わる返事は `OnOtherGhostClosed` の Reference1 に入る。`\![raiseother]`・`\![notifyother]` でも渡せる。
+
+- 出典 spec: `msix-notification-listener`（要件 3〜6・8.1）。
+
 ### areka 裁量の性能目標（正典は負荷に沈黙）
 
 ukadoc はベースウェアが消費してよい計算資源について何も定めていない。areka は次を裁量で定め、性能に関する判断の唯一の拠り所とする。
