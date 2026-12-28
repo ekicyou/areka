@@ -89,3 +89,8 @@
 - **規模**: 6〜10。**優先度の区分**: A。
 - **要件定義のモデル**: Opus（前は Fable。知らせを主スレッドへ渡して順に送る先例が `tasktray-icon` に在り、時機の新しい約束は要らない）。
 - **古くなった記述**: Boundary Candidates の「wintf の通知領域の部品」。
+
+## 申し送り（`msix-notification-listener` より・2026-12-28）
+
+- `msix-notification-listener` は、ほかのアプリの Windows の通知を拾い、`OnOSNotification` でゴーストへ送る。台本から出した通知を拾い直すと、通知を出す返事がまた通知を呼び、止まらなくなる。
+- MSIX 版で areka 自身の通知を除く処理は `msix-notification-listener` が作る。zip 版の見分けは、この spec が使う通知の出し方で決まるので、この spec が作る。先に着地した方に合わせて、後から着地する方が確かめる。

@@ -84,3 +84,9 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 - **`composite-shell` の着地は待たない**。タスク分解が承認されたら、そのまま `/kiro-impl` に入ってよい。ソースコードの重なりは無い。`doc/compat-architecture.md` だけが重なるので、競合したら両方の行を残す。
 - 着地の前に `main` を取り込む。
 - `dist/README.txt` と `book/src/install.md` は `msix-store-release` が書く。この spec は触らない。
+
+## 要件の討議での変更（2026-12-28）
+
+- kanade の `actor.rs` に触らない約束は、SHIORI へ送る中身の記録（`shiori_request`）の 1 行に限って解く。行数は増やさない。`msg.rs` には触らないまま。
+- 同意の入口をメニューに置くので、`crates/areka/src/menu/` と `book/src/usage-menu.md` も触るファイルに入る。
+- 実機の試しは設計の前に行う（要件 10）。
