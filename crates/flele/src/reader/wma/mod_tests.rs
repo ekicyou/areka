@@ -7,6 +7,8 @@ use std::io::Write;
 use std::path::Path;
 use std::ptr::null_mut;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
 use temp_path_kit::TempPath;
 use windows_core::HRESULT;
@@ -20,7 +22,8 @@ use crate::bindings_wma::{
 };
 use crate::reader::tests::tone_levels;
 use crate::reader::{ChannelLayout, OpenError, ReadError, Reader, SourceInfo};
-use crate::types::FailureKind;
+use crate::stream::{OpenRequest, ReaderEvent, ReaderLink, ReaderSpawner, ThreadSpawner};
+use crate::types::{FailureKind, Looping, Position, SoundId};
 
 const S_OK: HRESULT = HRESULT(0);
 const S_FALSE: HRESULT = HRESULT(1);
@@ -730,4 +733,121 @@ fn cut_off_means_a_second_or_more_before_the_header_time() {
             "{header_time:?} {origin} {position}"
         );
     }
+}
+
+/// 本物の読み手を、音を流すスレッドで開く。
+fn stream(
+    bytes: &[u8],
+    start: u64,
+    looping: Looping,
+) -> (TempPath, Box<dyn ReaderLink>, Receiver<ReaderEvent>) {
+    let dir = TempPath::new("flele-wma-loop");
+    let path = dir.child("sound.wma");
+    std::fs::write(&path, bytes).unwrap();
+    let request = OpenRequest {
+        path,
+        start: Position::Frame(start),
+        looping,
+    };
+    let (sender, events) = channel();
+    let link = ThreadSpawner
+        .spawn(
+            SoundId(1),
+            request,
+            Arc::new(move |event| drop(sender.send(event))),
+        )
+        .unwrap();
+    (dir, link, events)
+}
+
+/// 次の知らせ。上限は、壊れたときに止まらないためだけに在る。
+fn next_event(events: &Receiver<ReaderEvent>) -> ReaderEvent {
+    events
+        .recv_timeout(Duration::from_secs(60))
+        .expect("an event")
+}
+
+#[test]
+fn looping_through_the_stream_thread_joins_the_end_to_the_start() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    let frames = whole.len() / 2;
+    let range = Looping::Range {
+        start: 30_000,
+        end: 50_001,
+    };
+    for (looping, start, end) in [(range, 30_000, 50_001), (Looping::Whole, 0, frames)] {
+        let (_dir, link, events) = stream(&tone, 0, looping);
+        assert!(matches!(next_event(&events), ReaderEvent::Opened { .. }));
+        let mut played = Vec::new();
+        let mut wraps = 0;
+        while wraps < 2 {
+            link.credit(1);
+            match next_event(&events) {
+                ReaderEvent::Block { block, .. } => {
+                    played.extend_from_slice(&block.pcm);
+                    wraps += u32::from(block.wraps);
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        let again = &whole[2 * start..2 * end];
+        assert!(
+            played == [&whole[..2 * end], again].concat(),
+            "{looping:?}: {} frames",
+            played.len() / 2
+        );
+    }
+}
+
+#[test]
+fn starting_at_or_after_the_end_fails_as_outside_the_audio() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let end = read_all(&mut open_bytes(&tone).unwrap()).unwrap().len() as u64 / 2;
+    for start in [end, end + 1, u64::MAX] {
+        for looping in [Looping::Off, Looping::Whole] {
+            let (_dir, _link, events) = stream(&tone, start, looping);
+            match next_event(&events) {
+                ReaderEvent::Failed { kind, .. } => {
+                    assert_eq!(kind, FailureKind::OutOfRange, "{start} {looping:?}");
+                }
+                other => panic!("{start} {looping:?}: {other:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn looping_a_cut_off_file_whole_fails_midway_instead_of_wrapping() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let (_dir, link, events) = stream(&tone[..tone.len() / 2], 0, Looping::Whole);
+    assert!(matches!(next_event(&events), ReaderEvent::Opened { .. }));
+    link.credit(u32::MAX);
+    let mut blocks = 0;
+    loop {
+        match next_event(&events) {
+            ReaderEvent::Block { block, .. } => {
+                assert!(!block.wraps && !block.last);
+                blocks += 1;
+                // 失敗が来ないときに、ループを回し続けない。
+                assert!(blocks < 200);
+            }
+            ReaderEvent::Failed { kind, message, .. } => {
+                assert_eq!(kind, FailureKind::Read);
+                assert!(message.contains("header"), "{message}");
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(blocks > 0);
 }
