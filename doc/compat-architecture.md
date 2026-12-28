@@ -1081,6 +1081,19 @@ ukadoc に、今のトークを止めずに台本を再生する書き方は無�
 | SHIORI へ知らせないこと | 流れの始まりと終わりでイベントを送らず、`Status` に `talking` を立てず、`OnTranslate`・`OnOtherGhostTalk` も送らない。返事が `\![parallel]` の台本なら、台本が返ったと数えて続きの段のイベントを送らず、主のトークは台本が返らなかったときと同じに進める。`Tag` つきで頼まれた台本だけは、流れの終わりに `OnHostComplete` を送る | `crates/areka-kanade/src/schedule/parallel.rs` の `split_reply`・`start_and_unload`・`crates/areka-kanade/src/schedule/host_complete.rs` |
 | SSP での読まれ方 | 3 つの印を知らない命令として読み飛ばし、残りを普通のトークとして再生する。区間の中の字も出て、字の無い `\![parallel]` の台本でも前の台詞が消える | SSP の測り（2026-12-22・`sakurascript` で 3 本）。測った台本と見え方は [parallel-script.md](parallel-script.md) の 10 章 |
 
+### 登場と退場 `\![actor,enter,…]`・`\![actor,leave,…]`（areka 独自・ukadoc に無い）
+
+ukadoc の着せ替えはスコープごとに 1 組で、1 つのスコープを何人かで交代に使うときに人ごとに分ける書き方は無い。areka は次の独自の命令を持つ。`\p[…]`・`\s[…]`・`\![bind,…]` の意味は変えず、命令を使わない台本の絵・イベント・記録も変わらない。作者向けの説明と例は [actor-enter.md](actor-enter.md)。
+
+| 項目 | 決め | 根拠の場所 |
+|---|---|---|
+| 綴りと書き誤り | `\![actor,enter,名前,スコープ]`・`\![actor,leave,名前]`・`\![actor,leave]`（全員）。名前が空か、スコープが `u32` で読めなければ、その命令だけを飛ばして `error!` を 1 件残す。多い引数は読まない。第 1 引数が違えば知らない命令として扱う | `crates/areka-seriko/src/actor_cast.rs` の `parse` |
+| 登場 | 居た人の着せ替えを名前でしまい、登場した人のしまった着せ替えを丸ごと戻す。しまった物が無ければ、名札の付いたことの在るスコープはシェルの初期状態にし、付いたことの無いスコープは今のままにする。別のスコープに居た人は、着ている物ごと移る | `crates/areka-seriko/src/state_cast.rs` の `enter` |
+| 退場 | 着せ替えをしまって名札を外す。絵は変えない。空いたスコープで替えた着せ替えは、次の登場で捨てる | `crates/areka-seriko/src/state_cast.rs` の `leave`・`leave_all` |
+| 絵とイベント | 着せ替えの入れ替えは `\![bind-noevent,…]` と同じ道を通る。サーフェスと話し手は変えず、`OnDressupChanged`・`OnNotifyDressupInfo` は送らない | `crates/areka-seriko/src/actor_cast.rs` の `on_cast` |
+| しまった物が残る間 | 台本・トーク・`\![reload,shiori]`・バルーンの差し替えをまたいで残る。シェルの差し替えでは全員分を捨て、残るスコープの名札は残す。ゴーストが降りると全部無くなり、次の起動へ残さない | `crates/areka-seriko/src/state.rs` の `retain_scopes`・`rebase_shell` |
+| パラレルの流れ | 当てずに読み捨て、`warn!`（`parallel_tag_discarded`）を 1 件残す | `crates/areka-sakura/src/parallel.rs` の `APPLIED_COMMANDS` |
+
 ### areka 裁量の性能目標（正典は負荷に沈黙）
 
 ukadoc はベースウェアが消費してよい計算資源について何も定めていない。areka は次を裁量で定め、性能に関する判断の唯一の拠り所とする。
