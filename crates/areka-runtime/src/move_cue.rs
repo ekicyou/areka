@@ -515,11 +515,11 @@ impl dola::cue::CueSink for MoveCueSink {
                     );
                 }
                 CueCommand::Custom { .. } => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "MoveCueSink: 他人宛/未知名の非正準 Custom params を良性スキップ（担当外）"
                 ),
                 _ => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "MoveCueSink: 非キャリア cue を良性スキップ（担当外）"
                 ),
             }

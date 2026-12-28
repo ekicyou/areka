@@ -34,7 +34,7 @@ areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在
 
 ## タグの段の表
 
-2026-12-23 の正典の「さくらスクリプトリスト」の全項目と、areka 独自の `\![text,reveal,…]`・`\![parallel…]` を載せる。areka が実装していないタグも載せる。引数の形の違いは 1 行にまとめる。
+2026-12-23 の正典の「さくらスクリプトリスト」の全項目と、areka 独自の `\![text,reveal,…]`・`\![parallel…]`・`\![actor,…]` を載せる。areka が実装していないタグも載せる。引数の形の違いは 1 行にまとめる。
 
 綴りの読み方:
 
@@ -113,6 +113,8 @@ areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在
 | 低 | `\![anim,…]` | 話し手と絵 |
 | 低 | `\![bind,…]` | 話し手と絵 |
 | 低 | `\![bind-noevent,…]` | 話し手と絵 |
+| 低 | `\![actor,enter,…]` | 話し手と絵 |
+| 低 | `\![actor,leave,…]` | 話し手と絵 |
 | 低 | `\![effect,…]` | 話し手と絵 |
 | 低 | `\![effect2,…]` | 話し手と絵 |
 | 低 | `\![filter,…]` | 話し手と絵 |

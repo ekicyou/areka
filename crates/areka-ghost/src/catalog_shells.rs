@@ -166,20 +166,29 @@ fn alias_shells<'a>(
 /// `menu,hidden` のシェルも引ける。同じ名前のある段で止まり、ゴーストの中のそのフォルダに
 /// `descript.txt` が無ければ `None`。`folder` はパスとしてつながない。
 pub fn find_shell(roots: &BasewareRoots, ghost_dir: &Path, folder: &str) -> Option<ShellEntry> {
+    match find_own_shell(roots, ghost_dir, folder) {
+        Some(own) => own.ok(),
+        None => find_shared_shell(roots, folder).map(|s| s.entry),
+    }
+}
+
+/// `find_shell` のうち、ゴーストのエイリアスとゴーストの中の段だけ。同じ名前のフォルダが無ければ `None`、
+/// ゴーストの中に在ってシェルとして読めなければ `Some(Err)`。
+pub(crate) fn find_own_shell(
+    roots: &BasewareRoots,
+    ghost_dir: &Path,
+    folder: &str,
+) -> Option<Result<ShellEntry, &'static str>> {
     let ghost = catalog::folder_name(ghost_dir);
     if let Some((entry, _)) =
         alias_shells(roots, &ghost).find(|(e, _)| same_folder_name(&e.identity.folder, folder))
     {
-        return Some(entry);
+        return Some(Ok(entry));
     }
-    let inner = catalog::subdirs(&ghost_dir.join("shell"));
-    match inner
+    catalog::subdirs(&ghost_dir.join("shell"))
         .into_iter()
         .find(|(name, _)| same_folder_name(name, folder))
-    {
-        Some((_, dir)) => catalog::shell_at(&dir, true).ok(),
-        None => find_shared_shell(roots, folder).map(|s| s.entry),
-    }
+        .map(|(_, dir)| catalog::shell_at(&dir, true))
 }
 
 /// シェルの見つかった段。

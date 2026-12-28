@@ -2,7 +2,7 @@
 //!
 //! 話者スコープ（`ActorKey`）ごとの表示状態（表示中 surface / 非表示）を、スコープの昇順に並ぶ
 //! `BTreeMap` で保持する（抽選で乱数を引く順がここで決まる）。shell descript 由来の静的 bind 集合と
-//! per-scope の動的着せ替え集合 `dynamic_binds` も同居する。Show 発行の bind 供給源は見た目の組
+//! per-scope の着せ替え `dress` も同居する。Show 発行の bind 供給源は見た目の組
 //! （着ている組＝動的集合を優先・無ければ静的既定集合 ∪ 乗っている名前に結び付いた組）。
 //!
 //! [`ScopeStates::apply`] は 1 cue = 1 scope の更新を境界とし、状態が実際に変化したときだけ
@@ -12,18 +12,30 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use areka_emo_compose::{BindSet, PatternState, SurfaceKeyOutcome};
+use areka_emo_compose::{
+    BindSet, PatternState, SettledSurface, SurfaceKeyOutcome, SurfaceRenumber,
+};
 use dola::cue::ActorKey;
 
 use crate::bind::{DefaultBinds, accumulate};
 use crate::output::DisplayCommand;
 use crate::resolve::SurfaceTarget;
-use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback, SurfaceKeep, decide};
+use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 
 #[path = "state_balloon_face.rs"]
 mod balloon_face;
 use balloon_face::BalloonAsk;
 pub(crate) use balloon_face::BalloonFaceFallback;
+
+#[path = "state_cast.rs"]
+mod cast;
+use cast::Cast;
+
+#[path = "state_dress.rs"]
+mod dress;
+#[cfg(test)]
+pub(crate) use dress::tests::composite;
+pub use dress::{DressNote, ScopeDress};
 
 #[path = "state_hover.rs"]
 mod hover;
@@ -142,11 +154,13 @@ pub enum PatternApplyOutcome {
 ///
 /// `static_binds` は [`ScopeStates::new`] で設定し、シェルの差し替え（[`ScopeStates::rebase_shell`]）
 /// でだけ替わる。動的 bind 未適用の scope に対する既定（初期値）集合として機能する
-/// （着ている組は [`ScopeStates::worn_binds`] が `dynamic_binds` 優先・不在時 `static_binds`
-/// で決める）。動的 bind は `apply_bind` が書き込み、`dynamic_binds` は空のまま起動する。
+/// （着ている組は [`ScopeStates::worn_binds`] が `dress` の組を優先・不在時 `static_binds`
+/// で決める）。動的 bind は `apply_bind` が書き込み、`dress` は空のまま起動する。
 pub struct ScopeStates {
     /// 話者スコープごとの現 surface 状態（スコープの昇順に並ぶ・[`ScopeStates::shown_slots`] の順）。
     scopes: BTreeMap<ActorKey, ScopeState>,
+    /// 隠れているスコープの、隠れる前に出していた面（出ているスコープの値は使わない・[`ScopeStates::current_lender`]）。
+    hidden_from: BTreeMap<ActorKey, u32>,
     /// バルーン面のスコープごとの現 surface 状態。同型 [`ScopeState`] だが `scopes` とは別 map で、
     /// `\b` の適用（`apply_balloon`）とバルーンの切り替え（`rebase_balloon_faces`）が書く
     /// （`apply()` は触らない・`static_binds` はバルーンでは使わない）。
@@ -161,19 +175,21 @@ pub struct ScopeStates {
     /// （[`ScopeStates::worn_binds`] のフォールバック先）。供給元は shell descript の
     /// `default,1`（`build_static_bindset`）。
     static_binds: DefaultBinds,
-    /// per-scope の動的着せ替え集合。エントリを持つ scope はその集合を、持たない
+    /// per-scope の着せ替え。動的な組（[`ScopeDress::worn`]）を持つ scope はその組を、持たない
     /// scope は `static_binds`（既定・初期値）を着ている組とする（[`worn_binds`]）。
     ///
-    /// 起動時は空（書き込むのは `apply_bind`）。空である限り [`worn_binds`] は全 scope で
-    /// `static_binds` を返す。
+    /// 起動時は空（書き込むのは `apply_bind` と、着せ替えを丸ごと替える `replace_dress`）。
+    /// 空である限り [`worn_binds`] は全 scope で `static_binds` を返す。
     ///
     /// [`worn_binds`]: ScopeStates::worn_binds
-    dynamic_binds: HashMap<ActorKey, BindSet>,
+    dress: HashMap<ActorKey, ScopeDress>,
+    /// 名札と、しまった着せ替え（書き換えるのは `state_cast.rs` だけ）。
+    cast: Cast,
     /// スコープごとの乗っている名前（乗っていないスコープは無い）。
     hover: BTreeMap<ActorKey, HoverSeat>,
     /// 見た目の組（着ている組 ∪ 乗っている名前に結び付いた組）。着ている組と同じスコープは無い。
     visible: BTreeMap<ActorKey, BindSet>,
-    /// 着ている組の写し（`dynamic_binds` と同じ中身・ほかのスレッドが読む）。
+    /// 着ている組の写し（`dress` の動的な組と同じ中身・ほかのスレッドが読む）。
     worn: WornBinds,
     /// per-(scope, slot) の pattern 進行状態。エントリを持つ (scope, slot) はその [`PatternState`] を、
     /// 持たない (scope, slot) は空（[`PatternState::default`]）を Show/ShowBalloon の pattern 供給源とする
@@ -198,12 +214,14 @@ impl ScopeStates {
     pub fn new(static_binds: DefaultBinds) -> Self {
         Self {
             scopes: BTreeMap::new(),
+            hidden_from: BTreeMap::new(),
             balloon: BTreeMap::new(),
             balloon_faces: BTreeMap::new(),
             balloon_asks: BTreeMap::new(),
             static_binds,
             // 空で起動。既定 on/off は pre-populate せず worn_binds のフォールバックで実現する。
-            dynamic_binds: HashMap::new(),
+            dress: HashMap::new(),
+            cast: Cast::default(),
             hover: BTreeMap::new(),
             visible: BTreeMap::new(),
             worn: WornBinds::default(),
@@ -264,6 +282,7 @@ impl ScopeStates {
                     return ApplyOutcome::Unchanged;
                 }
                 self.scopes.insert(scope.clone(), ScopeState::Shown(id));
+                self.publish_last_surface(scope);
                 self.touch_stage();
                 // surface 切替で当該シェル slot の格納 pattern を空へリセットする。新 surface のコマは
                 // 未生成ゆえ空 pattern で発行し、次の commit_pattern の baseline を空にする。
@@ -280,7 +299,12 @@ impl ScopeStates {
                 if self.scopes.get(scope) == Some(&ScopeState::Hidden) {
                     return ApplyOutcome::Unchanged;
                 }
-                self.scopes.insert(scope.clone(), ScopeState::Hidden);
+                if let Some(ScopeState::Shown(id)) =
+                    self.scopes.insert(scope.clone(), ScopeState::Hidden)
+                {
+                    self.hidden_from.insert(scope.clone(), id);
+                    self.publish_last_surface(scope);
+                }
                 self.touch_stage();
                 ApplyOutcome::Changed(DisplayCommand::Hide {
                     scope: scope.clone(),
@@ -351,12 +375,18 @@ impl ScopeStates {
 
     /// シェルの定義の差し替え。
     ///
-    /// 静的な着せ替えを新しいシェルの既定へ入れ替え、動的な着せ替えとシェル側のパターンの
-    /// 進行を消す（着せ替えの区分はシェルごとの定義ゆえ持ち越さない）。今の面（`scopes`・
-    /// `balloon`）とバルーン側のパターンの進行は保つ。発行はしない（合図は呼び手が出す）。
+    /// 静的な着せ替えを新しいシェルの既定へ入れ替え、動的な着せ替え・名前の控え・しまった着せ替え・
+    /// シェル側のパターンの進行を消す（着せ替えの区分はシェルごとの定義ゆえ持ち越さない）。今の面（`scopes`・
+    /// `balloon`）とバルーン側のパターンの進行は保つ。隠れる前の面は新しいシェルの番号へ直す。
+    /// 発行はしない（合図は呼び手が出す）。
     pub fn rebase_shell(&mut self, static_binds: DefaultBinds) {
+        self.renumber_hidden(&SurfaceRenumber::between(
+            self.static_binds.lenders(),
+            static_binds.lenders(),
+        ));
         self.static_binds = static_binds;
-        self.dynamic_binds.clear();
+        self.dress.clear();
+        self.discard_stowed();
         self.pattern_states
             .retain(|(_, slot), _| *slot != Slot::Shell);
         self.recompute_all_visible();
@@ -366,14 +396,14 @@ impl ScopeStates {
     /// シェルの差し替えの戻り先。
     ///
     /// シェルの面で表示中（`Shown(id)`）のスコープだけを見て、今の面が新しいシェルに無ければ
-    /// `crate::shell_fallback::decide` の答えで `Shown(to)` か `Hidden` に書き換える。非表示・未表示の
+    /// [`SurfaceRenumber::settle`] の答えで `Shown(to)` か `Hidden` に書き換える。非表示・未表示の
     /// スコープは替えない。結果は書き換えたスコープだけをスコープの昇順で返す（記録は呼び手）。
     pub fn fall_back_shell_surfaces(
         &mut self,
         fallback: &ShellSurfaceFallback,
     ) -> Vec<ShellFallbackOutcome> {
         // 面の番号の集合が空＝材料なし（既定値）。どの面も「無い」と読んで全部隠さないよう替えない。
-        if fallback.surface_ids.is_empty() {
+        if fallback.lacks_material() {
             return Vec::new();
         }
         let shown: Vec<(ActorKey, u32)> = self
@@ -386,27 +416,35 @@ impl ScopeStates {
             .collect();
         let mut outcomes = Vec::new();
         for (scope, missing) in shown {
-            let candidates = fallback
-                .candidates
-                .get(&scope)
-                .map(Vec::as_slice)
-                .unwrap_or_default();
-            match decide(missing, candidates, &fallback.surface_ids) {
-                SurfaceKeep::Keep => continue,
-                SurfaceKeep::FallBack(to) => {
+            match fallback.settle(&scope, missing) {
+                SettledSurface::Carried(to) if to == missing => continue,
+                SettledSurface::Carried(to) => {
+                    self.scopes.insert(scope.clone(), ScopeState::Shown(to));
+                    outcomes.push(ShellFallbackOutcome::Renumbered {
+                        scope,
+                        from: missing,
+                        to,
+                    });
+                }
+                SettledSurface::FellBack(to) => {
                     self.scopes.insert(scope.clone(), ScopeState::Shown(to));
                     outcomes.push(ShellFallbackOutcome::FellBack { scope, missing, to });
                 }
-                SurfaceKeep::Hide => {
+                SettledSurface::Hidden => {
+                    let tried = fallback.candidates_of(&scope).to_vec();
                     self.scopes.insert(scope.clone(), ScopeState::Hidden);
+                    self.hidden_from.remove(&scope);
                     outcomes.push(ShellFallbackOutcome::Hidden {
                         scope,
                         missing,
-                        tried: candidates.to_vec(),
+                        tried,
                     });
                 }
             }
             self.touch_stage();
+        }
+        if !outcomes.is_empty() && self.static_binds.lenders().is_composite() {
+            self.publish_worn();
         }
         outcomes
     }
@@ -414,22 +452,17 @@ impl ScopeStates {
     /// シェルの差し替えの戻り先を控えた `\s` の答えへ当てる: 控えの番号が新しいシェルに無ければ、候補の
     /// 最初に在る番号（無ければ非表示）へ替える（文字の層の戻り先と同じ答え）。番号の集合が空なら替えない。
     pub(crate) fn fall_back_text_surfaces(&mut self, fallback: &ShellSurfaceFallback) {
-        if fallback.surface_ids.is_empty() {
+        if fallback.lacks_material() {
             return;
         }
         for (scope, outcome) in &mut self.text_surfaces {
             let SurfaceKeyOutcome::Show(current) = *outcome else {
                 continue;
             };
-            let candidates = fallback
-                .candidates
-                .get(scope)
-                .map_or(&[][..], Vec::as_slice);
-            match decide(current, candidates, &fallback.surface_ids) {
-                SurfaceKeep::Keep => {}
-                SurfaceKeep::FallBack(to) => *outcome = SurfaceKeyOutcome::Show(to),
-                SurfaceKeep::Hide => *outcome = SurfaceKeyOutcome::Hide,
-            }
+            *outcome = fallback
+                .settle(scope, current)
+                .surface()
+                .map_or(SurfaceKeyOutcome::Hide, SurfaceKeyOutcome::Show);
         }
     }
 
@@ -488,10 +521,10 @@ impl ScopeStates {
 
     /// 対象 scope の着ている組を返す。
     ///
-    /// `dynamic_binds` にエントリを持つ scope はその動的集合を、持たない scope は静的既定集合
+    /// `dress` に動的な組を持つ scope はその組を、持たない scope は静的既定集合
     /// `static_binds`（起動直後 default on/off を初期値とする）を返す純粋な読み取り。
     pub fn worn_binds(&self, scope: &ActorKey) -> &BindSet {
-        match self.dynamic_binds.get(scope) {
+        match self.dress.get(scope).and_then(|dress| dress.worn.as_ref()) {
             Some(binds) => binds,
             None => self.static_binds.for_scope(scope),
         }
@@ -502,7 +535,7 @@ impl ScopeStates {
     /// 1. 着ている組 [`worn_binds`] に対し `accumulate(id, on)` で新集合を求める（純関数）。
     /// 2. 新集合が着ている組と同値なら状態を書き込まず [`BindApplyOutcome::Unchanged`] を返す。
     ///    `BindSet` は昇順 dedup の正準形ゆえ順序・重複に不感。
-    /// 3. 変化があれば `dynamic_binds` へ新集合を書き込む。
+    /// 3. 変化があれば `dress` へ新集合を書き込む。
     /// 4. 対象 scope の**シェル面**状態 `scopes` を見て、
     ///    - `Shown(sid)` → [`BindApplyOutcome::Changed`]`(Show{ scope, surface_id: sid, binds: 見た目の組 })`
     ///      （現 surface を新しい見た目の組 [`current_binds`] で再合成させる）。
@@ -510,7 +543,7 @@ impl ScopeStates {
     ///      非表示 scope へ Show を強制すると `\s[-1]` 意味論を破るため。新集合は次の Show 発行時に
     ///      [`current_binds`] 経由で載る）。
     ///
-    /// 書き込むのは `dynamic_binds` のみで、シェル面 `scopes`・バルーン面 `balloon` の状態機械
+    /// 書き込むのは `dress` のみで、シェル面 `scopes`・バルーン面 `balloon` の状態機械
     /// （[`apply`]／[`apply_balloon`]）には干渉しない。
     ///
     /// [`worn_binds`]: ScopeStates::worn_binds
@@ -532,7 +565,7 @@ impl ScopeStates {
     /// フィルタで一旦除いた後 `chain` で再付与するため最終的に必ず有効になる。
     ///
     /// 冪等ガード・状態更新・発行判定（Changed/StateOnly/Unchanged）は [`apply_bind`] と同型
-    /// （`commit_bind` に集約）。書き込むのは `dynamic_binds` のみ。同一 target の再適用は結果集合が
+    /// （`commit_bind` に集約）。書き込むのは `dress` のみ。同一 target の再適用は結果集合が
     /// 直前と同値になり [`BindApplyOutcome::Unchanged`]。
     /// [`apply_bind`]: ScopeStates::apply_bind
     pub fn apply_bind_exclusive(
@@ -558,7 +591,7 @@ impl ScopeStates {
     /// [`apply_bind`]（加算/除去）・[`apply_bind_exclusive`]（排他置換）が算出した `new` 集合を受け、
     /// 次を行う。
     /// - `new` が着ている組と同値なら状態を書き込まず [`BindApplyOutcome::Unchanged`]。
-    /// - `dynamic_binds` へ `new` を書き込み、見た目の組を計算し直す（シェル/バルーン state は不変）。
+    /// - `dress` へ `new` を書き込み、見た目の組を計算し直す（シェル/バルーン state は不変）。
     /// - `removed = 旧い見た目の組 − 新しい見た目の組` の ID がシェル slot に保持コマ（`-1` 終端を持たないアニメが
     ///   末尾到達後に保つ最終コマ）を持っていれば、**発行を組む前に**取り除く。これが無いと bind 集合を
     ///   正典どおりにしても外れたパーツのコマが Show に乗り続け、表情が固着する。
@@ -571,7 +604,7 @@ impl ScopeStates {
             return BindApplyOutcome::Unchanged;
         }
         let before = self.current_binds(scope).clone();
-        self.dynamic_binds.insert(scope.clone(), new);
+        self.dress.entry(scope.clone()).or_default().worn = Some(new);
         self.recompute_visible(scope);
         self.publish_worn();
         self.show_visible(scope, &before, true)
@@ -605,7 +638,7 @@ impl ScopeStates {
         }
     }
 
-    /// bind から外れた ID の保持コマをシェル slot から取り除く。
+    /// bind から外れた鍵 `removed` の指す ID の保持コマをシェル slot から取り除く。
     ///
     /// `-1` 終端を持たないアニメは末尾到達後も最終コマを保持する。その ID が bind 集合から外れたときの
     /// 後始末だけをここで行う。対象は [`Slot::Shell`] のみ（バルーン面 slot は不変）。
@@ -617,10 +650,20 @@ impl ScopeStates {
         if removed.is_empty() {
             return;
         }
+        let surface = self.surface_of(scope, Slot::Shell);
+        let lenders = self.static_binds.lenders();
         let Some(pattern) = self.pattern_states.get_mut(&(scope.clone(), Slot::Shell)) else {
             return;
         };
-        for &id in removed {
+        for &gate in removed {
+            // 合成シェルで面が隠れていると鍵の指す番号が決まらない。残ったコマは次に面を出すときに消える。
+            let animation = match surface {
+                Some(sid) => lenders.animation_of(sid, gate),
+                None => (!lenders.is_composite()).then_some(gate),
+            };
+            let Some(id) = animation else {
+                continue;
+            };
             if !pattern.holds(None, id) {
                 continue;
             }
@@ -713,6 +756,7 @@ impl ScopeStates {
 
     /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控え・在るバルーンの面の集まり・`\b` の
     /// 控えを捨て、捨てたスコープのうち面か `\b` の控えを持っていたもの（昇順）を返す。
+    /// 捨てる前に、居る人の着せ替えをしまって名札を外す。
     pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) -> BTreeSet<ActorKey> {
         let forgotten: BTreeSet<ActorKey> = (self.scopes.keys())
             .chain(self.balloon.keys())
@@ -720,11 +764,13 @@ impl ScopeStates {
             .filter(|scope| !keep.contains(*scope))
             .cloned()
             .collect();
+        self.vacate_lost(keep);
         self.scopes.retain(|scope, _| keep.contains(scope));
+        self.hidden_from.retain(|scope, _| keep.contains(scope));
         self.balloon.retain(|scope, _| keep.contains(scope));
         self.balloon_faces.retain(|scope, _| keep.contains(scope));
         self.balloon_asks.retain(|scope, _| keep.contains(scope));
-        self.dynamic_binds.retain(|scope, _| keep.contains(scope));
+        self.dress.retain(|scope, _| keep.contains(scope));
         self.hover.retain(|scope, _| keep.contains(scope));
         self.visible.retain(|scope, _| keep.contains(scope));
         self.publish_worn();
@@ -896,6 +942,9 @@ fn empty_pattern() -> &'static PatternState {
 #[cfg(test)]
 #[path = "state_bind_pattern_tests.rs"]
 mod bind_pattern_tests;
+#[cfg(test)]
+#[path = "state_cast_tests.rs"]
+mod cast_tests;
 #[cfg(test)]
 #[path = "state_hover_tests.rs"]
 mod hover_tests;

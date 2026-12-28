@@ -425,6 +425,7 @@ impl SwitchRig {
                         ticker: TickerMode::Disabled,
                         app_profile_dir: wired_app.get().then(|| app_dir.clone()),
                         boot_origin: origin,
+                        roots: None,
                     },
                     // 結線ありの腕を通す形では、fallback に落ちると記録が残らず判定が赤になる。WiringFail／BalloonMissing はわざと倒れ、倒れた先の SHIORI はこの helper で接続に失敗する。
                     helper_dir: PathBuf::from("ghost_switch_test_support/使わない/helper"),

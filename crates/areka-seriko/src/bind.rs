@@ -20,33 +20,47 @@ pub fn build_static_bindset(default_on: &[u32]) -> areka_emo_compose::BindSet {
 }
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use areka_emo_compose::Lenders;
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
-use areka_parsers::shell::CollisionName;
+use areka_parsers::shell::{CollisionName, LenderId};
 use dola::cue::ActorKey;
+
+#[path = "bind_lent.rs"]
+mod lent;
+use lent::lent_tables;
+
+#[path = "bind_restore.rs"]
+mod restore;
+pub use restore::DressCarry;
+pub(crate) use restore::restore_dress;
 
 /// スコープの番号ごとの既定の着せ替えの組。
 ///
 /// [`DefaultBinds::uniform`] はどのスコープにも同じ組を返す（1 組を全スコープで共有する）。
 /// [`DefaultBinds::single`] は 1 つのスコープだけに組を持つ。[`DefaultBinds::for_scope`]
-/// は書かれていないスコープ・数でないスコープに空の組（`uniform` なら共有の組）を返す。
+/// は書かれていないスコープ・数でないスコープに空の組（`uniform` なら共有の組・合成シェルなら借り口の既定）を返す。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DefaultBinds {
     /// スコープの番号ごとの組。
     by_scope: BTreeMap<u32, areka_emo_compose::BindSet>,
-    /// `by_scope` に無いスコープへ返す組（`uniform` だけが空でない組を持つ）。
+    /// `by_scope` に無いスコープへ返す組（`uniform` の組か、全部の借り口の既定。ほかは空）。
     fallback: areka_emo_compose::BindSet,
     /// スコープの番号ごとの `bindgroupN.hover,名前`（組の番号 → 当たり判定の名前）。
     hover: BTreeMap<u32, BTreeMap<u32, CollisionName>>,
+    /// 借り口の hover（着せ替えの鍵 → 当たり判定の名前）。どのスコープにも効く。
+    lent_hover: BTreeMap<u32, CollisionName>,
+    /// 着せ替えの鍵とアニメーションの番号の対応。
+    lenders: Arc<Lenders>,
 }
 
 impl DefaultBinds {
     /// どのスコープにも同じ組。
     pub fn uniform(binds: areka_emo_compose::BindSet) -> Self {
         Self {
-            by_scope: BTreeMap::new(),
             fallback: binds,
-            hover: BTreeMap::new(),
+            ..Self::default()
         }
     }
 
@@ -54,29 +68,50 @@ impl DefaultBinds {
     pub fn single(scope: u32, binds: areka_emo_compose::BindSet) -> Self {
         Self {
             by_scope: BTreeMap::from([(scope, binds)]),
-            fallback: areka_emo_compose::BindSet::default(),
-            hover: BTreeMap::new(),
+            ..Self::default()
         }
     }
 
     /// シェルの着せ替えの読みから、スコープ 0 に `sakura.*`・1 に `kero.*`・2 以上に `char*.*` の
     /// `default,1` を当てる。書かれていないスコープは空の組。
     pub fn from_groups(groups: &BindGroupDefaults) -> Self {
+        Self::with_lenders(groups, Arc::default())
+    }
+
+    /// [`DefaultBinds::from_groups`] に、借り口の表 `lenders` の全部の借り口の既定と hover を鍵で足す。
+    /// 借り口の既定は、着せ替えの書かれていないスコープにも効く。
+    pub fn with_lenders(groups: &BindGroupDefaults, lenders: Arc<Lenders>) -> Self {
+        let defaults = |own: &ScopeBinds| {
+            let lent = lent_tables(&lenders, own);
+            let ids = std::iter::once(own).chain(&lent);
+            areka_emo_compose::BindSet::from_ids(ids.flat_map(|b| b.default_on.iter().copied()))
+        };
+        let nothing = ScopeBinds::default();
         Self {
             by_scope: groups
                 .iter()
-                .map(|(n, binds)| (*n, build_static_bindset(&binds.default_on)))
+                .map(|(n, binds)| (*n, defaults(binds)))
                 .collect(),
-            fallback: areka_emo_compose::BindSet::default(),
+            fallback: defaults(&nothing),
             hover: groups
                 .iter()
                 .filter(|(_, binds)| !binds.hover.is_empty())
                 .map(|(n, binds)| (*n, binds.hover.clone()))
                 .collect(),
+            lent_hover: lent_tables(&lenders, &nothing)
+                .into_iter()
+                .flat_map(|binds| binds.hover)
+                .collect(),
+            lenders,
         }
     }
 
-    /// hover の鍵を（スコープの番号, 組の番号, 当たり判定の名前）で順に返す。
+    /// 着せ替えの鍵とアニメーションの番号の対応（合成シェルでなければ空の表）。
+    pub fn lenders(&self) -> &Arc<Lenders> {
+        &self.lenders
+    }
+
+    /// 自前の hover の鍵を（スコープの番号, 組の番号, 当たり判定の名前）で順に返す。
     pub(crate) fn hover_keys(&self) -> impl Iterator<Item = (u32, u32, &CollisionName)> {
         self.hover.iter().flat_map(|(scope, groups)| {
             groups
@@ -85,7 +120,8 @@ impl DefaultBinds {
         })
     }
 
-    /// `scope` の hover の鍵のうち、名前が `region` と完全一致する組の番号（昇順）。
+    /// `scope` の hover の鍵のうち、名前が `region` と完全一致する組の番号
+    /// （自前の昇順、続けて借り口の鍵の昇順）。
     pub(crate) fn hover_groups<'a>(
         &'a self,
         scope: &ActorKey,
@@ -98,11 +134,12 @@ impl DefaultBinds {
             .and_then(|n| self.hover.get(&n));
         keys.into_iter()
             .flatten()
+            .chain(&self.lent_hover)
             .filter(move |(_, name)| name.as_str() == region)
             .map(|(group, _)| *group)
     }
 
-    /// スコープで引く。書かれていないスコープ・数でないスコープは `fallback`（`uniform` 以外は空）。
+    /// スコープで引く。書かれていないスコープ・数でないスコープは `fallback`（`uniform` の組か借り口の既定）。
     pub fn for_scope(&self, scope: &ActorKey) -> &areka_emo_compose::BindSet {
         scope
             .as_str()
@@ -150,7 +187,7 @@ pub enum BindChoicePolicy {
 /// （`BTreeMap<(String,String),u32>` は `Send`）。
 ///
 /// [`SurfaceResolver`]: crate::SurfaceResolver
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BindResolver {
     /// 本体側（sakura）の名前表。
     sakura: ScopeNames,
@@ -158,13 +195,17 @@ pub struct BindResolver {
     kero: ScopeNames,
     /// 3 人目以降（`char{N}`）の名前表（N ごと）。
     chars: BTreeMap<u32, ScopeNames>,
+    /// 着せ替えの書かれたスコープの番号ごとの、借り口の名前表（借り口 1 番から順・番号は着せ替えの鍵）。
+    lent: BTreeMap<u32, Vec<ScopeNames>>,
+    /// `lent` に無いスコープの、借り口の名前表。
+    lent_elsewhere: Vec<ScopeNames>,
 }
 
 /// 1 つの名前空間の名前表と `bindoption*.group` 宣言。
 ///
 /// `mustselect`／`multiple` は [`BindResolver::policy`] が 3 値ポリシーを導出する唯一の材料。
 /// 全集合空＝全カテゴリが正典の既定（[`BindChoicePolicy::Default`]）。
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct ScopeNames {
     /// `(カテゴリ, パーツ)` → 着せ替え ID。
     table: BTreeMap<(String, String), u32>,
@@ -207,7 +248,20 @@ impl BindResolver {
     /// シェルの着せ替えの読み（`sakura.*`・`kero.*`・`char{N}.*`）から 3 種類のスコープの名前表と
     /// `mustselect`／`multiple` を組む。
     pub fn from_groups(groups: &BindGroupDefaults) -> Self {
-        let mut out = Self::default();
+        Self::with_lenders(groups, Arc::default())
+    }
+
+    /// [`BindResolver::from_groups`] に、借り口の表 `lenders` の全部の借り口の名前表をスコープごとに足す。
+    pub fn with_lenders(groups: &BindGroupDefaults, lenders: Arc<Lenders>) -> Self {
+        let lent = |own: &ScopeBinds| -> Vec<ScopeNames> {
+            let tables = lent_tables(&lenders, own);
+            tables.iter().map(ScopeNames::read).collect()
+        };
+        let mut out = Self {
+            lent: groups.iter().map(|(n, own)| (*n, lent(own))).collect(),
+            lent_elsewhere: lent(&ScopeBinds::default()),
+            ..Self::default()
+        };
         for (n, binds) in groups {
             let names = ScopeNames::read(binds);
             match n {
@@ -230,11 +284,40 @@ impl BindResolver {
         }
     }
 
+    /// 名前空間 `ns` での借り口 `lender` の表（0 は自前・無い借り口は空）。
+    fn names(&self, ns: BindNamespace, lender: LenderId) -> &ScopeNames {
+        let Some(at) = lender.0.checked_sub(1) else {
+            return self.scope(ns);
+        };
+        let scope = match ns {
+            BindNamespace::Sakura => 0,
+            BindNamespace::Kero => 1,
+            BindNamespace::Char(n) => n,
+        };
+        let lent = self.lent.get(&scope).unwrap_or(&self.lent_elsewhere);
+        lent.get(at as usize).unwrap_or(&NO_NAMES)
+    }
+
+    /// 借り口 `lender` の表の `(カテゴリ, パーツ)` を書かれた順に返す（同じ名前は行の数だけ出る）。
+    pub(crate) fn written_in(
+        &self,
+        ns: BindNamespace,
+        lender: LenderId,
+    ) -> impl Iterator<Item = (&str, &str)> {
+        let written = self.names(ns, lender).written.iter();
+        written.map(|(_line, category, part)| (category.as_str(), part.as_str()))
+    }
+
     /// カテゴリのパーツ名を、シェルの descript.txt に書かれた順（行の順・同じパーツ名は 1 度）で返す。
     /// 無いカテゴリは空。
     pub fn category_parts_in_order(&self, ns: BindNamespace, category: &str) -> Vec<String> {
+        self.parts_in(ns, LenderId::default(), category)
+    }
+
+    /// [`BindResolver::category_parts_in_order`] を借り口 `lender` の表で引く（0 は自前）。
+    fn parts_in(&self, ns: BindNamespace, lender: LenderId, category: &str) -> Vec<String> {
         let mut parts: Vec<String> = Vec::new();
-        for (_line, cat, part) in &self.scope(ns).written {
+        for (_line, cat, part) in &self.names(ns, lender).written {
             if cat == category && !parts.contains(part) {
                 parts.push(part.clone());
             }
@@ -261,7 +344,18 @@ impl BindResolver {
     /// 名前空間は隔離され、`Sakura` で引くのは sakura 表のみ、`Kero` は kero 表のみ。解決不能の
     /// `error!`＋skip は呼び手（actor）の責務。
     pub fn resolve(&self, ns: BindNamespace, category: &str, part: &str) -> Option<u32> {
-        let table = &self.scope(ns).table;
+        self.resolve_in(ns, LenderId::default(), category, part)
+    }
+
+    /// [`BindResolver::resolve`] を借り口 `lender` の表で引く（答えは着せ替えの鍵・0 は自前）。
+    pub fn resolve_in(
+        &self,
+        ns: BindNamespace,
+        lender: LenderId,
+        category: &str,
+        part: &str,
+    ) -> Option<u32> {
+        let table = &self.names(ns, lender).table;
         // タプルキー `(String, String)` は借用キーでの直接引きができない（`Borrow` が
         // `(&str, &str)` を導かない）ため、引きキーを組んで引く。bind cue は低頻度ゆえ許容。
         table
@@ -278,7 +372,17 @@ impl BindResolver {
     /// 正典の既定＝`Default`。名前空間は隔離され、`Sakura` は sakura 集合のみ、`Kero` は
     /// kero 集合のみを見る。
     pub fn policy(&self, ns: BindNamespace, category: &str) -> BindChoicePolicy {
-        let names = self.scope(ns);
+        self.policy_in(ns, LenderId::default(), category)
+    }
+
+    /// [`BindResolver::policy`] を借り口 `lender` の表で引く（0 は自前）。
+    pub fn policy_in(
+        &self,
+        ns: BindNamespace,
+        lender: LenderId,
+        category: &str,
+    ) -> BindChoicePolicy {
+        let names = self.names(ns, lender);
         if names.multiple.contains(category) {
             BindChoicePolicy::Multiple
         } else if names.mustselect.contains(category) {
@@ -314,7 +418,12 @@ impl BindResolver {
     ///
     /// [`resolve`]: BindResolver::resolve
     pub fn name_of(&self, ns: BindNamespace, id: u32) -> Option<(&str, &str)> {
-        self.scope(ns)
+        self.name_in(ns, LenderId::default(), id)
+    }
+
+    /// [`BindResolver::name_of`] を借り口 `lender` の表で引く（0 は自前）。
+    fn name_in(&self, ns: BindNamespace, lender: LenderId, id: u32) -> Option<(&str, &str)> {
+        self.names(ns, lender)
             .table
             .iter()
             .find(|(_key, v)| **v == id)
@@ -458,6 +567,7 @@ pub enum NamedBindResult {
 /// 名前で 1 パーツを当てる決め方（名前の解決 → 方針 → 当てる）。画面の `\![bind]` と
 /// `--dump-bind` が共有する。複数可でないカテゴリの着衣は排他置換、
 /// 複数可の着衣は加算・mustselect 以外の脱衣は除去、今着ている mustselect のパーツの脱衣は外さない。
+/// 借り口が在れば、自前と全部の借り口へ 1 度に当て、結果を名前で控える。
 pub fn apply_named_bind(
     states: &mut crate::state::ScopeStates,
     resolver: &BindResolver,
@@ -469,6 +579,9 @@ pub fn apply_named_bind(
     let Some(ns) = scope_namespace(scope) else {
         return NamedBindResult::NoNamespace;
     };
+    if resolver.has_lenders() {
+        return lent::apply_part(states, resolver, ns, scope, category, part, on);
+    }
     let Some(id) = resolver.resolve(ns, category, part) else {
         return NamedBindResult::NotFound;
     };
@@ -495,18 +608,37 @@ pub struct AppliedBind {
     pub result: NamedBindResult,
 }
 
+/// カテゴリの全部のパーツを当てる。画面の `\![bind,カテゴリ,,1]`・`,,0]` と `--dump-bind` が共有する。
+pub fn apply_named_category(
+    states: &mut crate::state::ScopeStates,
+    resolver: &BindResolver,
+    scope: &ActorKey,
+    category: &str,
+    on: bool,
+) -> Vec<AppliedBind> {
+    let directive = BindDirective::CategoryWide {
+        category: category.to_owned(),
+        on: Some(on),
+    };
+    apply_bind_directive(states, resolver, scope, &directive)
+}
+
 /// 読んだ着せ替えの指令を、パーツ 1 つずつ [`apply_named_bind`] で当てる。返す列は当てた順。
 ///
 /// SSP の測りに合わせ、トグル形は今の着脱の反対を 1 回、カテゴリ単位形は定義の順
 /// （[`BindResolver::category_parts_in_order`]）に `0`／`1`／その時点の反対を 1 つずつ当てる。
 /// カテゴリにパーツが無ければ `NotFound`、スコープに名前の空間が無ければ `NoNamespace` を 1 つ返す
-/// （空の列を返さない）。`Malformed` は呼び手が先に除く前提で、渡されたら空の列（状態を変えない）。
+/// （空の列を返さない）。借り口が在れば、トグル形は今の借り口から見た着脱の反対を当て、カテゴリ単位形は
+/// どれかの表に在るパーツの全部に当てる。`Malformed` は呼び手が先に除く前提で、渡されたら空の列（状態を変えない）。
 pub fn apply_bind_directive(
     states: &mut crate::state::ScopeStates,
     resolver: &BindResolver,
     scope: &ActorKey,
     directive: &BindDirective,
 ) -> Vec<AppliedBind> {
+    if let Some(ns) = scope_namespace(scope).filter(|_| resolver.has_lenders()) {
+        return lent::apply_directive(states, resolver, ns, scope, directive);
+    }
     // `on` が `None` ならトグル（今着ていれば脱ぐ・着ていない／解けない名前なら着る）。
     let apply_one =
         |states: &mut crate::state::ScopeStates, category: &str, part: &str, on: Option<bool>| {

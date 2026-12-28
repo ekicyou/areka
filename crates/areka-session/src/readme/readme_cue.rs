@@ -108,12 +108,12 @@ impl dola::cue::CueSink for ReadmeCueSink {
                 }
                 CueCommand::Custom { .. } => debug!(
                     event = "readme_cue_skip",
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "[readme] 他人宛の開けない荷物を良性に読み飛ばす（担当外・宛名の規律）"
                 ),
                 _ => debug!(
                     event = "readme_cue_skip",
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "[readme] キャリアでない cue を良性に読み飛ばす（担当外）"
                 ),
             }

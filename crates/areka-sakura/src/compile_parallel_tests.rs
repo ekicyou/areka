@@ -355,7 +355,7 @@ fn applied_tag_without_a_receiver_keeps_the_existing_record() {
     assert_eq!(rows(&sheet), ["0@0 anim(1)", "0@0 s1"]);
     assert_eq!(
         warnings(&events, "head"),
-        [("raw_ignored", r"\i[1]".to_string())]
+        [("raw_ignored", r"\i[".to_string())]
     );
     for tag in [r"\x", r"\t", r"\_q", r"\__v"] {
         let (sheet, events) = capture(|| parallel(&format!(r"\![parallel]\s[1]{tag}\s[2]")));

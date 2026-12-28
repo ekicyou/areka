@@ -10,7 +10,7 @@
 ## Current State
 
 - 音を鳴らすクレートは `flele`（`crates/flele`・2026-12-23 着地・✅ `.kiro/specs/completed/flele/`）。areka からはまだ呼んでいない（つなぐのは `sound-canon-tags`）。
-- `flele` の芯は wav・Ogg Vorbis・FLAC・MP3 の 4 形式で着地済み。WMA は `flele-wma-decode` が足す。読み手は symphonia（wav・Ogg Vorbis・FLAC・MP3）と Media Foundation の `IMFSourceReader`（WMA だけ）。
+- `flele` の芯は wav・Ogg Vorbis・FLAC・MP3 の 4 形式で着地済み。WMA も `flele-wma-decode` で着地済み。読み手は symphonia（wav・Ogg Vorbis・FLAC・MP3）と Media Foundation の `IMFSourceReader`（WMA だけ）。
 - `flele` は、形式ごとの読み手を公開の API から切り離し、形式を足しても呼び手の口を変えないと決めている。読めない形式は、終わりの知らせを「失敗（形式を読めない）」で出す。この spec はその上に読み手を足す。着手の前に、着地した `flele` の要件で 2 つの決まりを確かめ直す。
 - 調べた事実（2026-12-23）:
   - symphonia 0.6.1 の機能の一覧（`cargo info symphonia@0.6.1`）に `aac`・`alac`・`isomp4`・`aiff`・`caf`・`mkv` が在る。Opus は無い。
@@ -119,3 +119,12 @@
 - デコードは音声のスレッドのコールバックの中で行わない（`flele` の決まり）。
 - 失敗の経路は `warn!` か `error!` を 1 行残し、黙って飛ばさない。メッセージボックスは出さない。panic しない。
 - 要件定義のモデル: Opus（`flele` が決めた読み手の口に乗り、新しい境界や並行の保証を作らない）。
+
+## 申し送り（flele-wma-decode より）
+
+- **変わった事実**: WMA の読み手は `crates/flele/src/reader/wma/` に在る。DLL を使うときに読む仕組み・Media Foundation の起動と停止・ファイルを渡すストリームは、ここに在る。共通の層は作っていない。
+- **Media Foundation で読む案を選ぶときに要る論点**:
+  - 1 度でも読んだ読み手で位置を移すと、次の `ReadSample` が返らなくなることがある。WMA では、シークのたびに読み手を作り直し、何も読まないうちに移している。ほかの形式でも同じかを測る。
+  - 途中で切れた ASF を、同じプロセスのほかの読み手と同時に読むと、不規則に 0x80070057 が返った。ヘッダーの大きさを実際の大きさに直して見せて止めた。ほかの入れ物の切れたファイルも、同時に読んで測る。
+  - WMA では、着いた位置を 512 の倍数に丸めて確かめている。この性質は WMA で測ったもので、ほかの形式には使えない。
+- **参照先**: `.kiro/specs/completed/flele-wma-decode/design.md` の「シーク」「FileStream」「Risks」と、同じフォルダの `research.md`。

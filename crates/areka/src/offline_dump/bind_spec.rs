@@ -1,6 +1,8 @@
 //! `--dump-bind` の読みと、スコープの着せ替えへの当て方。
 
-use areka_seriko::{BindResolver, NamedBindResult, ScopeStates, apply_named_bind, scope_namespace};
+use areka_seriko::{
+    BindResolver, NamedBindResult, ScopeStates, apply_named_bind, apply_named_category,
+};
 use dola::cue::ActorKey;
 
 /// 当てるパーツ（1 つか、カテゴリ全部）。
@@ -65,19 +67,21 @@ pub(crate) fn apply_bind_specs(
     let key = ActorKey::from(scope.to_string().as_str());
     for spec in specs {
         let category = spec.category.as_str();
-        let parts = match &spec.part {
-            PartPick::One(part) => vec![part.clone()],
-            PartPick::All => scope_namespace(&key)
-                .map(|ns| resolver.category_parts_in_order(ns, category))
-                .unwrap_or_default(),
+        let applied: Vec<(String, NamedBindResult)> = match &spec.part {
+            PartPick::One(part) => {
+                let result = apply_named_bind(states, resolver, &key, category, part, spec.on);
+                vec![(part.clone(), result)]
+            }
+            PartPick::All => apply_named_category(states, resolver, &key, category, spec.on)
+                .into_iter()
+                .map(|row| (row.part, row.result))
+                .collect(),
         };
-        if parts.is_empty() {
-            warn_missing(scope, category, "__ALL__");
-        }
-        for part in &parts {
-            match apply_named_bind(states, resolver, &key, category, part, spec.on) {
+        for (part, result) in applied {
+            match result {
                 NamedBindResult::Applied { .. } => {}
                 NamedBindResult::NoNamespace | NamedBindResult::NotFound => {
+                    let part = if part.is_empty() { "__ALL__" } else { &part };
                     warn_missing(scope, category, part)
                 }
                 NamedBindResult::MustSelectKept { .. } => tracing::info!(

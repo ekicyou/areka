@@ -99,7 +99,7 @@ fn apply_bind_same_set_is_unchanged() {
     assert_eq!(
         states.current_binds(&scope),
         &BindSet::from_ids([1100, 1207]),
-        "同値ゆえ dynamic_binds へ書き込まれず static 既定のまま"
+        "同値ゆえ dress へ書き込まれず static 既定のまま"
     );
 
     // 既に含む id の on も同値 → Unchanged。

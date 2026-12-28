@@ -1,13 +1,13 @@
 //! 乗っている名前と、着ている組・見た目の組の分け目（`ScopeStates` の子）。
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, RwLock};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use areka_emo_compose::BindSet;
 use dola::TimePoint;
 use dola::cue::ActorKey;
 
-use super::{BindApplyOutcome, ScopeStates};
+use super::{BindApplyOutcome, DressNote, ScopeStates};
 
 /// スコープ 1 つの乗っている名前と、乗った時刻。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,32 +16,63 @@ pub(super) struct HoverSeat {
     pub(super) since: TimePoint,
 }
 
-/// スコープごとの着ている組の写し（seriko が書き、ほかのスレッドが読む）。
+/// スコープごとの着ている組と、合成シェルの名前の控え・最後に出した面の写し（seriko が書き、ほかのスレッドが読む）。
 #[derive(Clone, Debug, Default)]
-pub struct WornBinds(Arc<RwLock<BTreeMap<ActorKey, BindSet>>>);
+pub struct WornBinds(Arc<RwLock<WornCopy>>);
+
+#[derive(Debug, Default)]
+struct WornCopy {
+    binds: BTreeMap<ActorKey, BindSet>,
+    notes: BTreeMap<ActorKey, Vec<DressNote>>,
+    surfaces: BTreeMap<ActorKey, u32>,
+}
 
 impl WornBinds {
     /// `scope` の着ている組。一度も着せ替えを変えていなければ `None`（既定のまま）。
     pub fn get(&self, scope: &ActorKey) -> Option<BindSet> {
-        let map = self.0.read().unwrap_or_else(|poisoned| {
+        self.read().binds.get(scope).cloned()
+    }
+
+    /// 着ている組か名前の控えの在るスコープ（数のスコープだけ）。
+    pub(crate) fn scopes(&self) -> BTreeSet<u32> {
+        let copy = self.read();
+        (copy.binds.keys().chain(copy.notes.keys()))
+            .filter_map(|scope| scope.as_str().parse().ok())
+            .collect()
+    }
+
+    /// `scope` の名前の控え（操作の古い順・合成シェルでなければ空）。
+    pub(crate) fn notes(&self, scope: &ActorKey) -> Vec<DressNote> {
+        self.read().notes.get(scope).cloned().unwrap_or_default()
+    }
+
+    /// 合成シェルで `scope` が最後に出した面（隠れている間も答える）。合成シェルでなければ `None`。
+    pub(crate) fn last_surface(&self, scope: &ActorKey) -> Option<u32> {
+        self.read().surfaces.get(scope).copied()
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, WornCopy> {
+        self.0.read().unwrap_or_else(|poisoned| {
             tracing::warn!(
                 event = "worn_binds_poisoned",
                 "seriko: 着ている組の写しの鍵が毒になっていた——中身をそのまま読む"
             );
             poisoned.into_inner()
-        });
-        map.get(scope).cloned()
+        })
     }
 
-    fn replace(&self, worn: BTreeMap<ActorKey, BindSet>) {
-        let mut map = self.0.write().unwrap_or_else(|poisoned| {
+    fn write(&self) -> RwLockWriteGuard<'_, WornCopy> {
+        self.0.write().unwrap_or_else(|poisoned| {
             tracing::warn!(
                 event = "worn_binds_poisoned",
                 "seriko: 着ている組の写しの鍵が毒になっていた——中身をそのまま書き換える"
             );
             poisoned.into_inner()
-        });
-        *map = worn;
+        })
+    }
+
+    pub(super) fn note_surface(&self, scope: &ActorKey, surface: u32) {
+        self.write().surfaces.insert(scope.clone(), surface);
     }
 }
 
@@ -128,11 +159,20 @@ impl ScopeStates {
         }
     }
 
-    /// 着ている組を写しへ書く。
+    /// 着ている組・名前の控え・最後に出した面を写しへ書く。
     pub(super) fn publish_worn(&self) {
-        let worn = (self.dynamic_binds.iter())
-            .map(|(scope, binds)| (scope.clone(), binds.clone()))
+        let binds = (self.dress.iter())
+            .filter_map(|(scope, dress)| Some((scope.clone(), dress.worn.clone()?)))
             .collect();
-        self.worn.replace(worn);
+        let notes = (self.dress.iter())
+            .filter(|(_, dress)| !dress.notes.is_empty())
+            .map(|(scope, dress)| (scope.clone(), dress.notes.clone()))
+            .collect();
+        let surfaces = self.last_surfaces();
+        *self.worn.write() = WornCopy {
+            binds,
+            notes,
+            surfaces,
+        };
     }
 }

@@ -18,6 +18,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
 use crate::base_image::SurfaceImages;
+use crate::lenders::{Lenders, LentTable, Origin, log_surface};
 use crate::method::ComposeMethod;
 use crate::nesting::{ElementKind, element_kind};
 use crate::normalized::{NormalizedElement, SurfaceMaster, Transform};
@@ -37,13 +38,17 @@ use crate::world::{AliasMap, OsuwariPoints, Records, SurfaceId, SurfaceIndex};
 /// 記録の行を出すかどうかは `records` で切り替える
 /// （枝の選び方と面の表への書き込みは変えない）。
 pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records) {
+    let lenders = world
+        .get_resource::<LentTable>()
+        .map(|table| table.0.clone())
+        .unwrap_or_default();
     let mut added = HashMap::new();
     let mut copied = Copied::default();
     for def in &shell.definitions {
         match *def {
             DefRef::Surface(index) => match shell.surfaces.get(index) {
                 Some(surface) => {
-                    fold_plain_surface(world, surface, records, &mut added, &mut copied)
+                    fold_plain_surface(world, surface, &lenders, records, &mut added, &mut copied)
                 }
                 None if records.emits() => {
                     // 転記層と定義ストリームの不整合（本来生じない）。パニックせず観測可能化する。
@@ -56,7 +61,9 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
                 None => {}
             },
             DefRef::Append(index) => match shell.appends.get(index) {
-                Some(append) => fold_append(world, append, records, &mut added, &mut copied),
+                Some(append) => {
+                    fold_append(world, append, &lenders, records, &mut added, &mut copied)
+                }
                 None if records.emits() => {
                     // 転記層と定義ストリームの不整合（本来生じない）。パニックせず観測可能化する。
                     tracing::warn!(
@@ -120,7 +127,7 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
 
 /// 畳み込み 1 回で、見出しの番号ごとに本体の行を写す数の合計の上限（面と箱で 1 つずつ）。
 /// 読む側の上限は番号の数だけを抑えるので、本体の行数との積をここで抑える。仮の値で、測り直しの候補。
-pub(crate) const MAX_COPIED_LINES: usize = 1 << 20;
+pub const MAX_COPIED_LINES: usize = 1 << 20;
 
 /// 畳み込み 1 回で写した行の数と、上限を越えたことを記録済みか（[`may_copy`]・面と箱で 1 つずつ）。
 #[derive(Default)]
@@ -177,9 +184,12 @@ pub(crate) fn may_copy(
     false
 }
 
-/// 記述子の本体の行の数（数え方は面の [`crate::budget::surface_rows`] と同じ [`crate::budget::rows`]）。番号ごとに
-/// 写すのは pattern の列も全部なので、pattern の行も数える。
-fn body_lines(elements: &[Element], collisions: &[Collision], animations: &[Animation]) -> usize {
+/// 記述子の本体の、番号 1 つへ写す行の数。pattern の列も全部写すので、pattern の行も数える。
+pub fn body_lines(
+    elements: &[Element],
+    collisions: &[Collision],
+    animations: &[Animation],
+) -> usize {
     crate::budget::rows(elements.len().saturating_add(collisions.len()), animations)
 }
 
@@ -209,6 +219,7 @@ impl Numbers {
 fn fold_plain_surface(
     world: &mut World,
     surface: &Surface,
+    lenders: &Lenders,
     records: Records,
     added: &mut HashMap<u32, Numbers>,
     copied: &mut Copied,
@@ -226,14 +237,16 @@ fn fold_plain_surface(
             Some(mut master) => {
                 // 失敗ではなく定めた振る舞い（えみりは 1 本のシェルで百数十回当たる）なので debug。
                 if records.emits() {
-                    tracing::debug!(
-                        target: "areka_emo_compose",
-                        id,
+                    log_surface!(
+                        lenders.origin(id),
+                        debug,
+                        id = id,
                         "surface id 重複: 前の定義へ後のブレスの行を足す"
                     );
                 }
                 let numbers = added.entry(id).or_insert_with(|| Numbers::of(&master));
-                add_lines(&mut master, later, Source::Brace, records, numbers);
+                let origin = lenders.origin(id);
+                add_lines(&mut master, later, Source::Brace, origin, records, numbers);
             }
             None => {
                 added.remove(&id);
@@ -263,11 +276,12 @@ enum Source {
 ///   （SSP も「二重定義」の警告を出す）。追記が足す行の重なりは警告しない。
 ///
 /// 重なりと先勝ちは `numbers`（その面のすでにある番号）で引き、足した番号を書き足す。`warn!` は種類ごとに
-/// 足す記述子 1 つにつき 1 行（最初の番号と重なった数）。
+/// 足す記述子 1 つにつき 1 行（最初の番号と重なった数）。借りたサーフェス（`origin` が在る）では `debug!`。
 fn add_lines(
     master: &mut SurfaceMaster,
     later: SurfaceMaster,
     source: Source,
+    origin: Option<Origin<'_>>,
     records: Records,
     numbers: &mut Numbers,
 ) {
@@ -279,9 +293,10 @@ fn add_lines(
     if records.emits()
         && let Some(first) = twice.next()
     {
-        tracing::warn!(
-            target: "areka_emo_compose",
-            surface_id,
+        log_surface!(
+            origin,
+            warn,
+            surface_id = surface_id,
             element = first.layer,
             count = 1 + twice.count(),
             "element番号の二重定義: 前の行も残して両方を足す（SSP と同じ）"
@@ -300,9 +315,10 @@ fn add_lines(
         && records.emits()
         && let Some(first) = twice.next()
     {
-        tracing::warn!(
-            target: "areka_emo_compose",
-            surface_id,
+        log_surface!(
+            origin,
+            warn,
+            surface_id = surface_id,
             collision = first.index,
             count = 1 + twice.count(),
             "collision番号の二重定義: 前の行も残して両方を足す（SSP と同じ）"
@@ -325,9 +341,10 @@ fn add_lines(
     if records.emits()
         && let Some(first) = first
     {
-        tracing::warn!(
-            target: "areka_emo_compose",
-            surface_id,
+        log_surface!(
+            origin,
+            warn,
+            surface_id = surface_id,
             animation_id = first,
             count = dropped,
             "animation番号の二重定義: 後の行を捨てる（先勝ち・SSP と同じ）"
@@ -341,11 +358,12 @@ fn add_lines(
 /// 各 id が [`SurfaceIndex`] に存在する場合は対象 [`SurfaceMaster`] へ波括弧と同じ [`add_lines`] で
 /// in-place に足す（despawn/respawn しない）。波括弧が 1 行も無くても [`SurfaceImages`] に画像が在る番号は
 /// 「既にある面」に数え、空の [`SurfaceMaster`] をその場で作ってから同じ追記を行う。
-/// どちらにも無い id は新設せず `warn` でスキップする。
+/// どちらにも無い id は新設せず `warn`（借りたサーフェスなら `debug`）でスキップする。
 /// 登場順の走査（[`fold_shell_with`]）ゆえ、後続で定義される surface へは遡及しない。
 fn fold_append(
     world: &mut World,
     append: &SurfaceAppend,
+    lenders: &Lenders,
     records: Records,
     added: &mut HashMap<u32, Numbers>,
     copied: &mut Copied,
@@ -381,9 +399,10 @@ fn fold_append(
             }
             None => {
                 if records.emits() {
-                    tracing::warn!(
-                        target: "areka_emo_compose",
-                        id,
+                    log_surface!(
+                        lenders.origin(id),
+                        warn,
+                        id = id,
                         "surface.append 対象 id が未存在: 新設せずスキップ（存在条件付き）"
                     );
                 }
@@ -409,7 +428,8 @@ fn fold_append(
             animations: append.animations.iter().map(normalize_animation).collect(),
         };
         let numbers = added.entry(id).or_insert_with(|| Numbers::of(&master));
-        add_lines(&mut master, later, Source::Append, records, numbers);
+        let origin = lenders.origin(id);
+        add_lines(&mut master, later, Source::Append, origin, records, numbers);
     }
 }
 
@@ -458,6 +478,11 @@ fn fold_alias(world: &mut World, alias: &SurfaceAlias, records: Records) {
             "未知の別名の持ち主: スキップ"
         );
     }
+}
+
+/// 見出しの記述子が指す番号を、除外を引いて記述順に返す（重なりは残す・記録は出さない）。
+pub fn expand_targets(targets: &[AppendTarget]) -> Vec<u32> {
+    expand_targets_with(targets, Records::Quiet)
 }
 
 /// ターゲット記述子を記述順に展開し、除外指定（`!N`／`!a-b`）を減算した id 列を返す。

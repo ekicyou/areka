@@ -18,6 +18,7 @@ fn screen_binds_split_per_scope_on_shared_scope_fixture() {
     let shell = match build_shell_assets(
         ghost.path(),
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &[0, 1, 2, 3],
         96,
         &areka_placement::DefaultSurfaces::builtin(),
@@ -100,6 +101,7 @@ fn shell_assets_take_initial_surfaces_from_descript_defaults() {
     let shell = match build_shell_assets(
         ghost.path(),
         None,
+        &areka_emo_present::shell_locator::NoLocator,
         &[0, 1, 2, 3],
         96,
         &defaults,

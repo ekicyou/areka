@@ -208,7 +208,7 @@ impl Bed {
         let original = self.gpu.original(element);
         let command_list = self
             .gpu
-            .toned_leaf(element, draw, tone)
+            .toned_leaf(element, draw, &tone.into())
             .expect("葉")
             .clone();
         let canvas = (size.0 + 2 * PAD, size.1 + 2 * PAD);
@@ -496,7 +496,8 @@ fn many_sizes() -> DrawPlan {
 fn one_picture_records_at_most_three_leaves_and_nodes_use_the_prepared_ones() {
     let mut gpu = GpuAtlas::new(&warp(), &atlas()).expect("GpuAtlas");
     let plan = many_sizes();
-    gpu.prepare(&plan, LeafTone::AsIs, None).expect("用意");
+    gpu.prepare(&plan, &LeafTone::AsIs.into(), None)
+        .expect("用意");
     assert_eq!(gpu.recordings(), 3);
     assert_eq!(gpu.uploads(), 1, "絵を足さない");
 
@@ -506,7 +507,7 @@ fn one_picture_records_at_most_three_leaves_and_nodes_use_the_prepared_ones() {
         .id();
     let mut nodes = DrawNodes::new(root);
     nodes
-        .sync(&mut world, &mut gpu, &plan, LeafTone::AsIs)
+        .sync(&mut world, &mut gpu, &plan, &LeafTone::AsIs.into())
         .expect("写し");
     assert_eq!(gpu.recordings(), 3, "写す段は用意した葉だけを使う");
     let shown: Vec<_> = nodes
@@ -531,7 +532,10 @@ fn one_picture_records_at_most_three_leaves_and_nodes_use_the_prepared_ones() {
                 panic!("絵だけの計画");
             };
             let draw = LeafDraw::of(fit, transform, opacity);
-            list_raw(gpu.toned_leaf(TILE, draw, LeafTone::AsIs).expect("葉"))
+            list_raw(
+                gpu.toned_leaf(TILE, draw, &LeafTone::AsIs.into())
+                    .expect("葉"),
+            )
         })
         .collect();
     assert_eq!(shown, want);
@@ -541,7 +545,7 @@ fn one_picture_records_at_most_three_leaves_and_nodes_use_the_prepared_ones() {
 fn failing_to_record_a_matrix_leaf_is_one_error_and_can_be_retried() {
     let mut gpu = GpuAtlas::new(&warp(), &atlas()).expect("GpuAtlas");
     let mut leaf = || {
-        gpu.toned_leaf(TILE, LeafDraw::Matrix, LeafTone::AsIs)
+        gpu.toned_leaf(TILE, LeafDraw::Matrix, &LeafTone::AsIs.into())
             .map(|_| ())
     };
     let (result, events) = capture(|| {

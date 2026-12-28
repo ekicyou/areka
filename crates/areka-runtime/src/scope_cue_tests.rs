@@ -239,6 +239,18 @@ fn the_gate_drops_only_over_cap_cues() {
 }
 
 #[test]
+fn the_gate_logs_a_dropped_cue_without_its_words() {
+    let mut gate = ScopeGate::new(Recorder(Arc::default()));
+    let text = TalkCue {
+        command: dola::cue::CueCommand::Text("目印の文".into()),
+        ..cue(OVER)
+    };
+    let logs = capture_logs(|| gate.emit(text));
+    assert_eq!(count_level(&logs, "DEBUG"), 1, "{logs:?}");
+    assert!(!logs.concat().contains("目印の文"), "{logs:?}");
+}
+
+#[test]
 fn the_gate_passes_the_other_entry_points_through_and_previews_what_it_delivers() {
     let calls = Arc::new(Mutex::new(Calls::default()));
     let mut gate = ScopeGate::new(Recorder(Arc::clone(&calls))).clone_box();

@@ -17,11 +17,11 @@ pub(crate) type TopClocks<'a> = &'a dyn Fn(u32, &PatternState) -> Option<CellClo
 pub(crate) struct TopOrigin<'a> {
     /// 一番上の欄の時計。
     pub(crate) clock: TopClocks<'a>,
-    /// 有効な着せ替えの番号 → 有効になった時刻の控え（バルーンの面は `None`）。
+    /// 有効な着せ替えの鍵 → 有効になった時刻の控え（バルーンの面は `None`）。
     pub(crate) binds_on: Option<&'a BindsOn>,
     /// 窓が今の名前に乗った時刻（乗っていなければ `None`）。
     pub(crate) hovered: Option<TimePoint>,
-    /// 離れた名前が見た目の組へ貸していた組の番号（これで止めた再生は記録に出さない）。
+    /// 離れた名前が見た目の組へ貸していた組の鍵（これで止めた再生は記録に出さない）。
     pub(crate) hover_lent: &'a [u32],
 }
 
@@ -111,21 +111,15 @@ fn edge_origin(
         None => matches!(edge, NestEdge::Frame { .. }).then_some(inputs.now),
     };
     // 着せ替えの先の辺は、着せ替えが有効になった時刻より前には成り立たない。
+    let dressed = || {
+        let gate = nest.parts(surface).map_or(animation, |p| p.gate(animation));
+        inputs.top.binds_on?.get(&gate).map(|on| on.at)
+    };
     let held = match edge {
-        NestEdge::Bind { animation } => held.max(
-            inputs
-                .top
-                .binds_on
-                .and_then(|on| on.get(&animation))
-                .map(|on| on.at),
-        ),
-        NestEdge::AlwaysRest { animation } if nest.is_gated_bind(surface, animation) => held.max(
-            inputs
-                .top
-                .binds_on
-                .and_then(|on| on.get(&animation))
-                .map(|on| on.at),
-        ),
+        NestEdge::Bind { .. } => held.max(dressed()),
+        NestEdge::AlwaysRest { .. } if nest.is_gated_bind(surface, animation) => {
+            held.max(dressed())
+        }
         _ => held,
     };
     origin_of(inputs.floor, parent, held)

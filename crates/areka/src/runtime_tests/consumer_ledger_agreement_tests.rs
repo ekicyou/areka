@@ -12,7 +12,7 @@
 //!
 //! 見本の組が表の行と一致することの判定は、`areka-runtime` の同じ名前のファイルにある。
 
-use dola::cue::CueSink;
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -70,6 +70,10 @@ fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
 /// 送るので、前者は出入り（`Enter`／`Leave`）、後者は待ち時間の指定（`BalloonTimeout`）だけを「届いた」と数える。
 /// 書庫の受け口の `url` の腕は URL の要求を送るだけ（取りに行くのは窓口なので、ネットへは出ない）。
 fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
+    reached_by(carrier_cue(name, args))
+}
+
+fn reached_by(cue: TalkCue) -> Vec<CommandConsumer> {
     let (move_tx, move_rx) = channel();
     let (zorder_tx, zorder_rx) = channel();
     let (readme_tx, readme_rx) = channel();
@@ -105,7 +109,7 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
         Box::new(OtherGhostCueSink::new(other_ghost_tx)),
     ];
     for sink in &mut sinks {
-        sink.emit(carrier_cue(name, args));
+        sink.emit(cue.clone());
     }
     drop(sinks);
 
@@ -281,4 +285,34 @@ fn reload_makoto_and_aigraph_reach_no_sink() {
             "\\![reload,{first}] はどの受け口にも届かない"
         );
     }
+}
+
+/// 台詞の文字と、担当外の `\!` の引数は、どの受け口の記録にも（`trace` まで）出ない。
+#[test]
+fn words_of_a_talk_never_reach_the_log_of_any_sink() {
+    const WORDS: &str = "目印の文";
+    let text = TalkCue::scheduled(
+        dola::TimePoint::ZERO,
+        dola::TimeSpan::ZERO,
+        ActorKey::from("0"),
+        CueCommand::Text(WORDS.into()),
+        dola::TimeSpan::ZERO,
+    );
+    let (hits, events) = log_capture_kit::capture(|| {
+        [
+            reached_by(text),
+            reached("noexistword", &["noexistword", WORDS]),
+        ]
+        .concat()
+    });
+    assert_eq!(hits, Vec::<CommandConsumer>::new());
+    let named = events
+        .iter()
+        .filter(|ev| ev.field_str("command") == Some("Text"))
+        .count();
+    assert_eq!(
+        named, 11,
+        "担当外を記録する 11 の受け口が種類の名前を書く: {events:?}"
+    );
+    assert!(!format!("{events:?}").contains(WORDS), "{events:?}");
 }

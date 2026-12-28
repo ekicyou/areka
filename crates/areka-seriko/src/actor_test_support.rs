@@ -94,6 +94,37 @@ impl ActorRig {
         }
     }
 
+    /// シェルの本文 `surfaces` と着せ替えの読み `groups` から、本番と同じ組み方で別名・既定・名前・再生の表を
+    /// 揃える（抽選はいつも当たる）。
+    pub(super) fn from_shell(
+        surfaces: &str,
+        groups: &areka_parsers::package::BindGroupDefaults,
+    ) -> Self {
+        Self::from_composite_shell(surfaces, groups, Default::default())
+    }
+
+    /// [`ActorRig::from_shell`] に借り口の表 `lenders` を載せたもの。
+    pub(super) fn from_composite_shell(
+        surfaces: &str,
+        groups: &areka_parsers::package::BindGroupDefaults,
+        lenders: Arc<areka_emo_compose::Lenders>,
+    ) -> Self {
+        let mut world = areka_emo_compose::EmoWorld::build(&areka_parsers::shell::parse(surfaces));
+        world.set_lenders(lenders.clone(), Default::default());
+        let config = crate::looper::tests::cfg(
+            crate::AnimationTable::from_shell_world(&world),
+            crate::looper::tests::always_fire(),
+        );
+        let mut rig = Self::configured(
+            config,
+            BindResolver::with_lenders(groups, lenders.clone()),
+            BindSet::default(),
+        );
+        rig.resolver = SurfaceResolver::from_keys(world.alias_snapshot());
+        rig.states = ScopeStates::new(crate::DefaultBinds::with_lenders(groups, lenders));
+        rig
+    }
+
     /// `msg` が届く。そのメッセージで出た指令を返す。
     pub(super) fn send(&mut self, msg: SerikoMsg) -> Vec<DisplayCommand> {
         let before = self.records.lock().unwrap().len();

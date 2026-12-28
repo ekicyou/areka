@@ -595,3 +595,60 @@ fn as_command_carrier_returns_none_for_non_canonical() {
 // `crates/dola/tests/cue/sheet_test.rs` の
 // `to_talk_schedule_carries_finite_duration_untransformed` と
 // `to_talk_schedule_duration_uniform_across_every_command_variant` が担う。
+
+/// 全 `CueCommand` variant が期待どおりの名前へ写ることを確認する。本体の `kind` は
+/// catch-all を持たないので、variant が増えるとコンパイラが直しを迫る。このテストへの追加は手で行う。
+#[test]
+fn kind_covers_every_cue_command_variant() {
+    assert_eq!(CueCommand::Text("x".into()).kind(), "Text");
+    assert_eq!(CueCommand::Clear.kind(), "Clear");
+    assert_eq!(
+        CueCommand::Emote {
+            key: "smile".into()
+        }
+        .kind(),
+        "Emote"
+    );
+    assert_eq!(
+        CueCommand::Choice {
+            id: "yes".into(),
+            text: "はい".into(),
+            references: vec![],
+        }
+        .kind(),
+        "Choice"
+    );
+    assert_eq!(
+        CueCommand::Custom {
+            command: "fade".into(),
+            params: DynamicValue::Null,
+        }
+        .kind(),
+        "Custom"
+    );
+    assert_eq!(CueCommand::NewLine { ratio: 1.0 }.kind(), "NewLine");
+    assert_eq!(
+        CueCommand::BalloonSurface { key: "2".into() }.kind(),
+        "BalloonSurface"
+    );
+    assert_eq!(CueCommand::ShowSurface { id: 2100 }.kind(), "ShowSurface");
+    assert_eq!(
+        CueCommand::Cursor {
+            x: "5em".into(),
+            y: "2lh".into(),
+        }
+        .kind(),
+        "Cursor"
+    );
+    assert_eq!(CueCommand::Wait.kind(), "Wait");
+    assert_eq!(CueCommand::ClearAll.kind(), "ClearAll");
+    assert_eq!(
+        CueCommand::AnchorBegin {
+            id: "OnJump".into(),
+            references: vec![],
+        }
+        .kind(),
+        "AnchorBegin"
+    );
+    assert_eq!(CueCommand::AnchorEnd.kind(), "AnchorEnd");
+}

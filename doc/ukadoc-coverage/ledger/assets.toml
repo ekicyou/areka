@@ -5964,7 +5964,7 @@ priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::decode_alias_block と shell::parse_alias_ids がこの形の行を名前と順序付きの番号の並びとして値にし、持ち主（キャラクターの番号か面の名前）を `AliasOwner` で見分け、areka-emo-compose の `SurfaceKeys` がキャラクターごとの別名の表として持ち、areka-seriko の `SurfaceResolver::resolve` が `\\s[名前]` の名前を面の番号へ写す。受け取る道はある。本体側の綴り（`sakura.surface.alias`）とキャラクタ番号で指す綴りも、シェルのフォルダの `alias.txt` も、同じ道で読む。
+壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::decode_alias_block と shell::parse_alias_ids がこの形の行を名前と順序付きの番号の並びとして値にし、持ち主（キャラクターの番号か面の名前）を `AliasOwner` で見分け、areka-emo-compose の `SurfaceKeys` がキャラクターごとの別名の表として持ち、areka-seriko の `SurfaceResolver::resolve` が `\\s[名前]` の名前を面の番号へ写す。受け取る道はある。本体側の綴り（`sakura.surface.alias`）とキャラクタ番号で指す綴りも、シェルのフォルダの `alias.txt` も、同じ道で読む。areka の独自の拡張として、頭の付かない `surface.alias`（どのキャラクターからも引ける）と、行き先にほかのシェルのサーフェスを指す書き方・まとめ書きも、`surfaces.txt` から読む（書き方は `doc/composite-shell.md`）。
 正典どおりでないところが 1 つある。番号を複数書いたとき、正典はその中から毎回どれかを選ぶと定めるが、areka-seriko の `SurfaceResolver::resolve` は並びの先頭を固定で返す（決定論を優先した作りである）。同じ名前を書いても、いつも同じ 1 枚しか出ない。
 2 つの表を当たったが、この食い違いを引き受ける行はどちらにも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
 担当 spec は areka-P0-shell-parse。同 spec の brief は範囲の In に別名の透過（名前は解釈せず不透明に扱う）を挙げている。

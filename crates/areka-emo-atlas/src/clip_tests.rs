@@ -174,7 +174,7 @@ fn uses_list_every_nonempty_rectangle_with_its_heading() {
 
     let uses: Vec<_> = clip_uses(&sets)
         .into_iter()
-        .map(|u| (u.set, u.rel_path, u.clip, u.heading, u.element))
+        .map(|u| (u.set, u.rel_path, u.clip, u.heading(), u.element))
         .collect();
     assert_eq!(
         uses,
@@ -194,7 +194,7 @@ fn uses_list_every_nonempty_rectangle_with_its_heading() {
 fn headings(sets: &[crate::SurfaceSet<'_>]) -> Vec<(u32, String)> {
     clip_uses(sets)
         .into_iter()
-        .map(|u| (u.set, u.heading))
+        .map(|u| (u.set, u.heading()))
         .collect()
 }
 

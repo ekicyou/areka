@@ -144,7 +144,7 @@ fn claim_from(s: &mut PlanScratch, level: &Level<'_>, root: u32) {
         };
         // 展開中の祖先（`s.chain`）は根 `root` のほかは差し込み済み（`s.claims` に在る）なので、
         // 祖先の確かめは根と比べて表を引くだけで足りる（列を順に引かない）。
-        if level.binds.contains(b) && b != root && !s.claims.contains_key(&b) {
+        if level.worn(b) && b != root && !s.claims.contains_key(&b) {
             s.claims.insert(b, a);
             open_claim(s, level, b);
         }
@@ -161,7 +161,7 @@ fn open_claim(s: &mut PlanScratch, level: &Level<'_>, a: u32) {
 
 /// 着せ替え `id` の手順を展開するか（有効で、手順を置き換える今のコマが無い）。
 fn expands(level: &Level<'_>, id: u32) -> bool {
-    level.binds.contains(id) && !level.pattern.holds(level.part_key(), id)
+    level.worn(id) && !level.pattern.holds(level.part_key(), id)
 }
 
 /// コマの無い有効な着せ替え `a` の手順を積み荷にする。`Draw` は段の位置＋コマの座標に入る積み荷、

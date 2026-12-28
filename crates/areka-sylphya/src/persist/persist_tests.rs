@@ -38,6 +38,7 @@ fn all_families() -> Vec<PersistKey> {
         PersistKey::BalloonOffsetZoom { scope: 1 },
         PersistKey::LogKeepDays,
         PersistKey::RaiseOnTalk,
+        PersistKey::OsNotification,
     ]
 }
 
@@ -89,6 +90,7 @@ fn canonical_key_exact_strings() {
         "areka.balloon.offset.scope(1).scaling",
         "areka.log.keepdays",
         "areka.window.raiseontalk",
+        "areka.osnotification.receive",
     ];
     let names: Vec<String> = all_families()
         .into_iter()

@@ -49,6 +49,7 @@ fn shell_fallback_rewrites_only_missing_kept_numbers() {
         states.note_text_surface(key, outcome);
     }
     states.fall_back_text_surfaces(&ShellSurfaceFallback {
+        renumber: Default::default(),
         surface_ids: [0, 5].into(),
         candidates: [(keys[1].clone(), vec![9, 0])].into(),
     });

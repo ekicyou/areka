@@ -21,6 +21,7 @@ fn frame(wait: FrameWait) -> LoopFrame {
 fn anim(id: u32, trigger: LoopTrigger, waits: &[FrameWait]) -> LoopAnimation {
     LoopAnimation {
         id,
+        gate: id,
         trigger,
         needs_bind: false,
         once_first: false,

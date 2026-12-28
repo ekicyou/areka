@@ -21,9 +21,12 @@
 //!   から組む）。
 //! - bind ポリシー層 [`BindChoicePolicy`]／[`BindResolver::policy`]:
 //!   `bindoption` 宣言からカテゴリの 3 値ポリシー（mustselect／既定／複数可）を導く純関数群。
+//! - 着せ替えの一覧 [`dress_list`]／[`DressItem`]: スコープの今の絵で操作できる着せ替えの値。
 
 mod actor;
 mod bind;
+// 着せ替えの一覧の値。
+mod bind_list;
 // 働きのコマを時刻の順に当てる係。
 mod calls;
 mod cost_diag;
@@ -70,12 +73,13 @@ mod sample_test_support;
 #[path = "lib_test_support.rs"]
 mod test_support;
 
-pub use actor::{BIND_COMMAND, BIND_NOEVENT_COMMAND};
+pub use actor::{ACTOR_COMMAND, BIND_COMMAND, BIND_NOEVENT_COMMAND};
 pub use actor::{NamingDefaults, SerikoMsg, SerikoReplace, SerikoSink, spawn_seriko};
 pub use bind::{
-    BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, NamedBindResult, apply_named_bind,
-    build_static_bindset, scope_namespace,
+    AppliedBind, BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, DressCarry,
+    NamedBindResult, apply_named_bind, apply_named_category, build_static_bindset, scope_namespace,
 };
+pub use bind_list::{DressItem, dress_list};
 pub use looper::SerikoLoopConfig;
 pub use output::{DisplayCommand, MockSurfaceOutput, RebaseKind, RebasedShow, SurfaceOutput};
 pub use resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
@@ -83,7 +87,8 @@ pub use settle::{settle_surface, settle_time};
 pub use shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 pub use skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 pub use state::{
-    ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageFace, StageNote,
+    ApplyOutcome, BindApplyOutcome, DressNote, PatternApplyOutcome, ScopeStates, Slot, StageFace,
+    StageNote,
 };
 pub use table::{
     AnimationTable, FrameAct, FrameWait, LapLength, LoopAnimation, LoopFrame, LoopTrigger,

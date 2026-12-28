@@ -3,7 +3,7 @@
 /// **スケジューラ起源**（[`crate::msg::EventId::Static`]）で送出し得るイベント ID の
 /// 確定ホワイトリスト。
 ///
-/// 本表は**正典（ukadoc）固定 ID の部分集合**である——載る ID はすべて正典に実在する固定名で、
+/// 載る ID は、areka 独自の `OnOSNotification` を除いてすべて**正典（ukadoc）に実在する固定名**で、
 /// 実行時に生成される任意名は 1 つも載らない（この性質は表への追加が起きても不変）。
 /// `OnTalk`／`OnHour` は emo2 が OnSecondChange 内部で自発生成するため**恒久的に含めない**。
 ///
@@ -195,4 +195,6 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnMoveComplete",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnKeyPress:1
     "OnKeyPress",
+    // areka 独自の 1 語（正典に無い）。Windows の通知が届いたときに送る。
+    "OnOSNotification",
 ];

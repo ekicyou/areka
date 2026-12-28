@@ -138,3 +138,9 @@
 - **変わった事実**: パラレルの流れの再生機は主のトークと別に在る（`crates/areka-sakura/src/playback.rs`）。流れを全部止める口は `StopParallel`。止めた流れが預かりに残した位置の指令（`\![move]`・並べ直し）は、捨てられずに当たる。当てずに捨てるのは、SHIORI の読み直しの口（`drop_stopped_flow_moves`）だけである。
 - **見直しが要る論点**: 主のトークを進める働きを、流れの再生機へ配らないこと。出し直しの印で流れを止めるとき、残った位置の指令を当てるか捨てるか。
 - **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `design.md` の Revalidation Triggers・MoveFlow。
+
+## 申し送り（actor-enter より）
+
+- `\![play,again]` の出し直しでは、`actor-enter` がしまった着せ替えを全員分捨てる（今立っている人の名札は残す）。捨てる働きは `actor-enter` が `areka-seriko` に用意してテストする。印を読んでこの働きを呼ぶ結線は、この spec の持ち分。
+- `actor-enter` は `consumer_ledger.rs` に `play,again` の行を足さない。
+- 根拠は `.kiro/specs/completed/actor-enter/requirements.md` の要件 5.6。

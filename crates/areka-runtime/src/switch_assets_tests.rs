@@ -63,6 +63,7 @@ fn shell_build_runs_on_worker_and_returns_named_shell() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     });
     let built = rx
         .recv()
@@ -158,6 +159,7 @@ fn default_basis_from_boot_equals_the_one_from_shell_switch() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     })
     .expect("同じシェルの資産づくりは成功する");
     let SwapBuilt::Shell {
@@ -235,6 +237,7 @@ fn shell_build_covers_declared_scopes_that_were_requested() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1, 2, 5],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     })
     .expect("資産づくりは成功する");
     let SwapBuilt::Shell {
@@ -268,6 +271,7 @@ fn shell_build_covers_declared_scopes_that_were_requested() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     })
     .expect("資産づくりは成功する");
     let SwapBuilt::Shell { assets, .. } = narrowed else {
@@ -302,6 +306,7 @@ fn missing_shell_folder_fails_with_one_error() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
@@ -382,6 +387,7 @@ fn undecodable_shell_image_fails_with_one_error() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
@@ -476,6 +482,7 @@ fn swap_measures_the_same_faces_as_boot() {
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
         scopes: vec![0, 1],
+        roots: areka_ghost::BasewareRoots::new(Vec::new()),
     })
     .expect("シェルの資産づくりは成功する");
     let balloon = build_swap(&SwitchBuildRequest::Balloon {
@@ -501,7 +508,7 @@ fn swap_measures_the_same_faces_as_boot() {
     };
 
     let booted = areka_placement::measure::measure_scope_sizes(
-        &source.shell_dir,
+        &areka_emo_present::shell_locator::ShellSource::without_lenders(&source.shell_dir),
         &emo2_balloon_root(),
         &[0, 1],
         &read_default_surfaces(&source.ghost_kv),

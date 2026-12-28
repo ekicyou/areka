@@ -147,12 +147,14 @@ pub(crate) fn walk(
     s.on_path.clear();
     s.stack.clear();
     s.levels.clear();
-    let records = if s.reported {
+    // 借りた面の記録は `debug!` なので、自前の面の「初めの 1 度」に数えない。
+    let lent = world.lenders.lent(root).is_some();
+    let records = if s.reported && !lent {
         Records::Quiet
     } else {
         Records::Emit
     };
-    let mut budget = Budget::with_records(limit, records);
+    let mut budget = Budget::with_records(limit, records).naming(&world.lenders);
     let mut answer = None;
     s.stack.push(Step::Enter {
         surface: root,
@@ -244,6 +246,6 @@ pub(crate) fn walk(
         });
         s.stack[children..].reverse();
     }
-    s.reported |= budget.reported();
+    s.reported |= !lent && budget.reported();
     answer
 }

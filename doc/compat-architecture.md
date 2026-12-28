@@ -671,8 +671,20 @@ ukadoc は、別名（`surface.alias`）で数字の指定を別の番号へ写�
 | 鍵が `-1` の別名 | 見ない。`\s[-1]` は常に非表示 | SSP で `\s[-1]` が非表示・鍵 `-1` の検体は無い |
 | 番号の並びが空の別名・名前 | 無いものとして次へ進む | 今の「空は解けない」を数字の指定へ広げる読み・検体が無い |
 | 頭に 0 を付けた数字（`\s[09]`） | 別名の鍵は字面で引くので、鍵 `9` の別名に当てない。番号 9 として解く | SSP/2.9.38 で、どっとさくらの `\0\s[09]` は別名 `9→7` に当たらず「surface not found (09)」 |
-| 既定の面（起動・読み直しで既定へ戻すとき） | 別名を通さず番号のまま出す | SSP は測れなかった（えも？ の起動の台本が `\1\s[10]` で始まり、既定の面が見える間が無い） |
+| 既定の面（起動・読み直しで既定へ戻すとき） | 別名を通さず番号のまま出す。例外は合成シェル（下の節「ほかのシェルから借りる書き方」）で、番号が自前のサーフェスに無ければ、そのスコープの別名かまとめ書きの先を出す | SSP は測れなかった（えも？ の起動の台本が `\1\s[10]` で始まり、既定の面が見える間が無い） |
 | 読み直しの出し直し | 前に出ていた面の番号を別名を通さずに出す（`ShowSurface`） | 出し直しの意味は「前と同じ面」で台本の `\s` ではない |
+
+### ほかのシェルから借りる書き方（areka 独自・ukadoc に無い）
+
+ukadoc は、頭の付かない `surface.alias` にも、ほかのシェルのサーフェスを指す書き方にも触れない。areka は `surfaces.txt` に次を足した。書き方と決まりの全部は、作者向けの文書 [`doc/composite-shell.md`](composite-shell.md) にある。
+
+| 項目 | 裁量 | 根拠 |
+|---|---|---|
+| 頭の付かない `surface.alias` | どのスコープの `\s[…]` からも引ける別名の表。スコープの表より先に引く。鍵が数字だけの行は断る | 独自の拡張。SSP 2.9.52 はブレスごと読み飛ばす |
+| 相手を指す行き先 `[ゴースト/]シェル:[側.]番号` | ほかのシェルのサーフェスを借りて、行き先にする | 独自の拡張。SSP 2.9.52 は行き先を 0 番と読む |
+| まとめ書き（鍵と行き先の両方が `*` で終わる行） | 相手の 1 つの側を、相手の別名・名前・番号でまとめて引く | 独自の拡張。SSP 2.9.52 では働かない |
+| `surface`・`surface.append` の見出しの番号 `[ゴースト/]シェル:番号` | 借りたサーフェスを合成シェルの中で置き換える（`surface`）・足す（`surface.append`） | 独自の拡張。SSP 2.9.52 はブレスごと読み飛ばす（自前の番号を並べた見出しは自前の番号に当たる） |
+| `element*` の画像の欄 `[ゴースト/]シェル:名前` | 相手の画像を使う。数字だけなら相手のサーフェスを先に見る | 独自の拡張。SSP 2.9.52 は無いファイルと同じに描かない |
 
 ### 動く絵（APNG・動く WebP）の読み込み（正典は読み方の細部に沈黙）
 
@@ -1068,6 +1080,44 @@ ukadoc に、今のトークを止めずに台本を再生する書き方は無�
 | 終わり方と止まる時 | 流れは末尾か `\e` で終わる。主のトークの終わり・置き換え・利用者の中断・選択肢の待ち、シェルとバルーンの切り替えと読み直しでは止まらない。ゴーストの終了・切り替え・読み直しと SHIORI の読み直しで、ゴーストを降ろす時に全部止まり、残りのタグは当てない。別れの挨拶の間は続く。もう当てた結果は戻さない | `crates/areka-sakura/src/playback.rs` の `stop_parallel`・`crates/areka-ghost/src/dispatcher.rs` の `on_close` |
 | SHIORI へ知らせないこと | 流れの始まりと終わりでイベントを送らず、`Status` に `talking` を立てず、`OnTranslate`・`OnOtherGhostTalk` も送らない。返事が `\![parallel]` の台本なら、台本が返ったと数えて続きの段のイベントを送らず、主のトークは台本が返らなかったときと同じに進める。`Tag` つきで頼まれた台本だけは、流れの終わりに `OnHostComplete` を送る | `crates/areka-kanade/src/schedule/parallel.rs` の `split_reply`・`start_and_unload`・`crates/areka-kanade/src/schedule/host_complete.rs` |
 | SSP での読まれ方 | 3 つの印を知らない命令として読み飛ばし、残りを普通のトークとして再生する。区間の中の字も出て、字の無い `\![parallel]` の台本でも前の台詞が消える | SSP の測り（2026-12-22・`sakurascript` で 3 本）。測った台本と見え方は [parallel-script.md](parallel-script.md) の 10 章 |
+
+### OS の通知を知らせるイベント `OnOSNotification`（areka 独自・ukadoc に無い）
+
+`OnOSNotification` は、ほかのアプリが出した Windows の通知（トースト）をゴーストへ知らせる areka 独自のイベントである。ukadoc を `Notification`・`Toast`・`トースト`・`通知センター` などで引いても、同じ働きのイベントは無かった（2026-12-28）。`OnNotifyOSInfo` はベースウェアが OS の情報を渡すイベントで、`OnTrayBalloonClick` と `OnTrayBalloonTimeout` は台本から出したトレイのバルーンのイベントなので、どちらも別の物である。作者向けの説明と台詞の例は、マニュアルの [authors.md](../book/src/authors.md) の「Windows の通知に反応する」にある。
+
+| 項目 | 決め | 根拠の場所 |
+|---|---|---|
+| 送る条件 | メニューの「通知を受け取る」が選ばれ、Windows の許可が「許した」の間だけ拾う。選択の初めの値は「受け取らない」で、MCP と台本からは変えられない | `crates/areka/src/os_notification/watcher.rs` の `ready`・`mod.rs` の `read_choice` |
+| Reference | Reference0 は送り元のアプリの表示名、Reference1 は題（通知の文の最初の要素）、Reference2 は本文（残りの要素をバイト値 1 で区切った文）。いつも 3 つ送り、無い値は空文字にする | `crates/areka/src/os_notification/event.rs` の `references` |
+| 打ち消し | 値の要素ごとに、CRLF・CR・LF・タブ・バイト値 1 をそれぞれ半角空白 1 つに置き換え、次に `\` を `\\`、`%` を `\%` に置き換える。本文は、その後でバイト値 1 でつなぐ。通知の文は第三者が書くので、台詞に入れたときにさくらスクリプトとして動かないようにする | 同 `clean` |
+| 送り方と相手 | 起きているゴーストの全員へ、起きた順に GET で送る。返った台本は、ほかのイベントの返事と同じ決まりで再生し、再生中のトークは新しい台本に置き換わる | `crates/areka-session/src/other_ghost_notice.rs` の `send_get_to_all` |
+| 送らない場合 | 起動・終了・切り替えの途中のゴーストと、交代モードで隠れていて台本が順番待ちのゴーストには送らない。溜めておかず、後からも送らない。送らなかったことは、イベントの名前とゴーストだけを記録する | 同 `recipients`・`send_get`、`crates/areka-kanade/src/schedule/change.rs` の `drop_reason` |
+| 数と順 | 1 つの通知につき 1 つのイベントを、通知の作られた時刻の順に送る。知らせ済みかどうかは通知の番号だけで見分けるので、同じ番号のまま中身が書き換わった通知は送らない | `crates/areka/src/os_notification/watcher.rs` の `pick` |
+| 拾い方 | MSIX 版は Windows の知らせを受けて一覧を読み、知らせが来なくても 30 秒の間隔で読む。zip 版と、知らせの受け取りを始められなかった MSIX 版は、5 秒の間隔で一覧を読む。どちらでもイベントの名前・Reference・相手は同じである | 同 `start`・`wait` |
+| 拾わない通知 | 拾い始めたときに残っていた通知、拾っていない間に届いた通知、一覧を読む前に消えた通知、中身を読めなかった通知。MSIX 版では areka 自身の通知も除く。zip 版は自分の通知を見分けない | 同 `pick`・`send` |
+| 記録 | `OnOSNotification` とその `OnTranslate` の Reference、返事の台本の全文を書かない。台本を Reference に載せて送り直す `OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak`・`OnChoiceTimeout` とその `OnTranslate` の Reference は、通知への返事かどうかによらず書かない。台詞を運ぶ合図の受け口は、担当外の合図を種類の名前だけで記録し、台詞の文字を書かない | `crates/areka-kanade/src/private_event.rs`・`schedule/script_log.rs`・`crates/dola/src/cue/command.rs` の `CueCommand::kind` |
+
+中身を保存する・ネットワークへ送る処理は持たない。ただし、SHIORI へ渡した後の中身は守りきれない。次の道は防がず、マニュアルで作者に知らせる。
+
+- SHIORI が自分で保存・送信する。SHIORI が返すエラーの文や、記録に残すよう頼む文に入れる。
+- 選択肢とアンカーの文字と ID に入れる（選ばれると記録に残る）。文字・ID・引数は、選ばれると MCP の `wait_user_response` の答えにも入る。`script:` の選択肢では、選ばれると台本の全文が台詞の記録に残る。
+- 別のイベントの Reference・台詞や、ほかのタグの引数に入れる。値を読めないタグの記録にはその値が残ることがある。パラレルの流れで効かない `\![…]`（知らない名前の物も含む）は、`parallel_tag_discarded` の記録に命令の名前と最初の引数が残る。知らないタグの記録 `raw_ignored` は綴りの `[` まで、`\![` は命令の名前までで、引数を書かない。
+- ほかのゴーストへ回る。`OnOtherGhostTalk` の Reference4 に返事の台本、Reference5 に元の Reference の全部が入り、`\-` で終わる返事は `OnOtherGhostClosed` の Reference1 に入る。`\![raiseother]`・`\![notifyother]` でも渡せる。
+
+- 出典 spec: `msix-notification-listener`（要件 3〜6・8.1）。
+
+### 登場と退場 `\![actor,enter,…]`・`\![actor,leave,…]`（areka 独自・ukadoc に無い）
+
+ukadoc の着せ替えはスコープごとに 1 組で、1 つのスコープを何人かで交代に使うときに人ごとに分ける書き方は無い。areka は次の独自の命令を持つ。`\p[…]`・`\s[…]`・`\![bind,…]` の意味は変えず、命令を使わない台本の絵・イベント・記録も変わらない。作者向けの説明と例は [actor-enter.md](actor-enter.md)。
+
+| 項目 | 決め | 根拠の場所 |
+|---|---|---|
+| 綴りと書き誤り | `\![actor,enter,名前,スコープ]`・`\![actor,leave,名前]`・`\![actor,leave]`（全員）。名前が空か、スコープが `u32` で読めなければ、その命令だけを飛ばして `error!` を 1 件残す。多い引数は読まない。第 1 引数が違えば知らない命令として扱う | `crates/areka-seriko/src/actor_cast.rs` の `parse` |
+| 登場 | 居た人の着せ替えを名前でしまい、登場した人のしまった着せ替えを丸ごと戻す。しまった物が無ければ、名札の付いたことの在るスコープはシェルの初期状態にし、付いたことの無いスコープは今のままにする。別のスコープに居た人は、着ている物ごと移る | `crates/areka-seriko/src/state_cast.rs` の `enter` |
+| 退場 | 着せ替えをしまって名札を外す。絵は変えない。空いたスコープで替えた着せ替えは、次の登場で捨てる | `crates/areka-seriko/src/state_cast.rs` の `leave`・`leave_all` |
+| 絵とイベント | 着せ替えの入れ替えは `\![bind-noevent,…]` と同じ道を通る。サーフェスと話し手は変えず、`OnDressupChanged`・`OnNotifyDressupInfo` は送らない | `crates/areka-seriko/src/actor_cast.rs` の `on_cast` |
+| しまった物が残る間 | 台本・トーク・`\![reload,shiori]`・バルーンの差し替えをまたいで残る。シェルの差し替えでは全員分を捨て、残るスコープの名札は残す。ゴーストが降りると全部無くなり、次の起動へ残さない | `crates/areka-seriko/src/state.rs` の `retain_scopes`・`rebase_shell` |
+| パラレルの流れ | 当てずに読み捨て、`warn!`（`parallel_tag_discarded`）を 1 件残す | `crates/areka-sakura/src/parallel.rs` の `APPLIED_COMMANDS` |
 
 ### areka 裁量の性能目標（正典は負荷に沈黙）
 
