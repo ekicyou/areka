@@ -64,6 +64,10 @@ mod menu;
 mod settings;
 mod write_queue;
 
+/// ほかのアプリの通知を拾ってゴーストへ届ける。
+#[allow(dead_code)]
+mod os_notification;
+
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
 mod png_image;
 /// WinUI3 の部品の土台（`areka-reactor`）を本体につなぐ窓口。
