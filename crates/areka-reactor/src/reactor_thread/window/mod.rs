@@ -2,6 +2,11 @@
 
 mod blocks;
 mod bounds;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no caller outside the tests yet")
+)]
+mod held;
 mod rows;
 mod settings;
 mod text;
