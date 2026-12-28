@@ -1,0 +1,91 @@
+# 公開の後の段: 公開が済んだ版を、ストアへの提出と winget の PR へ渡す。
+# きっかけは 2 つだけ:
+#   - release.yml の走りの終わり（workflow_run）: 成功したタグの push の走りだけを受ける。試しの走りと失敗した走りでは何もしない
+#   - 手での起動（workflow_dispatch・入力 version・main からだけ）: やり直しの口。Release は作り直さない
+# この走りは秘密の値を持って main の中身で動く。元の走りのコードは動かさない。
+name: store-winget
+run-name: store-winget ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 出す版（v を付けない。例 0.4.2）
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read  # release.yml の走りと成果物を読む
+
+concurrency:
+  # 版ごとに分ける。全体で 1 つにすると、試しの走りで起きた空の走りが、待っている本物の走りを押し出すことがある
+  group: store-winget-${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  # 後の job は、ここが確かめた version・sha・run_id だけを使う（元の出来事の値を直に読まない）
+  resolve:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+    steps:
+      - name: 版と走りを決める
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          # 入力は環境変数だけ（上の 4 つと GITHUB_REPOSITORY・GITHUB_OUTPUT）。手元でも差し替えて同じ本文を回せる
+          # 読むだけ。出力は全部を確かめた後の 1 か所でだけ書く
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z') {
+            Write-Host "::error::tag $($env:TAG | ConvertTo-Json -EscapeHandling EscapeNonAscii) is not v followed by three numbers (e.g. v0.4.2; type the input version without v)"
+            exit 1
+          }
+          # 注釈付きのタグでも、指しているコミットが返る。gh は失敗の本文も標準出力へ出すので、終了コードを先に見る
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/refs/tags/$env:TAG" --jq '.sha'
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot read the commit of tag $env:TAG (gh api exited with code $LASTEXITCODE)"
+            exit 1
+          }
+          $fields = '[.id, .path, .event, .conclusion, .head_branch, .head_sha, .head_repository.full_name] | @tsv'
+          if ($env:EVENT -ceq 'workflow_run') {
+            # 終わったばかりの走りは一覧にすぐ載るとは限らないので、番号で直に読む
+            $rows = @(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" --jq $fields)
+          } else {
+            $rows = @(gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=push&branch=$env:TAG&status=success&per_page=100" --jq ".workflow_runs[] | $fields")
+          }
+          if ($LASTEXITCODE) {
+            Write-Host "::error::cannot read the release.yml run for tag $env:TAG (gh api exited with code $LASTEXITCODE)"
+            exit 1
+          }
+          # 番号のほかの欄を、字のとおりに丸ごと比べる（-ceq は文化に従い、幅のない字を無視する）
+          $want = @('.github/workflows/release.yml', 'push', 'success', $env:TAG, $sha, $env:GITHUB_REPOSITORY) -join "`t"
+          $runId = $rows | ForEach-Object {
+            $id, $rest = $_.Split("`t", 2)
+            if ([string]::Equals($rest, $want, [StringComparison]::Ordinal)) { [long]$id }
+          } | Sort-Object -Descending | Select-Object -First 1
+          if (-not $runId) {
+            Write-Host "::error::no successful release.yml run was started by pushing tag $env:TAG at commit $sha (event $env:EVENT, run id '$env:RUN_ID')"
+            exit 1
+          }
+          Write-Host "tag $env:TAG, commit $sha, release.yml run $runId"
+          @("version=$($env:TAG.Substring(1))", "sha=$sha", "run_id=$runId") >> $env:GITHUB_OUTPUT
+          exit 0
