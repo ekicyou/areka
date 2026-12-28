@@ -10,7 +10,8 @@ use sample_ghost_kit::ascii;
 
 use crate::child::{Meter, WAIT, wait_until};
 use crate::common::{json, per_monitor, wait_new};
-use crate::desktop::{Records, windows_of};
+use crate::desktop::{self, Records, windows_of};
+use crate::menu::{ThumbnailMenu, reactor_thread};
 use crate::{
     FOLDER, PACE, Rounds, START_WAIT, conditions, gate, idle_name, press_close, repeat, report,
 };
@@ -18,7 +19,7 @@ use crate::{
 /// 走りの上限（10 分）より長くする。
 const SAFETY_EXIT: Duration = Duration::from_secs(660);
 const DEADLINE: Duration = Duration::from_secs(720);
-const RUST_LOG: &str = "info,areka_reactor=debug";
+const RUST_LOG: &str = "info,areka_reactor=debug,areka::menu=debug";
 /// 起動のトークを待つ上限。
 const BOOT_TALK_SECS: u64 = 90;
 const BOOT_TALK_DONE: &str = "event=\"steady_talk_done\"";
@@ -47,30 +48,39 @@ pub const SETTINGS: AppWindow = AppWindow {
     closed: "event=\"reactor_settings_window_closed\"",
 };
 
-/// areka を起こして、`window` の開閉（`None` なら何もしない台本）をくり返し、結果を残す。
-pub fn areka_run(name: &'static str, window: Option<&AppWindow>) {
+/// 1 回ごとにすること。
+#[derive(Clone, Copy)]
+pub enum Act {
+    /// 何もしない台本を送る。
+    Nothing,
+    Window(&'static AppWindow),
+    /// サムネイルの出る右クリックメニュー。
+    Menu,
+}
+
+/// areka を起こして、`act` をくり返し、結果を残す。
+pub fn areka_run(name: &'static str, act: Act) {
     let Some((rounds, _lock)) = gate(name) else {
         return;
     };
-    assert_eq!(window.is_none(), name == idle_name(name));
+    assert_eq!(matches!(act, Act::Nothing), name == idle_name(name));
     // 窓の矩形と画面の写しの座標を、どちらも物理の画素にそろえる。
     per_monitor();
     let mut rec = Records::new(FOLDER, name);
     let exe = Path::new(env!("CARGO_BIN_EXE_areka"));
-    let run = measure(&mut rec, exe, window, rounds);
+    let run = measure(&mut rec, exe, act, rounds);
     report(&mut rec, name, exe, rounds, run);
 }
 
-fn measure(
-    rec: &mut Records,
-    exe: &Path,
-    window: Option<&AppWindow>,
-    rounds: usize,
-) -> Result<Rounds, String> {
+fn measure(rec: &mut Records, exe: &Path, act: Act, rounds: usize) -> Result<Rounds, String> {
     let started = Instant::now();
-    let script = window.map_or(NOTHING, |w| w.script);
-    conditions(rec, exe, &format!("areka emo2 {script}"), rounds)?;
-    let mut run = RealRun::new(exe)
+    let does = match act {
+        Act::Nothing => NOTHING,
+        Act::Window(window) => window.script,
+        Act::Menu => "right click menu with a thumbnail",
+    };
+    conditions(rec, exe, &format!("areka emo2 {does}"), rounds)?;
+    let run = RealRun::new(exe)
         .launch(Launch::Sample {
             name: "emo2".into(),
             balloon: Some("emo2-kakukaku".into()),
@@ -79,54 +89,70 @@ fn measure(
         .safety_exit(SAFETY_EXIT)
         .deadline(DEADLINE)
         .real_reactor_runtime()
-        .before_spawn(place_readme)
+        .before_spawn(complete_sample)
         .spawn();
-    let done = reopen_areka(rec, &mut run, window, started, rounds);
+    let mut child = desktop::Child {
+        run,
+        reactor_tid: None,
+    };
+    let done = reopen_areka(rec, &mut child, act, started, rounds);
     // 子を閉じる所で落ちても、止まった回と理由と記録を残す。
     if let Err(reason) = &done {
         rec.add(format!("stopped: {reason}"));
     }
-    rec.save("areka.log", &run.output());
+    rec.save("areka.log", &child.run.output());
     let done = done?;
-    let ended = run.close();
+    let ended = child.run.close();
     if ended.by != EndedBy::UserClose || !ended.status.success() {
         return Err(ascii(&format!("areka did not end as asked: {ended:?}")));
     }
     Ok(done)
 }
 
-/// 検体に説明書が無ければ、短いものを置く。
-fn place_readme(staged: &Staged<'_>) {
+/// 検体に説明書が無ければ、短いものを置く。シェルの行を指すと出るように、ゴーストのサムネイルをシェルへ写す。
+///
+/// 待つだけの走りと条件がそろうように、どの走りでも同じ物を置く。
+fn complete_sample(staged: &Staged<'_>) {
     let ghost = staged.ghost_folder().expect("検体の写しのゴースト");
     if readme_file(ghost, &ghost.join(r"ghost\master\descript.txt")).is_none() {
         std::fs::write(ghost.join("readme.txt"), "readme\r\n").expect("説明書を置く");
     }
+    std::fs::copy(
+        ghost.join("thumbnail.jpg"),
+        ghost.join(r"shell\master\thumbnail.jpg"),
+    )
+    .expect("サムネイルを写す");
 }
 
 fn reopen_areka(
     rec: &mut Records,
-    run: &mut Run,
-    window: Option<&AppWindow>,
+    child: &mut desktop::Child,
+    act: Act,
     started: Instant,
     rounds: usize,
 ) -> Result<Rounds, String> {
-    wait_new(run, BOOT_TALK_DONE, 0, BOOT_TALK_SECS)
+    wait_new(&child.run, BOOT_TALK_DONE, 0, BOOT_TALK_SECS)
         .ok_or_else(|| format!("the boot talk did not end in {BOOT_TALK_SECS} s"))?;
-    let mut meter = Meter::start(run.pid())?;
+    let mut meter = Meter::start(child.run.pid())?;
     sleep(START_WAIT);
+    if matches!(act, Act::Menu) {
+        child.reactor_tid = Some(reactor_thread(child.run.pid())?);
+    }
+    let mut menu = ThumbnailMenu::default();
     let done = repeat(
         rec,
         &PACE,
         started,
         rounds,
         || meter.read(),
-        |rec, round| match window {
-            None => play(run, NOTHING),
-            Some(window) => reopen_app_window(run, window, rec, round),
+        |rec, round| match act {
+            Act::Nothing => play(&mut child.run, NOTHING),
+            Act::Window(window) => reopen_app_window(&mut child.run, window, rec, round),
+            Act::Menu => menu.reopen(child, rec, round),
         },
     )?;
-    if let Some(window) = window {
-        rec.add(minimums_released(&run.output(), window.closed)?);
+    if let Act::Window(window) = act {
+        rec.add(minimums_released(&child.run.output(), window.closed)?);
     }
     Ok(done)
 }

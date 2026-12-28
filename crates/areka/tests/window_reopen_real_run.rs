@@ -14,6 +14,8 @@
 //! areka を相手にする走りは、走りと同じ頼み方の `--no-run` で先に建てておく。`cargo build` は機能の違う
 //! 別の areka.exe を同じ場所へ置くことがあり、更新時刻が変わると待つだけの走りと比べられない。
 //!
+//! `areka_menu_thumbnail` はマウスとキーを送るので、`tools/real-run.ps1` の帯の下で回す。
+//!
 //! 条件・回ごとの値・結果は `target\window-reopen\<走りの名>.txt` に残る。areka の記録は隣の
 //! `<走りの名>-areka.log` に残る。
 
@@ -38,6 +40,8 @@ mod common;
 mod desktop;
 #[path = "window_reopen_real_run/growth.rs"]
 mod growth;
+#[path = "window_reopen_real_run/menu.rs"]
+mod menu;
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -45,7 +49,7 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use areka::{README, SETTINGS, areka_run};
+use areka::{Act, README, SETTINGS, areka_run};
 use bindings::{PostMessageW, WM_CLOSE};
 use child::{Child, Meter};
 use common::per_monitor;
@@ -306,7 +310,7 @@ fn press_close(
     sleep(OPEN_FOR);
     let window = shown().ok_or("the window closed by itself")?;
     if round == 1 {
-        picture(rec, &window);
+        picture(rec, window.rect);
     }
     // SAFETY: 列挙した窓へ値だけを送る。窓が消えていれば失敗が返るだけ。
     let sent = unsafe { PostMessageW(window.h, WM_CLOSE as u32, 0, 0) };
@@ -329,7 +333,7 @@ fn reopen_menu(child: &mut Child, rec: &mut Records, round: usize) -> Result<(),
             .filter(|w| w.visible && w.class != HOST_CLASS)
             .max_by_key(area)
             .ok_or("the menu has no visible window")?;
-        picture(rec, &menu);
+        picture(rec, menu.rect);
     }
     // 前面を失ったメニューは、頼まなくても閉じる。
     child.expect_silence()?;
@@ -337,8 +341,8 @@ fn reopen_menu(child: &mut Child, rec: &mut Records, round: usize) -> Result<(),
     child.expect_line("closed")
 }
 
-fn picture(rec: &mut Records, window: &Win) {
-    let line = match rec.shot("open", window.rect) {
+fn picture(rec: &mut Records, rect: [i32; 4]) {
+    let line = match rec.shot("open", rect) {
         Ok(path) => format!("picture: {}", path.display()),
         Err(reason) => format!("picture: failed ({reason})"),
     };
@@ -472,17 +476,22 @@ fn foundation_menu() {
 
 #[test]
 fn areka_idle() {
-    areka_run("areka_idle", None);
+    areka_run("areka_idle", Act::Nothing);
 }
 
 #[test]
 fn areka_readme() {
-    areka_run("areka_readme", Some(&README));
+    areka_run("areka_readme", Act::Window(&README));
 }
 
 #[test]
 fn areka_settings() {
-    areka_run("areka_settings", Some(&SETTINGS));
+    areka_run("areka_settings", Act::Window(&SETTINGS));
+}
+
+#[test]
+fn areka_menu_thumbnail() {
+    areka_run("areka_menu_thumbnail", Act::Menu);
 }
 
 #[test]
