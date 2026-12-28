@@ -94,7 +94,7 @@
   - _Dispatch: mechanical — 期待する並びと失敗の種類が決まっている_
   - _Requirements: 1.1, 1.3, 2.3, 2.6, 2.7, 2.8, 5.2_
 
-- [ ] 4. 仕上げ
+- [x] 4. 仕上げ
 - [x] 4.1 README に WMA の条件を書く
   - 設計の「README」の節の 7 項目を、今の README と同じ英語の文体で書く。N エディション・位置と長さ・DRM と映像と音声の本数・確かめた種類・音が途切れる場合・License の節の文を含む
   - 形式の表・既定の機能の数・読めない形式の一覧が、実際の機能と合っている。README の例を含む `cargo test -p flele --doc --locked` が通る
@@ -102,7 +102,7 @@
   - _Dispatch: mechanical — 書く中身を設計が与える_
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
 
-- [ ] 4.2 機能の 4 つの形・arm64・束縛・依存を確かめる
+- [x] 4.2 機能の 4 つの形・arm64・束縛・依存を確かめる
   - 設計の「確かめる命令」を全部走らせ、落ちた物は `crates/flele/` と束縛の指示書の中で直す
   - `wma` だけの形の `cargo tree -p flele --no-default-features --features wma` に symphonia が出ない
   - 4 つの形と arm64 の `cargo check` が警告 0 で通り、束縛の照合・公開の API の番人・指示書の数のテスト・`cargo test -p flele --locked` が成功し、`Cargo.lock` に差分が無い。走らせた命令と結果を Implementation Notes に残す
@@ -121,3 +121,14 @@
 - 2.4: `tone.wma` をデコードすると 65,536 フレーム（2.97 秒）である。66,150 ではない。
 - 2.4: 切れたファイルでは、`SetCurrentPosition` が頼んだ位置よりかなり手前に着く（5 分の曲の前半分で、75 秒を頼むと 37 秒）。目標より後ろに着いた例は無い。断ったシークは位置を変えない（成功したときだけ状態を差し替える）。3.1 でも保つ。
 - 3.1: 速いシークの後の波形の値は、22,050 Hz の `tone.wma` では先頭から読んだ値とビットまで同じである。11,025 Hz の wmav2 では、位置は正しいが値が最大 0.0019 ずれる（要件 2.2 の範囲）。値の一致を見るテストは `tone.wma` で書く。
+- 4.2: 走らせた命令と結果（2026-12-28・x64 の機械。直した物は無い）:
+  - `cargo check -p flele --all-targets --locked` に、何も付けない・`--no-default-features`・`--no-default-features --features wma`・`--no-default-features --features wav,vorbis,flac,mp3` → 4 つとも成功・警告 0
+  - `cargo check -p flele --locked --target aarch64-pc-windows-msvc` → 成功・警告 0（組み立てだけ。arm64 の機械では動かしていない）
+  - `cargo tree -p flele --no-default-features --features wma --locked` → symphonia は 0 件
+  - `cargo test -p flele --locked` → 608・3・3・2 件が成功、失敗 0、除外（ignored）1
+  - `cargo test -p flele --lib --locked --no-default-features --features wma reader` → 40 件が成功
+  - `cargo run -p tool-bindings --locked -- --check` → 指示書 37 本、食い違い 0
+  - `tools/bindings-api-guard.ps1 -Package flele` → 緑
+  - `cargo test -p log-capture-kit -p tool-bindings --locked` → 失敗 0
+  - `cargo clippy -p flele --all-targets --locked` は警告 0、`cargo fmt --all -- --check` は成功、`Cargo.lock` は `origin/main` と差分 0
+  - full suite: left to /kiro-complete
