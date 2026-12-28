@@ -10,13 +10,14 @@ use temp_path_kit::TempPath;
 use windows_core::HRESULT;
 
 use super::file_stream::{IStream, file_stream};
-use super::{WmaReader, open_with};
+use super::{WmaReader, is_cut_off, open, open_with};
 use crate::bindings::E_POINTER;
 use crate::bindings_wma::{
     E_NOTIMPL, STATSTG, STG_E_INVALIDFUNCTION, STG_E_READFAULT, STGTY_STREAM, STREAM_SEEK,
     STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
 };
-use crate::reader::{ChannelLayout, OpenError, SourceInfo};
+use crate::reader::tests::tone_levels;
+use crate::reader::{ChannelLayout, OpenError, ReadError, Reader, SourceInfo};
 use crate::types::FailureKind;
 
 const S_OK: HRESULT = HRESULT(0);
@@ -178,6 +179,45 @@ fn threads_sharing_a_stream_read_every_byte_once() {
     assert!(words.into_iter().eq(0..2_000));
 }
 
+/// `start` から 8 バイトの整数を替える。
+fn with_u64(bytes: &[u8], start: usize, value: u64) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    bytes[start..start + 8].copy_from_slice(&value.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn data_that_says_more_than_the_file_has_shows_what_it_has() {
+    // 頭 30 バイトと、その次の、大きさ 34 バイトの物。
+    let whole: Vec<u8> = (0..64).collect();
+    let whole = with_u64(&with_u64(&whole, 16, 30), 46, 34);
+    let cut = with_u64(&whole, 46, 35);
+    for (name, bytes, shown) in [
+        ("whole", &whole, &whole),
+        ("one byte short", &cut, &whole),
+        ("absurd size", &with_u64(&whole, 46, u64::MAX), &whole),
+        (
+            "more bytes follow",
+            &with_u64(&whole, 46, 33),
+            &with_u64(&whole, 46, 33),
+        ),
+        (
+            "absurd head",
+            &with_u64(&cut, 16, u64::MAX),
+            &with_u64(&cut, 16, u64::MAX),
+        ),
+        ("no size", &cut[..53].to_vec(), &cut[..53].to_vec()),
+    ] {
+        let (_dir, file) = file_of(bytes);
+        for count in [1, 7, 50, 100] {
+            let stream = file_stream(Arc::clone(&file));
+            let read =
+                std::iter::from_fn(|| Some(read(&stream, count).1).filter(|b| !b.is_empty()));
+            assert_eq!(&read.collect::<Vec<_>>().concat(), shown, "{name}, {count}");
+        }
+    }
+}
+
 fn specimen(name: &str) -> Vec<u8> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/specimens");
     std::fs::read(folder.join(name)).unwrap()
@@ -243,9 +283,10 @@ fn file_without_blocks_opens_and_leaves_the_end_to_reading() {
     let bytes = specimen("tone.wma");
     let header = u64::from_le_bytes(bytes[16..24].try_into().unwrap()) as usize;
     // データの塊の頭は 50 バイト。
-    let reader = open_bytes(&bytes[..header + 50]).unwrap();
+    let mut reader = open_bytes(&bytes[..header + 50]).unwrap();
     assert_eq!((reader.origin, reader.position), (0, 0));
     assert!(reader.chunk.is_empty() && !reader.ended);
+    assert!(read_all(&mut reader).is_err());
 }
 
 #[test]
@@ -284,5 +325,233 @@ fn missing_dll_or_function_is_a_missing_windows_feature() {
         let reason = "Windows has no feature to read this WMA file \
             (N editions need the Media Feature Pack): ";
         assert!(error.message.contains(reason), "{error}");
+    }
+}
+
+fn read_all(reader: &mut dyn Reader) -> Result<Vec<f32>, ReadError> {
+    let mut out = Vec::new();
+    while reader.read(&mut out, 700)? > 0 {}
+    Ok(out)
+}
+
+/// ファイルの性質の塊が始まる所。
+fn file_properties(bytes: &[u8]) -> usize {
+    let id = b"\xa1\xdc\xab\x8c\x47\xa9\xcf\x11\x8e\xe4\x00\xc0\x0c\x20\x53\x65";
+    bytes.windows(16).position(|window| window == id).unwrap()
+}
+
+/// ヘッダーに書かれた時間を 0 にする。
+fn without_header_time(bytes: &[u8]) -> Vec<u8> {
+    with_u64(bytes, file_properties(bytes) + 64, 0)
+}
+
+#[test]
+fn reading_gives_the_synthesised_tones_from_frame_zero() {
+    if missing_dll() {
+        return;
+    }
+    let samples = read_all(&mut open_bytes(&specimen("tone.wma")).unwrap()).unwrap();
+    let seconds = samples.len() as f32 / 2.0 / 22_050.0;
+    assert!((2.9..3.1).contains(&seconds), "{seconds}");
+    let tone = &samples[..2 * 22_050 * 2];
+    for (channel, hz, level) in [
+        (0, 440.0, 0.5),
+        (0, 660.0, 0.0),
+        (1, 660.0, 0.25),
+        (1, 440.0, 0.0),
+    ] {
+        let (sine, cosine) = tone_levels(tone, channel, 22_050, hz);
+        assert!(
+            (sine - level).abs() < 0.06 * level + 0.005 && cosine.abs() < 0.005,
+            "channel {channel}, {hz} Hz: {sine}, {cosine}"
+        );
+    }
+}
+
+#[test]
+fn read_fills_the_requested_frames_and_appends() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    let mut reader = open_bytes(&tone).unwrap();
+    let mut out = vec![9.0];
+    assert_eq!(reader.read(&mut out, 30_000).unwrap(), 30_000);
+    assert_eq!(out[0], 9.0);
+    assert!(out[1..] == whole[..60_000]);
+    let rest = whole.len() / 2 - 30_000;
+    assert_eq!(reader.read(&mut out, usize::MAX).unwrap(), rest);
+    assert!(out[1..] == whole);
+    assert_eq!(reader.read(&mut out, 1).unwrap(), 0);
+}
+
+#[test]
+fn seek_lands_on_the_exact_frame_and_refuses_the_end() {
+    if missing_dll() {
+        return;
+    }
+    let mut reader = open_bytes(&specimen("tone.wma")).unwrap();
+    let whole = read_all(&mut reader).unwrap();
+    let frames = whole.len() / 2;
+    for frame in [frames - 1, 40_001, 2_048, 2_047, 1, 0] {
+        reader.seek(frame as u64).unwrap();
+        assert!(
+            read_all(&mut reader).unwrap() == whole[frame * 2..],
+            "{frame}"
+        );
+    }
+
+    reader.seek(100).unwrap();
+    for frame in [frames as u64, frames as u64 + 1, u64::MAX] {
+        assert!(reader.seek(frame).is_err(), "{frame}");
+    }
+    assert!(read_all(&mut reader).unwrap() == whole[200..]);
+}
+
+#[test]
+fn cut_off_file_fails_only_when_the_header_has_its_time() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    let half = &tone[..tone.len() / 2];
+
+    let mut reader = open_bytes(half).unwrap();
+    let error = read_all(&mut reader).unwrap_err();
+    assert!(error.0.contains("header"), "{error}");
+    assert!(read_all(&mut reader).is_err());
+
+    let mut reader = open_bytes(&without_header_time(half)).unwrap();
+    assert_eq!((reader.header_time, reader.fast_seek), (None, false));
+    let short = read_all(&mut reader).unwrap();
+    assert!((22_050..whole.len() - 2 * 22_050).contains(&short.len()));
+    let frames = short.len() / 2;
+    reader.seek(9_999).unwrap();
+    assert!(read_all(&mut reader).unwrap() == short[2 * 9_999..]);
+    assert!(reader.seek(frames as u64).is_err());
+}
+
+#[test]
+fn cut_off_file_reads_the_same_beside_other_readers() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let half = &tone[..tone.len() / 2];
+    let read_half = || {
+        let mut reader = open_bytes(half).unwrap();
+        let mut out = Vec::new();
+        let error = reader.read(&mut out, usize::MAX).unwrap_err();
+        assert!(error.0.contains("header"), "{error}");
+        out.len()
+    };
+    let alone = read_half();
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| (0..10).for_each(|_| assert_eq!(read_half(), alone)));
+        }
+    });
+}
+
+#[test]
+fn absurd_sizes_in_the_header_end_at_the_real_end() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let data = u64::from_le_bytes(tone[16..24].try_into().unwrap()) as usize;
+    let absurd = |bytes: &[u8]| {
+        let properties = file_properties(bytes);
+        [
+            (properties + 40, 1 << 62),
+            (properties + 56, 1 << 50),
+            (data + 16, 1 << 62),
+            (data + 40, 1 << 50),
+        ]
+        .into_iter()
+        .fold(bytes.to_vec(), |bytes, (start, value)| {
+            with_u64(&bytes, start, value)
+        })
+    };
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    let mut reader = open_bytes(&absurd(&tone)).unwrap();
+    assert!(read_all(&mut reader).unwrap() == whole);
+    assert!(reader.seek(whole.len() as u64).is_err());
+
+    let mut reader = open_bytes(&absurd(&tone[..tone.len() / 2])).unwrap();
+    let error = read_all(&mut reader).unwrap_err();
+    assert!(error.0.contains("header"), "{error}");
+    assert!(reader.seek(whole.len() as u64).is_err());
+}
+
+#[test]
+fn open_file_can_be_written_renamed_and_deleted_by_others() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    let dir = TempPath::new("flele-wma-shared");
+    let path = dir.child("tone.wma");
+    std::fs::write(&path, &tone).unwrap();
+    let mut reader = open(File::open(&path).unwrap()).unwrap_or_else(|error| panic!("{error}"));
+    let mut out = Vec::new();
+    reader.read(&mut out, 5_000).unwrap();
+
+    let mut writer = File::options().write(true).open(&path).unwrap();
+    writer.write_all(&tone).unwrap();
+    drop(writer);
+    let renamed = dir.child("renamed.wma");
+    std::fs::rename(&path, &renamed).unwrap();
+    std::fs::remove_file(&renamed).unwrap();
+
+    out.extend(read_all(&mut *reader).unwrap());
+    assert!(out == whole);
+    reader.seek(12_345).unwrap();
+    assert!(read_all(&mut *reader).unwrap() == whole[2 * 12_345..]);
+}
+
+#[test]
+fn dropping_one_reader_leaves_the_other_reading() {
+    if missing_dll() {
+        return;
+    }
+    let tone = specimen("tone.wma");
+    let whole = read_all(&mut open_bytes(&tone).unwrap()).unwrap();
+    let [mut first, mut second] = [(); 2].map(|()| open_bytes(&tone).unwrap());
+    let mut out = Vec::new();
+    first.read(&mut Vec::new(), 5_000).unwrap();
+    second.read(&mut out, 5_000).unwrap();
+    drop(first);
+    out.extend(read_all(&mut second).unwrap());
+    assert!(out == whole);
+}
+
+#[test]
+fn cut_off_means_a_second_or_more_before_the_header_time() {
+    const SECOND: i64 = 10_000_000;
+    let rate = 22_050;
+    let frames = |seconds: u64| seconds * u64::from(rate);
+    for (header_time, origin, position, expected) in [
+        (Some(3 * SECOND), 0, frames(3), false),
+        (Some(3 * SECOND), 0, frames(4), false),
+        (Some(3 * SECOND), 0, frames(2) + 1, false),
+        (Some(3 * SECOND), 0, frames(2), true),
+        (Some(3 * SECOND), 0, 0, true),
+        // 音声が 2 秒遅れて始まり、最後まで読めた。
+        (Some(5 * SECOND), 2 * SECOND, frames(3), false),
+        (Some(5 * SECOND), 2 * SECOND, frames(2), true),
+        (Some(SECOND - 1), 0, 0, false),
+        (None, 0, 0, false),
+        (Some(i64::MAX), i64::MIN, 0, true),
+        (Some(i64::MAX), 0, u64::MAX, false),
+    ] {
+        assert_eq!(
+            is_cut_off(header_time, origin, position, rate),
+            expected,
+            "{header_time:?} {origin} {position}"
+        );
     }
 }

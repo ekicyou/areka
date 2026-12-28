@@ -48,15 +48,35 @@ pub(super) unsafe trait IStream: ISequentialStream {
 struct FileStream {
     file: Arc<File>,
     position: Mutex<u64>,
+    /// 途中で切れたファイルでだけ、データの塊の大きさの欄の位置と、代わりに見せる中身。
+    cut_size: Option<(u64, [u8; 8])>,
 }
 
 /// `file` を先頭から読むストリーム。位置はストリームごとに持つ。
 pub(super) fn file_stream(file: Arc<File>) -> IStream {
     FileStream {
+        cut_size: cut_size(&file),
         file,
         position: Mutex::new(0),
     }
     .into()
+}
+
+/// データの塊の大きさがファイルの終わりを越えるとき、その欄の位置と、実際に在る分の大きさ。
+/// 越えたまま見せると、ほかの読み手と並んだときに、Media Foundation が切れた所より手前で
+/// `E_INVALIDARG` を返すことがある。
+fn cut_size(file: &File) -> Option<(u64, [u8; 8])> {
+    let size_at = |position| {
+        let mut bytes = [0; 8];
+        let read = file.seek_read(&mut bytes, position).ok()?;
+        (read == bytes.len()).then(|| u64::from_le_bytes(bytes))
+    };
+    // ASF の塊は、ID が 16 バイト、続けて自分の大きさが 8 バイト。データの塊はヘッダーの塊の次に在る。
+    let data = size_at(16)?;
+    let field = data.checked_add(16)?;
+    let size = size_at(field)?;
+    let rest = file.metadata().ok()?.len().checked_sub(data)?;
+    (size > rest).then(|| (field, rest.to_le_bytes()))
 }
 
 impl ISequentialStream_Impl for FileStream_Impl {
@@ -80,6 +100,17 @@ impl ISequentialStream_Impl for FileStream_Impl {
                 match self.file.seek_read(&mut buffer[filled..], *position) {
                     Ok(0) => break S_FALSE,
                     Ok(read) => {
+                        if let Some((field, size)) = self.cut_size {
+                            let read = &mut buffer[filled..filled + read];
+                            for (at, shown) in (field..).zip(size) {
+                                let at = at.checked_sub(*position).map(usize::try_from);
+                                if let Some(Ok(at)) = at
+                                    && let Some(byte) = read.get_mut(at)
+                                {
+                                    *byte = shown;
+                                }
+                            }
+                        }
                         filled += read;
                         *position += read as u64;
                     }

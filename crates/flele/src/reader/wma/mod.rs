@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use windows_core::{GUID, HRESULT, IUnknown, Interface};
 
-use super::{ChannelLayout, OpenError, ReadError, SourceInfo, check_format};
+use super::{ChannelLayout, OpenError, ReadError, Reader, SourceInfo, check_format};
 use crate::bindings::E_POINTER;
 use crate::bindings_wma::{
     IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_E_INVALIDSTREAMNUMBER,
@@ -27,6 +27,8 @@ use crate::com::ComGuard;
 use crate::dynlib::Library;
 
 const AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM as u32;
+/// 1 秒（100ns）。
+const SECOND: i128 = 10_000_000;
 
 type Startup = unsafe extern "system" fn(u32, u32) -> HRESULT;
 type Shutdown = unsafe extern "system" fn() -> HRESULT;
@@ -116,6 +118,10 @@ struct WmaReader {
     _session: Session,
 }
 
+pub(super) fn open(file: File) -> Result<Box<dyn Reader>, OpenError> {
+    Ok(Box::new(open_with(file, "mfplat.dll", "mfreadwrite.dll")?))
+}
+
 /// 名前を渡した 2 つの DLL の Media Foundation で開く。
 fn open_with(file: File, platform: &str, read_write: &str) -> Result<WmaReader, OpenError> {
     let functions = Functions::load(platform, read_write).map_err(missing_feature)?;
@@ -167,6 +173,77 @@ fn open_with(file: File, platform: &str, read_write: &str) -> Result<WmaReader, 
         used: 0,
         ended: false,
         _session: session,
+    })
+}
+
+impl Reader for WmaReader {
+    fn info(&self) -> &SourceInfo {
+        &self.info
+    }
+
+    fn read(&mut self, out: &mut Vec<f32>, max_frames: usize) -> Result<usize, ReadError> {
+        let count = self.info.channels.count;
+        let channels = usize::from(count);
+        let mut added = 0;
+        while added < max_frames && !self.ended {
+            if self.used == self.chunk.len() {
+                self.used = 0;
+                if read_block(&self.source, count, &mut self.chunk)?.is_none() {
+                    if is_cut_off(
+                        self.header_time,
+                        self.origin,
+                        self.position,
+                        self.info.sample_rate,
+                    ) {
+                        return Err(ReadError(
+                            "the file ended before the time in its header".into(),
+                        ));
+                    }
+                    self.ended = true;
+                    break;
+                }
+                self.position += (self.chunk.len() / channels) as u64;
+            }
+            let rest = &self.chunk[self.used..];
+            let frames = (rest.len() / channels).min(max_frames - added);
+            out.extend_from_slice(&rest[..frames * channels]);
+            self.used += frames * channels;
+            added += frames;
+        }
+        Ok(added)
+    }
+
+    fn seek(&mut self, frame: u64) -> Result<(), ReadError> {
+        let count = self.info.channels.count;
+        let channels = usize::from(count);
+        // 読んだ後の `source` で位置を移すと、読み取りが返らなくなることがあるので、作り直す。
+        let source =
+            open_source(&self.functions, &self.file).map_err(|error| ReadError(error.message))?;
+        let mut chunk = Vec::new();
+        let mut position = 0;
+        while read_block(&source, count, &mut chunk)?.is_some() {
+            let start = position;
+            position += (chunk.len() / channels) as u64;
+            if frame < position {
+                self.source = source;
+                self.position = position;
+                self.used = (frame - start) as usize * channels;
+                self.chunk = chunk;
+                self.ended = false;
+                return Ok(());
+            }
+        }
+        Err(ReadError(format!("frame {frame} is past the end")))
+    }
+}
+
+/// 読めた音声の終わり（`position`）が、ヘッダーの時間より 1 秒以上手前か。
+/// ヘッダーの時間は音声の始まる前の時間を含むので、`origin` も数える。
+fn is_cut_off(header_time: Option<i64>, origin: i64, position: u64, sample_rate: u32) -> bool {
+    header_time.is_some_and(|header_time| {
+        let rate = i128::from(sample_rate);
+        let expected = (i128::from(header_time) - i128::from(origin)) * rate;
+        expected - i128::from(position) * SECOND >= SECOND * rate
     })
 }
 

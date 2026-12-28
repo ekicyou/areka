@@ -26,6 +26,29 @@ fn open_err(path: &Path) -> OpenError {
     }
 }
 
+/// 1 チャンネルの中の `hz` の波の、0 番のフレームで位相 0 の成分と、それと 1/4 周期ずれた成分。
+#[cfg(any(
+    feature = "wav",
+    feature = "vorbis",
+    feature = "flac",
+    feature = "mp3",
+    feature = "wma"
+))]
+pub(super) fn tone_levels(samples: &[f32], channel: usize, rate: u32, hz: f32) -> (f32, f32) {
+    use std::f32::consts::TAU;
+
+    let one: Vec<f32> = samples.iter().copied().skip(channel).step_by(2).collect();
+    let (sine, cosine) = one
+        .iter()
+        .enumerate()
+        .fold((0.0, 0.0), |(sine, cosine), (i, sample)| {
+            let phase = TAU * hz * i as f32 / rate as f32;
+            (sine + sample * phase.sin(), cosine + sample * phase.cos())
+        });
+    let scale = 2.0 / one.len() as f32;
+    (sine * scale, cosine * scale)
+}
+
 #[test]
 fn heads_select_the_format() {
     for (head, feature) in [
