@@ -134,7 +134,7 @@ impl HostRequestSink for GhostHostSink {
 fn write_answer(outcome: WriteOutcome, name: &str) -> HostAnswer {
     match outcome {
         WriteOutcome::Written => getproperty_response(None).into(),
-        WriteOutcome::Refused => {
+        WriteOutcome::Refused | WriteOutcome::Rejected(_) => {
             tracing::info!(
                 target: LOG_TARGET,
                 event = "host_request_refused",

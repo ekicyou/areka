@@ -86,6 +86,7 @@ fn answer(
                 outcome::ng(REFUSED)
             }
         },
+        WriteOutcome::Rejected(reason) => outcome::ng(format!("{reason}; nothing was written")),
         WriteOutcome::Failed(_) => outcome::ng(FAILED),
         WriteOutcome::Withheld => {
             tracing::warn!(

@@ -85,6 +85,10 @@ fn record(name: &str, outcome: WriteOutcome) {
             event = "property_set_refused",
             name, "PropWriteQueue: 名前では書けない鍵なので書かなかった"
         ),
+        WriteOutcome::Rejected(reason) => debug!(
+            event = "property_set_refused",
+            name, reason, "PropWriteQueue: 値の置き場が断ったので書かなかった"
+        ),
         WriteOutcome::Withheld => info!(
             event = "property_set_withheld",
             name, "PropWriteQueue: 読み取りだけの走りなので書くのを控えた"

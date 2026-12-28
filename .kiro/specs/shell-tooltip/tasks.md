@@ -105,7 +105,7 @@
   - _Requirements: 4.9, 4.13, 9.2, 9.3_
 
 - [ ] 4. プロパティ 5 行の値と SET
-- [ ] 4.1 (P) 名前での書きを受け手へ渡す口を作る
+- [x] 4.1 (P) 名前での書きを受け手へ渡す口を作る
   - 名前の形ごとに書きの受け手を登録できるようにし、番人が鍵の表より先に渡す。受け手には、読んだ名前と書かれた綴りの両方を渡す。綴りの取り出しは、名前の読み手と同じ区切りの関数を使う
   - ゴーストの層のほかへの書きは、受け手を呼ばずに断る。断ったら、番人が警告を 1 件だけ残す。値は記録しない
   - 断った答えを、台本（詳しい記録だけ）・SHIORI（今の断りと同じ答え）・MCP（理由つきの断り）のそれぞれで扱う
@@ -243,3 +243,8 @@
 - 3.3: 表の取っ手は、4.2 の登録では `RuntimeWiring::property_tables().shell_tooltips`、6.3 では `RuntimeWiring::shell_tooltips()` で受け取る。
 - 3.3: `areka` のテストで表を作るときは、`ShellTooltipTable::default()` に `set_by_name` で足す。シェルのファイルから読ませる形は `ghost_session_shell_tooltips_boot_tests.rs` に在る。
 - 3.3: シェルの切り替えに失敗したとき、表が前のまま残ることを確かめるテストが無い（コードの流れでは残る）。4.2 で `switch_reload_tests.rs` に足す。
+- 4.1: 受け手は `SylphyaReader::register_set` で登録し、書かれた綴りは `selector_text(raw_key, 点で区切った何番目か)` で取り出す。受け手は番人のスレッドで動くので、止まりも待ちもしない形にする。
+- 4.1: 断りの理由の 3 つの文は、`set_property_tests.rs` の `cases()` に字面で在る。4.2 の受け手の本物の理由と文書の表を突き合わせるテストが要る。
+- 4.1: `doc/ssp-mcp/areka-tools.md` に、読み取りだけの走りでも `text` の 2 つの名前は受け付けることを 1 行足す（4.2 で行う）。
+- 4.1: `.kiro/steering/structure.md` の `areka-sylphya` のファイルの一覧に `set_handler.rs` が無い。7.2 で足す。
+- 4.1: 警告 `property_set_rejected` は番人のスレッドから出る。テストで数えるときは、記録を取る窓の中で番人を起こす。

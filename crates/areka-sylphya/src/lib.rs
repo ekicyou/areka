@@ -15,6 +15,7 @@ pub mod kvs;
 pub mod persist;
 pub mod pull;
 pub mod reader;
+pub mod set_handler;
 pub mod store;
 pub mod value;
 pub mod vocab;
@@ -30,7 +31,7 @@ pub use actor::{
     classify_set, spawn_sylphya, spawn_sylphya_with_failures,
 };
 pub use asker::{AskerContext, AskerId};
-pub use key::{KeyParseError, PathSeg, PropPath, Selector, parse_dotted};
+pub use key::{KeyParseError, PathSeg, PropPath, Selector, parse_dotted, selector_text};
 pub use kvs::{Kvs, KvsDirect, WriteFailed, WriteOutcome};
 pub use persist::{
     Axis, PersistFailure, PersistFailureCause, PersistKey, PersistOutcome, PersistScope,
@@ -38,5 +39,6 @@ pub use persist::{
 };
 pub use pull::{PullShape, PullSource};
 pub use reader::SylphyaReader;
+pub use set_handler::{SetHandler, SetRequest};
 pub use value::{DottedResolution, FlatResolution};
 pub use vocab::{BackingLayer, DegradePolicy, M1Status, SetSemantics};

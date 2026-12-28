@@ -216,6 +216,12 @@ fn each_write_outcome_maps_to_its_answer_and_record() {
             Some((Level::INFO, "host_request_refused")),
         ),
         (
+            WriteOutcome::Rejected("the region name is empty"),
+            400,
+            Some(REASON_FORBIDDEN),
+            Some((Level::INFO, "host_request_refused")),
+        ),
+        (
             WriteOutcome::Withheld,
             400,
             Some(REASON_FORBIDDEN),

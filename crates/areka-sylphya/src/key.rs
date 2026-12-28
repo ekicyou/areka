@@ -114,20 +114,30 @@ pub fn parse_dotted(input: &str) -> Result<PropPath, KeyParseError> {
     if input.is_empty() {
         return Err(KeyParseError::Empty);
     }
+    let mut segs = Vec::new();
+    for (at, raw) in split_segs(input).enumerate() {
+        segs.push(parse_seg(raw, at)?);
+    }
+    Ok(PropPath { segs })
+}
+
+/// 点付きの名前の `at` 番目の区切りの、括弧の中の書かれた綴り（括弧の無い区切りは `None`）。
+pub fn selector_text(raw_key: &str, at: usize) -> Option<&str> {
+    let (_, inner) = split_segs(raw_key).nth(at)?.split_once('(')?;
+    inner.strip_suffix(')')
+}
+
+/// 括弧の外の `.` で割る。
+fn split_segs(input: &str) -> impl Iterator<Item = &str> {
     let mut depth = 0usize;
-    let raws = input.split(|c| {
+    input.split(move |c| {
         match c {
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
             _ => {}
         }
         c == '.' && depth == 0
-    });
-    let mut segs = Vec::new();
-    for (at, raw) in raws.enumerate() {
-        segs.push(parse_seg(raw, at)?);
-    }
-    Ok(PropPath { segs })
+    })
 }
 
 /// 1 セグメントの解釈。`at` はセグメント序数（エラー位置）。

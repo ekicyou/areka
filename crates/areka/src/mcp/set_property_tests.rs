@@ -9,13 +9,17 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use areka_mcp::ToolContent;
 use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_runtime::spine::SPIN_WAIT;
 use areka_sylphya::persist::{PersistFailure, PersistFailureCause, PersistScope};
-use areka_sylphya::{WriteFailed, WriteOutcome};
+use areka_sylphya::store::MemBackend;
+use areka_sylphya::{
+    AskerId, PullShape, ScopeRoots, SetHandler, SetRequest, SylphyaInit, WriteFailed, WriteOutcome,
+    spawn_sylphya,
+};
 use log_capture_kit::capture;
 
 use super::*;
@@ -86,6 +90,24 @@ fn failures() -> [WriteFailed; 3] {
     ]
 }
 
+/// 受け手の在る名前をゴーストの層のほかへ書いたときの、番人の本物の答え。
+fn rejected_by_layer() -> WriteOutcome {
+    struct Unreached;
+    impl SetHandler for Unreached {
+        fn set(&self, _: SetRequest<'_>) -> Result<(), &'static str> {
+            unreachable!("ほかの層への書きは受け手へ渡らない")
+        }
+    }
+    let name = "currentghost.seriko.tooltip.scope(0).textlist(Head).text";
+    let parts = spawn_sylphya(SylphyaInit::new(ScopeRoots::default(), MemBackend::new()));
+    let shape = PullShape::parse(name).expect("読める名前");
+    parts.reader.register_set(shape, Arc::new(Unreached));
+    parts
+        .reader
+        .kvs(AskerId::new("ghost/a"))
+        .set(PersistScope::App, name, "x")
+}
+
 /// 全部の結果と、それを引く表の「場合」と、MCP の側で残す記録の event（無ければ None）。
 fn cases() -> Vec<(
     WriteOutcome,
@@ -132,6 +154,25 @@ fn cases() -> Vec<(
             Some("mcp_set_property_withheld"),
         ),
     ];
+    cases.push((
+        rejected_by_layer(),
+        None,
+        "ツールチップの文字をほかの層へ書いた",
+        None,
+    ));
+    for (reason, case) in [
+        (
+            "the scope must be a non-negative integer",
+            "ツールチップのスコープが 0 以上の整数でない",
+        ),
+        ("the region name is empty", "ツールチップの当たり判定名が空"),
+        (
+            "no tooltip definition at this index",
+            "ツールチップの番号が定義リストの範囲の外",
+        ),
+    ] {
+        cases.push((WriteOutcome::Rejected(reason), None, case, None));
+    }
     for failure in failures() {
         cases.push((WriteOutcome::Failed(failure), None, "書けなかった", None));
     }
