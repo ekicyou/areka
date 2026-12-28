@@ -54,6 +54,8 @@ ukadoc を MCP の道具で引いた。
 
 - `OnExecuteWebSocketReceive` の Reference3 は「改行コードはバイト値1に変換」と書かれている。
 - `OnUkadocScriptExample` は、受けたゴーストが「危険なSakuraScriptタグを自分でエスケープする必要がある」と書かれている。
+- `OnExecuteICalComplete`（外から取り込んだ予定表）は、題・説明・場所などを「さくらスクリプトとして解釈されないようエスケープされている（\→\\、%→\%、改行とタブ→半角空白）」と書かれている。
+- `OnScheduleTodayNotify`（本体のカレンダーに利用者が登録した予定）は、エスケープを行わないと書かれている。
 
 ### Windows の決まり（Microsoft Learn「Notification listener」）
 
@@ -67,8 +69,8 @@ ukadoc を MCP の道具で引いた。
 ### 今の areka の動き
 
 - 決まった名前のイベントを SHIORI へ送って台本を再生する道は在る。再生中のトークは、新しい返事の台本に置き換わる。起動・終了・切り替えの途中のゴーストには送らず、後からも送らない。
-- 記録には通知の中身が入りうる所が 2 つある（main `c80e80fef`）。
-  1. 最も細かい段（`trace`）の記録は、SHIORI へ送る Reference を全部書く（`crates/areka-kanade/src/actor.rs` の `shiori_request`）。
+- 記録には通知の中身が入りうる所が主に 2 つある（main `c80e80fef`。ほかの経路は `research.md` の 2.2）。
+  1. 最も細かい段（`trace`）の記録は、SHIORI へ送る Reference を全部書く（`crates/areka-kanade/src/actor.rs` の `shiori_request`）。返事の台本は `OnTranslate` でもう一度 SHIORI へ送られ、その Reference3 に元のイベントの Reference が全部入るので、この行にも中身が出る。
   2. ふだんの段（`info`）の記録は、再生した台詞の全文を書く（`crates/areka-kanade/src/schedule/script_log.rs`）。ゴーストが本文を読み上げると、本文がログのファイルと `get_log` に残る。
 
 ## Boundary Context
@@ -164,7 +166,7 @@ ukadoc を MCP の道具で引いた。
 4. When `OnOSNotification` を SHIORI へ送るとき, the areka shall 最も細かい段の記録にも Reference の値を書かない。【仮定 8】
 5. When `OnOSNotification` の返事の台本を再生するとき, the areka shall 台本の全文の代わりに、イベントの名前と、全文を省いたことだけを記録する。【仮定 8】
 6. If 通知を扱っている間に異常終了した, then the areka shall panic の知らせに通知の中身を書かない。
-7. The areka shall 通知の中身をイベントを送り終えた後まで持ち続けない。くり返しを防ぐために持つ物は、通知を見分ける番号だけとする。
+7. The areka shall 通知を拾う部分では、通知の中身をイベントを送り終えた後まで持ち続けない。くり返しを防ぐために持つ物は、通知を見分ける番号だけとする。
 8. The areka shall ゴーストの SHIORI が受け取った中身を自分で保存・送信することは防げないことを、作者と利用者向けの説明に書く。
 
 ### Requirement 7: 動く起動と、終わるとき
