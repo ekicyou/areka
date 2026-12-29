@@ -445,3 +445,113 @@ B に次を足す。
 - 送り手の落ちる時点（seriko のスレッドの終わり待ちが止まる）。道ごとのテストを design.md に置いた。
 - OS のセッションの終了の受け手を差す所が、areka-session から本体へ動く。本体が差し忘れると、ゴーストの窓が受けたときに後始末が走らない。本体のテストで、ゴーストの窓とタスクバーの窓の両方に同じ関数が付くことを確かめる。
 - 名前で決めていない系どうしの順は、登録の時点が動くと変わりうる。
+
+## 15. 設計の話し合いの決めと、その根拠
+
+- 14 章と違う所は、この章が今の決めである。パスは `crates/` からの相対で、行番号はこのブランチの今のコード（`crates/` の下は main `56ceff094` と同じ）。
+- 各項は、決め・コードの根拠・選ばなかった案の順に書く。
+
+### 15.1 席のゴーストの値は 1 つの型で、置き場も 1 つ
+
+- **決め**: 実行系・kanade の送り手・seriko の送り手・ゴーストの根を `SeatGhost` にまとめる。読み口は `SeatGhost` だけが持つ。areka-session のセッションは、席に据えていない間の全体 `GhostSession`（`SeatGhost` と残り）と、席に据えている間に `GhostSeats` に在る残り `SeatedSession` の 2 つの型に分ける。席の表へ入れる関数と取り出す関数は 1 つずつで、`GhostSeats::take`・`put` はモジュールの私有にする。要件 4.4 の例から「実行系の取っ手」を外した。
+- **根拠**:
+  - 今の読み口は `GhostSession` に在る（`areka-session/src/ghost_session_handle.rs:8-124,180`）。席から読む所の例は `ghost_seats.rs:152-168,228-241`・`areka/src/install/names.rs:69-74`。
+  - `GhostSeats::take`・`put` は `pub` で（`ghost_seats.rs:33-40`）、本番の取り出しは 4 か所（`ghost_seats.rs:260,303`・`ghost_seats_shutdown.rs:79`・`ghost_switch_boot.rs:330`）、入れる所は 1 か所（`ghost_seats.rs:253`）。テストは areka-session と本体で 20 か所余りが直接呼ぶ（検索）。
+  - 実行系は下の層が使う。シェルの層の付け替えを `OnShellChanged` より前に行う（`areka-ghost/src/runtime.rs:264-279`・`areka-runtime/src/frame/switch.rs:796-812`）。
+  - 降ろす手順は、セッションを消費して実行系と kanade を `SessionRemains` へ渡す（`ghost_session_handle.rs:245-272`）。`SeatGhost::into_parts` で同じ行に合わせられる。
+  - 読み口を呼ぶ所の数（本番 69・テストを含めて 216）は検証の時の数で、この章では数え直していない。
+- **選ばなかった案**:
+  - `GhostSession` に `Option<SeatGhost>` の欄を持たせ、席に居る間は `None` にする形。席に居るセッションの欄を読むと、黙って `None` が返る書き方が残る。型を 2 つに分けると、その書き方ができない。
+  - 4 つの値を別々の席の表に置く形。落とす時点を 4 か所でそろえることになる。
+  - 実行系を降ろさず、シェルの層の付け替えを知らせにする形。`OnShellChanged` より後になり、SHIORI が古い値を読みうる。
+
+### 15.2 状態の型は型ごと降ろす
+
+- **決め**: `SwitchInFlight`・`SeatClosing`・`ReloadInFlight`・`BootContext`・`GhostSeatCurrent` と、名指す型を、型ごと降ろす。要件に 4.11 を足した。
+- **根拠**:
+  - どの型も、スレッドの取っ手と窓の取っ手を持たない（`ghost_switch.rs:94-141`・`seat_closing.rs:67-74`・`reload.rs:102-131`・`boot_config.rs:173-186`）。
+  - 受信端を持つ型が 2 つ在る。`SwitchCopy::Running(Receiver<PathBuf>)`（`switch_copy.rs:29`）と、`ReloadStage::AwaitingDestroy { gap: ReplyReceiver<TalkGap> }`（`reload.rs:113`）である。どちらも型の段の中身で、作る所と読む所は areka-session に在る。要件 4.4 は「席のゴーストの値」に限る文にし、4.11 に「型が自分の段の中に持つ答えの受信端は、型と一緒に動く」と書いた。
+- **選ばなかった案**: 下の層が読む欄（有無・予約の鍵・済んだ印・根の並び）だけを別の値として降ろす形。1 つの事実が 2 か所に在ることになり（4.1）、消す時点を 2 か所でそろえることになる。
+
+### 15.3 知らせにしないもの
+
+- **決め**: 下の層と同じクレートへの呼び出しは直接呼ぶ。窓を隠す印は、窓を足した系がその場で付ける。置換語は、areka-session が結線の位置で載せる。
+- **根拠（直接呼ぶ）**: 窓を作る閉包は areka-session に在り、areka-input の差し込みと `sync_seat` を呼んでいる（`ghost_session.rs:301-302,331-336`）。本体の関数は、areka-input の差し込みと違う型の部品を差す（`areka/src/menu/mod.rs:406-427`・`areka/src/file_drop.rs:32`・`areka/src/menu/shortcut.rs:110`・`areka-input/src/lib.rs:431-441`）。差す順を変えても、互いを置き換えない。
+- **根拠（隠す印）**:
+  - `sync_seat` は、盤と席の窓のほかに、areka-input の `MouseWiring::set_muted` と `user_break::fold_balloons` を使う（`areka-session/src/ghost_swap/windows.rs:3,44-60,85-89`）。areka-input は areka-runtime の上に在るので、関数の全部を areka-runtime へ移すことはできない。
+  - そこで、盤を読んで窓へ `WindowHidden` を付け外しする部分だけを `areka-runtime/src/seat_hidden.rs` へ移す。「話すときに手前に出る」の相が読むのは、この印である（`areka-runtime/src/frame/raise_on_talk.rs:169`）。
+  - スコープの窓を足す所は 3 つ（`areka-runtime/src/frame/scope_add.rs:215,434,528`）。足した窓は OS の窓になる前なので、`sync_seat` の「OS の窓になっている窓が在ればバルーンを畳む」の枝には入らない（`windows.rs:45-51`）。マウスの知らせを閉じることは席の単位で、席を隠した時に済んでいる（`ghost_swap/director.rs:188-190`・`ghost_swap/gate.rs:149`）。
+- **根拠（置換語）**: `reseed` は、起こしたゴーストの sylphya へ 2 つの語を載せる（`areka/src/install/names.rs:54-66,77-95`）。今は結線と同じ同期の処理の中で呼ばれる（`areka-session/src/ghost_session_runtime.rs:43`・`areka/src/main.rs:475`）。知らせにすると、起動の台本の処理と前後しうる。値の型は `LastNameWords` として降ろし、areka-session が同じ位置で載せる。記録 `install_names_reseeded` の出所は、今のモジュールの道 `areka::install::names` を `target:` で保つ。
+- **知らせの中身**: 本体の `wire_body_after_runtime` が実行系から使うのは、kanade の送り手と、置換語のための記憶の書き手・SHIORI のフォルダである（`areka/src/main.rs:459-476`）。置換語を外すと、`RuntimeWired` が運ぶのは起動の鍵と kanade の送り手だけになる。
+- **選ばなかった案**:
+  - `sync_seat` の全部を areka-runtime へ移す形。上の理由で組めない。
+  - 隠す印の同期を知らせだけにする形。同じ `frame_system` の後ろの相が、印の無い窓を読む。
+  - 置換語を `RuntimeWired` の受け手が載せる形。切替で起こしたとき、取り出しまで遅れる。
+
+### 15.4 取り出しの位置と守り
+
+- **決め**: 取り出しを回す系を、`Input` の頭・`Update` の `frame_system` の前・`frame_system` の後の 3 か所に置く。刻みの頭で、前の刻みより前に送った知らせが残っていたら誤りとして記録する。刻みが走っている間と、取り出しの最中の `drain_layer_notices` は何もしない。回し直しは 8 回まで。OS のセッションの終了では、終わる相の直後と、土台を止める前に取り出す。
+- **根拠（位置）**:
+  - 段の最初は `Input` で、その最初の系は `drain_task_pool_commands` である（`wintf/src/ecs/world/mod.rs:197-208,635`）。窓を作る閉包はこの系の中で走る。
+  - `ghost_quit_system` は `frame_system` の前に在る（`areka-session/src/ghost_quit.rs:115-119`）。`frame_system` の前に取り出すと、`Input` と終わる相で送った知らせを、今の同期の呼び出しと同じに、毎フレームの相より前に処理できる。
+- **根拠（刻みが走っているかの決め方）**:
+  - wintf は刻みの頭で `FrameCount` を進める（`wintf/src/ecs/world/mod.rs:597-599`）。段を回すのはその後である（`:635-659`）。`FrameFinalize` の系が「終えた刻みの番号」を控えれば、番号の違いで「走っている」を決められる。wintf は変えない。
+  - `Input` の系には、順を名前で決めていないもの（`areka/src/menu/mod.rs:387-389` の `poll_reset_raise`・`areka/src/install/mod.rs:154-157`）と、`dispatch_pointer_events` の前とだけ決めたもの（`areka-input/src/user_break.rs:243-246`）が在る。`Input` の頭に置いた系が旗を立てる形だと、先に走った系からは「走っていない」に見える。
+- **根拠（残りの見分け方）**: 送った時の `FrameCount` を控えると、「この刻みが始まる前に送って、取り出されていない知らせ」だけを誤りにできる。刻みの頭で数だけを比べる形は、頭の系より先に走った `Input` の系の知らせを残りと数える。知らせが 1 刻み残ったかを後から調べる形は、`frame_system` の前の取り出しが先に処理してしまうので、見つけられない。
+- **根拠（刻みの中から呼ばれる関数）**: `on_taskbar_close` は窓の手続き（`areka/src/taskbar_button.rs:149`）と、`Input` の系（`areka/src/reactor/icon_actions.rs:69`・登録は `areka/src/menu/mod.rs:396-399`）の両方から呼ばれる。
+- **根拠（OS のセッションの終了）**: 今は `run_ghost_quit_phase` の中で、本体の窓口が定常到達と切替の終わりを受ける（`areka-session/src/session_end.rs:120`）。その後に `quit_app`（`:121`）・全部の席の取り出し（`:124`）・背景の仕事の待ち（`:176`）・土台の停止（`:177`）が続く。
+- **刻みの外で World を借りて呼ばれる関数**: wintf の窓の手続きが呼ぶ型は 5 つ（`wintf/src/ecs/window_proc/lifecycle.rs:100,154`・`drop_files.rs:146`・`keyboard.rs:121`・`iconic_thumbnail.rs:40`）。差す所は `areka-session/src/app_exit.rs:382-383`・`areka/src/taskbar_button.rs:149-151`・`areka/src/file_drop.rs:32`・`areka/src/menu/shortcut.rs:110`。`OnDrag*` は `Input` の `dispatch_drag_events` が呼ぶ（`wintf/src/ecs/world/mod.rs:211-215`）。`OnTooltip` を呼ぶ所（`wintf/src/ecs/tooltip/system.rs:257-259`）が刻みの中だけかは、確かめていない。
+- **選ばなかった案**:
+  - 取り出しを `frame_system` の後の 1 か所だけにする形。`Input` で送った知らせの受け手が書く状態を、毎フレームの相が古いまま読む。
+  - wintf に、刻みの始まりと終わりを告げる仕組みを足す形。wintf の中の構成は、この spec の範囲の外である。`FrameCount` で足りる。
+  - 取り出しを忘れた道を、送り口が次の刻みを起こすことで救うだけの形。1 刻みの遅れが、記録なしで残る。
+
+### 15.5 台本の指令の受け口は、元になる受け口の複製（採用）
+
+- **決め**: 機能は、元になる受け口を `ScriptCueSinks` へ 1 つ登録する。areka-session は起こすたびに `clone_box` で複製し、`bind_boot` で起動の鍵を渡して、自分の受け口の後ろに並べる。機能の受け端は全部の席に 1 つで、要求は鍵を運ぶ。機能は `SeatBound` から鍵と席の対応を作る。説明書と設定の窓の綴りも、本体の受け口が同じ形で受ける。
+- **組めるかの確かめ**:
+  - 配送はトークごとに `clone_box` で複製する（`areka-ghost/src/sink.rs` の `BootCueSink` の説明）。インストールと更新の受け口は `Clone` を持たず、`clone_box` を自分で書いている（`areka/src/install/install_cue.rs`・`areka/src/update/update_cue.rs` の `impl BootCueSink`）。鍵を欄に持ち、`clone_box` で写せる。
+  - 複製が「どの起動のものか」を知る道は、今のメソッドには無い。`begin_talk`・`begin_flow` が受ける `TalkMeta`・`ScriptOrigin` は、実行するゴーストの名前と置き場までである（`areka-talk/src/meta.rs:13-23,43-50`）。`bind_release_line` が運ぶのは、区切りを解く送り口である。
+  - そこで、`BootCueSink` に既定のあるメソッド `bind_boot` を 1 つ足す。呼ぶのは areka-session で、配送は変えない。1 回だけ渡した値を複製へ写す形は、`bind_release_line` と同じである。
+  - 鍵の型 `BootKey` は areka-ghost に置く。`areka-interface` は areka-ghost に依存するので、`areka-interface` に置くと `BootCueSink` から名指せない。
+  - 受け口の並びは `runtime_sinks` が決める（`areka-session/src/runtime_boot.rs:69-121`）。インストールと更新は 9・10 番目から後ろへ、説明書と設定の窓の綴りは 6 番目の受け口から後ろの受け口へ動く。重なりから後ろは、名前と第 1 引数で自分宛だけを拾う（`runtime_boot.rs:66-67`）。
+- **届く順**:
+  - 今は、席の順に、席の中は届いた順で取り出す（`areka/src/seat_cues.rs:99-117`。席の表は席の番号の順に並ぶ `BTreeMap` である。`areka-placement/src/seat.rs:131,156-158`）。
+  - 受け端が 1 つだと届いた順になる。1 回に取り出した分を席の順に安定に並べ替えると、窓口へ渡る順は今と同じになる（`areka/src/install/desk.rs:144-148`・`areka/src/update/desk.rs:126`）。
+- **席が決まる前の要求**:
+  - 今は、受け端を席を据えるまで預かるので、要求は受け端の中で待つ（`seat_cues.rs:33,44-58,60-83`）。
+  - 置き換えた後は、鍵がどの席にも当たらない要求を、届いた順のまま待たせる。取り出しの関数が、先に自分の知らせの受信端で `SeatBound` を読む。取り出しの段を待たないので、今より遅れない。
+  - 起動は「起こす → 結線 → 席を据える」を 1 つの同期の処理で終える（`ghost_seats.rs:173-202,243-254`・`ghost_session_runtime.rs:215-243`）。areka-session と areka-input の 1 件だけの預かり（`readme.rs:78-108`・`areka-input/src/seat_route.rs:74`・`switch_seat.rs:44`・`ghost_swap/gate.rs:140`）が、すでにこの順に頼っている。当てた鍵より新しい鍵の要求は、起こしている最中の起動のものと決められる。
+  - 実行系だけを組み直す道も、結線の移しを呼ぶ（`ghost_session_runtime.rs:236`）。この位置でも `SeatBound` を送る。
+- **捨てる要求**: 据え直しで残った要求は、今と同じ警告を残して捨てる（`seat_cues.rs:66-81`）。メニューの選ぶ画面は、席の送り口を背景のスレッドへ持ち出す（`areka/src/install/desk.rs:267-269`）。送り口が席の値の生き死にを見るので、据え直した後の送信は今と同じに失敗する（`desk.rs:357-371` の `install_pick_send_failed`）。
+- **説明書と設定の窓**: 今の受け口は、説明書・設定の窓・外を開く綴りを 1 つの線で送る（`areka-session/src/readme/readme_cue.rs`・`readme.rs:22-40`）。説明書と設定の窓を本体の受け口へ分けると、同じ刻みに届いた外を開く綴りとの処理の順が変わりうる。どちらも開く処理を別のスレッドか窓へ渡すだけで、SHIORI へは何も返さない。
+- **SHIORI から見た動き**: 受け口は台本の再生を止めず、返事も返さない。並びと受け端の数を変えても、SHIORI へ送るイベントの順と中身は変わらない。
+- **選ばなかった案**:
+  - 起動 1 回ぶんの受け口を作る元（工場）のトレイトを `areka-interface` に置く形。受け端を鍵つきで預かって席へ移す仕組みが残り、areka-session が上の層のトレイトの箱を起こすたびに呼ぶ。
+  - トークの付帯情報の、実行するゴーストの置き場で席を引く形。同じフォルダのゴーストを起こし直した前後を見分けられない。
+  - `bind_boot` の引数を `u64` にして、鍵の型を `areka-interface` に置く形。受け口と知らせで、同じ値に 2 つの型を使うことになる。
+
+### 15.6 起こすのを待たせる条件（振る舞いの直し）
+
+- **決め**: 切り替える席の切替先のフォルダと、印のフォルダ・印の席で決める。要件に 5.13 を足し、5.1 の例外にした。
+- **根拠**: 今の `run_between` は、頼んだ席（`requested_seat`。`areka/src/install/overwrite.rs:328-337`）の予約の切替先を読み（`:156-159`）、預かった宛先と同じなら「降ろした」を返して待たせる（`:175-204`）。呼ばれるのは、どの席の切替でも、降ろして窓を閉じた直後である（`areka-session/src/ghost_switch_boot.rs:91-95`）。頼んだ席でない席が先にここへ着くと、その席が待たされ、頼んだ席のゴーストが動いたまま展開が始まる。
+- **選ばなかった案**: 今の条件のまま写す形。知らせにすると「どの席の切替か」を印の側で持てるので、誤りを残す理由が無い。
+
+### 15.7 小さい決め
+
+- **知らせの型の名前**: `LayerNotice`。`areka_reactor::Notice`（`areka-reactor/src/api.rs:269`。本体は `areka/src/reactor/icon_actions.rs:8` で引く）と、flele の `Notice`（`flele/src/types.rs:216`）が在る。
+- **テストだけの差し替え口**:
+  - `ScopeMonitorReadSeam`（`areka-session/src/ghost_session_scope_monitor.rs:28`）と `ScopeRectReadSeam`（`ghost_session_scope_rect.rs:100`）は、本番では据えない（読む所は `ghost_session_scope_monitor.rs:37-40`・`ghost_session_scope_rect.rs:116-119`）。
+  - 据えるのは、areka-session のテスト（`ghost_session_scope_monitor_tests.rs:504-505`・`ghost_session_scope_rect_tests.rs:479,540`）と、本体のテスト（`areka/src/mcp/get_property_tests.rs:254,433`・`areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs:37,169`）である。本体はテストの依存で areka-session の `test-support` を付けている（`areka-session/Cargo.toml:13-16`）。
+  - `crate-survey` は `any(test, feature = "test-support")` の付いた部分をテストに数える（`doc/crate-survey.md:65-67`）。今の測りでは、背骨の 4 クレートの束は、消す 4 つとこの 2 つだけである（`crate-survey measure` の `hook_bundles`）。
+  - 選ばなかった案: areka-session の行を束ごとの行にして、消す束だけを 0 で見張る形。差し替え口が増えても門が気付かない。
+- **本体の系の位置**:
+  - 本体の登録は、areka-session の登録の途中の 2 か所で呼ばれる（`areka-session/src/ghost_session.rs:78-85`）。
+  - 1 つ目の位置の 5 つの系のうち 3 つ（`poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`）は `.after(ReactorPumped)` である（`areka/src/menu/mod.rs:390-403`）。汲む系は 2 つ目の位置で登録される（`areka/src/main.rs:430-438`・`areka/src/reactor/desk.rs:62-65`）。
+  - そのため、1 つ目の位置の組を「バルーンの離脱の前」と決め、5 つを全部入れると、汲む系との間で輪になる。組へ入れるのは、汲む系に頼らない 2 つ（`poll_menu_query`・`poll_reset_raise`）にした。残りの 3 つは 2 つ目の組へ入れる。
+  - 2 つ目の位置で登録する関数が足す系は、`Input` のものと、`frame_system` の後と名前で決めた 1 つだけである（`areka/src/install/mod.rs:153-157`・`update/mod.rs:259`・`mcp/mod.rs:63`・`reactor/desk.rs:62-65`・`reactor/tooltip.rs:61`・`menu/readme_window.rs:278`・`settings/mod.rs:415-416`）。`FrameFinalize` へ足す系との前後は、段が違うので関わらない。
+  - 名前で決めていない系が登録した順で走ることは、コードを読んだだけで、走らせて測っていない（design.md の Risks 8）。
+
+### 15.8 決めの外で見つけたこと
+
+- `GhostBootInputsSource`（`areka-session/src/ghost_session.rs:446`）は、`insert_non_send` で入れる、クロージャの箱を持つ構造体である。本体が据え（`areka/src/main.rs:524-534`）、areka-session が切替と組み直しで呼ぶ（`ghost_session_runtime.rs:208`）。`Resource` でないので口の定義に入らず、`crate-survey` も数えない。要件 6.1 の「上の層の関数を、関数ポインタでも、トレイトの箱でも呼ばない」には、文の上で当たる。本番のクロージャは、areka-session の `GhostBootInputs::production` を、値（helper の場所・記憶の置き場・モジュールの指定）で閉じただけである。扱いは決まっていない（design.md の Risks 9）。
