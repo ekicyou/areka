@@ -2,8 +2,9 @@
 //!
 //! 置き場のゴーストは kanade の送出端と seriko の送り手だけを持つテスト用の組み立て（実行系が無いので
 //! 今のシェルは分からず、シェルの段は始められない）。差し替えの相の合図（`skin_applied`・
-//! `skin_phase_ended`）はここから直に呼ぶ（本番の呼び手は `areka-runtime` の `frame/switch.rs` で、
-//! 口の束（`areka-runtime` の `session_hooks.rs`。中身は `hooks.rs` が据える）を通って届く）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
+//! `skin_phase_ended`）はここから直に呼ぶ（本番の出どころは `areka-runtime` の `frame/switch.rs`。
+//! `skin_applied` は口の束（`areka-runtime` の `session_hooks.rs`。中身は `hooks.rs` が据える）を通り、
+//! `skin_phase_ended` は知らせの受け手 `session_notices.rs` が呼ぶ）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
 //! 判定は集めてから 1 回。
 
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
@@ -35,6 +36,7 @@ use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::readme::ReadmeWiring;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 struct Rig {
     world: World,
@@ -322,6 +324,36 @@ fn applied_phase_end_starts_the_next_step() {
             Some((vec![], false, Some((SkinKind::Balloon, kaku.clone())))),
             Some((SkinKind::Balloon, kaku)),
         )
+    );
+}
+
+/// 毎フレームの相の中で差し替えが終わっても、続きの段は同じ巡のうちに始まる
+/// （相の間は席の表に結線が無いので、始めるのは相を抜けた後でなければならない）。
+#[test]
+fn the_next_step_starts_in_the_cycle_whose_frame_phase_ends() {
+    let mut rig = rig("areka-reload-skin-next-in-frame");
+    crate::hooks::install(&mut rig.world);
+    test_support::receive_notices(&mut rig.world);
+    let kaku = rig.root.balloon_dir("kaku");
+    let shell = rig.root.ghost_dir("A").join("shell").join("master");
+    plant(
+        &mut rig.world,
+        &[SkinStep::Balloon],
+        true,
+        (SkinKind::Shell, shell.clone()),
+    );
+    test_support::plant_skin_switch(&mut rig.world, SkinKind::Shell, &shell);
+    let (_, events) = capture(|| {
+        areka_runtime::frame::frame_system(&mut rig.world);
+        drain_layer_notices(&mut rig.world);
+    });
+    assert_eq!(
+        (
+            ends(&events),
+            waits(&rig.kanade),
+            skin_in_flight(&rig.world)
+        ),
+        (vec![], vec![false], Some((SkinKind::Balloon, kaku)))
     );
 }
 

@@ -19,17 +19,8 @@ pub struct HiddenPlan {
 ///
 /// 門の無い席（SHIORI へ結べずに起きたゴースト）は交代の相手でないので隠さない。
 pub fn plan(world: &World, seat: GhostSeatId) -> HiddenPlan {
-    let Some(swap) = world.get_resource::<SwapBoard>() else {
-        return HiddenPlan {
-            hidden: false,
-            stale: Vec::new(),
-        };
-    };
-    let (hidden, gated) = {
-        let board = lock(&swap.0);
-        (board.is_hidden(seat), board.key_at(seat).is_some())
-    };
-    if hidden && !gated {
+    let (plan, kept_shown) = compute(world, seat);
+    if kept_shown {
         tracing::debug!(
             target: SWAP_WINDOWS_TARGET,
             event = "ghost_swap_seat_kept_shown",
@@ -39,6 +30,23 @@ pub fn plan(world: &World, seat: GhostSeatId) -> HiddenPlan {
             "[ghost_swap] 門の無い席は交代の相手でないので、窓を隠さない"
         );
     }
+    plan
+}
+
+/// 付け外しの要る窓と、盤では隠す席なのに門が無いので出したままにするか。
+fn compute(world: &World, seat: GhostSeatId) -> (HiddenPlan, bool) {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
+        let plan = HiddenPlan {
+            hidden: false,
+            stale: Vec::new(),
+        };
+        return (plan, false);
+    };
+    let (hidden, gated) = {
+        let board = lock(&swap.0);
+        (board.is_hidden(seat), board.key_at(seat).is_some())
+    };
+    let kept_shown = hidden && !gated;
     let hidden = hidden && gated;
 
     let stale = window_entities(world, seat)
@@ -48,7 +56,7 @@ pub fn plan(world: &World, seat: GhostSeatId) -> HiddenPlan {
                 .is_ok_and(|w| w.contains::<WindowHidden>() != hidden)
         })
         .collect();
-    HiddenPlan { hidden, stale }
+    (HiddenPlan { hidden, stale }, kept_shown)
 }
 
 /// 並べた窓へ [`WindowHidden`] を付けるか外す。1 枚でも変えたら次の刻みを起こす。
@@ -66,9 +74,9 @@ pub fn apply(world: &mut World, plan: &HiddenPlan) {
     }
 }
 
-/// [`plan`] と [`apply`] を続けて行う（何度呼んでも同じ）。
+/// 盤のとおりに印を付け外しする（何度呼んでも同じ・記録は残さない）。
 pub fn sync_seat_windows(world: &mut World, seat: GhostSeatId) {
-    let plan = plan(world, seat);
+    let (plan, _) = compute(world, seat);
     apply(world, &plan);
 }
 

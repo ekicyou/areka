@@ -35,10 +35,6 @@ pub struct SessionHooks {
     pub ghost_switch_in_flight: fn(&World, GhostSeatId) -> bool,
     /// 読み直しの差し替えなら済んだ印を付けて真（`skin_is_reload` → `skin_applied`）。
     pub reload_skin_applied: fn(&mut World, GhostSeatId, SkinKind, &Path) -> bool,
-    /// 差し替えの相が終わったことを読み直しの窓口へ告げる（`reload::skin_phase_ended`）。
-    pub skin_phase_ended: fn(&mut World, GhostSeatId, SkinKind, &Path),
-    /// 席の窓が増減した（スコープの窓を足した直後・外した直後に呼ぶ）。
-    pub scope_windows_changed: fn(&mut World, GhostSeatId),
     /// 席へのイベントを止めているか（真なら画面側のイベントの送り手は送らずに記録する）。
     pub events_withheld: fn(&World, GhostSeatId) -> bool,
     /// 席が終わりに入ったか（1 体の終了・全体の終了・アプリの終わり）。
@@ -74,8 +70,6 @@ pub const NO_BODY: SessionHooks = SessionHooks {
     record_last_skin: |_, _, _, _| false,
     ghost_switch_in_flight: |_, _| false,
     reload_skin_applied: |_, _, _, _| false,
-    skin_phase_ended: |_, _, _, _| {},
-    scope_windows_changed: |_, _| {},
     events_withheld: |_, _| false,
     seat_leaving: |_, _| false,
     menu_open: || false,

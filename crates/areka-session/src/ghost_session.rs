@@ -67,6 +67,8 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::app_exit::install_input_hooks(world);
     world.insert_resource(body);
     areka_runtime::register_frame_system(world);
+    areka_input::seat_route::register_notice_receiver(world);
+    crate::session_notices::register_notice_receiver(world);
     crate::ghost_quit::register_ghost_quit_phase(world);
     // 記憶を書けない失敗の受け口と汲み出し（プロセスに 1 回）。
     crate::write_failure::install(world);

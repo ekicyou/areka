@@ -6,10 +6,12 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use areka_interface::layer_notice::{LayerNotice, subscribe};
 use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -189,6 +191,7 @@ fn rig(kind: SkinKind, with_memory: bool) -> Rig {
 /// [`rig`] の土台を `world`（窓を組んだ World など）の上に、後始末の残り `finish` で組む。
 fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinish) -> Rig {
     areka_session::hooks::install(&mut world);
+    areka_session::reload::test_support::receive_notices(&mut world);
     let store: Arc<dyn StoreBackend> = MemBackend::new();
     let roots = ScopeRoots {
         app: Some(PathBuf::from("/app")),
@@ -240,9 +243,13 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     }
 }
 
-/// 1 フレームぶん差し替えの相を回し、出た記録を返す。
+/// 1 フレームぶん差し替えの相と相の後の知らせの取り出しを回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, GhostSeatId::FIRST, &mut rig.world)).1
+    capture(|| {
+        run_switch_phase(&mut rig.wiring, GhostSeatId::FIRST, &mut rig.world);
+        drain_layer_notices(&mut rig.world);
+    })
+    .1
 }
 
 /// scope の置き換えの返信を送る（drain が `ReplaceTarget` を適用した結果の代わり）。
@@ -322,6 +329,27 @@ fn rec(event: &str, level: Level, stage: Option<&str>) -> (String, Level, Option
 
 fn attach_failure() -> PresentOutcome {
     Err(PresentError::TargetNotAttached(TargetId(2)))
+}
+
+/// 差し替えの相が終わったフレームでだけ、終えた相の種類とフォルダが 1 回知らされる。
+#[test]
+fn the_frame_that_ends_the_phase_tells_it_once() {
+    let mut rig = rig(SkinKind::Shell, false);
+    let notices = subscribe(&mut rig.world);
+    frame(&mut rig);
+    assert_eq!(notices.try_iter().count(), 0, "返信を待つ間は知らせない");
+
+    drop_reply(&mut rig, 0);
+    frame(&mut rig);
+    frame(&mut rig);
+    let told: Vec<_> = notices.try_iter().collect();
+    let [LayerNotice::SkinPhaseEnded { seat, kind, dir }] = &told[..] else {
+        panic!("知らせは 1 件: {told:?}");
+    };
+    assert_eq!(
+        (*seat, *kind, dir),
+        (GhostSeatId::FIRST, SkinKind::Shell, &shell_target().dir)
+    );
 }
 
 // ---------------------------------------------------------------- 失敗と待ち

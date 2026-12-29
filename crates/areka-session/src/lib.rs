@@ -92,6 +92,9 @@ pub mod session_end;
 /// 後始末と OS のセッションの終了が共有する起動中の印の判定。
 pub mod session_mark;
 
+/// 層の間の知らせの受け手と、その登録。
+pub(crate) mod session_notices;
+
 /// 起こし直しの単位。系の登録の入口 `register_systems` を持つ。
 pub mod ghost_session;
 

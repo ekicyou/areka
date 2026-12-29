@@ -14,6 +14,11 @@ use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
+/// 差し替えの相の終わりの知らせを、読み直しの窓口が受けるようにする。
+pub fn receive_notices(world: &mut World) {
+    crate::session_notices::register_notice_receiver(world);
+}
+
 /// 起動の文脈（今のゴースト `A`・今のバルーン `kaku`・置き場は `temp` の下）。
 pub fn boot_context(temp: &Path, root: &BasewareRoot) -> BootContext {
     boot_context_named(temp, root, "A", "kaku")

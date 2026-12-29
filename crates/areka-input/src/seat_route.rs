@@ -1,9 +1,12 @@
 //! 窓の entity から席と席の入力の結線を引く口と、席を据えるまでの入力の結線の預かり。
 
 use std::collections::HashSet;
+use std::sync::mpsc::Receiver;
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::schedule::Schedules;
 
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_placement::seat::{
     GhostSeatId, forget_in_seat_map, in_seat_map, in_seat_map_mut, put_in_seat_map,
     seat_ghost_name, seat_scope, take_from_seat_map,
@@ -152,6 +155,29 @@ pub fn forget_gone_windows(world: &mut World, seat: GhostSeatId) {
         hover.retain_scopes(keep);
     }
     super::char_watch::cursor_answer::forget_dead_windows(world);
+}
+
+struct InputNotices(Receiver<LayerNotice>);
+
+/// 層の間の知らせの、入力の受け手を登録する（プロセスに 1 回）。
+pub fn register_notice_receiver(world: &mut World) {
+    let inbox = subscribe(world);
+    world.insert_non_send(InputNotices(inbox));
+    world.get_resource_or_init::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        drain_input_notices.in_set(LayerNoticeOrder::Input),
+    );
+}
+
+fn drain_input_notices(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<InputNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::SeatWindowsChanged { seat } = notice {
+            super::attach_char_pointer_handlers(world, seat);
+            super::balloon::attach_balloon_pointer_handlers(world, seat);
+            forget_gone_windows(world, seat);
+        }
+    }
 }
 
 #[cfg(test)]

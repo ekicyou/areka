@@ -66,9 +66,17 @@ fn only_windows_that_differ_from_the_board_are_touched() {
 fn seat_without_a_gate_is_never_hidden() {
     let (mut world, seat) = world_with(|board, _| board.enter_remembered());
 
-    let ((), events) = log_capture_kit::capture(|| sync_seat_windows(&mut world, seat));
+    let (planned, events) = log_capture_kit::capture(|| plan(&world, seat));
+    assert!(!planned.hidden);
 
+    let ((), silent) = log_capture_kit::capture(|| sync_seat_windows(&mut world, seat));
     assert_eq!(marks(&world, seat), [false; 4]);
+    assert!(
+        silent
+            .iter()
+            .all(|e| e.field_str("event") != Some("ghost_swap_seat_kept_shown")),
+        "その場で合わせる口は記録を残さない: {silent:?}"
+    );
     let kept: Vec<_> = events
         .iter()
         .filter(|e| e.field_str("event") == Some("ghost_swap_seat_kept_shown"))

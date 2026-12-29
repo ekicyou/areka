@@ -20,6 +20,7 @@ use std::time::Instant;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_emo_present::PresentOutcome;
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostSeatCurrent};
 use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::skin::{SkinCandidate, SkinKind};
@@ -85,7 +86,7 @@ mod test_open {
             return;
         };
         let hooks = SessionHooks::of(world);
-        // 読み直しの窓口へ相の終わりを告げる鍵（相は印を外して進むので、外した印から控える）。
+        // 相の終わりの知らせに載せる鍵（相は印を外して進むので、外した印から控える）。
         let key = (flight.kind, flight.target.dir.clone());
         let keep = match flight.stage {
             SkinSwitchStage::Waiting { .. } => {
@@ -100,7 +101,14 @@ mod test_open {
         match keep {
             Some(flight) => put_in_seat_map(world, seat, flight),
             // 完了・中止・取りやめ・失敗のどれでも、相が終わったら 1 度だけ告げる。
-            None => (hooks.skin_phase_ended)(world, seat, key.0, &key.1),
+            None => tell(
+                world,
+                LayerNotice::SkinPhaseEnded {
+                    seat,
+                    kind: key.0,
+                    dir: key.1,
+                },
+            ),
         }
     }
 

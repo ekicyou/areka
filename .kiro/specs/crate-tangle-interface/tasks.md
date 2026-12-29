@@ -164,7 +164,7 @@
   - _Requirements: 2.12_
 
 - [ ] 5. `SessionHooks` を消す
-- [ ] 5.1 差し替えの相の終わりと、席の窓の増減を知らせにする
+- [x] 5.1 差し替えの相の終わりと、席の窓の増減を知らせにする
   - areka-input と areka-session に、知らせの受け手の系と登録の関数を置く。areka-session の `register_systems` が areka-input の分も登録し、終わる相の系を毎フレームの相の前の取り出しより前に置く
   - 毎フレームの相の差し替えの終わりは `SkinPhaseEnded` を送る。スコープの窓を足す 3 か所は、その場で隠す印を付けてから `SeatWindowsChanged` を送る。外した所も同じ知らせを送る
   - areka-input の受け手は差し込みと入力の覚えの消去を、areka-session の受け手は `sync_seat` を行う。本体の 2 つの口（キャラ窓・バルーン窓の後）は、7.2 まで areka-session の受け手が呼ぶ。窓を作る閉包は今のまま直接呼ぶ
@@ -399,3 +399,4 @@
 - 4.7: `.kiro/steering/structure.md` の areka-input の並びに `hold.rs` が残っている（9.x で直す）。
 - 4.8: 実機の走りの道具が頼るログの行を別のファイルへ移したら、`crates/real-run-kit/src/launch_tests.rs` の `RELIED_LINES` に行を足す（`cargo test -p real-run-kit --lib` が確かめる）。`structure.md` の `app_exit.rs` の行は 9.x で直す。
 - 4.9: areka-session の `seat_current_mut` は、使う側がテストだけになった。5.2 で束を消すときに `test-support` の下へ移す。
+- 5.1: **利用者から見て変わる点（開発者の確認待ち）。** シェルとバルーンの両方を含む読み直し（`\![reload,descript]` と MCP の `reload`）は、前の `main` ではシェルの後で失敗して終わっていた。知らせにした結果、バルーンまで読み直すようになる。要件 5.1 が除く変化は 5.13 だけなので、要件に足してよいかを開発者に確かめ、PR の本文にも書く（詳しくは research.md 16.7 の Risks 2）。

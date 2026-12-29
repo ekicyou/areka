@@ -1,16 +1,21 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+use areka_interface::layer_notice::{LayerNotice, tell, unsettled};
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::skin::SkinKind;
+
 use areka_kanade::{KanadeMsg, KanadeNotice, MouseButton, MouseEventKind};
 use areka_placement::scope_add::remove_scope_windows;
-use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map};
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::balloon_hover::BalloonHover;
-use areka_runtime::session_hooks::SessionHooks;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 use wintf::ecs::Point;
 use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, Phase, PointerState};
+use wintf::ecs::world::tick_waker::testing;
 
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
@@ -52,9 +57,10 @@ fn seat(world: &mut World, name: &str, scopes: Vec<usize>) -> Seat {
     }
 }
 
-fn world_with_hooks() -> World {
+fn world_with_receivers() -> World {
     let mut world = World::new();
-    super::install(&mut world);
+    areka_input::seat_route::register_notice_receiver(&mut world);
+    super::register_notice_receiver(&mut world);
     world.init_resource::<BodyReceivers>();
     world.insert_resource(BodySystems {
         after_balloon_pointer: |w, seat| w.resource_mut::<BodyReceivers>().0.push(seat),
@@ -63,15 +69,93 @@ fn world_with_hooks() -> World {
     world
 }
 
+fn deliver(world: &mut World, notice: LayerNotice) {
+    let _wakes = testing::lock();
+    tell(world, notice);
+    drain_layer_notices(world);
+}
+
 fn windows_changed(world: &mut World, seat: GhostSeatId) {
-    (world.resource::<SessionHooks>().scope_windows_changed)(world, seat);
+    deliver(world, LayerNotice::SeatWindowsChanged { seat });
+}
+
+/// 差し替えの相の終わりの知らせで、その席の読み直しが 1 回だけ終わる。
+#[test]
+fn a_finished_skin_phase_ends_the_reload_of_its_seat_once() {
+    let mut world = world_with_receivers();
+    let a = seat(&mut world, "Alpha", vec![0]);
+    let b = seat(&mut world, "Beta", vec![0]);
+    for s in [a.id, b.id] {
+        put_in_seat_map(
+            &mut world,
+            s,
+            ReloadInFlight {
+                target: ReloadTarget::Shell,
+                origin: ReloadOrigin::Script,
+                ghost: String::new(),
+                stage: ReloadStage::Skins {
+                    queue: Default::default(),
+                    applied: false,
+                    reserved: Some((SkinKind::Shell, PathBuf::from("shell/master"))),
+                },
+            },
+        );
+    }
+
+    let ((), events) = log_capture_kit::capture(|| {
+        deliver(
+            &mut world,
+            LayerNotice::SkinPhaseEnded {
+                seat: a.id,
+                kind: SkinKind::Shell,
+                dir: PathBuf::from("shell/master"),
+            },
+        );
+        windows_changed(&mut world, a.id);
+    });
+
+    let ends: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("reload_failed"))
+        .map(|e| e.field_str("reason"))
+        .collect();
+    assert_eq!(ends, [Some("skin_failed")]);
+    assert!(in_seat_map::<ReloadInFlight>(&world, a.id).is_none());
+    assert!(in_seat_map::<ReloadInFlight>(&world, b.id).is_some());
+    assert_eq!(unsettled(&world), None);
+}
+
+/// 受け手を登録する入口は `register_systems` で、入力の受け手も一緒に据わる。
+#[test]
+fn registering_the_systems_seats_the_input_and_session_receivers() {
+    let mut world = World::new();
+    world.init_resource::<bevy_ecs::schedule::Schedules>();
+    world.insert_non_send(wintf::AppExit::new());
+    world.init_resource::<BodyReceivers>();
+    crate::ghost_session::register_systems(
+        &mut world,
+        BodySystems {
+            after_balloon_pointer: |w, seat| w.resource_mut::<BodyReceivers>().0.push(seat),
+            ..NO_BODY
+        },
+    );
+    let a = seat(&mut world, "Alpha", vec![0]);
+    let win = seat_windows(&world, a.id)
+        .and_then(|gw| gw.char_window(0))
+        .expect("キャラ窓");
+    assert!(world.get::<OnPointerPressed>(win).is_none());
+
+    windows_changed(&mut world, a.id);
+
+    assert!(world.get::<OnPointerPressed>(win).is_some());
+    assert_eq!(world.resource::<BodyReceivers>().0, vec![a.id]);
 }
 
 /// 窓が増えた席では、足した窓に受け手が付き、そのクリックの Reference はそのスコープの番号で
 /// その席のゴーストにだけ届く。投げ込みと近道の受け手もその席へ付く。
 #[test]
 fn added_window_gets_receivers_and_its_click_reaches_only_its_seat() {
-    let mut world = world_with_hooks();
+    let mut world = world_with_receivers();
     let a = seat(&mut world, "Alpha", vec![0, 1, 3]);
     let b = seat(&mut world, "Beta", vec![0, 1]);
     let win = seat_windows(&world, a.id)
@@ -116,7 +200,7 @@ fn added_window_gets_receivers_and_its_click_reaches_only_its_seat() {
 /// 窓を外した後の知らせで、外したスコープの入力の覚えが消え、ほかの席の覚えは残る。
 #[test]
 fn removed_scope_leaves_no_input_memory_and_other_seats_keep_theirs() {
-    let mut world = world_with_hooks();
+    let mut world = world_with_receivers();
     let a = seat(&mut world, "Alpha", vec![0, 1, 3]);
     let b = seat(&mut world, "Beta", vec![0, 1, 3]);
     for s in [a.id, b.id] {
@@ -138,10 +222,10 @@ fn removed_scope_leaves_no_input_memory_and_other_seats_keep_theirs() {
     assert!(hovered(&world, b.id));
 }
 
-/// 入力の結線を席へ移す前に呼ばれても、起動の閉包が受け手を付けた窓へ重ねて呼んでも壊れない。
+/// 入力の結線を席へ移す前に届いても、起動の閉包が受け手を付けた窓へ重ねて届いても壊れない。
 #[test]
-fn hook_before_input_wiring_and_repeated_calls_are_harmless() {
-    let mut world = world_with_hooks();
+fn a_notice_before_input_wiring_and_repeated_notices_are_harmless() {
+    let mut world = world_with_receivers();
     let (kanade, _rx) = mpsc::channel();
     let (_tx, notices) = mpsc::channel();
     let id = add_seat_for_test(

@@ -724,7 +724,7 @@ pub fn sync_seat_windows(world: &mut World, seat: GhostSeatId);
 
 - 今の `sync_seat`（`areka-session/src/ghost_swap/windows.rs:16-64`）は、盤と席の窓のほかに、areka-input の `MouseWiring::set_muted` と `user_break::fold_balloons` を使う。areka-runtime は areka-input を呼べないので、関数の全部は移せない。移すのは、盤を読んで窓へ印を付け外しする部分である。
 - areka-session の `sync_seat` は、今の順を保つ。隠すときは、マウスの知らせを閉じる → OS の窓になっている窓が在ればバルーンを畳む → `apply`。出すときは、`apply` → マウスの知らせを開く。
-- スコープの窓を足す系は、足した直後に `sync_seat_windows` を呼び、続けて `SeatWindowsChanged` を送る。マウスの知らせを閉じることは席の単位で、席を隠した時に済んでいる。足した窓は OS の窓になる前なので、畳むバルーンも無い。受け手の `sync_seat` は、同じ刻みの `frame_system` の後に、マウスの知らせとバルーンを今と同じ結果にそろえる。
+- スコープの窓を足す系は、足した直後に `sync_seat_windows` を呼び、続けて `SeatWindowsChanged` を送る。`sync_seat_windows` は `ghost_swap_seat_kept_shown` を記録しない。記録は、受け手の `sync_seat` が呼ぶ `plan` だけが出し、窓の増減 1 回につき今と同じ 1 行にする。マウスの知らせを閉じることは席の単位で、席を隠した時に済んでいる。足した窓は OS の窓になる前なので、畳むバルーンも無い。受け手の `sync_seat` は、同じ刻みの `frame_system` の後に、マウスの知らせとバルーンを今と同じ結果にそろえる。
 - 記録 `ghost_swap_seat_kept_shown` は、`target: "areka_session::ghost_swap::windows"` を付けて出所を保つ（5.4）。
 - 盤のテスト 6 本（`board_*_tests.rs` と `board_test_support.rs`）は型と一緒に移す。盤は記録を出さないので、出所は変わらない。
 

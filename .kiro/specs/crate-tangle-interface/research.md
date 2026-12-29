@@ -774,6 +774,7 @@ B に次を足す。
 - `run_switch_phase`（`areka-runtime/frame/switch.rs:78-102`）の後に走る相（`areka-runtime/frame.rs` の `run_seat_phases`）が呼ぶ束の口は、`kanade`・`seriko_sink`・`events_withheld`・`menu_open`・`ghost_folder`・`scope_windows_changed` である。どれも `ReloadInFlight` を読まない。
 - `reload.rs` の外で読む所は 5 つで、どれも別の時に走る: `ghost_call.rs:159`（呼び出しの入口）、`ghost_swap/director.rs:146`（`Update` の `frame_system` の前）、`switch_seat.rs:90`（席の忘れ）、`areka/mcp/get_status.rs:45` と `mcp/resolve.rs:82`（`Input`）。
 - `skin_phase_ended`（`areka-session/reload.rs:780`）は、次の段が在れば `SkinSwitchInFlight` も新しく置く。段は `Waiting` である。後の相でこれを読むのは `scope_add::switch_committed`（`areka-runtime/frame/scope_add.rs:288`）だけで、`Committed` のときだけ真を返す。印が無くても `Waiting` でも偽なので、答えは変わらない。
+- **5.1 の実装で分かった訂正:** 次の段が在る読み直し（`descript` のシェルの後にバルーン）は、この spec の前の `main` では途中で失敗していた。`run_switch_phase` は `for_each_wired_seat` が `RuntimeWiring` を取り出している間に `skin_phase_ended` を呼ぶので、`SwitchContext::read` が `skin_switch_no_context`（`reason=wiring`）を記録し、`reload_failed`（`no_context`）で終わって、バルーンは読み直されなかった。やり直す道は無い。元のコードを読み、結線を取り出した状態で関数を呼んで確かめた（前の版を実機では走らせていない）。知らせにすると、受け手は結線が戻った後に走るので、次の段が同じ刻みで始まり、読み直しが最後まで済む。次の行は、次の段が始まる場合の話として読む。
 - 変わる点が 1 つ在る。次の段が在る読み直し（シェルの後にバルーン）では、kanade への「台詞の切れ目の待ち」の頼みが、同じフレームの後の相が送る知らせ（倍率の変わり・移動の終わりなど）より後になる。この頼みは印が無く（`raise` は無し）、kanade は切れ目を見張り始めるだけでイベントを送らない（`areka-kanade/schedule/talk_gap.rs` の `begin`）。同じフレームの後の相が送ったイベントに台詞が在れば、見張りがその台詞の後の切れ目を待ち、次の差し替えが遅くなることがありうる。
 
 **Risks 7: ツールチップと、刻みの外で World を借りる関数**
