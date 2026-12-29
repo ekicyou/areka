@@ -103,7 +103,6 @@ graph TB
 | | `ghost_folder`・`set_current_balloon` | `GhostSeatCurrent` を直接読み書きする |
 | | `ghost_switch_in_flight`・`seat_leaving`・`reload_skin_applied` | `SwitchInFlight`・`SeatClosing`・`ReloadInFlight` を直接読み書きする |
 | | `events_withheld` | 交代モードの盤 `SwapBoard` を直接読む |
-| | `menu_open` | 入力の門 `hold.rs` を areka-runtime へ移し、直接読む |
 | 印を読む（2.3） | `update_busy`・`install_busy` | `BusyMarks` |
 | | `overwrite_between` | `BootHold` と、知らせ `SwitchBootHeld` |
 | | `TooltipPort::ready` | `TooltipAvailability` |
@@ -116,6 +115,7 @@ graph TB
 | | `cue_sinks`・`open_readme`・`open_settings` | 本体が `ScriptCueSinks` へ受け口の元を登録する |
 | | `forget_seat` | 本体が `GhostSeatForgetters` へ登録する |
 | 処理を下へ移す（2.6） | `escape` | `quit_app` を areka-runtime へ移し、areka-input が直接呼ぶ |
+| | `menu_open` | 入力の門 `hold.rs` を areka-runtime へ移し、直接読む（スレッドごとの値と wintf の呼び出しなので、型だけのクレートには置かない） |
 | 順を上で組む（2.7） | `stop_reactor` | 本体が OS のセッションの終了の受け手を持ち、順に呼ぶ |
 
 ### Technology Stack
@@ -188,7 +188,7 @@ crates/areka-interface/
 
 **areka**
 - `src/main.rs` — `BODY_SYSTEMS` と 6 つの関数を消し、登録の関数 `register_body` を呼ぶ。起動の後に知らせを取り出す。
-- `src/body_notices.rs`（新規） — 知らせの受け手 `drain_body_notices`、席の結線、席の消し方の登録。
+- `src/body_register.rs`（新規） — `register_body`（各機能の登録の関数を順に呼ぶ）と、席の消し方の登録。知らせの受け手は、各機能のモジュール（`menu/`・`file_drop.rs`・`install/`・`update/`・`seat_cues.rs`）が自分で持つ。
 - `src/session_end_body.rs`（新規） — OS のセッションの終了の受け手と、ゴーストの窓へ受け手を差す系。
 - `src/seat_cues.rs` — 受け口の元を登録し、受け端を起動の鍵で預かる。説明書と設定の窓の受け端も持つ。
 - `src/install/desk.rs`・`install/overwrite.rs`・`update/desk.rs` — 窓口の出入りを 1 つの関数に通し、印を書く。
@@ -373,7 +373,7 @@ stateDiagram-v2
 **Responsibilities & Constraints**
 - 知らせは 1 つの列挙型にまとめる。受け手は自分の受信端を 1 本持ち、自分に要る変種だけを処理する。種類の違う知らせの順が、受け手の中で保たれる。
 - 送り口の列は `WakingSender<Notice>` の `Vec` で、関数も自前のトレイトの箱も持たない（2.9）。
-- 登録が 0 件のとき、`tell` は何もせず、記録もしない（3.9）。受信端が落ちた送り口は、送れなかった時に列から外す。
+- 登録が 0 件のとき、`tell` は何もせず、記録もしない（3.9）。受信端が落ちた送り口は、送れなかった時に列から外す。`tell` は `&World` で呼べるよう、列と送った数は内側で書き換えられる包み（`Mutex`）に入れる。
 
 **Contracts**: Event [x]
 
@@ -643,14 +643,14 @@ pub enum TooltipAvailability { Ready, Starting, Unavailable(String) }
 pub struct TooltipLines { pub orders: Sender<TooltipOrder>, pub reports: Sender<TooltipReport> }
 ```
 
-- **使えるかは印で読む。** 今は出す機会のたびに口 `ready` を呼び、使えなければ SHIORI へ `tooltip` を聞かない（`tooltip_turn.rs:129-136`）。使えるかをメッセージで聞くと、答えが届く前に SHIORI へ聞くことになり、SHIORI から見た動きが変わる（5.3）。そこで本体が、土台の状態が変わった時に印を書く。書く所は、土台を汲む系（`reactor/desk.rs` の `pump`）の末尾と、土台を止めた所の 2 つを 1 つの関数にまとめる。
+- **使えるかは印で読む。** 今は出す機会のたびに口 `ready` を呼び、使えなければ SHIORI へ `tooltip` を聞かない（`tooltip_turn.rs:129-136`）。使えるかをメッセージで聞くと、答えが届く前に SHIORI へ聞くことになり、SHIORI から見た動きが変わる（5.3）。そこで本体が、土台の状態が変わった時に印を書く。書く所は、土台を据えた所・土台を汲む系（`reactor/desk.rs` の `pump`）の末尾・土台を止めた所の 3 つで、1 つの関数にまとめる。据えた所で書かないと、最初の刻みの理由の語が `starting` でなく `unavailable` になる（`areka/src/reactor/tooltip.rs:63`）。
 - **記録。** `shell_tooltip_opportunity` の `reason`（`unavailable`・`starting`）は、今と同じく areka-input が出す機会の時に出す。本体の `tooltip_unavailable`（理由ごとに 1 回）は、`Declined` を取り出した時に出す。時点は出す機会の時から、同じ刻みの注文の取り出しへ動く（5.6）。
 - **出す・消す。** areka-input が番号を振り、`Show` を送って `Opening` の段へ進む。本体は `Input` の、土台を汲む系の後で注文を取り出す。土台が使えなければ `Failed` を報告する。進み具合が変わると報告を送り、次の刻みを起こす（今の `wake_on_change` と同じ時点）。
 - **線の作り方。** areka-input の登録の関数が 2 本の線を作り、`TooltipLines` を据え、注文の受信端を `NonSend` の資源 `TooltipOrdersRx` に置く。本体は自分の登録でそれを取り出す。印の資源が無いとき、areka-input は `Declined` も `Show` も送らない。本体が居ない World で、読まれない注文は溜まらない。
 
 **Implementation Notes**
 - Integration: `tooltip_turn.rs` の `TooltipTurn` から `port` の欄を消す。`show`・`hide` は送るだけになり、`progress` は「番号ごとに最後に届いた報告」を読む。届いていなければ `Opening` とする。
-- Risks: 印は、土台を汲んだ直後の状態である。今の口は、呼ばれた時に土台の状態を読む。土台の状態が汲む系の外で変わるなら、1 刻みぶんずれる。実装の段で `Foundation::state` が汲む系の外で変わるかを確かめる（Open Questions 5）。
+- Risks: 印は、土台を汲んだ直後の状態である。土台の状態は、帳簿が出来事を受けた時だけ変わる（`areka-reactor/src/ledger.rs:43-68`）。出来事を受けるのは汲む系なので、印は今の口と同じ値を答える。
 
 ### areka-runtime
 
@@ -733,7 +733,7 @@ pub(crate) fn register(world: &mut World);
 
 - `register_body(world)` を `register_systems(world)` の直後に呼ぶ。中身は、今の `menu::register_menu_poll`・`register_body_after_input` の 7 つの登録・席の消し方 2 つ（`menu::forget_seat_menu`・`seat_cues::forget`）・受け口の元・知らせの受け手・ゴーストの窓へ `OnSessionEnd` を差す系である。
 - 本体の系の順は、今と同じ名前（`dispatch_pointer_events`・`ReactorPumped`）で決まっている（`areka/src/menu/mod.rs:382-404`）。登録の時点が動いても、名前で決めた順は変わらない。名前で決めていない系どうしの順は変わりうる（5.2）。
-- `drain_body_notices` の処理:
+- 本体の受け手は機能ごとに分ける（3.10）。メニュー・投げ込み・近道・インストール・更新・台本の受け端の預かりが、それぞれ自分の受信端と取り出しの系を持ち、自分の登録の関数の中で `subscribe` する。`register_body` は各機能の登録の関数を順に呼ぶだけにする。下の表は、知らせごとに、受ける機能と処理を並べたものである。
 
 | 知らせ | 処理（今の関数） | 回数 |
 |---|---|---|
@@ -804,7 +804,7 @@ fn attach_session_end(/* Added<WindowHandle> のゴーストの窓 */);
 
 - 受け手の無い知らせは、誤りにしない（3.9）。
 - 取り出しの段が 8 回回っても知らせが止まらないときは、`error!(event = "notice_drain_not_settled")` を残して抜ける。残った知らせは次の刻みで処理される。
-- 状態や印が World に無いとき、読む関数は「無い」ときの答え（`None`・偽・空・使えない）を返し、記録しない。据え忘れの記録 3 種は消す（5.5）。`tooltip_port_missing` は文書コメントだけに在り、記録としては出ていないので、コメントを消す。
+- 状態や印が World に無いとき、読む関数は「無い」ときの答え（`None`・偽・空・使えない）を返し、記録しない。据え忘れの記録 3 種は消す（5.5）。`tooltip_port_missing` は文書コメントだけに在り、記録としては出ていないので、コメントを消す。設定の窓を開く口の既定の記録 `settings_open_skipped`（`areka-session/src/body_systems.rs:43-51`）も、何もしない束と一緒に消える。本番では出ない記録である。
 - 移した関数の失敗の記録（`app_exit_unwired` ほか）は、文・名前・出所を変えない。
 
 ## Testing Strategy

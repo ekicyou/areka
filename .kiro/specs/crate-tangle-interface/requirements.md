@@ -27,7 +27,7 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 | 今ある形 | エンジンの境界はアクターの境界で、やり取りの契約はチャンネルのメッセージの型である（機構は areka-actor・経路は kanade・結線は ghost）。主スレッドの側も、台本の指令は受け口がチャンネルへ送り、`Input` の系が取り出す。口はこの形から外れている |
 | 呼び返しの入れ子 | session が kanade の知らせを処理している途中で本体を呼び、その中から次の切り替えが session へ頼まれることがある |
 | 持ち主でないクレートのテスト | 44,487 行。本体の `runtime_tests/` の 79 ファイルのうち 33 が areka-session を名指す。runtime のテストが session の状態を要るためである |
-| 何もしない束 | `NO_BODY` を使うテストは 35 ファイル 83 か所 |
+| 何もしない束 | `NO_BODY` を名指すのは 37 ファイル 89 か所（定義と `use` を含む） |
 | 交代モードの盤 | `events_withheld` の答えの元の `Board` は、配送のスレッドが書き換える。主スレッドからは変わった時点が分からないので、値を写して持つ形は取れない。`Board` は World に触らず、標準の型と areka-talk・dola・areka-placement の型だけを名指す |
 | 送り手を落とす時点 | seriko の送り手が 1 つでも残ると、seriko のスレッドの終わりを待つ所が止まる。落とす道は複数ある（`research.md` 3.5） |
 | areka-talk | areka-kanade・areka-sakura・areka-ghost が使う下の段にある。インターフェースのクレートは areka-kanade の型を名指すので、areka-talk を取り込むと依存が輪になる |
@@ -42,11 +42,11 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 
 | 形 | 口 |
 |---|---|
-| 状態を降ろす | `SessionHooks`: `kanade`・`seriko_sink`・`ghost_ref_name`・`ghost_folder`・`set_shell_dir`・`set_current_balloon`・`record_last_skin`・`ghost_switch_in_flight`・`reload_skin_applied`・`events_withheld`・`seat_leaving`・`menu_open` |
+| 状態を降ろす | `SessionHooks`: `kanade`・`seriko_sink`・`ghost_ref_name`・`ghost_folder`・`set_shell_dir`・`set_current_balloon`・`record_last_skin`・`ghost_switch_in_flight`・`reload_skin_applied`・`events_withheld`・`seat_leaving` |
 | 印を読む | `BodySystems`: `update_busy`・`install_busy`・`overwrite_between`（待たせる印。降ろしたことは知らせで送る） |
-| 知らせを送る | `SessionHooks`: `skin_phase_ended`・`scope_windows_changed`<br>`BodySystems`: `after_char_pointer`・`after_balloon_pointer`・`after_runtime_wired`・`bind_seat`・`on_switch_end`・`on_steady`<br>`TooltipPort`: `ready`・`show`・`hide`・`progress`（出す・消すを送り、進み具合を受ける） |
+| 知らせを送る | `SessionHooks`: `skin_phase_ended`・`scope_windows_changed`<br>`BodySystems`: `after_char_pointer`・`after_balloon_pointer`・`after_runtime_wired`・`bind_seat`・`on_switch_end`・`on_steady`<br>`TooltipPort`: `show`・`hide`・`progress`（出す・消すを送り、進み具合を受ける。`ready` は印で読む。答えを待つ間に SHIORI へ聞いてしまうため） |
 | 上の層が自分で登録する | `BodySystems`: `menu_poll`・`after_input`（系の順の名前）・`cue_sinks`・`open_readme`・`open_settings`（台本の指令の受け口）・`forget_seat`（今ある席の消し方の列） |
-| 処理を下へ移して直接呼ぶ | `InputHooks`: `escape`（終了の統合操作） |
+| 処理を下へ移して直接呼ぶ | `InputHooks`: `escape`（終了の統合操作）<br>`SessionHooks`: `menu_open`（入力の門） |
 | 呼ぶ順を上の層で組む | `BodySystems`: `stop_reactor`（本体が、session の後始末の後に土台を止める） |
 
 ## Boundary Context
@@ -139,7 +139,7 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 2. When 口を知らせに置き換える, the areka shall 今と同じフレームで処理を終える。フレームの中の処理の順と、記録の行の順は変わってよい。
 3. The areka shall SHIORI へ送るイベントの順と中身を変えない。
 4. The areka shall 記録の文・記録の名前・記録の出所（`RUST_LOG` で選ぶ道と、MCP の `get_log` の種別を決める道）を変えない。5.5 で消す記録と、5.6 の記録は除く。
-5. When 対象の口が無くなる, the 実装 shall 据え忘れの記録（`session_hooks_missing`・`body_systems_missing`・`input_hooks_missing`・`tooltip_port_missing`）と、何もしない束を、本番のコードとテストの支えから消す。
+5. When 対象の口が無くなる, the 実装 shall 据え忘れの記録（`session_hooks_missing`・`body_systems_missing`・`input_hooks_missing`）と、何もしない束と、何もしない束の中だけで出る記録（`settings_open_skipped`）を、本番のコードとテストの支えから消す。
 6. While WinUI3 の部品の土台が使えないか起動の途中である, the areka shall ツールチップを出さず、今と同じ理由の語で記録する。記録の時点は、出す機会の時から、答えが届いた時へ変わってよい。
 7. When 起動・ゴーストの切り替え・終了が進む, the areka shall 本体の処理（受け手の差し込み・結線・席の忘れ・書き込みの間の一周・部品の土台を止めること）を、今と同じ回数だけ行う。
 8. If 強制退避のキーが押される, the areka shall 今と同じく、押した処理の中で全部の窓を閉じて終わりを指示する。
