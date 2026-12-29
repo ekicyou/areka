@@ -1,3 +1,4 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -215,9 +216,7 @@ fn recipients_leave_out_closing_switching_and_call_booting_seats() {
 #[test]
 fn recipients_leave_out_a_seat_without_a_session() {
     let (mut world, seats) = world_with(&["A", "B"]);
-    world
-        .non_send_mut::<crate::ghost_session::GhostSeats>()
-        .take(seats[0].id);
+    take_seat_session_for_test(&mut world, seats[0].id);
     assert_eq!(recipients(&world, &[]), vec![seats[1].id]);
 }
 

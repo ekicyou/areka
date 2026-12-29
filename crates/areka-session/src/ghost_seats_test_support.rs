@@ -55,9 +55,7 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
     match session {
         Some(session) => crate::ghost_session::ghost_seats::put_session(world, seat, session),
         None => {
-            if let Some(mut seats) = world.get_non_send_mut::<GhostSeats>() {
-                drop(seats.take(seat));
-            }
+            drop(crate::ghost_session::ghost_seats::take_session(world, seat));
         }
     }
 }
@@ -110,7 +108,7 @@ pub fn session_for_test_mut(world: &mut World) -> Option<&mut GhostSession> {
 /// 最初の席からセッションを取り出す（席は残る）。
 pub fn take_session_for_test(world: &mut World) -> Option<GhostSession> {
     let seat = first_seat(world)?;
-    world.get_non_send_mut::<GhostSeats>()?.take(seat)
+    crate::ghost_session::ghost_seats::take_session(world, seat)
 }
 
 /// 最初の席の識別子（1 体の World の席）。

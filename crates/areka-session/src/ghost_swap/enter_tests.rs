@@ -1,5 +1,6 @@
 //! 交代モードの入り切りのテスト（窓・隠す側のトークの中断・待っていた台本の再生・断り）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -231,7 +232,7 @@ pub(super) fn named<const N: usize>(
 
 fn down(rig: &mut SwitchRig, extra: &[GhostSeatId]) -> bool {
     let extra_down = extra.iter().all(|&seat| {
-        let session = rig.world.non_send_mut::<GhostSeats>().take(seat);
+        let session = take_seat_session_for_test(&mut rig.world, seat);
         session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok())
     });
     extra_down & rig.shutdown()

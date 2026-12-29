@@ -30,12 +30,12 @@ impl GhostSeats {
     }
 
     /// 席を残したままセッションだけを取り出す（降ろすのは呼び手）。
-    pub fn take(&mut self, seat: GhostSeatId) -> Option<GhostSession> {
+    fn take(&mut self, seat: GhostSeatId) -> Option<GhostSession> {
         self.0.remove(seat)
     }
 
     /// 残した席へセッションを入れる（居たセッションは落ちるので、先に取り出しておくこと）。
-    pub fn put(&mut self, seat: GhostSeatId, session: GhostSession) {
+    fn put(&mut self, seat: GhostSeatId, session: GhostSession) {
         self.0.insert(seat, session);
     }
 
@@ -243,17 +243,37 @@ pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: Gho
     crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     crate::ghost_swap::gate::bind_pending(world, seat);
+    store_session(world, seat, session);
+}
+
+/// 残した席へセッションを入れる（入れるのはこの関数だけ）。
+fn store_session(world: &mut World, seat: GhostSeatId, session: GhostSession) {
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
     world.non_send_mut::<GhostSeats>().put(seat, session);
 }
 
+/// 席を残したままセッションを取り出す（取り出すのはこの関数だけ・降ろすのは呼び手）。
+pub(crate) fn take_session(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
+    world.get_non_send_mut::<GhostSeats>()?.take(seat)
+}
+
+/// テストが結線の移しをせずに席へセッションを入れる。
+#[cfg(any(test, feature = "test-support"))]
+pub fn store_session_for_test(world: &mut World, seat: GhostSeatId, session: GhostSession) {
+    store_session(world, seat, session);
+}
+
+/// テストが席を指してセッションを取り出す。
+#[cfg(any(test, feature = "test-support"))]
+pub fn take_seat_session_for_test(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
+    take_session(world, seat)
+}
+
 /// 席を降ろす。窓を閉じて席を忘れ、席に居たセッションを返す（セッションを降ろすのは呼び手）。
 pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
-    let session = world
-        .get_non_send_mut::<GhostSeats>()
-        .and_then(|mut seats| seats.take(seat));
+    let session = take_session(world, seat);
     if let Some(session) = &session {
         session.drain_notices_on_remove(seat);
     }
@@ -294,10 +314,7 @@ pub(crate) fn install(world: &mut World) {
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {
-    let Some(session) = world
-        .get_non_send_mut::<GhostSeats>()
-        .and_then(|mut seats| seats.take(seat))
-    else {
+    let Some(session) = take_session(world, seat) else {
         return;
     };
     tracing::warn!(

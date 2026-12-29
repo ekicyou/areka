@@ -328,10 +328,7 @@ pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: 
 /// 席のゴーストを同期で降ろす（SHIORI の解放を待つ・席は残る）。所要 ms を残す。
 /// 席が空なら何もしない。降ろす失敗は `shutdown` が `error!` 済みで、戻す先が無いので続ける。
 pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
-    let Some(session) = world
-        .get_non_send_mut::<GhostSeats>()
-        .and_then(|mut seats| seats.take(seat))
-    else {
+    let Some(session) = crate::ghost_session::ghost_seats::take_session(world, seat) else {
         tracing::debug!(
             event = "ghost_switch_nothing_to_down",
             seat = %seat,

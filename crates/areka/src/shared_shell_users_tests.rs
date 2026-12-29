@@ -4,6 +4,9 @@
 //! 変わったときも元を使う席に出ること・除いた席、ゴーストの中とエイリアスの同じ名前のシェルを使う席、
 //! 最上位でないフォルダの変化では出ないこと。
 
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::path::Path;
 
 use areka_ghost::{Aliases, BasewareRoot, BasewareRoots, ShellAlias};
@@ -102,8 +105,7 @@ fn only_seats_wearing_the_changed_top_shell_are_logged() {
     );
 
     assert!(rig.shutdown());
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
-    let session = seats.take(b).expect("B のゴースト");
-    seats.put(a, session);
+    let session = take_seat_session_for_test(&mut rig.world, b).expect("B のゴースト");
+    store_session_for_test(&mut rig.world, a, session);
     assert!(rig.shutdown());
 }

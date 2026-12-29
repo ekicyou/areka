@@ -3,6 +3,7 @@
 //! 1. 起こしたゴーストの知らせは、そのゴーストの席の受信端へ届く（起動ごとに channel を作る）。
 //! 2. 席を降ろすとき、受信端に残った知らせは `seat`・`ghost`・件数・種類つきの 1 行で記録して捨てる。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -168,11 +169,7 @@ fn rebuilding_b_drains_only_b_notices() {
 }
 
 fn shut_down(rig: &mut SwitchRig, seat: areka_placement::seat::GhostSeatId) -> bool {
-    let Some(session) = rig
-        .world
-        .non_send_mut::<crate::ghost_session::GhostSeats>()
-        .take(seat)
-    else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();

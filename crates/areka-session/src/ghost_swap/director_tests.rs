@@ -1,5 +1,6 @@
 //! 進行役のテスト（期限・塞がり・同じ刻みの切り替え・放した台本の行き先・居なくなった後）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -551,7 +552,7 @@ fn released_scripts_play_on_the_dispatcher_of_their_own_seat() {
     let playing = board(&rig.world).turn_due(at_ms(0) + OCCUPANCY);
     let b_played = play_out(&rig, b);
 
-    let b_session = rig.world.non_send_mut::<GhostSeats>().take(b);
+    let b_session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = b_session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
 

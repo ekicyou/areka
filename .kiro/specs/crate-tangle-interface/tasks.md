@@ -91,7 +91,7 @@
   - _Requirements: 1.2, 3.3, 3.5, 3.6, 5.2_
 
 - [ ] 4. 席のゴーストと盤を降ろし、下へ移す処理を移す（束は残り、中身は降ろした関数を呼ぶだけになる）
-- [ ] 4.1 席の表への出し入れを、2 つの関数にまとめる
+- [x] 4.1 席の表への出し入れを、2 つの関数にまとめる
   - `store_session`・`take_session` を置き、`GhostSeats` の `take`・`put` をモジュールの私有にする。結線の移しは今の順で先に済ませる
   - 機能 `test-support` の下に 2 つを呼ぶ公開の関数を置き、`take`・`put` を直接呼ぶテスト（areka-session と本体）を替える
   - 完了の形: このモジュールの外から `GhostSeats` を出し入れする書き方が組めない
@@ -391,3 +391,4 @@
 - 3.4: 系の数を固定するテスト `the_registration_lands_the_frame_system_in_update_only` の数を直した（`Update` 1→3、`FrameFinalize` 6→7。`register_frame_system` が系を足すため）。
 - 3.4: `close_tick` は `FrameFinalize` の中で順を持たない。`FrameFinalize` の系から知らせを送らず、`drain_layer_notices` も呼ばない。
 - 3.4: 受け手を `subscribe` して `tell` する World は、`register_frame_system` か受け手の系の登録で `LayerNoticeDrain` の段を持たせる（段が無いと取り出しが panic する）。
+- 4.1: テストの `seat_like_production`（`alloc_idle_tests.rs`・`alloc_talk_test_support.rs`）は、席のセッションを `mem::replace` で丸ごと置き換える。4.3 で、取り出して入れ直す形か、席の `SeatGhost` へ送り手を据える形に直す。

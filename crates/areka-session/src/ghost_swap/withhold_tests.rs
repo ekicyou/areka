@@ -1,5 +1,6 @@
 //! 台本が順番待ちの隠れているゴーストへ、時刻のほかのイベントを送らないことのテスト。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::sync::{Arc, Mutex};
 
 use areka_ghost::Admission;
@@ -123,10 +124,7 @@ fn hidden_ghost_without_a_waiting_script_gets_the_notice_and_its_reply_is_queued
     let queued = rig.wait_for(|| withholds_events(&rig.world, a));
     let again = send_get(&rig.world, a, NOTICE, vec![]);
 
-    let b_session = rig
-        .world
-        .non_send_mut::<crate::ghost_session::GhostSeats>()
-        .take(b);
+    let b_session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = b_session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
     assert_eq!(

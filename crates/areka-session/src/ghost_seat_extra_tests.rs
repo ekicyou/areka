@@ -1,5 +1,6 @@
 //! 検査用の入口で 2 体目を起こす決定論テスト（偽の SHIORI・実際の窓は作らない）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
@@ -68,7 +69,7 @@ fn running(rig: &SwitchRig, seat: GhostSeatId) -> bool {
 
 /// 席のセッションを取り出して有界に降ろす。
 pub(super) fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
-    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();

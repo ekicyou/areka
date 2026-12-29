@@ -1,3 +1,4 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -158,9 +159,7 @@ fn assert_skipped(caller_state: impl FnOnce(&mut World, &[Seat]), reason: &str) 
 fn a_caller_that_stopped_is_not_told_but_the_others_are() {
     assert_skipped(
         |world, seats| {
-            world
-                .non_send_mut::<crate::ghost_session::GhostSeats>()
-                .take(seats[0].id);
+            take_seat_session_for_test(world, seats[0].id);
         },
         "caller_gone",
     );

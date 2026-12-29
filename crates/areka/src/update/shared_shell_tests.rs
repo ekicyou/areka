@@ -6,6 +6,9 @@
 //! シェル（ジャンクションの先・写し先・待つ間にできた物）は 1 バイトも書かずに断る・変わったシェルを
 //! 使う席のうち、頼んだ席だけが写しで起き直り、ほかの席は記録だけになる（頼んだ席が途中で閉じても残る）。
 
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
@@ -445,9 +448,8 @@ fn only_the_asking_seat_reloads_on_the_copy_and_the_other_seat_is_logged() {
     let shells = [a, b].map(|seat| worn(&rig, seat));
     let exited = rig.exit_requested();
     assert!(rig.shutdown());
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
-    let session = seats.take(b).expect("B のゴースト");
-    seats.put(a, session);
+    let session = take_seat_session_for_test(&mut rig.world, b).expect("B のゴースト");
+    store_session_for_test(&mut rig.world, a, session);
     assert!(rig.shutdown());
 
     assert!(reloaded && !exited, "{events:?}");
@@ -480,7 +482,7 @@ fn the_change_is_logged_even_when_the_asking_seat_closes_after_the_write() {
     let boots = ["A", "B"].map(|folder| rig.calls(folder).len());
     assert!(rig.shutdown());
     let session = closed.expect("A を降ろした");
-    rig.world.non_send_mut::<GhostSeats>().put(b, session);
+    store_session_for_test(&mut rig.world, b, session);
     assert!(rig.shutdown());
 
     assert!(finished);

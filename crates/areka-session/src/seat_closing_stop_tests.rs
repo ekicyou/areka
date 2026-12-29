@@ -2,6 +2,7 @@
 //!
 //! 止まりの知らせは終わる相 [`run_ghost_quit_phase`](crate::ghost_quit::run_ghost_quit_phase) が汲み、予約の無い止まりを [`on_seat_stopped`] へ渡す。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -170,7 +171,7 @@ pub(crate) fn finish(rig: &mut SwitchRig) {
         );
     }
     for seat in seats(rig) {
-        let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+        let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
             continue;
         };
         let (session, _wiring) = session.into_sendable_for_test();

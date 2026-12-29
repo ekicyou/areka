@@ -1,5 +1,6 @@
 //! 交代モードの入り切りの記憶のテスト（値の読み・書き手・読み取りだけの走り・覚えた状態の起動）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::sync::{Arc, Mutex};
 
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -166,7 +167,7 @@ fn remembered_mode_boots_the_first_ghost_shown_and_queues_the_rest() {
             [GhostSeatId::FIRST, b].map(|seat| board.is_hidden(seat)),
         )
     };
-    let session = rig.world.non_send_mut::<GhostSeats>().take(b);
+    let session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
 

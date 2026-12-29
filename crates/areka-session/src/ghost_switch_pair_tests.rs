@@ -2,6 +2,7 @@
 //!
 //! A は切替の土台（[`SwitchRig`]）の最初の席、B は検査用の入口で起こした 2 つ目の席（どちらも偽の SHIORI）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::Path;
 use std::sync::mpsc;
 
@@ -131,7 +132,7 @@ fn shell_of(rig: &SwitchRig, seat: GhostSeatId) -> String {
 
 /// 席のセッションを取り出して有界に降ろす。
 fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
-    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();

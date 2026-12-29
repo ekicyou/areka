@@ -1,5 +1,6 @@
 //! 2 体の World で、シェル・バルーンの切り替えの完了が求めた席にだけ効く檻。
 
+use areka_session::ghost_session::ghost_seats::store_session_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,7 +21,7 @@ use areka_seriko::{
     BindResolver, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::ghost_session::{GhostSeats, GhostSession, seat_current};
+use areka_session::ghost_session::{GhostSession, seat_current};
 use areka_session::ghost_switch_test_support::boot_context;
 use bevy_ecs::world::World;
 
@@ -60,7 +61,7 @@ fn seat(world: &mut World, name: &str) -> Seat {
     );
     let session = GhostSession::for_test(Some(kanade_tx), PathBuf::from(format!("ghost/{name}")))
         .with_seriko_sink(sink);
-    world.non_send_mut::<GhostSeats>().put(id, session);
+    store_session_for_test(world, id, session);
     let swap_slot = SwapSlot::default();
     let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring.swap_slot = Arc::downgrade(&swap_slot);

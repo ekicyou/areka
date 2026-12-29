@@ -1,3 +1,6 @@
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -9,7 +12,6 @@ use areka_placement::seat_windows::put_seat_state;
 use areka_reactor::{FoundationState, SettingControl, SettingsNotice};
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::{first_seat, session_for_test};
-use areka_session::ghost_session::GhostSeats;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_sylphya::persist::PersistScope;
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -76,9 +78,8 @@ pub(crate) fn two_seats() -> (SwitchRig, [GhostSeatId; 2], Fake) {
 }
 
 fn move_session(world: &mut World, from: GhostSeatId, to: GhostSeatId) {
-    let mut seats = world.non_send_mut::<GhostSeats>();
-    let session = seats.take(from).expect("移す実行系がある");
-    seats.put(to, session);
+    let session = take_seat_session_for_test(world, from).expect("移す実行系がある");
+    store_session_for_test(world, to, session);
 }
 
 pub(crate) fn shutdown(rig: &mut SwitchRig, [first, second]: [GhostSeatId; 2]) -> bool {

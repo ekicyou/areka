@@ -1,3 +1,4 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::{Path, PathBuf};
 
 use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
@@ -124,7 +125,7 @@ fn seat_running_compares_folder_names_and_skips_the_excepted_seat() {
     assert_eq!(seat_running(&world, "emily", Some(b)), None);
     assert_eq!(seat_running(&world, "other", None), None);
 
-    let taken = world.non_send_mut::<GhostSeats>().take(b);
+    let taken = take_seat_session_for_test(&mut world, b);
     assert!(taken.is_some());
     assert_eq!(
         seat_running(&world, "emily", Some(a)),

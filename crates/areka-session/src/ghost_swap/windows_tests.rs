@@ -1,5 +1,6 @@
 //! 席の窓を隠す・出す口のテスト（印・マウスの知らせ・バルーンの畳み・窓の増減と作り直し）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -30,9 +31,7 @@ use crate::ghost_seats_pair_test_support::{
     SeatFixture, add_seat_for_test, spawn_seat_windows_for_test,
 };
 use crate::ghost_seats_pair_wiring_test_support::{FakeWiringEnds, put_fake_wiring_for_test};
-use crate::ghost_session::{
-    GhostSeatOrigin, GhostSeats, commit_ghost_windows, prepare_ghost_windows,
-};
+use crate::ghost_session::{GhostSeatOrigin, commit_ghost_windows, prepare_ghost_windows};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 
 pub(in crate::ghost_swap) struct Seat {
@@ -301,7 +300,7 @@ fn booted_windows_are_born_in_the_state_of_their_seat() {
     apply_window_commands(&mut rig);
 
     let seen = (marks(&rig.world, a), marks(&rig.world, b));
-    let b_session = rig.world.non_send_mut::<GhostSeats>().take(b);
+    let b_session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = b_session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
 

@@ -11,7 +11,7 @@ use areka_placement::source::GhostTitles;
 use areka_placement::spawn::spawn_ghost_windows;
 use bevy_ecs::world::World;
 
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats, GhostSession};
+use crate::ghost_session::{GhostSeatOrigin, GhostSession};
 use areka_interface::boot_context::BootContext;
 
 /// テストが据える席の中身。
@@ -52,10 +52,7 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
 
     let mut session = GhostSession::for_test(Some(kanade), ghost_dir);
     session.replace_notices_for_test(notices);
-    if !world.contains_non_send::<GhostSeats>() {
-        world.insert_non_send(GhostSeats::default());
-    }
-    world.non_send_mut::<GhostSeats>().put(seat, session);
+    crate::ghost_session::ghost_seats::store_session_for_test(world, seat, session);
 
     spawn_seat_windows_for_test(world, seat, &scopes, &title);
     seat

@@ -1,5 +1,6 @@
 //! 2 体の World で、右クリックのメニューが開いた窓の席へ当たることの決定論テスト。
 
+use areka_session::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 
@@ -340,11 +341,7 @@ fn rig_shut_down(
     rig: &mut areka_session::ghost_switch_test_support::SwitchRig,
     seat: GhostSeatId,
 ) -> bool {
-    let Some(session) = rig
-        .world
-        .non_send_mut::<areka_session::ghost_session::GhostSeats>()
-        .take(seat)
-    else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();
