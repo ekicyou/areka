@@ -967,8 +967,8 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.cursor.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
 
@@ -997,8 +997,8 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.cursor.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
 
