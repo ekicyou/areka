@@ -293,3 +293,4 @@
 - 6.6: `reactor-popup-menu-followup` の件 2（開いた後の上げ直しでメニューが隠れる）にも `BandCeiling` が使える見込み。
 - 6.6（範囲外の発見）: 「常に手前に表示」がオンの間に足したスコープの窓には `StayOnTop` が付かず、帯の外に残る（コードを読んだだけで、実機では見ていない）。
 - 7.1: 後半の測り（100%・主画面の上・標準のカーソル・上げ直し）は 3 回目の走りで全部合格。実機で測れなかった場面は `measurements.md` の「測れなかったもの」に並べた。全体テストは /kiro-complete に任せる。
+- 最終検証（範囲外の発見）: `crates/areka/tests/window_reopen_real_run/menu.rs` と `reactor_menu_real_run.rs` は、`reactor_part_opened`／`reactor_part_closed` をどの部品のものか見ずに数える。ツールチップが出ている間に右クリックすると、消えたツールチップをメニューが閉じたと取り違える。今の検体は `tooltips` を持たないので起きない。

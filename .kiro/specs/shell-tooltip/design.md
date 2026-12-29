@@ -109,6 +109,8 @@ graph TB
     Turn --> Port
     Port --> Desk
     Desk --> Part
+    Band[wintf window band] --> Ceiling[BandCeiling hook]
+    Ceiling --> Part
 ```
 
 **Architecture Integration**:
@@ -158,16 +160,18 @@ graph TB
 | `crates/areka-sylphya/src/set_handler_tests.rs` | 番人を通した受け渡しのテスト |
 | `crates/areka-session/src/ghost_session_shell_tooltips.rs` | プロパティの読み手 5 つと、書きの受け手 2 つの登録 |
 | `crates/areka-session/src/ghost_session_shell_tooltips_tests.rs` | 5 行の読み・SET・切り替え後の戻りのテスト |
+| `crates/areka/src/session_tests/ghost_session_shell_tooltips_{boot,routes}_tests.rs` | 起動からの読み込みと、書きの 3 つの道のテスト |
+| `crates/wintf/src/ecs/window/window_band_ceiling_tests.rs` | ツールチップのすぐ下へ入れる書き方のテスト |
 | `crates/areka-kanade/src/actor_resources_referenced_tests.rs` | Reference 6 つ・送らない場面・順のテスト |
 | `crates/areka-input/src/tooltip_port.rs` | `TooltipPort` と渡す型 |
 | `crates/areka-input/src/tooltip_turn.rs` | 番の状態機械・文字の決め手・`\n` の読み方・避ける矩形 |
-| `crates/areka-input/src/tooltip_turn_tests.rs` | 番のテスト（偽の口・偽の時計） |
+| `crates/areka-input/src/{tooltip_turn_tests,tooltip_turn_state_tests,char_watch_tooltip_tests}.rs` | 番のテスト（偽の口・偽の時計）と、止まりの見張りにつないだテスト |
 | `crates/areka/src/reactor/tooltip.rs` | `TooltipDesk`＝口の中身。土台の取っ手とつなぐ |
 | `crates/areka/src/reactor/tooltip_tests.rs` | 状態の写し・置き換え・1 回だけの記録のテスト |
 | `crates/areka-reactor/src/reactor_thread/tooltip.rs` | `TooltipPart`（WinUI3 の種類を知る唯一の所） |
 | `crates/areka-reactor/src/reactor_thread/tooltip_place.rs` | 場所の純関数 |
 | `crates/areka-reactor/src/reactor_thread/tooltip_place_tests.rs` | 上のテスト（負の座標を含む） |
-| `crates/areka/tests/reactor_real_run/tooltip.rs` | 実機の測りと確かめ（M1〜M11 のうち機械で測れるもの） |
+| `crates/areka/tests/reactor_real_run/{tooltip,tooltip_hover,tooltip_answers,tooltip_order,screens,desktop,probe}.rs` とその `_tests.rs` | 実機の測りと確かめ（M1〜M11 のうち機械で測れるもの）と、合否を決める純関数 |
 
 ### Modified Files
 
@@ -199,6 +203,7 @@ graph TB
 | `crates/areka-kanade/src/actor_resources.rs` | 134 | `answer_referenced` |
 | `crates/areka-kanade/src/schedule/resources.rs` | 339 | 許可の表に `tooltip`・Reference つきの組み立て・一覧のテスト |
 | `crates/areka-input/src/lib.rs` | 676 | `pub mod tooltip_port` |
+| `crates/areka-input/src/{cursor_answer,bindings}.rs` | — | 避ける範囲を決めるための、カーソルの大きさの読み取り |
 | `crates/areka-input/src/char_watch.rs` | 663 | 番の進め 2 か所・`send_rest` からの機会 1 か所・子モジュールの宣言 |
 | `crates/areka-input/Cargo.toml` | — | `areka-actor` を `[dependencies]` へ移す |
 | `crates/areka-reactor/src/{api,lib}.rs` | 533・33 | `TooltipDescription`（矩形は今ある `ScreenRect` を使う） |
@@ -933,7 +938,7 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 5. `ReferencedQuery`（3・4 と並べて進められる）。
 6. `TooltipPort`・番・`TooltipDesk`。
 7. M6〜M11 と要件 9.4 の確かめ。
-8. 網羅台帳の 7 行と持ち主、`doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`。§8 には要件の決め 1・4〜7・9・10 と、読めない行の限り、測って SSP と違うと分かった点を書く。
+8. 網羅台帳の 7 行と持ち主、`doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`。§8 には要件の決め 1・3〜12（決め 2 は areka の中の分担なので除く）と、読めない行の限り、測って SSP と違うと分かった点を書く。
 
 実装を始める前に `/kiro-validate-design shell-tooltip` で、行数と型のずれを確かめる。コードのコメントとテストの名前に `.kiro` の文書・要件の番号を書かない。
 
