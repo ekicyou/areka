@@ -240,3 +240,102 @@ B に次を足す。
 - `quit_app` と `despawn_app_windows` が使う補助の関数を、全部 areka-input へ移せるか。`use` の一覧だけを見て、関数ごとには追っていない。
 - `detach_for_reap` と `CueSinkSources` に残る seriko の送り手の複製の数。
 - `ReactorDesk` から土台の取っ手だけを切り離せるか。トレイの絵の部品は本体に残す必要がある。
+
+## 12. 再検討: 全体の形から決め直す
+
+10 章までは、口を 1 つずつ見て「今の形のまま消せるか」を判定した。この章は、背骨の全体の形を先に決め、口をその形に当てはめ直す。開発者の指示は 2 つである。効果があるものは全部行う。タスクの数は判断に使わない。
+
+### 12.1 口が在る本当の理由
+
+口は、次の 3 つのどれかが足りないために在る。
+
+| 足りないもの | 起きていること | 例 |
+|---|---|---|
+| 下の層から名指せる状態の型 | 状態の型を上の層が持つので、下の層は読むたびに上の層へ聞く | `kanade`・`ghost_folder`・`seat_leaving` |
+| 下の層から呼べる置き場 | 処理が使う物は全部下の層に在るのに、処理そのものが上の層に置いてある | `escape`（`quit_app` が使うのは placement・runtime・wintf の物だけ） |
+| 起きた事を告げる語彙 | 下の層が、上の層の機能を名前で呼ぶしかない | `update_busy`・`install_busy`・`on_steady`・`cue_sinks` |
+
+3 つ目が、拡張を重くしている。`BodySystems` は「更新」「インストール」という本体の機能の名前を、下の層の型のフィールドとして持つ。機能を 1 つ足すたびに、下の層の束・上の層の中身・何もしない束（`NO_BODY`）・テストの支えの 4 か所を直すことになる。
+
+実装を待つ spec の設計は、すでにこの形で口を足す計画になっている。
+
+| spec | 足す計画の口 |
+|---|---|
+| `balloon-delete` | `BodySystems::balloon_being_deleted` |
+| `network-update-canon-order` | `BodySystems` の `on_update_reload_end`・`on_boot_talk_ended`・`update_refuses_switch`・`update_yield` |
+| `surface-restore-event` | `SessionHooks::seat_hidden`・`BodySystems::leave_reachable` |
+| `tasktray-balloon`・`tasktray-ghost-icon` | `cue_sinks` の長さを 2 → 3 → 4 |
+
+束の形を残すかぎり、口は増え続ける。
+
+### 12.2 数で見た今の形
+
+- 本体（areka）の本番のソースは約 3 万行で、合成の根ではなく機能の層である（menu 5,557・install 4,752・mcp 3,461・update 2,583・reactor 1,631・settings 1,493 行ほか）。背骨は実質 5 段（本体の機能 → session → input → runtime）で、上向きの口は runtime → session 13・runtime → input 1（`menu_open`。session の束を通る）・input → session 1・input → 本体 4・session → 本体 16 である。
+- 持ち主でないクレートに置いたテストは 44,487 行ある（`test_tree_lines`）。本体の `runtime_tests/` は 79 ファイルで、うち 33 ファイルが areka-session を名指す。最も多い名指しは `areka_session::hooks::install`（18 か所）である。runtime のテストが session の状態を要るので、テストが本体まで上がっている。状態の型が下に在れば、この理由は消える。
+- 重複した依存（`redundant_deps` 79）は、絡まりの物差しにならない。`crate-tangle-owners` の決まり（型は持ち主から直接引く）に従うと、型を名指すクレートは必ず直接の依存を持つ。背骨の 4 クレートのどの行にも、使う本番のファイルが在る（areka → areka-session は 71 ファイル）。
+- 何もしない束 `NO_BODY` を使うテストは 35 ファイル 83 か所ある。
+
+### 12.3 置き換える 4 つの形
+
+| 形 | 中身 | 下の層が知るもの |
+|---|---|---|
+| ① 状態を降ろす | 状態の型をインターフェースのクレートに置く。書くのは持ち主の層、読むのは誰でもよい。上の層の機能が「今は切り替えを断ってほしい」を伝える印も、この形で置く | 型だけ |
+| ② 処理を下へ移す | 使う物が全部下に在る処理は、その層へ移して直接呼ぶ | 自分より下の関数 |
+| ③ 知らせ | 下の層が「起きた事」を型で告げる。受け手は 0 個でも何個でもよく、告げたその場で順に動く。告げる側は受け手を知らない | 知らせの型だけ |
+| ④ 登録の列 | 台本の受け口の列や、系の順の名前のように、上の層が自分を足す場所を下の層が公開する | 列の型だけ |
+
+③ は呼び返しであることに変わりはない。変わるのは、下の層が上の層の機能の名前を持たなくなること、受け手を足すときに下の層を直さなくてよくなることである。ためて後で読む形（bevy の `Message`）は使わない。順と時点を保てないためである（2.3・3 章）。その場で届ける仕組みは、bevy のオブザーバーと、インターフェースのクレートが持つ型つきの受け手の列（前例は `GhostSeatForgetters`。今は 13 の登録が在る）の 2 つが候補で、設計で選ぶ。
+
+### 12.4 口ごとの当てはめ（35 口の全部）
+
+| 束 | 口 | 形 | 置き換えた後 |
+|---|---|---|---|
+| `SessionHooks` | `kanade`・`seriko_sink` | ① | 席ごとの送り手を降ろす |
+| | `ghost_ref_name`・`ghost_folder` | ① | 席の今のゴーストの決め（`GhostSeatCurrent`）を降ろす |
+| | `set_shell_dir`・`set_current_balloon`・`record_last_skin` | ①② | 実行系と記憶の書き手に下から届くようにし、runtime が自分で書く。`shell_memory::layer_root` と `record_last_shell`・`record_last_balloon` を下へ移す |
+| | `ghost_switch_in_flight`・`seat_leaving` | ① | `SwitchInFlight`・`SeatClosing` を降ろす |
+| | `reload_skin_applied` | ① | `ReloadInFlight` を降ろし、runtime が印を書く |
+| | `skin_phase_ended` | ③ | 「席の差し替えの相が終わった」の知らせ。読み直しの窓口が受ける |
+| | `scope_windows_changed` | ③ | 「席の窓が増減した」の知らせ。input・session・本体がそれぞれ受ける |
+| | `events_withheld` | ① | 交代モードの盤（`Board`）を降ろす。配送のスレッドが書き換えるので、変わった時点は主スレッドから分からない。値を写して持つ形は取れない |
+| | `menu_open` | ① | 入力の門の印（`hold.rs` のスレッドごとの変数）を降ろす |
+| `BodySystems` | `menu_poll`・`after_input` | ④ | 系の順の名前を input が公開し、本体が自分の系を自分で登録する |
+| | `after_char_pointer`・`after_balloon_pointer` | ③ | 「席の窓が増減した」の知らせを本体が受ける |
+| | `after_runtime_wired` | ③ | 「実行系の結線が済んだ」の知らせ |
+| | `bind_seat`・`forget_seat` | ③ | 「席を据えた」「席を忘れる」の知らせ。忘れるほうは今ある `GhostSeatForgetters` に合わせる |
+| | `on_switch_end`・`on_steady` | ③ | 「切替が終わった」「定常に入った」の知らせ |
+| | `overwrite_between` | ③① | 「降ろした後・起こす前」の知らせ。起こすのを待たせる印（今の `hold_between`）は状態として置く |
+| | `update_busy`・`install_busy` | ① | 窓口が、忙しくなった時と空いた時に印を書く。断る理由の語（`install`・`update`）は印が持つ |
+| | `cue_sinks` | ④ | 受け口を作る関数の列。機能が自分の受け口を足す |
+| | `stop_reactor` | ② | WinUI3 の土台の取っ手を areka-reactor へ移し、session が直接呼ぶ |
+| | `open_readme`・`open_settings` | ③ | 「説明書を開く」「設定の窓を開く」の知らせ。届いた順はそのまま保つ |
+| `InputHooks` | `escape` | ② | 終了の統合操作（`quit_app`）を areka-runtime へ移し、input が直接呼ぶ |
+| `TooltipPort` | `ready`・`show`・`hide`・`progress` | ② | ツールチップの中身と土台の取っ手を areka-reactor へ移し、input が直接呼ぶ |
+
+形ごとの数は、① 16（うち ② を伴うもの 3）・② 6・③ 10（うち ① を伴うもの 1）・④ 3 である。名前の付いた口は 0 になる。
+
+### 12.5 得るものと失うもの
+
+得るもの:
+- 下の層が上の層の機能の名前を持たなくなる。実装を待つ spec の新しい口（12.1 の表）は、①か③で足せる。
+- `NO_BODY` と、据え忘れの記録 3 種と、束が無いときの分かれ道が、種類ごと無くなる。
+- runtime と session のテストを、自分のクレートの中で組める（後続の `crate-tangle-tests-home` の前提）。
+- `quit_app`・ツールチップ・土台の停止は、ふつうの関数の呼び出しになり、据え忘れがコンパイルで見つかる。
+
+失うもの:
+- ③ の受け手の登録し忘れは、コンパイルでは見つからない。今の束は、フィールドを 1 つ落とすとコンパイルが通らない（R3.1 が求める確かめは、③ には当てはまらない）。代わりに、各クレートが「登録の関数を呼ぶと受け手が在る」ことを自分のテストで確かめる。
+- 依存の行は減らない。インターフェースのクレートへの行が 4 つ増え、areka-input と areka-session から areka-reactor への行が増える。areka-reactor は今 bevy_ecs に依存していないので、取っ手を World の資源として持たせるなら、その依存も増える。
+
+### 12.6 設計で確かめること
+
+10 章と 11 章に加えて、次を確かめる。
+
+- **土台の取っ手の分け方。** `ReactorDesk`（`areka/src/reactor/desk.rs`）から、スレッドと橋渡しの取っ手だけを areka-reactor へ移せるか。通知領域の絵の部品は本体に残す。移せないなら、ツールチップと土台の停止は「名前の付いた口」としてインターフェースのクレートに残し、据え忘れがコンパイルで見つかる形にする。
+- **忙しさの印がずれないこと。** `InstallDesk` の忙しさは 3 つの値（`busy`・待ちの列・上書きの預かり）から決まる。値を変える所を 1 つの関数に集め、そこで印を書く形にできるか。
+- **盤を降ろしたときの残り。** `Board` は標準の型と areka-talk・dola・areka-placement の型だけを名指し、World に触らない。受理の規則のメソッドは型と一緒に動く。`GhostSwap` が持つ `TalkClock`（areka-runtime）の置き場も決める。
+- **窓の受け手の順。** 今は、キャラ窓の受け手（input → 本体）、バルーン窓の受け手（input → 本体）の順で付ける。知らせにすると input の 2 つが先、本体の 2 つが後になる。窓ごとの順は変わらないが、テスト（`body_systems_tests.rs`）が全体の順を固定しているので、順に意味が在るかを確かめる。
+- **`quit_app` の置き場。** `ExitOrigin` は記憶の書き込みの失敗などの値を持つ。型をインターフェースのクレートへ降ろしたとき、名指す型が輪を作らないか。
+
+### 12.7 範囲の外に置く提案
+
+本体は 3 万行の機能の層で、23 のクレートを直接名指す。機能（menu・install・update・mcp・settings）をクレートに分けると、機能ごとの依存が `Cargo.toml` に現れる。この spec で機能が session の内側ではなくインターフェースのクレートの型を読むようになると、分ける前提が整う。分けること自体はこの spec に入れず、別の spec の候補として開発者に諮る。
