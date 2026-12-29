@@ -146,15 +146,19 @@ pub fn apply_window_band(world: &mut World) {
     thread_local! {
         static FRESH: CachedQuery<(Entity, &'static WindowHandle), Fresh> = const { Cell::new(None) };
     }
-    // 作る時点で帯に入り損ねた窓の保険。帯に居る窓には書かない。
-    let outside: Vec<Entity> = with_cached_query(&FRESH, world, |q, world| {
+    // 帯の中に作った窓は帯の最上に出るので、上限の窓があるときは下へ入れ直す。
+    // 作る時点で帯に入り損ねた窓の保険も兼ね、どちらでもない窓には書かない。
+    let misplaced: Vec<Entity> = with_cached_query(&FRESH, world, |q, world| {
         q.iter(world)
-            .filter(|(_, handle)| os_in_band(handle.hwnd()) != Some(true))
+            .filter(|(entity, handle)| {
+                let hwnd = handle.hwnd();
+                os_in_band(hwnd) != Some(true) || open_ceiling(world, &[(*entity, hwnd)]).is_some()
+            })
             .map(|(entity, _)| entity)
             .collect()
     });
-    if !outside.is_empty() {
-        apply_op(world, BandOp::Enter, &outside);
+    if !misplaced.is_empty() {
+        apply_op(world, BandOp::Enter, &misplaced);
     }
 }
 

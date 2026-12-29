@@ -357,3 +357,18 @@ fn a_ceiling_told_only_after_the_write_also_makes_the_move_wait() {
     let (used, _) = round(&mut world, screen(&[0x99, TARGET, 0x10], &[]));
     assert_eq!(used.z, [0x99, 0x10, TARGET]);
 }
+
+/// 初めから帯に入って生まれた窓は、上限の窓の下へ入れ直す。上限の窓が無ければ書かない。
+#[test]
+fn a_window_born_in_the_band_goes_below_the_ceiling() {
+    for (topmost, after) in [
+        (vec![0x10, TIP], vec![(0x10, TIP)]),
+        (vec![0x10, 0x99], vec![]),
+    ] {
+        let mut world = World::new();
+        world.insert_resource(BandCeiling(tooltip_on_screen));
+        world.spawn((h(0x10), StayOnTop));
+        let ((), used) = with_script(screen(&topmost, &[]), || apply_window_band(&mut world));
+        assert_eq!(positions(&used), after);
+    }
+}

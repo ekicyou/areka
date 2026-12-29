@@ -25,7 +25,7 @@ use dola::cue::{CueCommand, CueProbe, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
 use wintf::ecs::RectI;
-use wintf::ecs::window::drain_window_pos_commands;
+use wintf::ecs::window::{StayOnTop, drain_window_pos_commands};
 
 use super::super::shared_test_support::wiring_with;
 use super::super::test_support::{
@@ -822,3 +822,22 @@ mod props_display;
 
 #[path = "scope_add_scaling_tests.rs"]
 mod scaling;
+
+/// 「常に手前に表示」がオンの間に足したスコープの窓にも、オフのときは付けない印が付く。
+#[test]
+fn an_added_scope_joins_the_stay_on_top_state() {
+    for on in [true, false] {
+        let mut rig = Rig::new();
+        rig.wiring.window_state.on = on;
+        rig.name(2);
+        rig.phase();
+        rig.deliver(0, Ok(built(2)));
+        rig.phase();
+        let gw = seat_windows(&rig.world, SEAT).expect("席の窓の表");
+        let marked = [gw.char_window(2), gw.balloon_window(2)].map(|window| {
+            let window = window.expect("足したスコープの窓");
+            rig.world.get::<StayOnTop>(window).is_some()
+        });
+        assert_eq!(marked, [on; 2]);
+    }
+}
