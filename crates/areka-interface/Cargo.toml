@@ -9,6 +9,10 @@ license.workspace = true
 publish = false # areka 本体の部品・areka の中でしか意味を持たない
 repository.workspace = true
 
+[features]
+# テストが状態を組む関数を開ける・使う側は dev-dependency か自分の test-support でだけ付ける。
+test-support = []
+
 [dependencies]
 # 読み直しの印が、台詞の切れ目の返事の受信端を持つ。
 areka-actor = { path = "../areka-actor" }
@@ -16,9 +20,13 @@ areka-actor = { path = "../areka-actor" }
 areka-ghost = { path = "../areka-ghost" }
 # 終了の出所が kanade の止まりの起因と SHIORI の失敗を、読み直しの印が台詞の切れ目の返事を名指す。
 areka-kanade = { path = "../areka-kanade" }
+# 席のゴーストが名前の型（`GhostNames`）を名指す。
+areka-parsers = { path = "../areka-parsers" }
 # 止まりかけの印が席の番号を名指し、読み直しの印は席の表から引く。
 areka-placement = { path = "../areka-placement" }
-# 終了の出所が記憶の書き込みの失敗を名指す。
+# 席のゴーストが seriko の送り手を名指す。
+areka-seriko = { path = "../areka-seriko" }
+# 終了の出所が記憶の書き込みの失敗を、席のゴーストが記憶の書き手を名指す。
 areka-sylphya = { path = "../areka-sylphya" }
 # 起動の文脈・席の決め・止まりかけの印・最初の出所は資源と部品として World に載る。
 bevy_ecs = { workspace = true }
@@ -30,5 +38,7 @@ wintf = { path = "../wintf" }
 dola = { path = "../dola" }
 # 席の番号の定数（`GhostSeatId::FIRST`）を使う。
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
+# 席のゴーストのテストが起こす検体の置き場。
+temp-path-kit = { path = "../temp-path-kit" }
 # 知らせが次の刻みを起こしたかを読む。
 wintf = { path = "../wintf", features = ["test-support"] }

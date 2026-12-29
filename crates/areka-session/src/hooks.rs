@@ -58,14 +58,7 @@ fn seriko_sink_of(world: &World, seat: GhostSeatId) -> Option<&SerikoSink> {
 
 /// Reference のゴーストの名前（`descript.txt` の `name`、無ければフォルダ名・ゴーストが無ければ空）。
 fn ghost_ref_name(world: &World, seat: GhostSeatId) -> String {
-    session_of(world, seat).map_or_else(String::new, |s| {
-        s.ghost_name().unwrap_or_else(|| {
-            s.ghost_dir()
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        })
-    })
+    session_of(world, seat).map_or_else(String::new, GhostSession::ref_name)
 }
 
 fn ghost_folder(world: &World, seat: GhostSeatId) -> Option<String> {

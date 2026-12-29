@@ -193,6 +193,7 @@ use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::sink::EmoTextSink;
 use areka_emo_text::state::TextLayerConfig;
+use areka_ghost::sink::BootKey;
 use areka_ghost::ticker::{LoopTickerConfig, Tick, TickerMsg, spawn_loop_ticker};
 use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, KanadeNotice};
@@ -245,6 +246,7 @@ pub struct CueSinkSources {
 
 /// 実行系の側の起動（本番は `areka_session::runtime_boot::boot_runtime`・[`wire_runtime`] の手順 5 で呼ぶ）。
 /// 同期の関数のポインタで受け、`wire_runtime` を総称にしない（字面 `pub fn wire_runtime(` を照合するテストのため）。
+/// 成立したら、実行系と、起こす側が振った起動の鍵を返す。
 /// `Err` は `areka_ghost::boot_with_origin` の失敗そのもの（分類した記録は起動の関数が残す）。
 pub type BootRuntimeFn = fn(
     &mut World,
@@ -252,7 +254,7 @@ pub type BootRuntimeFn = fn(
     &CueSinkSources,
     Sender<KanadeNotice>,
     Option<&str>,
-) -> Result<areka_ghost::GhostRuntime, GhostBootError>;
+) -> Result<(areka_ghost::GhostRuntime, BootKey), GhostBootError>;
 
 /// 統合結線の構築時（load-time）失敗を観測可能化する誤り型（log-first）。
 ///
@@ -338,7 +340,7 @@ impl From<ShellLoadError> for BootWiringError {
 /// `wire_runtime` の結果（`ghost_session` の結線ありの腕が `GhostSession` へ束ね、
 /// 終了処理（`GhostSession::shutdown`）で消費する）。
 ///
-/// - `ghost`: boot 成立時の [`areka_ghost::GhostRuntime`]（不成立時は `None`）。
+/// - `ghost`: boot 成立時の [`areka_ghost::GhostRuntime`] と、その起動の鍵（不成立時は `None`）。
 /// - `seriko`: seriko アクターの [`areka_actor::ActorHandle`]（不成立時は `None`）。
 /// - `wired`: 実 sink 結線が成立したか（`false` の帰結は呼び手が決める: `boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本の
 ///   フォールバックへ倒し、`boot_ghost_strict` は `Err` を返す）。
@@ -346,8 +348,8 @@ impl From<ShellLoadError> for BootWiringError {
 /// - `seriko_sink`: seriko の送り手の複製（不成立時 `None`・持ち主は `GhostSession` だけ）。
 /// - `sources`: 受け口の送出端の束（不成立時 `None`）。
 pub struct RuntimeOutcome {
-    /// boot 成立時の ghost ランタイム（不成立時 `None`）。
-    pub ghost: Option<areka_ghost::GhostRuntime>,
+    /// boot 成立時の ghost ランタイムと、その起動の鍵（不成立時 `None`）。
+    pub ghost: Option<(areka_ghost::GhostRuntime, BootKey)>,
     /// seriko アクターの join ハンドル（不成立時 `None`）。
     pub seriko: Option<areka_actor::ActorHandle>,
     /// 実 sink 結線が成立したか（`false` の帰結は呼び手が決める）。

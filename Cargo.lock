@@ -229,10 +229,13 @@ dependencies = [
  "areka-actor",
  "areka-ghost",
  "areka-kanade",
+ "areka-parsers",
  "areka-placement",
+ "areka-seriko",
  "areka-sylphya",
  "bevy_ecs",
  "dola",
+ "temp-path-kit",
  "wintf",
 ]
 

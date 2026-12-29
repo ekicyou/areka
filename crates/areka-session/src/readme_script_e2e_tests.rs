@@ -45,7 +45,7 @@ fn run(remove_readme: bool) -> Run {
     let mut world = World::new();
     crate::hooks::install(&mut world);
     let inputs = emo2_inputs(&sample, backend);
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let (runtime, _) = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,

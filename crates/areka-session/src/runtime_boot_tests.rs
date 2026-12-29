@@ -300,7 +300,7 @@ fn successful_boot_installs_receivers() {
     let inputs = emo2_inputs(&sample, backend);
     assert_eq!(installed(&world), 0);
 
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let (runtime, _) = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,
@@ -337,13 +337,14 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         balloon_root: first.clone(),
         ..emo2_inputs(&sample, backend)
     };
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let booted = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
-    let kvs = runtime
+    let kvs = booted
+        .0
         .sylphya_reader()
         .kvs(areka_sylphya::AskerId::new("test"));
     let layer = areka_sylphya::PersistScope::Balloon;
@@ -362,7 +363,7 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         &root, "emo2",
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
-    session.attach_runtime(runtime, std::sync::mpsc::channel().1);
+    session.attach_runtime(booted, std::sync::mpsc::channel().1);
     seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();

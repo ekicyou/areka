@@ -212,7 +212,7 @@ pub fn rebuild_runtime_in_place(
         },
     );
     let (kanade_stop, notices) = std::sync::mpsc::channel();
-    let Ok(runtime) = runtime_boot::boot_runtime(
+    let Ok((runtime, boot)) = runtime_boot::boot_runtime(
         world,
         inputs.wiring,
         &sources,
@@ -239,7 +239,7 @@ pub fn rebuild_runtime_in_place(
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.drain_notices_on_remove(seat);
-        session.attach_runtime(runtime, notices);
+        session.attach_runtime((runtime, boot), notices);
         return RuntimeRebuild::Rebuilt;
     }
     drop(slot);

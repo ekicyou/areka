@@ -98,7 +98,7 @@
   - _Dispatch: mechanical — 呼び出しの置き換え_
   - _Requirements: 4.2_
 
-- [ ] 4.2 席のゴーストの 4 つの値を型 `SeatGhost` にまとめる
+- [x] 4.2 席のゴーストの 4 つの値を型 `SeatGhost` にまとめる
   - 実行系（起動の鍵つき）・kanade の送り手・seriko の送り手・ゴーストの根を、`areka-interface` の 1 つの型にする。テスト用の記憶の書き手の差し替えの欄も移す
   - `GhostSession` はこの型を欄に持ち、今の読み口は中の値へ渡すだけにする（置き場はまだ移さない）
   - 実行系を起こすたびに `BootKey` を振り、実行系と一緒に返す
@@ -392,3 +392,4 @@
 - 3.4: `close_tick` は `FrameFinalize` の中で順を持たない。`FrameFinalize` の系から知らせを送らず、`drain_layer_notices` も呼ばない。
 - 3.4: 受け手を `subscribe` して `tell` する World は、`register_frame_system` か受け手の系の登録で `LayerNoticeDrain` の段を持たせる（段が無いと取り出しが panic する）。
 - 4.1: テストの `seat_like_production`（`alloc_idle_tests.rs`・`alloc_talk_test_support.rs`）は、席のセッションを `mem::replace` で丸ごと置き換える。4.3 で、取り出して入れ直す形か、席の `SeatGhost` へ送り手を据える形に直す。
+- 4.2: 起動の鍵は起動が成功した後に作られる。7.6 で `ScriptCueSinks::for_boot` へ渡すため、受け口を組むより前（`boot_runtime` の先頭）へ移す。分けずに据えたときの `error!` は `GhostSession::attach_runtime` に在るので、4.3 で据え方を変えるときに落とさない。

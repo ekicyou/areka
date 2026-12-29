@@ -91,9 +91,12 @@ fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
 fn rebuilt_runtime_is_attached_to_the_same_unit() {
     let mut rig = running_a();
     let old_kanade = session_for_test(&rig.world).and_then(|s| s.kanade().cloned());
+    let boot_key = |rig: &SwitchRig| session_for_test(&rig.world).and_then(|s| s.seat_ghost.boot());
+    let old_key = boot_key(&rig).expect("起こした実行系の鍵が在る");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
+    let new_key = boot_key(&rig);
     let new_answers = session_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .is_some_and(|k| kanade_answers(&k));
@@ -111,6 +114,10 @@ fn rebuilt_runtime_is_attached_to_the_same_unit() {
     );
 
     assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert!(
+        new_key.is_some_and(|key| key != old_key),
+        "起こし直すと鍵も新しい: {old_key:?} → {new_key:?}"
+    );
     assert_eq!(
         (shape, new_answers, old_dead, booted),
         (Some((true, true, true, true)), true, true, true),

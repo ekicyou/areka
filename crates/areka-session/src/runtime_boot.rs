@@ -8,9 +8,10 @@
 //! World は変わらない。
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
-use areka_ghost::sink::BootCueSink;
+use areka_ghost::sink::{BootCueSink, BootKey};
 use areka_ghost::{
     GhostBootError, GhostBootOptions, GhostRuntime, ShioriWiring, SystemVarWiring, TickerMode,
 };
@@ -137,10 +138,17 @@ pub fn parallel_sinks(sources: &CueSinkSources) -> Vec<Box<dyn BootCueSink>> {
     ]
 }
 
+/// 起動の鍵を新しく振る（プロセスの中で同じ値を 2 度返さない）。
+pub(crate) fn mint_boot_key() -> BootKey {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    BootKey(NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 /// 実行系の側の起動: 束の複製から sink（並びは [`runtime_sinks`] と [`parallel_sinks`]）を組み、交代モードの門つきで
 /// （置き場が在れば）起こし、成立したら受信端を World へ据える。`Err` のとき World は変わっていない。
 ///
 /// 停止通知の送出端は引数 `kanade_stop` をそのまま kanade へ渡す（ここでは channel を作らない）。
+/// 戻りの鍵は、起こすたびに新しく振る（[`mint_boot_key`]）。
 /// 起動の由来は kanade の起動の根（`OnBoot`／`OnGhostChanged`／読み直し）の選択へ渡る。
 pub fn boot_runtime(
     world: &mut World,
@@ -148,7 +156,7 @@ pub fn boot_runtime(
     sources: &CueSinkSources,
     kanade_stop: Sender<KanadeNotice>,
     shell: Option<&str>,
-) -> Result<GhostRuntime, GhostBootError> {
+) -> Result<(GhostRuntime, BootKey), GhostBootError> {
     let RuntimeInputs {
         ghost_root,
         balloon_root,
@@ -198,7 +206,7 @@ pub fn boot_runtime(
         }
     };
     install_lines(world, &ghost_root, &runtime, lines, sources.clock.clone());
-    Ok(runtime)
+    Ok((runtime, mint_boot_key()))
 }
 
 /// 窓の在るゴーストの起動の選択肢（本番の [`boot_runtime`] と spine が同じ物を使う）。strict の判定は

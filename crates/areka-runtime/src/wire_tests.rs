@@ -108,7 +108,7 @@ fn boot_balloon_faces_reach_seriko_before_the_first_script() {
         sources: &CueSinkSources,
         _: Sender<KanadeNotice>,
         _: Option<&str>,
-    ) -> Result<areka_ghost::GhostRuntime, GhostBootError> {
+    ) -> Result<(areka_ghost::GhostRuntime, BootKey), GhostBootError> {
         let mut sink = sources.surface.clone();
         for key in ["0", "99"] {
             sink.emit(TalkCue::scheduled(
@@ -265,7 +265,7 @@ fn a_composite_boot_hands_the_borrowed_first_surfaces_to_naming() {
         sources: &CueSinkSources,
         _: Sender<KanadeNotice>,
         _: Option<&str>,
-    ) -> Result<areka_ghost::GhostRuntime, GhostBootError> {
+    ) -> Result<(areka_ghost::GhostRuntime, BootKey), GhostBootError> {
         let mut sink = sources.surface.clone();
         for scope in ["2", "3"] {
             sink.emit(dola::cue::test_support::carrier_cue(

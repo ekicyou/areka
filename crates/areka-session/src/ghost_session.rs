@@ -25,6 +25,7 @@ use crate::readme;
 use crate::runtime_boot::CueSinkSources;
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
+use areka_interface::seat_ghost::SeatGhost;
 
 #[path = "ghost_session_balloon_props.rs"]
 mod ghost_session_balloon_props;
@@ -455,25 +456,15 @@ pub struct BootWiringFailed;
 /// **落としても何も起きない。降ろすのは必ず [`GhostSession::shutdown`] を呼ぶこと**
 /// （`Drop` は終了の理由を持てないので実装しない）。
 pub struct GhostSession {
-    ghost: Option<areka_ghost::GhostRuntime>,
+    /// 席のゴーストの値（実行系・kanade と seriko の送り手・根）。seriko の送り手は、降ろす最初の段で落とす。
+    seat_ghost: SeatGhost,
     pub seriko: Option<areka_actor::ActorHandle>,
     pub loop_ticker: Option<mpsc::Sender<areka_ghost::ticker::TickerMsg>>,
-    /// seriko の送り手の複製（シェル・バルーンの差し替えを seriko へ頼む口）。結線ありの腕だけが
-    /// 持ち、テスト用の組み立てと LogSink の腕は `None`。降ろす最初の段で落とす。
-    seriko_sink: Option<areka_seriko::SerikoSink>,
     /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む）。
     /// 結線ありの腕だけが持つ。束にも seriko の送り手が載るので、降ろす最初の段で落とす。
     sinks: Option<CueSinkSources>,
-    /// kanade への送出端の写し（実行系が無ければ `None`）。実行系から毎回引かずに持つのは、
-    /// テストが実行系を起こさずに送出端だけを差せるようにするため（[`GhostSession::for_test`]）。
-    kanade: Option<Sender<KanadeMsg>>,
     /// 起動ごとの kanade の知らせ（止まった・落ち着いた・切り替えの取り消し）の受信端。
     notices: Receiver<KanadeNotice>,
-    /// 起こしたゴーストの根（`ghost/<フォルダ名>`・起動の結線の入力のもの）。
-    ghost_dir: PathBuf,
-    /// テスト用の記憶の書き手（実行系を起こさずに差し替えの後始末の記憶を観測する）。
-    #[cfg(any(test, feature = "test-support"))]
-    memory_publisher_for_test: Option<areka_sylphya::SylphyaPublisher>,
     /// 窓への結線が成立せず LogSink の起動へ倒れた単位か（倒れた先の成否を問わない・生涯で不変）。
     /// 結線ありの腕・切替の経路・テスト用の組み立ては偽。
     logsink_fallback: bool,
@@ -551,7 +542,7 @@ pub fn boot_ghost(
             // 倒れ先は席を知らないので、記憶の送り口は席を据える所が結ぶ。起動成功時の記憶の書き込みは
             // wired 経路と同じ 1 か所で行う。
             crate::boot_seam::on_boot_ok(world, None, target.origin, &runtime, ghost, balloon);
-            Some(runtime)
+            Some((runtime, crate::runtime_boot::mint_boot_key()))
         }
         Err(err) => {
             if is_benign_boot_error(&err) {
@@ -577,19 +568,14 @@ pub fn boot_ghost(
     // フォールバック経路に seriko アクター・loop ticker はない（実 sink 結線が成立していない）。
     // 倒れたことは倒れた先の成否によらず単位に残す（印の判定の材料）。
     GhostSession {
-        kanade: runtime.as_ref().map(|r| r.kanade().clone()),
+        seat_ghost: SeatGhost::new(runtime, None, ghost_root),
         notices,
-        ghost: runtime,
         seriko: None,
         loop_ticker: None,
-        seriko_sink: None,
         sinks: None,
-        ghost_dir: ghost_root,
         logsink_fallback: true,
         compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
         runtime_wiring: None,
-        #[cfg(any(test, feature = "test-support"))]
-        memory_publisher_for_test: None,
     }
 }
 
@@ -707,13 +693,13 @@ fn boot_wired(
         ghost = outcome
             .ghost
             .as_ref()
-            .and_then(|r| r.mount().names.name.as_deref())
+            .and_then(|(r, _)| r.mount().names.name.as_deref())
             .unwrap_or(""),
         "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
     );
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
-    if let Some(runtime) = outcome.ghost.as_ref() {
+    if let Some((runtime, _)) = outcome.ghost.as_ref() {
         let tables = outcome
             .wiring
             .as_ref()
@@ -735,19 +721,14 @@ fn boot_wired(
     // （`wire_mouse_input` と同じ gating）。
     areka_input::balloon::wire_balloon_choice(world);
     Ok(GhostSession {
-        kanade: outcome.ghost.as_ref().map(|r| r.kanade().clone()),
+        seat_ghost: SeatGhost::new(outcome.ghost, outcome.seriko_sink, ghost_dir),
         notices,
-        ghost: outcome.ghost,
         seriko: outcome.seriko,
         loop_ticker: outcome.loop_ticker,
-        seriko_sink: outcome.seriko_sink,
         sinks: outcome.sources,
-        ghost_dir,
         logsink_fallback: false,
         compose_mode: outcome.compose_mode,
         runtime_wiring: outcome.wiring,
-        #[cfg(any(test, feature = "test-support"))]
-        memory_publisher_for_test: None,
     })
 }
 

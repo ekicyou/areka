@@ -203,7 +203,7 @@ fn a_section_of_the_boot_talk_reaches_the_flow_sinks() {
     .build();
     let mut world = World::new();
     let inputs = emo2_inputs(&sample, backend);
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let (runtime, _) = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,
