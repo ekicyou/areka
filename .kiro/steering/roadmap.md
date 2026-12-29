@@ -49,7 +49,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 - **最小実装＋薄い拡張シーム**: 使う分だけ実装し、拡張は型/レジストリの口だけ残す。抽象は「2 例目の実物」が要求してから。動く資産から建てる。
 - **粒度基準**: 1 ユニット＝単一 pass/fail の独立観測。純粋層は fixture/mock 直入力で切る。UI 位置決め・座標系は本番ゴースト（実 emo2）＋実 DPI（≠96）が観測条件（記憶 areka-placement-real-ghost-first）。
 - **語彙完備・配線ゼロの追跡**: 先送りシームには狭い `#[allow(dead_code)]`＋実在理由の doc を義務付け、消費者ゼロの検出は棚卸の定期監査項目。
-- **1 ファイル 1,000 行**: 機械の番人 `crates/log-capture-kit/tests/file_length_guard_test.rs`（例外表・暗黙増加不可・**どの spec も例外表に触れない**）。2026-12-28 棚卸67の実測で上限の近く（本番のファイル）: emo-present の `shell_target.rs` 957・`crates/areka-emo-text/src/look.rs` 983・`drain_resnap.rs` 976・`balloon_visibility_phase.rs` 974・`viewbox_draw_underline.rs` 966・kanade の `actor.rs` 964・`viewbox_draw_glyphs.rs` 956・kanade の `schedule/steady.rs` 954・emo-text の `actor.rs` 952・wintf の `zorder_pair.rs` 950・seriko の `looper.rs` 940・areka-ghost の `runtime.rs` 940・areka-sakura の `compile.rs` 911。seriko の `state.rs` 955・`areka-parsers` の `shell/decode.rs` 954（12-28 実測）。テストのファイル: `transition_judge_tests.rs` 999・`layout_styled_tests.rs` 998・`thumbnail_tests.rs` 970・`choice_tests.rs` 967・`viewbox_draw_underline_tests.rs` 999・`crates/areka-emo-text/tests/visual_tree_answer_test.rs` 998・`viewbox_draw_glyph_reuse_tests.rs` 996・`draw_metrics_styled_tests.rs` 996・`with_default_guard_test.rs` 984・`draw_line_store_tests.rs` 984・`viewbox_draw_decoration_tests.rs` 977・`crates/areka/src/update/worker_tests.rs` 980・wintf の `insets_message_tests.rs` 956・`switch_finish_tests.rs` 954・areka-input の `user_break_tests.rs` 972・`actor_region_warn_tests.rs` 967（例外表に載るものは番人の表が正本）。足すときは新しいファイルへ。
+- **1 ファイル 1,000 行**: 機械の番人 `crates/log-capture-kit/tests/file_length_guard_test.rs`（例外表・暗黙増加不可・**どの spec も例外表に触れない**）。2026-12-29 棚卸68の実測で上限の近く（本番のファイル）: emo-present の `shell_target.rs` 968・`crates/areka-emo-text/src/look.rs` 983・`drain_resnap.rs` 976・`balloon_visibility_phase.rs` 974・`viewbox_draw_underline.rs` 966・kanade の `actor.rs` 968・`viewbox_draw_glyphs.rs` 956・kanade の `schedule/steady.rs` 954・emo-text の `actor.rs` 952・wintf の `zorder_pair.rs` 950・areka-runtime の `frame/switch.rs` 948・seriko の `looper.rs` 944・areka-ghost の `runtime.rs` 940・areka-sakura の `compile.rs` 922。seriko の `state.rs` 968・`areka-parsers` の `shell/decode.rs` 954。テストのファイル: `transition_judge_tests.rs` 999・`layout_styled_tests.rs` 998・`thumbnail_tests.rs` 970・`choice_tests.rs` 967・`viewbox_draw_underline_tests.rs` 999・`crates/areka-emo-text/tests/visual_tree_answer_test.rs` 998・`viewbox_draw_glyph_reuse_tests.rs` 996・`draw_metrics_styled_tests.rs` 996・`with_default_guard_test.rs` 984・`draw_line_store_tests.rs` 984・`viewbox_draw_decoration_tests.rs` 977・`crates/areka/src/update/worker_tests.rs` 980・wintf の `insets_message_tests.rs` 956・`switch_finish_tests.rs` 958・areka-input の `user_break_tests.rs` 972・`actor_region_warn_tests.rs` 967（例外表に載るものは番人の表が正本）。足すときは新しいファイルへ。
 - **決定論テスト網羅は必達**・**ログ無し失敗経路の禁止**・**終了経路は正規実装**（記憶 deterministic-test-coverage-mandate／areka-log-first-no-silent-failure／canonical-not-minimal-lifecycle）。
 - **外部依存の追加は `tech.md` へ「意図的依存追加」を登記し開発者が承認する**（`encoding_rs` の前例）。α で登記したのは **`miniz_oxide` 0.9（`nar-install`・2026-09-18 承認済・推移的依存は `adler2` 1 本。2026-10-04 に `mcp-dump-images` が PNG の圧縮でも使うことを承認）**、`md-5` は要らなくなった（`update-engine` 2026-09-24 完了＝MD5 は OS の CNG・`tech.md` 登記済み）。HTTP は WinHTTP（`windows-core` と自分の非公開の束縛）で crate を足さない。
 
@@ -384,7 +384,7 @@ Opus
   - **`range-choice-tag` の触る場所が増えた**（✅ `anchor-tag-canon` の作りを使い回す形で測り直した）: dola の `cue/{command,sink,runtime}.rs`・`crates/areka-ghost/src/sink.rs`・`crates/areka/src/mcp/check_script_judge.rs`。`check_script_judge.rs` を触る spec（`font-size-keywords`・`check-script-arg-checks`・`mcp-strict-errors`・✅ `script-impact-tiers`）と互いに直列。kanade には触らない＝`mcp-kanade-tools` と並べられる（棚卸㉖: `balloon-text-bugs` の後は `emo2_boot/talk_lifecycle.rs` にも範囲の合図の腕を 1 つ足す＝「`emo2_boot/` に触らない」は古くなった）。
   - **emo-text の席を使う spec**（新しいソースファイルを足す）: ✅ `emo-text-color-glyph-reuse`（12-25 着地）・`balloon-font-file`・✅ `balloon-text-bugs`（C7-②・10-16 着地＝使った）・`anchor-style-canon`・✅ `text-typesetting`（12-27 着地）・`talk-fast-forward`。使わない: ✅ `choice-ranges-one-function`（10-31 着地）・`font-size-keywords`・`link-context-copy`・`balloon-link-hover`・`range-choice-tag`。足さずに済ませられる: `choice-marker-styling`・`real-run-log-noise`。**棚卸㉓の宿題の答え**＝`choice-marker-styling` は新しいファイルを足さなければ列の頭（`range-choice-tag`）と並べられる（`choice.rs` の重なりは ✅ `anchor-tag-canon` の着地で消えた）。
   - **kanade の上限**: `mcp-kanade-tools`（C6-②）が最初に `msg.rs` のテストを出し `schedule/mod.rs` を割る。その後ろの `script-security-level`・`sakura-time-critical`・`mouse-click-wheel-events`・`inputbox-user-input`・`balloon-link-hover`・`talk-fast-forward` は、割った後の形に足す。✅ `farewell-talk-status` の申し送り（「再生中か」の判定を相の側へ移す）も `mcp-kanade-tools` が引き取る。
-  - **`main.rs`（748 行・上限の 1,000 行まで余裕がある）を触る spec は互いに直列**: 今触る見込みがあるのは `double-boot-guard`（✅ `msix-single-application` は 12-27、✅ `msix-notification-listener` は 12-28 着地）。`tasktray-icon` は触らずに済む（系の登録は `crates/areka/src/reactor/` の中）。
+  - **`main.rs`（753 行・上限の 1,000 行まで余裕がある）を触る spec は互いに直列**: 今触る見込みがあるのは `double-boot-guard`（✅ `msix-single-application` は 12-27、✅ `msix-notification-listener` は 12-28 着地）。`tasktray-icon` は触らずに済む（系の登録は `crates/areka/src/reactor/` の中）。
   - **emo-present の `balloon.rs`**: ✅ `balloon-webp-names`（名前から絵を引く所をそろえた）→ `balloon-canon-residue`。
 - **棚卸㉕で列に足したこと**（2026-10-16・表の行の書き換えは 2 か所＝文字とバルーンの列の頭に `balloon-text-bugs`、シェルの element の列で `animated-image-import` を `collisionex-regions` の前へ。ここが足し分の正本）:
   - **カタログの鎖の順を版の段に合わせて改めた**: `baseware-root-list` → ✅ `user-data-root`（10-17 着地） → ✅ `write-failure-notice`（10-17 着地） → ✅ `ghost-inner-balloon`（10-23 着地） → `shell-companion-balloon`（棚卸㉔の順の 3 本目と 4 本目を入れ替えた）。`ghost-inner-balloon`（版に縛らない）が `write-failure-notice`（v0.0.3）の前に居たのはファイルの順だけ（重なりは `boot_resolve.rs` の別の関数）で、前の版が後の列を待つ逆向きになっていた。`write-failure-notice` は `baseware-root-list` と並べられない（起動中の印の名前を引く `running_name(&ctx.root, …)` の呼び手＝`main.rs`・`boot_resolve.rs`・`emo2_boot/ghost_switch.rs` を `baseware-root-list` が根の一覧へ替える）。
@@ -555,7 +555,7 @@ Opus
 | `nicxlive-rs`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | nicxlive（nijilive の C++ 移植・BSD-2）を Rust から使う独立したクレート `nicxlive-sys`（cmake でのビルド・純粋な C の shim・bindgen）と `nicxlive`（安全な API）を作り、crates.io に出す。x64・ARM64・i686 のクロスコンパイルの試しを CI に入れて門にする。テスト用のモデルで読み込みと命令の数を照合する。細部は brief | 45 タスク・実装を始められる（brief に ✅ `msix-store-release` の申し送り＝ランナーの名札は `windows-2025` へ・PR で走るワークフローは `pr-check.yml` が先に在る） | 版に縛らない。新しいクレートと公開の段だけを触るので、割り込みでいつでも取れる | なし | ○（C++ をつなぐ境目と crates.io に出す型の、先例の無い約束） |
 | `puppet-d3d11-draw`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | パペットを D3D11 でテクスチャへ描き、今の D2D の描画の木の 1 節として合成する。固定機能で写せるブレンド 4 種・ステンシルのマスク・DynamicComposite・DynamicComposite の中のマスクの行列の補正（上流への issue は下書きまで）。Midori の 3 状態で確かめる。細部は brief | L（20〜28） | 版に縛らない。wintf の描画の木を触るので、`crate-tangle-*` と同じウェーブに置かない | `nicxlive-rs` | − |
 | `puppet-blend-full`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | ブレンドの残り 15 種・多段のブレンド・emission と bump・Mask の種類と dodge のマスクを描く。自作のテスト用のパペットで種類ごとに確かめる。細部は brief | M（10〜16） | 版に縛らない。`puppet-shell` と並べて走れる | `puppet-d3d11-draw` | − |
-| `puppet-shell`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | シェルの `descript.txt` のキーでパペットのシェルを読み、`surfaceN` の `param` の行（パラメータの値の組）を `\s[N]` で切り替える。読み込みの道の分かれ目・毎フレームの Tick・窓の大きさと原点・配置の測り。細部は brief | M〜L（14〜22） | 版に縛らない。読み込みの道を触るので `composite-shell`・`shell-multi-compose` と同じウェーブに置かない | `puppet-d3d11-draw` | − |
+| `puppet-shell`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | シェルの `descript.txt` のキーでパペットのシェルを読み、`surfaceN` の `param` の行（パラメータの値の組）を `\s[N]` で切り替える。読み込みの道の分かれ目・毎フレームの Tick・窓の大きさと原点・配置の測り。細部は brief | M〜L（14〜22） | 版に縛らない。読み込みの道を触るので `shell-multi-compose` と同じウェーブに置かない | `puppet-d3d11-draw` | − |
 | `puppet-hit-id`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | パペットのパーツごとの ID を GPU の当たりの絵（`IdTarget`）へ描き、`surfaces.txt` に書いたパーツと collision の名前の対応で SHIORI のイベントへ渡す。細部は brief | M（8〜14） | 版に縛らない | `puppet-shell` | − |
 | `puppet-keyframe-param`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | キーフレームの `target,param,名前` でパペットのパラメータを動かす。2 軸は `-x`・`-y` に分け、重ね方は加算。文法の第 20 版に入れるかは要件の段で開発者が決める。細部は brief | M（8〜14） | 版に縛らない | `puppet-shell`・`keyframe-definition`・`dola-keyframe-playback` | − |
 | `puppet-sample-shell`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | 公開のモデル Midori（CC BY 4.0・seagetch）を無改変のまま取り込み、パペットのシェルの見本を作る。表情の切り替え・当たり・瞬きと呼吸のキーフレームを書き、クレジットを載せる。置き場・配る物に入れるか・大きいバイナリの置き方は要件の段。細部は brief | S〜M（5〜9） | 版に縛らない | `puppet-shell`・`puppet-hit-id`・`puppet-keyframe-param` | − |
@@ -610,7 +610,8 @@ Opus
 - **`tools/perf` の実走していない 3 経路**（S）。`invoke-perf-run.ps1` へ `-GhostRoot`／`-BalloonRoot` を渡す実走・`invoke-followup-checks.ps1` の単独起動・`check-quiet.ps1`。性能改善ループを次に回す前に 3 経路を通す（2026-10-16 に `perf-tools-console-encoding` が `tools/perf` の 9 ファイルを書き替えた〔子の出力を UTF-8 で読む形〕。3 経路は書き替えの後もまだ実走していない＝次に回す前に通す重みが増した・棚卸㉖）。
 - **性能改善ループの測る側の直し**（S〜M・持ち主なし・性能の改善をまた始めるときに起票）: 副指標の数の決まり（`tools/perf/perf-compare.py` の `count` の規則が、1 件の差を悪化と読む）・段③〔関数別〕の実採取・`draw-load-parity` の未計測の項目。負荷を減らす本体（刻みを省く門）は既定で働いている。
 - **中継 `areka-mcp-bridge.exe` が arm64 の機械で起きるかの確かめ**（2026-10-18 棚卸㉗で「次のリリースへの申し送り」から移した・持ち主なし・開発者の机は x64）。`/release` の走りで arm64 の組み立てが通ることは記録される（`v0.0.3` の見どころにも事実として書いた）。arm64 の機械が手に入るまで未了のまま。 割り込み時刻の読み取り（`QueryUnbiasedInterruptTimePrecise`・✅ `dola-interrupt-ticks` が時計にした）も arm64 の実機では走らせていない。
-- **一度だけ落ちた試験と、一度だけ出た出力**（原因未調査・再発したら出力を添えて起票）: 全体テストの `perf loop selftest` の段で、`perf-ledger.py` の自己検査の台帳への追記が 1 回失敗した（12-22・終了コード 4・`impl-watch-desk-before-stop` の実装の検証・この spec は `tools/` に触っていない。単独の回し直しで 42 件すべて成功）。本体（`crates/areka`）の `install::desk` の 3 本（`fetch_queue_tests::next_url_is_fetched_after_an_error_or_a_panic`・`worker_gone_tests::panicking_thread_reports_and_clears_the_gate`・`overwrite_tests::between_tests::a_worker_that_panics_while_extracting_lets_the_switch_boot_the_ghost`）が、トークの確保のテストを並べて回す形にした `tools/test-all.ps1` の `x64 workspace tests` で 1 回赤（12-22・`reactor-cycle-first-open` の完了の全体テスト・55205cacc。わざと panic させた背景のスレッドが 3 本とも 30 秒の待ちの間に終わらなかった。本 spec は install に触っていない。3 本だけの回し直しは 6 回とも緑、`areka` の実行ファイルの全部でもこの 3 本は緑）。`real-run-kit --test fake_mcp_test` の `child_dying_in_call_is_child_exited`（10-31・`emo-atlas-palette-alpha` の完了の全体テスト＝偽の子が 53500 番を束ねられず `ListenFailed`〔os error 10048＝ほかのものがそのポートを使っていた〕で、期待の `ChildExited` にならなかった。本 spec はこの crate に触っていない。赤の対象だけの回し直しで 8 本とも緑）・`wintf --test graphics` の `STATUS_ACCESS_VIOLATION`（10-04・他のセッションの cargo と並走した `cargo test --workspace -j 4` で 60 秒を超えて止まった後に落ちた。単独では 97 本すべて緑。完了 `wintf-gpu-test-crash` と同じ形・`areka-test-binary-stability` の件 1（旧 `areka-test-threads-av`）は範囲外と明記）。`areka-mcp` の `server::server_gate_help_tests::bad_origin_is_403_before_mcp` が全体テストの負荷の下で 1 回赤（10-04・os error 10053・単独では緑）。`cargo test -p areka-emo-present` の出力に `__rust_alloc_error_handler` のバックトレース行が 1 回だけ混じった（10-05・終了コード 0）。wintf のツールチップのテスト（マウスを動かす検査）で、テストの実行ファイルが 1 回だけ `0xc0000409` で落ちた（10-08・人の手のマウスが混ざった直後・再現せず。`completed/areka-P0-wintf-tooltip/tasks.md` の Implementation Notes。また出たら `--nocapture` の出力を添える）。wintf のユニットテスト `ecs::graphics::visual` の `systems_tests`・`systems_promotion_tests` の 22 本が、`tools/test-all.ps1` の x64 の段の中で「60 秒を超えて走っている」と出たきり 77 分止まった（11-19・`audit-pilot` の完了の前の全体テスト・84f5f10b1・開発者の承認でテストの実行ファイルを止めた。`cargo test -p wintf --lib` だけを回し直すと 1578 本が 7 秒で緑・再現せず。また出たら、止まったときのスレッドの様子（`procdump -ma` など）と同時に走っていたテストの実行ファイルの名前を添えて起票）。本体（`crates/areka`）の `session_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が `cargo test -p areka --bins` を並列で回したときに 1 回赤（11-29・`ghost-alias-file` の実装の確かめ・単独では緑・本 spec は session に触っていない）。**棚卸㉒で外したもの**: `fallback_tests` の 2 本・`install::desk::overwrite_tests` の 2 本・`emo2_boot::spine` の 3 本・`sample-ghost-kit` の展開テストの os error 5（`target\nar-samples\work` の退避と同じ族）は `ghost-session-test-load-flake` が引き取った。`tools/test-all.ps1` の x64 の段の終了コード -1 は C: の空きが 35MB だったときの環境の問題として閉じた。`areka-mcp-bridge --test exe_test` の `a_reply_coming_more_than_5s_after_stdin_closed_is_dropped_and_the_exit_code_is_0` と `without_areka_or_a_cache_the_built_in_definitions_answer_and_leave_a_record` が全体テストの負荷の下で 1 回赤（11-28・`mcp-set-property` の最終検証・橋が 15 秒止まって 5 秒の上限を越えた・そのクレートだけ回し直すと 10 本とも緑）。`areka --bins` の `runtime_tests::spine::boot_smoke_tests::spine_harness_boots_scripted_ghost_and_reaches_attach_ready` がゴーストを畳む 30 秒の待ちで 1 回赤（11-28・`property-query-channels` の実装の確かめ・単独 3 回と回し直しと全体テストでは緑）。
+- **ストアの認定の後にすること**（開発者の手・手順は `doc/store/checklist.md` の 7〜8 章）: 認定が通ったら、「ストアでの公開の後」の印を外し、CI からの提出を有効にする。公開の期限の目安は 2027-03-23。
+- **一度だけ落ちた試験と、一度だけ出た出力**（原因未調査・再発したら出力を添えて起票）: 合成シェルの使用中のメモリが 1 回だけ 1.103 倍（786.4 MiB・合格の線は 1.1 倍・3 回の中央値は 1.01 倍・12-28・`completed/composite-shell/tasks.md`）。`sample-ghost-kit` が片付けの失敗の行を標準エラーへ 1 行出した（12-28・試験は緑・同じ記録）。全体テストの `perf loop selftest` の段で、`perf-ledger.py` の自己検査の台帳への追記が 1 回失敗した（12-22・終了コード 4・`impl-watch-desk-before-stop` の実装の検証・この spec は `tools/` に触っていない。単独の回し直しで 42 件すべて成功）。本体（`crates/areka`）の `install::desk` の 3 本（`fetch_queue_tests::next_url_is_fetched_after_an_error_or_a_panic`・`worker_gone_tests::panicking_thread_reports_and_clears_the_gate`・`overwrite_tests::between_tests::a_worker_that_panics_while_extracting_lets_the_switch_boot_the_ghost`）が、トークの確保のテストを並べて回す形にした `tools/test-all.ps1` の `x64 workspace tests` で 1 回赤（12-22・`reactor-cycle-first-open` の完了の全体テスト・55205cacc。わざと panic させた背景のスレッドが 3 本とも 30 秒の待ちの間に終わらなかった。本 spec は install に触っていない。3 本だけの回し直しは 6 回とも緑、`areka` の実行ファイルの全部でもこの 3 本は緑）。`real-run-kit --test fake_mcp_test` の `child_dying_in_call_is_child_exited`（10-31・`emo-atlas-palette-alpha` の完了の全体テスト＝偽の子が 53500 番を束ねられず `ListenFailed`〔os error 10048＝ほかのものがそのポートを使っていた〕で、期待の `ChildExited` にならなかった。本 spec はこの crate に触っていない。赤の対象だけの回し直しで 8 本とも緑）・`wintf --test graphics` の `STATUS_ACCESS_VIOLATION`（10-04・他のセッションの cargo と並走した `cargo test --workspace -j 4` で 60 秒を超えて止まった後に落ちた。単独では 97 本すべて緑。完了 `wintf-gpu-test-crash` と同じ形・`areka-test-binary-stability` の件 1（旧 `areka-test-threads-av`）は範囲外と明記）。`areka-mcp` の `server::server_gate_help_tests::bad_origin_is_403_before_mcp` が全体テストの負荷の下で 1 回赤（10-04・os error 10053・単独では緑）。`cargo test -p areka-emo-present` の出力に `__rust_alloc_error_handler` のバックトレース行が 1 回だけ混じった（10-05・終了コード 0）。wintf のツールチップのテスト（マウスを動かす検査）で、テストの実行ファイルが 1 回だけ `0xc0000409` で落ちた（10-08・人の手のマウスが混ざった直後・再現せず。`completed/areka-P0-wintf-tooltip/tasks.md` の Implementation Notes。また出たら `--nocapture` の出力を添える）。wintf のユニットテスト `ecs::graphics::visual` の `systems_tests`・`systems_promotion_tests` の 22 本が、`tools/test-all.ps1` の x64 の段の中で「60 秒を超えて走っている」と出たきり 77 分止まった（11-19・`audit-pilot` の完了の前の全体テスト・84f5f10b1・開発者の承認でテストの実行ファイルを止めた。`cargo test -p wintf --lib` だけを回し直すと 1578 本が 7 秒で緑・再現せず。また出たら、止まったときのスレッドの様子（`procdump -ma` など）と同時に走っていたテストの実行ファイルの名前を添えて起票）。本体（`crates/areka`）の `session_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が `cargo test -p areka --bins` を並列で回したときに 1 回赤（11-29・`ghost-alias-file` の実装の確かめ・単独では緑・本 spec は session に触っていない）。**棚卸㉒で外したもの**: `fallback_tests` の 2 本・`install::desk::overwrite_tests` の 2 本・`emo2_boot::spine` の 3 本・`sample-ghost-kit` の展開テストの os error 5（`target\nar-samples\work` の退避と同じ族）は `ghost-session-test-load-flake` が引き取った。`tools/test-all.ps1` の x64 の段の終了コード -1 は C: の空きが 35MB だったときの環境の問題として閉じた。`areka-mcp-bridge --test exe_test` の `a_reply_coming_more_than_5s_after_stdin_closed_is_dropped_and_the_exit_code_is_0` と `without_areka_or_a_cache_the_built_in_definitions_answer_and_leave_a_record` が全体テストの負荷の下で 1 回赤（11-28・`mcp-set-property` の最終検証・橋が 15 秒止まって 5 秒の上限を越えた・そのクレートだけ回し直すと 10 本とも緑）。`areka --bins` の `runtime_tests::spine::boot_smoke_tests::spine_harness_boots_scripted_ghost_and_reaches_attach_ready` がゴーストを畳む 30 秒の待ちで 1 回赤（11-28・`property-query-channels` の実装の確かめ・単独 3 回と回し直しと全体テストでは緑）。
 - **着せ替えの同時実行 `bindgroup*.addid`**（XS〜S・区分 C・持ち主なし・網羅台帳 `assets.toml` の 3 行が absent）: ある着せ替えを着せたときに、`addid` に書いた着せ替えも一緒に着せる正典のキー。今の areka はどの綴りも読まない。`composite-shell` は扱わない。
 - **`--offline-dump` の端**（XS〜S・棚卸㉙・完了 `offline-surface-dump` の Implementation Notes 7.2・7.6）。`!surface4` の形を読まない（SSP での振る舞いは未測定）・`--dump-output-prefix` が絶対パスや `..` を止めない。どちらも要件の外として置いたもの＝開発用の道具なので、困った人が出たら `offline-surface-dump` の後続として起票する。
 - **✅ `audit-test-kits` の次の機会に確かめる 3 件**（2026-11-20 棚卸㊵・XS・持ち主なし・`completed/audit-test-kits/research.md` の 14.8 節＝要件 8.3・決め D11）: ⑴ `window_link_real_run` を環境変数で明示して回したとき、同梱バルーンが同じ置き場へ写り、試験が今までどおり通る ⑵ 同梱バルーンを持つ検体を `fold-samples -- --check` に通したとき、終了 0 で不一致 0 ⑶ 検体を畳み直して往復が食い違ったとき、`vendors/` の `.nar` が書き換わっていない。次にその試験か道具を回す spec が確かめ、外れたら出力を添えて起票する。
@@ -744,7 +745,7 @@ Opus
 - [ ] talk-fast-forward -- クリックで進める・`\x`／`\x[noclear]`・`clickwaitmarker.*`。Dependencies: areka-P0-shell-balloon
 - [ ] text-ruby -- `\![text,ruby,…]`・`line_height`・`letter_spacing`。Dependencies: text-typesetting
 - [ ] balloon-markers -- `onlinemarker`・`number` と `\![set,balloonnum]`・SSTP の印（表示だけ）・装飾の系列。Dependencies: areka-P0-shell-balloon（`arrow*` と手動スクロールは ✅ `balloon-scroll-arrows` が作った）
-- [ ] balloon-scroll-fade -- 押し出される行（列）のフェード（areka 独自・既定は無効）。Dependencies: balloon-scroll-arrows（✅ 着地）
+- [x] balloon-scroll-fade -- 押し出される行（列）のフェード（areka 独自・既定は無効）。Dependencies: balloon-scroll-arrows（✅ 着地）
 - [ ] balloon-element-order -- `balloon` の element定義を並び順どおりの重ね順で描く（`shell-balloon` の縮めを外す追跡 spec）。Dependencies: areka-P0-shell-balloon
 
 ### 動く画像（α 後・2026-10-01 `/kiro-discovery` で起票）
@@ -762,10 +763,10 @@ Opus
 - [x] areka-P0-animated-image-decode -- APNG・動く WebP（動く GIF は 2026-10-04 の裁定で非対応）の全部のコマ・待ち時間・繰り返し回数を読み、アトラスにコマの番号で載せる。Dependencies: α 完成宣言
 - [x] areka-P0-surface-element-nesting -- element定義でサーフェスを置く（数字だけ＝番号）・子の当たり判定・子の時計は独立。Dependencies: α 完成宣言
 - [x] areka-P0-animated-image-playback -- 動く絵を子サーフェスへ分解して置く自動アニメーション・interval `always`。Dependencies: areka-P0-animated-image-decode, areka-P0-surface-element-nesting
-- [ ] animated-image-import -- `import` メソッド（10-05 棚卸㉒で animated-image-playback から切り出し）。Dependencies: areka-P0-animated-image-playback
+- [x] animated-image-import -- `import` メソッド（10-05 棚卸㉒で animated-image-playback から切り出し）。Dependencies: areka-P0-animated-image-playback
 - [x] placement-measure-bake-once -- 起動の採寸で動く絵の全コマを読んで捨てない・バルーンを scope ごとに 2 回焼かない（2026-10-05 起票）。Dependencies: areka-P0-animated-image-decode
 - [x] element-clipping-option -- element定義の `--clipping` で矩形だけを描き、付けた element定義では動く絵として読まない（正典 C2・2026-10-05 起票）。Dependencies: areka-P0-animated-image-decode, areka-P0-surface-element-nesting
-- [ ] extent-element-offset -- 外形が画像の element定義の X,Y を数えず、はみ出す画像が黙って切られる穴を、ukadoc の外形の定義に照らして直す（2026-10-05 起票）。Dependencies: areka-P0-surface-element-nesting
+- [x] extent-element-offset -- 外形が画像の element定義の X,Y を数えず、はみ出す画像が黙って切られる穴を、ukadoc の外形の定義に照らして直す（2026-10-05 起票）。Dependencies: areka-P0-surface-element-nesting
 
 ### 文字の現れ方（α 後・2026-10-01 `/kiro-discovery` で起票）
 
@@ -950,7 +951,7 @@ Opus
 
 #### Specs (dependency order)
 
-- [ ] draw-methods-canon -- 残りの描画メソッドを element定義・pattern定義で描く（pattern定義の `base` を含む・D2D が支える全部へ・wintf も含めて）。Dependencies: areka-P0-element-base-method
+- [x] draw-methods-canon -- 残りの描画メソッドを element定義・pattern定義で描く（pattern定義の `base` を含む・D2D が支える全部へ・wintf も含めて）。Dependencies: areka-P0-element-base-method
 
 ### ghost-standard-balloon の持ち越し（2026-10-07 完了時の棚卸で `/kiro-discovery` で起票）
 
@@ -959,7 +960,7 @@ Opus
 #### Specs (dependency order)
 
 - [→] areka-P0-dump-balloon-debug-timeout -- （2026-10-11 `areka-P0-mcp-receiver-bugs` の件 2 に吸収・brief は同 spec に写した）debug 版の `dump_balloon` の時間切れを再現して直す（バグ・再現しなければ記録して閉じる）。Dependencies: areka-P0-mcp-dump-images-residue
-- [ ] test-roots-under-target -- テストの一時フォルダを OS の一時フォルダから `target\test-roots` の下へ移す（その他）。Dependencies: areka-P0-ghost-standard-balloon
+- [x] test-roots-under-target -- テストの一時フォルダを OS の一時フォルダから `target\test-roots` の下へ移す（その他）。Dependencies: areka-P0-ghost-standard-balloon
 - [x] areka-P0-dev-helper-x64-clobber -- （2026-10-16 に完了）全体テストの後に i686 の helper が x64 版で上書きされる開発時の罠を解く（その他）。Dependencies: none
 
 ### animated-image-playback の持ち越し（2026-10-07 完了時の棚卸で `/kiro-discovery` で起票）
@@ -970,7 +971,7 @@ Opus
 
 - [ ] clippy-199-lints -- 列挙の外の clippy の赤 2 件（`areka-seriko` の `actor.rs` の `large_enum_variant`・`looper.rs` の `collapsible_if`）と、10-06 時点で残る列挙済みの赤を申し送った。Dependencies: none
 - [ ] coverage-roadmap-refresh -- `briefing-assets.md` の「SERIKO/MAYUNA 世代別対応表」が検査の外で台帳と食い違ったままの件を申し送った。Dependencies: none
-- [ ] draw-methods-canon -- 手書きの `always` のコマの `overlay` 以外の描画メソッドが描かれない件と、`plan.rs` の「非 Overlay method の現在コマ」の `warn!` が `always` の周ごとに出続ける件を申し送った。Dependencies: none
+- [x] draw-methods-canon -- 手書きの `always` のコマの `overlay` 以外の描画メソッドが描かれない件と、`plan.rs` の「非 Overlay method の現在コマ」の `warn!` が `always` の周ごとに出続ける件を申し送った。Dependencies: none
 
 #### Specs (dependency order)
 
@@ -1011,18 +1012,18 @@ Opus
 #### Existing Spec Updates
 
 - [x] areka-P0-seriko-trigger-intervals -- 口パクの `talk`・`runonce`・`periodic` だけを残した（読み手の `shell/` と seriko だけを触る）。Dependencies: none
-- [ ] draw-methods-canon -- 読み手が描画メソッドを運ぶこと・描けるかの門・pattern の `base`・α の 5 語・警告の洪水の停止を残した。Dependencies: element-clipping-option
+- [x] draw-methods-canon -- 読み手が描画メソッドを運ぶこと・描けるかの門・pattern の `base`・α の 5 語・警告の洪水の停止を残した。Dependencies: element-clipping-option
 - [x] areka-P0-winget-manifest-submission -- マニフェストのひな形・手元での確かめ・初回の手提出までを残した（`README.md`・`.github/workflows/` に触らない）。Dependencies: none
 - [x] script-impact-tiers -- 台本が内部の運び手の名前を直に書ける件を議題に足した。Dependencies: none
 - [x] areka-P0-mcp-reload -- （2026-10-22 に完了）受け取り手の表の `"bind"` の字面の件を申し送った。Dependencies: none
-- [ ] shell-tooltip, balloon-link-hover -- 主モニタより上のモニタでの位置（負の y）の実機の確かめを申し送った。Dependencies: none
-- [ ] areka-P0-emily-ghost-verification, shiori4-api -- SHIORI へ渡すフォルダのパスの形（区切りの混在・末尾の区切りなし）を疑い先・議題の候補として申し送った。Dependencies: none
+- [ ] balloon-link-hover -- 主モニタより上のモニタでの位置（負の y）の実機の確かめを申し送った（✅ `shell-tooltip` は WinUI3 の側で確かめたので、wintf のツールチップの分は残る）。Dependencies: none
+- [x] areka-P0-emily-ghost-verification, shiori4-api -- SHIORI へ渡すフォルダのパスの形（区切りの混在・末尾の区切りなし）を疑い先・議題の候補として申し送った。Dependencies: none
 
 #### Specs (dependency order)
 
 - [ ] seriko-script-triggers -- `yen-e`・`never`・台本の `\i[ID]`・`animation*.name` の読み取り（区分 A）。Dependencies: areka-P0-seriko-trigger-intervals, areka-P0-anchor-tag-canon
-- [ ] seriko-interval-combinations -- `bind+always` など `always` との組み合わせ（区分 A）。Dependencies: areka-P0-seriko-trigger-intervals, extent-element-offset
-- [ ] draw-methods-blend -- `blend-*` の描画メソッドと `-fast` の形・古い別名（区分 A）。Dependencies: draw-methods-canon
+- [x] seriko-interval-combinations -- `bind+always` など `always` との組み合わせ（区分 A）。Dependencies: areka-P0-seriko-trigger-intervals, extent-element-offset
+- [x] draw-methods-blend -- `blend-*` の描画メソッドと `-fast` の形・古い別名（区分 A）。Dependencies: draw-methods-canon
 - [ ] check-script-arg-checks -- 各機能の受け口の引数の判定を純粋な関数へ取り出し、`check_script` が診る（区分 C）。Dependencies: none
 - [ ] config-parse-diagnostics -- 設定の読み取りが捨てた行と読まなかったキーを言えるようにする（区分 C・優先度は低い）。Dependencies: none
 - [ ] font-size-keywords -- `\f[height,…]` のスタイルシートのキーワードで字の大きさを変える（区分 C）。Dependencies: none
@@ -1095,7 +1096,7 @@ Opus
 
 #### Existing Spec Updates
 
-- [ ] seriko-interval-combinations -- 台帳の `always:1` の持ち主が同 spec になったこと（備考の末尾の 1 文は付け替えの前のまま）・seriko の形の変化（`LoopTrigger` の 3 腕・2 段の `rebuild`・兄弟のファイル 4 つ・行数の余裕）・`+` の組み合わせは 3 語についても採っていないこと・触っていない台帳の行の古い決まり文句を申し送った。Dependencies: areka-P0-seriko-trigger-intervals, extent-element-offset
+- [x] seriko-interval-combinations -- 台帳の `always:1` の持ち主が同 spec になったこと（備考の末尾の 1 文は付け替えの前のまま）・seriko の形の変化（`LoopTrigger` の 3 腕・2 段の `rebuild`・兄弟のファイル 4 つ・行数の余裕）・`+` の組み合わせは 3 語についても採っていないこと・触っていない台帳の行の古い決まり文句を申し送った。Dependencies: areka-P0-seriko-trigger-intervals, extent-element-offset
 - [ ] seriko-script-triggers -- 前提の着地・`yen-e`・`never` の行の備考が古いこと（認める語は 6 つ・動く語は 8 つ）・引き金の判定の形・検体と実機の手順を使い回せることを申し送った。Dependencies: areka-P0-seriko-trigger-intervals, areka-P0-anchor-tag-canon
 - [→] areka-P0-seriko-rebuild-hidden-lottery -- （2026-10-11 `seriko-trigger-lottery-gaps` の件 3 に吸収・brief は同 spec に写した）`rebuild` が 2 段になり、見えていない部品で 3 語の再生は始まらないこと（1 段目の抽選の乱数の並びは変えていない）・評価の順を変えるときに保つ約束・近い件 `seriko-lottery-ended-play-skip` を申し送った。Dependencies: areka-P0-seriko-trigger-intervals
 - [ ] coverage-roadmap-refresh -- 報告の道具が行末を LF で書き出す件・項目を実装済みへ移すときに見張りが求めるものの一覧が無い件・2 つの枝が同じ誤った行数を書いて git が黙って通した件・触っていない古い記述 4 つを申し送った。Dependencies: none
@@ -1106,7 +1107,7 @@ Opus
 #### Specs (dependency order)
 
 - [→] areka-P0-seriko-trigger-teardown-gaps -- （2026-10-11 `seriko-trigger-lottery-gaps` の件 1 に吸収・brief は同 spec に写した）3 語（`talk`・`runonce`・`periodic`）の引き金の後始末の食い違い（一番上の面と部品・窓の知らせだけで変わる面の番号・停止の記録）を揃え、areka の決めを記録する（バグ・区分 B）。Dependencies: areka-P0-seriko-trigger-intervals
-- [ ] seriko-talk-clock-fidelity -- 口パクの時刻の写しを文字の層と食い違わないようにする（写しの見張り・起点の差・中断の直後の数え落とし・バグ・区分 B）。Dependencies: areka-P0-seriko-trigger-intervals
+- [x] seriko-talk-clock-fidelity -- 口パクの時刻の写しを文字の層と食い違わないようにする（写しの見張り・起点の差・中断の直後の数え落とし・バグ・区分 B）。Dependencies: areka-P0-seriko-trigger-intervals
 - [→] areka-P0-seriko-lottery-ended-play-skip -- （2026-10-11 `seriko-trigger-lottery-gaps` の件 2 に吸収・brief は同 spec に写した）終わった再生が片付く前の境界で抽選のくじを 1 回飛ばす件を、境界の時刻で測るか、決まりとして記録する（バグ・区分 B）。Dependencies: areka-P0-seriko-trigger-intervals
 - [→] areka-P0-shiori-load-first-run-flake -- （2026-10-11 `areka-P0-emo2-real-run-stability` の件 2 に吸収・brief は同 spec に写した）新しい写しの emo2 の最初の起動で 1 回だけ出た SHIORI の LOAD の失敗を、再現して切り分けるか、記録して閉じる（バグ・区分 B）。Dependencies: none
 - [x] real-run-log-noise -- （2026-10-30 に完了）文字の層の毎フレームの `debug!` 2 種類と、同梱の emo2 の起動時の焼き込みの `WARN` を減らす（その他・区分 C）。Dependencies: none
@@ -1130,10 +1131,10 @@ Opus
 
 #### Specs (dependency order)
 
-- [ ] areka-P0-dot-sakura-specimen -- 開発者の自作ゴースト「．さくら」（華和梨・同梱バルーン `bottle`）を検体 `dot_sakura` として足し、実機で 1 回起こして崩れを起票する（区分 A）。Dependencies: none
+- [x] areka-P0-dot-sakura-specimen -- 開発者の自作ゴースト「．さくら」（華和梨・同梱バルーン `bottle`）を検体 `dot_sakura` として足し、実機で 1 回起こして崩れを起票する（区分 A）。Dependencies: none
 - [x] balloon-webp-names -- バルーンの面の絵を `.webp` の名前でも拾い、動かない WebP を Windows の拡張に頼らず読む（区分 A）。Dependencies: none
 - [x] default-balloon-selfmade -- （2026-10-30 に完了）「ボトル（でふぉ改）」の寸法と設定値を引き継いだ areka 自前の既定バルーンを作り、既定を `StayseeBalloon` から差し替える（区分 A）。Dependencies: areka-P0-dot-sakura-specimen, balloon-webp-names
-- [ ] areka-P0-sample-url-fetch -- 検体の書庫をリポジトリに入れず、登記表の URL とハッシュで取り寄せる形へ替える（区分 A・急がない）。Dependencies: areka-P0-dot-sakura-specimen
+- [x] areka-P0-sample-url-fetch -- 検体の書庫をリポジトリに入れず、登記表の URL とハッシュで取り寄せる形へ替える（区分 A・急がない）。Dependencies: areka-P0-dot-sakura-specimen
 
 ### バグの起票の集約（2026-10-11 `/kiro-discovery` で起票）
 
@@ -1158,7 +1159,7 @@ Opus
 
 - [x] areka-P0-balloon-text-bugs -- （2026-10-16 に完了）文字の層のバグ 3 件（選択が済んだバルーンが時間切れで消えない・0 寸の描画範囲で毎フレーム失敗と記録が出続ける・validrect の下端の行の下線が出ない）を 1 本で直す（バグ・区分 B）。Dependencies: none
 - [x] seriko-trigger-lottery-gaps -- SERIKO の 3 語の引き金の後始末の食い違いと、抽選の 2 件（終わった再生の片付け前の境界でくじを飛ばす・見えない部品のくじ）を 1 本で揃える（バグ・区分 B）。Dependencies: none
-- [ ] areka-test-binary-stability -- `cargo test -p areka --bin areka` が `STATUS_ACCESS_VIOLATION` で落ちる件を特定して直し、テストの待ちの残り 5 種類を steering の線に揃える（バグ・区分 B・静かな机）。Dependencies: none
+- [x] areka-test-binary-stability -- `cargo test -p areka --bin areka` が `STATUS_ACCESS_VIOLATION` で落ちる件を特定して直し、テストの待ちの残り 5 種類を steering の線に揃える（バグ・区分 B・静かな机）。Dependencies: none
 - [x] areka-P0-emo2-real-run-stability -- （2026-10-23 に完了）`emo2_real_run` が `wrap=BudouxWordWrap` の待ちで赤になる件を観測で待つ形に直し、新しい写しの最初の起動で 1 回だけ出た SHIORI の LOAD の失敗の再現を確かめる（バグ・区分 B）。Dependencies: none
 - [x] areka-P0-mcp-receiver-bugs -- （2026-10-18 に完了・件 2 の debug 版の `dump_balloon` の時間切れは claudia と emo2 の各 5 回で再現せず、記録して閉じた）MCP の受け口が形の違う `params` の `tools/call` に `-32601` で答える件を `-32602` に直し、debug 版の `dump_balloon` の時間切れの再現を確かめる（バグ・区分 B）。Dependencies: none
 
@@ -1255,7 +1256,7 @@ Opus
 
 #### Existing Spec Updates
 
-- [ ] seriko-talk-clock-fidelity -- brief に「ほかの spec からの申し送り」を足した（時計を揃える形を選ぶなら、揃える先は QPC でなく割り込み時刻にする・起点を 1 か所で見積もる形を選ぶなら、`talk-anchor-interrupt-ticks` で「押された起点を読む」に置き換わる前提で置き場を選ぶ）。Dependencies: none
+- [x] seriko-talk-clock-fidelity -- brief に「ほかの spec からの申し送り」を足した（時計を揃える形を選ぶなら、揃える先は QPC でなく割り込み時刻にする・起点を 1 か所で見積もる形を選ぶなら、`talk-anchor-interrupt-ticks` で「押された起点を読む」に置き換わる前提で置き場を選ぶ）。Dependencies: none
 
 #### Specs (dependency order)
 
@@ -1290,7 +1291,7 @@ Opus
 #### Specs (dependency order)
 
 - [x] wintf-d2d-composite-rules -- wintf で描くものごとに D2D の合成の規則を指定でき、自前の合成の入れ物から 1 ピクセルを読み戻せるようにする（優先・区分 A）。Dependencies: wintf-visual-tree（2026-10-21 に none から改めた＝「ビジュアル層の取り込み」）
-- [ ] hit-id-pass -- `collisionex` の `region` を読み、当たり判定を「ID の描き先の 1 ピクセルを読む」形にする（優先・区分 A）。Dependencies: collisionex-regions, wintf-d2d-composite-rules
+- [x] hit-id-pass -- `collisionex` の `region` を読み、当たり判定を「ID の描き先の 1 ピクセルを読む」形にする（優先・区分 A）。Dependencies: collisionex-regions, wintf-d2d-composite-rules
 
 ### 版の段と複数ゴースト（2026-10-15 `/kiro-discovery` で起票）
 
@@ -1362,7 +1363,7 @@ Opus
 - [x] mouse-click-wheel-events -- （2026-10-24 に完了）v0.3.0 から v0.1.0 へ。`OnMouseEnter`／`OnMouseLeave` を範囲に入れた（ぱすたの閉じる印を赤くする）。Dependencies: areka-P0-mcp-kanade-tools（kanade のファイル）
 - [x] areka-P0-ghost-inner-balloon -- （2026-10-23 に完了）版に縛らない列から v0.1.0 へ。ゴーストのフォルダの直下に名前で置いたバルーンも探す（SSP 2.9.18 で測ってから）。Dependencies: areka-P0-startup-options-core（ファイル）
 - [x] areka-P0-sample-url-fetch -- （2026-10-19 に完了）版に縛らない列から v0.1.0 へ。ぱすたを URL とハッシュの行で登記するため。Dependencies: なし
-- [ ] shell-balloon-scale-setting -- `balloon.syncscale` を範囲に入れた（v0.4.0 のまま）。Dependencies: v0.2.0 の wintf の整備
+- [x] shell-balloon-scale-setting -- `balloon.syncscale` を範囲に入れた（v0.4.0 のまま）。Dependencies: v0.2.0 の wintf の整備
 
 #### Specs (dependency order)
 
@@ -1394,7 +1395,7 @@ Opus
 
 #### Specs (dependency order)
 
-- [ ] talk-thread-count-growth -- トークのたびに増えるスレッド名簿の項目（と、残っていれば生きたスレッド）を、OS から数えて切り分けてから直し、報告の数を実際と合わせる（バグ・区分 B・v0.2.0）。Dependencies: なし
+- [x] talk-thread-count-growth -- トークのたびに増えるスレッド名簿の項目（と、残っていれば生きたスレッド）を、OS から数えて切り分けてから直し、報告の数を実際と合わせる（バグ・区分 B・v0.2.0）。Dependencies: なし
 
 ### ponytail による見直し（2026-10-19 `/kiro-discovery` で起票）
 
@@ -1484,7 +1485,7 @@ Opus
 #### Specs (dependency order)
 
 - [x] wintf-visual-tree -- 作りかけの描画の木（`ecs/visual/`）を本番の描画層へ上げ、WUC の描画面の下で節ごとに重ね方・補間・変形・切り抜きを効かせて 1 枚に描く（傷の直し・WARP の決定論のテストの足場を含む）。v0.2.0。Dependencies: audit-wintf-graphics-world, audit-wintf-runtime
-- [ ] wintf-visual-damage-redraw -- 描画の木の前フレームと今の描く列を比べ（LIS）、変わった範囲だけを自前の合成の入れ物へ描き直す（答えは全部描いた答えと画素で一致）。v0.2.0。Dependencies: wintf-visual-tree, wintf-d2d-composite-rules
+- [x] wintf-visual-damage-redraw -- 描画の木の前フレームと今の描く列を比べ（LIS）、変わった範囲だけを自前の合成の入れ物へ描き直す（答えは全部描いた答えと画素で一致）。v0.2.0。Dependencies: wintf-visual-tree, wintf-d2d-composite-rules
 - [x] wintf-surface-auto-promotion -- 更新の頻度で描画面を自動で昇格・降格し、節の下の描画面の持ち主と持ち主の変形を支える（2026-11-06 `wintf-visual-tree` の完了の棚卸で起票・区分 A）。v0.2.0。Dependencies: wintf-visual-tree, wintf-visual-damage-redraw
 
 ### 裏で常駐するゴーストの入れ替え（2026-10-21 `/kiro-discovery` で起票）
@@ -1524,7 +1525,7 @@ Opus
 
 #### Specs (dependency order)
 
-- [ ] sylphya-sqlite-kvs -- sylphya の保存を sqlite へ移し、速い層・メモリーの sqlite・ファイルの sqlite を 1 つの KVS の口で扱う（鍵の表が住み場所を決める・4 層の重ね読み・`sylphya.toml` を一度だけ取り込む）。v0.2.0。Dependencies: audit-sylphya-actor・readonly-mode
+- [x] sylphya-sqlite-kvs -- sylphya の保存を sqlite へ移し、速い層・メモリーの sqlite・ファイルの sqlite を 1 つの KVS の口で扱う（鍵の表が住み場所を決める・4 層の重ね読み・`sylphya.toml` を一度だけ取り込む）。v0.2.0。Dependencies: audit-sylphya-actor・readonly-mode
 - [x] mcp-set-property -- areka 独自の MCP の道具 `set_property` で、鍵と層を名指しして値を書く（手書きの `sylphya.toml` の代わり）。v0.2.0。Dependencies: sylphya-sqlite-kvs
 ### 棚卸㉘の分割と起票（2026-10-22 `/kiro-next`）
 
@@ -1582,9 +1583,9 @@ Opus
 - [x] real-run-log-noise -- （2026-10-30 に完了）件 2: 同梱バルーン `bottle` で `cursor.blendmethod` の WARN が毎フレーム出る（1 回だけ出すはず）。開発者「次のリリースまでに治るように」。版の段は版に縛らないのまま＝次の棚卸で v0.1.0 に入れるかを決める。Dependencies: なし
 - [x] default-balloon-selfmade -- （2026-10-30 に完了）件 3: `bottle` の `validrect.right,0` で文字の描画範囲が幅 0 に潰れる。正典の読みは要件の段で SSP で測ってから決める。Dependencies: なし
 - [ ] currentghost-property-others -- 件 6: MCP の `get_property` で `currentghost.*` の名前が引けない。持ち主をこの spec と開発者が決めた。Dependencies: なし
-- [ ] draw-methods-canon -- 議題「`move`（位置の語）を範囲に入れるか」を `seriko-pattern-calls` へ移した。Dependencies: なし
-- [ ] areka-test-binary-stability -- 完了時の棚卸: 負荷の下で止まった会話のテスト（`spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits`）。Dependencies: なし
-- [ ] areka-test-binary-stability -- 完了時の棚卸（`install-before-boot`・件 5）: 並べて走らせたときだけ赤になる起動中の印のテスト 2 本（`first_boot_falling_back_pins_mark_with_one_warn`・`switch_marks_unwritable_end_with_write_failed_and_no_reservation`）。Dependencies: なし
+- [x] draw-methods-canon -- 議題「`move`（位置の語）を範囲に入れるか」を `seriko-pattern-calls` へ移した。Dependencies: なし
+- [x] areka-test-binary-stability -- 完了時の棚卸: 負荷の下で止まった会話のテスト（`spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits`）。Dependencies: なし
+- [x] areka-test-binary-stability -- 完了時の棚卸（`install-before-boot`・件 5）: 並べて走らせたときだけ赤になる起動中の印のテスト 2 本（`first_boot_falling_back_pins_mark_with_one_warn`・`switch_marks_unwritable_end_with_write_failed_and_no_reservation`）。Dependencies: なし
 
 #### Specs (dependency order)
 
@@ -1604,10 +1605,10 @@ Opus
 - [x] currentghost-property-tree -- `balloon.scope(ID).rect` と動く値の口を `mcp-scope-rect-property` へ、`balloon.scope(ID).scaling` を `shell-scale-linkage` へ移した（1 行）
 - [ ] currentghost-property-others -- `scope(ID).rect` を `mcp-scope-rect-property` へ、`scope(ID).scaling`・`scope(ID).currentmonitor.dpi` を `shell-scale-linkage` へ移した（1 行）
 - [x] property-query-channels -- 道 1 `\![get,property]` を `shell-scale-linkage` へ移した（1 行）
-- [ ] shell-balloon-scale-setting -- `balloon.syncscale` と `OnShellScaling`／`OnBalloonScaling` を `shell-scale-linkage` へ移した（1 行）
+- [x] shell-balloon-scale-setting -- `balloon.syncscale` と `OnShellScaling`／`OnBalloonScaling` を `shell-scale-linkage` へ移した（1 行）
 - [ ] balloon-markers -- 前半（矢印と手動スクロール・装飾の系列の土台）を `balloon-scroll-arrows` へ切り出した（1 行）
 - [ ] balloon-canon-residue -- 網羅台帳の `arrow*` の行を `balloon-scroll-arrows` が引き取る（1 行）
-- [ ] balloon-scroll-fade -- 上流を `balloon-scroll-arrows` に改めた（1 行）
+- [x] balloon-scroll-fade -- 上流を `balloon-scroll-arrows` に改めた（1 行）
 - [x] dpi-realign-remembered-chain -- （2026-10-24 に完了）`OnShellScaling` の持ち主が `shell-scale-linkage` に決まった（1 行）
 - [ ] inputbox-user-input -- `communicatebox` は `balloon-communicatebox` が持つ。入力欄の部品は本 spec が作る（1 行）
 - [x] real-run-log-noise -- （2026-10-30 に完了）INFO 行の量はまとめず `animated-surface-log-flood` が持つ（1 行）
@@ -1877,7 +1878,7 @@ Opus
 - **決めたこと**: 新しい 1 本 `talk-script-metadata`（v0.2.0・区分 A）。基準は ukadoc の「[実行したゴーストのフォルダ]/ghost/master」＝送ったゴーストでなく喋るゴースト。プロセスのカレントディレクトリは替えない（複数のゴースト・パラレルの台本で取り合う）。置き場は `ScriptOrigin` に入れない（信用度の語と別物）。ファイルを指すタグそのものは各 spec の持ち物のまま。
 - **下流の brief へ足したこと**: `balloon-inline-image`・`balloon-font-file`・`tasktray-ghost-icon` の Upstream に「基準のフォルダは `talk-script-metadata` の解き方を使う」を 1 行。
 
-- [ ] talk-script-metadata -- 台本ごとに実行するゴーストの置き場と送り手を持たせ、ファイルを指すタグの相対パスを 1 つの関数で解く（v0.2.0・区分 A）。Dependencies: none
+- [x] talk-script-metadata -- 台本ごとに実行するゴーストの置き場と送り手を持たせ、ファイルを指すタグの相対パスを 1 つの関数で解く（v0.2.0・区分 A）。Dependencies: none
 
 ### 利用統計とノベルゲーム基盤（2026-10-28 `/kiro-discovery` で起票）
 
@@ -2119,7 +2120,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 
 - [x] wintf-winmsg-executor-import -- 別リポジトリの `wintf-winmsg-executor` を `crates/` へ写し、crates.io への公開を areka の公開の段へ引き継ぐ（動きは変えない・区分 A・v0.2.0〔2026-11-14 棚卸㊲で移した〕・S）。Dependencies: none
 - [x] pilot-windows-rs-next -- `windows` クレートをやめて `windows-bindgen` の束縛へ移る移行を、小さく縦に通して確かめる先進坑（束縛の置き場所と形・WinRT・`windows-text` の縦書き・規模の実数・区分 A・v0.2.0〔2026-11-14 棚卸㊲で移した〕・M）。Dependencies: wintf-winmsg-executor-import
-- [ ] windows-rs-migration -- `windows` クレート 0.62 をやめ、`windows-core` 0.101 と `windows-bindgen` の束縛へ全部のクレートを移す（区分 A・v0.2.0・L）。Dependencies: pilot-windows-rs-next, shiori4-com-retire
+- [x] windows-rs-migration -- `windows` クレート 0.62 をやめ、`windows-core` 0.101 と `windows-bindgen` の束縛へ全部のクレートを移す（区分 A・v0.2.0・L）。Dependencies: pilot-windows-rs-next, shiori4-com-retire
 - [ ] pilot-reactor-popup -- フォークせずに、windows-reactor で座標指定のメニューとツールチップを出せるかを確かめる先進坑（区分 A・M）。Dependencies: none
 
 ### wintf-visual-damage-redraw の持ち越し（2026-11-14 完了時の棚卸で `/kiro-discovery` で起票）
@@ -2564,8 +2565,8 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 
 > package identity を得て `UserNotificationListener.NotificationChanged` を使えるように、MSIX 版を Microsoft Store で配る。zip 版（winget の `Areka.Areka.Portable`）は続ける。ストア版は winget の msstore のソースから入れてもらい、winget-pkgs へ MSIX 版は登録しない。
 
-- **版**: v0.4.2。タグ `v0.4.1` の後に始め、spec は全部着地したので `/release 0.4.2` で zip 版と MSIX 版の初回を揃えて出す。0.4.0 の MSIX を後から作る案（タグの中身にアプリ側の直しが入らない）と 0.3.9 で出す案（公開済みの zip より版が下がる）は採らない。
-- **ストアの版**: 本命は semver に `.0` を足すだけ（`0.4.2` → `0.4.2.0`）。初回の手作業の提出で断られたら、変換の関数だけを major＋1（`1.4.2.0`）に替える。`Cargo.toml`・タグ・zip・winget・アプリの表示は semver のまま。決まりの正本は `product.md`「版の付け方」。
+- **版**: v0.4.2 で zip 版と MSIX 版の初回を出した。ストアへの初回の提出は v0.4.3（2026-12-29・認定待ち）。0.4.0 の MSIX を後から作る案（タグの中身にアプリ側の直しが入らない）と 0.3.9 で出す案（公開済みの zip より版が下がる）は採らない。
+- **ストアの版**: 本命は semver に `.0` を足すだけ（`0.4.2` → `0.4.2.0`）。初回の提出（`0.4.3.0`・認定待ち）で断られたら、変換の関数だけを major＋1（`1.4.2.0`）に替える。`Cargo.toml`・タグ・zip・winget・アプリの表示は semver のまま。決まりの正本は `product.md`「版の付け方」。
 - **ランタイム**: Windows App Runtime は Framework 依存（ストアが入れる・self-contained は上流の `AddPackageDependency` と合わない）。Main・Singleton・DDLM は入れない。VCLibs は宣言する。`+crt-static` は今のまま（zip 版と同じ exe）。Bootstrapper は zip 版でも使っていない（OS の Dynamic Dependency API）＝identity があるときは自前の確認を通らないだけ。版の正本は `crates/areka-reactor/src/api.rs` の `REQUIRED_RUNTIME`。
 - **記憶の置き場**: MSIX 版はパッケージ専用のフォルダで、zip 版と共有しない。アンインストールで消える。仮想化を切る `unvirtualizedResources` は使わない。
 - **通知**: zip 版もポーリングで同じイベントを出す。areka 独自の SHIORI イベントでゴーストへ渡すだけで、保存も外部への送信もしない。
