@@ -182,7 +182,7 @@
   - _Dispatch: standard — 呼び出しが広く、テストの組み方を替える_
   - _Requirements: 2.2, 4.1, 4.10, 5.3, 5.10, 6.1, 6.6_
 
-- [ ] 5.3 areka-input の呼び出しを、状態の直接の読み書きに替える
+- [x] 5.3 areka-input の呼び出しを、状態の直接の読み書きに替える
   - 見張りとツールチップの番が読む seriko の送り手・切替の予約・席の終わりなどを直接読む
   - 束を差し替えていた areka-input のテストは、状態を置く形にする
   - 完了の形: areka-input が束の型を名指さず、areka-input のテストが areka-session に依存せずに通る
@@ -401,3 +401,4 @@
 - 4.9: areka-session の `seat_current_mut` は、使う側がテストだけになった。5.2 で束を消すときに `test-support` の下へ移す。
 - 5.1: **利用者から見て変わる点（開発者の確認待ち）。** シェルとバルーンの両方を含む読み直し（`\![reload,descript]` と MCP の `reload`）は、前の `main` ではシェルの後で失敗して終わっていた。知らせにした結果、バルーンまで読み直すようになる。要件 5.1 が除く変化は 5.13 だけなので、要件に足してよいかを開発者に確かめ、PR の本文にも書く（詳しくは research.md 16.7 の Risks 2）。
 - 5.2: 使われなくなった束の欄 9 つと `session_hooks_missing` は、5.4 を待たずにここで消した。残る欄は `seriko_sink`・`ghost_switch_in_flight`・`seat_leaving`（areka-input が使う）だけ。口と一緒にテストを消すときは、実際の読み先まで守っていたテストかを確かめ、守っていたなら新しいコードを通すテストに替える。
+- 5.3: areka-input が `areka_seriko` を名指すのは、テストの支えだけになった。9.1 で、依存を dev-dependencies へ移せるかを見る（`balloon_test_support.rs` が `test-support` 機能でも組まれるかを先に確かめる）。

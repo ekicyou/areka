@@ -882,3 +882,5 @@ B に次を足す。
 | 5.2 | `areka-session/src/ghost_swap/withhold_tests.rs` の `only_the_hidden_ghost_with_a_waiting_script_is_withheld_through_the_hook` | 同じファイルの `only_the_hidden_ghost_with_a_waiting_script_is_withheld` |
 | 5.2 | `areka-runtime/src/frame/scale_notice_tests.rs` の `scale_event_is_withheld_when_the_hook_says_so` | 同じファイルの `scale_event_is_withheld_while_the_hidden_seat_has_a_waiting_script` |
 | 5.2 | 同じファイルの `scale_event_is_sent_when_the_hook_does_not_withhold` | 同じファイルの `scale_event_is_sent_to_a_seat_that_is_not_withheld` |
+| 5.3 | `areka-input/src/char_watch_anim_tests.rs` の `real_sink_is_looked_up_through_the_session_hooks` | 同じファイルの `real_sink_is_looked_up_in_the_seat_ghost` |
+| 5.3 | `areka-session/src/seat_closing_tests.rs` の `the_seat_leaving_hook_is_true_for_each_of_the_three_endings`（何もしない束の答えの確かめは消した） | 同じファイルの `seat_leaving_is_true_for_each_of_the_three_endings` |

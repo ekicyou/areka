@@ -1,7 +1,9 @@
 //! 止まりかけの席と、すべて終了・アプリの終わりの最中の印。
 
 use areka_placement::seat::GhostSeatId;
-use bevy_ecs::prelude::Resource;
+use bevy_ecs::prelude::{Resource, World};
+
+use crate::exit::FirstExit;
 
 /// 止まりかけの席へ送った指示が 1 体（`User`）か全体（`UserAll`）か。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +104,22 @@ impl SeatClosing {
     pub fn take_all_reaping(&mut self) -> Vec<(GhostSeatId, String)> {
         std::mem::take(&mut self.reaping)
     }
+}
+
+/// アプリの終わりの最中か（終了がもう指示されているときも真）。
+pub fn app_ending(world: &World) -> bool {
+    world.contains_resource::<FirstExit>()
+        || world
+            .get_resource::<SeatClosing>()
+            .is_some_and(SeatClosing::app_ending)
+}
+
+/// 席が終わりに入ったか（1 体の終了・全体の終了・アプリの終わり）。
+pub fn seat_leaving(world: &World, seat: GhostSeatId) -> bool {
+    world
+        .get_resource::<SeatClosing>()
+        .is_some_and(|c| c.contains(seat))
+        || app_ending(world)
 }
 
 #[cfg(test)]

@@ -1,8 +1,8 @@
 //! 席の止まりの判定（終了の指示の受け付け）。
 
 use areka_input::MouseWiring;
-use areka_interface::exit::{ExitOrigin, FirstExit};
-use areka_interface::seat_closing::{CloseScope, SeatClosing};
+use areka_interface::exit::ExitOrigin;
+use areka_interface::seat_closing::{CloseScope, SeatClosing, app_ending};
 use areka_kanade::{CloseReason, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, in_seat_map, in_seat_map_mut, seat_ghost_name,
@@ -152,11 +152,6 @@ pub fn is_closing(world: &World, seat: GhostSeatId) -> bool {
     world
         .get_resource::<SeatClosing>()
         .is_some_and(|c| c.contains(seat))
-}
-
-/// 席が終わりに入ったか（1 体の終了・全体の終了・アプリの終わり）。
-pub(crate) fn seat_leaving(world: &World, seat: GhostSeatId) -> bool {
-    is_closing(world, seat) || app_ending(world)
 }
 
 /// 切替の続きが、閉じた後の席を起こさないか（アプリの終わりの最中・席を降ろした後なら真）。
@@ -491,13 +486,6 @@ pub(crate) fn forget_closing_seat(world: &mut World, seat: GhostSeatId) {
     if let Some(mut closing) = world.get_resource_mut::<SeatClosing>() {
         closing.forget(seat);
     }
-}
-
-fn app_ending(world: &World) -> bool {
-    world.contains_resource::<FirstExit>()
-        || world
-            .get_resource::<SeatClosing>()
-            .is_some_and(|c| c.app_ending())
 }
 
 /// 全員の終了（「すべて終了」・アプリの終わり）の最中なら、その名前。

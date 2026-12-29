@@ -1,6 +1,8 @@
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
+use bevy_ecs::world::World;
 
-use super::{CloseScope, SeatClosing};
+use super::{CloseScope, SeatClosing, seat_leaving};
+use crate::exit::{ExitOrigin, FirstExit};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -41,4 +43,45 @@ fn the_marks_of_the_whole_end_are_independent() {
     );
     closing.begin_app_ending();
     assert!(closing.app_ending());
+}
+
+#[test]
+fn a_seat_is_leaving_when_it_closes_or_the_app_ends() {
+    let leaving = |start: fn(&mut World)| {
+        let mut world = World::new();
+        let seats = ["A", "B"].map(|name| {
+            let names = GhostSeatNames {
+                name: name.to_owned(),
+                sakura_name: String::new(),
+            };
+            GhostSeatIndex::allocate(&mut world, names).0
+        });
+        assert_eq!(seats[0], SEAT);
+        start(&mut world);
+        seats.map(|seat| seat_leaving(&world, seat))
+    };
+    assert_eq!(leaving(|_| {}), [false, false], "状態が無い");
+    assert_eq!(
+        leaving(|w| w.insert_resource(SeatClosing::default())),
+        [false, false],
+        "何も始まっていない"
+    );
+    assert_eq!(
+        leaving(|w| {
+            w.get_resource_or_init::<SeatClosing>()
+                .accept(SEAT, CloseScope::One, false)
+        }),
+        [true, false],
+        "止まりかけの席だけ"
+    );
+    assert_eq!(
+        leaving(|w| w.get_resource_or_init::<SeatClosing>().begin_app_ending()),
+        [true, true],
+        "アプリの終わり"
+    );
+    assert_eq!(
+        leaving(|w| w.insert_resource(FirstExit(ExitOrigin::Escape))),
+        [true, true],
+        "終了の指示だけが在る"
+    );
 }

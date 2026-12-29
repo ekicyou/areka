@@ -7,13 +7,14 @@ use std::ptr::null_mut;
 use std::sync::Once;
 
 use areka_actor::ReplyReceiver;
+use areka_interface::seat_closing::seat_leaving;
 use areka_interface::skin::SkinKind;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
 use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
-use areka_runtime::session_hooks::SessionHooks;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
@@ -106,9 +107,8 @@ fn turn_slot(world: &mut World) -> &mut Option<TooltipTurn> {
 /// 席がシェルかゴーストの切り替え・終わりの途中か。
 fn leaving(world: &World, seat: GhostSeatId) -> bool {
     in_seat_map::<SkinSwitchInFlight>(world, seat).is_some_and(|f| f.kind == SkinKind::Shell)
-        || world.get_resource::<SessionHooks>().is_some_and(|hooks| {
-            (hooks.ghost_switch_in_flight)(world, seat) || (hooks.seat_leaving)(world, seat)
-        })
+        || in_seat_map::<SwitchInFlight>(world, seat).is_some()
+        || seat_leaving(world, seat)
 }
 
 /// 止まりを送れた所から 1 回呼ぶ（`hit` と `region` は `OnMouseHover` に載せた値）。

@@ -1,6 +1,7 @@
 use std::sync::mpsc;
 
 use areka_input::{MouseWiring, RegionSource};
+use areka_interface::exit::FirstExit;
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::{GhostSeatNames, forget_seat, put_in_seat_map};
 use areka_runtime::hit_region::HitRegion;

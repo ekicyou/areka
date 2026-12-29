@@ -65,7 +65,7 @@ pub mod script_impact;
 pub(crate) mod script_restriction;
 /// 席の窓へ隠す印を付け外しする。
 pub mod seat_hidden;
-/// 本体の口の束（本体の状態を同期で読む関数のポインタ）。
+/// 本体の口の束（欄は無い）。
 pub mod session_hooks;
 /// シェル・バルーンの切替先の名前の解決とインストールの控え。
 pub mod shell_balloon_resolve;

@@ -9,14 +9,17 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_actor::ReplySender;
+use areka_interface::seat_closing::{CloseScope, SeatClosing};
 use areka_interface::skin::{SkinCandidate, SkinKind};
+use areka_interface::switch_in_flight::{
+    PrevGhost, SwitchCopy, SwitchInFlight, SwitchStage, SwitchTarget,
+};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, SeatMapForTest as _, put_in_seat_map};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::HitRegion;
-use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
@@ -201,8 +204,24 @@ impl Rig {
             .is_none_or(|t| t.0.is_none())
     }
 
-    fn set_hooks(&mut self, hooks: SessionHooks) {
-        self.world.insert_resource(hooks);
+    fn start_ghost_switch(&mut self) {
+        self.world.put_first_seat_map(SwitchInFlight {
+            target: SwitchTarget {
+                dir: PathBuf::from("ghost/B"),
+                folder: "B".into(),
+                name: "B".into(),
+                sakura_name: None,
+            },
+            prev: PrevGhost {
+                dir: PathBuf::from("ghost/A"),
+                name: None,
+                sakura_name: None,
+                shell_folder: String::new(),
+            },
+            stage: SwitchStage::SendOff,
+            boot_event: None,
+            copy: SwitchCopy::None,
+        });
     }
 
     fn start_skin_switch(&mut self, kind: SkinKind) {
@@ -291,7 +310,6 @@ fn an_opportunity_while_leaving_neither_asks_nor_shows() {
 fn a_balloon_switch_does_not_refuse_the_opportunity() {
     let mut r = rig();
     r.start_skin_switch(SkinKind::Balloon);
-    r.set_hooks(NO_BODY);
     r.opportunity();
     assert!(r.query().is_some());
 }
@@ -549,17 +567,11 @@ type Trigger = (&'static str, fn(&mut Rig));
 /// 席が在る間のきっかけと、記録に残る名前（先の 3 つは切り替えと終わりの始まり）。
 const TRIGGERS: [Trigger; 11] = [
     ("Leaving", |r| r.start_skin_switch(SkinKind::Shell)),
+    ("Leaving", Rig::start_ghost_switch),
     ("Leaving", |r| {
-        r.set_hooks(SessionHooks {
-            ghost_switch_in_flight: |_, _| true,
-            ..NO_BODY
-        })
-    }),
-    ("Leaving", |r| {
-        r.set_hooks(SessionHooks {
-            seat_leaving: |_, _| true,
-            ..NO_BODY
-        })
+        r.world
+            .get_resource_or_init::<SeatClosing>()
+            .accept(SEAT, CloseScope::One, false)
     }),
     ("Hidden", |r| {
         r.world.entity_mut(r.over.window).insert(WindowHidden);

@@ -13,9 +13,8 @@ use std::time::Duration;
 use areka_emo_present::presenter::ShownSurface;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::scroll_marker::WheelLines;
+use areka_interface::seat_ghost::seat_seriko;
 use areka_kanade::{ClickButton, HoverEdge, MouseEventKind, MouseInput};
-use areka_runtime::session_hooks::SessionHooks;
-use areka_seriko::SerikoSink;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use bevy_ecs::world::WorldId;
@@ -220,17 +219,13 @@ fn recheck_region(world: &World, window: Entity, scope: u32, screen: (i64, i64))
     resolve_hit_owned(world, window, scope, x, y).region
 }
 
-fn seriko_sink(world: &World, seat: GhostSeatId) -> Option<&SerikoSink> {
-    (world.get_resource::<SessionHooks>()?.seriko_sink)(world, seat)
-}
-
 /// 席に seriko の送り手が据わっているか。
 fn seriko_ready(world: &World, seat: GhostSeatId) -> bool {
     #[cfg(test)]
     if let Some(ready) = anim_tests::tap_ready() {
         return ready;
     }
-    seriko_sink(world, seat).is_some()
+    seat_seriko(world, seat).is_some()
 }
 
 /// 決めた乗っている名前を seriko へこの刻みの時刻で送る。SHIORI の門と間引きは通らない。
@@ -250,7 +245,7 @@ fn send_anims(world: &World, seat: GhostSeatId, anims: Vec<(u32, Option<String>)
     {
         return;
     }
-    let Some(sink) = seriko_sink(world, seat) else {
+    let Some(sink) = seat_seriko(world, seat) else {
         return;
     };
     for (scope, region) in anims {

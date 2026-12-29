@@ -38,6 +38,8 @@ tracing = { workspace = true }
 windows-core = { workspace = true }
 
 [dev-dependencies]
+# テストが席のゴーストを組む（本番の表の同じ依存に機能を足すだけ）。
+areka-interface = { path = "../areka-interface", features = ["test-support"] }
 wintf = { path = "../wintf", features = ["test-support"] }
 # ログ捕捉テストの硬化機構の唯一の定義元。
 # ワークスペース内 crate に依存しない leaf・publish = false・テスト専用であり、

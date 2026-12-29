@@ -3,6 +3,7 @@
 //! 止まりの知らせは終わる相 [`run_ghost_quit_phase`](crate::ghost_quit::run_ghost_quit_phase) が汲み、予約の無い止まりを [`on_seat_stopped`] へ渡す。
 
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::exit::FirstExit;
 use areka_interface::seat_ghost::seat_ghost;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
