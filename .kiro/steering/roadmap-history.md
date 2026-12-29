@@ -7436,3 +7436,96 @@ Opus
 7. **申し送り**: `crate-tangle-owners` の残り物で、持ち主の無い物は 0 件。
 8. **分割・まとめ・起票**: なし。`composite-shell` は 38 タスクだが、切り出しは済んでいるので分けない。
 9. **開発者の手が要る物**: `composite-shell` と `balloon-break-position` の最初の SSP の測り（始める前に開発者の了解を取る）・`menu-thumbnail-preview` の絵を出す窓を描く側の決め（要件の討議）・`msix-single-application` の WACK（管理者の窓）。
+
+## 2026-12-29 棚卸68退避（`roadmap.md` から逐語で移した・main `56ceff094`）
+
+### 旧・版の段の v0.4.2 の行
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.4.2** | MSIX 版とストア公開。package identity を得て、Windows の通知を `NotificationChanged` で拾えるようにする。**spec は全部着地した。`/release 0.4.2` で zip 版と MSIX 版の初回を揃えて出す**。中身は「MSIX 版とストア公開」の節 | ✅ `msix-app-identity`（12-26 着地・identity の判定・パッケージ専用の記憶の置き場・読み取り専用の入れ先・別名）・✅ `msix-package-build`（12-25 着地・マニフェスト・x64 と ARM64 の束・`.msixupload`・手元の確かめ）→ ✅ `msix-notification-listener`（12-28 着地・identity があれば `NotificationChanged`・無ければ 5 秒ごとのポーリング・`OnOSNotification` で渡す）→ ✅ `msix-store-release`（12-29 着地・タグで zip・MSIX・winget を CI で出す・ストアへの提出は変数で止められる・申請の材料と文書）（✅ `msix-single-application` は 12-27 着地）＝**0 本** |
+
+### 旧・ウェーブ表の C53 と文書だけの本線
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C53**（6 本・v0.4.2 2 本＋割り込み 4 本・Fable 0・Opus 6） | ① ✅ `msix-notification-listener`（v0.4.2・A・12-28 着地） ② ✅ `msix-store-release`（v0.4.2・A・12-29 着地） ③ ✅ `reactor-window-reopen-growth`（メモリリークの調べの席・B・12-29 着地） ④ ✅ `shell-tooltip`（windows-reactor の席・A・12-29 着地） ⑤ ✅ `actor-enter`（v0.5.0・A・12-28 着地） ⑥ ✅ `flele-wma-decode`（v0.5.0・A・10・12-28 着地） | ④ はタスク分解まで `main` に在るので `/kiro-validate-design <名>`。ほかは `/kiro-start <名>` | **進め方**: 6 本とも、要件・設計・タスク分解（④ は設計の確かめ）を 進める。④ と ⑤ の実装が待っていた `composite-shell` は ✅ 12-28 に着地した（下の「C53 の進め方」）。<br>**触るファイル**（6 本の間で、触る本番のソースファイルの重なりは 0）:<br>① `crates/areka/src/main.rs`・通知を拾う新しいモジュール・`crates/areka/Cargo.toml`・根の `Cargo.toml`・`Cargo.lock` の席・kanade の `schedule/events_allowed.rs` と `events_tests.rs`・`crates/tool-bindings/src/areka.txt` と `crates/areka/src/bindings.rs`・`book/src/authors.md`<br>② `.github/workflows/`・`.claude/skills/release/`・`dist/winget/`・`README.md`・`dist/README.txt`・`book/src/install.md`・`doc/msix-packaging.md`・申請の文<br>③ `areka-reactor` の `reactor_thread/app.rs`・`reactor_thread/window/`・新しい `examples/`<br>④ `areka-reactor` の `api.rs`・`lib.rs`・`bindings.rs`・`reactor_thread/{mod,menu}.rs` と新しいファイル・kanade の `actor.rs`・`msg.rs`・`actor_resources.rs`・`schedule/resources.rs`・`areka-parsers` の `shell/`・`areka-emo-present` の `shell_target.rs`・`areka-runtime` の `assets.rs`・`frame/`・`areka-session`（一覧は設計）<br>⑤ `areka-seriko` の `actor.rs`・`actor_bind.rs`・`state.rs`・`state_dress.rs` と新しいファイル・`areka-runtime` の `consumer_ledger.rs`・`impact_table.rs`・`areka-sakura` の `parallel.rs`・`doc/impact-tiers.md`<br>⑥ `crates/flele/`・`crates/tool-bindings/src/` の `main.rs` と新しい `flele.wma.txt`<br>**約束**: `Cargo.lock` を変えるのは ① だけ。② は ① の後に着地する（申請の文とプライバシーポリシーが ① の動きを書くため）。`dist/README.txt` と `book/src/install.md` は ② が持ち、① は書かない。③ は `reactor_thread/{mod,menu,pointed}.rs` と `bindings.rs` に触らない＝メニューの増えは測って記録し、直すなら ④ の着地の後にする。同時に起こす知らせの数を固定する試験 `crates/areka/src/tick_gate_config_producers_tests.rs` は、④ が 1 件足す。① は 1 件足して 66 にしたので、④ は 67 に合わせる。6 本とも `crate-tangle-interface`（C55）の前に着地させる。③〜⑥ の着地は v0.4.2 の公開を待たせない |
+| **文書だけの本線**（クラウド） | 仕様2（23 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C53 とも並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
+
+**C53 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C53 6本（v0.4.2 2本＋割り込み 4本）
+【本来の次の版 v0.4.2】
+Opus
+/kiro-start msix-notification-listener
+/kiro-start msix-store-release
+
+【メモリリークの調べ（版に縛らない・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start reactor-window-reopen-growth
+
+【windows-reactor（割り込み・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-validate-design shell-tooltip
+
+【割り込み（後の版 v0.5.0・v0.4.2 の着地を遅らせない）】
+Opus
+/kiro-start actor-enter
+/kiro-start flele-wma-decode
+```
+
+**C53 の進め方**（2026-12-28 開発者の指示。C53 だけの例外）:
+
+1. 要件・設計・タスク分解は、`composite-shell` の着地を待たずに進める。`composite-shell` と触るファイルが重なる ④ と ⑤ も並べてよい。
+2. ④ と ⑤ の設計は、着地した `main` の `composite-shell` の中身に合わせる。読むだけにして、書き込みもビルドもしない。変わる口は各 brief の「棚卸67の再測定」に在る。
+3. ①・②・③・⑥ は、`composite-shell` とソースコードの重なりが無いので、タスク分解が承認されたらそのまま実装に入る。④ と ⑤ の実装は、`composite-shell` が着地した後に始める（✅ 12-28 着地）。着地したかは、`origin/main` に `.kiro/specs/completed/composite-shell/` が在るかで見る。
+4. ④ と ⑤ は、実装の前に `main` を取り込む（`/kiro-impl` の Step 0）。着地した中身が設計と違えば、設計とタスクを先に直す。
+5. ① の `doc/compat-architecture.md` と ② の `doc/README.md` は `composite-shell` も書き足す。競合したら、後に着地する方が両方の行を残す。
+
+### 旧・その先のウェーブ（前書き・C54 と C55 の分）
+
+見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C53 からのどのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C54 | `/release 0.4.2` | v0.4.2 の spec が 0 本 | — |
+| C55（この 1 本だけ） | `crate-tangle-interface` | ✅ `crate-tangle-owners`（12-27 着地）。C54 までの spec が全部着地してから始める | Opus |
+
+```
+Wave C54（見込み）リリース（v0.4.2 の spec は 0 本）
+【本来の次の版 v0.4.2】
+/release 0.4.2
+```
+
+### 旧・クラウドでは進めない spec の 1 行
+
+| spec | 訳 |
+|---|---|
+| `reactor-window-reopen-growth` | メモリの増えの元を Windows で突き止める |
+
+### 旧・直接修正候補の注
+
+> **2026-12-28 棚卸67で直したもの**: 「1 ファイル 1,000 行」の実測・台帳の 3 行（`dressup-change-events` のタスクの数・`text-ruby` と `popup-menu-shell-look` の規模）・`popup-menu-shell-look` の前提（`composite-shell` を足した）・受け口の表 `consumer_ledger.rs` のパス。
+
+### 旧・棚卸67の裁定
+
+## 棚卸67の裁定（2026-12-28・main `13ced3d8c`）
+
+> ウェーブ C52 は 6 本とも着地した。今の版は v0.4.2（残り 2 本）。
+
+1. **`composite-shell` との調整**: 同セッションに残りと触るファイルを尋ねた。38 タスクは全部済み、実装の検証の直しが残る。`Cargo.lock` には触らない。C53 の設計が同じブランチを読むことに、困る点は無い。実装が着地を待つのは、触るファイルが重なる `shell-tooltip` と `actor-enter` だけにする。
+2. **測り直した 13 本**: 今の版の 2 本・メモリリークの調べの `reactor-window-reopen-growth`・空いた席の候補 10 本（`shell-tooltip`・`popup-menu-shell-look`・`dressup-change-events`・`actor-enter`・`click-wait-tag`・`text-ruby`・`minute-hour-events`・`timer-raise-directives`・`shiori-error-level-keep-value`・`flele-wma-decode`）。
+3. **ウェーブ C53**（6 本・Opus 6・Fable 0）: v0.4.2 の 2 本は触るファイルを分け合わないので、同じウェーブに置き、`msix-store-release` を後に着地させる。v0.4.2 の公開まであと 1 ウェーブで、割り込みを入れても増えない。C54 が公開。
+4. **`composite-shell` と重なる spec も候補にした**: 重なる spec は実装を着地の後に始めるので、重なりは席を取らない理由にならない。`shell-tooltip` と `actor-enter` がこれで入った。
+5. **windows-reactor の席は `shell-tooltip`**: `reactor-window-reopen-growth` とは同じクレートだが、ファイルを分ける約束で並べる。`popup-menu-shell-look` は `dressup-change-events` の実装を待つ。
+6. **v0.4.5 からは 0 本**: 先頭の `keyframe-definition` が `Cargo.lock` の席を使う（C53 の席は `msix-notification-listener` が使う）。
+7. **v0.5.0 からは 2 本**: `actor-enter` は `composite-shell` だけを待っていた。`flele-wma-decode` は `Cargo.lock` に触らないので入れた（棚卸66 が触るとしたのは誤り）。入れなかった物は、`ghost-material-metadata`・`master-folder-resolve`（`main.rs`）・`backlog-canon-store`（`Cargo.lock`）・`sound-canon-tags`（`flele-wma-decode` を待つ）。
+8. **版に縛らない列で入れなかった物**: `click-wait-tag`・`timer-raise-directives`・`shiori-error-level-keep-value`（kanade の `msg.rs` を `shell-tooltip` と分け合う）・`minute-hour-events`・`dressup-change-events`（それに加えて `events_allowed.rs` を `msix-notification-listener` と分け合う）・`text-ruby`（`consumer_ledger.rs` を `actor-enter` と分け合う）。
+9. **申し送り**: 着地した 5 本の残り物で、持ち主の無い物は 0 件。
+10. **分割・まとめ・起票**: なし。
+11. **開発者の手が要る物**: `shell-tooltip` の拡大率の違う 2 枚の画面での測り・`msix-store-release` のストアの操作。
+
+### 旧・focus.md の棚卸しの基準実数
+
+- 棚卸しの基準実数（2026-12-28 更新 79・棚卸67・`main` `13ced3d8c` 基準・その前は 2026-12-27 更新 78＝棚卸66・`67bd7f922`）: 完了 **502**（`completed/` 直下の実測エントリ数） / **spec.json 有りの active = 54**（全部、タスク分解まで済んで実装を待つ） / **brief-only = 72**（合わせて 126 本。`.kiro/specs/` 直下の実測で、`roadmap.md` の spec 台帳の 126 本と一致）。open PR 0 本。M1 は 2026-09-11、M2 は 2026-10-02 に完成宣言済み（PR#210）。**公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04・PR#421）・`v0.2.0`（12-09）・`v0.2.1`（12-10）・`v0.3.0`（12-12）・`v0.4.0`（12-25）・`v0.4.1`（12-26）**。**着手の大枠は「版の段」**（今の版は v0.4.2＝MSIX 版とストア公開・残り 0 本）。**クレートの構成の整理 5 本を、今の版と並べて本線の先頭で流す**（正本は「ウェーブ編成」）。**1 ウェーブは最大 6 本。今の版の先頭を先に取り、開発者が解くまで 1 席を windows-reactor の列〔版の行に入れずいつも割り込み〕に充て（メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ）、残りの席には今の版の着地とリリースを遅らせない spec を、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」の順に割り込みとして入れ、1 ウェーブをなるべく 6 本にする**（2026-12-07 開発者・2026-12-09 改め・判定の正本は `/kiro-next` のスキルの「Version gate」）。**同じ版の中の並びは 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者指示・並べ方の手順の正本は `/kiro-next` のスキル）。**棚卸60のウェーブ「仕様1」＝62 本は、クラウドで要件・設計・タスク分解までを進め、文書だけを `main` へ入れる**（2026-12-23 開発者の指示・6 本の上限を当てはめない・続きの仕様2〜仕様6 は 46 本・正本は「ウェーブ編成」）。

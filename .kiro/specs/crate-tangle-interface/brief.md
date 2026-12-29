@@ -78,11 +78,14 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 4. 残す口の形: 据え忘れがコンパイルで捕まる形（据えないと組めない構造体を起動の引数にする、など）をどれにするか。
 5. `session_hooks_missing` の記録と `NO_BODY` の扱い: 口が消えたら記録ごと消すか。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
+## 2026-12-29 棚卸68の再測定（main 56ceff094）
 
-- 前提の変化: 上向きの口は 29 のまま（`BodySystems` 16・`SessionHooks` 12・`InputHooks` 1）。`tasktray-ghost-icon` の設計は `body_systems.rs` を変えるので、先に着地すれば口が増えうる。
-- 設計を書く時期: 要件は `crate-tangle-owners` が走っている間に、文書だけで先に進めてよい。口の数は書かず、「着手の時に在る口の全部」と書く。設計とタスクは `crate-tangle-owners` の着地の後、実装の直前に書く。
-- 触るファイル: `crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/{hooks,body_systems}.rs`・`crates/areka-input/src/hooks.rs`・`crates/areka/src/main.rs` と呼び出し元の全部・新しいクレート・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・背骨の 4 本の `Cargo.toml`・`crate-survey` の `limits.toml`・steering。
-- 規模: 20〜28 タスク。30 を超えるなら口の束ごとに切る。先に要るもの: `crate-tangle-owners`・`crate-tangle-survey` の着地。
-- 優先度の区分: A。要件定義のモデル: Opus（語彙だけのクレートは `areka-talk` の前例がある）。
-- 時期: 背骨を触る spec（`raise-on-talk`・`msix-app-identity`・`tasktray-ghost-icon` など）とは並べない。Rust のコードに触らない spec なら、触るファイルは重ならない。
+- 前提の変化: 先に要るものは全部そろった（`crate-tangle-owners`・`crate-tangle-survey` は着地済み）。v0.4.2 と v0.4.3 も公開済み。
+- 上向きの口は **35** に増えた: `BodySystems` 16・`SessionHooks` 14（`seat_leaving`・`menu_open` が加わった）・`InputHooks` 1・`TooltipPort` 4（`crates/areka-input/src/tooltip_port.rs`・`shell-tooltip` が足した。本体が据えて areka-input が呼ぶ 4 つ目の束）。
+- 要件には口の数を書かず、「着手の時に在る口の全部」と書く。Current State の「27 口」と、要件の段で決めることの 3 の「27 口の仕分け」は、この読み方に直す。
+- 触るファイル: `crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/{hooks,body_systems}.rs`・`crates/areka-input/src/{hooks,tooltip_port}.rs`・`crates/areka/src/main.rs` と呼び出し元の全部（名指すファイルは `SessionHooks` 40・`BodySystems` 28・`InputHooks` 4）・新しいクレート・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・背骨の 4 本の `Cargo.toml`・`crates/crate-survey/limits.toml`・steering。
+- 今の直接の内部依存: areka 23・areka-session 16・areka-runtime 17・areka-input 12。
+- 未完了の spec の文書も直す: 束の名前を設計で名指し、実装を待つ spec が 10 本ある（`balloon-delete`・`double-boot-guard`・`dressup-state-save`・`network-update-canon-order`・`overlap-offscreen-events`・`shell-companion-balloon`・`surface-restore-event`・`tasktray-balloon`・`tasktray-ghost-icon`・`timer-raise-directives`）。`crate-tangle-owners` と同じに、着手の時に一覧を作り直し、口が消えた分の設計とタスクを直す。
+- 規模: 22〜30 タスク。30 を超えるなら口の束ごとに切る（要件の段で決める）。
+- 優先度の区分: A。要件定義のモデル: Opus（語彙だけのクレートは `areka-talk` の前例がある）。クラウド: 不可（口の一覧が古くなるので、実装の直前に書く）。
+- 時期: この spec だけのウェーブで走らせる。文書だけのウェーブ（仕様2）とは並べてよい。
