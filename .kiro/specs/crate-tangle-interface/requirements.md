@@ -34,7 +34,7 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 | 依存の段 | 席の番号 `GhostSeatId` は areka-placement（段 4）が持つ。インターフェースのクレートがこれを名指すと段 5 になり、背骨の段は 1 つずつ上がる。ワークスペース全体の段の数は 9 から 10 になる |
 | 依存の行 | 通常の内部依存は areka 23・areka-session 14・areka-runtime 15・areka-input 12。重複した依存は 18・13・11・11。**どの行にも、相手を使う本番のソースが 1 つ以上ある** |
 | 本体が下の段を直接使う理由 | areka-emo-compose・areka-emo-present・areka-seriko などは、MCP の答え・絵の書き出し・設定の窓が使っている。背骨のやり取りとは別の用なので、口を消してもこの行は残る |
-| 束の名前を設計で名指す未完了の spec | 10 本。うち `balloon-delete`・`dressup-state-save`・`network-update-canon-order`・`surface-restore-event` は新しい口を足し、`tasktray-balloon`・`tasktray-ghost-icon` は `cue_sinks` の長さを変える。ほかに `balloon-link-hover` の brief が `TooltipPort` を名指す |
+| 束の名前を設計で名指す未完了の spec | 10 本。うち `balloon-delete`・`dressup-state-save`・`network-update-canon-order`・`surface-restore-event` は新しい口を足し、`tasktray-balloon`・`tasktray-ghost-icon` は `cue_sinks` の長さを変える。ほかに `balloon-link-hover` の brief が `TooltipPort` を名指し、`check-script-arg-checks`・`crate-tangle-src-folders`・`dressup-change-events` の `research.md` が束を名指す |
 
 ### 口の仕分けの案（仮 3）
 
@@ -71,7 +71,7 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 **Objective:** As a areka の開発者, I want 背骨のやり取りの型が 1 つのクレートに集まっていること, so that 層の間で何が受け渡されるかを 1 か所で読める
 
 #### Acceptance Criteria
-1. The ワークスペース shall 背骨のクレート同士がやり取りするためにこの spec が降ろす型と、新しく作るメッセージの型を、インターフェースのクレートだけで定義する。
+1. The ワークスペース shall 背骨のクレート同士がやり取りするためにこの spec が降ろす型（降ろす型が名指す areka-runtime の型を含む）と、新しく作るメッセージの型を、インターフェースのクレートだけで定義する。
 2. The インターフェースのクレート shall 型の定義と、その型の値を読み書きするだけの関数を持ち、系の登録・ファイルの読み書き・窓の操作・スレッドの起動を持たない。
 3. The インターフェースのクレート shall 背骨の 4 クレートに、本番の依存でもテストの依存でも依存しない。
 4. The インターフェースのクレート shall 内部の依存を、自分の型が名指す型の持ち主のクレートだけにする。
@@ -91,18 +91,18 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 4. If 対象の口が、呼んだ所がその場で答えを使う振る舞いの口か、メッセージにすると処理の順か時点が変わる口である, the 実装 shall その口を Requirement 3 の形で残し、残す理由を 2.1 の表に書く。
 5. The 実装 shall 口を、`crate-survey` が数えない形（`Component` の関数のフィールド、`insert_non_send` で入れる構造体、自前のトレイトの箱など）へ移しただけのものを「消した」と数えない。
 6. The 下の層が読む状態 shall 1 つの事実について 1 か所だけに置く。下の層のための写しを上の層の値と並べて持たない。
-7. When 状態の置き場を移す, the 実装 shall その値が作られる時点と消える時点を今と同じにする。seriko の送り手をゴーストを降ろす最初の段で落とすことを含む。
+7. When 状態の置き場を移す, the 実装 shall その値が作られる時点と消える時点を今と同じにする。kanade と seriko の送り手は、ゴーストを降ろす・切り替える・起動に失敗する・終わるのどの道でも、今と同じ時点に落とす。
 8. If 着手の時に、4 つの束のほかにも対象の口の束が在る, the 実装 shall それも同じ決まりで仕分ける。
 
 ### Requirement 3: 残す口の据え忘れをコンパイルで見つける
 **Objective:** As a areka の開発者, I want 口の中身を渡し忘れるとビルドが通らないこと, so that 走らせて記録を見るまで気付かないことがなくなる
 
 #### Acceptance Criteria
-1. If 残す口の中身を 1 つでも渡さずに本番の起動を書く, the 本番のビルド shall コンパイルの誤りになる。
+1. If 残す口の中身を 1 つでも渡さないか、束を World に据えずに本番の起動を書く, the 本番のビルド shall コンパイルの誤りになる。
 2. While areka が起動してから終わるまでの間, the 残す口を使う所 shall 中身が据わっていない場合の分かれ道を持たない。（仮 4）
 3. When ある束の据え忘れが起きえなくなる, the 実装 shall その束の据え忘れの記録（`session_hooks_missing`・`body_systems_missing`・`input_hooks_missing`）と、据え忘れのときに使う代わりの束を本番のコードから消す。（仮 4）
 4. The 下の層のテスト shall 上の層のクレートに依存せずに、残す口の中身を差し替えて組める。
-5. The 据え忘れがコンパイルの誤りになること shall 開発者が確かめられる形で示される。口を 1 つ渡さない変更でビルドが失敗することを、実装の記録に残す。
+5. The 据え忘れがコンパイルの誤りになること shall 開発者が確かめられる形で示される。口を 1 つ渡さない変更と、束を据えない変更のそれぞれでビルドが失敗することを、実装の記録に残す。
 6. While WinUI3 の部品の土台が使えない, the areka shall ツールチップを出す求めに、今と同じく「使えない」と答える。
 
 ### Requirement 4: 振る舞いを変えない
@@ -111,7 +111,7 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 #### Acceptance Criteria
 1. The areka shall 会話・表示・入力・ゴーストとシェルとバルーンの切り替え・読み直し・更新・インストール・終了の動きを、この spec の前と同じにする。
 2. When 口をメッセージか状態の読み書きに置き換える, the areka shall 今と同じフレームで、今と同じ順に処理を終える。
-3. The areka shall 記録の文・記録の名前・記録の出所（`RUST_LOG` で選ぶ道）を変えない。3.3 で消す記録は除く。
+3. The areka shall 記録の文・記録の名前・記録の出所（`RUST_LOG` で選ぶ道と、MCP の `get_log` の種別を決める道）を変えない。3.3 で消す記録は除く。
 4. When 起動・ゴーストの切り替え・終了が進む, the areka shall 本体の処理（受け手の差し込み・結線・席の忘れ・書き込みの間の一周・部品の土台を止めること）を、今と同じ所で、今と同じ回数だけ行う。
 5. If 強制退避のキーが押される, the areka shall 今と同じく全部の窓を閉じて終わる。
 6. The 今あるテスト shall 期待する値を変えずに全部通る。変えてよいのは、型の道と、口の組み立て方に関わる所だけとする。（仮 7）
