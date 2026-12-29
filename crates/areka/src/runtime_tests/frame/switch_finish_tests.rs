@@ -190,7 +190,6 @@ fn rig(kind: SkinKind, with_memory: bool) -> Rig {
 
 /// [`rig`] の土台を `world`（窓を組んだ World など）の上に、後始末の残り `finish` で組む。
 fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinish) -> Rig {
-    areka_session::hooks::install(&mut world);
     areka_session::reload::test_support::receive_notices(&mut world);
     let store: Arc<dyn StoreBackend> = MemBackend::new();
     let roots = ScopeRoots {

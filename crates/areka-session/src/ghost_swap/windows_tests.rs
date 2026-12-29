@@ -81,7 +81,6 @@ pub(in crate::ghost_swap) fn seat(world: &mut World, name: &str) -> Seat {
 fn pair() -> (World, Seat, Seat) {
     let mut world = World::new();
     install(&mut world);
-    crate::hooks::install(&mut world);
     world.insert_resource(crate::body_systems::NO_BODY);
     areka_input::seat_route::register_notice_receiver(&mut world);
     crate::session_notices::register_notice_receiver(&mut world);

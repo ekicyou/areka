@@ -55,7 +55,6 @@ fn gpu_frame_world() -> (
     areka_placement::spawn::GhostWindows,
 ) {
     let (mut world, gw) = dpi_world();
-    areka_session::hooks::install(&mut world);
     let gpu = gpu_on(&mut world);
     world.put_first_seat_map(BalloonHover::default());
     (gpu, world, gw)

@@ -23,7 +23,6 @@ use log_capture_kit::{LineFormat, capture_lines};
 fn a_script_reset_sends_only_the_default_position_query_to_kanade() {
     let seat = areka_placement::seat::GhostSeatId::FIRST;
     let mut harness = steady_harness();
-    areka_session::hooks::install(&mut harness.world);
     let (kanade_tx, kanade_rx) = mpsc::channel();
     seat_for_test(
         &mut harness.world,

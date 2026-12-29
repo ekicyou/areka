@@ -59,7 +59,6 @@ pub(in crate::ghost_swap) fn on_with<const N: usize>(
     names: [&str; N],
 ) -> (World, [Seat; N]) {
     let mut world = world_at(now);
-    crate::hooks::install(&mut world);
     world.insert_resource(NO_BODY);
     let seats = names.map(|name| seat(&mut world, name));
     {

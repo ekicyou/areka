@@ -873,6 +873,7 @@ B に次を足す。
 | タスク | テスト | 場所 | 理由 |
 |---|---|---|---|
 | 5.2 | `menu_open_hook_is_true_only_while_the_menu_gate_is_closed` | `areka-session/src/hooks_seat_tests.rs` | 束の欄 `menu_open` が門の開け閉めを返すことを確かめていた。欄は無くなり、話し始めの相が `hold::is_held` を直接読む。代わりに `areka-runtime/src/frame/raise_on_talk_tests.rs` の `the_frame_does_not_raise_while_the_menu_gate_is_closed` が、門が閉じている間は手前に出さず `menu_open` の理由を記録し、開いていれば手前に出すことを、毎フレームの処理を通して確かめる |
+| 5.4 | `boots_twice_in_one_process_without_double_registration` の、束が在ることの確かめ（テストは残る） | `areka/src/session_tests/ghost_session_restart_tests.rs` | 束 `SessionHooks` が在ることだけの確かめ。束の型を消した。2 回の起動で系が二重に登録されない確かめは残る |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 

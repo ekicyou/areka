@@ -10,9 +10,6 @@
 )]
 mod bindings;
 
-/// 本体の口の束の中身と据え付け（`areka_runtime::session_hooks::SessionHooks`）。
-pub mod hooks;
-
 /// 終わる相（席の受信端を汲む `run_ghost_quit_phase`・`ghost_quit_system`・`register_ghost_quit_phase`）。
 pub mod ghost_quit;
 

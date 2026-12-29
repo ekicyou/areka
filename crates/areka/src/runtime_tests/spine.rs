@@ -433,8 +433,6 @@ impl SpineHarness {
             &placements,
             &window_titles,
         );
-        // 本体の口を据える（本番の `ghost_session::register_systems` と同じ口）。
-        areka_session::hooks::install(&mut world);
 
         // ── 構築入力（実 emo2 検体・COM はプロセスの寿命の MTA（runtime_tests/mod.rs）） ──
         // 検体はこの起動専用に取得する。起動記録の無い新品が配られるので、同じ

@@ -167,7 +167,6 @@ fn mark(world: &World, seat: GhostSeatId) -> Option<&'static str> {
 fn pair_world() -> World {
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(dola::time::testing::at_ms(1_000)));
-    areka_session::hooks::install(&mut world);
     world.insert_resource(boot_context(
         &BasewareRoot::new(PathBuf::from("switch_seat_pair_tests/root")),
         "Alpha",

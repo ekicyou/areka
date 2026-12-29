@@ -331,7 +331,6 @@ fn applied_phase_end_starts_the_next_step() {
 #[test]
 fn the_next_step_starts_in_the_cycle_whose_frame_phase_ends() {
     let mut rig = rig("areka-reload-skin-next-in-frame");
-    crate::hooks::install(&mut rig.world);
     test_support::receive_notices(&mut rig.world);
     let kaku = rig.root.balloon_dir("kaku");
     let shell = rig.root.ghost_dir("A").join("shell").join("master");

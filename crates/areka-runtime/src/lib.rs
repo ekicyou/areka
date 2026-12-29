@@ -65,8 +65,6 @@ pub mod script_impact;
 pub(crate) mod script_restriction;
 /// 席の窓へ隠す印を付け外しする。
 pub mod seat_hidden;
-/// 本体の口の束（欄は無い）。
-pub mod session_hooks;
 /// シェル・バルーンの切替先の名前の解決とインストールの控え。
 pub mod shell_balloon_resolve;
 /// 箱の束（置き場所の表・別名の写し・在るサーフェス番号・フォントの探す場所）。

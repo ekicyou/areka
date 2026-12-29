@@ -30,7 +30,6 @@ use areka_runtime::frame::status_report::test_support::{last_sent, runtime_busy_
 fn world_with_ghost() -> (World, Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
-    areka_session::hooks::install(&mut world);
     seat_for_test(
         &mut world,
         GhostSession::for_test(Some(tx), PathBuf::from("ghost/test")),
@@ -87,7 +86,6 @@ fn nothing_visible_from_the_start_sends_nothing() {
 #[test]
 fn empty_slot_skips_with_debug_and_keeps_the_ledger() {
     let mut world = World::new();
-    areka_session::hooks::install(&mut world);
     seat_slot_for_test(&mut world, None);
     let mut ledger = BalloonStatusLedger::default();
 

@@ -26,7 +26,6 @@ const NOTICE: &str = "OnOtherGhostClosed";
 /// A が表示中、B の台本が待っていて、C は台本を待たせていない 3 体。
 fn b_waits() -> (World, [Seat; 3]) {
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));
-    crate::hooks::install(&mut world);
     world.insert_resource(crate::body_systems::NO_BODY);
     world.init_resource::<SeatClosing>();
     let seats = ["A", "B", "C"].map(|name| seat(&mut world, name));

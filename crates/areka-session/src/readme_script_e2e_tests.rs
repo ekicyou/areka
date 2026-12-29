@@ -43,7 +43,6 @@ fn run(remove_readme: bool) -> Run {
     }
     let (backend, handle) = standard_script(ON_BOOT).build();
     let mut world = World::new();
-    crate::hooks::install(&mut world);
     let inputs = emo2_inputs(&sample, backend);
     let (runtime, _) = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");

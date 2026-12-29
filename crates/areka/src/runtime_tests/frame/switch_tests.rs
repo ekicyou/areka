@@ -76,7 +76,6 @@ fn rig(kind: SkinKind) -> Rig {
     let (kanade_tx, kanade) = mpsc::channel();
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(FRAME_AT));
-    areka_session::hooks::install(&mut world);
     seat_for_test(
         &mut world,
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")).with_seriko_sink(sink),
