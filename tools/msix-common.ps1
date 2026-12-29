@@ -147,7 +147,14 @@ function New-MsixAssets([string]$IconDir, [string]$AssetsDir) {
     @($scaled.Keys) + @($copied.Keys)
 }
 
-$MSIX_EXCLUDE   = @{ x64 = @('areka-shiori-host.arm64.exe', 'areka-mcp-bridge.exe'); arm64 = @('areka-mcp-bridge.exe') }   # zip に在って .msix に入れない物
+# zip に在って .msix に入れない物。末尾が / の行はフォルダの全部。窓際のぱすたさんは zip だけに入れる（ストアの審査で絵が断られるおそれがある）
+$MSIX_EXCLUDE   = @{
+    x64   = @('areka-shiori-host.arm64.exe', 'areka-mcp-bridge.exe', 'ghost/pasta-in-windows/')
+    arm64 = @('areka-mcp-bridge.exe', 'ghost/pasta-in-windows/')
+}
+function Test-MsixExcluded([string]$Name, [string]$Arch) {
+    [bool]@($MSIX_EXCLUDE[$Arch] | Where-Object { $_.EndsWith('/') ? $Name.StartsWith($_, [StringComparison]::Ordinal) : $Name -ceq $_ })
+}
 $MSIX_FOOTPRINT = @('AppxManifest.xml', 'AppxBlockMap.xml', '[Content_Types].xml', 'resources.pri')
 
 # .msix の項目の名前の % 符号化（UTF-8）を 1 回だけ復号し、区切りを / に揃える。
@@ -167,7 +174,7 @@ function Test-MsixContent([string]$MsixPath, [string]$ZipPath, [string]$Arch, [s
         # 末尾が / の項目はフォルダ
         $files = @($zip.Map.Keys | Where-Object { -not $_.EndsWith('/') })
         if (-not $files) { $bad.Add('M1 the zip has no files') }
-        $wanted = [Collections.Generic.HashSet[string]]::new([string[]](@($files | Where-Object { $_ -cnotin $MSIX_EXCLUDE[$Arch] }) +
+        $wanted = [Collections.Generic.HashSet[string]]::new([string[]](@($files | Where-Object { -not (Test-MsixExcluded $_ $Arch) }) +
                 $MSIX_FOOTPRINT + @($AssetNames | ForEach-Object { "Assets/$_" })), [StringComparer]::Ordinal)
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 

@@ -40,7 +40,7 @@ areka は、デスクトップにキャラクターを表示する Windows 用�
 
 キャラクターは吹き出しで話し、マウスで触ると反応します。話す内容と反応のしかたは、キャラクターによって違います。areka では、デスクトップに住むキャラクターを「ゴースト」と呼びます。絵や台詞は、それぞれのゴーストの作者が作った物で、areka はそれを動かします。
 
-作例として、2 つのゴースト「えも？？」と「窓際のぱすたさん」が最初から入っているので、入れてすぐに使えます。初めての起動では「えも？？」が出ます。
+作例のゴースト「えも？？」が最初から入っているので、入れてすぐに使えます。
 
 【主な機能】
 ・「伺か」用に配られているゴーストを、後から入れて使えます。キャラクターの見た目（シェル）と吹き出し（バルーン）も足せます。
@@ -54,7 +54,7 @@ areka は、デスクトップにキャラクターを表示する Windows 用�
 ・α 版（開発の途中の版）です。今後、動きが変わることがあります。「伺か」用のゴーストの中には、表情や演出の一部が欠けたり、一部の働きが使えなかったりする物があります。
 ・画面の文と、最初から入っているゴーストの台詞は、日本語だけです。
 ・Windows 11 以降の 64 ビット版（x64・arm64）で動きます。Windows 10 には対応していません。
-・後から入れるゴーストは、それぞれの作者が作った物で、中にプログラムを含むことがあります。入手元を確かめて、信頼できる物だけを入れてください。
+・後から入れるゴーストは、それぞれの作者が作った物で、中にプログラムを含むことがあります。areka はゴーストを動かす場で、後から入れるゴーストの中身には責任を負いません。入手元を確かめて、信頼できる物だけを入れてください。
 ・areka をアンインストールすると、後から入れたゴーストと、areka の記憶も一緒に消えます。メニューの「置き場」で足したフォルダの中の物と、一時ファイルは残ります。
 
 areka は無料で、広告もアプリ内の購入もありません。
@@ -67,9 +67,9 @@ areka is a Windows app that displays characters on your desktop.
 
 The characters talk in speech bubbles and react when you touch them with the mouse. What they say and how they react depends on the character. In areka, a character that lives on your desktop is called a "ghost". The artwork and lines are made by each ghost's own author, and areka runs them.
 
-Two sample ghosts, "えも？？" (Emo??) and "窓際のぱすたさん" (Pasta in Windows), are included, so you can start right after installation. "えも？？" appears the first time you start areka.
+A sample ghost, "えも？？" (Emo??), is included, so you can start right after installation.
 
-IMPORTANT: The user interface and the lines spoken by the included ghosts are in Japanese only.
+IMPORTANT: The user interface and the lines spoken by the included ghost are in Japanese only.
 
 MAIN FEATURES
 - Install more ghosts made for "Ukagaka", a Japanese style of desktop characters. You can also add new looks for characters (shells) and speech bubbles (balloons).
@@ -82,7 +82,7 @@ MAIN FEATURES
 BEFORE YOU INSTALL
 - areka is an alpha version, which means it is still in development. Its behavior may change. With some ghosts made for "Ukagaka", some expressions, effects, or functions are missing.
 - areka runs on 64-bit Windows 11 or later (x64 and arm64). Windows 10 is not supported.
-- Ghosts you add are made by their own authors and may contain programs. Check where they come from, and install only ghosts you trust.
+- Ghosts you add are made by their own authors and may contain programs. areka is a platform that runs ghosts and takes no responsibility for the ghosts you add. Check where they come from, and install only ghosts you trust.
 - Uninstalling areka also deletes the ghosts you added and the data areka has saved. Items in folders you added with "置き場" (Folders) in the menu, and temporary files, remain.
 
 areka is free, with no ads and no in-app purchases.
@@ -212,12 +212,6 @@ SOFTWARE.
 ・「えも？？」のシェル「City-Pop'n」
 　作者: 大槻。作者は、改変や転用、伺かのゴースト以外での使用を自由としています。ただし、「コンフィズリー」と 1 つのシェルにまとまっているため、シェルごと抜き出して利用することはできません。
 
-・ゴースト「窓際のぱすたさん」の辞書とスクリプトと、中に入っている縦書きのバルーン
-　作者: えちょ（ekicyou）。ゴーストの中に利用条件の記載はありません。
-
-・「窓際のぱすたさん」のシェル「ぱすた」
-　作者: TH。「窓際のぱすたさん」のために描き下ろされた絵です。ゴーストの作者が、改変を含む許諾を受けて使っています。ほかの用途に使うときの条件の記載はありません。
-
 ・ゴーストの中の SHIORI「pasta.dll」
 　作者: ekicyou。MIT ライセンスです。
 
@@ -235,7 +229,7 @@ https://github.com/ekicyou/areka/blob/main/dist/README.txt
 
 3. 後から入れる物
 
-利用者が後から入れるゴースト・シェル・バルーンは、それぞれの作者の条件に従います。
+利用者が後から入れるゴースト・シェル・バルーンは、それぞれの作者の条件に従います。areka の開発者は、これらの中身と動きに責任を負いません。
 ```
 
 English:
@@ -284,13 +278,7 @@ The included ghosts (characters), shells (their looks), and balloons (speech bub
 - Shell "City-Pop'n" of "えも？？"
   Author: 大槻. The author freely permits modification, reuse, and use outside Ukagaka ghosts. However, because it is combined with "コンフィズリー" into a single shell, that shell may not be extracted and used separately.
 
-- Dictionaries and scripts of the ghost "窓際のぱすたさん", and the vertical-text balloon inside it
-  Author: えちょ (ekicyou). The ghost contains no statement of its terms of use.
-
-- Shell "ぱすた" of "窓際のぱすたさん"
-  Author: TH. The artwork was drawn for "窓際のぱすたさん". The author of the ghost uses it with permission, which includes permission to modify it. There is no statement of terms for other uses.
-
-- SHIORI "pasta.dll" inside the ghosts
+- SHIORI "pasta.dll" inside the ghost
   Author: ekicyou. MIT License.
 
 - Balloon "emo2-kakukaku"
@@ -307,23 +295,23 @@ https://github.com/ekicyou/areka/blob/main/dist/README.txt
 
 3. Items you add
 
-Ghosts, shells, and balloons that you add yourself are subject to the terms of their respective authors.
+Ghosts, shells, and balloons that you add yourself are subject to the terms of their respective authors. The developer of areka is not responsible for their content or behavior.
 ```
 
 ### 画面の写し（Screenshots）
 
-日本語と英語のページに、同じ画像を 1 回ずつ上げます。画像は [images/pasta-desktop.png](images/pasta-desktop.png) に置き、同梱のゴースト「窓際のぱすたさん」を写します。
+日本語と英語のページに、同じ画像を 1 回ずつ上げます。画像は [images/emo2-desktop.png](images/emo2-desktop.png) に置き、初めての起動で出る同梱のゴースト「えも？？」を写します。README と同じ実機の写し（`doc/images/emo2-boot.png`）を 1.25 倍にし、背景の色を替えて 1600×900 に広げた物です。画像は、伺かのゴーストとしての「えも？？」を紹介するために使います。
 
 画像に添える文（日本語）:
 
 ```text
-同梱のゴースト「窓際のぱすたさん」をデスクトップに表示したところ
+同梱のゴースト「えも？？」の 2 人が、起動の挨拶をしているところ
 ```
 
 画像に添える文（English）:
 
 ```text
-The included ghost "窓際のぱすたさん" (Pasta in Windows) on the desktop. Its lines are in Japanese.
+The two characters of the included ghost "えも？？" (Emo??) say hello when areka starts. Their lines are in Japanese.
 ```
 
 ## プロパティのページ（Properties）
@@ -366,7 +354,7 @@ https://ekicyou.github.io/areka/
 
 | 項目 | 答えの案 | 理由 |
 |---|---|---|
-| 公開する市場 | 初めの設定のまま、全部の市場。後から増える市場にも出す | 国や地域を限る理由がない。日本語だけであることは、説明の文で伝える |
+| 公開する市場 | 日本・米国・英国・カナダ・オーストラリア・ニュージーランド・アイルランドの 7 つ。後から増える市場には出さない | 日本語のアプリなので、日本と、英語の掲載情報が読まれる英語圏に絞る |
 
 市場は、年齢の区分や各地の決まりによって、ストアの側で外されることがあります（[Define markets](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/market-selection)）。
 
@@ -381,11 +369,11 @@ https://ekicyou.github.io/areka/
 | アプリの種類 | ゲーム・SNS・ブラウザーのどれでもない、そのほかのアプリ | キャラクターを表示するアプリで、利用者どうしのやり取りも、Web ページを表示する機能もない |
 | 暴力 | 絵と動き: ない。言葉: 冗談として出る。人を刺す・斬るなどの強い語も含む | 同梱のゴーストの絵に、暴力や血はない。「えも？？」の台詞は、動作の語の一覧から選んだ語を、人の名前などと組み合わせて冗談にする。一覧には、棒で殴る、背中から刺す、首の骨を折る、膝の皿を割る、通行人を斬る、燃やす、自爆するなどがある |
 | 怖がらせる内容 | ない。軽い怪談の冗談だけ | 「えも？？」の台詞に、幽霊や怪談を題材にした冗談がある。驚かせる絵や音はない |
-| 性的な内容・裸 | 裸と性行為の絵や描写: ない。性的な冗談と性的な語: ある。14 歳とされるキャラクターと、学校に通うキャラクターについての物も含む | **「えも？？」**: キャラクターの「むらさき」は、辞書で 14 歳とされている。もう一方の「エモ」は、年齢の記載がない。性的な内容は、次の 4 種類である。<br>(1) 胸に触ったときの台詞。「むらさき」の胸に触ると、「むらさき」が怒るかとがめる台詞が返り、「エモ」が冗談を言う。「エモ」の胸に触ったときの冗談もある。<br>(2) 「むらさき」の胸の大きさと成長の冗談。「むらさき」が自分で尋ねる物と、「エモ」がからかう物があり、行事の話にも出る。<br>(3) 台詞に入る語の一覧にある性的な語。台詞は、一覧から無作為に選んだ 1 語を入れて作る。能力・特技・人柄・形容の一覧に、性の経験がない人を指す語を使った語、服を脱いだ体を言う語、性的な場面に偶然出会うことを言う語、性的な魅力を言う形容の語、浮気の語がある。怪奇の一覧に、性に関わる言い伝えのある魔物の名前がある。これらの語の多くは、「むらさき」が自分について話す台詞に入る。自分に目覚めた力、習いたい事や極めたい事、自分の特技、将来の夢の台詞である。「エモ」が「むらさき」に当てはめる台詞、人の名前の一覧と組み合わせて、その人のあだ名や特技として言う台詞にも入る。人の名前の一覧は、アニメや漫画の登場人物と配信者の名前と見られ、子どもの登場人物と見られる名前を含む。<br>(4) そのほか。男性どうしの恋愛を描く作品の役割を尋ねる冗談、昔のお色気の芸の台詞の引用、「むらさき」が着替えを見ないように言う台詞がある。彼氏・デート・結婚・浮気の語も出る。<br>**「窓際のぱすたさん」**: 「ぱすた」の年齢は、辞書に書かれていない（台詞では「年齢不詳」と名乗る）。胸に触ると、服を脱がすことを冗談にした台詞が返る。スカートと靴下の間の太ももに触ったときの台詞と、胴に触ったときの胴回りの台詞もある。会話には、年上の男性が「ぱすた」に服を脱ぐように言う冗談、薄着の冗談、「愛人関係」の語が出る。薄着の冗談は、縦書きの試し用の場面にも同じ物がある。「ぱすた」の服がキャミソールだけだという台詞、利用者をのぞくという台詞、性欲をほのめかす台詞もある。「ぱすた」と「ギャル」が胸の大きさを話す冗談もある。「ギャル」は、宿題や体育祭の話をする、学校の生徒として書かれている。「ギャル」とは、自分を写した写真を送り合う話と、告白された話もする。学校に通う「男の子」との会話にも、薄着と下着の冗談がある。「男の子」が「ぱすた」を食事に誘い、「ぱすた」がまだ早いと返す会話もある。語の一覧に、性的な語は見つかっていない |
+| 性的な内容・裸 | 「18 歳未満と思われる人物が関係する性的状況」: いいえ（読み方は表の下に書く）。裸と性行為の絵や描写: ない。性的な冗談と性的な語: ある。14 歳とされるキャラクターと、学校に通うキャラクターについての物も含む | **「えも？？」**: キャラクターの「むらさき」は、辞書で 14 歳とされている。もう一方の「エモ」は、年齢の記載がない。性的な内容は、次の 4 種類である。<br>(1) 体に触ったときの台詞。触って反応する所は、2 人とも頭と体（肩から腰まで。胸を含む）で、胸だけの反応はない。「むらさき」の体に触ると、「むらさき」が怒るかとがめる台詞が返り、「エモ」が冗談を言う。「エモ」の体に触ると、嫌がる台詞か冗談が返る。<br>(2) 「むらさき」の胸の大きさと成長の冗談。「むらさき」が自分で尋ねる物と、「エモ」がからかう物があり、行事の話にも出る。<br>(3) 台詞に入る語の一覧にある性的な語。台詞は、一覧から無作為に選んだ 1 語を入れて作る。能力・特技・人柄・形容の一覧に、性の経験がない人を指す語を使った語、服を脱いだ体を言う語、性的な場面に偶然出会うことを言う語、性的な魅力を言う形容の語、浮気の語がある。怪奇の一覧に、性に関わる言い伝えのある魔物の名前がある。これらの語の多くは、「むらさき」が自分について話す台詞に入る。自分に目覚めた力、習いたい事や極めたい事、自分の特技、将来の夢の台詞である。「エモ」が「むらさき」に当てはめる台詞、人の名前の一覧と組み合わせて、その人のあだ名や特技として言う台詞にも入る。人の名前の一覧は、アニメや漫画の登場人物と配信者の名前と見られ、子どもの登場人物と見られる名前を含む。<br>(4) そのほか。男性どうしの恋愛を描く作品の役割を尋ねる冗談、昔のお色気の芸の台詞の引用、「むらさき」が着替えを見ないように言う台詞がある。彼氏・デート・結婚・浮気の語も出る。 |
 | 乱暴な言葉 | 強いののしりの語: ない。軽いからかい: ある | 「おバカ」などの語が出る |
 | 酒・たばこ・薬物 | 使う場面: ない。言葉: 少し出る | 「えも？？」の台詞に入る語の一覧に、「香り煙草」「栄養酒づくり」「魔薬」などがある |
 | 賭け事 | ない | 賭け事も、それをまねた遊びもない。「ガチャ」という語は台詞に出る |
-| 差別する内容・犯罪の描写 | 差別: 見つかっていない。犯罪: 絵はない。言葉は冗談として出る | 「えも？？」の台詞に、詐欺の電話を題材にした冗談がある。台詞に入る特技と能力の語の一覧に、ストーカー・窃盗・銀行強盗・鍵開け・ハッキング・脱獄・暗殺の語がある。「窓際のぱすたさん」には、「ぱすた」がほかの会社のサーバーに無断で入る・サーバーを暗号化する・他人のパスワードを知っている・カメラを乗っ取る・盗み聞きをするという冗談がある。会社への侵入をねらう「ハッカー」との会話もある。やり方の説明はない |
+| 差別する内容・犯罪の描写 | 差別: 見つかっていない。犯罪: 絵はない。言葉は冗談として出る | 「えも？？」の台詞に、詐欺の電話を題材にした冗談がある。台詞に入る特技と能力の語の一覧に、ストーカー・窃盗・銀行強盗・鍵開け・ハッキング・脱獄・暗殺の語がある。やり方の説明はない |
 | 利用者どうしのやり取り、利用者が作った物の共有 | ない | areka に、利用者どうしが話す機能や、作った物を見せ合う機能はない。後から入れるゴーストは、利用者が別の所で手に入れて入れる |
 | 位置の情報をほかの利用者に見せるか | 見せない | areka に、位置の情報を読む機能はない |
 | 個人の情報を第三者に渡すか | 渡ることがある | areka は、情報を開発者へ送らない。ゴーストのプログラムは、利用者の操作などを受け取る。利用者が選んだときは、通知の送り元の名前・題・本文も受け取る。ゴーストの作者は、受け取った物を外へ送る作りにもできる。利用者がつないだ AI のアプリにも、記録などが渡る。詳しくは[プライバシーポリシー](https://ekicyou.github.io/areka/privacy.html)にある |
@@ -393,13 +381,15 @@ https://ekicyou.github.io/areka/
 | 制限のないインターネットの閲覧 | できない | areka の中に Web ページを表示する機能はない。リンクは、Windows の既定のブラウザーで開く |
 | 広告 | ない | 広告を出す機能はない |
 
+- ストア版には「窓際のぱすたさん」を入れません（zip と winget の版には入ります）。表は、areka 本体と「えも？？」についての物です。
+- 2026-12-29 に質問へ答え、IARC と Microsoft Store の区分は 12+、米国（ESRB）は 13 才以上になりました。「18 歳未満と思われる人物が関係する性的状況」を「はい」にすると 18+ になります。この答えは「窓際のぱすたさん」も入った 0.4.2 についての物なので、提出する版に合わせて答え直します。
+  - この項目は、「露骨に性的な状況」を指すと読みました。画面に定義はなく、同じ名前の項目を持つ Google Play の説明（[Under 18 Sexual Situations](https://support.google.com/googleplay/android-developer/answer/7067751?hl=en)・[Overtly Sexual Situations](https://support.google.com/googleplay/android-developer/answer/6161046?hl=en)）によります。Microsoft と IARC には確かめていません。
+  - 事実と読み方は、認定の担当者へ渡す文（[certification-notes.md](certification-notes.md)）にも書きます。
 - 「事実」の列のうち、同梱のゴーストについて書いたことは、2026-12-28 に、次の版の書庫で調べました。`/release` のときに公開されている書庫の sha256 がこれと違えば、変わった所を読んで、表を確かめ直します。
-  - 「えも？？」（`emo2.nar`）: `83cb575de16e00cc65740a2109321054cd070168a6e1e170141829c787e79ead`
-  - 「窓際のぱすたさん」（`pasta-in-windows.nar`）: `ccca83c3e1d6ef054bd7e87d575c60554d9c85d41c3f81c8ba13dadddd3cfc67`
+  - 「えも？？」（`emo2.nar`）: `b128eb0e1a26502d31f15fcc62ac56c58778c7ed4b7426e3855e28542322f7c0`（2026-12-29 に、前に調べた `83cb575d…9ead` との差を読んだ。変わったのは、触ったときの範囲と台詞だけ）
 - 「事実」の列に書いた性的な内容は、次のファイルにあります。
   - 「えも？？」の辞書: `touch.pasta`・`skit.pasta`・`event.pasta`・`ochi.pasta`・`talk.pasta`・`hour.pasta`・`system.pasta`・`install.pasta`・`word.pasta`。性的な語があるのは `word.pasta` で、その語が入る台詞は `talk.pasta`・`ochi.pasta`・`event.pasta`・`hour.pasta`・`skit.pasta` にあります。
-  - 「窓際のぱすたさん」の辞書: `touch.pasta`・`talk_ojisan.pasta`・`talk_gal.pasta`・`talk_boy.pasta`・`talk_poem.pasta`・`tategaki.pasta`・`ball.pasta`・`event.pasta`。
-- 「事実」の列のうち、性的な内容の行は上の調べで書きました。ほかの行は、同梱のゴーストの台詞の語を検索し、絵を見て書いていて、台詞を 1 行ずつ確かめてはいません。**提出の前に、2 つのゴーストの作者である開発者が、台詞に合う答えかを確かめます。** 「窓際のぱすたさん」は、配布物を作るときに公開の最新版が入るので、その版で確かめます。
+- 「事実」の列のうち、性的な内容の行は上の調べで書きました。ほかの行は、同梱のゴーストの台詞の語を検索し、絵を見て書いていて、台詞を 1 行ずつ確かめてはいません。**提出の前に、「えも？？」の作者である開発者が、台詞に合う答えかを確かめます。**
 - 後から入れるゴーストの中身は、作者が決めます。areka は、中身を調べたり、年齢で分けたりしません。画面にこれを聞く質問があれば、このとおりに答えます。
   - **ポリシーの 11.11.3 に当たるかを、開発者が提出の前に確かめます。** 11.11.3 は、付いた区分より上の年齢に向く内容（利用者が作った物や、Web から届く物など）を製品が提供するなら、利用者が選んだときだけ受け取れるようにすることを求めています。その方法は、内容の絞り込みか、既にあるアカウントでのサインインです。areka には、どちらの機能もありません。
 - 同梱のゴーストの台詞や絵を変えて答えが変わるときは、質問に答え直します。

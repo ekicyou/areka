@@ -56,6 +56,7 @@ function Get-MsixContentFails([scriptblock]$Mutate = {}, [string]$Arch = 'x64') 
         'areka-shiori-host.arm64.exe'                              = New-Pe 0xAA64 $true @('KERNEL32.dll')
         'areka-mcp-bridge.exe'                                     = New-Pe ($Arch -eq 'x64' ? 0x8664 : 0xAA64) $true @('KERNEL32.dll')
         'README.txt'                                               = & $bytes 'readme'
+        'ghost/pasta-in-windows/install.txt'                       = & $bytes 'pasta'
         "ghost/a (1)+b/100%25 `u{982C}`u{5DEE}`u{5206}.pdn"        = & $bytes 'pdn'
         'ghost/empty/'                                             = [byte[]]@()
     }
@@ -433,6 +434,10 @@ $msixChecks = [ordered]@{
             Assert ($r -ceq $want) "want '$want' got '$r'"
         }
         foreach ($arch in 'x64', 'arm64') {
+            $r = Get-MsixContentFails { $msix['ghost/pasta-in-windows/install.txt'] = $zip['ghost/pasta-in-windows/install.txt'] } $arch
+            Assert ($r -ceq 'M1 unexpected entry: ghost/pasta-in-windows/install.txt') "excluded folder, ${arch}: $r"
+            $r = Get-MsixContentFails { $zip['ghost/pasta-in-windows2/a.txt'] = [byte[]]@(1) } $arch
+            Assert ($r -ceq 'M1 entry missing: ghost/pasta-in-windows2/a.txt') "similar folder name, ${arch}: $r"
             $r = Get-MsixContentFails { $msix['areka-mcp-bridge.exe'] = $zip['areka-mcp-bridge.exe'] } $arch
             Assert ($r -ceq 'M1 unexpected entry: areka-mcp-bridge.exe') "excluded exe, ${arch}: $r"
         }
