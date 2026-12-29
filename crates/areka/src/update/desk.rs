@@ -288,7 +288,7 @@ fn drop_tail(
     );
 }
 
-/// 切替が終わった（`ghost_switch` の切替を終える腕・中止の腕から）。読み直しを覚えていれば、`finished`
+/// 切替が終わった知らせを受けた（[`crate::desk_notices`] から）。読み直しを覚えていれば、`finished`
 /// （頼んだゴーストが定常に入った＝古い SHIORI は降りている）なら成功した走行の残りを消して記録し、
 /// 列の残りを新しいゴーストへ送る（`when = "after_switch"`・起動の知らせの台詞の終わりは待たない）。
 /// そうでなければ（既定へ戻った・中止）覚えた物を捨てる（残りは次の走行の始めにエンジンが消す／
@@ -478,8 +478,8 @@ pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
     SubmitVerdict::Started
 }
 
-/// 定常到達（`ghost_switch::on_notice` の定常到達の腕から）: 写しを全部の席について消し、席ごとに `homeurl` の照会を
-/// 1 件送る（知らせはどの席の定常かを運ばないので、全部の席を照会し直す）。送れない席（kanade が居ない・切れている）は
+/// 席のゴーストが定常に入った知らせを受けた（[`crate::desk_notices`] から）: 写しを全部の席について消し、席ごとに `homeurl` の照会を
+/// 1 件送る（どの席の定常到達でも、全部の席を照会し直す）。送れない席（kanade が居ない・切れている）は
 /// 照会を持たず `debug!` を 1 件。窓口が無い・終了が始まった後は何もしない（捨てた返事待ちを掛け直さない）。
 pub(crate) fn on_steady(world: &mut World) {
     if !world
@@ -628,6 +628,12 @@ pub(crate) fn ask_reload_for_test(world: &World, ghost_dir: PathBuf, tail: Updat
         .asks_tx
         .send(DeskAsk::Reload { ghost_dir, tail })
         .expect("窓口の頼みの受信端は生きている");
+}
+
+/// 頼みの宛先の席を `seat` にする（テスト用・依頼を渡した後と同じ）。
+#[cfg(test)]
+pub(crate) fn set_order_seat_for_test(world: &mut World, seat: GhostSeatId) {
+    world.non_send_mut::<UpdateDesk>().order_seat = Some(seat);
 }
 
 /// 覚えた読み直しを捨てる: 残りの片付けは次の走行の始めに任せ（`debug!(update_purge_dropped)`）、

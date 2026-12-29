@@ -26,6 +26,7 @@ use crate::session_tests::write_descript;
 use crate::session_tests::{events_named, levels_of};
 use crate::update::update_test_support::slot_world;
 use crate::update::{RawUpdateRequest, SummaryKind, TargetKind, TargetSpec, UpdateReason};
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_switch::on_notice;
 
@@ -576,17 +577,19 @@ fn update_current_submits_the_current_three_as_manual() {
     assert_eq!(world.non_send::<UpdateDesk>().stage, Stage::AwaitingExec);
 }
 
-/// 本番の道筋: `ghost_switch::on_notice` の定常到達の腕が窓口の照会を呼ぶ（届くたびに 1 件）。
+/// 本番の道筋: `ghost_switch::on_notice` の定常到達の腕の知らせで窓口が照会する（届くたびに 1 件）。
 #[test]
 fn steady_notice_sends_one_homeurl_query_each_time() {
     let root = Root::new("areka-update-steady-notice");
     let (mut world, kanade) = slot_world(root.tmp.path(), "bare", "plain");
-    world.insert_resource(crate::BODY_SYSTEMS);
+    crate::desk_notices::register(&mut world);
     on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
+    drain_layer_notices(&mut world);
     let first = queries(&kanade);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].0, vec![ResourceId::Fixed("homeurl")]);
     on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
+    drain_layer_notices(&mut world);
     let second = queries(&kanade);
     assert_eq!(second.len(), 1, "2 度目の定常到達で 1 件（計 2 件）");
     assert_eq!(second[0].0, vec![ResourceId::Fixed("homeurl")]);

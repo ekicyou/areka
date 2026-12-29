@@ -7,7 +7,7 @@
 //! 送り ⑷ 背景のスレッドが空いていれば次の依頼を、取得のスレッドが空いていれば次の URL を渡し
 //! ⑸ 預かった書庫の段を切替の予約の有無で見直す。入れた後の記録（受け皿・バルーンの
 //! 記憶・置換語）は反映を待ってから答える。
-//! 起動中のゴーストへ入れる一周（預かった書庫と段）は子の `overwrite` が持ち、ここは切替の道筋から
+//! 起動中のゴーストへ入れる一周（預かった書庫と段）は子の `overwrite` が持ち、ここは切替の道筋と知らせから
 //! 呼ばれる口 [`run_overwrite_between`]・[`on_steady`] と、背景のスレッドの展開の答えの腕を開けるだけ。
 //!
 //! イベントを送るのは、切替の予約が無い・終了が始まっていない・置き場のゴーストに kanade への
@@ -171,7 +171,7 @@ pub(crate) fn drain(world: &mut World) {
     overwrite::on_tick(world);
 }
 
-/// 定常到達の通知を受けた（`ghost_switch::on_notice` の定常到達の腕の末尾から）。回数を数え、
+/// 席のゴーストが定常に入った知らせを受けた（[`crate::desk_notices`] から）。回数を数え、
 /// 預かった書庫の段を進める（展開した結果を返す・預かったままなら切替を頼み直す）。
 pub(crate) fn on_steady(world: &mut World) {
     if let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() {
@@ -767,6 +767,10 @@ mod overwrite;
 #[cfg(test)]
 #[path = "desk_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "desk_notice_tests.rs"]
+mod notice_tests;
 
 #[cfg(test)]
 #[path = "desk_record_tests.rs"]

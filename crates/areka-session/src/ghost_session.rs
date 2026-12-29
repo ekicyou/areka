@@ -300,7 +300,7 @@ fn prepare_with_shell(
         );
         // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
         attach_window_receivers(world, seat);
-        crate::ghost_swap::windows::sync_seat(world, seat);
+        areka_runtime::seat_hidden::sync_seat_windows(world, seat);
         tell(world, LayerNotice::SeatWindowsChanged { seat });
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(

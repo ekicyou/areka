@@ -1,6 +1,7 @@
 //! ゴーストの切替の止まりと知らせの捌き。
 
 use super::*;
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
@@ -157,10 +158,12 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
                         attempt = ?attempt,
                         "切替で起こしたゴーストが定常に入った——切替を終える"
                     );
-                    // 本体の `update::desk::on_switch_end`。
-                    (BodySystems::of(world).on_switch_end)(
+                    tell(
                         world,
-                        attempt == WelcomeAttempt::Target,
+                        LayerNotice::SwitchEnded {
+                            seat,
+                            reached_target: attempt == WelcomeAttempt::Target,
+                        },
                     );
                 }
                 stage => tracing::debug!(
@@ -171,8 +174,7 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
                     "迎え入れの予約の外の定常到達——予約は触らない"
                 ),
             }
-            // 本体の `tell_desks_steady`。
-            (BodySystems::of(world).on_steady)(world);
+            tell(world, LayerNotice::SeatSteady { seat });
         }
         KanadeNotice::ChangeCancelled { reason } => {
             // 起動の途中に入った切替が中止されると、`BootTalkEnded` は届かない。受理されなかった要求は
@@ -189,7 +191,13 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
                     reason = ?reason,
                     "切替は中止された——予約を下ろす（元のゴーストは定常へ戻るか、終了要求が勝っていれば通常どおり終わる）"
                 );
-                (BodySystems::of(world).on_switch_end)(world, false);
+                tell(
+                    world,
+                    LayerNotice::SwitchEnded {
+                        seat,
+                        reached_target: false,
+                    },
+                );
             } else if world.contains_resource::<crate::session_end::SessionEnded>() {
                 tracing::debug!(
                     event = "ghost_switch_cancelled",

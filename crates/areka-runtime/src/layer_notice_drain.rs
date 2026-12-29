@@ -103,7 +103,7 @@ fn drain_at_tick_head(world: &mut World) {
     drain(world);
 }
 
-/// `Input` と終わる相で送った知らせを、毎フレームの相の前に取り出す。
+/// `Input` と終わる相で送った知らせを、毎フレームの相の前に取り出す（終わる相は、捌いた通知 1 件ごとにも直接呼ぶ）。
 pub fn drain_before_frame(world: &mut World) {
     drain(world);
 }

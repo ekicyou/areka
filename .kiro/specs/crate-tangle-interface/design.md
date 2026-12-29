@@ -136,7 +136,7 @@ graph TB
 
 知らせは、下の層が上の層へ伝えるときだけに使う。次の 3 つは知らせにしない。
 
-1. **下の層と同じクレートへの呼び出しは、直接呼ぶ。** 窓を作る閉包（`areka-session/src/ghost_session.rs:276-310`）は、areka-input の差し込み（`attach_char_pointer_handlers`・`attach_balloon_pointer_handlers`）と、自分のクレートの隠す印の同期 `sync_seat` を、今と同じに直接呼ぶ。本体の受け手の分だけを `SeatWindowsChanged` で送る。席を据えるときの結線の移し（`bind_pending_input`・`bind_pending_readme`）も直接呼ぶ。
+1. **下の層と同じクレートへの呼び出しは、直接呼ぶ。** 窓を作る閉包（`areka-session/src/ghost_session.rs:276-310`）は、areka-input の差し込み（`attach_char_pointer_handlers`・`attach_balloon_pointer_handlers`）と、隠す印の付け外し `seat_hidden::sync_seat_windows` を、直接呼ぶ。マウスの知らせの開け閉めは、同じ刻みに `SeatWindowsChanged` の受け手の `sync_seat` が行う（席を据えた時にも済んでいる）。本体の受け手の分だけを `SeatWindowsChanged` で送る。席を据えるときの結線の移し（`bind_pending_input`・`bind_pending_readme`）も直接呼ぶ。
 2. **同じフレームの後ろの相が読む状態は、その場で書く。** スコープの窓を足す系（`areka-runtime/src/frame/scope_add.rs:215,434,528`）は、足した直後に窓を隠す印 `WindowHidden` を自分で付ける。同じ `frame_system` の後ろの相が、この印で窓を選ぶためである（`areka-runtime/src/frame/raise_on_talk.rs:169`）。
 3. **SHIORI が読む値は、その場で書く。** 置換語 `lastghostname`・`lastobjectname` は、areka-session が結線の位置（`areka-session/src/ghost_session_runtime.rs:43`）で、起こしたゴーストの sylphya へ載せる。知らせにすると、起動の台本が先に置換語を読みうる。
 
@@ -147,7 +147,7 @@ graph TB
 | `SeatWindowsChanged`（窓を作る閉包） | `Input` の `drain_task_pool_commands` | `frame_system` の前 | 無い。受け手が差すのは本体の関数（メニューの解放・投げ込み・近道）で、窓は `UISetup` まで OS の窓でないので、間に入力は届かない |
 | `SeatWindowsChanged`（スコープを足す） | `Update` の `frame_system` | `frame_system` の後 | 窓を隠す印だけ。その場で付けるので、読む相は今と同じ値を読む。入力の差し込み・マウスの知らせを閉じること・本体の関数は、窓が OS の窓になる前に済む |
 | `RuntimeWired`・`SeatBound` | 刻みの外（起動）・`Input`（切替の取り出し）・`Update`（`ghost_quit_system`） | 戻る前・`frame_system` の前 | 席のメニューの結線。`Input` で今ある席を据え直した刻みは、`icon_actions::run` → `open_from_tray` が前の結線を読みうるので、`open_from_tray` の先頭でメニューの知らせを取り出す（Risks 1）。台本の要求の席は、受け端が汲む時に自分で `SeatBound` を読むので遅れない |
-| `SwitchEnded`・`SeatSteady` | `Update` の `ghost_quit_system`、OS のセッションの終了 | `frame_system` の前、後始末の途中 | 無い。窓口の段と忙しさの印を読むのは `Input` の入口である |
+| `SwitchEnded`・`SeatSteady` | `Update` の `ghost_quit_system`、OS のセッションの終了 | 知らせを送った `on_notice` の直後（`run_ghost_quit_phase` が 1 件ごとに `drain_before_frame` を呼ぶ） | 無い。まとめて後で取り出すと、同じ刻みに続く `BootTalkEnded` の処理が先に走り、ほかのゴーストへの `homeurl` の問い合わせと `OnOtherGhostBooted` の順が入れ替わる（7.3 のレビューで見つけた） |
 | `SwitchBootHeld` | 切替で降ろした直後（`Input` か `Update`） | `frame_system` の前 | 無い。起こす材料は areka-session の `BetweenHold` が持つ |
 | `SkinPhaseEnded` | `Update` の `frame_system`（`frame/switch.rs:100`） | `frame_system` の後 | 読み直しの印 `ReloadInFlight`。同じ `frame_system` の後ろの相に読むものは無い（Risks 2） |
 | `ExitStarted` | `begin_close`（刻みの外の 2 か所） | `begin_close` が戻る前 | 無い。送った手続きの中で受け手が済む |
@@ -237,6 +237,7 @@ crates/areka-interface/
 - `src/install/mod.rs`・`update/mod.rs`・`os_notification/mod.rs` — `register_gate` から片付けを外し、`ExitStarted` の受け手を置く。
 - `src/runtime_tests/zorder_wiring_tests.rs` — 結線の行を探す字面を `finish` の呼び出しに替える。
 - `src/body_register.rs`（新規） — `register_body`（各機能の登録の関数を順に呼ぶ）と、席の消し方の登録。知らせの受け手は、各機能のモジュール（`menu/`・`file_drop.rs`・`install/`・`update/`・`seat_cues.rs`）が自分で持つ。
+- `src/desk_notices.rs`（新規） — インストールと更新の窓口が、切替の終わりと定常到達を今の順で受ける共通の受け手。
 - `src/session_end_body.rs`（新規） — OS のセッションの終了の受け手と、ゴーストの窓へ受け手を差す系。
 - `src/seat_cues.rs` — 起動の鍵と席の対応と、全部の席に 1 つの受け端の型 `BootInbox`。預かり（`PendingSeatCues`）と `bind_pending` を消す。
 - `src/window_open_cue.rs`（新規） — 説明書と設定の窓の綴りを受ける受け口と、取り出しの系。
@@ -270,7 +271,7 @@ sequenceDiagram
     Runner->>Subs: 送った数が増えていれば段をもう 1 回回す
 ```
 
-- 取り出しを回す系は、刻みの中の 3 か所に置く。`Input` の頭、`Update` の `frame_system` の前（`ghost_quit_system` の後）、`frame_system` の後である。
+- 取り出しを回す系は、刻みの中の 3 か所に置く。`Input` の頭、`Update` の `frame_system` の前（`ghost_quit_system` の後）、`frame_system` の後である。このほかに、`run_ghost_quit_phase` が kanade の通知を 1 件処理するたびに `drain_before_frame` を呼ぶ（7.3）。
 - `Input` と `ghost_quit_system` で送った知らせは、`frame_system` の前に処理が終わる。`frame_system` は、今と同じに、受け手の処理が済んだ状態を読む。`frame_system` で送った知らせは、その直後に処理が終わり、同じ刻みの `UISetup`（窓が OS の窓になる段）と描画の段より前に済む（3.3・3.4）。
 - 受け手が処理の中で次の知らせを送ることがある。取り出しは、送った数が増えなくなるまで段を回す。8 回で止まらなければ `error!` を残して抜ける。
 - 段の中の順は areka-input → areka-session → areka の順にする（`LayerNoticeOrder` の 3 つの組）。
@@ -1022,14 +1023,13 @@ pub fn begin_close(world: &mut World) -> ClosingWaits;
 | 投げ込み（`file_drop.rs`） | `SeatWindowsChanged` | `attach_file_drop_receivers` | 窓の増減 1 回につき 1 回 |
 | 近道（`menu/shortcut.rs`） | `SeatWindowsChanged` | `attach_shortcut_receivers` | 同じ |
 | 台本の要求の席（`seat_cues.rs`） | `SeatBound` | 起動の鍵を席へ当てる | 席を据えるたびに 1 回 |
-| インストール（`install/`） | `SeatSteady` | `install::desk::on_steady` | 今と同じ |
-| | `SwitchBootHeld` | `install::overwrite::run_between` | 待たせた切替 1 回につき 1 回 |
-| 更新（`update/`） | `SwitchEnded` | `update::desk::on_switch_end` | 今と同じ |
-| | `SeatSteady` | `update::desk::on_steady` | 今と同じ |
+| 2 つの窓口の共通の受け手（`desk_notices.rs`） | `SwitchEnded` | `update::desk::on_switch_end` | 今と同じ |
+| | `SeatSteady` | `install::desk::on_steady` → `update::desk::on_steady` | 今と同じ |
+| インストール（`install/`） | `SwitchBootHeld` | `install::overwrite::run_between` | 待たせた切替 1 回につき 1 回 |
 | インストール・更新 | `ExitStarted` | 各 `desk::discard_for_exit` | 終了の始まり 1 回につき 1 回 |
 | OS の通知（`os_notification/`） | `ExitStarted` | `close` | 同じ |
 
-- 受け手の系の順は、`SeatSteady` の「インストール → 更新」だけを名前で決める（更新の受け手を、インストールの受け手の `.after` に置く）。今の `tell_desks_steady` の順である（`areka/src/main.rs:478-483`）。
+- `SwitchEnded` と `SeatSteady` は、2 つの窓口で 1 つの受け手が処理する。機能ごとに受け手を分けると、インストールが頼む切替が更新の `OnUpdateResult` より先に kanade へ届き、`OnUpdateResult` が捨てられる（Risks 3・`research.md` 16.10）。順は「更新の切替の終わり → インストールの定常 → 更新の定常」で、今と同じである。機能ごとに分ける決まりの例外は、この 2 つの知らせだけとする。
 - メニューの結線の預かりは、今と同じ 1 件のままにする。1 つの受け手の中では送った順に届くので、`RuntimeWired` → `SeatBound` の組が起動ごとに並ぶ。
 - `run_between` は、印を取り下げ、「降ろした」を背景のスレッドへ返す。返せないとき（段が合わない・起動の文脈が無い）は、`resume_between` を呼んで続きを起こす。今は待たせずに起こす所で、同じ刻みの取り出しの中で起こすことになる。
 
@@ -1294,7 +1294,7 @@ graph LR
 |---|---|---|---|
 | 1 | `Input` で今ある席を据え直した刻みでは、`RuntimeWired`・`SeatBound` の処理が `frame_system` の前まで待つ。後ろで走る `icon_actions::run` → `open_from_tray` が、席の前のメニューの結線（`MenuWiring`）を読みうる（`research.md` 16.7） | メニューの受信端から知らせを取り出して処理する関数を 1 つ作り、取り出しの段の系と `open_from_tray` の先頭（`refusal` より前）の両方から呼ぶ。席を据え直した後、取り出しの前に `open_from_tray` を呼ぶと新しい結線で聞くことをテストで固定する | 6 |
 | 2 | `SkinPhaseEnded` の処理が `frame_system` の後になる。同じ `frame_system` の後ろの相が、読み直しの印を読むと今と違う値になる | 調べた結果、読む相は無い（`research.md` 16.7）。印はその場で書かず、`reload::skin_phase_ended` の全部を `SkinPhaseEnded` の受け手で行う | 0 |
-| 3 | インストールの受け手と更新の受け手が別の系になるので、`SwitchEnded` と `SeatSteady` が続けて届いたとき、「更新の切替の終わり → インストールの定常 → 更新の定常」の順が「インストールの定常 → 更新の切替の終わり → 更新の定常」になる | 2 つの窓口を据えた World で両方の順を流し、窓口の段・印・送る依頼が同じになることをテストで確かめる。違えば、2 つの受け手を 1 つの系にまとめる | 6 |
+| 3 | インストールの受け手と更新の受け手が別の系になるので、`SwitchEnded` と `SeatSteady` が続けて届いたとき、「更新の切替の終わり → インストールの定常 → 更新の定常」の順が「インストールの定常 → 更新の切替の終わり → 更新の定常」になる | 7.3 で両方の順を流したところ、送る依頼の順が違い、`OnUpdateResult` が失われた。2 つの受け手を 1 つの系にまとめた | 6 |
 | 4 | 送り手の落ちる時点がずれると、seriko のスレッドの終わりを待つ所が止まる | 道ごとのテスト（Testing Strategy） | 3 |
 | 5 | OS のセッションの終了の受け手を差す所が、areka-session から本体へ動く。差し忘れると、ゴーストの窓が受けたときに後始末が走らない | 本体のテストで、ゴーストの窓とタスクバーの窓の両方に同じ関数が付くことを確かめる | 6 |
 | 6 | 刻みの外で送った知らせは、次の刻みを 1 回起こす。今は起きない道で、刻みが 1 回増えうる | 刻みの数を固定しているテストを、取り出しを入れた段で通す。増えた道が在れば、その道の受け手が今も刻みを起こしているかを調べ、起こしていなければ報告する | 2・4 |

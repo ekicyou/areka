@@ -14,10 +14,6 @@ pub struct BodySystems {
     pub bind_seat: fn(&mut World, GhostSeatId),
     /// 席を忘れるときに、本体の台本の要求の受け端を席の表から消す。
     pub forget_seat: fn(&mut World, GhostSeatId),
-    /// 切替を終えたとき（真は切替先が定常に入った）に更新の窓口へ知らせる。
-    pub on_switch_end: fn(&mut World, bool),
-    /// 定常に届いたとき、インストール → 更新の順に窓口へ知らせる。
-    pub on_steady: fn(&mut World),
     /// 降ろして全窓を閉じた直後・起こす前に、起動中のゴーストへ入れる一周を回す。
     pub overwrite_between: fn(&mut World),
     /// 更新の窓口が忙しいか。
@@ -81,8 +77,6 @@ impl BodySystems {
 pub(crate) const NO_BODY: BodySystems = BodySystems {
     bind_seat: |_, _| {},
     forget_seat: |_, _| {},
-    on_switch_end: |_, _| {},
-    on_steady: |_| {},
     overwrite_between: |_| {},
     update_busy: |_| false,
     install_busy: |_| false,

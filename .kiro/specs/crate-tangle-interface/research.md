@@ -895,3 +895,33 @@ B に次を足す。
 | 7.1 | 同じファイルの `after_input_registers_the_readme_load_drain` | 同じファイルの `register_body_registers_the_readme_load_drain` |
 | 7.2 | `areka-session/src/body_systems_tests.rs` の `body_slots_follow_the_boot_and_switch_order` | 同じファイルの `notices_and_body_slots_follow_the_boot_and_switch_order`（消えた 3 つの欄の代わりに、届いた知らせの列・回数・席・起動の鍵を確かめる。残る欄の並びは同じ） |
 | 7.2 | `areka/src/install/names_tests.rs` の `reboot_reseeds_the_values_into_the_new_ghost` | `areka-session/src/ghost_session_runtime_tests.rs` の同じ名前（値を書くのは `update` でなく `LastNameWords` の直書き。記録の出所と、sylphya へ載った 2 つの語の確かめを足した。`update` が今のゴーストへ載せた印 `published=true` は、元のファイルの新しいテスト `an_install_while_a_ghost_runs_publishes_to_that_ghost` が確かめる） |
+| 7.3 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `on_steady`・`on_switch_end(true)` の確かめ | 同じテストの、届いた知らせ `SeatSteady`・`SwitchEnded`（切替先に着いた）の確かめ（並びと回数は同じ） |
+
+7.3 で消したテストは無い。
+
+### 16.10 2 つの窓口が `SwitchEnded` と `SeatSteady` を受ける順（タスク 7.3）
+
+design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。受け手を窓口ごとの 2 つの系に分けると、今の順と結果が変わる。
+
+- 場面: 更新の読み直しの切替の最中に、インストールの窓口が同じゴーストへ入れる書庫を預かり、切替が終わるのを待っている。
+- 今の順（更新の切替の終わり → インストールの定常 → 更新の定常）で kanade へ送る依頼は、`OnUpdateResult` → 切替の要求 → `homeurl` の照会である。
+- 受け手を 2 つに分けた順（インストールの定常 → 更新の切替の終わり → 更新の定常）では、切替の要求が `OnUpdateResult` より先になる。kanade は切替を受けた後のイベントを捨てる（`areka-kanade/src/schedule/change.rs` の `drop_reason`）ので、更新の後送りのイベントが SHIORI へ届かなくなる。
+
+そのため、Risks 3 の決めのとおり、2 つの受け手を 1 つの系 `areka/src/desk_notices.rs` にまとめた。この系は、知らせを届いた順に渡す。`SwitchEnded` は更新の窓口へ、`SeatSteady` はインストール → 更新の順に渡す。
+
+知らせを取り出すのは、終わる相 `run_ghost_quit_phase`（`areka-session/src/ghost_quit.rs`）が kanade の通知を 1 件捌くたびである。`ghost_switch::on_notice` が戻った直後に `drain_before_frame` を呼ぶ。最初の実装では、同じ刻みに届いた通知を全部捌いてからまとめて取り出したので、窓口を呼び返しで直に呼んでいた時（7.3 の前）と、次の順が違っていた。1 件ごとに取り出す形にして、どれも前と同じ順に戻した。
+
+| 同じ刻みに届く通知 | まとめて取り出した時の違い | 今 |
+|---|---|---|
+| 同じ席の `Steady` と `Stopped` | 席を降ろした後（最後の席なら終了を指示した後）に、窓口が定常到達を受けた | 無い。窓口が受けてから `Stopped` を捌く |
+| 同じ席の `Steady` と `BootTalkEnded`（起動の挨拶が無いゴーストで起きる） | ほかのゴーストへ、`homeurl` の照会より先に `OnOtherGhostBooted`・`OnOtherGhostChanged`・`OnGhostCallComplete` を送った | 無い。照会が先に届く |
+| 同じ 2 つの通知で、窓口が定常到達で切替を頼むとき | 切替の予約がまだ無いので、これから切り替わる席も `recipients`（`other_ghost_notice.rs`）の受け手に入った | 無い。予約が入ってから受け手を選ぶ |
+| 先に起きた席の `Steady` と、切替を終える席の `Steady` | インストールの窓口が、切替の要求を更新の `OnUpdateResult` より先に送りえた。最初の実装は、受け手が `SwitchEnded` を先に選り分けて防いだ | 無い。先の席の `Steady` を渡す時はまだ切替の予約が在るので、窓口は切替を頼まない。選り分けは消した |
+
+1 回の取り出しに入るこの 2 種の知らせは、通知 1 件の分（`SwitchEnded` → `SeatSteady`）だけになる。毎フレームの相の前の取り出しは残した。`Stopped` の処理が次のゴーストを起こして送る知らせ（`RuntimeWired`・`SeatBound`）と、`Input` で送った知らせ（`SeatWindowsChanged` など）を受け手へ渡すためである。`session_end.rs` の取り出しも残した。今はそこへ残る知らせが無いので、念のための 1 回である。これらの知らせは、後ろに別の通知が続くと、その通知を捌いた直後の取り出しで、前より早く届く。受け手がするのは、窓の受け手の付け直し・席の窓の見え隠れの合わせ・メニューの結線だけなので、kanade へ送る依頼の順は変わらない。
+
+`areka/src/install/desk_notice_tests.rs` の次のテストが確かめる。下の 2 つは、1 件ごとの取り出しを外すと赤になる。
+
+- `the_notices_leave_both_desks_as_the_direct_calls_did`: 窓口の段と送る依頼が、直接呼んだ時と同じになる。
+- `an_earlier_steady_of_another_seat_does_not_put_the_switch_before_the_tail`: 表の 4 行目。
+- `another_ghost_is_asked_for_its_homeurl_before_it_hears_of_the_boot`: 表の 2 行目。

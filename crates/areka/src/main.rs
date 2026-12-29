@@ -89,6 +89,9 @@ mod install;
 /// ゴースト・シェル・バルーンのネットワーク更新。
 mod update;
 
+/// 切替の終わりと定常到達の知らせを、更新とインストールの窓口へ渡す受け手。
+mod desk_notices;
+
 mod file_drop;
 mod key_press;
 mod taskbar_button;
@@ -414,8 +417,6 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
     areka_session::body_systems::BodySystems {
         bind_seat: seat_cues::bind_pending,
         forget_seat: seat_cues::forget,
-        on_switch_end: update::desk::on_switch_end,
-        on_steady: tell_desks_steady,
         overwrite_between: install::desk::run_overwrite_between,
         update_busy: update::desk::is_busy,
         install_busy: install::desk::is_busy,
@@ -424,13 +425,6 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         open_readme: menu::readme_window::show_readme,
         open_settings: settings::open_from_script,
     };
-
-fn tell_desks_steady(world: &mut World) {
-    // インストールの窓口へ（送り直しの頼みは定常到達の回数で見直す）。
-    install::desk::on_steady(world);
-    // 更新の窓口へ（`homeurl` の写しを消して照会し直す）。
-    update::desk::on_steady(world);
-}
 
 /// `run()` の結果を受けて後始末へ進む判断。
 ///

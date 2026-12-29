@@ -33,6 +33,7 @@ pub struct QuitSeat(pub GhostSeatId);
 ///     無ければ席の止まりの判定 [`on_seat_stopped`](crate::seat_closing::on_seat_stopped) へ渡す（その席を降ろすか、最後の席ならアプリを終える）。
 ///     同じ巡に届いた止まりもすべて判定へ渡す（握手の途中の席が残る間はアプリを終えない）。
 ///   - 定常到達・切替の中止: その席の [`ghost_switch::on_notice`] へ（予約を下ろす／予約の外なら記録だけ）。
+///     層の間の知らせは、次の通知を捌く前に取り出す。
 /// - 送出端が全て落ちた（`Disconnected`）→ 溜まっていた通知は上と同じに扱い、無ければ何もしない。
 ///   ghost boot に失敗した構成でも受信端だけは生き得るので、切断そのものは異常ではない。
 ///
@@ -49,6 +50,8 @@ pub fn run_ghost_quit_phase(world: &mut World) -> bool {
     for (seat, notice) in drained {
         let KanadeNotice::Stopped(stopped) = notice else {
             ghost_switch::on_notice(world, seat, notice);
+            // 次の通知を捌く前に窓口へ渡す（まとめて後で取り出すと、起動の台詞の終わりで周りへ送るイベントが、窓口の依頼より先に出る）。
+            drain_before_frame(world);
             continue;
         };
         consumed = true;

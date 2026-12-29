@@ -2,7 +2,7 @@
 //!
 //! `WM_ENDSESSION`（wParam が真）から戻った直後にプロセスは終了させられうるので、`run()` の後の
 //! 後始末に頼らず、窓の手続きの中（wintf の `OnSessionEnd` に差した [`on_os_session_end`]）で
-//! 同期に済ませる: 予約を下ろす → 未処理の運行の通知を捌く → 終了を指示する →
+//! 同期に済ませる: 予約を下ろす → 未処理の運行の通知を捌く → 層の間の知らせを受け手へ渡す → 終了を指示する →
 //! ゴーストを「システム」の理由で降ろす → きれいな終わりなら起動中の印を消す → 書いている最中の
 //! 背景の仕事を同じ予算の残りで待つ → WinUI3 の部品の土台（reactor のスレッド）を同じ予算の残りで
 //! 止める（全体で 3 秒）。告知（メッセージボックス）は出さない（OS の終了を塞がない・
@@ -25,6 +25,7 @@ use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::{seat_ghost_name, seats_in_map, take_from_seat_map};
 use areka_runtime::app_exit::quit_app;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 /// OS のセッションの終了を 1 回処理した印（プロセスに高々 1 つ）。`fn main` の後始末はこれを見て
 /// 告知も印の判定も行わない。
@@ -118,6 +119,7 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
         }
     }
     run_ghost_quit_phase(world);
+    drain_layer_notices(world);
     quit_app(world, ExitOrigin::SessionEnd);
 
     // 倒れた旗は全部の席のセッションから、降ろす前に読む。

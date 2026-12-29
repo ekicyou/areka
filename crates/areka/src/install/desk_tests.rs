@@ -28,9 +28,9 @@ use crate::install::worker::OverwriteAnswer;
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
 use crate::session_tests::{events_named, reservation, warns, write_descript};
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::on_notice;
 
 // ---------------------------------------------------------------- 道具立て
 
@@ -120,6 +120,12 @@ fn raised(kanade: &Receiver<KanadeMsg>, outcome: RaiseOutcome) -> Vec<(String, V
             _ => panic!("汎用の通知の入口の送出だけが届く"),
         })
         .collect()
+}
+
+/// 知らせを切替の道筋へ渡し、窓口が受けるまで回す。
+fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
+    areka_session::ghost_switch::on_notice(world, seat, notice);
+    drain_layer_notices(world);
 }
 
 // ---------------------------------------------------------------- 受付
@@ -347,7 +353,7 @@ fn resend_waits_for_a_steady_arrival_after_the_last_send() {
 #[test]
 fn resend_goes_at_once_when_steady_arrived_since_the_last_send() {
     let mut rig = Rig::new();
-    rig.world.insert_resource(crate::BODY_SYSTEMS);
+    crate::desk_notices::register(&mut rig.world);
     let kanade = rig.put_ghost("ghost/A".into());
 
     let _first = rig.ask_raise("OnInstallBegin", false);
@@ -440,7 +446,7 @@ fn overwrite_returns_the_archive_and_record_answers() {
 }
 
 /// 目録に載るゴースト（`descript.txt` の `name` はフォルダ名）を 1 体置いた根。
-fn root_with_ghost(tmp: &TempPath, folder: &str) -> BasewareRoot {
+pub(super) fn root_with_ghost(tmp: &TempPath, folder: &str) -> BasewareRoot {
     let root = BasewareRoot::new(tmp.path().to_path_buf());
     write_descript(
         &root.ghost_dir(folder).join("ghost").join("master"),
@@ -450,7 +456,7 @@ fn root_with_ghost(tmp: &TempPath, folder: &str) -> BasewareRoot {
 }
 
 /// `directory,<folder>` の `ghost` の書庫。
-fn ghost_archive(tmp: &TempPath, folder: &str) -> areka_nar::NarArchive {
+pub(super) fn ghost_archive(tmp: &TempPath, folder: &str) -> areka_nar::NarArchive {
     areka_nar::NarArchive::open(&write_archive(tmp, folder, &[])).unwrap()
 }
 
@@ -475,7 +481,7 @@ fn a_cancelled_overwrite_switch_goes_back_to_held_and_retries_on_the_next_steady
     let tmp = TempPath::new("desk-overwrite-cancelled");
     let root = root_with_ghost(&tmp, "A");
     let mut rig = Rig::new();
-    rig.world.insert_resource(crate::BODY_SYSTEMS);
+    crate::desk_notices::register(&mut rig.world);
     rig.world
         .insert_resource(areka_session::reload::test_support::boot_context(
             root.dir(),

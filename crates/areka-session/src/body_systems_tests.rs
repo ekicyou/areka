@@ -50,14 +50,6 @@ fn take_log() -> Vec<&'static str> {
 pub(crate) const RECORDING: BodySystems = BodySystems {
     bind_seat: |_, _| {},
     forget_seat: |_, _| {},
-    on_switch_end: |_, arrived| {
-        record(if arrived {
-            "on_switch_end(true)"
-        } else {
-            "on_switch_end(false)"
-        })
-    },
-    on_steady: |_| record("on_steady"),
     overwrite_between: |_| record("overwrite_between"),
     update_busy: |_| {
         record("update_busy");
@@ -182,6 +174,11 @@ fn register_recording_receiver(world: &mut World) {
                     LayerNotice::RuntimeWired { .. } => "RuntimeWired",
                     LayerNotice::SeatBound { .. } => "SeatBound",
                     LayerNotice::SeatWindowsChanged { .. } => WINDOWS,
+                    LayerNotice::SwitchEnded {
+                        reached_target: true,
+                        ..
+                    } => "SwitchEnded(true)",
+                    LayerNotice::SeatSteady { .. } => STEADY,
                     _ => "other_notice",
                 });
             }
@@ -192,6 +189,7 @@ fn register_recording_receiver(world: &mut World) {
 }
 
 const WINDOWS: &str = "SeatWindowsChanged";
+const STEADY: &str = "SeatSteady";
 
 fn count(slot: &str) -> usize {
     LOG.with(|log| log.borrow().iter().filter(|s| **s == slot).count())
@@ -212,7 +210,7 @@ fn silent() -> FakeShiori {
 
 /// A を窓ごと起こして定常にし、B へ切り替えて B の窓と定常まで回す。窓を開くたびに `SeatWindowsChanged` が 1 件、
 /// 起こすたびに `cue_sinks` の後で `RuntimeWired` → `SeatBound` が 1 件ずつ（鍵は同じ）届く。
-/// メニューからの切替要求は `update_busy` を 1 回読み、`overwrite_between` は B の `cue_sinks` より前、B の定常で `on_switch_end(true)` → `on_steady`。
+/// メニューからの切替要求は `update_busy` を 1 回読み、`overwrite_between` は B の `cue_sinks` より前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
 #[test]
 fn notices_and_body_slots_follow_the_boot_and_switch_order() {
     reset();
@@ -238,7 +236,7 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
         })
         .is_ok();
     rig.boot("A");
-    let a_ready = rig.pump_input_until(|_| count("on_steady") == 1 && count(WINDOWS) == 1);
+    let a_ready = rig.pump_input_until(|_| count(STEADY) == 1 && count(WINDOWS) == 1);
     let verdict = request_ghost_switch(
         &mut rig.world,
         GhostSeatId::FIRST,
@@ -250,7 +248,7 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
         },
     );
     let b_ready = rig.pump_input_until(|rig| {
-        count("on_steady") == 2
+        count(STEADY) == 2
             && count(WINDOWS) == 2
             && rig.world.first_seat_map::<SwitchInFlight>().is_none()
     });
@@ -305,14 +303,14 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
                 "cue_sinks",
                 "RuntimeWired",
                 "SeatBound",
-                "on_steady",
+                STEADY,
                 "update_busy",
                 "overwrite_between",
                 "cue_sinks",
                 "RuntimeWired",
                 "SeatBound",
-                "on_switch_end(true)",
-                "on_steady",
+                "SwitchEnded(true)",
+                STEADY,
             ],
             vec![WINDOWS, WINDOWS],
             true,

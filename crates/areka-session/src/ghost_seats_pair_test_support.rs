@@ -58,6 +58,15 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
     seat
 }
 
+/// 席を、起動の台詞を終えたら周りへ `OnOtherGhostBooted` を知らせる席にする。
+pub fn tell_others_on_arrival_for_test(world: &mut World, seat: GhostSeatId) {
+    areka_placement::seat::put_in_seat_map(
+        world,
+        seat,
+        crate::seat_arrival::ArrivalPending::Booted,
+    );
+}
+
 /// 席に `scopes` の窓（HWND の無い偽の窓・題は `title`）を生やす。
 pub fn spawn_seat_windows_for_test(
     world: &mut World,

@@ -685,6 +685,7 @@ impl SwitchRig {
     ) -> Result<(), WaitFailure> {
         self.pump_with(now, pause, |rig| {
             run_ghost_quit_phase(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             drain_change_requests(&mut rig.world);
             drain_layer_notices(&mut rig.world);
             done(rig)
@@ -715,6 +716,7 @@ impl SwitchRig {
                 rig.inject_talk_tick(TICK_STEP_MS);
             }
             run_ghost_quit_phase(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             rig.world.run_schedule(Input);
             drain_layer_notices(&mut rig.world);
             done(rig)
@@ -759,6 +761,7 @@ impl SwitchRig {
     pub fn pump_input_until(&mut self, mut done: impl FnMut(&Self) -> bool) -> bool {
         reported(self.pump_with(Instant::now, std::thread::sleep, |rig| {
             run_ghost_quit_phase(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             rig.world.run_schedule(Input);
             drain_layer_notices(&mut rig.world);
             done(rig)

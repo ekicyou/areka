@@ -334,3 +334,28 @@ fn booted_windows_are_born_in_the_state_of_their_seat() {
     assert_eq!(seen, (vec![false; 4], vec![true; 4]), "(1 体目, 2 体目)");
     assert_eq!(down, (true, true));
 }
+
+/// 本物の起動の道でも、門の無い席の窓を作ったとき、隠さなかった記録は 1 行だけ残る。
+#[test]
+fn booted_windows_of_a_seat_without_a_gate_log_once() {
+    let mut rig = SwitchRig::new(vec![("A", FakeShiori::WiringFail)]);
+    rig.world.insert_resource(WintfTaskPool::with_threads(1));
+    lock(&rig.world.resource::<SwapBoard>().0).enter_remembered();
+    let cfg = rig.cfg("A");
+    let prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
+    rig.boot("A");
+    commit_ghost_windows(&mut rig.world, prepared, GhostSeatId::FIRST);
+
+    let ((), events) = log_capture_kit::capture(|| {
+        apply_window_commands(&mut rig);
+        drain_layer_notices(&mut rig.world);
+    });
+    let marks = marks(&rig.world, GhostSeatId::FIRST);
+    assert!(rig.shutdown());
+
+    let kept = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_swap_seat_kept_shown"))
+        .count();
+    assert_eq!((marks, kept), (vec![false; 4], 1), "{events:?}");
+}
