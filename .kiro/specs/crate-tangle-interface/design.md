@@ -985,7 +985,7 @@ pub fn begin_close(world: &mut World) -> ClosingWaits;
 - `begin_close` は、門を閉じて記録した後、同じクレートの片付け 3 つ（読み直し・シェルとバルーンの切替・呼び出しの控え）を直接呼び、`tell(ExitStarted)` をして `drain_layer_notices` を呼んでから戻る。呼び手 2 つは直さない。
 - 片付けの順は、登記した順から「areka-session → 本体」に変わる。それぞれが触る状態は重ならないので、結果は同じである。本体の片付けは、今と同じく `begin_close` が戻る前（終わる相より前）に済む。
 - `main.rs:314` は `app.run()` が戻った後で、刻みは走っていない（`try_tick_world` は 13 本の段を最後の `FrameFinalize` まで続けて回す）。取り出しは実際に走る。
-- 2 回目の `begin_close`（OS のセッションの終了の後の `main`）でも知らせは届く。片付けはどれも、残りが無ければ何もしない。
+- `begin_close` は今と同じに、登記された門を表から取り出して閉じる。門が残っていなければ（OS のセッションの終了の後の `main` の 2 回目）、片付けも `ExitStarted` も行わずに戻る。片付けと知らせは今と同じく 1 回だけになる（5.7）。
 - 門の登記は残す。`is_closing` は今と同じに読める。
 
 #### 受け手の系と、登録
@@ -1058,7 +1058,7 @@ pub(crate) fn take<T: 'static>(world: &mut World) -> Vec<(GhostSeatId, T)>;
 - **順。** 今は、席の順に、席の中は届いた順で取り出す（`seat_cues.rs:99-117`）。受け端が 1 つだと届いた順になるので、`take` が 1 回に取り出した分を席の順に安定に並べ替える。窓口へ渡る順は今と同じである。
 - **メニューの送り口。** メニューの選ぶ画面は、席のインストールの送り口を持って背景のスレッドから注文を送る（`areka/src/install/desk.rs:267-269`）。置き換えた後の送り口は、席の今の鍵を添える。席を据え直すか忘れると、送り口は送れなくなり、今と同じ `install_pick_send_failed` になる。
 - **説明書と設定の窓。** 本体の受け口 `WindowOpenCueSink`（`window_open_cue.rs`）が、引数なしの説明書の綴りと、設定の窓の綴りを受ける。綴りの読み分けは areka-session の関数（今の `ReadmeCueSink::emit` の読み分け。`areka-session/src/readme/readme_cue.rs`）を使う。引数つきの説明書の綴りの警告 `readme_cue_unsupported` と、送れなかったときの `readme_cue_send_failed` は、`target: "areka_session::readme::readme_cue"` を付けて出所を保つ。areka-session の受け口は、この 2 つの綴りを記録なしで読み飛ばす。担当外の記録 `readme_cue_skip` は、今と同じに areka-session の受け口だけが出す。
-- 本体は `Input` の系（`InputSlot::BeforeChoiceDrain`）で窓を開く要求を取り出し、`menu::readme_window::show_readme`・`settings::open_from_script` を呼ぶ。説明書の綴りと外を開く綴りが同じ刻みに届いたとき、取り出す系が分かれるので、2 つの処理の順は変わりうる（5.2）。
+- 本体は `Input` の系（`InputSlot::AfterBalloonLeave`。今の `drain_readme_requests` と同じく、汲む系と選択の取り出しの後）で窓を開く要求を取り出し、`menu::readme_window::show_readme`・`settings::open_from_script` を呼ぶ。説明書の綴りと外を開く綴りが同じ刻みに届いたとき、取り出す系が分かれるので、2 つの処理の順は変わりうる（5.2）。
 - areka-session だけの World では、説明書と設定の窓の綴りを受ける物が無い。説明書を OS の関連付けで開く動きは、何もしない束の中身で、本番では走らない。
 
 #### 窓口の印
@@ -1203,7 +1203,7 @@ fn attach_session_end(/* Added<WindowHandle> のゴーストの窓 */);
   - 説明書と設定の窓の綴りが、本体の受け口から 1 回だけ届く。引数つきの綴りの警告は、今の出所で 1 回だけ出る。
 - **起こすのを待たせる条件**（5.13）: 2 つの席で、頼んだ席でない席が先に降ろし終えたとき、その席を待たせず、`SwitchBootHeld` も送らない。頼んだ席が降ろし終えたときは待たせる。切替先のフォルダが違う切替は待たせない。
 - **本体**: OS のセッションの終了の受け手が、後始末 → 知らせの取り出し → 土台の停止 → 終わりの記録の順で、同じ予算で呼ぶ。終わる相で送った `SeatSteady` は、ゴーストを降ろす前に窓口へ届く。`SwitchBootHeld` を受けて返せないときに `resume_between` を呼ぶ。ゴーストの窓とタスクバーの窓の両方に、同じ受け手が付く。
-- **終了の始まり**: `begin_close` が戻る時点で、受け手が `ExitStarted` を 1 回受け終えている。本体の 3 つの機能は、今ある `begin_close` のテストの期待を変えずに通る（テストの World は、各機能の登録の関数で受け手を据える）。
+- **終了の始まり**: `begin_close` が戻る時点で、受け手が `ExitStarted` を 1 回受け終えている。2 回目の `begin_close` では届かない。本体の 3 つの機能は、今ある `begin_close` のテストの期待を変えずに通る（テストの World は、各機能の登録の関数で受け手を据える）。
 - **結線の分割**: `wire_tests.rs` の 3 本は、起点の無い根で `prepare_runtime` が `None` を返す形と、`prepared.sources()` へ台本を流して落とす形にする。期待する記録は変えない。
 - **ツールチップ**: 印が `Starting`・`Unavailable` のとき、SHIORI へ聞かず、今と同じ理由の語で記録する。報告 `Failed` で `shell_tooltip_show_failed` を出す。番号の違う報告を読み捨てる。
 - **差し替え口**: `crate-survey measure` の `hook_bundles` に、背骨の 4 クレートの束が 1 つも出ない。

@@ -262,7 +262,7 @@
   - _Requirements: 2.5, 2.9, 5.1, 5.4, 6.1_
 
 - [ ] 7.7 説明書と設定の窓を開く要求を、本体の受け口で受ける
-  - 本体の `WindowOpenCueSink` と取り出しの系を足し、areka-session の受け口はこの 2 つの綴りを記録なしで読み飛ばす。綴りの読み分けは areka-session の関数を分け合う
+  - 本体の `WindowOpenCueSink` と取り出しの系（`InputSlot::AfterBalloonLeave`）を足し、areka-session の受け口はこの 2 つの綴りを記録なしで読み飛ばす。綴りの読み分けは areka-session の関数を分け合う
   - 警告 `readme_cue_unsupported`・`readme_cue_send_failed` は今の出所で出す
   - テスト: 2 つの綴りが本体の受け口から 1 回だけ届く。引数つきの警告が 1 回だけ出る。受け口の複製が鍵を引き継ぐ。何もしない束の中身を確かめるテスト 2 本は消し、記録する
   - 完了の形: 束に説明書と設定の窓の口が無く、記録 `settings_open_skipped` がコードに無い
@@ -293,7 +293,7 @@
   - _Requirements: 2.8, 5.5, 5.10, 5.11, 6.1_
 
 - [ ] 7.11 終了の門の片付けを、知らせと直接の呼び出しに替える
-  - `register_gate` と `GateEntry` から `on_close` を消す。`begin_close` は、門を閉じた後に areka-session の片付け 3 つを直接呼び、`ExitStarted` を送り、`drain_layer_notices` を呼んでから戻る
+  - `register_gate` と `GateEntry` から `on_close` を消す。`begin_close` は、門を閉じた後に areka-session の片付け 3 つを直接呼び、`ExitStarted` を送り、`drain_layer_notices` を呼んでから戻る。門が残っていない 2 回目は、どれも行わずに戻る
   - インストール・更新・OS の通知の各機能が `ExitStarted` の受け手を持ち、今の片付けを行う。`install-fetch` の空の片付けは消える。門の登記は残す
   - `begin_close` を使う本体のテストは、各機能の登録の関数で受け手を据える。期待は変えない。`begin_close_runs_registered_cleanup` は「`ExitStarted` が届く」テストに替えて記録する
   - 完了の形: `exit_wait` が関数を値に持たず、終了の今あるテストが通る
