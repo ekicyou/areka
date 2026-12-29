@@ -81,15 +81,15 @@ fn the_registration_lands_the_frame_system_in_update_only() {
             .get(Update)
             .expect("登録後は `Update` の段が在る")
             .systems_len(),
-        1,
-        "`Update` へ載るのは当の相ちょうど 1 本（順序指定の相手まで載ると相順の前提が変わる）"
+        3,
+        "`Update` へ載るのは当の相と、その前後の知らせの取り出しの 3 本だけ（順序指定の相手まで載ると相順の前提が変わる）"
     );
     assert_eq!(
         schedules
             .get(FrameFinalize)
-            .expect("末尾の段は結線済み（重なり管理の 6 本）")
+            .expect("末尾の段は結線済み（重なり管理の 6 本と、刻みの終わりの控え）")
             .systems_len(),
-        6,
+        7,
         "末尾の段が空になっている＝「相が載らない」の主張が空虚（対照が成立していない）"
     );
 }

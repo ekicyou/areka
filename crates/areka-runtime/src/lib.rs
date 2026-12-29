@@ -36,6 +36,8 @@ pub mod hit_region;
 pub(crate) mod hover_inject;
 /// タグの影響の段の表と、段を引く関数。
 pub mod impact_table;
+/// 層の間の知らせの取り出しの段を回す関数と系。
+pub mod layer_notice_drain;
 /// `\![set,scaling]`・`\![set,alpha]` の引数の読み。
 pub mod look_cue_args;
 pub mod move_cue;
@@ -794,10 +796,13 @@ pub fn wire_runtime(
 /// 担う（段をまたぐ順序指定は書けない）——`Update` は末尾の段より前なので、相が組んだ
 /// 望む鎖は同じ巡のうちに適用系が読む。
 /// 上流の鎖より後に置くのは、拡大率の相が読むモニタ表がその巡の最新であるため。
+///
+/// 層の間の知らせの取り出し（[`layer_notice_drain`]）も、相の前後の位置へ一緒に登録する。
 pub fn register_frame_system(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Update, frame_system.after(update_typewriters));
+    layer_notice_drain::register(world);
 }
 
 /// 実 entropy の種（`RandomState` はプロセスごとのランダム鍵で初期化され、作るたびに鍵が変わる）。

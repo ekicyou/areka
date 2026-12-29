@@ -7,6 +7,7 @@ use areka_ghost::dispatcher::DispatcherMsg;
 use areka_placement::follow::CharDragSession;
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_runtime::frame::frame_system;
+use areka_runtime::layer_notice_drain::drain_before_frame;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_talk::{StartKind, TalkId};
 use bevy_ecs::prelude::*;
@@ -30,13 +31,16 @@ use areka_interface::switch_in_flight::SwitchStage;
 /// 番が来ているのに塞がっている間、解けたかを見直す間隔。
 const BLOCKED_RECHECK: Duration = Duration::from_millis(100);
 
-/// 進行役を `Update` の終了の相の後・毎フレームの相の前へ登録する。
+/// 進行役を `Update` の終了の相と知らせの取り出しの後・毎フレームの相の前へ登録する。
 ///
 /// 隠す印は同じ刻みの `UISetup` が、バルーンの畳みは同じ刻みの毎フレームの相が拾う。
 pub(super) fn register(world: &mut World) {
     world.get_resource_or_init::<Schedules>().add_systems(
         Update,
-        advance.after(ghost_quit_system).before(frame_system),
+        advance
+            .after(ghost_quit_system)
+            .after(drain_before_frame)
+            .before(frame_system),
     );
 }
 

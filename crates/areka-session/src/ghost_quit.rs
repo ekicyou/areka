@@ -12,6 +12,7 @@ use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{self, switch_in_flight};
 use areka_interface::exit::ExitOrigin;
 use areka_runtime::frame::frame_system;
+use areka_runtime::layer_notice_drain::drain_before_frame;
 
 /// 予約の無い止まりでアプリの終わりを起こした席（最初の 1 席だけを残す）。
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,12 +112,15 @@ pub fn ghost_quit_system(world: &mut World) {
 /// 終了相を `Update` に登録する。
 ///
 /// 呼び手は `ghost_session::register_systems` で、プロセスに 1 回、[`register_frame_system`](areka_runtime::register_frame_system) の
-/// 直後に呼ぶ。終了相は毎フレームの相より前に走る。順序の相手（毎フレームの相）が登録されていない
+/// 直後に呼ぶ。終了相は知らせの取り出しと毎フレームの相より前に走る。順序の相手が登録されていない
 /// World でも登録は通る（`runtime_tests/frame_schedule_tests.rs` がこの形を固定する）。
 pub fn register_ghost_quit_phase(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Update, ghost_quit_system.before(frame_system));
+    world.resource_mut::<Schedules>().add_systems(
+        Update,
+        ghost_quit_system
+            .before(drain_before_frame)
+            .before(frame_system),
+    );
 }
 
 #[cfg(test)]

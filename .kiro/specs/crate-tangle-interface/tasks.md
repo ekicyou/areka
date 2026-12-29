@@ -60,7 +60,7 @@
   - _Dispatch: standard — 非公開の欄を持つ型を、メソッドに分けて移す_
   - _Requirements: 1.1, 1.2, 4.2, 4.11, 5.4_
 
-- [ ] 3. 知らせの仕組みと、印・受け口の型を足す（使う所はまだ無い）
+- [x] 3. 知らせの仕組みと、印・受け口の型を足す（使う所はまだ無い）
 - [x] 3.1 起動の鍵と、鍵を受け口へ渡すメソッドを areka-ghost に足す
   - 型 `BootKey` と、`BootCueSink` の `bind_boot`（既定は何もしない）を足す。今あるメソッドと配送は変えない
   - 完了の形: 今の受け口を 1 つも直さずに組め、areka-ghost のテストが通る
@@ -82,7 +82,7 @@
   - _Dispatch: mechanical — 設計が型と関数の形を示している_
   - _Requirements: 1.2, 1.8, 2.5_
 
-- [ ] 3.4 取り出しの段を回す仕組みを areka-runtime に足す
+- [x] 3.4 取り出しの段を回す仕組みを areka-runtime に足す
   - `drain_layer_notices` と、`Input` の頭・毎フレームの相の前・後の 3 つの系と、`FrameFinalize` の控えの系を足し、`register_frame_system` から登録する
   - 残った知らせの `layer_notice_left_undrained`、8 回で止める `layer_notice_drain_not_settled`、刻みの中と取り出しの最中は何もしない守りを入れる
   - テスト: design.md の「新しく足すテスト」の areka-runtime（取り出し）の 5 項目
@@ -388,3 +388,6 @@
 - 3.1: `areka-runtime` の `ScopeGate`（`scope_cue.rs`）は `bind_boot` を内側の受け口へ渡さない。7.6 で鍵を使い始めるときに、渡すか要らないかを決める。
 - 3.2: 終えた刻みの番号は、送り口の列が在るときだけ控えられる。3.4 の `register_frame_system` で、最初の刻みより前に `LayerNoticeSubscribers` を据える（据えないと、後から `subscribe` した直後の `tick_running` が真のままになる）。
 - 3.3: `LastNameWords::flat` は空のときの守りを持たない。7.2 で載せる 2 か所（areka-session の結線の位置と、本体の `update`）の両方に、「空なら載せない」守りを残す。
+- 3.4: 系の数を固定するテスト `the_registration_lands_the_frame_system_in_update_only` の数を直した（`Update` 1→3、`FrameFinalize` 6→7。`register_frame_system` が系を足すため）。
+- 3.4: `close_tick` は `FrameFinalize` の中で順を持たない。`FrameFinalize` の系から知らせを送らず、`drain_layer_notices` も呼ばない。
+- 3.4: 受け手を `subscribe` して `tell` する World は、`register_frame_system` か受け手の系の登録で `LayerNoticeDrain` の段を持たせる（段が無いと取り出しが panic する）。
