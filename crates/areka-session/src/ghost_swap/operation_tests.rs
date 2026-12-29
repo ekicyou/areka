@@ -20,7 +20,6 @@ use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::board::{OCCUPANCY, Turn};
 use super::director::tests::{Now, clock, play_out, set, tick};
 use super::enter_tests::{board, boot_extra, named, status};
 use super::gate::tests::{admit_at, some, start};
@@ -42,6 +41,7 @@ use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::swap_board::board::{OCCUPANCY, Turn};
 use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 /// 起動の台本が `on_boot`、`answers` は先に答える GET、残りは 204 で答える偽の SHIORI。

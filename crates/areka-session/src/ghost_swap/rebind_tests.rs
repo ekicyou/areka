@@ -7,13 +7,14 @@ use areka_ghost::dispatcher::DispatcherMsg;
 use areka_placement::seat::GhostSeatId;
 use areka_talk::{StartTalk, TalkId};
 
-use super::board::{Board, GateKey, Turn};
-use super::{GhostSwap, lock};
+use super::GhostSwap;
 use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use crate::ghost_session::{GhostBootInputsSource, RuntimeRebuild, rebuild_runtime_in_place};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::swap_board::board::{Board, GateKey, Turn};
+use areka_interface::swap_board::{SwapBoard, lock};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -39,7 +40,7 @@ fn displayed_a() -> (SwitchRig, GateKey) {
 }
 
 fn board(rig: &SwitchRig) -> MutexGuard<'_, Board> {
-    lock(&rig.world.resource::<GhostSwap>().board)
+    lock(&rig.world.resource::<SwapBoard>().0)
 }
 
 fn dispatcher(rig: &SwitchRig) -> Sender<DispatcherMsg> {
@@ -87,8 +88,9 @@ fn failed_boot_leaves_no_key_behind() {
     let answer = rebuild_runtime_in_place(&mut rig.world, SEAT, "A");
     assert!(matches!(answer, RuntimeRebuild::BootFailed), "{answer:?}");
     let swap = rig.world.resource::<GhostSwap>();
+    let board_place = &rig.world.resource::<SwapBoard>().0;
     assert_eq!(swap.pending, None, "預かった鍵を捨てる");
-    assert_eq!(Arc::strong_count(&swap.board), 1, "落ちていない門が無い");
+    assert_eq!(Arc::strong_count(board_place), 1, "落ちていない門が無い");
     assert_eq!(board(&rig).key_at(SEAT), None);
     assert_eq!(board(&rig).displayed_seat(), Some(SEAT));
     assert!(rig.shutdown());

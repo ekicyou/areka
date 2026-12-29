@@ -11,7 +11,6 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::WindowHidden;
 
-use super::board::{OCCUPANCY, SwitchCause};
 use super::director::tests::{clock, hold, on_with, set, shown, tick};
 use super::enter_tests::{board, named, off_with, status};
 use super::gate::tests::some;
@@ -26,6 +25,7 @@ use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::stop_tests::finish;
 use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
 use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::swap_board::board::{OCCUPANCY, SwitchCause};
 
 const BYE: (&str, &str) = ("OnCloseAll", r"\0bye\e");
 pub(super) const FAREWELL: &[(&str, &str)] = &[BYE, ("OnClose", r"\0bye\e")];

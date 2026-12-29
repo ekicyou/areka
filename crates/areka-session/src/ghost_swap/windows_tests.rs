@@ -21,9 +21,8 @@ use wintf::ecs::WindowHidden;
 use wintf::ecs::pointer::PointerState;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::super::board::{SwitchCause, Turn};
 use super::super::gate::{bind_pending, enroll};
-use super::super::{GhostSwap, install, lock};
+use super::super::install;
 use super::*;
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
@@ -33,6 +32,7 @@ use crate::ghost_seats_pair_test_support::{
 use crate::ghost_seats_pair_wiring_test_support::{FakeWiringEnds, put_fake_wiring_for_test};
 use crate::ghost_session::{GhostSeatOrigin, commit_ghost_windows, prepare_ghost_windows};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::swap_board::board::{SwitchCause, Turn};
 
 pub(in crate::ghost_swap) struct Seat {
     pub(in crate::ghost_swap) id: GhostSeatId,
@@ -87,7 +87,7 @@ fn pair() -> (World, Seat, Seat) {
 
 /// `shown` を表示中にして交代モードに入れる（窓はまだ合わせない）。
 fn enter(world: &World, shown: GhostSeatId) {
-    let mut board = lock(&world.resource::<GhostSwap>().board);
+    let mut board = lock(&world.resource::<SwapBoard>().0);
     let key = board.key_at(shown).expect("結んだ鍵");
     board.enter(key);
 }
@@ -95,7 +95,7 @@ fn enter(world: &World, shown: GhostSeatId) {
 /// 表示を `to` へ替え、両方の席の窓を合わせる。
 fn switch(world: &mut World, from: GhostSeatId, to: GhostSeatId) {
     {
-        let mut board = lock(&world.resource::<GhostSwap>().board);
+        let mut board = lock(&world.resource::<SwapBoard>().0);
         let key = board.key_at(to).expect("結んだ鍵");
         board
             .request_handover(key, SwitchCause::GhostSwitch)
@@ -258,7 +258,7 @@ fn off_mode_touches_nothing() {
 fn seat_without_a_gate_is_never_hidden() {
     let mut world = World::new();
     install(&mut world);
-    lock(&world.resource::<GhostSwap>().board).enter_remembered();
+    lock(&world.resource::<SwapBoard>().0).enter_remembered();
     let only = areka_placement::test_support::ensure_first_seat(&mut world);
     spawn_seat_windows_for_test(&mut world, only, &[0, 1], "門なし");
 
@@ -287,7 +287,7 @@ fn booted_windows_are_born_in_the_state_of_their_seat() {
     let script = || FakeShiori::Scripted(Box::new(|| standard_script("")));
     let mut rig = SwitchRig::new(vec![("A", script()), ("B", script())]);
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
-    lock(&rig.world.resource::<GhostSwap>().board).enter_remembered();
+    lock(&rig.world.resource::<SwapBoard>().0).enter_remembered();
     let cfg = rig.cfg("A");
     let prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
     rig.boot("A");

@@ -18,4 +18,5 @@ pub mod seat_closing;
 pub mod seat_current;
 pub mod seat_ghost;
 pub mod skin;
+pub mod swap_board;
 pub mod switch_in_flight;

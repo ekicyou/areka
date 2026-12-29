@@ -132,7 +132,7 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
     }
     let reason = CloseReason::UserAll { scope };
     for target in open {
-        if crate::ghost_swap::is_hidden(world, target) {
+        if areka_interface::swap_board::is_hidden(world, target) {
             close_hidden(world, target, scope);
         } else if between_ghosts(world, target)
             || in_seat_map::<MouseWiring>(world, target).is_none()

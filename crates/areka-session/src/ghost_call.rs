@@ -14,7 +14,6 @@ use bevy_ecs::world::World;
 
 use crate::boot_resolve::pick_index;
 use crate::ghost_session::seat_running;
-use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
 use crate::ghost_swap::handover;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target, switch_in_flight};
 use crate::other_ghost_notice::calling_refs;
@@ -22,6 +21,7 @@ use crate::seat_arrival::seat_face;
 use crate::seat_closing::is_closing;
 use areka_interface::boot_context::BootContext;
 use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::swap_board::board::{HandoverRefusal, SwitchCause};
 use areka_interface::switch_in_flight::SwitchCopy;
 
 /// 呼ばれる側（`OnGhostCalling` の Ref0〜3 の材料）。

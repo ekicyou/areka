@@ -33,7 +33,7 @@ const HOOKS: SessionHooks = SessionHooks {
     reload_skin_applied,
     skin_phase_ended,
     scope_windows_changed,
-    events_withheld: crate::ghost_swap::withholds_events,
+    events_withheld: areka_interface::swap_board::withholds_events,
     seat_leaving: crate::seat_closing::seat_leaving,
     menu_open: areka_input::hold::is_held,
 };

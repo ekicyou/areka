@@ -26,7 +26,6 @@ use wintf::ecs::pointer::{DoubleClick, Phase, PointerState};
 use wintf::ecs::world::tick_waker::testing;
 use wintf::ecs::{Point, WindowPos};
 
-use super::board::{OCCUPANCY, Turn};
 use super::director::tests::{Now, clock, set, tick};
 use super::enter_tests::{board, boot_extra, named, status, until_choosing};
 use super::gate::tests::watched_clock;
@@ -37,6 +36,7 @@ use super::*;
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use crate::seat_closing::stop_tests::finish;
+use areka_interface::swap_board::board::{OCCUPANCY, Turn};
 
 /// 起動では黙り、`at` 回目の時刻のイベントにだけ `talk` を返し、`answers` のほかの GET には 204 で答える。
 fn talker(

@@ -5,7 +5,6 @@ use dola::time::testing::at_ms;
 
 use super::test_support::*;
 use super::{Board, HandoverRefusal, Held, Mode, OCCUPANCY, Removed, SwitchCause, Turn};
-use crate::seat_roster::tests::seats;
 
 #[test]
 fn entering_shows_the_operated_ghost_and_lists_only_hidden_talks() {

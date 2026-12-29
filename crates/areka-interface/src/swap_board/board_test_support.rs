@@ -1,12 +1,27 @@
 //! 状態機械のテストの組み立て（席に結んだ鍵と開始）。
 
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use areka_talk::{StartKind, StartTalk, TalkId};
+use bevy_ecs::world::World;
 use dola::TimePoint;
 
 use super::{Admitted, Board, GateKey, SwitchCause, Turn};
-use crate::seat_roster::tests::seats;
 
 pub(super) const PASS: Admitted = Admitted::Pass { superseded: None };
+
+/// 起きた順に席の識別子を `n` 個振る。
+pub(crate) fn seats(n: usize) -> Vec<GhostSeatId> {
+    let mut world = World::new();
+    (0..n)
+        .map(|i| {
+            let names = GhostSeatNames {
+                name: format!("g{i}"),
+                sakura_name: String::new(),
+            };
+            GhostSeatIndex::allocate(&mut world, names).0
+        })
+        .collect()
+}
 
 /// 交代モードが切の Board と、別々の席に結んだ、起動を終えた鍵。
 pub(super) fn board_off<const N: usize>() -> (Board, [GateKey; N]) {
@@ -22,7 +37,7 @@ pub(super) fn board_off<const N: usize>() -> (Board, [GateKey; N]) {
 }
 
 /// 交代モードが入で、最初の鍵が表示中の Board。
-pub(super) fn board_on<const N: usize>() -> (Board, [GateKey; N]) {
+pub(crate) fn board_on<const N: usize>() -> (Board, [GateKey; N]) {
     let (mut board, keys) = board_off();
     board.enter(keys[0]);
     (board, keys)

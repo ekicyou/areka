@@ -1,12 +1,12 @@
 //! ゴーストの切替の入口（受け口・予約の判定・行き先の解き・受け入れ）。
 
 use super::*;
-use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
 use crate::ghost_swap::handover;
 use crate::package::InstallSide;
 use crate::roots::user_root::copy_or_refuse;
 use areka_ghost::StoreKind;
 use areka_interface::seat_ghost::seat_ghost;
+use areka_interface::swap_board::board::{HandoverRefusal, SwitchCause};
 use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。

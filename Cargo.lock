@@ -233,6 +233,7 @@ dependencies = [
  "areka-placement",
  "areka-seriko",
  "areka-sylphya",
+ "areka-talk",
  "bevy_ecs",
  "dola",
  "temp-path-kit",

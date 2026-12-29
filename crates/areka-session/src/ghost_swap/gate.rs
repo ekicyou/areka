@@ -4,14 +4,15 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use areka_ghost::{Admission, TalkGate};
+use areka_interface::swap_board::board::{Admitted, Board, GateKey, Lane, Removed, SwitchCause};
+use areka_interface::swap_board::{SwapBoard, lock};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::talk_clock::TalkClock;
 use areka_talk::{StartTalk, TalkId};
 use bevy_ecs::world::World;
 use dola::TimePoint;
 
-use super::board::{Admitted, Board, GateKey, Lane, Removed, SwitchCause};
-use super::{GhostSwap, lock};
+use super::GhostSwap;
 
 /// 実行系 1 つぶんの門（dispatcher のスレッドが持ち、落ちる時に鍵を退かせる）。
 struct SeatGate {
@@ -117,11 +118,12 @@ impl Drop for SeatGate {
 ///
 /// 鍵は [`bind_pending`] が席へ結ぶまで置き場が預かる。
 pub(crate) fn enroll(world: &mut World) -> Option<Box<dyn TalkGate>> {
+    let board = Arc::clone(&world.get_resource::<SwapBoard>()?.0);
     let mut swap = world.get_resource_mut::<GhostSwap>()?;
-    let key = lock(&swap.board).enroll();
+    let key = lock(&board).enroll();
     swap.pending = Some(key);
     Some(Box::new(SeatGate {
-        board: Arc::clone(&swap.board),
+        board,
         key,
         clock: swap.clock.clone(),
         ghost: RefCell::default(),
@@ -138,13 +140,13 @@ pub(crate) fn discard_pending(world: &mut World) {
 /// 預かった鍵を席へ結び、席の窓とマウスの知らせを今の状態に合わせ、進行役を起こす
 /// （席を据える所が呼ぶ）。
 pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId) {
-    let Some(mut swap) = world.get_resource_mut::<GhostSwap>() else {
+    let pending = world
+        .get_resource_mut::<GhostSwap>()
+        .and_then(|mut swap| swap.pending.take());
+    let (Some(key), Some(board)) = (pending, world.get_resource::<SwapBoard>()) else {
         return;
     };
-    let Some(key) = swap.pending.take() else {
-        return;
-    };
-    let removed = lock(&swap.board).bind(key, seat);
+    let removed = lock(&board.0).bind(key, seat);
     record_removed(&removed, Some(seat), seat_ghost_name(world, seat));
     super::windows::sync_seat(world, seat);
     areka_actor::delivered();

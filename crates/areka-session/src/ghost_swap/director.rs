@@ -17,15 +17,16 @@ use wintf::ecs::Update;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::world::TickWaker;
 
-use super::board::{Board, Mode, Turn};
 use super::windows::{sync_seat, window_entities};
-use super::{GhostSwap, drop_own_held, lock, seats};
+use super::{GhostSwap, drop_own_held, seats};
 use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
 use crate::ghost_switch::switch_in_flight;
 use crate::seat_closing::is_closing;
 use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::swap_board::board::{Board, Mode, Turn};
+use areka_interface::swap_board::{SwapBoard, lock};
 use areka_interface::switch_in_flight::SwitchStage;
 
 /// 番が来ているのに塞がっている間、解けたかを見直す間隔。
@@ -46,18 +47,21 @@ pub(super) fn register(world: &mut World) {
 
 /// 番が来ていて塞がりが無ければ、確定して窓と dispatcher へ写す。待つなら次に起きる時刻を預ける。
 fn advance(world: &mut World, mut blocked_by: Local<Option<&'static str>>) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let (Some(swap), Some(GhostSwap { clock, .. })) = (
+        world.get_resource::<SwapBoard>(),
+        world.get_resource::<GhostSwap>(),
+    ) else {
         return;
     };
     let (mode, displayed) = {
-        let board = lock(&swap.board);
+        let board = lock(&swap.0);
         (board.mode(), board.displayed_seat())
     };
     if mode != Mode::On {
         *blocked_by = None;
         return;
     }
-    let (board, clock) = (Arc::clone(&swap.board), swap.clock.clone());
+    let (board, clock) = (Arc::clone(&swap.0), clock.clone());
 
     if displayed.is_none() {
         let mut seats = seats(world);

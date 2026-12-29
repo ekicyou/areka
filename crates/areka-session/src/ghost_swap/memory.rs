@@ -7,10 +7,10 @@ use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, save_scope};
 use bevy_ecs::world::World;
 
-use super::{GhostSwap, lock};
 use crate::boot_resolve::{app_roots, read_last};
 use crate::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_interface::boot_context::BootContext;
+use areka_interface::swap_board::{SwapBoard, lock};
 
 /// 入の値（切は空文字）。
 const ON: &str = "on";
@@ -41,7 +41,7 @@ pub fn set_remembered(world: &mut World, on: bool) {
     if !on {
         return;
     }
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         tracing::warn!(
             event = "ghost_swap_memory_unused",
             reason = "not_installed",
@@ -49,7 +49,7 @@ pub fn set_remembered(world: &mut World, on: bool) {
         );
         return;
     };
-    lock(&swap.board).enter_remembered();
+    lock(&swap.0).enter_remembered();
     tracing::info!(
         event = "ghost_swap_remembered",
         "[ghost_swap] 覚えていた交代モードで始める"

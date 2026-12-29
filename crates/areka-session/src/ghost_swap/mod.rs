@@ -1,29 +1,28 @@
 //! 交代モード（起きているゴーストのうち 1 体だけを出し、台本の順に入れ替える）。
 
-pub(crate) mod board;
 mod director;
 pub(crate) mod gate;
 pub(crate) mod handover;
 mod memory;
 pub(crate) mod windows;
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::swap_board::board::{Board, GateKey, Held, Mode};
+use areka_interface::swap_board::{SwapBoard, lock, withholds_events};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_runtime::talk_clock::TalkClock;
 use bevy_ecs::prelude::*;
 use wintf::ecs::world::TickWaker;
 
 use crate::seat_closing::{is_closing, refusal_all};
-use board::{Board, GateKey, Held, Mode};
 pub use handover::name_candidate;
 pub use memory::{read_remembered, set_remembered};
 
-/// 交代モードの置き場（ゴーストごとの門と状態機械を分け合う）。
+/// 交代モードの時計と、預かりの鍵（盤は [`SwapBoard`]）。
 #[derive(Resource)]
 struct GhostSwap {
-    board: Arc<Mutex<Board>>,
     clock: TalkClock,
     /// 起こした実行系の鍵（席を据えるまで預かる）。
     pending: Option<GateKey>,
@@ -31,16 +30,12 @@ struct GhostSwap {
 
 /// 交代モードの置き場を据え、進行役の系を登録する（切で始まる・系の登録のときに 1 回）。
 pub fn install(world: &mut World) {
+    world.insert_resource(SwapBoard::default());
     world.insert_resource(GhostSwap {
-        board: Arc::default(),
         clock: TalkClock::new(Arc::new(dola::now)),
         pending: None,
     });
     director::register(world);
-}
-
-fn lock(board: &Mutex<Board>) -> MutexGuard<'_, Board> {
-    board.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// 起きた順の席の全部。
@@ -56,35 +51,15 @@ fn seats(world: &World) -> Vec<GhostSeatId> {
 ///
 /// 注文の宛先・後始末・MCP の省略が使う。
 pub fn displayed_seat(world: &World) -> Option<GhostSeatId> {
-    let seat = lock(&world.get_resource::<GhostSwap>()?.board).displayed_seat()?;
+    let seat = lock(&world.get_resource::<SwapBoard>()?.0).displayed_seat()?;
     seats(world).contains(&seat).then_some(seat)
 }
 
 /// 交代モードが入か（全員の終了に入った後は切。メニューの印が読む）。
 pub fn is_on(world: &World) -> bool {
     world
-        .get_resource::<GhostSwap>()
-        .is_some_and(|swap| matches!(lock(&swap.board).mode(), Mode::On))
-}
-
-/// 窓を隠している席か（全員の終了に入った後も答えは続く・門の無い席は隠さないので偽）。
-pub(crate) fn is_hidden(world: &World, seat: GhostSeatId) -> bool {
-    world.get_resource::<GhostSwap>().is_some_and(|swap| {
-        let board = lock(&swap.board);
-        board.is_hidden(seat) && board.key_at(seat).is_some()
-    })
-}
-
-/// 台本が順番待ちの隠れているゴーストの席か（真なら時刻のほかのイベントを送らない）。
-pub(crate) fn withholds_events(world: &World, seat: GhostSeatId) -> bool {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
-        return false;
-    };
-    let board = lock(&swap.board);
-    board.is_hidden(seat)
-        && board
-            .key_at(seat)
-            .is_some_and(|key| board.held_by(key).is_some())
+        .get_resource::<SwapBoard>()
+        .is_some_and(|swap| matches!(lock(&swap.0).mode(), Mode::On))
 }
 
 /// 台本が順番待ちの隠れているゴーストの席なら、送らないイベント `name` を記録して真を返す（後から送らない）。
@@ -105,8 +80,8 @@ pub fn withhold_event(world: &World, seat: GhostSeatId, name: &str) -> bool {
 /// 席のゴーストが起動の途中か（台本をまだ渡していない）。交代モードの入り切りによらない。
 /// 席に門が無い（SHIORI へ結べずに起きた）ときと、置き場が無いときは偽。
 pub fn is_booting(world: &World, seat: GhostSeatId) -> bool {
-    world.get_resource::<GhostSwap>().is_some_and(|swap| {
-        let board = lock(&swap.board);
+    world.get_resource::<SwapBoard>().is_some_and(|swap| {
+        let board = lock(&swap.0);
         board.key_at(seat).is_some_and(|key| board.is_booting(key))
     })
 }
@@ -115,10 +90,7 @@ pub fn is_booting(world: &World, seat: GhostSeatId) -> bool {
 ///
 /// 全員の終了の最中と、門の無い席からの入りは、記録して断る。
 pub fn toggle(world: &mut World, operated: GhostSeatId) -> bool {
-    let Some(board) = world
-        .get_resource::<GhostSwap>()
-        .map(|s| Arc::clone(&s.board))
-    else {
+    let Some(board) = world.get_resource::<SwapBoard>().map(|s| Arc::clone(&s.0)) else {
         refuse(world, operated, "not_installed");
         return false;
     };
@@ -241,11 +213,11 @@ fn leave(world: &mut World, board: &Mutex<Board>, operated: GhostSeatId) {
 
 /// 席のゴーストが起動を終えたことを伝え、進行役を起こす（この相手への予約の番が来る）。
 pub(crate) fn boot_ended(world: &World, seat: GhostSeatId) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         return;
     };
     {
-        let mut board = lock(&swap.board);
+        let mut board = lock(&swap.0);
         let Some(key) = board.key_at(seat) else {
             return;
         };
@@ -258,11 +230,11 @@ pub(crate) fn boot_ended(world: &World, seat: GhostSeatId) {
 ///
 /// 以後その席の開始（別れの台詞）は待たされず、表示中の席なら降りるまで表示を替えない。
 pub(crate) fn mark_closing(world: &World, seat: GhostSeatId) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         return;
     };
     let removed = {
-        let mut board = lock(&swap.board);
+        let mut board = lock(&swap.0);
         let Some(key) = board.key_at(seat) else {
             return;
         };
@@ -282,11 +254,11 @@ pub(crate) fn mark_closing(world: &World, seat: GhostSeatId) {
 ///
 /// 以後どの開始も待たされない。どの席が隠れているかの答えは変わらない。
 pub(crate) fn suspend(world: &World, why: &'static str) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         return;
     };
     let (held, handover) = {
-        let mut board = lock(&swap.board);
+        let mut board = lock(&swap.0);
         let was_on = board.mode() == Mode::On;
         let removed = board.suspend();
         if !was_on {
@@ -322,8 +294,8 @@ pub(crate) fn suspend(world: &World, why: &'static str) {
 ///
 /// 捨てないと、操作は開始の完了を、進行役は操作の終わりを待って、互いに待ち合う。
 pub(crate) fn drop_own_held(world: &World, seat: GhostSeatId, operation: &'static str) {
-    let held = world.get_resource::<GhostSwap>().and_then(|swap| {
-        let mut board = lock(&swap.board);
+    let held = world.get_resource::<SwapBoard>().and_then(|swap| {
+        let mut board = lock(&swap.0);
         let key = board.key_at(seat)?;
         board.drop_held(key)
     });
@@ -365,7 +337,7 @@ fn discard(
 #[cfg(any(test, feature = "test-support"))]
 pub fn enter_for_test(world: &mut World, displayed: GhostSeatId) {
     let seats = seats(world);
-    let board = Arc::clone(&world.resource::<GhostSwap>().board);
+    let board = Arc::clone(&world.resource::<SwapBoard>().0);
     let mut board = lock(&board);
     for seat in seats {
         let key = board.enroll();
@@ -379,17 +351,18 @@ pub fn enter_for_test(world: &mut World, displayed: GhostSeatId) {
 /// 試験用: 隠れている席の台本を 1 本、待ち行列へ入れる。
 #[cfg(any(test, feature = "test-support"))]
 pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
+    use areka_interface::swap_board::board::Admitted;
     use areka_talk::{StartTalk, TalkId};
-    let mut board = lock(&world.resource::<GhostSwap>().board);
+    let mut board = lock(&world.resource::<SwapBoard>().0);
     let key = board.key_at(seat).expect("席に鍵が結ばれている");
     let admitted = board.admit(key, &StartTalk::new(TalkId(1), "x"), dola::now());
-    assert!(matches!(admitted, board::Admitted::Hold { .. }));
+    assert!(matches!(admitted, Admitted::Hold { .. }));
 }
 
 /// 試験用: 席に、起動の途中の実行系を結ぶ。
 #[cfg(any(test, feature = "test-support"))]
 pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId) {
-    let mut board = lock(&world.resource::<GhostSwap>().board);
+    let mut board = lock(&world.resource::<SwapBoard>().0);
     let key = board.enroll();
     let _ = board.bind(key, seat);
 }

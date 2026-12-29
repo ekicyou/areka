@@ -10,7 +10,6 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::super::board::Mode;
 use super::super::gate::tests::{fields, some, world_at};
 use super::super::toggle;
 use super::super::windows::tests::seat;
@@ -21,6 +20,7 @@ use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_interface::seat_closing::SeatClosing;
+use areka_interface::swap_board::board::Mode;
 use areka_placement::seat::GhostSeatId;
 
 fn put(app: &Path, key: PersistKey, value: &str) {
@@ -102,7 +102,7 @@ fn every_switch_is_remembered_unless_the_run_is_readonly() {
     }
     seen.push(stored(&app));
     put(&app, PersistKey::GhostSwapMode, "on");
-    drop(lock(&rig.world.resource::<GhostSwap>().board).suspend());
+    drop(lock(&rig.world.resource::<SwapBoard>().0).suspend());
     toggle(&mut rig.world, GhostSeatId::FIRST);
     settle(&rig);
     seen.push(stored(&app));
@@ -156,7 +156,7 @@ fn remembered_mode_boots_the_first_ghost_shown_and_queues_the_rest() {
     let dir = rig.root.ghost_dir("B");
     let b = boot_extra_seat(&mut rig.world, &dir, GhostSeatOrigin::Startup).expect("B");
 
-    let board = Arc::clone(&rig.world.resource::<GhostSwap>().board);
+    let board = Arc::clone(&rig.world.resource::<SwapBoard>().0);
     let key = lock(&board).key_at(b).expect("結んだ鍵");
     let queued = rig.wait_for(|| lock(&board).held_by(key).is_some());
     let seen = {

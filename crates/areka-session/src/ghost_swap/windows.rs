@@ -1,24 +1,25 @@
 //! 席の窓・マウスの知らせ・バルーンを、交代モードの今の状態に合わせる。
 
 use areka_input::MouseWiring;
+use areka_interface::swap_board::{SwapBoard, lock};
 use areka_placement::seat::{GhostSeatId, in_seat_map_mut, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use bevy_ecs::prelude::*;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowHandle, WindowHidden};
 
-use super::{GhostSwap, lock, seats};
+use super::seats;
 
 /// 席の窓の全部を今の状態どおりに隠すか出す（何度呼んでも同じ・刻みの `UISetup` より前に呼ぶ）。
 ///
 /// 隠す時は、先にマウスの知らせを閉じてバルーンを畳む。出した後にマウスの知らせを開く。
 /// 門の無い席（SHIORI へ結べずに起きたゴースト）は交代の相手でないので隠さない。
 pub(crate) fn sync_seat(world: &mut World, seat: GhostSeatId) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         return;
     };
     let (hidden, gated) = {
-        let board = lock(&swap.board);
+        let board = lock(&swap.0);
         (board.is_hidden(seat), board.key_at(seat).is_some())
     };
     if hidden && !gated {

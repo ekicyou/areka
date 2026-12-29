@@ -7,15 +7,15 @@ use areka_talk::{StartKind, StartTalk, TalkId, TalkSender};
 use dola::{TimePoint, TimeSpan};
 
 /// 占有の時間（表示中のゴーストの再生が終わってから、次のゴーストへ替えない長さ）。
-pub(crate) const OCCUPANCY: TimeSpan = TimeSpan::from_millis(15_000);
+pub const OCCUPANCY: TimeSpan = TimeSpan::from_millis(15_000);
 
 /// 実行系 1 つにつき 1 つの鍵（使い回さない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct GateKey(u64);
+pub struct GateKey(u64);
 
 /// 交代モードの入り切り。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Mode {
+pub enum Mode {
     /// 切（どの開始も通す）。
     #[default]
     Off,
@@ -30,7 +30,7 @@ pub(crate) enum Mode {
 
 /// 表示を替えるきっかけ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SwitchCause {
+pub enum SwitchCause {
     /// 待ち行列の台本の番が来た。
     Queue,
     /// ゴーストの切り替え。
@@ -43,7 +43,7 @@ pub(crate) enum SwitchCause {
 
 /// 進行役へ返す番。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Turn {
+pub enum Turn {
     /// することが無い。
     Idle,
     /// 表示中のゴーストが再生中（完了が起こす）。
@@ -63,7 +63,7 @@ pub(crate) enum Turn {
 
 /// 待ち行列の列（返事の列は普通の列より前に並ぶ）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Lane {
+pub enum Lane {
     /// 別のゴーストへの返事。
     Answer,
     /// ほかの台本。
@@ -72,7 +72,7 @@ pub(crate) enum Lane {
 
 impl Lane {
     /// 開始の送り手から列を決める。
-    pub(crate) fn of(start: &StartTalk) -> Self {
+    pub fn of(start: &StartTalk) -> Self {
         if matches!(start.meta.sender, TalkSender::Ghost(_)) {
             Lane::Answer
         } else {
@@ -83,16 +83,16 @@ impl Lane {
 
 /// 待ち行列に並ぶ開始（1 体につき高々 1 つ）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Held {
-    pub(crate) key: GateKey,
-    pub(crate) talk_id: TalkId,
-    pub(crate) kind: StartKind,
-    pub(crate) lane: Lane,
+pub struct Held {
+    pub key: GateKey,
+    pub talk_id: TalkId,
+    pub kind: StartKind,
+    pub lane: Lane,
 }
 
 /// 開始への答え。`superseded` は、この開始に置き換えられて待ち行列から消えた同じゴーストの開始。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Admitted {
+pub enum Admitted {
     /// そのまま再生する。
     Pass { superseded: Option<TalkId> },
     /// 待ち行列で待たせる。`position` は先頭を 1 と数えた場所。
@@ -105,16 +105,16 @@ pub(crate) enum Admitted {
 /// 待ち行列と予約から外れた物（呼び手が、捨てるか放すかして記録する）。
 #[must_use = "外れた開始と予約は呼び手が記録する"]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Removed {
+pub struct Removed {
     /// 外れた開始（届いた順）。
-    pub(crate) held: Vec<Held>,
+    pub held: Vec<Held>,
     /// 外れた表示の切り替えの予約。
-    pub(crate) handover: Option<(GateKey, SwitchCause)>,
+    pub handover: Option<(GateKey, SwitchCause)>,
 }
 
 /// 表示の切り替えの予約を断る理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HandoverRefusal {
+pub enum HandoverRefusal {
     /// 交代モードが入でない（全員の終了の最中を含む）。
     ModeOff,
     /// 相手が起きていない・止まりかけ。
@@ -140,7 +140,7 @@ struct Slot {
 
 /// 交代モードの順番・占有・番を決める状態機械。
 #[derive(Default)]
-pub(crate) struct Board {
+pub struct Board {
     mode: Mode,
     /// 表示中の席（実行系の起こし直しで鍵が替わっても続くように、席で覚える）。
     displayed: Option<GhostSeatId>,
@@ -152,7 +152,7 @@ pub(crate) struct Board {
 
 impl Board {
     /// 実行系 1 つぶんの鍵を発行する（席に結ぶまでは隠れているゴーストとして扱う）。
-    pub(crate) fn enroll(&mut self) -> GateKey {
+    pub fn enroll(&mut self) -> GateKey {
         let key = GateKey(self.next_key);
         self.next_key += 1;
         self.slots.insert(key, Slot::default());
@@ -163,7 +163,7 @@ impl Board {
     ///
     /// 表示中の席なら、新しい鍵がそのまま表示中を引き継ぐ。交代モードが入で、ほかに席に結ばれた
     /// ゴーストが居なければ表示中になる。
-    pub(crate) fn bind(&mut self, key: GateKey, seat: GhostSeatId) -> Removed {
+    pub fn bind(&mut self, key: GateKey, seat: GhostSeatId) -> Removed {
         let Some(slot) = self.slots.get_mut(&key) else {
             return Removed::default();
         };
@@ -187,7 +187,7 @@ impl Board {
     /// 実行系が止まった鍵を退かせ、順番待ちの開始と予約を外して返す（2 度目は何もしない）。
     ///
     /// 表示中の席は動かさない（同じ席での起こし直しは、古い鍵が退いてから新しい鍵が結ばれる）。
-    pub(crate) fn retire(&mut self, key: GateKey) -> Removed {
+    pub fn retire(&mut self, key: GateKey) -> Removed {
         self.slots.remove(&key);
         self.withdraw(key)
     }
@@ -195,7 +195,7 @@ impl Board {
     /// 席が降りた。その席の鍵を退かせ、表示中の席だったら表示中を空ける。
     ///
     /// 全員の終了の最中は、表示中だった席の答えを残す。
-    pub(crate) fn vacate(&mut self, seat: GhostSeatId) -> Removed {
+    pub fn vacate(&mut self, seat: GhostSeatId) -> Removed {
         let removed = match self.key_at(seat) {
             Some(key) => self.retire(key),
             None => Removed::default(),
@@ -207,7 +207,7 @@ impl Board {
     }
 
     /// 鍵を止まりかけにし、順番待ちの開始と予約を外して返す。以後その鍵の開始はいつも通る。
-    pub(crate) fn mark_closing(&mut self, key: GateKey) -> Removed {
+    pub fn mark_closing(&mut self, key: GateKey) -> Removed {
         if let Some(slot) = self.slots.get_mut(&key) {
             slot.closing = true;
         }
@@ -217,7 +217,7 @@ impl Board {
     /// 交代モードに入り、`displayed` の席を表示中にする。
     ///
     /// 隠す側で再生中のトークを返す（呼び手が中断する）。全員の終了の最中は何もしない。
-    pub(crate) fn enter(&mut self, displayed: GateKey) -> Vec<(GateKey, TalkId)> {
+    pub fn enter(&mut self, displayed: GateKey) -> Vec<(GateKey, TalkId)> {
         if matches!(self.mode, Mode::Suspended { .. }) {
             return Vec::new();
         }
@@ -231,7 +231,7 @@ impl Board {
     }
 
     /// 誰も起きていないうちに、覚えていた交代モードで始める（最初に席へ結んだゴーストが表示中になる）。
-    pub(crate) fn enter_remembered(&mut self) {
+    pub fn enter_remembered(&mut self) {
         if self.mode == Mode::Off {
             self.mode = Mode::On;
         }
@@ -240,7 +240,7 @@ impl Board {
     /// 交代モードを切り、待っていた開始を全部返す（呼び手が届いた順に放す）。
     ///
     /// 返した開始は再生中として数える。全員の終了の最中は何もしない。
-    pub(crate) fn leave(&mut self) -> Removed {
+    pub fn leave(&mut self) -> Removed {
         if self.mode != Mode::On {
             return Removed::default();
         }
@@ -256,7 +256,7 @@ impl Board {
     }
 
     /// 全員の終了に入り、待っていた開始を全部返す（呼び手が捨てる）。以後どの開始も通す。
-    pub(crate) fn suspend(&mut self) -> Removed {
+    pub fn suspend(&mut self) -> Removed {
         if !matches!(self.mode, Mode::Suspended { .. }) {
             self.mode = Mode::Suspended {
                 was_on: self.mode == Mode::On,
@@ -266,21 +266,21 @@ impl Board {
     }
 
     /// 起動を終えた（起動の台本を返さなかったゴーストも、ここで表示の切り替えの相手になれる）。
-    pub(crate) fn booted(&mut self, key: GateKey) {
+    pub fn booted(&mut self, key: GateKey) {
         if let Some(slot) = self.slots.get_mut(&key) {
             slot.booted = true;
         }
     }
 
     /// 起動の途中で、まだ台本も渡していないか（知らない鍵は偽）。
-    pub(crate) fn is_booting(&self, key: GateKey) -> bool {
+    pub fn is_booting(&self, key: GateKey) -> bool {
         self.slots.get(&key).is_some_and(|slot| !slot.booted)
     }
 
     /// 切り替え・「呼ぶ」による表示の切り替えを予約し、置き換えた前の予約を返す。
     ///
     /// 起動の途中の相手へは、起動の台本が届くか起動を終えるまで番が来ない。
-    pub(crate) fn request_handover(
+    pub fn request_handover(
         &mut self,
         to: GateKey,
         cause: SwitchCause,
@@ -304,7 +304,7 @@ impl Board {
     ///
     /// 呼び手（dispatcher）は、答えに関わらず、再生中のトークと持っている古い開始を手放している。
     /// 閉じたトークの `ended` は来ないので、ここで再生中と待ち行列をそれに合わせる。
-    pub(crate) fn admit(&mut self, key: GateKey, start: &StartTalk, now: TimePoint) -> Admitted {
+    pub fn admit(&mut self, key: GateKey, start: &StartTalk, now: TimePoint) -> Admitted {
         let shown = self.shown().is_some_and(|(shown, _)| shown == key);
         let contended =
             !self.queue.is_empty() || self.handover.is_some_and(|(to, _)| !self.is_booting(to));
@@ -371,7 +371,7 @@ impl Board {
     }
 
     /// 通した・放したトークが終わった。再生中の番号と違えば何もせずに偽を返す。
-    pub(crate) fn ended(&mut self, key: GateKey, talk_id: TalkId, now: TimePoint) -> bool {
+    pub fn ended(&mut self, key: GateKey, talk_id: TalkId, now: TimePoint) -> bool {
         let Some(slot) = self
             .slots
             .get_mut(&key)
@@ -385,7 +385,7 @@ impl Board {
     }
 
     /// 番が来ているか（読むだけ）。
-    pub(crate) fn turn_due(&self, now: TimePoint) -> Turn {
+    pub fn turn_due(&self, now: TimePoint) -> Turn {
         if self.mode != Mode::On {
             return Turn::Idle;
         }
@@ -429,7 +429,7 @@ impl Board {
     }
 
     /// 番を確定する。返した時点で、表示中・待ち行列・再生中が書き換わっている。
-    pub(crate) fn take_turn(&mut self, now: TimePoint) -> Turn {
+    pub fn take_turn(&mut self, now: TimePoint) -> Turn {
         let turn = self.turn_due(now);
         self.commit(turn, now);
         turn
@@ -440,7 +440,7 @@ impl Board {
     /// 予約の相手・待ち行列の先頭の持ち主・`boot_order`（起きた順）の先頭の順に選ぶ。予約の相手が起動の
     /// 途中なら、起動を終えたゴーストを後ろの 2 つの順で選び、台本を放さず、予約を残す（相手は起動の後に
     /// 出る）。ほかに出せるゴーストが居なければ、相手を出す。
-    pub(crate) fn fill_vacancy(
+    pub fn fill_vacancy(
         &mut self,
         boot_order: impl IntoIterator<Item = GateKey>,
         now: TimePoint,
@@ -474,46 +474,46 @@ impl Board {
     }
 
     /// その鍵の順番待ちの開始を待ち行列から外して返す。
-    pub(crate) fn drop_held(&mut self, key: GateKey) -> Option<Held> {
+    pub fn drop_held(&mut self, key: GateKey) -> Option<Held> {
         let i = self.queue.iter().position(|held| held.key == key)?;
         self.queue.remove(i)
     }
 
     /// その鍵の順番待ちの開始。
-    pub(crate) fn held_by(&self, key: GateKey) -> Option<Held> {
+    pub fn held_by(&self, key: GateKey) -> Option<Held> {
         self.queue.iter().find(|held| held.key == key).copied()
     }
 
     /// 待ち行列の開始（届いた順）。
-    pub(crate) fn waiting(&self) -> Vec<Held> {
+    pub fn waiting(&self) -> Vec<Held> {
         self.queue.iter().copied().collect()
     }
 
     /// 交代モードの入り切り。
-    pub(crate) fn mode(&self) -> Mode {
+    pub fn mode(&self) -> Mode {
         self.mode
     }
 
     /// 表示中の席（入の間と、入から全員の終了に入った後だけ在る）。
-    pub(crate) fn displayed_seat(&self) -> Option<GhostSeatId> {
+    pub fn displayed_seat(&self) -> Option<GhostSeatId> {
         self.displayed
     }
 
     /// その席の窓を隠すか。
-    pub(crate) fn is_hidden(&self, seat: GhostSeatId) -> bool {
+    pub fn is_hidden(&self, seat: GhostSeatId) -> bool {
         matches!(self.mode, Mode::On | Mode::Suspended { was_on: true })
             && self.displayed != Some(seat)
     }
 
     /// その席が止まりかけか。
-    pub(crate) fn is_closing(&self, seat: GhostSeatId) -> bool {
+    pub fn is_closing(&self, seat: GhostSeatId) -> bool {
         self.slots
             .values()
             .any(|slot| slot.seat == Some(seat) && slot.closing)
     }
 
     /// 席に結ばれている鍵。
-    pub(crate) fn key_at(&self, seat: GhostSeatId) -> Option<GateKey> {
+    pub fn key_at(&self, seat: GhostSeatId) -> Option<GateKey> {
         self.slots
             .iter()
             .find(|(_, slot)| slot.seat == Some(seat))
@@ -521,7 +521,7 @@ impl Board {
     }
 
     /// 鍵が結ばれている席。
-    pub(crate) fn seat_of(&self, key: GateKey) -> Option<GhostSeatId> {
+    pub fn seat_of(&self, key: GateKey) -> Option<GhostSeatId> {
         self.slots.get(&key)?.seat
     }
 
@@ -586,7 +586,7 @@ impl Board {
 
 #[cfg(test)]
 #[path = "board_test_support.rs"]
-mod test_support;
+pub(super) mod test_support;
 
 #[cfg(test)]
 #[path = "board_order_tests.rs"]

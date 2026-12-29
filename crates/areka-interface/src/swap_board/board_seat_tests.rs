@@ -5,7 +5,6 @@ use dola::time::testing::at_ms;
 
 use super::test_support::*;
 use super::{Admitted, GateKey, Held, OCCUPANCY, Removed, SwitchCause, Turn};
-use crate::seat_roster::tests::seats;
 
 /// 話していないときだけ始まる開始を 1 つ外した答え。
 fn removed(key: GateKey, talk_id: u64) -> Removed {

@@ -123,7 +123,7 @@
   - _Dispatch: standard — 道ごとに場面を組む_
   - _Requirements: 4.2, 4.3_
 
-- [ ] 4.5 交代モードの盤を降ろす
+- [x] 4.5 交代モードの盤を降ろす
   - `Board` と名指す型を `areka-interface` へ移し、資源 `SwapBoard` と `is_hidden`・`is_gated`・`withholds_events` を足す。盤のテスト 6 本とテストの支えも移し、盤を「隠れて台本を待たせている」状態にする関数を `test-support` に置く
   - `GhostSwap` は盤の欄を消し、時計と預かりの鍵だけを持つ。配送のスレッドは `Arc` の複製で盤を書く
   - 完了の形: 盤のテストが移した先で通り、交代の今あるテストが通る
@@ -394,3 +394,4 @@
 - 4.1: テストの `seat_like_production`（`alloc_idle_tests.rs`・`alloc_talk_test_support.rs`）は、席のセッションを `mem::replace` で丸ごと置き換える。4.3 で、取り出して入れ直す形か、席の `SeatGhost` へ送り手を据える形に直す。
 - 4.2: 起動の鍵は起動が成功した後に作られる。7.6 で `ScriptCueSinks::for_boot` へ渡すため、受け口を組むより前（`boot_runtime` の先頭）へ移す。分けずに据えたときの `error!` は `GhostSession::attach_runtime` に在るので、4.3 で据え方を変えるときに落とさない。
 - 4.3: `cargo check --all-targets` は dev 依存で test-support が入るため、製品の組み方でだけ出る警告を見落とす。`cargo check -p areka` も回す。`doc/compat-architecture.md` の `GhostSession::logsink_fallback` は `SeatedSession::logsink_fallback` に変わった（9.x の文書のタスクで直す）。
+- 4.5: `swap_board::is_hidden` は、隠す設定でも門の無い席には偽を返す。4.6 の `plan` が「隠すはずなのに見せたまま」を知るには、`swap_board::lock` で盤を直接読む。`.kiro/steering/structure.md` の `ghost_swap/board.rs` の行は 9.x で直す。

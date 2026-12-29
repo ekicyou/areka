@@ -121,7 +121,7 @@ fn reservation_waits_for_the_target_to_finish_booting() {
     for has_script in [true, false] {
         let (mut board, [shown, first]) = board_on();
         let booting = board.enroll();
-        let _ = board.bind(booting, crate::seat_roster::tests::seats(3)[2]);
+        let _ = board.bind(booting, seats(3)[2]);
         assert_eq!(
             board.request_handover(booting, SwitchCause::GhostCall),
             Ok(None)
@@ -154,7 +154,7 @@ fn reservation_waits_for_the_target_to_finish_booting() {
 fn silent_boot_script_does_not_make_the_target_ready() {
     let (mut board, [_shown]) = board_on();
     let booting = board.enroll();
-    let _ = board.bind(booting, crate::seat_roster::tests::seats(2)[1]);
+    let _ = board.bind(booting, seats(2)[1]);
     let silent = start(1, "", StartKind::Replacing);
     assert_eq!(board.admit(booting, &silent, at_ms(0)), PASS);
     assert!(board.is_booting(booting));
@@ -168,7 +168,7 @@ fn ready_ghost_fills_in_until_the_booting_target_is_ready() {
         let label = format!("台本={has_script} 待ち={waits}");
         let (mut board, [shown, ready]) = board_on();
         let booting = board.enroll();
-        let _ = board.bind(booting, crate::seat_roster::tests::seats(3)[2]);
+        let _ = board.bind(booting, seats(3)[2]);
         if waits {
             assert_eq!(board.admit(ready, &idle(1), at_ms(0)), hold(1));
         }
@@ -224,7 +224,7 @@ fn ready_ghost_fills_in_until_the_booting_target_is_ready() {
 fn owner_of_the_first_waiting_script_fills_in_before_an_earlier_ghost() {
     let (mut board, [shown, earlier, waiting]) = board_on();
     let booting = board.enroll();
-    let _ = board.bind(booting, crate::seat_roster::tests::seats(4)[3]);
+    let _ = board.bind(booting, seats(4)[3]);
     assert_eq!(board.admit(waiting, &idle(1), at_ms(0)), hold(1));
     assert_eq!(
         board.request_handover(booting, SwitchCause::GhostCall),
@@ -254,7 +254,7 @@ fn owner_of_the_first_waiting_script_fills_in_before_an_earlier_ghost() {
 fn booting_target_fills_the_vacancy_when_nobody_else_can() {
     let (mut board, [shown, closing]) = board_on();
     let booting = board.enroll();
-    let _ = board.bind(booting, crate::seat_roster::tests::seats(3)[2]);
+    let _ = board.bind(booting, seats(3)[2]);
     let unseated = board.enroll();
     assert_eq!(board.admit(unseated, &replacing(1), at_ms(0)), hold(1));
     assert_eq!(
@@ -268,7 +268,7 @@ fn booting_target_fills_the_vacancy_when_nobody_else_can() {
         board.fill_vacancy([booting], at_ms(0)),
         reserved(None, booting, None)
     );
-    let _ = board.bind(unseated, crate::seat_roster::tests::seats(4)[3]);
+    let _ = board.bind(unseated, seats(4)[3]);
     assert_eq!(
         board.take_turn(at_ms(0) + OCCUPANCY),
         switch(booting, unseated, 1),

@@ -15,7 +15,6 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::board::SwitchCause;
 use super::gate::tests::{fields, some, start, world_at};
 use super::windows::tests::{Seat, marks, seat};
 use super::*;
@@ -25,9 +24,10 @@ use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
 use areka_interface::seat_closing::SeatClosing;
+use areka_interface::swap_board::board::SwitchCause;
 
 pub(super) fn board(world: &World) -> MutexGuard<'_, Board> {
-    lock(&world.resource::<GhostSwap>().board)
+    lock(&world.resource::<SwapBoard>().0)
 }
 
 /// 窓（HWND は偽）と門を持つ席が並ぶ、交代モードが切の World。

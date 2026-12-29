@@ -28,14 +28,18 @@ areka-placement = { path = "../areka-placement" }
 areka-seriko = { path = "../areka-seriko" }
 # 終了の出所が記憶の書き込みの失敗を、席のゴーストが記憶の書き手を名指す。
 areka-sylphya = { path = "../areka-sylphya" }
+# 交代モードの盤が台本の開始と番号を名指す。
+areka-talk = { path = "../areka-talk" }
 # 起動の文脈・席の決め・止まりかけの印・最初の出所は資源と部品として World に載る。
 bevy_ecs = { workspace = true }
+# 交代モードの盤が時刻と長さを名指す。
+dola = { path = "../dola" }
 # 知らせの送り口が、フレーム番号（`FrameCount`）を読み、次の刻みを起こす（`TickWaker`）。
 wintf = { path = "../wintf" }
 
 [dev-dependencies]
-# 受け口の列のテストが `CueSink` を実装する。
-dola = { path = "../dola" }
+# 盤のテストの時刻の組み立て（`dola::time::testing`）。本番の表の同じ依存に機能を足すだけ。
+dola = { path = "../dola", features = ["test-support"] }
 # 席の番号の定数（`GhostSeatId::FIRST`）を使う。
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
 # 席のゴーストのテストが起こす検体の置き場。

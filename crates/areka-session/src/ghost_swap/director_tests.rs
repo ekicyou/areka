@@ -22,11 +22,9 @@ use wintf::ecs::drag::DraggingState;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::world::tick_waker::testing;
 
-use super::super::board::{Board, OCCUPANCY, SwitchCause, Turn};
 use super::super::gate::tests::{fields, some, start, world_at};
 use super::super::gate::{bind_pending, enroll};
 use super::super::windows::tests::{Seat, marks, seat};
-use super::super::{GhostSwap, lock};
 use super::*;
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::boot_resolve_tests::events_named;
@@ -38,6 +36,7 @@ use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_
 use crate::reload::test_support::plant_skin_switch;
 use crate::session_end::test_support::reservation;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::swap_board::board::{Board, OCCUPANCY, SwitchCause, Turn};
 use areka_interface::switch_in_flight::{SwitchCopy, SwitchInFlight, SwitchStage};
 
 pub(in crate::ghost_swap) type Now = Arc<Mutex<TimePoint>>;
@@ -51,7 +50,7 @@ pub(in crate::ghost_swap) fn set(now: &Now, at: TimePoint) {
 }
 
 fn board(world: &World) -> MutexGuard<'_, Board> {
-    lock(&world.resource::<GhostSwap>().board)
+    lock(&world.resource::<SwapBoard>().0)
 }
 
 /// 窓と門を持つ席を `names` の順に据え、最初の席を表示中にして交代モードに入れる。
