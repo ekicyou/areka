@@ -555,3 +555,183 @@ B に次を足す。
 ### 15.8 決めの外で見つけたこと
 
 - `GhostBootInputsSource`（`areka-session/src/ghost_session.rs:446`）は、`insert_non_send` で入れる、クロージャの箱を持つ構造体である。本体が据え（`areka/src/main.rs:524-534`）、areka-session が切替と組み直しで呼ぶ（`ghost_session_runtime.rs:208`）。`Resource` でないので口の定義に入らず、`crate-survey` も数えない。要件 6.1 の「上の層の関数を、関数ポインタでも、トレイトの箱でも呼ばない」には、文の上で当たる。本番のクロージャは、areka-session の `GhostBootInputs::production` を、値（helper の場所・記憶の置き場・モジュールの指定）で閉じただけである。扱いは決まっていない（design.md の Risks 9）。
+
+## 16. 実装の記録
+
+パスは `crates/` からの相対で、`src/` を省いて書く（`areka-runtime/frame/switch.rs` は `crates/areka-runtime/src/frame/switch.rs`）。
+
+### 16.1 着手の前の測り（タスク 1.1）
+
+- 測った日: 2026-12-29。測った版: `5420cc648`。`crates/` の中身は、`origin/main` の `3029473a1` とも、設計が使った `56ceff094` とも同じである（`crates` の tree がどれも `8a039913d`）。設計の行番号はそのまま使える。
+- 測り方: `cargo run -p crate-survey -- measure --out target/crate-survey/before.json`。このファイルはリポジトリに入れない。消えたときは、上の版で測り直せば同じものになる。
+- `crate-survey gate` は、着手の前の 5 行で超過 0。
+
+**全体の数**
+
+| 数 | 前の値 |
+|---|---|
+| `crates` | 45 |
+| `dep_levels`（依存の段） | 9 |
+| `internal_deps` | 132 |
+| `redundant_deps` | 79 |
+| `reexports_prod` / `reexports_test` | 21 / 7 |
+| `reexported_items` | 29 |
+| `non_owner_route_items` | 16 |
+| `undecided_uses` | 29 |
+| `hook_bundles` / `hooks` | 10 / 41 |
+| `test_trees` / `test_tree_lines` | 4 / 44,487 |
+| `src_root_files_prod` / `src_root_files_test` | 712 / 1,446 |
+
+**口の束（10 束・41 口）**
+
+| 束 | クレート | 口の数 | この spec での扱い |
+|---|---|---|---|
+| `SessionHooks` | areka-runtime | 14 | 対象 |
+| `BodySystems` | areka-session | 16 | 対象 |
+| `InputHooks` | areka-input | 1 | 対象 |
+| `TooltipPort` | areka-input | 4 | 対象 |
+| `ScopeMonitorReadSeam` | areka-session | 1 | テストだけの差し替え口（2.12） |
+| `ScopeRectReadSeam` | areka-session | 1 | テストだけの差し替え口（2.12） |
+| `GhostSeatForgetters` | areka-placement | 1 | 対象でない（背骨の外・形を変えない） |
+| `CursorQuery`・`OutputProbe`・`BandCeiling` | wintf | 1 ずつ | 対象でない（背骨の外） |
+
+**背骨の 4 クレート**
+
+| クレート | 段 | 通常の内部依存 | うち重複 | テストの内部依存 | 任意の内部依存 | 再公開（本番 / テスト） | 口 |
+|---|---|---|---|---|---|---|---|
+| areka | 8 | 23 | 18 | 13 | 0 | 0 / 0 | 0 |
+| areka-session | 7 | 14 | 13 | 11 | 2 | 7 / 1 | 18 |
+| areka-input | 6 | 12 | 11 | 8 | 0 | 1 / 0 | 5 |
+| areka-runtime | 5 | 15 | 11 | 10 | 3 | 3 / 6 | 14 |
+
+4 クレートの通常の内部依存は合わせて 64、うち重複は 53。
+
+### 16.2 置き換えの表（タスク 1.1）
+
+対象の口は 35（`SessionHooks` 14・`BodySystems` 16・`TooltipPort` 4・`InputHooks` 1）で、数も名前も設計の表と同じである。どの形にも当てはまらない口は 0。形の番号は要件の番号である。
+
+| 束 | 口 | 本番で呼ぶ所 | 形 | 置き換えた後 | 移し先 |
+|---|---|---|---|---|---|
+| `SessionHooks` | `kanade` | `areka-runtime/balloon_visibility_phase.rs:896`・`areka-runtime/frame/`: `default_pos_query.rs:161`・`move_complete.rs:73`・`scale_notice.rs:97`・`status_report.rs:321`・`switch.rs:354,922` | 2.2 状態 | `seat_kanade` | areka-interface `seat_ghost` |
+| | `seriko_sink` | `areka-input/char_watch.rs:224`・`areka-runtime/frame/`: `attach.rs:363`・`scope_add.rs:468,624`・`status_report.rs:208`・`switch.rs:471,714`・`areka-runtime/shell_carry.rs:288,353,381`・`areka-runtime/shell_carry_dress.rs:77` | 2.2 状態 | `seat_seriko` | areka-interface `seat_ghost` |
+| | `ghost_ref_name` | `areka-runtime/frame/switch.rs:810` | 2.2 状態 | `seat_ref_name` | areka-interface `seat_ghost` |
+| | `ghost_folder` | `areka-runtime/frame/window_state.rs:222` | 2.2 状態 | `GhostSeatCurrent` を読む | areka-interface `seat_current` |
+| | `set_shell_dir` | `areka-runtime/frame/switch.rs:796` | 2.2 状態 | `SeatGhost::set_shell_dir`。`layer_root` は下へ移す | areka-interface `seat_ghost`・areka-runtime `shell_memory` |
+| | `set_current_balloon` | `areka-runtime/frame/switch.rs:874` | 2.2 状態 | `GhostSeatCurrent` と `SeatGhost` を書く | areka-interface `seat_current`・areka-runtime `frame/switch.rs` |
+| | `record_last_skin` | `areka-runtime/frame/switch.rs:902` | 2.2 状態 | `SeatGhost::memory_publisher` を使い、下の層が投函する | areka-runtime `last_skin` |
+| | `ghost_switch_in_flight` | `areka-input/tooltip_turn.rs:109`・`areka-runtime/frame/switch.rs:395` | 2.2 状態 | `SwitchInFlight` の有無を読む | areka-interface `switch_in_flight` |
+| | `reload_skin_applied` | `areka-runtime/frame/switch.rs:806,870` | 2.2 状態 | `ReloadInFlight` を読み、済んだ印を書く | areka-interface `reload_in_flight` |
+| | `events_withheld` | `areka-runtime/frame/move_complete.rs:46`・`areka-runtime/frame/scale_notice.rs:83` | 2.2 状態 | `withholds_events` | areka-interface `swap_board` |
+| | `seat_leaving` | `areka-input/tooltip_turn.rs:109` | 2.2 状態 | `SeatClosing` を読む | areka-interface `seat_closing` |
+| | `skin_phase_ended` | `areka-runtime/frame/switch.rs:100` | 2.4 知らせ | `LayerNotice::SkinPhaseEnded` | areka-interface `layer_notice` |
+| | `scope_windows_changed` | `areka-runtime/frame/scope_add.rs:215,434,528` | 2.4 知らせ＋2.6 移動 | `LayerNotice::SeatWindowsChanged`。隠す印は `sync_seat_windows` をその場で呼ぶ | areka-interface `layer_notice`・areka-runtime `seat_hidden` |
+| | `menu_open` | `areka-runtime/frame/raise_on_talk.rs:208` | 2.6 移動 | 入力の門を直接読む | areka-runtime `hold` |
+| `BodySystems` | `menu_poll` | `areka-session/ghost_session.rs:79` | 2.5 自分で登録 | `InputSlot` の 2 つの組へ系を入れる | areka-input `input_slot`（登録は本体） |
+| | `after_input` | `areka-session/ghost_session.rs:85` | 2.5 自分で登録 | `InputSlot::AfterInput` へ系を入れる | areka-input `input_slot`（登録は本体） |
+| | `after_char_pointer` | `areka-session/ghost_session.rs:333` | 2.4 知らせ | `LayerNotice::SeatWindowsChanged` | areka-interface `layer_notice` |
+| | `after_balloon_pointer` | `areka-session/ghost_session.rs:335` | 2.4 知らせ | `LayerNotice::SeatWindowsChanged` | areka-interface `layer_notice` |
+| | `after_runtime_wired` | `areka-session/ghost_session_runtime.rs:43` | 2.4 知らせ＋2.2 状態 | `LayerNotice::RuntimeWired`。置換語は `LastNameWords` を areka-session がその場で載せる | areka-interface `layer_notice`・`last_name_words` |
+| | `bind_seat` | `areka-session/body_systems.rs:62` | 2.4 知らせ | `LayerNotice::SeatBound` | areka-interface `layer_notice` |
+| | `forget_seat` | `areka-session/body_systems.rs:69` | 2.5 自分で登録 | `GhostSeatForgetters` へ登録する | areka-placement（今ある列・登録は本体） |
+| | `on_switch_end` | `areka-session/ghost_switch_notice.rs:159,190` | 2.4 知らせ | `LayerNotice::SwitchEnded` | areka-interface `layer_notice` |
+| | `on_steady` | `areka-session/ghost_switch_notice.rs:173` | 2.4 知らせ | `LayerNotice::SeatSteady` | areka-interface `layer_notice` |
+| | `overwrite_between` | `areka-session/ghost_switch_boot.rs:95` | 2.3 印＋2.4 知らせ | `BootHold` と `LayerNotice::SwitchBootHeld` | areka-interface `marks`・`layer_notice` |
+| | `update_busy` | `areka-session/ghost_swap/director.rs:139`・`areka-session/ghost_switch_entry.rs:148`・`areka-session/reload.rs:339`・`areka-session/shell_balloon_switch.rs:186` | 2.3 印 | `BusyMarks` の `update` | areka-interface `marks` |
+| | `install_busy` | `areka-session/ghost_swap/director.rs:138`・`areka-session/reload.rs:342`・`areka-session/shell_balloon_switch.rs:197` | 2.3 印 | `BusyMarks` の `install` | areka-interface `marks` |
+| | `cue_sinks` | `areka-session/runtime_boot.rs:89` | 2.5 自分で登録 | `ScriptCueSinks` へ元になる受け口を登録する | areka-interface `cue_sinks`（登録は本体） |
+| | `stop_reactor` | `areka-session/session_end.rs:177` | 2.7 順を上で組む | 本体の受け手が、後始末の後に土台を止める | areka `session_end_body` |
+| | `open_readme` | `areka-session/readme.rs:327` | 2.5 自分で登録 | 本体の受け口が綴りを直接受ける | areka `window_open_cue` |
+| | `open_settings` | `areka-session/readme.rs:338` | 2.5 自分で登録 | 本体の受け口が綴りを直接受ける | areka `window_open_cue` |
+| `InputHooks` | `escape` | `areka-input/lib.rs:597`（`areka-input/hooks.rs:14` を通る） | 2.6 移動 | `quit_app` を直接呼ぶ | areka-runtime `app_exit` |
+| `TooltipPort` | `ready` | `areka-input/tooltip_turn.rs:132` | 2.3 印 | `TooltipAvailability` | areka-interface `tooltip` |
+| | `show` | `areka-input/tooltip_turn.rs:328` | 2.4 知らせ | `TooltipOrder::Show` | areka-interface `tooltip` |
+| | `hide` | `areka-input/tooltip_turn.rs:382` | 2.4 知らせ | `TooltipOrder::Hide` | areka-interface `tooltip` |
+| | `progress` | `areka-input/tooltip_turn.rs:239,272` | 2.4 知らせ | `TooltipReport` | areka-interface `tooltip` |
+
+主な形ごとの数は、2.2 が 11・2.3 が 4・2.4 が 11・2.5 が 6・2.6 が 2・2.7 が 1（合わせて 35）。「＋」の付いた口は、先に書いた形で 1 回だけ数えた。
+
+### 16.3 4 つの束のほかに見つけた、上の層の関数を呼ぶ所（タスク 1.1）
+
+`crate-survey` の束のほかに、数えない形（`Resource` の中の別の構造体が持つ関数・`insert_non_send` の構造体・関数の引数）を、背骨の本番のソースの `fn(`・`dyn Fn`・`insert_non_send`・`insert_resource`・`Box<dyn …>` の検索で調べた。上の層の関数を呼ぶものは 3 つ在る。**あとの 2 つは、要件・設計・タスクのどこにも書いていない。**
+
+| 所 | 今の形 | 据える上の層 | 口の定義に入るか | 当てはまる形 |
+|---|---|---|---|---|
+| `GhostBootInputsSource`（`areka-session/ghost_session.rs:446`） | `insert_non_send` のクロージャの箱 | 本体 | 入らない | 2.12。設計に在る |
+| 終了の門の片付け `GateEntry::on_close`（`areka-session/exit_wait.rs:89`。列は `ExitGates`・`:94`） | `Resource` の中の `Vec` の、別の構造体が持つ `fn(&mut World)` | 本体のインストール（`areka/install/mod.rs:158`）・更新（`areka/update/mod.rs:260`）・OS の通知（`areka/os_notification/mod.rs:113`）。`areka/install/mod.rs:159` の片付けは空 | `crate-survey` は数えない（「`Resource` の中の別の構造体が持つ関数」）。2.9 の「関数の列」と 6.1 には、文の上で当たる | 2.4（下の案） |
+| `wire_runtime` の引数 `BootRuntimeFn`（`areka-runtime/lib.rs:247,504`） | 関数ポインタの引数 | areka-session（`ghost_session.rs:690` が `runtime_boot::boot_runtime` を渡す） | 入らない（World に据えない）。6.1 には、文の上で当たる | 2.7（下の案） |
+
+- **終了の門**: 片付けを呼ぶのは `begin_close`（`exit_wait.rs:124`）で、areka-session の `session_end.rs:107` と本体の `main.rs:314` が呼ぶ。areka-session が登録する 3 つ（`reload.rs:148`・`shell_balloon_switch.rs:70`・`ghost_call_progress.rs:40`）は同じ層なので、対象でない。
+  - 案（推す）: `ExitGates` は門だけの列にして `on_close` を消す。「終了が始まった」の知らせを `LayerNotice` に 1 つ足し、本体の 3 つの機能が受けて、今の片付けを行う。`begin_close` の 2 つの呼び手は、直後に `drain_layer_notices` を呼ぶ。areka-session の 3 つの片付けは、`begin_close` が直接呼ぶ。確かめる点は 2 つで、片付けの順が登録の順から「areka-session → 本体」に変わることと、`main.rs:314` の時点で刻みが走っていない扱いになること（走っている扱いだと、取り出しは何もせずに戻る）である。
+  - 別の案: 上の層が自分で登録する列として残す。登録が 0 件でも `begin_close` は正しく動くので 2.9 の条件に合うが、2.9 と 6.1 の除くものの一覧に足す、要件の直しが要る。
+- **`wire_runtime` の引数**: 案は、`wire_runtime` を「実行系を起こす前」と「起こした後」の 2 つに分け、areka-session がその間で自分の `boot_runtime` を呼ぶ形である。別の案は、呼び手が渡した関数をその呼び出しの中で呼ぶだけの引数を、6.1 の決まりから除くと要件に書くこと。
+- どちらも、決まれば設計とタスクへの足しが要る。終了の門を知らせにするなら、知らせの型を作るタスク 3.2（`LayerNotice` は 7 変種）より前に決める必要がある。
+- 上の層の関数を呼ばないので外したもの: `MouseWiring` の `now_ms`・`hover_ms`・`buttons_held`（areka-input が自分で据える）、`ScopeBuilder`（areka-runtime）、`PrepareGhost` と `pick`（本体が渡すのは areka-session の `writable_ghost` と `pick_index`）、`TalkClock`・`ResolveRoots`・`PreparedWindows::spawn`（同じ層が作る）。wintf の受け手（`OnCloseRequest` ほか）は範囲の外である。型の引数で受けるクロージャは、関数ポインタでもトレイトの箱でもないので数えていない。
+
+### 16.4 未完了の spec の一覧（タスク 1.1）
+
+`.kiro/specs/` の直下（`completed/` とこの spec を除く）の全部の `.md` を、4 つの束の名前・`BODY_SYSTEMS`・`NO_BODY`・`session_hooks`・`body_systems`・`tooltip_port` と、口の名前 30 で検索した（語の単位の一致）。`kanade`・`escape`・`ready`・`show`・`hide`・`progress` は普通の語と区別できないので、口の名前では引かず、束の名前で拾った。名指すのは 18 本、束のファイル `hooks.rs` だけを名指すのが 1 本（`master-folder-resolve`）で、合わせて **19 本**。設計の表と同じ顔ぶれである。
+
+どの spec も `tasks.md` は名前を書いていない。名前なしで「口を足す」と書くタスクが在るので、表の右の欄に行を挙げた。段 8 では、ここも直す。
+
+| spec | 段 | 名指す文書（当たった行の数） | 名前なしで口に触れるタスク |
+|---|---|---|---|
+| `balloon-delete` | タスク承認済み | brief 3・design 15・research 14・design-validation 3 | `tasks.md:93` |
+| `balloon-link-hover` | brief だけ | brief 4 | — |
+| `check-script-arg-checks` | タスク承認済み | research 1 | 無い |
+| `crate-tangle-src-folders` | タスク承認済み | research 1 | 無い |
+| `currentghost-property-others` | タスク承認済み | design 4・research 1・design-validation 1 | 無い |
+| `double-boot-guard` | タスク承認済み | design 1・design-validation 2 | 無い |
+| `dressup-change-events` | タスク承認済み | design 3・research 5 | 無い |
+| `dressup-state-save` | タスク承認済み | design 6・research 3 | `tasks.md:108` |
+| `file-watch-directives` | タスク承認済み | research 1 | `tasks.md:156`（受け口の数） |
+| `makoto-dll-host` | タスク承認済み | research 1 | 無い（`tasks.md:76` の「翻訳の口の束」は別の物） |
+| `master-folder-resolve` | タスク承認済み | design・design-validation・research の `hooks.rs`（`layer_root` の呼び出し） | 無い |
+| `network-update-canon-order` | タスク承認済み | brief 1・design 24・research 16・design-validation 7 | `tasks.md:64-70,96,301` |
+| `overlap-offscreen-events` | タスク承認済み | design 6・research 4 | 無い |
+| `property-catalog-lists` | タスク承認済み | design 1・research 1 | 無い |
+| `shell-companion-balloon` | タスク承認済み | brief 1・design 9・research 5 | 無い |
+| `surface-restore-event` | タスク承認済み | design 12・research 4 | `tasks.md:77,231` |
+| `tasktray-balloon` | タスク承認済み | design 3・research 1 | `tasks.md:97,100` |
+| `tasktray-ghost-icon` | タスク承認済み | brief 2・design 5・research 4・design-validation 1 | `tasks.md:5,80` |
+| `timer-raise-directives` | タスク承認済み | research 1 | `tasks.md:66`（席の消し方の数 13 → 14） |
+
+束も口も名指さないが、着地で中身がずれうるもの:
+
+- **受け口の数や並び**（起動の列は 17）を書いているもの: `backlog-canon-store`・`click-wait-tag`・`sakura-time-critical`・`sound-canon-tags` と、上の表の `file-watch-directives`・`tasktray-balloon`・`tasktray-ghost-icon`・`timer-raise-directives`。
+- **終了の門**（`exit_wait`・`register_gate`）を名指すもの: `balloon-delete`・`double-boot-guard`・`ghost-fmo`・`install-live-target-hazards`・`install-package-type`・`network-update-canon-order`・`system-property-values`。16.3 の案を採るときだけ直す。
+
+### 16.5 走っているほかの spec との重なり（タスク 1.1）
+
+**触るファイルの重なりは 0。** 走っているほかの spec は見つからなかった。調べた時点は 2026-12-29、`git fetch` の後。
+
+| 見た所 | 結果 |
+|---|---|
+| 開いている PR（`gh pr list --state open`） | 0 件 |
+| `origin` の枝で、`origin/main` に無いコミットを持つもの | `crates/` を変えているのは 2 本。`kiro-impl-shell-tooltip-700afa` は PR #820 でマージ済み。`blissful-curie-u0xglu` は `areka-impl-watch` だけを変え、その spec（`impl-watch-desk-before-stop`）は `completed/` に在る |
+| ほかのワークツリー | 本体の `main` のほかに 5 つ。どれも未コミットの変更は無い。枝の先がマージ済みの物か、`crates/` を変えない文書だけの物である |
+
+`origin` へ送られていない別の PC の作業は、この方法では見えない。
+
+### 16.6 文書コメントのリンクと、何もしない束（タスク 1.1）
+
+`cargo doc -p <クレート> --no-deps` の `unresolved link` の警告を数えた。比べるときは同じ命令で測る。
+
+| クレート | 解けないリンク | 参考: 非公開の項目へのリンクの警告 |
+|---|---|---|
+| areka-runtime | 25 | 20 |
+| areka-input | 0 | 0 |
+| areka-session | 1 | 62 |
+| areka | 2 | 0 |
+| areka-ghost | 1 | 5 |
+| 合計 | **29** | 87 |
+
+何もしない束 `NO_BODY` を名指す所は **37 ファイル 89 か所**（定義と `use` を含む）で、設計の数と同じである。
+
+| クレート | ファイル | か所 |
+|---|---|---|
+| areka-session | 24 | 59 |
+| areka-runtime | 11 | 24 |
+| areka-input | 2 | 6 |
+| areka | 0 | 0 |
+
+束と記録の名前を名指す所（`crates/` の `.rs`・本番とテスト）: `SessionHooks` 40 ファイル 101 か所、`BodySystems` 28 ファイル 72 か所、`BODY_SYSTEMS` 19 ファイル 25 か所、`InputHooks` 4 ファイル 6 か所、`TooltipPort` 5 ファイル 16 か所、`session_hooks_missing` 3 か所、`body_systems_missing` 5 か所、`input_hooks_missing` 3 か所、`tooltip_port_missing` 1 か所、`settings_open_skipped` 2 か所。
