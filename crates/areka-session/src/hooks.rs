@@ -9,17 +9,16 @@ use areka_interface::reload_in_flight::{skin_applied, skin_is_reload};
 use areka_interface::seat_ghost::{
     SeatGhost, seat_ghost, seat_ghost_mut, seat_kanade, seat_ref_name, seat_seriko,
 };
-use areka_interface::skin::{SkinCandidate, SkinKind};
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
 
-use crate::boot_resolve::{record_last_balloon, record_last_shell};
-use crate::ghost_session::{seat_current, seat_current_mut};
+use crate::ghost_session::seat_current;
 use crate::ghost_switch::switch_in_flight;
 use crate::reload;
-use crate::shell_memory;
-use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_runtime::last_skin::{record_last_balloon, record_last_shell};
 use areka_runtime::session_hooks::SessionHooks;
+use areka_runtime::shell_memory;
 
 const HOOKS: SessionHooks = SessionHooks {
     kanade: seat_kanade,
@@ -27,7 +26,7 @@ const HOOKS: SessionHooks = SessionHooks {
     ghost_ref_name: seat_ref_name,
     ghost_folder,
     set_shell_dir,
-    set_current_balloon,
+    set_current_balloon: areka_runtime::frame::set_current_balloon,
     record_last_skin,
     ghost_switch_in_flight,
     reload_skin_applied,
@@ -56,23 +55,6 @@ fn set_shell_dir(world: &mut World, seat: GhostSeatId, dir: PathBuf) -> bool {
         return false;
     };
     seat_ghost_mut(world, seat).is_some_and(|g| g.set_shell_dir(dir, memory_root))
-}
-
-/// 記憶へは `record_last_skin` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。
-/// 実行系が在ればバルーンの層も付け替える。
-fn set_current_balloon(world: &mut World, seat: GhostSeatId, target: &SkinCandidate) -> bool {
-    let Some(mut current) = seat_current_mut(world, seat) else {
-        return false;
-    };
-    current.0.balloon = BalloonDecision {
-        route: BalloonRoute::Memory,
-        dir: target.dir.clone(),
-        folder: Some(target.folder.clone()),
-    };
-    if let Some(ghost) = seat_ghost(world, seat) {
-        ghost.set_balloon_dir(&target.dir);
-    }
-    true
 }
 
 fn record_last_skin(world: &World, seat: GhostSeatId, kind: SkinKind, folder: &str) -> bool {

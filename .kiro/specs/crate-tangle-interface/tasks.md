@@ -150,7 +150,7 @@
   - _Dispatch: mechanical — 関数の移動と出所の定数_
   - _Requirements: 2.6, 5.4_
 
-- [ ] 4.9 シェルとバルーンの付け替えの補助を areka-runtime へ移す
+- [x] 4.9 シェルとバルーンの付け替えの補助を areka-runtime へ移す
   - `layer_root`・`record_last_shell`・`record_last_balloon`・今のバルーンを書き換える中身を移し、記録の出所を `target:` で保つ
   - 束の `set_shell_dir`・`set_current_balloon`・`record_last_skin` は、移した関数と席の表を呼ぶだけにする
   - 完了の形: 層の付け替え → 読み直しかの判定 → 記憶の投函 → `OnShellChanged` の順が今と同じで、差し替えと記憶の今あるテストが通る
@@ -398,3 +398,4 @@
 - 4.6: 画面の更新を起こす行を持つファイルを別のクレートへ移したら、本体の `tick_gate_config_producers_tests.rs` の名簿 `AREKA_PRODUCERS` も直す（名前の辞書順）。
 - 4.7: `.kiro/steering/structure.md` の areka-input の並びに `hold.rs` が残っている（9.x で直す）。
 - 4.8: 実機の走りの道具が頼るログの行を別のファイルへ移したら、`crates/real-run-kit/src/launch_tests.rs` の `RELIED_LINES` に行を足す（`cargo test -p real-run-kit --lib` が確かめる）。`structure.md` の `app_exit.rs` の行は 9.x で直す。
+- 4.9: areka-session の `seat_current_mut` は、使う側がテストだけになった。5.2 で束を消すときに `test-support` の下へ移す。

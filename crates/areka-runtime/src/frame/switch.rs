@@ -20,6 +20,8 @@ use std::time::Instant;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_emo_present::PresentOutcome;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostSeatCurrent};
+use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{GapLeft, KanadeMsg, MarkedEnd, ShioriMethod, TalkGap};
 use areka_seriko::SerikoReplace;
@@ -54,7 +56,9 @@ use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
-use areka_placement::seat::{GhostSeatId, put_in_seat_map, seat_ghost_name, take_from_seat_map};
+use areka_placement::seat::{
+    GhostSeatId, GhostSeatIndex, put_in_seat_map, seat_ghost_name, take_from_seat_map,
+};
 use areka_placement::seat_windows::{put_seat_state, seat_state, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
@@ -887,6 +891,28 @@ fn finish_balloon(
         "OnBalloonChange",
         vec![skin_ref_name(target), skin_ref_path(&target.dir)],
     );
+}
+
+/// 席の今のバルーンの決めを書き換え、実行系が在ればバルーンの層も付け替える。席の決めが無ければ偽。
+///
+/// 記憶へは `record_memory` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。
+pub fn set_current_balloon(world: &mut World, seat: GhostSeatId, target: &SkinCandidate) -> bool {
+    let Some(mut current) = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+        .and_then(|entity| world.get_mut::<GhostSeatCurrent>(entity))
+    else {
+        return false;
+    };
+    current.0.balloon = BalloonDecision {
+        route: BalloonRoute::Memory,
+        dir: target.dir.clone(),
+        folder: Some(target.folder.clone()),
+    };
+    if let Some(ghost) = seat_ghost(world, seat) {
+        ghost.set_balloon_dir(&target.dir);
+    }
+    true
 }
 
 /// 実行系の記憶の書き手で書く。書き手が無ければ `warn!(skin_memory_not_recorded)` で、切替は

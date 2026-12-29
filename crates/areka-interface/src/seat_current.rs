@@ -19,7 +19,7 @@ pub struct ConfigInputs {
 pub struct CurrentGhost {
     pub cfg: ConfigInputs,
     pub ghost: GhostDecision,
-    /// バルーンの差し替えの完了で `hooks::set_current_balloon` が書き換える（経路は `Memory`＝記憶へは `record_last_skin` が書く）。
+    /// バルーンの差し替えの完了で `areka-runtime` の `frame::set_current_balloon` が書き換える（経路は `Memory`＝記憶へは `last_skin` が書く）。
     pub balloon: BalloonDecision,
 }
 

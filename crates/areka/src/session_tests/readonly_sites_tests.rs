@@ -33,9 +33,8 @@ use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAtte
 use areka_placement::AuthorDpi;
 use areka_placement::persist::{char_pos_entries, persist_entries};
 use areka_placement::resolver::PointPx;
-use areka_session::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, LastUsed, record_last_balloon, record_last_shell, running_folder,
-};
+use areka_runtime::last_skin::{record_last_balloon, record_last_shell};
+use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, LastUsed, running_folder};
 use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_session::StartupDescriptValues;
 use areka_session::ghost_switch::{on_notice, switch_to};

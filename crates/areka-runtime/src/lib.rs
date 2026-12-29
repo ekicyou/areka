@@ -39,6 +39,8 @@ pub mod hold;
 pub(crate) mod hover_inject;
 /// タグの影響の段の表と、段を引く関数。
 pub mod impact_table;
+/// 差し替えたシェル・バルーンを記憶へ投函する。
+pub mod last_skin;
 /// 層の間の知らせの取り出しの段を回す関数と系。
 pub mod layer_notice_drain;
 /// `\![set,scaling]`・`\![set,alpha]` の引数の読み。
@@ -77,6 +79,8 @@ pub mod shell_cursor_assets;
 pub mod shell_cursor_table;
 /// 合成シェルが借りる相手を、根の並びで探す口。
 pub mod shell_locator;
+/// シェルの層の記憶の置き場を決める。
+pub mod shell_memory;
 pub mod shell_tooltip_table;
 /// 表示の層から今のシェルとバルーンの事実を写す。
 pub mod skin_facts_copy;

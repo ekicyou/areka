@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::{Aliases, ShellAlias};
+use areka_interface::boot_context::BootContext;
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::session_hooks::SessionHooks;
@@ -154,6 +155,7 @@ fn only_a_top_shell_is_kept_on_the_ghost_side_and_recorded() {
             panic!("使い始めの記録はちょうど 1 件: {events:?}");
         };
         assert_eq!(record.level, tracing::Level::INFO);
+        assert_eq!(record.target, "areka_session::shell_memory");
         let path = |dir: &Path| Some(dir.display().to_string());
         let fields = [
             "ghost_dir",
