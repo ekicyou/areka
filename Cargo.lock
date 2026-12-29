@@ -49,6 +49,7 @@ dependencies = [
  "areka-seriko",
  "areka-session",
  "areka-shiori-client",
+ "areka-shiori-testdll-v4",
  "areka-sylphya",
  "areka-talk",
  "areka-update",

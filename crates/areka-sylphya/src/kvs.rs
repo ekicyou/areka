@@ -13,13 +13,15 @@ use std::sync::{Arc, Mutex};
 
 const LOG_TARGET: &str = "areka_sylphya::kvs";
 
-/// 書き・消しの結果（4 つの形）。
+/// 書き・消しの結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteOutcome {
     /// 書けた。
     Written,
     /// 名前では書けない鍵だったので断った。
     Refused,
+    /// 名前の受け手が断った、または受け手の在る名前をゴーストの層のほかへ書こうとした（理由つき）。
+    Rejected(&'static str),
     /// 書けなかった。
     Failed(WriteFailed),
     /// 読み取りだけの走りなので控えた。

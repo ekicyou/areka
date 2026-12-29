@@ -27,7 +27,7 @@ mod answer;
 mod answer_test_support;
 pub mod change;
 pub mod host_post;
-// 殻で答える複数件のリソース照会（`KanadeMsg::ResourceQuery`）。`actor.rs` を薄く保つための分室。
+// 殻で答えるリソース照会（`KanadeMsg::ResourceQuery`・`ReferencedResourceQuery`）。`actor.rs` を薄く保つための分室。
 mod actor_resources;
 // 殻が SHIORI からの post を運行表の入力へ写す。
 mod actor_host_post;
@@ -69,8 +69,8 @@ pub use change::{
 pub use msg::{
     ChoiceInput, ClickButton, CloseReason, EventId, HoverEdge, KanadeConfig, KanadeMsg,
     KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, MoveCompleteNotice,
-    MoveFinished, MoveResult, ScriptRaise, ShioriCall, ShioriDownKind, ShioriFailure, ShioriFault,
-    ShioriFaultKind, ShioriMsg, ShioriOutcome, SstpQuery,
+    MoveFinished, MoveResult, ReferencedResourceQuery, ScriptRaise, ShioriCall, ShioriDownKind,
+    ShioriFailure, ShioriFault, ShioriFaultKind, ShioriMsg, ShioriOutcome, SstpQuery,
 };
 pub use online::OnlineCounter;
 pub use other_ghost::{OtherGhostEvent, OtherGhostId, OtherGhostOutcome};

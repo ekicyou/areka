@@ -115,3 +115,10 @@
 - 既定の面は、シェルの `descript.txt` の値、ゴーストの値、組み込みの値の順で決まるようになる。プロパティ `seriko.defaultsurface` も、この順で決まった値を返す。
 - シェルを切り替えた後もその時の値を返すようにする作業は、後に着地した側が行う（この spec の要件 3.8）。
 - 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。
+
+## 申し送り（`shell-tooltip` より・2026-12-29・着地）
+
+- ツールチップの 5 行は値も SET も着地し、台帳の持ち主は `shell-tooltip` になった。この spec の台帳の行は 5 行減る。
+- 名前での SET を受ける口ができた（`crates/areka-sylphya/src/set_handler.rs` の `SetHandler`・登録は `SylphyaReader::register_set`）。設計は、SET 有効の名前への書き込みを警告で断る形のままである。論点: この口を使って受けるか、今の設計のままにするか。
+- 台帳の `currentghost.seriko.cursor.…name` の 2 行の説明は、`shell-tooltip` の完了のときに実物に合わせた。
+- 出どころ: `completed/shell-tooltip/design.md` の「SetHandler（areka-sylphya）」。

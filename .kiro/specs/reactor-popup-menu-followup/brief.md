@@ -72,3 +72,10 @@ windows-reactor（Windows App SDK と WinUI3）の版を上げるたびに、件
 - 規模: 版しだいで 4〜8 タスク。分割の案: なし。
 - 同じウェーブに置かない相手: `tasktray-icon`・`reactor-settings-window`（`areka-reactor` を分け合う）。
 - 優先度の区分: C（上流の版を待つ持ち越し）。要件定義のモデル: Opus。
+
+## 申し送り（`shell-tooltip` より・2026-12-29・着地）
+
+- 件 2 に使える口ができた。wintf の `BandCeiling`（`crates/wintf/src/ecs/window/window_band.rs`）に、出ている窓を答える関数を入れておくと、キャラクターとバルーンを手前へ上げるときに、その窓のすぐ下へ入れる。今はツールチップの窓だけを答える（`crates/areka/src/reactor/tooltip.rs`）。
+- 論点: メニューの窓も答えさせるか。答えられる窓は 1 つなので、サブメニューが開いている間は、どの段の窓を答えるかを決める。
+- `reactor_part_opened`・`reactor_part_closed` の記録は、メニューとツールチップの両方が出す。メニューだけを数えるときは `[menu::on_opened]`・`[menu::finish]` で見分ける。
+- 出どころ: `completed/shell-tooltip/design.md` の「BandCeiling」。

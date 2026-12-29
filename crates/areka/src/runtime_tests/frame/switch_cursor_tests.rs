@@ -69,6 +69,7 @@ fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
         restored,
         boxes,
         cursors: head_cursor(SystemCursor::Cross),
+        tooltips: Default::default(),
         declared: [0, 1].into(),
         shell_source: None,
     };

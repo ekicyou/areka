@@ -423,9 +423,12 @@ fn finish_scope(
         windowposition,
         restored,
     };
-    if let Err(e) = add_scope_windows(world, seat, added) {
-        let reason = format!("windows: {e}");
-        return fail_scope(wiring, seat, world, scope, held.len(), false, &reason);
+    match add_scope_windows(world, seat, added) {
+        Ok(windows) => wiring.window_state.join(world, &windows),
+        Err(e) => {
+            let reason = format!("windows: {e}");
+            return fail_scope(wiring, seat, world, scope, held.len(), false, &reason);
+        }
     }
     let hooks = SessionHooks::of(world);
     (hooks.scope_windows_changed)(world, seat);

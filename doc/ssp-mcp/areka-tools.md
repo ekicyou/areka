@@ -381,7 +381,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 名前を指定して、宛先のゴーストの値を 1 つ書く。`get_property` の対になる書きの口で、書いた値は `get_property` で読み返せる。書いてよい名前かどうかは areka の値の置き場（sylphya）の鍵の表が決め、MCP の側では名前で許したり断ったりしない。
 
-- **areka の根拠**: 定義・引数・層の名前は `crates/areka-mcp/src/tools/set_property.rs`、答えを作る処理は `crates/areka/src/mcp/set_property.rs`、書いてよいかの判断と断りの理由は `crates/areka-sylphya/src/keytable.rs`（`KEY_TABLE`・`rule_of`）と `crates/areka-sylphya/src/kvs.rs`（`Kvs::set`）。
+- **areka の根拠**: 定義・引数・層の名前は `crates/areka-mcp/src/tools/set_property.rs`、答えを作る処理は `crates/areka/src/mcp/set_property.rs`、書いてよいかの判断と断りの理由は `crates/areka-sylphya/src/keytable.rs`（`KEY_TABLE`・`rule_of`）と `crates/areka-sylphya/src/kvs.rs`（`Kvs::set`）。ツールチップの文字だけは、鍵の表より先に `crates/areka-sylphya/src/set_handler.rs` の受け手（`SetHandler`）が受けるか断るかを決め、断りの理由も返す。
 - **文面の正本**: 下の答えの表が正本で、`crates/areka/src/mcp/set_property.rs` の文はこれを写したもの。兄弟のテスト（`set_property_tests.rs`）がこの表を読み、写しの答えと突き合わせる。
 
 ### 引数
@@ -416,6 +416,10 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | 残す日数をほかの層へ書いた | true | `NG:this property can be written only to the app layer; nothing was written` |
 | 「話すときに手前に出る」の値の誤り | true | `NG:areka.window.raiseontalk must be true or false (lower case); nothing was written` |
 | 「話すときに手前に出る」をほかの層へ書いた | true | `NG:this property can be written only to the ghost layer; nothing was written` |
+| ツールチップの文字をほかの層へ書いた | true | `NG:this property can be written only to the ghost layer; nothing was written` |
+| ツールチップのスコープが 0 以上の整数でない | true | `NG:the scope must be a non-negative integer; nothing was written` |
+| ツールチップの当たり判定名が空 | true | `NG:the region name is empty; nothing was written` |
+| ツールチップの番号が定義リストの範囲の外 | true | `NG:no tooltip definition at this index; nothing was written` |
 | 書けなかった | true | `NG:failed to write the property` |
 | 控えた | true | `NG:areka is running read-only; nothing was written` |
 | 実行系が無い | true | `NG:Property system is not available` |
@@ -443,6 +447,11 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
   - 値は `true` か `false`（小文字だけ）。覚えていなければ `get_property` は `true` を返す。
   - 層、値の順に確かめ、合わなければ何も書かずに断り、warn の記録を 1 件残す（`event = "mcp_set_property_raise_on_talk_refused"`・欄 `ghost`・`property_name`・`layer`・`value`）。書けた・書けなかった・控えたの答えはほかの名前と同じ。
   - 書けたときは次の台詞から効き、開いている設定の窓の表示も替わる。次の起動でも残る。
+- **ツールチップの文字**（`currentghost.seriko.tooltip.scope(ID).textlist(当たり判定名).text` と `currentghost.seriko.tooltip.scope(ID).textlist.index(ID2).text`）: 当たり判定の上に出す説明の文字を替える。`ghost` の層へだけ書ける。
+  - 空の文字列を書くと、その説明を消す。当たり判定名で書いたときは、説明がまだ無ければ足す。
+  - 断ったときの警告は、値の置き場の側に 1 件だけ残る（`event = "property_set_rejected"`・欄 `asker`・`key`・`reason`）。書こうとした文字は記録しない。
+  - ファイルには保存しない。シェルを読み込み直すと、`surfaces.txt` の内容に戻る。
+  - areka が読み取りだけで走っていても書ける（ファイルに書かないので、控えない）。
 - **書けなかった**: 値の置き場の側が理由つきの記録（error か warn）を 1 件残すので、MCP の側では記録しない（残す日数を覚えるゴーストが居ないときだけは、上のとおり MCP の側が残す）。
 - **控えた**: areka が読み取りだけで走っているので書かなかった。値の置き場の側は debug の記録しか残さないので、MCP の側が warn の記録を 1 件残す（`event = "mcp_set_property_withheld"`・欄 `ghost`・`property_name`・`layer`）。ファイルには書かないが、その起動の間は `get_property` が控えた値を返す。
 - **実行系が無い**: 宛先のゴーストに値の実行系が無い。warn の記録を 1 件残し、何も書かない。
@@ -462,7 +471,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 ### 書ける名前と覚える名前
 
-どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前と、表示倍率の 2 つの名前と、`areka.window.raiseontalk` と、`areka.log.keepdays` と、エイリアスの 3 つの名前だけ。揮発の名前のほかは、どれも覚える値のファイルに住み、次の起動でも残る。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
+どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前と、表示倍率の 2 つの名前と、`areka.window.raiseontalk` と、`areka.log.keepdays` と、エイリアスの 3 つの名前だけ。揮発の名前のほかは、どれも覚える値のファイルに住み、次の起動でも残る。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。ツールチップの文字の 2 つの名前は、鍵の表では書けない名前のままで、表より先に受け手が受ける。
 
 ### 途中で起きること
 

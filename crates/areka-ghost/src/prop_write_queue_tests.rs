@@ -113,6 +113,25 @@ fn refused_logs_only_debug_no_warn() {
 }
 
 #[test]
+fn rejected_logs_only_debug_with_the_reason() {
+    let events = run_one(WriteOutcome::Rejected("the region name is empty"));
+    assert_eq!(
+        count_event(&events, Level::DEBUG, "property_set_refused"),
+        1
+    );
+    let debug = of_level(&events, Level::DEBUG)[0];
+    assert_eq!(label_of(debug, "name").as_deref(), Some("my.flag"));
+    assert_eq!(
+        label_of(debug, "reason").as_deref(),
+        Some("the region name is empty")
+    );
+    assert!(of_level(&events, Level::WARN).is_empty());
+    assert!(of_level(&events, Level::INFO).is_empty());
+    assert!(of_level(&events, Level::ERROR).is_empty());
+    assert_no_value_logged(&events);
+}
+
+#[test]
 fn withheld_logs_one_info() {
     let events = run_one(WriteOutcome::Withheld);
     assert_eq!(

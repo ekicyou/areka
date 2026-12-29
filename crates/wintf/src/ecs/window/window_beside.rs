@@ -6,8 +6,8 @@ use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
 
 use super::window_band::{
-    RANK_WALK_LIMIT, back_to_front_or_warn, os_in_band, os_is_other_app, os_next, os_top, os_write,
-    write_band,
+    RANK_WALK_LIMIT, back_to_front_or_warn, open_ceiling, os_in_band, os_is_other_app, os_next,
+    os_top, os_write, write_band,
 };
 use super::{
     BandOp, StayOnTop, WindowHandle, WindowHidden, WindowId, ZOrderChainKey, ZOrderChainPlan,
@@ -138,6 +138,9 @@ impl BesideItem {
             outcome.warn(key, &self.beside);
         }
         self.unsettled = outcome.unsettled.is_some();
+        if outcome.postponed {
+            return true;
+        }
         if self.beside.target.is_some() || self.unsettled {
             self.check = false;
             return true;
@@ -280,6 +283,8 @@ pub(crate) struct BesideOutcome {
     refused: Option<(HWND, windows_core::Error)>,
     /// 書いた後に測り直しても残った直し方。`None` なら望みの順に居る。
     unsettled: Option<BesideMove>,
+    /// 上限の窓が消えるまで先へ延ばした。
+    postponed: bool,
 }
 
 impl BesideOutcome {
@@ -324,6 +329,27 @@ pub(crate) fn put_beside(world: &World, key: ZOrderChainKey, beside: &Beside) ->
     if wanted == BesideMove::Keep {
         return BesideOutcome::default();
     }
+    // 上限の窓の手前へ出てしまう直しは、上限の窓が消えるまで待つ。
+    let blocked = |stack: &[Stacked], wanted| {
+        let Some(ceiling) = open_ceiling(world, &own) else {
+            return false;
+        };
+        let at = |hwnd| stack.iter().position(|w| w.hwnd == hwnd);
+        match wanted {
+            // 帯の最上へ出すのは相手が上限の窓より手前に居るときで、その下では相手の手前に出られない。
+            BesideMove::Band(BandOp::Enter) => true,
+            // 測った範囲に居ない上限の窓（None）は待たない: 自分の窓の全部より奥に居て今も隠れて
+            // いるか、測った後に一番手前へ開いたもの。
+            BesideMove::After(after) => at(ceiling) > at(after),
+            _ => false,
+        }
+    };
+    if blocked(&stack, wanted) {
+        return BesideOutcome {
+            postponed: true,
+            ..BesideOutcome::default()
+        };
+    }
     // 途中で挿入位置の窓が消えると並びが変わりかけのまま残るので、測り直しても並びは初めのものを使う。
     let ordered = back_to_front_or_warn(&own, |hwnd| stack.iter().position(|w| w.hwnd == hwnd));
     // 帯を出るだけでは、初めから帯の外に居た窓が相手の奥に残るので、もう 1 回だけ書く。
@@ -335,14 +361,14 @@ pub(crate) fn put_beside(world: &World, key: ZOrderChainKey, beside: &Beside) ->
     for _ in 0..writes {
         let (done, count) = match wanted {
             BesideMove::Keep => break,
-            BesideMove::Band(op) => (wanted, write_band(op, &ordered)),
+            BesideMove::Band(op) => (wanted, write_band(world, op, &ordered)),
             BesideMove::After(after) => match write_after(&ordered, after) {
                 Ok(()) => (wanted, ordered.len()),
                 Err((written, error)) => {
                     refused = Some((after, error));
                     let instead = instead_of_after(&stack, side, stay_on_top);
                     let count = match instead {
-                        BesideMove::Band(op) => write_band(op, &ordered),
+                        BesideMove::Band(op) => write_band(world, op, &ordered),
                         _ => {
                             rejoin(&ordered[..=written]);
                             0
@@ -367,9 +393,11 @@ pub(crate) fn put_beside(world: &World, key: ZOrderChainKey, beside: &Beside) ->
         stack = measure_stack(&own, target);
         wanted = decide_beside(&stack, side, stay_on_top);
     }
+    let postponed = blocked(&stack, wanted);
     BesideOutcome {
         refused,
-        unsettled: (wanted != BesideMove::Keep).then_some(wanted),
+        unsettled: (wanted != BesideMove::Keep && !postponed).then_some(wanted),
+        postponed,
     }
 }
 

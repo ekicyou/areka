@@ -26,7 +26,7 @@ use crate::session_hooks::SessionHooks;
 use crate::window_state_cue::WindowStateDirective;
 use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::seat_windows::seat_windows;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::spawn::{GhostWindows, ScopeWindows};
 
 /// ゴーストごとの常に手前の状態（`RuntimeWiring` の欄・既定＝受信端なし・オフ）。
 ///
@@ -38,6 +38,17 @@ pub struct StayOnTopState {
     pub(super) rx: Option<Receiver<WindowStateDirective>>,
     /// 常に手前の状態（正本）。
     pub(super) on: bool,
+}
+
+impl StayOnTopState {
+    /// 後から足したスコープの窓を今の状態に合わせる。印は窓を作るときに読まれ、初めから帯に入る。
+    pub(super) fn join(&self, world: &mut World, added: &ScopeWindows) {
+        if self.on {
+            for window in [added.char_window, added.balloon_window] {
+                world.entity_mut(window).insert(StayOnTop);
+            }
+        }
+    }
 }
 
 /// 遷移の判断の結果。

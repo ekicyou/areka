@@ -70,6 +70,7 @@ pub mod shell_cursor_assets;
 pub mod shell_cursor_table;
 /// 合成シェルが借りる相手を、根の並びで探す口。
 pub mod shell_locator;
+pub mod shell_tooltip_table;
 /// 表示の層から今のシェルとバルーンの事実を写す。
 pub mod skin_facts_copy;
 /// シェル・バルーンの切替の型。
@@ -597,6 +598,7 @@ pub fn wire_runtime(
         balloon_author_dpi,
         boxes,
         cursors,
+        tooltips,
         naming_defaults,
         shell_source,
     } = assets;
@@ -662,6 +664,7 @@ pub fn wire_runtime(
         boxes,
         // シェルのカーソルも装着の相が箱の束の隣で入れる。
         cursors,
+        tooltips,
         // 名指しの既定は loop_config へ移送済み（attach は読まない）。
         naming_defaults: Default::default(),
         shell_source,

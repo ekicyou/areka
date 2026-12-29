@@ -286,3 +286,71 @@ fn unreadable_balloon_face0_stops_measure_with_one_error_each() {
         "{events:?}"
     );
 }
+
+/// 読めない tooltipブレスの警告は、採寸の静かな読みでは出ず、シェルの資産 1 回で同じ行に 1 回だけ出る。
+/// 読めた行は資産の定義リストに入る。
+#[test]
+fn tooltip_warnings_come_once_from_the_shell_assets_and_never_from_measuring() {
+    let root = ghost();
+    let shell_dir = root.path().join("shell").join("master");
+    let balloon_dir = root.path().join("balloon");
+    let tooltips = concat!(
+        "sakura.tooltips\n{\nHead,old\nNoComma\nHead,new\n}\n",
+        "xsakura.tooltips\n{\nHead,x\n}\n",
+    );
+    std::fs::write(
+        shell_dir.join("surfaces.txt"),
+        format!("{SURFACES_TXT}{tooltips}"),
+    )
+    .expect("検体を書く");
+    let dec = decoder(&shell_dir, &balloon_dir, false);
+    let defaults = DefaultSurfaces::builtin();
+
+    let (measured, measure_events) =
+        capture(|| measure_with_reader(&dec, &shell_dir, &balloon_dir, &SCOPES, &defaults));
+    measured.expect("採寸は通る");
+    let (shell, shell_events) = capture(|| {
+        build_shell_assets_with_limits(
+            root.path(),
+            None,
+            &areka_emo_present::shell_locator::NoLocator,
+            &[0, 1],
+            96,
+            &defaults,
+            areka_emo_compose::ComposeMode::U8,
+            &dec,
+            AnimationLimits::default(),
+        )
+    });
+    let shell = shell.unwrap_or_else(|e| panic!("シェルの資産は組める: {e:?}"));
+
+    let warned = |events: &[CapturedEvent]| -> Vec<String> {
+        events
+            .iter()
+            .filter_map(|e| e.field_str("event"))
+            .filter(|event| event.starts_with("shell_tooltip_"))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        (warned(&measure_events), warned(&shell_events)),
+        (
+            Vec::new(),
+            [
+                "shell_tooltip_row_unreadable",
+                "shell_tooltip_row_replaced",
+                "shell_tooltip_heading_unreadable",
+            ]
+            .map(str::to_owned)
+            .into()
+        ),
+        "(採寸の警告, シェルの資産の警告)"
+    );
+    assert_eq!(
+        (
+            shell.tooltips.count(0),
+            shell.tooltips.by_name(0, "Head").map(|e| e.text)
+        ),
+        (1, Some("new".to_owned()))
+    );
+}

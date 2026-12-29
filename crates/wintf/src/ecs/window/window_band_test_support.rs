@@ -23,6 +23,8 @@ pub struct Script {
     pub refuses_neighbours: HashSet<isize>,
     /// 書き込みがこの回数だけ通ったところで消える窓。
     pub vanishes: Option<(usize, isize)>,
+    /// この回数目の書き込みが届く直前に、最前面の最上に現れる窓。
+    pub opens: Option<(usize, isize)>,
     /// 書き込みは通るが帯も重なりも変わらない窓。
     pub stuck: HashSet<isize>,
     /// 書いた窓の列（窓, 挿入位置, フラグ）（順序込み）。
@@ -111,6 +113,11 @@ pub(super) fn write(
         let key = of as isize;
         let after = insert_after as isize;
         s.writes.push((key, after, flags));
+        if let Some((writes, opened)) = s.opens
+            && s.writes.len() == writes
+        {
+            s.restack(opened, -1);
+        }
         let gone = after > 0 && !s.z.contains(&after);
         if s.write_fails.contains(&key) || gone || s.refuses_neighbours.contains(&after) {
             return Err(windows_core::Error::from(HRESULT(0x8007_0578u32 as i32)));

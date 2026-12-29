@@ -43,6 +43,8 @@ pub struct SessionHooks {
     pub scope_windows_changed: fn(&mut World, GhostSeatId),
     /// 席へのイベントを止めているか（真なら画面側のイベントの送り手は送らずに記録する）。
     pub events_withheld: fn(&World, GhostSeatId) -> bool,
+    /// 席が終わりに入ったか（1 体の終了・全体の終了・アプリの終わり）。
+    pub seat_leaving: fn(&World, GhostSeatId) -> bool,
     /// 右クリックか通知領域のメニューが開いているか（入力の門が閉じているか）。
     pub menu_open: fn() -> bool,
 }
@@ -77,6 +79,7 @@ pub const NO_BODY: SessionHooks = SessionHooks {
     skin_phase_ended: |_, _, _, _| {},
     scope_windows_changed: |_, _| {},
     events_withheld: |_, _| false,
+    seat_leaving: |_, _| false,
     menu_open: || false,
 };
 

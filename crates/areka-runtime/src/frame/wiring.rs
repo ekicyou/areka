@@ -36,6 +36,7 @@ use super::{BootAssets, DpiChangedQuery, PositionCue, TalkClock, TextLayerBusyLo
 use crate::balloon_props::BalloonPropsTable;
 use crate::scaling_write::{ScalingChange, ScalingSender};
 use crate::scope_scale::ScopeScaleCells;
+use crate::shell_tooltip_table::ShellTooltipTable;
 use areka_emo_text::state::TextLayerConfig;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
@@ -162,6 +163,8 @@ pub struct RuntimeWiring {
     pub(super) scope_adds: ScopeAdds,
     /// バルーンのプロパティの表（書き手は UI の相、読み手は実行系の読み口と台本の受け口）。
     pub(super) balloon_props: BalloonPropsTable,
+    /// ツールチップの定義リスト（起動の資産の取っ手・シェルの差し替えは中身だけを入れ替える）。
+    pub(super) shell_tooltips: ShellTooltipTable,
     /// 文字の層と同じ行送りの設定値（行の数の導出に使う）。
     pub(super) line_config: TextLayerConfig,
     /// 表示倍率の知らせの送り口（[`crate::scaling_write::write_scaling`] へ渡す複製の元）。
@@ -177,6 +180,7 @@ pub struct RuntimeWiring {
 pub struct PropertyTables {
     pub scope_scale: ScopeScaleCells,
     pub balloon_props: BalloonPropsTable,
+    pub shell_tooltips: ShellTooltipTable,
 }
 
 impl RuntimeWiring {
@@ -193,6 +197,7 @@ impl RuntimeWiring {
     ) -> Self {
         let static_binds = assets.static_binds.clone();
         let bind_resolver = assets.bind_resolver.clone();
+        let shell_tooltips = assets.tooltips.clone();
         let (scaling_tx, scaling_rx) = ScalingSender::channel(None);
         Self {
             presenter,
@@ -237,6 +242,7 @@ impl RuntimeWiring {
             scope_scale: ScopeScaleCells::default(),
             scope_adds: ScopeAdds::default(),
             balloon_props: BalloonPropsTable::default(),
+            shell_tooltips,
             line_config: TextLayerConfig::default(),
             scaling_tx,
             scaling_rx,
@@ -260,12 +266,18 @@ impl RuntimeWiring {
         self.line_config = config;
     }
 
-    /// 倍率の表とバルーンのプロパティの表の取っ手（同じ表を指す複製）。
+    /// 倍率の表・バルーンのプロパティの表・ツールチップの定義リストの取っ手（同じ表を指す複製）。
     pub fn property_tables(&self) -> PropertyTables {
         PropertyTables {
             scope_scale: self.scope_scale.clone(),
             balloon_props: self.balloon_props.clone(),
+            shell_tooltips: self.shell_tooltips.clone(),
         }
+    }
+
+    /// 今のシェルのツールチップの定義リスト。
+    pub fn shell_tooltips(&self) -> &ShellTooltipTable {
+        &self.shell_tooltips
     }
 
     /// スコープの倍率と DPI の取っ手（同じ表を指す複製）。

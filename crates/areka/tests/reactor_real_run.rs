@@ -30,6 +30,10 @@ mod desktop;
 mod menu_look;
 #[path = "reactor_real_run/probe.rs"]
 mod probe;
+#[path = "reactor_real_run/screens.rs"]
+mod screens;
+#[path = "reactor_real_run/tooltip.rs"]
+mod tooltip;
 #[path = "reactor_real_run/tray.rs"]
 mod tray;
 

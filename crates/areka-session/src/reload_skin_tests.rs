@@ -26,6 +26,7 @@ use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 use tracing::Level;
+use wintf::ecs::world::tick_waker::testing;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
@@ -754,5 +755,38 @@ fn a_skin_reload_on_a_seat_without_windows_fails_as_no_context() {
             rig.world.first_seat_map::<ReloadInFlight>().is_none()
         ),
         (vec![failed_end("no_context", &rig.ghost)], true)
+    );
+}
+
+/// 今のシェルの読み直しも、受けた時点で次の刻みを起こす。
+#[test]
+fn a_shell_reload_wakes_the_tick() {
+    let mut rig = SwitchRig::new(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
+    )]);
+    rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
+    let steady = rig.wait_steady();
+
+    let lock = testing::lock();
+    testing::clear();
+    let verdict = request_reload(&mut rig.world, GhostSeatId::FIRST, req(ReloadTarget::Shell));
+    let woken = testing::woken();
+    drop(lock);
+    let reserved = skin_in_flight(&rig.world).map(|(kind, _)| kind);
+    rig.world.take_first_seat_map::<ReloadInFlight>();
+    let shutdown_ok = rig.shutdown();
+
+    assert_eq!(
+        (steady, verdict, woken, reserved, shutdown_ok),
+        (
+            true,
+            ReloadVerdict::Accepted,
+            true,
+            Some(SkinKind::Shell),
+            true
+        ),
+        "(定常, 判定, 起きたか, 予約, 降ろせた)"
     );
 }

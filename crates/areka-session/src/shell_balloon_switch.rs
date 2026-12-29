@@ -23,6 +23,7 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
+use wintf::ecs::world::TickWaker;
 
 use super::ghost_switch::switch_in_flight;
 use crate::body_systems::BodySystems;
@@ -376,6 +377,8 @@ fn accept_skin_with(
             },
         },
     );
+    // 印を毎刻み見る側が、資産づくりの終わりを待たずに切替の始まりを知るため。
+    TickWaker::new().wake();
     SkinVerdict::Accepted
 }
 

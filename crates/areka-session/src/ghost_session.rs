@@ -33,6 +33,8 @@ pub mod ghost_session_scope_monitor;
 pub mod ghost_session_scope_rect;
 #[path = "ghost_session_scope_scale.rs"]
 pub mod ghost_session_scope_scale;
+#[path = "ghost_session_shell_tooltips.rs"]
+mod ghost_session_shell_tooltips;
 
 #[path = "ghost_session_runtime.rs"]
 mod ghost_session_runtime;

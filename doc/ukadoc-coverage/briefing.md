@@ -995,8 +995,8 @@ not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 33
-vocabulary_only = 126
+implemented = 34
+vocabulary_only = 125
 degraded = 0
 absent = 0
 alias = 0
@@ -1060,10 +1060,10 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_shell_surfaces"
-implemented = 100
+implemented = 101
 vocabulary_only = 9
 degraded = 5
-absent = 19
+absent = 18
 alias = 4
 not_applicable = 0
 ```

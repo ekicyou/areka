@@ -183,3 +183,66 @@ fn foreign_phase_keeps_the_normal_finish_and_overtakes_the_reload() {
         "((窓口の終わり, kanade への便り), LastShell が新しいシェル)"
     );
 }
+
+/// シェルの読み直しも、SET した定義を前に渡した取っ手ごと tooltipブレスの内容へ戻す。
+#[test]
+fn shell_reload_returns_the_tooltips_to_the_shell_through_the_same_handle() {
+    let mut finish = shell_finish();
+    let SwapFinish::Shell { tooltips, .. } = &mut finish else {
+        unreachable!("shell_finish はシェルの残り")
+    };
+    tooltips.set_by_name(0, "Head", "written").unwrap();
+    let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
+    plant_reload(&mut rig.world, SkinKind::Shell, shell_target().dir);
+    let table = rig.wiring.property_tables().shell_tooltips;
+    table.set_by_name(0, "Head", "set").unwrap();
+    table.set_by_name(0, "Added", "set").unwrap();
+
+    answer(&mut rig, 0, Ok(()));
+    answer(&mut rig, 1, Ok(()));
+    let events = frame(&mut rig);
+
+    assert_eq!(
+        (
+            ends(&events),
+            table.count(0),
+            table.by_name(0, "Head").map(|e| e.text)
+        ),
+        (done(), 1, Some("written".to_owned())),
+        "(窓口の終わり, 件数, Head の文字)"
+    );
+}
+
+/// シェルの切り替えに失敗したら、SET した定義も前のシェルの定義もそのまま残る。
+#[test]
+fn a_failed_shell_switch_leaves_the_tooltips_as_they_were() {
+    let mut finish = shell_finish();
+    let SwapFinish::Shell { tooltips, .. } = &mut finish else {
+        unreachable!("shell_finish はシェルの残り")
+    };
+    tooltips.set_by_name(0, "Next", "next shell").unwrap();
+    let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
+    let table = rig.wiring.property_tables().shell_tooltips;
+    table.set_by_name(0, "Head", "written").unwrap();
+    table.set_by_name(0, "Added", "set").unwrap();
+
+    answer(&mut rig, 0, Ok(()));
+    answer(&mut rig, 1, attach_failure());
+    let events = frame(&mut rig);
+
+    let row = |at| table.by_index(0, at).map(|e| (e.name, e.text));
+    let entry = |name: &str, text: &str| Some((name.to_owned(), text.to_owned()));
+    assert_eq!(
+        (
+            count(&events, "skin_switch_failed", Level::ERROR),
+            stage(&rig.world),
+            [row(0), row(1), row(2)]
+        ),
+        (
+            1,
+            None,
+            [entry("Head", "written"), entry("Added", "set"), None]
+        ),
+        "(失敗の記録, 相の印, 定義リスト)"
+    );
+}

@@ -480,6 +480,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            tooltips,
             naming_defaults: _,
             shell_source,
         } = assets;
@@ -561,6 +562,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            tooltips,
             naming_defaults: Default::default(),
             shell_source,
         };

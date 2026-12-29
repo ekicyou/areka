@@ -25,7 +25,7 @@
 
 /// 構文トークン（lexer 内部型・**非公開**）。
 ///
-/// `decode`・箱・cursorブレス・描けない行の転記がこの列を読む。
+/// `decode`・箱・cursorブレス・tooltipブレス・描けない行の転記がこの列を読む。
 ///
 /// フィールドの `Vec<String>` は CSV 分割後のフィールド列（`[...]` 内カンマ保護済み・
 /// ドット付きキーは 1 フィールド）。数値化・意味解釈は一切していない。
@@ -38,6 +38,8 @@ pub(crate) enum Token {
     Brace {
         header: Vec<String>,
         body: Vec<Vec<String>>,
+        /// tooltipブレスの本体の各行の原文（前後トリム済み）。ほかのブレスでは空。
+        raw: Vec<String>,
     },
     /// ブレスに属さないトップレベル行を CSV 分割したフィールド列。
     /// 例: `charset,UTF-8`（decode がスキップ判定する）。
@@ -51,18 +53,21 @@ pub(crate) enum Token {
     Stray { line: usize },
 }
 
+/// 有意な 1 行（1 始まりの行の番号・前後トリム済みの原文・欄）。
+type Row<'a> = (usize, &'a str, Vec<String>);
+
 /// 開いているブレス（見出しの欄・見出し行の番号・本体の行）。
-struct Open {
+struct Open<'a> {
     header: Vec<String>,
     line: usize,
-    body: Vec<(usize, Vec<String>)>,
+    body: Vec<Row<'a>>,
 }
 
 /// surfaces.txt 文字列を構文トークン列へ分割する（mod 内非公開・失敗しない）。
 pub(crate) fn lex(input: &str) -> Vec<Token> {
     let mut tokens: Vec<Token> = Vec::new();
-    // ブレスの外で、`{` を待つ有意な行（行の番号・欄）。
-    let mut pending: Vec<(usize, Vec<String>)> = Vec::new();
+    // ブレスの外で、`{` を待つ有意な行。
+    let mut pending: Vec<Row> = Vec::new();
     let mut open: Option<Open> = None;
 
     for (index, raw_line) in input.lines().enumerate() {
@@ -77,7 +82,7 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
                 // `}` の抜け: 本体の行から見出しを選べれば、その前の行で前のブレスを閉じる。
                 match pick_heading(&brace.body) {
                     Some(at) => {
-                        let (line, header) = brace.body.split_off(at).swap_remove(0);
+                        let (line, _, header) = brace.body.split_off(at).swap_remove(0);
                         let heading = heading_text(&brace.header);
                         let reopened = Token::Reopened {
                             heading,
@@ -96,7 +101,7 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
                 }
             }
             (_, Some(mut brace)) => {
-                brace.body.push((number, split_csv(line)));
+                brace.body.push((number, line, split_csv(line)));
                 open = Some(brace);
             }
             ("{", None) => {
@@ -105,8 +110,12 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
                     continue;
                 };
                 // 見出しより前の行はトップレベル、見出しと `{` の間の行はコメント。
-                let (line, header) = pending.split_off(at).swap_remove(0);
-                tokens.extend(pending.drain(..).map(|(_, fields)| Token::TopLevel(fields)));
+                let (line, _, header) = pending.split_off(at).swap_remove(0);
+                tokens.extend(
+                    pending
+                        .drain(..)
+                        .map(|(_, _, fields)| Token::TopLevel(fields)),
+                );
                 open = Some(Open {
                     header,
                     line,
@@ -114,14 +123,14 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
                 });
             }
             ("}", None) => tokens.push(Token::Stray { line: number }),
-            (_, None) => pending.push((number, split_csv(line))),
+            (_, None) => pending.push((number, line, split_csv(line))),
         }
     }
 
     tokens.extend(
         pending
             .into_iter()
-            .map(|(_, fields)| Token::TopLevel(fields)),
+            .map(|(_, _, fields)| Token::TopLevel(fields)),
     );
     if let Some(brace) = open {
         tokens.push(Token::Unclosed {
@@ -145,28 +154,46 @@ pub(crate) fn heading_text(header: &[String]) -> String {
 
 /// 開いているブレスを閉じた `Brace` にする。
 fn close(brace: Open) -> Token {
+    let raw = if is_tooltip_heading(&brace.header) {
+        let rows = brace.body.iter();
+        rows.map(|(_, raw, _)| raw.to_string()).collect()
+    } else {
+        Vec::new()
+    };
     Token::Brace {
         header: brace.header,
-        body: brace.body.into_iter().map(|(_, fields)| fields).collect(),
+        body: brace.body.into_iter().map(|(.., fields)| fields).collect(),
+        raw,
     }
 }
 
 /// `{` の見出しにする行の位置を選ぶ。最初の欄が areka の読むブレスの名である最も近い行、
 /// 無ければ `{` の直前の有意な行。行が無ければ `None`。
-fn pick_heading(lines: &[(usize, Vec<String>)]) -> Option<usize> {
+fn pick_heading(lines: &[Row]) -> Option<usize> {
     lines
         .iter()
-        .rposition(|(_, fields)| fields.first().is_some_and(|head| is_brace_name(head)))
+        .rposition(|(.., fields)| fields.first().is_some_and(|head| is_brace_name(head)))
         .or_else(|| lines.len().checked_sub(1))
 }
 
-/// areka の読むブレスの名（`descript`・`surface*`・`*.surface.alias`・`balloon.*`・`*.cursor`）。
+/// areka の読むブレスの名（`descript`・`surface*`・`*.surface.alias`・`balloon.*`・`*.cursor`・
+/// `*.tooltips`）。
 fn is_brace_name(head: &str) -> bool {
     head == "descript"
         || head.starts_with("surface")
         || head.ends_with(".surface.alias")
         || head.starts_with("balloon.")
         || head.ends_with(".cursor")
+        || is_tooltip_name(head)
+}
+
+/// 見出しの先頭の欄が tooltipブレスの名（`*.tooltips`）か。
+pub(crate) fn is_tooltip_heading(header: &[String]) -> bool {
+    header.first().is_some_and(|head| is_tooltip_name(head))
+}
+
+fn is_tooltip_name(head: &str) -> bool {
+    head.ends_with(".tooltips")
 }
 
 /// `//` で始まる行はコメント（前後トリム済みの行を渡す）。

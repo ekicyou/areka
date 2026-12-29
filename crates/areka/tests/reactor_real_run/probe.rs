@@ -7,7 +7,7 @@
 
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -21,7 +21,7 @@ use crate::bindings::{
     GetWindowThreadProcessId, HWND, HWND_TOPMOST, LPARAM, LRESULT, MONITOR_DEFAULTTONULL,
     MONITORINFO, MSG, MonitorFromPoint, POINT, PostMessageW, RegisterClassW, SM_CXVIRTUALSCREEN,
     SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SetWindowPos, TranslateMessage, VK_ESCAPE, WM_CLOSE, WNDCLASSW, WPARAM,
+    SWP_NOSIZE, SetWindowPos, TranslateMessage, VK_ESCAPE, WM_CHAR, WM_CLOSE, WNDCLASSW, WPARAM,
     WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WindowFromPoint,
 };
 use crate::common::{lines_with, mouse, per_monitor, wait_new};
@@ -179,7 +179,7 @@ fn heading_answer(stays_shut: &str) -> &str {
     }
 }
 
-fn inside(r: [i32; 4], work: [i32; 4]) -> bool {
+pub(crate) fn inside(r: [i32; 4], work: [i32; 4]) -> bool {
     r[0] >= work[0] && r[1] >= work[1] && r[2] <= work[2] && r[3] <= work[3]
 }
 
@@ -195,7 +195,7 @@ fn same_scale(a: (i32, i32), b: (i32, i32)) -> bool {
 }
 
 /// 重なりの順（手前から）で、メニューの窓が全部ほかの窓より手前か。どちらかが無ければ分からない。
-fn menus_above(order: &[isize], menus: &[isize], others: &[isize]) -> Option<bool> {
+pub(crate) fn menus_above(order: &[isize], menus: &[isize], others: &[isize]) -> Option<bool> {
     let pos = |h: &isize| order.iter().position(|o| o == h);
     let deepest_menu = menus.iter().map(pos).max()??;
     let front_other = others.iter().filter_map(pos).min()?;
@@ -217,7 +217,7 @@ fn outcome_word(line: Option<&str>) -> String {
     }
 }
 
-fn topmost(h: HWND) -> bool {
+pub(crate) fn topmost(h: HWND) -> bool {
     // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
     (unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as i64 & i64::from(WS_EX_TOPMOST)) != 0
 }
@@ -243,7 +243,7 @@ fn apps_use_light() -> Option<u32> {
 }
 
 /// 主でないモニタの作業域の左上から 3 分の 1 の点と、その作業域（仮想画面の 3×3 の点で探す）。
-fn other_monitor_point() -> Option<((i32, i32), [i32; 4])> {
+pub(crate) fn other_monitor_point() -> Option<((i32, i32), [i32; 4])> {
     per_monitor();
     // SAFETY: POINT を値で渡す照会。
     let primary = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTONULL as u32) };
@@ -287,7 +287,15 @@ fn other_monitor_point() -> Option<((i32, i32), [i32; 4])> {
     })
 }
 
-/// 押されるための別のアプリの窓（既定の窓手続きだけ）を自分のスレッドで出す。
+/// 別のアプリの窓に届いた文字。
+static TYPED: Mutex<String> = Mutex::new(String::new());
+
+/// 別のアプリの窓に届いた文字を取り出す。
+pub(crate) fn typed() -> String {
+    std::mem::take(&mut TYPED.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// 押されるための別のアプリの窓（届いた文字を控えるほかは既定の窓手続き）を自分のスレッドで出す。
 pub(crate) fn spawn_other_window(rect: [i32; 4]) -> isize {
     spawn_window(rect, false)
 }
@@ -307,6 +315,11 @@ fn spawn_window(rect: [i32; 4], backdrop: bool) -> isize {
     std::thread::spawn(move || {
         per_monitor();
         unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            if m == WM_CHAR as u32
+                && let Some(c) = char::from_u32(w as u32)
+            {
+                TYPED.lock().unwrap_or_else(|e| e.into_inner()).push(c);
+            }
             // SAFETY: 窓手続きが受けた引数をそのまま既定の処理へ渡す。
             unsafe { DefWindowProcW(h, m, w, l) }
         }

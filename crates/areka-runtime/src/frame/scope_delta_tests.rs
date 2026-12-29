@@ -95,6 +95,7 @@ impl Rig {
             restored: Vec::new(),
             boxes: ShellBoxAssets::default(),
             cursors: ShellCursorAssets::default(),
+            tooltips: Default::default(),
         };
         self.finish_switch(SkinKind::Shell, kept, finish)
     }

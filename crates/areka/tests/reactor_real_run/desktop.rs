@@ -337,16 +337,30 @@ pub struct Child {
 impl Child {
     /// 起こした子の土台とキャラクターの話が落ち着くまで待つ。`present` は、本物の土台で起こしたか。
     pub fn ready(run: Run, present: bool) -> Child {
-        let reactor_tid = present.then(|| {
-            wait_line(&run, READY, 0);
-            windows_of(run.pid())
-                .into_iter()
-                .find(|w| w.class == HOST_CLASS)
-                .unwrap_or_else(|| panic!("土台の窓（{HOST_CLASS}）が無い。\n{}", run.output()))
-                .tid
-        });
-        let _ = wait_new(&run, STEADY, 0, CHARS_SECS);
-        Child { run, reactor_tid }
+        let child = if present {
+            Child::present(run)
+        } else {
+            Child {
+                run,
+                reactor_tid: None,
+            }
+        };
+        let _ = wait_new(&child.run, STEADY, 0, CHARS_SECS);
+        child
+    }
+
+    /// 本物の土台で起こした子の、土台だけを待つ（話が落ち着くのは待たない）。
+    pub fn present(run: Run) -> Child {
+        wait_line(&run, READY, 0);
+        let tid = windows_of(run.pid())
+            .into_iter()
+            .find(|w| w.class == HOST_CLASS)
+            .unwrap_or_else(|| panic!("土台の窓（{HOST_CLASS}）が無い。\n{}", run.output()))
+            .tid;
+        Child {
+            run,
+            reactor_tid: Some(tid),
+        }
     }
 
     /// 見えている土台の外の窓（キャラクターとバルーン）を重なりの順に。

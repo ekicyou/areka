@@ -155,6 +155,10 @@ pub fn spawn_kanade_translating(
                     crate::actor_resources::answer(&state, &shiori, ids, reply);
                     return Ok(ControlFlow::Continue(()));
                 }
+                KanadeMsg::ReferencedResourceQuery(query) => {
+                    crate::actor_resources::answer_referenced(&state, &shiori, query);
+                    return Ok(ControlFlow::Continue(()));
+                }
                 KanadeMsg::StatusQuery { reply } => {
                     crate::status_query::answer(&state, reply);
                     return Ok(ControlFlow::Continue(()));

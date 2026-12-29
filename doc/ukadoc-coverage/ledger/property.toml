@@ -15,7 +15,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -28,7 +28,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -44,7 +44,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 本文が property.set を起こして設定すると述べる（印は無い・ext 亜枝の中継形のため 26 件には数えない） / areka ext 亜枝のイベント名を予約するのみで M1 では発火しない / 不一致（正典は設定経路を定めるが areka は未配線）
 語彙表だけを触る spec: property-ipc-transport（2026-09-11 の分割 ⑵ で property-query-channels から移った）
 """
@@ -58,7 +58,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -74,7 +74,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 本文が property.set を起こして設定すると述べる（印は無い・ext 亜枝の中継形のため 26 件には数えない） / areka ext 亜枝のイベント名を予約するのみで M1 では発火しない / 不一致（正典は設定経路を定めるが areka は未配線）
 語彙表だけを触る spec: property-ipc-transport（2026-09-11 の分割 ⑵ で property-query-channels から移った）
 """
@@ -88,7 +88,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -101,7 +101,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -114,7 +114,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -127,7 +127,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。返るのは SSP ではなく areka 自身の名前なので、この値で分岐する辞書だけが別の枝へ進む。
-ログ: 読み取りは値を返すので何も出ない（値が未登録の間だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値が未登録の間だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -141,7 +141,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。返るのは SSP ではなく areka 自身の版番号なので、この値で分岐する辞書だけが別の枝へ進む。
-ログ: 読み取りは値を返すので何も出ない（値が未登録の間だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値が未登録の間だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -157,7 +157,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost 直下の族の頭 1 本だけで使う。本文が効く前置きを 1 つに絞っているため、ルート枝は currentghost の 1 本にとどまる。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -172,7 +172,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -187,7 +187,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -202,7 +202,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -215,7 +215,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。バルーンの descript の名前（name・path・craftman・craftmanw・craftmanurl・homeurl）を返す。descript に無い名前は空の文字。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -231,7 +231,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。窓を持つスコープの数を返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_scope_rect.rs の wire_reader（スコープの窓の左上 x・y と balloon.count は ScopeWindowTable から答える・窓の印は sync_scope_window_table が書く）。読み取りは他のスレッドを待たない。証拠は同ファイルの `// ukadoc:` の URL。
 テスト: crates/areka-session/src/ghost_session_scope_rect_tests.rs・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_rect）。
@@ -249,7 +249,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -264,7 +264,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -279,7 +279,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -294,7 +294,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -307,7 +307,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。面の背景の色を返す（α が 255 の画素の最多の色・無ければ透明でない画素から）。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -323,7 +323,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。バルーンの文字の書き始めの点の X を返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -339,7 +339,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。バルーンの文字の書き始めの点の Y を返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -355,7 +355,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。字の送り幅（`A`〜`Z` が等幅なら字の高さの半分・違えば平均）を返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -371,7 +371,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。そのバルーンの定義にあるスコープの数を返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -387,7 +387,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。`lines` と同じ数え方の行数を返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -404,7 +404,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書き始めの点から数えた行数を返す（正典の「basepos に関係なく」とは違う・登記済み）。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -421,7 +421,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。バルーンの窓の通し番号を返す。まだ出ていないバルーンの値は表の写しから答える。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
@@ -437,7 +437,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはバルーンの窓の今の位置と大きさを「左,上,右,下」（物理の画素・仮想画面の座標）で返すので壊れない。バルーンが無いときは SSP と同じく値なし。大きさは拡大率への追従の方針で SSP と違うことがある。
-ログ: 読み取りは値を返すので何も出ない（窓の名前の書式が読めないときだけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（窓の名前の書式が読めないときだけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_scope_rect.rs（窓の印の表 ScopeWindowTable・読み手 ScopeRectSource・結線・OS の読み取り os_window_rect）。読まれた時に OS へ 1 回だけ窓の矩形を聞く（プル）登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull・写しの区画に無いときだけ引く）。証拠は os_window_rect の定義行の `// ukadoc:` の URL。
 テスト: crates/areka-sylphya/src/pull_tests.rs・crates/areka-session/src/ghost_session_scope_rect_tests.rs・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_rect）。
@@ -454,7 +454,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのバルーンの窓の絵にその時点で実際にかかっている倍率を百分率の「横,縦」（例 `150,150`）で返すので壊れない。SSP と違い、拡大率の違う画面へ移ると移った先の画面での倍率を返す（DPI 追従の基本の設計・doc/compat-architecture.md 8 節）。窓の無いスコープは値なし。
-ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: 画面の DPI への追従の倍率 × 表示の倍率（利用者がゴーストごとに決める `areka.scaling.shell` を合計の上限で下げた後の値。バルーンは「バルーンも連携する」が入か連動の強制のあるスコープのときだけ掛け、そうでなければ 100%）。DPI 150%・表示倍率 200%・作者の基準 96 なら `300,300`。DPI への追従の倍率は窓の居る画面の DPI ÷ 作者の基準の DPI（シェルは `seriko.dpi`・バルーンはバルーンの `dpi`・書かれていなければ 96）。シェルの指定（surfaces.txt の scaling）は関連で指した。タグの指定は本文が「タグ設定」としか書かず、正典にある set,scaling のタグ 3 形のどれを指すか決まらないので関連には書かない。百分率は割り切れれば整数、割り切れなければ小数第 2 位まで（第 3 位で四捨五入・末尾の 0 は落とすが小数点の後に 1 桁は残す）。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_scale.rs（読み手 ScopeScaleSource）、表 ScopeScaleCells と百分率の文字 percent_text・scaling_text は crates/areka-runtime/src/scope_scale.rs。表は表示が成り立った時点の倍率の変わりを毎フレームの最後の相（crates/areka-runtime/src/frame/scale_notice.rs の run_scale_notice_phase）が書き、読み取りは他のスレッドを待たない。保存しない。証拠は ghost_session_scope_scale.rs の `// ukadoc:` の URL。
@@ -471,7 +471,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書き始めの前の書ける範囲の高さを返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -488,7 +488,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書ける範囲の高さを返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -505,7 +505,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書き始めの前の書ける範囲の幅を返す。縦書きは SSP と 1 の差がある（登記済み）。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -522,7 +522,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書ける範囲の幅（物理の画素の整数）を返す。縦書きでは書き始めの点から左端までで測る。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -539,7 +539,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。そのスコープの書字方向を 0／1 で返す。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 転記元: doc/compat-architecture.md:209
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
@@ -556,7 +556,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。バルーンの窓の左上の X（物理の画素・仮想画面の座標）を返す。窓の無いスコープは値なし。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_scope_rect.rs の wire_reader（スコープの窓の左上 x・y と balloon.count は ScopeWindowTable から答える・窓の印は sync_scope_window_table が書く）。読み取りは他のスレッドを待たない。証拠は同ファイルの `// ukadoc:` の URL。
 テスト: crates/areka-session/src/ghost_session_scope_rect_tests.rs・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_rect）。
@@ -572,7 +572,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。バルーンの窓の左上の Y（物理の画素・仮想画面の座標）を返す。窓の無いスコープは値なし。値の無い場面は SSP と同じく値なし。
-ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_scope_rect.rs の wire_reader（スコープの窓の左上 x・y と balloon.count は ScopeWindowTable から答える・窓の印は sync_scope_window_table が書く）。読み取りは他のスレッドを待たない。証拠は同ファイルの `// ukadoc:` の URL。
 テスト: crates/areka-session/src/ghost_session_scope_rect_tests.rs・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_rect）。
@@ -590,7 +590,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -605,7 +605,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -620,7 +620,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -635,7 +635,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -650,7 +650,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒞族の頭の継承） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -665,7 +665,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -678,7 +678,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -694,7 +694,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒝本文） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -707,7 +707,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面の今の表示の 1 画素あたりのビット数（dmBitsPerPel・32 など）を 10 進の整数で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
-ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき・表示の形だけが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable。表示の形（bpp）だけが読めないときは最初の 1 回だけ warn、以降は debug の scope_monitor_bpp_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき・表示の形だけが読めないとき）は crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable。表示の形（bpp）だけが読めないときは最初の 1 回だけ warn、以降は debug の scope_monitor_bpp_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 窓が載っている画面の色の深さ。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW でそのモニターの装置の名前（szDevice）を得て、その名前で EnumDisplaySettingsW を呼び dmBitsPerPel を読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
@@ -723,7 +723,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が居る画面の DPI を 10 進の整数（96 が等倍・150% の画面なら 144）で返すので壊れない。窓の無いスコープは値なし。
-ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:441-446 の警告 "SET on a name only fixed writers may write: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:441-446 の警告 "SET on a name only fixed writers may write: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 窓が載っている画面の目盛の細かさ（その窓の絵に倍率がかかった時点の DPI）。相手の id が正典に無いので関連には書けない。バルーンの窓の DPI は areka 独自の `currentghost.balloon.scope(ID).currentmonitor.dpi` で読める（ukadoc に無い名前なので台帳に行は無い・doc/compat-architecture.md 8 節）。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_scale.rs（読み手 ScopeScaleSource）、表 ScopeScaleCells は crates/areka-runtime/src/scope_scale.rs。表は毎フレームの最後の相（crates/areka-runtime/src/frame/scale_notice.rs の run_scale_notice_phase）が倍率と一緒に書く。保存しない。証拠は ghost_session_scope_scale.rs の `// ukadoc:` の URL。
@@ -740,7 +740,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面が主画面かどうかを 1（主画面）か 0 で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
-ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 窓が載っている画面が主画面かどうか。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW で読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
@@ -756,7 +756,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面の位置と大きさを「左,上,右,下」（物理の画素・主の画面の左上が原点の仮想画面の座標・右と下は外の最初の画素）で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
-ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 窓が載っている画面の位置と大きさ。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW で読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
@@ -772,7 +772,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面のうち窓を置いてよい範囲を「左,上,右,下」（座標は rect と同じ）で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
-ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 窓が載っている画面のうち窓を置いてよい範囲。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW で読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
@@ -795,7 +795,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -809,7 +809,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りは窓の今の位置と大きさを「左,上,右,下」（物理の画素・仮想画面の座標）で返すので壊れない。無いスコープは SSP と同じ 0,0,0,0。大きさは拡大率への追従の方針で SSP と違うことがある。
-ログ: 読み取りは値を返すので何も出ない（窓の名前の書式が読めないときだけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（窓の名前の書式が読めないときだけ crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 実装: 読み手は crates/areka-session/src/ghost_session_scope_rect.rs（窓の印の表 ScopeWindowTable・読み手 ScopeRectSource・結線・OS の読み取り os_window_rect）。読まれた時に OS へ 1 回だけ窓の矩形を聞く（プル）登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull・写しの区画に無いときだけ引く）。証拠は os_window_rect の定義行の `// ukadoc:` の URL。
 テスト: crates/areka-sylphya/src/pull_tests.rs・crates/areka-session/src/ghost_session_scope_rect_tests.rs・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_rect）。
@@ -826,7 +826,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓の絵にその時点で実際にかかっている倍率を百分率の「横,縦」（例 `150,150`）で返すので壊れない。SSP と違い、拡大率の違う画面へ移ると移った先の画面での倍率を返す（DPI 追従の基本の設計・doc/compat-architecture.md 8 節）。窓の無いスコープは値なし。
-ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: 画面の DPI への追従の倍率 × 表示の倍率（利用者がゴーストごとに決める `areka.scaling.shell` を合計の上限で下げた後の値。バルーンは「バルーンも連携する」が入か連動の強制のあるスコープのときだけ掛け、そうでなければ 100%）。DPI 150%・表示倍率 200%・作者の基準 96 なら `300,300`。DPI への追従の倍率は窓の居る画面の DPI ÷ 作者の基準の DPI（シェルは `seriko.dpi`・バルーンはバルーンの `dpi`・書かれていなければ 96）。シェルの指定（surfaces.txt の scaling）は関連で指した。タグの指定は本文が「タグ設定」としか書かず、正典にある set,scaling のタグ 3 形のどれを指すか決まらないので関連には書かない。百分率は割り切れれば整数、割り切れなければ小数第 2 位まで（第 3 位で四捨五入・末尾の 0 は落とすが小数点の後に 1 桁は残す）。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_scale.rs（読み手 ScopeScaleSource）、表 ScopeScaleCells と百分率の文字 percent_text・scaling_text は crates/areka-runtime/src/scope_scale.rs。表は表示が成り立った時点の倍率の変わりを毎フレームの最後の相（crates/areka-runtime/src/frame/scale_notice.rs の run_scale_notice_phase）が書き、読み取りは他のスレッドを待たない。保存しない。証拠は ghost_session_scope_scale.rs の `// ukadoc:` の URL。
@@ -845,7 +845,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒝本文） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 テーマ: 各キャラクターの既定の姿を辞書が読めず、着せ替えを元へ戻す先が分からない。利用者は一度替えた見た目を戻せなくなる。
 """
@@ -862,7 +862,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒝本文） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 """
 
@@ -875,7 +875,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -888,7 +888,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -901,7 +901,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -921,7 +921,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -941,7 +941,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -954,7 +954,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -967,8 +967,8 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.cursor.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
 
@@ -983,7 +983,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -997,8 +997,8 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.cursor.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
 
@@ -1013,7 +1013,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -1030,7 +1030,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 所有: 語彙表の 1 行は areka-P0-sylphya-set-ledger（SET 有効群へ登記済み）。値の導出は currentghost-property-tree（seriko.* の一括所有・zorder を除く）。
 """
@@ -1044,7 +1044,7 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 テーマ: 絵の一式にどんな面があるかを辞書が数えられず、用意された姿を選び分けて見せられない。作者が何着ぶんも入れても、利用者は決め打ちの一着しか見られない。
 """
@@ -1058,80 +1058,98 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 テーマ: 実際に定義されている面だけを辞書が選り分けられず、無い面を指したまま着替えを促してしまう。利用者は着替えたはずの画面が変わらないのを見る。
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist.count:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+実装済み。そのスコープの定義リストの件数を返す。定義の無いスコープは 0。
+壊れ方: 無い。スコープの番号が 0 以上の整数でないときは値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist.count:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.name:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
-語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
+実装済み。定義リストの ID2 番目（0 から・surfaces.txt に書いた順）の当たり判定名を、書かれた綴りで返す。
+壊れ方: 無い。範囲の外は値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.tooltip.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.name:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.text:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5bset_2cproperty_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_5024_5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
+実装済み。定義リストの ID2 番目の表示する文字を読み書きする。
+壊れ方: 無い。範囲の外は読むと値なし、SET は断る。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。断った SET は property_set_rejected（warn・値は記録しない）。
+書き込み: 正典 SET有効（⒜印） / areka 定義リストを書き換える。空の文字は定義を消す。シェルを読み込み直すと tooltipブレスの内容へ戻り、終了をまたいで保存しない / 一致
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist.index_28ID2_29.text:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.name:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET の定めなし / areka 型シームの予約のみ・実書込なし / 不一致（正典に設定の定めが無い名前を areka が SET 有効群へ先取りで登記している。実書込は無いので応答そのものは変わらない）
-語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
+実装済み。指定した名前の定義の当たり判定名を、書かれた綴りで返す。当たり判定名は半角の英字の大小を区別せずに引く。数字だけの名前も名前として引くが、頭に 0 の付く数字と 4294967295 を越える数字の名前は引けない。
+壊れ方: 無い。定義が無ければ値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない。短い形の seriko.tooltip.name だけは、正典に無いまま areka が SET 有効群へ先取りで登記していて、書き込むと別の警告が出る。値はどちらも変わらない）
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.name:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.text:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.3.83"
-owner = "currentghost-property-others"
+owner = "shell-tooltip"
 priority = "A12"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5bset_2cproperty_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_5024_5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
+実装済み。指定した名前の定義の表示する文字を読み書きする。定義の無い名前への SET はリストの末尾に足す。当たり判定名は半角の英字の大小を区別せずに引く。数字だけの名前も名前として引くが、頭に 0 の付く数字と 4294967295 を越える数字の名前は引けない。
+壊れ方: 無い。定義が無ければ値なし。
+ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ "dotted resolution not found"〔target areka_sylphya::reader〕が debug 段で出る）。断った SET は property_set_rejected（warn・値は記録しない）。
+書き込み: 正典 SET有効（⒜印） / areka 定義リストを書き換える。空の文字は定義を消す。シェルを読み込み直すと tooltipブレスの内容へ戻り、終了をまたいで保存しない / 一致
+実装: 読み手と書きの受け手は crates/areka-session/src/ghost_session_shell_tooltips.rs、定義リストは crates/areka-runtime/src/shell_tooltip_table.rs。
+テスト: crates/areka-session/src/ghost_session_shell_tooltips_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka/src/session_tests/ghost_session_shell_tooltips_routes_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.seriko.tooltip.scope_28ID_29.textlist_28_5f53_305f_308a_5224_5b9a_540d_29.text:1
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.seriko.zorder:1"]
@@ -1147,7 +1165,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（正典の定めとの食い違いは既に登記されている）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 受理＋警告＋非反映 / 不一致（正典は設定が効くと定めるが areka は受理して捨てる）
 転記元: doc/compat-architecture.md:248
 所有: 語彙表の行も値の導出もともに zorder-property（開発者裁定 2026-09-13・先送り維持＝sylphya の語彙表へ名前だけの先行登記もしない）。
@@ -1162,7 +1180,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1175,7 +1193,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1188,7 +1206,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1201,7 +1219,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1217,7 +1235,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1230,7 +1248,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1245,7 +1263,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1260,7 +1278,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1273,7 +1291,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1288,7 +1306,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1303,7 +1321,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1316,7 +1334,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1329,7 +1347,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1342,7 +1360,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1355,7 +1373,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1368,7 +1386,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1381,7 +1399,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1394,7 +1412,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1407,7 +1425,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1420,7 +1438,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1433,7 +1451,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1446,7 +1464,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1459,7 +1477,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1472,7 +1490,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1485,7 +1503,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1498,7 +1516,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1511,7 +1529,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1524,7 +1542,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1537,7 +1555,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1550,7 +1568,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1563,7 +1581,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -1578,7 +1596,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1593,7 +1611,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -1611,7 +1629,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost 直下の族の頭 1 本だけで使う。本文が効く前置きを 1 つに絞っているため、ルート枝は currentghost の 1 本にとどまる。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -1626,7 +1644,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -1643,7 +1661,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1661,7 +1679,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.shelllist の族の頭 3 本（current・index(ID)・名前指定）だけで使う。本文が効く前置きを 1 つに絞っているため、ルート枝は currentghost の 1 本にとどまる。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -1676,7 +1694,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1691,7 +1709,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1706,7 +1724,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1721,7 +1739,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1736,7 +1754,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1751,7 +1769,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1766,7 +1784,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1781,7 +1799,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1796,7 +1814,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 見出しの重複: 見出し name は 2 つの id を持つ。この id は汎用プロパティ名の葉の側で、本文が対象そのものの呼び名を返すと述べ、文書の並びでも sakuraname・keroname と地続きの群の先頭に立つ。もう 1 つは 2.8.72 で加わったサウンドの要素葉。
@@ -1814,7 +1832,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 見出しの重複: 見出し name は 2 つの id を持つ。この id はサウンドの要素葉の側で、本文が再生の対象をどう書いて指定したかを返すと述べ、2.8.72 で加わり、文書の並びでも char*.bind.menu の直後＝サウンドの葉の群の先頭に置かれている。もう 1 つは前置きを付けて使う汎用プロパティ名の葉。
@@ -1831,7 +1849,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 見出しの重複: 見出し path は 2 つの id を持つ。この id は汎用プロパティ名の葉の側で、本文が対象そのものの置き場所を返すと述べ、文書の並びでも汎用の葉の群の中に立つ。もう 1 つは 2.8.72 で加わったサウンドの要素葉。
@@ -1847,7 +1865,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 見出しの重複: 見出し path は 2 つの id を持つ。この id はサウンドの要素葉の側で、本文が再生の対象の解決後の置き場所を返すと述べ、2.8.72 で加わり、文書の並びでもサウンドの葉の群の 2 番目に置かれている。もう 1 つは前置きを付けて使う汎用プロパティ名の葉。
@@ -1868,7 +1886,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1887,7 +1905,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1902,7 +1920,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1915,7 +1933,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1931,7 +1949,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 本文が property.set を起こして設定すると述べる（印は無い・ext 亜枝の中継形のため 26 件には数えない） / areka ext 亜枝のイベント名を予約するのみで M1 では発火しない / 不一致（正典は設定経路を定めるが areka は未配線）
 語彙表だけを触る spec: property-ipc-transport（2026-09-11 の分割 ⑵ で property-query-channels から移った）
 """
@@ -1945,7 +1963,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -1961,7 +1979,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 本文が property.set を起こして設定すると述べる（印は無い・ext 亜枝の中継形のため 26 件には数えない） / areka ext 亜枝のイベント名を予約するのみで M1 では発火しない / 不一致（正典は設定経路を定めるが areka は未配線）
 語彙表だけを触る spec: property-ipc-transport（2026-09-11 の分割 ⑵ で property-query-channels から移った）
 """
@@ -1978,7 +1996,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -1993,7 +2011,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 語彙表だけを触る spec: areka-P0-sylphya-set-ledger
@@ -2008,7 +2026,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（通算版。同じ枝に月報版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2021,7 +2039,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（月報版。同じ枝に通算版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2034,7 +2052,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（週報版。同じ枝に通算版・月報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2047,7 +2065,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（通算版。同じ枝に月報版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2060,7 +2078,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（月報版。同じ枝に通算版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2073,7 +2091,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（週報版。同じ枝に通算版・月報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2086,7 +2104,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -2100,7 +2118,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -2114,7 +2132,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（通算版。同じ枝に月報版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2127,7 +2145,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（月報版。同じ枝に通算版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2140,7 +2158,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（週報版。同じ枝に通算版・月報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2153,7 +2171,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -2167,7 +2185,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（通算版。同じ枝に月報版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2180,7 +2198,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（月報版。同じ枝に通算版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2193,7 +2211,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（週報版。同じ枝に通算版・月報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2206,7 +2224,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（通算版。同じ枝に月報版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2219,7 +2237,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（月報版。同じ枝に通算版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2232,7 +2250,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（週報版。同じ枝に通算版・月報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2245,7 +2263,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -2259,7 +2277,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -2273,7 +2291,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（通算版。同じ枝に月報版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2286,7 +2304,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（月報版。同じ枝に通算版・週報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2299,7 +2317,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（週報版。同じ枝に通算版・月報版が別項目として並ぶ）。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 """
 
@@ -2312,7 +2330,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 語彙表: 葉（見出しの末尾のひと区切り）が areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている。見出しそのものは載っていない（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
 """
@@ -2329,7 +2347,7 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:429-434 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost 直下の族の頭 1 本だけで使う。本文が効く前置きを 1 つに絞っているため、ルート枝は currentghost の 1 本にとどまる。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -2344,7 +2362,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -2359,7 +2377,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -2374,7 +2392,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 走っている機械の演算装置の諸元と混み具合。相手の id が正典に無いので関連には書けない。
 """
@@ -2388,7 +2406,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — マウスポインタの今の位置。相手の id が正典に無いので関連には書けない。
 """
@@ -2402,7 +2420,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2416,7 +2434,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2430,7 +2448,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 論理ドライブの本数。相手の id が正典に無いので関連には書けない。
 """
@@ -2444,7 +2462,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 各論理ドライブの諸元。相手の id が正典に無いので関連には書けない。
 """
@@ -2458,7 +2476,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — OS 側の「邪魔しない」設定。相手の id が正典に無いので関連には書けない。
 """
@@ -2472,7 +2490,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2486,7 +2504,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 走っている機械の主記憶の量と使われ具合。相手の id が正典に無いので関連には書けない。
 """
@@ -2500,7 +2518,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2514,7 +2532,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2528,7 +2546,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — つながっている画面の枚数。相手の id が正典に無いので関連には書けない。
 """
@@ -2542,7 +2560,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 各画面の色の深さ。相手の id が正典に無いので関連には書けない。
 """
@@ -2556,7 +2574,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 各画面の目盛の細かさ。相手の id が正典に無いので関連には書けない。
 """
@@ -2570,7 +2588,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 各画面が主画面かどうか。相手の id が正典に無いので関連には書けない。
 """
@@ -2584,7 +2602,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 各画面の位置と大きさ。相手の id が正典に無いので関連には書けない。
 """
@@ -2598,7 +2616,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 各画面のうち窓を置いてよい範囲。相手の id が正典に無いので関連には書けない。
 """
@@ -2612,7 +2630,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2626,7 +2644,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 外とつながっているかどうかと、そのつなぎ方。相手の id が正典に無いので関連には書けない。
 """
@@ -2640,7 +2658,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 走っている OS の種別・世代・組み立て。相手の id が正典に無いので関連には書けない。
 版: 5.19.0 は本文が例示する OS の版のため採らない
@@ -2655,7 +2673,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 電源の供給元と電池の残り。相手の id が正典に無いので関連には書けない。
 """
@@ -2669,7 +2687,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2683,7 +2701,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: 他エンジンの状態 — ベースウェア自身の画面まわりの明暗の設定。相手の id が正典に無いので関連には書けない。
 """
@@ -2697,7 +2715,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — OS 側の明暗の切り替え。相手の id が正典に無いので関連には書けない。
 """
@@ -2711,7 +2729,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — システム時計。相手の id が正典に無いので関連には書けない。
 """
@@ -2725,7 +2743,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -2740,7 +2758,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -2755,7 +2773,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。
@@ -2770,7 +2788,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:102-107 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: 族の頭 25 本のどれかを前に付けて使う — activeghostlist（current・index(ID)・名前指定の 3）／balloonlist（index(ID)・名前指定の 2）／currentghost（直下 1・balloon 1・shelllist の 3）／ghostlist（current・index(ID)・名前指定の 3）／headlinelist（index(ID)・名前指定の 2）／history（balloon・ghost・headline・plugin それぞれ index(ID) と名前指定で 8）／pluginlist（index(ID)・名前指定の 2）。ルート枝は 7 本だが、葉はカタログに 1 件だけ置き、ルート枝ごとに項目を増やさない。
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。

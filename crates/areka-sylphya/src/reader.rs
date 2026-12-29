@@ -11,6 +11,7 @@ use crate::keytable::{Home, KeyRow, rule_of};
 use crate::kvs::Kvs;
 use crate::persist::PersistScope;
 use crate::pull::{PullRegistry, PullShape, PullSource};
+use crate::set_handler::{SetHandler, SetRegistry};
 use crate::value::{DottedResolution, FlatResolution};
 use crate::vocab::DegradePolicy;
 use crate::vocab::flat::FLAT_VOCAB;
@@ -28,6 +29,7 @@ pub struct SylphyaReader {
     table: &'static [KeyRow],
     pull: PullRegistry,
     fast: FastRegistry,
+    sets: SetRegistry,
 }
 
 impl SylphyaReader {
@@ -35,12 +37,14 @@ impl SylphyaReader {
         tx: Sender<SylphyaMsg>,
         table: &'static [KeyRow],
         fast: FastRegistry,
+        sets: SetRegistry,
     ) -> Self {
         SylphyaReader {
             tx,
             table,
             pull: PullRegistry::default(),
             fast,
+            sets,
         }
     }
 
@@ -54,6 +58,13 @@ impl SylphyaReader {
     /// 名前の形に、その層の速い住み場所を登録する（同じ形は置き換え）。
     pub fn register_fast(&self, shape: PullShape, layer: PersistScope, home: Arc<dyn FastHome>) {
         self.fast.register(shape, layer, home);
+    }
+
+    /// 名前の形に書きの受け手を登録する（同じ形は置き換え・複製どうしと番人で分け合う）。
+    ///
+    /// 鍵の表より先に渡る。渡るのは名前での 1 件の書き（[`Kvs::set`]）だけ。
+    pub fn register_set(&self, shape: PullShape, handler: Arc<dyn SetHandler>) {
+        self.sets.register(shape, handler);
     }
 
     /// 問い手の KVS の口。

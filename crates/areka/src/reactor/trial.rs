@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_reactor::{
     Foundation, FoundationState, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
-    MenuLabel, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
-    SubmenuDescription,
+    MenuLabel, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint, ScreenRect,
+    SubmenuDescription, TooltipDescription,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -20,12 +20,22 @@ use super::env::{TrialScenario, TrialSpec};
 const TRIAL_ITEM: ItemId = ItemId(1);
 const TRIAL_LABEL: &str = "areka reactor trial";
 const CYCLE_ROUNDS: usize = 20;
+/// 短い文・3 行の文・切れ目の無い長い文・作業域の高さを越える文。
+const TOOLTIP_TEXTS: usize = 4;
 const CYCLE_OPEN_LIMIT: Duration = Duration::from_secs(10);
 const CYCLE_CLOSE_AFTER: Duration = Duration::from_millis(200);
 const PICK_CLOSE_AFTER: Duration = Duration::from_secs(30);
 const BLOCK_FOR: Duration = Duration::from_millis(700);
 /// 1 回目の窓が開いた後に 2 回目の頼みを届かせる間（窓が開いたことは筋書きから見えない）。
 const INFO_SECOND_AFTER: Duration = CYCLE_OPEN_LIMIT;
+const TOOLTIP_STAY: Duration = Duration::from_secs(70);
+const TOOLTIP_CYCLE_STAY: Duration = Duration::from_secs(2);
+/// 出し入れの間に、押して開いたメニューを閉じるための間。
+const TOOLTIP_CYCLE_REST: Duration = Duration::from_secs(2);
+/// 1 回目を出す前に、areka の起動が前面を取り終えるのを待つ間。
+const TOOLTIP_CYCLE_LEAD: Duration = Duration::from_secs(5);
+/// 点の周りの、ツールチップが避ける正方形の半分の辺（物理の画素）。
+const TOOLTIP_AVOID: i32 = 16;
 const README_TAG: &str = "trial:readme";
 
 /// 筋書きが系に頼む仕事。
@@ -59,6 +69,10 @@ enum Phase {
     },
     /// 閉じる仕事を送り、答えを待つ。
     Closing,
+    /// 次を開くまで間を空ける。
+    Resting {
+        until: Instant,
+    },
     Done,
 }
 
@@ -68,6 +82,7 @@ struct TrialScript {
     scenario: TrialScenario,
     phase: Phase,
     rounds: usize,
+    led: bool,
 }
 
 impl TrialScript {
@@ -76,6 +91,7 @@ impl TrialScript {
             scenario,
             phase: Phase::Idle,
             rounds: 0,
+            led: false,
         }
     }
 
@@ -94,13 +110,37 @@ impl TrialScript {
             let ends = matches!(outcome, Outcome::Unavailable(_) | Outcome::Stopped);
             self.phase = if ends || self.rounds >= self.rounds_wanted() {
                 Phase::Done
+            } else if self.scenario == TrialScenario::TooltipCycle {
+                Phase::Resting {
+                    until: now + TOOLTIP_CYCLE_REST,
+                }
             } else {
                 Phase::Idle
             };
         }
+        if matches!(self.phase, Phase::Resting { until } if now >= until) {
+            self.phase = Phase::Idle;
+        }
         match self.phase {
+            Phase::Resting { until } => Step {
+                acts: Vec::new(),
+                wake_at: Some(until),
+            },
             Phase::Done | Phase::Closing => Step::default(),
             Phase::Idle if *state == FoundationState::Starting => Step::default(),
+            Phase::Idle
+                if self.scenario == TrialScenario::TooltipCycle
+                    && !self.led
+                    && *state == FoundationState::Usable =>
+            {
+                self.led = true;
+                let until = now + TOOLTIP_CYCLE_LEAD;
+                self.phase = Phase::Resting { until };
+                Step {
+                    acts: Vec::new(),
+                    wake_at: Some(until),
+                }
+            }
             Phase::Idle => match self.scenario {
                 TrialScenario::Block => {
                     self.phase = Phase::Closing;
@@ -116,7 +156,7 @@ impl TrialScript {
                         wake_at: None,
                     }
                 }
-                TrialScenario::Cycle => {
+                TrialScenario::Cycle | TrialScenario::Tooltip | TrialScenario::TooltipCycle => {
                     let give_up_at = now + CYCLE_OPEN_LIMIT;
                     self.phase = Phase::Opening { give_up_at };
                     Step {
@@ -142,7 +182,7 @@ impl TrialScript {
                     event = "reactor_trial_not_opened",
                     round = self.rounds + 1,
                     limit_ms = CYCLE_OPEN_LIMIT.as_millis() as u64,
-                    "[reactor::trial] menu did not open within the limit, closing it"
+                    "[reactor::trial] part did not open within the limit, closing it"
                 );
                 self.phase = Phase::Closing;
                 Step {
@@ -168,13 +208,15 @@ impl TrialScript {
         }
     }
 
-    /// 部品が開いたことを受ける。開くのを待つ段でなければ何もしない。
-    fn on_opened(&mut self, now: Instant) {
-        if matches!(self.phase, Phase::Opening { .. }) {
+    /// 部品が開いたことを受け、この回で初めて受けたかを返す。開くのを待つ段でなければ何もしない。
+    fn on_opened(&mut self, now: Instant) -> bool {
+        let first = matches!(self.phase, Phase::Opening { .. });
+        if first {
             self.phase = Phase::Open {
                 close_at: now + self.close_after(),
             };
         }
+        first
     }
 
     /// 受け口から 1 組で読んだ「開いたか」と結果を受け、今行う仕事を返す。
@@ -193,7 +235,8 @@ impl TrialScript {
 
     fn rounds_wanted(&self) -> usize {
         match self.scenario {
-            TrialScenario::Cycle => CYCLE_ROUNDS,
+            TrialScenario::Cycle | TrialScenario::TooltipCycle => CYCLE_ROUNDS,
+            TrialScenario::Tooltip => TOOLTIP_TEXTS,
             TrialScenario::Block
             | TrialScenario::Pick
             | TrialScenario::Probe
@@ -206,6 +249,8 @@ impl TrialScript {
     fn close_after(&self) -> Duration {
         match self.scenario {
             TrialScenario::Pick | TrialScenario::Probe => PICK_CLOSE_AFTER,
+            TrialScenario::Tooltip => TOOLTIP_STAY,
+            TrialScenario::TooltipCycle => TOOLTIP_CYCLE_STAY,
             TrialScenario::Cycle
             | TrialScenario::Block
             | TrialScenario::Info
@@ -363,6 +408,7 @@ struct TrialRun {
     script: TrialScript,
     point: ScreenPoint,
     pending: Option<PendingOutcome>,
+    requested: Instant,
 }
 
 /// 確かめの走りが在るときだけ、資源と系（汲む系の後）を足す。
@@ -377,7 +423,9 @@ pub(crate) fn install(world: &mut World, trial: Option<TrialSpec>) {
         TrialScenario::Cycle
         | TrialScenario::Block
         | TrialScenario::Pick
-        | TrialScenario::Probe => None,
+        | TrialScenario::Probe
+        | TrialScenario::Tooltip
+        | TrialScenario::TooltipCycle => None,
     };
     if let Some(kind) = info {
         world.insert_non_send(InfoRun(InfoScript {
@@ -393,6 +441,7 @@ pub(crate) fn install(world: &mut World, trial: Option<TrialSpec>) {
         script: TrialScript::new(spec.scenario),
         point: spec.point,
         pending: None,
+        requested: Instant::now(),
     });
     world
         .resource_mut::<Schedules>()
@@ -425,6 +474,14 @@ impl TrialRun {
                 }
             }
             let now = Instant::now();
+            if opened && self.script.on_opened(now) {
+                info!(
+                    event = "reactor_trial_opened",
+                    round = self.script.rounds + 1,
+                    request_ms = now.duration_since(self.requested).as_millis() as u64,
+                    "[reactor::trial] part opened"
+                );
+            }
             let step = self
                 .script
                 .poll(&foundation.state(), opened, outcome.as_ref(), now);
@@ -444,7 +501,12 @@ impl TrialRun {
     fn execute(&mut self, act: Act, foundation: &mut Foundation) {
         match act {
             Act::Open => {
-                self.pending = Some(foundation.open(self.point, description(self.script.scenario)))
+                record_requested(self.script.rounds + 1);
+                self.requested = Instant::now();
+                self.pending = Some(foundation.open(
+                    self.point,
+                    description(self.script.scenario, self.point, self.script.rounds),
+                ))
             }
             Act::Close => {
                 if let Some(pending) = &self.pending {
@@ -482,7 +544,35 @@ fn item(id: u32, text: &str, access_key: Option<char>, enabled: bool, checked: b
     })
 }
 
-fn description(scenario: TrialScenario) -> PartDescription {
+fn tooltip_text(round: usize) -> String {
+    match round {
+        0 => "ツールチップ".to_owned(),
+        1 => "1 行目\n2 行目の文\n3 行目の少し長い文".to_owned(),
+        2 => "abcdefghij".repeat(30),
+        _ => (1..=400)
+            .map(|n| format!("{n} 行目"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+fn description(scenario: TrialScenario, at: ScreenPoint, round: usize) -> PartDescription {
+    let text = match scenario {
+        TrialScenario::Tooltip => Some(tooltip_text(round)),
+        TrialScenario::TooltipCycle => Some(tooltip_text(0)),
+        _ => None,
+    };
+    if let Some(text) = text {
+        return PartDescription::Tooltip(TooltipDescription {
+            text,
+            avoid: ScreenRect {
+                left: at.x - TOOLTIP_AVOID,
+                top: at.y - TOOLTIP_AVOID,
+                right: at.x + TOOLTIP_AVOID,
+                bottom: at.y + TOOLTIP_AVOID,
+            },
+        });
+    }
     let entries = if scenario == TrialScenario::Probe {
         vec![
             item(1, "Plain", Some('P'), true, false),
@@ -518,6 +608,14 @@ fn description(scenario: TrialScenario) -> PartDescription {
 /// 選んで閉じたメニューの前面は、土台が控えたままなので、結果を読んだ後に戻す。
 fn releases_foreground(outcome: &Outcome) -> bool {
     matches!(outcome, Outcome::Selected(_))
+}
+
+/// 開く頼みの前に残す（測りの道具が、頼みより前の出来事を見分ける）。
+fn record_requested(round: usize) {
+    info!(
+        event = "reactor_trial_requested",
+        round, "[reactor::trial] part requested"
+    );
 }
 
 fn record_outcome(outcome: &Outcome) {

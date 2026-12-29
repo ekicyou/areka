@@ -88,6 +88,12 @@ mod cursor;
 #[cfg(test)]
 mod cursor_tests;
 
+// tooltipブレスの転記: 画像の読み手とは別に、同じ文面から tooltipブレスの行の原文だけを並べる。
+mod tooltip;
+
+#[cfg(test)]
+mod tooltip_tests;
+
 // 表情の表の転記: surfacetable.txt を行の列へ写すだけ。
 // lexer・decode・model は使わない。
 mod surfacetable;
@@ -141,4 +147,5 @@ pub use pattern_word::{
     PatternWord, canonical_method_name, pattern_word, same_canonical, split_targets,
 };
 pub use surfacetable::{SurfaceTable, SurfaceTableRow, parse_surfacetable};
+pub use tooltip::TooltipBrace;
 pub use undrawn::{ElementLine, parse_undrawn_elements};

@@ -84,4 +84,4 @@ fn whole_window(frame: View, on_key: RoutedCallback<KeyEventInfo>) -> Border {
 
 #[cfg(test)]
 #[path = "window_tests.rs"]
-mod tests;
+pub(super) mod tests;

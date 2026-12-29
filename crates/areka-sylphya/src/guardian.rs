@@ -3,7 +3,7 @@
 //! 覚える値の書き・消し・反映待ちは 1 本の列に並ぶ。列に書きが在る間は受信を 10 ミリ秒で区切り、
 //! 区切りごとに列の頭を待たずに試み直す。読み・揮発の書き・平らな名前・層の付け替えは列を待たない。
 
-use crate::actor::{Effect, SylphyaMsg, SylphyaPublisher, apply, plan_write};
+use crate::actor::{Effect, SylphyaMsg, SylphyaPublisher, Writer, apply, plan_write};
 use crate::asker::AskerId;
 use crate::fast::FastRegistry;
 use crate::key::parse_dotted;
@@ -13,6 +13,7 @@ use crate::persist::{
     PersistFailure, PersistFailureCause, PersistOutcome, PersistScope, ScopeRoots,
 };
 use crate::reader::SylphyaReader;
+use crate::set_handler::{SetRegistry, SetRequest};
 use crate::store::{FileWrite, OP_WAIT, RETRY_STEP, Store, StoreBackend, WAIT_LIMIT, WriteAttempt};
 use areka_actor::ReplySender;
 use std::collections::VecDeque;
@@ -22,6 +23,8 @@ use std::time::Duration;
 
 const LOG_TARGET: &str = "areka_sylphya::actor";
 const PERSIST_LOG_TARGET: &str = "areka_sylphya::persist";
+
+const GHOST_LAYER_ONLY: &str = "this property can be written only to the ghost layer";
 
 const CLOSE_BUSY: &str = "終了のとき、ほかの書き手が記憶のファイルを使っていて書けませんでした";
 
@@ -72,13 +75,14 @@ pub fn spawn_sylphya_with_failures(
     failures: Option<Sender<PersistFailure>>,
 ) -> SylphyaParts {
     let fast = FastRegistry::default();
+    let sets = SetRegistry::default();
     let table = init.table;
-    let shared = fast.clone();
+    let (shared_fast, shared_sets) = (fast.clone(), sets.clone());
     let (tx, handle) = areka_actor::spawn_actor::<SylphyaMsg, _>("sylphya", move |rx| {
-        Guardian::open(init, shared, failures).run(rx);
+        Guardian::open(init, shared_fast, shared_sets, failures).run(rx);
     });
     SylphyaParts {
-        reader: SylphyaReader::new(tx.clone(), table, fast),
+        reader: SylphyaReader::new(tx.clone(), table, fast, sets),
         publisher: SylphyaPublisher::new(tx),
         handle,
     }
@@ -101,6 +105,7 @@ struct Guardian {
     backend: Arc<dyn StoreBackend>,
     table: &'static [KeyRow],
     fast: FastRegistry,
+    sets: SetRegistry,
     failures: Option<Sender<PersistFailure>>,
     queue: VecDeque<Queued>,
     /// 列の頭を最初に試みた時刻（置き場の口の時計）。
@@ -111,6 +116,7 @@ impl Guardian {
     fn open(
         init: SylphyaInit,
         fast: FastRegistry,
+        sets: SetRegistry,
         failures: Option<Sender<PersistFailure>>,
     ) -> Self {
         let SylphyaInit {
@@ -123,6 +129,7 @@ impl Guardian {
             backend,
             table,
             fast,
+            sets,
             failures,
             queue: VecDeque::new(),
             head_since: None,
@@ -200,14 +207,58 @@ impl Guardian {
                 puts,
                 removes,
                 reply,
-            } => {
-                let effects = plan_write(self.table, writer, &asker, layer, &puts, &removes);
-                self.write(effects, reply);
-            }
+            } => match self.hand_to_receiver(writer, &asker, layer, &puts, &removes) {
+                Some(outcome) => {
+                    let _ = reply.send(outcome);
+                }
+                None => {
+                    let effects = plan_write(self.table, writer, &asker, layer, &puts, &removes);
+                    self.write(effects, reply);
+                }
+            },
             SylphyaMsg::Close => return true,
             _ => self.run_effects(apply(&msg)),
         }
         false
+    }
+
+    /// 名前での 1 件の書きを、その形の受け手へ渡す。`None` は受け手の無い書き。
+    fn hand_to_receiver(
+        &self,
+        writer: Writer,
+        asker: &AskerId,
+        layer: PersistScope,
+        puts: &[(String, String)],
+        removes: &[String],
+    ) -> Option<WriteOutcome> {
+        let (Writer::ByName, [(raw_key, value)], []) = (writer, puts, removes) else {
+            return None;
+        };
+        let path = parse_dotted(raw_key).ok()?;
+        let handler = self.sets.find(&path)?;
+        let answer = if layer == PersistScope::Ghost {
+            handler.set(SetRequest {
+                path: &path,
+                raw_key,
+                value,
+            })
+        } else {
+            Err(GHOST_LAYER_ONLY)
+        };
+        Some(match answer {
+            Ok(()) => WriteOutcome::Written,
+            Err(reason) => {
+                tracing::warn!(
+                    target: LOG_TARGET,
+                    event = "property_set_rejected",
+                    asker = asker.as_str(),
+                    key = raw_key.as_str(),
+                    reason,
+                    "SET by name was rejected; nothing was written"
+                );
+                WriteOutcome::Rejected(reason)
+            }
+        })
     }
 
     fn run_effects(&mut self, effects: Vec<Effect>) {

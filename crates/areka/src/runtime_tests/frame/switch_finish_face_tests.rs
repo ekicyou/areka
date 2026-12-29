@@ -200,6 +200,7 @@ fn shell_switch_resolves_with_the_current_face_windowposition() {
             restored: Vec::new(),
             boxes: ShellBoxAssets::default(),
             cursors: ShellCursorAssets::default(),
+            tooltips: Default::default(),
             declared: [0, 1].into(),
             shell_source: None,
         };

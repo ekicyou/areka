@@ -107,9 +107,19 @@
 
 - ツールチップの部品は `shell-tooltip` が作る。この spec は、同じ口（`TooltipPort`・`TooltipRequest`・`TooltipProgress`）を使い、別の部品を作らない。待ち時間と文字の決め方は、この spec が決める。
 - 避ける範囲には、語の矩形とカーソルを合わせた矩形を渡せる。
-- 出どころ: `shell-tooltip/requirements.md`「Boundary Context」、同 `design.md`「TooltipPort」。
+- 出どころ: `completed/shell-tooltip/requirements.md`「Boundary Context」、同 `design.md`「TooltipPort」。
 
 ## 申し送り（`sakura-time-critical` より・2026-12-24）
 
 - `OnChoiceEnter`・`OnChoiceHover`・`OnAnchorEnter`・`OnAnchorHover` は、`\t` の区間の間は送らない。イベントを足すこの spec が当てはめる。
 - 出どころ: `sakura-time-critical/requirements.md`「Boundary Context」。
+
+## 申し送り（`shell-tooltip` より・2026-12-29・着地）
+
+- 部品と口は着地した。`TooltipPort`（`crates/areka-input/src/tooltip_port.rs`）に `ready`・`show`・`progress`・`hide` がある。部品の種類は、実機で測って `Flyout` に決めた。
+- 同時に出るのは 1 つだけで、後の `show` は前のツールチップを消す。論点: キャラクターの当たり判定の番とバルーンの範囲の番が同じ時に出そうとしたとき、どちらを残すか。
+- SHIORI への問い合わせは `KanadeMsg::ReferencedResourceQuery` で送れる。リソースの名前は許可の表（`crates/areka-kanade/src/schedule/resources.rs`）に足す。
+- カーソルの大きさは Windows の設定で変わる。避ける範囲は `crates/areka-input/src/cursor_answer.rs` の答えを使う。
+- 主画面より上の画面での位置は、実機で合うことを確かめた（棚卸㉓の申し送り。`areka-reactor` の部品での結果で、`wintf` の口は使っていない）。
+- 台詞でバルーンが手前へ上げ直されても、ツールチップはその手前に残る作りだが、バルーンとの順は実機で測っていない。
+- 出どころ: `completed/shell-tooltip/design.md` の「TooltipPort」、同じフォルダの `measurements.md`。

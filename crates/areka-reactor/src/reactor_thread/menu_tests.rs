@@ -7,6 +7,7 @@ use super::*;
 use crate::api::PictureSource;
 use crate::bindings::{ERROR_FILE_NOT_FOUND, ElementTheme};
 use crate::reactor_thread::host::theme_from;
+use crate::reactor_thread::tooltip;
 
 #[test]
 fn a_picked_item_is_selected_once_when_the_menu_closes() {
@@ -235,6 +236,25 @@ fn two_open_text_windows_are_both_left_out_of_the_menu_windows() {
     assert!(!counts_as_reactor_window(true, version, &texts));
     assert!(!counts_as_reactor_window(true, readme, &texts));
     assert!(counts_as_reactor_window(true, host, &texts));
+}
+
+#[test]
+fn a_tooltip_window_is_not_counted_as_a_menu_window_until_it_closes() {
+    let (host, tip, popup) = (window(1), window(3), window(5));
+    tooltip::tests::note_window(4, tip);
+    assert!(!is_menu_window(tip, host, &left_out()));
+    assert!(is_menu_window(popup, host, &left_out()));
+    tooltip::tests::tell_closed(4);
+    assert!(is_menu_window(tip, host, &left_out()));
+}
+
+#[test]
+fn a_menu_is_open_until_its_outcome_is_decided() {
+    assert!(!is_open());
+    PARTS.with_borrow_mut(|parts| parts.verdict.begin(1));
+    assert!(is_open());
+    on_closed(1);
+    assert!(!is_open());
 }
 
 #[test]

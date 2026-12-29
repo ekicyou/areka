@@ -12,8 +12,10 @@
 //! # 帯を当てる手順
 //!
 //! 3 つの指令はどれも「その窓をその帯の最上へ置く」なので、今の重なりで奥の窓から順に
-//! 当てると、最後の並びは当てた順＝元の並びになる。並べ方は [`back_to_front`]、挿入位置は
-//! [`band_insert_after`]、当てた後の確かめは [`expected_band`] の純関数が決める。
+//! 当てると、最後の並びは当てた順＝元の並びになる。入る・手前へ出すは、上限の窓
+//! （[`BandCeiling`]）が在れば帯の最上でなくそのすぐ下へ置く。並びの決まりは同じ。
+//! 並べ方は [`back_to_front`]、挿入位置は [`band_insert_after`]、当てた後の確かめは
+//! [`expected_band`] の純関数が決める。
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -68,6 +70,22 @@ impl WindowBandQueue {
     }
 }
 
+/// 帯へ入れる窓・上げる窓が、そのすぐ下に留まる窓（上限の窓）を答える口。無ければ帯の最上へ出す。
+///
+/// 上限の窓は別のスレッドが出し入れしてよい。書き込みのたびに呼ぶので、待たずに答えること。
+#[derive(Resource, Clone, Copy)]
+pub struct BandCeiling(pub fn() -> Option<WindowHandle>);
+
+/// 今使える上限の窓。帯の外の窓の下へ入れると帯の印を失うので、帯に居る窓だけを答える。
+/// 消えた窓の番号は別のアプリの窓が使い回しうるので、自分のプロセスの窓に限る。
+pub(super) fn open_ceiling(world: &World, written: &[(Entity, HWND)]) -> Option<HWND> {
+    let hwnd = (world.get_resource::<BandCeiling>()?.0)()?.hwnd();
+    let usable = os_in_band(hwnd) == Some(true)
+        && os_is_ours(hwnd)
+        && written.iter().all(|&(_, own)| own != hwnd);
+    usable.then_some(hwnd)
+}
+
 /// 純関数：今の重なりの順位（0 が最上）で奥から手前へ並べる。
 ///
 /// 順位が測れない窓は奥の端へ置く（手前の窓の並びを崩さない側へ倒す）。測れない窓どうし・
@@ -87,7 +105,8 @@ pub(crate) fn back_to_front(
     keyed.into_iter().map(|(_, w)| w).collect()
 }
 
-/// 純関数：指令 → 1 回目の挿入位置（Enter・Raise = `HWND_TOPMOST`・Leave = `HWND_NOTOPMOST`）。
+/// 純関数：指令 → 上限の窓が無いときの 1 回目の挿入位置（Enter・Raise = `HWND_TOPMOST`・
+/// Leave = `HWND_NOTOPMOST`）。
 ///
 /// Raise は当てる前に帯の外だった窓を、続けて `HWND_NOTOPMOST` で帯の外の最上へ戻す
 /// （[`apply_op`]・帯は変えない）。
@@ -127,15 +146,19 @@ pub fn apply_window_band(world: &mut World) {
     thread_local! {
         static FRESH: CachedQuery<(Entity, &'static WindowHandle), Fresh> = const { Cell::new(None) };
     }
-    // 作る時点で帯に入り損ねた窓の保険。帯に居る窓には書かない。
-    let outside: Vec<Entity> = with_cached_query(&FRESH, world, |q, world| {
+    // 帯の中に作った窓は帯の最上に出るので、上限の窓があるときは下へ入れ直す。
+    // 作る時点で帯に入り損ねた窓の保険も兼ね、どちらでもない窓には書かない。
+    let misplaced: Vec<Entity> = with_cached_query(&FRESH, world, |q, world| {
         q.iter(world)
-            .filter(|(_, handle)| os_in_band(handle.hwnd()) != Some(true))
+            .filter(|(entity, handle)| {
+                let hwnd = handle.hwnd();
+                os_in_band(hwnd) != Some(true) || open_ceiling(world, &[(*entity, hwnd)]).is_some()
+            })
             .map(|(entity, _)| entity)
             .collect()
     });
-    if !outside.is_empty() {
-        apply_op(world, BandOp::Enter, &outside);
+    if !misplaced.is_empty() {
+        apply_op(world, BandOp::Enter, &misplaced);
     }
 }
 
@@ -160,7 +183,7 @@ fn apply_op(world: &World, op: BandOp, entities: &[Entity]) {
 
     let ranks = measure_ranks(&targets);
     let ordered = back_to_front_or_warn(&targets, |hwnd| ranks.get(&key(hwnd)).copied());
-    let applied = write_band(op, &ordered);
+    let applied = write_band(world, op, &ordered);
     debug!(?op, applied, skipped, "[window_band] applied");
 }
 
@@ -181,7 +204,7 @@ pub(super) fn back_to_front_or_warn(
 }
 
 /// 指令を `ordered`（奥から手前）の順に書いて帯の印を確かめ、全部の書き込みが通った窓の数を返す。
-pub(super) fn write_band(op: BandOp, ordered: &[(Entity, HWND)]) -> usize {
+pub(super) fn write_band(world: &World, op: BandOp, ordered: &[(Entity, HWND)]) -> usize {
     // 裏のプロセスは HWND_TOP では入力先の窓の手前へ出られない（SetWindowPos の注記）。
     // Raise は帯の最上へ上げてから、当てる前に帯の外だった窓を帯の外の最上へ戻す。
     let back_out: Vec<HWND> = match op {
@@ -193,19 +216,34 @@ pub(super) fn write_band(op: BandOp, ordered: &[(Entity, HWND)]) -> usize {
         _ => Vec::new(),
     };
     let mut failed = Vec::new();
-    let mut write = |hwnd: HWND, insert_after: HWND| {
-        // 1 枚の失敗で止めず、残りの窓を書く。
-        if let Err(error) = os_write(hwnd, insert_after) {
-            warn!(hwnd = format!("0x{:X}", key(hwnd)), ?op, %error, "[window_band] SetWindowPos failed");
-            failed.push(key(hwnd));
-        }
+    // 1 枚の失敗で止めず、残りの窓を書く。
+    let mut fail = |hwnd: HWND, error: windows_core::Error| {
+        warn!(hwnd = format!("0x{:X}", key(hwnd)), ?op, %error, "[window_band] SetWindowPos failed");
+        failed.push(key(hwnd));
     };
-    let insert_after = band_insert_after(op);
-    for (_, hwnd) in ordered {
-        write(*hwnd, insert_after);
+    let edge = band_insert_after(op);
+    let ceiling = || match op {
+        BandOp::Enter | BandOp::Raise => open_ceiling(world, ordered),
+        BandOp::Leave => None,
+    };
+    // 途中で上限の窓が開くか消えると、窓ごとに挿入位置が違って並びが崩れうる。そのときだけ、
+    // 全部をもう 1 回書いて並びを戻す。
+    for _ in 0..2 {
+        let mut used = Vec::with_capacity(ordered.len());
+        for &(_, hwnd) in ordered {
+            match write_below(hwnd, edge, ceiling) {
+                Ok(insert_after) => used.push(insert_after),
+                Err(error) => fail(hwnd, error),
+            }
+        }
+        if used.windows(2).all(|pair| pair[0] == pair[1]) {
+            break;
+        }
     }
-    for hwnd in &back_out {
-        write(*hwnd, HWND_NOTOPMOST);
+    for &hwnd in &back_out {
+        if let Err(error) = os_write(hwnd, HWND_NOTOPMOST) {
+            fail(hwnd, error);
+        }
     }
     let applied = ordered
         .iter()
@@ -227,6 +265,39 @@ pub(super) fn write_band(op: BandOp, ordered: &[(Entity, HWND)]) -> usize {
         }
     }
     applied
+}
+
+/// 上限の窓のすぐ下へ、無ければ `edge` へ 1 枚書き、使った挿入位置を返す。
+///
+/// 上限の窓は別のスレッドが開くので、無いと読んでから書くまでの間に開くと、その手前へ出てしまう。
+/// `edge` へ書いた後に読み直し、開いていれば下へ入れ直す。消えていて断られたときも読み直す。
+fn write_below(
+    hwnd: HWND,
+    edge: HWND,
+    ceiling: impl Fn() -> Option<HWND>,
+) -> windows_core::Result<HWND> {
+    let (mut at_edge, mut refused) = (false, None);
+    loop {
+        match ceiling().filter(|&above| refused != Some(above)) {
+            Some(above) => match os_write(hwnd, above) {
+                Ok(()) => return Ok(above),
+                Err(error) => {
+                    debug!(
+                        hwnd = format!("0x{:X}", key(hwnd)),
+                        above = format!("0x{:X}", key(above)),
+                        %error,
+                        "[window_band] the window to stay below was refused"
+                    );
+                    refused = Some(above);
+                }
+            },
+            None if at_edge => return Ok(edge),
+            None => {
+                os_write(hwnd, edge)?;
+                at_edge = true;
+            }
+        }
+    }
 }
 
 /// 対象の窓の今の重なりの順位（0 が最上）を、最上の窓から辿って測る。
@@ -254,7 +325,7 @@ fn key(hwnd: HWND) -> usize {
 }
 
 // ============================================================================
-// 実行環境への窓口（5 本・テストでは [`band_double`] へ差し替える）
+// 実行環境への窓口（6 本・テストでは [`band_double`] へ差し替える）
 // ============================================================================
 
 /// 最上のトップレベル窓。
@@ -296,10 +367,19 @@ pub(super) fn os_is_other_app(hwnd: HWND) -> bool {
     if let Some(scripted) = band_double::is_other_app(hwnd) {
         return scripted;
     }
+    !os_is_ours(hwnd) && is_window_visible(hwnd)
+}
+
+/// 自分のプロセスの窓か。
+fn os_is_ours(hwnd: HWND) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(other_app) = band_double::is_other_app(hwnd) {
+        return !other_app;
+    }
     let mut process = 0;
     // SAFETY: 渡すのは窓の番号と、呼び出しの間だけ生きる u32。消えた番号では書かれず 0 のまま。
     unsafe { GetWindowThreadProcessId(hwnd, &mut process) };
-    process != std::process::id() && is_window_visible(hwnd)
+    process == std::process::id()
 }
 
 /// 重なりを直に書く（位置・大きさ・活性を変えない）。
@@ -334,6 +414,10 @@ pub mod band_double;
 #[cfg(test)]
 #[path = "window_band_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "window_band_ceiling_tests.rs"]
+mod ceiling_tests;
 
 #[cfg(test)]
 #[path = "window_band_real_tests.rs"]

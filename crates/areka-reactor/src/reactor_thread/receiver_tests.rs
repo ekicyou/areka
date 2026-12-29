@@ -1,22 +1,20 @@
 use std::cell::RefCell;
 use std::ptr::null_mut;
-use std::sync::atomic::AtomicBool;
-use std::sync::mpsc;
-use std::sync::{Arc, OnceLock};
 
 use log_capture_kit::capture;
 use windows_core::{PCWSTR, w};
 
 use super::*;
-use crate::api::{HiddenWindow, Notice, NotifyIconSource, PictureSource, TraySource};
+use crate::api::{HiddenWindow, Notice};
 use crate::bindings::{
     CreateWindowExW, DestroyWindow, GetModuleHandleW, IsWindow, NIN_KEYSELECT, NIN_SELECT, WM_APP,
     WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
     WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use crate::bridge::Event;
+use crate::reactor_thread::BODY;
+use crate::reactor_thread::tests::install_body;
 use crate::reactor_thread::tray::{self, RETRY_TIMER, TrayInput};
-use crate::reactor_thread::{BODY, Body, EventSender};
 
 const ICON_MESSAGE: u32 = WM_APP as u32 + 7;
 const TASKBAR_CREATED: u32 = 0xC123;
@@ -76,35 +74,6 @@ fn callback(click: Click) -> String {
             click
         }
     )
-}
-
-fn install_body() -> mpsc::Receiver<Event> {
-    let (_jobs_tx, jobs) = mpsc::channel();
-    let (tx, rx) = mpsc::channel();
-    BODY.set(Some(Body {
-        jobs,
-        events: EventSender(tx),
-        stop: Arc::new(AtomicBool::new(false)),
-        waker: Arc::new(OnceLock::new()),
-        icon: NotifyIconSource {
-            ico_bytes: &[],
-            ico_path: Default::default(),
-            tooltip: String::new(),
-        },
-        tray: TraySource {
-            standard_icon: 0,
-            decode: |_| Err(String::new()),
-        },
-        menu_pictures: PictureSource {
-            resolve: |dir, file| Ok(dir.join(file)),
-            decode: |_| Err(String::new()),
-        },
-        startup: None,
-        ready: false,
-        exiting: false,
-        failure: None,
-    }));
-    rx
 }
 
 /// 上流の受ける窓と同じ題の、見えない窓。

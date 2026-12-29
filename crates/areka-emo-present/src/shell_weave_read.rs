@@ -114,9 +114,10 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         mut issues,
         undrawn,
         image_elements,
-        // 箱とカーソルは相手から引き継がない。
+        // 箱・カーソル・ツールチップは相手から引き継がない。
         boxes: _,
         cursor_braces: _,
+        tooltip_braces: _,
     } = parse_all(&text_of(SURFACES_TXT)?);
     let AliasFile {
         aliases,

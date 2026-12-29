@@ -59,7 +59,7 @@ const SHOWN: &str = "event=\"menu_shown\"";
 const SELECTED: &str = "event=\"menu_selected\"";
 const DISMISSED: &str = "event=\"menu_dismissed\"";
 const FALLBACK: &str = "event=\"menu_fallback\"";
-const OPENED: &str = "event=\"reactor_part_opened\"";
+const OPENED: &str = "[menu::on_opened] menu opened";
 const HELD: &str = "event=\"mouse_held_by_menu\"";
 const SHIORI_REQUEST: &str = "event=\"shiori_request\"";
 const MOUSE_PRESSES: [&str; 3] = ["id=OnMouseDown", "id=OnMouseUp", "id=OnMouseClick"];

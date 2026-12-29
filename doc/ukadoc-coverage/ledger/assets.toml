@@ -5973,19 +5973,19 @@ note = """
 """
 
 [entry."ukadoc:descript_shell_surfaces:_5f53_305f_308a_5224_5b9a_540d_2c_8868_793a_5185_5bb9:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "shell-tooltip"
 priority = "A12"
 values = ["触れ合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::dispatch_block が名前で振り分ける塊に、ツールチップの塊は入っていない。塊ごと吸収され、中の行は 1 つも残らない。
-areka-parsers の shell モジュールには記録の呼び出しが 1 つも無いので、落としたことはどこにも残らない。
-当たり判定の上に来たときに短い説明を出す道が無い。
-なお、実行時にツールチップの文字を差し替えるためのプロパティ（`seriko.tooltip.text`／`seriko.tooltip.name`）は areka-sylphya の語彙表にあるが、それは SHIORI が実行時に設定する別の仕組みであって、surfaces.txt に書くこの項目とは別である。
-この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-束: 触れた場所に出る説明文・読む経路が無い（先に要る仕組み: 当たり判定の形の拡張）。束の順位: 42——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。tooltipブレス（sakura.tooltips・kero.tooltips・char*.tooltips）の「当たり判定名,表示内容」の行をスコープごとの定義リストに読み、その当たり判定の上でカーソルを止めるとツールチップで出す。定義リストに在る当たり判定は SHIORI へ tooltip を問い合わせない。
+壊れ方: 無い。`,` が無い・当たり判定名が空・表示する文字が空の行と、読めない見出しのブレスは使わず、ほかの行は使う。`//` で始まる行は注として捨てる。
+ログ: 読めない行は shell_tooltip_row_unreadable、読めない見出しは shell_tooltip_heading_unreadable、重なって使わなかった文字の行は shell_tooltip_row_replaced（どれも warn）。
+実装: 転記は crates/areka-parsers/src/shell/tooltip.rs、定義リストと行の読みは crates/areka-runtime/src/shell_tooltip_table.rs、出し消しは crates/areka-input/src/tooltip_turn.rs と crates/areka-reactor/src/reactor_thread/tooltip.rs。
+テスト: crates/areka-parsers/src/shell/tooltip_tests.rs・crates/areka-runtime/src/shell_tooltip_table_tests.rs・crates/areka-input/src/tooltip_turn_state_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#_5f53_305f_308a_5224_5b9a_540d_2c_8868_793a_5185_5bb9:1
 """
 
 [entry."ukadoc:descript_shell_surfaces:add:1"]

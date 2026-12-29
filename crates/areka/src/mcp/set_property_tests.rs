@@ -8,6 +8,7 @@
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -15,10 +16,11 @@ use areka_mcp::ToolContent;
 use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_runtime::spine::SPIN_WAIT;
 use areka_sylphya::persist::{PersistFailure, PersistFailureCause, PersistScope};
-use areka_sylphya::{WriteFailed, WriteOutcome};
+use areka_sylphya::{AskerId, WriteFailed, WriteOutcome};
 use log_capture_kit::capture;
 
 use super::*;
+use crate::sample_test_support::switch_rig;
 use crate::session_tests::events_named;
 use crate::write_queue::WriteQueue;
 
@@ -86,6 +88,48 @@ fn failures() -> [WriteFailed; 3] {
     ]
 }
 
+/// 起動した席のツールチップの文字への、断られる書きの本物の答えと、それを引く表の「場合」。
+fn tooltip_rejections() -> Vec<(WriteOutcome, &'static str)> {
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+    )]);
+    rig.boot("A");
+    let kvs = session_for_test(&rig.world)
+        .and_then(|session| session.runtime())
+        .expect("置き場に実行系がある")
+        .sylphya_reader()
+        .kvs(AskerId::new("ghost/a"));
+    let answers = [
+        (
+            PersistScope::App,
+            "scope(0).textlist(Head).text",
+            "ツールチップの文字をほかの層へ書いた",
+        ),
+        (
+            PersistScope::Ghost,
+            "scope(-1).textlist(Head).text",
+            "ツールチップのスコープが 0 以上の整数でない",
+        ),
+        (
+            PersistScope::Ghost,
+            "scope(0).textlist().text",
+            "ツールチップの当たり判定名が空",
+        ),
+        (
+            PersistScope::Ghost,
+            "scope(0).textlist.index(9999).text",
+            "ツールチップの番号が定義リストの範囲の外",
+        ),
+    ]
+    .map(|(layer, rest, case)| {
+        let name = format!("currentghost.seriko.tooltip.{rest}");
+        (kvs.set(layer, &name, "x"), case)
+    });
+    assert!(rig.shutdown(), "A を降ろせた");
+    answers.into()
+}
+
 /// 全部の結果と、それを引く表の「場合」と、MCP の側で残す記録の event（無ければ None）。
 fn cases() -> Vec<(
     WriteOutcome,
@@ -132,6 +176,9 @@ fn cases() -> Vec<(
             Some("mcp_set_property_withheld"),
         ),
     ];
+    for (outcome, case) in tooltip_rejections() {
+        cases.push((outcome, None, case, None));
+    }
     for failure in failures() {
         cases.push((WriteOutcome::Failed(failure), None, "書けなかった", None));
     }
@@ -321,8 +368,6 @@ fn an_unresolved_target_answers_at_once_and_pushes_nothing() {
 #[test]
 fn a_pushed_call_answers_once_on_the_first_peek_after_the_signal() {
     use crate::mcp::kanade_fake_test_support::try_outcome;
-    use crate::sample_test_support::switch_rig;
-    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
     let mut rig = switch_rig(vec![(
         "A",
@@ -389,9 +434,6 @@ fn the_peek_refuses_when_the_active_ghost_changed_without_reading_the_result() {
 
 #[test]
 fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
-    use crate::sample_test_support::switch_rig;
-    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
-
     let mut rig = switch_rig(vec![(
         "A",
         FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),

@@ -10,6 +10,8 @@ mod notify_icon;
 mod pointed;
 mod receiver;
 mod routed_handler;
+mod tooltip;
+mod tooltip_place;
 mod tray;
 mod tray_picture;
 mod window;
@@ -23,8 +25,9 @@ use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
 
 use crate::api::{
-    FoundationConfig, HiddenWindow, Notice, NotifyIconSource, PartDescription, PictureSource,
-    PointedRow, REQUIRED_RUNTIME, RuntimeCheck, StartFailure, TraySource, UnavailableReason,
+    FoundationConfig, HiddenWindow, MenuDescription, Notice, NotifyIconSource, PartDescription,
+    PictureSource, PointedRow, REQUIRED_RUNTIME, RuntimeCheck, ScreenPoint, StartFailure,
+    TooltipDescription, TraySource, UnavailableReason,
 };
 use crate::bindings::HWND;
 use crate::bridge::{EndCause, Event, Job, PartEnd, Ticket};
@@ -32,6 +35,8 @@ use crate::runtime_check::{self, RuntimeReport};
 use host::XamlHost;
 use menu::MenuPart;
 use menu_picture::MenuPictures;
+use tooltip::TooltipPart;
+pub use tooltip::tooltip_window;
 use tray::{OsShell, TrayIcons, TrayInput};
 
 /// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。
@@ -313,9 +318,10 @@ struct Body {
     failure: Option<String>,
 }
 
-/// 土台の窓と部品。`menu` が先に落ち、一覧の絵の読み手もそこで終わる。
+/// 土台の窓と部品。部品が窓より先に落ち、一覧の絵の読み手もそこで終わる。
 struct Stage {
     menu: MenuPart,
+    tooltip: TooltipPart,
     host: XamlHost,
 }
 
@@ -446,6 +452,7 @@ impl StageSteps for OsStage {
         let host = XamlHost::create(on_ready).map_err(|e| format!("XamlHost::create: {e}"))?;
         STAGE.set(Some(Stage {
             menu: MenuPart::new(report_part, pictures),
+            tooltip: TooltipPart::new(report_part),
             host,
         }));
         Ok(())
@@ -561,30 +568,74 @@ fn run_job(job: Job) {
     tray::drain();
 }
 
-fn run_part_job(job: Job, stage: Option<&Stage>) {
+/// 部品の仕事が呼ぶ口（本番は `Stage`）。
+trait PartSteps {
+    fn menu_is_open(&self) -> bool;
+    fn open_menu(&self, ticket: Ticket, at: ScreenPoint, menu: &MenuDescription);
+    fn close_menu(&self, ticket: Ticket);
+    fn open_tooltip(&self, ticket: Ticket, at: ScreenPoint, tip: &TooltipDescription);
+    fn close_tooltip(&self, ticket: Ticket);
+    fn retire_tooltip(&self);
+}
+
+impl PartSteps for Stage {
+    fn menu_is_open(&self) -> bool {
+        menu::is_open()
+    }
+
+    fn open_menu(&self, ticket: Ticket, at: ScreenPoint, menu: &MenuDescription) {
+        self.menu.open(&self.host, ticket, at, menu);
+    }
+
+    fn close_menu(&self, ticket: Ticket) {
+        self.menu.close(ticket);
+    }
+
+    fn open_tooltip(&self, ticket: Ticket, at: ScreenPoint, tip: &TooltipDescription) {
+        self.tooltip.open(&self.host, ticket, at, tip);
+    }
+
+    fn close_tooltip(&self, ticket: Ticket) {
+        self.tooltip.close(ticket);
+    }
+
+    fn retire_tooltip(&self) {
+        self.tooltip.retire();
+    }
+}
+
+fn run_part_job(job: Job, stage: Option<&impl PartSteps>) {
     match (job, stage) {
-        (
-            Job::Open {
-                ticket,
-                at,
-                part: PartDescription::Menu(menu),
-            },
-            Some(stage),
-        ) => stage.menu.open(&stage.host, ticket, at, &menu),
-        (Job::Open { ticket, .. }, None) => {
-            let detail = "the host window is gone".to_string();
-            error!(
-                event = "reactor_job_failed",
-                ticket,
-                job = "open",
-                detail = %detail,
-                "[reactor_thread::run_job] menu job failed"
-            );
-            report_part(ticket, PartEnd::Failed { detail });
+        (Job::Open { ticket, at, part }, stage) => match (part, stage) {
+            (PartDescription::Menu(menu), Some(stage)) => {
+                stage.retire_tooltip();
+                stage.open_menu(ticket, at, &menu);
+            }
+            // The tooltip would move the host window, which the open menu is placed against.
+            (PartDescription::Tooltip(_), Some(stage)) if stage.menu_is_open() => {
+                fail_open(ticket, "a menu is open")
+            }
+            (PartDescription::Tooltip(tip), Some(stage)) => stage.open_tooltip(ticket, at, &tip),
+            (_, None) => fail_open(ticket, "the host window is gone"),
+        },
+        (Job::Close { ticket }, Some(stage)) => {
+            stage.close_menu(ticket);
+            stage.close_tooltip(ticket);
         }
-        (Job::Close { ticket }, Some(stage)) => stage.menu.close(ticket),
         _ => {}
     }
+}
+
+fn fail_open(ticket: Ticket, detail: &str) {
+    error!(
+        event = "reactor_job_failed",
+        ticket,
+        job = "open",
+        detail = %detail,
+        "[reactor_thread::run_job] part job failed"
+    );
+    let detail = detail.to_string();
+    report_part(ticket, PartEnd::Failed { detail });
 }
 
 /// 右クリックの知らせは、前面を取る権利の在るうちに前面を控えて取ってから送る。

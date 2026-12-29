@@ -82,6 +82,16 @@ pub struct ItemId(pub u32);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PartDescription {
     Menu(MenuDescription),
+    Tooltip(TooltipDescription),
+}
+
+/// 前面もマウスも取らない、文字だけの小さな窓の記述。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TooltipDescription {
+    /// 出す文字。改行の文字だけを改行として扱う。
+    pub text: String,
+    /// 重ねてはならない範囲。
+    pub avoid: ScreenRect,
 }
 
 /// メニューの記述。

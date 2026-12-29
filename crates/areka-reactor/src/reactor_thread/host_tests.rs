@@ -1,40 +1,8 @@
-use std::sync::atomic::AtomicBool;
-use std::sync::mpsc;
-use std::sync::{Arc, OnceLock};
-
 use super::*;
-use crate::api::{HiddenWindow, Notice, NotifyIconSource, PictureSource, TraySource};
+use crate::api::{HiddenWindow, Notice};
 use crate::bridge::Event;
-use crate::reactor_thread::{BODY, Body, EventSender};
-
-fn install_body() -> mpsc::Receiver<Event> {
-    let (_jobs_tx, jobs) = mpsc::channel();
-    let (tx, rx) = mpsc::channel();
-    BODY.set(Some(Body {
-        jobs,
-        events: EventSender(tx),
-        stop: Arc::new(AtomicBool::new(false)),
-        waker: Arc::new(OnceLock::new()),
-        icon: NotifyIconSource {
-            ico_bytes: &[],
-            ico_path: Default::default(),
-            tooltip: String::new(),
-        },
-        tray: TraySource {
-            standard_icon: 0,
-            decode: |_| Err(String::new()),
-        },
-        menu_pictures: PictureSource {
-            resolve: |dir, file| Ok(dir.join(file)),
-            decode: |_| Err(String::new()),
-        },
-        startup: None,
-        ready: false,
-        exiting: false,
-        failure: None,
-    }));
-    rx
-}
+use crate::reactor_thread::BODY;
+use crate::reactor_thread::tests::install_body;
 
 #[test]
 fn a_close_request_becomes_one_notice_and_the_window_is_not_destroyed() {

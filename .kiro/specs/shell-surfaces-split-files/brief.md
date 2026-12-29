@@ -66,3 +66,10 @@
 - 読み込みの入口は `load_shell_target_from(ShellSource, …)` に変わった。字を読む口は `parse_all` で、借りる書き方（`LentText`）を一緒に返す。その中の行の指し方は、`Shell` の並びの添字である。複数のファイルを 1 つの `Shell` にするとき、添字がずれないかを見る。
 - 今の行数: `shell_target.rs` 957、`shell/decode.rs` 954。
 - 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。
+
+## 申し送り（`shell-tooltip` より・2026-12-29・着地）
+
+- `Token::Brace` に、ブレスの中の行をそのまま持つ `raw` が増えた。`.tooltips` で終わる見出しのときだけ中身が入る。
+- 論点: 分けたファイルに書かれた tooltipブレスも読むか。定義の番号は書いた順なので、読む順が `currentghost.seriko.tooltip.scope(ID).textlist.index(ID2)` の答えに出る。
+- 今の行数: `shell_target.rs` 968。
+- 出どころ: `completed/shell-tooltip/design.md` の「TooltipBrace（areka-parsers）」。
