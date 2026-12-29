@@ -12,8 +12,8 @@ use crate::desktop::{
 };
 use crate::picture;
 
-const OPENED: &str = "event=\"reactor_part_opened\"";
-const CLOSED: &str = "event=\"reactor_part_closed\"";
+const OPENED: &str = "[menu::on_opened] menu opened";
+const CLOSED: &str = "[menu::finish] menu closed";
 const THUMBNAIL: &str = "event=\"menu_thumbnail_shown\"";
 const FOCUSED: &str = "signal=GotFocus";
 const ENTERED: &str = "signal=PointerEntered";
