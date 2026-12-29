@@ -8,7 +8,10 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::cell::RefCell;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
 
+use areka_ghost::sink::BootCueSink;
+use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_kanade::ChangeOrigin;
 use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::spine::ScriptedShioriBackend;
@@ -16,6 +19,7 @@ use areka_shiori_client::ExitKind;
 use bevy_ecs::prelude::IntoScheduleConfigs;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
+use dola::cue::{CueSink, TalkCue};
 use sample_ghost_kit::SampleRoot;
 use wintf::AppExit;
 use wintf::ecs::Input;
@@ -48,14 +52,28 @@ fn take_log() -> Vec<&'static str> {
     LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
 
+/// 起動の鍵を受けるたびに記録し、鍵を控える受け口。
+struct KeyProbe(Arc<Mutex<Vec<BootKey>>>);
+
+impl CueSink for KeyProbe {
+    fn emit(&mut self, _cue: TalkCue) {}
+}
+
+impl BootCueSink for KeyProbe {
+    fn clone_box(&self) -> Box<dyn BootCueSink> {
+        Box::new(Self(self.0.clone()))
+    }
+
+    fn bind_boot(&mut self, boot: BootKey) {
+        record(BIND_BOOT);
+        self.0.lock().unwrap().push(boot);
+    }
+}
+
+const BIND_BOOT: &str = "bind_boot";
+
 /// 各欄が名前をスレッドの記録へ足す偽物の組。
 pub(crate) const RECORDING: BodySystems = BodySystems {
-    bind_seat: |_, _| {},
-    forget_seat: |_, _| {},
-    cue_sinks: |world| {
-        record("cue_sinks");
-        (NO_BODY.cue_sinks)(world)
-    },
     stop_reactor: |_, _| record("stop_reactor"),
     open_readme: |_, _, _| record("open_readme"),
     open_settings: |_, _, _| record("open_settings"),
@@ -125,8 +143,8 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
         world
             .resource::<areka_placement::seat::GhostSeatForgetters>()
             .len(),
-        13,
-        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・説明書・切り替えと読み直しの受信端と印・本体の台本の要求の受け端・止まりかけの席・起き終わりの控え・呼び出しの控え・交代モードの鍵・他のゴーストとの線）の消し方の登録の数が違う"
+        12,
+        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・説明書・切り替えと読み直しの受信端と印・止まりかけの席・起き終わりの控え・呼び出しの控え・交代モードの鍵・他のゴーストとの線）の消し方の登録の数が違う"
     );
 }
 
@@ -188,8 +206,8 @@ fn silent() -> FakeShiori {
 }
 
 /// A を窓ごと起こして定常にし、B へ切り替えて B の窓と定常まで回す。窓を開くたびに `SeatWindowsChanged` が 1 件、
-/// 起こすたびに `cue_sinks` の後で `RuntimeWired` → `SeatBound` が 1 件ずつ（鍵は同じ）届く。
-/// B への切替は印で待たせる。`SwitchBootHeld` は B の `cue_sinks` より前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
+/// 起こすたびに、登録した受け口が鍵を受けた後で `RuntimeWired` → `SeatBound` が 1 件ずつ（鍵は同じ）届く。
+/// B への切替は印で待たせる。`SwitchBootHeld` は B の受け口が鍵を受けるより前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
 #[test]
 fn notices_and_body_slots_follow_the_boot_and_switch_order() {
     reset();
@@ -204,6 +222,10 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
         .resource_mut::<Schedules>()
         .add_systems(Input, drain_task_pool_commands);
     register_recording_receiver(&mut rig.world);
+    let keys = Arc::default();
+    rig.world
+        .get_resource_or_init::<ScriptCueSinks>()
+        .register(Box::new(KeyProbe(Arc::clone(&keys))));
     rig.plant_boot_record("A");
     rig.plant_boot_record("B");
 
@@ -283,12 +305,12 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
         (
             (true, true, SwitchVerdict::Accepted, true, true),
             vec![
-                "cue_sinks",
+                BIND_BOOT,
                 "RuntimeWired",
                 "SeatBound",
                 STEADY,
                 "SwitchBootHeld",
-                "cue_sinks",
+                BIND_BOOT,
                 "RuntimeWired",
                 "SeatBound",
                 "SwitchEnded(true)",
@@ -310,4 +332,9 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
         "席を据えた知らせは、結線の知らせと同じ起動の鍵を持つ"
     );
     assert_ne!(wired_boots[0], wired_boots[1]);
+    let keys: Vec<_> = keys.lock().unwrap().iter().copied().map(Some).collect();
+    assert_eq!(
+        keys, wired_boots,
+        "受け口が受けた鍵は、同じ起動の結線の知らせの鍵と同じ"
+    );
 }

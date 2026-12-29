@@ -415,9 +415,6 @@ fn main() -> Result<()> {
 /// 集めた層から本体へ向かう口（`register_systems` へ渡す）。
 pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
     areka_session::body_systems::BodySystems {
-        bind_seat: seat_cues::bind_pending,
-        forget_seat: seat_cues::forget,
-        cue_sinks: seat_cues::cue_sinks,
         stop_reactor: reactor::stop,
         open_readme: menu::readme_window::show_readme,
         open_settings: settings::open_from_script,

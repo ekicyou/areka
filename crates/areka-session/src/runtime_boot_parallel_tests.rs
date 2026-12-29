@@ -97,7 +97,7 @@ fn begun(sink: &dyn BootCueSink) -> Box<dyn BootCueSink> {
 #[test]
 fn parallel_sinks_follow_the_order_of_the_talk_sinks() {
     let rig = stopped_rig();
-    let (talk, _lines) = runtime_sinks(&World::new(), &rig.sources);
+    let (talk, _lines) = runtime_sinks(&World::new(), &rig.sources, BootKey(1));
     let of_talk: Vec<_> = talk
         .iter()
         .flat_map(|sink| reached(&rig, sink.clone_box()))

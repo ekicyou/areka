@@ -81,8 +81,8 @@ fn reached_by(cue: TalkCue) -> Vec<CommandConsumer> {
     let (change_tx, change_rx) = channel();
     let (switch_tx, switch_rx) = channel();
     let (call_tx, call_rx) = channel();
-    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
+    let (install_tx, install_rx) = crate::seat_cues::test_support::bound_channel();
+    let (update_tx, update_rx) = crate::seat_cues::test_support::bound_channel();
     let (lifecycle_tx, lifecycle_rx) = channel();
     let (reload_tx, reload_rx) = channel();
     let (window_state_tx, window_state_rx) = channel();

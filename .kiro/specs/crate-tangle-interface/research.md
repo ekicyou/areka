@@ -882,6 +882,9 @@ B に次を足す。
 | 7.4 | `notices_and_body_slots_follow_the_boot_and_switch_order` の、切替の要求が束の欄 `update_busy` を 1 回読む確かめ（テストは残る） | `areka-session/src/body_systems_tests.rs` | 欄を消した。切替の入口が更新の印を読むことは `areka-session/src/ghost_switch_tests.rs` の `updating_refuses_menu_requests_only` が、印を立てて確かめる |
 | 7.4 | `missing_body_systems_logs_and_answers_idle` の、束が無いときに 2 つの欄が偽と答える確かめ（テストは名前を替えて残る） | `areka/src/session_tests/body_systems_tests.rs` | 欄を消した。印が 1 つも無ければ断らないことは、下の `busy_marks_refuse_update_first` が確かめる |
 | 7.5 | `switch_to_boots_at_once_without_a_hold_from_the_hook` の、材料の無い待ちの印が前から残っていても起こす確かめ（テストは名前を替えて残る） | `areka-session/src/ghost_switch_between_tests.rs` | 待ちは起こす材料を預けた時だけ在る形にしたので、材料の無い印は作れない |
+| 7.6 | `the_boot_wires_the_channel_the_sink_and_the_handoff` の中の、`seat_cues.rs` が 2 つの受け口をインストール → 更新の順に作る行の照合（テストは残る） | `areka/src/runtime_tests/zorder_wiring_tests.rs` | 受け口を作る関数 `seat_cues::cue_sinks` が無くなった。並びは `areka/src/seat_cues_tests.rs` の全部のテストが、`register_body` の後の列をインストール・更新の順に受け取って確かめる。列が areka-session の受け口の後ろに付くことは、同じテストの残る字面と、`areka-session/src/runtime_boot_tests.rs` の `registered_sinks_follow_the_own_sinks_with_the_boot_key` が確かめる |
+| 7.6 | `registration_registers_one_seat_forgetter_per_seat_store` の数のうち、本体の受け端を消す 1 つ（13 → 12。テストは残る） | `areka-session/src/body_systems_tests.rs` | 束の欄 `forget_seat` を呼ぶ消し方が無くなった。`seat_cues::forget` の登録は `areka/src/body_register_tests.rs` の `register_body_registers_one_seat_forgetter_per_feature`（3 → 4）が数える |
+| 7.6 | `the_areka_table_lists_every_file_that_wakes_the_tick` ほかが読む表 `AREKA_PRODUCERS` の、`install_cue.rs`・`update_cue.rs` の 2 行（テストは残る） | `areka/src/tick_gate_config_producers_tests.rs` | 2 つの受け口は、起こす送り口を直接持たず `seat_cues.rs` の `BootSender` を通して送る。起こす口の行は `areka/seat_cues.rs` に在る |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -904,6 +907,11 @@ B に次を足す。
 | 7.5 | `areka-session/src/ghost_switch_between_tests.rs` の `switch_to_waits_after_closing_windows_when_the_hook_holds`・`switch_to_boots_at_once_without_a_hold_from_the_hook` | 同じファイルの `switch_to_waits_after_closing_windows_when_the_mark_holds`・`switch_to_boots_at_once_without_a_mark`（待たせるのは束の口でなく印 `BootHold`） |
 | 7.5 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `overwrite_between` の位置の確かめ | 同じテストの、知らせ `SwitchBootHeld` の位置の確かめ（並びは同じ。受け手がその場で続きを起こす） |
 | 7.5 | `areka/src/install/desk_tests.rs` の `run_between_answers_down_only_on_the_switch_to_the_held_destination`（窓口の口を直接呼ぶ） | 同じ名前（切替先を比べる所が areka-session へ移ったので、`switch_to` を通して確かめる。期待は同じ） |
+| 7.6 | `areka/src/seat_cues_tests.rs` の 4 本（`each_boot_binds_its_sinks_to_the_seat_seated_after_it`・`a_forgotten_seat_has_no_inbox`・`rebinding_a_leaves_b_requests_on_b`・`rebinding_a_seat_with_unread_requests_logs_what_it_drops`） | 同じ名前（受け口は `register_body` が登録した列から鍵つきで複製し、席は知らせ `SeatBound` で据える。期待は同じ） |
+| 7.6 | `areka-session/src/runtime_boot_tests.rs` の `sinks_are_seventeen_ending_with_reload_window_state_call_balloon_face_and_other_ghost` | 同じファイルの `own_sinks_are_fifteen_ending_with_reload_window_state_call_balloon_face_and_other_ghost`（areka-session の受け口だけを数える。17 → 15。どの受け口がどの線へ送るかの期待は同じ） |
+| 7.6 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `cue_sinks` の位置の確かめ | 同じテストの、登録した受け口が鍵を受けた位置の確かめ（並びは同じ。鍵が同じ起動の結線の知らせの鍵と同じことも足した） |
+| 7.6 | `areka-session/src/ghost_seats_sender_drop_tests.rs` の `a_failed_boot_leaves_no_sender`（束の欄 `cue_sinks` の中で起動の起点を消す） | 同じ名前（登録した受け口が鍵を受けたときに消す。期待は同じ） |
+| 7.6 | `areka/src/install/install_cue_tests.rs` の、台本の文字列を窓口まで通す 3 本（受け口へ窓口の生の送り口を渡す） | 同じ名前（受け口の要求を、テストが窓口の生の送り口へ渡す。期待は同じ。本番の道は `areka/src/seat_cues_tests.rs` の `a_boot_script_request_reaches_the_desk_once_across_a_runtime_rebuild` が通す） |
 
 7.3 で消したテストは無い。
 

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use areka_input::input_slot::InputSlot;
+use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use bevy_ecs::schedule::common_conditions::resource_exists;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
@@ -154,6 +155,10 @@ pub(crate) fn register(world: &mut World) {
     let fetch_gate = Arc::new(WorkGate::default());
     let desk = desk::InstallDesk::new(gate.clone(), fetch_gate.clone());
     desk::insert_desk(world, desk);
+    let sink = install_cue::InstallCueSink::new(crate::seat_cues::open(world));
+    world
+        .get_resource_or_init::<ScriptCueSinks>()
+        .register(Box::new(sink));
     world.resource_mut::<Schedules>().add_systems(
         Input,
         desk::drain

@@ -55,7 +55,6 @@ use tracing::dispatcher::DefaultGuard;
 use tracing::subscriber::Interest;
 use tracing::{Dispatch, Metadata, span};
 use wintf::ecs::window::WindowBandQueue;
-use wintf::ecs::world::waking_channel;
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
 use wintf::executor::JoinHandle;
 
@@ -374,8 +373,14 @@ impl TalkRig {
                 boxes: wiring.boxes,
                 // 台本ごとに出どころの控えを作る受け口も並べ、その控えが残らないことまで数える。
                 extra_sinks: vec![
-                    Box::new(InstallCueSink::with_readonly(waking_channel().0, false)),
-                    Box::new(UpdateCueSink::with_readonly(waking_channel().0, false)),
+                    Box::new(InstallCueSink::with_readonly(
+                        crate::seat_cues::test_support::bound_channel().0,
+                        false,
+                    )),
+                    Box::new(UpdateCueSink::with_readonly(
+                        crate::seat_cues::test_support::bound_channel().0,
+                        false,
+                    )),
                     Box::new(TalkProbe {
                         gate: Arc::clone(&gate),
                         playing: false,

@@ -3,6 +3,7 @@
 //! メニューと台本の受け口は、対象を解く前の要求 [`RawUpdateRequest`] を窓口へ運び、窓口が解いた
 //! 依頼 [`UpdateOrder`] を手続きへ渡す。取得・照合・確定は `areka-update` のエンジンに任せる。
 
+use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_interface::seat_ghost::seat_ghost;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -255,6 +256,10 @@ fn judge(
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
     desk::insert_desk(world, desk::UpdateDesk::new(gate.clone()));
+    let sink = update_cue::UpdateCueSink::new(crate::seat_cues::open(world));
+    world
+        .get_resource_or_init::<ScriptCueSinks>()
+        .register(Box::new(sink));
     world.resource_mut::<Schedules>().add_systems(
         Input,
         desk::drain

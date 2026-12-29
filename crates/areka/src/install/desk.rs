@@ -200,7 +200,7 @@ pub(crate) fn drain(world: &mut World) {
         return;
     };
     raws.extend(
-        crate::seat_cues::take_install(world)
+        crate::seat_cues::take::<RawInstallRequest>(world)
             .into_iter()
             .map(|(seat, raw)| (Some(seat), raw)),
     );
@@ -303,6 +303,7 @@ fn start_pick<F>(
 where
     F: FnOnce() -> Result<Option<PathBuf>, PickError> + Send + 'static,
 {
+    let seat_tx = seat.and_then(|seat| crate::seat_cues::install_sender(world, seat));
     let Some(desk) = world.get_non_send::<InstallDesk>() else {
         tracing::debug!(
             event = "install_pick_no_desk",
@@ -312,9 +313,7 @@ where
         );
         return None;
     };
-    let tx = seat
-        .and_then(|seat| crate::seat_cues::install_sender(world, seat))
-        .unwrap_or_else(|| desk.raw_tx.clone());
+    let raw_tx = desk.raw_tx.clone();
     spawn_pick(
         &desk.picking,
         &PickLabels {
@@ -326,7 +325,12 @@ where
         },
         suppressed,
         pick,
-        move |result| send_pick(result, &tx),
+        move |result| {
+            send_pick(result, |request| match &seat_tx {
+                Some(tx) => tx.send(request).is_ok(),
+                None => raw_tx.send(request).is_ok(),
+            })
+        },
     )
 }
 
@@ -402,7 +406,10 @@ impl Drop for PickingFlag {
 
 /// 選ぶ画面の結果を窓口へ流す（選ぶ画面のスレッド）。選ばれたら出どころ「メニュー」の生の要求 1 件、
 /// 取り消しは `info!`、出せなければ `error!` でどちらも 0 件。
-fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &WakingSender<RawInstallRequest>) {
+fn send_pick(
+    result: Result<Option<PathBuf>, PickError>,
+    send: impl FnOnce(RawInstallRequest) -> bool,
+) {
     match result {
         Ok(Some(path)) => {
             let shown = path.display().to_string();
@@ -410,7 +417,7 @@ fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &WakingSender<RawIn
                 path,
                 origin: InstallOrigin::Menu,
             };
-            if tx.send(request).is_err() {
+            if !send(request) {
                 tracing::warn!(
                     event = "install_pick_send_failed",
                     path = shown,

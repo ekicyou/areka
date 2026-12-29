@@ -23,7 +23,10 @@ use super::*;
 use crate::install::InstallOrigin;
 use crate::install::judge::{ScriptRequest, script_request};
 use crate::menu::{Frame, MenuContext, install_frame, wire_menu};
+use crate::seat_cues::test_support::put_fake_cues_for_test;
 use crate::session_tests::{events_named, levels_of, warn_or_worse};
+use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};
 
 /// 絶対パスの書庫（fs は読まない＝在る必要はない）。
@@ -227,6 +230,72 @@ fn suppressed_pick_starts_no_thread_and_queues_nothing() {
     );
 }
 
+// ---------------------------------------------------------------- 選んだ席
+
+/// 選ばれた書庫は、画面を出した席の注文になる。画面が出ている間に席を据え直すか忘れると、注文は窓口へ届かない。
+#[test]
+fn a_choice_becomes_an_order_of_the_seat_that_opened_the_dialog() {
+    use areka_placement::seat::forget_seat;
+    type WhileOpen = fn(&mut World, GhostSeatId);
+    let cases: [(WhileOpen, bool); 3] = [
+        (|_, _| {}, true),
+        (
+            |world, seat| {
+                put_fake_cues_for_test(world, seat);
+                drain_layer_notices(world);
+            },
+            false,
+        ),
+        (forget_seat, false),
+    ];
+    for (while_open, arrives) in cases {
+        let (mut world, _orders) = rig();
+        with_desk(&mut world, |desk| desk.busy = true);
+        let mut names = || {
+            let names = GhostSeatNames {
+                name: String::new(),
+                sakura_name: String::new(),
+            };
+            GhostSeatIndex::allocate(&mut world, names).0
+        };
+        let (a, b) = (names(), names());
+        put_fake_cues_for_test(&mut world, a);
+        put_fake_cues_for_test(&mut world, b);
+        let (choose, chosen) = mpsc::channel();
+        let handle = start_pick(&mut world, Some(b), false, move || {
+            chosen.recv_timeout(SPIN_WAIT).expect("選ぶ合図");
+            Ok(Some(PathBuf::from(ABSOLUTE)))
+        })
+        .expect("選ぶ画面のスレッドが起きる");
+
+        while_open(&mut world, b);
+        choose.send(()).expect("選ぶ画面のスレッドが待っている");
+        assert!(join_thread_bounded("選ぶ画面のスレッドの終わり", None, handle).is_ok());
+        drain(&mut world);
+
+        let expected = InstallOrder {
+            archives: vec![PathBuf::from(ABSOLUTE)],
+            origin: InstallOrigin::Menu,
+            seat: Some(b),
+        };
+        assert_eq!(
+            crate::install::queued_orders(&world),
+            Vec::from_iter(arrives.then_some(expected))
+        );
+    }
+}
+
+/// 選ばれた書庫を送れなければ、`install_pick_send_failed` の警告を 1 件残す。
+#[test]
+fn a_choice_that_cannot_be_sent_warns_once() {
+    let ((), events) = capture(|| send_pick(Ok(Some(PathBuf::from(ABSOLUTE))), |_| false));
+
+    assert_eq!(
+        levels_of(&events, "install_pick_send_failed"),
+        vec![Level::WARN]
+    );
+}
+
 // ---------------------------------------------------------------- 選ぶ画面の結果
 
 /// 取り消しは `info!(install_pick_cancelled)`、出せなければ `error!(install_pick_failed)` で、
@@ -259,7 +328,7 @@ fn pick_results_are_logged_and_only_a_choice_is_sent() {
     for (result, expected, event, level) in cases {
         let label = format!("{result:?}");
         let (tx, rx) = wintf::ecs::world::waking_channel();
-        let ((), events) = capture(|| send_pick(result, &tx));
+        let ((), events) = capture(|| send_pick(result, |request| tx.send(request).is_ok()));
         let logged = levels_of(&events, event);
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), expected, "{label}");
         if event.is_empty() {

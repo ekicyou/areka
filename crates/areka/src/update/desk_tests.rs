@@ -39,7 +39,7 @@ struct Rig {
     /// kanade の代わり（置き場のゴーストの送出端の受信端）。
     kanade: Receiver<KanadeMsg>,
     /// 席の台本の受け口と同じ送り口。
-    script: WakingSender<RawUpdateRequest>,
+    script: crate::seat_cues::BootSender<RawUpdateRequest>,
     _root: TempPath,
 }
 

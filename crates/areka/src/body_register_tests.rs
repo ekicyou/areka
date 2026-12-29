@@ -174,8 +174,8 @@ fn register_body_registers_one_seat_forgetter_per_feature() {
 
     assert_eq!(
         world.resource::<GhostSeatForgetters>().len(),
-        3,
-        "メニュー・インストール・更新の消し方の登録の数が違う"
+        4,
+        "メニュー・台本の要求の席・インストール・更新の消し方の登録の数が違う"
     );
 }
 

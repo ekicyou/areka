@@ -20,8 +20,8 @@ use areka_parsers::charset::DefaultEncoding;
 use bevy_ecs::world::World;
 use tracing::{error, warn};
 
-use crate::body_systems::BodySystems;
 use crate::readme::readme_cue::ReadmeCueSink;
+use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_runtime::RuntimeInputs;
 use areka_runtime::balloon_face_cue::BalloonFaceCueSink;
 use areka_runtime::call_cue::{CallCueSink, CallRequestRaw};
@@ -59,14 +59,16 @@ struct RuntimeLines {
 /// 0. スコープの名指し（先頭——名指しが、その後に続く合図より先に UI の線へ入るため）
 /// 1. surface（seriko）2. 文字（1・2 は上限を越えるスコープの合図を落とす包みの中）3. `\![move]`
 /// 4. 表示ライフサイクル（文字より**後**——起床旗 PRESENT が文字 cue より先に倒れないため）5. 重なり
-/// 6. 開く系（readme）7. 中断を禁じる旗 8. ゴーストの切替 9. インストール 10. 更新
-/// 11. シェル／バルーンの切替 12. 読み直し 13. 常に手前 14. ゴーストの呼び出し 15. バルーンの面 16. 他のゴーストとの線。
+/// 6. 開く系（readme）7. 中断を禁じる旗 8. ゴーストの切替 9. シェル／バルーンの切替 10. 読み直し 11. 常に手前
+/// 12. ゴーストの呼び出し 13. バルーンの面 14. 他のゴーストとの線。
+///
+/// その後ろに、上の層が登録した受け口の列の複製（起動の鍵 `boot` を渡した物）が登録の順に続く。
 ///
 /// 重なりから後ろはどれも「名前＋第 1 引数」で自分宛だけを拾い、文字 cue に依存しないため末尾に足して構わない。
-/// インストールと更新の受け口は本体の `seat_cues::cue_sinks` から受ける（送り口はゴーストごとに作り、受け端は席を据えるまで本体が預かる）。
 fn runtime_sinks(
     world: &World,
     sources: &CueSinkSources,
+    boot: BootKey,
 ) -> (Vec<Box<dyn BootCueSink>>, RuntimeLines) {
     let CueSinkSources {
         surface,
@@ -87,8 +89,7 @@ fn runtime_sinks(
     let (call_tx, call_rx) = std::sync::mpsc::channel();
     let (other_ghost_tx, other_ghost_rx) = std::sync::mpsc::channel();
     let user_break_lifecycle_tx = lifecycle_tx.clone();
-    let [install_sink, update_sink] = (BodySystems::of(world).cue_sinks)(world);
-    let sinks: Vec<Box<dyn BootCueSink>> = vec![
+    let mut sinks: Vec<Box<dyn BootCueSink>> = vec![
         Box::new(ScopeCueSink::new(scope_tx)),
         Box::new(ScopeGate::new(surface)),
         Box::new(ScopeGate::new(text)),
@@ -98,8 +99,6 @@ fn runtime_sinks(
         Box::new(ReadmeCueSink::new(readme_tx)),
         Box::new(NoUserBreakCueSink::new(no_user_break_tx)),
         Box::new(ChangeCueSink::new(change_tx)),
-        install_sink,
-        update_sink,
         Box::new(SwitchCueSink::new(switch_tx)),
         Box::new(ReloadCueSink::new(reload_tx)),
         Box::new(WindowStateCueSink::new(window_state_tx)),
@@ -107,6 +106,9 @@ fn runtime_sinks(
         Box::new(BalloonFaceCueSink::new(balloon_props)),
         Box::new(OtherGhostCueSink::new(other_ghost_tx)),
     ];
+    if let Some(registered) = world.get_resource::<ScriptCueSinks>() {
+        sinks.extend(registered.for_boot(boot));
+    }
     let lines = RuntimeLines {
         readme_rx,
         no_user_break_rx,
@@ -148,7 +150,7 @@ pub(crate) fn mint_boot_key() -> BootKey {
 /// （置き場が在れば）起こし、成立したら受信端を World へ据える。`Err` のとき World は変わっていない。
 ///
 /// 停止通知の送出端は引数 `kanade_stop` をそのまま kanade へ渡す（ここでは channel を作らない）。
-/// 戻りの鍵は、起こすたびに新しく振る（[`mint_boot_key`]）。
+/// 戻りの鍵は、起こすたびに新しく振り（[`mint_boot_key`]）、登録された受け口へ渡した物と同じである。
 /// 起動の由来は kanade の起動の根（`OnBoot`／`OnGhostChanged`／読み直し）の選択へ渡る。
 pub fn boot_runtime(
     world: &mut World,
@@ -166,7 +168,8 @@ pub fn boot_runtime(
         boot_origin,
         roots: _,
     } = inputs;
-    let (sinks, lines) = runtime_sinks(world, sources);
+    let boot = mint_boot_key();
+    let (sinks, lines) = runtime_sinks(world, sources, boot);
     let boot_options = runtime_boot_options(
         ghost_root.clone(),
         shiori,
@@ -206,7 +209,7 @@ pub fn boot_runtime(
         }
     };
     install_lines(world, &ghost_root, &runtime, lines, sources.clock.clone());
-    Ok((runtime, mint_boot_key()))
+    Ok((runtime, boot))
 }
 
 /// 窓の在るゴーストの起動の選択肢（本番の [`boot_runtime`] と spine が同じ物を使う）。strict の判定は

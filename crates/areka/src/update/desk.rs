@@ -177,7 +177,7 @@ pub(crate) fn drain(world: &mut World) {
         return;
     };
     let asks: Vec<DeskAsk> = desk.asks_rx.try_iter().collect();
-    let raws = crate::seat_cues::take_update(world);
+    let raws = crate::seat_cues::take::<RawUpdateRequest>(world);
     for ask in asks {
         answer(world, ask);
     }

@@ -5,16 +5,18 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+use areka_ghost::sink::{BootCueSink, BootKey};
 use areka_ghost::ticker::TickerMsg;
-use areka_interface::boot_context::BootContext;
+use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 use areka_interface::seat_ghost::{seat_ghost_mut, seat_kanade, seat_seriko};
 use areka_kanade::KanadeMsg;
+use dola::cue::{CueSink, TalkCue};
 use log_capture_kit::capture;
 use sample_ghost_kit::SampleRoot;
 
 use super::*;
-use crate::body_systems::{BodySystems, NO_BODY};
+use crate::body_systems::NO_BODY;
 use crate::ghost_seats_shutdown::{shutdown_all_seats, take_seats_for_exit};
 use crate::ghost_seats_test_support::{SerikoEnd, watched_seriko};
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::pump_messages;
@@ -219,30 +221,41 @@ fn detaching_drops_seriko_at_once_and_kanade_when_the_rest_is_down() {
     assert!(ends.kanade_gone());
 }
 
+/// 起動の鍵を受けたとき（seriko を起こした後で実行系を起こす前）に、起動の起点を消す受け口。
+struct OriginEraser(PathBuf);
+
+impl CueSink for OriginEraser {
+    fn emit(&mut self, _cue: TalkCue) {}
+}
+
+impl BootCueSink for OriginEraser {
+    fn clone_box(&self) -> Box<dyn BootCueSink> {
+        Box::new(Self(self.0.clone()))
+    }
+
+    fn bind_boot(&mut self, _boot: BootKey) {
+        std::fs::remove_file(&self.0).expect("起動の起点を消す");
+    }
+}
+
 /// seriko を起こした後で実行系を起こせなければ、起こしたアクターは全部終わり、返るセッションは送り手を持たない。
 ///
 /// 窓の中で起こしたアクターは窓の受け手の写しを持つので、受け手が消えたことで seriko が終わったと分かる。
 #[test]
 fn a_failed_boot_leaves_no_sender() {
-    // 受け口の列を組むのは、seriko を起こした後で実行系を起こす前。
-    const ORIGIN_LOST_MID_BOOT: BodySystems = BodySystems {
-        cue_sinks: |world| {
-            let root = &world.resource::<BootContext>().startup.cfg.ghost_root;
-            std::fs::remove_file(root.join("ghost").join("master").join("descript.txt"))
-                .expect("起動の起点を消す");
-            (NO_BODY.cue_sinks)(world)
-        },
-        ..NO_BODY
-    };
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
     let mut rig = SwitchRig::with(
         RigSample::of(sample),
-        ORIGIN_LOST_MID_BOOT,
+        NO_BODY,
         vec![(
             "A",
             FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
         )],
     );
+    let origin = rig.cfg("A").ghost_root.join("ghost/master/descript.txt");
+    rig.world
+        .get_resource_or_init::<ScriptCueSinks>()
+        .register(Box::new(OriginEraser(origin)));
     let dir = rig.cfg("A").balloon_root;
     let balloon = BalloonDecision {
         route: BalloonRoute::Companion,

@@ -276,8 +276,8 @@ fn send(
     readonly: bool,
     receivers: bool,
 ) -> Sent {
-    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
+    let (install_tx, install_rx) = crate::seat_cues::test_support::bound_channel();
+    let (update_tx, update_rx) = crate::seat_cues::test_support::bound_channel();
     let (open_tx, open_rx) = mpsc::channel();
     let receivers = receivers.then_some((install_rx, update_rx, open_rx));
     let registered: [Box<dyn BootCueSink>; 3] = [
@@ -433,8 +433,8 @@ fn a_request_without_a_receiver_leaves_only_the_send_failure() {
 
 #[test]
 fn a_copy_forgets_the_caller_of_the_talk_it_was_copied_from() {
-    let (install_tx, _install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, _update_rx) = wintf::ecs::world::waking_channel();
+    let (install_tx, _install_rx) = crate::seat_cues::test_support::bound_channel();
+    let (update_tx, _update_rx) = crate::seat_cues::test_support::bound_channel();
     let cases: [(Box<dyn BootCueSink>, &str, &[&str]); 2] = [
         (
             Box::new(InstallCueSink::with_readonly(install_tx, false)),
