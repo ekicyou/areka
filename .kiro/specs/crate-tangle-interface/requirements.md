@@ -1,64 +1,68 @@
 # Requirements Document
 
 ## Project Description (Input)
-areka の開発者にとって、背骨の 4 クレート（areka → areka-session → areka-input → areka-runtime）の流れが追いにくい。`Cargo.toml` の上では依存が下向きの一本道なのに、下の層が関数ポインタの束で上の層を呼び返すためである。束の据え忘れはコンパイルで見つからず、走らせて `session_hooks_missing` などの記録が出て初めて分かる。
+areka の開発者にとって、背骨の 4 クレート（areka → areka-session → areka-input → areka-runtime）の流れが追いにくい。`Cargo.toml` の上では依存が下向きの一本道なのに、下の層が関数ポインタの束で上の層を呼び返すためである。束は上の層の機能の名前をフィールドとして持つので、機能を 1 つ足すたびに下の層の束・上の層の中身・何もしない束・テストの支えを直すことになる。
 
-この spec は、背骨のクレート同士がやり取りする型（コンポーネント・リソース・メッセージ）を新しいインターフェースのクレートに置き、各層が World からその型を直接読み書きする形にする。関数ポインタの束は、なくすか、どうしても残る口だけにし、残す口は据え忘れがコンパイルで見つかる形にする。要らなくなった依存の行も消す。振る舞いは変えない。詳細は `brief.md`。
+この spec は、背骨のクレート同士がやり取りする型（状態・知らせ・受け口）を新しいインターフェースのクレートに置き、関数ポインタの束を全部なくす。下の層は状態を World から直接読み書きし、上の層へ伝えることはチャンネルのメッセージで知らせる。振る舞いは変えない。詳細は `brief.md`、調べは `research.md`（12 章・13 章が今の形の根拠）。
 
 ## Introduction
-この文書は、どの口を消し、どの口を残すかの**決まり**を書く。口の数と名前はほかの spec の着地で変わるので、対象は「着手の時に在る口の全部」とする。表の数は main `56ceff094` の参考で、完了の条件には使わない。優先度の区分は A。
-
-「（仮 n）」の印は、末尾の「話し合いで決めること」の n 番の仮の答えに従って書いた所を示す。
+この文書は、口をどの形に置き換えるかの**決まり**を書く。口の数と名前はほかの spec の着地で変わるので、対象は「着手の時に在る口の全部」とする。表の数は main `56ceff094` の参考で、完了の条件には使わない。優先度の区分は A。
 
 この文書で使う語:
 - **背骨の 4 クレート**: areka（本体）・areka-session・areka-input・areka-runtime。前のものほど上の層である。
 - **口**: `Resource` の構造体が持つ、関数を値とするフィールド。数え方は `doc/crate-survey.md` に従う。
 - **対象の口**: 背骨の 4 クレートのうち下の層が束の型を持ち、上の層が中身を据える口。今は `SessionHooks`・`BodySystems`・`InputHooks`・`TooltipPort` の 4 つの束の口が当たる。
-- **状態の口**: 上の層が持つ値を読むか、書き換えるだけの口。
-- **振る舞いの口**: 上の層の処理を走らせる口。
-- **据え忘れ**: 下の層が使う口の中身を、上の層が渡していないこと。
-- **インターフェースのクレート**: この spec が新しく作るクレート。名前は `areka-interface` とする。（仮 1）
+- **インターフェースのクレート**: この spec が新しく作るクレート。名前は `areka-interface` とする。
+- **知らせ**: 起きた事を表す型つきのメッセージ。告げる層がチャンネルへ送り、受け手は自分の受信端から自分の系で取り出す。告げる層は受け手の処理を待たない。
+- **受け口**: 知らせか台本の指令から自分宛だけを選び、自分のチャンネルへ送る物（前例は台本の指令の `BootCueSink`）。
+- **印**: 上の層が World に置き、下の層が読む状態。「今は切り替えを断ってほしい」「この宛先への切替は待たせる」のように、上の層の事情を下の層へ伝える。
 
 ## 調べて分かったこと
 
 | 事柄 | 分かったこと |
 |---|---|
 | 対象の口 | 35。`BodySystems` 16・`SessionHooks` 14・`TooltipPort` 4・`InputHooks` 1 |
-| 対象でない口 | ワークスペースの口は全部で 41。残りの 6 つは、areka-placement の `GhostSeatForgetters`、areka-session の中で閉じる `ScopeMonitorReadSeam`・`ScopeRectReadSeam`、wintf の `CursorQuery`・`OutputProbe`・`BandCeiling` |
-| 据え忘れのときの動き | 束ごとに違う。`SessionHooks` と `BodySystems` は error を記録し、何もしない束で続ける。`InputHooks` は error を記録し、終了だけを指示する。`TooltipPort` は「使えない」として扱う。`SessionHooks` を直接引く 3 か所（`char_watch.rs`・`tooltip_turn.rs`・`default_pos_query.rs`）は、記録を残さずに続ける |
-| 状態の持ち主 | `GhostSession` は、実行系・スレッドの取っ手・画面の結線を持つ大きな型で、そのままでは下の層へ降ろせない。下の層が使うのは、kanade と seriko への送り手、名前、フォルダだけである |
-| 送り手を落とす時点 | seriko の送り手は、ゴーストを降ろす最初の段で落とす決まりがある（`ghost_session.rs`）。落とす時点が遅れると、相手のスレッドの終わりを待つ所に影響する |
-| 答えを返す口 | 振る舞いの口のうち `set_shell_dir`・`set_current_balloon`・`record_last_skin`・`reload_skin_applied`・`cue_sinks`・`TooltipPort` の `ready`・`show`・`progress` は、呼んだ所がその場で答えを使う。メッセージでは答えを返せない |
-| メニューの開閉 | `menu_open` の答えは World でなく、areka-input のスレッドごとの変数が持つ |
-| areka-talk | areka-kanade・areka-sakura が使う下の段（段 1）にある。インターフェースのクレートが areka-kanade の型を名指す場合、areka-talk を取り込むと依存が輪になる |
-| 依存の段 | 席の番号 `GhostSeatId` は areka-placement（段 4）が持つ。インターフェースのクレートがこれを名指すと段 5 になり、背骨の段は 1 つずつ上がる。ワークスペース全体の段の数は 9 から 10 になる |
-| 依存の行 | 通常の内部依存は areka 23・areka-session 14・areka-runtime 15・areka-input 12。重複した依存は 18・13・11・11。**どの行にも、相手を使う本番のソースが 1 つ以上ある** |
-| 本体が下の段を直接使う理由 | areka-emo-compose・areka-emo-present・areka-seriko などは、MCP の答え・絵の書き出し・設定の窓が使っている。背骨のやり取りとは別の用なので、口を消してもこの行は残る |
-| 束の名前を設計で名指す未完了の spec | 10 本。うち `balloon-delete`・`dressup-state-save`・`network-update-canon-order`・`surface-restore-event` は新しい口を足し、`tasktray-balloon`・`tasktray-ghost-icon` は `cue_sinks` の長さを変える。ほかに `balloon-link-hover` の brief が `TooltipPort` を名指し、`check-script-arg-checks`・`crate-tangle-src-folders`・`dressup-change-events` の `research.md` が束を名指す |
+| 口が在る理由 | 3 つに分かれる。下の層から名指せる状態の型が無い。処理が使う物は全部下に在るのに、処理が上に置いてある。起きた事を告げる語彙が無く、下の層が上の層の機能を名前で呼んでいる |
+| 口が増える見込み | 実装を待つ spec の設計が、新しい口を 7 つ以上足す計画になっている（`balloon-delete`・`network-update-canon-order`・`surface-restore-event`）。`tasktray-balloon`・`tasktray-ghost-icon` は `cue_sinks` の長さを変える |
+| 今ある形 | エンジンの境界はアクターの境界で、やり取りの契約はチャンネルのメッセージの型である（機構は areka-actor・経路は kanade・結線は ghost）。主スレッドの側も、台本の指令は受け口がチャンネルへ送り、`Input` の系が取り出す。口はこの形から外れている |
+| 呼び返しの入れ子 | session が kanade の知らせを処理している途中で本体を呼び、その中から次の切り替えが session へ頼まれることがある |
+| 持ち主でないクレートのテスト | 44,487 行。本体の `runtime_tests/` の 79 ファイルのうち 33 が areka-session を名指す。runtime のテストが session の状態を要るためである |
+| 何もしない束 | `NO_BODY` を使うテストは 35 ファイル 83 か所 |
+| 交代モードの盤 | `events_withheld` の答えの元の `Board` は、配送のスレッドが書き換える。主スレッドからは変わった時点が分からないので、値を写して持つ形は取れない。`Board` は World に触らず、標準の型と areka-talk・dola・areka-placement の型だけを名指す |
+| 送り手を落とす時点 | seriko の送り手が 1 つでも残ると、seriko のスレッドの終わりを待つ所が止まる。落とす道は複数ある（`research.md` 3.5） |
+| areka-talk | areka-kanade・areka-sakura・areka-ghost が使う下の段にある。インターフェースのクレートは areka-kanade の型を名指すので、areka-talk を取り込むと依存が輪になる |
+| areka-runtime の型 | 降ろす型が `SkinKind`・`SkinCandidate`・`ReloadTarget`・`TalkClock` を名指す。これらも降ろさないと輪になる |
+| 依存の段 | 席の番号 `GhostSeatId` は areka-placement が持つ。インターフェースのクレートはその上に入り、背骨の段は 1 つずつ上がる。段の数は 9 から 10 になる |
+| 依存の行 | 背骨の 4 クレートのどの行にも、相手を使う本番のソースが 1 つ以上ある。型は持ち主から直接引く決まり（`crate-tangle-owners`）なので、行は減らない。インターフェースのクレートへの行が 4 つ増える |
+| 記録の出所 | 関数を別のクレートへ移すと、`RUST_LOG` で選ぶ名前と、MCP の `get_log` の種別（出所の前方一致で決まる）が変わる |
 
-### 口の仕分けの案（仮 3）
+### 口の置き換えの表（参考）
 
-着手の時に、Requirement 2 の決まりで仕分け直す。
+着手の時に、Requirement 2 の決まりで当てはめ直す。
 
-| 仕分け | 口 |
+| 形 | 口 |
 |---|---|
-| 状態を降ろし、口を消す | `SessionHooks`: `kanade`・`seriko_sink`・`ghost_ref_name`・`ghost_folder`・`ghost_switch_in_flight`・`events_withheld`・`seat_leaving`・`menu_open`<br>`BodySystems`: `update_busy`・`install_busy` |
-| 答えの要らない知らせ。メッセージに置き換え、今と同じ順と時点で処理できないものは残す | `SessionHooks`: `skin_phase_ended`・`scope_windows_changed`<br>`BodySystems`: `on_switch_end`・`on_steady`・`open_readme`・`open_settings`<br>`InputHooks`: `escape` |
-| 答えか、その場での実行が要る。据え忘れがコンパイルで見つかる形で残す | `SessionHooks`: `set_shell_dir`・`set_current_balloon`・`record_last_skin`・`reload_skin_applied`<br>`BodySystems`: `menu_poll`・`after_input`・`after_char_pointer`・`after_balloon_pointer`・`after_runtime_wired`・`bind_seat`・`forget_seat`・`overwrite_between`・`cue_sinks`・`stop_reactor`<br>`TooltipPort`: `ready`・`show`・`hide`・`progress` |
+| 状態を降ろす | `SessionHooks`: `kanade`・`seriko_sink`・`ghost_ref_name`・`ghost_folder`・`set_shell_dir`・`set_current_balloon`・`record_last_skin`・`ghost_switch_in_flight`・`reload_skin_applied`・`events_withheld`・`seat_leaving`・`menu_open` |
+| 印を読む | `BodySystems`: `update_busy`・`install_busy`・`overwrite_between`（待たせる印。降ろしたことは知らせで送る） |
+| 知らせを送る | `SessionHooks`: `skin_phase_ended`・`scope_windows_changed`<br>`BodySystems`: `after_char_pointer`・`after_balloon_pointer`・`after_runtime_wired`・`bind_seat`・`on_switch_end`・`on_steady`<br>`TooltipPort`: `ready`・`show`・`hide`・`progress`（出す・消すを送り、進み具合を受ける） |
+| 上の層が自分で登録する | `BodySystems`: `menu_poll`・`after_input`（系の順の名前）・`cue_sinks`・`open_readme`・`open_settings`（台本の指令の受け口）・`forget_seat`（今ある席の消し方の列） |
+| 処理を下へ移して直接呼ぶ | `InputHooks`: `escape`（終了の統合操作） |
+| 呼ぶ順を上の層で組む | `BodySystems`: `stop_reactor`（本体が、session の後始末の後に土台を止める） |
 
 ## Boundary Context
 - **In scope**:
-  - インターフェースのクレートの新設と、背骨のやり取りの型の引っ越し。
-  - 着手の時に在る対象の口の全部の仕分けと置き換え。呼び出し元（本番・テスト・テストの支え）の書き直しも含む。
-  - この作業で使わなくなった依存の行の削除。
+  - インターフェースのクレートの新設と、背骨のやり取りの型（状態・知らせ・受け口・印）の置き場づくり。
+  - 着手の時に在る対象の口の全部の置き換え。呼び出し元（本番・テスト・テストの支え）の書き直しも含む。
+  - 何もしない束と、据え忘れの記録の削除。
   - 口の束の名前を名指す未完了の spec の文書の直し。
   - `structure.md`・`tech.md`・許す値の表の更新。
 - **Out of scope**:
-  - 振る舞いの変更と、新しい機能。
-  - 対象でない口。areka-placement と wintf の口、areka-session の中で閉じる口が当たる。（仮 6）
+  - 利用者に見える振る舞いの変更と、新しい機能。
+  - 対象でない口。wintf の口、areka-session の中で閉じる口が当たる。areka-placement の席の消し方の列（`GhostSeatForgetters`）は、上の層が自分で登録する列としてそのまま使い、形は変えない。
   - 本体の中のテストの引っ越し（`crate-tangle-tests-home`）、ファイルのフォルダ分け（`crate-tangle-src-folders`）、型の入口の整理（`crate-tangle-owners`・着地済み）。
-  - 背骨の外のクレート（emo の 4 段・wintf・areka-kanade・areka-sakura）の中の構成。
-  - 背骨のやり取りと関わりのない用で、本体が下の段を直接使う所の付け替え。（仮 5）
+  - 背骨の外のクレート（emo の 4 段・wintf・areka-kanade・areka-sakura・areka-reactor）の中の構成。
+  - 本体の機能（メニュー・インストール・更新・MCP・設定）をクレートに分けること。
+  - 依存の行の数を減らすための、機能の引っ越し。
 - **Adjacent expectations**:
   - `crate-tangle-survey` の道具で前後の数を測り、許す値の表を更新する。
   - `crate-tangle-owners` の決まり（型は持ち主のクレートから直接引き、再公開しない）に従う。
@@ -71,114 +75,140 @@ areka の開発者にとって、背骨の 4 クレート（areka → areka-sess
 **Objective:** As a areka の開発者, I want 背骨のやり取りの型が 1 つのクレートに集まっていること, so that 層の間で何が受け渡されるかを 1 か所で読める
 
 #### Acceptance Criteria
-1. The ワークスペース shall 背骨のクレート同士がやり取りするためにこの spec が降ろす型（降ろす型が名指す areka-runtime の型を含む）と、新しく作るメッセージの型を、インターフェースのクレートだけで定義する。
-2. The インターフェースのクレート shall 型の定義と、その型の値を読み書きするだけの関数を持ち、系の登録・ファイルの読み書き・窓の操作・スレッドの起動を持たない。
+1. The ワークスペース shall 背骨のクレート同士がやり取りするための状態・知らせ・受け口・印の型を、インターフェースのクレートだけで定義する。降ろす型が名指す areka-runtime の型も、ここへ降ろす。
+2. The インターフェースのクレート shall 型の定義と、その型の値を読み書きする関数と、型が自分の決まりを守るためのメソッドを持ち、系の登録・ファイルの読み書き・窓の操作・スレッドの起動を持たない。
 3. The インターフェースのクレート shall 背骨の 4 クレートに、本番の依存でもテストの依存でも依存しない。
 4. The インターフェースのクレート shall 内部の依存を、自分の型が名指す型の持ち主のクレートだけにする。
 5. The インターフェースのクレート shall ほかのクレートの型を再公開しない。
 6. When 背骨のクレートがインターフェースのクレートの型を使う, the そのクレート shall インターフェースのクレートから直接引き、自分の名前で再公開しない。
-7. The areka-talk shall 今の名前と中身のまま、別のクレートとして残る。（仮 2）
-8. If 降ろす型が、実行系の取っ手や画面の結線のように上の層でしか使わない値を持っている, the 実装 shall その値を上の層に残し、下の層が使う値だけを降ろす。
+7. The areka-talk shall 今の名前と中身のまま、別のクレートとして残る。
+8. The インターフェースのクレートの型 shall 上の層の機能の名前（インストール・更新・メニューなど）を、型の名前にもフィールドの名前にも持たない。断る理由のように記録へ出す語は、値として持ってよい。
 9. The この spec の変更 shall ワークスペースの外のクレートを足さず、版を変えない。
 
-### Requirement 2: 口の仕分けと置き換え
-**Objective:** As a areka の開発者, I want 上の層を呼び返す口が必要なものだけになること, so that 1 つの流れを追うときに 4 つのクレートを行き来せずに済む
+### Requirement 2: 口をなくす
+**Objective:** As a areka の開発者, I want 上の層を呼び返す口が無いこと, so that 機能を足すときに下の層を直さずに済み、流れを追うときに層を行き来せずに済む
 
 #### Acceptance Criteria
-1. When 実装を始める, the 実装の担当者 shall その時点の `main` で対象の口を数え直し、口ごとに「状態を降ろす」「メッセージに置き換える」「残す」のどれにするかを 1 つの表に書く。
-2. When 対象の口が状態の口である, the 実装 shall 状態の型をインターフェースのクレートへ降ろして口を消し、下の層が World からその値を直接読み書きする形にする。
-3. When 対象の口が、答えを使わない振る舞いの口で、メッセージにしても今と同じ順と時点で処理できる, the 実装 shall 口を消してメッセージに置き換える。
-4. If 対象の口が、呼んだ所がその場で答えを使う振る舞いの口か、メッセージにすると処理の順か時点が変わる口である, the 実装 shall その口を Requirement 3 の形で残し、残す理由を 2.1 の表に書く。
-5. The 実装 shall 口を、`crate-survey` が数えない形（`Component` の関数のフィールド、`insert_non_send` で入れる構造体、自前のトレイトの箱など）へ移しただけのものを「消した」と数えない。
-6. The 下の層が読む状態 shall 1 つの事実について 1 か所だけに置く。下の層のための写しを上の層の値と並べて持たない。
-7. When 状態の置き場を移す, the 実装 shall その値が作られる時点と消える時点を今と同じにする。kanade と seriko の送り手は、ゴーストを降ろす・切り替える・起動に失敗する・終わるのどの道でも、今と同じ時点に落とす。
-8. If 着手の時に、4 つの束のほかにも対象の口の束が在る, the 実装 shall それも同じ決まりで仕分ける。
+1. When 実装を始める, the 実装の担当者 shall その時点の `main` で対象の口を数え直し、口ごとに 2.2〜2.7 のどの形に置き換えるかを 1 つの表に書く。
+2. When 対象の口が、上の層の持つ値を読むか書き換えるだけである, the 実装 shall 状態の型をインターフェースのクレートへ降ろして口を消し、下の層が World からその値を直接読み書きする形にする。書くために要る補助の処理は、下の層へ移す。
+3. When 対象の口が、上の層の機能の事情を答える（忙しいか・起こすのを待たせるか）, the 実装 shall 口を消し、上の層が事情の変わる時に印を書き、下の層が印を読む形にする。
+4. When 対象の口が、起きた事を上の層へ伝える, the 実装 shall 口を消し、Requirement 3 の知らせに置き換える。
+5. When 対象の口が、上の層の系か受け口を下の層の並びへ差し込む, the 実装 shall 口を消し、下の層が公開する並びの名前か列へ、上の層が自分で登録する形にする。
+6. When 対象の口の処理が使う物が、全部下の層に在る, the 実装 shall 処理を下の層へ移して口を消し、直接の関数の呼び出しにする。
+7. When 対象の口が、上の層の処理を決まった順で終わらせる必要がある, the 実装 shall 口を消し、順を上の層の呼び手が組む形にする。
+8. When 実装が終わる, the 背骨の 4 クレートとインターフェースのクレート shall 対象の口を 1 つも持たない。
+9. The 実装 shall 口を、関数を値として持つ別の形（`Component` の関数のフィールド、`insert_non_send` で入れる構造体、自前のトレイトの箱、関数の列）へ移しただけのものを「消した」と数えない。台本の指令の受け口と同じ形の、知らせの受け口は除く。
+10. If 着手の時に、4 つの束のほかにも対象の口の束が在る, the 実装 shall それも同じ決まりで置き換える。
+11. If 2.2〜2.7 のどの形にも置き換えられない口が見つかる, the 実装の担当者 shall その口を残さずに、理由と案を開発者に報告し、決めを得てから進む。
 
-### Requirement 3: 残す口の据え忘れをコンパイルで見つける
-**Objective:** As a areka の開発者, I want 口の中身を渡し忘れるとビルドが通らないこと, so that 走らせて記録を見るまで気付かないことがなくなる
+### Requirement 3: 知らせ
+**Objective:** As a areka の開発者, I want 層の間の伝え方がエンジンの間と同じチャンネルの形であること, so that 流れが入れ子にならず、受け手を足すときに告げる側を直さずに済む
 
 #### Acceptance Criteria
-1. If 残す口の中身を 1 つでも渡さないか、束を World に据えずに本番の起動を書く, the 本番のビルド shall コンパイルの誤りになる。
-2. While areka が起動してから終わるまでの間, the 残す口を使う所 shall 中身が据わっていない場合の分かれ道を持たない。（仮 4）
-3. When ある束の据え忘れが起きえなくなる, the 実装 shall その束の据え忘れの記録（`session_hooks_missing`・`body_systems_missing`・`input_hooks_missing`）と、据え忘れのときに使う代わりの束を本番のコードから消す。（仮 4）
-4. The 下の層のテスト shall 上の層のクレートに依存せずに、残す口の中身を差し替えて組める。
-5. The 据え忘れがコンパイルの誤りになること shall 開発者が確かめられる形で示される。口を 1 つ渡さない変更と、束を据えない変更のそれぞれでビルドが失敗することを、実装の記録に残す。
-6. While WinUI3 の部品の土台が使えない, the areka shall ツールチップを出す求めに、今と同じく「使えない」と答える。
+1. When 下の層が上の層へ起きた事を伝える, the 下の層 shall インターフェースのクレートの型の知らせをチャンネルへ送り、受け手の処理を待たずに先へ進む。
+2. The 知らせの受け手 shall 自分の受信端を持ち、自分の系で取り出す。受け手は 0 個でも、2 個以上でもよい。
+3. When 知らせがフレームの処理の中で送られる, the 受け手 shall 同じフレームの中で、その知らせを取り出して処理を終える。
+4. When 席の窓が増減した知らせが送られる, the 受け手 shall そのフレームの描画より前に、窓への受け手の差し込みと、隠す印の同期を終える。
+5. If 知らせがフレームの外（OS のセッションの終了の手続きなど）で送られる, the 送った手続き shall 戻る前に、受け手がその知らせを取り出して処理を終えた状態にする。
+6. When 受け手が、知らせの処理の中で下の層に次の操作を頼む, the 受け手 shall 今ある頼み方（下の層の関数か、下の層の受信端）を使い、知らせを送った処理の途中へ割り込まない。
+7. The 知らせ shall 所有の値だけを運び、借りた参照を運ばない（areka-actor の規約に従う）。
+8. The 知らせの型 shall 起きた事を表し、受け手の名前も、受け手にさせたい処理も表さない。
+9. When 受け手の無い知らせが送られる, the areka shall 何も起こさずに続ける。受け手の無いことを誤りとして記録しない。
+10. The 背骨の各クレートと本体の各機能 shall 自分の受け手を登録する関数を 1 つ持ち、その関数を呼ぶと受け手が在ることを、自分のクレートのテストで確かめる。
 
-### Requirement 4: 振る舞いを変えない
+### Requirement 4: 状態と印
+**Objective:** As a areka の開発者, I want 下の層が読む値が 1 か所に在り、今と同じ時に生まれて消えること, so that 置き場を移しても動きが変わらない
+
+#### Acceptance Criteria
+1. The 下の層が読む状態 shall 1 つの事実について 1 か所だけに置く。下の層のための写しを、上の層の値と並べて持たない。
+2. When 状態の置き場を移す, the 実装 shall その値が作られる時点と消える時点を今と同じにする。
+3. The kanade と seriko の送り手 shall ゴーストを降ろす・切り替える・実行系だけを差し替える・起動に失敗する・終わるのどの道でも、今と同じ時点に落ちる。
+4. If 降ろす型が、実行系の取っ手や画面の結線のように上の層でしか使わない値を持っている, the 実装 shall その値を上の層に残し、下の層が使う値だけを降ろす。
+5. The 交代モードの盤 shall 型ごとインターフェースのクレートに在り、下の層は盤から「窓を隠している席か」「イベントを止めている席か」を直接読む。
+6. When 上の層の機能が、切替か読み直しを断ってほしい状態に入るか、そこから出る, the その機能 shall その時に印を書き換える。
+7. The 切替・読み直し・シェルとバルーンの切替の入口 shall 印を読んで、今と同じ条件で、今と同じ理由の語を付けて断る。
+8. The 印を書く所 shall 機能ごとに 1 か所にまとまり、機能の中の値と印が食い違わないことを、その機能のテストで確かめる。
+9. When インストールの窓口が、起動中のゴーストへ入れる書庫を預かる, the 窓口 shall その宛先への切替で起こすのを待たせる印を置き、展開を終えたら再開を頼む。
+10. If 名前が空のゴーストについて下の層が名前を読む, the areka shall 今と同じ答えを返す。
+
+### Requirement 5: 振る舞いを変えない
 **Objective:** As a areka の利用者, I want この整理の前と後で areka が同じに動くこと, so that 内部の整理で困らない
 
 #### Acceptance Criteria
-1. The areka shall 会話・表示・入力・ゴーストとシェルとバルーンの切り替え・読み直し・更新・インストール・終了の動きを、この spec の前と同じにする。
-2. When 口をメッセージか状態の読み書きに置き換える, the areka shall 今と同じフレームで、今と同じ順に処理を終える。
-3. The areka shall 記録の文・記録の名前・記録の出所（`RUST_LOG` で選ぶ道と、MCP の `get_log` の種別を決める道）を変えない。3.3 で消す記録は除く。
-4. When 起動・ゴーストの切り替え・終了が進む, the areka shall 本体の処理（受け手の差し込み・結線・席の忘れ・書き込みの間の一周・部品の土台を止めること）を、今と同じ所で、今と同じ回数だけ行う。
-5. If 強制退避のキーが押される, the areka shall 今と同じく全部の窓を閉じて終わる。
-6. The 今あるテスト shall 期待する値を変えずに全部通る。変えてよいのは、型の道と、口の組み立て方に関わる所だけとする。（仮 7）
-7. If 今あるテストが、据え忘れのときの動きか、消えた束が据わっていることだけを確かめている, the 実装 shall そのテストを消してよい。消したテストの名前と理由は、実装の記録に残す。（仮 7）
-8. The 確かめ shall 根のワークスペースの本番・テスト・例が、`test-support` などの機能を付けた形も含めて、新しい警告なしで組めることを示す。
+1. The areka shall 会話・表示・入力・ゴーストとシェルとバルーンの切り替え・読み直し・更新・インストール・終了の動きを、利用者と SHIORI から見て、この spec の前と同じにする。
+2. When 口を知らせに置き換える, the areka shall 今と同じフレームで処理を終える。フレームの中の処理の順と、記録の行の順は変わってよい。
+3. The areka shall SHIORI へ送るイベントの順と中身を変えない。
+4. The areka shall 記録の文・記録の名前・記録の出所（`RUST_LOG` で選ぶ道と、MCP の `get_log` の種別を決める道）を変えない。5.5 で消す記録と、5.6 の記録は除く。
+5. When 対象の口が無くなる, the 実装 shall 据え忘れの記録（`session_hooks_missing`・`body_systems_missing`・`input_hooks_missing`・`tooltip_port_missing`）と、何もしない束を、本番のコードとテストの支えから消す。
+6. While WinUI3 の部品の土台が使えないか起動の途中である, the areka shall ツールチップを出さず、今と同じ理由の語で記録する。記録の時点は、出す機会の時から、答えが届いた時へ変わってよい。
+7. When 起動・ゴーストの切り替え・終了が進む, the areka shall 本体の処理（受け手の差し込み・結線・席の忘れ・書き込みの間の一周・部品の土台を止めること）を、今と同じ回数だけ行う。
+8. If 強制退避のキーが押される, the areka shall 今と同じく、押した処理の中で全部の窓を閉じて終わりを指示する。
+9. When OS のセッションの終了の手続きが走る, the areka shall 今と同じ上限の時間の中で、今と同じ後始末を済ませる。
+10. The 今あるテスト shall 期待する値を変えずに全部通る。変えてよいのは、型の道と、口の組み立て方に関わる所と、5.2 と 5.6 で変わってよい順と時点だけとする。
+11. If 今あるテストが、据え忘れのときの動きか、消えた束が据わっていることだけを確かめている, the 実装 shall そのテストを消してよい。消したテストの名前と理由は、実装の記録に残す。
+12. The 確かめ shall 根のワークスペースの本番・テスト・例が、`test-support` などの機能を付けた形も含めて、新しい警告なしで組めることを示す。
 
-### Requirement 5: 依存の行
-**Objective:** As a areka の開発者, I want `Cargo.toml` の行が実際に使うクレートだけになること, so that どの層がどの層を使うかを依存の一覧で読める
+### Requirement 6: 依存
+**Objective:** As a areka の開発者, I want 依存の向きが呼び出しの向きと同じであること, so that `Cargo.toml` を読めば、どの層がどの層を使うかが分かる
 
 #### Acceptance Criteria
-1. When この作業の結果、背骨のクレートの本番のソースが依存先の物を使わなくなった, the そのクレートの `Cargo.toml` shall その通常の依存の行を持たない。テストだけが使うときは、テストの依存へ移す。
-2. While 背骨のクレートのソースが依存先の物を直接使っている, the そのクレートの `Cargo.toml` shall 重複した依存であっても、その行を残す。（仮 5）
-3. When 本体が、背骨のやり取りのためだけに下の段のクレートの型を使っている, the 実装 shall その所をインターフェースのクレートの型を使う形に変える。
-4. The 依存の変更 shall 依存の輪を作らず、背骨の 4 クレートの間の向き（areka → areka-session → areka-input → areka-runtime）を変えない。
-5. When 依存の行を足すか外す, the 変更 shall `Cargo.lock` と `THIRD-PARTY-NOTICES.md` を、今の道具で作り直したものと一致させる。
+1. The 背骨の 4 クレート shall 上の層の関数を、関数ポインタでも、トレイトの箱でも呼ばない。上の層へ伝える道は、知らせと印だけとする。
+2. The 依存の変更 shall 依存の輪を作らず、背骨の 4 クレートの間の向き（areka → areka-session → areka-input → areka-runtime）を変えない。
+3. The areka-input と areka-session shall areka-reactor に依存しない。
+4. When この作業の結果、背骨のクレートの本番のソースが依存先の物を使わなくなった, the そのクレートの `Cargo.toml` shall その通常の依存の行を持たない。テストだけが使うときは、テストの依存へ移す。
+5. While 背骨のクレートのソースが依存先の物を直接使っている, the そのクレートの `Cargo.toml` shall 重複した依存であっても、その行を残す。
+6. The 下の層のテスト shall 上の層のクレートに依存せずに、降ろした状態と知らせを使って組める。
+7. When 依存の行を足すか外す, the 変更 shall `Cargo.lock` と `THIRD-PARTY-NOTICES.md` を、今の道具で作り直したものと一致させる。
 
-### Requirement 6: 前後の数と、絡まり直しの防止
-**Objective:** As a areka の開発者, I want ほどけた量を数で見て、口が増えたら気付けること, so that 後の spec が口を足し直しても見逃さない
+### Requirement 7: 前後の数と、絡まり直しの防止
+**Objective:** As a areka の開発者, I want ほどけた量を数で見て、口が足されたら気付けること, so that 後の spec が口を足し直しても見逃さない
 
 #### Acceptance Criteria
 1. When 実装が終わる, the 実装の担当者 shall `crate-survey` で着地の前後の数を測り、差を報告する。
-2. The 報告 shall 束ごとの口の数・残した口とその理由・消した口の移し先・背骨の 4 クレートの直接の依存と重複した依存の数・依存の段を含む。
-3. If 依存の段か、重複した依存の数が増えた, the 報告 shall 増えた分がインターフェースのクレートを足したためかどうかを示す。この理由による増加は、失敗としない。
-4. When 実装が終わる, the 許す値の表 shall 背骨の 4 クレートのそれぞれの口の数に、着地の時の値を上限とする行を持つ。
-5. The 許す値の表 shall インターフェースのクレートの再公開と、インターフェースのクレートから背骨の 4 クレートへの依存（本番とテスト）の上限を 0 とする行を持つ。
+2. The 報告 shall 束ごとの口の数・口ごとの置き換えた形と移し先・背骨の 4 クレートの直接の依存と重複した依存の数・依存の段を含む。
+3. If 依存の段か、依存の行の数が増えた, the 報告 shall 増えた分がインターフェースのクレートを足したためかどうかを示す。この理由による増加は、失敗としない。
+4. When 実装が終わる, the 許す値の表 shall 背骨の 4 クレートとインターフェースのクレートのそれぞれの口の数に、上限を 0 とする行を持つ。
+5. The 許す値の表 shall インターフェースのクレートの再公開と、インターフェースのクレートから背骨の 4 クレートへの依存（本番とテスト）と、areka-input・areka-session から areka-reactor への依存の上限を 0 とする行を持つ。
 6. When 着地の時の `main` で `crate-survey gate` を走らせる, the 門 shall 上限を超えた行を 0 件と答える。
 
-### Requirement 7: 未完了の spec の文書
-**Objective:** As a 後で実装する担当者, I want 設計とタスクが新しい形に合っていること, so that 消えた口を足す設計のまま実装を始めずに済む
+### Requirement 8: 未完了の spec の文書
+**Objective:** As a 後で実装する担当者, I want 設計とタスクが新しい形に合っていること, so that 消えた束へ口を足す設計のまま実装を始めずに済む
 
 #### Acceptance Criteria
-1. When 実装を始める, the 実装の担当者 shall 口の束の名前か口の名前を名指す未完了の spec の一覧を作り直す。
-2. When 口が消えるか、残す口の形が変わる, the 実装の担当者 shall 一覧の spec の設計とタスクのうち、変わった口を名指す所を着地の前に直す。設計がまだ無い spec は brief を直す。
-3. If 未完了の spec が新しい口を足す設計になっている, the 文書の直し shall Requirement 2 の決まりでその口を仕分け、状態の型・メッセージ・残す口のどれにするかへ書き直す。
+1. When 実装を始める, the 実装の担当者 shall 口の束の名前か口の名前を名指す未完了の spec の一覧を作り直す。設計・タスク・brief・`research.md` のどれが名指していても、一覧に入れる。
+2. When 口が消える, the 実装の担当者 shall 一覧の spec の設計とタスクのうち、消えた口を名指す所を着地の前に直す。設計がまだ無い spec は brief を直す。
+3. If 未完了の spec が新しい口を足す設計になっている, the 文書の直し shall Requirement 2 の決まりでその口を当てはめ、状態・印・知らせ・自分での登録のどれかへ書き直す。
 4. If 直すと、その spec の要件か、利用者に見える動きが変わる, the 実装の担当者 shall その spec を直さずに開発者へ報告し、決めを得てから進む。
 5. The 文書の直し shall 完了した spec の文書（`.kiro/specs/completed/`）と履歴（`roadmap-history.md`）を書き換えない。
 
-### Requirement 8: コメントと steering
-**Objective:** As a areka の開発者, I want 説明が新しい形と合っていること, so that 消えた口を探さずに済む
+### Requirement 9: コメントと steering
+**Objective:** As a areka の開発者, I want 説明が新しい形と合っていること, so that 消えた口を探さずに済み、次に機能を足す人が形を迷わない
 
 #### Acceptance Criteria
 1. The ソースのコメント shall 消えた束・口・記録の名前を、今も在るものとして書かない。
 2. The `structure.md` shall インターフェースのクレートの節を持ち、背骨の各クレートの節の、上の層へ向かう呼び出しと依存の一覧の説明を、着地した形に合わせる。
-3. The `structure.md` shall 「下の層が上の層の値を使うときは、インターフェースのクレートに型を置く。関数の口を足すのは、その場で答えか実行が要るときだけにする」という決まりを 1 か所に書く。
+3. The `structure.md` shall 層の間のやり取りの決まりを 1 か所に書く。下の層が上の層の値を使うときは、型をインターフェースのクレートに置く。上の層へ伝えるときは、知らせか印を使う。上の層を呼び返す口は足さない。
 4. The インターフェースのクレートの説明 shall 何を置き、何を置かないかを書く。
 5. If 文書コメントの解けないリンクが着手の前より増える, the 実装 shall 増えた分を直してから終える。
 
-### Requirement 9: 進め方
+### Requirement 10: 進め方
 **Objective:** As a areka の開発者, I want 途中で止めても `main` が壊れないこと, so that 大きな書き換えを安全に着地させられる
 
 #### Acceptance Criteria
-1. The 実装 shall 口の束ごとに段を分け、どの段の終わりでもワークスペースが組め、触ったクレートのテストが通る。
-2. The この spec shall 1 本の spec、1 つの PR で着地する。（仮 8）
-3. If タスクの数が 30 を超える見込みになる, the 設計の担当者 shall タスクを作る前に、束ごとに spec を分ける案を開発者に示す。（仮 8）
-4. When 実装を始める, the 実装の担当者 shall 走っているほかの spec と触るファイルが重なるかを数え、重なりがあれば開発者に報告する。
+1. The 実装 shall 置き換えの形ごと、束ごとに段を分け、どの段の終わりでもワークスペースが組め、触ったクレートのテストが通る。
+2. The この spec shall 1 本の spec、1 つの PR で着地する。タスクの数を理由に、範囲を削ることも分けることもしない。
+3. When 実装を始める, the 実装の担当者 shall 走っているほかの spec と触るファイルが重なるかを数え、重なりがあれば開発者に報告する。
 
-## 話し合いで決めること
+## 決めたこと
 
-どれも仮の答えで上の要件を書いた。
-
-| 番号 | 問い | 仮の答え | 根拠と、ほかの選び方 | 要件 |
-|---|---|---|---|---|
-| 仮 1 | インターフェースのクレートの名前 | `areka-interface` | `areka-interface` の語は、今のリポジトリの文書とソースに 1 件も無いので、検索で一揃いを引ける。`areka-spine` も 0 件だが、`spine` は実行系のファイル名（`spine*.rs`）と areka-ghost のテストが使っている | 用語・1 |
-| 仮 2 | areka-talk を取り込むか | 取り込まず、別のまま置く | areka-kanade が areka-talk に依存する。インターフェースのクレートが areka-kanade の送り手の型を名指すと、取り込みは依存の輪になる | 1.7 |
-| 仮 3 | 口の仕分け | 上の「口の仕分けの案」の表 | 答えを使う口は、メッセージにすると次のフレームへ遅れるか、答えを受け取れない。口を 0 にすることを目標にするなら、呼ぶ側の処理を上の層へ移すなど、流れの組み替えが要る | 2.2〜2.4 |
-| 仮 4 | 据え忘れの記録と代わりの束 | 据え忘れが起きえなくなった束は、記録も代わりの束も本番から消す。テスト用の空の束は、テストの支えに置いてよい | 残すと、通らない分かれ道が残る。据え忘れをコンパイルで見つける具体的な形（起動の引数にするなど）は設計で決める | 3.2・3.3 |
-| 仮 5 | 依存の行をどこまで消すか | 使う所がなくなった行だけを消す。背骨のやり取りと別の用の行は残す | brief は「本体が下の段を直接触る所を付け替える」と書くが、今はどの行にも使う本番のソースがあり、消える行は少ない見込みである。もっと減らすなら、MCP の答えや絵の書き出しを別のクレートへ移すことになり、範囲が広がる | 5.1〜5.3 |
-| 仮 6 | `GhostSeatForgetters` など、対象の束のほかの口 | 範囲に入れない | `GhostSeatForgetters` は areka-placement が持つ、席を忘れる処理の登録の列で、背骨の 4 クレートの束ではない。登録し忘れがコンパイルで見つからない点は同じなので、入れる選び方もある | Boundary Context |
-| 仮 7 | 「今あるテストは全部そのまま緑」の読み方 | 期待する値は変えない。口の組み立て方の書き直しと、据え忘れだけを確かめるテストの削除は認める | 束の名前を書くテストは、束が消えるとそのままでは組めない | 4.6・4.7 |
-| 仮 8 | 30 タスクを超えるとき | 1 本の spec で進め、超える見込みが出たら設計の段で諮る | 見立ては 22〜30 タスク。分けるなら、`SessionHooks` と `InputHooks`、`BodySystems` と `TooltipPort` の 2 本が境目になる | 9.2・9.3 |
+| 事柄 | 決め | 根拠 |
+|---|---|---|
+| 目標 | 対象の口を 0 にする | 束の形を残すかぎり、機能を足すたびに口が増える |
+| 上の層への伝え方 | チャンネルで送る知らせ。その場の呼び返しは使わない | エンジンの間のやり取りと同じ形になり、流れが入れ子にならない |
+| フレームの中の順 | 同じフレームで終えることだけを守り、フレームの中の順は変わってよい | 「今と同じ順」を守るかぎり、呼び返しをやめられない |
+| ツールチップ | 出す・消すを送り、進み具合を受ける | 土台は専用のスレッドで動く。areka-input は areka-reactor に依存しなくて済む |
+| 忙しさ | 機能が印を書き、入口が印を読む | 変わる時点を機能が知っている |
+| 交代モードの盤 | 型ごとインターフェースのクレートへ降ろす | 配送のスレッドが書き換えるので、写しを持てない |
+| クレートの名前 | `areka-interface`。areka-talk は別のまま | 取り込むと areka-kanade との間で輪になる |
+| 依存の行 | 数を減らすことを目標にしない。成果は上向きの口の数で測る | 型は持ち主から直接引く決まりなので、行は減らない |
+| タスクの数 | 判断に使わない。1 本の spec、1 つの PR | — |
