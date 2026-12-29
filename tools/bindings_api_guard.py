@@ -31,6 +31,7 @@ FIXTURE_NON_LEAKS = {"interface_generic", "core_result", "<Point as Internal>"}
 
 # 取っ手の生の値を渡す口だけ。COM を型の無いポインタで渡す口は載せない。
 C_VOID_ALLOWLIST = [
+    ("areka-reactor", "reactor_thread::tooltip::tooltip_window", "出ているツールチップの窓の取っ手の値を外の crate へ渡す"),
     ("areka-shiori-host-ipc", "encode_hwnd_le", "SHIORI の要求に載せる窓の取っ手の値を 4 バイトに詰める"),
     ("areka-shiori-host-ipc", "hwnd_from_u32", "32bit の helper が受け取った窓の取っ手の値を戻す"),
     ("areka-shiori-host-ipc", "frames::send_copydata_detached", "SHIORI の IPC の境で送り先の窓の取っ手の値を受ける"),
