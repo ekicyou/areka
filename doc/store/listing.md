@@ -312,18 +312,18 @@ Ghosts, shells, and balloons that you add yourself are subject to the terms of t
 
 ### 画面の写し（Screenshots）
 
-日本語と英語のページに、同じ画像を 1 回ずつ上げます。画像は [images/pasta-desktop.png](images/pasta-desktop.png) に置き、同梱のゴースト「窓際のぱすたさん」を写します。
+日本語と英語のページに、同じ画像を 1 回ずつ上げます。画像は [images/emo2-desktop.png](images/emo2-desktop.png) に置き、初めての起動で出る同梱のゴースト「えも？？」を写します。README と同じ実機の写し（`doc/images/emo2-boot.png`）を 1.25 倍にし、背景の色を替えて 1600×900 に広げた物です。画像は、伺かのゴーストとしての「えも？？」を紹介するために使います。
 
 画像に添える文（日本語）:
 
 ```text
-同梱のゴースト「窓際のぱすたさん」をデスクトップに表示したところ
+同梱のゴースト「えも？？」の 2 人が、起動の挨拶をしているところ
 ```
 
 画像に添える文（English）:
 
 ```text
-The included ghost "窓際のぱすたさん" (Pasta in Windows) on the desktop. Its lines are in Japanese.
+The two characters of the included ghost "えも？？" (Emo??) say hello when areka starts. Their lines are in Japanese.
 ```
 
 ## プロパティのページ（Properties）
