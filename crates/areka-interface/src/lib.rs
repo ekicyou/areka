@@ -9,6 +9,7 @@
 
 pub mod boot_context;
 pub mod exit;
+pub mod layer_notice;
 pub mod reload_in_flight;
 pub mod seat_closing;
 pub mod seat_current;

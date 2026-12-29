@@ -22,7 +22,11 @@ areka-placement = { path = "../areka-placement" }
 areka-sylphya = { path = "../areka-sylphya" }
 # 起動の文脈・席の決め・止まりかけの印・最初の出所は資源と部品として World に載る。
 bevy_ecs = { workspace = true }
+# 知らせの送り口が、フレーム番号（`FrameCount`）を読み、次の刻みを起こす（`TickWaker`）。
+wintf = { path = "../wintf" }
 
 [dev-dependencies]
 # 席の番号の定数（`GhostSeatId::FIRST`）を使う。
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
+# 知らせが次の刻みを起こしたかを読む。
+wintf = { path = "../wintf", features = ["test-support"] }

@@ -67,7 +67,7 @@
   - _Dispatch: mechanical — 設計が形を示している追加_
   - _Requirements: 2.5_
 
-- [ ] 3.2 知らせの型と送り口の列を `areka-interface` に足す
+- [x] 3.2 知らせの型と送り口の列を `areka-interface` に足す
   - `LayerNotice`（8 変種・所有の値だけ）、`LayerNoticeSubscribers`、`tell`・`subscribe`・`unsettled`・`settle`・`tick_running`・`note_tick_finished`、取り出しの段と順の名前を足す
   - `tell` は刻みが走っていないときだけ次の刻みを起こす。受け手が 0 件なら何もせず記録もしない
   - テスト: 0 件の `tell` は何も起こさない。2 件の受け手に同じ順で届く。落ちた受信端は列から外れる
@@ -386,3 +386,4 @@
 - 1.1: 上向きの呼び出しが 2 つ漏れていた（`ExitGates` の `on_close`・`wire_runtime` の `boot_runtime`）。詳しくは research.md 16.3。
 - 1.3: `Input` で順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（research.md 16.8）。順を保ちたい所は名前で決める。
 - 3.1: `areka-runtime` の `ScopeGate`（`scope_cue.rs`）は `bind_boot` を内側の受け口へ渡さない。7.6 で鍵を使い始めるときに、渡すか要らないかを決める。
+- 3.2: 終えた刻みの番号は、送り口の列が在るときだけ控えられる。3.4 の `register_frame_system` で、最初の刻みより前に `LayerNoticeSubscribers` を据える（据えないと、後から `subscribe` した直後の `tick_running` が真のままになる）。
