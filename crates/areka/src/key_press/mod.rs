@@ -25,7 +25,7 @@ struct KeyPressState(Option<Hold>);
 
 /// 近道に当たらなかった押下を受ける。何も返さない（受け手は常に OS の既定の動きへ渡す）。
 pub(crate) fn on_key_down(world: &mut World, window: Entity, key: KeyDown) {
-    let skipped = if areka_input::hold::is_held() {
+    let skipped = if areka_runtime::hold::is_held() {
         Some("menu_open")
     } else if is_os_close(key) {
         Some("os_close")

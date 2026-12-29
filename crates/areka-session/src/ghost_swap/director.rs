@@ -137,7 +137,7 @@ fn drop_held_by_operations(world: &World, board: &Mutex<Board>) {
 
 /// 表示中の席の、表示の切り替えを待たせる理由。
 fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
-    if areka_input::hold::is_held() {
+    if areka_runtime::hold::is_held() {
         return Some("menu");
     }
     if dragging(world, seat) {

@@ -137,7 +137,7 @@
   - _Dispatch: standard — 関数を 2 つの層に分け、順を保つ_
   - _Requirements: 4.5, 2.6, 5.4_
 
-- [ ] 4.7 入力の門を areka-runtime へ移す
+- [x] 4.7 入力の門を areka-runtime へ移す
   - `hold.rs` を移し、areka-input・areka-session・本体は `areka_runtime` の `hold` を直接引く。束の `menu_open` は移した関数を指す
   - 完了の形: areka-input に `hold.rs` が無く、今あるテストが通る
   - _Dispatch: mechanical — ファイルの移動と `use` の直し_
@@ -396,3 +396,4 @@
 - 4.3: `cargo check --all-targets` は dev 依存で test-support が入るため、製品の組み方でだけ出る警告を見落とす。`cargo check -p areka` も回す。`doc/compat-architecture.md` の `GhostSession::logsink_fallback` は `SeatedSession::logsink_fallback` に変わった（9.x の文書のタスクで直す）。
 - 4.5: `swap_board::is_hidden` は、隠す設定でも門の無い席には偽を返す。4.6 の `plan` が「隠すはずなのに見せたまま」を知るには、`swap_board::lock` で盤を直接読む。`.kiro/steering/structure.md` の `ghost_swap/board.rs` の行は 9.x で直す。
 - 4.6: 画面の更新を起こす行を持つファイルを別のクレートへ移したら、本体の `tick_gate_config_producers_tests.rs` の名簿 `AREKA_PRODUCERS` も直す（名前の辞書順）。
+- 4.7: `.kiro/steering/structure.md` の areka-input の並びに `hold.rs` が残っている（9.x で直す）。

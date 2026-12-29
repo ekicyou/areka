@@ -406,7 +406,7 @@ fn hidden_seat_loses_its_start_only_while_sending_off() {
 fn due_turn_waits_for_the_open_menu() {
     let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);
     hold(&b, 1, "B");
-    let menu = areka_input::hold::engage();
+    let menu = areka_runtime::hold::engage();
     let events = tick(&mut world);
     let blocked = events_named(&events, "ghost_swap_turn_blocked");
     assert_eq!(fields(blocked[0], ["reason"]), some(["menu"]));

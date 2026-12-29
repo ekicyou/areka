@@ -300,7 +300,7 @@ fn sends_while_the_menu_holds_and_the_seat_is_muted() {
     let mut r = rig(true);
     let (_win, child) = r.window(0, 1000, 500);
     {
-        let _hold = crate::hold::engage();
+        let _hold = areka_runtime::hold::engage();
         r.point(child, 10, 5);
         assert_eq!(r.run(), vec![(0, name("Head"))]);
         assert_eq!(r.shiori(), vec![]);

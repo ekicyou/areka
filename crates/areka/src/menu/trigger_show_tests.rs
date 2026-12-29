@@ -270,19 +270,19 @@ fn the_input_hold_is_engaged_during_display_and_released_after() {
             f.remove_window_handle();
         }
         assert!(
-            !areka_input::hold::is_held(),
+            !areka_runtime::hold::is_held(),
             "{name}: 始める前は開いている"
         );
         let mut held_in_show = None;
 
         run_show(&f.weak(), f.ready(), fake_hwnd(), |_, _, _| {
-            held_in_show = Some(areka_input::hold::is_held());
+            held_in_show = Some(areka_runtime::hold::is_held());
             outcome()
         });
 
         assert_eq!(held_in_show, Some(true), "{name}: 表示の間は閉じている");
         assert!(
-            !areka_input::hold::is_held(),
+            !areka_runtime::hold::is_held(),
             "{name}: 終わったら開いている"
         );
     }
@@ -296,11 +296,11 @@ fn the_input_hold_is_released_when_the_outer_world_is_gone() {
     drop(f.outer);
 
     run_show(&weak, ready, fake_hwnd(), |_, _, _| {
-        assert!(areka_input::hold::is_held());
+        assert!(areka_runtime::hold::is_held());
         Ok(Some(2))
     });
 
-    assert!(!areka_input::hold::is_held());
+    assert!(!areka_runtime::hold::is_held());
 }
 
 /// 選ばれた識別子の動作だけが、ちょうど 1 回、操作した窓のスコープで呼ばれる。

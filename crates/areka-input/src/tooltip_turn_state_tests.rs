@@ -23,11 +23,11 @@ use tracing::Level;
 use wintf::ecs::{DPI, Point, WindowHidden, WindowPos};
 
 use crate::balloon::test_support::{empty_runtime, headless_runtime_wiring};
-use crate::hold::{self, HoldGuard};
 use crate::hover_region::{HoverState, RestClock};
 use crate::pointer_test_support::{first_seat_char, world_with_wiring};
 use crate::tooltip_port::{TooltipId, TooltipPort, TooltipProgress, TooltipReady, TooltipRequest};
 use crate::{MouseWiring, RegionSource};
+use areka_runtime::hold::{self, HoldGuard};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 

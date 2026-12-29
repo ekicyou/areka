@@ -677,8 +677,8 @@ fn a_release_swallowed_by_the_menu_never_reaches_the_trigger() {
     attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let handler = world.get::<OnPointerReleased>(window).unwrap().0;
 
-    let gate = areka_input::hold::engage();
-    assert!(areka_input::hold::note_press(&PointerState {
+    let gate = areka_runtime::hold::engage();
+    assert!(areka_runtime::hold::note_press(&PointerState {
         right_down: true,
         ..Default::default()
     }));

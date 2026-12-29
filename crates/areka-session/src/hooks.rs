@@ -35,7 +35,7 @@ const HOOKS: SessionHooks = SessionHooks {
     scope_windows_changed,
     events_withheld: areka_interface::swap_board::withholds_events,
     seat_leaving: crate::seat_closing::seat_leaving,
-    menu_open: areka_input::hold::is_held,
+    menu_open: areka_runtime::hold::is_held,
 };
 
 /// 口を World へ据える（`ghost_session::register_systems` の先頭から・何度呼んでも同じ）。

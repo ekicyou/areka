@@ -58,7 +58,7 @@ pub(crate) fn on_ghost_key_down(world: &mut World, entity: Entity, key: KeyDown)
         return false;
     };
     key_press::end_hold(world);
-    if areka_input::hold::is_held() {
+    if areka_runtime::hold::is_held() {
         tracing::info!(
             event = "position_shortcut_ignored",
             shortcut = shortcut.as_str(),

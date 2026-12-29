@@ -413,7 +413,7 @@ fn on_char_release(
     ev: &wintf::ecs::pointer::Phase<wintf::ecs::pointer::PointerState>,
 ) -> bool {
     if let wintf::ecs::pointer::Phase::Bubble(state) = ev
-        && areka_input::hold::take_swallowed_release(state)
+        && areka_runtime::hold::take_swallowed_release(state)
     {
         tracing::trace!(
             event = "menu_release_ignored",

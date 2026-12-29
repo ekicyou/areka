@@ -33,11 +33,6 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "TickWaker::new().wake_after(",
     ),
     (
-        "areka-input/hold.rs",
-        crate_source!("areka-input", "src/hold.rs"),
-        "TickWaker::new().wake_after(",
-    ),
-    (
         "areka-input/lib.rs",
         crate_source!("areka-input", "src/lib.rs"),
         "TickWaker::new().wake_after(",
@@ -141,6 +136,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "areka-runtime/frame/timed_window.rs",
         crate_source!("areka-runtime", "src/frame/timed_window.rs"),
         "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/hold.rs",
+        crate_source!("areka-runtime", "src/hold.rs"),
+        "TickWaker::new().wake_after(",
     ),
     (
         "areka-runtime/hover_inject.rs",

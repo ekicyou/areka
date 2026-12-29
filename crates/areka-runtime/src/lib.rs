@@ -33,6 +33,7 @@ pub mod change_cue;
 pub mod consumer_ledger;
 pub mod frame;
 pub mod hit_region;
+pub mod hold;
 pub(crate) mod hover_inject;
 /// タグの影響の段の表と、段を引く関数。
 pub mod impact_table;

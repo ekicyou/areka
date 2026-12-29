@@ -195,7 +195,7 @@ fn without_the_reactor_desk_the_same_plan_and_point_go_to_win32_once() {
     assert!(in_flight(&mut world), "旗は Win32 の道へ移って立ったまま");
     assert!(desk(&mut world).open.is_none());
     assert!(
-        !areka_input::hold::is_held(),
+        !areka_runtime::hold::is_held(),
         "門は Win32 の道が自分で閉じる"
     );
     assert!(!called.get());

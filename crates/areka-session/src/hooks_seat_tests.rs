@@ -49,7 +49,7 @@ fn menu_open_hook_is_true_only_while_the_menu_gate_is_closed() {
     let hook = world.resource::<SessionHooks>().menu_open;
 
     assert!(!hook());
-    let gate = areka_input::hold::engage();
+    let gate = areka_runtime::hold::engage();
     assert!(hook());
     assert!(!(areka_runtime::session_hooks::NO_BODY.menu_open)());
     drop(gate);

@@ -18,7 +18,6 @@ pub mod char_watch;
 pub mod choice_drain;
 pub mod click;
 mod drag;
-pub mod hold;
 pub mod hooks;
 mod hover_region;
 mod release_inside;
@@ -46,6 +45,7 @@ use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
+use areka_runtime::hold;
 use throttle::{MouseMoveThrottle, plan_mouse_move};
 
 /// UI スレッド所有のマウス入力配信資源（NonSend）。

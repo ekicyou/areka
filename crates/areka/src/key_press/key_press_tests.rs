@@ -323,7 +323,7 @@ fn a_cut_run_stops_the_repeats_until_pressed_again() {
 #[test]
 fn closing_the_menu_with_escape_sends_nothing_until_pressed_again() {
     let (mut world, seat, window) = holding();
-    drop(areka_input::hold::engage());
+    drop(areka_runtime::hold::engage());
     press_unsent(&mut world, &seat, window, repeat(VK_ESCAPE));
     press_unsent(&mut world, &seat, window, repeat(VK_A));
     press(&mut world, window, first(VK_ESCAPE));
@@ -336,7 +336,7 @@ fn closing_the_menu_with_escape_sends_nothing_until_pressed_again() {
 #[test]
 fn nothing_is_sent_while_the_menu_is_open() {
     let (mut world, seat, window) = holding();
-    let menu = areka_input::hold::engage();
+    let menu = areka_runtime::hold::engage();
     let events = press_unsent(&mut world, &seat, window, first(VK_A));
     assert_one_line(
         &events,
