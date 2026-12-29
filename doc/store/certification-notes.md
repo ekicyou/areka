@@ -13,7 +13,7 @@ Microsoft Store の申請で、認定（提出したアプリを Microsoft が�
 | 欄 | 上限 | 英語の文 |
 |---|---|---|
 | Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,213 字 |
-| Notes for certification | 6,000 字（2026-12-29 に、Partner Center の「追加のテスト情報」のページの欄で確かめた） | 3,261 字 |
+| Notes for certification | 6,000 字（2026-12-29 に、Partner Center の「追加のテスト情報」のページの欄で確かめた） | 3,427 字 |
 
 写した後に、画面で文の終わりまで入っていることを確かめます。
 
@@ -49,7 +49,7 @@ areka は、利用者のふつうの権限で動きます。管理者の権限�
 
 ## Notes for certification の欄
 
-手順の 4 で話すのは、初めての起動で出る同梱のゴースト「えも？？」の 2 人です。通知について話す台詞は、sha256 が `83cb575d…9ead` の `emo2.nar` で確かめました。リポジトリの `vendors/sample_ghost/emo2.nar` はこれより古く、その台詞がありません。`/release` が公開の最新に入れ替えるので、提出する物は、入れ替えた後の版で作ります。
+手順の 4 で話すのは、初めての起動で出る同梱のゴースト「えも？？」の 2 人です。通知について話す台詞は、sha256 が `b128eb0e…f7c0` の `emo2.nar` で確かめました。リポジトリの `vendors/sample_ghost/emo2.nar` はこれより古く、その台詞がありません。`/release` が公開の最新に入れ替えるので、提出する物は、入れ替えた後の版で作ります。
 
 English:
 
@@ -72,7 +72,7 @@ The optional test "Blocked executables" fails. areka.exe starts its helper and o
 AGE RATING
 The rating answers cover areka and the included ghost, "えも？？". The artwork shows no nudity or sexual acts, and no line describes a sexual act. The mild suggestive content is declared in the questionnaire. We answered No to "sexual situations involving persons who appear to be under 18", because we read this item as overtly sexual situations. For your review, the related facts are:
 - "Murasaki", one of its two characters, is described as "forever 14 years old". A few jokes mention whether her chest has grown.
-- Users can touch any part of a desktop character with the mouse, so a character needs some reaction. If a user touches her chest, she gets angry or tells the user to stop, and the other character scolds the user.
+- Users can touch any part of a desktop character with the mouse, so a character needs some reaction. Each character has two touch areas: the head, and the body from shoulders to hips. The body area includes the chest, but nothing reacts to the chest separately. If a user touches Murasaki's body, she gets angry or tells the user to stop, or the other character scolds the user.
 If you read this item differently, please tell us. We will answer the questionnaire again.
 
 ADDED GHOSTS
@@ -100,7 +100,7 @@ WACK
 年齢の区分
 年齢の区分の答えは、areka 本体と、同梱のゴースト「えも？？」についての物です。絵に裸や性行為はなく、性行為を描写する台詞もありません。軽いほのめかしは、質問票で申告しました。「18 歳未満と思われる人物が関係する性的状況」には、露骨に性的な状況を指すと読んで「いいえ」と答えました。確かめていただくために、関わる事実を書きます。
 - 2 人のキャラクターのうち「むらさき」は、「永遠の 14 歳」という設定です。胸が大きくなったかを話す冗談が、いくつかあります。
-- 利用者は、デスクトップのキャラクターのどこにでもマウスで触れるので、何かの反応が要ります。胸に触ると、「むらさき」は怒るか、やめるように言い、もう 1 人が利用者をとがめます。
+- 利用者は、デスクトップのキャラクターのどこにでもマウスで触れるので、何かの反応が要ります。触って反応する所は、2 人とも、頭と、肩から腰までの体の 2 つです。体の範囲は胸を含みますが、胸だけに反応する所はありません。「むらさき」の体に触ると、「むらさき」が怒るか、やめるように言うか、もう 1 人が利用者をとがめます。
 この項目の読み方が違うときは、お知らせください。質問票に答え直します。
 
 後から入れるゴースト
