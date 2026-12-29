@@ -68,7 +68,7 @@
   - _Requirements: 2.5_
 
 - [ ] 3.2 知らせの型と送り口の列を `areka-interface` に足す
-  - `LayerNotice`（7 変種・所有の値だけ）、`LayerNoticeSubscribers`、`tell`・`subscribe`・`unsettled`・`settle`・`tick_running`・`note_tick_finished`、取り出しの段と順の名前を足す
+  - `LayerNotice`（8 変種・所有の値だけ）、`LayerNoticeSubscribers`、`tell`・`subscribe`・`unsettled`・`settle`・`tick_running`・`note_tick_finished`、取り出しの段と順の名前を足す
   - `tell` は刻みが走っていないときだけ次の刻みを起こす。受け手が 0 件なら何もせず記録もしない
   - テスト: 0 件の `tell` は何も起こさない。2 件の受け手に同じ順で届く。落ちた受信端は列から外れる
   - 完了の形: 上のテストが通る
@@ -289,6 +289,24 @@
   - 完了の形: ワークスペースに `BodySystems` が無く、触ったクレートのテストが通る
   - _Dispatch: mechanical — 使われなくなった定義と引数を消す_
   - _Requirements: 2.8, 5.5, 5.10, 5.11, 6.1_
+
+- [ ] 7.11 終了の門の片付けを、知らせと直接の呼び出しに替える
+  - `register_gate` と `GateEntry` から `on_close` を消す。`begin_close` は、門を閉じた後に areka-session の片付け 3 つを直接呼び、`ExitStarted` を送り、`drain_layer_notices` を呼んでから戻る
+  - インストール・更新・OS の通知の各機能が `ExitStarted` の受け手を持ち、今の片付けを行う。`install-fetch` の空の片付けは消える。門の登記は残す
+  - `begin_close` を使う本体のテストは、各機能の登録の関数で受け手を据える。期待は変えない。`begin_close_runs_registered_cleanup` は「`ExitStarted` が届く」テストに替えて記録する
+  - 完了の形: `exit_wait` が関数を値に持たず、終了の今あるテストが通る
+  - _Depends: 3.4, 7.3_
+  - _Dispatch: standard — 片付けの呼び方を替え、受け手の無いテストの World を直す_
+  - _Requirements: 2.4, 3.2, 3.5, 3.10, 5.1, 5.11, 6.1_
+
+- [ ] 7.12 `wire_runtime` を起こす前と後に分け、引数 `boot_runtime` を消す
+  - design.md の「prepare_runtime」のとおりに `prepare_runtime` と `PreparedRuntime::finish` を置き、`wire_runtime`・`BootRuntimeFn`・`RuntimeOutcome` の `ghost` と `wired` を消す
+  - areka-session の `boot_wired` が、間で `boot_runtime` を呼ぶ。起こせなかったときは `PreparedRuntime` を落とし、seriko のスレッドが終わる
+  - `wire_tests.rs` の 3 本を分けた形に直し、`zorder_wiring_tests.rs` の結線の行を探す字面を `finish` の呼び出しに替える。期待は変えない
+  - 完了の形: areka-runtime が起動の関数を引数に取らず、起動と起動の失敗の今あるテストが通る
+  - _Depends: 4.2_
+  - _Dispatch: standard — 1 つの関数を 2 つに分け、起こせなかったときに送り手を落とす所を保つ_
+  - _Requirements: 2.7, 4.3, 5.1, 6.1_
 
 - [ ] 8. `TooltipPort` を消す
 - [ ] 8.1 ツールチップの注文・報告・使えるかの印の型を足す

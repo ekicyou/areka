@@ -37,6 +37,7 @@
 - areka-session のテストだけの差し替え口 2 つ（`ScopeMonitorReadSeam`・`ScopeRectReadSeam`）を、機能 `test-support` の下へ移すこと。
 - 起動入力の作り口 `GhostBootInputsSource`（`areka-session/src/ghost_session.rs:446`）を、本体が据えるクロージャの箱から値へ替えること。本番のクロージャは `GhostBootInputs::production` を値（helper のパス・記憶の置き場・モジュールの指定）で閉じただけである（`areka/src/main.rs:524-534`）。モジュールの指定の型 `ModulePolicy`（`areka-session/src/boot_request.rs`）を areka-interface へ降ろして `BootContext` に置き、areka-session が切替のとき（`ghost_session_runtime.rs:208`）に自分で組む。テストが偽の SHIORI を返す差し替えは、機能 `test-support` の下に置く（2.12・6.1）。
 - areka-ghost の `BootCueSink` に足すメソッド 1 つ（`bind_boot`）と、起動の鍵の型 `BootKey`。
+- 口の束の外で上の層の関数を呼ぶ 2 つの置き換え（`research.md` 16.3）: 終了の門の片付け（`GateEntry::on_close`）を知らせに替え、`wire_runtime` の引数 `boot_runtime` を消す。
 - `limits.toml` の行、`structure.md`・`tech.md` の節、未完了の spec の文書の直し。
 
 ### Out of Boundary
@@ -119,6 +120,7 @@ graph TB
 | | `after_runtime_wired` のうちメニューの結線・`bind_seat` | `LayerNotice::RuntimeWired`・`LayerNotice::SeatBound` |
 | | `on_switch_end`・`on_steady` | `LayerNotice::SwitchEnded`・`LayerNotice::SeatSteady` |
 | | `TooltipPort::show`・`hide`・`progress` | `TooltipOrder`・`TooltipReport` |
+| | 終了の門の片付け `GateEntry::on_close` のうち、本体の分（束の外） | `LayerNotice::ExitStarted`。areka-session の分は `begin_close` が直接呼ぶ |
 | 自分で登録する（2.5） | `menu_poll`・`after_input` | areka-input が公開する系の組 `InputSlot` へ、本体が自分の系を登録する |
 | | `cue_sinks`・`open_readme`・`open_settings` | 本体の機能が `ScriptCueSinks` へ、元になる受け口を 1 つずつ登録する |
 | | `forget_seat` | 本体が `GhostSeatForgetters` へ登録する |
@@ -126,6 +128,9 @@ graph TB
 | | `menu_open` | 入力の門 `hold.rs` を areka-runtime へ移し、直接読む。中身はスレッドごとの値と wintf の呼び出しなので、型だけのクレートには置かない。areka-input と本体は areka-runtime の `hold` を直接引く |
 | | `scope_windows_changed` のうち、足した窓へ隠す印を付ける分 | 印の付け外しを areka-runtime の `seat_hidden` へ移し、窓を足した系がその場で呼ぶ |
 | 順を上で組む（2.7） | `stop_reactor` | 本体が OS のセッションの終了の受け手を持ち、順に呼ぶ |
+| | `wire_runtime` の引数 `boot_runtime`（束の外） | `wire_runtime` を起こす前と後の 2 つに分け、areka-session が間で `boot_runtime` を呼ぶ |
+
+`resolve_skin_target`・`resolve_special_name` の `pick` のように、呼んだ 1 回の中だけで使う型引数のクロージャは、この置き換えの対象にしない。
 
 ### 知らせにしないもの
 
@@ -145,6 +150,7 @@ graph TB
 | `SwitchEnded`・`SeatSteady` | `Update` の `ghost_quit_system`、OS のセッションの終了 | `frame_system` の前、後始末の途中 | 無い。窓口の段と忙しさの印を読むのは `Input` の入口である |
 | `SwitchBootHeld` | 切替で降ろした直後（`Input` か `Update`） | `frame_system` の前 | 無い。起こす材料は areka-session の `BetweenHold` が持つ |
 | `SkinPhaseEnded` | `Update` の `frame_system`（`frame/switch.rs:100`） | `frame_system` の後 | 読み直しの印 `ReloadInFlight`。同じ `frame_system` の後ろの相が読まないことを、段 0 で確かめる（Risks 2） |
+| `ExitStarted` | `begin_close`（刻みの外の 2 か所） | `begin_close` が戻る前 | 無い。送った手続きの中で受け手が済む |
 
 ### Technology Stack
 
@@ -198,7 +204,8 @@ crates/areka-interface/
 - `src/last_skin.rs`（新規） — `record_last_shell`・`record_last_balloon`。
 - `src/frame/switch.rs`・`scope_add.rs`・`move_complete.rs`・`scale_notice.rs`・`status_report.rs`・`default_pos_query.rs`・`attach.rs`・`window_state.rs`・`raise_on_talk.rs`、`src/balloon_visibility_phase.rs`・`shell_carry.rs`・`shell_carry_dress.rs` — 口の呼び出しを、状態の読み書きと `tell` に替える。`scope_add.rs` は窓を足した 3 か所で `seat_hidden::sync_seat_windows` を呼ぶ。
 - `src/skin_switch.rs`・`shell_balloon_resolve.rs`・`reload_args.rs` — 降ろした型の定義を消し、`areka_interface` から引く。
-- `src/lib.rs` — `register_frame_system` が取り出しの段と系も登録する。
+- `src/lib.rs` — `register_frame_system` が取り出しの段と系も登録する。`wire_runtime` を `prepare_runtime` と `PreparedRuntime::finish` に分け、`BootRuntimeFn` を消す。
+- `src/wire_tests.rs` — 3 本を分けた形に直す。
 
 **areka-input**
 - `src/hooks.rs`・`src/hooks_tests.rs`・`src/tooltip_port.rs`・`src/hold.rs` — 消す（`hold.rs` は移す）。
@@ -215,6 +222,9 @@ crates/areka-interface/
 - `src/ghost_swap/` — `board.rs` と盤のテストを移し、`GhostSwap` から盤を外す。`windows.rs` の `sync_seat` は、印の付け外しを areka-runtime の `seat_hidden` に任せ、マウスの知らせの開け閉めとバルーンを畳むことを残す。
 - `src/ghost_switch.rs`・`ghost_switch_notice.rs`・`ghost_switch_between.rs`・`ghost_switch_entry.rs`・`reload.rs`・`shell_balloon_switch.rs`・`ghost_swap/director.rs` — 印を読み、知らせを送る。
 - `src/ghost_quit.rs` — `ghost_quit_system` を、`frame_system` の前の取り出しより前に置く。
+- `src/exit_wait.rs` — `on_close` を消し、`begin_close` が同じクレートの片付けを直接呼んで `ExitStarted` を送る。
+- `src/reload.rs`・`shell_balloon_switch.rs`・`ghost_call_progress.rs` — `register_gate` の呼び出しから片付けを外し、片付けの関数を `pub(crate)` にする。
+- `src/ghost_session.rs`（`boot_wired`） — `prepare_runtime` → `boot_runtime` → `finish` の順に呼ぶ。
 - `src/session_end.rs` — 終わる相の直後に知らせを取り出す。後始末が終わりの記録の取っ手を返す。土台を止める呼び出しを消す。
 - `src/runtime_boot.rs` — 起動の鍵を振り、`ScriptCueSinks` の受け口を複製して自分の受け口の後ろに並べる。
 - `src/readme.rs`・`readme/readme_cue.rs` — 説明書と設定の窓の綴りを受け口から外し、綴りの読み分けの関数を公開する。
@@ -224,6 +234,8 @@ crates/areka-interface/
 
 **areka**
 - `src/main.rs` — `BODY_SYSTEMS` と 6 つの関数を消し、登録の関数 `register_body` を呼ぶ。起動の後に知らせを取り出す。
+- `src/install/mod.rs`・`update/mod.rs`・`os_notification/mod.rs` — `register_gate` から片付けを外し、`ExitStarted` の受け手を置く。
+- `src/runtime_tests/zorder_wiring_tests.rs` — 結線の行を探す字面を `finish` の呼び出しに替える。
 - `src/body_register.rs`（新規） — `register_body`（各機能の登録の関数を順に呼ぶ）と、席の消し方の登録。知らせの受け手は、各機能のモジュール（`menu/`・`file_drop.rs`・`install/`・`update/`・`seat_cues.rs`）が自分で持つ。
 - `src/session_end_body.rs`（新規） — OS のセッションの終了の受け手と、ゴーストの窓へ受け手を差す系。
 - `src/seat_cues.rs` — 起動の鍵と席の対応と、全部の席に 1 つの受け端の型 `BootInbox`。預かり（`PendingSeatCues`）と `bind_pending` を消す。
@@ -322,10 +334,10 @@ stateDiagram-v2
 | 2.1 | 口を数え直して表にする | 進め方の段 0 | 置き換えの表 | — |
 | 2.2 | 状態を降ろす | SeatGhost ほか・LastNameWords | 読み書きの関数 | — |
 | 2.3 | 印を読む | BusyMarks・BootHold・TooltipAvailability | — | — |
-| 2.4 | 知らせに置き換える | layer_notice | `tell`・`subscribe` | フレームの中の知らせ |
+| 2.4 | 知らせに置き換える | layer_notice・終了の始まり | `tell`・`subscribe` | フレームの中の知らせ |
 | 2.5 | 自分で登録する | InputSlot・ScriptCueSinks・GhostSeatForgetters | `register_body` | — |
 | 2.6 | 処理を下へ移す | areka-runtime の app_exit・hold・seat_hidden | `quit_app` ほか | — |
-| 2.7 | 順を上で組む | session_end_body | — | OS のセッションの終了 |
+| 2.7 | 順を上で組む | session_end_body・prepare_runtime | `PreparedRuntime::finish` | OS のセッションの終了 |
 | 2.8 | 口が 0 | limits | `hooks` 5 行 | — |
 | 2.9 | 別の形へ移さない | 知らせの送り口の列・受け口の列 | 関数を値に持たない | — |
 | 2.10 | ほかの束も同じ決まり | 段 0 | — | — |
@@ -365,7 +377,7 @@ stateDiagram-v2
 | 5.11 | 消すテスト | Testing Strategy | — | — |
 | 5.12 | 警告なしで組める | 段ごとの確かめ | — | — |
 | 5.13 | 起こすのを待たせる条件 | BootHold を読む所 | `ghost_switch_boot.rs` | — |
-| 6.1 | 上を呼ばない | 全体 | 受け口だけを除く | — |
+| 6.1 | 上を呼ばない | 全体・終了の始まり・prepare_runtime | 受け口だけを除く | — |
 | 6.2 | 輪を作らない | Cargo | — | — |
 | 6.3 | reactor に依存しない | tooltip | limits | — |
 | 6.4 | 使わない行を消す | 段 8 | `crate-survey` の `files_prod` | — |
@@ -450,6 +462,8 @@ pub enum LayerNotice {
     SeatSteady { seat: GhostSeatId },
     /// 切替で前のゴーストを降ろして窓を閉じ、印に従って起こすのを待たせた。
     SwitchBootHeld { seat: GhostSeatId },
+    /// 終了が始まった（背景の仕事の門を全部閉じた後）。
+    ExitStarted,
 }
 
 #[derive(Resource, Default)]
@@ -490,6 +504,7 @@ pub enum LayerNoticeOrder { Input, Session, Body }
 | `SeatBound` | 席を据えるときの結線の移し（`areka-session/src/ghost_seats.rs:247`・`ghost_session_runtime.rs:236`） | areka（メニュー・台本の要求の受け端） |
 | `SwitchEnded`・`SeatSteady` | `areka-session/src/ghost_switch_notice.rs:159,173,190` | areka（インストールと更新の窓口） |
 | `SwitchBootHeld` | `areka-session/src/ghost_switch_boot.rs:95` の位置 | areka（インストールの窓口） |
+| `ExitStarted` | `areka-session/src/exit_wait.rs` の `begin_close` | areka（インストール・更新・OS の通知） |
 
 - 順と届け方: 1 つの受け手の中では送った順に届く。受け手ごとに 1 回ずつ届く。
 - `SeatWindowsChanged` を受けた areka-input は、キャラ窓とバルーン窓の差し込みと、外したスコープの入力の覚えの消去（`forget_gone_windows`）を行う。areka-session は `sync_seat` を呼ぶ。どれも重ねて呼んで害が無い関数である（`areka-session/src/hooks.rs:131-137`）。窓を作る閉包がその場で済ませた分は、受け手がもう 1 回同じ結果を書くだけになる。
@@ -860,10 +875,43 @@ fn close_tick(world: &mut World);           // FrameFinalize・`note_tick_finish
 | `OnFilesDropped` | `on_ghost_files_dropped`（`areka/src/file_drop.rs:32`） | 関数の末尾 |
 | `OnKeyDown` | `on_ghost_key_down`（`areka/src/menu/shortcut.rs:110`） | 関数の末尾 |
 | `OnIconicThumbnail` | `thumbnail::answer_thumbnail`（`areka/src/taskbar_button.rs:151`） | 関数の末尾 |
+| 終了の始まり | `begin_close`（呼び手は `areka-session/src/session_end.rs:107` と `areka/src/main.rs:314`） | 関数の末尾。呼び手は直さない |
 
 - ポインタ・ドラッグ・ツールチップの関数（`OnPointer*`・`OnDrag*`・`OnTooltip`）は wintf の系が呼ぶので、取り出しを呼ばない。
 - wintf の、World を借りて呼ぶ関数の型を足すときは、この表に足す。段 0 で、`wintf/src/ecs/window_proc/` が呼ぶ関数の型を数え直す。
 - Idempotency: 済んでいない知らせが無ければ、段を回さずに戻る。
+
+#### prepare_runtime
+
+| Field | Detail |
+|---|---|
+| Intent | 結線を、実行系を起こす前と後に分け、起こすのは上の層が自分で呼ぶ |
+| Requirements | 2.7, 5.1, 6.1 |
+
+```rust
+/// 今の `wire_runtime` の、`boot_runtime` を呼ぶ前まで。失敗は記録して `None`。
+pub fn prepare_runtime(
+    inputs: &RuntimeInputs,
+    scopes: &[u32],
+    author_dpi: AuthorDpi,
+    shell: Option<&str>,
+    default_surfaces: &DefaultSurfaces,
+) -> Option<PreparedRuntime>;
+
+pub struct PreparedRuntime { /* 非公開: CueSinkSources・seriko の取っ手・表示の受信端と資産ほか */ }
+impl PreparedRuntime {
+    /// 起こすときに複製する受け口の束。
+    pub fn sources(&self) -> &CueSinkSources;
+    /// 実行系が起きた後の残り（`RuntimeWiring` を組み、loop ticker を起こす）。
+    pub fn finish(self, zorder_descript: Option<&str>) -> RuntimeOutcome;
+}
+```
+
+- areka-session の `boot_wired` は、`prepare_runtime` → `runtime_boot::boot_runtime(world, inputs, prepared.sources(), kanade_stop, shell)` → `finish` の順に呼ぶ。前の 2 つのどちらかが失敗すれば `Err(BootWiringFailed)` を返す。
+- `boot_runtime` が失敗したときは、`PreparedRuntime` を落とすだけにする。seriko の送り手が全部落ち、スレッドは今と同じに終わる。取っ手より先に送り手の束が落ちるように、欄を並べる。
+- loop ticker 用と呼び手へ返す用の seriko の送り手は、`finish` の中で束から複製する。起こせなかったときに落とし忘れる送り手が無くなる。
+- 実行系は areka-session が持ったままにするので、`RuntimeOutcome` から `ghost` と `wired` を消す。ほかの欄は変えない。
+- `wire_runtime` と `BootRuntimeFn` は消す。記録の文と順は変えない（「wire 成立」は `finish` が出す）。
 
 #### app_exit
 
@@ -920,6 +968,24 @@ pub fn register_input_slots(world: &mut World);
 
 ### areka-session
 
+#### 終了の始まり
+
+| Field | Detail |
+|---|---|
+| Intent | 終了の門が、上の層の片付けを呼び返さずに始まりを伝える |
+| Requirements | 2.4, 3.5, 5.1, 6.1 |
+
+```rust
+pub fn register_gate(world: &mut World, name: &'static str, gate: Arc<WorkGate>);
+pub fn begin_close(world: &mut World) -> ClosingWaits;
+```
+
+- `begin_close` は、門を閉じて記録した後、同じクレートの片付け 3 つ（読み直し・シェルとバルーンの切替・呼び出しの控え）を直接呼び、`tell(ExitStarted)` をして `drain_layer_notices` を呼んでから戻る。呼び手 2 つは直さない。
+- 片付けの順は、登記した順から「areka-session → 本体」に変わる。それぞれが触る状態は重ならないので、結果は同じである。本体の片付けは、今と同じく `begin_close` が戻る前（終わる相より前）に済む。
+- `main.rs:314` は `app.run()` が戻った後で、刻みは走っていない（`try_tick_world` は 13 本の段を最後の `FrameFinalize` まで続けて回す）。取り出しは実際に走る。
+- 2 回目の `begin_close`（OS のセッションの終了の後の `main`）でも知らせは届く。片付けはどれも、残りが無ければ何もしない。
+- 門の登記は残す。`is_closing` は今と同じに読める。
+
 #### 受け手の系と、登録
 
 | Field | Detail |
@@ -958,6 +1024,8 @@ pub fn register_input_slots(world: &mut World);
 | | `SwitchBootHeld` | `install::overwrite::run_between` | 待たせた切替 1 回につき 1 回 |
 | 更新（`update/`） | `SwitchEnded` | `update::desk::on_switch_end` | 今と同じ |
 | | `SeatSteady` | `update::desk::on_steady` | 今と同じ |
+| インストール・更新 | `ExitStarted` | 各 `desk::discard_for_exit` | 終了の始まり 1 回につき 1 回 |
+| OS の通知（`os_notification/`） | `ExitStarted` | `close` | 同じ |
 
 - 受け手の系の順は、`SeatSteady` の「インストール → 更新」だけを名前で決める（更新の受け手を、インストールの受け手の `.after` に置く）。今の `tell_desks_steady` の順である（`areka/src/main.rs:478-483`）。
 - メニューの結線の預かりは、今と同じ 1 件のままにする。1 つの受け手の中では送った順に届くので、`RuntimeWired` → `SeatBound` の組が起動ごとに並ぶ。
@@ -1095,6 +1163,7 @@ fn attach_session_end(/* Added<WindowHandle> のゴーストの窓 */);
 | `window_slots_sit_between_the_input_attachments` | `areka-session/src/body_systems_tests.rs:244` | 口を呼ぶ順（口の組み立て方）。本体の関数が差す部品の型は、areka-input の差し込みと重ならない（`areka/src/menu/mod.rs:406-427`・`areka-input/src/lib.rs:431-441`） |
 | `boots_twice_in_one_process_without_double_registration` の、束が在ることの確かめ | `areka/src/session_tests/ghost_session_restart_tests.rs:471-475` | 束が在ることだけ |
 | `menu_open_hook_…`・`the_seat_leaving_hook_…` の、`NO_BODY` の答えの確かめ | `hooks_seat_tests.rs:54`・`seat_closing_tests.rs:281` | 何もしない束の中身 |
+| `begin_close_runs_registered_cleanup` | `areka-session/src/exit_wait_tests.rs:252` | 登記した片付けを呼ぶ形が無くなる（`ExitStarted` が届くテストに替える） |
 
 ### 形を直すテスト（期待する値は変えない）
 
@@ -1132,6 +1201,8 @@ fn attach_session_end(/* Added<WindowHandle> のゴーストの窓 */);
   - 説明書と設定の窓の綴りが、本体の受け口から 1 回だけ届く。引数つきの綴りの警告は、今の出所で 1 回だけ出る。
 - **起こすのを待たせる条件**（5.13）: 2 つの席で、頼んだ席でない席が先に降ろし終えたとき、その席を待たせず、`SwitchBootHeld` も送らない。頼んだ席が降ろし終えたときは待たせる。切替先のフォルダが違う切替は待たせない。
 - **本体**: OS のセッションの終了の受け手が、後始末 → 知らせの取り出し → 土台の停止 → 終わりの記録の順で、同じ予算で呼ぶ。終わる相で送った `SeatSteady` は、ゴーストを降ろす前に窓口へ届く。`SwitchBootHeld` を受けて返せないときに `resume_between` を呼ぶ。ゴーストの窓とタスクバーの窓の両方に、同じ受け手が付く。
+- **終了の始まり**: `begin_close` が戻る時点で、受け手が `ExitStarted` を 1 回受け終えている。本体の 3 つの機能は、今ある `begin_close` のテストの期待を変えずに通る（テストの World は、各機能の登録の関数で受け手を据える）。
+- **結線の分割**: `wire_tests.rs` の 3 本は、起点の無い根で `prepare_runtime` が `None` を返す形と、`prepared.sources()` へ台本を流して落とす形にする。期待する記録は変えない。
 - **ツールチップ**: 印が `Starting`・`Unavailable` のとき、SHIORI へ聞かず、今と同じ理由の語で記録する。報告 `Failed` で `shell_tooltip_show_failed` を出す。番号の違う報告を読み捨てる。
 - **差し替え口**: `crate-survey measure` の `hook_bundles` に、背骨の 4 クレートの束が 1 つも出ない。
 
@@ -1183,7 +1254,7 @@ graph LR
 
 ### steering の直し
 
-- `structure.md`: `areka-interface` の節を足す（置く物: 層の間の状態・印・知らせ・受け口の列の型と、その値を読み書きする関数。置かない物: 系の登録・ファイルの読み書き・窓の操作・スレッドの起動・ほかのクレートの型の再公開）。`:303`・`:305`・`:318`・`:347`・`:354`・`:364`・`:503` の、束と口の説明を着地した形に直す。背骨の 4 本の依存の一覧（`:326`・`:346`・`:357`・`:367`）に `areka-interface` を足す。
+- `structure.md`: `areka-interface` の節を足す（置く物: 層の間の状態・印・知らせ・受け口の列の型と、その値を読み書きする関数。置かない物: 系の登録・ファイルの読み書き・窓の操作・スレッドの起動・ほかのクレートの型の再公開）。`:303`・`:305`・`:318`・`:347`・`:354`・`:364`・`:503` の、束と口の説明を着地した形に直す。`:343` の `wire_runtime` を分けた後の名前にする。背骨の 4 本の依存の一覧（`:326`・`:346`・`:357`・`:367`）に `areka-interface` を足す。
 - `structure.md` の「Code Organization Principles」に、層の間のやり取りの決まりを 1 か所で書く（9.3）:
   - 下の層が上の層の値を使うときは、型を `areka-interface` に置く。
   - 上の層へ伝えるときは、知らせか印を使う。上の層を呼び返す口は足さない。
