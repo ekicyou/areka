@@ -13,15 +13,6 @@ use areka_placement::seat::in_seat_map;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_runtime::app_exit::quit_app;
 
-/// 入力の強制退避の口を据える（`register_systems` から窓を開く前に 1 回）。
-pub(crate) fn install_input_hooks(world: &mut World) {
-    world.insert_resource(areka_input::hooks::InputHooks {
-        escape: |w| {
-            quit_app(w, ExitOrigin::Escape);
-        },
-    });
-}
-
 /// ゴースト窓への OS の閉鎖要求（Alt＋F4・`taskkill`・「タスクの終了」）の受け手。
 ///
 /// 窓のキャラ／バルーンの印からスコープを読み、メニューの「終了」と同じ席の止まりの判定

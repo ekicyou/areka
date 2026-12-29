@@ -874,6 +874,8 @@ B に次を足す。
 |---|---|---|---|
 | 5.2 | `menu_open_hook_is_true_only_while_the_menu_gate_is_closed` | `areka-session/src/hooks_seat_tests.rs` | 束の欄 `menu_open` が門の開け閉めを返すことを確かめていた。欄は無くなり、話し始めの相が `hold::is_held` を直接読む。代わりに `areka-runtime/src/frame/raise_on_talk_tests.rs` の `the_frame_does_not_raise_while_the_menu_gate_is_closed` が、門が閉じている間は手前に出さず `menu_open` の理由を記録し、開いていれば手前に出すことを、毎フレームの処理を通して確かめる |
 | 5.4 | `boots_twice_in_one_process_without_double_registration` の、束が在ることの確かめ（テストは残る） | `areka/src/session_tests/ghost_session_restart_tests.rs` | 束 `SessionHooks` が在ることだけの確かめ。束の型を消した。2 回の起動で系が二重に登録されない確かめは残る |
+| 6 | `escape_without_hooks_logs_and_still_requests_exit` | `areka-input/src/hooks_tests.rs` | 据え忘れの動き（`input_hooks_missing` を残して終了だけを指示する）。束 `InputHooks` を消し、`hooks.rs` ごと消した |
+| 6 | `register_systems_installs_the_escape_hook` の、束が在ることの確かめ（テストは名前を替えて残る） | `areka-session/src/app_exit_escape_tests.rs` | 束が在ることだけの確かめ。押した処理の中で全部の窓が閉じ、終了を指示する確かめは残り、直接の呼び出しを通る |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -885,3 +887,4 @@ B に次を足す。
 | 5.2 | 同じファイルの `scale_event_is_sent_when_the_hook_does_not_withhold` | 同じファイルの `scale_event_is_sent_to_a_seat_that_is_not_withheld` |
 | 5.3 | `areka-input/src/char_watch_anim_tests.rs` の `real_sink_is_looked_up_through_the_session_hooks` | 同じファイルの `real_sink_is_looked_up_in_the_seat_ghost` |
 | 5.3 | `areka-session/src/seat_closing_tests.rs` の `the_seat_leaving_hook_is_true_for_each_of_the_three_endings`（何もしない束の答えの確かめは消した） | 同じファイルの `seat_leaving_is_true_for_each_of_the_three_endings` |
+| 6 | `areka-session/src/app_exit_escape_tests.rs` の `register_systems_installs_the_escape_hook` | 同じファイルの `escape_closes_every_window_after_register_systems` |

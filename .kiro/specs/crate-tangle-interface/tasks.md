@@ -163,7 +163,7 @@
   - _Dispatch: mechanical — 条件の付いた区画へ移すだけ_
   - _Requirements: 2.12_
 
-- [ ] 5. `SessionHooks` を消す
+- [x] 5. `SessionHooks` を消す
 - [x] 5.1 差し替えの相の終わりと、席の窓の増減を知らせにする
   - areka-input と areka-session に、知らせの受け手の系と登録の関数を置く。areka-session の `register_systems` が areka-input の分も登録し、終わる相の系を毎フレームの相の前の取り出しより前に置く
   - 毎フレームの相の差し替えの終わりは `SkinPhaseEnded` を送る。スコープの窓を足す 3 か所は、その場で隠す印を付けてから `SeatWindowsChanged` を送る。外した所も同じ知らせを送る
@@ -196,7 +196,7 @@
   - _Dispatch: mechanical — 使われなくなった定義と呼び出しを消す_
   - _Requirements: 2.8, 5.5, 5.10, 5.11_
 
-- [ ] 6. 強制退避を直接の呼び出しにして、`InputHooks` を消す
+- [x] 6. 強制退避を直接の呼び出しにして、`InputHooks` を消す
   - areka-input が `quit_app(world, ExitOrigin::Escape)` を直接呼び、束・据え付け・据え忘れの記録 `input_hooks_missing` を消す
   - 据え忘れのテストは消し、据わることだけの確かめは外す。押した処理の中で全部の窓が閉じる確かめは残す
   - 完了の形: ワークスペースに `InputHooks` が無く、強制退避のテストが通る
