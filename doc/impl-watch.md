@@ -399,7 +399,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | `kiro-complete` | 中断条件・開発者の取りやめで手順をやめるとき | `cancel`（参加は続ける。排他テストの机を持っていればそれも空く） |
 | `kiro-complete` | PR を作れずにマージの無いまま終わるとき | `leave` |
 | `release` | 段 3（手元の確かめ）に入る前 | 上の求め方 → 3.1 の前に `watch`（バックグラウンド）。マージの机は取らない |
-| `release` | 3.1 の全体テストと 3.3 の起動の確かめのそれぞれの前 | `request --id --repo --desk test --purpose "release <版> <3.1 か 3.3>" --wait`（バックグラウンド）→ 番が来てから回す → 走行が終わったら（成否によらず）直ちに `return`。3.2 の読みは机を持たずに行う |
+| `release` | 3.1 の全体テスト（回す回だけ）と 3.3 の起動の確かめのそれぞれの前 | `request --id --repo --desk test --purpose "release <版> <3.1 か 3.3>" --wait`（バックグラウンド）→ 番が来てから回す → 走行が終わったら（成否によらず）直ちに `return`。3.2 の読みは机を持たずに行う |
 | `release` | 段 3 を終えて机を返した後 | `leave`。4.2 で回し直すときは、そのときにまた `watch` → `request` → 走行 → `return` → `leave` |
 | `release` | 見張りが `stop requested by <識別>` で終わった | 番待ちの間なら、`stopped` を呼ばずに待ち、番が来たら走行の前に `watch` を立て直す。それ以外は、走っている確かめを終えて机を返した切れ目で `stopped --wait` → `resumed` を待って `watch` を立て直し、次の項目へ |
 | pasta のマージの手順 | マージするとき | `watch` → `merge --wait`（バックグラウンド）→ マージ → `merged`。排他テストの机は取らない（呼び方は前のまま） |

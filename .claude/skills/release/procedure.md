@@ -149,7 +149,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 - `v{旧版}` のタグが手元に無いとき（`git rev-parse -q --verify refs/tags/v{旧版}` が 0 でない）は、先に `git fetch --quiet {remote} refs/tags/v{旧版}:refs/tags/v{旧版}` で、その 1 本だけを取る。
 - 一覧から見どころを選び、`doc/release-notes/README.md` の決まり（形・口調・必ず載せるもの・書かないもの）に従って、`doc/release-notes/v{版}.md` を新しく書く。決まりは同書が正本で、ここには写さない。ほかの版の見どころのファイルは触らない。
 - 書いたら、同書の「必ず載せるもの」を読み直し、一覧と 1.4 の材料に当たる変更が全部載っているかを自分で確かめる（口調と「必ず載せるもの」は機械では見ない。開発者は最後の報告で全文を読む）。
-- その場で `pwsh -NoProfile -File tools/release-notes.ps1 -Check -Version {版}` を回し、欠けが出たら直してから段 3 へ進む（3.1 の全体テストも同じファイルの形を見るので、欠けたまま進むと、長い全体テストが終わりの近くで赤になる）。直すのは 3 回まで。3 回直しても欠けが残れば、作業木をそのまま残して止まり、欠けの名前を報告する（「取り返しのつく所で止まる」）。
+- その場で `pwsh -NoProfile -File tools/release-notes.ps1 -Check -Version {版}` を回し、欠けが出たら直してから段 3 へ進む（3.1 も同じファイルの形を見るので、欠けたまま進むと、試験が終わってから赤になる）。直すのは 3 回まで。3 回直しても欠けが残れば、作業木をそのまま残して止まり、欠けの名前を報告する（「取り返しのつく所で止まる」）。
 - 判定: `doc/release-notes/v{版}.md` が在り、その場の `-Check` が終了コード 0。PR を出す前の判定は 3.5 が持つ。
 
 ### 2.4 同梱ゴーストを最新にする
@@ -164,7 +164,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 
 ## 机の段
 
-段 3 の全体テスト（3.1）と起動の確かめ（3.3）、4.2 の 4 の回し直しは、ほかのセッションの全体テスト・UI テストと重ならないよう、走行の間だけ `areka-impl-watch.exe` の**排他テストの机**を持って回す。机の決まり・判定の基準・コマンドの正本は手順書 `doc/impl-watch.md` で、この節は `release` からの呼び方だけを持つ（`kiro-impl` のスキルは読まない）。
+段 3 の全体テスト（3.1 で全体テストと決めた回だけ）と起動の確かめ（3.3）、4.2 の 4 の全体テストは、ほかのセッションの全体テスト・UI テストと重ならないよう、走行の間だけ `areka-impl-watch.exe` の**排他テストの机**を持って回す。机の決まり・判定の基準・コマンドの正本は手順書 `doc/impl-watch.md` で、この節は `release` からの呼び方だけを持つ（`kiro-impl` のスキルは読まない）。
 
 - **マージの机は取らない。** `release` は roadmap も台帳も触らず、main が動いたときの取り込みと確かめ直し（4.2）を手順の中にすでに持つ。`merge`・`merged` は呼ばない。
 - **机は助けである。** 机が使えないとき（下の `desk: skip …`・直らない失敗）は、その回は机の段を飛ばして手順を続け、訳を段 7 の報告に書く。机のせいでリリースを止めない。
@@ -215,11 +215,11 @@ else echo "desk: id=$ID repo=$R"; fi
 ### 流れ
 
 1. **参加**: 3.1 の前に `watch` をバックグラウンドで立てる。
-2. **3.1**: `cargo metadata` の確かめは机なしで回す。全体テストの前に `request … --purpose "release {版} 3.1" --wait` をバックグラウンドで回し、`排他テストの机の番待ち` を 1 行伝える。`granted test` で終わってから全体テストを回し、終わりの知らせを受けたら（成否によらず）、判定より先に `return` を前景で回す。
+2. **3.1**: `cargo metadata` の確かめと、全体テストのほかの試験は机なしで回す。全体テストと決めた回だけ、その前に `request … --purpose "release {版} 3.1" --wait` をバックグラウンドで回し、`排他テストの机の番待ち` を 1 行伝える。`granted test` で終わってから全体テストを回し、終わりの知らせを受けたら（成否によらず）、判定より先に `return` を前景で回す。
 3. **3.2**: 机を持たずに読む。
 4. **3.3**: 起動の確かめの前に `request … --purpose "release {版} 3.3" --wait`、`granted test` で終わってから回し、終わりの知らせを受けたら（成否によらず）、判定より先に `return`。
 5. **参加を終える**: 3.3 の `return` の後に `leave` を前景で回す。3.4・3.5 は机を持たず、参加者でもない。
-6. **4.2 の回し直し**: 4 で 3.1 を回し直すときは、そのときにまた `watch` → `request … --purpose "release {版} 3.1" --wait` → 番が来てから全体テスト → `return` → `leave`。
+6. **4.2 の回し直し**: 4 で全体テストを回すときは、そのときにまた `watch` → `request … --purpose "release {版} 3.1" --wait` → 番が来てから全体テスト → `return` → `leave`。
 - **途中で止まるとき**（段 3 の欠け・4.2 の止まり・「この文書に無い状態」など、手順のどこで止まっても）: 机を持っていれば `return`、参加していれば `leave` を回してから止まる。机の申し込みや待ちを残したまま報告しない。
 - 机を持つのは走行の間だけ。赤の後の調べ・直しの相談の間は持たない（この手順は回し直しを自分で決めない）。
 
@@ -274,15 +274,55 @@ else echo "desk: id=$ID repo=$R"; fi
 
 ## 段 3: 手元で確かめる
 
-上から順に、1 つずつ回す（同時に回さない。`cargo` の置き場と記憶を取り合う）。3.1 の全体テストと 3.3 の起動の確かめは、「机の段」のとおり排他テストの机を取って回す（入る前に机の段の前置きを 1 回）。どれかが欠けたら、版上げの PR を出さずに止まり、欠けた確かめの名前を報告する。作業木はそのまま残し、消したり戻したりしない。
+上から順に、1 つずつ回す（同時に回さない。`cargo` の置き場と記憶を取り合う）。3.1 の全体テスト（回す回だけ）と 3.3 の起動の確かめは、「机の段」のとおり排他テストの机を取って回す（入る前に机の段の前置きを 1 回）。どれかが欠けたら、版上げの PR を出さずに止まり、欠けた確かめの名前を報告する。作業木はそのまま残し、消したり戻したりしない。
 
-### 3.1 lock の整合と全体テストを回す
+### 3.1 lock の整合を確かめ、試験の範囲を決めて回す
+
+`/kiro-complete` は、main を取り込んだ中身で全体テストを回し、緑の印（`full_test`）を spec.json に残す。リリースでは、その印と今の main の差を見て、もう一度回す範囲を決める。印の決まりは `.kiro/steering/kiro-spec-schema.md` の「full_test」が正本。
 
 - `cargo metadata --locked --no-deps --format-version 1` が終了コード 0 であること。出力の `packages` の数を `N` として覚える。
-- 机の段の「流れ」の 1・2: `watch` を立て、`request --desk test --purpose "release {版} 3.1" --wait` の番が来てから次を回す。
-- `pwsh -NoProfile -File tools/test-all.ps1 -License` を裏で回し、終わりの知らせを待つ（約 32 分）。`-Format` は付けない。付けなくても `cargo fmt --all -- --check` は回る。`-License` は `THIRD-PARTY-NOTICES.md` を作り直す。
-- 終わりの知らせを受けたら（成否によらず）、判定より先に `return`。
-- 判定: 2 つとも終了コード 0。
+- **差を出す**: 1 つ目の行で出た印の `commit` を `{印}` として、残りを回す。
+
+  ```bash
+  git grep -ho '"full_test".*' {確かめた main} -- '.kiro/specs/*spec.json' | sort | tail -1
+  git grep -l '{印}' {確かめた main} -- '.kiro/specs/*spec.json'
+  git fetch --quiet {remote} {印}
+  git diff --name-only {印} {確かめた main}
+  git log --first-parent --format='%h %s' {印}..{確かめた main}
+  ```
+
+  2 つ目は印を付けた spec のフォルダ、5 つ目は印の後に入った変更の題名を読むため。印の `commit` は squash の前の枝のコミットなので、5 つ目には、印を付けた PR 自身の squash も出る。
+- **差が無いのと同じに扱う物を外す**: `.kiro/steering/**`・`.claude/skills/**`・印を付けた spec のフォルダ・`THIRD-PARTY-NOTICES.md`・`doc/release-notes/v*.md`（検査の組が見る）。前の回の版上げの分も外す: 根の `Cargo.toml` と `Cargo.lock` は変わった行が版の数字だけのとき、`dist/README.txt` は変わった行が「時点」の日付だけのとき。
+- **範囲を決める**: 残った差と、2.4 で差し替えた emo2 を下の表に当てはめる。「全体テスト」の行に 1 つでも当たれば全体テストだけを回す。当たらなければ、検査の組と、当たった行の試験を全部回す。
+
+  | 残った差 | 回すもの |
+  |---|---|
+  | 印が無い・`{印}` を取れない・上のコマンドが失敗した | 全体テスト |
+  | `areka` が使うクレートのファイル（`cargo tree -p areka -i {クレート} --depth 0` が終了コード 0。`areka` 自身も） | 全体テスト（`areka` の試験だけで約 20 分かかり、分けても速くならない） |
+  | 根の `Cargo.toml`・`Cargo.lock` の版の数字のほか、`rust-toolchain*`・`.cargo/**`、`tools/test-all.ps1` | 全体テスト |
+  | この表のどの行にも当たらない物、どの行か迷う物 | 全体テスト |
+  | 無い | 検査の組だけ |
+  | `areka` が使わないクレートのファイル（`ukadoc-survey` など。上の `cargo tree` が `did not match any packages` で終わる） | 検査の組 ＋ `cargo test --no-fail-fast -j 4 -p {クレート}` |
+  | `.kiro/specs/**`・`doc/**`・`dist/**`・`book/**`・根の `*.md`・`vendors/**` の `README.md` | 検査の組 ＋ 下の「文書を読む試験」 |
+  | `tools/**`・`.github/**`・`.claude/**` の、上のほかの物 | 検査の組だけ（道具の自己確認が入っている。CI のビルドは 1.6 で見てある） |
+  | `vendors/sample_ghost/emo2.nar`（2.4 の差し替えも、前の回の分も） | 検査の組 ＋ 下の「emo2 を読む試験」 |
+
+- **検査の組**: `pwsh -NoProfile -File tools/test-all.ps1 -ChecksOnly -License`（約 6 分）。`-License` は `THIRD-PARTY-NOTICES.md` を作り直すので、どの範囲でも省かない。
+- **文書を読む試験**: `cargo test --no-fail-fast -j 4 -p ukadoc-survey -p log-capture-kit`。加えて、変わったファイルごとに `git grep -lF '{ファイルの名前}' -- 'crates/**/*.rs'` を引き、ほかのクレートの試験が読んでいれば、`cargo test -p {クレート} {試験のモジュールの名前}` で、その試験だけを足す。
+- **emo2 を読む試験**（約 15 分）: 先に取り寄せと補助の exe をそろえる。`areka` のクレートの試験は入れず、3.3 の起動の確かめが、差し替えた emo2 で本体を動かす。
+
+  ```bash
+  pwsh -NoProfile -File tools/sample-fetch.ps1
+  cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc
+  cargo build -p areka-shiori-host -p areka-shiori-testdll
+  cargo test --no-fail-fast -j 4 -p sample-ghost-kit -p areka-nar -p areka-parsers -p areka-emo-atlas -p areka-emo-compose -p areka-emo-present -p areka-emo-text -p areka-placement -p areka-seriko -p areka-runtime -p areka-ghost -p areka-session
+  ```
+
+- **全体テスト**: 机の段の「流れ」の 2 のとおり、`request --desk test --purpose "release {版} 3.1" --wait` の番が来てから、`pwsh -NoProfile -File tools/test-all.ps1 -License` を裏で回し、終わりの知らせを待つ（約 32 分）。`-Format` は付けない。付けなくても `cargo fmt --all -- --check` は回る。終わりの知らせを受けたら（成否によらず）、判定より先に `return`。
+- 全体テストのほかは画面を占有しないので、机なしで裏で回す。
+- 開発者が、その回の試験の範囲を指示したときは、それに従う。
+- 決めた範囲・`{印}`・残った差・当たった行を覚え、PR の本文と最後の報告に書く。
+- 判定: 回したものが全部、終了コード 0。
 
 ### 3.2 版上げの差分の範囲を判定する
 
@@ -323,7 +363,7 @@ else echo "desk: id=$ID repo=$R"; fi
 ### 4.1 版上げをコミットし、PR を出して中身を読み直す
 
 - `git add Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.md dist/README.txt doc/release-notes/v{版}.md` と名前を挙げて足す。2.4 で emo2 を差し替えた回は `git add vendors/sample_ghost/emo2.nar vendors/sample_ghost/README.md` も足す。題 `chore(release): v{版}` でコミットする。
-- `git push --quiet {remote} HEAD` の後、`gh pr create --base main --title "chore(release): v{版}"`。本文に版・5 ファイル（同じ日に 2 回目の版上げなら、`dist/README.txt` を除く 4 つ。emo2 を差し替えた回は 2 つ足す）の `--numstat`・2.4 の sha256・3.1〜3.5 の結果・見どころのファイルの所在（`doc/release-notes/v{版}.md`）を書く。
+- `git push --quiet {remote} HEAD` の後、`gh pr create --base main --title "chore(release): v{版}"`。本文に版・5 ファイル（同じ日に 2 回目の版上げなら、`dist/README.txt` を除く 4 つ。emo2 を差し替えた回は 2 つ足す）の `--numstat`・2.4 の sha256・3.1〜3.5 の結果（3.1 は、決めた試験の範囲と理由も）・見どころのファイルの所在（`doc/release-notes/v{版}.md`）を書く。
 - `gh pr view {番号} --json files` で PR のファイルを読み直す。上の 5 ファイル（同じ日に 2 回目の版上げなら 4 つ。emo2 を差し替えた回は 2 つ足す）だけであること。違えば止まる。
 - 判定: PR が開いていて、ファイルの集まりが上の条件に当たる。
 
@@ -334,7 +374,7 @@ else echo "desk: id=$ID repo=$R"; fi
   1. 新しく main に入った変更の題名を `git log --first-parent --format=%s {確かめた main}..{remote}/main` で読んで控える（`{確かめた main}` は覚えてある SHA。覚え直す前に読む）。
   2. `git merge {remote}/main` で取り込む。衝突したら止まる。
   3. 1 で控えた題名が 1 件でも在れば、2.3 の一覧を、先を `-To {remote}/main` にして出し直し、新しく入った変更に `doc/release-notes/README.md` の「必ず載せるもの」に当たる物が在るかを読む。在れば見どころのファイルに足し、3.5 を回し直して、`git add doc/release-notes/v{版}.md` だけを足したコミットを 1 つ作る（題は `chore(release): v{版} の見どころの直し`。版上げの PR に載り、squash で 1 つのコミットになる）。無ければ何もしない。どちらでも止まらない。控えた題名と、足したかどうかを最後の報告に書く。
-  4. 3.1 を回し直す。全体テストは机の段の「流れ」の 6 のとおり `watch` → `request --desk test --purpose "release {版} 3.1" --wait` → 番が来てから回す → 終わったら（成否によらず）`return` → `leave`。後で作業木がきれいでなければ、コミットせずに止まって報告する（回し直した `-License` が `THIRD-PARTY-NOTICES.md` を変えた＝main に依存の変更が入った）。
+  4. 3.1 を、範囲を決める所から回し直す。`{確かめた main}` は `{remote}/main` に読み替える（新しく入った変更が印を持っていれば、その印が最新になる）。範囲が前と同じで、新しく入った変更の分の差が無くても、検査の組は回す。全体テストと決まったら、机の段の「流れ」の 6 のとおり `watch` → `request --desk test --purpose "release {版} 3.1" --wait` → 番が来てから回す → 終わったら（成否によらず）`return` → `leave`。後で作業木がきれいでなければ、コミットせずに止まって報告する（回し直した `-License` が `THIRD-PARTY-NOTICES.md` を変えた＝main に依存の変更が入った）。
   5. 3.2 を回し直す。版上げはもうコミット済みなので、比べる相手を読み替える: 表の `git diff … HEAD` を `git diff … {remote}/main HEAD` にする。見どころのファイルはコミット済みなので、「動いたファイルの集まり」に足したファイルとして出て、`??` の行は 1 行も無い。
   6. `git push --quiet {remote} HEAD` の後、`gh pr view {番号} --json files` が 4.1 と同じファイルの集まりを返すことを確かめ、新しい先端を「確かめた main」として覚え直す。
 - 再開で「確かめた main」を覚えていないとき（「再開のときの事実の読み方」）は、main が動いていなくても 2〜6 を 1 回行う。3 は題名の有無によらず行う。
@@ -477,6 +517,7 @@ gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --stat
 - winget の PR の URL と状態（取り込みは winget の側の承認待ち）、開いている前の版の PR・直しを求める印。
 - 版上げのやり方（いつものやり方か代わりのやり方）。
 - 同梱ゴースト（2.4）: emo2 を差し替えたかどうかと sha256。`BUNDLE_PASTA` が `$true` の回は窓際のぱすたさんの sha256 も（Release の走りは組み立てのときに公開の最新のぱすたを取るので、3.1 の後にぱすたが公開し直していれば配布物のぱすたはそれになる）。
+- 3.1 で決めた試験の範囲と理由（`{印}` と、当たった行）。
 - 途中で main を取り込んだ回は、取り込んだ題名と、見どころに足したかどうか。
 - 使った申し送りと、「消してよい申し送り」（1.4）。
 - 途中で気付いた事（範囲の外の問題は、開発者の判断を得て `/kiro-discovery` で起票する）。
@@ -528,6 +569,7 @@ gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --stat
 - `release.yml`・`crates-io.yml` のきっかけ（タグ `v*` の push）・待ちの上限・Release に添える物の数（今は 5 つ）・Release の本文のもと（今はその版の見どころのファイル）。
 - 版の置き場（今は根の `Cargo.toml` の 3 行だけ）。4 行目が増えたら段 1.3・2.1・3.2・5.1 と再開の表を直す。
 - `tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1` の引数の名前や終了コードの意味。
+- 全体テストの印 `full_test` の形と決まり（`.kiro/steering/kiro-spec-schema.md`）。emo2 を読むクレートの集まり（3.1）。
 - `areka-impl-watch.exe` のコマンドの名前・引数・出力の 1 行・終了コードの意味（`doc/impl-watch.md`）。変われば「机の段」の呼ぶ形と終わり方の表を合わせ直す。
 - 見どころのファイルの置き場所・名前（今は `doc/release-notes/v{版}.md`）。
 - 配布の zip の名前・中の `areka.exe` の位置・対応する OS・利用者の物の置き場（`dist/winget/` の雛形を直す）。winget-pkgs のマニフェストの書式の版と PR のひな形（雛形と `pr-body.md` を直す）。
