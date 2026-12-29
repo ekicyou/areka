@@ -98,7 +98,7 @@ updated_at: 2026-10-23
 
 ```bash
 git fetch --quiet origin main
-git grep -h '"full_test"' origin/main -- '.kiro/specs/*spec.json' | sort | tail -1   # 最新の印
+git grep -ho '"full_test".*' origin/main -- '.kiro/specs/*spec.json' | sort | tail -1   # 最新の印
 git grep -l '<commit>' origin/main -- '.kiro/specs/*spec.json'                       # その印を付けた spec
 git fetch --quiet origin <commit>                                                    # squash で枝が消えていても SHA で取れる
 git diff --name-only <commit> origin/main                                            # まだ全体テストを通っていない差
