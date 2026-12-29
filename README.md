@@ -18,7 +18,7 @@
 
 - 描画は Windows.UI.Composition（WUC）＋ Direct2D ＋ DirectWrite で、透過窓と、透明な所のクリックを下のアプリへ通す動きを GPU 合成のまま実現しています。
 - 32 ビットの SHIORI（`shiori.dll` など）は、32 ビットの補助 exe（`areka-shiori-host.x86.exe`）の中で動かします。補助 exe は `areka.exe` の隣に x86・x64・arm64 の 3 つが接尾辞つきで並びます。本体は 64 ビット（x64・arm64）です。
-- 同梱のゴーストは **えも？？**（`emo2`・SHIORI は pasta の 32 ビット版）と **窓際のぱすたさん**（`pasta-in-windows`）です。最初に出るのは えも？？ です。
+- 同梱のゴーストは **えも？？**（`emo2`・SHIORI は pasta の 32 ビット版）と **窓際のぱすたさん**（`pasta-in-windows`）です。Microsoft Store の版に入るのは えも？？ だけです。最初に出るのは えも？？ です。
 
 ---
 

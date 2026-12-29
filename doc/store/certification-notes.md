@@ -1,6 +1,6 @@
 # 認定の担当者へ渡す文
 
-Microsoft Store の申請で、認定（提出したアプリを Microsoft が審査すること）の担当者へ渡す文です。Partner Center（ストアの開発者向けの管理画面）の「Submission options」のページに入れます。このページの文は、ストアの利用者には見えません。
+Microsoft Store の申請で、認定（提出したアプリを Microsoft が審査すること）の担当者へ渡す文です。Partner Center（ストアの開発者向けの管理画面）の「Submission options」のページと、「追加のテスト情報」（Additional Testing Info）のページに入れます。このページの文は、ストアの利用者には見えません。
 
 ## 使い方
 
@@ -12,8 +12,8 @@ Microsoft Store の申請で、認定（提出したアプリを Microsoft が�
 
 | 欄 | 上限 | 英語の文 |
 |---|---|---|
-| Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,219 字 |
-| Notes for certification | MSIX 用の同じページに上限の記載がない。MSI/EXE 用の同じ名前の欄は 2,000 字なので（[Product declarations for MSI/EXE app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/product-declarations)）、2,000 字に収める | 1,999 字 |
+| Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,213 字 |
+| Notes for certification | 6,000 字（2026-12-29 に、Partner Center の「追加のテスト情報」のページの欄で確かめた） | 3,427 字 |
 
 写した後に、画面で文の終わりまで入っていることを確かめます。
 
@@ -26,7 +26,7 @@ English:
 ```text
 areka is a Win32 desktop app (EntryPoint="Windows.FullTrustApplication") that shows characters ("ghosts") on the desktop. It uses runFullTrust to do the following.
 
-1. Start a helper process. The program of a ghost is a DLL, and most of these DLLs, including those of the two included ghosts, are 32-bit. areka.exe is 64-bit and cannot load them, so it starts areka-shiori-host.x86.exe from its own package, and that process loads the DLL. A 64-bit helper is also included for 64-bit DLLs.
+1. Start a helper process. The program of a ghost is a DLL, and most of these DLLs, including that of the included ghost, are 32-bit. areka.exe is 64-bit and cannot load them, so it starts areka-shiori-host.x86.exe from its own package, and that process loads the DLL. A 64-bit helper is also included for 64-bit DLLs.
 2. Show transparent windows directly on the desktop. Clicks on the transparent parts go to the window behind. For this, areka reads the cursor position and the mouse button state, and changes Win32 window styles.
 3. Use files and programs. Users can install ghosts from files and keep them in folders they choose. Ghost scripts can open links and files and start programs.
 4. While running, listen for connections from the same PC (127.0.0.1 only), so that an AI app the user connects, such as Claude Desktop, can make a ghost talk. The AI app starts areka.exe with --mcp-bridge as a relay.
@@ -39,7 +39,7 @@ areka runs with the user's normal permissions. It does not ask for administrator
 ```text
 areka は、デスクトップにキャラクター（「ゴースト」）を表示する Win32 のデスクトップアプリです（EntryPoint="Windows.FullTrustApplication"）。runFullTrust は、次のことに使います。
 
-1. 補助プログラムの起動。ゴーストのプログラムは DLL で、同梱の 2 つを含めて、ほとんどが 32 ビットです。64 ビットの areka.exe には読み込めないので、パッケージの中の areka-shiori-host.x86.exe を起動し、そのプロセスが DLL を読み込みます。64 ビットの DLL 用に、64 ビットの補助プログラムも入っています。
+1. 補助プログラムの起動。ゴーストのプログラムは DLL で、同梱のゴーストの物を含めて、ほとんどが 32 ビットです。64 ビットの areka.exe には読み込めないので、パッケージの中の areka-shiori-host.x86.exe を起動し、そのプロセスが DLL を読み込みます。64 ビットの DLL 用に、64 ビットの補助プログラムも入っています。
 2. デスクトップへの透過の窓の表示。透明な所のクリックは、後ろの窓に届きます。そのために、カーソルの位置とマウスのボタンの状態を読み、Win32 の窓のスタイルを変えます。
 3. ファイルとプログラムの利用。利用者は、ゴーストをファイルから入れ、自分で選んだフォルダに置けます。ゴーストの台本は、リンクとファイルを開き、プログラムを起動できます。
 4. 動いている間の、同じ PC の中（127.0.0.1 だけ）からの接続の待ち受け。利用者がつないだ AI のアプリ（Claude Desktop など）が、ゴーストに話させるためです。AI のアプリは、areka.exe を --mcp-bridge 付きで起動し、中継として使います。
@@ -49,12 +49,12 @@ areka は、利用者のふつうの権限で動きます。管理者の権限�
 
 ## Notes for certification の欄
 
-手順の 4 で話すのは、初めての起動で出る同梱のゴースト「えも？？」の 2 人です。通知について話す台詞は、sha256 が `83cb575d…9ead` の `emo2.nar` で確かめました。リポジトリの `vendors/sample_ghost/emo2.nar` はこれより古く、その台詞がありません。`/release` が公開の最新に入れ替えるので、提出する物は、入れ替えた後の版で作ります。
+手順の 4 で話すのは、初めての起動で出る同梱のゴースト「えも？？」の 2 人です。通知について話す台詞は、sha256 が `b128eb0e…f7c0` の `emo2.nar` で確かめました。リポジトリの `vendors/sample_ghost/emo2.nar` はこれより古く、その台詞がありません。`/release` が公開の最新に入れ替えるので、提出する物は、入れ替えた後の版で作ります。
 
 English:
 
 ```text
-areka is a display engine specialized in running desktop characters ("ghosts"). The artwork, lines, and reactions belong to each ghost (two included as samples), made by its own author, not to areka itself. All text is in Japanese. No account, paid service, or extra file is needed. Windows installs the packages areka needs.
+areka is a display engine specialized in running desktop characters ("ghosts"). The artwork, lines, and reactions belong to each ghost (one is included as a sample), made by its own author, not to areka itself. All text is in Japanese. No account, paid service, or extra file is needed. Windows installs the packages areka needs.
 
 STEPS
 1. Open "areka" from Start. Two characters appear on the desktop and talk in speech bubbles. There is no main window. Wait until they stop talking.
@@ -69,14 +69,20 @@ areka uses userNotificationListener to let ghosts react to notifications. It rea
 WACK
 The optional test "Blocked executables" fails. areka.exe starts its helper and opens links, files, and programs. areka.exe and pasta.dll contain process-launch APIs or names such as cmd.exe. "REG" in the ghost scripts is a variable name.
 
+AGE RATING
+The rating answers cover areka and the included ghost, "えも？？". The artwork shows no nudity or sexual acts, and no line describes a sexual act. The mild suggestive content is declared in the questionnaire. We answered No to "sexual situations involving persons who appear to be under 18", because we read this item as overtly sexual situations. For your review, the related facts are:
+- "Murasaki", one of its two characters, is described as "forever 14 years old". A few jokes mention whether her chest has grown.
+- Users can touch any part of a desktop character with the mouse, so a character needs some reaction. Each character has two touch areas: the head, and the body from shoulders to hips. The body area includes the chest, but nothing reacts to the chest separately. If a user touches Murasaki's body, she gets angry or tells the user to stop, or the other character scolds the user.
+If you read this item differently, please tell us. We will answer the questionnaire again.
+
 ADDED GHOSTS
-Users can add ghosts made by others. These are extensions users choose and may contain programs (DLLs). A ghost's script can also start an update or an installation.
+areka is a runtime for ghosts, in the same way that Python is a runtime for scripts. Users can add ghosts made by others. These are extensions users obtain elsewhere and choose to install, and may contain programs (DLLs). areka has no ghost catalog or store, and its developer does not host, sell, or check these ghosts, cannot control what users add, and is not responsible for them. Their authors are. The developer of areka also publishes their own ghosts on a separate website; except for "えも？？", they are not in this package. A ghost's script can also start an update or an installation.
 ```
 
 日本語:
 
 ```text
-areka は、デスクトップのキャラクター（「ゴースト」）を動かすことに特化した表示エンジンです。キャラクターの絵・台詞・反応は、areka 本体ではなく、それぞれの作者が作ったゴースト（作例として 2 つを同梱）の側にあります。文はすべて日本語です。アカウントも、有料のサービスも、追加のファイルも要りません。areka が依存するパッケージは、Windows が入れます。
+areka は、デスクトップのキャラクター（「ゴースト」）を動かすことに特化した表示エンジンです。キャラクターの絵・台詞・反応は、areka 本体ではなく、それぞれの作者が作ったゴースト（作例として 1 つを同梱）の側にあります。文はすべて日本語です。アカウントも、有料のサービスも、追加のファイルも要りません。areka が依存するパッケージは、Windows が入れます。
 
 手順
 1. スタートメニューから「areka」を開きます。デスクトップに 2 人のキャラクターが出て、吹き出しで話します。メインの窓はありません。話し終わるまで待ちます。
@@ -91,8 +97,14 @@ areka は、ゴーストが通知に反応できるように userNotificationLis
 WACK
 任意の検査「ブロック済みの実行可能ファイル」は不合格になります。areka.exe は、補助プログラムを起動し、リンク・ファイル・プログラムを開きます。areka.exe と pasta.dll には、プロセスを起動する API か、cmd.exe などの名前が入っています。ゴーストの台本にある「REG」は、変数の名前です。
 
+年齢の区分
+年齢の区分の答えは、areka 本体と、同梱のゴースト「えも？？」についての物です。絵に裸や性行為はなく、性行為を描写する台詞もありません。軽いほのめかしは、質問票で申告しました。「18 歳未満と思われる人物が関係する性的状況」には、露骨に性的な状況を指すと読んで「いいえ」と答えました。確かめていただくために、関わる事実を書きます。
+- 2 人のキャラクターのうち「むらさき」は、「永遠の 14 歳」という設定です。胸が大きくなったかを話す冗談が、いくつかあります。
+- 利用者は、デスクトップのキャラクターのどこにでもマウスで触れるので、何かの反応が要ります。触って反応する所は、2 人とも、頭と、肩から腰までの体の 2 つです。体の範囲は胸を含みますが、胸だけに反応する所はありません。「むらさき」の体に触ると、「むらさき」が怒るか、やめるように言うか、もう 1 人が利用者をとがめます。
+この項目の読み方が違うときは、お知らせください。質問票に答え直します。
+
 後から入れるゴースト
-利用者は、ほかの人が作ったゴーストを足せます。利用者が選んで足す拡張で、中にプログラム（DLL）を含むことがあります。ゴーストの台本から、更新やインストールが始まることもあります。
+areka は、ゴーストを動かす実行環境です。Python がスクリプトの実行環境であるのと同じです。利用者は、ほかの人が作ったゴーストを足せます。利用者が別の所で手に入れ、選んで入れる拡張で、中にプログラム（DLL）を含むことがあります。areka にゴーストの一覧や店はありません。areka の開発者は、これらのゴーストを置くことも、売ることも、調べることもせず、利用者が何を足すかを制御できず、責任を負いません。責任は、それぞれの作者にあります。areka の開発者も、自作のゴーストを別のサイトで公開しています。「えも？？」のほかは、このパッケージに入っていません。ゴーストの台本から、更新やインストールが始まることもあります。
 ```
 
 ### WACK について書いたことの根拠
