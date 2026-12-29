@@ -269,7 +269,7 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 wack -Path C:\h
 ### 提出する
 
 - [ ] Packages のページで、版が `v{版}.0` と出て、エラーが無いことを確かめる。`runFullTrust` に承認が要るという警告は、出てよい
-- [ ] 説明・追加のライセンス条項・Restricted capabilities・Notes for certification が、文の終わりまで入っていることを確かめる。Restricted capabilities は、字数の上限が公式の説明に無い
+- [ ] 説明・追加のライセンス条項・Restricted capabilities・Notes for certification が、文の終わりまで入っていることを確かめる。Restricted capabilities の上限は 500 字
 - [ ] 全部のページを保存し、アプリの概要の画面で、足りない欄が無いことを確かめる
 - [ ] 「Submit for certification」（または「Submit to the Store」）を押す。公開が始まると、取り消せない
 

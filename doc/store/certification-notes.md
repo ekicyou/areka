@@ -12,39 +12,25 @@ Microsoft Store の申請で、認定（提出したアプリを Microsoft が�
 
 | 欄 | 上限 | 英語の文 |
 |---|---|---|
-| Restricted capabilities | 公式の説明に上限の記載がない。できるだけ詳しく書くように求めている（[Manage submission options for MSIX apps](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options)） | 1,213 字 |
-| Notes for certification | 6,000 字（2026-12-29 に、Partner Center の「追加のテスト情報」のページの欄で確かめた） | 3,427 字 |
+| Restricted capabilities | 500 字（2026-12-29 に、Partner Center の「申請オプション」のページの欄で確かめた。公式の説明に上限の記載はない） | 483 字 |
+| Notes for certification | 6,000 字（2026-12-29 に、Partner Center の「追加のテスト情報」のページの欄で確かめた） | 4,563 字 |
 
 写した後に、画面で文の終わりまで入っていることを確かめます。
 
 ## Restricted capabilities の欄
 
-`runFullTrust` が要る理由を書きます。通知を読む `userNotificationListener` は、この欄の対象（restricted capability）ではないので、次の「Notes for certification」に書きます。
+`runFullTrust` が要る理由を書きます。通知を読む `userNotificationListener` は、この欄の対象（restricted capability）ではないので、次の「Notes for certification」に書きます。500 字に入らない詳しい説明も、そちらの「RUNFULLTRUST」に書きます。
 
 English:
 
 ```text
-areka is a Win32 desktop app (EntryPoint="Windows.FullTrustApplication") that shows characters ("ghosts") on the desktop. It uses runFullTrust to do the following.
-
-1. Start a helper process. The program of a ghost is a DLL, and most of these DLLs, including that of the included ghost, are 32-bit. areka.exe is 64-bit and cannot load them, so it starts areka-shiori-host.x86.exe from its own package, and that process loads the DLL. A 64-bit helper is also included for 64-bit DLLs.
-2. Show transparent windows directly on the desktop. Clicks on the transparent parts go to the window behind. For this, areka reads the cursor position and the mouse button state, and changes Win32 window styles.
-3. Use files and programs. Users can install ghosts from files and keep them in folders they choose. Ghost scripts can open links and files and start programs.
-4. While running, listen for connections from the same PC (127.0.0.1 only), so that an AI app the user connects, such as Claude Desktop, can make a ghost talk. The AI app starts areka.exe with --mcp-bridge as a relay.
-
-areka runs with the user's normal permissions. It does not ask for administrator rights and does not install drivers or Windows services.
+areka is a Win32 desktop app (Windows.FullTrustApplication). It needs runFullTrust to: 1) start a 32-bit helper process in its package that loads ghost DLLs; 2) show transparent, click-through windows on the desktop; 3) install ghosts from files and open links, files, and programs; 4) accept connections from the same PC (127.0.0.1) for an AI app the user connects. It runs with normal user permissions: no admin rights, drivers, or services. Details are in Notes for certification.
 ```
 
 日本語:
 
 ```text
-areka は、デスクトップにキャラクター（「ゴースト」）を表示する Win32 のデスクトップアプリです（EntryPoint="Windows.FullTrustApplication"）。runFullTrust は、次のことに使います。
-
-1. 補助プログラムの起動。ゴーストのプログラムは DLL で、同梱のゴーストの物を含めて、ほとんどが 32 ビットです。64 ビットの areka.exe には読み込めないので、パッケージの中の areka-shiori-host.x86.exe を起動し、そのプロセスが DLL を読み込みます。64 ビットの DLL 用に、64 ビットの補助プログラムも入っています。
-2. デスクトップへの透過の窓の表示。透明な所のクリックは、後ろの窓に届きます。そのために、カーソルの位置とマウスのボタンの状態を読み、Win32 の窓のスタイルを変えます。
-3. ファイルとプログラムの利用。利用者は、ゴーストをファイルから入れ、自分で選んだフォルダに置けます。ゴーストの台本は、リンクとファイルを開き、プログラムを起動できます。
-4. 動いている間の、同じ PC の中（127.0.0.1 だけ）からの接続の待ち受け。利用者がつないだ AI のアプリ（Claude Desktop など）が、ゴーストに話させるためです。AI のアプリは、areka.exe を --mcp-bridge 付きで起動し、中継として使います。
-
-areka は、利用者のふつうの権限で動きます。管理者の権限を求めず、ドライバーも Windows のサービスも入れません。
+areka は Win32 のデスクトップアプリです（Windows.FullTrustApplication）。runFullTrust は、次のことに要ります。1) パッケージの中の 32 ビットの補助プログラムを起動し、ゴーストの DLL を読み込む。2) クリックが後ろへ届く透過の窓を、デスクトップに表示する。3) ゴーストをファイルから入れ、リンク・ファイル・プログラムを開く。4) 利用者がつないだ AI のアプリのために、同じ PC の中（127.0.0.1）からの接続を受ける。利用者のふつうの権限で動き、管理者の権限・ドライバー・サービスは使いません。詳しくは「Notes for certification」に書きました。
 ```
 
 ## Notes for certification の欄
@@ -62,6 +48,16 @@ STEPS
 3. Right-click a character. In the menu, open "情報" (Information, third from the bottom) and choose "バージョン情報" (Version information). A window shows the version. Close it.
 4. Right-click a character and choose "通知を受け取る" (Receive notifications). If Windows asks permission, allow it. Let another app show a new notification. The characters talk about it and may name the app, but never show the title or text.
 5. In the same menu, choose "すべて終了" (Exit all, the last). The characters say goodbye and areka closes.
+
+RUNFULLTRUST
+areka is a Win32 desktop app. It uses runFullTrust to do the following.
+
+1. Start a helper process. The program of a ghost is a DLL, and most of these DLLs, including that of the included ghost, are 32-bit. areka.exe is 64-bit and cannot load them, so it starts areka-shiori-host.x86.exe from its own package, and that process loads the DLL. A 64-bit helper is also included for 64-bit DLLs.
+2. Show transparent windows directly on the desktop. Clicks on the transparent parts go to the window behind. For this, areka reads the cursor position and the mouse button state, and changes Win32 window styles.
+3. Use files and programs. Users can install ghosts from files and keep them in folders they choose. Ghost scripts can open links and files and start programs.
+4. While running, listen for connections from the same PC (127.0.0.1 only), so that an AI app the user connects, such as Claude Desktop, can make a ghost talk. The AI app starts areka.exe with --mcp-bridge as a relay.
+
+areka runs with the user's normal permissions. It does not ask for administrator rights and does not install drivers or Windows services.
 
 NOTIFICATIONS
 areka uses userNotificationListener to let ghosts react to notifications. It reads none until the user chooses that item. It passes the app name, title, and body to running ghosts, and does not save or send them itself. A ghost's program could do so, and text a ghost reuses may remain in areka's log or reach an AI app the user connected. Details: https://ekicyou.github.io/areka/privacy.html
@@ -90,6 +86,16 @@ areka は、デスクトップのキャラクター（「ゴースト」）を�
 3. キャラクターを右クリックします。メニューの「情報」（下から 3 つ目）を開き、「バージョン情報」を選びます。版を示す窓が出ます。窓を閉じます。
 4. キャラクターを右クリックし、「通知を受け取る」を選びます。Windows が許可を求めたら、許可します。次に、別のアプリに新しい通知を出させます。2 人のキャラクターが、それについて話します。アプリの名前を言うことはありますが、通知の題と本文は表示しません。
 5. 同じメニューで「すべて終了」（一番下の項目）を選びます。キャラクターが別れの挨拶をして、areka が終わります。
+
+RUNFULLTRUST
+areka は Win32 のデスクトップアプリです。runFullTrust は、次のことに使います。
+
+1. 補助プログラムの起動。ゴーストのプログラムは DLL で、同梱のゴーストの物を含めて、ほとんどが 32 ビットです。64 ビットの areka.exe には読み込めないので、パッケージの中の areka-shiori-host.x86.exe を起動し、そのプロセスが DLL を読み込みます。64 ビットの DLL 用に、64 ビットの補助プログラムも入っています。
+2. デスクトップへの透過の窓の表示。透明な所のクリックは、後ろの窓に届きます。そのために、カーソルの位置とマウスのボタンの状態を読み、Win32 の窓のスタイルを変えます。
+3. ファイルとプログラムの利用。利用者は、ゴーストをファイルから入れ、自分で選んだフォルダに置けます。ゴーストの台本は、リンクとファイルを開き、プログラムを起動できます。
+4. 動いている間の、同じ PC の中（127.0.0.1 だけ）からの接続の待ち受け。利用者がつないだ AI のアプリ（Claude Desktop など）が、ゴーストに話させるためです。AI のアプリは、areka.exe を --mcp-bridge 付きで起動し、中継として使います。
+
+areka は、利用者のふつうの権限で動きます。管理者の権限を求めず、ドライバーも Windows のサービスも入れません。
 
 通知
 areka は、ゴーストが通知に反応できるように userNotificationListener を使います。利用者がその項目を選ぶまで、通知は 1 件も読みません。アプリの名前・題・本文を、動いているゴーストに渡します。areka 自身は、保存も送信もしません。ゴーストのプログラムは、保存や送信ができます。ゴーストが使い回した文は、areka の記録に残ることや、利用者がつないだ AI のアプリに渡ることがあります。詳しくは https://ekicyou.github.io/areka/privacy.html にあります。
