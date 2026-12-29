@@ -107,7 +107,7 @@
 
 - ツールチップの部品は `shell-tooltip` が作る。この spec は、同じ口（`TooltipPort`・`TooltipRequest`・`TooltipProgress`）を使い、別の部品を作らない。待ち時間と文字の決め方は、この spec が決める。
 - 避ける範囲には、語の矩形とカーソルを合わせた矩形を渡せる。
-- 出どころ: `shell-tooltip/requirements.md`「Boundary Context」、同 `design.md`「TooltipPort」。
+- 出どころ: `completed/shell-tooltip/requirements.md`「Boundary Context」、同 `design.md`「TooltipPort」。
 
 ## 申し送り（`sakura-time-critical` より・2026-12-24）
 
