@@ -468,6 +468,7 @@ fn boots_twice_in_one_process_without_double_registration() {
     });
 
     register_systems(&mut world, crate::BODY_SYSTEMS);
+    crate::body_register::register_body(&mut world);
     let lens_before = systems_lens(&world);
 
     // ── 1 周目 ──

@@ -204,7 +204,7 @@
   - _Requirements: 2.6, 2.8, 5.5, 5.8, 5.11_
 
 - [ ] 7. `BodySystems` を消す（口を組ごとに外し、束は 7.10 で消す）
-- [ ] 7.1 系の 2 つの口を、系の組への登録に替える
+- [x] 7.1 系の 2 つの口を、系の組への登録に替える
   - areka-input に系の組 `InputSlot` と順を決める関数を置き、順は 1.3 で測った今の順に合わせる（design.md の input_slot の節）
   - 本体の登録の入口 `register_body` を作り、`register_systems` の直後に呼ぶ。インストール・更新・MCP・汲む系・説明書の読み込み・設定の取り込みの系は `BeforeChoiceDrain` へ、今と同じ並びで登録する。メニューの 4 つの系（`poll_menu_query`・`poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`）は `AfterBalloonLeave` へ入れる。`startup_call::run` と `poll_reset_raise` には組も順も付けない
   - `os_notification::handle_deliveries` に `.before(InputSlot::BeforeChoiceDrain)`、areka-session の 6 つの取り出しの系に `.after(InputSlot::AfterBalloonLeave)` を付ける。この 2 つは試していないので、下のテストで確かめる
@@ -384,7 +384,7 @@
 ## Implementation Notes
 
 - 1.1: 上向きの呼び出しが 2 つ漏れていた（`ExitGates` の `on_close`・`wire_runtime` の `boot_runtime`）。詳しくは research.md 16.3。
-- 1.3: `Input` で順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（research.md 16.8）。順を保ちたい所は名前で決める。
+- 1.3: `Input` で順を名前で決めていない系の順は、登録の順では決まらず、順の指定の組み方で変わる（7.1 で測って分かった）。順を保ちたい所は名前で決め、`Input` の系を足すか動かしたら順を測り直す。
 - 3.1: `areka-runtime` の `ScopeGate`（`scope_cue.rs`）は `bind_boot` を内側の受け口へ渡さない。7.6 で鍵を使い始めるときに、渡すか要らないかを決める。
 - 3.2: 終えた刻みの番号は、送り口の列が在るときだけ控えられる。3.4 の `register_frame_system` で、最初の刻みより前に `LayerNoticeSubscribers` を据える（据えないと、後から `subscribe` した直後の `tick_running` が真のままになる）。
 - 3.3: `LastNameWords::flat` は空のときの守りを持たない。7.2 で載せる 2 か所（areka-session の結線の位置と、本体の `update`）の両方に、「空なら載せない」守りを残す。
@@ -403,3 +403,4 @@
 - 5.2: 使われなくなった束の欄 9 つと `session_hooks_missing` は、5.4 を待たずにここで消した。残る欄は `seriko_sink`・`ghost_switch_in_flight`・`seat_leaving`（areka-input が使う）だけ。口と一緒にテストを消すときは、実際の読み先まで守っていたテストかを確かめ、守っていたなら新しいコードを通すテストに替える。
 - 5.3: areka-input が `areka_seriko` を名指すのは、テストの支えだけになった。9.1 で、依存を dev-dependencies へ移せるかを見る（`balloon_test_support.rs` が `test-support` 機能でも組まれるかを先に確かめる）。
 - 5.4: 範囲外の揺れ: `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` は、CPU が混むと稀に赤くなる。`dispatch` の直後に「まだ答えが無い」ことを求めるが、裏のスレッドが先に答えうる。merge-base にも在る（コードを読んで判断・再現はしていない）。直すならテスト側で `at_once` が空であることを求めない。
+- 7.1: 組だけを付けると `Input` の順が変わったので、本体の 6 つの系と、areka-session の 6 つの取り出しの順を全部名前で決めた。取り出しの順は、同じ刻みに届いた 2 つの要求のどちらが通るかを決める。

@@ -12,6 +12,7 @@
 //! 絶対パス）は [`skin_ref_name`]・[`skin_ref_path`]（`areka_runtime::skin_switch`）の 1 か所に置き、差し替えの相の
 //! `OnShellChanged`／`OnBalloonChange` も同じものを使う。
 
+use areka_input::input_slot::InputSlot;
 use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::Arc;
@@ -66,9 +67,13 @@ pub fn wire_switch_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<SkinReq
 ///
 /// 門は背景で書く仕事を持たない（資産づくりはファイルを書かない）ので、片付けを呼ばせるためだけに置く。
 pub fn register_switch_drain(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_switch_requests.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_switch_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::reload::drain),
+    );
     exit_wait::register_gate(
         world,
         "skin_switch",
@@ -81,7 +86,7 @@ pub fn register_switch_drain(world: &mut World) {
 /// 「台本」の出どころで渡す（Input の系）。
 ///
 /// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受信端の借用を切ってから入口を呼ぶ。
-fn drain_switch_requests(world: &mut World) {
+pub(crate) fn drain_switch_requests(world: &mut World) {
     drain_switch_requests_with(world, skin_candidates, spawn_switch_build);
 }
 

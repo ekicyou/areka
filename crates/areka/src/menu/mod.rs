@@ -61,12 +61,13 @@ use std::sync::mpsc::Sender;
 
 use crate::bindings::HWND;
 use crate::reactor::ReactorPumped;
+use areka_input::input_slot::InputSlot;
 use areka_kanade::KanadeMsg;
 use areka_reactor::MenuIcon;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use wintf::ecs::Input;
-use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
+use wintf::ecs::pointer::OnPointerReleased;
 
 use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
@@ -303,7 +304,7 @@ pub(crate) struct PendingSeatMenu(MenuWiring);
 
 /// メニューを起動に結ぶ。本体の `wire_body_after_runtime`（`BODY_SYSTEMS.after_runtime_wired`）から、
 /// 起動と読み直しのたびに呼ぶ（入力の結線の直後・状態の載せ替え＝n 回。系の登録は [`register_menu_poll`] を
-/// `register_systems` からプロセスに 1 回）。
+/// `register_body` からプロセスに 1 回）。
 ///
 /// 結線は預かるだけで、席を据えるときに [`bind_pending_menu`] がその席の表へ移す。
 /// 行うのは結線状態の預け・組込 2 項目の登記までで、**窓には触れない**（返事の取り出しの
@@ -374,15 +375,15 @@ pub(crate) fn wire_first_seat_menu(
 /// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）・通知領域のアイコンの知らせの
 /// 振り分け（[`crate::reactor::icon_actions::run`]）・指している行のサムネイル（[`thumbnail::follow`]）を毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
 ///
-/// 返事の取り出しは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
+/// 答えの見張りのほかは [`InputSlot::AfterBalloonLeave`] へ入れ、`dispatch_pointer_events` の後に走らせる——解放ハンドラが同じ tick に預けた返事待ちを、
 /// その tick のうちに 1 度覗けるようにする。結果の読みは汲む系と返事の取り出しの後——同じ tick に
 /// 帳簿が即答した「使えない」も読めるようにする。
 ///
-/// `BODY_SYSTEMS.menu_poll` として `register_systems` から呼ぶ（プロセスに 1 回）。
+/// `register_body` から呼ぶ（プロセスに 1 回）。
 pub(crate) fn register_menu_poll(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
-        trigger::poll_menu_query.after(dispatch_pointer_events),
+        trigger::poll_menu_query.in_set(InputSlot::AfterBalloonLeave),
     );
     world
         .resource_mut::<Schedules>()
@@ -390,16 +391,21 @@ pub(crate) fn register_menu_poll(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
         reactor_show::poll_menu_outcome
+            .in_set(InputSlot::AfterBalloonLeave)
             .after(ReactorPumped)
             .after(trigger::poll_menu_query),
     );
     world.resource_mut::<Schedules>().add_systems(
         Input,
-        crate::reactor::icon_actions::run.after(reactor_show::poll_menu_outcome),
+        crate::reactor::icon_actions::run
+            .in_set(InputSlot::AfterBalloonLeave)
+            .after(reactor_show::poll_menu_outcome),
     );
     world.resource_mut::<Schedules>().add_systems(
         Input,
-        thumbnail::follow.after(reactor_show::poll_menu_outcome),
+        thumbnail::follow
+            .in_set(InputSlot::AfterBalloonLeave)
+            .after(reactor_show::poll_menu_outcome),
     );
 }
 

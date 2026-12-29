@@ -7,14 +7,12 @@ use areka_placement::seat::SeatMapForTest as _;
 use std::cell::{Cell, RefCell};
 
 use areka_ghost::GhostRuntime;
-use areka_input::user_break::drain_no_user_break_signals;
 use areka_kanade::ChangeOrigin;
 use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::source_text_test_support::{code_only, index_of, squeeze};
 use areka_runtime::spine::ScriptedShioriBackend;
 use areka_shiori_client::ExitKind;
 use bevy_ecs::schedule::Schedules;
-use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
 use sample_ghost_kit::SampleRoot;
 use wintf::AppExit;
@@ -33,70 +31,58 @@ use crate::shell_balloon_switch::{
 use areka_interface::switch_in_flight::SwitchInFlight;
 
 thread_local! {
-    static LOG: RefCell<Vec<(&'static str, String)>> = const { RefCell::new(Vec::new()) };
-    static PROBE: Cell<fn(&World) -> String> = const { Cell::new(|_| String::new()) };
+    static LOG: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
     static UPDATE_BUSY: Cell<bool> = const { Cell::new(false) };
     static INSTALL_BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-fn record(slot: &'static str, world: &World) {
-    let mark = PROBE.with(|probe| probe.get()(world));
-    LOG.with(|log| log.borrow_mut().push((slot, mark)));
+fn record(slot: &'static str) {
+    LOG.with(|log| log.borrow_mut().push(slot));
 }
 
-/// 呼ばれた欄の名前と、そのときの World の印（`PROBE` が読む）を記録から取り出す。
-fn take_log() -> Vec<(&'static str, String)> {
+/// 呼ばれた欄の名前を記録から取り出す。
+fn take_log() -> Vec<&'static str> {
     LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
 
-/// 各欄が名前と World の印をスレッドの記録へ足す偽物の組。忙しさの答えは `UPDATE_BUSY`・`INSTALL_BUSY`。
+/// 各欄が名前をスレッドの記録へ足す偽物の組。忙しさの答えは `UPDATE_BUSY`・`INSTALL_BUSY`。
 pub(crate) const RECORDING: BodySystems = BodySystems {
-    menu_poll: |world| record("menu_poll", world),
-    after_input: |world| record("after_input", world),
-    after_char_pointer: |world, _| record("after_char_pointer", world),
-    after_balloon_pointer: |world, _| record("after_balloon_pointer", world),
-    after_runtime_wired: |world: &mut World, _: &GhostRuntime| record("after_runtime_wired", world),
+    after_char_pointer: |_, _| record("after_char_pointer"),
+    after_balloon_pointer: |_, _| record("after_balloon_pointer"),
+    after_runtime_wired: |_: &mut World, _: &GhostRuntime| record("after_runtime_wired"),
     bind_seat: |_, _| {},
     forget_seat: |_, _| {},
-    on_switch_end: |world, arrived| {
-        record(
-            if arrived {
-                "on_switch_end(true)"
-            } else {
-                "on_switch_end(false)"
-            },
-            world,
-        )
+    on_switch_end: |_, arrived| {
+        record(if arrived {
+            "on_switch_end(true)"
+        } else {
+            "on_switch_end(false)"
+        })
     },
-    on_steady: |world| record("on_steady", world),
-    overwrite_between: |world| record("overwrite_between", world),
-    update_busy: |world| {
-        record("update_busy", world);
+    on_steady: |_| record("on_steady"),
+    overwrite_between: |_| record("overwrite_between"),
+    update_busy: |_| {
+        record("update_busy");
         UPDATE_BUSY.with(Cell::get)
     },
-    install_busy: |world| {
-        record("install_busy", world);
+    install_busy: |_| {
+        record("install_busy");
         INSTALL_BUSY.with(Cell::get)
     },
     cue_sinks: |world| {
-        record("cue_sinks", world);
+        record("cue_sinks");
         (NO_BODY.cue_sinks)(world)
     },
-    stop_reactor: |world, _| record("stop_reactor", world),
-    open_readme: |world, _, _| record("open_readme", world),
-    open_settings: |world, _, _| record("open_settings", world),
+    stop_reactor: |_, _| record("stop_reactor"),
+    open_readme: |_, _, _| record("open_readme"),
+    open_settings: |_, _, _| record("open_settings"),
 };
 
-/// 同じスレッドで前に走ったテストの印の読み手・記録・忙しさの答えを戻す。
+/// 同じスレッドで前に走ったテストの記録・忙しさの答えを戻す。
 fn reset() {
-    PROBE.with(|probe| probe.set(|_| String::new()));
     take_log();
     UPDATE_BUSY.with(|busy| busy.set(false));
     INSTALL_BUSY.with(|busy| busy.set(false));
-}
-
-fn slots(log: &[(&'static str, String)]) -> Vec<&'static str> {
-    log.iter().map(|(slot, _)| *slot).collect()
 }
 
 /// MCP からの読み直しは更新 → インストールの順に問い、更新が忙しければインストールを問わない。
@@ -130,11 +116,11 @@ fn busy_slots_are_asked_update_first() {
     };
 
     UPDATE_BUSY.with(|busy| busy.set(true));
-    let reload_busy = (reload(&mut world), slots(&take_log()));
-    let skin_busy = (skin(&mut world), slots(&take_log()));
+    let reload_busy = (reload(&mut world), take_log());
+    let skin_busy = (skin(&mut world), take_log());
     UPDATE_BUSY.with(|busy| busy.set(false));
-    let reload_idle = (reload(&mut world), slots(&take_log()));
-    let skin_idle = (skin(&mut world), slots(&take_log()));
+    let reload_idle = (reload(&mut world), take_log());
+    let skin_idle = (skin(&mut world), take_log());
 
     assert_eq!(
         (reload_busy, reload_idle),
@@ -160,36 +146,6 @@ fn busy_slots_are_asked_update_first() {
     );
 }
 
-/// `Input` の段の系の数と、`user_break` の汲み出しが載っているか（系の名は bevy の `debug` の機能が
-/// 無いと読めないので、数と型で代える）。
-fn input_marks(world: &World) -> String {
-    let Some(schedule) = world.resource::<Schedules>().get(Input) else {
-        return "0 false".to_owned();
-    };
-    let user_break = IntoSystem::into_system(drain_no_user_break_signals).system_type();
-    let has_user_break = schedule
-        .graph()
-        .systems
-        .iter()
-        .any(|(_, system, _)| system.system_type() == user_break);
-    format!("{} {has_user_break}", schedule.systems_len())
-}
-
-/// `balloon` の離脱から `balloon_wheel` までの入力の系が `Input` の段に足す系の数。
-fn input_systems_between_menu_poll_and_after_input() -> usize {
-    let mut world = World::new();
-    world.init_resource::<Schedules>();
-    areka_input::balloon::register_balloon_leave_system(&mut world);
-    areka_input::shell_box_handler::register_box_leave_system(&mut world);
-    areka_input::choice_drain::register_choice_drain(&mut world);
-    areka_input::char_watch::register_char_watch(&mut world);
-    areka_input::balloon_wheel::register_balloon_wheel(&mut world);
-    world
-        .resource::<Schedules>()
-        .get(Input)
-        .map_or(0, |s| s.systems_len())
-}
-
 /// 系の登録が席の器の消し方を登録する数（器を足したら数え直す）。
 #[test]
 fn registration_registers_one_seat_forgetter_per_seat_store() {
@@ -206,36 +162,6 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
             .len(),
         13,
         "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・説明書・切り替えと読み直しの受信端と印・本体の結線・止まりかけの席・起き終わりの控え・呼び出しの控え・交代モードの鍵・他のゴーストとの線）の消し方の登録の数が違う"
-    );
-}
-
-/// `menu_poll` は `user_break` の汲み出しと `balloon` の離脱の間、`after_input` は入力の系の後で、
-/// 1 回ずつこの順に呼ばれる。
-#[test]
-fn menu_poll_and_after_input_sit_in_the_registration_order() {
-    reset();
-    let mut world = World::new();
-    world.init_resource::<Schedules>();
-    world.insert_non_send(AppExit::new());
-    PROBE.with(|probe| probe.set(input_marks));
-
-    register_systems(&mut world, RECORDING);
-
-    let log = take_log();
-    assert_eq!(
-        slots(&log),
-        vec!["menu_poll", "after_input"],
-        "登録の中で呼ばれた欄が 1 回ずつこの順でない"
-    );
-    let parse = |mark: &str| {
-        let (len, user_break) = mark.split_once(' ').expect("印は「数 真偽」");
-        (len.parse::<usize>().expect("系の数"), user_break == "true")
-    };
-    let ((menu_len, menu_user_break), (after_len, _)) = (parse(&log[0].1), parse(&log[1].1));
-    assert_eq!(
-        (menu_user_break, after_len - menu_len),
-        (true, input_systems_between_menu_poll_and_after_input()),
-        "(menu_poll のとき user_break の汲み出しが在る, 2 欄の間に載った系の数) が違う"
     );
 }
 
@@ -267,7 +193,7 @@ fn window_slots_sit_between_the_input_attachments() {
 }
 
 fn count(slot: &str) -> usize {
-    LOG.with(|log| log.borrow().iter().filter(|(s, _)| *s == slot).count())
+    LOG.with(|log| log.borrow().iter().filter(|s| **s == slot).count())
 }
 
 /// 台詞を返さない台本（起動記録を植えたゴースト用・どの起動の事象も 204）。
@@ -327,7 +253,7 @@ fn body_slots_follow_the_boot_and_switch_order() {
             && count("after_balloon_pointer") == 2
             && rig.world.first_seat_map::<SwitchInFlight>().is_none()
     });
-    let log = slots(&take_log());
+    let log = take_log();
     let shutdown_ok = rig.shutdown();
 
     let window = |slot: &&str| slot.starts_with("after_") && slot.ends_with("_pointer");
@@ -367,8 +293,6 @@ fn body_slots_follow_the_boot_and_switch_order() {
         (
             (true, true, SwitchVerdict::Accepted, true, true),
             vec![
-                "menu_poll",
-                "after_input",
                 "cue_sinks",
                 "after_runtime_wired",
                 "on_steady",

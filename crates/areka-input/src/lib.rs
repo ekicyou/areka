@@ -19,6 +19,7 @@ pub mod choice_drain;
 pub mod click;
 mod drag;
 mod hover_region;
+pub mod input_slot;
 mod release_inside;
 pub mod seat_route;
 pub mod shell_box;

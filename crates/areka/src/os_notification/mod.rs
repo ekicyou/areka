@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
+use areka_input::input_slot::InputSlot;
 use areka_interface::exit::FirstExit;
 use areka_session::boot_config::default_app_profile_dir;
 use areka_session::boot_resolve::read_app_values;
@@ -60,6 +61,16 @@ pub(crate) fn install(world: &mut World) {
     );
 }
 
+/// 拾った知らせを受ける系を `Input` の段へ足す。
+pub(crate) fn register(world: &mut World) {
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        handle_deliveries
+            .after(dispatch_pointer_events)
+            .before(InputSlot::BeforeChoiceDrain),
+    );
+}
+
 fn install_with<P: Port>(
     world: &mut World,
     app_dir: PathBuf,
@@ -106,9 +117,7 @@ fn install_with<P: Port>(
         ask_consent: Box::new(windows_port::ask_consent),
         open_settings: Box::new(windows_port::open_settings),
     });
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, handle_deliveries.after(dispatch_pointer_events));
+    register(world);
     // 門は「書いている最中」にしない。終了は裏のスレッドを待たない。
     exit_wait::register_gate(
         world,
@@ -209,7 +218,7 @@ fn save_choice(app_dir: &Path, on: bool) {
 }
 
 /// 裏のスレッドから届いた物を全部処理する。受け取らない間と、終了が始まった後の物は捨てる。
-fn handle_deliveries(world: &mut World) {
+pub(crate) fn handle_deliveries(world: &mut World) {
     let world = &*world;
     let Some(desk) = world.get_non_send::<Desk>() else {
         return;

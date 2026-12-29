@@ -11,6 +11,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_input::input_slot::InputSlot;
 use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
@@ -134,9 +135,13 @@ pub(crate) fn set_path(world: &mut World, seat: GhostSeatId, candidates: Vec<Pat
 ///
 /// 呼び手は `ghost_session::register_systems`（プロセスに 1 回）。
 pub(crate) fn register_readme_drain(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_readme_requests.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_readme_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::ghost_switch::drain_change_requests),
+    );
     if world.contains_resource::<opener::Opener>() {
         return;
     }

@@ -7,11 +7,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use areka_input::input_slot::InputSlot;
 use bevy_ecs::schedule::common_conditions::resource_exists;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
-use wintf::ecs::pointer::dispatch_pointer_events;
 
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::exit_wait::{self, WorkGate};
@@ -141,16 +141,19 @@ pub(crate) fn queued_orders(world: &World) -> Vec<InstallOrder> {
         .map_or_else(Vec::new, |desk| desk.queue.iter().cloned().collect())
 }
 
-/// 窓口を据え、取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録し、門 2 つ（依頼と
-/// 取得）を終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを
+/// 窓口を据え、取り出しの系を Input の段（[`InputSlot::BeforeChoiceDrain`]）へ登録し、門 2 つ（依頼と
+/// 取得）を終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・呼び手は `register_body`）。窓口はゴーストを
 /// 起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
     let fetch_gate = Arc::new(WorkGate::default());
     world.insert_non_send(desk::InstallDesk::new(gate.clone(), fetch_gate.clone()));
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, desk::drain.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        desk::drain
+            .in_set(InputSlot::BeforeChoiceDrain)
+            .after(crate::update::desk::drain),
+    );
     world.resource_mut::<Schedules>().add_systems(
         Input,
         startup_call::run.run_if(resource_exists::<startup_call::StartupCallGhost>),

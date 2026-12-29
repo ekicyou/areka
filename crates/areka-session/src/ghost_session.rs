@@ -77,13 +77,12 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::reload::register(world);
     crate::ghost_call_progress::register(world);
     areka_input::user_break::register_user_break_drain(world);
-    (body.menu_poll)(world);
     areka_input::balloon::register_balloon_leave_system(world);
     areka_input::shell_box_handler::register_box_leave_system(world);
     areka_input::choice_drain::register_choice_drain(world);
     areka_input::char_watch::register_char_watch(world);
     areka_input::balloon_wheel::register_balloon_wheel(world);
-    (body.after_input)(world);
+    areka_input::input_slot::register_input_slots(world);
 
     world.resource_mut::<Schedules>().add_systems(
         FrameFinalize,

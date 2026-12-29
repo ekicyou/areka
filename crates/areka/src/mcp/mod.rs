@@ -28,13 +28,13 @@ mod wait_user_response;
 
 use std::sync::mpsc::Receiver;
 
+use areka_input::input_slot::InputSlot;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, ToolCall, ToolRequest, outcome};
 use areka_session::ghost_swap::withhold_event;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
-use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::TickWaker;
 
 use resolve::{ActiveGhost, Omitted};
@@ -56,11 +56,14 @@ pub(crate) fn install(world: &mut World, inbox: Receiver<ToolRequest>) {
     wait_user_response::install(world);
 }
 
-/// 汲む系を Input 段（`dispatch_pointer_events` の後）へ登録する（`BODY_SYSTEMS` の `after_input` から）。
+/// 汲む系を Input 段（[`InputSlot::BeforeChoiceDrain`]）へ登録する（`register_body` から）。
 pub(crate) fn register(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain
+            .in_set(InputSlot::BeforeChoiceDrain)
+            .after(crate::menu::readme_window::drain_readme_loads),
+    );
 }
 
 /// 終了を始めた所で受け口と置き場を外す。溜まった要求・預かった組の `ReplyTo` が落ちて

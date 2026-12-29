@@ -1,0 +1,20 @@
+//! 本体の機能の系・席の消し方・置き場を World へ登録する入口。
+
+use bevy_ecs::world::World;
+
+use crate::{install, mcp, menu, reactor, seat_cues, settings, update};
+
+/// 本体の各機能の登録の関数を順に呼ぶ（`ghost_session::register_systems` の直後に、プロセスに 1 回）。
+///
+/// 登録の順は走る順を決めない。`InputSlot::BeforeChoiceDrain` の系は、設定の取り込み → 汲む系 → 説明書の読み込み → MCP →
+/// 更新 → インストールの順を、各機能の登録が `after` で決める。
+pub(crate) fn register_body(world: &mut World) {
+    menu::register_menu_poll(world);
+    seat_cues::register(world);
+    install::register(world);
+    update::register(world);
+    mcp::register(world);
+    reactor::register(world);
+    menu::readme_window::register(world);
+    settings::register(world);
+}

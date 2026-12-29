@@ -7,6 +7,7 @@
 //! 最後に、読み直せる語の無い descript を `warn!(reload_descript_no_words)` で断る（`reload_refused` は出さない）。
 //! 受理したら `info!(reload_started)` を残し、対象ごとの始め方へ渡す。
 
+use areka_input::input_slot::InputSlot;
 use areka_interface::seat_ghost::{seat_ghost, seat_ghost_mut, seat_kanade};
 use std::collections::VecDeque;
 use std::path::Path;
@@ -102,9 +103,13 @@ struct ReloadGate(Arc<WorkGate>);
 pub fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
     world.insert_resource(ReloadGate(gate.clone()));
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::ghost_call_progress::drain_call_requests),
+    );
     exit_wait::register_gate(world, "reload", gate, discard_for_exit);
 }
 

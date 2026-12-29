@@ -588,7 +588,7 @@ mod balloon_props {
 
     use super::scope_rect::boot_with_windows;
     use super::*;
-    use crate::sample_test_support::acquire_emo2;
+    use crate::sample_test_support::{acquire_emo2, switch_rig_of};
 
     const NAMES: [&str; 6] = [
         "currentghost.balloon.scope(0).validwidth",
@@ -624,9 +624,8 @@ mod balloon_props {
             bundled_balloon: balloon,
             keep: Box::new((sample, dir)),
         };
-        boot_with_windows(SwitchRig::with(
+        boot_with_windows(switch_rig_of(
             sample,
-            crate::BODY_SYSTEMS,
             vec![(
                 "A",
                 FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),

@@ -9,7 +9,7 @@
 //! - MSIX 版かの判定と、利用者ごとの置き場が使えるかの確かめ。使えなければ告知して終了コード 1
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
-//! - 系の登録（`BODY_SYSTEMS` で本体だけの系を渡す）と起動の文脈の据え付け
+//! - 系の登録（`register_systems` の直後に本体の `register_body`）と起動の文脈の据え付け
 //! - 起動窓シーム（`ghost_session::prepare_ghost_windows`・`commit_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
 //!   窓を開けない・起動中の印を書けないときは告知して終了コード 1。実 sink の結線が成立しなければ
 //!   `LogSink` へ倒れて続ける
@@ -58,6 +58,7 @@ fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
 /// tick の門を起動時に入れる口と、それを上書きする読み口（`AREKA_TICK_GATE=1|0`）。
 mod tick_gate_config;
 
+mod body_register;
 mod markdown;
 mod mcp;
 mod menu;
@@ -219,6 +220,7 @@ fn main() -> Result<()> {
 
     // 系の登録（プロセスに 1 回・ここ 1 か所）。kanade の知らせの channel は起動ごとに作られ、受信端は席が持つ。
     ghost_session::register_systems(app.world().borrow_mut().world_mut(), BODY_SYSTEMS);
+    body_register::register_body(app.world().borrow_mut().world_mut());
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
@@ -405,11 +407,9 @@ fn main() -> Result<()> {
     })
 }
 
-/// 本体だけのモジュールの系の登録（`register_systems` へ渡す）。
+/// 集めた層から本体へ向かう口（`register_systems` へ渡す）。
 pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
     areka_session::body_systems::BodySystems {
-        menu_poll: menu::register_menu_poll,
-        after_input: register_body_after_input,
         after_char_pointer: menu::attach_release_handlers,
         after_balloon_pointer: attach_body_receivers,
         after_runtime_wired: wire_body_after_runtime,
@@ -425,16 +425,6 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         open_readme: menu::readme_window::show_readme,
         open_settings: settings::open_from_script,
     };
-
-fn register_body_after_input(world: &mut World) {
-    seat_cues::register(world);
-    install::register(world);
-    update::register(world);
-    mcp::register(world);
-    reactor::register(world);
-    menu::readme_window::register(world);
-    settings::register(world);
-}
 
 fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
     menu::bind_pending_menu(world, seat);

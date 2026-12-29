@@ -51,5 +51,12 @@ pub(crate) fn switch_rig(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
             .to_path_buf(),
         keep: Box::new(sample),
     };
-    SwitchRig::with(sample, crate::BODY_SYSTEMS, scripts)
+    switch_rig_of(sample, scripts)
+}
+
+/// 与えた検体と本体の系の登録の組で、切替の足場を組む。
+pub(crate) fn switch_rig_of(sample: RigSample, scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
+    let mut rig = SwitchRig::with(sample, crate::BODY_SYSTEMS, scripts);
+    crate::body_register::register_body(&mut rig.world);
+    rig
 }

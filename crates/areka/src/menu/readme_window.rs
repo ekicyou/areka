@@ -4,6 +4,7 @@ use areka_interface::seat_ghost::seat_ghost;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_input::input_slot::InputSlot;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_reactor::{FoundationState, TextWindowDescription};
 use areka_session::ghost_session::seat_current;
@@ -272,11 +273,14 @@ pub(crate) fn open_link(world: &World, url: &str) {
     readme::open_link(world, url, runner);
 }
 
-/// 取り出しの系を `Input` 段の土台の汲み出しの後へ足す（`BODY_SYSTEMS` の `after_input` から）。
+/// 取り出しの系を `Input` 段の土台の汲み出しの後へ足す（`register_body` から）。
 pub(crate) fn register(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_readme_loads.after(ReactorPumped));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_readme_loads
+            .in_set(InputSlot::BeforeChoiceDrain)
+            .after(ReactorPumped),
+    );
 }
 
 #[cfg(test)]

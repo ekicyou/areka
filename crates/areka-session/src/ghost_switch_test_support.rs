@@ -16,6 +16,7 @@ use crate::ghost_seats_test_support::{
 };
 #[cfg(test)]
 use areka_user_data::profile_areka_root;
+use std::any::TypeId;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::Location;
@@ -37,6 +38,7 @@ use areka_shiori_client::ExitKind;
 #[cfg(test)]
 use areka_shiori_client::{HelperStatus, RequestError, ShutdownError};
 use bevy_ecs::schedule::Schedules;
+use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
 #[cfg(test)]
 use sample_ghost_kit::SampleRoot;
@@ -66,6 +68,18 @@ use areka_runtime::spine::{
 
 /// 既定のバルーン（emo2 の同梱）。
 pub const BALLOON: &str = "emo2-kakukaku";
+
+/// `Input` で席の要求を取り出す 6 つの系の型。
+pub fn input_drain_types() -> [TypeId; 6] {
+    [
+        IntoSystem::into_system(crate::other_ghost_line::drain_other_ghost_lines).system_type(),
+        IntoSystem::into_system(crate::ghost_call_progress::drain_call_requests).system_type(),
+        IntoSystem::into_system(crate::reload::drain).system_type(),
+        IntoSystem::into_system(crate::shell_balloon_switch::drain_switch_requests).system_type(),
+        IntoSystem::into_system(drain_change_requests).system_type(),
+        IntoSystem::into_system(crate::readme::drain_readme_requests).system_type(),
+    ]
+}
 
 /// 接続に失敗する偽の SHIORI の理由。
 pub const CONNECT_ERR: &str = "ghost-switch-rig simulated connect failure";

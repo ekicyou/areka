@@ -1,4 +1,4 @@
-//! 本体だけのモジュールの系の登録と、集めた層から本体へ向かう口の束。
+//! 集めた層から本体へ向かう口の束。
 
 use areka_ghost::GhostRuntime;
 use areka_ghost::sink::{BootCueSink, DiscardSink};
@@ -7,13 +7,9 @@ use areka_placement::seat::GhostSeatId;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
-/// 本体だけのモジュールの系の登録と、集めた層から本体へ向かう口（本体の `BODY_SYSTEMS` が中身を持つ）。
+/// 集めた層から本体へ向かう口（本体の `BODY_SYSTEMS` が中身を持つ）。
 #[derive(Resource, Clone, Copy)]
 pub struct BodySystems {
-    /// 入力の取り出しの系の間（`user_break` の後・`balloon` の前）で呼ぶ。
-    pub menu_poll: fn(&mut World),
-    /// 入力の系の後・`FrameFinalize` への足し込みの前で呼ぶ。
-    pub after_input: fn(&mut World),
     /// 窓を開いた直後、キャラ窓の入力の差し込みの後で呼ぶ（メニューの解放の受け手）。
     pub after_char_pointer: fn(&mut World, GhostSeatId),
     /// 窓を開いた直後、バルーン窓の入力の差し込みの後で呼ぶ（投げ込み → 位置初期化の近道の受け手）。
@@ -87,8 +83,6 @@ impl BodySystems {
 
 /// 本体が無いときの答え: 何もしない・偽・捨てる受け口 2 つ・説明書は OS の関連付けへ渡す。
 pub(crate) const NO_BODY: BodySystems = BodySystems {
-    menu_poll: |_| {},
-    after_input: |_| {},
     after_char_pointer: |_, _| {},
     after_balloon_pointer: |_, _| {},
     after_runtime_wired: |_, _| {},

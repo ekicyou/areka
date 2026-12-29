@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use areka_input::input_slot::InputSlot;
 use areka_kanade::WaitBudget;
 use areka_reactor::{
     Foundation, FoundationConfig, FoundationState, NotifyIconSource, PictureSource, RuntimeCheck,
@@ -11,7 +12,6 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules, SystemSet};
 use bevy_ecs::world::World;
 use tracing::{debug, error, info};
 use wintf::ecs::Input;
-use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::TickWaker;
 
 use super::icon_image;
@@ -61,7 +61,9 @@ pub(crate) fn install(world: &mut World, runtime_check: RuntimeCheck) {
 pub(crate) fn register(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
-        pump.in_set(ReactorPumped).after(dispatch_pointer_events),
+        pump.in_set(ReactorPumped)
+            .in_set(InputSlot::BeforeChoiceDrain)
+            .after(crate::settings::collect_written),
     );
 }
 

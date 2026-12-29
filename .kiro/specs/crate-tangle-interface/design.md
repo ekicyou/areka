@@ -963,10 +963,10 @@ pub fn register_input_slots(world: &mut World);
 
 - 今、本体の系は areka-session の登録の途中の 2 か所で登録される（`areka-session/src/ghost_session.rs:78-85`）。順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（測った順は `research.md` 16.8）。口を消して本体が後から登録すると、この順が動くので、今の走る順を組の名前で決める。
 - 走る順は `dispatch_pointer_events` → `BeforeChoiceDrain` → `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` → `AfterBalloonLeave` → areka-session の 6 つの系である。
-- `BeforeChoiceDrain` へ入れる系: `install::desk::drain`・`update::desk::drain`・`mcp::drain`・`reactor::desk::pump`・`drain_readme_loads`・`settings::collect_written`。組の中の順は名前で決めていないので、`register_body` は今と同じ並びで登録する。
+- `BeforeChoiceDrain` へ入れる系: `install::desk::drain`・`update::desk::drain`・`mcp::drain`・`reactor::desk::pump`・`drain_readme_loads`・`settings::collect_written`。組の中の順は、測った順（`research.md` 16.8）を名前で決める: `collect_written` → `pump` → `drain_readme_loads` → `mcp::drain` → `update::desk::drain` → `install::desk::drain`。各機能の登録が、1 つ前の系への `.after` を付ける。名前で決めていない順は登録の並びでは決まらず、制約の組み方で変わる（7.1 の実装で、組だけを付けると順が変わることを測って確かめた）。
 - `AfterBalloonLeave` へ入れる系: `trigger::poll_menu_query`・`reactor_show::poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`。後の 3 つの `.after(ReactorPumped)` は、汲む系の入る `BeforeChoiceDrain` が先に走るので輪にならない。
 - `startup_call::run` と `reset_pos_frame::poll_reset_raise` は、今と同じに組も順も付けない。
-- ほかに、名前で決める順を 2 つ足す。`os_notification::handle_deliveries` に `.before(InputSlot::BeforeChoiceDrain)`、areka-session の 6 つの系（`drain_other_ghost_lines`・`drain_call_requests`・`reload::drain`・`drain_switch_requests`・`drain_change_requests`・`drain_readme_requests`）に `.after(InputSlot::AfterBalloonLeave)` を付ける。どちらの形もまだ試していないので、タスク 7.1 のテストで確かめる。
+- ほかに、名前で決める順を 3 つ足す。`roots::desk::drain` に `.after(handle_deliveries)` と `.before(InputSlot::BeforeChoiceDrain)`、`os_notification::handle_deliveries` に `.before(InputSlot::BeforeChoiceDrain)`、areka-session の 6 つの系（`drain_other_ghost_lines`・`drain_call_requests`・`reload::drain`・`drain_switch_requests`・`drain_change_requests`・`drain_readme_requests`）に `.after(InputSlot::AfterBalloonLeave)` を付ける。どれも 7.1 で組んで、輪が無く、測った順になることを確かめた。6 つの系どうしも、この並びのとおりに `.after` で決める。同じ刻みに 2 つの要求（たとえば `\![call,ghost,X]` と `\![change,ghost,Y]`）が届くと、先に走った系の要求が通り、後の要求は断られうるので、順が変わると利用者に見える動きが変わる。
 
 ### areka-session
 
@@ -1299,7 +1299,7 @@ graph LR
 | 5 | OS のセッションの終了の受け手を差す所が、areka-session から本体へ動く。差し忘れると、ゴーストの窓が受けたときに後始末が走らない | 本体のテストで、ゴーストの窓とタスクバーの窓の両方に同じ関数が付くことを確かめる | 6 |
 | 6 | 刻みの外で送った知らせは、次の刻みを 1 回起こす。今は起きない道で、刻みが 1 回増えうる | 刻みの数を固定しているテストを、取り出しを入れた段で通す。増えた道が在れば、その道の受け手が今も刻みを起こしているかを調べ、起こしていなければ報告する | 2・4 |
 | 7 | `OnTooltip` の関数が、刻みの外から呼ばれることがあるか | `wintf/src/ecs/tooltip/system.rs:257-259` を呼ぶ所をたどる。刻みの外なら、取り出しを呼ぶ表に足す | 0 |
-| 8 | 名前で順を決めていない `Input` の系は、`dispatch_pointer_events` の後では登録の逆順で走る（`research.md` 16.8）。本体が後から登録すると今の順が変わる | 組の位置は測った順に合わせる（input_slot の節）。足した `.before`・`.after` の 2 つは試していないので、7.1 のテストで確かめる | 6 |
+| 8 | 名前で順を決めていない `Input` の系は、`dispatch_pointer_events` の後では登録の逆順で走る（`research.md` 16.8）。本体が後から登録すると今の順が変わる | 組の位置は測った順に合わせる（input_slot の節）。7.1 で変える前と後の順を測り、組だけでは順が変わったので、順が要る所を全部名前で決めた。`Input` へ系を足すタスクは、順を名前で決めてから測り直す | 6 |
 
 ## Supporting References
 

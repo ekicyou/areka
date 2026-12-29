@@ -5,6 +5,7 @@ use crate::ghost_swap::handover;
 use crate::package::InstallSide;
 use crate::roots::user_root::copy_or_refuse;
 use areka_ghost::StoreKind;
+use areka_input::input_slot::InputSlot;
 use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::swap_board::board::{HandoverRefusal, SwitchCause};
 use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
@@ -23,9 +24,13 @@ pub(crate) fn wire_change_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<
 ///
 /// 並びは説明書の取り出しと同じく `dispatch_pointer_events` の後。呼び手は `ghost_session::register_systems`。
 pub(crate) fn register_change_drain(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_change_requests.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_change_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::shell_balloon_switch::drain_switch_requests),
+    );
 }
 
 /// 席を起きた順に回し、溜まった台本の切替要求を全件取り出して、1 件ごとにその席の要求として入口へ
