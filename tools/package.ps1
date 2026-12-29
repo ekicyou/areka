@@ -14,7 +14,7 @@
     完成品の名前の zip と .sha256 は、全段が緑（終了コード 0）のときだけ現れる。途中の段は仮の名前
     （.zip.tmp・.zip.sha256.tmp）で作り、最後の段「完成」で改名する。
     -Msix を付けると、次の物も同じ決まりで target/package/ に作る（仮の物は target/package/msix-work/ の下）。どれにも署名しない。
-      areka-{版}-{arch}.msix   同じ回の zip の中身に、マニフェストとアイコンの絵と resources.pri を足した物（中継は入れない。x64 には arm64 の補助 exe も入れない）
+      areka-{版}-{arch}.msix   同じ回の zip の中身に、マニフェストとアイコンの絵と resources.pri を足した物（中継と窓際のぱすたさんは入れない。x64 には arm64 の補助 exe も入れない）
       areka-{版}.msixbundle    x64 と arm64 の .msix を入れた束。-Arch all のときだけ作る
       areka-{版}.msixupload    束を入れた、ストアへ提出するファイル。-Arch all のときだけ作る
     前の回の同じ版・同じ種類の束と提出用は、CPU 種別 1 つの回でも消す。
@@ -726,7 +726,8 @@ if ($Msix) {
             }
             foreach ($d in $layout, $msixPri) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
             Copy-Item -LiteralPath "$OUT_DIR/stage-$a" -Destination $layout -Recurse
-            foreach ($f in $MSIX_EXCLUDE[$a]) { Remove-Item -LiteralPath "$layout\$f" -Force }
+            # BUNDLE_PASTA が $false の回は、ぱすたのフォルダが無い
+            foreach ($f in $MSIX_EXCLUDE[$a]) { if (Test-Path -LiteralPath "$layout\$f") { Remove-Item -LiteralPath "$layout\$f" -Recurse -Force } }
 
             # makepri の対象は絵とマニフェストだけ。配置の全体を渡すと、ゴーストのファイル名まで修飾として読まれうる
             $script:MsixAssetNames = New-MsixAssets ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../crates/areka/icon'))) "$msixPri\Assets"

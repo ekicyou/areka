@@ -205,6 +205,8 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 wack -Path C:\h
 ### 提出の前に決めること・確かめること
 
 - [ ] 掲載の画像 [emo2-desktop.png](images/emo2-desktop.png) を、提出する版の「えも？？」の見た目と比べ、使ってよいかを決める
+- [ ] 「申請 1」の説明・追加のライセンス条項（日本語と英語）と、「追加のテスト情報」の文を、今の [listing.md](listing.md) と [certification-notes.md](certification-notes.md) の文に入れ替える。0.4.2 のときに入れた文は「窓際のぱすたさん」が入った版の物である
+- [ ] 年齢の区分の質問に、提出する版に合わせて答え直し、12+ になることを確かめる
 - [ ] [listing.md](listing.md) の機能の説明と、年齢の区分の表の「事実」の列が、提出する版の areka と同梱のゴーストに合うことを確かめる
 - [ ] 提出する版で、認定の担当者へ渡す手順の 1〜5 が、書いたとおりに進むことを確かめる
 - [ ] **提出する物を WACK に掛け直す。** 3 の「提出用のファイルを取り出す」と「WACK に掛ける」を、タグの走りの番号で行う。番号は次のコマンドで調べる。`headBranch` が `v{版}` の走りである
