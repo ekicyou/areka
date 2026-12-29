@@ -55,10 +55,20 @@
 
 ## 入手と起動
 
-対応する OS は Windows 11 以降（64 ビット版）です。入れ方は次の 2 通りです。
+対応する OS は Windows 11 以降（64 ビット版）です。入れ方は次の 3 通りです。
 
 - **zip**: [GitHub Releases](https://github.com/ekicyou/areka/releases) から、パソコンの CPU に合う zip（x64 か arm64）を入手し、展開して `areka.exe` を開きます。手元で組むこともできます（下の「ビルド」）。
-- **winget**: `winget install Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます（スタートメニューには出ません）。新しい版が winget に載るのは、winget の側の承認の後です。
+- **winget**: `winget install -e --id Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます（スタートメニューには出ません）。新しい版が winget に載るのは、winget の側の承認の後です。
+- **Microsoft Store** **【ストアでの公開の後】**: `winget install -e --name areka -s msstore` で入れるか、Microsoft Store のアプリで「areka」を検索して入れ、スタートメニューから「areka」を開きます。areka が Microsoft Store で公開された後に使えます。
+
+| | zip | winget | Microsoft Store **【ストアでの公開の後】** |
+| --- | --- | --- | --- |
+| 上げ直し方 | 新しい zip を同じフォルダに展開する | コマンドを打つ | Microsoft Store が自動で上げ直す |
+| 後から入れたゴーストと記憶の場所 | `areka.exe` と同じフォルダの中 | `%LOCALAPPDATA%\areka\` | `%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` |
+| areka を外したときの、後から入れたゴーストと記憶 | `areka.exe` のあるフォルダを消すと、一緒に消える | 残る | 一緒に消える |
+| **【0.4.2 から】** [Windows の通知](https://ekicyou.github.io/areka/privacy.html#windows-の通知)の拾い方 | 5 秒ごとに読む | 5 秒ごとに読む | 届いたときに、Windows から知らせを受ける |
+
+**【0.4.2 から】** 通知は、右クリックメニューの「通知を受け取る」を選ぶまで読まれません。違いの詳しい説明はマニュアルの「[入れ方](https://ekicyou.github.io/areka/install.html)」にあります。
 
 初めての起動では、同梱の えも？？ が立ちます。Windows App Runtime が入っていないパソコンでも動きますが、通知領域のアイコンや設定の窓など、一部の機能は使えません。
 

@@ -41,6 +41,25 @@ fn main_puts_the_install_guard_in_the_world_once_before_the_first_ghost() {
     assert!(index_of(&code, install) < index_of(&code, "= boot_first_ghost("));
 }
 
+/// ゴーストを出さない起動は、通知の許可を確かめる据え付けより前に終わる。
+#[test]
+fn main_watches_notifications_only_when_it_shows_a_ghost() {
+    let code = code_only(include_str!("main.rs"));
+    let install = "os_notification::install(";
+    assert_eq!(code.matches(install).count(), 1, "据えるのは 1 回");
+    for earlier in [
+        "return cli::bridge::run(",
+        "return cli::help::run()",
+        "std::process::exit(offline_dump::run(",
+        "settings::load_at_boot(",
+    ] {
+        assert!(
+            index_of(&code, earlier) < index_of(&code, install),
+            "{earlier}"
+        );
+    }
+}
+
 /// 実機でだけ `true` になる判定を、定数や別の値に替えたら赤にする。
 #[test]
 fn production_passes_the_package_judgement_to_the_bridge_and_initial_install() {

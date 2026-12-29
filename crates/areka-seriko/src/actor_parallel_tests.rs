@@ -131,6 +131,16 @@ fn a_flow_cue_after_the_actor_stopped_is_logged_as_an_error() {
     assert_eq!(errors.len(), 1, "{logs}");
 }
 
+#[test]
+fn a_talk_cue_after_the_actor_stopped_is_logged_without_its_words() {
+    let (mut sink, rx) = sink_and_inbox();
+    drop(rx);
+    let text = cue(ms(0), "0", CueCommand::Text("目印の文".into()), ms(0));
+    let logs = capture_text(|| sink.emit(text));
+    assert!(logs.contains("surface 発火を配送できず"), "{logs}");
+    assert!(!logs.contains("目印の文"), "{logs}");
+}
+
 /// 面・着せ替え・名指し・非表示を、主のトークの合図と流れの合図で当てた結果が等しい。
 #[test]
 fn flow_cues_change_surface_and_dressing_as_talk_cues_do() {

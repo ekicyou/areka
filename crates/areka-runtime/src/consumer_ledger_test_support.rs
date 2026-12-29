@@ -127,6 +127,9 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         (RAISE_TAG_CARRIER, None, vec![]),
         // areka-seriko の着せ替えの別名
         ("bind-noevent", None, vec!["腕", "伸び", "1"]),
+        // areka-seriko の actor_cast_tests.rs の登場と退場
+        ("actor", Some("enter"), vec!["enter", "さくら", "0"]),
+        ("actor", Some("leave"), vec!["leave", "さくら"]),
         // areka-sakura の compile_append_tests.rs の追記の合図
         (APPEND_TAG_CARRIER, None, vec![]),
         // 文字の層の印の合図

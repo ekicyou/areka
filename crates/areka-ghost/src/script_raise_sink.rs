@@ -48,7 +48,7 @@ impl CueSink for ScriptRaiseCueSink {
                     "ScriptRaiseCueSink: 自分宛の非正準 Custom params を送らない"
                 ),
                 _ => debug!(
-                    command = ?cue.command,
+                    command = cue.command.kind(),
                     "ScriptRaiseCueSink: 非キャリア／他人宛の cue を良性スキップ（担当外）"
                 ),
             }

@@ -1,6 +1,6 @@
 //! 並びの表（[`SECTIONS`]）と計画の組み立て（[`build`]）を合わせた決定論テスト。
 //!
-//! 確かめること: 16 枠が全部在るときの並び・一部の枠が無いときの区切り線とまとめの見出し・
+//! 確かめること: 17 枠が全部在るときの並び・一部の枠が無いときの区切り線とまとめの見出し・
 //! まとめの見出しの選べる選べない・まとめた項目の枠と動作・問い合わせる名前。
 //!
 //! 期待値はすべて書き下した値で、[`SECTIONS`]・[`Frame::ALL`]・[`build`] から導かない。
@@ -41,7 +41,7 @@ fn child(label: &'static str) -> MenuItem {
     item(label, None, act(label))
 }
 
-/// 16 枠すべての登記の写し（登記の添字の順）。名前とリソース名は本番の枠と同じ。
+/// 17 枠すべての登記の写し（登記の添字の順）。名前とリソース名は本番の枠と同じ。
 pub(in crate::menu) fn full_snapshot() -> Vec<(Frame, MenuItem)> {
     let list = |children| ItemBody::Submenu(children);
     [
@@ -57,6 +57,7 @@ pub(in crate::menu) fn full_snapshot() -> Vec<(Frame, MenuItem)> {
         (Frame::RootAdd, act("root_add")),
         (Frame::RootFront, list(vec![child("D:/front")])),
         (Frame::RootRemove, list(vec![child("D:/remove")])),
+        (Frame::OsNotification, act("os_notification")),
         (Frame::Settings, act("settings")),
         (
             Frame::Info,
@@ -81,7 +82,7 @@ pub(in crate::menu) fn full_snapshot() -> Vec<(Frame, MenuItem)> {
 }
 
 /// [`full_snapshot`] から作ったメニューの姿。項目は「番号 名前」、見出しは「名前 ▸」、子は字下げ。
-pub(in crate::menu) const FULL_OUTLINE: [&str; 30] = [
+pub(in crate::menu) const FULL_OUTLINE: [&str; 31] = [
     "ゴースト ▸",
     "  1 さくら",
     "他のゴーストを呼ぶ ▸",
@@ -105,13 +106,14 @@ pub(in crate::menu) const FULL_OUTLINE: [&str; 30] = [
     "  置き場を外す ▸",
     "    12 D:/remove",
     "──",
-    "13 設定…",
+    "13 通知を受け取る",
+    "14 設定…",
     "情報 ▸",
-    "  14 説明書",
-    "  15 バージョン情報",
+    "  15 説明書",
+    "  16 バージョン情報",
     "──",
-    "16 終了",
-    "17 すべて終了",
+    "17 終了",
+    "18 すべて終了",
 ];
 
 /// 計画の姿。選べない行には「（灰色）」を付ける。
@@ -180,12 +182,12 @@ fn every_frame_is_placed_exactly_once() {
         .map(|frame| *frame as usize)
         .collect();
     placed.sort_unstable();
-    assert_eq!(placed, (0..16).collect::<Vec<_>>());
-    assert_eq!(Frame::ALL.len(), 16);
+    assert_eq!(placed, (0..17).collect::<Vec<_>>());
+    assert_eq!(Frame::ALL.len(), 17);
 }
 
 #[test]
-fn all_sixteen_frames_make_thirteen_rows_and_four_separators() {
+fn all_seventeen_frames_make_fourteen_rows_and_four_separators() {
     let plan = build(full_snapshot(), &CaptionMap::default());
 
     assert_eq!(outline(&plan.entries), FULL_OUTLINE);
@@ -194,8 +196,8 @@ fn all_sixteen_frames_make_thirteen_rows_and_four_separators() {
         .iter()
         .filter(|e| **e == PlanEntry::Separator)
         .count();
-    assert_eq!((plan.entries.len() - separators, separators), (13, 4));
-    assert_eq!(plan.item_count(), 17);
+    assert_eq!((plan.entries.len() - separators, separators), (14, 4));
+    assert_eq!(plan.item_count(), 18);
 }
 
 #[test]
@@ -364,7 +366,7 @@ fn the_guide_goes_above_the_first_section() {
 
     assert_eq!(
         outline(&plan.entries),
-        [&["18 案内", "──"][..], &FULL_OUTLINE[..]].concat()
+        [&["19 案内", "──"][..], &FULL_OUTLINE[..]].concat()
     );
 }
 

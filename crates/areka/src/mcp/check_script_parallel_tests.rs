@@ -44,7 +44,15 @@ fn silent(script: &str) {
 
 #[test]
 fn row18_tag_without_effect_in_a_flow() {
-    for tag in ["あ", r"\n[half]", r"\-"] {
+    for tag in [
+        "あ",
+        r"\n[half]",
+        r"\-",
+        r"\![actor,enter,さくら,0]",
+        r"\![actor,leave,さくら]",
+        r"\![actor,leave]",
+        r#"\![actor,enter,"さくら,姉",0]"#,
+    ] {
         finds(
             &format!(r"\![parallel,1]{tag}\![parallel,0]"),
             &[(Kind::Ignored, tag, MSG_PARALLEL_TAG_IGNORED)],
@@ -324,6 +332,7 @@ fn reported_points_are_what_the_compile_step_drops() {
         (r"\![parallel,1]\n\eあ\![parallel,1]\![parallel,0]い", 1, 2),
         (r"あ\e\![parallel,1]\n\![parallel,0]\![parallel,0]", 0, 2),
         (r"\![parallel]\n\eあ\![parallel]", 1, 2),
+        (r"\![parallel]\![actor,enter,さくら,0]\![actor,leave]", 2, 0),
     ];
     for (script, dropped, after_end) in cases {
         let want = dropped_by_compile(script);

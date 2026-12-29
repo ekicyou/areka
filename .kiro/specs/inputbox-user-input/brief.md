@@ -142,3 +142,11 @@
 - 大きさは「テキストのサイズ」の倍率を掛けて決める（`text_width_scale`）。
 
 参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`layout.md`・`tasks.md` の Implementation Notes（選択欄の癖と実機の確かめ方）。
+
+## 申し送り（reactor-window-reopen-growth より）
+
+- **WinUI のタイトルバーを付けた窓は、開いて閉じるたびに約 0.75 MB（ハンドル約 34 個）増える**。上流（WinUI）の問題と確かめ、areka の側では手当てしないと決まっている。この spec の窓で同じ増えを見つけても、起票し直さない。
+- **この spec で考えること**: 窓の開け閉めの頻度。1 日に何十回も開け閉めする使い方になるなら、タイトルバーを付けない窓か、閉じずに隠して使い回す形も比べる。
+- **閉じた窓の中身**: 文章の窓は、閉じた知らせを受けて `reactor_thread/app.rs` の記述を手放す（`window/held.rs`）。新しい窓が大きな中身を持つなら、同じように手放すかを設計で決める。
+- **測り方**: `crates/areka/tests/window_reopen_real_run.rs`（使い方は `doc/testing.md`）。
+- 参照先: `.kiro/specs/completed/reactor-window-reopen-growth/research.md` の 24・28 節と、`design.md` の「Revalidation Triggers」。

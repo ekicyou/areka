@@ -116,6 +116,27 @@ pub(crate) fn send_get(
     sent
 }
 
+/// 起きているゴーストの全員へ同じイベントを GET で送る。Reference は記録しない。
+pub fn send_get_to_all(world: &World, id: &'static str, refs: &[String]) {
+    let Some(index) = world.get_resource::<GhostSeatIndex>() else {
+        return;
+    };
+    let to = recipients(world, &[]);
+    for seat in index.in_boot_order() {
+        if to.contains(&seat) {
+            send_get(world, seat, id, refs.to_vec());
+        } else {
+            tracing::info!(
+                event = "event_skipped_seat",
+                notice = id,
+                seat = %seat,
+                ghost = %seat_ghost_name(world, seat),
+                "[other_ghost_notice] 起動・終了・切り替えの途中のゴーストへイベントを送らない"
+            );
+        }
+    }
+}
+
 /// 受け手へ起きた順に同じ知らせを送り、送れた数を返す。
 pub(crate) fn send_to_recipients(
     world: &World,

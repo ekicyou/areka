@@ -131,7 +131,7 @@ impl ScopeGate {
         if classify_actor(&cue.actor) == ActorScope::OverCap {
             debug!(
                 scope = cue.actor.as_str(),
-                command = ?cue.command,
+                command = cue.command.kind(),
                 "ScopeGate: 上限を越えるスコープの合図を内側へ渡さない"
             );
             return false;

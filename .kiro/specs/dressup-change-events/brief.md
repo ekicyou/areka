@@ -94,3 +94,9 @@
 - 先に要るもの: 無し。SSP を測る（打つ前に許しを得る）。「窓際のぱすたさん」に 2 つのイベントの受けは無い。
 - 規模: 33 タスク（承認済みなので分けない）。優先度の区分: C（件 1 は B）。要件定義のモデル: 済み（実装から始める）。
 - 古くなった記述: 本文の `crates/areka/src/emo2_boot/shell_carry.rs` は `crates/areka-runtime/src/shell_carry.rs`。本文の行数も古い。
+
+## 申し送り（`actor-enter` より・2026-12-28 の着地）
+
+- **変わった事実**: 登場と退場の命令が着地した。登場は `crates/areka-seriko/src/actor_cast.rs` の `on_cast` から `redress` を直に呼び、`on_bind` を通らない。`\![bind-noevent,…]` と同じく、2 つのイベントを送らない側に入る。
+- **見直しが要る論点**: 知らせを `redress` に置くと、登場でも送ってしまう。`on_bind` の側に置く決めのままにする。登場と退場でイベントが 0 件であることを確かめるテストは、後から着地するこの spec が足す。
+- **参照先**: `.kiro/specs/completed/actor-enter/` の `requirements.md` の Adjacent expectations と、`design.md` の Revalidation Triggers。

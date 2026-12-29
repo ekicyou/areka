@@ -64,6 +64,9 @@ mod menu;
 mod settings;
 mod write_queue;
 
+/// ほかのアプリの通知を拾ってゴーストへ届ける。
+mod os_notification;
+
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
 mod png_image;
 /// WinUI3 の部品の土台（`areka-reactor`）を本体につなぐ窓口。
@@ -248,6 +251,7 @@ fn main() -> Result<()> {
         .insert_non_send(ecs::window::OtherWindows::win32());
     // 最初の絵を読み込む前に、覚えた動く絵の上限を据える。
     settings::load_at_boot(&default_app_profile_dir());
+    os_notification::install(app.world().borrow_mut().world_mut());
 
     // tick の門を入れる（`AREKA_TICK_GATE=1|0` が A/B と安全弁として上書きする）。
     tick_gate_config::apply(&mut app.world().borrow_mut());
@@ -466,6 +470,7 @@ fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntim
     menu::reset_pos_frame::register(world);
     menu::reset_balloon_pos_frame::register(world);
     menu::close_all_frame::register(world);
+    menu::os_notification_frame::register(world);
     // 置換語 %lastghostname・%lastobjectname の載せ直し（記憶の置き場は起こすたびに新しくなる）。
     install::names::reseed(world, runtime);
 }

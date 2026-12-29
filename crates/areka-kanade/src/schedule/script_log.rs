@@ -13,6 +13,7 @@ use super::parallel::start_of;
 use super::translate::{Replied, ScriptSource};
 use super::{Action, Input, State};
 use crate::msg::KanadeConfig;
+use crate::private_event::is_private;
 
 /// 取り決めの target（`crates/areka-session/src/log_history.rs` の `TARGET_SCRIPT` はこの定数を使う）。
 pub const TARGET: &str = "areka::log::script";
@@ -20,6 +21,8 @@ pub const TARGET: &str = "areka::log::script";
 pub const SSTP_SEND_LABEL: &str = "SSTP(Local,Auth)";
 /// SHIORI の往復から生まれていないトーク（選択肢の `script:` など）の表示の語。
 pub const PLAIN_LABEL: &str = "Ghost";
+/// 中身を記録に出さないイベントへの返事で、台本の代わりに書く文。
+const OMITTED_SCRIPT: &str = "（通知への返事のため、台詞を省きました）";
 
 /// SHIORI のイベントへの応答の表示の語 `Ghost:<名前>`。
 pub fn event_label(name: &str) -> String {
@@ -66,7 +69,11 @@ pub(super) fn record(
             Some(ScriptSource::SstpSend(_)) => SSTP_SEND_LABEL.to_string(),
             None => PLAIN_LABEL.to_string(),
         };
-        emit(&config.ghost_name, &label, &start.script);
+        let script = match source {
+            Some(ScriptSource::Event(event)) if is_private(event.id.as_str()) => OMITTED_SCRIPT,
+            _ => &start.script,
+        };
+        emit(&config.ghost_name, &label, script);
     }
 }
 

@@ -62,6 +62,9 @@ pub const BIND_COMMAND: &str = "bind";
 /// （SHIORI へ送るイベントは 0）。
 pub const BIND_NOEVENT_COMMAND: &str = "bind-noevent";
 
+/// `\![actor,…]`（アクターの登場と退場）の命令名。
+pub const ACTOR_COMMAND: &str = "actor";
+
 /// seriko アクターの inbox メッセージ（areka-actor inbox 規約・投函経路は inbox 一貫）。
 ///
 /// 共有 Close 型は無い規約に従い、`SakuraMsg::Close` を先例に自前 `Close` を持つ。
@@ -419,7 +422,8 @@ pub(crate) fn handle_message<O: SurfaceOutput>(
 ///   `Emote{key}`／`ShowSurface{id}`／`BalloonSurface` のみが解決層へ進む一本経路。担当外（非 Shell・純粋 Wait）は
 ///   良性 `debug!`＋skip（正常経路・duration honor）、破損入力は `warn!`/`error!`＋skip。常に `Continue`。
 ///   `cue_target_of == None` 枝の内側（Wait 判定より前）に `\![bind]` 名前自己選別分岐を持ち、
-///   名前が `bind` か `bind-noevent` のキャリアだけを着せ替えの腕（`actor_bind.rs`）へ渡す。
+///   名前が `bind` か `bind-noevent` のキャリアは着せ替えの腕（`actor_bind.rs`）へ、担当の `actor` は
+///   登場と退場の腕（`actor_cast.rs`）へ渡す。
 fn dispatch_message<O: SurfaceOutput>(
     resolver: &SurfaceResolver,
     bind_resolver: &BindResolver,
@@ -521,7 +525,7 @@ fn dispatch_message<O: SurfaceOutput>(
             // Balloon 系（Text/NewLine/Clear/ClearAll/Choice→emo-text の担当）。
             tracing::debug!(
                 target = ?other,
-                command = ?cue.command,
+                command = cue.command.kind(),
                 "seriko: 担当外（非 Shell）cue を broadcast 受信; action を無視し duration を honor して読み飛ばす（正常経路）"
             );
             return ControlFlow::Continue(());
@@ -537,22 +541,24 @@ fn dispatch_message<O: SurfaceOutput>(
                     if matches!(cue.command, CueCommand::Wait) {
                         // Wait は「分類不能」でなく「どの演者の担当でもない」ゆえ文言を分ける。
                         tracing::debug!(
-                            command = ?cue.command,
+                            command = cue.command.kind(),
                             "seriko: 純粋 Wait cue を broadcast 受信; どの演者の担当でもない待ち＝action なし・duration は焼き込み絶対時刻が担うため読み飛ばす（正常経路）"
                         );
                     } else if let CueCommand::Custom { command, .. } = &cue.command {
                         // 非正準 params の Custom: 宛名で severity を峻別する。`Custom{command}`
-                        // フィールドは開封失敗でも読めるため宛名で判断する——宛名 `bind`＝自分宛の壊れ物
+                        // フィールドは開封失敗でも読めるため宛名で判断する——宛名 `bind`・`actor`＝自分宛の壊れ物
                         // ゆえ warn!（ワイヤ破損は宛名の担当者が報告）・他人宛/未知名＝担当外ゆえ debug!。
-                        if command == BIND_COMMAND || command == BIND_NOEVENT_COMMAND {
+                        if [BIND_COMMAND, BIND_NOEVENT_COMMAND, ACTOR_COMMAND]
+                            .contains(&command.as_str())
+                        {
                             tracing::warn!(
                                 name = command.as_str(),
                                 command = ?cue.command,
-                                "seriko: 自分宛（bind）の非正準 Custom params を読み飛ばす（ワイヤ破損・D8④）"
+                                "seriko: 自分宛（bind・actor）の非正準 Custom params を読み飛ばす（ワイヤ破損・D8④）"
                             );
                         } else {
                             tracing::debug!(
-                                command = ?cue.command,
+                                command = cue.command.kind(),
                                 "seriko: 他人宛/未知名の非正準 Custom params を読み飛ばす（担当外・報告責任は宛名の担当者・D8④）"
                             );
                         }
@@ -560,16 +566,22 @@ fn dispatch_message<O: SurfaceOutput>(
                         // dola に variant が増えたときの防御（今 `cue_target_of` が None を返すのは Wait と
                         // Custom だけで、どちらも上で捌く）。broadcast 下では一律良性ゆえ debug!。
                         tracing::debug!(
-                            command = ?cue.command,
+                            command = cue.command.kind(),
                             "seriko: 担当の演者がいない cue を broadcast 受信; 読み飛ばす（正常経路）"
                         );
                     }
                     return ControlFlow::Continue(());
                 }
-                // 正準キャリア（`Custom` の String Array）。名前自己選別で `\p`（名指し）と bind を消費する。
+                // 正準キャリア（`Custom` の String Array）。名前自己選別で `\p`（名指し）・actor・bind を消費する。
                 Some((name, tokens)) => {
                     if name == SCOPE_TAG_CARRIER {
                         scope_arm::on_scope_named(states, loop_runtime, out, &cue, &tokens);
+                        return ControlFlow::Continue(());
+                    }
+                    if name == ACTOR_COMMAND
+                        && let Some(directive) = cast_arm::parse(&tokens)
+                    {
+                        cast_arm::on_cast(states, loop_runtime, out, &cue, directive);
                         return ControlFlow::Continue(());
                     }
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bbind_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_6570_5024_5d:1
@@ -579,7 +591,7 @@ fn dispatch_message<O: SurfaceOutput>(
                         // 前置きの一致では選ばない（名前自己選別・一意性は areka 消費者台帳が保証）。
                         tracing::debug!(
                             name,
-                            command = ?cue.command,
+                            command = cue.command.kind(),
                             "seriko: 担当外コマンド名のキャリア cue を読み飛ばす（名前自己選別）"
                         );
                         return ControlFlow::Continue(());
@@ -678,7 +690,7 @@ fn dispatch_message<O: SurfaceOutput>(
         // 万一新 variant が Shell 分類されたら記録して skip（panic しない）。
         other => {
             tracing::warn!(
-                command = ?other,
+                command = other.kind(),
                 "seriko: 未知の Shell 系 command を受領; 読み飛ばす"
             );
             return ControlFlow::Continue(());
@@ -747,6 +759,9 @@ fn leaving(
 
 #[path = "actor_bind.rs"]
 mod bind_arm;
+
+#[path = "actor_cast.rs"]
+mod cast_arm;
 
 #[path = "actor_hover.rs"]
 mod hover_arm;

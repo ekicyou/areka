@@ -33,11 +33,13 @@
 | `keyframe-grammar.md` | シェルの絵・バルーンを動かすキーフレームの書き方の正本（surfaces.txt の `keyframe.*`・台本の `\![keyframe,…]`・`--easing`） | 今も効く |
 | `composite-shell.md` | ほかのシェルのサーフェスを借りる合成シェルの書き方の、シェルの作者向けの説明。例はテストが読む | 今も効く |
 | `parallel-script.md` | トークを止めずに見た目を動かすパラレルの書き方（`\![parallel]`・`\![parallel,1]`・`\![parallel,0]`）の、ゴーストの作者向けの説明。例の表は `check_script` のテストが読む | 今も効く |
+| `actor-enter.md` | 1 つのスコープを交代で使う人ごとに着せ替えを分ける命令（`\![actor,enter,…]`・`\![actor,leave,…]`）の、ゴーストと SHIORI の作者向けの説明 | 今も効く |
 | `freeshell.md` | フリーシェル（どのゴーストからも使えるシェル）の書式の基準（`install.txt`・`descript.txt` の書き方・入れ先と探す順・記憶・更新・断られる書き方） | 今も効く |
 | `settings-map.md` | 設定画面の地図（項目の一覧と扱い・ページの分け方・段ごとの姿・新しい項目の置き場所の決まり・正典の ID の対応） | 今も効く |
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |
 | `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す手順書 | 今も効く |
 | `msix-packaging.md` | MSIX 版の作り方と、手元での確かめ方の手順書（署名・インストール・Windows Sandbox・WACK・開発者の手で行う作業） | 今も効く |
+| `release-flow.md` | タグの push から zip 版・ストア版・winget・crates.io に出るまでの流れと、失敗したときの影響とやり直し方 | 今も効く |
 | `impl-watch.md` | 机の貸し出し `areka-impl-watch` の手順書（道具のエラー文がこの場所を名指す） | 今も効く |
 | `crate-survey.md` | クレートの構成を数える道具 `crate-survey` の使い方（回し方・数の定義と数えないもの・許す値の表） | 今も効く |
 | `pasta-real-run.md` | ゴースト「窓際のぱすたさん」を areka で 7 段回して SSP と比べる、何度でも回せる実機の手順（v0.1.0 の版の門の最後の確かめで回した。今も何度でも回せる） | 今も効く |
@@ -46,6 +48,7 @@
 | `roadmap-overview-{YYYY-MM-DD}.html` | roadmap.md の俯瞰図（版の段ごとの帯と spec のカード）。下の「俯瞰の HTML」の道具で作る | その日の姿のスナップショット（上の例外） |
 | `ukadoc-coverage/` | ukadoc の全項目の網羅台帳（`ukadoc-survey` が読む。`report/` は作り直す生成物） | 今も効く |
 | `ssp-mcp/` | SSP の内蔵 MCP サーバの実測の控えと areka との差の一覧（`tools-list-ssp-2.9.42.json`・`log-convention.md`・`areka-tools.md` はテストが読む） | 今も効く |
+| `store/` | Microsoft Store の申請に入れる文と画像（掲載情報・認定の担当者へ渡す文）と、開発者の手で行う作業のチェックリスト | 今も効く |
 | `release-notes/` | 版ごとのリリースの見どころと、その書き方（リリースの処理が読む） | 今も効く |
 | `shiori/` | SHIORI の紙の契約のカタログ（`fragments/` が正本。`shiori4-api` が正本と呼ぶ） | 今も効く |
 | `images/` | 根の `README.md` が載せる絵 | 今も効く |

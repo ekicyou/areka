@@ -28,6 +28,8 @@
 | `reactor-list-wait-cursor` | `a_balloon_timeout_after_a_long_talk_leaves_nothing_beyond_one_after_a_short_talk` | 長い → 短いに +1,168、短い → 短いに −1,168（どちらも回数の差は 21） |
 | `real-run-parts` | `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red` | −164（40 のはずが −124。確保 2,401 回、解放 2,405 回） |
 | `script-impact-tiers` | `a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one` | 長い → 短いに +24、短い → 短いに −56（どちらも確保と解放の回数は同じ） |
+| `msix-notification-listener` | `a_second_box_talk_through_shiori_leaves_no_live_bytes` | −3,584（期待 0） |
+| `msix-notification-listener` | `one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red` | 204（期待 40） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 

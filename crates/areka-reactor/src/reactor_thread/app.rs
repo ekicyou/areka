@@ -84,6 +84,22 @@ pub(super) fn show_text_window(id: TextWindowId, window: Box<TextWindowDescripti
     }
 }
 
+/// 文章の窓が閉じたことを、走っている入口に知らせる。areka の終わりで送れなければ記録だけ残す。
+pub(super) fn text_window_closed(id: TextWindowId) {
+    let sent = SLOT.with_borrow(|slot| {
+        slot.sender
+            .as_ref()
+            .is_some_and(|s| s.send(Message::TextWindowClosed(id)))
+    });
+    if !sent {
+        debug!(
+            event = "reactor_text_window_release_skipped",
+            window = id.0,
+            "[app::text_window_closed] the application is ending"
+        );
+    }
+}
+
 /// 設定の窓を開くか前へ出すよう、走っている入口に頼む。送れなければ記録だけ残す。
 pub(super) fn show_settings_window(window: Box<SettingsWindowDescription>, page: PageRequest) {
     send_settings(Message::ShowSettings(window, page), "show_settings_window");
@@ -110,6 +126,7 @@ fn send_settings(message: Message, job: &'static str) {
 enum Message {
     Exit,
     ShowTextWindow(TextWindowId, Box<TextWindowDescription>),
+    TextWindowClosed(TextWindowId),
     ShowSettings(Box<SettingsWindowDescription>, PageRequest),
     RefreshSettings(Box<SettingsWindowDescription>),
 }
@@ -122,6 +139,20 @@ struct SettingsSlot {
 struct ReactorApp {
     texts: BTreeMap<TextWindowId, Rc<TextWindowDescription>>,
     settings: Option<SettingsSlot>,
+}
+
+impl ReactorApp {
+    // Upstream panics when a key shown in this round is not declared at its end. This notice comes
+    // after the window is gone, so a show in the same round is waiting and keeps the key.
+    fn text_window_closed(&mut self, id: TextWindowId) {
+        if window::releases_text_window(id) && self.texts.remove(&id).is_some() {
+            debug!(
+                event = "reactor_text_window_released",
+                window = id.0,
+                "[app::ReactorApp::text_window_closed] the closed text window's description is gone"
+            );
+        }
+    }
 }
 
 impl Application for ReactorApp {
@@ -161,7 +192,7 @@ impl Application for ReactorApp {
                     );
                     return;
                 }
-                match window::show_log(window::open_hwnd(id).is_some()) {
+                match window::ask_text_window(id) {
                     ShowLog::Raised => info!(
                         event = "reactor_text_window_raised",
                         window = id.0,
@@ -178,6 +209,7 @@ impl Application for ReactorApp {
                 }
                 context.show_window(id.0);
             }
+            Message::TextWindowClosed(id) => self.text_window_closed(id),
             Message::ShowSettings(window, request) => {
                 if !window::has_pages(&window) {
                     warn!(
@@ -271,3 +303,7 @@ fn arm(entry: &Entry) -> windows_core::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "app_tests.rs"]
+mod tests;

@@ -134,6 +134,8 @@ fn commands_outside_the_table_are_discarded() {
         r"\![open,sliderinput]",
         r"\j[ID]",
         r"\![unheard-of]",
+        r"\![actor,enter,さくら,0]",
+        r"\![actor,leave]",
     ] {
         assert_tag(tag, Discard(Tag));
     }

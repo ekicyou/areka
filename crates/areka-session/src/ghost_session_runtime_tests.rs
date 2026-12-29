@@ -241,6 +241,72 @@ fn a_rebuild_drops_the_moves_left_by_the_stopped_flows() {
     assert_eq!(dropped[0].field("dropped"), Some("1"), "{dropped:?}");
 }
 
+/// しまった着せ替えは組み直しをまたいで残り、組み直した後の登場で、前と同じ seriko から戻る。
+///
+/// # 非空虚性
+/// 組み直しが seriko を替えると、前からの写しが変わらず赤。戻す着せ替えは、初期状態とも、もう 1 人の
+/// 着せ替えのままとも違う。
+#[test]
+fn a_rebuild_keeps_the_stowed_dress_for_the_next_arrival() {
+    use areka_runtime::consumer_ledger::test_support::carrier_cue;
+    use dola::cue::CueSink;
+
+    const ARM_STRETCHED: u32 = 1100;
+    const ARM_FOLDED: u32 = 1101;
+    const EYES_GLARING: u32 = 1301;
+    const EYES_NORMAL: u32 = 1302;
+
+    let sink = |rig: &SwitchRig| {
+        session_for_test(&rig.world)
+            .and_then(|s| s.sink_sources())
+            .map(|sources| sources.surface.clone())
+            .expect("seriko の送り手")
+    };
+    let mut rig = running_a();
+    let old = sink(&rig);
+    let wears = |rig: &SwitchRig, arm, eyes| {
+        rig.wait_for(|| {
+            old.worn_binds(0).is_some_and(|worn| {
+                [ARM_STRETCHED, ARM_FOLDED, EYES_GLARING, EYES_NORMAL]
+                    .into_iter()
+                    .filter(|id| worn.contains(*id))
+                    .eq([arm, eyes])
+            })
+        })
+    };
+
+    let mut talk = sink(&rig);
+    talk.emit(carrier_cue("actor", &["enter", "さくら", "0"]));
+    talk.emit(carrier_cue("bind-noevent", &["腕", "組み", "1"]));
+    let sakura_dressed = wears(&rig, ARM_FOLDED, EYES_NORMAL);
+    talk.emit(carrier_cue("actor", &["enter", "うにゅう", "0"]));
+    talk.emit(carrier_cue("bind-noevent", &["目", "ジトー", "1"]));
+    let sakura_stowed = wears(&rig, ARM_STRETCHED, EYES_GLARING);
+    drop(talk);
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let untouched = wears(&rig, ARM_STRETCHED, EYES_GLARING);
+    sink(&rig).emit(carrier_cue("actor", &["enter", "さくら", "0"]));
+    let restored = wears(&rig, ARM_FOLDED, EYES_NORMAL);
+    sink(&rig).emit(carrier_cue("actor", &["enter", "うにゅう", "0"]));
+    let seat_kept = wears(&rig, ARM_STRETCHED, EYES_GLARING);
+    drop(old);
+    assert!(rig.shutdown(), "組み直した単位を降ろせる");
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert_eq!(
+        (
+            sakura_dressed,
+            sakura_stowed,
+            untouched,
+            restored,
+            seat_kept
+        ),
+        (true, true, true, true, true),
+        "(さくらが着替えた・しまわれて別の人の姿になった・組み直しでは変わらない・さくらの姿が戻る・組み直しの時に居た人の姿も戻る)"
+    );
+}
+
 /// 古い実行系を降ろすのに失敗しても組み直しは続き、失敗の記録と所要の記録がこの順に 1 件ずつ残る。
 #[test]
 fn failed_down_of_the_old_runtime_leaves_both_records() {

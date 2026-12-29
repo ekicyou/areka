@@ -12,8 +12,8 @@ use crate::bindings::{
     CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetClientRect, GetDpiForWindow,
     GetSystemMetricsForDpi, GetWindowRect, HWND, LPARAM, LRESULT, MINMAXINFO,
     MONITOR_DEFAULTTONEAREST, MonitorFromWindow, RECT, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
-    SWP_NOACTIVATE, SetWindowLongPtrW, SetWindowPos, UINT, WM_GETMINMAXINFO, WM_NCDESTROY, WNDPROC,
-    WPARAM,
+    SWP_NOACTIVATE, SetWindowLongPtrW, SetWindowPos, UINT, WM_CLOSE, WM_GETMINMAXINFO,
+    WM_NCDESTROY, WNDPROC, WPARAM,
 };
 use crate::reactor_thread::metrics::{fit_to_work_area, minimum_size, minimum_track};
 use crate::reactor_thread::receiver::work_area_of;
@@ -26,6 +26,7 @@ struct Kept {
     minimum: (f64, f64),
     original: WNDPROC,
     answer_failed: bool,
+    closing: bool,
 }
 
 thread_local! {
@@ -121,10 +122,16 @@ pub(super) fn keep_minimum(
                 // previous procedure, and WNDPROC has the size and niche of that value.
                 original: unsafe { transmute::<usize, WNDPROC>(previous) },
                 answer_failed: false,
+                closing: false,
             },
         );
     });
     None
+}
+
+/// 控えに在って、まだ閉じ始めていない窓かどうか。
+pub(super) fn is_open(hwnd: HWND) -> bool {
+    with_kept(|kept| kept.get(&hwnd).is_some_and(|kept| !kept.closing)) == Some(true)
 }
 
 /// 窓に渡す大きさ。
@@ -171,7 +178,11 @@ unsafe extern "system" fn minimum_proc(
         if released {
             kept.remove(&hwnd)
         } else {
-            kept.get(&hwnd).copied()
+            // Marked before the original procedure, which is what tells that the window closed.
+            kept.get_mut(&hwnd).map(|kept| {
+                kept.closing |= msg == WM_CLOSE as UINT;
+                *kept
+            })
         }
     });
     let Some(kept) = kept.flatten() else {

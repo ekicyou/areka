@@ -587,9 +587,20 @@ fn scan<'a>(
             // 合図を作ると、`\*\e` だけの台本が前の台詞を消してしまう。
             Instruction::NoChoiceTimeout => {}
             // 知らないタグ・閉じの無い `[` の残り（`Raw`）は合図を作らず、警告を 1 行残して続ける
-            // （寛容・panic しない）。綴りは長いことがあるので先頭 64 字とバイト数だけ。
+            // （寛容・panic しない）。記録は `[` まで（`\![` は命令の名前まで・長くても 64 字）と
+            // バイト数だけ。
             Instruction::Raw(raw) => {
-                let head: String = raw.chars().take(64).collect();
+                // 閉じの無い `[` や `"` は残りの台本（台詞）を全部含み、`]` で終わっていても
+                // 閉じているとは限らないので、いつも `[` までで切る。
+                let mut tag = raw.split_inclusive('[').next().unwrap_or_default();
+                if tag == "\\![" {
+                    let name = raw[tag.len()..]
+                        .bytes()
+                        .take_while(|b| b.is_ascii_alphanumeric() || b"._-".contains(b))
+                        .count();
+                    tag = &raw[..tag.len() + name];
+                }
+                let head: String = tag.chars().take(64).collect();
                 tracing::warn!(
                     event = "raw_ignored",
                     head = %head,

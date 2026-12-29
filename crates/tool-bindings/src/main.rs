@@ -34,6 +34,7 @@ const INSTRUCTIONS: &[&str] = &[
     "flele",
     "flele.dev",
     "flele.uncalled",
+    "flele.wma",
     "pilot.dev",
     "real-run-kit",
     "wintf",
