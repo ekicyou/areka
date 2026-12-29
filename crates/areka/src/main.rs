@@ -628,9 +628,10 @@ struct AfterRun {
 /// ゴーストのまま残るので、起こそうとしていた既定ゴーストの名前（フォルダ名）と場所で組む
 /// （致命になるのは既定ゴーストを起こせなかったときだけ＝`ghost_switch::fatal` の呼び手）。
 fn after_run(world: &mut World) -> AfterRun {
+    use areka_interface::exit;
     use areka_session::{
-        alert, app_exit, boot_resolve, ghost_seats_shutdown, ghost_session,
-        seat_roster::SeatRoster, session_end, session_mark::MarkInputs,
+        alert, boot_resolve, ghost_seats_shutdown, ghost_session, seat_roster::SeatRoster,
+        session_end, session_mark::MarkInputs,
     };
     let seat = ghost_seats_shutdown::lead_seat(world);
     let seats = ghost_seats_shutdown::take_seats_for_exit(world);
@@ -643,10 +644,10 @@ fn after_run(world: &mut World) -> AfterRun {
         .find(|s| Some(s.seat) == seat)
         .map(|s| &s.session);
     let first = world
-        .get_resource::<app_exit::FirstExit>()
+        .get_resource::<exit::FirstExit>()
         .map(|first| first.0.clone());
-    let fault = first.as_ref().and_then(app_exit::fault_of).cloned();
-    let write = first.as_ref().and_then(app_exit::write_failure_of).cloned();
+    let fault = first.as_ref().and_then(exit::fault_of).cloned();
+    let write = first.as_ref().and_then(exit::write_failure_of).cloned();
     let fault_exit = fault.is_some() || write.is_some();
     if world.contains_resource::<session_end::SessionEnded>() {
         // OS のセッションの終了の中で降ろして印も始末した。告知は OS の終了を塞ぐので出さない。
@@ -679,7 +680,7 @@ fn after_run(world: &mut World) -> AfterRun {
     };
     let current = seat.and_then(|seat| ghost_session::seat_current(world, seat));
     let (ghost_name, ghost_root) = match first {
-        Some(app_exit::ExitOrigin::GhostFallbackFailed(_)) => (
+        Some(exit::ExitOrigin::GhostFallbackFailed(_)) => (
             Some(boot_resolve::DEFAULT_GHOST_FOLDER.to_owned()),
             // 既定ゴーストの場所は和から引く（どの根にも無ければ並びの先頭の根の下）。
             areka_ghost::catalog_roots::find_ghost(&ctx.roots, boot_resolve::DEFAULT_GHOST_FOLDER)

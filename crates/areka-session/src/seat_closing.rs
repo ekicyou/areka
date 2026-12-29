@@ -1,38 +1,20 @@
 //! 席の止まりの判定（終了の指示の受け付け）。
 
 use areka_input::MouseWiring;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_closing::{CloseScope, SeatClosing};
 use areka_kanade::{CloseReason, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, in_seat_map, in_seat_map_mut, seat_ghost_name,
 };
 use bevy_ecs::prelude::*;
 
-use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
+use crate::app_exit::quit_app;
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, running_folder};
 use crate::ghost_session::{ghost_seats, seat_current, seat_running};
 use crate::other_ghost_notice::{arrived_refs, send_to_recipients};
 use crate::seat_arrival::seat_face;
 use crate::seat_reaper::SeatReaper;
-
-/// 止まりかけの席へ送った指示が 1 体（`User`）か全体（`UserAll`）か。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CloseScope {
-    One,
-    All,
-}
-
-#[derive(Debug)]
-struct ClosingSeat {
-    seat: GhostSeatId,
-    scope: CloseScope,
-    helper_gone_at_accept: bool,
-}
-
-#[derive(Debug)]
-struct AllClose {
-    seat: GhostSeatId,
-    scope: u32,
-}
 
 /// 席の止まり方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,22 +43,6 @@ enum SeatEnd {
     Closed(Option<String>),
     /// 呼ばれて起動の台詞を終えていない（周りへ知らせず名簿から外す）。
     CallBooting,
-}
-
-/// 止まりかけの席と、すべて終了・アプリの終わりの最中（UI スレッドの Resource）。
-#[derive(Resource, Default, Debug)]
-pub struct SeatClosing {
-    closing: Vec<ClosingSeat>,
-    all: Option<AllClose>,
-    app_ending: bool,
-    /// 背景で降ろし中の、名簿に載る席とそのフォルダ（後始末が失敗したら印へ戻す）。
-    reaping: Vec<(GhostSeatId, String)>,
-}
-
-impl SeatClosing {
-    fn contains(&self, seat: GhostSeatId) -> bool {
-        self.closing.iter().any(|e| e.seat == seat)
-    }
 }
 
 /// メニューの「終了」・窓への Alt+F4 の受け付け。
@@ -129,20 +95,22 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
     if let Some(why) = refusal_all(world) {
         let first = world
             .get_resource::<SeatClosing>()
-            .and_then(|c| c.all.as_ref());
+            .and_then(SeatClosing::close_all);
         tracing::info!(
             event = "close_all_duplicate",
             seat = %seat,
             ghost = %seat_ghost_name(world, seat),
             scope,
             why,
-            first_seat = ?first.map(|a| a.seat),
-            first_scope = ?first.map(|a| a.scope),
+            first_seat = ?first.map(|(seat, _)| seat),
+            first_scope = ?first.map(|(_, scope)| scope),
             "[seat_closing] 重なった「すべて終了」を捨てる"
         );
         return;
     }
-    world.get_resource_or_init::<SeatClosing>().all = Some(AllClose { seat, scope });
+    world
+        .get_resource_or_init::<SeatClosing>()
+        .begin_close_all(seat, scope);
     crate::ghost_swap::suspend(world, "close_all");
     let open: Vec<GhostSeatId> = match world.get_resource::<GhostSeatIndex>() {
         Some(index) => index
@@ -201,7 +169,9 @@ pub(crate) fn boot_withheld_for_close(world: &World, seat: GhostSeatId) -> bool 
 
 /// アプリの終わりの最中を立てる（OS のセッションの終了を捌く前に呼ぶ）。
 pub fn begin_app_ending(world: &mut World) {
-    world.get_resource_or_init::<SeatClosing>().app_ending = true;
+    world
+        .get_resource_or_init::<SeatClosing>()
+        .begin_app_ending();
     crate::ghost_swap::suspend(world, "app_ending");
 }
 
@@ -344,10 +314,9 @@ pub(crate) fn drain_reaped(world: &mut World) {
         return;
     };
     for done in finished {
-        let folder = world.get_resource_mut::<SeatClosing>().and_then(|mut c| {
-            let at = c.reaping.iter().position(|(s, _)| *s == done.seat)?;
-            Some(c.reaping.remove(at).1)
-        });
+        let folder = world
+            .get_resource_mut::<SeatClosing>()
+            .and_then(|mut c| c.take_reaped(done.seat));
         if let (false, Some(folder)) = (done.ok, folder) {
             crate::seat_roster::update(world, |roster, dir| {
                 roster.fall_after_down(dir, done.seat, &folder)
@@ -365,7 +334,7 @@ pub fn wait_reaping(
     let mut reaper = world.remove_non_send::<SeatReaper>()?;
     let listed = world
         .get_resource_mut::<SeatClosing>()
-        .map(|mut c| std::mem::take(&mut c.reaping))
+        .map(|mut c| c.take_all_reaping())
         .unwrap_or_default();
     let waited = reaper.wait(budget);
     let unclean = waited
@@ -492,8 +461,7 @@ fn take_down_seat(
     if let (true, Some(folder)) = (listed, folder) {
         world
             .get_resource_or_init::<SeatClosing>()
-            .reaping
-            .push((seat, folder));
+            .begin_reaping(seat, folder);
     }
 }
 
@@ -505,9 +473,7 @@ fn between_ghosts(world: &World, seat: GhostSeatId) -> bool {
 }
 
 fn release(world: &mut World, seat: GhostSeatId) -> Option<CloseScope> {
-    let mut closing = world.get_resource_mut::<SeatClosing>()?;
-    let at = closing.closing.iter().position(|e| e.seat == seat)?;
-    Some(closing.closing.remove(at).scope)
+    world.get_resource_mut::<SeatClosing>()?.release(seat)
 }
 
 pub(crate) fn has_other_seat(world: &World, seat: GhostSeatId) -> bool {
@@ -523,7 +489,7 @@ pub(crate) fn default_elsewhere(world: &World, seat: GhostSeatId) -> bool {
 
 pub(crate) fn forget_closing_seat(world: &mut World, seat: GhostSeatId) {
     if let Some(mut closing) = world.get_resource_mut::<SeatClosing>() {
-        closing.closing.retain(|e| e.seat != seat);
+        closing.forget(seat);
     }
 }
 
@@ -531,7 +497,7 @@ fn app_ending(world: &World) -> bool {
     world.contains_resource::<FirstExit>()
         || world
             .get_resource::<SeatClosing>()
-            .is_some_and(|c| c.app_ending)
+            .is_some_and(|c| c.app_ending())
 }
 
 /// 全員の終了（「すべて終了」・アプリの終わり）の最中なら、その名前。
@@ -540,7 +506,7 @@ pub(crate) fn refusal_all(world: &World) -> Option<&'static str> {
         Some("app_ending")
     } else if world
         .get_resource::<SeatClosing>()
-        .is_some_and(|c| c.all.is_some())
+        .is_some_and(|c| c.close_all().is_some())
     {
         Some("close_all")
     } else {
@@ -585,12 +551,7 @@ fn accept(
     };
     world
         .get_resource_or_init::<SeatClosing>()
-        .closing
-        .push(ClosingSeat {
-            seat,
-            scope: how,
-            helper_gone_at_accept,
-        });
+        .accept(seat, how, helper_gone_at_accept);
     tracing::info!(
         event = "close_request_accepted",
         seat = %seat,

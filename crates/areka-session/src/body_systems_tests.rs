@@ -1,6 +1,6 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadOrigin, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -24,14 +24,13 @@ use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 
 use super::*;
 use crate::ghost_session::{commit_ghost_windows, prepare_ghost_windows, register_systems};
-use crate::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
-};
+use crate::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use crate::ghost_switch_test_support::{FakeShiori, RigSample, SwitchRig};
-use crate::reload::{RefusedReason, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{RefusedReason, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
+use areka_interface::switch_in_flight::SwitchInFlight;
 
 thread_local! {
     static LOG: RefCell<Vec<(&'static str, String)>> = const { RefCell::new(Vec::new()) };

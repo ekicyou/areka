@@ -27,9 +27,10 @@ use crate::install::procedure::procedure_test_support::{ghost_nar, order_of, wri
 use crate::install::worker::OverwriteAnswer;
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
 use crate::session_tests::{events_named, reservation, warns, write_descript};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::{SwitchInFlight, SwitchStage, on_notice};
+use areka_session::ghost_switch::on_notice;
 
 // ---------------------------------------------------------------- 道具立て
 
@@ -554,10 +555,9 @@ fn a_busy_overwrite_is_not_retried_after_the_exit_was_instructed() {
     assert!(change_requests(&kanade).is_empty(), "予約の間は頼まない");
 
     rig.world.take_first_seat_map::<SwitchInFlight>();
-    rig.world
-        .insert_resource(areka_session::app_exit::FirstExit(
-            areka_session::app_exit::ExitOrigin::Escape,
-        ));
+    rig.world.insert_resource(areka_interface::exit::FirstExit(
+        areka_interface::exit::ExitOrigin::Escape,
+    ));
     rig.drain();
     assert!(
         change_requests(&kanade).is_empty(),
@@ -565,7 +565,7 @@ fn a_busy_overwrite_is_not_retried_after_the_exit_was_instructed() {
     );
 
     rig.world
-        .remove_resource::<areka_session::app_exit::FirstExit>();
+        .remove_resource::<areka_interface::exit::FirstExit>();
     rig.drain();
     assert_eq!(
         change_requests(&kanade),

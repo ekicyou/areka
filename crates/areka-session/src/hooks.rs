@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
+use areka_interface::reload_in_flight::{skin_applied, skin_is_reload};
 use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
@@ -121,10 +122,10 @@ fn ghost_switch_in_flight(world: &World, seat: GhostSeatId) -> bool {
 }
 
 fn reload_skin_applied(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
-    if !reload::skin_is_reload(world, seat, kind, dir) {
+    if !skin_is_reload(world, seat, kind, dir) {
         return false;
     }
-    reload::skin_applied(world, seat);
+    skin_applied(world, seat);
     true
 }
 

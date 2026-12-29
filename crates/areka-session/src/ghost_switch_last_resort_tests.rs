@@ -10,11 +10,12 @@ use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
+use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, read_last_balloon};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::switch_in_flight::SwitchInFlight;
 
 const A_INNER: &str = "a-inner";
 

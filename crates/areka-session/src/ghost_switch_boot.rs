@@ -4,6 +4,9 @@ use super::*;
 use crate::ghost_session::{DownTarget, shut_down_timed};
 use crate::package::InstallSide;
 use crate::seat_arrival::{ArrivalPending, GhostFace};
+use areka_interface::switch_in_flight::{
+    PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget, WelcomeAttempt,
+};
 
 /// 切替先を起こす。
 ///
@@ -316,7 +319,7 @@ pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: 
                 attempt: WelcomeAttempt::Default,
             },
             boot_event: None,
-            copy: crate::switch_copy::SwitchCopy::None,
+            copy: areka_interface::switch_in_flight::SwitchCopy::None,
         },
     );
     switch_to_default(world, seat, fallen_name);

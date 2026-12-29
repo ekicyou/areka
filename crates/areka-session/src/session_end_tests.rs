@@ -20,13 +20,14 @@ use wintf::AppExit;
 
 use super::test_support::{event_field, fault, levels_of, reservation};
 use super::{end_session_from, on_os_session_end};
-use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
+use crate::app_exit::quit_app;
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::exit_wait::{WorkGate, register_gate};
 use crate::ghost_session::GhostSession;
-use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::reload::test_support::boot_context_named;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_kanade::WaitBudget;
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。

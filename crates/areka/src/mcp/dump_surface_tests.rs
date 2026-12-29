@@ -14,7 +14,7 @@ use super::super::McpLater;
 use super::*;
 use crate::mcp::kanade_fake_test_support::{self, body_and_error, ghost, try_outcome};
 use crate::sample_test_support::switch_rig;
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 
 #[test]

@@ -14,8 +14,8 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings, Schedules};
 use wintf::ecs::Update;
 
+use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_runtime::frame::frame_system;
-use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::ghost_quit::{ghost_quit_system, register_ghost_quit_phase};
 use areka_session::ghost_seats_test_support::seat_notices_for_test;
 use std::any::TypeId;

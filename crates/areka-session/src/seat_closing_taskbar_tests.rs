@@ -8,8 +8,8 @@ use log_capture_kit::capture;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
-use crate::ghost_switch::SwitchStage;
 use crate::session_end::test_support::reservation;
+use areka_interface::switch_in_flight::SwitchStage;
 
 fn no_hit(scope: u32, _x: i64, _y: i64) -> HitRegion {
     HitRegion {
@@ -417,7 +417,7 @@ fn taskbar_close_in_the_arrival_stage_sends_user_all_to_the_booted_next_ghost() 
         &mut world,
         a,
         reservation(SwitchStage::Welcoming {
-            attempt: crate::ghost_switch::WelcomeAttempt::Target,
+            attempt: areka_interface::switch_in_flight::WelcomeAttempt::Target,
         }),
     );
     live(&mut world, a);

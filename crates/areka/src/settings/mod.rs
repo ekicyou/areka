@@ -15,6 +15,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::Receiver;
 
 use areka_emo_atlas::AnimationLimits;
+use areka_interface::exit::FirstExit;
 use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
 use areka_placement::raise_on_talk::seat_raise_on_talk;
 use areka_placement::seat::{
@@ -26,7 +27,6 @@ use areka_reactor::{
     SettingsWindowDescription,
 };
 use areka_runtime::frame::frame_system;
-use areka_session::app_exit::FirstExit;
 use areka_sylphya::WriteOutcome;
 use bevy_ecs::prelude::{Commands, Insert, On, Query, Remove};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};

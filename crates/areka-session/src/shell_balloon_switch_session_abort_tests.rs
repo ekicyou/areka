@@ -22,10 +22,10 @@ use super::shell_balloon_switch_session_lap_tests::{
     BOOT_TO_SECOND, BOOT_TO_SECOND_PLAIN, LookLog, done_marks, lap_rig, lap_rig_of, last_shell,
     look_of, recorded_shells,
 };
-use crate::app_exit::{ExitOrigin, FirstExit, on_ghost_os_close};
+use crate::app_exit::on_ghost_os_close;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::read_last_shell;
-use crate::ghost_switch::{GhostSpec, SwitchInFlight, SwitchRequest, request_ghost_switch};
+use crate::ghost_switch::{GhostSpec, SwitchRequest, request_ghost_switch};
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
@@ -33,6 +33,8 @@ use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_input::user_break::on_left_press;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::spine::ScriptedShioriBackendBuilder;
 use areka_runtime::target_map::balloon_target;

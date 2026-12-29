@@ -5,7 +5,7 @@ use areka_ghost::same_folder_name;
 use crate::boot_resolve::running_name;
 use areka_interface::seat_current::GhostDecision;
 
-use super::ghost_switch::SwitchTarget;
+use areka_interface::switch_in_flight::SwitchTarget;
 
 /// 切替先が今のゴーストと同じフォルダ名（`same_folder_name`）で、場所が違えば、切替先を
 /// 今のゴーストへ差し替える（info `ghost_switch_same_folder_kept`）。それ以外は手を触れない。

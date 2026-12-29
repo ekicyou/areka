@@ -11,8 +11,8 @@ use bevy_ecs::world::World;
 use wintf::ecs::{DPI, FrameTime, GraphicsCore, Input, Update, WindowHandle, WucGraphicsResource};
 
 use crate::bindings::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
-use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{BALLOON, SwitchRig, TICK_EVERY, copy_tree};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::follow::MonitorSnapshot;
 use areka_placement::resolver::RectPx;
 use areka_placement::spawn::GhostWindows;

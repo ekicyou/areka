@@ -8,7 +8,7 @@ use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
 use areka_user_data::profile_areka_root;
 
-use crate::ghost_switch::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
+use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 /// 切り替えの予約（B へ・前は A・段は `stage`）。
 pub fn reservation(stage: SwitchStage) -> SwitchInFlight {
@@ -27,7 +27,7 @@ pub fn reservation(stage: SwitchStage) -> SwitchInFlight {
         },
         stage,
         boot_event: None,
-        copy: crate::switch_copy::SwitchCopy::None,
+        copy: areka_interface::switch_in_flight::SwitchCopy::None,
     }
 }
 

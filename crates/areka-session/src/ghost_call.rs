@@ -17,11 +17,11 @@ use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
 use crate::ghost_swap::handover;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target, switch_in_flight};
 use crate::other_ghost_notice::calling_refs;
-use crate::reload::ReloadInFlight;
 use crate::seat_arrival::seat_face;
 use crate::seat_closing::is_closing;
-use crate::switch_copy::SwitchCopy;
 use areka_interface::boot_context::BootContext;
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::switch_in_flight::SwitchCopy;
 
 /// 呼ばれる側（`OnGhostCalling` の Ref0〜3 の材料）。
 #[derive(Debug, Clone, PartialEq, Eq)]

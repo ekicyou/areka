@@ -13,7 +13,8 @@ use crate::ghost_call::{
 };
 use crate::ghost_session::ghost_seats::unseating_ghost_name;
 use crate::ghost_session::seat_running;
-use crate::ghost_switch::{GhostSpec, SwitchTarget, SwitchVerdict};
+use crate::ghost_switch::{GhostSpec, SwitchVerdict};
+use areka_interface::switch_in_flight::SwitchTarget;
 
 /// 表示中の席 `from` の求めで、ほかの席 `to` で動いているゴーストへの表示の切り替えを予約する。
 ///

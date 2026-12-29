@@ -21,7 +21,8 @@ use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_switch::GhostSpec;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, boot_context, standard_script};
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
 
 struct Seat {
     id: GhostSeatId,

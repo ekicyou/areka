@@ -26,11 +26,11 @@ use crate::menu::{Frame, MenuWiring};
 use crate::runtime_tests::spine::SpineHarness;
 use crate::sample_test_support::switch_rig;
 use areka_input::user_break::UserBreakWiring;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::{RecordedCall, ScriptedShioriHandle};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use areka_session::ghost_session::{GhostBootInputs, GhostSession};
-use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{
     CONNECT_ERR, FakeShiori, SwitchRig, standard_script,
 };

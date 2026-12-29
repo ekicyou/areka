@@ -20,10 +20,10 @@ use super::levels_of;
 use crate::sample_test_support::switch_rig;
 use crate::{after_run, finish_after_run};
 use areka_interface::boot_context::BootContext;
-use areka_interface::seat_current::ConfigInputs;
-use areka_interface::seat_current::CurrentGhost;
-use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
 use areka_session::boot_resolve::{read_session_mark, seed_session_mark};
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};

@@ -32,7 +32,7 @@ use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::{FakeShiori, Stall, SwitchRig, TICK_STEP_MS, standard_script};
-use crate::ghost_switch::SwitchInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::RecordedCall;
 
 /// A の `OnBoot` の台本: 台詞の途中で B への切替（`OnGhostChanging` を送らせる）を命じる。

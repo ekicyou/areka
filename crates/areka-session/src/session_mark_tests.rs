@@ -3,9 +3,9 @@
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::app_exit::ExitOrigin;
 use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::session_end::test_support::fault;
+use areka_interface::exit::ExitOrigin;
 use areka_kanade::{KanadeStopCause, ShioriFaultKind};
 use areka_sylphya::{PersistKey, PersistScope};
 use log_capture_kit::capture;

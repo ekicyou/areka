@@ -25,8 +25,8 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use super::{BootShellChoices, prepare_ghost_windows};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::read_last_shell;
-use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::RecordedCall;
 
 /// 写した 2 つ目のシェルのフォルダ名。

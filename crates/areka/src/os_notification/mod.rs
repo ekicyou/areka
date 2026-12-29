@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
-use areka_session::app_exit::FirstExit;
+use areka_interface::exit::FirstExit;
 use areka_session::boot_config::default_app_profile_dir;
 use areka_session::boot_resolve::read_app_values;
 use areka_session::exit_wait::{self, WorkGate};

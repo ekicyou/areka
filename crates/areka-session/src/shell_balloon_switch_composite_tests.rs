@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::put_seat_state;
@@ -24,7 +24,7 @@ use super::shell_balloon_switch_session_lap_tests::{
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_seats_test_support::session_for_test;
 use crate::ghost_switch_test_support::{SwitchRig, standard_script};
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };

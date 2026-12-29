@@ -15,10 +15,10 @@ use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 
-use crate::app_exit::ExitOrigin;
 use areka_ghost::catalog::{BalloonEntry, GhostEntry};
 use areka_ghost::catalog_shells::{ShellTier, find_shared_shell, find_shell, shell_tier};
 use areka_ghost::same_folder_name;
+use areka_interface::exit::ExitOrigin;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::default_shell_folder;
 use areka_sylphya::store::fs_backend;

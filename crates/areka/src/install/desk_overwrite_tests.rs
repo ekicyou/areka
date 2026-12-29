@@ -38,13 +38,13 @@ use crate::install::{SubmitVerdict, submit};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{events_named, hold, position_of, reservation, warn_or_worse};
 use crate::update::update_test_support::refs_of;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_placement::persist::PersistWiring;
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_session::ghost_switch::{
-    GhostSpec, LastInstalledGhost, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict,
-    request_ghost_switch,
+    GhostSpec, LastInstalledGhost, SwitchRequest, SwitchVerdict, request_ghost_switch,
 };
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 

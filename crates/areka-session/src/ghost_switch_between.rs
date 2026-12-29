@@ -6,10 +6,11 @@ use areka_placement::seat::GhostSeatId;
 use areka_runtime::shell_carry::ShellCarry;
 use bevy_ecs::world::World;
 
-use super::{WelcomeAttempt, boot_into, fatal, set_stage, switch_to_default};
+use super::{boot_into, fatal, set_stage, switch_to_default};
 use crate::app_exit::WindowsClosed;
 use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_interface::seat_current::GhostDecision;
+use areka_interface::switch_in_flight::WelcomeAttempt;
 
 /// 降ろして全窓を閉じた後に起こすのを待たせる印。材料は上書きの口から戻った `switch_to` が預ける。
 pub(super) struct BetweenHold(pub(super) Option<BootPlan>);

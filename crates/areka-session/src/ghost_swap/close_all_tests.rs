@@ -16,7 +16,6 @@ use super::enter_tests::{board, named, off_with, status};
 use super::gate::tests::some;
 use super::operation_tests::{OWN, displayed_with_own_talk_held, ghost, rig, run, settled};
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::read_last_ghost;
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::ghost_seats::{install as install_seats, unseat};
@@ -25,6 +24,7 @@ use crate::ghost_switch_test_support::SwitchRig;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::stop_tests::finish;
 use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 const BYE: (&str, &str) = ("OnCloseAll", r"\0bye\e");
 pub(super) const FAREWELL: &[(&str, &str)] = &[BYE, ("OnClose", r"\0bye\e")];

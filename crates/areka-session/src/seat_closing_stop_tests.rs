@@ -549,15 +549,18 @@ fn a_seat_whose_background_teardown_fails_goes_back_into_the_mark() {
     rig.world.insert_non_send(reaper);
     rig.world
         .get_resource_or_init::<SeatClosing>()
-        .reaping
-        .push((gone, "X".to_owned()));
+        .begin_reaping(gone, "X".to_owned());
 
     let back = wait_until("背景の失敗を汲む", Progress::Unknown, || {
         drain_reaped(&mut rig.world);
         memory(&rig).0.as_deref() == Some("A|X")
     });
 
-    let left = rig.world.resource::<SeatClosing>().reaping.len();
+    let left = rig
+        .world
+        .resource_mut::<SeatClosing>()
+        .take_all_reaping()
+        .len();
     finish(&mut rig);
     assert_eq!(
         (back.is_ok(), left),
@@ -574,11 +577,11 @@ fn a_seat_taken_down_mid_reload_records_the_dropped_work_with_the_same_seat_id()
     areka_placement::seat::put_in_seat_map(
         &mut rig.world,
         b,
-        crate::reload::ReloadInFlight {
+        areka_interface::reload_in_flight::ReloadInFlight {
             target: areka_interface::reload_in_flight::ReloadTarget::Ghost,
-            origin: crate::reload::ReloadOrigin::Script,
+            origin: areka_interface::reload_in_flight::ReloadOrigin::Script,
             ghost: String::new(),
-            stage: crate::reload::ReloadStage::Switching {
+            stage: areka_interface::reload_in_flight::ReloadStage::Switching {
                 reserved: std::path::PathBuf::from("b"),
             },
         },

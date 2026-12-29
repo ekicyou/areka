@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::RaiseOutcome;
 use areka_nar::NarArchive;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
@@ -14,7 +15,6 @@ use areka_runtime::session_hooks::SessionHooks;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::{GhostSeatOrigin, GhostSeats};
-use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{

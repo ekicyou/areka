@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadTarget};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use areka_placement::seat::{GhostSeatId, forget_seat, in_seat_map};
 use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
@@ -15,7 +15,6 @@ use crate::body_systems::NO_BODY;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_session::register_systems;
 use crate::ghost_switch_test_support::boot_context;
-use crate::reload::ReloadInFlight;
 
 struct Seat {
     id: GhostSeatId,

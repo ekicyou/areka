@@ -404,8 +404,8 @@ mod answer_and_attributes {
     #[test]
     fn after_first_exit_a_clear_picture_is_handed() {
         let (mut world, button) = world_with(FakeCalls::default());
-        world.insert_resource(areka_session::app_exit::FirstExit(
-            areka_session::app_exit::ExitOrigin::Escape,
+        world.insert_resource(areka_interface::exit::FirstExit(
+            areka_interface::exit::ExitOrigin::Escape,
         ));
         let ((), events) =
             log_capture_kit::capture(|| answer_thumbnail::<FakeCalls>(&mut world, button, 4, 4));
@@ -745,8 +745,8 @@ mod answer_and_attributes {
     fn after_first_exit_nothing_is_called() {
         let mut s = settled();
         s.ask();
-        s.world.insert_resource(areka_session::app_exit::FirstExit(
-            areka_session::app_exit::ExitOrigin::Escape,
+        s.world.insert_resource(areka_interface::exit::FirstExit(
+            areka_interface::exit::ExitOrigin::Escape,
         ));
         s.rename(s.first, "A2");
         s.change(s.window);

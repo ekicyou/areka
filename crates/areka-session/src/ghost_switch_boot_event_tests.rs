@@ -9,7 +9,7 @@ use log_capture_kit::capture;
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
+use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::count_event;
@@ -17,7 +17,8 @@ use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{
     FakeShiori, RigSample, SwitchRig, standard_script, with_boot_default_positions,
 };
-use crate::reload::ReloadInFlight;
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::RecordedCall;
 
 /// 渡す起動の知らせの Reference（読み直しの `OnUpdateComplete` の形）。

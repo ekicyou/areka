@@ -22,9 +22,10 @@ use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
 use crate::ghost_session::GhostSeats;
-use crate::ghost_switch::{SwitchStage, switch_in_flight};
-use crate::reload::ReloadInFlight;
+use crate::ghost_switch::switch_in_flight;
 use crate::seat_closing::is_closing;
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::switch_in_flight::SwitchStage;
 
 /// 番が来ているのに塞がっている間、解けたかを見直す間隔。
 const BLOCKED_RECHECK: Duration = Duration::from_millis(100);

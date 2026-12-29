@@ -1,6 +1,7 @@
 //! 自動 close の仕掛け（env ゲート付き・CI smoke）。
 
 use super::app_exit;
+use areka_interface::exit::ExitOrigin;
 use wintf::WinApp;
 
 /// env ゲート付き自動 close 機構（CI smoke）。
@@ -30,7 +31,7 @@ pub fn arm(app: &WinApp) {
             {
                 let mut ecs = world.borrow_mut();
                 let w = ecs.world_mut();
-                let count = app_exit::quit_app(w, app_exit::ExitOrigin::Smoke);
+                let count = app_exit::quit_app(w, ExitOrigin::Smoke);
                 tracing::info!(count, "smoke 自動 close: ゴースト窓を despawn しました");
             }
         });

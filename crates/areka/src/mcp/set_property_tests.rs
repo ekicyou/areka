@@ -474,9 +474,9 @@ fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
 // ---- 本物の実行系で書いて読み返す ----
 
 mod real_runtime {
+    use areka_interface::switch_in_flight::SwitchInFlight;
     use areka_mcp::tools::{Pending, get_property};
     use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
-    use areka_session::ghost_switch::SwitchInFlight;
     use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
     use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -581,7 +581,7 @@ mod real_runtime {
     /// ファイルに触れず areka を終わらせない。同じ置き場への決まった書き手の書きは終わらせる（塞ぎが効いている証し）。
     #[test]
     fn a_balloon_layer_write_by_name_never_reaches_the_balloon_folder() {
-        use areka_session::app_exit::{FirstExit, write_failure_of};
+        use areka_interface::exit::{FirstExit, write_failure_of};
         use areka_session::ghost_session::seat_current;
         use areka_session::write_failure::drain_system;
 

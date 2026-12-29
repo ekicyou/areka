@@ -22,13 +22,14 @@ use super::{first_boot_origin, install_boot_context};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{levels_of, resolve_boot_from, save_scope};
 use areka_interface::boot_context::BootContext;
-use areka_interface::seat_current::ConfigInputs;
-use areka_interface::seat_current::CurrentGhost;
-use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
 use areka_placement::AuthorDpi;
 use areka_runtime::spine::RecordedCall;
 use areka_session::alert::AlertScene;
-use areka_session::app_exit::{ExitOrigin, FirstExit, quit_app};
+use areka_session::app_exit::quit_app;
 use areka_session::boot_resolve::{
     DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };

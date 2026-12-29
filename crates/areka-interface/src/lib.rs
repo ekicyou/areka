@@ -8,6 +8,9 @@
 //! 上の 4 層には、本番の依存でもテストの依存でも依存しない。使う側はこのクレートから直接引く。
 
 pub mod boot_context;
+pub mod exit;
 pub mod reload_in_flight;
+pub mod seat_closing;
 pub mod seat_current;
 pub mod skin;
+pub mod switch_in_flight;

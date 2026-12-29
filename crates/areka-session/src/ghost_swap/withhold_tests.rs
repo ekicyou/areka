@@ -18,7 +18,7 @@ use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::other_ghost_notice::{send_get, send_to_recipients};
-use crate::seat_closing::SeatClosing;
+use areka_interface::seat_closing::SeatClosing;
 
 const NOTICE: &str = "OnOtherGhostClosed";
 

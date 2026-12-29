@@ -33,7 +33,7 @@ pub struct SessionHooks {
     pub record_last_skin: fn(&World, GhostSeatId, SkinKind, &str) -> bool,
     /// 席にゴースト切替の予約（`SwitchInFlight`）が在るか。
     pub ghost_switch_in_flight: fn(&World, GhostSeatId) -> bool,
-    /// 読み直しの差し替えなら済んだ印を付けて真（`reload::skin_is_reload` → `reload::skin_applied`）。
+    /// 読み直しの差し替えなら済んだ印を付けて真（`skin_is_reload` → `skin_applied`）。
     pub reload_skin_applied: fn(&mut World, GhostSeatId, SkinKind, &Path) -> bool,
     /// 差し替えの相が終わったことを読み直しの窓口へ告げる（`reload::skin_phase_ended`）。
     pub skin_phase_ended: fn(&mut World, GhostSeatId, SkinKind, &Path),

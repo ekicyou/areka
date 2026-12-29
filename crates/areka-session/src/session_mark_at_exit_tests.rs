@@ -10,13 +10,13 @@ use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{read_last_ghost, read_session_mark};
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig};
 use crate::seat_roster::tests::seats;
 use crate::session_end::test_support::fault;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 type Memory = (Option<String>, Option<String>);
 

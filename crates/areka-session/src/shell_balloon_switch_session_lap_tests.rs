@@ -8,7 +8,7 @@
 //! 注入して進める（止めれば台詞の時計は進まない）。判定は集めてから 1 回・降ろすのは有界に行う。
 
 use crate::ghost_seats_test_support::session_for_test;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -27,7 +27,7 @@ use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };

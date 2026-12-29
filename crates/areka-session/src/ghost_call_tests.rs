@@ -4,7 +4,7 @@ use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
 use areka_input::{MouseWiring, RegionSource};
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadOrigin, ReloadStage, ReloadTarget};
 use areka_kanade::KanadeNotice;
 use areka_placement::seat::GhostSeatIndex;
 use areka_runtime::hit_region::HitRegion;
@@ -14,11 +14,11 @@ use log_capture_kit::{CapturedEvent, capture};
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use crate::ghost_switch::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 use crate::ghost_switch_test_support::boot_context;
 use crate::reload::test_support::plant_skin_switch;
-use crate::reload::{ReloadOrigin, ReloadStage};
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 struct Seat {
     id: GhostSeatId,

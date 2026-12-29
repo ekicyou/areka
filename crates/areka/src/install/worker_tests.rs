@@ -29,11 +29,12 @@ use crate::install::procedure::procedure_test_support::{ghost_nar, order_of, wri
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{events_named, write_descript};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::{
     Progress, RecordedCall, WaitFailure, join_bounded, join_thread_bounded, wait_recv,
 };
 use areka_session::exit_wait::{begin_close, register_gate};
-use areka_session::ghost_switch::{LastInstalledGhost, SwitchInFlight};
+use areka_session::ghost_switch::LastInstalledGhost;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
 // ---------------------------------------------------------------- 道具立て

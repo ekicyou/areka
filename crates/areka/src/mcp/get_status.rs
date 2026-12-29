@@ -5,11 +5,12 @@
 //! 答える前にゴーストが降りたら、宛先の解決に失敗したときと同じ文言で答える。
 //! 宛先の席に読み直しの印がある間は、kanade に問わず（問うた後でも）`scriptbusy` だけで答える。
 
+use areka_interface::reload_in_flight::ReloadInFlight;
 use areka_kanade::{KanadeMsg, SCRIPT_BUSY, StatusQueryReply};
 use areka_mcp::tools::get_status::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use areka_placement::seat::in_seat_map;
-use areka_session::reload::{ReloadInFlight, accept_script_requests};
+use areka_session::reload::accept_script_requests;
 use bevy_ecs::world::World;
 
 use super::resolve::{ActiveGhost, KanadeAsk, ask_kanade_covered};

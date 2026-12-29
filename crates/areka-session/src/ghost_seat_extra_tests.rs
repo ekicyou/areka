@@ -253,7 +253,7 @@ fn switch_a_to_b_on(origin: GhostSeatOrigin) -> (Option<String>, Option<String>,
             || (!rig.calls("B").is_empty()
                 && rig
                     .world
-                    .first_seat_map::<crate::ghost_switch::SwitchInFlight>()
+                    .first_seat_map::<areka_interface::switch_in_flight::SwitchInFlight>()
                     .is_none())
     });
     assert!(switched && !rig.exit_requested(), "B へ切り替わらない");

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_kanade::ChangeOrigin;
 use areka_placement::follow::begin_char_drag;
@@ -32,13 +32,11 @@ use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFa
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
-use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use crate::reload::test_support::plant_skin_switch;
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 use crate::session_end::test_support::reservation;
-use crate::switch_copy::SwitchCopy;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::switch_in_flight::{SwitchCopy, SwitchInFlight, SwitchStage};
 
 pub(in crate::ghost_swap) type Now = Arc<Mutex<TimePoint>>;
 
@@ -386,7 +384,7 @@ fn start_held_after_an_operation_was_accepted_is_dropped() {
 #[test]
 fn hidden_seat_loses_its_start_only_while_sending_off() {
     let welcoming = SwitchStage::Welcoming {
-        attempt: crate::ghost_switch::WelcomeAttempt::Target,
+        attempt: areka_interface::switch_in_flight::WelcomeAttempt::Target,
     };
     for (stage, dropped) in [(SwitchStage::SendOff, 1), (welcoming, 0)] {
         let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);

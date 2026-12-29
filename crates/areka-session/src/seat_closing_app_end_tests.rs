@@ -210,8 +210,7 @@ fn a_seat_still_reaping_past_the_deadline_stays_in_the_mark() {
     rig.world.insert_non_send(reaper);
     rig.world
         .get_resource_or_init::<SeatClosing>()
-        .reaping
-        .push((gone, "X".to_owned()));
+        .begin_reaping(gone, "X".to_owned());
 
     let ((), events) = capture(|| {
         end_session_from(

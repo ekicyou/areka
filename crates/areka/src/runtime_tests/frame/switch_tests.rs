@@ -29,6 +29,7 @@ use tracing::Level;
 
 use super::run_switch_phase;
 use crate::session_tests::{count, events_named};
+use areka_interface::switch_in_flight::SwitchStage;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_runtime::assets::{BalloonAssets, BalloonScopeAssets, ScopeAssets, ShellAssets};
@@ -38,7 +39,6 @@ use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::Progress;
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::SwitchStage;
 
 // ---------------------------------------------------------------- 土台
 

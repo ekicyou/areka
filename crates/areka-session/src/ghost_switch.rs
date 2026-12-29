@@ -10,7 +10,6 @@
 //! 台本の特別な名前（`random`・`sequential`・`lastinstalled`）は、入口が目録を読んだ直後に
 //! [`resolve_special_name`] で目録のフォルダ名へ解いてから突き合わせる。
 
-use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use areka_ghost::catalog_roots::list_ghosts;
@@ -88,57 +87,6 @@ pub enum SwitchVerdict {
     CopyRefused,
 }
 
-/// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SwitchTarget {
-    pub dir: PathBuf,
-    pub folder: String,
-    /// `descript.txt` の `name`（無ければフォルダ名）。
-    pub name: String,
-    /// `descript.txt` の `sakura.name`（切替先だけ読む）。
-    pub sakura_name: Option<String>,
-}
-
-/// 直前のゴースト（`OnGhostChanged` の Ref0・2・3 の材料）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PrevGhost {
-    pub dir: PathBuf,
-    pub name: Option<String>,
-    pub sakura_name: Option<String>,
-    /// シェルのフォルダ名（無ければ空）。
-    pub shell_folder: String,
-}
-
-/// 切替の段。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SwitchStage {
-    /// kanade へ切替の要求を送り、送り出しの握手の終わり（停止通知）を待っている。
-    SendOff,
-    /// 起こしたゴーストの定常到達を待っている（起こしたのが切替先か既定か）。
-    Welcoming { attempt: WelcomeAttempt },
-    /// 前のゴーストは止まったが写しが終わっていない（[`super::switch_copy::poll`] が続きを走らせる）。
-    CopyWait,
-}
-
-/// 迎え入れているゴースト（既定へ戻す試みは 1 回だけ＝`Default` からは戻らない）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WelcomeAttempt {
-    Target,
-    Default,
-}
-
-/// 切替の予約（席の表に席ごと・在ればその席は切替中）。二重要求の判定はその席の予約の有無で行う。
-#[derive(Debug)]
-pub struct SwitchInFlight {
-    pub target: SwitchTarget,
-    pub prev: PrevGhost,
-    pub stage: SwitchStage,
-    /// 切替先を起こすときの起動の知らせ（[`SwitchRequest::boot_event`] の写し）。
-    pub boot_event: Option<(&'static str, Vec<String>)>,
-    /// 写しの見込み（受理の直後に [`super::switch_copy::start`] が決める）。
-    pub copy: super::switch_copy::SwitchCopy,
-}
-
 /// 予約の終わり（[`end_switch`] へ渡す出口の語彙）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SwitchEnd {
@@ -189,6 +137,7 @@ mod entry;
 #[path = "ghost_switch_notice.rs"]
 mod notice;
 
+use areka_interface::switch_in_flight::{SwitchInFlight, WelcomeAttempt};
 pub(crate) use boot::fall_back_seat;
 pub use boot::switch_to;
 #[cfg(test)]

@@ -21,7 +21,8 @@ use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use crate::seat_closing::{SeatClosing, begin_app_ending, request_close, request_close_all};
+use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
+use areka_interface::seat_closing::SeatClosing;
 
 pub(super) fn board(world: &World) -> MutexGuard<'_, Board> {
     lock(&world.resource::<GhostSwap>().board)

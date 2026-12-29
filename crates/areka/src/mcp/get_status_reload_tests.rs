@@ -7,18 +7,16 @@ use std::sync::mpsc;
 
 use areka_actor::ReplySender;
 use areka_ghost::BasewareRoot;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::switch_in_flight::{SwitchInFlight, WelcomeAttempt};
 use areka_kanade::{ExecutionSnapshot, ExecutionStatus, TalkGap};
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _, put_in_seat_map};
 use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::{SwitchEnd, SwitchInFlight, WelcomeAttempt};
-use areka_session::reload::{
-    ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, on_switch_end,
-    request_reload,
-};
+use areka_session::ghost_switch::SwitchEnd;
+use areka_session::reload::{ReloadRequest, ReloadVerdict, on_switch_end, request_reload};
 use temp_path_kit::TempPath;
 
 use super::*;

@@ -24,8 +24,8 @@ use crate::session_tests::{warns, write_descript};
 use crate::update::refs::executing_refs;
 use crate::update::update_test_support::{raised, slot_world};
 use crate::update::{SubmitVerdict, SummaryKind, UpdateOrder, UpdateReason, submit};
+use areka_interface::switch_in_flight::SwitchStage;
 use areka_session::exit_wait::begin_close;
-use areka_session::ghost_switch::SwitchStage;
 
 // ---------------------------------------------------------------- 道具立て
 

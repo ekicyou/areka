@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_kanade::{ChangeOrigin, KanadeMsg, KanadeNotice};
 use areka_placement::seat::{in_seat_map, put_in_seat_map};
@@ -30,13 +30,10 @@ use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchStage, SwitchVerdict, WelcomeAttempt, on_notice,
-    request_ghost_switch, switch_in_flight,
+    GhostSpec, SwitchRequest, SwitchVerdict, on_notice, request_ghost_switch, switch_in_flight,
 };
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
-use crate::reload::{
-    ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, request_reload,
-};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::seat_closing::request_close;
 use crate::seat_closing::stop_tests::finish;
 use crate::session_end::test_support::reservation;
@@ -44,6 +41,7 @@ use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 /// 起動の台本が `on_boot`、`answers` は先に答える GET、残りは 204 で答える偽の SHIORI。
 pub(super) fn ghost(

@@ -1,6 +1,8 @@
 //! `app_exit` の決定論テスト。
 
 use super::*;
+use areka_interface::exit::{fault_of, write_failure_of};
+use areka_kanade::KanadeStopCause;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest;
 use areka_placement::seat_windows::SeatStateForTest as _;

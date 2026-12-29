@@ -1,7 +1,7 @@
 //! 合成シェルで起きるとき、窓の大きさの測りと表示の読みが、起動の根の並びで同じ相手を見つけること。
 
 use areka_emo_present::presenter::NativeExtent;
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::reload_args::DescriptNotes;
@@ -12,9 +12,9 @@ use super::boot_scopes_tests::boot_scopes;
 use super::boot_shell_tests::{add_hidden_shell_from, remember_shell, rig_a};
 use super::prepare_ghost_windows;
 use crate::boot_resolve::boot_resolve_tests::count_event;
-use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
+use areka_interface::switch_in_flight::SwitchInFlight;
 
 /// 最上位の相手 `lender` から借りる `combo` を持ち、`boot_folder` のシェルで起きるゴースト A。
 fn combo_rig(boot_folder: &str, with_context: bool) -> SwitchRig {

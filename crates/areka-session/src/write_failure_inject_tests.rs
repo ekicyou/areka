@@ -16,8 +16,8 @@ use temp_path_kit::TempPath;
 
 use super::tests::installed_world;
 use super::*;
-use crate::app_exit::FirstExit;
 use crate::boot_resolve::boot_resolve_tests::events_named;
+use areka_interface::exit::FirstExit;
 
 /// 偽の置き場（`MemBackend` はディスクに触らない）。
 fn ghost_dir() -> PathBuf {

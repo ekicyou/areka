@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use areka_ghost::{BasewareRoot, BasewareRoots};
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
 use areka_kanade::ChangeOrigin;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::resolve_with_shell;
@@ -30,18 +30,17 @@ use crate::ghost_session::prepare_ghost_windows;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::{
     SECOND, UNBOUNDED, calls_a, got, idle, kinds, lap_rig_on, refs_of,
 };
-use crate::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
-};
+use crate::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, boot_context, copy_tree, standard_script,
 };
 use crate::readme::{
     FakeOs, OpenJob, build_ghost_root, dest_of, open_context, serve, write_descript,
 };
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::SkinSpec;
 use areka_interface::boot_context::BootContext;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::shell_balloon_resolve::{
     NotFoundReason, resolve_skin_target, shell_candidates_in,

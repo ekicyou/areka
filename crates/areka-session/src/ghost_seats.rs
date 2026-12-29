@@ -1,7 +1,7 @@
 //! ゴーストの席の表（席ごとのセッション）と、席を据える・降ろす手続き。
 
 use areka_ghost::same_folder_name;
-use areka_interface::seat_current::GhostSeatCurrent;
+use areka_interface::seat_current::{CurrentGhost, GhostSeatCurrent};
 use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
@@ -13,7 +13,6 @@ use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use bevy_ecs::prelude::*;
 
 use super::GhostSession;
-use areka_interface::seat_current::CurrentGhost;
 
 /// 席ごとのゴーストのセッションの表（World の NonSend）。
 ///
@@ -291,7 +290,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(crate::seat_closing::forget_closing_seat);
     forgetters.register(crate::seat_arrival::forget_arrival);
     forgetters.register(crate::ghost_swap::handover::forget_seat);
-    world.init_resource::<crate::seat_closing::SeatClosing>();
+    world.init_resource::<areka_interface::seat_closing::SeatClosing>();
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

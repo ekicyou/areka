@@ -151,7 +151,7 @@ fn omitted_or_matching_name_answers_with_the_running_ghost() {
 // ---- 何もさせない（偽の SHIORI で起こした本物の単位） ----
 
 use crate::sample_test_support::switch_rig;
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
 /// kanade に今の実行の状態を問い、台詞の再生中かを答える。問いは受信の順に処理されるので、先に送られた

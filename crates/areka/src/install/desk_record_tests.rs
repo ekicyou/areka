@@ -12,13 +12,13 @@
 
 use areka_actor::reply_channel;
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_nar::InstallKind;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{
     first_seat, seat_slot_for_test, session_for_test_mut,
 };
-use areka_session::ghost_switch::SwitchInFlight;
-use areka_session::reload::ReloadInFlight;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 use tracing::Level;

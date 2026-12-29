@@ -4,8 +4,8 @@ use areka_kanade::{KanadeStopCause, KanadeStopped};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::prelude::*;
 
-use super::SeatClosing;
 use crate::ghost_session::GhostSeats;
+use areka_interface::seat_closing::SeatClosing;
 
 /// 故障の止まりを閉鎖として扱うか（4 つの条件がそろうときだけ真）。
 pub(crate) fn treats_as_close(
@@ -25,8 +25,7 @@ pub(crate) fn reclassify(
 ) -> KanadeStopped {
     let entry = world
         .get_resource::<SeatClosing>()
-        .and_then(|c| c.closing.iter().find(|e| e.seat == seat))
-        .map(|e| e.helper_gone_at_accept);
+        .and_then(|c| c.helper_gone_at_accept(seat));
     let exited_now = helper_exited(world, seat);
     let (closing, gone_at_accept) = (entry.is_some(), entry.unwrap_or(false));
     if !treats_as_close(&stopped.cause, closing, gone_at_accept, exited_now) {

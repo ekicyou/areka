@@ -31,15 +31,16 @@ use wintf::ecs::Input;
 use super::{count, events_named, write_descript};
 use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
 use areka_interface::boot_context::BootContext;
-use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::shared_test_support::wiring;
 use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::{SwitchInFlight, SwitchStage};
 use areka_session::shell_balloon_switch::*;
 
 // ---------------------------------------------------------------- 土台

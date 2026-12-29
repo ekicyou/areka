@@ -2,23 +2,22 @@
 //!
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
-use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
+use super::SwitchVerdict;
 use super::boot_event_tests::{self, a_rebooted, default_rebooted, request_switch_to_a};
-use super::{SwitchInFlight, SwitchVerdict};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
-use crate::reload::{
-    ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, request_reload,
-};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::spine::RecordedCall;
 
@@ -536,7 +535,7 @@ fn a_failed_shiori_rebuild_of_the_default_ghost_is_fatal() {
 /// 打ち切られて赤。
 #[test]
 fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
-    use crate::app_exit::{ExitOrigin, FirstExit};
+    use areka_interface::exit::{ExitOrigin, FirstExit};
 
     let mut rig = boot_event_tests::running_a(vec![("A", a_shiori_script())]);
     let profile = rig.app_dir();

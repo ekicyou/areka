@@ -18,7 +18,7 @@ use crate::boot_resolve::{app_roots, read_last, read_last_ghost};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use crate::seat_closing::SeatClosing;
+use areka_interface::seat_closing::SeatClosing;
 use areka_placement::seat::GhostSeatId;
 
 fn put(app: &Path, key: PersistKey, value: &str) {

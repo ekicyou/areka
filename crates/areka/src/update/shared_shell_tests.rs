@@ -23,12 +23,12 @@ use crate::install::fetch_url_test_support::FakeFetch;
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{events_named, junction, tree, write_descript};
 use crate::update::{SummaryKind, UpdateOrder};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_session::ghost_seats::unseat;
-use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 
 pub(crate) const HOMEURL: &str = "https://example.invalid/dress/";

@@ -7,9 +7,10 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Update;
 
-use crate::app_exit::{ExitOrigin, quit_app};
+use crate::app_exit::quit_app;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{self, switch_in_flight};
+use areka_interface::exit::ExitOrigin;
 use areka_runtime::frame::frame_system;
 
 /// 予約の無い止まりでアプリの終わりを起こした席（最初の 1 席だけを残す）。
@@ -27,7 +28,7 @@ pub struct QuitSeat(pub GhostSeatId);
 /// - 席かセッションが無い（結線していない構成・切替でゴーストを降ろした間）→ その席は何もしない。
 /// - 全部の席の届いた分を `try_iter` で**全件**取り出してから（受信端の借用を切ってから）、席を起きた順に、
 ///   席の中は届いた順に捌く。送り主の席は受信端で決まる（届いた順に頼らない）:
-///   - 停止: その席に切替の予約（[`SwitchInFlight`](ghost_switch::SwitchInFlight)）が在れば [`ghost_switch::on_ghost_stopped`] へ委ねる。
+///   - 停止: その席に切替の予約（[`SwitchInFlight`](areka_interface::switch_in_flight::SwitchInFlight)）が在れば [`ghost_switch::on_ghost_stopped`] へ委ねる。
 ///     無ければ席の止まりの判定 [`on_seat_stopped`](crate::seat_closing::on_seat_stopped) へ渡す（その席を降ろすか、最後の席ならアプリを終える）。
 ///     同じ巡に届いた止まりもすべて判定へ渡す（握手の途中の席が残る間はアプリを終えない）。
 ///   - 定常到達・切替の中止: その席の [`ghost_switch::on_notice`] へ（予約を下ろす／予約の外なら記録だけ）。

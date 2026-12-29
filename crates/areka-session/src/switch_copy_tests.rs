@@ -24,10 +24,10 @@ use super::*;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{
-    GhostSpec, PrevGhost, SwitchRequest, SwitchTarget, SwitchVerdict, accept_switch,
-    request_ghost_switch,
+    GhostSpec, SwitchRequest, SwitchVerdict, accept_switch, request_ghost_switch,
 };
 use crate::readonly::ReadOnlyRun;
+use areka_interface::switch_in_flight::{PrevGhost, SwitchTarget};
 
 /// 書ける根 `user` と実行ファイルの隣の根 `exe`（同梱のゴースト `A`・`B`）。
 struct Fixture {
@@ -429,7 +429,7 @@ fn a_close_during_the_copy_wait_drops_the_switch_and_ends_the_app() {
     let (world, waiting, sent, resumed) = close_during_copy_wait(&f, false);
 
     let first_exit = world
-        .get_resource::<crate::app_exit::FirstExit>()
+        .get_resource::<areka_interface::exit::FirstExit>()
         .map(|e| format!("{:?}", e.0));
     assert_eq!(
         (
@@ -450,7 +450,7 @@ fn a_close_during_the_copy_wait_drops_the_switch_and_ends_the_app() {
             false,
             Some(format!(
                 "{:?}",
-                crate::app_exit::ExitOrigin::KanadeStopped(
+                areka_interface::exit::ExitOrigin::KanadeStopped(
                     areka_kanade::KanadeStopCause::CloseSilent
                 )
             )),
@@ -481,7 +481,7 @@ fn a_close_during_the_copy_wait_with_two_seats_takes_down_only_that_seat() {
             crate::seat_closing::is_closing(&world, GhostSeatId::FIRST),
             seats.contains(&GhostSeatId::FIRST),
             seats.len(),
-            world.contains_resource::<crate::app_exit::FirstExit>(),
+            world.contains_resource::<areka_interface::exit::FirstExit>(),
         ),
         (
             Some(SwitchStage::CopyWait),

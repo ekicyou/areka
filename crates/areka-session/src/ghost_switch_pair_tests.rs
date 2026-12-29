@@ -5,7 +5,9 @@
 use std::path::Path;
 use std::sync::mpsc;
 
-use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
+use areka_interface::reload_in_flight::{
+    DescriptParts, ReloadInFlight, ReloadOrigin, ReloadTarget,
+};
 use areka_interface::skin::SkinKind;
 use areka_kanade::CloseReason;
 use areka_placement::seat::{
@@ -26,7 +28,7 @@ use crate::ghost_session::GhostSeats;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::other_ghost_notice::changed_refs;
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::seat_arrival::{ArrivalPending, GhostFace};
 use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,

@@ -8,8 +8,8 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use areka_placement::seat::SeatMapForTest as _;
 
-use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::switch_in_flight::SwitchInFlight;
 
 const BOOTED: &str = "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）";
 

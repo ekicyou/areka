@@ -28,6 +28,7 @@ use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::boot_context;
 use crate::readme::readme_tests::input_systems_len;
+use areka_interface::switch_in_flight::{SwitchStage, SwitchTarget};
 
 // ---------------------------------------------------------------- 道具立て
 

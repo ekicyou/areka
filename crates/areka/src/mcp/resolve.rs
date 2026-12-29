@@ -8,9 +8,9 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
 
+use areka_interface::reload_in_flight::ReloadInFlight;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map};
 use areka_session::ghost_session::GhostSeats;
-use areka_session::reload::ReloadInFlight;
 
 /// 起動中のゴースト 1 体（World も実行系も持たない値）。
 #[derive(Debug, Clone, PartialEq, Eq)]

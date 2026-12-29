@@ -226,7 +226,11 @@ dependencies = [
 name = "areka-interface"
 version = "0.4.3"
 dependencies = [
+ "areka-actor",
  "areka-ghost",
+ "areka-kanade",
+ "areka-placement",
+ "areka-sylphya",
  "bevy_ecs",
 ]
 

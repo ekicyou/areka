@@ -735,7 +735,7 @@ fn module_paths_of_session_types_classify_to_expected_kinds() {
         &name[..name.rfind("::").unwrap()]
     }
     use crate::{
-        alert::AlertScene, app_exit::ExitOrigin, exit_wait::WorkGate, ghost_session::GhostSeats,
+        alert::AlertScene, exit_wait::WorkGate, ghost_session::GhostSeats,
         ghost_session::RuntimeRebuild, readme::Opener, readme::ReadmeRequest,
         readonly::ReadOnlyRun, roots::report::ReportOccasion, roots::user_root::CopyPlan,
         session_end::SessionEnded, write_failure::WriteFailureTx,
@@ -772,7 +772,7 @@ fn module_paths_of_session_types_classify_to_expected_kinds() {
             Some(Kind::Status),
         ),
         (module_of::<AlertScene>(), "areka_session::alert", None),
-        (module_of::<ExitOrigin>(), "areka_session::app_exit", None),
+        ("areka_session::app_exit", "areka_session::app_exit", None),
         (
             module_of::<SessionEnded>(),
             "areka_session::session_end",

@@ -14,12 +14,14 @@ use temp_path_kit::TempPath;
 use wintf::AppExit;
 
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_session::GhostSession;
 use areka_interface::boot_context::BootContext;
-use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
+use areka_interface::switch_in_flight::{PrevGhost, SwitchStage, SwitchTarget};
 
 /// 根に `folders` のゴーストを組む（`ghost/<名>/ghost/master/descript.txt` だけ）。
 pub(super) fn root_with(tmp: &TempPath, folders: &[&str]) -> BasewareRoot {
@@ -82,7 +84,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
         },
         stage: SwitchStage::SendOff,
         boot_event: None,
-        copy: crate::switch_copy::SwitchCopy::None,
+        copy: areka_interface::switch_in_flight::SwitchCopy::None,
     });
     world
 }

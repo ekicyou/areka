@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_input::PendingDoubleClick;
+use areka_interface::seat_closing::SeatClosing;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use areka_placement::seat::{forget_in_seat_map, in_seat_map_mut, put_in_seat_map};
@@ -14,7 +15,7 @@ use areka_reactor::{
 };
 use areka_session::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::seat_closing::{SeatClosing, is_closing, request_close};
+use areka_session::seat_closing::{is_closing, request_close};
 use bevy_ecs::prelude::Resource;
 use log_capture_kit::{LineFormat, capture_lines};
 use wintf::ecs::WindowHandle;

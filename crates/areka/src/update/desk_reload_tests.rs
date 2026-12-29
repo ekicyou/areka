@@ -27,12 +27,11 @@ use crate::update::UpdateTail;
 use crate::update::update_test_support::{plant_committed, refs_of};
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::GhostRoute;
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_session::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use areka_session::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict, request_ghost_switch,
-};
+use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 
 /// 列を受ける回数の上限（偽の SHIORI の台本に積む数）。

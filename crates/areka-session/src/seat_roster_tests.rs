@@ -270,11 +270,11 @@ fn update_routes_failure_to_memory_write_exit() {
     let restore = make_memory_read_only(&app);
     update(&mut world, |roster, dir| roster.add(dir, "b"));
     restore();
-    let first = world.get_resource::<crate::app_exit::FirstExit>();
+    let first = world.get_resource::<areka_interface::exit::FirstExit>();
     assert!(
         matches!(
             first.map(|f| &f.0),
-            Some(crate::app_exit::ExitOrigin::MemoryWriteFailed(_))
+            Some(areka_interface::exit::ExitOrigin::MemoryWriteFailed(_))
         ),
         "記憶を書けない終わりへ"
     );

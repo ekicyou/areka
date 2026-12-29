@@ -11,9 +11,10 @@ use super::*;
 use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_swap::{enter_for_test, hold_for_test, install};
-use crate::ghost_switch::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 use crate::seat_arrival::ArrivalPending;
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 fn face(sakura: &str, name: &str, shell: &str) -> GhostFace {
     GhostFace {
@@ -164,7 +165,7 @@ fn switching(seat: GhostSeatId) -> (GhostSeatId, SwitchInFlight) {
             },
             stage: SwitchStage::SendOff,
             boot_event: None,
-            copy: crate::switch_copy::SwitchCopy::None,
+            copy: areka_interface::switch_in_flight::SwitchCopy::None,
         },
     )
 }

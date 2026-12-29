@@ -10,7 +10,19 @@ publish = false # areka 本体の部品・areka の中でしか意味を持た�
 repository.workspace = true
 
 [dependencies]
+# 読み直しの印が、台詞の切れ目の返事の受信端を持つ。
+areka-actor = { path = "../areka-actor" }
 # 起動の文脈が根の並び（`BasewareRoots`）を名指す。
 areka-ghost = { path = "../areka-ghost" }
-# 起動の文脈と席の決めは資源と部品として World に載る。
+# 終了の出所が kanade の止まりの起因と SHIORI の失敗を、読み直しの印が台詞の切れ目の返事を名指す。
+areka-kanade = { path = "../areka-kanade" }
+# 止まりかけの印が席の番号を名指し、読み直しの印は席の表から引く。
+areka-placement = { path = "../areka-placement" }
+# 終了の出所が記憶の書き込みの失敗を名指す。
+areka-sylphya = { path = "../areka-sylphya" }
+# 起動の文脈・席の決め・止まりかけの印・最初の出所は資源と部品として World に載る。
 bevy_ecs = { workspace = true }
+
+[dev-dependencies]
+# 席の番号の定数（`GhostSeatId::FIRST`）を使う。
+areka-placement = { path = "../areka-placement", features = ["test-support"] }

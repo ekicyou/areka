@@ -8,11 +8,14 @@
 //! 受理したら `info!(reload_started)` を残し、対象ごとの始め方へ渡す。
 
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use areka_actor::{ReplyReceiver, reply_channel};
-use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
+use areka_actor::reply_channel;
+use areka_interface::reload_in_flight::{
+    DescriptParts, ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget, SkinStep,
+    skin_is_reload,
+};
 use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{
     BootOrigin, ChangeOrigin, GapRaise, KanadeMsg, ReloadScope, ShioriMethod, TalkGap,
@@ -26,8 +29,7 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
 use super::ghost_switch::{
-    GhostSpec, SwitchEnd, SwitchRequest, SwitchTarget, SwitchVerdict, WelcomeAttempt,
-    accept_switch, switch_in_flight,
+    GhostSpec, SwitchEnd, SwitchRequest, SwitchVerdict, accept_switch, switch_in_flight,
 };
 use super::hooks::session_of;
 use super::shell_balloon_switch::{SwitchContext, accept_skin};
@@ -38,6 +40,7 @@ use crate::ghost_session::{GhostSeats, seat_current};
 use crate::log_history::TARGET_ERROR;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier};
 use areka_interface::boot_context::BootContext;
+use areka_interface::switch_in_flight::{SwitchTarget, WelcomeAttempt};
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
 };
@@ -45,13 +48,6 @@ use areka_placement::seat_windows::seat_windows;
 use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use areka_runtime::reload_cue::ReloadRx;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinVerdict};
-
-/// 読み直しの出どころ（記録の欄）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReloadOrigin {
-    Script,
-    Mcp,
-}
 
 /// 窓口へ渡す読み直しの要求（`notes` は台本の `\![reload,descript,パラメータ]` の語の仕分けだけが持つ）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,43 +90,6 @@ impl RefusedReason {
             RefusedReason::NoWords => "no_words",
         }
     }
-}
-
-/// 進行中の印（席の表に席ごとに高々 1 つ）。在ればその席の次の読み直しは断る。
-///
-/// 消すのは対象ごとの終わり（ゴーストの切替の [`on_switch_end`]・SHIORI の切れ目の [`poll_destroy`]・
-/// shell／balloon の列の [`skin_phase_ended`]／[`advance_skins`]）と終了の片付け [`discard_for_exit`]。
-pub struct ReloadInFlight {
-    pub target: ReloadTarget,
-    pub origin: ReloadOrigin,
-    /// 記録に添えるゴーストの名前（`get_active_ghost_list` と同じ綴り・`TARGET_ERROR` の `ghost` 欄）。
-    pub ghost: String,
-    pub stage: ReloadStage,
-}
-
-/// 印の段。
-pub enum ReloadStage {
-    /// shiori: 切れ目の印（`OnDestroy`）の返事を待っている（予約はまだ無い・下ろすのは [`drain`]）。
-    AwaitingDestroy { gap: ReplyReceiver<TalkGap> },
-    /// ghost／shiori: ゴースト切替の予約に乗っている（終わりは [`on_switch_end`] が告げる）。
-    /// `reserved` は窓口自身が `accept_switch` で立てた予約の鍵（`SwitchTarget.dir`）。
-    Switching { reserved: PathBuf },
-    /// shell／balloon／descript: 列を進めている。`reserved` は進行中の段で窓口自身が [`accept_skin`] で
-    /// 立てた予約の鍵（`SkinKind`＋`SkinCandidate.dir`）。`Names` の段と段の間は `None`。
-    Skins {
-        queue: VecDeque<SkinStep>,
-        applied: bool,
-        reserved: Option<(SkinKind, PathBuf)>,
-    },
-}
-
-/// shell／balloon／descript の列の段（この順に直列に進める）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkinStep {
-    /// ゴーストの descript.txt の値（名前・readme の置き場）を替える（同期）。
-    Names,
-    Shell,
-    Balloon,
 }
 
 /// 終了の門（`register` が据える・無ければ終了の途中ではない）。
@@ -753,25 +712,6 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
 fn end_skins(world: &mut World, seat: GhostSeatId, reason: &str) {
     if let Some(flight) = take_from_seat_map::<ReloadInFlight>(world, seat) {
         failed(seat, &flight.ghost, &flight.target, flight.origin, reason);
-    }
-}
-
-/// 差し替えの相の分かれ目（呼び手は `areka-runtime` の `frame/switch.rs` の `finish_shell`／`finish_balloon`
-/// で、口の束（`hooks.rs`）を通って届く）: 席の印が `Skins` で、終えようとしている相の `kind`・`dir`
-/// （`SkinSwitchInFlight.target.dir`）が窓口の控えた予約の鍵と一致するときだけ真。印があっても他人の予約（利用者の `\![change,shell,…]` など）なら偽。相は印を
-/// World から外して進むので、鍵は呼び手が渡す。
-pub(crate) fn skin_is_reload(world: &World, seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
-    in_seat_map::<ReloadInFlight>(world, seat).is_some_and(|f| {
-        matches!(&f.stage, ReloadStage::Skins { reserved: Some((k, d)), .. } if *k == kind && d == dir)
-    })
-}
-
-/// 読み直しの差し替えが済んだ（[`skin_is_reload`] が真のときの `finish_*` から）。
-pub(crate) fn skin_applied(world: &mut World, seat: GhostSeatId) {
-    if let Some(flight) = in_seat_map_mut::<ReloadInFlight>(world, seat)
-        && let ReloadStage::Skins { applied, .. } = &mut flight.stage
-    {
-        *applied = true;
     }
 }
 

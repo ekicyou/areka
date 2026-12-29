@@ -26,7 +26,8 @@ use crate::ghost_swap::handover;
 use crate::ghost_switch::GhostSpec;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::is_closing;
-use crate::switch_copy::{SwitchCopy, take_done};
+use crate::switch_copy::take_done;
+use areka_interface::switch_in_flight::SwitchCopy;
 
 /// 進めの系を入力の段（`dispatch_pointer_events` の後）へ登録し、席の忘れの口と終わりの門を据える
 /// （プロセスに 1 回・呼び手は `ghost_session::register_systems`）。

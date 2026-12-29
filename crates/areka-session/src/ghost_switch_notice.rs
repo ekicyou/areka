@@ -1,6 +1,7 @@
 //! ゴーストの切替の止まりと知らせの捌き。
 
 use super::*;
+use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 /// 席の予約の下で届いた停止通知を切替の段で振り分ける。
 ///

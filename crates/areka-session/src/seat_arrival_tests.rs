@@ -12,7 +12,8 @@ use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_switch::on_notice;
 use crate::other_ghost_notice::{arrived_refs, changed_refs};
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
 
 struct Seat {
     id: GhostSeatId,

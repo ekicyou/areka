@@ -2,10 +2,10 @@
 //! descript の `icon` をファイルに解き、PNG などの絵を読む。
 
 use areka_ghost::catalog::tray_icon_keys;
+use areka_interface::exit::FirstExit;
 use areka_interface::seat_current::GhostSeatCurrent;
 use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
 use areka_reactor::{IconId, TrayIcon, UnusablePicture};
-use areka_session::app_exit::FirstExit;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 

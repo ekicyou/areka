@@ -17,7 +17,8 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::Update;
 
 use crate::alert::{self, AlertScene, WriteMoment, remembered_text};
-use crate::app_exit::{ExitOrigin, quit_app};
+use crate::app_exit::quit_app;
+use areka_interface::exit::ExitOrigin;
 use areka_interface::seat_current::ConfigInputs;
 
 /// 受け口の送り手（World の NonSend・プロセスに 1 つ）。
@@ -82,7 +83,7 @@ pub fn drain_system(world: &mut World) {
         return;
     };
     let other_origin = world
-        .get_resource::<crate::app_exit::FirstExit>()
+        .get_resource::<areka_interface::exit::FirstExit>()
         .is_some_and(|first| !matches!(first.0, ExitOrigin::MemoryWriteFailed(_)));
     if other_origin && !world.contains_resource::<crate::session_end::SessionEnded>() {
         return;

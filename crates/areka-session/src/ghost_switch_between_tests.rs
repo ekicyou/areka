@@ -17,6 +17,7 @@ use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, script_without_unload, standard_script,
 };
 use crate::session_end::test_support::levels_of;
+use areka_interface::switch_in_flight::SwitchStage;
 
 /// 上書きの口で待ちを立てる本体。
 const HOLDING: BodySystems = BodySystems {

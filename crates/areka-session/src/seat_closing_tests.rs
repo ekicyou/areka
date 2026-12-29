@@ -10,8 +10,8 @@ use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
 use log_capture_kit::capture;
 
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::boot_resolve_tests::events_named;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 fn no_hit(scope: u32, _x: i64, _y: i64) -> HitRegion {
     HitRegion {

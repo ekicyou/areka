@@ -14,11 +14,12 @@ use wintf::AppExit;
 
 use super::fallback_tests::{root_with, switching_world};
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_seats_test_support::seat_slot_for_test;
 use crate::session_end::test_support::levels_of;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::SwitchStage;
 
 fn set_stage_to(world: &mut World, stage: SwitchStage) {
     world

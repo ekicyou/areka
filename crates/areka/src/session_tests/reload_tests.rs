@@ -3,7 +3,9 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
-use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
+use areka_interface::reload_in_flight::{
+    DescriptParts, ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget,
+};
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -27,12 +29,12 @@ use crate::install::desk::{InstallDesk, insert_busy_desk_for_test};
 use crate::session_tests::warn_or_worse;
 use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
 use areka_interface::boot_context::BootContext;
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
 use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::SwitchInFlight;
-use areka_session::ghost_switch::{SwitchEnd, SwitchStage, WelcomeAttempt};
+use areka_session::ghost_switch::SwitchEnd;
 use areka_session::log_history::TARGET_ERROR;
 use areka_session::reload::test_support::{boot_context, plant_skin_switch};
 use areka_session::reload::*;
