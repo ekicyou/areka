@@ -242,7 +242,7 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 wack -Path C:\h
 | 同じ | Keywords | 「[検索の語](listing.md#検索の語keywords)」 |
 | 同じ | Additional license terms | 「[追加のライセンス条項](listing.md#追加のライセンス条項additional-license-terms)」 |
 | Submission options | Restricted capabilities | certification-notes.md の「[Restricted capabilities の欄](certification-notes.md#restricted-capabilities-の欄)」の英語 |
-| 同じ | Notes for certification | certification-notes.md の「[Notes for certification の欄](certification-notes.md)」の英語 |
+| 追加のテスト情報（Additional Testing Info。左の一覧の「補足情報」の中） | Notes for certification（認定の注意書き） | certification-notes.md の「[Notes for certification の欄](certification-notes.md)」の英語 |
 | 同じ | Publishing hold options | 初めの設定（認定に通ったらすぐに公開する）のまま。日を選んで公開したいときは変える |
 
 「Restricted capabilities」は、パッケージを上げた後に出ます。英語の掲載情報のページは、「Store listings」の「Manage additional languages」で足します。
@@ -267,7 +267,7 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 wack -Path C:\h
 ### 提出する
 
 - [ ] Packages のページで、版が `v{版}.0` と出て、エラーが無いことを確かめる。`runFullTrust` に承認が要るという警告は、出てよい
-- [ ] 説明・追加のライセンス条項・Restricted capabilities・Notes for certification が、文の終わりまで入っていることを確かめる。Restricted capabilities と Notes for certification は、字数の上限が公式の説明に無い
+- [ ] 説明・追加のライセンス条項・Restricted capabilities・Notes for certification が、文の終わりまで入っていることを確かめる。Restricted capabilities は、字数の上限が公式の説明に無い
 - [ ] 全部のページを保存し、アプリの概要の画面で、足りない欄が無いことを確かめる
 - [ ] 「Submit for certification」（または「Submit to the Store」）を押す。公開が始まると、取り消せない
 
