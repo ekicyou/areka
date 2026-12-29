@@ -130,7 +130,7 @@
   - _Dispatch: standard — 資源を 2 つに分ける_
   - _Requirements: 4.5, 1.1, 1.2_
 
-- [ ] 4.6 席の窓へ隠す印を付け外しする部分を areka-runtime へ移す
+- [x] 4.6 席の窓へ隠す印を付け外しする部分を areka-runtime へ移す
   - `seat_hidden` に `plan`・`apply`・`sync_seat_windows` を置く。記録 `ghost_swap_seat_kept_shown` は今の出所を保つ
   - areka-session の `sync_seat` は、マウスの知らせの開け閉めとバルーンを畳むことを残し、今の順で呼ぶ
   - 完了の形: 交代の今あるテストが通り、門の無い席を隠さないテストが通る
@@ -395,3 +395,4 @@
 - 4.2: 起動の鍵は起動が成功した後に作られる。7.6 で `ScriptCueSinks::for_boot` へ渡すため、受け口を組むより前（`boot_runtime` の先頭）へ移す。分けずに据えたときの `error!` は `GhostSession::attach_runtime` に在るので、4.3 で据え方を変えるときに落とさない。
 - 4.3: `cargo check --all-targets` は dev 依存で test-support が入るため、製品の組み方でだけ出る警告を見落とす。`cargo check -p areka` も回す。`doc/compat-architecture.md` の `GhostSession::logsink_fallback` は `SeatedSession::logsink_fallback` に変わった（9.x の文書のタスクで直す）。
 - 4.5: `swap_board::is_hidden` は、隠す設定でも門の無い席には偽を返す。4.6 の `plan` が「隠すはずなのに見せたまま」を知るには、`swap_board::lock` で盤を直接読む。`.kiro/steering/structure.md` の `ghost_swap/board.rs` の行は 9.x で直す。
+- 4.6: 画面の更新を起こす行を持つファイルを別のクレートへ移したら、本体の `tick_gate_config_producers_tests.rs` の名簿 `AREKA_PRODUCERS` も直す（名前の辞書順）。

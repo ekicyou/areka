@@ -58,6 +58,8 @@ pub mod scope_scale;
 pub mod script_impact;
 /// 出どころで実行を制限するタグの判定の表。
 pub(crate) mod script_restriction;
+/// 席の窓へ隠す印を付け外しする。
+pub mod seat_hidden;
 /// 本体の口の束（本体の状態を同期で読み書きする関数のポインタ）。
 pub mod session_hooks;
 /// シェル・バルーンの切替先の名前の解決とインストールの控え。

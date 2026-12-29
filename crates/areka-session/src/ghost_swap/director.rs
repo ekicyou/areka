@@ -9,6 +9,7 @@ use areka_placement::follow::CharDragSession;
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_runtime::frame::frame_system;
 use areka_runtime::layer_notice_drain::drain_before_frame;
+use areka_runtime::seat_hidden::window_entities;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_talk::{StartKind, TalkId};
 use bevy_ecs::prelude::*;
@@ -17,7 +18,7 @@ use wintf::ecs::Update;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::world::TickWaker;
 
-use super::windows::{sync_seat, window_entities};
+use super::windows::sync_seat;
 use super::{GhostSwap, drop_own_held, seats};
 use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;

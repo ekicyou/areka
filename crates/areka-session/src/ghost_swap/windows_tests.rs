@@ -33,6 +33,7 @@ use crate::ghost_seats_pair_wiring_test_support::{FakeWiringEnds, put_fake_wirin
 use crate::ghost_session::{GhostSeatOrigin, commit_ghost_windows, prepare_ghost_windows};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_interface::swap_board::board::{SwitchCause, Turn};
+use areka_interface::swap_board::lock;
 
 pub(in crate::ghost_swap) struct Seat {
     pub(in crate::ghost_swap) id: GhostSeatId,
@@ -251,20 +252,6 @@ fn off_mode_touches_nothing() {
         assert_eq!(folds(seat), 0);
         assert!(hovers(seat) > 0);
     }
-}
-
-/// 門の無い席（SHIORI へ結べずに起きたゴースト）は交代の相手でないので、入の間も隠さない。
-#[test]
-fn seat_without_a_gate_is_never_hidden() {
-    let mut world = World::new();
-    install(&mut world);
-    lock(&world.resource::<SwapBoard>().0).enter_remembered();
-    let only = areka_placement::test_support::ensure_first_seat(&mut world);
-    spawn_seat_windows_for_test(&mut world, only, &[0, 1], "門なし");
-
-    sync_seat(&mut world, only);
-
-    assert_eq!(marks(&world, only), [false; 4]);
 }
 
 /// 投函した窓の閉包が着くのを待って走らせる。

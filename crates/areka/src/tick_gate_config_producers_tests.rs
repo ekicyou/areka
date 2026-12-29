@@ -178,6 +178,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "TickWaker::new().wake()",
     ),
     (
+        "areka-runtime/seat_hidden.rs",
+        crate_source!("areka-runtime", "src/seat_hidden.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
         "areka-runtime/switch_assets.rs",
         crate_source!("areka-runtime", "src/switch_assets.rs"),
         "TickWaker::new().wake()",
@@ -225,11 +230,6 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
     (
         "areka-session/ghost_swap/mod.rs",
         crate_source!("areka-session", "src/ghost_swap/mod.rs"),
-        "TickWaker::new().wake()",
-    ),
-    (
-        "areka-session/ghost_swap/windows.rs",
-        crate_source!("areka-session", "src/ghost_swap/windows.rs"),
         "TickWaker::new().wake()",
     ),
     (
