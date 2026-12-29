@@ -129,7 +129,7 @@ fn exit_discards_a_parked_overwrite_and_releases_the_worker() {
     assert_eq!(abandoned.len(), 1, "{events:?}");
     assert_eq!(abandoned[0].field_str("label"), Some("C:/A.nar"));
 
-    run_overwrite_between(&mut rig.world);
+    run_overwrite_between(&mut rig.world, GhostSeatId::FIRST);
     assert!(
         !root
             .ghost_dir("A")
@@ -156,7 +156,7 @@ fn exit_after_the_overwrite_was_extracted_drops_the_reply_without_abandoning() {
     let gate = rig.world.non_send::<InstallDesk>().gate.clone();
     assert!(gate.begin("C:/A.nar".to_owned()));
     rig.drain();
-    run_overwrite_between(&mut rig.world);
+    run_overwrite_between(&mut rig.world, GhostSeatId::FIRST);
     assert!(
         matches!(answer.try_recv(), Ok(Some(OverwriteAnswer::Down { .. }))),
         "降ろしたと返す"

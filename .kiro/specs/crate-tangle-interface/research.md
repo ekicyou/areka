@@ -881,6 +881,7 @@ B に次を足す。
 | 7.2 | `added_window_gets_receivers_and_its_click_reaches_only_its_seat`・`a_notice_before_input_wiring_and_repeated_notices_are_harmless`・`registering_the_systems_seats_the_input_and_session_receivers` の、束の口を呼んだ席と回数の確かめ（テストは残る） | `areka-session/src/session_notices_tests.rs` | areka-session の受け手が束の口を呼ぶことを確かめていた。仮の呼び出しを消した。本体の受け手が付く確かめは上の `areka/src/body_register_tests.rs` へ、areka-session の受け手が据わる確かめは、3 つめのテストの中の `SkinPhaseEnded` で読み直しが終わることへ替えた |
 | 7.4 | `notices_and_body_slots_follow_the_boot_and_switch_order` の、切替の要求が束の欄 `update_busy` を 1 回読む確かめ（テストは残る） | `areka-session/src/body_systems_tests.rs` | 欄を消した。切替の入口が更新の印を読むことは `areka-session/src/ghost_switch_tests.rs` の `updating_refuses_menu_requests_only` が、印を立てて確かめる |
 | 7.4 | `missing_body_systems_logs_and_answers_idle` の、束が無いときに 2 つの欄が偽と答える確かめ（テストは名前を替えて残る） | `areka/src/session_tests/body_systems_tests.rs` | 欄を消した。印が 1 つも無ければ断らないことは、下の `busy_marks_refuse_update_first` が確かめる |
+| 7.5 | `switch_to_boots_at_once_without_a_hold_from_the_hook` の、材料の無い待ちの印が前から残っていても起こす確かめ（テストは名前を替えて残る） | `areka-session/src/ghost_switch_between_tests.rs` | 待ちは起こす材料を預けた時だけ在る形にしたので、材料の無い印は作れない |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -900,6 +901,9 @@ B に次を足す。
 | 7.3 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `on_steady`・`on_switch_end(true)` の確かめ | 同じテストの、届いた知らせ `SeatSteady`・`SwitchEnded`（切替先に着いた）の確かめ（並びと回数は同じ） |
 | 7.4 | `areka-session/src/body_systems_tests.rs` の `busy_slots_are_asked_update_first`（問われた欄の並びを確かめる） | 同じファイルの `busy_marks_refuse_update_first`（印の 4 通りの立て方で、読み直しとシェルの切替の断りの語を確かめる。切替の出どころは、インストールの印も読むメニューに替えた。台本の要求がインストールの印で断られないことは `installing_refuses_menu_requests_only` が確かめる） |
 | 7.4 | `areka/src/session_tests/body_systems_tests.rs` の `missing_body_systems_logs_and_answers_idle` | 同じファイルの `missing_body_systems_logs_one_error` |
+| 7.5 | `areka-session/src/ghost_switch_between_tests.rs` の `switch_to_waits_after_closing_windows_when_the_hook_holds`・`switch_to_boots_at_once_without_a_hold_from_the_hook` | 同じファイルの `switch_to_waits_after_closing_windows_when_the_mark_holds`・`switch_to_boots_at_once_without_a_mark`（待たせるのは束の口でなく印 `BootHold`） |
+| 7.5 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `overwrite_between` の位置の確かめ | 同じテストの、知らせ `SwitchBootHeld` の位置の確かめ（並びは同じ。受け手がその場で続きを起こす） |
+| 7.5 | `areka/src/install/desk_tests.rs` の `run_between_answers_down_only_on_the_switch_to_the_held_destination`（窓口の口を直接呼ぶ） | 同じ名前（切替先を比べる所が areka-session へ移ったので、`switch_to` を通して確かめる。期待は同じ） |
 
 7.3 で消したテストは無い。
 
@@ -929,3 +933,21 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 - `the_notices_leave_both_desks_as_the_direct_calls_did`: 窓口の段と送る依頼が、直接呼んだ時と同じになる。
 - `an_earlier_steady_of_another_seat_does_not_put_the_switch_before_the_tail`: 表の 4 行目。
 - `another_ghost_is_asked_for_its_homeurl_before_it_hears_of_the_boot`: 表の 2 行目。
+
+### 16.11 起こすのを待たせる条件（タスク 7.5）
+
+降ろして窓を閉じた後に、起こすのを待たせて「降ろした」を返す条件を、前と今で比べる。「頼んだ席」は、インストールの窓口が切替を頼んだ席である。
+
+| 場面 | 前 | 今 |
+|---|---|---|
+| 頼んだ席が、預かった宛先へ切り替える | 待たせる | 同じ |
+| 頼んだ席が、別のゴーストへ切り替える | 待たせない。`install_overwrite_skipped` を残す | 同じ |
+| 頼んだ席でない席が先に降ろし終え、頼んだ席は宛先への切替の途中 | 待たせて「降ろした」を返す（誤り） | 待たせない。知らせも送らない。`install_overwrite_skipped`（デバッグ）を残す（5.13） |
+| 頼んだ席でない席が降ろし終え、頼んだ席の切替は中止されている | 待たせない | 同じ |
+| 頼んだ席が決まっていない | 注文の席の切替先で決める | 切り替える席の切替先だけで決める。切替は席が決まっていなければ頼めないので、本番では起きない |
+| 預かりの段が「切替を頼んだ」でない | 待たせない。記録も無い | 同じ（印が無い） |
+| 起動の文脈が無い・背景のスレッドが答えを待っていない | 待たせずに起こす | いったん預けて知らせ、受け手が `resume_between` で起こす。どちらも `switch_to` が戻る前に済む |
+
+知らせは、`switch_to` の中で送った直後に `drain_before_frame` で取り出す。前は束の口を同期で呼んでいたので、同じ刻みに続くほかの席の通知（終わる相）や入力の処理（写し待ちの続きは `Input` の系から `switch_to` を呼ぶ）より先に「降ろした」が返る。取り出しを `switch_to` の外に置くと、呼ぶ所ごとに要る。OS のセッションの終了では、終わる相の前に切替の予約を全部下ろすので、この知らせは送られない。
+
+記録 `install_overwrite_skipped` は、切替先が違うときは areka-session が、起動の文脈が無いときは窓口が残す。文と出所（`areka::install::desk::overwrite`）は同じである。

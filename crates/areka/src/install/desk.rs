@@ -7,7 +7,7 @@
 //! 送り ⑷ 背景のスレッドが空いていれば次の依頼を、取得のスレッドが空いていれば次の URL を渡し
 //! ⑸ 預かった書庫の段を切替の予約の有無で見直す。入れた後の記録（受け皿・バルーンの
 //! 記憶・置換語）は反映を待ってから答える。
-//! 起動中のゴーストへ入れる一周（預かった書庫と段）は子の `overwrite` が持ち、ここは切替の道筋と知らせから
+//! 起動中のゴーストへ入れる一周（預かった書庫と段）は子の `overwrite` が持ち、ここは知らせから
 //! 呼ばれる口 [`run_overwrite_between`]・[`on_steady`] と、背景のスレッドの展開の答えの腕を開けるだけ。
 //!
 //! イベントを送るのは、切替の予約が無い・終了が始まっていない・置き場のゴーストに kanade への
@@ -15,7 +15,7 @@
 //! 窓口は旗を持たず定常到達の回数だけを数える: 送り直しの頼みは、前に送った後に定常到達が
 //! 届いているときだけ送る。起床の旗は立てない。
 
-use areka_interface::marks::BusyMarks;
+use areka_interface::marks::{BootHold, BusyMarks};
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -141,23 +141,25 @@ impl InstallDesk {
 pub(crate) fn with_desk<R>(world: &mut World, f: impl FnOnce(&mut InstallDesk) -> R) -> Option<R> {
     let mut desk = world.get_non_send_mut::<InstallDesk>()?;
     let out = f(&mut desk);
-    mark_busy(world);
+    write_marks(world);
     Some(out)
 }
 
 /// 窓口を据え、印を合わせる。
 pub(super) fn insert_desk(world: &mut World, desk: InstallDesk) {
     world.insert_non_send(desk);
-    mark_busy(world);
+    write_marks(world);
 }
 
-fn mark_busy(world: &mut World) {
-    let busy = world
-        .get_non_send::<InstallDesk>()
-        .is_some_and(|desk| desk.is_busy());
+/// 忙しさの印と、起こすのを待たせる印を、窓口の今の値に合わせる（窓口が無ければ下ろす）。
+fn write_marks(world: &mut World) {
+    let desk = world.get_non_send::<InstallDesk>();
+    let busy = desk.is_some_and(|desk| desk.is_busy());
+    let hold = desk.and_then(overwrite::boot_hold);
     world
         .get_resource_or_init::<BusyMarks>()
         .set(BUSY_INSTALL, busy);
+    world.get_resource_or_init::<BootHold>().0 = hold;
 }
 
 /// 窓口が忙しいか（テスト用・窓口が無ければ偽）。印が窓口の答えと食い違っていれば落とす。
@@ -179,7 +181,7 @@ pub(crate) fn is_busy(world: &World) -> bool {
 #[cfg(test)]
 pub(crate) fn remove_desk_for_test(world: &mut World) {
     world.remove_non_send::<InstallDesk>();
-    mark_busy(world);
+    write_marks(world);
 }
 
 /// 取り出しの系（Input の段・`dispatch_pointer_events` の後）。窓口が無ければ無操作。
@@ -233,10 +235,10 @@ pub(crate) fn on_steady(world: &mut World) {
     overwrite::on_steady(world);
 }
 
-/// 降ろして全窓を閉じた直後・起こす前（`ghost_switch::switch_to` から）。預かった宛先への切替の
-/// ときだけ「降ろした」を背景のスレッドへ返し、展開し終えるまで起こすのを待たせる（それ以外は無操作）。
-pub(crate) fn run_overwrite_between(world: &mut World) {
-    overwrite::run_between(world);
+/// 席の切替が、降ろして全窓を閉じた後に起こすのを待っている知らせを受けた。「降ろした」を背景の
+/// スレッドへ返す（返せなければ続けて起こす）。
+pub(crate) fn run_overwrite_between(world: &mut World, seat: GhostSeatId) {
+    overwrite::run_between(world, seat);
 }
 
 /// 窓口の生の要求の送出端（窓口が無ければ受信端の無い送出端・テストが席の無い入口として使う）。

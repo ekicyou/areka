@@ -6,8 +6,10 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
 use areka_input::input_slot::InputSlot;
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use bevy_ecs::schedule::common_conditions::resource_exists;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -145,7 +147,7 @@ pub(crate) fn queued_orders(world: &World) -> Vec<InstallOrder> {
 }
 
 /// 窓口を据え、取り出しの系を Input の段（[`InputSlot::BeforeChoiceDrain`]）へ登録し、門 2 つ（依頼と
-/// 取得）を終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・呼び手は `register_body`）。窓口はゴーストを
+/// 取得）を終了の待ちへ登記し、席の消し方と知らせの受け手を登録する（プロセスに 1 回・呼び手は `register_body`）。窓口はゴーストを
 /// 起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
@@ -167,6 +169,24 @@ pub(crate) fn register(world: &mut World) {
     world
         .get_resource_or_init::<GhostSeatForgetters>()
         .register(seat_gone::forget_install_seat);
+    let inbox = subscribe(world);
+    world.insert_non_send(InstallNotices(inbox));
+    world.resource_mut::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_notices.in_set(LayerNoticeOrder::Body),
+    );
+}
+
+/// 起こすのを待っている切替の知らせの受信端。
+struct InstallNotices(Receiver<LayerNotice>);
+
+fn take_notices(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<InstallNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::SwitchBootHeld { seat } = notice {
+            desk::run_overwrite_between(world, seat);
+        }
+    }
 }
 
 #[cfg(test)]

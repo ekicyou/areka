@@ -1,8 +1,10 @@
 //! 同じゴーストを 2 つの席で起こさない判定の、2 席の競合の決定論テスト。
 //!
 //! 席 A の切り替え先 C の受け付けの後・起こす前に、席 B が C への切り替え・C の呼び出し・既定への戻しを受け付ける。
-//! 起こす順は偽の SHIORI の栓（[`Stall`]）か切り替えの間の待ち（[`hold_between`]）で決め、時刻では決めない。
+//! 起こす順は偽の SHIORI の栓（[`Stall`]）か切り替えの間の待ち（印 [`BootHold`]）で決め、時刻では決めない。
 
+use areka_interface::layer_notice::{LayerNotice, subscribe};
+use areka_interface::marks::{BootHold, BootHoldFor};
 use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 
@@ -23,8 +25,7 @@ use crate::ghost_call::{CallInFlight, CallRequest, CallVerdict, request_ghost_ca
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
 use crate::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch, resume_between,
-    switch_in_flight,
+    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, resume_between, switch_in_flight,
 };
 use crate::ghost_switch_test_support::{FakeShiori, RigSample, Stall, SwitchRig, standard_script};
 
@@ -493,12 +494,9 @@ fn a_switch_to_the_default_and_a_return_to_the_default_leave_the_default_on_one_
 /// 断られて既定へ戻る。
 #[test]
 fn a_held_switch_whose_target_was_called_meanwhile_falls_back_when_resumed() {
-    const HOLDING: BodySystems = BodySystems {
-        overwrite_between: hold_between,
-        ..NO_BODY
-    };
-    let mut rig = rig_on(HOLDING, ghost("A"), ghost("B"));
+    let mut rig = rig_on(NO_BODY, ghost("A"), ghost("B"));
     let (a, b) = pair(&mut rig);
+    hold_switch_to_x(&mut rig, a);
     let mut peak = 0;
 
     let (race, events) = capture(|| {
@@ -543,25 +541,69 @@ fn a_held_switch_whose_target_was_called_meanwhile_falls_back_when_resumed() {
     );
 }
 
-struct HeldOnce;
+/// 席 `seat` の C への切り替えを、降ろした後に待たせる印を立てる。
+fn hold_switch_to_x(rig: &mut SwitchRig, seat: GhostSeatId) {
+    rig.world.insert_resource(BootHold(Some(BootHoldFor {
+        folder: X.to_owned(),
+        seat: Some(seat),
+    })));
+}
 
-/// 本体の上書きの受け付けと同じく、待ちを立てるのは最初の 1 回だけ。
-fn hold_once(world: &mut World) {
-    if world.get_non_send::<HeldOnce>().is_none() {
-        world.insert_non_send(HeldOnce);
-        hold_between(world);
-    }
+/// 待たせる印は A の C への切り替えを指していて、A はまだ送り出しの握手の途中。先に降ろし終えた B の切り替えは
+/// 待たせず、知らせも送らずにその場で起こす。その後で A が降ろし終えると、A だけを待たせて知らせを 1 件送る。
+#[test]
+fn another_seat_that_goes_down_first_is_not_held_for_the_asking_seat() {
+    let stall_a = Stall::at("OnGhostChanging");
+    let mut rig = rig_on(NO_BODY, stalled("A", &stall_a), ghost("B"));
+    let (a, b) = pair(&mut rig);
+    hold_switch_to_x(&mut rig, a);
+    let inbox = subscribe(&mut rig.world);
+    let told = || -> Vec<GhostSeatId> {
+        inbox
+            .try_iter()
+            .filter_map(|notice| match notice {
+                LayerNotice::SwitchBootHeld { seat } => Some(seat),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut peak = 0;
+
+    let switched_a = switch(&mut rig, a, X, true);
+    let switched_b = switch(&mut rig, b, DEFAULT_GHOST_FOLDER, false);
+    let b_settled = pump(&mut rig, &mut peak, |rig| {
+        settled_on(rig, b, DEFAULT_GHOST_FOLDER)
+    });
+    let a_pending = switch_in_flight(&rig.world, a).is_some();
+    let told_for_b = told();
+
+    stall_a.release();
+    let a_down = pump(&mut rig, &mut peak, |rig| {
+        rig.world.non_send::<GhostSeats>().get(a).is_none()
+    });
+    let told_for_a = told();
+    resume_between(&mut rig.world);
+    let a_settled = pump(&mut rig, &mut peak, |rig| settled_on(rig, a, X));
+    finish(&mut rig);
+
+    assert_eq!(
+        (switched_b, b_settled, a_pending, told_for_b),
+        (SwitchVerdict::Accepted, true, true, vec![]),
+        "(B の受理, B が既定で定常, A の予約が在る, 待たせた知らせ)"
+    );
+    assert_eq!(
+        (switched_a, a_down, told_for_a, a_settled),
+        (SwitchVerdict::Accepted, true, vec![a], true),
+        "(A の受理, A が降りた, 待たせた知らせ, A が C で定常)"
+    );
 }
 
 /// A の切り替えが降ろした後の待ちで止まっている間に B が切り替えても、B はその場で起き、待ちを解いた A も起きる。
 #[test]
 fn a_held_switch_survives_another_seats_switch() {
-    const HOLDING_ONCE: BodySystems = BodySystems {
-        overwrite_between: hold_once,
-        ..NO_BODY
-    };
-    let mut rig = rig_on(HOLDING_ONCE, ghost("A"), ghost("B"));
+    let mut rig = rig_on(NO_BODY, ghost("A"), ghost("B"));
     let (a, b) = pair(&mut rig);
+    hold_switch_to_x(&mut rig, a);
     let mut peak = 0;
 
     let (settled, events) = capture(|| {

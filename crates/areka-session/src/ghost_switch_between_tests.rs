@@ -1,8 +1,12 @@
 //! 切替の「降ろした」と「起こす」の間の待ちと、降ろす失敗の記録の決定論テスト。
 
+use std::sync::mpsc::Receiver;
+
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, subscribe};
+use areka_interface::marks::{BootHold, BootHoldFor};
 use areka_kanade::{ChangeHandoff, ChangeOrigin};
-use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::AppExit;
@@ -19,11 +23,37 @@ use crate::ghost_switch_test_support::{
 use crate::session_end::test_support::levels_of;
 use areka_interface::switch_in_flight::SwitchStage;
 
-/// 上書きの口で待ちを立てる本体。
-const HOLDING: BodySystems = BodySystems {
-    overwrite_between: hold_between,
-    ..NO_BODY
-};
+/// `folder` への切替を待たせる印（`seat` は頼んだ席）。
+fn mark(folder: &str, seat: Option<GhostSeatId>) -> BootHold {
+    BootHold(Some(BootHoldFor {
+        folder: folder.to_owned(),
+        seat,
+    }))
+}
+
+/// 待たせた知らせを受けた席と、受けた時に材料が預けてあったか。
+#[derive(Default)]
+struct Held(Vec<(GhostSeatId, bool)>);
+
+struct Inbox(Receiver<LayerNotice>);
+
+/// 待たせた知らせを [`Held`] へ残す受け手を据える。
+fn register_held_receiver(world: &mut World) {
+    let inbox = subscribe(world);
+    world.insert_non_send(Inbox(inbox));
+    world.insert_non_send(Held::default());
+    world
+        .get_resource_or_init::<Schedules>()
+        .add_systems(LayerNoticeDrain, |world: &mut World| {
+            let notices: Vec<_> = world.non_send::<Inbox>().0.try_iter().collect();
+            for notice in notices {
+                if let LayerNotice::SwitchBootHeld { seat } = notice {
+                    let kept = holding(world);
+                    world.non_send_mut::<Held>().0.push((seat, kept));
+                }
+            }
+        });
+}
 
 fn scripted(on_boot: &'static str) -> FakeShiori {
     FakeShiori::Scripted(Box::new(move || standard_script(on_boot)))
@@ -38,9 +68,7 @@ fn switched_in(on_boot: &'static str) -> FakeShiori {
 
 /// 材料を預かって待っているか。
 fn holding(world: &World) -> bool {
-    world
-        .get_non_send::<BetweenHold>()
-        .is_some_and(|hold| hold.0.is_some())
+    world.get_non_send::<BetweenHold>().is_some()
 }
 
 /// B への切替を頼み、待ちに入るまで回す（受理・待ちに入った・B を起こした回数）。
@@ -59,13 +87,13 @@ fn switch_to_b_until_held(rig: &mut SwitchRig) -> (SwitchVerdict, bool, usize) {
     (verdict, held, rig.calls("B").len())
 }
 
-/// 上書きの口が待ちを立てると、全窓を閉じた後で起こさずに戻り、段は送り出しのまま材料を預かる。
+/// 印が待たせる切替は、全窓を閉じた後で起こさずに戻り、段は送り出しのまま材料を預かる。
 #[test]
-fn switch_to_waits_after_closing_windows_when_the_hook_holds() {
+fn switch_to_waits_after_closing_windows_when_the_mark_holds() {
     let tmp = TempPath::new("ghost-switch-between-hold");
     let root = root_with(&tmp, &["A", "B"]);
     let mut world = switching_world(&root, "B");
-    world.insert_resource(HOLDING);
+    world.insert_resource(mark("B", Some(GhostSeatId::FIRST)));
 
     let ((), events) = capture(|| {
         switch_to(
@@ -93,9 +121,11 @@ fn switch_to_waits_after_closing_windows_when_the_hook_holds() {
 #[test]
 fn resume_between_boots_the_held_target() {
     let mut rig = running_a_on(
-        HOLDING,
+        NO_BODY,
         vec![("A", scripted(r"\0A\e")), ("B", switched_in(r"\0B\e"))],
     );
+    rig.world
+        .insert_resource(mark("B", Some(GhostSeatId::FIRST)));
 
     let held = switch_to_b_until_held(&mut rig);
     let (booted, events) = capture(|| {
@@ -124,14 +154,72 @@ fn resume_between_boots_the_held_target() {
     );
 }
 
-/// 上書きの口が待ちを立てなければ、前に残った印があってもその場で起こしに行き、印は残らない。
-/// 待ちの無い `resume_between` は warn を 1 件残すだけ。
+/// 待たせるのは、切替先のフォルダが印と同じ（大文字小文字は見ない）で、印の席が無いか切り替える席と同じ切替だけ。
+/// 待たせる切替は `switch_to` が戻る前に受け手へ知らせ、待たせない切替は知らせずにその場で起こす。
 #[test]
-fn switch_to_boots_at_once_without_a_hold_from_the_hook() {
+fn only_the_switch_named_by_the_mark_is_held_and_told() {
+    let tmp = TempPath::new("ghost-switch-between-mark");
+    let root = root_with(&tmp, &["A", "B"]);
+    let first = GhostSeatId::FIRST;
+    let mut seats = World::new();
+    let [_, another] = ["A", "C"].map(|name| {
+        let names = GhostSeatNames {
+            name: name.to_owned(),
+            sakura_name: String::new(),
+        };
+        GhostSeatIndex::allocate(&mut seats, names).0
+    });
+    let cases = [
+        ("印が無い", BootHold(None), false, 0),
+        ("頼んだ席", mark("B", Some(first)), true, 0),
+        ("大文字小文字が違う", mark("b", Some(first)), true, 0),
+        ("頼んだ席が決まっていない", mark("B", None), true, 0),
+        ("切替先が違う", mark("A", Some(first)), false, 1),
+        (
+            "切替先が違い、席も決まっていない",
+            mark("A", None),
+            false,
+            1,
+        ),
+        ("頼んだ席でない席", mark("B", Some(another)), false, 1),
+    ];
+    for (what, mark, held, skipped) in cases {
+        let mut world = switching_world(&root, "B");
+        register_held_receiver(&mut world);
+        world.insert_resource(mark);
+
+        let ((), events) = capture(|| switch_to(&mut world, first, ChangeHandoff { script: None }));
+
+        let told = std::mem::take(&mut world.non_send_mut::<Held>().0);
+        let skips: Vec<_> = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("install_overwrite_skipped"))
+            .map(|e| (e.level, e.target.as_str()))
+            .collect();
+        assert_eq!(
+            (
+                holding(&world),
+                told,
+                count_event(&events, "ghost_switch_no_context"),
+                skips,
+            ),
+            (
+                held,
+                if held { vec![(first, true)] } else { vec![] },
+                usize::from(!held),
+                vec![(tracing::Level::DEBUG, "areka::install::desk::overwrite"); skipped],
+            ),
+            "{what}: (待ち・(知らせの席, 材料が在る)・起こす試み・見送りの記録): {events:?}"
+        );
+    }
+}
+
+/// 印が無ければその場で起こしに行く。待ちの無い `resume_between` は warn を 1 件残すだけ。
+#[test]
+fn switch_to_boots_at_once_without_a_mark() {
     let tmp = TempPath::new("ghost-switch-between-no-hold");
     let root = root_with(&tmp, &["A", "B"]);
     let mut world = switching_world(&root, "B");
-    hold_between(&mut world);
 
     let ((), events) = capture(|| {
         switch_to(
@@ -158,13 +246,15 @@ fn switch_to_boots_at_once_without_a_hold_from_the_hook() {
 #[test]
 fn resume_between_falls_back_to_default_when_the_target_fails() {
     let mut rig = running_a_on(
-        HOLDING,
+        NO_BODY,
         vec![
             ("A", scripted(r"\0A\e")),
             ("B", FakeShiori::WiringFail),
             (DEFAULT_GHOST_FOLDER, scripted(r"\0emo2\e")),
         ],
     );
+    rig.world
+        .insert_resource(mark("B", Some(GhostSeatId::FIRST)));
 
     let held = switch_to_b_until_held(&mut rig);
     let (fell_back, events) = capture(|| {

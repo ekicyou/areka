@@ -23,7 +23,6 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use crate::body_systems::BodySystems;
 use crate::boot_config::{LastResort, resolve_balloon_or_last_resort};
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, pick_index, running_folder};
 use crate::ghost_session::{
@@ -161,7 +160,7 @@ pub(crate) use notice::{drop_switch_for_close, on_ghost_stopped};
 
 #[path = "ghost_switch_between.rs"]
 mod between;
-pub use between::{hold_between, resume_between};
+pub use between::resume_between;
 
 #[cfg(test)]
 #[path = "ghost_switch_between_tests.rs"]

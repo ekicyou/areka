@@ -2,9 +2,9 @@
 //!
 //! 背景のスレッドから預かった書庫（高々 1 件）を段で進める: 預かった → 切替を頼んだ → 展開中 →
 //! 起こし直した。預かったら切替の入口（`request_ghost_switch`）へ「同じフォルダ・知らせなし・出どころ＝自動」で頼む
-//! （再生中の台詞の終わりは kanade の保留が待つ）。`switch_to` が全窓を閉じた直後・起こす前に
-//! 呼ぶ [`run_between`] が「降ろした」を背景のスレッドへ返して起こすのを待たせ、背景のスレッドが
-//! 展開し終えた答え [`extracted`] で切替を続け、定常到達 [`on_steady`] で背景のスレッドへ返事をする。
+//! （再生中の台詞の終わりは kanade の保留が待つ）。頼んでいる間は印（[`boot_hold`]）を立て、切替の
+//! 道筋は全窓を閉じた後に起こすのを待たせて知らせる。受けた [`run_between`] が「降ろした」を背景の
+//! スレッドへ返し、背景のスレッドが展開し終えた答え [`extracted`] で切替を続け、定常到達 [`on_steady`] で背景のスレッドへ返事をする。
 //! 展開の成否によらず、切替の道筋はそのまま進む。
 
 use areka_actor::ReplySender;
@@ -18,9 +18,9 @@ use super::{InstallDesk, reply_to, with_desk};
 use crate::install::worker::OverwriteAnswer;
 use areka_interface::boot_context::BootContext;
 use areka_interface::exit::FirstExit;
+use areka_interface::marks::BootHoldFor;
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch, resume_between,
-    switch_in_flight,
+    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, resume_between, switch_in_flight,
 };
 
 /// 預かった書庫の段。
@@ -146,17 +146,23 @@ fn request(world: &mut World) {
     with_desk(world, |desk| desk.overwrite = Some(pending));
 }
 
-/// 降ろして全窓を閉じた直後・起こす前（`switch_to` から）: 段が「切替を頼んだ」で、切替の予約の
-/// 切替先が預かった宛先と同じ（フォルダ名の 1 つの規則）ときだけ、「降ろした」を背景のスレッドへ
-/// 返して起こすのを待たせる。返せなければ待たせない（`switch_to` がそのまま起こす）。
-pub(super) fn run_between(world: &mut World) {
-    let seat = requested_seat(world);
-    let target = seat
-        .and_then(|seat| switch_in_flight(world, seat))
-        .map(|f| f.target.folder.clone());
+/// 段が「切替を頼んだ」の間だけ、起こすのを待たせる切替先と頼んだ席。
+pub(super) fn boot_hold(desk: &InstallDesk) -> Option<BootHoldFor> {
+    let pending = desk.overwrite.as_ref()?;
+    let Stage::Requested(_, _, seat) = pending.stage else {
+        return None;
+    };
+    Some(BootHoldFor {
+        folder: pending.folder.clone(),
+        seat,
+    })
+}
+
+/// 席 `seat` の切替が、降ろして全窓を閉じた後に起こすのを待っている: 「降ろした」を背景のスレッドへ
+/// 返す。返せなければ、待たせた切替を続けて起こす。
+pub(super) fn run_between(world: &mut World, seat: GhostSeatId) {
     // 並びと、起動中のゴーストの場所（根の下のゴーストのときだけ）。
-    let running = seat
-        .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
+    let running = areka_session::ghost_session::seat_current(world, seat)
         .and_then(|c| c.ghost.folder.as_ref().map(|_| c.ghost.dir.clone()));
     let roots = world
         .get_resource::<BootContext>()
@@ -168,8 +174,7 @@ pub(super) fn run_between(world: &mut World) {
         if !matches!(pending.stage, Stage::Requested(..)) {
             return false;
         }
-        let ours = target.is_some_and(|t| same_folder_name(&t, &pending.folder));
-        let (true, Some((roots, running))) = (ours, roots) else {
+        let Some((roots, running)) = roots else {
             tracing::debug!(
                 event = "install_overwrite_skipped",
                 folder = %pending.folder,
@@ -198,8 +203,8 @@ pub(super) fn run_between(world: &mut World) {
         });
         true
     });
-    if down == Some(true) {
-        hold_between(world);
+    if down != Some(true) {
+        resume_between(world);
     }
 }
 

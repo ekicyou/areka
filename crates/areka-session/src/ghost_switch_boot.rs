@@ -11,10 +11,10 @@ use areka_interface::switch_in_flight::{
 
 /// 切替先を起こす。
 ///
-/// 席の予約の切替先へ: 席のゴーストを同期で降ろす → 席の窓を閉じる → 本体の上書きの口 → [`boot_into`]（由来＝切替で
+/// 席の予約の切替先へ: 席のゴーストを同期で降ろす → 席の窓を閉じる → [`boot_into`]（由来＝切替で
 /// 来た〔予約に起動の知らせが在ればネットワーク更新で読み直した〕・経路＝切替）。成功なら段を「迎え入れ（切替先）」に。同期の失敗は、切替先が既定なら致命、
 /// そうでなければ [`switch_to_default`]（窓は投函していないので壊れた切替先の窓は生えない）。
-/// 上書きの口が [`hold_between`] を呼んだら起こさずに戻り、[`resume_between`] が続きを起こす（段は送り出しのまま）。
+/// 印 [`BootHold`](areka_interface::marks::BootHold) が待たせる切替なら起こさずに戻り、[`resume_between`] が続きを起こす（段は送り出しのまま）。
 ///
 /// shiori の読み直し（窓口自身の予約・[`crate::reload::wants_runtime_only`]）だけは降ろさず・窓を閉じず・
 /// 起動中のゴーストへ入れる一周も回さずに、[`rebuild_runtime_in_place`] で実行系だけを組み直す。組み直せたら段を「迎え入れ（切替先）」に。
@@ -36,7 +36,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         return;
     };
     // shiori の読み直し（窓口自身の予約）: 窓・seriko・loop ticker を残して実行系だけを組み直す。
-    // `take_down`・`close_windows_for_restart`・`run_overwrite_between` は呼ばない。
+    // `take_down`・`close_windows_for_restart`・`boot_or_hold` は呼ばない。
     if crate::reload::wants_runtime_only(world, seat) {
         match rebuild_runtime_in_place(world, seat, &target.name) {
             RuntimeRebuild::Rebuilt => {
@@ -93,10 +93,6 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         return;
     }
     let closed = Some(close_windows_for_restart(world, seat));
-    // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で
-    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の材料の無い印は先に消す。
-    super::between::clear_stale_hold(world);
-    (BodySystems::of(world).overwrite_between)(world);
     let arrival = ArrivalPending::Changed {
         prev: prev_face(&prev),
         script: handoff.script.clone(),

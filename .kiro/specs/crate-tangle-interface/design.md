@@ -148,7 +148,7 @@ graph TB
 | `SeatWindowsChanged`（スコープを足す） | `Update` の `frame_system` | `frame_system` の後 | 窓を隠す印だけ。その場で付けるので、読む相は今と同じ値を読む。入力の差し込み・マウスの知らせを閉じること・本体の関数は、窓が OS の窓になる前に済む |
 | `RuntimeWired`・`SeatBound` | 刻みの外（起動）・`Input`（切替の取り出し）・`Update`（`ghost_quit_system`） | 戻る前・`frame_system` の前 | 席のメニューの結線。`Input` で今ある席を据え直した刻みは、`icon_actions::run` → `open_from_tray` が前の結線を読みうるので、`open_from_tray` の先頭でメニューの知らせを取り出す（Risks 1）。台本の要求の席は、受け端が汲む時に自分で `SeatBound` を読むので遅れない |
 | `SwitchEnded`・`SeatSteady` | `Update` の `ghost_quit_system`、OS のセッションの終了 | 知らせを送った `on_notice` の直後（`run_ghost_quit_phase` が 1 件ごとに `drain_before_frame` を呼ぶ） | 無い。まとめて後で取り出すと、同じ刻みに続く `BootTalkEnded` の処理が先に走り、ほかのゴーストへの `homeurl` の問い合わせと `OnOtherGhostBooted` の順が入れ替わる（7.3 のレビューで見つけた） |
-| `SwitchBootHeld` | 切替で降ろした直後（`Input` か `Update`） | `frame_system` の前 | 無い。起こす材料は areka-session の `BetweenHold` が持つ |
+| `SwitchBootHeld` | 切替で降ろした直後（`Input` か `Update`） | 知らせを送った直後（`switch_to` の中の `boot_or_hold` が `drain_before_frame` を呼ぶ・7.5） | 無い。起こす材料は areka-session の `BetweenHold` が持つ |
 | `SkinPhaseEnded` | `Update` の `frame_system`（`frame/switch.rs:100`） | `frame_system` の後 | 読み直しの印 `ReloadInFlight`。同じ `frame_system` の後ろの相に読むものは無い（Risks 2） |
 | `ExitStarted` | `begin_close`（刻みの外の 2 か所） | `begin_close` が戻る前 | 無い。送った手続きの中で受け手が済む |
 
@@ -271,7 +271,7 @@ sequenceDiagram
     Runner->>Subs: 送った数が増えていれば段をもう 1 回回す
 ```
 
-- 取り出しを回す系は、刻みの中の 3 か所に置く。`Input` の頭、`Update` の `frame_system` の前（`ghost_quit_system` の後）、`frame_system` の後である。このほかに、`run_ghost_quit_phase` が kanade の通知を 1 件処理するたびに `drain_before_frame` を呼ぶ（7.3）。
+- 取り出しを回す系は、刻みの中の 3 か所に置く。`Input` の頭、`Update` の `frame_system` の前（`ghost_quit_system` の後）、`frame_system` の後である。このほかに、`run_ghost_quit_phase` が kanade の通知を 1 件処理するたびに（7.3）、`boot_or_hold` が `SwitchBootHeld` を送った直後に（7.5）、`drain_before_frame` を呼ぶ。
 - `Input` と `ghost_quit_system` で送った知らせは、`frame_system` の前に処理が終わる。`frame_system` は、今と同じに、受け手の処理が済んだ状態を読む。`frame_system` で送った知らせは、その直後に処理が終わり、同じ刻みの `UISetup`（窓が OS の窓になる段）と描画の段より前に済む（3.3・3.4）。
 - 受け手が処理の中で次の知らせを送ることがある。取り出しは、送った数が増えなくなるまで段を回す。8 回で止まらなければ `error!` を残して抜ける。
 - 段の中の順は areka-input → areka-session → areka の順にする（`LayerNoticeOrder` の 3 つの組）。

@@ -1,7 +1,7 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
 use areka_interface::layer_notice::{LayerNoticeDrain, LayerNoticeOrder, subscribe};
-use areka_interface::marks::BusyMarks;
+use areka_interface::marks::{BootHold, BootHoldFor, BusyMarks};
 use areka_interface::reload_in_flight::{ReloadOrigin, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
@@ -26,6 +26,7 @@ use super::*;
 use crate::ghost_session::{commit_ghost_windows, prepare_ghost_windows, register_systems};
 use crate::ghost_switch::{
     BUSY_INSTALL, BUSY_UPDATE, GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch,
+    resume_between,
 };
 use crate::ghost_switch_test_support::{FakeShiori, RigSample, SwitchRig};
 use crate::reload::{RefusedReason, ReloadRequest, ReloadVerdict, request_reload};
@@ -51,7 +52,6 @@ fn take_log() -> Vec<&'static str> {
 pub(crate) const RECORDING: BodySystems = BodySystems {
     bind_seat: |_, _| {},
     forget_seat: |_, _| {},
-    overwrite_between: |_| record("overwrite_between"),
     cue_sinks: |world| {
         record("cue_sinks");
         (NO_BODY.cue_sinks)(world)
@@ -130,7 +130,7 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
     );
 }
 
-/// 届いた知らせの名前をスレッドの記録へ足し、知らせを写して残す受け手。
+/// 届いた知らせの名前をスレッドの記録へ足し、知らせを写して残す受け手。待たせた切替は、受けたその場で続きを起こす。
 #[derive(Default)]
 struct Told(Vec<LayerNotice>);
 
@@ -154,8 +154,12 @@ fn register_recording_receiver(world: &mut World) {
                         ..
                     } => "SwitchEnded(true)",
                     LayerNotice::SeatSteady { .. } => STEADY,
+                    LayerNotice::SwitchBootHeld { .. } => "SwitchBootHeld",
                     _ => "other_notice",
                 });
+                if let LayerNotice::SwitchBootHeld { .. } = notice {
+                    resume_between(world);
+                }
             }
             world.non_send_mut::<Told>().0.extend(notices);
         })
@@ -185,7 +189,7 @@ fn silent() -> FakeShiori {
 
 /// A を窓ごと起こして定常にし、B へ切り替えて B の窓と定常まで回す。窓を開くたびに `SeatWindowsChanged` が 1 件、
 /// 起こすたびに `cue_sinks` の後で `RuntimeWired` → `SeatBound` が 1 件ずつ（鍵は同じ）届く。
-/// `overwrite_between` は B の `cue_sinks` より前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
+/// B への切替は印で待たせる。`SwitchBootHeld` は B の `cue_sinks` より前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
 #[test]
 fn notices_and_body_slots_follow_the_boot_and_switch_order() {
     reset();
@@ -212,6 +216,10 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
         .is_ok();
     rig.boot("A");
     let a_ready = rig.pump_input_until(|_| count(STEADY) == 1 && count(WINDOWS) == 1);
+    rig.world.insert_resource(BootHold(Some(BootHoldFor {
+        folder: "B".to_owned(),
+        seat: Some(GhostSeatId::FIRST),
+    })));
     let verdict = request_ghost_switch(
         &mut rig.world,
         GhostSeatId::FIRST,
@@ -255,7 +263,7 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
     let windows_after_wiring = [
         wired.first(),
         windows.first(),
-        positions("overwrite_between").first(),
+        positions("SwitchBootHeld").first(),
         wired.get(1),
         windows.get(1),
     ]
@@ -279,7 +287,7 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
                 "RuntimeWired",
                 "SeatBound",
                 STEADY,
-                "overwrite_between",
+                "SwitchBootHeld",
                 "cue_sinks",
                 "RuntimeWired",
                 "SeatBound",

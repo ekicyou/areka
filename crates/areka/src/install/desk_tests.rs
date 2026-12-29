@@ -83,9 +83,14 @@ impl Rig {
         is_busy(&self.world);
     }
 
-    fn marked(&self) -> bool {
+    /// 忙しさの印と、起こすのを待たせる印（切替先のフォルダ・頼んだ席）。
+    fn marks(&self) -> (bool, Option<(String, u32)>) {
         is_busy(&self.world);
-        areka_interface::marks::is_busy(&self.world, BUSY_INSTALL)
+        let hold = self.world.resource::<BootHold>().0.as_ref();
+        (
+            areka_interface::marks::is_busy(&self.world, BUSY_INSTALL),
+            hold.map(|hold| (hold.folder.clone(), hold.seat.expect("頼んだ席").get())),
+        )
     }
 
     fn submit_one(&mut self) {
@@ -639,32 +644,46 @@ fn an_unavailable_switch_returns_the_archive_with_one_warning() {
 }
 
 /// 「切替を頼んだ」の段でも、切替の予約の切替先が預かった宛先と違う（その間に利用者や台本が頼んだ
-/// 別のゴーストへの切替）なら、全窓を閉じた直後の口は答えず `debug!(install_overwrite_skipped)` を
+/// 別のゴーストへの切替）なら、`switch_to` は全窓を閉じた後も待たせず、窓口は答えずに `debug!(install_overwrite_skipped)` を
 /// 残す（背景のスレッドは待ったまま）。切替先が預かった宛先なら（ASCII の大文字小文字は無視）、自分では
 /// 展開せずに「降ろした」と宛先の並び・起動中のゴーストの場所を背景のスレッドへ返す。
 #[test]
 fn run_between_answers_down_only_on_the_switch_to_the_held_destination() {
     let tmp = TempPath::new("desk-overwrite-between");
     let root = root_with_ghost(&tmp, "A");
-    let mut rig = Rig::new();
-    rig.world
-        .insert_resource(areka_session::reload::test_support::boot_context(
-            root.dir(),
-            &root,
-        ));
-    let kanade = rig.put_ghost(root.ghost_dir("A"));
-    let answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
-    rig.drain();
-    assert_eq!(
-        change_requests(&kanade),
-        vec![("A".to_owned(), false, "automatic")],
-        "「切替を頼んだ」へ進む"
-    );
     let marker = root.ghost_dir("A").join("ghost/master/overwritten.txt");
+    let switched_to = |folder: &str| {
+        let mut rig = Rig::new();
+        rig.world.insert_non_send(wintf::AppExit::new());
+        rig.world
+            .insert_resource(areka_session::reload::test_support::boot_context(
+                root.dir(),
+                &root,
+            ));
+        let kanade = rig.put_ghost(root.ghost_dir("A"));
+        let answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
+        rig.drain();
+        assert_eq!(
+            change_requests(&kanade),
+            vec![("A".to_owned(), false, "automatic")],
+            "「切替を頼んだ」へ進む"
+        );
+        rig.world
+            .first_seat_map_mut::<SwitchInFlight>()
+            .expect("席の表に在る")
+            .target
+            .folder = folder.to_owned();
+        let ((), events) = capture(|| {
+            areka_session::ghost_switch::switch_to(
+                &mut rig.world,
+                GhostSeatId::FIRST,
+                areka_kanade::ChangeHandoff { script: None },
+            )
+        });
+        (rig, answer, events)
+    };
 
-    rig.world
-        .put_first_seat_map(reservation(SwitchStage::SendOff));
-    let ((), other) = capture(|| run_overwrite_between(&mut rig.world));
+    let (_rig, answer, other) = switched_to("B");
     assert_eq!(
         events_named(&other, "install_overwrite_skipped").len(),
         1,
@@ -675,15 +694,15 @@ fn run_between_answers_down_only_on_the_switch_to_the_held_destination() {
         "背景のスレッドは待ったまま"
     );
 
-    rig.world
-        .first_seat_map_mut::<SwitchInFlight>()
-        .expect("席の表に在る")
-        .target
-        .folder = "a".to_owned();
-    let ((), ours) = capture(|| run_overwrite_between(&mut rig.world));
+    let (_rig, answer, ours) = switched_to("a");
     assert!(
         events_named(&ours, "install_overwrite_done").is_empty(),
         "{ours:?}"
+    );
+    assert!(
+        events_named(&ours, "install_overwrite_skipped").is_empty()
+            && events_named(&ours, "ghost_switch_no_context").is_empty(),
+        "見送らず、起こさない: {ours:?}"
     );
     match answer.try_recv() {
         Ok(Some(OverwriteAnswer::Down {
@@ -701,6 +720,59 @@ fn run_between_answers_down_only_on_the_switch_to_the_held_destination() {
         _ => panic!("「降ろした」を返す"),
     }
     assert!(!marker.exists(), "窓口は展開しない");
+}
+
+/// 待たせた切替の知らせを受けても「降ろした」を返せなければ（預かった書庫が無い・起動の文脈が無い・背景の
+/// スレッドが答えを待っていない）、待たせた切替の続きを頼む。返せたら頼まない。
+#[test]
+fn a_held_switch_that_cannot_be_answered_is_resumed() {
+    let tmp = TempPath::new("desk-overwrite-unanswered");
+    let root = root_with_ghost(&tmp, "A");
+    let mut got = Vec::new();
+    for (asked, context, waiting) in [
+        (true, true, true),
+        (false, true, true),
+        (true, false, true),
+        (true, true, false),
+    ] {
+        let mut rig = Rig::new();
+        rig.world
+            .insert_resource(areka_session::reload::test_support::boot_context(
+                root.dir(),
+                &root,
+            ));
+        let _kanade = rig.put_ghost(root.ghost_dir("A"));
+        let mut answer = asked.then(|| rig.ask_overwrite(ghost_archive(&tmp, "A")));
+        rig.drain();
+        if !context {
+            rig.world.remove_resource::<BootContext>();
+        }
+        if !waiting {
+            answer = None;
+        }
+        let ((), events) = capture(|| {
+            areka_interface::layer_notice::tell(
+                &rig.world,
+                areka_interface::layer_notice::LayerNotice::SwitchBootHeld {
+                    seat: GhostSeatId::FIRST,
+                },
+            );
+            drain_layer_notices(&mut rig.world);
+        });
+        let down = answer.is_some_and(|answer| {
+            matches!(answer.try_recv(), Ok(Some(OverwriteAnswer::Down { .. })))
+        });
+        got.push((
+            down,
+            events_named(&events, "ghost_switch_no_hold").len(),
+            events_named(&events, "install_overwrite_skipped").len(),
+        ));
+    }
+    assert_eq!(
+        got,
+        [(true, 0, 0), (false, 1, 0), (false, 1, 1), (false, 1, 0)],
+        "(降ろしたと返した, 続きを頼んだ, 見送りの記録) が (返せる・書庫が無い・文脈が無い・待っていない) の順で違う"
+    );
 }
 
 /// 席を持たない注文の宛先は交代モードの入り切りで替わるが、頼んだ後に替わっても、頼んだ席の切替の
@@ -736,7 +808,7 @@ fn toggling_the_ghost_swap_does_not_lose_the_overwrite_in_progress() {
     areka_session::ghost_swap::enter_for_test(&mut rig.world, b);
     assert_eq!(order_seat(&rig.world), Some(b), "注文の宛先は B へ替わった");
     rig.drain();
-    run_overwrite_between(&mut rig.world);
+    run_overwrite_between(&mut rig.world, GhostSeatId::FIRST);
 
     match answer.try_recv() {
         Ok(Some(OverwriteAnswer::Down { running, .. })) => {
@@ -779,10 +851,14 @@ fn is_busy_while_running_queued_or_holding_an_overwrite() {
     assert!(is_busy(&rig.world), "預かった上書き");
 }
 
-/// 窓口の操作を 1 つ進めるたびに、印が窓口の忙しさと同じになる（受け付ける・渡す・終える・背景のスレッドが
-/// 倒れる・居ない・席が降りる・書庫を預かってから起こし直すまで・書庫を返す・終了が始まる）。
+/// 窓口の操作を 1 つ進めるたびに、印が窓口の忙しさと同じになる。起こすのを待たせる印は、切替を頼んでいる間
+/// だけ宛先と頼んだ席を持つ（受け付ける・渡す・終える・背景のスレッドが倒れる・居ない・席が降りる・書庫を
+/// 預かってから起こし直すまで・切替が中止される・展開の最中に倒れる・書庫を返す・終了が始まる・頼んだ席が消える）。
 #[test]
 fn the_mark_follows_every_step_of_the_desk() {
+    const IDLE: (bool, Option<(&str, u32)>) = (false, None);
+    const BUSY: (bool, Option<(&str, u32)>) = (true, None);
+    const REQUESTED: (bool, Option<(&str, u32)>) = (true, Some(("A", 1)));
     let tmp = TempPath::new("desk-mark-steps");
     let root = root_with_ghost(&tmp, "A");
     let mut rig = Rig::new();
@@ -793,7 +869,7 @@ fn the_mark_follows_every_step_of_the_desk() {
         ));
     let _kanade = rig.put_ghost(root.ghost_dir("A"));
     let seat = GhostSeatId::FIRST;
-    let mut steps = vec![("据えた", rig.marked(), false)];
+    let mut steps = vec![("据えた", rig.marks(), IDLE)];
 
     for (ask, what) in [
         (DeskAsk::OrderDone, "終えた"),
@@ -802,63 +878,101 @@ fn the_mark_follows_every_step_of_the_desk() {
         let (worker, _orders) = mpsc::channel();
         with_desk(&mut rig.world, |desk| desk.worker = Some(worker));
         rig.submit_one();
-        steps.push(("受け付けた", rig.marked(), true));
+        steps.push(("受け付けた", rig.marks(), BUSY));
         rig.drain();
         assert!(rig.world.non_send::<InstallDesk>().queue.is_empty());
-        steps.push(("渡した", rig.marked(), true));
+        steps.push(("渡した", rig.marks(), BUSY));
         answer(&mut rig.world, ask);
-        steps.push((what, rig.marked(), false));
+        steps.push((what, rig.marks(), IDLE));
     }
 
     let (gone, _) = mpsc::channel();
     with_desk(&mut rig.world, |desk| desk.worker = Some(gone));
     rig.submit_one();
     rig.drain();
-    steps.push(("背景のスレッドが居ない", rig.marked(), false));
+    steps.push(("背景のスレッドが居ない", rig.marks(), IDLE));
 
     let mut order = order_of(&[Path::new("C:/a.nar")]);
     order.seat = Some(seat);
     assert_eq!(submit(&mut rig.world, order), SubmitVerdict::Queued);
-    steps.push(("席の依頼を受け付けた", rig.marked(), true));
+    steps.push(("席の依頼を受け付けた", rig.marks(), BUSY));
     crate::install::seat_gone::forget_install_seat(&mut rig.world, seat);
-    steps.push(("席が降りた", rig.marked(), false));
+    steps.push(("席が降りた", rig.marks(), IDLE));
 
     let down = rig.ask_overwrite(ghost_archive(&tmp, "A"));
     rig.drain();
-    steps.push(("書庫を預かって切替を頼んだ", rig.marked(), true));
-    run_overwrite_between(&mut rig.world);
+    steps.push(("書庫を預かって切替を頼んだ", rig.marks(), REQUESTED));
+    run_overwrite_between(&mut rig.world, seat);
     assert!(matches!(
         down.try_recv(),
         Ok(Some(OverwriteAnswer::Down { .. }))
     ));
-    steps.push(("降ろしたと返した", rig.marked(), true));
+    steps.push(("降ろしたと返した", rig.marks(), BUSY));
     areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
     let (reply, _done) = reply_channel();
     answer(&mut rig.world, DeskAsk::Extracted { reply });
-    steps.push(("展開し終えた", rig.marked(), true));
+    steps.push(("展開し終えた", rig.marks(), BUSY));
     on_steady(&mut rig.world);
-    steps.push(("定常に入った", rig.marked(), false));
+    steps.push(("定常に入った", rig.marks(), IDLE));
 
     drop(rig.ask_overwrite(ghost_archive(&tmp, "A")));
     rig.drain();
-    steps.push(("また預かった", rig.marked(), true));
-    run_overwrite_between(&mut rig.world);
-    steps.push(("降ろしたと返せなかった", rig.marked(), false));
+    steps.push(("また預かった", rig.marks(), REQUESTED));
+    run_overwrite_between(&mut rig.world, seat);
+    steps.push(("降ろしたと返せなかった", rig.marks(), IDLE));
+    areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
+
+    let down = rig.ask_overwrite(ghost_archive(&tmp, "A"));
+    rig.drain();
+    steps.push(("中止の前", rig.marks(), REQUESTED));
+    areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
+    rig.drain();
+    steps.push(("切替が中止された", rig.marks(), BUSY));
+    on_steady(&mut rig.world);
+    steps.push(("定常で頼み直した", rig.marks(), REQUESTED));
+    run_overwrite_between(&mut rig.world, seat);
+    assert!(matches!(
+        down.try_recv(),
+        Ok(Some(OverwriteAnswer::Down { .. }))
+    ));
+    steps.push(("また降ろしたと返した", rig.marks(), BUSY));
+    answer(&mut rig.world, DeskAsk::WorkerPanicked);
+    steps.push(("展開の最中に倒れた", rig.marks(), IDLE));
     areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
 
     let _returned = rig.ask_overwrite(ghost_archive(&tmp, "B"));
     rig.drain();
-    steps.push(("起動中でない宛先の書庫を返した", rig.marked(), false));
+    steps.push(("起動中でない宛先の書庫を返した", rig.marks(), IDLE));
 
     let _answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
     rig.drain();
     rig.submit_one();
-    steps.push(("終了の前", rig.marked(), true));
+    steps.push(("終了の前", rig.marks(), REQUESTED));
     let _ = begin_close(&mut rig.world);
-    steps.push(("終了が始まった", rig.marked(), false));
+    steps.push(("終了が始まった", rig.marks(), IDLE));
 
-    for (step, marked, want) in steps {
-        assert_eq!(marked, want, "{step}");
+    let mut rig = Rig::new();
+    rig.world
+        .insert_resource(areka_session::reload::test_support::boot_context(
+            root.dir(),
+            &root,
+        ));
+    let _kanade = rig.put_ghost(root.ghost_dir("A"));
+    let _answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
+    rig.drain();
+    steps.push(("席が消える前", rig.marks(), REQUESTED));
+    areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
+    areka_placement::seat::forget_seat(&mut rig.world, seat);
+    rig.drain();
+    steps.push(("頼んだ席が消えた", rig.marks(), BUSY));
+
+    for (step, (busy, hold), want) in steps {
+        let hold = hold.as_ref().map(|(folder, seat)| (folder.as_str(), *seat));
+        assert_eq!(
+            (busy, hold),
+            want,
+            "{step}: (忙しい, (待たせる切替先, 頼んだ席))"
+        );
     }
 }
 
