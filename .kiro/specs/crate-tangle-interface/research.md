@@ -735,3 +735,132 @@ B に次を足す。
 | areka | 0 | 0 |
 
 束と記録の名前を名指す所（`crates/` の `.rs`・本番とテスト）: `SessionHooks` 40 ファイル 101 か所、`BodySystems` 28 ファイル 72 か所、`BODY_SYSTEMS` 19 ファイル 25 か所、`InputHooks` 4 ファイル 6 か所、`TooltipPort` 5 ファイル 16 か所、`session_hooks_missing` 3 か所、`body_systems_missing` 5 か所、`input_hooks_missing` 3 か所、`tooltip_port_missing` 1 か所、`settings_open_skipped` 2 か所。
+
+### 16.7 コードを読んで確かめた 3 つの答え（タスク 1.2）
+
+設計の Risks 1・2・7 を、本番のソースの呼び出しをたどって確かめた。ビルドとテストは動かしていない。場所は `crates/` からの道で、フォルダ名の後の `src/` を省く。
+
+| Risks | 問い | 答え |
+|---|---|---|
+| 1 | `Input` で席を据えた後の系が、席のメニューの結線を読むか | **読む系が 1 つ在る。** 通知領域のアイコンの右クリックを受ける `icon_actions::run` |
+| 2 | 差し替えの相の後の相が、読み直しの印を読むか | **読む相は無い** |
+| 7 | ツールチップの窓の関数が、刻みの外から呼ばれるか | **areka では呼ばれない。** ただし、刻みの外で席を起こしうる手続きが、設計の表のほかに 1 つ在る（Win32 のメニューの `finish`） |
+
+**Risks 1: 席のメニューの結線（`MenuWiring`）**
+
+`Input` で席を据える道は 5 つ在る。
+
+| 系 | 据える席 | 順の決まり |
+|---|---|---|
+| `drain_change_requests`（`areka-session/ghost_switch_entry.rs:26`） | 今ある席（切替・読み直し）。交代モードで眠っているゴーストが切替先なら新しい席（`to_sleeping`） | `dispatch_pointer_events` の後 |
+| `drain_call_requests`（`areka-session/ghost_call_progress.rs:36`） | 新しい席 | 同上 |
+| インストールの `desk::drain`（`areka/install/mod.rs:153`。`overwrite.rs:225,236` の `resume_between`） | 今ある席 | 同上 |
+| `startup_call::run`（`areka/install/mod.rs:156`） | 新しい席 | 決まりが無い |
+| `poll_menu_outcome`（`areka/menu/reactor_show.rs:262`）。`settle` → `act` → `ghost_frame` の項目の動作 → `request_ghost_switch` → `to_sleeping` → `start_call` → `advance` → `boot_extra_seat_with` | 新しい席（交代モードで眠っているゴーストを選び、写しを待たないとき） | `poll_menu_query` の後 |
+
+`MenuWiring` を読む所と、影響:
+
+| 読む所 | 呼ぶ系 | 影響 |
+|---|---|---|
+| `handle_release`（`areka/menu/trigger.rs:269,300`）と、そこから呼ぶ `ask`（`:323`） | `dispatch_pointer_events` | 無い。今ある席を据える系は、どれもこの後に走る |
+| `open_from_tray` の `refusal`（`areka/menu/tray_open.rs:67`）と、そこから呼ぶ `ask` | `icon_actions::run`（`areka/menu/mod.rs:396-399`。`poll_menu_outcome` の後） | **在る。** 席を据える系との順は決まっておらず、後に走りうる |
+
+- 設計が例に挙げた `poll_menu_query` は `MenuWiring` を読まない。受け付けた時の写し（`MenuDesk.pending`）を使う。`poll_menu_outcome`・`thumbnail::follow`・`poll_reset_raise` も読まない。
+- 直さないと、席を据え直したのと同じ刻みにアイコンの右クリックが届いたとき、`ask` が前のゴーストの kanade へ項目名を聞く。前の kanade は止まっているので送れず、メニューは既定の項目名で出る。今は新しいゴーストへ聞くので、5.1 と 5.3 に反する。
+- 新しい席はアイコンがまだ無いので、当たらない。
+
+**Risks 2: 読み直しの印（`ReloadInFlight`）**
+
+- `run_switch_phase`（`areka-runtime/frame/switch.rs:78-102`）の後に走る相（`areka-runtime/frame.rs` の `run_seat_phases`）が呼ぶ束の口は、`kanade`・`seriko_sink`・`events_withheld`・`menu_open`・`ghost_folder`・`scope_windows_changed` である。どれも `ReloadInFlight` を読まない。
+- `reload.rs` の外で読む所は 5 つで、どれも別の時に走る: `ghost_call.rs:159`（呼び出しの入口）、`ghost_swap/director.rs:146`（`Update` の `frame_system` の前）、`switch_seat.rs:90`（席の忘れ）、`areka/mcp/get_status.rs:45` と `mcp/resolve.rs:82`（`Input`）。
+- `skin_phase_ended`（`areka-session/reload.rs:780`）は、次の段が在れば `SkinSwitchInFlight` も新しく置く。段は `Waiting` である。後の相でこれを読むのは `scope_add::switch_committed`（`areka-runtime/frame/scope_add.rs:288`）だけで、`Committed` のときだけ真を返す。印が無くても `Waiting` でも偽なので、答えは変わらない。
+- 変わる点が 1 つ在る。次の段が在る読み直し（シェルの後にバルーン）では、kanade への「台詞の切れ目の待ち」の頼みが、同じフレームの後の相が送る知らせ（倍率の変わり・移動の終わりなど）より後になる。この頼みは印が無く（`raise` は無し）、kanade は切れ目を見張り始めるだけでイベントを送らない（`areka-kanade/schedule/talk_gap.rs` の `begin`）。同じフレームの後の相が送ったイベントに台詞が在れば、見張りがその台詞の後の切れ目を待ち、次の差し替えが遅くなることがありうる。
+
+**Risks 7: ツールチップと、刻みの外で World を借りる関数**
+
+- `OnTooltip` を呼ぶのは `apply_with`（`wintf/ecs/tooltip/system.rs:257-259`）だけである。入口は、`FrameFinalize` の系 `tooltip_frame` と、公開の関数 `tooltip::unregister` の 2 つ。後の関数は刻みの外からも呼べるが、areka のクレートは `OnTooltip` を差さず、wintf のツールチップの関数も呼ばない。使うのは wintf の例とテストだけである。
+- `TooltipPort` の 4 つの口を呼ぶのは `areka-input/tooltip_turn.rs` だけで、そこへ来る道は `Input` の系 `char_watch`（`char_watch.rs:102,437,560`）だけである。いつも刻みの中で走る。
+- 後で areka が `OnTooltip` を使うときは注意が要る。`FrameFinalize` は `frame_system` の後の取り出しより後なので、そこで送った知らせは次の刻みの頭まで残り、`layer_notice_left_undrained` になる。
+
+数え直した、刻みの外で World を借りて呼ばれる関数:
+
+| 種類 | 関数 | 取り出し |
+|---|---|---|
+| 窓の手続きが呼ぶ型（`&mut World`） | `OnCloseRequest`・`OnSessionEnd`・`OnFilesDropped`・`OnKeyDown`・`OnIconicThumbnail` の **5 種**。設計と同じ | 設計の表のとおり |
+| 窓の手続きとクリック透過の判定が呼ぶ型（`&World`） | `CursorQuery`（`wintf/ecs/cursor/mod.rs:53`。areka の関数は `areka-input/cursor_answer.rs:76,157`）。**設計に無い 1 種** | 要らない。World を書き換えられない |
+| `spawn_local` の仕事 | Win32 のメニューの `finish`（`areka/menu/trigger.rs:604`） | **要る。設計の表に無い** |
+| `spawn_local` の仕事 | 自動終了（`areka-session/smoke_exit.rs:22`） | 要らない。`quit_app` を呼ぶだけで、知らせを送らない |
+
+- Win32 のメニューは、WinUI3 のメニューを出せないときに使う。`finish` は表示が閉じた後に World を借り、選ばれた項目の動作を呼ぶ（`act`）。
+- その場で席を起こす項目が在る。交代モードの間に「ゴースト」から眠っているゴーストを選ぶと、`request_ghost_switch` → `to_sleeping` → `start_call`（`raise_event` は偽）→ `advance` と進み、写しを待たなければその場で新しい席を起こす（`areka-session/ghost_swap/handover.rs:89-101`・`ghost_call.rs:285-292`）。「すべて終了」も、隠れた席をその場で降ろす（`seat_closing.rs` の `close_hidden`）。
+- 取り出しを呼ばないと、窓への受け手の差し込みと結線が次の刻みまで遅れ、3.5 に反する。
+
+**答えで決まる、後のタスクのすること**
+
+| タスク | すること |
+|---|---|
+| 5.1 | 読み直しの印をその場で書く部分は**作らない**。`reload::skin_phase_ended` の全部を、areka-session の `SkinPhaseEnded` の受け手で行う。差し替えの相の中で書く `reload_skin_applied` は、この知らせに含めない（5.2 で直接の読み書きにする） |
+| 7.2 | ① メニューの受信端から知らせを取り出して処理する関数を 1 つ作り、取り出しの段の系と、`open_from_tray` の先頭（`refusal` より前）の両方から呼ぶ。`handle_release` と `poll_menu_query` は直さない。② Win32 のメニューの `finish` で、`act` の後に `drain_layer_notices` を呼ぶ。③ テストを 2 つ足す: 席を据え直した後、取り出しの前に `open_from_tray` を呼ぶと、新しい結線で聞く。`finish` から席が起きたら、戻る前に受け手が済んでいる |
+| 8.2 | 刻みの外の取り出しは**足さない**。注文と報告は `Input` の系の間だけでやり取りする |
+
+### 16.8 `Input` の系が走る順の測り（タスク 1.3）
+
+設計の Risks 8 の答え: **今の走る順は、登録した順と違う。** 名前で順を決めていない系は、`dispatch_pointer_events` の後では登録の**逆順**で走る。design.md の `input_slot` の節は登録順に走る前提で組の位置を決めているので、そのまま作ると今の順が変わる。
+
+**測り方**
+
+- 束の口を消す前のコード（`a96e148cb`）に一時的なテストを足し、本番と同じ登録をした World で `Input` を 1 回回した。登録したのは `EcsWorld::new`・`register_systems`（本体の束つき）・置き場の追加・Windows の通知・ツールチップの系である。窓は作らず、部品の土台のスレッドも起こしていない。
+- 走った順は、各系の「最後に走った時の番号」（bevy の `System::get_last_run`。系が 1 つ走るたびに進む）で並べた。記録の系を間に足すと順の決まり（グラフ）が変わり、測る相手の順を動かしうるので、足さなかった。`startup_call::run` は条件が偽で走らないので、実行の列の中の位置を見た。
+- 名前で決めていない所の順がビルドで変わらないかを見るため、3 つのビルドで測った: 今のまま、束の登録に決まりの無い空の組を足した形、wintf だけ `debug_assertions` を切った形（本番と同じく `debug_pointer_*` の 2 つが無い。空の組も入ったまま）。2 つ目のビルドでは続けて 3 回回し、3 回とも同じ順だった。ほかの 2 つは 1 回ずつである。リリースのビルドそのものでは測っていない。
+
+**測った順**
+
+3 つのビルドで同じだったのは、段 1〜9 の順と、段 3〜9 の中の順である。例外は「入れ替わる」と書いた 2 組。
+
+| 段 | 系（走った順） | 登録した所 |
+|---|---|---|
+| 1 | `poll_reset_raise`・`drain_no_user_break_signals`・`balloon_wheel`・`char_watch`・`startup_call::run`（5 つの中の順はビルドで変わる） | 1 つ目の位置・入力・入力・入力・2 つ目の位置 |
+| 2 | `drain_task_pool_commands` → `dispatch_pointer_events` | wintf |
+| 3 | `os_notification::handle_deliveries` → `roots::desk::drain` | `main.rs`（`register_systems` の後） |
+| 4 | `settings::collect_written` → `reactor::desk::pump` → `readme_window::drain_readme_loads`・`tooltip::wake_on_change`（この 2 つは入れ替わる）→ `mcp::drain` → `update::desk::drain` → `install::desk::drain` | 2 つ目の位置（`after_input`）。`wake_on_change` だけは `reactor::install` |
+| 5 | `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` | 入力 |
+| 6 | `poll_menu_query` → `poll_menu_outcome` → `icon_actions::run`・`thumbnail::follow`（この 2 つは入れ替わる） | 1 つ目の位置（`menu_poll`） |
+| 7 | `drain_other_ghost_lines` → `drain_call_requests` → `reload::drain` → `drain_switch_requests` → `drain_change_requests` → `drain_readme_requests` | areka-session |
+| 8 | `debug_pointer_leave` → `debug_pointer_state_changes`（デバッグのビルドだけ） | wintf |
+| 9 | `dispatch_drag_events` | wintf |
+
+段 1 と段 2 の前後も、`startup_call::run` と `poll_reset_raise` については名前で決まっていない。
+
+**組の置き場**
+
+今の順を保つ位置は次のとおり。設計とは 2 つの組の前後が逆になる。
+
+| 組 | 設計の位置 | 今の順に合う位置 | 入れる系 |
+|---|---|---|---|
+| `AfterInput` | 入力の 5 つの系の後 | `dispatch_pointer_events` の**後**、`drain_choice_selections`・`clear_box_hover_on_leave`・`clear_balloon_hover_on_leave` の**前** | `install::desk::drain`・`update::desk::drain`・`mcp::drain`・`reactor::desk::pump`・`drain_readme_loads`・`collect_written` |
+| `AfterUserBreak` | 中断を禁じる旗の取り出しの後、バルーンの離脱の前 | 上の 3 つの入力の系の**後**（areka-session の段 7 の系の前） | `poll_menu_query`・`poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow` |
+| どちらにも入れない | `poll_reset_raise` は `AfterUserBreak`、`startup_call::run` は `AfterInput` | `dispatch_pointer_events` の前（今と同じく組も順も付けない） | `poll_reset_raise`・`startup_call::run` |
+
+- `poll_menu_outcome` ほか 2 つを `AfterUserBreak` へ入れても輪にならない。汲む系の入る `AfterInput` が先に走るからである。
+- 2 つの組の名前は、この位置に合わない（`AfterInput` が入力の 3 つの系の前になる）。名前は 7.1 で付け直すのがよい。
+
+**置き場を試した結果**
+
+一時的に 2 つの組を作り、本体の系の登録を `register_systems` の末尾へ寄せて、同じテストで測った。
+
+| 置き方 | 今の順との違い |
+|---|---|
+| 上の表の置き方 | 段の順と、段 5〜9 の中の順は今と同じ（`debug_assertions` を切った形でも同じ）。違いは `handle_deliveries` が段 4 の後、段 5 の前へ動くことだけ。段 1 の中は、今もビルドで変わる |
+| 上の表で、`poll_reset_raise` と `startup_call::run` も組へ入れる | さらに、この 2 つが `dispatch_pointer_events` の後へ動く |
+| 設計の置き方 | `poll_menu_query` が段 5 の前へ、段 4 の 6 つと `wake_on_change` が段 5 の後へ、`startup_call::run` が `dispatch_pointer_events` の後へ動く。段 4 の中の順も逆になる（インストール → 更新 → MCP → 汲む系 → `collect_written`） |
+
+- `handle_deliveries` も今の位置に保つなら、`.before(InputSlot::AfterInput)` を付ける（この形は試していない）。
+- `AfterUserBreak` が段 7 より前に来るのは、名前で決めたからではなく、本体の登録が areka-session の登録より後だからである。名前で決めるなら、areka-session の 6 つの系に `.after(InputSlot::AfterUserBreak)` を付ける（この形も試していない）。
+
+**ほかの節への影響**
+
+- design.md の `input_slot` の節（組の説明・組の順・系の振り分け）と、tasks.md の 7.1 の「2 つの系は `AfterUserBreak`、残りは `AfterInput`」は、上の表と合わない。7.1 の前に直す必要がある。
+- 16.7 の Risks 1: `icon_actions::run` は、測った順では `drain_change_requests`・`drain_call_requests` の前、`install::desk::drain`・`startup_call::run` の後に走る。前の結線を読みうるのは、今ある席をインストールの取り出しが据え直した刻みである。7.2 の直しは今も要る。
+- テスト `after_input_registers_install_update_mcp_in_order` が固定しているのは登録の並びで、走る順はその逆（MCP → 更新 → インストール）である。
+
+測りのコードは全部消した。

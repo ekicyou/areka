@@ -72,10 +72,10 @@
 - 束は 4 つで、口は 35 ある（`areka-runtime/src/session_hooks.rs:21` 14・`areka-session/src/body_systems.rs:12` 16・`areka-input/src/hooks.rs` 1・`areka-input/src/tooltip_port.rs:51` 4）。areka-session にはほかに、テストだけが据える差し替え口の束が 2 つ在る（`ghost_session_scope_monitor.rs:28`・`ghost_session_scope_rect.rs:100`）。
 - エンジンの間はチャンネルのメッセージでやり取りする（規約は `areka-actor/src/lib.rs` の冒頭）。主スレッドの側も、台本の指令は受け口がチャンネルへ送り、`Input` の系が取り出す（`areka-session/src/runtime_boot.rs:69` の `runtime_sinks`）。
 - 1 回の刻みは、wintf がフレーム番号 `FrameCount` を進めてから、13 本の段を `Input` → `Update` → … → `FrameFinalize` の順に回す（`wintf/src/ecs/world/mod.rs:597-599,635-659`）。毎フレームの相 `frame_system` は `Update` に在り、終わる相 `ghost_quit_system` はその前に走る（`areka-session/src/ghost_quit.rs:115-119`）。窓は `UISetup` で OS の窓になる。
-- 窓の手続きから World を借りて呼ばれる関数は 5 種で、刻みの外で走る（`OnCloseRequest`・`OnSessionEnd`・`OnFilesDropped`・`OnKeyDown`・`OnIconicThumbnail`。`wintf/src/ecs/window_proc/` の `lifecycle.rs:100,154`・`drop_files.rs:146`・`keyboard.rs:121`・`iconic_thumbnail.rs:40`）。ポインタとドラッグの関数（`OnPointer*`・`OnDrag*`）は `Input` の系が呼ぶ。
+- 窓の手続きから World を借りて呼ばれる関数は 5 種で、刻みの外で走る（`OnCloseRequest`・`OnSessionEnd`・`OnFilesDropped`・`OnKeyDown`・`OnIconicThumbnail`。`wintf/src/ecs/window_proc/` の `lifecycle.rs:100,154`・`drop_files.rs:146`・`keyboard.rs:121`・`iconic_thumbnail.rs:40`）。ほかに、窓の手続きとクリック透過の判定が `&World` で呼ぶ読むだけの型 `CursorQuery` が 1 種在る（`wintf/src/ecs/cursor/mod.rs:53`。areka の関数は `areka-input/src/cursor_answer.rs:76,157`）。World を書き換えられないので、知らせを送らない。ポインタとドラッグの関数（`OnPointer*`・`OnDrag*`）は `Input` の系が呼ぶ。
 - 同じ関数が、刻みの外と中の両方から呼ばれることがある。`on_taskbar_close` は窓の手続きからも、`Input` の系 `icon_actions::run` からも呼ばれる（`areka/src/taskbar_button.rs:149`・`areka/src/reactor/icon_actions.rs:69`）。
 - 起動は「実行系を起こす → 結線する → 席を据える」を 1 つの同期の処理で終える。areka-session と areka-input の預かり（`PendingReadme`・入力の結線・切替の線・交代の門）は 1 件だけで、この順に頼っている（`areka-session/src/ghost_seats.rs:243-254`）。
-- `Input` の系の順は、名前で決めたもの（`.after(dispatch_pointer_events)` など）のほかは、登録した順に頼っている。本体の系は、areka-session の登録の途中の 2 か所で登録される（`areka-session/src/ghost_session.rs:79,85`）。
+- `Input` の系の順は、名前で決めたもの（`.after(dispatch_pointer_events)` など）のほかは、登録の順で決まっている。今の走る順は、`dispatch_pointer_events` の後では登録の逆順である（`research.md` 16.8）。本体の系は、areka-session の登録の途中の 2 か所で登録される（`areka-session/src/ghost_session.rs:79,85`）。
 - `crate-survey` は、本番の `Resource` の構造体が持つ関数ポインタとクロージャの箱を口に数える。`#[cfg(any(test, feature = "test-support"))]` の付いた部分はテストに数え、口に入れない（`doc/crate-survey.md` の「本番とテスト」）。
 
 ### Architecture Pattern & Boundary Map
@@ -146,10 +146,10 @@ graph TB
 |---|---|---|---|
 | `SeatWindowsChanged`（窓を作る閉包） | `Input` の `drain_task_pool_commands` | `frame_system` の前 | 無い。受け手が差すのは本体の関数（メニューの解放・投げ込み・近道）で、窓は `UISetup` まで OS の窓でないので、間に入力は届かない |
 | `SeatWindowsChanged`（スコープを足す） | `Update` の `frame_system` | `frame_system` の後 | 窓を隠す印だけ。その場で付けるので、読む相は今と同じ値を読む。入力の差し込み・マウスの知らせを閉じること・本体の関数は、窓が OS の窓になる前に済む |
-| `RuntimeWired`・`SeatBound` | 刻みの外（起動）・`Input`（切替の取り出し）・`Update`（`ghost_quit_system`） | 戻る前・`frame_system` の前 | 席のメニューの結線。`Input` の中で起こした刻みだけ、後ろの `Input` の系が前の結線を読みうる（Risks 1）。台本の要求の席は、受け端が汲む時に自分で `SeatBound` を読むので遅れない |
+| `RuntimeWired`・`SeatBound` | 刻みの外（起動）・`Input`（切替の取り出し）・`Update`（`ghost_quit_system`） | 戻る前・`frame_system` の前 | 席のメニューの結線。`Input` で今ある席を据え直した刻みは、`icon_actions::run` → `open_from_tray` が前の結線を読みうるので、`open_from_tray` の先頭でメニューの知らせを取り出す（Risks 1）。台本の要求の席は、受け端が汲む時に自分で `SeatBound` を読むので遅れない |
 | `SwitchEnded`・`SeatSteady` | `Update` の `ghost_quit_system`、OS のセッションの終了 | `frame_system` の前、後始末の途中 | 無い。窓口の段と忙しさの印を読むのは `Input` の入口である |
 | `SwitchBootHeld` | 切替で降ろした直後（`Input` か `Update`） | `frame_system` の前 | 無い。起こす材料は areka-session の `BetweenHold` が持つ |
-| `SkinPhaseEnded` | `Update` の `frame_system`（`frame/switch.rs:100`） | `frame_system` の後 | 読み直しの印 `ReloadInFlight`。同じ `frame_system` の後ろの相が読まないことを、段 0 で確かめる（Risks 2） |
+| `SkinPhaseEnded` | `Update` の `frame_system`（`frame/switch.rs:100`） | `frame_system` の後 | 読み直しの印 `ReloadInFlight`。同じ `frame_system` の後ろの相に読むものは無い（Risks 2） |
 | `ExitStarted` | `begin_close`（刻みの外の 2 か所） | `begin_close` が戻る前 | 無い。送った手続きの中で受け手が済む |
 
 ### Technology Stack
@@ -875,10 +875,11 @@ fn close_tick(world: &mut World);           // FrameFinalize・`note_tick_finish
 | `OnFilesDropped` | `on_ghost_files_dropped`（`areka/src/file_drop.rs:32`） | 関数の末尾 |
 | `OnKeyDown` | `on_ghost_key_down`（`areka/src/menu/shortcut.rs:110`） | 関数の末尾 |
 | `OnIconicThumbnail` | `thumbnail::answer_thumbnail`（`areka/src/taskbar_button.rs:151`） | 関数の末尾 |
+| Win32 のメニューを閉じた後 | `finish`（`areka/src/menu/trigger.rs`。`spawn_local` の仕事。項目の動作がその場で席を起こしうる） | `act` の後 |
 | 終了の始まり | `begin_close`（呼び手は `areka-session/src/session_end.rs:107` と `areka/src/main.rs:314`） | 関数の末尾。呼び手は直さない |
 
 - ポインタ・ドラッグ・ツールチップの関数（`OnPointer*`・`OnDrag*`・`OnTooltip`）は wintf の系が呼ぶので、取り出しを呼ばない。
-- wintf の、World を借りて呼ぶ関数の型を足すときは、この表に足す。段 0 で、`wintf/src/ecs/window_proc/` が呼ぶ関数の型を数え直す。
+- wintf の、World を借りて呼ぶ関数の型を足すときは、この表に足す。段 0 で数え直した結果は `research.md` 16.7 に在る。読むだけの `CursorQuery` はこの表に入れない。
 - Idempotency: 済んでいない知らせが無ければ、段を回さずに戻る。
 
 #### prepare_runtime
@@ -951,20 +952,21 @@ impl PreparedRuntime {
 /// 上の層の系が入る、`Input` の中の位置。
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum InputSlot {
-    /// 中断を禁じる旗の取り出しの後・バルーンの離脱の系の前。
-    AfterUserBreak,
-    /// 入力の 5 つの系（バルーンの離脱・枠の離脱・選択の取り出し・キャラ窓の見張り・ホイール）の後。
-    AfterInput,
+    /// `dispatch_pointer_events` の後・入力の 3 つの系（選択の取り出し・枠の離脱・バルーンの離脱）の前。
+    BeforeChoiceDrain,
+    /// 入力の 3 つの系の後・areka-session の取り出しの系の前。
+    AfterBalloonLeave,
 }
 /// 2 つの組の順を決める（入力の系の登録と一緒に 1 回）。
 pub fn register_input_slots(world: &mut World);
 ```
 
-- 今、本体の系は areka-session の登録の途中の 2 か所で登録される。1 つ目は `register_user_break_drain` と `register_balloon_leave_system` の間、2 つ目は入力の 5 つの系の後である（`areka-session/src/ghost_session.rs:78-85`）。順を名前で決めていない系どうしの順は、登録した順に頼っている。口を消して本体が後から登録すると、この位置が動く。
-- 組の順は名前で決める。`AfterUserBreak` は `drain_no_user_break_signals` の後・`clear_balloon_hover_on_leave` の前、`AfterInput` は入力の 5 つの系の後とする。
-- 本体は、1 つ目の位置で登録していて、土台を汲む系に頼らない 2 つの系（`trigger::poll_menu_query`・`reset_pos_frame::poll_reset_raise`。`areka/src/menu/mod.rs:383-389`）を `AfterUserBreak` へ入れる。
-- 1 つ目の位置で登録している残りの 3 つ（`poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`）は、`.after(ReactorPumped)` で土台を汲む系の後に走る（`menu/mod.rs:390-403`）。汲む系は 2 つ目の位置で登録される（`areka/src/main.rs:430-438` の `reactor::register`・`reactor/desk.rs:62-65`）。この 3 つは 1 つ目の位置では走れず、汲む系の後で走るので、`AfterInput` へ入れる。`AfterUserBreak` へ入れると、「汲む系の後」と「バルーンの離脱の前」が輪になる。
-- 2 つ目の位置で登録している系（インストール・更新・MCP・土台・説明書の窓・設定）は `AfterInput` へ入れる。どれも `Input` の系で、ほかの段へ足す系は `frame_system` の後と名前で決めている（`areka/src/settings/mod.rs:416`）。
+- 今、本体の系は areka-session の登録の途中の 2 か所で登録される（`areka-session/src/ghost_session.rs:78-85`）。順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（測った順は `research.md` 16.8）。口を消して本体が後から登録すると、この順が動くので、今の走る順を組の名前で決める。
+- 走る順は `dispatch_pointer_events` → `BeforeChoiceDrain` → `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` → `AfterBalloonLeave` → areka-session の 6 つの系である。
+- `BeforeChoiceDrain` へ入れる系: `install::desk::drain`・`update::desk::drain`・`mcp::drain`・`reactor::desk::pump`・`drain_readme_loads`・`settings::collect_written`。組の中の順は名前で決めていないので、`register_body` は今と同じ並びで登録する。
+- `AfterBalloonLeave` へ入れる系: `trigger::poll_menu_query`・`reactor_show::poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`。後の 3 つの `.after(ReactorPumped)` は、汲む系の入る `BeforeChoiceDrain` が先に走るので輪にならない。
+- `startup_call::run` と `reset_pos_frame::poll_reset_raise` は、今と同じに組も順も付けない。
+- ほかに、名前で決める順を 2 つ足す。`os_notification::handle_deliveries` に `.before(InputSlot::BeforeChoiceDrain)`、areka-session の 6 つの系（`drain_other_ghost_lines`・`drain_call_requests`・`reload::drain`・`drain_switch_requests`・`drain_change_requests`・`drain_readme_requests`）に `.after(InputSlot::AfterBalloonLeave)` を付ける。どちらの形もまだ試していないので、タスク 7.1 のテストで確かめる。
 
 ### areka-session
 
@@ -994,7 +996,7 @@ pub fn begin_close(world: &mut World) -> ClosingWaits;
 | Requirements | 3.2, 3.6, 3.10, 4.7, 4.9 |
 
 - `drain_session_notices` が処理する知らせは 2 つ: `SkinPhaseEnded` → `reload::skin_phase_ended`、`SeatWindowsChanged` → `ghost_swap::windows::sync_seat`。
-- `register_systems(world)` は引数を取らない。順に、状態の据え付け → 系の登録（areka-input の `register_input_slots` を含む） → 受け手の登録（areka-input のものを含む）を行う。
+- `register_systems(world)` は引数を取らない。順に、状態の据え付け → 系の登録（areka-input の `register_input_slots` を含む。取り出しの 6 つの系は `InputSlot::AfterBalloonLeave` の後と決める） → 受け手の登録（areka-input のものを含む）を行う。
 - 席を据えるときの結線の移しは、今の順を保つ: areka-input の `bind_pending_input` → 説明書の `bind_pending_readme` → `tell(SeatBound)`（今の `bind_seat` の位置。`areka-session/src/body_systems.rs:58-64`）。
 - `end_session_from(world, budget) -> Option<SessionEndDone>` とする。`SessionEndDone` は `#[must_use]` で、`done(self)` が `os_session_end_done` を今の文と欄で記録する。`on_os_session_end` と `end_session_within` は消し、テストは `end_session_from` と `done` を使う。
 - `attach_os_close_request` は `OnCloseRequest` だけを差す。`on_ghost_os_close` と `on_taskbar_close` は、末尾で `drain_layer_notices` を呼ぶ。
@@ -1056,7 +1058,7 @@ pub(crate) fn take<T: 'static>(world: &mut World) -> Vec<(GhostSeatId, T)>;
 - **順。** 今は、席の順に、席の中は届いた順で取り出す（`seat_cues.rs:99-117`）。受け端が 1 つだと届いた順になるので、`take` が 1 回に取り出した分を席の順に安定に並べ替える。窓口へ渡る順は今と同じである。
 - **メニューの送り口。** メニューの選ぶ画面は、席のインストールの送り口を持って背景のスレッドから注文を送る（`areka/src/install/desk.rs:267-269`）。置き換えた後の送り口は、席の今の鍵を添える。席を据え直すか忘れると、送り口は送れなくなり、今と同じ `install_pick_send_failed` になる。
 - **説明書と設定の窓。** 本体の受け口 `WindowOpenCueSink`（`window_open_cue.rs`）が、引数なしの説明書の綴りと、設定の窓の綴りを受ける。綴りの読み分けは areka-session の関数（今の `ReadmeCueSink::emit` の読み分け。`areka-session/src/readme/readme_cue.rs`）を使う。引数つきの説明書の綴りの警告 `readme_cue_unsupported` と、送れなかったときの `readme_cue_send_failed` は、`target: "areka_session::readme::readme_cue"` を付けて出所を保つ。areka-session の受け口は、この 2 つの綴りを記録なしで読み飛ばす。担当外の記録 `readme_cue_skip` は、今と同じに areka-session の受け口だけが出す。
-- 本体は `Input` の系（`InputSlot::AfterInput`）で窓を開く要求を取り出し、`menu::readme_window::show_readme`・`settings::open_from_script` を呼ぶ。説明書の綴りと外を開く綴りが同じ刻みに届いたとき、取り出す系が分かれるので、2 つの処理の順は変わりうる（5.2）。
+- 本体は `Input` の系（`InputSlot::BeforeChoiceDrain`）で窓を開く要求を取り出し、`menu::readme_window::show_readme`・`settings::open_from_script` を呼ぶ。説明書の綴りと外を開く綴りが同じ刻みに届いたとき、取り出す系が分かれるので、2 つの処理の順は変わりうる（5.2）。
 - areka-session だけの World では、説明書と設定の窓の綴りを受ける物が無い。説明書を OS の関連付けで開く動きは、何もしない束の中身で、本番では走らない。
 
 #### 窓口の印
@@ -1167,7 +1169,7 @@ fn attach_session_end(/* Added<WindowHandle> のゴーストの窓 */);
 
 ### 形を直すテスト（期待する値は変えない）
 
-- `menu_poll_and_after_input_sit_in_the_registration_order`（`body_systems_tests.rs:214`）: 口を呼んだ順の代わりに、組の位置を確かめる。areka-input のテストが、2 つの組に記録の系を 1 つずつ入れ、`drain_no_user_break_signals`・`clear_balloon_hover_on_leave`・入力の 5 つの系の前後に置いた記録の系と一緒に `Input` を 1 回回し、記録の並びを確かめる。本体のテストは、`register_systems` と `register_body` の後の `Input` の段が輪なしで組めることと、自分の系が入れた組の位置で走ることを、同じ記録の系で確かめる。
+- `menu_poll_and_after_input_sit_in_the_registration_order`（`body_systems_tests.rs:214`）: 口を呼んだ順の代わりに、組の位置を確かめる。areka-input のテストが、2 つの組に記録の系を 1 つずつ入れ、`dispatch_pointer_events` と入力の 3 つの系の前後に置いた記録の系と一緒に `Input` を 1 回回し、記録の並びを確かめる。本体のテストは、`register_systems` と `register_body` の後の `Input` の段が輪なしで組めること、自分の系が入れた組の位置で走ること、`handle_deliveries` が `BeforeChoiceDrain` の前・areka-session の 6 つの系が `AfterBalloonLeave` の後に走ることを確かめる。
 - `busy_slots_are_asked_update_first`（同 `:104`）: 印を立てて、断りの語の優先（更新 → インストール）を確かめる。口を呼んだ順の記録はやめる。
 - `registration_registers_one_seat_forgetter_per_seat_store`（同 `:194`）: areka-session だけの数を確かめる。本体の 2 つは本体のテストで確かめる。
 - `body_slots_follow_the_boot_and_switch_order`（同 `:289`）: 起動と切替で届く知らせの列（`RuntimeWired`・`SeatBound`・`SeatSteady`・`SwitchEnded`・`SeatWindowsChanged`）と回数を確かめる。
@@ -1290,14 +1292,14 @@ graph LR
 
 | # | 危うい所 | 確かめ方 | 段 |
 |---|---|---|---|
-| 1 | `Input` の中でゴーストを起こした刻みでは、`RuntimeWired`・`SeatBound` の処理が `frame_system` の前まで待つ。その間の `Input` の系（`poll_menu_query` ほか）が、席の前のメニューの結線を読みうる | `Input` で席を据える道（切替の取り出し）の後ろで走る `Input` の系を並べ、席のメニューの結線を読む系が在るかを調べる。在れば、メニューの系と入口が、結線を読む前に自分の知らせの受信端を読む形にする（台本の要求の受け端の `take` と同じ形） | 0 |
-| 2 | `SkinPhaseEnded` の処理が `frame_system` の後になる。同じ `frame_system` の後ろの相が、読み直しの印を読むと今と違う値になる | `frame/switch.rs:100` より後で走る相が `ReloadInFlight` を読むかを調べる。読む相が在れば、`reload::skin_phase_ended` のうち印を書く部分を、型の関数として `areka-interface` に置き、その場で呼ぶ | 0 |
+| 1 | `Input` で今ある席を据え直した刻みでは、`RuntimeWired`・`SeatBound` の処理が `frame_system` の前まで待つ。後ろで走る `icon_actions::run` → `open_from_tray` が、席の前のメニューの結線（`MenuWiring`）を読みうる（`research.md` 16.7） | メニューの受信端から知らせを取り出して処理する関数を 1 つ作り、取り出しの段の系と `open_from_tray` の先頭（`refusal` より前）の両方から呼ぶ。席を据え直した後、取り出しの前に `open_from_tray` を呼ぶと新しい結線で聞くことをテストで固定する | 6 |
+| 2 | `SkinPhaseEnded` の処理が `frame_system` の後になる。同じ `frame_system` の後ろの相が、読み直しの印を読むと今と違う値になる | 調べた結果、読む相は無い（`research.md` 16.7）。印はその場で書かず、`reload::skin_phase_ended` の全部を `SkinPhaseEnded` の受け手で行う | 0 |
 | 3 | インストールの受け手と更新の受け手が別の系になるので、`SwitchEnded` と `SeatSteady` が続けて届いたとき、「更新の切替の終わり → インストールの定常 → 更新の定常」の順が「インストールの定常 → 更新の切替の終わり → 更新の定常」になる | 2 つの窓口を据えた World で両方の順を流し、窓口の段・印・送る依頼が同じになることをテストで確かめる。違えば、2 つの受け手を 1 つの系にまとめる | 6 |
 | 4 | 送り手の落ちる時点がずれると、seriko のスレッドの終わりを待つ所が止まる | 道ごとのテスト（Testing Strategy） | 3 |
 | 5 | OS のセッションの終了の受け手を差す所が、areka-session から本体へ動く。差し忘れると、ゴーストの窓が受けたときに後始末が走らない | 本体のテストで、ゴーストの窓とタスクバーの窓の両方に同じ関数が付くことを確かめる | 6 |
 | 6 | 刻みの外で送った知らせは、次の刻みを 1 回起こす。今は起きない道で、刻みが 1 回増えうる | 刻みの数を固定しているテストを、取り出しを入れた段で通す。増えた道が在れば、その道の受け手が今も刻みを起こしているかを調べ、起こしていなければ報告する | 2・4 |
 | 7 | `OnTooltip` の関数が、刻みの外から呼ばれることがあるか | `wintf/src/ecs/tooltip/system.rs:257-259` を呼ぶ所をたどる。刻みの外なら、取り出しを呼ぶ表に足す | 0 |
-| 8 | `InputSlot` の 2 つの組は、名前で決めていない系が登録した順で走ることを前提に、今の位置を名前で決め直す。今の走る順が登録の順と違えば、組が今の順を変えてしまう | 口を消す前のコードで、本体の系と入力の系の前後に記録の系を入れて `Input` を回し、今の走る順を測る。組の順は、測った順に合わせて決める | 0 |
+| 8 | 名前で順を決めていない `Input` の系は、`dispatch_pointer_events` の後では登録の逆順で走る（`research.md` 16.8）。本体が後から登録すると今の順が変わる | 組の位置は測った順に合わせる（input_slot の節）。足した `.before`・`.after` の 2 つは試していないので、7.1 のテストで確かめる | 6 |
 
 ## Supporting References
 

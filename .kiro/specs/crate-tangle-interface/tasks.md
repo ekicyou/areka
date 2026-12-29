@@ -7,7 +7,7 @@
 >
 > タスクは上から順に行う。`(P)` は、隣の `(P)` と触るファイルが重ならないことを表す。消したテストは、そのタスクの中で名前と理由を research.md の実装の記録に書き足す。
 
-- [ ] 1. 着手の前の測りと確かめ
+- [x] 1. 着手の前の測りと確かめ
 - [x] 1.1 前の値を測り、置き換えの表と文書の一覧を作り直す
   - `crate-survey measure --out target/crate-survey/before.json` で前の値を取り、束ごとの口の数・依存の行の数・依存の段を research.md に控える
   - 今の `main` で対象の口を数え直し、口ごとに置き換えの形と移し先を 1 つの表にする。4 つの束のほかの束も探す。どの形にも当てはまらない口が在れば、残さずに理由と案を開発者へ報告して止まる
@@ -18,7 +18,7 @@
   - _Dispatch: standard — 検索で当たった所を、設計の決まりで分ける判断が要る_
   - _Requirements: 2.1, 2.10, 2.11, 7.1, 8.1, 9.5, 10.3_
 
-- [ ] 1.2 設計の危うい所のうち、コードを読んで決まる 3 つを確かめる
+- [x] 1.2 設計の危うい所のうち、コードを読んで決まる 3 つを確かめる
   - Risks 1: `Input` で席を据える道の後ろで走る系のうち、席のメニューの結線を読むものが在るかを調べる
   - Risks 2: 毎フレームの相で、差し替えの相が終わった後に読み直しの印を読む相が在るかを調べる
   - Risks 7: ツールチップの窓の関数が刻みの外から呼ばれるかを調べ、刻みの外で World を借りて呼ばれる関数の型を数え直す
@@ -26,10 +26,10 @@
   - _Dispatch: standard — 呼び出しの順をたどって結論を出す_
   - _Requirements: 3.3, 3.5, 5.2_
 
-- [ ] 1.3 `Input` の系が今走る順を測る（Risks 8）
+- [x] 1.3 `Input` の系が今走る順を測る（Risks 8）
   - 口を消す前のコードで、本体の系と入力の系の前後に記録の系を置いて `Input` を 1 回回し、走る順を取る
   - 測りのためのコードは残さない
-  - 完了の形: research.md に測った順と、系の組 `AfterUserBreak`・`AfterInput` をその順に合わせてどこに置くかが書いてある
+  - 完了の形: research.md に測った順と、系の組 `BeforeChoiceDrain`・`AfterBalloonLeave` をその順に合わせてどこに置くかが書いてある
   - _Dispatch: standard — 一時的な測りの仕掛けを組む_
   - _Requirements: 5.2, 2.5_
 
@@ -168,7 +168,7 @@
   - areka-input と areka-session に、知らせの受け手の系と登録の関数を置く。areka-session の `register_systems` が areka-input の分も登録し、終わる相の系を毎フレームの相の前の取り出しより前に置く
   - 毎フレームの相の差し替えの終わりは `SkinPhaseEnded` を送る。スコープの窓を足す 3 か所は、その場で隠す印を付けてから `SeatWindowsChanged` を送る。外した所も同じ知らせを送る
   - areka-input の受け手は差し込みと入力の覚えの消去を、areka-session の受け手は `sync_seat` を行う。本体の 2 つの口（キャラ窓・バルーン窓の後）は、7.2 まで areka-session の受け手が呼ぶ。窓を作る閉包は今のまま直接呼ぶ
-  - 1.2 の Risks 2 で読む相が在れば、読み直しの印を書く部分はその場で呼ぶ
+  - 読み直しの印はその場で書かない（1.2 の Risks 2: 読む相は無い）。`reload::skin_phase_ended` の全部を areka-session の `SkinPhaseEnded` の受け手で行う。差し替えの相の中の `reload_skin_applied` はこの知らせに含めない（5.2 で直接の読み書きにする）
   - テスト: 登録の関数を呼んだ World で `tell` → 取り出しを行い、受け手が 1 回走る。隠れた席へスコープの窓を足すと同じ相の中で印が付き、「話すときに手前に出る」の相が選ばない。差し込みの今あるテスト 3 本は知らせを回す形にする
   - 完了の形: 上のテストが通り、束の 2 つの欄（差し替えの終わり・窓の増減）が無い
   - _Depends: 3.4, 4.6_
@@ -205,9 +205,10 @@
 
 - [ ] 7. `BodySystems` を消す（口を組ごとに外し、束は 7.10 で消す）
 - [ ] 7.1 系の 2 つの口を、系の組への登録に替える
-  - areka-input に系の組 `InputSlot` と順を決める関数を置き、順は 1.3 で測った今の順に合わせる
-  - 本体の登録の入口 `register_body` を作り、`register_systems` の直後に呼ぶ。2 つの系は `AfterUserBreak`、残りの本体の `Input` の系は `AfterInput` へ入れる
-  - テスト: design.md の「形を直すテスト」の 1 項目め（areka-input の記録の系と、本体の「輪なしで組める・入れた組の位置で走る」）
+  - areka-input に系の組 `InputSlot` と順を決める関数を置き、順は 1.3 で測った今の順に合わせる（design.md の input_slot の節）
+  - 本体の登録の入口 `register_body` を作り、`register_systems` の直後に呼ぶ。インストール・更新・MCP・汲む系・説明書の読み込み・設定の取り込みの系は `BeforeChoiceDrain` へ、今と同じ並びで登録する。メニューの 4 つの系（`poll_menu_query`・`poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`）は `AfterBalloonLeave` へ入れる。`startup_call::run` と `poll_reset_raise` には組も順も付けない
+  - `os_notification::handle_deliveries` に `.before(InputSlot::BeforeChoiceDrain)`、areka-session の 6 つの取り出しの系に `.after(InputSlot::AfterBalloonLeave)` を付ける。この 2 つは試していないので、下のテストで確かめる
+  - テスト: design.md の「形を直すテスト」の 1 項目め（areka-input の記録の系と、本体の「輪なしで組める・入れた組の位置で走る・`handle_deliveries` と areka-session の 6 つの系の前後」）
   - 完了の形: 束に `menu_poll`・`after_input` が無く、上のテストが通る
   - _Depends: 1.3_
   - _Dispatch: standard — 系の順を名前で決め直す_
@@ -219,8 +220,9 @@
   - 束の `bind_seat`・`forget_seat` は、台本の要求の受け端（`seat_cues`）の分だけを呼ぶ形にして 7.6 まで残す。受け端の預かりは 1 件だけなので、知らせの受け手へは移さない
   - 置換語は、本体が `LastNameWords` を書き、areka-session が結線の位置で載せる。記録 `install_names_reseeded` の文と出所は保つ。載せ直しのテストは areka-session へ移す
   - 刻みの外で知らせを送りうる手続き（design.md の表・1.2 で足した分を含む）は、戻る前に `drain_layer_notices` を呼ぶ。起動は 4 つの起こし方の後に 1 回呼ぶ
-  - 1.2 の Risks 1 で結線を読む系が在れば、読む前に自分の受信端を読む形にする
-  - テスト: 各機能の登録で受け手が 1 回走る。起動と切替で届く知らせの列と回数を確かめる。OS の終了の受け手を除く、刻みの外の道の今あるテストが通る
+  - メニューの受信端から知らせを取り出して処理する関数を 1 つ作り、取り出しの段の系と `open_from_tray` の先頭（`refusal` より前）の両方から呼ぶ。`handle_release` と `poll_menu_query` は直さない
+  - Win32 のメニューの `finish` は、`act` の後に `drain_layer_notices` を呼ぶ
+  - テスト: 各機能の登録で受け手が 1 回走る。起動と切替で届く知らせの列と回数を確かめる。OS の終了の受け手を除く、刻みの外の道の今あるテストが通る。席を据え直した後、取り出しの前に `open_from_tray` を呼ぶと新しい結線で聞く。`finish` から席が起きたら、戻る前に受け手が済んでいる
   - 完了の形: 束に窓の後の 2 つと結線の口が無く、`bind_seat`・`forget_seat` は `seat_cues` だけを呼び、インストールと更新の今あるテストが通る
   - _Dispatch: standard, effort high — 3 つの知らせと刻みの外の取り出しをまとめて結線する。送る側と受ける側を分けると機能が止まる_
   - _Requirements: 1.8, 2.2, 2.4, 2.5, 3.2, 3.4, 3.5, 3.10, 5.3, 5.4, 5.7_
@@ -317,7 +319,7 @@
 
 - [ ] 8.2 ツールチップを印と注文と報告に替え、`TooltipPort` を消す
   - areka-input の番は印を読み、使えなければ今と同じ理由の語で記録して SHIORI へ聞かない。番号を振って注文を送り、番号の違う報告は読み捨てる。2 本の線は areka-input の登録の関数が作る
-  - 本体は、土台を据えた所・汲む系の末尾・止めた所の 3 つで 1 つの関数を通して印を書き、注文を取り出して報告を送る。`Declined` で `tooltip_unavailable` を理由ごとに 1 回出す。刻みの外の呼び出しが 1.2 で見つかれば、取り出しの呼び出しを足す
+  - 本体は、土台を据えた所・汲む系の末尾・止めた所の 3 つで 1 つの関数を通して印を書き、注文を取り出して報告を送る。`Declined` で `tooltip_unavailable` を理由ごとに 1 回出す。刻みの外の取り出しは足さない（1.2 の Risks 7）。注文と報告は `Input` の系の間だけでやり取りする
   - テスト: 印が起動の途中・使えないときに聞かない。失敗の報告で `shell_tooltip_show_failed` を出す。番号の違う報告を読み捨てる。今あるテストは口の代わりに印を置き、期待する記録を変えない
   - 完了の形: ワークスペースに `TooltipPort` が無く、areka-input が areka-reactor に依存していない
   - _Dispatch: standard, effort high — 2 つの層の段の進み方を同時に替える_
@@ -382,3 +384,4 @@
 ## Implementation Notes
 
 - 1.1: 上向きの呼び出しが 2 つ漏れていた（`ExitGates` の `on_close`・`wire_runtime` の `boot_runtime`）。詳しくは research.md 16.3。
+- 1.3: `Input` で順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（research.md 16.8）。順を保ちたい所は名前で決める。
