@@ -3277,50 +3277,50 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- alloc-count-kit 0.4.2
-- areka 0.4.2
-- areka-actor 0.4.2
-- areka-emo-atlas 0.4.2
-- areka-emo-compose 0.4.2
-- areka-emo-present 0.4.2
-- areka-emo-text 0.4.2
-- areka-ghost 0.4.2
-- areka-impl-watch 0.4.2
-- areka-input 0.4.2
-- areka-kanade 0.4.2
-- areka-mcp 0.4.2
-- areka-mcp-bridge 0.4.2
-- areka-nar 0.4.2
-- areka-parsers 0.4.2
-- areka-placement 0.4.2
-- areka-reactor 0.4.2
-- areka-runtime 0.4.2
-- areka-sakura 0.4.2
-- areka-seriko 0.4.2
-- areka-session 0.4.2
-- areka-shiori-client 0.4.2
-- areka-shiori-host 0.4.2
-- areka-shiori-host-ipc 0.4.2
-- areka-shiori-testdll 0.4.2
-- areka-shiori-testdll-loadu 0.4.2
-- areka-shiori-testdll-v4 0.4.2
-- areka-sylphya 0.4.2
-- areka-talk 0.4.2
-- areka-update 0.4.2
-- areka-user-data 0.4.2
-- crash-report-kit 0.4.2
-- crate-survey 0.4.2
-- dola 0.4.2
-- flele 0.4.2
-- log-capture-kit 0.4.2
-- pilot 0.4.2
-- real-run-kit 0.4.2
-- sample-ghost-kit 0.4.2
-- surface-compare 0.4.2
-- temp-path-kit 0.4.2
-- tool-bindings 0.4.2
-- ukadoc-survey 0.4.2
-- wintf 0.4.2
+- alloc-count-kit 0.4.3
+- areka 0.4.3
+- areka-actor 0.4.3
+- areka-emo-atlas 0.4.3
+- areka-emo-compose 0.4.3
+- areka-emo-present 0.4.3
+- areka-emo-text 0.4.3
+- areka-ghost 0.4.3
+- areka-impl-watch 0.4.3
+- areka-input 0.4.3
+- areka-kanade 0.4.3
+- areka-mcp 0.4.3
+- areka-mcp-bridge 0.4.3
+- areka-nar 0.4.3
+- areka-parsers 0.4.3
+- areka-placement 0.4.3
+- areka-reactor 0.4.3
+- areka-runtime 0.4.3
+- areka-sakura 0.4.3
+- areka-seriko 0.4.3
+- areka-session 0.4.3
+- areka-shiori-client 0.4.3
+- areka-shiori-host 0.4.3
+- areka-shiori-host-ipc 0.4.3
+- areka-shiori-testdll 0.4.3
+- areka-shiori-testdll-loadu 0.4.3
+- areka-shiori-testdll-v4 0.4.3
+- areka-sylphya 0.4.3
+- areka-talk 0.4.3
+- areka-update 0.4.3
+- areka-user-data 0.4.3
+- crash-report-kit 0.4.3
+- crate-survey 0.4.3
+- dola 0.4.3
+- flele 0.4.3
+- log-capture-kit 0.4.3
+- pilot 0.4.3
+- real-run-kit 0.4.3
+- sample-ghost-kit 0.4.3
+- surface-compare 0.4.3
+- temp-path-kit 0.4.3
+- tool-bindings 0.4.3
+- ukadoc-survey 0.4.3
+- wintf 0.4.3
 - mutants 0.0.3
 - r-efi 7.2.0
 - taffy 0.16.1
@@ -3371,7 +3371,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- wintf-winmsg-executor 0.4.2
+- wintf-winmsg-executor 0.4.3
 
 ```
 MIT License
@@ -4754,7 +4754,7 @@ the following restrictions:
 ## zlib License
 
 対象 crate:
-- flele 0.4.2
+- flele 0.4.3
 
 ```
 zlib License
