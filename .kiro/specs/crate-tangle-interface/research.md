@@ -1,0 +1,236 @@
+# ギャップ分析: crate-tangle-interface
+
+- 測った版: main `56ceff094` に棚卸の文書の変更（`4100ca319`）が載った作業ブランチ。
+- 数は `cargo run -p crate-survey -- measure` で取り直した。口の数・依存の行・重複した依存の数は、requirements.md の表と一致した。
+- この文書は調べた事実と選び方を並べる。決めるのは要件の話し合いと設計である。
+- パスは `crates/` からの相対で書く。`runtime`・`session` は、それぞれ `areka-runtime/src`・`areka-session/src` の略である。
+- 要件の番号には R を付ける（R2.6 など）。R の無い「3.5」などは、この文書の節の番号である。
+
+## 1. 要点
+
+1. **「メッセージに置き換える」7 口のうち、bevy の `Message`（ためて後で読む形）で順と時点を保てる口は無い。** `open_readme`・`open_settings` は同じフレームに収められるが、まとめて届いた求めの順が変わる。残る 5 口は、呼んだその場で処理が終わることを後続の処理が前提にしている。その場で動く形（オブザーバーのイベント）なら候補になるが、要件はどちらを指すかを書いていない。
+2. **「残す」とした `SessionHooks` の 4 口（`set_shell_dir`・`set_current_balloon`・`record_last_skin`・`reload_skin_applied`）は、状態を読み書きするだけなので消せる見込みがある。** 答えをその場で使うことは、World を直接読み書きする妨げにならない。
+3. **「状態を降ろす」とした `update_busy`・`install_busy`・`events_withheld` は、値ではなく計算した答えである。** 真偽の値だけを降ろすと、R2.6 が禁じる写しになる。
+4. **残す口のフィールドの渡し忘れは、今もコンパイルの誤りになる。** 見つからないのは「束が World に無い」ことだけである。
+5. **`Cargo.toml` から消える通常の依存の行は 0 の見込みで、あっても 1〜2 行である。** 口のためだけに在る行が無い。背骨の 4 クレートには、インターフェースのクレートを指す行が 1 つずつ増える。
+
+## 2. 今のコードの形
+
+### 2.1 束の据え方と読み方
+
+| 束 | 定義 | 据える所 | 無いとき |
+|---|---|---|---|
+| `SessionHooks`（14） | `runtime/session_hooks.rs:21` | `session/hooks.rs:23`（`session/ghost_session.rs:63` から） | `session_hooks_missing` を記録し、`NO_BODY`（`:69`）で続ける |
+| `BodySystems`（16） | `session/body_systems.rs:12` | 値は `areka/src/main.rs:410`、`register_systems(world, body)` の引数で渡す（`main.rs:222`） | `body_systems_missing` を記録し、`NO_BODY` で続ける |
+| `InputHooks`（1） | `areka-input/src/hooks.rs` | `session/app_exit.rs:151` | `input_hooks_missing` を記録し、終了だけを指示する |
+| `TooltipPort`（4） | `areka-input/src/tooltip_port.rs:51` | `areka/src/reactor/tooltip.rs`（`main.rs:299`。最初のゴーストを起こした後） | 「使えない」として扱う |
+
+3 つの束は `register_systems` の中で据える。`BodySystems` は引数、`SessionHooks` と `InputHooks` は全部のフィールドを書いた値なので、フィールドを 1 つ落とすとコンパイルが通らない。
+
+### 2.2 使える仕組み
+
+- **席ごとの入れ物**: `areka-placement/src/seat.rs` の `GhostSeatMap<T>` と `in_seat_map`・`in_seat_map_mut`・`take_from_seat_map`・`forget_in_seat_map` が、型を問わず使える。降ろした状態はこれに載せられる。
+- **席の名前**: 同じファイルの `GhostSeatNames` と `seat_ghost_name` が、席の名前をすでに持つ。
+- **上の層への知らせ**: 今の書き方はオブザーバーである。`areka-emo-present/src/presenter/picture_changed.rs:16` が `world.trigger(ShownPictureChanged { .. })` を呼び、本体の `areka/src/taskbar_button/thumbnail.rs:315-337` が受ける。
+- **bevy の `Message`**: ワークスペースに使用例が 1 件も無い。
+
+### 2.3 bevy 0.20.1 で確かめた制約
+
+- `World::trigger` は、呼んだその場でオブザーバーを走らせる。
+- `&mut World` を取る系は、オブザーバーにできない（`observer/distributed_storage.rs:474` の assert で止まる）。
+- オブザーバーが `Commands` に積んだ処理は、`trigger` が戻っても終わっていない。`observer/runner.rs:122` は World の列へ積むだけで、`trigger_ref_with_caller`（`observer/mod.rs:101-112`）は列を流さない。**その場で終わらせるには、呼ぶ側が続けて `world.flush()` を呼ぶ必要がある。** このとき、先に積まれていた無関係な処理も一緒に流れる。
+- 上の層の関数の多くは `&mut World` を取るので、「`Commands` に積み、呼ぶ側が流す」形になる。
+
+## 3. 口ごとの調べ
+
+「降ろす」は状態を降ろして口を消すこと、「移す」は処理ごと下の層へ移すことを指す。
+
+### 3.1 SessionHooks（14）
+
+| 口 | 本番の呼び出し元 | 答えの使い方 | 触る状態と、その型が名指すクレート | 実現できるか |
+|---|---|---|---|---|
+| `kanade` | `runtime/balloon_visibility_phase.rs:896`、`runtime/frame/`: `default_pos_query.rs:160`・`move_complete.rs:73`・`scale_notice.rs:97`・`status_report.rs:321`・`switch.rs:354,922` | その場で送る | `Sender<KanadeMsg>`（areka-actor・areka-kanade） | 降ろせる。落とす道が複数ある（3.5） |
+| `seriko_sink` | `areka-input/src/char_watch.rs:224`、`runtime/frame/`: `attach.rs:363`・`scope_add.rs:468,624`・`status_report.rs:208`・`switch.rs:471,714`、`runtime/shell_carry.rs:288,353,381`・`shell_carry_dress.rs:77` | その場で送る | `SerikoSink`（areka-seriko） | 降ろせる。落とす時点が最も厳しい（3.5） |
+| `ghost_ref_name` | `runtime/frame/switch.rs:810` | その場で使う | 名前の文字列 | 降ろす型は要らない。`seat_ghost_name` で足りる。ただし descript の名前が空のとき、口は空文字を返し、`GhostSeatNames` はフォルダ名を持つ。この差を決める必要がある（R4.1） |
+| `ghost_folder` | `runtime/frame/window_state.rs:222` | 記録にだけ使う | `GhostSeatCurrent` の `CurrentGhost`（`session/boot_config.rs:15,188`・`boot_resolve.rs:40-87`）。中身は `PathBuf`・`String`・列挙だけ | 降ろせる |
+| `set_shell_dir` | `switch.rs:796` | 偽なら warn | `GhostRuntime`（areka-ghost）・`BootContext.roots`・`shell_memory::layer_root` | `GhostRuntime` に下の層から届けば消せる。`layer_root` はディスクからシェルの番号を読むので、R1.2 によりインターフェースのクレートには置けない。areka-runtime へ移すことになる |
+| `set_current_balloon` | `switch.rs:874` | 偽なら warn | `GhostSeatCurrent`・`GhostRuntime`・引数の `SkinCandidate`（areka-runtime） | 同上。`SkinCandidate` の置き場も動く |
+| `record_last_skin` | `switch.rs:902` | 偽なら warn | `SylphyaPublisher`（areka-sylphya）へ書き込みを頼む（`session/boot_resolve.rs:656,671`） | 送り手に届けば消せる。記録の出所に注意が要る（3.6） |
+| `reload_skin_applied` | `switch.rs:806,870` | 真偽で早く戻る | `ReloadInFlight`（`session/reload.rs:762,769`）。`ReloadTarget`・`SkinKind`（areka-runtime）と `ReplyReceiver<TalkGap>` を名指す | 値の読み書きだけなので降ろせる。areka-runtime の 2 つの型も一緒に降ろす必要がある |
+| `ghost_switch_in_flight` | `switch.rs:395`、`areka-input/src/tooltip_turn.rs:109` | その場で判定 | `SwitchInFlight`（`session/ghost_switch.rs:133`）。`SwitchCopy` を含め、標準ライブラリの型だけ | 降ろせる |
+| `events_withheld` | `runtime/frame/move_complete.rs:46`・`scale_notice.rs:83` | その場で判定 | `GhostSwap` の `Arc<Mutex<Board>>`（`session/ghost_swap/mod.rs:79`・`board.rs`）から計算する。配送のスレッドが `SeatGate` を通して `Board` を書き換える。`GhostSwap` は `TalkClock`（areka-runtime）も持つ | 真偽だけを降ろすと写しになる。`Board` ごと移すか、残すかの 2 択（議題 5） |
+| `seat_leaving` | `areka-input/src/tooltip_turn.rs:109` | その場で判定 | `SeatClosing`（`session/seat_closing.rs`）。標準の型だけで、フィールドは非公開 | 降ろせる。読み書きの関数を公開する |
+| `menu_open` | `runtime/frame/raise_on_talk.rs:208` | その場で判定 | `areka-input/src/hold.rs` のスレッドごとの変数。World に無い | `hold.rs` を areka-runtime へ移せば、口は消えて下の層が直接読める。World の資源にする形は、`HoldGuard` の `Drop` が World に触れないので難しい |
+| `skin_phase_ended` | `switch.rs:100` | 答えなし | `reload.rs:780` が次の切り替えを受理し、kanade へ送る | `Message` では不可。1 つの排他の系 `frame_system`（`runtime/frame.rs:195`）が席ごとに全部の相を回すので、次の系まで待つと後の相とほかの席より遅れる。オブザーバーと `flush` なら、その場で終えられる |
+| `scope_windows_changed` | `runtime/frame/scope_add.rs:215,434,528` | 答えなし | 受け手の差し込み・入力の控えの忘れ・隠す印の同期 | `Message` では不可。`:434` は、同じ関数が続けて行う装着と預かった表示の指令より先に終わる必要がある。オブザーバーと `flush` なら候補になる |
+
+### 3.2 BodySystems（16）
+
+| 口 | 本番の呼び出し元 | 中身と時点 | 実現できるか |
+|---|---|---|---|
+| `menu_poll`・`after_input` | `session/ghost_session.rs:79,85` | 起動時に系を登録するだけ | 口でなくてよい。`register_systems` を段に分け、本体が段の間で自分の登録を呼べば消える |
+| `after_char_pointer`・`after_balloon_pointer` | `ghost_session.rs:333,335` | 窓に受け手を差し込む。窓を作る時と `scope_windows_changed` の中から呼ぶ | 残す。オブザーバーも候補だが、キャラ窓の差し込み → 本体 → バルーン窓の差し込み → 本体の順をテストが固定している（`session/body_systems_tests.rs`） |
+| `after_runtime_wired` | `session/ghost_session_runtime.rs:43` | `&GhostRuntime` を借りる。`wire_mouse_input` と `on_boot_ok` の間 | 残す。`GhostRuntime` を席の入れ物へ出せば、イベントの候補になる |
+| `bind_seat` | `body_systems.rs:61`（`put_session` から） | 席の結線。input → readme → 本体の順 | 残す。その場で動くイベントも候補になる |
+| `forget_seat` | `body_systems.rs:68` | `GhostSeatForgetters` に登録済み | 本体が `GhostSeatForgetters` へ直接登録すれば消える。登録の列での順が変わらないようにする。この入れ物は対象外の口なので、R2.5 の数え方を決める必要がある |
+| `on_switch_end`・`on_steady` | `session/ghost_switch_notice.rs:159,173,190` | 答えなし。席ごとの知らせの繰り返しの中で、次の席より先に動く | `Message` では不可。知らせを回す `run_ghost_quit_phase`（`session/ghost_quit.rs:43`）は、OS の終了の窓の手続き（`session/session_end.rs:120`）からも呼ばれる。その後に系が回る保証が無いので、ためたメッセージは読まれない。加えて `install::desk::on_steady` は、その中で次の切り替えを頼むことがある |
+| `overwrite_between` | `session/ghost_switch_boot.rs:95` | 降ろした後・起こす前。待ちの印を立てることがある | 残す |
+| `update_busy` | `session/ghost_swap/director.rs:139`・`ghost_switch_entry.rs:148`・`reload.rs:339`・`shell_balloon_switch.rs:186` | `stage != Idle` か `after_switch` が在る（`areka/src/update/desk.rs:613`） | 計算した答え。議題 6 |
+| `install_busy` | `director.rs:138`・`reload.rs:342`・`shell_balloon_switch.rs:197` | `busy`・待ちの列・上書きの預かりのどれかが在る（`areka/src/install/desk.rs:199`）。預かりは `NarArchive` を持つ（`overwrite.rs:27-47`） | 計算した答え。型ごと降ろすと、インターフェースのクレートが areka-nar を名指す。議題 6 |
+| `cue_sinks` | `session/runtime_boot.rs:89` | 作った箱をその場で組み込む | 残す |
+| `stop_reactor` | `session/session_end.rs:177` | OS の終了の窓の手続きの中。残り時間を受け取り、終わりの記録より先に済ませる | 残す。戻った後にプロセスが止められることがある |
+| `open_readme`・`open_settings` | `session/readme.rs:327,337` | 答えなし。`Input` の系が、開く求めを届いた順に処理する途中で呼ぶ | `Message` なら同じフレームに収まるが、`ReadmeRequest::Open` との順が変わる。順を保つなら、オブザーバーと `flush` にするか、本体が受け口を持つ |
+
+### 3.3 InputHooks（1）と TooltipPort（4）
+
+| 口 | 本番の呼び出し元 | 実現できるか |
+|---|---|---|
+| `escape` | `areka-input/src/lib.rs:597`（ポインタの受け手の中） | `Message` では不可。窓が残ったまま、ほかの受け手と系が走る。中身の `quit_app`（`session/app_exit.rs:112`）が使うのは placement・runtime・wintf の物で、`app_exit.rs` 全体では kanade・sylphya・`MouseWiring` も名指す。終了の部品を areka-input へ移せば、口は消えて直接呼べる |
+| `ready`・`show`・`progress`・`hide` | `areka-input/src/tooltip_turn.rs:132`・`:328`・`:239,272`・`:382` | `ready` と `show` の答えはその場で使う。areka-input が areka-reactor（段 2・areka-actor だけに依存）に依存し、ツールチップの実装と土台の取っ手を下へ移せば、4 口とも消えて同じ呼び方のまま残る。代わりに windows-reactor への依存が areka-input まで届く |
+
+### 3.4 要件の案と調べの差
+
+| | 要件の案 | 調べの結果 |
+|---|---|---|
+| 状態を降ろす | 10 | 確実に降ろせるのは 7（`kanade`・`seriko_sink`・`ghost_ref_name`・`ghost_folder`・`ghost_switch_in_flight`・`seat_leaving`・`menu_open`）。`events_withheld`・`update_busy`・`install_busy` は議題 |
+| メッセージ | 7 | `Message` の形なら 0。その場で動くイベントの形なら最大 6。`escape` は処理を下へ移す道が合う |
+| 残す | 18 | このうち 4（切り替えの後始末）は状態として消せる見込み。3（`menu_poll`・`after_input`・`forget_seat`）は流れを直せば消せる。4（`TooltipPort`）は実装を下へ移せば消せる。残るのは 7 |
+
+**最も理想に寄せた形で残る口は 7**（`after_char_pointer`・`after_balloon_pointer`・`after_runtime_wired`・`bind_seat`・`overwrite_between`・`cue_sinks`・`stop_reactor`）である。`events_withheld`・`update_busy`・`install_busy` を残す決めにすると 10 になる。
+
+### 3.5 送り手を落とす道
+
+`kanade` と `seriko_sink` を `GhostSession` から席の入れ物へ出すと、次の道のすべてで、今と同じ時点に落とす必要がある。
+
+- `GhostSeats::take` を使う道: `session/ghost_seats.rs:259,302`・`ghost_switch_boot.rs:329`・`ghost_seats_shutdown.rs:79`
+- 実行系だけを差し替える道: `split_runtime`・`attach_runtime`（`session/ghost_session_handle.rs:87,94`）
+- 終了の段で先に落とす道: `detach_for_reap`
+
+seriko の送り手が 1 つでも残ると、seriko のスレッドの終わりを待つ所が止まる。送り手は `CueSinkSources` の中にも在る。R2.7 は最初の段だけを例に挙げているので、設計では全部の道を表にする必要がある。
+
+別の形として、`GhostRuntime`（areka-ghost）を `GhostSession` から出し、それだけの席の入れ物に置く道がある。areka-runtime と areka-input はすでに areka-ghost に依存しているので、送り手・名前・`set_shell_dir`・`set_balloon_dir`・`sylphya_publisher` に下の層から直接届く。代わりに、実行系なしで送り手だけを差すテスト（`for_test`・`with_seriko_sink`）の組み方と、終了のときの持ち主を直すことになる。
+
+### 3.6 記録の出所
+
+`tracing` の出所は、書かなければモジュールの道になる。関数を別のクレートへ移すと、`RUST_LOG` で選ぶ名前が変わる。
+
+**影響は `RUST_LOG` だけではない。** MCP の `get_log` は、出所の前方一致で記録を種別に分ける。`areka_session::boot_resolve`・`boot_config`・`ghost_session`・`ghost_switch`・`readme` は `status` になる（`doc/ssp-mcp/log-convention.md:53-59`。同じ規則を `session/log_history.rs` の `RULES` が持ち、`log_history_convention_tests.rs` が一致を見る）。たとえば `record_last_shell` の `last_shell_recorded` を移すと、`get_log` の `status` から消える。移す記録には `target:` で今の名前を明示する必要がある。`areka_session::app_exit` も `doc/testing.md:47` が名指している。
+
+## 4. インターフェースのクレートの段と輪
+
+- `GhostSeatId`（areka-placement・段 4）を名指すので段 5 になる。areka-runtime 6・areka-input 7・areka-session 8・areka 9 で、段の数は 9 から 10 になる。
+- areka-kanade・areka-seriko・areka-ghost・areka-sylphya・areka-talk・areka-actor を名指しても輪にならない。areka-talk を取り込むと輪になる（areka-kanade・areka-sakura・areka-ghost が使う）。仮 2 は正しい。
+- **`SkinKind`・`SkinCandidate`・`ReloadTarget`・`TalkClock` は areka-runtime が定義している。** これらを名指す型（`ReloadInFlight`・`GhostSwap` など）をそのまま降ろすと、インターフェースのクレートが areka-runtime に依存し、R1.3 に反して輪になる。先に areka-runtime の型も降ろすか、名指さない形に分ける必要がある。R1.1 は「降ろす型」とだけ書くので、上の層の型に加えて areka-runtime の型も動くことを明示したほうがよい。
+- 型を areka-placement に置いて段を増やさない道は、areka-ghost の型を名指す場合に使えない。許す値の表が、placement から areka-ghost への依存を禁じている。
+
+## 5. 残す口の据え忘れをコンパイルで見つける形
+
+| 形 | 良い点 | 弱い点 |
+|---|---|---|
+| 起動の引数（今の `BodySystems` の形）を全部の束に広げ、読む側は無条件に引く | 今の形の延長で済む。フィールドの渡し忘れはすでに誤りになる | 起動の関数を呼ばずに World を組んだ場合は、コンパイルでは見つからない（読んだ時に panic する） |
+| 据えたことの証の値を、最初のゴーストを起こす関数の引数に取る | 「登録せずに起動する」書き方もコンパイルで落ちる | 証の値を起動の道に通す手間がある |
+| トレイト | 実装し忘れがコンパイルで落ちる | 箱に入れると World の資源になり、据え忘れの問題が戻る。`crate-survey` が数えない形にもなる（R2.5） |
+| 型の引数 `register_systems::<B>()` | World に置く物が無い | 型の引数が系・閉包・箱の中まで広がる |
+
+- `..NO_BODY` で埋める書き方が本番から使えると、渡し忘れが隠れる。`SessionHooks::NO_BODY` は公開なので、テストの支えへ移す必要がある。
+- `TooltipPort` は最初のゴーストを起こした後に据わる。R3.2 の「起動してから終わるまで」を満たすには、据える時点を早めて中で「使えない」を返すか、実装を下へ移すことになる。
+- `NO_BODY` を使うテストは 35 ファイル 83 か所ある。空の束をテストの支えに置けば、`..NO_BODY` の書き方は名前の変更で済む。
+- **束を据えずに World を組んでいるテストは、今は黙って `NO_BODY` を得ている**（`cfg(test)` では記録も出ない）。無条件に引く形にすると、これらは panic する。静的な検索では数えられないので、実装の最初に「引けなければ panic」に変えて赤の数を測る必要がある。【要調査】
+
+## 6. 要件と資産の対応
+
+| 要件 | 使える資産 | 差（区分） |
+|---|---|---|
+| R1 クレート | `GhostSeatMap<T>`・`crate-survey` の許す値の表 | クレートが無い（Missing）。areka-runtime の型が輪を作る（Constraint） |
+| R2 仕分け | オブザーバーの前例 | 「メッセージ」の意味が決まっていない（Unknown）。計算した答えの扱い（Constraint） |
+| R3 据え忘れ | `register_systems` の引数 | World に無い場合の確かめ（Missing）。受け手の無いイベントは対象になっていない（Missing） |
+| R4 振る舞い | 順を固定するテスト（`body_systems_tests.rs` ほか） | 記録の出所が動く（Constraint）。OS の終了の道の順は、降ろす道ごとに確かめが要る（Unknown） |
+| R5 依存 | `crate-survey` の `files_prod` | 消える行はほぼ無い（Constraint） |
+| R6 数 | `crate-survey measure`・`gate` | イベントの受け手の数は数えられない（Missing） |
+| R7 文書 | 名前の検索 | 一覧に 3 本足す（下の 7） |
+| R8 steering | `structure.md:305,347,364,503` | 書き直しだけ |
+| R9 進め方 | 束ごとの段 | 30 タスクの上限に近い（Constraint） |
+
+## 7. 要件と食い違う所・足りない所
+
+| 要件 | 内容 |
+|---|---|
+| R2.2 と仕分けの表 | `set_shell_dir`・`set_current_balloon`・`record_last_skin`・`reload_skin_applied` は状態の口の定義に当たる。表は「残す」に入れている |
+| R2.3・R4.2 | `Message` では、7 口のどれも「同じフレーム・同じ順」を満たさない。その場で動くイベントを含むのかを書く必要がある |
+| R2.5 | 数えない形の例に、オブザーバーが無い。イベントへ置き換えた口を「消した」と数えるかが決まらない |
+| R2.6 と仕分けの表 | `update_busy`・`install_busy`・`events_withheld` は計算した答えで、真偽だけを降ろすと写しになる |
+| R1.2 | `menu_open` のスレッドごとの変数、`layer_root` のディスクの読み取り、`record_last_skin` の送信と記録は、インターフェースのクレートに置けない。置き場は areka-runtime になる |
+| R1.1・R1.3 | areka-runtime の `SkinKind`・`SkinCandidate`・`ReloadTarget`・`TalkClock` を降ろすことが、輪を避ける条件になりうる |
+| R2.7 | 例が最初の段だけである。落とす道は複数ある（3.5） |
+| R3.1 | フィールドの渡し忘れは今も誤りになる。足りないのは「束が World に無い」ことの確かめである。R3.5 の確かめ方も、この場合を対象にする必要がある |
+| R3 全体 | イベントに置き換えると、受け手の登録し忘れは記録も残らず、口のときより見つけにくくなる。この場合の決まりが無い |
+| R3.2・R3.6 | `TooltipPort` は起動の途中で据わる |
+| R4.1 | `ghost_ref_name` を `GhostSeatNames` に替えると、descript の名前が空のゴーストで答えが変わる |
+| R4.3 | 「`RUST_LOG` で選ぶ道」だけでなく、`get_log` の種別も変わる（3.6） |
+| R5.1・R5.3 | 満たせるが、消える行は 0 の見込みである。口のためだけに在る行が無い。使うファイルが最も少ないのは areka-input の actor・ghost・seriko・talk（各 1）、areka-session の sakura（1）、areka の mcp-bridge（1） |
+| R7.1 と調べの表 | research.md だけが名指す `check-script-arg-checks`・`crate-tangle-src-folders`・`dressup-change-events` が一覧に無い。設計が `BodySystems` を名指す `double-boot-guard`・`timer-raise-directives` は、席の忘れの登録の数（今は 13）の前提も確かめる必要がある |
+
+## 8. 進め方の選び方
+
+### A. 今のクレートを広げる（新しいクレートを作らない）
+状態の型を areka-runtime か areka-placement に置く。
+- 良い点: 段が増えず、`SkinKind` などを動かさずに済む。
+- 弱い点: brief は、状態を areka-runtime に持たせる案を退けている。やり取りの型が 1 か所に集まらず、R1 の目的を満たさない。
+
+### B. インターフェースのクレートを作り、要件の仕分けの案どおりに進める
+- 良い点: 今の要件に沿う。残す口の形は今の引数の延長で済む。
+- 弱い点: 「メッセージ」の 7 口は R2.4 により残すほうへ移るので、実際に消えるのは 7〜10 口になる。切り替えの流れ（`switch.rs`）は、4 口のために上の層を呼び返し続ける。
+
+### C. インターフェースのクレートに、流れの組み替えを合わせる（理想の形）
+B に次を足す。
+1. `GhostRuntime` か送り手を席の入れ物へ出し、切り替えの後始末の 4 口を消す。
+2. 登録を段に分け、`menu_poll`・`after_input`・`forget_seat` を消す。
+3. 終了の部品を areka-input へ、`hold.rs` を areka-runtime へ移し、`escape`・`menu_open` を消す。
+4. その場で終わる知らせを、イベントと `flush` にする。
+5. ツールチップの実装を areka-input へ移し、`TooltipPort` を消す。
+
+- 良い点: 35 口が 7〜10 口まで減る。残る口は、本体の処理をその場で走らせるものだけになる。
+- 弱い点: 終了と切り替えの持ち主が変わるので、確かめる範囲が広い。イベントは受け手の登録し忘れを見つけられない。windows-reactor への依存が areka-input まで届く。
+
+**設計への勧め**: C を目標の形とし、1〜3 を採る。4 と 5 は良い点と弱い点が釣り合うので、議題 1 と 9 で決めてから入れる。1〜3 は呼び方が同期のままなので、順と時点を保つ根拠を示しやすい。1〜3 だけなら残る口は 20（計算した答えの 3 口も消せば 17）で、4 で 6 口、5 で 4 口がさらに減る。
+
+## 9. 影響の広さと見積もり
+
+| 対象 | 本番のファイル | テストのファイル |
+|---|---:|---:|
+| `SessionHooks` を名指す | 17 | 23 |
+| `BodySystems` | 14 | 14 |
+| `InputHooks` | 3 | 1 |
+| `TooltipPort` | 3 | 2 |
+
+型を動かす場合の目安（名前の検索による概数。本番とテストの合計）は、`GhostSeats` 86・`SwitchInFlight` 84・`ReloadInFlight` 24・`SeatClosing` 22・`GhostSeatCurrent` 11 である。据え忘れだけを確かめるテストは、`areka/src/session_tests/body_systems_tests.rs` の `missing_body_systems_logs_and_answers_idle`・`register_systems_installs_body_systems` と、`areka-input/src/hooks_tests.rs` の `escape_without_hooks_logs_and_still_requests_exit` の 3 本である。
+
+- **手間**: B は L（1〜2 週）、C は XL（2 週超）。C は持ち主の組み替えと、束ごとの段の確かめを含むため。
+- **危うさ**: B は中。型の引っ越しが主で、落とす道は数えられるため。C は高。seriko の終わり待ちで止まる・OS の終了の道で処理が落ちる、という 2 つの壊れ方が、普段の操作では表に出にくいため。
+- **タスクの数**（見立て。根拠は束と段の数だけ）: B は 24〜30、C は 30 を超える見込みで、R9.3 の手続きに当たる。分ける場合、要件の境目（`SessionHooks` と `InputHooks`／`BodySystems` と `TooltipPort`）は依存の向きと合う。
+
+## 10. 話し合いと設計で決めること
+
+1. **「メッセージ」の意味。** `Message`（ためて読む）か、その場で動くイベントか。イベントを使うなら、`flush` を呼ぶ決まり、受け手の登録し忘れの見つけ方、「消した」と数えるかも決める。
+2. **切り替えの後始末の 4 口**を、状態の口として消すか。
+3. **送り手の置き方。** 送り手だけを出すか、`GhostRuntime` ごと席の入れ物へ出すか。
+4. **areka-runtime の型**（`SkinKind`・`SkinCandidate`・`ReloadTarget`・`TalkClock`）も、インターフェースのクレートへ降ろすか。
+5. **`events_withheld`**: `Board` ごと移すか、残すか。
+6. **`update_busy`・`install_busy`**: 窓口の段の型ごと降ろすか、残すか。「忙しい」を 1 つの値として持ち直し、窓口がそれを更新する形は、R2.6 の写しに当たるかの判断が要る。
+7. **`menu_open`**: `hold.rs` を areka-runtime へ移すか。
+8. **登録の段分け**（`menu_poll`・`after_input`・`forget_seat`）を範囲に入れ、消した口と数えるか。
+9. **`TooltipPort`**: 実装を areka-input へ移して windows-reactor への依存を許すか、口を残すか。
+10. **`escape`**: 終了の部品を areka-input へ移すか、口を残すか。
+11. **残す口の形**（5 の表）と、束を据えないテストの直し方。
+12. **移した記録の出所**を `target:` で今の名前に保つか。R4.3 に `get_log` の種別を加えるか。
+13. **`ghost_ref_name`** の、名前が空のときの答え。
+14. **依存の行**の見込み（ほぼ減らない）を受け入れるか。brief の「依存の行を消す」の読み方が変わる。
+15. **spec の分け方。** C を採ると 30 タスクを超える見込みなので、R9.3 をいつ行うか。
+
+## 11. 設計の段へ持ち越す調べ【要調査】
+
+- 束を据えずに World を組んでいるテストの数（5 の測り方）。
+- `world.flush()` を足す所で、先に積まれている処理の有無。`frame_system` の途中で流すと、その処理の時点が早まる。
+- `quit_app` と `despawn_app_windows` が使う補助の関数を、全部 areka-input へ移せるか。`use` の一覧だけを見て、関数ごとには追っていない。
+- `detach_for_reap` と `CueSinkSources` に残る seriko の送り手の複製の数。
+- `ReactorDesk` から土台の取っ手だけを切り離せるか。トレイの絵の部品は本体に残す必要がある。
