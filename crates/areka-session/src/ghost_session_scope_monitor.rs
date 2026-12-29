@@ -24,20 +24,23 @@ pub struct MonitorReading {
 pub(crate) type MonitorOfRectFn = Arc<dyn Fn(ScreenRect) -> Option<MonitorReading> + Send + Sync>;
 
 /// テスト用のモニターの読みの差し替え口（本番は入れない＝本物の `os_monitor_of_rect`）。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Resource, Clone)]
 pub struct ScopeMonitorReadSeam(pub MonitorOfRectFn);
 
 /// 4 つの名前の読み手を登録する（`ghost_session_scope_rect::wire_reader` から・同期）。
+#[cfg_attr(not(any(test, feature = "test-support")), allow(unused_variables))]
 pub(crate) fn wire(
     world: &World,
     reader: &SylphyaReader,
     table: &Arc<RwLock<ScopeWindowTable>>,
     read_rect: &WindowRectFn,
 ) {
-    let read_monitor: MonitorOfRectFn = match world.get_resource::<ScopeMonitorReadSeam>() {
-        Some(seam) => seam.0.clone(),
-        None => Arc::new(os_monitor_of_rect),
-    };
+    let read_monitor: MonitorOfRectFn = Arc::new(os_monitor_of_rect);
+    #[cfg(any(test, feature = "test-support"))]
+    let read_monitor = world
+        .get_resource::<ScopeMonitorReadSeam>()
+        .map_or(read_monitor, |seam| seam.0.clone());
     for (part, pattern) in [
         (
             MonitorPart::Rect,

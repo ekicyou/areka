@@ -90,7 +90,7 @@
   - _Dispatch: standard, effort high — フレームの中の順と時点を保証する処理_
   - _Requirements: 1.2, 3.3, 3.5, 3.6, 5.2_
 
-- [ ] 4. 席のゴーストと盤を降ろし、下へ移す処理を移す（束は残り、中身は降ろした関数を呼ぶだけになる）
+- [x] 4. 席のゴーストと盤を降ろし、下へ移す処理を移す（束は残り、中身は降ろした関数を呼ぶだけになる）
 - [x] 4.1 席の表への出し入れを、2 つの関数にまとめる
   - `store_session`・`take_session` を置き、`GhostSeats` の `take`・`put` をモジュールの私有にする。結線の移しは今の順で先に済ませる
   - 機能 `test-support` の下に 2 つを呼ぶ公開の関数を置き、`take`・`put` を直接呼ぶテスト（areka-session と本体）を替える
@@ -157,7 +157,7 @@
   - _Dispatch: standard — 順と出所を保って関数を分ける_
   - _Requirements: 2.2, 2.6, 5.3, 5.4_
 
-- [ ] 4.10 テストだけの差し替え口 2 つを `test-support` の下へ移す
+- [x] 4.10 テストだけの差し替え口 2 つを `test-support` の下へ移す
   - 画面の範囲と画面の写しを読む差し替え口と、それを読む枝を `#[cfg(any(test, feature = "test-support"))]` の下に置く。本体のテストの書き方は変えない
   - 完了の形: `crate-survey measure` の `hook_bundles` に、この 2 つが出ない
   - _Dispatch: mechanical — 条件の付いた区画へ移すだけ_
