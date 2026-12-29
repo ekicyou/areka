@@ -418,8 +418,6 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         bind_seat: seat_cues::bind_pending,
         forget_seat: seat_cues::forget,
         overwrite_between: install::desk::run_overwrite_between,
-        update_busy: update::desk::is_busy,
-        install_busy: install::desk::is_busy,
         cue_sinks: seat_cues::cue_sinks,
         stop_reactor: reactor::stop,
         open_readme: menu::readme_window::show_readme,

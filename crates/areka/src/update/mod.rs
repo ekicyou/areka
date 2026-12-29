@@ -205,7 +205,7 @@ fn judge(
                 reason = reason.as_ref_str(),
                 "[update] ゴーストの答えを待っているので、要求を預かります"
             );
-            world.non_send_mut::<desk::UpdateDesk>().held = Some((seat, raw, reason));
+            desk::with_desk(world, |desk| desk.held = Some((seat, raw, reason)));
             return SubmitVerdict::Held;
         }
         (desk::Stage::Idle, _) => {}
@@ -254,7 +254,7 @@ fn judge(
 /// 呼び手は `register_body`）。窓口はゴーストを起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
-    world.insert_non_send(desk::UpdateDesk::new(gate.clone()));
+    desk::insert_desk(world, desk::UpdateDesk::new(gate.clone()));
     world.resource_mut::<Schedules>().add_systems(
         Input,
         desk::drain

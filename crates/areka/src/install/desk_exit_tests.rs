@@ -22,7 +22,7 @@ use areka_session::session_end::end_session_from;
 #[test]
 fn exit_discards_waiting_orders_with_archive_count_and_paths() {
     let mut rig = Rig::new();
-    rig.world.non_send_mut::<InstallDesk>().busy = true;
+    with_desk(&mut rig.world, |desk| desk.busy = true);
     let two = InstallOrder {
         seat: None,
         archives: vec![PathBuf::from("C:/a.nar"), PathBuf::from("C:/b.nar")],
@@ -45,7 +45,7 @@ fn exit_discards_waiting_orders_with_archive_count_and_paths() {
     }
     assert!(rig.world.non_send::<InstallDesk>().queue.is_empty());
 
-    rig.world.non_send_mut::<InstallDesk>().busy = false;
+    with_desk(&mut rig.world, |desk| desk.busy = false);
     rig.drain();
     assert!(rig.orders.try_recv().is_err(), "捨てた依頼は渡らない");
 }

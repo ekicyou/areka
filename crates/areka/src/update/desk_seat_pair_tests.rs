@@ -60,7 +60,7 @@ fn a_script_update_on_b_targets_b_and_a_refusal_goes_back_to_the_asking_seat() {
     crate::update::register(&mut world);
     world.insert_resource(boot_context_named(root.path(), &base, "a", "kaku"));
     let (worker, jobs) = mpsc::channel();
-    world.non_send_mut::<UpdateDesk>().worker = Some(worker);
+    with_desk(&mut world, |desk| desk.worker = Some(worker));
     let a = seat(&mut world, &base, "a");
     let b = seat(&mut world, &base, "b");
 

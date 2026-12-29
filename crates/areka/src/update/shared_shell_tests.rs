@@ -399,7 +399,7 @@ pub(crate) fn order_current_shell(
         exe_dir: Some(rig.root.dir().to_path_buf()),
         install_side: areka_session::package::InstallSide::Open,
     };
-    rig.world.non_send_mut::<UpdateDesk>().new_fetch = site().maker();
+    with_desk(&mut rig.world, |desk| desk.new_fetch = site().maker());
     assert_eq!(hand_over(&mut rig.world, job), SubmitVerdict::Started);
     rx
 }

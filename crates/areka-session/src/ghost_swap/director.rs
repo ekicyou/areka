@@ -20,11 +20,11 @@ use wintf::ecs::world::TickWaker;
 
 use super::windows::sync_seat;
 use super::{GhostSwap, drop_own_held, seats};
-use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
-use crate::ghost_switch::switch_in_flight;
+use crate::ghost_switch::{BUSY_INSTALL, BUSY_UPDATE, switch_in_flight};
 use crate::seat_closing::is_closing;
+use areka_interface::marks::is_busy;
 use areka_interface::reload_in_flight::ReloadInFlight;
 use areka_interface::swap_board::board::{Board, Mode, Turn};
 use areka_interface::swap_board::{SwapBoard, lock};
@@ -143,10 +143,9 @@ fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
     if dragging(world, seat) {
         return Some("drag");
     }
-    let body = BodySystems::of(world);
     operation(world, seat)
-        .or_else(|| (body.install_busy)(world).then_some("install"))
-        .or_else(|| (body.update_busy)(world).then_some("update"))
+        .or_else(|| is_busy(world, BUSY_INSTALL).then_some(BUSY_INSTALL))
+        .or_else(|| is_busy(world, BUSY_UPDATE).then_some(BUSY_UPDATE))
 }
 
 /// 席で進んでいる、トークの完了を待つ操作。

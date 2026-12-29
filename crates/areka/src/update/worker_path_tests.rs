@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::desk::{Stage, UpdateDesk};
+use super::desk::{Stage, UpdateDesk, with_desk};
 use super::update_test_support::{plant_committed, refs_of};
 use super::{RawUpdateRequest, TargetKind};
 use crate::install::fetch_url_test_support::FakeFetch;
@@ -86,7 +86,7 @@ fn running_a(local: Option<&[u8]>) -> SwitchRig {
     let site = FakeFetch::new()
         .serve(&format!("{HOMEURL}updates2.dau"), manifest.as_bytes())
         .serve(&format!("{HOMEURL}{FILE}"), BODY);
-    rig.world.non_send_mut::<UpdateDesk>().new_fetch = site.maker();
+    with_desk(&mut rig.world, |desk| desk.new_fetch = site.maker());
     rig.plant_boot_record("A");
     rig.boot("A");
     assert!(rig.wait_steady(), "A が定常に着く");

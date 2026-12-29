@@ -45,11 +45,11 @@ impl Rig {
     fn new() -> Self {
         let mut world = desk_world();
         let (worker, orders) = mpsc::channel();
-        let asks = {
-            let mut desk = world.non_send_mut::<InstallDesk>();
+        let asks = with_desk(&mut world, |desk| {
             desk.worker = Some(worker);
             desk.asks_tx.clone()
-        };
+        })
+        .expect("窓口は据えてある");
         Rig {
             world,
             orders,
@@ -80,6 +80,17 @@ impl Rig {
 
     fn drain(&mut self) {
         drain(&mut self.world);
+        is_busy(&self.world);
+    }
+
+    fn marked(&self) -> bool {
+        is_busy(&self.world);
+        areka_interface::marks::is_busy(&self.world, BUSY_INSTALL)
+    }
+
+    fn submit_one(&mut self) {
+        let order = order_of(&[Path::new("C:/a.nar")]);
+        assert_eq!(submit(&mut self.world, order), SubmitVerdict::Queued);
     }
 
     /// 起動中のゴーストへの上書きの頼みを 1 件入れ、答えの受信端を返す。
@@ -742,16 +753,15 @@ fn is_busy_while_running_queued_or_holding_an_overwrite() {
     let mut rig = Rig::new();
     assert!(!is_busy(&rig.world), "どれも無ければ偽");
 
-    rig.world.non_send_mut::<InstallDesk>().busy = true;
+    with_desk(&mut rig.world, |desk| desk.busy = true);
     assert!(is_busy(&rig.world), "実行中");
-    rig.world.non_send_mut::<InstallDesk>().busy = false;
+    with_desk(&mut rig.world, |desk| desk.busy = false);
 
-    rig.world
-        .non_send_mut::<InstallDesk>()
-        .queue
-        .push_back(order_of(&[Path::new("C:/a.nar")]));
+    with_desk(&mut rig.world, |desk| {
+        desk.queue.push_back(order_of(&[Path::new("C:/a.nar")]))
+    });
     assert!(is_busy(&rig.world), "待ち行列");
-    rig.world.non_send_mut::<InstallDesk>().queue.clear();
+    with_desk(&mut rig.world, |desk| desk.queue.clear());
     assert!(!is_busy(&rig.world));
 
     let tmp = TempPath::new("desk-is-busy-overwrite");
@@ -767,6 +777,89 @@ fn is_busy_while_running_queued_or_holding_an_overwrite() {
     let desk = rig.world.non_send::<InstallDesk>();
     assert!(!desk.busy && desk.queue.is_empty() && desk.overwrite.is_some());
     assert!(is_busy(&rig.world), "預かった上書き");
+}
+
+/// 窓口の操作を 1 つ進めるたびに、印が窓口の忙しさと同じになる（受け付ける・渡す・終える・背景のスレッドが
+/// 倒れる・居ない・席が降りる・書庫を預かってから起こし直すまで・書庫を返す・終了が始まる）。
+#[test]
+fn the_mark_follows_every_step_of_the_desk() {
+    let tmp = TempPath::new("desk-mark-steps");
+    let root = root_with_ghost(&tmp, "A");
+    let mut rig = Rig::new();
+    rig.world
+        .insert_resource(areka_session::reload::test_support::boot_context(
+            root.dir(),
+            &root,
+        ));
+    let _kanade = rig.put_ghost(root.ghost_dir("A"));
+    let seat = GhostSeatId::FIRST;
+    let mut steps = vec![("据えた", rig.marked(), false)];
+
+    for (ask, what) in [
+        (DeskAsk::OrderDone, "終えた"),
+        (DeskAsk::WorkerPanicked, "倒れた"),
+    ] {
+        let (worker, _orders) = mpsc::channel();
+        with_desk(&mut rig.world, |desk| desk.worker = Some(worker));
+        rig.submit_one();
+        steps.push(("受け付けた", rig.marked(), true));
+        rig.drain();
+        assert!(rig.world.non_send::<InstallDesk>().queue.is_empty());
+        steps.push(("渡した", rig.marked(), true));
+        answer(&mut rig.world, ask);
+        steps.push((what, rig.marked(), false));
+    }
+
+    let (gone, _) = mpsc::channel();
+    with_desk(&mut rig.world, |desk| desk.worker = Some(gone));
+    rig.submit_one();
+    rig.drain();
+    steps.push(("背景のスレッドが居ない", rig.marked(), false));
+
+    let mut order = order_of(&[Path::new("C:/a.nar")]);
+    order.seat = Some(seat);
+    assert_eq!(submit(&mut rig.world, order), SubmitVerdict::Queued);
+    steps.push(("席の依頼を受け付けた", rig.marked(), true));
+    crate::install::seat_gone::forget_install_seat(&mut rig.world, seat);
+    steps.push(("席が降りた", rig.marked(), false));
+
+    let down = rig.ask_overwrite(ghost_archive(&tmp, "A"));
+    rig.drain();
+    steps.push(("書庫を預かって切替を頼んだ", rig.marked(), true));
+    run_overwrite_between(&mut rig.world);
+    assert!(matches!(
+        down.try_recv(),
+        Ok(Some(OverwriteAnswer::Down { .. }))
+    ));
+    steps.push(("降ろしたと返した", rig.marked(), true));
+    areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
+    let (reply, _done) = reply_channel();
+    answer(&mut rig.world, DeskAsk::Extracted { reply });
+    steps.push(("展開し終えた", rig.marked(), true));
+    on_steady(&mut rig.world);
+    steps.push(("定常に入った", rig.marked(), false));
+
+    drop(rig.ask_overwrite(ghost_archive(&tmp, "A")));
+    rig.drain();
+    steps.push(("また預かった", rig.marked(), true));
+    run_overwrite_between(&mut rig.world);
+    steps.push(("降ろしたと返せなかった", rig.marked(), false));
+    areka_placement::seat::take_from_seat_map::<SwitchInFlight>(&mut rig.world, seat);
+
+    let _returned = rig.ask_overwrite(ghost_archive(&tmp, "B"));
+    rig.drain();
+    steps.push(("起動中でない宛先の書庫を返した", rig.marked(), false));
+
+    let _answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
+    rig.drain();
+    rig.submit_one();
+    steps.push(("終了の前", rig.marked(), true));
+    let _ = begin_close(&mut rig.world);
+    steps.push(("終了が始まった", rig.marked(), false));
+
+    for (step, marked, want) in steps {
+        assert_eq!(marked, want, "{step}");
+    }
 }
 
 /// 終了の後始末での窓口の片付け。

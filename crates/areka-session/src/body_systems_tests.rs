@@ -1,11 +1,12 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
 use areka_interface::layer_notice::{LayerNoticeDrain, LayerNoticeOrder, subscribe};
+use areka_interface::marks::BusyMarks;
 use areka_interface::reload_in_flight::{ReloadOrigin, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::ChangeOrigin;
@@ -23,7 +24,9 @@ use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 
 use super::*;
 use crate::ghost_session::{commit_ghost_windows, prepare_ghost_windows, register_systems};
-use crate::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
+use crate::ghost_switch::{
+    BUSY_INSTALL, BUSY_UPDATE, GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch,
+};
 use crate::ghost_switch_test_support::{FakeShiori, RigSample, SwitchRig};
 use crate::reload::{RefusedReason, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
@@ -33,8 +36,6 @@ use areka_interface::switch_in_flight::SwitchInFlight;
 
 thread_local! {
     static LOG: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
-    static UPDATE_BUSY: Cell<bool> = const { Cell::new(false) };
-    static INSTALL_BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
 fn record(slot: &'static str) {
@@ -46,19 +47,11 @@ fn take_log() -> Vec<&'static str> {
     LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
 
-/// 各欄が名前をスレッドの記録へ足す偽物の組。忙しさの答えは `UPDATE_BUSY`・`INSTALL_BUSY`。
+/// 各欄が名前をスレッドの記録へ足す偽物の組。
 pub(crate) const RECORDING: BodySystems = BodySystems {
     bind_seat: |_, _| {},
     forget_seat: |_, _| {},
     overwrite_between: |_| record("overwrite_between"),
-    update_busy: |_| {
-        record("update_busy");
-        UPDATE_BUSY.with(Cell::get)
-    },
-    install_busy: |_| {
-        record("install_busy");
-        INSTALL_BUSY.with(Cell::get)
-    },
     cue_sinks: |world| {
         record("cue_sinks");
         (NO_BODY.cue_sinks)(world)
@@ -68,71 +61,53 @@ pub(crate) const RECORDING: BodySystems = BodySystems {
     open_settings: |_, _, _| record("open_settings"),
 };
 
-/// 同じスレッドで前に走ったテストの記録・忙しさの答えを戻す。
+/// 同じスレッドで前に走ったテストの記録を捨てる。
 fn reset() {
     take_log();
-    UPDATE_BUSY.with(|busy| busy.set(false));
-    INSTALL_BUSY.with(|busy| busy.set(false));
 }
 
-/// MCP からの読み直しは更新 → インストールの順に問い、更新が忙しければインストールを問わない。
-/// シェル・バルーンの切替は更新だけを問う。
+/// 印の断りは、読み直しとシェル・バルーンの切替のどちらも更新 → インストールの順に効く。両方立っていれば
+/// 更新の語で断り、インストールだけならその語で断り、どちらも無ければ文脈の判定まで進む。
 #[test]
-fn busy_slots_are_asked_update_first() {
-    reset();
-    let mut world = World::new();
-    world.insert_resource(RECORDING);
-    let reload = |world: &mut World| {
-        request_reload(
-            world,
+fn busy_marks_refuse_update_first() {
+    let mut got = Vec::new();
+    for (update, install) in [(true, true), (true, false), (false, true), (false, false)] {
+        let mut world = World::new();
+        let mut marks = BusyMarks::default();
+        marks.set(BUSY_UPDATE, update);
+        marks.set(BUSY_INSTALL, install);
+        world.insert_resource(marks);
+        let reload = request_reload(
+            &mut world,
             GhostSeatId::FIRST,
             ReloadRequest {
                 target: ReloadTarget::Ghost,
                 origin: ReloadOrigin::Mcp,
                 notes: DescriptNotes::default(),
             },
-        )
-    };
-    let skin = |world: &mut World| {
-        request_skin_switch(
-            world,
+        );
+        let skin = request_skin_switch(
+            &mut world,
             GhostSeatId::FIRST,
             SkinRequest {
                 kind: SkinKind::Shell,
                 target: SkinSpec::Name("planted".to_owned()),
-                origin: SkinOrigin::Script { raise_event: false },
+                origin: SkinOrigin::Menu,
             },
-        )
-    };
+        );
+        got.push((reload, skin));
+    }
 
-    UPDATE_BUSY.with(|busy| busy.set(true));
-    let reload_busy = (reload(&mut world), take_log());
-    let skin_busy = (skin(&mut world), take_log());
-    UPDATE_BUSY.with(|busy| busy.set(false));
-    let reload_idle = (reload(&mut world), take_log());
-    let skin_idle = (skin(&mut world), take_log());
-
+    let refused = ReloadVerdict::Refused;
     assert_eq!(
-        (reload_busy, reload_idle),
-        (
-            (
-                ReloadVerdict::Refused(RefusedReason::Updating),
-                vec!["update_busy"]
-            ),
-            (
-                ReloadVerdict::Refused(RefusedReason::NoContext),
-                vec!["update_busy", "install_busy"]
-            ),
-        ),
-        "読み直しの (判定, 問われた欄) が 更新が忙しい・暇 の順で違う"
-    );
-    assert_eq!(
-        (skin_busy, skin_idle),
-        (
-            (SkinVerdict::Updating, vec!["update_busy"]),
-            (SkinVerdict::NoContext, vec!["update_busy"]),
-        ),
-        "シェル・バルーンの切替の (判定, 問われた欄) が 更新が忙しい・暇 の順で違う"
+        got,
+        [
+            (refused(RefusedReason::Updating), SkinVerdict::Updating),
+            (refused(RefusedReason::Updating), SkinVerdict::Updating),
+            (refused(RefusedReason::Installing), SkinVerdict::Installing),
+            (refused(RefusedReason::NoContext), SkinVerdict::NoContext),
+        ],
+        "(読み直し, シェルの切替) の判定が (両方・更新だけ・インストールだけ・無し) の順で違う"
     );
 }
 
@@ -210,7 +185,7 @@ fn silent() -> FakeShiori {
 
 /// A を窓ごと起こして定常にし、B へ切り替えて B の窓と定常まで回す。窓を開くたびに `SeatWindowsChanged` が 1 件、
 /// 起こすたびに `cue_sinks` の後で `RuntimeWired` → `SeatBound` が 1 件ずつ（鍵は同じ）届く。
-/// メニューからの切替要求は `update_busy` を 1 回読み、`overwrite_between` は B の `cue_sinks` より前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
+/// `overwrite_between` は B の `cue_sinks` より前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
 #[test]
 fn notices_and_body_slots_follow_the_boot_and_switch_order() {
     reset();
@@ -304,7 +279,6 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
                 "RuntimeWired",
                 "SeatBound",
                 STEADY,
-                "update_busy",
                 "overwrite_between",
                 "cue_sinks",
                 "RuntimeWired",

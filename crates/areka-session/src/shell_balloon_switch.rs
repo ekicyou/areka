@@ -13,6 +13,7 @@
 //! `OnShellChanged`／`OnBalloonChange` も同じものを使う。
 
 use areka_input::input_slot::InputSlot;
+use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::Arc;
@@ -28,8 +29,7 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::TickWaker;
 
-use super::ghost_switch::switch_in_flight;
-use crate::body_systems::BodySystems;
+use super::ghost_switch::{BUSY_INSTALL, BUSY_UPDATE, switch_in_flight};
 use crate::boot_resolve::{pick_index, shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
@@ -190,7 +190,7 @@ fn request_skin_switch_with(
         );
         return SkinVerdict::GhostSwitching;
     }
-    if (BodySystems::of(world).update_busy)(world) {
+    if is_busy(world, BUSY_UPDATE) {
         tracing::warn!(
             event = "skin_switch_updating",
             seat = %seat,
@@ -201,7 +201,7 @@ fn request_skin_switch_with(
         );
         return SkinVerdict::Updating;
     }
-    if req.origin == SkinOrigin::Menu && (BodySystems::of(world).install_busy)(world) {
+    if req.origin == SkinOrigin::Menu && is_busy(world, BUSY_INSTALL) {
         tracing::warn!(
             event = "skin_switch_installing",
             seat = %seat,

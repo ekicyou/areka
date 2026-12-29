@@ -8,6 +8,7 @@
 //! 受理したら `info!(reload_started)` を残し、対象ごとの始め方へ渡す。
 
 use areka_input::input_slot::InputSlot;
+use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::{seat_ghost, seat_ghost_mut, seat_kanade};
 use std::collections::VecDeque;
 use std::path::Path;
@@ -31,10 +32,10 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
 use super::ghost_switch::{
-    GhostSpec, SwitchEnd, SwitchRequest, SwitchVerdict, accept_switch, switch_in_flight,
+    BUSY_INSTALL, BUSY_UPDATE, GhostSpec, SwitchEnd, SwitchRequest, SwitchVerdict, accept_switch,
+    switch_in_flight,
 };
 use super::shell_balloon_switch::{SwitchContext, accept_skin};
-use crate::body_systems::BodySystems;
 use crate::boot_resolve::{running_shell_dir, running_shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::seat_current;
@@ -290,7 +291,6 @@ fn overlap_or_context(
     seat: GhostSeatId,
     origin: ReloadOrigin,
 ) -> Option<RefusedReason> {
-    let body = BodySystems::of(world);
     if in_seat_map::<ReloadInFlight>(world, seat).is_some() {
         return Some(RefusedReason::ReloadInFlight);
     }
@@ -301,10 +301,10 @@ fn overlap_or_context(
         return Some(RefusedReason::SkinSwitching);
     }
     if origin == ReloadOrigin::Mcp {
-        if (body.update_busy)(world) {
+        if is_busy(world, BUSY_UPDATE) {
             return Some(RefusedReason::Updating);
         }
-        if (body.install_busy)(world) {
+        if is_busy(world, BUSY_INSTALL) {
             return Some(RefusedReason::Installing);
         }
     }

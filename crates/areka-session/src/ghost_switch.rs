@@ -43,6 +43,11 @@ use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;
 use areka_runtime::special_name::{NameResolution, resolve_special_name};
 
+/// ネットワーク更新が切替・読み直しを断ってほしい間、`BusyMarks` に立てる語。
+pub const BUSY_UPDATE: &str = "update";
+/// インストールが切替・読み直しを断ってほしい間、`BusyMarks` に立てる語。
+pub const BUSY_INSTALL: &str = "install";
+
 /// 切替要求（入口 [`request_ghost_switch`] の型）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchRequest {

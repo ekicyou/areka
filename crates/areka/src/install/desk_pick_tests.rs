@@ -33,7 +33,7 @@ const ABSOLUTE: &str = r"C:\areka-install-pick-test\in\hana.nar";
 fn rig() -> (World, Receiver<InstallOrder>) {
     let mut world = desk_world();
     let (worker, orders) = mpsc::channel();
-    world.non_send_mut::<InstallDesk>().worker = Some(worker);
+    with_desk(&mut world, |desk| desk.worker = Some(worker));
     wire_menu(&mut world, mpsc::channel().0);
     install_frame::register(&mut world);
     (world, orders)
@@ -63,7 +63,7 @@ fn item_enabled(world: &World) -> Option<bool> {
 fn menu_order_is_the_script_order_with_only_the_origin_changed() {
     let (mut world, orders) = rig();
     // 待ち行列に残して読む（背景のスレッドの代わりへ渡さない）。
-    world.non_send_mut::<InstallDesk>().busy = true;
+    with_desk(&mut world, |desk| desk.busy = true);
 
     let inner = Arc::new(AtomicU64::new(0));
     let moves = Arc::clone(&inner);

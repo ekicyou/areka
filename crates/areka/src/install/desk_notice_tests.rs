@@ -103,7 +103,7 @@ fn after(arrive: fn(&mut World, &Seat, &Seat)) -> Observed {
     let other = Seat::new(&mut world, "B", root.ghost_dir("B"));
     let seat = Seat::new(&mut world, "A", root.ghost_dir("A"));
     update::desk::set_order_seat_for_test(&mut world, seat.id);
-    world.non_send_mut::<InstallDesk>().order_seat = Some(seat.id);
+    with_desk(&mut world, |desk| desk.order_seat = Some(seat.id));
 
     let tail = vec![
         ("OnUpdateComplete", Vec::new()),
@@ -135,7 +135,7 @@ fn after(arrive: fn(&mut World, &Seat, &Seat)) -> Observed {
         can_update: update::desk::can_update(&world, seat.id),
         switching: in_seat_map::<SwitchInFlight>(&world, seat.id).is_some(),
         sent: seat.sent(),
-        overwrite: overwrite::discard(&mut world.non_send_mut::<InstallDesk>()),
+        overwrite: with_desk(&mut world, overwrite::discard).flatten(),
     }
 }
 

@@ -19,7 +19,8 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::{
-    Here, Stage, UpdateDesk, can_update, drain, on_steady, resolve, resolve_targets, update_current,
+    Here, Stage, UpdateDesk, can_update, drain, on_steady, remove_desk_for_test, resolve,
+    resolve_targets, update_current, with_desk,
 };
 use crate::menu::captions::QueryReply;
 use crate::session_tests::write_descript;
@@ -403,10 +404,12 @@ fn not_selectable_when_none_of_the_three_has_a_source() {
 fn selectable_when_the_copy_has_one() {
     let root = Root::new("areka-update-can-copy");
     let (mut world, _kanade) = slot_world(root.tmp.path(), "bare", "plain");
-    world.non_send_mut::<UpdateDesk>().ghost_homeurl.insert(
-        areka_placement::seat::GhostSeatId::FIRST,
-        COPY_URL.to_owned(),
-    );
+    with_desk(&mut world, |desk| {
+        desk.ghost_homeurl.insert(
+            areka_placement::seat::GhostSeatId::FIRST,
+            COPY_URL.to_owned(),
+        )
+    });
     assert!(can_update(
         &world,
         areka_placement::seat::GhostSeatId::FIRST
@@ -435,23 +438,25 @@ fn not_selectable_while_an_update_runs_or_after_exit_or_without_a_desk() {
         "対照: 走っていなければ選べる"
     );
     for stage in [Stage::Running, Stage::AwaitingExec] {
-        world.non_send_mut::<UpdateDesk>().stage = stage;
+        with_desk(&mut world, |desk| desk.stage = stage);
         assert!(
             !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
             "{stage:?}"
         );
     }
-    world.non_send_mut::<UpdateDesk>().stage = Stage::Idle;
+    with_desk(&mut world, |desk| desk.stage = Stage::Idle);
     assert!(
         can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
         "対照: 段が戻れば選べる"
     );
-    world.non_send_mut::<UpdateDesk>().after_switch = Some((PathBuf::from("emo"), Vec::new()));
+    with_desk(&mut world, |desk| {
+        desk.after_switch = Some((PathBuf::from("emo"), Vec::new()))
+    });
     assert!(
         !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
         "読み直しの切替の後送りを持つ間"
     );
-    world.non_send_mut::<UpdateDesk>().after_switch = None;
+    with_desk(&mut world, |desk| desk.after_switch = None);
     assert!(
         can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
         "対照: 後送りを使い切れば選べる"
@@ -461,7 +466,7 @@ fn not_selectable_while_an_update_runs_or_after_exit_or_without_a_desk() {
         !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
         "終了が始まった後"
     );
-    world.remove_non_send::<UpdateDesk>();
+    remove_desk_for_test(&mut world);
     assert!(
         !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
         "窓口が無い"
@@ -474,10 +479,12 @@ fn not_selectable_while_an_update_runs_or_after_exit_or_without_a_desk() {
 fn reaching_steady_sends_one_query_and_the_reply_lands_in_the_copy() {
     let root = Root::new("areka-update-steady-query");
     let (mut world, kanade) = slot_world(root.tmp.path(), "bare", "plain");
-    world.non_send_mut::<UpdateDesk>().ghost_homeurl.insert(
-        areka_placement::seat::GhostSeatId::FIRST,
-        "https://old.example/".to_owned(),
-    );
+    with_desk(&mut world, |desk| {
+        desk.ghost_homeurl.insert(
+            areka_placement::seat::GhostSeatId::FIRST,
+            "https://old.example/".to_owned(),
+        )
+    });
 
     on_steady(&mut world);
     assert_eq!(copy(&world), None, "定常到達で写しは消える");
@@ -559,7 +566,7 @@ fn update_current_submits_the_current_three_as_manual() {
     let root = Root::new("areka-update-current-manual");
     let (mut world, _kanade) = slot_world(root.tmp.path(), "emo", "kaku");
     let (worker, jobs) = mpsc::channel();
-    world.non_send_mut::<UpdateDesk>().worker = Some(worker);
+    with_desk(&mut world, |desk| desk.worker = Some(worker));
 
     let ((), events) =
         capture(|| update_current(&mut world, areka_placement::seat::GhostSeatId::FIRST));

@@ -24,9 +24,9 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use tracing::Level;
 
-use crate::install::desk::{InstallDesk, insert_busy_desk_for_test};
+use crate::install::desk::insert_busy_desk_for_test;
 use crate::session_tests::warn_or_worse;
-use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
+use crate::update::desk::insert_running_desk_for_test;
 use areka_interface::boot_context::BootContext;
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
 use areka_runtime::reload_args::DescriptNotes;
@@ -137,9 +137,9 @@ fn refusals_in_order_leave_one_record_each() {
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
     rig.world.take_first_seat_map::<SkinSwitchInFlight>();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<UpdateDesk>();
+    crate::update::desk::remove_desk_for_test(&mut rig.world);
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<InstallDesk>();
+    crate::install::desk::remove_desk_for_test(&mut rig.world);
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
 
     use RefusedReason as R;

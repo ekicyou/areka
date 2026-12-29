@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::marks::BusyMarks;
 use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_kanade::{ChangeOrigin, KanadeMsg, KanadeNotice};
@@ -24,13 +25,13 @@ use super::director::tests::{Now, clock, play_out, set, tick};
 use super::enter_tests::{board, boot_extra, named, status};
 use super::gate::tests::{admit_at, some, start};
 use super::*;
-use crate::body_systems::{BodySystems, NO_BODY};
 use crate::ghost_call::{CallRequest, CallVerdict, request_ghost_call};
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchVerdict, on_notice, request_ghost_switch, switch_in_flight,
+    BUSY_UPDATE, GhostSpec, SwitchRequest, SwitchVerdict, on_notice, request_ghost_switch,
+    switch_in_flight,
 };
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
@@ -386,10 +387,9 @@ fn reload_of_a_hidden_ghost_proceeds_during_an_update_and_then_the_turn_comes() 
     let a = GhostSeatId::FIRST;
     let b = boot_extra(&mut rig, "B");
     let ready = settled(&mut rig, &[a, b]);
-    rig.world.insert_resource(BodySystems {
-        update_busy: |_| true,
-        ..NO_BODY
-    });
+    rig.world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_UPDATE, true);
     assert!(toggle(&mut rig.world, a));
     let held = hold_own_talk(&rig, b);
     let (playing, _) = admit_at(&rig.world, a, &start(99, "A", StartKind::Replacing));
@@ -415,7 +415,9 @@ fn reload_of_a_hidden_ghost_proceeds_during_an_update_and_then_the_turn_comes() 
     set(&now, at_ms(0) + OCCUPANCY);
     tick(&mut rig.world);
     let during = board(&rig.world).displayed_seat();
-    rig.world.insert_resource(NO_BODY);
+    rig.world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_UPDATE, false);
     tick(&mut rig.world);
     let after = board(&rig.world).displayed_seat();
     let played = play_out(&rig, b);

@@ -92,14 +92,17 @@ pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
         record_readonly_refused(origin, count);
         return SubmitVerdict::ReadOnly;
     }
-    let verdict = match world.get_non_send_mut::<desk::InstallDesk>() {
-        _ if count == 0 => SubmitVerdict::Empty,
-        None => SubmitVerdict::NoDesk,
-        Some(desk) if desk.gate.is_closing() => SubmitVerdict::Closing,
-        Some(mut desk) => {
+    let verdict = if count == 0 {
+        SubmitVerdict::Empty
+    } else {
+        desk::with_desk(world, |desk| {
+            if desk.gate.is_closing() {
+                return SubmitVerdict::Closing;
+            }
             desk.queue.push_back(order);
             SubmitVerdict::Queued
-        }
+        })
+        .unwrap_or(SubmitVerdict::NoDesk)
     };
     if verdict == SubmitVerdict::Queued {
         tracing::info!(
@@ -147,7 +150,8 @@ pub(crate) fn queued_orders(world: &World) -> Vec<InstallOrder> {
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
     let fetch_gate = Arc::new(WorkGate::default());
-    world.insert_non_send(desk::InstallDesk::new(gate.clone(), fetch_gate.clone()));
+    let desk = desk::InstallDesk::new(gate.clone(), fetch_gate.clone());
+    desk::insert_desk(world, desk);
     world.resource_mut::<Schedules>().add_systems(
         Input,
         desk::drain

@@ -16,10 +16,6 @@ pub struct BodySystems {
     pub forget_seat: fn(&mut World, GhostSeatId),
     /// 降ろして全窓を閉じた直後・起こす前に、起動中のゴーストへ入れる一周を回す。
     pub overwrite_between: fn(&mut World),
-    /// 更新の窓口が忙しいか。
-    pub update_busy: fn(&World) -> bool,
-    /// インストールの窓口が忙しいか。
-    pub install_busy: fn(&World) -> bool,
     /// 受け口の列の 9・10 番目（インストール・更新の順）。
     pub cue_sinks: fn(&World) -> [Box<dyn BootCueSink>; 2],
     /// 背景の書き込みの待ちの直後に、同じ予算の残りで WinUI3 の部品の土台を止める。
@@ -73,13 +69,11 @@ impl BodySystems {
     }
 }
 
-/// 本体が無いときの答え: 何もしない・偽・捨てる受け口 2 つ・説明書は OS の関連付けへ渡す。
+/// 本体が無いときの答え: 何もしない・捨てる受け口 2 つ・説明書は OS の関連付けへ渡す。
 pub(crate) const NO_BODY: BodySystems = BodySystems {
     bind_seat: |_, _| {},
     forget_seat: |_, _| {},
     overwrite_between: |_| {},
-    update_busy: |_| false,
-    install_busy: |_| false,
     cue_sinks: |_| [Box::new(DiscardSink::new()), Box::new(DiscardSink::new())],
     stop_reactor: |_, _| {},
     open_readme: |world, seat, tag| crate::readme::open_from_world(world, seat, tag),

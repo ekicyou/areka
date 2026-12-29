@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::marks::BusyMarks;
 use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
 use areka_interface::skin::SkinKind;
 use areka_kanade::ChangeOrigin;
@@ -26,7 +27,7 @@ use super::super::gate::tests::{fields, some, start, world_at};
 use super::super::gate::{bind_pending, enroll};
 use super::super::windows::tests::{Seat, marks, seat};
 use super::*;
-use crate::body_systems::{BodySystems, NO_BODY};
+use crate::body_systems::NO_BODY;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_seat_extra::boot_extra_seat;
@@ -279,26 +280,29 @@ const SEAT_BLOCKS: [Block; 7] = [
     ),
 ];
 
-const BODY_BLOCKS: [Block; 2] = [
+fn set_busy(world: &mut World, words: &[&'static str], raised: bool) {
+    let mut marks = world.get_resource_or_init::<BusyMarks>();
+    for word in words {
+        marks.set(word, raised);
+    }
+}
+
+/// 両方の印が立っていれば、理由はインストールになる。
+const BUSY_BLOCKS: [Block; 3] = [
     (
         "install",
-        |world, _| {
-            world.insert_resource(BodySystems {
-                install_busy: |_| true,
-                ..NO_BODY
-            })
-        },
-        |world, _| world.insert_resource(NO_BODY),
+        |world, _| set_busy(world, &[BUSY_INSTALL], true),
+        |world, _| set_busy(world, &[BUSY_INSTALL], false),
     ),
     (
         "update",
-        |world, _| {
-            world.insert_resource(BodySystems {
-                update_busy: |_| true,
-                ..NO_BODY
-            })
-        },
-        |world, _| world.insert_resource(NO_BODY),
+        |world, _| set_busy(world, &[BUSY_UPDATE], true),
+        |world, _| set_busy(world, &[BUSY_UPDATE], false),
+    ),
+    (
+        "install",
+        |world, _| set_busy(world, &[BUSY_UPDATE, BUSY_INSTALL], true),
+        |world, _| set_busy(world, &[BUSY_UPDATE, BUSY_INSTALL], false),
     ),
 ];
 
@@ -306,7 +310,7 @@ const BODY_BLOCKS: [Block; 2] = [
 #[test]
 fn due_turn_waits_for_every_block_and_switches_once_it_clears() {
     let _lock = testing::lock();
-    for (reason, block, clear) in SEAT_BLOCKS.into_iter().chain(BODY_BLOCKS) {
+    for (reason, block, clear) in SEAT_BLOCKS.into_iter().chain(BUSY_BLOCKS) {
         let (mut world, [a, b]) = on_with(&clock(), ["A", "B"]);
         block(&mut world, a.id);
         let quiet = tick(&mut world);
@@ -388,10 +392,7 @@ fn hidden_seat_loses_its_start_only_while_sending_off() {
     };
     for (stage, dropped) in [(SwitchStage::SendOff, 1), (welcoming, 0)] {
         let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);
-        world.insert_resource(BodySystems {
-            update_busy: |_| true,
-            ..NO_BODY
-        });
+        set_busy(&mut world, &[BUSY_UPDATE], true);
         put_in_seat_map(&mut world, b.id, reservation(stage));
         hold(&b, 1, "B");
         let events = tick(&mut world);

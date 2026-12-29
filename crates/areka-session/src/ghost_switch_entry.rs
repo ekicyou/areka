@@ -6,6 +6,7 @@ use crate::package::InstallSide;
 use crate::roots::user_root::copy_or_refuse;
 use areka_ghost::StoreKind;
 use areka_input::input_slot::InputSlot;
+use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::swap_board::board::{HandoverRefusal, SwitchCause};
 use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
@@ -152,7 +153,7 @@ pub(super) fn request_ghost_switch_with(
     if reserved(world, seat, &req.ghost) {
         return SwitchVerdict::Busy;
     }
-    if req.origin == ChangeOrigin::Manual && (BodySystems::of(world).update_busy)(world) {
+    if req.origin == ChangeOrigin::Manual && is_busy(world, BUSY_UPDATE) {
         tracing::warn!(
             event = "ghost_switch_updating",
             seat = %seat,

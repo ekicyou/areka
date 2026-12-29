@@ -41,22 +41,16 @@ fn register_systems_installs_body_systems() {
     );
 }
 
-/// 束の無い World では `body_systems_missing` の error を 1 行残し、机の問いは偽で答える。
+/// 束の無い World では `body_systems_missing` の error を 1 行残す。
 #[test]
-fn missing_body_systems_logs_and_answers_idle() {
+fn missing_body_systems_logs_one_error() {
     let world = World::new();
 
-    let (body, events) = capture(|| BodySystems::of(&world));
+    let (_, events) = capture(|| BodySystems::of(&world));
 
-    let missing = super::levels_of(&events, "body_systems_missing");
     assert_eq!(
-        (
-            missing,
-            (body.update_busy)(&world),
-            (body.install_busy)(&world),
-        ),
-        (vec![Level::ERROR], false, false),
-        "(body_systems_missing の行, update_busy, install_busy)"
+        super::levels_of(&events, "body_systems_missing"),
+        vec![Level::ERROR]
     );
 }
 

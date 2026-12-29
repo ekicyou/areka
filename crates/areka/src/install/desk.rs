@@ -15,6 +15,7 @@
 //! 窓口は旗を持たず定常到達の回数だけを数える: 送り直しの頼みは、前に送った後に定常到達が
 //! 届いているときだけ送る。起床の旗は立てない。
 
+use areka_interface::marks::BusyMarks;
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -44,7 +45,7 @@ use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
 use areka_session::ghost_session::seat_current;
-use areka_session::ghost_switch::{record_last_installed, switch_in_flight};
+use areka_session::ghost_switch::{BUSY_INSTALL, record_last_installed, switch_in_flight};
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
 pub(super) struct HeldRaise {
@@ -127,21 +128,75 @@ impl InstallDesk {
             fetch_tools: FetchTools::real(),
         }
     }
+
+    /// 忙しいか（背景のスレッドが依頼を扱っている・待っている依頼が在る・起動中のゴーストへ入れる書庫を
+    /// 預かっている）。
+    fn is_busy(&self) -> bool {
+        self.busy || !self.queue.is_empty() || self.overwrite.is_some()
+    }
+}
+
+/// 窓口を借りて `f` を走らせ、戻る前に印を今の値に合わせる。窓口が無ければ `None`。
+/// 窓口を書き換える道はここだけにする。
+pub(crate) fn with_desk<R>(world: &mut World, f: impl FnOnce(&mut InstallDesk) -> R) -> Option<R> {
+    let mut desk = world.get_non_send_mut::<InstallDesk>()?;
+    let out = f(&mut desk);
+    mark_busy(world);
+    Some(out)
+}
+
+/// 窓口を据え、印を合わせる。
+pub(super) fn insert_desk(world: &mut World, desk: InstallDesk) {
+    world.insert_non_send(desk);
+    mark_busy(world);
+}
+
+fn mark_busy(world: &mut World) {
+    let busy = world
+        .get_non_send::<InstallDesk>()
+        .is_some_and(|desk| desk.is_busy());
+    world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_INSTALL, busy);
+}
+
+/// 窓口が忙しいか（テスト用・窓口が無ければ偽）。印が窓口の答えと食い違っていれば落とす。
+#[cfg(test)]
+#[track_caller]
+pub(crate) fn is_busy(world: &World) -> bool {
+    let busy = world
+        .get_non_send::<InstallDesk>()
+        .is_some_and(|desk| desk.is_busy());
+    assert_eq!(
+        areka_interface::marks::is_busy(world, BUSY_INSTALL),
+        busy,
+        "(印, 窓口の答え) が食い違う"
+    );
+    busy
+}
+
+/// 窓口を外し、印を合わせる（テスト用）。
+#[cfg(test)]
+pub(crate) fn remove_desk_for_test(world: &mut World) {
+    world.remove_non_send::<InstallDesk>();
+    mark_busy(world);
 }
 
 /// 取り出しの系（Input の段・`dispatch_pointer_events` の後）。窓口が無ければ無操作。
 pub(crate) fn drain(world: &mut World) {
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
+    let Some((mut raws, asks)) = with_desk(world, |desk| {
+        let fetched = take_fetched(desk);
+        let raws: Vec<(Option<GhostSeatId>, RawInstallRequest)> = desk
+            .raw_rx
+            .try_iter()
+            .map(|raw| (None, raw))
+            .chain(fetched)
+            .collect();
+        let asks: Vec<DeskAsk> = desk.asks_rx.try_iter().collect();
+        (raws, asks)
+    }) else {
         return;
     };
-    let fetched = take_fetched(&mut desk);
-    let mut raws: Vec<(Option<GhostSeatId>, RawInstallRequest)> = desk
-        .raw_rx
-        .try_iter()
-        .map(|raw| (None, raw))
-        .chain(fetched)
-        .collect();
-    let asks: Vec<DeskAsk> = desk.asks_rx.try_iter().collect();
     raws.extend(
         crate::seat_cues::take_install(world)
             .into_iter()
@@ -174,9 +229,7 @@ pub(crate) fn drain(world: &mut World) {
 /// 席のゴーストが定常に入った知らせを受けた（[`crate::desk_notices`] から）。回数を数え、
 /// 預かった書庫の段を進める（展開した結果を返す・預かったままなら切替を頼み直す）。
 pub(crate) fn on_steady(world: &mut World) {
-    if let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() {
-        desk.steady_count += 1;
-    }
+    with_desk(world, |desk| desk.steady_count += 1);
     overwrite::on_steady(world);
 }
 
@@ -195,20 +248,12 @@ pub(crate) fn raw_sender(world: &World) -> WakingSender<RawInstallRequest> {
     }
 }
 
-/// インストールの窓口が忙しいか（背景のスレッドが依頼を扱っている・待っている依頼が在る・起動中の
-/// ゴーストへ入れる書庫を預かっている）。読み直しの入口が断るのに使う。
-pub(crate) fn is_busy(world: &World) -> bool {
-    world
-        .get_non_send::<InstallDesk>()
-        .is_some_and(|desk| desk.busy || !desk.queue.is_empty() || desk.overwrite.is_some())
-}
-
 /// 依頼を扱っている最中の窓口を据える（テスト用・背景スレッドは起こさない）。
 #[cfg(test)]
 pub(crate) fn insert_busy_desk_for_test(world: &mut World) {
     let mut desk = InstallDesk::new(Arc::new(WorkGate::default()), Arc::new(WorkGate::default()));
     desk.busy = true;
-    world.insert_non_send(desk);
+    insert_desk(world, desk);
 }
 
 /// 窓口を登記した World（テスト用・背景スレッドは起こさない）。取り出しの系を `Input` に足し、
@@ -224,7 +269,7 @@ pub(crate) fn desk_world() -> World {
 /// 取得のスレッドの道具を差し替える（テスト用・偽の作り口と一時フォルダを差す）。
 #[cfg(test)]
 pub(crate) fn set_fetch_tools_for_test(world: &mut World, tools: FetchTools) {
-    world.non_send_mut::<InstallDesk>().fetch_tools = tools;
+    with_desk(world, |desk| desk.fetch_tools = tools);
 }
 
 /// メニュー「インストール…」を選べるか（窓口が在り・終了が始まっておらず・選ぶ画面が出ていない）。
@@ -388,16 +433,16 @@ fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &WakingSender<RawIn
 /// まだ始めていない捨てた書庫の数。取得を待っている URL は 1 件ずつ記録して捨て、取得のスレッドへの
 /// 送出端を落とす（スレッドは今の取得を終えると抜ける）。
 pub(crate) fn discard_for_exit(world: &mut World) {
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
+    let Some((paths, held, overwrite)) = with_desk(world, |desk| {
+        desk.fetch_tx = None;
+        for (_, url) in desk.fetch_queue.drain(..) {
+            record_fetch_abandoned(&url);
+        }
+        let paths: Vec<PathBuf> = desk.queue.drain(..).flat_map(|o| o.archives).collect();
+        (paths, desk.held.take(), overwrite::discard(desk))
+    }) else {
         return;
     };
-    desk.fetch_tx = None;
-    for (_, url) in desk.fetch_queue.drain(..) {
-        record_fetch_abandoned(&url);
-    }
-    let paths: Vec<PathBuf> = desk.queue.drain(..).flat_map(|o| o.archives).collect();
-    let held = desk.held.take();
-    let overwrite = overwrite::discard(&mut desk);
     if paths.is_empty() && held.is_none() && overwrite.is_none() {
         return;
     }
@@ -416,21 +461,23 @@ fn answer(world: &mut World, ask: DeskAsk) {
     let closing = world.non_send::<InstallDesk>().gate.is_closing();
     match ask {
         DeskAsk::OrderDone => {
-            world.non_send_mut::<InstallDesk>().busy = false;
+            with_desk(world, |desk| desk.busy = false);
         }
         DeskAsk::WorkerPanicked => {
-            let mut desk = world.non_send_mut::<InstallDesk>();
-            desk.busy = false;
-            desk.worker = None;
+            with_desk(world, |desk| {
+                desk.busy = false;
+                desk.worker = None;
+            });
             overwrite::on_worker_panicked(world);
         }
         DeskAsk::Extracted { reply } => overwrite::extracted(world, reply),
         DeskAsk::FetchDone { panicked } => {
-            let mut desk = world.non_send_mut::<InstallDesk>();
-            desk.fetching = false;
-            if panicked {
-                desk.fetch_tx = None;
-            }
+            with_desk(world, |desk| {
+                desk.fetching = false;
+                if panicked {
+                    desk.fetch_tx = None;
+                }
+            });
         }
         ask if closing => {
             drop(ask);
@@ -452,7 +499,7 @@ fn answer(world: &mut World, ask: DeskAsk) {
                 resend,
                 reply,
             };
-            if let Some(old) = world.non_send_mut::<InstallDesk>().held.replace(new) {
+            if let Some(old) = with_desk(world, |desk| desk.held.replace(new)).flatten() {
                 // 背景のスレッドは返事を待って止まるので 2 件目は来ない。来たら古い方を閉じる。
                 tracing::warn!(
                     event = "install_raise_replaced",
@@ -598,34 +645,35 @@ fn send_held(world: &mut World) {
         return;
     };
     if is_gone(world, seat) {
-        let mut desk = world.non_send_mut::<InstallDesk>();
-        let id = desk.held.take().map(|held| held.id);
-        tracing::warn!(
-            event = "install_event_seat_gone",
-            seat = %seat,
-            ghost = desk.order_ghost,
-            id,
-            "[install] 注文の席のゴーストが降りたので、イベントを捨てます"
-        );
+        with_desk(world, |desk| {
+            let id = desk.held.take().map(|held| held.id);
+            tracing::warn!(
+                event = "install_event_seat_gone",
+                seat = %seat,
+                ghost = desk.order_ghost,
+                id,
+                "[install] 注文の席のゴーストが降りたので、イベントを捨てます"
+            );
+        });
         return;
     }
     let switching = switch_in_flight(world, seat).is_some();
-    let kanade = seat_kanade(world, seat).cloned();
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
+    let Some(kanade) = seat_kanade(world, seat).cloned() else {
         return;
     };
-    let Some(kanade) = kanade else {
+    let ready = with_desk(world, |desk| {
+        if switching || desk.gate.is_closing() {
+            return None;
+        }
+        let steady = desk.steady_count;
+        let waiting_steady = desk.sent_at_steady == Some(steady);
+        let held = desk.held.take_if(|h| !(h.resend && waiting_steady))?;
+        desk.sent_at_steady = Some(steady);
+        Some(held)
+    });
+    let Some(held) = ready.flatten() else {
         return;
     };
-    if switching || desk.gate.is_closing() {
-        return;
-    }
-    let steady = desk.steady_count;
-    let waiting_steady = desk.sent_at_steady == Some(steady);
-    let Some(held) = desk.held.take_if(|h| !(h.resend && waiting_steady)) else {
-        return;
-    };
-    desk.sent_at_steady = Some(steady);
     let (id, resend) = (held.id, held.resend);
     let msg = KanadeMsg::RaiseEvent {
         id: id.to_owned(),
@@ -654,35 +702,39 @@ fn send_held(world: &mut World) {
 /// 背景のスレッドが空いていれば、待っている依頼の先頭を渡す（最初の依頼でスレッドを起こす・倒れた・
 /// 居なくなったら次の依頼で起こし直す）。
 fn hand_next_order(world: &mut World) {
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
-        return;
-    };
-    let desk = &mut *desk;
-    if desk.busy || desk.gate.is_closing() {
-        return;
-    }
-    let Some(order) = desk.queue.pop_front() else {
-        return;
-    };
-    let worker = desk.worker.get_or_insert_with(|| {
-        tracing::debug!(
-            event = "install_worker_spawned",
-            "[install] 背景のスレッドを起こします"
-        );
-        // 取っ手は持たない（落としても join しない）。終了で待つのは門の役目。
-        spawn_worker(desk.asks_tx.clone(), desk.gate.clone()).0
-    });
-    let seat = order.seat;
-    match worker.send(order) {
-        Ok(()) => {
+    let handed = with_desk(world, |desk| {
+        if desk.busy || desk.gate.is_closing() {
+            return None;
+        }
+        let order = desk.queue.pop_front()?;
+        let worker = desk.worker.get_or_insert_with(|| {
+            tracing::debug!(
+                event = "install_worker_spawned",
+                "[install] 背景のスレッドを起こします"
+            );
+            // 取っ手は持たない（落としても join しない）。終了で待つのは門の役目。
+            spawn_worker(desk.asks_tx.clone(), desk.gate.clone()).0
+        });
+        let seat = order.seat;
+        let sent = worker.send(order);
+        if sent.is_ok() {
             desk.busy = true;
             desk.order_seat = seat;
+        } else {
+            desk.worker = None;
+        }
+        Some((seat, sent))
+    });
+    let Some((seat, sent)) = handed.flatten() else {
+        return;
+    };
+    match sent {
+        Ok(()) => {
             let ghost = order_seat(world).map_or("", |s| seat_ghost_name(world, s));
             let ghost = ghost.to_owned();
-            world.non_send_mut::<InstallDesk>().order_ghost = ghost;
+            with_desk(world, |desk| desk.order_ghost = ghost);
         }
         Err(SendError(order)) => {
-            desk.worker = None;
             tracing::error!(
                 event = "install_worker_gone",
                 seat = seat.map(GhostSeatId::get),
@@ -696,13 +748,12 @@ fn hand_next_order(world: &mut World) {
 
 /// URL を頼んだ席とともに取得の待ち行列の末尾へ積む。終了が始まっていれば積まずに記録だけ残す。
 fn queue_fetch(world: &mut World, seat: Option<GhostSeatId>, url: String) {
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
-        return;
-    };
-    if desk.gate.is_closing() {
-        return record_fetch_abandoned(&url);
-    }
-    desk.fetch_queue.push_back((seat, url));
+    with_desk(world, |desk| {
+        if desk.gate.is_closing() {
+            return record_fetch_abandoned(&url);
+        }
+        desk.fetch_queue.push_back((seat, url));
+    });
 }
 
 /// 落とした書庫の生の要求を、頼んだ席を付けて全件取り出す。送出端が落ちた受信端は捨てる。
@@ -723,10 +774,10 @@ fn take_fetched(desk: &mut InstallDesk) -> Vec<(Option<GhostSeatId>, RawInstallR
 /// 取得のスレッドが空いていれば、待っている URL の先頭を渡す。スレッドが居なければ起こし直し、
 /// 起こせなければその URL を捨てて次へ進む。
 fn hand_next_fetch(world: &mut World) {
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
-        return;
-    };
-    let desk = &mut *desk;
+    with_desk(world, hand_fetch);
+}
+
+fn hand_fetch(desk: &mut InstallDesk) {
     while !desk.fetching && !desk.gate.is_closing() {
         let Some((seat, url)) = desk.fetch_queue.pop_front() else {
             return;

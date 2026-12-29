@@ -78,15 +78,14 @@ fn held_make() -> (MakeFetch, Held) {
 /// 窓口を据え、取得の道具を差し替えた World。依頼は待ち行列に残す。
 fn desk_world(make: MakeFetch, dir: PathBuf) -> World {
     let mut world = super::desk_world();
-    {
-        let mut desk = world.non_send_mut::<InstallDesk>();
+    with_desk(&mut world, |desk| {
         desk.fetch_tools = FetchTools {
             dir,
             make,
             online: &ONLINE,
         };
         desk.busy = true;
-    }
+    });
     world
 }
 

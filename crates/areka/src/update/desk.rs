@@ -10,6 +10,7 @@
 //! フォルダから今の 3 つを、今のゴーストのシェルとバルーンの一覧（どちらもゴーストの中が先・
 //! 根が後）の `name` から `updateother` の名前を引く。
 
+use areka_interface::marks::BusyMarks;
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ use areka_session::exit_wait::WorkGate;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
+    BUSY_UPDATE, GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
 };
 
 /// UI 側の窓口（World の NonSend・プロセスに 1 つ）。
@@ -92,6 +93,58 @@ impl UpdateDesk {
             after_switch: None,
         }
     }
+
+    /// 更新の実行中か（手続きが走っている・答えを待っている間＝段が `Idle` でないか、読み直しの切替の
+    /// 後送りを持っている間）。
+    fn is_busy(&self) -> bool {
+        self.stage != Stage::Idle || self.after_switch.is_some()
+    }
+}
+
+/// 窓口を借りて `f` を走らせ、戻る前に印を今の値に合わせる。窓口が無ければ `None`。
+/// 窓口を書き換える道はここだけにする。
+pub(crate) fn with_desk<R>(world: &mut World, f: impl FnOnce(&mut UpdateDesk) -> R) -> Option<R> {
+    let mut desk = world.get_non_send_mut::<UpdateDesk>()?;
+    let out = f(&mut desk);
+    mark_busy(world);
+    Some(out)
+}
+
+/// 窓口を据え、印を合わせる。
+pub(super) fn insert_desk(world: &mut World, desk: UpdateDesk) {
+    world.insert_non_send(desk);
+    mark_busy(world);
+}
+
+fn mark_busy(world: &mut World) {
+    let busy = world
+        .get_non_send::<UpdateDesk>()
+        .is_some_and(|desk| desk.is_busy());
+    world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_UPDATE, busy);
+}
+
+/// 窓口が忙しいか（テスト用・窓口が無ければ偽）。印が窓口の答えと食い違っていれば落とす。
+#[cfg(test)]
+#[track_caller]
+pub(crate) fn is_busy(world: &World) -> bool {
+    let busy = world
+        .get_non_send::<UpdateDesk>()
+        .is_some_and(|desk| desk.is_busy());
+    assert_eq!(
+        areka_interface::marks::is_busy(world, BUSY_UPDATE),
+        busy,
+        "(印, 窓口の答え) が食い違う"
+    );
+    busy
+}
+
+/// 窓口を外し、印を合わせる（テスト用）。
+#[cfg(test)]
+pub(crate) fn remove_desk_for_test(world: &mut World) {
+    world.remove_non_send::<UpdateDesk>();
+    mark_busy(world);
 }
 
 /// 窓口の通信中の数の既定。本番はプロセスの数。テストのビルドでは、窓口を据えるだけの他のテスト
@@ -141,25 +194,28 @@ pub(crate) fn drain(world: &mut World) {
 /// ほかに、そのシェルを使っている席を記録する。正しさは段の判定が持ち、頼みと生の要求の届く順に依らない。
 fn answer(world: &mut World, ask: DeskAsk) {
     tracing::debug!(event = "update_desk_ask", ask = ?ask, "[update] 背景スレッドの頼みを受けました");
-    let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
-        return;
-    };
     match ask {
         DeskAsk::Started => {
-            if desk.stage != Stage::AwaitingExec {
-                return;
-            }
-            set_stage(&mut desk, Stage::Running);
-            if let Some((seat, raw, reason)) = desk.held.take() {
+            let held = with_desk(world, |desk| {
+                if desk.stage != Stage::AwaitingExec {
+                    return None;
+                }
+                set_stage(desk, Stage::Running);
+                desk.held.take()
+            });
+            if let Some((seat, raw, reason)) = held.flatten() {
                 refuse_executing(world, seat, &raw, reason);
             }
         }
         DeskAsk::OrderDone | DeskAsk::WorkerPanicked => {
-            if ask == DeskAsk::WorkerPanicked {
-                desk.worker = None;
-            }
-            set_stage(&mut desk, Stage::Idle);
-            if let Some((seat, raw, reason)) = desk.held.take() {
+            let held = with_desk(world, |desk| {
+                if ask == DeskAsk::WorkerPanicked {
+                    desk.worker = None;
+                }
+                set_stage(desk, Stage::Idle);
+                desk.held.take()
+            });
+            if let Some((seat, raw, reason)) = held.flatten() {
                 super::submit(world, seat, raw, reason);
             }
         }
@@ -209,9 +265,9 @@ fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
         None => SwitchVerdict::NoContext,
     };
     if verdict == SwitchVerdict::Accepted {
-        if let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() {
+        with_desk(world, |desk| {
             desk.after_switch = Some((ghost_dir.to_path_buf(), tail));
-        }
+        });
         tracing::info!(
             event = "update_reload_requested",
             seat = seat.map(GhostSeatId::get),
@@ -296,10 +352,7 @@ fn drop_tail(
 /// 消せた件数は `info!(update_purge_done)`（0 件なら `debug!`）、
 /// 消せなかった物は 1 件ずつ `warn!(update_purge_held)`。
 pub(crate) fn on_switch_end(world: &mut World, finished: bool) {
-    let Some((dir, rest)) = world
-        .get_non_send_mut::<UpdateDesk>()
-        .and_then(|mut desk| desk.after_switch.take())
-    else {
+    let Some((dir, rest)) = with_desk(world, |desk| desk.after_switch.take()).flatten() else {
         return;
     };
     if !finished {
@@ -430,10 +483,10 @@ pub(super) fn refuse_executing(
 /// 台本は走っているの段へ（台本は `OnUpdateProcessExec` を送らないので待つ段が無い）。
 pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
     let ghost = seat_ghost_name(world, job.order.seat).to_owned();
-    let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
-        return SubmitVerdict::NoDesk;
-    };
-    let desk = &mut *desk;
+    with_desk(world, |desk| start_order(desk, job, ghost)).unwrap_or(SubmitVerdict::NoDesk)
+}
+
+fn start_order(desk: &mut UpdateDesk, job: UpdateJob, ghost: String) -> SubmitVerdict {
     let worker = desk.worker.get_or_insert_with(|| {
         tracing::debug!(
             event = "update_worker_spawned",
@@ -507,11 +560,10 @@ pub(crate) fn on_steady(world: &mut World) {
             }
         }
     }
-    let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
-        return;
-    };
-    desk.ghost_homeurl.clear();
-    desk.homeurl_query = queries;
+    with_desk(world, |desk| {
+        desk.ghost_homeurl.clear();
+        desk.homeurl_query = queries;
+    });
 }
 
 /// メニューの項目を選べるか: 窓口が在り・終了が始まっておらず・段が `Idle`（答え待ちも灰色）・
@@ -520,7 +572,7 @@ pub(crate) fn can_update(world: &World, seat: GhostSeatId) -> bool {
     let Some(desk) = world.get_non_send::<UpdateDesk>() else {
         return false;
     };
-    if desk.gate.is_closing() || desk.stage != Stage::Idle || desk.after_switch.is_some() {
+    if desk.gate.is_closing() || desk.is_busy() {
         return false;
     }
     if desk.ghost_homeurl.contains_key(&seat) {
@@ -550,18 +602,16 @@ pub(crate) fn update_current(world: &mut World, seat: GhostSeatId) {
 
 /// 席ごとの `homeurl` の照会の返事を覗く（待たない）。
 fn peek_homeurl(world: &mut World) {
-    let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
-        return;
-    };
-    let desk = &mut *desk;
-    desk.homeurl_query.retain(|(seat, query)| {
-        let reply = match query.try_recv() {
-            Ok(None) => return true,
-            Ok(Some(reply)) => Ok(reply),
-            Err(e) => Err(e.to_string()),
-        };
-        copy_homeurl(&mut desk.ghost_homeurl, *seat, reply);
-        false
+    with_desk(world, |desk| {
+        desk.homeurl_query.retain(|(seat, query)| {
+            let reply = match query.try_recv() {
+                Ok(None) => return true,
+                Ok(Some(reply)) => Ok(reply),
+                Err(e) => Err(e.to_string()),
+            };
+            copy_homeurl(&mut desk.ghost_homeurl, *seat, reply);
+            false
+        });
     });
 }
 
@@ -602,21 +652,12 @@ fn copy_homeurl(
     }
 }
 
-/// 更新の実行中か（手続きが走っている・答えを待っている間＝段が `Idle` でないか、読み直しの切替の
-/// 後送りを持っている間）。シェル・バルーンの切替の入口、メニューからのゴーストの切替、MCP からの
-/// 読み直しの入口が断るのに使う。
-pub(crate) fn is_busy(world: &World) -> bool {
-    world
-        .get_non_send::<UpdateDesk>()
-        .is_some_and(|desk| desk.stage != Stage::Idle || desk.after_switch.is_some())
-}
-
 /// 標準の手続きが走っている窓口を据える（テスト用・背景スレッドは起こさない）。
 #[cfg(test)]
 pub(crate) fn insert_running_desk_for_test(world: &mut World) {
     let mut desk = UpdateDesk::new(Arc::new(WorkGate::default()));
     desk.stage = Stage::Running;
-    world.insert_non_send(desk);
+    insert_desk(world, desk);
 }
 
 /// 背景スレッドと同じ道（窓口の頼みの送出端）で、`ghost_dir` の読み直しを列つきで頼む（テスト用・
@@ -633,7 +674,7 @@ pub(crate) fn ask_reload_for_test(world: &World, ghost_dir: PathBuf, tail: Updat
 /// 頼みの宛先の席を `seat` にする（テスト用・依頼を渡した後と同じ）。
 #[cfg(test)]
 pub(crate) fn set_order_seat_for_test(world: &mut World, seat: GhostSeatId) {
-    world.non_send_mut::<UpdateDesk>().order_seat = Some(seat);
+    with_desk(world, |desk| desk.order_seat = Some(seat));
 }
 
 /// 覚えた読み直しを捨てる: 残りの片付けは次の走行の始めに任せ（`debug!(update_purge_dropped)`）、
@@ -664,18 +705,17 @@ fn abandon_reload(dir: &Path, rest: usize, reason: &'static str) {
 /// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 照会の返事待ちと覚えた読み直しを捨てる。
 /// 走っている依頼は門が待つ。
 pub(crate) fn discard_for_exit(world: &mut World) {
-    let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
-        return;
-    };
-    if let Some((dir, rest)) = desk.after_switch.take() {
-        abandon_reload(&dir, rest.len(), "closing");
-    }
-    if !std::mem::take(&mut desk.homeurl_query).is_empty() {
-        tracing::debug!(
-            event = "update_query_discarded",
-            "[update] 終了が始まったので、homeurl の照会の返事待ちを捨てます"
-        );
-    }
+    with_desk(world, |desk| {
+        if let Some((dir, rest)) = desk.after_switch.take() {
+            abandon_reload(&dir, rest.len(), "closing");
+        }
+        if !std::mem::take(&mut desk.homeurl_query).is_empty() {
+            tracing::debug!(
+                event = "update_query_discarded",
+                "[update] 終了が始まったので、homeurl の照会の返事待ちを捨てます"
+            );
+        }
+    });
 }
 
 /// 今の 3 つを解く材料（World から写す）。

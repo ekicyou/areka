@@ -29,7 +29,7 @@ use tracing::Level;
 use wintf::ecs::Input;
 
 use super::{count, events_named, write_descript};
-use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
+use crate::update::desk::insert_running_desk_for_test;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{
     BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
@@ -238,7 +238,7 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
     got.push(refuse(&mut rig, unknown(), "skin_switch_ghost_switching"));
     rig.world.take_first_seat_map::<SwitchInFlight>();
     got.push(refuse(&mut rig, unknown(), "skin_switch_updating"));
-    rig.world.remove_non_send::<UpdateDesk>();
+    crate::update::desk::remove_desk_for_test(&mut rig.world);
     got.push(refuse(&mut rig, unknown(), "skin_switch_no_context"));
     rig.world.put_first_seat_map(wiring().1);
     got.push(refuse(&mut rig, unknown(), "skin_switch_unknown"));

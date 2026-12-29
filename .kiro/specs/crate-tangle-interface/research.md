@@ -879,6 +879,8 @@ B に次を足す。
 | 7.1 | `menu_poll_and_after_input_sit_in_the_registration_order` | `areka-session/src/body_systems_tests.rs` | 束の欄 `menu_poll`・`after_input` を登録の途中のどこで呼ぶかを確かめていた。欄は無くなった。代わりに `areka-input/src/input_slot_tests.rs` の `slot_systems_run_around_the_three_input_systems` と、`areka/src/session_tests/body_systems_tests.rs` の `body_systems_run_in_their_input_slots` が、組の位置と走る順を確かめる |
 | 7.2 | `window_slots_sit_between_the_input_attachments` | `areka-session/src/body_systems_tests.rs` | 束の欄 `after_char_pointer`・`after_balloon_pointer` を、入力の差し込みの間のどこで呼ぶかをソースの字面で確かめていた。欄は無くなった。代わりに `areka/src/body_register_tests.rs` の `register_body_attaches_the_three_receivers_to_the_seat_windows` が、窓の知らせ 1 件で 3 つの受け手が付くことを確かめる |
 | 7.2 | `added_window_gets_receivers_and_its_click_reaches_only_its_seat`・`a_notice_before_input_wiring_and_repeated_notices_are_harmless`・`registering_the_systems_seats_the_input_and_session_receivers` の、束の口を呼んだ席と回数の確かめ（テストは残る） | `areka-session/src/session_notices_tests.rs` | areka-session の受け手が束の口を呼ぶことを確かめていた。仮の呼び出しを消した。本体の受け手が付く確かめは上の `areka/src/body_register_tests.rs` へ、areka-session の受け手が据わる確かめは、3 つめのテストの中の `SkinPhaseEnded` で読み直しが終わることへ替えた |
+| 7.4 | `notices_and_body_slots_follow_the_boot_and_switch_order` の、切替の要求が束の欄 `update_busy` を 1 回読む確かめ（テストは残る） | `areka-session/src/body_systems_tests.rs` | 欄を消した。切替の入口が更新の印を読むことは `areka-session/src/ghost_switch_tests.rs` の `updating_refuses_menu_requests_only` が、印を立てて確かめる |
+| 7.4 | `missing_body_systems_logs_and_answers_idle` の、束が無いときに 2 つの欄が偽と答える確かめ（テストは名前を替えて残る） | `areka/src/session_tests/body_systems_tests.rs` | 欄を消した。印が 1 つも無ければ断らないことは、下の `busy_marks_refuse_update_first` が確かめる |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -896,6 +898,8 @@ B に次を足す。
 | 7.2 | `areka-session/src/body_systems_tests.rs` の `body_slots_follow_the_boot_and_switch_order` | 同じファイルの `notices_and_body_slots_follow_the_boot_and_switch_order`（消えた 3 つの欄の代わりに、届いた知らせの列・回数・席・起動の鍵を確かめる。残る欄の並びは同じ） |
 | 7.2 | `areka/src/install/names_tests.rs` の `reboot_reseeds_the_values_into_the_new_ghost` | `areka-session/src/ghost_session_runtime_tests.rs` の同じ名前（値を書くのは `update` でなく `LastNameWords` の直書き。記録の出所と、sylphya へ載った 2 つの語の確かめを足した。`update` が今のゴーストへ載せた印 `published=true` は、元のファイルの新しいテスト `an_install_while_a_ghost_runs_publishes_to_that_ghost` が確かめる） |
 | 7.3 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `on_steady`・`on_switch_end(true)` の確かめ | 同じテストの、届いた知らせ `SeatSteady`・`SwitchEnded`（切替先に着いた）の確かめ（並びと回数は同じ） |
+| 7.4 | `areka-session/src/body_systems_tests.rs` の `busy_slots_are_asked_update_first`（問われた欄の並びを確かめる） | 同じファイルの `busy_marks_refuse_update_first`（印の 4 通りの立て方で、読み直しとシェルの切替の断りの語を確かめる。切替の出どころは、インストールの印も読むメニューに替えた。台本の要求がインストールの印で断られないことは `installing_refuses_menu_requests_only` が確かめる） |
+| 7.4 | `areka/src/session_tests/body_systems_tests.rs` の `missing_body_systems_logs_and_answers_idle` | 同じファイルの `missing_body_systems_logs_one_error` |
 
 7.3 で消したテストは無い。
 
