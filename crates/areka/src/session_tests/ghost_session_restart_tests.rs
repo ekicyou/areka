@@ -17,13 +17,13 @@ use super::ghost_session_switch_tests::{
 use crate::menu::{Frame, MenuWiring};
 use crate::sample_test_support::acquire_emo2;
 use areka_input::user_break::UserBreakWiring;
+use areka_interface::seat_current::BalloonDecision;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::GhostDecision;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::spine::{Progress, ScriptedShioriHandle, run_bounded_watching, wait_until};
 use areka_session::app_exit;
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_resolve::BalloonDecision;
-use areka_session::boot_resolve::GhostDecision;
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
 use areka_session::ghost_session::*;
 use areka_session::readme::ReadmeWiring;
 use bevy_ecs::schedule::Schedules;

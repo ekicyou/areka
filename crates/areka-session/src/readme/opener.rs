@@ -17,10 +17,10 @@ use bevy_ecs::world::World;
 
 use super::destination::{Destination, Store, Target};
 use super::os_port::{OsCall, OsPort, Verb};
-use crate::boot_config::BootContext;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::script_impact::ImpactStamp;
 use areka_runtime::shell_balloon_resolve::{

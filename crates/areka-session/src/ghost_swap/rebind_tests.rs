@@ -9,11 +9,11 @@ use areka_talk::{StartTalk, TalkId};
 
 use super::board::{Board, GateKey, Turn};
 use super::{GhostSwap, lock};
-use crate::boot_config::ConfigInputs;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
 use crate::ghost_session::{GhostBootInputsSource, RuntimeRebuild, rebuild_runtime_in_place};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 

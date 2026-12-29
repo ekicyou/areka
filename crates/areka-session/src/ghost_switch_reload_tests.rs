@@ -58,7 +58,7 @@ fn break_boot(rig: &mut SwitchRig, folder: &'static str) {
         .remove_non_send::<GhostBootInputsSource>()
         .expect("作り口が据わっている");
     rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &crate::boot_config::ConfigInputs, origin| {
+        move |cfg: &areka_interface::seat_current::ConfigInputs, origin| {
             let mut inputs = (original.0)(cfg, origin);
             if cfg.ghost_root.ends_with(folder) {
                 inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
@@ -679,8 +679,8 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
     rig.plant_last_balloon("A", "inner");
     rig.boot_with_balloon(
         "A",
-        crate::boot_resolve::BalloonDecision {
-            route: crate::boot_resolve::BalloonRoute::Memory,
+        areka_interface::seat_current::BalloonDecision {
+            route: areka_interface::seat_current::BalloonRoute::Memory,
             dir: inner.clone(),
             folder: Some("inner".to_owned()),
         },
@@ -701,7 +701,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
     assert_eq!(
         (balloon.route, balloon.folder.as_deref(), balloon.dir),
         (
-            crate::boot_resolve::BalloonRoute::Memory,
+            areka_interface::seat_current::BalloonRoute::Memory,
             Some("inner"),
             inner
         ),

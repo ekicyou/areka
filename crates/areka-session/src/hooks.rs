@@ -12,11 +12,12 @@ use areka_placement::seat::GhostSeatId;
 use areka_seriko::SerikoSink;
 use bevy_ecs::world::World;
 
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, record_last_balloon, record_last_shell};
+use crate::boot_resolve::{record_last_balloon, record_last_shell};
 use crate::ghost_session::{GhostSeats, GhostSession, seat_current, seat_current_mut};
 use crate::ghost_switch::switch_in_flight;
 use crate::reload;
 use crate::shell_memory;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 use areka_runtime::session_hooks::SessionHooks;
 
 const HOOKS: SessionHooks = SessionHooks {

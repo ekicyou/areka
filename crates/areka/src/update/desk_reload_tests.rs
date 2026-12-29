@@ -25,8 +25,9 @@ use crate::sample_test_support::switch_rig;
 use crate::session_tests::{events_named, reservation, warns};
 use crate::update::UpdateTail;
 use crate::update::update_test_support::{plant_committed, refs_of};
-use areka_session::boot_config::BootContext;
-use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, GhostRoute};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::GhostRoute;
+use areka_session::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use areka_session::ghost_switch::{

@@ -19,7 +19,6 @@ use sample_ghost_kit::SampleRoot;
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use crate::boot_config::BootContext;
 use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event, events_named};
 use crate::boot_resolve::{decide_boot_shell, read_last_shell};
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
@@ -42,6 +41,7 @@ use crate::readme::{
 };
 use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::SkinSpec;
+use areka_interface::boot_context::BootContext;
 use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::shell_balloon_resolve::{
     NotFoundReason, resolve_skin_target, shell_candidates_in,

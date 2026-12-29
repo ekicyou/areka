@@ -10,8 +10,9 @@ use areka_ghost::BasewareRoot;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use bevy_ecs::world::World;
 
-use crate::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 /// 起動の文脈（今のゴースト `A`・今のバルーン `kaku`・置き場は `temp` の下）。
 pub fn boot_context(temp: &Path, root: &BasewareRoot) -> BootContext {
@@ -27,7 +28,7 @@ pub fn boot_context_named(
 ) -> BootContext {
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: temp.join("profile"),
         helper_dir: temp.join("helper"),
         argv_session: false,

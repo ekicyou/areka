@@ -33,8 +33,8 @@ use super::{
 };
 use crate::menu::captions::{QueryReply, send_query};
 use crate::shared_shell_users::log_shared_shell_users;
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
-use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use areka_session::ghost_session::{GhostSeats, seat_current};

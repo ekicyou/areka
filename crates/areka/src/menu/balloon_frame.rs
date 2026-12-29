@@ -13,9 +13,9 @@ use bevy_ecs::world::World;
 
 use super::shell_frame::skin_frame;
 use super::{Frame, MenuContext, MenuItem};
+use areka_interface::boot_context::BootContext;
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::seat_ghost_name;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::seat_current;
 
 /// 「バルーン」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。

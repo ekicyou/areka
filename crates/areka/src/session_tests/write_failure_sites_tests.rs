@@ -25,15 +25,14 @@ use temp_path_kit::TempPath;
 use super::{publisher_of, reservation, routes, unwritable, writable};
 use crate::boot_first_ghost;
 use crate::sample_test_support::switch_rig;
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_placement::AuthorDpi;
 use areka_placement::persist::{char_pos_entries, persist_entries};
 use areka_placement::resolver::PointPx;
 use areka_session::app_exit::ExitOrigin;
 use areka_session::app_exit::FirstExit;
-use areka_session::boot_config::BootContext;
-use areka_session::boot_resolve::{
-    BalloonRoute, GhostRoute, LastUsed, record_last_balloon, record_last_shell,
-};
+use areka_session::boot_resolve::{LastUsed, record_last_balloon, record_last_shell};
 use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_session::StartupDescriptValues;
 use areka_session::ghost_switch::{SwitchStage, WelcomeAttempt, on_notice, switch_to};
@@ -141,7 +140,8 @@ fn every_write_kind_reaches_the_desk() {
 
     // --- 投函（ゴーストの記憶の書き手を通る）: アプリの記憶 ---
 
-    world.resource_mut::<BootContext>().roots_origin = areka_session::roots::RootsOrigin::Default;
+    world.resource_mut::<BootContext>().roots_origin =
+        areka_interface::boot_context::RootsOrigin::Default;
     let got = posted(world, &publisher, |w| {
         crate::roots::add_root(w, present_root.clone());
     });

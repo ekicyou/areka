@@ -11,8 +11,9 @@ use log_capture_kit::{CapturedEvent, capture};
 
 use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use crate::boot_resolve::boot_resolve_tests::count_event;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, read_last_balloon};
+use crate::boot_resolve::read_last_balloon;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 
 /// 2 つ目のバルーンのフォルダ名と `name`（フォルダ名と違う綴り＝`name` で当たったと分かる）。
 const SECOND: &str = "second-balloon";

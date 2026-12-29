@@ -18,7 +18,7 @@ use wintf::ecs::Update;
 
 use crate::alert::{self, AlertScene, WriteMoment, remembered_text};
 use crate::app_exit::{ExitOrigin, quit_app};
-use crate::boot_config::ConfigInputs;
+use areka_interface::seat_current::ConfigInputs;
 
 /// 受け口の送り手（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct WriteFailureTx(pub(crate) Sender<PersistFailure>);

@@ -10,12 +10,12 @@ use areka_placement::seat::GhostSeatId;
 use areka_user_data::profile_areka_root;
 
 use super::*;
-use crate::boot_config::ConfigInputs;
 use crate::ghost_seats_test_support::{session_for_test, session_for_test_mut};
 use crate::ghost_session::GhostBootInputsSource;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, script_without_unload, standard_script,
 };
+use areka_interface::seat_current::ConfigInputs;
 use areka_runtime::spine::RecordedCall;
 
 /// A を起こして定常に着かせる（起動記録を置く＝`OnFirstBoot` を飛ばす）。
@@ -187,7 +187,7 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
     {
         let mut ctx = rig
             .world
-            .get_resource_mut::<crate::boot_config::BootContext>()
+            .get_resource_mut::<areka_interface::boot_context::BootContext>()
             .expect("起動の文脈");
         ctx.roots = ctx.roots.clone().with_aliases(areka_ghost::Aliases {
             shells: vec![areka_ghost::ShellAlias {

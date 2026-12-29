@@ -16,8 +16,8 @@ use bevy_ecs::world::World;
 
 use super::{InstallDesk, reply_to};
 use crate::install::worker::OverwriteAnswer;
+use areka_interface::boot_context::BootContext;
 use areka_session::app_exit::FirstExit;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_switch::{
     GhostSpec, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch, resume_between,
     switch_in_flight,

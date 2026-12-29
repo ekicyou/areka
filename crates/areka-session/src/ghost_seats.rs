@@ -1,6 +1,7 @@
 //! ゴーストの席の表（席ごとのセッション）と、席を据える・降ろす手続き。
 
 use areka_ghost::same_folder_name;
+use areka_interface::seat_current::GhostSeatCurrent;
 use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
@@ -12,7 +13,7 @@ use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use bevy_ecs::prelude::*;
 
 use super::GhostSession;
-use crate::boot_config::CurrentGhost;
+use areka_interface::seat_current::CurrentGhost;
 
 /// 席ごとのゴーストのセッションの表（World の NonSend）。
 ///
@@ -122,10 +123,6 @@ pub fn app_scope_writer_seat(world: &World) -> Option<GhostSeatId> {
         .find(|&seat| writes_app_scope(world, Some(seat)))
 }
 
-/// 席の今のゴースト・シェル・バルーンの決め。
-#[derive(Component, Clone)]
-pub struct GhostSeatCurrent(pub CurrentGhost);
-
 /// 席の今のゴースト・シェル・バルーンの決め（席か決めが無ければ `None`）。
 pub fn seat_current(world: &World, seat: GhostSeatId) -> Option<&CurrentGhost> {
     let entity = world.get_resource::<GhostSeatIndex>()?.entity(seat)?;
@@ -178,7 +175,7 @@ pub fn seat_session(
 ) -> GhostSeatId {
     let (seat, entity) = GhostSeatIndex::allocate(world, seat_names(&session));
     let folder = crate::boot_resolve::running_folder(&current.ghost);
-    let remembered = current.ghost.route != crate::boot_resolve::GhostRoute::Switched;
+    let remembered = current.ghost.route != areka_interface::seat_current::GhostRoute::Switched;
     world
         .entity_mut(entity)
         .insert((origin, GhostSeatCurrent(current)));

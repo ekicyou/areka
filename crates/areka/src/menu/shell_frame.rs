@@ -17,8 +17,8 @@ use areka_interface::skin::SkinKind;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::seat_ghost_name;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
 use areka_session::shell_balloon_switch::{SkinOrigin, SkinRequest, SkinSpec, request_skin_switch};
 

@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::{BootResolved, PrepareGhost, resolve_boot_with};
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
 use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::roots::{ResolvedRoots, RootError};
 pub(crate) use areka_session::session_end::test_support::{put_memory, reservation};

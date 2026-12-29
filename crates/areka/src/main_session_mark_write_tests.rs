@@ -12,10 +12,10 @@ use temp_path_kit::TempPath;
 
 use super::{after_run, finish_after_run};
 use crate::session_tests::{publisher_of, reservation, unwritable, writable};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::GhostRoute;
 use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::BootContext;
-use areka_session::boot_resolve::GhostRoute;
 use areka_session::ghost_session::{GhostSeats, GhostSession};
 use areka_session::session_mark::{MarkVerdict, session_mark_verdict};
 

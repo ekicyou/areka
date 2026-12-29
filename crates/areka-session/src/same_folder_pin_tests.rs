@@ -5,8 +5,8 @@ use areka_ghost::{BasewareRoot, BasewareRoots};
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::boot_resolve::GhostRoute;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
+use areka_interface::seat_current::GhostRoute;
 
 /// 根 `one` に今のゴースト `Alpha`、根 `two` に同じフォルダ名の `ALPHA` と別の `beta` を組む。
 fn put_two_roots(tmp: &TempPath) {

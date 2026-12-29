@@ -46,14 +46,15 @@ use super::ghost_switch::drain_change_requests;
 use crate::body_systems::BodySystems;
 #[cfg(test)]
 use crate::body_systems::NO_BODY;
-use crate::boot_config::ConfigInputs;
-use crate::boot_config::{BootContext, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
     GhostBootInputs, GhostBootInputsSource, GhostSession, StartupDescriptValues, boot_ghost,
     register_systems,
 };
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::CurrentGhost;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_placement::AuthorDpi;
 use areka_runtime::RuntimeInputs;
 use areka_runtime::spine::{
@@ -576,7 +577,7 @@ impl SwitchRig {
         let inputs = (self.world.non_send::<GhostBootInputsSource>().0)(&cfg, BootOrigin::Plain);
         self.world.insert_resource(BootContext {
             roots: areka_ghost::BasewareRoots::single(self.root.dir().to_path_buf()),
-            roots_origin: crate::roots::RootsOrigin::EnvVar,
+            roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
             app_profile_dir: self.app_dir(),
             helper_dir: inputs.helper_dir.clone(),
             argv_session: false,
@@ -830,7 +831,7 @@ fn reported(result: Result<(), WaitFailure>) -> bool {
 pub fn boot_context(root: &BasewareRoot, current: &str) -> BootContext {
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,

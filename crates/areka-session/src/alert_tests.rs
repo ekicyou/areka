@@ -14,7 +14,8 @@ use std::path::PathBuf;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;
-use crate::roots::{RootError, RootSkip, RootsOrigin};
+use crate::roots::{RootError, RootSkip};
+use areka_interface::boot_context::RootsOrigin;
 use areka_kanade::{ShioriFault, ShioriFaultKind};
 
 // ---------------------------------------------------------------- 道具立て

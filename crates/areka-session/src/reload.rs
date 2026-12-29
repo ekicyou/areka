@@ -32,12 +32,12 @@ use super::ghost_switch::{
 use super::hooks::session_of;
 use super::shell_balloon_switch::{SwitchContext, accept_skin};
 use crate::body_systems::BodySystems;
-use crate::boot_config::BootContext;
 use crate::boot_resolve::{running_shell_dir, running_shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
 use crate::log_history::TARGET_ERROR;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
 };

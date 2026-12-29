@@ -123,8 +123,7 @@ fn main() -> Result<()> {
     use areka_session::{
         alert,
         boot_config::{self, default_app_profile_dir, default_helper_dir},
-        boot_request, boot_resolve, exit_wait, ghost_session, log_file, log_history, package,
-        readonly,
+        boot_request, exit_wait, ghost_session, log_file, log_history, package, readonly,
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
@@ -230,14 +229,14 @@ fn main() -> Result<()> {
     // 起動の文脈と起動入力の作り口（本番版）を据える（切替と右クリックメニューの「ゴースト」枠が読む）。
     install_boot_context(
         app.world().borrow_mut().world_mut(),
-        boot_config::BootContext {
+        areka_interface::boot_context::BootContext {
             roots: resolved_roots.roots,
             roots_origin: resolved_roots.origin,
             app_profile_dir: default_app_profile_dir(),
             helper_dir,
             // argv で始まったプロセスか（ここで 1 度だけ決め、以後変えない）。
-            argv_session: ghost_decision.route == boot_resolve::GhostRoute::Argv,
-            startup: boot_config::CurrentGhost {
+            argv_session: ghost_decision.route == areka_interface::seat_current::GhostRoute::Argv,
+            startup: areka_interface::seat_current::CurrentGhost {
                 cfg: cfg.clone(),
                 ghost: ghost_decision.clone(),
                 balloon: balloon_decision.clone(),
@@ -513,7 +512,7 @@ fn finish_after_run(
 /// パスと文脈の記憶の置き場で閉じたもの（切替が相手のゴーストを起こすときにも同じ入力になる）。
 fn install_boot_context(
     world: &mut World,
-    ctx: areka_session::boot_config::BootContext,
+    ctx: areka_interface::boot_context::BootContext,
     modules: areka_session::boot_request::ModulePolicy,
 ) {
     use areka_session::ghost_session;
@@ -550,14 +549,16 @@ fn first_boot_origin(halted: Option<String>) -> areka_kanade::BootOrigin {
 /// 載る・argv で始まったプロセスは名簿が書かない）。覚えていた交代モードもこの時点で据える。席を据えるとき（`seat_session`）に名簿の項目へ結ぶ。
 fn boot_first_ghost(
     world: &mut World,
-    cfg: &areka_session::boot_config::ConfigInputs,
+    cfg: &areka_interface::seat_current::ConfigInputs,
     origin: areka_kanade::BootOrigin,
     descript: &areka_session::ghost_session::StartupDescriptValues,
-    ghost: &areka_session::boot_resolve::GhostDecision,
-    balloon: &areka_session::boot_resolve::BalloonDecision,
+    ghost: &areka_interface::seat_current::GhostDecision,
+    balloon: &areka_interface::seat_current::BalloonDecision,
 ) -> std::result::Result<areka_placement::seat::GhostSeatId, areka_sylphya::PersistFailure> {
-    use areka_session::{boot_config, boot_resolve, ghost_session, ghost_swap, seat_roster};
-    let (argv_session, startup) = match world.get_resource::<boot_config::BootContext>() {
+    use areka_session::{boot_resolve, ghost_session, ghost_swap, seat_roster};
+    let (argv_session, startup) = match world
+        .get_resource::<areka_interface::boot_context::BootContext>()
+    {
         Some(ctx) => (ctx.argv_session, Some(ctx.startup.clone())),
         None => {
             tracing::warn!(
@@ -571,7 +572,7 @@ fn boot_first_ghost(
     // 書けなければゴーストを起こさない（`main` が起動を止める）。
     seat_roster::try_update(world, |roster, dir| roster.add(dir, &folder))?;
     let swap_mode = world
-        .get_resource::<boot_config::BootContext>()
+        .get_resource::<areka_interface::boot_context::BootContext>()
         .is_some_and(|ctx| ghost_swap::read_remembered(&ctx.app_profile_dir));
     ghost_swap::set_remembered(world, swap_mode);
     let inputs = (world.non_send::<ghost_session::GhostBootInputsSource>().0)(cfg, origin);
@@ -591,7 +592,7 @@ fn boot_first_ghost(
             );
         }
     }
-    let current = startup.unwrap_or_else(|| boot_config::CurrentGhost {
+    let current = startup.unwrap_or_else(|| areka_interface::seat_current::CurrentGhost {
         cfg: cfg.clone(),
         ghost: ghost.clone(),
         balloon: balloon.clone(),
@@ -628,7 +629,7 @@ struct AfterRun {
 /// （致命になるのは既定ゴーストを起こせなかったときだけ＝`ghost_switch::fatal` の呼び手）。
 fn after_run(world: &mut World) -> AfterRun {
     use areka_session::{
-        alert, app_exit, boot_config, boot_resolve, ghost_seats_shutdown, ghost_session,
+        alert, app_exit, boot_resolve, ghost_seats_shutdown, ghost_session,
         seat_roster::SeatRoster, session_end, session_mark::MarkInputs,
     };
     let seat = ghost_seats_shutdown::lead_seat(world);
@@ -662,7 +663,7 @@ fn after_run(world: &mut World) -> AfterRun {
             fault: fault_exit,
         };
     }
-    let Some(ctx) = world.get_resource::<boot_config::BootContext>() else {
+    let Some(ctx) = world.get_resource::<areka_interface::boot_context::BootContext>() else {
         // `main` が系の登録の直後に据える。無ければ配線の誤りで、告知の場所も記憶の置き場も組めない。
         tracing::error!(
             event = "boot_context_missing",

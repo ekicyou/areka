@@ -17,8 +17,9 @@ use log_capture_kit::{CapturedEvent, capture};
 
 use super::super::RuntimeWiring;
 use super::*;
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 use super::test_support::{
     OFF, ON, marked, queue_in, queue_text, state_with_channel, world_with_windows,
@@ -33,7 +34,7 @@ fn boot_context(profile: PathBuf) -> BootContext {
     let root = BasewareRoot::new(PathBuf::from("skins"));
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: profile,
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: false,

@@ -15,8 +15,8 @@ use areka_reactor::{MenuIcon, MenuPicture};
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::seat_ghost_name;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, request_ghost_switch};
 

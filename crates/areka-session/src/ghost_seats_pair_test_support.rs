@@ -1,5 +1,6 @@
 //! 実際の窓や外部のプロセスなしに 2 体以上のゴーストの席を組むテストの支え。
 
+use areka_interface::seat_current::GhostSeatCurrent;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -10,8 +11,8 @@ use areka_placement::source::GhostTitles;
 use areka_placement::spawn::spawn_ghost_windows;
 use bevy_ecs::world::World;
 
-use crate::boot_config::BootContext;
-use crate::ghost_session::{GhostSeatCurrent, GhostSeatOrigin, GhostSeats, GhostSession};
+use crate::ghost_session::{GhostSeatOrigin, GhostSeats, GhostSession};
+use areka_interface::boot_context::BootContext;
 
 /// テストが据える席の中身。
 pub struct SeatFixture {

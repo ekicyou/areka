@@ -15,10 +15,11 @@ use wintf::AppExit;
 
 use super::*;
 use crate::app_exit::{ExitOrigin, FirstExit};
-use crate::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use crate::boot_resolve::boot_resolve_tests::count_event;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_session::GhostSession;
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 /// 根に `folders` のゴーストを組む（`ghost/<名>/ghost/master/descript.txt` だけ）。
 pub(super) fn root_with(tmp: &TempPath, folders: &[&str]) -> BasewareRoot {
@@ -41,7 +42,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
     world.insert_non_send(AppExit::new());
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,

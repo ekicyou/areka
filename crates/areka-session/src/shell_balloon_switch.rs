@@ -28,10 +28,10 @@ use wintf::ecs::world::TickWaker;
 
 use super::ghost_switch::switch_in_flight;
 use crate::body_systems::BodySystems;
-use crate::boot_config::BootContext;
 use crate::boot_resolve::{pick_index, shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, put_in_seat_map, seat_ghost_name, seats_in_map, take_from_seat_map,
 };

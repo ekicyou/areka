@@ -15,7 +15,6 @@ use bevy_ecs::prelude::*;
 
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::body_systems::BodySystems;
-use crate::boot_config::BootContext;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_seats_shutdown::{shutdown_all_seats, take_seats_for_exit};
@@ -24,6 +23,7 @@ use crate::ghost_switch::SwitchInFlight;
 use crate::seat_roster::SeatRoster;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{seat_ghost_name, seats_in_map, take_from_seat_map};
 
 /// OS のセッションの終了を 1 回処理した印（プロセスに高々 1 つ）。`fn main` の後始末はこれを見て

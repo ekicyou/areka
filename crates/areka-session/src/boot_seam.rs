@@ -69,8 +69,8 @@ pub(crate) fn on_boot_ok(
     seat: Option<areka_placement::seat::GhostSeatId>,
     origin: crate::ghost_session::GhostSeatOrigin,
     runtime: &areka_ghost::GhostRuntime,
-    ghost: &crate::boot_resolve::GhostDecision,
-    balloon: &crate::boot_resolve::BalloonDecision,
+    ghost: &areka_interface::seat_current::GhostDecision,
+    balloon: &areka_interface::seat_current::BalloonDecision,
 ) {
     if let Some(seat) = seat {
         insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
@@ -88,8 +88,8 @@ pub(crate) fn on_boot_ok(
 
 /// 起動の呼び出しが返った時点で名簿の定常到達を書くか。切替先と、切替の失敗から戻した既定は
 /// 迎え入れの定常到達（`ghost_switch::record_steady_memory`）まで書かない（名簿の記憶は既定のまま）。
-fn running_at_boot(ghost: &crate::boot_resolve::GhostDecision) -> bool {
-    use crate::boot_resolve::GhostRoute;
+fn running_at_boot(ghost: &areka_interface::seat_current::GhostDecision) -> bool {
+    use areka_interface::seat_current::GhostRoute;
     !matches!(ghost.route, GhostRoute::Switched | GhostRoute::Default)
 }
 
@@ -100,11 +100,10 @@ fn running_at_boot(ghost: &crate::boot_resolve::GhostDecision) -> bool {
 pub(crate) fn record_last_used_at_boot(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
-    ghost: &crate::boot_resolve::GhostDecision,
-    balloon: &crate::boot_resolve::BalloonDecision,
+    ghost: &areka_interface::seat_current::GhostDecision,
+    balloon: &areka_interface::seat_current::BalloonDecision,
 ) {
-    use crate::boot_resolve;
-    if ghost.route == boot_resolve::GhostRoute::Switched {
+    if ghost.route == areka_interface::seat_current::GhostRoute::Switched {
         tracing::debug!(
             event = "last_used_deferred",
             ghost = ?ghost.folder,
@@ -122,8 +121,8 @@ pub(crate) fn record_last_used_at_boot(
 pub(crate) fn record_last_used(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
-    ghost: &crate::boot_resolve::GhostDecision,
-    balloon: &crate::boot_resolve::BalloonDecision,
+    ghost: &areka_interface::seat_current::GhostDecision,
+    balloon: &areka_interface::seat_current::BalloonDecision,
 ) {
     use crate::boot_resolve;
     let Some(shell_folder) = shell_dir.file_name().map(|n| n.to_string_lossy()) else {

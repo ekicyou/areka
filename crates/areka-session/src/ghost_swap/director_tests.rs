@@ -28,7 +28,6 @@ use super::super::{GhostSwap, lock};
 use super::*;
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::boot_resolve_tests::events_named;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::seat_for_test;
@@ -39,6 +38,7 @@ use crate::reload::test_support::plant_skin_switch;
 use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 use crate::session_end::test_support::reservation;
 use crate::switch_copy::SwitchCopy;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 
 pub(in crate::ghost_swap) type Now = Arc<Mutex<TimePoint>>;
 

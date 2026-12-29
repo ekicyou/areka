@@ -4,9 +4,9 @@ use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
 use bevy_ecs::world::World;
 
 use super::*;
-use crate::boot_config::{ConfigInputs, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_session::GhostSession;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 fn current(dir: &Path) -> CurrentGhost {
     CurrentGhost {
@@ -172,9 +172,9 @@ fn forgetting_a_seat_directly_also_clears_its_session() {
 #[test]
 fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() {
     let mut world = World::new();
-    world.insert_resource(crate::boot_config::BootContext {
+    world.insert_resource(areka_interface::boot_context::BootContext {
         roots: areka_ghost::BasewareRoots::single(PathBuf::from(r"C:\root")),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: PathBuf::from(r"C:\profile"),
         helper_dir: PathBuf::from(r"C:\helper"),
         argv_session: false,
@@ -194,7 +194,9 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
     assert!((hooks.set_current_balloon)(&mut world, a, &next));
 
     let seat_balloon = seat_current(&world, a).map(|c| (c.balloon.route, c.balloon.dir.clone()));
-    let startup = &world.resource::<crate::boot_config::BootContext>().startup;
+    let startup = &world
+        .resource::<areka_interface::boot_context::BootContext>()
+        .startup;
     assert_eq!(
         (
             seat_balloon,

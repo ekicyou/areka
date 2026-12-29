@@ -35,6 +35,9 @@ use tracing::Level;
 
 use super::run_switch_phase;
 use crate::session_tests::{count, events_named};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reseed::test_support as reseed_tests;
 use areka_placement::reset_pos::DefaultPlacementBasis;
@@ -49,8 +52,6 @@ use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use areka_runtime::switch_assets::{SwapPayload, SwapSlot};
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_session::ghost_session::GhostSession;
 use face_tests::new_balloon_definitions;
 // 私有の欄は渡し口から読み書きする。
@@ -153,7 +154,7 @@ fn boot_context() -> BootContext {
     let root = BasewareRoot::new(PathBuf::from("skins"));
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: PathBuf::from("skins/profile"),
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: true,

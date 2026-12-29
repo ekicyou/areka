@@ -4,9 +4,9 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use bevy_ecs::world::World;
 
 use crate::app_exit;
-use crate::boot_config::BootContext;
 use crate::ghost_session::GhostSeats;
 use crate::seat_roster::{self, FinishOutcome, SeatRoster};
+use areka_interface::boot_context::BootContext;
 
 /// 起動中の印の判定の材料（`run()` の後に組み、降ろした後に [`settle_session_mark`] へ渡す）。
 pub struct MarkInputs {

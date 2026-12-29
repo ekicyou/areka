@@ -20,10 +20,11 @@ use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender, WintfTaskPo
 
 use crate::app_exit::{self, WindowsClosed};
 use crate::body_systems::BodySystems;
-use crate::boot_config::{ConfigInputs, ghost_boot_options, is_benign_boot_error};
-use crate::boot_resolve::{BalloonDecision, GhostDecision};
+use crate::boot_config::{ghost_boot_options, is_benign_boot_error};
 use crate::readme;
 use crate::runtime_boot::CueSinkSources;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::{BalloonDecision, GhostDecision};
 
 #[path = "ghost_session_balloon_props.rs"]
 mod ghost_session_balloon_props;
@@ -47,8 +48,7 @@ mod handle;
 #[path = "ghost_seats.rs"]
 pub mod ghost_seats;
 pub use ghost_seats::{
-    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_running,
-    seat_session, unseat,
+    GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_running, seat_session, unseat,
 };
 
 /// 系の登録をプロセスに 1 回・1 か所から行う。
@@ -137,7 +137,7 @@ fn take_boot_shell(world: &mut World, ghost_root: &Path) -> Option<String> {
         Some(shell) => shell,
         None => crate::boot_resolve::decide_boot_shell(
             world
-                .get_resource::<crate::boot_config::BootContext>()
+                .get_resource::<areka_interface::boot_context::BootContext>()
                 .map(|ctx| &ctx.roots),
             ghost_root,
         ),
@@ -217,7 +217,7 @@ fn prepare_with_shell(
         found
     });
     let roots = world
-        .get_resource::<crate::boot_config::BootContext>()
+        .get_resource::<areka_interface::boot_context::BootContext>()
         .map(|ctx| ctx.roots.clone());
     let shell =
         running.or_else(|| crate::boot_resolve::decide_boot_shell(roots.as_ref(), &cfg.ghost_root));
@@ -680,7 +680,7 @@ fn boot_wired(
 ) -> Result<GhostSession, BootWiringFailed> {
     // 表示も、窓の大きさの測りと同じ根の並びで合成シェルの相手を探す。
     wiring.roots = world
-        .get_resource::<crate::boot_config::BootContext>()
+        .get_resource::<areka_interface::boot_context::BootContext>()
         .map(|ctx| ctx.roots.clone());
     let ghost_dir = wiring.ghost_root.clone();
     let (kanade_stop, notices) = mpsc::channel();

@@ -3,19 +3,7 @@
 //! 構成入力（根 → ゴースト → バルーン）の起動前の解決と、`GhostBootOptions` の組み立てを置く。
 //! 根の並びの決め方は `crate::roots`。
 
-// ---------------------------------------------------------------------------
-// Config Inputs
-// ---------------------------------------------------------------------------
-
-/// 構成入力（解決済みルートパス）。
-///
-/// ゴースト／バルーンのルートパスを保持する。値は `main` の起動前の解決（根 → ゴースト →
-/// バルーン）が決めたもので、この型自身はマウントも読取もしない。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConfigInputs {
-    pub ghost_root: std::path::PathBuf,
-    pub balloon_root: std::path::PathBuf,
-}
+use areka_interface::seat_current::ConfigInputs;
 
 // ---------------------------------------------------------------------------
 // 起動した exe の本当の場所
@@ -159,38 +147,12 @@ pub fn exe_location() -> Option<&'static std::path::Path> {
 /// 根の並び（起動の文脈へ渡す）と、前回の並びの先頭の後に復元するゴーストのフォルダ（起こす順）。
 pub type BootResolved = (
     ConfigInputs,
-    crate::boot_resolve::GhostDecision,
-    crate::boot_resolve::BalloonDecision,
+    areka_interface::seat_current::GhostDecision,
+    areka_interface::seat_current::BalloonDecision,
     Option<String>,
     crate::roots::ResolvedRoots,
     Vec<std::path::PathBuf>,
 );
-
-/// 起動の文脈（プロセスに 1 つ）: 根の並びとその出どころ・記憶の置き場・helper のパス・argv で始まったプロセスか・起動の決め。
-/// 目録とバルーンの解決に要る根を切替の経路へ渡す。`startup` は最初の席の決めで、切替では変わらない（今の決めは席の `GhostSeatCurrent`）。
-/// 据え付けは `fn main`（系の登録の直後）。
-#[derive(bevy_ecs::prelude::Resource)]
-pub struct BootContext {
-    pub roots: areka_ghost::BasewareRoots,
-    /// 並びの出どころ。読み手はメニューの置き場の項目と並びの変更（`roots::add_root`・`remove_root`）。
-    pub roots_origin: crate::roots::RootsOrigin,
-    pub app_profile_dir: std::path::PathBuf,
-    pub helper_dir: std::path::PathBuf,
-    /// argv でゴーストを指定して始まったプロセスか。`fn main` が据え付けで 1 度だけ詰め、
-    /// 以後変えない（切替の後の席の決めの `ghost.route` では判断しない）。真なら起動中の印を読まず
-    /// 書かず消さない。
-    pub argv_session: bool,
-    pub startup: CurrentGhost,
-}
-
-/// 今のゴースト（構成入力・ゴーストの決定・バルーンの決定）。
-#[derive(Clone)]
-pub struct CurrentGhost {
-    pub cfg: ConfigInputs,
-    pub ghost: crate::boot_resolve::GhostDecision,
-    /// バルーンの差し替えの完了で `hooks::set_current_balloon` が書き換える（経路は `Memory`＝記憶へは `record_last_skin` が書く）。
-    pub balloon: crate::boot_resolve::BalloonDecision,
-}
 
 /// 起こす前に写す口（本番は `user_root::writable_ghost`）。断ったら起こさない。
 pub type PrepareGhost = fn(
@@ -330,7 +292,7 @@ pub fn resolve_boot_with(
     })?;
     // 書く前に写す: 位置の引数で渡したフォルダと絶対パスの指し先は写さない。名前の指し先は写す。
     let pointed_by_path = matches!(pointed, Pointed::Path { .. });
-    if ghost.route != boot_resolve::GhostRoute::Argv && !pointed_by_path {
+    if ghost.route != areka_interface::seat_current::GhostRoute::Argv && !pointed_by_path {
         ghost.dir = prepare_ghost(&resolved.roots, &ghost.dir)
             .map_err(|refused| refused.boot_scene("同梱のゴーストを置き場へ写せませんでした"))?;
     }
@@ -338,7 +300,8 @@ pub fn resolve_boot_with(
     if request.random
         && matches!(
             ghost.route,
-            boot_resolve::GhostRoute::Argv | boot_resolve::GhostRoute::Pointed
+            areka_interface::seat_current::GhostRoute::Argv
+                | areka_interface::seat_current::GhostRoute::Pointed
         )
     {
         tracing::info!(event = "random_unused", route = ?ghost.route, "指されたゴーストを起こすので --random は使いません");
@@ -493,7 +456,7 @@ pub fn resolve_balloon_for_ghost(
     roots: &areka_ghost::BasewareRoots,
     ghost_dir: &std::path::Path,
     pick: fn(usize) -> usize,
-) -> Result<crate::boot_resolve::BalloonDecision, crate::boot_resolve::NoBalloon> {
+) -> Result<areka_interface::seat_current::BalloonDecision, crate::boot_resolve::NoBalloon> {
     use crate::boot_resolve::{self, BalloonInputs};
     use areka_ghost::catalog;
 
@@ -528,10 +491,10 @@ pub fn resolve_balloon_for_ghost(
 /// 鎖で決まらなかったときの最後の段の入力。
 pub(crate) enum LastResort<'a> {
     /// 切り替え: 切り替えの直前まで使っていたバルーン（席の決めの `balloon`）。
-    Kept(&'a crate::boot_resolve::BalloonDecision),
+    Kept(&'a areka_interface::seat_current::BalloonDecision),
     /// 起動: 起動するゴースト（既定のゴースト自身かを見るため）。
     DefaultGhost {
-        booting: &'a crate::boot_resolve::GhostDecision,
+        booting: &'a areka_interface::seat_current::GhostDecision,
     },
 }
 
@@ -595,8 +558,9 @@ pub(crate) fn resolve_balloon_or_last_resort(
     ghost_dir: &std::path::Path,
     last: LastResort<'_>,
     pick: fn(usize) -> usize,
-) -> Result<crate::boot_resolve::BalloonDecision, BalloonUnresolved> {
-    use crate::boot_resolve::{BalloonDecision, BalloonRoute, NoBalloon};
+) -> Result<areka_interface::seat_current::BalloonDecision, BalloonUnresolved> {
+    use crate::boot_resolve::NoBalloon;
+    use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 
     let balloon_stores = match resolve_balloon_for_ghost(roots, ghost_dir, pick) {
         Ok(decision) => return Ok(decision),

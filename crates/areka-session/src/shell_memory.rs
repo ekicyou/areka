@@ -7,7 +7,7 @@ use areka_ghost::shell_id::{shell_id, shell_memory_root};
 use areka_ghost::{BasewareRoots, BootShell, same_root};
 use bevy_ecs::world::World;
 
-use crate::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
 
 /// シェルの層の記憶の置き場。最上位のシェルなら、使い始めの記録 `shared_shell_in_use` を 1 件残す。
 pub(crate) fn layer_root(world: &World, ghost_dir: &Path, shell_dir: &Path) -> PathBuf {

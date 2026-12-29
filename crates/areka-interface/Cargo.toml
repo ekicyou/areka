@@ -8,3 +8,9 @@ authors.workspace = true
 license.workspace = true
 publish = false # areka 本体の部品・areka の中でしか意味を持たない
 repository.workspace = true
+
+[dependencies]
+# 起動の文脈が根の並び（`BasewareRoots`）を名指す。
+areka-ghost = { path = "../areka-ghost" }
+# 起動の文脈と席の決めは資源と部品として World に載る。
+bevy_ecs = { workspace = true }

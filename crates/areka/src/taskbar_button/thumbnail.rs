@@ -1,13 +1,13 @@
 //! タスクバーの縮小図の題名と、絵を描くか空にするかの判断、縮小図に出すゴーストの選び方。
 
 use areka_emo_present::presenter::ShownPictureChanged;
+use areka_interface::seat_current::GhostSeatCurrent;
 use areka_placement::seat::{GhostSeat, GhostSeatId, GhostSeatNames, in_seat_map};
 use areka_placement::seat_windows::{seat_state, seat_windows};
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::shell_target;
 use areka_session::app_exit::FirstExit;
-use areka_session::ghost_session::GhostSeatCurrent;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use bevy_ecs::component::Mutable;
 use bevy_ecs::prelude::{

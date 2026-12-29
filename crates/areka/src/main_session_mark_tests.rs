@@ -21,15 +21,16 @@ use super::{AfterRun, after_run, boot_first_ghost};
 use super::{first_boot_origin, install_boot_context};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{levels_of, resolve_boot_from, save_scope};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::CurrentGhost;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_placement::AuthorDpi;
 use areka_runtime::spine::RecordedCall;
 use areka_session::alert::AlertScene;
 use areka_session::app_exit::{ExitOrigin, FirstExit, quit_app};
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_config::{BootContext, CurrentGhost};
 use areka_session::boot_resolve::{
-    BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
-    read_last_ghost, read_session_mark, seed_session_mark,
+    DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };
 use areka_session::ghost_session::{GhostBootInputsSource, GhostSession, StartupDescriptValues};
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
@@ -66,7 +67,7 @@ fn world_with(
     let mut world = World::new();
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: ghost.route == GhostRoute::Argv,
@@ -146,7 +147,7 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         .remove_resource::<areka_session::seat_roster::SeatRoster>();
     rig.world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(rig.root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: app_dir(rig),
         helper_dir: PathBuf::from("main_session_mark_tests/使わない/helper"),
         argv_session,

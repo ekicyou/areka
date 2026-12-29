@@ -11,11 +11,11 @@ use areka_runtime::spine::{Progress, wait_recv};
 use bevy_ecs::world::World;
 use log_capture_kit::{LineFormat, capture_lines};
 
-use crate::boot_config::{ConfigInputs, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_seats_test_support::session_for_test;
 use crate::ghost_session::{GhostSeatOrigin, GhostSession, seat_session, unseat};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 fn current(dir: &std::path::Path) -> CurrentGhost {
     CurrentGhost {

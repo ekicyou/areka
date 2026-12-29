@@ -26,16 +26,15 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 
 use crate::app_exit::{WindowsClosed, close_windows_for_restart};
 use crate::body_systems::BodySystems;
-use crate::boot_config::{
-    BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
-};
-use crate::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_folder,
-};
+use crate::boot_config::{LastResort, resolve_balloon_or_last_resort};
+use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, pick_index, running_folder};
 use crate::ghost_session::{
     GhostBootInputsSource, GhostSeats, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
     rebuild_runtime_in_place, reopen_ghost_windows, seat_current, seat_running,
 };
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
+use areka_interface::seat_current::{GhostDecision, GhostRoute};
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name, seats_in_map,
     take_from_seat_map,

@@ -31,10 +31,10 @@ use wintf::ecs::world::tick_waker::testing;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::readme::ReadmeWiring;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 
 struct Rig {
     world: World,
@@ -577,7 +577,7 @@ fn descript_reload_reads_with_the_shell_alias_folder() {
     {
         let mut ctx = rig
             .world
-            .get_resource_mut::<crate::boot_config::BootContext>()
+            .get_resource_mut::<areka_interface::boot_context::BootContext>()
             .expect("起動の文脈");
         ctx.roots = ctx.roots.clone().with_aliases(areka_ghost::Aliases {
             shells: vec![areka_ghost::ShellAlias {

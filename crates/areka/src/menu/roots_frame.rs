@@ -12,8 +12,8 @@ use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use crate::roots::{self, desk, pick};
-use areka_session::boot_config::BootContext;
-use areka_session::roots::RootsOrigin;
+use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::RootsOrigin;
 
 /// 3 枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
 pub(crate) fn register(world: &mut World) {

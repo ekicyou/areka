@@ -24,7 +24,7 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{MenuAction, wire_menu};
 use crate::session_tests::events_named;
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::reload::test_support::boot_context_named;

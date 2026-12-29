@@ -11,8 +11,8 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
-use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{self, WorkGate};
 use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::switch_in_flight;

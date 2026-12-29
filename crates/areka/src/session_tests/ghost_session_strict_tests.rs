@@ -7,10 +7,10 @@ use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_resolve::BalloonDecision;
-use areka_session::boot_resolve::GhostDecision;
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
+use areka_interface::seat_current::BalloonDecision;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::GhostDecision;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::ghost_session::*;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;

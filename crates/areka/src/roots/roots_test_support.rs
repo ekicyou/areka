@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::{BasewareRoot, BasewareRoots};
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::RootsOrigin;
 use areka_session::reload::test_support::boot_context;
-use areka_session::roots::RootsOrigin;
 use bevy_ecs::world::World;
 
 /// 根を与えた並びの順に並べた置き場の並び。

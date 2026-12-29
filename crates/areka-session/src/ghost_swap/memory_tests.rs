@@ -124,7 +124,7 @@ fn switch_without_a_writer_is_stored_directly() {
     rig.boot("A");
     let ctx = rig
         .world
-        .remove_resource::<crate::boot_config::BootContext>();
+        .remove_resource::<areka_interface::boot_context::BootContext>();
     assert!(rig.shutdown());
     let app = rig.app_dir();
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));

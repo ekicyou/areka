@@ -1,15 +1,17 @@
 //! テストが 1 つの席を組む入口（2 つの席を組むのは `ghost_seats_pair_test_support`）。
 
+use areka_interface::seat_current::GhostSeatCurrent;
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::KanadeNotice;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use bevy_ecs::world::{Mut, World};
 
-use crate::boot_config::{BootContext, CurrentGhost};
 use crate::ghost_session::{
-    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, GhostSession, seat_current, seat_current_mut,
+    GhostSeatOrigin, GhostSeats, GhostSession, seat_current, seat_current_mut,
 };
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::CurrentGhost;
 
 /// 席に `session` を据える（1 体の World は席 1 つ）。
 pub fn seat_for_test(world: &mut World, session: GhostSession) {

@@ -2,7 +2,8 @@
 
 use areka_ghost::same_folder_name;
 
-use crate::boot_resolve::{GhostDecision, running_name};
+use crate::boot_resolve::running_name;
+use areka_interface::seat_current::GhostDecision;
 
 use super::ghost_switch::SwitchTarget;
 

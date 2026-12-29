@@ -16,9 +16,9 @@ use bevy_ecs::world::World;
 
 use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, seat_current};
 use crate::body_systems::BodySystems;
-use crate::boot_config::BootContext;
-use crate::boot_resolve::{BalloonDecision, GhostDecision};
 use crate::runtime_boot;
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, GhostDecision};
 use areka_runtime::frame::{PropertyTables, RuntimeWiring};
 
 /// 実行系に結びつく窓側の結線をやり直す。`wire_balloon_choice`（窓の側）は含めない。

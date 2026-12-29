@@ -19,12 +19,12 @@ use wintf::AppExit;
 use super::levels_of;
 use crate::sample_test_support::switch_rig;
 use crate::{after_run, finish_after_run};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::CurrentGhost;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_config::{BootContext, CurrentGhost};
-use areka_session::boot_resolve::{
-    BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, seed_session_mark,
-};
+use areka_session::boot_resolve::{read_session_mark, seed_session_mark};
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::session_end::test_support::{fault, on_close_ref0};
@@ -40,7 +40,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let (tx, rx) = mpsc::channel();
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: false,

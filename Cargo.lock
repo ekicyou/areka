@@ -225,6 +225,10 @@ dependencies = [
 [[package]]
 name = "areka-interface"
 version = "0.4.3"
+dependencies = [
+ "areka-ghost",
+ "bevy_ecs",
+]
 
 [[package]]
 name = "areka-kanade"

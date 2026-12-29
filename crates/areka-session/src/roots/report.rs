@@ -6,9 +6,10 @@
 use areka_ghost::catalog_roots::{BasewareRoots, ShellHidden};
 use areka_ghost::shell_id::shell_id_clashes;
 use areka_ghost::{AliasKind, AliasUnusable, Hidden, RootMark};
+use areka_interface::boot_context::RootsOrigin;
 
 use super::alias::{ALIAS_SPECS, AliasSkip, DecodedAliases};
-use super::resolve::{ResolvedRoots, RootError, RootSkip, RootsOrigin};
+use super::resolve::{ResolvedRoots, RootError, RootSkip};
 use super::user_root::kind_name;
 
 /// 記録の場面（起動・並びの変更・インストールの後）。どの行にも `occasion` 欄で添える。

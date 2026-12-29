@@ -4,8 +4,8 @@ use std::path::Path;
 
 use areka_ghost::catalog_shells::{ShellTier, holds_shared_shells, shell_tier};
 use areka_ghost::{same_folder_name, same_root};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
 use bevy_ecs::world::World;
 

@@ -17,11 +17,12 @@ use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
 use bevy_ecs::world::World;
 
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::RootsOrigin;
 use areka_session::ghost_session::GhostSeats;
 use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots, log_shell_id_clashes};
-use areka_session::roots::{ResolvedRoots, RootStatus, RootsOrigin, encode_memory};
+use areka_session::roots::{ResolvedRoots, RootStatus, encode_memory};
 
 /// 追加の判断。
 #[derive(Debug, PartialEq, Eq)]

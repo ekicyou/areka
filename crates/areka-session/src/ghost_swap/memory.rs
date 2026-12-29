@@ -7,10 +7,10 @@ use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, save_scope};
 use bevy_ecs::world::World;
 
 use super::{GhostSwap, lock};
-use crate::boot_config::BootContext;
 use crate::boot_resolve::{app_roots, read_last};
 use crate::ghost_session::GhostSeats;
 use crate::ghost_session::ghost_seats::app_scope_writer_seat;
+use areka_interface::boot_context::BootContext;
 
 /// 入の値（切は空文字）。
 const ON: &str = "on";

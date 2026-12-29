@@ -11,9 +11,10 @@ use super::tests::{QUIET, ghost_nar};
 use super::*;
 use crate::install::procedure::procedure_test_support::{balloon_nar, write_nar};
 use crate::session_tests::{events_named, no_pick, position_of, put_ghost, save_scope};
+use areka_interface::seat_current::GhostRoute;
 use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::boot_config::BootResolved;
-use areka_session::boot_resolve::{DEFAULT_BALLOON_FOLDER, GhostRoute};
+use areka_session::boot_resolve::DEFAULT_BALLOON_FOLDER;
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistScope};
 
 /// 既定のバルーンだけを置いた根（ゴーストは `ghosts`・記憶は `remember`）。
@@ -212,7 +213,7 @@ fn root_missing_warns_once_and_installs_nothing() {
     let (got, events) = boot(
         Err(areka_session::roots::RootError::NoneFound {
             tried: vec![gone.clone()],
-            origin: areka_session::roots::RootsOrigin::EnvVar,
+            origin: areka_interface::boot_context::RootsOrigin::EnvVar,
             skipped: Vec::new(),
             memory_fell_back: false,
         }),

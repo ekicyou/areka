@@ -15,9 +15,10 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::wire_menu;
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::roots::RootsOrigin;
+use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::RootsOrigin;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 /// 並び `dirs`・出どころ `origin` の起動の文脈と置き場の受け口を据え、2 枠を登記した World。
 fn wired_world(dirs: &[PathBuf], origin: RootsOrigin) -> World {

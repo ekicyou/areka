@@ -25,7 +25,6 @@ use super::enter_tests::{board, boot_extra, named, status};
 use super::gate::tests::{admit_at, some, start};
 use super::*;
 use crate::body_systems::{BodySystems, NO_BODY};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_call::{CallRequest, CallVerdict, request_ghost_call};
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::seat_for_test;
@@ -44,6 +43,7 @@ use crate::session_end::test_support::reservation;
 use crate::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 
 /// 起動の台本が `on_boot`、`answers` は先に答える GET、残りは 204 で答える偽の SHIORI。
 pub(super) fn ghost(

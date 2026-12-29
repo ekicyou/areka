@@ -11,7 +11,6 @@ use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::special_name::{LastInstalledGhost, NameResolution, resolve_special_name};
 use bevy_ecs::world::World;
 
-use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::ghost_session::{GhostSeats, seat_running};
 use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
@@ -22,6 +21,7 @@ use crate::reload::ReloadInFlight;
 use crate::seat_arrival::seat_face;
 use crate::seat_closing::is_closing;
 use crate::switch_copy::SwitchCopy;
+use areka_interface::boot_context::BootContext;
 
 /// 呼ばれる側（`OnGhostCalling` の Ref0〜3 の材料）。
 #[derive(Debug, Clone, PartialEq, Eq)]

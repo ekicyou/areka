@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use areka_ghost::{Aliases, BasewareRoot, BasewareRoots, ShellAlias};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::{GhostSeatOrigin, GhostSeats};
