@@ -232,6 +232,7 @@ dependencies = [
  "areka-placement",
  "areka-sylphya",
  "bevy_ecs",
+ "dola",
  "wintf",
 ]
 

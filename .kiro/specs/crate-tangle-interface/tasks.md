@@ -75,7 +75,7 @@
   - _Dispatch: standard — 刻みの中と外の見分けを含む新しい処理_
   - _Requirements: 3.1, 3.2, 3.7, 3.8, 3.9, 2.9_
 
-- [ ] 3.3 印・置換語の値・受け口の列の型を `areka-interface` に足す
+- [x] 3.3 印・置換語の値・受け口の列の型を `areka-interface` に足す
   - `BusyMarks`・`is_busy`・`BootHold`・`LastNameWords`・`ScriptCueSinks` を足す。型と欄の名前に、上の層の機能の名前を使わない
   - テスト: `BusyMarks` の立て下ろし。`ScriptCueSinks` は登録の順に複製して鍵を渡し、0 件でも空の列を返す
   - 完了の形: 上のテストが通る
@@ -387,3 +387,4 @@
 - 1.3: `Input` で順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（research.md 16.8）。順を保ちたい所は名前で決める。
 - 3.1: `areka-runtime` の `ScopeGate`（`scope_cue.rs`）は `bind_boot` を内側の受け口へ渡さない。7.6 で鍵を使い始めるときに、渡すか要らないかを決める。
 - 3.2: 終えた刻みの番号は、送り口の列が在るときだけ控えられる。3.4 の `register_frame_system` で、最初の刻みより前に `LayerNoticeSubscribers` を据える（据えないと、後から `subscribe` した直後の `tick_running` が真のままになる）。
+- 3.3: `LastNameWords::flat` は空のときの守りを持たない。7.2 で載せる 2 か所（areka-session の結線の位置と、本体の `update`）の両方に、「空なら載せない」守りを残す。

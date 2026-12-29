@@ -26,6 +26,8 @@ bevy_ecs = { workspace = true }
 wintf = { path = "../wintf" }
 
 [dev-dependencies]
+# 受け口の列のテストが `CueSink` を実装する。
+dola = { path = "../dola" }
 # 席の番号の定数（`GhostSeatId::FIRST`）を使う。
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
 # 知らせが次の刻みを起こしたかを読む。
