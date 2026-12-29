@@ -468,7 +468,7 @@ fn boots_twice_in_one_process_without_double_registration() {
     });
 
     register_systems(&mut world, crate::BODY_SYSTEMS);
-    // 本体の口は最初の巡より前に据わる（据え忘れは本番で `session_hooks_missing` の縮退になる）。
+    // 本体の口は最初の巡より前に据わる。
     assert!(
         world.contains_resource::<areka_runtime::session_hooks::SessionHooks>(),
         "register_systems が本体の口を据えていない"

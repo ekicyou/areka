@@ -15,7 +15,7 @@ use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::RaiseOutcome;
 use areka_nar::NarArchive;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
-use areka_runtime::session_hooks::SessionHooks;
+use areka_runtime::frame::set_shell_dir;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
@@ -120,8 +120,7 @@ fn install_dress(rig: &SwitchRig, id: &str) -> PathBuf {
 }
 
 fn set_shell(rig: &mut SwitchRig, dir: &Path) {
-    let hooks = *rig.world.resource::<SessionHooks>();
-    assert!((hooks.set_shell_dir)(
+    assert!(set_shell_dir(
         &mut rig.world,
         GhostSeatId::FIRST,
         dir.to_path_buf()

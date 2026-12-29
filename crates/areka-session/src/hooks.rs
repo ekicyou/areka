@@ -1,37 +1,19 @@
 //! 本体の口の束の中身と据え付け。
 //!
-//! 各関数は `areka-runtime` が口（`SessionHooks`）から引く本体の読み書き。記録は持たない（記録は
-//! `areka-runtime` の呼び手に残る）。
+//! 各関数は `areka-input` が口（`SessionHooks`）から引く本体の読み。記録は持たない（記録は
+//! `areka-input` の呼び手に残る）。
 
-use std::path::{Path, PathBuf};
-
-use areka_interface::reload_in_flight::{skin_applied, skin_is_reload};
-use areka_interface::seat_ghost::{
-    SeatGhost, seat_ghost, seat_ghost_mut, seat_kanade, seat_ref_name, seat_seriko,
-};
-use areka_interface::skin::SkinKind;
+use areka_interface::seat_ghost::seat_seriko;
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
 
-use crate::ghost_session::seat_current;
 use crate::ghost_switch::switch_in_flight;
-use areka_runtime::last_skin::{record_last_balloon, record_last_shell};
 use areka_runtime::session_hooks::SessionHooks;
-use areka_runtime::shell_memory;
 
 const HOOKS: SessionHooks = SessionHooks {
-    kanade: seat_kanade,
     seriko_sink: seat_seriko,
-    ghost_ref_name: seat_ref_name,
-    ghost_folder,
-    set_shell_dir,
-    set_current_balloon: areka_runtime::frame::set_current_balloon,
-    record_last_skin,
     ghost_switch_in_flight,
-    reload_skin_applied,
-    events_withheld: areka_interface::swap_board::withholds_events,
     seat_leaving: crate::seat_closing::seat_leaving,
-    menu_open: areka_runtime::hold::is_held,
 };
 
 /// 口を World へ据える（`ghost_session::register_systems` の先頭から・何度呼んでも同じ）。
@@ -39,44 +21,6 @@ pub fn install(world: &mut World) {
     world.insert_resource(HOOKS);
 }
 
-fn ghost_folder(world: &World, seat: GhostSeatId) -> Option<String> {
-    seat_current(world, seat)?.ghost.folder.clone()
-}
-
-fn set_shell_dir(world: &mut World, seat: GhostSeatId, dir: PathBuf) -> bool {
-    // 実行系が無ければ使い始めないので、置き場を決めず記録も残さない。
-    let Some(memory_root) = seat_ghost(world, seat)
-        .filter(|g| g.runtime().is_some())
-        .map(|g| shell_memory::layer_root(world, g.ghost_dir(), &dir))
-    else {
-        return false;
-    };
-    seat_ghost_mut(world, seat).is_some_and(|g| g.set_shell_dir(dir, memory_root))
-}
-
-fn record_last_skin(world: &World, seat: GhostSeatId, kind: SkinKind, folder: &str) -> bool {
-    let Some(publisher) = seat_ghost(world, seat).and_then(SeatGhost::memory_publisher) else {
-        return false;
-    };
-    match kind {
-        SkinKind::Shell => record_last_shell(publisher, folder),
-        SkinKind::Balloon => record_last_balloon(publisher, folder),
-    }
-    true
-}
-
 fn ghost_switch_in_flight(world: &World, seat: GhostSeatId) -> bool {
     switch_in_flight(world, seat).is_some()
 }
-
-fn reload_skin_applied(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
-    if !skin_is_reload(world, seat, kind, dir) {
-        return false;
-    }
-    skin_applied(world, seat);
-    true
-}
-
-#[cfg(test)]
-#[path = "hooks_seat_tests.rs"]
-mod seat_tests;

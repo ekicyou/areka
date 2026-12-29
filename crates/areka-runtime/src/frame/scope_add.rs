@@ -10,6 +10,7 @@ use areka_emo_compose::{BoxName, ComposeMode};
 use areka_emo_present::balloon_marker::MarkerPair;
 use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 use areka_interface::layer_notice::{LayerNotice, tell};
+use areka_interface::seat_ghost::seat_seriko;
 use areka_placement::scope_add::{AddedScope, add_scope_windows, remove_scope_windows};
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
@@ -30,7 +31,6 @@ use crate::scope_build::{
 };
 use crate::scope_cue::ScopeNamed;
 use crate::seat_hidden::sync_seat_windows;
-use crate::session_hooks::SessionHooks;
 use crate::skin_facts_copy;
 use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use crate::target_map::{target_scope, window_scope};
@@ -473,7 +473,7 @@ fn finish_scope(
     }
 
     let actor = ActorKey::from(scope.to_string());
-    if let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) {
+    if let Some(sink) = seat_seriko(world, seat) {
         if !sink.send_scope_added(actor.clone(), balloon_table) {
             warn!(
                 seat = %seat,
@@ -629,7 +629,7 @@ pub(super) fn settle_after_switch(
             ),
         }
     }
-    let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
+    let sink = seat_seriko(world, seat);
     for &scope in wiring.scope_adds.pending.keys() {
         if before.contains(&scope) {
             continue;

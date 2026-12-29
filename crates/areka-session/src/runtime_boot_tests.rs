@@ -317,7 +317,7 @@ fn successful_boot_installs_receivers() {
     drop(sample);
 }
 
-/// 起動は渡したバルーンのフォルダの `profile/areka/` をバルーンの層の置き場にし、本体の口の
+/// 起動は渡したバルーンのフォルダの `profile/areka/` をバルーンの層の置き場にし、
 /// バルーンの差し替えは層を付け替える: 前のバルーンの揮発の値は読めず、覚える値は戻すと読める。
 #[test]
 fn boot_and_balloon_switch_place_the_balloon_layer() {
@@ -366,8 +366,6 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     let (runtime, boot) = booted;
     session.ghost.attach_runtime(runtime, boot);
     seat_for_test(&mut world, session);
-    crate::hooks::install(&mut world);
-    let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
     let candidate = |dir: &PathBuf| areka_interface::skin::SkinCandidate {
         dir: dir.clone(),
         folder: String::new(),
@@ -376,13 +374,13 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         shared: false,
     };
 
-    assert!((hooks.set_current_balloon)(
+    assert!(areka_runtime::frame::set_current_balloon(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
         &candidate(&second)
     ));
     let after_switch = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
-    assert!((hooks.set_current_balloon)(
+    assert!(areka_runtime::frame::set_current_balloon(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
         &candidate(&first)

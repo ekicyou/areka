@@ -81,10 +81,10 @@ pub enum SkinStep {
     Balloon,
 }
 
-/// 差し替えの相の分かれ目（呼び手は `areka-runtime` の `frame/switch.rs` の `finish_shell`／`finish_balloon`
-/// で、口の束（`hooks.rs`）を通って届く）: 席の印が `Skins` で、終えようとしている相の `kind`・`dir`
-/// （`SkinSwitchInFlight.target.dir`）が窓口の控えた予約の鍵と一致するときだけ真。印があっても他人の予約（利用者の `\![change,shell,…]` など）なら偽。相は印を
-/// World から外して進むので、鍵は呼び手が渡す。
+/// 差し替えの相の分かれ目（呼び手は `areka-runtime` の `frame/switch.rs` の `finish_shell`／`finish_balloon`）:
+/// 席の印が `Skins` で、終えようとしている相の `kind`・`dir`（`SkinSwitchInFlight.target.dir`）が窓口の控えた
+/// 予約の鍵と一致するときだけ真。印があっても他人の予約（利用者の `\![change,shell,…]` など）なら偽。
+/// 相は印を World から外して進むので、鍵は呼び手が渡す。
 pub fn skin_is_reload(world: &World, seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
     in_seat_map::<ReloadInFlight>(world, seat).is_some_and(|f| {
         matches!(&f.stage, ReloadStage::Skins { reserved: Some((k, d)), .. } if *k == kind && d == dir)

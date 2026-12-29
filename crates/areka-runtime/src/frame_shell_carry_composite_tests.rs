@@ -27,9 +27,7 @@ use crate::frame::shared_test_support::wiring_with;
 use crate::frame::switch::run_switch_phase;
 use crate::frame::test_support::{gpu_attach_world, headless_wiring_with, zero_clock};
 use crate::sample_test_support::emo2_balloon_root;
-use crate::session_hooks::NO_BODY;
-use crate::session_hooks::SessionHooks;
-use crate::session_hooks::test_support::{seat_sink, seated_sink};
+use crate::seat_ghost_test_support::seat_sink;
 use crate::shell_carry::{ShellCarry, capture_for_reload};
 use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use crate::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildRequest, build_swap};
@@ -136,10 +134,6 @@ fn switch(
     };
     let names = assets.bind_resolver.clone();
     world.insert_resource(wintf::ecs::FrameTime(at_ms(1_000)));
-    world.insert_resource(SessionHooks {
-        seriko_sink: seated_sink,
-        ..NO_BODY
-    });
     seat_sink(&mut world, sink.clone());
     let (gap_tx, gap) = reply_channel();
     gap_tx
@@ -312,10 +306,6 @@ pub(super) fn attach(
 ) -> (crate::spine::GpuPermit, World, RuntimeWiring, Seated) {
     let (gpu, mut world, _) = gpu_attach_world();
     world.insert_resource(wintf::ecs::FrameTime(at_ms(1_000)));
-    world.insert_resource(SessionHooks {
-        seriko_sink: seated_sink,
-        ..NO_BODY
-    });
     let (assets, _) = fixture.boot(&[0, 1]);
     let out = MockSurfaceOutput::new();
     let records = out.records();

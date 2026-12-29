@@ -125,12 +125,6 @@ pub fn seat_current(world: &World, seat: GhostSeatId) -> Option<&CurrentGhost> {
     world.get::<GhostSeatCurrent>(entity).map(|c| &c.0)
 }
 
-/// 席の今のゴースト・シェル・バルーンの決めを書き換える口。
-pub fn seat_current_mut(world: &mut World, seat: GhostSeatId) -> Option<Mut<'_, GhostSeatCurrent>> {
-    let entity = world.get_resource::<GhostSeatIndex>()?.entity(seat)?;
-    world.get_mut::<GhostSeatCurrent>(entity)
-}
-
 /// ゴーストのフォルダの比べ（大小・区切りの向き・末尾の区切りを区別しない）。
 pub fn same_folder(a: &str, b: &str) -> bool {
     fn norm(s: &str) -> String {

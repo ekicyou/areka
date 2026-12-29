@@ -103,7 +103,7 @@ fn collect_of_nothing_visible_is_empty() {
     assert!(unknown.is_empty());
 }
 
-/// 口（`SessionHooks`）が据わっていない World は `NO_BODY` が答えるので、何も送らず、送った組（`last_sent`）も動かさない。
+/// 席にゴーストが居ない World では、何も送らず、送った組（`last_sent`）も動かさない。
 #[test]
 fn missing_slot_resource_sends_nothing() {
     let world = World::new();

@@ -9,7 +9,7 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use bevy_ecs::world::{Mut, World};
 
 use crate::ghost_session::{
-    GhostSeatOrigin, GhostSeats, GhostSession, SeatedSession, seat_current, seat_current_mut,
+    GhostSeatOrigin, GhostSeats, GhostSession, SeatedSession, seat_current,
 };
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::CurrentGhost;
@@ -136,6 +136,12 @@ pub fn first_seat(world: &World) -> Option<GhostSeatId> {
 /// 最初の席の今のゴーストの決め。
 pub fn current_for_test(world: &World) -> Option<&CurrentGhost> {
     seat_current(world, first_seat(world)?)
+}
+
+/// 席の今のゴースト・シェル・バルーンの決めを書き換える口。
+pub fn seat_current_mut(world: &mut World, seat: GhostSeatId) -> Option<Mut<'_, GhostSeatCurrent>> {
+    let entity = world.get_resource::<GhostSeatIndex>()?.entity(seat)?;
+    world.get_mut::<GhostSeatCurrent>(entity)
 }
 
 /// 最初の席の今のゴーストの決め（書き換える口）。

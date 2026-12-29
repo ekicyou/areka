@@ -35,8 +35,7 @@ use super::super::{run_attach_phase, run_drain_phase};
 use super::*;
 use crate::assets::build_shell_assets;
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
-use crate::session_hooks::NO_BODY;
-use crate::session_hooks::test_support::{SeatedSeriko, seated_sink};
+use crate::seat_ghost_test_support::SeatedSeriko;
 use crate::{BootAssets, BootWiringError};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
@@ -203,10 +202,6 @@ impl Rig {
         });
         world.put_first_seat_state(placement_basis(BTreeMap::new(), 2));
         let notices = subscribe(&mut world);
-        world.insert_resource(SessionHooks {
-            seriko_sink: seated_sink,
-            ..NO_BODY
-        });
         let mut wiring = bare_wiring(assets);
         run_attach_phase(&mut wiring, SEAT, &mut world);
         assert!(wiring.attached(), "前提: 起動の装着が済んでいる");
@@ -718,7 +713,6 @@ fn no_seriko_sink_leaves_one_warn_and_the_scope_is_still_added() {
 #[test]
 fn settling_a_switch_without_seat_windows_warns_once_and_asks_for_no_build() {
     let mut world = World::new();
-    world.insert_resource(NO_BODY);
     let mut wiring = bare_wiring(boot_assets());
     let requests = with_fake_builder(&mut wiring);
     let declared = BTreeSet::from([0, 1, 2]);

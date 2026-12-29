@@ -455,6 +455,28 @@ fn the_frame_decides_after_the_text_and_before_the_status_report() {
     assert!(at < index_of(&code, "run_status_report_phase(wiring, seat, world);"));
 }
 
+/// emo2 の検体を装着する結線を席に置き、その文字の層を返す。
+fn put_emo2_wiring(world: &mut World) -> Rc<RefCell<TextLayerRuntime>> {
+    let assets = build_boot_assets(&emo2_root(), &emo2_balloon_root(), &[0, 1], 96, 96)
+        .expect("emo2 の検体の資産");
+    let runtime = Rc::new(RefCell::new(TextLayerRuntime::new(
+        TextLayerConfig::default(),
+    )));
+    let wiring = wiring_with(assets, Rc::clone(&runtime), EmoPresenter::new());
+    put_in_seat_map(world, SEAT, wiring);
+    runtime
+}
+
+/// `at` に台本を始め、`text` を 1 字 1 秒で出す。
+fn start_talk(runtime: &RefCell<TextLayerRuntime>, at: i64, text: &str) {
+    let mut runtime = runtime.borrow_mut();
+    runtime.apply_cue(&head(at_ms(at)));
+    if !text.is_empty() {
+        let span = ms(1_000 * text.chars().count() as u32);
+        runtime.apply_cue(&cue(at_ms(at), CueCommand::Text(text.into()), span));
+    }
+}
+
 /// 本番の `frame_system` で、装着したバルーンに字が見えるフレームを作る（実 GPU・窓は出さない）。
 #[test]
 fn the_frame_raises_when_a_glyph_really_shows_on_an_unhidden_balloon() {
@@ -463,26 +485,13 @@ fn the_frame_raises_when_a_glyph_really_shows_on_an_unhidden_balloon() {
     let windows = all_windows(&gw);
     let balloon = gw.balloon_window(0).unwrap();
     let _gpu = gpu_on(&mut world);
-    let assets = build_boot_assets(&emo2_root(), &emo2_balloon_root(), &[0, 1], 96, 96)
-        .expect("emo2 の検体の資産");
-    let runtime = Rc::new(RefCell::new(TextLayerRuntime::new(
-        TextLayerConfig::default(),
-    )));
-    let wiring = wiring_with(assets, Rc::clone(&runtime), EmoPresenter::new());
-    put_in_seat_map(&mut world, SEAT, wiring);
+    let runtime = put_emo2_wiring(&mut world);
     let frame = |world: &mut World, now: i64| {
         world.insert_resource(FrameTime(at_ms(now)));
         frame_system(world);
         take_raises(world, &windows)
     };
-    let start = |at: i64, text: &str| {
-        let mut runtime = runtime.borrow_mut();
-        runtime.apply_cue(&head(at_ms(at)));
-        if !text.is_empty() {
-            let span = ms(1_000 * text.chars().count() as u32);
-            runtime.apply_cue(&cue(at_ms(at), CueCommand::Text(text.into()), span));
-        }
-    };
+    let start = |at: i64, text: &str| start_talk(&runtime, at, text);
     let glyphs = |now: i64| {
         let actor = ActorKey::from("0");
         runtime
@@ -548,4 +557,37 @@ fn the_frame_raises_when_a_glyph_really_shows_on_an_unhidden_balloon() {
         (1, 0),
         "中断で隠れたバルーン"
     );
+}
+
+/// 実 GPU・窓は出さない。
+#[test]
+fn the_frame_does_not_raise_while_the_menu_gate_is_closed() {
+    let _wakes = tick_wake_lock();
+    let (mut world, gw) = dpi_world();
+    let windows = all_windows(&gw);
+    let _gpu = gpu_on(&mut world);
+    let runtime = put_emo2_wiring(&mut world);
+    uncover_the_monitor(&mut world);
+    let mut frame = |now: i64| {
+        world.insert_resource(FrameTime(at_ms(now)));
+        frame_system(&mut world);
+        take_raises(&mut world, &windows)
+    };
+    assert_eq!(frame(0), 0, "装着だけのフレーム");
+
+    start_talk(&runtime, 1_000, "あ");
+    let (raises, events) = capture(|| {
+        let _gate = crate::hold::engage();
+        frame(1_000)
+    });
+    assert_eq!(raises, 0, "門が閉じている");
+    assert_eq!(
+        records(&events),
+        [("raise_on_talk_skipped", Some("menu_open"))]
+    );
+
+    start_talk(&runtime, 3_000, "い");
+    let (raises, events) = capture(|| frame(3_000));
+    assert_eq!(raises, 1, "門が開いている");
+    assert_eq!(records(&events), [("raise_on_talk", None)]);
 }

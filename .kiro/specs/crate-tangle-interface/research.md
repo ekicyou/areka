@@ -865,3 +865,20 @@ B に次を足す。
 - テスト `after_input_registers_install_update_mcp_in_order` が固定しているのは登録の並びで、走る順はその逆（MCP → 更新 → インストール）である。
 
 測りのコードは全部消した。
+
+### 16.9 消したテストと、移したテスト
+
+消したテスト:
+
+| タスク | テスト | 場所 | 理由 |
+|---|---|---|---|
+| 5.2 | `menu_open_hook_is_true_only_while_the_menu_gate_is_closed` | `areka-session/src/hooks_seat_tests.rs` | 束の欄 `menu_open` が門の開け閉めを返すことを確かめていた。欄は無くなり、話し始めの相が `hold::is_held` を直接読む。代わりに `areka-runtime/src/frame/raise_on_talk_tests.rs` の `the_frame_does_not_raise_while_the_menu_gate_is_closed` が、門が閉じている間は手前に出さず `menu_open` の理由を記録し、開いていれば手前に出すことを、毎フレームの処理を通して確かめる |
+
+移したテストと、名前を替えたテスト（確かめる値は同じ）:
+
+| タスク | 前 | 後 |
+|---|---|---|
+| 5.2 | `areka-session/src/hooks_seat_tests.rs` の `hooks_read_the_given_seat_not_the_first_one` | `areka-interface/src/seat_ghost_tests.rs` の `the_seat_readers_read_the_given_seat_not_the_first_one` |
+| 5.2 | `areka-session/src/ghost_swap/withhold_tests.rs` の `only_the_hidden_ghost_with_a_waiting_script_is_withheld_through_the_hook` | 同じファイルの `only_the_hidden_ghost_with_a_waiting_script_is_withheld` |
+| 5.2 | `areka-runtime/src/frame/scale_notice_tests.rs` の `scale_event_is_withheld_when_the_hook_says_so` | 同じファイルの `scale_event_is_withheld_while_the_hidden_seat_has_a_waiting_script` |
+| 5.2 | 同じファイルの `scale_event_is_sent_when_the_hook_does_not_withhold` | 同じファイルの `scale_event_is_sent_to_a_seat_that_is_not_withheld` |

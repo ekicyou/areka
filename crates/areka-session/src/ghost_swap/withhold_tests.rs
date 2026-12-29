@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use areka_ghost::Admission;
 use areka_kanade::KanadeMsg;
-use areka_runtime::session_hooks::SessionHooks;
 use areka_talk::StartKind;
 use dola::time::testing::at_ms;
 use log_capture_kit::capture;
@@ -20,6 +19,7 @@ use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::other_ghost_notice::{send_get, send_to_recipients};
 use areka_interface::seat_closing::SeatClosing;
+use areka_interface::swap_board::withholds_events;
 
 const NOTICE: &str = "OnOtherGhostClosed";
 
@@ -85,15 +85,15 @@ fn other_ghost_notice_is_not_sent_to_a_ghost_with_a_waiting_script() {
 
 /// 止めるのは台本が待っている隠れている席だけで、自分の台本が並んでいても表示中の席へは送る。
 #[test]
-fn only_the_hidden_ghost_with_a_waiting_script_is_withheld_through_the_hook() {
+fn only_the_hidden_ghost_with_a_waiting_script_is_withheld() {
     let (world, seats) = b_waits();
     let own = seats[0].gate.admit(&start(2, "A", StartKind::WhenIdle));
     assert_eq!(own, Admission::Hold, "A 自身の台本も並ぶ");
 
-    let hook = world.resource::<SessionHooks>().events_withheld;
-
     assert_eq!(
-        seats.each_ref().map(|seat| hook(&world, seat.id)),
+        seats
+            .each_ref()
+            .map(|seat| withholds_events(&world, seat.id)),
         [false, true, false]
     );
 }

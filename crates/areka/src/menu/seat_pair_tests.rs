@@ -12,7 +12,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_session::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::ghost_session::seat_current_mut;
+use areka_session::ghost_seats_test_support::seat_current_mut;
 use bevy_ecs::prelude::{Entity, World};
 use temp_path_kit::TempPath;
 use wintf::ecs::pointer::{ButtonReleased, Phase, PointerState};

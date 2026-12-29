@@ -4,6 +4,7 @@ use areka_ghost::shiori_wiring::empty_connect;
 use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode};
 use areka_kanade::CloseReason;
 use areka_parsers::charset::DefaultEncoding;
+use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, put_in_seat_map};
 use temp_path_kit::TempPath;
 
 use super::*;
@@ -60,4 +61,30 @@ fn ref_name_without_a_name_is_the_folder_name() {
 #[test]
 fn ref_name_of_an_empty_name_stays_empty() {
     assert_eq!(ref_name_of("seat-ghost-empty-name", Some("")), "");
+}
+
+#[test]
+fn the_seat_readers_read_the_given_seat_not_the_first_one() {
+    let mut world = World::new();
+    let [(a, rx_a), (b, rx_b)] = ["Alpha", "Beta"].map(|folder| {
+        let names = GhostSeatNames {
+            name: folder.to_owned(),
+            sakura_name: String::new(),
+        };
+        let (seat, _) = GhostSeatIndex::allocate(&mut world, names);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ghost = SeatGhost::for_test(Some(tx), PathBuf::from("ghost").join(folder));
+        put_in_seat_map(&mut world, seat, ghost);
+        (seat, rx)
+    });
+
+    seat_kanade(&world, b)
+        .expect("席 B の kanade がある")
+        .send(KanadeMsg::Boot)
+        .unwrap();
+
+    assert!(matches!(rx_b.try_recv(), Ok(KanadeMsg::Boot)));
+    assert!(rx_a.try_recv().is_err());
+    assert_eq!(seat_ref_name(&world, a), "Alpha");
+    assert_eq!(seat_ref_name(&world, b), "Beta");
 }

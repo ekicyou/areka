@@ -65,7 +65,7 @@ pub mod script_impact;
 pub(crate) mod script_restriction;
 /// 席の窓へ隠す印を付け外しする。
 pub mod seat_hidden;
-/// 本体の口の束（本体の状態を同期で読み書きする関数のポインタ）。
+/// 本体の口の束（本体の状態を同期で読む関数のポインタ）。
 pub mod session_hooks;
 /// シェル・バルーンの切替先の名前の解決とインストールの控え。
 pub mod shell_balloon_resolve;
@@ -120,6 +120,10 @@ static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::n
 // 検体をここから引くので、保持（＝検体の木の複製）はテストバイナリあたり 1 回で済む。
 #[cfg(test)]
 pub(crate) mod sample_test_support;
+
+// 席の表へ、seriko の送り手を持つゴーストを置く補助。
+#[cfg(test)]
+pub(crate) mod seat_ghost_test_support;
 
 // areka-runtime のテストと本体のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]

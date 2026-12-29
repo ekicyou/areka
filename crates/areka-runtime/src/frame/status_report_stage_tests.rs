@@ -111,11 +111,8 @@ fn frame_without_ghost_keeps_the_ledger_and_sends_on_the_next_frame() {
 /// （隠れたまま・世代 0）。フレームの時刻だけを足すかどうかで分ける。
 fn stage_fixture(
     frame_time: Option<dola::TimePoint>,
-) -> (
-    crate::session_hooks::test_support::SerikoWorld,
-    EmoPresenter,
-) {
-    let mut seriko = crate::session_hooks::test_support::SerikoWorld::new();
+) -> (crate::seat_ghost_test_support::SerikoWorld, EmoPresenter) {
+    let mut seriko = crate::seat_ghost_test_support::SerikoWorld::new();
     if let Some(t) = frame_time {
         seriko.world.insert_resource(wintf::ecs::FrameTime(t));
     }

@@ -26,7 +26,7 @@ use crate::balloon_props::BalloonQuantity;
 use crate::balloon_props_derive::derive_face_props;
 use crate::frame::run_text_scale_phase;
 use crate::frame::switch::run_switch_phase;
-use crate::session_hooks::test_support::seat_sink;
+use crate::seat_ghost_test_support::seat_sink;
 use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use crate::switch_assets::{SwapBuilt, SwapSlot};
 

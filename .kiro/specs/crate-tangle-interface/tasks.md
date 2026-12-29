@@ -175,7 +175,7 @@
   - _Dispatch: standard, effort high — 同じフレームの中の順を保つ結線_
   - _Requirements: 2.4, 3.1, 3.2, 3.3, 3.4, 3.6, 3.10, 5.2, 5.7_
 
-- [ ] 5.2 areka-runtime の残りの呼び出しを、状態の直接の読み書きに替える
+- [x] 5.2 areka-runtime の残りの呼び出しを、状態の直接の読み書きに替える
   - kanade・seriko の送り手、ゴーストの名前とフォルダ名、シェルとバルーンの付け替え、記憶の投函、切替の予約、読み直しの済んだ印、盤、席の終わりを、World から直接読み書きする。状態が無いときの答えは、何もしない束と同じにする
   - areka-runtime のテストの支え 4 つを `SeatGhost` を席の表へ置く形にし、束の口を差し替えていたテストは状態か知らせで組み直す。上の層のテストで期待どおりに動かなくなるものも直す
   - 完了の形: areka-runtime に束の欄を呼ぶ所が無く、areka-runtime のテストが areka-session に依存せずに通る
@@ -400,3 +400,4 @@
 - 4.8: 実機の走りの道具が頼るログの行を別のファイルへ移したら、`crates/real-run-kit/src/launch_tests.rs` の `RELIED_LINES` に行を足す（`cargo test -p real-run-kit --lib` が確かめる）。`structure.md` の `app_exit.rs` の行は 9.x で直す。
 - 4.9: areka-session の `seat_current_mut` は、使う側がテストだけになった。5.2 で束を消すときに `test-support` の下へ移す。
 - 5.1: **利用者から見て変わる点（開発者の確認待ち）。** シェルとバルーンの両方を含む読み直し（`\![reload,descript]` と MCP の `reload`）は、前の `main` ではシェルの後で失敗して終わっていた。知らせにした結果、バルーンまで読み直すようになる。要件 5.1 が除く変化は 5.13 だけなので、要件に足してよいかを開発者に確かめ、PR の本文にも書く（詳しくは research.md 16.7 の Risks 2）。
+- 5.2: 使われなくなった束の欄 9 つと `session_hooks_missing` は、5.4 を待たずにここで消した。残る欄は `seriko_sink`・`ghost_switch_in_flight`・`seat_leaving`（areka-input が使う）だけ。口と一緒にテストを消すときは、実際の読み先まで守っていたテストかを確かめ、守っていたなら新しいコードを通すテストに替える。

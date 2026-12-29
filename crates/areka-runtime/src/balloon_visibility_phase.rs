@@ -31,6 +31,7 @@ use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::{ShownBox, TextLayerRuntime};
 use areka_emo_text::place::PlaceKey;
 use areka_emo_text::scroll_marker::StopReason;
+use areka_interface::seat_ghost::seat_kanade;
 use areka_kanade::KanadeMsg;
 use areka_sakura::held::HeldQueue;
 use areka_talk::TalkId;
@@ -44,7 +45,6 @@ use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::world::TickWaker;
 
 use crate::balloon_hover::BalloonHover;
-use crate::session_hooks::SessionHooks;
 use crate::shell_box_hover::{ShellBoxHover, settle_box_hover};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
@@ -885,7 +885,7 @@ fn emit_visibility_logs(logs: &[VisibilityLogEvent], not_shown: &[u32]) {
 
 /// 判断が立てた時間切れの知らせを、置き場のゴーストの kanade へ `BalloonTimeout` として送る。
 ///
-/// 送出端は `frame/status_report.rs` と同じく本体の口から取り出す（結線の束は変えない）。
+/// 送出端は `frame/status_report.rs` と同じく席のゴーストから取り出す（結線の束は変えない）。
 /// ここが持つ分岐は「送出端があるか」と「送れたか」だけで、送るかどうかは判断と kanade が
 /// 決める。ゴーストの切替は置き場と可視性の状態（ゴーストごとの結線）を一緒に入れ替えるので、
 /// 前のゴーストのトークの番号は新しいゴーストへ届かない。
@@ -893,7 +893,7 @@ fn notify_timeout(world: &World, seat: GhostSeatId, notice: Option<TalkId>) {
     let Some(talk_id) = notice else {
         return;
     };
-    let Some(kanade) = (SessionHooks::of(world).kanade)(world, seat) else {
+    let Some(kanade) = seat_kanade(world, seat) else {
         warn!(
             event = "balloon_timeout_notice_failed",
             seat = %seat,
