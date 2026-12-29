@@ -143,7 +143,7 @@
   - _Dispatch: mechanical — ファイルの移動と `use` の直し_
   - _Requirements: 2.6_
 
-- [ ] 4.8 終了の統合操作を areka-runtime へ移す
+- [x] 4.8 終了の統合操作を areka-runtime へ移す
   - `quit_app`・`close_windows_for_restart`・`WindowsClosed`・窓を消す 3 つの私有の関数を移す。記録は `target: "areka_session::app_exit"` を付けて出所と文を変えない
   - areka-session の `app_exit` には、窓への閉鎖要求の受け手を残す
   - 完了の形: 終了と起こし直しの今あるテストが通り、実機の走りの道具が使う出所の名前が同じである
@@ -397,3 +397,4 @@
 - 4.5: `swap_board::is_hidden` は、隠す設定でも門の無い席には偽を返す。4.6 の `plan` が「隠すはずなのに見せたまま」を知るには、`swap_board::lock` で盤を直接読む。`.kiro/steering/structure.md` の `ghost_swap/board.rs` の行は 9.x で直す。
 - 4.6: 画面の更新を起こす行を持つファイルを別のクレートへ移したら、本体の `tick_gate_config_producers_tests.rs` の名簿 `AREKA_PRODUCERS` も直す（名前の辞書順）。
 - 4.7: `.kiro/steering/structure.md` の areka-input の並びに `hold.rs` が残っている（9.x で直す）。
+- 4.8: 実機の走りの道具が頼るログの行を別のファイルへ移したら、`crates/real-run-kit/src/launch_tests.rs` の `RELIED_LINES` に行を足す（`cargo test -p real-run-kit --lib` が確かめる）。`structure.md` の `app_exit.rs` の行は 9.x で直す。

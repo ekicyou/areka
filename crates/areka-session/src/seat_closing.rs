@@ -9,12 +9,12 @@ use areka_placement::seat::{
 };
 use bevy_ecs::prelude::*;
 
-use crate::app_exit::quit_app;
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, running_folder};
 use crate::ghost_session::{ghost_seats, seat_current, seat_running};
 use crate::other_ghost_notice::{arrived_refs, send_to_recipients};
 use crate::seat_arrival::seat_face;
 use crate::seat_reaper::SeatReaper;
+use areka_runtime::app_exit::quit_app;
 
 /// 席の止まり方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

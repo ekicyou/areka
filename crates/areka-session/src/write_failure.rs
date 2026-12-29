@@ -17,10 +17,10 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::Update;
 
 use crate::alert::{self, AlertScene, WriteMoment, remembered_text};
-use crate::app_exit::quit_app;
 use crate::ghost_quit::ghost_quit_system;
 use areka_interface::exit::ExitOrigin;
 use areka_interface::seat_current::ConfigInputs;
+use areka_runtime::app_exit::quit_app;
 
 /// 受け口の送り手（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct WriteFailureTx(pub(crate) Sender<PersistFailure>);

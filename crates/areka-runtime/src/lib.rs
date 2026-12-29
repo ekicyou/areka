@@ -7,6 +7,8 @@
 //! 各サブモジュールが機能の実装を持つ。
 
 pub mod adapter;
+/// 終了の統合操作。全窓を閉じてから終了を指示する `quit_app` を持つ。
+pub mod app_exit;
 pub mod assets;
 /// バルーン面 0 の原点画素から背景色を導く（無効表示の混色の相手）。
 mod balloon_background;

@@ -20,7 +20,6 @@ use wintf::AppExit;
 
 use super::test_support::{event_field, fault, levels_of, reservation};
 use super::{end_session_from, on_os_session_end};
-use crate::app_exit::quit_app;
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::exit_wait::{WorkGate, register_gate};
@@ -29,6 +28,7 @@ use crate::reload::test_support::boot_context_named;
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_kanade::WaitBudget;
+use areka_runtime::app_exit::quit_app;
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
 /// 戻りの送出端から運行の通知を席の受信端へ積める。

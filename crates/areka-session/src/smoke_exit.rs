@@ -1,7 +1,7 @@
 //! 自動 close の仕掛け（env ゲート付き・CI smoke）。
 
-use super::app_exit;
 use areka_interface::exit::ExitOrigin;
+use areka_runtime::app_exit;
 use wintf::WinApp;
 
 /// env ゲート付き自動 close 機構（CI smoke）。

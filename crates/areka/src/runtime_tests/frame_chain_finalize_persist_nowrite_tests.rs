@@ -23,7 +23,7 @@ use areka_placement::chain_finalize::ChainFinalized;
 use areka_placement::follow::move_window_to;
 use areka_placement::persist::{adjacency_entry, char_pos_entries, persist_entries};
 use areka_placement::resolver::{PointPx, RectPx};
-use areka_session::app_exit::{close_windows_for_restart, quit_app};
+use areka_runtime::app_exit::{close_windows_for_restart, quit_app};
 
 /// 記憶にスコープ 0・1 の位置（x・y）がそろっていること（比べる前の中身の確かめ）。
 fn assert_positions_saved(store: &PersistStore) {

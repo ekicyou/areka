@@ -250,7 +250,7 @@ fn a_failed_message_loop_restores_the_mark_and_the_last_list_as_before() {
 fn an_escape_leaves_the_mark_until_teardown() {
     let mut desk = Desk::new("mark-at-exit-escape", &["a"], false);
     let ((), events) = capture(|| {
-        crate::app_exit::quit_app(&mut desk.world, ExitOrigin::Escape);
+        areka_runtime::app_exit::quit_app(&mut desk.world, ExitOrigin::Escape);
     });
     assert_eq!(ended_skipped(&events), (0, 0), "{events:?}");
     assert_eq!(count_event(&events, "roster_written"), 0, "{events:?}");

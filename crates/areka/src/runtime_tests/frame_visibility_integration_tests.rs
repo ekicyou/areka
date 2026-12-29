@@ -546,7 +546,7 @@ fn new_ghost_holdings_start_with_a_fresh_ledger_after_a_switch() {
     );
     drop(old_wiring);
 
-    let _ = areka_session::app_exit::close_windows_for_restart(
+    let _ = areka_runtime::app_exit::close_windows_for_restart(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );

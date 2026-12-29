@@ -7,10 +7,10 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Update;
 
-use crate::app_exit::quit_app;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{self, switch_in_flight};
 use areka_interface::exit::ExitOrigin;
+use areka_runtime::app_exit::quit_app;
 use areka_runtime::frame::frame_system;
 use areka_runtime::layer_notice_drain::drain_before_frame;
 

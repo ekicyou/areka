@@ -216,11 +216,11 @@ fn ghost_windows_left(world: &mut World) -> usize {
 fn the_button_survives_closing_the_ghost_windows_for_a_switch() {
     let (mut world, button, [first, second]) = world_with_button_and_two_ghost_seats();
 
-    let closed = areka_session::app_exit::close_windows_for_restart(&mut world, first).closed();
+    let closed = areka_runtime::app_exit::close_windows_for_restart(&mut world, first).closed();
     assert_eq!((closed, ghost_windows_left(&mut world)), (2, 2));
     assert_eq!(the_button(&mut world), button);
 
-    let closed = areka_session::app_exit::close_windows_for_restart(&mut world, second).closed();
+    let closed = areka_runtime::app_exit::close_windows_for_restart(&mut world, second).closed();
     assert_eq!((closed, ghost_windows_left(&mut world)), (2, 0));
     assert_eq!(
         the_button(&mut world),
@@ -235,7 +235,7 @@ fn the_button_survives_quit_app_while_the_ghost_windows_go() {
     let (mut world, button, _) = world_with_button_and_two_ghost_seats();
 
     let closed =
-        areka_session::app_exit::quit_app(&mut world, areka_interface::exit::ExitOrigin::Escape);
+        areka_runtime::app_exit::quit_app(&mut world, areka_interface::exit::ExitOrigin::Escape);
     assert_eq!((closed, ghost_windows_left(&mut world)), (4, 0));
     assert_eq!(the_button(&mut world), button);
     assert!(world.non_send::<wintf::AppExit>().is_requested());

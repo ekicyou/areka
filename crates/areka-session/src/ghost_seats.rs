@@ -292,7 +292,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
         session.seated.drain_notices_on_remove(seat, &session.ghost);
     }
     // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
-    let _ = crate::app_exit::close_windows_for_restart(world, seat);
+    let _ = areka_runtime::app_exit::close_windows_for_restart(world, seat);
     world.insert_resource(UnseatingGhost(seat_ghost_name(world, seat).to_owned()));
     forget_seat(world, seat);
     world.remove_resource::<UnseatingGhost>();

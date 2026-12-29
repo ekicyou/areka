@@ -27,9 +27,9 @@ use areka_interface::seat_current::{
     BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
 };
 use areka_placement::AuthorDpi;
+use areka_runtime::app_exit::quit_app;
 use areka_runtime::spine::RecordedCall;
 use areka_session::alert::AlertScene;
-use areka_session::app_exit::quit_app;
 use areka_session::boot_resolve::{
     DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };

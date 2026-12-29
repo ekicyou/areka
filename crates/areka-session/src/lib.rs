@@ -80,7 +80,7 @@ pub mod boot_config;
 /// 起動前の解決は `install::startup::resolve_boot` が、記憶の書き込みは boot 成功直後の `on_boot_ok` が結線する。
 pub mod boot_resolve;
 
-/// 終了の統合操作。全窓を閉じてから終了を指示する `quit_app` を持つ。
+/// 窓への閉鎖要求の受け手。
 pub mod app_exit;
 
 /// 自動 close の仕掛け（`AREKA_APP_SMOKE_EXIT_MS`・CI smoke）。

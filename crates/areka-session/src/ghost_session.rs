@@ -17,7 +17,7 @@ use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender, WintfTaskPool};
 
-use crate::app_exit::{self, WindowsClosed};
+use crate::app_exit;
 use crate::body_systems::BodySystems;
 use crate::boot_config::{ghost_boot_options, is_benign_boot_error};
 use crate::readme;
@@ -25,6 +25,7 @@ use crate::runtime_boot::CueSinkSources;
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
 use areka_interface::seat_ghost::SeatGhost;
+use areka_runtime::app_exit::WindowsClosed;
 
 #[path = "ghost_session_balloon_props.rs"]
 mod ghost_session_balloon_props;

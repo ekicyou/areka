@@ -23,7 +23,6 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use crate::app_exit::{WindowsClosed, close_windows_for_restart};
 use crate::body_systems::BodySystems;
 use crate::boot_config::{LastResort, resolve_balloon_or_last_resort};
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, pick_index, running_folder};
@@ -38,6 +37,7 @@ use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name, seats_in_map,
     take_from_seat_map,
 };
+use areka_runtime::app_exit::{WindowsClosed, close_windows_for_restart};
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;

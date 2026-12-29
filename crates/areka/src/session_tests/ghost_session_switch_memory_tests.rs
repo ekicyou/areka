@@ -16,7 +16,7 @@ use super::*;
 use crate::after_run;
 use areka_interface::boot_context::BootContext;
 use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
-use areka_session::app_exit::quit_app;
+use areka_runtime::app_exit::quit_app;
 use areka_session::boot_resolve::{
     DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };

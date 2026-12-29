@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 use areka_kanade::{CloseReason, WaitBudget};
 use bevy_ecs::prelude::*;
 
-use crate::app_exit::quit_app;
 use crate::body_systems::BodySystems;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
@@ -25,6 +24,7 @@ use areka_interface::boot_context::BootContext;
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::{seat_ghost_name, seats_in_map, take_from_seat_map};
+use areka_runtime::app_exit::quit_app;
 
 /// OS のセッションの終了を 1 回処理した印（プロセスに高々 1 つ）。`fn main` の後始末はこれを見て
 /// 告知も印の判定も行わない。
