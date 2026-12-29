@@ -35,7 +35,7 @@
 - 知らせの仕組み（送り口の列・取り出しの段・取り出しを回す系）。
 - 下へ移す処理: 終了の統合操作（`quit_app` ほか）・入力の門（`hold.rs`）・席の窓を隠す印の付け外し・シェルの層の記憶の置き場の決め（`layer_root`）・最後のシェルとバルーンの記憶の投函。
 - areka-session のテストだけの差し替え口 2 つ（`ScopeMonitorReadSeam`・`ScopeRectReadSeam`）を、機能 `test-support` の下へ移すこと。
-- 起動入力の作り口 `GhostBootInputsSource`（`areka-session/src/ghost_session.rs:446`）を、本体が据えるクロージャの箱から値へ替えること。本番のクロージャは `GhostBootInputs::production` を値（helper のパス・記憶の置き場・モジュールの指定）で閉じただけである（`areka/src/main.rs:524-534`）。モジュールの指定を `BootContext` に置き、areka-session が切替のとき（`ghost_session_runtime.rs:208`）に自分で組む。テストが偽の SHIORI を返す差し替えは、機能 `test-support` の下に置く（2.12・6.1）。
+- 起動入力の作り口 `GhostBootInputsSource`（`areka-session/src/ghost_session.rs:446`）を、本体が据えるクロージャの箱から値へ替えること。本番のクロージャは `GhostBootInputs::production` を値（helper のパス・記憶の置き場・モジュールの指定）で閉じただけである（`areka/src/main.rs:524-534`）。モジュールの指定の型 `ModulePolicy`（`areka-session/src/boot_request.rs`）を areka-interface へ降ろして `BootContext` に置き、areka-session が切替のとき（`ghost_session_runtime.rs:208`）に自分で組む。テストが偽の SHIORI を返す差し替えは、機能 `test-support` の下に置く（2.12・6.1）。
 - areka-ghost の `BootCueSink` に足すメソッド 1 つ（`bind_boot`）と、起動の鍵の型 `BootKey`。
 - `limits.toml` の行、`structure.md`・`tech.md` の節、未完了の spec の文書の直し。
 
@@ -1215,7 +1215,7 @@ graph LR
 
 ## Risks
 
-残るのは、実装の中で確かめる点（1〜8）と、開発者の決めが要る点（9）である。
+残るのは、実装の中で確かめる点（1〜8）である。
 
 | # | 危うい所 | 確かめ方 | 段 |
 |---|---|---|---|
