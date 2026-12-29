@@ -32,7 +32,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 
 | 版 | 目標 | spec（並びは依存の順） |
 |---|---|---|
-| **v0.4.5** | キーフレームの動き。**今の版**。構造の整理の 3 本（C55〜C57）の後に本線で流す。シェルの絵・アニメーションのまとまり・サーフェス全体・バルーンの窓を、CSS の `@keyframes` に倣った名前つきの定義で、イージングを効かせて動かす。文法の正本は `doc/keyframe-grammar.md`・起票の中身は「キーフレームの文法」の節 | ✅ `dola-keyframe-playback`（点の並びを再生する dola の口・待つ物なし）・`keyframe-definition`（surfaces.txt のブレスと参照の読み取り・待つ物なし）・✅ `element-transform-draw`（回転・拡大・せん断・透過度つきで描く土台・正典の `--scaling`・`--alpha`・待つ物なし）・✅ `surface-overflow-draw`（12-26 着地・外形からはみ出した絵も描く・余白を渡す口は `set_target_overflow`）→ `element-keyframe-motion`（シェルの側の動き）→ `element-keyframe-image`（まばたきと子エレメント）・`keyframe-script-control`（台本の `start`・`stop`）→ `balloon-window-keyframe`（バルーンの窓）／文字＝`text-reveal-keyframe`（字が現れるときの動きに、跳ねる量・傾き・イージングを作者が決めたキーフレームを当てる・`keyframe-definition` と `dola-keyframe-playback` の後）／利用者向けの説明＝✅ `user-manual-book`（mdBook のマニュアルを GitHub Pages で公開し、`dist/README.txt` を短くした・キーフレームとは働きの前後なし）＝**6 本** |
+| **v0.4.5** | キーフレームの動き。**今の版**。構造の整理と並べて流す。シェルの絵・アニメーションのまとまり・サーフェス全体・バルーンの窓を、CSS の `@keyframes` に倣った名前つきの定義で、イージングを効かせて動かす。文法の正本は `doc/keyframe-grammar.md`・起票の中身は「キーフレームの文法」の節 | ✅ `dola-keyframe-playback`（点の並びを再生する dola の口・待つ物なし）・`keyframe-definition`（surfaces.txt のブレスと参照の読み取り・待つ物なし）・✅ `element-transform-draw`（回転・拡大・せん断・透過度つきで描く土台・正典の `--scaling`・`--alpha`・待つ物なし）・✅ `surface-overflow-draw`（12-26 着地・外形からはみ出した絵も描く・余白を渡す口は `set_target_overflow`）→ `element-keyframe-motion`（シェルの側の動き）→ `element-keyframe-image`（まばたきと子エレメント）・`keyframe-script-control`（台本の `start`・`stop`）→ `balloon-window-keyframe`（バルーンの窓）／文字＝`text-reveal-keyframe`（字が現れるときの動きに、跳ねる量・傾き・イージングを作者が決めたキーフレームを当てる・`keyframe-definition` と `dola-keyframe-playback` の後）／利用者向けの説明＝✅ `user-manual-book`（mdBook のマニュアルを GitHub Pages で公開し、`dist/README.txt` を短くした・キーフレームとは働きの前後なし）＝**6 本** |
 | **v0.5.0** | **暫定**（番号と並びの見直しは次の棚卸）＝ノベルゲーム基盤。pasta（SHIORI のエンジン）の 0.7.0 のノベルを areka で遊べる土台（v0.4.0 の後ろ）。取り決めの正は pasta のマニュアルの章「ベースウェアとの取り決め」（取り決めの版 1）で、依頼書 7 通の受け先は「pasta の取り決め 1 の依頼書の取り込み」の節 | ✅ `flele`（12-23 着地・サウンドのサブシステムの芯・XAudio2 で 4 系統とマスター・ダッキング・BGM のループの区間とフェード）→ ✅ `flele-wma-decode`（12-28 着地・WMA の読み手・Media Foundation を使うときに読む）・✅ `flele-spatial-effects`（12-26 着地・定位・リバーブ・EQ・こもらせる声のフィルタ・音量計）・`sound-canon-tags`（正典の音のタグ・再生の土台は `flele`）・✅ `freeshell-install`（12-23 着地・`install.txt` でフリーシェルと名乗る書庫を最上位の `shell/` へ入れ、`homeurl` で更新する・書式は `doc/freeshell.md`）→ `ghost-material-metadata`（素材 ID と descript のキー・探す順・借りないでの印）・✅ `composite-shell`（12-28 着地・ほかのシェルのサーフェスを名前を付けて借りる合成シェル・書き方は `doc/composite-shell.md`）→ ✅ `actor-enter`（12-28 着地・`\![actor,enter,名前,スコープ]` でスコープに人を入れ替え、着せ替えを名札でしまって戻す・デスクトップの分・書き方は `doc/actor-enter.md`）→ `shell-multi-compose`（1 つの舞台の窓に何枚ものシェル・普通の窓と全画面・場面転換・v0.2.0 の新しい描画の層の上）・✅ `key-press-event`（12-24 着地・ゴーストの窓が受けたキーを正典の `OnKeyPress` で SHIORI へ送る）・`master-folder-resolve`（master フォルダを `/master` → `/ghost/master` の順に解く関数 1 つ・劇を待たずに作れる）→ `play-package`（劇の入れ物・`type,play` → `play/`・入口 3 つ・`multi-ghost-runtime` の後）→ `play-open-directive`（ゴーストの台本から劇を開く）・`fullscreen-consent`（全画面は窓の操作・台本の指示はいつも許可・設定画面の項目は無い・`shell-multi-compose` の後）・`backlog-canon-store`（正典のバックログを貯める・`play` を待たない）→ `backlog-marks-rollback`（目印と巻き戻し）→ `backlog-viewer`（一覧の窓・windows-reactor 待ち）・`sound-fade-directive`（曲のフェード・`sound-canon-tags` の後）・`talk-linked-voice`（声を台詞に結び付ける・オートは文字と声の遅いほうから数える・`sound-canon-tags` と `click-wait-tag` の後）→ `voice-lip-sync`（声の音量で口パク・✅ `flele-spatial-effects` の後）＝**13 本**（✅ は着地済みで数えない） |
 | **利用統計**（ノベルゲーム基盤と並走してよい・dola の整備の後） | 利用者を秘匿しつつ利用者ごとに識別し、1 日単位で利用状況を集計して GitHub Pages で公開する。仕様（U1）・発信器（U2）・集計サイト（U3）は外の新しいリポジトリの持ち物（`doc/ideas/usage-stats.md`） | `areka-usage-stats`（`ghost-material-metadata` と外の U2 の後・まずゴースト・シェル・バルーンだけ・演劇の信号は演劇のパッケージの後）＝**1 本** |
 | **いつか** | 夢と ukadoc（低）・やることが無くなってから。2026-12-09 から割り込みに取ってよい（開発者「全版から候補としてよい」・取る順は版に縛らない列の後・今の版の着地のウェーブ数を増やさないものだけ・判定はスキルの「Version gate」の割り込みの条件） | 文字飾りの細部＝`text-align-shadow-canon`・`choice-marker-styling`・`font-size-keywords`／プロパティの残り＝`currentghost-property-others`・`system-property-values`・`property-catalog-lists`・`zorder-property`・`property-ipc-transport`／宛名＝`ghost-uuid`（ゴースト・シェル・バルーンを名前の代わりに UUID でも指す・区分 C・raiseother の一族の分だけ `other-ghost-talk` の後）／台本と SHIORI＝`sakura-time-directives`・`sakura-time-critical`・`sakura-embed-directive`・`makoto-dll-host`・`makoto-reload-directives`・`check-script-arg-checks`・`ondestroy-on-exit`／その他＝`update-check-options`・`network-update-canon-order`・`balloon-canon-residue`・`surfaces-basepos`・`balloon-directional-offset-keys`（descript の方向つきのずらしと surfaces.txt のバルーンのずらし・件 2 に頭上・足元の縦の基準の SSP との違い・区分 C・`balloon-script-offset-align` の後）・`release-code-signing`（任意・外の申請〔SignPath〕が要る）・`dpi-transition-two-tick-bounce`・`zorder-chain-residue`・`emo-text-canon-residue`（取り下げ予定）・`install-package-type`・`sstp-receive`・`balloon-inline-image`・`seriko-missing-surface-default`・`draw-methods-glow`（ukadoc 独自の光る 2 種の合成を D2D の自前の効果で描く・区分 A・`draw-methods-blend` の後）・`shell-surfaces-split-files`（分けた surfaces のファイルを読む・区分 C・`ghost-alias-file` の後）・`areka-script`（新しいスクリプト ArekaScript の構想・区分 D・据え置き・始める条件は brief）・`shiori-capability-notify`（正典の `capability`＝areka が読み書きできる見出しを、起動の始めに SHIORI へ知らせる・区分 C）／パペットのシェル（区分 D・順は「テーマ別の決めごと」の「パペットのシェル」）＝`nicxlive-rs`・`puppet-d3d11-draw`・`puppet-blend-full`・`puppet-shell`・`puppet-hit-id`・`puppet-keyframe-param`・`puppet-sample-shell`／文書だけのウェーブで切り出したもの＝`balloon-image-layer`（`\_b[ファイルパス,x,y]` で、バルーンの決まった座標に画像を置く。exe と dll のアイコンも使える）・`shell-descript-default-surface`（既定の面の番号（`sakura.`・`kero.`・`char*.seriko.defaultsurface`）を、シェルの descript.txt から先に読む）・`zorder-front-back`（`\![set,zorder,front,…]`・`\![set,zorder,back,…]` と、ゴースト側の descript の 2 つのキー）＝**43 本** |
@@ -92,7 +92,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 > **版の段が最上位の物差し（2026-10-15 開発者・2026-12-07 と 2026-12-09 に改めた）**: 今の版（まだ公開していない最も若い版）の先頭を先に全部取る。空いた席には、今の版の着地（ウェーブ数）とリリースを遅らせない spec を**割り込み**として入れてよい（2026-12-07 開発者「0.2.0のゴールを妨げない範囲で、0.3.0、0.4.0以降から順番に、並行可能スペックを降ろしていってよい。仕事をさせたい」＝10-16 の「後の版の spec はウェーブに入れない」を解いた）。取る順は、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」（どの版の中も上の並び順の決まり・同じ並びなら触る範囲の小さいものを先に）。**1 ウェーブはなるべく 6 本**にする＝条件を満たす候補があるかぎり席を空けない（2026-12-09 開発者「割り込みは次の版「以降全て」です。例えば影響範囲が限定的でウェーブのピースにハマるスペックがあるなら、全版から候補としてよい。大事なのはリリースまでのウェーブ数に影響させずに、１ウエーブをなるべく６本にすること」）。割り込みの条件＝先頭で、今の版の残りの spec（このウェーブと後のウェーブの全部）と触るファイルが重ならず、今の版が作り直す物（例: 移行で入れ替えるクレート）を新しく使わず（新しいファイルでも）、今の版が使う 1 本だけの席を取らず、静かな机も、前後の全体テストの比べも、長い負荷の走りも要らないもの。割り込み同士も重なり 0。据え置き・保留・取り下げ予定は入れない（「windows-reactor」の列は下の reactor の席と割り込みで取る）。後の版の割り込みは版の段の行を動かさない（早く着地して、その版の残りが減る）。並走の約束のために設計を遠回りの形へ曲げる割り込みは取らない。判定の正本は `/kiro-next` のスキルの「Version gate」。迷ったら席は空けておく。
 > **メモリリークの調べは `/release` の直前のウェーブ（2026-12-12 開発者）**: メモリの増え・溜まりの原因を突き止めて直し、メモリだけの観測の走りで確かめる spec は、在るなら原則として今の版の `/release` の直前のウェーブに 1 本だけ組む。ほかのウェーブには、今の版の先頭としても割り込みとしても入れない。今の版の spec がその中身を持つときも同じ＝最後のウェーブへ回し、ファイルを分け合うだけの相手を先に通す。例外＝致命的な漏れはすぐ取る・働きの上で待つ spec があればその前に置く・今の版の着地のウェーブ数が増えるなら動かさない。どの列から取ってもよい（「windows-reactor」の列・据え置き・保留・取り下げ予定は除く）。今の版の外から取るときの条件は割り込みと同じ。メモリだけの観測の走りは机も伝言も帯も要らないので、「測ることが本体」とは扱わない。在るものが無ければ席は割り込みへ回す（起票は諮らない）。
 > **windows-reactor の席（2026-12-09 開発者「reacotr関係は常に割り込みで入れていき、無理に班に含めないのも良いかなあと思ってる。なんていうか、ウェーブの１本はしばらくreactor関係がよいかなあと。勿論並走できるようになってきたらガンガン入れていいけどね」）**: 開発者が解くまで、各ウェーブの 1 席を「windows-reactor」の列の spec に充てる。今の版の先頭（直前のウェーブではメモリリークの調べも）の後、ほかの割り込みの前に取り、6 本に数える。条件は割り込みと同じ（今の版の残りと触るファイルが重ならない・1 本だけの席を守る）。並べられるなら、この列からもっと入れてよい。reactor への依存を足すことは、割り込みから外す理由にしない（既定の道）。**2 つの席と今の版**: 今の版の先頭だけで席が埋まるときは、並び順のいちばん下の先頭を次のウェーブへ回してよい＝ただし今の版の着地のウェーブ数が増えないときだけ（増えるなら今の版が席を持つ）。
-> **構造の整理を先に流す（v0.4.0 の公開の直後の決まり）**: クレートの構成の整理 5 本（✅ `crate-tangle-survey` → ✅ `crate-tangle-owners` → `crate-tangle-interface` → `crate-tangle-tests-home` → `crate-tangle-src-folders`）を、今の版の spec と同じ順位の本線として先頭に置く。5 本は 1 ウェーブに 1 本ずつ。`crate-tangle-owners` からの 4 本が走る間は、ほかの spec を並べない（1 本でウェーブ 1 つ）。触るファイルが約 500 に及び、背骨のクレートのほぼ全部に当たるため。設計が今の行や道を名指している整理（✅ `audit-app-leftovers`・✅ `doc-compat-architecture-rename`）は `crate-tangle-owners` の前に、数え直してから直す整理（`clippy-199-lints`・`areka-test-wait-wording`）は `crate-tangle-src-folders` の後に置く。
+> **構造の整理を先に流す（v0.4.0 の公開の直後の決まり）**: クレートの構成の整理 5 本（✅ `crate-tangle-survey` → ✅ `crate-tangle-owners` → `crate-tangle-interface` → `crate-tangle-tests-home` → `crate-tangle-src-folders`）を、今の版の spec と同じ順位の本線として先頭に置く。5 本は順に 1 本ずつ流し、触るファイルが重ならない spec は横に並べる。`crate-tangle-interface` の間は、`areka`・`areka-session`・`areka-input`・`areka-runtime`・`areka-interface`・`areka-ghost` に触れる spec を並べない。`crate-tangle-src-folders` は `/release 0.4.5` の後に置く。設計が今の行や道を名指している整理（✅ `audit-app-leftovers`・✅ `doc-compat-architecture-rename`）は `crate-tangle-owners` の前に、数え直してから直す整理（`clippy-199-lints`・`areka-test-wait-wording`）は `crate-tangle-src-folders` の後に置く。
 > **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の一覧の数の行）。どちらも実装のときの決まりで、文書だけのウェーブには掛からない。
 > **説明を書く場所**: 決まりは `.kiro/steering/structure.md` の「利用者向けの説明」の項。
 > **文書だけのウェーブ（2026-12-23 開発者「可能な限り多く、タスク分解まで進めてマージしておきたい」「実装は後回し」「数の制限は無しでよい」）**: 仕様1〜仕様6 は、クラウドのセッション（Linux）で要件・設計・タスク分解までを進め、文書だけを `main` へ入れる。実装は、後で Windows の PC で、直列の列と版の段の順に行う。このウェーブには、1 ウェーブ 6 本の上限・版の段の順・触るソースファイルの重なり 0 を当てはめない。待つのは「先に決まっていないと設計が書けない物」だけにする。
@@ -100,7 +100,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 
 | Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
 |---|---|---|---|
-| **C55**（1 本・整理 1 本・Fable 0・Opus 1） | ① `crate-tangle-interface`（整理・A・22〜30） | `/kiro-start <名>` | **触るファイル**: 上向きの口の束（`crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/{hooks,body_systems}.rs`・`crates/areka-input/src/{hooks,tooltip_port}.rs`）と呼び出し元の全部・`crates/areka/src/main.rs`・新しいインターフェースのクレート・背骨の 4 本の `Cargo.toml`・`Cargo.lock` の席・`crates/crate-survey/limits.toml`・実装を待つ spec の設計（着手の時に一覧を作り直す・今は 10 本）。<br>**約束**: ほかの実装の spec は並べない。走っている spec は 0 本。着地するまで、背骨のクレートを触る直しを `main` へ入れない |
+| **C55**（実装 3 本を足す・Fable 0・Opus 3） | ① `keyframe-definition`（v0.4.5・A・27） ② `choice-marker-styling`（C・17） ③ `nicxlive-rs`（D・45）。走っている `crate-tangle-interface` の横に並べる | `/kiro-validate-design <名>` | **走っている `crate-tangle-interface` が触る所**: `crates/{areka,areka-session,areka-input,areka-runtime,areka-interface,areka-ghost}`・`crates/crate-survey/limits.toml`・`doc/crate-survey.md`・未完了の spec の文書。3 本はこの 6 クレートに触れない。<br>① parsers・emo-atlas・emo-compose・emo-present ／ ② emo-text・parsers のバルーンの読み手（emo-text に新しいファイルを足さない） ／ ③ 新しい 2 クレート・`tools/`・CI・公開の段。<br>**約束**: `Cargo.lock`・`Cargo.toml`・`THIRD-PARTY-NOTICES.md`・`structure.md`・`tech.md` の重なりは、後から着地する方が取り込んで作り直す（1 ウェーブに 1 本の席の決まりと、`keyframe-definition` のタスク冒頭の「`Cargo.lock` を変えるほかの spec と同時に進めない」は、この 3 本と interface の間には掛けない） |
 | **文書だけの本線**（クラウド） | 仕様2（23 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C55 とも並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（✅ `composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
 | **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal` | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
 
@@ -117,23 +117,27 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 **C55 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
 
 ```
-Wave C55 1本（整理 1本・この spec だけ）
-【構造の整理】
+Wave C55 3本（v0.4.5 1本＋割り込み 2本・crate-tangle-interface と並走）
+【本来の次の版 v0.4.5】
 Opus
-/kiro-start crate-tangle-interface
+/kiro-validate-design keyframe-definition
+
+【割り込み】
+Opus
+/kiro-validate-design choice-marker-styling
+/kiro-validate-design nicxlive-rs
 ```
 
 ### その先のウェーブ（2026-12-29 の見込み）
 
-見込みなので、次の棚卸で確かめ直す。構造の整理の残り 2 本を C56 と C57 で 1 本ずつ流し、C58 から今の版の v0.4.5 を本線にする。v0.4.5 は働きの依存が 4 段で、C58〜C61 の 4 ウェーブと、公開の `/release 0.4.5`（C62）を見込む。仕様2〜仕様6 は文書だけのウェーブで、どのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
+見込みなので、次の棚卸で確かめ直す。C56〜C59 は 1 ウェーブ 6 本まで埋める。v0.4.5 は働きの依存が 4 段で、C55〜C58 と、公開の `/release 0.4.5` を見込み、`crate-tangle-src-folders` はその後に流す。仕様2〜仕様6 は文書だけのウェーブで、どのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
 
 仕様3 からは「入る条件」の設計が `main` に入った spec から 1 本ずつ始めてよい（ウェーブの全部がそろうのを待たない）。「の設計」と書いていない行も、相手の設計が `main` に在ればよい。「着地」と書いた行だけは、実装が `main` に入るのを待つ。
 
 | ウェーブ | spec | 入る条件 | 要件定義 |
 |---|---|---|---|
-| C56（この 1 本だけ） | `crate-tangle-tests-home` | `crate-tangle-interface` の着地 | Opus |
-| C57（この 1 本だけ） | `crate-tangle-src-folders` | `crate-tangle-tests-home` の着地 | 済み（Opus） |
-| C58 | `keyframe-definition`（空いた席の割り込みは、その時の棚卸で選ぶ。候補は `clippy-199-lints`・`areka-test-wait-wording`・windows-reactor の列の `tasktray-ghost-icon` ほか） | `crate-tangle-src-folders` の着地（どれも背骨か `Cargo.lock` を触る） | 済み（Opus） |
+| C56 | `crate-tangle-tests-home`・`shiori-error-level-keep-value`（残りの席は次の棚卸で、背骨のテストの木に触れないものから選ぶ） | `crate-tangle-interface` の着地 | Opus |
+| `/release 0.4.5` の後 | `crate-tangle-src-folders` | `crate-tangle-tests-home` の着地と v0.4.5 の公開 | 済み（Opus） |
 | 仕様2 | `text-ruby` | ✅ `text-typesetting` | Opus |
 | 仕様2 | `text-align-shadow-canon` | ✅ `text-typesetting`（必須ではないが、後の方が書き直しが少ない） | Opus |
 | 仕様2 | `anchor-style-canon` | `choice-marker-styling` | Opus |
@@ -179,24 +183,14 @@ Opus
 | 仕様6 | `puppet-sample-shell` | `puppet-keyframe-param` | Opus |
 
 ```
-Wave C56（見込み）1本（整理 1本・この spec だけ）
+Wave C56（見込み）2本（整理 1本＋割り込み 1本）
 【構造の整理】
 Opus
 /kiro-start crate-tangle-tests-home
-```
 
-```
-Wave C57（見込み）1本（整理 1本・この spec だけ）
-【構造の整理】
+【割り込み】
 Opus
-/kiro-validate-design crate-tangle-src-folders
-```
-
-```
-Wave C58（見込み）1本（v0.4.5 1本）
-【本来の次の版 v0.4.5】
-Opus
-/kiro-validate-design keyframe-definition
+/kiro-validate-design shiori-error-level-keep-value
 ```
 
 ```
@@ -540,7 +534,7 @@ Opus
 | `areka-usage-stats`（**10-28 起票**・`/kiro-discovery`・U4「areka の利用統計連携」・議題 9） | その他・区分 A | 同意したとき（既定は無効）だけ、「使った」素材の ID を 1 日 1 回まとめて外の発信器（U2 の CLI）へ渡す。同意の正は発信器の設定・最初の同意は既定のゴーストの台詞と選択肢で尋ねる候補（メッセージボックスを使わない）・設定画面では `doc/settings-map.md` の「通信とプライバシー › 利用統計」（P25・段 2・areka 全体）に置き、画面の項目もこの spec が足す・発信器が無い・失敗でも黙って飛ばす・ローカルパスや個人の名前を出さない・「匿名」と書かない。演劇の信号は演劇のパッケージの後 | M（10〜14） | 利用統計の段（ノベルゲーム基盤と並走してよい） | `ghost-material-metadata`・外の U2（発信器） | − |
 | `crate-tangle-interface`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 背骨（areka・session・input・runtime）のやり取りの型（状態・メッセージ）を新しいインターフェースのクレートへ降ろし、`SessionHooks`（14 口）・`BodySystems`（16 口）・`InputHooks`（1 口）・`TooltipPort`（4 口）の関数ポインタの束をなくすか、据え忘れがコンパイルで捕まる形にする。要らなくなった直接の依存も消す。振る舞いは変えない。細部は brief | L（22〜30） | 版に縛らない。C55。`crate-tangle-owners` の次に、この spec だけのウェーブで取る | ✅ `crate-tangle-owners`（12-27 着地） | − |
 | `crate-tangle-tests-home`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 本体の中の `runtime_tests/`（約 19,300 行）・`session_tests/`（約 8,200 行）・`placement_tests/`（約 1,500 行）と runtime の中の `placement_tests/` を持ち主のクレートへ戻し、`test-support` の feature の連鎖を短くする。テストの中身と数は変えない。細部は brief | M〜L（12〜20） | 版に縛らない・C56。背骨のテストを触るほかの spec と並べない | `crate-tangle-interface` | − |
-| `crate-tangle-src-folders`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | areka-emo-text（200）・areka-runtime（205）・areka-placement（177）・areka-session（168）の `src/` の直下のファイルを接頭辞ごとのフォルダへ分ける。テストの命名の決まりと外から見える道は変えない。細部は brief | 21 タスク・実装を始められる | 版に縛らない・C57。この spec だけのウェーブで取る。✅ `doc-compat-architecture-rename` と同じウェーブに置かない | `crate-tangle-tests-home` | − |
+| `crate-tangle-src-folders`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | areka-emo-text（200）・areka-runtime（205）・areka-placement（177）・areka-session（168）の `src/` の直下のファイルを接頭辞ごとのフォルダへ分ける。テストの命名の決まりと外から見える道は変えない。細部は brief | 21 タスク・実装を始められる | 版に縛らない・`/release 0.4.5` の後。この spec だけのウェーブで取る。✅ `doc-compat-architecture-rename` と同じウェーブに置かない | `crate-tangle-tests-home` | − |
 | `nicxlive-rs`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | nicxlive（nijilive の C++ 移植・BSD-2）を Rust から使う独立したクレート `nicxlive-sys`（cmake でのビルド・純粋な C の shim・bindgen）と `nicxlive`（安全な API）を作り、crates.io に出す。x64・ARM64・i686 のクロスコンパイルの試しを CI に入れて門にする。テスト用のモデルで読み込みと命令の数を照合する。細部は brief | 45 タスク・実装を始められる（brief に ✅ `msix-store-release` の申し送り＝ランナーの名札は `windows-2025` へ・PR で走るワークフローは `pr-check.yml` が先に在る） | 版に縛らない。新しいクレートと公開の段だけを触るので、割り込みでいつでも取れる | なし | ○（C++ をつなぐ境目と crates.io に出す型の、先例の無い約束） |
 | `puppet-d3d11-draw`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | パペットを D3D11 でテクスチャへ描き、今の D2D の描画の木の 1 節として合成する。固定機能で写せるブレンド 4 種・ステンシルのマスク・DynamicComposite・DynamicComposite の中のマスクの行列の補正（上流への issue は下書きまで）。Midori の 3 状態で確かめる。細部は brief | L（20〜28） | 版に縛らない。wintf の描画の木を触るので、`crate-tangle-*` と同じウェーブに置かない | `nicxlive-rs` | − |
 | `puppet-blend-full`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | ブレンドの残り 15 種・多段のブレンド・emission と bump・Mask の種類と dodge のマスクを描く。自作のテスト用のパペットで種類ごとに確かめる。細部は brief | M（10〜16） | 版に縛らない。`puppet-shell` と並べて走れる | `puppet-d3d11-draw` | − |
@@ -638,8 +632,8 @@ Opus
 
 1. **早道で進めた**: 前のウェーブが全部着地し、新しい起票も決めも無いので、前回の見込みを 1 つ進めた。
 2. **測り直した 1 本**: `crate-tangle-interface`。上向きの口は 35（`BodySystems` 16・`SessionHooks` 14・`TooltipPort` 4・`InputHooks` 1）。`TooltipPort` は `shell-tooltip` が足した束。束の名前を設計で名指し、実装を待つ spec が 10 本あるので、その文書の直しも範囲に入れる。
-3. **ウェーブ C55**（1 本・Opus）: 背骨のほぼ全部を触るので、割り込みも windows-reactor の席も置かない。文書だけの仕様2 は並べてよい。
-4. **v0.4.5 の公開まで**: 整理の 3 本（C55〜C57）、v0.4.5 の 4 ウェーブ（C58〜C61）、公開（C62）の見込み。
+3. **ウェーブ C55**: `crate-tangle-interface` の横に、同じファイルを触らない 3 本を並べる。文書だけの仕様2 は並べてよい。
+4. **v0.4.5 の公開まで**: v0.4.5 の 4 ウェーブ（C55〜C58）と公開の見込み。`crate-tangle-src-folders` は公開の後。
 5. **申し送り**: 着地した 7 本の残り物は、引き継ぐ先の brief に全部書いてある。持ち主の無かった 2 件（合成シェルのメモリの外れ値・片付けの失敗の 1 行）は覚え書きに足した。
 6. **分割・まとめ・起票**: なし。
 7. **開発者の手が要る物**: ストアの認定の結果の確認と、その後の手順（`doc/store/checklist.md` の 7〜8 章）。
