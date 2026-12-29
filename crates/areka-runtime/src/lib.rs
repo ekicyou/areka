@@ -345,7 +345,7 @@ impl From<ShellLoadError> for BootWiringError {
 /// - `wired`: 実 sink 結線が成立したか（`false` の帰結は呼び手が決める: `boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本の
 ///   フォールバックへ倒し、`boot_ghost_strict` は `Err` を返す）。
 /// - `loop_ticker`: SERIKO ループ ticker（[`spawn_loop_ticker`]）の停止端（不成立時 `None`）。
-/// - `seriko_sink`: seriko の送り手の複製（不成立時 `None`・持ち主は `GhostSession` だけ）。
+/// - `seriko_sink`: seriko の送り手の複製（不成立時 `None`・持ち主は `SeatGhost` だけ）。
 /// - `sources`: 受け口の送出端の束（不成立時 `None`）。
 pub struct RuntimeOutcome {
     /// boot 成立時の ghost ランタイムと、その起動の鍵（不成立時 `None`）。
@@ -359,7 +359,7 @@ pub struct RuntimeOutcome {
     /// （不成立時は ticker を起こさないため `None`）。
     pub loop_ticker: Option<std::sync::mpsc::Sender<TickerMsg>>,
     /// seriko の送り手の複製（シェル・バルーンの差し替えを seriko へ頼む口・不成立時 `None`）。
-    /// 持ち主は `GhostSession` だけで、降ろす最初の段（loop ticker の停止）で落ちる——降ろした後も
+    /// 持ち主は `SeatGhost` だけで、降ろす最初の段（loop ticker の停止）で落ちる——降ろした後も
     /// World に残る置き場（`RuntimeWiring` ほか）に持たせると、seriko の join が戻らない。
     pub seriko_sink: Option<SerikoSink>,
     /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む・不成立時 `None`）。
@@ -679,7 +679,7 @@ pub fn wire_runtime(
     // よう明示 drop する（worker 自然終了・下記）。
     let tick_sink = surface_sink.clone();
     // セッションへ返す複製（シェル・バルーンの差し替えの口）。
-    // 持ち主は `GhostSession` だけで、降ろす最初の段で落ちる。boot 失敗時は下で tick_sink と一緒に落とす。
+    // 持ち主は `SeatGhost` だけで、降ろす最初の段で落ちる。boot 失敗時は下で tick_sink と一緒に落とす。
     let session_sink = surface_sink.clone();
     // 起動の最初の台本は装着より先に流れ得るので、起動のスコープの値を表へ、面の集まりを seriko へ、
     // 実行系を起こす前に入れる。`set_facts` は strict の判定まで装着の前から始めてしまうので呼ばない。

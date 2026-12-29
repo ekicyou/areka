@@ -9,7 +9,7 @@ use areka_talk::{StartTalk, TalkId};
 
 use super::board::{Board, GateKey, Turn};
 use super::{GhostSwap, lock};
-use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use crate::ghost_session::{GhostBootInputsSource, RuntimeRebuild, rebuild_runtime_in_place};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_interface::seat_current::ConfigInputs;
@@ -43,7 +43,7 @@ fn board(rig: &SwitchRig) -> MutexGuard<'_, Board> {
 }
 
 fn dispatcher(rig: &SwitchRig) -> Sender<DispatcherMsg> {
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|s| s.dispatcher().cloned())
         .expect("席の dispatcher")
 }

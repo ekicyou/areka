@@ -7,6 +7,7 @@
 //! 最後に、読み直せる語の無い descript を `warn!(reload_descript_no_words)` で断る（`reload_refused` は出さない）。
 //! 受理したら `info!(reload_started)` を残し、対象ごとの始め方へ渡す。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_ghost_mut, seat_kanade};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
@@ -31,12 +32,11 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 use super::ghost_switch::{
     GhostSpec, SwitchEnd, SwitchRequest, SwitchVerdict, accept_switch, switch_in_flight,
 };
-use super::hooks::session_of;
 use super::shell_balloon_switch::{SwitchContext, accept_skin};
 use crate::body_systems::BodySystems;
 use crate::boot_resolve::{running_shell_dir, running_shell_field};
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::{GhostSeats, seat_current};
+use crate::ghost_session::seat_current;
 use crate::log_history::TARGET_ERROR;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier};
 use areka_interface::boot_context::BootContext;
@@ -303,7 +303,7 @@ fn overlap_or_context(
             return Some(RefusedReason::Installing);
         }
     }
-    let has_kanade = session_of(world, seat).is_some_and(|session| session.kanade().is_some());
+    let has_kanade = seat_kanade(world, seat).is_some();
     if !has_kanade || world.get_resource::<BootContext>().is_none() {
         return Some(RefusedReason::NoContext);
     }
@@ -421,8 +421,7 @@ fn start_shiori(
         references: vec!["reload".to_owned()],
         method: ShioriMethod::Notify,
     });
-    let sent = session_of(world, seat)
-        .and_then(|session| session.kanade())
+    let sent = seat_kanade(world, seat)
         .is_some_and(|k| k.send(KanadeMsg::AwaitTalkGap { raise, reply }).is_ok());
     if !sent {
         failed(seat, &ghost, &target, origin, "kanade_gone");
@@ -633,8 +632,8 @@ fn current_skin(
 ) -> Option<SkinCandidate> {
     let (dir, folder, shared) = match kind {
         SkinKind::Shell => {
-            let dir = session_of(world, seat)
-                .and_then(|session| session.current_shell_dir())
+            let dir = seat_ghost(world, seat)
+                .and_then(|ghost| ghost.current_shell_dir())
                 .map(|dir| running_shell_dir(Some(&ctx.roots), &ctx.ghost_dir, dir))?;
             let shared = shell_tier(&ctx.roots, &ctx.ghost_dir, &dir) == ShellTier::Shared;
             (dir, ctx.current_shell.clone()?, shared)
@@ -661,9 +660,9 @@ fn current_skin(
 /// 読み直しで起こすシェルの名前（今のシェルを [`running_shell_dir`] に通した先）。実行系が無ければ `None`。
 pub(crate) fn shell_to_reload(world: &World, seat: GhostSeatId) -> Option<String> {
     let roots = world.get_resource::<BootContext>().map(|ctx| &ctx.roots);
-    let session = session_of(world, seat)?;
-    let ghost_dir = session.ghost_dir();
-    let shell = running_shell_dir(roots, ghost_dir, session.current_shell_dir()?);
+    let ghost = seat_ghost(world, seat)?;
+    let ghost_dir = ghost.ghost_dir();
+    let shell = running_shell_dir(roots, ghost_dir, ghost.current_shell_dir()?);
     running_shell_field(roots, ghost_dir, Some(shell))
 }
 
@@ -675,7 +674,7 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
     let ghost = in_seat_map::<ReloadInFlight>(world, seat)
         .map(|f| f.ghost.clone())
         .unwrap_or_default();
-    let Some(root) = session_of(world, seat).map(|s| s.ghost_dir().to_path_buf()) else {
+    let Some(root) = seat_ghost(world, seat).map(|g| g.ghost_dir().to_path_buf()) else {
         return false;
     };
     let shell = shell_to_reload(world, seat);
@@ -694,10 +693,7 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
             return true;
         }
     };
-    let replaced = world
-        .get_non_send_mut::<GhostSeats>()
-        .and_then(|mut seats| seats.get_mut(seat).map(|s| s.set_names(model.names)))
-        .unwrap_or(false);
+    let replaced = seat_ghost_mut(world, seat).is_some_and(|g| g.set_names(model.names));
     if replaced {
         crate::ghost_session::ghost_seats::rewrite_seat_names(world, seat);
         crate::readme::set_path(
@@ -763,19 +759,19 @@ fn discard_for_exit(world: &mut World) {
 /// 席のゴーストの名前（`get_active_ghost_list` と同じ綴り＝descript の `name`、無ければルート
 /// フォルダの絶対パス・末尾の区切りなし）。席が空なら空文字列。
 fn ghost_name(world: &World, seat: GhostSeatId) -> String {
-    let Some(session) = session_of(world, seat) else {
+    let Some(ghost) = seat_ghost(world, seat) else {
         return String::new();
     };
     areka_ghost::config::listed_name(
-        session.names().and_then(|n| n.name.as_deref()),
-        session.ghost_dir(),
+        ghost.names().and_then(|n| n.name.as_deref()),
+        ghost.ghost_dir(),
     )
 }
 
 /// 読むゴーストのフォルダ（同梱の根から起こすと 2 回目からは写しを読むので、どこを読んだかを記録に残す）。
 fn ghost_dir(world: &World, seat: GhostSeatId) -> String {
-    session_of(world, seat)
-        .map(|session| session.ghost_dir().display().to_string())
+    seat_ghost(world, seat)
+        .map(|ghost| ghost.ghost_dir().display().to_string())
         .unwrap_or_default()
 }
 

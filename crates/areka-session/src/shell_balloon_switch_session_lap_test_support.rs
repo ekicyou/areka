@@ -319,7 +319,7 @@ pub fn got(rig: &SwitchRig, id: &str, n: usize) -> bool {
 
 /// 置き場のゴーストの今のシェルのフォルダ名。
 pub fn current_shell(rig: &SwitchRig) -> Option<String> {
-    crate::ghost_seats_test_support::session_for_test(&rig.world)
+    crate::ghost_seats_test_support::ghost_for_test(&rig.world)
         .and_then(|session| session.current_shell_folder())
 }
 

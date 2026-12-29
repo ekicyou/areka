@@ -3,6 +3,7 @@
 //! 席 A の切り替え先 C の受け付けの後・起こす前に、席 B が C への切り替え・C の呼び出し・既定への戻しを受け付ける。
 //! 起こす順は偽の SHIORI の栓（[`Stall`]）か切り替えの間の待ち（[`hold_between`]）で決め、時刻では決めない。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 
 use areka_ghost::dispatcher::DispatcherMsg;
@@ -99,12 +100,10 @@ fn folder_of(dir: &Path) -> String {
 
 /// `folder` のゴーストが動いている席（起きた順）。
 fn holders(rig: &SwitchRig, folder: &str) -> Vec<GhostSeatId> {
-    let sessions = rig.world.non_send::<GhostSeats>();
     seats(rig)
         .into_iter()
         .filter(|seat| {
-            sessions
-                .get(*seat)
+            seat_ghost(&rig.world, *seat)
                 .is_some_and(|s| same_folder_name(&folder_of(s.ghost_dir()), folder))
         })
         .collect()
@@ -112,10 +111,9 @@ fn holders(rig: &SwitchRig, folder: &str) -> Vec<GhostSeatId> {
 
 /// 同じゴーストが動いている席の数の最大（2 以上なら二重起動）。
 fn most_seats_on_one_ghost(rig: &SwitchRig) -> usize {
-    let sessions = rig.world.non_send::<GhostSeats>();
     let folders: Vec<String> = seats(rig)
         .into_iter()
-        .filter_map(|seat| sessions.get(seat).map(|s| folder_of(s.ghost_dir())))
+        .filter_map(|seat| seat_ghost(&rig.world, seat).map(|s| folder_of(s.ghost_dir())))
         .collect();
     folders
         .iter()
@@ -137,12 +135,7 @@ pub(super) fn pump(
     let result = wait_until(&what, Progress::Count(&probe), || {
         clock = clock + dola::TimeSpan::from_millis(100);
         for seat in seats(rig) {
-            if let Some(dispatcher) = rig
-                .world
-                .non_send::<GhostSeats>()
-                .get(seat)
-                .and_then(|s| s.dispatcher())
-            {
+            if let Some(dispatcher) = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher()) {
                 let _ = dispatcher.send(DispatcherMsg::Tick { now: clock });
             }
         }

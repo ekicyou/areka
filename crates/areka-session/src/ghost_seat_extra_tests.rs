@@ -1,6 +1,6 @@
 //! 検査用の入口で 2 体目を起こす決定論テスト（偽の SHIORI・実際の窓は作らない）。
 
-use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
@@ -13,9 +13,9 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use super::*;
 use crate::boot_resolve::{read_last_ghost, read_last_shell};
 use crate::ghost_seats_test_support::first_seat;
-use crate::ghost_session::ghost_seats::seat_origin;
+use crate::ghost_session::ghost_seats::{seat_origin, take_seat_session_for_test};
+use crate::ghost_session::seat_running;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use crate::ghost_session::{GhostSeats, seat_running};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::readonly::tests::tree;
 
@@ -61,10 +61,7 @@ fn seat_count(rig: &SwitchRig) -> usize {
 }
 
 fn running(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .is_some_and(|s| s.runtime().is_some())
+    seat_ghost(&rig.world, seat).is_some_and(|s| s.runtime().is_some())
 }
 
 /// 席のセッションを取り出して有界に降ろす。
@@ -91,8 +88,9 @@ pub(super) fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
 }
 
 fn barrier(rig: &SwitchRig, seat: GhostSeatId) {
-    let seats = rig.world.non_send::<GhostSeats>();
-    let runtime = seats.get(seat).and_then(|s| s.runtime()).expect("実行系");
+    let runtime = seat_ghost(&rig.world, seat)
+        .and_then(|s| s.runtime())
+        .expect("実行系");
     runtime.sylphya_publisher().barrier().expect("記憶の書き手");
 }
 

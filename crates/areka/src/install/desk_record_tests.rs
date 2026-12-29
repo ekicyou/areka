@@ -17,7 +17,7 @@ use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_nar::InstallKind;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{
-    first_seat, seat_slot_for_test, session_for_test_mut,
+    first_seat, ghost_for_test, ghost_for_test_mut, seat_slot_for_test,
 };
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
@@ -372,8 +372,8 @@ fn overwriting_the_worn_top_shell_only_logs_the_ghost() {
     ]);
     rig.world.resource_mut::<BootContext>().roots = roots.clone();
     let memory = exe.join("shell-memory");
-    let session = session_for_test_mut(&mut rig.world).expect("A");
-    assert!(session.set_shell_dir(original.clone(), memory));
+    let ghost = ghost_for_test_mut(&mut rig.world).expect("A");
+    assert!(ghost.set_shell_dir(original.clone(), memory));
 
     let nar = user.path().join("dress.nar");
     sample_ghost_kit::NarBuilder::new()
@@ -422,9 +422,9 @@ fn overwriting_the_worn_top_shell_only_logs_the_ghost() {
         assert!(rig.world.first_seat_map::<SkinSwitchInFlight>().is_none());
         assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     }
-    let session = session_for_test_mut(&mut rig.world).expect("A");
+    let ghost = ghost_for_test(&rig.world).expect("A");
     assert_eq!(
-        session.runtime().expect("実行系").mount().shell.dir,
+        ghost.runtime().expect("実行系").mount().shell.dir,
         original,
         "今のシェルのまま"
     );

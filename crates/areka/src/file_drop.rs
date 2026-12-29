@@ -5,6 +5,7 @@
 //! 書庫の目次に `install.txt` が在るかは閉包で注入し、問い合わせの失敗は [`ProbeNote`] として
 //! 戻り値に載せる（記録は呼び手が出す）。
 
+use areka_interface::seat_ghost::seat_kanade;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -17,7 +18,6 @@ use crate::install::{self, InstallOrder, InstallOrigin};
 use areka_placement::seat::{GhostSeatId, seat_scope};
 use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::GhostWindowMarker;
-use areka_session::ghost_session::GhostSeats;
 
 /// `GhostWindowMarker` を持つ全 entity へ受け手 [`on_ghost_files_dropped`] を差す。
 ///
@@ -124,11 +124,7 @@ fn send_event(
     references: Vec<String>,
     scope: usize,
 ) {
-    let Some(kanade) = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|s| s.kanade().cloned())
-    else {
+    let Some(kanade) = seat_kanade(world, seat).cloned() else {
         tracing::warn!(
             event = "file_drop_no_kanade",
             seat = %seat,

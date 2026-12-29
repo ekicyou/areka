@@ -107,7 +107,7 @@
   - _Dispatch: standard — 欄の持ち主を移し、起こす道へ鍵を通す_
   - _Requirements: 4.4, 4.10_
 
-- [ ] 4.3 `SeatGhost` を席の表へ移し、セッションの読み口を消す
+- [x] 4.3 `SeatGhost` を席の表へ移し、セッションの読み口を消す
   - セッションを `GhostSession`（席に無い間の全体）と `SeatedSession`（席に在る間の残り）に分ける。席に居る値は席の表 `GhostSeatMap<SeatGhost>` の 1 か所だけに置く
   - `GhostSession` の読み口と書き口を消し、呼び出し元を `seat_ghost`・`seat_ghost_mut`・`seat_kanade`・`seat_seriko`・`seat_ref_name` に替える。テストが状態を組む `SeatGhost::for_test` を `test-support` に置く
   - 作る時点と落とす時点は今と同じにする。降ろす手順の ① は `into_parts` で分け、seriko の送り手を今と同じ行で落とす
@@ -393,3 +393,4 @@
 - 3.4: 受け手を `subscribe` して `tell` する World は、`register_frame_system` か受け手の系の登録で `LayerNoticeDrain` の段を持たせる（段が無いと取り出しが panic する）。
 - 4.1: テストの `seat_like_production`（`alloc_idle_tests.rs`・`alloc_talk_test_support.rs`）は、席のセッションを `mem::replace` で丸ごと置き換える。4.3 で、取り出して入れ直す形か、席の `SeatGhost` へ送り手を据える形に直す。
 - 4.2: 起動の鍵は起動が成功した後に作られる。7.6 で `ScriptCueSinks::for_boot` へ渡すため、受け口を組むより前（`boot_runtime` の先頭）へ移す。分けずに据えたときの `error!` は `GhostSession::attach_runtime` に在るので、4.3 で据え方を変えるときに落とさない。
+- 4.3: `cargo check --all-targets` は dev 依存で test-support が入るため、製品の組み方でだけ出る警告を見落とす。`cargo check -p areka` も回す。`doc/compat-architecture.md` の `GhostSession::logsink_fallback` は `SeatedSession::logsink_fallback` に変わった（9.x の文書のタスクで直す）。

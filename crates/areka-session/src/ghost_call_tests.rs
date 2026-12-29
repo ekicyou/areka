@@ -14,6 +14,7 @@ use log_capture_kit::{CapturedEvent, capture};
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use crate::ghost_session::GhostSeats;
 use crate::ghost_switch_test_support::boot_context;
 use crate::reload::test_support::plant_skin_switch;
 use crate::seat_closing::request_close;

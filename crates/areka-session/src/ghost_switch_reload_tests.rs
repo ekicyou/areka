@@ -3,6 +3,7 @@
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
 use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::seat_ghost::seat_kanade;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
@@ -715,8 +716,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
 
 /// 置き場のゴーストの kanade への送り口。
 fn kanade_of(rig: &SwitchRig) -> std::sync::mpsc::Sender<areka_kanade::KanadeMsg> {
-    crate::hooks::session_of(&rig.world, GhostSeatId::FIRST)
-        .and_then(|session| session.kanade())
+    seat_kanade(&rig.world, GhostSeatId::FIRST)
         .cloned()
         .expect("置き場のゴーストは kanade を持つ")
 }

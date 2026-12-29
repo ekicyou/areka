@@ -11,7 +11,7 @@ use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
 use areka_placement::seat_windows::put_seat_state;
 use areka_reactor::{FoundationState, SettingControl, SettingsNotice};
 use areka_runtime::spine::SPIN_WAIT;
-use areka_session::ghost_seats_test_support::{first_seat, session_for_test};
+use areka_session::ghost_seats_test_support::{first_seat, ghost_for_test};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_sylphya::persist::PersistScope;
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -211,7 +211,7 @@ fn a_write_that_fails_or_is_withheld_returns_the_field_to_the_remembered_value()
 
         let guard = withheld.then(|| WithholdGuard::under(rig.root.dir()));
         if !withheld {
-            session_for_test(&rig.world)
+            ghost_for_test(&rig.world)
                 .and_then(|session| session.runtime())
                 .expect("席に実行系がある")
                 .sylphya_publisher()

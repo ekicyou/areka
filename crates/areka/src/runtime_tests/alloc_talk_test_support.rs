@@ -20,9 +20,10 @@
 //! バルーンの絵の控えは、上限（256 枚）まで育つのに時間が掛かるので、区間の始めと終わりに、使っていない
 //! 絵を手放して数から除く（[`drop_unused_pictures`]）。
 
+use areka_session::ghost_seats_test_support::take_session_for_test;
+use areka_session::ghost_session::ghost_seats::store_session_for_test;
 use std::any::TypeId;
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
@@ -42,8 +43,6 @@ use areka_runtime::frame::{RuntimeWiring, frame_system};
 use areka_runtime::shell_box_hover::ShellBoxHover;
 use areka_runtime::zorder_cue::ZOrderDirective;
 use areka_seriko::SerikoSink;
-use areka_session::ghost_seats_test_support::session_for_test_mut;
-use areka_session::ghost_session::GhostSession;
 use areka_talk::{ChoiceWaiting, ScriptOrigin, StartTalk, TalkId, TalkMeta};
 use bevy_ecs::entity::EntityGeneration;
 use bevy_ecs::world::World;
@@ -302,9 +301,8 @@ fn seat_like_production(world: &mut World, wiring: RuntimeWiring, sink: SerikoSi
     for monitor in areka_runtime::frame::test_support::s2_monitors(96) {
         world.spawn(monitor);
     }
-    let session = session_for_test_mut(world).expect("足場は最初の席にゴーストを据える");
-    let seated = std::mem::replace(session, GhostSession::for_test(None, PathBuf::new()));
-    *session = seated.with_seriko_sink(sink);
+    let session = take_session_for_test(world).expect("足場は最初の席にゴーストを据える");
+    store_session_for_test(world, GhostSeatId::FIRST, session.with_seriko_sink(sink));
 }
 
 /// キャラ窓の大きさを、表示している面の実表示寸にする（足場には大きさを着地させる OS の窓が無い）。
@@ -760,12 +758,7 @@ impl TalkRig {
             gpu,
             ..
         } = self;
-        if let Some(session) = session_for_test_mut(&mut world) {
-            drop(std::mem::replace(
-                session,
-                GhostSession::for_test(None, PathBuf::new()),
-            ));
-        }
+        drop(take_session_for_test(&mut world));
         let wiring = world
             .take_first_seat_map::<RuntimeWiring>()
             .expect("frame_system は結線を席へ戻す");

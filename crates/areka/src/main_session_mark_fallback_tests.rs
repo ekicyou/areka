@@ -5,7 +5,8 @@
 
 use super::*;
 use crate::session_tests::events_named;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::{ghost_for_test, session_for_test};
+use areka_session::ghost_session::SeatedSession;
 
 /// 初回の起動が LogSink へ倒れた: argv でなければ帰結を書いた
 /// `warn!(session_mark_pinned_by_fallback)` が 1 件残り、置き場の単位の旗と `run()` の後に組む
@@ -27,7 +28,7 @@ fn first_boot_falling_back_pins_mark_with_one_warn() {
     fn boot_and_read(rig: &mut SwitchRig, ghost: GhostDecision, argv: bool) -> Row {
         let ((), events) = capture(|| first_boot(rig, ghost, BootOrigin::Plain, argv));
         let pinned = levels_of(&events, "session_mark_pinned_by_fallback");
-        let slot_flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
+        let slot_flag = session_for_test(&rig.world).map(SeatedSession::logsink_fallback);
         let mut after = after_run(&mut rig.world);
         let mark = after
             .mark
@@ -105,7 +106,8 @@ fn fallen_lap(fake: FakeShiori) -> (FallenLap, NextBoot, NextBoot) {
     let mut rig = rig_with(fake);
     let ((), boot_events) = capture(|| first_boot_memory(&mut rig, "A"));
     let (runtime, flag) = session_for_test(&rig.world)
-        .map(|s| (s.runtime().is_some(), s.logsink_fallback()))
+        .zip(ghost_for_test(&rig.world))
+        .map(|(s, g)| (g.runtime().is_some(), s.logsink_fallback()))
         .expect("置き場に単位が在る");
     quit_app(&mut rig.world, ExitOrigin::OsClose);
     let (settled, settle_events) = capture(|| after_run_and_settle(&mut rig));
@@ -230,7 +232,7 @@ fn argv_session_falling_back_neither_reads_writes_nor_clears_mark() {
         folder: None,
     };
     let ((), boot_events) = capture(|| first_boot(&mut rig, ghost, BootOrigin::Plain, true));
-    let flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
+    let flag = session_for_test(&rig.world).map(SeatedSession::logsink_fallback);
     let mark_at_boot = read_session_mark(&app);
     quit_app(&mut rig.world, ExitOrigin::OsClose);
     let (settled, settle_events) = capture(|| after_run_and_settle(&mut rig));

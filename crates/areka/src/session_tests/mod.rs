@@ -3,13 +3,13 @@
 //! 集めた層は本体を使えないので、本体の根の関数・`cli`・menu・install・update・mcp の本物を
 //! 見るテストはここに置く。各ファイルは元の親のモジュールの `use` を自分で持つ。本番のコードは置かない。
 
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::{BootResolved, PrepareGhost, resolve_boot_with};
-use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::roots::{ResolvedRoots, RootError};
 pub(crate) use areka_session::session_end::test_support::{put_memory, reservation};
 use areka_sylphya::store::fs_backend;
@@ -102,7 +102,7 @@ pub(crate) fn read_back(
 
 /// 動いているゴーストの記憶の書き手。
 pub(crate) fn publisher_of(world: &World) -> SylphyaPublisher {
-    session_for_test(&world)
+    ghost_for_test(&world)
         .and_then(|s| s.runtime())
         .expect("ゴーストの実行系が起きている")
         .sylphya_publisher()

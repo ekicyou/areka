@@ -6,6 +6,7 @@ use crate::ghost_swap::handover;
 use crate::package::InstallSide;
 use crate::roots::user_root::copy_or_refuse;
 use areka_ghost::StoreKind;
+use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
@@ -294,16 +295,15 @@ pub(crate) fn accept_switch(
         return no_boot_context(world, seat);
     };
     let current_folder = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
-    let Some((kanade, prev)) = session.and_then(|s| {
-        let names = s.names();
+    let Some((kanade, prev)) = seat_ghost(world, seat).and_then(|g| {
+        let names = g.names();
         let prev = PrevGhost {
-            dir: s.ghost_dir().to_path_buf(),
+            dir: g.ghost_dir().to_path_buf(),
             name: names.and_then(|n| n.name.clone()).or(current_folder),
             sakura_name: names.and_then(|n| n.sakura_name.clone()),
-            shell_folder: s.current_shell_folder().unwrap_or_default(),
+            shell_folder: g.current_shell_folder().unwrap_or_default(),
         };
-        s.kanade().map(|k| (k.clone(), prev))
+        g.kanade().map(|k| (k.clone(), prev))
     }) else {
         tracing::warn!(
             event = "ghost_switch_no_context",

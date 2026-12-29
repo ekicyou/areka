@@ -51,7 +51,7 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
     }
 
     let mut session = GhostSession::for_test(Some(kanade), ghost_dir);
-    session.replace_notices_for_test(notices);
+    session.seated.replace_notices_for_test(notices);
     crate::ghost_session::ghost_seats::store_session_for_test(world, seat, session);
 
     spawn_seat_windows_for_test(world, seat, &scopes, &title);

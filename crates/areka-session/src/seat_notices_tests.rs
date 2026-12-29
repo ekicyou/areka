@@ -67,7 +67,7 @@ fn unseating_logs_and_discards_the_notices_left_in_the_seat() {
     let dir = PathBuf::from(r"C:\ghosts\a");
     let (tx, rx) = mpsc::channel();
     let mut session = GhostSession::for_test(None, dir.clone());
-    session.replace_notices_for_test(rx);
+    session.seated.replace_notices_for_test(rx);
     let seat = seat_session(&mut world, session, current(&dir), GhostSeatOrigin::Startup);
     tx.send(KanadeNotice::Steady).unwrap();
     tx.send(KanadeNotice::ChangeCancelled {
@@ -93,7 +93,7 @@ fn unseating_logs_and_discards_the_notices_left_in_the_seat() {
     );
     let down = down.expect("降ろした席のゴーストが返る");
     assert!(
-        down.notices().try_recv().is_err(),
+        down.seated.notices().try_recv().is_err(),
         "残った知らせは汲んで捨てた"
     );
 }

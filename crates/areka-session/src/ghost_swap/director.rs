@@ -1,5 +1,6 @@
 //! 交代モードの番を、席の窓と dispatcher へ写す進行役（UI スレッドの系）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,7 +23,6 @@ use super::{GhostSwap, drop_own_held, lock, seats};
 use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
-use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::switch_in_flight;
 use crate::seat_closing::is_closing;
 use areka_interface::reload_in_flight::ReloadInFlight;
@@ -210,9 +210,7 @@ fn take(world: &mut World, board: &Mutex<Board>, decide: impl FnOnce(&mut Board)
 
 /// 席の dispatcher へ指示を送る（席か実行系が無ければ偽）。
 pub(super) fn send(world: &World, seat: Option<GhostSeatId>, msg: DispatcherMsg) -> bool {
-    world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat?)?.runtime())
+    seat.and_then(|seat| seat_ghost(world, seat)?.runtime())
         .is_some_and(|runtime| runtime.dispatcher().send(msg).is_ok())
 }
 

@@ -3,6 +3,7 @@
 //! 時計は手で進め、1 秒ごとに全員の運行表と再生へ同じ刻みを送る。進行役は、門が起こした時と、
 //! 進行役の預けた期限の前後でだけ回す。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -34,7 +35,6 @@ use super::windows::tests::marks;
 use super::windows::window_entities;
 use super::*;
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
-use crate::ghost_session::GhostSeats;
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use crate::seat_closing::stop_tests::finish;
 
@@ -165,8 +165,7 @@ impl Show {
     }
 
     fn kanade(&self, i: usize, msg: KanadeMsg) {
-        let sessions = self.rig.world.non_send::<GhostSeats>();
-        let kanade = sessions.get(self.seat(i)).and_then(|s| s.kanade());
+        let kanade = seat_ghost(&self.rig.world, self.seat(i)).and_then(|s| s.kanade());
         kanade
             .expect("kanade")
             .send(msg)
@@ -174,8 +173,7 @@ impl Show {
     }
 
     fn dispatcher(&self, i: usize, msg: DispatcherMsg) {
-        let sessions = self.rig.world.non_send::<GhostSeats>();
-        let dispatcher = sessions.get(self.seat(i)).and_then(|s| s.dispatcher());
+        let dispatcher = seat_ghost(&self.rig.world, self.seat(i)).and_then(|s| s.dispatcher());
         dispatcher
             .expect("dispatcher")
             .send(msg)

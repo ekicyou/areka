@@ -5,6 +5,7 @@
 //! 断りの警告は番人のスレッドから出るので、席は捕捉の窓の中で起こす。SHIORI の問い合わせを受けるスレッドは
 //! 窓に入らない（受け側が警告を重ねないことは `areka-ghost` の `host_request_sink_tests.rs` が見る）。
 
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::path::Path;
 use std::sync::mpsc;
 
@@ -13,7 +14,6 @@ use areka_kanade::KanadeMsg;
 use areka_kanade::sstp::SstpNotifyOutcome;
 use areka_mcp::tools::{ToolCall, outcome, set_property};
 use areka_runtime::spine::SPIN_WAIT;
-use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::ghost_session::GhostBootInputsSource;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_shiori_client::helper_select::{HelperArch, HelperSet};
@@ -179,7 +179,7 @@ fn the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag() {
 /// 試験用の DLL に `setproperty` を 1 件頼ませ、DLL が受け取った答え（状態と本文）を返す。受け付けられなければ `None`。
 fn shiori_set(rig: &SwitchRig, name: &str, value: &str) -> Option<String> {
     let (reply, outcome) = areka_actor::reply_channel();
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|session| session.kanade())
         .expect("置き場に実行系がある")
         .send(KanadeMsg::SstpNotify {

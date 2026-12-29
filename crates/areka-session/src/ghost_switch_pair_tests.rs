@@ -3,6 +3,7 @@
 //! A は切替の土台（[`SwitchRig`]）の最初の席、B は検査用の入口で起こした 2 つ目の席（どちらも偽の SHIORI）。
 
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::mpsc;
 
@@ -86,10 +87,7 @@ fn b_view(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
     (
         rig.calls("B").iter().map(|c| kinds(c)).collect(),
         seat_windows_epoch(&rig.world, b),
-        rig.world
-            .non_send::<GhostSeats>()
-            .get(b)
-            .is_some_and(|s| s.runtime().is_some()),
+        seat_ghost(&rig.world, b).is_some_and(|s| s.runtime().is_some()),
     )
 }
 
@@ -123,9 +121,7 @@ fn b_view_without_notice(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
 }
 
 fn shell_of(rig: &SwitchRig, seat: GhostSeatId) -> String {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    seat_ghost(&rig.world, seat)
         .and_then(|s| s.current_shell_folder())
         .expect("今のシェル")
 }
@@ -239,10 +235,7 @@ fn a_ghost_reload_closes_only_a_windows_and_leaves_b_alone() {
 
 /// 席の今のシェル・バルーンのフォルダ名。
 fn current_skins(rig: &SwitchRig, seat: GhostSeatId) -> (String, String) {
-    let shell = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    let shell = seat_ghost(&rig.world, seat)
         .and_then(|s| s.current_shell_folder())
         .expect("今のシェル");
     let balloon = crate::ghost_session::seat_current(&rig.world, seat)
@@ -345,12 +338,7 @@ fn script_balloon_change_on_b_starts_on_b_only() {
     let mut now = rig.frame_time();
     let started = rig.pump_input_until(|rig| {
         now = now + dola::TimeSpan::from_millis(100);
-        if let Some(dispatcher) = rig
-            .world
-            .non_send::<GhostSeats>()
-            .get(b)
-            .and_then(|s| s.dispatcher())
-        {
+        if let Some(dispatcher) = seat_ghost(&rig.world, b).and_then(|s| s.dispatcher()) {
             let _ = dispatcher.send(areka_ghost::dispatcher::DispatcherMsg::Tick { now });
         }
         skin_switching(rig, a) || skin_switching(rig, b)
@@ -432,10 +420,7 @@ fn ghost_switch_keeps_the_seat_and_renames_it() {
 fn descript_reload_rewrites_the_seat_names() {
     let mut rig = running_a(vec![("A", a_script())]);
     let seat = first_seat(&rig.world).expect("A の席");
-    let root = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    let root = seat_ghost(&rig.world, seat)
         .map(|s| s.ghost_dir().to_path_buf())
         .expect("A のフォルダ");
     rename_in_descript(&root, "A2");

@@ -12,6 +12,7 @@
 //! 絶対パス）は [`skin_ref_name`]・[`skin_ref_path`]（`areka_runtime::skin_switch`）の 1 か所に置き、差し替えの相の
 //! `OnShellChanged`／`OnBalloonChange` も同じものを使う。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -413,7 +414,10 @@ impl SwitchContext {
                 "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
             );
         };
-        let Some(session) = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)) else {
+        let (Some(ghost), Some(session)) = (
+            seat_ghost(world, seat),
+            world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)),
+        ) else {
             missing("ghost_slot");
             return None;
         };
@@ -429,20 +433,20 @@ impl SwitchContext {
             missing("wiring");
             return None;
         }
-        let Some(kanade) = session.kanade().cloned() else {
+        let Some(kanade) = ghost.kanade().cloned() else {
             missing("kanade");
             return None;
         };
-        if session.seriko_sink().is_none() {
+        if ghost.seriko().is_none() {
             missing("seriko_sink");
             return None;
         }
         Some(Self {
             roots: ctx.roots.clone(),
-            ghost_dir: session.ghost_dir().to_path_buf(),
+            ghost_dir: ghost.ghost_dir().to_path_buf(),
             kanade,
-            current_shell: session.current_shell_folder(),
-            current_shell_dir: session.current_shell_dir().map(Path::to_path_buf),
+            current_shell: ghost.current_shell_folder(),
+            current_shell_dir: ghost.current_shell_dir().map(Path::to_path_buf),
             current_balloon: current.balloon.folder.clone(),
             balloon_dir: current.balloon.dir.clone(),
             compose_mode: session.compose_mode(),

@@ -3,6 +3,7 @@
 //! 止まりの知らせは終わる相 [`run_ghost_quit_phase`](crate::ghost_quit::run_ghost_quit_phase) が汲み、予約の無い止まりを [`on_seat_stopped`] へ渡す。
 
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,7 @@ use super::*;
 use crate::boot_resolve::{read_last_ghost, read_session_mark};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::first_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch::switch_in_flight;
 use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig, standard_script};
 
@@ -131,10 +132,7 @@ pub(super) fn seats(rig: &SwitchRig) -> Vec<GhostSeatId> {
 }
 
 pub(super) fn alive(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .is_some_and(|s| s.runtime().is_some())
+    seat_ghost(&rig.world, seat).is_some_and(|s| s.runtime().is_some())
 }
 
 /// 起動中の印・最後に使ったゴースト。
@@ -189,12 +187,7 @@ pub(crate) fn finish(rig: &mut SwitchRig) {
 }
 
 fn tick(rig: &SwitchRig, seat: GhostSeatId, now: dola::TimePoint) {
-    if let Some(dispatcher) = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .and_then(|s| s.dispatcher())
-    {
+    if let Some(dispatcher) = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher()) {
         let _ = dispatcher.send(DispatcherMsg::Tick { now });
     }
 }

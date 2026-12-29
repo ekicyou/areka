@@ -10,7 +10,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_user_data::profile_areka_root;
 
 use super::*;
-use crate::ghost_seats_test_support::{session_for_test, session_for_test_mut};
+use crate::ghost_seats_test_support::{ghost_for_test, ghost_for_test_mut, session_for_test};
 use crate::ghost_session::GhostBootInputsSource;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, script_without_unload, standard_script,
@@ -34,12 +34,13 @@ fn running_a() -> SwitchRig {
 
 /// 置き場の単位の窓の側（seriko・loop ticker・束）と実行系の有無。単位が無ければ `None`。
 fn slot_shape(rig: &SwitchRig) -> Option<(bool, bool, bool, bool)> {
+    let ghost = ghost_for_test(&rig.world)?;
     session_for_test(&rig.world).map(|s| {
         (
             s.seriko.is_some(),
             s.loop_ticker.is_some(),
             s.sink_sources().is_some(),
-            s.runtime().is_some(),
+            ghost.runtime().is_some(),
         )
     })
 }
@@ -63,12 +64,12 @@ fn kanade_answers(kanade: &std::sync::mpsc::Sender<KanadeMsg>) -> bool {
 fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
     let mut rig = running_a();
     let (first, sender_gone, second_none) = {
-        let session = session_for_test_mut(&mut rig.world).expect("A が置き場に在る");
-        let first = session.split_runtime();
+        let ghost = ghost_for_test_mut(&mut rig.world).expect("A が置き場に在る");
+        let first = ghost.split_runtime();
         (
             first,
-            session.kanade().is_none(),
-            session.split_runtime().is_none(),
+            ghost.kanade().is_none(),
+            ghost.split_runtime().is_none(),
         )
     };
     let old_down = first.map(|old| old.shutdown(CloseReason::System).is_ok());
@@ -90,14 +91,14 @@ fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
 #[test]
 fn rebuilt_runtime_is_attached_to_the_same_unit() {
     let mut rig = running_a();
-    let old_kanade = session_for_test(&rig.world).and_then(|s| s.kanade().cloned());
-    let boot_key = |rig: &SwitchRig| session_for_test(&rig.world).and_then(|s| s.seat_ghost.boot());
+    let old_kanade = ghost_for_test(&rig.world).and_then(|s| s.kanade().cloned());
+    let boot_key = |rig: &SwitchRig| ghost_for_test(&rig.world).and_then(|s| s.boot());
     let old_key = boot_key(&rig).expect("起こした実行系の鍵が在る");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
     let new_key = boot_key(&rig);
-    let new_answers = session_for_test(&rig.world)
+    let new_answers = ghost_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .is_some_and(|k| kanade_answers(&k));
     let old_dead = old_kanade.is_some_and(|k| !kanade_answers(&k));
@@ -181,7 +182,7 @@ fn boot_failure_returns_the_unit_without_runtime_to_the_slot() {
 #[test]
 fn rebuilt_runtime_keeps_the_shell_alias_folder() {
     let mut rig = running_a();
-    let ghost_dir = session_for_test(&rig.world)
+    let ghost_dir = ghost_for_test(&rig.world)
         .map(|s| s.ghost_dir().to_path_buf())
         .expect("A が置き場に在る");
     let tmp = temp_path_kit::TempPath::under_target("rebuild-shell-alias");
@@ -204,13 +205,13 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
             ..areka_ghost::Aliases::default()
         });
     }
-    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+    let moved = crate::ghost_seats_test_support::ghost_for_test_mut(&mut rig.world)
         .is_some_and(|s| s.set_shell_dir(alias.clone(), profile_areka_root(&alias)));
     assert!(moved, "エイリアスへ移せた");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let mounted =
-        session_for_test(&rig.world).and_then(|s| s.runtime().map(|r| r.mount().shell.dir.clone()));
+        ghost_for_test(&rig.world).and_then(|s| s.runtime().map(|r| r.mount().shell.dir.clone()));
     assert!(rig.shutdown(), "降ろせる");
 
     assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");

@@ -579,7 +579,7 @@ fn boot_first_ghost(
     let session = ghost_session::boot_ghost(world, inputs, descript, ghost, balloon);
     // LogSink へ倒れたら、このプロセスは終わり方によらず印を残す。帰結を 1 件だけ記録する（倒れた先の
     // 成否は `boot_ghost` が記録済み）。argv なら印に触れないので `debug!`。
-    if session.logsink_fallback() {
+    if session.seated.logsink_fallback() {
         if argv_session {
             tracing::debug!(
                 event = "session_mark_pinned_by_fallback",
@@ -635,14 +635,12 @@ fn after_run(world: &mut World) -> AfterRun {
     };
     let seat = ghost_seats_shutdown::lead_seat(world);
     let seats = ghost_seats_shutdown::take_seats_for_exit(world);
-    let logsink_fallback = seats
-        .iter()
-        .any(|s| ghost_session::GhostSession::logsink_fallback(&s.session));
+    let logsink_fallback = seats.iter().any(|s| s.session.seated.logsink_fallback());
     let roster = world.remove_resource::<SeatRoster>();
-    let session = seats
+    let ghost = seats
         .iter()
         .find(|s| Some(s.seat) == seat)
-        .map(|s| &s.session);
+        .map(|s| &s.session.ghost);
     let first = world
         .get_resource::<exit::FirstExit>()
         .map(|first| first.0.clone());
@@ -694,8 +692,8 @@ fn after_run(world: &mut World) -> AfterRun {
                 }),
         ),
         _ => (
-            session
-                .and_then(ghost_session::GhostSession::ghost_name)
+            ghost
+                .and_then(|g| g.names()?.name.clone())
                 .or_else(|| current.and_then(|c| c.ghost.folder.clone())),
             current
                 .map(|c| c.cfg.ghost_root.clone())

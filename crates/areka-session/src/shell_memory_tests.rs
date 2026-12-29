@@ -18,11 +18,11 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
-use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test, session_for_test};
 use crate::ghost_session::boot_shell_tests::{
     add_hidden_shell_from, mounted_shell, remember_shell,
 };
-use crate::ghost_session::{GhostSession, RuntimeRebuild, rebuild_runtime_in_place};
+use crate::ghost_session::{GhostSession, RuntimeRebuild, SeatedSession, rebuild_runtime_in_place};
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, boot_context, copy_tree, standard_script,
 };
@@ -74,13 +74,13 @@ fn scripted() -> FakeShiori {
 }
 
 fn kept(rig: &SwitchRig) -> Option<String> {
-    let runtime = session_for_test(&rig.world)?.runtime()?;
+    let runtime = ghost_for_test(&rig.world)?.runtime()?;
     let kvs = runtime.sylphya_reader().kvs(AskerId::new("test"));
     kvs.get_in(PersistScope::Shell, KEPT)
 }
 
 fn put(rig: &SwitchRig, value: &str) {
-    let runtime = session_for_test(&rig.world).unwrap().runtime().unwrap();
+    let runtime = ghost_for_test(&rig.world).unwrap().runtime().unwrap();
     let kvs = runtime.sylphya_reader().kvs(AskerId::new("test"));
     assert_eq!(
         kvs.put(PersistScope::Shell, &[(KEPT, value)]),
@@ -200,7 +200,7 @@ fn both_boots_keep_the_top_shell_untouched() {
         let memory = ghost_side(&rig.root.ghost_dir("A"), "id-DRESS-ID");
         let ((), events) = capture(|| rig.boot("A"));
         assert_eq!(
-            session_for_test(&rig.world).map(GhostSession::logsink_fallback),
+            session_for_test(&rig.world).map(SeatedSession::logsink_fallback),
             Some(fallback)
         );
         assert_eq!(mounted_shell(&rig), Some(dress.clone()));

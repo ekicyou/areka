@@ -3,6 +3,7 @@
 //! メニューと台本の受け口は、対象を解く前の要求 [`RawUpdateRequest`] を窓口へ運び、窓口が解いた
 //! 依頼 [`UpdateOrder`] を手続きへ渡す。取得・照合・確定は `areka-update` のエンジンに任せる。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::exit_wait::{self, WorkGate};
-use areka_session::ghost_session::{GhostSeats, seat_current};
+use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::switch_in_flight;
 
 pub(crate) mod desk;
@@ -212,14 +213,14 @@ fn judge(
     if switch_in_flight(world, seat).is_some() {
         return SubmitVerdict::NotSteady;
     }
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
-    let (Some(ctx), Some(session)) = (world.get_resource::<BootContext>(), session) else {
+    let (Some(ctx), Some(ghost)) = (world.get_resource::<BootContext>(), seat_ghost(world, seat))
+    else {
         return SubmitVerdict::NoContext;
     };
-    let Some(kanade) = session.kanade().cloned() else {
+    let Some(kanade) = ghost.kanade().cloned() else {
         return SubmitVerdict::NoContext;
     };
-    let ghost_dir = session.ghost_dir().to_path_buf();
+    let ghost_dir = ghost.ghost_dir().to_path_buf();
     let ghost_folder = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
     let roots = ctx.roots.clone();
     let targets = desk::resolve_targets(world, seat, &raw);

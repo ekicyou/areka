@@ -23,7 +23,7 @@
 //! 時刻だけが kanade へ届く変異では、呼び出しの並びも捕捉窓の error も止めない回と同じまま、
 //! 「解いた直後に UNLOAD していた」だけが赤になる（締切が切れたことを見ているのはこの観測だけ）。
 
-use crate::ghost_seats_test_support::session_for_test;
+use crate::ghost_seats_test_support::ghost_for_test;
 use areka_placement::seat::SeatMapForTest as _;
 use std::path::absolute;
 
@@ -147,7 +147,7 @@ fn lap(stall: Option<Stall>, advance_ms: u64) -> Lap {
 /// 待ってから、A が UNLOAD していたかを返す（受け口は届いた順に捌かれる＝それまでに届いていた入力は
 /// 捌き終えている）。
 fn drained_then_unloaded(rig: &SwitchRig) -> bool {
-    let kanade = session_for_test(&rig.world)
+    let kanade = ghost_for_test(&rig.world)
         .and_then(|session| session.kanade().cloned())
         .expect("置き場に A の kanade がある");
     let (reply, rx) = areka_actor::reply_channel();

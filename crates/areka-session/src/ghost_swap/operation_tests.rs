@@ -1,5 +1,6 @@
 //! トークの完了を待つ操作が、持っている台本と待ち合わずに進むことのテスト（操作ごとに 1 本）。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::panic::Location;
 use std::time::Duration;
 
@@ -97,8 +98,8 @@ pub(super) fn run(rig: &mut SwitchRig, mut done: impl FnMut(&SwitchRig) -> bool)
         || {
             at = at + TimeSpan::from_millis(100);
             for seat in seats(&rig.world) {
-                let sessions = rig.world.non_send::<GhostSeats>();
-                if let Some(dispatcher) = sessions.get(seat).and_then(|s| s.dispatcher()) {
+                if let Some(dispatcher) = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher())
+                {
                     let _ = dispatcher.send(DispatcherMsg::Tick { now: at });
                 }
             }
@@ -139,8 +140,7 @@ fn idle(rig: &SwitchRig, seat: GhostSeatId) -> bool {
 
 /// 時刻のイベントを 1 回送り、返事の台本が待ち行列に並ぶのを待つ。
 fn hold_own_talk(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    let sessions = rig.world.non_send::<GhostSeats>();
-    let kanade = sessions.get(seat).and_then(|s| s.kanade()).expect("kanade");
+    let kanade = seat_kanade(&rig.world, seat).expect("kanade");
     kanade
         .send(KanadeMsg::Tick { now: dola::now() })
         .expect("kanade が動いている");
@@ -451,7 +451,7 @@ fn boot_script_held_before_binding_plays_after_the_welcome() {
         let held = rig.wait_for(|| board(&rig.world).held_by(key).is_some());
         // 定常の知らせは後で手で届ける（進行役と同じ段の終わりの相が先に汲まないようにする）。
         let steady = rig.wait_for(|| {
-            let mut notices = session.notices().try_iter();
+            let mut notices = session.seated.notices().try_iter();
             notices.any(|notice| matches!(notice, KanadeNotice::Steady))
         });
         seat_for_test(&mut rig.world, session);

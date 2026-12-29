@@ -1,6 +1,7 @@
 //! ゴーストの切替の止まりと知らせの捌き。
 
 use super::*;
+use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 /// 席の予約の下で届いた停止通知を切替の段で振り分ける。
@@ -228,10 +229,10 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
 pub(super) fn record_steady_memory(world: &mut World, seat: GhostSeatId, attempt: WelcomeAttempt) {
     let ctx = world.get_resource::<BootContext>();
     let current = seat_current(world, seat);
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
-    let runtime = session.and_then(|s| s.runtime());
+    let seated = seat_ghost(world, seat);
+    let runtime = seated.and_then(|g| g.runtime());
     let (Some(ctx), Some(current), Some(runtime)) = (ctx, current, runtime) else {
-        let reason = match (ctx.is_some(), current.is_some(), session.map(|_| true)) {
+        let reason = match (ctx.is_some(), current.is_some(), seated.map(|_| true)) {
             (false, _, _) => "boot_context",
             (true, false, _) => "seat_current",
             (true, true, None | Some(false)) => "ghost_slot",

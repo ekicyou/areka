@@ -15,6 +15,7 @@
 //! 窓口は旗を持たず定常到達の回数だけを数える: 送り直しの頼みは、前に送った後に定常到達が
 //! 届いているときだけ送る。起床の旗は立てない。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,7 +43,7 @@ use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
-use areka_session::ghost_session::{GhostSeats, seat_current};
+use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{record_last_installed, switch_in_flight};
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
@@ -567,10 +568,10 @@ fn reply_to<T: Send>(reply: ReplySender<T>, value: T) -> bool {
 /// 今のゴーストの素性（席の決めと置き場のゴーストから引く・どちらかが無ければ None）。
 fn ghost_facts(world: &World) -> Option<GhostFacts> {
     let (ctx, seat) = (world.get_resource::<BootContext>()?, order_seat(world)?);
-    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
-    let dir = session.ghost_dir();
+    let ghost = seat_ghost(world, seat)?;
+    let dir = ghost.ghost_dir();
     let folder = seat_current(world, seat)?.ghost.folder.clone();
-    let name = session
+    let name = ghost
         .names()
         .and_then(|n| n.name.clone())
         .or_else(|| folder.clone())
@@ -609,10 +610,7 @@ fn send_held(world: &mut World) {
         return;
     }
     let switching = switch_in_flight(world, seat).is_some();
-    let kanade = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|s| s.kanade().cloned());
+    let kanade = seat_kanade(world, seat).cloned();
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
         return;
     };

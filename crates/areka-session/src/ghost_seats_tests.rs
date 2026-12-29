@@ -1,4 +1,5 @@
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::{Path, PathBuf};
 
 use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
@@ -44,7 +45,7 @@ fn unseating_one_of_two_seats_leaves_the_other_seated() {
 
     let down = unseat(&mut world, b).expect("降ろした席のゴーストが返る");
 
-    assert_eq!(down.ghost_dir(), Path::new(r"C:\ghosts\b"));
+    assert_eq!(down.ghost.ghost_dir(), Path::new(r"C:\ghosts\b"));
     let index = world.resource::<GhostSeatIndex>();
     assert_eq!(index.in_boot_order().collect::<Vec<_>>(), vec![a]);
     assert!(
@@ -54,7 +55,7 @@ fn unseating_one_of_two_seats_leaves_the_other_seated() {
     let seats = world.non_send::<GhostSeats>();
     assert!(seats.get(b).is_none());
     assert_eq!(
-        seats.get(a).map(|s| s.ghost_dir().to_path_buf()),
+        seat_ghost(&world, a).map(|s| s.ghost_dir().to_path_buf()),
         Some(PathBuf::from(r"C:\ghosts\a"))
     );
 }

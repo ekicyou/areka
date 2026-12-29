@@ -4,6 +4,7 @@
 //! 偽物にする。確かめること: 値はゴーストの側に入って残り、シェルのフォルダの木には何も足されないこと・
 //! ゴーストの中のシェルやほかのゴーストの値と混ざらないこと・識別子が変わっても前の置き場が残ること。
 
+use areka_interface::seat_ghost::seat_ghost;
 use areka_session::ghost_session::ghost_seats::{
     store_session_for_test, take_seat_session_for_test,
 };
@@ -17,7 +18,7 @@ use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_runtime::session_hooks::SessionHooks;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
-use areka_session::ghost_session::{GhostSeatOrigin, GhostSeats};
+use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{
@@ -128,8 +129,9 @@ fn set_shell(rig: &mut SwitchRig, dir: &Path) {
 }
 
 fn kvs(rig: &SwitchRig, seat: GhostSeatId) -> areka_sylphya::Kvs {
-    let seats = rig.world.non_send::<GhostSeats>();
-    let runtime = seats.get(seat).and_then(|s| s.runtime()).expect("実行系");
+    let runtime = seat_ghost(&rig.world, seat)
+        .and_then(|s| s.runtime())
+        .expect("実行系");
     runtime.sylphya_reader().kvs(AskerId::new("test"))
 }
 

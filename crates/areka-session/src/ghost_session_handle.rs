@@ -1,50 +1,43 @@
-//! `GhostSession` の窓口（名前・実行系・送り手の取り出しと降ろす手順）。
+//! セッションの窓口（席に在る間の残りの読み口・実行系の付け直し・降ろす手順）。
 
 use super::*;
 use crate::seat_reaper::SessionRemains;
 use areka_ghost::sink::BootKey;
-use areka_interface::seat_ghost::SeatGhostParts;
+use areka_interface::seat_ghost::{SeatGhostParts, seat_ghost, seat_ghost_mut};
 
-impl GhostSession {
-    /// 告知の場面が使うゴースト名（fallback の起動に失敗して実行系が無ければ `None`）。
-    pub fn ghost_name(&self) -> Option<String> {
-        self.names().and_then(|n| n.name.clone())
+/// 席の実行系を付け直し、新しい知らせの受信端を席に置く（kanade の送出端は新しい実行系から写す）。
+/// 付いていた実行系は降ろさずに落ちるので、先に [`SeatGhost::split_runtime`] で外しておくこと
+/// （外し忘れは `error!`）。席に残っていた知らせは汲んで捨てる。席にセッションが無ければ付けずに実行系を返す。
+pub(super) fn attach_runtime(
+    world: &mut World,
+    seat: GhostSeatId,
+    (runtime, boot): (areka_ghost::GhostRuntime, BootKey),
+    notices: Receiver<KanadeNotice>,
+) -> Option<areka_ghost::GhostRuntime> {
+    let seated = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
+    let (Some(ghost), Some(session)) = (seat_ghost(world, seat), seated) else {
+        return Some(runtime);
+    };
+    session.drain_notices_on_remove(seat, ghost);
+    if ghost.runtime().is_some() {
+        tracing::error!(
+            ghost_dir = %ghost.ghost_dir().display(),
+            "実行系を外さずに付け直した（前の実行系は降ろさずに落ちる）"
+        );
     }
-
-    /// Reference のゴーストの名前（[`SeatGhost::ref_name`]）。
-    pub(crate) fn ref_name(&self) -> String {
-        self.seat_ghost.ref_name()
+    if let Some(ghost) = seat_ghost_mut(world, seat) {
+        ghost.attach_runtime(runtime, boot);
     }
-
-    /// ゴーストの名前情報（descript の `name`・`sakura.name` ほか）。実行系が無ければ `None`。
-    pub fn names(&self) -> Option<&GhostNames> {
-        self.seat_ghost.names()
+    if let Some(session) = world.non_send_mut::<GhostSeats>().get_mut(seat) {
+        session.notices = notices;
     }
+    None
+}
 
-    /// ゴーストの実行系（定常到達の記憶を、そのゴーストの記憶の書き手へ投函する）。無ければ `None`。
-    pub fn runtime(&self) -> Option<&areka_ghost::GhostRuntime> {
-        self.seat_ghost.runtime()
-    }
-
+impl SeatedSession {
     /// 窓への結線が成立せず LogSink の起動へ倒れた単位か（印の判定の材料）。
     pub fn logsink_fallback(&self) -> bool {
         self.logsink_fallback
-    }
-
-    /// kanade への送出端（切替の要求を送る）。実行系が無ければ `None`。
-    pub fn kanade(&self) -> Option<&Sender<KanadeMsg>> {
-        self.seat_ghost.kanade()
-    }
-
-    /// seriko の送り手の複製（シェル・バルーンの差し替えを頼む）。結線ありの腕でなければ `None`。
-    pub fn seriko_sink(&self) -> Option<&areka_seriko::SerikoSink> {
-        self.seat_ghost.seriko()
-    }
-
-    /// 実行系の記憶の書き手（差し替えの後始末が `LastShell`／`LastBalloon` を投函する）。
-    /// 実行系が無ければ `None`（テスト用の組み立ては [`GhostSession::with_memory_publisher`] の値）。
-    pub(crate) fn memory_publisher(&self) -> Option<&areka_sylphya::SylphyaPublisher> {
-        self.seat_ghost.memory_publisher()
     }
 
     /// 起動で読んだ合成の色空間（シェル・バルーンの切り替えはこの値で作り直す）。
@@ -52,112 +45,14 @@ impl GhostSession {
         self.compose_mode
     }
 
-    /// 今のシェルのフォルダ名（実行系のマウントの末尾）。実行系が無ければ `None`。
-    pub fn current_shell_folder(&self) -> Option<String> {
-        let name = self.current_shell_dir()?.file_name()?;
-        Some(name.to_string_lossy().into_owned())
-    }
-
-    /// 今のシェルのフォルダ（実行系のマウント）。実行系が無ければ `None`。
-    pub fn current_shell_dir(&self) -> Option<&Path> {
-        self.seat_ghost.current_shell_dir()
-    }
-
-    /// 今のシェルのフォルダとシェルの層の記憶の置き場を書き換える（実行系へ委ねる）。実行系が無ければ偽。
-    pub fn set_shell_dir(&mut self, dir: PathBuf, memory_root: PathBuf) -> bool {
-        self.seat_ghost.set_shell_dir(dir, memory_root)
-    }
-
-    /// sylphya のバルーンの層を付け替える（実行系へ委ねる）。実行系が無ければ偽。
-    pub fn set_balloon_dir(&self, dir: &Path) -> bool {
-        self.seat_ghost.set_balloon_dir(dir)
-    }
-
-    /// 実行系だけを外す（窓の側＝seriko・ticker・送り手・束は残る）。
-    /// kanade の送出端も外す。実行系が無ければ `None`。
-    pub fn split_runtime(&mut self) -> Option<areka_ghost::GhostRuntime> {
-        self.seat_ghost.split_runtime()
-    }
-
-    /// 新しい実行系とその知らせの受信端を付け、kanade の送出端を写す。付いていた実行系は降ろさずに
-    /// 落ちるので、先に [`GhostSession::split_runtime`] で外しておくこと（外し忘れは `error!`）。
-    pub fn attach_runtime(
-        &mut self,
-        (runtime, boot): (areka_ghost::GhostRuntime, BootKey),
-        notices: Receiver<KanadeNotice>,
-    ) {
-        if self.runtime().is_some() {
-            tracing::error!(
-                ghost_dir = %self.ghost_dir().display(),
-                "実行系を外さずに付け直した（前の実行系は降ろさずに落ちる）"
-            );
-        }
-        self.seat_ghost.attach_runtime(runtime, boot);
-        self.notices = notices;
-    }
-
     /// 受け口の送出端の束（結線ありの腕だけ `Some`）。
     pub fn sink_sources(&self) -> Option<&CueSinkSources> {
         self.sinks.as_ref()
     }
 
-    /// ゴーストの名前を替える（実行系へ委ねる）。実行系が無ければ偽。
-    pub fn set_names(&mut self, names: GhostNames) -> bool {
-        self.seat_ghost.set_names(names)
-    }
-
-    /// テスト用の組み立てに記憶の書き手を持たせる（差し替えの後始末の記憶を観測するため）。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_memory_publisher(mut self, publisher: areka_sylphya::SylphyaPublisher) -> Self {
-        self.seat_ghost = self.seat_ghost.with_memory_publisher(publisher);
-        self
-    }
-
-    /// テスト用の組み立てに seriko の送り手を持たせる（切替の入口の文脈の判定を通すため）。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_seriko_sink(mut self, sink: areka_seriko::SerikoSink) -> Self {
-        self.seat_ghost = self.seat_ghost.with_seriko(sink);
-        self
-    }
-
-    /// 実行系を持たない置き場の中身（テスト用）: kanade への送出端と根だけを持つ。
-    /// 降ろすもの（実行系・seriko・ticker）が無いので `shutdown` は何もせず `Ok` を返す。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn for_test(kanade: Option<Sender<KanadeMsg>>, ghost_dir: PathBuf) -> Self {
-        Self {
-            seat_ghost: SeatGhost::for_test(kanade, ghost_dir),
-            seriko: None,
-            loop_ticker: None,
-            sinks: None,
-            notices: mpsc::channel().1,
-            logsink_fallback: false,
-            compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
-            runtime_wiring: None,
-        }
-    }
-
     /// 起動の結線が組んだ毎フレームの相の結線を取り出す（席を据える所が席の表へ移す）。
     pub(crate) fn take_runtime_wiring(&mut self) -> Option<areka_runtime::frame::RuntimeWiring> {
         self.runtime_wiring.take()
-    }
-
-    /// 別のスレッドで降ろすために、毎フレームの相の結線を外して包む（テスト用・結線は呼び手が降ろし終えるまで持つ）。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn into_sendable_for_test(
-        mut self,
-    ) -> (
-        SendableSessionForTest,
-        Option<areka_runtime::frame::RuntimeWiring>,
-    ) {
-        let wiring = self.runtime_wiring.take();
-        (SendableSessionForTest(self), wiring)
-    }
-
-    /// 台詞を進める Tick の注入口（テスト用・時計を止めて起こした実行系の dispatcher）。
-    /// 実行系が無ければ `None`。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn dispatcher(&self) -> Option<&Sender<areka_ghost::dispatcher::DispatcherMsg>> {
-        self.runtime().map(|r| r.dispatcher())
     }
 
     /// kanade の知らせの受信端（終わりの相が汲む）。
@@ -172,7 +67,7 @@ impl GhostSession {
     }
 
     /// 降ろす席の受信端に残った知らせを汲み、件数と種類を記録して捨てる。
-    pub(crate) fn drain_notices_on_remove(&self, seat: GhostSeatId) {
+    pub(crate) fn drain_notices_on_remove(&self, seat: GhostSeatId, ghost: &SeatGhost) {
         let kinds: Vec<&'static str> = self.notices.try_iter().map(|n| notice_kind(&n)).collect();
         if kinds.is_empty() {
             return;
@@ -180,16 +75,60 @@ impl GhostSession {
         tracing::warn!(
             event = "seat_notices_discarded",
             seat = %seat,
-            ghost = %ghost_seats::seat_names(self).name,
+            ghost = %ghost_seats::seat_names(ghost).name,
             count = kinds.len(),
             kinds = ?kinds,
             "降ろす席の受信端に残った kanade の知らせを捨てる"
         );
     }
+}
 
-    /// 起こしたゴーストの根（実行系が無くても起動に渡した根を返す）。
-    pub fn ghost_dir(&self) -> &Path {
-        self.seat_ghost.ghost_dir()
+impl GhostSession {
+    /// テスト用の組み立てに記憶の書き手を持たせる（差し替えの後始末の記憶を観測するため）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_memory_publisher(mut self, publisher: areka_sylphya::SylphyaPublisher) -> Self {
+        self.ghost = self.ghost.with_memory_publisher(publisher);
+        self
+    }
+
+    /// テスト用の組み立てに seriko の送り手を持たせる（切替の入口の文脈の判定を通すため）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_seriko_sink(mut self, sink: areka_seriko::SerikoSink) -> Self {
+        self.ghost = self.ghost.with_seriko(sink);
+        self
+    }
+
+    /// 実行系を持たないセッション（テスト用）: kanade への送出端と根だけを持つ。
+    /// 降ろすもの（実行系・seriko・ticker）が無いので `shutdown` は何もせず `Ok` を返す。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn for_test(
+        kanade: Option<mpsc::Sender<areka_kanade::KanadeMsg>>,
+        ghost_dir: PathBuf,
+    ) -> Self {
+        Self {
+            ghost: SeatGhost::for_test(kanade, ghost_dir),
+            seated: SeatedSession {
+                seriko: None,
+                loop_ticker: None,
+                sinks: None,
+                notices: mpsc::channel().1,
+                logsink_fallback: false,
+                compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
+                runtime_wiring: None,
+            },
+        }
+    }
+
+    /// 別のスレッドで降ろすために、毎フレームの相の結線を外して包む（テスト用・結線は呼び手が降ろし終えるまで持つ）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn into_sendable_for_test(
+        mut self,
+    ) -> (
+        SendableSessionForTest,
+        Option<areka_runtime::frame::RuntimeWiring>,
+    ) {
+        let wiring = self.seated.runtime_wiring.take();
+        (SendableSessionForTest(self), wiring)
     }
 
     /// 降ろす: ① loop ticker の停止（seriko の送り手の複製と束も落とす）→ ② ゴースト実行系の
@@ -227,7 +166,8 @@ impl GhostSession {
         // 永遠に待って hang する。呼び手は ticker の JoinHandle を持たず直接 join できないが、③ の join が
         // 全 Sender drop まで block するので ticker worker の終端を待つ形になる。失敗（既に終端済み）は
         // shutdown の期待事象なので `debug!`。
-        if let Some(ticker) = self.loop_ticker {
+        let Self { ghost, seated } = self;
+        if let Some(ticker) = seated.loop_ticker {
             match ticker.send(areka_ghost::ticker::TickerMsg::Close) {
                 Ok(()) => tracing::info!(
                     "seriko: loop ticker を Close しました（終了順序①・SERIKO 再生ループ停止）"
@@ -247,12 +187,12 @@ impl GhostSession {
             kanade,
             seriko: _session_sink,
             ghost_dir: _,
-        } = self.seat_ghost.into_parts();
+        } = ghost.into_parts();
         SessionRemains {
             ghost: runtime.map(|(runtime, _)| runtime),
-            seriko: self.seriko,
+            seriko: seated.seriko,
             _kanade: kanade,
-            _notices: self.notices,
+            _notices: seated.notices,
         }
     }
 }
@@ -278,7 +218,7 @@ impl SendableSessionForTest {
     }
 }
 
-// SAFETY: `GhostSession` で `Send` でない欄は `runtime_wiring`（`Rc` を持つ結線）だけで、
+// SAFETY: `GhostSession` で `Send` でない欄は `seated` の `runtime_wiring`（`Rc` を持つ結線）だけで、
 // 包むのは `into_sendable_for_test` がその欄を `None` にした後に限る（包みは外から組めない）。
 #[cfg(any(test, feature = "test-support"))]
 unsafe impl Send for SendableSessionForTest {}

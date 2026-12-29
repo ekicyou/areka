@@ -1,5 +1,6 @@
 //! 他のゴーストへのイベントの送りと、1 つのタグの結果をまとめた失敗のイベント。
 
+use areka_interface::seat_ghost::seat_kanade;
 use std::sync::Arc;
 
 use areka_actor::{ReplyReceiver, reply_channel};
@@ -8,7 +9,6 @@ use areka_placement::seat::{GhostSeatId, in_seat_map_mut, seat_ghost_name, seats
 use areka_runtime::other_ghost_cue::{OtherGhostSend, OtherGhostVerb};
 use bevy_ecs::world::World;
 
-use crate::ghost_session::GhostSeats;
 use crate::other_ghost_failure::{Failure, FailureReason, failure_references, reason_of};
 use crate::other_ghost_line::OtherGhostLink;
 use crate::other_ghost_notice::recipients;
@@ -148,11 +148,7 @@ fn send_to(
 }
 
 pub(crate) fn send_kanade(world: &World, seat: GhostSeatId, msg: KanadeMsg) -> bool {
-    world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|session| session.kanade())
-        .is_some_and(|k| k.send(msg).is_ok())
+    seat_kanade(world, seat).is_some_and(|k| k.send(msg).is_ok())
 }
 
 /// 各席の控えの待ちを覗き、全部が決まった控えを取り出して、失敗があれば送り手へ失敗のイベントを送る。

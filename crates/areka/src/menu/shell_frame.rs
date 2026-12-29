@@ -7,6 +7,7 @@
 //! ゴーストを起こすたびに `ghost_session::boot_wired` が `wire_menu` の直後でやり直す。
 //! 子の並べ方は「バルーン」枠（`balloon_frame`）と共有する（[`skin_frame`]）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -19,7 +20,6 @@ use bevy_ecs::world::World;
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_interface::boot_context::BootContext;
 use areka_placement::seat::seat_ghost_name;
-use areka_session::ghost_session::GhostSeats;
 use areka_session::shell_balloon_switch::{SkinOrigin, SkinRequest, SkinSpec, request_skin_switch};
 
 /// 「シェル」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
@@ -29,10 +29,7 @@ pub(crate) fn register(world: &mut World) {
 
 /// 「シェル」枠の項目。置き場のゴーストが無ければ選べない見出しだけ。
 fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
-    let Some(session) = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(menu.seat))
-    else {
+    let Some(ghost) = seat_ghost(world, menu.seat) else {
         tracing::trace!(
             event = "menu_shell_frame_no_ghost",
             seat = %menu.seat,
@@ -50,12 +47,12 @@ fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
         );
         return skin_frame(Frame::Shell, SkinKind::Shell, Vec::new(), None);
     };
-    let listed = shells_for(&ctx.roots, session.ghost_dir(), false).listed;
+    let listed = shells_for(&ctx.roots, ghost.ghost_dir(), false).listed;
     let is_shared =
-        |dir: &Path| shell_tier(&ctx.roots, session.ghost_dir(), dir) == ShellTier::Shared;
+        |dir: &Path| shell_tier(&ctx.roots, ghost.ghost_dir(), dir) == ShellTier::Shared;
     // 同じフォルダ名でも、最上位かどうかが違えば着ていない方のシェルなので印を付けない。
-    let current = session.current_shell_folder().filter(|folder| {
-        session.current_shell_dir().is_some_and(|worn| {
+    let current = ghost.current_shell_folder().filter(|folder| {
+        ghost.current_shell_dir().is_some_and(|worn| {
             listed.iter().any(|entry| {
                 same_folder_name(&entry.identity.folder, folder)
                     && is_shared(&entry.dir) == is_shared(worn)

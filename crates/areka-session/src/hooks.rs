@@ -4,17 +4,17 @@
 //! `areka-runtime` の呼び手に残る）。
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
 
 use areka_interface::reload_in_flight::{skin_applied, skin_is_reload};
+use areka_interface::seat_ghost::{
+    SeatGhost, seat_ghost, seat_ghost_mut, seat_kanade, seat_ref_name, seat_seriko,
+};
 use areka_interface::skin::{SkinCandidate, SkinKind};
-use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
-use areka_seriko::SerikoSink;
 use bevy_ecs::world::World;
 
 use crate::boot_resolve::{record_last_balloon, record_last_shell};
-use crate::ghost_session::{GhostSeats, GhostSession, seat_current, seat_current_mut};
+use crate::ghost_session::{seat_current, seat_current_mut};
 use crate::ghost_switch::switch_in_flight;
 use crate::reload;
 use crate::shell_memory;
@@ -22,9 +22,9 @@ use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
 use areka_runtime::session_hooks::SessionHooks;
 
 const HOOKS: SessionHooks = SessionHooks {
-    kanade: kanade_of,
-    seriko_sink: seriko_sink_of,
-    ghost_ref_name,
+    kanade: seat_kanade,
+    seriko_sink: seat_seriko,
+    ghost_ref_name: seat_ref_name,
     ghost_folder,
     set_shell_dir,
     set_current_balloon,
@@ -43,43 +43,19 @@ pub fn install(world: &mut World) {
     world.insert_resource(HOOKS);
 }
 
-/// 席のゴースト（無ければ `None`）。
-pub(super) fn session_of(world: &World, seat: GhostSeatId) -> Option<&GhostSession> {
-    world.get_non_send::<GhostSeats>()?.get(seat)
-}
-
-fn kanade_of(world: &World, seat: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
-    session_of(world, seat)?.kanade()
-}
-
-fn seriko_sink_of(world: &World, seat: GhostSeatId) -> Option<&SerikoSink> {
-    session_of(world, seat)?.seriko_sink()
-}
-
-/// Reference のゴーストの名前（`descript.txt` の `name`、無ければフォルダ名・ゴーストが無ければ空）。
-fn ghost_ref_name(world: &World, seat: GhostSeatId) -> String {
-    session_of(world, seat).map_or_else(String::new, GhostSession::ref_name)
-}
-
 fn ghost_folder(world: &World, seat: GhostSeatId) -> Option<String> {
     seat_current(world, seat)?.ghost.folder.clone()
 }
 
 fn set_shell_dir(world: &mut World, seat: GhostSeatId, dir: PathBuf) -> bool {
     // 実行系が無ければ使い始めないので、置き場を決めず記録も残さない。
-    let Some(memory_root) = session_of(world, seat)
-        .filter(|s| s.runtime().is_some())
-        .map(|s| shell_memory::layer_root(world, s.ghost_dir(), &dir))
+    let Some(memory_root) = seat_ghost(world, seat)
+        .filter(|g| g.runtime().is_some())
+        .map(|g| shell_memory::layer_root(world, g.ghost_dir(), &dir))
     else {
         return false;
     };
-    world
-        .get_non_send_mut::<GhostSeats>()
-        .is_some_and(|mut seats| {
-            seats
-                .get_mut(seat)
-                .is_some_and(|s| s.set_shell_dir(dir, memory_root))
-        })
+    seat_ghost_mut(world, seat).is_some_and(|g| g.set_shell_dir(dir, memory_root))
 }
 
 /// 記憶へは `record_last_skin` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。
@@ -93,14 +69,14 @@ fn set_current_balloon(world: &mut World, seat: GhostSeatId, target: &SkinCandid
         dir: target.dir.clone(),
         folder: Some(target.folder.clone()),
     };
-    if let Some(session) = session_of(world, seat) {
-        session.set_balloon_dir(&target.dir);
+    if let Some(ghost) = seat_ghost(world, seat) {
+        ghost.set_balloon_dir(&target.dir);
     }
     true
 }
 
 fn record_last_skin(world: &World, seat: GhostSeatId, kind: SkinKind, folder: &str) -> bool {
-    let Some(publisher) = session_of(world, seat).and_then(GhostSession::memory_publisher) else {
+    let Some(publisher) = seat_ghost(world, seat).and_then(SeatGhost::memory_publisher) else {
         return false;
     };
     match kind {

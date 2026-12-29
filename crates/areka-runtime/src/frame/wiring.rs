@@ -144,7 +144,7 @@ pub struct RuntimeWiring {
     /// 返信の送り手）は橋渡しと一緒に消え、頼んだ段は返信の脱落を見て印を消す。ここが強く持つと
     /// 送り手が生き続け、印が残って以後の切替がずっと断られる。seriko の送り手もここに持たせない
     /// （降ろした後も World に残るので、持たせると seriko の join が戻らない＝持ち主は
-    /// `GhostSession` だけ）。
+    /// `SeatGhost` だけ）。
     pub swap_slot: Weak<Mutex<Option<SwapPayload>>>,
     /// このフレームの drain（表示の指令の適用）に費やした時間（毎フレーム `frame_system` が
     /// 書く）。差し替えの相が、置き換えの返信のそろったフレームの `swap_ms` へ足す。

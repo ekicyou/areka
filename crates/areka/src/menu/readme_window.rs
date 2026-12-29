@@ -1,11 +1,12 @@
 //! 説明書の窓を開く道（窓・OS の関連付け・記録だけ）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_reactor::{FoundationState, TextWindowDescription};
-use areka_session::ghost_session::{GhostSeats, seat_current};
+use areka_session::ghost_session::seat_current;
 use areka_session::readme;
 use areka_talk::TalkRunner;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
@@ -146,13 +147,13 @@ pub(crate) fn deferred_releases(world: &World) -> usize {
 
 /// 集め方は `update/desk.rs` の `here` と同じ（席のゴーストの根・今のシェル・今のバルーン）。
 fn sources(world: &World, seat: GhostSeatId, ghost: PathBuf) -> Option<ReadmeSources> {
-    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
-    let ghost_dir = session.ghost_dir();
+    let seated = seat_ghost(world, seat)?;
+    let ghost_dir = seated.ghost_dir();
     Some(ReadmeSources {
         title: title(seat_ghost_name(world, seat), ghost_dir),
         ghost,
         ghost_descript: ghost_dir.join("ghost").join("master").join("descript.txt"),
-        shell_dir: session.runtime().map(|r| r.mount().shell.dir.clone()),
+        shell_dir: seated.runtime().map(|r| r.mount().shell.dir.clone()),
         balloon_dir: seat_current(world, seat).map(|c| c.balloon.dir.clone()),
     })
 }

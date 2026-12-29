@@ -2,40 +2,40 @@
 
 use areka_ghost::same_folder_name;
 use areka_interface::seat_current::{CurrentGhost, GhostSeatCurrent};
+use areka_interface::seat_ghost::{SeatGhost, seat_ghost};
 use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames,
-    forget_in_seat_map, forget_seat, put_in_seat_map, seat_ghost_name,
+    forget_in_seat_map, forget_seat, put_in_seat_map, seat_ghost_name, take_from_seat_map,
 };
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use bevy_ecs::prelude::*;
 
-use super::GhostSession;
+use super::{GhostSession, SeatedSession};
 
 /// 席ごとのゴーストのセッションの表（World の NonSend）。
 ///
-/// ゴーストの切り替えの間は席が残り、セッションだけが外れる（`get` が `None`）。
+/// ゴーストの切り替えの間は席が残り、セッションだけが外れる（`get` が `None`）。席のゴーストの値
+/// （実行系・送り手・根）は持たない（席の表 `GhostSeatMap<SeatGhost>` に在る）。
 #[derive(Default)]
-pub struct GhostSeats(GhostSeatMap<GhostSession>);
+pub struct GhostSeats(GhostSeatMap<SeatedSession>);
 
 impl GhostSeats {
-    pub fn get(&self, seat: GhostSeatId) -> Option<&GhostSession> {
+    pub fn get(&self, seat: GhostSeatId) -> Option<&SeatedSession> {
         self.0.get(seat)
     }
 
-    pub fn get_mut(&mut self, seat: GhostSeatId) -> Option<&mut GhostSession> {
+    pub fn get_mut(&mut self, seat: GhostSeatId) -> Option<&mut SeatedSession> {
         self.0.get_mut(seat)
     }
 
-    /// 席を残したままセッションだけを取り出す（降ろすのは呼び手）。
-    fn take(&mut self, seat: GhostSeatId) -> Option<GhostSession> {
+    fn take(&mut self, seat: GhostSeatId) -> Option<SeatedSession> {
         self.0.remove(seat)
     }
 
-    /// 残した席へセッションを入れる（居たセッションは落ちるので、先に取り出しておくこと）。
-    fn put(&mut self, seat: GhostSeatId, session: GhostSession) {
+    fn put(&mut self, seat: GhostSeatId, session: SeatedSession) {
         self.0.insert(seat, session);
     }
 
@@ -43,7 +43,7 @@ impl GhostSeats {
     pub fn in_boot_order<'a>(
         &'a self,
         index: &'a GhostSeatIndex,
-    ) -> impl Iterator<Item = (GhostSeatId, &'a GhostSession)> {
+    ) -> impl Iterator<Item = (GhostSeatId, &'a SeatedSession)> {
         index
             .in_boot_order()
             .filter_map(|seat| self.get(seat).map(|session| (seat, session)))
@@ -63,18 +63,15 @@ pub fn seat_running(
     folder: &str,
     except: Option<GhostSeatId>,
 ) -> Option<GhostSeatId> {
-    let seats = world.get_non_send::<GhostSeats>()?;
-    let index = world.get_resource::<GhostSeatIndex>()?;
-    seats
-        .in_boot_order(index)
-        .filter(|&(seat, _)| Some(seat) != except)
-        .find(|(_, session)| {
-            session
-                .ghost_dir()
-                .file_name()
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .filter(|&seat| Some(seat) != except)
+        .find(|&seat| {
+            seat_ghost(world, seat)
+                .and_then(|ghost| ghost.ghost_dir().file_name())
                 .is_some_and(|name| same_folder_name(&name.to_string_lossy(), folder))
         })
-        .map(|(seat, _)| seat)
 }
 
 /// 席の由来。
@@ -145,18 +142,19 @@ pub fn same_folder(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
-pub(crate) fn seat_names(session: &GhostSession) -> GhostSeatNames {
-    let name = session
-        .ghost_name()
+pub(crate) fn seat_names(ghost: &SeatGhost) -> GhostSeatNames {
+    let name = ghost
+        .names()
+        .and_then(|n| n.name.clone())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| {
-            session
+            ghost
                 .ghost_dir()
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default()
         });
-    let sakura_name = session
+    let sakura_name = ghost
         .names()
         .and_then(|n| n.sakura_name.clone())
         .unwrap_or_default();
@@ -172,14 +170,14 @@ pub fn seat_session(
     current: CurrentGhost,
     origin: GhostSeatOrigin,
 ) -> GhostSeatId {
-    let (seat, entity) = GhostSeatIndex::allocate(world, seat_names(&session));
+    let (seat, entity) = GhostSeatIndex::allocate(world, seat_names(&session.ghost));
     let folder = crate::boot_resolve::running_folder(&current.ghost);
     let remembered = current.ghost.route != areka_interface::seat_current::GhostRoute::Switched;
     world
         .entity_mut(entity)
         .insert((origin, GhostSeatCurrent(current)));
-    let booted = session.runtime().is_some();
-    if let Some(runtime) = session.runtime() {
+    let booted = session.ghost.runtime().is_some();
+    if let Some(runtime) = session.ghost.runtime() {
         crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
@@ -204,7 +202,7 @@ pub(crate) fn reseat_session(
     session: GhostSession,
     current: CurrentGhost,
 ) {
-    let names = seat_names(&session);
+    let names = seat_names(&session.ghost);
     if let Some(entity) = world
         .get_resource::<GhostSeatIndex>()
         .and_then(|index| index.entity(seat))
@@ -214,18 +212,15 @@ pub(crate) fn reseat_session(
             .insert((names, GhostSeatCurrent(current)));
     }
     // 倒れ先の起動は席を知らずに起きるので、ここで記憶の送り口を新しい実行系へ結び直す。
-    if let Some(runtime) = session.runtime() {
+    if let Some(runtime) = session.ghost.runtime() {
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
     put_session(world, seat, session);
 }
 
-/// 席の名前を席のセッションの今の名前へ書き直す（セッションか席の entity が無ければ何もしない）。
+/// 席の名前を席のゴーストの今の名前へ書き直す（ゴーストか席の entity が無ければ何もしない）。
 pub(crate) fn rewrite_seat_names(world: &mut World, seat: GhostSeatId) {
-    let Some(names) = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat).map(seat_names))
-    else {
+    let Some(names) = seat_ghost(world, seat).map(seat_names) else {
         return;
     };
     if let Some(entity) = world
@@ -237,7 +232,7 @@ pub(crate) fn rewrite_seat_names(world: &mut World, seat: GhostSeatId) {
 }
 
 pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: GhostSession) {
-    if let Some(wiring) = session.take_runtime_wiring() {
+    if let Some(wiring) = session.seated.take_runtime_wiring() {
         put_in_seat_map(world, seat, wiring);
     }
     crate::body_systems::bind_seat_wiring(world, seat);
@@ -246,17 +241,36 @@ pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: Gho
     store_session(world, seat, session);
 }
 
-/// 残した席へセッションを入れる（入れるのはこの関数だけ）。
+/// 席のゴーストを席の表へ、残りを [`GhostSeats`] へ入れる（入れるのはこの関数だけ）。
+/// 居たセッションは降ろさずに落ちるので、先に取り出しておくこと。
 fn store_session(world: &mut World, seat: GhostSeatId, session: GhostSession) {
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
-    world.non_send_mut::<GhostSeats>().put(seat, session);
+    let GhostSession { ghost, seated } = session;
+    put_in_seat_map(world, seat, ghost);
+    world.non_send_mut::<GhostSeats>().put(seat, seated);
 }
 
-/// 席を残したままセッションを取り出す（取り出すのはこの関数だけ・降ろすのは呼び手）。
+/// 席を残したまま、2 つの置き場から取り出して 1 つのセッションへ戻す（取り出すのはこの関数だけ・降ろすのは呼び手）。
 pub(crate) fn take_session(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
-    world.get_non_send_mut::<GhostSeats>()?.take(seat)
+    let seated = world
+        .get_non_send_mut::<GhostSeats>()
+        .and_then(|mut seats| seats.take(seat));
+    match (take_from_seat_map::<SeatGhost>(world, seat), seated) {
+        (Some(ghost), Some(seated)) => Some(GhostSession { ghost, seated }),
+        (None, None) => None,
+        (ghost, _) => {
+            tracing::error!(
+                event = "seat_tables_disagree",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                has_ghost = ghost.is_some(),
+                "席の 2 つの置き場の片方にだけ値が在った——セッションへ戻せないので捨てる"
+            );
+            None
+        }
+    }
 }
 
 /// テストが結線の移しをせずに席へセッションを入れる。
@@ -275,7 +289,7 @@ pub fn take_seat_session_for_test(world: &mut World, seat: GhostSeatId) -> Optio
 pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
     let session = take_session(world, seat);
     if let Some(session) = &session {
-        session.drain_notices_on_remove(seat);
+        session.seated.drain_notices_on_remove(seat, &session.ghost);
     }
     // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
     let _ = crate::app_exit::close_windows_for_restart(world, seat);
@@ -320,7 +334,7 @@ fn forget_session(world: &mut World, seat: GhostSeatId) {
     tracing::warn!(
         event = "seat_forgotten_with_session",
         seat = %seat,
-        ghost = %seat_names(&session).name,
+        ghost = %seat_names(&session.ghost).name,
         "セッションの居る席が忘れられた——セッションを降ろす"
     );
     let _ = session.shutdown(CloseReason::System);

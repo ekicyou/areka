@@ -7,10 +7,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 
-use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
-use areka_parsers::package::GhostNames;
+use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_locator::boot_locator;
 use bevy_ecs::schedule::Schedules;
@@ -451,13 +450,20 @@ pub struct GhostBootInputsSource(pub Box<dyn Fn(&ConfigInputs, BootOrigin) -> Gh
 #[error("ゴーストの起動の結線が成立しなかった")]
 pub struct BootWiringFailed;
 
-/// 1 体のゴーストの 3 ハンドル（ゴースト実行系・seriko・loop ticker）。
+/// 席に据えていない 1 体のゴースト（起こした直後・席から取り出した後）。
+///
+/// 席に据えると 2 つの値は別々の席の表へ分かれ、席から取り出すと 1 つに戻る。
 ///
 /// **落としても何も起きない。降ろすのは必ず [`GhostSession::shutdown`] を呼ぶこと**
 /// （`Drop` は終了の理由を持てないので実装しない）。
 pub struct GhostSession {
     /// 席のゴーストの値（実行系・kanade と seriko の送り手・根）。seriko の送り手は、降ろす最初の段で落とす。
-    seat_ghost: SeatGhost,
+    pub ghost: SeatGhost,
+    pub seated: SeatedSession,
+}
+
+/// セッションのうち、席のゴーストの値を除いた残り。席に据えている間は [`GhostSeats`] に在る。
+pub struct SeatedSession {
     pub seriko: Option<areka_actor::ActorHandle>,
     pub loop_ticker: Option<mpsc::Sender<areka_ghost::ticker::TickerMsg>>,
     /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む）。
@@ -568,14 +574,16 @@ pub fn boot_ghost(
     // フォールバック経路に seriko アクター・loop ticker はない（実 sink 結線が成立していない）。
     // 倒れたことは倒れた先の成否によらず単位に残す（印の判定の材料）。
     GhostSession {
-        seat_ghost: SeatGhost::new(runtime, None, ghost_root),
-        notices,
-        seriko: None,
-        loop_ticker: None,
-        sinks: None,
-        logsink_fallback: true,
-        compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
-        runtime_wiring: None,
+        ghost: SeatGhost::new(runtime, None, ghost_root),
+        seated: SeatedSession {
+            notices,
+            seriko: None,
+            loop_ticker: None,
+            sinks: None,
+            logsink_fallback: true,
+            compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
+            runtime_wiring: None,
+        },
     }
 }
 
@@ -721,14 +729,16 @@ fn boot_wired(
     // （`wire_mouse_input` と同じ gating）。
     areka_input::balloon::wire_balloon_choice(world);
     Ok(GhostSession {
-        seat_ghost: SeatGhost::new(outcome.ghost, outcome.seriko_sink, ghost_dir),
-        notices,
-        seriko: outcome.seriko,
-        loop_ticker: outcome.loop_ticker,
-        sinks: outcome.sources,
-        logsink_fallback: false,
-        compose_mode: outcome.compose_mode,
-        runtime_wiring: outcome.wiring,
+        ghost: SeatGhost::new(outcome.ghost, outcome.seriko_sink, ghost_dir),
+        seated: SeatedSession {
+            notices,
+            seriko: outcome.seriko,
+            loop_ticker: outcome.loop_ticker,
+            sinks: outcome.sources,
+            logsink_fallback: false,
+            compose_mode: outcome.compose_mode,
+            runtime_wiring: outcome.wiring,
+        },
     })
 }
 

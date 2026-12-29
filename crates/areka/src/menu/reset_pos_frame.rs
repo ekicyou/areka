@@ -6,6 +6,7 @@
 //! 直接ではなく [`request_reset`] で SHIORI の既定位置を照会してから行う。待つ時間に上限は設けない
 //! （kanade は答えを 1 回必ず返し、会話が終われば受け手が切れる）。
 
+use areka_interface::seat_ghost::seat_kanade;
 use std::rc::Rc;
 
 use areka_actor::{ReplyError, ReplyReceiver, reply_channel};
@@ -17,7 +18,6 @@ use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::request_reset;
-use areka_session::ghost_session::GhostSeats;
 
 /// 「シェル位置初期化」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
 pub(crate) fn register(world: &mut World) {
@@ -81,19 +81,15 @@ pub(crate) fn decide_reset(outcome: Result<Option<RaiseOutcome>, ReplyError>) ->
 /// 送り口が無い・送れないときは答えが無いのと同じく `warn!` のうえ並べ直す。
 pub(crate) fn raise_reset_window_pos(world: &mut World, seat: GhostSeatId) {
     let (tx, rx) = reply_channel();
-    let sent = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|session| session.kanade())
-        .is_some_and(|k| {
-            k.send(KanadeMsg::RaiseEvent {
-                id: "OnResetWindowPos".to_owned(),
-                references: vec![],
-                method: ShioriMethod::Get,
-                reply: Some(tx),
-            })
-            .is_ok()
-        });
+    let sent = seat_kanade(world, seat).is_some_and(|k| {
+        k.send(KanadeMsg::RaiseEvent {
+            id: "OnResetWindowPos".to_owned(),
+            references: vec![],
+            method: ShioriMethod::Get,
+            reply: Some(tx),
+        })
+        .is_ok()
+    });
     if sent {
         match world.get_non_send_mut::<PendingResetRaise>() {
             Some(mut pending) => pending.0.push((seat, rx)),

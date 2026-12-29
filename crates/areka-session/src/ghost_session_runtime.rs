@@ -14,11 +14,12 @@ use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
-use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, seat_current};
+use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, handle, seat_current};
 use crate::body_systems::BodySystems;
 use crate::runtime_boot;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
+use areka_interface::seat_ghost::seat_ghost_mut;
 use areka_runtime::frame::{PropertyTables, RuntimeWiring};
 
 /// 実行系に結びつく窓側の結線をやり直す。`wire_balloon_choice`（窓の側）は含めない。
@@ -163,21 +164,17 @@ pub fn rebuild_runtime_in_place(
         current.ghost.clone(),
         current.balloon.clone(),
     );
-    let Some(mut slot) = world.get_non_send_mut::<GhostSeats>() else {
+    let Some(slot) = world.get_non_send::<GhostSeats>() else {
         return no_context("slot");
     };
     // 束が無い単位（LogSink へ倒れた腕など）は組み直せない。単位はそのまま置き場に残す。
-    let Some((session, sources)) = slot
-        .get_mut(seat)
-        .and_then(|s| s.sink_sources().cloned().map(|sources| (s, sources)))
-    else {
-        drop(slot);
+    let sources = slot.get(seat).and_then(|s| s.sink_sources().cloned());
+    let (Some(sources), Some(seat_ghost)) = (sources, seat_ghost_mut(world, seat)) else {
         return no_context("sink_sources");
     };
-    let shell = session.current_shell_dir().map(ToOwned::to_owned);
-    let ghost_dir = session.ghost_dir().to_path_buf();
-    let old = session.split_runtime();
-    drop(slot);
+    let shell = seat_ghost.current_shell_dir().map(ToOwned::to_owned);
+    let ghost_dir = seat_ghost.ghost_dir().to_path_buf();
+    let old = seat_ghost.split_runtime();
     let shell = crate::boot_resolve::running_shell_field(
         world.get_resource::<BootContext>().map(|ctx| &ctx.roots),
         &ghost_dir,
@@ -236,13 +233,9 @@ pub fn rebuild_runtime_in_place(
     crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     crate::ghost_swap::gate::bind_pending(world, seat);
-    let mut slot = world.get_non_send_mut::<GhostSeats>();
-    if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
-        session.drain_notices_on_remove(seat);
-        session.attach_runtime((runtime, boot), notices);
+    let Some(runtime) = handle::attach_runtime(world, seat, (runtime, boot), notices) else {
         return RuntimeRebuild::Rebuilt;
-    }
-    drop(slot);
+    };
     tracing::error!(
         event = "reload_runtime_slot_lost",
         seat = %seat,

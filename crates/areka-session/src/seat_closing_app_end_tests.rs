@@ -1,5 +1,6 @@
 //! OS のセッションの終了で 2 席を降ろすときの席ごとの結果と起動中の印の結合テスト（偽の SHIORI・実際の窓は作らない）。
 
+use areka_interface::seat_ghost::{SeatGhost, seat_ghost};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -13,7 +14,7 @@ use super::stop_tests::{boot_pair, booted, finish, ghost, memory, pump, rig, sea
 use super::*;
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_shutdown::lead_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats, GhostSession};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::session_end::test_support::event_field;
 use crate::session_end::{end_session_from, end_session_within};
@@ -64,10 +65,8 @@ fn named(events: &[CapturedEvent], event: &str, field: &str) -> Vec<String> {
 }
 
 fn probe(rig: &SwitchRig, seat: GhostSeatId) -> ShioriProbe {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .and_then(GhostSession::runtime)
+    seat_ghost(&rig.world, seat)
+        .and_then(SeatGhost::runtime)
         .expect("席に実行系が在る")
         .shiori_probe()
         .clone()

@@ -3,7 +3,8 @@
 use areka_kanade::{BootOrigin, ChangedFrom};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest;
-use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
+use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test, session_for_test};
+use areka_session::ghost_session::SeatedSession;
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
@@ -112,10 +113,10 @@ fn strict_boot_returns_err_without_falling_back() {
             &balloon,
         )
     });
-    let lenient_has_runtime = lenient.kanade().is_some();
+    let lenient_has_runtime = lenient.ghost.kanade().is_some();
     // 置き場（NonSend）へ置いて読み返す。実行系が無くても起動に渡した根は読める。
     seat_for_test(&mut lenient_world, lenient);
-    let slot_dir = session_for_test(&lenient_world).map(|s| s.ghost_dir().to_path_buf());
+    let slot_dir = ghost_for_test(&lenient_world).map(|s| s.ghost_dir().to_path_buf());
 
     assert_eq!(
         (
@@ -210,7 +211,10 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         &ghost,
         &balloon,
     );
-    let failed_flag = (failed.logsink_fallback(), failed.runtime().is_some());
+    let failed_flag = (
+        failed.seated.logsink_fallback(),
+        failed.ghost.runtime().is_some(),
+    );
 
     // 倒れた先が成功する形（バルーンの根だけが無い）。
     let mut rig = switch_rig(vec![("A", FakeShiori::ConnectFail)]);
@@ -247,15 +251,19 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         &ghost_a,
         &balloon_missing,
     );
-    let fallen_flag = (fallen.logsink_fallback(), fallen.runtime().is_some());
+    let fallen_flag = (
+        fallen.seated.logsink_fallback(),
+        fallen.ghost.runtime().is_some(),
+    );
     seat_for_test(&mut rig.world, fallen);
     let down = rig.shutdown();
 
     // 結線ありの腕（切替と同じ経路・同じ土台で起こし直す）とテスト用の組み立て。
     rig.boot("A");
-    let wired_flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
+    let wired_flag = session_for_test(&rig.world).map(SeatedSession::logsink_fallback);
     let wired_down = rig.shutdown();
     let for_test = GhostSession::for_test(None, PathBuf::from("ghost_session_strict_tests/ghost"))
+        .seated
         .logsink_fallback();
 
     assert_eq!(

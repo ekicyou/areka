@@ -4,6 +4,7 @@ use super::*;
 use crate::ghost_session::{DownTarget, shut_down_timed};
 use crate::package::InstallSide;
 use crate::seat_arrival::{ArrivalPending, GhostFace};
+use areka_interface::seat_ghost::seat_ghost;
 use areka_interface::switch_in_flight::{
     PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget, WelcomeAttempt,
 };
@@ -290,15 +291,15 @@ pub(super) fn stop_closing_target(
 ///
 /// 迎え入れ（既定）の段の予約を置いてから [`switch_to_default`] を呼ぶ。定常到達・失敗はその予約の段で捌かれる。
 pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
+    let ghost = seat_ghost(world, seat);
     let prev = PrevGhost {
-        dir: session
-            .map(|s| s.ghost_dir().to_path_buf())
+        dir: ghost
+            .map(|g| g.ghost_dir().to_path_buf())
             .unwrap_or_default(),
         name: Some(fallen_name.to_owned()),
-        sakura_name: session.and_then(|s| s.names()?.sakura_name.clone()),
-        shell_folder: session
-            .and_then(|s| s.current_shell_folder())
+        sakura_name: ghost.and_then(|g| g.names()?.sakura_name.clone()),
+        shell_folder: ghost
+            .and_then(|g| g.current_shell_folder())
             .unwrap_or_default(),
     };
     let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
@@ -337,7 +338,7 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
         );
         return;
     };
-    session.drain_notices_on_remove(seat);
+    session.seated.drain_notices_on_remove(seat, &session.ghost);
     shut_down_timed(world, seat, DownTarget::Ghost, || {
         session.shutdown(CloseReason::System)
     });

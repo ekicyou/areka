@@ -8,11 +8,10 @@
 
 use areka_ghost::GhostRuntime;
 use areka_ghost::sylphya_wiring::ghost_asker_id;
+use areka_interface::seat_ghost::seat_ghost;
 use areka_sylphya::{AskerId, SylphyaPublisher};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::world::World;
-
-use areka_session::ghost_session::GhostSeats;
 
 /// 置換語 2 つの値（プロセスで 1 つ・入れるまでは World に無い）。
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
@@ -67,10 +66,7 @@ pub(crate) fn reseed(world: &World, runtime: &GhostRuntime) {
 
 /// 注文の席のゴーストの実行系（そのゴーストの記憶の書き手を持つ）。居なければ None。
 pub(super) fn current_runtime(world: &World) -> Option<&GhostRuntime> {
-    world
-        .get_non_send::<GhostSeats>()?
-        .get(super::order_seat::order_seat(world)?)?
-        .runtime()
+    seat_ghost(world, super::order_seat::order_seat(world)?)?.runtime()
 }
 
 /// `runtime` のゴーストの問い合わせ元へ載せ、その問い合わせ元を返す。

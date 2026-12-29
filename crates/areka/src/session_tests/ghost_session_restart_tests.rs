@@ -516,7 +516,7 @@ fn boots_twice_in_one_process_without_double_registration() {
     let frames = world
         .first_seat_map::<MenuWiring>()
         .map(|w| w.registry.registered_frames());
-    let kanade_stop_live = notice_rx_live(&session2);
+    let kanade_stop_live = notice_rx_live(&session2.seated);
     let user_break_live = world
         .first_seat_map_mut::<UserBreakWiring>()
         .is_some_and(|w| w.flag_source_connected());

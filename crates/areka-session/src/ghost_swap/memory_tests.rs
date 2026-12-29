@@ -1,6 +1,7 @@
 //! 交代モードの入り切りの記憶のテスト（値の読み・書き手・読み取りだけの走り・覚えた状態の起動）。
 
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::{Arc, Mutex};
 
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -17,7 +18,7 @@ use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::boot_resolve::{app_roots, read_last, read_last_ghost};
 use crate::ghost_seat_extra::boot_extra_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_interface::seat_closing::SeatClosing;
 use areka_placement::seat::GhostSeatId;
@@ -50,8 +51,7 @@ fn rig(folders: &[&'static str]) -> SwitchRig {
 
 /// 書き手の席の投函が済むまで待つ。
 fn settle(rig: &SwitchRig) {
-    let seats = rig.world.non_send::<GhostSeats>();
-    let runtime = seats.get(GhostSeatId::FIRST).and_then(|s| s.runtime());
+    let runtime = seat_ghost(&rig.world, GhostSeatId::FIRST).and_then(|s| s.runtime());
     let publisher = runtime.expect("実行系").sylphya_publisher();
     publisher.barrier().expect("記憶の書き手は生きている");
 }

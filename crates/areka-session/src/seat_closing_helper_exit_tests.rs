@@ -1,3 +1,4 @@
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -117,10 +118,7 @@ fn close_all_ends_silently_when_one_seat_closes_and_the_other_faults_after_its_h
         .get_mut(b)
         .expect("B の席")
         .replace_notices_for_test(b_rx);
-    let probe = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(b)
+    let probe = seat_ghost(&rig.world, b)
         .and_then(|s| s.runtime())
         .expect("B の実行系")
         .shiori_probe()

@@ -6,8 +6,7 @@ use bevy_ecs::world::World;
 
 use crate::ghost_quit::QuitSeat;
 use crate::ghost_session::GhostSession;
-use crate::ghost_session::ghost_seats::seat_names;
-use crate::ghost_session::ghost_seats::take_session;
+use crate::ghost_session::ghost_seats::{seat_names, take_session};
 
 /// 降ろすために席から取り出したセッション。
 pub struct SeatToDown {
@@ -103,7 +102,7 @@ pub fn shutdown_all_seats(
         quit,
     } in seats
     {
-        let ghost = seat_names(&session).name;
+        let ghost = seat_names(&session.ghost).name;
         let (down, cut) = match budget {
             Some(budget) => session.shutdown_within(reason, budget),
             None => (session.shutdown(reason), None),

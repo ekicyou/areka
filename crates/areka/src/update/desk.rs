@@ -10,6 +10,7 @@
 //! フォルダから今の 3 つを、今のゴーストのシェルとバルーンの一覧（どちらもゴーストの中が先・
 //! 根が後）の `name` から `updateother` の名前を引く。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,7 +38,7 @@ use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::exit_wait::WorkGate;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
-use areka_session::ghost_session::{GhostSeats, seat_current};
+use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{
     GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
 };
@@ -239,10 +240,7 @@ fn send_tail(world: &World, seat: Option<GhostSeatId>, tail: UpdateTail, when: &
     if tail.is_empty() {
         return;
     }
-    let Some(kanade) = seat
-        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
-        .and_then(|s| s.kanade())
-    else {
+    let Some(kanade) = seat.and_then(|seat| seat_kanade(world, seat)) else {
         return drop_tail(seat, &order_ghost(world, seat), &tail, "no_ghost");
     };
     let count = tail.len();
@@ -364,8 +362,8 @@ fn reload_folder(
         return Err("switching");
     }
     let running = seat
-        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
-        .map(|s| s.ghost_dir());
+        .and_then(|seat| seat_ghost(world, seat))
+        .map(|g| g.ghost_dir());
     if running != Some(ghost_dir) {
         return Err("other_ghost");
     }
@@ -406,10 +404,7 @@ pub(super) fn refuse_executing(
         RawUpdateRequest::Other(names) => names.first().map(|(kind, _)| *kind),
     }
     .unwrap_or(TargetKind::Ghost);
-    let kanade = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|s| s.kanade());
+    let kanade = seat_kanade(world, seat);
     let notified = kanade.is_some_and(|kanade| {
         kanade
             .send(KanadeMsg::RaiseEvent {
@@ -494,12 +489,12 @@ pub(crate) fn on_steady(world: &mut World) {
         return;
     }
     let mut queries = Vec::new();
-    if let (Some(index), Some(seats)) = (
-        world.get_resource::<GhostSeatIndex>(),
-        world.get_non_send::<GhostSeats>(),
-    ) {
-        for (seat, session) in seats.in_boot_order(index) {
-            match session
+    if let Some(index) = world.get_resource::<GhostSeatIndex>() {
+        for seat in index.in_boot_order() {
+            let Some(ghost) = seat_ghost(world, seat) else {
+                continue;
+            };
+            match ghost
                 .kanade()
                 .and_then(|kanade| send_query(kanade, vec![ResourceId::Fixed(HOMEURL)]).ok())
             {
@@ -705,12 +700,12 @@ pub(crate) fn resolve_targets(
 
 fn here(world: &World, seat: GhostSeatId) -> Option<Here> {
     let ctx = world.get_resource::<BootContext>()?;
-    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
+    let ghost = seat_ghost(world, seat)?;
     Some(Here {
         roots: ctx.roots.clone(),
-        ghost_dir: session.ghost_dir().to_path_buf(),
-        ghost_name: session.names().and_then(|n| n.name.clone()),
-        shell_dir: session.runtime().map(|r| r.mount().shell.dir.clone()),
+        ghost_dir: ghost.ghost_dir().to_path_buf(),
+        ghost_name: ghost.names().and_then(|n| n.name.clone()),
+        shell_dir: ghost.runtime().map(|r| r.mount().shell.dir.clone()),
         balloon_dir: seat_current(world, seat)?.balloon.dir.clone(),
     })
 }

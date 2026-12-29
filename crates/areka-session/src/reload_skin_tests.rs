@@ -7,7 +7,7 @@
 //! 判定は集めてから 1 回。
 
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
-use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use areka_interface::reload_in_flight::{DescriptParts, skin_applied};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -515,9 +515,9 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
         GhostSeatId::FIRST,
         req(parts(true, false, false)),
     );
-    let session = session_for_test(&rig.world).unwrap();
-    let sakura = session.names().and_then(|n| n.sakura_name.clone());
-    let shell_dir = session.runtime().map(|r| r.mount().shell.dir.clone());
+    let ghost = ghost_for_test(&rig.world).unwrap();
+    let sakura = ghost.names().and_then(|n| n.sakura_name.clone());
+    let shell_dir = ghost.runtime().map(|r| r.mount().shell.dir.clone());
     let readme = rig
         .world
         .first_seat_map::<ReadmeWiring>()
@@ -587,7 +587,7 @@ fn descript_reload_reads_with_the_shell_alias_folder() {
             ..areka_ghost::Aliases::default()
         });
     }
-    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+    let moved = crate::ghost_seats_test_support::ghost_for_test_mut(&mut rig.world)
         .is_some_and(|s| s.set_shell_dir(alias.clone(), profile_areka_root(&alias)));
     let descript = ghost_root.join("ghost").join("master").join("descript.txt");
     let text = std::fs::read_to_string(&descript).unwrap();
@@ -611,7 +611,7 @@ fn descript_reload_reads_with_the_shell_alias_folder() {
         )
     });
     let sakura =
-        session_for_test(&rig.world).and_then(|s| s.names().and_then(|n| n.sakura_name.clone()));
+        ghost_for_test(&rig.world).and_then(|s| s.names().and_then(|n| n.sakura_name.clone()));
     let reserved = skin_in_flight(&rig.world);
     rig.world.take_first_seat_map::<ReloadInFlight>();
     let shutdown_ok = rig.shutdown();

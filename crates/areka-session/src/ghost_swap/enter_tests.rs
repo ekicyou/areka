@@ -1,6 +1,7 @@
 //! 交代モードの入り切りのテスト（窓・隠す側のトークの中断・待っていた台本の再生・断り）。
 
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ use super::windows::tests::{Seat, marks, seat};
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_seat_extra::boot_extra_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
 use areka_interface::seat_closing::SeatClosing;
@@ -185,8 +186,9 @@ pub(super) fn boot_extra(rig: &mut SwitchRig, folder: &str) -> GhostSeatId {
 
 pub(super) fn status(rig: &SwitchRig, seat: GhostSeatId) -> StatusQueryReply {
     let (reply, answer) = areka_actor::reply_channel();
-    let seats = rig.world.non_send::<GhostSeats>();
-    let kanade = seats.get(seat).and_then(|s| s.kanade()).expect("kanade");
+    let kanade = seat_ghost(&rig.world, seat)
+        .and_then(|s| s.kanade())
+        .expect("kanade");
     kanade
         .send(KanadeMsg::StatusQuery { reply })
         .expect("kanade が動いている");
@@ -201,8 +203,7 @@ pub(super) fn until_choosing(rig: &SwitchRig, seats: &[GhostSeatId]) -> bool {
     rig.wait_for(|| {
         at = at + TimeSpan::from_millis(100);
         seats.iter().all(|&seat| {
-            let sessions = rig.world.non_send::<GhostSeats>();
-            let dispatcher = sessions.get(seat).and_then(|s| s.dispatcher());
+            let dispatcher = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher());
             let _ = dispatcher
                 .expect("dispatcher")
                 .send(DispatcherMsg::Tick { now: at });
@@ -251,9 +252,7 @@ fn entering_stops_only_the_hidden_talk_and_the_ghost_is_free_at_the_next_tick() 
     let (entered, events) = capture(|| toggle(&mut rig.world, a));
     let b_idle = until_idle(&rig, b);
     let a_kept = choosing(&rig, a);
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(b)
+    seat_ghost(&rig.world, b)
         .and_then(|s| s.kanade())
         .expect("B の kanade")
         .send(KanadeMsg::Tick { now: dola::now() })

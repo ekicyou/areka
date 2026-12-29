@@ -21,7 +21,7 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::spine::SPIN_WAIT;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use areka_sylphya::AskerId;
 use log_capture_kit::capture;
 
@@ -30,7 +30,7 @@ use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
 use crate::session_tests::events_named;
 
 fn runtime_of(world: &World) -> &areka_ghost::GhostRuntime {
-    session_for_test(&world)
+    ghost_for_test(&world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
 }
@@ -159,7 +159,7 @@ fn currentghost_status_stays_unknown_during_script_playback() {
     )]);
     rig.boot("A");
     assert!(rig.wait_steady(), "A が定常に着く");
-    let kanade = session_for_test(&rig.world)
+    let kanade = ghost_for_test(&rig.world)
         .and_then(|session| session.kanade())
         .expect("kanade の送り口がある")
         .clone();

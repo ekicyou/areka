@@ -18,7 +18,6 @@ use crate::body_systems::BodySystems;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_seats_shutdown::{shutdown_all_seats, take_seats_for_exit};
-use crate::ghost_session::GhostSession;
 use crate::seat_roster::SeatRoster;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
@@ -123,9 +122,7 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
 
     // 倒れた旗は全部の席のセッションから、降ろす前に読む。
     let seats = take_seats_for_exit(world);
-    let logsink_fallback = seats
-        .iter()
-        .any(|s| GhostSession::logsink_fallback(&s.session));
+    let logsink_fallback = seats.iter().any(|s| s.session.seated.logsink_fallback());
     let down = shutdown_all_seats(
         seats,
         CloseReason::SystemAll,

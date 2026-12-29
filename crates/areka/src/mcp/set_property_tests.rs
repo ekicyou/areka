@@ -7,7 +7,7 @@
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -95,7 +95,7 @@ fn tooltip_rejections() -> Vec<(WriteOutcome, &'static str)> {
         FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
     )]);
     rig.boot("A");
-    let kvs = session_for_test(&rig.world)
+    let kvs = ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
         .sylphya_reader()
@@ -802,7 +802,7 @@ mod real_runtime {
     #[test]
     fn a_stopped_guardian_answers_failed_with_one_sylphya_record_in_the_pushers_log() {
         let mut rig = rig_with(r"\0A\e");
-        session_for_test(&rig.world)
+        ghost_for_test(&rig.world)
             .and_then(|session| session.runtime())
             .expect("置き場に実行系がある")
             .sylphya_publisher()

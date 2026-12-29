@@ -9,8 +9,7 @@ use areka_interface::reload_in_flight::{
 use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::session_for_test;
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test, seat_slot_for_test};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
@@ -340,7 +339,7 @@ fn accepted_leaves_one_started_record() {
             )
         })
         .collect::<Vec<_>>();
-    let dir = session_for_test(&rig.world).map(|session| session.ghost_dir().display().to_string());
+    let dir = ghost_for_test(&rig.world).map(|session| session.ghost_dir().display().to_string());
     assert_eq!(
         (
             verdict,

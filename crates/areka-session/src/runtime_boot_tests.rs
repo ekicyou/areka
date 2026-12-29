@@ -4,8 +4,8 @@
 //! 受け口・最後がバルーンの面の受け口（表へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 7 つが World に据わること。
 
-use crate::ghost_seats_test_support::seat_for_test;
-use crate::ghost_seats_test_support::session_for_test_mut;
+use crate::ghost_seats_test_support::{ghost_for_test_mut, seat_for_test};
+use areka_interface::seat_ghost::SeatGhost;
 use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -363,7 +363,8 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         &root, "emo2",
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
-    session.attach_runtime(booted, std::sync::mpsc::channel().1);
+    let (runtime, boot) = booted;
+    session.ghost.attach_runtime(runtime, boot);
     seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
@@ -388,8 +389,8 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     ));
     let after_return = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
     drop(kvs);
-    let runtime = session_for_test_mut(&mut world)
-        .and_then(GhostSession::split_runtime)
+    let runtime = ghost_for_test_mut(&mut world)
+        .and_then(SeatGhost::split_runtime)
         .expect("置き場の実行系");
     shut_down("balloon layer ghost shutdown", runtime, handle);
 

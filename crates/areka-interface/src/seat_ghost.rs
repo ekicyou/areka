@@ -4,13 +4,17 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use areka_ghost::GhostRuntime;
+#[cfg(any(test, feature = "test-support"))]
+use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::sink::BootKey;
 use areka_kanade::KanadeMsg;
 use areka_parsers::package::GhostNames;
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
 use areka_seriko::SerikoSink;
 use areka_sylphya::SylphyaPublisher;
+use bevy_ecs::world::World;
 
-/// 席に居るゴーストの値。
+/// 席に居るゴーストの値。席に据えている間は席の表 `GhostSeatMap<SeatGhost>` に在る。
 ///
 /// **落としても実行系は降りない。** 降ろす側が [`SeatGhost::into_parts`] か
 /// [`SeatGhost::split_runtime`] で実行系を取り出して終わらせる。
@@ -110,6 +114,12 @@ impl SeatGhost {
         self.runtime().map(|r| r.mount().shell.dir.as_path())
     }
 
+    /// 今のシェルのフォルダ名（実行系のマウントの末尾）。実行系が無ければ `None`。
+    pub fn current_shell_folder(&self) -> Option<String> {
+        let name = self.current_shell_dir()?.file_name()?;
+        Some(name.to_string_lossy().into_owned())
+    }
+
     /// 今のシェルのフォルダとシェルの層の記憶の置き場を書き換える（実行系へ委ねる）。実行系が無ければ偽。
     pub fn set_shell_dir(&mut self, dir: PathBuf, memory_root: PathBuf) -> bool {
         let Some((runtime, _)) = self.runtime.as_mut() else {
@@ -161,6 +171,31 @@ impl SeatGhost {
     }
 }
 
+/// 席のゴースト（席にゴーストが居なければ `None`）。
+pub fn seat_ghost(world: &World, seat: GhostSeatId) -> Option<&SeatGhost> {
+    in_seat_map(world, seat)
+}
+
+/// 席のゴーストを書き換える口（席にゴーストが居なければ `None`）。
+pub fn seat_ghost_mut(world: &mut World, seat: GhostSeatId) -> Option<&mut SeatGhost> {
+    in_seat_map_mut(world, seat)
+}
+
+/// 席の kanade への送出端（席にゴーストか実行系が無ければ `None`）。
+pub fn seat_kanade(world: &World, seat: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
+    seat_ghost(world, seat)?.kanade()
+}
+
+/// 席の seriko の送り手（席にゴーストが居ないか、結線ありの起動でなければ `None`）。
+pub fn seat_seriko(world: &World, seat: GhostSeatId) -> Option<&SerikoSink> {
+    seat_ghost(world, seat)?.seriko()
+}
+
+/// 席の Reference のゴーストの名前（[`SeatGhost::ref_name`]・席にゴーストが居なければ空）。
+pub fn seat_ref_name(world: &World, seat: GhostSeatId) -> String {
+    seat_ghost(world, seat).map_or_else(String::new, SeatGhost::ref_name)
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl SeatGhost {
     /// 実行系を持たない値（テスト用）: kanade への送出端と根だけを持つ。
@@ -177,6 +212,12 @@ impl SeatGhost {
             seriko: Some(seriko),
             ..self
         }
+    }
+
+    /// 台詞を進める Tick の注入口（テスト用・時計を止めて起こした実行系の dispatcher）。
+    /// 実行系が無ければ `None`。
+    pub fn dispatcher(&self) -> Option<&Sender<DispatcherMsg>> {
+        self.runtime().map(GhostRuntime::dispatcher)
     }
 
     /// 記憶の書き手を差し替える（テスト用・実行系を起こさずに記憶の書き込みを観測する）。

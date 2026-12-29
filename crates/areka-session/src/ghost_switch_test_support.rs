@@ -11,8 +11,9 @@
 //! 足場の待ちはどれも進みの目印（[`SwitchRig::progress_probe`]）を待ちの芯へ渡し、打ち切りを「相手が
 //! 進まなかった時間」で決める。
 
-use crate::ghost_seats_test_support::seat_for_test;
-use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
+use crate::ghost_seats_test_support::{
+    ghost_for_test, seat_for_test, session_for_test, take_session_for_test,
+};
 #[cfg(test)]
 use areka_user_data::profile_areka_root;
 use std::cell::{Cell, RefCell};
@@ -716,7 +717,7 @@ impl SwitchRig {
         self.talk_clock = self.talk_clock + dola::TimeSpan::from_millis(step_ms as u32);
         let now = self.talk_clock;
         if let Some(dispatcher) =
-            session_for_test(&self.world).and_then(|session| session.dispatcher())
+            ghost_for_test(&self.world).and_then(|session| session.dispatcher())
         {
             // 降ろしている最中の dispatcher は閉じていてよい（次の反復で次のゴーストへ届く）。
             let _ = dispatcher.send(DispatcherMsg::Tick { now });

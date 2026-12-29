@@ -1,6 +1,7 @@
 //! 進行役のテスト（期限・塞がり・同じ刻みの切り替え・放した台本の行き先・居なくなった後）。
 
 use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -32,7 +33,7 @@ use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::seat_for_test;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use crate::reload::test_support::plant_skin_switch;
 use crate::session_end::test_support::reservation;
@@ -497,10 +498,7 @@ fn release_without_a_dispatcher_is_recorded() {
 
 /// 放したトークの終わりが門へ届くまで、席の dispatcher の時計を進める。
 pub(in crate::ghost_swap) fn play_out(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    let dispatcher = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    let dispatcher = seat_ghost(&rig.world, seat)
         .and_then(|s| s.dispatcher().cloned())
         .expect("席の dispatcher");
     let mut at = dola::now();

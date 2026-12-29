@@ -1,6 +1,7 @@
 //! テストが 1 つの席を組む入口（2 つの席を組むのは `ghost_seats_pair_test_support`）。
 
 use areka_interface::seat_current::GhostSeatCurrent;
+use areka_interface::seat_ghost::{SeatGhost, seat_ghost, seat_ghost_mut};
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::KanadeNotice;
@@ -8,7 +9,7 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use bevy_ecs::world::{Mut, World};
 
 use crate::ghost_session::{
-    GhostSeatOrigin, GhostSeats, GhostSession, seat_current, seat_current_mut,
+    GhostSeatOrigin, GhostSeats, GhostSession, SeatedSession, seat_current, seat_current_mut,
 };
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::CurrentGhost;
@@ -21,11 +22,13 @@ pub fn seat_for_test(world: &mut World, session: GhostSession) {
 /// 1 体の World の席を据える（2 度目からは同じ席の中身を替える）。席に決めが無ければ起動の文脈の起動の決めを付ける。`None` は降ろした後（ゴーストが居ない）の席。
 /// 起動の文脈が在れば、初めて据える席を `fn main` と同じく名簿へ加えて結ぶ（起動が成功していれば定常到達も書く）。
 pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
-    let booted = session.as_ref().is_some_and(|s| s.runtime().is_some());
+    let booted = session
+        .as_ref()
+        .is_some_and(|s| s.ghost.runtime().is_some());
     let seat = first_seat(world).unwrap_or_else(|| {
         let names = session
             .as_ref()
-            .map(crate::ghost_session::ghost_seats::seat_names)
+            .map(|s| crate::ghost_session::ghost_seats::seat_names(&s.ghost))
             .unwrap_or(GhostSeatNames {
                 name: String::new(),
                 sakura_name: String::new(),
@@ -48,7 +51,7 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
     {
         world.entity_mut(entity).insert(current);
     }
-    if let Some(runtime) = session.as_ref().and_then(GhostSession::runtime) {
+    if let Some(runtime) = session.as_ref().and_then(|s| s.ghost.runtime()) {
         crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
@@ -91,13 +94,24 @@ pub fn seat_notices_for_test(world: &mut World, notices: Receiver<KanadeNotice>)
     }
 }
 
-/// 最初の席のセッション（1 体の World の読み口）。
-pub fn session_for_test(world: &World) -> Option<&GhostSession> {
+/// 最初の席のゴーストの値（1 体の World の読み口）。
+pub fn ghost_for_test(world: &World) -> Option<&SeatGhost> {
+    seat_ghost(world, first_seat(world)?)
+}
+
+/// 最初の席のゴーストの値（書き換える口）。
+pub fn ghost_for_test_mut(world: &mut World) -> Option<&mut SeatGhost> {
+    let seat = first_seat(world)?;
+    seat_ghost_mut(world, seat)
+}
+
+/// 最初の席のセッションの残り（1 体の World の読み口）。
+pub fn session_for_test(world: &World) -> Option<&SeatedSession> {
     world.get_non_send::<GhostSeats>()?.get(first_seat(world)?)
 }
 
-/// 最初の席のセッション（書き換える読み口）。
-pub fn session_for_test_mut(world: &mut World) -> Option<&mut GhostSession> {
+/// 最初の席のセッションの残り（書き換える口）。
+pub fn session_for_test_mut(world: &mut World) -> Option<&mut SeatedSession> {
     let seat = first_seat(world)?;
     world
         .get_non_send_mut::<GhostSeats>()?

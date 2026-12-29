@@ -17,15 +17,15 @@ use bevy_ecs::world::World;
 /// 本体の状態を同期で読み書きする口の束（`areka_session::hooks::install` が据える）。
 #[derive(Resource, Clone, Copy)]
 pub struct SessionHooks {
-    /// 置き場のゴーストの kanade への送り手（`GhostSession::kanade`）。
+    /// 置き場のゴーストの kanade への送り手（`SeatGhost::kanade`）。
     pub kanade: fn(&World, GhostSeatId) -> Option<&Sender<KanadeMsg>>,
-    /// 置き場のゴーストの seriko の送り手（`GhostSession::seriko_sink`）。
+    /// 置き場のゴーストの seriko の送り手（`SeatGhost::seriko`）。
     pub seriko_sink: fn(&World, GhostSeatId) -> Option<&SerikoSink>,
     /// Reference のゴーストの名前（`descript.txt` の `name`、無ければフォルダ名、ゴーストが無ければ空）。
     pub ghost_ref_name: fn(&World, GhostSeatId) -> String,
     /// 席の今のゴーストのフォルダ名（席の `GhostSeatCurrent` の `ghost.folder`）。
     pub ghost_folder: fn(&World, GhostSeatId) -> Option<String>,
-    /// 実行系の今のシェルを書き換える（`GhostSession::set_shell_dir`・ゴーストが無ければ偽）。
+    /// 実行系の今のシェルを書き換える（`SeatGhost::set_shell_dir`・ゴーストが無ければ偽）。
     pub set_shell_dir: fn(&mut World, GhostSeatId, PathBuf) -> bool,
     /// 席の今のバルーンを記憶の決め方で書き換える（席の決めが無ければ偽）。
     pub set_current_balloon: fn(&mut World, GhostSeatId, &SkinCandidate) -> bool,
