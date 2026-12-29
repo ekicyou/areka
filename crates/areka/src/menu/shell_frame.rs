@@ -4,7 +4,7 @@
 //! 並べて今のシェル（実行系のマウントの末尾）に印を付ける。1 つだけでも枠は出す。
 //! 子を選ぶとフォルダ名で指す出どころ＝メニューの要求を切替の唯一の入口
 //! （[`request_skin_switch`]）へ出す。可否はメニューでなく入口が決める。登記は
-//! ゴーストを起こすたびに `ghost_session::boot_wired` が `wire_menu` の直後でやり直す。
+//! ゴーストを起こすたびに結線の知らせの受け手が `wire_menu` の直後でやり直す。
 //! 子の並べ方は「バルーン」枠（`balloon_frame`）と共有する（[`skin_frame`]）。
 
 use areka_interface::seat_ghost::seat_ghost;

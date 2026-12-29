@@ -22,6 +22,7 @@ use crate::body_systems::BodySystems;
 use crate::boot_config::{ghost_boot_options, is_benign_boot_error};
 use crate::readme;
 use crate::runtime_boot::CueSinkSources;
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
 use areka_interface::seat_ghost::SeatGhost;
@@ -300,6 +301,7 @@ fn prepare_with_shell(
         // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
         attach_window_receivers(world, seat);
         crate::ghost_swap::windows::sync_seat(world, seat);
+        tell(world, LayerNotice::SeatWindowsChanged { seat });
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
             seat = %seat,
@@ -322,17 +324,13 @@ fn prepare_with_shell(
     })
 }
 
-/// 席の窓へ受け手（キャラ窓のポインタ・メニューの解放・バルーン窓のポインタ・投げ込み・位置初期化の
-/// 近道）を付ける。どれも席の今の窓へ付け直すだけなので、既に付いた窓へ重ねて呼んでも害が無い。
+/// 席の窓へ入力の受け手（キャラ窓のポインタ・バルーン窓のポインタ）を付ける。席の今の窓へ付け直すだけなので、
+/// 既に付いた窓へ重ねて呼んでも害が無い。
 ///
-/// メニューの解放の受け手は本体の `menu::attach_release_handlers`、投げ込みと近道は本体の
-/// `file_drop::attach_file_drop_receivers`・`menu::shortcut::attach_shortcut_receivers`。
-/// 起動の閉包は `app.run()` の中＝`menu::wire_menu` より後で動き、結線の無い起動では解放を無視するだけ。
+/// 本体の受け手（メニューの解放・投げ込み・位置初期化の近道）は、本体が `SeatWindowsChanged` を受けて付ける。
 pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
     areka_input::attach_char_pointer_handlers(world, seat);
-    (BodySystems::of(world).after_char_pointer)(world, seat);
     areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
-    (BodySystems::of(world).after_balloon_pointer)(world, seat);
 }
 
 /// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
@@ -705,9 +703,9 @@ fn boot_wired(
             .unwrap_or(""),
         "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
     );
-    // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
+    // 実行系に結びつく窓側の結線（マウス・結線の知らせ・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
-    if let Some((runtime, _)) = outcome.ghost.as_ref() {
+    if let Some((runtime, boot)) = outcome.ghost.as_ref() {
         let tables = outcome
             .wiring
             .as_ref()
@@ -716,7 +714,7 @@ fn boot_wired(
             world,
             target.seat,
             target.origin,
-            runtime,
+            (runtime, *boot),
             ghost,
             balloon,
             tables,

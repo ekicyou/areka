@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use areka_ghost::sink::BootKey;
 use areka_input::PendingDoubleClick;
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_closing::SeatClosing;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, KanadeNotice};
@@ -311,6 +313,33 @@ fn after_a_switch_opens_with_the_new_ghosts_registry() {
     poll_menu_query(&mut world);
 
     assert_eq!(opened(&fake)[0].2, "B2");
+}
+
+/// 席を据え直した後、取り出しの段より前に開いても、据え直した席の新しい結線で聞く。
+#[test]
+fn a_seat_rebound_before_the_drain_is_asked_through_its_new_wiring() {
+    let (mut world, _a, b, fake) = two_seats();
+    crate::menu::register_notices(&mut world);
+    let (kanade, new_kanade) = mpsc::channel();
+    let boot = BootKey(2);
+    tell(&world, LayerNotice::RuntimeWired { boot, kanade });
+    tell(
+        &world,
+        LayerNotice::SeatBound {
+            seat: b.id,
+            boot: Some(boot),
+        },
+    );
+
+    assert!(click(&mut world, b.id));
+
+    assert!(
+        b.menu_kanade.try_recv().is_err(),
+        "前のゴーストへは問わない"
+    );
+    assert!(!answer(&new_kanade).is_empty());
+    poll_menu_query(&mut world);
+    assert_eq!(fake.borrow().opened.len(), 1);
 }
 
 /// B のアイコンから開いたメニューを開いたままにする。

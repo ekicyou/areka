@@ -9,13 +9,16 @@
 use std::time::Instant;
 
 use areka_ghost::GhostRuntime;
+use areka_ghost::sink::BootKey;
+use areka_ghost::sylphya_wiring::ghost_asker_id;
+use areka_interface::last_name_words::LastNameWords;
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_kanade::{BootOrigin, CloseReason, ReloadScope};
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
 use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, handle, seat_current};
-use crate::body_systems::BodySystems;
 use crate::runtime_boot;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
@@ -27,7 +30,7 @@ pub(crate) fn rewire_runtime_consumers(
     world: &mut World,
     seat: Option<GhostSeatId>,
     origin: GhostSeatOrigin,
-    runtime: &GhostRuntime,
+    (runtime, boot): (&GhostRuntime, BootKey),
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
     tables: Option<PropertyTables>,
@@ -40,8 +43,14 @@ pub(crate) fn rewire_runtime_consumers(
         sender,
         &areka_ghost::config::listed_ghost_name(runtime.mount()),
     );
-    // 右クリックメニューの結線・枠の登記 8 本・置換語の載せ直し（本体の `wire_body_after_runtime`）。
-    (BodySystems::of(world).after_runtime_wired)(world, runtime);
+    tell(
+        world,
+        LayerNotice::RuntimeWired {
+            boot,
+            kanade: runtime.kanade().clone(),
+        },
+    );
+    reseed_last_names(world, runtime);
     // 席が分かれば、その席の記憶の送り口を新しい実行系へ結び直す。続けて起動成功時の記憶を書く。
     crate::boot_seam::on_boot_ok(world, seat, origin, runtime, ghost, balloon);
     // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で作る席の `ChoiceSelectionInbox` を毎フレーム
@@ -65,6 +74,28 @@ pub(crate) fn rewire_runtime_consumers(
     super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), scope_scale);
     super::ghost_session_balloon_props::wire(runtime.sylphya_reader(), balloon_props);
     super::ghost_session_shell_tooltips::wire(runtime.sylphya_reader(), shell_tooltips);
+}
+
+/// 置換語の値が在れば、起こしたゴーストの記憶の書き手へ載せ直す（記憶の置き場は起こすたびに新しくなる）。
+fn reseed_last_names(world: &World, runtime: &GhostRuntime) {
+    let Some(names) = world.get_resource::<LastNameWords>() else {
+        return;
+    };
+    let asker = ghost_asker_id(&runtime.mount().shiori.dir);
+    let flat = names.flat();
+    if !flat.is_empty() {
+        runtime
+            .sylphya_publisher()
+            .publish_static(asker.clone(), flat, Vec::new());
+    }
+    tracing::debug!(
+        target: "areka::install::names",
+        event = "install_names_reseeded",
+        ghost = names.ghost.as_deref(),
+        object = names.object.as_deref(),
+        asker = asker.as_str(),
+        "[install] 起こしたゴーストへ置換語の値を載せ直しました"
+    );
 }
 
 /// 降ろす相手。記録の文と、失敗のときも所要を残すかが違う。
@@ -225,12 +256,12 @@ pub fn rebuild_runtime_in_place(
         world,
         Some(seat),
         origin,
-        &runtime,
+        (&runtime, boot),
         &ghost,
         &balloon,
         tables,
     );
-    crate::body_systems::bind_seat_wiring(world, seat);
+    crate::body_systems::bind_seat_wiring(world, seat, Some(boot));
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     crate::ghost_swap::gate::bind_pending(world, seat);
     let Some(runtime) = handle::attach_runtime(world, seat, (runtime, boot), notices) else {

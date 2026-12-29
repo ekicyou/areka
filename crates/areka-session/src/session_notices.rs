@@ -6,8 +6,6 @@ use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOr
 use bevy_ecs::prelude::{IntoScheduleConfigs, World};
 use bevy_ecs::schedule::Schedules;
 
-use crate::body_systems::BodySystems;
-
 struct SessionNotices(Receiver<LayerNotice>);
 
 /// 知らせの受け手を登録する（プロセスに 1 回）。
@@ -28,9 +26,6 @@ fn drain_session_notices(world: &mut World) {
                 crate::reload::skin_phase_ended(world, seat, kind, &dir);
             }
             LayerNotice::SeatWindowsChanged { seat } => {
-                let body = BodySystems::of(world);
-                (body.after_char_pointer)(world, seat);
-                (body.after_balloon_pointer)(world, seat);
                 crate::ghost_swap::windows::sync_seat(world, seat);
             }
             _ => {}

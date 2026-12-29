@@ -214,7 +214,7 @@
   - _Dispatch: standard — 系の順を名前で決め直す_
   - _Requirements: 2.5, 3.10, 5.2, 5.7_
 
-- [ ] 7.2 窓の増減・結線・席の据え付けを知らせにし、本体の受け手を置く
+- [x] 7.2 窓の増減・結線・席の据え付けを知らせにし、本体の受け手を置く
   - 窓を作る閉包は `SeatWindowsChanged` を、結線の位置は `RuntimeWired` を、席を据える所（組み直しを含む）は `SeatBound` を送る。areka-session の受け手から 5.1 の仮の呼び出しを消す
   - メニュー・投げ込み・近道の各機能が、自分の受信端・系・登録の関数を持つ。`register_body` はそれを順に呼ぶ。メニューの席の消し方も本体が登録する
   - 束の `bind_seat`・`forget_seat` は、台本の要求の受け端（`seat_cues`）の分だけを呼ぶ形にして 7.6 まで残す。受け端の預かりは 1 件だけなので、知らせの受け手へは移さない
@@ -404,3 +404,4 @@
 - 5.3: areka-input が `areka_seriko` を名指すのは、テストの支えだけになった。9.1 で、依存を dev-dependencies へ移せるかを見る（`balloon_test_support.rs` が `test-support` 機能でも組まれるかを先に確かめる）。
 - 5.4: 範囲外の揺れ: `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` は、CPU が混むと稀に赤くなる。`dispatch` の直後に「まだ答えが無い」ことを求めるが、裏のスレッドが先に答えうる。merge-base にも在る（コードを読んで判断・再現はしていない）。直すならテスト側で `at_once` が空であることを求めない。
 - 7.1: 組だけを付けると `Input` の順が変わったので、本体の 6 つの系と、areka-session の 6 つの取り出しの順を全部名前で決めた。取り出しの順は、同じ刻みに届いた 2 つの要求のどちらが通るかを決める。
+- 7.2: 窓を作る閉包がその場で `sync_seat` を呼び、受け手がもう 1 回呼ぶので、門の無い席を隠す設定で起こしたときだけ、デバッグの記録 `ghost_swap_seat_kept_shown` が 2 行出る。7.3 の始めに、閉包の側を記録しない `seat_hidden::sync_seat_windows` に替えて 1 行に戻す。

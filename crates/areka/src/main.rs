@@ -296,6 +296,8 @@ fn main() -> Result<()> {
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
     seat_extra_boot::boot_restored(app.world().borrow_mut().world_mut(), &restore);
     seat_extra_boot::boot_extras(app.world().borrow_mut().world_mut(), &opts.extra_ghosts);
+    // 起こしたゴーストの知らせ（メニューの結線など）を、ループの前に受け手へ渡す。
+    areka_runtime::layer_notice_drain::drain_layer_notices(app.world().borrow_mut().world_mut());
     // 起こすのを待たずにループへ進む（起動の上限は汲む系が見る）。
     reactor::install(app.world().borrow_mut().world_mut());
 
@@ -410,11 +412,8 @@ fn main() -> Result<()> {
 /// 集めた層から本体へ向かう口（`register_systems` へ渡す）。
 pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
     areka_session::body_systems::BodySystems {
-        after_char_pointer: menu::attach_release_handlers,
-        after_balloon_pointer: attach_body_receivers,
-        after_runtime_wired: wire_body_after_runtime,
-        bind_seat: bind_body_seat,
-        forget_seat: forget_body_seat,
+        bind_seat: seat_cues::bind_pending,
+        forget_seat: seat_cues::forget,
         on_switch_end: update::desk::on_switch_end,
         on_steady: tell_desks_steady,
         overwrite_between: install::desk::run_overwrite_between,
@@ -425,44 +424,6 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         open_readme: menu::readme_window::show_readme,
         open_settings: settings::open_from_script,
     };
-
-fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
-    menu::bind_pending_menu(world, seat);
-    seat_cues::bind_pending(world, seat);
-}
-
-fn forget_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
-    menu::forget_seat_menu(world, seat);
-    seat_cues::forget(world, seat);
-}
-
-fn attach_body_receivers(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
-    // 投げ込みの受け手をゴースト窓（キャラ窓・バルーン窓）へ差す。起こし直しもこの閉包を通るので、
-    // 回数によらず新しい窓に差さる。
-    file_drop::attach_file_drop_receivers(world, seat);
-    // 位置初期化の近道の受け手も同じ窓へ差す。
-    // 窓がキーの入力先のときだけ届くので、ほかのアプリの同じキーは横取りしない。
-    menu::shortcut::attach_shortcut_receivers(world, seat);
-}
-
-fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntime) {
-    // 右クリックメニューの結線: 終了の項目が先に済んだ入力の結線（`wire_mouse_input`）を使う。
-    menu::wire_menu(world, runtime.kanade().clone());
-    // 枠の登記: `wire_menu` が預ける登記の口は新品なので、起こすたびにやり直す（席を据えるとき `bind_pending_menu` がその席へ移す）。
-    menu::ghost_frame::register(world);
-    menu::ghost_swap_frame::register(world);
-    menu::shell_frame::register(world);
-    menu::balloon_frame::register(world);
-    menu::install_frame::register(world);
-    menu::roots_frame::register(world);
-    menu::update_frame::register(world);
-    menu::reset_pos_frame::register(world);
-    menu::reset_balloon_pos_frame::register(world);
-    menu::close_all_frame::register(world);
-    menu::os_notification_frame::register(world);
-    // 置換語 %lastghostname・%lastobjectname の載せ直し（記憶の置き場は起こすたびに新しくなる）。
-    install::names::reseed(world, runtime);
-}
 
 fn tell_desks_steady(world: &mut World) {
     // インストールの窓口へ（送り直しの頼みは定常到達の回数で見直す）。

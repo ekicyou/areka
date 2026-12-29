@@ -12,6 +12,7 @@ use areka_input::MouseWiring;
 use areka_placement::seat::in_seat_map;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_runtime::app_exit::quit_app;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 /// ゴースト窓への OS の閉鎖要求（Alt＋F4・`taskkill`・「タスクの終了」）の受け手。
 ///
@@ -23,6 +24,11 @@ use areka_runtime::app_exit::quit_app;
 /// [`on_unwired_close`](crate::seat_closing::on_unwired_close) へ渡す（ほかに席が無ければ直ちに閉じる・
 /// 標準の道具で閉じられないアプリにしない）。席の印も無い窓なら [`quit_app`] で直ちに閉じる。
 pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
+    close_ghost_window(world, entity);
+    drain_layer_notices(world);
+}
+
+fn close_ghost_window(world: &mut World, entity: Entity) {
     let scope = if let Some(m) = world.get::<CharWindowMarker>(entity) {
         m.scope
     } else if let Some(m) = world.get::<BalloonWindowMarker>(entity) {
@@ -69,6 +75,11 @@ pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
 /// [`request_close_all`](crate::seat_closing::request_close_all) へ渡し、全部の席を閉じる。
 /// 席が 1 つも無ければ [`quit_app`] で直ちに閉じる。**窓は消さない**。
 pub fn on_taskbar_close(world: &mut World, _entity: Entity) {
+    close_all_seats(world);
+    drain_layer_notices(world);
+}
+
+fn close_all_seats(world: &mut World) {
     let Some(seat) = crate::ghost_seats_shutdown::lead_seat(world) else {
         tracing::info!(
             event = "os_close_request",

@@ -7,6 +7,7 @@ use areka_placement::seat::{GhostSeat, GhostSeatId, GhostSeatNames, in_seat_map}
 use areka_placement::seat_windows::{seat_state, seat_windows};
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::target_map::shell_target;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use bevy_ecs::component::Mutable;
@@ -485,6 +486,15 @@ pub(crate) fn answer_thumbnail<C: ThumbnailCalls>(
     max_width: u32,
     max_height: u32,
 ) {
+    answer_with::<C>(world, entity, (max_width, max_height));
+    drain_layer_notices(world);
+}
+
+fn answer_with<C: ThumbnailCalls>(
+    world: &mut World,
+    entity: Entity,
+    max @ (max_width, max_height): (u32, u32),
+) {
     let Some(&hwnd) = world.get::<WindowHandle>(entity) else {
         warn!(
             event = "taskbar_thumbnail_failed",
@@ -510,7 +520,6 @@ pub(crate) fn answer_thumbnail<C: ThumbnailCalls>(
     };
     watch.requested_since_invalidate = true;
 
-    let max = (max_width, max_height);
     let target = shell_target(0);
     let ghost = thumbnail_ghost(world);
     let wiring = ghost

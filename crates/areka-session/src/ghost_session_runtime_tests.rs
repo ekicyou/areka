@@ -448,3 +448,99 @@ fn down_records_differ_only_by_target_and_result() {
         }
     }
 }
+
+/// 組み直しは、新しい実行系の鍵で結線の知らせと席を据えた知らせを 1 件ずつ送り、窓の知らせは送らない。
+#[test]
+fn a_rebuild_tells_the_new_wiring_and_the_seat_once_each() {
+    let mut rig = running_a();
+    let inbox = areka_interface::layer_notice::subscribe(&mut rig.world);
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let key = ghost_for_test(&rig.world).and_then(|s| s.boot());
+    let told: Vec<_> = inbox
+        .try_iter()
+        .map(|notice| match notice {
+            LayerNotice::RuntimeWired { boot, kanade } => {
+                ("wired", None, Some(boot), kanade_answers(&kanade))
+            }
+            LayerNotice::SeatBound { seat, boot } => ("bound", Some(seat), boot, true),
+            other => panic!("ほかの知らせは送らない: {other:?}"),
+        })
+        .collect();
+    assert!(rig.shutdown(), "組み直した単位を降ろせる");
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert!(key.is_some());
+    assert_eq!(
+        told,
+        [
+            ("wired", None, key, true),
+            ("bound", Some(GhostSeatId::FIRST), key, true),
+        ]
+    );
+}
+
+/// 起こし直し: 値を書く前に起こしたゴーストへは載せない。値を書いた後は、起こした処理の中で、起こしたゴーストの
+/// 記憶の書き手（そのゴーストの問い合わせ元）へ 2 つの語を載せる。記録の出所はインストールのモジュールの名前。
+#[test]
+fn reboot_reseeds_the_values_into_the_new_ghost() {
+    use areka_ghost::sylphya_wiring::from_sylphya_provider;
+    use areka_runtime::spine::SPIN_WAIT;
+    use areka_sakura::sysvar::{ResolvedVar, resolve_system_var};
+    use log_capture_kit::capture;
+
+    let mut rig = SwitchRig::new(vec![
+        (
+            "A",
+            FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
+        ),
+        (
+            "B",
+            FakeShiori::Scripted(Box::new(|| standard_script("\\0B\\e"))),
+        ),
+    ]);
+    let reseeds = |events: Vec<log_capture_kit::CapturedEvent>| -> Vec<_> {
+        events
+            .into_iter()
+            .filter(|e| e.field_str("event") == Some("install_names_reseeded"))
+            .collect()
+    };
+    let ((), before) = capture(|| rig.boot("A"));
+    assert!(reseeds(before).is_empty(), "値を書く前は載せない");
+    rig.world.insert_resource(LastNameWords {
+        ghost: Some("甲".to_owned()),
+        object: Some("ゴースト甲".to_owned()),
+    });
+    assert!(rig.shutdown(), "A を降ろす");
+
+    let ((), after) = capture(|| rig.boot("B"));
+    let resolved = ghost_for_test(&rig.world)
+        .and_then(|s| s.runtime())
+        .map(|runtime| {
+            runtime
+                .sylphya_publisher()
+                .barrier_within(SPIN_WAIT)
+                .expect("書き手は生きている");
+            let asker = ghost_asker_id(&runtime.mount().shiori.dir);
+            let snapshot = from_sylphya_provider(runtime.sylphya_reader().clone(), asker)("");
+            ["lastghostname", "lastobjectname"].map(|word| resolve_system_var(word, &snapshot))
+        });
+    let master = rig.root.ghost_dir("B").join("ghost").join("master");
+    assert!(rig.shutdown(), "B を降ろす");
+
+    let reseeded = reseeds(after);
+    assert_eq!(reseeded.len(), 1, "起こしたら 1 回載せ直す");
+    assert_eq!(reseeded[0].target, "areka::install::names");
+    assert_eq!(reseeded[0].field_str("ghost"), Some("甲"));
+    assert_eq!(reseeded[0].field_str("object"), Some("ゴースト甲"));
+    let asker = reseeded[0].field_str("asker").expect("問い合わせ元が載る");
+    assert_eq!(
+        std::path::Path::new(asker),
+        master,
+        "起こし直した B の問い合わせ元（B の SHIORI のフォルダ）へ載せる"
+    );
+    assert_eq!(
+        resolved,
+        Some(["甲", "ゴースト甲"].map(|text| ResolvedVar::Text(text.to_owned())))
+    );
+}

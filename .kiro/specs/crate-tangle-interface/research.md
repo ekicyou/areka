@@ -877,6 +877,8 @@ B に次を足す。
 | 6 | `escape_without_hooks_logs_and_still_requests_exit` | `areka-input/src/hooks_tests.rs` | 据え忘れの動き（`input_hooks_missing` を残して終了だけを指示する）。束 `InputHooks` を消し、`hooks.rs` ごと消した |
 | 6 | `register_systems_installs_the_escape_hook` の、束が在ることの確かめ（テストは名前を替えて残る） | `areka-session/src/app_exit_escape_tests.rs` | 束が在ることだけの確かめ。押した処理の中で全部の窓が閉じ、終了を指示する確かめは残り、直接の呼び出しを通る |
 | 7.1 | `menu_poll_and_after_input_sit_in_the_registration_order` | `areka-session/src/body_systems_tests.rs` | 束の欄 `menu_poll`・`after_input` を登録の途中のどこで呼ぶかを確かめていた。欄は無くなった。代わりに `areka-input/src/input_slot_tests.rs` の `slot_systems_run_around_the_three_input_systems` と、`areka/src/session_tests/body_systems_tests.rs` の `body_systems_run_in_their_input_slots` が、組の位置と走る順を確かめる |
+| 7.2 | `window_slots_sit_between_the_input_attachments` | `areka-session/src/body_systems_tests.rs` | 束の欄 `after_char_pointer`・`after_balloon_pointer` を、入力の差し込みの間のどこで呼ぶかをソースの字面で確かめていた。欄は無くなった。代わりに `areka/src/body_register_tests.rs` の `register_body_attaches_the_three_receivers_to_the_seat_windows` が、窓の知らせ 1 件で 3 つの受け手が付くことを確かめる |
+| 7.2 | `added_window_gets_receivers_and_its_click_reaches_only_its_seat`・`a_notice_before_input_wiring_and_repeated_notices_are_harmless`・`registering_the_systems_seats_the_input_and_session_receivers` の、束の口を呼んだ席と回数の確かめ（テストは残る） | `areka-session/src/session_notices_tests.rs` | areka-session の受け手が束の口を呼ぶことを確かめていた。仮の呼び出しを消した。本体の受け手が付く確かめは上の `areka/src/body_register_tests.rs` へ、areka-session の受け手が据わる確かめは、3 つめのテストの中の `SkinPhaseEnded` で読み直しが終わることへ替えた |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -891,3 +893,5 @@ B に次を足す。
 | 6 | `areka-session/src/app_exit_escape_tests.rs` の `register_systems_installs_the_escape_hook` | 同じファイルの `escape_closes_every_window_after_register_systems` |
 | 7.1 | `areka/src/session_tests/body_systems_tests.rs` の `after_input_registers_install_update_mcp_in_order` | 同じファイルの `register_body_registers_install_update_mcp_in_order` |
 | 7.1 | 同じファイルの `after_input_registers_the_readme_load_drain` | 同じファイルの `register_body_registers_the_readme_load_drain` |
+| 7.2 | `areka-session/src/body_systems_tests.rs` の `body_slots_follow_the_boot_and_switch_order` | 同じファイルの `notices_and_body_slots_follow_the_boot_and_switch_order`（消えた 3 つの欄の代わりに、届いた知らせの列・回数・席・起動の鍵を確かめる。残る欄の並びは同じ） |
+| 7.2 | `areka/src/install/names_tests.rs` の `reboot_reseeds_the_values_into_the_new_ghost` | `areka-session/src/ghost_session_runtime_tests.rs` の同じ名前（値を書くのは `update` でなく `LastNameWords` の直書き。記録の出所と、sylphya へ載った 2 つの語の確かめを足した。`update` が今のゴーストへ載せた印 `published=true` は、元のファイルの新しいテスト `an_install_while_a_ghost_runs_publishes_to_that_ghost` が確かめる） |

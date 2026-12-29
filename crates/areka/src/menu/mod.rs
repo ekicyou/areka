@@ -57,11 +57,12 @@ pub(crate) mod win32;
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, Sender};
 
 use crate::bindings::HWND;
 use crate::reactor::ReactorPumped;
 use areka_input::input_slot::InputSlot;
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_kanade::KanadeMsg;
 use areka_reactor::MenuIcon;
 use bevy_ecs::prelude::*;
@@ -69,7 +70,11 @@ use bevy_ecs::schedule::Schedules;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::OnPointerReleased;
 
-use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
+use areka_placement::seat::{
+    GhostSeatForgetters, GhostSeatId, GhostSeatIndex, forget_in_seat_map, put_in_seat_map,
+    seat_ghost_name,
+};
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::CharWindowMarker;
 use areka_reactor::TextWindowId;
 use trigger::PendingQuery;
@@ -302,16 +307,76 @@ fn desk(world: &mut World) -> Mut<'_, MenuDesk> {
 /// 起動は席を据えるより先に走るので、起動で作ったメニューの結線は席を据えるまでここで預かる。
 pub(crate) struct PendingSeatMenu(MenuWiring);
 
-/// メニューを起動に結ぶ。本体の `wire_body_after_runtime`（`BODY_SYSTEMS.after_runtime_wired`）から、
-/// 起動と読み直しのたびに呼ぶ（入力の結線の直後・状態の載せ替え＝n 回。系の登録は [`register_menu_poll`] を
-/// `register_body` からプロセスに 1 回）。
+/// メニューの知らせの受信端。
+struct MenuNotices(Receiver<LayerNotice>);
+
+/// 知らせの受け手と席の消し方を登録する（`register_body` から、プロセスに 1 回）。
+pub(crate) fn register_notices(world: &mut World) {
+    world
+        .get_resource_or_init::<GhostSeatForgetters>()
+        .register(forget_seat_menu);
+    let inbox = subscribe(world);
+    world.insert_non_send(MenuNotices(inbox));
+    world.get_resource_or_init::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_notices.in_set(LayerNoticeOrder::Body),
+    );
+}
+
+/// 届いている知らせを全部取り出し、メニューの結線・席への据え付け・窓の受け手の付け直しを行う。
+///
+/// 取り出しの段のほかに、[`tray_open::open_from_tray`] も先頭で呼ぶ（同じ刻みで据え直した席のメニューを、
+/// 段を待たずに新しい結線で開く）。
+fn take_notices(world: &mut World) {
+    let Some(inbox) = world.get_non_send::<MenuNotices>() else {
+        return;
+    };
+    let notices: Vec<_> = inbox.0.try_iter().collect();
+    for notice in notices {
+        match notice {
+            LayerNotice::RuntimeWired { kanade, .. } => wire_runtime_menu(world, kanade),
+            LayerNotice::SeatBound { seat, .. } => {
+                let seated = world
+                    .get_resource::<GhostSeatIndex>()
+                    .is_some_and(|index| index.entity(seat).is_some());
+                if seated {
+                    bind_pending_menu(world, seat);
+                } else {
+                    world.remove_non_send::<PendingSeatMenu>();
+                }
+            }
+            // 知らせの後に席の窓を閉じていれば、付ける相手が無い。
+            LayerNotice::SeatWindowsChanged { seat } if seat_windows(world, seat).is_some() => {
+                attach_release_handlers(world, seat);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 起こした実行系のメニューの結線を作り、全部の枠を登記する。
+fn wire_runtime_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
+    wire_menu(world, kanade);
+    ghost_frame::register(world);
+    ghost_swap_frame::register(world);
+    shell_frame::register(world);
+    balloon_frame::register(world);
+    install_frame::register(world);
+    roots_frame::register(world);
+    update_frame::register(world);
+    reset_pos_frame::register(world);
+    reset_balloon_pos_frame::register(world);
+    close_all_frame::register(world);
+    os_notification_frame::register(world);
+}
+
+/// メニューを起動に結ぶ。起動と読み直しのたびに、`RuntimeWired` の知らせを受けて呼ぶ（系の登録は
+/// [`register_menu_poll`] を `register_body` からプロセスに 1 回）。
 ///
 /// 結線は預かるだけで、席を据えるときに [`bind_pending_menu`] がその席の表へ移す。
 /// 行うのは結線状態の預け・組込 2 項目の登記までで、**窓には触れない**（返事の取り出しの
-/// 登録は [`register_menu_poll`]）。呼ばれるのは窓を作るクロージャが動くより前（1 度目は
-/// `app.run()` の前）で、キャラクター窓はまだ 1 枚も無いからである（窓を作る
-/// クロージャは `app.run()` の中の tick で動く）。解放ハンドラはそのクロージャが
-/// [`attach_release_handlers`] で付ける。
+/// 登録は [`register_menu_poll`]）。解放ハンドラは `SeatWindowsChanged` の知らせを受けて
+/// [`attach_release_handlers`] が付ける。
 ///
 /// 運行（kanade）への送り口は照会（`KanadeMsg::ResourceQuery`）に使う。
 pub(crate) fn wire_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
@@ -334,7 +399,7 @@ pub(crate) fn bind_pending_menu(world: &mut World, seat: GhostSeatId) {
 }
 
 /// 席のメニューの結線を消す（席の消し方として登録する）。
-pub(crate) fn forget_seat_menu(world: &mut World, seat: GhostSeatId) {
+fn forget_seat_menu(world: &mut World, seat: GhostSeatId) {
     forget_in_seat_map::<MenuWiring>(world, seat);
 }
 
@@ -436,12 +501,9 @@ fn on_char_release(
 ///
 /// # タイミング契約
 ///
-/// キャラクター窓を作った**直後**に、同じ `&mut World` クロージャの中で呼ぶこと
-/// （`ghost_session::prepare_ghost_windows` の窓を作るクロージャが
-/// `areka_input::attach_char_pointer_handlers` の隣で呼ぶ）。付くのは呼ばれた時点に在る窓
-/// だけだが、窓を作り直す `ghost_session::reopen_ghost_windows` も同じ `prepare_ghost_windows` を
-/// 通るので、作り直した窓へもこのクロージャが付け直す。既に付いて
-/// いる窓へ呼んでも、同じハンドラで置き換わるだけで害は無い。
+/// 席の窓が増減した知らせ（`SeatWindowsChanged`）を受けるたびに呼ぶ。付くのは呼ばれた時点に在る窓だけだが、
+/// 窓を作る所と足す所はどれもこの知らせを送る。既に付いている窓へ呼んでも、同じハンドラで置き換わるだけで
+/// 害は無い。
 ///
 /// [`wire_menu`] との前後は問わない。ハンドラは結線（`MenuWiring`／`MouseWiring`）が無ければ
 /// 解放を無視するだけなので、boot に失敗して結線の無い起動でも害は無い。

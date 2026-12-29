@@ -196,3 +196,30 @@ fn attach_os_close_request_puts_both_receivers_on_ghost_windows() {
         "ゴースト窓に 2 つの受け手が差さらない（閉鎖要求・セッションの終了）／印の無い窓に差さった"
     );
 }
+
+/// ゴースト窓とタスクバー用の窓の閉鎖要求の受け手は、途中で戻る道でも、送った知らせを受け手へ渡してから戻る。
+#[test]
+fn both_close_receivers_drain_the_notices_before_returning() {
+    use areka_interface::layer_notice::{LayerNotice, tell, unsettled};
+    use areka_placement::seat::GhostSeatId;
+
+    let mut world = World::new();
+    world.insert_non_send(AppExit::new());
+    crate::session_notices::register_notice_receiver(&mut world);
+    let unmarked = world.spawn_empty().id();
+    let handlers: [fn(&mut World, Entity); 2] = [on_ghost_os_close, on_taskbar_close];
+
+    let left = handlers.map(|close| {
+        tell(
+            &world,
+            LayerNotice::SeatSteady {
+                seat: GhostSeatId::FIRST,
+            },
+        );
+        assert!(unsettled(&world).is_some());
+        close(&mut world, unmarked);
+        unsettled(&world)
+    });
+
+    assert_eq!(left, [None, None], "(ゴースト窓, タスクバー用の窓)");
+}

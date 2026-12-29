@@ -229,7 +229,7 @@ pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: Gho
     if let Some(wiring) = session.seated.take_runtime_wiring() {
         put_in_seat_map(world, seat, wiring);
     }
-    crate::body_systems::bind_seat_wiring(world, seat);
+    crate::body_systems::bind_seat_wiring(world, seat, session.ghost.boot());
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     crate::ghost_swap::gate::bind_pending(world, seat);
     store_session(world, seat, session);

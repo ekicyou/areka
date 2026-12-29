@@ -60,6 +60,7 @@ use areka_interface::seat_current::CurrentGhost;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_placement::AuthorDpi;
 use areka_runtime::RuntimeInputs;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::spine::{
     HOMEURL_RESOURCE, Progress, RecordedCall, ScriptedShioriBackend, ScriptedShioriBackendBuilder,
     ScriptedShioriHandle, WaitFailure, run_bounded_watching, wait_recv, wait_until,
@@ -578,6 +579,7 @@ impl SwitchRig {
     pub(crate) fn boot_with_balloon(&mut self, folder: &str, balloon: BalloonDecision) {
         let session = self.boot_unseated(folder, balloon);
         seat_for_test(&mut self.world, session);
+        drain_layer_notices(&mut self.world);
     }
 
     /// [`SwitchRig::boot_with_balloon`] の、席を据える手前まで（据えるのは呼び手）。
@@ -684,6 +686,7 @@ impl SwitchRig {
         self.pump_with(now, pause, |rig| {
             run_ghost_quit_phase(&mut rig.world);
             drain_change_requests(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             done(rig)
         })
     }
@@ -713,6 +716,7 @@ impl SwitchRig {
             }
             run_ghost_quit_phase(&mut rig.world);
             rig.world.run_schedule(Input);
+            drain_layer_notices(&mut rig.world);
             done(rig)
         }))
     }
@@ -756,6 +760,7 @@ impl SwitchRig {
         reported(self.pump_with(Instant::now, std::thread::sleep, |rig| {
             run_ghost_quit_phase(&mut rig.world);
             rig.world.run_schedule(Input);
+            drain_layer_notices(&mut rig.world);
             done(rig)
         }))
     }

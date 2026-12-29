@@ -86,6 +86,7 @@ fn strict_boot_returns_err_without_falling_back() {
     let (descript, ghost, balloon) = decisions();
 
     let mut strict_world = World::new();
+    crate::menu::register_notices(&mut strict_world);
     let (strict, strict_events) = capture(|| {
         boot_ghost_strict(
             &mut strict_world,
@@ -96,6 +97,7 @@ fn strict_boot_returns_err_without_falling_back() {
             &balloon,
         )
     });
+    areka_runtime::layer_notice_drain::drain_layer_notices(&mut strict_world);
     let strict_is_err = matches!(strict, Err(BootWiringFailed));
     let strict_state = (
         strict_world.first_seat_map::<MouseWiring>().is_some(),

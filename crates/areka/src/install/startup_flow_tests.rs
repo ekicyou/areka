@@ -281,7 +281,7 @@ fn carried(
 /// `startup_install_carried` が 1 件。続けて窓口の記録の口で入れた物がそれを置き換える。
 #[test]
 fn carried_installs_reach_the_desk_receivers_and_the_desk_replaces_them() {
-    use crate::install::names::LastInstallNames;
+    use areka_interface::last_name_words::LastNameWords;
     use areka_nar::InstallKind;
     use areka_runtime::shell_balloon_resolve::{LastInstalledBalloon, LastInstalledShell};
     use areka_session::ghost_switch::LastInstalledGhost;
@@ -340,8 +340,8 @@ fn carried_installs_reach_the_desk_receivers_and_the_desk_replaces_them() {
         Some("square")
     );
     assert_eq!(
-        world.get_resource::<LastInstallNames>(),
-        Some(&LastInstallNames {
+        world.get_resource::<LastNameWords>(),
+        Some(&LastNameWords {
             ghost: Some("セカンド".to_owned()),
             object: Some("square の書庫".to_owned()),
         }),
@@ -372,8 +372,8 @@ fn carried_installs_reach_the_desk_receivers_and_the_desk_replaces_them() {
         Some("later")
     );
     assert_eq!(
-        world.get_resource::<LastInstallNames>(),
-        Some(&LastInstallNames {
+        world.get_resource::<LastNameWords>(),
+        Some(&LastNameWords {
             ghost: Some("あとの書庫".to_owned()),
             object: Some("あとの書庫".to_owned()),
         })
@@ -387,7 +387,7 @@ fn nothing_carried_places_nothing_and_logs_nothing() {
     let ((), events) = log_capture_kit::capture(|| install(&mut world, StartupInstall::default()));
     assert!(
         world
-            .get_resource::<crate::install::names::LastInstallNames>()
+            .get_resource::<areka_interface::last_name_words::LastNameWords>()
             .is_none()
     );
     assert!(events_named(&events, "startup_install_carried").is_empty());

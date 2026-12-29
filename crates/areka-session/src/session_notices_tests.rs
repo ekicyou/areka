@@ -11,20 +11,15 @@ use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, put_in_se
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::balloon_hover::BalloonHover;
 use areka_runtime::layer_notice_drain::drain_layer_notices;
-use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 use wintf::ecs::Point;
 use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, Phase, PointerState};
 use wintf::ecs::world::tick_waker::testing;
 
-use crate::body_systems::{BodySystems, NO_BODY};
+use crate::body_systems::NO_BODY;
 use crate::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_seats_pair_wiring_test_support::{FakeWiringEnds, put_fake_wiring_for_test};
-
-/// 本体の投げ込みと近道の受け手を付けた席。
-#[derive(Resource, Default)]
-struct BodyReceivers(Vec<GhostSeatId>);
 
 struct Seat {
     id: GhostSeatId,
@@ -61,11 +56,6 @@ fn world_with_receivers() -> World {
     let mut world = World::new();
     areka_input::seat_route::register_notice_receiver(&mut world);
     super::register_notice_receiver(&mut world);
-    world.init_resource::<BodyReceivers>();
-    world.insert_resource(BodySystems {
-        after_balloon_pointer: |w, seat| w.resource_mut::<BodyReceivers>().0.push(seat),
-        ..NO_BODY
-    });
     world
 }
 
@@ -79,6 +69,28 @@ fn windows_changed(world: &mut World, seat: GhostSeatId) {
     deliver(world, LayerNotice::SeatWindowsChanged { seat });
 }
 
+/// シェルの差し替えの相を待つ読み直し。
+fn waiting_reload() -> ReloadInFlight {
+    ReloadInFlight {
+        target: ReloadTarget::Shell,
+        origin: ReloadOrigin::Script,
+        ghost: String::new(),
+        stage: ReloadStage::Skins {
+            queue: Default::default(),
+            applied: false,
+            reserved: Some((SkinKind::Shell, PathBuf::from("shell/master"))),
+        },
+    }
+}
+
+fn shell_phase_ended(seat: GhostSeatId) -> LayerNotice {
+    LayerNotice::SkinPhaseEnded {
+        seat,
+        kind: SkinKind::Shell,
+        dir: PathBuf::from("shell/master"),
+    }
+}
+
 /// 差し替えの相の終わりの知らせで、その席の読み直しが 1 回だけ終わる。
 #[test]
 fn a_finished_skin_phase_ends_the_reload_of_its_seat_once() {
@@ -86,31 +98,11 @@ fn a_finished_skin_phase_ends_the_reload_of_its_seat_once() {
     let a = seat(&mut world, "Alpha", vec![0]);
     let b = seat(&mut world, "Beta", vec![0]);
     for s in [a.id, b.id] {
-        put_in_seat_map(
-            &mut world,
-            s,
-            ReloadInFlight {
-                target: ReloadTarget::Shell,
-                origin: ReloadOrigin::Script,
-                ghost: String::new(),
-                stage: ReloadStage::Skins {
-                    queue: Default::default(),
-                    applied: false,
-                    reserved: Some((SkinKind::Shell, PathBuf::from("shell/master"))),
-                },
-            },
-        );
+        put_in_seat_map(&mut world, s, waiting_reload());
     }
 
     let ((), events) = log_capture_kit::capture(|| {
-        deliver(
-            &mut world,
-            LayerNotice::SkinPhaseEnded {
-                seat: a.id,
-                kind: SkinKind::Shell,
-                dir: PathBuf::from("shell/master"),
-            },
-        );
+        deliver(&mut world, shell_phase_ended(a.id));
         windows_changed(&mut world, a.id);
     });
 
@@ -131,28 +123,24 @@ fn registering_the_systems_seats_the_input_and_session_receivers() {
     let mut world = World::new();
     world.init_resource::<bevy_ecs::schedule::Schedules>();
     world.insert_non_send(wintf::AppExit::new());
-    world.init_resource::<BodyReceivers>();
-    crate::ghost_session::register_systems(
-        &mut world,
-        BodySystems {
-            after_balloon_pointer: |w, seat| w.resource_mut::<BodyReceivers>().0.push(seat),
-            ..NO_BODY
-        },
-    );
+    crate::ghost_session::register_systems(&mut world, NO_BODY);
     let a = seat(&mut world, "Alpha", vec![0]);
     let win = seat_windows(&world, a.id)
         .and_then(|gw| gw.char_window(0))
         .expect("キャラ窓");
     assert!(world.get::<OnPointerPressed>(win).is_none());
 
+    put_in_seat_map(&mut world, a.id, waiting_reload());
+
     windows_changed(&mut world, a.id);
+    deliver(&mut world, shell_phase_ended(a.id));
 
     assert!(world.get::<OnPointerPressed>(win).is_some());
-    assert_eq!(world.resource::<BodyReceivers>().0, vec![a.id]);
+    assert!(in_seat_map::<ReloadInFlight>(&world, a.id).is_none());
 }
 
 /// 窓が増えた席では、足した窓に受け手が付き、そのクリックの Reference はそのスコープの番号で
-/// その席のゴーストにだけ届く。投げ込みと近道の受け手もその席へ付く。
+/// その席のゴーストにだけ届く。
 #[test]
 fn added_window_gets_receivers_and_its_click_reaches_only_its_seat() {
     let mut world = world_with_receivers();
@@ -194,7 +182,6 @@ fn added_window_gets_receivers_and_its_click_reaches_only_its_seat() {
         "{got:?}"
     );
     assert_eq!(b.input.kanade.try_iter().count(), 0, "B へは何も届かない");
-    assert_eq!(world.resource::<BodyReceivers>().0, vec![a.id]);
 }
 
 /// 窓を外した後の知らせで、外したスコープの入力の覚えが消え、ほかの席の覚えは残る。
@@ -250,5 +237,4 @@ fn a_notice_before_input_wiring_and_repeated_notices_are_harmless() {
         let win = gw.char_window(scope).expect("キャラ窓");
         assert!(world.get::<OnPointerPressed>(win).is_some());
     }
-    assert_eq!(world.resource::<BodyReceivers>().0, vec![id, id, id]);
 }

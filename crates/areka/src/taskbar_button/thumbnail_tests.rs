@@ -393,6 +393,27 @@ mod answer_and_attributes {
         assert!(world.resource::<FakeCalls>().handed.is_empty());
     }
 
+    /// 途中で戻る道でも、送った知らせを受け手へ渡してから戻る。
+    #[test]
+    fn the_request_drains_the_notices_before_returning() {
+        use areka_interface::layer_notice::{LayerNotice, tell, unsettled};
+
+        let (mut world, _) = world_with(FakeCalls::default());
+        crate::menu::register_notices(&mut world);
+        let bare = world.spawn(TaskbarButtonWindow).id();
+        tell(
+            &world,
+            LayerNotice::SeatSteady {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        );
+        assert!(unsettled(&world).is_some());
+
+        answer_thumbnail::<FakeCalls>(&mut world, bare, 3, 2);
+
+        assert_eq!(unsettled(&world), None);
+    }
+
     #[test]
     fn a_window_without_a_handle_hands_nothing() {
         let (mut world, _) = world_with(FakeCalls::default());

@@ -25,11 +25,11 @@ use tracing::Level;
 
 use super::*;
 use crate::install::destination::CatalogDestinations;
-use crate::install::names::LastInstallNames;
 use crate::install::procedure::InstalledRecord;
 use crate::install::worker::{carry_record, catalog_spelling};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{count, events_named, write_descript};
+use areka_interface::last_name_words::LastNameWords;
 use areka_runtime::shell_balloon_resolve::{LastInstalledBalloon, LastInstalledShell};
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::boot_resolve::read_last_balloon;
@@ -82,8 +82,8 @@ fn last_installed(rig: &SwitchRig) -> Option<String> {
         .map(|g| g.0.clone())
 }
 
-fn names(rig: &SwitchRig) -> Option<LastInstallNames> {
-    rig.world.get_resource::<LastInstallNames>().cloned()
+fn names(rig: &SwitchRig) -> Option<LastNameWords> {
+    rig.world.get_resource::<LastNameWords>().cloned()
 }
 
 /// ゴーストを入れた: 受け皿へ目録の綴りのフォルダ名（書庫の `directory` と大文字小文字だけが違う）、
@@ -106,7 +106,7 @@ fn a_ghost_goes_to_last_installed_in_the_catalog_spelling() {
     assert_eq!(count(&events, "last_installed_recorded", Level::INFO), 1);
     assert_eq!(
         names(&rig),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: Some("ニュービー".to_owned()),
             object: Some("あたらしいゴースト".to_owned()),
         })
@@ -177,7 +177,7 @@ fn a_balloon_only_install_rewrites_the_running_ghosts_balloon_memory() {
     assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: None,
             object: Some("ふわふわ".to_owned()),
         })
@@ -216,7 +216,7 @@ fn a_shell_install_only_records_names() {
     assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: Some("A".to_owned()),
             object: Some("夏服".to_owned()),
         })

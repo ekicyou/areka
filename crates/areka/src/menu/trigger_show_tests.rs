@@ -326,6 +326,46 @@ fn a_selected_item_runs_its_own_action_exactly_once() {
     assert_eq!(g.calls(), [("readme", 1, false)]);
 }
 
+/// 項目の動作が席を起こしたら、戻る前に、起こした席のメニューの結線が据わっている。
+#[test]
+fn a_seat_raised_by_the_item_has_its_menu_before_finish_returns() {
+    use areka_ghost::sink::BootKey;
+    use areka_interface::layer_notice::{LayerNotice, tell};
+    use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
+
+    let f = fixture();
+    let seat = {
+        let mut outer = f.outer.borrow_mut();
+        crate::menu::register_notices(outer.world_mut());
+        let names = GhostSeatNames {
+            name: "B".to_owned(),
+            sakura_name: String::new(),
+        };
+        GhostSeatIndex::allocate(outer.world_mut(), names).0
+    };
+    let raise = MenuItem {
+        body: ItemBody::Action(Rc::new(move |world, _| {
+            let boot = BootKey(2);
+            let kanade = channel().0;
+            tell(world, LayerNotice::RuntimeWired { boot, kanade });
+            tell(
+                world,
+                LayerNotice::SeatBound {
+                    seat,
+                    boot: Some(boot),
+                },
+            );
+        })),
+        ..f.item("raise")
+    };
+    let plan = plan::build(vec![(Frame::CallGhost, raise)], &CaptionMap::default());
+
+    finish(&f.weak(), &f.request(), &plan, Ok(Some(1)));
+
+    let mut outer = f.outer.borrow_mut();
+    assert!(in_seat_map::<crate::menu::MenuWiring>(outer.world_mut(), seat).is_some());
+}
+
 /// 何も選ばずに閉じたら `debug!` を 1 行出し、動作は呼ばない。
 #[test]
 fn a_dismissed_menu_logs_once_and_runs_nothing() {

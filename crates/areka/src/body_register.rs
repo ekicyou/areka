@@ -2,7 +2,7 @@
 
 use bevy_ecs::world::World;
 
-use crate::{install, mcp, menu, reactor, seat_cues, settings, update};
+use crate::{file_drop, install, mcp, menu, reactor, seat_cues, settings, update};
 
 /// 本体の各機能の登録の関数を順に呼ぶ（`ghost_session::register_systems` の直後に、プロセスに 1 回）。
 ///
@@ -10,6 +10,9 @@ use crate::{install, mcp, menu, reactor, seat_cues, settings, update};
 /// 更新 → インストールの順を、各機能の登録が `after` で決める。
 pub(crate) fn register_body(world: &mut World) {
     menu::register_menu_poll(world);
+    menu::register_notices(world);
+    file_drop::register_notices(world);
+    menu::shortcut::register_notices(world);
     seat_cues::register(world);
     install::register(world);
     update::register(world);
@@ -18,3 +21,7 @@ pub(crate) fn register_body(world: &mut World) {
     menu::readme_window::register(world);
     settings::register(world);
 }
+
+#[cfg(test)]
+#[path = "body_register_tests.rs"]
+mod tests;

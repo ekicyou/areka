@@ -429,6 +429,7 @@ pub(super) fn boot_round(
     };
     let (inputs, handle) = scripted_inputs(sample);
     let session = boot_ghost(world, inputs, &descript, &ghost, &balloon);
+    areka_runtime::layer_notice_drain::drain_layer_notices(world);
     (session, handle)
 }
 
