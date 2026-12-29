@@ -122,6 +122,8 @@ git add -A
 git commit -m "chore(<spec-name>): 完了の文書更新（ROADMAP・steering・整形）"   # 全体テストの後
 ```
 
+最後に、検査の後の変更がテストの結果を変えないことを確かめ、spec.json に全体テスト済みの印（`full_test`）を書いてコミットする。形と読み方は `kiro-spec-schema.md` の「full_test」。
+
 ### Step 8. リモート同期（PRベース）
 
 > **mainへの統合はこのPRが唯一の経路。`{default-branch}` への直接 push は行わない。**
@@ -150,6 +152,7 @@ gh pr merge --squash --delete-branch --subject "<subject>" --body "<body>"
 
 - [ ] DoDゲート通過（Spec / Test）
 - [ ] 全テストがパス（アーカイブをコミットした後の `tools/test-all.ps1 -Format -License` 1 回が終了コード 0）
+- [ ] `spec.json` に全体テスト済みの印（`full_test`）がある（全体が緑と言えずに書かなかったときは、その訳の記録）
 - [ ] スペックフォルダーが `.kiro/specs/completed/<spec-name>/` に存在（繰り返し仕様を除く）
 - [ ] `spec.json` の `phase` が `"completed"` + `updated_at` 更新済み
 - [ ] 移動元（`.kiro/specs/<spec-name>/`）にファイルが残っていない

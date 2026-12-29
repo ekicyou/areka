@@ -81,6 +81,7 @@ updated_at: 2026-10-23
     "completed_at": "ISO8601",
     "validated": false,
     "validated_at": "ISO8601",
+    "full_test": { "passed_at": "ISO8601", "commit": "string" }, // 全体テスト済みの印（下の節）
     "note": "string"
   }
 }
@@ -88,6 +89,26 @@ updated_at: 2026-10-23
 
 - `implementation` オブジェクトは主に親仕様や完了済み履歴で使われる任意フィールド
 - `generated_at` や `approved_at` は存在してもしなくてもよい
+
+### full_test（全体テスト済みの印）
+
+`/kiro-complete` が、全体テストの緑を確かめた後に書く。`commit` は、その緑がそのまま成り立つコミットの 40 桁の SHA。必ず 1 行で、`passed_at` を先に書く。
+
+読む側は、最新の印と今の `main` の差から、全体テストが要るかを決める。
+
+```bash
+git fetch --quiet origin main
+git grep -ho '"full_test".*' origin/main -- '.kiro/specs/*spec.json' | sort | tail -1   # 最新の印
+git grep -l '<commit>' origin/main -- '.kiro/specs/*spec.json'                       # その印を付けた spec
+git fetch --quiet origin <commit>                                                    # squash で枝が消えていても SHA で取れる
+git diff --name-only <commit> origin/main                                            # まだ全体テストを通っていない差
+```
+
+- 次の差は「差が無い」と同じに扱う: `.kiro/steering/**`・`.claude/skills/**`・印を付けた spec のフォルダ・`THIRD-PARTY-NOTICES.md`（`/kiro-complete` が、テストの後の変更として許す範囲。印を書くコミット自身もここに入る）。
+- ほかの差は、文書だけでも「試験なし」と読まない。`.kiro/specs/`・`doc/`・`dist/` には、試験が実ファイルとして読む物がある。どの差にどの試験を回すかは、読む側の手順（`/release` など）が決める。
+- 印は、`commit` の中身の全体が緑と言えるときだけ書かれる。赤を残して着地した spec には印が無く、その変更は前の印からの差に出る。
+- 印が無い・SHA を取れない・`git diff` が失敗したときは、全体テストを回す。
+- 印は spec ごとに書く。1 つのファイルにまとめると、並走の PR どうしで衝突する。
 
 ---
 
