@@ -61,7 +61,7 @@
   - _Requirements: 1.1, 1.2, 4.2, 4.11, 5.4_
 
 - [ ] 3. 知らせの仕組みと、印・受け口の型を足す（使う所はまだ無い）
-- [ ] 3.1 起動の鍵と、鍵を受け口へ渡すメソッドを areka-ghost に足す
+- [x] 3.1 起動の鍵と、鍵を受け口へ渡すメソッドを areka-ghost に足す
   - 型 `BootKey` と、`BootCueSink` の `bind_boot`（既定は何もしない）を足す。今あるメソッドと配送は変えない
   - 完了の形: 今の受け口を 1 つも直さずに組め、areka-ghost のテストが通る
   - _Dispatch: mechanical — 設計が形を示している追加_
@@ -385,3 +385,4 @@
 
 - 1.1: 上向きの呼び出しが 2 つ漏れていた（`ExitGates` の `on_close`・`wire_runtime` の `boot_runtime`）。詳しくは research.md 16.3。
 - 1.3: `Input` で順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（research.md 16.8）。順を保ちたい所は名前で決める。
+- 3.1: `areka-runtime` の `ScopeGate`（`scope_cue.rs`）は `bind_boot` を内側の受け口へ渡さない。7.6 で鍵を使い始めるときに、渡すか要らないかを決める。
