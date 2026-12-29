@@ -8,11 +8,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use areka_actor::reply_channel;
 use areka_emo_compose::BindSet;
 use areka_ghost::BasewareRoot;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{KanadeMsg, KanadeNotice, TalkGap};
 use areka_placement::seat::{GhostSeatId, in_seat_map, put_in_seat_map};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::shell_tooltip_table::ShellTooltipTable;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
@@ -22,7 +22,6 @@ use areka_seriko::{
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_session::{GhostSeats, GhostSession, seat_current};
 use areka_session::ghost_switch_test_support::boot_context;
-use areka_session::shell_balloon_switch::SkinKind;
 use bevy_ecs::world::World;
 
 use super::run_switch_phase;

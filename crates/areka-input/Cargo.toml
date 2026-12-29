@@ -14,6 +14,8 @@ repository.workspace = true
 test-support = ["areka-placement/test-support"]
 
 [dependencies]
+# 層の間で受け渡す型（状態・印・知らせ・受け口の列）。
+areka-interface = { path = "../areka-interface" }
 wintf = { path = "../wintf" }
 # 入力は実行系の上に乗り、本体（areka）には依存しない。
 areka-runtime = { path = "../areka-runtime" }

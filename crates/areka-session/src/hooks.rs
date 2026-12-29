@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
 use areka_seriko::SerikoSink;
@@ -17,8 +18,6 @@ use crate::ghost_switch::switch_in_flight;
 use crate::reload;
 use crate::shell_memory;
 use areka_runtime::session_hooks::SessionHooks;
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
-use areka_runtime::skin_switch::SkinKind;
 
 const HOOKS: SessionHooks = SessionHooks {
     kanade: kanade_of,

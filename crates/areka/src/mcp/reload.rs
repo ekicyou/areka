@@ -1,12 +1,13 @@
 //! `reload` の処理。読み直しの終わりは待たず、その場で答える。
 
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::reload::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
 
 use super::resolve::{self, ActiveGhost};
-use areka_runtime::reload_args::{DescriptNotes, McpTarget, ReloadTarget};
+use areka_runtime::reload_args::{DescriptNotes, McpTarget};
 use areka_session::log_history::{self, TARGET_ERROR};
 use areka_session::reload::{ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 

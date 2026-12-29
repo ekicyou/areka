@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use areka_actor::{ActorHandle, RetainedSender};
 use areka_emo_text::writing::WritingDirectionDecision;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::TalkGap;
 use areka_placement::seat::put_in_seat_map;
 use areka_seriko::{BindResolver, DefaultBinds, SerikoSink, SurfaceResolver, spawn_seriko};
@@ -26,8 +27,7 @@ use crate::balloon_props_derive::derive_face_props;
 use crate::frame::run_text_scale_phase;
 use crate::frame::switch::run_switch_phase;
 use crate::session_hooks::test_support::seat_sink;
-use crate::shell_balloon_resolve::SkinCandidate;
-use crate::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
+use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use crate::switch_assets::{SwapBuilt, SwapSlot};
 
 const COMPARED: [BalloonQuantity; 4] = [

@@ -7,10 +7,11 @@ use std::sync::mpsc;
 
 use areka_actor::ReplySender;
 use areka_ghost::BasewareRoot;
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_kanade::{ExecutionSnapshot, ExecutionStatus, TalkGap};
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _, put_in_seat_map};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget, ScriptReload};
+use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::{SwitchEnd, SwitchInFlight, WelcomeAttempt};

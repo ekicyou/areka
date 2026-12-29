@@ -1,0 +1,10 @@
+[package]
+name = "areka-interface"
+workspace = "../.."
+description = "areka interface: the types the areka layers (app, session, input, runtime) use to exchange state, marks, notices and sink lists"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # areka 本体の部品・areka の中でしか意味を持たない
+repository.workspace = true

@@ -9,6 +9,7 @@ use areka_actor::{ActorHandle, reply_channel};
 use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::TextLayerConfig;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::TalkGap;
 use areka_parsers::shell::LenderId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -29,9 +30,8 @@ use crate::sample_test_support::emo2_balloon_root;
 use crate::session_hooks::NO_BODY;
 use crate::session_hooks::SessionHooks;
 use crate::session_hooks::test_support::{seat_sink, seated_sink};
-use crate::shell_balloon_resolve::SkinCandidate;
 use crate::shell_carry::{ShellCarry, capture_for_reload};
-use crate::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
+use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use crate::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildRequest, build_swap};
 
 pub(super) type Records = Arc<Mutex<Vec<DisplayCommand>>>;

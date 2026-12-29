@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::skin::SkinKind;
 use areka_kanade::{ChangeOrigin, KanadeMsg, KanadeNotice};
 use areka_placement::seat::{in_seat_map, put_in_seat_map};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::{Progress, RecordedCall, wait_until};
 use areka_talk::{StartKind, StartTalk, TalkId};
@@ -40,7 +42,7 @@ use crate::seat_closing::request_close;
 use crate::seat_closing::stop_tests::finish;
 use crate::session_end::test_support::reservation;
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 
 /// 起動の台本が `on_boot`、`answers` は先に答える GET、残りは 204 で答える偽の SHIORI。

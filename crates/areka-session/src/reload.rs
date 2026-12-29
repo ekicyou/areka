@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use areka_actor::{ReplyReceiver, reply_channel};
+use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{
     BootOrigin, ChangeOrigin, GapRaise, KanadeMsg, ReloadScope, ShioriMethod, TalkGap,
 };
@@ -40,10 +42,9 @@ use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
 };
 use areka_placement::seat_windows::seat_windows;
-use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget, ScriptReload};
+use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use areka_runtime::reload_cue::ReloadRx;
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
-use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight, SkinVerdict};
+use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinVerdict};
 
 /// 読み直しの出どころ（記録の欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

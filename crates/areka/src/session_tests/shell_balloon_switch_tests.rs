@@ -5,6 +5,7 @@
 //! （Ref1 の実物は `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 //! 目録は一時フォルダに実物の `descript.txt` を置いて読む。判定は集めてから 1 回。
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
@@ -31,7 +32,6 @@ use super::{count, events_named, write_descript};
 use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::shared_test_support::wiring;
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };

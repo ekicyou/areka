@@ -13,15 +13,14 @@ use std::rc::Rc;
 use areka_ghost::Identity;
 use areka_ghost::catalog_roots::same_folder_name;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier, shells_for};
+use areka_interface::skin::SkinKind;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
-use areka_session::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, request_skin_switch,
-};
+use areka_session::shell_balloon_switch::{SkinOrigin, SkinRequest, SkinSpec, request_skin_switch};
 
 /// 「シェル」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
 pub(crate) fn register(world: &mut World) {

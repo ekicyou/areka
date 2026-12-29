@@ -1,5 +1,7 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
+use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::cell::{Cell, RefCell};
@@ -7,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use areka_ghost::GhostRuntime;
 use areka_input::user_break::drain_no_user_break_signals;
 use areka_kanade::ChangeOrigin;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::source_text_test_support::{code_only, index_of, squeeze};
 use areka_runtime::spine::ScriptedShioriBackend;
 use areka_shiori_client::ExitKind;
@@ -28,7 +30,7 @@ use crate::ghost_switch::{
 use crate::ghost_switch_test_support::{FakeShiori, RigSample, SwitchRig};
 use crate::reload::{RefusedReason, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 
 thread_local! {

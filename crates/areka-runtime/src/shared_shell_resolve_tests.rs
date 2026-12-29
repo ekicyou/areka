@@ -4,6 +4,7 @@
 //! 最上位へ入れたシェルの `lastinstalled` がどのゴーストでも当たり、隠れているときは当たらないこと。
 
 use std::fs;
+use std::path::PathBuf;
 
 use areka_ghost::{Aliases, ShellAlias};
 use temp_path_kit::TempPath;

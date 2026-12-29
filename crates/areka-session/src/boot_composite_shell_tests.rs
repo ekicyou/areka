@@ -1,9 +1,10 @@
 //! 合成シェルで起きるとき、窓の大きさの測りと表示の読みが、起動の根の並びで同じ相手を見つけること。
 
 use areka_emo_present::presenter::NativeExtent;
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::seat_windows;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 

@@ -4,11 +4,13 @@
 use std::path::Path;
 
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::reload_in_flight::ReloadTarget;
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::put_seat_state;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::placement_basis;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::target_map::shell_target;
 use areka_talk::{StartTalk, TalkId};
 use log_capture_kit::{CapturedEvent, capture};
@@ -24,7 +26,7 @@ use crate::ghost_seats_test_support::session_for_test;
 use crate::ghost_switch_test_support::{SwitchRig, standard_script};
 use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 
 /// 検体の面 0 の絵と面 10 の絵の大きさ。

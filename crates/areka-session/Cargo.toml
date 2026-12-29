@@ -16,6 +16,8 @@ repository.workspace = true
 test-support = ["dep:areka-shiori-client", "dep:areka-emo-present", "areka-runtime/test-support"]
 
 [dependencies]
+# 層の間で受け渡す型（状態・印・知らせ・受け口の列）。
+areka-interface = { path = "../areka-interface" }
 # 窓・ECS の土台と描画の型（集めた層の系と窓の結線が名指す）。
 wintf = { path = "../wintf" }
 # 説明書の台詞を流す受け口の型（`readme_cue`）。

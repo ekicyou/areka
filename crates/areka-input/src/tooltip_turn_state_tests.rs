@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_actor::ReplySender;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, SeatMapForTest as _, put_in_seat_map};
@@ -16,8 +17,7 @@ use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
-use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage};
+use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 use wintf::ecs::{DPI, Point, WindowHidden, WindowPos};

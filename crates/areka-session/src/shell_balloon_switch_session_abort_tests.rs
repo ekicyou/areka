@@ -6,6 +6,7 @@
 //! 「記憶 0」は、切替の経路の `LastShell` の投函（`last_shell_recorded`）が 0 件で、実 fs の
 //! `LastShell` が起動の成功の書いた `master` のまま、の 2 つで見る。
 
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
@@ -29,7 +30,7 @@ use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_input::user_break::on_left_press;
 use areka_runtime::frame::RuntimeWiring;

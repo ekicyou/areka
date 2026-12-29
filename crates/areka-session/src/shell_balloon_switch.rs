@@ -18,6 +18,7 @@ use std::sync::mpsc::Receiver;
 
 use areka_actor::reply_channel;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier};
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{GapRaise, KanadeMsg, ShioriMethod};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -37,13 +38,13 @@ use areka_placement::seat::{
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
-    SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates_in,
+    balloon_candidates, installed_for, resolve_skin_target, shell_candidates_in,
 };
 use areka_runtime::switch_assets::{
     SwapBuilt, SwitchBuildError, SwitchBuildRequest, spawn_switch_build,
 };
 
-pub use areka_runtime::skin_switch::{SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict};
+pub use areka_runtime::skin_switch::{SkinOrigin, SkinRequest, SkinSpec, SkinVerdict};
 use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };

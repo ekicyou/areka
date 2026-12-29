@@ -366,7 +366,7 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
-    let candidate = |dir: &PathBuf| areka_runtime::shell_balloon_resolve::SkinCandidate {
+    let candidate = |dir: &PathBuf| areka_interface::skin::SkinCandidate {
         dir: dir.clone(),
         folder: String::new(),
         name: None,

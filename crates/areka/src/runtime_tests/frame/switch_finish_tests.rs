@@ -6,6 +6,7 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
@@ -44,7 +45,6 @@ use areka_placement::sticky_group_ledger::{
 use areka_placement::zorder_group_ledger::GroupSource;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
@@ -52,7 +52,6 @@ use areka_runtime::switch_assets::{SwapPayload, SwapSlot};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_session::ghost_session::GhostSession;
-use areka_session::shell_balloon_switch::SkinKind;
 use face_tests::new_balloon_definitions;
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::wiring::test_support::{last_drain_mut, zorder_ledger};

@@ -8,31 +8,17 @@
 //!   メニューのフォルダの名指しはフォルダ名とだけ突き合わせる（特別な名前は解かない）。
 //! - 控え: このプロセスで最後に入れたシェル・バルーン（プロセスの中だけ・ファイルへは書かない）。
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use areka_ghost::catalog::{list_all_shells, list_shells};
 use areka_ghost::catalog_roots::shells_for;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier};
 use areka_ghost::{BasewareRoots, same_folder_name};
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
-use super::skin_switch::{SkinKind, SkinSpec};
-
-/// 切替先の候補 1 つ（目録の項目の写し）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkinCandidate {
-    /// シェル／バルーンのフォルダの絶対パス。
-    pub dir: PathBuf,
-    /// フォルダ名（目録の綴り）。
-    pub folder: String,
-    /// `descript.txt` の `name`（無ければ無し）。
-    pub name: Option<String>,
-    /// `menu,hidden` のシェルか（`random` の候補から外す・バルーンは常に偽）。
-    pub hidden: bool,
-    /// 最上位のシェルか（バルーンは常に偽）。
-    pub shared: bool,
-}
+use super::skin_switch::SkinSpec;
 
 /// 切替先が決まらない理由（入口の `warn!(skin_switch_unknown)` の `reason` 欄）。
 // 公開の `installed_for`・`resolve_skin_target` が名指すので開ける

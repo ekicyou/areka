@@ -20,6 +20,7 @@ use std::time::Instant;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_emo_present::PresentOutcome;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{GapLeft, KanadeMsg, MarkedEnd, ShioriMethod, TalkGap};
 use areka_seriko::SerikoReplace;
 use areka_sylphya::PersistKey;
@@ -37,14 +38,12 @@ use super::scope_add;
 use super::{RuntimeWiring, reconcile_reported_sizes, resolve_frame_now};
 use crate::assets::actor_keyed_balloon_tables;
 use crate::session_hooks::SessionHooks;
-use crate::shell_balloon_resolve::SkinCandidate;
 use crate::shell_box_assets::ShellBoxAssets;
 use crate::shell_cursor_assets::ShellCursorAssets;
 use crate::shell_tooltip_table::ShellTooltipTable;
 use crate::skin_facts_copy;
 use crate::skin_switch::{
-    BalloonSwapScope, SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish, skin_ref_name,
-    skin_ref_path,
+    BalloonSwapScope, SkinSwitchInFlight, SkinSwitchStage, SwapFinish, skin_ref_name, skin_ref_path,
 };
 use crate::switch_assets::{SwapBuilt, SwapPayload};
 use crate::target_map::window_scope;

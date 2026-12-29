@@ -3,6 +3,7 @@
 //! 偽の SHIORI を持つゴースト A（`ghost_switch_test_support` の土台）を本番と同じ入口
 //! （[`areka_session::ghost_session::boot_ghost`]）で起こし、同じ World の上でセッションの持ち物と降ろし方を判定する。
 
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
@@ -17,7 +18,7 @@ use areka_runtime::spine::RecordedCall;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, copy_tree, standard_script};
 use areka_session::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 
 /// 入口の受理の記録 `skin_switch_requested` の（kind・to・origin）の列。

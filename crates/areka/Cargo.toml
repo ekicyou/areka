@@ -12,6 +12,8 @@ keywords = ["ukagaka", "desktop-mascot", "windows", "character", "interactive"]
 categories = ["gui", "games", "multimedia"]
 
 [dependencies]
+# 層の間で受け渡す型（状態・印・知らせ・受け口の列）。
+areka-interface = { path = "../areka-interface" }
 wintf = { path = "../wintf" }
 # ゴーストの結線（置き場の根・一覧・GhostRuntime。起動・インストール・更新・メニュー・根の編集・MCP）。
 areka-ghost = { path = "../areka-ghost" }

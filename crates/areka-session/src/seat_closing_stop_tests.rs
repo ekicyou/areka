@@ -575,7 +575,7 @@ fn a_seat_taken_down_mid_reload_records_the_dropped_work_with_the_same_seat_id()
         &mut rig.world,
         b,
         crate::reload::ReloadInFlight {
-            target: areka_runtime::reload_args::ReloadTarget::Ghost,
+            target: areka_interface::reload_in_flight::ReloadTarget::Ghost,
             origin: crate::reload::ReloadOrigin::Script,
             ghost: String::new(),
             stage: crate::reload::ReloadStage::Switching {

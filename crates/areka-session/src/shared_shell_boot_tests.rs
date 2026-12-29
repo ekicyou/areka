@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_kanade::ChangeOrigin;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::resolve_with_shell;
@@ -41,7 +42,7 @@ use crate::readme::{
 };
 use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::SkinSpec;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::shell_balloon_resolve::{
     NotFoundReason, resolve_skin_target, shell_candidates_in,
 };

@@ -183,7 +183,7 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
     let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
-    let next = areka_runtime::shell_balloon_resolve::SkinCandidate {
+    let next = areka_interface::skin::SkinCandidate {
         dir: PathBuf::from(r"C:\balloons\next"),
         folder: "next".to_owned(),
         name: None,

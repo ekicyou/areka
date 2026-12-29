@@ -5,12 +5,14 @@
 use std::path::Path;
 use std::sync::mpsc;
 
+use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
+use areka_interface::skin::SkinKind;
 use areka_kanade::CloseReason;
 use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map,
 };
 use areka_placement::seat_windows::seat_windows_epoch;
-use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use log_capture_kit::capture;
@@ -27,7 +29,7 @@ use crate::other_ghost_notice::changed_refs;
 use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 use crate::seat_arrival::{ArrivalPending, GhostFace};
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_kanade::ChangeOrigin;
 

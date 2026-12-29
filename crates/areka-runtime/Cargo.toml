@@ -14,6 +14,8 @@ repository.workspace = true
 test-support = ["dep:areka-shiori-client", "dep:crash-report-kit", "dep:areka-user-data", "areka-placement/test-support", "dola/test-support"]
 
 [dependencies]
+# 層の間で受け渡す型（状態・印・知らせ・受け口の列）。
+areka-interface = { path = "../areka-interface" }
 wintf = { path = "../wintf" }
 dola = { path = "../dola" }
 # 窓配置（spec: runtime-crate-split 要件 1.5）。runtime は配置の上に乗り、本体（areka）には依存しない。

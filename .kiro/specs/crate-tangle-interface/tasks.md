@@ -34,7 +34,7 @@
   - _Requirements: 5.2, 2.5_
 
 - [ ] 2. インターフェースのクレートを作り、状態の型を降ろす
-- [ ] 2.1 クレート `areka-interface` を作り、シェルとバルーンの型を降ろす
+- [x] 2.1 クレート `areka-interface` を作り、シェルとバルーンの型を降ろす
   - `publish = false` の新しいクレートを足す。内部の依存は降ろす型が名指す持ち主だけにし、外のクレートは bevy_ecs（今の版）だけにする。areka-talk は取り込まず依存する
   - `lib.rs` の `//!` に、置くもの（層の間の状態・印・知らせ・受け口の列の型と、読み書きする関数）と置かないもの（系の登録・ファイルの読み書き・窓の操作・スレッドの起動・再公開）を書く
   - `SkinKind`・`SkinCandidate`・`ReloadTarget`・`DescriptParts` を移し、使う側は `areka_interface` から直接引く

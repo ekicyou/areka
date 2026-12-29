@@ -7,13 +7,14 @@ use std::ptr::null_mut;
 use std::sync::Once;
 
 use areka_actor::ReplyReceiver;
+use areka_interface::skin::SkinKind;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
 use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::session_hooks::SessionHooks;
-use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight};
+use areka_runtime::skin_switch::SkinSwitchInFlight;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
 use windows_core::w;

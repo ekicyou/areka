@@ -4,10 +4,10 @@ use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
 use areka_input::{MouseWiring, RegionSource};
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_kanade::KanadeNotice;
 use areka_placement::seat::GhostSeatIndex;
 use areka_runtime::hit_region::HitRegion;
-use areka_runtime::reload_args::ReloadTarget;
 use areka_runtime::special_name::catalog_entry;
 use log_capture_kit::{CapturedEvent, capture};
 
@@ -438,7 +438,7 @@ fn refusals_come_in_order() {
         let plants: [fn(&mut Rig); 4] = [plant_closing, plant_switching, plant_busy, |rig| {
             plant_skin_switch(
                 &mut rig.world,
-                areka_runtime::skin_switch::SkinKind::Shell,
+                areka_interface::skin::SkinKind::Shell,
                 &ghost_dir("A"),
             )
         }];

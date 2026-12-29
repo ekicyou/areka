@@ -37,6 +37,7 @@ dependencies = [
  "areka-emo-text",
  "areka-ghost",
  "areka-input",
+ "areka-interface",
  "areka-kanade",
  "areka-mcp",
  "areka-mcp-bridge",
@@ -205,6 +206,7 @@ dependencies = [
  "areka-emo-present",
  "areka-emo-text",
  "areka-ghost",
+ "areka-interface",
  "areka-kanade",
  "areka-parsers",
  "areka-placement",
@@ -219,6 +221,10 @@ dependencies = [
  "windows-core",
  "wintf",
 ]
+
+[[package]]
+name = "areka-interface"
+version = "0.4.3"
 
 [[package]]
 name = "areka-kanade"
@@ -343,6 +349,7 @@ dependencies = [
  "areka-emo-present",
  "areka-emo-text",
  "areka-ghost",
+ "areka-interface",
  "areka-kanade",
  "areka-parsers",
  "areka-placement",
@@ -406,6 +413,7 @@ dependencies = [
  "areka-emo-text",
  "areka-ghost",
  "areka-input",
+ "areka-interface",
  "areka-kanade",
  "areka-parsers",
  "areka-placement",

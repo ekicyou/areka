@@ -2,9 +2,10 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use areka_placement::seat::{GhostSeatId, forget_seat, in_seat_map};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget, ScriptReload};
+use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::AppExit;

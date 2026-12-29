@@ -2,6 +2,7 @@
 //!
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
@@ -18,7 +19,7 @@ use crate::ghost_switch_test_support::{
 use crate::reload::{
     ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, request_reload,
 };
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::spine::RecordedCall;
 
 /// A の台本（`OnGhostChanged` には台本で応える＝`OnBoot` へ続かない）。

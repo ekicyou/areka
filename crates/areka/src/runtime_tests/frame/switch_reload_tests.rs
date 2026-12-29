@@ -6,10 +6,10 @@
 
 use std::collections::VecDeque;
 
+use areka_interface::reload_in_flight::ReloadTarget;
 use areka_kanade::TalkGap;
 
 use super::*;
-use areka_runtime::reload_args::ReloadTarget;
 use areka_session::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 
 /// 窓口の印を置く（`reserved` は窓口自身が `accept_skin` で立てた予約の鍵）。

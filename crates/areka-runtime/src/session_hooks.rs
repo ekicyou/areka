@@ -7,14 +7,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
 use areka_seriko::SerikoSink;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
-
-use crate::shell_balloon_resolve::SkinCandidate;
-use crate::skin_switch::SkinKind;
 
 /// 本体の状態を同期で読み書きする口の束（`areka_session::hooks::install` が据える）。
 #[derive(Resource, Clone, Copy)]

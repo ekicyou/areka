@@ -3,6 +3,8 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
+use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
@@ -25,8 +27,6 @@ use crate::install::desk::{InstallDesk, insert_busy_desk_for_test};
 use crate::session_tests::warn_or_worse;
 use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
 use areka_runtime::reload_args::DescriptNotes;
-use areka_runtime::reload_args::DescriptParts;
-use areka_runtime::reload_args::ReloadTarget;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::boot_config::BootContext;
@@ -36,7 +36,6 @@ use areka_session::ghost_switch::{SwitchEnd, SwitchStage, WelcomeAttempt};
 use areka_session::log_history::TARGET_ERROR;
 use areka_session::reload::test_support::{boot_context, plant_skin_switch};
 use areka_session::reload::*;
-use areka_session::shell_balloon_switch::SkinKind;
 
 struct Rig {
     world: World,
