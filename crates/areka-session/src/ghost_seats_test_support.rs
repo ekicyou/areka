@@ -143,3 +143,36 @@ pub fn current_for_test_mut(world: &mut World) -> Option<Mut<'_, GhostSeatCurren
     let seat = first_seat(world)?;
     seat_current_mut(world, seat)
 }
+
+/// [`watched_seriko`] の seriko の終わりを見る端。
+#[cfg(test)]
+pub(crate) struct SerikoEnd(Receiver<()>);
+
+#[cfg(test)]
+impl SerikoEnd {
+    /// seriko の受信端が切れて、アクターが終わったか（送り手が残っていれば 10 秒待って偽）。
+    pub(crate) fn disconnected(&self) -> bool {
+        self.0.recv_timeout(std::time::Duration::from_secs(10))
+            == Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+    }
+}
+
+/// 定義の空な seriko を起こし、ただ 1 本の送り手と、終わりを見る端を返す。
+#[cfg(test)]
+pub(crate) fn watched_seriko() -> (areka_seriko::SerikoSink, SerikoEnd) {
+    /// アクターと一緒に落ちる出力先。
+    struct EndsWithActor(#[expect(dead_code)] std::sync::mpsc::Sender<()>);
+    impl areka_seriko::SurfaceOutput for EndsWithActor {
+        fn send(&mut self, _: areka_seriko::DisplayCommand) {}
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (sink, _) = areka_seriko::spawn_seriko(
+        areka_seriko::SurfaceResolver::new(std::collections::BTreeMap::new()),
+        areka_seriko::DefaultBinds::uniform(areka_emo_compose::BindSet::default()),
+        areka_seriko::BindResolver::empty(),
+        areka_seriko::SerikoLoopConfig::disabled(),
+        EndsWithActor(tx),
+    );
+    (sink, SerikoEnd(rx))
+}

@@ -141,6 +141,30 @@ fn rebuilt_runtime_is_attached_to_the_same_unit() {
     );
 }
 
+/// 付け直すと席の kanade の送り手は新しい実行系のものになり、seriko の送り手は残る。
+/// その席を降ろすと、どちらの受信端も切れる（seriko は join が戻ることで見る）。
+#[test]
+fn attaching_a_new_runtime_replaces_kanade_and_keeps_seriko_until_the_seat_goes_down() {
+    let mut rig = running_a();
+    let kanade = |rig: &SwitchRig| ghost_for_test(&rig.world).and_then(|s| s.kanade().cloned());
+    let old = kanade(&rig).expect("起こした実行系の送り手");
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let new = kanade(&rig).expect("付け直した実行系の送り手");
+    let answers = (kanade_answers(&old), kanade_answers(&new));
+    let seriko_kept = ghost_for_test(&rig.world).is_some_and(|s| s.seriko().is_some())
+        && session_for_test(&rig.world)
+            .and_then(|s| s.seriko.as_ref())
+            .is_some_and(|actor| !actor.is_finished());
+    let down = rig.shutdown();
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert_eq!(answers, (false, true), "(古い kanade・新しい kanade)");
+    assert!(seriko_kept);
+    assert!(down, "seriko の join が戻る");
+    assert!(!kanade_answers(&new), "降ろした後は新しい kanade も居ない");
+}
+
 /// 起こせなかった: 実行系の無い単位が置き場に戻り、seriko・loop
 /// ticker・束が残る（呼び手が既定へ戻すときの `take_down` が正しく降ろせる）。最後に降ろすと join が戻る。
 ///

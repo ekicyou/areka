@@ -781,6 +781,35 @@ fn taking_b_down_drains_only_b_notices() {
     );
 }
 
+/// 切り替えで降ろした席は 2 つの表から消え、kanade と seriko の送り手が落ちる。
+#[test]
+fn take_down_drops_both_senders() {
+    use crate::ghost_seats_test_support::watched_seriko;
+    use crate::ghost_session::{GhostSession, ghost_seats::store_session_for_test};
+
+    let mut world = bevy_ecs::world::World::new();
+    let (kanade_tx, kanade) = mpsc::channel();
+    let (sink, seriko) = watched_seriko();
+    let session = GhostSession::for_test(Some(kanade_tx), Path::new("ghosts").join("A"))
+        .with_seriko_sink(sink);
+    store_session_for_test(&mut world, GhostSeatId::FIRST, session);
+
+    super::take_down(&mut world, GhostSeatId::FIRST);
+
+    assert!(seat_ghost(&world, GhostSeatId::FIRST).is_none());
+    assert!(
+        world
+            .non_send::<GhostSeats>()
+            .get(GhostSeatId::FIRST)
+            .is_none()
+    );
+    assert!(matches!(
+        kanade.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+    assert!(seriko.disconnected());
+}
+
 /// A の席が切り替わったら、C が起動の台詞を終えた後に B へ `OnOtherGhostChanged` を 1 回だけ送る（C には送らない）。
 #[test]
 fn a_ghost_switch_tells_the_other_seat_once_the_boot_talk_ends() {

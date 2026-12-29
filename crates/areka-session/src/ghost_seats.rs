@@ -343,3 +343,7 @@ fn forget_session(world: &mut World, seat: GhostSeatId) {
 #[cfg(test)]
 #[path = "ghost_seats_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ghost_seats_sender_drop_tests.rs"]
+mod sender_drop_tests;
