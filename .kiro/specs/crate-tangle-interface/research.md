@@ -390,3 +390,58 @@ B に次を足す。
 - 窓の隠す印を合わせるのが描画より前に済むこと（遅れると、隠れているゴーストの窓が 1 回見える）。
 - OS の終了の窓の手続きの中で告げた知らせを、誰がいつ取り出すか。
 - 知らせの配り方。kanade の知らせを kanade が受け手ごとに配るか、主スレッドの配る所を 1 つ置くか。
+
+## 14. 設計の段の調べ（発見・統合・決め）
+
+- 調べの種類: 全体（今ある系の作り替え）。使った手引きは `kiro-spec-design` の規則 5 本と `japanese-writing`。外部の資料は調べていない（外のクレートを足さず、bevy の新しい仕組みも使わないため）。
+- 12 章・13 章と違う所は、この章が今の決めである。
+
+### 14.1 コードで確かめた事実
+
+| 事柄 | 事実 | 場所 |
+|---|---|---|
+| 刻みの段 | 13 本を `Input` → `Update` → … → `FrameFinalize` の順に回す。窓を作るのは `UISetup` | `wintf/src/ecs/world/mod.rs:635-659`・`schedule_labels.rs` |
+| 刻みの外 | 窓の手続きから World を借りて呼ぶ関数は 4 種（`OnCloseRequest`・`OnSessionEnd`・`OnFilesDropped`・`OnKeyDown`） | `wintf/src/ecs/window/components.rs:139-194` |
+| 口の数え方 | `Resource` の中の `Vec<fn>` も口に数える。自前のトレイトの箱は数えない | `doc/crate-survey.md` |
+| OS の終了の受け手 | ゴーストの窓へは areka-session が、タスクバーの窓へは本体が差している | `areka-session/src/app_exit.rs:383`・`areka/src/taskbar_button.rs:150` |
+| kanade の送り手 | 降ろす手順では `SessionRemains` が最後まで持つ。seriko の送り手は手順の ① で落ちる | `areka-session/src/ghost_session_handle.rs:245-268` |
+| シェルの付け替え | `GhostRuntime::set_shell_dir` は実行系の中の欄を書き換え、sylphya の層を付け替える | `areka-ghost/src/runtime.rs:264-279` |
+| 差し替えの後始末の順 | 層の付け替え → 読み直しかの判定 → 記憶の投函 → `OnShellChanged` | `areka-runtime/src/frame/switch.rs:796-812` |
+| ツールチップ | 使えないとき、SHIORI へ `tooltip` を聞かない | `areka-input/src/tooltip_turn.rs:129-136` |
+| 受け口の預かり | 本体の預かりは 1 件だけで、次の起動が上書きする | `areka/src/seat_cues.rs:33,44-58` |
+| 本体の系の順 | `dispatch_pointer_events`・`ReactorPumped` の名前で決めている。登録の時点には頼らない | `areka/src/menu/mod.rs:382-404` |
+| 隠す印の同期 | 「`UISetup` より前に呼ぶ」決まり | `areka-session/src/ghost_swap/windows.rs` の `sync_seat` |
+| 忙しいかの式 | インストールは 3 つの値、更新は 2 つの値から決まる | `areka/src/install/desk.rs:199`・`areka/src/update/desk.rs:613` |
+| 何もしない束 | 37 ファイル 89 か所（定義と `use` を含む）。上書きの多い口は `seriko_sink` 7・`kanade` 4・`update_busy` 4・`overwrite_between` 4 | 検索 |
+| 据え忘れの記録 | `tooltip_port_missing` は文書コメントだけで、記録としては出ていない | `areka-input/src/tooltip_port.rs:4` |
+| 出所に頼る所 | 実機の走りの道具が `areka_session::app_exit` を使う。`log_history_tests.rs:752,776` は型のモジュールの道から出所を求める | `real-run-kit/src/launch.rs:389` |
+| 未完了の spec | 束か口を名指すのは 19 本 | 検索（design.md の表） |
+
+### 14.2 統合（3 つの見方）
+
+- **まとめられるもの**: 上へ伝える 12 口は、1 つの列挙型 `Notice` と 1 つの送り口の列にまとめた。窓の増減の 3 口は 1 つの知らせになる。刻みの外の取り出しは、OS の終了だけの特別な道にせず、取り出しの段を回す 1 つの関数にした。
+- **作るか、今あるものを使うか**: 席の表（`GhostSeatMap`）・席の消し方の列・受け口（`BootCueSink`）・起こす送り口（`WakingSender`）は、今あるものを使う。bevy の `Message` とオブザーバーは使わない（ワークスペースに使用例が無く、開発者の決めはチャンネルの形である）。
+- **削ったもの**: `TalkClock` は降ろさない（盤だけを資源に分けると、下の層は時計を読まない）。受け手ごとの受け口のトレイトは作らない（送り口の列で足りる）。系の順の名前は新しく作らない（今の名前で足りる）。
+
+### 14.3 決め
+
+#### 知らせは 1 つの型と、取り出しの段
+- **選ばなかった案**: 知らせの型ごとの列（受け手の中で、種類の違う知らせの順が失われる）。受け手ごとに `Update` へ系を足すだけの形（刻みの外で取り出せない）。告げたその場で受け手を呼ぶ形（開発者の決めに反する）。
+- **決め**: `NoticeDrain` の段に各層の受け手の系を置き、areka-runtime の `drain_notices` が `Update` の `frame_system` の後と、刻みの外の手続きの末尾で回す。
+- **引き換え**: 刻みの外の手続きは、`drain_notices` を呼ぶ決まりを守る必要がある。忘れても、送り口が次の刻みを起こす。
+
+#### 使えるか・忙しいか・待たせるかは印
+- ツールチップの「使えるか」をメッセージで聞くと、SHIORI へ聞く前に答えが届かない。印なら、今と同じ時点で判定できる。
+- 忙しさの印は、窓口の出入りを 1 つの関数（`with_desk`）に通して書く。書く所が 1 つなので、式と印が食い違わない。
+
+#### 差し替えの後始末は同期のまま
+- 層の付け替えと記憶の投函を知らせにすると、`OnShellChanged` の送信より後になる。SHIORI がイベントの処理の中で読む値が変わりうるので、下の層が直接書く形にした。そのために実行系を席の表へ出す（design.md の Open Questions 1）。
+
+#### 受け口の元は起動の鍵で照らす
+- 知らせにすると、席を据える処理が同じフレームの後ろへ動く。預かりが 1 件のままだと、2 つの席が同じフレームで起きたときに受け端を取り違える。
+
+### 14.4 危うい所
+
+- 送り手の落ちる時点（seriko のスレッドの終わり待ちが止まる）。道ごとのテストを design.md に置いた。
+- OS のセッションの終了の受け手を差す所が、areka-session から本体へ動く。本体が差し忘れると、ゴーストの窓が受けたときに後始末が走らない。本体のテストで、ゴーストの窓とタスクバーの窓の両方に同じ関数が付くことを確かめる。
+- 名前で決めていない系どうしの順は、登録の時点が動くと変わりうる。
