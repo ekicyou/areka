@@ -394,7 +394,7 @@ pub(crate) enum OverrideReply {
 
 #### OrderProcedure（`run_order`）
 
-- 対象を扱う前の用意を関数 1 つにする。`Normal` で理由が `Auto` でなければ `prepare_target`、それ以外（`checkonly`・`testonly`・自動更新）は `locate_target` を呼ぶ。4 つ目の紐づくバルーンも同じ関数を通す。
+- 対象を扱う前の用意を関数 1 つにする。`Normal` で理由が `Auto` でなければ `prepare_target`、それ以外（`checkonly`・`testonly`・自動更新）は `locate_target` を呼ぶ。4 つ目の紐づくバルーンも同じ関数を通す。紐づくバルーンと今のバルーンを比べるときは、前提の自動更新と同じく、両方を写し先のフォルダに直してから比べる（写さない進め方のどれでも同じ）。
 - 対象 1 つの一周は、`order.mode` の網羅の `match` で分ける。`CheckOnly` は `check_run::check_target`、`Normal` と `TestOnly` は `target_run::run_target` へ進む。
 - 総括は `summary_ids(order.mode)` で名前を選び、Reference・2 段の決まり・送らない場合は前提のままにする。
 - 自動更新に `locate_target` を足すのは、要件 5.12（断る対象では問い合わせない）のためである。前提の形では、断る印の一部が「差分が在ると分かった後の `prepare_target`」で付くので、問い合わせの方が先になる。写しがもう在る対象では、確かめの走行が書き換える相手（写し）を見るようにもなる。差分が在ると分かるまで写さない約束（前提の要件 9.22）は変わらない。
@@ -422,7 +422,7 @@ pub(super) fn check_target(spec: &TargetSpec, ctx: &TargetCtx<'_>, ports: &dyn U
 - 締めを決めるのは控えた一覧である。止めたのが自分か終了かは、この控えの有無で分かる。終了が同時に重なったときは、次の `raise` が「閉じた」を返して `Abandoned` になる。
 - 締めを送ったら、前提の「締めの後の待ち」と同じ関数を呼ぶ。要求をやめる理由（`OrderStop`）も同じ写しを使う。
 - `EarlyFailureLog::Error`（今と同じ `error!`）を渡す。台本の作者が頼んだ確かめの失敗であり、手で行う更新と水準を変える理由が無い。
-- `Ok(Updated)` が戻ったら `error!(update_dry_run_committed)` を残す。守りの 5 が在るので届かない見込みだが、届いたときに黙らないためである。
+- `Ok(Updated)` が戻ったら `error!(update_dry_run_committed)` を残す。守りの 5 が在るので届かない見込みだが、届いたときに黙らないためである。締めと総括は、控えた一覧のとおりに送る（読み直しは頼まない）。
 
 #### TargetRun（`target_run.rs`）
 
@@ -443,7 +443,8 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 |---|---|
 | 断る判定 | 更新先が在り `needs_copy` が真なら、始まり → `readonly` の失敗で締める。〔今〕の `refuse_alias` に理由 `not_copied` を足して使う |
 | 観測者 | `DiffDecided` の一覧を控える。`CommitBegin` で、`TargetCtx::mode` の `commits()` が偽なら「自分で止めた」を控えて `Stop` を返す。イベントと待ちは同じ |
-| `Stopped` | 「自分で止めた」が真なら、`changed_refs(控えた一覧)` の締めを今のゴーストへ送って待ち、`Changed(件数)` で終える。偽なら前提のとおり `Abandoned` |
+| `Stopped` | 「自分で止めた」が真なら、`changed_refs(控えた一覧)` の締めを今のゴーストへ送って待ち、`Changed(件数)` で終える。偽なら前提のとおり `Abandoned`。途中のイベントや待ちで「閉じた」「居なくなった」が先に返っていれば、「自分で止めた」が真でも `Abandoned` にして、締めを送らない |
+| `Ok(Updated)`（届かない見込み） | `error!(update_dry_run_committed)` を残し、`Stopped` の「自分で止めた」と同じ締めで終える。「置き換えた」の腕（読み直しを頼む）へは入らない |
 | 差分 0 件・失敗 | 普通の更新と同じ腕 |
 
 - `TargetCtx` に `mode: UpdateMode` を足す。
@@ -467,7 +468,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 | `plan_copy` が `AsIs` | `refuses_install_folder` に掛ける |
 
 - **`prepare_target`** は `locate_target` を呼び、断る印が無く更新先の在るシェル・バルーンだけを、今のとおり `copy_or_refuse` に通す。判定が 1 か所になり、普通の更新の結果は変わらない（写し先が在れば `copy_or_refuse` は同じフォルダを返す）。写しに失敗して入れ先の元を書くことになる場合の断りも、`copy_or_refuse` に残る。
-- **`homeurl_override`**: 門が閉じていれば `Closed`。`descript_author` で作者名を読み、`override_refs` の 5 欄を付けて `KanadeMsg::ReferencedResourceQuery` を送る。
+- **`homeurl_override`**: 門が閉じているか、前提の `cancelled`（自動更新が取りやめになった）が真なら、問い合わせずに `Closed`。`descript_author` で作者名を読み、`override_refs` の 5 欄を付けて `KanadeMsg::ReferencedResourceQuery` を送る。
 
 | kanade の答え | `OverrideReply` | 記録 |
 |---|---|---|
@@ -553,7 +554,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 | `update_target_refused_alias`（今の記録） | info | 対象を断る | 理由に `not_copied` を足す |
 | `update_test_finished` | info | `testonly` が最後まで試せた | `name`・`files` |
 | `update_commit_blocked` | error | 2 つ目の守りが止めた | `mode`・`target` |
-| `update_dry_run_committed` | error | 確かめるだけの走行が置き換えて戻った | `target` |
+| `update_dry_run_committed` | error | 確かめるだけ・試すだけの走行が置き換えて戻った | `target` |
 
 失敗と断りの残りの道（`executing`・読み取りだけ・エンジンの失敗・依頼をやめる）は、今の記録のまま 1 件以上残る（要件 6.3）。
 
@@ -571,7 +572,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
   - 断る印の在る対象は、エンジンと問い合わせが 0 回で `readonly` の失敗になる。更新先の無い対象は何も送らず、総括にも載らない。
   - 普通の更新のイベント名・`prepare_target`・読み直しが 0 件である。偽のエンジンが `DiffDecided` の後の進捗を流しても、観測者の答えは全部 `Stop` である。
   - 待ちの答えが「居なくなった」「終了」のとき、残りの対象と総括が 0 件である。
-- `procedure_testonly_tests.rs`（7.3）: 始まりから締めの前までの並びが普通の更新と同じである。成功の締めが `changed` と控えた一覧になり、総括が `OnUpdateResultEx` で件数を載せる。読み直しと `shell_changed` が 0 回である。差分 0 件・MD5 の失敗は普通の締めになる。写しの無い同梱の物は、エンジン 0 回・問い合わせ 0 回・`readonly` の失敗になる。終了で止まったときは締めが 0 件である。
+- `procedure_testonly_tests.rs`（7.3）: 始まりから締めの前までの並びが普通の更新と同じである。成功の締めが `changed` と控えた一覧になり、総括が `OnUpdateResultEx` で件数を載せる。読み直しと `shell_changed` が 0 回である。差分 0 件・MD5 の失敗は普通の締めになる。写しの無い同梱の物は、エンジン 0 回・問い合わせ 0 回・`readonly` の失敗になる。終了で止まったときと、途中でゴーストが居なくなったときは、締めが 0 件である。偽のエンジンが `Updated` を返しても、読み直しは 0 回である。
 - `homeurl_override_tests.rs`（7.6）: 差し替え・値なし・空・使えない URL・失敗・居なくなった、のそれぞれでエンジンへ渡る更新先とイベントを見る。ゴースト・更新先の無い対象・断る対象では 0 回である。メニュー・台本・自動更新・紐づくバルーン・3 つの進め方で、対象 1 つにつき 1 回である。自動更新の 2 回の走行が同じ更新先を使う。問い合わせが、その対象の始まりとエンジンより前に並ぶ。
 - `refs_tests.rs`: 23 語が互いに違い、kanade の許可表に在る。`override_refs` の 5 欄。進め方ごとの名前。
 
@@ -626,7 +627,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 ## Risks
 
 - **前提の実装が設計とずれる**。段 1 の確かめで見つけ、「前提と違ったとき」の表の所だけを直す。骨組み（止める口・待ち・2 段の総括）が違えば、この設計を直してから進める。
-- **答えない SHIORI では遅くなる**。`other_homeurl_override` に答えないまま止まる SHIORI では、対象ごとに応答の時間切れ（既定 60 秒）まで待つ。始まりのイベントより前に待つので、その間ゴーストには何も出ない。普通の更新にも掛かる。
+- **答えない SHIORI では遅くなる**。`other_homeurl_override` に答えないまま止まる SHIORI では、対象ごとに応答の時間切れ（既定 60 秒）まで待つ。始まりのイベントより前に待つので、その間ゴーストには何も出ない。普通の更新にも掛かる。問い合わせている間は途中でやめられないので、自動更新を取りやめて始める `checkonly` も、先の問い合わせが終わるまで待つことが在る。
 - **自動更新で `error!` が 1 件残ることが在る**。対象が入れ先の中に在って写せないとき、`refuses_install_folder` が今のとおり `error!` を残す。前提の要件 9.10（確かめる前の失敗は `warn!`）と合わないが、起動の時に写せているはずの物なので、普段は起きない。前提の `prepare_target` にも同じことが在り、この spec では変えない。
 - **同時に進められない spec が多い**。`check-script-arg-checks`・`balloon-markers`・`balloon-delete`・`crate-tangle-interface`・`ghost-material-metadata`・`master-folder-resolve` は、同じファイルを触る。順に着地させる。
 
