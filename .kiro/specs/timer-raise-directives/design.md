@@ -160,15 +160,15 @@ graph TB
 - `runtime/consumer_ledger_test_support.rs`: 見本を 4 行足す。
 - `runtime/script_restriction_tests.rs`: `CommandConsumer` の `match` に `TimerRaiseSink` の腕を足す（`_` の腕が無いので、足さないとコンパイルが通らない）。
 - `areka/runtime_tests/consumer_ledger_agreement_tests.rs`: 受け口を 1 つ足し、数を 13 から 14 にする。
-- `session/runtime_boot_tests.rs`: 数を 17 から 18 にする。
+- `session/runtime_boot_tests.rs`: 数を 15 から 16 にする。
 - `areka/runtime_tests/zorder_wiring_tests.rs`: 受け口の並びの字を直す。
 - `areka/tick_gate_config_producers_tests.rs`: `areka-runtime/timer_raise_cue.rs`（`wake()`）と `areka-session/raise_timer.rs`（`wake_at(`）の 2 行を足し、64 から 66 にする。
 - `areka/mcp/check_script_judge_tests.rs`: 4 つのタグは知っている命令、プラグイン宛ての 2 つは知らない命令。
 - `session/ghost_switch_pair_tests.rs`・`session/ghost_switch_between_tests.rs`: `take_down` の引数を足す。
-- `session/body_systems_tests.rs`: 席の消し方の登録の数を 13 から 14 にし、文に予約の表を足す。
+- `session/boot_switch_notices_tests.rs`: 席の消し方の登録の数を 12 から 13 にし、文に予約の表を足す。
 - `session/other_ghost_raise_tests.rs`: 札の付いた送りのテストを足す。
 
-受け口の数は `tasktray-ghost-icon`・`tasktray-balloon` も同じだけ増やす。後から実装する側が数を直す。
+`tasktray-ghost-icon`・`tasktray-balloon` の受け口は `ScriptCueSinks` への登録なので、起動の列の数は増やさない。担当の受け口の数が重なるときは、後から実装する側が直す。
 
 ### 直すファイル（文書・実装のときに行う）
 

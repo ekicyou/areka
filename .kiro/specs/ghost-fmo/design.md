@@ -47,7 +47,7 @@
 - `ghost_lineup::changed` を呼ぶ所か `LineupChange` の種類が変わる。
 - `ScopeRectWiring` を作り直す所（`wire`）か、表を差し替える系が変わる。
 - kanade の一括の決まり（往復は 1 つの知らせの中で順に終わる・定常の NOTIFY の答えは `Notified`）が変わる。
-- `quit_app`・`end_session_from`・`run()` の後の順が変わる。
+- `quit_app`・`exit_wait::begin_close`・`end_session_from`・`run()` の後の順が変わる。
 - SSP の測りが仮の答えと違う。
 
 ## Architecture
@@ -60,7 +60,7 @@
 - kanade は 1 つの知らせを処理し終えるまで受信箱を見ない。定常の NOTIFY の答え `Notified` は、`on_shiori_reply` が何もせずに終える（`kanade/schedule/mod.rs:707`）。NOTIFY へのエラー応答も `Notified` に写る。
 - `KanadeNotice` は席の受信端に入り、`Update` の `run_ghost_quit_phase` が捌く。送り端が起床の口を呼ぶので、tick は必ず回る（`kanade/actor_stop.rs` の `send_notice`）。
 - `Update` は `FrameFinalize` より先に走る。伝え終えた知らせを捌いた tick の終わりに、FMO へ書く頼みを出せる。
-- 終わりは 2 つの道を通る。`quit_app` で `run()` を戻す道と、`end_session_from` が窓の手続きの中で済ませる道である。どちらも `quit_app` を必ず呼ぶ。`quit_app` の後は `FrameFinalize` を当てにできない。
+- 終わりは 2 つの道を通る。`quit_app` で `run()` を戻す道と、`end_session_from` が窓の手続きの中で済ませる道である。どちらも `quit_app` を必ず呼ぶ。`quit_app` の後は `FrameFinalize` を当てにできない。どちらも `exit_wait::begin_close` を、ゴーストを降ろす前に 1 回通る。
 
 ### Architecture Pattern & Boundary Map
 
@@ -160,7 +160,7 @@ tools/fmo-probe.ps1                # 測りの道具（写す・見本の組を�
 | `session/ghost_switch_notice.rs` | `WindowsTold` の腕 | 289（上流の後 292）→ +1 |
 | `session/ghost_session_handle.rs` | 知らせの種類の名前（`notice_kind`）に 1 腕 | 299（上流の後 300）→ +1 |
 | `session/ghost_seats.rs` | `reseat_session` で `load` を進める（倒れ先の起動は `wire` を通らない） | 318（上流の後 328）→ +2 |
-| `session/app_exit.rs` | `quit_app` の `despawn_app_windows` の直後で `fmo::begin_clear`（その後に途中で戻る道が在るため） | 398 → 399 |
+| `session/exit_wait.rs` | `begin_close` の `ghost_call_progress::discard_for_exit` の直後で `fmo::begin_clear` | 200 → 201 |
 | `session/session_end.rs` | `closing.wait` の後で `fmo::finish`。互いに待つ場合の doc コメントを直す | 202 → 206 |
 | `session/ghost_session.rs` | 系の登録 | 763 → 764 |
 | `session/lib.rs` | 宣言 | +2 |
@@ -221,7 +221,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Q as quit_app
+    participant Q as exit_wait begin_close
     participant W as writer
     participant M as main or session_end
     Q->>W: Clear
@@ -490,7 +490,7 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 
 **State Management**
 
-- 机 `FmoDesk`（Resource）は、書き手への送り口・「直す所が在る」の印・前のサーフェスの値・「閉じた」の印を持つ。`begin_clear` の後は「閉じた」になり、何も送らない。`main` が `start` を呼ばない World（単体テスト）には無く、どの関数も FMO には何もしない。**`cargo test` が利用者の FMO に書かないのは、この形による。**
+- 机 `FmoDesk`（Resource）は、書き手への送り口・「直す所が在る」の印・前のサーフェスの値・「閉じた」の印を持つ。`begin_clear` の後は「閉じた」になり、何も送らない。`main` が `start` を呼ばない World（単体テスト）には無く、どの関数も FMO には何もしない。**`cargo test` が利用者の FMO に書かないのは、この形による。**`begin_close` は門が 1 つも無い World では何もしないので、終わりのテストは門を 1 つ登記する。
 - 席の entity の部品 `SeatWindowsTold` は、通し番号の元・最後に送った値（通し番号・`load`・`WindowNumbers`）・伝え終えた値（`load` と `WindowNumbers`）を持つ。`hwnd` の通知は机が無くても働く。
 - `ScopeRectWiring` の `load` は、`wire` がプロセスで 1 つの数から取る。
 
@@ -501,7 +501,7 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 3. 印が在れば、`ghost_lineup::lineup` の起きた順に `FmoRow` を集めて書き手へ渡す。
 
 - 表の差し替えは鍵の中で起きるので、今は変化の印が立たない。`sync_scope_window_table` を `Mut` で受け、差し替えたときだけ `set_changed` を呼ぶ。`wire` の入れ直しでは、入れ直しだけで印が立つ。
-- `row_of` は、伝え終えていない席・本体側の窓の番号が 0 の席・本体側名の無い席で `None` を返す。名前は `GhostSession::names`、フォルダは `ghost_dir` から取る。
+- `row_of` は、伝え終えていない席・本体側の窓の番号が 0 の席・本体側名の無い席で `None` を返す。名前は `SeatGhost::names`、フォルダは `SeatGhost::ghost_dir` から取る。
 - `modules` は、実行系が SHIORI を読み込んでいれば `shiori:running` を入れる。`--option dontloadmodule` では入れない。
 - `mark_dirty` は、上流の `changed` が「配らない」と決める前に呼ぶ。「すべて終了」と切り替えの途中でも、組を外すためである。
 - kanade への送りが失敗したら（止まった直後）、記録だけを残す。

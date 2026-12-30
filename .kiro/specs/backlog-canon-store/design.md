@@ -27,7 +27,7 @@
 - 項目と行の型、置き場 `BacklogStore`、読む口（`snapshot`・`revision`）、上限と捨て方。
 - 台本の合図から項目と行を作る決まり（`BacklogCueSink`）。
 - `\__v` の運搬名 `VOICE_TAG_CARRIER`、引数の読み方 `read_voice_tag`、読む段と組み立ての段の腕、受け取り手の表の行。
-- 置き場の寿命。`GhostSession` が持ち、`GhostSession` と一緒に落ちる。
+- 置き場の寿命。`GhostSession` が持ち、`GhostSession` と一緒に落ちる。欄は、席に据えた後も席の表 `GhostSeats` に残る部分 `SeatedSession` に置く。
 
 ### Out of Boundary
 
@@ -131,8 +131,8 @@ graph TB
 | `crates/areka-runtime/src/consumer_ledger.rs` | 462 → 475 | `CommandConsumer::BacklogSink` と行 `(VOICE_TAG_CARRIER, None, BacklogSink)` |
 | `crates/areka-session/src/lib.rs` | 181 → 184 | `backlog_boot` の宣言 |
 | `crates/areka-session/src/runtime_boot.rs` | 238 → 246 | `boot_runtime` が受け口を末尾に足す。`runtime_sinks` は変えない |
-| `crates/areka-session/src/ghost_session.rs` | 763 → 782 | 欄 `backlog`、`boot_wired` と `boot_ghost` の結線 |
-| `crates/areka-session/src/ghost_session_handle.rs` | 299 → 309 | 読む口 `GhostSession::backlog`、`for_test` の欄 |
+| `crates/areka-session/src/ghost_session.rs` | 763 → 782 | `SeatedSession` の欄 `backlog`、`boot_wired` と `boot_ghost` の結線 |
+| `crates/areka-session/src/ghost_session_handle.rs` | 299 → 309 | 読む口 `SeatedSession::backlog`、`for_test` の欄 |
 | `crates/areka-session/src/ghost_session_runtime.rs` | 218 → 222 | `rebuild_runtime_in_place` が同じ置き場を預ける |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | — | `\__v` の行（実装を始める時に登記） |
 | `doc/compat-architecture.md` §8 | — | 角括弧なし `\_` タグの行から `\__v` を外し、持ち主を書く。バックログの行を足す（「実装の順番」の 6） |
@@ -150,7 +150,7 @@ graph TB
 | `crates/log-capture-kit/tests/alloc_count_guard_test.rs` | `KNOWN_DEV_DEPENDENTS` に `areka-ghost` を足す |
 | `crates/areka/src/mcp/check_script_judge_tests.rs` | `\__v` の正しい形と読めない形の例を足す |
 
-`crates/areka-session/src/runtime_boot_tests.rs` の「受け口は 17」は**変わらない**。バックログの受け口は `runtime_sinks` の外で足すためである。`boot_runtime` を直に呼ぶテスト（`runtime_boot_tests.rs`・`readme_script_e2e_tests.rs`・`script_security_e2e_tests.rs`）は、置き場を預けないので警告 `backlog_not_offered` が 1 行出る。この 3 ファイルに、起動の警告の数を固定する行は見つからなかった。
+`crates/areka-session/src/runtime_boot_tests.rs` の「受け口は 15」は**変わらない**。バックログの受け口は `runtime_sinks` の外で足すためである。`boot_runtime` を直に呼ぶテスト（`runtime_boot_tests.rs`・`readme_script_e2e_tests.rs`・`script_security_e2e_tests.rs`）は、置き場を預けないので警告 `backlog_not_offered` が 1 行出る。この 3 ファイルに、起動の警告の数を固定する行は見つからなかった。
 
 ## System Flows
 
@@ -164,7 +164,7 @@ sequenceDiagram
     participant G as GhostSession
     S->>S: 空の置き場を作る
     S->>B: offer 置き場の写し
-    S->>R: wire_runtime 経由で呼ぶ
+    S->>R: prepare_runtime の後に呼ぶ
     R->>B: take_sink
     B-->>R: ScopeGate で包んだ受け口
     R-->>S: 実行系 または 失敗
@@ -172,7 +172,7 @@ sequenceDiagram
     S->>G: 成功なら置き場を欄に入れる
 ```
 
-席は起動の時にまだ無い。そのため席の表は使わず、置き場を `World` に一時的に預けて `boot_runtime` へ渡す。`BootRuntimeFn` の引数の形は `areka-runtime/src/lib.rs` が決めているので、引数は増やせない。
+席は起動の時にまだ無い。そのため席の表は使わず、置き場を `World` に一時的に預けて `boot_runtime` へ渡す。`boot_runtime` は `ghost_session::boot_wired` が `areka_runtime::prepare_runtime` の後に直に呼ぶ。引数は増やさない。
 
 | 出来事 | 呼ばれる関数 | 置き場 | 要件 |
 |---|---|---|---|
@@ -539,7 +539,7 @@ pub(crate) fn sink_for(store: &BacklogStore) -> Box<dyn BootCueSink>;
 
 - `take_sink` に預かりが無い時は、警告 `backlog_not_offered` を出し、誰にも読まれない置き場の受け口を返す。起動は止めない。本番の 2 つの呼び手は必ず先に預ける。
 - `boot_runtime` は、`runtime_sinks` の列の**末尾**に受け口を足す。受け口は合図を読むだけで、ほかの受け口の順番に関わらない。
-- `GhostSession::backlog(&self) -> &BacklogStore` が、本体と後の spec の読む口になる。読み手は毎回 `GhostSeats` の席から引き、写しを席の寿命より長く持たない。
+- `SeatedSession::backlog(&self) -> &BacklogStore` が、本体と後の spec の読む口になる。読み手は毎回 `GhostSeats` の席から引き、写しを席の寿命より長く持たない。
 
 ## Data Models
 

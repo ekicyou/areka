@@ -44,7 +44,7 @@ SSP で測る値（M1〜M14）は、どれもまだ確かめていない。こ�
 
 - 向きは `areka-parsers` → `areka-emo-atlas` → `areka-emo-compose` → `areka-emo-present` → `areka-placement` → `areka-kanade` → `areka-runtime` の順で、左の物だけを使う。どれも今ある依存の範囲に収め、`Cargo.toml` は変えない。
 - `areka-kanade` は `areka-placement` と Bevy を知らない。伝言には、席の番号でなく並びの中の位置と名前を載せる。
-- `areka-session` へ新しい口は足さない（`SessionHooks::kanade` と `events_withheld` を今のまま使う）。
+- 新しい口は足さない（`areka-interface` の `seat_kanade` と `withholds_events` を今のまま使う）。
 - 新しい OS の API は使わない。
 
 ### Revalidation Triggers
@@ -103,7 +103,7 @@ research.md の 8 節の 15 件に、上から順に答える。
 | 9 | 移動の一覧 | `TimedWindows::in_motion` を足し、終わった移動は `EndedMoves` で渡す。時間を書かない移動は `travel` が `None` になる | 下の「TimedWindows と EndedMoves」 |
 | 10 | `OnMoveComplete` との順 | 終わった移動を集めておき、判定の伝言の後に送る | 下の「移動の終わりの順」 |
 | 11 | 作業領域に収まるか | 判定の矩形から作業領域を 1 枚ずつ引き、残りがあれば見切れとする。1 画素を 200 に割った整数で計算し、丸めない | 縮小率を掛けた端が半画素になっても、辺の接しを正しく見分けられる |
-| 12 | 隠れた席 | キャラクターの窓の印 `WindowHidden` を読む | 口を足さずに済む。`events_withheld` は「隠れていて台本が順番待ち」だけで真になり、要件 6.11 に足りない |
+| 12 | 隠れた席 | キャラクターの窓の印 `WindowHidden` を読む | 口を足さずに済む。`withholds_events` は「隠れていて台本が順番待ち」だけで真になり、要件 6.11 に足りない |
 | 13 | 許す名前の表 | `schedule/events_allowed.rs` の末尾に 4 語を足す | `key-press-event` が先に `main` へ入り、`tasktray-balloon` も同じ形に合わせている。下の「許す名前の表」 |
 | 14 | 本体側の名前が空・同じ | 空ならゴーストの名前（`GhostSeatNames::name`）を書く。同じ名前のゴーストは区別しない | 空のままだと `/0` になり、誰か分からない。同じ綴りは、受け手からも区別できない |
 | 15 | `force-overlap-events` の印 | 読んで捨てる。`MoveDirective` に欄を足さない | 止める設定が無い（決 1）ので、読む所が無い |
@@ -243,7 +243,7 @@ ended.send_all(world);
 | 終了の指示が出たフレーム・結線の在る席が無いフレーム | 相を回す前に戻るので、`EndedMoves` はまだ作られていない。終わりの種は今と同じく `TimedWindows` に残る |
 | フレームの時刻が無い | 相 15b が何も取り出さずに戻る。次のフレームで取り出す |
 | 相の間に結線が差し替わった・席が降りた | `EndedMoves` は結線の外に在るので残る。送り手が無ければ、今と同じく区切りを解いて `warn!` を残す |
-| 隠れた席で、台本が順番待ち | `send_all` の中の `events_withheld` の腕が、今と同じく区切りを解いて記録する |
+| 隠れた席で、台本が順番待ち | `send_all` の中の `withholds_events` の腕が、今と同じく区切りを解いて記録する |
 | 隠れた席で、台本が順番待ちでない | 判定のイベントは送らず、`MoveFinished` は今と同じく送る |
 | 判定の返事で kanade が終了へ進んだ | `MoveFinished` は今の `drop_reason` で止まり、殻が区切りを解く |
 | `EndedMoves` が送られずに落ちた（想定外） | 区切りの札 `ReleaseToken` の `Drop` が解く |
@@ -621,7 +621,7 @@ pub fn run_overlap_step_with(
 5. `MonitorSnapshot` が無いか空なら、作業領域を `None` として判定する。
 6. 読めない状態に変わった窓と作業領域だけ、`warn!(event = "overlap_unreadable", seat, ghost, scope, reason)` を残す。
 7. 判定し、`judged` と `next` を入れ替える。どの席の `in_motion` も偽で、`same_as_sent` が真なら、前の `snapshot` を使う。違えば新しい `OverlapSnapshot` を作って置き換える。
-8. 席ごとに `SessionHooks::kanade` を引いて送る。隠れた席へは `Hidden` を送る。送り手が無ければ（切り替えの間）何もしない。`send` が失敗したら、続く間に 1 回だけ `warn!(event = "overlap_report_send_failed", seat, ghost)` を残す。
+8. 席ごとに `seat_kanade` を引いて送る。隠れた席へは `Hidden` を送る。送り手が無ければ（切り替えの間）何もしない。`send` が失敗したら、続く間に 1 回だけ `warn!(event = "overlap_report_send_failed", seat, ghost)` を残す。
 
 **確保の約束。** 移動が無く、答えと名前が前と同じ判定は、段の中でヒープを確保しない。判定しないフレームも同じである。守り方は次のとおり。
 
@@ -872,7 +872,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 - **TW2**（同）: 見えないキャラクターと隠れた席が入らず、隠れた席に `Hidden` が届く。作業領域を差し替えると、次の判定で見切れが消える（2.6・2.7・6.11）。
 - **TW3**（同）: 時刻を差し込み、ふだんは 1,999 ミリ秒で判定せず 2,000 で判定する。移動の間は 99 と 100。着く・`cancel`・ドラッグ・置き換えの 4 つは、間隔によらず 1 回。瞬時の移動・シェルの切り替え・ドラッグの最中では増えない。片方の席だけで移動が動くと、判定は両方の席に届き、`in_motion` は動いている席だけ真になる（4.1〜4.5・9.2）。
 - **TW4**（同）: 読めない状態が続いても記録は 1 行で、読めた後にまた読めなくなると 2 行目が出る。送り手が落ちた席の記録も 1 行（9.6・9.7・9.9）。
-- **TW5**（同）: 終わった移動のあるフレームで、受信端に `Overlap`・`MoveFinished` の順に届く。フレームの時刻が無い・席の結線が差し替わった・`events_withheld`・送り手が無い、の 4 つで、`MoveFinished` が届くか区切りが解かれる（1.11）。
+- **TW5**（同）: 終わった移動のあるフレームで、受信端に `Overlap`・`MoveFinished` の順に届く。フレームの時刻が無い・席の結線が差し替わった・`withholds_events`・送り手が無い、の 4 つで、`MoveFinished` が届くか区切りが解かれる（1.11）。
 - **TW6**（同・`alloc_idle_tests.rs`）: 答えが同じ 2 回の判定で、同じ `Arc` が届く（`Arc::ptr_eq`）。名前か答えが変わると別の `Arc` になる。`alloc_idle_tests.rs` の 5 本（確保 0 回の 3 本と、足した 1 回を見つける 2 本）が、期待を変えずに通る。後の 5 本は Windows で回す（4.1・4.4）。
 
 **表示の層（Windows の画面なしの描画で動く今のテストと同じ土台）**
@@ -906,7 +906,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 | --- | --- | --- |
 | `tasktray-balloon` | `events_allowed.rs` | 同じ形。末尾に行を足す |
 | `balloon-canon-residue` | `SeatWindowsSeed`・`switch.rs`・`frame.rs` | 欄と行を足し合うだけ。同時に実装しない |
-| `shell-tooltip` | `switch.rs`・`session_hooks.rs` | `session_hooks.rs` は触らない |
+| `shell-tooltip` | `switch.rs` | — |
 | `minute-hour-events` | `events_time.rs`・`events_allowed.rs`・`ExecutionSnapshot` | 3 つの時刻のイベントを作る 1 つの関数で値を入れる（「`OnSecondChange`」の段） |
 | `ukadoc-catalog-refresh` | 網羅台帳・カタログの URL | `seriko.overlap.ratio` の仲間 4 行の持ち主は、向こうがこの spec と書く。根拠の URL は、着地の順に合わせる |
 | `os-state-events` | `events_allowed.rs` | 同じ形。末尾に行を足す |

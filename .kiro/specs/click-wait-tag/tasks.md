@@ -175,7 +175,7 @@ emo-text に新しいソースファイルを足すので、実装するウェ�
   - kanade は最後の値を控え、打ち切る理由の 4 つ目と、続きの頼みの断りの 6 つ目に使う。番号の違うトークには効かない
   - 完了の姿: 予約の表（Y1）、譲りが先と後・古い番号・外れた予約（K3・K8・K10 の譲りの行）のテストが緑。`ghost_swap` の足場で、予約から表示が替わるまでを通すテスト（Y2）も緑
   - _Depends: 5.1, 6.1, 6.3_
-  - _Boundary: DisplayYield（areka-session・areka-kanade の結線）_
+  - _Boundary: DisplayYield（areka-interface・areka-session・areka-kanade の結線）_
   - _Dispatch: standard — 読み口と伝言の形は設計に在り、送り直しの条件を書き起こす_
   - _Requirements: 8.4, 8.5, 11.3_
 

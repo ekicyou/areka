@@ -174,6 +174,8 @@
 
 ### 案 A: 実行系に持たせる（今の部品を広げる）
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 `boot_wired` が置き場と受け口を作り、`GhostRuntime` に読む口を足す（`sylphya_reader()` と同じ形）。SHIORI だけの読み直しでは、降ろす前に古い実行系から置き場を取り出し、新しい実行系へ渡す。
 
 - ✅ `LogSink` の起動も含めて全部の起動に付く。確保の檻に自動で入る。

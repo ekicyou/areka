@@ -52,6 +52,8 @@
 
 ### 2.4 入っているものの一覧
 
+> 今の形: `ConfigInputs`・`BalloonRoute` は `areka-interface/src/seat_current.rs`、`BootContext` は `boot_context.rs`。
+
 - `list_ghosts`・`list_balloons`（`areka-ghost/src/catalog_roots.rs:186-193`）は、呼ぶたびに置き場を走査し、フォルダごとに descript・説明書・サムネイルを調べる。`sakura.name` などを別の関数で読むと、descript の読みがさらに増える。所要の記録は無い。SSP の測定機には 31 体が入っていた（完了 `idle-cpu-load` の設計）。
 - 根の並びは `BootContext.roots`（`areka-session/src/boot_config.rs:174`）で、これも World の資源である。
 

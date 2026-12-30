@@ -364,7 +364,7 @@
   - _Dispatch: standard — 口ごとに置き換えの形を決める_
   - _Requirements: 8.2, 8.3, 8.4, 8.5_
 
-- [ ] 9.6 (P) 残りの未完了の spec の文書の名前を直す
+- [x] 9.6 (P) 残りの未完了の spec の文書の名前を直す
   - 1.1 の一覧のうち 9.5 で扱わない spec の、消えた束と口の名前、席の消し方の数、ファイルの数を、着地した形に直す。設計が無い spec は brief を直す
   - 完了した spec の文書と `roadmap-history.md` は触らない
   - 完了の形: 一覧の全部の spec が、直した・直す所が無い・報告した、のどれかになっている
@@ -418,3 +418,4 @@
 - 並走の約束（12-30 に `keyframe-definition`・`choice-marker-styling`・`nicxlive-rs` と確かめた）: コードの重なりは 0。`Cargo.lock` と `THIRD-PARTY-NOTICES.md` は、後から着地する方が `main` を取り込んで作り直す。`tech.md` の「dola を引く crate」の 1 行は、`keyframe-definition` も `areka-emo-compose` を足すので、後から着地する方が両方の名前を残す。9.4 は `structure.md` の `areka-emo-compose` の節と、`tech.md` の「crates.io への公開」「Testing」「Required Tools」を触らない。9.5・9.6 は、クラウドで走っている spec の文書（`sound-canon-tags` など）を直さず、ずれを報告に載せる。
 - 9.4: 範囲の外の古い記述（この spec より前から。直していない）: `doc/compat-architecture.md` の、名前とファイルの組が合わないかもしれない約 30 組（130・186・213・214・250・447 行など。確かめていない）と、332 行が名指す無いテスト `without_raise_event_unloads_silently_without_events`。`doc/ukadoc-coverage/ledger/sakura-script.toml` の 3920 行は `resolve_special_name` を `areka-session` の `ghost_switch.rs` と書くが、在るのは `areka-runtime` の `special_name.rs`（台帳は `choice-marker-styling` も触るので、並走中は直さない）。
 - 9.5: 9.5: 直した spec 6 本の新しい形は research.md 16.15 に在る。新しい関数の形と依存は、組んで確かめていない。`dressup-state-save` の `DressReporter`（`areka-runtime` から `areka-seriko` へ渡す関数）は、背骨の 4 クレートの外なので残した。残すかは開発者に聞く。
+- 9.6: 9.6: 直した spec と新しい形は research.md 16.16 に在る。`double-boot-guard` は、起動の途中で記憶を書けずに終わるときも入口を閉じる（`write_failure::fatal`）。ほかのセッションで走る `makoto-reload-directives` の brief.md 77 行は、`ReloadInFlight` などの置き場が古い（`areka-interface` の `reload_in_flight.rs` が正しい）。直していない。

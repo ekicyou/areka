@@ -246,7 +246,7 @@ areka-session/src/ghost_session_surface_rect.rs  # surface(ID2).rect の読み�
 
 ```mermaid
 sequenceDiagram
-    participant W as wire_runtime
+    participant W as areka-session boot_wired（prepare_runtime と finish を呼ぶ）
     participant S as boot_runtime
     participant G as areka_ghost boot_wired
     participant K as kanade
@@ -287,7 +287,7 @@ sequenceDiagram
 
 | 出来事 | 表へすること | 所 |
 |---|---|---|
-| 起動・ゴーストの切り替え・読み直し | 表の束ごと新しく作り、`Boot` の前に埋める | `wire_runtime`・`boot_runtime`・`boot_wired` |
+| 起動・ゴーストの切り替え・読み直し | 表の束ごと新しく作り、`Boot` の前に埋める | `prepare_runtime`・`boot_runtime`・`boot_wired` |
 | SHIORI だけの読み直し | 束は残る。ゴーストの値と一覧を埋め直し、`StatusBoard` は新しくし、全部を登録し直す | `rebuild_runtime_in_place` → `boot_runtime` |
 | シェルの切り替え・読み直し | 頼んだ時に `ShownSurfaces` を戻り先へ替える。後始末で `ShellProps` を差し替え、今のシェルのフォルダと一覧を替える | `send_replace`・`finish_shell`・`set_shell_dir` |
 | バルーンの切り替え | 今ある `set_names` の束に、カーソルの 4 値も載る | `install_scope_props` |
@@ -852,7 +852,7 @@ pub fn refresh_all_shell_lists(world: &World);
 
 **先読みの表**。`SurfaceRectSource` は `ScopeWindowTable`・`WindowRectFn`・`PropTables` を持つ。`wire` に `Option<PropTables>` を渡し、席を据える所では `GhostSession` が抱えている結線から、作り直しでは `rewire_runtime_consumers` の `tables` から渡す。
 
-**シェルの一覧を写す時**。起動と作り直しは `boot_runtime` が `Boot` の前に行う。シェルの切り替えと読み直しは `hooks.rs` の `set_shell_dir` が今のフォルダを替えた後に、ゴーストの切り替えと読み直し（SHIORI だけ・descript を含む）は新しい表か値が入った後に、全部の席を写し直す。根の変更は `areka/src/roots/edit.rs` の `apply`、インストールは `areka/src/install/desk.rs` の `record_installed` の終わりで、全部の席を写し直す。`record_installed` は背景のスレッドへ答える前に走るので、インストールの完了を知らせる台本は新しい一覧を読む。写し直した一覧に今のシェルの行が無い席では、`shell_row` で読んだ 1 行を `worn` に入れる。`shelllist.current` は `index` だけが値なしになり、ほかの値は返り続ける。
+**シェルの一覧を写す時**。起動と作り直しは `boot_runtime` が `Boot` の前に行う。シェルの切り替えと読み直しは `areka-runtime` の `frame/switch.rs` の `set_shell_dir` が今のフォルダを替えた後に、ゴーストの切り替えと読み直し（SHIORI だけ・descript を含む）は新しい表か値が入った後に、全部の席を写し直す。根の変更は `areka/src/roots/edit.rs` の `apply`、インストールは `areka/src/install/desk.rs` の `record_installed` の終わりで、全部の席を写し直す。`record_installed` は背景のスレッドへ答える前に走るので、インストールの完了を知らせる台本は新しい一覧を読む。写し直した一覧に今のシェルの行が無い席では、`shell_row` で読んだ 1 行を `worn` に入れる。`shelllist.current` は `index` だけが値なしになり、ほかの値は返り続ける。
 
 ## Data Models
 

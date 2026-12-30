@@ -1092,3 +1092,62 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 | `crate-tangle-src-folders` | ファイルの数だけ |
 
 「口を足す」「口の束」で当たったほかの spec は、1 つのクレートの中の関数か、下の層の関数を足すもので、消えた束に触れない。クラウドのセッションで走っている spec の文書に、消えた束の名前は 0 件だった。
+
+### 16.16 残りの未完了の spec の文書の名前の直し（タスク 9.6）
+
+`.kiro/specs/` の直下から、完了した spec・この spec・9.5 の 6 本・別のセッションで走っている 26 本を除いた 93 本を、口と束の名前、merge-base からファイルかクレートを移った名前（ファイルと名前の組で照合）、受け口・席の消し方の数で検索した。要件・`spec.json`・タスクの数は変えていない。`research.md` と `design-validation.md` は、当たった章の頭に「今の形」の行を足した。
+
+| spec | 古かった所 | 今の形 | 直した所 |
+|---|---|---|---|
+| `backlog-canon-store` | `wire_runtime`・`BootRuntimeFn`・起動の列 17 | `prepare_runtime` の後に `boot_runtime`・15。置き場の欄と読む口は `SeatedSession` | design・tasks・記録 |
+| `balloon-canon-residue` | `wire_runtime` | `prepare_runtime`（`wire_tests.rs` で呼ぶ所は 2 つ） | design・記録 |
+| `balloon-font-file` | `wire_runtime` | 同上 | 記録 |
+| `balloon-link-hover` | `TooltipPort` の 4 口 | 印 `TooltipAvailability`・注文 `TooltipOrder`・報告 `TooltipReport` | brief |
+| `check-script-arg-checks` | `BodySystems` | 知らせ・印・自分での登録 | 記録 |
+| `click-wait-tag` | 盤と `hold.rs` の置き場・起動の列 17 | `swap_board/board.rs`・`areka-runtime/src/hold.rs`・15 | brief・design・tasks・記録 |
+| `clippy-199-lints` | `wire_runtime` の指摘 | `prepare_runtime`・`finish`（測り直す） | brief |
+| `crate-tangle-src-folders` | 無くなったファイル | 無い | 記録 |
+| `currentghost-property-others` | `wire_runtime`・`hooks.rs` | `prepare_runtime`・`frame/switch.rs` | design・記録 |
+| `double-boot-guard` | `BodySystems`・`register_gate` の片付けの引数・`quit_app` からの `sync_door` | 知らせ `ExitStarted` の受け手・下の表 | design・tasks・記録 |
+| `dressup-state-save`・`tasktray-ghost-icon` | 記録の中の `wire_runtime`・`cue_sinks` | `prepare_runtime` の後に `boot_runtime`・`ScriptCueSinks` | 記録 |
+| `dressup-change-events` | `events_withheld` | `withholds_events` | design・記録 |
+| `file-watch-directives` | 起動の列 17 → 18・`GhostSession::home` | 15 → 16・`SeatGhost::home` | design・tasks・記録 |
+| `ghost-communicate` | 盤の置き場 | `areka-interface` の `swap_board/board.rs` | design・記録 |
+| `ghost-fmo` | `quit_app` からの `begin_clear`・`GhostSession::names` | 下の表・`SeatGhost` | design・tasks・記録 |
+| `install-package-type` | 記録の中の `app_ending` の置き場 | `areka-interface` | 記録 |
+| `ghost-uuid` | `SkinCandidate` の置き場・`wire_runtime`・`GhostSession` の欄 | `areka-interface/src/skin.rs`・`prepare_runtime`・`SeatedSession` の欄 | design・記録 |
+| `install-live-target-hazards` | OS の終了の受け手と `app_exit.rs` の置き場 | `areka/src/session_end_body.rs`・`areka-runtime/src/app_exit.rs` | brief |
+| `master-folder-resolve` | `ConfigInputs`・`GhostSession` の `ghost_dir` と `home`・`hooks.rs` | `seat_current.rs`・`SeatGhost`・`frame/switch.rs` と `shell_memory.rs` | design・tasks・記録 |
+| `os-state-events` | `app_ending` の置き場 | `areka-interface`（公開済み） | design・記録 |
+| `overlap-offscreen-events` | `SessionHooks::kanade`・`events_withheld`・`session_hooks.rs` | `seat_kanade`・`withholds_events` | design・記録 |
+| `property-catalog-lists` | `hooks.rs`・`BootContext` | `frame/switch.rs`・`boot_context.rs`・下の表 | design・tasks・記録 |
+| `reactor-popup-menu-followup` | `areka_input::hold` | `areka_runtime::hold` | brief |
+| `sakura-time-critical` | 盤の置き場 | `swap_board/board.rs` | design |
+| `shell-companion-balloon` | `record_last_skin`・`SessionHooks`・`hooks.rs`・`session_hooks.rs`・`update_yield` ほか | `record_memory` と `last_skin.rs`・`SeatGhost`・`yield_auto_update`・印 `BUSY_UPDATE_RUNNING`。`record_chosen_balloon` は `last_skin.rs` に置く | design・記録 |
+| `timer-raise-directives` | 起動の列 17 → 18・席の消し方 13 → 14・`body_systems_tests.rs` | 15 → 16・12 → 13（`boot_switch_notices_tests.rs`） | brief・design・tasks・記録 |
+| `zorder-front-back`・`zorder-property` | `wire_runtime` | `zorder_descript` は今は `finish` の引数。`zorder-property` が `prepare_runtime` へ移す（下の表） | design・tasks・記録 |
+
+今の数: 起動の列は `areka-session` の 15 本の後ろに、`ScriptCueSinks` への登録（インストール・更新・窓を開く要求）が並ぶ。担当の受け口は 13。席の消し方は `areka-session` の分が 12、本体の分が 4。
+
+当たったが直さなかった spec と理由:
+
+| spec | 理由 |
+|---|---|
+| `makoto-dll-host` | 「翻訳の口の束」は kanade の中の別の物 |
+| `shell-multi-compose`・`system-property-values` | 「受け口の束」と `rewire_runtime_consumers` が検索に当たっただけで、どちらも今も在る |
+| `areka-test-parallel-flakes` | 当たったのはテストの関数名で、束の名前でない |
+| 数の語だけが当たった spec（`direct-sstp`・`inputbox-user-input`・`fullscreen-consent` など） | 「受け口」と数が、タスクの見込みや別の受け口を指す |
+
+呼ぶ向きが今の依存と合わないので、呼ぶ所か置き場所を替えた所（どの spec も要件は変わらない）:
+
+| spec | 今の形 | 理由 |
+|---|---|---|
+| `property-catalog-lists` | 写し `GhostLists` と `folder_key` を `areka-runtime/src/ghost_lists.rs` に置き、`frame/switch.rs` の `set_current_balloon`・`reload_skin_applied` から直に `refresh_balloon` を呼ぶ。`find`・`reader`・`boot` は `areka-session` に残す | SHIORI が読む値は、`OnBalloonChange` を送る前にその場で書く。知らせで上へ伝えると遅れる |
+| `double-boot-guard` | `sync_door` を、`quit_app` でなく `exit_wait::begin_close` で門を閉じた直後に呼ぶ。`write_failure::fatal` の `quit_app` の直後にも呼ぶ | 2 つの終わりの道がどちらも `begin_close` を通る。その前に届いた頼みは取り出されずに列で待ち、`begin_close` が `Closing` を答える。最初の刻みより前は列に入れただけで `Accepted` を答えるので、起動の途中に `quit_app` を呼ぶ `fatal` だけはその場で閉じる |
+| `ghost-fmo` | `fmo::begin_clear` を、`exit_wait::begin_close` の `ghost_call_progress::discard_for_exit` の直後に呼ぶ | 2 つの終わりの道がどちらも、ゴーストを降ろす前に 1 回通る |
+| `zorder-property` | `zorder_descript` を `prepare_runtime` の引数へ移し、`prepare_runtime` の中で組を据える。字面のテストは `prepare_runtime` の本文だけを見る | `boot_runtime` は `prepare_runtime` が返した束を受け取るので、据えるのは必ず起動より前になる |
+| `backlog-canon-store` | 置き場を `World` に預ける形のまま | `boot_runtime` を引数で受ける形にもできるが、今の設計で動く |
+
+別のセッションで走っている 26 本は直していない: `sakura-time-directives`・`popup-menu-shell-look`・`talk-fast-forward`・`backlog-marks-rollback`・`anchor-style-canon`・`anim-script-control`・`desktop-change-events`・`update-check-options`・`text-reveal-keyframe`・`now-playing-events`・`sstp-receive`・`text-align-shadow-canon`・`link-context-copy`・`start-menu-entry`・`makoto-reload-directives`・`tasktray-icon-animation`・`text-ruby`・`tasktray-minimize`・`sound-canon-tags`・`sakura-embed-directive`・`flele-music-formats`・`element-keyframe-motion`・`puppet-d3d11-draw`・`keyframe-definition`・`choice-marker-styling`・`nicxlive-rs`。
+
+この 26 本で見つけたずれは 1 つで、`makoto-reload-directives` の brief 77 行が `ReloadInFlight`・`ReloadOrigin`・`ReloadTarget` を `areka-session` と `areka-runtime` のファイルに在ると書く。今は 3 つとも `areka-interface/src/reload_in_flight.rs` に在る。

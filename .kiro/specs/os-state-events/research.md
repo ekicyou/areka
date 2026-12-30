@@ -16,6 +16,8 @@
 
 ### 2.1 アプリの出来事が全ゴーストの kanade へ届くまで
 
+> 今の形: 交代モードの盤は `areka-interface/src/swap_board/board.rs`（`Board`・`admit`・`turn_due`）。
+
 使える手本は、周りのゴーストへの知らせ（`OnOtherGhostBooted` など）である。
 
 | 段 | 所 | すること |
@@ -296,6 +298,8 @@ W1 で止まり合いが起きないかを確かめた。知らせのスレッ�
 ## 12. 設計の段の追記（2026-12-23）
 
 ### 12.1 調べたこと
+
+> 今の形: `SeatClosing` と `app_ending` は `areka-interface/src/seat_closing.rs`。
 
 - **種類**: 今ある仕組みの拡張（light）。コードと、隣の設計 4 本（`system-property-values`・`key-press-event`・`shiori-capability-notify`・`property-catalog-lists`）を読んだ。Windows では何も動かしていない。
 - **使ったスキル**: `kiro-spec-design`（調べ方・まとめ方・見直しの関門）・`japanese-writing`（文章の書き方）。

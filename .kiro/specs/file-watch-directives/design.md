@@ -125,7 +125,7 @@ graph LR
 | `shiori-capability-notify` | `EventId` に種類を足したら、`host_complete_tests.rs` の全種類の `match` に腕を 1 つ足す（先に着地していれば） |
 | `sakura-time-critical` | `\t` の区間で止めるのはマウスのイベントだけなので、見張りのイベントに判定を足さない |
 | `backlog-canon-store`・`tasktray-ghost-icon`・`tasktray-balloon` | 担当を足すときは `probe_for` と `runtime_sink_of` の `match` にも腕を足す。受け口の数を書いたテストは、着地の順に合わせて数を直す |
-| `master-folder-resolve` | 着地した後は `GhostSession::home().master()` を基準にする。着地の前は `<ゴースト>\ghost\master` を使う |
+| `master-folder-resolve` | 着地した後は `SeatGhost::home().master()` を基準にする。着地の前は `<ゴースト>\ghost\master` を使う |
 | `sakura-time-critical`・`ondestroy-on-exit`・`currentghost-property-others`・`shell-tooltip`・`makoto-dll-host` | 合わせて 10 行ほどを `actor.rs`（988 行）に足す予定である。本 spec は送出の檻を移して約 100 行を空ける |
 | `check-script-arg-checks` | `filewatch` の引数は診ない。`doc/ssp-mcp/areka-tools.md` の「診ていないもの」の行は、後から着地する側が足す |
 
@@ -198,7 +198,7 @@ crates/areka/src/session_tests/file_watch_session_tests.rs # タグから返事�
 | `crates/areka-nar/src/install.rs`・`lib.rs` | 772・450 → 各 +8 以内 | `InstallRoots::before_replace` と、`commit_all` の直前の呼び出し |
 | `crates/areka/src/install/destination.rs`・`worker.rs`・`desk.rs` | 349・540・795 → +20・+10・+4 | 閉じる口を背景のスレッドへ渡し、入れ替えの間だけ閉じておく |
 | `crates/tool-bindings/src/main.rs` | 190 → 191 | `INSTRUCTIONS` に `"areka-file-watch"` |
-| テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（17 → 18）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs` |
+| テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（15 → 16）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs` |
 | `crates/areka-update/src/delete.rs`（**W4 が外れたときだけ**） | 167 → 約 175 | `remove_dir_all` の直前に `before_replace` と同じ口を足す |
 | `crates/areka-update/src/lib.rs`・`crates/areka/src/update/worker.rs`（**W4 が外れたときだけ**） | — | 口を `areka_update::run` の引数から `delete.rs` まで渡す。`areka-update` は `areka-session` を知らないので、何もしない既定を持つ trait で受ける |
 | 文書 | — | `doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`、`.kiro/steering/structure.md`（crate の節）、`THIRD-PARTY-NOTICES.md`（作り直す） |
