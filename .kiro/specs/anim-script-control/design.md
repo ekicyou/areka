@@ -493,6 +493,7 @@ pub struct UnheldReleaseSink { line: Option<ReleaseLine>, flow: Option<FlowId> }
 
 - `holds_for_release` が真の合図で札を作り、すぐに落とす。ほかの合図は捨てる（`DiscardSink` と同じ）。
 - `ghost_boot_options` の `DiscardSink` をこれに替え、空だったパラレルの流れの受け口にも 1 つ入れる。`LogSink` は 1 本のままなので、合図ごとの記録の数は変わらない。
+- `sound-canon-tags` が先に着地したときは、`ReleaseGuard`・`holds_for_release` と同じく、この受け口も同 spec が同じ名前・形・置き場で作る。この spec は在れば使い、無ければ作る。
 - `--event=` つきの `\![move]` では、長さの分より先に解きが届く。`CuePlayer` はこれを覚え、区切りに着いた時に起点を動かさずに越える。
 
 ### 合成の側（`areka-emo-compose`）
