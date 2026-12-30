@@ -1085,7 +1085,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | `key-press-event`（設計済み） | `ghost_swap` を両方が触る。相手は `mod.rs` に読み口 `is_booting` を足し、この spec は `board.rs`・`director.rs` を触る。`Board::is_booting` は両方が読むだけで変えない |
 | `range-choice-tag`（設計済み） | `CueCommand` の種類が両方で増えるので、後の側が網羅の `match` を足す。同 spec の要件 7.1〜7.3 の `\c` の決まりを `ClearPage` にも当てる。空の範囲の判定 `judge_range_choices` は、`\x`（消す）を「消した後は数えない」に足す。範囲の途中の `\x` は範囲をそこで終わらせる。`choice_alive` は `ChoiceBegin` も選択肢に数える |
 | `sakura-time-critical`（設計済み） | 待ちの間は合図が届かないだけなので、区間は続く（9.1〜9.3）。`Input::Mouse` の抑止は `steady::on_mouse` に在り、箱のクリックも同じ関数へ流すので送られず、`settle` の 4 が解く（9.4）。普通のバルーンのクリックは kanade を通らない。後の側が K6 の `\t` の行を有効にする。`starts_time_critical` は、`\x` と続きの命令で偽を返す腕を足す |
-| `backlog-canon-store`（設計済み） | 貯める側は `ClearPage` で何もしない（`ClearAll` と同じ）。待ちの印の合図は「`\__v` だけの台本」の数えで中身に数える。`\x` の在る台本は空にならない |
+| `backlog-canon-store`（設計済み） | 貯める側は `ClearPage` を `\c` と同じ改行の区切りにする。`ClearPage` は `\x` だけが出し、`\x[noclear]` は出さないので、`A\xB` は 2 行、`A\x[noclear]B` は `AB` になる。区切りを貯める実装は相手が持つ（2026-12-30 の決め）。待ちの印の合図は「`\__v` だけの台本」の数えで中身に数える。`\x` の在る台本は空にならない |
 | `balloon-inline-image`（設計済み） | 画像の字が足される所で `EmptyPages::text_added` を通す。`Armed` の `is_ready` の待ちは最初の刻みより前なので、`WaitTracker` とは重ならない。`surface_follows` の一覧は両方の命令を持つ。画像だけの台詞も「字を出したスコープ」に数える |
 | `check-script-arg-checks`（設計済み） | 相手が `Tracer::command` を `command_points` に替えても、この spec の 5 つの点は `click_wait.rs` の別の関数から出るので動かない。`DetectionPoint::ALL` の数は後の側が足し合わせる |
 | `balloon-break-position`（設計済み） | `\x` と続きの命令は、区切りより前に印の合図を作るので、相手の式 `before + 1` のままで、待ちの間の中断位置に命令の綴りが入る（相手の「`items` を `before` にする」は、区切りだけを作る場合の形なので使わない）。前の字の時刻は、待ちの命令で全部の話者の分を消す。続きの 1 本は、頭へ差し込む印の分だけ全部の `items` に 1 を足す。`glyphs_of` では `ClickWait` を 0 字とする。トークの完了は `TalkDone::new` で組み立てる。どれも後の側が入れる |
@@ -1099,26 +1099,9 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 `compile.rs`・`drive.rs` を触る spec（`range-choice-tag`・`sakura-time-critical`・`backlog-canon-store`・`balloon-inline-image`・`check-script-arg-checks`・`parallel-visual-script`・`talk-fast-forward`）とは、同じウェーブで実装しない。emo-text に新しいファイルを足すので、そのウェーブの 1 本だけの席を使う。
 
-## 実装の順とタスクの見積もり
+## 実装の順
 
-タスクの分けは `tasks.md` に在る。設計のときの見積もりは 25 で、分解のときに 29 になった。1 番目を 3 つに分け（+2）、印の状態と読み口を描く段から出し（+1）、文書と実機を分けた（+1）。
-
-| 順 | まとまり | 数 |
-|---|---|---|
-| 1 | 着手のときの照合／台帳の登記／SSP の測り（見積もりでは 1 つに数えた） | 3 |
-| 2 | `dola` の `ClearPage` と時刻つきの解き／`areka-talk` の型 | 2 |
-| 3 | 読み手／`click_wait.rs` と組み立て／続きの命令の検出点・担当の行と `check_script`（`\x` の検出点は読み手と一緒） | 3 |
-| 4 | トークのスレッドと dispatcher | 1 |
-| 5 | `actor.rs` の分けと、待ちの知らせ・帳簿・打ち切り／箱のクリックと空の返事 | 2 |
-| 6 | 続きの判断と往復の後始末／続きの受け口／続きの 1 本の印・中断・打ち切り／交代モードの譲り | 4 |
-| 7 | 文字の層と seriko の `ClearPage`／空のバルーン・時間切れの起点・掛け金／印の状態と読み口（8 の判定と箱のクリックが先に要る） | 3 |
-| 8 | 表示の指令の仕切り（seriko と表示の層）／UI の控えと見える物の判定／バルーンの「離した」／箱の送り分け | 4 |
-| 9 | 鍵・絵の選び・束／置き場・描く段／`dump_balloon` | 3 |
-| 10 | 既定のバルーンの絵 | 1 |
-| 11 | 層をまたぐテスト／文書／実機 | 3 |
-| 計 | | **29** |
-
-上限の 30 に収まるので分けない。文字の層（7）は、kanade（5・6）と並べて進められる。測りの後で 30 を超えそうなら、続きの命令（6 の初めの 3 つと、3・4・7 の続きの分）を後半として開発者に諮る。
+タスクの分けと本数は `tasks.md` に在る。文字の層と可視性は、kanade の待ちの帳簿・続きの命令と並べて進められる。
 
 ## 討議の決め
 
