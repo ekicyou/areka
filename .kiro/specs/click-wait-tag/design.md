@@ -1,6 +1,6 @@
 # Design Document: click-wait-tag
 
-行番号と行数は、2026-12-23 のブランチ `claude/kiro-start-click-wait-tag`（`origin/main` を取り込んだ後）でソースを読んで確かめた値である。Linux の環境で書いたので、ビルド・テスト・Windows の実機・SSP は 1 つも動かしていない。調べた経過は `research.md` にある。
+行番号と行数は、2026-12-23 のブランチ `claude/kiro-start-click-wait-tag`（`origin/main` を取り込んだ後）でソースを読んで確かめた値である。Linux の環境で書いたので、ビルド・テスト・Windows の実機・SSP は 1 つも動かしていない。調べた経過は `research.md` にある。 2026-12-30 に、場所・行数・固定の数と再生の側の形を、その日の `main`（`parallel-visual-script`・`balloon-break-position`・`script-impact-tiers`・`text-typesetting`・`shell-tooltip` の着地の後）のコードに合わせて直した。
 
 ## Overview
 
@@ -27,7 +27,7 @@
 
 - 命令 `Instruction::ClickWait` と、続きの命令の読み（`areka_sakura::click_wait`）。
 - 台本の中の待ちの印の合図（運搬名 `\x`）と、台詞の途中の全消去の合図 `CueCommand::ClearPage`。
-- 待ちの番号 `TalkWaitRef` と、待ちを解く伝言 `WaitResolve` の道（UI・kanade → dispatcher → トークのスレッド）。
+- 待ちの番号 `TalkWaitRef` と、待ちを解く伝言 `WaitResolve` の道（UI・kanade → dispatcher → 再生の置き場 `Playback`）。
 - kanade の待ちの帳簿・打ち切り（`schedule/talk_wait.rs`）と、続きのイベントの判断（`schedule/play_next.rs`）。
 - 消した後の空のバルーンを残すか閉じるかの規則（`areka-emo-text/src/empty_page.rs`）。
 - UI の待ちの控え `TalkWaitDesk` と、普通のバルーンの「離した」の受け手。
@@ -70,12 +70,12 @@
 
 | 今の作り | 場所 | この設計での使い方 |
 |---|---|---|
-| 区切り `WaitForInput` と `resolve_click` が在り、本番の呼び手は無い。`resolve_click` は時刻を受けず、起点を動かさない | `dola/src/cue/runtime.rs:331` | 時刻を受ける形に替え、`release`（`:379`）と同じ計算で起点を置き直す |
-| 知らせつきの `\![move]` は、区切り `WaitForRelease` で止まり、SHIORI へ知らせた後に取っ手で解かれる | `areka-kanade/src/actor_move_complete.rs`・`areka-sakura/src/drive.rs:673` | 続きの命令の返事待ちに同じ形を使う |
-| 届いた合図は 1 回の `tick` の中で続けて配られ、区切りに着くまで次の伝言は読まれない | `runtime.rs:283`・`drive.rs:328` | 区切りの直前の印を受けた者が解く伝言を送っても、着くのは必ず区切りの後になる |
-| 文字の受け口は寿命の受け口より**先**に合図を受ける | `areka-session/src/runtime_boot.rs:88-108` | 空のバルーンを残す規則は文字の層に置く。寿命の知らせに頼ると、UI が 2 つの間で回ったフレームで窓が隠れる |
-| 普通のバルーンは「押した」だけを受ける | `areka-input/src/balloon.rs:400` | 「離した」の受け手を足す |
-| `\b`・`\s` は seriko の受信箱を通ってから表示の指令になる。文字の合図は UI へ直に届くので、待ちの印が指令を追い越しうる | `areka-seriko/src/actor.rs:568`・`areka-runtime/src/adapter.rs` | seriko にも印を読ませ、指令の列の後ろへ仕切りを 1 件並べる（先例は `DisplayCommand::StageAck`・`output.rs:65`） |
+| 区切り `WaitForInput` と `resolve_click` が在り、本番の呼び手は無い。`resolve_click` は時刻を受けず、起点を動かさない | `dola/src/cue/runtime.rs:334` | 時刻を受ける形に替え、`release`（`:382`）と同じ計算で起点を置き直す |
+| 知らせつきの `\![move]` は、区切り `WaitForRelease` で止まり、SHIORI へ知らせた後に取っ手で解かれる | `areka-kanade/src/actor_move_complete.rs`・`areka-sakura/src/playback.rs` の `release`・`drive.rs:695` の `release_wait` | 続きの命令の返事待ちに同じ形を使う |
+| 再生は dispatcher のスレッドが持つ `Playback` が行う。主のトークとパラレルの流れを時刻の順に 1 件ずつ進め、その刻みまでに来た合図を配り終えるか、区切りに着くまで、次の伝言は読まれない | `areka-sakura/src/playback.rs` の `advance`・`pick`・`step_main` | 区切りの直前の印を受けた者が解く伝言を送っても、着くのは必ず区切りの後になる |
+| 文字の受け口は寿命の受け口より**先**に合図を受ける | `areka-session/src/runtime_boot.rs:90-108` | 空のバルーンを残す規則は文字の層に置く。寿命の知らせに頼ると、UI が 2 つの間で回ったフレームで窓が隠れる |
+| 普通のバルーンは「押した」だけを受ける | `areka-input/src/balloon.rs:406` | 「離した」の受け手を足す |
+| `\b`・`\s` は seriko の受信箱を通ってから表示の指令になる。文字の合図は UI へ直に届くので、待ちの印が指令を追い越しうる | `areka-seriko/src/actor.rs:616`・`areka-runtime/src/adapter.rs` | seriko にも印を読ませ、指令の列の後ろへ仕切りを 1 件並べる（先例は `DisplayCommand::StageAck`・`output.rs:65`） |
 | 交代モードで起きている相手への切り替えと「呼ぶ」は、kanade を通らずに予約だけを置く。番は表示中のトークが終わるまで来ない | `areka-session/src/ghost_swap/{handover.rs, board.rs}` の `to_running`・`turn_due` | 進行役が、再生中のトークの番号を添えて譲りの伝言を送る |
 | 表示の終わりは、区切りの前の古い時刻のまま残りうる | `areka-runtime/src/balloon_visibility_wait.rs:92` | 待ったトークでは、止まった時刻を起点にする（選択肢つきのトークと同じ） |
 
@@ -105,9 +105,9 @@ graph TB
     Text --> Visibility[balloon visibility]
 ```
 
-**選んだ形**: 1 本の時刻の表に区切りを置く。待ちの始まりと終わりは、区切りの前後の印の合図で全部の受け口へ配る。待ちを解く決めは、トークのスレッド 1 か所だけが持つ。
+**選んだ形**: 1 本の時刻の表に区切りを置く。待ちの始まりと終わりは、区切りの前後の印の合図で全部の受け口へ配る。待ちを解く決めは、主のトークの駆動（`TalkDriver`）1 か所だけが持つ。この文書の「トークのスレッド」「talk thread」は、主のトークを進める `Playback`（dispatcher のスレッドの上）を指す。
 
-**この形にした理由**: 印を合図にすると、スコープ・発火時刻・配る順が今の道のまま手に入り、`CueSink` にも完了の口（`From<ChoiceWaiting>` を書く 17 行）にも手を入れずに済む。クリック・箱のクリック・時間切れ・「見えるバルーンが無い」は別々のスレッドから来るが、決める所が 1 つなので 2 度解けない。
+**この形にした理由**: 印を合図にすると、スコープ・発火時刻・配る順が今の道のまま手に入り、`CueSink` にも完了の口（`From<ChoiceWaiting>` を書く 22 行）にも手を入れずに済む。クリック・箱のクリック・時間切れ・「見えるバルーンが無い」は別々のスレッドから来るが、決める所が 1 つなので 2 度解けない。
 
 ### 設計の決定
 
@@ -119,17 +119,17 @@ graph TB
 | 4 | 終了などの手順が自分で出した台詞（別れの台詞・切り替えの台詞・`OnShellChanging` の台詞）の中の待ち | 打ち切らない。別れと切り替えの台詞は、今の期限（既定 30 秒）で終わる | 要件 8.4 は「待ちの間に操作を始めた」とき、8.5 は 8.4 の操作を対象にする。手順の台詞は「いつもの手順」の中身である（討議の決め 1）。手順の台詞に書かれた続きの命令は、待ちが解けてもイベントを送らずに終わる |
 | 5 | 空のバルーンを残す所 | 文字の層の `EmptyPages`。可視性の判断は「残すか」を読むだけ | 字の数と同じ借用で読むので、フレームの切れ目で結果が変わらない |
 | 6 | 待った後の時間切れの起点 | 待ちに 1 度でも入ったトークは、止まった時刻を起点にする | 7.5・11.6 を文のとおりに満たす。長さ 0 の合図を足す形は、待ちの途中で打ち切られたトークを直せない |
-| 7 | 続きの命令の時間切れの持ち場 | 組み立ての結果 `CompiledTalk::waits` に持たせ、トークのスレッドが `Tick` で見る | dola の `BarrierKind` を変えない。`WaitForInput` の説明「時間切れは持たない」がそのまま正しい |
+| 7 | 続きの命令の時間切れの持ち場 | 組み立ての結果 `CompiledTalk::waits` に持たせ、主のトークの「次に進む時刻」に入れて `Playback` が刻みで見る | dola の `BarrierKind` を変えない。`WaitForInput` の説明「時間切れは持たない」がそのまま正しい |
 | 8 | 古いクリックの守り | 待ちに、トークの番号とトークの中の通し番号を付ける。押した時の番号と離した時の番号が同じときだけ解く | 時刻を比べずに済む。`\x` の直前に押したクリックは、着いた後に離しても待ちを解かない |
 | 9 | ダブルクリック | 2 打目の「押した」は今の中断の規則へ流す。中断として受理されたか、選択の確定の続きとして捨てられた 2 打目は「使った押下」とし、離しても解かない。`nouserbreakmode` の区間で中断を断られた 2 打目は、ふつうの 1 回のクリックに数える | 3.8・3.9 のとおり。中断にならない区間の素早い連打は、押した分だけ進む（2026-12-23 の設計の討議・議題 3）。箱の 2 打目は今のまま `OnMouseDoubleClick` の側へ流し、待ちを解かない |
 | 10 | 見えるバルーンが無い `\x`（Q6） | UI が決める。印より前の表示の指令を当て終えた後で見える物を調べ、無ければ区切りの時刻で解く | 台本の側では `あ\b[-1]\x` を見分けられない。順は「[見えるバルーンが無いとき](#見えるバルーンが無いとき)」に固定する |
 | 11 | 返事待ちの間の中断（Q11） | 続きの 1 本 `to` と元のトーク `from` を控え、`from` のバルーンで起きた中断は `to` を止める | 利用者が見ていたのは `from` である。UI の側も、中断の後に始まった続きを出さない |
-| 12 | 印を描く面（Q3） | 今の `MarkerSurface` をもう 1 枚使い、当たりを持たせない。文字の提示の後の別の段で描く | 矢印と同じ面に描くと、絵の透けた所に印が当たりを作る（`marker_surface.rs:181-184` は面の α で当てる）。別の面なら `present_frame` の門にも触れない |
+| 12 | 印を描く面（Q3） | 今の `MarkerSurface` をもう 1 枚使い、当たりを持たせない。文字の提示の後の別の段で描く | 矢印と同じ面に描くと、絵の透けた所に印が当たりを作る（`marker_surface.rs:229` は面の α で当てる）。別の面なら `present_frame` の門にも触れない |
 | 13 | 値が空の 200（8.6） | 待ちの帳簿が在る間だけ、`step` の入口で 204 に読み替える | 置き換えの決まりの腕を 1 つも変えずに、出どころを問わず効く |
-| 14 | 箱のクリック（3.5） | 箱の上の「離した」だけ、待ちの番号を添えた別の伝言で送る。段の列が台本なしで終わったら、出口で解く | `MouseInput` に欄を足すと、組み立てる 61 か所が動く。`\t` の区間で送らなかったときも、同じ出口で解ける |
+| 14 | 箱のクリック（3.5） | 箱の上の「離した」だけ、待ちの番号を添えた別の伝言で送る。段の列が台本なしで終わったら、出口で解く | `MouseInput` に欄を足すと、組み立てる 60 か所あまりが動く。`\t` の区間で送らなかったときも、同じ出口で解ける |
 | 15 | `\x` だけの台本 | 特別に扱わない。中身のある台本として前の台詞を消し、見えるバルーンが無いので続ける | 決まりを増やさない（討議の決め 2） |
-| 16 | 動かせないバルーン（`\![lock,balloonmove]`）を引いたとき | 引いたとみなし、解かない | `last_release_was_drag` は窓が動いたかでなく、閾値を越えたかを答える（`wintf/src/ecs/drag/state/mod.rs:127-134`）。キャラクターの窓と同じ |
-| 17 | 右クリックのメニューが開いている間 | 今の門 `hold::is_held()`（`areka-input/src/hold.rs:40`）を「押した」と「離した」の両方の頭で見て、閉じていれば控えを消し、解かない | キャラクターの窓が同じ門を使っている（`lib.rs:333`） |
+| 16 | 動かせないバルーン（`\![lock,balloonmove]`）を引いたとき | 引いたとみなし、解かない | `last_release_was_drag` は窓が動いたかでなく、閾値を越えたかを答える（`wintf/src/ecs/drag/state/mod.rs:132`）。キャラクターの窓と同じ |
+| 17 | 右クリックのメニューが開いている間 | 今の門 `hold::is_held()`（`areka-input/src/hold.rs:37`）を「押した」と「離した」の両方の頭で見て、閉じていれば控えを消し、解かない | キャラクターの窓が同じ門を使っている（`lib.rs:335`） |
 | 18 | 表示の指令を当て終えたことの知り方 | seriko が指令の列へ仕切りを 1 件並べ、表示の層が当てた最後の仕切りを覚える | 列の中の順がそのまま答えになる。「印を見た」を共有の置き場に書く形は、1 フレームに取り出す指令の上限（1,024 件・`drain_resnap.rs`）を越えたときに、まだ列に残る指令を当て終えたと読み違える |
 | 19 | 待ちの印のスコープの運び方 | 合図の `actor` はいつも `0` とし、待ちに入ったスコープは引数で運ぶ | `ScopeGate` が落とすのは上限を越える `actor` の合図だけなので、門を変えずに全部の受け口へ届く |
 | 20 | 交代モードで待ち行列に並ぶ、ほかのゴーストの台本 | 待ちを打ち切らない。クリックで解けて話が終わるまで待たせる | 要件 8.4 の操作ではない。`\x` の待ちは「再生中」である。§8 に書く |
@@ -150,7 +150,7 @@ graph TB
 |---|---|---|
 | `crates/areka-talk/src/wait.rs` | `TalkWaitRef`・`TalkWaitKind`・`WaitCause`・`WaitResolve`・`WaitLine`・`WaitHandle` | 120 |
 | `crates/areka-sakura/src/click_wait.rs` | 印の合図の作りと読み `WaitMark`・続きの命令の読み・`WaitSpec`・検出点を決める関数 | 220 |
-| `crates/areka-sakura/src/drive_wait.rs` | トークのスレッドの待ちの数え・解き・時間切れ・記録 | 160 |
+| `crates/areka-sakura/src/drive_wait.rs` | 主のトークの待ちの数え・解き・時間切れ・記録 | 160 |
 | `crates/areka-ghost/src/talk_wait_sink.rs` | 印を kanade へ知らせる受け口 `TalkWaitNoticeSink` | 80 |
 | `crates/areka-ghost/src/play_next_sink.rs` | 続きの命令を kanade へ頼む受け口 `PlayNextCueSink` | 130 |
 | `crates/areka-kanade/src/schedule/talk_wait.rs` | 待ちの帳簿・打ち切り・箱のクリック・空の返事の読み替え | 200 |
@@ -165,39 +165,41 @@ graph TB
 | `crates/areka-runtime/src/talk_wait.rs` | UI の受け口 `TalkWaitCueSink`・控え `TalkWaitDesk`・見える物の判定の相 | 230 |
 | `crates/areka-input/src/balloon_released.rs` | 普通のバルーンの押下の控えと「離した」の受け手 | 170 |
 
-テストは、それぞれの兄弟の `*_tests.rs` に置く（名前は「[Testing Strategy](#testing-strategy)」）。emo-text の新しい 4 本は `lib.rs` の一覧に足し、数（今は 122）を直す。
+テストは、それぞれの兄弟の `*_tests.rs` に置く（名前は「[Testing Strategy](#testing-strategy)」）。emo-text の新しい 4 本は `lib.rs` の一覧に足し、数（今は 135）を直す。
 
 ### Modified Files
 
-かっこの数は今の行数。どれも 1,000 行以下に収まる見込みである。
+かっこの数は今の行数。どれも 1,000 行以下に収まる見込みである。余裕が少ないのは `compile.rs`・emo-text の `actor.rs`・areka-ghost の `runtime.rs`・`balloon_visibility_phase.rs` で、着手のときに数え直す。`compile.rs` が超えるなら、`backlog-marks-rollback` の設計と同じく、選択肢の待ち時間の読み手を `choice_timeout.rs` へ先に移す。
 
 **`dola`・`areka-talk`・`areka-parsers`・`areka-sakura`**
-- `dola/src/cue/command.rs`（366）・`sink.rs`（165）: `ClearPage` と、その分類（`Balloon`）。
-- `dola/src/cue/runtime.rs`（433）: `step` が `ClearPage` で選択肢を全部外す。`resolve_click(at)` と `barrier_time()`。`dola/tests/cue/` の `resolve_click` の呼び出しに時刻を渡す。
-- `areka-talk/src/lib.rs`（201）・`meta.rs`: `wait` の公開、`TalkCommand::ResolveWait`、`TalkMeta::follows_up`。
-- `areka-parsers/src/sakura/{model.rs（189）, decode.rs（494）}`: `Instruction::ClickWait` と 2 つの腕。
-- `areka-parsers/src/balloon/{marker.rs（128）, model.rs（828）, parse.rs（259）, mod.rs}`: `ClickWaitKeys`。
-- `areka-sakura/src/compile.rs`（667 → 約 725）: 腕 2 つ、終わりの理由の決め直し、選択肢の数え、`surface_follows`、`CompiledTalk::waits`。
-- `areka-sakura/src/drive.rs`（794 → 約 815）: `waits` の受け渡しと `drive_wait` の呼び出し、続きの 1 本の印。`contract.rs`（102）: `SakuraMsg::ResolveWait`。待ちの型は、使う所が `areka_talk` から引く。`strict.rs`（250）: 検出点 5 つ（16 → 21）。
+- `dola/src/cue/command.rs`（385）・`sink.rs`（165）: `ClearPage` と、その名前（`kind`）・分類（`Balloon`）。種類を全部並べるテスト（`command_tests.rs`）も直す。
+- `dola/src/cue/runtime.rs`（452）: `step` が `ClearPage` で選択肢を全部外す。`resolve_click(at)` と `barrier_time()`。`dola/tests/cue/` の `resolve_click` の呼び出しに時刻を渡す。
+- `areka-talk/src/lib.rs`（222）・`meta.rs`: `wait` の公開、`TalkCommand::ResolveWait`、`TalkMeta::follows_up`。
+- `areka-parsers/src/sakura/{model.rs（196）, decode.rs（508）}`: `Instruction::ClickWait` と 2 つの腕。
+- `areka-parsers/src/balloon/{marker.rs（128）, model.rs（862）, parse.rs（264）, mod.rs}`: `ClickWaitKeys`。
+- `areka-sakura/src/compile.rs`（922 → 約 980）: 腕 2 つ、終わりの理由の決め直し、選択肢の数え、`surface_follows`、`CompiledTalk::waits`。
+- `areka-sakura/src/drive.rs`（820 → 約 845）: `waits` の受け渡しと `drive_wait` の呼び出し、続きの 1 本の印。`playback.rs`: 番号の合う待ちを解く口 `resolve_wait`。`contract.rs`（67）: `SakuraMsg::ResolveWait`（テストが 1 通ずつ渡す包みの口。本番の配送は `Playback` を直に呼ぶ）。待ちの型は、使う所が `areka_talk` から引く。`strict.rs`（296）: 検出点 5 つ（21 → 26）。
+- `areka-sakura/src/parallel.rs`: 流れの中の `ClickWait` を読み捨てる側に入れる。`break_position.rs`: `ClickWait` は 0 字とし、待ちの命令の後は全部の話者の前の字の時刻を消す。
 
 **`areka-ghost`・`areka-kanade`**
-- `areka-ghost/src/dispatcher.rs`（658 → 約 700）: `ResolveWait` の中継と `WaitLine` の配り。`sink.rs`（288）: `bind_wait_line`（既定は何もしない）と `command_kind`。`runtime.rs`（891 → 約 897）: 受け口 2 つの登録。`script_raise_sink.rs`: 信用度を決める式を関数に出し、`PlayNextCueSink` と共有する。
-- `areka-kanade/src/msg.rs`（740）: `KanadeMsg::TalkWait`・`KanadeMsg::PlayNext`・`KanadeMsg::YieldWait` と中身の型。
-- `areka-kanade/src/actor.rs`（988 → 約 950）: 返信の 3 関数を `actor_replies.rs` へ移し（−48）、腕を足す（+約 11）。先に移すのは、`sakura-time-critical`（+1）と `shell-tooltip`（+4）も同じファイルに足すためである。
-- `areka-kanade/src/schedule/types.rs`（481）: `State` に 5 欄・`Input` 3 種・`Action::ResolveWait`。`mod.rs`（823 → 約 840）: 腕と、入口・出口の呼び出し。`user_break.rs`（125）: `names_current` に続きの控えを足す。`script_raise.rs`（66）: 組み立てを共有の関数に出す。
+- `areka-ghost/src/dispatcher.rs`（730 → 約 770）: `ResolveWait` の中継と `WaitLine` の配り。`sink.rs`（211）: `bind_wait_line`（既定は何もしない）。`runtime.rs`（940 → 約 946）: 受け口 2 つの登録。`script_raise_sink.rs`: 信用度を決める式を関数に出し、`PlayNextCueSink` と共有する。
+- `areka-kanade/src/msg.rs`（770）: `KanadeMsg::TalkWait`・`KanadeMsg::PlayNext`・`KanadeMsg::YieldWait` と中身の型。
+- `areka-kanade/src/actor.rs`（968 → 約 931）: 返信の 3 関数を `actor_replies.rs` へ移し（−48）、腕を足す（+約 11）。先に移すのは、`sakura-time-critical`・`sound-canon-tags`・`timer-raise-directives` も同じファイルに足すためである。
+- `areka-kanade/src/schedule/types.rs`（486）: `State` に 5 欄・`Input` 3 種・`Action::ResolveWait`。`mod.rs`（831 → 約 848）: 腕と、入口・出口の呼び出し。`user_break.rs`（125）: `names_current` に続きの控えを足す。`script_raise.rs`（66）: 組み立てを共有の関数に出す。
 
 **絵と UI**
 - `areka-emo-present/src/balloon_definitions.rs`（195）: `FaceDefinition::click_wait`。`balloon_marker.rs`: `BoxMarkerImages`。
-- `areka-emo-text/src/state.rs`（797）・`actor.rs`（888）・`lookahead.rs`（394）: `ClearPage` の腕と、`WaitMarks`・`EmptyPages` への受け渡し。`actor_held.rs`（164）: トークの終わりの受け渡し。`actor_box.rs`（582）: 待ちの箱の登録を保つ・印の面の位置。`actor_scroll.rs`（217）・`scroll_marker.rs`（318）: 置き場と束の型。`actor_present.rs`（962 → 約 850）: 移した分だけ減る。`marker_surface.rs`（428）: 当たりを持たない印。
-- `areka-seriko/src/{looper_trigger.rs（387）, talk.rs}`: `ClearPage` の腕。`actor.rs`（791 → 約 800）: 印「入る」で仕切りを出す。`output.rs`（222）: `DisplayCommand::Fence`。
-- `areka-emo-present/src/command.rs`（216）・`presenter/hub.rs`（388）: `PresentCommand::Fence` と、当てた最後の仕切りの読み口。
-- `areka-runtime/src/adapter.rs`（596）: 仕切りの写し。取り出しの相 `frame/drain_resnap.rs`（973）と、預かりの振り分け `frame/scope_add.rs` の `command_target` は変えない（仕切りは宛先の無い指令として、列の順のまま `apply` へ届く）。
-- `areka-runtime/src/{talk_lifecycle.rs（389）, balloon_visibility.rs（580）, balloon_visibility_decision.rs（311）, balloon_visibility_wait.rs（320）}`: 待ったトークの起点・空のバルーン・続きの 1 本の中断。`balloon_visibility_phase.rs`（973）: 観測に 1 行。
-- `areka-runtime/src/{shell_box_assets.rs, scope_cue.rs, consumer_ledger.rs（462）, frame.rs（608）}`・`frame/{balloon_face.rs, scope_add.rs, scale_text.rs（373）, wiring.rs（451）}`: 絵の受け渡し・`ScopeGate` の `bind_wait_line` の中継・`(play, next)` の行・描く段と判定の相の呼び出し。
-- `areka-session/src/runtime_boot.rs`（238）: `TalkWaitCueSink` を文字の受け口の後へ足す。受け口の数を固定するテスト（`runtime_boot_tests.rs`・`areka/src/runtime_tests/zorder_wiring_tests.rs`）も直す。
-- 数や種類を固定するほかのテスト: `areka-runtime/src/script_restriction_tests.rs`（`CommandConsumer` の網羅の `match`）・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（同じ網羅の `match`。見本は `areka-runtime/src/consumer_ledger_test_support.rs`）・`areka/src/runtime_tests/strict_judges_tests.rs`（`areka-tools.md` の表の行数）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルの一覧。今は 64 行。`talk_wait.rs` を足す）。
+- `areka-emo-text/src/state.rs`（806）・`actor.rs`（952）・`lookahead.rs`（448）: `ClearPage` の腕と、`WaitMarks`・`EmptyPages` への受け渡し。`actor_held.rs`（232）: トークの終わりの受け渡し。`actor_box.rs`（706）: 待ちの箱の登録を保つ・印の面の位置。`actor_scroll.rs`（217）・`scroll_marker.rs`（318）: 置き場と束の型。`actor_present.rs`（932 → 約 820）: 移した分だけ減る。`marker_surface.rs`（481）: 当たりを持たない印。
+- `areka-seriko/src/{looper_trigger.rs（401）, talk.rs}`: `ClearPage` の腕。`actor.rs`（854 → 約 863）: 印「入る」で仕切りを出す。`output.rs`（222）: `DisplayCommand::Fence`。
+- `areka-emo-present/src/command.rs`（216）・`presenter/hub.rs`（392）: `PresentCommand::Fence` と、当てた最後の仕切りの読み口。
+- `areka-runtime/src/adapter.rs`（596）: 仕切りの写し。取り出しの相 `frame/drain_resnap.rs`（976）と、預かりの振り分け `frame/scope_add.rs` の `command_target` は変えない（仕切りは宛先の無い指令として、列の順のまま `apply` へ届く）。
+- `areka-runtime/src/{talk_lifecycle.rs（389）, balloon_visibility.rs（580）, balloon_visibility_decision.rs（311）, balloon_visibility_wait.rs（320）}`: 待ったトークの起点・空のバルーン・続きの 1 本の中断。`balloon_visibility_phase.rs`（974）: 観測に 1 行。
+- `areka-runtime/src/{shell_box_assets.rs, scope_cue.rs, consumer_ledger.rs（467）, frame.rs（621）}`・`frame/{balloon_face.rs, scope_add.rs, scale_text.rs（404）, wiring.rs（475）}`: 絵の受け渡し・`ScopeGate` の `bind_wait_line` の中継・`(play, next)` の行・描く段と判定の相の呼び出し。
+- `areka-runtime/src/impact_table.rs`・`impact_table_tests.rs`: 影響の段。`ClickWait` は今在る `x` の行に当てる（読めない引数も同じ段）。`\![play,next,…]` の行を、`doc/impact-tiers.md` の「段の決まり」で決めた段に足し、段ごとの行の数の期待を直す。
+- `areka-session/src/runtime_boot.rs`（264）: `TalkWaitCueSink` を文字の受け口の後へ足す（17 → 18）。数と添字で見る `runtime_boot_tests.rs` と、列の字面で見る `areka/src/runtime_tests/zorder_wiring_tests.rs` も直す。パラレルの流れの受け口の列 `parallel_sinks` には足さない。
+- 数や種類を固定するほかのテスト: `areka-runtime/src/script_restriction_tests.rs`（`CommandConsumer` の網羅の `match`）・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（同じ網羅の `match`。見本は `areka-runtime/src/consumer_ledger_test_support.rs`）・`areka/src/runtime_tests/strict_judges_tests.rs`（`areka-tools.md` の表の行数）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルの一覧。今は 68 行。`talk_wait.rs` を足す）。
 - `areka-session/src/ghost_swap/{board.rs（613）, director.rs（249）}`: 譲らせるトークの読み口 `yielding` と、替わり目での送り出し。
-- `areka-input/src/{balloon.rs（461）, balloon_pressed.rs（193）, user_break.rs（459）, click.rs（207）, lib.rs（675）, seat_route.rs}`: 受け手の装着・押下の控え・箱のクリックの送り分け。
+- `areka-input/src/{balloon.rs（461）, balloon_pressed.rs（193）, user_break.rs（460）, click.rs（197）, lib.rs（677）, seat_route.rs}`: 受け手の装着・押下の控え・箱のクリックの送り分け。
 - `areka/src/mcp/{check_script_judge.rs, dump_balloon.rs（249）}`: 検出点と、待ちの印の層。
 
 **既定のバルーンと文書**
@@ -269,7 +271,7 @@ sequenceDiagram
 
 順は次のとおりに固定する。
 
-1. 相は文字の相（`run_text_phase`・`frame.rs:340`）の後に置く。同じフレームの、取り出しの相（`:272`）が当てた指令、可視性の相（`:286`）が出した表示、箱の同期（`:338`）が済んだ後になる。
+1. 相は文字の相（`run_text_phase`・`frame.rs:342`）の後に置く。同じフレームの、取り出しの相（`:274`）が当てた指令、可視性の相（`:288`）が出した表示、箱の同期（`:340` の `run_text_scale_phase` の中）が済んだ後になる。
 2. 仕切り・文字の層の待ち・控え（`TalkWaitDesk`）の待ちの 3 つは、通し番号と発火時刻の組で照らす。3 つがそろうと「準備ができた」とする。
 3. 準備ができ、見えるバルーンか箱が 1 つでも在れば、判定を終えて待ちを続ける。以後は、隠れても判定し直さない。
 4. 準備ができ、1 つも無く、字を持つスコープの窓がまだ作成中（`TextLayerRuntime` の `expected`）なら、次のフレームへ延ばす。この印は、窓を作り終えるか、作れずに忘れると必ず消える。
@@ -292,7 +294,7 @@ sequenceDiagram
     participant H as SHIORI
     participant D as dispatcher
     Note over T: WaitForInput
-    T->>T: click or timeout on Tick
+    T->>T: click or timeout on tick
     T->>S: play next cue
     Note over T: WaitForRelease
     S->>K: PlayNext with release handle
@@ -316,7 +318,7 @@ sequenceDiagram
 - 返事待ちの間、トーク N は終わっていない。だから `talking`・字・時間切れ・待ちの列・再送しないこと（7.1、7.2、8.2、8.3）は、新しい状態を足さずに成り立つ。
 - 送るのを断る条件は、`\![raise]` と同じ 3 つ（相と終了・切り替えの控え、今のトークの番号、名前と Reference の検査）に、「この N の中断を受け入れた後」「切れ目の見張りがまだ決まっていない」「交代モードの譲りが N を指している」を足した 6 つとする。見張りの条件は、N が印の台詞のときも効く。
 - 往復の後、kanade の今のトークがまだ N なら取っ手で解く。N でなければ、続きが始まったか終了系列へ入ったので、取っ手を捨てる。SHIORI の呼び出しの失敗は、今の `\![raise]` と同じに終了系列へ進む（7.6）。
-- 時間切れは、`Tick`（50 ミリ秒ごと）が「区切りの発火時刻 ＋ ミリ秒」に届いたときに、その時刻で解く。先にクリックで解けていれば、待ちの番号が進んでいるので効かない（3.12、6.3）。
+- 時間切れの時刻「区切りの発火時刻 ＋ ミリ秒」は、待っている主のトークの「次に進む時刻」になる。`Playback` は、それをパラレルの流れの合図と時刻の順に並べ、刻み（50 ミリ秒ごと）が届いたときに、その時刻で解く。先にクリックで解けていれば、待ちの番号が進んでいるので効かない（3.12、6.3）。
 
 ### 待ちの間の終了・切り替え
 
@@ -352,7 +354,7 @@ sequenceDiagram
 - 控えはトークの番号を持つので、終わったトークへの譲りが、次の台詞の待ちに効くことは無い。
 - 予約の間に別の台本へ替わっても、その台本が待ちに入れば、印の合図が UI の刻みを起こす。進行役は新しい番号を見て送り直す。
 - 相手が起動の途中の間は送らない。番が来ないのは起動のためで、待ちのためではない。起動が済むと予約の相手が「起動済み」に替わり、次の回で送る。
-- 切れ目の見張り `AwaitTalkGap` は使わない。返信端は 1 つしか持てず（`actor.rs:435`）、進んでいるシェルの切り替えの返信を捨てることがある。
+- 切れ目の見張り `AwaitTalkGap` は使わない。返信端は 1 つしか持てず（`actor.rs:447`）、進んでいるシェルの切り替えの返信を捨てることがある。
 
 ### 返事待ちの間の中断（7.7）
 
@@ -617,9 +619,9 @@ pub fn judge_play_next<'a>(
 
 #### WaitCompile
 
-- `scan` に `waits: Vec<WaitSpec>` と、残っている選択肢の数え（スコープの集まりと引き継ぎの印）を足す。`has_choice`（末尾の区切りを置くか）の決め方は変えない。残っていない選択肢の区切りは、dola が止まらずに通す（`runtime.rs:252`）。
+- `scan` に `waits: Vec<WaitSpec>` と、残っている選択肢の数え（スコープの集まりと引き継ぎの印）を足す。`has_choice`（末尾の区切りを置くか）の決め方は変えない。残っていない選択肢の区切りは、dola が止まらずに通す（`runtime.rs:255`）。
 - 印と区切りは同じ時刻に続けて置き、どれも長さ 0 にする。`barriers` を 1 つずつ数え、strict の位置の数えを今の決まりのまま保つ。
-- `Stop` なら、組み立ての並びを置いて走査を終え、終わりの理由を `Ended` に決め直す。`EndTalk` も走査を終えて `Ended` にする。`IgnoreForChoice` は合図を作らずに次へ進む。前もって求めた理由（`compile.rs:155`）は、この 2 つのときだけ上書きする。
+- `Stop` なら、組み立ての並びを置いて走査を終え、終わりの理由を `Ended` に決め直す。`EndTalk` も走査を終えて `Ended` にする。`IgnoreForChoice` は合図を作らずに次へ進む。前もって求めた理由（`compile.rs:250`）は、この 2 つのときだけ上書きする。
 - `surface_follows` は、`ClickWait` と `Stop` になる続きの命令を「時間を使う命令」として `false` を返す。
 - 警告は `click_wait_argument`・`play_next_time_unreadable`・`play_next_with_choice`・`play_next_not_last`・`play_next_bad_event` の名前で `warn!` に残す。
 
@@ -637,13 +639,13 @@ pub fn judge_play_next<'a>(
 | 先読み `lookahead.rs` | 区間の番号を全部進める | — |
 | seriko | まだ現れていない字を全部の場所で捨てる（`cut_unrevealed`） | 行き先を戻さない |
 
-足し忘れをコンパイルが止めるのは、`dola/src/cue/sink.rs`・`areka-ghost/src/sink.rs`・emo-text の `state.rs` と `actor.rs` の最初の `match` の 4 か所だけである。次の所は `_` の腕か `matches!` なので、黙って通る。タスクではこの一覧を 1 つずつ直し、右のテストで守る。
+足し忘れをコンパイルが止めるのは、`dola/src/cue/command.rs`（`kind`）・`dola/src/cue/sink.rs`・emo-text の `state.rs` と `actor.rs` の最初の `match` の 4 か所だけである。次の所は `_` の腕か `matches!` なので、黙って通る。タスクではこの一覧を 1 つずつ直し、右のテストで守る。
 
 | 黙って通る所 | 守るテスト |
 |---|---|
-| `dola/src/cue/runtime.rs:242-246`（`step` の選択肢の外し） | D2 |
-| `areka-emo-text/src/lookahead.rs:75-77`（区間の番号）・`:193`（前の区間を捨てる）・`:283`（空回しの控え） | X6 |
-| `areka-emo-text/src/actor.rs:515`（面を持たない場所の片付け） | X2 |
+| `dola/src/cue/runtime.rs:241-249`（`step` の選択肢の外し） | D2 |
+| `areka-emo-text/src/lookahead.rs:83-89`（区間の番号）・`:208`（前の区間を捨てる）・`:303-307`（空回しの控え） | X6 |
+| `areka-emo-text/src/actor.rs:555`（面を持たない場所の片付け） | X2 |
 | `areka-seriko/src/looper_trigger.rs:313-318` | S1 |
 
 `lookahead.rs` の「先渡しの列の次の合図と同じか」は、発火時刻を除いて（台本の時刻・スコープ・命令・長さで）比べる形に直す。起点が動くと発火時刻が変わり、今の比べでは、待った後の拡大率の変化で空回しをやり直せない。
@@ -662,18 +664,30 @@ impl CuePlayer {
 // drive_wait.rs
 pub(crate) struct WaitTracker { /* waits・次の番号・始まりを記録したか */ }
 impl WaitTracker {
-    /// `tick` の後に呼ぶ。待ちに入っていれば始まりを記録し、時間切れなら解く。解いたら真。
-    pub fn after_tick(&mut self, talk: TalkId, player: &mut CuePlayer, now: TimePoint) -> bool;
+    /// 待っている続きの命令の時間切れの時刻（`TalkDriver::next_due` が答えに使う）。
+    pub fn due(&self, player: &CuePlayer) -> Option<TimePoint>;
+    /// 区切りに着いた後始末（`TalkDriver::settle`）で呼ぶ。待ちに入っていれば始まりを 1 回記録する。
+    pub fn note_barrier(&mut self, talk: TalkId, player: &CuePlayer);
+    /// `TalkDriver::step` の頭で呼ぶ。時間切れの時刻が `now` 以前なら、その時刻で解く。解いたら真。
+    pub fn expire(&mut self, talk: TalkId, player: &mut CuePlayer, now: TimePoint) -> bool;
     /// 伝言の番号が今の待ちと同じなら解く。違えば `debug!` を残して偽。
     pub fn resolve(&mut self, talk: TalkId, player: &mut CuePlayer, ask: WaitResolve) -> bool;
+}
+
+// playback.rs（形は `release` と同じ）
+impl<D> Playback<D> {
+    /// 主のトークの待ちを、番号が合えば解き、続きを配る。主のトークが無ければ記録して捨てる。
+    pub fn resolve_wait(&mut self, ask: WaitResolve);
 }
 ```
 
 - 待ちの状態は dola の `WaitingForInput` だけを見る。番号は、解くたびに 1 つ進む。
-- 解いたら `max(最後の刻み, at)` で `tick` し直し、今の `settle_after_tick` へ渡す。時間切れで解けたら、同じ `Tick` の時刻でもう 1 度 `tick` する。
+- 伝言で解いたら、最後の刻みの時刻を `max(最後の刻み, at)` に進めてから `advance` を呼ぶ。次の刻みを待たずに、主のトークと流れの合図を時刻の順に配る。
+- 時間切れで解けたら、`step` は「区切りを越えた」（`StepOutcome::Passed`）を返す。同じ `advance` の中で、後ろの合図が続けて配られる。
+- 主のトークが待つ間も、`pick` は流れだけを選んで進める。流れの始まりと終わりは待ちの番号に触れない（9.6）。
 - `Close` を受けたときの動きは変えない。待っている間も、受け口は落ちてトークの終わりを知らせる。
 - dispatcher は `ResolveWait` を、今のトークと番号が同じときだけ中継する。違えば `resolve_wait_stale` を `debug!` に残す。`WaitLine` は `bind_release_line` と同じ所で受け口へ配る。`ScopeGate` に足すのは、その口を内側へ渡す腕だけで、合図を通す決まりは変えない。
-- 続きの 1 本（`meta.follows_up`）では、組み立ての後に `WaitMark::FollowUp` を先頭（追記の台本では 2 番目）へ差し込み、strict の位置の控えも 1 つずらす。空の台本には差し込まない。
+- 続きの 1 本（`meta.follows_up`）では、組み立ての後に `WaitMark::FollowUp` を先頭（追記の台本では 2 番目）へ差し込み、strict の位置の控えと、中断位置の控え（`ReachMark::items` と項目の総数）も 1 つずらす。空の台本には差し込まない。
 
 ### 運行の側
 
@@ -682,7 +696,7 @@ impl WaitTracker {
 ```rust
 // msg.rs
 pub enum TalkWaitMsg {
-    Entered { wait: TalkWaitRef, kind: TalkWaitKind },
+    Entered { wait: TalkWaitRef, kind: TalkWaitKind, scope: u32 },
     Left { wait: TalkWaitRef },
     /// 続きの 1 本の再生が始まった（頭の印を受けた）。
     FollowBegan { talk_id: TalkId },
@@ -694,7 +708,7 @@ pub enum TalkWaitMsg {
 KanadeMsg::YieldWait { talk: Option<TalkId> }
 
 // schedule/talk_wait.rs
-pub(crate) struct WaitLedger { wait: TalkWaitRef, kind: TalkWaitKind }
+pub(crate) struct WaitLedger { wait: TalkWaitRef, kind: TalkWaitKind, scope: u32 }
 /// 今のトークの待ちの間の、値が空の台本の応答を 204 に読み替える（`step` の入口）。
 pub(super) fn read_as_no_content(state: &State, input: Input) -> Input;
 /// 待ちの知らせ・箱のクリック（後者は控えを置いてから `steady::on_mouse` と同じ道へ流す）。
@@ -708,7 +722,7 @@ pub(super) fn settle(state: &mut State, actions: &mut Vec<Action>);
 - `State` に足す欄は `talk_wait: Option<WaitLedger>`・`wait_click: Option<TalkWaitRef>`・`follow: Option<Follow>`・`yield_to: Option<TalkId>`・続きの応答を待つ印 `next_asked`。どれもゴーストごとに新品である。
 - `Entered` は、今のトークと番号が違えば `debug!`（`talk_wait_stale`）で捨てる。相は問わない。`Left` は番号が同じときだけ帳簿を消す。
 - `TalkWaitNoticeSink` を受け口の列の先頭に置くので、`Entered` は UI の `BoxClick` より必ず先に届く。
-- `Action::ResolveWait(TalkWaitRef)` の時刻は、殻が送る時の `dola::now()` とする。SHIORI の往復にかかった時間を待ちに含め、後ろの字がまとめて出ないようにするためである。先例は `actor_move_complete.rs:41`。
+- `Action::ResolveWait(TalkWaitRef)` の時刻は、殻が送る時の `dola::now()` とする。SHIORI の往復にかかった時間を待ちに含め、後ろの字がまとめて出ないようにするためである。先例は `actor_move_complete.rs:43`。
 - 段の列の終わりは `State::mouse_click` が空になることで分かる。段の途中（`OnMouseUp` の後）では空にならず、`\t` の区間などで 1 段目を送らなければ、初めから空のままである。段の途中に台本が返ると今のトークが替わり、`settle` の 1 が帳簿を捨てる。
 - MCP の `wait_user_response` の記録は、箱のクリックでも今と同じ関数を通して残す。
 
@@ -796,7 +810,7 @@ impl ResolvedMarkerPlacement {   // 欄 `wait: (i64, i64)` を足す
 
 - **場所の選び**: 待ちに入った時のスコープ、無ければ最後に字を出したスコープ（追記の前の台詞も含む）の順に見る。スコープの中では、今の行き先が箱で、その箱が出ていれば箱、そうでなければ見えている普通のバルーンにする。どちらも無ければ `None` で、`debug!` を 1 回残す。`balloon-markers` の「箱との出し分け」（同 spec の決定 9）と同じ規則である。
 - **見えている**: 普通のバルーンは差し込み口の `Visual::is_visible` が真で、文字の面が在ること。箱は登録が在ること。`\b[0]` で開いただけで字を 1 度も出していないバルーンは文字の面が無いので、印の場所に選ばれない。待ちは働く。
-- **空の箱**: 待ちに入った箱の字が消えた後（`…\x\x`）も、`sync_box_bindings` が登録を外さないようにする。外さない条件は「字が在る、または `ClearPage` の後でまだ字の足されていない箱」とし、次の待ちの後か台詞の終わりで外す。今の `shown_boxes` は字の見えている箱だけを持つ（`actor_box.rs:237-248`）ので、見える物の数え（`shown_box_count`）には使わない。箱での `…\x\x` は、2 つ目の `\x` でも箱を「見える物」と数えて待つ。
+- **空の箱**: 待ちに入った箱の字が消えた後（`…\x\x`）も、`sync_box_bindings` が登録を外さないようにする。外さない条件は「字が在る、または `ClearPage` の後でまだ字の足されていない箱」とし、次の待ちの後か台詞の終わりで外す。今の `shown_boxes` は字の見えている箱だけを持つ（`actor_box.rs:295-337`）ので、見える物の数え（`shown_box_count`）には使わない。箱での `…\x\x` は、2 つ目の `\x` でも箱を「見える物」と数えて待つ。
 - **置き場**: 書かれた軸はその値、無い軸は `arrow1` を実際に置く位置の同じ軸の値。`arrow1` が片方の軸しか書かれていないときは、両方の軸とも既定の置き場の値になる。書字方向は見ない。
 - **描く**: `PlacedMarker::kind` を `Option<MarkerKind>` にし、待ちの印は `None` とする。`MarkerSurface::draw` は `Some` が 1 つも無ければ当たりを `HitTest::none()` にし、`hit` は `None` を飛ばす。面の寸・位置・上限・装置の失敗の扱いは、矢印と同じ関数を通す。
 - **並び**: 窓の子は手前から 矢印・待ちの印・文字とする。矢印の面は待ちの印が在ればその手前へ挿す。`box_child_index` は待ちの印の面も数える。
@@ -939,7 +953,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | 譲りの伝言を送れない | `warn!`。その席の kanade は止まっている |
 | 続きの頼みを送れない・断られた | 記録し、区切りを必ず解く。取っ手を使わずに落とす道は「今のトークが替わった」ときだけにする |
 | 印の面を作れない | 矢印と同じ記録を残し、待ちは続ける |
-| トークのスレッドが異常終了した | 今と同じ（`TalkDone` が来ない）。専用の守りは足さない |
+| 再生の中で panic した | 今と同じ（dispatcher が再生していた物を終わらせ、`Playback` を作り直す）。専用の守りは足さない |
 
 ### Monitoring
 
@@ -947,7 +961,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 |---|---|---|---|
 | `talk_wait_began` | `info!` | 番号・種類・スコープ・時間切れ | `drive_wait.rs` |
 | `talk_wait_ended` | `info!` | 番号・種類・スコープ・`cause`（`click`・`box_click`・`no_balloon`・`timeout`）・待った長さ | 同上 |
-| `talk_wait_cut` | `info!` | 番号・種類・`reason`（`close_pending`・`change_pending`・`talk_gap`・`display_switch`・`replaced`・`user_break`・`closing`・`ended`） | `schedule/talk_wait.rs` |
+| `talk_wait_cut` | `info!` | 番号・種類・スコープ・`reason`（`close_pending`・`change_pending`・`talk_gap`・`display_switch`・`replaced`・`user_break`・`closing`・`ended`） | `schedule/talk_wait.rs` |
 | `talk_wait_no_balloon` | `warn!` | 番号・スコープ・`reason`（`nothing_visible`・`not_ready`） | `areka-runtime/src/talk_wait.rs` |
 | `balloon_click_not_wait` | `debug!` | `reason`（`ReleaseReject` の語）。待ちの無い時は出さない | `balloon_released.rs` |
 | `play_next_sent`／`play_next_refused`／`play_next_unanswered` | `debug!`／`warn!`（`replaced`・`user_break` は `info!`）／`info!` | イベント名・番号・理由 | `schedule/play_next.rs`・`actor_play_next.rs` |
@@ -958,7 +972,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 ## Testing Strategy
 
-どのテストも、時刻を引数で渡し、実機の時計・画面・SHIORI・スレッドの早さに頼らない。トークのスレッドは起こさず、今の `talk_handler`（`drive.rs:138`）に伝言を 1 通ずつ渡す。
+どのテストも、時刻を引数で渡し、実機の時計・画面・SHIORI・スレッドの早さに頼らない。再生のスレッドは起こさず、今の `talk_handler`（`drive.rs:151`）に伝言を 1 通ずつ渡すか、`Playback` を直に呼ぶ。
 
 ### 単体テスト
 
@@ -1051,9 +1065,10 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 |---|---|
 | `doc/ukadoc-coverage/ledger/sakura-script.toml:5585-5603` | `\x`・`\x[noclear]` の状態・持ち主・注記 |
 | `doc/ukadoc-coverage/ledger/assets.toml:816-848` と `:713` の注記 | `clickwaitmarker.*` の 3 行。「印を出すのは talk-fast-forward」の語 |
-| `doc/compat-architecture.md` §8（196 行目） | `\x` の行を実装後の姿にし、Q1〜Q19 と「設計の決定」4・9・15・20 を、測った SSP の版と答えを添えて書く |
-| `doc/ssp-mcp/areka-tools.md`（検出点と同時） | 検出点の表（16 → 21 行）・⑶ の表（17 → 22 行）・種類と文面の表（11 → 14 行）。知らないタグの見本の `\x` を `\y` に替える |
+| `doc/compat-architecture.md` §8（197 行目） | `\x` の行を実装後の姿にし、Q1〜Q19 と「設計の決定」4・9・15・20 を、測った SSP の版と答えを添えて書く |
+| `doc/ssp-mcp/areka-tools.md`（検出点と同時） | 検出点の表（21 → 26 行）・⑶ の表（22 → 27 行）・種類と文面の表（16 → 19 行）。知らないタグの見本の `\x` を `\y` に替える |
 | 同（最後） | 引き継いだ選択肢を診ないこと |
+| `doc/impact-tiers.md`（担当の行と同時） | `\![play,next,…]` の行。担当の行だけを足すと、段の行が無いことを知らせるテストが赤になる |
 | `vendors/sample_ghost/README.md`・既定のバルーンの `readme.txt` | 絵の数と印の説明 |
 
 ## ほかの spec との合わせ方
@@ -1072,8 +1087,8 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | 同（同じファイル） | `balloon_definitions.rs`・`balloon/mod.rs`・`frame/{balloon_face,scope_add,scale_text,wiring}.rs`・`frame.rs` が重なる。腕も欄も別で、型の衝突は無い。同じウェーブに置かない | 同左。`frame.rs` の相は、相手の「材料を配る相」（文字の拡大率の相の前）→ 文字の相 → 判定の相の順になる |
 | `balloon-canon-residue`（表示の指令） | 相手は、取り出しの相で前の側の面の `ShowSurface` を捨てる。仕切りは `ShowSurface` でないので捨てられず、捨てた分の後ろに並んだまま当たる | 同左。`areka-seriko/src/actor.rs`（相手は `\b` の腕）は別の腕 |
 | `seriko-missing-surface-default`（設計済み） | `areka-seriko/src/actor.rs` を両方が触る。相手は面の腕、この spec は運搬名の腕 | 同左 |
-| `text-typesetting`（設計済み） | `balloon/{model,parse,mod}.rs` を両方が触る。欄は重ならない | 同左 |
-| `shell-tooltip`（設計済み） | 型は重ならない。`actor.rs`（相手は +4）は、この spec が返信の関数を先に出すので余裕ができる。`areka-input/src/lib.rs`・`frame/wiring.rs` は別の行 | `actor.rs` は 992 行から始まる。返信の関数を移してから腕を足す順は変えない |
+| `text-typesetting`（着地済み） | — | `balloon/{model,parse,mod}.rs` の欄は重ならない。行の割り当ては `actor_arrange.rs` に移り、先読みに禁則の計画が在る。`ClearPage` の後の配置は、その形で確かめる |
+| `shell-tooltip`（着地済み） | — | 型は重ならない。`actor.rs`・`areka-input/src/lib.rs`・`frame/wiring.rs` は別の行。上の行数は、相手の着地の後の値である |
 | `tasktray-balloon`（設計済み） | 受け口の列の末尾へ足すのは相手、文字の受け口の後へ足すのがこの spec。受け口の数を固定する 2 つのテストを両方が直す。担当の表と `script_restriction_tests.rs` の網羅の `match` も同じ | 同左。相手は `events.rs` から許可の表を出すが、この spec は `events.rs` を使わない |
 | `balloon-element-order`（設計済み） | 相手は `actor_box.rs`（`box_child_index`・`sync_boxes`）と `marker_surface.rs` で、箱の面と矢印の面を窓の子の並びの中で動かす。待ちの印の面も同じ所で一緒に動かす | `box_child_index` は相手の「すぐ奥の層」基準の式に、待ちの印の面の数えを足す。箱の置き場が変わったら、矢印と同じ口で待ちの印の面も動かす |
 | 同（箱のクリック） | 相手は、箱の上の点を決める所を `box_receiving_point` に替える。`wait_box_at` で箱と決める前にも同じ判定を通す | 箱より手前の絵が当たる点は箱のクリックにしない（3.7）。`box_receiving_point` を通した後で `wait_box_at` を見る |
@@ -1082,22 +1097,22 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 | 相手 | 合わせ方 |
 |---|---|
-| `key-press-event`（設計済み） | `ghost_swap` を両方が触る。相手は `mod.rs` に読み口 `is_booting` を足し、この spec は `board.rs`・`director.rs` を触る。`Board::is_booting` は両方が読むだけで変えない |
+| `key-press-event`（着地済み） | 相手は `ghost_swap/mod.rs` に読み口 `is_booting` を足した。この spec は `board.rs`・`director.rs` を触る。`Board::is_booting` は両方が読むだけで変えない |
 | `range-choice-tag`（設計済み） | `CueCommand` の種類が両方で増えるので、後の側が網羅の `match` を足す。同 spec の要件 7.1〜7.3 の `\c` の決まりを `ClearPage` にも当てる。空の範囲の判定 `judge_range_choices` は、`\x`（消す）を「消した後は数えない」に足す。範囲の途中の `\x` は範囲をそこで終わらせる。`choice_alive` は `ChoiceBegin` も選択肢に数える |
 | `sakura-time-critical`（設計済み） | 待ちの間は合図が届かないだけなので、区間は続く（9.1〜9.3）。`Input::Mouse` の抑止は `steady::on_mouse` に在り、箱のクリックも同じ関数へ流すので送られず、`settle` の 4 が解く（9.4）。普通のバルーンのクリックは kanade を通らない。後の側が K6 の `\t` の行を有効にする。`starts_time_critical` は、`\x` と続きの命令で偽を返す腕を足す |
 | `backlog-canon-store`（設計済み） | 貯める側は `ClearPage` を `\c` と同じ改行の区切りにする。`ClearPage` は `\x` だけが出し、`\x[noclear]` は出さないので、`A\xB` は 2 行、`A\x[noclear]B` は `AB` になる。区切りを貯める実装は相手が持つ（2026-12-30 の決め）。待ちの印の合図は「`\__v` だけの台本」の数えで中身に数える。`\x` の在る台本は空にならない |
 | `balloon-inline-image`（設計済み） | 画像の字が足される所で `EmptyPages::text_added` を通す。`Armed` の `is_ready` の待ちは最初の刻みより前なので、`WaitTracker` とは重ならない。`surface_follows` の一覧は両方の命令を持つ。画像だけの台詞も「字を出したスコープ」に数える |
 | `check-script-arg-checks`（設計済み） | 相手が `Tracer::command` を `command_points` に替えても、この spec の 5 つの点は `click_wait.rs` の別の関数から出るので動かない。`DetectionPoint::ALL` の数は後の側が足し合わせる |
-| `balloon-break-position`（設計済み） | `\x` と続きの命令は、区切りより前に印の合図を作るので、相手の式 `before + 1` のままで、待ちの間の中断位置に命令の綴りが入る（相手の「`items` を `before` にする」は、区切りだけを作る場合の形なので使わない）。前の字の時刻は、待ちの命令で全部の話者の分を消す。続きの 1 本は、頭へ差し込む印の分だけ全部の `items` に 1 を足す。`glyphs_of` では `ClickWait` を 0 字とする。トークの完了は `TalkDone::new` で組み立てる。どれも後の側が入れる |
+| `balloon-break-position`（着地済み） | `\x` と続きの命令は、区切りより前に印の合図を作るので、相手の式 `before + 1` のままで、待ちの間の中断位置に命令の綴りが入る（相手の「`items` を `before` にする」は、区切りだけを作る場合の形なので使わない）。前の字の時刻は、待ちの命令で全部の話者の分を消す。続きの 1 本は、頭へ差し込む印の分だけ全部の `items` に 1 を足す。`glyphs_of` では `ClickWait` を 0 字とする。トークの完了は `TalkDone::new` で組み立てる。どれも後の側が入れる |
 | `timer-raise-directives`（設計済み） | `script_raise.rs`・`script_raise_sink.rs`・`msg.rs`・`actor.rs`・`consumer_ledger.rs`・`runtime_boot.rs` を両方が触る。続きの頼みは `KanadeMsg::PlayNext` のままにし、`RaiseSource` に種類を足さない。相手は `actor.rs` に 5 行足すので、返信の関数を先に移す順を守る。受け口の数・担当の網羅の `match`・`TickWaker` を呼ぶファイルの一覧の数は、後の側が足し合わせる |
 | `network-update-canon-order`（設計済み） | 相手は、更新のイベントの台詞が終わるまで待つためと、自動更新を始める前に、印なしの `KanadeMsg::AwaitTalkGap` を送る。ネットワーク更新は要件 8.4 の操作に入っていないので、この依頼で待ちを打ち切ってはいけない（`更新したで！\x` が読む前に切れる）。後の側が `AwaitTalkGap` に「待ちを打ち切るか」の欄を足し、今の 4 か所の送り手（シェルとバルーンの切り替えと、その送り直し・読み直し・呼び出し）は真、更新の 2 つは偽とする。`stop_reason` の `talk_gap` と続きの頼みの断りは、欄が真の見張りだけを見る。`ghost_swap/director.rs` は別の行 |
-| `audit-app-leftovers`（設計済み） | `runtime_boot.rs` の取り込みの行と、記録の文だけが重なる。後の側が取り込み直す |
-| `parallel-visual-script`（仮の設計だけ） | 範囲に書けない物の表に、`Instruction::ClickWait` と `read_play_next` が `Some` の命令を足し、合図を作らずに記録する（9.5）。パラレルの受け口の並びに、`TalkWaitNoticeSink`・`TalkWaitCueSink`・`PlayNextCueSink` を入れない（9.6）。パラレルの中の選択肢と `\x` は、主の `waits`・`choice_alive` に数えない |
+| `audit-app-leftovers`（着地済み） | 合わせる物は無い |
+| `parallel-visual-script`（着地済み） | 流れの読み分け（`parallel.rs` の `read_in_flow`）で、`Instruction::ClickWait` を読み捨てる側に入れる。`\![play,next,…]` は当てる命令の表に無いので、今も読み捨てて記録する（9.5）。パラレルの受け口の並びに、`TalkWaitNoticeSink`・`TalkWaitCueSink`・`PlayNextCueSink` を入れない（9.6）。パラレルの中の選択肢と `\x` は、主の `waits`・`choice_alive` に数えない |
 | `talk-flow-tags`（brief だけ） | `\__w[時間]` の数え始めは、印「出る」の発火時刻にする。組み立てでは、区切りの台本の時刻が起点になる（2.8） |
-| `talk-fast-forward`（仮の設計だけ） | 「進める」は、`TalkWaitDesk::take` で取った取っ手を使えば、クリックと同じ結果になる。仮の設計の知らせ `time_synced` は要らない |
-| `talk-linked-voice`（起票だけ） | 続きの時間を延ばすときは、`WaitSpec::timeout` の数え始めを `WaitTracker::after_tick` の 1 か所で動かす |
+| `talk-fast-forward`（設計済み・この spec の後） | 「進める」は、`TalkWaitDesk::take` で取った取っ手を使えば、クリックと同じ結果になる |
+| `talk-linked-voice`（起票だけ） | 続きの時間を延ばすときは、`WaitSpec::timeout` の数え始めを `WaitTracker::due` の 1 か所で動かす |
 
-`compile.rs`・`drive.rs` を触る spec（`range-choice-tag`・`sakura-time-critical`・`backlog-canon-store`・`balloon-inline-image`・`check-script-arg-checks`・`parallel-visual-script`・`talk-fast-forward`）とは、同じウェーブで実装しない。emo-text に新しいファイルを足すので、そのウェーブの 1 本だけの席を使う。
+`compile.rs`・`drive.rs` を触る spec（`range-choice-tag`・`sakura-time-critical`・`backlog-canon-store`・`balloon-inline-image`・`check-script-arg-checks`・`talk-fast-forward`）とは、同じウェーブで実装しない。emo-text に新しいファイルを足すので、そのウェーブの 1 本だけの席を使う。
 
 ## 実装の順
 
