@@ -88,3 +88,26 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 ## 全部終わった後の文書直しに足す物
 
 - `dressup-state-save/design.md`: 重ねないと指定されたスコープに「初期状態のスコープ」と同じ印を残す決め（タスク 4.1・4.2・7.2）が無い。無いと、`\![reload,ghost]` を 2 度続けたとき、台本が脱がせた物が記録から戻る。
+
+（上の文書直しは PR #931 で済み）
+
+## 次の棚卸（`/kiro-next`）へ渡すこと
+
+起票するか決める物:
+- 描画の装置を作り直した後、2 体目からの絵が古いまま残る疑い（`crates/areka-emo-present/src/presenter/refresh.rs` の `SeenGraphicsCore`。未再現）
+- 1,000 字にルビを付けた折り返しが最大 47ms（`text-ruby` の測り）
+- 末尾に ID3v1 の付いた FLAC が今の flele で失敗するという報告（未再現）
+- 引き受ける spec の無い物: `\![execute,install,url,…]`、設定の窓の「通知を受け取る」、着せ替えのサムネイル、おすすめのサイト
+- `network-update-canon-order` の設計の穴: MSIX 版や写しの失敗で、2 回目の更新が入れ先のまま走りうる
+- `crate-tangle-src-folders` の承認済みの文書と `crate-tangle-interface` の brief に、「30 を超えたら諮る」の類いの文が残る（今回の対象外）
+
+実装の順の要点（細部は各 `design.md`）:
+- `minute-hour-events` は `events.rs` の行数の都合で、`os-state-events`・`surface-restore-event`・`ghost-communicate` より先
+- `click-wait-tag` → `talk-fast-forward` → `sakura-embed-directive`。台本の組み立てを触る spec とはウェーブを分ける
+- `makoto-dll-host` → `makoto-reload-directives`
+- `system-property-values` → `os-state-events` → `desktop-change-events`
+- `keyframe-definition` → `text-reveal-keyframe`・`element-keyframe-motion`（この 2 本も別のウェーブ）
+- `backlog-canon-store` → `backlog-marks-rollback`
+- `shell-companion-balloon`・`surface-restore-event` → `balloon-delete`
+- 通知領域の 4 本（`tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`・`tasktray-icon-animation`）は同時に実装しない
+- `sstp-receive` は `crate-tangle-interface`・`sakura-embed-directive` と同じウェーブに置かない
