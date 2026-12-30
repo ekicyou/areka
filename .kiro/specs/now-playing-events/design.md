@@ -159,7 +159,7 @@ crates/pilot/examples/pilot-now-playing-probe/main.rs    # M1〜M3・M8 の測�
 | `crates/areka-kanade/src/private_event.rs`・`private_event_tests.rs` | 名前 3 つ |
 | `crates/areka-kanade/src/schedule/script_log.rs`・`script_log_tests.rs` | 省略の文 |
 | `crates/areka-kanade/src/schedule/events_allowed.rs`（200）・`events_tests.rs`（764） | 末尾に 3 行と、写しに 3 語 |
-| `crates/areka-kanade/src/schedule/types.rs`（486）・`mod.rs`（831） | `State::music_play` と `route` の腕 1 つ |
+| `crates/areka-kanade/src/schedule/types.rs`（486）・`mod.rs`（831） | `State::music_play` と `route` の腕 2 つ（送り直し・空の台本） |
 | `crates/areka-kanade/src/schedule/change.rs`（470） | `on_raise_event` が、`events::raise` の前に `music_play::on_raised` を呼ぶ |
 | `crates/areka-kanade/tests/kanade.rs` | `music_play_test` の登録 |
 | `crates/areka-sylphya/src/persist/mod.rs`・`persist_tests.rs`・`keytable.rs`・`keytable_tests.rs` | `PersistKey::NowPlaying`（`areka.nowplaying.tell`・既定 `false`） |
@@ -461,6 +461,8 @@ pub(crate) fn read(app_dir: &Path, key: PersistKey) -> bool;
 pub(crate) fn save(app_dir: &Path, key: PersistKey, on: bool);
 ```
 
+古い記録の名前 `os_notification_choice_unreadable`・`_saved`・`_withheld`・`_unsaved` を引くのは、リポジトリの中では `os_notification/mod.rs`（4 か所）と `mod_tests.rs`（5 か所）だけである（2026-12-30 に全ファイルを検索）。`read_choice` を直に呼ぶ `mod_tests.rs` の所も `app_switch::read` に替える。`completed/msix-notification-listener/design.md` は当時の記録なので直さない。「通知を受け取る」の値・既定・失敗したときの動きは変えない。
+
 中身は `os_notification` の `read_choice`・`save_choice` を移した物で、`app_switch_unreadable`・`_saved`・`_withheld`・`_unsaved` に鍵の名前を添えて記録する。
 
 ### 設定の窓（`settings/`）
@@ -482,6 +484,8 @@ pub(super) fn on_reply(
     state: State, references: Vec<String>, outcome: ShioriOutcome,
     origin: &'static str, config: &KanadeConfig,
 ) -> (State, Vec<Action>);
+/// `OnMusicPlay`・`OnVideoPlayEx` に空の台本が返った。状態を変えない。
+pub(super) fn on_empty_reply(state: State) -> (State, Vec<Action>);
 ```
 
 - `on_raised` は `change::on_raise_event` が、受け付けて送るときにだけ呼ぶ。`route` は `state.sstp_notify` の腕の次に、`state.music_play` が在るときの腕を 1 つ足す。
@@ -495,7 +499,8 @@ pub(super) fn on_reply(
 | `Notified`・`Unloaded` | `on_shiori_reply` へ渡す |
 
 - `OnMusicPlay` を送ったら `debug!(music_play_fallback_sent, ghost)` を残す。
-- `OnMusicPlay` と `OnVideoPlayEx` の応答は、今の定常の決まりのまま扱う。空文字の台本は、マウスのイベントと同じく再生として扱われる。
+- `OnMusicPlay` と `OnVideoPlayEx` に空の台本が返ったら、何もしない（話している台詞を途切れさせない）。`route` に、`origin` がこの 2 つで `has_script` が偽の `Value` を受ける腕を 1 つ足し、`music_play::on_empty_reply` を呼ぶ。形は `script_raise::on_empty_reply`・`other_ghost::on_empty_reply` と同じ。ほかの応答は、今の定常の決まりのまま扱う。
+- `OnOSNotification` の空の台本の扱い（今の台詞を置き換える）は変えない。
 - 送り直しは、`KanadeMsg::RaiseEvent` で届いた `OnMusicPlayEx` の全部に効く。選択肢の ID に書いた同名のイベントには効かない。
 
 ### 記録の伏せ
@@ -532,7 +537,7 @@ pub(super) fn on_reply(
   - 33 個目のアプリで、いちばん古い物だけを忘れる。
 - `media_tests.rs`: 見分けの表の全部（2.1〜2.4）。一覧の値と等しい・`.` が続く・ほかの字が続く。Reference の順・省き・置き換え・ジャンルのつなぎ・パスを置き換えない（3.1〜3.6）。
 - `picture_tests.rs`: 5 つの種類と知らない種類。替えると前のファイルが消える。`close` の後は書かない。開いている間は `sweep` で消えず、閉じると消える（6.2）。同じ名前を 2 度使わない。
-- `music_play_tests.rs`: 上の応答の表の全部。`OnMusicPlay` の Reference が 2 つだけ（3.8）。`OnVideoPlayEx` では送らない（4.4）。
+- `music_play_tests.rs`: 上の応答の表の全部。`OnMusicPlay` の Reference が 2 つだけ（3.8）。`OnVideoPlayEx` では送らない（4.4）。話している最中に `OnMusicPlay`・`OnVideoPlayEx` へ空の台本が返っても、台詞が変わらない。
 - `model_tests.rs`: ページの順・見出し・項目が 1 つだけ・`network2`・読み取り専用（5.1・5.7）。
 
 ### Integration Tests
@@ -599,3 +604,17 @@ M1〜M9 と一緒に、答えが 5 秒を越える場面が在るか・ブラウ
 9. 実機の確かめ。
 
 小さいタスクで 16〜19 個の見込み。
+
+## 話し合いで決めたこと（2026-12-30）
+
+開発者から判断を任された `/kiro-wave` の親セッションが、次の 9 件を承認した。
+
+1. `OnMusicPlay`・`OnVideoPlayEx` に空の台本が返ったら何もしない。
+2. `artwork` のパスは打ち消さない。
+3. 始めた時点で再生していたアプリで、最初に 1 秒そろった物を「鳴っていた曲」とする。
+4. 絵が遅れて届いたら `artwork` を省き、送り直さない。
+5. ブラウザは、識別子が一覧の名前と等しいか「名前 + `.`」で始まることで見分ける。
+6. 入り切りの読み書きを `app_switch.rs` で共有する。「通知を受け取る」の動きは変えない。
+7. 台詞を省いたことを書く文を、通知と共有する。
+8. 設定の項目の名前と注記は、「設定の窓」の節のとおり。
+9. N56 は欠番にして P32 を足す。`doc/store/listing.md` は変えない。
