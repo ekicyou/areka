@@ -261,8 +261,8 @@
   - _Dispatch: standard, effort high — 届く順と、席が決まる前の要求の扱いを保つ_
   - _Requirements: 2.5, 2.9, 5.1, 5.4, 6.1_
 
-- [ ] 7.7 説明書と設定の窓を開く要求を、本体の受け口で受ける
-  - 本体の `WindowOpenCueSink` と取り出しの系（`InputSlot::AfterBalloonLeave`）を足し、areka-session の受け口はこの 2 つの綴りを記録なしで読み飛ばす。綴りの読み分けは areka-session の関数を分け合う
+- [x] 7.7 説明書と設定の窓を開く要求を、本体の受け口で受ける
+  - 本体の `WindowOpenCueSink` と取り出しの系（`drain_change_requests` の後・`drain_readme_requests` の前）を足し、areka-session の受け口はこの 2 つの綴りを記録なしで読み飛ばす。綴りの読み分けは areka-session の関数を分け合う
   - 警告 `readme_cue_unsupported`・`readme_cue_send_failed` は今の出所で出す
   - テスト: 2 つの綴りが本体の受け口から 1 回だけ届く。引数つきの警告が 1 回だけ出る。受け口の複製が鍵を引き継ぐ。何もしない束の中身を確かめるテスト 2 本は消し、記録する
   - 完了の形: 束に説明書と設定の窓の口が無く、記録 `settings_open_skipped` がコードに無い

@@ -21,62 +21,75 @@ fn sink() -> (ReadmeCueSink, Receiver<ReadmeRequest>) {
     (ReadmeCueSink::new(tx), rx)
 }
 
-// ---------------------------------------------------------------- 受理
+// ---------------------------------------------------------------- 本体の窓
 
-/// 引数なしの `\![open,readme]` は説明書の要求をちょうど 1 件送る。
+/// 説明書と設定の窓の綴りの読み分け。引数付きの説明書の綴りは、付いた引数を返して断る。
 #[test]
-fn bare_open_readme_sends_exactly_one_request() {
-    let (mut sink, rx) = sink();
-    sink.emit(carrier_cue("open", &["readme"]));
-    let sent: Vec<_> = rx.try_iter().collect();
-    assert_eq!(
-        sent.len(),
-        1,
-        "引数なしの \\![open,readme] は要求を 1 件だけ送る"
+fn classify_window_open_reads_the_two_spellings() {
+    let settings = |id: Option<&str>| {
+        Some(Ok(WindowOpen::Settings {
+            id: id.map(str::to_owned),
+        }))
+    };
+    type Case<'a> = (
+        &'a str,
+        &'a [&'a str],
+        Option<Result<WindowOpen, &'a [&'a str]>>,
     );
-    assert!(
-        matches!(sent[0], ReadmeRequest::Readme),
-        "説明書の要求のまま送る"
-    );
-}
-
-// ---------------------------------------------------------------- 設定の窓
-
-fn sent_settings_ids(rx: &Receiver<ReadmeRequest>) -> Vec<Option<String>> {
-    rx.try_iter()
-        .map(|req| match req {
-            ReadmeRequest::Settings { id } => id,
-            _ => panic!("設定の窓の頼みでないものが送られた"),
-        })
-        .collect()
-}
-
-/// ID なし・`ghost2` つきの指示は、それぞれ設定の窓の頼みを 1 件送り、警告しない。
-#[test]
-fn configurationdialog_sends_a_settings_request_with_the_optional_id() {
-    let cases: &[(&[&str], Option<&str>)] = &[
-        (&["configurationdialog"], None),
-        (&["configurationdialog", "ghost2"], Some("ghost2")),
+    let cases: &[Case] = &[
+        ("open", &["readme"], Some(Ok(WindowOpen::Readme))),
+        ("open", &["readme", ""], Some(Err(&[""]))),
         (
-            &["configurationdialog", "ghost2", "extra", "more"],
-            Some("ghost2"),
+            "open",
+            &["readme", "ghost", "x"],
+            Some(Err(&["ghost", "x"])),
         ),
+        ("open", &["configurationdialog"], settings(None)),
+        (
+            "open",
+            &["configurationdialog", "ghost2"],
+            settings(Some("ghost2")),
+        ),
+        (
+            "open",
+            &["configurationdialog", "ghost2", "extra", "more"],
+            settings(Some("ghost2")),
+        ),
+        ("open", &["configurationdialogs", "ghost2"], None),
+        ("open", &["configuration", "ghost2"], None),
+        ("open", &["Configurationdialog", "ghost2"], None),
+        ("open", &["help"], None),
+        ("open", &[], None),
+        ("move", &["readme"], None),
     ];
-    for (tokens, id) in cases {
+    for (name, params, expected) in cases {
+        assert_eq!(
+            classify_window_open(name, params),
+            *expected,
+            "{name} {params:?}"
+        );
+    }
+}
+
+/// 本体の受け口が受ける 2 つの綴りは、送らず、記録もしない（引数付きの説明書の綴りも同じ）。
+#[test]
+fn window_open_spellings_are_skipped_without_a_record() {
+    for tokens in [
+        &["readme"][..],
+        &["readme", "ghost", "x"],
+        &["configurationdialog"],
+        &["configurationdialog", "ghost2"],
+    ] {
         let (mut sink, rx) = sink();
         let ((), logs) = capture_lines(LineFormat::LevelTargetFields, || {
             sink.emit(carrier_cue("open", tokens))
         });
-        assert_eq!(
-            sent_settings_ids(&rx),
-            vec![id.map(str::to_owned)],
-            "{tokens:?}"
-        );
-        assert_eq!(count_level(&logs, "WARN"), 0, "受理は警告しない: {logs:?}");
+        assert_eq!(rx.try_iter().count(), 0, "{tokens:?}");
+        assert!(logs.is_empty(), "{tokens:?}: {logs:?}");
     }
 }
 
-/// 設定の窓の選別子に似た別の選別子は読み飛ばす。
+/// 設定の窓の選別子に似た別の選別子は、担当外として記録して読み飛ばす。
 #[test]
 fn similar_selectors_are_not_settings_requests() {
     for selector in [
@@ -85,8 +98,11 @@ fn similar_selectors_are_not_settings_requests() {
         "Configurationdialog",
     ] {
         let (mut sink, rx) = sink();
-        sink.emit(carrier_cue("open", &[selector, "ghost2"]));
+        let ((), logs) = capture_lines(LineFormat::LevelTargetFields, || {
+            sink.emit(carrier_cue("open", &[selector, "ghost2"]))
+        });
         assert_eq!(rx.try_iter().count(), 0, "{selector}");
+        assert_one_line(selector, &logs, "DEBUG", "readme_cue_skip");
     }
 }
 
@@ -122,7 +138,7 @@ fn bare_open_without_selector_is_benign_skip() {
 fn clone_reaches_the_same_receiver() {
     let (sink, rx) = sink();
     let mut clone = sink.clone_box();
-    clone.emit(carrier_cue("open", &["readme"]));
+    clone.emit(carrier_cue("open", &["file", "x"]));
     assert_eq!(rx.try_iter().count(), 1, "複製からの送出も同じ受信端へ届く");
 }
 
@@ -145,12 +161,7 @@ fn begin(sink: &mut dyn BootCueSink, runner: TalkRunner) {
 }
 
 fn sent_runners(rx: &Receiver<ReadmeRequest>) -> Vec<TalkRunner> {
-    rx.try_iter()
-        .map(|req| match req {
-            ReadmeRequest::Open { runner, .. } => runner,
-            _ => panic!("開く系の cue が開く系の要求以外として送られた"),
-        })
-        .collect()
+    rx.try_iter().map(|req| req.runner).collect()
 }
 
 /// 複製ごとに begin_talk で受けた実行するゴーストを、開く要求に取り違えずに載せる。
@@ -182,14 +193,9 @@ fn clone_box_does_not_carry_over_the_previous_runner() {
 
 // ---------------------------------------------------------------- 開く系
 
-/// 受信端に届いた開く系の行き先を順に取り出す（`Readme` が混じれば落とす）。
+/// 受信端に届いた開く系の行き先を順に取り出す。
 fn sent_destinations(rx: &Receiver<ReadmeRequest>) -> Vec<Destination> {
-    rx.try_iter()
-        .map(|req| match req {
-            ReadmeRequest::Open { dest, .. } => dest,
-            _ => panic!("開く系の cue が開く系の要求以外として送られた"),
-        })
-        .collect()
+    rx.try_iter().map(|req| req.dest).collect()
 }
 
 /// 5 つの `open` の形と `\j` は、規則で分類した行き先をちょうど 1 件送り、警告を出さない。
@@ -276,13 +282,7 @@ fn sink_agrees_with_link_destinations() {
             ));
         }
     }
-    let sent: Vec<Destination> = rx
-        .try_iter()
-        .filter_map(|req| match req {
-            ReadmeRequest::Open { dest, .. } => Some(dest),
-            _ => None,
-        })
-        .collect();
+    let sent = sent_destinations(&rx);
     let extracted = link_destinations(script);
     assert_eq!(extracted.len(), 8, "見本の台本は 8 件の行き先を持つ");
     assert_eq!(sent, extracted, "受け口と取り出しは同じ列を返す");
@@ -290,7 +290,7 @@ fn sink_agrees_with_link_destinations() {
 
 // ---------------------------------------------------------------- 記録の型
 
-/// 8 つの場面の記録はどれもちょうど 1 行で、`[readme]` の接頭辞・場面ごとの `event=`・場面ごとの水準を
+/// 7 つの場面の記録はどれもちょうど 1 行で、`[readme]` の接頭辞・場面ごとの `event=`・場面ごとの水準を
 /// 持ち、受信端へは 1 件も送らない（受信端を落とす場面を除く）。
 #[test]
 fn every_readme_cue_line_carries_the_prefix_and_an_event() {
@@ -344,13 +344,6 @@ fn every_readme_cue_line_carries_the_prefix_and_an_event() {
             "readme_cue_skip",
         ),
         (
-            "引数付きの説明書タグ",
-            carrier_cue("open", &["readme", "ghost", "x"]),
-            false,
-            "WARN",
-            "readme_cue_unsupported",
-        ),
-        (
             "担当外のコマンド",
             carrier_cue("open", &["help"]),
             false,
@@ -366,7 +359,7 @@ fn every_readme_cue_line_carries_the_prefix_and_an_event() {
         ),
         (
             "送り出しの失敗",
-            carrier_cue("open", &["readme"]),
+            carrier_cue("open", &["file", "x"]),
             true,
             "WARN",
             "readme_cue_send_failed",

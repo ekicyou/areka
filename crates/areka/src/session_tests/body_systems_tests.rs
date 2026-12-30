@@ -13,7 +13,6 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::EcsWorld;
 
 use areka_input::input_slot::InputSlot;
-use areka_placement::seat::GhostSeatId;
 use areka_session::body_systems::BodySystems;
 use areka_session::ghost_session::register_systems;
 use areka_session::ghost_switch_test_support::input_drain_types;
@@ -83,20 +82,6 @@ fn register_body_registers_install_update_mcp_in_order() {
     );
 }
 
-/// 台本の `\![open,readme]` は本体の口から説明書の窓の道へ入る。
-#[test]
-fn script_readme_goes_through_the_readme_window_path() {
-    let mut world = World::new();
-    let open = crate::BODY_SYSTEMS.open_readme;
-
-    let ((), events) = capture(|| open(&mut world, GhostSeatId::FIRST, "script"));
-
-    assert_eq!(
-        super::levels_of(&events, "readme_window_requested"),
-        vec![Level::INFO]
-    );
-}
-
 /// 説明書の読み込みの結果を取り出す系が `Input` の段に 1 つ並ぶ。
 #[test]
 fn register_body_registers_the_readme_load_drain() {
@@ -119,7 +104,7 @@ fn register_body_registers_the_readme_load_drain() {
 }
 
 /// 本番の登録をした `Input` の段は輪なしで組め、配送 → 通知の受け取り → フォルダの追加 → 1 つ目の組（6 つ）→
-/// 2 つ目の組（4 つ）→ areka-session の 6 つの取り出しの順に走る。2 つの登録の順を入れ替えても同じである。
+/// 2 つ目の組（4 つ）→ areka-session の 6 つの取り出し（5 つ目と 6 つ目の間に窓を開く要求の取り出し）の順に走る。2 つの登録の順を入れ替えても同じである。
 #[test]
 fn body_systems_run_in_their_input_slots() {
     for session_first in [true, false] {
@@ -164,6 +149,25 @@ fn body_systems_run_in_their_input_slots() {
                 .windows(2)
                 .map(|pair| named(pair[0].1, pair[1].0))
                 .collect();
+            let window_open_type =
+                IntoSystem::into_system(crate::window_open_cue::drain).system_type();
+            let (window_open, ..) = graph
+                .systems
+                .iter()
+                .find(|(_, system, _)| system.system_type() == window_open_type)
+                .expect("載っている");
+            let open_drain = graph.system_sets.get_key(drains[5].1).expect("組が在る");
+            assert_eq!(
+                [
+                    named(drains[4].1, window_open),
+                    graph
+                        .dependency()
+                        .graph()
+                        .contains_edge(NodeId::System(window_open), NodeId::Set(open_drain)),
+                ],
+                [true; 2],
+                "窓を開く要求の取り出しが、切替の取り出しの後・外を開く要求の取り出しの前と決めてあるか"
+            );
             assert_eq!(
                 chained, [true; 5],
                 "6 つの取り出しが 1 つ前の取り出しの後と決めてあるか"
@@ -227,9 +231,12 @@ fn body_systems_run_in_their_input_slots() {
         order.extend(before);
         order.extend(after);
         order.extend(input_drain_types().map(at));
+        // 切替の取り出しと、外を開く要求の取り出しの間。
+        let window_open = IntoSystem::into_system(crate::window_open_cue::drain).system_type();
+        order.insert(order.len() - 1, at(window_open));
         assert!(
             order.is_sorted(),
-            "(配送, 通知, フォルダの追加, 1 つ目の組, 2 つ目の組, 6 つの取り出し) の走った位置 {order:?}（areka-session を先に登録: {session_first}）"
+            "(配送, 通知, フォルダの追加, 1 つ目の組, 2 つ目の組, 6 つの取り出しと窓を開く要求の取り出し) の走った位置 {order:?}（areka-session を先に登録: {session_first}）"
         );
     }
 }

@@ -885,6 +885,10 @@ B に次を足す。
 | 7.6 | `the_boot_wires_the_channel_the_sink_and_the_handoff` の中の、`seat_cues.rs` が 2 つの受け口をインストール → 更新の順に作る行の照合（テストは残る） | `areka/src/runtime_tests/zorder_wiring_tests.rs` | 受け口を作る関数 `seat_cues::cue_sinks` が無くなった。並びは `areka/src/seat_cues_tests.rs` の全部のテストが、`register_body` の後の列をインストール・更新の順に受け取って確かめる。列が areka-session の受け口の後ろに付くことは、同じテストの残る字面と、`areka-session/src/runtime_boot_tests.rs` の `registered_sinks_follow_the_own_sinks_with_the_boot_key` が確かめる |
 | 7.6 | `registration_registers_one_seat_forgetter_per_seat_store` の数のうち、本体の受け端を消す 1 つ（13 → 12。テストは残る） | `areka-session/src/body_systems_tests.rs` | 束の欄 `forget_seat` を呼ぶ消し方が無くなった。`seat_cues::forget` の登録は `areka/src/body_register_tests.rs` の `register_body_registers_one_seat_forgetter_per_feature`（3 → 4）が数える |
 | 7.6 | `the_areka_table_lists_every_file_that_wakes_the_tick` ほかが読む表 `AREKA_PRODUCERS` の、`install_cue.rs`・`update_cue.rs` の 2 行（テストは残る） | `areka/src/tick_gate_config_producers_tests.rs` | 2 つの受け口は、起こす送り口を直接持たず `seat_cues.rs` の `BootSender` を通して送る。起こす口の行は `areka/seat_cues.rs` に在る |
+| 7.7 | `no_body_open_settings_only_records_a_debug_line` | `areka-session/src/readme_tests.rs` | 何もしない束の中身（記録 `settings_open_skipped`）を確かめていた。束の欄 `open_settings` と記録を消した |
+| 7.7 | `no_body_open_readme_hands_the_file_to_the_opener` | 同じファイル | 何もしない束の中身を確かめていた。束の欄 `open_readme` を消した。開く処理へ 1 件渡すことは、同じファイルの `open_from_world_hands_the_absolute_readme_path_to_the_opener` が確かめる |
+| 7.7 | `drain_hands_readme_and_open_requests_over_in_arrival_order` の、説明書と外を開く要求が届いた順に混ざって渡る確かめ（テストは `drain_hands_open_requests_over_in_arrival_order` として残る） | 同じファイル | 取り出す系が 2 つに分かれ、同じ刻みに届くと説明書と設定の窓が先になる（要件 5.2）。外を開く要求どうしの順の確かめは残る |
+| 7.7 | `every_readme_cue_line_carries_the_prefix_and_an_event` の、引数付きの説明書の綴りの 1 行（8 → 7。テストは残る） | `areka-session/src/readme/readme_cue_tests.rs` | 警告を出す受け口が本体へ移った。`areka/src/window_open_cue_tests.rs` の `a_readme_with_arguments_warns_once_and_opens_nothing` が、出所・水準・引数・回数を確かめる |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -912,6 +916,10 @@ B に次を足す。
 | 7.6 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `cue_sinks` の位置の確かめ | 同じテストの、登録した受け口が鍵を受けた位置の確かめ（並びは同じ。鍵が同じ起動の結線の知らせの鍵と同じことも足した） |
 | 7.6 | `areka-session/src/ghost_seats_sender_drop_tests.rs` の `a_failed_boot_leaves_no_sender`（束の欄 `cue_sinks` の中で起動の起点を消す） | 同じ名前（登録した受け口が鍵を受けたときに消す。期待は同じ） |
 | 7.6 | `areka/src/install/install_cue_tests.rs` の、台本の文字列を窓口まで通す 3 本（受け口へ窓口の生の送り口を渡す） | 同じ名前（受け口の要求を、テストが窓口の生の送り口へ渡す。期待は同じ。本番の道は `areka/src/seat_cues_tests.rs` の `a_boot_script_request_reaches_the_desk_once_across_a_runtime_rebuild` が通す） |
+| 7.7 | `areka-session/src/readme/readme_cue_tests.rs` の `bare_open_readme_sends_exactly_one_request`・`configurationdialog_sends_a_settings_request_with_the_optional_id` | 綴りの読み分けは同じファイルの `classify_window_open_reads_the_two_spellings`、1 回だけ届くことは `areka/src/window_open_cue_tests.rs` の `both_spellings_open_once_on_the_seat_of_the_script` |
+| 7.7 | `areka-session/src/readme_tests.rs` の `drain_hands_the_script_readme_request_to_the_body`・`drain_hands_the_settings_request_to_the_body` と、`areka/src/session_tests/body_systems_tests.rs` の `script_readme_goes_through_the_readme_window_path` | `areka/src/window_open_cue_tests.rs` の `both_spellings_open_once_on_the_seat_of_the_script`（束の欄でなく、登録した受け口から窓の道まで通す） |
+| 7.7 | `areka-session/src/readme_tests.rs` の `set_path_makes_the_drain_open_the_new_readme` | 同じファイルの `set_path_makes_the_new_readme_open`（説明書は `open_from_world` を直接呼ぶ。`drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_ghost` と `readme_seat_pair_tests.rs` の `each_seat_opens_its_own_readme_with_its_own_ghost` も、名前は同じまま同じ呼び方に替えた） |
+| 7.7 | `areka-session/src/readme_script_e2e_tests.rs` の `script_open_readme_reaches_the_fake_os_exactly_once`・`script_open_readme_without_the_file_warns_once_and_opens_nothing` | 同じファイルの `script_open_and_the_booted_readme_reach_the_fake_os_exactly_once`・`the_booted_readme_without_the_file_warns_once_and_opens_nothing`（台本の要求は外を開く綴りで通し、説明書は `open_from_world` で開く）。台本の説明書の綴りを起動から窓まで通す確かめは、`areka/src/window_open_cue_tests.rs` の `a_boot_script_opens_the_readme_window_once` |
 
 7.3 で消したテストは無い。
 

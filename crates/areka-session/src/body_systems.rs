@@ -12,20 +12,6 @@ use bevy_ecs::world::World;
 pub struct BodySystems {
     /// 背景の書き込みの待ちの直後に、同じ予算の残りで WinUI3 の部品の土台を止める。
     pub stop_reactor: fn(&mut World, WaitBudget),
-    /// 説明書を開く（台本の `\![open,readme]`。引数は席と記録の `tag`）。
-    pub open_readme: fn(&mut World, GhostSeatId, &str),
-    /// 設定の窓を開く（台本の `\![open,configurationdialog,ID]`。引数は席と ID）。
-    pub open_settings: fn(&mut World, GhostSeatId, Option<&str>),
-}
-
-/// 設定の窓を開く口の既定: 開かずに debug の記録だけを残す。
-pub fn skip_open_settings(_world: &mut World, seat: GhostSeatId, id: Option<&str>) {
-    tracing::debug!(
-        event = "settings_open_skipped",
-        seat = %seat,
-        id = ?id,
-        "[settings] 設定の窓を開く口が差し込まれていないので開かない"
-    );
 }
 
 /// 席を据えたときの結線の移し（入力の結線 → 説明書の順）。終えたら席を据えたことを知らせる。
@@ -51,11 +37,9 @@ impl BodySystems {
     }
 }
 
-/// 本体が無いときの答え: 何もしない・説明書は OS の関連付けへ渡す。
+/// 本体が無いときの答え: 何もしない。
 pub(crate) const NO_BODY: BodySystems = BodySystems {
     stop_reactor: |_, _| {},
-    open_readme: |world, seat, tag| crate::readme::open_from_world(world, seat, tag),
-    open_settings: skip_open_settings,
 };
 
 #[cfg(test)]

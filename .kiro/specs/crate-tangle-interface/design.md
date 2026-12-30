@@ -963,7 +963,7 @@ pub fn register_input_slots(world: &mut World);
 ```
 
 - 今、本体の系は areka-session の登録の途中の 2 か所で登録される（`areka-session/src/ghost_session.rs:78-85`）。順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（測った順は `research.md` 16.8）。口を消して本体が後から登録すると、この順が動くので、今の走る順を組の名前で決める。
-- 走る順は `dispatch_pointer_events` → `BeforeChoiceDrain` → `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` → `AfterBalloonLeave` → areka-session の 6 つの系である。
+- 走る順は `dispatch_pointer_events` → `BeforeChoiceDrain` → `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` → `AfterBalloonLeave` → areka-session の 6 つの系である。本体の窓を開く要求の取り出しは、6 つの系の `drain_change_requests` と `drain_readme_requests` の間に入る。
 - `BeforeChoiceDrain` へ入れる系: `install::desk::drain`・`update::desk::drain`・`mcp::drain`・`reactor::desk::pump`・`drain_readme_loads`・`settings::collect_written`。組の中の順は、測った順（`research.md` 16.8）を名前で決める: `collect_written` → `pump` → `drain_readme_loads` → `mcp::drain` → `update::desk::drain` → `install::desk::drain`。各機能の登録が、1 つ前の系への `.after` を付ける。名前で決めていない順は登録の並びでは決まらず、制約の組み方で変わる（7.1 の実装で、組だけを付けると順が変わることを測って確かめた）。
 - `AfterBalloonLeave` へ入れる系: `trigger::poll_menu_query`・`reactor_show::poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`。後の 3 つの `.after(ReactorPumped)` は、汲む系の入る `BeforeChoiceDrain` が先に走るので輪にならない。
 - `startup_call::run` と `reset_pos_frame::poll_reset_raise` は、今と同じに組も順も付けない。
@@ -1058,7 +1058,7 @@ pub(crate) fn take<T: 'static>(world: &mut World) -> Vec<(GhostSeatId, T)>;
 - **順。** 今は、席の順に、席の中は届いた順で取り出す（`seat_cues.rs:99-117`）。受け端が 1 つだと届いた順になるので、`take` が 1 回に取り出した分を席の順に安定に並べ替える。窓口へ渡る順は今と同じである。
 - **メニューの送り口。** 送り口は、自分の鍵がどの席にも当たらず、当てた一番新しい鍵より新しくもないとき、閉じたとみなす。メニューの選ぶ画面は、席のインストールの送り口を持って背景のスレッドから注文を送る（`areka/src/install/desk.rs:267-269`）。置き換えた後の送り口は、席の今の鍵を添える。席を据え直すか忘れると、送り口は送れなくなり、今と同じ `install_pick_send_failed` になる。
 - **説明書と設定の窓。** 本体の受け口 `WindowOpenCueSink`（`window_open_cue.rs`）が、引数なしの説明書の綴りと、設定の窓の綴りを受ける。綴りの読み分けは areka-session の関数（今の `ReadmeCueSink::emit` の読み分け。`areka-session/src/readme/readme_cue.rs`）を使う。引数つきの説明書の綴りの警告 `readme_cue_unsupported` と、送れなかったときの `readme_cue_send_failed` は、`target: "areka_session::readme::readme_cue"` を付けて出所を保つ。areka-session の受け口は、この 2 つの綴りを記録なしで読み飛ばす。担当外の記録 `readme_cue_skip` は、今と同じに areka-session の受け口だけが出す。
-- 本体は `Input` の系（`InputSlot::AfterBalloonLeave`。今の `drain_readme_requests` と同じく、汲む系と選択の取り出しの後）で窓を開く要求を取り出し、`menu::readme_window::show_readme`・`settings::open_from_script` を呼ぶ。説明書の綴りと外を開く綴りが同じ刻みに届いたとき、取り出す系が分かれるので、2 つの処理の順は変わりうる（5.2）。
+- 本体は `Input` の系（`drain_change_requests` の後・`drain_readme_requests` の前）で窓を開く要求を取り出し、`menu::readme_window::show_readme`・`settings::open_from_script` を呼ぶ。説明書の綴りと外を開く綴りが同じ刻みに届いたとき、取り出す系が分かれるので、2 つの処理の順は変わりうる（5.2）。`AfterBalloonLeave` の組に入れると、同じ刻みに切替や読み直しが届いたとき、前のゴーストの説明書や設定を開く。今は、席を据え直したら要求を捨てて警告を残し、読み直したら新しい置き場を開く。席を据え直すとき、窓を開く要求と外を開く要求の両方が残っていれば、警告 `readme_requests_dropped` は 2 行に分かれ、数の合計は変わらない。
 - areka-session だけの World では、説明書と設定の窓の綴りを受ける物が無い。説明書を OS の関連付けで開く動きは、何もしない束の中身で、本番では走らない。
 
 #### 窓口の印

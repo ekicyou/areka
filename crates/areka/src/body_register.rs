@@ -2,7 +2,10 @@
 
 use bevy_ecs::world::World;
 
-use crate::{desk_notices, file_drop, install, mcp, menu, reactor, seat_cues, settings, update};
+use crate::{
+    desk_notices, file_drop, install, mcp, menu, reactor, seat_cues, settings, update,
+    window_open_cue,
+};
 
 /// 本体の各機能の登録の関数を順に呼ぶ（`ghost_session::register_systems` の直後に、プロセスに 1 回）。
 ///
@@ -21,6 +24,7 @@ pub(crate) fn register_body(world: &mut World) {
     reactor::register(world);
     menu::readme_window::register(world);
     settings::register(world);
+    window_open_cue::register(world);
 }
 
 #[cfg(test)]

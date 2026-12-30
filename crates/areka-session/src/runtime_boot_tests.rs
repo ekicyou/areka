@@ -509,7 +509,7 @@ fn signals_until_leave(world: &World, runtime: &GhostRuntime) -> Vec<NoUserBreak
 #[path = "script_security_e2e_tests.rs"]
 mod script_security_e2e;
 
-// 台本の `\![open,readme]` を起動の道で偽の OS まで通すテスト。
+// 台本の開く系の要求と、起動で決めた説明書を、偽の OS まで通すテスト。
 #[path = "readme_script_e2e_tests.rs"]
 mod readme_script_e2e;
 

@@ -35,13 +35,14 @@ fn cue_world() -> World {
     world
 }
 
-/// 起動 1 回ぶんの受け口（インストール・更新の順）。
+/// 起動 1 回ぶんの受け口のうち、インストールと更新（列はこの 2 つと窓を開く受け口の順）。
 fn boot_sinks(world: &World, boot: BootKey) -> [Box<dyn BootCueSink>; 2] {
-    world
+    let [install, update, _window_open]: [_; 3] = world
         .resource::<ScriptCueSinks>()
         .for_boot(boot)
         .try_into()
-        .unwrap_or_else(|_| panic!("受け口はインストールと更新の 2 つ"))
+        .unwrap_or_else(|_| panic!("受け口はインストール・更新・窓を開く要求の 3 つ"));
+    [install, update]
 }
 
 fn seat_boot(world: &World, seat: GhostSeatId, boot: BootKey) {

@@ -81,7 +81,7 @@ pub(crate) fn title(name: &str, ghost_dir: &Path) -> String {
     }
 }
 
-/// メニューの「説明書」と台本の `\![open,readme]` の本体（本体の口の束の `open_readme`）。
+/// メニューの「説明書」と台本の `\![open,readme]` の本体。
 pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
     let state = foundation_state(world);
     info!(

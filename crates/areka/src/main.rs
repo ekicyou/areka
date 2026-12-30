@@ -96,8 +96,11 @@ mod file_drop;
 mod key_press;
 mod taskbar_button;
 
-/// 台本のインストール・更新の要求を席ごとに受ける器。
+/// 台本の要求を席ごとに受ける器。
 mod seat_cues;
+
+/// 台本から説明書と設定の窓を開く要求の受け口。
+mod window_open_cue;
 
 /// 変わった最上位のシェルを使っている席の記録。
 mod shared_shell_users;
@@ -416,8 +419,6 @@ fn main() -> Result<()> {
 pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
     areka_session::body_systems::BodySystems {
         stop_reactor: reactor::stop,
-        open_readme: menu::readme_window::show_readme,
-        open_settings: settings::open_from_script,
     };
 
 /// `run()` の結果を受けて後始末へ進む判断。

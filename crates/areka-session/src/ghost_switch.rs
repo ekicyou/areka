@@ -148,7 +148,7 @@ pub use boot::switch_to;
 use boot::take_down;
 use boot::{boot_into, fatal, set_stage, stop_closing_target, switch_to_default};
 pub(crate) use entry::ChangeRx;
-pub(crate) use entry::drain_change_requests;
+pub use entry::drain_change_requests;
 pub use entry::request_ghost_switch;
 pub(crate) use entry::{
     accept_switch, register_change_drain, resolve_switch_target, wire_change_rx,

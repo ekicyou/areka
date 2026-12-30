@@ -20,7 +20,7 @@ use wintf::AppExit;
 
 use super::test_support::{event_field, fault, levels_of, reservation};
 use super::{end_session_from, on_os_session_end};
-use crate::body_systems::{BodySystems, NO_BODY};
+use crate::body_systems::BodySystems;
 use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::exit_wait::{WorkGate, register_gate};
 use crate::ghost_session::GhostSession;
@@ -213,7 +213,6 @@ const STOP_RECORDING: BodySystems = BodySystems {
         });
         tracing::info!(event = "fake_stop_reactor");
     },
-    ..NO_BODY
 };
 
 /// 書いている最中の背景の仕事 1 本と偽の組を据えて `budget` で後始末を通し、呼ばれた予算と記録の名前の並びを返す。

@@ -75,8 +75,6 @@ const BIND_BOOT: &str = "bind_boot";
 /// 各欄が名前をスレッドの記録へ足す偽物の組。
 pub(crate) const RECORDING: BodySystems = BodySystems {
     stop_reactor: |_, _| record("stop_reactor"),
-    open_readme: |_, _, _| record("open_readme"),
-    open_settings: |_, _, _| record("open_settings"),
 };
 
 /// 同じスレッドで前に走ったテストの記録を捨てる。

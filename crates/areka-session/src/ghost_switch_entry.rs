@@ -39,7 +39,7 @@ pub(crate) fn register_change_drain(world: &mut World) {
 ///
 /// 先頭で `switch_copy::poll` を呼び、写しが終わっていれば `switch_to` でゴーストを降ろして起こす。
 /// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受け口の借用を切ってから入口を呼ぶ。
-pub(crate) fn drain_change_requests(world: &mut World) {
+pub fn drain_change_requests(world: &mut World) {
     drain_change_requests_with(world, list_ghosts);
 }
 

@@ -1,8 +1,8 @@
-//! 台本の `\![open,readme]` を入れてから偽の OS に開く要求が届くまでを本物の部品で通す
+//! 台本の開く系のタグと、起動で決めた説明書のファイルが、偽の OS に開く要求として届くまでを本物の部品で通す
 //! テスト。
 //!
 //! 親（`runtime_boot_tests.rs`）と同じ組み方で emo2 検体を偽の SHIORI で起こし、`Leave` まで
-//! 待ってから文脈（ゴーストの枠と開く口）を据え、本番の取り出しを 1 回呼び、送信端を落として
+//! 待ってから文脈（ゴーストの枠と開く口）を据え、本番の取り出しと、説明書を関連付けで開く口を 1 回ずつ呼び、送信端を落として
 //! 開く処理（`serve`）をテストのスレッドで回す。偽物は SHIORI と OS の 2 つの端だけである。
 
 use crate::ghost_seats_test_support::seat_for_test;
@@ -13,18 +13,20 @@ use super::*;
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::standard_script;
 use crate::readme::os_port::{OsCall, Verb};
-use crate::readme::{FakeOs, Opener, drain_readme_requests, serve};
+use crate::readme::{FakeOs, MENU_TAG, Opener, drain_readme_requests, open_from_world, serve};
 use log_capture_kit::{LineFormat, capture_lines};
 
-/// 説明書を開いてから区間に入って出る起動の台本（`Leave` が読み終わりの目印）。
-const ON_BOOT: &str = r"\0\![open,readme]\![enter,nouserbreakmode]\![leave,nouserbreakmode]\e";
+/// 台本が開く行き先。
+const URL: &str = "https://example.invalid/a";
+/// 外を開いてから区間に入って出る起動の台本（`Leave` が読み終わりの目印）。
+const ON_BOOT: &str = r"\0\![open,browser,https://example.invalid/a]\![enter,nouserbreakmode]\![leave,nouserbreakmode]\e";
 
 /// 1 回の通しの結果。
 struct Run {
     /// 偽の OS が受けた呼び出し。
     calls: Vec<OsCall>,
-    /// 取り出しの呼び出しの間だけ捕まえた記録の行。
-    drain_lines: Vec<String>,
+    /// 開く 2 つの呼び出しの間だけ捕まえた記録の行。
+    open_lines: Vec<String>,
     /// 検体の根の `readme.txt`。
     readme: PathBuf,
 }
@@ -58,8 +60,9 @@ fn run(remove_readme: bool) -> Run {
     seat_for_test(&mut world, GhostSession::for_test(None, root.clone()));
     let (tx, rx) = mpsc::channel();
     world.insert_resource(Opener::from_sender(tx));
-    let ((), drain_lines) = capture_lines(LineFormat::LevelFields, || {
-        drain_readme_requests(&mut world)
+    let ((), open_lines) = capture_lines(LineFormat::LevelFields, || {
+        drain_readme_requests(&mut world);
+        open_from_world(&world, areka_placement::seat::GhostSeatId::FIRST, MENU_TAG);
     });
     world.remove_resource::<Opener>();
     let mut fake = FakeOs::default();
@@ -69,33 +72,39 @@ fn run(remove_readme: bool) -> Run {
     drop(sample);
     Run {
         calls: fake.calls,
-        drain_lines,
+        open_lines,
         readme,
     }
 }
 
-/// 台本の説明書の要求が偽の OS へちょうど 1 件、根の `readme.txt` を開く形で届く。
+/// 台本の行き先が偽の OS へちょうど 1 件届き、続けて開いた説明書は、根の `readme.txt` を開く形で 1 件届く。
 #[test]
-fn script_open_readme_reaches_the_fake_os_exactly_once() {
+fn script_open_and_the_booted_readme_reach_the_fake_os_exactly_once() {
     let run = run(false);
-    assert_eq!(run.calls.len(), 1, "開く要求: {:?}", run.calls);
-    assert_eq!(run.calls[0].file, OsString::from(run.readme.as_os_str()));
-    assert_eq!(run.calls[0].verb, Verb::Open);
+    let opened: Vec<_> = run.calls.iter().map(|c| (c.file.clone(), c.verb)).collect();
+    assert_eq!(
+        opened,
+        [
+            (OsString::from(URL), Verb::Open),
+            (OsString::from(run.readme.as_os_str()), Verb::Open),
+        ]
+    );
 }
 
-/// ファイルが無ければ取り出しが `[readme]` の WARN を 1 行だけ残し、偽の OS へは何も届かない。
+/// 説明書のファイルが無ければ `[readme]` の WARN を 1 行だけ残し、偽の OS へは台本の行き先しか届かない。
 #[test]
-fn script_open_readme_without_the_file_warns_once_and_opens_nothing() {
+fn the_booted_readme_without_the_file_warns_once_and_opens_nothing() {
     let run = run(true);
     let warns: Vec<_> = run
-        .drain_lines
+        .open_lines
         .iter()
         .filter(|l| l.starts_with("level=WARN") && l.contains("[readme]"))
         .collect();
-    assert_eq!(warns.len(), 1, "取り出しの行: {:?}", run.drain_lines);
+    assert_eq!(warns.len(), 1, "開く呼び出しの行: {:?}", run.open_lines);
     assert!(
         warns[0].contains("readme_open_skipped_missing"),
         "{warns:?}"
     );
-    assert!(run.calls.is_empty(), "開く要求: {:?}", run.calls);
+    let opened: Vec<_> = run.calls.iter().map(|c| c.file.clone()).collect();
+    assert_eq!(opened, [OsString::from(URL)]);
 }

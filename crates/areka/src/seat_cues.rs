@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use areka_ghost::sink::BootKey;
 use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId, GhostSeatMap, seat_ghost_name};
+use areka_session::readme::readme_cue::WindowOpen;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use tracing::{error, warn};
@@ -172,6 +173,17 @@ fn bind(world: &mut World, seat: GhostSeatId, boot: Option<BootKey>) {
         return;
     }
     if let Some(old) = old {
+        let windows = unread::<WindowOpen>(world, old);
+        if windows > 0 {
+            warn!(
+                target: "areka_session::readme",
+                event = "readme_requests_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                requests = windows,
+                "据え直す席の説明書の受信端に汲んでいない要求が残っていたので捨てました"
+            );
+        }
         let install = unread::<RawInstallRequest>(world, old);
         let update = unread::<RawUpdateRequest>(world, old);
         if install + update > 0 {
