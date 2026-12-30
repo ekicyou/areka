@@ -8,10 +8,10 @@
 - `Cargo.lock` が動く。依存を足す別の spec と同じウェーブで実装しない。
 
 **全体に効く約束**
-- どのタスクの終わりでも、ワークスペース全体（テストを含む）がビルドでき、触ったクレートのテストが緑であること。後のタスクで使う部品の「未使用」の警告は `#[cfg_attr(not(test), expect(dead_code, reason = "…"))]` で抑え、使うタスクで外す。全体テストは `/kiro-complete` で 1 回走らせる（2.9 だけは、そのスクリプトを変えるので別に走らせる）。
+- どのタスクの終わりでも、ワークスペース全体（テストを含む）がビルドでき、触ったクレートのテストが緑であること。後のタスクで使う部品の「未使用」の警告は `#[cfg_attr(not(test), expect(dead_code, reason = "…"))]` で抑え、使うタスクで外す。全体テストは `/kiro-complete` で 1 回走らせる（2.10 だけは、そのスクリプトを変えるので別に走らせる）。
 - 触らないファイル: 根の `Cargo.toml`、`areka-shiori-host` と `areka-shiori-host-ipc`、`shiori3.rs`、`client.rs`、`boot_config.rs`、`MountModel`、`GhostBootOptions`、`areka-kanade` の `shiori/probe.rs`。
 - 1,000 行の番人がある。`runtime.rs` に足すのは、この spec の全部を合わせて 60 行まで、`actor.rs` に足すのは呼び出しの数行だけにする。
-- 触るクレートの外に、本文を文字列で調べるテストがある（2026-12-30 の時点）。`crates/areka/src/session_tests/` の `session_end_deadline_body_tests.rs`（期限つきの降ろしを呼ぶ行を 4 行に固定）と `log_history_convention_body_tests.rs`、`crates/areka/src/tick_gate_config_producers_tests.rs`（`seat_reaper.rs` も読む）、`crates/log-capture-kit/tests/` の `file_length_guard_test.rs`（1,000 行の番人）。6 と 7 のタスクと 2.1・2.7 では、触ったクレートのテストに加えて、当たる物を名前で絞って走らせる。
+- 触るクレートの外に、本文を文字列で調べるテストがある（2026-12-30 の時点）。`crates/areka/src/session_tests/` の `session_end_deadline_body_tests.rs`（期限つきの降ろしを呼ぶ行を 4 行に固定）と `log_history_convention_body_tests.rs`、`crates/areka/src/tick_gate_config_producers_tests.rs`（`seat_reaper.rs` も読む）、`crates/log-capture-kit/tests/` の `file_length_guard_test.rs`（1,000 行の番人）。6 と 7 のタスクと 2.1・2.8 では、触ったクレートのテストに加えて、当たる物を名前で絞って走らせる。
 - 決定論のテストは時計を待たない形で書く。期限は過去か 60 秒先に置き、「止まっている」ことは偽の相手が送る合図で確かめる。
 - 6.2 が済んでから 6 と 7 の全部が済むまでは、DLL を待っている最中に終わると長く待つ。この間の状態は利用者に届けない（全部を 1 つの PR で着地させる）。
 - コード・テストの名前・コメントに、spec の名前、要件の番号、タスクの番号、競合の表の番号を書かない。
@@ -33,8 +33,8 @@
 
 - [ ] 1.2 隣の spec の着地の様子を見て、合わせ方を決める
   - `ghost-communicate` のコードが `main` に在れば、起こす入口の引数の束 `BootParts` は既に在る。そのときは 6.1 で新しく作らず、欄を足す。`property-catalog-lists`・`system-property-values`・`currentghost-property-others` が同じ引数の形を変えていれば、その形に合わせる
-  - `ghost-fmo` が先に着地していれば、同 spec はこの spec に `modulestate` の語（`makoto-ghost:running`・`makoto-shell:running`）を足すよう求めている。`config-parse-diagnostics` が先に着地していれば、鍵 `makoto` の登録を求めている。どちらもこの spec の設計に無いので、当たるときは開発者に諮り、決めを `design.md` とこの計画へ書いてから進む
-  - `actor.rs`・`runtime.rs`・`ghost_seats_shutdown.rs`・`session_end.rs`・`actor_translate.rs` を変えた spec を調べ、kanade の知らせの種類が増えていれば、2.7 で「捨てない」側に入ることを確かめる
+  - `config-parse-diagnostics` のコードが `main` に在れば 2.4 を、`ghost-fmo` のコードが在れば 7.7 を行うと決める。まだなら、どちらも相手が自分の spec の中で行うので、この spec では何もしない。中身は設計の「ほかの spec との順」に在る
+  - `actor.rs`・`runtime.rs`・`ghost_seats_shutdown.rs`・`session_end.rs`・`actor_translate.rs` を変えた spec を調べ、kanade の知らせの種類が増えていれば、2.8 で「捨てない」側に入ることを確かめる
   - 完了の状態: 相手ごとの「着地したか・この spec がすること・受け持つタスク」の表が `research.md` にある
   - _Boundary: spec 文書_
   - _Dispatch: standard — 隣の spec の決めとの照合に判断が要る_
@@ -130,16 +130,26 @@
   - _Dispatch: mechanical — 引数と戻りの形を設計が与え、今の決定の順をそのまま移す_
   - _Requirements: 3.1, 3.4, 8.2_
 
-- [ ] 2.4 (P) 片側のフォルダの `descript.txt` から `makoto,` と `charset` を読む
-  - 書かれた順の DLL の名前と、`charset` の生の値を返す。ファイルが無ければ黙って空、読めなければ警告 1 件と空を返す
+- [ ] 2.4 （条件つき）設定ファイルの読む鍵に `makoto` を登録する
+  - 条件: 1.2 で、`config-parse-diagnostics` のコードが `main` に在ると分かったとき
+  - 鍵 `makoto` を、ゴーストとシェルの両方で、大小を区別しない鍵として登録する。登録しないと、2.5 の読み手を組めない
+  - 完了の状態: ゴーストとシェルの `descript.txt` に書いた `makoto,` と `Makoto,` が、未対応にも知らない鍵にも数えられず、バルーンでは今までどおり数えられるテストが緑
+  - _Boundary: 設定ファイルの鍵の登録（areka-parsers）_
+  - _Depends: 1.2_
+  - _Dispatch: mechanical — 今ある登録に 1 行足す_
+  - _Requirements: 1.1, 1.2, 1.9_
+
+- [ ] 2.5 (P) 片側のフォルダの `descript.txt` から `makoto,` と `charset` を読む
+  - 書かれた順の DLL の名前と、`charset` の生の値を返す。ファイルが無ければ黙って空、読めなければ警告 1 件と空を返す。2.4 を行ったときは、設計の「ほかの spec との順」のとおり、登録した鍵の表で読む
   - `[a.dll,b.dll]` は `,` で分け、前後の空白と空の要素を捨てる。閉じていない括弧はそのまま名前として扱う。フォルダの外を指す要素ごとに警告を 1 件書き、値は変えない
   - 兄弟テストで、設計のテストの表の場合（値なし・空・1 つ・複数・閉じていない括弧・鍵の大小・Shift_JIS のファイル・警告の件数・ファイルなし）を固定する
   - 完了の状態: areka-parsers のテストが緑で、`MountModel` に差分が無い
   - _Boundary: MakotoDecl_
+  - _Depends: 2.4_
   - _Dispatch: standard — 読み方は設計が決めるが、分け方と失敗の扱いを新しく書く_
   - _Requirements: 1.1, 1.2, 1.5, 1.6, 1.8, 1.9, 9.1_
 
-- [ ] 2.5 (P) MAKOTO/2.0 の要求を組み立てる
+- [ ] 2.6 (P) MAKOTO/2.0 の要求を組み立てる
   - 台詞から CR・LF・NUL を除いて数え、設計の並びの全体を 1 度に符号化する。表せない文字があれば、置き換えずに誤りとその数を返す
   - 兄弟テストで、UTF-8・Shift_JIS・ISO-2022-JP のバイト列、改行と NUL、表せない文字を固定する
   - 完了の状態: 要求のテストが緑で、`shiori3.rs` と `client.rs` に差分が無い
@@ -147,17 +157,17 @@
   - _Dispatch: standard — 口の形は設計が与えるが、除いて数える所と置き換えの判定を新しく書く_
   - _Requirements: 2.1, 2.5, 3.5, 3.8, 9.1_
 
-- [ ] 2.6 MAKOTO/2.0 の応答を読む
+- [ ] 2.7 MAKOTO/2.0 の応答を読む
   - 応答を、翻訳の結果・204・使えない（理由つき）の 3 つに分ける。`MAKOTO/` で始まらない応答では `Charset` を渡さない
   - `String` の値は先頭の半角の空白を 1 つだけ除く。共通の読み手は空白を全部落とすので、値だけを同じ文字コードで読み直す
   - 兄弟テストで、設計のテストの表の場合（200・空の `String`・先頭の空白 2 つ・`String` なし・204・ほかの番号・見出しの大小と順・知らない見出し・同じ見出し 2 つ・無いか読めない `Charset`・壊れた並び・`SHIORI/3.0 500`）を固定する
-  - 2.5 と同じファイルを変えるので並べない
+  - 2.6 と同じファイルを変えるので並べない
   - 完了の状態: 応答のテストが緑で、`shiori3.rs` と `client.rs` に差分が無い
   - _Boundary: MakotoCodec_
   - _Dispatch: standard — 応答の表は設計が与えるが、値の読み直しを新しく書く_
   - _Requirements: 2.2, 2.3, 2.4, 2.7, 3.2, 3.3, 3.6, 3.8, 9.1_
 
-- [ ] 2.7 (P) kanade が、溜まった通知を捨てるかを尋ねて捨てる
+- [ ] 2.8 (P) kanade が、溜まった通知を捨てるかを尋ねて捨てる
   - 翻訳の口の束に「捨てるか」を答える口を足し、束を直に組む所の全部（素通し・翻訳のテスト・ゴーストの起動）を同じタスクで直す。分けるとビルドが壊れる。ゴーストの起動は、ここでは素通しの口を渡す
   - メッセージを 1 通受けるたびに尋ね、真なら `Tick`・`Mouse`・`ChoiceTimeoutDue` だけを捨てる。ほかは今までどおり処理する。捨てた数は、kanade が止まるときに `debug` で 1 件書き、0 件なら書かない
   - 判定と数えるところは新しいファイルに置く
@@ -168,8 +178,8 @@
   - _Dispatch: standard — 捨てる種類は設計が決めるが、数えて止まるときに書く仕組みを新しく書く_
   - _Requirements: 7.3, 8.1, 8.2, 9.1_
 
-- [ ] 2.8 受けた台詞をそのまま返す、試験用の MAKOTO の DLL のクレートを足す
-  - 今の従来の口の試験用の DLL にならい、受けた台詞をそのまま 200 で返す DLL（出力は `makoto.dll`）を作る。渡されたメモリは DLL が解放し、応答は新しく確保する。依存は、2.10 で使う分もここで書く
+- [ ] 2.9 受けた台詞をそのまま返す、試験用の MAKOTO の DLL のクレートを足す
+  - 今の従来の口の試験用の DLL にならい、受けた台詞をそのまま 200 で返す DLL（出力は `makoto.dll`）を作る。渡されたメモリは DLL が解放し、応答は新しく確保する。依存は、2.11 で使う分もここで書く
   - 束縛の指示書と一覧、束縛の見張りの許可の表、`Cargo.lock`、`THIRD-PARTY-NOTICES.md` を直す。根の `Cargo.toml` は変えない
   - ワークスペース全体を建てて試すので、ほかのタスクと並べない
   - 完了の状態: `target\i686-pc-windows-msvc\debug\makoto.dll` ができ、`cargo run -p tool-bindings -- --check` と `tools/bindings-api-guard.ps1` が緑
@@ -177,7 +187,7 @@
   - _Dispatch: mechanical — 今ある試験用の DLL の形を写し、登録先を設計が全部挙げている_
   - _Requirements: 4.8, 9.3_
 
-- [ ] 2.9 試験用の DLL の 32 ビット版を、全体テストが先に建てるようにする
+- [ ] 2.10 試験用の DLL の 32 ビット版を、全体テストが先に建てるようにする
   - `tools/test-all.ps1` の「build i686 artifacts」の段に足し、冒頭の説明の DLL の数を直す。同じ一覧を写している `.claude/skills/release/procedure.md` の i686 の建て方にも足す。足さないと、8 の後のリリースの確かめが、DLL が無いことで赤になりうる
   - `tools/package.ps1` は変えず、配布物の許した exe と DLL の一覧に `makoto.dll` が無いことを確かめる
   - 全体テストのスクリプトを変えるので、このタスクでは排他テストの机を取って `tools/test-all.ps1 -License` を 1 回走らせる
@@ -186,15 +196,15 @@
   - _Dispatch: mechanical — 今ある段に 1 つ足す_
   - _Requirements: 9.5, 9.6_
 
-- [ ] 2.10 試験用の DLL の応答を、隣の設定ファイルで選べるようにする
-  - 設計の表の `append`・`reply_charset`・`status` の 3 行を読み、そのとおりに答える。設定ファイルが無ければ 2.8 のまま
+- [ ] 2.11 試験用の DLL の応答を、隣の設定ファイルで選べるようにする
+  - 設計の表の `append`・`reply_charset`・`status` の 3 行を読み、そのとおりに答える。設定ファイルが無ければ 2.9 のまま
   - 設定の読みと応答の組み立ては純粋な関数に分け、x64 の単体テストで、3 行・組み合わせ・知らない行・Shift_JIS での応答を固定する
   - 完了の状態: このクレートの単体テストが緑で、i686 の DLL が建つ
   - _Boundary: makoto-testdll_
   - _Dispatch: standard — 設定の行は設計が決めるが、読みと応答の組み立てを新しく書く_
   - _Requirements: 9.3, 10.2_
 
-- [ ] 2.11 試験用の DLL に、失敗・無応答・途中の終わり・降ろしの印の働きを足す
+- [ ] 2.12 試験用の DLL に、失敗・無応答・途中の終わり・降ろしの印の働きを足す
   - 設計の表の `load=fail`・`hang=request`・`hang=unload`・`exit=request`・`unload_mark` を足す。印のファイルには、読み込みのときに受け取ったフォルダのパスを書く
   - 設定の読みは x64 の単体テストで固定する。働きそのものは、本物の補助のプロセスで 8.1（印）・8.3・8.5・8.6 と、実機の 9.6・9.8（降ろしで戻らない）で確かめる
   - 完了の状態: このクレートの単体テストが緑で、設計の表の全行が読め、i686 の DLL が建つ
@@ -245,7 +255,7 @@
   - 使えない応答の `warn` には、元のイベントの ID（空なら `none`）と理由を書く。表せない文字の台詞は送らない
   - 完了の状態: 5 行の結果・状態・記録の段と件数のテストが緑で、表せない文字のときに往復が起きない
   - _Boundary: MakotoLink_
-  - _Depends: 2.6_
+  - _Depends: 2.7_
   - _Dispatch: standard — 表は設計が与えるが、往復と記録のつなぎを新しく書く_
   - _Requirements: 2.3, 2.4, 2.5, 3.5, 9.1_
 
@@ -306,7 +316,7 @@
   - 片側の宣言から、設計の「DLL の決め方」の表のとおりに DLL の列を作る。`makoto.dll` の有無を調べられないときは使うことにし、`makoto.x64.dll` と `alias.txt` は見ない。同じ名前が 2 回あれば 2 本とする
   - 完了の状態: 表の全行と、`alias.txt`・`makoto.x64.dll` を置いても変わらないことのテストが緑で、0 本のときに記録が出ない
   - _Boundary: makoto_wiring_
-  - _Depends: 2.4, 3.1_
+  - _Depends: 2.5, 3.1_
   - _Dispatch: mechanical — 表が全部の場合を決めている_
   - _Requirements: 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 9.1_
 
@@ -402,12 +412,12 @@
   - `boot_wired` の引数を設計の `BootParts` に束ね、今の入口は同じ値を詰めて渡す。働きは変えない。1.2 で `BootParts` が既に在ると分かったら、作らずにそれを使い、この先のタスクで欄を足す
   - 完了の状態: areka-ghost と areka-session の今のテストが、変えないまま緑で、clippy の引数の数の警告が無い
   - _Boundary: GhostRuntime の結線（boot_wired・runtime_gate）_
-  - _Depends: 2.7_
+  - _Depends: 2.8_
   - _Dispatch: mechanical — 引数を構造体に移すだけ_
   - _Requirements: 8.2_
 
 - [ ] 6.2 ゴーストが鎖の入れ物を持ち、差し込み口がそれを呼ぶ
-  - 鎖の作り方を渡せる入口をテスト用に足し、偽の相手の形で鎖を組む。差し込み口と「捨てるか」の口は、いつも鎖の入れ物を呼ぶ形にし、2.7 の仮の口を置き換える。今の入口が渡す本番の形は、6.3 まで 0 本とする
+  - 鎖の作り方を渡せる入口をテスト用に足し、偽の相手の形で鎖を組む。差し込み口と「捨てるか」の口は、いつも鎖の入れ物を呼ぶ形にし、2.8 の仮の口を置き換える。今の入口が渡す本番の形は、6.3 まで 0 本とする
   - 入れ物はゴーストごとに持ち、外から読めるようにする。手動で分解する道では写しを捨てる。起動は DLL の読み込みを待たない
   - `areka-session` が使う型（入れ物・側・DLL 1 本の材料・相手の口とその失敗の型・終わらせる手の置き場・上限の値）を `lib.rs` から公開し、公開した部品の「未使用」の抑えを外す。通しのテスト（`tests/ghost`）が使う入口 `boot_with_makoto` と、引数の束・鎖の作り方の型も公開する
   - 完了の状態: 偽の SHIORI と偽の MAKOTO で起こしたゴーストの最初の台詞に、両側の語が順に付く。読み込みの遅い DLL でも起動の関数はすぐ戻り、挨拶に変換が効く
@@ -526,12 +536,22 @@
   - _Dispatch: standard — 縮める値は設計が決めるが、覚える所と捨てる所を新しく書く_
   - _Requirements: 6.6, 7.1, 7.3_
 
+- [ ] 7.7 （条件つき）FMO の `modulestate` に、動いている MAKOTO の語を載せる
+  - 条件: 1.2 で、`ghost-fmo` のコードが `main` に在ると分かったとき
+  - その側に使える DLL が 1 本でも在る間、`makoto-ghost:running`・`makoto-shell:running` を `shiori:running` の後にこの順で足す。鎖の入れ物に、側ごとに「使える DLL が在るか」を待たずに答える口を足して使う
+  - 読み込みの完了と途中で外れることは、FMO の系が前の値と比べて見つけ、組を書き直す。変化が無い間は書き直さない
+  - 完了の状態: 両側・片側だけ・0 本・読み込み中・外れた後のそれぞれで語の並びが設計どおりになり、外れた後の次の系の実行で書き直しが 1 回だけ頼まれるテストが緑。語を足さないゴーストの今の FMO のテストも緑
+  - _Boundary: FMO の行の組み立て（areka-session）・MakotoHost（語を足すための統合のタスク）_
+  - _Depends: 1.2, 6.3, 7.1_
+  - _Dispatch: standard — 語と順は設計が決めるが、変化の見つけ方をつなぐ_
+  - _Requirements: 4.7, 6.3_
+
 - [ ] 8. 本物の補助のプロセスで通す（areka-ghost の通しのテスト）
 - [ ] 8.1 両側の DLL の読み込みから、変換・終了までを通す
   - 試験用の DLL と設定ファイルを両側に置いたゴーストの置き場を作り、成果物を探す今の関数を同じテストの中へ公開して使う。SHIORI は偽物とし、上限は引数で渡して環境変数は使わない。i686 の成果物が無いときは、建て方を書いて失敗させる
   - 完了の状態: x64 の areka-ghost のテストの中で、挨拶に両側の語が順に付き、終了で両方の印がそれぞれの側のフォルダのパスを持って書かれ、補助のプロセスが DLL 1 本に 1 つずつ起きて残らない
   - _Boundary: makoto_helper_e2e_test_
-  - _Depends: 2.11, 6.8_
+  - _Depends: 2.12, 6.8_
   - _Dispatch: standard — 筋書きは設計が与えるが、置き場と観測を新しく書く_
   - _Requirements: 2.1, 2.2, 4.1, 4.2, 4.3, 4.8, 5.1, 5.5, 7.1, 9.3, 9.4_
 
@@ -581,7 +601,7 @@
   - 要件と違う所は、直せるものはここで直して確かめ直す。設計を変えないと直せないものは、結果を添えて止める（9.2〜9.8 も同じ）
   - 完了の状態: `research.md` に、使った版・置き方・3 通りの台詞と記録の行が日付つきであり、配布物はリポジトリに入っていない
   - _Boundary: 実機の確認_
-  - _Depends: 1.7, 1.8, 1.9, 7.6, 8.7_
+  - _Depends: 1.7, 1.8, 1.9, 7.7, 8.7_
   - _Dispatch: standard — 結果を見て直すかを決める_
   - _Requirements: 5.1, 5.5, 10.1, 10.3_
 
@@ -666,6 +686,6 @@
   - `.kiro/steering/structure.md` の試験用の DLL の一覧（働きを隣の設定ファイルで選ぶことも書く）と、`crates/areka-shiori-client/README.md` の建て方を直す
   - 完了の状態: README の建て方のとおりに打つと `makoto.dll` が建ち、`structure.md` の一覧に出力名と設定ファイルの名前がある
   - _Boundary: 文書（structure.md・README）_
-  - _Depends: 2.11_
+  - _Depends: 2.12_
   - _Dispatch: mechanical — 今ある一覧の形に 1 つ足す_
   - _Requirements: 9.3_
