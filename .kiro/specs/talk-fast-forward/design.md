@@ -185,7 +185,7 @@ graph TB
 - `areka-input/src/balloon_released.rs`（`click-wait-tag` が作る）・`balloon_pressed.rs`（193）・`choice_drain.rs`（500）・`user_break.rs`（460）・`shell_box_handler.rs`（406）。
 - `areka-runtime/src/talk_wait.rs`（`click-wait-tag` が作る）: `TalkWaitDesk::passed`。
 - `areka/src/mcp/check_script_judge.rs`（187）: 値の誤りの点。
-- 数や一覧を固定するテスト: `areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, strict_judges_tests.rs, zorder_wiring_tests.rs}`・`areka-session` の `runtime_boot_tests.rs`（受け口は 17 本で最後は他のゴーストとの線、という数と並びの説明）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルに `again_hold.rs` を足す）。
+- 数や一覧を固定するテスト: `areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, consumer_ledger_parallel_tests.rs, strict_judges_tests.rs, zorder_wiring_tests.rs}`・`areka-session` の `runtime_boot_tests.rs`（受け口は 17 本で最後は他のゴーストとの線、という数と並びの説明）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルに `again_hold.rs` を足す）。
 
 ## System Flows
 
