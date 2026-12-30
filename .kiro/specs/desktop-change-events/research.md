@@ -390,3 +390,42 @@ F1 をすすめる。正典を引き直して中身を確かめた spec が、�
 | R8 | 前の 2 本が着地した後の部品の名前と置き場 | 実装を始めるときに `origin/main` で見る |
 
 R1 と R2 は、壁紙を作り始める前に結果が要る。外れると骨組みが変わる。
+
+## 13. 設計の段の追記（2026-12-30）
+
+### 調べ方と読んだもの
+
+- 種別は「今ある仕組みの拡張」で、軽い調べ（light discovery）にした。OSE と SPV の `design.md`・`tasks.md`、今の `boot.rs`・`ghost_swap`・`runtime_boot.rs`・`other_ghost_notice.rs` を読んだ。
+- 使ったスキル: `kiro-spec-design`（手順と関門）・`japanese-writing`（文章の決まり）。
+- Microsoft の文書を引き直した: [`CM_Register_Notification`](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification)・[`CM_Unregister_Notification`](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_unregister_notification)・[`RegNotifyChangeKeyValue`](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regnotifychangekeyvalue)・[`IDesktopWallpaper::GetStatus`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-idesktopwallpaper-getstatus)・[`GetWallpaper`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-idesktopwallpaper-getwallpaper)。
+
+### 分かったこと
+
+| 事 | 根拠 | 設計への影響 |
+|---|---|---|
+| 呼び戻しの中で `CM_Unregister_Notification` を呼ぶと止まり合うことがある。この関数は走っている呼び戻しの終わりを待つ。控えは取り消しの後に落とす | 文書 | 登録と取り消しを専用のスレッドが持つ。呼び戻しは送るだけ |
+| 先に登録し、次に一覧を読む。間につながった機器は両方に出る。今ある機器は知らせに出ない | 文書 | 一覧は控えるだけにし、合図の来た機器だけを検出として渡す |
+| `RegNotifyChangeKeyValue` は 1 回の変化で 1 回だけ知らせる。登録したスレッドが終わると合図が立つ | 文書 | 専用のスレッドで登録する。合図の後は、登録し直してから読み直しを頼む |
+| `GetWallpaper` に NULL を渡すと、モニターごとに画像が違うかスライドショーの間は空が返る | 文書 | モニターごとの読みだけを使う（SPV と同じ） |
+| 設計が使う名前から束縛を作れる。`CM_NOTIFY_EVENT_DATA` は共用体 `u.DeviceInterface.SymbolicLink` を持つ形で出る（R7 の答え） | `windows-bindgen` 0.103.1 を作業木の外で動かした。生成だけで、Windows での組み立てはしていない | 手で書く型は無い |
+| 席の番号は `boot_runtime` の時点では分からない。門は `gate::bind_pending`（呼び元 2 つ）で席へ結ばれる | `ghost_seats.rs`・`ghost_session_runtime.rs` | 壁紙の `init` の印も同じ形で預けて結ぶ |
+| 起動の相は `Debug` も `Clone` も持たない | `schedule/types.rs` | 残りの列を相に持たせられる（K2） |
+
+### まとめて考えたこと
+
+- **1 つの形にまとめた物**: 3 種のまとめは同じ `Batch`。窓の知らせとレジストリの合図は、同じ `Wallpaper` の知らせに合流する。起動の知らせは、イベントの列を返す 1 つの関数にした。
+- **有る物を使った所**: 列・置き場・立て直し・配り・復帰の見分けは前の 2 本。ハッシュは標準の `DefaultHasher`。外のクレートは足さない。
+- **減らした所**: 壁紙の番人の部品・機器の値を UI と分け合う表・名前が付くまでの読み直し・`SHAppBarMessage`・`WM_THEMECHANGED` の受け口は作らない。どれも、測って要ると分かったら `design.md` の表の「直す所」に足す。
+
+### 設計で気付いた危うい所
+
+- **待たせた壁紙の知らせ**: 復帰の後の時刻でまとまりを開くと、それより前に始めた読みが使えず、待ち続ける。`settle_held` で `Wallpaper` を捨てて防ぐ。
+- **機器が名乗る文字**: USB の機器の名前は機器の側が自由に決められる。制御文字を除かないと、Reference の区切りと SHIORI の要求が壊れる。
+- **テーマの手がかり**: 壁紙だけを替えても `CurrentTheme` が `Custom.theme` へ替わる疑いが在る（知識）。M6 で確かめる。
+- **機器の値の時点**: 検出の直後は、クラスと製造者の名前がまだ無いことが在りうる（知識）。M5 で確かめる。
+
+### 関門の結果
+
+- 機械の確かめ: 要件の 77 個の番号が全部、対応の表に在る。境界の 4 節とファイルの一覧は埋まっている。
+- 1 回目の見直しで 2 つ直した: 待たせた壁紙の知らせの扱いと、機器の値の読みが失敗したときの扱い。2 回目で直す所は無かった。
+- タスクの見込みは 24。
