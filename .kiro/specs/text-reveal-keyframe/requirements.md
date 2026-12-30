@@ -68,7 +68,7 @@ brief が決めずに残した点は、推奨案か仮の案で書いた。該�
 **Objective:** As a 今あるゴーストとバルーンの利用者, I want 更新しても台詞の見え方が変わらないこと, so that 新しい書き方が増えても今の作品が壊れない
 
 #### Acceptance Criteria
-1. While 現れ方の指定が無いか、`none`・`fade`・今の動き・その組み合わせだけで、作者が同じ名前の `hop`・`swing` を定義していないとき, the 文字の層 shall 同じ台本と同じ時刻に、この spec の前とバイトで一致する画素を描く。
+1. While 現れ方の指定が無いか、`none`・`fade`・今の動き・その組み合わせだけで、作者が同じ名前の `hop`・`swing` を定義していないとき, the 文字の層 shall 同じ台本と同じ時刻に、この spec の前と同じ姿と不透明度を求め、同じ画素を描く。今ある `fade`・`hop`・`swing` のテストが、期待する値を変えずに通ることで確かめる。
 2. While 前項の条件が成り立つとき, the 文字の層 shall フレームを起こす時刻と記録を、この spec の前と同じにする。
 3. While バルーンの `descript.txt` にキーフレームのブレスが無いとき, the areka shall バルーンの設定の値と読み込みの記録を、この spec の前と同じにする。
 4. The areka shall 今の `fade`・`none`・`hop`・`swing` の書き方・既定の長さ・小文字の完全一致で読む決まりを変えない。
@@ -95,11 +95,11 @@ brief が決めずに残した点は、推奨案か仮の案で書いた。該�
 
 #### Acceptance Criteria
 1. When バルーンの `descript.txt` に `keyframe.名前` のブレスが在るとき, the areka shall それを、`surfaces.txt` に同じ文字で書いたときと同じ値の定義として読む（仮 1）。
-2. The areka shall 1 つの `descript.txt` に 2 つ以上の定義と合成を書けるようにし、同じ名前の重なり・合成・使えない定義の決まりを `surfaces.txt` と同じにする。
+2. The areka shall 1 つの `descript.txt` に 2 つ以上の定義と合成を書けるようにし、同じ名前の重なり・合成・使えない定義の決まりを `surfaces.txt` と同じにする。閉じていないブレスだけは 6 に従う。
 3. The areka shall キーフレームのブレスの中の行を、バルーンの設定のキーとして読まない。
 4. The areka shall ブレスの前と後ろのどちらに書かれたバルーンのキーも、今と同じに読む。
 5. If キーフレームのブレスの中に読めない行か使えない値が在るとき, then the areka shall `surfaces.txt` と同じ決まりでそこだけを無視し、バルーンの名前・ブレスの見出し・行の原文・理由を記録する。
-6. If キーフレームのブレスが閉じていないとき, then the areka shall そのブレスを定義にせず記録し、その中の行を今と同じくバルーンのキーとして読む。後ろに書かれた設定を失わないためである。
+6. If キーフレームのブレスが閉じていないとき（`}` の前に次の `{` が来たときと、`}` の無いままファイルが終わったとき）, then the areka shall `surfaces.txt` の決まりと違えてそのブレスを定義にせず記録し、その中の行を今と同じくバルーンのキーとして読む。後ろに書かれた設定を失わないためである。
 7. If 面ごとの設定ファイル（`balloons0s.txt` など）にキーフレームのブレスが在るとき, then the areka shall それを定義にせず、`descript.txt` に書くことを示す記録を残す（仮 1）。
 8. When 面ごとの設定ファイルの `text_reveal` に名前が書かれているとき, the 文字の層 shall `descript.txt` に書かれた定義をその名前で使う。
 
@@ -129,7 +129,7 @@ brief が決めずに残した点は、推奨案か仮の案で書いた。該�
 7. The 文字の層 shall `scaling` を見た目だけに効かせ、字の配置・折り返し・送りの位置を変えない。
 8. When 字にフェードと `alpha` の両方が付いているとき, the 文字の層 shall 2 つの不透明度を掛けて使う（仮 4）。
 9. The 文字の層 shall `alpha` の値を 0%〜100% に収めて使い、ほかの値はイージングの行き過ぎをそのまま使う。
-10. The 文字の層 shall 点の値の `default` を、`translate` と `rotate` では 0、`scaling` と `alpha` では 100% として扱う。
+10. The 文字の層 shall 動きを重ねる前の元の値を、`translate` と `rotate` では 0、`scaling` と `alpha` では 100% とする。点の値の `default` は文法の 2 章に従う（`add` なら何もしない数、`replace` ならそれより前に重ねた答え）。
 11. When 合成で同じ値に 2 つ以上の定義が当たるとき, the 文字の層 shall 書いた順に、文法の 4 章の `add` と `replace` の決まりで重ねる。
 12. The 文字の層 shall 普通の字・絵文字・選択肢・アンカー・印の字と、字に付いた線を、今の動きと同じ範囲で動かす。
 
@@ -157,7 +157,7 @@ brief が決めずに残した点は、推奨案か仮の案で書いた。該�
 1. If 現れ方の指定の名前がどこにも見つからないか、使えない定義のとき, then the 文字の層 shall 動きだけを付けず、並べて書かれたフェードは効かせる（仮 14）。
 2. When 前項が起きたとき, the 文字の層 shall 書かれた値と、名前が無いのか定義が使えないのかを見分けられる理由を記録する。
 3. If 現れ方の指定の並びが読めないとき（動きの後ろのフェード・2 つ以上の動きの名前・数でない長さ・余分な引数・`none` とほかの名前の並び）, then the areka shall 今と同じく、キーなら「いきなり」として扱い、台本の指示なら無視して今の現れ方を保ち、記録する。
-4. The 文字の層 shall この文書で定めた同じ理由の記録を、キー 1 つ・台本の指示 1 つ・定義 1 つにつき 1 回だけ残し、字ごと・フレームごとにくり返さない。
+4. The 文字の層 shall この文書で定めた記録を、バルーンかシェルの読み込み 1 回につき、表示する場所・名前・理由の組で 1 回だけ残し、字ごと・フレームごと・台本を先に読む働きの中ではくり返さない。
 5. While 名前か定義の間違いが在るとき, the areka shall 台詞の再生と時間を、間違いの無いときと同じに進める。
 
 ### Requirement 8: 描く範囲とほかの演出との合わせ
@@ -187,11 +187,11 @@ brief が決めずに残した点は、推奨案か仮の案で書いた。該�
 
 #### Acceptance Criteria
 1. When この spec の実装が着地したとき, the areka shall `doc/keyframe-grammar.md` に、字への当て方・字に当てられる値・バルーンの `descript.txt` の定義・定義を探す順・字に使えない定義を載せている。
-2. When この spec の実装が着地したとき, the areka shall `doc/keyframe-grammar.md` に、字の `hop`・`swing` が文法の `hop`・`swing` と違う値であることを載せている。
+2. When この spec の実装が着地したとき, the areka shall `doc/keyframe-grammar.md` に、字の `hop`・`swing` が文法の `hop`・`swing` と違う値であることを載せている。長さの上書きが `time` だけに効くことは、`delay` か `rate` の在る定義の例で示す。
 3. When この spec の実装が着地したとき, the areka shall `doc/compat-architecture.md` §8 の `text_reveal` の行を、新しい書き方に合わせている。
 4. When この spec の実装が着地したとき, the areka shall `doc/compat-architecture.md` §8 に、キーフレームのブレスを書いた `descript.txt` を SSP に読ませた結果を載せている（仮 1）。
 5. The areka shall 台本の検査の見本に、定義の名前を書いた `\![text,reveal,…]` を含める。
-6. The areka shall 要件 1〜8 と要件 9 の 1〜4 の振る舞いを、時刻を外から与える決定論のテストで確かめる。
+6. The areka shall 要件 1〜8 と要件 9 の 3・4 の振る舞いを、時刻を外から与える決定論のテストで確かめる。描いた画素に関わる要件（5 の 6〜8・8 の 1・9 の 1・2）は、画素のテストでも確かめる。
 
 ## 仮に決めたこと（要件の話し合いで確かめる）
 
