@@ -316,3 +316,120 @@
 - `sakura-time-critical`: 区間の控えを `carry_notes` で付け替える。
 - `talk-fast-forward`: 進める操作は `\![embed]` の区切りを解かない。
 - `roadmap.md`: 本 spec の前提に `click-wait-tag` を足す（次の棚卸）。網羅台帳の `owner` と `owner_count` の登記は行っていない。
+
+## 13. 設計の討議の後の変更（2026-12-30）
+
+設計の検証（`design-validation.md`）と討議の決めを `design.md` に入れた。12 章の次の記述は、この章で置き換わる。12 章の本文は、調べた時点の記録として直していない。
+
+| 12 章の記述 | 今の決め |
+|---|---|
+| 12.1「文字の層は変えない」、12.3「削った物: 文字の層の変更」 | 文字の層に継ぎ目の印（`actor_seam.rs`）を足す。タグの前の選択肢は継ぎ目の後も選べ、開いたアンカーは 1 つの範囲・1 つの ID のまま続く（開発者が、検証レポートの案 A を退けて決めた） |
+| 12.1「残らない物は 4 種類」 | 5 種類。文字の層の選択待ちの状態と、`EmoTextSink`・`SerikoSink` が落ちる時に送る終わりの知らせが抜けていた |
+| 12.1「⑴⑶ は組み立てが受け取って合図を出し直す」 | アンカーは出し直さない。区切りのトークが閉じを補わず、文字の層が印を保つ。瞬間表示の区間（`sakura-time-directives`）は、出し直すままである |
+| 12.1「続きの始まりは次の刻みになる」 | 次の刻みを待たない（開発者がじかに決めた）。起点は最後の刻みの時刻で、`Playback::resolve_choice`・`release` と同じく `advance_to_last_tick` で配る。時刻が進まない周の続きだけ、次の刻みへ回す |
+| 12.3「実装は今の要件が求める 3 欄だけ」 | 3 欄のまま。アンカーの欄は ID と引数でなく、開いたままかの真偽になった |
+| 12.4「`click-wait-tag` が先に入らないと…タスクが 3 つ増える」、12.1「先にするのを勧める」 | `click-wait-tag` の実装は前提である。本 spec が土台を作る道は外した |
+| 12.5 の `click-wait-tag` への申し送り（1 点） | 4 点（`design.md`「`click-wait-tag` の約束を変える 4 点」） |
+
+討議の後に読んだソース（机上。ビルドもテストもしていない）:
+
+- `areka-emo-text` の `actor_choice_wait.rs`・`actor_held.rs`・`actor_append.rs`・`state_append.rs`・`state_anchor.rs`・`sink.rs`・`actor.rs`（先渡しと追記の始まり）: 選択肢が済みになる道と、アンカーの印が下りる道を確かめた。`TextMsg::TalkEnded` は選択待ちを閉じるほかに `release_talk`（作業の入れ物を戻す）を呼ぶ。
+- `areka-seriko` の `actor_sink.rs`・`actor.rs`: `SerikoMsg::TalkEnded` は受け箱の容量を返すだけである。
+- `areka-sakura` の `playback.rs`（`tick`・`resolve_choice`・`release`・`begin`・`advance_to_last_tick`・`close_main_keeping_choices`）: 解いた続きを最後の刻みまですぐ配る道と、選択肢の引き継ぎで流れが残ることを確かめた。
+- `impl Drop` と `impl CueSink` の全部（`crates/` を検索）: 落ちる時に何かを送る受け口は 6 つ。受け口を包む `StrictTap`・`ScopeGate` は、選択待ちの知らせを内側へ渡している。
+
+確かめていない事: 寿命の判断の式、交代モードの門、`translate::before`、kanade の選択待ちの帳簿が「選択待ちへの追記の中の `\![embed]`」で保たれること、続きをすぐ始めた時に文字の層が字を切らないこと。どれも設計に「机上」と書いた。
+
+## 14. タスク分解で守る条件
+
+`/kiro-spec-tasks sakura-embed-directive` を走らせる人（別のモデルでもよい）への条件。この章だけで読めるように書く。詳しい中身は `design.md` の同じ名前の節に在る。
+
+### 14.1 前提
+
+- **`click-wait-tag` の実装が `main` に入っていること。** 入っていなければ、本 spec の実装のタスクを始めない。本 spec は、続きの 1 本の土台（`TalkMeta::follows_up`・`Follow`・`FollowStage`・`TalkWaitMsg::FollowBegan`・出口の規則 3・`TalkLifecycleSignal::FollowsUp`・`actor_replies.rs` の `AfterTrip`・`WaitMark::FollowUp`）を作らない。土台を作るタスクを足してはいけない。
+- 設計の討議は済んでいて、決まっていない点は無い。
+- この文書だけのウェーブでは、Windows のビルド・テスト・SSP の測りを 1 つもしていない。設計の「机上」は、コードを読んだだけの推論である。
+
+### 14.2 最初のタスク: SSP の実機の測り
+
+実装のタスクより前に置く。同じタスクで、着手の時の測り直し（下の 14.5 の行数、`sakura-time-directives`・`sakura-time-critical` が入っているか）も行う。
+
+| # | 測る項目 | 仮の答え | 外れたら直す所 |
+|---|---|---|---|
+| 1 | 返事の末尾の `\e` の後、タグの後ろが出るか | 出ない | `on_reply` でつなぐ前に返事の末尾の `\e` を外す。要件 2.7・§8 |
+| 2 | 返事に `OnTranslate` が掛かるか | 掛からない | `on_reply` の前に返事だけを翻訳へ回す。要件 2.9・§8 |
+| 3 | `SenderType` の綴り | `internal,embed` | `ScriptOrigin::EMBED`。要件 6.1 |
+| 4 | 待つ間の見え方と、待ちの間のクリック | 印なし・表示を保つ・クリックは解かない | 要件 3.3・5.5・§8 |
+| 5 | 返事の `SecurityLevel: external` が効くか | 続きを下げる | 要件 6.6・§8（上がる向きには直さない） |
+| 6 | 継ぎ目をまたいで続く効果（`\f`・スコープ・`\_a`〔範囲と ID が 1 つのままか〕・`\_q`・`balloonwait`・`nouserbreakmode`・`\![set,balloontimeout]`） | 全部続く。アンカーは 1 つの範囲のまま | **直さない。止めて報告する** |
+| 7 | タグの前の選択肢は、タグの後ろが済んだ後に選べるか。待ちはいつ始まるか | 選べる。待ちは最後の続きの終わりで始まる | **直さない。止めて報告する** |
+| 8 | タグの後ろに `\-` が在る台本を、タグより前で中断した時に終了するか | 終了しない | 終わりの理由を台本の全体から読む |
+| 9 | `OnBalloonBreak`・`OnBalloonClose`・`OnBalloonTimeout` の中断位置と `Reference0` は、返事で置き換えた後の全体か | areka は最後の続きの台本（返事 ＋ 後ろ）が基準 | §8 の行だけ |
+| 10 | 待ちの無い自分呼びのくり返しの速さ | 測るだけ | §8 の「1 刻みに 1 周」の行に SSP の値を書き添える |
+
+- **6 と 7 の決まり**: SSP の答えが仮の答えと違ったら、設計を SSP に合わせて直さない。測った結果を開発者に報告して、決めを待つ。選択肢とアンカーが「じかに書いた時と同じに動く」ことは、開発者が決めた働きである。待つ間、6・7 に関わらないタスク（型・読み・受け口・kanade の判断）は進めてよい。
+- 骨組み（区切りで止めて次のトークへ渡す）が変わる答えが出た時も、止めて報告する。
+- 1〜5・8〜10 が外れた時は、表の右の所を直すタスクを足す。
+
+### 14.3 最後のタスク: Windows の実機の確かめ
+
+全部の実装と文書の後に置く。`design.md`「実機の確かめ」の 6 点（待つ間にバルーンが閉じない・継ぎ目で字が動かない・くり返しで周の間隔がずれていかない・待ちの間のダブルクリック・待ちの無いくり返しを 10 分・選択肢とアンカーをマウスで）。外れた時の直す所も、その表に在る。
+
+### 14.4 先に書いて、失敗するのを見るテスト
+
+次のテストは、実装より前に書き、失敗する（赤になる）のを見てから実装する。タスクの文に「先にテストを書き、失敗を確かめる」と書く。
+
+| テスト | ファイル | 確かめる事 |
+|---|---|---|
+| 遅れとずれ | `crates/areka-sakura/src/playback_seam_tests.rs` | 待ちを持つ周を N 周つないだ時、続きの最初の合図が刻みを足さずに配られ、N 周目の合図の時刻が、じかに 1 本に書いた台本と同じである（周ごとに遅れが積もらない） |
+| 歯止め | 同じファイル | 時刻が進まない周（返事が `\![embed,OnX]` だけ）の続きは、開始の中で合図を配らず、次の刻みで始まる。刻み 1 回につき、区切りに着く周は 1 つまで。閉じる指示が、次の刻みより前に効く |
+| 選択肢（文字の層） | `crates/areka-emo-text/src/actor_seam_tests.rs` | 「続く」の知らせの後、追記の先渡しと合図が届いても、前の選択肢が済みにならず、その後の選択待ちで押せる |
+| アンカー（文字の層） | 同じファイル | 開いたまま「続く」→ 追記 → 字 → 閉じ、で範囲が 1 つ・ID が 1 つ・題が前後の字をつないだ物になる |
+| 選択肢（端から端まで） | `crates/areka-ghost/tests/script_embed_e2e_test.rs` | `\q[A,OnA]\![embed,OnX]\q[B,OnB]` で、最後の続きの終わりに選択待ちへ入り、A でも B でも選べる |
+| アンカー（端から端まで） | 同じファイルか `areka-runtime` の `same_script_everywhere_tests.rs` | `\_a[ID]あ\![embed,OnX]い\_a` で、アンカーが 1 つの ID のまま効く |
+| くり返しで増えない | `schedule/embed_loop_tests.rs`・e2e・`same_script_everywhere_tests.rs` | 1,000 周の後に、kanade の `State`・dispatcher・再生機・文字の層が持つ物が 1 周目と同じ |
+
+実時間に頼るテストは作らない。時刻は手で刻み、SHIORI は見本の関数で返す。
+
+### 14.5 ファイルの決まり（1,000 行の目安）
+
+- 新しい処理は新しいファイルに書く: `areka-sakura` の `embed.rs`、`areka-ghost` の `script_embed_sink.rs`、`areka-kanade` の `actor_embed.rs`・`schedule/embed.rs`、`areka-emo-text` の `actor_seam.rs`。今のファイルへは、呼び出し・腕・欄・`mod` の登録だけを足す。
+- 着手の時に行数を測る。1,000 行に近いファイルは、最初のタスクで先に分ける:
+  - `areka-sakura/src/compile.rs`（922）: 「今の行数 + 30」が 990 を越えるなら、選択肢の待ち時間の読みを `choice_timeout.rs` へ出す（`anim-script-control` の設計が決めた分け方）。
+  - `areka-kanade/src/actor.rs`（968。`click-wait-tag` が 48 行を移した後の値を測る）: 990 を越えるなら、返事の名札を決める `match` を `actor_origin.rs` へ出す。
+  - `areka-emo-text/src/actor.rs`（952）: 「今の行数 + 10」が 990 を越えるなら、`TextSlotBinding` と `ResolvedBalloonText` を `actor_slot.rs` へ出し、`pub use` する。
+- 行数と「1 ウェーブに emo-text の新しいファイル 1 本」の席を理由に、選択肢とアンカーの働きを削らない。席が足りない時は、開発者に諮る。
+- `compile.rs`・`consumer_ledger.rs`・kanade の `msg.rs`・`actor.rs`・`schedule/mod.rs`・dola の `cue/`・`areka-emo-text` の `actor*.rs`・`sink.rs` を触るほかの spec とは、同じウェーブで実装しない。
+
+### 14.6 ほかの spec への申し送り
+
+相手の文書は、この文書だけのウェーブでは変えていない。実装のタスクの中に「申し送りを相手の文書か brief に書く」を 1 つ置く。
+
+| 相手 | 伝える事 |
+|---|---|
+| `click-wait-tag` | 約束を 4 点変える: ⑴ `names_current` を「`from` と同じ」から「`from <= n < to`」に広げる。⑵ `Follow` を続きの列で使い回し、続きを始めるたびに段を `Asked` に戻す。⑶ `follows_up` を `stamp` でなく `on_reply` が立てる（あちらの Revalidation Triggers に当たる）。⑷ `WaitMark::FollowUp` の位置を、台本の頭の `\C` でなく、組んだ列の頭が追記の合図かで決める。`\![play,next]` の動きは変わらない |
+| `sakura-time-directives` | 瞬間表示の区間と 1 字の間隔は、継ぎ目で引き継ぐ。`SeamState` に `pace` を足し、続きの組み立てが受け取って `\_q` の知らせを出し直す。本 spec とあちらのうち、後に実装する側が足す |
+| `sakura-time-critical` | `\t` の区間は継ぎ目で続く。区間の控えを `carry_notes` で付け替える。後に実装する側が足す |
+| `talk-fast-forward` | 進める操作は `\![embed]` の区切りを解かず、区切りの手前で止まる。区切りの型は `WaitForRelease` のままである。`follows_up` を立てる所が 1 つ増える |
+| `talk-flow-tags` | `\__w` の基準の時刻は、続きのトークの始まりで振り出しに戻る。§8 に正典と違う点として書く |
+
+### 14.7 実装の終わりに報告する事
+
+- `roadmap.md` の「台本のコンパイルの列」に本 spec が無い。足す。
+- `roadmap.md` の本 spec の前提に `click-wait-tag` を足す。
+- 網羅台帳（`doc/ukadoc-coverage/ledger/sakura-script.toml`）に `\![embedrestart]` の行が無い。足すのは `ukadoc-catalog-refresh` の持ち場である。
+- 網羅台帳の `owner` の登記と `roadmap-draft.md` の `owner_count` の更新は、この文書だけのウェーブでは行っていない。実装を始める時に行う。
+- SSP の測りの結果（10 点）と、外れた点の扱い。
+- `SerikoSink` は継ぎ目でも終わりの知らせを送る形にした（討議の決めの文面と違う。`design.md`「SeamAwareSinks」に理由が在る）。
+
+### 14.8 続きの始まる時刻（討議で決まった）
+
+討議の時点では保留だったが、開発者がじかに決めた。タスクへ持ち越す問いは無い。
+
+- 続きは次の刻みを待たずに始める。起点は最後の刻みの時刻で、`Playback::resolve_choice`・`release` と同じく `advance_to_last_tick` で配る。要件 3.5 は直さない。
+- 歯止め: 区切りに着いた時刻が、そのトークの起点を押した時刻と同じ（時刻が進んでいない）なら、その続きは次の刻みで始める。判定は `TalkDriver` が持つ 2 つの時刻で行い、実時間を見ない。
+- 14.4 の「遅れとずれ」と「歯止め」のテストを、この実装より前に書く。
+
+### 14.9 規模
+
+タスクは 20〜23 個の見込みである（`design.md`「実装の順番と規模」）。30 を越える分解になったら、分解を止めて開発者に報告する。
