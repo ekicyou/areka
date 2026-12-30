@@ -58,7 +58,7 @@ Based on the user's request and the metadata from Step 1, determine which path a
 
 **Path D: Multi-scope decomposition needed**
 - The request spans multiple domains or would produce 30+ tasks in a single spec
-- This skill is the only place where the 30-task estimate may justify a split (developer 2026-12-30). Once a spec is filed, no later phase splits it, merges its tasks or cuts its scope because of the task count
+- This skill is the only place where the 30-task estimate may justify a split (developer 2026-12-30). After filing, the inventory (`/kiro-next`) may still re-split or fold specs, but not because of the task count; from the requirements phase on, a spec is not split without a legitimate reason and the developer's approval, and "it would have many tasks" is never one
 
 **Path E: Mixed decomposition**
 - The request contains a mix of: existing spec extensions, one or more new spec candidates, and optional direct-implementation work
