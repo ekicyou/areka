@@ -147,8 +147,9 @@ graph TB
 | `crates/areka-emo-present/src/balloon_definitions.rs`（195）・`lib.rs` | `keyframes` の欄と `with_keyframes`・`mod`。`f64` を含むので `ScopeBalloonDefinitions` の `Eq` を外す |
 | `crates/areka-ghost/src/catalog.rs`（702） | `read_descript_in`（`:543`）が残りの行だけを読む |
 | `crates/areka-placement/src/source.rs`（288） | `read_kv`（`:176`）が残りの行だけを読む |
+| `crates/areka/src/menu/readme_load.rs` | `warn_if_key_missing`（`:151`）が残りの行だけを読む |
 | `crates/areka-runtime/src/assets.rs`（830） | `build_balloon_scopes` がループの前で表を 1 度読み、各スコープの束に `Arc` を入れる。`ShellBoxAssets` にシェルの表を入れる |
-| `crates/areka-runtime/src/shell_box_assets.rs`（156） | 欄 `keyframes` と `hand_to` の 1 行。テストの組み立て 2 か所（`shell_box_assets_tests.rs:56`・`receivers_follow_place_tests.rs:76`）も直す |
+| `crates/areka-runtime/src/shell_box_assets.rs`（156） | 欄 `keyframes` と `hand_to` の 1 行。欄を全部書いているテストの組み立て 3 か所（`crates/areka/src/runtime_tests/` の `frame/switch_finish_box_tests.rs:42`・`spine_text_scale_tests.rs:228`・`frame_shell_box_integration_tests.rs:95`）も直す |
 | `crates/areka-runtime/src/frame/balloon_face.rs`（120） | `select_balloon_face` が表を渡す |
 | `crates/areka-emo-text/src/reveal_fade.rs`（約 140） | `RevealMotion`・新しい並びの読み。`RevealMode` は `Copy` をやめる |
 | `crates/areka-emo-text/src/reveal_motion.rs`（約 60） | `Pose` に `px`・`scale`・`alpha` を足し、`pub` にする。式は変えない |
@@ -162,7 +163,7 @@ graph TB
 
 `frame/attach.rs`（601）と `frame/switch.rs`（948）は変えない。どちらも上の 2 つの書き手を通るためである。
 
-文書: `doc/keyframe-grammar.md`・`doc/compat-architecture.md` §8（`:564` の行と新しい 1 行）・`book/src/authors.md`・`crates/areka/src/mcp/check_script_judge_tests.rs`（627 行・見本）・`crates/dola/README.md`（キーフレームの節に 1 行）。
+文書: `doc/keyframe-grammar.md`・`doc/compat-architecture.md` §8（`:564` の行と新しい 1 行）・`book/src/authors.md`・`crates/areka/src/mcp/check_script_judge_tests.rs`（627 行・見本）・`crates/dola/README.md`（キーフレームの節に 1 行と「Rejected requests」に 1 行）。
 
 ## System Flows
 
@@ -281,8 +282,8 @@ impl KeyframeTrack {
 ```
 
 - **頼みの型は `KeyframeRequest` を使い回す。** 新しい頼みの型を公開しない。2 つの口が同じ欄を同じ意味で受ける。
-- **拒む理由を 1 つ足す**: `KeyframeRejection::RandomIterationDelay`。回数が 2 以上か無限で、間の最小と最大が違うとき、`KeyframeTrack::new` だけが返す。無作為の間は経過だけから決まらないためである。ワークスペースに、この列挙を全部の腕で受ける所は無い（`grep`）。
-- **段階の求め方**: `t = elapsed − delay`。`t` が負なら遅れの間。1 回の時間（`lap`）と間の和で `t` を割り、何回目か（最後の回で止める）と、その回の中の経過を整数で求める。後ろの半分「回の中の経過 → 途中・間・終わり」は、今の `phase`（`timeline_manager/keyframe.rs:25-42`）から切り出した 1 つの関数を両方が呼ぶ。
+- **拒む理由を 1 つ足す**: `KeyframeRejection::RandomIterationDelay`。回数が 2 以上か無限で、間の最小と最大が違うとき、`KeyframeTrack::new` だけが返す。無作為の間は経過だけから決まらないためである。ワークスペースに、この列挙を全部の腕で受ける所は無い（`grep`）。`#[non_exhaustive]` が付いていないので、crates.io の利用者の `match` は通らなくなりうる。受け入れ、`crates/dola/README.md` の「Rejected requests」に足す。
+- **段階の求め方**: `t = elapsed − delay`。`t` が負なら遅れの間。1 回の時間が 0（`time` を書かない定義も同じ）なら、割らずに「終わり」と答える。1 回の時間（`lap`）と間の和で `t` を割り、何回目か（最後の回で止める）と、その回の中の経過を整数で求める。後ろの半分「回の中の経過 → 途中・間・終わり」は、今の `phase`（`timeline_manager/keyframe.rs:25-42`）から切り出した 1 つの関数を両方が呼ぶ。
 - 1 回の時間が 0 の有限の回数では、今の再生と同じく間を無しにする（`facade_keyframe.rs` の `keyframe_storyboard` の決まりを分け合う）。
 - **確かめ**: 設計の段で、同じ割り算の式を使い捨ての Rust に書き、公開の `DolaRuntime` と比べた。長さ 0 を含む 4 種・倍率 4 種・遅れ −100〜99ms・1〜4 回・間 0〜59ms・`fill-mode` 4 種の無作為な 4,000 本を 40 回ずつ刻み、160,000 個の答えが全部一致した。`default` の点と無限の回数は、この試しに入っていない。実装ではこの突き合わせを、それらを足してテストに残す。
 
@@ -338,15 +339,16 @@ target,alpha
 }
 ```
 
-**どの読み手が通すか**: 5 つとも通す。ブレスの中の行をキーとして読まない決まり（3.3）に、除く読み手が無いためである。
+**どの読み手が通すか**: 6 つとも通す。ブレスの中の行をキーとして読まない決まり（3.3）に、除く読み手が無いためである。
 
 | 読み手 | 通す所 |
 |---|---|
 | 面のモデル（`balloon.rs:534`）・透過と色空間（`:659`）・面ごとの定義（`balloon_definitions.rs:96`） | `read_descript_layer`（`balloon.rs:433`）の 1 か所 |
 | 名前と作者（`catalog.rs:350`） | `read_descript_in`（`:543`）の 1 か所。一覧の名前・説明書・更新先の読みも通る |
 | 作者の DPI（`source.rs:208`） | `read_kv`（`:176`）の 1 か所 |
+| 説明書のキーの警告（`crates/areka/src/menu/readme_load.rs:151` の `warn_if_key_missing`） | `parse_kv_lowercased` に渡す前の 1 か所 |
 
-後の 2 つはゴーストとシェルの `descript.txt` も読む。変わるのは、そこに閉じた `keyframe.*` のブレスが在るときだけで、今それを読む所は無い。
+後の 3 つはゴーストとシェルの `descript.txt` も読む。変わるのは、そこに閉じた `keyframe.*` のブレスが在るときだけで、今それを読む所は無い。
 
 ### areka-emo-present
 
@@ -357,7 +359,7 @@ target,alpha
 pub fn load_balloon_keyframes(balloon_dir: &Path, label: &str) -> Arc<KeyframeTable>;
 ```
 
-1. `descript.txt` を読む。読めなければ空の表を返す（読めない記録は、今の `read_descript_layer` が出す）。
+1. `descript.txt` を `read_decoded`（`balloon.rs:426`。クレートの中へ公開する）で読む。`read_descript_layer` はブレスを除いた後の本文を返すので使わない。読めなければ空の表を返す（読めない記録は、今の `read_descript_layer` が出す）。
 2. `split_keyframes` → `KeyframeTable::read`。
 3. `unclosed` と `KeyframeIssue` を、1 件ずつ `warn!` で出す。欄は `balloon`（名前）、文はファイル名・行の番号・見出し・原文・理由。ブレスが無ければ `debug!` も出さない（1.3）。
 
@@ -436,7 +438,8 @@ impl AuthorMotion {
 2. 回数が無限なら `Infinite`。
 3. 間の範囲の最小と最大が違い、回数が 2 以上なら `RandomDelay`。1 回なら間を使わないので受ける。
 4. 長さの上書きは `time` にだけ入れる。`KeyframeTrack::new` が `TimeOutOfRange` を返せば `TooLong`、ほかの拒みは `Rejected`（上流が確かめているので、ふだんは起きない）。
-5. `end` が 10 秒（`MAX_MOTION`）を越えれば `TooLong`。ちょうど 10 秒は受ける。`end` が 0 以下なら、記録せずに外す（6.12）。
+5. 上書きの長さが 0 なら、`delay` が在っても `build` は動きを返さない（2.6・合成でも同じ）。1〜4 の確かめと記録は先に済ませる。
+6. `end` が 10 秒（`MAX_MOTION`）を越えれば `TooLong`。ちょうど 10 秒は受ける。`end` が 0 以下なら、記録せずに外す（6.12）。
 
 **単位を track の中で分けて持つ**。1 つの定義に `0`（px）と `-0.1em` が混ざり、字の大きさは字ごとに違う。`em` の量と `px` の量を別の数として並べると、間をつなぐ計算も重ねる計算も、字の大きさを知らないまま正しい。
 
@@ -633,7 +636,7 @@ SSP の測りで見ること: ブレスの前と後ろのキー・中の行と�
 - `stack_tests`: 重ね方の表の 3 行を、当て具合 0・0.5・1・1.2 で確かめる。始まりが `default` の `replace` が、前の答えから動き出す（5.10・5.11）。
 - `keyframe_split_tests`: 同じ文字の `surfaces.txt` と同じ表になる。前後と見出しの間のキーが残る。閉じていない 2 つの形。ブレスの中の `font.height` が残りに無い。`{` の無い本文は借用のまま（1.3・3.1〜3.4・3.6）。
 - `reveal_fade_tests`: 2 の 8・10〜12 と 7 の 3 の並びを表で確かめる。`fade,150,2段跳ね`・`fade,150ms`・`fade,2段跳ね`・`ぽよん,hop`・`none,ぽよん`。
-- `reveal_keyframe_tests`: 受ける `target` と受けない `target`、`em` と `px` の混ざった点、`%` と `em` が等しいこと、`alpha` の行き過ぎ、10 秒ちょうどと 100ns 越え、`delay`・`rate` の在る定義の長さの上書き、合成の長さ違い、`fill-mode` 4 種、長さ 0 と全体より長い負の `delay`（2 の 4〜6・5 の 1〜4・9〜11・6 の 2〜13）。
+- `reveal_keyframe_tests`: 受ける `target` と受けない `target`、`em` と `px` の混ざった点、`%` と `em` が等しいこと、`alpha` の行き過ぎ、10 秒ちょうどと 100ns 越え、`delay`・`rate` の在る定義の長さの上書き、合成の長さ違い、`fill-mode` 4 種、長さ 0（`delay,200ms` と `backwards` の在る定義と、それを含む合成でも動かない）と全体より長い負の `delay`（2 の 4〜6・5 の 1〜4・9〜11・6 の 2〜13）。
 - `reveal_lookup_tests`: 探す順の全部の枝（キーと台本 × バルーンと箱 × 在る・無い・使えない・`hop`）、同じ指示が場所ごとに違う定義になること、表の入れ替えで引き直すこと、記録が組ごとに 1 件で、静かに引いた分が後で 1 件だけ出ること、覚えが当たれば確保しないこと（4 の 1〜8・7 の 1・2・4）。
 
 **文字の層（`actor_reveal_keyframe_tests`）**
@@ -676,7 +679,7 @@ SSP の測りで見ること: ブレスの前と後ろのキー・中の行と�
 1. SSP の測り（1）
 2. 今の値の固定（1）
 3. dola の `KeyframeTrack` と突き合わせ（2）、`stack`（1）
-4. ブレスの分け方と 5 つの読み手（2）、表の読み込みと記録（1）、受け渡し（2）
+4. ブレスの分け方と 6 つの読み手（2）、表の読み込みと記録（1）、受け渡し（2）
 5. 指定の読みと型の直し（1）、`AuthorMotion`（2）、`MotionBook`（1）、途中の字・余白への結線（2）
 6. 倍率の置き方（1）、画素のテスト（1）、通しのテスト（1）、予算の測り（1）
 7. 文書と見本（2）
@@ -695,5 +698,5 @@ SSP の測りで見ること: ブレスの前と後ろのキー・中の行と�
 ## Open Questions
 
 1. **`both` の、回と回の間の値。** 仮: 6.8 の文字どおり、`backwards` と同じ「当てない」にする。別の案: 文法の表どおり 100% の値にする。その場合、`forwards` と揃い、`both` を読み替える 1 行も要らない。6.8 の文が「期限の後」だけの話なら、別の案の方が作者には分かりやすい。
-2. **名前と DPI の読み手も、ブレスの行を除くか。** 仮: 5 つとも除く（3.3 の文字どおり）。別の案: 文字の層と絵に関わる 3 つだけにする。触るクレートが 2 つ減るが、ブレスの中に `name,…` と書き間違えると、バルーンの名前が変わる。
+2. **名前・DPI・説明書の読み手も、ブレスの行を除くか。** 仮: 6 つとも除く（3.3 の文字どおり）。別の案: 文字の層と絵に関わる 3 つだけにする。触るクレートが 3 つ減るが、ブレスの中に `name,…` と書き間違えると、バルーンの名前が変わる。
 3. **拡大した字のぼやけ。** 仮: 線形の補間のまま受け入れる。別の案: 補間を 3 次にする（束縛に定数を足す）。大きさごとに焼き直す案は、予算に響くので採らない。Windows で見てから決める。
