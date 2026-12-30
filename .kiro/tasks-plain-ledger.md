@@ -56,15 +56,15 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | tasktray-balloon | 作業中（zip 版で自分の通知を除く要件を足して当て直し） | session_014myskAxwU4ayDw1JR5sPhL | #907 |  |
 | now-playing-events | 済み（マージ・アーカイブ） | session_014myskE5bPma4fYZ9bZbaUG | #900 | 35 |
 | backlog-marks-rollback | 済み（マージ・アーカイブ） | session_014myskEXQAW2up54rJTVm3N | #891 | 19 |
-| sakura-embed-directive | 作業中（design.md の 4 行も直す） | session_014myskB5hFqHHjTqhiyqhYW |  |  |
+| sakura-embed-directive | 保留（click-wait-tag と talk-fast-forward の旧版を見本にした。その 2 本と talk-flow-tags の着地後に当て直す。design.md の 4 行は #914 の物を使う） | session_014myskB5hFqHHjTqhiyqhYW | #914（マージしない） | 84 |
 | sakura-time-directives | 済み（マージ・アーカイブ） | session_014myskEEPixsyjgGtvcJGTM | #896 | 14 |
 | text-reveal-keyframe | 済み（マージ・アーカイブ） | session_014myskB674xAWeRRZeDiSEZ | #898 | 31 |
 | shell-companion-balloon | 済み（マージ・アーカイブ） | session_014myskB4cX5kdxzVheTnkEY | #902 | 37 |
 | balloon-delete | 済み（マージ・アーカイブ） | session_014myskBEcnnsJ5wXTkQ5iRd | #912 | 34 |
 | popup-menu-shell-look | 済み（マージ・アーカイブ） | session_014myskBvmGL4zGwvcU4HnGc | #911 | 26 |
 | start-menu-entry | 済み（マージ・アーカイブ） | session_014myskCeWFj2kqbAyovDczL | #910 | 12 |
-| ukadoc-catalog-refresh | 作業中 | session_014myskAn5c3jr7StZeZS38e |  |  |
-| os-state-events | 作業中 | session_014myskE1CUyRKuMyu1tafzP |  |  |
+| ukadoc-catalog-refresh | 済み（マージ・アーカイブ） | session_014myskAn5c3jr7StZeZS38e | #915 | 32 |
+| os-state-events | 済み（マージ・アーカイブ） | session_014myskE1CUyRKuMyu1tafzP | #913 | 38 |
 | backlog-canon-store | 作業中 | session_014myskDA2GXGivbjQ3r8qHP |  |  |
 | makoto-dll-host | 作業中 | session_014myskCfuadFZRBCfxP8kbo |  |  |
 | surface-restore-event | 作業中 | session_014myskA4qeQCfFVJDH2bwi4 |  |  |
@@ -77,3 +77,10 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | currentghost-property-others | 作業中 | session_014myskBucKp6bhsbqNPxJiN |  |  |
 | ghost-material-metadata | 作業中 | session_014myskA5ByKMM1YCbxCRPw6 |  |  |
 | balloon-image-layer | 作業中 | session_014myskC8aRS1ag797N8iybA |  |  |
+
+## 保留の扱い
+
+- 保留の 3 本は、数合わせの頃に作った隣の細かい `tasks.md` を、下書きの前に読んでいた。要件/本が 2.4〜3.2 で、ほかの 27 本（3.3〜7.8）より細かい。
+- 当て直しの順: `makoto-dll-host` の着地 → `makoto-reload-directives`。`click-wait-tag` の着地 → `talk-fast-forward` → （`talk-flow-tags` も着地してから）`sakura-embed-directive`。
+- 当て直しは新しい子で行い、ブランチは `claude/kiro-tasks-plain-<名>-2` とする。新しい PR がマージできたら、旧い PR（#899・#905・#914）を閉じる。
+- これから届く PR も、隣の旧版を読んだかを、子の記録で確かめてからマージする。
