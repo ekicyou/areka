@@ -92,7 +92,7 @@
   - _Dispatch: standard — 新しい workflow を、設計のジョブの表から組む_
   - _Requirements: 3.10, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.10, 15.11_
 
-- [ ] 3. MSVC でしか測れない値を先に測る（通るまで群 4 から後へ進まない）
+- [x] 3. MSVC でしか測れない値を先に測る（通るまで群 4 から後へ進まない）
 - [x] 3.1 開発者の PC で、3 つの MSVC の的と 2 つの CRT のビルドとリンクを測る
   - 机の前提を確かめる: Visual Studio の C++ のビルドの道具（ARM64 は部品 `VC.Tools.ARM64`）と、rustup の 3 つの的。無ければ、足りない物の名前を開発者へ示して入れてもらう
   - x64 の机から、`x86_64-pc-windows-msvc`・`i686-pc-windows-msvc`・`aarch64-pc-windows-msvc` × 動的な CRT・静的な CRT（`RUSTFLAGS=-C target-feature=+crt-static`）の 6 通りで、`nicxlive-sys` のビルドとテストの実行ファイルのリンクを通す。x64 と i686 はテストも実行する
@@ -104,7 +104,7 @@
   - _Dispatch: judgment — MSVC で初めて動かし、外れた値を build.rs・shim・同梱のどこで直すか、止めるかを決める_
   - _Requirements: 3.1, 3.5, 3.10, 3.11, 4.1, 4.2, 4.3, 4.4, 4.5_
 
-- [ ] 3.2 下書きの PR を開き、Linux と CI の機械の値を測る
+- [x] 3.2 下書きの PR を開き、Linux と CI の機械の値を測る
   - ワークツリーのブランチを push し、下書きの PR を 1 つ開く（`workflow.md` が認める、CI のための push である。この PR は完了まで使い回す）
   - 的のビルドの CI の 7 つのジョブを走らせ、緑にする（`windows-2025` の道具での 6 通りと、`ubuntu-24.04` の Linux）
   - M9 を見る: 緑になった `windows-2025` のジョブと、直近の `crates-io.yml`（`windows-latest`）の走りの記録の `Image:` が同じかを比べる。違っていたら、8.2 で公開の段の名札を `windows-2025` に替える。臨時のジョブは足さない
@@ -518,3 +518,8 @@
   - M3・M6・M7 の生の出力は残していない。レビューが ARM64・静的な CRT で取り直し、同じ値を得た。
   - VS 2022 の道具（MSVC 14.44.35207）でも、x64・動的な CRT のビルドとテストが通った。
   - 測りの注意: Git Bash から cl の `/` で始まる指定を環境変数で渡すと、パスに化ける。`-` で書く。
+- **3.2 緑で終わった CI の回**: <https://github.com/ekicyou/areka/actions/runs/52804846328>（`nicxlive-targets`・先頭 `3ea8d05a2`）。7 つのジョブが 1 回目で全部緑。コードも CI の定義も直していない。`cargo test` はテスト 11 件が x64・i686・Linux で緑。ARM64 はテストの実行ファイルのリンクまで。ジョブの所要は 2 分 44 秒〜4 分 51 秒。同じ先頭の `pr-check`（回 52804846145）も緑。
+  - 走りが取り出したのは PR と `main`（`7a7107b6d`）のマージ `efab760` で、中身（tree）は `main` を取り込んだ後の `f437f70e7` と同じである。取り込みの後の状態も、この回で緑。
+  - 2.1・2.2・2.3 に残していた Linux の確かめと、C のヘッダーの `gcc -x c -std=c11` の確かめは、この回の `linux-x64` で済んだ。
+  - 回は、GitHub Actions の割り当ての遅れ（GitHub の障害）で約 5 時間、開始待ちだった。
+  - **M9: 同じ**。`windows-2025` の 6 ジョブと、直近の `crates-io.yml`（`windows-latest`・v0.4.3・回 52438203092）は、どちらも `Image: windows-2025-vs2026`・`Version: 20261213.340.1`。8.2 で公開の段の名札は替えない。
