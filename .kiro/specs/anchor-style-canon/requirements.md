@@ -99,9 +99,9 @@ descript の項目が書かれていないときの正典の値は次のとお�
 - 描画方法の 17 個の名前と、再現する 5 つ、残る 11 個の縮退と記録（要件 4）。
 - 値の書き方、誤りの記録（要件 5）。
 
-### areka の仮の決め（開発者の確認待ち）
+### areka の決め（2026-12-30 承認）
 
-`brief.md` と正典だけでは決まらず、仮に決めて要件を書いたこと。要件の話し合いで確かめる。
+`brief.md` と正典だけでは決まらず、要件の話し合いで決めたこと。開発者が任せた `/kiro-wave` の親セッションが、推奨案で承認した。
 
 1. **アンカーの指定が無いバルーンは今の見た目のまま**: 正典の既定は、選択中が `underline`、非選択中が `none` である。そのまま使うと、`anchor.*` を書いていないバルーンでは、アンカーがほかの文字と見分けられなくなる。そこで、1 項目も書いていないバルーンだけは、開発者が 2026-10-10 に認めた見た目（`doc/anchor-compat.md` の 2.1 の 8）を保つ。1 項目でも書いたバルーンには正典の既定を使う。選択肢の反転の印（`choice-marker-styling` の要件 2.5）と同じ分け方である。`anchor.blendmethod` だけを書いたバルーンも「書いた」に数える。このバルーンでの `default.anchor` ほか 2 つの色の語は、普通の文字の色にする（選択肢の選択中の文字の色を使うと、矩形の無い所で読めない）。（要件 2・6）
 2. **訪問済みを覚える期間**: ゴーストが起きている間ずっと覚え、ゴーストが終わるか別のゴーストに替わると忘れる。ファイルには残さない。押すとたいてい次の台詞に替わるので、表示中の台詞の間だけ覚える形では、訪問済みの見た目がほとんど出ない。（要件 3）
@@ -114,7 +114,7 @@ descript の項目が書かれていないときの正典の値は次のとお�
 9. **実行時の値が効く範囲**: `\f[anchor*]` より後に開いたアンカーだけに効く。表示済みのアンカーと、開いている途中のアンカーは変えない。`choice-marker-styling` の決め 4 と同じ。（要件 1）
 10. **文字の色の優先**: 印の文字の色が決まっていれば、範囲の外と中のどちらに書いた `\f[color,…]` よりも優先する。`choice-marker-styling` の決め 7 と同じ。（要件 4）
 11. **縦書きの下線の側**: `\f[underline,1]` の今の位置（列の左側）に合わせる。`brief.md` は列の右側と書くが、`choice-marker-styling` の決め 9 と同じにする。（要件 4）
-12. **影の 12 行を範囲に入れない**: `anchor.font.shadow*`・`anchor.notselect.font.shadow*`・`anchor.visited.font.shadow*` は、影の描き方を作る `text-align-shadow-canon` へ渡す案にする。選択肢の影の 8 行と同じ扱いである。（Boundary Context）
+12. **影の 12 行を範囲に入れない**: `anchor.font.shadow*`・`anchor.notselect.font.shadow*`・`anchor.visited.font.shadow*` は、影の描き方を作る `text-align-shadow-canon` へ渡す。選択肢の影の 8 行と同じ扱いである。（Boundary Context）
 
 ## Boundary Context
 
@@ -134,7 +134,7 @@ descript の項目が書かれていないときの正典の値は次のとお�
   - 縦書きの下線を列の右側へ移すこと。
 - **Adjacent expectations**:
   - `choice-marker-styling`: 先に実装が着地していること。本 spec は、印の値の重ね方・矩形と枠と下線の描き方・描画方法の名前の扱いを使い、同じものを 2 つ作らない。同 spec の要件 6.1〜6.3（アンカーは選択肢の選択中の印を使い、ほかは今のまま）は、本 spec の着地でアンカーの指定が無いバルーンだけに残る。同 spec の要件 5.6（アンカーの色の語を普通の色で代えて警告する）も、本 spec の着地で無くなる。
-  - `text-align-shadow-canon`: 影の 12 行を引き取るかどうかは、選択肢の影の 8 行と一緒に同 spec で決める。同 spec の `brief.md` は、まだこの 12 行を挙げていない。
+  - `text-align-shadow-canon`: 影の 12 行を引き取る。同 spec の `brief.md` は、まだこの 12 行を挙げていない。
   - `range-choice-tag`: `\__q` の範囲は選択肢であり、本 spec の印は使わない。
   - `areka-P0-anchor-tag-canon`（完了）: 既定の見た目（`doc/anchor-compat.md` の 2.1 の 8）と、範囲の中の `\f[underline,false]` の扱い（同 9）を、本 spec の決めで置き換える。
 
@@ -151,8 +151,8 @@ descript の項目が書かれていないときの正典の値は次のとお�
 | descript | `anchor.brush.color.r/g/b`・`anchor.notselect.brush.color.r/g/b`・`anchor.visited.brush.color.r/g/b` | 9 | 本 spec |
 | descript | `anchor.pen.color.r/g/b`・`anchor.notselect.pen.color.r/g/b`・`anchor.visited.pen.color.r/g/b` | 9 | 本 spec |
 | descript | `anchor.font.color.r/g/b`・`anchor.notselect.font.color.r/g/b`・`anchor.visited.font.color.r/g/b` | 9 | 本 spec |
-| descript | `anchor.font.shadowcolor.r/g/b`・`anchor.notselect.font.shadowcolor.r/g/b`・`anchor.visited.font.shadowcolor.r/g/b` | 9 | `text-align-shadow-canon` へ渡す案 |
-| descript | `anchor.font.shadowstyle`・`anchor.notselect.font.shadowstyle`・`anchor.visited.font.shadowstyle` | 3 | `text-align-shadow-canon` へ渡す案 |
+| descript | `anchor.font.shadowcolor.r/g/b`・`anchor.notselect.font.shadowcolor.r/g/b`・`anchor.visited.font.shadowcolor.r/g/b` | 9 | `text-align-shadow-canon` へ渡す |
+| descript | `anchor.font.shadowstyle`・`anchor.notselect.font.shadowstyle`・`anchor.visited.font.shadowstyle` | 3 | `text-align-shadow-canon` へ渡す |
 
 ## Requirements
 
