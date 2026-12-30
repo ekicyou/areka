@@ -173,7 +173,7 @@
   - 完了の形: 上のテストが通り、束の 2 つの欄（差し替えの終わり・窓の増減）が無い
   - _Depends: 3.4, 4.6_
   - _Dispatch: standard, effort high — 同じフレームの中の順を保つ結線_
-  - _Requirements: 2.4, 3.1, 3.2, 3.3, 3.4, 3.6, 3.10, 5.2, 5.7_
+  - _Requirements: 2.4, 3.1, 3.2, 3.3, 3.4, 3.6, 3.10, 5.2, 5.7, 5.14_
 
 - [x] 5.2 areka-runtime の残りの呼び出しを、状態の直接の読み書きに替える
   - kanade・seriko の送り手、ゴーストの名前とフォルダ名、シェルとバルーンの付け替え、記憶の投函、切替の予約、読み直しの済んだ印、盤、席の終わりを、World から直接読み書きする。状態が無いときの答えは、何もしない束と同じにする
@@ -416,8 +416,9 @@
 - 8.2: 8.2: 注文の取り出しは、設計の「汲む系の後」でなく `InputSlot::AfterCharWatch`（汲む系の前）に置いた。土台を止めた後の報告を 1 回足した。どちらも前と同じ時点と記録を保つため（design.md を合わせた）。9.4 で `structure.md` の 318 行・354 行付近の `TooltipPort`・`tooltip_port.rs` を直す。
 - 9.1: 9.1: 通知の文書は `tools/test-all.ps1 -ChecksOnly -License` で作り直した（`-License` だけだと全体テストまで走る）。full suite: left to /kiro-complete。
 - 並走の約束（12-30 に `keyframe-definition`・`choice-marker-styling`・`nicxlive-rs` と確かめた）: コードの重なりは 0。`Cargo.lock` と `THIRD-PARTY-NOTICES.md` は、後から着地する方が `main` を取り込んで作り直す。`tech.md` の「dola を引く crate」の 1 行は、`keyframe-definition` も `areka-emo-compose` を足すので、後から着地する方が両方の名前を残す。9.4 は `structure.md` の `areka-emo-compose` の節と、`tech.md` の「crates.io への公開」「Testing」「Required Tools」を触らない。9.5・9.6 は、クラウドで走っている spec の文書（`sound-canon-tags` など）を直さず、ずれを報告に載せる。
-- 9.4: 範囲の外の古い記述（この spec より前から。直していない）: `doc/compat-architecture.md` の、名前とファイルの組が合わないかもしれない約 30 組（130・186・213・214・250・447 行など。確かめていない）と、332 行が名指す無いテスト `without_raise_event_unloads_silently_without_events`。`doc/ukadoc-coverage/ledger/sakura-script.toml` の 3920 行は `resolve_special_name` を `areka-session` の `ghost_switch.rs` と書くが、在るのは `areka-runtime` の `special_name.rs`（台帳は `choice-marker-styling` も触るので、並走中は直さない）。
+- 9.4: 範囲の外の古い記述（この spec より前から。直していない）: `doc/compat-architecture.md` の、名前とファイルの組が合わないかもしれない約 30 組（130・186・213・214・250・447 行など。確かめていない）。
 - 9.5: 9.5: 直した spec 6 本の新しい形は research.md 16.15 に在る。新しい関数の形と依存は、組んで確かめていない。`dressup-state-save` の `DressReporter`（`areka-runtime` から `areka-seriko` へ渡す関数）は、背骨の 4 クレートの外なので残した。残すかは開発者に聞く。
 - 9.6: 9.6: 直した spec と新しい形は research.md 16.16 に在る。`double-boot-guard` は、起動の途中で記憶を書けずに終わるときも入口を閉じる（`write_failure::fatal`）。ほかのセッションで走る `makoto-reload-directives` の brief.md 77 行は、`ReloadInFlight` などの置き場が古い（`areka-interface` の `reload_in_flight.rs` が正しい）。直していない。
-- 10: 11 クレートのテストを並べて回したとき、`alloc_talk_shiori_tests` の 2 本が赤（単独では緑）。`a_second_emo2_talk_through_shiori_leaves_no_live_bytes` は −32（期待 0・確保 3,811・解放 3,811）、`one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` は −124（期待 40・確保 891・解放 895）。32 バイトのずれは `alloc-talk-cage-flakes` の brief にまだ無い大きさ。完了のときに、7.12 の値と一緒に brief へ申し送る。
+- 10: 11 クレートのテストを並べて回したとき、`alloc_talk_shiori_tests` の 2 本が赤（単独では緑）。`a_second_emo2_talk_through_shiori_leaves_no_live_bytes` は −32（期待 0・確保 3,811・解放 3,811）、`one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` は −124（期待 40・確保 891・解放 895）。32 バイトのずれは `alloc-talk-cage-flakes` の brief にまだ無い大きさ。7.12 の値と一緒に brief へ申し送った。
 - 全体テスト: `/kiro-complete` で 1 回だけ回す。
+- 最終の検証（2026-12-31）: 要件 82 項目・統合・設計・機械の確かめは合格。本物の areka を起こす確かめだけは、画面のロックで走らせていない。走らせるもの: `cargo test -p areka --test smoke_boot_loop_exit --test startup_install_real_run --test reactor_real_run -- --ignored --test-threads=1 gui_argv gui_root gui_empty gui_fault gui_unwritable gui_install gui_tooltip_texts_on_the_primary gui_tooltip_first_press`（排他テストの机と帯の下で）。

@@ -378,7 +378,7 @@ stateDiagram-v2
 | 5.11 | 消すテスト | Testing Strategy | — | — |
 | 5.12 | 警告なしで組める | 段ごとの確かめ | — | — |
 | 5.13 | 起こすのを待たせる条件 | BootHold を読む所 | `ghost_switch_boot.rs` | — |
-| 5.14 | シェルの後のバルーンの読み直し | 段の終わりの知らせの受け手 | `research.md` 16.7 の Risks 2 | — |
+| 5.14 | シェルの後のバルーンの読み直し | 段の終わりの知らせの受け手 | `research.md` 16.7 の Risks 2・テスト `crates/areka-session/src/reload_skin_tests.rs` の `the_next_step_starts_in_the_cycle_whose_frame_phase_ends` | — |
 | 6.1 | 上を呼ばない | 全体・終了の始まり・prepare_runtime | 受け口だけを除く | — |
 | 6.2 | 輪を作らない | Cargo | — | — |
 | 6.3 | reactor に依存しない | tooltip | limits | — |

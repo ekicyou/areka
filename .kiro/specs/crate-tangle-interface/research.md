@@ -1443,4 +1443,4 @@ SHIORI へ送るイベントの順を固定するテスト。`areka-kanade` の�
 | シェルの切替・SHIORI の読み直し | `menu_shell_request_raises_on_shell_changing_with_the_current_shell_as_ref1`・`shiori_reload_raises_on_destroy_and_reached_reserves_the_switch` | 無い |
 | 更新と、その後の切替 | `a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_tail`・`a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_after_the_switch` | 前者は送り手の取り出し方だけ。後者は無い |
 
-要件 5.13 と 5.14 の、変わる動きの確かめは 16.11 と 16.7 に在る。
+要件 5.13 と 5.14 の、変わる動きの確かめは 16.11 と 16.7 に在る。5.14 を固定するテストは `crates/areka-session/src/reload_skin_tests.rs` の `the_next_step_starts_in_the_cycle_whose_frame_phase_ends` である。
