@@ -88,7 +88,7 @@ pasta の取り決めは、2026-12-30 に pasta の `main` の `book/src/referen
   - ウィンドウモードを出る時に既読スキップモードを切ること（ウィンドウモードを作る spec。切る手段はこの spec が用意する）。
 - **Adjacent expectations**:
   - `click-wait-tag`: 先に着地する。待ちを解く動きは同 spec の要件に従う。
-  - `sakura-time-directives`: `\_q` の字の時刻を、台本を変換するときに決めても、この spec の再生中の仕組みに載せても、この spec の要件は変わらない。どちらにするかは開発者が決める。「待ちも飛ばす」仕組みは、この spec が作る。
+  - `sakura-time-directives`: `\_q` の字の時刻は、同 spec が台本を時刻の表に直すときに決める（2026-12-30 開発者の決め）。「待ちも飛ばす」仕組みは同 spec では作らず、この spec が作る。
   - `sakura-time-directives`・`talk-flow-tags`・`sakura-time-critical`: 後に着地した側が、`\_q` の区間・`\![set,balloonwait,…]`・`\__w[時間]`・`\t` の区間の中で進めたときの動きをテストで確かめる。
   - `sound-canon-tags`・`anim-script-control`: 足す待ちを、要件 1.3 のとおり飛ばせる形にする。
   - `backlog-canon-store`: 速く進めても、ふつうの速さのときと同じ項目が貯まる（同 spec の要件 4.4）。この spec は字を飛ばさずに順に出す。
