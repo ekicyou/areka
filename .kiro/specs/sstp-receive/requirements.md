@@ -124,7 +124,7 @@ Script: \h\s[0]こんにちは。\e
 | Q13 | `OnSSTPBreak` を送る範囲 | この spec の受け口で受けた台詞だけ（Owned の要求を含む）。MCP の台本の中断は、今の `OnBalloonBreak` のまま | brief の「MCP の動きは変えない」 | 測る | 11.1・11.2 |
 | Q14 | `Marker` が両方に在るときの順と、送り主の表示 | 応答の台本では SHIORI の応答の `Marker`、無ければ要求の `Marker`。どちらも無ければ `from 送り主`。名前に ` (local)` を足さない | `ghost-communicate` の設計の順と合う。MCP の実測は `from MCP (local)` だが、名前の一部か SSP が足した語かが分からない | 測る | 12.2・12.3 |
 | Q15 | `ReceiverGhostHWnd` | 受けて、起動中のゴーストの本体側の窓の番号と照らす | brief の範囲は `ReceiverGhostName` だけだが、正典の評価の順の先頭に在る。無視すると別のゴーストが喋る | — | 5.2 |
-| Q16 | `ID`（Owned SSTP） | 持つ。SHIORI の読み込みごとに推測できない値を作って `uniqueid` で知らせ、`ID` と一致すれば Owned とする。`ghost-fmo` の識別 ID も、Socket の要求でだけ受ける。宛先の指定が無ければ、その ID のゴーストを宛先にする | C28 だけで決められ、同じ強さの扱いは MCP で既に在る。`uniqueid` を持つ spec は無い。宛先の決め方は正典に無い。FMO の ID は形が決まっていて推測できるので、HTTP で受けると `external` の要求が Owned に上がる | 測る | 17 |
+| Q16 | `ID`（Owned SSTP） | 持つ。SHIORI の読み込みごとに推測できない値を作って `uniqueid` で知らせ、`ID` と一致すれば Owned とする（Socket だけ）。`ghost-fmo` の識別 ID も、Socket の要求でだけ受ける。宛先の指定が無ければ、その ID のゴーストを宛先にする | C28 だけで決められ、同じ強さの扱いは MCP で既に在る。`uniqueid` を持つ spec は無い。宛先の決め方は正典に無い。FMO の ID は形が決まっていて推測できるので、HTTP で受けると `external` の要求が Owned に上がる。`uniqueid` の ID も、漏れると Web ページの台本がゴーストの内部と同じ強さで動く | 測る | 17 |
 | Q17 | `sstp.alwaystranslate` | 持つ。`OnTranslate` はこの spec が通し、MAKOTO は `makoto-dll-host` の着地の後に同じ決まりで通す | 同 spec の要件は、SSTP の受け口が無いことを理由に外している。することは `notranslate` を無視するだけ | — | 8.2 |
 | Q18 | 交代モードで隠れているゴーストを名指しされたとき | 512 を返さず、MCP と同じにする。順番を待つ台本が無ければ受けて待たせ、既に在れば 409 で断る | 隠れたゴーストの台詞を 1 つだけ待たせ、2 つ目を断る決まりが MCP に在る。409 は C10 の「他のリクエストの処理中」に当たる | — | 5.10 |
 | Q19 | 正典に数や形が無い所 | 要求の上限 4 MiB（MCP と同じ。HTTP でも同じ）、要求がそろうまで 30 秒、ゴーストの返事まで 10 秒（MCP と同じ）、同時に保つ接続 16、`Reference` の番号は 1023 まで。切断する応答の末尾にゼロ終端を付けない | 数が無いと確かめられない。ゼロ終端は、C2 の形では要らない | — | 2.7〜2.9・3.6・4.4・10.6 |
@@ -297,7 +297,7 @@ Script: \h\s[0]こんにちは。\e
 3. When `nobreak` が在る, the areka shall 今の台詞を続け、台本を待つ台本の最後に入れて、今の台詞と先に待つ台本の後に再生する。`Event` は待たせずに送り、応答の台本だけを待たせる。
 4. When `strict` が在る, the areka shall 要求の台本とイベントへの応答の台本について、MCP の `strict` と同じ検査を行い、見つけた誤りをエラーログに記録する。応答の番号は変えない。
 5. When `nodescript` が在り、出どころのレベルが `local` である, the areka shall その台詞の SSTP の印と送り主を出さない。レベルが `external` なら `nodescript` を無視する（C7）。
-6. When `notify` が在る, the areka shall イベントを応答の要らない形（NOTIFY）で送り、要求の台本からは、正典が `ValueNotify` で許すタグのうち areka が持つ物（`\![raise]`・`\![raiseother]`・`\![notify]`・`\![notifyother]`・`\![get,property]`・`\![set,property]`）だけを、今の台詞を替えずに実行する。ほかの字とタグは無視して記録を残す。応答は 3.4 に従い、実行した台本を返さない【Q11】。
+6. When `notify` が在る, the areka shall イベントを応答の要らない形（NOTIFY）で送り、要求の台本からは、正典が `ValueNotify` で許すタグのうち areka が持つ物（`\![raise]`・`\![raiseother]`・`\![notify]`・`\![notifyother]`・`\![get,property]`・`\![set,property]`）だけを、今の台詞を替えずに実行する。ほかの字とタグは無視して記録を残す。応答は 3.4 に従い、実行した台本を返さない。`\![raise]` への応答の台本は、台本の `\![raise]` への応答と同じに扱い、今の台詞を替えてよい【Q11】。
 7. If ゴーストの終了か切り替えで、待つ台本が再生されずに捨てられた, then the areka shall 捨てたことを記録に残す。
 
 ### Requirement 9: 出どころとヘッダをゴーストへ渡す
@@ -427,11 +427,11 @@ Script: \h\s[0]こんにちは。\e
 #### Acceptance Criteria
 
 1. When SHIORI が読み込まれた（読み直しを含む）, the areka shall 推測できない新しい ID を作り、Reference0 に入れて `uniqueid` を応答の要らない形（NOTIFY）で送る。
-2. When 要求の `ID` が、起動中のゴーストに最後に知らせた ID と一致した, the areka shall その要求を Owned の要求とする【Q16】。
-3. Where areka が FMO を書く（`ghost-fmo` が着地している）, the areka shall 起動中のゴーストの FMO の識別 ID が `ID` に書かれた要求も、Owned の要求とする。HTTP で届いた要求では、この ID を一致とみなさない【Q16】。
+2. When Socket で届いた要求の `ID` が、起動中のゴーストに最後に知らせた ID と一致した, the areka shall その要求を Owned の要求とする。HTTP で届いた要求では、`Origin` がこの PC の中でも、どの ID も一致とみなさない【Q16】。
+3. Where areka が FMO を書く（`ghost-fmo` が着地している）, the areka shall 起動中のゴーストの FMO の識別 ID が `ID` に書かれた要求も、Owned の要求とする【Q16】。
 4. When Owned の要求が届いた, the areka shall レベルを `local` とし、`sstp.allowunspecifiedsend`・`sstp.allowcommunicate`・`\t` の区間を理由に断らず、台本を MCP の `sakurascript` と同じ強さで再生する。種類の語には `owned` を足す。
 5. When Owned の要求が宛先を名指していない, the areka shall ID の持ち主のゴーストを宛先にする【Q16】。
-6. If `ID` がどのゴーストの ID とも一致しない, then the areka shall 要求を断らず、普通の SSTP として扱い、一致しなかったことを記録に残す。
+6. If `ID` がどのゴーストの ID とも一致しないか、`ID` を持つ要求が HTTP で届いた, then the areka shall 要求を断らず、普通の SSTP として扱い、一致しなかったことを記録に残す。
 7. The areka shall 要求の `ID` の値と、17.1 で作った ID を、記録に書かない（`ghost-fmo` が自分の ID を書く記録は変えない）。
 
 ### Requirement 18: 記録・文書・確かめ
@@ -446,5 +446,5 @@ Script: \h\s[0]こんにちは。\e
 4. The 決定論のテスト shall 次を固定する: 要求の読み（UTF-8 と Shift_JIS・ヘッダの順・壊れた要求・上限）、応答の組み立て、最初の行での SSTP と HTTP の振り分け、接続を保つ場合と切る場合、宛先と `IfGhost` の選び方、`Option` の各語、要件 10 の番号、`COMMUNICATE` と `GIVE` が送るイベントの中身、「EXECUTE の命令」の表の全部の行の答え、HTTP の口の番号とレベル、Owned の判定、`OnSSTPBreak` と `OnBalloonBreak` の分かれ方、`X-SSTP-PassThru-*` の往復。
 5. When 実装が済む, the 実機の確かめ shall SSTP の送り手から 5 つのメソッドを Socket で、`SEND` を HTTP でも areka へ送り、台詞が出ること・応答が返ること・同じ番号で MCP も答えることを、1 体と 2 体の起動の両方で示す。
 6. When 実装が済む, the 網羅台帳 shall SSTP の要求と応答・`X-SSTP-PassThru-*` の 2 行・`SecurityOrigin`・`uniqueid`・`OnSSTPBreak`・`OnSSTPBlacklisting`・`sstp.allow*` の 2 行・`sstp.alwaystranslate`・`OnCommunicate` の行を実際の対応に合わせ、対応していない命令とヘッダを `note` に書く。
-7. When 実装が済む, the 説明の文書 shall 起動の引数の説明・影響の記録の呼び名の表・`doc/compat-architecture.md` を直す。`doc/compat-architecture.md` には、この文書で areka が決めた点と、SSP で測った結果を書く。次の 2 つは、正典と違う動きとして理由を添えて書く: ⑴ `Entry` を使わず 210 を返さないこと（値の形と返す中身が正典に無い。資料か SSP の測りが得られたら見直す）、⑵ `Origin` がこの PC の中でない HTTP の要求を 403 で拒むこと。
+7. When 実装が済む, the 説明の文書 shall 起動の引数の説明・影響の記録の呼び名の表・`doc/compat-architecture.md` を直す。`doc/compat-architecture.md` には、この文書で areka が決めた点と、SSP で測った結果を書く。次の 2 つは、正典と違う動きとして理由を添えて書く: ⑴ `Entry` を使わず 210 を返さないこと（値の形と返す中身が正典に無い。資料か SSP の測りが得られたら見直す）、⑵ `Origin` がこの PC の中でない HTTP の要求を 403 で拒むこと。`Origin` がこの PC の中のページからはインストールのタグまで動くことを、利用者向けの説明にも書く。
 8. The areka shall 「測る」と書いた議題のうち、実装の前に SSP で測れた物を結果に合わせて直し、測れなかった物を文書に残す。

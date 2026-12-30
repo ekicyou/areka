@@ -46,7 +46,7 @@
 - `areka-sstp` → `encoding_rs`（ワークスペースに在る）だけ。`tracing`・`areka-*`・Win32 に依存しない。
 - `areka-mcp` → `areka-actor`・`areka-sstp`。tokio は `mcp` スレッドの中だけに置き、公開の型に tokio と hyper を出さない。`StatusCode` を使うのは今までどおり `dispatch.rs` だけとする。
 - `areka` → 今の依存と、`areka-sstp`・`areka-interface`（後者は `crate-tangle-interface` が作る）。
-- `areka-kanade` は `areka-sstp` に依存しない。`areka` が `areka-sstp` の値を kanade の型へ写す。
+- `areka-kanade` → 今の依存と `rand`。`areka-sstp` には依存しない。`areka` が `areka-sstp` の値を kanade の型へ写す。
 
 ### Revalidation Triggers
 
@@ -124,7 +124,7 @@ graph TB
 2. 正典は、HTTP の要求を「localhostから配信されたhtml等から送られた場合を除き、常にexternalとみなされる」と書く。
 3. Owned の主な使い道は、SHIORI や SAORI が自分のゴーストへ Socket で送ることである。
 
-要件 17.2 は届き方を分けていないので、「未決の点」の 1 に要件の直しを書く。HTTP の要求の `ID` は 17.6 と同じに扱い、照らし合わせもせず、一致したかを応答に出さない。
+HTTP の要求の `ID` は 17.6 と同じに扱い、照らし合わせもせず、一致したかを応答に出さない。
 
 ### Technology Stack
 
@@ -133,11 +133,12 @@ graph TB
 | 文字コード | `encoding_rs` 0.8（ワークスペースに在る） | 要求の読みと応答の書き | `areka-sstp` の依存に 1 行足す |
 | 受け口 | `tokio` 1（`areka-mcp` に在る） | 接続の読み書き | 機能 `io-util` を足す。新しいクレートは入らない |
 | HTTP | `hyper` 1・`hyper-util` 0.1（在る） | `/api/sstp/v1` | 変更なし |
+| 乱数 | `rand` 0.10（ワークスペースに在る） | Owned の ID | `areka-kanade` の依存に 1 行足す |
 | OS | `GetACP`（Win32） | `Charset` の無い要求の文字コード | `crates/tool-bindings/src/areka.txt` に 1 行足して束縛を作り直す |
 
 ## 段の分け方
 
-1 つの spec のまま、3 つの段で順に着地できる。1 本の PR で出し、段は作業の順と、`main` が動くことを確かめる区切りとして使う（「未決の点」の 4）。
+1 つの spec のまま、3 つの段で順に着地できる。1 本の PR で出し、段は作業の順と、`main` が動くことを確かめる区切りとして使う（「話し合いで決めた点」の 4）。
 
 | 段 | 中身 | 着地の後に、まだ無い物への答え | タスクの目安 |
 | ---- | ---- | ---- | ---- |
@@ -737,10 +738,10 @@ pub enum SstpOutcome {
 /// Owned SSTP の ID。`Debug` は中身を出さない。`Display` は持たない。
 #[derive(Clone, PartialEq, Eq)]
 pub struct OwnedId(Box<str>);
-impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
+impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; }
 ```
 
-- **値**: `RandomState` を 2 つ作って 64 ビットずつ取り、32 桁の 16 進にする。鍵は、OS の乱数から作る標準ライブラリの物である。同じ使い方が `session/boot_resolve.rs` の `pick_index` に在る。128 ビットなので、総当たりでは当てられない。
+- **値**: `rand` の `rngs::SysRng`（OS の乱数）から `try_fill_bytes` で 16 バイト（128 ビット）を直に取り、32 桁の 16 進にする。`rand` は `dola` が既定の機能で使っているので、`areka-kanade` の依存に 1 行足すだけで、外部クレートは増えない。`RandomState` は、暗号に使える強さを標準ライブラリが約束していないので使わない。乱数を取れなければ `error!` を残し、`uniqueid` を送らず、どの `ID` も一致させない。
 - **寿命**: `ghost/runtime.rs` の `boot_wired` が、実行系を起こすたびに作る。SHIORI の読み直しも実行系を起こし直すので、新しい値になる。値は `KanadeConfig::owned_id` と `GhostRuntime` が持ち、ファイルに書かない。
 - **送る所**: `OnInitialize` の答えが来たときに、`username` の GET と同じ一括の先頭へ NOTIFY `uniqueid` を足す。殻は一括の最後の往復の答えだけを入れ直すので、相は増えない。先例は `BootDefaultPositions` と、強制終了の通知の列である。
 - `KanadeConfig::owned_id` の既定は `None` で、そのときは送らない。kanade のテストの起動の並びは変わらず、`areka-ghost` と `areka-session` の通しのテストだけが 1 件増える。
@@ -865,7 +866,7 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 | ---- | ---- | ---- |
 | `doc/compat-architecture.md` | 下の一覧 | 1〜3 |
 | `doc/impact-tiers.md` の「出どころの呼び名」 | `sstp:<送り主>`＝SSTP で届いた台本と、SSTP のイベントへの応答の台本 | 1 |
-| `book/src/options.md`・`claude-desktop.md`・`privacy.md`・`dist/README.txt` | `--sstp-listen` の番号で SSTP も受けること。この PC の中だけであること | 1・3 |
+| `book/src/options.md`・`claude-desktop.md`・`privacy.md`・`dist/README.txt` | `--sstp-listen` の番号で SSTP も受けること。この PC の中だけであること。**手元の開発用サーバーのページなど、この PC の中から配ったページも SSTP over HTTP で台本を送れ、インストールのタグまで動くこと**（段 3） | 1・3 |
 | 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml`・`assets.toml` | 要件 18.6 の行。`OnSSTPBlacklisting` は送らない理由を `note` に書く | 1〜3 |
 | `.kiro/steering/structure.md`・`tech.md` | クレート `areka-sstp`、`areka-mcp` の依存（「`areka-actor` だけの葉」を直す。`areka-mcp-bridge` も間接に引く）、tokio の `io-util` | 1 |
 | `THIRD-PARTY-NOTICES.md`・`Cargo.lock` | ワークスペースのクレートの一覧が替わるので作り直す | 1 |
@@ -874,7 +875,7 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 
 1. **`Entry` を使わず、210 を返さない**（正典と違う）。値の形と、選んだ選択肢を応答のどこに書くかが、正典にも SSP のヘルプにも無い。資料か SSP の測りが得られたら見直す。
 2. **この PC の中でない `Origin` の HTTP の要求を 403 で拒む**（正典と違う）。正典はリモートとして受けて「強い制約」をかけるが、制約の中身を書いていない。今の areka が出どころで止めるタグは `\![enter,nouserbreakmode]` だけなので、受けると、開いた Web ページが台本からインストールや設定の書き込みを起こせる。
-3. HTTP の要求は、どの ID でも Owned にしない。
+3. HTTP の要求は、`Origin` がこの PC の中でも、どの ID でも Owned にしない。SSP と違っていても直さない。
 4. `external` の台本で止めるタグは今の制限だけである。
 5. `SecurityLevel` を省いた Socket の要求は `local`、`remote` は `external` のときだけ。
 6. 名指しの無い宛先・`IfGhost`・`Sender: First`・Owned の宛先。同じ名前のゴーストの選び方。
@@ -883,10 +884,10 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 9. 応答の `Script`・200 と 204・返すヘッダの範囲・表せない字の `?`・追加データの終わり・ゼロ終端を付けないこと。
 10. 上限の数（4 MiB・30 秒・10 秒・5 秒・16 本・`Reference` 1023）と、切る前の読み捨て。
 11. 見出しが 2 つ在るときの選び方。`Charset` の無い要求の読み方。
-12. `Option: notify` で実行するタグの一覧と、しないタグ。
+12. `Option: notify` で実行するタグの一覧と、しないタグ。`\![raise]` にゴーストが返した台本は、今の台詞を替えうること。
 13. `OnSSTPBreak` を SSTP の受け口の台詞だけに送ること。`OnSSTPBlacklisting` を送らないこと。
 14. `EXECUTE` の 501・420・0 件の一覧と理由、`GetVersion` の形、`MoveAsync` のスコープ、`DumpSurface` の範囲と負の座標。
-15. `uniqueid` の時点と形。SHIORI の返事の途中の `SEND` が 408 になること。
+15. `uniqueid` の時点と形。SHIORI の返事の途中の `SEND` が 408 になること。408 を返した後でも、届いた台本は再生し、`Option: notify` のタグも実行すること。
 16. 種類の語の表。今の行「要求の `SecurityOrigin` の値」と「`OnTranslate` の Reference1」「SSTP との関係」も直す。
 17. `INSTALL` は 501。
 
@@ -930,8 +931,19 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 5. **post と MCP**: 今のテストの期待値を変えずに通る（18.2、18.3）。
 6. **UI の入口**（`app/sstp/*_tests.rs`・偽の kanade）: 420・409・503・500 と、2 体の宛先。`Option: notify` の 6 つのタグと、しないタグ。408 の後に受け付けられたときもタグが動く。`SstpShow` の値（5.10、8.5、8.6、10.2、12.1〜12.5）。
 7. **`EXECUTE`**: 「在る」の命令の中身。書けない名前・空の値・読み取り専用。`DumpSurface` の `prefix` に `..\`・絶対の道・`:` を入れても 1 枚も書かれない（15.2〜15.13）。
-8. **Owned**: 起動と読み直しで値が替わり `uniqueid` が 1 度ずつ届く。Socket の一致・不一致。HTTP では一致しない。trace までの記録に値が無い（17.1〜17.7）。
+8. **Owned**: 起動と読み直しで値が替わり `uniqueid` が 1 度ずつ届く。Socket の一致・不一致。**HTTP で正しい ID を送っても Owned にならない。`Origin` がこの PC の中で `SecurityLevel: local` の要求でも同じ。**乱数を取れないときは送らず、どの ID も一致しない。trace までの記録に値が無い（17.1〜17.7）。
 9. **HTTP**: 403・405・415・411・200 の中の 413、許可の見出し。403 が MCP のパスと同じ値になる（16.1〜16.8）。
+
+### 直す前の動きを赤にするテスト
+
+検証で見つけた 4 つの穴は、直す前の作り方ならば赤になるテストを先に書き、赤を見てから直す。
+
+| 穴 | 赤になる見え方 |
+| ---- | ---- |
+| 値の検査を通さずに送る | 全角の空白だけのイベント名・値の中の単独の CR・制御文字の名前・頭の重なりを kanade へ直に渡すと、ゴーストが終わる |
+| 前の結果が残る | MCP の台本の後、台本を返さないイベントの SSTP の応答に、前の台本が載る |
+| 起動の途中の `nobreak`＋`\![parallel]` | 503 でなく 204 が返る |
+| 408 の後の `Option: notify` | イベントは届き、タグが動かない |
 
 ### 実機の確かめ（Windows・段ごと）
 
@@ -952,22 +964,24 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 2. シェルの `surfaces*.txt` に書かれた番号を集める関数は、`areka-parsers` の今の読み手から作れる。今の公開の関数だけで足りるかは確かめていない。
 3. `GetACP` の束縛を `areka.txt` から作れる（`areka-shiori-client.txt` には在る）。
 
-## 未決の点
+## 話し合いで決めた点
+
+2026-12-30 の設計の話し合いで、どれも下の答えに決めた。要件の直しは済んでいる。
 
 1. **HTTP の要求を Owned にするか。**
-   - 問題: 要件 17.2 は届き方を分けずに「一致したら Owned」と書く。17.3 が HTTP を外すのは FMO の識別 ID だけである。
-   - この設計の答え: HTTP では、どの ID でも Owned にしない（D8）。
-   - 要件の直し（承認の後に行う）: 17.2 を「When Socket で届いた要求の `ID` が、起動中のゴーストに最後に知らせた ID と一致した, the areka shall その要求を Owned の要求とする。HTTP で届いた要求では、どの ID も一致とみなさない【Q16】。」に替える。17.6 の頭を「If `ID` がどのゴーストの ID とも一致しないか、`ID` を持つ要求が HTTP で届いた, then」に替える。17.3 の最後の文は 17.2 と重なるので消す。Q16 の答えの「`ID` と一致すれば Owned とする」に「（Socket だけ）」を足す。
+   - 問題: 要件 17.2 は届き方を分けずに「一致したら Owned」と書いていた。17.3 が HTTP を外すのは FMO の識別 ID だけだった。
+   - 答え: HTTP では、どの ID でも Owned にしない（D8）。
+   - 要件の直し: 17.2 を「When Socket で届いた要求の `ID` が、起動中のゴーストに最後に知らせた ID と一致した, the areka shall その要求を Owned の要求とする。HTTP で届いた要求では、どの ID も一致とみなさない【Q16】。」に替える。17.6 の頭を「If `ID` がどのゴーストの ID とも一致しないか、`ID` を持つ要求が HTTP で届いた, then」に替える。17.3 の最後の文は 17.2 と重なるので消す。Q16 の答えの「`ID` と一致すれば Owned とする」に「（Socket だけ）」を足す。
 2. **`Option: notify` の `\![raise]` の返事。**
-   - 問題: 要件 8.6 は「今の台詞を替えずに実行する」と書くが、`\![raise]` は GET なので、ゴーストが台本を返すと今の台詞が替わる。
-   - この設計の答え: 替わる。タグの実行では替えず、返事の台本は台本の `\![raise]` と同じに扱う。正典の `ValueNotify` も `\![raise]` を許している。
-   - 要件の直し（承認の後に行う）: 8.6 に「`\![raise]` への応答の台本は、台本の `\![raise]` への応答と同じに扱い、今の台詞を替えてよい。」を足す。
+   - 問題: 要件 8.6 は「今の台詞を替えずに実行する」とだけ書いていたが、`\![raise]` は GET なので、ゴーストが台本を返すと今の台詞が替わる。
+   - 答え: 替わる。タグの実行では替えず、返事の台本は台本の `\![raise]` と同じに扱う。正典の `ValueNotify` も `\![raise]` を許している。
+   - 要件の直し: 8.6 に「`\![raise]` への応答の台本は、台本の `\![raise]` への応答と同じに扱い、今の台詞を替えてよい。」を足す。
 3. **`DumpSurface` の負の座標。**
    - 問題: 正典は、`ゼロ位置切り出し` を省くと負の座標の部分も出す。areka の合成は初めから切る。
-   - この設計の答え: 切ったまま出し、正典との差として記録する。直すには合成の層の外形の決まりを変える必要が在る。
+   - 答え: 切ったまま出し、正典との差として記録する。直すには合成の層の外形の決まりを変える必要が在る。
 4. **段ごとに PR を分けるか。**
    - 問題: 進め方の決まりは「1 つの spec に 1 つの PR」である。段で着地させるなら、3 本に分けることになる。
-   - この設計の答え: 1 本にする。`main` へ入る道は spec を閉じる手順だけで、段だけを入れる手順が無い。段 1 を早く使いたくなったら、その手順を先に決める。
+   - 答え: 1 本にする。`main` へ入る道は spec を閉じる手順だけで、段だけを入れる手順が無い。段 1 を早く使いたくなったら、その手順を先に決める。
 5. **`external` の `EXECUTE` の読みの命令。**
    - 問題: `GetProperty` と一覧は、正典がリモート不可としていないので、`Origin` の無い HTTP の要求にも答える。入っているゴーストの名前などが、`Origin` を付けない手元の道具に渡る。
-   - この設計の答え: 正典どおりに答える。Web ページは `Origin` の検査で断られるので、渡る相手はこの PC の中だけである。
+   - 答え: 正典どおりに答える。Web ページは `Origin` の検査で断られるので、渡る相手はこの PC の中だけである。
