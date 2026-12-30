@@ -207,7 +207,13 @@ crates/areka-runtime/examples/overflow-probe/
 | `doc/keyframe-grammar.md`（324）・`doc/compat-architecture.md`（1,156） | 下の「文書」 | — |
 | `.kiro/steering/structure.md`・`tech.md` | `motion/` の置き場と、dola を引く crate の説明 | — |
 
-`text-reveal-keyframe` も `timeline_manager/keyframe.rs` と `facade_keyframe.rs` を直し、`keyframe/stack.rs` を作る。同じウェーブに置かず、後の方が着地したコードに合わせる。この spec が先なら、`keyframe/stack.rs`（40）と `stack_tests.rs`（80）を上の「新しいファイル」に足す（`layer` のタスクの中で作る）。
+`text-reveal-keyframe` も `timeline_manager/keyframe.rs` と `facade_keyframe.rs` を直し、`keyframe/stack.rs` を作る。同じウェーブに置かない。どちらが先に着いても進められる。
+
+| 分け合う所 | この spec が先のとき | この spec が後のとき |
+|---|---|---|
+| `keyframe/stack.rs` の `stack(target, composition, under, value, weight)` | 同 spec の設計の形と 3 つの式のまま、`stack_tests.rs` と一緒に作る（40 行と 80 行。`layer` のタスクの中）。後から来る同 spec は、作らずに呼ぶ | 在る物を呼ぶ。同じ関数を作らない |
+| dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` | この設計のとおり `holds_until` と `next_change` の腕を足す。同 spec が後から段階の式を切り出しても、`holds_until` は `PointTrack` の働きなので影響を受けない | 切り出された段階の関数を使い、足すのは `holds_until` と `next_change` の腕だけにする |
+| `KeyframeTrack`・`KeyframeRejection::RandomIterationDelay` | 無くてよい | 使わない。`start_keyframe` は返さない理由なので、`MotionFault::Rejected` の扱いは変わらない |
 
 `crate-tangle-interface` が触る `switch.rs`・`scope_add.rs`・`attach.rs` は変えないので、同 spec とは `lib.rs` の宣言の行だけが重なる。ほかの仕様との重なり: `overlap-offscreen-events` が `frame.rs`・`target.rs`・`hub.rs` を、`seriko-script-triggers` が `wiring.rs` を触る。同じウェーブに置かない。
 
