@@ -202,3 +202,43 @@ MSIX 版の判定 `package::is_msix()` はプロセスで 1 回だけ決まり�
 5. **6.6 で移す行の説明の食い違い**: `doc/settings-map.md` 391 行は「ショートカットがあるかを見て印を付ける」と書く。要件 1.6・4.1 では、今の `areka.exe` を指すときだけ付く。
 6. **1.6 の「開くとき」**: 実際に読むのは右ボタンを離したときで、最大 1 秒早い（3.2 節）。要件の文は変えなくてよい。
 7. **`README.md` の版の印**: `README.md` は `main` に入るとすぐ公開される。新しい版が出るまでの間、まだ無い項目を案内することになる。6.5 は版の印をマニュアルにだけ求めているので、6.4 に印を付けるかを決める。
+
+---
+
+## 10. 設計のときに調べて決めたこと（2026-12-30）
+
+- 種類: 今ある仕組みへの拡張（light discovery）。コードの調べは 1〜9 節を使い、足りない所だけを足した。
+- 使ったスキル: `kiro-spec-design`・`japanese-writing`・`ponytail`（最小の変更にする指針。型・差し込み口・オプションを増やさない判断に使った）。
+
+### 10.1 足した調べ
+
+- **型検査**: 写しの中で 3.1 節の名前に `GetArguments`・`SetArguments` を足して束縛を作り直し、設計の部品の芯（読む・作る・書き替える・消す・フォルダの場所）を Windows 向け（`x86_64-pc-windows-msvc`）の `cargo check` に通した。動かしてはいない。引数の型は `Save(Option<*const u16>, bool)`・`GetPath(PWSTR, i32, Option<*mut WIN32_FIND_DATAW>, u32)`。
+- **失敗の型**: `windows-result` 0.101 に `From<Error> for std::io::Error` が在る。ファイルと COM の失敗を `io::Error` 1 種類で運べるので、自前の型は要らない。
+- **`SHGetKnownFolderPath`**: 資料は、呼ぶスレッドの COM の初期化を求め、成否によらず `CoTaskMemFree` で返すと書く（[Known Folders](https://learn.microsoft.com/windows/win32/shell/known-folders)・[SHGetKnownFolderPath](https://learn.microsoft.com/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath)）。
+- **`IPersistFile::Save`**: 名前に求めるのは絶対パスだけで、拡張子の制限は書かれていない。保存できなかったときに `S_FALSE` を返すことがある（[Save](https://learn.microsoft.com/windows/win32/api/objidl/nf-objidl-ipersistfile-save)）。
+- **アイコン**: ショートカットの絵は、対応する物の絵から作られる（[Shell Links](https://learn.microsoft.com/windows/win32/shell/links)）。
+- **本物の結線で写しを取るテスト**: `shell_balloon_switch_session_tests.rs` の `menu_children` は、`BODY_SYSTEMS` で起動した席の `snapshot` を呼ぶ。登記の引数で本物の場所を渡す形だと、このテストが本物のスタートメニューを読む。
+- **UI スレッドでの同期の読みの前例**: ゴースト・シェル・バルーンの枠の供給関数は、置き場のフォルダを直に読む。
+
+### 10.2 6 節の設計判断の答え
+
+| 6 節 | 選んだ物 |
+|---|---|
+| 1 スレッド | 推奨どおり、短命の STA スレッドを起こして待つ。時間の上限は付けない |
+| 2 置き換え方 | 推奨どおり。一時の名前は `areka.lnk.tmp` に固定した。プロセス番号を入れると、強制終了で残った物を誰も片付けない |
+| 3 パスの比べ方 | 推奨どおり `is_same_or_below` |
+| 4 旗 | 推奨どおり `KF_FLAG_DONT_VERIFY` |
+| 5 起動オプション付き | 要件の議論の 9 で決定済み（areka の物とみなさない） |
+| 6 差し込み口 | MSIX 版かどうかは登記の引数、フォルダと exe は World の資源。理由は 10.1 の `menu_children` |
+| 7 図形 | 推奨どおり手描き |
+
+### 10.3 まとめ直し（synthesis）
+
+- **一般化**: 登録・解除・書き替えと、触らない場合の全部を、状態と見せたチェックの組の 1 つの `match` にまとめた。
+- **作るか使うか**: `.lnk` の読み書きは OS の口、同じファイルかの判定は `is_same_or_below`、置き換えは `std::fs::rename` を使う。`.lnk` の形式を自分で読むことはしない。
+- **削った物**: 自前の誤りの型、trait、時間の上限、読んだ結果の控え、アイコンと説明の指定、Windows への変更の通知（`SHChangeNotify`）。最後の物は、実機でスタートメニューに出るのが遅いときだけ考える。
+
+### 10.4 見直しの関門
+
+- 要件の番号 40 件が全部、設計の表に在る。
+- 直しは 1 回。「読まない」のは決定論テストに限ることと、起動のときの手間を足した。
