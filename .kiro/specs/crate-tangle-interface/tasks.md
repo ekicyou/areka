@@ -203,7 +203,7 @@
   - _Dispatch: mechanical — 呼び出し 1 つの置き換えと削除_
   - _Requirements: 2.6, 2.8, 5.5, 5.8, 5.11_
 
-- [ ] 7. `BodySystems` を消す（口を組ごとに外し、束は 7.10 で消す）
+- [x] 7. `BodySystems` を消す（口を組ごとに外し、束は 7.10 で消す）
 - [x] 7.1 系の 2 つの口を、系の組への登録に替える
   - areka-input に系の組 `InputSlot` と順を決める関数を置き、順は 1.3 で測った今の順に合わせる（design.md の input_slot の節）
   - 本体の登録の入口 `register_body` を作り、`register_systems` の直後に呼ぶ。インストール・更新・MCP・汲む系・説明書の読み込み・設定の取り込みの系は `BeforeChoiceDrain` へ、今と同じ並びで登録する。メニューの 4 つの系（`poll_menu_query`・`poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`）は `AfterBalloonLeave` へ入れる。`startup_call::run` と `poll_reset_raise` には組も順も付けない
