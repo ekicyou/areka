@@ -533,7 +533,7 @@ fn span_shadow(shadows: &SpanShadows, kind: SpanKind, hovered: bool, visited: bo
 
 ### 訪問済みの影（9.11）と `anchor-style-canon`
 
-**約束: 訪問済みの影は、2 つの spec のうち後から着地する側がつなぐ。** 同 spec の要件・設計・タスクは `main` に入った（#835・2026-12-30）。その文書は影の 12 行を本 spec へ渡しているが、訪問済みの影をつなぐ作業は書いていない。本 spec が先に着地するときは、実装の最後に同 spec の `brief.md` へ申し送りを書く。
+**約束: 訪問済みの影は、2 つの spec のうち後から着地する側がつなぐ。** 同 spec の要件・設計・タスクは `main` に入った（#835・2026-12-30）。その文書は影の 12 行を本 spec へ渡しているが、訪問済みの影をつなぐ作業は書いていない。本 spec が先に着地するときは、実装の最後に同 spec の `design.md` と `tasks.md` へ申し送りを書く。
 
 | 順 | 本 spec がすること | `anchor-style-canon` がすること |
 |---|---|---|
