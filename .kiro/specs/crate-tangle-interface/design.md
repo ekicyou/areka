@@ -50,7 +50,7 @@
 
 ### Allowed Dependencies
 
-- `areka-interface` の内部依存は、自分の型が名指す型の持ち主だけにする: areka-placement・areka-ghost・areka-kanade・areka-seriko・areka-sylphya・areka-talk・areka-actor・dola・wintf。外部は bevy_ecs だけ。
+- `areka-interface` の内部依存は、自分の型が名指す型の持ち主だけにする: areka-parsers・areka-placement・areka-ghost・areka-kanade・areka-seriko・areka-sylphya・areka-talk・areka-actor・dola・wintf。外部は bevy_ecs だけ。
 - `areka-interface` は背骨の 4 クレートに、本番でもテストでも依存しない。
 - 背骨の 4 クレートは `areka-interface` に直接依存し、型を再公開しない。
 - areka-input と areka-session は areka-reactor に依存しない。
@@ -87,7 +87,7 @@ graph TB
     Input[areka-input]
     Runtime[areka-runtime]
     Interface[areka-interface]
-    Lower[placement ghost kanade seriko sylphya talk actor]
+    Lower[parsers placement ghost kanade seriko sylphya talk actor]
     Body --> Session
     Session --> Input
     Input --> Runtime
@@ -420,7 +420,7 @@ stateDiagram-v2
 | cue_sinks | areka-interface・areka-ghost | 台本の指令の、元になる受け口の列 | 2.5, 2.9, 6.1 | areka-ghost (P0) | Service |
 | tooltip | areka-interface・areka-input・areka | ツールチップの注文と報告 | 2.3, 2.4, 5.6, 6.3 | — | Event, State |
 | app_exit | areka-runtime | 終了の統合操作 | 2.6, 5.8 | exit (P0) | Service |
-| input_slot | areka-input | 本体の系が入る、`Input` の 2 つの位置 | 2.5 | wintf (P0) | Service |
+| input_slot | areka-input | 本体の系が入る、`Input` の 3 つの位置 | 2.5 | wintf (P0) | Service |
 | session_end_body | areka | OS のセッションの終了の順 | 2.7, 5.9 | areka-session (P0) | Service |
 | 受け手の系 | 各層と本体の各機能 | 知らせを取り出して処理する | 3.2, 3.6, 3.10, 5.7 | layer_notice (P0) | Event |
 | 台本の要求の受け端 | areka | 全部の席の要求を 1 つの受け端で受け、席へ当てる | 2.5, 5.1 | cue_sinks (P0) | Event |
