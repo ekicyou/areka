@@ -73,7 +73,7 @@
 ## 2026-10-23 棚卸㉙の測り
 
 - **触るファイル**: `crates/areka-mcp/src/server.rs`（207）と新しい SSTP の読み手のファイル・`crates/areka-kanade/src/{sstp.rs 53, schedule/sstp.rs 150, request_origin.rs 114, msg.rs 544, actor_sstp.rs 107}` と兄弟のテスト・`OnSSTPBreak` を送るなら `crates/areka-kanade/src/schedule/events.rs`（888）・台詞の出どころの印を運ぶ所（`balloon-markers` の口・emo-text の側は同 spec の物）・`crates/areka/src/cli/listen.rs`（148・名前と説明の文）・台帳 `shiori.toml`・`assets.toml` の数行。
-- **規模**: L。全部を 1 本にすると 24〜30 タスク＝20 を超える。**分割の案**: ① 本 spec＝受け口・番号の共有・SSTP/1.x の読み書き・`SEND`・`NOTIFY`・`Option`・共通のヘッダ・`OnSSTPBreak`・`balloon-markers` への受け渡し（14〜17）。② 仮の名前 `sstp-receive-methods`＝`COMMUNICATE`・`EXECUTE`・`GIVE`・`INSTALL`・SSTP over HTTP（10〜13・① の後）。DirectSSTP と FMO は、ほかのアプリがゴーストを見つけるための共有の領域を作る別の仕事なので、さらに別に起票するかを議題にする。
+- **規模**: L。**分割の案**: ① 本 spec＝受け口・番号の共有・SSTP/1.x の読み書き・`SEND`・`NOTIFY`・`Option`・共通のヘッダ・`OnSSTPBreak`・`balloon-markers` への受け渡し（14〜17）。② 仮の名前 `sstp-receive-methods`＝`COMMUNICATE`・`EXECUTE`・`GIVE`・`INSTALL`・SSTP over HTTP（10〜13・① の後）。DirectSSTP と FMO は、ほかのアプリがゴーストを見つけるための共有の領域を作る別の仕事なので、さらに別に起票するかを議題にする。
 - **先に要るもの**: 働きの上の前提は満たした（`mcp-kanade-tools`・`script-security-level` は完了）。`X-SSTP-PassThru-*` を SHIORI へ運ぶのは `mcp-shiori-query` の後（先に着手するなら、運ぶ所だけ本 spec で作るかを要件の段で決める）。`nobreak` は `shiori4-api` の待ちの列の後が無駄が無い。同じウェーブに置けない相手（v0.1.0）: `mcp-strict-errors`・`mouse-click-wheel-events`・`shiori2-protocol`（kanade の `schedule/sstp.rs`・`msg.rs`）・`shell-scale-linkage`（`msg.rs`・`events.rs`）・`balloon-communicatebox`（`events.rs`）。`consumer_ledger.rs` の列・emo-text・`input_events/`・パーサの `balloon/` には触らない。実機の確かめは SSTP の送り手を AI が回す（SSP を落とさなくてよい番号で）。
 - **優先度の区分**: C。
 - **要件定義のモデル**: Opus。ただし `shiori4-api` の待ちの列より先に着手し、`nobreak` の列を本 spec で作ることになったら、新しい順序の設計なので Fable。
