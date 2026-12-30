@@ -20,7 +20,7 @@
   - _Dispatch: standard — 差が在れば上流のコードを読んで設計と突き合わせる_
   - _Requirements: 2.1, 2.12, 2.13_
 
-- [ ] 1.2 同梱の照合の道具を作る
+- [x] 1.2 同梱の照合の道具を作る
   - `tools/nicxlive-vendor.ps1` に 3 つの形を作る。`-Check`（既定・ネットを使わない）は、同梱の実物と 2 つの照合の表を比べ、違うファイル・表に無いファイル・欠けたファイル・100 字を超える相対パス・README と `PIN.toml` の食い違いを名前つきで示し、1 つでもあれば終了コード 1 で終わる
   - `-Verify` は、`PIN.toml` のコミットの上流と Boost の書庫を `target/nicxlive-vendor/` へ取り寄せ、書庫の SHA-256 を確かめてから、2 つの表が上流の実物と同じかを示す。追跡されたファイルは書き換えない
   - `-Update -Commit <番号>` は、上流のソース・Boost のヘッダー・2 つの表・`PIN.toml` を入れ替える。同じ引数なら同じ結果になる
@@ -34,7 +34,7 @@
 - [ ] 1.3 `nicxlive-sys` の入れ物を作り、上流のソースと Boost を同梱する
   - `crates/nicxlive-sys/` に manifest を置く（ワークスペースの版・`license = "MIT AND BSD-2-Clause AND BSL-1.0"`・`description`・`repository`・`publish = true`・包みに入れるファイルの `include`・docs.rs の的の指定）。`include` にテスト用のモデルは入れない
   - 空の `src/lib.rs`・`LICENSE-MIT`・固定したコミットと Boost の版だけを書いた README の下書きを置く（本文は 9.1 で書く）
-  - `vendor/.gitattributes`（`* -text`）を先に置き、道具の `-Update -Commit <1.1 で決めた番号>` で、上流の `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` と、Boost の `LICENSE_1_0.txt`・34 フォルダ・直下の 27 ファイル、2 つの照合の表、`PIN.toml` を作る。同梱したファイルは 1 字も書き換えない
+  - `vendor/.gitattributes`（`* -text`）を先に置き、道具の `-Update -Commit <1.1 で決めた番号>` で、上流の `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` と、Boost の `LICENSE_1_0.txt`・26 フォルダ・直下の 24 ファイル、2 つの照合の表、`PIN.toml` を作る。同梱したファイルは 1 字も書き換えない
   - `tools/nicxlive-vendor.ps1 -Check` と `-Verify` が緑になり、`cargo metadata` が `nicxlive-sys` をワークスペースの一員として返す
   - `cargo test -p log-capture-kit` が緑のまま（同梱の木がワークスペースの見張りに掛からない）
   - 場所: Linux でも確かめられる（ネットを使う）
@@ -496,3 +496,4 @@
 
 - （実装の記録をここへ足す: 固定したコミットと上流の差・MSVC で測った値 M1〜M10・緑で終わった CI の回の URL・要件 13 の 7 項目の確かめ方・要件 14 の表と違った数・完了の報告の申し送り）
 - **1.1 固定するコミット**: `b406be421253b13792c6d5b8e4af2347d5fc9931`（2026-12-19）。2026-12-30 に `git ls-remote` と GitHub の compare で見て、`main` の先頭と同じ。差なし。
+- **Boost の範囲の数**: 設計の決め方（4 つのヘッダーから全部たどる）を実物で回すと、26 フォルダ・直下の 24 ファイル（`LICENSE_1_0.txt` を入れて 2,682 本・22.3 MB）になった。設計の段の 34 フォルダ・27 ファイルは、`boost/json.hpp` も出発点に入れたときの数である。上流のソースは `boost/json` を読まないので、決め方は変えず、`design.md` の数を直した。`research.md` の表は設計の段の記録として残す。MSVC で足りるかは 3.1 の M3 で測る。

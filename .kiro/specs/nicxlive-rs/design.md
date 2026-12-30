@@ -143,7 +143,7 @@ graph TB
 | # | 項目 | 決めたこと | 理由 |
 |---|---|---|---|
 | 1 | C++ のビルドの細部 | `cc` で 68 本と shim をビルドし、1 つの静的ライブラリにまとめる。指定は `/std:c++20`・`/EHsc`・`/utf-8`・`/bigobj`（MSVC）、`-std=c++20`（GCC・Clang）。18 本に `/fp:strict`（MSVC）か `-ffp-contract=off -fno-fast-math` を付ける。`NDEBUG` をいつも定義する。cargo の最適化が 0 のときは C++ を `/O2`（`-O2`）でビルドし、デバッグ情報を付けない。ソースの一覧は `build/sources.rs` に持ち、テストが上流の `CMakeLists.txt` と突き合わせる | 上流の Release の構成に合わせる。`NDEBUG` が無いと C の `assert` がプロセスを落とす（上流に 31 か所）。代わりに、上流の `#ifndef NDEBUG` の検査（80 か所。多くは添え字と長さを確かめて例外を投げる）が消え、`#ifdef NDEBUG` の 3 か所は `std::abort()` になる。意味だけを壊した Aka を 12 種読ませたが、落ちた物は無かった（5 種は失敗を返し、7 種は読めた。`design-validation.md`）。Linux の実測で、最適化なしはテストの時間が約 6 倍・ライブラリが 208 MB になった |
-| 2 | Boost の持ち方 | ライブラリ（`boost/` の直下のフォルダ）の単位で持つ。nicxlive が読む 4 つのヘッダーから、条件つきの読み込みも全部たどって届く 34 フォルダと直下の 27 ファイルを丸ごと置く（3,270 本・28.1 MB・gzip 2.9 MB） | 読まれるヘッダーはコンパイラと版で変わる。ファイル単位だと、crates.io の利用者のコンパイラ（Clang・別の版の MSVC）で足りないヘッダーが出うる |
+| 2 | Boost の持ち方 | ライブラリ（`boost/` の直下のフォルダ）の単位で持つ。nicxlive が読む 4 つのヘッダーから、条件つきの読み込みも全部たどって届く 26 フォルダと直下の 24 ファイルを丸ごと置く（2,682 本・22.3 MB） | 読まれるヘッダーはコンパイラと版で変わる。ファイル単位だと、crates.io の利用者のコンパイラ（Clang・別の版の MSVC）で足りないヘッダーが出うる |
 | 3 | shim の作り | S2: shim の翻訳単位が上流の `core/unity_native.cpp` を `#include` で取り込む。`unity_native.cpp` はビルドの一覧から外す | メモリからの読み込み・読み込みの直後のパーツの表・片方の軸の更新が、ファイルの中の名前に届かないと作れない。S3（同じ役目を書き直す）は約 1,200 行を上流に追従させ続ける |
 | 4 | プロセス全体の排他 | 実行時を 1 つのスレッドに縛る。型は `!Send`・`!Sync` にする。別のスレッドが Renderer を持っている間の生成は誤りで断る。同じスレッドの中の呼び直しは、スレッドごとの印で断る | 上流の時計・UUID の表・テクスチャの束縛がスレッドごとの変数で、別のスレッドからの Tick は `bad_function_call` の例外になった（Linux で実行して確認） |
 | 5 | 束縛を置くときの細部 | shim の構造体を幅の決まった型だけで作り、4 つの的で同じ配置にする。bindgen（`bindgen-cli` 0.73.2）の出力は 4 つの的で 1 字違わず同じになる。モジュールの名前は `raw`。食い違いは、ヘッダーの指紋のコンパイル時の照合と、Linux の CI の作り直しで見る | 下書きのヘッダーで実際に bindgen を回し、4 つの的の出力が同じ（488 行）と確かめた |
@@ -174,7 +174,7 @@ graph TB
 |---|---|---|---|
 | M1 | 3 つの的で 68 本と shim がコンパイルとリンクを通るか | 通る | `build.rs` の指定を足す。それでも通らなければ、先へ進まずに的・誤りの文・試した直し方を報告する |
 | M2 | `unity_native.cpp` を取り込んだ shim の翻訳単位が MSVC で通るか | 通る | shim の側の書き方を直す。通らなければ S3 に替える（shim の作りが変わる。「設計の討議で決めたこと」1） |
-| M3 | MSVC が読む Boost のヘッダーが、同梱の 34 フォルダに収まるか | 収まる | 足りないフォルダを足し、照合の表を作り直す |
+| M3 | MSVC が読む Boost のヘッダーが、同梱の 26 フォルダに収まるか | 収まる | 足りないフォルダを足し、照合の表を作り直す |
 | M4 | shim の構造体の配置が 4 つの的で同じか | 同じ（Clang の MSVC 互換の配置で確認） | 欄の型か詰め物を直す。食い違いは `static_assert` がビルドを止める |
 | M5 | C++ のビルドの時間（x64 の机・`-j 4`） | 2〜4 分（Linux の 4 コアで 123 秒） | 最適化を `/O1` に下げる。公開前の確認の制限（30 分）を延ばす |
 | M6 | `crt-static` のビルドが VC++ の実行時の DLL を読まないか | 読まない（`cc` が `/MT` を選ぶ） | `cc` の `static_crt` を明示する |
@@ -225,7 +225,7 @@ crates/nicxlive-sys/
     ├── MANIFEST.nicxlive.tsv   # 同梱した上流のファイルごとの SHA-256
     ├── MANIFEST.boost.tsv      # 同梱した Boost のファイルごとの SHA-256
     ├── nicxlive/               # 上流の CMakeLists.txt・cmake/・core/・fmt/・utils/・LICENSE（書き換えない）
-    └── boost/                  # LICENSE_1_0.txt と boost/ の 34 フォルダ・27 ファイル（書き換えない）
+    └── boost/                  # LICENSE_1_0.txt と boost/ の 26 フォルダ・24 ファイル（書き換えない）
 
 crates/nicxlive/
 ├── Cargo.toml                  # license = "MIT"・include の一覧（src・README・LICENSE-MIT）
@@ -473,11 +473,11 @@ stateDiagram-v2
 **Responsibilities & Constraints**
 
 - `vendor/nicxlive/` に、固定したコミットの `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` を置く。`CMakeLists.txt` と `cmake/` はビルドに使わず、ソースの一覧の突き合わせに使う。
-- `vendor/boost/` に、Boost 1.90.0 の `LICENSE_1_0.txt` と、`boost/` の 34 フォルダと直下の 27 ファイルを置く。範囲は「nicxlive が読む 4 つのヘッダー（`property_tree/ptree.hpp`・`property_tree/json_parser.hpp`・`qvm/mat.hpp`・`qvm/mat_operations.hpp`）から、`#include` の行と文字列の中のパスを条件によらず全部たどり、届いたヘッダーの在るフォルダと直下のファイル」と決める。この決め方はコンパイラに依らない。
+- `vendor/boost/` に、Boost 1.90.0 の `LICENSE_1_0.txt` と、`boost/` の 26 フォルダと直下の 24 ファイルを置く。範囲は「nicxlive が読む 4 つのヘッダー（`property_tree/ptree.hpp`・`property_tree/json_parser.hpp`・`qvm/mat.hpp`・`qvm/mat_operations.hpp`）から、`#include` の行と文字列の中のパスを条件によらず全部たどり、届いたヘッダーの在るフォルダと直下のファイル」と決める。この決め方はコンパイラに依らない。
 - `vendor/PIN.toml` が、固定したコミットの番号と日付・Boost の版・書庫の URL と SHA-256 を持つ。`build.rs` がこれを読んで環境変数 `NICXLIVE_SYS_COMMIT` と `NICXLIVE_SYS_BOOST_VERSION` で渡し、`lib.rs` の定数 `NICXLIVE_COMMIT` と `BOOST_VERSION` になる。README の値は照合の道具が `PIN.toml` と比べる。
 - 2 つの照合の表は、ファイルごとの相対パスと SHA-256 を持つ。上流の表は固定したコミットの `git ls-tree` の順で、Boost の表は書庫の中身から作る。
-- 同梱の相対パスは最長 73 字（`boost/json/detail/charconv/detail/fast_float/constexpr_feature_detect.hpp`）である。照合の道具は、`vendor/` からの相対パスが 100 字を超えるファイルを赤にする。
-- 包み（`.crate`）には `vendor/` の全部を入れる。大きさの見積もりは圧縮後 3.4 MB（Boost 2.9 MB・nicxlive 0.5 MB）で、10 MB の上限に収まる。
+- 同梱の相対パスは最長 71 字である。照合の道具は、`vendor/` からの相対パスが 100 字を超えるファイルを赤にする。
+- 包み（`.crate`）には `vendor/` の全部を入れる。大きさは圧縮後 3.4 MB を下回る見込みで（34 フォルダで測った Boost の 2.9 MB と nicxlive の 0.5 MB の和）、10 MB の上限に収まる。
 
 **Contracts**: Batch [x]
 
@@ -499,7 +499,7 @@ stateDiagram-v2
 **Implementation Notes**
 
 - Integration: `vendor/.gitattributes` に `* -text` を置き、根の `* text=auto eol=lf` がバイトを変えないようにする。Boost は改行が LF の tar の書庫から取る（zip は CRLF である）。
-- Risks: リポジトリが約 31 MB 増える（「設計の討議で決めたこと」3）。MSVC が 34 フォルダの外のヘッダーを読むと分かったら、範囲の決め方に測った一覧を足す（M3）。
+- Risks: リポジトリが約 25 MB 増える（「設計の討議で決めたこと」3）。MSVC が 26 フォルダの外のヘッダーを読むと分かったら、範囲の決め方に測った一覧を足す（M3）。
 
 #### BuildScript
 
@@ -1253,7 +1253,7 @@ pub enum Error {
 
 1. **shim の作り（S2）**: `unity_native.cpp` を shim の翻訳単位へ取り込む。MSVC で通る前提で、通らなければ S3 に替え、shim の作りとタスクの数が変わる（M2）。これは MSVC で測るまで前提のままである。
 2. **別のスレッドは誤りで断る**: 1 つの Renderer を 2 つのスレッドで使うコードをコンパイルできなくし、別のスレッドでの生成を `OtherThread` で断る。上流の時計がスレッドごとの変数なので、順に並べる形は作れない。要件 6.8 の文をこの形に直した。下流は、プロセスの全部のパペットを 1 本のスレッドで読んで進める。
-3. **Boost の同梱の範囲**: ライブラリのフォルダの単位（34 フォルダ・28.1 MB）にする。リポジトリが約 31 MB 増える。足りないヘッダーは crates.io の利用者の手元で初めて分かるので、決め方がコンパイラに依らない方を採った。g++ が読んだヘッダーだけ（4.1 MB）の形は、コンパイラと版ごとに測り直しが要る。
+3. **Boost の同梱の範囲**: ライブラリのフォルダの単位（26 フォルダ・22.3 MB）にする。リポジトリが約 25 MB 増える。足りないヘッダーは crates.io の利用者の手元で初めて分かるので、決め方がコンパイラに依らない方を採った。g++ が読んだヘッダーだけ（4.1 MB）の形は、コンパイラと版ごとに測り直しが要る。
 4. **Puppet の渡し方**: Puppet の実体は Renderer の非公開の欄に置き、利用者には借用の読み口（`PuppetRef`・`PuppetMut`）を渡す。草案の `&mut Puppet` を返す形は、`std::mem::swap` で 2 つの Renderer の Puppet を入れ替えられ、後始末の順と Renderer どうしの分かれ目を破れるので採らない（設計の検証の指摘 1）。操作を全部 `Renderer` のメソッドにする案は、口が増えるので採らなかった。同じ型のホストの入れ替えは防がず、文書に書く。
 5. **パーツの番号は UUID**: 上流のノードの UUID を番号にする。ファイルに UUID の無いノードは読み直しで番号が変わるので、要件 10.5 を「全部のノードが UUID を持つとき」に直し、10.8（文書に書く）を足した。表の添え字を番号にする案は、上流が木のたどり方を変えると番号がずれるので採らなかった。
 6. **`NDEBUG` と最適化**: C++ はいつも `NDEBUG` つき、dev のプロファイルでも `/O2` でビルドし、デバッグ情報を付けない。上流が試している構成（Release）に合わせる。`NDEBUG` を外すと添え字の検査 80 か所が働くが、プロセスを落とす `assert` 31 か所も働く。壊れたモデルへの備えは、命令の範囲とインデックスの値の確かめ（Renderer の `with_commands`）と、文書の注意書きで持つ。
