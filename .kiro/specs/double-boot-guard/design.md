@@ -36,7 +36,7 @@
 - MCP の番号の決め方。
 
 ### Allowed Dependencies
-- `areka-session` の `boot_guard/` は `std`・`tracing`・`areka-actor`・`windows-core` と crate の束縛、起床の口 `wintf::ecs::world::TickWaker` だけを使う。World・ゴースト・`cli`・`install` を知らない。
+- `areka-session` の `boot_guard/` は `std`・`tracing`・`areka-actor`・`windows-core` と crate の束縛、起床の口 `wintf::ecs::world::TickWaker`、パスを揃える `areka-user-data` の手順だけを使う。World・ゴースト・`cli`・`install` を知らない。
 - `areka-session` の `boot_handoff.rs` は World を見る側で、`boot_guard` と `ghost_call`・`ghost_swap`・`seat_closing` を使う。
 - `areka` の `boot_handoff/` は `areka-session` の 2 つと、本体の `install`・`cli` を使う。`install` と `cli` は `boot_handoff` を知らない。
 - 新しいクレートは足さない。`tokio` は `areka-mcp` の外へ出さない（`tech.md` の決まり）。
@@ -168,6 +168,7 @@ crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こ
 | `crates/areka-session/src/ghost_switch_notice.rs` | `SteadySeat` を付ける 1 行 | +5 |
 | `crates/areka-session/src/app_exit.rs`（398） | `quit_app` が `FirstExit` を置いた後に `sync_door` を呼ぶ 1 行 | 400 |
 | `crates/areka-session/src/ghost_seats.rs` | `front_seat`（終わりかけを除いた先頭の席）・`reseat_session` で `SteadySeat` を外す 1 行 | +22 |
+| `crates/areka-user-data/src/within.rs`（55）・`lib.rs` | パスを揃える `resolved` と、大文字と小文字をそろえる手順を公開する。動きは変えない | +5 |
 | `crates/areka-session/src/lib.rs` | `pub mod boot_guard;`・`pub mod boot_handoff;` | +2 |
 | `crates/tool-bindings/src/areka-session.txt`・`crates/areka-session/src/bindings.rs` | 束縛を足す（生成物） | — |
 | `crates/areka/src/cli/parse_tests.rs`・`mod_tests.rs` | 2 語を「何もしない語」とした行だけ | — |
@@ -405,7 +406,7 @@ flowchart TB
 
 | Component | 置き場 | Intent | Req | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
-| GuardName | `boot_guard/name.rs` | 置き場から名前を作る | 1.3–1.5 | std (P0) | Service |
+| GuardName | `boot_guard/name.rs` | 置き場から名前を作る | 1.3–1.5 | areka-user-data (P0) | Service |
 | GuardPolicy | `boot_guard/policy.rs` | 語の組み合わせと待つ上限 | 5.1–5.7, 6.3 | — | Service |
 | Wire | `boot_guard/wire.rs` | 頼みと答えの形 | 7.4, 7.6 | — | Service |
 | Inbox | `boot_guard/inbox.rs` | 受ける・閉じるの共有 | 6.1, 6.2, 6.8 | TickWaker (P1) | State |
@@ -437,9 +438,9 @@ pub(crate) fn guard_names(sid: &str, session_id: u32, settled: &Path) -> GuardNa
 ```
 
 - `settle` の手順: 絶対にする → 在るいちばん深い親を `std::fs::canonicalize` し、残りの部品をつなぐ → 頭の `\\?\` を外す（`\\?\UNC\` は `\\`）→ 末尾の区切りを外す。`canonicalize` に失敗した親は飛ばして 1 つ上を試し、全部失敗したら絶対にした綴りで続ける。普通のファイルでも通る（1.5）。
-- 名前の材料は `<SID>` + 改行 + `settle` の答えの小文字。UTF-8 のバイト列を 64 ビットの FNV-1a（初期値 `0xcbf29ce484222325`・乗数 `0x100000001b3`）に掛け、16 桁の小文字の 16 進で書く。`std` の `DefaultHasher` は版で変わりうるので使わない。検算の値: `foobar` → `85944171f73967e8`。
+- 名前の材料は `<SID>` + 改行 + `settle` の答えの大文字と小文字をそろえた綴り。そろえ方は、`areka-user-data` の `within.rs` がフォルダを比べるときと同じで、1 字を 1 字の大文字へ替える（NTFS と同じ。`to_lowercase` は語末の Σ を別の字にするので使わない）。この手順も公開して呼ぶ。UTF-8 のバイト列を 64 ビットの FNV-1a（初期値 `0xcbf29ce484222325`・乗数 `0x100000001b3`）に掛け、16 桁の小文字の 16 進で書く。`std` の `DefaultHasher` は版で変わりうるので使わない。検算の値: `foobar` → `85944171f73967e8`。
 - ミューテックス: `Local\areka-boot-guard-<16 桁>`。パイプ: `\\.\pipe\areka-boot-request-<ログオンの画面の番号>-<16 桁>`。パイプの名前は PC 全体で 1 つなので、画面の番号を入れる。**この 2 つの名前は、頼みの版が上がっても変えない**。変えると、版の違う areka が互いを見つけられずに 2 つ立つ。
-- `msix-app-identity` の `within.rs` も同じ手順でパスを揃える。先に着地していれば、その手順を `areka-user-data` から公開し、`settle` はそれを呼ぶだけにする。後なら、`within.rs` を書く側が 1 つにまとめる。
+- パスを揃える手順は、着地した `msix-app-identity` の `within.rs` の `resolved` に在る。これを `areka-user-data` から公開し、`settle` はそれを呼んだ後に末尾の区切りを外す。`resolved` は、在るフォルダには末尾の区切りを付け、まだ無いフォルダには付けない見込みである（Linux で見た動き）。外さないと、初めての起動と次の起動で名前が違い、2 つ立つ。
 
 #### GuardPolicy
 
@@ -686,8 +687,10 @@ AlertScene::BootUnanswered { profile_dir: PathBuf, reason: String, maybe_accepte
 もう動いている areka が答えないので、起動をやめました。
 記憶の置き場: <パス>
 理由: <理由>
-直し方: 動いている areka を終了してから、もう 1 度起動してください。見つからないときは、タスク マネージャーで areka.exe を終了してください。
+直し方: 動いている areka を終了してから、もう 1 度起動してください。見つからないときは、タスク マネージャーで、コマンド ラインに --mcp-bridge の付いていない areka.exe を終了してください。
 ```
+
+`--mcp-bridge` の付いた行は、Claude Desktop が動かしている中継である。見分ける手順は、マニュアルの `usage.md` に在る。
 
 `maybe_accepted` が真なら、理由の次に「渡した頼みは、動いている areka が後で扱うかもしれません。」を足す。
 
@@ -894,7 +897,7 @@ W10 が外れたときは、実装を止めて開発者に報告する。替え�
 どのテストも本物のプロセスを 2 つ起こさない（E2E の 1 本を除く）。時計は引数か偽の口で渡し、待たない。
 
 ### Unit Tests
-- `name_tests`: 大文字小文字・末尾の区切り・`\\?\` 付き・ジャンクション・短い名前（作らないドライブでは飛ばす）が同じ名前。違う置き場・違う SID・違う画面の番号は違う名前。まだ無い置き場と普通のファイルで落ちない。FNV-1a の検算の値（1.3・1.4・1.5）。
+- `name_tests`: 大文字小文字・末尾の区切り・`\\?\` 付き・ジャンクション・短い名前（作らないドライブでは飛ばす）が同じ名前。違う置き場・違う SID・違う画面の番号は違う名前。まだ無い置き場と普通のファイルで落ちない。まだ無い置き場の名前は、フォルダを作った後も同じ。大小だけが違う綴りは、語末の Σ を含んでも同じ名前。FNV-1a の検算の値（1.3・1.4・1.5）。
 - `policy_tests`: 語 4 通り × 頼みの有無 × `readonly` の全部の組。期限: 答えなしで 10 秒、0〜39 秒の間「終わる途中」が続けば 40 秒、5 秒に最後の答えで 15 秒、35 秒に最後の答えで 40 秒（5.1〜5.7・6.3）。
 - `wire_tests`: 書いて読み戻す（空・名前・パス・NAR 複数・対にならないサロゲート）。頭のバイト列を値で固定する。途中で切れた本文を全部の長さで読み、落ちずに断る。知らない旗・余り・大きすぎる数・上限ちょうどと 1 バイト超え（7.4・7.6）。
 - `inbox_tests`: 同じ番号は 1 件だけ列に入り、どちらも受け取ったと答える。閉じた後は入らない。閉じる前に入って取り出されていない物は、`set_closing(true)` か `shut` の答えで出て、その後の `take_all` は空になる。`Shut` の後は開かない。2 本のスレッドから足す・閉じるを競わせ、列に入った数が、`take_all` と閉じる側が返した数の合計と一致する。UI が 1 度取り出した後は、取り出されない頼みが列と覚えから消えて `NotPicked` になり、同じ番号の送り直しを新しい頼みとして受ける。1 度も取り出していない間は待たない。待つ間に別れが始まれば `Closing`（6.1・6.2・6.3・6.8）。
