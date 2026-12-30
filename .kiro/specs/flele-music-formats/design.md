@@ -95,6 +95,7 @@ crates/flele/
 │   ├── tags_tests.rs         # read_tags のテスト
 │   └── reader/
 │       ├── tags.rs           # symphonia のタグから Tags を作る
+│       ├── tags_tests.rs     # 形式ごとのタグの値のテスト
 │       └── symphonia_music_tests.rs # 足す形式のテストと、M4A の箱を書き換えるテストの道具
 └── tests/specimens/          # 検体 20 個（「検体」の節）
 ```
@@ -173,7 +174,7 @@ crates/flele/
 | 6.5 | 切った形のテスト | `mod_tests.rs` | 4.3 と同じ |
 | 6.6 | 検体の大きさ | 検体 | 合計の見込み 231,997 バイト |
 | 6.7 | 実物の曲 | 開発者のタスク | 「開発者に頼むこと」 |
-| 6.8 | タグのテスト | `tags_tests.rs` | Testing Strategy |
+| 6.8 | タグのテスト | `reader/tags_tests.rs`・`tags_tests.rs` | Testing Strategy |
 | 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7 | README | README | 「README」の節 |
 | 8.1 | パスだけで読む | `read_tags` | `Mixer` を作らないテスト |
 | 8.2 | 全部の形式 | `reader::read_tags` | 形式ごとのテスト |
@@ -436,7 +437,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 - **切れたファイル**: M4A の 2 通りと AIFF。ADTS は、フレームの途中で切れた物が「途中で読めなくなった」になり、切れ目で切れた物が正常に終わる（3.11・7.5）。
 - **組み合わせ**: `ThreadSpawner` を通し、M4A・ADTS・AIFF・章つきの 2 つのループのつなぎ目（`chapter-short.m4a` は、章の終わりより後ろの区間）と、終わりより後ろの始まりを確かめる（2.6〜2.8）。
 
-### `tags_tests.rs`
+### `reader/tags_tests.rs`
 
 - `tags.*` の 7 項目と画像。MP3 と ADTS は、テストの中で ID3v2.4 を前に付ける。ID3v1 だけの MP3 も見る。
 - AIFF の表紙の画像は、`ID3 ` の塊をテストの中で足して確かめる。試作では試していない。
@@ -444,7 +445,12 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 - 複数の値（FLAC の 2 行・ID3v2.4 の 1 枠・M4A の 2 値）、ID3v2 と ID3v1 の両方が在る MP3、表紙でない画像が先に在る物。
 - Shift_JIS の ID3v1 と ID3v2 で、化けた項目だけが `None` になる。
 - `pcm.wav`・`tone.wma`・`tone.aac` は全部 `None`。`tone.wma` は Media Foundation が無くても通る。
-- 無いファイル・DRM・切った機能・タグの途中で切れたファイルは `Err`。長さを壊した枠では、その前の項目が読める。
+- タグの途中で切れたファイルは `Err`。長さを壊した枠では、その前の項目が読める。
+
+### `tags_tests.rs`
+
+- 公開の `read_tags` を、`Mixer` を作らずに呼ぶ。読んだ後にファイルを消せる。
+- 無いファイル・DRM・切った機能は `Err`。
 
 ### 確かめる命令
 
@@ -488,7 +494,7 @@ N エディションの実機は無い。1.9 は、Media Foundation を呼ばな
 
 外れたら「実物の曲で外れたら直す所」の表の 1 か所を直す。時間の単位で断られたときだけは、換算を足す案を添えて開発者へ報告する。
 
-**タスクの見込み**は 7〜8 個である: 測定と機能、見分けと開く処理、M4A の余分と断り方、タグの取り出しと公開の口、検体とテストの仕上げ、README、ライセンスと steering、開発者の確かめ。`sound-canon-tags` が先に着地したときは、接続のタスクが 1 つ増える。
+タスクは `tasks.md` に在る。
 
 ## 設計の討議で決めたこと
 
