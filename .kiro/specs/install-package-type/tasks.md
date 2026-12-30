@@ -210,7 +210,7 @@
   - _Requirements: 2.1, 7.1_
 
 - [ ] 3.5 手続きの記録に、どの中身かの欄を足す
-  - 設計の記録の表が挙げる `install_*` のうち、手続きが出す 7 種に欄 `content` を足す（起動の前の口が出す `install_refused_no_ghost` は 4.6 で足す）。単体の書庫では欄そのものを出さない
+  - 設計の記録の表が挙げる `install_*` のうち、手続きが出す 8 種に欄 `content` を足す（起動の前の口が出す `install_refused_no_ghost` の 1 種は 4.6 で足す）。単体の書庫では欄そのものを出さない
   - 完了の形: 中身の名前を渡したときだけ欄が付き、単体の書庫の記録の欄が変わらないテストが緑
   - _Boundary: content_
   - _Dispatch: mechanical — 今の記録に欄を 1 つ足す_
@@ -432,7 +432,7 @@
 
 - [ ] 6. 文書
 - [ ] 6.1 説明書に、パッケージの入れ方を書く
-  - 利用者向けの説明（今は `book/src/options.md` と、`.nar` を入れる使い方の章。`dist/README.txt` は書庫の種類や起動の指定に触れる所だけ）に、パッケージを入れられること・一部だけ入ったときの動きと書庫を消す決まり・`bootghost` の効く場面を書く。`initial_install.nar` を見ない Microsoft Store 版では、その `bootghost` も効かないことを添える
+  - 利用者向けの説明（`book/src/options.md` と、投げ込みの動きは `.nar` を入れる使い方の章）に、パッケージを入れられること・一部だけ入ったときの動きと書庫を消す決まり・`bootghost` の効く場面を書く。`initial_install.nar` を見ない Microsoft Store 版では、その `bootghost` も効かないことを添える
   - 完了の形: 書いた動きの 1 つずつに、それを固めたテストが在る
   - _Dispatch: standard — 動きを読み取って利用者向けの文に書く_
   - _Requirements: 8.6_
