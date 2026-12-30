@@ -5,7 +5,7 @@
 > - **並べ方**: 設計の「実装の順」のとおりに並べた（上流の確かめ → 同梱とビルドと最小の shim と CI → MSVC で測る → shim の全部と生の束縛 → 安全な API → モデルでの照合 → 公開の段・ライセンス・文書）。1 つだけ前に出した。モデルの置き場と取り寄せ（群 4）は、shim と安全な API のテストがモデルを読むので、設計の順の 5 から、MSVC で測る群 3 の直後へ移した。
 > - **場所**: どのタスクにも「場所:」の行を書いた。「Windows（MSVC）だけ」は Windows の PC でしか確かめられない。「Linux でも確かめられる」は `x86_64-unknown-linux-gnu` でも同じ確かめができる（道具は PowerShell 7 で動かす。クラウドの Linux のセッションでは、環境の準備で `pwsh` を入れる）。「GitHub Actions」はブランチの push が要る。
 > - **止まる所**: 1.1（上流の差が設計の骨組みを変える）・3.1 と 3.2（M1 か M2 が直せない）・7.3 と 7.6（2 体のパペットが混ざる）・2.1 と 8.1（承認していないライセンス）。止まったら後のタスクへ進まず、開発者へ報告する。
-> - **ライセンスの承認**: 開発者が 2026-12-23 に承認したのは `BSD-2-Clause` と `BSL-1.0` の 2 つである（要件 17.5）。依存を足すタスク（2.1）と、`Cargo.lock`・`deny.toml`・`about.toml`・`THIRD-PARTY-NOTICES.md` を直すタスク（8.1）は、この承認の範囲で進める。ほかのライセンスで検査が止まったら、一覧を広げずに開発者へ示す（要件 17.9）。
+> - **ライセンスの承認**: 開発者が 2026-12-23 に承認したのは `BSD-2-Clause` と `BSL-1.0` の 2 つである（要件 17.5）。依存を足すタスク（2.1。`deny.toml` と `about.toml` の許可の一覧もここで直す）と、`about.toml` の `clarify` と `THIRD-PARTY-NOTICES.md` を直すタスク（8.1）は、この承認の範囲で進める。ほかのライセンスで検査が止まったら、一覧を広げずに開発者へ示す（要件 17.9）。
 > - **記録**: 測った値・止めた理由・上流の差・確かめ方は、この文書の末尾の「Implementation Notes」に足す。
 > - **しないこと**: crates.io へ版を出さない（要件 16.8）。上流のソースを書き換えない。全体テスト（`tools/test-all.ps1 -Format -License`）は `/kiro-complete` の 1 回だけで、タスクでは触ったクレートのテストと、名指した検査を回す。
 > - **数の読み方**: ソースの本数・フォルダの数・モデルの数は `b406be4` の値である。1.1 で固定したコミットが進んでいれば、実物の数に読み替える。
@@ -44,7 +44,8 @@
 - [ ] 2. `cargo build` で C++ をビルドし、最小の shim と CI の最初の形を作る
 - [ ] 2.1 ビルドするソースの一覧と、コンパイルとリンクの届け出を作る
   - 依存を足す: `libz-sys`（機能 `static` だけ・既定の機能なし）と、ビルド用の `cc`（機能 `parallel`）。`Cargo.lock` に `libz-sys` と `jobserver` が加わる。manifest に `links = "nicxlive"` を書く
-  - 足した依存のライセンスを `cargo deny check licenses` で見る。止まる理由が `nicxlive-sys` 自身の `BSD-2-Clause` と `BSL-1.0`（承認済み・一覧へ足すのは 8.1）だけであることを確かめる。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
+  - `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認・要件 17.5。`pr-check.yml` が下書きの PR でもライセンスを検査するので、依存と一緒に足す）
+  - `cargo deny check licenses` が緑になり、`cargo about generate --workspace` が `target` の下への出力で通る。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
   - ビルドの一覧を 3 つ作る: ビルドする 68 本・浮動小数点の指定を付ける 18 本・shim が取り込む 1 本（`core/unity_native.cpp`）
   - `build.rs` は、18 本を浮動小数点の指定つきで中間のファイルまでコンパイルし、残りのソースと shim を合わせて静的ライブラリ `nicxlive` を 1 つ作る。指定は C++20・`NDEBUG`・MSVC の `/utf-8` と `/bigobj`。AVX2 向けの指定はどの的でも付けない。出力は `OUT_DIR` だけに置き、ネットへ出ない。zlib のヘッダーは `libz-sys` が渡す置き場から読む
   - この段の shim は、`core/unity_native.cpp` を取り込み、`nicx_shim_abi_version` だけを出す翻訳単位にする（中身は 2.3 と群 5 で足す）
@@ -52,7 +53,7 @@
   - Linux で `cargo test -p nicxlive-sys --test source_list_test` が緑になり、ビルドの後も `git status` に `target` の外の新しいファイルが出ない
   - 場所: Linux でも確かめられる（MSVC の 3 つの的は 3.1 で測る）
   - _Dispatch: standard, effort high — リポジトリで初めての C++ のビルドを、設計の指定から組む_
-  - _Requirements: 1.4, 2.5, 2.11, 3.1, 3.4, 3.6, 3.7, 3.9, 4.2_
+  - _Requirements: 1.4, 2.5, 2.11, 3.1, 3.4, 3.6, 3.7, 3.9, 4.2, 17.5, 17.9_
 
 - [ ] 2.2 ビルドの周りの決まり（最適化・作り直し・docs.rs・足りない道具の文・指定の記録）を足す
   - cargo の最適化が 0 のときは C++ を 2 でビルドし、1 以上・`s`・`z` はそのまま使う。デバッグ情報は付けない。CRT は `cc` の既定（`crt-static` を見て選ぶ・デバッグ用の CRT を選ばない）に任せる
@@ -79,15 +80,16 @@
 
 - [ ] 2.4 的のビルドの CI の最初の形を作る
   - `.github/workflows/nicxlive-targets.yml` を作る。きっかけは、設計の 7 つの `paths` に当たる `pull_request` と、手での起動（`workflow_dispatch`）。権限は `contents: read` だけで、秘密の値を読まず、crates.io へ何も出さない
-  - ジョブは設計の表の 7 つ: `windows-2025-vs2026` で 3 つの MSVC の的 × 動的な CRT と静的な CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する
+  - ジョブは設計の表の 7 つ: `windows-2025` で 3 つの MSVC の的 × 動的な CRT と静的な CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する
   - x64 と i686 のジョブはビルドしてテストを実行する。ARM64 のジョブは、テストの実行ファイルのリンク（`cargo test --no-run`）までを確かめる
   - `arm64-md` に AVX2 の検査を置く: ビルドの出力の `nicxlive-sys: flags:` の行を読み、行が無ければ赤、`arch:AVX2` か `mavx2` を含めば赤にする
   - 静的な CRT の 3 つのジョブに取り込み表の検査を置く: テストの実行ファイルを `dumpbin /dependents` で読み、`tools/package.ps1` の拒否表と同じ名前（VC++ の実行時の DLL）が在れば赤にする
   - Linux のジョブは、同梱の照合 → ビルド → テスト → `DOCS_RS=1 cargo doc` を回す
   - この時点のビルドとテストは `-p nicxlive-sys` だけを相手にする。モデルの取り寄せと束縛の検査の段は 5.7 で、`-p nicxlive` は 6.1 で足す
+  - 書き方は `pr-check.yml` に揃える: 外部の action をコミットの番号で固定し、ジョブに `timeout-minutes` を付け、同じ PR の古い走りを `concurrency` で取りやめる
   - ジョブの名前が的と CRT を、段の名前が失敗した段を示す。`run:` の本文は ASCII だけで、`tools/encoding-check.ps1` が緑になる
   - 場所: 定義は Linux でも書ける。走らせて確かめるのは 3.2
-  - _Dispatch: standard — PR で走る初めての workflow を、設計のジョブの表から組む_
+  - _Dispatch: standard — 新しい workflow を、設計のジョブの表から組む_
   - _Requirements: 3.10, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.10, 15.11_
 
 - [ ] 3. MSVC でしか測れない値を先に測る（通るまで群 4 から後へ進まない）
@@ -104,8 +106,9 @@
 
 - [ ] 3.2 下書きの PR を開き、Linux と CI の機械の値を測る
   - ワークツリーのブランチを push し、下書きの PR を 1 つ開く（`workflow.md` が認める、CI のための push である。この PR は完了まで使い回す）
-  - 的のビルドの CI の 7 つのジョブを走らせ、緑にする（`windows-2025-vs2026` の道具での 6 通りと、`ubuntu-24.04` の Linux）
-  - M9（公開の段の機械 `windows-latest` に C++ の道具が在るか）を測る。下書きの PR の間だけ、`windows-latest` で x64 をビルドするジョブを足して測り、測った後にジョブを外す。無いと分かったら、8.2 で公開の段のイメージを `windows-2025-vs2026` に替える
+  - 的のビルドの CI の 7 つのジョブを走らせ、緑にする（`windows-2025` の道具での 6 通りと、`ubuntu-24.04` の Linux）
+  - M9 を見る: 緑になった `windows-2025` のジョブと、直近の `crates-io.yml`（`windows-latest`）の走りの記録の `Image:` が同じかを比べる。違っていたら、8.2 で公開の段の名札を `windows-2025` に替える。臨時のジョブは足さない
+  - 同じ PR で走る `pr-check.yml` も見る。赤なら、この spec の変更が原因かを確かめて直す
   - 赤のジョブは 3.1 と同じ決まりで直す。M1 か M2 に当たる赤を直せないときは、ここで止めて報告する
   - 7 つのジョブが緑で終わった回の URL と、M9 の結果が Implementation Notes に在る
   - 場所: GitHub Actions（ブランチの push が要る）
@@ -377,7 +380,7 @@
 - [ ] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
   - `crates/nicxlive-sys/licenses/` に、nicxlive の `LICENSE`（BSD-2-Clause・Inochi2D Project と nijigenerate Project の著作権の表示）・Boost の `LICENSE_1_0.txt`・stb_image の表示・上流の imagefmt の `LICENSE`・上流の `core/licenses/` の 16 ファイルを置き、包みの `include` に入れる
   - `license` の欄が、`nicxlive-sys` は `MIT AND BSD-2-Clause AND BSL-1.0`、`nicxlive` は `MIT` である
-  - `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認・要件 17.5）。`about.toml` の `clarify` で、`nicxlive-sys` のライセンスのファイルと SHA-256 を指す
+  - 許可の一覧の 2 つは 2.1 で足してある。`about.toml` の `clarify` で、`nicxlive-sys` のライセンスのファイルと SHA-256 を指す
   - `cargo deny check` が緑になる。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
   - `cargo about generate` で `THIRD-PARTY-NOTICES.md` を作り直す。「Inochi2D Project」「nijigenerate Project」「Boost Software License」「stb_image」の字が載る。載らなければ、`about.hbs` に同梱物の固定の節を足して作り直す
   - 場所: Windows の PC（全体テストと同じ道具 `cargo-deny`・`cargo-about` を使う）
@@ -386,7 +389,7 @@
 
 - [ ] 8.2 公開前の確認の道具と公開の段に 2 クレートを足す
   - `tools/crates-io.ps1` の公開する一覧を `dola`・`wintf`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つにし、較正の見本に 2 クレートを足す。出す順は手で並べず、cargo に決めさせる今の形を保つ
-  - `.github/workflows/crates-io.yml` の冒頭の注記を 5 つに直し、段「公開前の確認」の制限を 60 分にする。認証は Trusted Publishing だけのまま変えない。M9 で `windows-latest` に C++ の道具が無いと分かっていれば、イメージを `windows-2025-vs2026` に替える
+  - `.github/workflows/crates-io.yml` の冒頭の注記を 5 つに直し、段「公開前の確認」の制限を 60 分に、ジョブ全体の制限（`timeout-minutes`）を 210 分にする。認証は Trusted Publishing だけのまま変えない。M9 で `windows-latest` のイメージが違うと分かっていれば、名札を `windows-2025` に替える
   - 引数なしの `tools/crates-io.ps1`（包むだけ・ネットを使わない）が、較正と、2 クレートの判定「一覧」「欄」「版」「大きさ」を緑で通す
   - `-Verify` を手で 1 回回し、2 クレートが包みの中身だけから組み立てられる（C++ のビルドを含む）ことを確かめる。crates.io へは何も出さない
   - 2 つの包みがそれぞれ圧縮後 10 MB 以下で、`nicxlive-sys` の包みが上流のソース・Boost のヘッダー・stb_image・ライセンスの全文を含み、どちらの包みもテスト用のモデルを含まない（`cargo package --list` で見る）
@@ -440,8 +443,9 @@
 
 - [ ] 9.3 (P) crates.io の手順書と `release` スキルの手順を 5 つのクレートに直す
   - `doc/crates-io-publish.md` に書く: 出すクレートは 5 つ・2 クレートの最初の版は、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出すこと（出すコミットは `main` の先頭・版はそのときのワークスペースの版・出す前に手元で `-Verify` を緑にする）・最初の版を出した後の 2 クレートの Trusted Publishing の設定・出さないまま次のリリースを打つと公開の段が 1 度止まり、その回はほかの 3 クレートも上がらないこと・公開の段の機械に要る前提の道具（C++ のコンパイラ）
-  - `release` スキルの手順（`procedure.md` と `SKILL.md`）を直す: 版上げで動かす根の `Cargo.toml` の行を 4 行にし（段 1.3・2.1・3.2・5.1 と再開の表）、公開の段と公開後の確かめで 5 つのクレートを扱う
-  - 2 つの文書に「3 つのクレート」「3 行」の古い記述が残らない
+  - `release` スキルの手順（`procedure.md` と `SKILL.md`）を直す: 版上げで動かす根の `Cargo.toml` の行を 4 行にし（段 1.3・2.1・3.2・5.1・再開の表と、出し直しの節）、公開の段と公開後の確かめで 5 つのクレートを扱う
+  - `doc/release-flow.md`（公開の段の表と「タグの前に行う確かめ」）・`doc/README.md`・`.claude/skills/update/SKILL.md` も、5 つのクレートと 4 行に合わせる
+  - 直した文書に、公開するクレートが 3 つ・版の行が 3 行という古い記述が残らない
   - 場所: Linux でも確かめられる
   - _Boundary: PublishStage（手順書と release スキル）_
   - _Depends: 8.2_
@@ -450,19 +454,20 @@
 
 - [ ] 9.4 (P) steering と根の README に 2 クレートを書く
   - `.kiro/steering/tech.md` の「crates.io への公開」: 出すクレートに 2 つを加え、版上げで動かす行の説明を 4 行に合わせる
-  - `tech.md` の「Testing」: PR で走る CI が的のビルドの CI の 1 つであること・走る条件（7 つの `paths` と手での起動）・CI が赤の PR はマージしないこと・全体テストの新しい段と検査を書く。「Required Tools」に C++ のビルドの道具を書く
+  - `tech.md` の「Testing」: PR で 2 クレートのテストを回す CI が的のビルドの CI の 1 つであること・走る条件（7 つの `paths` と手での起動）・この CI が赤の PR はマージしないこと・全体テストの新しい段と検査を書く。「Required Tools」に C++ のビルドの道具を書く
   - `.kiro/steering/structure.md` に、2 クレートと `vendors/puppet_models/` の項を足す
-  - 根の `README.md` の「前提」に、Visual Studio の C++ のビルドの道具（MSVC・C++20）が要ることを書く
-  - 4 つの節と 2 つの項を読めば、出すクレートが 5 つ・版の行が 4 行・PR で走る CI が 1 つと分かる
+  - 根の `README.md` の「前提」に、Visual Studio の C++ のビルドの道具（MSVC・C++20）が要ることを書く。crates.io に出しているライブラリの段落も 5 つに直す（2 クレートの最初の版は `main` に入った後に出すと分かる文にする）
+  - 4 つの節と 2 つの項を読めば、出すクレートが 5 つ・版の行が 4 行・PR で 2 クレートのテストを回す CI が 1 つと分かる
   - 場所: Linux でも確かめられる
   - _Boundary: steering（tech.md・structure.md）と根の README_
   - _Dispatch: mechanical — 設計が挙げた節に、決まった内容を足す_
   - _Requirements: 15.12, 16.11_
 
-- [ ] 9.5 (P) `/kiro-complete` の手順に、PR の使い回しと CI の緑待ちを足す
-  - `.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md` に 3 つを足す: 今のブランチの PR が既に在れば、新しく作らずに使い回す（下書きなら、マージの前に下書きを外す）・その PR に CI の検査が在れば、全部が緑になるのを待ってからマージする・緑を待つ間もマージの机を持つ
-  - CI の検査が赤で終わったら、マージせずに止まり、赤のジョブを報告する手順にする
-  - CI の検査の無い PR（2 クレートに触らない spec）の手順が今のまま変わらない
+- [ ] 9.5 (P) `/kiro-complete` の手順に、PR の使い回しと、的のビルドの CI の緑待ちを足す
+  - `.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md` に 3 つを足す: 今のブランチの PR が既に在れば、新しく作らずに使い回す（下書きなら、マージの前に下書きを外す）・その PR で的のビルドの CI（`nicxlive-targets.yml`）が走っていれば、そのジョブの全部が緑になるのを待ってからマージする（`pr-check.yml` と `manual.yml` は待つ相手にしない）・緑を待つ間もマージの机を持つ
+  - 的のビルドの CI が赤で終わったら、マージせずに止まり、赤のジョブを報告する手順にする
+  - 的のビルドの CI が走らない PR（2 クレートに触らない spec）の手順が今のまま変わらない
+  - `kiro-complete/SKILL.md` の全体テストの段の一覧に、8.3 で足した段と 2 つの検査を足し、公開前の確認のクレートを 5 つに直す
   - 2 つの文書を読めば、PR が在るときの分かれ道と、赤のときの止まり方が分かる
   - 場所: Linux でも確かめられる
   - _Boundary: 完了の手順（kiro-complete の SKILL.md・workflow.md）_

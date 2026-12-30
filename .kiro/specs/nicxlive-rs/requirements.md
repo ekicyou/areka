@@ -28,7 +28,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
   - 安全な API の範囲: 実行時の初期化と終了・Renderer・パペットの読み込み（ファイルとメモリ）・パラメータの表と更新・Tick・描画の命令と共有バッファの読み取り・描き先の情報・パーツの識別・テクスチャのホスト・誤りとログ。
   - brief の「まだ確かめていないこと」を確かめて、クレートの文書に書くこと。
   - テスト用のモデル 5 つでの読み込みと数の照合、モデルのライセンスの扱い。
-  - 3 つの MSVC の的と `x86_64-unknown-linux-gnu` のビルドを確かめる CI と、その緑を待つための `/kiro-complete` の手順の直し（PR の使い回しと CI の緑待ち）。
+  - 3 つの MSVC の的と `x86_64-unknown-linux-gnu` のビルドを確かめる CI と、その緑を待つための `/kiro-complete` の手順の直し（PR の使い回しと、的のビルドの CI の緑待ち）。
   - crates.io への公開の段への追加（`tools/crates-io.ps1`・`.github/workflows/crates-io.yml`・`doc/crates-io-publish.md`・`release` スキルの公開の段の手順・`tech.md` の「crates.io への公開」）。
   - ライセンスと著作権の表示（BSD-2-Clause ほか・`THIRD-PARTY-NOTICES.md`）。
 - **Out of scope**:
@@ -295,9 +295,9 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 9. The この spec shall 的のビルドの CI のすべてのジョブが緑で終わったことを完了の条件にし、完了のマージはその緑を待つ。
 10. The 的のビルドの CI shall 3 つの MSVC の的のそれぞれで、`crt-static` を指定したビルドとリンクも確かめる。
 11. The 的のビルドの CI shall Linux の機械で `x86_64-unknown-linux-gnu` の 2 クレートをビルドし、テストを実行する。
-12. The `.kiro/steering/tech.md` の GitHub Actions の方針 shall PR で走る CI がこの 1 つであることと、走る条件を書く。
-13. The `/kiro-complete` の手順（`.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md`） shall 今のブランチの PR が既に在れば使い回し、その PR に CI の検査が在れば、全部が緑になるまでマージしない。
-14. If 完了の PR の CI の検査が赤で終わった, then the `/kiro-complete` の手順 shall マージせずに止まり、赤のジョブを報告する。
+12. The `.kiro/steering/tech.md` の GitHub Actions の方針 shall PR で 2 クレートのテストを回す CI がこの 1 つであることと、走る条件を書く。
+13. The `/kiro-complete` の手順（`.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md`） shall 今のブランチの PR が既に在れば使い回し、その PR で的のビルドの CI が走っていれば、そのジョブの全部が緑になるまでマージしない。ほかの CI（`pr-check.yml`・`manual.yml`）は待つ相手にしない。
+14. If 完了の PR の的のビルドの CI が赤で終わった, then the `/kiro-complete` の手順 shall マージせずに止まり、赤のジョブを報告する。
 
 ### Requirement 16: crates.io への公開の段への追加
 **Objective:** As a areka の開発者, I want リリースのたびに 2 クレートがほかのライブラリと一緒に crates.io へ出ること, so that 手元から版を出す手間が増えない
@@ -400,7 +400,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 
 ### 11. 的のビルドの CI
 - **決めたこと**: 2 クレートのファイルか CI の定義を変える PR と、手での起動で走らせる。ARM64 は x64 の機械でビルドとリンクまでを確かめる。完了のマージは緑を待つ（Requirement 15 の 6・7・9・12）。
-- **理由**: 新しい workflow は `main` に入るまで手で起動できないので、マージの前に 3 つの的を確かめる道は PR だけである。PR で走る CI は areka で初めてなので、走る範囲を 2 クレートに触る変更に絞る。
+- **理由**: 新しい workflow は `main` に入るまで手で起動できないので、マージの前に 3 つの的を確かめる道は PR だけである。C++ のビルドは時間が掛かるので、走る範囲を 2 クレートに触る変更に絞る。
 
 ### 12. crates.io への最初の公開
 - **決めたこと**: この spec の間は出さない。`main` に入った後、次のリリースの前に、開発者が手元から最初の版を出して Trusted Publishing を設定する（Requirement 16 の 8・13・14）。
@@ -422,4 +422,4 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 
 ### 15. 設計の討議で足した基準（2026-12-23）
 - 設計の討議で、次の基準を足すか直した。理由は `design.md` の「設計の討議で決めたこと」に在る。
-- Requirement 6 の 13（`close` がホストと統計を返す）、Requirement 9 の 5（EndDynamicComposite にも描き先の情報）、Requirement 10 の 5 と 8（UUID の無いノードの番号）、Requirement 11 の 5 と 10（更新の失敗も作成の失敗と同じに扱う）、Requirement 12 の 8（C++ の例外の後は後始末だけ受ける）、Requirement 15 の 13 と 14（完了の手順が PR を使い回し、CI の緑を待つ）。
+- Requirement 6 の 13（`close` がホストと統計を返す）、Requirement 9 の 5（EndDynamicComposite にも描き先の情報）、Requirement 10 の 5 と 8（UUID の無いノードの番号）、Requirement 11 の 5 と 10（更新の失敗も作成の失敗と同じに扱う）、Requirement 12 の 8（C++ の例外の後は後始末だけ受ける）、Requirement 15 の 13 と 14（完了の手順が PR を使い回し、的のビルドの CI の緑を待つ）。
