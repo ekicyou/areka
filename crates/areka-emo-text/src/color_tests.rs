@@ -863,6 +863,17 @@ fn marker_paint_combines_items() {
             &["style,none", "fontcolor,red"],
             [None, None, None, red],
         ),
+        // 反転の印に notcopypen を重ねると塗りと文字が同じ色になり、文字の色の指定で見えるようになる。
+        (
+            INVERTING,
+            &["method,notcopypen"],
+            [flipped, plain, None, flipped],
+        ),
+        (
+            INVERTING,
+            &["method,notcopypen", "fontcolor,red"],
+            [flipped, plain, None, red],
+        ),
         // 書かれていない線の色は、上書きした塗りや文字の色に従わない。
         (SQUARE_ONLY, &[], [olive, None, None, None]),
         (SQUARE_ONLY, &["brushcolor,red"], [red, olive, None, None]),

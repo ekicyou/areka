@@ -1095,14 +1095,15 @@ note = """
 """
 
 [entry."ukadoc:descript_balloon:cursor.blendmethod_2c_30b3_30de_30f3_30c9:1"]
-status = "vocabulary-only"
+status = "degraded"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka-parsers の balloon::map_merged が生の文字列のまま転記するが、合成のしかたを決める枝が無い。areka-emo-text の choice::ResolvedChoiceStyle::resolve は`none` 以外に記録を残すだけで、描画は常に色の塗りで行う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる）。記録: warn!（縮退する名前と知らない名前を、バルーンの名前と元の値つきで、値が決まったときに 1 件。書かれていないときは出ない）。
+areka-parsers の balloon::map_merged が生の文字列のまま転記し、areka-emo-text の color::MarkerMethod が SetROP2 の 16 個と none を読む（大文字と小文字は区別しない）。none と、black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個（正典の既定の notmaskpen と、名指しの mergepennot を含む）は計算に背景の色が要るので、none と同じに塗る。書かれていないときも none として塗る。記録を出すのは actor_decoration::warn_cursor_fallback。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・名前を受けて警告を残す（先に要る仕組み: 選択肢の目印の描画）。束の順位: 14——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1114,8 +1115,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が選択肢の矩形の塗り色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1127,8 +1128,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が選択肢の矩形の塗り色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1140,8 +1141,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が選択肢の矩形の塗り色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1153,8 +1154,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が指した選択肢の文字色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1166,8 +1167,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が指した選択肢の文字色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1179,8 +1180,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が指した選択肢の文字色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1249,99 +1250,81 @@ areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重�
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.brush.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を塗る。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.brush.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を塗る。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.brush.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を塗る。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.b_2c_6570_5024:1"]
@@ -1409,115 +1392,107 @@ areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重�
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.pen.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.pen.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.pen.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の目印の形を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の形状を決める（大文字と小文字は区別しない）。square は塗りと枠の矩形、underline は下線、square+underline は両方、none はどちらも描かない。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.pen.color.b_2c_6570_5024:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の balloon::map_merged が完全一致で引き、`CursorColor` へ転記するが、値を使う経路が無い。読むのは areka-emo-text の choice::cursor_all_unspecified の「cursor 系が 1 つも書かれていないか」の判定だけで、枠線の色を作る枝は存在しない。担当 spec は choice-marker-styling。
-束: 選択肢の目印の見た目・名前だけ受けて使わない（先に要る仕組み: 選択肢の目印の描画）。束の順位: 12——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.pen.color.g_2c_6570_5024:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の balloon::map_merged が完全一致で引き、`CursorColor` へ転記するが、値を使う経路が無い。読むのは areka-emo-text の choice::cursor_all_unspecified の「cursor 系が 1 つも書かれていないか」の判定だけで、枠線の色を作る枝は存在しない。担当 spec は choice-marker-styling。
-束: 選択肢の目印の見た目・名前だけ受けて使わない（先に要る仕組み: 選択肢の目印の描画）。束の順位: 12——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.pen.color.r_2c_6570_5024:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の balloon::map_merged が完全一致で引き、`CursorColor` へ転記するが、値を使う経路が無い。読むのは areka-emo-text の choice::cursor_all_unspecified の「cursor 系が 1 つも書かれていないか」の判定だけで、枠線の色を作る枝は存在しない。担当 spec は choice-marker-styling。
-束: 選択肢の目印の見た目・名前だけ受けて使わない（先に要る仕組み: 選択肢の目印の描画）。束の順位: 12——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka の areka-emo-text choice::ResolvedChoiceStyle::resolve が導出するのは`none`（目印なし）と `square`（矩形の塗り）だけで、下線を含む値は記録を 1 度だけ残したうえで矩形の塗りへ落とす。下線を指定したバルーンでは作者の意図と違う目印が出る。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-束: 選択肢の目印の見た目・受けて別のものへ置き換える（先に要る仕組み: 選択肢の目印の描画）。束の順位: 13——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の形状を決める（大文字と小文字は区別しない）。square は塗りと枠の矩形、underline は下線、square+underline は両方、none はどちらも描かない。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor_2c_30d5_30a1_30a4_30eb_540d_20_2f_20mousecursor_2c_30d5_30a1_30a4_30eb_540d:1"]
