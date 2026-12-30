@@ -72,10 +72,11 @@
 **Objective:** As a 登録した利用者, I want 同じ項目で登録を外したい, so that areka を外す前や要らなくなったときに片付けられる
 
 #### Acceptance Criteria
-1. While 登録済みである, when 利用者が項目を選ぶ, the areka shall ショートカットを消す。
+1. While 登録済みである, when 利用者がチェックの付いた項目を選ぶ, the areka shall ショートカットを消す。
 2. If 解除しようとした時点でショートカットが在り、登録済みの状態でない, then the areka shall そのファイルを消さない。
 3. If チェックの付いた項目を選んだ時点でショートカットが無い, then the areka shall 解除が済んだものとして扱い、ショートカットを作り直さない。
 4. When 利用者がエクスプローラーなどでショートカットを消した後に右クリックメニューが開く, the areka shall 項目にチェックを付けない。
+5. If チェックの付いていない項目を選んだ時点で、もう登録済みである, then the areka shall 登録が済んだものとして扱い、ショートカットを消さない。
 
 ### Requirement 4: 別の物を指すショートカット
 **Objective:** As a zip のフォルダを動かしたか areka を 2 つ以上使う利用者, I want 登録し直すだけで今の areka を指すようにしたい, so that 壊れたショートカットを自分で直さずに済む

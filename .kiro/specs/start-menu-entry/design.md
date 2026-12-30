@@ -37,8 +37,8 @@
 
 ### Allowed Dependencies
 - `menu/start_menu_frame.rs` → `start_menu.rs` の向きだけ。`start_menu.rs` は `menu` を知らない。
-- `start_menu.rs` が使ってよい物: 標準ライブラリ、`windows-core`、`crate::bindings`、`tracing`、`bevy_ecs`（資源の型）、`areka_user_data::is_same_or_below`、`areka_session::boot_config::exe_location`。
-- 外部のクレートは足さない。`areka-user-data` は `crates/areka/Cargo.toml` の `[dev-dependencies]` から `[dependencies]` へ移す。`areka-session` を通して既に組まれているので、組む物は増えない。
+- `start_menu.rs` が使ってよい物: 標準ライブラリ、`windows-core`、`crate::bindings`、`tracing`、`bevy_ecs`（資源の型）、`areka_session::boot_config::exe_location`。
+- クレートは足さず、`crates/areka/Cargo.toml` は変えない。
 - COM の `unsafe` は `start_menu.rs` に閉じる。
 
 ### Revalidation Triggers
@@ -74,7 +74,7 @@ graph LR
 | 部品と枠 | ファイルを 2 つに分ける | メニューのファイルに COM の `unsafe` を混ぜない。`install_frame.rs` と `install/` の分け方と同じ |
 | スレッド | 呼ぶたびに短命の STA スレッドを 1 本起こし、終わりを待つ | UI スレッドは MTA で、STA にできない |
 | 書き替え | 同じフォルダの `areka.lnk.tmp` に保存し、読み直して確かめ、名前を付け替える | 途中で失敗しても元のショートカットが残る |
-| パスの比べ | `is_same_or_below(指す先, 今の exe)` | リンク・短い名前・大文字と小文字の違いを吸収する。ファイルの下には何も置けないので「同じファイルか」になる |
+| パスの比べ | 大文字と小文字を区別しない綴りの比べ（`OsStr::eq_ignore_ascii_case`）。指す先のファイルには触れない | 指す先がつながらない共有に在っても、比べる所で UI スレッドが待たない。登録したときの綴りをそのまま比べるので、ふつうはこれで足りる。別の綴り（リンクや短い名前）で指す物は「別の場所の `areka.exe`」に見え、選ぶと書き替わる |
 | テストの差し込み口 | フォルダと exe は World の資源 `StartMenuLink`、MSIX 版かどうかは登記の引数 | 資源が無い World では、選べない項目になるだけで何も読まない。`ReadOnlyRun`・`InstallSide` と同じ流儀 |
 
 research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`shell_balloon_switch_session_tests.rs` などが本物の結線（`BODY_SYSTEMS`）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
@@ -105,10 +105,9 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 - `crates/areka/src/menu/captions.rs` — `FRAME_CAPTIONS` の同じ位置に `(None, Frame::StartMenu, "スタートメニューに登録")`。
 - `crates/areka/src/menu/icons.rs` — `of_frame` に 1 腕。頭の説明の「手で描いた `bell.svg`」に `start-menu.svg` を足す。
 - `crates/areka/src/main.rs` — `mod start_menu;`、`fn main` の `package::install(…)` の次に `start_menu::install(…)`、`wire_body_after_runtime` の `os_notification_frame::register` の次に `menu::start_menu_frame::register(world, areka_session::package::is_msix())`。
-- `crates/areka/Cargo.toml` — `areka-user-data` を `[dependencies]` へ移す。
 - `crates/tool-bindings/src/areka.txt` と、作り直した `crates/areka/src/bindings.rs`。
 - `crates/areka/menu-icons/README.md` — 割り当ての表に 1 行と、手で描いた旨の節。`convert.py` を通さない絵の列挙に `start-menu.svg` を足す。
-- `.kiro/steering/structure.md` — `menu/` の行の「枠 17 種」、`start_menu.rs` の 1 行、本体の Dependencies の `areka-user-data` の行（移すとき）。
+- `.kiro/steering/structure.md` — `menu/` の行の「枠 17 種」、`start_menu.rs` の 1 行。
 
 ### 直すファイル（テスト）
 - `menu/mod_registry_tests.rs`・`menu/captions_tests.rs`・`menu/layout_tests.rs`・`menu/icons_tests.rs`・`menu/plan_tests.rs`（頭の説明だけ）
@@ -128,7 +127,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 | 読み直した状態 | チェック無しで見せていた | チェック付きで見せていた |
 |---|---|---|
 | 無い | 作る → `Registered` | 何もしない → `AlreadyGone`（3.3） |
-| 今の `areka.exe` を指す | 消す → `Removed`（3.1） | 消す → `Removed` |
+| 今の `areka.exe` を指す | 何もしない → `AlreadyRegistered`（3.5） | 消す → `Removed`（3.1） |
 | 別の場所の `areka.exe` を指す | 書き替える → `Rewritten`（4.2） | 触らず失敗（3.2） |
 | ほかの物 | 触らず失敗（4.3） | 触らず失敗（3.2・4.3） |
 | 読めない | 触らず失敗（4.3） | 触らず失敗（3.2・4.3） |
@@ -136,7 +135,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 表の中の 2 つは、メニューを開いてから選ぶまでの間に外で変わったときだけ起きる。
 
 - **チェック付き・別の場所の `areka.exe`**: 利用者は外そうとしている。4.2 の書き替えは登録の操作なので当てず、3.2 に従って触らない。
-- **チェック無し・今の `areka.exe`**: 3.1 の文のとおり消す。
+- **チェック無し・今の `areka.exe`**: 利用者は登録しようとしている。もう済んでいるので消さない。3.3 と対になる。
 
 書き替えと新しい登録は同じ手順で行う。
 
@@ -170,6 +169,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 | 3.2 | 登録済みでなければ消さない | `StartMenuLink` | `choose` | 動作の表 |
 | 3.3 | 消えていたら作り直さない | `start_menu_frame`・`StartMenuLink` | `choose(was_checked)` | 動作の表 |
 | 3.4 | 外で消されたらチェックなし | `StartMenuLink` | `state` | |
+| 3.5 | 登録しようとして、もう済んでいたら消さない | `StartMenuLink` | `choose(was_checked)` | 動作の表 |
 | 4.1 | 登録済みでなければチェックなし | `start_menu_frame` | `LinkState::Ours` のときだけ | |
 | 4.2 | 別の `areka.exe` なら書き替える | `StartMenuLink` | `choose`・`classify` | 動作の表 |
 | 4.3 | ほかの物・引数付き・読めない物に触らない | `StartMenuLink` | `choose`・`classify` | 動作の表 |
@@ -196,7 +196,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
-| `start_menu` | 本体の部品 | `areka.lnk` を読む・作る・消す | 2, 3, 4, 5.2, 5.4 | Windows Shell（P0）・`is_same_or_below`（P0） | Service, State |
+| `start_menu` | 本体の部品 | `areka.lnk` を読む・作る・消す | 2, 3, 4, 5.2, 5.4 | Windows Shell（P0） | Service, State |
 | `start_menu_frame` | メニュー | 状態から項目を作り、選ばれたら部品を呼び、結果を記録する | 1, 3.3, 4.1, 5 | `start_menu`（P0）・`MenuRegistry`（P0） | Service |
 
 ### 本体の部品
@@ -220,7 +220,7 @@ pub(crate) enum LinkState { Absent, Ours, OtherAreka, Foreign }
 
 /// 選ばれて済んだこと。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LinkChange { Registered, Rewritten, Removed, AlreadyGone }
+pub(crate) enum LinkChange { Registered, Rewritten, Removed, AlreadyGone, AlreadyRegistered }
 
 /// 置き場と exe の場所を調べて World に据える（呼び手は `main` だけ）。
 pub(crate) fn install(world: &mut World);
@@ -242,8 +242,8 @@ fn write_link(path: &Path, exe: &Path) -> io::Result<()>;
 ```
 
 - **`install`**: `place(world, programs_dir(), exe_location())` の 1 行。`place` は両方そろえば資源を据え、欠ければ `warn!(event = "start_menu_unavailable", …)` を 1 件残して据えない。分けるのは、欠けたときの動きをテストするため。
-- **`state`**: `symlink_metadata` が `NotFound` なら `Absent`。スレッドも COM も使わない。ほかの失敗は `Err`。在れば `on_sta(read_link)` の結果を `classify` へ渡す。
-- **`classify`**: 上から順に、引数が空でない → `Foreign`。今の exe と同じファイル → `Ours`。ファイル名が大文字と小文字を区別せずに `areka.exe` → `OtherAreka`。残り → `Foreign`。「今の exe か」を名前より先に見るので、利用者が exe の名前を変えていても、登録した後にチェックが付く。
+- **`state`**: `symlink_metadata` が `NotFound` なら `Absent`。スレッドも COM も使わない。ほかの失敗は `Err`。在れば `on_sta(read_link)` の結果を `classify` へ渡す。`classify` は文字だけを比べ、ファイルに触れない。
+- **`classify`**: 上から順に、引数が空でない → `Foreign`。指す先が今の exe と同じ綴り（大文字と小文字は区別しない）→ `Ours`。ファイル名が大文字と小文字を区別せずに `areka.exe` → `OtherAreka`。残り → `Foreign`。「今の exe か」を名前より先に見るので、利用者が exe の名前を変えていても、登録した後にチェックが付く。
 - **`choose`**: 「System Flows」の表の `match`。失敗の `io::Error` には、触らなかった理由の文を入れる。
 - **`save`**: 「System Flows」の手順。一時のファイルを消せないときは、`NotFound` を除いて `warn!(event = "start_menu_temp_left", …)`。
 - **`programs_dir`**: `SHGetKnownFolderPath(FOLDERID_Programs, KF_FLAG_DONT_VERIFY, …)`。フォルダが無くてもパスは返り、登録のときに保存が失敗する。areka はフォルダを作らない。返された文字列は、成否によらず `CoTaskMemFree` で返す。資料は呼ぶスレッドの COM の初期化を求めているので、これも `on_sta` の中で呼ぶ。
@@ -262,12 +262,12 @@ fn write_link(path: &Path, exe: &Path) -> io::Result<()>;
 |---|---|
 | スレッドを起こせない・COM の初期化に失敗 | `Err` が返る。開くときなら `warn!` とチェックなし、選んだときなら `error!`。起動のときなら資源を据えない |
 | スレッドの中で panic | `join` が受けて `Err` に直す。ゴーストは動き続ける。`panic_report` の記録が別に 1 件残る |
-| スレッドが戻らない | UI スレッドも止まる。時間の上限は付けない |
+| スレッドが戻らない | UI スレッドも止まる。時間の上限は付けない。読む所だけは、測った結果で付ける（「確かめていない Windows の動き」の 10） |
 
 上限を付けない理由は次のとおり。
 
 - 書く所で打ち切ると、書けたかどうかが分からないまま続くことになる。
-- 待ちが長くなるのは、プログラムのフォルダか指す先が、応答しない共有に在るときに限られる見込みである【未確認】。Windows がその待ちを打ち切る。
+- 指す先が共有に在っても、`Resolve` を呼ばず、比べでもファイルに触れないので、待たない見込みである【未確認】。残るのは、プログラムのフォルダが応答しない共有に在るとき。
 - ゴースト・シェル・バルーンの枠も、置き場のフォルダを UI スレッドで直に読んでいて、同じ性質を持つ。
 
 ### メニュー
@@ -342,12 +342,14 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 3. **別の場所の `areka.exe`**: 在る物と無くなった物の 2 通りで `OtherAreka`。`choose(false)` → `Rewritten`・`Ours`（4.2）。`choose(true)` → 失敗で、中身のバイトは同じ（3.2）。
 4. **触らない物**: 別の名前の exe・引数付きの今の exe・でたらめなバイトの 3 通り。`choose` は `true` と `false` のどちらでも失敗し、中身のバイトは同じ（3.2・4.3）。
 5. **書き替えの失敗**: `areka.lnk.tmp` と同じ名前のフォルダを先に置いて保存を失敗させる。`areka.lnk` のバイトは同じ（5.4）。
-6. **フォルダが無い**: `choose(false)` は失敗し、フォルダは作られない（2.7）。
-7. **`place`**: 片方が欠けると資源が無く、`start_menu_unavailable` が 1 件（5.2）。
-8. **`programs_dir`**: 絶対パスが返る。場所を尋ねるだけで、中は読まない（2.6）。
+6. **もう登録済み**: `choose(false)` で登録した後に、もう一度 `choose(false)` → `AlreadyRegistered`。中身のバイトは同じ（3.5）。
+7. **綴りの比べ**: `classify` に、大文字と小文字だけが違うパスを渡すと `Ours`、在りもしない共有（`\\server\share\areka.exe`）を渡すと `OtherAreka`（4.1）。
+8. **フォルダが無い**: `choose(false)` は失敗し、フォルダは作られない（2.7）。
+9. **`place`**: 片方が欠けると資源が無く、`start_menu_unavailable` が 1 件（5.2）。
+10. **`programs_dir`**: 絶対パスが返る。場所を尋ねるだけで、中は読まない（2.6）。
 
 ### 決定論テスト（`start_menu_frame_tests.rs`）
-1. **zip 版**: 名前・リソース名なし・選べる。選ぶたびにチェックが付いて外れる（1.3・1.6・4.1）。
+1. **zip 版**: 名前・リソース名なし・選べる。選んで開き直すたびにチェックが付いて外れる（1.3・1.6・4.1）。
 2. **MSIX 版**: `register(world, true)` の後、`registered_frames()` に枠が無い（1.4）。
 3. **読み取りだけの起動**: `ReadOnlyRun` を足すと選べない。登録済みならチェックは付く（5.1）。
 4. **資源なし**: チェックなしで選べない（5.2）。
@@ -371,7 +373,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 
 ## 確かめていない Windows の動き
 
-**下のどれが外れても、部品と枠の分け方・状態の種類・動作の表は変わらない。** 直す所は関数 1 つか 2 つに収まる。1〜4 はテストの書き方と `start_menu.rs` の中身を決めるので、束縛の次のタスクで先に確かめる。
+**下のどれが外れても、部品と枠の分け方・状態の種類・動作の表は変わらない。** 直す所は関数 1 つか 2 つに収まる。1〜4・10・11 はテストの書き方と `start_menu.rs` の中身を決めるので、束縛の次のタスクで先に確かめる。4 だけは、直した後も目安を超えると「開くたびに読む」形を見直すことになる。そのときは止めて開発者に報告する。
 
 | # | 確かめること | 仮の答え | 違ったら直す所 |
 |---|---|---|---|
@@ -384,6 +386,8 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | 7 | 作業フォルダを空にしたときの値 | 決めない。exe のフォルダを必ず入れる | 直す所は無い |
 | 8 | 上げ直しの後も winget の入れ先のパスが同じか | 同じ（brief と実機の記録による） | 直さない。違えば「別の場所の `areka.exe`」になり、選び直すと直る |
 | 9 | 名前の付け替えだけで、スタートメニューに出て、解除で消えるか | 出る・消える | `save` と削除の後に `SHChangeNotify` を呼び、束縛に足す |
+| 10 | 届かない共有（例: `\\192.0.2.1\x\areka.exe`）を指す `areka.lnk` で、`state` が戻るまでの時間 | 50 ミリ秒未満。`Load` と `GetPath` は指す先に触れない | 読む所（`state`）だけに待ちの上限を付け、超えたら読めない扱い（`warn!` とチェックなし）にする。`thread::scope` は終わりを必ず待つので、そのときは独立したスレッドとチャンネルに替える |
+| 11 | areka を短い名前（`PROGRA~1` の形）のパスで起動したときに、登録できるか | できる。`GetPath` は入れた綴りを返す | 失敗するなら、`install` で exe のパスを `canonicalize` し、頭の `\\?\` を外してから資源に入れる |
 
 50 ミリ秒は、開くのが遅れたと感じない上限として置いた仮の値である。
 
@@ -459,13 +463,14 @@ zip のフォルダを動かした後に選び直すことは、`install.md` の
 - 起動のときに、スレッド 1 本とフォルダの場所の問い合わせが 1 回足される。数ミリ秒と見込む【未計測】。目に付くほど遅ければ、最初にメニューを開くときまで遅らせる。
 - 登録済みなら、スレッド 1 本と小さなファイル 1 つの読みが足される。目安は「確かめていない Windows の動き」の 4。
 
-## 未解決の論点
+## 設計の議論で決めたこと
 
-次は仮に決めて書いた。設計の議論で確かめる。
+2026-12-30 に、全件を推奨のとおりに決めた。
 
-1. **待ちの上限**: `on_sta` に時間の上限を付けない。
-2. **フォルダの場所を調べる時点**: 起動のとき 1 回だけ。areka が動いている間に利用者がプログラムのフォルダを移すと、起動し直すまで前の場所を使う。
-3. **外そうとした直後に、別の areka がショートカットを書き替えていたとき**: 触らず、失敗として記録する。
-4. **チェックなしで見せた直後に、外で登録が済んでいたとき**: 3.1 の文のとおり消す。
-5. **図形**: 四角 3 つと「＋」。開発者の好みで替えられる。
-6. **長いパス**: 260 字以上の場所にある `areka.exe` は登録できない。マニュアルには書かない。
+1. **パスの比べ**: 綴りだけで比べ、指す先のファイルに触れない。
+2. **待ちの上限**: `on_sta` に付けない。届かない共有で測り、50 ミリ秒を超えたら、読む所だけに付ける。
+3. **フォルダの場所を調べる時点**: 起動のとき 1 回だけ。areka が動いている間に利用者がプログラムのフォルダを移すと、起動し直すまで前の場所を使う。
+4. **外そうとした直前に、別の areka がショートカットを書き替えていたとき**: 触らず、失敗として記録する。
+5. **登録しようとした直前に、外で登録が済んでいたとき**: 消さず、済んだものとして扱う。
+6. **図形**: 四角 3 つと「＋」の手描き。
+7. **長いパス**: 260 字以上の場所にある `areka.exe` は登録できない制約として受け入れ、マニュアルには書かない。
