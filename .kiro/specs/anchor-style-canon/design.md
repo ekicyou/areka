@@ -138,7 +138,7 @@ graph TB
 | 4 | 書かれた値と解いた値 | 書かれた値だけを `ResolvedBalloonText` に持ち、描く結果を決めるときに毎回解く | `\f[anchor.font.color]` と範囲の先頭の字の色で答えが変わるので、解いた値を持っても使えない場面がある。計算は範囲ごとに数回の比べで、配置を作り直すときだけ走る |
 | 5 | 訪問済みの置き場所 | `TextLayerRuntime` の欄。書くのは `dispatch_selection` の後の 1 か所。文字の層が無いか借りられないときは `error!` を残す | ランタイムはゴーストを起こすときに `wire_runtime` だけが作るので、寿命が要件 3.7・3.8 と一致する。`TextLayerState` に置くと、先渡しの空回しのたびに写しが増える |
 | 6 | 新しいファイル | 純粋層に `anchor_look.rs` を 1 つ足す | アンカーの決めと表のテストが 1 か所に集まる。`choice.rs` に置くと、`look.rs` → `choice.rs` → `state.rs` → `look.rs` の輪ができる |
-| 7 | 色の語の型 | `LookLayers` と `ColorWords` にアンカーの 3 色の欄 `AnchorText` を足す。`LookLayers::from_balloon` の引数は変えず、`draw.rs` が後から入れる | `research.md` は選択肢の色と 1 つの型にまとめる案だった。それだと `from_balloon` を呼ぶ 13 か所を全部直すことになる。欄を足す形なら、直に組む 3 か所のテストで済む |
+| 7 | 色の語の型 | `LookLayers` と `ColorWords` にアンカーの 3 色の欄 `AnchorText` を足す。`LookLayers::from_balloon` の引数は変えず、`draw.rs` が後から入れる | `research.md` は選択肢の色と 1 つの型にまとめる案だった。それだと `from_balloon` を呼ぶ 12 か所を全部直すことになる。欄を足す形なら、直に組む 3 か所のテストで済む |
 
 ### Technology Stack
 
@@ -347,14 +347,14 @@ impl AnchorStyle {
     pub fn resolve(anchor: &BalloonAnchor, cursor: MarkerDef, plain: Rgb) -> AnchorStyle;
     /// 色の語が引く色。
     pub fn words(&self) -> AnchorText;
-    /// 1 つのアンカーの描く結果。`original` は範囲の先頭の字の元の色。
-    pub fn paint(&self, state: AnchorState, over: &AnchorMarkerOverride, original: Rgb) -> ChoicePaint;
+    /// 1 つのアンカーの描く結果。`originals` は範囲の字の元の色（重なりを除く）。先頭の字の色を先頭に置く。
+    pub fn paint(&self, state: AnchorState, over: &AnchorMarkerOverride, originals: &[Rgb]) -> ChoicePaint;
 }
 ```
 
 `WrittenAnchor` は非公開で、状態ごとの形状（`Option<MarkerShape>`）・塗り・線・文字の色（`CursorColor`）と、描画方法 1 つを持つ。31 項目が全部 `None` のときだけ `written` が `None` になる。知らない形状や描画方法も「書いた」に数える。
 
-`paint` は、内側の関数 `def(state, over.font, original)` で状態の `MarkerDef` を作り、`MarkerDef::paint` に状態の上書きを重ね、最後に下線と補色を直す。
+以下の `original` は `originals` の先頭（範囲が空なら普通の色）を指す。`paint` は、内側の関数 `def(state, over.font, original)` で状態の `MarkerDef` を作り、`MarkerDef::paint` に状態の上書きを重ね、最後に下線と補色を直す。
 
 **指定のあるバルーンの `MarkerDef`**。`S` は `\f[anchor.font.color]` の色、`T` は「`S`、無ければ `anchor.font.color.*` の値、どちらも無ければ無し」。
 
@@ -366,7 +366,7 @@ impl AnchorStyle {
 | 線 | 書かれた値、`T` の順。無ければ `cursor.pen_or(original)` | 書かれた値、選択中の線が書かれていればその値、の順。無ければ非選択中の文字の色（`Original` なら `original`） | 書かれた値、無ければ訪問済みの文字の色 |
 | 描画方法 | `anchor.blendmethod`、無ければ `Plain` | 同じ | 同じ |
 
-- 一部の成分だけが書かれた色は、欠けた成分を「その項目が 1 つも書かれていないときの色」の同じ成分で埋める。その色が `Original` のときは普通の色の成分を使う。
+- 一部の成分だけが書かれた色は、欠けた成分を「その項目が 1 つも書かれていないときの色」の同じ成分で埋める。その色が `Original` のときは普通の色の成分を使う。例えば、選択中の線の色が 1 つも書かれておらず、`anchor.font.color.r` だけが在るとき、線の G と B は、`anchor.font.color.*` が無いときに使う `cursor.pen_or(original)` の成分になる。
 - 訪問済みの式は `mix_disabled(T, 普通の色)` で計算する（同じ式・切り捨て）。`T` が無ければ 0,0,0、定義の `anchor.font.color.*` の欠けた成分は 0 とする。訪問済みの文字の色が 1 成分でも書かれていれば、式の中で `S` を使わない（要件 1.7）。
 - `MarkerDef.pen` は 3 成分とも決めた値で埋める。`MarkerDef` に先行 spec の規則（欠けた成分は自分の文字の色）を使わせない。
 
@@ -382,8 +382,8 @@ impl AnchorStyle {
 
 **最後に直すこと**
 
-1. 「下線の色」が字の色で、台本が線の色を指定しておらず、`paint` の答えに下線が在るときは、下線を `MarkerPen::Glyph` にする。ただし状態ごとの文字の色のキーが在るときは、`MarkerPen::Fixed(def.text_or(original))` にする。状態ごとのキーで線の色を変えないためである（要件 1.5）。
-2. 塗りが在り、文字の色が指定されておらず、文字の色（`text`、無ければ `original`）が塗りと同じなら、文字を塗りの補色にする（要件 4.3）。「指定されていない」（`auto_text`）は次のとおり。
+1. 「下線の色」が字の色で、台本が線の色を指定しておらず、`paint` の答えに下線が在るときは、下線を `MarkerPen::Glyph` にする。ただし状態ごとの文字の色のキーが在るときは、上書きからそのキーだけを除いて決めた文字の色（補色も当てた後の `text`、無ければ `original`）を `MarkerPen::Fixed` に入れる。状態ごとのキーで線の色を変えないためである（要件 1.5）。`MarkerDef::text_or` は台本の形状と描画方法を見ないので、ここでは使わない。使うと、反転の印のバルーンで `\f[anchorstyle,underline]\f[anchorfontcolor,red]` を書いたとき、下線が背景に近い補色になって見えなくなる。
+2. 塗りが在り、文字の色が指定されておらず、文字の色が塗りと同じなら、文字を塗りの補色にする（要件 4.3）。`text` が在ればそれを比べ、無ければ `originals` のどれか 1 つでも塗りと同じかを見る。同じ色の字が途中に 1 字でも在れば、範囲の全部を補色にする。「指定されていない」（`auto_text`）は次のとおり。
    - どの状態でも、状態ごとの文字の色のキーが在れば指定されている。
    - 指定のあるバルーンの選択中は `T` が無いとき、非選択中は `S`・書かれた値・`T` のどれも無いとき、訪問済みは書かれた値が無いとき。
    - 指定の無いバルーンの非選択中と訪問済みは、`S` が無いとき。
@@ -436,9 +436,9 @@ pub fn choice_paints(spans: &[ChoiceSpan], hover: Option<usize>, style: &Resolve
     anchor: &AnchorStyle, visited: &VisitedAnchors, looks: &GlyphStyles<'_>) -> Vec<ChoicePaint>;
 ```
 
-- 選択肢は先行 spec のまま `span.marker.choice` を使う。アンカーは状態を決めて `anchor.paint(state, &span.marker.anchor, 元の色)` を呼ぶ。
+- 選択肢は先行 spec のまま `span.marker.choice` を使う。アンカーは状態を決めて `anchor.paint(state, &span.marker.anchor, 範囲の字の元の色)` を呼ぶ。
 - `FrameKey` に `visited: usize`（覚えた飛び先の数）を足す。全部の場所の配置が 1 度作り直され、`LineKey` の比べで見た目の変わった行だけが焼き直される。
-- `ResolvedBalloonText.anchor_style` は `resolve_with_background` が 1 度だけ解く。値は `FrameMemo::matches` の比べに入るので、バルーンが替われば描き直される。
+- `AnchorStyle` は、`ResolvedFont::resolve_with_background`（色の語のため）と `ResolvedBalloonText::resolve_with_background`（描くため）が 1 度ずつ解く。選択肢の定義の値と同じ形である。`ResolvedBalloonText.anchor_style` は `FrameMemo::matches` の比べに入るので、バルーンが替われば描き直される。
 
 ### 描画の層
 
@@ -519,9 +519,9 @@ panic する道は足さない。
 ### 純粋層
 
 - 「値の決まり方」の表の全部の欄を、定義の有無・`S` の有無で確かめる。色の一部だけ・`anchor.blendmethod` だけ・知らない形状だけのバルーンも見る（8.2・2.4・2.5・2.8）。
-- 16 項目 × 定義の有無 × 上書きの有無 × `default` での復帰。`\f[anchor.font.color]` と状態ごとのキーの順を入れ替えても同じ結果になること。`\f[anchor.font.color]` が線の色と訪問済みの色を決め直し、`anchor.visited.font.color.r` だけが在れば訪問済みを変えないこと（8.1・1.1〜1.8）。
+- 16 項目 × 定義の有無 × 上書きの有無 × `default` での復帰。`\f[anchor.font.color]` と状態ごとのキーの順を入れ替えても同じ結果になること。`\f[anchor.font.color]` が線の色と訪問済みの色を決め直し、`anchor.visited.font.color.r` だけが在れば訪問済みを変えないこと（8.1・1.1〜1.8）。反転の印のバルーンで `\f[anchorstyle,underline]\f[anchorfontcolor,red]` を書いても、下線の色が `anchorfontcolor` の無いときと同じになること（1.5）。
 - 指定の無いバルーンで、上書きの無い 3 状態の `ChoicePaint` が、非選択中と訪問済みは下線（字の色）だけ、選択中は選択肢の結果に字の色の下線を足したものになること（2.6・2.9）。`before` と違い、全体のテストで毎回確かめる。
-- 補色: `anchor.style,square` だけの定義で選択中と非選択中が、普通の色が黒の `anchor.visited.style,square` で訪問済みが補色になること。文字の色を書けば補色にしないこと。`cursor.brush.color.*` が黒だけのバルーンの選択中は、上書きが無ければ変わらないこと（4.3・2.9）。
+- 補色: `anchor.style,square` だけの定義で選択中と非選択中が、普通の色が黒の `anchor.visited.style,square` で訪問済みが補色になること。`\_a[x]\f[color,red]注意\f[color,default]説明\_a` のように 2 字目以降だけが塗りと同じ色でも補色になること。文字の色を書けば補色にしないこと。`cursor.brush.color.*` が黒だけのバルーンの選択中は、上書きが無ければ変わらないこと（4.3・2.9）。
 - `emo2`・`StayseeBalloon`・`claudia` の `anchor.*` の値から、`research.md` 4.7 節の表の色と形になること。
 - 範囲への写し: 開いた後の `\f`、`\c`、戻す操作、別のスコープ、箱、バルーンの替わり（1.9〜1.14）。選択肢の `ChoicePaint` が `\f[anchor*]` で変わらないこと（1.13）。
 - 装着より先に届いたアンカーの字の番号が 0 であること（4.13）。アンカーの中の `\f[underline,false]` で印の下線が消えず、`anchornotselectstyle,none` で作者の `\f[underline,1]` が残ること（4.5・4.6）。
@@ -615,10 +615,10 @@ panic する道は足さない。
 | # | 仮の決め | 理由 | 直す所 |
 |---|---|---|---|
 | 1 | 指定の無いバルーンで、状態ごとの文字の色のキーだけを書いたアンカーの中に色の違う字が在るとき、下線は先頭の字の色 1 色にする | 先行 spec の決め 2（線の色は先頭の字の色）と同じ。字ごとに元の色で引くには、描く側が元の色をもう 1 度引く必要がある。指定が無いときの字ごとの色は保つ | `AnchorStyle::paint`・`marker_ranges` |
-| 2 | 補色にするかどうかは、範囲の先頭の字の色で決め、範囲の全部を補色にする | 1 つのアンカーの文字の色が途中で変わらない | `AnchorStyle::paint` |
+| 2 | 補色にするかどうかは、範囲の字のどれか 1 つでも塗りと同じ色かで決め、範囲の全部を補色にする | 読めない字を残さず、1 つのアンカーの文字の色を途中で変えない | `AnchorStyle::paint` |
 | 3 | 補色にしても線の色は変えない。`anchor.style,square+underline` だけを書いたバルーンの非選択中では、下線が塗りと同じ色になって見えない | 要件 4.3 は文字だけを挙げている。文字は読める | `AnchorStyle::paint` |
 | 4 | 指定の無いバルーンの選択中は、台本の上書きが無ければ補色にしない。`cursor.brush.color.*` に黒だけを書いたバルーンでは、今と同じく黒い矩形に黒い字になる | 要件 4.3 と 2.9 が両方当てはまるので、画素を変えない方を採る | `auto_text` の条件 |
-| 5 | 流れの `\s` が、開いているアンカーの途中で、まだ現れていない字を箱へ移すとき、飾りの無い字は箱の書体になる。今は、アンカーの前の字だけバルーンの書体のまま移る | 下線を字へ書き込むのをやめると、アンカーの無い台本と同じ動きになる。要件 2.9 の「1 画素も変えない」からは外れるが、起きる台本は限られる | `state_reroute.rs` の `take_rest` |
+| 5 | 台本の並行する流れの中の `\s` が、まだ現れていない字を箱へ移すとき、飾りの無いアンカーの字は、開いていても閉じていても、箱の書体と大きさになる。今は、下線が書き込まれているのでバルーンの書体のまま移る。開いているアンカーの前の字も同じである | 下線を字へ書き込むのをやめると、アンカーの無い台本と同じ動きになる。要件 2.9 の例外に書き足す | `state_reroute.rs` の `take_rest` |
 | 6 | 送れたのに文字の層が無いとき、アンカーでも `error!` を残す（今は残さない） | 記録の無い失敗の道を作らない | `dispatch_selection` |
 
 危険:
