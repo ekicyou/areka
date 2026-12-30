@@ -1,9 +1,9 @@
 {
   "feature_name": "anchor-style-canon",
   "created_at": "2026-12-30T14:09:13Z",
-  "updated_at": "2026-12-30T14:25:43Z",
+  "updated_at": "2026-12-30T14:38:15Z",
   "language": "ja",
-  "phase": "design-generated",
+  "phase": "tasks-generated",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -11,12 +11,12 @@
     },
     "design": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "tasks": {
-      "generated": false,
-      "approved": false
+      "generated": true,
+      "approved": true
     }
   },
-  "ready_for_implementation": false
+  "ready_for_implementation": true
 }
