@@ -161,7 +161,7 @@ crates/
 `MakotoControl::poll` は、次の 4 段を、進めなくなるまで繰り返す。
 
 1. **降ろし**: 外した DLL の組ごとに `RetiredLinks::poll(期限)` を呼び、終わった組を忘れる。
-2. **載せる**: 載せるのを待っている側ごとに、**同じフォルダの降ろしが残っていなければ** `MakotoPlanner` で DLL を決め、`swap` で入れる。フォルダはこのときの値を読む。
+2. **載せる**: 命令で載せるときは、**降ろしが 1 つも残っていなければ**、両側の DLL を `MakotoPlanner` で決めてから、続けて `swap` で入れる。付け直しで載せるときは、同じフォルダの降ろしが残っていなければ、シェル側だけを入れる。命令の載せる待ちがある間は、付け直しは単独で載せず、その命令と一緒に載せる。フォルダはこのときの値を読む。
 3. **終わり**: 降ろし・載せる待ち・読み込み中の DLL がどれも無ければ、途中の操作を全部閉じ、結果を返す。各操作の失敗は、その操作が載せた側の分だけを数える。
 4. **次の命令**: 降ろしと載せる待ちが無ければ、列の先頭の命令を始める。読み込みの終わりは待たない。
 
@@ -204,14 +204,14 @@ sequenceDiagram
 | S1 | 付いている・操作なし・別のフォルダ | 前のシェルを外し、同じ呼び出しの中で新しいシェルを入れる。前の DLL の降ろしは待たない | ゴースト側 + 新しいシェル |
 | S2 | 付いている・操作なし・同じフォルダ | 外し、降ろし終わりを待ってから入れる | ゴースト側 + 同じシェル |
 | S3 | 外してある（`unload` の降ろしの途中を含む） | 今のフォルダだけを書き換える | 素通し |
-| S4 | `reload` の降ろしの途中 | シェル側は既に空。別のフォルダならすぐ入れ、同じなら待つ。ゴースト側は待ち続ける | 両側とも新しい |
+| S4 | `reload` の降ろしの途中 | シェル側は既に空なので、フォルダだけを書き換える。両側とも、降ろしが全部終わってから載せる | ゴースト側 + 新しいシェル |
 | S5 | `load`・`reload` の読み込みの途中 | 読み込み中の前のシェルを外し、S1 か S2 と同じ | ゴースト側 + 新しいシェル |
 | S6 | `unload` が列で待っている | S1 か S2。その後で `unload` が両側を外す | 素通し |
 | S7 | `load` が列で待っている（外してある） | フォルダだけを書き換え、`load` が新しいシェルを載せる | ゴースト側 + 新しいシェル |
 | S8 | A → B → A と 1 秒以内に戻った | A の前の降ろしが残っていれば、終わるまで A を入れない | ゴースト側 + A |
 
 - S1 では `finish_shell` が `OnShellChanged` を送る前に入れ替えが済むので、その返事は新しいシェルの DLL を通る（要件 4.2）。
-- S8 では、最長 1 秒の間、`OnShellChanged` の返事にシェル側の翻訳が付かない。前の DLL が保存を終える前に同じ DLL を載せないことを優先する（決定 5）。
+- S4 と S8 では、前の DLL の降ろしが終わるまで、`OnShellChanged` の返事にシェル側の翻訳が付かない（要件 4.2 の例外）。長さは最長 1 秒で、上限で切った後の後始末が残ればその分延びる。前の DLL が保存を終える前に同じ DLL を載せないことを優先する（決定 5）。
 - `\![change,shell,X]\![unload,makoto]` は、2 つの取り出しの系の順が決まっていない（`reload.rs:147`・`shell_balloon_switch.rs:69`）。どちらが先でも S3 か S6 に当たり、結果は素通しになる。順は固定しない。
 
 ### 終わりと重なったとき
@@ -230,31 +230,39 @@ MAKOTO だけの印は、`MakotoControl` の「途中の操作と列」である
 |---|---|---|---|---|
 | MAKOTO の印（`MakotoControl::busy`） | 実行系 | 命令を受けるか付け直しを始めてから、結果を `poll` が返すまで | MCP だけが読み、断る | **読まない** |
 | MAKOTO の MCP の印（`busy_from_mcp`） | 実行系 | 同じ。きっかけが MCP の操作だけを数える | 読まない | `get_status` だけが読む |
-| `ReloadInFlight`（`ghost`・`shiori`） | 席の表 | 受理から、切り替えの終わりまで | 両方が読み、断る | 今のまま |
+| `ReloadInFlight`（`ghost`・`shiori`） | 席の表 | 受理から、切り替えの終わりまで | 両方が読み、断る。台本は迎え入れの段では読まない | 今のまま |
 | `ReloadInFlight`（`shell`・`balloon`・`descript`） | 席の表 | 受理から、最後の段の終わりまで | MCP だけが読み、断る | 今のまま |
-| `SwitchInFlight` | 席の表 | 受理から、迎えたゴーストが定常に入るまで | 両方が読み、断る | 今のまま |
+| `SwitchInFlight` | 席の表 | 受理から、迎えたゴーストが定常に入るまで | 両方が読み、断る。台本は迎え入れの段では断らない | 今のまま |
 | `SkinSwitchInFlight` | 席の表 | 受理から、差し替えの終わりまで | MCP だけが読み、断る | 今のまま |
 
 MAKOTO の操作は、`ReloadInFlight` を置かず、消さない。シェルの読み直しの後では、`ReloadInFlight` が先に消え、付け直しの MAKOTO の印だけが残ることがある。
 
 ### MAKOTO の命令が来たとき
 
-判定は上から順に行い、最初に当たった行で決まる。
+判定の順は次のとおり。最初に当たったもので決まる。
+
+1. アプリの終わり（G1a）、席の終わり（G1b）。
+2. 出どころが台本で、`SwitchInFlight` の段が `SwitchStage::Welcoming` なら、`ReloadInFlight` と `SwitchInFlight` の判定を飛ばす（G6a・G6b）。
+3. `ReloadInFlight`（G2〜G4）、`SwitchInFlight`（G5・MCP の G6a）、`SkinSwitchInFlight`（G7）、更新とインストール（G8・G9）、MAKOTO の印（G10・G11）。どの印を読むかは、下の表の「行う」と「断る」による。
+4. 実行系と起動の文脈（G12）。2 で飛ばしたときも必ず見る。
+
+迎え入れの段は、新しい実行系を席に据えた後に置かれる（`ghost_switch_boot.rs` の `set_stage`）。席の受信端も据え直しのときに作り直すので、前のゴーストが送った命令は新しいゴーストに届かない（`switch_seat.rs:63`・`123`）。この段だけで行うと決めるので、kanade の定常の知らせが先に着いても後に着いても、起動の台詞の中の命令は行われる。
 
 | 番号 | 途中の操作 | 台本の 3 命令 | MCP の `makoto` |
 |---|---|---|---|
 | G1a | アプリの終わり | 始めない。`debug` | 始めない。`debug`・返事を落とす（今のまま） |
 | G1b | その席だけの終わり | 始めない。`debug` | 断る `seat_closing`・`NG:Cannot reload now…` |
-| G2 | `\![reload,ghost]` | 断る `reload_in_flight` | 断る `reload_in_flight` |
-| G3 | `\![reload,shiori]`（切れ目の待ち・組み直し） | 断る `reload_in_flight` | 断る `reload_in_flight` |
+| G2 | `\![reload,ghost]`（送り出し・写しの待ち） | 断る `reload_in_flight` | 断る `reload_in_flight` |
+| G3 | `\![reload,shiori]`（切れ目の待ち・組み直しまで） | 断る `reload_in_flight` | 断る `reload_in_flight` |
 | G4 | `shell`・`balloon`・`descript` の読み直し | **行う** | 断る `reload_in_flight` |
 | G5 | ゴーストの切り替え（送り出し・写しの待ち・更新の後の読み直し） | 断る `ghost_switching` | 断る `ghost_switching` |
-| G6 | ゴーストの切り替え（迎え入れ・起動の台詞の間） | 断る `ghost_switching`（OPEN QUESTION 1） | 断る `ghost_switching` |
+| G6a | ゴーストの切り替えの迎え入れの段（`Welcoming`・起動の台詞の間） | **行う** | 断る `ghost_switching` |
+| G6b | `\![reload,ghost]`・`\![reload,shiori]` の迎え入れの段（同じ段。`ReloadInFlight` も残っている） | **行う** | 断る `reload_in_flight` |
 | G7 | シェルかバルーンの切り替え | **行う** | 断る `skin_switching` |
 | G8 | 更新 | **行う** | 断る `updating` |
 | G9 | インストール | **行う** | 断る `installing` |
 | G10 | MAKOTO の命令の操作 | **列に並べて行う** | 断る `makoto_in_flight` |
-| G11 | シェルの付け直しの続き | **列に並べて行う** | 断る `makoto_in_flight`（OPEN QUESTION 2） |
+| G11 | シェルの付け直しの続き | **列に並べて行う** | 断る `makoto_in_flight` |
 | G12 | 実行系か起動の文脈が無い | 始めない。`error` | 始めない。`error`・`NG:Cannot reload now…` |
 | G13 | どれでもない | 行う | 行う。`OK:reload requested…` |
 
@@ -308,13 +316,14 @@ MAKOTO の操作は、`ReloadInFlight` を置かず、消さない。シェル�
 | 4.8 | 同じフォルダ | MakotoControl | S2 |
 | 4.9 | バルーン | hooks（通らない） | R3 |
 | 5.1 | 続けて来た命令 | MakotoControl の列 | G10 |
-| 5.2 | 実行系の作り直しの途中 | request_reload | G2・G3・G5・G6 |
+| 5.2 | 実行系の作り直しの途中 | request_reload | G2・G3・G5・G6a・G6b |
 | 5.3 | シェルとバルーンとの重なり | request_reload・MakotoControl | G4・G7・S1〜S8 |
 | 5.4 | 終わりとの重なり | MakotoControl の `cancel` | 終わり |
 | 5.5 | 終了の途中 | request_reload | G1 |
 | 5.6 | 起こし直し | GhostRuntime・`boot_wired` | R1 |
 | 5.7 | ほかの操作を断らない | request_reload | R1〜R5 |
 | 5.8 | 更新とインストール | request_reload | G8・G9 |
+| 5.9 | 起動の台詞の中の命令 | request_reload | G6a・G6b |
 | 6.1 | 読み込みの失敗 | 上流の MakotoLink・makoto_ops | 記録の表 |
 | 6.2 | 降ろしの失敗 | 上流の MakotoLink・MakotoControl | `poll` の 1 |
 | 6.3 | 上限の 1 秒 | `RetiredLinks::poll` | `poll` の 1 |
@@ -438,7 +447,7 @@ pub(crate) fn production_planner(
 - 呼ぶたびに `read_shiori_encodings` で `shiori.encoding`・`shiori.forceencoding` を読み、写しの `ShioriMount` に書いてから `plan_side` を呼ぶ。シェル側だけを載せるときも、ゴーストの `descript.txt` を読む。`GhostRuntime::mount` は書き換えない。
 - `descript.txt` を読めなければ、起動のときの値を使い、`warn!(makoto_encoding_unreadable)` を書く。
 - 閉包の型は、決定論のテストが何度も鎖を作るためにも使う。
-- `first_order` は記録だけに使う番号である。S4 では、シェル側が先に入るので 1 から数える。
+- `first_order` は記録だけに使う番号である。シェル側は、今のゴースト側の本数の次から数える。
 
 #### 上流のコードの広げ直し
 
@@ -466,7 +475,7 @@ pub(crate) fn production_planner(
 
 #### request_reload（`reload.rs`）
 
-- `overlap_or_context` に対象を渡す。対象が `Makoto` で出どころが台本なら、`ReloadInFlight` は `Ghost`・`Shiori` のときだけ断り、`SkinSwitchInFlight` は読まない。
+- `overlap_or_context` に対象を渡す。対象が `Makoto` で出どころが台本なら、まず迎え入れの段かを見て、そうなら `ReloadInFlight` と `SwitchInFlight` を読まない。それ以外では、`ReloadInFlight` は `Ghost`・`Shiori` のときだけ断る。`SkinSwitchInFlight` は読まない。
 - 出どころが MCP で対象が `Makoto` のとき、インストールの判定の後に `makoto_ops::busy` を読む。理由 `RefusedReason::MakotoInFlight`（語は `makoto_in_flight`）を足す。
 - `Makoto` を受理したら、`reload_started` を書かず、`drop_own_held` も呼ばずに `makoto_ops::request` へ渡し、真なら `Accepted`、偽なら `Refused(NoContext)` を返す。
 - `drain` は、台本の要求を渡し、`poll_destroy` を呼んだ後に `makoto_ops::poll` を呼ぶ。受け取った命令は、同じ画面更新のうちに始まる。
@@ -536,12 +545,12 @@ pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 
 | ファイル | 確かめること | 要件 |
 |---|---|---|
-| `makoto_control_tests.rs` | 命令の表の 6 欄の状態・`swap` の中身・記録。`unload` と `load` が両側に効く。`unload,load,unload` の列が順に全部行われる。`load` の読み込みが止まっていても次の `unload` が始まる。降ろしの途中は `planner` が呼ばれず素通し。上限 0 で終わらせる手 1 回・`warn` 1 件の後に載る。読み込みの失敗が結果に残り、次の `reload` で使える。1 本が失敗しもう 1 本が読み込み中のうちに `unload` が来ても、失敗が前の操作の結果に残る。`planner` なしで `info`。0 本で `load` しても警告なし。`cancel` で残りを捨てて `info` 1 件・2 回目と `Drop` では書かない | 1.2, 1.5, 2.1–2.6, 3.1–3.4, 5.1, 5.4, 6.1–6.4, 8.1 |
+| `makoto_control_tests.rs` | 命令の表の 6 欄の状態・`swap` の中身・記録。`unload` と `load` が両側に効く。`unload,load,unload` の列が順に全部行われる。`load` の読み込みが止まっていても次の `unload` が始まる。降ろしの途中は `planner` が呼ばれず素通し。片側だけ降ろし終わっても、もう片側が残る間はどちらの側の `planner` も呼ばれない。上限 0 で終わらせる手 1 回・`warn` 1 件の後に載る。読み込みの失敗が結果に残り、次の `reload` で使える。1 本が失敗しもう 1 本が読み込み中のうちに `unload` が来ても、失敗が前の操作の結果に残る。`planner` なしで `info`。0 本で `load` しても警告なし。`cancel` で残りを捨てて `info` 1 件・2 回目と `Drop` では書かない | 1.2, 1.5, 2.1–2.6, 3.1–3.4, 5.1, 5.4, 6.1–6.4, 8.1 |
 | `makoto_control_shell_tests.rs` | S1〜S8 の全行。どの行も最後の台詞で確かめる。S1 と S2 ではゴースト側の `unload` が 0 回。ゴースト側が起動で失敗していても、付け直しの結果の失敗は 0 本。新しいシェルが 0 本。0 本から 0 本で、起こした接続の数が 0。綴りの大文字と小文字だけが違うフォルダを同じとみなす | 4.1–4.4, 4.7, 4.8, 5.3, 8.1 |
 | `makoto_chain_tests.rs`・`makoto_chain_teardown_tests.rs`（上流のファイルに足す） | U1: 期限の前は偽・全部終われば真・期限の後は 1 度だけ終わらせる。U2: 応答待ちの DLL を `poll` が切ると元の台詞になり、次の DLL は呼ばれる。片付けで切ったときは次を呼ばない。U3: 読み込み中の数と失敗の段 | 6.1–6.3 |
 | `makoto_wiring_tests.rs`・`makoto_tests.rs`（上流のファイルに足す） | `makoto,`・`shiori.encoding`・`shiori.forceencoding` を書き換えてから呼ぶと、新しい値で決まる。シェル側だけを決めるときも同じ。読めなければ起動のときの値と `warn` | 2.2, 2.7 |
 | `runtime_makoto_tests.rs`（上流のファイルに足す） | 偽の SHIORI と `Production` では `planner` が無い。操作の途中で `shutdown`・`shutdown_within`・`into_parts` を呼んでも、上流の期限のまま戻り、残りを捨てる。戻った後に `MakotoHost` の強い参照が残らない。起こし直すと「付いている」で始まる | 2.5, 5.4, 5.6 |
-| `makoto_gate_tests.rs`（`areka`） | **G1〜G13 の全行 × 台本と MCP の 2 列**を 1 つの表で回す。欄ごとに、判定・記録の件数と段と理由・列に入ったか・鎖と状態が変わらないこと・`drop_own_held` が呼ばれないことを比べる。G3・G4・G5 は、括弧の中の場合ごとに行を分ける。**R1〜R7** は、MAKOTO の操作の途中と操作なしで同じ要求を出し、判定と記録が同じことを比べる | 5.1–5.3, 5.5, 5.7, 5.8, 6.5, 7.3, 7.6, 8.2 |
+| `makoto_gate_tests.rs`（`areka`） | **G1〜G13 の全行 × 台本と MCP の 2 列**を 1 つの表で回す。欄ごとに、判定・記録の件数と段と理由・列に入ったか・鎖と状態が変わらないこと・`drop_own_held` が呼ばれないことを比べる。G2〜G5 は、括弧の中の場合ごとに行を分ける。判定の順を、2 つの印が同時に立つ行（G6b、G1b と G2、G4 と MAKOTO の印）で固定する。`OnBoot` の台詞の先頭の `\![unload,makoto]` は、定常の知らせが着く前と後の両方で、行われて素通しになる。**R1〜R7** は、MAKOTO の操作の途中と操作なしで同じ要求を出し、判定と記録が同じことを比べる | 5.1–5.3, 5.5, 5.7–5.9, 6.5, 7.3, 7.6, 8.2 |
 | `makoto_ops_tests.rs`（`areka-session`） | 本物の差し替えの相を通す: 別のシェルへの切り替えの後、`OnShellChanged` の返事に新しいシェルの語だけが付く（前のシェルの語が付くと赤）。`\![reload,shell]` と `\![reload,descript,ghost]` で付け直す。取りやめ・失敗・バルーンで `planner` が呼ばれない。`\![change,shell,X]` と `\![unload,makoto]` を、取り出しの順を両方にして同じ結果になる。2 体の片方にだけ命令を送る。SHIORI に新しいイベントが届かない | 1.1, 1.3, 1.4, 1.6, 4.1–4.6, 4.9, 5.3, 9.2, 9.3 |
 | `reload_args_tests.rs`・`reload_cue_tests.rs`・`mcp/reload_tests.rs`・`mcp/get_status_reload_tests.rs` | 3 つの綴り。`makoto` が大文字と小文字によらず窓口へ渡り、`OK:` で答える。MCP の操作の途中は `scriptbusy`、台本の操作の途中は今のまま。失敗した MCP の操作の後、`since_id` と `ghost_name` を付けた `get_log` に失敗が出る | 1.1, 7.1, 7.2, 7.4–7.6, 8.3 |
 
@@ -577,7 +586,7 @@ pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 | 値 | 仮の答え | 外れたら直す所 | 骨組みが変わるか |
 |---|---|---|---|
 | 本物の DLL の降ろしの時間 | 100 ミリ秒まで。上限は 1 秒 | `MAKOTO_UNLOAD_LIMIT`（上流の定数 1 つ）と要件 6.3。この spec の待ちは UI を止めないので、延ばしても窓は動く。上流の終わりの待ちには効く | 変わらない |
-| 補助のプロセスが読み込んでいる `makoto.dll` を別の場所へ `rename` できるか | できる。更新のコードは `shiori.dll` で同じ手順を使う（`crates/areka-update/src/commit.rs:110-119`） | できなければ、更新の置き換えの前に全部の席の鎖を外す手が要る | **変わる。** `areka-update` と更新の机に手が入り、この spec の範囲を超える。実装を止めて開発者に報告する |
+| 補助のプロセスが読み込んでいる `makoto.dll` を別の場所へ `rename` できるか | できる。更新のコードは `shiori.dll` で同じ手順を使う（`crates/areka-update/src/commit.rs:110-119`） | できなければ、更新の置き換えの前に全部の席の鎖を外す手が要る | **変わる。** `areka-update` と更新の机に手が入り、この spec の範囲を超える。作る前に実装を止めて開発者に報告する。上流が起動時に DLL を読み込むようになった時点から在る問題で、この spec が新しく作るものではない |
 | 終わらせた直後に、同じフォルダの DLL を新しいプロセスで読めるか | 読める | `RetiredLinks::poll` が、終わらせた後も `Gone` を待つ。待ちは最長 5 秒延びる（握手の途中で切ったとき） | 変わらない |
 | 載せる段が UI で使う時間 | 2 ミリ秒まで（`descript.txt` 2〜4 回の読み） | 16 ミリ秒を超えるなら、読みを 1 回にまとめる | 変わらない |
 
@@ -587,12 +596,16 @@ pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 
 - `sakura-script.toml` の 3 行（1712・2768・3692 行目の前後）: 実装済みにし、担当をこの spec に直す。担当を変えると `roadmap-draft.md` の `owner_count` も合わせる必要がある。ずれると `ukadoc-survey` のテストが赤になる。
 - `assets.toml` の「トランスレータ」のページの行: 付け外しまで実装済みに直す。
-- `doc/compat-architecture.md` §8: 要件 10.4 の点を 1 つの見出しの下に書く。S8 の例外と、付いている `load` の読みの理由も書く。
+- `doc/compat-architecture.md` §8: 要件 10.4 の点を 1 つの見出しの下に書く。S4 と S8 の例外、起動の台詞の中の命令は行うこと、付いている `load` の読みの理由も書く。
 - `structure.md`: `runtime_shutdown.rs` と `makoto_control.rs` の役目。
 
-## 未決の点（OPEN QUESTIONS）
+## 設計の討議で決めたこと（2026-12-30）
 
-どれも仮の決まりで設計を書いた。変えても直すのは表の 1 行か定数で、骨組みは変わらない。
-
-1. **切り替えで起きたゴーストの、起動の台詞の中の命令**（G6）。`SwitchInFlight` は、迎えたゴーストが定常に入るまで残る。仮の決まりは、要件 5.2 の文と今の `\![reload,…]` に合わせて「断る」。この間は実行系の作り直しが済んでいるので、`Welcoming` の段だけ行う案もある。断ると、`OnBoot` に `\![unload,makoto]` を書いた作者から見て、起動では効き、切り替えと `\![reload,ghost]` の後では効かない。
-2. **シェルの付け直しの続きの間の MCP の要求**（G11）。仮の決まりは「MAKOTO の操作」に含めて断る。行う案では、列に並べればよい。断ると、`target: "shell"` の後に `get_status` が戻ってすぐ `target: "makoto"` を呼んだとき、`NG:` になることがある。
+| 番号 | 決めたこと | 理由 |
+|---|---|---|
+| D1 | 台本の命令は、迎え入れの段に入ったら行う。MCP は切り替えが終わるまで断る（G6a・G6b） | 起動のしかたと処理の間合いで、`OnBoot` に書いた命令の効き目が変わらない |
+| D2 | 命令で載せるのは、降ろしが全部終わってから。S4 と S8 を要件 4.2 の例外とする | 前の DLL が保存を終える前に、同じ DLL を載せない |
+| D3 | シェルの付け直しの続きの間、MCP の `makoto` は断る（G11） | 要件 7.3 の「MAKOTO の操作の途中」と同じ扱い。呼び直せば通る |
+| D4 | 続けて来た命令は、前の降ろしだけを待ち、読み込みは待たない | 壊れた DLL の読み込みで `unload` を遅らせない |
+| D5 | 上流の文書は直さず、U1〜U7 を上流の着地の後にこの spec で広げる | 上流はタスクまで承認済み。起動の鎖の働きは変わらない |
+| D6 | 読み込み中の `makoto.dll` は `rename` で移せると仮に決め、実装の先頭で測る。移せなければ、作る前に止めて開発者へ報告する | 更新は今も `shiori.dll` を同じ手順で置き換えている |
