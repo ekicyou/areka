@@ -492,6 +492,8 @@ pub fn read_transform_origin(values: &[String]) -> Result<[Length; 2], Unreadabl
 
 同じオプションが 2 つ在れば、読めるかどうかに関わらず後の物を使い、前の物を記録する。後の物が読めなければ「書かれていない」になる。定義の行の決まり（要件 1.8・1.10）と同じである。
 
+`read_play_options` は、値が 2 つ以上在れば最初の値を使い、`ExtraFields` をオプションごとに 1 件返す。読めない物と、重なった前の物には付けない。`applied` は、`--name`・`--transform-origin` の分も合わせて、1 行に 1 件にまとめる。
+
 ### areka-emo-compose: 定義と表
 
 #### definition
