@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **始める前に**: `/kiro-validate-design minute-hour-events` で、今のコードとのずれを確かめる。`brief.md` の「2026-12-28 棚卸67の再測定」に、設計の後で変わった前提が在る。許す名前の表は移り終えているので、末尾に足すだけになる。
+> **始める前に**: `/kiro-validate-design minute-hour-events` で、今のコードとのずれを確かめる。
 >
 > **進め方**: 1 の測りは、Windows の PC と SSP が要る。1 が終わるまで 3 から後を始めない。順・時機・待ちの期限・Reference4 の書き方が、測りの結果で変わるためである。2 は測りの結果に左右されない。`timer-raise-directives`・`shiori-error-level-keep-value`・`shiori-capability-notify`・`ondestroy-on-exit`・`click-wait-tag`・`dressup-change-events` とは kanade の、`master-folder-resolve`・`ghost-material-metadata`・`backlog-canon-store` とは起動の設定の同じファイルが重なるので、実装の時期を重ねない。
 >
@@ -262,11 +262,10 @@
   - _Requirements: 3.3, 3.4, 3.6, 6.2, 6.3_
 
 - [ ] 5.5 パラレルの台本が返ったときの後のイベントを確かめる
-  - `\![parallel]` で始まる返事は、今のトークと並べて再生され、トーク中の状態にならない。時報か分にこの返事が来たら、並べて再生が始まり、後のイベントは GET・Reference3＝1 のまま続く（`brief.md` の棚卸67の決め）
-  - 設計の「返事ごとの動き」の表に、この行を足す。要件 3.3 の文は、この返事でも後のイベントを NOTIFY にすると読めるので、「並べて再生する台本を除く」と書き足す。書き足す前に開発者の承認を得る
+  - `\![parallel]` で始まる返事は、今のトークと並べて再生され、トーク中の状態にならない。時報か分にこの返事が来たら、並べて再生が始まり、後のイベントは GET・Reference3＝1 のまま続く（要件 3.3 の除外と、設計の「返事ごとの動き」の行）
   - 時報に返したときと分に返したときのテストが緑になる
   - _Boundary: TimeEvents_
-  - _Dispatch: mechanical — 期待する動きは決まっていて、テストと表の 1 行を足す_
+  - _Dispatch: mechanical — 期待する動きは設計に在り、テストを足す_
   - _Requirements: 3.2, 3.3, 3.4_
 
 - [ ] 5.6 台詞の途中の正時を、話し終わった後に 1 回送る
