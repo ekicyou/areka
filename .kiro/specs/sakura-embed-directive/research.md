@@ -412,7 +412,7 @@
 | `click-wait-tag` | 約束を 4 点変える: ⑴ `names_current` を「`from` と同じ」から「`from <= n < to`」に広げる。⑵ `Follow` を続きの列で使い回し、続きを始めるたびに段を `Asked` に戻す。⑶ `follows_up` を `stamp` でなく `on_reply` が立てる（あちらの Revalidation Triggers に当たる）。⑷ `WaitMark::FollowUp` の位置を、台本の頭の `\C` でなく、組んだ列の頭が追記の合図かで決める。`\![play,next]` の動きは変わらない |
 | `sakura-time-directives` | 瞬間表示の区間と 1 字の間隔は、継ぎ目で引き継ぐ。`SeamState` に `pace` を足し、続きの組み立てが受け取って `\_q` の知らせを出し直す。本 spec とあちらのうち、後に実装する側が足す |
 | `sakura-time-critical` | `\t` の区間は継ぎ目で続く。区間の控えを `carry_notes` で付け替える。後に実装する側が足す |
-| `talk-fast-forward` | 進める操作は `\![embed]` の区切りを解かず、区切りの手前で止まる。区切りの型は `WaitForRelease` のままである。`follows_up` を立てる所が 1 つ増える |
+| `talk-fast-forward` | 進める操作は `\![embed]` の区切りを解かず、返事を待つ。「進める」と「出し直し」の印は続きへ移す。中身は、あちらの設計の「`\![embed]` の継ぎ目」に書いてある（2026-12-30）。区切りの型は `WaitForRelease` のままである。`follows_up` を立てる所が 1 つ増える |
 | `talk-flow-tags` | `\__w` の基準の時刻は、続きのトークの始まりで振り出しに戻る。§8 に正典と違う点として書く |
 | `talk-linked-voice` | `follows_up` を立てる所が 1 つ増える（`click-wait-tag` の Revalidation Triggers が、伝える相手として挙げている） |
 
