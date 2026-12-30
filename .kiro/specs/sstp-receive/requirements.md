@@ -60,7 +60,7 @@ Script: \h\s[0]こんにちは。\e
 
 ### EXECUTE の命令（ukadoc に在る 33 個のすべて）
 
-「在る」は areka に既に働きが在り、この spec が答えをつなぐ物。「待つ」は、名前を挙げた spec が中身を作り、後に着地した方がつなぐ物で、着地するまで 501 を返す。「無い」は areka に働きが無く、右の欄の番号で断る物。
+「在る」は areka に既に働きが在り、この spec が答えをつなぐ物。「待つ」は、名前を挙げた spec が中身を作り、後に着地した方がつなぐ物で、着地するまで 501 を返す。「無い」は areka に働きが無く、右の欄のとおりに答える物。
 
 | 命令 | 答える中身（正典） | 区分 | 元になる物・断る番号 |
 | ---- | ---- | ---- | ---- |
@@ -78,7 +78,7 @@ Script: \h\s[0]こんにちは。\e
 | `GetGhostMetaInfoList`・`GetBalloonMetaInfoList`・`GetShellMetaInfoList` | metainfo フォルダの URL。無ければ空行 | 待つ | `ghost-uuid`（`metainfo`・`githubrepo` を読む） |
 | `SetTrayIcon` | `\![set,tasktrayicon]` と同じ | 待つ | `tasktray-ghost-icon` |
 | `SetTrayBalloon` | `\![set,trayballoon]` と同じ | 待つ | `tasktray-balloon` |
-| `GetHeadlineNameList`・`GetPluginNameList` | ヘッドラインとプラグインの一覧 | 無い | 501 |
+| `GetHeadlineNameList`・`GetPluginNameList` | ヘッドラインとプラグインの一覧 | 無い | 200 で 0 件の一覧。areka はどちらも扱わないので、認識している数は 0 である |
 | `SetTimeShift` | 現在時刻の仮想的な変更 | 無い | 420。正典は、許可の起動オプションを付けない起動では「何もせず、420で失敗し、エラーログに警告を記録する」と定め、areka にはそのオプションが無い |
 | `Quiet`・`Restore` | 16 秒か `Restore` まで黙る | 無い | 501 |
 | `CompressArchive`・`ExtractArchive` | フォルダの圧縮と書庫の解凍 | 無い | 501 |
@@ -103,11 +103,11 @@ Script: \h\s[0]こんにちは。\e
 - **リモートの要求**: 出どころのレベルが `external` の要求（要件 9.2・16.5）。
 - **Owned の要求**: 正しい `ID` を持つ要求（要件 17）。
 
-## 仮に決めたこと（未決の議題）
+## 決めたこと
 
-要件の話し合いで決める。本文の【仮定・Qn】は下の仮の答えのこと。「測る」は、SSP で測ると答えが決まる議題。
+2026-12-30 の要件の話し合いで、全部を下の答えに決めた。本文の【Qn】は、その文の根拠になる行を指す。「測る」は、正典が決めていないので SSP で測る議題である。測った結果が違えば直す。測る事・今の答え・違ったときに直す所は、設計の 1 つの表にまとめ、測ることをタスクの先頭に置く。
 
-| 番号 | 議題 | 仮の答え | 理由 | 測るか | 本文 |
+| 番号 | 議題 | 答え | 理由 | 測るか | 本文 |
 | ---- | ---- | ---- | ---- | ---- | ---- |
 | Q1 | `INSTALL` メソッド | 正典に無いので、知らないメソッドと同じに 501 を返す。インストールは、`SEND` で `\![execute,install,…]` を送る今の道を使う | ヘッダの形も応答も決めようが無い。形を作ると areka だけの拡張になる | — | 10.1 |
 | Q2 | 名指しが無く、2 体以上が起動しているときの宛先 | MCP で `ghost_name` を省いたときと同じにする。交代モードなら表示中のゴースト、ほかは最後に起動したゴースト | 正典は「現在起動中のゴースト」とだけ書く。同じ番号の 2 つの口で宛先が違うと分かりにくい | 測る | 5.1 |
@@ -131,7 +131,7 @@ Script: \h\s[0]こんにちは。\e
 | Q20 | `COMMUNICATE` の `OnCommunicate` の Reference0 | `Sender` の値をそのまま入れる。大文字と小文字を問わず `user` なら `user` とする | C22 は箱からの分を `user` と書き、C21 の例は `Sender: User` | 測る | 13.2 |
 | Q21 | `sstp.allowunspecifiedsend` が効く範囲 | 喋らせる要求のすべて。`EXECUTE` には効かせない | C18 は「SSTP」とだけ書く。一覧や版を問う命令を断ると、道具がゴーストを探せない | 測る | 10.2 |
 | Q22 | `GIVE` に `Document` と `Song` が両方在るとき・`sstp.allowcommunicate` との関係 | `Document` を使い、`Song` を使わなかったことを記録する。`sstp.allowcommunicate` は `GIVE` に効かせない | 旧仕様で、正典に決まりが無い。C23 は `COMMUNICATE` だけを名指す | — | 14.3・14.4 |
-| Q23 | areka に働きが無い命令 | 501 で断る（`SetTimeShift` だけ 420）。働きは作らない | どの命令も持つ spec が無い。`Quiet` は台詞の進行に新しい状態が、`SetCookie` は送り主ごとの保存の場所が要る。ヘッドラインとプラグインは「0 件の一覧」を返す案も在る | — | 15.8 |
+| Q23 | areka に働きが無い命令 | ヘッドラインとプラグインの一覧は、200 で 0 件を返す。`SetTimeShift` は 420、残りの 6 つは 501 で断る。働きは作らない | どの命令も持つ spec が無い。`Quiet` は台詞の進行に新しい状態が、`SetCookie` は送り主ごとの保存の場所が要る。501 は C10 の「未実装のコマンド」の番号 | — | 15.8 |
 | Q24 | `EXECUTE` の細目 | 無いプロパティの読みは 204、書けない名前か空の値の書きは 400、リモート不可の命令は 420。`GetVersion` は `areka/<版>` | 204 と空の値の 400 は、華和梨の文書が SSP の動きとして書く。420 は `SetTimeShift` のリモートの決まりに倣う | 測る | 15.4〜15.7 |
 | Q25 | SSTP over HTTP で、この PC の外の `Origin` を持つ要求 | 今の MCP の口と同じに 403 で拒む。**正典と違う** | 正典はリモートとして受け、「強い制約」をかけるが、制約の中身を書いていない。今の areka が出どころで止めるタグは `\![enter,nouserbreakmode]` だけなので、受けると、開いた Web ページが台本からインストールや設定の書き込みを起こせる。受けるには、リモートの台本に許すタグを決める新しい設計が要る | 測る | 16.4 |
 | Q26 | `OnSSTPBlacklisting` | 送らない | 「指示」の操作が正典に無く、対応は Materia だけ。areka の送り手は常に 127.0.0.1 なので、載せると全部の道具が止まる | — | 11.7 |
@@ -195,12 +195,12 @@ Script: \h\s[0]こんにちは。\e
 1. The areka shall 改行を CR+LF、要求の終わりを空行とし、ヘッダの名前の英字の大文字と小文字を区別せずに読む。
 2. The areka shall 版が 1.0 以上 3.0 未満の要求を同じ決まりで読み、版で解釈を変えない（要件 4.5 を除く）。If 版がその外か、数として読めない, then the areka shall 505 を返す。
 3. When `Charset` が書かれている, the areka shall 要求の全体をその文字コードで読む。ヘッダが何行目に在っても同じとする。
-4. If `Charset` が無い, then the areka shall OS の標準の文字コードとして読む【仮定・Q6】。
+4. If `Charset` が無い, then the areka shall OS の標準の文字コードとして読む【Q6】。
 5. If `Charset` の値が知らない文字コードであるか、要求にその文字コードとして読めないバイトが在る, then the areka shall 400 を返す。
 6. If `Sender` と `User-Agent` が両方とも無いか空である, then the areka shall 400 を返す。When `Sender` が無く `User-Agent` が在る, the areka shall `User-Agent` の値を送り主とする。
-7. If 要求が 4 MiB を越えた, then the areka shall 413 を返して切断する。残りは要求として読まない【仮定・Q19】。
-8. If 接続の始まりから 30 秒以内に最初の要求がそろわない, then the areka shall 408 を返して切断する【仮定・Q19】。
-9. If `:` の無い行か、番号が 1024 以上の `Reference` が在る, then the areka shall 400 を返す【仮定・Q19】。
+7. If 要求が 4 MiB を越えた, then the areka shall 413 を返して切断する。残りは要求として読まない【Q19】。
+8. If 接続の始まりから 30 秒以内に最初の要求がそろわない, then the areka shall 408 を返して切断する【Q19】。
+9. If `:` の無い行か、番号が 1024 以上の `Reference` が在る, then the areka shall 400 を返す【Q19】。
 10. If 要求が終わる前に送り手が切断した, then the areka shall ゴーストに何もさせず、記録を残す。
 11. When 知らないヘッダか、使わないヘッダが在る, the areka shall 要求を断らずに読み進め、その名前を記録に残す。
 12. When 1 つの要求に誤りが複数在る, the areka shall 版、メソッド、形と必須のヘッダ、宛先、ゴーストの設定、ゴーストの状態の順に調べ、最初に見つけた誤りの番号を返す。
@@ -214,10 +214,10 @@ Script: \h\s[0]こんにちは。\e
 
 1. The areka shall 要求 1 つごとに応答を 1 つ返す（要件 2.10・4.6 を除く）。応答は `SSTP/1.4 <番号> <語>` の行、ヘッダ、空行の順とし、改行は CR+LF とする。追加データが在れば、その後に追加データと空行を続ける（C26）。
 2. The areka shall 応答に `Charset` を付け、要求と同じ文字コードで書く。If 要求の文字コードを決められない, then the areka shall UTF-8 で書く。
-3. When 要求が台詞を始めたか、待つ台本に入れた, the areka shall 200 と、改行を除いた台本を載せた `Script` を返す。始めた台詞では翻訳を済ませた台本、待つ台本では待つ台本をそのまま載せる【仮定・Q8】。
-4. When 要求を受け付けたが、始める台本も返すヘッダも無い, the areka shall 204 を返す。When 台本は無いがゴーストが返したヘッダが在る, the areka shall 200 とそのヘッダを返す【仮定・Q8】。
-5. The areka shall 台詞の再生の終わりを待たずに応答する。210 は返さない【仮定・Q7】。
-6. The areka shall 応答を 3.1 の空行で終え、後ろに余分なバイトを付けない【仮定・Q19】。
+3. When 要求が台詞を始めたか、待つ台本に入れた, the areka shall 200 と、改行を除いた台本を載せた `Script` を返す。始めた台詞では翻訳を済ませた台本、待つ台本では待つ台本をそのまま載せる【Q8】。
+4. When 要求を受け付けたが、始める台本も返すヘッダも無い, the areka shall 204 を返す。When 台本は無いがゴーストが返したヘッダが在る, the areka shall 200 とそのヘッダを返す【Q8】。
+5. The areka shall 台詞の再生の終わりを待たずに応答する。210 は返さない【Q7】。
+6. The areka shall 応答を 3.1 の空行で終え、後ろに余分なバイトを付けない【Q19】。
 7. If 応答の文字に、応答の文字コードで表せない物が在る, then the areka shall その文字を `?` に替えて返し、記録を残す。
 8. When 応答を返した, the areka shall 要件 4 で接続を保つ場合を除いて切断する（Socket の SSTP）。
 9. When 要求を最後まで読まずに断って切断する, the areka shall 応答が送り手に届くように、決まった長さと時間の中で残りのバイトを捨ててから接続を閉じる。
@@ -232,7 +232,7 @@ Script: \h\s[0]こんにちは。\e
 1. When SSTP/1.x の要求に `Connection: keep-alive` が在る, the areka shall 応答に `Connection: keep-alive` と `Keep-Alive: timeout=5` を付け、接続を保って次の要求を受ける（C11）。
 2. When 要求に `Connection` が無い, the areka shall 応答に `Connection` と `Keep-Alive` を付けず、応答の後に切断する。
 3. When `Connection` の値が `keep-alive` でない, the areka shall 応答に `Connection: close` を付け、応答の後に切断する。
-4. While 16 本の接続を保っている, when 新しい接続の要求に `Connection: keep-alive` が在る, the areka shall 要求を処理し、応答に `Connection: close` を付けて切断する【仮定・Q19】。
+4. While 16 本の接続を保っている, when 新しい接続の要求に `Connection: keep-alive` が在る, the areka shall 要求を処理し、応答に `Connection: close` を付けて切断する【Q19】。
 5. When SSTP/1.x でない要求に `Connection` が在る, the areka shall それを無視して応答の後に切断する（C11）。
 6. While 接続を保っている, if 応答の後の 5 秒間に次の要求がそろわない, then the areka shall 応答を返さずに切断する。
 7. If 要求を最後まで読めずに断った（要件 2.7・2.8 など）, then the areka shall 接続を保たずに切断する。
@@ -244,16 +244,16 @@ Script: \h\s[0]こんにちは。\e
 
 #### Acceptance Criteria
 
-1. When 要求が宛先を名指していない, the areka shall 交代モードなら表示中のゴースト、ほかは最後に起動したゴーストを宛先にする【仮定・Q2】。
-2. When `ReceiverGhostHWnd` が在る, the areka shall 値を符号なしの 10 進の整数として読み、起動中のゴーストの本体側の窓の番号と一致したゴーストを宛先にする【仮定・Q15】。
+1. When 要求が宛先を名指していない, the areka shall 交代モードなら表示中のゴースト、ほかは最後に起動したゴーストを宛先にする【Q2】。
+2. When `ReceiverGhostHWnd` が在る, the areka shall 値を符号なしの 10 進の整数として読み、起動中のゴーストの本体側の窓の番号と一致したゴーストを宛先にする【Q15】。
 3. When `ReceiverGhostName` が在る, the areka shall 起動中のゴーストの本体側の名前と照らし、一致したゴーストを宛先にする。
 4. Where ゴーストの UUID を計算できる（`ghost-uuid` が着地している）, the areka shall `ReceiverGhostUUID` と、`ReceiverGhostName`・`IfGhost` に書かれた UUID を、起動中のゴーストの UUID と照らす。計算できないうちは、書かれた UUID をどのゴーストとも一致しないものとして扱う。
 5. When `ReceiverGhostHWnd`・`ReceiverGhostUUID`・`ReceiverGhostName` の 2 つ以上が在る, the areka shall この順に調べて最初に見つかったゴーストを宛先にする。If どれでも見つからない, then the areka shall 404 を返し、ほかの決め方へ進まない（C5）。
-6. When `ReceiverGhost*` が無く `Ghost` が在る, the areka shall 起動中のゴーストの descript の `name` と照らして宛先を決める。If 一致が無い, then the areka shall ゴーストを起動せずに 404 を返す【仮定・Q3】。
-7. When `ReceiverGhost*` と `Ghost` が無く `IfGhost` が在る, the areka shall `IfGhost` を書かれた順に見て、最初に一致した起動中のゴーストを宛先にする。一致が無ければ 5.1 で決める【仮定・Q4】。
-8. When `SEND` か `NOTIFY` で上のどの指定も無く `Sender: First` が在る, the areka shall 起動中のうち最初に起動したゴーストを宛先にする【仮定・Q5】。
+6. When `ReceiverGhost*` が無く `Ghost` が在る, the areka shall 起動中のゴーストの descript の `name` と照らして宛先を決める。If 一致が無い, then the areka shall ゴーストを起動せずに 404 を返す【Q3】。
+7. When `ReceiverGhost*` と `Ghost` が無く `IfGhost` が在る, the areka shall `IfGhost` を書かれた順に見て、最初に一致した起動中のゴーストを宛先にする。一致が無ければ 5.1 で決める【Q4】。
+8. When `SEND` か `NOTIFY` で上のどの指定も無く `Sender: First` が在る, the areka shall 起動中のうち最初に起動したゴーストを宛先にする【Q5】。
 9. The areka shall 名前を、前後の空白を除き、半角の英字の大文字と小文字を同じとみなして照らす。When 同じ名前か UUID のゴーストが 2 体以上居る, the areka shall 表示中のゴースト、無ければ起動した順で先のゴーストを選び、記録を残す。
-10. When 宛先が交代モードで隠れているゴーストである, the areka shall 順番を待つ台本が無ければ、要求を受けて MCP から届いた台本と同じに待たせる。If 順番を待つ台本が既に在り、喋らせる要求が届いた, then the areka shall ゴーストに何もさせずに 409 を返す【仮定・Q18】。
+10. When 宛先が交代モードで隠れているゴーストである, the areka shall 順番を待つ台本が無ければ、要求を受けて MCP から届いた台本と同じに待たせる。If 順番を待つ台本が既に在り、喋らせる要求が届いた, then the areka shall ゴーストに何もさせずに 409 を返す【Q18】。
 11. If 起動中のゴーストが 1 体も居ないときに、宛先を名指さない要求が届いた, then the areka shall 503 を返す。
 12. The areka shall 読み直しか切り替えの途中のゴーストも、起動中のゴーストとして宛先の照らし合わせに含める。宛先がそのゴーストに決まったら 10.3 に従う。
 
@@ -268,7 +268,7 @@ Script: \h\s[0]こんにちは。\e
 3. When 宛先に一致する組が 2 つ以上在る, the areka shall 先に書かれた組の台本を使う。
 4. When 宛先に一致する組が無い, the areka shall 既定の台本を使う。既定の台本が無く、本体側の名前が「さくら」「エミリ」「えみりぃ」の組が在れば、その台本を使う（C6）。
 5. While 宛先のゴーストの descript で `sstp.allowunspecifiedsend` が 0 である, if `IfGhost` が在ってどれも宛先に一致しない, then the areka shall 6.4 の台本を使わない（C6）。
-6. If 使う台本も `Event` も無い, then the areka shall `IfGhost` が在れば 404【仮定・Q4】、無ければ 400 を返す。ただし 6.5 で台本を使わなかったときは 420 を返す。
+6. If 使う台本も `Event` も無い, then the areka shall `IfGhost` が在れば 404【Q4】、無ければ 400 を返す。ただし 6.5 で台本を使わなかったときは 420 を返す。
 
 ### Requirement 7: 台本を喋らせ、イベントを送る
 
@@ -282,7 +282,7 @@ Script: \h\s[0]こんにちは。\e
 4. If `Event` への応答に台本が無い（エラーの応答を含む）, then the areka shall 6 で決まった台本を新しい台詞として始める。その台本も無ければ、今の台詞を続ける。
 5. The areka shall `Reference*` の番号と値を変えずに渡し、抜けた番号は空の値として渡す。
 6. If `Event` の値が空であるか、ゴーストへ渡す値（`Event`・`Reference*`・送り主・`Surface`・`Marker`・`SecurityOrigin`）に CR・LF・NUL のどれかが在る, then the areka shall イベントを送らずに 400 を返す。
-7. When `Entry` が在る, the areka shall 使わずに記録を残し、残りのヘッダで要求を処理する【仮定・Q7】。
+7. When `Entry` が在る, the areka shall 使わずに記録を残し、残りのヘッダで要求を処理する【Q7】。
 8. When SSTP の台本が始まる, the areka shall 翻訳（`OnTranslate`）を、ほかの台本と同じ決まりで通す（要件 8.2 を除く）。
 9. The areka shall 台本の先頭が `\![parallel]` の SSTP の台本を、MCP から届いた同じ台本と同じに再生する。
 
@@ -293,11 +293,11 @@ Script: \h\s[0]こんにちは。\e
 #### Acceptance Criteria
 
 1. The areka shall `Option` をカンマ区切りの語の並びとして読み、前後の空白と英字の大文字小文字の違いを無視する。When 知らない語が在る, the areka shall その語だけを無視して記録を残す。
-2. When `notranslate` が在る, the areka shall 要求が始めた台本を翻訳に通さない。While 宛先のゴーストの descript で `sstp.alwaystranslate` が 1 である, the areka shall `notranslate` を無視して翻訳に通す【仮定・Q17】。
+2. When `notranslate` が在る, the areka shall 要求が始めた台本を翻訳に通さない。While 宛先のゴーストの descript で `sstp.alwaystranslate` が 1 である, the areka shall `notranslate` を無視して翻訳に通す【Q17】。
 3. When `nobreak` が在る, the areka shall 今の台詞を続け、台本を待つ台本の最後に入れて、今の台詞と先に待つ台本の後に再生する。`Event` は待たせずに送り、応答の台本だけを待たせる。
 4. When `strict` が在る, the areka shall 要求の台本とイベントへの応答の台本について、MCP の `strict` と同じ検査を行い、見つけた誤りをエラーログに記録する。応答の番号は変えない。
 5. When `nodescript` が在り、出どころのレベルが `local` である, the areka shall その台詞の SSTP の印と送り主を出さない。レベルが `external` なら `nodescript` を無視する（C7）。
-6. When `notify` が在る, the areka shall イベントを応答の要らない形（NOTIFY）で送り、要求の台本からは、正典が `ValueNotify` で許すタグのうち areka が持つ物（`\![raise]`・`\![raiseother]`・`\![notify]`・`\![notifyother]`・`\![get,property]`・`\![set,property]`）だけを、今の台詞を替えずに実行する。ほかの字とタグは無視して記録を残す。応答は 3.4 に従い、実行した台本を返さない【仮定・Q11】。
+6. When `notify` が在る, the areka shall イベントを応答の要らない形（NOTIFY）で送り、要求の台本からは、正典が `ValueNotify` で許すタグのうち areka が持つ物（`\![raise]`・`\![raiseother]`・`\![notify]`・`\![notifyother]`・`\![get,property]`・`\![set,property]`）だけを、今の台詞を替えずに実行する。ほかの字とタグは無視して記録を残す。応答は 3.4 に従い、実行した台本を返さない【Q11】。
 7. If ゴーストの終了か切り替えで、待つ台本が再生されずに捨てられた, then the areka shall 捨てたことを記録に残す。
 
 ### Requirement 9: 出どころとヘッダをゴーストへ渡す
@@ -307,11 +307,11 @@ Script: \h\s[0]こんにちは。\e
 #### Acceptance Criteria
 
 1. When SSTP の要求によるイベントをゴーストへ送る, the areka shall 要求の送り主を `Sender`、`SenderType` を `external,sstp` とする。`OnCommunicate` では `external,sstp,communicate` とする。
-2. The areka shall `SecurityLevel` を、要求に `external` と書かれていれば `external`、`local` と書かれているか無ければ `local` とする【仮定・Q10】。HTTP で届いた要求は 16.5、Owned の要求は 17.4 で決める。If ほかの値が書かれている, then the areka shall `external` とし、値を記録に残す。
+2. The areka shall `SecurityLevel` を、要求に `external` と書かれていれば `external`、`local` と書かれているか無ければ `local` とする【Q10】。HTTP で届いた要求は 16.5、Owned の要求は 17.4 で決める。If ほかの値が書かれている, then the areka shall `external` とし、値を記録に残す。
 3. The areka shall 要求の `SecurityOrigin` をそのまま SHIORI の要求の `SecurityOrigin` に書き、無ければ `null` とする。
-4. When 要求の `Script` の台本を翻訳に通すかほかのゴーストへ喋りを知らせる, the areka shall 種類の語を `sstp-send` とし、レベルが `external` のときだけ `remote` を足す。`owned` は付けない【仮定・Q10】。`OnTranslate` は areka が起こすイベントなので、その `Sender` と `SenderType` は今のままとする。
+4. When 要求の `Script` の台本を翻訳に通すかほかのゴーストへ喋りを知らせる, the areka shall 種類の語を `sstp-send` とし、レベルが `external` のときだけ `remote` を足す。`owned` は付けない【Q10】。`OnTranslate` は areka が起こすイベントなので、その `Sender` と `SenderType` は今のままとする。
 5. When 要求に `X-SSTP-PassThru-` で始まるヘッダが在る, the areka shall `Event` の要求に、名前と値を変えずに付ける（文字コードの変換と、頭の部分の英字の大小を除く）。`Event` が無ければ使わない。
-6. When `Event` への応答に `X-SSTP-PassThru-` で始まるヘッダが在る, the areka shall 名前と値を変えずに SSTP の応答へ付ける。ほかのヘッダは付けない【仮定・Q9】。
+6. When `Event` への応答に `X-SSTP-PassThru-` で始まるヘッダが在る, the areka shall 名前と値を変えずに SSTP の応答へ付ける。ほかのヘッダは付けない【Q9】。
 7. While 要求のレベルが `external` である, when ゴーストの応答の `SecurityLevel` が `local` である, the areka shall 応答の台本のレベルを `external` のままにする。
 8. The areka shall Owned の要求でない SSTP の台詞の台本を、Owned でない SSTP の台本として扱い、正典が通常の SSTP での使用を禁じるタグ（`\![enter,nouserbreakmode]` など、areka が既に止めている物）を実行しない。
 9. When SSTP の台詞が影響の大きいタグを実行した, the areka shall 影響の記録に、SSTP で届いたことと送り主の名前が分かる呼び名を書き、MCP の道具と区別する。
@@ -323,12 +323,12 @@ Script: \h\s[0]こんにちは。\e
 
 #### Acceptance Criteria
 
-1. When 正典に無いメソッド（`INSTALL` を含む）の SSTP の要求が届いた, the areka shall ゴーストに何もさせずに 501 を返し、メソッドの名前と送り主を記録に残す【仮定・Q1】。
-2. If 宛先のゴーストの descript で `sstp.allowunspecifiedsend` が 0 で、喋らせる要求が宛先を名指していない【仮定・Q21】, then the areka shall ゴーストに何もさせずに 420 を返す。ほかに起動中のゴーストが居ても、代わりの宛先を探さない。
-3. While 宛先のゴーストが起動の挨拶・終了・切り替え・読み直しの途中である, if `nobreak` の無い喋らせる要求が届いた, then the areka shall ゴーストに何もさせずに 503 を返す【仮定・Q12】。`nobreak` 付きの台本は、SHIORI の post の `nobreak` と同じ決まりで受け、受けられなければ 503 を返す。
-4. Where `\t` の区間が在る（`sakura-time-critical` が着地している）, while 宛先のゴーストが区間の間である, if Owned でなく `nobreak` の無い喋らせる要求が届いた, then the areka shall イベントも送らずに 409 を返し、今の台詞を続ける【仮定・Q12】。
+1. When 正典に無いメソッド（`INSTALL` を含む）の SSTP の要求が届いた, the areka shall ゴーストに何もさせずに 501 を返し、メソッドの名前と送り主を記録に残す【Q1】。
+2. If 宛先のゴーストの descript で `sstp.allowunspecifiedsend` が 0 で、喋らせる要求が宛先を名指していない【Q21】, then the areka shall ゴーストに何もさせずに 420 を返す。ほかに起動中のゴーストが居ても、代わりの宛先を探さない。
+3. While 宛先のゴーストが起動の挨拶・終了・切り替え・読み直しの途中である, if `nobreak` の無い喋らせる要求が届いた, then the areka shall ゴーストに何もさせずに 503 を返す【Q12】。`nobreak` 付きの台本は、SHIORI の post の `nobreak` と同じ決まりで受け、受けられなければ 503 を返す。
+4. Where `\t` の区間が在る（`sakura-time-critical` が着地している）, while 宛先のゴーストが区間の間である, if Owned でなく `nobreak` の無い喋らせる要求が届いた, then the areka shall イベントも送らずに 409 を返し、今の台詞を続ける【Q12】。
 5. If ゴーストとのやり取りが失敗したか、処理の途中でゴーストが止まった, then the areka shall 500 を返す。
-6. If ゴーストの返事が 10 秒以内に来ない, then the areka shall 408 を返す。既にゴーストへ渡した要求は取り消さず、後から届いた応答の台本は再生する。`EXECUTE` でも、始めた書き込みや書き出しは取り消さない【仮定・Q19】。
+6. If ゴーストの返事が 10 秒以内に来ない, then the areka shall 408 を返す。既にゴーストへ渡した要求は取り消さず、後から届いた応答の台本は再生する。`EXECUTE` でも、始めた書き込みや書き出しは取り消さない【Q19】。
 7. The areka shall SSTP の要求の誤りや失敗で、areka もゴーストも終了させない。
 
 ### Requirement 11: SSTP の台詞の中断を `OnSSTPBreak` で知らせる
@@ -337,13 +337,13 @@ Script: \h\s[0]こんにちは。\e
 
 #### Acceptance Criteria
 
-1. When 利用者が SSTP の台詞を中断した, the areka shall `OnBalloonBreak` の代わりに `OnSSTPBreak` をそのゴーストへ送り、応答の台本を再生する。Reference0〜2 は `OnBalloonBreak` と同じ値（止めた台本・スコープの番号・中断位置）とする【仮定・Q13】。
-2. When 利用者が SSTP の台詞でない台詞（MCP から届いた台本を含む）を中断した, the areka shall 今までどおり `OnBalloonBreak` を送る【仮定・Q13】。
+1. When 利用者が SSTP の台詞を中断した, the areka shall `OnBalloonBreak` の代わりに `OnSSTPBreak` をそのゴーストへ送り、応答の台本を再生する。Reference0〜2 は `OnBalloonBreak` と同じ値（止めた台本・スコープの番号・中断位置）とする【Q13】。
+2. When 利用者が SSTP の台詞でない台詞（MCP から届いた台本を含む）を中断した, the areka shall 今までどおり `OnBalloonBreak` を送る【Q13】。
 3. The areka shall `OnSSTPBreak` を送る時と送らない時（終了の途中など）を、`OnBalloonBreak` の今の決まりと同じにする。
 4. When SSTP の台詞が別の台本に置き換えられた, the areka shall `OnSSTPBreak` を送らない。
 5. When SSTP の台詞を読み終えた利用者がバルーンを閉じた, the areka shall 今までどおり `OnBalloonClose` を送る。
 6. The areka shall SSTP の台詞かどうかを台詞の出どころで決め、画面に出す印の値の有無で決めない。
-7. The areka shall `OnSSTPBlacklisting` を送らない【仮定・Q26】。
+7. The areka shall `OnSSTPBlacklisting` を送らない【Q26】。
 
 ### Requirement 12: 台詞の印と送り主を渡す
 
@@ -352,8 +352,8 @@ Script: \h\s[0]こんにちは。\e
 #### Acceptance Criteria
 
 1. Where バルーンに SSTP の印を出せる（`balloon-markers` が着地している）, when SSTP の台詞が始まる, the areka shall 「SSTP で届いた」こと・送り主の名前・マーカーの文字列・表示の要否（8.5）を、印を描く側へ渡す。
-2. When 要求の `Script` の台本が始まる, the areka shall 要求の `Marker` の値をマーカーの文字列とする。無ければマーカーの文字列を渡さず、送り主の名前（`from 送り主` と出る）だけを渡す【仮定・Q14】。
-3. When 要求によるイベントへの応答の台本が始まる, the areka shall 応答の `Marker`、要求の `Marker` の順に、先に在る方をマーカーの文字列とする。応答の `Marker` を areka が読めないうちは、要求の `Marker` だけを見る【仮定・Q14】。While 8.5 で印を出さない台詞である, the areka shall 応答に `Marker` が在っても印も字も出さず、応答の `Marker` で送り主の名前を消さない。
+2. When 要求の `Script` の台本が始まる, the areka shall 要求の `Marker` の値をマーカーの文字列とする。無ければマーカーの文字列を渡さず、送り主の名前（`from 送り主` と出る）だけを渡す【Q14】。
+3. When 要求によるイベントへの応答の台本が始まる, the areka shall 応答の `Marker`、要求の `Marker` の順に、先に在る方をマーカーの文字列とする。応答の `Marker` を areka が読めないうちは、要求の `Marker` だけを見る【Q14】。While 8.5 で印を出さない台詞である, the areka shall 応答に `Marker` が在っても印も字も出さず、応答の `Marker` で送り主の名前を消さない。
 4. When `nobreak` で待った SSTP の台本が始まる, the areka shall その要求の値を渡す。前に再生した台詞の値を使わない。
 5. While バルーンに SSTP の印を出せない, the areka shall 要求を同じに受け付け、台詞を再生する。
 
@@ -364,7 +364,7 @@ Script: \h\s[0]こんにちは。\e
 #### Acceptance Criteria
 
 1. When `COMMUNICATE` の要求が届いた, the areka shall 宛先のゴーストへ `OnCommunicate` を応答の要る形（GET）で送り、応答の台本を、`Event` への応答の台本と同じ決まり（要件 7・8）で新しい台詞として始める。
-2. The areka shall `OnCommunicate` の Reference0 を送り主【仮定・Q20】、Reference1 を `Sentence` の値、Reference2 以降を要求の Reference0 以降（番号を 2 つ増やす）とする（C21）。
+2. The areka shall `OnCommunicate` の Reference0 を送り主【Q20】、Reference1 を `Sentence` の値、Reference2 以降を要求の Reference0 以降（番号を 2 つ増やす）とする（C21）。
 3. When 要求に `Surface` が在る, the areka shall その値を変えずに `OnCommunicate` の要求の `Surface` の見出しに書く。
 4. If `Sentence` が無いか空である, then the areka shall ゴーストに何もさせずに 400 を返す。
 5. If 宛先のゴーストの descript で `sstp.allowcommunicate` が 0 である, then the areka shall ゴーストに何もさせずに 420 を返す。
@@ -381,8 +381,8 @@ Script: \h\s[0]こんにちは。\e
 
 1. When `Document` を持つ `GIVE` の要求が届いた, the areka shall 宛先のゴーストへ、Reference0 を `user`、Reference1 を `Document` の値とした `OnCommunicate` を送る（C22・C24）。
 2. When `Song` を持つ `GIVE` の要求が届いた, the areka shall 宛先のゴーストへ、Reference0 を `Song` の値とした `OnMusicPlay` を送る（C24）。
-3. When `Document` と `Song` が両方在る, the areka shall `Document` だけを使い、記録を残す【仮定・Q22】。If どちらも無い, then the areka shall 400 を返す。
-4. The areka shall `GIVE` を `sstp.allowcommunicate` で断らない【仮定・Q22】。
+3. When `Document` と `Song` が両方在る, the areka shall `Document` だけを使い、記録を残す【Q22】。If どちらも無い, then the areka shall 400 を返す。
+4. The areka shall `GIVE` を `sstp.allowcommunicate` で断らない【Q22】。
 5. The areka shall `GIVE` のイベントへの応答の台本を、`Event` への応答の台本と同じ決まり（要件 7・8）で扱う。
 
 ### Requirement 15: `EXECUTE` に答える
@@ -394,13 +394,13 @@ Script: \h\s[0]こんにちは。\e
 1. The areka shall 命令の名前を `Command` の値から読む。パラメータは、`Command` の大かっこの中のカンマ区切りか、`Reference0` 以降から読む。両方在れば大かっこの中を使う。`Command` が無いか空なら 400 を返す。
 2. When 「EXECUTE の命令」の表で「在る」の命令が届いた, the areka shall 表の中身を追加データとして 200 で返す。返す値の無い命令が成功したときは 204 を返す。`GetStatus` は、当てはまる状態が無くても 200 とする。
 3. The areka shall `EXECUTE` で台詞を始めず、今の台詞を止めず、台詞の印を変えない。
-4. When 一覧の命令に答える, the areka shall 改行区切りで返す。`name` の無い物はフォルダの名前で返し、`GetNames` では本体側の名前の無いゴーストを除き、最後を空行で終える。並びは名前の一覧と UUID・metainfo の一覧で同じにし、インストールの中身が変わらなければ毎回同じにする。`GetVersion` は `areka/<版>`、`GetShortVersion` は `<版>` とする【仮定・Q24】。
-5. When `GetProperty` が届いた, the areka shall 宛先のゴーストから見えるプロパティの値を返す。If その名前の値が無い, then the areka shall 204 を返す【仮定・Q24】。
-6. When `SetProperty` が届いた, the areka shall 台本の `\![set,property]` と同じ決まりで書き、書き終えてから 204 を返す。If 値が空であるか、その名前に書けない, then the areka shall 書かずに 400 を返す【仮定・Q24】。
-7. If 正典が「リモート不可」とする命令がリモートの要求で届いた, then the areka shall 何もせずに 420 を返す【仮定・Q24】。`GetFMO` には、パスを除き、窓の番号を伏せて答える。
-8. When 表で「無い」の命令が届いた, the areka shall 何もせずに表の番号を返し、命令の名前を記録に残す。`SetTimeShift` ではエラーログに警告を残す【仮定・Q23】。
-9. When 表に無い命令が届いた, the areka shall 501 を返す。When 表で「待つ」の命令が、元になる働きの着地の前に届いた, the areka shall 501 を返す。Where その働きが着地している, the areka shall 表の中身を返すか、同じ働きのタグと同じ決まりで実行する【仮定・Q28】。
-10. When `DumpSurface` が届いた, the areka shall 指定されたスコープとサーフェスの画像を PNG で書き終えてから 204 を返す。パラメータは、正典の並び順と `--dir=` などの形の両方で読む。If 書き出すファイルの道（`prefix`・`..`・リンクを解いた後の道）が、1 枚でもゴースト・シェル・バルーンを置くフォルダの外になる, then the areka shall 1 枚も書かずに 400 を返し、エラーログに記録する【仮定・Q27】。
+4. When 一覧の命令に答える, the areka shall 改行区切りで返す。`name` の無い物はフォルダの名前で返し、`GetNames` では本体側の名前の無いゴーストを除き、最後を空行で終える。並びは名前の一覧と UUID・metainfo の一覧で同じにし、インストールの中身が変わらなければ毎回同じにする。`GetVersion` は `areka/<版>`、`GetShortVersion` は `<版>` とする【Q24】。
+5. When `GetProperty` が届いた, the areka shall 宛先のゴーストから見えるプロパティの値を返す。If その名前の値が無い, then the areka shall 204 を返す【Q24】。
+6. When `SetProperty` が届いた, the areka shall 台本の `\![set,property]` と同じ決まりで書き、書き終えてから 204 を返す。If 値が空であるか、その名前に書けない, then the areka shall 書かずに 400 を返す【Q24】。
+7. If 正典が「リモート不可」とする命令がリモートの要求で届いた, then the areka shall 何もせずに 420 を返す【Q24】。`GetFMO` には、パスを除き、窓の番号を伏せて答える。
+8. When 表で「無い」の命令が届いた, the areka shall 何もせずに表の答えを返し、命令の名前を記録に残す。`SetTimeShift` ではエラーログに警告を残す【Q23】。
+9. When 表に無い命令が届いた, the areka shall 501 を返す。When 表で「待つ」の命令が、元になる働きの着地の前に届いた, the areka shall 501 を返す。Where その働きが着地している, the areka shall 表の中身を返すか、同じ働きのタグと同じ決まりで実行する【Q28】。
+10. When `DumpSurface` が届いた, the areka shall 指定されたスコープとサーフェスの画像を PNG で書き終えてから 204 を返す。パラメータは、正典の並び順と `--dir=` などの形の両方で読む。If 書き出すファイルの道（`prefix`・`..`・リンクを解いた後の道）が、1 枚でもゴースト・シェル・バルーンを置くフォルダの外になる, then the areka shall 1 枚も書かずに 400 を返し、エラーログに記録する【Q27】。
 11. When `DumpSurface` に `アニメーションID` が在る, the areka shall 1 枚も書かずに 501 を返す。サーフェスの並びの `__system_surface_all__` と `__system_surface_defined__` は、正典の `\![execute,dumpsurface]` と同じ意味で読む。並びが無ければ何も書かずに 204 を返し、存在しない番号は飛ばして記録に残す。
 12. When `MoveAsync` が届いた, the areka shall 台本の `\![moveasync]` と同じ決まりで窓を動かし始め、動き終わりを待たずに 204 を返す。If パラメータを読めない, then the areka shall 400 を返す。
 13. While areka が読み取り専用で起動している, the areka shall `EXECUTE` で利用者のファイルと記憶に書かない。`DumpSurface` と、書けなかった `SetProperty` には 420 を返す。
@@ -414,8 +414,8 @@ Script: \h\s[0]こんにちは。\e
 1. When `/api/sstp/v1` に POST が届いた, the areka shall 本文を SSTP の要求として読み、Socket の SSTP と同じ決まり（要件 2〜15・17）で処理し、SSTP の応答を `Content-Type: text/plain` の本文に入れて返す。
 2. The areka shall SSTP の応答が誤りの番号でも、HTTP の番号を 200 とする（C27）。本文が 4 MiB を越えたときも、HTTP の 200 に SSTP の 413 を載せる。本文の終わりは `Content-Length` で決め、最後の空行が無くても読む。
 3. If `Content-Length` が無い, then the areka shall 411 を返す。If POST でない, then the areka shall 405 を返す。If `Content-Type` が `text/plain`（`charset` などの付記が在ってもよい）でない, then the areka shall 415 を返す。If `Host` が今の MCP の口の検査を通らない, then the areka shall 今までどおり 403 を返す。本文は SSTP の `Charset` で読む。どれでもゴーストに何もさせない。
-4. If `Origin` がこの PC の中（`localhost`・`127.0.0.1`・`[::1]`）でない, then the areka shall 今の MCP の口と同じに 403 を返し、ゴーストに何もさせない【仮定・Q25】。
-5. The areka shall 出どころのレベルを、`Origin` がこの PC の中で、かつ要求の `SecurityLevel` が `local` のときだけ `local` とし、ほか（`Origin` が無いときを含む）は `external` とする（C8・C27）。`external` の台本で使えるタグの制限は、9.8 の今の制限だけとし、新しくは足さない【仮定・Q25】。
+4. If `Origin` がこの PC の中（`localhost`・`127.0.0.1`・`[::1]`）でない, then the areka shall MCP の口と同じ 1 つの検査で 403 を返し、ゴーストに何もさせない【Q25】。
+5. The areka shall 出どころのレベルを、`Origin` がこの PC の中で、かつ要求の `SecurityLevel` が `local` のときだけ `local` とし、ほか（`Origin` が無いときを含む）は `external` とする（C8・C27）。`external` の台本で使えるタグの制限は、9.8 の今の制限だけとし、新しくは足さない【Q25】。
 6. The areka shall `SecurityOrigin` を HTTP の `Origin` の値とし、要求の本文の `SecurityOrigin` を使わない。`Origin` が無ければ `null` とする（C8）。
 7. When `Origin` がこの PC の中である, the areka shall その `Origin` のページが応答を読めるように、HTTP の応答で許可を返す。
 8. The areka shall 接続を保つかを HTTP の決まりだけで決め、本文の SSTP の `Connection` を無視する（C27）。
@@ -427,10 +427,10 @@ Script: \h\s[0]こんにちは。\e
 #### Acceptance Criteria
 
 1. When SHIORI が読み込まれた（読み直しを含む）, the areka shall 推測できない新しい ID を作り、Reference0 に入れて `uniqueid` を応答の要らない形（NOTIFY）で送る。
-2. When 要求の `ID` が、起動中のゴーストに最後に知らせた ID と一致した, the areka shall その要求を Owned の要求とする【仮定・Q16】。
-3. Where areka が FMO を書く（`ghost-fmo` が着地している）, the areka shall 起動中のゴーストの FMO の識別 ID が `ID` に書かれた要求も、Owned の要求とする。HTTP で届いた要求には、この ID を使わない【仮定・Q16】。
+2. When 要求の `ID` が、起動中のゴーストに最後に知らせた ID と一致した, the areka shall その要求を Owned の要求とする【Q16】。
+3. Where areka が FMO を書く（`ghost-fmo` が着地している）, the areka shall 起動中のゴーストの FMO の識別 ID が `ID` に書かれた要求も、Owned の要求とする。HTTP で届いた要求では、この ID を一致とみなさない【Q16】。
 4. When Owned の要求が届いた, the areka shall レベルを `local` とし、`sstp.allowunspecifiedsend`・`sstp.allowcommunicate`・`\t` の区間を理由に断らず、台本を MCP の `sakurascript` と同じ強さで再生する。種類の語には `owned` を足す。
-5. When Owned の要求が宛先を名指していない, the areka shall ID の持ち主のゴーストを宛先にする【仮定・Q16】。
+5. When Owned の要求が宛先を名指していない, the areka shall ID の持ち主のゴーストを宛先にする【Q16】。
 6. If `ID` がどのゴーストの ID とも一致しない, then the areka shall 要求を断らず、普通の SSTP として扱い、一致しなかったことを記録に残す。
 7. The areka shall 要求の `ID` の値と、17.1 で作った ID を、記録に書かない（`ghost-fmo` が自分の ID を書く記録は変えない）。
 
@@ -446,5 +446,5 @@ Script: \h\s[0]こんにちは。\e
 4. The 決定論のテスト shall 次を固定する: 要求の読み（UTF-8 と Shift_JIS・ヘッダの順・壊れた要求・上限）、応答の組み立て、最初の行での SSTP と HTTP の振り分け、接続を保つ場合と切る場合、宛先と `IfGhost` の選び方、`Option` の各語、要件 10 の番号、`COMMUNICATE` と `GIVE` が送るイベントの中身、「EXECUTE の命令」の表の全部の行の答え、HTTP の口の番号とレベル、Owned の判定、`OnSSTPBreak` と `OnBalloonBreak` の分かれ方、`X-SSTP-PassThru-*` の往復。
 5. When 実装が済む, the 実機の確かめ shall SSTP の送り手から 5 つのメソッドを Socket で、`SEND` を HTTP でも areka へ送り、台詞が出ること・応答が返ること・同じ番号で MCP も答えることを、1 体と 2 体の起動の両方で示す。
 6. When 実装が済む, the 網羅台帳 shall SSTP の要求と応答・`X-SSTP-PassThru-*` の 2 行・`SecurityOrigin`・`uniqueid`・`OnSSTPBreak`・`OnSSTPBlacklisting`・`sstp.allow*` の 2 行・`sstp.alwaystranslate`・`OnCommunicate` の行を実際の対応に合わせ、対応していない命令とヘッダを `note` に書く。
-7. When 実装が済む, the 説明の文書 shall 起動の引数の説明・影響の記録の呼び名の表・`doc/compat-architecture.md` を直す。`doc/compat-architecture.md` には、この文書で areka が決めた点と、SSP で測った結果を書く。
+7. When 実装が済む, the 説明の文書 shall 起動の引数の説明・影響の記録の呼び名の表・`doc/compat-architecture.md` を直す。`doc/compat-architecture.md` には、この文書で areka が決めた点と、SSP で測った結果を書く。次の 2 つは、正典と違う動きとして理由を添えて書く: ⑴ `Entry` を使わず 210 を返さないこと（値の形と返す中身が正典に無い。資料か SSP の測りが得られたら見直す）、⑵ `Origin` がこの PC の中でない HTTP の要求を 403 で拒むこと。
 8. The areka shall 「測る」と書いた議題のうち、実装の前に SSP で測れた物を結果に合わせて直し、測れなかった物を文書に残す。
