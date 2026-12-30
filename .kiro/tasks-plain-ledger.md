@@ -68,14 +68,14 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | backlog-canon-store | 済み（マージ・アーカイブ） | session_014myskDA2GXGivbjQ3r8qHP | #916 | 22 |
 | makoto-dll-host | 済み（マージ・アーカイブ） | session_014myskCfuadFZRBCfxP8kbo | #917 | 27 |
 | surface-restore-event | 済み（マージ・アーカイブ） | session_014myskA4qeQCfFVJDH2bwi4 | #918 | 37 |
-| system-property-values | 作業中 | session_014myskAvWNVKH1zT1ywWhn6 |  |  |
+| system-property-values | 済み（マージ・アーカイブ） | session_014myskAvWNVKH1zT1ywWhn6 | #924 | 57 |
 | overlap-offscreen-events | 済み（マージ・アーカイブ） | session_014myskCmDpsW1S2Kwj8wE7q | #919 | 33 |
 | text-ruby | 済み（マージ・アーカイブ） | session_014myskEb9Q5BE1vVGZj73j9 | #921 | 53 |
 | talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
 | click-wait-tag | 済み（マージ・アーカイブ） | session_014myskCCHRP6S52Get72Lg4 | #920 | 48 |
 | dressup-state-save | 作業中 | session_014myskBkA3HmDG4AbCGoFjP |  |  |
 | currentghost-property-others | 済み（マージ・アーカイブ） | session_014myskBucKp6bhsbqNPxJiN | #922 | 38 |
-| ghost-material-metadata | 作業中 | session_014myskA5ByKMM1YCbxCRPw6 |  |  |
+| ghost-material-metadata | 済み（マージ・アーカイブ） | session_014myskA5ByKMM1YCbxCRPw6 | #923 | 47 |
 | balloon-image-layer | 作業中 | session_014myskC8aRS1ag797N8iybA |  |  |
 
 ## 保留の扱い
