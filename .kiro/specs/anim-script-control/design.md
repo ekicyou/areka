@@ -168,6 +168,7 @@ crates/areka-seriko/tests/fixtures/anim-control/
 ├── surfaces.txt                  # 9130〜 の面
 └── README.md                     # 面の一覧・記録の件数・実機の手順
 crates/areka/src/runtime_tests/
+├── anim_unchanged_tests.rs       # 指令を使わない台本の、変える前の期待
 └── anim_wait_tests.rs            # 台本 → dispatcher → seriko → 後ろの字
 ```
 
@@ -226,7 +227,7 @@ crates/areka/src/runtime_tests/
 
 **`looper.rs` の分割**: 足した後が 980 行を越える見込みなら、`SerikoLoopConfig` とその `impl`（約 60 行）を `looper_config.rs` へ移し、元の名前で再公開する。
 
-文書（実装のときに直す）: `doc/compat-architecture.md` §8・`doc/ssp-mcp/areka-tools.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/ukadoc-coverage/roadmap-draft.md`。
+文書（実装のときに直す）: `doc/compat-architecture.md` §8・`doc/parallel-script.md`・`doc/ssp-mcp/areka-tools.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/ukadoc-coverage/roadmap-draft.md`。
 
 **今の動きを固定していて、直すテスト**:
 
@@ -238,6 +239,7 @@ crates/areka/src/runtime_tests/
 | `areka-session/src/ghost_quit_logsink_tests.rs:55-63` | 結線の無い起動の受け口の写しを、`UnheldReleaseSink` の組に替える |
 | `areka-sakura/src/break_position_tests.rs:309-313` | 綴りの一覧に `\i[1,wait]` と `\__w[animation,1]` を足す |
 | `areka-sakura/src/compile_parallel_tests.rs:354` | `\i[1]` が当たる形の期待（上流が直していなければ） |
+| `areka/src/runtime_tests/consumer_ledger_parallel_tests.rs` | 表の行ごとに表示の指令がちょうど 1 件出ることを求める作り。`\i` は足場の seriko にアニメーションが無く、`\__w[animation,ID]` は表示の指令を出さずに区切りを足すので、足場にアニメーションと送り口を持たせ、待つ指令は解きが届いたことで seriko まで届いたと数える |
 | 受け手の表・検出点・診断の行の数を数えるテスト | 着手の時の数に足す |
 | `Playback { … }` を組むテスト 3 つ（`looper_exclusive_tests`・`looper_history_tests`・`looper_stage_tests`） | 欄 `paused_at: None` |
 
@@ -872,7 +874,7 @@ impl AddedLayers {
 - `actor_anim_tests.rs`: 警告の表の行ごとの `event` と欄。`\s` のすぐ後の指令。検査の口に届く知らせ。
 - `seriko_gate_tests.rs`: 待つ合図だけを送った複製が落ちたときに `TalkEnded` が 1 件届く。上限を越えるスコープ・数でないスコープ・流れごとの識別・複製・検査の口。包む関数が全部中へ届くこと。
 - `anim_wait_tests.rs`: 本物の dispatcher と seriko をつなぎ、`\i[ID,wait]あ`・`\__w[animation,ID]あ`・2 つ続けた待ち・台本の最後の待ち・`\![parallel,1]\i[ID,wait]\s[…]\![parallel,0]あ` で、後ろの字の時刻と台本の終わりを見る。要件 6 の条件を 1 つずつ起こして、台本が最後まで進むことを見る。**ゴーストを 2 体組み、同じ `TalkId` で待たせて、片方の解きがもう片方に届かない**ことを見る。
-- `ghost_quit_logsink_tests.rs` と同じ組み方で、結線の無い起動の台本 `\i[1,wait]\![move,--X=1,--event=a]\e` が終わること。`\![move,--X=1,--event=a]\e` だけの台本は、直す前に終わらないこと（赤）を先に見る。終わるなら、`move` の側には穴が無かったと §8 と報告に書き、テストは残す。
+- 結線の無い起動（受け口は本番の `ghost_boot_options` が返す物をそのまま使う）で、台本 `\i[1,wait]\![move,--X=1,--event=a]\e` が終わること。`\![move,--X=1,--event=a]\e` だけの台本は、直す前に終わらないこと（赤）を先に見る。終わるなら、`move` の側には穴が無かったと §8 と報告に書き、テストは残す。
 - `check_script_judge_tests.rs`・`strict_judges_tests.rs`: `areka-tools.md` の新しい行の「出る」「出ない」。同じ台本で 2 つの答えが同じ集まりになること。
 
 ### 変えないことの確かめ（要件 8.8）
@@ -913,6 +915,7 @@ impl AddedLayers {
 - **網羅台帳（8 行）**: 実装の後に `implemented` にし、備考を着地したときの動きに直す。`add,overlay` の行は、7 つの形の全部を受けることを書く。`add,text` の行は `absent` のままにする。
 - **`doc/compat-architecture.md` §8**: 「台本から操るアニメーション」の節を足す。要件の決め 1〜20、測りの結果、設計の決め 7・8、外形の外の絵、名前の当たり判定が動かないこと、足した面の中の部品は今の面に同じ部品が見えているときだけ動くこと、SSP の `move` と倍率が違うのと同じ注意、合図と刻みの前後で出る差（最大 50 ミリ秒）、台本の `add,base` が再生中の pattern定義の `base` のコマに勝つこと、足すサーフェスを別名で指せないことを書く。`stop` を直したときは、呼び出しの節の `always` の行も直す。パラレルの節の「書ける物と読み捨てる物」の行から、`\i`・`\![anim,…]` が何も起こさないという記述を外す。
 - **`doc/ssp-mcp/areka-tools.md`**: ⑶ の表に、指令の `missing_animation`・`missing_surface`・「何もしない」・「一部を読まない」・「未対応」の行を足す。文面の表と ⑺ の検出点の表は、この spec が先に入るときだけ足す。⑷ の「引数を診ない `\!`」には載せない。⑺ の「記録の順」の例外に、seriko の腕が知らせる指令を足す。
+- **`doc/parallel-script.md`**: 3 章の、`\i[ID]`・`\![anim,…]`・`\__w[…]` がまだ働かないと書いた所を、働く形に直す。
 - 利用者向けのマニュアル（`book/src/`）に、さくらスクリプトの指令を 1 つずつ説明する章は無い。直さない。
 
 ## Performance & Scalability
@@ -923,18 +926,18 @@ impl AddedLayers {
 
 ## 実装の順と見込み
 
-葉のタスクは 28 本の見込みで、上限の 30 に収まる。`add` を含む。
+葉のタスクは 30 本で、上限の 30 に収まる（`tasks.md`）。`add` を含む。
 
 | 大タスク | 葉 | 中身 |
 |---|---|---|
-| 1 着手と測り | 3 | 1.1 コードとのずれ・行数・隣の 2 本の着地・上流が足した行を引き直し、担当を登記する／1.2 SSP の測り／1.3 pattern定義の `stop` で先頭の絵が残るかを、直す前のテストで確かめる |
+| 1 着手と測り | 3 | 1.1 コードとのずれ・行数・隣の 2 本の着地・上流が足した行を引き直し、担当を登記し、指令を使わない台本の期待を固定する／1.2 SSP の測り／1.3 pattern定義の `stop` で先頭の絵が残るかを、直す前のテストで確かめる |
 | 2 台本 | 2 | 2.1（要れば `compile.rs` を分けてから）運搬名と読み手の腕／2.2 区切り・`surface_follows`・パラレルの表 |
 | 3 札と受け口 | 3 | 3.1 `ReleaseGuard`／3.2 `SerikoGate`・`WaitCue`・結線の差し替え／3.3 `UnheldReleaseSink` と結線の無い起動。先に、今の `--event=` つきの `\![move]` が結線の無い起動で台本を止めることを、直す前のテストで確かめる |
 | 4 合成 | 3 | 4.1 `PatternState` の台本の層と 2 つの鍵／4.2 ずれを描く／4.3 足した絵と土台を描く |
 | 5 seriko の再生 | 8 | 5.1 引数の読み手／5.2 操作の相手／5.3 `Playback` を移し、読む所を `as_of` に寄せる／5.4 評価の中の操作の口と `clear`（1.3 の答えで `stop` も。合計 0 の `bind+always` が着せ替えの付け直しで戻らないことを、`drop_residual_frames` を直す前のテストで確かめてから直す）／5.5 `pause`・`resume`・`offset` と面の出し直し／5.6 待ちの控えと突き合わせ／5.7 `shared-index` とシェルの差し替えでの待ち／5.8 足した絵の並びと時計 |
 | 6 指令の腕 | 3 | 6.1 操作の 5 つと警告／6.2 待つ 2 つ／6.3 `add` の 7 つの形 |
 | 7 道具 | 2 | 7.1 受け手の表と引数の誤りの検出／7.2 `check_script` と厳しい検査の相手・足す面・文書の表 |
-| 8 確かめ | 2 | 8.1 検体の断片と、台本から後ろの字までの通し（2 体・パラレル・要件 6 の条件）／8.2 Windows の実機 |
+| 8 確かめ | 4 | 8.1 検体の断片と正典の記述例／8.2 台本から後ろの字までの通し（パラレルを含む）／8.3 要件 6 の条件と 2 体の通し／8.4 Windows の実機 |
 | 9 文書 | 2 | 9.1 §8・パラレルの節／9.2 網羅台帳の 8 行と報告 |
 
 - 2・3・4・5.1・5.2 は互いに触るファイルが違うので並べられる。5.3 からは順に行う。5.3 は動きを変えず、`paused_at` がいつも `None` のまま今のテストが通ることを先に確かめる。
