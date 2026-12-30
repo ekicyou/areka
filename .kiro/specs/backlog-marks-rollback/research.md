@@ -5,6 +5,7 @@
 - 入力: `requirements.md`（未承認の下書き）、`brief.md`、`backlog-canon-store` の要件・設計・タスク（`main` に在る。実装は無い）、暫定設計 `doc/ideas/novel-redesign-2026-11-20/03-mark-backlog.md`、steering、pasta の章「ベースウェアとの取り決め」（2026-12-30 に GitHub の `main` から読んだ）。
 - やり方: コードと文書を読んだだけである。この環境は Linux なので、ビルド、テスト、実機の確かめはしていない。
 - 採る案は決めない。推す形は、理由をつけて書く。
+- 2026-12-30 の要件の討議で、8 章の 11 件は全部 `requirements.md` に反映した。この文書の「仮定 n」は、`requirements.md` の「決定 n」に当たる。12 章の 11 は「`check_script` では知らせない」に決まった。
 
 ## 1. 要約
 
