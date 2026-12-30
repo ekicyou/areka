@@ -399,7 +399,7 @@
 - 4.7: `.kiro/steering/structure.md` の areka-input の並びに `hold.rs` が残っている（9.x で直す）。
 - 4.8: 実機の走りの道具が頼るログの行を別のファイルへ移したら、`crates/real-run-kit/src/launch_tests.rs` の `RELIED_LINES` に行を足す（`cargo test -p real-run-kit --lib` が確かめる）。`structure.md` の `app_exit.rs` の行は 9.x で直す。
 - 4.9: areka-session の `seat_current_mut` は、使う側がテストだけになった。5.2 で束を消すときに `test-support` の下へ移す。
-- 5.1: **利用者から見て変わる点（開発者の確認待ち）。** シェルとバルーンの両方を含む読み直し（`\![reload,descript]` と MCP の `reload`）は、前の `main` ではシェルの後で失敗して終わっていた。知らせにした結果、バルーンまで読み直すようになる。要件 5.1 が除く変化は 5.13 だけなので、要件に足してよいかを開発者に確かめ、PR の本文にも書く（詳しくは research.md 16.7 の Risks 2）。
+- 5.1: **利用者から見て変わる点（開発者が承認し、要件 5.14 に書いた）。** シェルとバルーンの両方を含む読み直し（`\![reload,descript]` と MCP の `reload`）は、前の `main` ではシェルの後で失敗して終わっていた。知らせにした結果、バルーンまで読み直すようになる。PR の本文にも書く（詳しくは research.md 16.7 の Risks 2）。
 - 5.2: 使われなくなった束の欄 9 つと `session_hooks_missing` は、5.4 を待たずにここで消した。残る欄は `seriko_sink`・`ghost_switch_in_flight`・`seat_leaving`（areka-input が使う）だけ。口と一緒にテストを消すときは、実際の読み先まで守っていたテストかを確かめ、守っていたなら新しいコードを通すテストに替える。
 - 5.3: areka-input が `areka_seriko` を名指すのは、テストの支えだけになった。9.1 で、依存を dev-dependencies へ移せるかを見る（`balloon_test_support.rs` が `test-support` 機能でも組まれるかを先に確かめる）。
 - 5.4: 範囲外の揺れ: `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` は、CPU が混むと稀に赤くなる。`dispatch` の直後に「まだ答えが無い」ことを求めるが、裏のスレッドが先に答えうる。merge-base にも在る（コードを読んで判断・再現はしていない）。直すならテスト側で `at_once` が空であることを求めない。

@@ -6,7 +6,7 @@
 
 **Users**: areka の開発者が、機能を足すときと、流れを追うときに使う。機能を足すときに下の層の束を直さずに済み、`Cargo.toml` の依存の向きが呼び出しの向きと一致する。
 
-**Impact**: 4 つの束（`SessionHooks`・`BodySystems`・`InputHooks`・`TooltipPort`）と、何もしない束 `NO_BODY`、据え忘れの記録が無くなる。利用者と SHIORI から見た動きは、起こすのを待たせる条件の 1 件（5.13）を除いて変えない。
+**Impact**: 4 つの束（`SessionHooks`・`BodySystems`・`InputHooks`・`TooltipPort`）と、何もしない束 `NO_BODY`、据え忘れの記録が無くなる。利用者と SHIORI から見た動きは、起こすのを待たせる条件（5.13）と、シェルの後にバルーンが続く読み直し（5.14）の 2 件を除いて変えない。
 
 パスは `crates/` からの相対で書く。行番号はこのブランチの今のコードのものである（`crates/` の下は main `56ceff094` と同じ）。
 
@@ -19,7 +19,7 @@
 
 ### Non-Goals
 
-- 利用者に見える振る舞いの変更（5.13 を除く）と、新しい機能。
+- 利用者に見える振る舞いの変更（5.13 と 5.14 を除く）と、新しい機能。
 - 本体の `runtime_tests/`・`session_tests/` の引っ越し（`crate-tangle-tests-home`）。
 - `src/` のフォルダ分け（`crate-tangle-src-folders`）。
 - 背骨の外のクレート（wintf・areka-kanade・areka-reactor ほか）の中の構成。
@@ -378,6 +378,7 @@ stateDiagram-v2
 | 5.11 | 消すテスト | Testing Strategy | — | — |
 | 5.12 | 警告なしで組める | 段ごとの確かめ | — | — |
 | 5.13 | 起こすのを待たせる条件 | BootHold を読む所 | `ghost_switch_boot.rs` | — |
+| 5.14 | シェルの後のバルーンの読み直し | 段の終わりの知らせの受け手 | `research.md` 16.7 の Risks 2 | — |
 | 6.1 | 上を呼ばない | 全体・終了の始まり・prepare_runtime | 受け口だけを除く | — |
 | 6.2 | 輪を作らない | Cargo | — | — |
 | 6.3 | reactor に依存しない | tooltip | limits | — |
@@ -546,7 +547,7 @@ pub struct BootHoldFor { pub folder: String, pub seat: Option<GhostSeatId> }
 
 - 語は 2 つで、areka-session が定数で持つ（`BUSY_UPDATE = "update"`・`BUSY_INSTALL = "install"`）。入口は今と同じ順で印を読み、今と同じ断りの語（`RefusedReason::Updating` ほか）を自分で付ける（4.7）。聞く順は今のまま保つ: 読み直しは更新 → インストール、シェルとバルーンの切替は更新 → インストール、ゴーストの切替の入口は更新だけ、交代の進行はインストール → 更新。
 - `BootHold` を読むのは `ghost_switch_boot.rs` の、降ろして窓を閉じた直後である（今の `:93-95`）。**切り替える席**の切替先のフォルダ名が印と同じ（`areka_ghost::catalog_roots::same_folder_name`）で、印の席が無いか切り替える席と同じなら、起こす材料を `BetweenHold` に預けて `SwitchBootHeld` を送る。そうでなければ、そのまま起こす。
-- 今は、どの席の切替から呼ばれても、頼んだ席の予約の切替先で決めている（`areka/src/install/overwrite.rs:155-176`）。頼んだ席でない席が先に降ろし終えると、その席を待たせて「降ろした」を背景のスレッドへ返す。頼んだ席のゴーストはまだ動いている。5.13 は、この場合に待たせず、「降ろした」も返さない形に直す。振る舞いを変えるのは、この 1 件だけである。
+- 今は、どの席の切替から呼ばれても、頼んだ席の予約の切替先で決めている（`areka/src/install/overwrite.rs:155-176`）。頼んだ席でない席が先に降ろし終えると、その席を待たせて「降ろした」を背景のスレッドへ返す。頼んだ席のゴーストはまだ動いている。5.13 は、この場合に待たせず、「降ろした」も返さない形に直す。ほかに振る舞いが変わるのは、5.14 だけである。
 
 #### LastNameWords
 
