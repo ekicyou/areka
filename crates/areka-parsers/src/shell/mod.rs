@@ -112,6 +112,8 @@ mod element_options;
 #[cfg(test)]
 mod element_options_tests;
 
+mod keyframe_lines;
+
 mod keyframe_options;
 
 mod animation_options;
@@ -133,6 +135,7 @@ pub use boxes::{BoxBrace, BoxDefinition, BoxElementLine, BoxSurfaceLines, parse_
 pub use cursor::{CursorBrace, parse_cursor_braces};
 pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use element_options::ElementClip;
+pub use keyframe_lines::{KeyframeBrace, KeyframeRow, KeyframeText};
 pub use keyframe_options::OptionWord;
 pub use lender::{
     AliasTarget, BulkAlias, LenderId, LenderName, LentAlias, LentFault, LentSurface, LentTargets,

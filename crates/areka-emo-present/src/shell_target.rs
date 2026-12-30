@@ -458,6 +458,7 @@ fn load_shell_target_with(
         image_elements,
         cursor_braces,
         tooltip_braces,
+        keyframes: _,
         mut issues,
         mut lent,
     } = areka_parsers::shell::parse_all(&content);

@@ -118,6 +118,7 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         boxes: _,
         cursor_braces: _,
         tooltip_braces: _,
+        keyframes: _,
     } = parse_all(&text_of(SURFACES_TXT)?);
     let AliasFile {
         aliases,
