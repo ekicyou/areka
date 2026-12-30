@@ -105,7 +105,7 @@
 4. When 外してある状態で `\![unload,makoto]` を受け取ったとき, the areka shall 何も変えず、`debug` で記録する。
 5. While `--option dontloadmodule` を付けて起動している間, the areka shall どの命令と付け直しでも MAKOTO の DLL を読み込まず、読み込まなかったことを `info` で記録する。
 6. When 使う DLL が 0 本のゴーストで `\![unload,makoto]` の後に `\![load,makoto]` を受け取ったとき, the areka shall DLL を探し直し、見つからなければ、警告もエラーも出さずに素通しを続ける。
-7. When 命令でゴースト側かシェル側の DLL を載せるとき, the areka shall `makoto,` と同じく、`shiori.encoding` と `shiori.forceencoding` もその時点の `descript.txt` の値を使う。
+7. When 命令か付け直しでゴースト側かシェル側の DLL を載せるとき, the areka shall `makoto,` と同じく、`shiori.encoding` と `shiori.forceencoding` もその時点の `descript.txt` の値を使う。
 
 ### Requirement 3: 読み直す命令
 **Objective:** As a MAKOTO の辞書を書く作者, I want ゴーストを起こし直さずに辞書と DLL を読み直すこと, so that 書き換えた結果をすぐ確かめられる
