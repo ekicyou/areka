@@ -958,7 +958,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 ## Security Considerations
 
 - 待ち受けは 127.0.0.1 だけである。同じ PC のアプリは、もともと `SecurityLevel: local` を名乗れる。Owned で増える力は、`sstp.allow*` と `\t` の区間を越えることと、外部扱いの台本で止めているタグ（今は `\![enter,nouserbreakmode]` の 1 つ）である。
-- Web ページからの要求は、`Origin` の検査（403）、HTTP では Owned にしないこと、`SecurityLevel: local` が要ることの 3 つで狭める。**この PC の中の `Origin`（手元の開発用のサーバーなど）から配ったページは、今の `external` の台本と同じだけのことができる。**インストールのタグも含む（要件 16.5 の決め）。
+- Web ページからの要求は、`Origin` の検査（403）、HTTP では Owned にしないこと、`SecurityLevel: local` が要ることの 3 つで狭める。**この PC の中の `Origin`（手元の開発用のサーバーなど）から配ったページは、今の `external` の台本と同じだけのことができる。**インストールのタグも含む（要件 16.5。2026-12-30 に開発者が「そのままでよい」と答えた＝親セッション経由）。
 - 要求の値は、kanade へ渡す前に行を切る字を調べ、応答に書く前にも取り除く。
 - `DumpSurface` は、最後のファイルの道で範囲を調べる。
 
