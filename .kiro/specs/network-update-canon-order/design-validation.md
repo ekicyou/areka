@@ -34,6 +34,8 @@
 
 ### 🔴 指摘 3: 組み立ての順の表と文書の段に、タスクへそのまま渡せない穴が在る
 
+> 今の形: `BodySystems` の口は、知らせ（`LayerNotice`）・印 `BUSY_UPDATE_RUNNING`・`ghost_switch::yield_auto_update` で組む。中身は `design.md` が正本。
+
 - **懸念**: 「どの段も、終えた時点で組み立てと既存のテストが通る」「段 1・2・3 は触るファイルが重ならない」という 2 つの約束が、次の所で実物と合わない。
   - 段 3 は、`BodySystems` の新しい口を「何もしない関数」に結ぶと書く。同じ段で、2 つの切替の入口は問いを `update_blocks` へ付け替える（File Structure Plan の `shell_balloon_switch.rs`・`ghost_switch_entry.rs`。この 2 ファイルを触る段はほかに無い）。`update_blocks` が偽を返すと、段 3 から段 9 までの間、更新中の切替が断られなくなる。`crates/areka/src/session_tests/shell_balloon_switch_tests.rs` の `refusals_in_order_leave_one_warning_each_and_send_nothing` は、本番の口の束 `BODY_SYSTEMS` と走っている窓口を据えて `SkinVerdict::Updating` を判定するので、赤になる見込みである。`crates/areka-session/src/body_systems_tests.rs` の `update_busy` を数える判定も、同じ段で書き換えないと赤になる。
   - 段 1 は「触る境界」を `crates/areka-update/` とし、呼び手は `worker.rs` を型に合わせるだけと書く。`Progress::CommitBegin` と `UpdateOutcome::Stopped` を足すと、`update/refs.rs` の `progress_events`・`complete_refs` と `update/procedure.rs` の `run_target` の網羅の `match` も直さないと組み立たない。`crates/areka-update/src/lib.rs` の文書の例（`run` の呼び方）も同じ段で直す。

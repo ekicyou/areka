@@ -27,7 +27,7 @@
 ### This Spec Owns
 - 消してよいバルーンの判定（`areka/balloon_delete/judge.rs`）と、実体のパスで比べる型 `RealPath`（`ghost/real_path.rs`）。
 - 指しているものの調べ、確認と失敗の文、削除の窓口 `BalloonDeleteDesk`、ごみ箱へ移す口。
-- 「削除の間」の印を答える口 `BodySystems::balloon_being_deleted` と、それを見て断る 7 種の作業の入口の判定（「削除の間の断り」の表）。
+- 「削除の間」の印 `BarredBalloon`（`areka-interface/marks.rs`）と、それを見て断る 7 種の作業の入口の判定（「削除の間の断り」の表）。
 - 起動の鎖の引数の型 `ChainContext` と、`BalloonRoute::DuringDelete`。
 - `UserOperation::DeleteBalloon` と、削除を制限モードの判定につなぐ 2 か所。
 
@@ -39,7 +39,7 @@
 - バルーンの一覧の並びと隠れ方（`balloons_for`）、名前と UUID の照合、起動の段の順。
 
 ### Allowed Dependencies
-- 向きは今のまま: `areka-ghost` → `areka-runtime` → `areka-session` → `areka`（右が左を使う）。`session` から `areka` へは `BodySystems` の口だけを通る。
+- 向きは今のまま: `areka-ghost` → `areka-runtime` → `areka-session` → `areka`（右が左を使う）。`session` は `areka` を呼ばない。`areka` が印 `BarredBalloon` を書き、`session` はそれを読む。印の型は、どの層も引ける `areka-interface` に置く。
 - `areka/balloon_delete` の中は `judge`・`survey` → `recycle` → `wording` → `desk`（右が左を使う）。`menu/delete_balloon_frame.rs` は `desk` と `judge` だけを引く。
 - `unsafe` は `recycle.rs` だけに置く。
 - 外部クレートの追加は 0。Windows の API は `areka` の束縛（`tool-bindings/src/areka.txt`）で呼ぶ。
@@ -54,7 +54,7 @@
 ## Architecture
 
 ### Existing Architecture Analysis
-- 今の忙しさの問い（`update_busy`・`install_busy`）は、本体の窓口の段を `BodySystems` の関数で答える。席の印（`SwitchInFlight`・`SkinSwitchInFlight`・`ReloadInFlight`・`CallInFlight`）は席の表に在る。
+- 今の忙しさの問い（更新とインストール）は、本体の窓口が段から計算して `areka-interface` の印 `BusyMarks` に書き、`session` が `is_busy` で読む（語は `BUSY_UPDATE`・`BUSY_INSTALL`）。席の印（`SwitchInFlight`・`SkinSwitchInFlight`・`ReloadInFlight`・`CallInFlight`）は席の表に在る。
 - 落ちたゴーストの戻し `fall_back_seat` → `switch_to_default` → `boot_into` は、どの入口も通らない。ほかの起動は、上の 4 つの印のどれかが在る間だけ進む（`research.md` 3 章で、呼び手を全部数えた）。
 - **前回のバルーンの記憶を書く所**（コードを追った結果）: 戻しで起きた既定のゴーストは、記憶を**2 回**書く。1 回目は起動が返った直後（`rewire_runtime_consumers` → `boot_seam::on_boot_ok` → `record_last_used_at_boot`。書かないのは `GhostRoute::Switched` だけで、戻しは `Default`）。2 回目は定常に入ったとき（`ghost_switch_notice.rs` の `record_steady_memory`）。その後の `\![reload,shiori]` も `on_boot_ok` を通って書く。3 つとも `LastUsed::record` に入り、席の決め（`GhostSeatCurrent` の `BalloonDecision`）の `route.writes_memory()` で書くかを決める。
 - 定常に入る頃には削除が終わっていることがある。よって「今が削除の間か」を書く時に見る形では防げない。**決めた時の経路に印を付け、席の決めと一緒に運ぶ**必要がある。
@@ -73,14 +73,14 @@ graph TB
     Desk --> Gate[WorkGate in session]
     Judge --> Real[RealPath in ghost]
     Survey --> Real
-    Port[BodySystems balloon_being_deleted] --> Desk
-    Entries[switch call reload reset entries] --> Port
-    Install[install and update desks] --> Desk
-    Chain[ChainContext and boot chain] --> Port
+    Desk -->|writes| Mark[BarredBalloon in interface]
+    Entries[switch call reload reset entries] -->|reads| Mark
+    Install[install and update desks] -->|reads| Mark
+    Chain[ChainContext and boot chain] -->|reads| Mark
     Chain --> Real
 ```
 
-**形**: 削除の本体を `areka/balloon_delete/` に集め、`session` の入口には口を 1 つ聞く数行だけを足す。段の持ち主は窓口 1 つで、印は段から計算する。
+**形**: 削除の本体を `areka/balloon_delete/` に集め、`session` の入口には印を 1 つ読む数行だけを足す。段の持ち主は窓口 1 つで、印は窓口が段から計算して書く。
 
 ### 設計の判断
 
@@ -88,10 +88,10 @@ graph TB
 
 | # | 判断 | 理由 | 採らなかった案 |
 |---|---|---|---|
-| 1 | 印は持たない。窓口の段が `Deleting` の間だけ、`BodySystems::balloon_being_deleted` が消している実体のパスを答える | 印と段が 1 つの値なので、片方だけが残ることが無い。`update_busy`・`install_busy` と同じ形で、`session` のテストは口を差し替えれば断りを確かめられる（前例 `shell_balloon_switch_tests.rs`） | `session` の資源に置く。段と印を別々に下ろすので、外し忘れの道ができる |
+| 1 | 印 `BarredBalloon` を `areka-interface/marks.rs` に置く。書くのは窓口の書き換えの関数 `with_desk` だけで、毎回、段から計算し直す。段が `Deleting` の間だけ、消している実体のパスが入る | 段を書き換える道が 1 つで、同じ関数の中で印も合うので、片方だけが残ることが無い。インストールと更新の窓口が `BusyMarks` を書く形と同じで、`session` のテストは印を置けば断りを確かめられる | 終わりの道ごとに印を外す。外し忘れの道ができる |
 | 2 | `Deleting` は背景のスレッドの答えの受信端を持つ。受信端が「まだ」以外を返せば、必ず `Idle` へ戻す。背景は全体を `catch_unwind` で包む。スレッドを起こせたときだけ `Deleting` にする | 段が残るのは送信端が生きている間、つまりスレッドが動いている間だけになる | 時間の上限で下ろす。OS がまだ動かしている間に断りが解ける |
 | 3 | `FOF_WANTNUKEWARNING` と `FOFX_ADDUNDORECORD` は付けない。測定では、前者を付けた形も試す | 前者は `FOF_NOCONFIRMATION` を一部打ち消し、OS の画面を出しうる。同意の後に 2 枚目が出て、そこで「はい」を押すと完全に消えるおそれがある。同じ守りを使う 2 つの実装（Electron・send2trash）も使っていない。後者はごみ箱から戻すのに要らない | 付けて二重の守りにする。測定で「画面が出ず、ただ失敗する」と分かれば、この案に替える |
-| 4 | `update_refuses_switch` が真（更新が答え待ちか実行中）なら断り、次に `update_yield` で確認だけの更新を取りやめさせる。2 つの口が無ければ `update_busy` で断る | 要件 5.2 のとおり | 確認の間も断る |
+| 4 | 語 `BUSY_UPDATE_RUNNING` の印（更新が答え待ちか実行中）が立っていれば断り、次に `yield_auto_update` で確認だけの更新を取りやめさせる。`network-update-canon-order` が着地していなければ、語 `BUSY_UPDATE` の印で断る | 要件 5.2 のとおり | 確認の間も断る |
 | 5 | 動いている席どうしの表示の入れ替えは通す。`handover::to_running` には断りを足さない | バルーンを選び直さない。断りは `accept_switch` と `start_call` に置けば足りる | 入れ替えも止める。守る物は増えない |
 | 6 | 3 つの答えの型に腕 `BalloonDeleting` を足す。更新は `SubmitVerdict::BalloonDeleting` | 全部の腕を並べる `match` は `install/overwrite.rs` の 1 か所だけなので、直しは小さい（`Busy` と同じ「預かって頼み直す」に入れる）。記録の `verdict` で理由が分かる | 今の `Busy` を返す。「切り替えの途中」と読み違える |
 | 7 | 問いに種類の欄は足さない。指定の有無は題と本文で分け、どちらも警告のアイコンで出す | 消す操作なので、指定が無くても警告のアイコンで合う。前の spec の型を変えずに済む | `Question` に種類の欄を足す |
@@ -162,7 +162,7 @@ crates/areka/src/session_tests/
 | `ghost/catalog.rs` | 639 → 660 | `scan_balloons` を公開する（1 語） |
 | `ghost/lib.rs` | 85 → 87 | `real_path` の宣言 |
 | `runtime/skin_switch.rs` | 171 → 215 | `SkinVerdict::BalloonDeleting` |
-| `session/body_systems.rs` | 110 → 121 | 口 `balloon_being_deleted` と `NO_BODY` の値 |
+| `interface/marks.rs` | 52 → 66 | 印 `BarredBalloon` と、読む関数 `barred_balloon` |
 | `session/lib.rs` | 181 → 188 | `balloon_deletion` の宣言 |
 | `session/ghost_switch.rs`・`ghost_switch_entry.rs` | 260・367 → 263・376 | `SwitchVerdict::BalloonDeleting`・`accept_switch` の先頭の断り |
 | `session/shell_balloon_switch.rs` | 483 → 560 | 入口の先頭の断り |
@@ -178,11 +178,12 @@ crates/areka/src/session_tests/
 | `session/ask_desk.rs` | 新（先の spec） | 「答えを使ってよいか」の判定を `AskGround::holds(&World)` として公開する |
 | `areka/install/desk.rs`・`install/overwrite.rs` | 795・340 → 803・341 | `hand_next_order` が待つ・答えの腕 1 つ |
 | `areka/update/mod.rs` | 267 → 276 | `judge` の断りと `SubmitVerdict::BalloonDeleting` |
-| `areka/menu/{mod,captions,icons,layout}.rs` | 500・361・77・56 → 540・375・82・60 | 枠 `DeleteBalloon` |
-| `areka/main.rs` | 726 → 742 | `mod balloon_delete`・`register`・口・枠の登記（登記だけは最後） |
+| `areka/menu/{mod,captions,icons,layout}.rs` | 588・362・80・60 → 630・376・85・64 | 枠 `DeleteBalloon`。登記は `mod.rs` の `wire_runtime_menu` の 1 行（登記だけは最後） |
+| `areka/main.rs` | 670 → 671 | `mod balloon_delete` の宣言だけ |
+| `areka/body_register.rs` | 33 → 34 | `balloon_delete::desk::register` を呼ぶ |
 | `tool-bindings/src/areka.txt`・`areka/bindings.rs` | 110 → 135・生成物 | 束縛（生成物は行数の見張りの外） |
 
-直すテスト: 枠の数を固定するもの（`menu/layout_tests.rs`・`captions_tests.rs`・`mod_registry_tests.rs`）、口の束を全部の欄で組む `body_systems_tests.rs` の `RECORDING`、鎖の引数を渡すもの（`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`areka/session_tests/boot_config_input_tests.rs`・先の spec の `boot_config_shell_balloon_tests.rs`）。期待する値は、枠の数のほかは変えない。
+直すテスト: 枠の数を固定するもの（`menu/layout_tests.rs`・`captions_tests.rs`・`mod_registry_tests.rs`）、鎖の引数を渡すもの（`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`areka/session_tests/boot_config_input_tests.rs`・先の spec の `boot_config_shell_balloon_tests.rs`）。期待する値は、枠の数のほかは変えない。
 
 文書: `doc/compat-architecture.md` §8・`dist/README.txt`（かマニュアルの章）・`doc/freeshell.md`・`.kiro/steering/tech.md`（「文書」の節）。
 
@@ -225,7 +226,7 @@ stateDiagram-v2
 ```
 
 - **尋ねている間は窓口の段にしない**。`AskDesk` は、席が降りたときなどに `then` を呼ばずに答えを捨てる。段に「尋ねている」を置くと、そのとき戻す者が居らず、以後の削除を全部断り続ける。尋ねる中身（選んだバルーンと数）は `then` の閉包が持ち、同時に 1 つであることは `ask_desk::is_asking` で見る。
-- `balloon_being_deleted` が値を返すのは `Deleting` の間だけである。`Surveying` の間は何も断らない。
+- 印 `BarredBalloon` に値が在るのは `Deleting` の間だけである。`Surveying` の間は何も断らない。
 
 ### `claim`（「はい」を受けた UI のスレッドの 1 つの関数）
 
@@ -233,12 +234,12 @@ stateDiagram-v2
 
 1. 制限モード: `restriction::refuse(world, 席, UserOperation::DeleteBalloon)`。断れば知らせる（要件 1.8）。
 2. 終了が始まっていれば、記録だけ残して捨てる（要件 3.10）。
-3. 窓口が `Idle` でない、`install_busy` が真、どれかの席に `seat_operation` が在る → 断って知らせる（要件 5.2・5.7）。
+3. 窓口が `Idle` でない、インストールが忙しい（語 `BUSY_INSTALL` の印）、どれかの席に `seat_operation` が在る → 断って知らせる（要件 5.2・5.7）。
 4. `JudgeInputs` を World から集め直し、`judge` を通す（2 回目の判定）。
-5. 更新: `update_refuses_switch` が真なら断る。次に `update_yield(world, 席)` が偽なら断る。2 つの口が無ければ、`update_busy` が真なら断る。`update_yield` だけを見ると、ゴーストの答えを待つ段（`AwaitingExec`）の更新が削除の間に走り出しうる。`update_yield` は**ほかの断りの全部の後に置く**。先に置くと、断った削除のために自動の更新だけが取りやめになる。
+5. 更新: `is_busy(world, BUSY_UPDATE_RUNNING)` が真なら断る。次に `ghost_switch::yield_auto_update(world, 席)` が偽なら断る。2 つは `network-update-canon-order` が足す物で、着地していなければ、`is_busy(world, BUSY_UPDATE)` が真なら断る。`yield_auto_update` だけを見ると、ゴーストの答えを待つ段（`AwaitingExec`）の更新が削除の間に走り出しうる。`yield_auto_update` は**ほかの断りの全部の後に置く**。先に置くと、断った削除のために自動の更新だけが取りやめになる。
 6. 門に `begin(フォルダ)`・`enter_write`。偽なら 2 と同じ。
 7. 背景のスレッドを起こす。起こせなければ札が落ちて門が下り、段は `Idle` のまま知らせる。
-8. 段を `Deleting` にする。
+8. 段を `Deleting` にする。`with_desk` を通すので、同じ関数の中で印も立つ。
 
 UI のスレッドの同じ関数の中なので、1〜8 の間にほかの操作は入らない。
 
@@ -316,9 +317,9 @@ sequenceDiagram
 | 4.9, 4.11 | 同じ名前の残り | Survey・Wording | `same_name_left` | — |
 | 4.10 | 1 件の記録 | Desk | 背景のスレッドが残す | 記録 |
 | 5.1, 5.5 | 始めない・断る | EntryRefusals・InstallUpdateRefusals | 断りの表 | 削除の間の断り |
-| 5.2 | 進んでいれば断る | Desk・EntryRefusals | `any_operation`・`update_refuses_switch`・`update_yield` | `claim` |
+| 5.2 | 進んでいれば断る | Desk・EntryRefusals | `any_operation`・`BUSY_UPDATE_RUNNING`・`yield_auto_update` | `claim` |
 | 5.3 | `OnDestroy` の前 | EntryRefusals | `overlap_or_context` | 削除の間の断り |
-| 5.4 | インストールを待たせる | InstallUpdateRefusals | `hand_next_order` | 削除の間の断り |
+| 5.4 | インストールを待たせる | InstallUpdateRefusals | `BarredBalloon`・`hand_next_order` | 削除の間の断り |
 | 5.6 | 候補から外す・記憶に書かない | ChainExclude | `ChainContext`・`DuringDelete` | 落ちたゴーストの戻し |
 | 5.7 | 同時に 1 つ | Desk | 段 | 窓口の段 |
 | 5.8 | 終了の待ち | Desk | `WorkGate`・`GateTicket` | `claim` |
@@ -340,8 +341,8 @@ sequenceDiagram
 | Desk | `areka/balloon_delete/desk.rs` | 段と全体の進行 | 1.2, 1.5, 1.8, 3.1, 3.7–3.12, 4.1–4.10, 5.2, 5.7–5.9 | 上の全部・AskDesk・WorkGate（P0） | State |
 | DeleteBalloonFrame | `areka/menu/delete_balloon_frame.rs` | メニューの枠 | 1.1–1.7, 2.8, 2.9 | Judge・Desk（P0） | — |
 | RestrictionLink | `session/restriction.rs` | 削除を制限モードの判定に入れる | 1.7, 1.8, 8.10 | `limits_operation`（P0） | Service |
-| EntryRefusals | `session/balloon_deletion.rs` と 5 つの入口 | 削除の間の断り | 5.1–5.3, 5.5 | `BodySystems`（P0） | Service |
-| InstallUpdateRefusals | `areka/install/desk.rs`・`update/mod.rs` | 待たせる・断る | 5.1, 5.4, 5.5 | Desk（P0） | — |
+| EntryRefusals | `interface/marks.rs`・`session/balloon_deletion.rs` と 5 つの入口 | 削除の間の断り | 5.1–5.3, 5.5 | `BarredBalloon`（P0） | Service |
+| InstallUpdateRefusals | `areka/install/desk.rs`・`update/mod.rs` | 待たせる・断る | 5.1, 5.4, 5.5 | `BarredBalloon`（P0） | — |
 | ChainExclude | `session/balloon_choice.rs`・`boot_config.rs`・`boot_resolve.rs` | 候補から外し、記憶に書かない | 5.6, 8.7 | RealPath（P0） | Service |
 
 ### areka-ghost
@@ -506,9 +507,11 @@ pub(crate) struct DeleteOutcome { result: Result<(), DeleteFailure>, left: Optio
 
 /// メニューの動作。
 pub(crate) fn pick(world: &mut World, seat: GhostSeatId, balloon: BalloonEntry);
-/// `BodySystems::balloon_being_deleted` の中身。
-pub(crate) fn being_deleted(world: &World) -> Option<RealPath>;
-/// 答えを取り出す系（`Input` の段）。
+/// 窓口を書き換える唯一の道。戻る前に、印 `BarredBalloon` を段から計算し直して書く。
+pub(crate) fn with_desk<R>(world: &mut World, f: impl FnOnce(&mut BalloonDeleteDesk) -> R) -> Option<R>;
+/// 窓口を据え、`poll`・門・終了の知らせの受け手を登録する（`register_body` から 1 回）。
+pub(crate) fn register(world: &mut World);
+/// 答えを取り出す系（`Input` の `InputSlot::BeforeChoiceDrain`・インストールの窓口の `drain` の後）。
 pub(crate) fn poll(world: &mut World);
 ```
 
@@ -534,7 +537,7 @@ pub(crate) fn poll(world: &mut World);
 
 **`poll`**: 受信端が「まだ」なら戻る。答えが来ても切れても、まず段を `Idle` にし、それから知らせる。切れていたら `Lost` として `error!` を残す（ふつうは起こらない）。最後に `TickWaker` で次の巡を起こし、待っていた書庫を渡させる。
 
-**終了**: 門 `balloon-delete` を `exit_wait::register_gate` で登記する。終了が始まったときの片付けは、`Surveying` なら `info!(balloon_delete_dropped, reason=exit)` を残して `Idle` にし、`Deleting` には触らない。移し終わりは今の `ClosingWaits::wait` が残りの時間だけ待ち、超えれば今の `exit_wait_timeout` がフォルダつきで残る。
+**終了**: 門 `balloon-delete` を `exit_wait::register_gate` で登記する。終了が始まったときの片付けは、知らせ `LayerNotice::ExitStarted` を受けて行う（受け手の登録は `install/mod.rs` の `take_notices` と同じ形）。`Surveying` なら `info!(balloon_delete_dropped, reason=exit)` を残して `Idle` にし、`Deleting` には触らない。移し終わりは今の `ClosingWaits::wait` が残りの時間だけ待ち、超えれば今の `exit_wait_timeout` がフォルダつきで残る。
 
 **テストの口**: `cfg(test)` の既定の `recycle` は、OS を呼ばずに `Failed` を返す。窓口を登記するだけのほかのテストが、本物のごみ箱に触れることは無い。
 
@@ -549,9 +552,12 @@ pub(crate) fn poll(world: &mut World);
 #### EntryRefusals
 
 ```rust
-// BodySystems に足す口（NO_BODY は `|_| None`）
-/// 消している途中のバルーン。在る間が「削除の間」。
-pub balloon_being_deleted: fn(&World) -> Option<RealPath>,
+// areka-interface/marks.rs
+/// 使い始めを断るバルーン（消している途中の物の実体のパス）。在る間が「削除の間」。書くのは削除の窓口だけ。
+#[derive(Resource, Default, Debug)]
+pub struct BarredBalloon(pub Option<RealPath>);
+/// 使い始めを断るバルーン（資源が無ければ `None`）。
+pub fn barred_balloon(world: &World) -> Option<&RealPath>;
 
 // balloon_deletion.rs
 /// 削除の間なら `warn!(balloon_deleting, operation, seat, ghost)` を 1 件残して真。
@@ -561,6 +567,8 @@ pub fn any_operation(world: &World) -> Option<(GhostSeatId, &'static str)>;
 ```
 
 リセットは `ReloadInFlight` と `SwitchInFlight` を置いて進むので、`any_operation` に入る。
+
+印を書くのは削除の窓口の `with_desk`、読むのは `refuse`・`overlap_or_context`・リセットの判定・`hand_next_order`・`update::judge`・`boot_into`・`boot_extra_seat_with` である。どれも UI のスレッドで World から直に読むので、`claim` が段を変えた直後から同じ巡の中で断りが働く。
 
 #### ChainExclude
 
@@ -581,7 +589,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 - `exclude` が在れば、`balloons_for` の `listed` から、`RealPath` が同じものと、実体を引けないものを外す。`hidden` の側は候補に上げない。どの段も `listed` から選ぶので、前回・履歴・推奨・シェルの標準・ゴーストの標準・唯一・既定・無作為の全部に効く。
 - 外して空になれば、今の `NoBalloon` と同じに最後の手段へ進む。`LastResort::Kept` は席が使っていたバルーンで、使用中なので消す対象にならない。`LastResort::DefaultGhost` の鎖にも同じ `exclude`（`running` は無し）を渡す。
 - `resolve_balloon_or_last_resort` は、`exclude` が在って鎖で決まったとき、経路を `BalloonRoute::DuringDelete` に付け替える。元の経路は `info!(balloon_chosen_during_delete, from)` に残す。`writes_memory` は `DuringDelete` で偽を返す。外したことで答えが変わったかによらず書かない（要件 5.6）。
-- 渡す所: `boot_into` と `boot_extra_seat_with` が、`balloon_being_deleted` の答えを使う。後者は削除の間には呼ばれないはずだが、同じ 1 行なので備えとして渡す。最初の起動は `ChainContext::default()`。
+- 渡す所: `boot_into` と `boot_extra_seat_with` が、印を読む関数 `barred_balloon` の答えを写して使う。後者は削除の間には呼ばれないはずだが、同じ 1 行なので備えとして渡す。最初の起動は `ChainContext::default()`。
 - 既定のゴーストに `\![reload,ghost]` をかけると、鎖が決め直して今の決まりで書く。削除が失敗してフォルダが残っていれば、元の記憶のバルーンに戻る。
 
 #### RestrictionLink
@@ -638,9 +646,9 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 | `survey_tests` | 推奨・標準・同梱、隠しシェル、フリーシェルは 1 回だけ、同じ名前が先に当たるゴーストは数えない、上の段に別の指定が在っても数える。`same_name_left` が次に現れるものと一致する | 3.3–3.6, 4.9, 4.11, 8.4 |
 | `recycle_tests` | `may_delete` と `settle` の表の全部。`recheck` が断れば `PerformOperations` へ進まずフォルダが残る。一時フォルダの小さいフォルダを 1 つ移す: 成功して元の場所から消えるか、`NotRecyclable` で残るかのどちらか | 4.1, 4.2, 4.6, 8.5, 8.8 |
 | `wording_tests` | 名前・場所・5 つまでと残りの数・同じ名前の残り・失敗の理由 | 3.2, 3.3, 4.4–4.6, 4.11 |
-| `desk_tests` | 偽のごみ箱と偽の答えで通す。「いいえ」・出せない・`claim` の断り（4 つの印を**別の席**に置いた場合も）・失敗・一部が残る・`Permanent` で、フォルダと記憶のファイルが要件どおり。選んだ後に席が降りる・ゴーストが替わる・終了が始まる。調べのパニックとスレッドの起動の失敗では、尋ねずに知らせる。**起動のときに `inside_root` で捨てられたエイリアスのフォルダも、確認とごみ箱の口を必ず通る**。**判定の後に接続点へ替わると、直前の確かめ直しで断る**。偽の口のパニックと、送信端が落ちた場合に、次の巡が起きて `being_deleted` が `None` に戻る。調べの答えが来る前も `poll` は待たずに戻る。済んだ後の `balloons_for` に載らない（`GhostLists` が在ればその控えにも載らない）。`AskDesk` が答えを捨てた後に、次の削除を始められる。断った削除では `update_yield` を呼ばない。更新の段が `AwaitingExec` と `Running` のときは断り、`update_yield` を呼ばない（`network-update-canon-order` が先に在るとき。無ければ `update_busy` が真で断る）。終了が始まった後も記録が 1 件残り、門が下りる。制限モードの 2 つのそれぞれで、選んだ時と「はい」の時に断る | 1.5, 1.8, 2.8, 3.1, 3.7–3.12, 4.1, 4.4–4.8, 4.10, 5.2, 5.7–5.9, 8.2, 8.3, 8.10 |
+| `desk_tests` | 偽のごみ箱と偽の答えで通す。「いいえ」・出せない・`claim` の断り（4 つの印を**別の席**に置いた場合も）・失敗・一部が残る・`Permanent` で、フォルダと記憶のファイルが要件どおり。選んだ後に席が降りる・ゴーストが替わる・終了が始まる。調べのパニックとスレッドの起動の失敗では、尋ねずに知らせる。**起動のときに `inside_root` で捨てられたエイリアスのフォルダも、確認とごみ箱の口を必ず通る**。**判定の後に接続点へ替わると、直前の確かめ直しで断る**。偽の口のパニックと、送信端が落ちた場合に、次の巡が起きて印が `None` に戻る。調べの答えが来る前も `poll` は待たずに戻る。済んだ後の `balloons_for` に載らない（`GhostLists` が在ればその控えにも載らない）。`AskDesk` が答えを捨てた後に、次の削除を始められる。断った削除では `yield_auto_update` を呼ばない。更新の段が `AwaitingExec` と `Running` のときは断り、`yield_auto_update` を呼ばない（`network-update-canon-order` が先に在るとき。無ければ語 `BUSY_UPDATE` の印で断る）。終了が始まった後も記録が 1 件残り、門が下りる。制限モードの 2 つのそれぞれで、選んだ時と「はい」の時に断る | 1.5, 1.8, 2.8, 3.1, 3.7–3.12, 4.1, 4.4–4.8, 4.10, 5.2, 5.7–5.9, 8.2, 8.3, 8.10 |
 | `delete_balloon_frame_tests` | 並び・灰色の子が残る・見出しが選べない 4 つの場合（制限モードは 2 つとも）・ほかの席だけが制限モードなら選べる | 1.1–1.3, 1.5, 1.7, 2.9, 8.10 |
-| `balloon_deletion_tests` | 口を差し替え、5 つの入口が断って kanade へ何も送らない。表示の入れ替えは通る。台本・メニュー・MCP の出どころで同じ | 5.1, 5.5, 8.6 |
+| `balloon_deletion_tests` | 印を直に置き、5 つの入口が断って kanade へ何も送らない。表示の入れ替えは通る。台本・メニュー・MCP の出どころで同じ | 5.1, 5.5, 8.6 |
 | `reload_balloon_delete_tests` | 削除の間の `\![reload,shiori]` で `OnDestroy` が 0 件。終わった後は通る | 5.3, 5.9, 8.6 |
 | `boot_config_exclude_tests` | 9 つの段のそれぞれで、外したものが選ばれず次へ進む。根の 2 つが同じ実体を指すときも外れる。空になれば最後の手段。経路は `DuringDelete` | 5.6 |
 | `ghost_switch_balloon_delete_tests` | 戻しが外して起こす。起動の直後と、**削除が終わった後の定常到達**と、その後の `\![reload,shiori]` のどれでも `areka.last.balloon` が変わらない | 5.6, 8.7 |
@@ -660,7 +668,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 | 相手 | 先に在るとき（この spec がすること） | 後のとき（相手へ渡す文） |
 |---|---|---|
-| `network-update-canon-order` | `claim` の 5 で `update_refuses_switch`・`update_yield` の順に聞く。`update/auto_due.rs` の `AutoFacts` に「削除の間」を足し、`decide` が `Wait` を返す（候補は列に残る。切れ目の答えが削除の間に届いたときも渡さずに待つ）。`request_update_reload` は `overlap_or_context` を通るので足すものは無い | `claim` の `update_busy` を「`update_refuses_switch` が真なら断る → `update_yield` が偽なら断る」に替え、自動の更新の始める条件に `balloon_being_deleted` が `None` であることを足す。`update_yield` は、削除のほかの断りの後に呼ぶ |
+| `network-update-canon-order` | `claim` の 5 で `is_busy(world, BUSY_UPDATE_RUNNING)`・`yield_auto_update` の順に聞く。`update/auto_due.rs` の `AutoFacts` に「削除の間」を足し、`decide` が `Wait` を返す（候補は列に残る。切れ目の答えが削除の間に届いたときも渡さずに待つ）。`request_update_reload` は `overlap_or_context` を通るので足すものは無い | `claim` の語 `BUSY_UPDATE` の判定を「語 `BUSY_UPDATE_RUNNING` の印が立っていれば断る → `yield_auto_update` が偽なら断る」に替え、自動の更新の始める条件に `barred_balloon` が `None` であることを足す。`yield_auto_update` は、削除のほかの断りの後に呼ぶ |
 | `property-catalog-lists` | 削除の背景のスレッドが、記録の後・答えを送る前に `GhostLists::rescan` を呼ぶ（成否を問わない）。`GhostLists` の複製は `claim` で取る | 「新しくする点」の表に「バルーンの削除・`run` の戻り（成否を問わない）・`balloon-delete` のスレッド・`rescan`」を足す |
 | `master-folder-resolve` | `survey` で、ゴーストの指定の読み手へ `GhostHome` を渡す | `survey.rs` の読み手 3 つの引数を替える |
 | `ghost-uuid` | なし | なし。`find_balloon_by_name` を通すので、照合がそのまま効く |
@@ -687,14 +695,14 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 1. 束縛・`RealPath`・`recycle.rs` と、測定のテスト。`Deletable` と `KeepReason` の型もここで置く。`main.rs` の `mod balloon_delete` もここで足す。無いとテストが組み立てられない。
 2. 測定 1〜3（Windows）と 4（SSP）。1' に当たれば、ここで止めて報告する。旗の直しもここで済ませる。
 3. `judge.rs`・`survey.rs`・`wording.rs`。
-4. 口 `balloon_being_deleted` と、`session` の入口の断り。`BODY_SYSTEMS` には、いつも `None` を返す関数を結んでおき、6 で `desk::being_deleted` に差し替える。その後に `ChainContext`・候補から外すこと・`DuringDelete`（口の答えを渡すため）。
+4. 印 `BarredBalloon` と、`session` の入口の断り。6 で窓口が書き始めるまで、印はいつも `None` である。その後に `ChainContext`・候補から外すこと・`DuringDelete`（印の値を渡すため）。
 5. `UserOperation::DeleteBalloon`（窓口が呼ぶので、窓口より前）。
 6. 窓口 `desk.rs`。選ぶ〜尋ねる → `claim` → 背景の削除の順に足す。
 7. インストールと更新の断りと、メニューの枠。枠はまだ登記しない。
-8. **枠の登記**と実機の確かめ。2 の結果で要る直しが済んでいることが条件（要件 6.1）。
+8. **枠の登記**（`menu/mod.rs` の `wire_runtime_menu`）と実機の確かめ。2 の結果で要る直しが済んでいることが条件（要件 6.1）。
 9. 文書、ほかの spec へ渡す文。
 
-`main.rs` を触るのは 1・4・6・8 で、`main.rs` を触るほかの spec とは時期を重ねない（`roadmap.md` の直列の決まり）。8 までは、まだ呼ばれない関数の警告が出る。`cfg_attr(not(test), expect(dead_code))` を、`balloon_delete` の宣言と `menu/delete_balloon_frame` の宣言の 2 か所に置き、8 で両方外す（形の前例は `areka-emo-text/src/viewbox.rs`）。
+`main.rs` を触るのは、宣言を足す 1 と、宣言に付けた `expect` を外す 8 で、`main.rs` を触るほかの spec とは時期を重ねない（`roadmap.md` の直列の決まり）。8 までは、まだ呼ばれない関数の警告が出る。`cfg_attr(not(test), expect(dead_code))` を、`balloon_delete` の宣言と `menu/delete_balloon_frame` の宣言の 2 か所に置き、8 で両方外す（形の前例は `areka-emo-text/src/viewbox.rs`）。
 
 **タスクの数: 19**（要件の段の見立ては 10〜11。1〜3 時間の大きさに分けた数で、範囲は増えていない）。
 

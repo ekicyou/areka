@@ -16,6 +16,8 @@
 
 ### 2.1 起動の順
 
+> 今の形: `boot_wired` が `load_runtime_assets`（この spec が分ける）→ `dress_memory::boot_dress` → `prepare_runtime` → `boot_runtime` の順に呼ぶ。中身は `design.md` が正本。
+
 1. `session/ghost_session.rs:655-679` の `boot_wired` が `wire_runtime` を呼ぶ。起動・切り替え・呼び出し・ゴーストの読み直しは、どれもここを通る（入口は 476・582・614 行）。
 2. `runtime/lib.rs:513` でシェルの資産を作る。`DefaultBinds` と名前の表は `runtime/assets.rs:459` 付近で同じ定義から作られる。
 3. `runtime/lib.rs:614` で seriko のスレッドを起こす。`DefaultBinds` は複製が渡り、元は `RuntimeWiring` に残る（567・621 行）。
@@ -30,6 +32,8 @@
 - `layer_root` は呼ぶたびに `shared_shell_in_use` を 1 件残す（`shell_memory.rs:27`）。2 度呼ぶと記録が増えるので、記録を残さない `shell_memory_root`（`crates/areka-ghost/src/shell_id.rs:66`）を使う。
 
 ### 2.2 シェルの切り替えと読み直し
+
+> 今の形: 依頼は置き場を値で運び、背景のスレッドが `areka-runtime` の `dress_read::read_memory` で読む。書けるかの確かめ `probe_dir` は `areka-user-data` に置く。中身は `design.md` が正本。
 
 | 段 | 場所 | 記録に関わること |
 |---|---|---|

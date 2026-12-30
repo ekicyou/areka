@@ -278,6 +278,8 @@ OPEN QUESTIONS へ足せる材料:
 
 ## 9. 設計で決めること
 
+> 今の形: 「削除の間」の印 `BarredBalloon` は `areka-interface` の `marks.rs` に置く。`BodySystems` は無い。中身は `design.md` が正本。
+
 1. **「削除の間」の印の持ち主**: `BodySystems` の口か、`session` の資源か（8 章の案 B・C）。
 2. **印を必ず外す仕組み**: 背景のスレッドのパニック・スレッドを起こせない・線の切断で、断りを解く形。前例は `switch_copy.rs:76` の `lost` と、`seat_reaper.rs` の `catch_unwind`。
 3. **`FOF_WANTNUKEWARNING` を付けるか**: 付ける／付けずに受け手だけに頼る／測定で両方を試して決める。`FOFX_ADDUNDORECORD` を付けるかも合わせて決める（前例は付ける。エクスプローラーの「元に戻す」に載るだけで、ごみ箱からは戻せる見込み）。
@@ -328,6 +330,8 @@ OPEN QUESTIONS へ足せる材料:
 | `E_ABORT` | `windows-default` 0.102.1 の文字の表では、ほかの名前の末尾に重なっていて、在るかを決められない | 無ければ同じ値の定数を持つ |
 
 ### 11.3 9 章の 15 件の答え
+
+> 今の形: 「削除の間」の印 `BarredBalloon` は `areka-interface` の `marks.rs` に置く。`BodySystems` は無い。中身は `design.md` が正本。
 
 理由と採らなかった案は `design.md` の「設計の判断」の同じ番号に書いた。
 

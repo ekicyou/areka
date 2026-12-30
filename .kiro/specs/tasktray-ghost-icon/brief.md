@@ -96,9 +96,9 @@
 
 - 要件・設計・タスク（12）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。冒頭の「windows-reactor 待ち・着手しない」は終わった。先に要るものは無い。優先度の区分: A。
 - 前提の変化（`user-manual-book`）: 利用者向けの説明はマニュアルへ移り、`dist/README.txt` と `README.md` に、直す文（「重ねると areka/ゴーストの名前 と出る」）はもう無い。直すのは `book/src/usage.md` の 116 行目の表と、そのまわり。要件 9 の 1 とタスク 4.2 の「`README.md` と `dist/README.txt`」は、この章に読み替える。
-- 受け口の数（17 → 18・13 → 14）、`cue_sinks` の 2 → 3、`AREKA_PRODUCERS`（`crates/areka/src/tick_gate_config_producers_tests.rs`）の 64 → 65 は今も合う。最後の 1 つは設計の一覧に在る。
+- 受け口は、元になる受け口の列 `ScriptCueSinks`（`areka-interface`）へ自分で登録する。受け口の数は、登録された受け口が 3 → 4、台帳のテストが 13 → 14。`AREKA_PRODUCERS` は直さない（送り口に `seat_cues` の `BootSender` を使うため）。
 - 断る理由の字は、もう `icon_image.rs` の `From<IconUnusable> for UnusablePicture` に在る。タスク 2.3 で残るのは、理由 2 つの腕を足すこと。この変換はメニューの一覧の絵も使う。
 - `probe_icon` は設計のとおり `load_file` を呼ぶ（中で `read_file` を呼ぶ形に分かれた）。`doc/parallel-script.md` 4 章の表に 1 語を足す（このタグは流れでは読み捨てられる）。
 - `msix-app-identity` とは `crates/areka-reactor/src/reactor_thread/mod.rs` と `crates/areka/src/reactor/mod.rs` が重なるので、並べない。`reactor-compact-text` とは重ならない。`raise-on-talk` とは `areka-runtime` の `lib.rs` が重なりうる。
-- `crate-tangle-*` との並び: `survey` とは重ならない。`owners`（`seat_cues.rs`・`icon_image.rs`・`consumer_ledger.rs` の `use`）・`interface`（`body_systems.rs`）・`tests-home`（`runtime_tests/`）・`src-folders`（runtime・session）とは並べない。鎖の後に始めるときは、`body_systems.rs` の口が残っているかを見直す。
+- `crate-tangle-*` との並び: `survey` とは重ならない。`owners`（`seat_cues.rs`・`icon_image.rs`・`consumer_ledger.rs` の `use`）・`interface`（`seat_cues.rs`）・`tests-home`（`runtime_tests/`）・`src-folders`（runtime・session）とは並べない。受け口を登録する先は `ScriptCueSinks` である。
 - 同じウェーブに置かない相手: ほかに `tasktray-balloon`・`tasktray-minimize`・`shell-tooltip`・`master-folder-resolve`・`backlog-canon-store`。後ろに待つのは `tasktray-icon-animation`・`tasktray-minimize`。

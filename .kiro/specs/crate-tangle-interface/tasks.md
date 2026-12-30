@@ -356,7 +356,7 @@
   - _Dispatch: mechanical — 設計が書く中身を示している_
   - _Requirements: 9.2, 9.3, 9.4_
 
-- [ ] 9.5 (P) 新しい口を足す設計の spec の文書を直す
+- [x] 9.5 (P) 新しい口を足す設計の spec の文書を直す
   - `balloon-delete`・`network-update-canon-order`・`surface-restore-event`・`dressup-state-save` と、1.1 の一覧で新しい口を足すと分かった spec の設計とタスクを、状態・印・知らせ・自分での登録のどれかへ書き直す
   - 直すと要件か利用者に見える動きが変わる spec は直さず、開発者へ報告する（`update_yield` の当てはめを含む）
   - 完了の形: これらの文書が、消えた束へ口を足す形になっていない。直さなかったものは理由つきで報告に在る
@@ -417,3 +417,4 @@
 - 9.1: 9.1: 通知の文書は `tools/test-all.ps1 -ChecksOnly -License` で作り直した（`-License` だけだと全体テストまで走る）。full suite: left to /kiro-complete。
 - 並走の約束（12-30 に `keyframe-definition`・`choice-marker-styling`・`nicxlive-rs` と確かめた）: コードの重なりは 0。`Cargo.lock` と `THIRD-PARTY-NOTICES.md` は、後から着地する方が `main` を取り込んで作り直す。`tech.md` の「dola を引く crate」の 1 行は、`keyframe-definition` も `areka-emo-compose` を足すので、後から着地する方が両方の名前を残す。9.4 は `structure.md` の `areka-emo-compose` の節と、`tech.md` の「crates.io への公開」「Testing」「Required Tools」を触らない。9.5・9.6 は、クラウドで走っている spec の文書（`sound-canon-tags` など）を直さず、ずれを報告に載せる。
 - 9.4: 範囲の外の古い記述（この spec より前から。直していない）: `doc/compat-architecture.md` の、名前とファイルの組が合わないかもしれない約 30 組（130・186・213・214・250・447 行など。確かめていない）と、332 行が名指す無いテスト `without_raise_event_unloads_silently_without_events`。`doc/ukadoc-coverage/ledger/sakura-script.toml` の 3920 行は `resolve_special_name` を `areka-session` の `ghost_switch.rs` と書くが、在るのは `areka-runtime` の `special_name.rs`（台帳は `choice-marker-styling` も触るので、並走中は直さない）。
+- 9.5: 9.5: 直した spec 6 本の新しい形は research.md 16.15 に在る。新しい関数の形と依存は、組んで確かめていない。`dressup-state-save` の `DressReporter`（`areka-runtime` から `areka-seriko` へ渡す関数）は、背骨の 4 クレートの外なので残した。残すかは開発者に聞く。

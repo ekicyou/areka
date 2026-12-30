@@ -44,7 +44,7 @@
 ### Revalidation Triggers
 - `Notice`・`Foundation` の公開の口、`IconShell`（通知領域の代役の口）の形が変わったとき。
 - アイコンの鍵が席の番号でなくなったとき、アイコンが席ごとに 1 つでなくなったとき。
-- `BodySystems::cue_sinks` の並びか数、`runtime_sinks` の並びが変わったとき。
+- `ScriptCueSinks`（元になる受け口の列）か、`seat_cues` の `open`・`take` の形が変わったとき。
 - `withhold_event`・`switch_in_flight`・`is_closing`・`RaiseOutcome` の意味が変わったとき。
 - Windows の知らせの届き方が、下の「実機で決まる値」の表と違うと分かったとき。
 
@@ -61,7 +61,8 @@
 | `Slot { registered, pending, … }` | `tray.rs:121-141` | 「アイコンが出ている」の判定に使う |
 | `Foundation::state`・`send_if_open`・`take_notices` | `foundation.rs:161`・`:324`・`:232` | 送る前に状態を見る。知らせは今の道で受ける |
 | `icon_actions::run`・`dispatch` | `areka/src/reactor/icon_actions.rs:21`・`:48` | 腕を 1 つ足す |
-| `seat_cues`（席ごとの受け端） | `areka/src/seat_cues.rs:42`・`:60`・`:99` | 3 本目の受け端を足す |
+| `seat_cues`（機能ごとに 1 つの受け端 `BootInbox`・起動の鍵つきの送り口 `BootSender`） | `areka/src/seat_cues.rs` の `open`・`take` | 通知の頼みの受け端を開く |
+| `ScriptCueSinks`（元になる受け口の列） | `areka-interface/src/cue_sinks.rs` | 通知の受け口を自分で登録する |
 | `BootCueSink::begin_talk(TalkId, ScriptOrigin, &TalkMeta)` | `areka-ghost/src/sink.rs:43` | 送り手を控える |
 | `KanadeMsg::RaiseEvent { id, references, method, reply }`・`RaiseOutcome` | `areka-kanade/src/msg.rs:292`・`change.rs:130` | イベントを送り、結果を受ける |
 | `withhold_event`・`switch_in_flight`・`is_closing`・`seat_current` | `areka-session/src/ghost_swap/mod.rs:91`・`ghost_switch.rs:165`・`seat_closing.rs:183`・`ghost_seats.rs:130` | 送ってよいかの判定（どれも `pub`） |
@@ -111,7 +112,7 @@ graph TB
 | Layer | Choice | Role | Notes |
 |-------|--------|------|-------|
 | 通知領域 | `Shell_NotifyIconW`（`NIM_MODIFY`＋`NIF_INFO`） | 通知を渡す | 束縛の関数と `NOTIFYICONDATAW` は在る。定数 9 つを `crates/tool-bindings/src/areka-reactor.txt` に足して作り直す |
-| 線 | `std::sync::mpsc`・`WakingSender` | 受け口 → 主スレッド → 土台 | 今の形のまま |
+| 線 | `seat_cues` の `BootSender`・`WakingSender` | 受け口 → 主スレッド → 土台 | 今の形のまま |
 | イベント | kanade の汎用の入口 | GET を送る | 許可表に 2 行 |
 
 足す定数: `NIF_INFO`・`NIN_BALLOONSHOW`・`NIN_BALLOONHIDE`・`NIN_BALLOONTIMEOUT`・`NIN_BALLOONUSERCLICK`・`NIIF_NONE`・`NIIF_INFO`・`NIIF_WARNING`・`NIIF_ERROR`。`NIF_REALTIME`（要件 1.7）と `NIIF_RESPECT_QUIET_TIME`・`SHQueryUserNotificationState` は足さない。4 つの `NIN_BALLOON*` を束縛の道具が生成できるかは確かめていない。できなければ `reactor_thread/tray_balloon.rs` に値（`WM_USER`＋2〜5）を `const` で置く。
@@ -153,18 +154,14 @@ crates/areka-kanade/src/schedule/
 | `areka-reactor/src/foundation_tests.rs` | 667 → 690 | 起動中・使えないときの `show_balloon` |
 | `areka-reactor/src/bindings.rs` | 生成物 | 作り直す（番人の対象外） |
 | `tool-bindings/src/areka-reactor.txt` | 158 → 167 | 定数 9 つ |
-| `areka/src/reactor/mod.rs` | 26 → 32 | モジュールの宣言と登録 |
-| `areka/src/reactor/icon_actions.rs` | 179 → 183 | `dispatch` の腕 1 つ |
-| `areka/src/seat_cues.rs` | 125 → 142 | 3 本目の受け端と `take_tray_balloon`・捨てた数の記録 |
-| `areka/src/seat_cues_tests.rs`・`seat_cues_test_support.rs` | 126・32 | 配列の数・受け端の組み立て。今の補助の戻り（2 つ組）は変えず、通知の送り口は別の補助で渡す（`install/desk_seat_pair_tests.rs` が 2 つ組を分けて受けるため） |
-| `areka-session/src/body_systems.rs` | 110 → 114 | `cue_sinks` の戻りを 2 本から 3 本へ・`NO_BODY` |
-| `areka-session/src/runtime_boot.rs` | 238 → 241 | 列の最後に通知の受け口・説明の番号 |
-| `areka-session/src/runtime_boot_tests.rs` | 457 → 465 | 受け口の数 17 → 18 |
-| `areka/src/runtime_tests/zorder_wiring_tests.rs` | 118 | 受け口の並びの字面を固定する 2 か所 |
-| `areka-runtime/src/consumer_ledger.rs` | 462 → 471 | 変種 `TrayBalloonSink` と行 1 つ |
-| `areka-runtime/src/consumer_ledger_test_support.rs` | 192 → 198 | 見本 1 行 |
-| `areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 284 → 295 | 受け口 13 → 14 |
-| `areka/src/tick_gate_config_producers_tests.rs` | — | `WakingSender` を使うファイルの一覧 `AREKA_PRODUCERS` に `reactor/tray_balloon_cue.rs` を足す（64 → 65） |
+| `areka/src/reactor/mod.rs` | 33 → 39 | モジュールの宣言と登録 |
+| `areka/src/reactor/icon_actions.rs` | 180 → 184 | `dispatch` の腕 1 つ |
+| `areka/src/seat_cues.rs` | 279 → 282 | 捨てた数の記録に通知の数を足す |
+| `areka/src/seat_cues_tests.rs`・`seat_cues_test_support.rs` | 445・71 | 登録された受け口の数（3 → 4）。今の補助の戻り（2 つ組）は変えず、通知の送り口は別の補助で渡す（`install/desk_seat_pair_tests.rs` が 2 つ組を分けて受けるため） |
+| `areka/src/body_register_tests.rs` | — | 本体が登録する席の消し方の数（4 → 5） |
+| `areka-runtime/src/consumer_ledger.rs` | 468 → 477 | 変種 `TrayBalloonSink` と行 1 つ |
+| `areka-runtime/src/consumer_ledger_test_support.rs` | 197 → 203 | 見本 1 行 |
+| `areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 323 → 334 | 受け口 13 → 14 |
 | `areka-runtime/src/script_restriction_tests.rs` | — | `probe_for` の網羅の `match` に `TrayBalloonSink` を足す（制限の無い組へ） |
 | `areka-kanade/src/schedule/events.rs` | 1,000 → 約 808 | 許可表を出し、再公開の 1 行を置く。ほかは変えない |
 | `areka-kanade/src/schedule/events_tests.rs` | 762 → 764 | 期待の集合に 2 語 |
@@ -306,7 +303,7 @@ stateDiagram-v2
 | Requirement | Summary | Components | Interfaces | Flows |
 |---|---|---|---|---|
 | 1.1 | タグで通知を 1 つ出す | TrayBalloonCueSink, TrayBalloonDesk, TrayIcons | `show_balloon` | 出してから届くまで |
-| 1.2 | 台本を待たせない | TrayBalloonCueSink | `WakingSender::send` だけで戻る | 同上 |
+| 1.2 | 台本を待たせない | TrayBalloonCueSink | `BootSender::send` だけで戻る | 同上 |
 | 1.3 | ほかのゴーストを変えない | seat_cues, TrayIcons | 席ごとの受け端・`IconId` | 測り 10 |
 | 1.4 | 窓が見えなくても出す | TrayBalloonDesk | 渡すときに窓と交代モードを見ない | 主スレッドの控え |
 | 1.5 | アイコンを変えない | OsShell | `NIF_INFO` だけの `NIM_MODIFY` | 測り 11 |
@@ -421,11 +418,11 @@ pub(crate) fn parse_tray_balloon(options: &[&str]) -> ParsedBalloon;
 
 pub(crate) struct TrayBalloonCueSink { /* tx, talk_id, ghost, sender */ }
 impl TrayBalloonCueSink {
-    pub(crate) fn new(tx: WakingSender<BalloonRequest>) -> Self;
+    pub(crate) fn new(tx: BootSender<BalloonRequest>) -> Self;
 }
 ```
 
-- `BootCueSink` を自分で実装し、`begin_talk` で `TalkId`・`meta.sender`・記録に使うゴーストの名前（`meta.runner.name`）を控える。手本は `other_ghost_cue.rs:122-142`。`Clone` は実装しない（一括の実装とぶつかるため）。
+- `BootCueSink` を自分で実装し、`begin_talk` で `TalkId`・`meta.sender`・記録に使うゴーストの名前（`meta.runner.name`）を控える。手本は `other_ghost_cue.rs:122-142`。`Clone` は実装しない（一括の実装とぶつかるため）。`clone_box` は送り口を写し、`bind_boot` は受けた起動の鍵を送り口へ渡す（`window_open_cue.rs` の `WindowOpenCueSink` と同じ）。
 - 拾うのは `as_command_carrier()` が `("set", ["trayballoon", …])` を返す合図だけである。
 - 読み方: `--text=`・`--title=`・`--icon=`・`--timeout=` の頭で見分け、残りを値とする。大小は区別する。`=` の無い `--text` は知らないオプションとして扱う。
 - 改行（CR・LF）と NUL を取り除いてから、空かどうかを見る。空の行は、ほかに空でない行が在ればそのまま 1 行として残す。
@@ -434,9 +431,13 @@ impl TrayBalloonCueSink {
 
 #### seat_cues（直す）
 
-`SeatCueInbox` に `tray_balloon_rx: Receiver<BalloonRequest>` を足し、`cue_sinks` は `[Box<dyn BootCueSink>; 3]`（インストール・更新・通知）を返す。取り出しは `take_tray_balloon(&World) -> Vec<(GhostSeatId, BalloonRequest)>`（新規・席を起きた順）。`runtime_sinks` は、3 本目を列の最後（18 本目）に置く。文字の合図の前後に依らないので、並びの保証に触れない。
+通知の道は、インストール・更新・窓を開く要求と同じ形で、機能の側から登録する。`reactor/tray_balloon.rs` の `register` が、`seat_cues::open::<BalloonRequest>` で受け端を開き、返った送り口を持たせた `TrayBalloonCueSink` を `ScriptCueSinks` へ登録する。登録は、`register_body` が呼ぶ `reactor::register` の中で、プロセスに 1 回行う。
 
-席を据え直すときに汲み残しが在れば、今の `seat_cue_requests_dropped` の記録に `tray_balloon` の数を足す。
+- **書く側**: ゴーストを起こすたびに、`areka-session` の `runtime_sinks` が、登録された受け口の複製に起動の鍵を渡し、自分の受け口の列の後ろに並べる。受け口は頼みに鍵を添えて送る。`areka-session` の側に直す所は無い。
+- **読む側**: `tray_balloon` の `run` が、`seat_cues::take::<BalloonRequest>(&mut World) -> Vec<(GhostSeatId, BalloonRequest)>`（既存・席を起きた順）で取り出す。
+- 受け口は自分宛のタグだけを拾い、文字の合図の前後に依らないので、列の中の位置は問わない。
+
+席を据え直すときに汲み残しが在れば、`bind` が残す今の `seat_cue_requests_dropped` の記録に、`tray_balloon` の数（`unread::<BalloonRequest>`）を足す。
 
 ### 本体・主スレッド
 
@@ -456,7 +457,7 @@ struct Entry {
 #[derive(Default)]
 struct SeatBalloons { held: Option<Entry>, live: Option<Entry> }
 
-/// 系・資源・席の忘れ方を登録する（プロセスに 1 回）。
+/// 受け端・受け口・系・資源・席の忘れ方を登録する（プロセスに 1 回）。
 pub(super) fn register(world: &mut World);
 /// 頼みを受け、預かりを放し、送った結果を記録する（`icon_actions::run` の後の系）。
 pub(super) fn run(world: &mut World);
@@ -465,7 +466,7 @@ pub(super) fn on_ended(world: &mut World, id: IconId, serial: BalloonSerial, end
 ```
 
 - 通し番号は `BalloonSerial(u64)` をプロセスで 1 から順に配る。使い回さない。
-- 席の忘れ方は `GhostSeatForgetters`（`seat.rs:279`）に登録する。`main.rs` は変えない。
+- 席の忘れ方は `GhostSeatForgetters`（`areka-placement` の `seat.rs`）に登録する。`main.rs` と `body_register.rs` は変えない。
 - イベントの名前は `BalloonEnd::Clicked` → `OnTrayBalloonClick`、`TimedOut` → `OnTrayBalloonTimeout`。
 - 送った結果は `areka_actor::reply_channel` で受け、`run` が `try_recv` で見る。kanade の記録 `raise_event_not_steady` にはゴーストの名前が載らないので、席と名前つきの記録をここで残す（要件 5.7）。答えの前に kanade が落ちたら `kanade_gone` と記録して捨てる。
 - 試験では、土台の状態と渡した仕事を持つ代役の資源（`#[cfg(test)]`）を World に置く。`seat_icons.rs` の `FakeTray` と同じやり方である。
@@ -700,7 +701,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 | 同上 | 別のゴーストへ替わったら送らない・フォルダの場所だけが変わった同じゴーストには送る・切り替え中・止まりかけ・kanade なし・交代モードの順番待ち・`NotSteady` の答え、それぞれの記録・順番待ちの台本が無い隠れた席には送る | 4.7〜4.9, 4.11, 5.7 |
 | 同上 | 土台が途中で終わったら全部の控えを捨てる・終了が決まったら渡さず待たない | 5.1, 5.6 |
 | `schedule/events_tests.rs`・`raise_event_tests.rs` | 許可表の集合・2 語が定常で GET になり、返事が今の話を置き換え、定常以外と保留中は送られない | 4.1, 4.2, 4.9 |
-| `consumer_ledger_agreement_tests.rs`（2 か所）・`script_restriction_tests.rs`・`tick_gate_config_producers_tests.rs`・`runtime_boot_tests.rs`・`seat_cues_tests.rs`・`zorder_wiring_tests.rs` | 台帳の行と受け口が一致し、受け口が 18 本で、席ごとの受け端へ届く | 1.3, 6.4 |
+| `consumer_ledger_agreement_tests.rs`（2 か所）・`script_restriction_tests.rs`・`seat_cues_tests.rs` | 台帳の行と受け口が一致し、登録された受け口が 4 つで、席ごとの受け端へ届く | 1.3, 6.4 |
 | `crates/areka/src/mcp/check_script_tests.rs` に 1 件 | 通知のタグが「担当なし」に出ない | 6.4 |
 
 ### 実機の手順（要件 8.1・8.4）
@@ -730,11 +731,10 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 
 | spec | 重なるファイル | 頼ってよいこと・気を付けること |
 | --- | --- | --- |
-| `tasktray-ghost-icon` | `consumer_ledger.rs` と見本・一致のテスト、`runtime_boot.rs`、`reactor/mod.rs` | 台本のタグを席ごとに受ける道は `seat_cues` に在る。両方の設計が、同じ器に 3 本目の受け口を足すと書いている。後に実装する側は 4 本目として足し、配列の長さと受け口の数（18 → 19・14 → 15）を直す。絵と文言の差し替えは `set_icon` を通り、出ている通知の状態に触らない |
+| `tasktray-ghost-icon` | `consumer_ledger.rs` と見本・一致のテスト、`seat_cues.rs`、`reactor/mod.rs` | 台本のタグを席ごとに受ける道は `seat_cues` に在り、どちらも自分の受け口を `ScriptCueSinks` へ登録する。後に実装する側は、登録された受け口の数（4 → 5）と台帳のテストの数（14 → 15）を直す。絵と文言の差し替えは `set_icon` を通り、出ている通知の状態に触らない |
 | `tasktray-icon-animation` | `tray.rs`・`tray_tests.rs` | `tray.rs` は約 845 行、`tray_tests.rs` は約 935 行になる。こま送りは新しい子モジュールに置く。こまの書き直しに `NIF_INFO` を付けない。こまの書き直しで通知が消えないかは、測り 11 の答えを使う |
 | `tasktray-minimize` | `reactor/icon_actions.rs`・`events_allowed.rs`・`consumer_ledger.rs` | イベントの名前は `events_allowed.rs` に足せる。通知を押しても `IconActivated` は届かないので、クリックで戻す働きと混ざらない |
 | `key-press-event`・`shiori-capability-notify` | `events.rs`・`events_allowed.rs`・`events_tests.rs` | 上の「kanade の許可表」のとおり。後の方は末尾に行を足す |
-| `backlog-canon-store` | `runtime_boot.rs` | 受け口を `runtime_sinks` の外で足すので、受け口の数は変わらない |
 | `script-impact-tiers` | — | `BalloonRequest.sender` と `origin` の記録を使える |
 
 実装は 1 本ずつ進める。先に別の 1 本が着地していたら、行数と受け口の数を測り直してから始める。

@@ -1039,3 +1039,56 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 | 合計 | **29 → 28** | 87 → 77 |
 
 直す前の areka-runtime は 26 で、増えた 1 は `wire_runtime` へのリンクだった。areka-runtime の非公開の項目へのリンクが 3 増えたのは、`app_exit` が areka-session から移ったためである。
+
+### 16.15 新しい口を足す設計の spec の直し（タスク 9.5）
+
+消えた束へ口か受け口を足す設計を持つ spec は 6 本だった。口ごとに、今ある形のどれかへ書き直した。消えた束へ足す口で、直せずに残したものは 0。背骨の層で上の層の関数を下の層へ渡す形は、`dressup-state-save` の `DressReader` の 1 つで、値を渡す形に直した。残りは 0。どの spec も、要件・`spec.json`・タスクの数は変えていない。
+
+| spec | 口 | 新しい形 | 直した所 |
+|---|---|---|---|
+| `balloon-delete` | `BodySystems::balloon_being_deleted` | 印。`areka-interface` の `marks.rs` に `BarredBalloon` を足す。書くのは削除の窓口だけで、断る側は `barred_balloon` をその場で読む | design・tasks 4.1・5.3・brief |
+| `balloon-delete` | `update_yield` を使う所 | 印 `BUSY_UPDATE_RUNNING` を見てから、`ghost_switch::yield_auto_update` を呼ぶ（次の spec が作る） | design |
+| `network-update-canon-order` | `update_yield` | `areka-session` の関数 `ghost_switch::yield_auto_update`。`areka-interface` の状態 `ProbeLatchSlot` の掛け金で取りやめを決め、答えをその場で返す。窓口の片付けは知らせ `AutoUpdateCancelled` で行う | design・tasks 4・4.1・10.2・10.7 |
+| `network-update-canon-order` | `update_refuses_switch` | 印 `BUSY_UPDATE_RUNNING` | design・tasks 4.2 |
+| `network-update-canon-order` | `on_update_reload_end`・`on_boot_talk_ended`・`on_switch_end` の削除 | 知らせ `UpdateReloadEnded`・`FreshBootTalkEnded` を足し、`SwitchEnded` を消す。受け手は `desk_notices.rs` | design・tasks 4.4・4.5・8.2・8.8・10.8 |
+| `surface-restore-event` | `SessionHooks::seat_hidden` | 今ある状態。`areka-runtime` が `swap_board::is_hidden` を直に読む。足す物は無い | design・tasks 4.1 |
+| `surface-restore-event` | `BodySystems::leave_reachable` | `areka-session` の関数 `restriction::leave_reachable`。窓の見え方は自分で OS に聞き、通知領域の土台が使えるかは今ある状態 `TooltipAvailability` を読む | design・tasks 11.2 |
+| `dressup-state-save` | `SessionHooks::boot_dress` | 上の層が順に呼ぶ。`prepare_runtime` を、資産を作る関数と seriko を起こす関数に分け、`boot_wired` が間で `dress_memory::boot_dress` を呼んで値で渡す | design・tasks 4.2 |
+| `dressup-state-save` | 差し替えの依頼 `SwitchBuildRequest::Shell` に載せる関数 `DressReader` | 値。依頼は置き場 `DressPlace` を運び、`areka-runtime` の `dress_read::read_memory` が、今と同じ背景のスレッドで、資産ができた後に読む。書けるかの確かめ `probe_dir` は `areka-user-data` へ移す | design・tasks 4.1・4.4 |
+| `tasktray-balloon` | `BodySystems::cue_sinks` の 3 本目 | 自分での登録。`seat_cues::open` で受け端を開き、受け口を `ScriptCueSinks` へ登録する | design・tasks 2.2・3.2 |
+| `tasktray-ghost-icon` | `BodySystems::cue_sinks` の 3 本目 | 同じ。受け口は `BootSender` を持つので本体に置き、読み分けは `areka-runtime` に残す | design・tasks 2.2・3.1・3.3・brief |
+
+`research.md` と `design-validation.md` は記録なので、当たる章の頭に、今の形を 1 行ずつ書いた。
+
+判断の要った所:
+
+- `update_yield` の答えは、手続きの戻り値でその場に返る。取りやめた自動更新は、窓口の片付けが同じ刻みの後ろになるので、片付けの前でも「更新していない」と数える。
+- `leave_reachable` の `TooltipAvailability` は、本体が土台の状態の変わる所（据えた・汲んだ・止めた）で書くので、`foundation_state` を読むのと同じ答えになる。`areka-session` の束縛に `IsWindowVisible` を足す。
+- `boot_dress` は、置き場の字をそろえる資源と持ち越しの資源を `areka-session` が持つので、`areka-runtime` へ降ろさない。降ろすのは、置き場の値だけで働く読みと書けるかの確かめである。いつも付く依存が 2 本増える。`areka-session` → `areka-seriko`（記録の型）と、`areka-runtime` → `areka-user-data`（書けるかの確かめ）。
+- 要件 1.8 は、型とフィールドの名前の決まりである。型の名前 `UpdateProbe` と `BalloonBeingDeleted` は上の層の機能の名前を含むので、`ProbeLatchSlot` と `BarredBalloon` に替えた。知らせの変種 `UpdateReloadEnded`・`AutoUpdateCancelled` は残した。変種は型でもフィールドでもなく、起きた事を表す値（要件 3.8）で、今ある `ReloadOrigin::Mcp` と同じ使い方だからである。
+- `yield_auto_update` は、メニューの選択から刻みの外でも呼ばれる。その知らせは、`menu/trigger.rs` の `finish` が戻る前に呼ぶ `drain_layer_notices` で届くので、呼ぶ所は足さない。
+
+6 本の設計から、上のクレートが下のクレートへ渡す関数の値・クロージャ・トレイトの箱を探した。台本の受け口（`ScriptCueSinks`）と、今ある席の消し方の列（`GhostSeatForgetters`。`tasktray-balloon` が 1 つ登録する）を除くと、背骨の 4 層の間には残っていない。背骨の層の下のクレートへ渡す物は次の 3 つで、どれも直していない。
+
+| spec | 形 | 直さない理由 |
+|---|---|---|
+| `dressup-state-save` | `DressReporter`（`areka-runtime` → `areka-seriko`・`Box<dyn Fn(DressWrite) + Send>`） | 中身は `WakingSender` で送るだけである。送り口を値で渡すと、`areka-seriko` に `wintf` への依存が要る。素の `Sender` では、隠れたキャラクターの操作で次の刻みが起きない |
+| `network-update-canon-order` | `areka_update::run` の `&dyn Fetch` と観測者の `&mut dyn FnMut`（`areka` → `areka-update`） | 今ある引数で、呼んでいる間だけ借りる。変えるのは観測者の答えの型だけ |
+| `tasktray-ghost-icon` | `probe_icon` の `decode: fn(&Path) -> …`（`areka` → `areka-reactor`） | 今ある `TraySource` の欄 `decode` と同じ関数を、同じ型で渡す |
+
+`balloon-delete` の `RecyclePort`、`network-update-canon-order` の `UpdatePorts` と `Clock`、`tasktray-ghost-icon` の `exists`・`probe` は、`areka` の中だけで使う。
+
+ほかの未完了の spec は、口を足さない。9.6 で名前と数だけを直す。`shell-companion-balloon` の設計で直す所は、`update_yield`（653・817 行）・`update_refuses_switch` と `update_busy`（818 行）・`main.rs` の「口の束」（175 行）・`session/hooks.rs`（156・348 行）・`runtime/session_hooks.rs`（161 行）・`SessionHooks`（358・565 行）である。
+
+| spec | 口を足さない理由 |
+|---|---|
+| `balloon-link-hover` | 今ある `TooltipPort` を使うと書くだけ（brief だけの spec） |
+| `shell-companion-balloon` | 今ある `record_last_skin` の引数を変える。今は `areka-runtime` の `last_skin.rs` の関数 |
+| `overlap-offscreen-events`・`double-boot-guard` | 今ある束を使うか、変えないと書くだけ |
+| `currentghost-property-others`・`master-folder-resolve`・`property-catalog-lists` | `hooks.rs` の中の処理を名指すだけ |
+| `dressup-change-events`・`check-script-arg-checks` | `research.md` などで束の名前を挙げるだけ |
+| `file-watch-directives`・`timer-raise-directives` | 席の消し方と受け口を自分で登録する。数だけがずれる |
+| `makoto-dll-host` | 「翻訳の口の束」は kanade の中の別の物 |
+| `crate-tangle-src-folders` | ファイルの数だけ |
+
+「口を足す」「口の束」で当たったほかの spec は、1 つのクレートの中の関数か、下の層の関数を足すもので、消えた束に触れない。クラウドのセッションで走っている spec の文書に、消えた束の名前は 0 件だった。
