@@ -20,3 +20,4 @@ pub mod seat_ghost;
 pub mod skin;
 pub mod swap_board;
 pub mod switch_in_flight;
+pub mod tooltip;

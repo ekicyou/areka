@@ -311,7 +311,7 @@
   - _Requirements: 2.7, 4.3, 5.1, 6.1_
 
 - [ ] 8. `TooltipPort` を消す
-- [ ] 8.1 ツールチップの注文・報告・使えるかの印の型を足す
+- [x] 8.1 ツールチップの注文・報告・使えるかの印の型を足す
   - `areka-interface` に `TooltipRect`・`TooltipRequest`・`TooltipId`・`TooltipProgress`・`TooltipOrder`・`TooltipReport`・`TooltipAvailability`・`TooltipLines` を足す
   - 完了の形: 型が組め、口の型はまだ残っている
   - _Dispatch: mechanical — 設計が型の形を示している_
