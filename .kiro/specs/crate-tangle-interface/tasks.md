@@ -333,7 +333,7 @@
   - _Dispatch: standard — 行ごとに使う所の有無を確かめる_
   - _Requirements: 1.9, 6.2, 6.3, 6.4, 6.5, 6.7_
 
-- [ ] 9.2 (P) 許す値の表に残りの行を足す
+- [x] 9.2 (P) 許す値の表に残りの行を足す
   - 背骨の 4 クレートの口 0 の 4 行と、areka-input・areka-session から areka-reactor への依存 0 の 4 行を足す。`doc/crate-survey.md` の例の束の名前を、消えていない名前に替える
   - 完了の形: `crate-survey gate` が超えた行を 0 件と答える
   - _Boundary: crate-survey の表と説明_
