@@ -37,6 +37,8 @@
 | 最小化のときの台詞 | 設定「最小化時に喋らない」は「最小化される直前に喋る」のを無効にする。最小化の間の話を決める設定ではない。既定値の記述は無い | SSP のヘルプ「設定：ゴースト(1)」 |
 | 最小化の間の話 | 正典に決まりは無い。華和梨の文書は「OnSecondChangeが最小化しているときも発生する」とし、台詞が捨てられるかを Reference3 で見分けるよう勧める。SSP の BTS 0000286 は、最小化の間は `OnSoundStop` が NOTIFY で届くと書く。どちらも「最小化の間は話せない」と読める | 華和梨の文書「自発トーク」・`bts-ledger.md` |
 | 検体の作り | YAYA の検体（claudia・konnoyayame・emily4）の土台は、`Status` に `minimizing` が在ると話せないと見なす。claudia ではその判定で雑談を止める | 各検体の `shiori3.dic`・`yaya_shiori3.dic` |
+| ほかの系統の検体が黙る条件 | pasta（emo2・pasta-in-windows）は `Status` の `minimizing` を見て何も出さない。里々（R_POST_and_KOMAINU）は Reference3 だけを見る。華和梨（dot_sakura）はどちらも見ず、`OnWindowStateMinimize` を受けて自分で止まる。pasta と里々は文書で確かめ、同梱の DLL では確かめていない | `research.md` 5.1 |
+| 話せないときの `OnSecondChange` | 「トーク再生不能な時は、Reference3が0になった上でNOTIFYでイベント通知される。返されたスクリプトは無視される。」 | ukadoc `OnSecondChange` |
 | 検体の復帰の台詞 | claudia・konnoyayame・emily4・`dot_sakura`・里々の標準テンプレートが `OnWindowStateRestore` に台詞を持つ | 各検体の辞書 |
 | 検体の最小化の台詞 | claudia は台詞を持つが、「SSP の設定で『最小化時に喋る』が有効なときだけ表示される」と書き、理由が `script` か `sakuraapi` なら黙る。`dot_sakura` は台詞を返さず、時刻を覚えるだけ | 同上 |
 | 戻し方 | 「通知領域（タスクトレイ）に表示されているアイコンをダブルクリックします。」 | SSP のヘルプ「右クリックメニュー」 |
@@ -58,7 +60,7 @@
   - 説明書・互換の記録・網羅台帳・決定論テスト・実機の確かめ。
 - **Out of scope**:
   - アイコンを出すこと・残すこと・右クリックのメニューの開き方（着地済みの `tasktray-icon`）。
-  - 台本でアイコンの絵と文言を差し替えること（`tasktray-ghost-icon`）、アイコンの絵を動かすことと `icon.minimize.interval`（`tasktray-icon-animation`）、通知（`tasktray-balloon`）。
+  - 台本でアイコンの絵と文言を差し替えること（`tasktray-ghost-icon`）、アイコンの絵を動かす仕組み（`tasktray-icon-animation`）、通知（`tasktray-balloon`）。
   - 全画面のアプリに合わせた自動の最小化と `OnFullScreenAppMinimize`・`OnFullScreenAppRestore`。
   - 簡易ユーザー切り替えに合わせた最小化（理由 `system`）と `OnSessionDisconnect`・`OnSessionReconnect`【仮 Q9】。Sakura API からの最小化（理由 `sakuraapi`）。
   - メニューの「常にトレイアイコンを表示」と、アイコンを出さない設定【仮 Q8】。
@@ -73,6 +75,7 @@
   - `tasktray-ghost-icon`（要件・設計・タスクは承認済み、実装は前）が先に着地する。アイコン化の間も差し替えが優先することは、その spec が決めた。作るのはこの spec である。
   - `tasktray-balloon`（承認済み、実装は前）は、窓が見えない間も通知を出し、通知を押しても窓を出さない。この spec はこの決まりを変えない。
   - `surface-restore-event`（承認済み、実装は前）はパッシブモードを作る。利用者のアイコン化はパッシブモードの間だけ断る。後に着地した側がつなぐ。
+  - `tasktray-icon-animation` は、アイコンの絵を動かす仕組みを作る。descript の `icon.minimize.interval` は**後に着地する側**が結ぶ。この spec が後ならこの spec が、先なら `tasktray-icon-animation` が結ぶ。
   - `check-script-arg-checks` は、`check_script` が誤りとして返す第 2 引数から `minimize` を外す。
   - `os-state-events` の brief は、簡易ユーザー切り替えのときの強制の最小化をこの spec の持ち物と書いている。この spec の brief には入っていない（Q9）。
 
@@ -88,7 +91,7 @@
 4. While ゴーストがアイコン化している間, when 台本の `\v`・`\![set,windowstate,stayontop]`・`\![set,windowstate,!stayontop]`・重なりの順の指定、または「話すときに手前に出る」の働きが起きたとき, the areka shall 窓を出さず、覚える状態だけを、アイコン化していないときと同じに変える。
 5. When ゴーストがアイコン化したとき, the areka shall そのゴーストのキャラクターとバルーンに出ているツールチップを消す。
 6. When ゴーストがアイコン化したとき, the areka shall 消えた窓にキーボードの入力を渡し続けない（アイコン化の後の Alt+F4 で、見えないゴーストが終わらない）。
-7. While ゴーストがアイコン化している間, the areka shall そのゴーストの姿をタスクバーのボタンの縮小表示に出さない。
+7. While ゴーストがアイコン化している間, the areka shall そのゴーストの姿をタスクバーのボタンの縮小表示に出さない。縮小表示の相手がそのゴーストのときは、交代モードで隠れているときと同じに空の絵にする。
 8. While 利用者がそのゴーストのメニューを開いているか、窓をドラッグしている間, when 台本がアイコン化のタグに達したとき, the areka shall 台本を止めず、その操作が済んでからアイコン化する。
 9. When 窓が消えたことを理由に、マウスが窓の外へ出た・バルーンが閉じたと見なせるとき, the areka shall それを知らせるイベント（`OnMouseLeave`・`OnBalloonClose`・`OnBalloonTimeout` など）を送らない。
 
@@ -130,8 +133,8 @@
 5. When どのスコープの中にアイコン化のタグが書かれていても, the areka shall そのゴーストの窓を全部隠す。
 6. The areka shall 第 2 引数を、小文字の `minimize` と完全に同じ綴りのときだけアイコン化のタグとして受ける。第 3 引数から後ろは使わずに記録する。
 7. Where パッシブモードが在るとき, while パッシブモードの間, when 台本がアイコン化のタグに達したとき, the areka shall 断らずにアイコン化する。
-8. When 起動の挨拶の台本がアイコン化のタグを含むとき, the areka shall そこまでの台詞を見せてから、4.1 と同じにアイコン化する。
-9. When MCP の `check_script` にアイコン化のタグが渡されたとき, the areka shall 担当の無いタグとして報告しない。
+8. When 起動の挨拶の台本がアイコン化のタグを含むとき, the areka shall そこまでの台詞を見せ、SHIORI がイベントを受け取れるようになってから 4.1 と同じにアイコン化し、`OnWindowStateMinimize` を落とさない。
+9. The areka shall MCP の `check_script` で、アイコン化のタグを今と同じく担当の在るタグとして扱う。`check-script-arg-checks` が先に着地しているときは、未対応の第 2 引数の一覧から `minimize` を外す。
 
 ### Requirement 5: アイコン化の間の話と時計
 **Objective:** As a ゴーストの作者と利用者, I want アイコン化の間もゴーストの時間が正しく進むこと, so that 戻したときに、時刻や話の進み具合が食い違わない
@@ -149,7 +152,7 @@
 **Objective:** As a ゴーストの作者, I want 片付けられたことと戻されたことが SHIORI に届くこと, so that 雑談を控えたり、戻ったときに挨拶したりできる
 
 #### Acceptance Criteria
-1. When アイコン化を始めるとき, the areka shall 窓を消す前に `OnWindowStateMinimize` を NOTIFY で 1 回送り、返事を待たずに窓を消し、返された台本を再生しない【仮 Q2】。
+1. When アイコン化を始めるとき, the areka shall `OnWindowStateMinimize` を NOTIFY で送る指示を 1 回出してから、返事を待たずに窓を消し、返された台本を再生しない【仮 Q2】。
 2. When 元に戻って窓を出したとき, the areka shall `OnWindowStateRestore` を GET で 1 回送り、返された台本を、ほかのイベントの返事と同じ決まりで再生する。
 3. The areka shall `OnWindowStateMinimize` の Reference0 に、利用者の操作なら `user`、台本のタグなら `script` を入れ、`OnWindowStateRestore` の Reference0 には、そのアイコン化を始めたときの理由を入れる。
 4. While ゴーストがアイコン化している間, the areka shall そのゴーストの SHIORI への要求の `Status` に `minimizing` を、正典の一覧の順で載せる【仮 Q6】。
@@ -163,13 +166,13 @@
 
 #### Acceptance Criteria
 1. When ゴーストがアイコン化したとき, the areka shall アイコンの絵を descript の `icon.minimize` のファイルの絵に替える。
-2. If `icon.minimize` が書かれていないか、そのファイルが使えないとき, the areka shall `icon` の絵を、それも使えなければ標準のアイコンを出す。使えない理由（ゴースト・ファイル・理由）は警告として記録する。
+2. If `icon.minimize` が書かれていないか、そのファイルが使えないとき（見つからないときと、絵として読めないときの両方）, the areka shall `icon` の絵を、それも使えなければ標準のアイコンを出す。使えない理由（ゴースト・ファイル・理由）は警告として記録する。
 3. The areka shall `icon.minimize` のファイルの探し方・受け付ける種類・ゴーストのフォルダの外を断る決まり・寸法と余白を、`icon` と同じにする。
 4. While ゴーストがアイコン化している間, the areka shall アイコンの既定の文言を「areka[Minimize]/[ゴーストの名前]」にし、長さと制御文字の決まりは今の文言と同じにする。
 5. While 台本が絵か文言を差し替えている間, the areka shall アイコン化していても差し替えた側を出し続け、差し替えていない側だけを 7.1〜7.4 に従わせる。
 6. While ゴーストがアイコン化している間, when 差し替えが取り消されたとき, the areka shall 絵を 7.1・7.2 の絵に、`--reset` なら文言も 7.4 の文言にする。
 7. When 元に戻ったとき, the areka shall 絵と文言を、アイコン化していないときのものに戻す。差し替えは保つ。
-8. When `icon.minimize` が動く画像のとき, the areka shall 1 コマ目を動かさずに出す。`icon.minimize.interval` は働かせず、書かれていたことを記録する。
+8. Where アイコンの絵を動かす働き（`tasktray-icon-animation`）が在るとき, when `icon.minimize` が動く画像のとき, the areka shall `icon.minimize.interval` の決まりで、`icon` と同じに動かす。その働きが無い間は、1 コマ目を動かさずに出し、`icon.minimize.interval` が書かれていたことを記録する。
 9. While ゴーストがアイコン化している間, when エクスプローラーが立ち上げ直されたか、拡大率が変わったか、descript が読み直されたとき, the areka shall アイコン化の間の絵と文言でアイコンを出し直し、アイコン化を続ける。
 
 ### Requirement 8: 戻せなくならないこと
@@ -189,7 +192,7 @@
 1. When アイコン化しているゴーストが別のゴーストに切り替わったか、ゴーストが読み直されたか、異常で止まって代わりが起きたとき, the areka shall 新しく起きたゴーストの窓を見える状態で出し、`OnWindowStateRestore` を送らない【仮 Q12】。
 2. When アイコン化している間に、シェルかバルーンの切り替えか読み直し・SHIORI だけの読み直し・descript の読み直しが済んだとき, the areka shall アイコン化を続ける。
 3. When アイコン化しているゴーストが終わるか切り替わるとき, the areka shall `OnClose`・`OnGhostChanging` などを今と同じに送り、別れの台詞を窓を出さずに再生し、終わったら今と同じに閉じるか切り替える【仮 Q12】。
-4. While ゴーストが切り替えか終了の途中の間, when アイコン化が選ばれたか、台本がアイコン化のタグに達したとき, the areka shall アイコン化せず、理由を記録する。
+4. While ゴーストの切り替え・ゴーストの読み直し・終了の途中の間, when アイコン化が選ばれたか、台本がアイコン化のタグに達したとき, the areka shall アイコン化せず、理由を記録する。
 5. When アイコン化しているゴーストから「他のゴーストを呼ぶ」が選ばれたとき, the areka shall 呼ばれたゴーストを見える状態で起こし、呼んだゴーストはアイコン化を続ける。
 6. When areka が起動したとき, the areka shall 前の回にアイコン化していたゴーストも、見える状態で起こす【仮 Q13】。
 7. While 交代モードの間, the areka shall アイコン化をゴーストごとの別の状態として保ち、「表示中で、かつアイコン化していない」ゴーストの窓だけを出す。交代モードの順番と占有の決まりは変えない【仮 Q14】。
@@ -223,7 +226,7 @@
 
 #### Acceptance Criteria
 1. The 利用者向けの説明書（`dist/README.txt`・`book/`） shall アイコン化のしかた・アイコンのクリックで戻ること・アイコンが「^」の中に入っていることがあること・アイコンの出ないパソコンでは使えないことを載せる。
-2. The 互換の記録（`doc/compat-architecture.md`） shall 「仮の答え」のうち話し合いで決まったものを理由とともに載せ、「アイコンの左クリックとダブルクリック」の行を新しい働きに合わせる。
+2. The 互換の記録（`doc/compat-architecture.md`） shall 「仮の答え」のうち話し合いで決まったものを理由とともに載せ、「アイコンの左クリックとダブルクリック」と「窓を見せていないゴーストのアイコン」の行を新しい働きに合わせる。
 3. The 網羅台帳 shall `\![set,windowstate,minimize]`・`OnWindowStateMinimize`・`OnWindowStateRestore`・`icon.minimize`・`hidebutton.caption` と、`Status`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` の該当する記述を、実物の動きに合わせる。
 4. The 網羅台帳 shall `alwaystrayiconvisiblebutton.caption` の行に、対応しないことと、その理由（areka はアイコンをいつも出すこと・正典の対応が Materia と CROW だけであること）を書く【仮 Q8】。
 
