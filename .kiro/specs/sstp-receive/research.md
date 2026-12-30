@@ -332,3 +332,57 @@ A を勧める。B は話し合いで決める。
 - hyper へ継ぎ足した流れを渡す書き方。部品の名前は tokio の知識で書いた。`areka-mcp` での組み立ては試していない。
 - SSP の実際の動き。「測る」の議題は 1 つも測っていない。
 - `makoto-dll-host`・`property-catalog-lists`・`tasktray-*` の設計は、SSTP に関わる所だけを検索して読んだ。
+
+## 13. 設計のための調べ（2026-12-30・設計の段）
+
+- **対象**: 今在る受け口・kanade・MCP の広げ方（統合の調べ）。要件は承認済み。
+- **読んだ物**: `areka-mcp`・`areka-kanade`・`areka-talk`・`areka-ghost`・`areka-runtime`・`areka` の該当のソース、隣の spec 12 本の設計、ukadoc の SSTP の頁（`req_res`・`method_send`・`method_execute`・`http`）、`\![execute,dumpsurface]`、SHIORI/3.0 の応答、`uniqueid`。
+- **使ったスキル**: `kiro-spec-design`（手順と規則）、`japanese-writing`（文の決まり）。
+
+### 13.1 この文書の前の章から変わった所
+
+| 章 | 前の見立て | 設計の段で分かったこと |
+| ---- | ---- | ---- |
+| 7.2（`Option: notify`） | パラレルの流れに別の表を足せば乗る（2〜3 タスク） | **乗らない。**流れの受け口の並び（`crates/areka-session/src/runtime_boot.rs:126` の `parallel_sinks`）に、`raise`・`notify`・`raiseother`・`notifyother`・`get,property`・`set,property` の受け口が 1 つも無い。`ScriptRaiseCueSink` は `begin_talk` の番号が無いと送らず、kanade は今のトークの番号と違う `ScriptRaise` を捨てる。再生を通さず、タグごとの働きを直に呼ぶ形に変えた |
+| 7.3（`uniqueid` の位置） | 起動の並びを固定するテストが多く、危険は中 | 殻は一括の最後の往復の答えだけを入れ直す（`actor.rs` の `execute_batch`）。`OnInitialize` の答えの一括の先頭に NOTIFY を足せば、相は増えない。設定の既定を「送らない」にすると、kanade のテストの並びも変わらない |
+| 4.3（橋） | `bridge.rs` の型を総称にする | 型の引数に既定の `ToolOutcome` を付ければ、今の呼び手は書き換えずに済む |
+| 8 章の 3（結果の型） | 腕と殻の両方で受け付けを判定する | `nobreak` では食い違う。腕が結果を `State` に置き、殻が 1 度だけ読む形にした |
+| 6 章（`SetProperty`） | `ghost_layer_port` で書く | `app/settings/apply.rs:106` の `seat_kvs` が、終了で書きを待つ札まで持つ。これを使う |
+
+### 13.2 見つけた危ない所
+
+1. **書きの列の送り口を実行系の外に置くと、終了が終わらない。**`GhostRuntime` の終了は、送り口が全部落ちて列が終わるのを `join` で待つ（`crates/areka-ghost/src/runtime.rs:448`）。`GhostRuntime` や UI が複製を持つと止まる。
+2. **`DumpSurface` の `prefix` には 3 つの抜けが在る。**`..`、絶対の道（`Path::join` が元の道を捨てる）、`:`（NTFS の別の流れ）。最後のファイルの道で調べる。
+3. **要求の台本へ切り替えたとき、応答の元のイベントが付いてしまう。**`step_with` は、応答の入力から元のイベントを控えて再生の開始へ付ける。切り替えたときは付けない印が要る。
+4. **post の見分けが送り主の名前で行われている**（`kanade/schedule/sstp.rs:228`）。SSTP の台本の `OnTranslate` は `Sender: areka` を名乗るので、送り手の種類で見分ける形に直す。
+5. **`uniqueid` の値は、今のままだと trace の記録に出る。**`shiori_request` が Reference を全部書くためである。ほかの記録・`get_log`・panic の知らせ・補助プロセスの記録には、要求の中身を書く所が無かった。
+6. **areka の合成は、原点より左と上を初めから切る**（`crates/areka-emo-compose/src/plan_bounds.rs` の説明）。`DumpSurface` の `ゼロ位置切り出し` は、0 でも 1 でも同じ絵になる。
+
+### 13.3 まとめ直し
+
+- **一般化**: `COMMUNICATE` と `GIVE` は「決まった名前のイベントを 1 つ送る要求」で、`SEND` の `Event` の特別な場合である。読みの段で同じ値に直し、後ろの道を 1 つにした。応答の台本・待つ列・断り・印・中断は、分けて作らなくてよい。
+- **作るか使うか**: SSTP の読み書きを行う既製のクレートは使わない（新しい外部クレートを足さない決まり）。文字コードは `encoding_rs`、接続は tokio、HTTP は hyper、組のヘッダは `PassThru`、書きは `seat_kvs` と `write_queue`、絵は `compose_alone` と `encode_png` を使う。
+- **簡単にした物**: メソッドごとの kanade の依頼、`Option: notify` のための再生の種類、一覧の写し、`EventId` の新しい種類、要求の生の記録は作らない。
+
+### 13.4 設計の決め
+
+| 決め | 選んだ形 | 引き換え |
+| ---- | ---- | ---- |
+| クレート | `areka-sstp`（encoding_rs だけ） | `structure.md` の登記が 1 つ増える |
+| HTTP と Owned | HTTP では、どの ID でも Owned にしない | 正典と違うかは測るまで分からない。要件 17.2 の直しが要る |
+| 一覧の走査 | 頼まれるたびに、名前つきのスレッドでフォルダを読む | 遅い置き場では 408 になりうる。UI は止まらない |
+| ID の作り | 標準の `RandomState` 2 つで 128 ビット | 標準ライブラリは、暗号に使える強さを約束していない。相手が同じ PC のアプリに限られ、得られる力も小さいので足りる |
+| 種類の語 | `Event` の応答には付けない | MCP の `raise_event` とそろう。SSP の値は未測 |
+
+### 13.5 設計の審査の結果
+
+- 1 回目で直した所: `SetProperty` と `Option: notify` の書きの道（13.2 の 1）、HTTP の `SecurityOrigin` の元、要件との対応表のまとめ。
+- 2 回目: 要件の 150 の項目が全部、対応表に在る。境界・ファイルの置き場・部品の名前の抜けは無い。
+- 要件の作り直しが要る矛盾は無い。設計の答えと文が合わない所は 17.2・17.3・17.6・Q16 だけで、`design.md` の「未決の点」の 1 に直しの文を書いた。
+
+### 13.6 確かめていないこと
+
+- ビルドとテスト。型・関数・行番号は目で読んだだけである。
+- `tokio::io::join` と `chain` でつないだ流れを hyper へ渡せること（tokio 1.54.1・hyper 1.13.1）。
+- `surfaces*.txt` に書かれた番号だけを集める関数が、今の公開の口から作れるか。
+- Windows での切断の動きと `GetACP` の値、SSP の動きの全部。
