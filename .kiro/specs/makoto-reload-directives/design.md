@@ -546,6 +546,8 @@ pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 
 偽の相手は、上流の `makoto_test_support.rs`（合図まで止まる・終わらせた回数を数える）を使う。`planner` は、呼ばれた側とフォルダを控え、フォルダの名前を台詞に足す偽の DLL を返す。時計は待たない。上限 0 で「期限が来た」を、上限 60 秒と合図で「降ろしの途中」を作る。
 
+`areka-session` と `areka` のテストの席は、本番の入口と偽の SHIORI で起きるので、`planner` を持たない。席を起こした後に、`MakotoControl` の試験用の口（`test-support`）で `planner` と上限を差し替える。
+
 | ファイル | 確かめること | 要件 |
 |---|---|---|
 | `makoto_control_tests.rs` | 命令の表の 6 欄の状態・`swap` の中身・記録。`unload` と `load` が両側に効く。`unload,load,unload` の列が順に全部行われる。`load` の読み込みが止まっていても次の `unload` が始まる。降ろしの途中は `planner` が呼ばれず素通し。片側だけ降ろし終わっても、もう片側が残る間はどちらの側の `planner` も呼ばれない。上限 0 で終わらせる手 1 回・`warn` 1 件の後に載る。読み込みの失敗が結果に残り、次の `reload` で使える。1 本が失敗しもう 1 本が読み込み中のうちに `unload` が来ても、失敗が前の操作の結果に残る。`planner` なしで `info`。0 本で `load` しても警告なし。`cancel` で残りを捨てて `info` 1 件・2 回目と `Drop` では書かない | 1.2, 1.5, 2.1–2.6, 3.1–3.4, 5.1, 5.4, 6.1–6.4, 8.1 |

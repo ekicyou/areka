@@ -113,9 +113,10 @@
   - `hooks::set_shell_dir` は、書き換えに成功した後で付け直しを呼ぶ。切り替えか読み直しかは、書き換えの前に読む。進める口は、台本の要求を渡す取り出しの系の最後で呼ぶ
   - 終わった操作に失敗した DLL があれば、ゴーストの一覧の名前を付けた `makoto_op_load_failed` を `error` で 1 件書く
   - `areka-ghost` に機能 `test-support` を足して偽の相手を公開し、`areka-session` の `test-support` と dev-dependencies から引く。`areka-session` の `makoto_test_support.rs` も `areka` のテストへ公開する。`Cargo.lock` が動かないことを確かめる
+  - `MakotoControl` に、DLL を決める手と上限を差し替える試験用の口を足す（`#[cfg(any(test, feature = "test-support"))]`）。席は本番の入口と偽の SHIORI で起きるので、差し替えないと手が無く、付け直しも載せる命令も DLL を読み込まない。試験は席を起こした後に、この口で偽の手を入れる。5.1〜5.4 と 6.1 も使う
   - `makoto_ops_tests.rs` で、本物の差し替えの相を通して別のシェルへ切り替えた後、`OnShellChanged` の返事に新しいシェルの語だけが付くことを固定する。前のシェルの語が付くと赤になる。途中の席が無ければ時刻を預けないことと、`makoto_op_load_failed` の欄と件数も固定する
   - 完了の状態: 上のテストと、シェルの切り替えと読み直しの今のテストが緑で、`frame/switch.rs` と `shell_balloon_switch.rs` に差分が無い
-  - _Boundary: makoto_ops・hooks・reload の drain・ghost_session_handle（席へつなぐ統合のタスク）_
+  - _Boundary: makoto_ops・hooks・reload の drain・ghost_session_handle・MakotoControl（試験用の口だけ）（席へつなぐ統合のタスク）_
   - _Depends: 3.4_
   - _Dispatch: standard — 呼ぶ所と順は設計が決めるが、席へ渡す口と試験の仕掛けを新しく書く_
   - _Requirements: 1.7, 4.1, 4.2, 4.3, 4.5, 4.6, 4.9, 6.1, 8.1, 9.2_
@@ -190,7 +191,7 @@
   - _Requirements: 1.7, 5.6, 10.5_
 
 - [ ] 6.4 網羅台帳・互換の記録・構成の文書を、実装に合わせる
-  - `sakura-script.toml` の 3 つの命令の行を実装済みにし、説明を直す。`assets.toml` の「トランスレータ」の行の説明を、付け外しまで実装済みに直す。台帳から作る報告を作り直す。`owner` と `owner_count` が「実装を始める前に」の 2 のとおりかも確かめる
+  - `sakura-script.toml` の 3 つの命令の行を実装済みにし、説明を直す。`assets.toml` の「トランスレータ」の行の説明を、付け外しまで実装済みに直す。台帳から作る報告を作り直す。`owner` と `owner_count` が「実装を始める前に」の 2 のとおりかを確かめ、まだなら、ここで直す
   - `doc/compat-architecture.md` の §8 に、要件 10.4 の点を 1 つの見出しの下に書く。加えて、降ろしの途中は `OnShellChanged` の返事に間に合わない例外、起動の台詞の中の命令は行うこと、付いている `load` の本文の読み方の理由を書く。6.3 で分かった SSP との違いも足す
   - `structure.md` に、`runtime_shutdown.rs` と `makoto_control.rs` の役目を足す
   - 要件 10.2〜10.4 が文書を求めるので、コードの外でもタスクに置く
