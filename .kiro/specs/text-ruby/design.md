@@ -91,13 +91,13 @@ graph TB
 | 1 合図 | 今の汎用の合図（長さ 0）の直後に、親文字の `Text` を 1 つ出す。`\q` の題は、`Choice.text` を親文字だけにし、直前に運搬名 `\q` の合図を組ごとに 1 つ出す | 口パク・題・バックログ・時刻の受け手を 1 つも直さない。`text-combine-upright` と同じ形である |
 | 1 中断位置 | 組の命令の「済んでいるはずの項目の数」を、出した合図の数にする | 今の「命令 1 つにつき 1」（`compile.rs:622`）では、親文字の途中でもタグの終わりを答える |
 | 2 組の持ち方 | 状態は番号の範囲の控え `RubyMarks`、配置の結果は字ごとの欄 `space`・`ruby` | `TextItem` と `Seam.tail` の型、時刻、装飾が今のまま動く |
-| 3 計画を通す条件 | 区間の全文（使えなければ届いた字）に組があれば `Typeset` の道を通す | 組の後ろの字で前の字の行が変わりうるので、届く前から同じ道を通す |
+| 3 計画を通す条件 | 区間の全文か届いた字の控え `RubyMarks` が空でなければ（`groups` か `tails` に組が在れば）`Typeset` の道を通す | 組の後ろの字で前の字の行が変わりうるので、届く前から同じ道を通す。`\C` で組が丸ごと切れた後も、残った字が動かない |
 | 4 組の段 | 「文節 → 単位 → 組 → 1 字」の順に試す | 組の前後の字がくっついた長い単位でも組が割れない |
 | 5 切れた組 | 切った親文字を控えに残し、空きと受け持ちは元の組から計算する | 残った字だけで組み直すと、残った字が動く |
 | 6 行送り | 測り手を呼び出しの間だけ包む `SpacedMetrics` が、書かれた行送りと字の間隔を答える | 配置・`\n`・`\_l`・帯が読む口が今のまま替わる。描き手に古い値が残らない |
 | 7 字間 | 行の TextLayout の字間（`SetCharacterSpacing`）で、配置の位置へ合わせる | 下線・当たり・動きが 1 つの行から出る |
 | 8 ルビの描き | ルビの字ごとの小さな TextLayout を、印と同じ順の数え方で字の絵へ振り分ける | 筆の効果を読まないので、ホバーの色が付かない。字間の効き方にも頼らない |
-| 9 切り抜き | 行の矩形が文字の領域に入っているかどうかで、ルビを「描かない・領域で切る・面の端まで描く」に分ける | 自動・手動のどちらの送りでも、隠れた行のルビが残らない |
+| 9 切り抜き | 行が見えている先頭の行より前か、文字の領域と重なっているかで、ルビを「描かない・領域で切る・面の端まで描く」に分ける | 自動・手動のどちらの送りでも、隠れた行のルビが残らない |
 | 10 字の枠 | 横書きの字の枠は、基線の `0.88 × 字の大きさ` 上から始まるとする | 和文の書体の普通の比。測りで外れたら式の定数だけを替える |
 | 11 あふれ | ルビを、あふれの判定と `ink_top_inset` に数えない | 決め 5（1 行目を動かさない）を保つ |
 | 12 狭いときの記録 | 配置を作り直したフレームだけで、場所ごとに 1 件を `warn!` で残す | 毎フレームの手間が増えない |
@@ -190,8 +190,8 @@ crates/areka-sakura/src/
 ほかのクレート:
 
 - `areka-parsers`: `balloon/model.rs`（862 → 約 890・先約 910）と `balloon/parse.rs` に生の値 2 つ。`sakura/lexer.rs`（509）と `sakura/text_ends.rs`（38）に引数の字の終わり。`sakura/mod.rs` の公開。
-- `areka-sakura`: `compile.rs`（922 → 約 945・先約 985）は呼び出しと `surface_follows` の腕、`break_position.rs`（155 → 約 175）、`strict.rs`（296 → 約 335）、`lib.rs`。
-- `areka-runtime`: `consumer_ledger.rs`・`consumer_ledger_test_support.rs`・`impact_table.rs` に 1 行ずつ、`balloon_props_derive.rs` の `lines`。
+- `areka-sakura`: `compile.rs`（922 → 約 945・先約 985）は呼び出しと `surface_follows` の腕、`break_position.rs`（155 → 約 175）、`strict.rs`（296 → 約 335）、`contract.rs`（運搬名の定数）、`lib.rs`。
+- `areka-runtime`: `consumer_ledger.rs`・`consumer_ledger_test_support.rs` に 2 行ずつ、`impact_table.rs` に 1 行、`balloon_props_derive.rs` の `lines`。
 - `areka`: `mcp/check_script_judge.rs`（187 → 約 200）。テストは `mcp/dump_balloon_gpu_tests.rs` に 1 本。
 - 文書: `doc/compat-architecture.md` §8、`doc/impact-tiers.md`、`doc/parallel-script.md`（流れの中では働かないタグの表）、`doc/ssp-mcp/areka-tools.md`。
 
@@ -233,7 +233,7 @@ flowchart TD
     F -- 入らず 行が空 --> K
 ```
 
-- 組と前後の字がくっついて 1 つの長すぎる単位になり、単位が組で始まるときは、今の長すぎる単位と同じに行を送ってから組を置く。組だけの単位では送らない（要件 4.4 の「今の行の続きから」）。
+- 組と前後の字がくっついて 1 つの長すぎる単位になり、単位が組で始まるときは、今の長すぎる単位と同じに行を送ってから組を置く。ただし、組だけでも 1 行に入らないときは送らず、今の行の続きから置く（要件 4.4）。
 - `\_l` の直後は行が空なので、入らない組もその位置に分けずに置く。このときだけ、組の途中では絶対上限の門（`layout_scan_glyph.rs:151`）を通さない。
 
 ## Requirements Traceability
@@ -359,7 +359,7 @@ pub fn read_title(disp: &str) -> Title;
 | ルビが無い | 汎用の合図 → `Text(親文字)`。文字の層は組を作らない | 同上 |
 | `\q["\![text,ruby,命,ひととき]へ",ID]` | 運搬名 `\q` `[0, 1, ひととき]` → `Choice { text: "命へ" }` | 進めない |
 
-- 運搬名 `\q` の引数は、始まりの書記素の番号・親文字の書記素の数・ルビの 3 つで、組 1 つに 1 つ出す。名前が `\` で始まる `\!` は台本から書けないので（`doc/compat-architecture.md` の「名前が `\` か `areka.` で始まる `\!`」の行）、作者の台本とは混ざらない。段の表は頭の `\` を外して `\q` の行を引く（`impact_table.rs` の `impact_of_command`）。
+- 運搬名 `\q` の引数は、始まりの書記素の番号・親文字の書記素の数・ルビの 3 つで、組 1 つに 1 つ出す。名前が `\` で始まる `\!` は台本から書けないので（`doc/compat-architecture.md` の「名前が `\` か `areka.` で始まる `\!`」の行）、作者の台本とは混ざらない。名前は `contract.rs` の定数 `CHOICE_RUBY_CARRIER` に置く。段の表は頭の `\` を外して `\q` の行を引く（`impact_table.rs` の `impact_of_command`）。
 - 警告は `compile` の段だけで出す。イベントは `ruby_base_missing`・`ruby_text_missing`・`ruby_extra_ignored` で、欄 `tag` に書かれた引数の列（題では綴り）、最後の 1 つは欄 `extra` に使わない引数を入れる。`check_script` は `compile` を呼ばないので、検査で警告は出ない。
 - 親文字の在る組は、`surface_follows` で「時間を使う命令」に入れる。
 - パラレルの流れの中の組は、今の `read_in_flow`（`parallel.rs`）が読み捨てる。変更は要らない。
@@ -386,7 +386,7 @@ pub fn bracket_arg_char_ends(spelling: &str, arg: usize) -> Vec<usize>;
 
 #### 検査
 
-- 受け手の表に `("text", Some("ruby"), TextLayer)` と見本、段の表に「文字」の `text,ruby` を「低」で足す。
+- 受け手の表に `("text", Some("ruby"), TextLayer)` と `(CHOICE_RUBY_CARRIER, None, TextLayer)` の 2 行とそれぞれの見本、段の表に「文字」の `text,ruby` を「低」で足す。
 - `strict.rs` に、`RubyFault` から検出点を引く `ruby_points(name, args)` と `title_points(disp)` を置き、`compile` の `Tracer` と `check_script_judge.rs` の両方が呼ぶ。題の誤りの範囲は `\q` のタグ全体になる。
 
 | 誤り | 検出点（`check-script-arg-checks` と同じ名前） | 文面の定数 |
@@ -458,7 +458,7 @@ pub(crate) struct RubyGroup {
 /// つなぎ目の残り（`Seam.tail`）の中の、まだ届いていなかった組。
 pub(crate) struct TailRuby { pub at: Range<usize> /* tail の添字 */, pub ruby: Arc<[Arc<str>]> }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]   // TypesetPlan が Eq なので、RubyGroup・TailRuby にも Eq を付ける
 pub(crate) struct RubyMarks {
     groups: Vec<RubyGroup>,                  // start の昇順・重ならない
     tails: BTreeMap<usize, Vec<TailRuby>>,   // つなぎ目の手前の字の数 → その tail の組
@@ -478,7 +478,7 @@ pub(crate) struct PendingRuby { start: usize, len: usize, ruby: Arc<[Arc<str>]> 
 | `clear_content`（`state_decoration.rs:358`） | 空にする。`\c` と台詞の頭の両方が通る |
 | `start_append`（`state_append.rs:87`） | 残す数 `keep` より後ろの組を捨てる。`keep` をまたぐ組は `kept` を縮め、切った字を `cut` の頭へ移す。`tails` は鍵が `keep` 以下の物だけを残す |
 | `push_seam`（同 `:107`・3 つの呼び手） | `tail` と同じ字の列を同じ順にたどり、その中で**始まる**組を `tails` に入れる。古いつなぎ目に当たったら、その `tails` もつなぐ。始まりが `tail` の前に在る組は `cut` が持つので入れない |
-| `take_rest`（`state_reroute.rs:58`） | `keep` より後ろの組を、番号をずらして移す。またぐ組は 2 つに分ける |
+| `take_rest`（`state_reroute.rs:58`） | `keep` より後ろの組を、番号をずらして移す。またぐ組は 2 つに分け、移した側の `cut` は空にする。移した範囲のつなぎ目は今と同じく捨てるので、その `tails` も捨てる |
 | `begins_with`（`lookahead.rs:124`） | 届いた `groups` が全文の先頭と同じで、届いた `tails` が全文にも同じ中身で在ることを足す |
 
 - 空回し（`rehearsal_copy`）は同じ `apply_cue` を通るので、全文にも同じ控えができる。組は 1 つの合図で全部届くので、届いた側だけに組の一部が在ることは無い。
@@ -492,7 +492,7 @@ pub(crate) struct PendingRuby { start: usize, len: usize, ruby: Arc<[Arc<str>]> 
 2. **残った親文字の空きと受け持ちは、元の組から計算する**。`cut` が切った字を持つので、元の組の長さが測れる。
 3. **単位・文節の長さは、`tail` をつないだ元の長さで測る**。`tail` の頭の `cut` の分は組の空きつきで、`tail` の中で始まる組は `tails` を見て組の長さで足す。
 4. **受け持ちの親文字が残っていないルビは出さない**。
-5. **足した字は、残った最後の親文字の終わりと、残ったルビの終わりの遠い方の後ろから置く**。組が全部残ったときは、今と同じく組の終わりの後ろから置く。
+5. **足した字は、残った最後の親文字の終わりと、残ったルビの終わりの遠い方の後ろから置く**。組が全部残ったときは、今と同じく組の終わりの後ろから置く。足した字が行に入らないか行頭に置けないときは、`text-typesetting` の要件 8.4・8.5 に従い、残った字を動かさずにつなぎ目で行を分ける。続けて書いたときと行が変わることがあり、全数検査の期待もこれに合わせる。
 
 幅は全角を 1 とし、`[ ]` は親文字の位置と長さ、`{ }` はその字の始まりから測ったルビの位置である。
 
@@ -543,7 +543,7 @@ impl TypesetPlan {
 pub struct GlyphSpace {
     pub lead: f32,    // 字の手前の空き（advance に含む）
     pub trail: f32,   // 字の後ろの空き（advance に含む）
-    pub gap: f32,     // 同じ行の次の字との間隔（advance に含まない・次の字が無ければ 0）
+    pub gap: f32,     // 同じ行の次の字の始まり −（この字の始まり ＋ advance）。次の字が無いか、何も足していなければちょうど 0
 }
 pub struct RubyChar { pub text: Arc<str>, pub offset: f32 /* 親文字の inline_pos から */, pub advance: f32 }
 pub struct PositionedGlyph { /* 既存の欄 */ pub space: GlyphSpace, pub ruby: Option<Arc<[RubyChar]>> }
@@ -559,7 +559,7 @@ impl RubyShapes {
 組 1 つの計算は次のとおりである。`S` は親文字を並べた長さ、`R` はルビを並べた長さ、`W` は組が行の中で取る長さとする。
 
 1. 親文字の幅は今の `glyph_style_advance`、ルビの幅は同じ見た目の大きさを半分にした `TextLook` で `advance_styled` に聞く。
-2. `S` ＝ 親文字の幅の和 ＋ 字の間の `letter_gap`、`R` ＝ ルビの幅の和、`W` ＝ `max(S, R)`。
+2. `S` ＝ 親文字の幅の和 ＋ 字の間の `gap_after`、`R` ＝ ルビの幅の和、`W` ＝ `max(S, R)`。
 3. 並びを「広げる単位」に分ける。半角の英数字と記号（U+0021〜U+007E）の続きと、その間に挟まれた半角の空白は 1 つの単位、ほかは 1 字が 1 単位である。
 4. 短い方の単位の数を `n` とし、`g ＝ (W − 短い方の長さ) ÷ n` を求め、各単位の両側に `g ÷ 2` ずつ空ける。字の間は `g`、両端はその半分になる。
 5. 親文字の `advance` は「空き ＋ 字の幅 ＋ 空き」とする。続く親文字の `advance` は隙間なくつながるので、帯・押せる範囲・動きの中心は今の式のままで組の長さに合う。
@@ -586,25 +586,26 @@ impl RubyShapes {
 | `gap` | 次の字が同じ行に続くときに空ける長さ |
 | `shapes` | 組の形（組の無い計画では空） |
 
-- 字を置いたら `line_end ＝ 位置 ＋ advance` とし、`gap ＝ gap_after(大きさ, advance)` を求め、`gap` が 0 でなければ `inline_pos ＝ line_end ＋ gap`、0 なら `inline_pos ＝ line_end` とする。間隔が 0 のときは足し算をしないので、今の出力とビットまで同じになる。
-- `gap_after(h, advance)` は `max(letter_gap(h), −advance)` である。負の間隔で字が後戻りしない（要件 8.5）。
+- 字を置いたら `line_end ＝ 位置 ＋ advance` とし、`gap ＝ gap_after(大きさ, 字の幅)` を求め、`gap` が 0 でなければ `inline_pos ＝ line_end ＋ gap`、0 なら `inline_pos ＝ line_end` とする。間隔が 0 のときは足し算をしないので、今の出力とビットまで同じになる。
+- `gap_after(h, w)` は `max(letter_gap(h), −w)` である。`w` は組の空きを含まない字の幅で、組の形の計算も同じ関数を使う。負の間隔で字が後戻りしない（要件 8.5）。
 - 次の字を同じ行に置いたときだけ、手前の字の `space.gap` に `gap` を書く。行末の字の `gap` は 0 のままで、行頭の字の前には何も足さない。
 - 折り返しの判定は今の式のまま `inline_pos ＋ advance` を比べる。`inline_pos` は間隔を足した位置なので、後ろの間隔は数に入らない（要件 8.4）。ぶら下げの判定に使う `before_last` だけは `line_end` にする。
+- `unit_extent` の `before_last` の始めの値は、間隔を足した位置でなく `line_end` とする。句読点だけの単位も、間隔のせいでぶら下げを断られない。
 - `unit_extent` は、字と字の間に同じ `gap_after` を同じ順で足し、組の字は `shapes` の送り幅で足す。`segment_advance_sum` は組を渡さずに同じ関数を通るので、文節の折り返しにも字の間隔が効く。
 - `\_l` の `@` の基点は、行に字が在れば `line_end` とする。`\_l` は行を閉じるので、間隔を挟まない。
-- `Seam` の腕は、手前の字が切れた組の字なら、残ったルビの終わりと `line_end` の遠い方を新しい `line_end` にする。`gap` は残すので、つなぎ目にも字の間隔が入る（要件 8.10）。
+- `Seam` の腕は、手前の字が切れた組の字で、残ったルビの終わりが `line_end` より遠ければ、その差を `gap` に足し、`inline_pos ＝ line_end ＋ gap` とする。`line_end` は動かさない。前からの `gap` も残るので、つなぎ目にも字の間隔が入る（要件 8.10）。足した差は次の字を置いたときに手前の字の `space.gap` へ入るので、字間（`apply_spacing`）が同じ位置に描く。配置だけを動かすと、描いた字がルビに重なる。
 - 表示しない空白（`push_unshown`）は `line_end` と `gap` を変えない。
 
 ### 全文への接続（`actor_arrange.rs`・`lookahead.rs`）
 
 ```rust
 impl TalkLookahead {
-    /// 場所の今の区間の全文に組が在るか（全文が無いか、届いた内容と食い違えば偽）。
+    /// 場所の今の区間の全文の控えが空でないか（全文が無いか、届いた内容と食い違えば偽）。
     pub(crate) fn has_ruby(&self, place: &PlaceKey, arrived: &ActorTextState) -> bool;
 }
 ```
 
-- `arrange_lines` は、`typesetting` が既定でも、`has_ruby` が真か、届いた字に組が在れば、`TypesetRule { wrap, typesetting }` で `Typeset` の道を通す。どちらでもなければ今の場合分けのままにする。
+- `arrange_lines` は、`typesetting` が既定でも、`has_ruby` が真か、届いた字の控えが空でなければ（同じ `RubyMarks::is_empty` で見る）、`TypesetRule { wrap, typesetting }` で `Typeset` の道を通す。どちらでもなければ今の場合分けのままにする。`\C` が組の直前で切ると、組は `tails` にだけ残る。`groups` だけを見ると今の道に落ち、`tail` をルビの無い幅で測るので、残った字が前の行へ戻ることがある。
 - `has_ruby` は `has_motion` と同じく、先に控えが空かを見てから届いた内容と比べる。組の無い台詞に手間が増えない。
 - `anywhere` の `Typeset` が今の 2 つの計画と同じ行になることは、`text-typesetting` がモデルで差 0 と確かめている。`layout_ruby_tests` で、組の無い行が今の計画と同じになることを確かめる。
 - `typeset_basis` は `content_plan` で計画を作る。全文が使えないときの記録は今と同じ 1 件で、`typesetting` が既定のときだけ文を「ルビの組の折り返しで区間の全文を使えない」にする。全文が無いときは届いた字で計画する。組は 1 つの合図で全部届くので、形は変わらない。
@@ -664,23 +665,25 @@ pub(super) struct RubyPaint { glyph: u32 /* 行の中の受け持ちの字 */, o
 | 段 | 今 | 本 spec |
 |---|---|---|
 | ① 行の範囲 `line_range` | 行の箱と、行の TextLayout のインク | ルビを描く行では、ルビの枠とインクで `LineOverhang` を広げる。隣の行の範囲と重なってよい |
-| ② 面の余白 `needs_margin` | 動きが在るときだけ付ける | 届いた字か区間の全文に組が在る場所でも付ける |
+| ② 面の余白 `needs_margin` | 動きが在るときだけ付ける | 届いた字か区間の全文の `groups` に組が在る場所でも付ける（`tails` は見ない。描くルビが無いため） |
 | ③ 落ち着いた字の切り抜き `cut_to` | 余白が在っても文字の領域で切る | 下の `Free` の行だけ、ルビの側と行の向きの 2 辺を面の端まで広げる |
 
 ```rust
 pub(crate) enum RubyReach { Hidden, Region, Free }
-/// 送りの位置で置いた行の箱 `line`（文字の領域の座標・物理 px）が、寸 `region` の中に在るか。
-pub(crate) fn ruby_reach(line: PxRect, region: (u32, u32)) -> RubyReach;
+/// `line` は送りの位置で置いた行の箱（文字の領域の座標・物理 px）、`region` は文字の領域の寸。
+/// `shown` は、行の番号が見えている先頭の行（`first_visible_line`）以上かどうか。
+pub(crate) fn ruby_reach(line: PxRect, region: (u32, u32), mode: WritingMode, shown: bool) -> RubyReach;
 ```
 
 | 答え | 条件 | ルビ |
 |---|---|---|
 | `Hidden` | 行の箱が文字の領域と重ならない | 描かない（範囲を広げない） |
-| `Region` | 一部だけ重なる | 文字の領域の中だけに描く |
-| `Free` | 全部が中に在る（1 物理 px までの丸めは中とみなす） | 面の端まで描く |
+| `Free` | 重なっていて `shown` が真。左から右の縦書きではさらに、行の箱の右の辺が領域の中に在る（1 物理 px までの丸めは中とみなす） | 面の端まで描く |
+| `Region` | 重なっていて、`Free` でない | 文字の領域の中だけに描く |
 
+- 始まりの側を行の箱で見ない。横書きは最下行のインクを収めるために窓を上へ寄せ（`layout.rs:522` の `slide_ink_inside`）、見えている先頭の行の箱が、インクの上の空きの分まで領域の上へ出るためである。箱で見ると、その行のルビが欠ける。
 - 判定は `sync_lines` が送りの位置を決めた後に行う。ルビのはみ出しは行のはみ出しと別の列に集めておき（組の無いフレームでは空）、判定の後で合わせる。自動で送られた行も、矢印とホイールで隠れた行も、同じ 1 つの式で決まる。左から右の縦書きで、左へ隠れた列のルビが見えている列の手前に残ることも無い。
-- 広げる辺をルビの側に限るのは、下（縦書きでは次の列の側）へはみ出た本文を、余白に出さないためである。左から右の縦書きではルビの側と列の進む側が同じなので、全部が中に在る列だけに限ることが効く。
+- 広げる辺をルビの側に限るのは、下（縦書きでは次の列の側）へはみ出た本文を、余白に出さないためである。左から右の縦書きではルビの側と列の進む側が同じなので、右の辺が中に在る列だけに限る。
 - 押し出されて薄れる行（`text_scroll_out`）の切り直し `recut` は変えない。領域の外へ出たルビは、行が押し出された時に消え、本文だけが薄れる。
 - 余白込みの大きさが上限を超える場所では、今の `text_area` が余白を 0 にし、面ごとに 1 度警告する。文を「余白を付けず、動く字とルビを文字の領域の縁で切る」に替える。
 - 余白つきの面は文字の領域より大きいので、ルビを使う台詞では面のメモリが増える。動きを使う台詞と同じ量である。
@@ -761,9 +764,9 @@ fn tight_ruby(lines: &[PositionedLine], mode: WritingMode, size_of: &dyn Fn(Styl
 - `spacing_keys_tests`・`spacing_tests`: 受け付ける値と、9.4 が挙げる読めない値の全部。2 層の後勝ちとブレスの本体（9.1）。`SpacedMetrics` が、関数ごとに違う値を返す測り手の答えをそのまま返すこと。
 - `state_ruby_tests`: 消去・行き先の切り替え・印の直後が字でないとき（1.9）。空回しとの一致。つなぎ目が組の前・途中・直後・2 つ以上のときの `cut` と `tails`（5.7）。`\s` での分かれ方と、受け持つルビが無い側（5.11）。
 - `layout_ruby_tests`: 「組の形」の表の全部を 3 つの書字方向で（2.4〜2.8）。組の前後の切れ目、`「[命]。`、文節の境が組の中に落ちる台詞、1 行に入らない組と 1 字の組、`\_l` の直後、`anywhere` で組の無い行が今と同じこと（4.1〜4.6・4.8）。
-- `layout_ruby_seam_tests`: 台詞・切る位置・足す字・幅・禁則・字の間隔の全数で、残った字とルビの行・位置が変わらないこと。足した字がルビと重ならないこと（5.8〜5.10・11.4）。
+- `layout_ruby_seam_tests`: 台詞・切る位置・足す字・幅・禁則・字の間隔の全数で、残った字とルビの行・位置が変わらないこと。足した字がルビと重ならないこと。どの字でも「次の字の始まり ＝ 始まり ＋ `advance` ＋ `space.gap`」が成り立つこと（5.8〜5.10・11.4）。組の直前で切って組の無い字を足しても、既定の折り返しで残った字の行が変わらないこと。
 - `layout_spacing_tests`: `line_height` の数・`px`・`normal` を、自動の折り返し・`\n[half]`・`\_l[,1lh]`・大きさの違う字で（7.2〜7.6）。`letter_spacing` の `em`・`px`・負・後戻りの止め・印・絵文字の組・行頭と行末・ぶら下げ・つなぎ目（8.3〜8.6・8.10）。間隔 0 でビットまで同じこと（8.2）。
-- `viewbox_ruby_tests`: 3 つの書字方向で、送りの前後と手動の送りの `Hidden`・`Region`・`Free`（3.3・6.6）。
+- `viewbox_ruby_tests`: 3 つの書字方向で、送りの前後と手動の送りの `Hidden`・`Region`・`Free`（3.3・6.6）。インクの空きが 0 でない測り手で窓を上へ寄せたとき、見えている先頭の行が `Free` のままであること（`FixedMetrics` は 0 なので、これだけでは分からない）。
 - `strict_tests`・`check_script_judge_tests`（追加）: 10.1〜10.4 と、題の誤り。
 - `balloon_props_lines_tests`（追加）: `48px` と `1.9` の行の数（7.10）、`letter_spacing` で `char_width` が変わらないこと（8.12）。
 
@@ -774,7 +777,7 @@ fn tight_ruby(lines: &[PositionedLine], mode: WritingMode, size_of: &dyn Fn(Styl
 
 ### Pixel Tests（Windows・游ゴシックが無ければ失敗）
 
-- `ruby_readback_test`: `命`＋`ひととき`、`永久`＋`とわ` を 3 つの書字方向で描き、ルビの墨が親文字の墨より右・上に在り、重ならないこと（11.5）。1 行目のルビが余白に出て、画像の外に出ないこと（3.3）。行の間が 2px のとき、重なった両方の字の墨が残ること（3.5）。ホバー中のルビの色（6.4）。空きのある組の下線が 1 本で続くこと（6.5）。途中のフェードと跳ねで、ルビが親文字と同じ濃さ・同じずれになること（5.2・5.3）。`letter_spacing` の字の位置が配置と合うこと（8.9）。
+- `ruby_readback_test`: `命`＋`ひととき`、`永久`＋`とわ` を 3 つの書字方向で描き、ルビの墨が親文字の墨より右・上に在り、重ならないこと（11.5）。1 行目のルビが余白に出て、画像の外に出ないこと（3.3）。行の間が 2px のとき、重なった両方の字の墨が残ること（3.5）。ホバー中のルビの色（6.4）。空きのある組の下線が 1 本で続くこと（6.5）。途中のフェードと跳ねで、ルビが親文字と同じ濃さ・同じずれになること（5.2・5.3）。`letter_spacing` の字の位置が配置と合うこと（8.9）。`永久`＋`とわに` を「永」で切って「う」を足したとき、「う」の墨がルビと重ならないこと（5.10）。
 - `dump_balloon_gpu_tests`（追加）: 書き出した絵に、余白へ出たルビと行・字の間隔が入ること（6.7）。
 - 既定のバルーンの画素が変わらないことは、既存の画素のテストが見る（11.1・11.2）。
 
@@ -798,7 +801,7 @@ fn tight_ruby(lines: &[PositionedLine], mode: WritingMode, size_of: &dyn Fn(Styl
 
 合計は **27** である。内訳は、測りと基準の結果 1、キーの転記と値と警告 2、行送り・帯・`lines` 2、字の間隔の配置と当たり 2、字間の描きと鍵 1、タグの読みと合図 2、中断位置 1、検査と表 1、組の控え 2（控えとつなぎ目・移し替え）、計画 1、組の形 1、行の分け方 2（組の段・つなぎ目の全数検査）、全文への接続 1、ルビの描き 2（静止・途中の字）、余白と切り抜き 1、狭い行の記録 1、統合テスト 1、画素のテスト 1、折り返しの時間 1、文書と実機 1 とする。
 
-2 つのキー（要件 7〜9）を先に作り、ルビ（要件 1〜6・10）を後にする。ルビの側が字間の描きを使うためである。タスクを書く段で 30 を超えたら、この境で spec を分ける。
+2 つのキー（要件 7〜9）を先に作り、ルビ（要件 1〜6・10）を後にする。ルビの側が字間の描きを使うためである。
 
 ## Open Questions / Risks
 
