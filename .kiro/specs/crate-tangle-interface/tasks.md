@@ -301,7 +301,7 @@
   - _Dispatch: standard — 片付けの呼び方を替え、受け手の無いテストの World を直す_
   - _Requirements: 2.4, 3.2, 3.5, 3.10, 5.1, 5.11, 6.1_
 
-- [ ] 7.12 `wire_runtime` を起こす前と後に分け、引数 `boot_runtime` を消す
+- [x] 7.12 `wire_runtime` を起こす前と後に分け、引数 `boot_runtime` を消す
   - design.md の「prepare_runtime」のとおりに `prepare_runtime` と `PreparedRuntime::finish` を置き、`wire_runtime`・`BootRuntimeFn`・`RuntimeOutcome` の `ghost` と `wired` を消す
   - areka-session の `boot_wired` が、間で `boot_runtime` を呼ぶ。起こせなかったときは `PreparedRuntime` を落とし、seriko のスレッドが終わる
   - `wire_tests.rs` の 3 本を分けた形に直し、`zorder_wiring_tests.rs` の結線の行を探す字面を `finish` の呼び出しに替える。期待は変えない
@@ -412,3 +412,4 @@
 - 7.8: 9.x の文書で直す: `.kiro/steering/structure.md` の 503 行付近（areka-session が `BodySystems.stop_reactor` で土台を止めると書いている）と、`doc/compat-architecture.md` の 344 行付近（`session_end_drops_switch_reservation`・`session_end_after_fault_exit_keeps_mark` は `areka-session/src/session_end_tests.rs` に在る）。範囲外: `FrameFinalize` の `tooltip_frame` と重なりの順の系の間に名前で決めた順が無い。同じフレームで後から最前面の窓が上がると、ツールチップが次の確かめまで隠れうる（コードを読んで判断・`main` にも在る）。
 - 7.9: 9.4 で直す: `.kiro/steering/structure.md` の 312 行付近は、`ModulePolicy` が `boot_request.rs` に在ると書いている（今は `areka-interface` の `boot_context.rs`）。
 - 7.10: 9.4 で直す: `.kiro/steering/structure.md` の 305・364・503 行付近は、束が今も在ると書いている。
+- 7.12: 範囲外の揺れ（`alloc-talk-cage-flakes` の brief へ申し送る）: ほかのテストと並べた走りで 1 回だけ赤。`a_second_silent_second_change_round_trip_leaves_no_live_bytes` は −1,132（確保 55 回・解放 72 回）、`a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は長い → 短いに +260・短い → 短いに −260（回数の差は 5）。直後の 25 本まとめての走りは、単独で 3 回・ほかと並べて 2 回とも緑。このテストは今回分けた起動の関数を通らない。9.3 の検索の名前に `wire_runtime` を足す（コメントに約 25 か所・`frame/wiring.rs` のリンク 2 つを含む）。9.4 は `.kiro/steering/structure.md` の 343 行付近。

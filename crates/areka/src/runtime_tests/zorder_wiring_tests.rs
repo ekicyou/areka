@@ -52,7 +52,9 @@ fn the_boot_wires_the_channel_the_sink_and_the_handoff() {
         "入口の登録（配送の sinks）が名指しの受け口＋包んだ seriko と文字＋move と lifecycle の 2 本＋重なりの受け口＋説明書の受け口＋中断を禁じる旗の受け口＋切替の受け口＋シェル・バルーンの切替の受け口＋読み直しの受け口＋常に手前の受け口＋呼び出しの受け口＋バルーンの面の受け口＋他のゴーストとの線の受け口＋登録された受け口の複製の形になっていない"
     );
     assert!(
-        squeezed.contains("lifecycle_rx, zorder_rx,"),
+        squeezed.contains(
+            "RuntimeWiring::new( presenter, rx, move_rx, lifecycle_rx, zorder_rx, runtime,"
+        ),
         "受信端が受け渡し構造（RuntimeWiring::new）へ渡されていない＝取り出しの相が読む先が無い"
     );
 }
@@ -91,9 +93,8 @@ fn the_entry_point_carries_the_shell_setting_into_the_wiring() {
         "起動窓の戻り値がゴーストごとの結線（boot_ghost）へ渡されていない: {squeezed}"
     );
     assert!(
-        session
-            .contains("descript.author_dpi, descript.zorder_raw.as_deref(), kanade_stop, shell,"),
-        "重なりの生の値が結線（wire_runtime）へ渡されていない＝設定が台帳へ届かない: {session}"
+        session.contains("prepared.finish(descript.zorder_raw.as_deref())"),
+        "重なりの生の値が結線（finish）へ渡されていない＝設定が台帳へ届かない: {session}"
     );
 
     // 対照——落とし過ぎ／落とし漏れが無いこと。

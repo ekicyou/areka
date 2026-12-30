@@ -318,7 +318,7 @@ fn the_boot_seats_the_descript_base_before_inserting_the_wiring() {
 
     // 対照——落とし過ぎ／落とし漏れが無いこと。
     assert!(
-        code.contains("zorder_descript: Option<&str>,"),
+        code.contains("zorder_descript: Option<&str>)"),
         "説明文を落とす処理が本文まで落としている"
     );
     assert!(

@@ -930,6 +930,9 @@ B に次を足す。
 | 7.8 | `areka/src/session_tests/session_end_deadline_body_tests.rs` の許可表の `end_session_within(world, SESSION_END_SHIORI_LIMIT)` の 1 行 | 同じ表の 3 行（上限の定数で予算を作る・`reactor::stop` を渡す・`end_session_from` を呼ぶ） |
 | 7.10 | `areka-session/src/body_systems_tests.rs` の `busy_marks_refuse_update_first`・`registration_registers_one_seat_forgetter_per_seat_store`・`notices_and_body_slots_follow_the_boot_and_switch_order` | `areka-session/src/boot_switch_notices_tests.rs` の同じ 2 本と `notices_and_key_binding_follow_the_boot_and_switch_order`（束を渡す引数を外した。期待は同じ） |
 | 7.10 | `areka/src/session_tests/body_systems_tests.rs` の `register_body_registers_install_update_mcp_in_order`・`register_body_registers_the_readme_load_drain`・`body_systems_run_in_their_input_slots` | `areka/src/session_tests/register_body_order_tests.rs` の同じ名前（束を渡す引数を外した。期待は同じ） |
+| 7.12 | `areka-runtime/src/wire_tests.rs` の `wire_runtime_falls_back_to_unwired_on_missing_ghost_root` | 同じファイルの `prepare_runtime_returns_none_on_missing_ghost_root`（起動の関数が引数でなくなったので、`prepare_runtime` が `None` を返すことを見る。実行系と seriko を起こさない確かめは、起点の不在の警告が 1 件だけ残り、乱数の種の記録が無いことに替えた） |
+| 7.12 | 同じファイルの `boot_balloon_faces_reach_seriko_before_the_first_script`・`a_composite_boot_hands_the_borrowed_first_surfaces_to_naming`（起動の関数の中で台本を流し、失敗を返す） | 同じ名前（`prepared.sources()` へ台本を流して落とす。期待する記録は同じ）。1 本目に在った、起動の関数が失敗すると結線も不成立になる確かめは、`areka-session/src/ghost_seats_sender_drop_tests.rs` の `a_failed_boot_leaves_no_sender` が、本番の起動の入口を通して見る |
+| 7.12 | `areka/src/runtime_tests/zorder_wiring_tests.rs` の 2 本（結線の行の字面） | 同じ名前（`finish` の呼び出しと、`RuntimeWiring::new` の引数の並びを探す） |
 
 7.3 で消したテストは無い。
 

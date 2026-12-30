@@ -101,7 +101,7 @@ pub fn register_systems(world: &mut World) {
 /// 起動窓の準備が descript から**1 度だけ**読み取った値のうち、呼び手（`main`）が下流へ
 /// 配るもの。
 ///
-/// どれも `wire_runtime` へ渡る搬送値で、[`prepare_ghost_windows`] 自身は解釈しない。1 つの型に
+/// どれも起動の結線（`areka_runtime::prepare_runtime` と `finish`）へ渡る搬送値で、[`prepare_ghost_windows`] 自身は解釈しない。1 つの型に
 /// まとめるのは、同じ 1 度の読取から来た出所を型で示すため（別々に読み直すと、配置と重なりが
 /// 違う宣言を見うる）。
 #[derive(Clone)]
@@ -470,7 +470,7 @@ pub fn boot_inputs(world: &World, cfg: &ConfigInputs, boot_origin: BootOrigin) -
     }
 }
 
-/// 結線ありの起動が成立しなかった（理由は `wire_runtime` が `warn!`／`error!` で記録済み）。
+/// 結線ありの起動が成立しなかった（理由は `prepare_runtime` か `boot_runtime` が `warn!`／`error!` で記録済み）。
 #[derive(Debug, thiserror::Error)]
 #[error("ゴーストの起動の結線が成立しなかった")]
 pub struct BootWiringFailed;
@@ -683,10 +683,10 @@ impl BootTarget {
     };
 }
 
-/// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば
+/// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`prepare_runtime` → `boot_runtime` → `finish`）を試み、成立すれば
 /// 窓ごとの状態（マウス・メニュー・記憶・バルーンの選択・選択肢の送り）を新品で作って（入力の結線は
 /// `PendingSeatInput` に預け、席を据えるとき `bind_pending_input` が席の表へ移す）[`GhostSession`] を返す。成立しなければ `Err(BootWiringFailed)`
-/// （理由は `wire_runtime` が記録済み）で、World の状態には触れない。`shell` は入口が
+/// （理由は失敗した側が記録済み）で、World の状態には触れない。`shell` は入口が
 /// 取り出した起動のシェル（[`take_boot_shell`]）で、結線へそのまま渡す。
 fn boot_wired(
     world: &mut World,
@@ -705,48 +705,41 @@ fn boot_wired(
     let (kanade_stop, notices) = mpsc::channel();
 
     // UI 基盤・起動窓の後で、完成済み 5 トラック（seriko／sakura／emo-present／emo-text／actor）を束ねる
-    // 実 sink 結線を試みる。`wired=true` なら ghost／seriko ハンドルを終了処理へ運ぶ。
-    let outcome = areka_runtime::wire_runtime(
-        world,
-        wiring,
+    // 実 sink 結線を試みる。成立したら ghost／seriko ハンドルを終了処理へ運ぶ。
+    let prepared = areka_runtime::prepare_runtime(
+        &wiring,
         &descript.scopes,
         descript.author_dpi,
-        descript.zorder_raw.as_deref(),
-        kanade_stop,
         shell,
         &descript.default_surfaces,
-        crate::runtime_boot::boot_runtime,
-    );
-    if !outcome.wired {
-        return Err(BootWiringFailed);
-    }
+    )
+    .ok_or(BootWiringFailed)?;
+    // 停止通知の送出端を渡すことで、終了挨拶を再生し終えてから窓が閉じる。
+    let (runtime, boot) =
+        crate::runtime_boot::boot_runtime(world, wiring, prepared.sources(), kanade_stop, shell)
+            .map_err(|_| BootWiringFailed)?;
+    let outcome = prepared.finish(descript.zorder_raw.as_deref());
     // 切り替えの間、席はまだ前のゴーストの名を持つので、起こした実行系の名で記録する。
     tracing::info!(
         seat = target.seat.map(GhostSeatId::get),
-        ghost = outcome
-            .ghost
-            .as_ref()
-            .and_then(|(r, _)| r.mount().names.name.as_deref())
-            .unwrap_or(""),
+        ghost = runtime.mount().names.name.as_deref().unwrap_or(""),
         "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
     );
     // 実行系に結びつく窓側の結線（マウス・結線の知らせ・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
-    if let Some((runtime, boot)) = outcome.ghost.as_ref() {
-        let tables = outcome
-            .wiring
-            .as_ref()
-            .map(areka_runtime::frame::RuntimeWiring::property_tables);
-        ghost_session_runtime::rewire_runtime_consumers(
-            world,
-            target.seat,
-            target.origin,
-            (runtime, *boot),
-            ghost,
-            balloon,
-            tables,
-        );
-    }
+    let tables = outcome
+        .wiring
+        .as_ref()
+        .map(areka_runtime::frame::RuntimeWiring::property_tables);
+    ghost_session_runtime::rewire_runtime_consumers(
+        world,
+        target.seat,
+        target.origin,
+        (&runtime, boot),
+        ghost,
+        balloon,
+        tables,
+    );
     // バルーン選択肢対話配線: mpsc チャネル生成＋`BalloonWiring`／`ChoiceSelectionInbox` を預け、席を据えるとき
     // `bind_pending_input` が席の表へ移して席の `BalloonHover`／`ShellBoxHover` を空で置く。離脱の系の登録は [`register_systems`]、
     // ハンドラ装着は [`prepare_ghost_windows`] が組む閉包の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
@@ -754,7 +747,7 @@ fn boot_wired(
     // （`wire_mouse_input` と同じ gating）。
     areka_input::balloon::wire_balloon_choice(world);
     Ok(GhostSession {
-        ghost: SeatGhost::new(outcome.ghost, outcome.seriko_sink, ghost_dir),
+        ghost: SeatGhost::new(Some((runtime, boot)), outcome.seriko_sink, ghost_dir),
         seated: SeatedSession {
             notices,
             seriko: outcome.seriko,
