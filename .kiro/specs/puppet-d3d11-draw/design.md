@@ -32,7 +32,7 @@
 ### This Spec Owns
 
 - クレート `areka-puppet-draw`（`publish = false`）: テクスチャの表・描き手・マスクの補正・節へ載せる口・確かめ用のプログラム・参照の絵との照合。
-- `nicxlive-sys` の関数 `nicx_frame_mask_source_outside` と、`nicxlive` の `ApplyMask::outside_matrix`。足すだけで、今ある口は変えない。
+- `nicxlive-sys` の関数 `nicx_frame_mask_source_outside` と、`nicxlive` の `ApplyMask::outside_matrix`。足すだけで、今ある口は変えない。着地した `nicxlive` に無ければ、`TextureHandle::new` と `get` も足す。
 - Midori の 3 状態の値と参照の絵（`crates/areka-puppet-draw/tests/midori/`）。
 - 上流への issue の下書き（`.kiro/specs/puppet-d3d11-draw/upstream-issue.md`）。
 - `tech.md` と `structure.md` への追記（文面は「steering に足す文」）。
@@ -188,6 +188,7 @@ crates/areka-puppet-draw/
 │       ├── mod.rs             # 直列の錠・モデルの置き場・実の GPU・画面の外での読み戻し・画素の比べ
 │       ├── midori_reference_test.rs  # 3 状態の照合・記録が 0 件
 │       ├── other_models_test.rs      # Aka の 5 フレーム・Aka と Arch-chan の既定
+│       ├── small_models_test.rs      # 自作の小さい INX: 入れ子・合成の子・合成の四角形をマスクの元にする形
 │       ├── lifecycle_test.rs         # 2 体・大きさの変更・大きさ 0・装置の失い・後始末
 │       ├── upstream_mask_test.rs     # 補正を外す時期を赤で知らせる
 │       └── measure_tests.rs          # #[ignore] の計測（CPU と GPU の時間・テクスチャの量）
@@ -215,6 +216,7 @@ crates/nicxlive/tests/
 - `crates/nicxlive-sys/src/raw.rs` — `tools/nicxlive-bindings.ps1` で作り直す（手で直さない）。
 - `crates/nicxlive/src/renderer.rs` — `with_commands` で `Frame` を作るときに読み口を呼び、答えを控える。
 - `crates/nicxlive/src/frame.rs` — `ApplyMask::outside_matrix` を足し、`OwnedFrame` の写しに答えを含める。
+- `crates/nicxlive/src/host.rs` — `TextureHandle` を作る口が着地した `nicxlive` に無い場合だけ、`new` と `get` を足す。
 - `crates/tool-bindings/src/areka-puppet-draw.txt`・`areka-puppet-draw.dev.txt` — 新しい指示書。
 - `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に 2 つを足す。
 - `Cargo.lock` — `areka-puppet-draw` の 1 件が加わる。外のクレートは増えないので、`THIRD-PARTY-NOTICES.md` は変わらない見込みである。
@@ -284,7 +286,7 @@ stateDiagram-v2
 
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
-| MaskScopeReader | nicxlive-sys・nicxlive | マスクの元が今の合成に属さないとき、メインでの行列を返す | 6.2, 6.8, 6.9, 6.10 | 上流のノード (P0) | Service |
+| MaskScopeReader | nicxlive-sys・nicxlive | マスクの元の行列が今の描き先に合わないとき、メインでの行列を返す | 6.2, 6.3, 6.8, 6.9, 6.10 | 上流のノード (P0) | Service |
 | Input（`input.rs`） | 描き手 | 命令の列の自前の型 | 13.7, 11.5 | なし | Service |
 | TextureTable（`textures.rs`） | GPU | テクスチャの作成・更新・解放 | 7.1〜7.5, 7.7, 7.8, 2.8, 8.1 | D3D11 (P0) | Service, State |
 | Gpu（`gpu.rs`・`shader.hlsl`） | GPU | シェーダー・状態・バッファ・文脈の番人 | 2.1〜2.4, 2.7, 3.1〜3.4, 11.2 | D3D11・D3DCompile (P0) | Service |
@@ -301,17 +303,19 @@ stateDiagram-v2
 
 | Field | Detail |
 |---|---|
-| Intent | ApplyMask のマスクの元が、そのとき描いている合成に属するかを返し、属さないときはメインの描き先での行列も渡す |
-| Requirements | 6.2, 6.8, 6.9, 6.10 |
+| Intent | ApplyMask のマスクの元の行列が今の描き先に合わないとき、メインの描き先での行列を返す |
+| Requirements | 6.2, 6.3, 6.8, 6.9, 6.10 |
 
 **真偽だけでなく行列を返す理由**: 合成の中で出てくる上流の行列は、マスクの元がどの合成の子かによって意味が変わる（合成用のカメラ・外側の合成の専用の行列・通常の行列の 3 通り）。真偽だけでは、入れ子の合成で外側の子をマスクの元にした区間を正しく置けない。属さないときに「メインへ描くならこの行列」を 1 つ渡せば、描き手は場合分けをせずに済む。
 
 ##### Service Interface（shim）
 
 ```c
-/* 直前の nicx_frame_emit の command_index 番目の命令が、合成を描いている間の ApplyMask で、
-   マスクの元の Part がその合成に属さないとき、*out_outside に 1 を入れ、
-   その Part をメインの描き先へ置く行列（renderMatrix × modelMatrix・行ごとに 4 つ）を out_matrix に書く。
+/* 直前の nicx_frame_emit の command_index 番目の命令が ApplyMask で、次のどちらかのとき、
+   *out_outside に 1 を入れる。
+     - 合成を描いている間で、マスクの元の Part がその合成に属さない
+     - メインを描いている間で、マスクの元の Part が合成の子である（ignorePuppet が真）
+   あわせて、その Part をメインの描き先へ置く行列（renderMatrix × modelMatrix・行ごとに 4 つ）を out_matrix に書く。
    それ以外の命令と場合は *out_outside に 0 を入れ、out_matrix に触らない。 */
 NicxResult nicx_frame_mask_source_outside(NicxRenderer* renderer, size_t command_index,
                                           uint32_t* out_outside, float* out_matrix);
@@ -324,10 +328,11 @@ NicxResult nicx_frame_mask_source_outside(NicxRenderer* renderer, size_t command
 
 ```rust
 impl<'a> ApplyMask<'a> {
-    /// マスクの元が、今描いている合成に属さないとき、その元をメインの描き先へ置く行列
+    /// マスクの元の行列が今の描き先に合わないとき、その元をメインの描き先へ置く行列
     /// （`render_matrix × model_matrix`・行ごとに 4 つ）を返す。
     ///
-    /// 属するとき・メインの描き先へ描いているとき・相手が `Mask` のときは `None`。
+    /// 合わないのは、今の合成に属さないときと、メインの描き先で合成の子を元にするときである。
+    /// 合うときと、相手が `Mask` のときは `None`。
     pub fn outside_matrix(&self) -> Option<&'a [f32; 16]>;
 }
 ```
@@ -336,10 +341,10 @@ impl<'a> ApplyMask<'a> {
 
 **shim の見分け方**（`b406be4` のコードを読み、Linux で動かして確かめた）:
 
-1. `backend->queue` を先頭から `command_index` までたどり、BeginDynamicComposite で `dynamicPass.surface` を積み、EndDynamicComposite で降ろす。積んだ物が無ければメインなので 0 を返す。
+1. `backend->queue` を先頭から `command_index` までたどり、BeginDynamicComposite で `dynamicPass.surface` を積み、EndDynamicComposite で降ろす。積んだ物が無ければメインである。このとき、ノードの `ignorePuppet` が偽なら 0 を返し、真なら 4 へ進む。
 2. ApplyMask の `partPacket.node` からノードを取り、`parentPtr()` で親をたどって、最初の `Projectable` を探す。
 3. その `Projectable` の `offscreenSurface` が 1 の一番上と同じで、`subParts` にそのノードが在れば「属する」とする。上流が専用の行列を置くのは `subParts` の子だけである（`core/nodes/projectable.cpp:695-725`・`composite.cpp:559-580`）。無効な節の下に在って `subParts` に入らない子は「属さない」になる。
-4. 属さなければ、Renderer の描き先と viewport を入れ直し（`nicx_frame_emit` と同じ手当て）、`makePartDrawPacket(part, true)` をもう 1 度呼んで行列を作る。取り出しが済んだ時点では、合成用のカメラと viewport は戻っており（`core/render/command_emitter.cpp` の `endDynamicComposite`）、子の専用の行列も消えている（`projectable.cpp` の `popDynamicComposite` に渡す関数）。だから、この行列は「メインへ描くとき」の値になる。
+4. 属さないか、メインで合成の子を元にしていれば、Renderer の描き先と viewport を入れ直し（`nicx_frame_emit` と同じ手当て）、`makePartDrawPacket(part, true)` をもう 1 度呼んで行列を作る。取り出しが済んだ時点では、合成用のカメラと viewport は戻っており（`core/render/command_emitter.cpp` の `endDynamicComposite`）、子の専用の行列も消えている（`projectable.cpp` の `popDynamicComposite` に渡す関数）。だから、この行列は「メインへ描くとき」の値になる。
 5. ノードの `ignorePuppet` が真のときは、`renderMatrix` の代わりに `カメラの行列 × パペットの行列` を使う。`njgLoadPuppet` は合成の子の全部にこの印を立てるので、使わないとパペットの拡大率と移動が落ちる。
 
 使う上流の名前が増える（すべて公開のヘッダーに在る）: `Projectable::offscreenSurface`・`Projectable::subParts`・`Node::parentPtr`・`render::makePartDrawPacket`・`inGetCamera`・`Puppet::transform`・`Part::ignorePuppet`。`nicx_shim.cpp` の `#include` に `nodes/projectable.hpp` と `render/commands.hpp` を足す。上流のソースは変えない。
@@ -355,7 +360,9 @@ impl<'a> ApplyMask<'a> {
 | `nicxlive` の `tests/puppet/` | 今ある読み口の形と値を変えない。新しいテストは別の実行ファイル `tests/mask_source.rs` に置き、`tests/puppet.rs` に触らない |
 | `source_list_test`・同梱の照合・`manifest_test` | 上流のソースと依存を変えないので影響しない |
 
-**新しいテスト**（`crates/nicxlive/tests/mask_source.rs`）: 公開の 3 モデルには「属する」元が 1 件も無い（Midori と Aka は 12 件とも外の `Face`、Arch-chan は合成の中のマスクが 0 件）。そこで、テクスチャを持たない小さい INX をテストの中の JSON から組み立て、⑴ 属する元 → `None`、⑵ 合成の外の元 → `Some`、⑶ 入れ子の内側から見た外側の子 → `Some`、⑷ メインのマスク → `None`、を確かめる。拡大率を 0.8 にし、⑶ の行列に拡大率が入っていることも見る。この形のモデルが読めて 7 件の答えが合うことは、Linux で確かめた。
+**新しいテスト**（`crates/nicxlive/tests/mask_source.rs`）: 公開の 3 モデルには「属する」元が 1 件も無い（Midori と Aka は 12 件とも外の `Face`、Arch-chan は合成の中のマスクが 0 件）。そこで、テクスチャを持たない小さい INX をテストの中の JSON から組み立て、⑴ 属する元 → `None`、⑵ 合成の外の元 → `Some`、⑶ 入れ子の内側から見た外側の子 → `Some`、⑷ 合成と関係の無い元のメインのマスク → `None`、⑸ 合成の子を元にしたメインのマスク → 拡大率と移動の入った `Some`、⑹ 別の合成の四角形そのものを元にしたマスク（合成の中とメインの両方）→ 合成の節をただの節に替えたモデルと同じ位置になる答え、を確かめる。拡大率を 0.8 にし、⑶ の行列に拡大率が入っていることも見る。⑴〜⑷ の形のモデルが読めて 7 件の答えが合うことは、Linux で確かめた。⑸ と ⑹ は動かしていない。⑹ が成り立たなければ、止めて開発者へ報告する。
+
+読み口のテストは行列だけを見る。描いた絵は、同じモデルを `src/model_tests/small_models_test.rs` が実の GPU で描き、合成の節をただの節に替えたモデルと、縁から 1 画素以上離れた画素で比べる（±1）。
 
 **Implementation Notes**
 
@@ -553,6 +560,8 @@ impl Gpu {
 mask_mvp = A_n⁻¹ · … · A_2⁻¹ · A_1⁻¹ · M
 ```
 
+メインの描き先では n = 0 なので、`mask_mvp = M` になる（合成の子を元にしたメインのマスク）。
+
 `A_i⁻¹` は、合成 i の四角形の 3 頂点から求める。
 
 1. End の後で、albedo が合成 i の描き先である最初の Draw を四角形とする（四角形自身のマスクの命令が間に入ってよい）。
@@ -704,7 +713,7 @@ pub enum PuppetError {
 
 #### 補正を外す時期の知らせ
 
-`upstream_mask_test` は、Midori の既定の状態の 1 フレーム目を `nicxlive` から直に読む。合成の中の ApplyMask のうち `outside_matrix` が `Some` の物が 1 件以上在り、その全部で、上流の行列（`render_matrix × model_matrix`）で置いた頂点と補正した頂点のクリップの y の差の最大が 0.05 を超えることを確かめる。直った上流では差が 0 になって赤になり、失敗の文が「上流が直った。`mask_place.rs` の外し方のとおりに補正を外す」と示す。拡大率 0.15・大きさ 700×1000 では、Linux の実測で差は約 0.80 だった。
+`upstream_mask_test` は、Midori の既定の状態の 1 フレーム目を `nicxlive` から直に読む。合成の中（BeginDynamicComposite から End まで）の ApplyMask のうち `outside_matrix` が `Some` の物が 1 件以上在り、その全部で、上流の行列（`render_matrix × model_matrix`）で置いた頂点と補正した頂点のクリップの y の差の最大が 0.05 を超えることを確かめる。直った上流では差が 0 になって赤になり、失敗の文が「上流が直った。`mask_place.rs` の外し方のとおりに補正を外す」と示す。拡大率 0.15・大きさ 700×1000 では、Linux の実測で差は約 0.80 だった。
 
 #### 確かめ用のプログラム
 
@@ -768,7 +777,7 @@ pwsh -NoProfile -File tools/real-run.ps1 -Desk "puppet-window" -- cargo run -p a
 | 5.9 | Aka の 5 フレーム | Verification | `other_models_test`（経過秒 0） |
 | 6.1, 6.4 | 置き直しと、作れない場合 | MaskPlace・Painter | 式・`Skip`・`mask_place_tests` |
 | 6.2, 6.9 | 属するかの読み口 | MaskScopeReader | `outside_matrix`・`mask_source.rs` |
-| 6.3 | メインは置き直さない | MaskScopeReader・Painter | メインでは `None` |
+| 6.3 | メインは置き直さず、合成の子だけ拡大率と移動を補う | MaskScopeReader・Painter | メインでは `None`、合成の子なら `Some`・`mask_source.rs`・`small_models_test` |
 | 6.5 | 髪の影が出て帯が出ない | MaskPlace | `midori_reference_test` |
 | 6.6 | 補正だけを外せる | MaskPlace | 「外し方」 |
 | 6.7 | 上流の直しを赤で知らせる | Verification | `upstream_mask_test` |
@@ -818,7 +827,7 @@ pwsh -NoProfile -File tools/real-run.ps1 -Desk "puppet-window" -- cargo run -p a
 ### Unit Tests（`src/*_tests.rs`・WARP・モデル不要・±1）
 
 - `painter_tests`: 4 種のブレンドを `dα` = 0・0.5・1 の下地で描き、式の値と比べる。色付け（tint・screen tint・不透明度）・UV の外・裏返った三角形・同じパーツの 2 回・飛ばす 3 条件・描けないブレンドが Normal になり記録が 1 回だけ残ること。
-- `painter_mask_tests`: しきい値の前後の画素・2 つの元の合わせ・EndMask の後・合成の中のマスク・入れ子 2 段の切り替えと戻し・合成の描き先の上下（上半分だけを塗った合成が上に出る）・BeginMask の無い BeginMaskContent で前の区間のステンシルが残っていても中身が全部出ること・今の描き先を読む Draw が飛ぶこと。
+- `painter_mask_tests`: しきい値の前後の画素・2 つの元の合わせ・EndMask の後・合成の中のマスク・入れ子 2 段の切り替えと戻し・合成の描き先の上下（上半分だけを塗った合成が上に出る。向きが逆なら赤になる 1 件を固定する）・BeginMask の無い BeginMaskContent で前の区間のステンシルが残っていても中身が全部出ること・今の描き先を読む Draw が飛ぶこと。
 - `mask_place_tests`（GPU なし）: 1 段と 2 段の補正が、手で計算した位置と 1e-5 で合う。間に四角形自身のマスクが入る列・四角形の無い列・潰れた四角形。
 - `textures_tests`: 1・3・4 チャネルの読み・先頭の行が v=0・ステンシルへの更新が成功を返す・解放の後の `get` が `None`・縮めて描くとミップの設定で画素が変わる。
 - `present_tests`: 同じ命令の列のままの描き直し（W1）・画像の節との重なりと切り抜きと不透明度・`F16` で同じ画素の画像の節と同じ色・4 つの倍率（W4）・パペットを描く前後で文字と画像の画素がバイトで同じ（W2）・節を消すと中身が解放されること。
@@ -829,6 +838,7 @@ nicxlive の実行時は 1 つのスレッドが持つので、全部のテス�
 
 - `midori_reference_test`: 3 状態の照合と、警告の記録が 0 件であること。
 - `other_models_test`: Aka を経過秒 0 で 5 フレーム描き、2 フレーム目で命令が減ること（`b406be4` では 210 → 146）と、絵が 1 フレーム目と ±1 で同じこと。Aka と Arch-chan の既定の状態が誤りなく描けること。
+- `small_models_test`: 自作の小さい INX（取り寄せは要らない）で、入れ子の合成の中のマスク・合成の子を元にしたメインのマスク・合成の四角形そのものを元にしたマスクの絵が、合成の無いモデルの絵と合う。
 - `lifecycle_test`: 2 体を交互に描いた絵が 1 体だけの絵と同じ・大きさの変更・大きさ 0 で中身が外れて次に戻る・別の `GraphicsCore` を渡すと `NeedsReload` になり、読み直すと最初と同じ絵になる・後始末の後に表が空（`Renderer::close` が返すホストの `TextureTable::len` で見る）。
 - `upstream_mask_test`: 補正が要る間だけ緑。
 
@@ -892,10 +902,17 @@ nicxlive の実行時は 1 つのスレッドが持つので、全部のテス�
 - `puppet-blend-full`: `painter.rs` の `Unmasked` と Normal への置き換えを本来の描き方に替える。合成の描き先は 4 チャネルの 1 枚ずつで、emission と bump の描き先はまだ作らない。
 - `puppet-hit-id`: マスクの元の補正した行列は `mask_place::place` が作る。外へ出す口は無い。
 
-## 未決の事項（仮の答えで書いた所）
+## 設計の討議で決めたこと
 
-1. **要件 5.3 の文**: 「v=0 の行がクリップの空間の上端に当たる向き」を、「v=0 の行が、描いた絵の上端（パペットの頭の側）に当たる向き」と読んだ。クリップの座標では y=-1 の側である。字のとおり y=+1 の側と読むと、Midori の瞳が上下に裏返り、顔に平らな帯が出て、要件 6.5 と 13.1 を満たせない（Linux で両方を描いて確かめた）。要件の文を直すことを勧める。
-2. **参照の絵**: 3 枚の PNG と値が手元に無い。PNG は α を掛けていない形、背景は透明と仮定した。
-3. **`nicxlive` の形**: `TextureHandle` を利用者が作る口（`nicxlive-rs` の設計では欄が非公開で、作る関数が書かれていない）が在ると仮定した。
-4. **メインのマスクの元が合成の子のとき**: 上流はパペットの拡大率と移動を掛けない行列を渡す（`ignorePuppet` のため）。要件 6.3 のとおり置き直さないので、その形のモデルではマスクがずれる。公開の 3 モデルには無い。issue の下書きに 2 件目として書き添える。
-5. **別の合成の四角形をマスクの元にする区間**: 読み口は合成のノードにも行列を返すが、この形は動かして確かめていない。
+2026-12-30 の討議で、6 件を推奨案どおりに決めた。
+
+1. **合成の描き先の上下**: 要件 5.3 の文を「描いた絵の上端（クリップの y=-1 の側）」に直した。向きが逆なら赤になるテストを 1 件固定する。
+2. **`TextureHandle` を作る口**: `nicxlive-rs` の設計には、作る口も値を読む口も書かれていない。最初のタスクで着地した `nicxlive` を見る。
+   - 在る場合: その口を `host.rs` と `convert.rs` で使う。
+   - 無い場合: この spec が `crates/nicxlive/src/host.rs` に `TextureHandle::new(value: NonZeroUsize) -> Self` と `TextureHandle::get(self) -> NonZeroUsize` の 2 つだけを足す。今ある口は変えないので、要件 6.10 を守れる。
+3. **読み口が返す物**: 真偽でなく、メインの描き先へ置く行列を返す（要件 6.9 の文も合わせた）。
+4. **上流の 2 つ目の不具合**（合成の子をメインのマスクの元にすると、パペットの拡大率と移動が落ちる）: 同じ読み口で直す（要件 6.3）。issue の下書きに 2 件目として書く。合成の四角形そのものを元にする形も自作のモデルで確かめ、成り立たなければ止めて開発者へ報告する。
+5. **シェーダー**: プロセスで 1 回 `D3DCompile` で組む。測って 1 秒を超えたら、組んだ物をコミットする形へ替える。
+6. **失敗の戻し方**: どれも「読み込みからやり直す」の 1 つの状態にする。
+
+**まだ手元に無い物**: 参照の絵 3 枚と、パラメータの値・大きさ・拡大率・Tick の回数。PNG は α を掛けていない形、背景は透明と仮定した。無い間に止まるのは、参照の絵との照合だけである。
