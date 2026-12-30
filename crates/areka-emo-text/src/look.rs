@@ -42,7 +42,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Deref;
 use std::sync::Arc;
 
-use crate::color::{ColorSpec, mix_disabled, parse_color};
+use crate::color::{ColorSpec, REASON_VALUE_COUNT, mix_disabled, parse_color};
 
 /// 上下付き（語彙のみ・表示は変えない・後勝ちの排他なので enum で同時に 1 値）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -579,9 +579,6 @@ pub fn classify_font_tag(args: &[String]) -> Option<FontClass> {
 pub(crate) const REASON_NO_KEY: &str = "\\f にキーが無い";
 /// 43 形のいずれでもないキー。キーも小文字の完全一致のみ。
 pub(crate) const REASON_UNKNOWN_KEY: &str = "未知の \\f のキー（キーは小文字のみ）";
-/// 値がちょうど 1 つでない——値なし（`\f[bold]`・`\f[height]`）と値が 2 つ以上
-/// （`\f[bold,1,0]`・`\f[height,15,20]`）の両方。
-pub(crate) const REASON_VALUE_COUNT: &str = "値がちょうど 1 つでない";
 /// 6 語のいずれでもない値。語は小文字の完全一致のみ。
 pub(crate) const REASON_BAD_SWITCH: &str = "真偽値が 6 語のいずれでもない（語は小文字のみ）";
 /// 大きさの値が数値・相対（`+N`／`-N`）・百分率・`default`／`disable`・スタイルシートの語の

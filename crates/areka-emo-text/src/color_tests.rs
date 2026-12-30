@@ -12,6 +12,7 @@
 //! | §5 | 戻し先を表す語彙 8 語（既定／素の既定／無効表示／選択肢／アンカー 3 種） |
 //! | §6 | 無効表示の混色（黒文字 × 白背景＝中間の灰・成分ごとの独立・端点） |
 //! | §7 | 較正——過去の壊れ方を再現すると赤になる述語 |
+//! | §8 | 選択肢マーカーの値（形状・描画方法 17 個・上書きと消去・値の誤り） |
 //!
 //! **期待値は正典の式から書く**——実装が返した値を書き写さない。百分率は
 //! `round(v * 255 / 100)`、16 進 3 桁は各桁を 2 倍（`#f0a` → `#ff00aa`）が正典の定め
@@ -420,4 +421,287 @@ fn calibration_mix_must_not_be_a_plain_average() {
         (127, 127, 127),
         "混色が単純平均になっている（文字色の重み 2 が無い）"
     );
+}
+
+// ---------------------------------------------------------------- §8 選択肢マーカーの値
+
+/// どの語がどの色を引いたかを区別できる一式。
+const WORDS: ColorWords = ColorWords {
+    default: (1, 1, 1),
+    disable: (2, 2, 2),
+    cursor: CursorText {
+        selected: (3, 3, 3),
+        not_selected: (4, 4, 4),
+    },
+};
+
+/// 全項目が書かれた状態（誤りと消去が、狙った項目のほかを動かさないことを見るため）。
+const FILLED: MarkerOverride = MarkerOverride {
+    shape: Some(MarkerShape::Square),
+    brush: Some((10, 0, 0)),
+    font: Some((20, 0, 0)),
+    pen: Some((30, 0, 0)),
+    method: Some(MarkerMethod::Black),
+};
+
+/// 12 個のキーと、その項目が選択中の側か。
+const MARKER_KEYS: [(&str, bool, MarkerItem); 12] = [
+    ("cursorstyle", true, MarkerItem::Shape),
+    ("cursorcolor", true, MarkerItem::Brush),
+    ("cursorbrushcolor", true, MarkerItem::Brush),
+    ("cursorfontcolor", true, MarkerItem::Font),
+    ("cursorpencolor", true, MarkerItem::Pen),
+    ("cursormethod", true, MarkerItem::Method),
+    ("cursornotselectstyle", false, MarkerItem::Shape),
+    ("cursornotselectcolor", false, MarkerItem::Brush),
+    ("cursornotselectbrushcolor", false, MarkerItem::Brush),
+    ("cursornotselectfontcolor", false, MarkerItem::Font),
+    ("cursornotselectpencolor", false, MarkerItem::Pen),
+    ("cursornotselectmethod", false, MarkerItem::Method),
+];
+
+/// `base` の 1 項目だけを、値（`underline`・`white`・色 9,9,9）か空へ替えた期待値。
+fn with_item(mut base: MarkerOverride, item: MarkerItem, written: bool) -> MarkerOverride {
+    let color = written.then_some((9, 9, 9));
+    match item {
+        MarkerItem::Shape => base.shape = written.then_some(MarkerShape::Underline),
+        MarkerItem::Brush => base.brush = color,
+        MarkerItem::Font => base.font = color,
+        MarkerItem::Pen => base.pen = color,
+        MarkerItem::Method => base.method = written.then_some(MarkerMethod::White),
+    }
+    base
+}
+
+/// 形状は 4 語だけを小文字の完全一致で読む。
+#[test]
+fn marker_shape_words() {
+    for (word, shape, rect, underline) in [
+        ("square", MarkerShape::Square, true, false),
+        ("underline", MarkerShape::Underline, false, true),
+        ("square+underline", MarkerShape::SquareUnderline, true, true),
+        ("none", MarkerShape::None, false, false),
+    ] {
+        assert_eq!(MarkerShape::parse(word), Some(shape), "{word}");
+        assert_eq!(shape.has_rect(), rect, "{word} の矩形");
+        assert_eq!(shape.has_underline(), underline, "{word} の下線");
+    }
+    for word in ["", "Square", "underline+square", "default"] {
+        assert_eq!(MarkerShape::parse(word), None, "{word:?}");
+    }
+}
+
+/// 描画方法 17 個それぞれの塗る色と、縮退の記録の有無。
+#[test]
+fn marker_method_names() {
+    let brush = (10, 100, 255);
+    let same = Some(brush);
+    for (name, fill, fallback) in [
+        ("none", same, false),
+        ("copypen", same, false),
+        ("black", Some((0, 0, 0)), false),
+        ("white", Some((255, 255, 255)), false),
+        ("notcopypen", Some((245, 155, 0)), false),
+        ("nop", None, false),
+        ("notmergepen", same, true),
+        ("masknotpen", same, true),
+        ("maskpennot", same, true),
+        ("not", same, true),
+        ("xorpen", same, true),
+        ("notmaskpen", same, true),
+        ("maskpen", same, true),
+        ("notxorpen", same, true),
+        ("mergenotpen", same, true),
+        ("mergepennot", same, true),
+        ("mergepen", same, true),
+    ] {
+        let method = MarkerMethod::parse(name).unwrap_or_else(|| panic!("{name} が読めない"));
+        assert_eq!(method.fill(brush), fill, "{name} の塗る色");
+        let mut over = MarkerOverride::default();
+        let set = if fallback {
+            MarkerSet::MethodFallback
+        } else {
+            MarkerSet::Done
+        };
+        assert_eq!(
+            over.set(MarkerItem::Method, &[name], &WORDS),
+            Ok(set),
+            "{name} の記録"
+        );
+        assert_eq!(over.method, Some(method), "{name}");
+    }
+    for name in ["", "Black", "COPYPEN", "default", "xor"] {
+        assert_eq!(MarkerMethod::parse(name), None, "{name:?}");
+    }
+}
+
+/// 12 個のキーは自分の状態の自分の項目だけを書き、`default` はそこだけを消す。
+#[test]
+fn marker_keys_write_and_clear_only_their_item() {
+    let filled = ChoiceMarkerOverride {
+        selected: FILLED,
+        not_selected: FILLED,
+    };
+    for (key, selected, item) in MARKER_KEYS {
+        let value: &[&str] = match item {
+            MarkerItem::Shape => &["underline"],
+            MarkerItem::Method => &["white"],
+            _ => &["9", "9", "9"],
+        };
+        for (values, written) in [(value, true), (&["default"][..], false)] {
+            let mut over = filled;
+            assert_eq!(
+                over.apply(key, values, &WORDS),
+                Some(Ok(MarkerSet::Done)),
+                "{key},{values:?}"
+            );
+            let changed = with_item(FILLED, item, written);
+            let expected = if selected {
+                ChoiceMarkerOverride {
+                    selected: changed,
+                    ..filled
+                }
+            } else {
+                ChoiceMarkerOverride {
+                    not_selected: changed,
+                    ..filled
+                }
+            };
+            assert_eq!(over, expected, "{key},{values:?}");
+        }
+    }
+}
+
+/// 塗りの色の 2 つのキーは同じ項目で、後に書いた方が残る。
+#[test]
+fn marker_brush_aliases_share_one_item() {
+    for (first, second) in [
+        ("cursorcolor", "cursorbrushcolor"),
+        ("cursorbrushcolor", "cursorcolor"),
+    ] {
+        let mut over = ChoiceMarkerOverride::default();
+        over.apply(first, &["red"], &WORDS);
+        over.apply(second, &["blue"], &WORDS);
+        assert_eq!(over.selected.brush, Some((0, 0, 255)), "{first}→{second}");
+    }
+}
+
+/// 12 個のほかのキーは受けず、何も変えない。
+#[test]
+fn marker_rejects_other_keys() {
+    for key in [
+        "",
+        "color",
+        "cursor",
+        "cursornotselect",
+        "cursorshadowcolor",
+        "Cursorstyle",
+        "anchorstyle",
+    ] {
+        let mut over = ChoiceMarkerOverride::default();
+        assert_eq!(over.apply(key, &["none"], &WORDS), None, "{key:?}");
+        assert_eq!(over, ChoiceMarkerOverride::default(), "{key:?}");
+    }
+}
+
+/// 色は `\f[color,…]` と同じ書き方で読み、語は読んだ時の色に決める。
+#[test]
+fn marker_colors_read_every_notation_and_resolve_words() {
+    let anchor = MarkerSet::AnchorColorAsDefault;
+    for item in [MarkerItem::Brush, MarkerItem::Font, MarkerItem::Pen] {
+        let cases: &[(&[&str], Rgb, MarkerSet)] = &[
+            (&["7", "8", "9"], (7, 8, 9), MarkerSet::Done),
+            (&["100%", "0%", "50%"], (255, 0, 128), MarkerSet::Done),
+            (&["#f0a"], (255, 0, 170), MarkerSet::Done),
+            (&["red"], (255, 0, 0), MarkerSet::Done),
+            (&["disable"], WORDS.disable, MarkerSet::Done),
+            (&["default.anchor"], WORDS.default, anchor),
+            (&["default.anchornotselect"], WORDS.default, anchor),
+            (&["default.anchorvisited"], WORDS.default, anchor),
+        ];
+        for (values, color, set) in cases {
+            let mut over = MarkerOverride::default();
+            assert_eq!(
+                over.set(item, values, &WORDS),
+                Ok(*set),
+                "{item:?} {values:?}"
+            );
+            let got = match item {
+                MarkerItem::Brush => over.brush,
+                MarkerItem::Font => over.font,
+                _ => over.pen,
+            };
+            assert_eq!(got, Some(*color), "{item:?} {values:?}");
+        }
+    }
+}
+
+/// 選択肢の色の語は、文字の色では引け、塗りと線では拒む。
+#[test]
+fn marker_text_color_words_are_for_the_font_only() {
+    for (word, color) in [
+        ("default.plain", WORDS.default),
+        ("default.cursor", WORDS.cursor.selected),
+        ("default.cursornotselect", WORDS.cursor.not_selected),
+    ] {
+        let mut over = FILLED;
+        assert_eq!(
+            over.set(MarkerItem::Font, &[word], &WORDS),
+            Ok(MarkerSet::Done),
+            "{word}"
+        );
+        assert_eq!(over.font, Some(color), "{word}");
+        for item in [MarkerItem::Brush, MarkerItem::Pen] {
+            let mut over = FILLED;
+            assert_eq!(
+                over.set(item, &[word], &WORDS),
+                Err(REASON_TEXT_COLOR_WORD),
+                "{item:?} {word}"
+            );
+            assert_eq!(over, FILLED, "{item:?} {word}");
+        }
+    }
+}
+
+/// 値が無い・多い・読めないときは理由を返し、書いてあった値を保つ。
+#[test]
+fn marker_bad_values_change_nothing() {
+    for (key, _, item) in MARKER_KEYS {
+        let cases: &[(&[&str], &str)] = match item {
+            MarkerItem::Shape => &[
+                (&[], REASON_VALUE_COUNT),
+                (&["square", "none"], REASON_VALUE_COUNT),
+                (&["default", "default"], REASON_VALUE_COUNT),
+                (&["Square"], REASON_UNKNOWN_SHAPE),
+                (&["disable"], REASON_UNKNOWN_SHAPE),
+            ],
+            MarkerItem::Method => &[
+                (&[], REASON_VALUE_COUNT),
+                (&["nop", "nop"], REASON_VALUE_COUNT),
+                (&["default", "default"], REASON_VALUE_COUNT),
+                (&["Nop"], REASON_UNKNOWN_METHOD),
+                (&["disable"], REASON_UNKNOWN_METHOD),
+            ],
+            _ => &[
+                (&[], REASON_COMPONENT_COUNT),
+                (&["1", "2"], REASON_COMPONENT_COUNT),
+                (&["1", "2", "3", "4"], REASON_COMPONENT_COUNT),
+                (&["256", "0", "0"], REASON_OUT_OF_RANGE),
+                (&["Red"], REASON_UNKNOWN_TOKEN),
+            ],
+        };
+        for (values, reason) in cases {
+            let filled = ChoiceMarkerOverride {
+                selected: FILLED,
+                not_selected: FILLED,
+            };
+            let mut over = filled;
+            assert_eq!(
+                over.apply(key, values, &WORDS),
+                Some(Err(*reason)),
+                "{key},{values:?}"
+            );
+            assert_eq!(over, filled, "{key},{values:?}");
+        }
+    }
 }
