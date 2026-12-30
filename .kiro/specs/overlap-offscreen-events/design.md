@@ -821,8 +821,6 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 **今の設計から使える物**: 判定の答え `OverlapSnapshot` は、見切れているスコープと重なっている組を持つ。3 つを始める合図は、この答えから作れる見込みである。`areka-seriko` への運び方は、書き方が分かってから決める。
 
-**見積もり**: 5〜7 タスク。今の分と合わせて 32〜34 になり、目安の 30 を超える。分けるなら、判定の答えを受けてアニメーションを動かす `areka-seriko` の側を 1 本に切り出す。分けるかどうかは、測った後に開発者が決める。
-
 **順**: `seriko-script-triggers`（`areka-seriko` の再生の始め方を触る）と `keyframe-definition`（`animation*.name` の読み手を作る）の後に実装する。同じファイルを触るので、同時に実装しない。
 
 ## Error Handling
