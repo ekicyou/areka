@@ -113,9 +113,8 @@ graph TB
 | `crates/areka-ghost/src/backlog_mark_tests.rs` | 読み方と上限の表、`select_item` のテスト | 180 |
 | `crates/areka-ghost/src/backlog_marks_store_tests.rs` | 置き場の 5 つの操作、確保量のテスト | 260 |
 | `crates/areka-ghost/src/backlog_marks_sink_tests.rs` | 台本 → 項目と目印の表のテスト | 240 |
-| `crates/areka-kanade/src/actor_mark_select.rs` | 選ぶ伝言の受け付け | 40 |
-| `crates/areka-kanade/src/actor_mark_select_tests.rs` | 受け付けのテスト | 160 |
-| `crates/areka-ghost/tests/ghost/backlog_marks_e2e_test.rs` | 取り決めの作例の通し | 160 |
+| `crates/areka-kanade/src/schedule/take_mark_tests.rs` | 選ぶ伝言の受け付けのテスト（`script_raise.rs` の子） | 160 |
+| `crates/areka-ghost/tests/ghost/backlog_marks_e2e_test.rs` | 取り決めの作例の通し。`tests/ghost.rs` に `#[path]` の `mod` を足す（足さないと、赤にならずに走らない） | 160 |
 
 ### Modified Files
 
@@ -124,7 +123,8 @@ graph TB
 | `crates/areka-sakura/src/compile.rs` | 922 | `GenericCommand` の腕で `play_backlog.rs` を呼ぶ（約 +14） |
 | `crates/areka-sakura/src/lib.rs` | — | 宣言 |
 | `crates/areka-kanade/src/msg.rs` | 770 | `KanadeMsg::SelectMark`、`TakeMark`、`RaiseSource`（約 +25） |
-| `crates/areka-kanade/src/schedule/script_raise.rs` | 66 | `Talk` の時だけ番号を照合する。記録に `dropped_items` を足す |
+| `crates/areka-kanade/src/schedule/script_raise.rs` | 66 | `Talk` の時だけ番号を照合する。記録に `dropped_items` を足す。選ぶ伝言の受け付け `take_mark` を置く（約 +30） |
+| `crates/areka-kanade/src/schedule/mod.rs` | 831 | `take_mark` を crate の中へ公開し直す（+1） |
 | `crates/areka-kanade/src/actor.rs` | 968 | `SelectMark` の腕（+4） |
 | `crates/areka-kanade/src/lib.rs` | 128 | 宣言と公開 |
 | `crates/areka-ghost/src/backlog_store.rs` | 設計 340 | 目印の欄と 5 つの操作、`append` の 2 つの決まり（約 +120） |
@@ -132,6 +132,8 @@ graph TB
 | `crates/areka-ghost/src/script_raise_sink.rs` | 136 | `raise_level` を関数に出す。`source: RaiseSource::Talk(…)` を渡す |
 | `crates/areka-ghost/src/lib.rs` | 90 | 宣言 |
 | `crates/areka-runtime/src/consumer_ledger.rs` | 467 | 行 4 つと、担当の説明（+約 8） |
+| `crates/areka-runtime/src/impact_table.rs` | 482 | 影響の段の行 4 つ。どれも低（+4） |
+| `doc/impact-tiers.md` | — | 上と同じ 4 行（低）と、表の前書きの独自タグの並び |
 | `crates/areka-session/src/backlog_boot.rs` | 設計 80 | `offer` で番号の境を忘れさせる（+1） |
 | `crates/areka-session/src/ghost_session_handle.rs` | 299 | `select_backlog_item`（+8） |
 | `doc/compat-architecture.md` | — | areka 独自の命令の節（末尾に足す） |
@@ -143,6 +145,8 @@ graph TB
 | `crates/areka-kanade/src/schedule/script_raise_tests.rs`（255） | 欄の名前を `source` に直す。期待値は変えない。`Mark` のテストを足す |
 | `crates/areka-ghost/src/script_raise_sink_tests.rs`（239） | 欄の名前だけ |
 | `crates/areka-runtime/src/consumer_ledger_test_support.rs`（197） | 見本を 4 つ足す |
+| `crates/areka-runtime/src/impact_table_tests.rs` | 段ごとの行数の「低」に 4 を足す |
+| `crates/areka-ghost/tests/ghost.rs` | 通しのテストの `mod` |
 | `crates/areka-sakura/src/parallel_tests.rs`（230） | 読み捨ての表に 4 つを足す |
 | `crates/areka/src/mcp/check_script_judge_tests.rs`（627） | 4 つの命令で診断が出ない例 |
 | `crates/areka/src/mcp/check_script_parallel_tests.rs`（393） | 流れの中の 4 つの例 |
@@ -212,6 +216,7 @@ sequenceDiagram
 |---|---|---|---|
 | `RaiseSource` | `timer-raise-directives` | `ScriptRaise::talk_id` を `source: RaiseSource` に替え、`Talk(TalkId)` と `Mark { dropped }` だけを作る。`Timer` は作らない | `Mark { dropped }` を足す。`Timer` の札には触らない |
 | 安全度を決める関数 | `click-wait-tag` | `script_raise_sink.rs` の式を `pub(crate) fn raise_level(origin: ScriptOrigin) -> SecurityLevel` に出す | 在る関数を、在る名前のまま使う |
+| イベントの頼みから GET を組む関数 | `click-wait-tag` | 出さない。`on_script_raise` の中に置いたまま | 在る関数へ、記録の欄だけを合わせる |
 | 「先頭」の判断と、先頭でない印の警告 | この設計の `head_len` | `play_backlog.rs` に作る。出し直しの印の合図は、貯めないことだけに効く | `talk-fast-forward` の関数と警告を使う。`play_backlog.rs` には、残る 3 つの命令の見分けだけを置く。「先頭」の決まりが下の表と違えば、要件の決定 8 に合わせて 1 つに直す |
 | 行 `("play", Some("again"), …)` | この設計（1 行だけ） | `ScriptCompile` で足す | 足さない。2 行目を足すと、表を組む時に panic する |
 | `actor.rs` の返信の 3 関数の移動 | `click-wait-tag` | 1,000 行に届かなければ触らない | 移った後の `actor.rs` に腕を足す |
@@ -284,7 +289,7 @@ sequenceDiagram
 |-----------|-------|--------|--------------|------------------|-----------|
 | PlayBacklog（`play_backlog.rs`・`compile.rs`） | areka-sakura | 4 つの命令の見分けと先頭の判断 | 4.1, 4.5, 7.2 | `timed_directive_of`（P0） | Service |
 | KanadeRaise（`msg.rs`・`script_raise.rs`） | areka-kanade | 番号を照合しない頼み | 2.8, 3.1〜3.8, 7.3 | 今の `\![raise]` の道（P0） | Event |
-| MarkSelect（`actor_mark_select.rs`） | areka-kanade | 送れる時だけ捨てる関数を呼ぶ | 2.1, 2.5, 2.6 | `drop_reason`（P0） | Event |
+| MarkSelect（`schedule/script_raise.rs`） | areka-kanade | 送れる時だけ捨てる関数を呼ぶ | 2.1, 2.5, 2.6 | `drop_reason`（P0） | Event |
 | BacklogMark（`backlog_mark.rs`） | areka-ghost | 目印の型と読み方 | 1.4〜1.7, 1.9, 3.7 | `validate_notify`（P0） | Service |
 | SelectPort（`backlog_mark.rs`・`ghost_session_handle.rs`） | areka-ghost・areka-session | 項目を選ぶ口 | 2.2, 2.4, 2.5, 6.6 | BacklogStore（P0）, MarkSelect（P0） | Service |
 | BacklogStore（`backlog_store.rs`） | areka-ghost | 目印の欄と 5 つの操作 | 1.1, 1.2, 1.8, 2.1〜2.7, 5.1〜5.7, 6.1〜6.4 | `backlog-canon-store`（P0） | Service, State |
@@ -356,12 +361,13 @@ pub type TakeMark = Box<dyn FnOnce(TalkId) -> Option<ScriptRaise> + Send>;
 // KanadeMsg に足す種類
 SelectMark(TakeMark),
 
-// actor_mark_select.rs
-pub(crate) fn input_of(state: &State, take: TakeMark) -> Option<Input>;
+// schedule/script_raise.rs
+pub(crate) fn take_mark(state: &State, take: TakeMark) -> Option<ScriptRaise>;
 ```
 
 - `drop_reason` が在れば、警告 `backlog_select_refused` に理由と相を載せて `None` を返す。関数は呼ばずに落とす。
-- 送れるなら `take(TalkId(state.next_talk_id - 1))` を呼び、返った頼みを `Input::ScriptRaise` にする。`next_talk_id` は 1 から始まるので、引き算は 0 を下回らない。
+- 断る判断 `drop_reason` と相の名札 `phase_label` は `schedule` の中だけの物なので、`take_mark` も同じ `script_raise.rs` に置く。判断を写して 2 か所に持たない。
+- 送れるなら `take(TalkId(state.next_talk_id - 1))` を呼ぶ。`actor.rs` の腕は、返った頼みを `Input::ScriptRaise` にする。`next_talk_id` は 1 から始まるので、引き算は 0 を下回らない。
 - 殻は `None` なら、その 1 通の処理を終える。`Some` なら、今の `Input::ScriptRaise` と同じに進む。`step` がもう一度見る `drop_reason` は同じ状態を見るので、捨てた後に断られることは無い。名前と Reference も、目印を付ける時に同じ検査を通っている。
 - 関数は kanade のスレッドで呼ぶ。中でするのは置き場の鍵を取る操作 1 回だけで、SHIORI も UI も待たない。
 
@@ -447,6 +453,8 @@ impl BacklogStore {
 - 項目に目印が付いた、替わった、外れた。
 - `clear` か `rewind` で項目が捨てられた。
 
+新しさは、置き場の中で番号を比べる。`BacklogRevision` に公開の順序は足さない。
+
 目印の「付いた時」は、項目に入った時に鍵の中で取った番号である。`revision()` を読んだ後に付いた目印は、必ずそれより大きい番号を持つ。
 
 ##### 目印を外す口
@@ -486,6 +494,8 @@ impl BacklogStore {
 #### ConsumerLedger の行
 
 `("play", Some("mark"), BacklogSink)`・`("play", Some("clearlog"), BacklogSink)`・`("play", Some("unmark"), BacklogSink)`・`("play", Some("again"), ScriptCompile)` の 4 行を足す。`again` の担当は、効くかを決める組み立てにする（`set,choicetimeout` と同じ）。`ScriptCompile` の説明に、合図を読む受け口がほかに在ることを書き足す。
+
+担当の在る命令は、影響の段の表にも行が要る（`every_command_with_a_consumer_has_a_row`）。4 つとも、そのゴーストのバックログの中だけに効き、次の起動まで残る物を変えないので**低**である。`impact_table.rs`、`doc/impact-tiers.md`、段ごとの行数のテストは、上の 4 行と同じコミットで直す。
 
 ### areka-session
 
@@ -533,7 +543,7 @@ kanade の受信箱に入ったまま kanade が止まった選択は、項目�
 | 2.1・2.3・2.4・2.6・5.1〜5.3・6.1〜6.4 | `backlog_marks_store_tests.rs` | `rewind` の 3 つの答え、前の項目と目印が残ること、境の番号の前後。`unmark` に古い印を渡すと、後に付いた目印が残ること。1 行でも残る間は選べること。5 つの操作の前後の `revision` |
 | 7.7（メモリ） | 同上 | 上限いっぱいの目印を持つ 100 項目と、1 万本を流した後の確保量が 1 MiB 以下 |
 | 1.1〜1.3・1.8・3.7・4.1〜4.4・5.2・5.6 | `backlog_marks_sink_tests.rs` | 台本 → 項目と目印の表（下）。`external` と扱う出どころの目印の `level` |
-| 2.4〜2.6・3.1 | `actor_mark_select_tests.rs` | 相と保留の 4 つの状態で関数が呼ばれず、警告が 1 行。呼ばれた時の番号が、最後に振った番号と等しい。GET は 1 回 |
+| 2.4〜2.6・3.1 | `take_mark_tests.rs` | 相と保留の 4 つの状態で関数が呼ばれず、警告が 1 行。呼ばれた時の番号が、最後に振った番号と等しい。GET は 1 回 |
 | 2.8・3.2〜3.6・3.8・7.3 | `script_raise_tests.rs` | `Mark` は今のトークの番号が違っても送る。一覧に無い名前も送る。空の返事で今のトークが続く。先頭が `\![parallel]` の返事で置き換わらない。返事の安全度が `external` のまま。`dropped_items` の欄。通信の失敗で `Talk` と同じ状態になる |
 | 2.2・2.5・5.4・5.5・6.5・6.6 | `backlog_boot_tests.rs` | 巻き戻した後に SHIORI だけを読み直し、番号 1 から始まる 1 本が貯まる。目印も残る。2 体で混ざらない。kanade の無い席で選んでも項目が残る。`unmark` を呼べば全部の項目から外れ、呼ばなければ残る |
 | 1.10・5.8・7.6 | `parallel_tests.rs`・`check_script_parallel_tests.rs` | 流れの中の 4 つが読み捨てられ、ほかの効かないタグと同じ診断が出る |
@@ -562,7 +572,7 @@ kanade の受信箱に入ったまま kanade が止まった選択は、項目�
 ## 実装の順番
 
 1. **確かめと測り**。`backlog-canon-store` の着地した形と SSP の測りの結果を、この設計と突き合わせる。「共有する部品」の表の各行が `main` に在るかを見る。`compile.rs` と `actor.rs` の行数を数え直す。目印の型だけを先に作り、下の表の 1 を Windows で測る。
-2. `areka-sakura` の見分けと先頭、受け取り手の表の行、パラレルと `check_script` のテスト。
+2. `areka-sakura` の見分けと先頭、受け取り手の表と影響の段の表の行、パラレルと `check_script` のテスト。
 3. `RaiseSource` と `raise_level`（在れば使う）、`SelectMark` の受け付け。
 4. 目印の読み方、置き場の操作、受け口の腕。2 と 3 を待つ。
 5. 選ぶ口と `offer`、通しのテスト。4 を待つ。

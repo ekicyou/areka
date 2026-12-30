@@ -260,7 +260,7 @@ SHIORI の呼び出しの失敗は 2 種類に分かれる。
 | テスト | — | 上の新しいファイルの兄弟、`backlog_*_tests.rs`、`script_raise_tests.rs`（255）、`consumer_ledger_test_support.rs`（197）の見本 4 つ、`parallel_tests.rs`（230）、`check_script_judge_tests.rs`（627）、`check_script_parallel_tests.rs`（393）、`areka-ghost/tests/ghost/` の通し |
 | 文書 | — | `doc/compat-architecture.md`（areka 独自の命令の節。`actor,enter` の節が前例）。ukadoc に無い命令なので、網羅台帳の行は要らない見込み |
 
-触らずに済む物: `decode.rs`（508）、`parallel.rs`（238）、`schedule/mod.rs`（831）、`schedule/steady.rs`（954）、`areka-ghost/src/runtime.rs`（940）、`dispatcher.rs`（730）、`runtime_boot.rs`（264）、`check_script_judge.rs`（187。8 章の 10 で知らせると決めたら触る）。担当の種類を増やさないので、`script_restriction_tests.rs` と一致のテストの網羅の `match` も変わらない。`impact_table.rs` の行は必須ではない（段は中と高だけが `check_script` に出る）。
+触らずに済む物: `decode.rs`（508）、`parallel.rs`（238）、`schedule/mod.rs`（831）、`schedule/steady.rs`（954）、`areka-ghost/src/runtime.rs`（940）、`dispatcher.rs`（730）、`runtime_boot.rs`（264）、`check_script_judge.rs`（187。8 章の 10 で知らせると決めたら触る）。担当の種類を増やさないので、`script_restriction_tests.rs` と一致のテストの網羅の `match` も変わらない。`impact_table.rs` と `doc/impact-tiers.md` の行は**要る**（担当の在る命令に段の行が無いとテストが赤になる。設計の検証で見つけて直した）。
 
 ### 1,000 行の上限
 
