@@ -1691,6 +1691,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nicxlive-sys"
+version = "0.4.3"
+
+[[package]]
 name = "nonmax"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

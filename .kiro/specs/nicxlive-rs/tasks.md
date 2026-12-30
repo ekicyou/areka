@@ -10,7 +10,7 @@
 > - **しないこと**: crates.io へ版を出さない（要件 16.8）。上流のソースを書き換えない。全体テスト（`tools/test-all.ps1 -Format -License`）は `/kiro-complete` の 1 回だけで、タスクでは触ったクレートのテストと、名指した検査を回す。
 > - **数の読み方**: ソースの本数・フォルダの数・モデルの数は `b406be4` の値である。1.1 で固定したコミットが進んでいれば、実物の数に読み替える。
 
-- [ ] 1. 上流を固定し、書き換えずに同梱する
+- [x] 1. 上流を固定し、書き換えずに同梱する
 - [x] 1.1 上流の最新のコミットを確かめ、固定するコミットを決める
   - 上流（`nijigenerate/nicxlive`）の `main` の先頭を確かめ、設計が読んだ `b406be4`（2026-12-19。番号は `design.md` の Overview に在る）から進んでいるかを見る
   - 進んでいれば、差を 5 つの見方で確かめる: ビルドするソース（`CMakeLists.txt` と `cmake/*.cmake` の `.cpp`）・依存（Boost の版と `find_package` の行）・C API（`core/unity_native.hpp`）・shim が頼る上流の名前（設計の表）・`njgLoadPuppet` の本体
@@ -31,7 +31,7 @@
   - _Dispatch: standard — 新しい道具の 3 つの形と較正を、設計の契約から組む_
   - _Requirements: 2.8, 2.9_
 
-- [ ] 1.3 `nicxlive-sys` の入れ物を作り、上流のソースと Boost を同梱する
+- [x] 1.3 `nicxlive-sys` の入れ物を作り、上流のソースと Boost を同梱する
   - `crates/nicxlive-sys/` に manifest を置く（ワークスペースの版・`license = "MIT AND BSD-2-Clause AND BSL-1.0"`・`description`・`repository`・`publish = true`・包みに入れるファイルの `include`・docs.rs の的の指定）。`include` にテスト用のモデルは入れない
   - 空の `src/lib.rs`・`LICENSE-MIT`・固定したコミットと Boost の版だけを書いた README の下書きを置く（本文は 9.1 で書く）
   - `vendor/.gitattributes`（`* -text`）を先に置き、道具の `-Update -Commit <1.1 で決めた番号>` で、上流の `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` と、Boost の `LICENSE_1_0.txt`・26 フォルダ・直下の 24 ファイル、2 つの照合の表、`PIN.toml` を作る。同梱したファイルは 1 字も書き換えない
@@ -497,3 +497,4 @@
 - （実装の記録をここへ足す: 固定したコミットと上流の差・MSVC で測った値 M1〜M10・緑で終わった CI の回の URL・要件 13 の 7 項目の確かめ方・要件 14 の表と違った数・完了の報告の申し送り）
 - **1.1 固定するコミット**: `b406be421253b13792c6d5b8e4af2347d5fc9931`（2026-12-19）。2026-12-30 に `git ls-remote` と GitHub の compare で見て、`main` の先頭と同じ。差なし。
 - **Boost の範囲の数**: 設計の決め方（4 つのヘッダーから全部たどる）を実物で回すと、26 フォルダ・直下の 24 ファイル（`LICENSE_1_0.txt` を入れて 2,682 本・22.3 MB）になった。設計の段の 34 フォルダ・27 ファイルは、`boost/json.hpp` も出発点に入れたときの数である。上流のソースは `boost/json` を読まないので、決め方は変えず、`design.md` の数を直した。`research.md` の表は設計の段の記録として残す。MSVC で足りるかは 3.1 の M3 で測る。
+- **8.2 まで赤になる検査**: `nicxlive-sys` を `publish = true` で足したので、`tools/crates-io.ps1`（公開前の確認）は 8.2 で一覧へ足すまで「publishable but not in the list」で赤になる。`cargo deny check licenses` の赤は 2.1 で解ける。
