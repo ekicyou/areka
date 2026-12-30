@@ -536,22 +536,23 @@ const HOVER: ChoicePaint = ChoicePaint {
     text: Some((190, 40, 30)),
 };
 
-/// 「あいう」の字 `glyphs` を 1 つの選択肢にしてホバーさせた行。
+/// `choices` の字を、それぞれ 1 つの選択肢にした行。
 fn hovered_over(
     plain: &(ContentCanvas, VisibleWindow),
-    glyphs: std::ops::RangeInclusive<usize>,
-    paint: ChoicePaint,
+    choices: &[(std::ops::RangeInclusive<usize>, ChoicePaint)],
 ) -> (ContentCanvas, VisibleWindow) {
     let canvas = choice_canvas_from(&plain.0, |run| {
-        let (first, last) = (&run.glyphs[*glyphs.start()], &run.glyphs[*glyphs.end()]);
+        let segment = |(ordinal, choice): (usize, &(std::ops::RangeInclusive<usize>, _))| {
+            let (first, last) = (&run.glyphs[*choice.0.start()], &run.glyphs[*choice.0.end()]);
+            ChoiceRowSegment {
+                ordinal,
+                inline_range: (first.inline_pos, last.inline_pos + last.advance),
+                paint: choice.1,
+            }
+        };
         ChoiceLineContent {
             run: run.clone(),
-            segments: vec![ChoiceRowSegment {
-                ordinal: 0,
-                inline_range: (first.inline_pos, last.inline_pos + last.advance),
-                paint,
-            }]
-            .into(),
+            segments: choices.iter().enumerate().map(segment).collect(),
             band_extent: run.size.1,
             band_offset: 0.0,
         }
@@ -577,18 +578,35 @@ fn stacked_pictures_match_the_unmarked_bake_for_each_marker_color() {
     if let ResidentContent::GlyphRun(run) = &mut decorated.0.residents[0].content {
         Arc::make_mut(&mut run.glyphs)[1].style = id;
     }
-    let hovered = hovered_over(&plain, 1..=1, HOVER);
+    let hovered = hovered_over(&plain, &[(1..=1, HOVER)]);
     let same_color = ChoicePaint {
         text: Some(struck_font.color),
         ..HOVER
     };
-    let beside_hover = hovered_over(&plain, 0..=0, same_color);
-    let inside_hover = hovered_over(&plain, 0..=1, same_color);
+    let beside_hover = hovered_over(&plain, &[(0..=0, same_color)]);
+    let inside_hover = hovered_over(&plain, &[(0..=1, same_color)]);
+    let other = ChoicePaint {
+        fill: Some((90, 60, 20)),
+        frame: Some((20, 90, 200)),
+        underline: Some((250, 220, 0)),
+        text: Some((240, 240, 250)),
+    };
+    let lined = ChoicePaint {
+        underline: Some((0, 90, 30)),
+        ..HOVER
+    };
+    let two_choices = hovered_over(&plain, &[(0..=0, lined), (1..=2, other)]);
     let default_styles = StyleTable::default();
     let rows = [
         ("既定の色", &font, &plain, &default_styles),
         ("装飾の色", &font, &decorated, &decorated_styles),
         ("ホバーの文字の色", &font, &hovered, &default_styles),
+        (
+            "色の違う 2 つの選択肢",
+            &font,
+            &two_choices,
+            &default_styles,
+        ),
         (
             "打ち消し線・同じ色のホバーの隣",
             &struck_font,
@@ -666,7 +684,7 @@ fn moving_glyphs_at_home_match_the_same_line_without_motion() {
         (
             "ホバーの帯",
             &lined,
-            hovered_over(&row_of("あいうえ", MODE), 0..=1, HOVER),
+            hovered_over(&row_of("あいうえ", MODE), &[(0..=1, HOVER)]),
             MODE,
         ),
     ];
@@ -749,7 +767,7 @@ fn band_only(
     )
 }
 
-/// 打ち消し線の片の差す前の効果は、受け手に届いた区間の効果で決まる（塗る筆が既定の文字の筆と同じでも、効果があればホバー）。
+/// 打ち消し線の片の差す前の効果は、受け手に届いた区間の効果で決まる（塗る筆が既定の文字の筆と同じでも、効果があれば印の色）。
 #[test]
 fn a_struck_piece_is_classified_by_its_received_effect() {
     let mut rig = Rig::new();
@@ -777,11 +795,14 @@ fn a_struck_piece_is_classified_by_its_received_effect() {
         &draw,
         vec![line(None), line(Some(text_id.clone()))],
         Matrix3x2::identity(),
-        Some(&text_id),
+        &[(text_id, [1; 4])],
     )
     .expect("片");
     let before: Vec<_> = pieces.iter().map(|p| p.before).collect();
-    assert_eq!(before, [ReplacedEffect::None, ReplacedEffect::Hover]);
+    assert_eq!(
+        before,
+        [ReplacedEffect::None, ReplacedEffect::Marker([1; 4])]
+    );
     rig.keep(exec);
 }
 
@@ -815,11 +836,12 @@ fn only_seams_split_by_a_marker_round_to_device_pixels() {
             brush: brush.clone(),
             mark,
             before,
+            pen: None,
         };
         vec![
             piece(0.0, 10.1, None, ReplacedEffect::None),
             piece(10.1, 20.0, Some(0), ReplacedEffect::None),
-            piece(20.0, 30.0, None, ReplacedEffect::Hover),
+            piece(20.0, 30.0, None, ReplacedEffect::Marker([1; 4])),
         ]
     };
     let edges = |pieces: &[LinePiece]| -> Vec<(f32, f32)> {

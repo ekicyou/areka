@@ -34,7 +34,7 @@ use crate::inline_marker::{
     CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell,
     line_text_into,
 };
-use crate::layout::{PositionedGlyph, VisibleWindow};
+use crate::layout::VisibleWindow;
 use crate::look::StyleTable;
 use crate::region::ScaleContract;
 use crate::surface::TextSurface;
@@ -360,10 +360,6 @@ impl ViewboxExecutor {
             }
         };
 
-        // 下線: 色と重ね表示の効果を焼いた後に、下線の区間がある行だけ集める
-        // （効果はブラシとして線の色になる）。原点は字を描く原点と同じ（DirectWrite の
-        // 画素への寄せが字と同じベースラインを返す）。行の箱が丸ごと範囲の外の行の線は
-        // 寄せない（`pull_inside` が行の箱で決める）。
         // 行の em の箱（面の上・`resident_rect` と同じ箱）。
         let row = StrokeRect {
             left: origin.x,
@@ -371,6 +367,10 @@ impl ViewboxExecutor {
             right: origin.x + run.size.0,
             bottom: origin.y + run.size.1,
         };
+        // 下線: 色と重ね表示の効果を焼いた後に、下線の区間がある行だけ集める
+        // （効果はブラシとして線の色になる）。原点は字を描く原点と同じ（DirectWrite の
+        // 画素への寄せが字と同じベースラインを返す）。行の箱が丸ごと範囲の外の行の線は
+        // 寄せない（`pull_inside` が行の箱で決める）。
         let mut strokes = Vec::new();
         for (ranges, pen) in underlines {
             // 下線を集め損ねた行（記録の失敗でも戻しの失敗でも）は保持庫に残さない（次の
@@ -808,37 +808,4 @@ pub(super) fn expand_overhang_for_band(
             ..measured
         },
     }
-}
-
-/// 選択肢セグメントの resident-local `inline_range` を run のグリフ列へ照合し、`SetDrawingEffect`
-/// 用の UTF-16 文字範囲（[`DWRITE_TEXT_RANGE`]）を導く。
-///
-/// 行 TextLayout の text は `run.glyphs` の文字列（クラスタ）の連結ゆえ、グリフ index と text 位置は
-/// 各グリフの文字列の UTF-16 長の累積で 1:1 対応する（範囲の境界はクラスタの境界に揃う）。グリフ中心（`inline_pos + advance/2`）が `inline_range` に入る
-/// **連続**グリフ subrange を採り、その手前までの累積を `startPosition`・subrange の累積長を
-/// `length` とする（境界がグリフ境界に一致するため中心判定が浮動小数誤差に頑健）。交差グリフ
-/// なしは `None`（効果を適用しない）。
-pub(super) fn segment_text_range(
-    glyphs: &[PositionedGlyph],
-    inline_range: (f32, f32),
-) -> Option<DWRITE_TEXT_RANGE> {
-    let (i0, i1) = inline_range;
-    let mut acc: u32 = 0;
-    let mut start: Option<u32> = None;
-    let mut length: u32 = 0;
-    for g in glyphs {
-        let units = g.text.encode_utf16().count() as u32;
-        let center = g.inline_pos + g.advance * 0.5;
-        if center > i0 && center < i1 {
-            if start.is_none() {
-                start = Some(acc);
-            }
-            length += units;
-        }
-        acc += units;
-    }
-    start.map(|start_position| DWRITE_TEXT_RANGE {
-        startPosition: start_position,
-        length,
-    })
 }

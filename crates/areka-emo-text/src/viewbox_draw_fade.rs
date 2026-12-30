@@ -9,12 +9,13 @@ use wintf::ecs::color::{ComposeMode, brush_color, intermediate_format, prepare_d
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
+use super::decoration::marker_ranges;
 use super::glyphs::{ColorPath, GlyphTarget, MarkShift, StruckLine, draw_layout_split_at};
 use super::nodes::RecordedLine;
 use super::pictures::{Picture, PictureUse};
 use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
 use super::record::{LineInput, row_tiles};
-use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
+use super::render::{LineDraw, MarkerPaint, text_points};
 use super::underline::paint_level;
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
@@ -23,8 +24,7 @@ use crate::bindings::{
     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, DWRITE_TEXT_RANGE, ID2D1Bitmap1, ID2D1Brush,
     ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextLayout,
 };
-use crate::canvas::{ChoiceLineContent, Resident, ResidentContent};
-use crate::color::Rgb;
+use crate::canvas::{Resident, ResidentContent};
 use crate::draw::ResolvedFont;
 use crate::inline_marker::MARKER_GLYPH;
 use crate::layout::PositionedGlyph;
@@ -69,6 +69,8 @@ pub(super) struct LinePiece {
     pub mark: Option<usize>,
     /// 見分けの筆を差す前の効果。
     pub before: ReplacedEffect,
+    /// 印の線の色（作者の線は `None`）。
+    pub pen: Option<[u32; 4]>,
 }
 
 /// 差す前にその区間に差さっていた効果の見分け（線の継ぎ目の決まりが比べる）。
@@ -76,8 +78,8 @@ pub(super) struct LinePiece {
 pub(super) enum ReplacedEffect {
     /// 効果なし（既定の文字の色）。
     None,
-    /// ホバーの文字の筆。
-    Hover,
+    /// 印が決めた文字の色の筆（合成の色空間へ直した色の 4 成分のビット）。
+    Marker([u32; 4]),
     /// 装飾の色の筆（合成の色空間へ直した色の 4 成分のビット）。
     Decoration([u32; 4]),
 }
@@ -135,7 +137,7 @@ impl ViewboxExecutor {
 
     /// 行 `index` の途中の字へ見分けの筆を差し（動いている字は 1 字に 1 本）、差して動いた字を戻すずれと返す（無ければ空を返し、何も差さない）。
     ///
-    /// 筆の色は `line_draw` がその字に差したのと同じ決め方（ホバー中の選択肢の字 → 装飾の色 → 既定の文字の色）で引く。
+    /// 筆の色は `line_draw` がその字に差したのと同じ決め方（印の文字の色 → 装飾の色 → 既定の文字の色）で引く。
     pub(super) fn mark_fading(
         &mut self,
         index: usize,
@@ -160,16 +162,10 @@ impl ViewboxExecutor {
                 return Ok(Default::default());
             }
         };
-        let hover: Option<(Rgb, Vec<DWRITE_TEXT_RANGE>)> = choice.and_then(|choice| {
-            let text = hover_text(choice)?;
-            let ranges = choice
-                .segments
-                .iter()
-                .filter(|seg| seg.paint.text.is_some())
-                .filter_map(|seg| segment_text_range(&run.glyphs, seg.inline_range))
-                .collect();
-            Some((text, ranges))
+        let marked = choice.map_or_else(Vec::new, |choice| {
+            marker_ranges(&run.glyphs, &choice.segments).text
         });
+        let bits = |rgb| color_bits(brush_color(color_f(rgb), self.compose));
         let default = &font.looks.default;
         let length = run
             .glyphs
@@ -190,24 +186,16 @@ impl ViewboxExecutor {
                     continue;
                 };
                 let (start, length) = glyph_text_range(&run.glyphs, glyph as usize);
-                let hovered = hover.as_ref().and_then(|(text, ranges)| {
-                    ranges
-                        .iter()
-                        .any(|r| start >= r.startPosition && start < r.startPosition + r.length)
-                        .then_some(*text)
-                });
+                let text = marked
+                    .iter()
+                    .find(|(r, _)| start >= r.startPosition && start < r.startPosition + r.length)
+                    .map(|(_, text)| *text);
                 let look = styles.resolve(g.style, default);
                 let decorated = (g.style != StyleId::DEFAULT && look.color != default.color)
                     .then_some(look.color);
-                let (rgb, replaced) = match (hovered, decorated) {
-                    (Some(text), _) => (text, ReplacedEffect::Hover),
-                    (None, Some(rgb)) => (
-                        rgb,
-                        ReplacedEffect::Decoration(color_bits(brush_color(
-                            color_f(rgb),
-                            self.compose,
-                        ))),
-                    ),
+                let (rgb, replaced) = match (text, decorated) {
+                    (Some(rgb), _) => (rgb, ReplacedEffect::Marker(bits(rgb))),
+                    (None, Some(rgb)) => (rgb, ReplacedEffect::Decoration(bits(rgb))),
                     (None, None) => (font.color, ReplacedEffect::None),
                 };
                 let at = match marks
@@ -377,7 +365,7 @@ impl ViewboxExecutor {
             exact: draw.needs_exact(plan.faces),
             marker_groups: &marker_groups,
             inline_x,
-            hover_text: self.hover_text_id(resident),
+            marker_texts: &self.marker_text_ids(resident)?,
         };
         // SAFETY: 生きている DC の値を読むだけ。
         let max = unsafe {
@@ -416,16 +404,27 @@ impl ViewboxExecutor {
         })
     }
 
-    /// ホバー中の選択肢の字に `line_draw` が差した筆の同一性（ホバーの無い行は `None`）。
-    fn hover_text_id(&self, resident: &Resident) -> Option<IUnknown> {
+    /// 印の文字の色として `line_draw` が差した筆の同一性と色（色を持つ選択肢の無い行は空）。
+    pub(super) fn marker_text_ids(
+        &self,
+        resident: &Resident,
+    ) -> Result<Vec<(IUnknown, [u32; 4])>, TextLayerError> {
         let ResidentContent::Choice(choice) = &resident.content else {
-            return None;
+            return Ok(Vec::new());
         };
-        self.solid_brushes
-            .get(&color_bits(color_f(hover_text(choice)?)))?
-            .as_interface::<ID2D1SolidColorBrush>()
-            .cast::<IUnknown>()
-            .ok()
+        choice
+            .segments
+            .iter()
+            .filter_map(|seg| {
+                self.solid_brushes
+                    .get(&color_bits(color_f(seg.paint.text?)))
+            })
+            .map(|brush| {
+                let brush = brush.as_interface::<ID2D1SolidColorBrush>();
+                Ok((brush.cast::<IUnknown>()?, brush_bits(brush)?))
+            })
+            .collect::<windows_core::Result<_>>()
+            .map_err(device_err("印の文字の色の筆の同一性"))
     }
 
     /// 区切り `tile` の残りの絵と字の絵を、控えから借りて焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
@@ -518,7 +517,7 @@ impl ViewboxExecutor {
             faces.color.then(|| self.reuse(draw, &scale, faces)),
         )
         .and_then(|struck| {
-            let mut pieces = line_pieces(draw, struck, scale, input.hover_text.as_ref())?;
+            let mut pieces = line_pieces(draw, struck, scale, input.marker_texts)?;
             round_seams(&mut pieces, input.inline_x);
             for piece in &pieces {
                 let to = match piece.mark {
@@ -589,11 +588,6 @@ impl ViewboxExecutor {
     }
 }
 
-/// 選択肢の行の、印が決める文字の色（行の中で最初に色を持つ選択肢の値）。
-fn hover_text(choice: &ChoiceLineContent) -> Option<Rgb> {
-    choice.segments.iter().find_map(|seg| seg.paint.text)
-}
-
 /// 区切りによらない焼き分けの入力。
 struct TileInput<'a> {
     draw: &'a LineDraw,
@@ -607,7 +601,7 @@ struct TileInput<'a> {
     /// 行の中の印ごとの、その字の集まりの番号（途中の字でなければ `None`）。
     marker_groups: &'a [Option<usize>],
     inline_x: bool,
-    hover_text: Option<IUnknown>,
+    marker_texts: &'a [(IUnknown, [u32; 4])],
 }
 
 /// 集めた打ち消し線と下線を、見分けの筆と差す前の効果つきの片へ並べる（打ち消し線 → 下線の順）。
@@ -615,7 +609,7 @@ pub(super) fn line_pieces(
     draw: &LineDraw,
     struck: Vec<StruckLine>,
     scale: Matrix3x2,
-    hover_text: Option<&IUnknown>,
+    marker_texts: &[(IUnknown, [u32; 4])],
 ) -> windows_core::Result<Vec<LinePiece>> {
     let marks = draw
         .marks
@@ -627,35 +621,40 @@ pub(super) fn line_pieces(
         .as_interface::<ID2D1SolidColorBrush>()
         .clone()
         .into();
-    let piece =
-        |rect: D2D_RECT_F, transform: Matrix3x2, brush: ID2D1Brush, effect: Option<IUnknown>| {
-            let mark = effect
-                .as_ref()
-                .and_then(|id| marks.iter().position(|m| m == id));
-            let before = match (mark, &effect) {
-                (Some(m), _) => draw.marks[m].replaced,
-                (None, None) => ReplacedEffect::None,
-                (None, Some(id)) if Some(id) == hover_text => ReplacedEffect::Hover,
-                (None, Some(_)) => ReplacedEffect::Decoration(
-                    brush
-                        .cast::<ID2D1SolidColorBrush>()
-                        // SAFETY: 生きている筆の色を読むだけ。
-                        .map(|b| unsafe { b.GetColor() })
-                        .map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits))
-                        .unwrap_or_default(),
-                ),
-            };
-            LinePiece {
-                rect,
-                transform,
-                brush,
-                mark,
-                before,
-            }
+    let piece = |rect: D2D_RECT_F,
+                 transform: Matrix3x2,
+                 brush: ID2D1Brush,
+                 effect: Option<IUnknown>,
+                 pen: Option<&ID2D1Brush>| {
+        let mark = effect
+            .as_ref()
+            .and_then(|id| marks.iter().position(|m| m == id));
+        let before = match (mark, &effect) {
+            (Some(m), _) => draw.marks[m].replaced,
+            (None, None) => ReplacedEffect::None,
+            (None, Some(id)) => match marker_texts.iter().find(|(text, _)| text == id) {
+                Some((_, bits)) => ReplacedEffect::Marker(*bits),
+                None => ReplacedEffect::Decoration(brush_bits(id)?),
+            },
         };
+        Ok::<_, windows_core::Error>(LinePiece {
+            rect,
+            transform,
+            brush,
+            mark,
+            before,
+            pen: pen.map(brush_bits).transpose()?,
+        })
+    };
     let mut pieces = Vec::with_capacity(struck.len() + draw.strokes.len());
     for line in struck {
-        pieces.push(piece(line.rect, line.transform, line.brush, line.effect));
+        pieces.push(piece(
+            line.rect,
+            line.transform,
+            line.brush,
+            line.effect,
+            None,
+        )?);
     }
     for stroke in &draw.strokes {
         let rect = D2D_RECT_F {
@@ -667,15 +666,15 @@ pub(super) fn line_pieces(
         let effect = stroke.effect.as_ref().map(|b| b.cast::<IUnknown>());
         let effect = effect.transpose()?;
         let brush = stroke.brush().unwrap_or(&text).clone();
-        pieces.push(piece(rect, scale, brush, effect));
+        pieces.push(piece(rect, scale, brush, effect, stroke.pen.as_ref())?);
     }
     Ok(pieces)
 }
 
 /// 見分けの筆が無ければ 1 本だった継ぎ目だけを、行の中の向き（`inline_x` なら装置の x・でなければ y）の装置の画素の境へ丸める。
 ///
-/// そういう継ぎ目は、見分けの筆が違い・差す前の効果が同じで・太さとずれが同じで・端が接する 2 片の間。
-/// 線の外の端と、差す前の効果が違う継ぎ目（見分けの筆が無くても割れている）は動かさない。
+/// そういう継ぎ目は、見分けの筆が違い・差す前の効果と印の線の色が同じで・太さとずれが同じで・端が接する 2 片の間。
+/// 線の外の端と、差す前の効果か印の線の色が違う継ぎ目（見分けの筆が無くても割れている）は動かさない。
 pub(super) fn round_seams(pieces: &mut [LinePiece], inline_x: bool) {
     const EPS: f32 = 1e-3;
     let near = |a: f32, b: f32| (a - b).abs() < EPS;
@@ -687,6 +686,7 @@ pub(super) fn round_seams(pieces: &mut [LinePiece], inline_x: bool) {
             let ((b_start, _), b_cross) = spans[j];
             let joined = a.mark != b.mark
                 && a.before == b.before
+                && a.pen == b.pen
                 && near(a_cross.0, b_cross.0)
                 && near(a_cross.1, b_cross.1)
                 && near(a_end, b_start);
@@ -743,7 +743,7 @@ fn move_edge(p: &mut LinePiece, inline_x: bool, end: bool, to: f32) {
     *edge += delta / d;
 }
 
-/// 見分けの筆を差した字の区間の効果を外す（色とホバーの効果は次の描きの部品が差し直す）。
+/// 見分けの筆を差した字の区間の効果を外す（装飾と印の色は次の描きの部品が差し直す）。
 fn unmark(
     layout: &IDWriteTextLayout,
     glyphs: &[PositionedGlyph],
@@ -764,6 +764,14 @@ fn unmark(
             .map_err(device_err("SetDrawingEffect(見分けの筆を外す)"))?;
     }
     Ok(())
+}
+
+/// 筆の色（合成の色空間へ直した後）の 4 成分のビット。
+fn brush_bits(brush: &impl Interface) -> windows_core::Result<[u32; 4]> {
+    let brush = brush.cast::<ID2D1SolidColorBrush>()?;
+    // SAFETY: 生きている筆の色を読むだけ。
+    let c = unsafe { brush.GetColor() };
+    Ok([c.r, c.g, c.b, c.a].map(f32::to_bits))
 }
 
 fn color_bits(c: ColorF) -> [u32; 4] {

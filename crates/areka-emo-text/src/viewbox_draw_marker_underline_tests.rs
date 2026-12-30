@@ -1,15 +1,19 @@
-//! 印の下線（位置と太さ・面の端での寄せ・覚えの鍵）の檻。
+//! 印の下線（位置と太さ・面の端での寄せ・覚えの鍵・途中の字の濃さと動きと継ぎ目）の檻。
 
 use std::cell::Cell;
 use std::ops::Range;
 use std::sync::Arc;
 
+use windows_numerics::Matrix3x2;
+
 use super::ViewboxExecutor;
+use super::fade::{ReplacedEffect, line_pieces, round_seams};
 use super::test_support::{
     Rig, build, choice_canvas_from, glyph_items, live_diff_model_font, table_with,
 };
 use super::underline::RowFaces;
 use crate::TextLayerError;
+use crate::actor::test_support::physical;
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::color::ChoicePaint;
 use crate::draw::{LineLayoutStore, ResolvedFont};
@@ -19,7 +23,7 @@ use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextItem;
 use crate::surface::TextSurface;
 use crate::underline::StrokeRect;
-use crate::viewbox::LineOverhang;
+use crate::viewbox::{GlyphPose, LineGlyphFade, LineOverhang, PosedGlyph};
 use crate::writing::WritingMode;
 
 const MODES: [WritingMode; 3] = [
@@ -141,8 +145,24 @@ impl Lines {
 
     /// 新しい区画と実行部へ 1 フレームだけ描いた画素。
     fn fresh(&self, rig: &mut Rig, canvas: &ContentCanvas, k: f32) -> Vec<u8> {
+        self.midway(rig, canvas, k, (Vec::new(), Vec::new()))
+    }
+
+    /// 先頭の行が途中の字（薄れている字, 動いている字）を持つ [`Self::fresh`]。
+    fn midway(
+        &self,
+        rig: &mut Rig,
+        canvas: &ContentCanvas,
+        k: f32,
+        (glyphs, moving): (Vec<(usize, f32)>, Vec<PosedGlyph>),
+    ) -> Vec<u8> {
         let mut surface = rig.attach(self.image, k);
         let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+        exec.set_line_fades(vec![LineGlyphFade {
+            line: 0,
+            glyphs,
+            moving,
+        }]);
         let pixels = self.render(rig, (&mut exec, &mut surface), canvas, k);
         rig.keep(exec);
         pixels
@@ -392,5 +412,254 @@ fn marker_strokes_are_measured_once_per_ranges_and_scale() {
     });
     assert!(failed.is_err());
     assert_eq!(store.overhang(0), None, "測り損ねた行は残さない");
+    rig.keep(exec);
+}
+
+/// 途中の字の行では、色の違う 2 つの選択肢も不透明度 1 なら焼き分けない行と一致し、下線は上の字の濃さと動きに従う。
+/// 矩形と枠は、字が見える前から不透明である。
+#[test]
+fn a_marker_underline_follows_its_glyphs_while_the_rectangle_is_opaque() {
+    let mut rig = Rig::new();
+    let first = ChoicePaint {
+        text: Some((20, 160, 60)),
+        ..lined(RED)
+    };
+    let second = ChoicePaint {
+        text: Some((200, 30, 200)),
+        ..lined((30, 60, 210))
+    };
+    let boxed = ChoicePaint {
+        fill: Some((200, 210, 240)),
+        frame: Some((90, 60, 20)),
+        ..Default::default()
+    };
+    let all = |opacity: f32| ((0..3).map(|i| (i, opacity)).collect(), Vec::new());
+    for mode in MODES {
+        let lines = Lines::new(mode, (100, 60), 20, &["・・・"]);
+        let blank = Lines::new(mode, (100, 60), 20, &["\u{3000}\u{3000}\u{3000}"]);
+        for k in [1.0, 1.25] {
+            let two = lines.with(0, 0..0, &[(0..1, first), (1..3, second)]);
+            let instant = lines.fresh(&mut rig, &two, k);
+            for fades in [all(1.0), (vec![(1, 1.0)], Vec::new())] {
+                assert!(
+                    lines.midway(&mut rig, &two, k, fades) == instant,
+                    "{mode:?} k={k}: 不透明度 1 の重ねは焼き分けない行と同じ"
+                );
+            }
+
+            let faded = lines.midway(&mut rig, &two, k, all(0.5));
+            let (solid, half) = (instant.as_chunks::<4>().0, faded.as_chunks::<4>().0);
+            assert!(solid.contains(&RED_BGRA), "前提: {mode:?} k={k} 線が見える");
+            assert!(
+                solid
+                    .iter()
+                    .zip(half)
+                    .filter(|(p, _)| **p == RED_BGRA)
+                    .all(|(_, p)| p[..2] == [0, 0] && p[2].abs_diff(128) <= 1 && p[2] == p[3]),
+                "{mode:?} k={k}: 下線は字と同じ濃さ"
+            );
+
+            let (across, along) = match mode {
+                WritingMode::HorizontalTb => (7.0, 0.0),
+                _ => (0.0, 7.0),
+            };
+            let moving = (0..3).map(|glyph| PosedGlyph {
+                glyph,
+                opacity: 1.0,
+                pose: GlyphPose {
+                    offset: (across, along),
+                    tilt: 0.0,
+                    center: (0.0, 0.0),
+                },
+            });
+            let moved = lines.midway(&mut rig, &two, k, (Vec::new(), moving.collect()));
+            let width = physical(lines.image, k).0 as usize;
+            let step = (across * k).round() as usize + (along * k).round() as usize * width;
+            let moved = moved.as_chunks::<4>().0;
+            assert!(
+                moved[step..] == solid[..solid.len() - step],
+                "{mode:?} k={k}: 下線は字と一緒に動く"
+            );
+
+            let paint = ChoicePaint {
+                underline: Some(RED),
+                ..boxed
+            };
+            let hidden = lines.with(0, 0..0, &[(0..3, paint)]);
+            assert!(
+                lines.midway(&mut rig, &hidden, k, all(0.0))
+                    == blank.fresh(&mut rig, &blank.with(0, 0..0, &[(0..3, boxed)]), k),
+                "{mode:?} k={k}: 字の見える前は不透明な矩形と枠だけ"
+            );
+        }
+    }
+}
+
+/// 見分けの筆が割った継ぎ目は、線の色と字の元の効果の両方が同じ 2 片だけがつながる。
+#[test]
+fn only_same_pen_and_same_effect_pieces_of_a_fading_row_join() {
+    const K: f32 = 1.13;
+    const BLUE: (u8, u8, u8) = (30, 60, 210);
+    let mut rig = Rig::new();
+    let texted = |text| ChoicePaint {
+        text: Some(text),
+        ..lined(BLUE)
+    };
+    for mode in MODES {
+        let mut lines = Lines::new(mode, (60, 30), 10, &["・・・"]);
+        let default = &lines.font.looks.default;
+        let look = TextLook {
+            color: RED,
+            ..default.clone()
+        };
+        let red = lines.styles.intern(&look, default);
+        type Row<'a> = (
+            &'a str,
+            StyleId,
+            Range<usize>,
+            &'a [(Range<usize>, ChoicePaint)],
+            usize,
+        );
+        let plain = StyleId::DEFAULT;
+        let rows: [Row; 7] = [
+            ("赤い字の選択肢", red, 0..0, &[(0..3, lined(BLUE))], 2),
+            ("赤い字と赤い線", red, 0..0, &[(0..3, lined(RED))], 2),
+            (
+                "線の色が違う 2 つの選択肢",
+                plain,
+                0..0,
+                &[(0..1, lined(RED)), (1..3, lined(BLUE))],
+                1,
+            ),
+            (
+                "作者の下線の隣",
+                plain,
+                0..1,
+                &[(1..3, lined(lines.font.color))],
+                1,
+            ),
+            ("字の色の在る印", plain, 0..0, &[(0..3, texted(RED))], 2),
+            (
+                "字の色が違う 2 つの選択肢",
+                plain,
+                0..0,
+                &[(0..1, texted(RED)), (1..3, texted((20, 160, 60)))],
+                1,
+            ),
+            (
+                "作者の色と同じ字の色の印の隣",
+                red,
+                0..0,
+                &[(0..1, lined(BLUE)), (1..3, texted(RED))],
+                1,
+            ),
+        ];
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+        let format = exec.ensure_format(&lines.font, mode).expect("書式");
+        for (what, style, authored, choices, joined) in rows {
+            let mut canvas = lines.with(0, authored, choices);
+            let ResidentContent::Choice(line) = &mut canvas.residents[0].content else {
+                panic!("選択肢の行のはず");
+            };
+            if style != plain {
+                for g in Arc::make_mut(&mut line.run.glyphs) {
+                    g.style = style;
+                }
+            }
+            exec.set_line_fades(vec![LineGlyphFade {
+                line: 0,
+                glyphs: vec![(1, 0.5)],
+                moving: Vec::new(),
+            }]);
+            let resident = &canvas.residents[0];
+            let draw = exec
+                .line_draw(
+                    0,
+                    resident,
+                    &format,
+                    &lines.font,
+                    mode,
+                    &lines.styles,
+                    K,
+                    0.0,
+                    None,
+                )
+                .expect("描きの部品")
+                .expect("字のある行");
+            let scale = Matrix3x2 {
+                m11: K,
+                m22: K,
+                ..Matrix3x2::identity()
+            };
+            let ids = exec.marker_text_ids(resident).expect("筆の同一性");
+            let mut pieces = line_pieces(&draw, Vec::new(), scale, &ids).expect("片");
+            assert_eq!(
+                pieces.len(),
+                3,
+                "前提: {mode:?} {what} 途中の字の両側で割れる"
+            );
+            let edges = |pieces: &[super::fade::LinePiece]| -> Vec<f32> {
+                let rects = pieces.iter().map(|p| p.rect);
+                rects
+                    .flat_map(|r| [r.left, r.top, r.right, r.bottom])
+                    .collect()
+            };
+            let before = edges(&pieces);
+            round_seams(&mut pieces, mode == WritingMode::HorizontalTb);
+            let after = edges(&pieces);
+            let changed = before.iter().zip(&after).filter(|(b, a)| b != a).count();
+            assert_eq!(
+                changed,
+                joined * 2,
+                "{mode:?} {what}: {before:?} → {after:?}"
+            );
+        }
+        rig.keep(exec);
+    }
+}
+
+/// 同じ濃さの字でも、印の決めた文字の色が違えば別の見分けの筆になる。
+#[test]
+fn fading_glyphs_of_two_choices_keep_their_own_colors() {
+    let mut rig = Rig::new();
+    let lines = Lines::new(WritingMode::HorizontalTb, (100, 60), 20, &["・・・"]);
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let format = exec.ensure_format(&lines.font, lines.mode).expect("書式");
+    let texted = |text| ChoicePaint {
+        text: Some(text),
+        ..Default::default()
+    };
+    let green = (0, 255, 0);
+    let canvas = lines.with(0, 0..0, &[(0..1, texted(RED)), (1..2, texted(green))]);
+    exec.set_line_fades(vec![LineGlyphFade {
+        line: 0,
+        glyphs: (0..3).map(|i| (i, 0.5)).collect(),
+        moving: Vec::new(),
+    }]);
+    let draw = exec
+        .line_draw(
+            0,
+            &canvas.residents[0],
+            &format,
+            &lines.font,
+            lines.mode,
+            &lines.styles,
+            1.0,
+            0.0,
+            None,
+        )
+        .expect("描きの部品")
+        .expect("字のある行");
+    let marks: Vec<_> = draw.marks.iter().map(|m| (m.group, m.replaced)).collect();
+    let bits =
+        |rgb: [f32; 3]| ReplacedEffect::Marker([rgb[0], rgb[1], rgb[2], 1.0].map(f32::to_bits));
+    assert_eq!(
+        marks,
+        [
+            (0, bits([1.0, 0.0, 0.0])),
+            (0, bits([0.0, 1.0, 0.0])),
+            (0, ReplacedEffect::None)
+        ]
+    );
     rig.keep(exec);
 }

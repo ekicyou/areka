@@ -63,7 +63,7 @@ pub(crate) struct StyleRun {
 
 /// 行のグリフ列を「連続する同じ装飾番号」の区間へ切る。
 ///
-/// 文字範囲の数え方は選択肢の範囲算出（`viewbox_draw_render.rs` の `segment_text_range`）と同じ——行 TextLayout の
+/// 文字範囲の数え方は印の区間（[`marker_ranges`]）と同じ——行 TextLayout の
 /// text は各グリフの文字列（クラスタ）の連結なので、UTF-16 長の累積がそのまま文字位置になる
 /// （`𠮷` のようなサロゲートペアは 2 単位・ZWJ 列は部品の単位の合計）。グリフの無い行は区間 0 個。
 /// 表示しない空白（空文字の字）は区間を作らない（DirectWrite に長さ 0 の範囲を渡さない）。
