@@ -30,6 +30,7 @@
     - 曲のタグの読み出し `flele::read_tags`: `flele-music-formats`（10.4・10.5）
     - 飛ばす待ちの見分け: `talk-fast-forward`（11.4）
     - 続きの命令の取っ手・`resolve_click`・知らせ `WaitEntered`: `click-wait-tag`（2.2・2.3・2.5）
+    - 継ぎ目の区切りと取っ手: `sakura-embed-directive`（2.3・9.5）。`\![embed]` も `WaitForRelease` で止めて取っ手で解くので、番号の数え方に入る。台本が継ぎ目で続いた時に、音の受け口が新しい流れの識別を受け取るかも見る。設計はこの spec に触れていない
     - 起動の道の形: `crate-tangle-interface`（11.1）。設計は同 spec の後に着手すると決めている。まだなら開発者に報告する
   - `anim-script-control` のコードが無ければ、結線の無い起動（受け口が `LogSink` と `DiscardSink` だけの道）で音の待ちを解く物が無い。設計はこの場合を書いていないので、4.3 を始める前に開発者へ報告して決めてもらう
   - 設計の「同じウェーブで実装しない」spec が並んで走っていないことを見る
@@ -93,7 +94,7 @@
   - _Requirements: 6.4, 6.5, 6.8_
 
 - [ ] 2.3 解きの送り口から再生まで、区切りの番号を通す
-  - 送り口・取っ手・再生・流れ・dispatcher・`\![move,--event=]` の札に番号を通す（クレートをまたぐ結線）。型が変わるので 1 つのタスクで直す。`click-wait-tag` のコードが在れば続きの命令の取っ手に、`anim-script-control` のコードが在れば札 `ReleaseGuard` とそれを作る受け口にも、同じタスクで渡す
+  - 送り口・取っ手・再生・流れ・dispatcher・`\![move,--event=]` の札に番号を通す（クレートをまたぐ結線）。型が変わるので 1 つのタスクで直す。`click-wait-tag` のコードが在れば続きの命令の取っ手に、`sakura-embed-directive` のコードが在れば継ぎ目の取っ手に、`anim-script-control` のコードが在れば札 `ReleaseGuard` とそれを作る受け口にも、同じタスクで渡す
   - 札 `ReleaseToken` の等しさは流れと番号の両方で比べ、`Debug` にも番号を出す
   - 過ぎた区切りへの解きは捨て、`release_wait_passed` を `debug!` に残す
   - 設計の「直す今のテスト」の「解きの口を呼ぶテスト」の行は、番号を渡すだけで期待値を変えない
