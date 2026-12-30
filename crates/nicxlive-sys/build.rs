@@ -57,7 +57,8 @@ fn main() {
         .include("shim")
         .include(zlib);
     if msvc {
-        base.flags(["/EHsc", "/utf-8", "/bigobj"]);
+        // /EHsc だと、extern "C" の上流の関数から出た例外を shim の catch が受け止めずにプロセスが落ちる。
+        base.flags(["/EHs", "/utf-8", "/bigobj"]);
     }
 
     let mut strict = base.clone();

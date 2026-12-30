@@ -121,12 +121,39 @@ typedef struct NicxTextureStats {
 #define NICX_LAYOUT_RENDER_TARGETS 7
 #define NICX_LAYOUT_TEXTURE_STATS 8
 
+/* Every function that returns NicxResult keeps C++ exceptions inside and returns NICX_EXCEPTION for them.
+   A handle that is NULL or was not returned by this API gives NICX_INVALID_ARGUMENT.
+   The library is not thread-safe: use everything except the last error text from one thread, the one
+   that called nicx_runtime_init. */
+
 uint32_t nicx_shim_abi_version(void);
 
 /* Writes the size, the alignment and the offset of each field in declaration order.
    At most `capacity` values are written; `out_count` receives the full number of values.
    `out_values` may be NULL when `capacity` is 0. */
 NicxResult nicx_layout(uint32_t which, uint32_t* out_values, size_t capacity, size_t* out_count);
+
+/* Copies the text of the last result other than NICX_OK on the calling thread. A successful call leaves
+   the text as it is, so read it right after the failure; it is empty when nothing failed yet.
+   At most `capacity` bytes are written, without a terminating NUL; `out_length` receives the full length.
+   The bytes are not always UTF-8. `buffer` may be NULL when `capacity` is 0.
+   A failure of this function itself does not replace the text. */
+NicxResult nicx_last_error_message(char* buffer, size_t capacity, size_t* out_length);
+
+/* Starts the runtime; does nothing harmful when it is already started. */
+NicxResult nicx_runtime_init(void);
+
+/* Ends the runtime. Destroy the renderers first: handles that are left become invalid and the release
+   callbacks of their textures are not called. */
+NicxResult nicx_runtime_term(void);
+
+/* Sets the receiver of the log messages of nicxlive; NULL removes it. It stays set across
+   nicx_runtime_term. `message` is valid only during the call and is not always UTF-8.
+   The callback must not call this API or unwind. */
+NicxResult nicx_set_log_callback(NicxLogFn callback, void* user_data);
+
+/* Unloads the puppet of the renderer if there is one, then destroys the renderer. */
+NicxResult nicx_renderer_destroy(NicxRenderer* renderer);
 
 #ifdef __cplusplus
 }

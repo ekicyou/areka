@@ -134,7 +134,6 @@ NICX_LAYOUT(NicxTextureStats, 24, 8, NICX_TEXTURE_STATS_FIELDS);
     const std::shared_ptr<RenderBackend> previous = getCurrentRenderBackend();
     setCurrentRenderBackend(ctx.backend);
     inSetViewport(0, 0);
-    inUpdate();
 
     std::shared_ptr<Puppet> loaded = gPuppets.at(puppet)->puppet;
     if (fmt::inVerifyMagicBytes(data)) loaded = fmt::inLoadPuppetFromMemory<Puppet>(data);
@@ -155,28 +154,131 @@ NICX_LAYOUT(NicxTextureStats, 24, 8, NICX_TEXTURE_STATS_FIELDS);
     return sum;
 }
 
+struct NicxRenderer {
+    void* upstream;
+    NicxPuppet* puppet;
+};
+
+struct NicxPuppet {
+    void* upstream;
+};
+
+namespace {
+
+// 呼び手へ渡したハンドルの表。ここに無いポインタの中身は読まない。
+std::unordered_map<NicxRenderer*, std::unique_ptr<NicxRenderer>> gRendererTable;
+std::unordered_map<NicxPuppet*, std::unique_ptr<NicxPuppet>> gPuppetTable;
+
+thread_local std::string tLastError;
+NicxLogFn gLogReceiver{nullptr};
+
+NicxResult failed(NicxResult result, std::string_view text) noexcept {
+    try {
+        tLastError = text;
+    } catch (...) {
+        tLastError.clear();
+    }
+    return result;
+}
+
+// どの関数も本体をこれで包む。上流は、std::exception でない D の誤りの型も投げる。
+template <class Body>
+NicxResult guarded(Body&& body) noexcept {
+    try {
+        return body();
+    } catch (const std::exception& error) {
+        return failed(NICX_EXCEPTION, error.what());
+    } catch (const d_runtime::ExceptionMessage& error) {
+        return failed(NICX_EXCEPTION, error.ngExceptionMessage());
+    } catch (...) {
+        return failed(NICX_EXCEPTION, "unknown C++ exception");
+    }
+}
+
+bool copy_text(std::string_view text, char* buffer, std::size_t capacity, std::size_t* out_length) noexcept {
+    if (!out_length || (!buffer && capacity > 0)) return false;
+    std::copy_n(text.data(), (std::min)(capacity, text.size()), buffer);
+    *out_length = text.size();
+    return true;
+}
+
+void relay_log(const char* message, std::size_t length, void* user_data) {
+    gLogReceiver(user_data, message, length);
+}
+
+} // namespace
+
 extern "C" {
 
 std::uint32_t nicx_shim_abi_version(void) { return NICX_SHIM_ABI_VERSION; }
 
 NicxResult nicx_layout(std::uint32_t which, std::uint32_t* out_values, std::size_t capacity, std::size_t* out_count) {
-    if (!out_count || (!out_values && capacity > 0)) return NICX_INVALID_ARGUMENT;
-    std::span<const std::uint32_t> layout;
-    switch (which) {
-    case NICX_LAYOUT_TEXTURE_DESC: layout = kNicxTextureDescLayout; break;
-    case NICX_LAYOUT_PARAM_INFO: layout = kNicxParamInfoLayout; break;
-    case NICX_LAYOUT_PARAM_VALUE: layout = kNicxParamValueLayout; break;
-    case NICX_LAYOUT_PART_PACKET: layout = kNicxPartPacketLayout; break;
-    case NICX_LAYOUT_MASK_PACKET: layout = kNicxMaskPacketLayout; break;
-    case NICX_LAYOUT_DYNAMIC_PASS: layout = kNicxDynamicPassLayout; break;
-    case NICX_LAYOUT_COMMAND: layout = kNicxCommandLayout; break;
-    case NICX_LAYOUT_RENDER_TARGETS: layout = kNicxRenderTargetsLayout; break;
-    case NICX_LAYOUT_TEXTURE_STATS: layout = kNicxTextureStatsLayout; break;
-    default: return NICX_INVALID_ARGUMENT;
-    }
-    std::copy_n(layout.begin(), (std::min)(capacity, layout.size()), out_values);
-    *out_count = layout.size();
+    return guarded([&]() -> NicxResult {
+        if (!out_count || (!out_values && capacity > 0)) return failed(NICX_INVALID_ARGUMENT, "nicx_layout: NULL output");
+        std::span<const std::uint32_t> layout;
+        switch (which) {
+        case NICX_LAYOUT_TEXTURE_DESC: layout = kNicxTextureDescLayout; break;
+        case NICX_LAYOUT_PARAM_INFO: layout = kNicxParamInfoLayout; break;
+        case NICX_LAYOUT_PARAM_VALUE: layout = kNicxParamValueLayout; break;
+        case NICX_LAYOUT_PART_PACKET: layout = kNicxPartPacketLayout; break;
+        case NICX_LAYOUT_MASK_PACKET: layout = kNicxMaskPacketLayout; break;
+        case NICX_LAYOUT_DYNAMIC_PASS: layout = kNicxDynamicPassLayout; break;
+        case NICX_LAYOUT_COMMAND: layout = kNicxCommandLayout; break;
+        case NICX_LAYOUT_RENDER_TARGETS: layout = kNicxRenderTargetsLayout; break;
+        case NICX_LAYOUT_TEXTURE_STATS: layout = kNicxTextureStatsLayout; break;
+        default: return failed(NICX_INVALID_ARGUMENT, "nicx_layout: unknown struct");
+        }
+        std::copy_n(layout.begin(), (std::min)(capacity, layout.size()), out_values);
+        *out_count = layout.size();
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_last_error_message(char* buffer, std::size_t capacity, std::size_t* out_length) {
+    if (!copy_text(tLastError, buffer, capacity, out_length)) return NICX_INVALID_ARGUMENT;
     return NICX_OK;
+}
+
+NicxResult nicx_runtime_init(void) {
+    return guarded([] {
+        njgRuntimeInit();
+        // 上流の時計の「前の時刻」は終了の後も残る。ここで進めないと、次の Tick の経過秒が負になる。
+        inUpdate();
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_runtime_term(void) {
+    return guarded([] {
+        gPuppetTable.clear();
+        gRendererTable.clear();
+        njgRuntimeTerm();
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_set_log_callback(NicxLogFn callback, void* user_data) {
+    return guarded([&] {
+        gLogReceiver = callback;
+        njgSetLogCallback(callback ? relay_log : nullptr, user_data);
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_renderer_destroy(NicxRenderer* renderer) {
+    return guarded([&]() -> NicxResult {
+        const auto found = gRendererTable.find(renderer);
+        if (found == gRendererTable.end()) return failed(NICX_INVALID_ARGUMENT, "NULL or unknown renderer handle");
+        if (NicxPuppet* puppet = renderer->puppet) {
+            if (njgUnloadPuppet(renderer->upstream, puppet->upstream) != NjgResult::Ok)
+                return failed(NICX_FAILURE, "cannot unload the puppet of the renderer");
+            renderer->puppet = nullptr;
+            gPuppetTable.erase(puppet);
+        }
+        njgDestroyRenderer(renderer->upstream);
+        gRendererTable.erase(found);
+        return NICX_OK;
+    });
 }
 
 } // extern "C"

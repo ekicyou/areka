@@ -142,7 +142,7 @@ graph TB
 
 | # | 項目 | 決めたこと | 理由 |
 |---|---|---|---|
-| 1 | C++ のビルドの細部 | `cc` で 68 本と shim をビルドし、1 つの静的ライブラリにまとめる。指定は `/std:c++20`・`/EHsc`・`/utf-8`・`/bigobj`（MSVC）、`-std=c++20`（GCC・Clang）。18 本に `/fp:strict`（MSVC）か `-ffp-contract=off -fno-fast-math` を付ける。`NDEBUG` をいつも定義する。cargo の最適化が 0 のときは C++ を `/O2`（`-O2`）でビルドし、デバッグ情報を付けない。ソースの一覧は `build/sources.rs` に持ち、テストが上流の `CMakeLists.txt` と突き合わせる | 上流の Release の構成に合わせる。`NDEBUG` が無いと C の `assert` がプロセスを落とす（上流に 31 か所）。代わりに、上流の `#ifndef NDEBUG` の検査（80 か所。多くは添え字と長さを確かめて例外を投げる）が消え、`#ifdef NDEBUG` の 3 か所は `std::abort()` になる。意味だけを壊した Aka を 12 種読ませたが、落ちた物は無かった（5 種は失敗を返し、7 種は読めた。`design-validation.md`）。Linux の実測で、最適化なしはテストの時間が約 6 倍・ライブラリが 208 MB になった |
+| 1 | C++ のビルドの細部 | `cc` で 68 本と shim をビルドし、1 つの静的ライブラリにまとめる。指定は `/std:c++20`・`/EHs`・`/utf-8`・`/bigobj`（MSVC）、`-std=c++20`（GCC・Clang）。18 本に `/fp:strict`（MSVC）か `-ffp-contract=off -fno-fast-math` を付ける。`NDEBUG` をいつも定義する。cargo の最適化が 0 のときは C++ を `/O2`（`-O2`）でビルドし、デバッグ情報を付けない。ソースの一覧は `build/sources.rs` に持ち、テストが上流の `CMakeLists.txt` と突き合わせる | 上流の Release の構成に合わせる。`NDEBUG` が無いと C の `assert` がプロセスを落とす（上流に 31 か所）。代わりに、上流の `#ifndef NDEBUG` の検査（80 か所。多くは添え字と長さを確かめて例外を投げる）が消え、`#ifdef NDEBUG` の 3 か所は `std::abort()` になる。意味だけを壊した Aka を 12 種読ませたが、落ちた物は無かった（5 種は失敗を返し、7 種は読めた。`design-validation.md`）。Linux の実測で、最適化なしはテストの時間が約 6 倍・ライブラリが 208 MB になった |
 | 2 | Boost の持ち方 | ライブラリ（`boost/` の直下のフォルダ）の単位で持つ。nicxlive が読む 4 つのヘッダーから、条件つきの読み込みも全部たどって届く 26 フォルダと直下の 24 ファイルを丸ごと置く（2,682 本・22.3 MB） | 読まれるヘッダーはコンパイラと版で変わる。ファイル単位だと、crates.io の利用者のコンパイラ（Clang・別の版の MSVC）で足りないヘッダーが出うる |
 | 3 | shim の作り | S2: shim の翻訳単位が上流の `core/unity_native.cpp` を `#include` で取り込む。`unity_native.cpp` はビルドの一覧から外す | メモリからの読み込み・読み込みの直後のパーツの表・片方の軸の更新が、ファイルの中の名前に届かないと作れない。S3（同じ役目を書き直す）は約 1,200 行を上流に追従させ続ける |
 | 4 | プロセス全体の排他 | 実行時を 1 つのスレッドに縛る。型は `!Send`・`!Sync` にする。別のスレッドが Renderer を持っている間の生成は誤りで断る。同じスレッドの中の呼び直しは、スレッドごとの印で断る | 上流の時計・UUID の表・テクスチャの束縛がスレッドごとの変数で、別のスレッドからの Tick は `bad_function_call` の例外になった（Linux で実行して確認） |
@@ -513,7 +513,7 @@ stateDiagram-v2
 - ビルドするソースは `build/sources.rs` の 3 つの一覧で決まる。`SOURCES` は 68 本（上流の 69 本から `core/unity_native.cpp` を除いた物）、`FP_STRICT` は 18 本（上流が浮動小数点の指定を付ける 9 本と `core/imagefmt/` の 9 本）、`TAKEN_BY_SHIM` は shim が取り込む 1 本である。上流のテストと共有ライブラリは一覧に無いので作らない。
 - 2 つの `cc::Build` を使う。1 つ目が `FP_STRICT` を浮動小数点の指定つきで中間のファイルまでコンパイルする。2 つ目が残りのソースと `shim/nicx_shim.cpp` をコンパイルし、1 つ目の中間のファイルと合わせて、静的ライブラリ `nicxlive` を 1 つ作る。ライブラリを 1 つにするので、リンクの順の問題が起きない。
 - include の道は `vendor/nicxlive/core`・`vendor/nicxlive/core/third_party`・`vendor/nicxlive`・`vendor/boost`・`shim`・`DEP_Z_INCLUDE` である。
-- 指定: C++20。MSVC では `/EHsc`（`cc` 1.13.0 は付けないので `build.rs` が渡す）・`/utf-8`・`/bigobj`。定義は `NDEBUG` だけを足す。警告は出さない。AVX2 向けの指定は、どの的でも付けない。
+- 指定: C++20。MSVC では `/EHs`（`cc` 1.13.0 は付けないので `build.rs` が渡す。`/EHsc` は `extern "C"` の関数が例外を投げないとみなすので、上流の `njg*` から出た例外を shim の `catch` が受け止められず、プロセスが落ちる）・`/utf-8`・`/bigobj`。定義は `NDEBUG` だけを足す。警告は出さない。AVX2 向けの指定は、どの的でも付けない。
 - 最適化: cargo の `OPT_LEVEL` が 0 のときは 2 にする。1 以上・`s`・`z` はそのまま使う。デバッグ情報は付けない。
 - CRT: `cc` は cargo の `crt-static` を見て `/MT` か `/MD` を選び、デバッグ用の CRT を選ばない。この既定に任せる。
 - リンクの届け出: `cargo:rustc-link-lib=static=nicxlive`（`cc` が出す）。GNU の的では `cc` が C++ の標準ライブラリを足す。Linux では `pthread` を足す。zlib は `libz-sys` が届け出る。
