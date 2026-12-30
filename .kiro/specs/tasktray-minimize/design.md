@@ -54,7 +54,7 @@
 - `areka-kanade` は World・席・窓を知らない。
 - `SessionHooks` と `BodySystems` に口を足さない（`crate-tangle-interface` がこの 2 つを無くすため）。層をまたぐ受け渡しは、席の entity の部品で行う。
 - クレートの依存を足さない。Windows の束縛は wintf に `GetShellWindow`・`SetForegroundWindow` の 2 つを足す。
-- `tasktray-ghost-icon` の `SeatIcon`・`OwnIcon`・`compose`・`send_current`・`probe_icon` が着地していること（**先に要る唯一の spec**）。
+- 先に着地が要る spec は 2 本。`tasktray-ghost-icon`（`SeatIcon`・`OwnIcon`・`compose`・`send_current`・`probe_icon` を使う）と、`crate-tangle-interface`（同じファイルを大きく組み替えるので、着地の後に「読み替え」の表を確かめてから始める）。
 
 ### Revalidation Triggers
 - `GhostSeatCurrent` を、席を据える・据え直す以外の所で入れ直す変更 → 9.1・9.2。
@@ -133,11 +133,11 @@ graph TB
 | D4 | 台本の頼みは、`areka-runtime` の相が席に印 `IconifyRequested` を置き、`iconify::drive` が同じ刻みの `frame_system` の後で取り出す | 相の最中は席の結線 `RuntimeWiring` が表から外れていて、その場では行えない。預かり（1.8・4.8・8.3）も同じ系が見る。`SessionHooks` に口を足す案は、無くなる予定の束を増やす |
 | D5 | `minimizing` は、順番の守られる知らせ `ExecutionStateUpdate::Minimizing` で運ぶ。SHIORI だけの読み直しの後は、起動の由来 `BootOrigin::Reloaded` に値を載せる | 共有の値を毎回読む形（`online`）だと、2 つのイベント自身に `minimizing` が載りうる。読み直しの後に知らせを送り直す案は、起動の往復が全部済んでから届くので、`OnInitialize` などに載らない |
 | D6 | `ExecutionSnapshot::talk_playable()` を作り、`on_second_change` が読む。名前と意味は `surface-restore-event` の設計と同じにする | 後に着地した側は語を 1 つ足すだけになる |
-| D7 | 前面は、アイコン化の間の刻みごとに見て、隠した窓に在れば、前面を受けられる見えている窓へ `SetForegroundWindow` で渡す（wintf の `release_foreground`） | `SWP_NOACTIVATE` を外して OS に選ばせる案は、選ばれる窓が文書に無く、交代モードの指令も変わる（10.2）。`menu/reactor_show.rs` の `release_foreground` は、アイコンのメニューで控えた窓へ戻すだけで、その控えが隠した窓のことも在る。刻みごとに見れば、この戻しが後から届いても直る |
+| D7 | 前面は、アイコン化の間の刻みごとに見て、隠した窓に在れば、前面を受けられるほかのアプリの窓へ `SetForegroundWindow` で渡す（wintf の `release_foreground`）。**areka 自身の窓は全部、渡す先から除く** | areka のタスクバーのボタンの窓は、見える・道具の窓でないという条件を満たす。そこへ渡すと、次の Alt+F4 が「すべて終了」になる（`taskbar_button.rs:122-149`・`app_exit.rs` の `on_taskbar_close`）。`SWP_NOACTIVATE` を外して OS に選ばせる案は、選ばれる窓が文書に無く、交代モードの指令も変わる（10.2）。`menu/reactor_show.rs` の `release_foreground` は、アイコンのメニューで控えた窓へ戻すだけで、その控えが隠した窓のことも在る。刻みごとに見れば、この戻しが後から届いても直る |
 | D8 | 戻すときは、同じ呼び出しの中で印を外し、続けて `BandOp::Raise` を積む | 手前へ上げる書き込みは刻みの中、出す指令は刻みの後に流れるので、手前に居る状態で出る |
 | D9 | 縮小表示の相手がアイコン化したら空の絵にする（要件 1.7 で決定済み） | `thumbnail_ghost` は印を読むので、足すコードは無い |
 | D10 | 隠すときに、窓の外へ出たときと同じ始末を呼ぶ（`areka_input::seat_route::leave_windows`） | 時間切れを止める滞在の記録と、選択肢の強調の両方を消す。隠した窓に `WM_MOUSELEAVE` が届くかによらない |
-| D11 | `Notice::IconPlaced` を足し、アイコン 1 個ずつの出た・出ていないを主スレッドへ知らせる（決定済み） | 続けて 5 回断られたら「出ていない」とする。1 回で知らせると、エクスプローラーの立ち上げ直しで自動の戻しが働く |
+| D11 | `Notice::IconPlaced` を足し、アイコン 1 個ずつの出た・出ていないを主スレッドへ知らせる（決定済み） | 2 秒ごとの試し直しが 5 回続けて当たらなければ「出ていない」とする。1 回で知らせると、エクスプローラーの立ち上げ直しで自動の戻しが働く。今の `refusals` は、アイコンを送るたびに増えるので使わない |
 | D12 | `minimized` は kanade が返す | `timecritical` などの 3 つの理由と同じ所で判定しないと、6.7 の順を守れない |
 | D13 | 交代モードの切り替えの相手を戻すのは、表示が替わる時（`director.rs` の `take`）で、原因が `GhostSwitch`・`GhostCall` のときだけ | 予約の時点で戻すと、予約が取り消されたときに戻ったままになる。待ち行列の番（`Queue`）と穴埋め（`Vacancy`）では戻さない（9.7） |
 | D14 | descript の `icon.minimize` の字は `sync_seat`（アイコン）が控え、アイコン化の出入りで絵と文言を組み直す | アイコン化のたびに descript.txt を読み直すと、読み直していない `icon` の書き換えが効いてしまい、`tasktray-ghost-icon` の決め（読み直すまで効かない）に反する |
@@ -236,7 +236,7 @@ stateDiagram-v2
     Shown --> Waiting: 頼みを預かる
     Shown --> Iconified: 頼みを受ける
     Waiting --> Iconified: 待つ理由が無くなる
-    Waiting --> Shown: 断る 切り離しの頼みは復帰で捨てる
+    Waiting --> Shown: 断る クリックで取り消す 切り離しの頼みは復帰で捨てる
     Iconified --> Shown: 戻す
     Iconified --> [*]: 席が降りる
     Waiting --> [*]: 席が降りる
@@ -262,6 +262,7 @@ stateDiagram-v2
 | 8 | どれでもない | 受ける | 受ける | 受ける |
 
 - 5 で `user` を断るのは、そのときメニューの項目が選べない状態だからである。`script` は、5 の間に使えないと決まれば 4 に当たって断られる（8.3）。
+- 3 で断るのは、前のゴーストの送り出しと写しの待ちまでである。迎え入れ（次のゴーストの起動の途中）は、起動の挨拶（4.8）と同じに 6 で預かる。
 - 7 で `user` を見ないのは、項目を選んだ時点の動作がメニューの門を閉じたまま呼ばれるためである（`areka/src/menu/reactor_show.rs:281-292`）。
 - 7 のメニューの門はアプリに 1 つなので、ほかのゴーストのメニューが開いている間も待つ。交代モードの番と同じ待ち方で、害は待つことだけである。
 - 7 を `system` で見ないのは、切り離された画面では利用者がメニューを閉じられず、13.1 を満たせなくなるためである。
@@ -320,6 +321,7 @@ sequenceDiagram
 
 - **2 回目のクリック**（2.2）: 1 回目で `Iconified` が外れているので、今の「手前に出す」に入る。同じ刻みに 2 つ届くと、窓が OS の上でまだ見えず `no_visible_window` の記録だけになる。1 回目が手前へ出し終えているので、結果は同じである。
 - **見え方を問わずに上げる**: `raise_seat_windows` は見えている窓だけを選ぶので使わない。席の窓の全部を渡し、窓どうしの順は `WindowBandQueue` が奥から当てて保つ。隠れている間に台本が変えた順と「常に手前」は、窓に書いてあるものがそのまま残る（1.4・2.4）。
+- **「話すときに手前に出る」**: 隠れている間は働くのを待ち、戻した後に台本の字が見えた刻みでもう 1 回手前へ出る（`raise_on_talk.rs:97-102`）。もう手前に居るので、見た目は変わらない。
 - **交代モードで隠れている席**: 印は外れず、`Raise` も積まない。イベントだけを送る（9.8）。
 - **イベントを送れないとき**: 窓はすぐ戻し、`OnWindowStateRestore` だけを預かる。送れるようになった刻みに送り、送る前に席が降りるか据え直されたら捨てる。
 - 順番待ちの台本を持つ隠れた席にも送る。交代モードの「順番待ちの席へイベントを送らない」決まり（`withhold_event`）は通さない。`\![raiseother]` が同じ扱いをしている（`doc/compat-architecture.md` の交代モードの行）。返った台本は、今の置き換えの決まりで待っていた台本に替わる。
@@ -337,12 +339,12 @@ sequenceDiagram
 stateDiagram-v2
     [*] --> Starting
     Starting --> Shown: 土台が使えて登録が通った
-    Starting --> Gone: 土台が使えないか 5 回続けて断られた
-    Shown --> Gone: 土台が終わったか 5 回続けて断られた
+    Starting --> Gone: 土台が使えないか 試し直しが 5 回続けて外れた
+    Shown --> Gone: 土台が終わったか 試し直しが 5 回続けて外れた
     Gone --> Shown: 試し直しで登録が通った
 ```
 
-- 試し直しは 2 秒ごとに終わりなく続くので、「試し直している途中」と「断られている」の境を決める必要がある。続けて 5 回（約 10 秒）を境にする。エクスプローラーの立ち上げ直しでは、終わったことの知らせ（`TaskbarCreated`）が来るまで登録を呼ばないので、回数は進まない（未確認の部分は R7）。
+- 試し直しは 2 秒ごとに終わりなく続くので、「試し直している途中」と「断られている」の境を決める必要がある。試し直しの 5 回（約 10 秒）を境にする。数えるのは時計の試し直し（`RetryDue`）だけで、絵や文言を送ったときの断りは数えない。数えると、台本の差し替えやこま送りが続く間は 1 秒もせずに 5 回へ届き、エクスプローラーの立ち上げ直しの途中でゴーストが勝手に戻る。立ち上げ直しの知らせ（`TaskbarCreated`）が来たら 0 に戻す（足りるかは R7）。
 - `Gone` になった刻みに、`drive` が理由 `user`・`script` の席を戻す（8.4）。その後で `Shown` に戻っても、窓はそのままである。
 - 画面が切り離されている間は 8.4 を行わない。戻った後の刻みで見る（13.3）。
 
@@ -538,6 +540,7 @@ pub(super) struct Facts {
 pub(super) fn judge(reason: IconifyReason, facts: &Facts) -> Verdict;
 ```
 
+- `events_ready` は、`IconifyDesk.events_ready` が真・`switch_in_flight` が無い・`seat_leaving` が偽、の 3 つの積。`events_ready(world, seat)` の 1 つに置き、`judge` の材料・`drive` の 2・`restore` の全部が同じ関数を読む。席の覚えだけを見ると、SHIORI だけの読み直しの送り出しの間に、イベントが捨てられて `minimizing` だけが立つ。
 - `leaving` は `seat_closing::seat_leaving`。`replacing` は、`switch_in_flight` の段が `SendOff`・`CopyWait` で、`reload::wants_runtime_only` が偽のとき。`busy` は `areka_input::hold::is_held` と `director::dragging`。
 
 #### iconify
@@ -563,7 +566,7 @@ pub fn is_iconified(world: &World, seat: GhostSeatId) -> bool;
 pub fn user_can_iconify(world: &World, seat: GhostSeatId) -> bool;
 /// 理由 `user` で頼む。
 pub fn iconify_by_user(world: &mut World, seat: GhostSeatId);
-/// 戻す。アイコン化していなければ何もせずに偽。断る理由は無い。
+/// 戻す。アイコン化していなければ、預かった頼みを捨てて偽を返す。断る理由は無い。
 pub fn restore(world: &mut World, seat: GhostSeatId, trigger: RestoreTrigger) -> bool;
 /// 動いている画面が切り離された（偽）・戻った（真）。
 pub fn on_session_connection(world: &mut World, connected: bool);
@@ -575,8 +578,6 @@ pub(crate) fn shiori_ready(world: &mut World, seat: GhostSeatId);
 pub(crate) fn shiori_replaced(world: &mut World, seat: GhostSeatId);
 /// 次のゴーストのために状態と預かりを消す（イベントは送らない）。
 pub(crate) fn forget_for_new_ghost(world: &mut World, seat: GhostSeatId);
-/// 交代モードの理由で、今バルーンを畳むか（`sync_seat` だけが呼ぶ）。
-pub(crate) fn folds_for_swap(world: &mut World, seat: GhostSeatId, by_swap: bool) -> bool;
 
 /// 席の預かり（非公開の部品）。
 #[derive(Component, Default)]
@@ -586,7 +587,6 @@ struct IconifyDesk {
     asked: Option<(IconifyReason, &'static str)>,
     /// 送れるようになるまで預かった `OnWindowStateRestore` の理由。
     restore_event: Option<IconifyReason>,
-    folded_for_swap: bool,
 }
 /// 画面が切り離されている間だけ在る。
 #[derive(Resource)]
@@ -616,13 +616,15 @@ let iconified = is_iconified(world, seat);
 let hidden = by_swap || iconified;
 ```
 
-- 畳むのは `by_swap` が真で、⑴ 今と同じ条件（印の合わない OS の窓が在る）か、⑵ `folds_for_swap` が真のとき。`folds_for_swap` は、アイコン化している席が初めて交代モードでも隠れたときだけ真を返し、覚えを付ける。表示中に戻ると覚えを外す。アイコン化していない席ではいつも偽なので、今の動きは変わらない（10.2）。
+- `sync_seat` の中で畳むのは、`by_swap` が真で、今と同じ条件（印の合わない OS の窓が在る）のときだけ。
+- アイコン化している席が交代モードでも隠れたときは、印がもう付いていて上の条件に当たらない。表示中の席が隠れる 2 か所（`director.rs` の `take` の `from`、交代モードに入るときの `sync_all`）で、`by_swap` かつアイコン化している席だけ `fold_balloons` を直に呼ぶ。アイコン化していない席の動きは変わらない（10.2）。
 - 消音は今と同じ所で行い、`hidden` に従わせる。
 - 記録 `ghost_swap_seat_kept_shown` と `Board` は変えない。
 
 #### director（直す所だけ）
 
 - `take` で表示を替えると決まったとき、原因が `SwitchCause::GhostSwitch`・`GhostCall` なら、`sync_seat(from)` の後、`sync_seat(to)` の前に `iconify::restore(world, to, SwapHandover)` を呼ぶ。盤の表示中の席はもう `to` なので、窓が出て手前に来る。
+- 交代モードで隠れている席のアイコンのメニューから切り替えや「呼ぶ」を選んだときは、今の交代モードが `NotDisplayed` で断る（`handover.rs:37-38`）。この断りは変えないので、相手は戻らない。相手のアイコンのクリックで戻せる。
 
 #### 席の寿命（直す所だけ）
 
@@ -676,11 +678,11 @@ pub enum ForegroundRelease {
 pub fn release_foreground(world: &World, hidden: &[Entity]) -> ForegroundRelease;
 
 /// 渡す先になれるか（純粋）。
-struct HeirFacts { visible: bool, minimized: bool, cloaked: bool, ex_style: u32 }
+struct HeirFacts { ours: bool, visible: bool, minimized: bool, cloaked: bool, ex_style: u32 }
 fn can_take_foreground(facts: &HeirFacts) -> bool;
 ```
 
-- 渡す先は、いちばん手前から順に見て最初に `can_take_foreground` を満たす窓（`hidden` を除く）。見えていて、最小化も覆い隠しもされておらず、`WS_EX_TOOLWINDOW`・`WS_EX_NOACTIVATE` が無い窓に限る。ほかのゴーストの窓とタスクバーは `WS_EX_TOOLWINDOW` で外れる。無ければデスクトップの窓（`GetShellWindow`）に渡す。
+- 渡す先は、いちばん手前から順に見て最初に `can_take_foreground` を満たす窓。見えていて、最小化も覆い隠しもされておらず、`WS_EX_TOOLWINDOW`・`WS_EX_NOACTIVATE` が無く、**自分のプロセスの窓でない**ものに限る（`window_band.rs:374` の `os_is_ours` を使う）。これで、ほかのゴーストの窓・設定の窓・areka のタスクバーのボタンの窓が外れ、Windows のタスクバーは `WS_EX_TOOLWINDOW` で外れる。無ければデスクトップの窓（`GetShellWindow`）に渡す。
 - areka は前面のプロセスなので、`SetForegroundWindow` を呼べる条件を満たす（Microsoft の文書。実機は R2）。
 - 刻みの中で呼ぶので、`WM_ACTIVATE` が入れ子で届く。窓の手続きは World を借りる前に始末する作りである（`wintf/src/runtime/wndproc_bridge.rs:31-71`）。
 - `Refused` は続けて起きる間に 1 回だけ警告する。
@@ -693,15 +695,16 @@ pub enum Notice { /* 今の 5 つ */
     IconPlaced { id: IconId, placed: bool },
 }
 // tray.rs
-/// 続けてこの回数断られたら、出ていないと知らせる。
-const ABSENT_AFTER_REFUSALS: u32 = 5;
+/// 時計の試し直しが続けてこの回数外れたら、出ていないと知らせる。
+const ABSENT_AFTER_ROUNDS: u32 = 5;
 impl<S: IconShell> TrayIcons<S> {
     /// 溜まった `IconPlaced` を取り出す。
     pub(crate) fn take_placed(&mut self) -> Vec<Notice>;
 }
 ```
 
-- `Slot` に、最後に知らせた値 `Option<bool>` を足す。当たったら真、断られた回数が 5 に達したら偽、絵が 1 つも作れず当てられないときはすぐに偽を、替わったときだけ積む。
+- `Slot` に、外れた試し直しの回数 `missed_rounds: u32` と、最後に知らせた値 `Option<bool>` を足す。`missed_rounds` は、`RetryDue` の 1 回が済んだ時に、まだ `pending` のアイコンの全部で 1 ずつ増やす。時間切れで 1 個しか試せなかった回も、残りを含めて数える。当たったときと `ShellRestarted` を受けたときに 0 に戻し、`set` では変えない。今の `refusals`（記録の段を決める数）には触らない。
+- 当たったら真、`missed_rounds` が 5 に達したら偽、絵が 1 つも作れず当てられないときはすぐに偽を、替わったときだけ積む。
 - `handle` の返り値は変えず、`install_tray` の呼び手が `handle` の後に `take_placed` を汲む。今のテストは変わらない。
 - 試し直しと記録は変えない。偽を知らせた後に当たれば、真を知らせる。
 
@@ -728,7 +731,7 @@ pub(super) fn sync(world: &mut World, foundation: Option<&FoundationState>);
 - 呼ぶのは `icon_actions::run`（毎刻み・`Input` の段）で、届いた知らせを捌いた後と、早く戻る 2 つの道の前。土台の知らせと状態の変化は刻みを起こすので、同じ刻みの `drive` が読む。
 
 #### icon_actions（直す所だけ）
-- `IconActivated`: 席がアイコン化していれば `iconify::restore(IconClick)` と `clicked(…, "restore")`、いなければ今の `raise_seat_windows`。
+- `IconActivated`: `iconify::restore(IconClick)` を呼び、真なら `clicked(…, "restore")`、偽なら今の `raise_seat_windows`。アイコン化を待っている間のクリックは、待っている頼みを捨てて窓を手前に出す。
 - `IconPlaced`: `icon_presence::on_placed`。
 
 #### minimized_icon
@@ -762,6 +765,7 @@ pub(super) fn register(world: &mut World);
 | `enabled` | `is_iconified \|\| user_can_iconify` |
 | 動作 | 選んだ時点でアイコン化していれば `restore(Menu)`、いなければ `iconify_by_user` |
 
+- `iconify_by_user` の後に、`release_foreground` へタスクバーのボタンの窓（`TaskbarButtonWindow`）を渡して 1 回呼ぶ。アイコンから Windows の標準のメニューを開いたときは、この窓を前面にしたまま戻さない（`menu/trigger.rs:73-83`・`menu/win32.rs:49`）ので、放っておくと次の Alt+F4 が全部のゴーストを終わらせる。前面がこの窓でなければ何も起きない。
 - 動作は選んだ時点の状態を見直すので、開いた後に状態が替わっても、断る決まりは同じに当たる。
 - 図形は、窓が下の線へ畳まれる形を手で描く（`bell.svg` と同じ作り方・`menu-icons/README.md` の画風）。
 
@@ -773,6 +777,7 @@ pub(super) fn register(world: &mut World);
 | `IconifyRequested` | 席の entity | window_state の相 | iconify::drive | 1 刻み |
 | `IconifyDesk` | 席の entity | iconify | iconify | 据え直しで初めの値に戻る |
 | `IconPresence` | 席の entity | icon_presence | iconify | 席と同じ |
+| `IconPlacedMemo(bool)` | 席の entity | icon_presence | icon_presence | 席と同じ。最後に届いた `IconPlaced` の値 |
 | `SessionAway` | World の資源 | iconify | iconify | 切り離しの間 |
 | `SeatIcon` の `minimize`・`minimized` | 席の entity | seat_icons・minimized_icon | send_current | 席と同じ |
 | `ExternalStates.minimizing` | kanade の `State` | `iconify` の知らせ・読み直しの起動の値 | `snapshot` の 2 つ | kanade と同じ |
@@ -811,6 +816,9 @@ pub(super) fn register(world: &mut World);
 | `sync_seat` の隠す条件 | `areka-runtime/src/seat_hidden.rs` の `plan` に `Iconified` の論理和を足す。畳む条件は `areka-session` の `sync_seat` に残る |
 | `Board`・`GhostSwap` を読む所 | `SwapBoard` と `is_hidden` |
 | `reseat_session` | 席の据え直しの関数は同じ場所に在る。`GhostSeatCurrent` の型の道だけが替わる |
+| `areka_input::hold` | `areka-runtime` へ移る。道だけが替わる |
+| 席の実行系と kanade の送り手を読む所 | `SeatGhost`（`seat_ghost(world, seat)`）から読む |
+| 畳む条件の `by_swap` | 向こうの `HiddenPlan` は `hidden` を 1 つしか返さないので、`SwapBoard` の `is_hidden` と `is_gated` から求める |
 | `Iconified` の置き場 | `areka-runtime` のまま（`seat_hidden` と同じクレート） |
 
 **相手の文書へ渡す文**（文書だけのウェーブでは自分のフォルダの外を触れないので、次の棚卸で渡す）
@@ -839,11 +847,11 @@ pub(super) fn register(world: &mut World);
 | event | 段 | 欄 | いつ |
 | --- | --- | --- | --- |
 | `iconify_entered` | info | seat・ghost・reason・waited（預かった後か） | アイコン化した（11.1） |
-| `iconify_left` | info | seat・ghost・reason・trigger（`icon_click`・`menu`・`icon_lost`・`session_reconnected`・`swap_handover`）・displayed（交代モードで表示中か） | 戻した（11.1） |
+| `iconify_left` | info | seat・ghost・reason・trigger（`icon_click`・`menu`・`icon_lost`・`session_reconnected`・`swap_handover`）・why（`icon_lost` のとき、`IconPresence::Gone` の語）・displayed（交代モードで表示中か） | 戻した（11.1） |
 | `iconify_refused` | 理由 `script` でアイコンが使えないときは warn、ほかは info | seat・ghost・reason・why | 断った（8.2・9.4） |
 | `iconify_waiting` | info | seat・ghost・reason・why | 預かった・待つ理由が替わった |
 | `iconify_ignored` | info | seat・ghost・reason・why（`already`・`already_waiting`） | 何もしなかった（4.3） |
-| `iconify_dropped` | info | seat・ghost・reason・why（`new_ghost`・`session_reconnected`・`superseded`） | 預かりか状態を、イベントなしで消した |
+| `iconify_dropped` | info | seat・ghost・reason・why（`new_ghost`・`session_reconnected`・`superseded`・`icon_click`） | 預かりか状態を、イベントなしで消した |
 | `iconify_event_waiting` | info | seat・ghost・name | `OnWindowStateRestore` を預かった |
 | `iconify_event_undelivered` | warn | seat・ghost・name | kanade へ送れなかった |
 | `iconify_foreground_released` | debug | seat の数 | 前面を渡した |
@@ -860,20 +868,20 @@ pub(super) fn register(world: &mut World);
 - `judge_tests.rs`: 3 つの理由 × 判断の表の 8 行。複数の事実が重なったときに、上の行が勝つこと（1.8・4.3・8.2・8.3・9.4・13.4）。
 - `window_state_cue_tests.rs`: `minimize` だけが指令になり、`Minimize`・空・`minimized` は読めない値のままで、第 3 引数は記録されること（4.6・10.3）。`\1` の中でも同じ指令になること（4.5）。
 - `minimizing_tests.rs`: `Status` の並びと、終了・切り替えの要求にも載ること（6.4）。話していないときの `OnSecondChange` が NOTIFY・Reference3＝`0` で、戻ると GET・`1` になること（5.2）。`RaiseEvent` → `Minimizing(true)` と `Minimizing(false)` → `RaiseEvent` の順で、2 つのイベントに載らないこと（6.5）。読み直しの起動の `OnInitialize` から載ること（9.2）。`from` の在るイベントだけが `Minimized` で断られ、終了の保留中は今の答えのままであること（6.7）。
-- `tray_placed_tests.rs`: 初めて出たときに真が 1 回・続けて 4 回の断りでは何も出ず、5 回目に偽が 1 回・その後に当たれば真・立ち上げ直しですぐ当たれば何も出ないこと（8.4）。絵が作れないときの偽。
-- `foreground_release_tests.rs`: 隠した窓が前面でなければ何もしない・道具の窓と最小化した窓を飛ばす・隠した窓を選ばない・候補が無ければデスクトップ（1.6）。
+- `tray_placed_tests.rs`: 初めて出たときに真が 1 回・試し直しが 4 回外れても何も出ず、5 回目に偽が 1 回・断られている間に `Set` を 10 回送っても偽が出ないこと・時間切れが続く 2 個のアイコンが同じ回に偽になること・立ち上げ直しの知らせで数が 0 に戻ること・その後に当たれば真・立ち上げ直しですぐ当たれば何も出ないこと（8.4）。絵が作れないときの偽。
+- `foreground_release_tests.rs`: 隠した窓が前面でなければ何もしない・道具の窓と最小化した窓を飛ばす・隠した窓を選ばない・自分のプロセスの、道具の窓でない見える窓（タスクバーのボタンの窓の形）を飛ばす・候補が無ければデスクトップ（1.6）。
 - `minimized_icon_tests.rs`: 絵を決める 4 通り（使える・書かれていない・見つからない・読めない）と警告の数（7.1〜7.3）。文言（7.4）。
 
 ### Integration Tests（World を使う）
 - `iconify_tests.rs`: 3 つの入口それぞれで、受信箱に NOTIFY・`Minimizing(true)`、戻すと `Minimizing(false)`・GET の順に 1 回ずつ届き、Reference0 が始めた理由であること（6.1〜6.3）。2 体の片方だけに印が付き、もう片方の受信箱が空であること（1.2）。クリック 2 回で GET が 1 回・`Raise` の列に席の窓の全部が入ること（2.2・2.5）。隠している間に足したスコープの窓が、印つきで生まれること（1.3）。バルーンの滞在を付けてから隠すと、時間切れが今と同じ時刻に来ること（5.5・11.4）。選択肢を出したまま隠して戻すと、`target_visible` が真のままであること（5.6）。
-- `iconify_wait_tests.rs`: 起動の挨拶のタグが `Steady` の後に 1 回だけ入ること（4.8）。アイコンの起動中に預かり、`Shown` で入り、`Gone` で断って警告すること（8.3）。メニューの門とドラッグを解いた刻みに入ること（1.8）。預かりの間の 2 つ目の頼みが先の理由を変えないこと。
-- `iconify_seat_tests.rs`: 据え直しで `OnWindowStateRestore` が 0 件・次の窓が見えること（9.1・R5 の順）。SHIORI だけの読み直しで状態が残り、その間に戻すと GET が `Steady` の後に 1 回届くこと（9.2）。「終了」「すべて終了」で握手を通ること（9.3）。切り替えの送り出しの途中で断ること（9.4）。隠して降ろしても位置の記憶の書き込みが 0 件であること（9.9）。
+- `iconify_wait_tests.rs`: 起動の挨拶のタグが `Steady` の後に 1 回だけ入ること（4.8）。アイコンの起動中に預かり、`Shown` で入り、`Gone` で断って警告すること（8.3）。メニューの門とドラッグを解いた刻みに入ること（1.8）。預かりの間の 2 つ目の頼みが先の理由を変えないこと。預かりの間にアイコンをクリックすると、頼みが捨てられ、後から隠れないこと。
+- `iconify_seat_tests.rs`: 据え直しで `OnWindowStateRestore` が 0 件・次の窓が見えること（9.1・R5 の順）。SHIORI だけの読み直しで状態が残り、その間に戻すと GET が `Steady` の後に 1 回届くこと。送り出しの間の頼みは預かられ、`minimizing` だけが先に立たないこと（9.2）。「終了」「すべて終了」で握手を通ること（9.3）。切り替えの送り出しの途中で断ること（9.4）。隠して降ろしても位置の記憶の書き込みが 0 件であること（9.9）。
 - `iconify_swap_tests.rs`: 2 つの状態の 4 通りの組み合わせで窓が出るのは 1 通りだけ（9.7）。隠れた席のクリックで表示が替わらず GET が 1 回（9.8）。切り替えと「呼ぶ」で戻り、待ち行列の番では戻らないこと（9.10）。表示が替わっても 2 つのイベントが 0 件（6.8）。アイコン化したまま交代モードで隠れたときだけ 1 回畳むこと（D2）。
 - `iconify_session_tests.rs`: `system` で全部隠れ、復帰で `system` だけが戻ること。`user` と `script` の席の受信箱が空のままであること。切り離しの間に据えた席が見えること。アイコンが無くても隠れること。預かりの途中で復帰すると 0 件であること。切り離しの間にアイコンが消えても戻らず、復帰の後に戻ること（13.1〜13.5・8.4）。
 - `icon_presence_tests.rs`・`icon_actions_tests.rs`: 土台と覚えの表・`IconActivated` の振り分け（2.1・2.8）。
 - `minimized_icon_tests.rs`: 差し替えの 4 通り（無い・絵だけ・文言だけ・両方）で、差し替えていない側だけが替わり、取り消すと最小化用の値になること（7.5・7.6）。名前の書き直しで組み直すこと（7.9）。戻すと元の値（7.7）。
-- `iconify_frame_tests.rs`: 位置・項目名・印・選べない状態が、WinUI3 と Win32 の計画で同じこと（3.1〜3.6）。開いた後にアイコンが使えなくなると断ること。
-- 今の動きの固定（1.4・1.5・1.7・2.9・6.6・8.5）: それぞれの部品のテストに、アイコン化した席の 1 例を足す。
+- `iconify_frame_tests.rs`: 位置・項目名・印・選べない状態が、WinUI3 と Win32 の計画で同じこと（3.1〜3.6）。開いた後にアイコンが使えなくなると断ること。Windows の標準のメニューから選んだとき、タスクバーのボタンの窓に前面が残らないこと（1.6）。
+- 今の動きの固定（1.4・1.5・1.7・2.9・6.6・8.5）: それぞれの部品のテストに、アイコン化した席の 1 例を足す。1.4 には「話すときに手前に出る」を入れた席も含める。
 - 使わない間（10.1）: 状態を 1 度も付けない World で `drive` を回し、受信箱・`FakeTray`・帯の列・起床の頼みがどれも 0 であること。
 
 ### E2E
@@ -891,7 +899,7 @@ pub(super) fn register(world: &mut World);
 | R3 | 隠した窓に `WM_MOUSELEAVE` が届くか | どちらでもよい | 無し。届けば同じ始末がもう 1 回走るだけで、届かなくても `leave_windows` が済ませている | 変わらない |
 | R4 | `dot_sakura` が NOTIFY の `OnWindowStateMinimize` で `freeze` を立てるか | 立てる | 無し。立てなくても `OnSecondChange` は NOTIFY なので話さない。互換の記録に結果を書く | 変わらない |
 | R6 | SSP で、2 つのイベントの `Status` に `minimizing` が載るか。`OnWindowStateMinimize` が GET か NOTIFY か | 載らない。NOTIFY | 載るなら `enter`・`restore` の中で送る順を入れ替え、6.4・6.5 を直す。GET なら、`enter` の種類の値と 6.1 を直す | 変わらない。ただし、SSP の既定が「台詞を見せてから隠す」で、それに合わせると決め直すなら、**台詞の終わりを待つ状態が増えて骨組みが変わる**。そのときは止めて開発者に報告する（Q2 で採らないと決めた案である） |
-| R7 | エクスプローラーを立ち上げ直したとき、登録が何回続けて断られるか | 4 回まで | `ABSENT_AFTER_REFUSALS` の値 | 変わらない |
+| R7 | エクスプローラーを立ち上げ直したとき、時計の試し直しが何回続けて外れるか | 4 回まで | `ABSENT_AFTER_ROUNDS` の値 | 変わらない |
 | R8 | `icon.minimize` の `probe_icon` を主スレッドで呼ぶ時間 | `tasktray-ghost-icon` の W1 と同じ（`.ico` と 256×256 の PNG は 16 ms 以下） | W1 が外れて背景へ移っていたら、`minimized_icon` も同じ道に載せる。結果が来るまでは `icon` の絵を出す | 変わらない |
 
 R5（席の据え直しと、窓を作る閉包の順）は、コードで確かめた（上の「Existing Architecture Analysis」）。
@@ -922,15 +930,16 @@ R5（席の据え直しと、窓を作る閉包の順）は、コードで確か
 
 | # | 仮の決め | 理由 | ほかの案 |
 | --- | --- | --- | --- |
-| 1 | アイコンが「断られている」とみなすのは、続けて 5 回（約 10 秒）断られたとき | 試し直しに終わりが無く、要件 8.4 の「試し直している途中を除く」の境が要件に無い | 時間で決める（遅い返事のとき長くなる）／1 個ずつの断りでは自動で戻さず、8.1・8.2 だけに使う |
+| 1 | アイコンが「断られている」とみなすのは、2 秒ごとの試し直しが 5 回続けて外れたとき（約 10 秒） | 試し直しに終わりが無く、要件 8.4 の「試し直している途中を除く」の境が要件に無い | 1 個ずつの断りでは自動で戻さず、8.1・8.2 だけに使う |
 | 2 | 別れの台詞・切り替えの送り出し・SHIORI だけの読み直しの途中に戻したときは、窓はすぐ出し、`OnWindowStateRestore` は送れるようになるまで預かる。席が終わるか次のゴーストになったら送らない | kanade は定常でない間のイベントを捨てる | 送れるようになるまで窓も出さない／捨てて記録だけ残す |
 | 3 | 画面が切り離されている間は、アイコンが使えなくなっても自動で戻さず、復帰の後に戻す | 8.4 と 13.3 が両方当たる場面の順が要件に無い | 切り離しの間でも 8.4 を行う |
 | 4 | 順番待ちの台本を持つ隠れたゴーストを戻したときも `OnWindowStateRestore` を送る。返った台本は待っていた台本に替わる | 9.8 は送ると書き、交代モードの決まりは順番待ちの席へ送らないと書く。`\![raiseother]` の先例に合わせた | 順番待ちの間だけ送らず記録する |
 | 5 | 台本のアイコン化は、ほかのゴーストのメニューが開いている間も待つ | メニューの門がアプリに 1 つしか無い | 門に席を持たせる（`areka-input` の変更が増える） |
 | 6 | 復帰のときは `OnSessionReconnect` → `OnWindowStateRestore` の順に送る | 向こうの設計を変えずにつなげる | 逆の順（配る前につなぐ） |
-| 7 | メニューの図形は手で描く | 生成には外の有料のサービスが要り、`bell.svg` の先例が在る | 今の原本と同じ生成の手順で作る |
+| 7 | アイコン化を待っている間にアイコンをクリックしたら、待っている頼みを捨てる | 捨てないと、手前に出した窓が後から消える | 取り消せないままにする |
+| 8 | メニューの図形は手で描く | 生成には外の有料のサービスが要り、`bell.svg` の先例が在る | 今の原本と同じ生成の手順で作る |
 
 残る危険:
-- **`crate-tangle-interface` が同じ所を大きく動かしている。** 実装は、その着地の後に「読み替え」の表を確かめてから始める。
+- **`crate-tangle-interface` が同じ所を大きく動かしている。** 着地の後に「読み替え」の表を実物と突き合わせてから始める。
 - **席を据え直すとき、前のゴーストのふつうのアイコンが一瞬送られる。** 2 回の書き直しは同じ呼び出しの中で続くので、見えない見込みである（未確認）。
 - **ドラッグの途中で画面が切り離されると、ドラッグ中の窓を隠す。** ボタンを離した知らせが来るかは確かめていない。来ない間は、今と同じくバルーンの時間切れが止まる。
