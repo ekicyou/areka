@@ -241,6 +241,8 @@ fn the_shared_motion_example_arrives() {
 fn the_composite_example_applies_its_parts() {
     let text = defines(&["hop1", "hop2"]) + POP + &brace("surface0", "keyframe,pop");
     assert_eq!(names(own(&read_clean(&text))), ["hop1", "hop2"]);
+    let text = text.replace("keyframe,hop1", "Keyframe,hop1");
+    assert_eq!(names(own(&read_clean(&text))), ["hop1", "hop2"]);
 }
 
 #[test]
@@ -341,7 +343,105 @@ fn each_mistake_is_one_record_on_its_row_and_the_rest_is_used() {
         assert_eq!(point.easing, read_easing("ease").ok());
     };
     let only_ok: fn(&ShellKeyframes) = |read| assert_eq!(names(own(read)), ["ok"]);
+    let only_delay: fn(&ShellKeyframes) = |read| {
+        let expected = PlayOptions {
+            delay: read_delay("1s").ok(),
+            ..PlayOptions::default()
+        };
+        assert_eq!(*own(read).applied[0].options(), expected);
+    };
     let cases = [
+        Mistake {
+            definitions: motion("target,alpha\ntime,-1s\nframe,0%,0"),
+            reference: "keyframe,a",
+            row: "time,-1s",
+            fault: F::UnreadableLine {
+                fallback: Some("0"),
+            },
+            neighbour: |read| {
+                assert_eq!(Ok(def(read, 0).time), read_time("0"));
+                assert_eq!(offsets(def(read, 0)), [0.0, 1.0]);
+            },
+        },
+        Mistake {
+            definitions: defines(&["a"]),
+            reference: "keyframe,a,--time,-1s,--delay,1s",
+            row: "keyframe,a,--time,-1s,--delay,1s",
+            fault: F::OptionUnreadable("--time".to_string()),
+            neighbour: only_delay,
+        },
+        Mistake {
+            definitions: motion("target,alpha\ntime,1s,2s\nframe,0%,0"),
+            reference: "keyframe,a",
+            row: "time,1s,2s",
+            fault: F::ExtraFields,
+            neighbour: |read| assert_eq!(Ok(def(read, 0).time), read_time("1s")),
+        },
+        Mistake {
+            definitions: defines(&["a"]),
+            reference: "keyframe,a,--delay,1s,2s",
+            row: "keyframe,a,--delay,1s,2s",
+            fault: F::ExtraFields,
+            neighbour: only_delay,
+        },
+        Mistake {
+            definitions: defines(&["ok", "also"]),
+            reference: "keyframe,ok,,also",
+            row: "keyframe,ok,,also",
+            fault: F::EmptyNameField,
+            neighbour: |read| assert_eq!(names(own(read)), ["ok", "also"]),
+        },
+        Mistake {
+            definitions: motion("target,alpha\ntime,2s\ntime,1s\nframe,0%,0"),
+            reference: "keyframe,a",
+            row: "time,2s",
+            fault: F::RepeatedLine,
+            neighbour: |read| assert_eq!(Ok(def(read, 0).time), read_time("1s")),
+        },
+        Mistake {
+            definitions: defines(&["a"]),
+            reference: "keyframe,a,--delay,2s,--delay,1s",
+            row: "keyframe,a,--delay,2s,--delay,1s",
+            fault: F::RepeatedOption("--delay".to_string()),
+            neighbour: only_delay,
+        },
+        Mistake {
+            definitions: brace("keyframe", "target,alpha\ntime,1s\nframe,0%,0") + &defines(&["ok"]),
+            reference: "keyframe,ok",
+            row: "keyframe",
+            fault: F::HeadingWithoutName,
+            neighbour: only_ok,
+        },
+        Mistake {
+            definitions: brace("keyframe.--a", "target,alpha\ntime,1s\nframe,0%,0")
+                + &defines(&["ok"]),
+            reference: "keyframe,ok",
+            row: "keyframe.--a",
+            fault: F::NameStartsWithDashes,
+            neighbour: only_ok,
+        },
+        Mistake {
+            definitions: brace("Keyframe.a", "target,alpha\ntime,1s\nframe,0%,0")
+                + &defines(&["ok"]),
+            reference: "keyframe,ok",
+            row: "Keyframe.a",
+            fault: F::HeadingNotLowercase,
+            neighbour: only_ok,
+        },
+        Mistake {
+            definitions: defines(&["ok"]),
+            reference: "keyframe,ok\nKeyframe,ok",
+            row: "Keyframe,ok",
+            fault: F::RowNotLowercase,
+            neighbour: only_ok,
+        },
+        Mistake {
+            definitions: motion("target,alpha\ntime,1s") + &defines(&["ok"]),
+            reference: "keyframe,ok",
+            row: "keyframe.a",
+            fault: unusable(UnusableReason::NoPoints),
+            neighbour: only_ok,
+        },
         Mistake {
             definitions: motion("target,alpha\ntime,1s\nframe,0%,0\nframe,50%,x\nframe,100%,1"),
             reference: "keyframe,a",
@@ -467,6 +567,22 @@ fn each_mistake_is_one_record_on_its_row_and_the_rest_is_used() {
         assert_eq!(found, [expected], "{text}");
         (case.neighbour)(&keyframes);
     }
+}
+
+#[test]
+fn an_unusable_composite_and_its_reference_are_recorded() {
+    let text = brace("keyframe.a", "keyframe,none")
+        + &defines(&["ok"])
+        + &brace("surface0", "keyframe,a,ok");
+    let (keyframes, issues) = build(&text);
+    let faults: Vec<_> = issues.into_iter().map(|issue| issue.fault).collect();
+    let expected = [
+        KeyframeFault::Unusable(UnusableReason::NoUsableNames),
+        KeyframeFault::MissingName(vec!["none".to_string()]),
+        KeyframeFault::UnusableName(vec!["a".to_string()]),
+    ];
+    assert_eq!(faults, expected);
+    assert_eq!(names(own(&keyframes)), ["ok"]);
 }
 
 /// element の行の知らないオプションは、シェルの読み手が記録する。
