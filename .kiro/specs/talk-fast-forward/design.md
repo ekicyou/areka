@@ -884,7 +884,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 | `backlog-marks-rollback`（設計済み） | `head_len`・警告 `play_again_not_first`・担当の表の行 `("play", Some("again"))` は、先に着地した側が `areka-sakura` と `areka-runtime` に 1 つずつ作り、後の側が使う。行を 2 つ足すと、表を組む時に panic する。同 spec の受け口は、合図が来れば効く印とみなす |
 | `backlog-canon-store`（設計済み） | 合図を飛ばさずに順に配るので、同じ項目が貯まる。同 spec の受け口は `advanced` を上書きしない |
 | `sakura-time-directives`（設計済み） | `\_q` の字の時刻は、同 spec が時刻の表に直すときに決める。長さ 0 の字も、この spec の手順では「今」の項目として進む。`head_len` は長さでなく命令の種類で見るので、`\_q` の中の字も先頭を終わらせる。同 spec が足す `Instruction` の腕を `head_len` に書く |
-| `sound-canon-tags`・`anim-script-control`・`talk-flow-tags` | 足す区切りと待つ命令は、「次の区切りへ進める手順」と「出し直しの印の先頭」の表に行を足し、速く進めている時は `now` で解く。`talk-flow-tags` の `\__w[時間]` は長さを持つ合図なので、足す物は無い |
+| `sound-canon-tags`・`anim-script-control`・`talk-flow-tags` | 足す区切りと待つ命令は、「次の区切りへ進める手順」と「出し直しの印の先頭」の表に行を足し、速く進めている時は `now` で解く。`talk-flow-tags` の `\__w[時間]` は長さを持つ合図なので、足す物は無い。`anim-script-control` の待ちは、`--event=` つきの同期の `\![move]` と同じ `WaitForRelease` で、受け口が 1 回だけ使う札 `ReleaseGuard` で解く（同 spec の設計の Revalidation Triggers）。後に着地した側は次の 2 つを足す。⑴ 区切りの種類を控え、飛ばす待ち（音・アニメーション）と、解けるまで待つ待ち（`--event=` の移動・返事待ち）を見分ける。⑵ 飛ばした区切りの札を無効にし、後から届いた解きを次の区切りに当てない |
 | `sakura-time-critical` | `\t` の区間のクリックは kanade を通らないので、そのまま進む。後の側がテストする |
 | `keyframe-script-control`・`balloon-window-keyframe` | 足す変化は `Transition::flow` を持たせ、`ConcludeTarget::covers` で選ぶ |
 | `shell-descript-default-surface` | 既定の面の読みを変えるときは、`naming_defaults` の 1 か所を直せば、出し直しにも効く |
