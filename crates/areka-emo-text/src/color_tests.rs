@@ -12,7 +12,7 @@
 //! | §5 | 戻し先を表す語彙 8 語（既定／素の既定／無効表示／選択肢／アンカー 3 種） |
 //! | §6 | 無効表示の混色（黒文字 × 白背景＝中間の灰・成分ごとの独立・端点） |
 //! | §7 | 較正——過去の壊れ方を再現すると赤になる述語 |
-//! | §8 | 選択肢マーカーの値（形状・描画方法 17 個・上書きと消去・値の誤り） |
+//! | §8 | 選択肢マーカーの値（形状・描画方法 17 個・上書きと消去・値の誤り・描く結果） |
 //!
 //! **期待値は正典の式から書く**——実装が返した値を書き写さない。百分率は
 //! `round(v * 255 / 100)`、16 進 3 桁は各桁を 2 倍（`#f0a` → `#ff00aa`）が正典の定め
@@ -703,5 +703,221 @@ fn marker_bad_values_change_nothing() {
             );
             assert_eq!(over, filled, "{key},{values:?}");
         }
+    }
+}
+
+const RED: Rgb = (255, 0, 0);
+const BLACK: Rgb = (0, 0, 0);
+const BRUSH: Rgb = (10, 20, 30);
+const FONT: Rgb = (40, 50, 60);
+const PEN: Rgb = (70, 80, 90);
+/// 選択中の塗りの色が書かれていないときの色。
+const OLIVE: Rgb = (127, 127, 0);
+/// 普通の文字の色と、その補色。
+const PLAIN: Rgb = (1, 2, 3);
+const COMPLEMENT: Rgb = (254, 253, 252);
+
+/// 全項目が書かれた定義。
+const WRITTEN: MarkerDef = MarkerDef {
+    shape: MarkerShape::SquareUnderline,
+    brush: BRUSH,
+    font: MarkerFont::Fixed(FONT),
+    pen: PEN,
+    method: MarkerMethod::Plain,
+};
+
+/// 選択中の指定が 1 つも無い定義（反転の印）。
+const INVERTING: MarkerDef = MarkerDef {
+    shape: MarkerShape::Square,
+    brush: PLAIN,
+    font: MarkerFont::OnFill(COMPLEMENT),
+    pen: PLAIN,
+    method: MarkerMethod::Plain,
+};
+
+/// 選択中の `square` だけが書かれた定義。
+const SQUARE_ONLY: MarkerDef = MarkerDef {
+    shape: MarkerShape::Square,
+    brush: OLIVE,
+    font: MarkerFont::Original,
+    pen: OLIVE,
+    method: MarkerMethod::Plain,
+};
+
+/// 塗り・枠・下線・文字の順に並べた描く結果。
+fn painted(colors: [Option<Rgb>; 4]) -> ChoicePaint {
+    let [fill, frame, underline, text] = colors;
+    ChoicePaint {
+        fill,
+        frame,
+        underline,
+        text,
+    }
+}
+
+/// 10 項目それぞれで、定義の有無のどちらでも、上書きがその項目を替え、`default` が定義へ戻す。
+#[test]
+fn marker_paint_overlays_each_item_and_default_reverts() {
+    let (brush, font, pen, red) = (Some(BRUSH), Some(FONT), Some(PEN), Some(RED));
+    let full = (WRITTEN, [brush, pen, pen, font]);
+    let mut no_font = WRITTEN;
+    no_font.font = MarkerFont::Original;
+    let mut inverted = WRITTEN;
+    inverted.method = MarkerMethod::Inverted;
+    let inverted = (inverted, [Some((245, 235, 225)), pen, pen, font]);
+    // 書かれていない形状・塗りの色・線の色は、状態ごとに違う。
+    let square = (MarkerShape::Square, [brush, pen, None, font]);
+    let nothing = (MarkerShape::None, [None, None, None, font]);
+    for (prefix, (shape, bare), fill, line) in [
+        ("cursor", square, OLIVE, FONT),
+        ("cursornotselect", nothing, PLAIN, PLAIN),
+    ] {
+        let no_shape = MarkerDef { shape, ..WRITTEN };
+        let mut no_brush = WRITTEN;
+        no_brush.brush = fill;
+        let mut no_pen = WRITTEN;
+        no_pen.pen = line;
+        let (fill, line) = (Some(fill), Some(line));
+        // キーの残り・値・書かれた定義と結果・書かれていない定義と結果・上書きの後の結果。
+        let rows = [
+            (
+                "style",
+                "underline",
+                full,
+                (no_shape, bare),
+                [None, None, pen, font],
+            ),
+            (
+                "brushcolor",
+                "red",
+                full,
+                (no_brush, [fill, pen, pen, font]),
+                [red, pen, pen, font],
+            ),
+            (
+                "fontcolor",
+                "red",
+                full,
+                (no_font, [brush, pen, pen, None]),
+                [brush, pen, pen, red],
+            ),
+            (
+                "pencolor",
+                "red",
+                full,
+                (no_pen, [brush, line, line, font]),
+                [brush, red, red, font],
+            ),
+            (
+                "method",
+                "black",
+                inverted,
+                full,
+                [Some(BLACK), pen, pen, font],
+            ),
+        ];
+        for (suffix, value, written, unwritten, after) in rows {
+            let key = format!("{prefix}{suffix}");
+            for (def, before) in [written, unwritten] {
+                let mut over = ChoiceMarkerOverride::default();
+                assert_eq!(def.paint(&over.selected), painted(before), "{key} {def:?}");
+                for (value, expected) in [(value, after), ("default", before)] {
+                    let set = over.apply(&key, &[value], &WORDS);
+                    assert_eq!(set, Some(Ok(MarkerSet::Done)), "{key},{value}");
+                    let (own, other) = match prefix {
+                        "cursor" => (over.selected, over.not_selected),
+                        _ => (over.not_selected, over.selected),
+                    };
+                    assert_eq!(def.paint(&own), painted(expected), "{key},{value} {def:?}");
+                    assert_eq!(def.paint(&other), painted(before), "{key},{value} 別の状態");
+                }
+            }
+        }
+    }
+}
+
+/// 項目どうしの関わり: 枠の有無・塗らない印の文字の色・上書きに引きずられない線の色。
+#[test]
+fn marker_paint_combines_items() {
+    let (brush, font, pen, red) = (Some(BRUSH), Some(FONT), Some(PEN), Some(RED));
+    let (olive, plain, flipped) = (Some(OLIVE), Some(PLAIN), Some(COMPLEMENT));
+    let black = Some(BLACK);
+    let with_shape = |shape| MarkerDef { shape, ..WRITTEN };
+    let mut bare = SQUARE_ONLY;
+    bare.shape = MarkerShape::None;
+    let mut idle_square = SQUARE_ONLY;
+    (idle_square.brush, idle_square.pen) = (PLAIN, PLAIN);
+    // 線の色が書かれておらず、文字の色の値で埋めた定義。
+    let mut pen_from_font = WRITTEN;
+    pen_from_font.pen = FONT;
+    type Case<'a> = (MarkerDef, &'a [&'a str], [Option<Rgb>; 4]);
+    let cases: &[Case] = &[
+        // 反転の印は、塗るときだけ文字に色が付く。
+        (INVERTING, &[], [plain, None, None, flipped]),
+        (INVERTING, &["style,underline"], [None, None, plain, None]),
+        (INVERTING, &["style,none"], [None; 4]),
+        (INVERTING, &["method,nop"], [None, plain, None, None]),
+        (INVERTING, &["brushcolor,red"], [red, plain, None, flipped]),
+        (
+            INVERTING,
+            &["style,none", "fontcolor,red"],
+            [None, None, None, red],
+        ),
+        // 書かれていない線の色は、上書きした塗りや文字の色に従わない。
+        (SQUARE_ONLY, &[], [olive, None, None, None]),
+        (SQUARE_ONLY, &["brushcolor,red"], [red, olive, None, None]),
+        (SQUARE_ONLY, &["fontcolor,red"], [olive, None, None, red]),
+        (pen_from_font, &["fontcolor,red"], [brush, font, font, red]),
+        (idle_square, &[], [plain, None, None, None]),
+        // 形状が無しでも文字の色は効く。
+        (bare, &[], [None; 4]),
+        (
+            with_shape(MarkerShape::None),
+            &["method,black"],
+            [None, None, None, font],
+        ),
+        // 描画方法は矩形の中だけに効く。
+        (
+            with_shape(MarkerShape::Underline),
+            &["method,black"],
+            [None, None, pen, font],
+        ),
+        (WRITTEN, &["method,nop"], [None, pen, pen, font]),
+        // 枠は、塗りの指定でなく、塗った色と比べて決める。
+        (
+            WRITTEN,
+            &["pencolor,red", "brushcolor,red"],
+            [red, None, red, font],
+        ),
+        (
+            WRITTEN,
+            &["method,black", "pencolor,black"],
+            [black, None, black, font],
+        ),
+        (INVERTING, &["method,black"], [black, plain, None, flipped]),
+    ];
+    for (def, tags, expected) in cases {
+        let mut over = ChoiceMarkerOverride::default();
+        for (suffix, value) in tags.iter().filter_map(|tag| tag.split_once(',')) {
+            let set = over.apply(&format!("cursor{suffix}"), &[value], &WORDS);
+            assert_eq!(set, Some(Ok(MarkerSet::Done)), "{suffix},{value}");
+        }
+        assert_eq!(
+            def.paint(&over.selected),
+            painted(*expected),
+            "{tags:?} {def:?}"
+        );
+    }
+}
+
+/// 定義の文字の色は、元の色のままの印でだけ普通の文字の色になる。
+#[test]
+fn marker_definition_text_color() {
+    for (def, expected) in [
+        (WRITTEN, FONT),
+        (INVERTING, COMPLEMENT),
+        (SQUARE_ONLY, PLAIN),
+    ] {
+        assert_eq!(def.text_or(PLAIN), expected, "{def:?}");
     }
 }

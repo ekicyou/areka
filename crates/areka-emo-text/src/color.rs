@@ -481,6 +481,71 @@ impl ChoiceMarkerOverride {
     }
 }
 
+/// 印の文字の色の決まり方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerFont {
+    /// その文字の元の色のまま。
+    Original,
+    /// いつもこの色。
+    Fixed(Rgb),
+    /// 矩形を塗るときだけこの色（反転の印）。塗らないときは元の色のまま。
+    OnFill(Rgb),
+}
+
+/// 1 つの状態の印の定義の値（書かれていない項目を埋めた後）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkerDef {
+    /// 形状。
+    pub shape: MarkerShape,
+    /// 塗りの色。
+    pub brush: Rgb,
+    /// 文字の色。
+    pub font: MarkerFont,
+    /// 線の色。
+    pub pen: Rgb,
+    /// 描画方法。
+    pub method: MarkerMethod,
+}
+
+/// 1 つの選択肢の印を描く結果（全部 `None` なら素の行と同じ描きになる）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChoicePaint {
+    /// 矩形の中を塗る色。
+    pub fill: Option<Rgb>,
+    /// 矩形の枠の色。
+    pub frame: Option<Rgb>,
+    /// 下線の色。
+    pub underline: Option<Rgb>,
+    /// 文字の色（`None` は文字の元の色のまま）。
+    pub text: Option<Rgb>,
+}
+
+impl MarkerDef {
+    /// 定義の値に上書きを重ねて、印を描く結果を決める。
+    pub fn paint(&self, over: &MarkerOverride) -> ChoicePaint {
+        let shape = over.shape.unwrap_or(self.shape);
+        let brush = over.brush.unwrap_or(self.brush);
+        let pen = Some(over.pen.unwrap_or(self.pen));
+        let method = over.method.unwrap_or(self.method);
+        let fill = method.fill(brush).filter(|_| shape.has_rect());
+        ChoicePaint {
+            fill,
+            frame: pen.filter(|_| shape.has_rect() && fill != pen),
+            underline: pen.filter(|_| shape.has_underline()),
+            text: over.font.or(match self.font {
+                MarkerFont::Original => None,
+                MarkerFont::Fixed(color) => Some(color),
+                MarkerFont::OnFill(color) => fill.map(|_| color),
+            }),
+        }
+    }
+
+    /// 定義の値だけで描いたときの文字の色（元の色のままなら `plain`）。
+    pub fn text_or(&self, plain: Rgb) -> Rgb {
+        self.paint(&MarkerOverride::default()).text.unwrap_or(plain)
+    }
+}
+
 /// HTML/CSS の拡張色名キーワード 147 語（SVG 1.1／CSS Color 3 の色名全体・すべて小文字）。
 ///
 /// ukadoc は色名を列挙せず「基本は HTML・CSS の色の表現と似ています」とだけ定めるので、

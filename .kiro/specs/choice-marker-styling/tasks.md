@@ -37,7 +37,7 @@
   - _Dispatch: standard — 値の読み分けの枝を新しく書く_
   - _Requirements: 1.3, 1.4, 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 7.3_
 
-- [ ] 2.3 定義の値に上書きを重ねて、描く結果を決める
+- [x] 2.3 定義の値に上書きを重ねて、描く結果を決める
   - 塗り・枠・下線・文字の色の 4 つを、`design.md` の「`MarkerDef::paint` の決まり」のとおりに決める
   - 文字の色が書かれていない印は、どちらの状態でも元の色のままにする。塗るときだけ色が付くのは、反転の印だけである
   - 書かれていない項目を定義の値で埋めるのは 6.1 の解決が行う。ここでは、埋めた後の値と上書きだけを受け取る
@@ -157,3 +157,4 @@
 - 1.2: 変更の前の画素は `target\choice-marker-pixels\before`（54 枚・`895f371fe` のソース）に在る。上書きしない。書き出しは `CHOICE_MARKER_PIXEL_OUT=after cargo test -p areka-emo-text --test choice_marker_pixels_test -- --ignored --exact choice_marker_pixels_write`、比べは同じ形で `choice_marker_pixels_compare`（環境変数は要らない）。比べた後は `after` を消す。
 - 1.2: 色を 8 bit で重ねる設定だけを見ている。f16 で重ねる設定の画素は比べていない。
 - 1.2: `clippy -- -D warnings` は、依存の `wintf-winmsg-executor` の今ある指摘で止まる。`-D` を付けずに、触ったファイルの新しい指摘が 0 件かを見る。
+- 2.3: `color_tests.rs` は 923 行。上限まで 77 行。「色の一部だけを書いた定義」は、6.1 の `ResolvedChoiceStyle::resolve` のテストで確かめる。
