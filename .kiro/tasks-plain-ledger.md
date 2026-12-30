@@ -46,7 +46,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | talk-fast-forward | 保留（click-wait-tag の旧版の見出しを見本にした。click-wait-tag の着地後に当て直す） | session_014myskEZcNNdsjoWFiJfEHV | #905（マージしない） | 78 |
 | file-watch-directives | 済み（マージ・アーカイブ） | session_014myskDb1gvrKzSFZx6SV5w | #901 | 40 |
 | double-boot-guard | 済み（マージ・アーカイブ） | session_014myskAtMtWkhEP1NCWgcbU | #904 | 35 |
-| makoto-reload-directives | 保留（makoto-dll-host の旧版の見出しを見本にした。makoto-dll-host の着地後に当て直す） | session_014myskD64dxdxto1HDree63 | #899（マージしない） | 42 |
+| makoto-reload-directives | 作業中（当て直し・ブランチの末尾は -2・旧い #899 は後で閉じる） | session_014myskALFbX34LCxQC6qzFJ | #899（マージしない） | 42 |
 | balloon-markers | 済み（マージ・アーカイブ） | session_014myskEXDkXq4XvDwmKwXpN | #906 | 39 |
 | balloon-font-file | 済み（マージ・アーカイブ） | session_014myskAMk8aPT9Z48xdUowk | #894 | 21 |
 | text-align-shadow-canon | 済み（マージ・アーカイブ） | session_014myskDbwVUvz9m1wcgSsrB | #897 | 41 |
@@ -65,9 +65,9 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | start-menu-entry | 済み（マージ・アーカイブ） | session_014myskCeWFj2kqbAyovDczL | #910 | 12 |
 | ukadoc-catalog-refresh | 済み（マージ・アーカイブ） | session_014myskAn5c3jr7StZeZS38e | #915 | 32 |
 | os-state-events | 済み（マージ・アーカイブ） | session_014myskE1CUyRKuMyu1tafzP | #913 | 38 |
-| backlog-canon-store | 作業中 | session_014myskDA2GXGivbjQ3r8qHP |  |  |
-| makoto-dll-host | 作業中 | session_014myskCfuadFZRBCfxP8kbo |  |  |
-| surface-restore-event | 作業中 | session_014myskA4qeQCfFVJDH2bwi4 |  |  |
+| backlog-canon-store | 済み（マージ・アーカイブ） | session_014myskDA2GXGivbjQ3r8qHP | #916 | 22 |
+| makoto-dll-host | 済み（マージ・アーカイブ） | session_014myskCfuadFZRBCfxP8kbo | #917 | 27 |
+| surface-restore-event | 済み（マージ・アーカイブ） | session_014myskA4qeQCfFVJDH2bwi4 | #918 | 37 |
 | system-property-values | 作業中 | session_014myskAvWNVKH1zT1ywWhn6 |  |  |
 | overlap-offscreen-events | 作業中 | session_014myskCmDpsW1S2Kwj8wE7q |  |  |
 | text-ruby | 作業中 | session_014myskEb9Q5BE1vVGZj73j9 |  |  |
