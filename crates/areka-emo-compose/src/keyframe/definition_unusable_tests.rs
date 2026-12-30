@@ -46,6 +46,28 @@ fn other_lines_of_an_unusable_definition_are_still_checked() {
 }
 
 #[test]
+fn no_usable_point_makes_the_definition_unusable() {
+    let reason = UnusableReason::NoPoints;
+    let unusable = on(HEAD, F::Unusable(reason));
+    for (points, mut faults) in [
+        (&[][..], vec![]),
+        (&["50%,-10"], vec![on("50%,-10", F::PointWithoutHead)]),
+        (
+            &["frame,50,1", "frame,0%,2"],
+            vec![
+                on("frame,50,1", F::PointUnreadable),
+                on("frame,0%,2", F::PointUnreadable),
+            ],
+        ),
+    ] {
+        faults.push(unusable.clone());
+        faults.push(on("option,shared", F::SharedNotInfinite));
+        let rows = [&["target,alpha", "time,1s", "option,shared"], points].concat();
+        assert_eq!(read(&rows), (BraceBody::Unusable(reason), faults));
+    }
+}
+
+#[test]
 fn not_yet_usable_target_is_recorded_once() {
     for target in ["target,offset-distance", "target,offset-distance-rotate"] {
         let (body, faults) = read(&[
@@ -94,7 +116,7 @@ fn last_of_repeated_lines_wins() {
 
 #[test]
 fn repeated_option_lines_are_recorded_but_repeated_points_are_not() {
-    let (_, faults) = motion(&[
+    let (def, faults) = motion(&[
         "target,alpha",
         "time,1s",
         "iteration-count,infinite",
@@ -103,6 +125,7 @@ fn repeated_option_lines_are_recorded_but_repeated_points_are_not() {
         "Option,shared",
         "frame,100%,1",
     ]);
+    assert!(def.shared);
     assert_eq!(faults, [on("option,shared", F::RepeatedLine)]);
 }
 

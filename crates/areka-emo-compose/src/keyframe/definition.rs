@@ -13,7 +13,7 @@ use super::number::{
     Unreadable, read_delay, read_easing, read_fill_mode, read_iteration_count,
     read_iteration_delay, read_number, read_rate, read_time,
 };
-use super::values::{KeyframeTarget, KeyframeValue, TargetFault, read_target};
+use super::values::{KeyframeTarget, KeyframeValue, TargetFault, read_target, read_value};
 
 /// 今の値への重ね方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,11 +214,18 @@ fn read_motion(
         faults,
     );
 
+    let mut easing = ease();
     if let Some(line) = last.get("easing") {
         let fault = if target == Ok(KeyframeTarget::Image) {
             Some(KeyframeFault::EasingUnused)
         } else {
-            read_easing(line.rest).err().map(|_| unreadable("ease"))
+            match read_easing(line.rest) {
+                Ok(read) => {
+                    easing = read;
+                    None
+                }
+                Err(Unreadable) => Some(unreadable("ease")),
+            }
         };
         faults.extend(fault.map(|fault| (line.row.clone(), fault)));
     }
@@ -239,10 +246,35 @@ fn read_motion(
         }
     };
 
+    let read = target.and_then(|target| {
+        let points = read_points(&target, points, &easing, faults);
+        if points.is_empty() {
+            let reason = UnusableReason::NoPoints;
+            faults.push((heading.clone(), KeyframeFault::Unusable(reason)));
+            return Err(reason);
+        }
+        Ok((target, points))
+    });
+
+    let mut shared = false;
+    if let Some(line) = last.get("option") {
+        let (text, extra) = line.field();
+        let fault = if !text.eq_ignore_ascii_case("shared") {
+            Some(KeyframeFault::UnreadableLine { fallback: None })
+        } else if iteration_count != IterationCount::Infinite {
+            Some(KeyframeFault::SharedNotInfinite)
+        } else {
+            shared = true;
+            extra.then_some(KeyframeFault::ExtraFields)
+        };
+        faults.extend(fault.map(|fault| (line.row.clone(), fault)));
+    }
+
+    let (target, points) = read?;
     Ok(KeyframeDef {
         shell,
         name,
-        target: target?,
+        target,
         composition,
         time,
         rate,
@@ -250,9 +282,98 @@ fn read_motion(
         iteration_count,
         iteration_delay,
         fill_mode,
-        shared: false,
-        points: Vec::new(),
+        shared,
+        points,
     })
+}
+
+/// 読めた点 1 つ。
+struct RawPoint<'a> {
+    row: &'a Arc<KeyframeRow>,
+    offset: f64,
+    value: KeyframeValue,
+    easing: Option<&'a str>,
+}
+
+/// `frame` の行を、時刻の順の点にする。使える点が無ければ空。`easing` は点に形が無い区間の形。
+fn read_points(
+    target: &KeyframeTarget,
+    lines: Vec<Line>,
+    easing: &CssEasing,
+    faults: &mut Vec<RowFault>,
+) -> Vec<KeyframePoint> {
+    let mut raw = Vec::new();
+    for line in lines {
+        match read_point(target, &line) {
+            Ok(point) => raw.push(point),
+            Err(Unreadable) => faults.push((line.row.clone(), KeyframeFault::PointUnreadable)),
+        }
+    }
+    raw.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+    raw.dedup_by(|later, kept| {
+        let same = later.offset == kept.offset;
+        if same {
+            faults.push((kept.row.clone(), KeyframeFault::PointRepeated));
+            std::mem::swap(later, kept);
+        }
+        same
+    });
+    let (Some(first), Some(last)) = (raw.first(), raw.last()) else {
+        return Vec::new();
+    };
+
+    let segment = (*target != KeyframeTarget::Image).then_some(easing);
+    let start = (first.offset > 0.0).then(|| KeyframePoint {
+        offset: 0.0,
+        value: KeyframeValue::Default,
+        easing: segment.cloned(),
+    });
+    let end = (last.offset < 1.0).then_some(KeyframePoint {
+        offset: 1.0,
+        value: KeyframeValue::Default,
+        easing: None,
+    });
+    let written = raw.into_iter().map(|point| {
+        let segment = segment.filter(|_| point.offset < 1.0);
+        let easing = segment.map(|line| match point.easing.map(read_easing) {
+            None => line.clone(),
+            Some(Ok(easing)) => easing,
+            Some(Err(Unreadable)) => {
+                faults.push((point.row.clone(), KeyframeFault::PointEasingUnreadable));
+                ease()
+            }
+        });
+        KeyframePoint {
+            offset: point.offset,
+            value: point.value,
+            easing,
+        }
+    });
+    start.into_iter().chain(written).chain(end).collect()
+}
+
+fn read_point<'a>(target: &KeyframeTarget, line: &Line<'a>) -> Result<RawPoint<'a>, Unreadable> {
+    let (offset, rest) = line.rest.split_once(',').ok_or(Unreadable)?;
+    let number = read_number(offset.trim_end())?;
+    // −0 を 0 に直す。
+    let offset = number.value(-2)? + 0.0;
+    if number.unit != "%" || !(0.0..=1.0).contains(&offset) {
+        return Err(Unreadable);
+    }
+    let (value, easing) = match rest.split_once(',') {
+        Some((value, easing)) if *target != KeyframeTarget::Image => (value, Some(easing.trim())),
+        _ => (rest, None),
+    };
+    Ok(RawPoint {
+        row: line.row,
+        offset,
+        value: read_value(target, value.trim())?,
+        easing,
+    })
+}
+
+fn ease() -> CssEasing {
+    read_easing("ease").expect("`ease` は CSS の形の名前")
 }
 
 /// 欄 1 つの行を読む。`default` は「書かないとき」の値と、その綴り。
