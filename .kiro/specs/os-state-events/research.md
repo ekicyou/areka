@@ -7,7 +7,7 @@
 ## 1. 要約
 
 - 送る道はすでに在る。`KanadeMsg::RaiseEvent` に名前と Reference を渡せば、GET も NOTIFY も送れ、GET の返事は再生される。足りないのは、OS の知らせを受ける所・変化の判定・全席への配り・起動の `OnBatteryNotify`・許す名前 14 行である。
-- **働きの前提は `system-property-values`（38 タスク・未実装）**。ただし、向こうの設計どおりに作っても足りない登録が 4 つある（スリープと復帰・残量・電源の種類・節約機能）。
+- **働きの前提は `system-property-values`（未実装）**。ただし、向こうの設計どおりに作っても足りない登録が 4 つある（スリープと復帰・残量・電源の種類・節約機能）。
 - **モダンスタンバイの PC では、`RegisterSuspendResumeNotification` で登録したプロセスにだけ `PBT_APMSUSPEND` が届く**と Microsoft の文書（Windows 8 のころのもの。今も同じかは未確認）が書いている。最上位の窓を持つだけでは足りない。
 - **1 秒の待ちは作れる**。待つ所は知らせのスレッドで、UI スレッドは待たせない。`system-property-values` の「窓の手続きは待たない」の例外になるので、向こうの設計との合わせが要る。
 
@@ -112,7 +112,7 @@
 | `RegisterPowerSettingNotification`・`RegisterSuspendResumeNotification` で窓を名指した知らせ | 名指した窓へ送るとだけ書き、窓の種類には触れない | **未確認** |
 | `WM_WTSSESSION_CHANGE` | 「sent only to the windows that have registered」（[WTSRegisterSessionNotification](https://github.com/MicrosoftDocs/sdk-api/blob/docs/sdk-api-src/content/wtsapi32/nf-wtsapi32-wtsregistersessionnotification.md)） | 名指しなので届く見込みだが、**未確認** |
 
-`system-property-values` は最上位の窓を選んでいるので、この不明点は設計を止めない。見えない最上位の窓に届くかは向こうの M18 が測る。
+`system-property-values` は最上位の窓を選んでいるので、この不明点は設計を止めない。見えない最上位の窓に届くかは向こうの測りが確かめる。
 
 ### 4.2 スリープの前に OS が与える時間
 
