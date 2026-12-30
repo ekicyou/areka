@@ -23,7 +23,7 @@
 - ふつうのゴースト: `\0\_v[se/door.wav]\_Vただいま。` 扉の音が鳴り終わってから「ただいま。」が出る。
 - ノベル: `\![sound,loop,bgm/rain.mp3]\![sound,option,bgm/rain.mp3,--volume=60]\![sound,play,se/thunder.wav]\0雨だ。` 雨の曲が最初の音から音量 60 で繰り返し鳴り、雷が 1 回重なる。
 
-正典は ukadoc で、2026-12-30 に 2 か所で引いた。写しは MCP の ukadoc、公開ページは `https://ukatech.shillest.net/ukadoc-spec/` の `list_sakura_script.html`・`list_propertysystem.html`・`list_shiori_event.html` である。音のタグ 12 項目・オプションの注記・プロパティの項目は、読んだ範囲で 2 つが一致し、写しの古さによる食い違いは見つからなかった。正典に文が無い点は、開いた論点（末尾の表）に仮定として置いた。SSP の実機では 1 つも測っていない。
+正典は ukadoc で、2026-12-30 に 2 か所で引いた。写しは MCP の ukadoc、公開ページは `https://ukatech.shillest.net/ukadoc-spec/` の `list_sakura_script.html`・`list_propertysystem.html`・`list_shiori_event.html` である。音のタグ 12 項目・オプションの注記・プロパティの項目は、読んだ範囲で 2 つが一致し、写しの古さによる食い違いは見つからなかった。正典に文が無い点は、末尾の「決めた論点」の表のとおりに決めた。SSP の実機では 1 つも測っていない。
 
 ### 用語
 
@@ -67,8 +67,8 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 | `pause` | 一時停止中なら 1、ほかは 0 | 1＝一時停止・0＝再開 |
 | `preload` | 先読みで開かれた物なら 1、ほかは 0 | — |
 | `loop` | ループなら 1、ほかは 0 | — |
-| `error` | 直近のエラーの文。無ければ空文字列 | — |
-| `meta.title`・`meta.artist`・`meta.albumartist`・`meta.album`・`meta.genre`・`meta.year`・`meta.track`・`meta.artwork` | 本書では「取得できなかった」として返す（論点 4） | — |
+| `error` | その音を閉じなかった直近の失敗（断ったオプション・移せなかった位置）の文。無ければ空文字列。閉じた音の失敗は一覧に残らないので、`OnSoundError` で知らせる | — |
+| `meta.title`・`meta.artist`・`meta.albumartist`・`meta.album`・`meta.genre`・`meta.year`・`meta.track`・`meta.artwork` | `flele-music-formats` の読み出しが返した値。`meta.artwork` は取り出した画像のファイルのパス。取れない値と、読み出しが無い間は「取得できなかった」として返す（論点 4） | — |
 
 ### 系統と pasta の取り決め
 
@@ -86,13 +86,13 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 - **In scope**:
   - 音のタグ: `\_v`・`\_V`・`\8`・`\![sound,play／load／loop／stop／pause／resume／wait／option]`。
   - 上の表で「効かせる」としたオプション。
-  - `currentghost.sound…` の値と、`playing`・`pause`・`position` の書き込み。
+  - `currentghost.sound…` の値と、`playing`・`pause`・`position` の書き込み。`meta.…` は、`flele-music-formats` の読み出しをプロパティへつなぐ。
+  - 音のイベント `OnSoundStop`・`OnSoundLoop`・`OnSoundError`。
   - 出し直しの印 `\![play,again]` で単発を止めること。
   - ゴーストを降ろすときの後始末、失敗の記録、決定論のテスト。
 - **Out of scope**:
   - 音楽 CD（`\![sound,cdplay]`）・動画・シークバーの窓・スペクトラムと `OnSoundSpectrum`・URL の再生。
-  - 音のイベント `OnSoundStop`・`OnSoundLoop`・`OnSoundError`（brief の Scope に無い。論点 3）。
-  - 曲のタグの読み取り（`meta.…` の本物の値）と、`SAORI` の `MediaInfo`。
+  - 曲のタグをファイルから読む機能そのもの（`flele-music-formats`）と、`SAORI` の `MediaInfo`。
   - 曲のフェード（`sound-fade-directive`）、声と台詞の結び付き（`talk-linked-voice`）、口パク（`voice-lip-sync`）、読める形式を増やすこと（`flele-music-formats`）。
   - 系統の音量・ミュートの設定画面と、系統を指す独自の書き方。
 - **Adjacent expectations**:
@@ -100,6 +100,8 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
   - `talk-script-metadata`（着地済み）: 台本を実行したゴーストの置き場と、相対パスの解き方を持つ。
   - `parallel-visual-script`（着地済み）: 音のタグと `\_V` をパラレルの流れに書ける物としている。本書は、パラレルの流れから届いた物も主のトークと同じに受ける。
   - `talk-fast-forward`: 進める働き・既読スキップモード・出し直しの印の「先頭に在るか」の判定を持つ。進めるときに音の待ちを通り過ぎさせるのも同 spec で、本書は音の側が食い違わないことを受け持つ。
+  - `backlog-marks-rollback`（文書は着地済み）・`talk-fast-forward`: 出し直しの印が先頭に在るかの判定と、先頭でない印の警告は、先に着地した spec が台本の組み立ての所に 1 つだけ作り、後の spec はそれを使う。先頭の終わり方は `backlog-marks-rollback` の設計の `head_len` の表に従う。
+  - `flele-music-formats`: 曲のタグの読み出しの口を持つ。先に着地していれば本書がプロパティへつなぎ、本書が先なら同 spec の側でつなぐ。
   - `sakura-time-directives`・`property-catalog-lists`: `\![sound,wait]` と音のプロパティの、網羅台帳の持ち主になっている。実装を始めるときに本書へ付け替える。文書だけの段では台帳に触らない。
   - pasta: 同じ曲を打ち直さないこと・止めるときに名前を付けることは SHIORI が守る決まりで、本書の要件にしない。
 
@@ -119,7 +121,7 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 | 音の待ち | `Notice::Ended` の時刻（`dola` と同じ物差し） | 足りる。ただし土台が異常終了すると、知らせなしに音が終わる。待ちが止まったままにならないよう areka の側で受ける。最後まで鳴った終わりの時刻の細かさは、ふつう 10 ミリ秒 |
 | `position`・`duration` | `status` | 値は足りる。長さは、WMA のほか、エンコーダーの印の無い MP3 でも分からない。ただし返事は後から届く形で、**待たずに今の値を読む口は無い**。areka のプロパティの読み手は、ほかのスレッドの返事を待たない約束（`crates/areka-sylphya/src/pull.rs` の `PullSource`）なので、設計で埋める |
 | `error` | `EndReason::Failed` の文、`Error` | 足りる |
-| `meta.…` | 無し | **無い** |
+| `meta.…` | 無し | **無い**。`flele-music-formats` が足す見込み |
 
 ## Requirements
 
@@ -134,7 +136,7 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 5. When 鳴っている音と同じ要素名の単発を鳴らす, the areka shall 前の音を止めずに重ねて鳴らす。（論点 7）
 6. When 鳴っているループと同じ要素名を `\![sound,loop,…]` で鳴らす, the areka shall 前のループを止めて先頭から鳴らし直す。（論点 7）
 7. The areka shall 要素名の違うループどうし、ループと単発を、同時に鳴らす。
-8. If `\![sound,loop,ファイル名]` にオプションが付いている, the areka shall オプションを無視して記録し、ループを鳴らす。（論点 8）
+8. If `\![sound,loop,ファイル名]` にオプションが付いている, the areka shall オプションを無視して記録し、ループを鳴らす。（論点 7）
 9. When 音のタグを再生する, the areka shall ファイルを開いて読む間も、台本の再生と画面の更新を止めない。
 10. When パラレルの流れの中の音のタグを再生する, the areka shall 主のトークに書いたときと同じに働かせる。
 11. The areka shall 要素名・オプションのほかに、系統を指す独自の書き方を受けない。
@@ -160,7 +162,7 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 3. When `\![sound,resume,ファイル名]` を再生する, the areka shall 要素名が一致する最も新しい音の一時停止を解き、止めた位置から鳴らす。
 4. When ファイル名を省いた `\![sound,stop]` を再生する, the areka shall そのゴーストの音を、先読みの音も含めて全部閉じる。
 5. When ファイル名を省いた `\![sound,pause]` か `\![sound,resume]` を再生する, the areka shall そのゴーストの再生中の音を全部一時停止するか、全部再開する。
-6. The areka shall 要素名を、台本に書かれた綴りのまま比べ、ループと単発を区別せずに、そのゴーストの音の全部から探す。
+6. The areka shall 要素名を、半角の英字の大小を区別せずに比べ、ループと単発を区別せずに、そのゴーストの音の全部から探す。（論点 8）
 7. If 要素名の一致する音が無い, the areka shall ほかの音を変えずに記録する。
 8. When ファイルを開いている途中の音に、停止・一時停止・オプションの変更が届く, the areka shall 書いた順に当て、停止した音を後から鳴らさない。
 
@@ -168,14 +170,14 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 **Objective:** As a ゴーストの作者, I want 音量などを鳴らす前にも途中にも変えられること, so that 台詞の邪魔をしない大きさで鳴らせる
 
 #### Acceptance Criteria
-1. When `\![sound,load,ファイル名,オプション…]` を再生する, the areka shall ファイルを先読みし、鳴らさずに待たせる。
+1. When `\![sound,load,ファイル名,オプション…]` か、その別名の `\![sound,preload,ファイル名,オプション…]` を再生する, the areka shall ファイルを先読みし、鳴らさずに待たせる。（論点 11）
 2. When 先読みの音と同じ要素名を `\![sound,play,…]` か `\_v` で鳴らす, the areka shall 先読みの音を、先読みのときのオプションで鳴らし始める。`play` に書かれたオプションは、先読みのときの値より優先する。
 3. When 先読みの音と同じ要素名を `\![sound,loop,…]` で鳴らす, the areka shall 先読みのときのオプションを引き継いで、ループとして鳴らす。
 4. If 先読みの音と同じ要素名を、もう一度 `\![sound,load,…]` で開く, the areka shall 今の先読みの音を変えない。
 5. When `\![sound,option,ファイル名,オプション…]` を再生する, the areka shall 要素名が一致する最も新しい音の、書かれたオプションだけを変え、書かれていない値を変えない。
 6. When `\![sound,loop,ファイル名]` か `\![sound,play,ファイル名,…]` と、待ちを挟まずに続く同じ要素名の `\![sound,option,…]` を再生する, the areka shall そのオプションを最初の音から効かせる。
 7. If `--volume`・`--balance`・`--rate`・`--eq-preamp` か `--eq` のゲインが範囲の外である, the areka shall 近い方の端の値を使い、記録する。
-8. If `--eq` の個数が 5・10・15・31 のどれでもない、または読めない値を含む, the areka shall `--eq` の指定の全体を無視して今の設定を保ち、記録する。ゴーストへは知らせない。
+8. If `--eq` の個数が 5・10・15・31 のどれでもない、または読めない値を含む, the areka shall `--eq` の指定の全体を無視して今の設定を保ち、記録と `error` に残す。イベントでは知らせない。（論点 12）
 9. When 値が空の `--eq=` を受ける, the areka shall 全部の帯域を 0 dB に戻す。
 10. If 数として読めない値・知らないオプション・本書で効かせないオプションが在る, the areka shall そのオプションだけを無視して記録し、音とほかのオプションを効かせる。
 11. When 前に鳴らした音と同じファイルを新しく鳴らす, the areka shall 前の音のオプションを引き継がない。
@@ -187,7 +189,7 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 1. When `play` か `load` に `--seektime=時刻` が付いている, the areka shall その位置から鳴らすか、その位置で待たせる。
 2. When `option` に `--seektime=時刻` が付いている, the areka shall 再生中の音をその位置へ移して鳴らし続け、一時停止中と先読みの音は位置だけを移して鳴らさない。
 3. The areka shall 時刻を、`:` を含まなければミリ秒の整数、含めば `[[時:]分:]秒[.ミリ秒]` として読み、小数点から 4 桁目より後ろを切り捨てる。
-4. When 時刻の頭に `@` が付いている, the areka shall 今の位置からの差として読み、結果が先頭より前になるときは先頭へ移す。（論点 9）
+4. When 時刻の頭に `@` が付いている, the areka shall 今の位置からの差として読み、結果が先頭より前になるときは先頭へ移す。（論点 10）
 5. If 時刻が読めない、または `@` の無い負の値である, the areka shall 先頭として扱い、記録する。
 6. If 再生中・一時停止中・先読みの音の位置を移せない（形式が移動に対応しない・位置が音声の外・読み取りの失敗）, the areka shall 今の位置のまま続け、記録する。
 7. If `play` か `load` の始まりの位置を使えない, the areka shall 先頭から鳴らすか先頭で待たせ、記録する。
@@ -213,9 +215,10 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 1. While トークが進められている、または既読スキップモードが入っている, the areka shall 鳴っている音を速めも飛ばしもせず、時間で進める。
 2. When 進めたことで音のタグをまとめて通り過ぎる, the areka shall 単発も含めて全部のタグを書いた順に当てる。
 3. When 進める働きが音の待ちを解く, the areka shall 待っていた音を鳴らし続ける。
-4. When 台本の先頭の出し直しの印 `\![play,again]` を再生する, the areka shall そのゴーストの再生中・一時停止中・開いている途中の単発を全部止め、ループと先読みの音を止めない。（論点 2）
+4. When 台本の先頭の出し直しの印 `\![play,again]` を再生する, the areka shall そのゴーストの再生中・一時停止中・開いている途中の単発を全部止め、ループと先読みの音を止めない。
 5. When 出し直しの印の後ろに音のタグが続く, the areka shall 印で単発を止めてから、続くタグを当てる。
 6. The areka shall 出し直しの印を、音のほかの受け手（バックログや、パラレルの流れを止める係など）も、主のトークに書かれた同じ 1 つの印から受け取れるようにする。
+7. If 出し直しの印が台本の先頭に無い, the areka shall 単発を止めずに台本の残りを再生し、印 1 つにつき 1 回だけ記録する。（論点 2・`backlog-marks-rollback` の設計と同じ）
 
 ### Requirement 8: 音とゴーストの寿命
 **Objective:** As a 利用者, I want 音がいつ止まるかが決まっていること, so that 居なくなったゴーストの曲が鳴り続けない
@@ -223,7 +226,7 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 #### Acceptance Criteria
 1. When トークが終わる・新しいトークに置き換わる・利用者に中断される, the areka shall 鳴っている音を止めない。
 2. When パラレルの流れが終わる、または止められる, the areka shall その流れが鳴らした音を止めない。
-3. When ゴーストを降ろす（終了・別のゴーストへの切り替え・ゴーストか SHIORI の読み直し）, the areka shall そのゴーストの音を全部閉じる。別れの挨拶の間は鳴らし続ける。（論点 10）
+3. When ゴーストを降ろす（終了・別のゴーストへの切り替え・ゴーストか SHIORI の読み直し）, the areka shall そのゴーストの音を全部閉じる。別れの挨拶の間は鳴らし続ける。（論点 13）
 4. When シェルかバルーンを切り替える, the areka shall 音を止めない。
 5. While 2 体以上のゴーストが動いている, the areka shall タグ・プロパティ・音の待ちを、台本を実行したゴーストの音だけに効かせる。
 
@@ -235,11 +238,15 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 2. When `currentghost.sound(要素名).葉` が読まれる, the areka shall 要素名が一致する最も新しい音の値を返す。
 3. When `currentghost.sound.index(ID).葉` が読まれる, the areka shall 新しく開いた順に 0 から数えた ID 番目の音の値を返す。
 4. If 要素名の一致する音が無い、または ID が範囲の外である, the areka shall 値の無いプロパティと同じに扱う。
-5. The areka shall 「プロパティの一覧」の表のとおりに、`meta.…` を除く 10 個の葉の値を返す。
+5. The areka shall 「プロパティの一覧」の表のとおりに、18 個の葉の値を返す。
 6. When 鳴っている音の `position` が読まれる, the areka shall 読まれた時点の位置をミリ秒で返す。
 7. If 音の位置か長さが分からない, the areka shall その葉に -1 を返す。
-8. When `meta.` で始まる葉が読まれる, the areka shall 値の無いプロパティと同じに扱う。（論点 4）
+8. When `meta.` で始まる葉が読まれる, the areka shall その音のファイルから読み出した値を返す。値がファイルに無い・読めない・まだ読み終わらない・読み出しの機能が無いときは、値の無いプロパティと同じに扱う。（論点 4）
 9. When 音のプロパティが読まれる, the areka shall 音の読み込みや再生の完了を待たずに答える。
+10. When `name` が読まれる, the areka shall 台本に書かれた綴りを、大小も含めてそのまま返す。（論点 8）
+11. While 音が先読みだけで鳴っていない, the areka shall `playing` と `pause` に 0 を返す。
+12. While 単発かループのファイルを開いている途中である, the areka shall `playing` に 1 を返す。
+13. When `meta.artwork` の画像を取り出す, the areka shall 一時ファイルに書いてそのパスを返し、ゴーストを降ろすときに消す。
 
 ### Requirement 10: 音のプロパティへ書き込む
 **Objective:** As a ゴーストの作者, I want プロパティの書き込みで音を操作できること, so that タグと同じ操作を値の形でも書ける
@@ -247,10 +254,10 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 #### Acceptance Criteria
 1. When `pause` に 1 か 0 が書き込まれる, the areka shall `\![sound,pause,要素名]` か `\![sound,resume,要素名]` と同じに働く。
 2. When `playing` に 0 が書き込まれる, the areka shall `\![sound,stop,要素名]` と同じに働く。
-3. When `playing` に 1 が書き込まれる, the areka shall その音のループかどうかの指定を保って、`\![sound,play,要素名]` と同じに働く。
+3. When `playing` に 1 が書き込まれる, the areka shall その音のループかどうかの指定を保って、`\![sound,play,要素名]` と同じに働く。一致する音が無いときも、同じタグとしてファイルを鳴らす。（論点 9）
 4. When `position` に値が書き込まれる, the areka shall `\![sound,option,要素名,--seektime=値]` と同じに働く。
 5. When `currentghost.sound.index(ID)` の形で書き込まれる, the areka shall その音と同じ要素名の、最も新しい音に効かせる。
-6. If 対象の音が無い、または値が読めない, the areka shall 音を変えずに記録する。`position` の読めない値は要件 5 の 5 に従う。
+6. If 値が読めない、または `playing` に 1 を書くほかの書き込みで対象の音が無い, the areka shall 音を変えずに記録する。`position` の読めない値は要件 5 の 5 に従う。
 7. If ほかの 15 個の葉か `count` に書き込まれる, the areka shall 値を変えない。
 
 ### Requirement 11: 失敗しても先へ進む
@@ -267,9 +274,21 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 8. When 台本の検査で本書が受ける音のタグを調べる, the areka shall 知らない命令として扱わない。
 9. The areka shall 音を鳴らす装置が無くても、時刻を与えて、待ち・停止・一時停止・ファイルが無いとき・出し直し・ゴーストを降ろすときの働きを、同じ結果で繰り返しテストできる。
 
+### Requirement 12: 音のイベントを知らせる
+**Objective:** As a ゴーストの作者, I want 音の終わりと失敗を SHIORI で受け取れること, so that 曲が終わったら次の曲をかけるゴーストが動く
+
+#### Acceptance Criteria
+1. When 単発が最後まで鳴り終わる, the areka shall 台本を実行したゴーストの SHIORI へ `OnSoundStop` を送り、Reference0 に再生ファイル名、Reference1 に `end` を入れる。
+2. When 音がタグ・プロパティ・出し直しの印・ゴーストを降ろすことで止められる, the areka shall `OnSoundStop` を送らない。
+3. When ループが最後まで鳴って次の回に入る, the areka shall `OnSoundLoop` を送り、Reference0 に再生ファイル名を入れる。
+4. If 音を開けない、または再生の途中で失敗する, the areka shall `OnSoundError` を送り、Reference0 に `play`、Reference1 にエラーコードの数値、Reference2 に再生ファイル名、Reference3 にエラーの文を入れる。
+5. If 音のファイルが見つからない, the areka shall 記録だけを残し、`OnSoundError` を送らない。
+6. The areka shall 再生ファイル名を、台本に書かれた綴りで入れる。
+7. While トークの再生中・パラレルの流れの再生中, the areka shall 音のイベントで音の再生と待ちの時刻を変えない。
+
 ## 規模の測り直し
 
-19〜23 タスクと見る（机の上の見積もり）。30 を超えないので分けない。
+25〜32 タスクと見る（机の上の見積もり）。範囲の外へ出せる物が無いので分けない。設計の後に数え直す。
 
 | まとまり | タスク |
 | --- | --- |
@@ -277,29 +296,37 @@ brief に無かったのは `--noclose`・`--spectrum-skipbusy`（2.9.33）と�
 | 音の一覧（要素名・新しい順・先読み・停止と一時停止）と、土台へのつなぎ・偽の土台 | 5〜6 |
 | 受け手・パラレルの流れへの登録・起動・ゴーストを降ろすとき | 3 |
 | 音の待ち（遅れて届いた終わりの見分けを含む） | 3〜4 |
-| 出し直しの印（1 つの印を複数の受け手が拾う形を含む） | 1〜2 |
+| 出し直しの印 | 1〜2 |
 | プロパティの読み書き | 2〜3 |
+| 曲のタグのつなぎと画像の一時ファイル | 2〜3 |
+| 音のイベント | 2〜3 |
+| `flele` と待ちの通し番号の小さい拡張 | 2〜3 |
 | 台帳・互換の文書・Windows での確かめ | 2 |
 
-論点 3（音のイベント）を入れると 2〜3、論点 4（曲のタグ）を入れると 3〜5 増える。両方を入れると 24〜31 になる。そのときは「タグと待ち」（要件 1〜8・11）と「プロパティ・イベント・曲のタグ」（要件 9・10 と追加分）の 2 本に分ける案を出す。
+## 決めた論点（2026-12-30）
 
-## 開いた論点（要件の討議で決める）
+開発者が親のセッションへ「あなたの判断で推奨で良いと考えるなら OK だしてよい」と任せ、親のセッションが全件を推奨案で承認した。
 
-brief で決まらない点を、次の仮定で書いた。どれも開発者の答えではない。
-
-| # | 論点 | 置いた仮定 | 当たる所 |
+| # | 論点 | 決めたこと | 当たる所 |
 | --- | --- | --- | --- |
-| 1 | タグをどの系統に入れるか。pasta の取り決め「ベースウェアは区分を持たない」をどう扱うか。pasta への相談は済んだ（2026-12-30） | ループ＝BGM、単発＝効果音。系統を指す書き方を足さず、系統の音量は 100 のまま。取り決めの版は変えない | 1.11・1.12・3.6・4.6・「系統と pasta の取り決め」 |
-| 2 | 出し直しの印の「先頭に在るか」を誰が判定し、どちらの spec が先に作るか。今の消費者台帳は 1 つの命令に担当を 1 つしか書けない（`crates/areka-runtime/src/consumer_ledger.rs`） | 判定は `talk-fast-forward` が持つ。音は届いた印で単発を止めるだけ。複数の担当を書ける形は、先に着地する方が作る | 7.4〜7.6 |
-| 3 | `OnSoundStop`・`OnSoundLoop`・`OnSoundError` を入れるか。brief の Scope に無く、台帳にも持ち主が居ない。土台は終わりとループの折り返しを知らせるので作れる | 入れない | Out of scope |
-| 4 | `meta.…` の 8 葉。brief は「18 葉が本物の値を返す」と書くが、`flele` に曲のタグを読む口が無い。`flele-music-formats` が読み出しを入れるかも未決 | 「取得できなかった」として返す。正典が認める動きである | 9.8 |
-| 5 | 音の待ちの相手。正典は「`\_v` のファイル再生が終了するのを待つ」とだけ書く | そのゴーストの単発の全部。一時停止中の音は、トークが止まったままになるのを避けるため数えない | 6.1・6.3・6.6 |
-| 6 | `\8` の探す順。正典は「自ゴーストフォルダにあるwave」と書き、どのフォルダかを言わない | `ghost/master`、最上位のフォルダの順。wave でないファイルも断らない | 2.2 |
-| 7 | 同じ要素名の音の扱い。正典は、書き込みがタグに直されて「最も新しいメディアに対して行われる」と書くが、鳴らし直しには触れない | 名前つきの停止・一時停止・再開・オプションは最も新しい 1 つ。単発は重ね、ループは鳴らし直す | 1.5・1.6・3.1〜3.3 |
-| 8 | `loop` に付いたオプション。正典の `loop` の形にオプションの欄は無い | 無視して記録する | 1.8 |
-| 9 | `@` の相対指定が先頭より前へ出るとき。正典に文が無い | 先頭へ移す | 5.4 |
-| 10 | SHIORI だけの読み直しで音を止めるか | 止める（パラレルの流れと同じ） | 8.3 |
-| 11 | 正典のプロパティの節は `\![sound,preload]` と書くが、タグの一覧に在るのは `\![sound,load]` だけである | `load` だけを受ける。`preload` は知らない命令として記録する | 11.6 |
-| 12 | 断られた `--eq` をゴーストへ伝えるか | 記録だけ。正典の「指定全体を無視して今の設定のままにする」に合わせる | 4.8 |
+| 1 | 系統と pasta の取り決め | ループ＝BGM、単発＝効果音。系統とマスターは 100 のまま。系統を指す書き方は足さない。取り決めの版は上げない | 1.11・1.12・3.6・4.6 |
+| 2 | 出し直しの印の先頭の判定 | 先に着地した spec が 1 つだけ作る。先頭でない印は効かせず、印 1 つにつき 1 回記録する | 7.4〜7.7 |
+| 3 | 音のイベント | 入れる | 要件 12 |
+| 4 | `meta.…` の 8 葉 | 読み出しは `flele-music-formats`、プロパティへのつなぎは本書 | 9.8・9.13 |
+| 5 | 音の待ちの相手 | そのゴーストの単発の全部。一時停止中の音は数えない | 6.1・6.3・6.6 |
+| 6 | `\8` の探す順 | `ghost/master`、最上位のフォルダの順。wave でないファイルも断らない | 2.2 |
+| 7 | 同じ要素名の音 | 名前つきの操作は最も新しい 1 つ。単発は重ね、ループは鳴らし直す。`loop` に付いたオプションは無視して記録する | 1.5・1.6・1.8・3.1〜3.3 |
+| 8 | 要素名の大小 | 半角の英字の大小を区別しない。`name` は書かれた綴りを返す | 3.6・9.10 |
+| 9 | 対象の無い `playing=1` | ファイルを鳴らす | 10.3・10.6 |
+| 10 | `@` が先頭より前へ出るとき | 先頭へ移す | 5.4 |
+| 11 | `\![sound,preload]` | `load` の別名として受ける。正典のプロパティの節に 2 か所出る | 4.1 |
+| 12 | 断った `--eq` | 記録と `error` に残す | 4.8 |
+| 13 | SHIORI だけの読み直し | 音を止める（パラレルの流れと同じ） | 8.3 |
 
-論点 5〜10 は、SSP の実機で測れば決められる。
+### SSP の実機で測ること
+
+次は仮の答えで、実装の最初のタスクで SSP を測って確かめる。外れたら、設計に書いた「直す所」を直す。
+
+- 音の待ちの相手（6.1・6.3）、`\8` の探す順（2.2）、同じ要素名の単発とループ（1.5・1.6）、`loop` に付いたオプション（1.8）。
+- `@` で先頭より前へ出るとき（5.4）、先読みの音の `playing` と `pause`（9.11）、対象の無い `playing=1`（10.3）。
+- `OnSoundStop` を、止めた音でも送るか（12.2）。ファイルが無いときの `OnSoundError`（12.5）。再生ファイル名が書いた綴りか、フルパスか（12.6）。
