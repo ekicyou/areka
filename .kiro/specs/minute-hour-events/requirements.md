@@ -80,7 +80,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 - **Adjacent expectations**:
   - `overlap-offscreen-events`: 3 つのイベントの Reference1・2 に実際の値を入れる。
   - `system-property-values`: 設計が `main` に入っている。時計と放置の時間を OS から読む所を `areka-session` の `system_env` に持つ。先に着地した側の読み方をもう一方が使い、同じ値を 2 通りに読まない。本書は、その spec の着地を待たずに実装できる。
-  - `key-press-event`: 送ってよいイベントの表を `schedule/events_allowed.rs` へ移すと設計で決めた。本書はその決めに従う。
+  - `key-press-event`（完了）: 送ってよいイベントの表は `schedule/events_allowed.rs` へ移り終えた。本書は表の末尾に 2 つの名前を足す。
   - `shiori-capability-notify`: `schedule/events.rs` を分け合うので、同時に実装しない。
   - `os-state-events`: スリープからの復帰を知らせる `OnSysResume` を持つ。本書は復帰を時計の飛びとしてだけ扱う。
   - 交代モード: 隠れているゴーストへ時刻のイベントを止めずに送る今の決まりと、台本の順番待ちの決まりを変えない。
@@ -120,7 +120,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 1. When 1 つの刻みで 2 つ以上のイベントを送る, the areka shall `OnHourTimeSignal`・`OnMinuteChange`・`OnSecondChange` の順に送る【仮 M1】
 2. When 1 つの刻みで 2 つ以上のイベントを送る, the areka shall 前のイベントの返事を受けてから次のイベントを送る
-3. If 先のイベントの GET に SHIORI が 1 文字以上の台本を返した（隠れているゴーストで再生の順番を待つ場合を含む）, then the areka shall 同じ刻みの後のイベントを、トークを再生できないときの形（NOTIFY・Reference3＝0）で送る【仮 M1】
+3. If 先のイベントの GET に SHIORI が 1 文字以上の台本を返した（隠れているゴーストで再生の順番を待つ場合を含み、今のトークと並べて再生する台本＝`\![parallel]` で始まる返事を除く）, then the areka shall 同じ刻みの後のイベントを、トークを再生できないときの形（NOTIFY・Reference3＝0）で送る【仮 M1】
 4. When SHIORI が `OnMinuteChange` か `OnHourTimeSignal` の GET に 1 文字以上の台本を返した, the areka shall `OnSecondChange` の返事と同じ決まりで再生する
 5. If SHIORI が `OnMinuteChange` か `OnHourTimeSignal` に台本を返さなかったか、0 文字の台本を返した, then the areka shall 返事が無かったものとして扱い、今の表情・窓の位置・バルーンを変えず、同じ刻みの後のイベントをトークを再生できるときの形で送る
 6. The areka shall `OnMinuteChange` と `OnHourTimeSignal` の返事で、再生中の台詞を止めず、置き換えない
@@ -196,7 +196,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 | 番号 | 論点 | 決め | 要件 |
 | --- | --- | --- | --- |
-| 1 | 重なったときの順 | 時報 → 分 → 秒。先のイベントに台本が返ったら、後のイベントは NOTIFY にする | 3.1・3.3 |
+| 1 | 重なったときの順 | 時報 → 分 → 秒。先のイベントに台本が返ったら、後のイベントは NOTIFY にする。並べて再生する台本（`\![parallel]`）は除く（2026-12-30 に足した） | 3.1・3.3 |
 | 2 | 「1 分ごと」の数え方 | 時計の分が変わったとき | 1.1 |
 | 3 | 時計が飛んだとき | 進んだときは、着いた時刻の分が 0 のときだけ時報を送る。戻ったときは、1 分未満なら送り直さず、1 分以上なら新しい時刻から数え直す | 4.1〜4.5 |
 | 4 | 正時の待ちの期限 | 同じ「時」の間（長いと 1 時間近く遅れて鳴る） | 2.6・2.7 |
