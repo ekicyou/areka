@@ -588,14 +588,14 @@ impl KeyframeTable {
     /// 台本からも呼ぶ。1 回で見る名前は、`names` と合成の行の名前の合計を越えないので、上限は無い。
     pub fn expand<S: AsRef<str>>(&self, names: &[S]) -> Expansion;
     /// 見る名前が `limit` を越えたら、途中で止めて `None`。`Some` の 2 つ目は見た名前の数。
-    pub(crate) fn expand_within(&self, names: &[String], limit: usize) -> Option<(Expansion, usize)>;
+    pub(crate) fn expand_within<S: AsRef<str>>(&self, names: &[S], limit: usize) -> Option<(Expansion, usize)>;
 }
 ```
 
 表を作る手順:
 
 1. `hop` と `swing` の文字列（文法の 2 章と同じ）を定数で持ち、`parse_all` を通して同じ読み手で読む。
-2. シェルのブレスを見出しで確かめる。名前は見出しの行の原文の `keyframe.` より後ろ。空・カンマを含む・`--` で始まる・`keyframe.` の部分が小文字でない・`.名前` が無い見出しは、定義にせず記録する。
+2. シェルのブレスを見出しで確かめる。名前は見出しの行の原文の `keyframe.` より後ろ。`keyframe.` の直後の空白は名前から除く。空・カンマを含む・`--` で始まる・`keyframe.` の部分が小文字でない・`.名前` が無い見出しは、定義にせず記録する。
 3. 同じ名前は最後のブレスだけを読む。前のブレスの見出しの行に `Replaced` を 1 件記録し、中身は読まない。
 4. シェルの定義で `hop`・`swing` を置き換える。使えない定義でも置き換え、記録は使えない理由だけにする。
 5. 使える合成を求める。使える `Motion` から、その名前を含む合成へ逆向きにたどり、届いた合成だけが使える。届かない合成は `Unusable(NoUsableNames)`。
@@ -615,12 +615,12 @@ while stack の一番上が在る:
         合成、まだ見ていない      → 「途中」にして stack に積む
         合成、途中（戻る所）      → 飛ばす
         合成、済み               → repeated へ
-出した列を逆順にして返す
+出した列と missing・unusable・repeated を逆順（書いた順）にして返す
 ```
 
 - 名前 n を見るたびに 1 と数える。`expand` は `expand_within` を上限なしで呼ぶ。
 - 手間は、たどれる合成の行の名前の数に比例し、倍々に増えない。`defs` の長さは定義の数を越えない。
-- 答えは「1 つずつ全部並べてから、同じ定義は最後の 1 つを残す」のと同じになる。設計の段で 6 万個の小さな図を作り、Python で書いた 2 つの手順の答えが全部一致した。Rust の実装では確かめていない。
+- 答えは「1 つずつ全部並べてから、同じ定義は最後の 1 つを残す」のと同じになる。設計の段で 6 万個の小さな図を作り、Python で書いた 2 つの手順の答えが全部一致した。Rust の実装は、`table_tests` が小さな図の全部で素朴な手順と比べる。
 - 合成の中の無い名前は表を作るときに除かれるので、`missing`・`unusable` に載るのは `names` に直に書かれた名前だけになる。
 
 ### areka-emo-compose: 参照と畳み込み

@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock};
 
 use areka_emo_atlas::SetId;
-use areka_parsers::shell::{KeyframeBrace, parse_all};
+use areka_parsers::shell::{KeyframeBrace, KeyframeRow, parse_all};
 
 use super::definition::{BraceBody, KeyframeDef, RowFault, read_brace};
 use super::issue::{KeyframeFault, KeyframeIssue, UnusableReason};
+use crate::nesting::cycle_classes;
 
 /// 定義の出どころ。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +21,7 @@ pub enum KeyframeOrigin {
 #[derive(Clone, Debug, PartialEq)]
 pub enum KeyframeBody {
     Motion(Arc<KeyframeDef>),
-    /// 合成が並べる名前（書いた順）。
+    /// 無い名前と使えない名前を除いた並び。中身は `expand` で求める。
     Composite(Vec<Arc<str>>),
     Unusable(UnusableReason),
 }
@@ -36,6 +37,17 @@ pub struct KeyframeEntry {
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeTable {
     entries: BTreeMap<Arc<str>, KeyframeEntry>,
+}
+
+/// 名前の並びを解いた結果。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Expansion {
+    /// 当てる順。同じ定義は最後の 1 つだけ。
+    pub defs: Vec<Arc<KeyframeDef>>,
+    pub missing: Vec<String>,
+    pub unusable: Vec<String>,
+    /// 後にも出てくるので使わなかった名前（書かれた名前か、合成の中の名前）。
+    pub repeated: Vec<String>,
 }
 
 /// 最初から使える定義。
@@ -105,6 +117,72 @@ impl KeyframeTable {
         self.entries.iter().map(|(name, entry)| (&**name, entry))
     }
 
+    /// 名前の並びを、当てる定義の並びに解く。
+    pub fn expand<S: AsRef<str>>(&self, names: &[S]) -> Expansion {
+        self.expand_within(names, usize::MAX)
+            .expect("見る名前の数は usize を越えない")
+            .0
+    }
+
+    /// 見る名前が `limit` を越えたら、途中で止めて `None`。`Some` の 2 つ目は見た名前の数。
+    pub(crate) fn expand_within<S: AsRef<str>>(
+        &self,
+        names: &[S],
+        limit: usize,
+    ) -> Option<(Expansion, usize)> {
+        enum Step<'a> {
+            See(&'a str),
+            Close(&'a str),
+        }
+        let mut found = Expansion::default();
+        // 値が真なら、定義は出し終え、合成は解き終えている。偽は解いている途中の合成。
+        let mut closed: HashMap<&str, bool> = HashMap::new();
+        let mut seen = names.len();
+        if seen > limit {
+            return None;
+        }
+        let mut steps: Vec<_> = names.iter().map(|name| Step::See(name.as_ref())).collect();
+        while let Some(step) = steps.pop() {
+            let name = match step {
+                Step::See(name) => name,
+                Step::Close(name) => {
+                    closed.insert(name, true);
+                    continue;
+                }
+            };
+            match closed.get(name) {
+                Some(true) => {
+                    found.repeated.push(name.to_string());
+                    continue;
+                }
+                Some(false) => continue,
+                None => {}
+            }
+            match self.get(name).map(|entry| &entry.body) {
+                None => found.missing.push(name.to_string()),
+                Some(KeyframeBody::Unusable(_)) => found.unusable.push(name.to_string()),
+                Some(KeyframeBody::Motion(def)) => {
+                    closed.insert(name, true);
+                    found.defs.push(def.clone());
+                }
+                Some(KeyframeBody::Composite(inner)) => {
+                    seen += inner.len();
+                    if seen > limit {
+                        return None;
+                    }
+                    closed.insert(name, false);
+                    steps.push(Step::Close(name));
+                    steps.extend(inner.iter().map(|name| Step::See(name)));
+                }
+            }
+        }
+        found.defs.reverse();
+        found.missing.reverse();
+        found.unusable.reverse();
+        found.repeated.reverse();
+        Some((found, seen))
+    }
+
     /// ブレスを読んで足す。`shell` の `None` は最初から使える定義。
     fn add(&mut self, shell: Option<SetId>, braces: &[KeyframeBrace]) -> Vec<RowFault> {
         let origin = match shell {
@@ -120,6 +198,7 @@ impl KeyframeTable {
         }
 
         let mut faults = Vec::new();
+        let mut composites = Vec::new();
         for (at, (brace, name)) in braces.iter().zip(&names).enumerate() {
             let fault = match name {
                 Err(fault) => fault.clone(),
@@ -130,12 +209,14 @@ impl KeyframeTable {
                     faults.extend(found);
                     let body = match body {
                         BraceBody::Motion(def) => KeyframeBody::Motion(Arc::new(def)),
-                        BraceBody::Composite(rows) => KeyframeBody::Composite(
-                            rows.into_iter()
-                                .flat_map(|(_, names)| names)
-                                .map(Arc::from)
-                                .collect(),
-                        ),
+                        BraceBody::Composite(rows) => {
+                            composites.push(Composite {
+                                name: name.clone(),
+                                head: &brace.head,
+                                rows,
+                            });
+                            KeyframeBody::Unusable(UnusableReason::NoUsableNames)
+                        }
                         BraceBody::Unusable(reason) => KeyframeBody::Unusable(reason),
                     };
                     self.entries.insert(name, KeyframeEntry { origin, body });
@@ -144,8 +225,96 @@ impl KeyframeTable {
             };
             faults.push((brace.head.clone(), fault));
         }
+        faults.extend(self.resolve(origin, &composites));
         faults
     }
+
+    /// 使える定義に届く合成を、使える物に直す。`composites` は使えない定義として載っていること。
+    fn resolve(&mut self, origin: KeyframeOrigin, composites: &[Composite]) -> Vec<RowFault> {
+        let numbers: HashMap<&str, u32> = (0..)
+            .zip(composites)
+            .map(|(number, composite)| (&*composite.name, number))
+            .collect();
+        let mut edges: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        let mut holders = vec![Vec::new(); composites.len()];
+        let mut reached = Vec::new();
+        for (number, composite) in (0..).zip(composites) {
+            for name in composite.rows.iter().flat_map(|(_, names)| names) {
+                if let Some(&inner) = numbers.get(&**name) {
+                    edges.entry(number).or_default().push(inner);
+                    holders[inner as usize].push(number);
+                } else if self.is_motion(name) {
+                    reached.push(number);
+                }
+            }
+        }
+        let mut usable = vec![false; composites.len()];
+        while let Some(number) = reached.pop() {
+            if !std::mem::replace(&mut usable[number as usize], true) {
+                reached.extend(&holders[number as usize]);
+            }
+        }
+
+        let cycles = cycle_classes(&edges);
+        let mut faults = Vec::new();
+        for (number, composite) in (0..).zip(composites) {
+            let mut kept: Vec<Arc<str>> = Vec::new();
+            for (row, names) in &composite.rows {
+                let (mut cycle, mut missing, mut unusable) = (Vec::new(), Vec::new(), Vec::new());
+                for name in names {
+                    let inner = numbers.get(&**name).copied();
+                    if inner.is_some_and(|inner| cycles.closes(number, inner)) {
+                        cycle.push(name.clone());
+                        kept.push(name.as_str().into());
+                    } else if self.get(name).is_none() {
+                        missing.push(name.clone());
+                    } else if inner.map_or_else(|| self.is_motion(name), |i| usable[i as usize]) {
+                        kept.push(name.as_str().into());
+                    } else {
+                        unusable.push(name.clone());
+                    }
+                }
+                let found = [
+                    (!cycle.is_empty()).then_some(KeyframeFault::CompositeCycle(cycle)),
+                    (!missing.is_empty()).then_some(KeyframeFault::MissingName(missing)),
+                    (!unusable.is_empty()).then_some(KeyframeFault::UnusableName(unusable)),
+                ];
+                faults.extend(
+                    found
+                        .into_iter()
+                        .flatten()
+                        .map(|fault| (row.clone(), fault)),
+                );
+            }
+            if usable[number as usize] {
+                let body = KeyframeBody::Composite(kept);
+                let entry = KeyframeEntry { origin, body };
+                self.entries.insert(composite.name.clone(), entry);
+            } else {
+                let fault = KeyframeFault::Unusable(UnusableReason::NoUsableNames);
+                faults.push((composite.head.clone(), fault));
+            }
+        }
+        faults
+    }
+
+    fn is_motion(&self, name: &str) -> bool {
+        matches!(
+            self.get(name),
+            Some(KeyframeEntry {
+                body: KeyframeBody::Motion(_),
+                ..
+            })
+        )
+    }
+}
+
+/// 名前をまだ解いていない合成 1 つ。
+struct Composite<'a> {
+    name: Arc<str>,
+    head: &'a Arc<KeyframeRow>,
+    /// `keyframe` の行ごとの名前（書いた順）。
+    rows: Vec<(Arc<KeyframeRow>, Vec<String>)>,
 }
 
 /// 見出しの行の原文から定義の名前を取り出す。
