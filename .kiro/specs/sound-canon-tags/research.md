@@ -293,3 +293,47 @@
 - **クレートの依存**: `areka-sound` が `BootCueSink` のために `areka-ghost` を引く形でよいか。
 
 解き方の見当が付かない問題は無い。
+
+## 11. 設計の段の調べ（2026-12-30）
+
+- **範囲**: 今の仕組みへの足し込み（軽い調べ）。HEAD `130962e` のコードと、`main` に在る設計 `click-wait-tag`・`talk-flow-tags`・`sakura-time-directives`・`backlog-marks-rollback`・`crate-tangle-interface` を読み直した。枝の要件は `claude/kiro-start-flele-music-formats`（`76d4fa2`・未承認）と `claude/kiro-start-talk-fast-forward` を読んだ。
+- **使ったスキル**: `kiro-spec-design`（手順と見直し）、`japanese-writing`（文章）。
+- **正典**: MCP の ukadoc で、オプションの注記・`OnSoundStop`・`OnSoundLoop`・`OnSoundError`・`playing`・`pause`・`preload` を引き直した。要件の表と食い違いは無かった。
+- 9 章の推す案は要件の確定より前の物である。食い違う所は要件と `design.md` が正しい（`error` の葉、10 の 1 行の担当など）。
+
+### 見つけたこと
+
+| 見つけたこと | 根拠 | 効く所 |
+|---|---|---|
+| 先渡しの合図と実際の合図を等しさで比べる受け手が在る。番号は再生機でなく、時刻の表へ直す所で振る | `areka-emo-text/src/lookahead.rs:217`・`dola/src/cue/sheet.rs:105` | 区切りの番号 |
+| 解く区切りだけでなく全部の区切りを数えると、同じ番号が「間に待ちが無い」の判定にも使える。`\x` や選択肢の待ちを受け口が知らなくてよい | `dola/src/cue/runtime.rs:217-280` | 待ちと、直後の `option` |
+| dispatcher は登録された元の受け口を、止まるまで持つ。別れの挨拶は kanade が止まる前に済む | `areka-ghost/src/dispatcher.rs:641-665`・`runtime.rs` の `shutdown_waiting` | 閉じる時機 |
+| 移動の答えを待つ間の `resume` は今の voice を始める。開く前なら `begin` が答えを待つので起きない | `flele/src/engine/sound.rs` の `resume`・`seek_done`・`begin` | 始まりの位置 |
+| 連続する相対の移動は、`flele` に任せると 2 つ目が古い位置から数える | 同 `seek_target` | `@` の計算 |
+| 再生中に届いた GET の返事の台本は、名前ごとの表に無ければ今のトークを置き換える | `areka-kanade/src/schedule/{events.rs:143,steady.rs:826-856}` | 音のイベント |
+| 台帳の担当が在る命令には、影響の段の行も要る。`\![sound,preload]` の行は無い | `areka-runtime/src/impact_table.rs:313-324` | 台帳 |
+| symphonia の名前は `THIRD-PARTY-NOTICES.md` にもう載っている | `THIRD-PARTY-NOTICES.md:4245-4254` | ライセンス |
+
+### まとめ直し（設計の統合）
+
+- **一般化**: タグ・プロパティの書き・出し直しの印を、同じ命令 `SoundOp` にそろえた。待ちの取り違えと「待ちを挟まない」の判定を、1 つの番号で解いた。
+- **作るか使うか**: 札と送り口（`ReleaseHandle`）、相対パス（`talk_path`）、イベントの入口（`RaiseEvent`）、待ちの列（`wait_reply`）、プロパティの登録は今の物を使う。新しく作るのは、音の一覧と土台の口だけである。
+- **減らした物**: 音のための終了の段（`GhostRuntime` の変更）、kanade の新しい伝言、始まりの位置の失敗の見分けと鳴らし直し、定期に位置を尋ねる刻み。
+
+### 選んだ案と、選ばなかった案
+
+| 決め | 選ばなかった案 | 理由 |
+|---|---|---|
+| 番号を `TalkCue` の欄で運ぶ | 受け口が待つ命令を自分で数える | 待つ命令が増えるたびに全部の受け口がずれる |
+| 同上 | `CueSink` に「次の区切り」を知らせるメソッドを足す | 包みの受け口が転送を忘れても、コンパイラが見つけない |
+| 同上 | 台本の時刻で区切りを名指す | 同じ時刻に 2 つの区切りが並ぶ（`\_V\_V`） |
+| 見張りの `Drop` で閉じる | `GhostRuntime` に音の段を足す・`GhostSession` が横に持つ | 降ろす道が複数在り（`ghost_session_handle.rs`・`ghost_session_runtime.rs`・`seat_reaper.rs`）、足し忘れが起きる |
+| `flele` の再開を直す | 先読みの音を閉じて、始まりの位置つきで開き直す | 先読みの意味が無くなる。失敗の見分けも要る |
+| `Playhead` だけを共有する | `Snapshot` の全部を共有する | 書き直すたびにパスの写しが作られる |
+| 曲のタグをパスごとに 1 回読む | 音を開くたびに読む | 効果音のたびに同じファイルと画像を扱う |
+
+### 残る確かめ
+
+- 測る値は `design.md` の「測って決める値」に集めた。骨組みを変える値は無い。
+- `talk-fast-forward` の要件の案（枝）は、先頭でない印の警告を「1 本につき 1 回」と書く。`main` の `backlog-marks-rollback` の設計と、この spec の要件 7.7 は「印 1 つにつき 1 回」である。同 spec の側で合わせる必要が在る。
+- `flele-music-formats` の設計で、読み出しの関数の名前と型、panic の受け止めが決まったら、`tags.rs` を合わせる。

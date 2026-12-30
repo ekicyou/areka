@@ -1,16 +1,16 @@
 {
   "feature_name": "sound-canon-tags",
   "created_at": "2026-12-30T14:09:39Z",
-  "updated_at": "2026-12-30T14:09:39Z",
+  "updated_at": "2026-12-30T14:56:36Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
       "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
