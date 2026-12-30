@@ -1,13 +1,15 @@
-//! 読み込みの報告（入れ子・形の誤り・箱）を `warn!` の行にする（`shell_target` の子）。
+//! 読み込みの報告（キーフレーム・入れ子・形の誤り・箱）を記録の行にする（`shell_target` の子）。
 
 use std::collections::BTreeSet;
 
 use areka_emo_compose::keyframe::KeyframeIssue;
 use areka_emo_compose::method::is_implemented_name;
-use areka_emo_compose::{BoxIssue, NestIssue, ShapeIssue};
+use areka_emo_compose::{BoxIssue, Lenders, NestIssue, ShapeIssue};
 use areka_parsers::shell::ElementLine;
 
 use super::SURFACES_TXT;
+use crate::shell_weave::Traced;
+use crate::shell_weave::override_log::written_number;
 
 const TARGET: &str = "areka_emo_present::shell_target";
 
@@ -21,11 +23,27 @@ pub(crate) fn undrawn_elements(
     undrawn
 }
 
-/// キーフレームの間違いを、1 件 1 行の `warn!` にする。
-pub(crate) fn log_keyframe_issues(issues: &[KeyframeIssue]) {
+/// キーフレームの間違いを 1 件 1 行にする。自前の行は `warn!`、借りた相手の行は相手の作者の問題なので `debug!`。
+/// 借りたサーフェスは、相手の名前と相手での番号で書く。
+pub(crate) fn log_keyframe_issues(
+    issues: &[KeyframeIssue],
+    traced: Option<&Traced>,
+    lenders: &Lenders,
+) {
+    let spelled = |surface| match traced.and_then(|t| written_number(t, lenders, surface)) {
+        Some((shell, n)) => format!("{shell}:{n}"),
+        None => surface.to_string(),
+    };
     for issue in issues {
-        let message = issue.message_in(SURFACES_TXT, |surface| surface.to_string());
-        tracing::warn!(target: TARGET, "{message}");
+        let message = issue.message_in(SURFACES_TXT, spelled);
+        // 絵の組の 0 は自前で、相手は `Traced.shells` の順に 1 から並ぶ。
+        let lender = (issue.shell.0 as usize).checked_sub(1);
+        match lender.zip(traced).map(|(at, traced)| &traced.shells[at]) {
+            Some(read) => {
+                tracing::debug!(target: TARGET, folder = %read.dir.display(), "{message}")
+            }
+            None => tracing::warn!(target: TARGET, "{message}"),
+        }
     }
 }
 

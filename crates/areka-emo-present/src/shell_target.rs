@@ -511,6 +511,7 @@ fn load_shell_target_with(
 
     let mut traced = None;
     let mut writers = Vec::new();
+    let mut lent_braces = Default::default();
     let (shell, dirs, lent_tables) = if lent.uses_syntax {
         let clips = digit_image::nested_clips(&shell);
         let own = OwnShell {
@@ -530,6 +531,7 @@ fn load_shell_target_with(
             over_lines,
             own_braces,
             writers: by_brace,
+            copied_from,
             override_notes,
             own_clips,
         } = weave(source, own, use_self_alpha, records);
@@ -544,7 +546,7 @@ fn load_shell_target_with(
         digit_image::settle_clips(&mut issues, clips, |field| {
             is_image.contains(&(borrowed.own.as_str(), field))
         });
-        writers = by_brace;
+        (writers, lent_braces) = (by_brace, copied_from);
         traced = Some((borrowed, unfit, over_lines, override_notes, own_clips));
         (shell, dirs, (lenders, keys))
     } else {
@@ -556,7 +558,8 @@ fn load_shell_target_with(
         (shell, vec![own], Default::default())
     };
 
-    let reading = keyframe::read_keyframes(&keyframes, &shell);
+    let traced_lenders = traced.as_ref().map(|t| &t.0);
+    let reading = keyframe::read_keyframes(&keyframes, &shell, traced_lenders, lent_braces);
     let mut target = build_core(
         shell,
         reading,
@@ -584,7 +587,7 @@ fn load_shell_target_with(
                 tracing::warn!("{}", issue.message());
             }
         }
-        log_keyframe_issues(&target.keyframe_issues);
+        log_keyframe_issues(&target.keyframe_issues, traced_lenders, &target.lent.0);
         if target.ignored_pna != 0 {
             tracing::warn!(
                 shell_dir = %shell_dir.display(),
@@ -624,7 +627,6 @@ fn load_shell_target_with(
             .filter(|issue| shape_surface(issue).is_none_or(own));
         log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>(), None);
         digit_image::log_surfaces_over_images(&unused);
-        let traced_lenders = traced.as_ref().map(|t| &t.0);
         log_box_issues(&target.box_report.issues, traced_lenders, &target.lent.0);
         for line in undrawn_elements(undrawn, image_elements) {
             tracing::warn!(
@@ -717,7 +719,7 @@ pub(crate) fn build_shell_target_with_boxes(
         dir: shell_dir.to_path_buf(),
         use_self_alpha,
     };
-    let reading = keyframe::read_keyframes(&Default::default(), &shell);
+    let reading = keyframe::read_keyframes(&Default::default(), &shell, None, Default::default());
     build_core(
         shell,
         reading,

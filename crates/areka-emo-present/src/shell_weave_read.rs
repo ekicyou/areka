@@ -11,8 +11,9 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::kv::parse_kv;
 use areka_parsers::package::{BindGroupDefaults, points_outside, read_bindgroup_defaults_quiet};
 use areka_parsers::shell::{
-    AliasFile, AliasOwner, CollisionShape, ElementLine, LentText, PatternWord, Shell, ShellIssue,
-    ShellText, parse_alias_file, parse_all, pattern_word, split_lent_picture,
+    AliasFile, AliasOwner, Animation, Collision, CollisionShape, Element, ElementLine,
+    KeyframeBlock, KeyframeText, LentText, PatternWord, Shell, ShellIssue, ShellText,
+    parse_alias_file, parse_all, pattern_word, split_lent_picture,
 };
 
 use super::copy::{dress_numbers, own_lines};
@@ -33,6 +34,8 @@ pub(crate) struct ReadShell {
     pub shell: Shell,
     /// 相手がさらに借りる書き方。別名の添字は `shell.aliases` に合わせてある。
     pub lent: LentText,
+    /// キーフレームに関わる行の転記。`shell` から除いた絵の行は、こちらからも除いてある。
+    pub keyframes: KeyframeText,
     /// 番号 → `surface<番号>.png` のファイル名。
     pub images: BTreeMap<u32, String>,
     /// 同じ番号に複数の絵が在ったもの（番号, 採った名前, 使わなかった名前）。
@@ -118,7 +121,7 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         boxes: _,
         cursor_braces: _,
         tooltip_braces: _,
-        keyframes: _,
+        mut keyframes,
     } = parse_all(&text_of(SURFACES_TXT)?);
     let AliasFile {
         aliases,
@@ -128,7 +131,7 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
 
     prepend_aliases(&mut shell, &mut lent, aliases);
     let shadowed = resolve_digit_images(&mut shell, &mut issues, &names, &images);
-    let outside = drop_outside_pictures(&mut shell);
+    let outside = drop_outside_pictures(&mut shell, &mut keyframes);
     let use_self_alpha = crate::self_alpha::read_use_self_alpha(
         "shell",
         SELF_ALPHA_KEY,
@@ -172,6 +175,7 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         undrawn: undrawn_elements(undrawn, image_elements),
         shell,
         lent,
+        keyframes,
         images,
         duplicates,
         overflow,
@@ -222,9 +226,37 @@ fn unread_settings(descript: &str, alpha: UseSelfAlpha, space: AssetColorSpace) 
     settings.into_iter().flatten().collect()
 }
 
-/// フォルダの外を指す絵の行を定義から除き、書かれたパスを返す。別のシェルを指す欄は、相手を探すときに調べる。
-fn drop_outside_pictures(shell: &mut Shell) -> BTreeSet<String> {
+/// フォルダの外を指す絵の行を定義と転記から除き、書かれたパスを返す。別のシェルを指す欄は、相手を探すときに調べる。
+fn drop_outside_pictures(shell: &mut Shell, keyframes: &mut KeyframeText) -> BTreeSet<String> {
     let mut outside = BTreeSet::new();
+    for (at, brace) in shell.surfaces.iter_mut().enumerate() {
+        drop_outside_rows(
+            &mut brace.elements,
+            &mut brace.collisions,
+            &mut brace.animations,
+            keyframes.surfaces.get_mut(&at),
+            &mut outside,
+        );
+    }
+    for (at, brace) in shell.appends.iter_mut().enumerate() {
+        drop_outside_rows(
+            &mut brace.elements,
+            &mut brace.collisions,
+            &mut brace.animations,
+            keyframes.appends.get_mut(&at),
+            &mut outside,
+        );
+    }
+    outside
+}
+
+fn drop_outside_rows(
+    elements: &mut Vec<Element>,
+    collisions: &mut Vec<Collision>,
+    animations: &mut [Animation],
+    mut keyframes: Option<&mut KeyframeBlock>,
+    outside: &mut BTreeSet<String>,
+) {
     let mut inside = |path: &str| {
         let out = points_outside(path);
         if out {
@@ -232,30 +264,28 @@ fn drop_outside_pictures(shell: &mut Shell) -> BTreeSet<String> {
         }
         !out
     };
-    let surfaces = shell
-        .surfaces
-        .iter_mut()
-        .map(|s| (&mut s.elements, &mut s.collisions, &mut s.animations));
-    let appends = shell
-        .appends
-        .iter_mut()
-        .map(|a| (&mut a.elements, &mut a.collisions, &mut a.animations));
-    for (elements, collisions, animations) in surfaces.chain(appends) {
-        elements.retain(|e| {
-            let path = e.path.as_str();
-            split_lent_picture(path).is_some() || inside(path)
-        });
-        collisions.retain(|c| match &c.shape {
-            CollisionShape::Region(region) => inside(region.file.as_str()),
-            _ => true,
-        });
-        for animation in animations {
-            animation.patterns.retain(|p| {
-                pattern_word(p.method.as_str()) != PatternWord::Import || inside(&p.target)
-            });
+    // 番号ごとの、残した行の数。
+    let mut kept: BTreeMap<u32, u32> = BTreeMap::new();
+    elements.retain(|e| {
+        let path = e.path.as_str();
+        let nth = kept.entry(e.layer).or_default();
+        let keep = split_lent_picture(path).is_some() || inside(path);
+        if keep {
+            *nth += 1;
+        } else if let Some(keyframes) = &mut keyframes {
+            keyframes.drop_element(e.layer, *nth);
         }
+        keep
+    });
+    collisions.retain(|c| match &c.shape {
+        CollisionShape::Region(region) => inside(region.file.as_str()),
+        _ => true,
+    });
+    for animation in animations {
+        animation.patterns.retain(|p| {
+            pattern_word(p.method.as_str()) != PatternWord::Import || inside(&p.target)
+        });
     }
-    outside
 }
 
 fn surface_uses(world: &EmoWorld) -> BTreeMap<u32, BTreeSet<u32>> {
