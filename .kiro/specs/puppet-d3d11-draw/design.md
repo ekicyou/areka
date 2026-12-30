@@ -124,7 +124,7 @@ graph TB
 | 1 | 進め方とクレート | 案 B。wintf は変えず、`areka-puppet-draw` を 1 つ作る | wintf の公開の口だけで足りる |
 | 2 | 入力の型 | F1。`input.rs` に借用の型を置き、`convert.rs` の 1 か所で写す | `nicxlive` の API が変わっても直す所が 1 つで済む |
 | 3 | HLSL の組み方 | H1。`shader.hlsl` を `include_str!` で埋め込み、プロセスで 1 回 `D3DCompile` する | シェーダーは 3 つだけで、道具も生成物も増えない。H3 は組む道具と食い違いの検査が要る。`d3dcompiler_47.dll` は Windows 10 と 11 に入っている |
-| 4 | 即時の文脈の守り方 | S2。`SwapDeviceContextState` で描き手だけの状態へ入れ替え、終わりに `ClearState` してから戻す。全体を `ID2D1Multithread` の `Enter`／`Leave` で囲む。戻す処理は 1 つの `Drop` の番人が行う | D2D の状態を読み書きしない。途中で戻っても元の状態に戻る |
+| 4 | 即時の文脈の守り方 | S2。`SwapDeviceContextState` で描き手だけの状態へ入れ替え、終わりに `ClearState` してから戻す。全体を `ID2D1Multithread` の `Enter`／`Leave` で囲む。戻す処理は 1 つの `Drop` の番人（`ContextGuard`）が行う | D2D の状態を読み書きしない。途中で戻っても元の状態に戻る |
 | 5 | 描く時点 | 呼び手が `Update` の係で呼ぶ。描いた中身を `PreRenderSurface` が拾う | wintf のスケジュールに係を足さない |
 | 6 | メインの描き先 | nicxlive が作らせる `render_targets().render` を使う。予備は作らない | 失敗しうる処理（バッファの確保と `Map`）を全部、描き先を消す前に済ませるので、失敗しても前の絵が残る |
 | 7 | 頂点の流し込み | 共有バッファ 3 本を毎フレーム丸ごと上げ、x と y を別の入力スロット（`R32_FLOAT` × 6）で読む。インデックスは描く命令の分だけを 1 本に詰める | 共有バッファを詰め直さずに済む（WebGL の参照のホストと同じ） |
@@ -153,7 +153,7 @@ graph TB
 | W4 | 倍率 1.25・1.5・1.75・2.0 で、不透明な画素がメインの描き先と ±1 で合うか | 合う | `present.rs` の補間を `NEAREST_NEIGHBOR` にする |
 | W5 | 3 つのシェーダーを組む時間 | 1 回 100 ms 以下 | 1 秒を超えるなら H3（組んだバイト列をコミットする）へ替える。変わるのは `gpu.rs` と道具 1 つ |
 | W6 | `aarch64-pc-windows-msvc` のリンク | 通る | `Cargo.toml` か束縛の指示書 |
-| W7 | 参照の絵との差（要件 13.2 の仮の値） | 差 8 以下が 99% 以上 | `tests/models/midori_reference_test.rs` の定数。直した理由を `research.md` に書く |
+| W7 | 参照の絵との差（要件 13.2 の仮の値） | 差 8 以下が 99% 以上 | `src/model_tests/midori_reference_test.rs` の定数。直した理由を `research.md` に書く |
 
 W1 が WARP で赤なら、代わりの形へ切り替えてから先へ進む。代わりの形も赤なら、止めて開発者へ報告する（骨組みが変わるため）。
 
@@ -184,15 +184,14 @@ crates/areka-puppet-draw/
 │   ├── painter_mask_tests.rs  # マスクと合成・入れ子・対の合わない命令
 │   ├── mask_place_tests.rs    # 補正の式（GPU なし）
 │   ├── present_tests.rs       # 節・u8 と f16・倍率・使い回し・D2D との共存
-│   └── measure_tests.rs       # #[ignore] の計測（CPU と GPU の時間・テクスチャの量）
+│   └── model_tests/           # モデルを読むテスト（cfg(test)・非公開の型に触るので src の中に置く）
+│       ├── mod.rs             # 直列の錠・モデルの置き場・実の GPU・画面の外での読み戻し・画素の比べ
+│       ├── midori_reference_test.rs  # 3 状態の照合・記録が 0 件
+│       ├── other_models_test.rs      # Aka の 5 フレーム・Aka と Arch-chan の既定
+│       ├── lifecycle_test.rs         # 2 体・大きさの変更・大きさ 0・装置の失い・後始末
+│       ├── upstream_mask_test.rs     # 補正を外す時期を赤で知らせる
+│       └── measure_tests.rs          # #[ignore] の計測（CPU と GPU の時間・テクスチャの量）
 ├── tests/
-│   ├── models.rs              # モデルを読むテストの入口（1 つの実行ファイル）
-│   ├── models/
-│   │   ├── support.rs         # 直列の錠・モデルの置き場・実の GPU・画面の外での読み戻し・画素の比べ
-│   │   ├── midori_reference_test.rs  # 3 状態の照合・記録が 0 件
-│   │   ├── other_models_test.rs      # Aka の 5 フレーム・Aka と Arch-chan の既定
-│   │   ├── lifecycle_test.rs         # 2 体・大きさの変更・大きさ 0・装置の失い・後始末
-│   │   └── upstream_mask_test.rs     # 補正を外す時期を赤で知らせる
 │   ├── midori/
 │   │   ├── README.md          # クレジット（CC BY 4.0）・作り方・置き換え方
 │   │   ├── states.rs          # 3 状態のパラメータ・大きさ・拡大率・Tick の回数と経過秒
@@ -242,8 +241,8 @@ sequenceDiagram
     V->>N: with_commands
     N->>H: 合成の描き先の作成と解放
     N->>P: convert した FrameInput
-    P->>P: バッファを上げる（失敗はここで返る）
-    P->>P: 文脈の番人を取り 描いて 戻す
+    P->>P: 文脈の番人を取り バッファを上げる（失敗はここで返る）
+    P->>P: 描いて 状態を戻す
     N-->>V: Flush の後に結果
     C->>V: show(world, 節, 倍率, 色空間)
     V->>W: 中身を置くか 変化の印だけを立てる
@@ -261,7 +260,7 @@ stateDiagram-v2
     Live --> Dead: 装置の失いか 装置の入れ替わり
     Live --> Dead: nicxlive かホストの失敗
     Live --> Dead: 命令を受け取った後の描画の失敗
-    Dead --> Dead: advance は NeedsReload を返す
+    Dead --> Dead: advance は NeedsReload（装置が無い間は NoDevice）を返す
     Dead --> [*]: 呼び手が捨てて load し直す
 ```
 
@@ -441,7 +440,7 @@ pub(crate) struct FrameInput<'a> {
 
 ```rust
 impl TextureTable {
-    pub fn new(gpu: &Gpu) -> Self;
+    pub fn new(context: GpuContext) -> Self;
     pub fn create(&mut self, width: u32, height: u32, channels: u32, render_target: bool, stencil: bool)
         -> windows_core::Result<TextureKey>;
     pub fn update(&mut self, key: TextureKey, pixels: &[u8]) -> windows_core::Result<()>;
@@ -452,6 +451,7 @@ impl TextureTable {
 }
 ```
 
+- モデルの絵は、`MipLevels = 0`（全段）と `D3D11_RESOURCE_MISC_GENERATE_MIPS` を付けて作る。中身は α 掛け済みなので（Midori の絵を抜き取って確かめた）、縮めても縁に色がにじまない。
 - 描き先の形式を BGRA にするのは、D2D のビットマップと入れ物の形式に合わせるためである。シェーダーから見た成分の並びはどちらの形式でも同じなので、描く側に影響しない。描き先への更新が来たら、赤と青を入れ替えて書く。
 - 更新は渡されたバイト列の長さが `幅 × 高さ × チャネル` と同じことを確かめてから書く。書いた後、モデルの絵だけ `GenerateMips` を呼ぶ。`_SRGB` の形式は使わない。
 - ステンシルへの更新は何もせずに成功を返す。1・3・4 でないチャネルの数は誤りにする。
@@ -520,15 +520,23 @@ void ps_mask(V i) { clip(fetch(i.uv).a > threshold ? 1 : -1); }
 文脈の番人:
 
 ```rust
+/// 装置・即時の文脈・ID2D1Multithread・描き手の状態の組。COM の参照だけなので安く写せる。
+#[derive(Clone)]
+pub(crate) struct GpuContext { /* 非公開 */ }
 /// 即時の文脈を描き手の状態に入れ替えている間の印。捨てると ClearState → 元の状態 → Leave の順で戻す。
-pub(crate) struct ContextGuard<'a> { /* Gpu の借用・元の状態 */ }
+/// COM の参照を自分で持ち、`Gpu` も `GpuContext` も借りない。
+pub(crate) struct ContextGuard { /* 非公開 */ }
+impl GpuContext {
+    pub fn new(core: &GraphicsCore) -> Result<Self, PuppetError>;
+    pub fn enter(&self) -> ContextGuard;
+}
 impl Gpu {
-    pub fn new(core: &GraphicsCore, mips: bool) -> Result<Self, PuppetError>;
-    pub fn enter(&self) -> ContextGuard<'_>;
+    pub fn new(core: &GraphicsCore, context: GpuContext, mips: bool) -> Result<Self, PuppetError>;
 }
 ```
 
-`TextureTable` の更新と `Painter` の描画は、必ず `enter` の中で即時の文脈に触る。
+- `TextureTable` の更新と `Painter` の `Map` と描画は、必ず `enter` の中で即時の文脈に触る。`TextureTable` は自分の `GpuContext` の写しで入る。描いている間にテクスチャの求めは来ないので、番人は入れ子にならない。
+- 状態の物は `CreateDeviceContextState` で作る。機能の水準の並びには装置の `GetFeatureLevel` の値を 1 つだけ渡し（装置の水準を上げないため）、まねる口は `ID3D11Device1` にする。
 
 #### MaskPlace
 
@@ -585,8 +593,8 @@ impl Painter {
 
 手順:
 
-1. 描く命令とマスクの元のインデックスを 1 本に詰め、2 本のバッファを上げる。メインのステンシル（メインと同じ大きさ・描き手が持つ）を用意する。失敗はここで返す。
-2. `gpu.enter()` を取り、固定の状態を置き、メインの色と α を 0、ステンシルを 0 にする。
+1. `GpuContext::enter` を取る。描く命令とマスクの元のインデックスを 1 本に詰め、2 本のバッファを上げる。メインのステンシル（メインと同じ大きさ・描き手が持つ）を用意する。失敗はここで返す（番人が状態を戻す）。
+2. 固定の状態を置き、メインの色と α を 0、ステンシルを 0 にする。
 3. 命令を順にたどる。描き先の積み重ね（描き先・ステンシル・大きさ・マスクの状態・合成かどうか）を持つ。
 
 | 命令 | すること |
@@ -671,11 +679,13 @@ pub enum PuppetError {
 
 - `load`: 装置と機能の水準を確かめ、`Gpu`・`D3dHost`・`Renderer`（viewport は 1×1 で始め、最初の `advance` が実の大きさにする）・`Painter` を作り、`load_bytes` で読む。
 - `advance` は次の順で動く。
-  1. `Dead` なら `NeedsReload` を返す。
-  2. `core` に装置が無ければ、持っている資源を全部手放して `Dead` になり、`NoDevice` を返す。装置が読み込みのときと違うか、`GetDeviceRemovedReason` が失いを示せば、同じく手放して `NeedsReload` を返す。
+  1. `core` に装置が無ければ、持っている資源を全部手放して `Dead` になり、`NoDevice` を返す（`Dead` になった後の呼び出しでも同じ）。
+  2. `Dead` なら `NeedsReload` を返す。装置が読み込みのときと違うか、`GetDeviceRemovedReason` が失いを示せば、同じく手放して `NeedsReload` を返す。
   3. 幅か高さが 0 なら、nicxlive を呼ばずに「空」の印を立てて `Ok` を返す。
   4. `begin_frame` → `tick` → `with_commands` の中で `convert` と `paint`。失敗したら `Dead` になり、その回は失敗の中身を返す。
 - 途中で止まったフレームは nicxlive の側では描けたことになっており、合成の描き先が古いまま残る。だから 4 の失敗はどれも作り直しを求める。
+- `show` は `&mut World` を取るので、`PuppetView` を NonSend の資源に置いた呼び手は、`World::remove_non_send` で取り出し、呼んだ後に `insert_non_send` で戻す。例もこの形で書く。
+- `show` に渡す節を替えたとき、前の節の中身を外すのは呼び手である。`PuppetView` は渡された節にだけ触る。
 - `show`: 「空」なら節の中身を外す。`Dead` なら節に触らず `NeedsReload` を返す。中身を作れない失敗は、続く間は 1 回だけ記録し、前の中身を残す。
 - 機能の水準が足りない記録は、プロセスで 1 回だけ残す（`std::sync::Once`）。
 - `PuppetView` を捨てると `Renderer` が後始末され、テクスチャの表が空になる。表が空でなければ `debug_assert!` で知らせる。
@@ -790,7 +800,7 @@ pwsh -NoProfile -File tools/real-run.ps1 -Desk "puppet-window" -- cargo run -p a
 | 12.7 | 機能の水準 | PuppetView・Gpu | `FeatureLevel` |
 | 13.1, 13.2, 13.3 | 3 状態の照合 | Verification | `midori_reference_test`・`states.rs` |
 | 13.4 | Aka と Arch-chan | Verification | `other_models_test`・開発者の目 |
-| 13.5, 13.6 | モデルの置き場と足りない物 | Verification | `support.rs` |
+| 13.5, 13.6 | モデルの置き場と足りない物 | Verification | `src/model_tests/mod.rs` |
 | 13.7 | モデルの要らないテスト | Verification | `src/*_tests.rs` |
 | 13.8 | クレジット | Verification | `tests/midori/README.md` |
 | 13.9 | 確かめ用のプログラム | Verification | `puppet-window` |
@@ -800,7 +810,7 @@ pwsh -NoProfile -File tools/real-run.ps1 -Desk "puppet-window" -- cargo run -p a
 | 15.3 | wintf に依存を足さない | 全体 | wintf を変えない |
 | 15.4 | x64 と ARM64 | 全体 | W6 |
 | 15.5 | 全体テスト | 全体 | `/kiro-complete` |
-| 15.6 | 窓なしのテストと WARP | Verification | WARP は `src/*_tests.rs` だけ |
+| 15.6 | 窓なしのテストと WARP | Verification | WARP は `src/*_tests.rs` だけ（`src/model_tests/` は実の GPU） |
 | 15.7 | steering | steering に足す文 | 下の 2 つの文 |
 
 ## Testing Strategy
@@ -813,13 +823,13 @@ pwsh -NoProfile -File tools/real-run.ps1 -Desk "puppet-window" -- cargo run -p a
 - `textures_tests`: 1・3・4 チャネルの読み・先頭の行が v=0・ステンシルへの更新が成功を返す・解放の後の `get` が `None`・縮めて描くとミップの設定で画素が変わる。
 - `present_tests`: 同じ命令の列のままの描き直し（W1）・画像の節との重なりと切り抜きと不透明度・`F16` で同じ画素の画像の節と同じ色・4 つの倍率（W4）・パペットを描く前後で文字と画像の画素がバイトで同じ（W2）・節を消すと中身が解放されること。
 
-### Integration Tests（`tests/models.rs`・実の GPU・窓なし）
+### Integration Tests（`src/model_tests/`・実の GPU・窓なし）
 
 nicxlive の実行時は 1 つのスレッドが持つので、全部のテストを 1 つの錠で直列に回す。
 
 - `midori_reference_test`: 3 状態の照合と、警告の記録が 0 件であること。
 - `other_models_test`: Aka を経過秒 0 で 5 フレーム描き、2 フレーム目で命令が減ること（`b406be4` では 210 → 146）と、絵が 1 フレーム目と ±1 で同じこと。Aka と Arch-chan の既定の状態が誤りなく描けること。
-- `lifecycle_test`: 2 体を交互に描いた絵が 1 体だけの絵と同じ・大きさの変更・大きさ 0 で中身が外れて次に戻る・別の `GraphicsCore` を渡すと `NeedsReload` になり、読み直すと最初と同じ絵になる・後始末の後に表が空。
+- `lifecycle_test`: 2 体を交互に描いた絵が 1 体だけの絵と同じ・大きさの変更・大きさ 0 で中身が外れて次に戻る・別の `GraphicsCore` を渡すと `NeedsReload` になり、読み直すと最初と同じ絵になる・後始末の後に表が空（`Renderer::close` が返すホストの `TextureTable::len` で見る）。
 - `upstream_mask_test`: 補正が要る間だけ緑。
 
 ### E2E（`tools/real-run.ps1` で包む・開発者が見る）
@@ -836,6 +846,8 @@ nicxlive の実行時は 1 つのスレッドが持つので、全部のテス�
 
 > - **パペットの小さい命令の列の画素は WARP で確かめてよい**（`areka-puppet-draw`・許容差 ±1）: 対象は、テストの中で組んだ命令の列を `GraphicsCore::new_warp()` の装置で描き、テクスチャか `render_tree_offscreen` の絵を読み戻すテストだけである。比べる点は、三角形の辺から 1 画素以上離れた画素に限る。モデルを読んで描くテスト（参照の絵との照合を含む）は、実のハードウェア GPU で回す。
 
+同じ「GPU のテストは実のハードウェア GPU で行う。」の項の「例外は合成の答えの画素（…）だけで」は、括弧の中を変えずに「例外の 1 つは合成の答えの画素（…）で」に替える（次の項に例外が 1 つ増えるため）。
+
 `tech.md` の「スレッドを多く作る足場は絞ったまま使う」の項の末尾の「（例外は合成の答えの画素だけ・Testing の節）」を次に替える:
 
 > （例外は Testing の節に挙げた物だけ）
@@ -845,7 +857,7 @@ nicxlive の実行時は 1 つのスレッドが持つので、全部のテス�
 > ### Puppet Draw Crate（areka-puppet-draw）
 > **Location**: `/crates/areka-puppet-draw/`
 > **Purpose**: nijilive のパペットを D3D11 で 1 枚のテクスチャへ描き、wintf の描画の木の 1 つの節（`VisualDrawContent`）に載せる。`publish = false`。areka の実行ファイルはまだ依存しない（つなぐのは `puppet-shell`）
-> **Pattern**: 公開の口は `PuppetView`（`load`・`advance`・`show`）の 1 つ。`nicxlive` の `Frame` を `convert.rs` が自前の入力の型（`input.rs`）へ写し、`painter.rs` が描く。`nicxlive` を参照してよいのは `convert.rs`・`host.rs`・`view.rs`・`error.rs` だけなので、描き手のテストは nicxlive を動かさずに WARP で回る。D3D11 の即時の文脈には `gpu.rs` の番人（`ContextGuard`）の中でだけ触る。DynamicComposite の中のマスクのずれの補正は `mask_place.rs` の 1 か所に在り、上流が直れば `tests/models/upstream_mask_test.rs` が赤になって外す時期を知らせる
+> **Pattern**: 公開の口は `PuppetView`（`load`・`advance`・`show`）の 1 つ。`nicxlive` の `Frame` を `convert.rs` が自前の入力の型（`input.rs`）へ写し、`painter.rs` が描く。`nicxlive` を参照してよいのは `convert.rs`・`host.rs`・`view.rs`・`error.rs` だけなので、描き手のテストは nicxlive を動かさずに WARP で回る。D3D11 の即時の文脈には `gpu.rs` の番人（`ContextGuard`）の中でだけ触る。DynamicComposite の中のマスクのずれの補正は `mask_place.rs` の 1 か所に在り、上流が直れば `src/model_tests/upstream_mask_test.rs` が赤になって外す時期を知らせる
 > **Dependencies**: `nicxlive`・`wintf`・`bevy_ecs`・`thiserror`・`tracing`・`windows-core`・`windows-numerics` と非公開の束縛（指示書 `areka-puppet-draw.txt`）。`wintf` と `nicxlive` はこのクレートに依存しない
 
 `structure.md` の `log-capture-kit` の「Consumers」の数と一覧にも `areka-puppet-draw` を足す。
