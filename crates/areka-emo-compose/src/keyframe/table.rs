@@ -132,11 +132,12 @@ impl KeyframeTable {
     ) -> Result<(Expansion, usize), usize> {
         enum Step<'a> {
             See(&'a str),
-            Close(&'a str),
+            Close(*const KeyframeEntry),
         }
         let mut found = Expansion::default();
         // 値が真なら、定義は出し終え、合成は解き終えている。偽は解いている途中の合成。
-        let mut closed: HashMap<&str, bool> = HashMap::new();
+        // 名前は長さに限りが無いので、鍵は名前の全文でなく表の 1 件の在りかにする。
+        let mut closed: HashMap<*const KeyframeEntry, bool> = HashMap::new();
         let mut seen = names.len();
         if seen > limit {
             return Err(0);
@@ -145,8 +146,8 @@ impl KeyframeTable {
         while let Some(step) = steps.pop() {
             let name = match step {
                 Step::See(name) => name,
-                Step::Close(name) => {
-                    closed.insert(name, true);
+                Step::Close(id) => {
+                    closed.insert(id, true);
                     continue;
                 }
             };
@@ -154,7 +155,8 @@ impl KeyframeTable {
                 found.missing.push(name.to_string());
                 continue;
             };
-            match closed.get(name) {
+            let id = std::ptr::from_ref(entry);
+            match closed.get(&id) {
                 Some(true) => {
                     found.repeated.push(key.clone());
                     continue;
@@ -165,7 +167,7 @@ impl KeyframeTable {
             match &entry.body {
                 KeyframeBody::Unusable(_) => found.unusable.push(name.to_string()),
                 KeyframeBody::Motion(def) => {
-                    closed.insert(name, true);
+                    closed.insert(id, true);
                     found.defs.push(def.clone());
                 }
                 KeyframeBody::Composite(inner) => {
@@ -173,8 +175,8 @@ impl KeyframeTable {
                         return Err(seen);
                     }
                     seen += inner.len();
-                    closed.insert(name, false);
-                    steps.push(Step::Close(name));
+                    closed.insert(id, false);
+                    steps.push(Step::Close(id));
                     steps.extend(inner.iter().map(|name| Step::See(name)));
                 }
             }

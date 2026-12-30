@@ -423,8 +423,8 @@ fn a_lenders_mistake_is_one_detail_record_however_often_it_is_lent() {
 
 #[test]
 fn the_own_rows_spend_the_limit_before_the_lenders() {
-    // 合成の名前と中の名前で、上限の 262,144 のちょうど半分を見る。
-    let half = ",hop".repeat((1 << 17) - 1);
+    // 合成の名前と中の名前で、上限の 131,072 のちょうど半分を見る。
+    let half = ",hop".repeat((1 << 16) - 1);
     let own = "element0,overlay,m.png,0,0,--keyframe,half";
     let me = format!("keyframe.half\n{{\nkeyframe{half}\n}}\n")
         + &sakura("x,[a:1]")

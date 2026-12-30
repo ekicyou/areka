@@ -440,7 +440,7 @@ fn an_over_limit_row_keeps_the_records_that_do_not_depend_on_its_definitions() {
 
 #[test]
 fn refused_rows_stop_opening_composites_once_their_own_total_is_spent() {
-    const WIDE: usize = 200_000;
+    const WIDE: usize = MAX_EXPANDED_NAMES / 4 * 3;
     let inner = ",hop".repeat(WIDE);
     let defs =
         format!("keyframe.a\n{{\nkeyframe{inner}\n}}\nkeyframe.b\n{{\nkeyframe{inner}\n}}\n");

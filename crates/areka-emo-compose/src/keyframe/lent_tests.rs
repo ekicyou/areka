@@ -315,7 +315,7 @@ fn the_limit_is_spent_by_the_own_shell_first_and_then_by_each_lender() {
 
 #[test]
 fn what_the_own_shell_was_refused_also_counts_against_a_lender() {
-    const WIDE: usize = 200_000;
+    const WIDE: usize = MAX_EXPANDED_NAMES / 4 * 3;
     let wide = ",hop".repeat(WIDE);
     let wide = |name| format!("keyframe.{name}\n{{\nkeyframe{wide}\n}}\n");
     let refused = "keyframe,a,b";

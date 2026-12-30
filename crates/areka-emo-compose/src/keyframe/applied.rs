@@ -21,7 +21,7 @@ use crate::method::is_implemented_name;
 const OWN_SHELL: SetId = SetId(0);
 
 /// シェル 1 つ（借りた分も含む）の参照を定義に解くときに、見てよい名前の数の合計。
-pub(super) const MAX_EXPANDED_NAMES: usize = 1 << 18;
+pub(super) const MAX_EXPANDED_NAMES: usize = 1 << 17;
 
 /// シェル全部で見た名前の数。`MAX_EXPANDED_NAMES` を、それぞれの上限にする。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
