@@ -4,7 +4,7 @@
 - 始める前に `/kiro-validate-design tasktray-ghost-icon` を回し、今のコードと設計のずれを確かめる。実装は Windows の PC で行う。**文書だけで作った計画であり**、組み立て・テスト・実機の測りは 1 つもしていない。
 - 数は 2026-12-30 の `main` の実測である: 起動の受け口 17 → 18、担当の一致のテストの受け口 13 → 14 と担当外を記録する受け口 11 → 12、`AREKA_PRODUCERS` 68 → 69。設計の「直すファイル」の行数と `AREKA_PRODUCERS` の数（64 → 65）は古い。`tasktray-balloon`・`timer-raise-directives`・`file-watch-directives` など、同じ数を増やす spec が先に着地していたら、相手の行を残して数を足す。
 - `tasktray-balloon`・`tasktray-minimize`・`tasktray-icon-animation`・`crate-tangle-interface`・`crate-tangle-tests-home`・`crate-tangle-src-folders`・`master-folder-resolve`・`backlog-canon-store` とは実装の時期を重ねない。`tasktray-balloon` が先に着地していたら、`seat_cues` の受け口は 4 本目として足す。`crate-tangle-interface` が先に着地していたら、`cue_sinks` の配列を伸ばす代わりに、その設計の `ScriptCueSinks` へ元になる受け口を登録する。受信端の預かりと席への結び（`bind_pending`）も無くなるので、5.2・5.3・6.4 の形を `/kiro-validate-design` で見直してから始める。
-- `sstp-receive` が先に着地していたら、始める前に、`EXECUTE` の `SetTrayIcon` をこの spec でつなぐかを開発者に確かめる。`sstp-receive` の設計は「後に着地した方がつなぐ」と決めているが、この spec の要件と設計には書かれていない。
+- 6.6 は、`sstp-receive` が先に着地しているときだけ行う条件つきのタスクである。着地していなければ何も作らず、`sstp-receive` の側がつなぐ。
 - 1.2 の結果で `.ico` か 256×256 の PNG が 16 ms を超えたとき、または 1.4 で 2 つのスレッドの答えが食い違ったときは、6.1 へ進まずに止めて開発者に報告する。大きな絵の時間では止めない。2〜5 は 1.2 と 1.4 の答えで形が変わらないので、先に進めてよい。
 - 依存のクレートを足さない。`Cargo.toml`・`Cargo.lock`・`crates/areka/src/main.rs` に触らない。`areka-reactor` に足すのは、絵が読めるかを答える関数とその公開だけにする。通知領域へ当てる処理（`reactor_thread/tray.rs`）は変えない。触らないと組めないと分かったら止めて知らせる。
 - テストは実装の隣の兄弟のファイル（`*_tests.rs`）に置き、本物の通知領域を呼ばない。コードとテストの名に `.kiro`・要件の番号・タスクの番号を書かない。1 ファイルは 1,000 行の内に収める。
@@ -167,7 +167,7 @@
 - [ ] 5.3 汲まずに捨てた合図を、合図の持ち主の名前で記録する
   - 受信端の結び直しと席の終わりで、残っていた差し替えの合図を 1 件ずつ `tray_icon_tag_dropped` で残す。ゴーストの名前は席からでなく合図から取る。記録する関数は、後の 6.4 からも呼べるようにする
   - インストールと更新の捨てた記録の欄と条件は変えない
-  - `seat_cues_tests.rs` に、`rebound` と `seat_closed` の記録の欄・席の名前が次のゴーストに替わった後でも前のゴーストの名前で残ること・残りが無ければ記録しないこと、のテストが在り、緑
+  - `seat_cues_tests.rs` に、`rebound` と `seat_closed` の記録の欄・取り消しの合図の `file` が、空のファイル名では空、`--reset` では `--reset` になること・席の名前が次のゴーストに替わった後でも前のゴーストの名前で残ること・残りが無ければ記録しないこと、のテストが在り、緑
   - _Boundary: seat_cues_
   - _Dispatch: mechanical — 今の捨てた記録の隣に同じ形で足し、欄を設計が決めている_
   - _Requirements: 3.5_
@@ -211,6 +211,16 @@
   - _Dispatch: mechanical — 場面と期待値を設計が並べている_
   - _Requirements: 1.5, 2.5, 7.2, 7.3_
 
+- [ ] 6.6 `sstp-receive` が着地していれば、`EXECUTE` の `SetTrayIcon` を実行する
+  - `\![set,tasktrayicon]` と同じ読み方と受け口を使い、宛先のゴーストの名前と置き場を添えて合図を 1 つ渡す。当たるのを待たずに 204、引数がファイル名の欄で断る形なら 400、`external` は宛先を選ぶ前に 420 とする
+  - 読めるかだけを答える公開の関数と、席の送り口の写しを取り出す口は、このタスクで足す。501 の答えと、その 501 を固定していたテストを外す
+  - 着地していなければ、何も作らずに「着地していない」と書いて済みとする
+  - 着地していれば、渡した合図の中身が台本のタグと同じになること・2 体の宛先・204・400・420 と、400 と 420 で合図が 0 件であることのテストが通る。`areka-sstp` のテストも緑
+  - _Boundary: ExecuteDesk, tray_icon_cue, seat_cues_
+  - _Depends: 5.2, 6.1_
+  - _Dispatch: standard — 着地の有無で仕事が変わり、席の受け口を別の入り口から使う_
+  - _Requirements: 1.10_
+
 - [ ] 7. 差し替えが効いている期間と今の動きを、通しで固定する
 - [ ] 7.1 ゴーストが替わる場面を、受け口から通知領域の代役まで通す
   - 本番と同じ順（降ろす → 部品の入れ直し → 受信端の結び → 次の刻み）を組む
@@ -237,11 +247,11 @@
   - _Requirements: 1.8, 2.3, 2.4, 3.9, 5.6, 8.4_
 
 - [ ] 7.4 今の動きを変えていないことを確かめる
-  - 触った 4 つのクレート（`areka-runtime`・`areka-session`・`areka-reactor`・`areka`）のテストを回す。今のテストの直しが、受け口と一覧の数・配列の長さ・担当を並べる分岐の腕だけであることを差分で見る
+  - 触った 4 つのクレート（`areka-runtime`・`areka-session`・`areka-reactor`・`areka`）のテストを回す。今のテストの直しが、受け口と一覧の数・配列の長さ・担当を並べる分岐の腕だけであることを差分で見る（6.6 を行ったときは、`SetTrayIcon` の 501 のテストも除く）
   - SHIORI へイベントを送る側（`areka-kanade`）・`tray.rs`・`Cargo.toml`・`main.rs` に差分が無いことと、未使用を受ける `expect(dead_code)` が残っていないことを見る
   - 4 つのクレートのテストが緑で、上の差分の決まりに外れる所が 0 件
   - _Boundary: areka-runtime, areka-session, areka-reactor, areka_
-  - _Depends: 5.1, 6.5, 7.1, 7.2, 7.3_
+  - _Depends: 5.1, 6.5, 6.6, 7.1, 7.2, 7.3_
   - _Dispatch: mechanical — テストを回し、差分を一覧と突き合わせる_
   - _Requirements: 7.1, 7.4, 8.6_
 
@@ -301,27 +311,36 @@
 - [ ] 9. 文書を実際の動きに合わせる
 - [ ] 9.1 (P) 利用者向けの説明を直す
   - 利用者向けの説明はマニュアルへ移ったので、`book/src/usage.md` の「通知領域のアイコン」の節を直す。絵と文言はゴーストの台本で替わることがあると書き、「「areka/ゴーストの名前」と出ます」をふだんの見え方の説明にする。`book/AUTHORING.md` の 7 章のとおり、足す説明に版の印（`main` に入る時点で次に出す予定の版）を付ける
-  - `README.md` と `dist/README.txt` に、文言を言い切る記述が残っていないことを確かめる。残っていれば同じに直す
-  - 3 つのファイルのどこにも、文言が替わらないと読める記述が無く、`book/AUTHORING.md` のチェックリストを満たす
-  - _Boundary: 利用者向けの説明書_
+  - この節に、文言が替わらないと読める記述が無く、`book/AUTHORING.md` のチェックリストを満たす
+  - _Boundary: usage.md_
   - _Depends: 6.3_
   - _Dispatch: mechanical — 書く中身を要件と設計が並べている_
   - _Requirements: 9.1_
 
-- [ ] 9.2 (P) 互換の記録に、areka の決めを足す
+- [ ] 9.2 (P) ゴーストの作者向けの説明に、台本で差し替える書き方を足す
+  - `book/src/authors.md` の「通知領域のアイコンの絵」の節に、`\![set,tasktrayicon,ファイル名,テキスト]` で絵と文言を差し替える書き方・テキストを省いたとき・空のファイル名と `--reset` での戻し方・使えないファイルでは何も替わらないこと・動く絵は動かないことを、例つきで足す。版の印を付ける
+  - 例の台本の結果が 6.1〜6.3 のテストの期待値と合い、`book/AUTHORING.md` のチェックリストを満たす
+  - _Boundary: authors.md_
+  - _Depends: 6.3_
+  - _Dispatch: standard — 作者が読む説明の文と例を組む_
+  - _Requirements: 9.1_
+
+- [ ] 9.3 (P) 互換の記録に、areka の決めを足す
   - `doc/compat-architecture.md` の裁量の表の、アイコンの文言の行の近くに、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱いを足す
   - `doc/parallel-script.md` の、流れで読み捨てるタグの表に `\![set,tasktrayicon,…]` を足す
-  - 2 つの文書の記述が 6 と 7 のテストの期待値と合う
+  - 6.6 でつないだときは、`EXECUTE` の 501 の一覧から `SetTrayIcon` を外す
+  - 書いた記述が 6 と 7 のテストの期待値と合う
   - _Boundary: 互換の記録_
-  - _Depends: 7.2_
+  - _Depends: 6.6, 7.2_
   - _Dispatch: mechanical — 書く中身を設計が並べている_
   - _Requirements: 9.2_
 
-- [ ] 9.3 (P) 網羅台帳のタグの行と持ち主を直す
+- [ ] 9.4 (P) 網羅台帳のタグの行と持ち主を直す
   - 行を `degraded` にし、絵を動かさない範囲で働くことと、動かす分が `tasktray-icon-animation` に残ること、目録の見出しが `--interval`・`--reset` の無い古い形であることを備考に書く。壊れ方とログの文を実物に合わせる
   - 行の `owner` を `tasktray-icon-animation` にし、`roadmap-draft.md` のその spec の `owner_count` と `reason` の件数を実際の行数に合わせる。文書だけのウェーブでは登記していない。その spec が先に着地していたら、持ち主は今の規則で決め直す
+  - 6.6 でつないだときは、SSTP の行の備考の 501 の一覧からも `SetTrayIcon` を外す
   - 報告を道具（`ukadoc-survey` の `report`・`report-summary`）で作り直し、`ukadoc-survey` のテストが緑
   - _Boundary: 網羅台帳_
-  - _Depends: 6.3_
+  - _Depends: 6.3, 6.6_
   - _Dispatch: mechanical — 行の値と備考を設計が決めている_
   - _Requirements: 9.3_
