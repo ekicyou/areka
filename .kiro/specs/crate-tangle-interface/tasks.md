@@ -372,7 +372,7 @@
   - _Dispatch: mechanical — 名前と数の置き換え_
   - _Requirements: 8.2, 8.4, 8.5_
 
-- [ ] 10. 着地の後の数を測り、確かめて報告する
+- [x] 10. 着地の後の数を測り、確かめて報告する
   - `crate-survey measure --baseline target/crate-survey/before.json` と `gate` を回し、束ごとの口の数・口ごとの置き換えた形と移し先・直接と重複の依存の数・依存の段の前後を research.md に書く。段か行が増えた分は、インターフェースのクレートのためかを示す
   - 束が 1 つも残っていないことと、口を関数を値に持つ別の形へ移しただけの所が無いことを検索で確かめる（自分で登録する列は、知らせの送り口の列・受け口の列・席の消し方の列だけ）
   - 本番・テスト・例が、機能を付けた形も含めて警告なしで組めること、記録の文・名前・出所と SHIORI へのイベントの順を固定するテストが通ること、消したテストの名前と理由がそろっていることを確かめる
@@ -419,3 +419,5 @@
 - 9.4: 範囲の外の古い記述（この spec より前から。直していない）: `doc/compat-architecture.md` の、名前とファイルの組が合わないかもしれない約 30 組（130・186・213・214・250・447 行など。確かめていない）と、332 行が名指す無いテスト `without_raise_event_unloads_silently_without_events`。`doc/ukadoc-coverage/ledger/sakura-script.toml` の 3920 行は `resolve_special_name` を `areka-session` の `ghost_switch.rs` と書くが、在るのは `areka-runtime` の `special_name.rs`（台帳は `choice-marker-styling` も触るので、並走中は直さない）。
 - 9.5: 9.5: 直した spec 6 本の新しい形は research.md 16.15 に在る。新しい関数の形と依存は、組んで確かめていない。`dressup-state-save` の `DressReporter`（`areka-runtime` から `areka-seriko` へ渡す関数）は、背骨の 4 クレートの外なので残した。残すかは開発者に聞く。
 - 9.6: 9.6: 直した spec と新しい形は research.md 16.16 に在る。`double-boot-guard` は、起動の途中で記憶を書けずに終わるときも入口を閉じる（`write_failure::fatal`）。ほかのセッションで走る `makoto-reload-directives` の brief.md 77 行は、`ReloadInFlight` などの置き場が古い（`areka-interface` の `reload_in_flight.rs` が正しい）。直していない。
+- 10: 11 クレートのテストを並べて回したとき、`alloc_talk_shiori_tests` の 2 本が赤（単独では緑）。`a_second_emo2_talk_through_shiori_leaves_no_live_bytes` は −32（期待 0・確保 3,811・解放 3,811）、`one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` は −124（期待 40・確保 891・解放 895）。32 バイトのずれは `alloc-talk-cage-flakes` の brief にまだ無い大きさ。完了のときに、7.12 の値と一緒に brief へ申し送る。
+- 全体テスト: `/kiro-complete` で 1 回だけ回す。

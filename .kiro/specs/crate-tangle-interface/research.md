@@ -908,6 +908,7 @@ B に次を足す。
 | 7.1 | `areka/src/session_tests/body_systems_tests.rs` の `after_input_registers_install_update_mcp_in_order` | 同じファイルの `register_body_registers_install_update_mcp_in_order` |
 | 7.1 | 同じファイルの `after_input_registers_the_readme_load_drain` | 同じファイルの `register_body_registers_the_readme_load_drain` |
 | 7.2 | `areka-session/src/body_systems_tests.rs` の `body_slots_follow_the_boot_and_switch_order` | 同じファイルの `notices_and_body_slots_follow_the_boot_and_switch_order`（消えた 3 つの欄の代わりに、届いた知らせの列・回数・席・起動の鍵を確かめる。残る欄の並びは同じ） |
+| 7.2 | `areka-session/src/hooks_scope_windows_tests.rs` の `hook_before_input_wiring_and_repeated_calls_are_harmless` | `areka-session/src/session_notices_tests.rs` の `a_notice_before_input_wiring_and_repeated_notices_are_harmless`（束の口でなく、窓の知らせを送る。期待は同じ。束の口を呼んだ回数の確かめは、上の表のとおり消した） |
 | 7.2 | `areka/src/install/names_tests.rs` の `reboot_reseeds_the_values_into_the_new_ghost` | `areka-session/src/ghost_session_runtime_tests.rs` の同じ名前（値を書くのは `update` でなく `LastNameWords` の直書き。記録の出所と、sylphya へ載った 2 つの語の確かめを足した。`update` が今のゴーストへ載せた印 `published=true` は、元のファイルの新しいテスト `an_install_while_a_ghost_runs_publishes_to_that_ghost` が確かめる） |
 | 7.3 | `areka-session/src/body_systems_tests.rs` の `notices_and_body_slots_follow_the_boot_and_switch_order` の、束の欄 `on_steady`・`on_switch_end(true)` の確かめ | 同じテストの、届いた知らせ `SeatSteady`・`SwitchEnded`（切替先に着いた）の確かめ（並びと回数は同じ） |
 | 7.4 | `areka-session/src/body_systems_tests.rs` の `busy_slots_are_asked_update_first`（問われた欄の並びを確かめる） | 同じファイルの `busy_marks_refuse_update_first`（印の 4 通りの立て方で、読み直しとシェルの切替の断りの語を確かめる。切替の出どころは、インストールの印も読むメニューに替えた。台本の要求がインストールの印で断られないことは `installing_refuses_menu_requests_only` が確かめる） |
@@ -1151,3 +1152,253 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 別のセッションで走っている 26 本は直していない: `sakura-time-directives`・`popup-menu-shell-look`・`talk-fast-forward`・`backlog-marks-rollback`・`anchor-style-canon`・`anim-script-control`・`desktop-change-events`・`update-check-options`・`text-reveal-keyframe`・`now-playing-events`・`sstp-receive`・`text-align-shadow-canon`・`link-context-copy`・`start-menu-entry`・`makoto-reload-directives`・`tasktray-icon-animation`・`text-ruby`・`tasktray-minimize`・`sound-canon-tags`・`sakura-embed-directive`・`flele-music-formats`・`element-keyframe-motion`・`puppet-d3d11-draw`・`keyframe-definition`・`choice-marker-styling`・`nicxlive-rs`。
 
 この 26 本で見つけたずれは 1 つで、`makoto-reload-directives` の brief 77 行が `ReloadInFlight`・`ReloadOrigin`・`ReloadTarget` を `areka-session` と `areka-runtime` のファイルに在ると書く。今は 3 つとも `areka-interface/src/reload_in_flight.rs` に在る。
+
+### 16.17 着地の後の測りと確かめ（タスク 10）
+
+- 測った日: 2026-12-31。測った版: `d2a034aee`。比べる相手は 16.1 の `before.json`（`5420cc648`）である。
+- `main` から来た差は 0。`main` をもう 1 回取り込んだ（`c150b8f5b`）が、取り込んだ `main`（`51b6da6e`）の `crates/` の tree は `5420cc648` と同じ `8a039913d` である。`51b6da6e` から今の `origin/main`（`93b12462e`）までも、`crates/` と `Cargo.lock` を変えるコミットは無い。下の表の差は全部この spec による。
+
+#### 数の前後
+
+`cargo run -p crate-survey -- measure --baseline target/crate-survey/before.json` の要約:
+
+| 数 | 前 | 後 | 差 | 差の中身 |
+|---|---|---|---|---|
+| `crates` | 45 | 46 | +1 | `areka-interface` |
+| `dep_levels`（依存の段） | 9 | 10 | +1 | `areka-interface` が段 5 に入り、背骨の 4 クレートが 1 段ずつ上がった |
+| `internal_deps` | 132 | 144 | +12 | `areka-interface` の依存 10、背骨の 4 クレートから `areka-interface` への依存 4、`areka-seriko` への依存を外した分 −2（`areka-input`・`areka-session`） |
+| `redundant_deps` | 79 | 90 | +11 | `areka-interface` の中の 7、`areka` から `areka-interface` への 1、`areka-runtime` の 3（下の説明） |
+| `reexports_prod` / `reexports_test` | 21 / 7 | 20 / 7 | −1 / 0 | `areka-session` が `SkinKind` を再公開していた 1 件が消えた |
+| `reexported_items` | 29 | 28 | −1 | 同じ `SkinKind` |
+| `non_owner_route_items` | 16 | 15 | −1 | 同じ `SkinKind` |
+| `undecided_uses` | 29 | 28 | −1 | `boot_config_module_policy_tests.rs` の `*` の `use` が、項目を名指す形に変わった |
+| `hook_bundles` / `hooks` | 10 / 41 | 4 / 4 | −6 / −37 | 下の「口の束」 |
+| `test_trees` / `test_tree_lines` | 4 / 44,487 | 4 / 44,688 | 0 / +201 | 本体の `session_tests` +132・`runtime_tests` +69。クレートを足したためではなく、受け手と印を確かめるテストを足した分 |
+| `src_root_files_prod` | 712 | 733 | +21 | `areka-interface` 15・`areka-runtime` 5・`areka` 4・`areka-input` −2・`areka-session` −1 |
+| `src_root_files_test` | 1,446 | 1,460 | +14 | `areka-interface` 7・`areka-runtime` 5・`areka` 3・`areka-input` −1 |
+
+増えた数のうち、依存の段と依存の行は全部 `areka-interface` を足したためである（要件 7.3）。`areka-runtime` の重複した依存の 3（`areka-ghost`・`areka-placement`・`areka-seriko`）は、前から在る行が、`areka-interface` を通しても届くようになって重複に数えられたものである。行は足していない。`src/` の直下のファイルのうち `areka-interface` でない分は、下へ移した処理（`app_exit`・`hold` など）と、本体に作った受け手のファイルである。
+
+背骨の 4 クレートと `areka-interface`（「前 → 後」）:
+
+| クレート | 段 | 通常の内部依存 | うち重複 | テストの内部依存 | 任意の内部依存 | 再公開（本番 / テスト） | 口 |
+|---|---|---|---|---|---|---|---|
+| areka | 8 → 9 | 23 → 24 | 18 → 19 | 13 → 13 | 0 → 0 | 0/0 → 0/0 | 0 → 0 |
+| areka-session | 7 → 8 | 14 → 14 | 13 → 13 | 11 → 13 | 2 → 3 | 7/1 → 6/1 | 18 → 0 |
+| areka-input | 6 → 7 | 12 → 12 | 11 → 11 | 8 → 10 | 0 → 0 | 1/0 → 1/0 | 5 → 0 |
+| areka-runtime | 5 → 6 | 15 → 16 | 11 → 14 | 10 → 11 | 3 → 3 | 3/6 → 3/6 | 14 → 0 |
+| areka-interface | 5（新設） | 10 | 7 | 4 | 0 | 0/0 | 0 |
+
+4 クレートの通常の内部依存は 64 → 66、うち重複は 53 → 57。`Cargo.lock` に足したのは `areka-interface` の 1 つだけで、ワークスペースの外のクレートは足しておらず、版も変えていない。
+
+`crate-survey gate` の答え（終了コード 0）: `gate: 23 limits, 0 over, 0 can be lowered, 0 not in source`
+
+#### 口の束
+
+| 束 | 前 | 後 |
+|---|---|---|
+| `SessionHooks` | 14 | 無い |
+| `BodySystems` | 16 | 無い |
+| `InputHooks` | 1 | 無い |
+| `TooltipPort` | 4 | 無い |
+| `ScopeMonitorReadSeam`・`ScopeRectReadSeam` | 1 ずつ | 本番には無い（`test-support` の下） |
+| `GhostSeatForgetters`（areka-placement） | 1 | 1（上の層が自分で登録する列。形は変えない） |
+| `CursorQuery`・`OutputProbe`・`BandCeiling`（wintf） | 1 ずつ | 1 ずつ（対象でない） |
+
+対象の口 35 の置き換え先（形の番号は要件の番号・パスは `crates/` からの相対で `src/` を省く）:
+
+| 束 | 口 | 形 | 今の物と、在る所 |
+|---|---|---|---|
+| `SessionHooks` | `kanade`・`seriko_sink`・`ghost_ref_name` | 2.2 | `seat_kanade`・`seat_seriko`・`seat_ref_name`（`areka-interface/seat_ghost.rs`） |
+| | `ghost_folder` | 2.2 | `GhostSeatCurrent`（`areka-interface/seat_current.rs`） |
+| | `set_shell_dir` | 2.2 | `SeatGhost::set_shell_dir`（`areka-interface/seat_ghost.rs`）。書く手順は `areka-runtime/frame/switch.rs` の同じ名前の関数、`layer_root` は `areka-runtime/shell_memory.rs` |
+| | `set_current_balloon` | 2.2 | `GhostSeatCurrent` と `SeatGhost` を、`areka-runtime/frame/switch.rs` の同じ名前の関数が書く |
+| | `record_last_skin` | 2.2 | `SeatGhost::memory_publisher`（`areka-interface/seat_ghost.rs`）と、`record_last_shell`・`record_last_balloon`（`areka-runtime/last_skin.rs`） |
+| | `ghost_switch_in_flight` | 2.2 | `SwitchInFlight`（`areka-interface/switch_in_flight.rs`） |
+| | `reload_skin_applied` | 2.2 | `ReloadInFlight`（`areka-interface/reload_in_flight.rs`）を、`areka-runtime/frame/switch.rs` の同じ名前の関数が読んで書く |
+| | `events_withheld` | 2.2 | `withholds_events`（`areka-interface/swap_board.rs`） |
+| | `seat_leaving` | 2.2 | `SeatClosing` と `seat_leaving`（`areka-interface/seat_closing.rs`） |
+| | `skin_phase_ended` | 2.4 | `LayerNotice::SkinPhaseEnded`（`areka-interface/layer_notice.rs`） |
+| | `scope_windows_changed` | 2.4＋2.6 | `LayerNotice::SeatWindowsChanged` と、直接呼ぶ `sync_seat_windows`（`areka-runtime/seat_hidden.rs`） |
+| | `menu_open` | 2.6 | `hold::is_held`（`areka-runtime/hold.rs`） |
+| `BodySystems` | `menu_poll` | 2.5 | `InputSlot::AfterBalloonLeave` ほかの組（`areka-input/input_slot.rs`）へ、本体が系を登録する |
+| | `after_input` | 2.5 | `InputSlot::BeforeChoiceDrain`（同じファイル）へ、本体が系を登録する |
+| | `after_char_pointer`・`after_balloon_pointer` | 2.4 | `LayerNotice::SeatWindowsChanged` |
+| | `after_runtime_wired` | 2.4＋2.2 | `LayerNotice::RuntimeWired` と `LastNameWords`（`areka-interface/last_name_words.rs`） |
+| | `bind_seat` | 2.4 | `LayerNotice::SeatBound` |
+| | `forget_seat` | 2.5 | `GhostSeatForgetters`（`areka-placement/seat.rs`）へ、本体の機能が登録する |
+| | `on_switch_end`・`on_steady` | 2.4 | `LayerNotice::SwitchEnded`・`LayerNotice::SeatSteady` |
+| | `overwrite_between` | 2.3＋2.4 | `BootHold`（`areka-interface/marks.rs`）と `LayerNotice::SwitchBootHeld` |
+| | `update_busy`・`install_busy` | 2.3 | `BusyMarks`（`areka-interface/marks.rs`） |
+| | `cue_sinks` | 2.5 | `ScriptCueSinks`（`areka-interface/cue_sinks.rs`）へ、本体の機能が登録する |
+| | `stop_reactor` | 2.7 | 本体の `areka/session_end_body.rs` が、`end_session_from`（`areka-session/session_end.rs`）の後に土台を止める |
+| | `open_readme`・`open_settings` | 2.5 | 本体の受け口 `areka/window_open_cue.rs`。綴りは `classify_window_open`（`areka-session/readme/readme_cue.rs`）で読む |
+| `InputHooks` | `escape` | 2.6 | `quit_app`（`areka-runtime/app_exit.rs`）を直接呼ぶ |
+| `TooltipPort` | `ready` | 2.3 | `TooltipAvailability`（`areka-interface/tooltip.rs`） |
+| | `show`・`hide` | 2.4 | `TooltipOrder`（同じファイル）。本体の `areka/reactor/tooltip.rs` が取り出す |
+| | `progress` | 2.4 | `TooltipReport`（同じファイル）。`areka-input/tooltip_turn.rs` が取り出す |
+
+16.3 で見つけた 3 つも残っていない。`GhostBootInputsSource` の本番の値は、関数を持たない `Production` だけである（差し替えの箱は `test-support` の下）。`ExitGates` は門の値 `Arc<WorkGate>` と名前だけの列で、関数を持たない。`wire_runtime` は `prepare_runtime` と `finish` に分かれ、起動の関数を引数で受けない（`BootRuntimeFn` は無い）。
+
+#### 残りが無いことの検索
+
+消えた名前の検索:
+
+```
+rg -l 'SessionHooks|BodySystems|BODY_SYSTEMS|InputHooks|TooltipPort|NO_BODY|session_hooks|body_systems_missing|input_hooks|tooltip_port|settings_open_skipped|BootRuntimeFn' crates tools doc .kiro/steering
+```
+
+当たったのは `.kiro/steering/roadmap.md` と `roadmap-history.md` の 2 つだけである。前者は棚卸の時点の測りの記録、後者は履歴なので直さない。`crates/`・`tools/`・`doc/` は 0 件。
+
+関数を値に持つ所の検索（本番のファイルだけ。`bindings.rs` の COM の関数の表と、コメントを除いて読んだ）:
+
+```
+rg -n 'fn\(|dyn ' crates/<クレート>/src -g '!*test*' -g '!*_tests/**'
+rg -n 'insert_non_send|init_non_send' （同じ範囲）
+rg -n '^\s*(pub(\([^)]*\))? )?static ' （同じ範囲・`bindings.rs` を除く）
+```
+
+`Resource`・`Component`・`NonSend`・`static`・チャンネルのメッセージ・登録の列に関数を置く所を、全部仕分けた。下の層が、上の層の関数を持つ所は 0 件である。
+
+| 所 | 持つ関数 | 仕分け |
+|---|---|---|
+| `ScriptCueSinks`（`areka-interface/cue_sinks.rs`）と、起動が作る受け口の列（`areka-session/runtime_boot.rs`・`areka-runtime/scope_cue.rs` の `ScopeGate`） | `Box<dyn BootCueSink>` | 除かれる（2.9・6.1）。登録が 0 件でも起動は進む |
+| `GhostSeatForgetters`（`areka-placement/seat.rs`） | `fn(&mut World, GhostSeatId)` | 除かれる（2.9） |
+| `areka-input` の `MouseWiring` | `now_ms`・`hover_ms`・`buttons_held` | 同じ層。`areka-input` が自分の関数を据える |
+| `areka-input` の `RegionSource::Mock` | 当たりの写像 | テスト専用の値。本番は `Presenter` を使い、関数を持たない |
+| `areka-runtime` の `TalkClock` | 時刻の読み口 | 同じ層と、下のクレート（`dola::now`） |
+| `areka-runtime` の `ScopeBuilder`・`ShellLocator` の `ResolveRoots`・`StrictJudges` | 資産の組み立て・根の決め・字面の判定 | 同じ層が作る。`StrictJudges` は下の `areka-sakura` へ渡す |
+| `areka-session` の `PreparedWindows::spawn` | 窓を作る閉包 | 同じ層が作り、下の wintf の作業プールへ渡す |
+| `areka-session` の `MonitorOfRectFn`・`WindowRectFn` | OS の読み取り | 同じ層。sylphya（下のクレート）へ登録する読み手が持つ |
+| `areka-session` の `ghost_swap/gate.rs` の門 | `Box<dyn TalkGate>` | 同じ層が作り、下の `areka-ghost` へ渡す |
+| `areka-session` の `GhostBootInputsSource::Replaced`・`ScopeMonitorReadSeam`・`ScopeRectReadSeam` | 差し替え | `test-support` の下だけ（2.12） |
+| `areka` の `write_queue`・`mcp`（`Job`・`Reader`・`Work`・`Poll`）・`menu`（`Supplier`・`MenuAction`・`ToScreen`・`SpawnWin32`）・`install/fetch_url.rs`・`update/worker.rs`・`os_notification` | 本体の仕事・メニューの項目・通信の作り口 | 同じ層。本体の中だけで据えて呼ぶ |
+| `OnCloseRequest`・`OnSessionEnd`・`OnPointerPressed`・`OnDragStart`・`OnKeyDown`・`OnFilesDropped`・`OnIconicThumbnail` など | 窓の受け手 | wintf の口（範囲の外） |
+
+- 関数の引数で受けて、その呼び出しの中で呼ぶだけの物（`PrepareGhost`・`pick`・`in_flight`・`observe` など）は、どこにも据えないので数えない。`PrepareGhost` と `pick` に本体が渡すのは、`areka-session` の `writable_ghost` と `pick_index` である。
+- `static` に関数を置く所は無い。
+- 関数を値に持つ行で、前の版に無くて今在るものは、`ScriptCueSinks` と、`GhostBootInputsSource` の差し替え（`test-support` の下）と、本体の受け口 `window_open_cue.rs` の 3 つだけである（`git diff -U0 51b6da6e HEAD -- crates` の足した行で確かめた）。
+- 上の層が自分で登録する列は 3 つで、知らせの送り口の列 `LayerNoticeSubscribers`（`Sender` の列で、関数を持たない）・受け口の列 `ScriptCueSinks`・席の消し方の列 `GhostSeatForgetters` である。
+
+#### 知らせの送り手と受け手
+
+`LayerNotice` の 8 変種は、どれも送り手と受け手を持つ。受け手の登録（`subscribe`）は 10 か所で、どれも送られる変種を受ける。
+
+| 変種 | 送る所 | 受ける所 |
+|---|---|---|
+| `SkinPhaseEnded` | `areka-runtime/frame/switch.rs` | `areka-session/session_notices.rs` |
+| `SeatWindowsChanged` | `areka-runtime/frame/scope_add.rs`・`areka-session/ghost_session.rs` | `areka-input/seat_route.rs`・`areka-session/session_notices.rs`・本体の `file_drop.rs`・`menu/shortcut.rs`・`menu/mod.rs` |
+| `RuntimeWired` | `areka-session/ghost_session_runtime.rs` | 本体の `menu/mod.rs` |
+| `SeatBound` | `areka-session/ghost_seats.rs` | 本体の `seat_cues.rs`・`menu/mod.rs` |
+| `SwitchEnded` | `areka-session/ghost_switch_notice.rs`（2 か所） | 本体の `desk_notices.rs` |
+| `SeatSteady` | `areka-session/ghost_switch_notice.rs` | 本体の `desk_notices.rs` |
+| `SwitchBootHeld` | `areka-session/ghost_switch_between.rs` | 本体の `install/mod.rs` |
+| `ExitStarted` | `areka-session/exit_wait.rs` | 本体の `install/mod.rs`・`update/mod.rs`・`os_notification/mod.rs` |
+
+ツールチップの線も両端が在る。`TooltipOrder` は `areka-input/tooltip_turn.rs` が 3 変種（`Show`・`Hide`・`Declined`）を送り、本体の `reactor/tooltip.rs` が 3 つとも受ける。`TooltipReport` は本体の `reactor/tooltip.rs` が送り、`areka-input/tooltip_turn.rs` が受ける。
+
+#### 組み立て
+
+| コマンド | 終了コード | `bindings.rs` の外の警告 |
+|---|---|---|
+| `cargo check --workspace --all-targets`（例も組む） | 0 | 0 |
+| 同じ物に `--features areka-session/test-support,areka-runtime/test-support,areka-input/test-support` | 0 | 0 |
+| `cargo check -p areka` | 0 | 0 |
+| `cargo clippy --workspace --all-targets --no-deps` | 0 | 179 か所。このブランチが書いた行に当たるのは 7 か所で、どれも前の版の同じ行に在った指摘である（`session_for_test(&world)` を `ghost_for_test(&world)` に替えた 6 か所と、移したファイル `app_exit_seat_tests.rs` の型 1 つ）。新しい指摘は 0 |
+| `cargo fmt --all -- --check` | 0 | — |
+
+`bindings.rs` の警告（使っていない生成物）は、この spec の前から在る。
+
+#### テスト
+
+このブランチが触ったクレートは `areka`・`areka-session`・`areka-runtime`・`areka-input`・`areka-interface`・`areka-placement`・`areka-ghost`・`wintf`（コメント 1 行）・`real-run-kit`・`crate-survey` で、`ukadoc-survey` も加えて回した。全体テストは回していない（`/kiro-complete` で 1 回）。
+
+独立した部分に分けて、同時に 5 つまでのプロセスで 1 回ずつ回した。本体のテストの実行ファイルは 4 つに分け、足した数が全部の数（2,467）と同じことを確かめた。
+
+| クレート | 通った | 赤 | 飛ばした（`#[ignore]`） |
+|---|---|---|---|
+| areka | 2,704 | 2 | 21 |
+| areka-session | 1,206 | 0 | 5 |
+| areka-runtime | 2,009 | 0 | 3 |
+| areka-input | 460 | 0 | 0 |
+| areka-interface | 82 | 0 | 0 |
+| areka-placement | 1,657 | 0 | 0 |
+| areka-ghost | 515 | 0 | 0 |
+| wintf | 2,504 | 0 | 52 |
+| real-run-kit | 94 | 0 | 0 |
+| crate-survey | 353 | 0 | 0 |
+| ukadoc-survey | 636 | 0 | 0 |
+
+文書コメントの例（`cargo test --doc`）も、ライブラリを持つ 10 クレートで赤 0。飛ばした `gui_` のテストと、環境変数で有効にする実機の走りは回していない。
+
+赤の 2 本は、揺れが知られている `alloc_talk` の組（`alloc-talk-cage-flakes` の brief）である。1 本だけで 1 回ずつ回し直すと、2 本とも緑だった。
+
+| テスト（`alloc_talk_shiori_tests`） | 並べた走り | 1 本だけの走り |
+|---|---|---|
+| `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | 赤。残り −32（期待 0。確保 3,811 回・解放 3,811 回） | 緑（0） |
+| `one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` | 赤。残り −124（期待 40。確保 891 回・解放 895 回） | 緑（40） |
+
+2 本目の差 −164（回数の差 4）は、brief の表の `real-run-parts` の行と同じ大きさである。1 本目は回数が同じで量だけが違い、`script-impact-tiers` の行と同じ形だが、32 という大きさは brief に無い。どちらも負で、残った確保は無い。原因は確かめていない。
+
+書いてあるテストの数（`#[test]` の数（`#[tokio::test]` を含む）。同じ数え方で前後を数えた）:
+
+| クレート | 前 | 後 | 差 |
+|---|---|---|---|
+| areka | 2,655 | 2,701 | +46 |
+| areka-session | 1,270 | 1,211 | −59 |
+| areka-runtime | 1,978 | 2,015 | +37 |
+| areka-input | 465 | 460 | −5 |
+| areka-interface | 0 | 82 | +82 |
+| ほかの全部のクレート | 変わらない | 変わらない | 0 |
+| 合計 | 24,496 | 24,597 | +101 |
+
+`git` の `51b6da6e` と `HEAD` の全部の `#[test]` の名前と場所を比べた。
+
+- 前に在って、同じファイルの同じ名前では無くなったテストは 131。うち 89 は、同じ名前で別のファイルに在る。残りの 42 は、名前が無くなった。
+- 42 のうち 33 は、名前を替えたか、同じことを確かめる別のテストに置き換えた。9 は消した: `menu_open_hook_is_true_only_while_the_menu_gate_is_closed`・`escape_without_hooks_logs_and_still_requests_exit`・`menu_poll_and_after_input_sit_in_the_registration_order`・`window_slots_sit_between_the_input_attachments`・`no_body_open_settings_only_records_a_debug_line`・`no_body_open_readme_hands_the_file_to_the_opener`・`register_systems_installs_body_systems`・`missing_body_systems_logs_and_answers_idle`・`begin_close_runs_registered_cleanup`。どれも 16.9 に理由が在る。
+- 16.9 に書いていなかったのは、名前を替えた 1 本（`hook_before_input_wiring_and_repeated_calls_are_harmless`）だけだったので、16.9 に行を足した。
+- 新しい名前のテストは 143。
+
+同じ名前のままファイルだけを移したテスト（中の変更は、型の道と `EXPECTED_TARGET` の確かめの追加だけ）は、16.9 に 1 本ずつは書いていない:
+
+| 前 | 後 | 数 |
+|---|---|---|
+| `areka-input/hold_tests.rs` | `areka-runtime/hold_tests.rs` | 9 |
+| `areka-session/app_exit_tests.rs`・`app_exit_seat_tests.rs` の一部 | `areka-runtime` の同じ名前のファイル | 8・4 |
+| `areka-session/ghost_swap/board_{answer,handover,mode,occupancy,order,seat}_tests.rs` | `areka-interface/swap_board/` の同じ名前のファイル | 60 |
+| `areka-session/ghost_swap/windows_tests.rs` の `seat_without_a_gate_is_never_hidden` | `areka-runtime/seat_hidden_tests.rs`（記録の確かめを足した） | 1 |
+| `areka-session/hooks_scope_windows_tests.rs` | `areka-session/session_notices_tests.rs` | 2 |
+
+残りの 5 本（`names_tests.rs`・`body_systems_tests.rs`・`seat_closing_taskbar_tests.rs`・`session_end_tests.rs` から移した物）は 16.9 に在る。
+
+#### 記録と SHIORI のイベントの順
+
+テストの本体の比べ: 空白とコメントを除いて前後を比べると、前に在った 24,496 のうち 24,175 は同じ、278 は変わり、43 は名前が無くなったか対が 1 つに決まらない。変わった 278 のうち、確かめる行か文字列に差が在るのは 46 で、全部読んだ。期待する値を緩めたものは無い。差は、型の道と組み立て方、16.9 に書いた確かめの置き換え、系の数の 2 か所（`the_registration_lands_the_frame_system_in_update_only` の `Update` 1 → 3・`FrameFinalize` 6 → 7。知らせの取り出しの系が増えた分）である。テストの支えの中の確かめも比べ、減ったものは無い。
+
+記録の比べ: `areka`・`areka-session`・`areka-runtime`・`areka-input`・`areka-interface`・`areka-ghost`・`areka-placement` の本番のソースの記録のマクロを全部取り出し、水準・出所（`target:` の指定か、モジュールの道）・文字列の組を前後で比べた（1,663 → 1,666）。文か出所が変わった記録は 0 である。
+
+| 差 | 記録 |
+|---|---|
+| 消えた 4 | `session_hooks_missing`・`body_systems_missing`・`input_hooks_missing`・`settings_open_skipped`（要件 5.5） |
+| 同じ文と同じ出所で、書く所が 2 か所になった 3 | `install_overwrite_skipped`・`readme_requests_dropped`・`readme_cue_send_failed`。処理を 2 つの層に分けた分 |
+| 足した 4 | `layer_notice_drain_not_settled`・`layer_notice_left_undrained`・`seat_tables_disagree`・`seat_cue_no_boot_key`。どれも結線の誤りの時だけ出る `error!` で、正しく動いている間は出ない |
+
+記録の文か出所を固定するテストのうち、置き場が動いた記録に関わる物:
+
+- `areka` の `every_rule_target_names_a_module_or_literal_that_exists`（種別の決まりが名指す出所が在る。変更なし）と、`areka-session` の `module_paths_of_session_types_classify_to_expected_kinds`（出所から `get_log` の種別を決める。型が降りた 3 つは、型から道を作らずに、前と同じ出所の文字列で書く。期待する種別は同じ）
+- `real-run-kit` の `relied_targets_name_the_modules_that_emit_the_relied_lines`（実機の走りの道具が頼る行の出所。移した行に `target:` の指定が在ることまで見る形に強めた）
+- `areka-runtime` の `app_exit_tests.rs` の `quit_app_keeps_the_first_origin_and_logs_the_second_as_again` と `close_windows_for_restart_closes_all_windows_without_requesting_exit`（出所 `areka_session::app_exit` の確かめを足した）、`seat_hidden_tests.rs` の `seat_without_a_gate_is_never_hidden`（出所 `areka_session::ghost_swap::windows` の確かめを足した）
+
+SHIORI へ送るイベントの順を固定するテスト。`areka-kanade` のテストと、`areka/runtime_tests/spine_conformance*.rs` は、このブランチで 1 行も変えていない。
+
+| 場面 | テスト | このブランチの変更 |
+|---|---|---|
+| 起動から終了までの一周 | `conformance_lap_walks_every_stage_to_its_completion` | 無い |
+| ゴーストの呼び出し | `a_raised_call_reaches_the_called_seat_then_the_caller_then_the_others_in_order`・`a_called_seat_tells_the_caller_first_then_the_others_in_boot_order` | 無い |
+| ほかのゴーストへの通知 | `notices_go_to_each_recipient_as_get_in_boot_order`・`missing_204_and_delivered_make_one_failure_event_in_written_order` | 無い |
+| 1 体の終了 | `a_handshake_tells_the_rest_with_the_farewell_before_the_seat_is_unseated` | 無い |
+| 全部の終了 | `each_seat_gets_on_close_all_then_on_close_in_order_and_the_mark_is_cleared` | 後始末を呼ぶ関数の名前だけ |
+| シェルの切替・SHIORI の読み直し | `menu_shell_request_raises_on_shell_changing_with_the_current_shell_as_ref1`・`shiori_reload_raises_on_destroy_and_reached_reserves_the_switch` | 無い |
+| 更新と、その後の切替 | `a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_tail`・`a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_after_the_switch` | 前者は送り手の取り出し方だけ。後者は無い |
+
+要件 5.13 と 5.14 の、変わる動きの確かめは 16.11 と 16.7 に在る。
