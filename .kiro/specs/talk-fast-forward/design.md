@@ -174,7 +174,7 @@ graph TB
 **`areka-runtime`・`areka-session`**
 - `areka-runtime/src/move_cue.rs`（809）: `PositionCue::Conclude`・`ConcludeTarget`、`MoveCueSink` の `origin_set`・`advanced`・`\![play,again]`。
 - `frame/timed_core.rs`（186）・`timed_window.rs`（680）・`timed_move.rs`（642）: 印を `FlowId` に広げ、`TimedRequest::Conclude` を足す。`frame/move_hold.rs`（731）: 網羅の `match` に腕を足す。
-- `frame/drain_resnap.rs`（976 → 約 875）: 集めて畳む部分を `present_drain.rs` へ中身を変えずに移してから、表示と位置の取り出しを `AgainHold::while_open` に入れ、`release_and_apply` を切り分けごとに呼ぶ。`frame/zorder_drain.rs`・`frame/window_state.rs`: 届いた指令を `while_open` の中で先に全部集めてから当てる形にする。`balloon_visibility_phase.rs`（974）: 寿命の取り出しを `while_open` に入れる（4 行以内）。
+- `frame/drain_resnap.rs`（976 → 約 875）: 集めて畳む部分を `present_drain.rs` へ中身を変えずに移してから、表示と位置の取り出しを `AgainHold::while_open` に入れ、`release_and_apply` を切り分けごとに呼ぶ。`frame/zorder_drain.rs`: 届いた指令を `while_open` の中で先に全部集めてから当てる形にする。`frame/window_state.rs`: もう全部集めてから当てているので（`:89`）、集める所を `while_open` に入れるだけにする。`balloon_visibility_phase.rs`（974）: 寿命の取り出しを `while_open` に入れる（4 行以内）。
 - `frame.rs`（621）・`frame/wiring.rs`（475）: `AgainHold` と `HeldFacts` の欄、席の相の頭の判定、預かりの受け渡し。`frame/work_area_sync.rs`（296）: `SnapshotChange` を 1 つにまとめる関数。
 - `adapter.rs`（596）: `DisplayCommand::HoldFence` を表示の層へ送らずに `AgainHold` へ渡す。`scope_cue.rs`（205）: `ScopeGate` の `advanced` の中継。
 - `assets.rs`（830）・`shell_box_assets.rs`（156）: `NamingDefaults` に 0 と 1 を載せ、文字の層の解決の閉包へ渡す。`lib.rs`（815）: `AgainHold` を作り、`CueSinkSources`・橋渡し・結線へ配る。
@@ -185,7 +185,7 @@ graph TB
 - `areka-input/src/balloon_released.rs`（`click-wait-tag` が作る）・`balloon_pressed.rs`（193）・`choice_drain.rs`（500）・`user_break.rs`（460）・`shell_box_handler.rs`（406）。
 - `areka-runtime/src/talk_wait.rs`（`click-wait-tag` が作る）: `TalkWaitDesk::passed`。
 - `areka/src/mcp/check_script_judge.rs`（187）: 値の誤りの点。
-- 数や一覧を固定するテスト: `areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, consumer_ledger_parallel_tests.rs, strict_judges_tests.rs, zorder_wiring_tests.rs}`・`areka-session` の `runtime_boot_tests.rs`（受け口は 17 本で最後は他のゴーストとの線、という数と並びの説明）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルに `again_hold.rs` を足す）。
+- 数や一覧や字面を固定するテスト: `areka-runtime/src/zorder_wiring_tests.rs`（相の呼び出しの字面）・`areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, consumer_ledger_parallel_tests.rs, strict_judges_tests.rs, zorder_wiring_tests.rs}`・`areka-session` の `runtime_boot_tests.rs`（受け口は 17 本で最後は他のゴーストとの線、という数と並びの説明）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルに `again_hold.rs` を足す）。
 
 ## System Flows
 
@@ -210,6 +210,7 @@ graph TB
 | `WaitForInput`（クリック待ち・続き待ち） | 止まり、印を下ろす | 解いて進む | 止まる。解けた後も一度に出す |
 | `WaitForChoice` | 止まり、印を下ろす | 止まる | 止まる |
 | `WaitForRelease`（`--event=` つきの同期の `\![move]`） | 解きを待つ。印は残し、解けたら進め続ける | 同じ | 同じ |
+| `WaitForRelease`（`\![embed]` の返事待ち。`sakura-embed-directive` の着地の後） | 返事を待つ。印は残し、返事の後の続きも進め続ける | 返事を待つ | 返事を待つ。続きも一度に出す |
 | `WaitForRelease`（続きの命令の返事待ち） | 着かない（手前の `WaitForInput` で止まる） | 返事を待つ | 同左の「進める」と同じ |
 
 ### クリックで進める
@@ -300,6 +301,8 @@ sequenceDiagram
 
 **見せてしまう場合**は次の 4 つで、`doc/play-control.md` に書く。⑴ 最初の止まる所より前に `--event=` つきの同期の `\![move]` が在るとき。窓を動かさないと SHIORI の処理が始まらず、止まったままになるので、その区切りで開く。⑵ その 1 本で初めて名指したスコープの窓。窓は別に組み立てるので、ほかの絵より後に出る。⑶ 上限の時間を過ぎたとき。⑷ 開いたフレームの途中で、次の出し直しの 1 本が始まったとき。後ろの取り出しが止まるので、前の 1 本の絵が一部だけ替わったまま、次の 1 本が開くまで残る。
 
+**決まっていない所**: 出し直しの 1 本が、最初の止まる所より前の `\![embed]` で返事を待つ間の絵の扱い。今の作りのままだと、その区切りに着いた時に開く（`tasks.md` の 11.11）。
+
 ### 出し直しの印の先頭
 
 決まりは、承認済みの設計 `backlog-marks-rollback` の `head_len` にそろえる。同じ署名・同じ表・同じ警告を使う。`head_len` は、先頭を終える最初の命令の添字を返し、無ければ命令の数を返す。その添字より前の印だけが効く。
@@ -310,6 +313,7 @@ sequenceDiagram
 | 待ち `Wait`（長さ 0 の `\_w[0]` も同じ） | 終える |
 | 台本を待たせる `\![…]`（`timed_directive_of` の `script_wait` が 0 より長いか、`holds_for_release` が真） | 終える |
 | `\x`・`\x[…]`（`click-wait-tag` の後は型 `ClickWait` で見る） | 終える |
+| `\![embed]`・`\![embedrestart]`（`sakura-embed-directive` の着地の後。今は台本を止めない） | 終える |
 | パラレルの流れの中の命令と、パラレルの印 | 終えない |
 | それ以外: スコープ・サーフェス・バルーンの面・改行・`\c`・`\C`・`\_l`・`\f`・アンカーの開きと閉じ・`\*`・`\e`・`\-`・読めない `Raw`・出せない字の番号 `CharCodeDropped`・印の字 `\![*]`・ほかの `\![…]` | 終えない |
 
@@ -757,7 +761,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 
 | 確かめる事 | 仮の答え | 違ったときに直す所 |
 |---|---|---|
-| 出し直しの印から表示の指令がそろうまでの時間 | 100 ミリ秒より短い | `HOLD_LIMIT`。ふだんの出し直しで上限に当たるなら、値を変える前に止めて開発者へ報告する |
+| 出し直しで絵を止めてから開くまでの時間（`again_hold_opened` の `held_ms`） | 100 ミリ秒より短い | `HOLD_LIMIT`。ふだんの出し直しで上限に当たるなら、値を変える前に止めて開発者へ報告する |
 | 合図が数百・字が数千の台本を進めたときの、文字の層と seriko の手間 | 1 フレームに収まる | 続けて届いた起点の知らせを、受け手でまとめて当てる |
 
 ## Error Handling
@@ -789,6 +793,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 | `play_again_not_first` | `warn!`（1 つの印につき 1 回） | — | `compile.rs` |
 | `again_default_surface_missing` | `warn!` | スコープ・候補 | `actor_again.rs` |
 | `again_hold_timeout` | `warn!` | 席・番号・`missing`（`stop`・`display`・`text`・`frame_time`） | `again_hold.rs` |
+| `again_hold_opened` | `debug!` | 席・番号・`held_ms`（最初に止めたフレームから開いたフレームまでの時間。上限と同じ起点で数える。止めたフレームが無ければ 0） | `again_hold.rs`。4 つの条件がそろって開いた時だけ |
 | `again_flow_moves_dropped` | `info!` | 捨てた数 | `frame/move_conclude.rs` |
 | `timed_talk_concluded`（今の記録） | `info!` | 席・対象・飛ばした数 | `frame/timed_window.rs` |
 
@@ -820,7 +825,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 | P11 | `again_stops_only_older_flows` | 前の 1 本・前の区間を止め、印より前に書いたこの 1 本の区間と、後から届いた 1 本を残す | 7.3 |
 | D1 | `advance_message_table` | 番号違い・門が持つ開始・起動と終了の挨拶・待ちの解けた数の違い | 2.1, 2.3, 2.10, 2.11 |
 | D2 | `fast_mode_chain_yields_to_other_messages` | 続きの命令で 1 本が続く間に、中断と終了の伝言が次の 1 本より先に捌かれる | 4.2, 4.10 |
-| D3 | `fast_mode_lifetime` | 終わり・置き換え・中断・panic で残り、作り直した dispatcher と、ほかのゴーストでは切 | 4.7, 4.8, 4.11 |
+| D3 | `fast_mode_lifetime` | 終わり・置き換え・中断・panic・シェルの切り替え・バルーンの切り替えで残り、作り直した dispatcher と、ほかのゴーストでは切。切り替えの 2 行は、`areka-session` の切り替えの足場で見る | 4.7, 4.8, 4.11 |
 | W1 | `conclude_lands_as_a_normal_end` | 位置・倍率・透明度・`OnMoveComplete`・位置の記憶。`at` がフレームの時刻より後なら次のフレームで着く | 1.6 |
 | W2 | `conclude_selects_by_flow` | 主のトーク・区間・ほかの 1 本。中断の `conclude_talk` は今と同じ | 1.6, 5.1, 5.3 |
 | W3 | `again_drops_held_moves_and_concludes_older_changes` | 預かりの指令・札・前の主のトークの変化・この 1 本の区間 | 7.4, 7.5 |
@@ -829,7 +834,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 | X2 | `again_routes_text_by_the_default_surface` | 既定の面に箱が在る・無い・隠れたスコープ・`\p[n]` で名指しただけのスコープ（普通のバルーンのまま）。空回しと本番の行き先が同じ | 7.1 |
 | S1 | `again_resets_dress_and_surface` | 表示中・隠れたスコープ、しまった着せ替え、名札。面は既定のままで、着せ替えに付いた動きだけが在るスコープ（動きが止まる） | 7.1, 7.2 |
 | S2 | `default_surface_covers_scope_zero_and_one` | descript に在る・無い・シェルに無い・合成シェル | 7.1 |
-| H1 | `hold_opens_only_at_the_head_when_four_facts_meet` | 着いた・仕切り・文字の印・フレームの時刻の全部の順と、1 つずつ欠けた行。前の 1 本の仕切りと印では、同じ時刻でも開かない。頭の判定を呼ぶまで `while_open` は偽 | 6.6 |
+| H1 | `hold_opens_only_at_the_head_when_four_facts_meet` | 着いた・仕切り・文字の印・フレームの時刻の全部の順と、1 つずつ欠けた行。前の 1 本の仕切りと印では、同じ時刻でも開かない。頭の判定を呼ぶまで `while_open` は偽。開いた記録が 1 件で、時間が合う | 6.6 |
 | H2 | `hold_opens_on_limit_and_on_drop` | 499 と 500 ミリ秒、着く前に受け口が落ちたとき、着いた後の中断、出し直しが続いたときの上限の起点、フレームの時刻が無いとき、記録、起こしの予約の預け直し | 6.6 |
 | K1 | `parallel_reply_to_play_next_ends_the_talk` | 今の話が終わり、流れが始まる。続きの 1 本の印が付かない | 5.4 |
 | I1 | `balloon_release_table`（`click-wait-tag` の表を広げる） | 押した時と離した時の組・引きずり・右と中・選択の行・番号なし | 2.1〜2.3, 2.8, 2.12, 8.2, 9.4 |
@@ -839,7 +844,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 
 | 番号 | 確かめること | 要件 |
 |---|---|---|
-| E1 | 字・`\s`・着せ替え・`\![raise,…]`・`\-` を含む台本を、ふつうの速さと速く進めた再生で比べる。seriko のアニメーションの始まりが、進めた時刻になる | 1.5, 9.2 |
+| E1 | 字・`\s`・着せ替え・`\![raise,…]`・`\-` を含む台本を、ふつうの速さと速く進めた再生で比べる。seriko のアニメーションの始まりが、進めた時刻になる。進める前から動いているアニメーションは、止まりも早まりもせずに続く | 1.5, 9.2 |
 | E2 | dispatcher から文字の層・seriko・寿命まで通す。進めた後の字と口の時刻が同じで、口は 1 回だけ動き、バルーンの時間切れは進めた時刻から数える | 1.8, 1.9, 9.3 |
 | H3 | 席の相に、出し直しの 1 本の指令を 1 件ずつ、フレームを挟みながら届ける。開くまで絵の書き込みが 0 件で、開いたフレームで全部当たる。ほかの席は回り続ける。途中の絵が出るのは、要件 6.6 の 4 つの例外の行だけであることを、例外ごとの行と、例外の無い行で見る | 6.6 |
 | H4 | 相の途中で始まりを割り込ませる。後ろの 5 つの取り出しが何も取らない | 6.6 |
@@ -853,7 +858,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 
 ### 実機で確かめること（要件 10.7）
 
-普通のバルーンのクリック、箱のクリックに SHIORI が `\![parallel]\![play,fastforward]` を返す形、既読スキップモードの続きの命令、出し直しの印の 4 つを見る。出し直しは画面を録画し、途中の絵が無いことをコマ送りで見る。印から開くまでの時間を測り、`HOLD_LIMIT` を確定する。結果はこの spec のフォルダに残す。
+普通のバルーンのクリック、箱のクリックに SHIORI が `\![parallel]\![play,fastforward]` を返す形、既読スキップモードの続きの命令、出し直しの印の 4 つを見る。出し直しは画面を録画し、途中の絵が無いことをコマ送りで見る。絵を止めてから開くまでの時間を記録 `again_hold_opened` の `held_ms` で測り、`HOLD_LIMIT` を確定する。結果はこの spec のフォルダに残す。
 
 ## Performance & Scalability
 
@@ -886,6 +891,7 @@ areka の Windows の実行で確かめる値は次のとおりである。
 | `sakura-time-directives`（設計済み） | `\_q` の字の時刻は、同 spec が時刻の表に直すときに決める。長さ 0 の字も、この spec の手順では「今」の項目として進む。`head_len` は長さでなく命令の種類で見るので、`\_q` の中の字も先頭を終わらせる。同 spec が足す `Instruction` の腕を `head_len` に書く |
 | `sound-canon-tags`・`anim-script-control`・`talk-flow-tags` | 足す区切りと待つ命令は、「次の区切りへ進める手順」と「出し直しの印の先頭」の表に行を足し、速く進めている時は `now` で解く。`talk-flow-tags` の `\__w[時間]` は長さを持つ合図なので、足す物は無い。`anim-script-control` の待ちは、`--event=` つきの同期の `\![move]` と同じ `WaitForRelease` で、受け口が 1 回だけ使う札 `ReleaseGuard` で解く（同 spec の設計の Revalidation Triggers）。後に着地した側は次の 2 つを足す。⑴ 区切りの種類を控え、飛ばす待ち（音・アニメーション）と、解けるまで待つ待ち（`--event=` の移動・返事待ち）を見分ける。⑵ 飛ばした区切りの札を無効にし、後から届いた解きを次の区切りに当てない |
 | `sakura-time-critical` | `\t` の区間のクリックは kanade を通らないので、そのまま進む。後の側がテストする |
+| `sakura-embed-directive`（設計済み） | 2026-12-30 に `/kiro-wave` の親セッションが決めた。⑴・⑵・⑷ は、相手の「タグの所に返事をじかに書いた時と同じに動く」に合わせた物である。⑶ はこれに当たらない。返事を待つ間は再生の時間が止まるので、要件 6.1 の「止める物」として先頭を終える。⑴ `\![embed]` の区切りは、どの進め方でも解かず、返事を待つ。⑵ 相手は返事の後の続きを新しい番号のトークで再生するが、作者の台本としては同じ 1 本とみなす。`Haste` は、相手が継ぎ目で控える物（起点・歯止めの答え）と一緒に続きへ移すので、「進める」は次の止まる所か終わりまで、「出し直し」は終わりまで続く。続きの命令の返事など、ほかの 1 本へは移さない。⑶ `\![embed]` は 1 本の先頭を終える。待つ `\![…]` の判定 `holds_for_release` には相手が足さないので、`head_len` に行を足す。続きの先頭の長さは 0 とし、返事の中と後ろの `\![play,again]` を効かせない。⑷ 既読スキップモードの間も、相手の歯止めが効く。どれも、後に着地した側が足す |
 | `keyframe-script-control`・`balloon-window-keyframe` | 足す変化は `Transition::flow` を持たせ、`ConcludeTarget::covers` で選ぶ |
 | `shell-descript-default-surface` | 既定の面の読みを変えるときは、`naming_defaults` の 1 か所を直せば、出し直しにも効く |
 | `balloon-element-order`・`range-choice-tag` ほか、`compile.rs`・`drive.rs`・`dispatcher.rs` を触る spec | 同じウェーブで実装しない |

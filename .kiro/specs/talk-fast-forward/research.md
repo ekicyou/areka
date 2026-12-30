@@ -311,7 +311,7 @@ UI の押下・離した → DispatcherMsg → DispatcherState（番号の照合
 | 時間つきの指令は発火時刻の順に始まり、同じ時刻は届いた順のまま | `crates/areka-runtime/src/frame/timed_window.rs:265-272` | 終わりへ飛ばす合図を同じ列に並べられる |
 | 前の移動が着いていないと、次の移動は「置き換え」になり、行き先を途中の位置から求める | `crates/areka-runtime/src/frame/timed_move.rs` の `start_move`・`land_instant` | `advanced` の時だけ飛ばす形では、続けた 2 つの移動の結果が変わる |
 | 表示の指令の写しは `PresentBridge::pass` の 1 か所 | `crates/areka-runtime/src/adapter.rs` | 仕切りをここで受ければ、取り出しを止めていても届いたと分かる |
-| 重なりと常に手前の相は、取り出しながら当てる | `crates/areka-runtime/src/frame/zorder_drain.rs:76`・`window_state.rs:89` | 鍵の中では集めるだけにする |
+| 重なりの相は、取り出しながら当てる。常に手前の相は、もう全部集めてから当てている | `crates/areka-runtime/src/frame/zorder_drain.rs:76`・`window_state.rs:89` | 鍵の中では集めるだけにする。形を直すのは重なりだけでよい |
 | スコープ 1 以降の組み込みの既定の面は 10、0 は 0 | `crates/areka-placement/src/descript_window_keys.rs:24` | `NamingDefaults::others` は 1 以降には合うが 0 には合わない。`written` に 0 と 1 を載せる |
 | 文字の層は、名指しだけで出た既定の面を知らない（運搬名 `\p` を読む所が無い） | `crates/areka-emo-text/src/` に `SCOPE_TAG_CARRIER` が 0 件 | 開いている問い 3 |
 | 続きの返事のパラレルは、`split_reply` が「台本なし」と流れの開始に分ける | `crates/areka-kanade/src/schedule/parallel.rs:23`・`steady.rs:808` | 要件 5.4 はテストだけで足りる見込み |
