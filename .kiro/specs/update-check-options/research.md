@@ -305,4 +305,45 @@ Reference つきで 1 件を問い合わせる道は、**在る**〔今〕。
 - SSP の実際の動き: `checkonly` の総括が 1 段か 2 段か、`testonly` の締めの Reference0、オプションの組み合わせ、`other_homeurl_override` の Reference2 の中身。Windows の PC が要る。
 - 組み立て・テスト・実機の確かめ。
 
-調べた範囲: `crates/areka/src/update/`・`crates/areka-update/src/` の本番のソース（`commit.rs` は前半だけ。`manifest.rs`・`winhttp.rs`・`delete.rs`・`error.rs` は `grep` だけ）、kanade の問い合わせと許す名前の表、`user_root.rs`・`exit_wait.rs`・`catalog.rs` の関わる所、前提の spec の `requirements.md`・`design.md` の関わる節、`tasks.md` の見出しと境界。未完了の spec は `grep` で拾い、`check-script-arg-checks` のほかは当たった行だけを読んだ。
+調べた範囲（ギャップ分析の時）: `crates/areka/src/update/`・`crates/areka-update/src/` の本番のソース（`commit.rs` は前半だけ。`manifest.rs`・`winhttp.rs`・`delete.rs`・`error.rs` は `grep` だけ）、kanade の問い合わせと許す名前の表、`user_root.rs`・`exit_wait.rs`・`catalog.rs` の関わる所、前提の spec の `requirements.md`・`design.md` の関わる節、`tasks.md` の見出しと境界。未完了の spec は `grep` で拾い、`check-script-arg-checks` のほかは当たった行だけを読んだ。
+
+## 11. 設計の段の調べ（2026-12-30）
+
+- **種類**: 既存の仕組みの拡張である。軽い調べ（`design-discovery-light.md`）を行った。外部のクレートと API は足さないので、Web の調べはしていない。
+- **使ったスキル**: `kiro-spec-design`（手順と検査）、`japanese-writing`（文章）。`yomiyasu` の推敲はしていない。
+- **読んだ物**: 前提の spec の `design.md` と `tasks.md` の全部・`requirements.md` の要件 3〜7・9、`check-script-arg-checks` の `design.md` の更新に関わる節、〔今〕の `update/` の本番のソース、`areka-update` の `lib.rs`・`outcome.rs`、`user_root.rs`、`actor_resources.rs`、`resources.rs`、`events_allowed.rs`、`catalog.rs` の関わる所、`seat_cues.rs`、`exit_wait.rs` の門、テストの支え。Linux で読んだだけである。
+
+### 11.1 新しく分かったこと
+
+| 事柄 | 分かったこと | 根拠 | 設計への影響 |
+|---|---|---|---|
+| 作者名を読む関数 | `read_descript` は空の値を落とす。`craftmanw` → `craftman` は `remove` 2 回で済む | `areka-parsers` の `parse_kv_lowercased`、`catalog.rs` の `homeurl` | `descript_author` を 1 つ足す |
+| 許す名前の表に無いリソース | `ResourceOutcome::Failed` で返る。更新の側は「失敗」として本来の更新先で続くので、足し忘れは `error!` と `warn!` だけに出る | `actor_resources.rs` の `query_one` | 許可表に在ることをテストで固定する |
+| 自動更新の断りの印 | 前提の設計は、自動更新の `prepare_target` を差分が在ると分かった後に呼ぶ。エイリアスとの重なりと入れ先の印は、それまで付かない | 前提の `design.md`「OrderProcedure」の 4・「TargetRun」の確かめの走行 | 問い合わせの前に、写さない見定めが自動更新にも要る（要件 5.12） |
+| 確かめの走行が見るフォルダ | 〔今〕の `plan_copy` は写し先が在っても `Copy` を答える。前提の `needs_copy` をそのまま使うと、写しがもう在る対象でも元のフォルダで確かめる。元と写しの中身が違えば、差分の有無を取り違える | `user_root.rs` の `plan_copy`・`copy_for_write` | `locate_target` が先にフォルダを写しへ替えると、この取り違えも起きない |
+| 診断の対応の表 | 相手の表の 6 行目は `Err(Option)` を、語が更新オプションなら「未対応」と分ける。この spec の後は、知っているオプションが `Err` になるのは合わない書き方だけになる | `check-script-arg-checks` の `design.md` の 306・327・464・511 行目 | 語によらず「断り」にすれば済む。`Refusal` の型は変えずに済む |
+| `RawUpdateRequest` を使う所 | 対象を解くテストは要求だけを受ける。受け端・受付・預かり・断りだけが進め方を要る | `grep` | 外側を `RawOrder` で包む |
+
+### 11.2 まとめ直し（synthesis）
+
+- **一般化**: `checkonly` と `testonly` は「どこで止めるか」の違いだけなので、値 1 つ（`UpdateMode`）で表す。`recovery` は今の動きと同じなので、値にしない。
+- **使う・作る**: 止める口・待ち・総括の 2 段は前提の spec、Reference つきの問い合わせは kanade、写しの判断は `user_root.rs` に在る物を使う。新しく作るのは、確かめるだけの一周と、写さない見定めだけである。
+- **減らした物**: エンジンの型の変更、`TargetSpec` の作者名の欄、`TargetEnd` の新しい変種、`Refusal` の新しい変種、`TargetKind` ごとの `OnUpdateCheck*` の名前の組。どれも無くても要件を満たせる。
+
+### 11.3 設計の決めと、採らなかった案
+
+| 決め | 採らなかった案 | 理由 |
+|---|---|---|
+| `RawOrder` で包む | `RawUpdateRequest` を 2 欄の構造体にする | 解決のテストを含む約 42 行を直すことになる |
+| 同上 | 進め方を隣の引数で渡す | 受け端の型と預かりでは引数が使えず、組の並びが増える |
+| 口に既定の実装を付けない | 前提の `needs_copy` などと同じく既定を付ける | 本物の口の実装を忘れても組み立てが通り、断りが効かなくなる |
+| 2 つ目の守りを `KanadePorts` に置く | 手続きの観測者だけで止める | 観測者の書き忘れで置き換えに届く |
+| 同上 | エンジンの `UpdateRequest` に「置き換えない」の欄を足す | エンジンを変えずに同じ所で止められる |
+| `Changed(件数)` を使い回す | `TargetEnd` に「確かめた」「試した」を足す | 総括の形は同じ（要件 2.12・3.5）で、前提の後は読み直しがこの値を見ない |
+| 作者名は問い合わせる時に読む | `TargetSpec` に欄を足す | `TargetSpec` を組むテストが 8 ファイルに在る |
+| `checkonly` の失敗は `error!` | `EarlyFailureLog::Warn` | 台本の作者が頼んだ確かめで、手で行う更新と水準を変える理由が無い |
+
+### 11.4 設計の検査（review gate）
+
+- 機械の検査: 要件の番号 72 件がすべて追跡の表に在る。境界の 4 節・ファイルの計画に空欄は無い。部品はすべて置き場を持つ。
+- 読んでの検査: 直したのは 1 回で、自動更新で `error!` が残りうることを Risks に足した。要件の欠けや食い違いは見つからなかった。解釈が要った所は、`design.md` の Open Questions に 4 件挙げた。

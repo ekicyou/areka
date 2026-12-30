@@ -1,16 +1,16 @@
 {
   "feature_name": "update-check-options",
   "created_at": "2026-12-30T14:09:50Z",
-  "updated_at": "2026-12-30T14:09:58Z",
+  "updated_at": "2026-12-30T14:24:35Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
