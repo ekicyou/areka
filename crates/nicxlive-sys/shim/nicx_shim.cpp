@@ -155,8 +155,16 @@ NICX_LAYOUT(NicxTextureStats, 24, 8, NICX_TEXTURE_STATS_FIELDS);
 }
 
 struct NicxRenderer {
-    void* upstream;
-    NicxPuppet* puppet;
+    void* upstream{nullptr};
+    void* user_data{nullptr};
+    NicxCreateTextureFn create_texture{nullptr};
+    NicxUpdateTextureFn update_texture{nullptr};
+    NicxReleaseTextureFn release_texture{nullptr};
+    std::int32_t viewport_width{0};
+    std::int32_t viewport_height{0};
+    NicxPuppet* puppet{nullptr};
+    std::vector<NicxCommand> commands{};
+    std::vector<std::uint16_t> indices{};
 };
 
 struct NicxPuppet {
@@ -204,6 +212,27 @@ bool copy_text(std::string_view text, char* buffer, std::size_t capacity, std::s
 
 void relay_log(const char* message, std::size_t length, void* user_data) {
     gLogReceiver(user_data, message, length);
+}
+
+NicxResult unknown_renderer() noexcept { return failed(NICX_INVALID_ARGUMENT, "NULL or unknown renderer handle"); }
+
+// 上流へ渡す利用者のデータは、shim の NicxRenderer である。
+std::size_t relay_create_texture(int width, int height, int channels, int mip_levels, int format, bool render_target,
+                                 bool stencil, void* user_data) {
+    const auto& renderer = *static_cast<const NicxRenderer*>(user_data);
+    const NicxTextureDesc desc{width, height, channels, mip_levels, format, render_target, stencil};
+    return renderer.create_texture(renderer.user_data, &desc);
+}
+
+void relay_update_texture(std::size_t handle, const std::uint8_t* data, std::size_t length, int width, int height,
+                          int channels, void* user_data) {
+    const auto& renderer = *static_cast<const NicxRenderer*>(user_data);
+    renderer.update_texture(renderer.user_data, handle, data, length, width, height, channels);
+}
+
+void relay_release_texture(std::size_t handle, void* user_data) {
+    const auto& renderer = *static_cast<const NicxRenderer*>(user_data);
+    renderer.release_texture(renderer.user_data, handle);
 }
 
 } // namespace
@@ -265,18 +294,76 @@ NicxResult nicx_set_log_callback(NicxLogFn callback, void* user_data) {
     });
 }
 
+NicxResult nicx_renderer_create(std::int32_t viewport_width, std::int32_t viewport_height, void* user_data,
+                                NicxCreateTextureFn create_texture, NicxUpdateTextureFn update_texture,
+                                NicxReleaseTextureFn release_texture, NicxRenderer** out_renderer) {
+    return guarded([&]() -> NicxResult {
+        if (viewport_width < 1 || viewport_height < 1)
+            return failed(NICX_INVALID_ARGUMENT, "nicx_renderer_create: viewport side is less than 1");
+        if (!create_texture || !update_texture || !release_texture || !out_renderer)
+            return failed(NICX_INVALID_ARGUMENT, "nicx_renderer_create: NULL callback or output");
+
+        auto created = std::make_unique<NicxRenderer>();
+        NicxRenderer* const renderer = created.get();
+        renderer->user_data = user_data;
+        renderer->create_texture = create_texture;
+        renderer->update_texture = update_texture;
+        renderer->release_texture = release_texture;
+        renderer->viewport_width = viewport_width;
+        renderer->viewport_height = viewport_height;
+
+        // 表へ先に載せる。後で載せると、載せるのに失敗したときに上流の Renderer が残る。
+        gRendererTable.emplace(renderer, std::move(created));
+        const UnityRendererConfig config{viewport_width, viewport_height};
+        const UnityResourceCallbacks callbacks{renderer, relay_create_texture, relay_update_texture,
+                                               relay_release_texture};
+        const NicxResult result = guarded([&]() -> NicxResult {
+            if (njgCreateRenderer(&config, &callbacks, &renderer->upstream) != NjgResult::Ok)
+                return failed(NICX_FAILURE, "cannot create the renderer");
+            return NICX_OK;
+        });
+        if (result == NICX_OK) *out_renderer = renderer;
+        else gRendererTable.erase(renderer);
+        return result;
+    });
+}
+
 NicxResult nicx_renderer_destroy(NicxRenderer* renderer) {
     return guarded([&]() -> NicxResult {
-        const auto found = gRendererTable.find(renderer);
-        if (found == gRendererTable.end()) return failed(NICX_INVALID_ARGUMENT, "NULL or unknown renderer handle");
+        // 上流が途中で例外を投げると、同じ Puppet をもう一度は後始末できない。先に表から外して最後まで進める。
+        const auto owned = gRendererTable.extract(renderer);
+        if (owned.empty()) return unknown_renderer();
+        NicxResult unloaded = NICX_OK;
         if (NicxPuppet* puppet = renderer->puppet) {
-            if (njgUnloadPuppet(renderer->upstream, puppet->upstream) != NjgResult::Ok)
-                return failed(NICX_FAILURE, "cannot unload the puppet of the renderer");
-            renderer->puppet = nullptr;
+            unloaded = guarded([&]() -> NicxResult {
+                if (njgUnloadPuppet(renderer->upstream, puppet->upstream) != NjgResult::Ok)
+                    return failed(NICX_FAILURE, "cannot unload the puppet of the renderer");
+                return NICX_OK;
+            });
             gPuppetTable.erase(puppet);
         }
         njgDestroyRenderer(renderer->upstream);
-        gRendererTable.erase(found);
+        return unloaded;
+    });
+}
+
+NicxResult nicx_renderer_render_targets(NicxRenderer* renderer, NicxRenderTargets* out_targets) {
+    return guarded([&]() -> NicxResult {
+        if (!gRendererTable.contains(renderer)) return unknown_renderer();
+        if (!out_targets) return failed(NICX_INVALID_ARGUMENT, "nicx_renderer_render_targets: NULL output");
+        const NjgRenderTargets targets = njgGetRenderTargets(renderer->upstream);
+        *out_targets = {targets.renderFramebuffer, targets.compositeFramebuffer, targets.blendFramebuffer,
+                        targets.viewportWidth, targets.viewportHeight};
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_renderer_texture_stats(NicxRenderer* renderer, NicxTextureStats* out_stats) {
+    return guarded([&]() -> NicxResult {
+        if (!gRendererTable.contains(renderer)) return unknown_renderer();
+        if (!out_stats) return failed(NICX_INVALID_ARGUMENT, "nicx_renderer_texture_stats: NULL output");
+        const TextureStats stats = njgGetTextureStats(renderer->upstream);
+        *out_stats = {stats.created, stats.released, stats.current};
         return NICX_OK;
     });
 }

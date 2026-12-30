@@ -152,8 +152,29 @@ NicxResult nicx_runtime_term(void);
    The callback must not call this API or unwind. */
 NicxResult nicx_set_log_callback(NicxLogFn callback, void* user_data);
 
-/* Unloads the puppet of the renderer if there is one, then destroys the renderer. */
+/* Creates a renderer. Call nicx_runtime_init first. The viewport sides must be 1 or more and the three
+   callbacks must not be NULL; `user_data` may be NULL. `out_renderer` is written only on success.
+   The callbacks receive `user_data` and are called only during the functions of this renderer, for the
+   last time in nicx_renderer_destroy. The texture description and the texture data are valid only during
+   the call; `data` is NULL when `data_length` is 0. The create callback returns the handle of the new
+   texture, unique among the living textures of this renderer, or 0 when it fails.
+   The callbacks must not call this API or unwind. */
+NicxResult nicx_renderer_create(int32_t viewport_width, int32_t viewport_height, void* user_data,
+                                NicxCreateTextureFn create_texture, NicxUpdateTextureFn update_texture,
+                                NicxReleaseTextureFn release_texture, NicxRenderer** out_renderer);
+
+/* Unloads the puppet of the renderer if there is one, then destroys the renderer and has the host release
+   the textures that are left. When the puppet cannot be unloaded cleanly, the renderer is destroyed all the
+   same and the result reports the failed unloading. The handles of the renderer and of its puppet are
+   invalid after this call, whatever the result is. */
 NicxResult nicx_renderer_destroy(NicxRenderer* renderer);
+
+/* Gives the texture handles of the render targets (0 means none) and the viewport of the last frame that
+   was begun. Everything is 0 before the first frame. */
+NicxResult nicx_renderer_render_targets(NicxRenderer* renderer, NicxRenderTargets* out_targets);
+
+/* Gives the numbers of textures that nicxlive has counted for this renderer. */
+NicxResult nicx_renderer_texture_stats(NicxRenderer* renderer, NicxTextureStats* out_stats);
 
 #ifdef __cplusplus
 }
