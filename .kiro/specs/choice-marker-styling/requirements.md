@@ -38,9 +38,11 @@
 | 描画方法 | 「形状がsquareまたはsquare+underlineの場合のみ有効。Win32APIのSetROP2関数で使用できる全オペレータが指定可能。defaultでバルーン設定の標準に戻る」。「R2_」を含まない小文字の名前で書く | `…/choice-marker/f-cursormethod`・`…/f-cursornotselectmethod` |
 | `copypen` | 「cursorbrushcolorの色がそのまま描画される」 | `…/choice-marker/f-cursormethod` |
 | 線の色 | 「矩形枠および下線の色」 | `…/choice-marker/f-cursorpencolor`・`descript/balloon/descript-txt/cursor.pen.color.r` |
-| descript の既定（選択中） | `cursor.style`＝`square`・`cursor.blendmethod`＝`none`・`cursor.brush.color.*`＝0・`cursor.font.color.*`＝0・`cursor.pen.color.*`＝`cursor.font.color.*` | `descript/balloon/descript-txt/cursor.*` |
-| descript の既定（非選択中） | `cursor.notselect.style`＝**不明**・`cursor.notselect.brush.color.*`＝0・`cursor.notselect.font.color.*`＝0・`cursor.notselect.pen.color.*`＝`cursor.notselect.font.color.*` | `descript/balloon/descript-txt/cursor.notselect.*` |
+| descript の既定（選択中） | `cursor.style`＝`square`・`cursor.blendmethod`＝`notmaskpen`・`cursor.brush.color.*`＝127,127,0・`cursor.font.color.*`＝`font.color.*`・`cursor.pen.color.*`＝`cursor.font.color.*`、それもなければ `cursor.brush.color.*` | `descript/balloon/descript-txt/cursor.*` |
+| descript の既定（非選択中） | `cursor.notselect.style`＝`none`・`cursor.notselect.brush.color.*`・`cursor.notselect.font.color.*`・`cursor.notselect.pen.color.*`＝どれも `font.color.*` | `descript/balloon/descript-txt/cursor.notselect.*` |
 | 文字の色と描画方法 | `cursor.font.color.*` は「ラスタオペレーションコマンドが無い場合使用」 | `descript/balloon/descript-txt/cursor.font.color.r` |
+
+descript の既定は、ukadoc が 2026-12-24 に SSP の実装（2.9.53）に合わせて書き直した後の値である。
 
 正典には、非選択中の描画方法を descript で決める項目（`cursor.notselect.blendmethod`）が無い。
 
@@ -50,30 +52,31 @@
 
 | 項目 | 台本のキー | 選択中（書かれていないとき） | 非選択中（書かれていないとき） |
 |---|---|---|---|
-| 形状 | `cursorstyle`／`cursornotselectstyle` | `square` | **`none`**（今と同じく印を出さない・決め 2） |
-| 塗りの色 | `cursorcolor`・`cursorbrushcolor`／`cursornotselectcolor`・`cursornotselectbrushcolor` | 0,0,0 | 0,0,0 |
-| 文字の色 | `cursorfontcolor`／`cursornotselectfontcolor` | 0,0,0（**矩形の中を塗らないとき（重ねた後の形状が `none`・`underline`、または描画方法が `nop`）は、その文字の元の色のまま**・決め 11） | **その文字の元の色のまま**（今と同じ・決め 2） |
-| 線の色 | `cursorpencolor`／`cursornotselectpencolor` | 選択中の文字の色 | 非選択中の文字の色 |
-| 描画方法 | `cursormethod`／`cursornotselectmethod` | `none` | `none` |
+| 形状 | `cursorstyle`／`cursornotselectstyle` | `square` | `none`（印を出さない） |
+| 塗りの色 | `cursorcolor`・`cursorbrushcolor`／`cursornotselectcolor`・`cursornotselectbrushcolor` | 127,127,0 | バルーンの普通の文字の色 |
+| 文字の色 | `cursorfontcolor`／`cursornotselectfontcolor` | **その文字の元の色のまま**（決め 11） | **その文字の元の色のまま**（今と同じ・決め 2） |
+| 線の色 | `cursorpencolor`／`cursornotselectpencolor` | 書かれた選択中の文字の色、それも無ければ選択中の塗りの色 | バルーンの普通の文字の色 |
+| 描画方法 | `cursormethod`／`cursornotselectmethod` | **`none`**（決め 1） | `none` |
 
 選択中の `cursor.*` が 1 つも書かれていないバルーンでは、今と同じ反転の印（塗り＝バルーンの文字の色・文字＝その補色）を選択中の定義の値とし、線の色は塗りと同じにする（枠が見た目に出ない）。実行時の値によって塗りの矩形を描かなくなるときは、文字の色を補色にせず、その文字の元の色のままにする（補色だけが残ると、背景に紛れて読めなくなる）。
 
 ### 今と変わる所（台本に `\f[cursor*]` が無くても変わるもの）
 
+- 選択中の `cursor.*` を一部だけ書いたバルーンでは、書かれていない塗りの色が黒から 127,127,0 に、書かれていない文字の色が黒から元の色に変わる。色の一部の成分だけを書いたときも、残りの成分が正典の既定に変わる。検体と同梱のバルーンに、当てはまる物は無い。
 - `cursor.style` が矩形の形で、線の色が塗りの色と違うバルーンでは、選択中の印に枠が出る。検体の `emo2`・`StayseeBalloon`・`claudia`・`bottle` と、同梱の `areka-balloon` が当てはまる。
-- `cursor.style` に下線の形を書いたバルーンでは、下線が出る。`underline` では塗りが消え、`cursor.font.color.*` が無ければ文字は元の色のままになる（`\f[color,default.cursor]` も普通の文字の色になる）。
+- `cursor.style` に下線の形を書いたバルーンでは、下線が出る。`underline` では塗りが消える。
 - `cursor.notselect.*` を書いたバルーンでは、非選択中の選択肢の見た目が変わる。検体の `claudia` は、非選択中の文字の色が定義の色になる。同梱のぱすたさんのバルーン `pasta_tategaki` は、枠と塗りが同じ色で、非選択中の文字も普通の文字と同じ色なので、普通の選択肢は変わらない。台本の `\f[color,…]` で色を付けた選択肢だけが、非選択中に定義の色になる（決め 7）。
 - `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、選択中の文字の色が変わる（決め 6）。
 - `cursor.blendmethod` に `black`・`white`・`notcopypen`・`nop` を書いたバルーンでは、塗りが変わる（決め 1）。
 - 台本の `\f[color,default.cursornotselect]` は、今は選択中の文字の色になるが、非選択中の文字の色になる。
 - `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、台本の `\f[color,default.cursor]` が、普通の文字の色でなく定義の色になる。
 
-### areka の決め（2026-12-23 開発者の承認）
+### areka の決め（2026-12-23 開発者の承認。1・2・11 は、書き直された ukadoc に合わせて 2026-12-31 に改めた）
 
 `brief.md` と正典だけでは決まらず、要件の話し合いで決めたこと。
 
-1. **描画方法の再現の範囲**: 描く先の色に依らない 5 つ（`black`・`white`・`copypen`・`notcopypen`・`nop`）だけを正典どおりに描き、残りの 11 は `none` と同じ描き方へ縮退して記録する。`anchor-style-canon` も同じ決めを使う。同梱の `areka-balloon` と検体の `bottle` は `cursor.blendmethod,mergepennot` を書いているので、縮退の側に入り、塗りと文字の色は今と変わらない。`mergepennot` は、白い地の上では計算の結果が塗りの色と同じになる。正典は `cursor.font.color.*` を「ラスタオペレーションコマンドが無い場合使用」と書くが、描画方法が在っても文字の色の指定を使う。（要件 4）
-2. **非選択中の指定が無いとき**: 形状は `none`、文字は元の色のままにする。正典は形状の既定を「不明」、文字の色の既定を 0（黒）と書く。黒にすると、文字の色だけを決めた暗い色のバルーンで選択肢が読めなくなる。（要件 2）
+1. **描画方法の再現の範囲**: 描く先の色に依らない 5 つ（`black`・`white`・`copypen`・`notcopypen`・`nop`）だけを正典どおりに描き、残りの 11 は `none` と同じ描き方へ縮退して記録する。`anchor-style-canon` も同じ決めを使う。同梱の `areka-balloon` と検体の `bottle` は `cursor.blendmethod,mergepennot` を書いているので、縮退の側に入り、塗りと文字の色は今と変わらない。`mergepennot` は、白い地の上では計算の結果が塗りの色と同じになる。正典は `cursor.font.color.*` を「ラスタオペレーションコマンドが無い場合使用」と書くが、描画方法が在っても文字の色の指定を使う。描画方法が書かれていないときの正典の既定 `notmaskpen` も縮退の側の名前なので、`none` として描き、記録は残さない。（要件 4）
+2. **非選択中の指定が無いとき**: 形状は正典どおり `none`、文字は元の色のままにする。正典の文字の色の既定は `font.color.*` で、色を付けていない選択肢では同じ色になる。台本の `\f[color,…]` で付けた色は残る。（要件 2）
 3. **descript の非選択中の指定を範囲に入れる**: `\f[cursornotselect*,default]` の戻り先になるため。影の 8 行（`cursor.font.shadow*`・`cursor.notselect.font.shadow*`）は範囲に入れない。（要件 2）
 4. **実行時の値が効く範囲**: `\f[cursor*]` より後に書いた選択肢だけに効き、表示済みの選択肢は変えない。1 つの台本の中で選択肢ごとに印を変えられる。（要件 1）
 5. **アンカーのホバー**: 定義の値から決まる選択中の印を、選択肢と同じく使う。実行時の値と非選択中の値はアンカーに効かせない。（要件 6）
@@ -82,7 +85,7 @@
 8. **`disable` の一括**: `\f[disable]` は、印を定義の値へ戻す（無効表示用の印は作らない）。（要件 1）
 9. **縦書きの下線の側**: `\f[underline,1]` の下線の今の位置（列の左側）に合わせる。`brief.md` は列の右側と書くが、文字の下線は左に出ることが `doc/compat-architecture.md` に記録されている。（要件 3）
 10. **既存のバルーンに枠が出る**: 正典どおり、線の色が塗りの色と違えば枠を出す。太さと位置は正典に無いので、画像の 1 画素・矩形の内側とする。（要件 3）
-11. **文字の色が書かれていないときの黒は、塗るときだけ**: 正典の既定は 0（黒）だが、塗りが無いのに文字だけ黒くすると、暗い色のバルーンで読めなくなる。反転の印（要件 2.5）と同じ決めにする。`\f[color,default.cursor]` の色と、書かれていない線の色は、定義の値だけで描いたときに塗るかどうかで決める。（要件 2）
+11. **選択中の文字の色が書かれていないときも、元の色のまま**: 決め 2 と同じ形にする。正典の既定は `font.color.*` で、違いが出るのは台本の `\f[color,…]` で色を付けた選択肢だけである。（要件 2）
 
 ## Boundary Context
 
@@ -132,7 +135,7 @@
 1. The areka の文字の層 shall 選択中の印の定義の値を、`cursor.style`・`cursor.brush.color.*`・`cursor.pen.color.*`・`cursor.font.color.*`・`cursor.blendmethod` から決める。
 2. The areka の文字の層 shall 非選択中の印の定義の値を、`cursor.notselect.style`・`cursor.notselect.brush.color.*`・`cursor.notselect.pen.color.*`・`cursor.notselect.font.color.*` から決める。
 3. If 項目が書かれていないとき, then the areka の文字の層 shall その項目に「値の決まり方」の表の値を使う。
-4. If 1 つの色の R・G・B のうち一部だけが書かれているとき, then the areka の文字の層 shall 書かれていない成分に、塗りと文字の色では 0 を、線の色では同じ状態の文字の色の同じ成分を使う。
+4. If 1 つの色の R・G・B のうち一部だけが書かれているとき, then the areka の文字の層 shall 書かれていない成分に、選択中の塗りの色では 127,127,0 の、非選択中の塗りの色と両方の状態の文字の色ではバルーンの普通の文字の色の、選択中の線の色では書かれた `cursor.font.color.*`（無ければ選択中の塗りの色）の、非選択中の線の色ではバルーンの普通の文字の色の、それぞれ同じ成分を使う。
 5. Where バルーンが選択中の `cursor.*` を 1 つも書いていない, the areka の文字の層 shall 選択中の印を今と同じ反転の見た目で描く。ただし、実行時の値によって塗りの矩形を描かなくなるときは、文字をその元の色のままで描く。
 6. When 面ごとの設定ファイルが `cursor.*` か `cursor.notselect.*` を書いているとき, the areka の文字の層 shall その面では、descript.txt の値より面ごとの設定ファイルの値を優先する。
 7. If `cursor.style` か `cursor.notselect.style` の値が正典の 4 つ（大文字と小文字は区別しない）のどれでもないとき, then the areka の文字の層 shall その項目が書かれていないときの形状で描き、バルーンの名前と元の値を警告に残す。

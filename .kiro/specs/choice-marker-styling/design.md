@@ -297,7 +297,7 @@ pub enum MarkerFont {
     /// その文字の元の色のまま。
     Original,
     Fixed(Rgb),
-    /// 矩形を塗るときだけこの色（反転の印と、文字の色が書かれていない選択中の印）。塗らないときは元の色のまま。
+    /// 矩形を塗るときだけこの色（反転の印）。塗らないときは元の色のまま。
     OnFill(Rgb),
 }
 
@@ -307,8 +307,7 @@ pub struct MarkerDef {
     pub shape: MarkerShape,
     pub brush: Rgb,
     pub font: MarkerFont,
-    /// 書かれていない成分は、定義の文字の色（`text_or(元の色)`）の同じ成分。
-    pub pen: [Option<u8>; 3],
+    pub pen: Rgb,
     pub method: MarkerMethod,
 }
 
@@ -323,9 +322,9 @@ pub struct ChoicePaint {
 }
 
 impl MarkerDef {
-    /// 上書きを重ねて描く結果を決める。`original` はその選択肢の文字の元の色。
-    pub fn paint(&self, over: &MarkerOverride, original: Rgb) -> ChoicePaint;
-    /// 定義の値だけで描いたときの文字の色。`Original` と、定義の値で塗らない `OnFill` は `plain`。
+    /// 上書きを重ねて描く結果を決める。
+    pub fn paint(&self, over: &MarkerOverride) -> ChoicePaint;
+    /// 定義の値だけで描いたときの文字の色。`Original` は `plain`。
     pub fn text_or(&self, plain: Rgb) -> Rgb;
 }
 ```
@@ -333,7 +332,7 @@ impl MarkerDef {
 `MarkerDef::paint` の決まり:
 
 1. `shape`・`brush`・`method` は、上書きが在ればそれ、無ければ定義の値。
-2. `pen` は、上書きが在ればそれ。無ければ定義の値で、欠けた成分は**定義の**文字の色（`text_or(original)`）から取る（上書きした文字の色・形状・描画方法は使わない・要件 1.1）。
+2. `pen` も同じ。書かれていない線の色は `ResolvedChoiceStyle::resolve` が定義の値だけで決めておくので、上書きした塗りや文字の色は影響しない（要件 1.1）。
 3. `fill` は、形状に矩形が在るときだけ `method.fill(brush)`。
 4. `frame` は、形状に矩形が在り、`fill` が `Some(pen)` でないときだけ `Some(pen)`。塗らないとき（`nop`）は枠を描く。
 5. `underline` は、形状に下線が在るときだけ `Some(pen)`。
@@ -391,8 +390,8 @@ impl ResolvedChoiceStyle {
 }
 
 /// 選択肢の列と 1:1 の描く結果。
-pub fn choice_paints(spans: &[ChoiceSpan], hover: Option<usize>, style: &ResolvedChoiceStyle,
-    looks: &GlyphStyles<'_>) -> Vec<ChoicePaint>;
+pub fn choice_paints(spans: &[ChoiceSpan], hover: Option<usize>, style: &ResolvedChoiceStyle)
+    -> Vec<ChoicePaint>;
 
 pub fn decorate_canvas(canvas: ContentCanvas, segments: &[LineChoiceSegment],
     paints: &[ChoicePaint], region: &TextRegion, mode: WritingMode, bands: &[LineBand])
@@ -411,18 +410,18 @@ pub(crate) fn cursor_fallbacks(model: &BalloonModel) -> Vec<CursorFallback>;
 選択中の定義の値:
 
 - 選択中の `cursor.*` が 1 つも無ければ反転の印: `Square`・塗り＝`font_color`・線＝`font_color`・文字＝`OnFill(補色)`・`Plain`。`cursor.notselect.*` の有無は見ない。
-- 1 つでも在れば、形状の既定は `Square`、塗りの欠けた成分は 0。文字は、色が 1 成分でも在れば `Fixed`（欠けた成分は 0）、1 つも無ければ `OnFill(0,0,0)`。塗るかどうかは `paint` が、上書きを重ねた後の形状と描画方法で決める（要件の決め 11）。
+- 1 つでも在れば、形状の既定は `Square`、塗りの欠けた成分は 127,127,0 の同じ成分、描画方法の既定は `Plain`（記録なし）。文字は、色が 1 成分でも在れば `Fixed`（欠けた成分は `font_color` の同じ成分）、1 つも無ければ `Original`（要件の決め 11）。線の欠けた成分は、`cursor.font.color.*` の同じ成分が書かれていればそれ、無ければ決まった塗りの同じ成分。
 
 非選択中の定義の値:
 
-- 形状の既定は `None`、塗りの欠けた成分は 0、描画方法はいつも `Plain`（正典に項目が無い）。
-- 文字は、色が 1 成分でも在れば `Fixed`、1 つも無ければ `Original`。
+- 形状の既定は `None`、塗りと線の欠けた成分は `font_color` の同じ成分、描画方法はいつも `Plain`（正典に項目が無い）。
+- 文字は、色が 1 成分でも在れば `Fixed`（欠けた成分は `font_color` の同じ成分）、1 つも無ければ `Original`。
 
 `choice_paints` の決まり:
 
-- `hover` が自分の番号なら `style.selected.paint(&span.marker.selected, 元の色)`。種類は問わない（要件 6.1）。`hover` は、済んだ選択肢を除いた後の値を受け取る（今の `frame_key` のまま・要件 3.13）。
+- `hover` が自分の番号なら `style.selected.paint(&span.marker.selected)`。種類は問わない（要件 6.1）。`hover` は、済んだ選択肢を除いた後の値を受け取る（今の `frame_key` のまま・要件 3.13）。
 - それ以外の選択肢は `style.not_selected.paint(…)`、それ以外のアンカーは `ChoicePaint::default()`（要件 6.3）。
-- **元の色**は、範囲の先頭の字の見た目の色（`looks.look_of(glyph_range.start).color`）。`\q` の字は 1 回の追記で同じ見た目になるので 1 色に決まる。字ごとに色の違う範囲（アンカーと、これからの `\__q`）でも、線の色は先頭の字の色 1 つにする。文字の側は `text: None` なので、字ごとの色が残る。
+- `ChoicePaint.text` が `None` なら、字ごとの元の色が残る。字の見た目は引かない。
 
 `draw.rs` の `resolve_with_background` は、`cursor_text` を `ResolvedChoiceStyle::cursor_text(color)` から取る。定義の値で塗らないバルーンでは、普通の文字の既定の色になる（要件 5.4・5.5）。
 
@@ -552,7 +551,7 @@ pub(super) fn warn_cursor_fallback(balloon: &str, now: &[CursorFallback],
 | 定義の色が数でない | 書かれていない成分とみなす | 今の読み手が残す（`get_scalar`） |
 | 筆・下線の幾何・効果の設定の失敗 | そのフレームを見送り、行の覚えを捨てる | 今の `device_err` と `forget` の道 |
 
-panic する道は足さない。`looks.look_of` は範囲の外で既定の見た目を返すので、空の範囲（`text` が空の選択肢）でも落ちない。
+panic する道は足さない。`choice_paints` は字の範囲を引かないので、空の範囲（`text` が空の選択肢）でも落ちない。
 
 ## Testing Strategy
 
@@ -567,13 +566,13 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 
 場面は、反転の印・線の色が塗りと同じ `square`・`cursor.style,none`・アンカーの 4 つを、マウスが無い／乗ったで分け、横書きと縦書き・拡大率 1.0 と 1.25 で描く。加えて、途中の字のある選択肢と箱を 1 つずつ描く。
 
-画素は GPU と書体で変わるので、書き出した絵はリポジトリに入れない。後まで残る見張りは純粋層に置く。変更の前の `ResolvedChoiceStyle::paint` が返した（塗り, 文字）を表として書き写し、同じ定義の `ChoicePaint` が `fill` と `text` で一致し、`frame` と `underline` が `None` であることを確かめる（要件 7.4）。
+画素は GPU と書体で変わるので、書き出した絵はリポジトリに入れない。後まで残る見張りは純粋層に置く。変更の前の `ResolvedChoiceStyle::paint` が返した（塗り, 文字）を、要件の「今と変わる所」に当たらない定義について表として書き写し、同じ定義の `ChoicePaint` が `fill` と `text` で一致し、`frame` と `underline` が `None` であることを確かめる（要件 7.4）。
 
 ### 純粋層
 
 - 10 項目 × 定義の有無 × 上書きの有無 × `default` での復帰を、`apply_font_tag` → `MarkerDef::paint` で確かめる。片方の状態の上書きが、もう片方を変えないことも見る（7.1・1.1〜1.4）。
 - 17 個の名前それぞれの塗る色と縮退の有無。大文字を台本で拒み、定義で受けること（7.3・4.1〜4.4・4.9）。
-- 書かれていない項目: 色の一部だけ・`style,none` で文字の色が無い・線の色が無く文字の色を台本で変えた・反転の印で形状だけを `underline` に変えた・文字の色の無い `square` の定義を台本で `none`・`underline`・`nop` に変えた（文字が元の色になる）・`style,none` の定義を台本で `square` に変えた（文字が黒になる）（1.1・2.3〜2.5）。
+- 書かれていない項目: 色の一部だけ・`style,none` で文字の色が無い・線の色が無く文字の色を台本で変えた・反転の印で形状だけを `underline` に変えた・`square` だけの定義（塗りと線が 127,127,0 で枠は出ず、文字は元の色のまま）・塗りも文字も無い定義の塗りを台本で変えた（線は 127,127,0 のまま枠として出る）・非選択中の `square` だけの定義（塗りと線が普通の文字の色）（1.1・2.3〜2.5）。
 - 値の誤り: 無い・多い・読めない・塗りと線の色に `default.cursor`。項目が変わらず、記録が 1 件になること（5.1〜5.8）。
 - `\f[color,default.cursornotselect]` の新しい色（5.5。今の期待値 `look_font_tag_value_tests.rs` の 261 行目を直す）。
 - `\f[cursorstyle,…]` の後の普通の字の番号が 0 のままであること（2.8）。流れの `\s` で別の場所へ移した字でも同じになること。
@@ -667,12 +666,12 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 | # | 決め | 直す所 |
 |---|---|---|
 | 1 | 反転の印のバルーンで `\f[cursorcolor,…]` だけを書くと、線はバルーンの文字の色のまま枠として見える（要件の「当該の項目だけ」のとおり） | `ResolvedChoiceStyle::resolve` の反転の印の `pen` |
-| 2 | 「元の色のまま」の文字に従う線の色は、範囲の先頭の字の色 1 つ | `choice_paints` |
+| 2 | 書かれていない線の色は、定義の値だけで決める（正典の書き直しに合わせて 2026-12-31 に改めた） | `ResolvedChoiceStyle::resolve` の `pen` |
 | 3 | アンカーが選択肢を包むときは、中の選択肢の印が上 | `marker_ranges` と `bands` の順 |
 | 4 | 途中の字では、矩形と枠は不透明、下線は字と同じ濃さと動き | `line_pieces`・`bake_fade_tile` |
 | 5 | バルーンが替わった後に足す選択肢では、語で書いた色を新しい定義で引き直す | `Decoration::rebase`（ほかの `\f` も一緒に変わる） |
 | 6 | 変更の前の画素はリポジトリに入れず、同じ PC での前後の比べと、純粋層の表で見張る | `choice_marker_pixels_test.rs` |
-| 7 | 文字の色が書かれていない選択中の印は、矩形を塗るときだけ黒にする | `ResolvedChoiceStyle::resolve` の `font` |
+| 7 | 文字の色が書かれていない選択中の印は、文字を元の色のままにする（同上） | `ResolvedChoiceStyle::resolve` の `font` |
 | 8 | 流れの `\s` で別の場所へ移る選択肢は、字と同じ決まりで、移った先の今の上書きに合わせる | `state_reroute.rs` の `take_spans` |
 
 危険:
