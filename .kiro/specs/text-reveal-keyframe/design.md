@@ -363,7 +363,7 @@ pub fn load_balloon_keyframes(balloon_dir: &Path, label: &str) -> Arc<KeyframeTa
 2. `split_keyframes` → `KeyframeTable::read`。
 3. `unclosed` と `KeyframeIssue` を、1 件ずつ `warn!` で出す。欄は `balloon`（名前）、文はファイル名・行の番号・見出し・原文・理由。ブレスが無ければ `debug!` も出さない（1.3）。
 
-**置き場を替えるとき**: SSP がブレスで壊れたら、1 の読むファイルを `keyframes.txt` に替える。この関数の中だけで済む。`split_keyframes` を通す 3 か所は、ブレスの無い `descript.txt` をそのまま返すので、残しても害は無い。面ごとの設定ファイルは今も読まない（3.7）。
+**置き場を替えるとき**: SSP がブレスで壊れたら、1 の読むファイルを `keyframes.txt` に替える。この関数の中だけで済む。`split_keyframes` を通す 4 か所は、ブレスの無い `descript.txt` をそのまま返すので、残しても害は無い。面ごとの設定ファイルは今も読まない（3.7）。
 
 `ScopeBalloonDefinitions` に `keyframes: Arc<KeyframeTable>` を足す。`single` と読み込みは既定の表を入れ、`with_keyframes(self, Arc<KeyframeTable>) -> Self` で替える。
 
@@ -635,7 +635,7 @@ SSP の測りで見ること: ブレスの前と後ろのキー・中の行と�
 **単体**
 - `keyframe_track_tests`: 今の `DolaRuntime` と同じ頼みで刻み、値・当て具合・終わりが等しい（遅れの正と負・長さ 0・倍率・間・`fill-mode`・`default` の点・組の値・無限）。範囲の間は 1 回なら受け、2 回以上は `RandomIterationDelay`。`sample` が確保しない。
 - `stack_tests`: 重ね方の表の 3 行を、当て具合 0・0.5・1・1.2 で確かめる。始まりが `default` の `replace` が、前の答えから動き出す（5.10・5.11）。
-- `keyframe_split_tests`: 同じ文字の `surfaces.txt` と同じ表になる。前後と見出しの間のキーが残る。閉じていない 2 つの形。ブレスの中の `font.height` が残りに無い。`{` の無い本文は借用のまま（1.3・3.1〜3.4・3.6）。
+- `keyframe_split_tests`: 同じ文字の `surfaces.txt` を読んだときと、ブレスの転記（見出し・行・行の番号）が同じになる。前後と見出しの間のキーが残る。閉じていない 2 つの形。ブレスの中の `font.height` が残りに無い。`{` の無い本文は借用のまま（1.3・3.1〜3.4・3.6）。
 - `reveal_fade_tests`: 2 の 8・10〜12 と 7 の 3 の並びを表で確かめる。`fade,150,2段跳ね`・`fade,150ms`・`fade,2段跳ね`・`ぽよん,hop`・`none,ぽよん`。
 - `reveal_keyframe_tests`: 受ける `target` と受けない `target`、`em` と `px` の混ざった点、`%` と `em` が等しいこと、`alpha` の行き過ぎ、10 秒ちょうどと 100ns 越え、`delay`・`rate` の在る定義の長さの上書き、合成の長さ違い、`fill-mode` 4 種、長さ 0（`delay,200ms` と `backwards` の在る定義と、それを含む合成でも動かない）と全体より長い負の `delay`（2 の 4〜6・5 の 1〜4・9〜11・6 の 2〜13）。
 - `reveal_lookup_tests`: 探す順の全部の枝（キーと台本 × バルーンと箱 × 在る・無い・使えない・`hop`）、同じ指示が場所ごとに違う定義になること、表の入れ替えで引き直すこと、記録が組ごとに 1 件で、静かに引いた分が後で 1 件だけ出ること、覚えが当たれば確保しないこと（4 の 1〜8・7 の 1・2・4）。
@@ -647,7 +647,7 @@ SSP の測りで見ること: ブレスの前と後ろのキー・中の行と�
 - 倍率だけが違う 2 つの `LineFade` が等しくなく、`same_pictures` は真（`viewbox_fade_tests.rs` に足す）。
 
 **実行系**
-- `balloon_keyframes_tests`: 記録の欄・件数。面ごとのファイルのブレスが定義にならない（3.5・3.7・3.8）。
+- `balloon_keyframes_tests`: 同じ文字の `surfaces.txt` の転記から作った表と等しい（3.1・3.2）。記録の欄・件数。面ごとのファイルのブレスが定義にならない（3.5・3.7・3.8）。
 - `switch_keyframe_tests`: 装着・バルーンの切り替え・シェルの切り替え・面の切り替えで、文字の層の表が正しい物になる。面の切り替えでは記録が増えない（4.8・7.4）。
 - 名前・DPI・説明書の読み手が、ブレスの中の `name`・`dpi`・`readme` を読まない（3.3。`catalog`・`source`・`readme_load` の今のテストのファイルに足す）。
 - 6 つの読み手のそれぞれで、ブレスの無い `descript.txt`（ほかの見出しのブレスだけが在る物を含む）の読みと記録が、この spec の前と同じになる（1.3）。
