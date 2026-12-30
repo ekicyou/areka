@@ -632,6 +632,6 @@ pub(crate) const IGNORED_ORIGIN_MESSAGE: &str = "origin に指定した文字の
 pub(crate) const FONT_HEIGHT_ZERO: &str =
     "font.height が 0（DirectWrite fontsize は正値必須）のため既定値 12 へフォールバックする";
 
-/// ROP 系の飾りの警告。
-pub(crate) const ROP_FALLBACK_MESSAGE: &str =
-    "cursor.blendmethod ROP 系は M1 未対応: none 扱い（色ベース描画）へ縮退";
+/// 選択肢の印の定義の値の警告。
+pub(crate) const CURSOR_FALLBACK_MESSAGE: &str =
+    "バルーンの定義の選択肢の印の値は、そのとおりには描けないので既定で描く";

@@ -24,11 +24,12 @@
 //! 1 スパンのグリフ範囲が折返し境界を跨ぐ場合、跨いだ行ごとに 1 つの [`LineChoiceSegment`] を
 //! 出す（`\q` は emo2 正典上は自動折返ししないが、構造的に正しく扱う）。
 
-use areka_parsers::balloon::{BalloonCursor, CursorColor};
+use areka_parsers::balloon::{BalloonCursor, BalloonModel, CursorColor};
 
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::color::{
-    ChoicePaint, CursorText, MarkerDef, MarkerFont, MarkerMethod, MarkerShape, Rgb,
+    ChoicePaint, CursorText, MarkerDef, MarkerFont, MarkerMethod, MarkerShape,
+    REASON_METHOD_NEEDS_BACKGROUND, Rgb,
 };
 use crate::layout::{GlyphMetrics, LineRect, PositionedLine};
 use crate::region::{ScaleContract, TextRegion};
@@ -616,7 +617,7 @@ impl ResolvedChoiceStyle {
     ///   ほかは `font_color` の同じ成分。色の無い文字は元の色のまま。
     ///
     /// 記録は出さない（解き直し 1 回で 2 度呼ばれ、置き場の名前も知らない）。元の値は
-    /// [`CursorFallback::of`] が取り出し、登録の側が警告する。
+    /// [`cursor_fallbacks`] が取り出し、登録の側が警告する。
     pub fn resolve(
         selected: &BalloonCursor,
         not_selected: &BalloonCursor,
@@ -709,57 +710,56 @@ fn color_unspecified(c: CursorColor) -> bool {
     c.r().is_none() && c.g().is_none() && c.b().is_none()
 }
 
-/// 選択肢の飾りの縮退した元の値（純粋）。
+/// 定義の形状が 4 つの語のどれでもない（定義の値は大小を問わないので、`\f` の側の理由とは分ける）。
+pub(crate) const REASON_UNKNOWN_DEFINED_SHAPE: &str = "未知の形状";
+/// 定義の描画方法が 17 個の名前のどれでもない（大小を問わない）。
+pub(crate) const REASON_UNKNOWN_DEFINED_METHOD: &str = "未知の描画方法";
+
+/// 定義に書かれた値のうち、そのとおりに描けないもの。
 ///
 /// [`ResolvedChoiceStyle::resolve`] は縮退しても記録を出さない。登録の側が本値を置き場ごとに
 /// 覚え、値が決まったとき（新しく在り、前と違うとき）に警告を 1 件出す。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CursorFallback {
-    /// none 以外の cursor.blendmethod の値（ROP 系・none 扱いで描く）。
-    pub(crate) blendmethod: Option<String>,
-    /// 下線系の cursor.style の値。
-    pub(crate) underline_style: Option<String>,
-    /// 正典の 4 つ（square・underline・square+underline・none）のどれでもない cursor.style の値
-    /// （ukadoc は知らない値の扱いを書かないので、既定の square で描く）。
-    pub(crate) unknown_style: Option<String>,
+    pub(crate) key: &'static str,
+    pub(crate) value: String,
+    pub(crate) reason: &'static str,
 }
 
-impl CursorFallback {
-    /// `cursor.*` から縮退した元の値を取り出す（純粋）。下線系は [`style_has_underline`] の、
-    /// 知らない style は [`is_canon_style`] の、ROP 系は [`rop_blendmethod`] の 1 か所だけで判定する。
-    pub(crate) fn of(cursor: &BalloonCursor) -> CursorFallback {
-        CursorFallback {
-            blendmethod: rop_blendmethod(cursor).map(str::to_string),
-            underline_style: cursor
-                .style()
-                .filter(|s| style_has_underline(s))
-                .map(str::to_string),
-            unknown_style: cursor
-                .style()
-                .filter(|s| !is_canon_style(s))
-                .map(str::to_string),
-        }
-    }
-}
-
-/// `cursor.blendmethod` が ROP 系（在って `none` でない・大小無視）ならその値を返す。
-fn rop_blendmethod(cursor: &BalloonCursor) -> Option<&str> {
-    cursor
-        .blendmethod()
-        .filter(|bm| !bm.eq_ignore_ascii_case("none"))
-}
-
-/// `cursor.style` が正典の値（`square`・`none`・underline 系）かを判定する（大小無視）。
-fn is_canon_style(style: &str) -> bool {
-    style.eq_ignore_ascii_case("square")
-        || style.eq_ignore_ascii_case("none")
-        || style_has_underline(style)
-}
-
-/// `cursor.style` が underline 系（`underline`／`square+underline`）かを判定する（大小無視の完全一致・
-/// `underlined` のような正典に無い値は知らない値として [`is_canon_style`] の側で拾う）。
-fn style_has_underline(style: &str) -> bool {
-    style.eq_ignore_ascii_case("underline") || style.eq_ignore_ascii_case("square+underline")
+/// 知らない形状（選択中と非選択中）と、縮退するか知らない描画方法を、元の値つきで返す（純粋）。
+///
+/// 値の読み方は [`marker_def`] と同じ（小文字に直して引く）。
+pub(crate) fn cursor_fallbacks(model: &BalloonModel) -> Vec<CursorFallback> {
+    let shape = |key, cursor: &BalloonCursor| {
+        let value = cursor.style()?;
+        MarkerShape::parse(&value.to_ascii_lowercase())
+            .is_none()
+            .then(|| CursorFallback {
+                key,
+                value: value.to_string(),
+                reason: REASON_UNKNOWN_DEFINED_SHAPE,
+            })
+    };
+    let method = model.cursor().blendmethod().and_then(|value| {
+        let reason = match MarkerMethod::parse(&value.to_ascii_lowercase()) {
+            None => REASON_UNKNOWN_DEFINED_METHOD,
+            Some(MarkerMethod::Fallback) => REASON_METHOD_NEEDS_BACKGROUND,
+            Some(_) => return None,
+        };
+        Some(CursorFallback {
+            key: "cursor.blendmethod",
+            value: value.to_string(),
+            reason,
+        })
+    });
+    [
+        shape("cursor.style", model.cursor()),
+        shape("cursor.notselect.style", model.cursor_notselect()),
+        method,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[cfg(test)]

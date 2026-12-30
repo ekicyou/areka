@@ -17,10 +17,11 @@ use tracing::Level;
 use wintf::ecs::color::ComposeMode;
 
 use super::test_support::{
-    ROP_FALLBACK_MESSAGE, balloon_model_of, capture_checked, spawn_reserved_slot,
+    CURSOR_FALLBACK_MESSAGE, balloon_model_of, capture_checked, spawn_reserved_slot,
 };
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
-use crate::color::mix_disabled;
+use crate::choice::{REASON_UNKNOWN_DEFINED_METHOD, REASON_UNKNOWN_DEFINED_SHAPE};
+use crate::color::{REASON_METHOD_NEEDS_BACKGROUND, mix_disabled};
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::look::LookLayers;
 use crate::place::PlaceKey;
@@ -233,51 +234,66 @@ fn resolve_is_resolve_with_a_white_background() {
 
 // ══ 選択肢の飾りの警告は置き場ごとに値が決まったときだけ ══
 
-/// 下線系の飾りの警告の文言。
-const UNDERLINE_FALLBACK: &str = "cursor.style underline 系は M1 未対応: SquareFill へ縮退";
-
-/// `cursor.style` と `cursor.blendmethod` を書いたバルーン（色は在る＝未指定バルーンでない）。
-fn cursor_model(style: &str, blendmethod: &str) -> BalloonModel {
-    styled_model().with_cursor(BalloonCursor::new(
-        Some(style.to_string()),
-        CursorColor::new(Some(105), Some(25), Some(25)),
-        CursorColor::new(Some(105), Some(25), Some(25)),
-        CursorColor::new(Some(255), Some(255), Some(255)),
-        Some(blendmethod.to_string()),
-    ))
+/// 選択中と非選択中の `cursor.style` と `cursor.blendmethod` を書いたバルーン
+/// （色は在る＝未指定バルーンでない）。
+fn cursor_model(style: &str, notselect_style: &str, blendmethod: &str) -> BalloonModel {
+    let color = CursorColor::new(Some(105), Some(25), Some(25));
+    let cursor = |style: &str, blendmethod: Option<&str>| {
+        BalloonCursor::new(
+            Some(style.to_string()),
+            color,
+            color,
+            color,
+            blendmethod.map(str::to_string),
+        )
+    };
+    styled_model()
+        .with_cursor(cursor(style, Some(blendmethod)))
+        .with_cursor_notselect(cursor(notselect_style, None))
 }
 
-/// 本文が `message` の `warn` だけを拾う。
-fn warns<'a>(events: &'a [CapturedEvent], message: &str) -> Vec<&'a CapturedEvent> {
+/// 警告の (key, value, reason)。`balloon` の欄は装着前に入れた名前。
+fn fallbacks(events: &[CapturedEvent]) -> Vec<(&str, &str, &str)> {
     events
         .iter()
-        .filter(|e| e.level == Level::WARN && e.message() == message)
+        .filter(|e| e.level == Level::WARN && e.message() == CURSOR_FALLBACK_MESSAGE)
+        .map(|e| {
+            assert_eq!(e.field_str("balloon"), Some("飾りの検体"));
+            let field = |name| e.field_str(name).expect("欄が在る");
+            (field("key"), field("value"), field("reason"))
+        })
         .collect()
 }
 
-/// ROP 系と下線系のバルーンを名前を入れて装着すると 2 つの `warn` が
-/// 1 件ずつ（`balloon` の欄が入れた名前）。値の同じ再追従 3 回で 0 件、拡大率の変わる再追従でも
-/// 0 件、`blendmethod` だけ `xor` に替えた再追従で ROP 系だけ 1 件。
+/// 知らない形状（選択中と非選択中）と縮退する描画方法は、装着で 1 件ずつ。値の同じ再追従と
+/// 拡大率の変わる再追従（作り直し）では 0 件。値の替わった項目だけがもう 1 件出る。
 ///
-/// 較正: 前の値を直の登録口の後に読む誤りを再現すると、拡大率の変わる再追従（作り直し）で
-/// 2 件とも出直して赤になる。
+/// 較正: 前の値を直の登録口の後に読む誤りを再現すると、拡大率の変わる再追従で出直して赤になる。
 #[test]
 fn cursor_fallback_warns_once_per_place_when_the_value_is_decided() {
     let mut world = World::new();
     let (bind, actor) = binding(&mut world);
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
     rt.set_balloon_label(&actor, "飾りの検体".to_string());
-    let model = cursor_model("underline", "mergepennot");
+    let model = cursor_model("squre", "Sqare", "MergePenNot");
 
     let ((), attached) = capture(|| rt.register_actor_binding(actor.clone(), bind, &model));
-    let rop = warns(&attached, ROP_FALLBACK_MESSAGE);
-    let underline = warns(&attached, UNDERLINE_FALLBACK);
-    assert_eq!(rop.len(), 1, "装着で ROP 系の warn が 1 件");
-    assert_eq!(underline.len(), 1, "装着で下線系の warn が 1 件");
-    assert_eq!(rop[0].field_str("balloon"), Some("飾りの検体"));
-    assert_eq!(rop[0].field_str("blendmethod"), Some("mergepennot"));
-    assert_eq!(underline[0].field_str("balloon"), Some("飾りの検体"));
-    assert_eq!(underline[0].field_str("style"), Some("underline"));
+    assert_eq!(
+        fallbacks(&attached),
+        [
+            ("cursor.style", "squre", REASON_UNKNOWN_DEFINED_SHAPE),
+            (
+                "cursor.notselect.style",
+                "Sqare",
+                REASON_UNKNOWN_DEFINED_SHAPE
+            ),
+            (
+                "cursor.blendmethod",
+                "MergePenNot",
+                REASON_METHOD_NEEDS_BACKGROUND
+            ),
+        ]
+    );
 
     let (answers, same) = capture_checked(|| {
         (0..3)
@@ -285,68 +301,47 @@ fn cursor_fallback_warns_once_per_place_when_the_value_is_decided() {
             .collect::<Vec<_>>()
     });
     assert_eq!(answers, vec![false; 3]);
-    assert_eq!(
-        warns(&same, ROP_FALLBACK_MESSAGE).len() + warns(&same, UNDERLINE_FALLBACK).len(),
-        0,
-        "値の同じ再追従 3 回で 0 件"
-    );
+    assert_eq!(fallbacks(&same), [], "値の同じ再追従 3 回で 0 件");
 
     let (window, slot) = (bind.window, bind.slot);
     let scaled = TextSlotBinding::new(slot, window, 1.5, (600, 336), NATIVE);
     let (answer, rescaled) = capture_checked(|| rt.refresh_actor_binding(&actor, scaled, &model));
     assert!(answer, "拡大率の変わる再追従は作り直す");
+    assert_eq!(fallbacks(&rescaled), [], "値は同じなので 0 件");
+
+    let xor = cursor_model("squre", "Sqare", "xor");
+    let (_, changed) = capture(|| rt.refresh_actor_binding(&actor, scaled, &xor));
     assert_eq!(
-        warns(&rescaled, ROP_FALLBACK_MESSAGE).len() + warns(&rescaled, UNDERLINE_FALLBACK).len(),
-        0,
-        "拡大率の変わる再追従でも飾りの値は同じなので 0 件"
+        fallbacks(&changed),
+        [("cursor.blendmethod", "xor", REASON_UNKNOWN_DEFINED_METHOD)],
+        "替わった項目だけ 1 件"
     );
 
-    let xor = cursor_model("underline", "xor");
-    let (_, changed) = capture(|| rt.refresh_actor_binding(&actor, scaled, &xor));
-    let rop = warns(&changed, ROP_FALLBACK_MESSAGE);
-    assert_eq!(rop.len(), 1, "blendmethod だけ替えると ROP 系だけ 1 件");
-    assert_eq!(rop[0].field_str("blendmethod"), Some("xor"));
+    let same_as_notselect = cursor_model("Sqare", "Sqare", "xor");
+    let (_, changed) = capture(|| rt.refresh_actor_binding(&actor, scaled, &same_as_notselect));
     assert_eq!(
-        warns(&changed, UNDERLINE_FALLBACK).len(),
-        0,
-        "下線系は 0 件"
+        fallbacks(&changed),
+        [("cursor.style", "Sqare", REASON_UNKNOWN_DEFINED_SHAPE)],
+        "別のキーに在る値と同じでも 1 件"
     );
 }
 
-// ══ 知らない cursor.style の警告 ══
-
-/// 知らない `cursor.style` の警告の文言。
-const UNKNOWN_STYLE: &str = "cursor.style が正典の値（square・underline・square+underline・none）のどれでもない: 既定の square で描く";
-
-/// 知らない `cursor.style`（`squre`）のバルーンは装着で 1 件（`style` の欄が元の値）、値の同じ
-/// 再追従で 0 件、値を `sqare` に替えた再追従で 1 件（欄は新しい値）。
+/// 下線の形と、そのとおりに描ける描画方法（大小無視）は 0 件。
 #[test]
-fn unknown_cursor_style_warns_once_naming_the_value() {
+fn drawable_cursor_values_warn_nothing() {
     let mut world = World::new();
     let (bind, actor) = binding(&mut world);
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
-    rt.set_balloon_label(&actor, "飾りの検体".to_string());
-    let model = cursor_model("squre", "none");
+    let model = cursor_model("Square+Underline", "underline", "NOTCOPYPEN");
 
     let ((), attached) = capture(|| rt.register_actor_binding(actor.clone(), bind, &model));
-    let unknown = warns(&attached, UNKNOWN_STYLE);
-    assert_eq!(unknown.len(), 1, "装着で知らない style の warn が 1 件");
-    assert_eq!(unknown[0].field_str("balloon"), Some("飾りの検体"));
-    assert_eq!(unknown[0].field_str("style"), Some("squre"));
-
-    let (answer, same) = capture_checked(|| rt.refresh_actor_binding(&actor, bind, &model));
-    assert!(!answer);
     assert_eq!(
-        warns(&same, UNKNOWN_STYLE).len(),
-        0,
-        "値の同じ再追従で 0 件"
+        attached
+            .iter()
+            .filter(|e| e.message() == CURSOR_FALLBACK_MESSAGE)
+            .count(),
+        0
     );
-
-    let sqare = cursor_model("sqare", "none");
-    let (_, changed) = capture(|| rt.refresh_actor_binding(&actor, bind, &sqare));
-    let unknown = warns(&changed, UNKNOWN_STYLE);
-    assert_eq!(unknown.len(), 1, "値を替えた再追従で 1 件");
-    assert_eq!(unknown[0].field_str("style"), Some("sqare"));
 }
 
 /// 描き手の組み立てが失敗すれば、面を付ける閉包は呼ばれず、窓の子の entity は増えない

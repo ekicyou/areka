@@ -57,7 +57,7 @@ use areka_emo_compose::{BoxName, FontFollow};
 use areka_sakura::contract::FONT_TAG_CARRIER;
 use dola::cue::ActorKey;
 
-use crate::color::ChoiceMarkerOverride;
+use crate::color::{ChoiceMarkerOverride, REASON_METHOD_NEEDS_BACKGROUND};
 use crate::look::{LookLayers, Note, Script, StyleId, StyleTable, TextLook, apply_font_tag};
 use crate::place::{PlaceKey, TextPlace};
 
@@ -574,7 +574,7 @@ impl ActorTextState {
             .insert((RECORD_MARKER_METHOD, key.to_owned(), owned))
             && !quiet
         {
-            tracing::warn!(actor = %actor, key, value = values.join(","), reason = "計算に背景の色が要る描画方法は再現しない", "選択肢の印の描画方法を縮退した——none と同じに塗る");
+            tracing::warn!(actor = %actor, key, value = values.join(","), reason = REASON_METHOD_NEEDS_BACKGROUND, "選択肢の印の描画方法を縮退した——none と同じに塗る");
         }
     }
 

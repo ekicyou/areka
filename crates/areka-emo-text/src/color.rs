@@ -334,6 +334,8 @@ pub(crate) const REASON_VALUE_COUNT: &str = "値がちょうど 1 つでない";
 pub(crate) const REASON_UNKNOWN_SHAPE: &str = "未知の形状（語は小文字のみ）";
 /// 描画方法の 17 個の名前にも `default` にも無い値。
 pub(crate) const REASON_UNKNOWN_METHOD: &str = "未知の描画方法（名前は小文字のみ）";
+/// 描画方法の名前は正しいが、計算に背景の色が要るので `none` と同じに塗る。
+pub(crate) const REASON_METHOD_NEEDS_BACKGROUND: &str = "計算に背景の色が要る描画方法は再現しない";
 /// 塗りか線の色に、文字の色だけに使える 3 語が書かれた。
 pub(crate) const REASON_TEXT_COLOR_WORD: &str = "文字の色だけに使える語";
 

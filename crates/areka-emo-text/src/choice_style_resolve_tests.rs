@@ -317,90 +317,93 @@ fn resolve_writes_no_record() {
     }
 }
 
-/// 取り出し口は ROP 系の `blendmethod` と下線系の `style` の元の値を返す。
-#[test]
-fn cursor_fallback_returns_rop_blendmethod_and_underline_style() {
-    assert_eq!(
-        CursorFallback::of(&styled(Some("square"), Some("mergepennot"))),
-        CursorFallback {
-            blendmethod: Some("mergepennot".to_string()),
-            underline_style: None,
-            unknown_style: None,
-        }
-    );
-    assert_eq!(
-        CursorFallback::of(&styled(Some("underline"), None)),
-        CursorFallback {
-            blendmethod: None,
-            underline_style: Some("underline".to_string()),
-            unknown_style: None,
-        }
-    );
-    assert_eq!(
-        CursorFallback::of(&styled(Some("square+underline"), None)),
-        CursorFallback {
-            blendmethod: None,
-            underline_style: Some("square+underline".to_string()),
-            unknown_style: None,
-        }
-    );
+/// 選択中と非選択中の `cursor.style` と `cursor.blendmethod` だけを書いた定義の、返る (key, value, reason)。
+fn fallbacks_of(
+    style: Option<&str>,
+    notselect_style: Option<&str>,
+    blend: Option<&str>,
+) -> Vec<(&'static str, String, &'static str)> {
+    let model = parse_str("", None)
+        .with_cursor(styled(style, blend))
+        .with_cursor_notselect(styled(notselect_style, None));
+    cursor_fallbacks(&model)
+        .into_iter()
+        .map(|it| (it.key, it.value, it.reason))
+        .collect()
 }
 
-/// 下線系の `style` は大小を問わない（ukadoc の値と大小だけ違う `UNDERLINE`・`Square+Underline` も
-/// 下線系として返し、正典に無い値の側へは落とさない）。
+/// 正典の 4 つのどれでもない形状は、状態ごとに元の値で返る（描く形は書かれていないときの形）。
 #[test]
-fn cursor_fallback_matches_underline_style_ignoring_case() {
-    for style in ["UNDERLINE", "Square+Underline"] {
+fn cursor_fallbacks_name_unknown_shapes_of_both_states() {
+    for style in ["squre", "squareunderline", "Underlined"] {
         assert_eq!(
-            CursorFallback::of(&styled(Some(style), None)),
-            CursorFallback {
-                blendmethod: None,
-                underline_style: Some(style.to_string()),
-                unknown_style: None,
-            },
-            "{style}"
+            fallbacks_of(Some(style), Some(style), None),
+            [
+                (
+                    "cursor.style",
+                    style.to_string(),
+                    REASON_UNKNOWN_DEFINED_SHAPE
+                ),
+                (
+                    "cursor.notselect.style",
+                    style.to_string(),
+                    REASON_UNKNOWN_DEFINED_SHAPE
+                ),
+            ]
         );
-    }
-}
-
-/// `blendmethod` が `none`（大小無視）・未指定、`style` が `square`・未指定・`none` では縮退の値は無し。
-#[test]
-fn cursor_fallback_is_empty_for_none_unspecified_and_square() {
-    for c in [
-        styled(Some("square"), Some("none")),
-        styled(Some("square"), Some("NONE")),
-        styled(Some("square"), None),
-        styled(None, None),
-        styled(Some("none"), None),
-        styled(Some("SQUARE"), None),
-        // `none` も大小無視で正典。
-        styled(Some("NONE"), None),
-        BalloonCursor::default(),
-    ] {
-        assert_eq!(CursorFallback::of(&c), CursorFallback::default(), "{c:?}");
-    }
-}
-
-// ══ 正典の 4 つでない style は元の値を返す ══
-
-/// 正典の 4 つのどれでもない `style` は元の値を返す（描く形は既定の square）。綴り誤りの `squre` の
-/// ほか、`underline` を含むだけの `squareunderline`（`+` の抜け）・`underlined` も下線系に数えない。
-#[test]
-fn cursor_fallback_returns_unknown_style() {
-    for style in ["squre", "squareunderline", "underlined"] {
         let c = styled(Some(style), None);
-        assert_eq!(
-            CursorFallback::of(&c),
-            CursorFallback {
-                blendmethod: None,
-                underline_style: None,
-                unknown_style: Some(style.to_string()),
-            }
-        );
         let style = ResolvedChoiceStyle::resolve(&c, &c, (0, 0, 0));
         assert_eq!(
             (style.selected.shape, style.not_selected.shape),
             (Square, NoShape)
         );
+    }
+}
+
+/// 背景の色が要る 11 個は縮退、17 個の名前に無い値は知らない値として返る（形状に関わらない）。
+#[test]
+fn cursor_fallbacks_name_degrading_and_unknown_methods() {
+    let degrading = [
+        "notmergepen",
+        "masknotpen",
+        "maskpennot",
+        "not",
+        "xorpen",
+        "notmaskpen",
+        "maskpen",
+        "notxorpen",
+        "mergenotpen",
+        "MergePenNot",
+        "mergepen",
+    ];
+    for (methods, reason) in [
+        (&degrading[..], REASON_METHOD_NEEDS_BACKGROUND),
+        (&["xor", "r2_black"][..], REASON_UNKNOWN_DEFINED_METHOD),
+    ] {
+        for method in methods {
+            assert_eq!(
+                fallbacks_of(Some("underline"), None, Some(method)),
+                [("cursor.blendmethod", method.to_string(), reason)]
+            );
+        }
+    }
+}
+
+/// 定義の値は大小を問わないので、理由に小文字の決まりを書かない。
+#[test]
+fn defined_value_reasons_do_not_ask_for_lowercase() {
+    for (_, value, reason) in fallbacks_of(Some("Squre"), Some("Squre"), Some("Xor")) {
+        assert!(!reason.contains("小文字"), "{value}: {reason}");
+    }
+}
+
+/// 定義のとおりに描ける値（大小無視）と未指定は何も返さない。
+#[test]
+fn cursor_fallbacks_are_empty_for_drawable_values() {
+    for shape in ["square", "UNDERLINE", "Square+Underline", "NONE"] {
+        assert_eq!(fallbacks_of(Some(shape), Some(shape), None), [], "{shape}");
+    }
+    for method in ["none", "copypen", "black", "White", "notcopypen", "nop"] {
+        assert_eq!(fallbacks_of(None, None, Some(method)), [], "{method}");
     }
 }

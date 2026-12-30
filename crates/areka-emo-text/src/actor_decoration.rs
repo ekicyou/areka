@@ -179,48 +179,36 @@ pub(super) fn warn_clipped_near_edges(
     }
 }
 
-/// 選択肢の飾りの縮退（`cursor.blendmethod` の ROP 系・`cursor.style` の下線系）と、正典の 4 つの
-/// どれでもない `cursor.style`（既定の square で描く）を、置き場ごとに値が決まったときだけ `warn!` で
-/// 知らせる。
+/// 定義の選択肢の印の値のうちそのとおりに描けないもの（[`cursor_fallbacks`]）を、置き場ごとに
+/// 値が決まったときだけ `warn!` で知らせる。
 ///
 /// 警告を純粋な解決（[`ResolvedChoiceStyle::resolve`]）の中で出すと解き直しのたびに出るので、
 /// ここで出す。
 ///
 /// # 件数
 ///
-/// `previous` は当該の置き場の**前の**解き直しの入力から取り出した値（無ければ `None`）。成分
-/// ごとに「新しい値が在り、前と違う」ときだけ 1 件書く。装着は 1 件、値の同じ再追従は 0 件、
-/// 値の変わる再追従は変わった成分だけ 1 件。普通のバルーンの呼び手は、記憶を消す直の登録口
+/// `previous` は当該の置き場の**前の**解き直しの入力から取り出した値（無ければ `None`）。`now` の
+/// うち、同じキーと値が `previous` に無いものだけを 1 件ずつ書く。装着は項目ごとに 1 件、値の同じ
+/// 再追従は 0 件。普通のバルーンの呼び手は、記憶を消す直の登録口
 /// （[`TextLayerRuntime::register_actor`]）を呼ぶ**前に** `previous` を取り出す。直の登録口の
 /// 後の最初の再追従は「前は無い」になりもう 1 件出るが、本番の結線は直の登録口を使わない。
+///
+/// [`cursor_fallbacks`]: crate::choice::cursor_fallbacks
 pub(super) fn warn_cursor_fallback(
     balloon: &str,
-    now: &CursorFallback,
-    previous: Option<&CursorFallback>,
+    now: &[CursorFallback],
+    previous: Option<&[CursorFallback]>,
 ) {
-    if let Some(blendmethod) = now.blendmethod.as_deref()
-        && previous.is_none_or(|p| p.blendmethod.as_deref() != Some(blendmethod))
-    {
+    for it in now {
+        if previous.is_some_and(|p| p.iter().any(|p| p.key == it.key && p.value == it.value)) {
+            continue;
+        }
         warn!(
             balloon,
-            blendmethod, "cursor.blendmethod ROP 系は M1 未対応: none 扱い（色ベース描画）へ縮退"
-        );
-    }
-    if let Some(style) = now.underline_style.as_deref()
-        && previous.is_none_or(|p| p.underline_style.as_deref() != Some(style))
-    {
-        warn!(
-            balloon,
-            style, "cursor.style underline 系は M1 未対応: SquareFill へ縮退"
-        );
-    }
-    if let Some(style) = now.unknown_style.as_deref()
-        && previous.is_none_or(|p| p.unknown_style.as_deref() != Some(style))
-    {
-        warn!(
-            balloon,
-            style,
-            "cursor.style が正典の値（square・underline・square+underline・none）のどれでもない: 既定の square で描く"
+            key = it.key,
+            value = it.value.as_str(),
+            reason = it.reason,
+            "バルーンの定義の選択肢の印の値は、そのとおりには描けないので既定で描く"
         );
     }
 }
