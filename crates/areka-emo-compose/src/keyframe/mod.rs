@@ -9,7 +9,9 @@ mod play;
 mod table;
 mod values;
 
-pub use applied::{AppliedKeyframe, CopiedFrom, KeyframeReading, KeyframeSource, TargetKeyframes};
+pub use applied::{
+    AppliedKeyframe, CopiedBraces, CopiedFrom, KeyframeReading, KeyframeSource, TargetKeyframes,
+};
 pub use definition::{Composition, KeyframeDef, KeyframePoint};
 pub use issue::{IssueSurfaces, KeyframeFault, KeyframeIssue, UnusableReason};
 pub use number::{

@@ -529,10 +529,11 @@ fn long_names_with_the_same_head_stay_separate_in_a_record() {
 /// `DEFS` の後ろに `text` を足したシェルを読む。
 fn reading(text: &str) -> KeyframeReading {
     let text = parse_all(&format!("{DEFS}{text}"));
-    KeyframeReading::new(KeyframeSource {
+    let own = KeyframeSource {
         text: &text.keyframes,
         shell: &text.shell,
-    })
+    };
+    KeyframeReading::new(&[own], CopiedBraces::default())
 }
 
 /// `surface0` のブレス 1 つに `rows` を書いて読む。

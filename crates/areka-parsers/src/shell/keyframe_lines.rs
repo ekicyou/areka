@@ -64,6 +64,22 @@ pub struct KeyframeBlock {
     pub animations: Vec<AnimationKeyframeRow>,
 }
 
+impl KeyframeBlock {
+    /// 同じブレスの `elements` から外した element の行 1 つを、転記からも除き、同じ番号の後の行の `nth` を詰める。
+    ///
+    /// `nth` は外す直前の位置。続けて外すときは、先に外した行を数えない。
+    /// オプションが無くて転記に無い行を外したときも呼ぶ。
+    pub fn drop_element(&mut self, number: u32, nth: u32) {
+        self.elements
+            .retain(|row| (row.number, row.nth) != (number, nth));
+        for row in &mut self.elements {
+            if row.number == number && row.nth > nth {
+                row.nth -= 1;
+            }
+        }
+    }
+}
+
 /// キーフレームに関わる行の転記（登場順）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyframeText {

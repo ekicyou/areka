@@ -1,6 +1,6 @@
 //! サーフェスが参照するキーフレームの行を読み、ブレスごとに相手へまとめる。
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use areka_emo_atlas::SetId;
@@ -15,7 +15,10 @@ use super::table::{KeyframeBody, KeyframeTable};
 use super::values::Length;
 use crate::method::is_implemented_name;
 
-/// シェル 1 つの参照を定義に解くときに、見てよい名前の数の合計。
+/// 自前のシェルの番号。
+const OWN_SHELL: SetId = SetId(0);
+
+/// シェル 1 つ（借りた分も含む）の参照を定義に解くときに、見てよい名前の数の合計。
 const MAX_EXPANDED_NAMES: usize = 1 << 18;
 
 /// シェル全部で見た名前の数。`MAX_EXPANDED_NAMES` を、それぞれの上限にする。
@@ -79,11 +82,23 @@ pub struct CopiedFrom {
     pub at: usize,
 }
 
+/// 相手のシェルから写したブレスの、写した先から元への対応。
+///
+/// 鍵は、取り込んだ後の `Shell.surfaces`・`Shell.appends` の添字。自前のブレスと、
+/// `surface<番号>.png` のために作ったブレスは載せない。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CopiedBraces {
+    pub surfaces: BTreeMap<usize, CopiedFrom>,
+    pub appends: BTreeMap<usize, CopiedFrom>,
+}
+
 /// 面の表を組む前に済む読み取りの全部。
 #[derive(Debug)]
 pub struct KeyframeReading {
     /// 添字は `SetId`。0 は自前。
     tables: Vec<Arc<KeyframeTable>>,
+    copied: CopiedBraces,
+    /// 鍵は、書いたシェルでの位置。写しがいくつ在っても 1 つ。
     surfaces: BTreeMap<CopiedFrom, ReadBlock>,
     appends: BTreeMap<CopiedFrom, ReadBlock>,
     /// 見た名前の 2 つの合計。
@@ -92,41 +107,57 @@ pub struct KeyframeReading {
 }
 
 impl KeyframeReading {
-    /// 自前のシェルの定義と参照を全部読む。
-    pub fn new(source: KeyframeSource<'_>) -> KeyframeReading {
-        let shell = SetId(0);
-        let KeyframeSource { text, shell: defs } = source;
-        let (table, mut issues) = KeyframeTable::read(shell, &text.braces);
+    /// 自前のシェルの全部と、相手のシェルの定義と写したブレスを読む。
+    ///
+    /// `sources` の添字は `SetId`。合成シェルでなければ自前の 1 つと、空の `CopiedBraces`。
+    pub fn new(sources: &[KeyframeSource<'_>], copied: CopiedBraces) -> KeyframeReading {
+        let lent_surfaces: BTreeSet<_> = copied.surfaces.values().copied().collect();
+        let lent_appends: BTreeSet<_> = copied.appends.values().copied().collect();
+        let mut tables = Vec::new();
+        let (mut surfaces, mut appends) = (BTreeMap::new(), BTreeMap::new());
         let mut expanded = ExpandedNames::default();
-        let mut faults = Vec::new();
-        let mut read = |at, block, animations: &[Animation]| {
-            let block = read_block(block, animations, &table, &mut expanded, &mut faults);
-            (CopiedFrom { shell, at }, block)
-        };
-        let surfaces = text.surfaces.iter().map(|(&at, block)| {
-            let brace = defs.surfaces.get(at);
-            read(at, block, brace.map_or(&[], |brace| &brace.animations))
-        });
-        let surfaces = surfaces.collect();
-        let appends = text.appends.iter().map(|(&at, block)| {
-            let brace = defs.appends.get(at);
-            read(at, block, brace.map_or(&[], |brace| &brace.animations))
-        });
-        let appends = appends.collect();
-        for (rows, fault) in [
-            (&text.balloon_rows, KeyframeFault::OnBalloon),
-            (&text.miscased_rows, KeyframeFault::RowNotLowercase),
-        ] {
-            faults.extend(rows.iter().map(|row| (row.clone(), fault.clone())));
+        let mut issues = Vec::new();
+        for (shell, KeyframeSource { text, shell: defs }) in (0..).map(SetId).zip(sources) {
+            let (table, found) = KeyframeTable::read(shell, &text.braces);
+            issues.extend(found);
+            let is_read = |lent: &BTreeSet<_>, from| shell == OWN_SHELL || lent.contains(&from);
+            let mut faults = Vec::new();
+            let mut read = |block, animations: &[Animation]| {
+                read_block(block, animations, &table, &mut expanded, &mut faults)
+            };
+            for (&at, block) in &text.surfaces {
+                let from = CopiedFrom { shell, at };
+                if is_read(&lent_surfaces, from) {
+                    let brace = defs.surfaces.get(at);
+                    let animations = brace.map_or(&[][..], |brace| &brace.animations);
+                    surfaces.insert(from, read(block, animations));
+                }
+            }
+            for (&at, block) in &text.appends {
+                let from = CopiedFrom { shell, at };
+                if is_read(&lent_appends, from) {
+                    let brace = defs.appends.get(at);
+                    let animations = brace.map_or(&[][..], |brace| &brace.animations);
+                    appends.insert(from, read(block, animations));
+                }
+            }
+            for (rows, fault) in [
+                (&text.balloon_rows, KeyframeFault::OnBalloon),
+                (&text.miscased_rows, KeyframeFault::RowNotLowercase),
+            ] {
+                faults.extend(rows.iter().map(|row| (row.clone(), fault.clone())));
+            }
+            issues.extend(faults.into_iter().map(|(row, fault)| KeyframeIssue {
+                shell,
+                row,
+                fault,
+                surfaces: None,
+            }));
+            tables.push(Arc::new(table));
         }
-        issues.extend(faults.into_iter().map(|(row, fault)| KeyframeIssue {
-            shell,
-            row,
-            fault,
-            surfaces: None,
-        }));
         KeyframeReading {
-            tables: vec![Arc::new(table)],
+            tables,
+            copied,
             surfaces,
             appends,
             expanded,
@@ -138,6 +169,30 @@ impl KeyframeReading {
     pub fn tables(&self) -> &[Arc<KeyframeTable>] {
         &self.tables
     }
+
+    /// 取り込んだ後の `Shell.surfaces` の添字から、ブレスが書かれていた位置と読み終えた行を引く。
+    pub(super) fn surface(&self, at: usize) -> Option<(CopiedFrom, &ReadBlock)> {
+        written_block(&self.copied.surfaces, &self.surfaces, at)
+    }
+
+    /// 取り込んだ後の `Shell.appends` の添字から、同じく引く。
+    pub(super) fn append(&self, at: usize) -> Option<(CopiedFrom, &ReadBlock)> {
+        written_block(&self.copied.appends, &self.appends, at)
+    }
+}
+
+/// 写しの対応に無いブレスは、自前の同じ添字とみなす。
+fn written_block<'a>(
+    copied: &BTreeMap<usize, CopiedFrom>,
+    blocks: &'a BTreeMap<CopiedFrom, ReadBlock>,
+    at: usize,
+) -> Option<(CopiedFrom, &'a ReadBlock)> {
+    let own = CopiedFrom {
+        shell: OWN_SHELL,
+        at,
+    };
+    let from = copied.get(&at).copied().unwrap_or(own);
+    Some((from, blocks.get(&from)?))
 }
 
 /// ブレス 1 つの、読み終えた行。
@@ -456,3 +511,7 @@ fn expand_groups(
 #[cfg(test)]
 #[path = "applied_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "lent_tests.rs"]
+mod lent_tests;

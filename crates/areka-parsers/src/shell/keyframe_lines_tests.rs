@@ -429,3 +429,125 @@ AnimationX.keyframe,hop1
         ]
     );
 }
+
+const DROPS: &str = "\
+element2,overlay,a.png,0,0,--name,2の0
+element1,overlay,b.png,0,0,--name,1の0
+element1,overlay,c.png,0,0
+element2,overlay,d.png,0,0,--name,2の1
+element1,overlay,e.png,0,0,--name,1の2
+element1,blend-add-glow,f.png,0,0,--name,1の3
+keyframe,A
+animation1.keyframe,A
+";
+
+#[test]
+fn dropping_an_element_row_closes_up_the_later_rows_of_the_same_number_only() {
+    let rest = ["9: --keyframe A", "10: a1 --keyframe A"];
+    type Case<'a> = (&'a [(u32, u32)], &'a [&'a str]);
+    let cases: [Case<'_>; 6] = [
+        (
+            &[(1, 0)],
+            &[
+                "3: 2#0 overlay --name 2の0",
+                "6: 2#1 overlay --name 2の1",
+                "7: 1#1 overlay --name 1の2",
+                "8: 1#2 blend-add-glow --name 1の3",
+            ],
+        ),
+        // オプションが無く、転記に載っていない行。
+        (
+            &[(1, 1)],
+            &[
+                "3: 2#0 overlay --name 2の0",
+                "4: 1#0 overlay --name 1の0",
+                "6: 2#1 overlay --name 2の1",
+                "7: 1#1 overlay --name 1の2",
+                "8: 1#2 blend-add-glow --name 1の3",
+            ],
+        ),
+        (
+            &[(1, 3)],
+            &[
+                "3: 2#0 overlay --name 2の0",
+                "4: 1#0 overlay --name 1の0",
+                "6: 2#1 overlay --name 2の1",
+                "7: 1#2 overlay --name 1の2",
+            ],
+        ),
+        (
+            &[(1, 0), (1, 1)],
+            &[
+                "3: 2#0 overlay --name 2の0",
+                "6: 2#1 overlay --name 2の1",
+                "8: 1#1 blend-add-glow --name 1の3",
+            ],
+        ),
+        (
+            &[(1, 0), (1, 0), (2, 0)],
+            &[
+                "6: 2#0 overlay --name 2の1",
+                "7: 1#0 overlay --name 1の2",
+                "8: 1#1 blend-add-glow --name 1の3",
+            ],
+        ),
+        (
+            &[(3, 0)],
+            &[
+                "3: 2#0 overlay --name 2の0",
+                "4: 1#0 overlay --name 1の0",
+                "6: 2#1 overlay --name 2の1",
+                "7: 1#2 overlay --name 1の2",
+                "8: 1#3 blend-add-glow --name 1の3",
+            ],
+        ),
+    ];
+    for (drops, expected) in cases {
+        let mut text = parse_all(&format!("surface0\n{{\n{DROPS}}}\n")).keyframes;
+        let dropped = text.surfaces.get_mut(&0).unwrap();
+        for &(number, nth) in drops {
+            dropped.drop_element(number, nth);
+        }
+        assert_eq!(block(dropped), [expected, &rest].concat(), "{drops:?}");
+    }
+}
+
+#[test]
+fn a_transcription_after_a_drop_equals_one_read_without_the_row() {
+    let rows: Vec<_> = DROPS.lines().collect();
+    let read = |rows: &[&str]| {
+        let text = format!("surface0\n{{\n{}\n}}\n", rows.join("\n"));
+        parse_all(&text)
+    };
+    let keys = |block: &KeyframeBlock| -> Vec<_> {
+        let elements = block.elements.iter();
+        elements
+            .map(|e| (e.number, e.nth, e.row.text.to_string()))
+            .collect()
+    };
+    for (at, row) in rows.iter().enumerate() {
+        let path = row.split(',').nth(2).unwrap_or_default();
+        if !path.ends_with(".png") {
+            continue;
+        }
+        let mut all = read(&rows);
+        let mut kept = std::collections::HashMap::new();
+        let dropped = all.keyframes.surfaces.get_mut(&0).unwrap();
+        all.shell.surfaces[0].elements.retain(|element| {
+            let nth = kept.entry(element.layer).or_insert(0);
+            if element.path.as_str() == path {
+                dropped.drop_element(element.layer, *nth);
+                return false;
+            }
+            *nth += 1;
+            true
+        });
+        let without = read(&[&rows[..at], &rows[at + 1..]].concat());
+        assert_eq!(
+            keys(&all.keyframes.surfaces[&0]),
+            keys(&without.keyframes.surfaces[&0]),
+            "{row}"
+        );
+        assert_eq!(all.shell.surfaces, without.shell.surfaces);
+    }
+}

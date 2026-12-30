@@ -384,7 +384,7 @@ pub struct KeyframeText {
 - `nth` は、キーフレームのオプションが無い行も、描けない語（`blend-*` など）の行も数える。描く側と同じ数え方にするためである。描画メソッドが画像の語でない行と、番号が読めない行は `Element` にならないので数えない。
 - 字句の段は `[...]` の中のカンマで欄を分けないので、サーフェスの `keyframe` の行と、`animation*.keyframe`・`animation*.name` の行も、element の行のオプションと同じく `[...]` の中のカンマで割り直してから読む。
 - `animation*` の番号が読めない行は `decode_animations` が既に記録しているので、写さない。ただし `decode_animations` は小文字の `animation` で始まる行しか記録しない。`Animation99999999999.keyframe` のように `animation` に大文字を含み、番号が数字だけで桁があふれる `keyframe` の行は、`miscased_rows` に入れる。
-- `KeyframeBlock::drop_element(&mut self, number: u32, nth: u32)` は、element の行 1 つを `Element` の列から外したときに呼ぶ。その行を除き、同じ番号の後の行の `nth` を 1 つ詰める。相手のフォルダの外を指す絵の行を落とす `drop_outside_pictures` が使う。
+- `KeyframeBlock::drop_element(&mut self, number: u32, nth: u32)` は、element の行 1 つを `Element` の列から外したときに呼ぶ。`nth` は外す直前の位置で、続けて外すときは先に外した行を数えない。オプションが無くて転記に無い行でも呼ぶ。その行を除き、同じ番号の後の行の `nth` を 1 つ詰める。相手のフォルダの外を指す絵の行を落とす `drop_outside_pictures` が使う。
 - `own` に入れるのは、最初の欄が `keyframe` と完全に一致する行。英字の大小だけが違う行（`Keyframe,…`・`animation10.Keyframe,…`・`Animation10.keyframe,…`）は `miscased_rows` に入れる。`animation*.Name` は写さない（要件 14.2）。`animation*.name`・`animation*.keyframe` では `saw_modern` を呼ばない（要件 10.6）。
 
 ### areka-emo-compose: 値の読み手
@@ -696,6 +696,9 @@ impl KeyframeReading {
     /// `sources` の添字は `SetId`。合成シェルでなければ自前の 1 つと、空の `CopiedBraces`。
     pub fn new(sources: &[KeyframeSource<'_>], copied: CopiedBraces) -> KeyframeReading;
     pub fn tables(&self) -> &[Arc<KeyframeTable>];
+    /// 取り込んだ後の `Shell.surfaces`・`Shell.appends` の添字から、ブレスが書かれていた位置と読み終えた行を引く。
+    pub(super) fn surface(&self, at: usize) -> Option<(CopiedFrom, &ReadBlock)>;
+    pub(super) fn append(&self, at: usize) -> Option<(CopiedFrom, &ReadBlock)>;
     /// `KeyframeFold` を作る唯一の口。`surfaces` と `appends` の両方が空なら `None`。
     pub(crate) fn fold(&self) -> Option<KeyframeFold<'_>>;
     /// 表・割り当てた結果・記録を 1 つにまとめる。`folded` が `None` でも、定義の記録は返る。
@@ -840,7 +843,7 @@ impl EmoWorld {
 
 `build_with_keyframes` は `reading.fold()` → `fold_shell_with_keyframes` → `into_folded` → `reading.finish(folded)` の順に呼ぶ。借り口の表と鍵の表の載せ方は、今の `build_with_lenders` と同じにする。記録を出さないときも借り口の表を渡してよい（`fold.rs` と `hit_import.rs` は、借り口の表を記録の出どころを書くためだけに使うので、結果は変わらない）。`SurfaceState` が持つ途中の値は、element の番号ごとの行の数・固有名を採った行（名前 → 書いたシェルと行の番号）・サーフェス自身の行を持つブレスの列・でき上がった element とアニメーションの表である。
 
-- **`begin`**: 渡された `BlockRef` を `CopiedBraces` で元の位置に直す（載っていなければ自前の同じ位置）。`ReadBlock` はこの位置で引く。サーフェス自身の行を持つブレスの列も元の位置で持つので、同じブレスの写しは同じ列とみなせる。ブレスの中の element の番号ごとの行の数を数える。このブレスで見たサーフェスの番号の集まりを空にする。
+- **`begin`**: 渡された `BlockRef` を `CopiedBraces` で元の位置に直す（載っていなければ自前の同じ位置）。`ReadBlock` はこの位置で引く（`KeyframeReading::surface`・`append` が両方をする）。サーフェス自身の行を持つブレスの列も元の位置で持つので、同じブレスの写しは同じ列とみなせる。ブレスの中の element の番号ごとの行の数を数える。このブレスで見たサーフェスの番号の集まりを空にする。
 - 相手のブレスは自前のブレスより前に並ぶ（`weave` が `definitions` の先頭に入れる）。読んだ順で決まる勝ち負けは、相手が先・自前が後になる（要件 16.4）。置き換えられた相手の行は `Shell` に写らないので、割り当たらない（要件 16.5）。
 - **`apply(id, fresh)`** は次の順に進む。
   1. ブレスの element の行を書いた順に見る。鍵は `ElementKey { number, nth: そのサーフェスの今までの行の数 + 行の nth }`。面の表は番号で安定して並べ替えるので、この鍵は並べた後の位置と一致する。
