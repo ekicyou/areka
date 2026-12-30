@@ -35,7 +35,7 @@
 - 壁紙に関わるレジストリの見張り（`system_env/os/registry_watch.rs`）。知らせは SPV の壁紙の読み直しも起こす。
 - 壁紙の読みに足す、きっかけの手がかり・モニターの名前・画像の中身の印。
 - kanade の起動の相 `BootNotices`。
-- 席ごとの「壁紙の `init` を送ったか」の印。
+- 席ごとの、壁紙の `init` の送り具合（`InitState`）。
 
 ### Out of Boundary
 
@@ -105,7 +105,10 @@ graph TB
 | 5 | タスクバーの位置は、矩形と作業領域の差から求める | OS への問い合わせが増えず、全部のモニターで同じ決まりになる。ほかのアプリが作った帯もタスクバーに見えるが、許して §8 に書く |
 | 6 | 壁紙は、窓の知らせとレジストリの見張りの両方をきっかけにし、同じ読み直しへ合流させる | Windows 11 の設定の画面では窓の知らせが来ない疑いがある（M8）。片方が来なくても、もう片方で動く |
 | 7 | 画像が同じかは中身のハッシュで比べ、更新時刻と大きさが同じなら読み直さない | OS が同じ中身を書き直しただけでは送らない（5.14）。ハッシュは標準の `DefaultHasher` で足り、保存しない |
-| 8 | 機器のまとめも UI スレッドの判定で行う | 復帰を待つ間のつながり直し（2.6）は、まとめる前の知らせが無いと見分けられない |
+| 8 | 壁紙は、まとまりが終わってから改めて 1 回読む | 知らせの直後の読み（SPV）で判定すると、終わりより前の値で決まる（2.1）。読みは 1 回の変化につき 1 回増える |
+| 9 | レジストリで見張る鍵は `Control Panel\Desktop` の 1 つから始める | 知らせが来ない疑いが在るのは壁紙だけの変更である。ほかの鍵は M8 で要ると分かった物だけを足す |
+| 10 | 後から送る `init` は、返事を見るまで済みにしない | kanade は定常でない間の依頼を捨てる。受信箱へ入ったことだけでは、届いたか分からない |
+| 11 | 機器のまとめも UI スレッドの判定で行う | 復帰を待つ間のつながり直し（2.6）は、まとめる前の知らせが無いと見分けられない |
 
 ### 依存の向き
 
@@ -118,7 +121,7 @@ SPV の表に 2 本を足す。どちらも `CarriedLog` と名簿の役割名�
 | スレッド | する仕事 | 返らないとき止まるもの |
 |---|---|---|
 | `system-device` | 機器の登録と取り消し・一覧・値の読み | 機器の 2 つのイベントだけ |
-| `system-registry` | 壁紙に関わる鍵の書き換えを待つ | 壁紙の知らせの片方だけ |
+| `system-registry` | `Control Panel\Desktop` の書き換えを待つ | 壁紙の知らせの片方だけ |
 
 ### Technology Stack
 
@@ -148,7 +151,7 @@ crates/areka-session/src/
 │   ├── monitor.rs                 # 画面の値の比べ・タスクバーの辺・Reference
 │   ├── device.rs                  # 機器のまとめ・つながり直しの差し引き・Reference
 │   ├── wallpaper.rs               # 壁紙の比べ・きっかけの決め・Reference
-│   └── boot.rs                    # 起動の値の源・席ごとの壁紙の init の印
+│   └── boot.rs                    # 起動の値の源・席ごとの壁紙の init の状態
 └── system_env/
     ├── device.rs                  # DeviceFacts・機器のスレッドの中身（OS に触らない）
     └── os/
@@ -167,16 +170,16 @@ crates/pilot/examples/pilot-desktop-events-probe/        # M1〜M9 の先進坑
 | ファイル | 変えること |
 |---|---|
 | `crates/areka-session/src/lib.rs` | モジュールの宣言 1 つ |
-| `system_env/notice.rs`（予定） | `OsNotice` に `Display`・`Device`、`Registration` に `Window`・`Device`。壁: `WallpaperRead`・`Registration::WallpaperRegistry` |
+| `system_env/notice.rs`（予定） | `OsNotice` に `Display`・`Device`、`Registration` に `Window`・`Device`。壁: `WallpaperRead`・`Registration::WallpaperRegistry`・`Registration::WallpaperSource` |
 | `system_env/os/notify.rs`（予定） | `WM_DISPLAYCHANGE` を `Display` に写す。窓を作れたか・作れなかったかを `on_registered(Window, …)` へ渡す |
-| `system_env/port.rs`・`os.rs`・`fake_test_support.rs`（予定） | `SlowPort` に機器の 3 つ。壁: `wallpaper` の読みの欄・`image_mark`・`watch_wallpaper_registry` |
-| `system_env/sampler.rs`・`../system_env.rs`（予定） | 立て直しと `start`・`stop` に機器のスレッドを足す。壁: レジストリの見張りと、壁紙の列の仕事の終わりの知らせ |
+| `system_env/port.rs`・`os.rs`・`fake_test_support.rs`（予定） | `SlowPort` に機器の 3 つ。壁: `wallpaper` の読みの欄・`image_mark`・`watch_wallpaper_registry`。「`QueryLane` のスレッドからだけ呼ぶ」という口の説明に、機器の 3 つ（`system-device` から）と見張りを始める口（待たずに戻る）の例外を書く |
+| `system_env/sampler.rs`・`../system_env.rs`（予定） | 立て直しと `start`・`stop` に機器のスレッドを足す。壁: レジストリの見張り・壁紙の列の仕事の終わりの知らせ・壁紙の読みを頼む口 `request_wallpaper`（列の `request_now` を呼ぶだけ） |
 | `system_env/os/shell.rs`・`value/desktop.rs`（予定） | 壁: 手がかりとモニターの名前の読み・画像の印。今のパスとスタイルと色の文字を作る関数を `pub(crate)` にする |
 | `system_env/value/monitor.rs`（予定） | 壁: 主の画面の矩形を引く関数を `pub(crate)` にする |
 | `os_events/outlet.rs`・`outlet_tests.rs`（予定） | `forward` が通す一覧に `Display`・`Device`。壁: `Wallpaper`・`WallpaperRead`（「壁紙の知らせで起こさない」のテストを直す） |
-| `os_events/tracker.rs`・`os_events.rs`（予定） | `DesktopWatch` を持ち、`SleepGate` を通った知らせを渡す。壁: `init` を受けていない席の扱い |
+| `os_events/tracker.rs`・`os_events.rs`（予定） | `DesktopWatch` を持ち、`SleepGate` を通った知らせを渡す。壁: 壁紙の読みの頼みと、`init` の済んでいない席の扱い |
 | `seat_broadcast.rs`（予定） | 壁: 1 席だけへ送る `send_to_seat` を `broadcast` の中から取り出し、除く席を受ける `broadcast_except` を足す |
-| `runtime_boot.rs`（264 行）・`ghost_session.rs`（792 行） | 起動の束に値の源を渡す（各 1 か所） |
+| `runtime_boot.rs`（264 行）・`ghost_session.rs`（792 行） | 起動の束に値の源を渡す（各 1 か所）。壁: 起動の失敗の腕で、預かった `init` の印を捨てる（`gate::discard_pending` の隣と、倒れ先の `Err`） |
 | `ghost_seats.rs`・`ghost_session_runtime.rs` | 壁: `gate::bind_pending` の隣で印を席へ結ぶ 1 行ずつ |
 | `crates/areka-kanade/src/msg.rs`（770 行）・`lib.rs` | `KanadeConfig` の欄 1 つと型の公開 |
 | `crates/areka-kanade/src/schedule/types.rs`・`mod.rs`（831 行）・`boot.rs`（372 行） | 相 `BootNotices`。`phase_label`・`is_live_phase`・`dispatch_phase`・`awaits_reply` にも足す |
@@ -219,18 +222,21 @@ sequenceDiagram
     participant L as wallpaper lane
     participant U as UI thread driver
     S->>N: Wallpaper
-    N->>L: request
+    N->>L: request for system property
     N->>U: Wallpaper opens batch
+    U->>U: batch ends
+    U->>L: record time then request now
     L->>L: read COM and hints and store slot
     L->>L: mark images
     L->>N: WallpaperRead with start time
     N->>U: WallpaperRead
-    U->>U: judge when batch ended and read started after last notice
+    U->>U: judge when read started at or after recorded time
 ```
 
 - 置き場（`Slot`）へ書いてから `WallpaperRead` を渡すので、イベントを受けたゴーストが読む `system.wallpaper.*` は古い値にならない（1.6）。
-- まとまりが終わっても、最後の知らせより後に始めた読みがまだ無ければ、届くまで待つ。列は「走っている間の頼みは次の 1 回にまとめる」ので、そういう読みは必ず 1 回走る。
-- 所要の見込みは、列の間 0.5 秒 ＋ 読み ＋ まとまりの残りで、10 秒（5.1）に収まる。
+- 知らせの直後の読みは `system.wallpaper.*` のために残し、判定には使わない。
+- 時刻を控えてから頼む。列が走っていれば次の 1 回が走るので、控えた時刻以後に始まる読みが必ず 1 回在る。
+- 所要の見込みは、まとまり（1〜3 秒）＋ 走っている読みの残り ＋ 読み 1 回で、10 秒（5.1）に収まる。
 
 ### 起動
 
@@ -255,12 +261,12 @@ stateDiagram-v2
 | 1.5 | 1 体の失敗で止めない | seat_broadcast | `broadcast` | — |
 | 1.6 | 変化より前の値を返さない | NoticeDesk・壁紙の列 | `Slot::finish` の後に `WallpaperRead` | 壁紙 |
 | 1.7 | 番号の並びが同じ | MonitorWatch・WallpaperWatch | どちらも `monitors()` の並び | — |
-| 2.1 | まとまりの後に読んで比べる | Batch・DesktopWatch | `on_time` | 壁紙 |
+| 2.1 | まとまりの後に読んで比べる | Batch・DesktopWatch・driver | `on_time`・`wallpaper_request` | 壁紙 |
 | 2.2 | 戻っていたら送らない | MonitorWatch・WallpaperWatch | 最後に知った値との比べ | — |
 | 2.3 | 検出と取り外しが続いた | DeviceBatch | `push` が前のまとまりを返す | モニターと機器 |
 | 2.4 | 初めの値 | DesktopWatch | `new`・初めの `WallpaperRead` | — |
-| 2.5 | 復帰を待つ間は待たせる | SleepGate・OsTracker・DesktopWatch | `Passed::Notice`・`settle_held` | — |
-| 2.6 | つながり直しは送らない | device | `drop_rejoined` | — |
+| 2.5 | 復帰を待つ間は待たせる | SleepGate・OsTracker・DesktopWatch | `Passed::Notice`・`on_resumed` | — |
+| 2.6 | つながり直しは送らない | DesktopWatch・DeviceBatch | `take_open`・`drop_rejoined` | — |
 | 3.1, 3.2, 3.3 | 2 つのイベントの条件と順 | MonitorWatch | `on_rows` が 1 つの変化で返す | モニターと機器 |
 | 3.4 | タスクバー・拡大率だけ | MonitorWatch | 比べる欄に入れない | — |
 | 3.5, 3.6 | Reference の形 | monitor | `display_refs`・`display_ex_refs` | — |
@@ -279,11 +285,11 @@ stateDiagram-v2
 | 5.13 | モニターだけの変化 | WallpaperWatch | モニターの名前での比べ | — |
 | 6.1 | 起動の 3 つ | BootNotices・boot | `BootNoticesSource` | 起動 |
 | 6.2, 6.3 | 起動の Reference | monitor・wallpaper | `boot_events`・`init_refs` | 起動 |
-| 6.4 | 間に合わない壁紙 | boot（InitFlags）・driver | `owed`・`send_to_seat` | — |
+| 6.4 | 間に合わない壁紙 | boot（InitFlags）・driver | `InitState`・`owed`・`send_to_seat` の受け取り | — |
 | 6.5 | モニターを読めない | monitor | `boot_events` が空 | 起動 |
 | 6.6 | ほかの起動を変えない | BootNotices | 既定 `None`・空なら飛ばす | 起動 |
 | 7.1 | 受けられないときの警告 | NoticeDesk・DeviceDesk・RegistryWatch | `on_registered` | — |
-| 7.2 | 後から受けられたとき | DesktopWatch・DeviceDesk | `on_registered` | — |
+| 7.2 | 後から受けられたとき | DesktopWatch・NoticeDesk・DeviceDesk | `on_registered`・`WallpaperSource` | — |
 | 7.3 | 読めない警告は 1 回 | DesktopWatch・DeviceDesk | 種類ごとの印 | — |
 | 7.4 | 止めない | driver・各スレッド | UI スレッドは `monitors()` だけを読む | — |
 | 7.5 | 決まった間隔で調べない | RegistryWatch・DeviceDesk | 知らせを待つ | — |
@@ -337,6 +343,7 @@ pub struct DeviceFacts {
 
 - `NoticeDesk::on_notice(Display)` は、SPV が決めたとおり壁紙の読み直しも頼み、出口へは `Display` だけを渡す。壁紙のまとまりは開かない。
 - `Registration::Window` は、窓とスレッドの両方が在ることを表す。モニターの知らせには登録が無いので、受けられない場合はこれで分かる。
+- `Registration::WallpaperSource` は、窓とレジストリの見張りの両方が途切れた後に、初めて片方が戻ったことを表す。`NoticeDesk` が 2 つの失敗の印から決めて、`registered` で渡す（起動して初めて片方ができたときも同じ）。片方が生きている間は渡さない。
 
 ### まとめと判定の入口（`desktop_events.rs`・`desktop_events/batch.rs`）
 
@@ -353,21 +360,28 @@ pub(crate) type ReadMonitors<'a> = &'a dyn Fn() -> Option<Vec<MonitorRow>>;
 impl DesktopWatch {
     pub(crate) fn new(read: ReadMonitors<'_>) -> Self;
     pub(crate) fn on_notice(&mut self, at: TimePoint, notice: OsNotice, read: ReadMonitors<'_>) -> Vec<Vec<SeatEvent>>;
+    /// 復帰の種類が決まった。`held` は待たせた知らせ（届いた順）。
+    pub(crate) fn on_resumed(&mut self, at: TimePoint, held: Vec<OsNotice>, read: ReadMonitors<'_>) -> Vec<Vec<SeatEvent>>;
     pub(crate) fn on_registered(&mut self, at: TimePoint, what: Registration, read: ReadMonitors<'_>);
     pub(crate) fn on_time(&mut self, now: TimePoint, read: ReadMonitors<'_>) -> Vec<Vec<SeatEvent>>;
+    /// 壁紙の読みが要るなら `now` を控えて真を返す。呼び手はその後で読みを頼む（壁紙の段で足す）。
+    pub(crate) fn wallpaper_request(&mut self, now: TimePoint) -> bool;
+    /// 開いているまとまりの期限。壁紙の読みを待つだけの間は `None`。
     pub(crate) fn next_due(&self) -> Option<TimePoint>;
 }
-/// 復帰を待つ間に並べた知らせを、待った後に要る分だけにする（順は変えない）。
-pub(crate) fn settle_held(held: Vec<OsNotice>) -> Vec<OsNotice>;
 ```
 
 - `on_notice` は、`at` までに期限の来たまとまりを先に終わらせてから、知らせを足す。だから UI スレッドが塞がっていても答えは変わらない。
 - 複数の種類の期限が過ぎていれば、期限の早い順に終わらせる。
 - `OsTracker` は `DesktopWatch` を 1 つ持ち、`SleepGate` を通った後の 3 種（と `Wallpaper`）を渡す。返った並びをそのまま自分の変化に足す。
-- **復帰を待つ間**: 知らせは `SleepGate` が並べる。この間は `DesktopWatch::on_time` を呼ばず、期限も返さない（開いていたまとまりも終わらせない）。`Resumed` と同じ束で続く知らせが待たせた分なので、`OsTracker` は先に `settle_held` を通してから、復帰が決まった時刻で `on_notice` へ渡す。
-- `settle_held` は、`drop_rejoined` で機器を差し引く。壁紙の段では、待たせた `Wallpaper` を捨て、成功した `WallpaperRead` を最後の 1 つだけにする処理も足す。待たせた `Wallpaper` でまとまりを開くと、開いた時刻が読みの始まりより後になり、読みが来ないまま待ち続けるためである。
+- 系は、知らせと時刻を渡し終えるたびに `wallpaper_request` を 1 回聞き、真なら `request_wallpaper` を呼ぶ。`OsTracker` はこの関数をそのまま外へ出す。復帰を待つ間は聞かない。
+- **復帰を待つ間**: 知らせは `SleepGate` が並べる。この間は `DesktopWatch::on_time` を呼ばず、期限も返さない（開いていたまとまりも終わらせない）。復帰を待っていない間は、`OsTracker` がスリープと復帰の知らせを `SleepGate` へ渡す前に、その知らせの時刻で `on_time` を呼ぶ。だから、待ち始める前に期限の来ていたまとまりは先に送られる。
+- **復帰が決まった時**: `Resumed` と同じ束で続く知らせを `on_resumed` へ渡す。中の順は次のとおり。
+  1. まだ開いている `DeviceBatch` の中身を取り出し、待たせた機器の知らせの前につないで `drop_rejoined` に掛ける。残った物は、復帰が決まった時刻で新しいまとまりにする。
+  2. 待たせた `WallpaperRead` は待つ間の値なので捨てる。捨てた物が在るか、読みを待っていたなら、読みを頼み直す。
+  3. ほかの知らせは、復帰が決まった時刻で `on_notice` と同じに扱う。待たせた `Wallpaper` はまとまりを開き、終わりに新しく読む。
 - `sleep.rs` がまだ無い段では、知らせがそのまま届く。2.5・2.6 のほかは全部動く。
-- `on_registered(Window)` は、モニターの値を読んで控え直し、開いているまとまりを捨てる。イベントは出さない（7.2）。
+- `on_registered(Window)` は、モニターの値を読んで控え直し、開いている**モニターの**まとまりだけを捨てる。イベントは出さない（7.2）。機器と壁紙のまとまりには触らない。
 
 ### モニター（`desktop_events/monitor.rs`）
 
@@ -431,15 +445,18 @@ impl DeviceDesk {
 impl DeviceBatch {
     /// 種類が替わったら、前のまとまりを 1 つの変化にして返す。
     pub(crate) fn push(&mut self, at: TimePoint, notice: DeviceNotice) -> Option<Vec<SeatEvent>>;
+    /// 開いているまとまりの中身を知らせに戻して取り出す。
+    pub(crate) fn take_open(&mut self) -> Vec<DeviceNotice>;
 }
-/// 待つ間に外れてつながり直した機器の知らせを除く。
-pub(crate) fn drop_rejoined(held: Vec<OsNotice>) -> Vec<OsNotice>;
+/// `open`（待つ前に開いたまとまり）と `held`（待たせた知らせ）から、つながり直した機器の知らせを除いて 1 本にする。
+pub(crate) fn drop_rejoined(open: Vec<DeviceNotice>, held: Vec<DeviceNotice>) -> Vec<DeviceNotice>;
 pub(crate) fn device_refs(items: &[Arc<DeviceFacts>]) -> Vec<String>;
 ```
 
 - 1 つのまとまりの中で同じパスが 2 回来たら、初めの 1 つだけを残す。
-- `drop_rejoined` は、機器ごとに見る。検出と取り外しの両方が在り、最後が検出なら、その機器の知らせを全部除く。最後が取り外しなら、つながっていないので全部残す。
-- 機器の文字は USB の機器が自分で名乗る値なので、`device_refs` は制御文字（改行とバイト値 1 を含む）を除いてからつなぐ。除かないと、Reference の区切りと SHIORI の要求の行が壊れる。
+- `drop_rejoined` は、`open` と `held` をつないだ並びを機器ごとに見る。検出と取り外しの両方が在り、最後が検出なら、その機器の `held` の全部と、`open` の取り外しを除く。`open` が検出なら、眠りの前に本当に挿した分なので残す。最後が取り外しなら、つながっていないので全部残す。
+- 除けるのは、取り外しと検出のどちらかが待ちの列に在る場合だけである。両方が復帰の知らせより先に着いた場合と、待ちが終わった後に着いた場合は、ふつうの抜き差しとして送られる。起きるかは M4 の 2 行目で測り、起きるなら作る前に報告する。要件 2.6 の「待つ間」を設計だけでは広げない。
+- 機器の文字は USB の機器が自分で名乗る値なので、`device_refs` は制御文字（バイト値 1 と改行を含む）を除いてからつなぐ。バイト値 1 が残ると Reference の区切りが壊れる。改行と NUL は kanade の `clean_references` も取り除くが、そのたびに `warn!` が出るので先に除く。
 
 ### 壁紙の読み（`system_env` の壁紙の列）
 
@@ -474,8 +491,10 @@ fn image_mark(&self, path: &str, known: Option<ImageMark>) -> Option<ImageMark>;
 fn watch_wallpaper_registry(&self, out: Box<dyn Fn(RegistrySignal) + Send>) -> Box<dyn std::any::Any + Send>;
 ```
 
-- 列の仕事の順: ⑴ 始めた時刻を控える → ⑵ 値と手がかりを 1 回で読む → ⑶ 置き場へ書く → ⑷ 画像の印を作る → ⑸ `WallpaperRead` を渡す。大きい画像の読みは ⑶ の後なので、`system.wallpaper.*` を遅らせない。
+- 列の仕事の順: ⑴ 始めた時刻を控える → ⑵ 値と手がかりを 1 回で読む → ⑶ 置き場へ書く → ⑷ 画像の印を作る → ⑸ `WallpaperRead` を渡す。大きい画像の読みは ⑶ の後なので、その回の `system.wallpaper.*` を遅らせない。
 - 時刻は、`Stamped` と同じ `dola` の時計で採る。
+- 前回の画像の印は列の仕事が持ち、次の `image_mark` の `known` に渡す。
+- 画像が応答しないネットワークのドライブに在ると、同じ列の次の読みが待ち、SPV の決まりで 10 秒の後に `system.wallpaper.*` が値なしになる。まれなので許し、§8 に書く。
 - 手がかり（M6）:
 
 | 手がかり | 読み方 |
@@ -490,11 +509,11 @@ fn watch_wallpaper_registry(&self, out: Box<dyn Fn(RegistrySignal) + Send>) -> B
 pub enum RegistrySignal { Registered(Result<(), EnvError>), Changed }
 ```
 
-- 見張る鍵: `HKCU` の `Control Panel\Desktop`・`Control Panel\Colors`・上の `Explorer\Wallpapers`・上の `Themes`。下の鍵は見ず、値の書き換えだけを見る。
-- 1 本のスレッドが、鍵ごとの合図と終わりの合図を `WaitForMultipleObjects` で待つ。登録はそのスレッドで行う（登録したスレッドが終わると合図が立つと文書にあるため）。
+- 見張る鍵は `HKCU\Control Panel\Desktop` の 1 つだけ。下の鍵は見ず、値の書き換えだけを見る。背景色だけの変化は、窓の `WM_SYSCOLORCHANGE` と `WM_SETTINGCHANGE` で見つける（仮・M8）。
+- 1 本のスレッドが、鍵の合図と終わりの合図を `WaitForMultipleObjects` で待つ。登録はそのスレッドで行う（登録したスレッドが終わると合図が立つと文書にあるため）。
 - **合図の後の順**: 先に登録し直し、次に `Changed` を渡す。壁紙の読みは必ず登録し直した後に始まるので、間の書き換えを失わない。
 - `Changed` は `on_notice(Wallpaper)` へつなぐ。窓の知らせと同じ読み直しとまとまりに合流する。関わりの無い値の書き換えでも読み直すが、比べて同じなら何も送らない。
-- `Control Panel\Desktop` を開けない・登録できないときは、`on_registered(WallpaperRegistry, Err)` を渡して終わり、60 秒ごとの立て直しが起こし直す。ほかの 3 つは無ければ飛ばし、`debug!` を残す。
+- 鍵を開けない・登録できないときは、`on_registered(WallpaperRegistry, Err)` を渡して終わり、60 秒ごとの立て直しが起こし直す。
 - 終わりの合図の取っ手は `Arc` で分け合い、見張りの戻り値を落とした側が合図を立てる。スレッドの終わりは待たない。
 
 ### 壁紙の判定（`desktop_events/wallpaper.rs`）
@@ -504,13 +523,26 @@ pub(crate) enum Cause { User, Slideshow, Spotlight, Theme, Unknown }
 pub(crate) fn cause(prev: &WallpaperHints, now: &WallpaperHints) -> Cause;
 impl WallpaperWatch {
     pub(crate) fn on_notice(&mut self, at: TimePoint);
-    pub(crate) fn on_read(&mut self, read: WallpaperRead, rows: &[MonitorRow]) -> Option<Vec<SeatEvent>>;
-    pub(crate) fn on_time(&mut self, now: TimePoint, rows: &[MonitorRow]) -> Option<Vec<SeatEvent>>;
+    pub(crate) fn on_read(&mut self, read: WallpaperRead, rows: Option<&[MonitorRow]>) -> Option<Vec<SeatEvent>>;
+    /// 期限の来たまとまりを終わらせ、読みが要る状態にする。
+    pub(crate) fn on_time(&mut self, now: TimePoint);
+    pub(crate) fn request(&mut self, now: TimePoint) -> bool;
 }
 pub(crate) fn init_refs(reading: &WallpaperReading, rows: &[MonitorRow]) -> Vec<String>;
 ```
 
-**比べる時点**: まとまりが終わったら「最後の知らせより後に始めた読み」を待ち、在れば比べる。まとまりが無い時に届いた読み（立て直し・復帰の測り直し・モニターの変化）は、その場で比べる。失敗した読みでは比べず、待ちを続ける。
+**比べる時点**: まとまりが終わると「読みが要る」になり、`request` が時刻を控えて「読み待ち」になる。
+
+| 届いた読み | 読み待ちのとき | まとまりが開いているだけのとき | どちらでもないとき |
+|---|---|---|---|
+| 成功・控えた時刻以後に始めた | 比べて、待ちを終える | 使わない（終わりに読む） | その場で比べる |
+| 成功・それより前に始めた | 使わない | 同上 | その場で比べる |
+| 失敗・控えた時刻以後に始めた | 比べずに待ちを終える。控えは変えない | 使わない | 使わない |
+
+- 待つ間に来た知らせは次のまとまりを開き、今の待ちを延ばさない。待つ間にそのまとまりが終わったら「もう 1 回要る」の印だけを立て、待ちが終わった時に読みを頼む。
+- 読み待ちには期限を置かない。だから `next_due` は過ぎた時刻を返さず、tick を起こし続けない。読みが失敗しても panic しても `WallpaperRead` は届くので、待ちは終わる。
+- 失敗で終わった変化は、SPV が 60 秒以内に頼み直した読みか、次の知らせの読みが、控えと比べて見つける。返らない読みは同じ列の全部を止めるので、返った時に比べる。
+- モニターの並びを読めない（`rows` が `None`）ときは、比べずに待ちを終え、控えを残す。次に両方を読めた時に比べる。モニターが戻ると `WM_DISPLAYCHANGE` が壁紙の読み直しも頼む。
 
 **比べ方**（前＝最後に比べた読み）
 
@@ -521,8 +553,8 @@ pub(crate) fn init_refs(reading: &WallpaperReading, rows: &[MonitorRow]) -> Vec<
 | 片方にだけ在るモニター・主の画面の入れ替わり | 変わったとみなさない（5.13） |
 
 - 比べた後は、送っても送らなくても、控えを今の読みに替える。ただし今の読みにモニターごとの画像が 1 つも無ければ、画像の控えは残す。
-- 初めの成功した読みは控えるだけにする。`on_registered(Window)` と `on_registered(WallpaperRegistry)` の後に始めた初めの読みも同じ（7.2）。登録の成功は、読み直しも頼む。
-- 直前のパス（Reference3）は、控えの主の画面のパス。
+- 初めの成功した読みは、上の表によらず控えるだけにする。`on_registered(WallpaperSource)` は、控えを空にし、まとまりを捨てて読みを頼むので、その後の初めの読みも同じになる（7.2）。片方の知らせが生きている間は控えを取り直さない。
+- 控えには、比べた時に作った Reference2 の文字も残し、次の Reference3 に使う。前の読みを今の並びで引き直すと、解像度が変わった後に矩形が合わず、空になるためである。
 
 **きっかけ**（上から順に当てる）
 
@@ -558,26 +590,54 @@ pub(crate) fn boot_notices_source(world: &mut World) -> Option<BootNoticesSource
 - 関数は kanade のスレッドで走り、`monitors()` の読みと置き場の読みだけをする。待たない。
 - 3 つの知らせの後の変化は送り直さない（1.4）。
 
-**壁紙の `init` の印**（壁紙の段で足す）
+**壁紙の `init` の状態**（壁紙の段で足す）
 
 ```rust
-/// 席ごとの「壁紙の init を送ったか」。World の資源。
-pub(crate) struct InitFlags { /* 預かり 1 つと、席 → Arc<AtomicBool> */ }
+/// 1 席の壁紙の `init` の送り具合。
+pub(crate) enum InitState {
+    /// 起動の関数がまだ呼ばれていない。系は触らない。
+    NotAsked,
+    /// 系が送る必要が在る。`retry_at` が在れば、その時刻までは送らない。
+    Owed { retry_at: Option<TimePoint> },
+    /// 送って、処理の結果を待つ。
+    Awaiting(ReplyReceiver<RaiseOutcome>),
+    Done,
+}
+/// 預かり 1 つと、席 → `Arc<Mutex<InitState>>`。World の資源。
+pub(crate) struct InitFlags { /* … */ }
 pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId);
-/// まだ init を受けていない席（起きた順）。
+/// 起動に失敗した実行系の預かりを捨てる。
+pub(crate) fn discard_pending(world: &mut World);
+/// `Owed` で、実行系の在る席（起きた順）。
 pub(crate) fn owed(world: &World) -> Vec<GhostSeatId>;
+/// `Done` でない席（`update` を送らない）。
+pub(crate) fn unfinished(world: &World) -> Vec<GhostSeatId>;
 ```
 
-- `boot_notices_source` は印を 1 つ作り、関数と `InitFlags` の預かりが分け合う。席を据える所が `bind_pending` で席へ結ぶ。読み直しと切り替えでも新しい印に替わる。
-- 起動の関数は、置き場から壁紙を読めたら、印を立てて 3 つ目の知らせを列に足す。読めなければ足さない。
-- 系は 1 回ごとに、`owed` の席のうち送れる席（`unreceptive_reason`・`is_booting`・`withholds_events` のどれにも当たらない）へ、置き場の値で `init` を `send_to_seat` で送り、印を立てる。壁紙を読めない間は送らない。印は入れ替えで立てるので、起動の関数と系が重なっても 1 回だけになる。
-- `OnDesktopWallpaperChange` の `update` は、`broadcast_except` で `owed` の席を除いて送る。`owed` は、変化を配った後に見る。
+```mermaid
+stateDiagram-v2
+    [*] --> NotAsked
+    NotAsked --> Done: boot function added init
+    NotAsked --> Owed: wallpaper not readable at boot
+    Owed --> Awaiting: driver sent with receipt
+    Awaiting --> Owed: NotSteady
+    Awaiting --> Done: any other outcome
+```
+
+- `boot_notices_source` は状態を 1 つ作り、関数と `InitFlags` の預かりが分け合う。席を据える所が `bind_pending` で席へ結ぶ。読み直しと切り替えでも新しい `NotAsked` に替わる。起動に失敗したら、`gate::discard_pending` と同じ所と、倒れ先の起動の `Err` で `discard_pending` を呼ぶ。
+- 起動の関数は、置き場から壁紙を読めたら 3 つ目の知らせを列に足して `Done` にし、読めなければ `Owed` にする。系は `NotAsked` に触らないので、2 つが取り合わない。
+- 系は 1 回ごとに、変化を配った後で次をする。どれも待たない。
+  1. `Awaiting` の席を `try_recv` で見る。`NotSteady` なら 1 秒後を `retry_at` にして `Owed` へ戻す。ほかの結果は `Done` にする。返信端が落ちたときは実行系が止まっているので、これも `Done` にする。
+  2. `owed` のうち、`retry_at` を過ぎ、送れる席（`unreceptive_reason`・`is_booting`・`withholds_events` のどれにも当たらない）へ、置き場の値で `init` を `send_to_seat` で送る。受け取りは OSE の `receipts` で受け、`Awaiting` にする。送れなければ 1 秒後を `retry_at` にする。壁紙を読めない間は送らない。
+  3. `Awaiting` か `retry_at` の在る席が残っていれば、1 秒後か `retry_at` の早い方を `wake_at` へ預ける。残っている間だけの見直しで、変化を調べるものではない（7.5）。
+- `OnDesktopWallpaperChange` の `update` は、`broadcast_except` で `unfinished` の席を除いて送る。`init` は送る時点の値を運ぶので、`Owed` の間の変化は失われない。
 - 起動や順番待ちの終わりが、そのまま tick を起こすとは限らない。そのときは次の tick で送る。6.4 に期限は無い。
 
 ### 配りの口に足す物（`seat_broadcast.rs`）
 
 ```rust
 /// 1 席へ 1 つの変化を送る（送ってよいかを見て、記録する）。`broadcast` の中身を取り出した物。
+/// 真は受信箱へ入ったことだけを表す。処理の結果は `receipts` の受け取りで見る。
 pub(crate) fn send_to_seat(world: &World, seat: GhostSeatId, change: &[SeatEvent], receipts: Option<&mut Vec<SeatReceipt>>) -> bool;
 /// `except` の席を除いて配る。`broadcast` は空の列でこれを呼ぶ。
 pub(crate) fn broadcast_except(world: &World, change: &[SeatEvent], except: &[GhostSeatId], receipts: Option<&mut Vec<SeatReceipt>>) -> usize;
@@ -606,19 +666,19 @@ pub(crate) fn broadcast_except(world: &World, change: &[SeatEvent], except: &[Gh
 |---|---|---|
 | `batch_tests` | 1 秒ちょうどで分かれる・続く知らせを 3 秒で区切る・汲むのが 5 秒遅れても答えが同じ | 2.1 |
 | `monitor_tests` | 主だけ・ほかだけ・数の増減・主の入れ替え・タスクバーだけ・拡大率だけ・並び順だけ・1 台も読めない間・1 台だけ読めない間・色深度だけ読めない・上下左右と隠すときの辺・負の座標・Reference の文字 | 3.1〜3.11, 6.2, 6.5, 9.2 |
-| `desktop_events/device_tests` | 1 台の重なり・2 台の同時・検出→取り外しと逆・取れない項目で区切りの数が同じ・制御文字を除く・`drop_rejoined` の並び（外れて戻る・挿して抜く・片方だけ・別の機器） | 2.3, 2.6, 4.3〜4.5, 9.3 |
+| `desktop_events/device_tests` | 1 台の重なり・2 台の同時・検出→取り外しと逆・取れない項目で区切りの数が同じ・制御文字を除く・`drop_rejoined` の並び（外れて戻る・挿して抜く・片方だけ・別の機器・取り外しだけが `open` に在る・`open` の検出が残る） | 2.3, 2.6, 4.3〜4.5, 9.3 |
 | `system_env/device_tests` | 起動の前からの機器の取り外しに同じ値が入る・一覧の機器で知らせが出ない・登録と一覧の間の検出と取り外し・登録の失敗から戻る・記録に名前とパスが出ない | 4.1, 4.2, 4.6, 4.8, 7.1, 7.2, 7.6, 9.3 |
-| `wallpaper_tests` | きっかけの表の全部の行と GET・NOTIFY・パスが同じで中身が違う／同じ・スタイルだけ・色だけ・単色・モニターごとに違う画像・画像なし・モニターの増減と主の入れ替え・知らせより前に始めた読みで比べない・失敗の後の成功・後からの登録・Reference の文字 | 2.2, 2.4, 5.1〜5.14, 6.3, 7.2, 9.4 |
-| `desktop_events_tests` | 3 種の期限の順・`next_due`・`on_registered(Window)`・待たせた壁紙の読みが複数在っても最後の値で 1 回だけ決まる | 1.1, 2.4, 2.5, 7.2 |
+| `wallpaper_tests` | きっかけの表の全部の行と GET・NOTIFY・パスが同じで中身が違う／同じ・スタイルだけ・色だけ・単色・モニターごとに違う画像・画像なし・モニターの増減と主の入れ替え・まとまりの終わりより前に始めた読みで比べない・待つ間の知らせが今の待ちを延ばさず、もう 1 回頼む・失敗で待ちが終わり次の成功で見つかる・モニターを読めない間・解像度が変わった後の Reference3・片方の知らせだけが戻っても控えを取り直さない・Reference の文字 | 2.2, 2.4, 5.1〜5.14, 6.3, 7.2, 9.4 |
+| `desktop_events_tests` | 3 種の期限の順・`next_due`・`on_registered(Window)`・機器と壁紙のまとまりは残る・読みを待つ間の `next_due` は `None`・`on_resumed` で開いていた取り外しと待たせた検出が消える・待ち始める前に期限の来たまとまりは先に出る・待つ間の壁紙の読みを使わず頼み直す | 1.1, 2.1, 2.4〜2.6, 7.2 |
 | `boot_notices_tests`（kanade） | 列の順に 1 回ずつ、`OnBatteryNotify` の後・`username` の前・空なら相を飛ばす・往復の失敗と期限切れ・関数の有無でほかの起動のイベントの並びと中身が同じ | 6.1, 6.5, 6.6, 9.5 |
-| `boot_tests` | 印が 1 回だけ立つ・読み直しで新しい印になる・読めない間は `init` も `update` も送らない・順番待ちと起動の途中の席は終わってから・終わりの後は空の列 | 6.4, 7.9, 9.4 |
+| `boot_tests` | 4 つの状態の移り方の全部・`NotSteady` の後は 1 秒おきに送り直す・`Done` まで `update` を送らない・`NotAsked` の席と実行系の無い席に送らない・起動の失敗で預かりが落ちる・読み直しで新しい状態になる・読めない間は送らない・順番待ちと起動の途中の席は終わってから・終わりの後は空の列 | 6.4, 7.9, 9.4 |
 
 ### Integration Tests
 
 | テスト | 確かめること | 要件 |
 |---|---|---|
-| `desktop_events_flow_tests` | 偽の知らせから 2 席の受信箱までの順。`OnDisplayChange` → `OnDisplayChangeEx`。返った台本の置き換え。順番待ち・起動の途中・1 席の失敗。復帰を待つ間のモニターと機器。終わりの最中に送らない。モニターを読めなくても機器が届く | 1.1〜1.5, 2.5, 2.6, 3.3, 7.1, 7.3, 7.4, 7.8, 7.9, 9.1 |
-| `desktop_events_wallpaper_flow_tests` | `Wallpaper` → 読み → イベントの順。イベントの時点で `system.wallpaper.path` が新しい値。6 以降の番号と `OnDisplayChangeEx` と `system.monitor.index(ID)` の並びが同じ。`init` → `update` の順。NOTIFY の台本を再生しない | 1.3, 1.6, 1.7, 5.9, 5.10, 6.4, 9.1 |
+| `desktop_events_flow_tests` | 偽の知らせから 2 席の受信箱までの順。`OnDisplayChange` → `OnDisplayChangeEx`。返った台本の置き換え。順番待ち・起動の途中・1 席の失敗。復帰を待つ間のモニターと機器（取り外しが復帰の知らせより先に着く並びを含む）。終わりの最中に送らない。モニターを読めなくても機器が届く | 1.1〜1.5, 2.5, 2.6, 3.3, 7.1, 7.3, 7.4, 7.8, 7.9, 9.1 |
+| `desktop_events_wallpaper_flow_tests` | `Wallpaper` → まとまりの終わり → 頼んだ読み → イベントの順。列が走っている間に頼んでも、後に始まる読みで決まる。切り替えの保留中に捨てられた `init` が、取りやめの後に届く。イベントの時点で `system.wallpaper.path` が新しい値。6 以降の番号と `OnDisplayChangeEx` と `system.monitor.index(ID)` の並びが同じ。`init` → `update` の順。NOTIFY の台本を再生しない | 1.3, 1.6, 1.7, 2.1, 5.9, 5.10, 6.4, 9.1 |
 | `runtime_gate_tests`（areka-ghost）・`runtime_boot_tests` | 通常・簡易・切り替え・読み直し・2 体目で関数が kanade へ届く | 6.1 |
 | `os_tests`（`#[ignore]`・Windows） | 機器の登録と取り消しが成功し、始めてすぐ止めても残らない。一覧と 4 項目が読める。レジストリの見張りが、自分で作った試しの鍵の書き換えを知らせる | 4.1, 7.5, 7.8 |
 
@@ -638,10 +698,11 @@ pub(crate) fn broadcast_except(world: &World, change: &[SeatEvent], except: &[Gh
 | M2 | SSP が起動の後に 2 つを送るきっかけ（主でない画面だけ・タスクバーだけ・拡大率だけ）と順。配置と主の画面だけを替えたときに `WM_DISPLAYCHANGE` が届くか | 主の画面の変化で `OnDisplayChange`、画面の値の変化で `OnDisplayChangeEx`。タスクバーと拡大率だけでは送らない。`OnDisplayChange` が先。届く | 条件と順は `desktop_events/monitor.rs`／`on_rows`。届かなければ `system_env/os/notify.rs` で、`WM_SETTINGCHANGE` の `SPI_SETWORKAREA` も `Display` に写す（同じ値なら送らないので害は無い） | いいえ |
 | M3 | タスクバーが上・下・左・右に在るときの区切りの座標。隠すとき・無いモニターの位置と座標。正典の例の 1560 の意味 | 作業領域の端の座標。隠すときと無いときは `unknown`・`0` | `desktop_events/monitor.rs`／`taskbar_edge` | はい（`OnDisplayChangeEx` だけ） |
 | M4 | SSP が知らせる機器の種類。USB メモリ・キーボード・複数の機能を持つ機器・ハブを 1 回挿したときのイベントと Reference の数。同じ操作で `GUID_DEVINTERFACE_USB_DEVICE` の知らせが来る数 | USB の機器だけ・1 台に 1 つ・ハブは来ない | 範囲は `system_env/os/device.rs`／`watch_devices` と `device_paths` の GUID。数は `desktop_events/device.rs`／`DeviceBatch::push` | はい（機器だけ） |
+| M4（復帰） | USB の機器を挿したまま眠らせて起こしたときの、取り外しと検出の知らせの、`PBT_APMRESUMEAUTOMATIC`・`PBT_APMRESUMESUSPEND` に対する順と間隔。利用者の操作と自動の復帰の両方で測る | つながり直しは、OSE が復帰の種類を待つ間に終わる | つながり直しを差し引く範囲（復帰の後に機器の知らせを待つ長さ）。`desktop_events.rs`／`on_resumed` と `desktop_events/device.rs`／`drop_rejoined`。広げるなら要件 2.6 も直す | はい（機器だけ） |
 | M5 | SSP の 4 項目の文字。areka の側で、検出の知らせの直後に 4 項目が読めるか（初めて挿す機器を含む） | クラスの名前・表示用の名前・製造者の名前・開くときのパス。直後に読める | 文字は `system_env/os/device.rs`／`device_facts`。直後に読めなければ `system_env/device.rs`／`DeviceDesk::on_signal` で、検出の読みを 0.5 秒遅らせてから渡す | はい（機器だけ）。遅らせるだけなら、いいえ |
 | M6 | SSP のきっかけ（設定の画面・テーマ・スライドショーの自動送りと「次の背景」・スポットライト・ほかのアプリ）。そのときの 3 つの手がかりの前と後の値。壁紙だけを替えたときの `CurrentTheme` | 「きっかけ」の表のとおり。スポットライトの `BackgroundType` は 3。壁紙だけなら `Custom.theme` | 決まりは `desktop_events/wallpaper.rs`／`cause`。値の意味は `system_env/os/shell.rs` の手がかりの読み | はい（壁紙だけ） |
 | M7 | 表示スタイルだけ・背景色だけを変えたときに SSP が送るか | 送る | `desktop_events/wallpaper.rs` の比べる欄。要件 5.1 | いいえ |
-| M8 | Windows 11 の設定の画面・「背景に設定」・テーマ・スライドショー・スポットライト・ほかのアプリのそれぞれで、窓の知らせと 4 つの鍵の合図のどちらが来るか。画像が替わってもパスが同じことがあるか | 操作ごとに、少なくとも片方は来る。パスが同じことがある | 鍵の一覧は `system_env/os/registry_watch.rs`。SPV が捨てる `WM_SETTINGCHANGE` が要るなら `system_env/os/notify.rs` の条件 | はい（どちらも来ない操作が在るとき。`OnDesktopWallpaperChange` だけを止め、4 つのイベントは進める） |
+| M8 | Windows 11 の設定の画面・「背景に設定」・テーマ・スライドショー・スポットライト・ほかのアプリのそれぞれと、表示スタイルだけ・背景色だけの変更で、窓の知らせと `Control Panel\Desktop` の合図のどちらが来るか。先進坑では `Control Panel\Colors`・`Explorer\Wallpapers`・`Themes` の合図も残す。画像が替わってもパスが同じことがあるか | 操作ごとに、少なくとも片方は来る。背景色だけの変更は `WM_SYSCOLORCHANGE` か `WM_SETTINGCHANGE` が来る。パスが同じことがある | どちらも来ない操作が在り、ほかの鍵の合図なら来るときは、`system_env/os/registry_watch.rs` の見張る鍵にそれだけを足す。SPV が捨てる `WM_SETTINGCHANGE` が要るなら `system_env/os/notify.rs` の条件 | はい（鍵を足しても何も来ない操作が在るとき。`OnDesktopWallpaperChange` だけを止め、4 つのイベントは進める） |
 | M9 | 1 回の操作（解像度・抜き差し・テーマの切り替え）で来る知らせの数と間隔。テーマの切り替えで、テーマの値と壁紙が替わる間の時間 | 1 秒の間隔と 3 秒の上限で 1 つにまとまる | `desktop_events/batch.rs` の 2 つの定数。要件の「まとまり」 | いいえ |
 
 機材が無くて測れない項目は「未確認」と書いて進める（8.4）。SSP を測れなければ、M3〜M6 は「違う」と分かったことにはならないので、仮の答えのまま作り、§8 にも未確認と書く。M8 は Windows 11 の 1 台で測れるので、壁紙の段を始める前に必ず測る。
@@ -654,7 +715,7 @@ pub(crate) fn broadcast_except(world: &World, change: &[SeatEvent], except: &[Gh
   - `doc/shiori/fragments/events/27.os_state.toml`: `OnDisplayChangeEx` に Reference1 以降の可変長の欄、`OnDeviceArrival`・`OnDeviceRemove` に可変長の欄を足し、`OnDesktopWallpaperChange` の項目を足す。書き方は `04.network_update.toml` の `reference_variadic` に倣う。
   - 数を書いた所（`doc/shiori/README.md`・`fragments/_shared.toml` の説明と家族の裁定 `sr_dispatch_os_startup_notify_other_get` の対象・`equivalence-evidence.toml`）を検索し、項目と欄の数を数え直す。
   - `OnDesktopWallpaperChange` を止めたまま終えるときも、契約の一覧は正典どおりに書き、台帳には止めた理由を書く。
-- **§8 に書くこと**: 1 秒と 3 秒のまとめ・寸法は実際の画素・タスクバーの辺の決め方と、ほかのアプリの帯もそう見えること・読めないモニターの扱い・USB だけを知らせ内蔵を区別しないこと・4 項目の中身と制御文字を除くこと・復帰のつながり直し・きっかけの表と `self` を使わないこと・画像の同じさは中身で決めること・`init` が後から届きうること。測った値か未確認かを添え、SSP との違いも書く。
+- **§8 に書くこと**: 1 秒と 3 秒のまとめ・寸法は実際の画素・タスクバーの辺の決め方と、ほかのアプリの帯もそう見えること・読めないモニターの扱い・USB だけを知らせ内蔵を区別しないこと・4 項目の中身と制御文字を除くこと・復帰のつながり直し・きっかけの表と `self` を使わないこと・画像の同じさは中身で決めること・`init` が後から届きうること・壁紙の画像が応答しないドライブに在ると `system.wallpaper.*` が 10 秒の後に値なしになること。測った値か未確認かを添え、SSP との違いも書く。
 
 ## 作る順とタスクの見込み
 
@@ -665,12 +726,12 @@ pub(crate) fn broadcast_except(world: &World, change: &[SeatEvent], except: &[Gh
 | A 着手と土台 | 始める手順と先進坑・M1〜M9 を測って直す・許す名前 4 語・`Batch` と `Display`／`Window` の知らせ | 4 |
 | B モニターと起動 | `MonitorWatch`・`DesktopWatch` を `OsTracker` と系へつなぐ・kanade の `BootNotices`・起動の 2 つの道（モニターの 2 つだけの列） | 4 |
 | C 機器 | CM の登録と束縛・一覧と 4 項目の読み・`DeviceDesk` と立て直し・`DeviceBatch` とつなぎ・復帰を待つ間の扱い・モニターと機器の通し | 6 |
-| D 壁紙 | **始める前に M6・M8 の結果を見る**。読みの手がかりとモニターの名前・画像の印と `WallpaperRead`・レジストリの見張り・比べ方ときっかけ・Reference とつなぎと許す名前 1 語・`init` の印と起動の 3 つ目・壁紙の通し | 7 |
+| D 壁紙 | **始める前に M6・M8 の結果を見る**。読みの手がかりとモニターの名前・画像の印と `WallpaperRead`・レジストリの見張り・比べ方ときっかけ・読みの頼みと Reference とつなぎと許す名前 1 語・起動の 3 つ目と `InitState`・後からの `init` の送りと送り直し・壁紙の通し | 8 |
 | E 終わり | 実機の確かめ・台帳と §8・契約の一覧 | 3 |
-| **合計** | | **24** |
+| **合計** | | **25** |
 
 - B の `MonitorWatch` と kanade の相、C の登録の側と `DeviceBatch` は並べて進められる。
-- M3 で止まる間は `OnDisplayChangeEx` を除いて、M4・M5 で止まる間は C を飛ばして、先へ進める。M6・M8 で止まるのは D だけ。
+- M3 で止まる間は `OnDisplayChangeEx` を除いて、M4（復帰の行を含む）・M5 で止まる間は C を飛ばして、先へ進める。M6・M8 で止まるのは D だけ。
 - 復帰を待つ間の扱い（2.5・2.6）は、OSE の `SleepGate` が無ければ始められない。OSE がそこで止まっているときは、このタスクだけを残して進める。
 - E は、D が止まっていれば 4 つのイベントの分だけ先に行う。
 
@@ -683,4 +744,6 @@ pub(crate) fn broadcast_except(world: &World, change: &[SeatEvent], except: &[Gh
 3. **機器の「名前」の順**: `FriendlyName` → `BusReportedDeviceDesc` → `DeviceDesc`（M5）。
 4. **タスクバーの帯が 2 辺に見えるとき**: 差の大きい辺。同じなら `unknown`・`0`（M3）。
 5. **主の画面の色深度だけを読めないとき**: `OnDisplayChange` の Reference0 も空にする。3.11 は `OnDisplayChangeEx` だけを書いている。
-6. **復帰を待つ間に「挿す → 抜く → 挿す」となった機器**: 2.6 の文のとおり、何も送らない。
+6. **復帰を待つ間に「挿す → 抜く → 挿す」となった機器**: 2.6 の文のとおり、何も送らない。眠る直前に挿してまとまりが開いたままだった機器は、検出を 1 回送る。
+7. **復帰でのつながり直し**: 復帰の種類を待つ間に終わるとみなす（M4 の復帰の行）。違えば、2.6 の範囲を広げるかを開発者が決める。
+8. **`init` の結果を待つ間の壁紙の変化**: その席へ `update` を送らず、送り直さない。間は往復 1 回分と短く、1.4 の起動の途中の変化と同じ扱いにする。
