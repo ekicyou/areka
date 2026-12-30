@@ -43,7 +43,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | install-package-type | 済み（マージ・アーカイブ） | session_014myskDDxQkffFkTqiULx6b | #893 | 27 |
 | tasktray-ghost-icon | 済み（マージ・アーカイブ） | session_014myskA8hJrM9qw4MeKbypg | #890 | 19 |
 | anim-script-control | 済み（マージ・アーカイブ） | session_014myskAg2Djk6HUkw9LwN4U | #903 | 52 |
-| talk-fast-forward | 作業中（当て直し・ブランチの末尾は -2・旧い #905 は後で閉じる） | session_014myskEcJ76Z8yEqQLktNWr | #905（マージしない） | 78 |
+| talk-fast-forward | 済み（マージ・アーカイブ。旧い #905 は閉じた） | session_014myskEcJ76Z8yEqQLktNWr | #929 | 45 |
 | file-watch-directives | 済み（マージ・アーカイブ） | session_014myskDb1gvrKzSFZx6SV5w | #901 | 40 |
 | double-boot-guard | 済み（マージ・アーカイブ） | session_014myskAtMtWkhEP1NCWgcbU | #904 | 35 |
 | makoto-reload-directives | 済み（マージ・アーカイブ。旧い #899 は閉じた） | session_014myskALFbX34LCxQC6qzFJ | #928 | 22 |
@@ -56,7 +56,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | tasktray-balloon | 済み（マージ・アーカイブ） | session_014myskAxwU4ayDw1JR5sPhL | #907 | 33 |
 | now-playing-events | 済み（マージ・アーカイブ） | session_014myskE5bPma4fYZ9bZbaUG | #900 | 35 |
 | backlog-marks-rollback | 済み（マージ・アーカイブ） | session_014myskEXQAW2up54rJTVm3N | #891 | 19 |
-| sakura-embed-directive | 保留（click-wait-tag と talk-fast-forward の旧版を見本にした。その 2 本と talk-flow-tags の着地後に当て直す。design.md の 4 行は #914 の物を使う） | session_014myskB5hFqHHjTqhiyqhYW | #914（マージしない） | 84 |
+| sakura-embed-directive | 作業中（当て直し・ブランチの末尾は -2・旧い #914 は後で閉じる） | session_014myskDLFBJjo2Tw4Uni74J | #914（マージしない） | 84 |
 | sakura-time-directives | 済み（マージ・アーカイブ） | session_014myskEEPixsyjgGtvcJGTM | #896 | 14 |
 | text-reveal-keyframe | 済み（マージ・アーカイブ） | session_014myskB674xAWeRRZeDiSEZ | #898 | 31 |
 | shell-companion-balloon | 済み（マージ・アーカイブ） | session_014myskB4cX5kdxzVheTnkEY | #902 | 37 |
