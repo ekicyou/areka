@@ -513,7 +513,7 @@ stateDiagram-v2
 - ビルドするソースは `build/sources.rs` の 3 つの一覧で決まる。`SOURCES` は 68 本（上流の 69 本から `core/unity_native.cpp` を除いた物）、`FP_STRICT` は 18 本（上流が浮動小数点の指定を付ける 9 本と `core/imagefmt/` の 9 本）、`TAKEN_BY_SHIM` は shim が取り込む 1 本である。上流のテストと共有ライブラリは一覧に無いので作らない。
 - 2 つの `cc::Build` を使う。1 つ目が `FP_STRICT` を浮動小数点の指定つきで中間のファイルまでコンパイルする。2 つ目が残りのソースと `shim/nicx_shim.cpp` をコンパイルし、1 つ目の中間のファイルと合わせて、静的ライブラリ `nicxlive` を 1 つ作る。ライブラリを 1 つにするので、リンクの順の問題が起きない。
 - include の道は `vendor/nicxlive/core`・`vendor/nicxlive/core/third_party`・`vendor/nicxlive`・`vendor/boost`・`shim`・`DEP_Z_INCLUDE` である。
-- 指定: C++20。MSVC では `/EHsc`（`cc` の既定）・`/utf-8`・`/bigobj`。定義は `NDEBUG` だけを足す。警告は出さない。AVX2 向けの指定は、どの的でも付けない。
+- 指定: C++20。MSVC では `/EHsc`（`cc` 1.13.0 は付けないので `build.rs` が渡す）・`/utf-8`・`/bigobj`。定義は `NDEBUG` だけを足す。警告は出さない。AVX2 向けの指定は、どの的でも付けない。
 - 最適化: cargo の `OPT_LEVEL` が 0 のときは 2 にする。1 以上・`s`・`z` はそのまま使う。デバッグ情報は付けない。
 - CRT: `cc` は cargo の `crt-static` を見て `/MT` か `/MD` を選び、デバッグ用の CRT を選ばない。この既定に任せる。
 - リンクの届け出: `cargo:rustc-link-lib=static=nicxlive`（`cc` が出す）。GNU の的では `cc` が C++ の標準ライブラリを足す。Linux では `pthread` を足す。zlib は `libz-sys` が届け出る。

@@ -42,7 +42,7 @@
   - _Requirements: 1.1, 1.5, 1.6, 2.1, 2.3, 2.4, 2.7_
 
 - [ ] 2. `cargo build` で C++ をビルドし、最小の shim と CI の最初の形を作る
-- [ ] 2.1 ビルドするソースの一覧と、コンパイルとリンクの届け出を作る
+- [x] 2.1 ビルドするソースの一覧と、コンパイルとリンクの届け出を作る
   - 依存を足す: `libz-sys`（機能 `static` だけ・既定の機能なし）と、ビルド用の `cc`（機能 `parallel`）。`Cargo.lock` に `libz-sys` と `jobserver` が加わる。manifest に `links = "nicxlive"` を書く
   - `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認・要件 17.5。`pr-check.yml` が下書きの PR でもライセンスを検査するので、依存と一緒に足す）
   - `cargo deny check licenses` が緑になり、`cargo about generate --workspace` が `target` の下への出力で通る。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
@@ -498,3 +498,6 @@
 - **1.1 固定するコミット**: `b406be421253b13792c6d5b8e4af2347d5fc9931`（2026-12-19）。2026-12-30 に `git ls-remote` と GitHub の compare で見て、`main` の先頭と同じ。差なし。
 - **Boost の範囲の数**: 設計の決め方（4 つのヘッダーから全部たどる）を実物で回すと、26 フォルダ・直下の 24 ファイル（`LICENSE_1_0.txt` を入れて 2,682 本・22.3 MB）になった。設計の段の 34 フォルダ・27 ファイルは、`boost/json.hpp` も出発点に入れたときの数である。上流のソースは `boost/json` を読まないので、決め方は変えず、`design.md` の数を直した。`research.md` の表は設計の段の記録として残す。MSVC で足りるかは 3.1 の M3 で測る。
 - **8.2 まで赤になる検査**: `nicxlive-sys` を `publish = true` で足したので、`tools/crates-io.ps1`（公開前の確認）は 8.2 で一覧へ足すまで「publishable but not in the list」で赤になる。`cargo deny check licenses` の赤は 2.1 で解ける。
+- **2.1 x64 の最初の MSVC のビルド**（VS 2026・MSVC 14.52）: 68 本と shim が同梱のまま通り、リンクして `nicx_shim_abi_version` が 1 を返した。リンクに足りないライブラリは無かった（`Psapi` は上流の `#pragma comment`）。D9025 も出ない。ビルドの時間は sccache が効くので、3.1 で sccache を外して測る。
+- **`libz-sys` は名前を使わないとリンクから落ちる**: `src/lib.rs` の `use libz_sys as _;` を消すと `inflate*`・`deflate*` が LNK2019 になる。
+- **2.1・2.2・2.3 の Linux の確かめは 3.2 に残る**: この PC に Linux が無いので、タスクの文の「Linux で緑」は 3.2 の CI の Linux のジョブで確かめる。それまで Windows の x64 で同じ確かめをする。

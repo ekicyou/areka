@@ -24,6 +24,8 @@ accepted = [
     "BSD-3-Clause",
     "Unicode-3.0",
     "ISC",
+    "BSD-2-Clause",
+    "BSL-1.0",
 ]
 
 [symphonia]

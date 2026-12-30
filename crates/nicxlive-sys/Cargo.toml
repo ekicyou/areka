@@ -8,6 +8,7 @@ authors.workspace = true
 license = "MIT AND BSD-2-Clause AND BSL-1.0"
 repository.workspace = true
 publish = true
+links = "nicxlive"
 include = [
     "build.rs",
     "build/**",
@@ -18,6 +19,12 @@ include = [
     "README.md",
     "LICENSE-MIT",
 ]
+
+[dependencies]
+libz-sys = { version = "1.1", default-features = false, features = ["static"] }
+
+[build-dependencies]
+cc = { version = "1.2.22", features = ["parallel"] }
 
 [package.metadata.docs.rs]
 default-target = "x86_64-unknown-linux-gnu"
