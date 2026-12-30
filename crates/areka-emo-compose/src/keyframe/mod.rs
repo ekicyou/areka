@@ -9,6 +9,7 @@ mod play;
 mod table;
 mod values;
 
+pub use definition::{Composition, KeyframeDef, KeyframePoint};
 pub use issue::{IssueSurfaces, KeyframeFault, KeyframeIssue, UnusableReason};
 pub use number::{
     Unreadable, read_delay, read_easing, read_fill_mode, read_iteration_count,
