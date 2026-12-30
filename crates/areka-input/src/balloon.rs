@@ -7,7 +7,7 @@
 //! 純関数判定核（選択肢ヒット・ハイライト遷移）・配線層（`on_balloon_pointer_moved`／
 //! `on_balloon_pointer_pressed`・`attach_balloon_pointer_handlers`・`wire_balloon_choice`）。
 //!
-//! 本番の入口は 3 箇所: 離脱の系の登録 `register_balloon_leave_system`（本体の系の登録の口から
+//! 本番の入口は 3 箇所: 離脱の系の登録 `register_balloon_leave_system`（`areka_session::ghost_session::register_systems` から
 //! プロセスに 1 回）・状態の載せ替え `wire_balloon_choice`（ゴーストの起動ごとに同期呼出）・
 //! `attach_balloon_pointer_handlers`（窓の生成直後に呼ぶ）。
 //! バルーンの上の滞在の集合は runtime の型 `BalloonHover` へ分けてあり、書くのはこの mod・読むのは
@@ -259,7 +259,7 @@ impl BalloonWiring {
 ///
 /// `Receiver` 生存により `BalloonWiring::send_selection` は失敗せず、発行の mpsc 観測と
 /// 実機ログが成立する。構築は [`wire_balloon_choice`]、受信は drain 排他システム `choice_drain` の
-/// `drain_choice_selections`（系の登録は `register_choice_drain` を本体の系の登録の口からプロセスに 1 回・
+/// `drain_choice_selections`（系の登録は `register_choice_drain` を `areka_session::ghost_session::register_systems` からプロセスに 1 回・
 /// 送り口は `wire_choice_drain` がゴーストの起動ごとに置く）。
 pub(crate) struct ChoiceSelectionInbox(pub(crate) Receiver<ChoiceSelection>);
 

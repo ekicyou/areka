@@ -885,7 +885,7 @@ fn emit_visibility_logs(logs: &[VisibilityLogEvent], not_shown: &[u32]) {
 
 /// 判断が立てた時間切れの知らせを、置き場のゴーストの kanade へ `BalloonTimeout` として送る。
 ///
-/// 送出端は `frame/status_report.rs` と同じく席のゴーストから取り出す（結線の束は変えない）。
+/// 送出端は `frame/status_report.rs` と同じく席のゴーストから取り出す。
 /// ここが持つ分岐は「送出端があるか」と「送れたか」だけで、送るかどうかは判断と kanade が
 /// 決める。ゴーストの切替は置き場と可視性の状態（ゴーストごとの結線）を一緒に入れ替えるので、
 /// 前のゴーストのトークの番号は新しいゴーストへ届かない。

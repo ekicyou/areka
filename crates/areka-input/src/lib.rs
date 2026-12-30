@@ -57,7 +57,7 @@ use throttle::{MouseMoveThrottle, plan_mouse_move};
 /// UI スレッド所有ゆえ NonSend 1 個に束ねる（`RuntimeWiring` 前例と同型・順序依存なし self-gating）。
 ///
 /// 送出ヘルパを呼ぶのはこの crate のハンドラ（移動・押下・解放・ドラッグ）と見張りの系（`char_watch`）。
-/// `wire_mouse_input` が World へ挿入する（本体がゴーストの起動に成功するごとに呼ぶ）。
+/// `wire_mouse_input` が World へ挿入する（areka-session がゴーストの起動に成功するごとに呼ぶ）。
 ///
 /// crate の外の本番のコードが呼ぶ操作は 4 つである: メニュー側が使う右ダブルクリックの預かりの取り出しと送出
 /// （`take_pending_right_double_click`／`send_pending_right_double_click`・[`PendingDoubleClick`] の
@@ -385,13 +385,13 @@ impl MouseWiring {
     }
 }
 
-/// ゴーストの起動に成功するごとに本体が呼ぶ（状態の載せ替え＝n 回・系は登録しない）。
+/// ゴーストの起動に成功するごとに areka-session が呼ぶ（状態の載せ替え＝n 回・系は登録しない）。
 ///
 /// kanade Sender クローンで `MouseWiring`（`RegionSource::Presenter`）を作り、席を据えるまで預ける
 /// （[`seat_route::bind_pending_input`] が席の表へ移す）。
 /// self-gating＝窓 spawn と挿入の順序に依存しない（click-through 登録と同型）。
 ///
-/// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
+/// 実行系の起動（`areka_session::runtime_boot::boot_runtime`）が成功した後に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
 /// 窓の席の `RuntimeWiring`（`put_session` が席の表へ据える）の presenter で解く（席に結線が無ければ
 /// `resolve_region` が region None へ正常縮退する）。
 ///

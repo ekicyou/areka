@@ -221,7 +221,7 @@ fn main() -> Result<()> {
     let helper_dir = default_helper_dir();
 
     // UI ランタイム起動（COM/DPI 初期化・World 生成・終了の受け口 `AppExit` の据え付け）。実 sink 結線
-    // （`wire_runtime`）は UI 基盤の後なので、`WinApp` 構築はすべての boot より前に置く。
+    // （`prepare_runtime` から始まる）は UI 基盤の後なので、`WinApp` 構築はすべての boot より前に置く。
     // `Explicit`: 窓 0 では終了せず、`quit_app` の終了の指示でだけ `run()` が戻る。
     let app = WinApp::with_exit_policy(ExitPolicy::Explicit).inspect_err(|e| {
         tracing::error!(event = "winapp_init_failed", error = %e, "[main] UI の基盤を初期化できませんでした")
@@ -270,7 +270,7 @@ fn main() -> Result<()> {
     // 準備が通らなければ（モニタ 0 台・起動中の削除等）「起動窓を開けない」を告知して終了コード 1 で
     // 終える（窓 0 で居座る経路は作らない。配置の失敗と作業プールの欠落は同じ告知）。窓の閉包は窓に
     // 席の印を付けるので、投函は起動の席が決まった後に行う。準備の descript は配置準備が
-    // **1 度だけ**読んだ descript 由来の値で、作者基準 DPI は採寸の k₀ と直下の `wire_runtime`
+    // **1 度だけ**読んだ descript 由来の値で、作者基準 DPI は採寸の k₀ と起動の `prepare_runtime`
     // （→`attach_target`）の双方へ渡る＝採寸と表示が別々の宣言を見る食い違いを排除する。shell の
     // `seriko.zorder` も同じ搬送に乗せ、重なりの基底の出所を配置と同じ 1 度の読取に揃える。
     let prepared = ghost_session::prepare_ghost_windows(app.world().borrow_mut().world_mut(), &cfg);

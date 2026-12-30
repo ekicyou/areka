@@ -18,7 +18,7 @@ use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use std::path::PathBuf;
 
-/// 結線が成立しない入力（ゴーストの根もバルーンの根も実在しない）。`wire_runtime` は資産の
+/// 結線が成立しない入力（ゴーストの根もバルーンの根も実在しない）。`prepare_runtime` は資産の
 /// 組立で失敗し World に触れない。fallback の腕へ倒れれば LogSink の起動が試みられ、その起点
 /// 不在が `warn!` で残る。
 fn unwirable_inputs() -> GhostBootInputs {

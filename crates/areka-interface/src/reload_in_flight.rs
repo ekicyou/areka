@@ -81,7 +81,7 @@ pub enum SkinStep {
     Balloon,
 }
 
-/// 差し替えの相の分かれ目（呼び手は `areka-runtime` の `frame/switch.rs` の `finish_shell`／`finish_balloon`）:
+/// 差し替えの相の分かれ目（呼び手は `areka-runtime` の `finish_shell`／`finish_balloon` と、`areka-session` の `skin_phase_ended`）:
 /// 席の印が `Skins` で、終えようとしている相の `kind`・`dir`（`SkinSwitchInFlight.target.dir`）が窓口の控えた
 /// 予約の鍵と一致するときだけ真。印があっても他人の予約（利用者の `\![change,shell,…]` など）なら偽。
 /// 相は印を World から外して進むので、鍵は呼び手が渡す。

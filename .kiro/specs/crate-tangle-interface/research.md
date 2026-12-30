@@ -1008,3 +1008,34 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 - 足す前: `char_watch` → `drain_no_user_break_signals` → （ほかの系 1 つ）→ `poll_reset_raise` → `balloon_wheel` → （ほかの系 1 つ）→ `dispatch_pointer_events`
 - 足した後: `char_watch` → `balloon_wheel` → `drain_no_user_break_signals` → `take_orders` → （同じ系）→ `poll_reset_raise` → （同じ系）→ `dispatch_pointer_events`
 - 変わったのは `balloon_wheel` の位置だけで、`dispatch_pointer_events` から後ろは同じである。`balloon_wheel` はバルーンの文字の送りだけを動かし、前後が入れ替わった 2 つの系（中断を禁じる旗の取り出し・「シェル位置初期化」の答えの見張り）と触る状態が重ならないので、名前は付けない。
+
+### 16.14 コメントの直しと、文書コメントのリンク（タスク 9.3）
+
+探した名前は、`main` との分かれ目に在って今は無い項目 121 個（`pub`・`pub(crate)` の項目、モジュール、束の欄、テストの補助）と、移したファイルのパスである。`crates/` と `tools/` のコメント・文書コメント・文字列を探し、当たりを 1 つずつコードと照らした。直したのは 34 ファイルのコメントだけである。
+
+| 探した語 | 直した所 | 残した所と理由 |
+|---|---|---|
+| `wire_runtime` | 40 行。指す仕事ごとに `prepare_runtime`・`boot_runtime`・`PreparedRuntime::finish`・席を据える所へ書き分けた | 0 |
+| `areka_session::hooks` | 1 か所（`runtime_tests/spine.rs`） | 0 |
+| `SessionHooks`・`BodySystems`・`InputHooks`・`TooltipPort`・`NO_BODY`・`BootRuntimeFn`・`TooltipReady`・`tooltip_port`・`*_missing`・`settings_open_skipped` | 0 | 0（ソースに当たりが無い） |
+| `menu_open`・`escape`・`install_busy`・`update_busy`・`stop_reactor`・`PORT` | 0 | 同じ綴りの別の物（記録の理由の語、キーの名前、テストの型の欄、引数、文字列 `IM-PORT`） |
+| `begin_close`・`on_close`・`on_switch_end`・`skin_phase_ended`・`set_current_balloon` | 0 | 今も在る関数やイベントを正しく指す |
+| 「本体の系の登録の口」 | 11 か所。呼び手は `areka_session::ghost_session::register_systems` | 0 |
+| 「本体が呼ぶ」「本体の層」「口が据わっていない」「結線の束」の類 | 10 か所（areka-input 4・areka-runtime 4・areka-session 1・areka 1）。呼び手や置き場を今のクレートの名前にした | 今の席の表・知らせ・受け口の束 `CueSinkSources` を指す所は正しい |
+| 移したファイルのパス | 1 か所（`areka-placement` の `config.rs`。`wire_runtime` の行と同じ） | 0 |
+
+`areka-interface` の `//!` の見出しは、どれも今の中身と合っていた。`lib.rs` の見出しだけ、2 行に割れていた最初の文を 1 行にした。
+
+文書コメントのリンクは 16.6 と同じ命令で数えた。
+
+| クレート | 解けないリンク（前 → 後） | 参考: 非公開の項目へのリンク（前 → 後） |
+|---|---|---|
+| areka-runtime | 25 → 25 | 20 → 23 |
+| areka-input | 0 → 0 | 0 → 0 |
+| areka-session | 1 → 0 | 62 → 49 |
+| areka | 2 → 2 | 0 → 0 |
+| areka-ghost | 1 → 1 | 5 → 5 |
+| areka-interface（新しいクレート） | — → 0 | — → 0 |
+| 合計 | **29 → 28** | 87 → 77 |
+
+直す前の areka-runtime は 26 で、増えた 1 は `wire_runtime` へのリンクだった。areka-runtime の非公開の項目へのリンクが 3 増えたのは、`app_exit` が areka-session から移ったためである。

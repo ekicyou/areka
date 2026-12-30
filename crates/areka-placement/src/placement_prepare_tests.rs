@@ -612,7 +612,7 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
 
 /// shell が `seriko.zorder` を宣言していれば、その**生の値がそのまま**準備の結果に載る。
 ///
-/// 起動の結線（`wire_runtime`）はこの欄から重なりの基底を受け取る。ここで落ちると
+/// 起動の結線（`PreparedRuntime::finish`）はこの欄から重なりの基底を受け取る。ここで落ちると
 /// 設定は本番で一切効かないが、配置も採寸も何一つ変わらないので他のどの檻にも映らない。
 #[test]
 fn prepare_carries_the_shell_zorder_value_verbatim() {

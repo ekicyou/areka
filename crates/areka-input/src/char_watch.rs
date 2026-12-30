@@ -48,7 +48,7 @@ const UNCAPTURED_BUTTONS: [ClickButton; 4] = [
 ];
 
 /// 見張りの系を `Input` の段の `dispatch_pointer_events` の前へ 1 回だけ登録し、ツールチップの線を作る
-/// （本体の系の登録の口からプロセスに 1 回呼ぶ）。
+/// （`areka_session::ghost_session::register_systems` からプロセスに 1 回呼ぶ）。
 pub fn register_char_watch(world: &mut World) {
     world
         .resource_mut::<Schedules>()

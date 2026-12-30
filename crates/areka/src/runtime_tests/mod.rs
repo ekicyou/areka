@@ -26,7 +26,7 @@ mod shell_carry;
 pub(crate) mod spine;
 mod strict_judges;
 
-// タグ入口の結線と shell 設定の起動時結線のうち、本体の側の字面（`runtime_boot.rs`・`main.rs`）を押さえる 2 本。
+// タグ入口の結線と shell 設定の起動時結線のうち、areka-session と本体の側の字面（`runtime_boot.rs`・`main.rs`）を押さえる 2 本。
 #[path = "zorder_wiring_tests.rs"]
 mod zorder_wiring_tests;
 // 終了相（`ghost_quit_system`）の登録の形と、毎フレームの相が無い World での終了の 1 本。

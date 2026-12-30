@@ -396,7 +396,7 @@ fn reply_failure_records_one_error_and_writes_nothing() {
     );
 }
 
-/// 表示の橋渡しの代わりに置き場を持ち、起動の結線（`wire_runtime`）と同じ形で結線状態へ渡す。
+/// 表示の橋渡しの代わりに置き場を持ち、起動の結線（`PreparedRuntime::finish`）と同じ形で結線状態へ渡す。
 /// 返り値を落とすと、seriko のアクターと一緒に橋渡しが消えた形になる。
 fn wire_bridge_slot(wiring: &mut RuntimeWiring) -> SwapSlot {
     let bridge = SwapSlot::default();

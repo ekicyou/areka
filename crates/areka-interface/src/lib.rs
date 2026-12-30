@@ -1,5 +1,4 @@
-//! 本体・集めた層・入力・実行系の 4 層（areka・areka-session・areka-input・areka-runtime）の間で
-//! 受け渡す型のクレート。
+//! 本体・集めた層・入力・実行系の 4 層（areka・areka-session・areka-input・areka-runtime）の間で受け渡す型のクレート。
 //!
 //! 置くもの: 層の間の状態・印・知らせ・受け口の列の型と、その型の値を読み書きする関数。
 //!

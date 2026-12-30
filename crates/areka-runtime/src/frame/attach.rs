@@ -235,7 +235,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     let BootAssets {
         shells,
         balloons,
-        // resolver は attach では未使用（seriko へは `wire_runtime` が手渡す）。
+        // resolver は attach では未使用（seriko へは `prepare_runtime` が手渡す）。
         resolver: _,
         // static_binds はシェルの初回表示には使わない（初回表示は最初の `\s` cue が駆動する
         // Show{shell,id,binds=static_binds} に載る・起動時オンの bindgroup default は seriko が保持）。

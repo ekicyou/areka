@@ -477,8 +477,8 @@ fn attach_establishes_balloons_invisible_with_slot_and_surface() {
 /// 完了状態の檻: **会話を再生すると**フレーム側（`RuntimeWiring`）が受信端
 /// `lifecycle_rx` から表示ライフサイクル信号を取り出せること。
 ///
-/// `wire_runtime` の配線（`mpsc::channel::<TalkLifecycleSignal>()` を生成し、送出端を
-/// `GhostBootOptions.sinks` 4 本目の `BalloonLifecycleSink` へ、受信端を `RuntimeWiring` へ渡す）の
+/// 本番の起動の配線（`prepare_runtime` が `mpsc::channel::<TalkLifecycleSignal>()` を生成し、送出端を
+/// `GhostBootOptions.sinks` 4 本目の `BalloonLifecycleSink` へ、受信端を `PreparedRuntime::finish` が `RuntimeWiring` へ渡す）の
 /// 縮図を、実台本の再生経路（parse → compile → `CueSheet` → `CuePlayer` の broadcast）の上で
 /// 通す。受け取った信号の消費（計測の破棄・占有終端の更新）は別の配線が担うため本檻の
 /// 範囲外で、ここで固定するのは「会話の再生が受信端へ届く」ことだけである。
@@ -493,7 +493,7 @@ fn talk_playback_reaches_runtime_wiring_lifecycle_receiver() {
     use dola::cue::CuePlayer;
     use dola::{TimePoint, TimeSpan};
 
-    // wire_runtime と同型: 単一 channel の送出端を sink へ、受信端を RuntimeWiring へ。
+    // 本番の起動の結線と同型: 単一 channel の送出端を sink へ、受信端を RuntimeWiring へ。
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = wiring_with(
         synth_assets(&[(0, 0)]),

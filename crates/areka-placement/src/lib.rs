@@ -225,8 +225,8 @@ pub fn monitor_records(monitors: &[Monitor]) -> Vec<diag::MonitorRecord> {
 /// その値を本型に束ねて 2 つの消費者へ配る:
 ///
 /// 1. 採寸の DPI と、スコープごとの表示倍率を掛けた倍率（[`build_measure_scaling`]・[`scope_scaling`] → `measure_scope_sizes`）
-/// 2. attach の target 政策（[`PreparedPlacement::author_dpi`] → 本体の `ghost_session` →
-///    `areka_runtime::wire_runtime` → `build_boot_assets` → `attach_target`）
+/// 2. attach の target 政策（[`PreparedPlacement::author_dpi`] → areka-session の `ghost_session` →
+///    `areka_runtime::prepare_runtime` → `build_boot_assets` → `attach_target`）
 ///
 /// 同じ宣言が 2 経路で食い違わないこと（＝読取が 1 度であること）が本型の存在理由。
 ///
@@ -269,7 +269,7 @@ pub struct PreparedPlacement {
     /// shell descript の `seriko.zorder` の生の値（未指定なら `None`）。
     ///
     /// `author_dpi` と同じ搬送の形。descript を読むのは準備の中の 1 度だけなので、
-    /// 重なりの基底もそのときの読取結果をここへ載せて本体の `ghost_session` → `wire_runtime` → 台帳へ配る。
+    /// 重なりの基底もそのときの読取結果をここへ載せて areka-session の `ghost_session` → `PreparedRuntime::finish` → 台帳へ配る。
     /// 結線の側で読み直すと、配置と重なりが別々の宣言を見る余地が生まれる。
     ///
     /// 値の解釈は placement では行わない（`PlacementConfig::zorder_raw` の生の転記）。

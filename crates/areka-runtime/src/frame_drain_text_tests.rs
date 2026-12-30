@@ -126,7 +126,7 @@ fn frame_system_removes_runs_and_reinserts_wiring() {
         "再実行でも wiring を保つ（remove→insert の冪等）"
     );
 
-    // 資源が無い World でも安全に no-op（wire_runtime 前・LogSink フォールバック boot 経路）。
+    // 資源が無い World でも安全に no-op（席に結線を据える前・LogSink フォールバック boot 経路）。
     let mut empty_world = World::new();
     frame_system(&mut empty_world); // panic しない
     assert!(

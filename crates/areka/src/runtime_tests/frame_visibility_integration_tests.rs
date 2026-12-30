@@ -60,7 +60,7 @@ fn gpu_frame_world() -> (
     (gpu, world, gw)
 }
 
-/// 実 emo2 資産で結線資源を組む（本番 `wire_runtime` 手順 6 と同じ構築点）。
+/// 実 emo2 資産で結線資源を組む（本番の `PreparedRuntime::finish` と同じ構築点）。
 fn boot_wiring(
     rx: areka_actor::RetainedReceiver<PresentCommand>,
     lifecycle_rx: Receiver<TalkLifecycleSignal>,
