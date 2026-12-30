@@ -160,6 +160,7 @@ crates/pilot/examples/pilot-now-playing-probe/main.rs    # M1〜M3・M8 の測�
 | `crates/areka-kanade/src/schedule/script_log.rs`・`script_log_tests.rs` | 省略の文 |
 | `crates/areka-kanade/src/schedule/events_allowed.rs`（200）・`events_tests.rs`（764） | 末尾に 3 行と、写しに 3 語 |
 | `crates/areka-kanade/src/schedule/types.rs`（486）・`mod.rs`（831） | `State::music_play` と `route` の腕 1 つ |
+| `crates/areka-kanade/src/schedule/change.rs`（470） | `on_raise_event` が、`events::raise` の前に `music_play::on_raised` を呼ぶ |
 | `crates/areka-kanade/tests/kanade.rs` | `music_play_test` の登録 |
 | `crates/areka-sylphya/src/persist/mod.rs`・`persist_tests.rs`・`keytable.rs`・`keytable_tests.rs` | `PersistKey::NowPlaying`（`areka.nowplaying.tell`・既定 `false`） |
 | `crates/areka-session/src/alert.rs`・`alert_memory_write_tests.rs` | 鍵の呼び名「再生中の曲と動画を知らせるか」 |
@@ -201,7 +202,7 @@ sequenceDiagram
 
 覚える物は 3 つだけにする。`told`（アプリ → 題と歌手）・`pending`（アプリ・題・歌手・期限）・`at_start`（始めた時点で再生していたアプリ）。
 
-`turn(now)` は、口を 1 回読み、上から順に当てはまる行を 1 つ行う。
+`turn(now, session_changed)` は、口を 1 回読み（`session_changed` なら先に `attach` で取り直す）、上から順に当てはまる行を 1 つ行う。
 
 | 読んだ物 | すること |
 |---|---|
@@ -442,10 +443,10 @@ pub(super) fn sweep(dir: &Path);
 | 名前 | `<プロセスの番号>-<連番>.<拡張子>`。連番はプロセスの中で戻さない。題も歌手も入れない |
 | 拡張子 | 初めのバイトで決める。PNG → `png`、JPEG → `jpg`、GIF → `gif`、BMP → `bmp`、WebP → `webp`。どれでもなければ書かずに `artwork` を省く。アプリの申告（`ContentType`）は使わない |
 | 大きさ | 8 MiB まで |
-| 書き方 | `create_new` で書いて閉じ、読み取り用に開き直して持つ。共有は読み取りだけを許す。ゴーストは読めるが、書き換えとほかのプロセスからの削除はできない。開き直せなければ `artwork` を省く |
+| 書き方 | `create_new` で書いて閉じ、読み取り用に開き直して持つ。共有は読み取りだけを許す。読み取りを共有して開くゴーストは読めるが、排他で開くゴーストは開けない。書き換えとほかのプロセスからの削除もできない。書き込みが途中で失敗したときと、開き直せないときは、そのファイルを消して `artwork` を省く |
 | 消し方 | 持っている口を閉じてから消す。ゴーストが開いていて消せなければ残し、次の起動の掃除に任せる |
 | 掃除 | `install` が、項目が「切」でも行う。フォルダの中のファイルを全部消してみる。動いているほかの areka の絵は、相手が開いているので消えない。落ちた areka の絵は、口が閉じているので消える |
-| 錠 | `replace` は、書く間も錠を持つ。`close` の後に絵が書かれることは無い。UI スレッドが待つのは、長くても 1 枚の書き込みの間である |
+| 錠 | 持ったまま落ちた錠は中身を取り出して使い、`close` は必ず絵を消す（`exit_wait.rs` の `WorkGate` と同じ）。`replace` は、書く間も錠を持つ。`close` の後に絵が書かれることは無い。UI スレッドが待つのは、長くても 1 枚の書き込みの間である |
 
 - **パスが別の絵を指さない**: 名前を使い回さない。遅れて読んだゴーストに起きるのは「ファイルが無い」だけである。
 - **MSIX 版でも読める**: 文書は「`AppData` に新しく作るファイルは、パッケージ専用の場所へ回され、そのアプリにだけ見える」と書く。`%TEMP%` は `AppData\Local\Temp` なので当たりうる。しかし、MSIX 版が `%TEMP%` に書いたファイルを、パッケージの外から同じパスで読めることが実機で測ってある（`.kiro/specs/completed/msix-app-identity/verification/measure.md` の M15）。SHIORI を読み込む補助プロセスは areka が起こす。補助プロセスからと、その外からの両方を M8 と一緒に確かめる。
@@ -563,7 +564,7 @@ pub(super) fn on_reply(
 | M5 | 再生中に SSP を起動する・項目を入れる | 送らない | `watcher.rs` の `at_start` を消す | 変わらない |
 | M6 | 測り用のゴーストで `source`・`duration`・`genre` と、欠けた値を見る | 識別子・秒の整数・`, `・省く | `media.rs` の `references` | 変わらない |
 | M7 | `\`・`%`・改行を含む題の曲と、絵の在る曲 | 打ち消す・パスは打ち消さない | `media.rs` の `references` | 変わらない |
-| M8 | 能力の在る包み・無い包み・zip 版で `RequestAsync` と `TryGetMediaPropertiesAsync` を呼ぶ。絵のファイルを補助プロセスと外のプロセスから読む | 宣言があれば読める・zip 版も読める・絵も読める | 絵だけ読めないなら置き場を替える（`picture.rs` の `default_dir`） | **変わりうる**。zip 版で読めなければ、zip 版の利用者にこの働きを出せない。作る前に開発者へ報告する（9.2） |
+| M8 | 能力の在る包み・無い包み・zip 版で `RequestAsync` と `TryGetMediaPropertiesAsync` を呼ぶ。絵のファイルを補助プロセスと外のプロセスから、`fopen` と、`FILE_SHARE_READ` だけの `CreateFile` で読む | 宣言があれば読める・zip 版も読める・絵も読める | 絵だけ読めないなら置き場を替える（`picture.rs` の `default_dir`） | **変わりうる**。zip 版で読めなければ、zip 版の利用者にこの働きを出せない。作る前に開発者へ報告する（9.2） |
 | M9 | SSP を新しく入れて設定の画面を見る | 分からない | 「入」なら開発者へ報告する。既定は変えない | 変わらない |
 
 M1〜M9 と一緒に、答えが 5 秒を越える場面が在るか・ブラウザが再生中に出す知らせの数（7.6）・絵の種類と大きさも見る。知らせが 1 秒に何度も来るなら、`watcher.rs` に読みの間隔の下限を足す。
@@ -575,11 +576,13 @@ M1〜M9 と一緒に、答えが 5 秒を越える場面が在るか・ブラウ
 | `book/src/privacy.md`（日本語と英語） | 「最後に直した日」と新しい見出し。読む物・入れるまで読まないこと・渡す相手・絵の 1 枚のほかは保存せず送信もしないこと・止め方・ゴーストが保存しうること。「PC に残る情報」の表に絵の行と `%TEMP%\areka\now-playing\` |
 | `doc/store/certification-notes.md`（日本語と英語） | `globalMediaControl` を使う理由と、設定の窓での入れ方。英語の欄は 6,000 字まで（今は 4,563 字） |
 | `book/src/usage-menu.md` の「設定の窓」 | ページが 3 つになったことと、項目・対応するアプリの条件・Windows App Runtime が要ること |
-| `book/src/authors.md` | 3 つのイベント・Reference の表・送り直し・ブラウザの扱い・`\` と `%`。`artwork` のファイルは次の曲で消えるので、残したければ写すこと・パスを台詞に書くときは自分で `\` を打ち消すこと |
+| `book/src/authors.md` | 3 つのイベント・Reference の表・送り直し・ブラウザの扱い・`\` と `%`。`artwork` のファイルは次の曲で消えるので、残したければ写すこと・ファイルは読み取りを共有して開くこと・パスを台詞に書くときは自分で `\` を打ち消すこと |
 | `book/src/trouble.md` | 届かないときの確かめ方・記録に残りうる物・省略の文 |
-| `doc/settings-map.md` | N56 を欠番にし、7.2 に P32 を足す。2・3・4 節と 7.6 の数（P は 32 行、SSP の行は 24 + 67 = 91、「持つ」9・「持たない」57）。段 2 の表で、このページを初めて出す spec を本 spec に直す |
+| `doc/settings-map.md` | N56 を欠番にし、7.2 に P32 を足す。2・3・4 節と 7.6 の数（P は 32 行、SSP の行は 24 + 67 = 91、「持つ」9・「持たない」57）。5.6 節の「P01〜P31」と「29 項目」を P01〜P32 と 30 に直す。段 2 の表で、このページを初めて出す spec を本 spec に直す |
 | `doc/compat-architecture.md` §8 | `OnOSNotification` の節と同じ形の表。正典が黙る点の決めと、測った版 |
 | `doc/ukadoc-coverage/ledger/shiori.toml` | 3 行の `status`・`owner`・根拠。`list_shiori_event_ex:OnMusicPlay:1` は変えない |
+
+`.kiro/steering/structure.md` への `now_playing/` と `app_switch.rs` の記載は、`/kiro-complete` の文書の同期で行う。
 
 `doc/store/listing.md` は変えない。店の説明にこの働きを載せるかは、リリースのときに決める。
 
