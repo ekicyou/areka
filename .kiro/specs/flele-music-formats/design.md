@@ -156,8 +156,8 @@ crates/flele/
 | 3.8 | ほかの AIFF-C | symphonia | `ima4.aifc` |
 | 3.9 | 今と同じに断る | 形式の見分け | `opus.ogg`・`unknown_heads_are_unsupported` |
 | 3.10 | 開けない | 今の `OpenError::io` | `missing_file_and_folder_fail_to_open` |
-| 3.11 | 途中の誤り | 今の `next_chunk` | 切った M4A と AIFF |
-| 3.12 | 落とさない | 今の `run` | 今の `stream` のテスト |
+| 3.11 | 途中の誤り | `next_chunk` | 切った ADTS・M4A・AIFF と、壊れたファイル |
+| 3.12 | 落とさない | 今の `run` | 今の `stream` のテストと、壊れたファイル |
 | 4.1 | 3 つの機能 | `Cargo.toml` | 組み立ての表 |
 | 4.2 | 切ると組み込まない | `Cargo.toml` | `cargo tree` |
 | 4.3 | 切った機能の名前 | 形式の見分け・`audio_track` | `disabled_format_names_its_feature` |
@@ -178,14 +178,14 @@ crates/flele/
 | 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7 | README | README | 「README」の節 |
 | 8.1 | パスだけで読む | `read_tags` | `Mixer` を作らないテスト |
 | 8.2 | 全部の形式 | `reader::read_tags` | 形式ごとのテスト |
-| 8.3 | 「無い」 | `Tags::default`・`clean` | `pcm.wav`・`tone.wma`・`tone.m4a` |
+| 8.3 | 「無い」 | `Tags::default`・`clean` | `pcm.wav`・`tone.wma`・`tone.aac` |
 | 8.4 | `; ` でつなぐ | `clean` | 複数の値のテスト |
 | 8.5 | 年と曲番号 | `year`・`TrackNumber` | `tags.*` と、直せない値 |
 | 8.6 | 表紙 | `fill` | 2 枚の画像のテスト |
 | 8.7 | 文字化け | `clean` | Shift_JIS の ID3v1 と ID3v2 |
 | 8.8 | 誤り | `find_format`・`open` | 無いファイル・切った機能・DRM |
 | 8.9 | 壊れたタグ | symphonia・`catch_unwind` | 長さを壊した枠 |
-| 8.10 | 呼んだスレッドで閉じる | `read_tags` | 読んだ後にファイルを消すテスト |
+| 8.10 | 呼んだスレッドで閉じる | `read_tags` | 読んだ後に、共有を許さない開き方で開き直すテスト |
 
 ## Components and Interfaces
 
@@ -366,7 +366,7 @@ pub struct OpenError {
 - `read_tags` はファイルを読み終えるまで戻らない。プロパティを答える処理から直に呼ばず、音を開いたときに別のスレッドで読んで、結果を持っておく。
 - `path` には、`PlayRequest` と同じ、解決した後のパスを渡す。
 
-**着地の順**: この spec を先に着地させ、`sound-canon-tags` がつなぐ。`sound-canon-tags` が先に着地したときは、この spec の最後のタスクで、上の表のとおりにつなぐ。どちらの場合も、「`meta.` の葉は値の無いプロパティ」とする `sound-canon-tags` の要件（着手中の枝の 9.8）を直す必要が在る。
+**着地の順**: この spec を先に着地させ、`sound-canon-tags` がつなぐ。`sound-canon-tags` が先に着地したときは、この spec の最後のタスクで、上の表のとおりにつなぐ。
 
 ## Error Handling
 
@@ -435,6 +435,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 - **シーク**: 41 か所へ移り、続けて読んだときと比べる。ALAC と AIFF は値の一致、AAC は差 0.01 以内と正弦波の位相で見る。M4A は、終わりまで読んだ後にも行う（2.5）。`chapter-full.m4a` と `chapter-short.m4a` でも同じ 41 か所を見る（3.5）。
 - **断る物と鳴らす物**: `requirements.md` 3 の基準 2〜8 を、上の検体で 1 つずつ。種類と、文に入る語を見る。
 - **切れたファイル**: M4A の 2 通りと AIFF。ADTS は、フレームの途中で切れた物が「途中で読めなくなった」になり、切れ目で切れた物が正常に終わる（3.11・7.5）。
+- **壊れたファイル**: 頭の並びは正しいまま、AAC（ADTS と M4A）と ALAC は音声のバイトを、AIFF は塊の頭を壊す。音声のバイトを壊しても誤りにならない形式には、箱か枠の頭を壊した物も足し、形式ごとに誤りになる例を 1 つは持つ。どれも落ちず、止まらない。誤りになるか最後まで読めるかは、測って期待値にする（3.11・3.12・6.2）。
 - **組み合わせ**: `ThreadSpawner` を通し、M4A・ADTS・AIFF・章つきの 2 つのループのつなぎ目（`chapter-short.m4a` は、章の終わりより後ろの区間）と、終わりより後ろの始まりを確かめる（2.6〜2.8）。
 
 ### `reader/tags_tests.rs`
@@ -449,7 +450,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 
 ### `tags_tests.rs`
 
-- 公開の `read_tags` を、`Mixer` を作らずに呼ぶ。読んだ後にファイルを消せる。
+- 公開の `read_tags` を、`Mixer` を作らずに呼ぶ。読んだ後に、共有を許さない開き方（`share_mode(0)`）でファイルを開き直せて、消せる。Windows では開いたままでも消せる見込みなので、消せるだけでは閉じたと分からない〔推測〕。
 - 無いファイル・DRM・切った機能は `Err`。
 
 ### 確かめる命令
@@ -467,6 +468,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 - **読まない物**: 今の「Not supported」の行から AAC を消し、7.2 の物を足す。章の画像は、種類によっては読み飛ばして鳴ることも書く。
 - **M4A と AAC の節を足す**: 7.3・7.4・7.5 の内容と、受け入れる限界の 2。
 - **Tags の節を足す**: `read_tags` の短い例、読める項目の表、読めない場合（WMA・WAV・Shift_JIS の ID3）、`mp3` を入れた形だけが末尾の ID3v1 を読むこと、呼んだスレッドが待つこと（7.6）。
+- **Loops の段落**: `Looping::FromTags` でタグを読まない形式に、WMA と並べて AAC・ALAC・AIFF を足す。ファイルの全体をループすることも書く（2.9）。
 - **License**: symphonia で読む形式に 3 つを足す。
 - 冒頭の arm64 の文は残し、実機で確かめた形式と確かめていない形式を書き分ける（7.7）。
 
