@@ -9,7 +9,7 @@
 - Match detail level to feature complexity
 - Use diagrams and tables over lengthy prose
 
-**Warning**: Approaching 1000 lines indicates excessive feature complexity that may require design simplification or splitting into multiple specs.
+**Warning**: Approaching 1000 lines indicates excessive feature complexity that may require design simplification. Length or task count is not a reason to split the spec.
 
 ---
 

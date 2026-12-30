@@ -67,6 +67,6 @@ Win32 の採り口を 1 か所に集め（偽の値を差せる継ぎ目つき�
 - **`bpp` の源**: 窓が居るモニターの色の深さは `crates/areka-session/src/ghost_session_scope_monitor.rs` が読んでいる。同じ読み方を使える。
 - **Win32 の機能**: 根の `Cargo.toml` の `windows` の機能は要らなくなった。使う名前を指示書（`crates/tool-bindings/src/<crate>.txt`）に足して束縛を作り直す＝依存を足す席は使わない。
 - **触るファイル**: 新しい採り口（`crates/areka-session/src/` の見込み）・その crate の指示書と `bindings.rs`・`ghost_session.rs`（763）の登録・`crates/areka-sylphya/src/vocab/dotted.rs`（459）・台帳 `property.toml`・`doc/compat-architecture.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
-- **規模**: M〜L（14〜18。増えた項目まで持つと 20 を超えうる）。**先に要るもの**: 無し。`system.monitor.power` の源は `os-state-events` の `OnDisplayPowerStatus` と同じ。
+- **規模**: M〜L（14〜18。増えた項目は含まない）。**先に要るもの**: 無し。`system.monitor.power` の源は `os-state-events` の `OnDisplayPowerStatus` と同じ。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: 増えた項目（祝日・壁紙・モニタの電源）を本 spec で持つか、値なしの登記にするか。

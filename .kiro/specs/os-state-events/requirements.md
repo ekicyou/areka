@@ -112,13 +112,13 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
   - スリープ・ロック・消灯の間に台本の再生や時刻のイベントを止めること。
   - Windows の終了のときの扱い。今のまま変えない。
 - **Adjacent expectations**:
-  - `system-property-values`（設計済み・未実装）: OS の知らせを受ける所と、電池・モニター・セッション・スクリーンセーバーの値を読む所を持つ。本 spec はそれを使い、自分では作らない。このため**向こうの実装が先に要る**。`brief.md` の「窓の手続きで受ける」（ゴーストの窓で受ける案）は、向こうの設計「後の spec の使い方」に置き換わった。向こうが答える `system.power.*`・`system.monitor.power`・`system.session.state`・`system.screensaver.state` と、本 spec のイベントは食い違わない。スクリーンセーバーは、向こうの 5 秒ごとの測りと同じ時に調べる（5.1・5.2 の 6 秒と 8.5 の根拠）。
-  - `key-press-event`（設計済み・未実装）: 送ってよいイベント名の表を、上限の 1,000 行に達している `events.rs` から別のファイルへ移す。本 spec は移った後の表に 14 の名前を足す。本 spec を先に実装するなら、同じ形で表を移す。どちらの場合も `events.rs` の行を増やさない。
-  - `minute-hour-events`（`brief.md` だけ）: `brief.md` は先に要るとしていたが、理由は `events.rs` の行数だけだった。上の決めにより、働きのうえでは待たない。
-  - `shiori-capability-notify`（設計済み・未実装）: 起動の `capability` を `OnInitialize` の直後に送る。本 spec の起動の `OnBatteryNotify` はその後に置き、ほかのイベントどうしの順を変えない。
+  - `system-property-values`（タスク分解まで済み・未実装）: OS の知らせを受ける所と、電池・モニター・セッション・スクリーンセーバーの値を読む所を持つ。本 spec はそれを使い、自分では作らない。このため**向こうの実装が先に要る**。`brief.md` の「窓の手続きで受ける」（ゴーストの窓で受ける案）は、向こうの設計「後の spec の使い方」に置き換わった。向こうが答える `system.power.*`・`system.monitor.power`・`system.session.state`・`system.screensaver.state` と、本 spec のイベントは食い違わない。スクリーンセーバーは、向こうの 5 秒ごとの測りと同じ時に調べる（5.1・5.2 の 6 秒と 8.5 の根拠）。
+  - `key-press-event`（着地済み）: 送ってよいイベント名の表を、`events.rs` から別のファイルへ移した。本 spec は移った後の表に 14 の名前を足し、`events.rs` の行を増やさない。
+  - `minute-hour-events`（タスク分解まで済み・未実装）: 本 spec の `brief.md` は先に要るとしていたが、理由は `events.rs` の行数だけだった。上の決めにより、働きのうえでは待たない。
+  - `shiori-capability-notify`（タスク分解まで済み・未実装）: 起動の `capability` を `OnInitialize` の直後に送る。本 spec の起動の `OnBatteryNotify` はその後に置き、ほかのイベントどうしの順を変えない。
   - `ondestroy-on-exit`・`tasktray-ghost-icon`: 終了の手順と通知領域のアイコンは変えない。`emily4` は電池の残りを通知領域のアイコンで見せるので、アイコンが替わるには `tasktray-ghost-icon` の実装も要る。
-  - `tasktray-minimize`: 利用者の切り替えのときの強制の最小化と、`OnWindowStateMinimize`・`OnWindowStateRestore` を持つ。本 spec は送らない。
-  - `desktop-change-events`・`now-playing-events`: 起きているゴースト全部へ配る本 spec の道を使う。
+  - `tasktray-minimize`（タスク分解まで済み・未実装）: 利用者の切り替えのときの強制の最小化と、`OnWindowStateMinimize`・`OnWindowStateRestore` を持つ。本 spec は送らない。
+  - `desktop-change-events`・`now-playing-events`（どちらもタスク分解まで済み・未実装）: 起きているゴースト全部へ配る本 spec の道を使う。
 
 ## Requirements
 
@@ -154,7 +154,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 7. When `auto` を送った後、次にスリープへ入る前に、利用者の操作があったことを OS が知らせた, the areka shall `OnSysResume` を Reference0＝`normal` でもう 1 回だけ送る【仮 M5】
 8. While `normal` か `auto` かを待っている, the areka shall その間に起きた本書のほかのイベントを、`OnSysResume` の後に、起きた順で送る
 9. The areka shall Reference0 に `critical` を入れない（正典が「Windows Vista以降廃止」とする値）
-10. When スリープの知らせを受けないまま復帰の知らせだけが来た（電池切れによる緊急のスリープなど）, the areka shall `OnSysSuspend` を後から送らず、`OnSysResume` だけを 2.4〜2.8 の決まりで送る
+10. When スリープの知らせを受けないまま復帰の知らせだけが来た（電池切れによる緊急のスリープなど）, the areka shall `OnSysSuspend` を後から送らず、`OnSysResume` だけを 2.4〜2.8 の決まりで送る。areka が起動してから `OnSysResume` をまだ 1 度も送っていないときに、自動の復帰の知らせも無く利用者の操作の知らせだけが来た場合は、待たずに `normal` を 1 回送る
 11. If `normal` か `auto` かを待つ間に、またスリープか休止に入ることを OS が知らせた, then the areka shall `OnSysResume`（`auto`）、待たせていたほかのイベント、`OnSysSuspend` の順に送る【仮 M5】
 12. If `normal` か `auto` かを待つ間に areka が終わる, then the areka shall 待っていた `OnSysResume` とほかのイベントを送らず、終了を遅らせない
 
@@ -288,6 +288,6 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 | 10 | リモートの接続の切断でも `OnSessionDisconnect` を送るか | 送る。正典のイベントの説明は利用者の切り替えだけを挙げるが、`system.session.state` の説明はリモートの切断でもこのイベントが起きると読める | 7.5 |
 | 11 | 1 つの変化で 2 つ以上のイベントを送る途中で、台本が順番待ちに入ったらどうするか | その変化の分は最後まで送る | 1.5 |
 | 12 | `normal` か `auto` かを待つ間に、また眠るか areka が終わったらどうするか | 眠るときは `auto` を先に送る。終わるときは送らない | 2.11・2.12 |
-| 13 | スクリーンセーバーの 2 つを別の spec に切り出すか | 切り出さない。タスク分解で 20 を超えたら切り出す | 5 |
+| 13 | スクリーンセーバーの 2 つを別の spec に切り出すか | 切り出さない | 5 |
 | 14 | 充電の状態だけの変化をどう見つけるか | 電源の種類が変わった後だけ、2 回まで読み直してよい | 8.4 |
 | 15 | 機材が無くて測れない項目をどうするか | 「未確認」と書いて進める。M5・M6・M7 だけは開発者に報告して決めを待つ | 9.4・9.5 |
