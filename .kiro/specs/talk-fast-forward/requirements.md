@@ -183,7 +183,7 @@ pasta の取り決めは、2026-12-30 に pasta の `main` の `book/src/referen
 #### Acceptance Criteria
 
 1. When 主のトークの先頭に `\![play,again]` が在る, the areka shall その 1 本を出し直しの 1 本として再生する（P4）。先頭とは、印より前に、字を出す物（選択肢の文と `%username` などを含む）も、再生の時間を進めるか止める物（`\w`・`\_w`・`\x`・終わりを待つ `\![move]` など）も無い所をいう。`backlog-marks-rollback` と同じ 1 つの判断を使う。
-2. If `\![play,again]` が先頭に無い, then the areka shall 印を効かせずに台本の残りを再生し、再生のときに 1 本につき 1 回だけ警告を記録に残す（P4）。
+2. If `\![play,again]` が先頭に無い, then the areka shall 印を効かせずに台本の残りを再生し、再生のときに 1 つの印につき 1 回だけ警告を記録に残す（P4）。
 3. When 出し直しの 1 本を再生する, the areka shall 字を一度に出し、要件 1 と同じに待ちを飛ばす【決・Q10】。
 4. While 出し直しの 1 本を再生している, when 止まる所に着いた, the areka shall ふつうに止まる。待ちが解けた後の字も一度に出す。
 5. When 出し直しの 1 本が終わった, the areka shall 次の 1 本へ印の効き目を残さない。
