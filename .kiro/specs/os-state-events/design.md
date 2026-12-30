@@ -261,6 +261,7 @@ stateDiagram-v2
 | `Deciding` | `Suspending` | `OnSysResume`（`auto`）、待たせた知らせ、`OnSysSuspend` |
 | `Deciding` | `ResumedAuto` | 出さない（二重の知らせ） |
 | `Deciding` | ほかの知らせ | 列へ入れる |
+| `Awake`（起動してから `OnSysResume` をまだ送っていない） | `ResumedByUser` | `OnSysResume`（`normal`）を 1 回、電池の見直し。眠りと自動の復帰の知らせがどちらも無くても待たない（2.10） |
 | `Awake`（`auto` を送った後） | `ResumedByUser` | `OnSysResume`（`normal`）を 1 回だけ |
 | `Awake`（復帰の知らせから 2 秒以内） | `ResumedAuto` | 出さない（登録の知らせと一斉の知らせの二重。`normal` をすぐ決めた後に来る分を、次の復帰と取り違えない） |
 | `Awake`（`normal` を送った後・眠っていない） | `ResumedByUser` | 出さない（二重の知らせ） |
