@@ -85,6 +85,7 @@ fn vertical_band_case(
                 label: (*word).to_owned(),
                 references: Vec::new(),
                 glyph_range: start..glyphs,
+                marker: Default::default(),
             });
         }
     }

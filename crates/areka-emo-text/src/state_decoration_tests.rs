@@ -14,7 +14,7 @@
 use dola::TimeSpan;
 use dola::cue::{ActorKey, CueCommand};
 
-use super::super::test_support::{cue, font, text};
+use super::super::test_support::{choice, close, cue, font, open, spans, text};
 use super::super::{ActorTextState, TextItem, TextLayerState};
 use crate::color::{ChoiceMarkerOverride, CursorText, MarkerShape};
 use crate::look::{StyleId, TextLook};
@@ -493,6 +493,41 @@ fn a_marker_override_does_not_style_ordinary_glyphs() {
     assert!(bold.bold);
     assert_eq!(bold.marker, ChoiceMarkerOverride::default());
     assert_ne!(marker(&state, "0"), ChoiceMarkerOverride::default());
+}
+
+/// 開いているアンカーの中でも、印の指定は字に効かない（下線が付くだけ）。
+#[test]
+fn a_marker_override_does_not_style_glyphs_in_an_open_anchor() {
+    let mut state = state_with_marker();
+    state.apply_cue(&open("0", "x", &[]));
+    state.apply_cue(&text("0", "あ"));
+    let underlined = TextLook {
+        underline: true,
+        ..st(&state, "0").look_layers().default.clone()
+    };
+    assert_eq!(look_of(&state, "0", 0), &underlined);
+}
+
+/// 選択肢は足したときの上書きを持ち、アンカーは持たない。後の `\f`（一括の戻しも）と別のスコープの `\f` は、
+/// 足した選択肢を変えない。
+#[test]
+fn a_choice_keeps_the_marker_override_of_its_time() {
+    let mut state = state_with_marker();
+    let first = marker(&state, "0");
+    state.apply_cue(&open("0", "x", &[]));
+    state.apply_cue(&choice("0", "a", "あ"));
+    state.apply_cue(&close("0"));
+    state.apply_cue(&font("1", &["cursorstyle", "none"]));
+    state.apply_cue(&font("0", &["cursorstyle", "square"]));
+    let second = marker(&state, "0");
+    state.apply_cue(&choice("0", "b", ""));
+    state.apply_cue(&font("0", &["default"]));
+    state.apply_cue(&choice("0", "c", "う"));
+
+    assert_ne!(first, second);
+    let none = ChoiceMarkerOverride::default();
+    let kept: Vec<_> = spans(&state, "0").iter().map(|s| s.marker).collect();
+    assert_eq!(kept, [none, first, second, none]);
 }
 
 /// 一括の戻し 2 つと台本の先頭は、2 つの状態の上書きを全部消す。

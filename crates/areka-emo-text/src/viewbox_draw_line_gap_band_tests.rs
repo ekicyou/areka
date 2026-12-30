@@ -127,6 +127,7 @@ fn line_gap_metrics_centre_the_horizontal_band_on_the_char_box() {
                 label: String::new(),
                 references: vec![],
                 glyph_range,
+                marker: Default::default(),
             };
             let spans = [span(0, 0..5), span(1, 5..10)];
             let ranges = crate::actor::choice_ranges(&lines, &spans, mode, &region, &m);
@@ -250,6 +251,7 @@ fn readback_case(
             label: (*word).to_owned(),
             references: Vec::new(),
             glyph_range: start..glyphs,
+            marker: Default::default(),
         });
     }
     let lines = LayoutEngine::layout(

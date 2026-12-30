@@ -2,9 +2,11 @@
 //!
 //! 比べる相手は、同じ時刻の所に `\s` を書いた主のトークの台本。違ってよいのは境目（`TextItem::Seam`）だけ。
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use areka_sakura::contract::APPEND_TAG_CARRIER;
+use areka_emo_compose::FontFollow;
+use areka_sakura::contract::{APPEND_TAG_CARRIER, FONT_TAG_CARRIER};
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
@@ -13,12 +15,12 @@ use tracing::Level;
 use super::parallel_tests::{
     boxed, cue, glyphs, put_boxes, runtime, send, send_cues, surface, text,
 };
-use crate::actor::ResolvedBalloonText;
 use crate::actor::lookahead_tests::{
     ANCHOR, Delivery, NINE_WIDE, Rig, Stage, budoux_model, reveal_violations, show,
 };
 use crate::actor::test_support::{balloon, capture_checked, level_count, pump_until_idle};
-use crate::color::MarkerShape;
+use crate::actor::{ResolvedBalloonText, TextLayerRuntime};
+use crate::color::{ChoiceMarkerOverride, MarkerShape};
 use crate::look::{LookLayers, StyleId, TextLook};
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
@@ -35,7 +37,12 @@ struct Content {
     times: Vec<TimePoint>,
     looks: Vec<TextLook>,
     modes: Vec<RevealMode>,
-    spans: Vec<(SpanKind, String, std::ops::Range<usize>)>,
+    spans: Vec<(
+        SpanKind,
+        String,
+        std::ops::Range<usize>,
+        ChoiceMarkerOverride,
+    )>,
     look: TextLook,
 }
 
@@ -64,7 +71,7 @@ fn contents(state: &TextLayerState) -> BTreeMap<PlaceKey, Content> {
                 spans: s
                     .choices()
                     .iter()
-                    .map(|c| (c.kind, c.id.clone(), c.glyph_range.clone()))
+                    .map(|c| (c.kind, c.id.clone(), c.glyph_range.clone(), c.marker))
                     .collect(),
                 look: s.current_look().clone(),
             };
@@ -394,6 +401,237 @@ fn a_range_cut_by_a_flow_surface_stays_clickable_on_both_sides() {
     }
 }
 
+/// 箱 a の既定の無効表示の色を普通のバルーンと違う値にして、箱の種類を選んだ文字の層。
+fn runtime_with_box(follow: FontFollow) -> RefCell<TextLayerRuntime> {
+    let rt = runtime();
+    let mut looks = LookLayers::default();
+    looks.disable.color = (1, 2, 3);
+    let TextPlace::Box(name) = boxed("a") else {
+        unreachable!()
+    };
+    let traits = BoxTraits { looks, follow };
+    rt.borrow_mut()
+        .state
+        .set_box_traits(BTreeMap::from([(name, traits)]));
+    rt
+}
+
+fn font(at: i64, key: &str, value: &str) -> TalkCue {
+    let args = vec![key.to_owned(), value.to_owned()];
+    cue("0", at, CueCommand::command_carrier(FONT_TAG_CARRIER, args))
+}
+
+fn choice(at: i64, duration: u32, text: &str) -> TalkCue {
+    let command = CueCommand::Choice {
+        id: text.into(),
+        text: text.into(),
+        references: vec![],
+    };
+    TalkCue {
+        duration: ms(duration),
+        ..cue("0", at, command)
+    }
+}
+
+fn markers(rt: &RefCell<TextLayerRuntime>, place: TextPlace) -> Vec<ChoiceMarkerOverride> {
+    let rt = rt.borrow();
+    let state = rt.state().place_state(&place_of(place)).expect("場所");
+    state.choices().iter().map(|s| s.marker).collect()
+}
+
+/// 流れの `\s` で移った選択肢の印の上書きは、本文に `\s` を書いた台本と同じになる。スコープに従う箱でも、
+/// 自分の指定を持つ箱に閉じる箱でも。アンカーは空のまま移る。
+#[test]
+fn a_moved_choice_takes_the_marker_override_of_its_new_place() {
+    for follow in [FontFollow::Scope, FontFollow::Balloon] {
+        let anchor = CueCommand::AnchorBegin {
+            id: "link".into(),
+            references: vec![],
+        };
+        let head = [
+            surface(1000, "0"),
+            font(1000, "cursorstyle", "none"),
+            surface(1000, "2"),
+            font(1000, "cursorcolor", "disable"),
+            choice(1000, 0, "残る"),
+        ];
+        let rest = [
+            cue("0", 1100, anchor),
+            choice(1100, 0, "移る"),
+            text(1100, "字"),
+        ];
+        let run = |in_talk: bool| {
+            let rt = runtime_with_box(follow);
+            send_cues(&rt, &head);
+            if in_talk {
+                send_cues(&rt, &[surface(1050, "0")]);
+            }
+            send_cues(&rt, &rest);
+            if !in_talk {
+                send(&rt, TextMsg::ParallelSurface(surface(1050, "0")));
+            }
+            rt.borrow_mut().advance(at_ms(1200));
+            rt
+        };
+        let (flow, talk) = (run(false), run(true));
+        assert_eq!(
+            contents(flow.borrow().state()),
+            contents(talk.borrow().state()),
+            "{follow:?}"
+        );
+        let [link, moved] = markers(&flow, boxed("a"))[..] else {
+            panic!("アンカーと選択肢が移る")
+        };
+        assert_eq!(link, ChoiceMarkerOverride::default(), "{follow:?}");
+        assert_eq!(moved.selected.shape, Some(MarkerShape::None), "{follow:?}");
+        let brush = (follow == FontFollow::Scope).then_some((1, 2, 3));
+        assert_eq!(moved.selected.brush, brush, "{follow:?}");
+        assert_ne!(markers(&flow, TextPlace::Balloon), [moved], "{follow:?}");
+    }
+}
+
+/// 移る前の場所の今の上書きと違う値を持つ選択肢は、移っても自分の値を保つ。
+#[test]
+fn a_moved_choice_keeps_a_marker_override_that_is_no_longer_current() {
+    for follow in [FontFollow::Scope, FontFollow::Balloon] {
+        let rt = runtime_with_box(follow);
+        send_cues(
+            &rt,
+            &[
+                surface(1000, "2"),
+                font(1000, "cursorstyle", "square"),
+                choice(1100, 0, "前"),
+                font(1100, "cursorstyle", "underline"),
+                choice(1100, 0, "後"),
+            ],
+        );
+        send(&rt, TextMsg::ParallelSurface(surface(1050, "0")));
+        rt.borrow_mut().advance(at_ms(1100));
+        let shapes: Vec<_> = markers(&rt, boxed("a"))
+            .iter()
+            .map(|m| m.selected.shape)
+            .collect();
+        let current = (follow == FontFollow::Scope).then_some(MarkerShape::Underline);
+        assert_eq!(shapes, [Some(MarkerShape::Square), current], "{follow:?}");
+    }
+}
+
+/// 途中で切れた選択肢は、残った側が自分の上書きを保つ。戻った字は、上書きが違っても残した範囲へつながり、
+/// 残した側の値のままになる。
+#[test]
+fn a_returned_choice_joins_the_kept_side_and_its_marker_override() {
+    let rt = runtime_with_box(FontFollow::Balloon);
+    let flow = |at: i64, key: &str| {
+        send(&rt, TextMsg::ParallelSurface(surface(at, key)));
+        rt.borrow_mut().advance(at_ms(at));
+    };
+    let shapes = |place| -> Vec<_> {
+        let markers = markers(&rt, place);
+        markers.iter().map(|m| m.selected.shape).collect()
+    };
+    send_cues(
+        &rt,
+        &[
+            surface(990, "0"),
+            font(990, "cursorstyle", "none"),
+            surface(990, "2"),
+            font(990, "cursorstyle", "square"),
+            choice(1000, 200, "かきくけ"),
+        ],
+    );
+    flow(1010, "0");
+    assert_eq!(shapes(TextPlace::Balloon), [Some(MarkerShape::Square)]);
+    assert_eq!(shapes(boxed("a")), [Some(MarkerShape::None)]);
+
+    send_cues(&rt, &[font(1030, "cursorstyle", "underline")]);
+    flow(1060, "2");
+    assert_eq!(glyphs(&rt.borrow(), TextPlace::Balloon), "かくけ");
+    assert_eq!(shapes(TextPlace::Balloon), [Some(MarkerShape::Square)]);
+    assert_eq!(shapes(boxed("a")), [Some(MarkerShape::None)]);
+}
+
+/// 同じ ID・同じ題の選択肢が隣り合っていても、流れの `\s` で 1 つにまとまらず、それぞれの印の上書きを保つ。
+/// 並んで移るときも、片方だけが移って戻るときも、本文に `\s` を書いた台本と同じ。
+#[test]
+fn adjacent_choices_with_the_same_id_stay_two_choices() {
+    // 2 つとも移る（1 つめが現れる前の流れ）・2 つめだけが移って戻る。
+    let both: &[(i64, &str)] = &[(990, "0")];
+    let second: &[(i64, &str)] = &[(1050, "0"), (1060, "2")];
+    for (label, flows, place) in [
+        ("はい", both, boxed("a")),
+        ("", both, boxed("a")),
+        ("はい", second, TextPlace::Balloon),
+    ] {
+        let first = [
+            font(1000, "cursorstyle", "none"),
+            choice(1000, 0, label),
+            font(1000, "cursorstyle", "square"),
+        ];
+        let rest = [choice(1100, 0, label), text(1100, "字")];
+        let run = |in_talk: bool| {
+            let rt = runtime_with_box(FontFollow::Scope);
+            let surfaces: Vec<_> = flows.iter().map(|&(at, key)| surface(at, key)).collect();
+            let (before, between) = surfaces.split_at(usize::from(flows[0].0 < 1000));
+            send_cues(&rt, &[surface(980, "2")]);
+            if in_talk {
+                send_cues(&rt, before);
+            }
+            send_cues(&rt, &first);
+            if in_talk {
+                send_cues(&rt, between);
+            }
+            send_cues(&rt, &rest);
+            if !in_talk {
+                for (cue, &(at, _)) in surfaces.iter().zip(flows) {
+                    send(&rt, TextMsg::ParallelSurface(cue.clone()));
+                    rt.borrow_mut().advance(at_ms(at));
+                }
+            }
+            rt.borrow_mut().advance(at_ms(1200));
+            rt
+        };
+        let (flow, talk) = (run(false), run(true));
+        let shapes: Vec<_> = markers(&flow, place.clone())
+            .iter()
+            .map(|m| m.selected.shape)
+            .collect();
+        assert_eq!(
+            shapes,
+            [Some(MarkerShape::None), Some(MarkerShape::Square)],
+            "「{label}」{flows:?}"
+        );
+        assert_eq!(
+            contents(flow.borrow().state()),
+            contents(talk.borrow().state()),
+            "「{label}」{flows:?}"
+        );
+    }
+}
+
+/// 1 つの選択肢の字が何度も行き来しても、どちらの場所でも 1 つの範囲につながる。
+#[test]
+fn a_choice_cut_many_times_joins_into_one_range_in_each_place() {
+    let rt = runtime();
+    send_cues(&rt, &[surface(990, "2"), choice(1000, 300, "かきくけこさ")]);
+    for (at, key) in [
+        (1010, "0"),
+        (1060, "2"),
+        (1110, "0"),
+        (1160, "2"),
+        (1210, "0"),
+    ] {
+        send(&rt, TextMsg::ParallelSurface(surface(at, key)));
+        rt.borrow_mut().advance(at_ms(at));
+    }
+    let rt = rt.borrow();
+    for (place, text) in [(TextPlace::Balloon, "かくこ"), (boxed("a"), "きけさ")] {
+        assert_eq!(glyphs(&rt, place.clone()), text);
+        let state = rt.state().place_state(&place_of(place)).expect("場所");
+        let ranges: Vec<_> = state.choices().iter().map(|s| &s.glyph_range).collect();
+        assert_eq!(ranges, [&(0..3)], "{text}");
+    }
+}
+
 /// 開いているアンカーの途中で移ると、後から届く字は移った先の範囲へ入り、元の範囲は伸びない。
 #[test]
 fn an_open_anchor_goes_on_where_the_rest_went() {
@@ -613,12 +851,14 @@ fn scripts(seed: u64) -> (String, Vec<(u32, &'static str)>, String) {
             (r"\_w[100]", 100),
             (r"\n", 0),
             (r"\f[bold,1]", 0),
+            (r"\f[cursorstyle,underline]", 0),
+            (r"\f[cursornotselectcolor,disable]", 0),
             (r"\f[default]", 0),
             (r"\![text,reveal,fade,300]", 0),
             (r"\_w[100]\![*]\_w[50]", 150),
             (r"\_w[100]\c", 100),
             (r"\_w[100]\q[はい,yes]\_w[50]", 150),
-        ][dice.roll(8) as usize];
+        ][dice.roll(10) as usize];
         plain.push_str(tag);
         talk.push_str(tag);
         at += wait;

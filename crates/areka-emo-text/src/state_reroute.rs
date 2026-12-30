@@ -2,10 +2,11 @@
 //!
 //! 残る字と移る字の分かれ目は、主のトークが同じ時刻に書いた `\s` と同じ。移る字の時刻は変えない。
 
+use areka_sakura::cluster::clusters;
 use dola::TimePoint;
 use dola::cue::ActorKey;
 
-use super::{ActorTextState, ChoiceSpan, RevealSchedule, TextItem, TextLayerState};
+use super::{ActorTextState, ChoiceSpan, RevealSchedule, SpanKind, TextItem, TextLayerState};
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
 
@@ -85,10 +86,13 @@ impl ActorTextState {
     }
 
     /// `keep` より後ろの範囲を、字 `keep` が `base` へ移る分だけずらして移す。分かれ目をまたぐ範囲は両方に残す。
+    /// 元の場所の今の印の上書きを持つ選択肢は、字の見た目と同じく、こちらの場所の今の上書きに替える。
     fn take_spans(&mut self, from: &mut ActorTextState, keep: usize, base: usize) {
         let first = from.choices.partition_point(|s| s.glyph_range.start < keep);
         let open = from.anchor_open;
         let was_settled = from.settled;
+        let written = from.current_look().marker;
+        let current = self.current_look().marker;
         let mut moved: Vec<(usize, ChoiceSpan)> = Vec::new();
         for (i, span) in from.choices[..first].iter_mut().enumerate() {
             if span.glyph_range.end > keep {
@@ -103,6 +107,9 @@ impl ActorTextState {
         for (i, mut span) in moved {
             span.glyph_range =
                 span.glyph_range.start - keep + base..span.glyph_range.end - keep + base;
+            if span.kind == SpanKind::Choice && span.marker == written {
+                span.marker = current;
+            }
             let at = self.place_span(span, i < was_settled);
             if open == Some(i) {
                 from.anchor_open = None;
@@ -116,6 +123,7 @@ impl ActorTextState {
         let before = self.choices.iter().position(|s| {
             s.glyph_range.end == span.glyph_range.start
                 && (s.kind, &s.id, &s.references) == (span.kind, &span.id, &span.references)
+                && (s.kind == SpanKind::Anchor || is_rest_of_choice(s, &span))
         });
         if let Some(i) = before {
             self.choices[i].glyph_range.end = span.glyph_range.end;
@@ -129,6 +137,14 @@ impl ActorTextState {
         self.choices.push(span);
         self.choices.len() - 1
     }
+}
+
+/// `rest` が、途中で切れた選択肢 `kept` の続きか。題の字がもうそろっている（題が空のときも）なら、同じ ID の別の
+/// 選択肢である。
+fn is_rest_of_choice(kept: &ChoiceSpan, rest: &ChoiceSpan) -> bool {
+    kept.label == rest.label
+        && !kept.glyph_range.is_empty()
+        && kept.glyph_range.len() + rest.glyph_range.len() <= clusters(&kept.label).count()
 }
 
 impl RevealSchedule {

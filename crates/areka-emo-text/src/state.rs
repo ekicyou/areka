@@ -42,6 +42,7 @@ use areka_sakura::reveal::chunk_reveal_offsets;
 use dola::cue::{ActorKey, CueCommand, OriginNotice, TalkCue};
 use dola::{TimeDelta, TimePoint, TimeSpan};
 
+use crate::color::ChoiceMarkerOverride;
 use crate::inline_marker::{MARKER_GLYPH, is_marker_carrier};
 use crate::look::{StyleId, StyleTable};
 use crate::place::{PlaceKey, TextPlace};
@@ -372,6 +373,8 @@ pub struct ChoiceSpan {
     pub references: Vec<String>,
     /// グリフ序数範囲（items のグリフ序数空間・空 `text` は空範囲）。
     pub glyph_range: core::ops::Range<usize>,
+    /// 足したときの、台本の印の上書き（アンカーは空）。
+    pub marker: ChoiceMarkerOverride,
 }
 
 /// actor 1 人分の表示テキスト状態（追記順の正本＋リビール時刻列＋押せる範囲の列）。
@@ -615,6 +618,7 @@ impl TextLayerState {
                     label: text.clone(),
                     references: references.clone(),
                     glyph_range: start..(start + glyph_count),
+                    marker: state.current_look().marker,
                 });
             }
             CueCommand::Cursor { x, y } => {

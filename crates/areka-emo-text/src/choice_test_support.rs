@@ -74,6 +74,7 @@ pub(crate) fn span(ordinal: usize, glyph_range: core::ops::Range<usize>) -> Choi
         label: String::new(),
         references: vec![],
         glyph_range,
+        marker: Default::default(),
     }
 }
 

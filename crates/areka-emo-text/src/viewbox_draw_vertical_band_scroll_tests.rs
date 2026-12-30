@@ -87,6 +87,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
             label: (*word).to_owned(),
             references: Vec::new(),
             glyph_range: start..glyphs,
+            marker: Default::default(),
         });
     }
     let lines = LayoutEngine::layout(
