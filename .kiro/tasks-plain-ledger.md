@@ -70,7 +70,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | surface-restore-event | 済み（マージ・アーカイブ） | session_014myskA4qeQCfFVJDH2bwi4 | #918 | 37 |
 | system-property-values | 作業中 | session_014myskAvWNVKH1zT1ywWhn6 |  |  |
 | overlap-offscreen-events | 済み（マージ・アーカイブ） | session_014myskCmDpsW1S2Kwj8wE7q | #919 | 33 |
-| text-ruby | 作業中 | session_014myskEb9Q5BE1vVGZj73j9 |  |  |
+| text-ruby | 済み（マージ・アーカイブ） | session_014myskEb9Q5BE1vVGZj73j9 | #921 | 53 |
 | talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
 | click-wait-tag | 済み（マージ・アーカイブ） | session_014myskCCHRP6S52Get72Lg4 | #920 | 48 |
 | dressup-state-save | 作業中 | session_014myskBkA3HmDG4AbCGoFjP |  |  |
