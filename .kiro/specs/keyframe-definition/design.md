@@ -447,6 +447,7 @@ pub enum KeyframeValue {
     Image(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetFault { NotYetUsable, Unknown }
 
 /// `fields` は `target` の後ろの欄の全部。2 つ目の答えは使わなかった欄が在るか。
