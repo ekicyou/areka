@@ -1,4 +1,4 @@
-# 調査: anim-script-control のギャップ分析
+# 調査: anim-script-control のギャップ分析と設計の調べ
 
 > 2026-12-30・`main` の `51b6da6`（作業の枝の先頭は `0933c8d`・ソースは同じ）を読んで書いた。行番号はこの木のもの。コードを読んだだけで、組み立て・テスト・SSP の測りは行っていない。上流の `seriko-script-triggers` と `talk-flow-tags` は、どちらもタスク分解まで済み、コードには無い。2 本が作る物は「上流の設計」と書いて、今在る物と分ける。
 
@@ -329,6 +329,53 @@ C で新しく作るファイルの例: `areka-seriko/src/{anim_directive,actor_
 - `--event=` つきの `\![move]` の待ちを、`LogSink` だけの起動で動かしたときの振る舞い（4.3）。
 - 待っている間に、トークの長さを見張る仕組みが kanade の側に在るか。シェルの切り替えと読み直しで、主のトークが閉じられるか。
 
-## 10. 次の段階
+## 10. 設計の調べ（2026-12-30）
 
-要件の話し合いで、6 章の 1・3・4・5・7・14 を先に決める。14（`add` を分けるか）で範囲が変わるので、最初に扱うのがよい。その後に `/kiro-design anim-script-control` へ進む。
+設計を書くときに、8 章の 13 件を今のコードと突き合わせて決めた。結論は `design.md` の「設計で決めたこと」に在る。ここには、根拠と、上の章から変わった所を書く。コードを読んだだけで、動かしていない。
+
+### 10.1 調べ方
+
+- **種類**: 今の仕組みへの足し（軽い調べ）。外の依存は増えないので、Web は引いていない。
+- **読んだ物**: `areka-seriko` の `looper*`・`actor*`・`origin`・`calls`・`pace`・`table`、`areka-emo-compose` の `pattern`・`plan*`・`bind_steps`・`nesting_step`、`areka-emo-present` の `cache`・`hit_picture`・`timing`、`areka-sakura` の `compile`・`parallel`・`playback`・`strict*`、`dola` の `cue/runtime`、`areka-runtime` の `scope_cue`・`move_cue`・`consumer_ledger`、`areka-ghost` の `dispatcher`・`sink`、`areka-session` の `runtime_boot`・`boot_config`。上流と隣の設計 3 本。
+- **使ったスキル**: `kiro-spec-design`（手順と見直しの関門）・`japanese-writing`（文章）。
+
+### 10.2 分かったこと
+
+| 調べた事 | 分かったこと | 設計への効き方 |
+|---|---|---|
+| 一時停止を `min(今, 止めた時刻)` で読む案（3.3 の P1） | 部品の起点を求める `held_since` は、時計とは別に「今」を使ってコマの境目をたどる。片方だけを止めると、止めたコマより後のコマを見に行く | 止めていた長さだけ時計をずらした写し `Playback::as_of` を読む。再開はその写しを書き戻す |
+| 働きのコマの当て直し | 開始の時刻だけをずらすと、止める少し前に当てたコマの予定が「当て終えた時刻」の後ろへ出て、2 度当たる | 当て終えた時刻も一緒にずらし、止めている間は進めない |
+| `ScopeGate` と seriko の複製 | `SerikoSink` は落ちるときにトークの終わりを知らせる。`ScopeGate` の外に包みを足すと、seriko の送り手が 2 つになり、知らせが 2 度出る | `SerikoGate` が `ScopeGate` の代わりに包む |
+| 結線の無い起動 | `ghost_boot_options` の受け口は `LogSink`・`DiscardSink`、流れの受け口は空。`--event=` つきの `\![move]` も同じに止まる | `UnheldReleaseSink` を両方に入れる |
+| 途中で終わった時刻（8 章の 4） | 自然な終わりの控えの時刻は、気づいた刻みの時刻。呼び出しと排他の控えは予定の時刻 | 終わりの時刻と控えの時刻の小さい方を取る |
+| 絵の共有の表（`pattern_intern.rs`） | 変わった絵を、シェルを替えるまで覚え続ける。`offset` の値の数だけ増える | 台本の層を持つ絵は入れない |
+| 性能の記録の鍵（`timing.rs` の `compose_key_hash`） | 欄を手で混ぜている。`#[derive(Hash)]` を使わない | 台本の層が在るときだけ混ぜる |
+| 名前の付いた当たり判定（`hit_picture.rs`） | 面と土台の面だけで決まり、絵の位置に依らない | `offset` で塗り直さない。`add,base` は土台が変わるので今の決まりで塗り直す |
+| `root_base` | 土台を求める道が、描く道と別に在る | 足した絵を積む関数を両方で呼ぶ |
+| 足した面の中の部品（5.4） | 動かすには、入れ子の辺（`NestEdge`）と部品の起点に種類を足す必要がある | 動かさない。開発者に示す（`design.md` の Open Questions の 3） |
+| 待つ間にトークの長さを見張る仕組み（9 章） | `areka-kanade`・`areka-ghost`・`areka-session` を探して、SHIORI の呼び出しの見張りのほかには無かった | 手当ては要らない |
+| `surface_follows` | `\p[2]\i[5,wait]\s[20]` で既定の面が出ず、相手が見つからない | 待つ指令を「時間を使う命令」に足す |
+
+### 10.3 まとめ方の見直し
+
+- **1 つにまとめた物**: 待つ 2 つの指令は、相手を始めるかどうかだけが違う。`PlayState` を答える 1 つの道にした。`add` の `overlay`・`overlayfast`・`base` は、語だけが違う 1 つの列にした。土台の置き換えは、今の「描く順の最も後ろの `base` が勝つ」決まりで足りた。
+- **今在る物を使った所**: `WaitForRelease`・`ReleaseLine`・`ReleaseHandle`・`TopPlays::stop`・`Shifts`・`PatternFrame`・`surface_missing`・上流の `refresh_for`・`seen_through`。
+- **作らなかった物**: 札の時計、足した絵の番号、部品の時計への登録、待ちの上限の時間、dola の契約の追加、余白を広げる働き。
+
+### 10.4 上の章から変わった所
+
+- 1・3・5・6・7 章の「`add` を分ける」「警告して待たずに再生する」は、要件の決め 14・9 で上書きされている。
+- 4.3 の案のうち、`ScopeGate` が捨てた分を解く形は採らなかった。
+- 4.4 の R1 は、包みを足すのでなく置き換える形にした。
+- 5.4 の「`base` は最後の候補として足す」は、描く順の最後に積むことで実現する。pattern定義の `base` より強くなる。
+- 7.2 のタスクの見込みは 28 本になった（上限 30）。
+
+### 10.5 危うい所
+
+- 上流の設計の型に乗る。上流の実装の後に `/kiro-validate-design` で引き直す。
+- `Playback` の欄を直に読む所の漏れ。`as_of` に寄せる作業を先に 1 本で行い、動きが変わらないことを今のテストで見てから欄を使う。
+- 9 章の SSP の測りは残っている。`design.md` の「測る事」に、仮の答えと直す所を書いた。
+
+## 11. 次の段階
+
+`/kiro-validate-design anim-script-control` で見直し、設計の話し合いで `design.md` の Open Questions の 5 件を決める。その後に `/kiro-spec-tasks` へ進む。
