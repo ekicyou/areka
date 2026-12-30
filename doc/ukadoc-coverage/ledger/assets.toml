@@ -6102,7 +6102,7 @@ note = """
 [entry."ukadoc:descript_shell_surfaces:animation_2a.name_2c_5b9a_7fa9_540d:1"]
 status = "absent"
 introduced = "2.8.24"
-owner = ""
+owner = "keyframe-definition"
 priority = "A6"
 values = ["気配"]
 links = []
