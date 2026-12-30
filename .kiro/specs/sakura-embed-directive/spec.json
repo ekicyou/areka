@@ -1,16 +1,16 @@
 {
   "feature_name": "sakura-embed-directive",
   "created_at": "2026-12-30T14:13:09Z",
-  "updated_at": "2026-12-30T15:30:00Z",
+  "updated_at": "2026-12-30T15:31:00Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
       "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
