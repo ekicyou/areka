@@ -430,6 +430,7 @@ pub fn holds_for_release(name: &str, raw_args: &[String]) -> bool;
 - `compile` は、今の `timed.is_some_and(|t| t.holds_for_release())` の所で `holds_for_release` を呼ぶ。中断位置を求める `break_position.rs`（105〜110 行）も、`TimedTiming` の判定の代わりにこれを呼ぶ。区切りの置き方・控えの数え方（`barriers`）・`offset` は変えない。区間の中では今の積む先に置かれるので、その流れだけが止まる。
 - `\__w` の読み手の腕は、`talk-flow-tags` が先ならその腕の `animation` の枝を埋め、後なら `animation` のときだけの腕を作る。
 - `surface_follows` は、待つ指令を「時間を使う命令」に足す。`\p[2]\i[5,wait]\s[20]` で、既定の面を出してから待つためである。`\![move,--event=…]` の今の答えは変えない（要件 8.8）。
+- `backlog-marks-rollback` が先に着地していれば、台本の先頭の長さを数える `head_len` は「台本を待たせる命令」で先頭を終える。その判定も `TimedTiming` の `holds_for_release` を直に見るので、`holds_for_release(name, raw_args)` に替えて、待つ指令でも先頭を終えるようにする。後に着地するなら、同 spec がこの関数を呼ぶ。
 - `APPLIED_COMMANDS` に、無ければ `&[ANIMATION_TAG_CARRIER]` と `&[ANIMATION_WAIT_TAG_CARRIER, "animation"]` を足す。
 - 待つ指令だけの台本は、`\![…]` だけの台本と同じに前の台詞を消す。
 
