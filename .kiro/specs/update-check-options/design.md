@@ -85,7 +85,7 @@
 
 | 確かめること | 読む所 | 違ったときに変える所 |
 |---|---|---|
-| 入れ先の断り（#798）が残っているか。`TargetSpec::in_install_folder`・`UpdateJob::install_side`・`KanadePorts::install_side`・`run_target` の `spec.alias \|\| spec.in_install_folder` の 4 つと、`worker_alias_tests.rs` の 2 テスト | 前提の `design.md` の `TargetSpec`・`UpdateJob` には、この欄が載っていない | 落ちていれば、`51b6da6` の形へ戻してからほかの作業を始める（要件 7.11） |
+| 入れ先の断り（#798）が残っているか。`TargetSpec::in_install_folder`・`UpdateJob::install_side`・`KanadePorts::install_side`・`run_target` の `spec.alias \|\| spec.in_install_folder` の 4 つと、`worker_alias_tests.rs` の 2 テスト | 前提の `design.md` の `TargetSpec`・`UpdateJob` には、この欄が載っていない。自動更新で写した後に、断る印をもう一度見るか（`target_run.rs`）も確かめる。見ていなければ、段 4 で足す | 落ちていれば、`51b6da6` の形へ戻してからほかの作業を始める（要件 7.11） |
 | `run_engine` の包みが、手続きの観測者と、門の判定のどちらを先に呼ぶか | `worker_ports.rs` の `run_engine` | 観測者を先に呼ぶ順へ直す（下の「WorkerPorts に足す物」）。逆順だと、`testonly` が自分で止めたことを控えられない |
 | `Stopped` の片付けで残った物に、エンジンが `warn!` を出すか（要件 3.8） | `areka-update/src/lib.rs` の `run` | 出さなければ、`Stopped` の道にも `warn_leftover` を掛ける（1 行）。エンジンを変えるのは、この場合だけである |
 | `needs_copy` が、ゴーストの対象と更新先の無い対象に偽を答えるか | `worker_ports.rs` | 偽でなければ偽を返すように直す。ゴーストは起こしたフォルダをそのまま書くので、写さない |
@@ -437,6 +437,8 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 - 使えない URL は、ここでは見ない。エンジンの入口が `http://`・`https://` を確かめて `InvalidHomeurl` を返し、`failure_word` が `paramerror` に写す（要件 5.8）。大文字の `HTTP://` は今のとおり断る。
 - 自動更新で使えない URL が返ったときは、差分が分かる前の失敗なので、前提の要件 9.10 のとおりイベントを送らず `warn!` を残す。
 
+- **自動更新で写した後に、断る印をもう一度見る**（議案 1）: 自動更新は、差分が在ると分かってから `prepare_target` で写し、2 回目の走行へ進む。写しに失敗した MSIX 版では、`prepare_target` が `in_install_folder` を立て、フォルダは入れ先の中を指したままになる。印が立っていれば 2 回目の走行を回さず、`refuse_alias` で締める（始まり → `readonly` の失敗）。前提の設計は、この印をもう一度見ることを書いていない。
+
 `testonly` の枝:
 
 | 所 | 普通の更新と違うこと |
@@ -464,11 +466,11 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 | 更新先の無いシェル・バルーン | 何もしない（後で飛ばす） |
 | シェル | エイリアスとの重なりを、元のフォルダと写し先の両方で見て `alias` に書く。重なれば終える |
 | `plan_copy` が `Copy` で写し先が在る | フォルダを写し先へ替え、`refuses_install_folder` に掛ける |
-| `plan_copy` が `Copy` で写し先が無い | フォルダを替えない。普通の更新なら写せるので、断る印も付けない |
+| `plan_copy` が `Copy` で写し先が無い | フォルダを替えない。普通の更新なら写せるので、断る印も付けない（写しに失敗したときの印は `prepare_target` が付ける） |
 | `plan_copy` が `AsIs` | `refuses_install_folder` に掛ける |
 
 - **`prepare_target`** は `locate_target` を呼び、断る印が無く更新先の在るシェル・バルーンだけを、今のとおり `copy_or_refuse` に通す。判定が 1 か所になり、普通の更新の結果は変わらない（写し先が在れば `copy_or_refuse` は同じフォルダを返す）。写しに失敗して入れ先の元を書くことになる場合の断りも、`copy_or_refuse` に残る。
-- **`homeurl_override`**: 門が閉じているか、前提の `cancelled`（自動更新が取りやめになった）が真なら、問い合わせずに `Closed`。`descript_author` で作者名を読み、`override_refs` の 5 欄を付けて `KanadeMsg::ReferencedResourceQuery` を送る。
+- **`homeurl_override`**: 門が閉じているか、前提の `cancelled`（自動更新が取りやめになった）が真なら、問い合わせずに `Closed`。`descript_author` で作者名を読み、`override_refs` の 5 欄を付け、`info!(update_homeurl_query)` を 1 行残してから `KanadeMsg::ReferencedResourceQuery` を送る。答えを待つ間に更新が止まって見えても、記録で理由が分かる。
 
 | kanade の答え | `OverrideReply` | 記録 |
 |---|---|---|
@@ -548,6 +550,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 |---|---|---|---|
 | `update_cue_option` | info | オプションの付いた要求を受けた | `name`・`mode`・`options` |
 | `update_target_begin`（今の記録） | info | 対象を始める | 欄 `mode` を足す |
+| `update_homeurl_query` | info | 問い合わせを送る直前（最長 60 秒の待ちに入る） | `kind`・`name` |
 | `update_homeurl_overridden` | info | 更新先を差し替えた | `kind`・`name`・`original`・`homeurl` |
 | `update_homeurl_kept` | debug | 答えが無い・空 | `kind`・`name` |
 | `update_resource_failed`（今の記録） | warn | 問い合わせの失敗 | `id`・`reason` |
@@ -573,7 +576,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
   - 普通の更新のイベント名・`prepare_target`・読み直しが 0 件である。偽のエンジンが `DiffDecided` の後の進捗を流しても、観測者の答えは全部 `Stop` である。
   - 待ちの答えが「居なくなった」「終了」のとき、残りの対象と総括が 0 件である。
 - `procedure_testonly_tests.rs`（7.3）: 始まりから締めの前までの並びが普通の更新と同じである。成功の締めが `changed` と控えた一覧になり、総括が `OnUpdateResultEx` で件数を載せる。読み直しと `shell_changed` が 0 回である。差分 0 件・MD5 の失敗は普通の締めになる。写しの無い同梱の物は、エンジン 0 回・問い合わせ 0 回・`readonly` の失敗になる。終了で止まったときと、途中でゴーストが居なくなったときは、締めが 0 件である。偽のエンジンが `Updated` を返しても、読み直しは 0 回である。
-- `homeurl_override_tests.rs`（7.6）: 差し替え・値なし・空・使えない URL・失敗・居なくなった、のそれぞれでエンジンへ渡る更新先とイベントを見る。ゴースト・更新先の無い対象・断る対象では 0 回である。メニュー・台本・自動更新・紐づくバルーン・3 つの進め方で、対象 1 つにつき 1 回である。自動更新の 2 回の走行が同じ更新先を使う。問い合わせが、その対象の始まりとエンジンより前に並ぶ。
+- `homeurl_override_tests.rs`（7.6）: 差し替え・値なし・空・使えない URL・失敗・居なくなった、のそれぞれでエンジンへ渡る更新先とイベントを見る。ゴースト・更新先の無い対象・断る対象では 0 回である。メニュー・台本・自動更新・紐づくバルーン・3 つの進め方で、対象 1 つにつき 1 回である。自動更新の 2 回の走行が同じ更新先を使う。使えない URL は、手で行う更新では `paramerror` の失敗になり、自動更新ではイベントが 0 件で `warn!` が残る。自動更新で写しに失敗して断る印が立ったときは、2 回目の走行が 0 回で `readonly` の失敗になる。問い合わせが、その対象の始まりとエンジンより前に並ぶ。
 - `refs_tests.rs`: 23 語が互いに違い、kanade の許可表に在る。`override_refs` の 5 欄。進め方ごとの名前。
 
 ### 本物の口（`worker_dry_run_tests.rs`・7.2・7.3・7.6）
@@ -584,7 +587,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 - `testonly` の一周で全ファイルが取得され、フォルダの中身が同じで、`.update-work` が残らない。`delete.txt` に載った手元のファイルも残る。
 - **2 つ目の守り**: 観測者がいつも `Continue` を返す形で `run_engine` を直に呼ぶと、`CheckOnly`・`TestOnly` では `Stopped` が戻り、フォルダが同じで、`update_commit_blocked` が 1 件残り、門の書く段に入らない。`Normal` では置き換わる。
 - `locate_target`: 写し先が在れば写し先・無ければ元のまま、入れ先の中の対象とエイリアスに重なるシェルに印が付く。どの場合も置き場に何も作らない。`prepare_target` の答えは、既存の `worker_alias_tests.rs` が変えずに通ることで示す。
-- 偽の kanade で、`homeurl_override` が Reference0〜4 を正しく送る。作者名は `craftmanw` → `craftman` → 空の順になる。kanade の答えの 5 通りの写しを見る。
+- 偽の kanade で、`homeurl_override` が Reference0〜4 を正しく送り、答えを待つ前に `update_homeurl_query` を 1 件残す。作者名は `craftmanw` → `craftman` → 空の順になる。kanade の答えの 5 通りの写しを見る。
 
 ### 受け口・窓口・エンジン
 
@@ -627,18 +630,19 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 ## Risks
 
 - **前提の実装が設計とずれる**。段 1 の確かめで見つけ、「前提と違ったとき」の表の所だけを直す。骨組み（止める口・待ち・2 段の総括）が違えば、この設計を直してから進める。
-- **答えない SHIORI では遅くなる**。`other_homeurl_override` に答えないまま止まる SHIORI では、対象ごとに応答の時間切れ（既定 60 秒）まで待つ。始まりのイベントより前に待つので、その間ゴーストには何も出ない。普通の更新にも掛かる。問い合わせている間は途中でやめられないので、自動更新を取りやめて始める `checkonly` も、先の問い合わせが終わるまで待つことが在る。
+- **答えない SHIORI では遅くなる**。`other_homeurl_override` に答えないまま止まる SHIORI では、対象ごとに応答の時間切れ（既定 60 秒）まで待つ。始まりのイベントより前に待つので、その間ゴーストには何も出ない（記録には `update_homeurl_query` が残る）。普通の更新にも掛かる。問い合わせている間は途中でやめられないので、自動更新を取りやめて始める `checkonly` も、先の問い合わせが終わるまで待つことが在る。
 - **自動更新で `error!` が 1 件残ることが在る**。対象が入れ先の中に在って写せないとき、`refuses_install_folder` が今のとおり `error!` を残す。前提の要件 9.10（確かめる前の失敗は `warn!`）と合わないが、起動の時に写せているはずの物なので、普段は起きない。前提の `prepare_target` にも同じことが在り、この spec では変えない。
 - **同時に進められない spec が多い**。`check-script-arg-checks`・`balloon-markers`・`balloon-delete`・`crate-tangle-interface`・`ghost-material-metadata`・`master-folder-resolve` は、同じファイルを触る。順に着地させる。
 
-## Open Questions
+## 設計の討議で決めたこと（2026-12-30）
 
-仮の決めで書いてある。どれも設計を止めない。
+5 件とも推奨案に決まった。
 
-1. **自動更新で使えない URL が返ったとき**: 要件 5.8 は「失敗を知らせる」と書くが、前提の要件 9.10 は、差分が分かる前の失敗でイベントを送らないと決めている。**仮の決め**: 自動更新では前提に従い、`warn!` だけを残す。
-2. **自動更新にも `locate_target` を掛けること**: 要件 5.12 を守るために要るが、写しがもう在る同梱の物では、確かめの走行が見るフォルダが前提の設計（元のフォルダ）から写しへ変わる。**仮の決め**: 掛ける。書き換える相手と比べる方が正しく、前提の要件 9.22 にも反しない。
-3. **`briefing-shiori.md` の追記**: 要件 6.5 は名指ししていない。**仮の決め**: 先例の形で追記を足す。
-4. **`check-script-arg-checks` への申し送りの時機**: この spec が先に着地する場合の申し送りを、相手の `brief.md` へ書くのは着地の時とした。このウェーブで先に書くなら、「どちらが先に着地しても合わせる」の表の右の列をそのまま渡せる。
+1. **自動更新で写しに失敗したとき**: 写した後に断る印をもう一度見て、立っていれば `readonly` の失敗で締める。前提の spec の設計に無い穴だが、同じ関数を書き換えるこの spec で塞ぐ。
+2. **自動更新で使えない URL が返ったとき**: 前提の要件 9.10 に従い、イベントを送らず `warn!` だけを残す。要件 5.8 に例外を書き足した。
+3. **自動更新にも `locate_target` を掛ける**: 書き換える相手と比べる。前提の要件 9.22 は変わらない。
+4. **`briefing-shiori.md`**: 先例の形で、日付つきの追記を足す（実装の時のタスク）。
+5. **`check-script-arg-checks` への申し送り**: この spec が先に着地するなら、着地の時に相手の `brief.md` へ書く（実装の時のタスク）。
 
 ## 確かめていないこと
 
