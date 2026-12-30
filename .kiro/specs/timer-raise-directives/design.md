@@ -115,7 +115,7 @@ graph TB
 
 ## File Structure Plan
 
-行数は「今 → 見込み」。どれも 1,000 行以下に収める。
+行数は「今 → 見込み」で、2026-12-30 の `main` で数え直した。どれも 1,000 行以下に収める。
 
 ### 新しいファイル
 
@@ -135,20 +135,20 @@ graph TB
 
 | ファイル | 直すこと | 行数 |
 |---|---|---|
-| `kanade/msg.rs` | `ScriptRaise::talk_id` を `source: RaiseSource` にする | 740 → 755 |
+| `kanade/msg.rs` | `ScriptRaise::talk_id` を `source: RaiseSource` にする | 770 → 785 |
 | `kanade/schedule/script_raise.rs` | `Talk` のときだけ番号を照合する。札を殻へ写す `input_of` | 66 → 88 |
-| `kanade/actor.rs` | 札を持つ変数 1 行と、`ScriptRaise` の腕の書き換え、テストのファイルの宣言 | 988 → 993 |
-| `kanade/lib.rs` | `raise_round` の宣言と公開、`RaiseSource` の公開 | 127 → 131 |
+| `kanade/actor.rs` | 札を持つ変数 1 行と、`ScriptRaise` の腕の書き換え、テストのファイルの宣言 | 968 → 973 |
+| `kanade/lib.rs` | `raise_round` の宣言と公開、`RaiseSource` の公開 | 128 → 132 |
 | `ghost/script_raise_sink.rs` | `source: RaiseSource::Talk(talk_id)` を渡す | 136 → 136 |
-| `runtime/lib.rs` | `timer_raise_cue` の宣言 | 787 → 789 |
-| `runtime/consumer_ledger.rs` | 担当 `TimerRaiseSink`（正典の URL つき）と 4 行 | 462 → 474 |
-| `session/lib.rs` | 2 つのモジュールの宣言 | 181 → 187 |
-| `session/runtime_boot.rs` | 受け口を列の最後に足し、受信端を預ける | 238 → 246 |
+| `runtime/lib.rs` | `timer_raise_cue` の宣言 | 815 → 817 |
+| `runtime/consumer_ledger.rs` | 担当 `TimerRaiseSink`（正典の URL つき）と 4 行 | 467 → 479 |
+| `session/lib.rs` | 2 つのモジュールの宣言 | 184 → 190 |
+| `session/runtime_boot.rs` | 受け口を列の最後に足し、受信端を預ける | 264 → 272 |
 | `session/switch_seat.rs` | `bind_pending_switch_lines` の終わりで予約の線を据える | 152 → 153 |
 | `session/other_ghost_raise.rs` | `on_send` を `on_send_tracked` の薄い包みにし、控えに札を持たせる。失敗のイベントの返事を待つ | 299 → 335 |
 | `session/other_ghost_line.rs` | `OtherGhostLink` に失敗のイベントを待つ列を足す | 120 → 122 |
-| `session/ghost_switch_boot.rs` | `take_down` が `Restart` を受け、降ろした後に `settle_for_restart` を呼ぶ | 469 → 476 |
-| `session/ghost_session_runtime.rs` | 古い実行系を降ろした後に `settle_for_restart` を呼ぶ | 218 → 220 |
+| `session/ghost_switch_boot.rs` | `take_down` が `Restart` を受け、降ろした後に `settle_for_restart` を呼ぶ | 475 → 482 |
+| `session/ghost_session_runtime.rs` | 古い実行系を降ろした後に `settle_for_restart` を呼ぶ | 265 → 267 |
 | `session/ghost_seats_shutdown.rs` | `take_seats_for_exit` の始めで全部の席の予約を消す | 163 → 165 |
 | `session/ghost_call_progress.rs` | `other_ghost_line::register` の隣で予約の系を登録する | 1 行 |
 
@@ -162,7 +162,7 @@ graph TB
 - `areka/runtime_tests/consumer_ledger_agreement_tests.rs`: 受け口を 1 つ足し、数を 13 から 14 にする。
 - `session/runtime_boot_tests.rs`: 数を 17 から 18 にする。
 - `areka/runtime_tests/zorder_wiring_tests.rs`: 受け口の並びの字を直す。
-- `areka/tick_gate_config_producers_tests.rs`: `areka-runtime/timer_raise_cue.rs`（`wake()`）と `areka-session/raise_timer.rs`（`wake_at(`）の 2 行を足し、64 から 66 にする。
+- `areka/tick_gate_config_producers_tests.rs`: `areka-runtime/timer_raise_cue.rs`（`wake()`）と `areka-session/raise_timer.rs`（`wake_at(`）の 2 行を足し、68 から 70 にする。
 - `areka/mcp/check_script_judge_tests.rs`: 4 つのタグは知っている命令、プラグイン宛ての 2 つは知らない命令。
 - `session/ghost_switch_pair_tests.rs`・`session/ghost_switch_between_tests.rs`: `take_down` の引数を足す。
 - `session/body_systems_tests.rs`: 席の消し方の登録の数を 13 から 14 にし、文に予約の表を足す。
@@ -174,7 +174,7 @@ graph TB
 
 - `doc/ukadoc-coverage/ledger/sakura-script.toml` の 4 行、`doc/ukadoc-coverage/roadmap-draft.md` の `[[spec]]` の行と `[briefs].count`、`doc/ukadoc-coverage/briefing-sakura-script.md`（手で直す）、`report/`（生成器で作り直す）。
 - `doc/compat-architecture.md` §8。
-- `doc/ssp-mcp/areka-tools.md:177` の例を `\![timerraiseplugin,…]` に替える。
+- `doc/ssp-mcp/areka-tools.md:214` の例を `\![timerraiseplugin,…]` に替える。
 
 ## System Flows
 
@@ -245,7 +245,7 @@ sequenceDiagram
 - **コピーを待つ間も控える**: 切り替え先のコピーを待つ段（`CopyWait`）では、前の kanade はもう止まっているのに、席と予約の表はまだ在る。`keeps_timers` の答えに依らず控え、止まったゴーストから他ゴースト宛てのイベントを送らない。残すか消すかは、待ちの後の `take_down` が決める。
 - **控えを解くとき**: 新しいゴーストが定常に入ると `end_switch` が `SwitchInFlight` を下ろす。切り替えが中止されたときも下りる。次に見たとき、過ぎた 1 回だけの予約は 1 回、繰り返しは過ぎた回をまとめて 1 回送る（要件 6.4・4.4）。
 - **他ゴースト宛ても控える**: 控えている席では、自分宛てと他ゴースト宛てのどちらも送らない。`\![reload,shiori]` も kanade から見ると切り替えの待ちだが、要件 2.8・2.9 の「切り替え」には数えず、要件 6.7 に従う。
-- **`\![reload,shiori]` の `OnDestroy` を待つ間**: `SwitchInFlight` がまだ無く、kanade も定常なので、ふだんどおり送る。
+- **`\![reload,shiori]` を頼んでから切り替えの予約が立つまで**: 台詞の切れ目を待つ間と、`OnDestroy` の返事を待つ間がこれに当たる。`SwitchInFlight` がまだ無く、kanade も定常なので、ふだんどおり送る。控えるのは `SwitchInFlight` が立った後である。
 - **更新の後の起動の台詞**: 控えを解いた時点で起動の台詞が流れていれば、`\![timerraise]` の返事が置き換える。時間なしの `\![raise]` と同じ決まり（要件 2.4）に従う。
 - **更新の読み直しに失敗したとき**: 切り替え先を起こせなければ `switch_to_default` が `take_down(.., FallBack)` を呼び、数を記録して消す。既定へ戻せないときは席が降りるので、席の消し方が消す。
 - **更新したのに読み直しをしなかったとき**: `SwitchInFlight` が立たないので、予約は続く。
@@ -418,6 +418,7 @@ impl TimerRaiseCueSink { pub fn new(tx: Sender<TimerRequest>) -> Self; }
 
 - `BootCueSink` を自分で実装し、`Clone` を持たない。`begin_talk` でトークの番号と安全度を受ける。形は `OtherGhostCueSink` と同じである。
 - 4 つのほかの名前は読み飛ばす。プラグイン宛ての 2 つも担当しない。
+- `\![parallel]` の区間の中に書かれた 4 つのタグは、`\![raise]` と同じに捨てられ、予約にならない。区間で効くタグの一覧（`crates/areka-sakura/src/parallel.rs` の `APPLIED_COMMANDS`）に無いタグは、受け口へ届く前に警告を残して捨てられるので、足すコードは無い。
 - 線が閉じていれば `debug!` を残し、再生を続ける。
 
 ### 予約
