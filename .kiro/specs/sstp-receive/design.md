@@ -303,7 +303,7 @@ stateDiagram-v2
 | ---- | ---- | ---- | ---- | ---- |
 | 1.1, 1.2, 1.3, 1.4, 1.6 | 番号の共有・最初の行・終了 | Listener, Sniffer | `start_with_sstp`・`frame::sniff` | 接続の輪 |
 | 1.5 | ほかを止めない | SstpConn, SstpDesk | 接続ごとのタスク・`later`・`answer_elsewhere` | Socket の `SEND` |
-| 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.9, 2.11, 2.12 | 形・版・文字コード・送り主・順 | RequestReader, CodePage | `parse`・`Refusal`・`Note` | 調べる順 |
+| 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.9, 2.11, 2.12 | 形・版・文字コード・送り主・順 | RequestReader, CodePage, ExecuteDesk | `parse`・`Refusal`・`Note` | 調べる順 |
 | 2.7, 2.8, 2.10, 2.13 | 上限・待ち時間・切断・余分なバイト | SstpConn, Framer | `MAX_REQUEST`・`FIRST_REQUEST_WAIT`・`skip_gap` | 接続の輪 |
 | 3.1, 3.2, 3.6, 3.7, 4.8 | 応答の形・文字コード | ReplyWriter | `render` | — |
 | 3.3, 3.4, 3.5 | 200 と 204・終わりを待たない | ReceiveArm, SpeakDesk | `SstpOutcome::Done` | Socket の `SEND` |
@@ -808,6 +808,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 | `makoto-dll-host` | 翻訳の口を通るので、直す所は無い。`notranslate` と `alwaystranslate` は口を呼ぶかだけを決める | 同じ |
 | `tasktray-ghost-icon`・`tasktray-balloon` | 受け口に合図を 1 つ渡す（`MoveAsync` と同じ形） | 2 つの命令は 501 |
 | `property-catalog-lists` | 使わない | 同じ |
+| `sakura-embed-directive` | kanade の `request_origin.rs`（`of_event` の腕）・`msg.rs`（`EventId`）・`actor.rs`・`schedule/`、`areka-talk` の `meta.rs`・`origin.rs`、`ghost/runtime.rs` が重なるので、同じウェーブで実装しない。`\![embed]` の後の続きの台詞は、同 spec が元の台詞の送り手とレベルを写し、レベルは返事の `SecurityLevel` で下げるので、`OnSSTPBreak` と影響の記録の呼び名は変わらない。種類の語（`meta.kinds`）と印の値（`meta.sstp`）を続きへ写すかは、どちらの設計にも決まりが無い（決めを待つ） | 同じ |
 
 **今の名前との対応**
 
