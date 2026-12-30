@@ -21,7 +21,7 @@ pub enum KeyframeOrigin {
 #[derive(Clone, Debug, PartialEq)]
 pub enum KeyframeBody {
     Motion(Arc<KeyframeDef>),
-    /// 無い名前と使えない名前を除いた並び。中身は `expand` で求める。
+    /// 無い名前と使えない名前を除いた並び。自分に戻る名前は残す。中身は `expand` で求める。
     Composite(Vec<Arc<str>>),
     Unusable(UnusableReason),
 }
@@ -47,7 +47,7 @@ pub struct Expansion {
     pub missing: Vec<String>,
     pub unusable: Vec<String>,
     /// 後にも出てくるので使わなかった名前（書かれた名前か、合成の中の名前）。
-    pub repeated: Vec<String>,
+    pub repeated: Vec<Arc<str>>,
 }
 
 /// 最初から使える定義。
@@ -124,12 +124,12 @@ impl KeyframeTable {
             .0
     }
 
-    /// 見る名前が `limit` を越えたら、途中で止めて `None`。`Some` の 2 つ目は見た名前の数。
+    /// 見る名前が `limit` を越えるなら、越えさせる合成を開かずに止める。`Ok` の 2 つ目と `Err` は、それまでに見た名前の数。
     pub(crate) fn expand_within<S: AsRef<str>>(
         &self,
         names: &[S],
         limit: usize,
-    ) -> Option<(Expansion, usize)> {
+    ) -> Result<(Expansion, usize), usize> {
         enum Step<'a> {
             See(&'a str),
             Close(&'a str),
@@ -139,7 +139,7 @@ impl KeyframeTable {
         let mut closed: HashMap<&str, bool> = HashMap::new();
         let mut seen = names.len();
         if seen > limit {
-            return None;
+            return Err(0);
         }
         let mut steps: Vec<_> = names.iter().map(|name| Step::See(name.as_ref())).collect();
         while let Some(step) = steps.pop() {
@@ -150,26 +150,29 @@ impl KeyframeTable {
                     continue;
                 }
             };
+            let Some((key, entry)) = self.entries.get_key_value(name) else {
+                found.missing.push(name.to_string());
+                continue;
+            };
             match closed.get(name) {
                 Some(true) => {
-                    found.repeated.push(name.to_string());
+                    found.repeated.push(key.clone());
                     continue;
                 }
                 Some(false) => continue,
                 None => {}
             }
-            match self.get(name).map(|entry| &entry.body) {
-                None => found.missing.push(name.to_string()),
-                Some(KeyframeBody::Unusable(_)) => found.unusable.push(name.to_string()),
-                Some(KeyframeBody::Motion(def)) => {
+            match &entry.body {
+                KeyframeBody::Unusable(_) => found.unusable.push(name.to_string()),
+                KeyframeBody::Motion(def) => {
                     closed.insert(name, true);
                     found.defs.push(def.clone());
                 }
-                Some(KeyframeBody::Composite(inner)) => {
-                    seen += inner.len();
-                    if seen > limit {
-                        return None;
+                KeyframeBody::Composite(inner) => {
+                    if inner.len() > limit - seen {
+                        return Err(seen);
                     }
+                    seen += inner.len();
                     closed.insert(name, false);
                     steps.push(Step::Close(name));
                     steps.extend(inner.iter().map(|name| Step::See(name)));
@@ -180,7 +183,7 @@ impl KeyframeTable {
         found.missing.reverse();
         found.unusable.reverse();
         found.repeated.reverse();
-        Some((found, seen))
+        Ok((found, seen))
     }
 
     /// ブレスを読んで足す。`shell` の `None` は最初から使える定義。

@@ -1,5 +1,6 @@
 //! キーフレームの読み込みの記録の種類と文言。
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use areka_emo_atlas::SetId;
@@ -285,6 +286,23 @@ impl KeyframeFault {
             ),
         }
     }
+}
+
+/// 記録に載せる名前の並び。同じ名前は最初の 1 つだけにしてから、それぞれを頭の 64 字で切る。
+///
+/// 長い名前 1 つを含む合成は短い行で何度でも参照できるので、全文を写すと記録が膨らむ。
+pub(super) fn names_in_record<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    const CAP: usize = 64;
+    let mut seen = HashSet::new();
+    names
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|name| seen.insert(*name))
+        .map(|name| match name.char_indices().nth(CAP) {
+            Some((at, _)) => format!("{}…", &name[..at]),
+            None => name.to_string(),
+        })
+        .collect()
 }
 
 fn quoted(names: &[String]) -> String {

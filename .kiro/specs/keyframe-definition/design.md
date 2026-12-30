@@ -576,7 +576,7 @@ pub struct Expansion {
     pub missing: Vec<String>,
     pub unusable: Vec<String>,
     /// 後にも出てくるので使わなかった名前（書かれた名前か、合成の中の名前）。
-    pub repeated: Vec<String>,
+    pub repeated: Vec<Arc<str>>,
 }
 
 impl KeyframeTable {
@@ -587,8 +587,8 @@ impl KeyframeTable {
     pub fn iter(&self) -> impl Iterator<Item = (&str, &KeyframeEntry)>;
     /// 台本からも呼ぶ。1 回で見る名前は、`names` と合成の行の名前の合計を越えないので、上限は無い。
     pub fn expand<S: AsRef<str>>(&self, names: &[S]) -> Expansion;
-    /// 見る名前が `limit` を越えたら、途中で止めて `None`。`Some` の 2 つ目は見た名前の数。
-    pub(crate) fn expand_within<S: AsRef<str>>(&self, names: &[S], limit: usize) -> Option<(Expansion, usize)>;
+    /// 見る名前が `limit` を越えるなら、越えさせる合成を開かずに止める。`Ok` の 2 つ目と `Err` は、それまでに見た名前の数。
+    pub(crate) fn expand_within<S: AsRef<str>>(&self, names: &[S], limit: usize) -> Result<(Expansion, usize), usize>;
 }
 ```
 
@@ -618,9 +618,10 @@ while stack の一番上が在る:
 出した列と missing・unusable・repeated を逆順（書いた順）にして返す
 ```
 
-- 名前 n を見るたびに 1 と数える。`expand` は `expand_within` を上限なしで呼ぶ。
+- 見た名前の数は、合成を開くときに、その中の名前の数をまとめて足す。足すと上限を越える合成は開かず、それまでの数を `Err` で返す。`names` だけで上限を越えるときは `Err(0)`。`expand` は `expand_within` を上限なしで呼ぶ。
 - 手間は、たどれる合成の行の名前の数に比例し、倍々に増えない。`defs` の長さは定義の数を越えない。
 - 答えは「1 つずつ全部並べてから、同じ定義は最後の 1 つを残す」のと同じになる。設計の段で 6 万個の小さな図を作り、Python で書いた 2 つの手順の答えが全部一致した。Rust の実装は、`table_tests` が小さな図の全部で素朴な手順と比べる。
+- `repeated` は、全文を写さず、表の持つ名前を分け合う。合成の中の長い名前は、短い行で何度でも参照できるためである。
 - 合成の中の無い名前は表を作るときに除かれるので、`missing`・`unusable` に載るのは `names` に直に書かれた名前だけになる。
 
 ### areka-emo-compose: 参照と畳み込み
@@ -674,9 +675,17 @@ pub struct KeyframeReading {
     /// 鍵は、書いたシェルでの位置。写しがいくつ在っても 1 つ。
     surfaces: BTreeMap<CopiedFrom, ReadBlock>,
     appends: BTreeMap<CopiedFrom, ReadBlock>,
-    /// 上限に向けて使った数。
-    expanded: usize,
+    /// 見た名前の 2 つの合計。
+    expanded: ExpandedNames,
     issues: Vec<KeyframeIssue>,
+}
+
+/// シェル全部で見た名前の数。`MAX_EXPANDED_NAMES` を、それぞれの上限にする。
+struct ExpandedNames {
+    /// 使った行の分。
+    accepted: usize,
+    /// 断った行を断るまでの分。上限に届いたら、合成を参照する行を開かずに断る。
+    refused: usize,
 }
 
 /// ブレス 1 つの、読み終えた行（element・サーフェス自身・アニメーション）。
@@ -699,7 +708,7 @@ impl KeyframeReading {
 2. `--keyframe` で組を始める。空の名前は除いて `EmptyNameField` を記録し、名前が 1 つも残らなければ `NamelessKeyframe` を記録して、次の `--keyframe` までの再生のオプションも捨てる。
 3. 最初の `--keyframe` より前の再生のオプションは `OptionBeforeKeyframe`。組の中の `--easing`・`--composition`・`--option`・`--target` は `OptionNotOverridable`。それ以外の知らない名前は `UnknownOption`（サーフェスとアニメーションの行だけに届く）。`--name` もこの 2 か所では `UnknownOption` になる。
 4. 固有名は最初の値。空なら `EmptyElementName`、`balloon` と完全に一致すれば `ReservedName` を記録し、固有名を付けない。
-5. 組ごとに `expand_within` を、上限の残りを渡して呼び（下の「参照を解く量の上限」）、`missing`・`unusable`・`repeated` を行に付けて記録する。
+5. 組ごとに `expand_within` を、使った行の合計の残りを渡して呼び、`missing`・`unusable`・`repeated` を行に付けて記録する。記録の名前は、行の全部の組の分を `names_in_record` で並べる（下の「記録に載せる名前」）。残りを越えたら行の組を全部断り、見た名前の数を断った行の合計に足す。断った行の合計が上限に届いた後は、合成の名前が 1 つでも在る行を、`expand_within` を呼ばずに断る（下の「参照を解く量の上限」）。
 6. 組に再生のオプションが在り、解いた列に `shared` の定義が在れば、その名前を並べた `SharedPlayOptions` を 1 件記録する。
 
 シェルごとの決まり:
@@ -720,14 +729,23 @@ impl KeyframeReading {
 
 **行をまとめる手順（`merge_rows`）**: 全部の行の組を書いた順につなぎ、後ろから見て、同じ定義（`shell` と `name` が同じ物）は最初に会った物だけを残す。残らなかった定義の名前と、使わなかった `--transform-origin` を、書かれていた行ごとに返す。オプションは残った方の組の物を使う。
 
+**記録に載せる名前**: `issue` の `names_in_record` が、同じ名前を最初の 1 つだけにしてから、それぞれをブレスの見出しと同じく頭の 64 字で切り、切った物に `…` を付ける。`MissingName`・`UnusableName`・`AppliedTwice`・`SharedPlayOptions` の、参照の行を解いて作る記録に使う。`merge_rows` が返す定義の名前も、記録にするときに同じ関数を通す。参照を解く量の上限は名前の数だけを数えるので、全文を写すと、長い名前を含む合成を何千行も参照したシェルで、記録だけで何百 MB にもなるためである。頭の 64 字が同じ別の名前は、切った後に同じ綴りになっても、それぞれ残す。
+
 **参照を解く量の上限**: `const MAX_EXPANDED_NAMES: usize = 1 << 18;`（262,144）。シェル 1 つ（合成シェルでは借りた分も足す）の合計で、次の 2 つを足して数える。値の数でなく見た名前を数えるのは、重なりの記録（`repeated`）と手間も抑えるため。
 
 | 数える物 | 越えたとき |
 |---|---|
-| 行を読む段: 全部の組で `expand_within` が見た名前（合成の中の名前と、重なって使わなかった名前を含む） | その行の組を全部使わず、行に `TooManyApplied` を 1 件記録する。その行の名前の記録（`MissingName` など）は出さない。固有名と変形の中心は残す |
+| 行を読む段: 全部の組で `expand_within` が見た名前（合成の中の名前と、重なって使わなかった名前を含む） | その行の組を全部使わず、行に `TooManyApplied` を 1 件記録する。名前を解いて分かる記録（`MissingName`・`UnusableName`・`AppliedTwice`・`SharedPlayOptions`）は出さない。空の名前の欄とオプションの記録は出す。固有名と変形の中心は残す |
 | 割り当てた後: サーフェス自身のブレスの列 1 種類ごとに、`merge_rows` がつなぐ定義（一番小さいサーフェスの番号の順に数える） | その列のサーフェスの、サーフェス自身の参照を空にし、変形の中心は残す。列の中の `keyframe` の行ごとに `TooManyApplied` を足す |
 
-越えた分は合計に足さない。後の行や列は、残りに収まれば使う。`KeyframeReading` は、使った数を `expanded: usize` に持って `KeyframeFold` へ渡す。
+この合計（`ExpandedNames::accepted`）には、使った行と列の分だけを足す。後の行や列は、残りに収まれば使う。`KeyframeReading` は、`ExpandedNames` を持って `KeyframeFold` へ渡す。`merge_rows` がつなぐ数は、つなぐ前に列の長さから分かるので、越えた列は手間を掛けずに断れる。
+
+断った行の手間は、別の合計（`ExpandedNames::refused`）に足して抑える。足さないと、約 26 万の名前を見てから断られる行を何千行も並べたシェルで、読み込みに何分も掛かるためである。
+
+- 足す数は、その行で断るまでに見た名前の数にする。先に解き終えた組の分と、`expand_within` が `Err` で返した数の和で、開かなかった合成の中の名前は含めない。大きすぎる合成 1 つを直に書いた行では 1 になる。
+- 合計が `MAX_EXPANDED_NAMES` に届いた後は、合成の名前が 1 つでも在る行を、解かずに断る。記録と残す物は、上の表の「行を読む段」と同じ。断っても合計に足さない。
+- 合成でない定義だけを参照する行は、届いた後も、使った行の合計の残りに収まれば使う。
+- 断った行の合計が上限を越えるのは、多くても行 1 つ分（上限と同じ数まで）と、届いた後に断った、合成の無い行に書かれた名前の数だけになる。シェル全部で見る名前は、使った分と合わせて、多くても上限の 3 倍と、行に書かれた名前の数で収まる。
 
 #### fold
 
@@ -984,7 +1002,7 @@ impl ShellTarget {
 | 10.1, 10.2, 10.3, 10.4, 10.5, 10.6 | アニメーション | keyframe_lines, applied, fold | `AnimationKeyframes`, `fresh` | 畳み込みへの差し込み |
 | 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7 | 固有名の重なり | applied, fold | `named`, `NameTaken` | `apply`, `into_folded` |
 | 12.1, 12.2, 12.3, 12.4 | 記録 | issue, fold, shell_target_issue_log | `KeyframeIssue`, `KeyframeFault` | 1 行 1 件のまとめ |
-| 12.6 | 参照を解く量の上限 | table, applied, fold | `MAX_EXPANDED_NAMES`, `expand_within` | 参照を解く量の上限 |
+| 12.6 | 参照を解く量の上限 | table, applied, fold | `MAX_EXPANDED_NAMES`, `ExpandedNames`, `expand_within` | 参照を解く量の上限 |
 | 12.5 | 相手が受けられない値 | fold | 参照をそのまま渡す | — |
 | 13.1, 13.3, 13.4 | 定義と参照の値 | definition, table, applied | `KeyframeDef`, `AppliedKeyframe`, `get` | — |
 | 13.2, 13.5, 13.6 | サーフェスごとの値と決まった順 | fold | `ShellKeyframes`（`BTreeMap`） | `into_folded`, `finish` |
@@ -1017,8 +1035,8 @@ impl ShellTarget {
 - `number_tests`: `600ms`＝`0.6s`＝`600`、`33.3%`＝`0.333`、`2-6s`・`500ms-2s`・`2-6`・`2s-6`（読めない）、`.5`・`1e3ms`・`1.`・`inf`・全角・収まらない指数・`iteration-delay` の `0` と `0-0`・`u32` を越える回数・時刻の型を越える時間（2.1〜2.9、1.6、1.7）。
 - `values_tests`: 13 個の `target` ごとの単位・個数・2 つ目の省略・`default`、`alpha` の `1.5`・`150%`・`-10%`、`0200` の綴り（3.1〜3.11）。
 - `definition_tests`・`definition_unusable_tests`: 点が `target` より前、`50%` と `50.0%`、端の補い、形の 3 段の順、`cubic-bezier(…)` のカンマ、`image` の `a, b.png` の綴り、`shared` と回数、同じ行が 2 つ、使えない定義の 4 つの理由（1.3〜1.12、3.9、3.12〜3.14、4.1〜4.14、5.1〜5.3）。
-- `table_tests`: 合成と書き並べた参照が同じ値になる、循環（自分だけ・2 つ・入れ子の中）の件数が定義の順に依らない、1 万段の合成が終わる、各段が次を 2 度含む 60 段の合成で `defs` が 1 つ、`expand_within` が残りちょうどで `Some`・1 つ足りないと `None`、小さな図の全部の並びで「全部並べてから最後を残す」素朴な手順と一致する、`hop`・`swing` の記録が 0 件で、同じ文字をシェルに書いた値と等しい（6.1〜6.8、7.1〜7.6）。
-- `applied_tests`: 組の効く範囲、`--keyframe,A,--keyframe,--delay,200ms` で A に遅れが付かない、名前の無い・読めない・重なった・前に在るオプション、`shared` の定義だけオプションを捨てる、描けない語の行で記録 0 件。頭が大文字のサーフェスと `animation*` の行が 1 件ずつ、`animation10.Name` は 0 件。上限を超える参照の行は `TooManyApplied` が 1 件で、固有名と変形の中心が残り、後の小さな行は使われる。上限ちょうどは全部使われる（8.1〜8.20、5.4、5.5、9.6、10.7、12.6）。
+- `table_tests`: 合成と書き並べた参照が同じ値になる、循環（自分だけ・2 つ・入れ子の中）の件数が定義の順に依らない、1 万段の合成が終わる、各段が次を 2 度含む 60 段の合成で `defs` が 1 つ、`expand_within` が残りちょうどで `Ok`・1 つ足りないと、止めるまでに見た数の `Err`、小さな図の全部の並びで「全部並べてから最後を残す」素朴な手順と一致する、`hop`・`swing` の記録が 0 件で、同じ文字をシェルに書いた値と等しい（6.1〜6.8、7.1〜7.6）。
+- `applied_tests`: 組の効く範囲、`--keyframe,A,--keyframe,--delay,200ms` で A に遅れが付かない、名前の無い・読めない・重なった・前に在るオプション、`shared` の定義だけオプションを捨てる、描けない語の行で記録 0 件。頭が大文字のサーフェスと `animation*` の行が 1 件ずつ、`animation10.Name` は 0 件。上限を超える参照の行は `TooManyApplied` が 1 件で、固有名と変形の中心が残り、後の小さな行は使われる。上限ちょうどは全部使われる。上限を越えた行でも、空の名前の欄とオプションの記録は残る。断った行が続いても、断った行の合計が上限と行 1 つ分を越えない。その合計が上限に届いた後は、小さな合成の行も `TooManyApplied` が 1 件で、固有名と変形の中心が残り、合成でない定義だけの行は使われる。大きすぎる合成を直に書いた行は、断った行の合計をほとんど使わない。合成から届いた長い名前は、どの行の記録でも 64 字で切れ、頭の 64 字が同じ 2 つの名前は 2 つとも残る（8.1〜8.20、5.4、5.5、9.6、10.7、12.6）。
 
 **畳み込み（`fold_tests`）**
 - `element2,--name,腕` の後に `element1,--name,腕` を書くと element2 が採られる。追記とのあいだでも同じ（11.1、11.2）。
@@ -1070,6 +1088,10 @@ impl ShellTarget {
 11. 借りたサーフェスのキーフレームも効かせ、名前は行を書いたシェルの表で引く（要件 16.1〜16.5、16.7）。
 12. 相手のシェルの書き間違いは `debug!` で、1 行につき 1 件残す（要件 16.6）。
 13. 行の原文を残す仕組みを `lex_with_lines` の 1 つにまとめ、`Token::Brace` の `raw` を無くす。`config-parse-diagnostics` は `lex_with_lines` の側を使う。
+
+次の 1 つは、2026-12-31 に実装の途中で足した。開発者の確認を待っている。
+
+14. 断った行を解くのに掛けた量も、10 と同じ数で別に抑える（要件 12.6 の後半）。
 
 ## 危険
 

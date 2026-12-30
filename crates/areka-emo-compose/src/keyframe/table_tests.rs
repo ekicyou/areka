@@ -309,7 +309,8 @@ fn a_composite_gives_the_same_values_as_its_names_written_out() {
         table.expand(&["swing", "turn", "fade", "hop", "fade"])
     );
     assert_eq!(def_names(&nest), ["swing", "turn", "hop", "fade"]);
-    assert_eq!(nest.repeated, ["fade"]);
+    assert_eq!(nest.repeated, ["fade"].map(Arc::from));
+    assert!(Arc::ptr_eq(&nest.repeated[0], &nest.defs[3].name));
 }
 
 #[test]
@@ -326,7 +327,7 @@ fn expansion_reports_the_names_it_did_not_use_in_written_order() {
     assert_eq!(def_names(&expansion), ["hop", "swing"]);
     assert_eq!(expansion.missing, ["gone", "HOP", ""]);
     assert_eq!(expansion.unusable, ["bad", "empty"]);
-    assert_eq!(expansion.repeated, ["hop", "pair", "swing"]);
+    assert_eq!(expansion.repeated, ["hop", "pair", "swing"].map(Arc::from));
     assert_eq!(table.expand::<&str>(&[]), Expansion::default());
 }
 
@@ -503,18 +504,19 @@ fn expansion_stops_when_it_would_see_more_names_than_the_limit() {
         ("keyframe.pair", "keyframe,hop,swing"),
         ("keyframe.own", "keyframe,pair,own"),
     ]));
-    for (names, seen) in [
-        (&[][..], 0),
-        (&["hop"], 1),
-        (&["gone", "hop", "hop"], 3),
-        (&["pair"], 3),
-        (&["pair", "pair"], 4),
-        (&["own", "hop"], 6),
+    for (names, seen, before_stop) in [
+        (&[][..], 0, 0),
+        (&["hop"], 1, 0),
+        (&["gone", "hop", "hop"], 3, 0),
+        (&["pair"], 3, 1),
+        (&["pair", "pair"], 4, 2),
+        (&["own", "hop"], 6, 4),
     ] {
-        let all = Some((table.expand(names), seen));
+        let all = Ok((table.expand(names), seen));
         assert_eq!(table.expand_within(names, seen), all, "{names:?}");
         if let Some(short) = seen.checked_sub(1) {
-            assert_eq!(table.expand_within(names, short), None, "{names:?}");
+            let stopped = table.expand_within(names, short);
+            assert_eq!(stopped, Err(before_stop), "{names:?}");
         }
     }
 }
