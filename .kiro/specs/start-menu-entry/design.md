@@ -12,7 +12,7 @@
 ### Goals
 - 項目 1 つで、登録・解除・書き替えができる。
 - 利用者が作ったショートカットを、書き替えも消しもしない。
-- 決定論テストを何度回しても、本物のスタートメニューを読まず、書かない。実機のテスト（`menu_look.rs`）は本物の areka を起こすので、読むだけはする。
+- 決定論テストを何度回しても、本物のスタートメニューを読まず、書かない。実機のテスト（`menu_look.rs`・`reactor_menu_real_run.rs`・`ghost_call_real_run.rs` など）は本物の areka のメニューを開くので、読むだけはする。
 
 ### Non-Goals
 - インストーラー版・デスクトップとスタートアップへのショートカット・ピン留め・全員向けの登録・ゴーストを選ぶショートカット。
@@ -100,7 +100,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 ```
 
 ### 直すファイル（本番）
-- `crates/areka/src/menu/mod.rs` — `mod start_menu_frame;`、`Frame::StartMenu` を列挙と `Frame::ALL` の `OsNotification` と `Settings` の間に足す（17 → 18）。頭の説明の枠の数と一覧を合わせる。
+- `crates/areka/src/menu/mod.rs` — `pub(crate) mod start_menu_frame;`、`Frame::StartMenu` を列挙と `Frame::ALL` の `OsNotification` と `Settings` の間に足す（17 → 18）。頭の説明の枠の数と一覧を合わせる。
 - `crates/areka/src/menu/layout.rs` — `SECTIONS` の `Row::Frame(Frame::OsNotification)` のすぐ下に `Row::Frame(Frame::StartMenu)`。
 - `crates/areka/src/menu/captions.rs` — `FRAME_CAPTIONS` の同じ位置に `(None, Frame::StartMenu, "スタートメニューに登録")`。
 - `crates/areka/src/menu/icons.rs` — `of_frame` に 1 腕。頭の説明の「手で描いた `bell.svg`」に `start-menu.svg` を足す。
@@ -108,7 +108,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 - `crates/areka/Cargo.toml` — `areka-user-data` を `[dependencies]` へ移す。
 - `crates/tool-bindings/src/areka.txt` と、作り直した `crates/areka/src/bindings.rs`。
 - `crates/areka/menu-icons/README.md` — 割り当ての表に 1 行と、手で描いた旨の節。`convert.py` を通さない絵の列挙に `start-menu.svg` を足す。
-- `.kiro/steering/structure.md` — `menu/` の行の「枠 17 種」と、`start_menu.rs` の 1 行。
+- `.kiro/steering/structure.md` — `menu/` の行の「枠 17 種」、`start_menu.rs` の 1 行、本体の Dependencies の `areka-user-data` の行（移すとき）。
 
 ### 直すファイル（テスト）
 - `menu/mod_registry_tests.rs`・`menu/captions_tests.rs`・`menu/layout_tests.rs`・`menu/icons_tests.rs`・`menu/plan_tests.rs`（頭の説明だけ）
@@ -358,6 +358,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 - 数と並びを直す。所は「着手前に測り直す所」。
 - `layout_tests.rs` に、`Frame::StartMenu` だけを除いた計画の姿が、今の 31 行と同じになるテストを足す（1.5）。
 - `main_package_order_tests.rs` の `production_passes_the_package_judgement_to_the_bridge_and_initial_install` の列に、`main.rs` の `start_menu_frame::register(world,areka_session::package::is_msix())` を足す（1.4）。
+- `main_package_order_tests.rs` に、`main.rs` の `start_menu::install(` が 1 回だけ在り、`= boot_first_ghost(` より前に在ることを確かめるテストを足す。呼び手が `main.rs` だけであることは、`readonly_body_tests.rs` の走査と同じ形で確かめる。呼び出しが落ちると項目が黙って薄い色のままになり、テストの土台が呼ぶと本物のスタートメニューに触れるため（1.1・5.2・7.1）。
 - `icons_tests.rs` では `start_menu_frame::register(&mut world, false)` を呼ぶ。資源を据えないので、何も読まない。
 
 ### 実機の確かめ（7.4）
@@ -366,7 +367,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 1. 選ぶ → スタートメニューと検索に `areka` が areka のアイコンで出る。出るまでの時間も書く。
 2. スタートメニューから起動する → `areka.exe` を直に開いたときと同じゴーストが出る。
 3. メニューを開く → チェックが付いている。行の高さと左端が隣の行とそろっている。
-4. もう一度選ぶ → スタートメニューから消える。
+4. もう一度選ぶ → スタートメニューから消える。`menu_look.rs` は「交代モード」のほかの行にチェックが無いことを見るので、この手順で外してから回す。
 
 ## 確かめていない Windows の動き
 
@@ -382,6 +383,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | 6 | アイコンを入れないと exe のアイコンになるか | なる。資料は「対応する物の絵を使う」と書く | `write_link` に `SetIconLocation(exe, 0)` を足し、束縛に 1 つ足す |
 | 7 | 作業フォルダを空にしたときの値 | 決めない。exe のフォルダを必ず入れる | 直す所は無い |
 | 8 | 上げ直しの後も winget の入れ先のパスが同じか | 同じ（brief と実機の記録による） | 直さない。違えば「別の場所の `areka.exe`」になり、選び直すと直る |
+| 9 | 名前の付け替えだけで、スタートメニューに出て、解除で消えるか | 出る・消える | `save` と削除の後に `SHChangeNotify` を呼び、束縛に足す |
 
 50 ミリ秒は、開くのが遅れたと感じない上限として置いた仮の値である。
 
@@ -392,17 +394,18 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | 所 | 今 → この spec の後 |
 |---|---|
 | `Frame::ALL` の数（`menu/mod.rs`） | 17 → 18 |
-| `mod_registry_tests.rs` の枠の一覧と「17 個」 | 17 → 18 |
-| `captions_tests.rs` の対応表 | 17 行 → 18 行。`Frame::StartMenu` の名前の引きを 2 行足す |
+| `mod_registry_tests.rs` の枠の一覧と「17 個」・`all_is_the_seventeen_frames_and_matches_slot_indices` の名前 | 17 → 18 |
+| `captions_tests.rs` の対応表 | 17 行 → 18 行。`Frame::StartMenu` の名前の引きを 2 行足す。`frame_captions_table_is_the_seventeen_rows` の名前も直す |
+| `captions.rs`・`captions_tests.rs` の、リソース名を持たない枠を挙げた説明 | 「スタートメニューに登録」を足す |
 | `layout_tests.rs` の `full_snapshot`・`FULL_OUTLINE` | 31 行 → 32 行。「14 スタートメニューに登録」が入り、後ろの番号が 1 つずつ増える |
-| `layout_tests.rs` の `(0..17)`・`Frame::ALL.len()` | 17 → 18 |
+| `layout_tests.rs` の `(0..17)`・`Frame::ALL.len()`・説明 2 か所 | 17 → 18 |
 | `layout_tests.rs` の行と区切り線・項目の数・案内の番号 | `(14, 4)` → `(15, 4)`・18 → 19・「19 案内」→「20 案内」 |
 | `layout_tests.rs` のテスト名 `all_seventeen_frames_make_fourteen_rows_and_four_separators` | 数に合わせて直す |
 | `icons_tests.rs` の `FIXED`・図形の数 2 か所・1 段目の行 | 21 → 22・21 → 22・14 → 15 |
 | `ghost_session_restart_tests.rs`（2 か所）・`ghost_session_switch_tests.rs`（1 か所）の登記の一覧 | `Frame::OsNotification` の次に 1 つ |
 | `tests/reactor_real_run/menu_look.rs` の `FIRST_LEVEL` | 14 → 15 |
-| `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 22・14 → 15・21 → 22 |
-| 枠の登記の呼び場所 | 今は `main.rs` の `wire_body_after_runtime`。着地の後は `menu/` の受け手 |
+| `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 22・14 → 15・21 → 22。⑴ に並ぶ項目の名前にも足す |
+| 枠の登記の呼び場所 | 今は `main.rs` の `wire_body_after_runtime`。着地の後は `menu/` の受け手。登記の字面を見るテストが読むファイルも、そこへ替える |
 | 資源を据える場所 | 今は `fn main` の `package::install` の次。最初のゴーストより前であればよい |
 | 本物の結線でメニューの写しを取るテスト | 今は `shell_balloon_switch_session_tests.rs`。どれも `StartMenuLink` を据えていないこと |
 
