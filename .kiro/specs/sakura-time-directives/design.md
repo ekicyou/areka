@@ -92,7 +92,7 @@ graph LR
 | 2 | 合図を出す時 | **次の合図の直前に、前に知らせた状態と違う時だけ出す** | `\_q` だけの台本は合図が 0 件のままになり、要件 3.14 を特別扱いなしで満たす。後ろに何も無い `\_q` の知らせは、受け手に使い道が無い | `\_q` の位置で出し、走査の後で「`\_q` だけなら空にする」。合図、strict の控え、`marks` の 3 つを巻き戻す処理が要る |
 | 3 | `\![quicksection,…]` の元の合図 | 今のまま残す。状態が変われば #1 の合図も出る | 消すと `\![quicksection,0]\e` の合図が 0 件になり、前の台詞を消さなくなる（要件 3.14 に反する） | #1 の合図に置き換える |
 | 4 | 裸の `\_q` の元の合図 | 出さない。#1 の合図だけ | 今も合図にならない。引数の無い `\_q` が混ざると、受け手が 2 つの形を見分けることになる | 引数なしの `\_q` も運ぶ |
-| 5 | 追記で印を下ろす所 | `TextLayerState::apply_append` に 1 行足す | 生の状態（`actor_append.rs:89`）と先読みの写し（`state.rs:643`）の両方が必ず通る。先読みは追記を当てた後にやり直す（`actor_append.rs:93`） | 組み立てが `\C` の後に「切」を出す。3 語の無い台本の合図の列が変わる |
+| 5 | 追記で印を下ろす所 | `TextLayerState::apply_append` に 1 行足す | 生の状態は必ずここを通る（`actor_append.rs:89`）。先読みは、追記を当てた後の状態からやり直す（`actor_append.rs:93`）ので、下りた印がそのまま写る | 組み立てが `\C` の後に「切」を出す。3 語の無い台本の合図の列が変わる |
 | 6 | 文面 | `balloonwait` は今の `MSG_DEFAULTED`。`quicksection` は新しい `the quick section takes true, 1, false or 0; playback keeps the current state` | 前者は本当に既定へ戻す。後者は状態を変えないので、今の文面では嘘になる | どちらも今の文面 |
 | 7 | バックログの判定 | 受け口が先渡し（`CueSink::preview`）の列を 1 回見て決める | 先渡しは、配る前に全部の合図を同じ値で渡す（`dola/src/cue/sink.rs:43-46`）。台本の全体で判定する決め 7 に合い、組み立ては空白や `\__v` を知らずに済む | 組み立てが判定して引数で知らせる。届いた字をためてから決める |
 | 8 | `surface_follows`（`compile.rs:774`） | 変えない | 名指しの直後に続く面だけを先読みする印で、`\p[2]\_qあ\s[10]` でも最後の絵は同じ。既定の面が 1 フレーム見えるかは机上では決まらないので、実機で見る | 先読みの中でも区間の入切を数え、長さ 0 の字を飛ばす |
@@ -127,7 +127,7 @@ crates/areka-sakura/src/
 | `crates/areka-sakura/src/duration.rs` | 1 字の間隔を受ける `text_duration_at` を足し、`text_playback_duration` は既定の間隔でそれを呼ぶ |
 | `crates/areka-sakura/src/compile.rs` | `scan` に `Pace` と「知らせた状態」、字の 2 つの腕、`\_q` の腕、`\!` の腕の 1 行、合図を差し込む所。`Tracer::command` の引数を減らす。冒頭の説明を直す |
 | `crates/areka-sakura/src/strict.rs` | 検出点 `QuickSectionUnreadable`・`BalloonWaitUnreadable`、文面 1 つ、`command_point` |
-| `crates/areka-sakura/src/lib.rs` | `pub mod pace` |
+| `crates/areka-sakura/src/lib.rs` | `mod pace` |
 | `crates/areka-emo-text/src/state_reveal_fade.rs` | `\_q` の合図を読む関数。`set_instant_section` の説明に、追記でも下りることを足す |
 | `crates/areka-emo-text/src/state.rs` | `apply_cue` の `Custom` に腕を 1 つ。`instant_section` の説明 |
 | `crates/areka-emo-text/src/state_append.rs` | `apply_append` で印を下ろす。冒頭の説明（「現れ方の指示には触れない」）を合わせる |
@@ -157,7 +157,7 @@ crates/areka-sakura/src/
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 3 語の 4 行を `implemented` にし、注記を実装後の動きに直す。`\_q` の注記の「debug! 記録」と「語境界の欠陥」も消す。`\![sound,wait]` の持ち主を `sound-canon-tags`、`\![wait,syncobject,…]` の持ち主を空にする。報告と数の表は、同じフォルダの `README.md` の手順で作り直す |
 | `doc/compat-architecture.md` §8 | `:130` の行に基準「台本の時刻の表（始まり・長さ・区切り）を変える命令だけを、組み立てる時に読む」と 3 語を書く。`:264` の行から `\_q` を外す。正典が黙る点の決め（要件の決め 1〜8・12）を、根拠と「SSP で測ったか」を付けて足す |
 | `doc/parallel-script.md` | `:90` の文から `\_q` を外し、4 章の表の「トークの進み方と終わり方」に 3 語を足す |
-| `doc/ssp-mcp/areka-tools.md` | 表 `diagnostic-kinds` に文面 1 行、`diagnostic-rows` に 2 行、`strict-points` に 2 行。`strict_judges_tests.rs` が 3 つの表を読むので、`strict.rs` と同じコミットで変える |
+| `doc/ssp-mcp/areka-tools.md` | 表 `diagnostic-kinds` に文面 1 行、`diagnostic-rows` に 2 行、`strict-points` に 2 行。行の数を書いた文（`:169`・`:171`）も直す。`strict_judges_tests.rs` が 3 つの表を読むので、`strict.rs` と同じコミットで変える |
 
 `areka-emo-text` に新しいファイルは足さない。
 
@@ -275,7 +275,7 @@ flowchart TD
 ```rust
 /// `quicksection` と `set,balloonwait` の値の読みの結果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PaceDirective {
+pub(crate) enum PaceDirective {
     /// 瞬間表示の区間の入切。
     Section(bool),
     SectionUnreadable,
@@ -285,7 +285,7 @@ pub enum PaceDirective {
 }
 
 /// 2 つの命令のときだけ値を読む。ほかの命令は `None`。記録を出さない。
-pub fn pace_directive_of(name: &str, raw_args: &[String]) -> Option<PaceDirective>;
+pub(crate) fn pace_directive_of(name: &str, raw_args: &[String]) -> Option<PaceDirective>;
 
 /// 1 本の中の文字の速さ。
 pub(crate) struct Pace {
@@ -362,6 +362,7 @@ pub(crate) fn text_duration_at(text: &str, per_char: TimeSpan) -> TimeSpan;
 - 順番: `1` と `0` が交互。最初は `1`。区間が閉じないまま台本が終われば `0` は来ない。
 - 位置: その状態で配る最初の合図の直前。後ろに合図が無ければ来ない。
 - 受け手が 1 本の始まりで状態を戻す。`ClearAll` か追記の合図 `\C` が始まりの印になる。
+- パラレルの区間を開く合図の前には、知らせを出さない。まだ知らせていない変化は、区間が閉じた後の最初の合図の前に出る。その間に主の字は無いので、受け手の働きは変わらない。
 - 知らない受け手は、ほかの `\!` と同じに読み飛ばす。
 
 **Implementation Notes**
@@ -412,7 +413,7 @@ pub fn command_point(handled: bool, name: &str, raw_args: &[String]) -> Option<D
 
 | 名前 | 選別子 | 担当 | 見本の引数 |
 |---|---|---|---|
-| `QUICK_SECTION_TAG_CARRIER` | なし | `TextLayer` | `1` |
+| `QUICK_SECTION_TAG_CARRIER` | なし | `TextLayer` | なし（台本の綴りは `\_q`。`1` を書くと、見本から作る台本が `\_q[1]` になり、`[1]` が字になる） |
 | `quicksection` | なし（引数なしの形が在る） | `ScriptCompile` | `true` |
 | `set` | `balloonwait` | `ScriptCompile` | `balloonwait`, `1.5` |
 
@@ -424,7 +425,7 @@ pub fn command_point(handled: bool, name: &str, raw_args: &[String]) -> Option<D
 
 | 相手 | この spec が渡す物 | 後から着地する側がすること |
 |---|---|---|
-| `talk-flow-tags` | `Pace::text_duration`。相手の文書の `Pace::text_ms` はこの関数のこと | `\_s` の字の長さを `text_duration` に通す。`\__w` は `offset` から残りを求めるので、区間の字は経過に入らず、何も通さなくてよい。相手の文書の `Pace::wait_ms` は作らない |
+| `talk-flow-tags` | `Pace::text_duration`。相手の文書の `Pace::text_ms` はこの関数のこと | `\_s` の字の長さを `text_duration` に通す。`\__w` は `offset` から残りを求めるので、区間の字は経過に入らず、何も通さなくてよい。相手の文書の `Pace::wait_ms` は作らない。「それだけでは台本を空でなくしない合図」に合図 `\_q` も数える（`\_q\_n\_n\e` が前の台詞を消さないようにする） |
 | `click-wait-tag` | 区間と間隔は `\x` で変わらない。知らせは `\x` の前後で出し直さない | `\x` の腕で `Pace` と `told` に触れない。`ClearPage` で `reset_reveal` を呼ばない（相手の設計のまま）。続きの 1 本は別の台本なので、既定から始まる |
 | `backlog-canon-store` | 合図 `\_q` | 下の判定。加えて、「`\__v` だけの台本」の数えに合図 `\_q` も数える（`\_q\__v[disable]\_q\e` が前の台詞を消さないようにする） |
 | `talk-fast-forward` | 区間の字の隔たりは初めから 0、`balloonwait` の字は合図の長さとして表に入っている | 合図を飛ばさず順に配る。知らせの合図も項目の 1 つなので、順に配れば印が正しく動く。`\![play,again]` の「待ちも飛ばす」状態は `instant` と別の変数で持つ（同じ変数にすると、`\_q` の反転で字が 1 字ずつに戻る） |
