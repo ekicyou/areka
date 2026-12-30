@@ -3371,7 +3371,7 @@ install.txt の name・Reference2＝同梱バルーンの名前（無ければ�
 が出て、以後のインストール系のイベントは送らない。
 根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。応えの有無は kanade の殻が RaiseOutcome で送り手へ
-返す（crates/areka-kanade/src/actor.rs の raise_outcome_of）。名前の定義は
+返す（crates/areka-kanade/src/actor_sstp.rs の first_reply_of）。名前の定義は
 crates/areka/src/install/procedure.rs の定数 ON_INSTALL_COMPLETE、Reference の組み立ては
 crates/areka/src/install/judge.rs の complete_legacy_refs。
 無いと失うもの: 入ったものをゴーストが知らないまま、入れた覚えのない顔で話し続ける。

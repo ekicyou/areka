@@ -348,7 +348,7 @@
   - _Dispatch: standard — 文ごとに今の形を確かめて書き直す_
   - _Requirements: 9.1, 9.4, 9.5_
 
-- [ ] 9.4 (P) steering を直す
+- [x] 9.4 (P) steering を直す
   - `structure.md` に `areka-interface` の節を足し、背骨の各クレートの節の呼び出しと依存の説明を着地した形にする。層の間のやり取りの決まりを 1 か所に書く（design.md の「steering の直し」の 5 項目）
   - `tech.md` の dola を引くクレートの一覧に `areka-interface` を足す
   - 完了の形: steering に消えた束の名前が、今も在るものとして書かれていない
@@ -416,3 +416,4 @@
 - 8.2: 8.2: 注文の取り出しは、設計の「汲む系の後」でなく `InputSlot::AfterCharWatch`（汲む系の前）に置いた。土台を止めた後の報告を 1 回足した。どちらも前と同じ時点と記録を保つため（design.md を合わせた）。9.4 で `structure.md` の 318 行・354 行付近の `TooltipPort`・`tooltip_port.rs` を直す。
 - 9.1: 9.1: 通知の文書は `tools/test-all.ps1 -ChecksOnly -License` で作り直した（`-License` だけだと全体テストまで走る）。full suite: left to /kiro-complete。
 - 並走の約束（12-30 に `keyframe-definition`・`choice-marker-styling`・`nicxlive-rs` と確かめた）: コードの重なりは 0。`Cargo.lock` と `THIRD-PARTY-NOTICES.md` は、後から着地する方が `main` を取り込んで作り直す。`tech.md` の「dola を引く crate」の 1 行は、`keyframe-definition` も `areka-emo-compose` を足すので、後から着地する方が両方の名前を残す。9.4 は `structure.md` の `areka-emo-compose` の節と、`tech.md` の「crates.io への公開」「Testing」「Required Tools」を触らない。9.5・9.6 は、クラウドで走っている spec の文書（`sound-canon-tags` など）を直さず、ずれを報告に載せる。
+- 9.4: 範囲の外の古い記述（この spec より前から。直していない）: `doc/compat-architecture.md` の、名前とファイルの組が合わないかもしれない約 30 組（130・186・213・214・250・447 行など。確かめていない）と、332 行が名指す無いテスト `without_raise_event_unloads_silently_without_events`。`doc/ukadoc-coverage/ledger/sakura-script.toml` の 3920 行は `resolve_special_name` を `areka-session` の `ghost_switch.rs` と書くが、在るのは `areka-runtime` の `special_name.rs`（台帳は `choice-marker-styling` も触るので、並走中は直さない）。
