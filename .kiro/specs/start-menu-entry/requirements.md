@@ -66,7 +66,7 @@
 4. When winget が areka を同じ入れ先で新しい版に上げ直す, the areka shall 登録し直さなくても、同じショートカットから新しい版を起動できる状態を保つ。
 5. The areka shall 利用者が項目を選んだとき以外は、起動・終了・更新のときも、ショートカットを作らず、書き替えず、消さない。
 6. The areka shall プログラムのフォルダの場所を Windows から得て、利用者が場所を変えているときも、変えた後のフォルダを使う。
-7. The areka shall スタートメニューに書く物をショートカット 1 つだけにし、プログラムのフォルダが無いときもフォルダを作らない。
+7. The areka shall スタートメニューに書く物をショートカット 1 つだけにし、プログラムのフォルダが無いときもフォルダを作らない。書き替えの途中で一時のファイルを使うときは、操作が終わるまでに消す。
 
 ### Requirement 3: 解除
 **Objective:** As a 登録した利用者, I want 同じ項目で登録を外したい, so that areka を外す前や要らなくなったときに片付けられる
@@ -74,7 +74,7 @@
 #### Acceptance Criteria
 1. While 登録済みである, when 利用者が項目を選ぶ, the areka shall ショートカットを消す。
 2. If 解除しようとした時点でショートカットが今の `areka.exe` を指していない, then the areka shall そのファイルを消さない。
-3. If 解除しようとした時点でショートカットが無い, then the areka shall 解除が済んだものとして扱う。
+3. If チェックの付いた項目を選んだ時点でショートカットが無い, then the areka shall 解除が済んだものとして扱い、ショートカットを作り直さない。
 4. When 利用者がエクスプローラーなどでショートカットを消した後に右クリックメニューが開く, the areka shall 項目にチェックを付けない。
 
 ### Requirement 4: 別の物を指すショートカット
@@ -90,7 +90,7 @@
 
 #### Acceptance Criteria
 1. While 読み取りだけの起動（`--option readonly`）である, the areka shall 項目を選べない形で出し、ショートカットを作らず、書き替えず、消さない。登録済みならチェックは付ける。
-2. While 今の `areka.exe` の場所が分からない, the areka shall 項目をチェックなしの選べない形で出す。
+2. While 今の `areka.exe` かプログラムのフォルダの場所が分からない, the areka shall 理由を warn で残し、項目をチェックなしの選べない形で出す。
 3. If 登録か解除に失敗する, then the areka shall 何に失敗したかとその理由を error で 1 件残し、ゴーストを動かし続ける。
 4. If 書き替えに失敗する, then the areka shall 元のショートカットを、壊れた中身のまま残さない。
 5. If メニューを開くときに、在るはずのショートカットの指す先を読めない, then the areka shall 理由を warn で残し、項目にチェックを付けずにメニューを開く。
@@ -105,8 +105,8 @@
 2. The `dist/README.txt` shall zip のフォルダを動かした後は項目を選び直すことと、areka を外す前に項目を選んでチェックを外すことを書く。
 3. The winget の `InstallationNotes` shall 日本語と英語の両方で、最初はターミナルから起動し、その後は項目を選ぶとスタートメニューから起動できることを書き、「スタートメニューには出ません」に当たる文を残さない。
 4. The `README.md` shall winget での起動の説明に登録のしかたを書き、「スタートメニューには出ません」の文を残さない。
-5. The マニュアル（`book/src/`） shall メニューの項目の表・入れ方・起動のしかた・外し方の説明を項目に合わせ、`book/AUTHORING.md` の決まりの版の印を付ける。
-6. The `doc/settings-map.md` shall 「スタートメニューに登録」を、予定の項目から今の項目へ移し、項目の数を合わせる。
+5. The マニュアル（`book/src/`） shall メニューの項目の表・入れ方・起動のしかた・外し方・読み取りだけの起動でできなくなること・PC に残る情報の説明を項目に合わせ、`book/AUTHORING.md` の決まりの版の印を付ける。
+6. The `doc/settings-map.md` shall 「スタートメニューに登録」を、予定の項目から今の項目へ移し、項目の数と、チェックの付く条件の説明（今の `areka.exe` を指すときだけ）を合わせる。
 7. The 説明 shall 項目が Microsoft Store の版に出ないことを、マニュアルのメニューの説明に書く。
 
 ### Requirement 7: 確かめ
