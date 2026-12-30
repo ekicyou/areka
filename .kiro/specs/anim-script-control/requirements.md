@@ -65,7 +65,8 @@
 - **Adjacent expectations**:
   - `seriko-script-triggers` の実装が先に `main` に入っている（2026-12-30 の時点では未実装）。番号と名前から相手を選ぶ決まり、アニメーションを始める決まり、診断の種類 `missing_animation` は、同 spec の物を使う。
   - `talk-flow-tags` とはどちらが先に入ってもよい。同 spec は、`\__w` の第 1 引数が `animation` の形をこの spec に残している。
-  - `parallel-visual-script`（着地済み）は、パラレルの流れに書いた `\![anim,…]` を今も受け手へ届ける。この spec は受け手を作る。
+  - `check-script-arg-checks`（タスク分解まで済み・未実装）とはどちらが先に入ってもよい。「何もしない」「一部を読まない」「未対応」の診断の文面は同 spec の決めを使い、この spec が先なら必要な分を作る。
+  - `parallel-visual-script`（着地済み）は、パラレルの流れに書いた `\![anim,…]` を今も受け手へ届ける。この spec は受け手を作る。`\i` と `\__w[animation,ID]` をパラレルの流れで当てる登録は、`seriko-script-triggers` に無ければこの spec が足す。
   - pattern定義の `stop` と `move`（`seriko-pattern-calls`）・`exclusive`（`seriko-animation-options`）の決まりは変えず、台本からの指令に同じ決まりを当てる。
   - 話を先へ進める機能（`talk-fast-forward`）は未実装である。待つ指令の飛ばし方は、同 spec がこの spec の待ちに合わせて決める。
 
@@ -91,7 +92,7 @@
 2. When 再生を終えて最後の絵だけが残っている相手に `\![anim,clear,ID]` が実行されたとき, the areka shall その絵を消す。【仮定 4】
 3. The areka shall `\![anim,stop,ID]` を `\![anim,clear,ID]` と同じに働かせる。
 4. When 自動で始まるアニメーション（`random`・`periodic` など）が `clear` で終えられたとき, the areka shall 次に始まる時機が来たら、今までの決まりで再び始める。【仮定 5】
-5. When `always` のアニメーションが `clear` で終えられたとき, the areka shall pattern定義の `stop` で止めたときと同じに、面を出すまで止めたままにする。`bind+always` は、着せ替えを無効にしてからもう一度有効にしたときも始める。【仮定 5】
+5. When `always` のアニメーションが `clear` で終えられたとき, the areka shall pattern定義の `stop` で止めたときと同じに、面を出すまで止めたままにする。`bind+always` は、着せ替えを無効にしてからもう一度有効にしたときも、当たり判定に乗っている間だけ動く物は、乗り直したときも始める。【仮定 5】
 6. When 有効な着せ替え（interval が `bind` だけ）が `clear` で指されたとき, the areka shall 絵を消さず、着せ替えの有効・無効を変えない。【仮定 4】
 7. When 排他のアニメーションが `clear` で終えられたとき, the areka shall 今の「終了」の決まりをその時刻に当てる。
 8. When 再生しておらず絵も残っていない相手に `clear` が実行されたとき, the areka shall 何もせず、警告しない。
@@ -132,7 +133,7 @@
 #### Acceptance Criteria
 1. When `\i[ID,wait]` が実行されたとき, the areka shall `\i[ID番号]` と同じ決まりで相手を始め、その再生の終わりまで、後ろの字と命令を進めない。
 2. When 再生中の相手に `\__w[animation,ID]` が実行されたとき, the areka shall 何が始めた再生かを問わず、その再生の終わりまで後ろの字と命令を進めない。
-3. When 再生していない相手に `\__w[animation,ID]` が実行されたとき, the areka shall 待たずに台本を続け、警告しない。
+3. When 再生していない相手（コマの進まない着せ替えと、止めた `always` を含む）に `\__w[animation,ID]` が実行されたとき, the areka shall 待たずに台本を続け、警告しない。
 4. When 再生の終わりで待ちが解けたとき, the areka shall 後ろの字と命令の時刻を再生の終わりの時刻から数え、更新の遅れを積み上げない。
 5. If `\i[ID,wait]` の相手が排他の決まりで始められなかったとき, then the areka shall 待たずに台本を続け、理由を記録する。
 6. When `wait` の欄が空のとき（`\i[ID,]`）, the areka shall `\i[ID番号]` と同じに扱う。
@@ -144,7 +145,7 @@
 **Objective:** As a ゴーストの利用者, I want どのシェルでも台詞が最後まで進むこと, so that 作者の書き損じやシェルの違いで会話が固まらない
 
 #### Acceptance Criteria
-1. If 待つ指令の相手が、終わりの無い再生（`always`・`bind+always`・当たり判定に乗っている間だけ動く物）か、コマの進まない着せ替えのとき, then the areka shall 待たずに台本を続け、相手と理由を添えて警告する。`\i[ID,wait]` なら、始めることだけを行う。【仮定 11】
+1. If 待つ指令の相手が、終わりの無い再生（`always`・`bind+always`・当たり判定に乗っている間だけ動く物）をしているとき, then the areka shall 待たずに台本を続け、相手と理由を添えて警告する。`\i[ID,wait]` なら、始めることだけを行う。着せ替えを `\i[ID,wait]` で指したときの再生には終わりがあるので、5.1 のとおりに待つ。【仮定 11】
 2. If 一時停止中の相手に `\__w[animation,ID]` が実行されたとき, then the areka shall 待たずに台本を続け、警告する。【仮定 11】
 3. While 台本が待っているとき, when 相手が `clear`・`stop`・排他の決まり・着せ替えの無効化のどれかで終わったとき, the areka shall その時刻に待ちを解く。【仮定 12】
 4. While 台本が待っているとき, when 相手のスコープが面を出したか、シェルが切り替わったか読み直されたとき, the areka shall その時刻に待ちを解く。【仮定 12】
@@ -196,7 +197,7 @@
 4. When 実装を終えるとき, the 開発者 shall Windows の実機で、検体を使って 8 つの指令の見え方を確かめる。
 5. When 実装を終えるとき, the 開発者 shall 網羅台帳の 8 行を、着地したときの動きに合わせて直す。
 6. When 実装を終えるとき, the 開発者 shall 正典が書いていない所の決めを `doc/compat-architecture.md` §8 に書き、パラレルの節の、`\![anim,…]` が何も起こさないと書いた記述を直す。
-7. When 実装を終えるとき, the 開発者 shall `doc/ssp-mcp/areka-tools.md` の診断の表を、要件 8 の答えに合わせて直す。
+7. When 実装を終えるとき, the 開発者 shall `doc/ssp-mcp/areka-tools.md` の診断の表と例を、要件 8 の答えに合わせて直す。欄が 2 つ以上の `\i` を知らないタグとする `seriko-script-triggers` のテストも、5.7 に合わせて直す。
 
 ## 未決の問い
 
