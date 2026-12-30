@@ -326,7 +326,7 @@
   - _Requirements: 2.3, 2.4, 2.8, 5.3, 5.6, 6.3_
 
 - [ ] 9. 依存・許す値の表・コメント・文書を着地した形に合わせる
-- [ ] 9.1 依存の行を整え、`Cargo.lock` と通知の文書を作り直す
+- [x] 9.1 依存の行を整え、`Cargo.lock` と通知の文書を作り直す
   - 本番のソースが使わなくなった通常の依存の行を外す（テストだけが使うものはテストの依存へ移す）。直接使う行は重複でも残す。背骨の向きと、輪が無いことを確かめる
   - `tools/test-all.ps1 -License` で `THIRD-PARTY-NOTICES.md` を作り直す
   - 完了の形: `Cargo.lock` と通知の文書が作り直した結果と一致し、外のクレートと版が増えても変わってもいない
@@ -414,3 +414,4 @@
 - 7.10: 9.4 で直す: `.kiro/steering/structure.md` の 305・364・503 行付近は、束が今も在ると書いている。
 - 7.12: 範囲外の揺れ（`alloc-talk-cage-flakes` の brief へ申し送る）: ほかのテストと並べた走りで 1 回だけ赤。`a_second_silent_second_change_round_trip_leaves_no_live_bytes` は −1,132（確保 55 回・解放 72 回）、`a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は長い → 短いに +260・短い → 短いに −260（回数の差は 5）。直後の 25 本まとめての走りは、単独で 3 回・ほかと並べて 2 回とも緑。このテストは今回分けた起動の関数を通らない。9.3 の検索の名前に `wire_runtime` を足す（コメントに約 25 か所・`frame/wiring.rs` のリンク 2 つを含む）。9.4 は `.kiro/steering/structure.md` の 343 行付近。
 - 8.2: 8.2: 注文の取り出しは、設計の「汲む系の後」でなく `InputSlot::AfterCharWatch`（汲む系の前）に置いた。土台を止めた後の報告を 1 回足した。どちらも前と同じ時点と記録を保つため（design.md を合わせた）。9.4 で `structure.md` の 318 行・354 行付近の `TooltipPort`・`tooltip_port.rs` を直す。
+- 9.1: 9.1: 通知の文書は `tools/test-all.ps1 -ChecksOnly -License` で作り直した（`-License` だけだと全体テストまで走る）。full suite: left to /kiro-complete。

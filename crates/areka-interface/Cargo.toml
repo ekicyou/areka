@@ -16,13 +16,13 @@ test-support = []
 [dependencies]
 # 読み直しの印が、台詞の切れ目の返事の受信端を持つ。
 areka-actor = { path = "../areka-actor" }
-# 起動の文脈が根の並び（`BasewareRoots`）を名指す。
+# 起動の文脈が根の並びを、席のゴーストが実行系を、知らせと受け口の列が起動の鍵を名指す。
 areka-ghost = { path = "../areka-ghost" }
-# 終了の出所が kanade の止まりの起因と SHIORI の失敗を、読み直しの印が台詞の切れ目の返事を名指す。
+# 終了の出所が kanade の止まりの起因と SHIORI の失敗を、読み直しの印が台詞の切れ目の返事を、席のゴーストと知らせが kanade への要求を名指す。
 areka-kanade = { path = "../areka-kanade" }
 # 席のゴーストが名前の型（`GhostNames`）を名指す。
 areka-parsers = { path = "../areka-parsers" }
-# 止まりかけの印が席の番号を名指し、読み直しの印は席の表から引く。
+# 席ごとの状態・印・知らせが席の番号を名指し、席の表から引く。
 areka-placement = { path = "../areka-placement" }
 # 席のゴーストが seriko の送り手を名指す。
 areka-seriko = { path = "../areka-seriko" }
@@ -30,7 +30,7 @@ areka-seriko = { path = "../areka-seriko" }
 areka-sylphya = { path = "../areka-sylphya" }
 # 交代モードの盤が台本の開始と番号を名指す。
 areka-talk = { path = "../areka-talk" }
-# 起動の文脈・席の決め・止まりかけの印・最初の出所は資源と部品として World に載る。
+# 層の間の状態・印・受け口の列は、資源と部品として World に載る。
 bevy_ecs = { workspace = true }
 # 交代モードの盤が時刻と長さを名指す。
 dola = { path = "../dola" }

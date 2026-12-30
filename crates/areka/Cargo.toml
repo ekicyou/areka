@@ -35,7 +35,7 @@ areka-mcp-bridge = { path = "../areka-mcp-bridge" }
 areka-placement = { path = "../areka-placement" }
 # 実行系（描画の結線・台帳・シェルとバルーンの解決・読み直しの引数。インストールの机・MCP・書き出し）。
 areka-runtime = { path = "../areka-runtime" }
-# マウス入力の結線（メニューの開き口）。
+# マウス入力の結線（メニューの開き口・`Input` の系を入れる組・ツールチップの注文・MCP の wait_user_response）。
 areka-input = { path = "../areka-input" }
 # 切替・読み直し・起動・終わる相の層。
 areka-session = { path = "../areka-session" }
@@ -60,7 +60,7 @@ areka-emo-atlas = { path = "../areka-emo-atlas" }
 areka-emo-compose = { path = "../areka-emo-compose" }
 # SERIKO の表と束ね（MCP の check_script・書き出し）。
 areka-seriko = { path = "../areka-seriko" }
-# バルーンの文字層（MCP の check_script の書体の判定・dump_balloon の読み戻し）。
+# バルーンの文字層（MCP の dump_balloon の読み戻し）。
 areka-emo-text = { path = "../areka-emo-text" }
 # さくらスクリプトの検査・字の数え・パスの解き方（インストールの規約・MCP の check_script・アイコンの絵）。
 areka-sakura = { path = "../areka-sakura" }
@@ -70,7 +70,7 @@ areka-talk = { path = "../areka-talk" }
 areka-actor = { path = "../areka-actor" }
 # WinUI3 の部品の土台（reactor のスレッド・橋）。
 areka-reactor = { path = "../areka-reactor" }
-# 合図の型とスコープの鍵（インストールと更新の告知・MCP の dump_balloon・書き出し）。
+# 合図の型・スコープの鍵・時刻（インストールと更新の告知・窓を開く受け口・サムネイル・MCP の dump_balloon・書き出し）。
 dola = { path = "../dola" }
 # 描画コマンドの契約型と presenter（MCP の dump_surface・書き出し・examples/emo-present.rs）。
 areka-emo-present = { path = "../areka-emo-present" }

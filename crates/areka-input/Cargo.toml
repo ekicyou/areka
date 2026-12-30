@@ -29,10 +29,8 @@ areka-ghost = { path = "../areka-ghost" }
 areka-kanade = { path = "../areka-kanade" }
 areka-talk = { path = "../areka-talk" }
 dola = { path = "../dola" }
-# 答えの受け口と、表示の指令の受け口の型。
+# ツールチップの注文に、答えの受け口を付ける。
 areka-actor = { path = "../areka-actor" }
-# 乗っている名前の知らせを seriko の受け口へ送る。
-areka-seriko = { path = "../areka-seriko" }
 bevy_ecs = { workspace = true }
 tracing = { workspace = true }
 windows-core = { workspace = true }
@@ -46,10 +44,11 @@ wintf = { path = "../wintf", features = ["test-support"] }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
-# テストの World に置く定義と台帳を組む（本番の表には要らない・ワークスペースの中）。
+# テストの World に置く定義と台帳と、seriko の受け口を組む（本番の表には要らない・ワークスペースの中）。
 areka-parsers = { path = "../areka-parsers" }
 areka-sylphya = { path = "../areka-sylphya" }
 areka-emo-atlas = { path = "../areka-emo-atlas" }
+areka-seriko = { path = "../areka-seriko" }
 # runtime と配置のテストの支えを入力のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
