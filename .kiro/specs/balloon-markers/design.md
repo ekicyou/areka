@@ -30,7 +30,7 @@
 
 - 読み手（`areka-parsers`）の状態の印の鍵の型 `StatusKeys` と、別名（`number.x`／`number.xr`、`number.y`／`number.yb`）の 2 層の勝ち負け。
 - 印の族の表 `ONLINE_FAMILY`・`SSTP_FAMILY` と、番号の続く組の選び・絵の束 `StatusImages`（`areka-emo-present`）。
-- 動く絵 1 枚を上限つきで読む公開の口 `load_picture`（`areka-emo-atlas`）。
+- 絵 1 枚を、透け方の指定と上限つきで読む公開の口 `load_picture_with_alpha`（`areka-emo-atlas`）。
 - 状態の印の置き場・時計・状態・出す物の選び（どれも純粋）と、当たりを持たない 3 枚の面（`areka-emo-text`）。
 - `OnlineCounter` の始まりの回数と、数が変わったときの起こし（`areka-kanade`）。
 - 台詞の付帯情報の欄 `TalkMeta::sstp`（型 `SstpShow`・`areka-talk`）と、それを文字の層へ運ぶ伝言 `TextMsg::TalkBegan`。
@@ -157,7 +157,7 @@ research.md 9 章の 18 項目の答えである。
 | 2 | 状態の置き場 | `TextLayerRuntime` の欄 `status`。`TextLayerState` には入れない | 空回しで、まだ再生していない命令が効かない |
 | 3 | 字の無い場所 | `present_frame` の後の段 `present_status_marks` で描く。描く道具（D2D の文脈・`FontCatalog`）は `StatusPainter` が自分で持つ | 文字の描き手は、字を出すまで作られない |
 | 4 | 印の時計 | 連番も動く絵も `Reel` の 1 つの関数で扱う。始まりは、その場所で印が出たフレームの時刻とし、場所ごとに持つ | 要件 4.7 は「印が出たとき」を場所ごとに読むのが素直である |
-| 5 | 動く絵の読み | emo-atlas に `load_picture` を足し、今の `animated::load` を通す。コマの下限 50 ミリ秒は時計の側で当てる | 上限の判定と 1 枚への縮め方を 2 つ持たない |
+| 5 | 動く絵の読み | 既に在る `load_picture` の隣に、透け方を受ける `load_picture_with_alpha` を足し、読みの中身を共有する。コマの下限 50 ミリ秒は時計の側で当てる | 上限の判定と 1 枚への縮め方を 2 つ持たない |
 | 6 | 通信の知らせ | 数に始まりの回数を足し、始まりと終わりで `areka_actor::delivered()` を呼ぶ。結線は `&'static OnlineCounter` を持ち、フレームの頭で値を渡す | 通信を足す spec が起こしを書き忘れない |
 | 7 | `onlinemode` の状態 | 「従う・出す・始まりの回数 N まで隠す」の 3 値。後から来たタグが勝つ | 始まりの回数が N を越えたら普段へ戻る（Q8） |
 | 8 | 本体側を出す契機 | `decide` に段を 1 つ足す。規則は「[OnlineBodyDecision](#onlinebodydecision)」 | 真実源を表示層のまま保つ |
@@ -192,9 +192,6 @@ research.md 9 章の 18 項目の答えである。
 crates/areka-parsers/src/balloon/
 ├── status_marks.rs                  # StatusKeys と読み・別名の 2 層の勝ち負け・足りない鍵の数え上げ
 └── status_marks_tests.rs
-crates/areka-emo-atlas/src/
-├── picture.rs                       # load_picture（1 枚か全コマか・上限つき）
-└── picture_tests.rs
 crates/areka-emo-present/src/
 ├── status_images.rs                 # 族の表・連番の選び（純粋）・絵の束の読み・鍵の警告
 ├── status_images_tests.rs           # 選びの純粋なテスト
@@ -239,7 +236,7 @@ emo-text の新しいファイルは `lib.rs` の 2 つの一覧に載せる。�
 | `crates/areka-parsers/src/balloon/parse.rs` | 259 | 2 つの入口で別名の除きを呼び、`with_status_keys` を足す |
 | `crates/areka-parsers/src/balloon/model.rs` | 828 | 欄 `status_keys` と `with_…`・読み口だけ |
 | `crates/areka-parsers/src/balloon/mod.rs` | 35 | 宣言と再公開 |
-| `crates/areka-emo-atlas/src/lib.rs` | 384 | `picture` の宣言と再公開 |
+| `crates/areka-emo-atlas/src/picture.rs`・`picture_tests.rs`・`lib.rs` | 108・307・421 | `load_picture_with_alpha` とそのテスト・再公開 |
 | `crates/areka-emo-present/src/balloon_marker.rs` | 400 | 絵の読み `load_marker_image`・`to_marker_image` を `pub(crate)` にする |
 | `crates/areka-emo-present/src/balloon_definitions.rs` | 195 | `FaceDefinition` に `status: StatusImages` を足し、名前ごとに 1 回だけ解く |
 | `crates/areka-emo-present/src/lib.rs` | 104 | 宣言 |
@@ -388,7 +385,7 @@ sequenceDiagram
 | 3.5 | 開かない | OnlineBodyDecision | `forced` だけを見る | — |
 | 3.6 | 全部のゴースト | StatusPhases | 席ごとの `note_online` | 通信 |
 | 4.1 | 連番の切り替え | Reel | `Reel::series`, `view_at` | — |
-| 4.2 | 1 枚の動く絵 | PictureLoad, Reel | `load_picture`, `Reel::film` | — |
+| 4.2 | 1 枚の動く絵 | PictureLoad, Reel | `load_picture_with_alpha`, `Reel::film` | — |
 | 4.3 | 間隔を使わない記録 | StatusImages | 読み込みの記録 | — |
 | 4.4 | 連番に混ざった動く絵 | StatusImages | 1 枚読みと記録 | — |
 | 4.5 | 静止画 1 枚 | Reel | `Reel::still` | — |
@@ -464,7 +461,7 @@ sequenceDiagram
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies (P0/P1) | Contracts |
 |-----------|--------------|--------|--------------|--------------------------|-----------|
 | StatusKeys | areka-parsers | 鍵の読み | 1.1〜1.8 | `marker.rs` (P0) | Service |
-| PictureLoad | areka-emo-atlas | 1 枚か全コマかの読み | 4.2 | `animated::load` (P0) | Service |
+| PictureLoad | areka-emo-atlas | 1 枚か全コマかの読み | 4.2 | `picture.rs`・`animated::read` (P0) | Service |
 | StatusImages | areka-emo-present | 絵の選びと読み・鍵の記録 | 1.6, 1.7, 2.1〜2.9, 4.3, 4.4, 11.1 | PictureLoad (P0), `prefix_chain` (P0) | Service |
 | ResolvedStatusMarks | areka-emo-text 純粋 | 置き場・書体・字の組み立て | 1.1, 1.3, 1.4, 6.3〜6.7, 8.4〜8.6, 10.5 | StatusKeys (P0) | Service |
 | Reel | areka-emo-text 純粋 | 経過時間から絵を選ぶ | 4.1, 4.2, 4.5〜4.8 | dola (P0) | Service |
@@ -561,20 +558,18 @@ pub(super) fn drop_overridden_aliases(
 | Requirements | 4.2 |
 
 ```rust
-pub enum Picture {
-    Still(DecodedImage),
-    Film(AnimatedImage),
-}
-/// 上限を越えた動く絵と、全コマを読めない動く絵は `Still`（1 枚目）になる。
-pub fn load_picture(
+// 既に在る型（変えない）: Picture { frames: Vec<PictureFrame>, loop_count: LoopCount, shrunk: Vec<Shrunk> }
+/// 上限を越えた動く絵と、全コマを読めない動く絵は、`frames` が 1 枚目だけになる。
+pub fn load_picture_with_alpha(
     decoder: &impl ElementDecoder,
     path: &Path,
     limits: AnimationLimits,
+    alpha: AlphaParams,
 ) -> Result<Picture, DecodeError>;
 ```
 
-- `animated::load` に、使用済みの画素 0・`PackConfig::default()`・`premultiplied: true`（矢印が使う `decode` と同じ、色に α を掛けた読み）を渡して呼ぶ。
-- 上限の判定と縮める 3 段は今の物をそのまま使う。警告の文も `bake: …` のまま変えない。記録用の鍵は `AtlasKey { set: SetId(u32::MAX), rel_path: 絵のパスの全体, kind: Normal }` とする。焼きの記録は集合の小さい番号と相対パスを載せるので、欄を見れば印の読みと分かる。
+- `load_picture`（`menu-thumbnail-preview` が作った・透け方は `Full` か左上の色抜きに固定）の引数と答えは変えない。どちらの口も `animated::read` に、使用済みの画素 0・`PackConfig::default()` を渡す。新しい口は `premultiplied: true`（矢印が使う `decode` と同じ、色に α を掛けた読み）で読み、1 枚目と `alpha` から決めた透け方を全コマに当てる。
+- 上限の判定と縮める 3 段は今の物をそのまま使う。縮めた理由は `Picture::shrunk` で返り、記録は出ない。`StatusImages` が、絵のパスと理由を `warn!` に残す。
 - `max_total_pixels` は `bake` 1 回の合計なので、印では絵 1 枚ごとに 0 から数える。印の絵は小さく、絵ごとの上限で足りる。
 
 #### StatusImages
@@ -634,7 +629,7 @@ pub fn report_status_keys<'a>(source: &str, scope: Option<u32>, models: impl Ite
 ```
 
 **Implementation Notes**
-- Integration: 連鎖は `marker_chain`、番号の判定は `face_digits_of`、番号の無い名前は `select_single_marker_name` を使う。1 枚の読みは矢印と同じ `Normalizer` を通し、動く絵のコマにも同じ `AlphaParams` を当てる。`FaceDefinition` は `status` を持ち、同じ名前の鍵の面どうしで束を共有する。
+- Integration: 連鎖は `marker_chain`、番号の判定は `face_digits_of`、番号の無い名前は `select_single_marker_name` を使う。1 枚の読みは矢印と同じ `Normalizer` を通す。動く絵は `load_picture_with_alpha` に同じ `AlphaParams` を渡し、返ったコマにはもう当てない。`FaceDefinition` は `status` を持ち、同じ名前の鍵の面どうしで束を共有する。
 - Validation: 記録は次の水準で出す。採った名前・枚数・フォルダは `debug!` を 1 回。書かれた名前の絵が無い・途中の絵が読めない・値が読めないは `warn!`。`onlinemarker.interval` を使わない・動く絵が連番に混ざったは `info!`。座標が片方だけは `warn!`、両方無いは `debug!` とし、足りない鍵の名前を載せる。どれもスコープ（箱は箱の名前）につき 1 回にする。
 - Risks: 連番の絵を起動時に全部読む。`bottle` は 16 枚を 2 スコープ分読むので、起動の時間への影響を Windows で測る。
 
@@ -993,6 +988,7 @@ impl ScopeGate { pub fn for_text(sink: EmoTextSink) -> Self; }
 
 - Trigger: `ScopeGate::for_text` で包んだ受け口の `begin_talk`。複製のたびに 1 回で、最初の合図より前に積まれる。
 - Payload: SSTP でない台詞も `None` で送る。前の SSTP の印を消すためである。
+- 並行の流れ（`parallel_sinks`）の始まりは `begin_flow` で届き、`TalkBegan` を送らない。包みは今の `ScopeGate::new` のままにするので、流れが SSTP の印を消すことは無い。
 - `TextTalkLine` は `EmoTextSink` の複製でない。複製の `Drop` が送る「トークの終わり」を増やさない。
 - `sstp-receive` は、SSTP の受信で `SstpAsk` を作る所で `SstpShow` を埋める。文字の層と結線は変えずに済む。
 
@@ -1197,7 +1193,7 @@ Windows でだけ確かめる物は、ほかに 3 つ在る。どれも最初の
 | ---- | ---- |
 | 読めない値・片方だけの座標 | `warn!` と、その印を出さない |
 | 絵が読めない・途中の番号が読めない | `warn!` と、読めた絵で続ける |
-| 動く絵が上限を越えた | 今の `warn!` と、1 枚目の静止画 |
+| 動く絵が上限を越えた | `StatusImages` の `warn!` と、1 枚目の静止画 |
 | 面の寸が上限を越えた・節を作れない | `error!` を 1 回。寸法か装置が変わるまで試さない |
 | `GraphicsCore` が無いか無効 | `error!` と、次のフレームの試し直し |
 | `GraphicsCore` が作り直された | `debug!` を 1 回。面と道具を全部捨てて描き直す。時計の始まりと字は残す |
