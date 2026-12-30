@@ -31,6 +31,7 @@
 - 終わりに入ったときに MAKOTO の待ちを切る決まりと、その値。
 - MAKOTO を待つ間に kanade の受信箱に溜まった通知を、片付けのときに捨てる決まり。
 - 試験用の DLL `areka-shiori-makoto-testdll`。
+- FMO の `modulestate` の MAKOTO の 2 語と、設定ファイルの鍵 `makoto` の登録（どちらも、相手の spec が先に着地していたときだけ。「ほかの spec との順」）。
 
 ### Out of Boundary
 - SHIORI の見張り `ShioriProbe`・`ShioriCut`・`WaitBudget` の意味と実装。
@@ -905,6 +906,29 @@ SSP の動き（最初の要求の文字コード、`makoto,` を書かないと
 - `structure.md` の試験用の DLL の一覧と `crates/areka-shiori-client/README.md` の建て方に、新しい DLL を足す。
 
 これらは実装のときに行う。文書だけのウェーブの間は、この spec のフォルダの外に触らない。
+
+## ほかの spec との順
+
+次の 2 つは、後に着地する側が行うと、相手の設計（`main` に在る）で決まっている。相手のコードが先に `main` へ入っていれば、この spec が行う。まだなら何もせず、相手が自分の spec の中で行う。
+
+| spec | 相手が先のときに、この spec がすること |
+|---|---|
+| `ghost-fmo` | FMO の `modulestate` に、`makoto-ghost:running`・`makoto-shell:running` を足す |
+| `config-parse-diagnostics` | 鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`descript.txt` を登録した鍵の表 `Descript` で読む |
+
+**`modulestate` の語**
+
+- その側に、使える DLL（状態が `Ready` か `Calling`）が 1 本でも在る間、その側の語を入れる。読み込み中・外した・降ろし始めた DLL は数えない。0 本の側と `dontloadmodule` では入れない。
+- 語の順は、`shiori:running`・`makoto-ghost:running`・`makoto-shell:running` とする。
+- `MakotoHost` に `pub fn running(&self, side: MakotoSide) -> bool` を足す。鍵を短く取って状態を見るだけで、待たない。
+- 読み込みの完了と、途中で外れることは、FMO の側に知らせが無い。相手の系が、伝え終えた席のサーフェスを前の値と比べる所で、両側の `running` も前の値と比べ、違えば「直す所が在る」の印を立てる。変化が無い間は確保をしない。
+- 変化が FMO に載るのは、次に系が走った時になる。tick が眠っている間に DLL が外れると、次に起きるまで前の語が残る。
+- OS の終了の後始末に FMO の片付け（`fmo::finish`）が在れば、MAKOTO の降ろしはその後で待つ。先に待つと、止まった DLL が FMO の片付けの時間を使う。
+
+**鍵 `makoto` の登録**
+
+- 登録の 1 行を `keys.rs` に足す。登録が無いと、読み手を組めず、シェルの `makoto,` は知らない鍵として記録される。
+- `read_makoto_decl` は `parse_kv_lowercased` の代わりに `read_descript` を使い、`makoto` と `charset` を大小を区別せずに引く。側ごとにファイルの種類が違うので、種類を型引数で受け、`plan_side` が側に合わせて選ぶ。戻り値と、`descript.txt` が無い・読めないときの扱いは変えない。
 
 ## 設計討議で決めたこと
 

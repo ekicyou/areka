@@ -52,17 +52,18 @@ SSP で測る値（M1〜M14）は、どれもまだ確かめていない。こ�
 - `KanadeMsg::Overlap`・`OverlapSnapshot` の形、`ExecutionSnapshot` の 2 欄が変わったとき（`minute-hour-events`・`currentghost-property-others`・後の SERIKO の spec）。
 - `DrawPlan`・`Placement`・`DescriptSource`・`SeatWindowsSeed` の形が変わったとき。
 - `run_timed_window_phase` の引数と、移動の終わりを送る時機に頼る spec を足すとき。
-- 許す名前の表の置き場を決めるほかの設計を、先に実装したとき。
+- 許す名前の表の置き場が、`schedule/events_allowed.rs` から変わったとき。
 
 ## Architecture
 
 ### 今の作りで守ること
 
-- 画面側の 1 フレームは `frame_system`（`areka-runtime/src/frame.rs`）が回す。席ごとに 22 の相（決まった順に呼ぶ処理）を回す間、その席の結線 `RuntimeWiring` は表から取り出されているので、相の中からほかの席を読めない。
+- 画面側の 1 フレームは `frame_system`（`areka-runtime/src/frame.rs`）が回す。席ごとに相（決まった順に呼ぶ処理）を回す間、その席の結線 `RuntimeWiring` は表から取り出されているので、相の中からほかの席を読めない。
 - 移動の終わりは、相 15b の `run_timed_window_phase` が、終わった移動 `MoveEnded` を 1 つずつ `send_move_finished` へ渡して kanade へ送る。
 - kanade は受信箱を届いた順に 1 通ずつ処理する。送ることを決めるのは純粋な関数 `step` で、殻の `actor.rs` は返された行動を実行し、最後の往復の返事だけを `step` へ入れ直す。
 - 1 つの伝言から何度も往復する形は、`post_settle.rs` の `send_next_completion` に先例がある。往復の無い一括の末尾へ、次の 1 つを足す。
-- `events.rs` は 1,000 行ちょうど、`actor.rs` は 988 行である。
+- 移動の終わりの知らせは、トークの番号でなく流れの番号 `FlowId`（主のトークか、パラレルの 1 本）を運ぶ。同期の移動の知らせは、主のトークなら今のトークのときだけ送り、パラレルの流れなら今のトークが替わっても送る。
+- 2026-12-30 の `main` で、`events.rs` は 815 行、`actor.rs` は 968 行である。許す名前の表は、着地した `key-press-event` が `schedule/events_allowed.rs` へ移してある。
 
 ### 全体の形
 
@@ -104,7 +105,7 @@ research.md の 8 節の 15 件に、上から順に答える。
 | 10 | `OnMoveComplete` との順 | 終わった移動を集めておき、判定の伝言の後に送る | 下の「移動の終わりの順」 |
 | 11 | 作業領域に収まるか | 判定の矩形から作業領域を 1 枚ずつ引き、残りがあれば見切れとする。1 画素を 200 に割った整数で計算し、丸めない | 縮小率を掛けた端が半画素になっても、辺の接しを正しく見分けられる |
 | 12 | 隠れた席 | キャラクターの窓の印 `WindowHidden` を読む | 口を足さずに済む。`withholds_events` は「隠れていて台本が順番待ち」だけで真になり、要件 6.11 に足りない |
-| 13 | 許す名前の表 | `schedule/events_allowed.rs` の末尾に 4 語を足す | `key-press-event` が先に `main` へ入り、`tasktray-balloon` も同じ形に合わせている。下の「許す名前の表」 |
+| 13 | 許す名前の表 | `schedule/events_allowed.rs` の末尾に 4 語を足す | 着地した `key-press-event` が表をそこへ移した。下の「許す名前の表」 |
 | 14 | 本体側の名前が空・同じ | 空ならゴーストの名前（`GhostSeatNames::name`）を書く。同じ名前のゴーストは区別しない | 空のままだと `/0` になり、誰か分からない。同じ綴りは、受け手からも区別できない |
 | 15 | `force-overlap-events` の印 | 読んで捨てる。`MoveDirective` に欄を足さない | 止める設定が無い（決 1）ので、読む所が無い |
 
@@ -133,8 +134,7 @@ crates/areka-kanade/src/
 └── schedule/
     ├── overlap.rs               # 前との比べ・Reference の組み立て・送る条件・送る列
     ├── overlap_tests.rs         # 送る条件と Reference
-    ├── overlap_order_tests.rs   # 続けて送る順・OnMoveComplete との順・置き換えたトークの控え・OnSecondChange
-    └── events_allowed.rs        # 許す名前の表（key-press-event の設計と同じ物。先に在れば足すだけ）
+    └── overlap_order_tests.rs   # 続けて送る順・OnMoveComplete との順・置き換えたトークの控え・OnSecondChange
 crates/areka-runtime/src/frame/
 ├── overlap_judge.rs             # 判定の矩形・重なり・見切れ・読めないときの保ち（純関数）
 ├── overlap_judge_tests.rs
@@ -148,38 +148,39 @@ crates/areka/src/runtime_tests/
 
 ### 変えるファイル
 
-かっこの中は今の行数。
+かっこの中は 2026-12-30 の `main` の行数。
 
 | ファイル | 変えること |
 | --- | --- |
 | `areka-parsers/src/kv/parse.rs`（58）・`mod.rs`（16） | `parse_kv_with_line` を `kv_lines` の上に組み直す（答えは変えない）。`kv_lines`・`KvLine` を公開する |
 | `areka-emo-compose/src/plan_cap.rs`（212） | 矩形 `Area` だけを crate の中で使えるようにする。入れ子の写し `Placed` は使わない（座標の約束が違う） |
-| `areka-emo-compose/src/lib.rs`・`areka-emo-present/src/presenter.rs`（249） | 宣言と公開 |
+| `areka-emo-compose/src/lib.rs`・`areka-emo-present/src/presenter.rs`（255） | 宣言と公開 |
 | `areka-emo-present/src/presenter/target.rs`・`hub.rs` | 覚えの欄 `outline_memo` と、その始めの値 |
 | `areka-emo-present/src/tag_scale.rs` | 原寸の矩形を物理の画素へ写す `place_rect` |
 | `areka-placement/src/source.rs`（288） | 読んだ文面から縮小率を求め、`DescriptSource::overlap_ratios`（素の値 `OverlapRatios`）に持つ。頭の依存の説明に `overlap_ratio` を足す |
-| `areka-placement/src/lib.rs`（662）・`seat_windows.rs`（261） | `PreparedPlacement` と `SeatWindowsSeed` に `overlap_ratios` を足す。席に付く Component `SeatOverlapRatios` は `seat_windows.rs` に置き、窓を作った直後に据える |
+| `areka-placement/src/lib.rs`（702）・`seat_windows.rs`（268） | `PreparedPlacement` と `SeatWindowsSeed` に `overlap_ratios` を足す。席に付く Component `SeatOverlapRatios` は `seat_windows.rs` に置き、窓を作った直後に据える |
 | `areka-session/src/ghost_session.rs` | `SeatWindowsSeed` へ渡す 2 行 |
-| `areka-runtime/src/frame/switch.rs`（937） | `finish_shell` で新しいシェルの値を据える 1 行 |
-| `areka-runtime/src/frame.rs`（608） | `EndedMoves` を渡す引数と、席の繰り返しの後の 2 行、頭の説明 |
-| `areka-runtime/src/frame/timed_move.rs`（616） | `MoveEnded::travel` を足す |
-| `areka-runtime/src/frame/timed_window.rs`（658） | `in_motion` を足し、相 15b は送らずに `EndedMoves` へ積む |
-| `areka-runtime/src/frame/move_complete.rs`（94） | `EndedMoves` と `send_all` |
+| `areka-runtime/src/frame/switch.rs`（948） | `finish_shell` で新しいシェルの値を据える 1 行 |
+| `areka-runtime/src/frame.rs`（621） | `EndedMoves` を渡す引数と、席の繰り返しの後の 2 行、頭の説明 |
+| `areka-runtime/src/frame/timed_move.rs`（642） | `MoveEnded::travel` を足す |
+| `areka-runtime/src/frame/timed_window.rs`（680） | `in_motion` を足し、相 15b は送らずに `EndedMoves` へ積む |
+| `areka-runtime/src/frame/move_complete.rs`（96） | `EndedMoves` と `send_all` |
 | `areka-runtime/src/move_cue_args.rs`（287） | `force-overlap-events` の 1 語 |
-| `areka-kanade/src/msg.rs`（740）・`lib.rs`（127） | 伝言の腕と公開 |
-| `areka-kanade/src/actor.rs`（988） | 腕 1 行だけ。上限に当たったときは下の「`actor.rs` の行数」 |
+| `areka-kanade/src/msg.rs`（770）・`lib.rs`（128） | 伝言の腕と公開 |
+| `areka-kanade/src/actor.rs`（968） | 腕 1 行だけ。上限に当たったときは下の「`actor.rs` の行数」 |
 | `areka-kanade/src/status.rs`（387） | `ExecutionSnapshot` と `ExternalStates` に 2 欄。`offscreen`・`overlapping` を予告する SEAM のコメントを消す |
-| `areka-kanade/src/schedule/types.rs`（481）・`mod.rs`（823） | 入力 `Input::Overlap`・欄 `State::overlap`・スナップショットの 2 欄・宣言と腕。`start_talk` で置き換えたトークを控え、`on_talk_done` で控えを見る |
-| `areka-kanade/src/schedule/post_settle.rs`（199） | `settle` の最後で、残りの知らせを 1 つ足す |
-| `areka-kanade/src/schedule/move_complete.rs`（85） | 判定の返事が置き換えたトークの知らせを通す |
-| `areka-kanade/src/schedule/sstp.rs`（333） | `accepts` から `is_greeting` を取り出す |
-| `areka-kanade/src/schedule/events.rs`（1,000） | 固定値 2 つを消し、`on_second_change` が写しの値を書く（`minute-hour-events` が先なら、直す所は `schedule/events_time.rs`）。行は減る。許す名前の表を移す（先に移っていれば触らない） |
-| `doc/ukadoc-coverage/ledger/shiori.toml`・`sakura-script.toml`、`doc/compat-architecture.md` §8 | 実装のときに書く |
+| `areka-kanade/src/schedule/types.rs`（486）・`mod.rs`（831） | 入力 `Input::Overlap`・欄 `State::overlap`・スナップショットの 2 欄・宣言と腕。`start_talk` で置き換えたトークを控え、`on_talk_done` で控えを見る |
+| `areka-kanade/src/schedule/post_settle.rs`（203） | `settle` の最後で、残りの知らせを 1 つ足す |
+| `areka-kanade/src/schedule/move_complete.rs`（89） | 判定の返事が置き換えたトークの知らせを通す |
+| `areka-kanade/src/schedule/sstp.rs`（408） | `accepts` から `is_greeting` を取り出す |
+| `areka-kanade/src/schedule/events.rs`（815） | 固定値 2 つを消し、`on_second_change` が写しの値を書く（`minute-hour-events` が先なら、直す所は `schedule/events_time.rs`）。行は減る |
+| `areka-kanade/src/schedule/events_allowed.rs`（200） | 許す名前の表の末尾に 4 語 |
+| `doc/ukadoc-coverage/ledger/shiori.toml`・`sakura-script.toml`、`doc/compat-architecture.md` §8、`book/src/authors.md` | 実装のときに書く |
 
 テストの直しは 4 種類ある。
 
 1. `move_cue_args_tests.rs` の `unknown_options_including_force_overlap_events_are_recorded` は、`force-overlap-events` を記録しないことと、別の知らないオプションを記録することに直す。
-2. `DescriptSource` を直に組むテスト（25 か所・24 ファイル。`areka-placement`・`areka-runtime`・`areka`）と、`SeatWindowsSeed` を組むテスト（3 か所＝`frame_display_scaling_boot_test_support.rs`・`placement_prepare_scaling_tests.rs`・`persist_osuwari_tests.rs`）に欄を足す。どちらも `Default` の値でよい。`status_derive_tests.rs` の、`ExecutionSnapshot` の欄を全部書く所にも 2 欄を足す。
+2. `DescriptSource` を直に組むテスト（26 か所・25 ファイル。`areka-placement`・`areka-runtime`・`areka`）と、`SeatWindowsSeed` を組むテスト（4 か所＝`frame_display_scaling_boot_test_support.rs`・`placement_prepare_scaling_tests.rs`・`balloon_settled_tests.rs`・`persist_osuwari_tests.rs`）に欄を足す。どちらも `Default` の値でよい。`status_derive_tests.rs` の、`ExecutionSnapshot` の欄を全部書く所にも 2 欄を足す。
 3. `run_timed_window_phase` を直に呼ぶテストは、続けて `EndedMoves::send_all` を呼ぶ補助を通す。
 4. `spine_conformance_script.rs` の説明は、消す定数 2 つの名前を引いているので、`geometry_refs` に直す。値の `"0"` は変えない。
 
@@ -187,9 +188,9 @@ crates/areka/src/runtime_tests/
 
 ### `actor.rs` の行数
 
-2026-12-23 に `main` に在る設計が足す行は、`shell-tooltip` 4・`ondestroy-on-exit` 2・`currentghost-property-others` 2・`sakura-time-critical` 1・`timer-raise-directives` 5・`makoto-dll-host` 数行（数は書かれていない）で、この spec の 1 行を足すと 1,003 行と数行になる。一方で `mcp-shiori-query` は、エラー応答の写しを `actor_sstp.rs` へ移して 16 行減らすので、全部入れば 990 行ほどに収まる見込みである。上限の 1,000 行を越えるかは、実装の順で決まる。
+2026-12-30 の `main` で 968 行である（`shell-tooltip` と、エラー応答の写しを `actor_sstp.rs` へ移した `mcp-shiori-query` は着地済み）。まだ着地していない設計が足す行は、`ondestroy-on-exit` 2・`currentghost-property-others` 2・`sakura-time-critical` 1・`timer-raise-directives` 5・`makoto-dll-host` 数行（数は書かれていない）で、この spec の 1 行を足しても 979 行と数行に収まる。`sstp-receive` は、腕を `actor_sstp.rs` へ移して約 25 行を空けてから 5 行を足す。上限の 1,000 行に届くのは、ほかの spec が見込みより多く足したときだけである。
 
-足すと 1,000 行を越えるなら、先に `mcp-shiori-query` の設計にある移しを行う。それでも越えるときだけ、次の形で空ける。返信端も控えも持たない伝言（`Tick`・`TalkDone`・`ExecutionState`・`PropertyEvent`・`Overlap` など）を入力へ写す腕を、新しいファイル `areka-kanade/src/actor_input.rs` の関数 `plain_input(KanadeMsg) -> Result<Input, KanadeMsg>` へ移し、`actor.rs` には、戻ってきた伝言だけを見る腕を残す。この spec の腕も、その形にした場合は `actor_input.rs` に入る。動きは変わらない。
+この spec の 1 行を足すと 1,000 行を越えるときだけ、次の形で空ける。返信端も控えも持たない伝言（`Tick`・`TalkDone`・`ExecutionState`・`PropertyEvent`・`Overlap` など）を入力へ写す腕を、新しいファイル `areka-kanade/src/actor_input.rs` の関数 `plain_input(KanadeMsg) -> Result<Input, KanadeMsg>` へ移し、`actor.rs` には、戻ってきた伝言だけを見る腕を残す。この spec の腕も、その形にした場合は `actor_input.rs` に入る。動きは変わらない。
 
 ## System Flows
 
@@ -233,7 +234,7 @@ ended.send_all(world);
 
 同じ席の `Overlap` と `MoveFinished` は、同じ送り手を同じスレッドから使うので、この順で kanade に届く。kanade は 1 通の `Overlap` の中で、最後のイベントの返事を再生するまでを終えてから次の `MoveFinished` を読む。
 
-**同期の移動の知らせを失わない工夫。** `--event=` つきの同期の `\![move]` の知らせは、待っているトークが今のトークでなければ送られない（`move_complete.rs` の `move_complete_replaced`）。判定の返事が先にそのトークを置き換えると、同じ移動の知らせまで消える。そこで、判定の伝言に「この終わりを待っているトークの番号」を添える。kanade は、伝言を受けた時点の今のトークがその中に在れば控え、続く `MoveFinished` のトークが控えと同じなら送る。控えは、次の `MoveFinished` を受けると必ず空になる。知らせは NOTIFY なので、返事の台本を置き換えない。
+**同期の移動の知らせを失わない工夫。** `--event=` つきの同期の `\![move]` の知らせは、待っている主のトークが今のトークでなければ送られない（`move_complete.rs` の `move_complete_replaced`）。判定の返事が先にそのトークを置き換えると、同じ移動の知らせまで消える。そこで、判定の伝言に「この終わりを待っているトークの番号」を添える。kanade は、伝言を受けた時点の今のトークがその中に在れば控え、続く `MoveFinished` のトークが控えと同じなら送る。控えは、次の `MoveFinished` を受けると必ず空になる。知らせは NOTIFY なので、返事の台本を置き換えない。パラレルの流れの知らせは、今のトークが替わっても送られるので、添える番号に入れない。
 
 **知らせが消えない場面の一覧。**
 
@@ -495,7 +496,7 @@ impl EndedMoves {
     pub(crate) fn travels_of(
         &self, seat: GhostSeatId,
     ) -> impl Iterator<Item = (u32, Option<&str>, Travel)>;
-    /// 席の、区切りの札を持つ終わりを待っているトークの番号。
+    /// 席の、区切りの札を持つ終わりを待っている主のトークの番号（パラレルの流れは入れない）。
     pub(crate) fn waits_of(&self, seat: GhostSeatId) -> impl Iterator<Item = TalkId>;
     /// 集めた順に `send_move_finished` へ渡す。
     pub fn send_all(self, world: &World);
@@ -651,7 +652,7 @@ pub enum OverlapReport {
         me: usize,
         /// 受け取るゴーストのキャラクターの移動が動いているか、このフレームで終わった。
         in_motion: bool,
-        /// このフレームで終わった移動の区切りを待っているトーク（このゴーストの分）。
+        /// このフレームで終わった移動の区切りを待っている主のトーク（このゴーストの分）。
         ended_waits: Vec<TalkId>,
     },
 }
@@ -746,7 +747,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 番号 2 と 3 の要素の数は必ず同じである。動いている人が 1 人で ID が無ければ、番号 3 は空の文字列になる。
 
-**移動の終わりの知らせ**: `on_move_complete` の「今のトークか」の条件を、「今のトークか、控えていたトークか」にする。`take_waited` は、条件より先に、どの `MoveComplete` でも 1 回呼ぶ。今のトークのままのときに控えが残ると、後の瞬時の移動の知らせを、置き換わった後に送ってしまうためである。`waited` を書くのは、伝言の `ended_waits` に今のトークが在るときだけである。
+**移動の終わりの知らせ**: `on_move_complete` の主のトークの同期の移動に掛かる「今のトークか」の条件を、「今のトークか、控えていたトークか」にする。照らすのは `FlowId::main_talk` の番号で、パラレルの流れの知らせをいつも送る今の決まりは変えない。`take_waited` は、条件より先に、どの `MoveComplete` でも 1 回呼ぶ。今のトークのままのときに控えが残ると、後の瞬時の移動の知らせを、置き換わった後に送ってしまうためである。`waited` を書くのは、伝言の `ended_waits` に今のトークが在るときだけである。
 
 **続けて置き換えたトークの控え**: 今の `State::prev_talk` は 1 世代だけで、`start_talk` のたびに書き換わる。4 つの返事がどれも台本なら、1 通の伝言で最大 4 回置き換わり、初めの方のトークの遅い完了通知が `error!(unknown_talk_done)` になる。そこで、`start_talk` が `prev_talk` を書く直前に `note_replaced(state, 今のトーク)` を呼び、`chaining` の間だけ控える。`on_talk_done` の、今のトークと違う番号の腕は、`prev_talk` と同じか `is_replaced` が真なら、今ある `info!(talk_done_stale)` を残して棄却する。控えを空にするのは、`prev_talk` を消すのと同じ「今のトークの完了」と、次の判定の伝言の 2 か所である。伝言の後の `OnMoveComplete` の返事がもう 1 度置き換えても、控えは残る。知らない番号はこれまでどおり `error!` になる。
 
@@ -756,11 +757,10 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 ### 許す名前の表
 
-`key-press-event` の設計が、`ALLOWED_EVENT_IDS` を `schedule/events_allowed.rs` へ丸ごと移し、後の spec が末尾に行を足すと決めている。`tasktray-balloon` の設計も同じ形に合わせた。この spec も従い、次の 4 語を末尾に足す。
+表は `schedule/events_allowed.rs` に在る（着地した `key-press-event` が `events.rs` から移し、`events.rs` が再公開している）。その末尾に 4 語を足す。
 
 - `// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOverlap:1` の形の URL を、1 語ごとに付ける。`ukadoc-catalog-refresh` が先に着地していれば、カタログの新しい URL で書く。
-- まだ誰も移していなければ、同じ設計のとおりにこの spec が移す。
-- `shiori-capability-notify` の設計は、表を `events.rs` に残し、`baseware_version` を別のファイルへ移すと書く。先にそれが実装されて表が `events.rs` に在れば、行数の余りがあっても、表を `events_allowed.rs` へ移してから足す。2 つの移しは別の所を触るので、両方とも成り立つ。
+- `shiori-capability-notify` の設計は、表を `events.rs` に残す前提で書かれている。表はもう移っているので、この spec は `events_allowed.rs` だけに足す。
 
 イベントの Reference の説明は、`events.rs` の頭の表でなく `schedule/overlap.rs` の頭に書く。
 
@@ -775,6 +775,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 - `shiori.toml` の 4 行: 状態・持ち主・根拠・`note`。`OnSecondChange` の行の、Reference1・2 が固定値だという記述も実際の値に直す。`sakura-script.toml` の `\![move]`・`\![moveasync]` の `note` から、この spec を待つという文を消す。`seriko.overlap.ratio` の行は、`ukadoc-catalog-refresh` が足していれば直す。
 - `compat-architecture.md` §8: 正典が黙る点の決め（この設計の「決めたこと」の 1・3・8・14、仮の答えの残り）、両方のイベントが台本を返すと先の `\![moveasync,cancel]` が失われうること、止める設定を持たないこと、`OnMoveComplete` より先に送ること。146 行目の「`force-overlap-events` と移動中の判定は…」を実際の動きに直す。
 - 受け手の表（`consumer_ledger.rs`）と `check_script` は、2026-12-23 の `main` ではオプションの単位で見ない。判定は足さない。`check-script-arg-checks` が先に着地していれば、同じ読み手 `parse_move_directive` を通ることをテストで確かめる。
+- 作者向けのマニュアル `book/src/authors.md` の「台本と更新で SSP と違う所」: 4 つのイベントが届く時機、`seriko.overlap.ratio`、止める設定を持たないこと、測りで残った違い。
 
 ## 仮の答えと直す所
 
@@ -820,8 +821,6 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 **進め方**: M14 を SSP で測り、ほかの実装へ進む前に、要件・設計・タスクへ 3 つの分を足して開発者の承認を得る。測っても分からなければ、止めて報告する。
 
 **今の設計から使える物**: 判定の答え `OverlapSnapshot` は、見切れているスコープと重なっている組を持つ。3 つを始める合図は、この答えから作れる見込みである。`areka-seriko` への運び方は、書き方が分かってから決める。
-
-**見積もり**: 5〜7 タスク。今の分と合わせて 32〜34 になり、目安の 30 を超える。分けるなら、判定の答えを受けてアニメーションを動かす `areka-seriko` の側を 1 本に切り出す。分けるかどうかは、測った後に開発者が決める。
 
 **順**: `seriko-script-triggers`（`areka-seriko` の再生の始め方を触る）と `keyframe-definition`（`animation*.name` の読み手を作る）の後に実装する。同じファイルを触るので、同時に実装しない。
 
@@ -900,20 +899,19 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 ## ほかの設計との分け合い
 
-2026-12-23 の `origin/main` を見直した。research.md の 7 節の後に入った設計のうち、同じ所を触るのは次の 8 つである。
+2026-12-23 の `origin/main` を見直した。research.md の 7 節の後に入った設計のうち、同じ所を触るのは次のとおりである。`shell-tooltip`・`mcp-shiori-query`・`key-press-event` は 2026-12-30 までに着地した。
 
 | spec | 分け合う所 | 従い方 |
 | --- | --- | --- |
 | `tasktray-balloon` | `events_allowed.rs` | 同じ形。末尾に行を足す |
 | `balloon-canon-residue` | `SeatWindowsSeed`・`switch.rs`・`frame.rs` | 欄と行を足し合うだけ。同時に実装しない |
-| `shell-tooltip` | `switch.rs` | — |
 | `minute-hour-events` | `events_time.rs`・`events_allowed.rs`・`ExecutionSnapshot` | 3 つの時刻のイベントを作る 1 つの関数で値を入れる（「`OnSecondChange`」の段） |
 | `ukadoc-catalog-refresh` | 網羅台帳・カタログの URL | `seriko.overlap.ratio` の仲間 4 行の持ち主は、向こうがこの spec と書く。根拠の URL は、着地の順に合わせる |
 | `os-state-events` | `events_allowed.rs` | 同じ形。末尾に行を足す |
-| `mcp-shiori-query`・`timer-raise-directives` | `actor.rs` | 行数を分け合う（「`actor.rs` の行数」） |
+| `timer-raise-directives`・`sstp-receive` | `actor.rs` | 行数を分け合う（「`actor.rs` の行数」） |
 
 - `balloon-directional-offset-keys` は `load_descript_source_for_shell` で警告を 1 回呼ぶ。この spec の読みと並べて置く。
-- `actor.rs` の余り 12 行は、`mcp-shiori-query` が空ける分も含めて、ほかの spec と分け合う。数え方と、上限に当たったときの逃がし方は「`actor.rs` の行数」に書いた。
+- `actor.rs` の余り 32 行は、ほかの spec と分け合う。数え方と、上限に当たったときの逃がし方は「`actor.rs` の行数」に書いた。
 - `currentghost-property-others` は `ExecutionSnapshot` を丸ごと写す。2 欄が増えても、写しの作りは変わらない。
 - `surface-overflow-draw` の余白は `WindowPos` に入らない。この spec は OS から窓の矩形を読まない。
 
@@ -929,8 +927,8 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
    決定: 後の行が勝つ。
 4. **下の絵を消す重ね方で、外形が実際より大きめに出る。** 少し早く反応する。
    決定: 受け入れる。ただし測らずに済ませない。Windows で画素を数えた外形との差を測り、結果を記録する。目立てば、その計画に限って画素を数える形（research.md の P3）に替える。
-5. **絵へ後から当てる値（`Looks`）を判定に入れるか。** 2026-12-23 の `main` では、`EmoPresenter::set_target_looks` を呼ぶ本番のコードは無い。使うと書いているのは `element-keyframe-motion`（`brief.md` だけ）である。使い始めた後は、絵を大きく動かしても、判定は元の位置のままになる。
-   決定: 入れない。値を使い始める `element-keyframe-motion` が、自分の設計で要否を決める。渡す内容: 今の `overlap_outline` は値を当てる前の計画だけを見る。入れるなら、`OutlinePx` を求める段で位置・倍率・回転を矩形に掛け、値の変化を次の判定から反映する。
+5. **絵へ後から当てる値（`Looks`）を判定に入れるか。** 2026-12-23 の `main` では、`EmoPresenter::set_target_looks` を呼ぶ本番のコードは無い。使うのは `element-keyframe-motion` である。使い始めた後は、絵を大きく動かしても、判定は元の位置のままになる。
+   決定: 入れない。`element-keyframe-motion` の要件 14.4 も、「動きを当てる前の絵の場所で」判定し、動きのためにイベントを送らないと決めた。`overlap_outline` は値を当てる前の計画だけを見る。
 6. **SHIORI だけを読み直した直後の `OnSecondChange`。** 新しい kanade はまだ判定を受けていないので、次の判定が届くまでの最長 2.5 秒ほど、Reference1・2 が `0` になる（要件 8.3 の「まだ 1 度も判定していない」と読む）。
    決定: そのままにする。
 7. **判定の返事が続けて台本を置き換えたとき、古いトークの遅い完了通知が余計な `error!(unknown_talk_done)` を残す。** 動きは変わらない。

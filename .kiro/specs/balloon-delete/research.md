@@ -195,7 +195,7 @@
 | `ghost-communicate`・`currentghost-property-others`・`tasktray-balloon`・`ghost-material-metadata` | `reload.rs`・`install/desk.rs`・`menu/`・`body_systems.rs` | 触る関数が違う。`menu/` の枠と `BodySystems` の欄は、足すだけの重なり |
 | `script-consent-window` | 設計がまだ無い（brief だけ） | 要件のとおり重ならない |
 
-`roadmap.md` に `balloon-delete` の行は無い。`shell-companion-balloon` のタスク 10.3 が、無ければ足すと決めている。
+`roadmap.md` に `balloon-delete` の行は無い。`shell-companion-balloon` の文書のタスクが、無ければ足すと決めている。
 
 ### ファイルの行数（上限 1,000 行・`file_length_guard_test.rs`）
 

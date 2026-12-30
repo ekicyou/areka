@@ -856,7 +856,7 @@ sequenceDiagram
 1. `doc/ukadoc-coverage/catalog.toml` を、シェルの `balloon`・`default.balloon.path` で引く。
 2. 在れば、台帳に 2 行（`implemented`・持ち主はこの spec）を足し、`正典:` を写しの URL の `ukadoc:` に替え、`report/` を作り直す。
 3. 無ければ、足す 2 行・状態・持ち主と、`catalog.rs` の `正典:` を `ukadoc:` に替えることを `.kiro/specs/ukadoc-catalog-refresh/brief.md` へ書く。書くのは実装のときで、この文書だけの段では触らない。
-4. `roadmap.md` に `balloon-delete` の行（この spec の後・9〜10 タスク）が在るかを確かめ、無ければ足す。
+4. `roadmap.md` に `balloon-delete` の行（この spec の後）が在るかを確かめ、無ければ足す。
 
 ## 作る順
 
@@ -874,7 +874,7 @@ sequenceDiagram
 
 3〜5 と、6 の資産づくりは別々のファイルなので並べられる。8 と 9 は 7 の後なら並べられる。
 
-**タスクの見積もり: 25〜28**。1 本の spec の上限 30 に収まる見込みである。
+タスクの切り方と数は `tasks.md` が持つ。数を理由に分けない。
 
 | まとまり | 見込み |
 |---|---|

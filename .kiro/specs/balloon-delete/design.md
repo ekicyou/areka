@@ -704,7 +704,6 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 `main.rs` を触るのは、宣言を足す 1 と、宣言に付けた `expect` を外す 8 で、`main.rs` を触るほかの spec とは時期を重ねない（`roadmap.md` の直列の決まり）。8 までは、まだ呼ばれない関数の警告が出る。`cfg_attr(not(test), expect(dead_code))` を、`balloon_delete` の宣言と `menu/delete_balloon_frame` の宣言の 2 か所に置き、8 で両方外す（形の前例は `areka-emo-text/src/viewbox.rs`）。
 
-**タスクの数: 19**（要件の段の見立ては 10〜11。1〜3 時間の大きさに分けた数で、範囲は増えていない）。
 
 ## Performance
 

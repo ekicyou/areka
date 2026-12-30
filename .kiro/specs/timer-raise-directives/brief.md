@@ -90,7 +90,7 @@
 ## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
 
 - 前提の変化: `mcp-shiori-query` が `kanade/msg.rs`・`actor.rs`・`lib.rs` を変えたが、`ScriptRaise` の型と腕、殻が 1 通を処理し終えるまで待つ作りは同じ。設計はそのまま使える。影響の段の表には 4 つのタグの行がもう在る（段は低）。
-- 数を固定するテスト: 受け口 13 → 14・起動の列 15 → 16・席の消し方（`areka-session` の分）12 → 13 は設計のとおり。`AREKA_PRODUCERS` は、`menu-thumbnail-preview` が 1 行足したので 65 → 67 になる（設計は 64 → 66）。
+- 数を固定するテスト: 受け口 13 → 14・起動の列 15 → 16・席の消し方（`areka-session` の分）12 → 13 は設計のとおり。`AREKA_PRODUCERS` は 66 → 68 になる（設計のとおり）。
 - 今の行数: `kanade/actor.rs` 964・`kanade/msg.rs` 759・`runtime/lib.rs` 812・`runtime/consumer_ledger.rs` 464・`session/runtime_boot.rs` 263・`session/ghost_session_runtime.rs` 257・`session/ghost_switch_boot.rs` 475。どれも足した後で 1,000 行に収まる。
 - `composite-shell` から取り込む物: `runtime/lib.rs`（モジュールの宣言の並び・`RuntimeInputs` の欄 `roots`）と `session/runtime_boot.rs`・`runtime_boot_tests.rs`（同じ欄）。受け口の列は変わらないので、設計は変えなくてよい。
 - パラレルの流れの中では、4 つのタグは読み捨てになる（時間なしの `raise` も同じ）。足す仕事は無い。

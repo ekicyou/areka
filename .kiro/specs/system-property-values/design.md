@@ -43,7 +43,7 @@
 
 - OS の知らせからイベントを作って配ること（`os-state-events`・`desktop-change-events`）。本 spec は受ける所だけを作り、イベント用の送り口は先回りして足さない。
 - `currentghost.*` の値。`currentmonitor` は、モニターを読む芯を分け合うだけで、答えを変えない。
-- 鍵の表（`crates/areka-sylphya/src/keytable.rs`）・番人・読みの優先順。
+- 鍵の表（`crates/areka-sylphya/src/keytable.rs`）・番人・読みの優先順。M20 が外れて鍵の表に行を足すときだけは、範囲に入れる。
 - SHIORI の送受信を丸ごと書く trace の記録（`crates/areka-kanade/src/actor.rs` の `shiori_request`）。
 - `areka-reactor` の明暗の当て方。
 
@@ -204,8 +204,9 @@ crates/pilot/examples/pilot-system-env-probe/          # M1〜M20 を測る先�
 | `crates/areka-ghost/src/runtime.rs`（`boot_wired`） | 引数 `gate` を `hooks: BootHooks` に替え、読み口を作った直後に関数を 1 回呼ぶ（891 行・増えるのは数行） |
 | `crates/areka-ghost/src/lib.rs` | 公開の口に 2 つ足す |
 | `crates/areka-sylphya/src/key.rs` | `system.network.adapter(…)` の括弧の中をいつも名前にする・記録用の名前 `loggable_name` |
-| `crates/areka-sylphya/src/reader.rs`・`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/mcp/get_property.rs` | 値なし・読めない名前・実行系なしの記録で `loggable_name` を使う |
+| `crates/areka-sylphya/src/reader.rs`・`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/mcp/get_property.rs`・`crates/areka/src/mcp/set_property.rs` | 値なし・読めない名前・実行系なしと、MCP の書き込みの記録で `loggable_name` を使う |
 | `crates/areka-sylphya/src/actor.rs`（`warn_refused`）・`crates/areka-ghost/src/host_request_sink.rs`（`write_answer`・`invalid`）・`crates/areka-ghost/src/prop_write_queue.rs`（`record`）・`crates/areka-ghost/src/prop_set_script_sink.rs` | 書き込みを断った記録でも `loggable_name` を使う（名前を書く記録が残っていないことを、実装の時に grep で確かめる） |
+| `crates/areka-ghost/src/prop_get_sink.rs` | 読んだ値に制御文字が在るときの警告（`property_get_control_char`）に、値を書かない。伏せた名前と個数だけにする（11.9・18.6） |
 | `crates/areka/src/main.rs` | `system_env::start` と `system_env::stop` の 2 行 |
 | `crates/tool-bindings/src/main.rs`（`INSTRUCTIONS`） | 指示書の名前を 1 つ足す |
 | `crates/pilot/Cargo.toml`・`crates/tool-bindings/src/pilot.dev.txt` と、その生成物 | 先進坑の `[[example]]` の宣言と、使う名前を足す |
@@ -616,8 +617,6 @@ pub enum OsNotice {
     Wallpaper,                       // 壁紙・色・モニターの構成が変わったかもしれない
     RecycleBin,
     Network,
-    /// 知らせの窓のタッチ向けか（Windows 10 だけ・取れなければ理由）。
-    InteractionMode(Result<bool, EnvError>),
 }
 
 impl NoticeDesk {
@@ -632,14 +631,12 @@ impl NoticeDesk {
 | `WM_POWERBROADCAST`（`GUID_SESSION_DISPLAY_STATUS`・消灯 0／点灯 1／減光 2） | `RegisterPowerSettingNotification` | `DisplayPower` |
 | `WM_WTSSESSION_CHANGE` | `WTSRegisterSessionNotification(NOTIFY_FOR_THIS_SESSION)` | `Session` |
 | `WM_SETTINGCHANGE`・`WM_SYSCOLORCHANGE`・`WM_DISPLAYCHANGE` | 要らない（最上位の窓に届く） | `Wallpaper`。`WM_SETTINGCHANGE` は `wParam` が `SPI_SETDESKWALLPAPER` か、文字が `Desktop`・`ImmersiveColorSet`・空のものだけ |
-| `WM_SETTINGCHANGE` の文字が `UserInteractionMode` | 要らない | `InteractionMode`（Windows 10 だけ） |
 | ごみ箱の `SHChangeNotifyRegister` | 見えない窓へ `WM_APP` の番号で届く（`SHCNRF_NewDelivery` を付ける） | `RecycleBin` |
 | `NotifyIpInterfaceChange`・`NotifyUnicastIpAddressChange` | OS のスレッドで呼び戻される | `Network`（ネットワークと RAS の両方の列を頼む） |
 
 - セッションの状態は `disconnected` と `locked` の 2 つの印で持つ。切断中なら `disconnected`、そうでなくロック中なら `locked`、どちらでもなければ `active`。
 - 窓は `wintf::executor` の `WindowType::TopLevel` で作り、表示しない（`WS_EX_TOOLWINDOW`・`WS_EX_NOACTIVATE`）。窓の手続きは値に直して渡し、`SlowPort` を呼ばない。ここが止まると、ほかのアプリの一斉の知らせも待たせるためである。
 - 登録に失敗したものは、刻みの「立て直し」が 60 秒ごとに試し直す。ごみ箱は、登録できない間も 60 秒ごとに調べ直す。ネットワークは、登録できなくても 5 秒の刻みが残る。
-- Windows 10 のタブレットの状態は、このスレッドが窓を作った時と知らせの時に読んで控える。遅れるなら外す（M19）。
 - RAS の知らせ（`RasConnectionNotificationW`）は使わない。つないだ・切ったときは IP の口も変わるので、上の 2 つで足りると見る（M12）。
 - **後の spec の使い方**: `os-state-events`・`desktop-change-events` は、`os/notify.rs` の窓の手続きに腕を、`OsNotice` に変種を足し、`NoticeDesk::on_notice` から自分の送り先へ渡す。値は `InstantPort` の `power`・`monitors` と置き場の壁紙を使う。相手が先に着地していれば、本 spec がその受け口に同じ知らせを足す。
 
@@ -741,7 +738,7 @@ pub fn boot_with_hooks(
 
 - `theme.os` は `SystemUsesLightTheme`（無ければ値なし）、`theme.app` は `AppsUseLightTheme`（無ければ `light`）。0 が `dark`、ほかが `light` で、`areka-reactor` の `theme_from` と同じ決まり。
 - `NotificationMode` が `Unrestricted` なら `normal`、`PriorityOnly`・`AlarmsOnly` なら `quiet`、知らない数は `Unsupported`。
-- タブレット: Windows 11 はタブレットモードが無くなり、文書は「変換できる PC の状態」を見るよう案内する。`GetSystemMetrics(SM_CONVERTIBLESLATEMODE)` が 0 で、かつ `GetAutoRotationState` に「センサー無し・対応していない・ドック中・ノート PC の状態」の印が 1 つも無いときだけ `tablet`。後の条件は、据え置きの PC では前の値に意味が無いため。Windows 10 は、知らせの窓に対する `UIViewSettings.UserInteractionMode` が `Touch` なら `tablet`、取れなければ値なし。
+- タブレット: Windows 11 はタブレットモードが無くなり、文書は「変換できる PC の状態」を見るよう案内する。`GetSystemMetrics(SM_CONVERTIBLESLATEMODE)` が 0 で、かつ `GetAutoRotationState` に「センサー無し・対応していない・ドック中・ノート PC の状態」の印が 1 つも無いときだけ `tablet`。後の条件は、据え置きの PC では前の値に意味が無いため。ビルド 22000 より前の Windows では、決められないもの（`Unsupported`）として値なしにする。
 
 **壁紙**: `IDesktopWallpaper` でモニターごとの矩形・画像・表示スタイル・背景色を 1 回で読む。`system.monitor.index(ID).wallpaper.*` は、読んだ時の `monitors()` の ID 番目の矩形と同じ矩形の画像を返す。だから番号は `rect` と必ず同じ並びになる（18.2）。矩形が合わない（構成が変わった直後）間は値なし。`system.wallpaper.path` は主の画面の矩形で引く。
 
@@ -815,7 +812,7 @@ pub fn boot_with_hooks(
 | M1 | `GetTickCount64`・`GetSystemTimes` が眠りの間に進むか | `GetTickCount64` は進む | `os/clock.rs` の `real_ms` を壁時計の差に替える（時計が戻ったら区間を捨てる） |
 | M2 | ロック中の `GetCursorPos` | 失敗する | 成功して古い位置を返すなら、`session.state` が `active` でない間を値なしにする（`answer.rs`） |
 | M3 | 擬似モニターの除き方・`SM_CMONITORS` との一致 | ミラーのドライバーの印で除ける | `os/monitor.rs` の条件 |
-| M4 | `ProductName`・`DisplayVersion` の実物（10・11・Server） | 上の「OS」のとおり | `value/machine.rs` |
+| M4 | `ProductName`・`DisplayVersion` の実物（11・Server） | 上の「OS」のとおり | `value/machine.rs` |
 | M5 | `~MHz`・CPUID 0x16 とタスクマネージャーの「基本速度」（Intel・AMD・arm64） | 0x16、無ければ `~MHz` | `value/cpu.rs` の順 |
 | M6 | 仮想化を有効にした実機と、仮想マシンの中の CPUID | 「区画を作る」権限で見分けられる | 見分けられなければ `Microsoft Hv` をいつも値なしにする |
 | M7 | 切れたネットワークドライブの `GetDriveTypeW`・`GetDiskFreeSpaceExW` の所要と、後者が止まっている間に areka を終わらせたときの所要（14.5） | 前者はすぐ戻る・後者は遅れる | 前者も遅れるなら、`drive_kind` だけを `SlowPort` へ移してドライブの列で測り、測る前の種類は値なしにする（`port.rs`・`os/disk.rs`・`answer.rs`・`lane.rs` の呼び手と偽の OS。要件 10.3 に「測る前」の決めが要る） |
@@ -824,16 +821,18 @@ pub fn boot_with_hooks(
 | M10 | VPN 中の `GetBestInterfaceEx` | VPN の口を返す | `GetIpForwardTable2` で既定の経路を自分で選ぶ |
 | M11 | 接続中のプロファイルと口の名前が同じか | 同じ | `RasGetProjectionInfoW` のアドレスで突き合わせる（構造体 `tagRASPPPIPW` は束縛に在る） |
 | M12 | VPN をつなぐ・切る・ケーブルを抜くときに IP Helper の知らせが 2 秒以内に来るか | 来る | `RasConnectionNotificationW` の合図を待つ仕事を足す |
-| M13 | `RasEnumEntriesW` を 5 秒ごとに呼ぶ負担・サービスを起こすか・電話帳の無い PC の戻り値 | 小さい | プロファイルの一覧を 10 秒ごとにする。要件 20.9 の中に収まる |
+| M13 | `RasEnumEntriesW` を 5 秒ごとに呼ぶ負担・サービスを起こすか・電話帳の無い PC の戻り値 | 小さい | プロファイルの一覧を 10 秒ごとにする。そのときは、下の「間隔を延ばすとき」に従う |
 | M14 | Wi-Fi Direct の仮想アダプタの見分け | 説明の文字の初めが `Microsoft Wi-Fi Direct Virtual Adapter` | `os/network.rs` の条件 |
 | M15 | パッケージ外での `NotificationMode` の値・所要・使える版 | 読める | 読めなければ値なし。`system-dnd` の列を消し、台帳を `vocabulary-only` にする |
 | M16 | `IDesktopWallpaper` の矩形が `monitors()` と同じ画素か・スライドショーで知らせが来るか | 同じ・来る | 矩形が違えば、機器のパス（`EnumDisplayDevicesW` の `EDD_GET_DEVICE_INTERFACE_NAME`）で突き合わせる。知らせが来なければ、5 秒の刻みで壁紙も頼む |
 | M17 | ごみ箱へ入れる・空にするときに `SHChangeNotifyRegister` の知らせが来るか・項目の多いときの所要 | 来る | デスクトップ全体を再帰で登録し、ごみ箱に関わる知らせだけを拾う |
 | M18 | 見えない最上位の窓に、電源・セッション・一斉の知らせが来るか・減光と消灯の値 | 来る | 来ない種類だけ、`PowerSettingRegisterNotification` の呼び戻しか、刻みでの問い合わせに替える |
-| M19 | タブレット: Windows 11 の変換できる PC・据え置きの PC、Windows 10 の `UserInteractionMode` が見えない窓で読めるかと所要 | 上の決めのとおり | 決められない側を値なしにする |
-| M20 | 測るスレッドを足した後の待機の CPU と、`system.*` の読み 1 回の所要 | 差は 0.1 ポイントより小さい・1 ミリ秒より短い | CPU: 5 秒の刻みで RAS と邪魔しないモードを 2 回に 1 回にする。読み: 鍵の表に `system` の行を足して番人を通さない |
+| M19 | タブレット: Windows 11 の変換できる PC と据え置きの PC で、判定に使う 2 つの値 | 上の決めのとおり | 決められない側を値なしにする |
+| M20 | 測るスレッドを足した後の待機の CPU と、`system.*` の読み 1 回の所要 | 差は 0.1 ポイントより小さい・1 ミリ秒より短い | CPU: 5 秒の刻みで RAS と邪魔しないモードを 2 回に 1 回にする（下の「間隔を延ばすとき」に従う）。読み: 鍵の表に `system` の行を足して番人を通さない。そのときは、鍵の表（`keytable.rs`）の変更も本 spec の範囲に入れる |
 
-**骨組みが変わりうるもの**: 無い見込み。どれも 1〜2 ファイル（M7 は 5 か所）の中の直しで済む。要件の文に戻るのは M7・M8 の 2 つで、外れたらそこで止めて開発者に報告する。
+**間隔を延ばすとき**: 古さの上限は、測り始めから 10 秒である。10 秒ごとの測りにすると、次の測りが終わるまで値が「古い」になり、アダプタの一覧と `dnd.mode` が値なしになる瞬間が出る。M13・M20 の逃げ道を採るときは、「置き場」の表の古さの上限と、要件 20.9 の「10 秒」も同じ所で合わせて直す。要件の数を直す前に、開発者へ報告する。
+
+**骨組みが変わりうるもの**: 無い見込み。どれも 1〜2 ファイル（M7 は 5 か所）の中の直しで済む。外れたら要件の文に戻るのは M7・M8 の 2 つで、そこで止めて開発者に報告する。M13・M20 は、間隔を延ばすときだけ要件 20.9 を直す。
 
 ## API の名前の確かめ
 
@@ -853,34 +852,14 @@ pub fn boot_with_hooks(
 - 待機: 足す起床は 5 秒に 1 回の 1 組と、60 秒に 1 回のドライブの数だけの短いスレッド。`idle-cpu-load` の判定（定常の平均 3.0% 未満）を超えないことを M20 で見る。
 - 読み: その場で聞く項目は OS への問い合わせ 1〜数回。一覧の組み立ては数十件まで。
 
-## 実装の段の手順とタスクの見込み
+## 実装の段の手順
 
 1. 実装を始めるとき: 台帳の 25 行の持ち主を直す（16.1）。`git show origin/main:.kiro/specs/os-state-events/design.md` を見て、先に決まっていれば知らせの受け口をそれに合わせる。
 2. 終わるとき: 台帳の状態（16.2）・`ukadoc-catalog-refresh` への申し送り（16.3）・§8（16.4）。
 
-**§8 に書くこと**: 時計の形と曜日の数・モニターとドライブの並び・MB の割り方・`cache` は全コアの合計・拡張命令の綴り・`ups` を返さない・`downlink.estimate` は `downlink` と同じ・64 を超える論理プロセッサでは負荷が値なし・祝日は日本だけ・`controllable` はいつも `0`・`platform` は `areka.exe`・つながっているプロファイルの口をアダプタの側に載せない・閉じていない括弧を含むアダプタ名は番号で引く。
+**§8 に書くこと**: 時計の形と曜日の数・モニターとドライブの並び・MB の割り方・`cache` は全コアの合計・拡張命令の綴り・`ups` を返さない・`downlink.estimate` は `downlink` と同じ・64 を超える論理プロセッサでは負荷が値なし・祝日は日本だけ・`controllable` はいつも `0`・Windows 10 では `tablet.mode` が値なし・`platform` は `areka.exe`・つながっているプロファイルの口をアダプタの側に載せない・閉じていない括弧を含むアダプタ名は番号で引く。
 
-| まとまり | タスクの数 |
-|---|---|
-| 先進坑で M1〜M20 を測り、設計を直す | 2 |
-| 口・生の値の型・偽の OS・指示書 | 3 |
-| 置き場・列・失敗の記録 | 3 |
-| 名前の表・読み手・sylphya の括弧・起動の入口 | 4 |
-| 時計・OS・カーソルとモニター | 4 |
-| CPU の諸元 | 2 |
-| 刻み・平均・メモリ | 2 |
-| 電源・ディスク | 2 |
-| ネットワーク・通信量・RAS・アダプタ | 4 |
-| 知らせの窓・電源とセッションの状態 | 2 |
-| 明暗・邪魔しない・タブレット・スクリーンセーバー | 2 |
-| 壁紙・ごみ箱 | 2 |
-| 祝日 | 1 |
-| 通しのテスト・実機の確かめ・台帳と §8 | 3 |
-| **合計** | **36** |
-
-上は設計の時の見込み。タスク分解の結果は 38（`tasks.md`）。
-
-分ける目安の 20 と、`roadmap.md` の上限「1 spec 30 タスク」を超える。上限を伝えたうえで開発者が例外を認めた（2026-12-23）ので 1 本のまま進め、まとまりごとに組み立てが通る順に並べる。
+タスクの分け方は `tasks.md` に在る。まとまりごとに組み立てが通る順に並べる。
 
 ## 設計の話し合いの決め（2026-12-23）
 
@@ -890,8 +869,8 @@ pub fn boot_with_hooks(
 |---|---|
 | 1 | 祝日は日本の分だけを計算で持つ。ほかの国は空 |
 | 2 | つながっているプロファイル（VPN など）の口は、アダプタの側に載せない |
-| 3 | Windows 10 のタブレットモードも持つ。決められない PC では値なし |
+| 3 | タブレットモードを決められない PC では値なし。Windows 10 の分は持たない（2026-12-30 に改めた。`tech.md` が、対応する OS を Windows 11 以降とし、Windows 10 の手当てを入れないと決めたため） |
 | 4 | 復帰の直後（測り直すまで）の `cpu.usage`・`network.*` は値なし。眠る前の値を返さない |
 | 5 | 既定では出ない trace の `shiori_request` に、台本が載せた IP アドレスが残ることは変えない |
-| 6 | 約 36 タスクを 1 本で進める。`roadmap.md` の上限「1 spec 30 タスク」の例外（開発者の決め） |
+| 6 | 35 項目を 1 本の spec で進める |
 | 7 | 要件の「決めの記録」の前提 17〜25 と、`theme.app` の設定が無いときの `light` は、書いたとおりで確定 |

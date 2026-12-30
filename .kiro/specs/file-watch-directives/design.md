@@ -119,7 +119,7 @@ graph LR
 | `timer-raise-directives` | 実行系を降ろす理由の型 `Restart`（6 つの値）と `Restart::of`、`take_down` が理由を引数で受ける形を決めている。本 spec は同じ型と同じ引数を使い、2 つ目の理由を作らない。先に着地した側がこの型を置く。見張りを解くのは実行系を止める前、予約の片付けは止めた後なので、呼ぶ所は重ならない。受け口の数は、着地の順に数え直す |
 | `network-update-canon-order` | 更新の読み直しも読み直しの窓口を通り、`carries_shell_state` が真になる。このため理由は、`boot_event` を先に見て更新かどうかを決める |
 | `audit-app-leftovers` | `take_down` と `rebuild_runtime_in_place` の「止めて測る」手順を 1 つの部品にまとめる。見張りを解く呼び出しは、その部品の前に置く |
-| `script-impact-tiers` | 始めるタグの段は「高」、解くタグの段は「低」である。止めずに実行して記録するだけなので、見張りの側は何も足さない。先に着地していれば、段の表に 2 つのタグの行が在ることを確かめる |
+| `script-impact-tiers` | 始めるタグの段は「高」、解くタグの段は「低」で、段の表に 2 つのタグの行が在る（着地済み）。台本は止めずに実行する。`FileWatchCueSink` は `begin_talk` で出どころの控えを作り、始める頼み（`Start`）を線へ送れた後に、影響の記録 `record_command` を 1 件残す。`notauthorized` と `invalid` で断ったとき・線へ送れなかったとき・解くタグでは残さない |
 | `mcp-shiori-query` | `EventId::PassThru` の腕を送出の檻に足し、`actor.rs` の 25 行を `actor_sstp.rs` へ移す。先に着地していれば、檻と一緒にその腕も `actor_egress.rs` へ移す |
 | `key-press-event`・`tasktray-balloon` | 許す名前の表は `events_allowed.rs` へ移る。本 spec の名前は表を通らないので、行を足さない |
 | `shiori-capability-notify` | `EventId` に種類を足したら、`host_complete_tests.rs` の全種類の `match` に腕を 1 つ足す（先に着地していれば） |
@@ -189,16 +189,16 @@ crates/areka/src/session_tests/file_watch_session_tests.rs # タグから返事�
 | `crates/areka-kanade/src/schedule/mod.rs`・`types.rs` | 823・481 → 各 +10 以内 | `Input::FileWatch` と、名札 2 つの応答の腕 |
 | `crates/areka-runtime/src/consumer_ledger.rs`・`lib.rs` | 462・787 → 473・788 | 担当 `FileWatchSink` と行 `("execute", Some("filewatch"))`・`("cancel", Some("filewatch"))` |
 | `crates/areka-runtime/src/script_restriction.rs` | 122 | `\![execute,filewatch,…]` の行を `enforced: true` にする |
-| `crates/areka-session/src/runtime_boot.rs` | 238 → 246 | 受け口を列の末尾に足し、受信端を `file_watch::line::hold` へ渡す |
+| `crates/areka-session/src/runtime_boot.rs` | 275 → 283 | 受け口を列の末尾に足し、受信端を `file_watch::line::hold` へ渡す |
 | `crates/areka-session/src/switch_seat.rs`・`ghost_call_progress.rs`・`lib.rs` | 各 +1〜2 | `other_ghost_line` の `bind`・`register` の隣で同じ口を呼ぶ |
 | `crates/areka-session/src/ghost_switch_boot.rs` | 469 → 480 | `take_down` に引数 `restart: Restart` を足し（`timer-raise-directives` と分け合う 1 つの引数）、頭で見張りを解く |
-| `crates/areka-session/src/ghost_session_runtime.rs` | 218 → 220 | `split_runtime` の直後に見張りを解く |
+| `crates/areka-session/src/ghost_session_runtime.rs` | 292 → 294 | `split_runtime` の直後に見張りを解く |
 | `crates/areka-session/src/ghost_seats_shutdown.rs` | 163 → 165 | `take_seats_for_exit` の頭で見張りのスレッドへ終わりを頼む（待たない） |
 | `crates/areka-session/Cargo.toml` | — | `areka-file-watch` |
 | `crates/areka-nar/src/install.rs`・`lib.rs` | 772・450 → 各 +8 以内 | `InstallRoots::before_replace` と、`commit_all` の直前の呼び出し |
 | `crates/areka/src/install/destination.rs`・`worker.rs`・`desk.rs` | 349・540・795 → +20・+10・+4 | 閉じる口を背景のスレッドへ渡し、入れ替えの間だけ閉じておく |
 | `crates/tool-bindings/src/main.rs` | 190 → 191 | `INSTRUCTIONS` に `"areka-file-watch"` |
-| テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（15 → 16）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs` |
+| テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（15 → 16）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs`。影響の記録のテスト: `areka-runtime/src/impact_table_tests.rs`（`medium_and_high_commands_go_only_to_sinks_that_record` と `no_tag_restricted_by_its_origin_goes_to_a_sink_that_records` の担当の一覧に `FileWatchSink` を足す。後者では、制限で断るのが記録より前なので、`execute,filewatch` の行を例外にする）、`areka/src/runtime_tests/script_impact_tests.rs`（`low_tags_reach_every_recording_sink_and_add_no_record` と `each_install_and_update_tag_is_sent_and_leaves_one_impact_record` に `FileWatchCueSink` の登録を足すか、この見本を対象から外す） |
 | `crates/areka-update/src/delete.rs`（**W4 が外れたときだけ**） | 167 → 約 175 | `remove_dir_all` の直前に `before_replace` と同じ口を足す |
 | `crates/areka-update/src/lib.rs`・`crates/areka/src/update/worker.rs`（**W4 が外れたときだけ**） | — | 口を `areka_update::run` の引数から `delete.rs` まで渡す。`areka-update` は `areka-session` を知らないので、何もしない既定を持つ trait で受ける |
 | 文書 | — | `doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`、`.kiro/steering/structure.md`（crate の節）、`THIRD-PARTY-NOTICES.md`（作り直す） |
@@ -641,7 +641,7 @@ pub(crate) fn fate_of(restart: Restart) -> WatchFate;
 | 文書 | §8 に「更新の後は解く。`OnUpdateComplete` の返事にも見張りを書く」と書く | 要件の A1 と 7.5 を確定した文に直し、§8 を直す |
 | テスト | `fate_of` の表・更新の後に見張りが 0 件 | 上に加えて、更新では同じ指定が 1 回ずつ始まり、読み直し 2 つでは始まらず、既定への戻しで捨てる |
 
-どちらの結果でも、`areka-file-watch` のスレッドと見張りの表・kanade・受け口は変わらない。測りをタスクの先頭に置き、結果 2 の直しは条件つきのタスク 1 つにする。
+どちらの結果でも、`areka-file-watch` のスレッドと見張りの表・kanade・受け口は変わらない。測りをタスクの先頭に置き、結果 2 の直しは条件つきのタスクにする。
 
 ### areka-kanade
 

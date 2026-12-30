@@ -3,16 +3,17 @@
 > コードの実物は **2026-12-23・本ブランチ**（`23fc674`）で確かめた。コードは型名・関数名とファイルパスで指す。
 > 正典は ukadoc のプロパティの節（ukadoc の MCP・2026-12-23。写しは SSP 2.9.35 の項目まで入っている）。正典が黙っている点は、完了 spec と `doc/ssp-mcp/survey.md` に残る SSP の測りを使った。
 > 測りも正典も無い点は、要件ディスカッションで決めた（末尾の表）。
+> **2026-12-30 の改め**: `shell-tooltip`・`composite-shell` の着地と `ghost-uuid` の設計に合わせて、要件 5・8・9・14・15 と対象の表を直した（末尾の「2026-12-30 に決めたこと」）。
 
 ## Project Description (Input)
 
 - **誰が困っているか**: ゴーストの台本の作者と、MCP の `get_property` でゴーストの状態を確かめる開発者。
 - **今どうなっているか**: `currentghost.*` のうち、窓の矩形・倍率・モニター・バルーンの値は読める。残りの 39 項目（名前・今のサーフェス・基準の位置・シェルの一覧・カーソルの定義・運行の状態ほか）を読むと「値なし」になる。どっとさくらの実機の走行では、`currentghost.name` などが `NG:Cannot find such property name.` だった。
-- **何を変えるか**: 39 項目を、動いているゴーストの今の状態から求めて読めるようにする。値の元が areka に無い項目は値なしのまま残し、理由と持ち主を台帳に書く。詳細は `brief.md`（最後の節「2026-12-23 棚卸60の再測定」が古い記述に優先する）。
+- **何を変えるか**: 39 項目を、動いているゴーストの今の状態から求めて読めるようにする。ツールチップの 5 項目は `shell-tooltip` が先に値を出したので、その答えを変えない。詳細は `brief.md`（最後の節「2026-12-23 棚卸60の再測定」が古い記述に優先する）。
 
 ## Introduction
 
-SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞や動きを変える。本 spec は、網羅台帳 `doc/ukadoc-coverage/ledger/property.toml` で持ち主が `currentghost-property-others` の 38 行と、値を読めるようにする持ち主が居ない `currentghost.seriko.sticky-window` の 1 行（今の台帳の持ち主は完了した `areka-P0-sylphya-set-ledger`）を対象にする。
+SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞や動きを変える。本 spec は、網羅台帳 `doc/ukadoc-coverage/ledger/property.toml` で持ち主が `currentghost-property-others` の 33 行と、値を読めるようにする持ち主が居ない `currentghost.seriko.sticky-window` の 1 行（今の台帳の持ち主は完了した `areka-P0-sylphya-set-ledger`）の、合わせて 34 行を受け持つ。ツールチップの 5 行は `shell-tooltip` が着地させ、台帳の持ち主もそちらである。本 spec は値を足さず、答えが変わらないことだけを確かめるので、下の表に残す。
 
 ### 対象の 39 行
 
@@ -48,11 +49,11 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 | 26 | `seriko.cursor.scope(ID).mouse????list(当たり判定名).path` | その当たり判定のカーソルファイル名（相対パス） | 有効 | 値あり | 7 |
 | 27 | `seriko.surfacelist.all` | シェルで有効なサーフェス ID の全部（カンマ区切り） | — | 値あり | 5 |
 | 28 | `seriko.surfacelist.defined` | そのうち `surfaces.txt` に定義のあるもの（カンマ区切り） | — | 値あり | 5 |
-| 29 | `seriko.tooltip.scope(ID).textlist.count` | ツールチップ定義の数 | — | **値なし**（読み手が無い・`shell-tooltip`） | 8 |
-| 30 | `seriko.tooltip.scope(ID).textlist.index(ID2).name` | その位置の当たり判定名 | — | **値なし**（同上） | 8 |
-| 31 | `seriko.tooltip.scope(ID).textlist.index(ID2).text` | その位置の文字列 | 有効 | **値なし**（同上） | 8 |
-| 32 | `seriko.tooltip.scope(ID).textlist(当たり判定名).name` | 指定した当たり判定名そのもの | — | **値なし**（同上） | 8 |
-| 33 | `seriko.tooltip.scope(ID).textlist(当たり判定名).text` | その当たり判定の文字列 | 有効 | **値なし**（同上） | 8 |
+| 29 | `seriko.tooltip.scope(ID).textlist.count` | ツールチップ定義の数 | — | 着地済みの値（`shell-tooltip`・変えない） | 8 |
+| 30 | `seriko.tooltip.scope(ID).textlist.index(ID2).name` | その位置の当たり判定名 | — | 着地済みの値（`shell-tooltip`・変えない） | 8 |
+| 31 | `seriko.tooltip.scope(ID).textlist.index(ID2).text` | その位置の文字列 | 有効 | 着地済みの値（`shell-tooltip`・変えない） | 8 |
+| 32 | `seriko.tooltip.scope(ID).textlist(当たり判定名).name` | 指定した当たり判定名そのもの | — | 着地済みの値（`shell-tooltip`・変えない） | 8 |
+| 33 | `seriko.tooltip.scope(ID).textlist(当たり判定名).text` | その当たり判定の文字列 | 有効 | 着地済みの値（`shell-tooltip`・変えない） | 8 |
 | 34 | `shelllist.count` | インストールされているシェルの数 | — | 値あり | 9 |
 | 35 | `shelllist.current.汎用プロパティ名` | 今のシェルの情報 | `menu` だけ有効 | 値あり | 9 |
 | 36 | `shelllist.index(ID).汎用プロパティ名` | 一覧の ID 番目のシェルの情報 | `menu` だけ有効 | 値あり | 9 |
@@ -65,8 +66,9 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 1. **値を出す口は在る。** 聞かれた時に登録された読み手を呼ぶ `SylphyaReader::register_pull`（`crates/areka-sylphya/src/reader.rs`）。読み手はほかのスレッドの返事を待たない約束になっている（`crates/areka-sylphya/src/pull.rs`）。`KanadeMsg::StatusQuery` へ問い合わせて待つ形は、この約束に反する。
 2. **SET 有効の名前は今どれも書き込みを断る。** 鍵の表が「運行の値」と判じて `warn!` を残す（完了 `property-query-channels`）。
 3. **カーソルの定義は、ファイル名を残していない。** 読み終えた後の表（`ShellCursorAssets`）はファイル名を番号に置き換え、並びも書かれた順ではない。ゴーストの `mousecursor.text`・`.wait` は、書かれていたことだけを残す。バルーンの `mousecursor` 系を読む所は無い。
-4. **着せ替えメニューの設定**（シェルの descript の `sakura.menu` ほか）を読む所も無い。`popup-menu-shell-look` の brief は、プロパティ `sakura.bind.menu` を自分の範囲の外に置いている。
-5. **SSP の測り**:
+4. **ツールチップの 5 項目は `shell-tooltip` が着地させた。** 値と、文字への書き込みの両方が動いている（`crates/areka-session/src/ghost_session_shell_tooltips.rs`）。定義の無いスコープの数は `0` になる。
+5. **着せ替えメニューの設定**（シェルの descript の `sakura.menu` ほか）を読む所も無い。`popup-menu-shell-look` の brief は、プロパティ `sakura.bind.menu` を自分の範囲の外に置いている。
+6. **SSP の測り**:
 
 | 名前 | SSP の答え | 出どころ |
 |---|---|---|
@@ -86,21 +88,22 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 ## Boundary Context
 
 - **In scope**:
-  - 上の 39 行の値を求めて読めるようにすること。値の元が無い項目は値なしと決め、理由を残すこと。
+  - 上の表のうち、本 spec の 34 行の値を求めて読めるようにすること。着地済みのツールチップの 5 行は、答えを変えないこと。
   - `currentghost.` と `currentghost.shelllist` の後に付く汎用プロパティ名のうち、どれに値を出すかの決め。
-  - 網羅台帳の 39 行（`sticky-window` の持ち主の書き直しを含む）と `doc/compat-architecture.md` 8 節の更新（どちらも実装のときに行う）。
+  - 網羅台帳の 34 行（`sticky-window` の持ち主の書き直しを含む）と `doc/compat-architecture.md` 8 節の更新（どちらも実装のときに行う）。
 - **Out of scope**:
   - 着地済みの `currentghost.scope(ID).rect`・`.scaling`・`.currentmonitor.*` と、`currentghost.balloon.` の `scope(ID).*`・`count`・名前の値。
   - `currentghost.seriko.zorder`（`zorder-property`）・`currentghost.sound.*`（`property-catalog-lists`）。
-  - 書き込みの効果（`\![set,property,…]` で面・カーソル・メニューが変わること）。
-  - 汎用プロパティ名 `uuid`・`uuid_base`・`metainfo`・`githubrepo`（`ghost-uuid`）。
+  - 書き込みの効果（`\![set,property,…]` で面・カーソル・メニューが変わること）。着地済みのツールチップの文字への書き込みは、今のまま効く。
+  - `currentghost.` の直下の汎用プロパティ名 `uuid`・`uuid_base`・`metainfo`・`githubrepo` と、その値の計算（`ghost-uuid`）。`shelllist` の下の 4 つは要件 9 の 9 で扱う。
   - `ghostlist` などほかの一覧の根（`property-catalog-lists`）・`system.*`（`system-property-values`）。
   - プロパティを読む道そのもの・カーソルの表示・シェルの切り替え・窓の配置の規則。
   - シェルの descript に書いたカーソルの鍵をカーソルの表示に使うこと（今の areka はゴーストの descript だけを使う）。
 - **Adjacent expectations**:
   - `composite-shell` は、借りたサーフェスでも `surface.num` の値を `\s[…]` に渡せば同じ絵になる番号を振る。
   - `surfaces-basepos` が `point.basepos` を読むようになったら、`scope(ID).x`・`.y` もその基準点に従う。
-  - `shell-tooltip` は、ツールチップの定義を読む所ができたときに 5 項目の値を出す。
+  - `shell-tooltip` は、ツールチップの 5 項目の値と書き込みを持つ（着地済み）。
+  - `ghost-uuid` は、シェルごとの `uuid`・`uuid_base`・`metainfo`・`githubrepo` の値を計算する。
   - `window-timed-directives` のとおり、倍率は時間つきの `\![set,scaling]` の途中でフレームごとに変わり、横と縦で違う値や負の値になりうる。
 
 ## Requirements
@@ -177,8 +180,8 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 
 #### Acceptance Criteria
 
-1. When `seriko.surfacelist.all` が読まれたとき, the areka shall 今のシェルで `\s[番号]` が出せるサーフェスの ID を全部、重複なく小さい順にカンマ区切り（空白なし）で返す。画像ファイルだけで在るサーフェスも入れる。
-2. When `seriko.surfacelist.defined` が読まれたとき, the areka shall `all` のうち `surfaces.txt` に定義のあるものだけを、同じ並びと形で返す。`surface.append` だけで定義が足されたサーフェスも入れる。
+1. When `seriko.surfacelist.all` が読まれたとき, the areka shall 今のシェルで `\s[番号]` が出せるサーフェスの ID を全部、重複なく小さい順にカンマ区切り（空白なし）で返す。画像ファイルだけで在るサーフェスと、合成シェルがほかのシェルから借りて番号を割り当てたサーフェスも入れる。
+2. When `seriko.surfacelist.defined` が読まれたとき, the areka shall `all` のうち `surfaces.txt` に定義のあるものだけを、同じ並びと形で返す。`surface.append` だけで定義が足されたサーフェスと、借りた相手の `surfaces.txt` に定義のあるサーフェスも入れる。
 3. The areka shall サーフェスの別名（`surface.alias` の鍵）を、どちらの一覧にも入れない。
 4. If 当てはまるサーフェスが 1 つも無いとき, the areka shall 空の文字列を返す。
 
@@ -213,13 +216,13 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 
 ### Requirement 8: ツールチップの 5 項目
 
-**Objective:** 台本の作者として、areka がまだ読めない定義に作り物の値が返らないようにしたい。「定義が無い」と「areka が読めない」を取り違えないため。
+**Objective:** 台本の作者として、すでに読めるツールチップの値が、本 spec の後も変わらないことを求める。動いている台本を壊さないため。
 
 #### Acceptance Criteria
 
-1. While ツールチップの定義を読む所が areka に無い間, when `seriko.tooltip.scope(ID).` の 5 項目（表の 29〜33）のどれかが読まれたとき, the areka shall 値なしで答える。
-2. The areka shall `textlist.count` に `0` を返さない（定義が 0 個だと断定できないため）。
-3. The areka ワークスペース shall 5 項目が値なしである理由と、値を出す持ち主が `shell-tooltip` であることを、網羅台帳の 5 行に書く。
+1. When `seriko.tooltip.scope(ID).` の 5 項目（表の 29〜33）のどれかが読まれたとき, the areka shall `shell-tooltip` が着地させた答えをそのまま返す。
+2. The areka shall 5 項目に別の読み手を登録せず、定義の無いスコープの `textlist.count` に `0` を返す今の答えも、文字への書き込みの今の効き方も変えない。
+3. The areka ワークスペース shall 網羅台帳の 5 行の持ち主を `shell-tooltip` のままにし、行の状態と説明を変えない。
 
 ### Requirement 9: シェルの一覧
 
@@ -235,10 +238,10 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 6. When `shelllist(シェル名/パス).名前` が読まれたとき, the areka shall フォルダの絶対パス・フォルダ名・descript の `name` の順に、半角の英字の大小を区別せずに一覧を探し、最初に当たったシェルの値を返す（正典の例 `shelllist(master)`・`shelllist(ULTIMATE FORM)` のどちらも引ける）。パスは末尾の `\` の有無を問わない。当たらなければ値なしで答える。
 7. When 括弧の中が数字だけのとき, the areka shall 番号でなくシェル名として探す。前ゼロの有無は区別しない（`shelllist(007)` は `7` という名前のシェルにも当たる）。
 8. When `shelllist.current.名前` が読まれたとき, the areka shall 今着ているシェルの値を返す。メニューに出さないシェルを着ているときも同じにする。
-9. The areka shall シェルに付く汎用プロパティ名のうち、`name`・`craftman`・`craftmanw`・`craftmanurl`・`homeurl`・`path`・`index`・`menu` に値を返す。`craftman` は正典の汎用プロパティ名に無いが、着地済みの `currentghost.balloon.craftman` に揃えて足す。
+9. The areka shall シェルに付く汎用プロパティ名のうち、`name`・`craftman`・`craftmanw`・`craftmanurl`・`homeurl`・`path`・`index`・`menu` に値を返す。`craftman` は正典の汎用プロパティ名に無いが、着地済みの `currentghost.balloon.craftman` に揃えて足す。Where `ghost-uuid` が先に着地している, the areka shall `uuid`・`uuid_base`・`metainfo`・`githubrepo` にも、`ghost-uuid` が計算した値を返す。書かれていないときと UUID を持たないときは、`ghost-uuid` の決めと同じ値なしにする。
 10. The areka shall `path` をシェルのフォルダの絶対パスの末尾に `\` を付けた形で、`index` を一覧の位置（0 から）で、`menu` をメニューに出さないシェルなら `hidden`・それ以外なら空の文字列で返す。
 11. If `name`・`craftman`・`craftmanw`・`craftmanurl`・`homeurl` がシェルの descript に書かれていないとき, the areka shall 空の文字列を返す（`currentghost.balloon.` の着地済みの決めと同じ）。
-12. If 9 に無い名前が読まれたとき, the areka shall 値なしで答える。
+12. If 9 に無い名前が読まれたとき, the areka shall 値なしで答える。`ghost-uuid` が着地していない間は、`uuid` など 4 つの名前もこれに当たる。
 13. When シェルのインストール・シェルのエイリアスの変更・ゴーストを探す場所の変更・ゴーストの切り替え・読み直しのどれかが終わったとき, the areka shall 動いているどのゴーストの読みにも、その後は新しい一覧を返す。利用者がフォルダを直に足し引きした分は、次の読み直しまで反映されなくてよい。
 
 ### Requirement 10: ゴースト自身の情報（`currentghost.汎用プロパティ名`）
@@ -288,7 +291,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 
 #### Acceptance Criteria
 
-1. If 正典が SET を認める項目へ書き込みが来たとき, the areka shall 今と同じく書き込みを断って警告の記録を 1 件残し、状態も読める値も変えない。
+1. If 正典が SET を認める項目（着地済みのツールチップの文字を除く）へ書き込みが来たとき, the areka shall 今と同じく書き込みを断って警告の記録を 1 件残し、状態も読める値も変えない。
 2. When 断った書き込みの後に同じ項目が読まれたとき, the areka shall 書こうとした値でなく実際の状態の値を返す。
 3. If 正典が SET を定めていない項目へ書き込みが来たとき, the areka shall 今の「書けない名前」の扱いを変えない。
 
@@ -298,8 +301,8 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 
 #### Acceptance Criteria
 
-1. When 本 spec の実装が終わったとき, the areka ワークスペース shall 網羅台帳の 39 行を実際の状態（値を出す行と値なしの行）に書き直し、値を出す行には証拠を付ける。
-2. When 本 spec の実装が終わったとき, the areka ワークスペース shall `doc/compat-architecture.md` 8 節に、正典が黙っている点への決めを書く。少なくとも、無いスコープの答え・`scope.count` の数え方・`surface.x`／`.y` の意味・`animation.num` に入れるもの・カーソル一覧の並び・シェルの一覧の範囲と引き方・書かれていない値の空の文字列・値なしと決めた汎用プロパティ名・SET を断ること・`surface(ID).rect` の引き戻し・寄せ・お座りの扱い・`surface.num` の別名の例外・無いサーフェスを指した後の `surface.num`（SSP は `-1`）・前ゼロを区別しないこと・descript に無い `icon` への SSP の答えが値なしだったことを含める。
+1. When 本 spec の実装が終わったとき, the areka ワークスペース shall 網羅台帳の本 spec の 34 行を実際の状態に書き直し、証拠を付ける。
+2. When 本 spec の実装が終わったとき, the areka ワークスペース shall `doc/compat-architecture.md` 8 節に、正典が黙っている点への決めを書く。少なくとも、無いスコープの答え・`scope.count` の数え方・`surface.x`／`.y` の意味・`animation.num` に入れるもの・カーソル一覧の並び・シェルの一覧の範囲と引き方・書かれていない値の空の文字列・値なしと決めた汎用プロパティ名・SET を断ること・`surface(ID).rect` の引き戻し・寄せ・お座りの扱い・`surface.num` の別名の例外・無いサーフェスを指した後の `surface.num`（SSP は `-1`）・前ゼロを区別しないこと・descript に無い `icon` への SSP の答えが値なしだったこと・合成シェルの借りたサーフェスを 2 つの一覧に入れることを含める。
 3. While 本 spec が文書だけのウェーブに在る間, the areka ワークスペース shall 台帳・`doc/`・ソースを書き換えず、台帳の登記を実装の始まりに行う。
 4. The areka ワークスペース shall 「値を出すのは `baseware` と `currentghost` の一部だけ」という語彙の表の説明を、実装の後の状態に合わせる。
 
@@ -309,7 +312,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 
 #### Acceptance Criteria
 
-1. The areka ワークスペース shall 39 項目のそれぞれについて、値を返す場面と値なし（または空の文字列・`-1`）の場面を決定論のテストで確かめる。
+1. The areka ワークスペース shall 39 項目のそれぞれについて、値を返す場面と値なし（または空の文字列・`-1`）の場面を決定論のテストで確かめる。ツールチップの 5 項目は、着地済みの答えを期待にする。
 2. The areka ワークスペース shall スコープ 2 つのゴーストと、番号の飛んだスコープ（0・1・5）を持つゴーストで、スコープごとの値と `scope.count` を確かめる。
 3. The areka ワークスペース shall 同じ台本の `\s[…]` の直後の `surface.num` と、`surface.num` の値を `\s[…]` に渡すと同じサーフェスになることを確かめる。
 4. The areka ワークスペース shall `surface(ID).rect` の答えと、その後にそのサーフェスを出したときの窓の矩形が、要件 4 の 6 の場面で一致することと、引き戻し・寄せ・お座りの場面の答え（要件 4 の 13・14）を確かめる。
@@ -332,6 +335,14 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 | 8 | カーソルの定義 | ファイルの有無を見ず、書かれた綴りを返す。一覧は書かれた順・0 から |
 | 9 | シェルの一覧 | 最上位の `shell/` のシェルと隠しシェルも入れる。フォルダを直に足し引きした分は、次の読み直しで映る |
 | 10 | ゴースト自身の情報 | `username` と `*.bind.menu` は返す。`thumbnail`・`update_*`・`index`・`shiori.変数名`・`menu` は値なし（`property-catalog-lists` に任せる）。`homeurl` は descript の値だけを返す |
-| 11 | ツールチップ・`surface.append` だけのサーフェス | ツールチップの 5 項目は値なし（`shell-tooltip` に任せる）。`surface.append` だけのサーフェスは `defined` に入れる |
+| 11 | ツールチップ・`surface.append` だけのサーフェス | ツールチップの 5 項目は `shell-tooltip` に任せる（着地したので、値なしの決めは 2026-12-30 に改めた）。`surface.append` だけのサーフェスは `defined` に入れる |
 
 `shelllist` と `ghostlist` の引き方は、`property-catalog-lists` の設計で揃える。
+
+## 2026-12-30 に決めたこと（親セッションからの確定の知らせ）
+
+| # | 議題 | 決め |
+|---|---|---|
+| 1 | 要件 8（ツールチップの 5 項目） | 着地した `shell-tooltip` の値を変えない。値なし・`0` を返さない、という前の決めは取り下げる |
+| 2 | `shelllist` の `uuid` など 4 つの名前 | `ghost-uuid` が先に着地していれば出す。着地していなければ値なし |
+| 3 | 合成シェルの借りたサーフェス | `surfacelist.all` に入れ、定義が在れば `defined` にも入れる |

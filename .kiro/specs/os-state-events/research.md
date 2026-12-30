@@ -7,10 +7,9 @@
 ## 1. 要約
 
 - 送る道はすでに在る。`KanadeMsg::RaiseEvent` に名前と Reference を渡せば、GET も NOTIFY も送れ、GET の返事は再生される。足りないのは、OS の知らせを受ける所・変化の判定・全席への配り・起動の `OnBatteryNotify`・許す名前 14 行である。
-- **働きの前提は `system-property-values`（38 タスク・未実装）**。ただし、向こうの設計どおりに作っても足りない登録が 4 つある（スリープと復帰・残量・電源の種類・節約機能）。
+- **働きの前提は `system-property-values`（未実装）**。ただし、向こうの設計どおりに作っても足りない登録が 4 つある（スリープと復帰・残量・電源の種類・節約機能）。
 - **モダンスタンバイの PC では、`RegisterSuspendResumeNotification` で登録したプロセスにだけ `PBT_APMSUSPEND` が届く**と Microsoft の文書（Windows 8 のころのもの。今も同じかは未確認）が書いている。最上位の窓を持つだけでは足りない。
 - **1 秒の待ちは作れる**。待つ所は知らせのスレッドで、UI スレッドは待たせない。`system-property-values` の「窓の手続きは待たない」の例外になるので、向こうの設計との合わせが要る。
-- 規模は 17〜20 タスクの見込み。上限の 20 に近い。スクリーンセーバーを切り出すと 2〜3 減る。
 
 ## 2. 今のコード
 
@@ -115,7 +114,7 @@
 | `RegisterPowerSettingNotification`・`RegisterSuspendResumeNotification` で窓を名指した知らせ | 名指した窓へ送るとだけ書き、窓の種類には触れない | **未確認** |
 | `WM_WTSSESSION_CHANGE` | 「sent only to the windows that have registered」（[WTSRegisterSessionNotification](https://github.com/MicrosoftDocs/sdk-api/blob/docs/sdk-api-src/content/wtsapi32/nf-wtsapi32-wtsregistersessionnotification.md)） | 名指しなので届く見込みだが、**未確認** |
 
-`system-property-values` は最上位の窓を選んでいるので、この不明点は設計を止めない。見えない最上位の窓に届くかは向こうの M18 が測る。
+`system-property-values` は最上位の窓を選んでいるので、この不明点は設計を止めない。見えない最上位の窓に届くかは向こうの測りが確かめる。
 
 ### 4.2 スリープの前に OS が与える時間
 
@@ -265,6 +264,8 @@ W1 で止まり合いが起きないかを確かめた。知らせのスレッ�
 
 ## 9. 規模と危なさ
 
+次の表は、要件の段での見立てである。今の分解は `tasks.md` を見る。
+
 | まとまり | タスク |
 | --- | --- |
 | SSP と実機で測り、設計と要件を直す | 2 |
@@ -281,7 +282,6 @@ W1 で止まり合いが起きないかを確かめた。知らせのスレッ�
 
 - 規模: **L**。新しい OS の知らせと、4 つのクレート（`areka-session`・`areka-kanade`・`areka-ghost`・`tool-bindings`）にまたがる。
 - 危なさ: **中**。送る道と再生は今のまま使える。危ないのは、モダンスタンバイの知らせ（M5・M7）と、向こうの実装を待つことの 2 つである。
-- `brief.md` の「20 を超えたらスクリーンセーバーを切り出す」には、今の見込みでは当たらない。上端が 20 ちょうどなので、議題 5・6 で作りが増えると超える。切り出すと 15〜17 になる。
 
 ## 10. 設計への勧め
 

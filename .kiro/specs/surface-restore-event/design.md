@@ -902,12 +902,13 @@ pub fn hold_queue_switch(&mut self, held: bool);
 | --- | --- | --- |
 | `key-press-event`（`events_allowed.rs`） | 末尾に URL と `"OnSurfaceRestore"` の 2 行を足す | `key-press-event/design.md` の「許す名前の表」のとおりに表を移してから 2 行を足す。後に着地する側は、移す作業を省く |
 | `shiori-capability-notify` | 許す名前の表が `events.rs` に残っているので、上の「無いとき」を行う。足された `capability` の行も一緒に移す | 後に着地する側は、`events_allowed.rs` の末尾に足す。表を移した後は `baseware_version` を外す必要が無いが、外しても困らない |
-| `currentghost-property-others`（`ShownSurfaces`） | `areka_interface::seat_ghost::seat_seriko` で席の `SerikoSink` を引き、`shown_surfaces().surface(0・1)` を読む | `current_surface_id` を読む。向こうが着地するときに、`frame/stage_facts.rs` の読み元を差し替える（下の「相手の設計へ書き足す文」） |
+| `currentghost-property-others`（`ShownSurfaces`） | `areka_interface::seat_ghost::seat_seriko` で席の `SerikoSink` を引き、`shown_surfaces().surface(0・1)` を読む | `current_surface_id` を読む。向こうが着地するときに、`frame/stage_facts.rs` の読み元を差し替える（下の「相手の設計へ書き足す文」）。この spec が `main` に入る前に向こうが着地したら、この spec が替える |
 | `minute-hour-events`（送る所） | 向こうの設計では、時報 → 分 → 秒の順に、前の返事を受けてから次を送る。`OnSecondChange` は必ず最後なので、その 204 の腕から呼ぶこの設計のままで「どれも台本を返さなかったときだけ、最後に送る」になる。時報か分が台本を返した刻みの `OnSecondChange` は NOTIFY で届くので、この腕は通らない | 同じ腕から呼ぶ。向こうが後に着地しても、呼ぶ所は動かさない |
 | `minute-hour-events`（話せるか） | `time_events::begin` の「話していれば `Busy`」を `!snapshot.talk_playable()` に替え、`events_time.rs` の `on_second_change` と `OnMinuteChange` も同じ関数を読む。これで分は 8.2 のとおり NOTIFY になり、時報はモードを抜けるまで待つ（向こうの「再生できるまで待つ」の決まり）。モードの間のテストを足す | 向こうが `talk_playable` を読む（下の「相手の設計へ書き足す文」） |
 | `sakura-time-critical`（制限モード） | `on_mouse` の `withholds_mouse` の次にドラッグの抑えを並べる。`on_event` と `input_of` では `timecritical` を先に見て、次に `other_ghost_refusal` を見る（8.6 の順）。`FailureReason` と `OtherGhostOutcome` には、向こうの行の隣に足す。`\t` の区間はトークの再生中にしか無いので、`talk_playable` に足す物は無い | `input_of` に `&State` を渡す形・断った結果の控え・理由の腕を、この spec が作る。向こうは `timecritical` の行を先頭に足す。`steady.rs:117-119` の目印は、この spec が消す |
 | `tasktray-minimize`（`brief.md` だけ） | 下の「止める相手が後からできるとき」のとおり、この spec がつなぐ | 向こうがつなぐ。向こうへ渡す文は下の表 |
 | `double-boot-guard`（設計済み） | この spec がつなぐ（下の箇条）。`seat_closing.rs` では、`request_close` の末尾の `sync_door` を、切り出した `close_one` の側に置く | 向こうがつなぐ。向こうへ渡す文は下の表 |
+| `ghost-communicate`（設計済み） | この spec がつなぐ。ほかのゴーストのイベントと同じ断り（`other_ghost_refusal`）を、受け手が制限モードの間のコミュニケートにも当て、送り手の側の `poll` に理由を足す。届くか断るかは、向こうの「測る値」の 7 の結果に従う | 向こうがつなぐ（向こうの「ほかの spec との順」の表に書いてある） |
 | `sakura-time-critical`（`OnSurfaceRestore`）・`ondestroy-on-exit` | ぶつからない。出口の処理は `balloon_events::settle` の次に置き、`StartTalk` を読むだけである。終了の `OnDestroy` は降ろす相で出るので `unloading` が先に当たる | 同左 |
 
 **許す名前の表**には、`key-press-event`・`minute-hour-events`・`os-state-events`・`tasktray-balloon` も行を足す。どれも置き場は同じ `events_allowed.rs` で、最初に着地した側が表を移し、後の側は末尾に足す。
@@ -928,7 +929,7 @@ pub fn hold_queue_switch(&mut self, held: bool);
 | `tasktray-minimize` | `brief.md` の範囲 | 利用者の最小化は、`surface-restore-event` のパッシブモードの間だけ断る。台本の指令は止めない。後に着地した側がつなぐ。 |
 | `double-boot-guard` | `design.md` の `HandoffDesk` の「NAR」の箇条 | 注文の席が `surface-restore-event` の制限モードの間は、`Handoff` の依頼のイベントを送らず、`install/desk.rs` の `send_held` が `RaiseOutcome::NoReply` を返す。NAR は入れる。`sync_door` は、`request_close` から切り出される `close_one` の末尾で呼ぶ。後に着地した側がつなぐ。 |
 
-この 4 つの spec（`currentghost-property-others` を除く）とのつなぎは、タスクを 1 つ置いて、実装の終わりに在るかどうかを見て行う（「タスクの順」）。
+この 4 つの spec（`currentghost-property-others` を除く）と `ghost-communicate` とのつなぎは、実装の終わりに在るかどうかを見て行う（「タスクの順」）。
 
 URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnSurfaceRestore:1`）で書く。
 
@@ -1018,32 +1019,32 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 
 ## タスクの順
 
-2 つの塊に分ける。前半は `OnSurfaceRestore` で、これだけで動かして確かめられる。後半は制限モードである。かっこの中は、末端のタスクの数。
+2 つの塊に分ける。前半は `OnSurfaceRestore` で、これだけで動かして確かめられる。後半は制限モードである。1 本ずつの分け方は `tasks.md` に従う（下の番号は `tasks.md` の番号とは違う）。
 
-**前半: `OnSurfaceRestore`（12）**
+**前半: `OnSurfaceRestore`**
 
-1. **測りと準備**（2）: M1〜M8 を SSP で測り、外れた分を直す。「ほかの spec との順」の「在るか」を見て、網羅台帳の `owner` と `owner_count` を登記する。「相手の設計へ書き足す文」が届いているかを見て、無ければ直す。
-2. **土台**（2）: 許す名前の表。`actor_sync.rs` への移しと、`StageFacts`・`KanadeMsg::Stage`。
-3. **判断**（2）: `surface_restore.rs` の帳簿と判断。取り消しと記録。
-4. **画面の側**（3）: 読み口 3 つ。`frame/stage_facts.rs`。読み直しの送り直し・今のテストの `match` の腕・偽の SHIORI。
-5. **実フレームの通しのテスト**（1）。
-6. **仕上げ**（2）: 台帳と §8。クローディアの実機。
+1. **測りと準備**: M1〜M8 を SSP で測り、外れた分を直す。「ほかの spec との順」の「在るか」を見て、網羅台帳の `owner` と `owner_count` を登記する。「相手の設計へ書き足す文」が届いているかを見て、無ければ直す。
+2. **土台**: 許す名前の表。`actor_sync.rs` への移しと、`StageFacts`・`KanadeMsg::Stage`。
+3. **判断**: `surface_restore.rs` の帳簿と判断。取り消しと記録。
+4. **画面の側**: 読み口 3 つ。`frame/stage_facts.rs`。読み直しの送り直し・今のテストの `match` の腕・偽の SHIORI。
+5. **実フレームの通しのテスト**。
+6. **仕上げ**: 台帳と §8。クローディアの実機。
 
-**後半: 制限モード（24）**
+**後半: 制限モード**
 
-7. **測り**（1）: M9〜M17。M12・M15・M16 は SSP に合わせて直す。
-8. **型と置き場**（1）。
-9. **運行**（6）: 受け口と担当の表。殻の写しと `Status`・`talk_playable`。ドラッグ。ほかのゴースト（kanade と `areka-session`）。選択肢の時間切れ。待ちを捨てる処理。
-10. **画面の側**（3）: 置き場の据え付けと読み直し。利用者の中断。バルーンの時間切れ。
-11. **操作**（7）: 断る判定と強制解除の項目 → メニューが出ないときの道（11.7）と `leave_reachable` → **抜け出す道のテスト** → メニューの灰色と動作の判定 → ドロップ → 「終了」と Alt+F4 → 「すべて終了」とタスクバー。終了を断る変更は、抜け出す道のテストが通ってから入れる。
-12. **交代モード**（1）: 列の切り替えを待たせる。
-13. **通しのテスト**（2）: `areka-ghost` の通し。モードなしの比べ。
-14. **つなぎ**（1）: `minute-hour-events`・`sakura-time-critical`・`tasktray-minimize`・`double-boot-guard` のうち、先に着地した物とつなぐ。まだの物は、後の側が行うことが向こうの文書に書いてあるかを確かめる。
-15. **仕上げ**（2）: 台帳・§8・`get-status-diff-areka.md`。制限モードの実機。**実装の最後の報告には、「すべて終了」で一部を残すときの扱い（決まったことの 11）が仮の答えのままか、M15 で確かめたかを必ず書く。**
+7. **測り**: M9〜M17。M12・M15・M16 は SSP に合わせて直す。
+8. **型と置き場**。
+9. **運行**: 受け口と担当の表。殻の写しと `Status`・`talk_playable`。ドラッグ。ほかのゴースト（kanade と `areka-session`）。選択肢の時間切れ。待ちを捨てる処理。
+10. **画面の側**: 置き場の据え付けと読み直し。利用者の中断。バルーンの時間切れ。
+11. **操作**: 断る判定と強制解除の項目 → メニューが出ないときの道（11.7）と `leave_reachable` → **抜け出す道のテスト** → メニューの灰色と動作の判定 → ドロップ → 「終了」と Alt+F4 → 「すべて終了」とタスクバー。終了を断る変更は、抜け出す道のテストが通ってから入れる。
+12. **交代モード**: 列の切り替えを待たせる。
+13. **通しのテスト**: `areka-ghost` の通し。モードなしの比べ。
+14. **つなぎ**: `minute-hour-events`・`sakura-time-critical`・`tasktray-minimize`・`double-boot-guard`・`ghost-communicate` のうち、先に着地した物とつなぐ。まだの物は、後の側が行うことが向こうの文書に書いてあるかを確かめる。
+15. **仕上げ**: 台帳・§8・`get-status-diff-areka.md`。制限モードの実機。**実装の最後の報告には、「すべて終了」で一部を残すときの扱い（決まったことの 11）が仮の答えのままか、M15 で確かめたかを必ず書く。**
 
 **後半が前半に頼る所**は 3 つある。待ちを捨てる処理（9）は 3 の帳簿と判断が要る。殻の写し（9）は 2 の `actor_sync.rs` に 1 行足す。1 の準備は 1 回だけ行う。ほかは独立していて、前半の 2 が済めば並べて進められる。前半を終えた時点では、`judge` の「制限モード」の行、要件 2.8・7〜12 と、4.4・5・6.1・6.5 のうち制限モードの分が残る。逆に、後半だけでは待ちを捨てる処理が作れない。
 
-規模は L。末端のタスクは、`tasks.md` で前半 12 本・後半 23 本の 35 本になった（上の 24 本のうち、メニューの灰色とドロップを 1 本にまとめた）。`roadmap.md` の「1 spec 30 タスク」を超える。通しのテスト 3 つ（5 に 1・13 に 2）は別々に数えた。開発者は 2026-12-23 に、34〜35 タスクの見込みのまま、分けずに 1 本で進めると決めた。測りと実機の待ち時間は含めていない。
+規模は L。開発者は 2026-12-23 に、spec を分けずに 1 本で進めると決めた。測りと実機の待ち時間は含めていない。
 
 ## 設計の議論で決まったこと
 
@@ -1052,7 +1053,7 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 1. **最大 0.1 秒早く送る**（`DUE_SLACK`）。0 にすると早くは送らないが、`Tick` の揺れの分だけ遅れが 1 秒を超える。
 2. **待ちの間にバルーンがまた出たら数え直す**。要件の用語「初めてなった時点」を、「最後に出た後で初めて」と読んだ。文字どおり最初の時点を保つと、出ているバルーンの上で送りうる。
 3. **中止した切り替えの送り出しの台詞は、ふつうのトークとして数える**。数えないと、中止した後に別れの表情のまま残る。
-4. **描けない面の番号は `surface.num` に合わせる**。`ShownSurfaces` が着地するまでは `-1` になる。差し替えは `currentghost-property-others` が受け持つ。
+4. **描けない面の番号は `surface.num` に合わせる**。`ShownSurfaces` が着地するまでは `-1` になる。差し替えは `currentghost-property-others` が受け持つ。ただし、この spec が `main` に入る前に向こうが着地したら、この spec が替える。
 5. **同じ秒では最後に送る**。`minute-hour-events` は `OnSecondChange` を最後に送る設計なので、どちらが先に着地しても直す所は無い。SSP の測りで向こうの順が変わり、`OnSecondChange` が最後でなくなったら、後に着地した側が「連なりの最後の 204」から呼ぶように直す。
 6. **パッシブモードとインダクションモードは、この spec が作る**。はじめに決めた「目印だけを置く」は取り消した。
 7. **M5 で「届いて、バルーンが残る」と測れたら、実装を止めて開発者へ報告する**。ほかの測りの外れは、この設計の表の行で直せる。
