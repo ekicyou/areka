@@ -819,7 +819,7 @@ fn tight_ruby(lines: &[PositionedLine], mode: WritingMode, size_of: &dyn Fn(Styl
 
 ## タスクの見積もり
 
-分け方は `tasks.md` を見る。1 本ずつ、1 つの結果を単独で確かめられる大きさに分ける。
+分け方は `tasks.md` を見る。
 
 2 つのキー（要件 7〜9）を先に作り、ルビ（要件 1〜6・10）を後にする。ルビの側が字間の描きを使うためである。
 
