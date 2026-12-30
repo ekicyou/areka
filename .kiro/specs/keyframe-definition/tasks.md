@@ -249,7 +249,7 @@
   - _Dispatch: standard — 測った値で定数を決める_
   - _Requirements: 6.8, 12.6_
 
-- [ ] 8. 文書: 決めた事を残す（要件 15 が求める成果物）
+- [x] 8. 文書: 決めた事を残す（要件 15 が求める成果物）
 - [x] 8.1 (P) 互換の対応表にキーフレームの節を足す
   - 文法の置き場所・`surfaces.txt` で読む書き方・この spec で決めた細部・まだ動かないことを書く。7.3 で決めた上限も書く
   - 完了: `doc/compat-architecture.md` の §8 に 4 つの事が載り、`requirements.md` の「決めたこと」の 18 件のうち、読み方の決めがどれも引ける
@@ -277,7 +277,7 @@
   - _Dispatch: mechanical — 状態と書く中身は設計に在る_
   - _Requirements: 15.5_
 
-- [ ] 8.4 (P) 開発者向けの構成の説明と、動かす側への申し送りを直す
+- [x] 8.4 (P) 開発者向けの構成の説明と、動かす側への申し送りを直す
   - 技術の説明の「dola を引く crate」に合成のクレートを足し、構成の説明の同じクレートの節に、キーフレームの読み手と受け渡しを足す
   - `element-keyframe-motion` の brief に、受けられない `target` と、1 回が 100 ミリ秒より短い `infinite` の記録を、同 spec が残すことを書く
   - 完了: `.kiro/steering/tech.md`・`.kiro/steering/structure.md`・`.kiro/specs/element-keyframe-motion/brief.md` に、それぞれの記述が在る
@@ -316,3 +316,4 @@
 - 7.3: 上限は 131,072（2^17）に下げた。262,144 では、上限を使い切るシェルの読み込みが約 100 ミリ秒延びた。1,000 件ずつのふつうの例は、どの上限でも約 26〜29 ミリ秒。1 MB ほどの極端な文面では 0.1〜0.5 秒、10 万文字の名前では約 2.7 秒が残る（残りは `names_in_record` が名前の全文でハッシュを取る分と見ているが、測っていない）。
 - 8.1: 要件 10.3 の「記録を残さない場合」に、`animation*.name` の余った欄は挙がっていない。記録しないことは design.md と 14.2 で決めてあり、コードとテストもそのとおり。文を足すなら要件の側だけ。
 - 8.3: `doc/ukadoc-coverage/briefing-assets.md` の表は調査時点の写しで、始める前から台帳とずれている（実装済み 96・未対応 23 に対し、台帳は 101・18）。この spec では触らない。
+- 8.4: `.kiro/steering/tech.md` の「dola を引く crate」の一覧には、この spec の前から `flele` が無い（`crates/flele/Cargo.toml` は dola を引く）。`crate-tangle-interface` が同じ文を直しているので、ここでは足していない。
