@@ -292,3 +292,58 @@ F1 の行数の見込み: `steady.rs` は 954 行、`schedule/mod.rs` は 831 �
 | R6 | 知らせの受け取りだけの間の CPU 時間 | 実機の確かめ |
 | R7 | 能力を足した版で、ストアが利用者へ出す表示が変わるか。前の版からの更新に同意が要るか | 申請の前 |
 | R8 | 作った束縛が Windows でコンパイルできるか | 実装の最初 |
+
+## 12. 設計の段の追記（2026-12-30・`abb2240`）
+
+`design.md` を書くときに調べた事と決めた事。上の章と違うときは、この章と `design.md` に従う。9 章の案 C を選んだ。読んだスキルは `kiro-spec-design`（手順と確かめの門）と `japanese-writing`（文の書き方）。種類は既存の作りの拡張で、軽い調査に、絵のファイルと非同期の答えの調査を足した。
+
+### 12.1 上の章から変わった事
+
+| 所 | 前 | 今 |
+| --- | --- | --- |
+| 4.1・5.5 | `artwork` を送らないので `IRandomAccessStreamReference` は要らない | 絵を入れる決めになったので、流れを読む束縛も要る |
+| 2.1 | `operation.join()` を使える | 上限が無いので使わない（12.3） |
+| 11 章の R5 | 答えないことがあるかを調べる | 在っても困らない形にした（5 秒で打ち切る） |
+| 11 章の R8 | 束縛がコンパイルできるか未確認 | 型の確かめは通った（12.2）。動きは未確認 |
+
+### 12.2 束縛の試し
+
+- `windows-bindgen` 0.103.1 で、`Windows.Media.Control` の名前に `Windows.Storage.Streams` の 4 つ（`IRandomAccessStreamReference::OpenReadAsync`・`IRandomAccessStreamWithContentType`・`IRandomAccessStream::get_Size`・`DataReader` の `CreateDataReader`・`LoadAsync`・`ReadBytes`）を足して作れた（1,191 行）。
+- 上限つきの待ち・知らせの登録・題と種類と長さの読み・絵の読みを書いた試しのコードと合わせ、`cargo check --target x86_64-pc-windows-msvc` が通った。Linux で型だけを確かめた結果で、動かしてはいない。
+- `Size` は `IRandomAccessStreamWithContentType` に生えないので、`IRandomAccessStream` へ `cast` する。`DataReaderLoadOperation` は `IAsyncOperation<u32>` へ `cast` すると同じ待ちの関数に渡せる。`PlaybackType` は、値が無いと成功の番号の `Err` になる見込み（生成したコードが null を `IReference` に直す所から）。
+- 直に要るクレートは `windows-reference` だけが増える。
+
+### 12.3 答えの待ち
+
+`windows-future` 0.101.0 の `src/async.rs` を読んだ。`join()` は合図を上限なしで待つ。`when` は、済んでいればその場で、まだなら後で受け口を呼ぶ。受け口に「済んだ」だけを送らせると、値を別のスレッドへ渡さずに `recv_timeout` で待てる。
+
+### 12.4 一時フォルダ
+
+- 先例は `%TEMP%\areka\download\`（`install/fetch_url.rs`・名前は `<プロセスの番号>-<連番>-<名前>`・7 日の掃除）と `%TEMP%\areka\notify-icon-<番号>.ico`（`reactor/desk.rs`）。
+- 一時フォルダの入口を使うファイルは、`crates/log-capture-kit/tests/temp_path_guard_test.rs` の表と件数が固定している（今は 4 件）。
+- MSIX: 文書（[Understanding how packaged desktop apps run on Windows](https://learn.microsoft.com/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)・[Flexible virtualization](https://learn.microsoft.com/windows/msix/desktop/flexible-virtualization)）は、`AppData` に新しく作るファイルがそのアプリにだけ見えると書き、`Temp` を例外とは書いていない。一方、`msix-app-identity` の M15 が、`%TEMP%` に書いたファイルを外から同じパスで読めたと実機で測っている。測りに従い、M8 と一緒にもう 1 度確かめる。
+
+### 12.5 比べて選ばなかった案
+
+| 決めること | 選ばなかった案 | 理由 |
+| --- | --- | --- |
+| ほかの areka の絵を掃除で消さない方法 | 名前の番号のプロセスが生きているかを調べる | 束縛が増え、番号は使い回される。ファイルを開いたままにすれば、OS が断る |
+| 同じ | 古さで消す（7 日） | 要件 6.2 の「次の起動で消す」に合わない |
+| 絵を消す人 | 終了のときに裏のスレッドが消す | 終了は裏のスレッドを待たないので、消す前に終わりうる |
+| 絵の種類 | アプリの申告（`ContentType`）で決める | 申告が正しい保証が無い。中身の初めのバイトなら束縛も要らない |
+| 「切」の間のスレッド | 眠らせておく | 状態を戻す処理が要り、読まないことの確かめも増える |
+| 窓からの保存 | 書きの列に積み、答えを `SettingsWritten` で返す | 列の書きの口は失敗すると areka を終わらせる |
+| 送り直し | 中クリックの段（`ClickChain`）に載せる | 台本の有無と送信の失敗の扱いが違う |
+
+### 12.6 まとめ・借りる物・削った物
+
+- **まとめた物**: 入り切りの読み書き（`app_switch.rs`）と、置き換えの `clean`。どちらも使い手が 2 つ在る。
+- **借りる物**: `send_get_to_all`・`exit_wait`・`waking_channel`・`save_scope`・`is_private`・`has_script`・`events::raise`。
+- **削った物**: 判断と口の間の別の部品（`Watcher` 1 つにした）、窓口どうしの共通の枠、絵の申告の種類、UI の側の返事の受け取り。
+
+### 12.7 残る危険
+
+- ブラウザの識別子は、公式の一覧が無い。検索では、実行ファイルの名前を名乗る例の記述だけが見つかった。`design.md` の一覧は仮で、M2 で置き換える。
+- 前の曲の長さや絵が残っていても、値からは見分けられない。M3 の測りに頼る。
+- 答えを待たない呼び出し（`GetPlaybackInfo` など）が戻らないときは、裏のスレッドが止まったままになる。描画と終了には響かない。
+- ブラウザが状態の知らせを何度も出すと、そのたびに値を読む。要件 7.6 の測りで決める。
