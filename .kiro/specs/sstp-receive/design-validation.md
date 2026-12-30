@@ -66,7 +66,7 @@
 
 | 番号 | 問題と根拠 | 直し方 |
 | ---- | ---- | ---- |
-| S1 | `Command::local_only` に当たる命令の一覧が無い。正典がリモート不可とするのは `SetTimeShift`・`Quiet`・`Restore`・`CompressArchive`・`ExtractArchive`・`DumpSurface`・`MoveAsync`・`SetTrayIcon`・`SetTrayBalloon`・`SetProperty` の 10 個、`GetFMO` は制限つきである | 一覧を「execute」の節に書く |
+| S1 | `Command::local_only` に当たる命令の一覧が無い。正典がリモート不可とするのは `SetTimeShift`・`Quiet`・`CompressArchive`・`ExtractArchive`・`DumpSurface`・`MoveAsync`・`SetTrayIcon`・`SetTrayBalloon`・`SetProperty` の 9 個（`Restore` には印が無い）、`GetFMO` は制限つきである | 一覧を「execute」の節に書く |
 | S2 | 15.7 はリモート不可の命令を `external` の要求で 420 とするが、設計は `Quiet` などを `read` の段で 501 と答える。`read` はレベルを知らない | 「働きの無い命令はレベルを見ずに 501」と明記するか、`local_only` を先に見る。前者は 15.7 の文の直しが要るので、後者を勧める |
 | S3 | `EXECUTE` の `SetProperty` と `DumpSurface` は、影響の記録を残さない。MCP の `set_property` は、次の起動まで残る値を `record_if_kept` で記録する（`app/mcp/set_property_impact.rs`）。`doc/impact-tiers.md` では `dumpsurface` も「中」である | `ImpactCaller` に SSTP の作り口を足し、`sstp:<送り主>` で同じ記録を残す。`Option: notify` の `\![set,property]` は段が「低」なので記録しない |
 | S4 | `THIRD-PARTY-NOTICES.md` は、ワークスペースのクレートも並べる（3282 行から）。`areka-sstp` を足すと変わるが、「記録と文書」の表に無い | 表に `Cargo.lock` と `THIRD-PARTY-NOTICES.md`（`cargo about generate` で作り直す）を足す |

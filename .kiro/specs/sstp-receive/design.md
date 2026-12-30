@@ -137,25 +137,25 @@ graph TB
 
 ## 段の分け方
 
-1 つの spec のまま、3 つの段で順に着地できる。段ごとに PR を分けるか、1 本の PR にするかは、実装を始めるときに開発者が決める。
+1 つの spec のまま、3 つの段で順に着地できる。1 本の PR で出し、段は作業の順と、`main` が動くことを確かめる区切りとして使う（「未決の点」の 4）。
 
 | 段 | 中身 | 着地の後に、まだ無い物への答え | タスクの目安 |
 | ---- | ---- | ---- | ---- |
-| 1 受け口と `SEND`・`NOTIFY` | 測り、`areka-sstp` の読みと応答、最初の行の見分け、接続の扱い、宛先、`IfGhost`、`Option` の全部、`Event` と運ぶヘッダ、断りの番号、`OnSSTPBreak`、印の値の受け渡し | `COMMUNICATE`・`GIVE`・`EXECUTE` は、知らないメソッドと同じ 501。`/api/sstp/v1` は今と同じ 404。`ID` は使わないヘッダとして名前だけを記録する。`uniqueid` は送らない | 13 |
-| 2 ほかのメソッド | `COMMUNICATE`・`GIVE`・`EXECUTE`、`uniqueid` と Owned | `/api/sstp/v1` は 404。「待つ」の命令は 501 | 8 |
+| 1 受け口と `SEND`・`NOTIFY` | 測り、`areka-sstp` の読みと応答、最初の行の見分け、接続の扱い、宛先、`IfGhost`、`Option` の全部、`Event` と運ぶヘッダ、断りの番号、`OnSSTPBreak`、印の値の受け渡し | `COMMUNICATE`・`GIVE`・`EXECUTE` は、知らないメソッドと同じ 501。`/api/sstp/v1` は今と同じ 404。`ID` は使わないヘッダとして名前だけを記録する。`uniqueid` は送らない | 18 |
+| 2 ほかのメソッド | `COMMUNICATE`・`GIVE`・`EXECUTE`、`uniqueid` と Owned | `/api/sstp/v1` は 404。「待つ」の命令は 501 | 9 |
 | 3 SSTP over HTTP | `/api/sstp/v1`、説明の文書の仕上げ、実機の通し | 「待つ」の命令は、働きを作る spec の着地まで 501 | 2 |
 
-合計は 23、幅は 22〜26 である。幅は、隣の spec が先に着地してつなぎが要るときの分である。`research.md` の 41〜54 より少ないのは、D3・D6 で道が減り、`EXECUTE` の命令を 4 つの塊にまとめたためである。
+合計は 29、幅は 28〜33 である。幅は、隣の spec が先に着地してつなぎが要るときの分である。`research.md` の 41〜54 より少ないのは、D3・D6 で道が減り、残りは同じファイルを触る作業をまとめたためである。
 
 **タスクの組**（タスク文書を作るときの元。M は「測る事」の表の番号）
 
 | 段 | 番号と中身 |
 | ---- | ---- |
-| 1 | 1 測りと送る道具（M1〜M23）／2 要求の読み／3 応答の組み立て／4 宛先と台本の選び／5 橋の総称化と最初の行の見分け／6 接続の扱い／7 kanade の語彙と SSTP の腕の移し／8 `KanadeMsg::Sstp`／9 `OnSSTPBreak`／10 UI の入口・宛先・断り・記録（`SEND` が端から端まで通る）／11 `Option: notify`／12 印と、着地している隣の spec とのつなぎ／13 段 1 の文書・台帳・実機 |
-| 2 | 14 `uniqueid` と Owned／15 `COMMUNICATE` と `GIVE`／16 `EXECUTE` の表と、名前・版・状態・`GetProperty`／17 一覧／18 `SetProperty` と `MoveAsync`／19 `DumpSurface`／20 「待つ」の命令のうち働きが在る物／21 段 2 の文書・台帳・実機 |
-| 3 | 22 HTTP の受け口／23 文書・台帳・実機の通しと、測りとの突き合わせ |
+| 1 | 1 送る道具と Windows の測り（M21〜M23）／2 SSP の測り（M1〜M20）／3 要求の読み／4 応答の組み立て／5 宛先と台本の選び／6 橋の総称化と最初の行の見分け／7 接続の扱い／8 送り主・種類の語・影響の呼び名／9 SSTP の腕の移し／10 `KanadeMsg::Sstp` の台本・`nobreak`・結果／11 同じくイベント・切り替え・運ぶヘッダ・`notify`／12 `OnSSTPBreak`／13 `sstp.*` の設定の部品と `GetACP`／14 席の事実・宛先・UI の入口（`SEND` が端から端まで通る）／15 断りの番号と記録／16 `Option: notify` のタグ／17 印と、着地している隣の spec とのつなぎ／18 段 1 の文書・台帳・実機 |
+| 2 | 19 `uniqueid` と Owned／20 `COMMUNICATE` と `GIVE`／21 `EXECUTE` の表とパラメータ／22 名前・版・状態・`GetProperty`／23 一覧／24 `SetProperty` と `MoveAsync`／25 `DumpSurface`／26 「待つ」の命令のうち働きが在る物／27 段 2 の文書・台帳・実機 |
+| 3 | 28 HTTP の受け口／29 文書・台帳・実機の通しと、測りとの突き合わせ |
 
-2〜4 は `areka-sstp` の中の別のファイルなので、並べて進められる。5・6 と 7〜9 も、触るクレートが重ならない。16 の後の 17〜20 も、別のファイルになる。
+3〜5 は `areka-sstp` の中の別のファイルなので、並べて進められる。6・7 と 8〜12 も、触るクレートが重ならない。22 の後の 23〜25 も、別のファイルになる。
 
 ## File Structure Plan
 
@@ -278,10 +278,10 @@ sequenceDiagram
 | 1 | 版 | 505 | `areka-sstp` の `parse` |
 | 2 | メソッド | 501 | 同上 |
 | 3 | 形・文字コード・必須のヘッダ・`EXECUTE` の命令の形 | 400 | 同上 |
-| 4 | `EXECUTE` の命令のうち、答えが 501 か 420 に決まっている物 | 501・420 | 同上 |
+| 4 | `EXECUTE` の命令のうち、リモート不可の物が `external` で届いたとき（420）と、答えが 501 か 420 に決まっている物 | 501・420 | 同上 |
 | 5 | 宛先 | 404・503（1 体も居ない） | `areka-sstp` の `pick_target` |
 | 6 | 使う台本（`IfGhost`） | 404・400・420 | `areka-sstp` の `choose_script` |
-| 7 | ゴーストの設定・リモート不可・読み取り専用 | 420 | `app/sstp/speak.rs`・`execute.rs` |
+| 7 | ゴーストの設定・読み取り専用 | 420 | `app/sstp/speak.rs`・`execute.rs` |
 | 8 | 隠れて台本が待っている席 | 409 | `app/sstp/speak.rs` |
 | 9 | 読み直しと切り替えの途中 | 503 | 同上 |
 | 10 | 起動の挨拶・終了・切り替え・`\t` の区間 | 503・409 | kanade の `on_receive` |
@@ -379,7 +379,8 @@ pub enum Sniff { NeedMore, Sstp, Other }
 /// 最初の空白の次が `SSTP/` か。空白の前が 64 バイトを超えるか、改行が先に来たら `Other`。
 pub fn sniff(head: &[u8]) -> Sniff;
 /// 要求の終わり（空行の次）の位置。
-pub fn request_end(buf: &[u8]) -> Option<usize>;
+/// `from` は前に見終えた位置。1 度見た所を読み直さず、長い要求でも手間が長さに比例する。
+pub fn request_end(buf: &[u8], from: usize) -> Option<usize>;
 /// 次の要求の前の NUL と空行の長さ。
 pub fn skip_gap(buf: &[u8]) -> usize;
 ```
@@ -421,19 +422,19 @@ pub enum Via { Socket, Http { origin: Option<String> } }
 
 /// 断り。応答の文字コードを必ず持つ（決まらなければ UTF-8）。
 pub struct Refusal { pub status: Status, pub reason: &'static str, pub encoding: &'static Encoding }
-pub fn parse(bytes: &[u8], fallback: &'static Encoding) -> Result<Request, Refusal>;
+pub fn parse(bytes: &[u8], via: &Via, fallback: &'static Encoding) -> Result<Request, Refusal>;
 pub fn level_of(request: &Request, via: &Via) -> Level;
 ```
 
 - **文字コード**: 復号の前に、行の頭が `Charset`（大小を区別しない）の行をバイトのまま探す。`Encoding::for_label` で引けない名前、書き出しに使えない文字コード（UTF-16 など）、復号で置き換えが起きた要求は 400 とする。
 - **`Charset` が無いとき**: `fallback` を使う。`fallback` は `code_page::of_code_page(GetACP())` で、起動のときに 1 度だけ決める。表に無い番号は Shift_JIS とする。
 - **行の読み**: `:` の無い行と、番号が 1024 以上の `Reference` は 400 とする。値は頭の半角の空白とタブだけを削る。同じ名前の見出しが 2 つ在れば後の方を使う。`Script`・`IfGhost`・`X-SSTP-PassThru-*` は例外で、`Script` と `IfGhost` は順に全部、運ぶヘッダは先の方を使う（9.10）。既定の台本が 2 つ在れば先の方を使う（正典に決まりは無い。areka の決め）。
-- **`SEND`・`NOTIFY`**: `Event` と `Script` を写す。イベントの名前が空なら 400。台本も `Event` も `IfGhost` も無ければ 400（6.6）。
+- **`SEND`・`NOTIFY`**: `Event` と `Script` を写す。イベントの名前が空（`str::trim` の後で空。全角の空白だけの名前も含む）なら 400。台本も `Event` も `IfGhost` も無ければ 400（6.6）。
 - **`COMMUNICATE`**: `OnCommunicate` に直す。Reference0 は送り主（`user` と大小を問わず一致すれば `user`）、1 は `Sentence`、2 以降は要求の Reference0 以降。`Sentence` が空なら 400。
 - **`GIVE`**: `Document` は Reference0＝`user`・1＝値の `OnCommunicate`、`Song` は Reference0＝値の `OnMusicPlay`。両方在れば `Document` を使って `Note::SongUnused` を残す。どちらも無ければ 400。
 - **`SecurityOrigin`**: Socket では要求の値、HTTP では `Origin` の値を使う。無ければ kanade が `null` と書く。HTTP の要求の本文の値は使わず、`Note` に名前を残す。
 - **字の検査**: イベントの名前・Reference・送り主・`Surface`・`Marker`・`SecurityOrigin` に CR・LF・NUL が在れば 400。`Script` の中の CR・LF・NUL は、今の `strip_line_breaks` が取り除く。
-- **運ぶヘッダ**: 名前の後ろが空か、空白・`:`・ASCII の外の字を含むか、同じ名前の 2 つ目なら、その行だけを捨てて `Note::PassThruDropped` を残す。
+- **運ぶヘッダ**: 頭を除いた名前が空か、`:` か ASCII の図形文字でない字（空白・制御文字を含む）を含むか、頭をもう 1 度含むか、同じ名前の 2 つ目か、値に CR・LF・NUL が在れば、その行だけを捨てて `Note::PassThruDropped` を残す。`PassThru::new`（`kanade/pass_thru.rs:30`）が断る物を、ここで全部除く。
 - **`Note`** は、使わなかったヘッダの名前・知らない `Option` の語・`SecurityLevel` のほかの値・`Entry` が在ったこと・捨てた運ぶヘッダの名前を持つ。**値は `SecurityLevel` だけを持つ。**1 つの名前は 64 字、1 つの要求は 32 件までで切る。
 - **`OwnedIdText`** は `Debug` を自分で書き、`（省略）` とだけ出す。中身を取り出す関数は `matches(&self, known: &str) -> bool` だけである。
 
@@ -467,14 +468,15 @@ pub enum Command {
     EmptyList,                                // GetHeadlineNameList・GetPluginNameList
 }
 impl Command {
-    pub fn read(command: &str, references: &[String]) -> Result<Command, (Status, &'static str)>;
+    pub fn read(command: &str, references: &[String], level: Level) -> Result<Command, (Status, &'static str)>;
     /// 正典が「リモート不可」とする命令か。
     pub fn local_only(&self) -> bool;
 }
 ```
 
 - `Command[a,b]` は、最初の `[` から最後の `]` までをカンマで分ける。引用符は見ない（正典が、カンマを含む値は `Reference0` 以降で渡すと書く）。
-- 答えが 501 か 420 に決まっている命令と、表に無い命令は、`read` が断りとして返す。
+- **リモート不可の命令**（正典が印を付けた 9 個）: `SetTimeShift`・`Quiet`・`CompressArchive`・`ExtractArchive`・`DumpSurface`・`MoveAsync`・`SetTrayIcon`・`SetTrayBalloon`・`SetProperty`。`Restore` には印が無い。`GetFMO` は断らず、中身を伏せる（要件 15.7）。
+- `read` は、リモート不可の命令が `external` で届いたら 420 とし、次に、答えが 501 か 420 に決まっている命令と表に無い命令を断る（要件 15.7 を先に見る）。
 - 「待つ」の 9 個の命令は、つなぐまで `read` が 501 を返す。つなぐときに `Command` の値にし、`app/sstp/execute.rs` の `match` に腕を足す。
 
 **EXECUTE の命令のうち、働きの無い答えを返す物**
@@ -521,7 +523,7 @@ pub struct SstpCall { pub request: areka_sstp::Request, pub via: areka_sstp::Via
 pub fn sstp_entrance(fallback: &'static Encoding, limit: Duration) -> (SstpPort, Receiver<SstpCall>);
 ```
 
-- 待ちは `bridge.rs` から取り出した `wait` を使う。時間切れは 408、答えずに手放された（終了の途中）は 503 とする。
+- 待ちは `bridge.rs` から取り出した `wait` を使う。送った直後に `delivered()` を呼ぶ所も `bridge.rs` の 1 つの関数に置く（`tick_gate_config_producers_tests.rs` がファイルごとの数を固定している）。時間切れは 408、答えずに手放された（終了の途中）は 503 とする。
 - **記録**: 要求 1 つにつき `sstp_answered` を info で 1 件残す。欄は `sender`・`method`・`command`・`ghost`・`via`・`status`・`reason`・`ignored`（使わなかったヘッダの名前の列）である。断りの理由は `Reply::reason` と `Refusal::reason` から取る。台本・Reference・`ID` の値は載せない。
 - 捨てた運ぶヘッダは `sstp_pass_thru_dropped`（warn・名前だけ）、`SetTimeShift` はエラーログ（宛先 `areka::log::error`）の warn に残す。
 - 応答の置き換えが在れば `sstp_reply_unmappable`（warn）、送れなければ `sstp_reply_unsent`（info）、要求が終わる前に切れたら `sstp_peer_closed`（info）を残す。
@@ -550,7 +552,7 @@ pub fn sstp_entrance(fallback: &'static Encoding, limit: Duration) -> (SstpPort,
 
 - 調べる順は、`gate::check`（403）→ `POST` か（405・`Allow: POST`）→ `Content-Type`（415）→ `Content-Length`（411）である。403 はパスを見る前に、MCP の口と同じ関数で決まる。
 - `Content-Type` は、`;` より前が `text/plain`（大小を区別しない）なら受ける。本文は SSTP の `Charset` で読む。応答の `Content-Type` には `charset` を付ける（`text/plain; charset=<応答の文字コード>`）。ブラウザは `charset` が無いと UTF-8 で読み、Shift_JIS の応答が化けるためである。
-- 本文が 4 MiB を超えたら、HTTP の 200 に SSTP の 413 を載せる。最後の空行が無くても読む。空行の後ろの余分は使わない。
+- 本文が 4 MiB を超えたら、`LINGER_BYTES`・`LINGER_WAIT` の内で残りを読み捨ててから、HTTP の 200 に SSTP の 413 を載せる。最後の空行が無くても読む。空行の後ろの余分は使わない。
 - `Origin` が在れば、このパスの全部の応答に `Access-Control-Allow-Origin: <Origin の値>` と `Vary: Origin` を付ける。`text/plain` の `POST` は事前の確認（`OPTIONS`）が要らない形なので、`OPTIONS` は 405 のままとする。
 - SSTP の `Connection` は見ず、応答にも付けない（`Keep::None`）。
 
@@ -573,7 +575,7 @@ fn answer_elsewhere(reply: ReplyTo<Reply>, work: impl FnOnce() -> Reply + Send +
 
 #### SeatFacts
 
-- 起きた順の席のうち、`seat_ghost(world, seat)` に実行系が在る席と、`ReloadInFlight` か `SwitchInFlight` の印が在る席を数える。印だけの席は `busy` とする。
+- 起きた順の席のうち、`seat_ghost(world, seat)` に実行系が在る席と、`ReloadInFlight` か `SwitchInFlight` の印が在る席を数える。印だけの席は `busy` とする。実行系も印も在る席は `busy` とせず、kanade の `NotAccepted` に任せる。
 - 名前は `SeatGhost::names`、`busy` の席は席の部品 `GhostSeatNames` から取る。`busy` の席の相方側の名前だけは部品に無いので、`GhostSeatCurrent` のフォルダの descript を読む。
 - 窓の番号は `seat_windows(world, seat)` の本体側の窓の `WindowHandle` の下 32 ビットを使う。Windows の窓の番号は 32 ビットに収まる。
 - `displayed` は、交代モードの表示中の席（今の `displayed_seat`）である。
@@ -592,6 +594,7 @@ fn answer_elsewhere(reply: ReplyTo<Reply>, work: impl FnOnce() -> Reply + Send +
 | `Done`（どちらも無い） | 204 |
 | `NotAccepted` | 503 |
 | `Locked` | 409 |
+| `Invalid` | 400 |
 | `Failed`・返信端が落ちた・送れない | 500 |
 
 - `always_translate` が真なら、`notranslate` を偽にして渡す。
@@ -614,7 +617,7 @@ pub(super) fn run_notify_tags(world: &mut World, seat: GhostSeatId, script: &str
 
 - 台本の書きの列 `PropWriteQueue` の送り口は使わない。実行系の外に複製を持つと、終了のときの列の `join` が終わらなくなるためである（`ghost/runtime.rs:448`）。
 - 台本は `areka_parsers::sakura::parse` で読む。`\![parallel]` の印と、ほかのタグと字は読み飛ばす。
-- 順は、イベントの NOTIFY → タグ、とする。kanade が `NotAccepted` か `Locked` と答えたら、タグも実行しない。`Event` が無いときも、イベントと台本の無い依頼を送って受け付けるかを確かめる。
+- 順は、イベントの NOTIFY → タグ、とする。kanade の答えは `later_to_end` で待つ。408 を返した後でも、受け付けられたらタグを実行する。kanade が `NotAccepted` か `Locked` と答えたら、タグも実行しない。`Event` が無いときも、イベントと台本の無い依頼を送って受け付けるかを確かめる。
 - `\![raise]` の返事の台本は、台本の `\![raise]` と同じ決まりで今の台詞を置き換えうる。要求の台本そのものは、台詞を始めない。
 
 #### OwnerLookup
@@ -644,7 +647,8 @@ pub(super) fn owner_of(world: &World, via: &Via, id: &OwnedIdText, seats: &[Seat
 - UUID と metainfo の一覧は、`ghost-uuid` の着地の後に、同じ `list_ghosts` の項目の `Identity::uuid_keys` から作る。名前の一覧と並びがそろう。
 - `SetProperty` は、今の `seat_kvs`（`app/settings/apply.rs:106`）でゴーストの層へ書く。書きが済むまで記憶を閉じない札が付いている。結果: `Written`＝204、`Refused`・`Rejected`・空の値＝400、`Withheld`＝420、`Failed`＝500。
 - `MoveAsync` は、`parse_move_command` の結果を先に見る。パラメータが 1 つも無いか、`MoveNote::MalformedArg`・`UnparsableAxis` が在れば 400 とする。動かすのはスコープ 0 とする（正典に、スコープを選ぶ書き方が無い）。
-- `external` の要求の `local_only` の命令は、何もせずに 420 とする。`readonly::of(world)` が真なら、`DumpSurface` も 420 とする。
+- `readonly::of(world)` が真なら、`DumpSurface` も 420 とする。
+- `SetProperty` と `DumpSurface` は、台本で行ったときと同じ段で、影響の記録に `sstp:<送り主>` の名で残す（MCP の `set_property_impact.rs` と同じ形）。
 - `busy` の席への `EXECUTE` は、席の名前と一覧と版と状態には答え、実行系の要る命令は 503 とする。
 
 #### SurfaceDump
@@ -671,19 +675,20 @@ pub struct SstpEvent { pub name: String, pub references: Vec<String>, pub pass_t
 pub enum SstpOutcome {
     Done { script: Option<String>, headers: Vec<(String, String)> },
     NotAccepted, Locked, Failed,
+    Invalid,                                 // 値の検査で断った。何も送っていない
 }
 ```
 
-`on_receive` は次の順に決める。
+`on_receive` は、`State::sstp_result` を空にし、イベントの値を今の `validate_notify` で調べてから、次の順に決める。検査に落ちれば `Invalid` を返し、何も送らない。**検査の前に送ると、送出の檻が `Failed` を返し、`to_unloading_fault` でゴーストが終わるためである。**
 
 1. `\t` の区間（`sakura-time-critical` の `stage` が `Inside`）で、Owned でも `nobreak` でもなければ `Locked`。`accepts` には足さない。
-2. イベントが在るか、`nobreak` が無いなら、`accepts` が偽のとき `NotAccepted`。`nobreak` の台本だけなら、`is_live_phase` が偽のとき `NotAccepted`（post の `nobreak` と同じ）。
+2. イベントが在るか、`nobreak` が無いなら、`accepts` が偽のとき `NotAccepted`。`nobreak` の台本だけなら、`is_live_phase` が偽のとき `NotAccepted`（post の `nobreak` と同じ）。ただし改行を除いた台本の先頭が `\![parallel]` なら、待つ列に入らずその場で始まるので、`accepts` で決める。
 3. イベントが在れば、`EventId::PassThru` の GET を送り、`NotifyStage` に控える。`notify` なら NOTIFY を送って終わる。
 4. 台本だけなら、今の `on_send` へ渡す。どちらも無ければ何もせず `Done`（空）。
 
-**応答に台本が無いとき**: `on_notify_reply` の「台本なし」の腕で、`SstpAsk::fallback` が在れば取り出して `on_send` へ渡す。`on_send` は翻訳を `translate::defer` で直に頼むので、応答が台本なしでも翻訳される。このとき、`step_with` は応答の元のイベントを出どころ・元のイベント・記録の表示に使わない（`State` の印 `sstp_fell_back` を見る）。要求の台本に、イベントの出どころと Reference を付けないためである。
+**応答に台本が無いとき**: `on_notify_reply` の「台本なし」の腕で、`SstpAsk::fallback`（台本と、その台本の `RequestOrigin`）が在れば取り出し、出どころを下の表の 3 行目の値に替えて `on_send` へ渡す。`on_send` は翻訳を `translate::defer` で直に頼むので、応答が台本なしでも翻訳される。このとき、`step_with` は応答の元のイベントを出どころ・元のイベント・記録の表示に使わない（`State` の印 `sstp_fell_back` を見る）。要求の台本に、イベントの出どころと Reference を付けないためである。
 
-**結果の決め方**: 腕が `State::sstp_result` に置き、殻が依頼の処理の後に取り出す。
+**結果の決め方**: 腕が `State::sstp_result` に置き、殻が依頼の処理の後に取り出す。`on_send` と `on_notify_reply` は MCP と post も使うので、置くのは頼みの送り手が `TalkSender::Sstp` のときだけとする。
 
 | 腕の結果 | 応答の台本 |
 | ---- | ---- |
@@ -797,7 +802,7 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 | ---- | ---- | ---- |
 | `crate-tangle-interface` | この文書の名前のまま書く | 下の対応表の今の名前で書き、同 spec が移す |
 | `balloon-markers` | `SstpAsk::show`・`Waiting::show` に値を入れる | `SstpReceive::show` を持たず、印を渡さない（12.5）。同 spec が `SstpAsk` を直すときに、SSTP の分も埋める |
-| `ghost-communicate` | `AllowCommunicate`・`SpokenKinds::communicate`・`translate_kind`・`Annotated` を使う。`carry_call` の応答も `split_notes` を通ることを確かめる | `AllowCommunicate` と `communicate` の欄を同じ名前で作る。応答の `Marker` と宛先は読まない |
+| `ghost-communicate` | `AllowCommunicate`・`SpokenKinds::communicate`・`translate_kind`・`Annotated` を使う。`carry_call` の応答も `split_notes` を通ることを確かめる。`marker_show` に、下の「足す文」の SSTP の行をこの spec のコードで足す | `AllowCommunicate` と `communicate` の欄を同じ名前で作る。応答の `Marker` と宛先は読まない |
 | `ghost-uuid` | `RunningUuid::uuid` を `GhostFacts::uuid` に、`Identity::uuid_keys` を一覧に使う | `uuid` は `None`・6 つの命令は 501 |
 | `ghost-fmo` | 識別 ID を `owner_of` に、組の中身を `GetFMO` に使う | FMO の ID は一致しない・`GetFMO` は 501 |
 | `sakura-time-critical` | `on_receive` の 1 の段で `stage` を見る | 1 の段を置かない |
@@ -862,7 +867,8 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 | `doc/impact-tiers.md` の「出どころの呼び名」 | `sstp:<送り主>`＝SSTP で届いた台本と、SSTP のイベントへの応答の台本 | 1 |
 | `book/src/options.md`・`claude-desktop.md`・`privacy.md`・`dist/README.txt` | `--sstp-listen` の番号で SSTP も受けること。この PC の中だけであること | 1・3 |
 | 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml`・`assets.toml` | 要件 18.6 の行。`OnSSTPBlacklisting` は送らない理由を `note` に書く | 1〜3 |
-| `.kiro/steering/structure.md`・`tech.md` | クレート `areka-sstp`、`areka-mcp` の依存、tokio の `io-util` | 1 |
+| `.kiro/steering/structure.md`・`tech.md` | クレート `areka-sstp`、`areka-mcp` の依存（「`areka-actor` だけの葉」を直す。`areka-mcp-bridge` も間接に引く）、tokio の `io-util` | 1 |
+| `THIRD-PARTY-NOTICES.md`・`Cargo.lock` | ワークスペースのクレートの一覧が替わるので作り直す | 1 |
 
 **`doc/compat-architecture.md` に書く項目**
 
@@ -905,7 +911,7 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 
 ### Unit Tests（`areka-sstp`・Windows が要らない）
 
-1. **要求の読み**: 同じ中身の UTF-8 と Shift_JIS が同じ値になる。`Charset` が 1 行目でも最後でも同じ。無い `Charset` は渡した文字コードで読む。壊れたバイト・知らない名前・UTF-16 は 400（2.1〜2.6、2.9）。
+1. **要求の読み**: 全角の空白だけのイベント名・制御文字や頭の重なりを持つ運ぶヘッダ・値の中の単独の CR も読みの段で断るか捨てる。同じ中身の UTF-8 と Shift_JIS が同じ値になる。`Charset` が 1 行目でも最後でも同じ。無い `Charset` は渡した文字コードで読む。壊れたバイト・知らない名前・UTF-16 は 400（2.1〜2.6、2.9）。
 2. **誤りの順**: 版・メソッド・必須のヘッダの誤りを組み合わせ、最初の番号だけが返る（2.12）。
 3. **壊れた入力**: 見本の要求を 1 バイトずつ切った物と、1 バイトずつ替えた物の全部で、panic せずに値か断りを返す（10.7）。
 4. **`COMMUNICATE` と `GIVE`**: イベントの名前と Reference の全部（13.1〜13.4、14.1〜14.3）。`Option` の各語と知らない語（8.1、13.9）。
@@ -919,10 +925,10 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 
 1. **受け口**（`mcp/sstp_conn_tests.rs`）: 同じ番号で SSTP と MCP に答える。1 バイトずつ届く要求。`SEND` でも `POST` でもない行が今までどおり HTTP になる。上限・時間切れ・保つ 2 つの要求・17 本目・間の NUL と空行。途中で止まった接続が在っても MCP が答える（1.1、1.2、1.5、2.7、2.8、2.13、4.1〜4.7）。
 2. **橋**: 時間切れは 408、手放しは 503。MCP の今のテストが 1 つも変わらない（10.6、18.2）。
-3. **運行表と殻**（`kanade/schedule/sstp_receive_tests.rs`・`actor_sstp_receive_tests.rs`）: 台本・イベント・切り替えの 3 つで、始めた台本・翻訳・出どころ・種類の語・応答の台本。`nobreak` の列。`external` の応答。`strict`。運ぶヘッダの往復。普段でない相の `NotAccepted`（3.3、3.4、7.2〜7.9、8.2〜8.4、9.1〜9.8、10.3）。
+3. **運行表と殻**（`kanade/schedule/sstp_receive_tests.rs`・`actor_sstp_receive_tests.rs`）: 台本・イベント・切り替えの 3 つで、始めた台本・翻訳・出どころ・種類の語・応答の台本。`nobreak` の列。`external` の応答。`strict`。運ぶヘッダの往復。普段でない相の `NotAccepted`（起動の途中の `nobreak`＋`\![parallel]` を含む）。値の検査に落ちる依頼を直に渡しても、ゴーストが続き `Invalid` が返る。MCP の台本の後の SSTP の応答に、前の台本が混ざらない（3.3、3.4、7.2〜7.9、8.2〜8.4、9.1〜9.8、10.3）。
 4. **中断**: SSTP・MCP・ゴーストの台詞の 3 つで名前が分かれ、置き換えと閉じでは送らない（11.1〜11.6）。
 5. **post と MCP**: 今のテストの期待値を変えずに通る（18.2、18.3）。
-6. **UI の入口**（`app/sstp/*_tests.rs`・偽の kanade）: 420・409・503・500 と、2 体の宛先。`Option: notify` の 6 つのタグと、しないタグ。`SstpShow` の値（5.10、8.5、8.6、10.2、12.1〜12.5）。
+6. **UI の入口**（`app/sstp/*_tests.rs`・偽の kanade）: 420・409・503・500 と、2 体の宛先。`Option: notify` の 6 つのタグと、しないタグ。408 の後に受け付けられたときもタグが動く。`SstpShow` の値（5.10、8.5、8.6、10.2、12.1〜12.5）。
 7. **`EXECUTE`**: 「在る」の命令の中身。書けない名前・空の値・読み取り専用。`DumpSurface` の `prefix` に `..\`・絶対の道・`:` を入れても 1 枚も書かれない（15.2〜15.13）。
 8. **Owned**: 起動と読み直しで値が替わり `uniqueid` が 1 度ずつ届く。Socket の一致・不一致。HTTP では一致しない。trace までの記録に値が無い（17.1〜17.7）。
 9. **HTTP**: 403・405・415・411・200 の中の 413、許可の見出し。403 が MCP のパスと同じ値になる（16.1〜16.8）。
@@ -955,12 +961,13 @@ impl OwnedId { pub fn generate() -> Self; pub fn as_str(&self) -> &str; }
 2. **`Option: notify` の `\![raise]` の返事。**
    - 問題: 要件 8.6 は「今の台詞を替えずに実行する」と書くが、`\![raise]` は GET なので、ゴーストが台本を返すと今の台詞が替わる。
    - この設計の答え: 替わる。タグの実行では替えず、返事の台本は台本の `\![raise]` と同じに扱う。正典の `ValueNotify` も `\![raise]` を許している。
+   - 要件の直し（承認の後に行う）: 8.6 に「`\![raise]` への応答の台本は、台本の `\![raise]` への応答と同じに扱い、今の台詞を替えてよい。」を足す。
 3. **`DumpSurface` の負の座標。**
    - 問題: 正典は、`ゼロ位置切り出し` を省くと負の座標の部分も出す。areka の合成は初めから切る。
    - この設計の答え: 切ったまま出し、正典との差として記録する。直すには合成の層の外形の決まりを変える必要が在る。
 4. **段ごとに PR を分けるか。**
    - 問題: 進め方の決まりは「1 つの spec に 1 つの PR」である。段で着地させるなら、3 本に分けることになる。
-   - この設計の答え: どちらでも成り立つ。段 1 を早く使えるようにするなら分ける。
+   - この設計の答え: 1 本にする。`main` へ入る道は spec を閉じる手順だけで、段だけを入れる手順が無い。段 1 を早く使いたくなったら、その手順を先に決める。
 5. **`external` の `EXECUTE` の読みの命令。**
    - 問題: `GetProperty` と一覧は、正典がリモート不可としていないので、`Origin` の無い HTTP の要求にも答える。入っているゴーストの名前などが、`Origin` を付けない手元の道具に渡る。
    - この設計の答え: 正典どおりに答える。Web ページは `Origin` の検査で断られるので、渡る相手はこの PC の中だけである。
