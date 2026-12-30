@@ -1,6 +1,7 @@
 //! サーフェスが参照するキーフレームの行を読み、ブレスごとに相手へまとめる。
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::mem::discriminant;
 use std::sync::Arc;
 
 use areka_emo_atlas::SetId;
@@ -9,6 +10,7 @@ use areka_parsers::shell::{
 };
 
 use super::definition::{KeyframeDef, RowFault};
+use super::fold::{Folded, KeyframeFold, ShellKeyframes};
 use super::issue::{KeyframeFault, KeyframeIssue, names_in_record};
 use super::play::{PlayOptions, read_play_options, read_transform_origin};
 use super::table::{KeyframeBody, KeyframeTable};
@@ -19,7 +21,7 @@ use crate::method::is_implemented_name;
 const OWN_SHELL: SetId = SetId(0);
 
 /// シェル 1 つ（借りた分も含む）の参照を定義に解くときに、見てよい名前の数の合計。
-const MAX_EXPANDED_NAMES: usize = 1 << 18;
+pub(super) const MAX_EXPANDED_NAMES: usize = 1 << 18;
 
 /// シェル全部で見た名前の数。`MAX_EXPANDED_NAMES` を、それぞれの上限にする。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -179,6 +181,39 @@ impl KeyframeReading {
     pub(super) fn append(&self, at: usize) -> Option<(CopiedFrom, &ReadBlock)> {
         written_block(&self.copied.appends, &self.appends, at)
     }
+
+    /// 割り当てを始める。参照と名前の行がどのブレスにも無ければ `None`。
+    pub(crate) fn fold(&self) -> Option<KeyframeFold<'_>> {
+        let any = !(self.surfaces.is_empty() && self.appends.is_empty());
+        any.then(|| KeyframeFold::new(self, MAX_EXPANDED_NAMES - self.expanded.accepted))
+    }
+
+    /// 表・割り当てた結果・記録を 1 つにまとめる。`folded` が `None` でも、定義の記録は返る。
+    ///
+    /// 記録は、書いたシェル、行の番号の順に並べる。
+    pub(crate) fn finish(self, folded: Option<Folded>) -> (ShellKeyframes, Vec<KeyframeIssue>) {
+        let mut issues = self.issues;
+        let mut surfaces = BTreeMap::new();
+        if let Some(folded) = folded {
+            surfaces = folded.surfaces;
+            let key =
+                |issue: &KeyframeIssue| (issue.shell, issue.row.line, discriminant(&issue.fault));
+            let read: HashMap<_, _> = issues
+                .iter()
+                .enumerate()
+                .map(|(at, one)| (key(one), at))
+                .collect();
+            for issue in folded.issues {
+                match read.get(&key(&issue)) {
+                    Some(&at) => issues[at].fault = issue.fault,
+                    None => issues.push(issue),
+                }
+            }
+        }
+        issues.sort_by_key(|issue| (issue.shell, issue.row.line));
+        let tables = self.tables;
+        (ShellKeyframes { tables, surfaces }, issues)
+    }
 }
 
 /// 写しの対応に無いブレスは、自前の同じ添字とみなす。
@@ -326,7 +361,8 @@ pub(super) fn merge_rows(rows: &[&ReadRow]) -> (TargetKeyframes, Vec<LostInRow>)
     for (row, lost) in rows.iter().zip(&mut lost).rev() {
         for applied in row.applied.iter().rev() {
             let def = applied.def();
-            if seen.insert((def.shell, &*def.name)) {
+            // 1 つの読み取りの中では、シェルと名前が同じ定義は 1 つの実体を分け合う。
+            if seen.insert(Arc::as_ptr(def)) {
                 target.applied.push(applied.clone());
             } else {
                 lost.defs.push(def.name.clone());

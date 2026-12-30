@@ -4,81 +4,109 @@ use super::*;
 
 use std::collections::HashSet;
 
-use areka_parsers::shell::{DefRef, Shell, ShellText, parse_all};
+use areka_parsers::shell::{
+    AppendTarget, DefRef, Shell, ShellText, Surface, SurfaceAppend, parse_all,
+};
 
 use super::super::applied::{CopiedBraces, CopiedFrom, KeyframeSource};
+use super::super::issue::KeyframeFault;
 use super::super::values::{Length, LengthUnit};
 use crate::fold::expand_targets;
 use crate::world::EmoWorld;
 
-const OWN: SetId = SetId(0);
-const LENDER: SetId = SetId(1);
+pub(super) const OWN: SetId = SetId(0);
+pub(super) const LENDER: SetId = SetId(1);
 
-fn key(number: u32, nth: u32) -> ElementKey {
+pub(super) fn key(number: u32, nth: u32) -> ElementKey {
     ElementKey { number, nth }
 }
 
-fn brace(heading: &str, rows: &[&str]) -> String {
+pub(super) fn brace(heading: &str, rows: &[&str]) -> String {
     format!("{heading}\n{{\n{}\n}}\n", rows.join("\n"))
 }
 
-/// 相手のブレスを後ろに足し、読む順は相手を先にしたシェルと、その元の位置の表。
+/// 相手のブレスを番号ごとに後ろへ写し、読む順は相手を先にしたシェルと、その元の位置の表。
 fn weave(own: &Shell, lender: &Shell) -> (Shell, CopiedBraces) {
     let mut woven = own.clone();
-    let (surfaces, appends) = (own.surfaces.len(), own.appends.len());
-    woven.surfaces.extend(lender.surfaces.iter().cloned());
-    woven.appends.extend(lender.appends.iter().cloned());
-    let copy = |start: usize, count: usize| {
-        let from = |at| CopiedFrom { shell: LENDER, at };
-        (0..count).map(|at| (start + at, from(at))).collect()
-    };
-    let copied = CopiedBraces {
-        surfaces: copy(surfaces, lender.surfaces.len()),
-        appends: copy(appends, lender.appends.len()),
-    };
-    let lent = lender.definitions.iter().map(|def| match *def {
-        DefRef::Surface(at) => DefRef::Surface(surfaces + at),
-        DefRef::Append(at) => DefRef::Append(appends + at),
-        other => other,
-    });
-    woven.definitions = lent.chain(own.definitions.iter().copied()).collect();
+    let mut copied = CopiedBraces::default();
+    let mut lent = Vec::new();
+    for def in &lender.definitions {
+        let (DefRef::Surface(at) | DefRef::Append(at)) = *def else {
+            continue;
+        };
+        let from = CopiedFrom { shell: LENDER, at };
+        let is_surface = matches!(def, DefRef::Surface(_));
+        let targets = match is_surface {
+            true => &lender.surfaces[at].targets,
+            false => &lender.appends[at].targets,
+        };
+        for id in expand_targets(targets) {
+            let targets = vec![AppendTarget::Single(id)];
+            if is_surface {
+                let copy = woven.surfaces.len();
+                let brace = lender.surfaces[at].clone();
+                woven.surfaces.push(Surface { targets, ..brace });
+                copied.surfaces.insert(copy, from);
+                lent.push(DefRef::Surface(copy));
+            } else {
+                let copy = woven.appends.len();
+                let brace = lender.appends[at].clone();
+                woven.appends.push(SurfaceAppend { targets, ..brace });
+                copied.appends.insert(copy, from);
+                lent.push(DefRef::Append(copy));
+            }
+        }
+    }
+    lent.append(&mut woven.definitions);
+    woven.definitions = lent;
     (woven, copied)
 }
 
-struct Assigned {
-    surfaces: BTreeMap<u32, SurfaceKeyframes>,
-    merged: BTreeMap<(SetId, usize, MergedKind), MergedIssue>,
+/// 記録の（書いたシェル, 行の番号, 種類, 一番小さいサーフェスと個数）。
+pub(super) type Record = (SetId, usize, KeyframeFault, Option<(u32, u32)>);
+
+pub(super) struct Assigned {
+    pub(super) keyframes: ShellKeyframes,
+    pub(super) issues: Vec<KeyframeIssue>,
 }
 
 impl Assigned {
+    pub(super) fn surface(&self, id: u32) -> &SurfaceKeyframes {
+        self.keyframes.surface(id).unwrap()
+    }
+
     /// サーフェスの element の（鍵, 固有名）。
     fn names(&self, id: u32) -> Vec<(ElementKey, Option<&str>)> {
-        let elements = self.surfaces[&id].elements.iter();
+        let elements = self.surface(id).elements.iter();
         elements.map(|(&k, e)| (k, e.name.as_deref())).collect()
     }
 
     fn element(&self, id: u32, number: u32, nth: u32) -> &TargetKeyframes {
-        &self.surfaces[&id].elements[&key(number, nth)].target
+        &self.surface(id).elements[&key(number, nth)].target
     }
 
     fn named(&self, id: u32, name: &str) -> Vec<NamedTarget> {
-        self.surfaces[&id].named(name).collect()
+        self.surface(id).named(name).collect()
     }
 
-    /// 固有名を採られた行の（書いたシェル, 行の番号, 名前, サーフェス）。
-    fn taken(&self) -> Vec<(SetId, usize, String, Vec<u32>)> {
-        let merged = self.merged.iter();
-        merged
-            .map(|(&(shell, line, kind), issue)| {
-                assert_eq!((kind, issue.row.line), (MergedKind::NameTaken, line));
-                let surfaces = issue.surfaces.iter().copied().collect();
-                (shell, line, issue.names.join("|"), surfaces)
+    pub(super) fn records(&self) -> Vec<Record> {
+        let issues = self.issues.iter();
+        issues
+            .map(|issue| {
+                let surfaces = issue.surfaces.map(|found| (found.first, found.count));
+                (issue.shell, issue.row.line, issue.fault.clone(), surfaces)
             })
             .collect()
     }
 }
 
-fn assign_lent(own: &str, lender: &str) -> Assigned {
+/// 固有名 `name` を先の行に採られた記録。
+fn taken(shell: SetId, line: usize, name: &str, first: u32, count: u32) -> Record {
+    let fault = KeyframeFault::NameTaken(name.to_string());
+    (shell, line, fault, Some((first, count)))
+}
+
+pub(super) fn assign_lent(own: &str, lender: &str) -> Assigned {
     let [own, lender]: [ShellText; 2] = [parse_all(own), parse_all(lender)];
     let (shell, copied) = weave(&own.shell, &lender.shell);
     let sources = [&own, &lender].map(|text| KeyframeSource {
@@ -86,7 +114,12 @@ fn assign_lent(own: &str, lender: &str) -> Assigned {
         shell: &text.shell,
     });
     let reading = KeyframeReading::new(&sources, copied);
-    let mut fold = KeyframeFold::new(&reading);
+    let folded = reading.fold().map(|fold| walk(fold, &shell));
+    let (keyframes, issues) = reading.finish(folded);
+    Assigned { keyframes, issues }
+}
+
+fn walk(mut fold: KeyframeFold<'_>, shell: &Shell) -> Folded {
     let mut animations: HashMap<u32, HashSet<u32>> = HashMap::new();
     for def in &shell.definitions {
         let (block, targets, elements, written) = match *def {
@@ -112,27 +145,20 @@ fn assign_lent(own: &str, lender: &str) -> Assigned {
             known.extend(written.iter().map(|animation| animation.id));
         }
     }
-    let KeyframeFold {
-        surfaces, merged, ..
-    } = fold;
-    let surfaces = surfaces.into_iter();
-    Assigned {
-        surfaces: surfaces.map(|(id, state)| (id, state.keyframes)).collect(),
-        merged,
-    }
+    fold.into_folded()
 }
 
-fn assign(text: &str) -> Assigned {
+pub(super) fn assign(text: &str) -> Assigned {
     assign_lent(text, "")
 }
 
 /// 当てる定義の名前。
-fn applied(target: &TargetKeyframes) -> Vec<&str> {
+pub(super) fn applied(target: &TargetKeyframes) -> Vec<&str> {
     let defs = target.applied.iter();
     defs.map(|applied| &*applied.def().name).collect()
 }
 
-fn origin(px: f64) -> Option<[Length; 2]> {
+pub(super) fn origin(px: f64) -> Option<[Length; 2]> {
     let unit = LengthUnit::Px;
     Some([Length { value: px, unit }, Length { value: px, unit }])
 }
@@ -151,7 +177,7 @@ fn the_row_read_first_takes_the_name_and_the_loser_keeps_the_rest() {
             [(key(1, 0), None), (key(2, 0), Some("腕"))],
             "{text}"
         );
-        assert_eq!(found.taken(), [(OWN, line, "腕".into(), vec![0])]);
+        assert_eq!(found.records(), [taken(OWN, line, "腕", 0, 1)]);
         assert_eq!(found.named(0, "腕"), [NamedTarget::Element(key(2, 0))]);
         assert_eq!(applied(found.element(0, 2, 0)), ["hop"]);
         assert_eq!(applied(found.element(0, 1, 0)), ["swing"]);
@@ -201,7 +227,7 @@ fn a_key_is_the_position_the_row_has_in_the_folded_surface() {
             *count += 1;
         }
         assert_eq!(expected.len(), rows);
-        let elements = found.surfaces[&id].elements.iter();
+        let elements = found.surface(id).elements.iter();
         let read: BTreeMap<_, _> = elements
             .map(|(&key, element)| {
                 let [x, _] = element.target.transform_origin.unwrap();
@@ -210,7 +236,7 @@ fn a_key_is_the_position_the_row_has_in_the_folded_surface() {
             .collect();
         assert_eq!(read, expected, "サーフェス {id}");
     }
-    assert!(!found.surfaces.contains_key(&9));
+    assert_eq!(found.keyframes.surface(9), None);
 }
 
 #[test]
@@ -235,7 +261,8 @@ fn a_row_is_in_the_table_when_it_has_a_name_an_origin_or_a_reference() {
     );
     assert_eq!(*found.element(0, 1, 0), TargetKeyframes::default());
     assert_eq!(found.element(0, 2, 0).transform_origin, origin(2.0));
-    assert!(found.merged.is_empty());
+    let missing = KeyframeFault::MissingName(vec!["無".to_string()]);
+    assert_eq!(found.records(), [(OWN, 7, missing, None)]);
 }
 
 #[test]
@@ -253,7 +280,7 @@ fn names_clash_only_within_a_surface_and_only_when_spelled_the_same() {
     assert_eq!(found.names(1), [(key(0, 0), Some("arm"))]);
     assert_eq!(found.named(0, "Arm"), [NamedTarget::Element(key(1, 0))]);
     assert_eq!(found.named(0, "ARM"), []);
-    assert!(found.merged.is_empty());
+    assert!(found.records().is_empty());
 }
 
 #[test]
@@ -270,7 +297,7 @@ fn a_number_listed_twice_does_not_clash_with_itself() {
         ]
     );
     assert_eq!(applied(found.element(0, 1, 1)), ["hop"]);
-    assert!(found.merged.is_empty());
+    assert!(found.records().is_empty());
 }
 
 #[test]
@@ -283,7 +310,7 @@ fn a_row_that_loses_in_many_surfaces_is_found_once_with_all_of_them() {
                 &[row, "element1,overlay,a.png,0,0,--name,足"],
             )),
     );
-    assert_eq!(found.taken(), [(OWN, 7, "腕".into(), (5..=99).collect())]);
+    assert_eq!(found.records(), [taken(OWN, 7, "腕", 5, 95)]);
 }
 
 #[test]
@@ -298,7 +325,7 @@ fn an_animation_number_that_already_exists_drops_the_later_name_and_references()
         rows.join("\n")
     };
     let animation = |found: &Assigned, id: u32| {
-        let animation = found.surfaces[&id].animations.get(&10)?;
+        let animation = found.keyframes.surface(id)?.animations.get(&10)?;
         let applied = applied(&animation.target).join("|");
         Some((animation.name.as_deref().map(str::to_string), applied))
     };
@@ -316,7 +343,7 @@ fn an_animation_number_that_already_exists_drops_the_later_name_and_references()
     assert_eq!(found.named(0, "後"), []);
     assert_eq!(animation(&found, 1), None);
     assert_eq!(animation(&found, 2), is("後", "swing"));
-    assert!(found.merged.is_empty());
+    assert_eq!(found.records(), [(OWN, 14, KeyframeFault::NoPattern, None)]);
 }
 
 #[test]
@@ -345,7 +372,7 @@ fn a_name_leads_to_the_element_or_else_to_every_animation_by_number() {
         [4, 12, 30].map(NamedTarget::Animation)
     );
     assert_eq!(found.named(0, "腕"), [NamedTarget::Element(key(5, 0))]);
-    let kept = &found.surfaces[&0].animations[&7];
+    let kept = &found.surface(0).animations[&7];
     assert_eq!(kept.name.as_deref(), Some("腕"));
 }
 
@@ -361,9 +388,9 @@ fn a_reference_the_holder_cannot_take_is_passed_through() {
                 ],
             )),
     );
-    let animation = &found.surfaces[&0].animations[&1];
+    let animation = &found.surface(0).animations[&1];
     assert_eq!(applied(&animation.target), ["絵", "hop"]);
-    assert!(found.merged.is_empty());
+    assert!(found.records().is_empty());
 }
 
 #[test]
@@ -387,10 +414,7 @@ fn a_lender_takes_the_name_before_the_own_row_even_on_the_same_line_number() {
     assert_eq!(applied(found.element(0, 1, 0)), ["swing"]);
     assert_eq!(found.element(0, 5, 2).transform_origin, origin(1.0));
     assert_eq!(
-        found.taken(),
-        [
-            (OWN, 3, "腕".into(), vec![0]),
-            (LENDER, 7, "腕".into(), vec![0]),
-        ]
+        found.records(),
+        [taken(OWN, 3, "腕", 0, 1), taken(LENDER, 7, "腕", 0, 1),]
     );
 }
