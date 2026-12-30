@@ -779,7 +779,7 @@ pub enum NamedTarget { Element(ElementKey), Animation(u32) }
 
 impl SurfaceKeyframes {
     /// element が在ればそれだけ。無ければ、その名前のアニメーションを番号の小さい順に全部。
-    pub fn named(&self, name: &str) -> impl Iterator<Item = NamedTarget> + '_;
+    pub fn named(&self, name: &str) -> impl Iterator<Item = NamedTarget>;
 }
 
 /// 読み込んだシェルのキーフレームの全部。`default()` の `tables` は、既定の表 1 つ。
