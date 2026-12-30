@@ -14,7 +14,7 @@
 use super::boxes::{BoxDefinition, transcribe_block};
 use super::cursor::{CursorBrace, cursor_brace};
 use super::decode::{Reading, decode_token, empty_shell};
-use super::keyframe_lines::{KeyframeText, keyframe_brace};
+use super::keyframe_lines::{KeyframeBlock, KeyframeText, keyframe_block, keyframe_brace};
 use super::lender::LentText;
 use super::lexer::{Token, lex_with_lines};
 use super::model::{Shell, ShellIssue};
@@ -36,7 +36,7 @@ pub struct ShellText {
     pub cursor_braces: Vec<CursorBrace>,
     /// tooltipブレスの転記（行は原文のまま・登場順）。
     pub tooltip_braces: Vec<TooltipBrace>,
-    /// キーフレームのブレスの転記（行の番号と原文つき・登場順）。
+    /// キーフレームのブレスと、サーフェスのブレスの参照・名前の行の転記（行の番号と原文つき・登場順）。
     pub keyframes: KeyframeText,
     /// 読みで飛ばした・区切り直した崩れ（登場順）。記録は読み込む側が出す。
     pub issues: Vec<ShellIssue>,
@@ -59,6 +59,7 @@ pub fn parse_all(input: &str) -> ShellText {
     let mut tooltip_braces = Vec::new();
     let mut keyframes = KeyframeText::default();
     for token in &tokens {
+        let (surfaces, appends) = (shell.surfaces.len(), shell.appends.len());
         decode_token(&mut shell, token, &mut reading);
         match token {
             Token::Brace { header, body } => {
@@ -68,6 +69,20 @@ pub fn parse_all(input: &str) -> ShellText {
                 if let Some(lines) = brace_lines.next() {
                     tooltip_braces.extend(tooltip_brace(header, lines));
                     keyframes.braces.extend(keyframe_brace(header, lines));
+                    let (in_surfaces, in_appends) = (
+                        shell.surfaces.len() > surfaces,
+                        shell.appends.len() > appends,
+                    );
+                    if in_surfaces || in_appends {
+                        let block = keyframe_block(header, body, lines, &mut keyframes);
+                        if block != KeyframeBlock::default() {
+                            if in_surfaces {
+                                keyframes.surfaces.insert(surfaces, block);
+                            } else {
+                                keyframes.appends.insert(appends, block);
+                            }
+                        }
+                    }
                 }
             }
             Token::TopLevel(_) => {}

@@ -381,7 +381,8 @@ pub struct KeyframeText {
 - `parse_all` は `decode_token` の前後で `shell.surfaces.len()`・`shell.appends.len()` を比べ、増えた方の最後の位置を鍵にする。番号が 1 つも読めない見出しのブレスは今の `UnreadableNumber` が記録するので、ここでも写さない。
 - サーフェスの行と `animation*.keyframe` の行は、頭の `keyframe` を `OptionWord { name: "--keyframe", … }` に直して写す。読む側は 3 か所を同じ形で受け取る。
 - `nth` は、キーフレームのオプションが無い行も、描けない語（`blend-*` など）の行も数える。描く側と同じ数え方にするためである。描画メソッドが画像の語でない行と、番号が読めない行は `Element` にならないので数えない。
-- `animation*` の番号が読めない行は `decode_animations` が既に記録しているので、写さない。
+- 字句の段は `[...]` の中のカンマで欄を分けないので、サーフェスの `keyframe` の行と、`animation*.keyframe`・`animation*.name` の行も、element の行のオプションと同じく `[...]` の中のカンマで割り直してから読む。
+- `animation*` の番号が読めない行は `decode_animations` が既に記録しているので、写さない。ただし `decode_animations` は小文字の `animation` で始まる行しか記録しない。`Animation99999999999.keyframe` のように `animation` に大文字を含み、番号が数字だけで桁があふれる `keyframe` の行は、`miscased_rows` に入れる。
 - `KeyframeBlock::drop_element(&mut self, number: u32, nth: u32)` は、element の行 1 つを `Element` の列から外したときに呼ぶ。その行を除き、同じ番号の後の行の `nth` を 1 つ詰める。相手のフォルダの外を指す絵の行を落とす `drop_outside_pictures` が使う。
 - `own` に入れるのは、最初の欄が `keyframe` と完全に一致する行。英字の大小だけが違う行（`Keyframe,…`・`animation10.Keyframe,…`・`Animation10.keyframe,…`）は `miscased_rows` に入れる。`animation*.Name` は写さない（要件 14.2）。`animation*.name`・`animation*.keyframe` では `saw_modern` を呼ばない（要件 10.6）。
 
