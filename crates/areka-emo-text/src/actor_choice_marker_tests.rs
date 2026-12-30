@@ -14,6 +14,7 @@ use super::present_frame;
 use crate::canvas::ResidentContent;
 use crate::color::{ChoicePaint, Rgb};
 use crate::place::{PlaceKey, TextPlace};
+use crate::writing::WritingMode;
 
 const IMAGE: (u32, u32) = (300, 100);
 const RED: Rgb = (255, 0, 0);
@@ -88,11 +89,15 @@ impl Scene {
 
     /// [`DEFINITION`] の普通のバルーン。
     fn balloon(script: &str) -> Scene {
+        Scene::balloon_of(DEFINITION, script)
+    }
+
+    fn balloon_of(definition: &str, script: &str) -> Scene {
         Scene::new(script, |rig, binding| {
             rig.runtime.borrow_mut().register_actor_binding(
                 ActorKey::from("0"),
                 binding,
-                &parse_str(DEFINITION, None),
+                &parse_str(definition, None),
             );
             balloon("0")
         })
@@ -100,9 +105,13 @@ impl Scene {
 
     /// [`DEFINITION`] を書いた、普通のバルーンと同じ大きさの箱 a（サーフェス 0）。
     fn boxed(script: &str) -> Scene {
+        Scene::boxed_of(DEFINITION, script)
+    }
+
+    fn boxed_of(definition: &str, script: &str) -> Scene {
         Scene::new(script, |rig, _| {
             let layout = box_layout(&format!(
-                "balloon.a\n{{\nsize,{},{}\n{DEFINITION}}}\nsurface0\n{{\nelement1,balloon,a,0,0\n}}\n",
+                "balloon.a\n{{\nsize,{},{}\n{definition}}}\nsurface0\n{{\nelement1,balloon,a,0,0\n}}\n",
                 IMAGE.0, IMAGE.1
             ));
             let name = box_name(&layout, 0, "a");
@@ -167,6 +176,21 @@ impl Scene {
         let rt = self.rig.runtime.borrow();
         let surface = rt.surface_at(&self.place).expect("供給面");
         surface.read_back(&self.rig.world).expect("read_back")
+    }
+
+    /// 選択肢の列の番号 `ordinal` のクリックを受ける矩形（行ごと）。
+    fn hit_rects(&self, ordinal: usize) -> Vec<Area> {
+        let rt = self.rig.runtime.borrow();
+        let rows = rt.choice_hit_rows_at(&self.place).iter();
+        rows.filter(|row| row.ordinal == ordinal)
+            .map(|row| {
+                let r = row.rect;
+                [r.left, r.top, r.right, r.bottom].map(|edge| {
+                    assert_eq!(edge.fract(), 0.0, "前提: 画素の境の矩形 {r:?}");
+                    edge as u32
+                })
+            })
+            .collect()
     }
 }
 
@@ -404,4 +428,256 @@ fn a_hovered_anchor_ignores_every_script_override() {
             [PLAIN, choice_selected],
         ]
     );
+}
+
+/// 左・上・右・下（右と下は含まない）。
+type Area = [u32; 4];
+
+const MODES: [(WritingMode, &str); 3] = [
+    (WritingMode::HorizontalTb, "horizontal_tb"),
+    (WritingMode::VerticalRl, "vertical_rl"),
+    (WritingMode::VerticalLr, "vertical_lr"),
+];
+
+/// 形状の名前と、矩形・下線の有無。
+const SHAPES: [(&str, bool, bool); 4] = [
+    ("square", true, false),
+    ("underline", false, true),
+    ("square+underline", true, true),
+    ("none", false, false),
+];
+
+const FONT: Rgb = (1, 2, 3);
+
+/// [`DEFINITION`] の色のまま、書字方向と 2 つの状態の形状を替えた定義。
+fn shaped(mode: &str, selected: &str, idle: &str) -> String {
+    let colors = DEFINITION.replace("style,underline", &format!("style,{idle}"));
+    format!(
+        "{colors}writing_mode,{mode}\nfont.height,20\ncursor.style,{selected}
+cursor.notselect.brush.color.r,160\ncursor.notselect.brush.color.g,170\ncursor.notselect.brush.color.b,180
+"
+    )
+}
+
+/// [`shaped`] の定義で、形状に在る物だけを描く（選択中, 非選択中）の印。
+fn shaped_paints((_, rect, line): (&str, bool, bool)) -> (ChoicePaint, ChoicePaint) {
+    let paint = |fill, pen, text| ChoicePaint {
+        fill: rect.then_some(fill),
+        frame: rect.then_some(pen),
+        underline: line.then_some(pen),
+        text: Some(text),
+    };
+    (
+        paint((10, 20, 30), (40, 50, 60), (70, 80, 90)),
+        paint((160, 170, 180), (100, 110, 120), (130, 140, 150)),
+    )
+}
+
+/// 印の無い同じ字の面から取った、字の濃さと作者の下線の濃さ。
+struct Ground {
+    glyphs: Vec<u8>,
+    line: Vec<u8>,
+}
+
+impl Ground {
+    /// `rects` は `text` の行ごとの範囲。下線はその下側（縦書きは左側）の半分に、端から端まで在る。
+    fn new((mode, name): (WritingMode, &str), text: &str, rects: &[Area]) -> Ground {
+        let alphas = |tag: &str| -> Vec<u8> {
+            let definition = shaped(name, "none", "none");
+            let mut scene = Scene::balloon_of(&definition, &format!(r"\0{tag}{text}"));
+            scene.play_out();
+            scene.shoot();
+            let shot = scene.pixels();
+            shot.as_chunks::<4>().0.iter().map(|px| px[3]).collect()
+        };
+        let glyphs = alphas("");
+        let mut line = alphas(r"\f[underline,1]");
+        for (lined, glyph) in line.iter_mut().zip(&glyphs) {
+            if lined == glyph {
+                *lined = 0;
+            }
+        }
+        let solid = |x: u32, y: u32| line[(y * IMAGE.0 + x) as usize] == 255;
+        for &[l, t, r, b] in rects {
+            let through = match mode {
+                WritingMode::HorizontalTb => {
+                    (l..r).all(|x| ((t + b) / 2..b).any(|y| solid(x, y)))
+                        && !(l..r).any(|x| (t..(t + b) / 2).any(|y| solid(x, y)))
+                }
+                _ => {
+                    (t..b).all(|y| (l..(l + r) / 2).any(|x| solid(x, y)))
+                        && !(t..b).any(|y| ((l + r) / 2..r).any(|x| solid(x, y)))
+                }
+            };
+            assert!(through, "前提: {name} {:?} の下線の側", [l, t, r, b]);
+        }
+        Ground { glyphs, line }
+    }
+
+    /// 面の全部の画素が、`markers`（行ごとの矩形と印・後ろが上）から決まる色かを確かめる。
+    /// `underlined` は作者かアンカーの下線の在る範囲。字の縁の画素だけは、在ることだけを見る。
+    fn assert_painted(
+        &self,
+        what: &str,
+        pixels: &[u8],
+        markers: &[(&[Area], ChoicePaint)],
+        underlined: &[Area],
+    ) {
+        let inside = |[l, t, r, b]: Area, x: u32, y: u32| l <= x && x < r && t <= y && y < b;
+        assert_eq!(pixels.len(), (IMAGE.0 * IMAGE.1 * 4) as usize, "面の寸");
+        for (at, got) in pixels.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (at as u32 % IMAGE.0, at as u32 / IMAGE.0);
+            let (mut below, mut text, mut pen) = (None, FONT, None);
+            for (areas, paint) in markers {
+                for &[l, t, r, b] in areas.iter().filter(|a| inside(**a, x, y)) {
+                    let edge = x == l || x + 1 == r || y == t || y + 1 == b;
+                    below = paint.frame.filter(|_| edge).or(paint.fill).or(below);
+                    text = paint.text.unwrap_or(text);
+                    pen = paint.underline.or(pen);
+                }
+            }
+            if underlined.iter().any(|a| inside(*a, x, y)) {
+                pen = pen.or(Some(text));
+            }
+            let (over, cover) = match (self.line[at], pen, self.glyphs[at]) {
+                (line @ 1.., Some(pen), _) => (pen, line),
+                (_, _, glyph) => (text, glyph),
+            };
+            if cover == self.glyphs[at] && (1..255).contains(&cover) {
+                assert_ne!(got[3], 0, "{what}: ({x}, {y}) 字の縁");
+                continue;
+            }
+            let bgra = |(r, g, b): Rgb| [b, g, r, 255].map(f32::from);
+            let (over, below) = (bgra(over), below.map_or([0.0; 4], bgra));
+            let cover = f32::from(cover) / 255.0;
+            // 半分だけ掛かる線の縁は、重ねの丸めの分だけ許す。
+            let slack = if cover.fract() == 0.0 { 0.0 } else { 1.5 };
+            for ((over, below), got) in over.iter().zip(below).zip(got) {
+                let want = over * cover + below * (1.0 - cover);
+                assert!(
+                    (want - f32::from(*got)).abs() <= slack,
+                    "{what}: ({x}, {y}) の BGRA の {got} が {want} でない"
+                );
+            }
+        }
+    }
+}
+
+/// 4 つの形状が、選択中と非選択中のどちらでも、クリックを受ける矩形の塗りと内側 1 画素の枠・
+/// 作者の下線と同じ所の下線だけを自分の色で描く。形状に無い物と、印の外には何も描かない。箱でも同じ。
+#[test]
+fn every_shape_paints_exactly_its_parts_in_both_states_and_every_direction() {
+    let script = r"\0\s[0]・\q[・・,a]・\q[・,b]・";
+    for mode in MODES {
+        let areas = match mode.0 {
+            WritingMode::HorizontalTb => [[20, 0, 60, 20], [80, 0, 100, 20]],
+            WritingMode::VerticalRl => [[280, 20, 300, 60], [280, 80, 300, 100]],
+            WritingMode::VerticalLr => [[0, 20, 20, 60], [0, 80, 20, 100]],
+        };
+        let ground = Ground::new(mode, "・・・・・・", &areas);
+        for shape in SHAPES {
+            let definition = shaped(mode.1, shape.0, shape.0);
+            let mut scenes = vec![("普通のバルーン", Scene::balloon_of(&definition, script))];
+            if shape.0 == "square+underline" {
+                scenes.push(("箱", Scene::boxed_of(&definition, script)));
+            }
+            let (selected, idle) = shaped_paints(shape);
+            for (place, mut scene) in scenes {
+                scene.play_out();
+                for (hover, paints) in [
+                    (None, [idle, idle]),
+                    (Some(0), [selected, idle]),
+                    (Some(1), [idle, selected]),
+                ] {
+                    scene.hovered(hover);
+                    let what = format!("{place} {} {} {hover:?}", mode.1, shape.0);
+                    let rects = [0, 1].map(|ordinal| scene.hit_rects(ordinal));
+                    assert_eq!(rects, areas.map(|area| vec![area]), "{what}: 当たり");
+                    let markers = [(&rects[0][..], paints[0]), (&rects[1][..], paints[1])];
+                    ground.assert_painted(&what, &scene.pixels(), &markers, &[]);
+                }
+            }
+        }
+    }
+}
+
+/// 折り返した選択肢は、どちらの行にも、閉じた枠と塗りと下線を描く。
+#[test]
+fn a_wrapped_choice_is_marked_on_each_row() {
+    let shape = SHAPES[2];
+    let (selected, idle) = shaped_paints(shape);
+    for mode in MODES {
+        let fits = match mode.0 {
+            WritingMode::HorizontalTb => IMAGE.0,
+            _ => IMAGE.1,
+        } / 20;
+        let label = "・".repeat(fits as usize);
+        let script = format!(r"\0・\q[{label},a]");
+        let mut scene = Scene::balloon_of(&shaped(mode.1, shape.0, shape.0), &script);
+        scene.play_out();
+        scene.shoot();
+        let rects = scene.hit_rects(0);
+        assert_eq!(rects.len(), 2, "前提: {} 2 行に折り返す {rects:?}", mode.1);
+        let ground = Ground::new(mode, &format!("・{label}"), &rects);
+        for (hover, paint) in [(None, idle), (Some(0), selected)] {
+            scene.hovered(hover);
+            let what = format!("{} {hover:?}", mode.1);
+            ground.assert_painted(&what, &scene.pixels(), &[(&rects, paint)], &[]);
+        }
+    }
+}
+
+/// アンカーが選択肢を包むと、選択肢の塗り・枠・下線・文字の色がアンカーの印の上に載る。選択肢の印に
+/// 無い物は、下のアンカーの印がそのまま見える。下線はどの字にも 1 本で、印の線の色が勝つ。
+#[test]
+fn a_choice_inside_an_anchor_is_painted_on_top() {
+    let script = r"\0\_a[x]・\q[・・,a]・\_a";
+    let anchor_shape = SHAPES[2];
+    for mode in MODES {
+        for choice_shape in SHAPES {
+            let definition = shaped(mode.1, anchor_shape.0, choice_shape.0);
+            let mut scene = Scene::balloon_of(&definition, script);
+            scene.play_out();
+            scene.shoot();
+            let (anchor, choice) = (scene.hit_rects(0), scene.hit_rects(1));
+            assert_eq!((anchor.len(), choice.len()), (1, 1), "前提: 1 行ずつ");
+            let ground = Ground::new(mode, "・・・・", &anchor);
+            let selected = shaped_paints(anchor_shape).0;
+            let idle = shaped_paints(choice_shape).1;
+            for (hover, paints) in [
+                (None, [PLAIN, idle]),
+                (Some(0), [selected, idle]),
+                (Some(1), [PLAIN, selected]),
+            ] {
+                scene.hovered(hover);
+                let what = format!("{} 中は {} {hover:?}", mode.1, choice_shape.0);
+                let markers = [(&anchor[..], paints[0]), (&choice[..], paints[1])];
+                ground.assert_painted(&what, &scene.pixels(), &markers, &anchor);
+            }
+        }
+    }
+}
+
+/// 作者の下線の在る選択肢では、印の下線が在る間だけ線の色の 1 本になり、印の外の下線は残る。
+#[test]
+fn a_marker_underline_replaces_the_authored_one_only_inside_the_choice() {
+    let script = r"\0\f[underline,1]・\q[・・,a]・";
+    for mode in MODES {
+        let definition = shaped(mode.1, "square", "underline");
+        let mut scene = Scene::balloon_of(&definition, script);
+        scene.play_out();
+        scene.shoot();
+        let choice = scene.hit_rects(0);
+        let row = match (mode.0, choice[0]) {
+            (WritingMode::HorizontalTb, [l, t, r, b]) => [l - 20, t, r + 20, b],
+            (_, [l, t, r, b]) => [l, t - 20, r, b + 20],
+        };
+        let ground = Ground::new(mode, "・・・・", &[row]);
+        let (selected, idle) = (shaped_paints(SHAPES[0]).0, shaped_paints(SHAPES[1]).1);
+        for (hover, paint) in [(None, idle), (Some(0), selected)] {
+            scene.hovered(hover);
+            let what = format!("{} {hover:?}", mode.1);
+            ground.assert_painted(&what, &scene.pixels(), &[(&choice, paint)], &[row]);
+        }
+    }
 }
