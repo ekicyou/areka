@@ -2,9 +2,12 @@
 
 use std::collections::BTreeSet;
 
+use areka_emo_compose::keyframe::KeyframeIssue;
 use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{BoxIssue, NestIssue, ShapeIssue};
 use areka_parsers::shell::ElementLine;
+
+use super::SURFACES_TXT;
 
 const TARGET: &str = "areka_emo_present::shell_target";
 
@@ -16,6 +19,14 @@ pub(crate) fn undrawn_elements(
     let not_composed = |line: &ElementLine| !is_implemented_name(&line.method);
     undrawn.extend(images.into_iter().filter(not_composed));
     undrawn
+}
+
+/// キーフレームの間違いを、1 件 1 行の `warn!` にする。
+pub(crate) fn log_keyframe_issues(issues: &[KeyframeIssue]) {
+    for issue in issues {
+        let message = issue.message_in(SURFACES_TXT, |surface| surface.to_string());
+        tracing::warn!(target: TARGET, "{message}");
+    }
 }
 
 /// 入れ子の報告の 1 件を `warn!` 1 行にする（親・element・指した番号）。`shell` は、借りたサーフェスの上書きの中の誤りなら、

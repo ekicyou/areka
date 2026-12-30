@@ -28,7 +28,7 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, BakeError, ElementDecoder, PackConfig, SetId,
     SurfaceSet, UseSelfAlpha, bake_quiet, bake_with_limits,
 };
-use areka_emo_compose::keyframe::{CopiedBraces, KeyframeReading, KeyframeSource};
+use areka_emo_compose::keyframe::{KeyframeIssue, KeyframeReading, ShellKeyframes};
 use areka_emo_compose::{
     AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
     Lenders, LentKeys, NestReport, element_kind, fold_boxes, shape_issues,
@@ -37,7 +37,7 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    KeyframeText, LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
+    LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -51,7 +51,7 @@ use crate::shell_weave::picture::image_fields;
 use crate::shell_weave::read::author_dpi;
 use crate::shell_weave::sets::{BakeList, split_by_set};
 use crate::shell_weave::{SetDir, Woven, weave};
-use issue_log::{log_nest_issue, log_shape_issues, undrawn_elements};
+use issue_log::{log_keyframe_issues, log_nest_issue, log_shape_issues, undrawn_elements};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
 pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
@@ -212,6 +212,10 @@ pub struct ShellTarget {
     region_masks: Arc<areka_emo_compose::RegionMasks>,
     /// 借り口の表と鍵の表（合成シェルでなければ空・組む面の表すべてに載せる）。
     lent: (Arc<Lenders>, LentKeys),
+    /// 割り当てたキーフレーム（組む面の表すべてに載せる）。
+    keyframes: Arc<ShellKeyframes>,
+    /// キーフレームの読み込みで分かった間違い（記録を出すのは [`load_shell_target`]）。
+    keyframe_issues: Vec<KeyframeIssue>,
 }
 
 // `EmoWorld` は `Debug` を持たないので手で書く（面の表は有無だけを出す）。
@@ -238,6 +242,8 @@ impl std::fmt::Debug for ShellTarget {
             .field("world", &self.world.as_ref().map(|_| "EmoWorld"))
             .field("region_masks", &self.region_masks.unreadable())
             .field("lent", &self.lent)
+            .field("keyframes", &self.keyframes)
+            .field("keyframe_issues", &self.keyframe_issues)
             .finish()
     }
 }
@@ -288,6 +294,7 @@ impl ShellTarget {
         world.set_lenders(self.lent.0.clone(), self.lent.1.clone());
         world.bind_atlas(&self.atlas, SetId(0));
         world.set_region_masks(self.region_masks.clone());
+        world.set_keyframes(self.keyframes.clone());
         world.set_asset_space(self.asset_space);
         world.set_compose_mode(self.compose_mode);
         world
@@ -459,7 +466,7 @@ fn load_shell_target_with(
         image_elements,
         cursor_braces,
         tooltip_braces,
-        keyframes: _,
+        keyframes,
         mut issues,
         mut lent,
     } = areka_parsers::shell::parse_all(&content);
@@ -549,8 +556,10 @@ fn load_shell_target_with(
         (shell, vec![own], Default::default())
     };
 
+    let reading = keyframe::read_keyframes(&keyframes, &shell);
     let mut target = build_core(
         shell,
+        reading,
         &boxes,
         selection,
         &dirs,
@@ -575,6 +584,7 @@ fn load_shell_target_with(
                 tracing::warn!("{}", issue.message());
             }
         }
+        log_keyframe_issues(&target.keyframe_issues);
         if target.ignored_pna != 0 {
             tracing::warn!(
                 shell_dir = %shell_dir.display(),
@@ -707,8 +717,10 @@ pub(crate) fn build_shell_target_with_boxes(
         dir: shell_dir.to_path_buf(),
         use_self_alpha,
     };
+    let reading = keyframe::read_keyframes(&Default::default(), &shell);
     build_core(
         shell,
+        reading,
         boxes,
         selection,
         &[own],
@@ -725,6 +737,7 @@ pub(crate) fn build_shell_target_with_boxes(
 #[allow(clippy::too_many_arguments)] // 中の核 1 本の引数。束ねる型は作らない。
 fn build_core(
     shell: Shell,
+    reading: KeyframeReading,
     boxes: &[BoxDefinition],
     selection: SurfaceImageSelection,
     dirs: &[SetDir],
@@ -738,16 +751,12 @@ fn build_core(
 
     // 土台に使う画像は面の表を組んで初めて決まる（`element0` が在る面では使わない）。
     // この表は捨てずに持ち、`take_world` が 1 度渡す。
-    let source = KeyframeSource {
-        text: &KeyframeText::default(),
-        shell: &shell,
-    };
-    let (mut probe, _) = EmoWorld::build_with_keyframes(
+    let (mut probe, keyframe_issues) = EmoWorld::build_with_keyframes(
         &shell,
         &images,
         lent.0.clone(),
         lent.1.clone(),
-        KeyframeReading::new(&[source], CopiedBraces::default()),
+        reading,
         records.emits(),
     );
     let base_images = probe.base_images().clone();
@@ -812,6 +821,8 @@ fn build_core(
         atlas: baked.table,
         bake_errors: baked.errors,
         bake_error_sets: baked.error_sets,
+        keyframes: probe.keyframes().clone(),
+        keyframe_issues,
         base_images,
         dangling,
         boxes: box_layout,
@@ -913,6 +924,9 @@ pub(crate) mod issue_log;
 
 #[path = "shell_target_digit_image.rs"]
 pub(crate) mod digit_image;
+
+#[path = "shell_target_keyframe.rs"]
+mod keyframe;
 
 #[cfg(test)]
 #[path = "shell_target_test_support.rs"]
