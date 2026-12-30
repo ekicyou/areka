@@ -1,0 +1,172 @@
+# 的のビルドの確かめ: nicxlive の 2 クレートが、3 つの MSVC の的（動的・静的な CRT）と Linux で通ることを見る。
+# きっかけは 2 クレートに関わるファイルを変える PR と、手での起動。何も公開せず、秘密の値も使わない。
+name: nicxlive-targets
+
+on:
+  pull_request:
+    paths:
+      - 'crates/nicxlive-sys/**'
+      - 'crates/nicxlive/**'
+      - '.github/workflows/nicxlive-targets.yml'
+      - 'vendors/puppet_models/**'
+      - 'tools/puppet-model-fetch.ps1'
+      - 'tools/nicxlive-vendor.ps1'
+      - 'tools/nicxlive-bindings.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nicxlive-targets-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # release.yml と同じ版にする
+  RUST_TOOLCHAIN: 1.99.0
+
+jobs:
+  msvc:
+    name: ${{ matrix.job }} (${{ matrix.target }}, ${{ matrix.crt }} CRT)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: x64-md, target: x86_64-pc-windows-msvc, crt: dynamic, runnable: true }
+          - { job: x64-mt, target: x86_64-pc-windows-msvc, crt: static, runnable: true }
+          - { job: x86-md, target: i686-pc-windows-msvc, crt: dynamic, runnable: true }
+          - { job: x86-mt, target: i686-pc-windows-msvc, crt: static, runnable: true }
+          - { job: arm64-md, target: aarch64-pc-windows-msvc, crt: dynamic, runnable: false }
+          - { job: arm64-mt, target: aarch64-pc-windows-msvc, crt: static, runnable: false }
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTFLAGS: ${{ matrix.crt == 'static' && '-C target-feature=+crt-static' || '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: 取り出し
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust の固定
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default $env:RUST_TOOLCHAIN
+
+      - name: ビルド
+        run: cargo build --locked -p nicxlive-sys --target $env:TARGET
+
+      - name: テスト
+        if: matrix.runnable
+        run: cargo test --locked -p nicxlive-sys --target $env:TARGET
+
+      - name: テストの実行ファイルのリンク
+        if: ${{ !matrix.runnable }}
+        run: cargo test --locked -p nicxlive-sys --target $env:TARGET --no-run
+
+      - name: AVX2 の指定が無いことの検査
+        if: matrix.job == 'arm64-md'
+        run: |
+          # ビルドの出力の置き場と名前は cargo の版で変わるので、build/ の下の全部のファイルから行で探す
+          $lines = @(Get-ChildItem "target/$env:TARGET/debug/build" -Recurse -File |
+            Select-String -Pattern '^nicxlive-sys: flags: ' | ForEach-Object Line)
+          if (-not $lines.Count) {
+            Write-Host 'no "nicxlive-sys: flags:" line in the build output'
+            exit 1
+          }
+          $lines | Write-Host
+          if ($lines -match 'arch:AVX2|mavx2') {
+            Write-Host 'the C++ flags ask for AVX2'
+            exit 1
+          }
+
+      - name: 取り込み表の検査
+        if: matrix.crt == 'static'
+        run: |
+          # 拒否表（$DLL_DENY_PREFIXES）は配布物の検査と同じ物を使う
+          . ./tools/package-common.ps1
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products '*' -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -Last 1
+          if (-not $dumpbin) {
+            Write-Host 'dumpbin.exe not found'
+            exit 1
+          }
+          $messages = cargo test --locked -p nicxlive-sys --target $env:TARGET --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exes = @($messages | ConvertFrom-Json | ForEach-Object { $_.executable } | Where-Object { $_ })
+          if (-not $exes.Count) {
+            Write-Host 'no test executable'
+            exit 1
+          }
+          $bad = $false
+          foreach ($exe in $exes) {
+            $text = & $dumpbin /nologo /dependents $exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $dlls = @($text | ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } })
+            $denied = @(Get-DeniedImports $dlls)
+            Write-Host "$(Split-Path -Leaf $exe): $($dlls -join ' ')"
+            if (-not $dlls.Count) {
+              Write-Host '  no DLL name in the dumpbin output'
+              $bad = $true
+            }
+            if ($denied.Count) {
+              Write-Host "  VC++ runtime DLL: $($denied -join ' ')"
+              $bad = $true
+            }
+          }
+          if ($bad) { exit 1 }
+
+  linux:
+    name: linux-x64 (x86_64-unknown-linux-gnu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: 取り出し
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust の固定
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default $env:RUST_TOOLCHAIN
+
+      - name: 同梱の照合
+        run: ./tools/nicxlive-vendor.ps1 -Check
+
+      - name: shim のヘッダーが C で読めることの検査
+        run: gcc -x c -std=c11 -Wall -Wextra -Werror -fsyntax-only crates/nicxlive-sys/shim/nicx_shim.h
+
+      - name: ビルド
+        run: cargo build --locked -p nicxlive-sys --target $env:TARGET
+
+      - name: ソースの木に何も書いていないことの検査
+        run: |
+          $changes = @(git status --porcelain)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($changes.Count) {
+            Write-Host 'the build changed the source tree:'
+            $changes | Write-Host
+            exit 1
+          }
+
+      - name: テスト
+        run: cargo test --locked -p nicxlive-sys --target $env:TARGET
+
+      - name: docs.rs と同じ条件の文書
+        env:
+          DOCS_RS: 1
+        run: cargo doc --locked --no-deps -p nicxlive-sys --target $env:TARGET

@@ -41,7 +41,7 @@
   - _Dispatch: mechanical — 道具の出力と設計の一覧どおりに置く_
   - _Requirements: 1.1, 1.5, 1.6, 2.1, 2.3, 2.4, 2.7_
 
-- [ ] 2. `cargo build` で C++ をビルドし、最小の shim と CI の最初の形を作る
+- [x] 2. `cargo build` で C++ をビルドし、最小の shim と CI の最初の形を作る
 - [x] 2.1 ビルドするソースの一覧と、コンパイルとリンクの届け出を作る
   - 依存を足す: `libz-sys`（機能 `static` だけ・既定の機能なし）と、ビルド用の `cc`（機能 `parallel`）。`Cargo.lock` に `libz-sys` と `jobserver` が加わる。manifest に `links = "nicxlive"` を書く
   - `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認・要件 17.5。`pr-check.yml` が下書きの PR でもライセンスを検査するので、依存と一緒に足す）
@@ -78,7 +78,7 @@
   - _Dispatch: standard — 設計の下書きのヘッダーを実物にし、照合の数を起こす_
   - _Requirements: 5.1, 5.2, 5.7, 5.9_
 
-- [ ] 2.4 的のビルドの CI の最初の形を作る
+- [x] 2.4 的のビルドの CI の最初の形を作る
   - `.github/workflows/nicxlive-targets.yml` を作る。きっかけは、設計の 7 つの `paths` に当たる `pull_request` と、手での起動（`workflow_dispatch`）。権限は `contents: read` だけで、秘密の値を読まず、crates.io へ何も出さない
   - ジョブは設計の表の 7 つ: `windows-2025` で 3 つの MSVC の的 × 動的な CRT と静的な CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する
   - x64 と i686 のジョブはビルドしてテストを実行する。ARM64 のジョブは、テストの実行ファイルのリンク（`cargo test --no-run`）までを確かめる
