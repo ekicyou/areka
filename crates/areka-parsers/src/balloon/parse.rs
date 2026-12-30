@@ -154,6 +154,27 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
         get_raw(merged, "cursor.blendmethod"),
     );
 
+    // 非選択中の印には正典のブレンド方式キーが無い。
+    let cursor_notselect = BalloonCursor::new(
+        get_raw(merged, "cursor.notselect.style"),
+        CursorColor::new(
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.brush.color.r"),
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.brush.color.g"),
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.brush.color.b"),
+        ),
+        CursorColor::new(
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.pen.color.r"),
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.pen.color.g"),
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.pen.color.b"),
+        ),
+        CursorColor::new(
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.font.color.r"),
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.font.color.g"),
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.font.color.b"),
+        ),
+        None,
+    );
+
     // 書体・影は生文字列のまま保つ（`get_scalar` で数値化すると語彙外の値・無効化の語 `none`・
     // 宣言された `0` が消える）。`disable.font.*` の書体名・大きさ・色は基底と同じ式で引き、
     // 既存の縮退規則を継ぐ。接頭辞付きキーは完全一致引きゆえ基底と無効表示は混ざらない。
@@ -218,6 +239,7 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
         budoux_newline,
     )
     .with_cursor(cursor)
+    .with_cursor_notselect(cursor_notselect)
     .with_windowposition_raw(windowposition_raw)
     .with_vertical_raw(vertical)
     .with_text_reveal_raw(text_reveal)
