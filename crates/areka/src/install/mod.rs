@@ -169,8 +169,8 @@ pub(crate) fn register(world: &mut World) {
         Input,
         startup_call::run.run_if(resource_exists::<startup_call::StartupCallGhost>),
     );
-    exit_wait::register_gate(world, "install", gate, desk::discard_for_exit);
-    exit_wait::register_gate(world, "install-fetch", fetch_gate, |_| {});
+    exit_wait::register_gate(world, "install", gate);
+    exit_wait::register_gate(world, "install-fetch", fetch_gate);
     world
         .get_resource_or_init::<GhostSeatForgetters>()
         .register(seat_gone::forget_install_seat);
@@ -182,14 +182,16 @@ pub(crate) fn register(world: &mut World) {
     );
 }
 
-/// 起こすのを待っている切替の知らせの受信端。
+/// 起こすのを待っている切替と、終了の始まりの知らせの受信端。
 struct InstallNotices(Receiver<LayerNotice>);
 
-fn take_notices(world: &mut World) {
+pub(crate) fn take_notices(world: &mut World) {
     let notices: Vec<_> = world.non_send::<InstallNotices>().0.try_iter().collect();
     for notice in notices {
-        if let LayerNotice::SwitchBootHeld { seat } = notice {
-            desk::run_overwrite_between(world, seat);
+        match notice {
+            LayerNotice::SwitchBootHeld { seat } => desk::run_overwrite_between(world, seat),
+            LayerNotice::ExitStarted => desk::discard_for_exit(world),
+            _ => {}
         }
     }
 }

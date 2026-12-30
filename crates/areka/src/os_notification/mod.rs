@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use areka_input::input_slot::InputSlot;
 use areka_interface::exit::FirstExit;
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_session::boot_config::default_app_profile_dir;
 use areka_session::boot_resolve::read_app_values;
 use areka_session::exit_wait::{self, WorkGate};
@@ -40,7 +41,7 @@ struct Desk {
     open_settings: Box<dyn Fn()>,
 }
 
-/// 窓口を据え、通知を拾う裏のスレッドを起こし、終了の片付けを登記する（`main.rs` が起動のときに 1 回）。
+/// 窓口を据え、通知を拾う裏のスレッドを起こし、終了の門と、終了の知らせの受け手を登録する（`main.rs` が起動のときに 1 回）。
 ///
 /// 拾う働きを始められなくても、警告を残すだけで起動は続く。
 pub(crate) fn install(world: &mut World) {
@@ -61,7 +62,7 @@ pub(crate) fn install(world: &mut World) {
     );
 }
 
-/// 拾った知らせを受ける系を `Input` の段へ足す。
+/// 拾った知らせを受ける系を `Input` の段へ足し、終了の始まりの受け手を登録する。
 pub(crate) fn register(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
@@ -69,6 +70,24 @@ pub(crate) fn register(world: &mut World) {
             .after(dispatch_pointer_events)
             .before(InputSlot::BeforeChoiceDrain),
     );
+    let inbox = subscribe(world);
+    world.insert_non_send(ExitNotices(inbox));
+    world.resource_mut::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_exit_notice.in_set(LayerNoticeOrder::Body),
+    );
+}
+
+/// 終了の始まりの知らせの受信端。
+struct ExitNotices(Receiver<LayerNotice>);
+
+fn take_exit_notice(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<ExitNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::ExitStarted = notice {
+            close(world);
+        }
+    }
 }
 
 fn install_with<P: Port>(
@@ -119,12 +138,7 @@ fn install_with<P: Port>(
     });
     register(world);
     // 門は「書いている最中」にしない。終了は裏のスレッドを待たない。
-    exit_wait::register_gate(
-        world,
-        "os-notification",
-        Arc::new(WorkGate::default()),
-        close,
-    );
+    exit_wait::register_gate(world, "os-notification", Arc::new(WorkGate::default()));
 }
 
 /// 裏のスレッドを起こさずに窓口を据える（メニューの項目のテスト用）。

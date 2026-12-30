@@ -1,5 +1,6 @@
 //! 切替の終わりと定常到達の知らせを、本物の 2 つの窓口が受ける順のテスト。
 
+use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAtte
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use areka_placement::seat::{GhostSeatId, in_seat_map, put_in_seat_map, take_from_seat_map};
 use areka_runtime::layer_notice_drain::drain_layer_notices;
+use areka_session::exit_wait::begin_close;
 use areka_session::ghost_quit::run_ghost_quit_phase;
 use areka_session::ghost_seats_pair_test_support::{
     SeatFixture, add_seat_for_test, tell_others_on_arrival_for_test,
@@ -18,11 +20,14 @@ use areka_session::ghost_switch::on_notice;
 use areka_session::session_end::test_support::end_session;
 use bevy_ecs::prelude::{IntoScheduleConfigs, World};
 use bevy_ecs::schedule::Schedules;
+use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::AppExit;
 
 use super::tests::{ghost_archive, root_with_ghost};
 use super::*;
+use crate::install::procedure::procedure_test_support::order_of;
+use crate::install::submit;
 use crate::session_tests::reservation;
 use crate::update;
 
@@ -249,4 +254,31 @@ fn a_steady_in_the_session_end_reaches_the_desks_before_the_ghost_goes_down() {
         seat_kanade(&world, seat.id).is_none(),
         "手続きの後は降りている"
     );
+}
+
+/// 終了の始まりは、機能を登録した順によらず、`begin_close` が戻る前にインストール → 更新の順で 1 回だけ窓口を空にする。
+#[test]
+fn the_exit_start_empties_the_install_desk_then_the_update_desk_once() {
+    let install = crate::install::register as fn(&mut World);
+    for registers in [[install, update::register], [update::register, install]] {
+        let mut world = World::new();
+        world.init_resource::<Schedules>();
+        for register in registers {
+            register(&mut world);
+        }
+        let _seat = Seat::new(&mut world, "A", "ghost/A".into());
+        with_desk(&mut world, |desk| desk.busy = true);
+        submit(&mut world, order_of(&[Path::new("C:/a.nar")]));
+        update::desk::on_steady(&mut world);
+
+        let (_, events) = capture(|| {
+            let _ = begin_close(&mut world);
+            let _ = begin_close(&mut world);
+        });
+        let discarded: Vec<_> = events.iter().filter_map(|e| e.field_str("event")).collect();
+        assert_eq!(
+            discarded,
+            ["install_pending_discarded", "update_query_discarded"]
+        );
+    }
 }

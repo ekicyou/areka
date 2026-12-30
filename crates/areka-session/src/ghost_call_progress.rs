@@ -43,12 +43,7 @@ pub(crate) fn register(world: &mut World) {
     world
         .get_resource_or_init::<GhostSeatForgetters>()
         .register(forget_call);
-    exit_wait::register_gate(
-        world,
-        "ghost-call",
-        Arc::new(WorkGate::default()),
-        discard_for_exit,
-    );
+    exit_wait::register_gate(world, "ghost-call", Arc::new(WorkGate::default()));
     crate::other_ghost_line::register(world);
 }
 
@@ -282,7 +277,7 @@ fn forget_call(world: &mut World, caller: GhostSeatId) {
 }
 
 /// アプリの終わりに全部の控えを捨てる。
-fn discard_for_exit(world: &mut World) {
+pub(crate) fn discard_for_exit(world: &mut World) {
     for caller in seats_in_map::<CallInFlight>(world) {
         if let Some(flight) = take_from_seat_map::<CallInFlight>(world, caller) {
             dropped(caller, &flight, "exit");

@@ -702,7 +702,7 @@ fn abandon_reload(dir: &Path, rest: usize, reason: &'static str) {
     );
 }
 
-/// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 照会の返事待ちと覚えた読み直しを捨てる。
+/// 終了が始まった: 照会の返事待ちと覚えた読み直しを捨てる。
 /// 走っている依頼は門が待つ。
 pub(crate) fn discard_for_exit(world: &mut World) {
     with_desk(world, |desk| {

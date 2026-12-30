@@ -62,10 +62,9 @@ pub fn wire_switch_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<SkinReq
     put_in_seat_map(world, seat, SwitchRx(rx));
 }
 
-/// 取り出しの系を入力の段へ登録し、終了の片付け [`discard_for_exit`] を終了の待ちへ登記する
-/// （プロセスに 1 回・持ち物は置かない・呼び手は `ghost_session::register_systems`）。
-///
-/// 門は背景で書く仕事を持たない（資産づくりはファイルを書かない）ので、片付けを呼ばせるためだけに置く。
+/// 取り出しの系を入力の段へ登録し、門 `skin_switch` を終了の待ちへ登記する（プロセスに 1 回・
+/// 持ち物は置かない・呼び手は `ghost_session::register_systems`）。門は背景で書く仕事を持たない
+/// （資産づくりはファイルを書かない）。
 pub fn register_switch_drain(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
@@ -74,12 +73,7 @@ pub fn register_switch_drain(world: &mut World) {
             .after(InputSlot::AfterBalloonLeave)
             .after(crate::reload::drain),
     );
-    exit_wait::register_gate(
-        world,
-        "skin_switch",
-        Arc::new(WorkGate::default()),
-        discard_for_exit,
-    );
+    exit_wait::register_gate(world, "skin_switch", Arc::new(WorkGate::default()));
 }
 
 /// 席を起きた順に回し、溜まった台本の切替要求を全件取り出して 1 件ごとにその席の要求として入口へ

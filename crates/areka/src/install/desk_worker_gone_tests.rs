@@ -40,7 +40,7 @@ fn panicking_thread_reports_and_clears_the_gate() {
     assert!(matches!(asks.try_recv(), Ok(DeskAsk::WorkerPanicked)));
 
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     assert!(
         events_named(&events, "exit_wait_abandoned").is_empty(),

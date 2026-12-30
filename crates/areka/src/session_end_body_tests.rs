@@ -76,7 +76,7 @@ fn seat(world: &mut World) -> (Receiver<KanadeMsg>, mpsc::Sender<KanadeNotice>) 
 /// 書いている最中の背景の仕事 1 本を据えて `budget` で受け手を通し、土台を止める関数が受けた予算と、記録の名前の並びを返す。
 fn end_with_writing_work(world: &mut World, budget: WaitBudget) -> (Vec<WaitBudget>, Vec<String>) {
     let gate = Arc::new(WorkGate::default());
-    register_gate(world, "test-work", gate.clone(), |_| {});
+    register_gate(world, "test-work", gate.clone());
     assert!(gate.enter_write());
     let stops = Mutex::new(Vec::new());
 

@@ -292,7 +292,7 @@
   - _Dispatch: mechanical — 使われなくなった定義と引数を消す_
   - _Requirements: 2.8, 5.5, 5.10, 5.11, 6.1_
 
-- [ ] 7.11 終了の門の片付けを、知らせと直接の呼び出しに替える
+- [x] 7.11 終了の門の片付けを、知らせと直接の呼び出しに替える
   - `register_gate` と `GateEntry` から `on_close` を消す。`begin_close` は、門を閉じた後に areka-session の片付け 3 つを直接呼び、`ExitStarted` を送り、`drain_layer_notices` を呼んでから戻る。門が残っていない 2 回目は、どれも行わずに戻る
   - インストール・更新・OS の通知の各機能が `ExitStarted` の受け手を持ち、今の片付けを行う。`install-fetch` の空の片付けは消える。門の登記は残す
   - `begin_close` を使う本体のテストは、各機能の登録の関数で受け手を据える。期待は変えない。`begin_close_runs_registered_cleanup` は「`ExitStarted` が届く」テストに替えて記録する

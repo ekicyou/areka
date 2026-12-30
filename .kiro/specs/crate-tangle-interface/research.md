@@ -892,6 +892,7 @@ B に次を足す。
 | 7.8 | `attach_os_close_request_puts_both_receivers_on_ghost_windows` の、OS のセッションの終了の受け手も付く確かめ（テストは `attach_os_close_request_puts_only_the_close_receiver_on_ghost_windows` として残る） | `areka-session/src/app_exit_tests.rs` | 差す所が本体へ移った。代わりに `areka/src/session_end_body_tests.rs` の `every_ghost_window_gets_the_receiver_in_the_frame_its_handle_appears` が、起動の窓・HWND が後から付いた窓・後で足した窓に付くことを確かめる。残ったテストは、areka-session が差さないこと（2 か所で差さない）を確かめる |
 | 7.10 | `register_systems_installs_body_systems` | `areka/src/session_tests/body_systems_tests.rs` | 束 `BodySystems` が資源として据わることだけの確かめ。束の型を消した |
 | 7.10 | `missing_body_systems_logs_one_error` | 同じファイル | 据え忘れの動き（記録 `body_systems_missing`）。束・記録・`BodySystems::of` を消し、登録の入口は束を受け取らないので据え忘れが起きない |
+| 7.11 | `begin_close_runs_registered_cleanup` | `areka-session/src/exit_wait_tests.rs` | 登記した片付けの関数を `begin_close` が呼ぶ形が無くなった。代わりに同じファイルの `begin_close_delivers_exit_started_once_before_returning` が、刻みを 1 回回した後の `begin_close` が戻る前に、門を閉じた後の `ExitStarted` が 1 件だけ届き、2 回目の `begin_close` では届かないことを確かめる。本体の 2 つの窓口を空にする順と回数は `areka/src/install/desk_notice_tests.rs` の `the_exit_start_empties_the_install_desk_then_the_update_desk_once` が確かめる |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 

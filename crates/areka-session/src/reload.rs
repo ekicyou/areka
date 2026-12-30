@@ -98,9 +98,9 @@ impl RefusedReason {
 #[derive(Resource)]
 struct ReloadGate(Arc<WorkGate>);
 
-/// 取り出しの系を入力の段（`dispatch_pointer_events` の後）へ登録し、門 `reload` を終了の片付け
-/// [`discard_for_exit`] と一緒に終了の待ちへ登記する（プロセスに 1 回・呼び手は
-/// `ghost_session::register_systems`）。門は背景で書く仕事を持たない（片付けと `is_closing` のため）。
+/// 取り出しの系を入力の段（`dispatch_pointer_events` の後）へ登録し、門 `reload` を終了の待ちへ
+/// 登記する（プロセスに 1 回・呼び手は `ghost_session::register_systems`）。門は背景で書く仕事を
+/// 持たない（`is_closing` のため）。
 pub fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
     world.insert_resource(ReloadGate(gate.clone()));
@@ -111,7 +111,7 @@ pub fn register(world: &mut World) {
             .after(InputSlot::AfterBalloonLeave)
             .after(crate::ghost_call_progress::drain_call_requests),
     );
-    exit_wait::register_gate(world, "reload", gate, discard_for_exit);
+    exit_wait::register_gate(world, "reload", gate);
 }
 
 /// 席を起きた順に回し、溜まった台本の読み直しの要求を全件取り出して 1 件ごとにその席の要求として窓口へ
@@ -745,7 +745,7 @@ pub(crate) fn skin_phase_ended(world: &mut World, seat: GhostSeatId, kind: SkinK
 
 /// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 全部の席の印を、印ごとに
 /// `info!(reload_dropped, reason=exit)` を残して下ろす。
-fn discard_for_exit(world: &mut World) {
+pub(crate) fn discard_for_exit(world: &mut World) {
     for seat in seats_in_map::<ReloadInFlight>(world) {
         if let Some(dropped) = take_from_seat_map::<ReloadInFlight>(world, seat) {
             tracing::info!(

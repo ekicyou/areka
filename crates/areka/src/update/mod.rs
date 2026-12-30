@@ -4,9 +4,11 @@
 //! 依頼 [`UpdateOrder`] を手続きへ渡す。取得・照合・確定は `areka-update` のエンジンに任せる。
 
 use areka_interface::cue_sinks::ScriptCueSinks;
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_interface::seat_ghost::seat_ghost;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
 use areka_input::input_slot::InputSlot;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
@@ -251,7 +253,7 @@ fn judge(
 }
 
 /// 窓口を据え、取り出しの系を Input の段（[`InputSlot::BeforeChoiceDrain`]＝投げ込みの捌きの後）へ
-/// 登録し、門 `update` を片付けの関数と一緒に終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・
+/// 登録し、門 `update` を終了の待ちへ登記し、席の消し方と知らせの受け手を登録する（プロセスに 1 回・
 /// 呼び手は `register_body`）。窓口はゴーストを起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
@@ -266,10 +268,30 @@ pub(crate) fn register(world: &mut World) {
             .in_set(InputSlot::BeforeChoiceDrain)
             .after(crate::mcp::drain),
     );
-    exit_wait::register_gate(world, "update", gate, desk::discard_for_exit);
+    exit_wait::register_gate(world, "update", gate);
     world
         .get_resource_or_init::<GhostSeatForgetters>()
         .register(seat_gone::forget_update_seat);
+    let inbox = subscribe(world);
+    world.insert_non_send(ExitNotices(inbox));
+    world.resource_mut::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_exit_notice
+            .in_set(LayerNoticeOrder::Body)
+            .after(crate::install::take_notices),
+    );
+}
+
+/// 終了の始まりの知らせの受信端。
+struct ExitNotices(Receiver<LayerNotice>);
+
+fn take_exit_notice(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<ExitNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::ExitStarted = notice {
+            desk::discard_for_exit(world);
+        }
+    }
 }
 
 #[cfg(test)]

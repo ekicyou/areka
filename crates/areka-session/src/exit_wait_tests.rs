@@ -3,17 +3,20 @@
 //! 確かめること: 書いていない仕事は待たずに記録を 1 件残す・書いている最中は書き終わりの合図で戻る・
 //! 待った時間 `ms` は門ごとに数える・
 //! 残り 0 の予算では直ちに戻って `warn!(exit_wait_timeout)` が 1 件・前の段と同じ出発点から数える・
-//! 閉じた門は「始める」「書く段へ入る」を断る・登記した片付けが `begin_close` で呼ばれる。
+//! 閉じた門は「始める」「書く段へ入る」を断る・終了の始まりの知らせが `begin_close` の中で 1 回だけ届く。
 //!
 //! 時間の運に依らない: 書き終わりは別スレッドが合図で知らせ（寝て待つスレッドと競わない）、
 //! 上限は出発点を過去に置いて使い切る。実時間を待つのは短い予算を期限まで待つ所だけ。
 
-use std::sync::Arc;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use areka_interface::layer_notice::{LayerNoticeDrain, subscribe, unsettled};
 use log_capture_kit::capture;
+use wintf::ecs::world::EcsWorld;
+use wintf::ecs::world::tick_waker::testing;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
@@ -23,11 +26,11 @@ use crate::boot_resolve::boot_resolve_tests::events_named;
 const NAME: &str = "test-work";
 const LABEL: &str = r"C:\areka-exit-wait-tests\sample.nar";
 
-/// 門を 1 つ登記した World と、その門を返す。片付けは何もしない。
+/// 門を 1 つ登記した World と、その門を返す。
 fn world_with_gate() -> (World, Arc<WorkGate>) {
     let mut world = World::new();
     let gate = Arc::new(WorkGate::default());
-    register_gate(&mut world, NAME, gate.clone(), |_| {});
+    register_gate(&mut world, NAME, gate.clone());
     (world, gate)
 }
 
@@ -128,8 +131,8 @@ fn done_ms_is_counted_per_gate() {
     let mut world = World::new();
     let slow = Arc::new(WorkGate::default());
     let fast = Arc::new(WorkGate::default());
-    register_gate(&mut world, "slow", slow.clone(), |_| {});
-    register_gate(&mut world, "fast", fast.clone(), |_| {});
+    register_gate(&mut world, "slow", slow.clone());
+    register_gate(&mut world, "fast", fast.clone());
     assert!(slow.enter_write());
     assert!(fast.enter_write());
     let waits = begin_close(&mut world);
@@ -231,7 +234,7 @@ fn shared_start_keeps_total_within_limit() {
     assert!(budget.started.elapsed() >= budget.limit, "上限までは待つ");
 }
 
-// ---------------------------------------------------------------- 閉じた門・片付け
+// ---------------------------------------------------------------- 閉じた門・知らせ
 
 /// 門が閉じた後は「始める」「書く段へ入る」が偽を返す。
 #[test]
@@ -244,17 +247,37 @@ fn closed_gate_refuses_begin_and_enter_write() {
     assert!(!gate.enter_write(), "閉じた後は書く段へ入らない");
 }
 
-#[derive(Resource)]
-struct Cleaned(&'static str);
+/// 受け手が見た `ExitStarted` 1 件ごとの、門が閉じていたか。
+#[derive(Resource, Default)]
+struct Told(Vec<bool>);
 
-/// 登記した片付けは `begin_close` で UI スレッドの World を渡されて呼ばれる。
+/// 刻みを回した後の `begin_close` は、戻る前に受け手へ `ExitStarted` を門を閉じた後の 1 件だけ渡し、2 回目は送らない。
 #[test]
-fn begin_close_runs_registered_cleanup() {
-    let mut world = World::new();
-    register_gate(&mut world, NAME, Arc::new(WorkGate::default()), |w| {
-        w.insert_resource(Cleaned(NAME))
-    });
-    assert!(world.get_resource::<Cleaned>().is_none());
-    let _ = begin_close(&mut world);
-    assert_eq!(world.get_resource::<Cleaned>().map(|c| c.0), Some(NAME));
+fn begin_close_delivers_exit_started_once_before_returning() {
+    let _wakes = testing::lock();
+    let mut ecs = EcsWorld::new();
+    let world = ecs.world_mut();
+    areka_runtime::register_frame_system(world);
+    world.init_resource::<Told>();
+    let inbox = Mutex::new(subscribe(world));
+    let gate = Arc::new(WorkGate::default());
+    register_gate(world, NAME, gate.clone());
+    world.resource_mut::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        move |mut told: ResMut<Told>| {
+            for notice in inbox.lock().expect("受信端").try_iter() {
+                assert!(matches!(notice, LayerNotice::ExitStarted), "{notice:?}");
+                told.0.push(gate.is_closing());
+            }
+        },
+    );
+    ecs.try_tick_world();
+    let world = ecs.world_mut();
+    assert!(world.resource::<Told>().0.is_empty());
+
+    let _ = begin_close(world);
+    assert_eq!(world.resource::<Told>().0, [true]);
+    let _ = begin_close(world);
+    assert_eq!(world.resource::<Told>().0, [true]);
+    assert_eq!(unsettled(world), None);
 }
