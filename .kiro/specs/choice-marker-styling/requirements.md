@@ -62,7 +62,7 @@
 
 - `cursor.style` が矩形の形で、線の色が塗りの色と違うバルーンでは、選択中の印に枠が出る。検体の `emo2`・`StayseeBalloon`・`claudia`・`bottle` と、同梱の `areka-balloon` が当てはまる。
 - `cursor.style` に下線の形を書いたバルーンでは、下線が出る。`underline` では塗りが消え、`cursor.font.color.*` が無ければ文字は元の色のままになる（`\f[color,default.cursor]` も普通の文字の色になる）。
-- `cursor.notselect.*` を書いたバルーンでは、非選択中の選択肢の見た目が変わる。検体の `claudia` は、非選択中の文字の色が定義の色になる。
+- `cursor.notselect.*` を書いたバルーンでは、非選択中の選択肢の見た目が変わる。検体の `claudia` は、非選択中の文字の色が定義の色になる。同梱のぱすたさんのバルーン `pasta_tategaki` は、枠と塗りが同じ色で、非選択中の文字も普通の文字と同じ色なので、普通の選択肢は変わらない。台本の `\f[color,…]` で色を付けた選択肢だけが、非選択中に定義の色になる（決め 7）。
 - `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、選択中の文字の色が変わる（決め 6）。
 - `cursor.blendmethod` に `black`・`white`・`notcopypen`・`nop` を書いたバルーンでは、塗りが変わる（決め 1）。
 - 台本の `\f[color,default.cursornotselect]` は、今は選択中の文字の色になるが、非選択中の文字の色になる。
