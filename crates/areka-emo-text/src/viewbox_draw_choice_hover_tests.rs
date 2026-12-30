@@ -1,10 +1,11 @@
 use super::ViewboxExecutor;
-use super::decoration::marker_ranges;
+use super::decoration::{marker_ranges, without_marked};
 use super::render::frame_rects;
 use super::test_support::{
     FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, fresh_pixels,
     geo_model, glyph, glyph_items, live_diff_model_font, opaque_count,
 };
+use crate::bindings::DWRITE_TEXT_RANGE;
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::choice::test_support::filled;
 use crate::color::ChoicePaint;
@@ -549,9 +550,9 @@ fn each_choice_paints_its_own_fill_frame_and_text() {
     }
 }
 
-/// 文字の色の区間は、列の後ろの色が上になり、色の無い選択肢は下の色を隠さず、空文字の字を飛ばす。
+/// 文字の色と下線の区間は、列の後ろの色が上になり、色の無い選択肢は下の色を隠さず、空文字の字を飛ばす。
 #[test]
-fn marker_text_ranges_layer_later_choices_and_skip_empty_glyphs() {
+fn marker_ranges_layer_later_choices_and_skip_empty_glyphs() {
     const RED: (u8, u8, u8) = (255, 0, 0);
     const BLUE: (u8, u8, u8) = (0, 0, 255);
     // 位置は 1 字 10 ずつ。「𠮷」は UTF-16 で 2 単位。
@@ -610,23 +611,73 @@ fn marker_text_ranges_layer_later_choices_and_skip_empty_glyphs() {
         ),
     ];
     for (what, texts, choices, want) in table {
-        let segments: Vec<_> = (0..)
-            .zip(choices)
-            .map(|(ordinal, &(inline_range, text))| ChoiceRowSegment {
-                ordinal,
-                inline_range,
-                paint: ChoicePaint {
-                    text,
-                    ..Default::default()
-                },
+        let ranges_of = |paint: fn(Option<(u8, u8, u8)>) -> ChoicePaint| {
+            let segments: Vec<_> = (0..)
+                .zip(choices)
+                .map(|(ordinal, &(inline_range, color))| ChoiceRowSegment {
+                    ordinal,
+                    inline_range,
+                    paint: paint(color),
+                })
+                .collect();
+            let got = marker_ranges(&line(texts), &segments);
+            [got.text, got.underlines].map(|list| {
+                list.iter()
+                    .map(|(range, color)| (range.startPosition, range.length, *color))
+                    .collect::<Vec<_>>()
             })
-            .collect();
-        let got: Vec<_> = marker_ranges(&line(texts), &segments)
-            .text
-            .iter()
-            .map(|(range, color)| (range.startPosition, range.length, *color))
-            .collect();
-        assert_eq!(got, want, "{what}");
+        };
+        let text = ranges_of(|text| ChoicePaint {
+            text,
+            ..Default::default()
+        });
+        assert_eq!(text, [want.to_vec(), Vec::new()], "文字の色: {what}");
+        let underline = ranges_of(|underline| ChoicePaint {
+            underline,
+            ..Default::default()
+        });
+        assert_eq!(underline, [Vec::new(), want.to_vec()], "下線: {what}");
+    }
+}
+
+/// 作者の下線の区間から、印の下線と重なる所だけが除かれる。
+#[test]
+fn the_authored_ranges_lose_only_what_a_marker_covers() {
+    let range = |(start_position, length)| DWRITE_TEXT_RANGE {
+        startPosition: start_position,
+        length,
+    };
+    type Ranges<'a> = &'a [(u32, u32)];
+    let table: [(&str, Ranges, Ranges, Ranges); 8] = [
+        ("印なし", &[(0, 3), (5, 2)], &[], &[(0, 3), (5, 2)]),
+        ("作者の下線なし", &[], &[(0, 3)], &[]),
+        ("同じ区間", &[(2, 3)], &[(2, 3)], &[]),
+        ("中を抜く", &[(0, 6)], &[(2, 2)], &[(0, 2), (4, 2)]),
+        ("端にかかる", &[(2, 4)], &[(0, 3), (5, 4)], &[(3, 2)]),
+        (
+            "接するだけ・離れている",
+            &[(4, 2)],
+            &[(0, 1), (2, 2), (6, 1), (9, 1)],
+            &[(4, 2)],
+        ),
+        (
+            "2 つにまたがる",
+            &[(0, 3), (3, 3)],
+            &[(2, 2)],
+            &[(0, 2), (4, 2)],
+        ),
+        (
+            "続く 2 つの印",
+            &[(0, 6)],
+            &[(1, 2), (3, 2)],
+            &[(0, 1), (5, 1)],
+        ),
+    ];
+    for (what, ranges, cut, want) in table {
+        let ranges: Vec<_> = ranges.iter().copied().map(range).collect();
+        let cut: Vec<_> = cut.iter().map(|&c| (range(c), (0, 0, 0))).collect();
+        let want: Vec<_> = want.iter().copied().map(range).collect();
+        assert_eq!(without_marked(&ranges, &cut), want, "{what}");
     }
 }
 

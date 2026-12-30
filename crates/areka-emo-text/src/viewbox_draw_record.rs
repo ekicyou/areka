@@ -178,15 +178,12 @@ impl ViewboxExecutor {
                 right: dx + run.size.0,
                 bottom: dy + run.size.1,
             };
-            spec.key.set_pull(pull_window(
-                self.line_store.strokes(spec.index),
-                (dx, dy),
-                row,
-                input.mode,
-                bound,
-                shift,
-                slack,
-            ));
+            let pull =
+                |strokes| pull_window(strokes, (dx, dy), row, input.mode, bound, shift, slack);
+            spec.key.set_pull(
+                pull(self.line_store.strokes(spec.index))
+                    .or_else(|| pull(self.line_store.marker_strokes(spec.index))),
+            );
         }
         self.apply_fades(&mut specs);
         let clearing = self.planner.clear_pending();
@@ -434,10 +431,11 @@ impl ViewboxExecutor {
                 Ok(())
             }
         };
-        for (rect, stroke) in &draw.strokes {
-            match stroke {
+        for stroke in &draw.strokes {
+            let rect = &stroke.rect;
+            match stroke.brush() {
                 // SAFETY: 描いている最中の DC へ、生きている筆で矩形を塗る。矩形は呼び出しの間生きている。
-                Some(stroke) => unsafe { dc.FillRectangle(&to_d2d_rect(rect), stroke) },
+                Some(brush) => unsafe { dc.FillRectangle(&to_d2d_rect(rect), brush) },
                 None => self.dc.fill_rectangle(rect, &draw.text_brush),
             }
         }

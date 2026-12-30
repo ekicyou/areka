@@ -644,6 +644,7 @@ mod tests {
         "viewbox_draw_incremental_tests.rs",
         "viewbox_draw_inline_marker_tests.rs",
         "viewbox_draw_line_gap_band_tests.rs",
+        "viewbox_draw_marker_underline_tests.rs",
         "viewbox_draw_glyphs.rs",
         "viewbox_draw_glyphs_tests.rs",
         "viewbox_draw_nodes.rs",

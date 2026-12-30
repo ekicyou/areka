@@ -657,15 +657,16 @@ pub(super) fn line_pieces(
     for line in struck {
         pieces.push(piece(line.rect, line.transform, line.brush, line.effect));
     }
-    for (rect, brush) in &draw.strokes {
+    for stroke in &draw.strokes {
         let rect = D2D_RECT_F {
-            left: rect.left,
-            top: rect.top,
-            right: rect.right,
-            bottom: rect.bottom,
+            left: stroke.rect.left,
+            top: stroke.rect.top,
+            right: stroke.rect.right,
+            bottom: stroke.rect.bottom,
         };
-        let effect = brush.as_ref().map(|b| b.cast::<IUnknown>()).transpose()?;
-        let brush = brush.clone().unwrap_or_else(|| text.clone());
+        let effect = stroke.effect.as_ref().map(|b| b.cast::<IUnknown>());
+        let effect = effect.transpose()?;
+        let brush = stroke.brush().unwrap_or(&text).clone();
         pieces.push(piece(rect, scale, brush, effect));
     }
     Ok(pieces)

@@ -14,7 +14,8 @@ use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
 use super::decoration::{
-    LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into, marker_ranges,
+    LineStyles, MarkerRanges, apply_color_ranges, apply_font_ranges, line_styles_into,
+    marker_ranges, without_marked,
 };
 use super::glyphs::MarkShift;
 use super::record::{LineInput, RecordScratch};
@@ -155,8 +156,9 @@ impl ViewboxExecutor {
         changed
     }
 
-    /// 1 住人の行 TextLayout を確保し、行の箱からの実測のはみ出しを返す（選択肢の行は帯の超過分まで広げる）。
+    /// 1 住人の行 TextLayout を確保し、行の箱からの実測のはみ出しを返す（選択肢の行は印の下線と帯の超過分まで広げる）。
     ///
+    /// 印の下線の幾何は、ここで行の TextLayout と別の鍵で覚える（マウスの出入りで行を組み直さない）。
     /// 空行とシームの住人は実インクを持たないので 0。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn line_overhang(
@@ -184,9 +186,31 @@ impl ViewboxExecutor {
         let mut line = std::mem::take(&mut self.line_styles);
         let laid =
             self.line_layout_for(index, &text, &mut line, run, format, font, mode, styles, k);
+        let extent = line.extent;
         self.text_buf = text;
         self.line_styles = line;
         laid?;
+        let ranges: Vec<_> = choice.map_or_else(Vec::new, |choice| {
+            marker_ranges(&run.glyphs, &choice.segments)
+                .underlines
+                .iter()
+                .map(|(range, _)| (range.startPosition, range.length))
+                .collect()
+        });
+        self.line_store
+            .measure_marker_strokes(index, &ranges, k, |layout| {
+                let mut strokes = Vec::new();
+                // 描くときと同じく区間ごとに集める（続く 2 つの区間を 1 本に測らない）。
+                for &(start, length) in &ranges {
+                    let range = DWRITE_TEXT_RANGE {
+                        startPosition: start,
+                        length,
+                    };
+                    let recorded = collect_underlines(layout, &[range], k, (0.0, 0.0))?;
+                    strokes.extend(recorded.iter().map(|r| stroke_rect(&r.raw)));
+                }
+                Ok((stroke_overhang(&strokes, mode, extent), strokes))
+            })?;
         let measured = self.line_store.overhang(index).unwrap_or_default();
         Ok(match choice {
             // ハイライト帯は em ボックスの外へ出るので、帯の超過分まで広げる（広げないと hover 解除フレームに塗りが残る）。
@@ -305,15 +329,25 @@ impl ViewboxExecutor {
                 bands.extend(frame_rects(rect).map(|side| (side, frame.clone())));
             }
         }
-        if let Some(choice) = choice {
-            for (range, text) in marker_ranges(&run.glyphs, &choice.segments).text {
-                let brush = self.solid_brush(color_f(text), "CreateSolidColorBrush(text)")?;
-                let brush = brush.as_interface::<ID2D1SolidColorBrush>();
-                // SAFETY: Windows API 境界。生きている行の区間へ生きている筆を差す。
-                unsafe { layout.SetDrawingEffect(brush, range) }
-                    .ok()
-                    .map_err(device_err("SetDrawingEffect(text)"))?;
-            }
+        let marked = choice.map_or_else(MarkerRanges::default, |choice| {
+            marker_ranges(&run.glyphs, &choice.segments)
+        });
+        for &(range, text) in &marked.text {
+            let brush = self.solid_brush(color_f(text), "CreateSolidColorBrush(text)")?;
+            let brush = brush.as_interface::<ID2D1SolidColorBrush>();
+            // SAFETY: Windows API 境界。生きている行の区間へ生きている筆を差す。
+            unsafe { layout.SetDrawingEffect(brush, range) }
+                .ok()
+                .map_err(device_err("SetDrawingEffect(text)"))?;
+        }
+        // 塗る下線の組: 作者の下線（印の下線と重なる所を除く）と、印の下線の区間ごと。
+        let authored = without_marked(&line.underlines, &marked.underlines);
+        let mut underlines: Vec<(Vec<DWRITE_TEXT_RANGE>, Option<ID2D1Brush>)> =
+            vec![(authored, None)];
+        for &(range, pen) in &marked.underlines {
+            let pen = self.solid_brush(color_f(pen), "CreateSolidColorBrush(underline)")?;
+            let pen = pen.as_interface::<ID2D1SolidColorBrush>().clone();
+            underlines.push((vec![range], Some(pen.into())));
         }
 
         let (marks, shift) = self
@@ -330,37 +364,37 @@ impl ViewboxExecutor {
         // （効果はブラシとして線の色になる）。原点は字を描く原点と同じ（DirectWrite の
         // 画素への寄せが字と同じベースラインを返す）。行の箱が丸ごと範囲の外の行の線は
         // 寄せない（`pull_inside` が行の箱で決める）。
-        let strokes = if line.underlines.is_empty() {
-            Vec::new()
-        } else {
-            // 行の em の箱（面の上・`resident_rect` と同じ箱）。
-            let row = StrokeRect {
-                left: origin.x,
-                top: origin.y,
-                right: origin.x + run.size.0,
-                bottom: origin.y + run.size.1,
-            };
+        // 行の em の箱（面の上・`resident_rect` と同じ箱）。
+        let row = StrokeRect {
+            left: origin.x,
+            top: origin.y,
+            right: origin.x + run.size.0,
+            bottom: origin.y + run.size.1,
+        };
+        let mut strokes = Vec::new();
+        for (ranges, pen) in underlines {
             // 下線を集め損ねた行（記録の失敗でも戻しの失敗でも）は保持庫に残さない（次の
             // フレームで下線の立った行を引き当てて二重に描かない）。
-            collect_underlines(&layout, &line.underlines, k, (origin.x, origin.y))
-                .inspect_err(|_| self.line_store.forget(index))?
-                .into_iter()
-                .map(|recorded| {
-                    let rect = unshift_stroke(stroke_rect(&recorded.raw), &shift, origin);
-                    let rect = match pull {
-                        Some((bound, shift)) => pull_inside_at(rect, row, mode, bound, shift),
-                        None => rect,
-                    };
-                    let rect = RectF {
+            let recorded = collect_underlines(&layout, &ranges, k, (origin.x, origin.y))
+                .inspect_err(|_| self.line_store.forget(index))?;
+            strokes.extend(recorded.into_iter().map(|recorded| {
+                let rect = unshift_stroke(stroke_rect(&recorded.raw), &shift, origin);
+                let rect = match pull {
+                    Some((bound, shift)) => pull_inside_at(rect, row, mode, bound, shift),
+                    None => rect,
+                };
+                LineStroke {
+                    rect: RectF {
                         left: rect.left,
                         top: rect.top,
                         right: rect.right,
                         bottom: rect.bottom,
-                    };
-                    (rect, recorded.brush)
-                })
-                .collect()
-        };
+                    },
+                    effect: recorded.brush,
+                    pen: pen.clone(),
+                }
+            }));
+        }
 
         // 印: 目印の字ごとに 1 字分の枠を選択肢の帯と同じ式
         // （帯の太さは行の太さ・ずれ 0）で求め、丸か絵の塗りを組む。
@@ -588,15 +622,30 @@ pub(super) struct LineDraw {
     pub(super) text_brush: D2D1SolidColorBrush,
     /// 印の帯と枠の矩形と筆（描く順・image px・住人 transform＋block_offset 反映）。どちらも無い行は空。
     pub(super) bands: Vec<(RectF, D2D1SolidColorBrush)>,
-    /// 塗る下線（画像の画素・寄せ済み）と、その区間の効果のブラシ（`None`＝既定の文字色）。
-    /// 下線の区間の無い行は空。
-    pub(super) strokes: Vec<(RectF, Option<ID2D1Brush>)>,
+    /// 塗る下線（作者の下線と印の下線・画像の画素・寄せ済み）。下線の区間の無い行は空。
+    pub(super) strokes: Vec<LineStroke>,
     /// 塗る印（目印の字ごと・印の無い行は空）。
     pub(super) markers: Vec<MarkerPaint>,
     /// 途中の字に差した見分けの筆（その字の無い行は空）。
     pub(super) marks: Vec<super::fade::FadeMark>,
     /// 見分けの筆を差して動いた字を差す前の位置へ戻すずれ（動かなかった行は空）。
     pub(super) shift: MarkShift,
+}
+
+/// 塗る下線 1 本。
+pub(super) struct LineStroke {
+    pub(super) rect: RectF,
+    /// 区間の字に差さっている効果の筆（`None`＝既定の文字色）。
+    pub(super) effect: Option<ID2D1Brush>,
+    /// 印の線の色の筆（作者の下線は `None`）。
+    pub(super) pen: Option<ID2D1Brush>,
+}
+
+impl LineStroke {
+    /// 線を塗る筆（`None`＝既定の文字色）。
+    pub(super) fn brush(&self) -> Option<&ID2D1Brush> {
+        self.pen.as_ref().or(self.effect.as_ref())
+    }
 }
 
 impl LineDraw {

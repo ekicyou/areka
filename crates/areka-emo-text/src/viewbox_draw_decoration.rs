@@ -46,7 +46,7 @@ use super::{color_f, device_err};
 use crate::TextLayerError;
 use crate::bindings::{DWRITE_TEXT_RANGE, ID2D1SolidColorBrush, IDWriteTextLayout};
 use crate::canvas::{ChoiceRowSegment, GlyphRunContent};
-use crate::color::Rgb;
+use crate::color::{ChoicePaint, Rgb};
 use crate::draw::FontCatalog;
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -97,13 +97,40 @@ fn style_runs_into(runs: &mut Vec<StyleRun>, glyphs: &[PositionedGlyph]) {
     }
 }
 
-/// 行の中で、選択肢の印が決める文字の色の区間（重なりは無い・位置の順）。
+/// 行の中で、選択肢の印が決める文字の色と下線の区間（どちらも重なりは無い・位置の順）。
 #[derive(Default)]
 pub(crate) struct MarkerRanges {
     pub text: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
+    pub underlines: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
 }
 
-/// 字ごとに、印の決める文字の色を求めて区間にまとめる。
+/// `ranges` から `cut` と重なる所を除く。
+pub(crate) fn without_marked(
+    ranges: &[DWRITE_TEXT_RANGE],
+    cut: &[(DWRITE_TEXT_RANGE, Rgb)],
+) -> Vec<DWRITE_TEXT_RANGE> {
+    let mut left = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        let end = range.startPosition + range.length;
+        let mut at = range.startPosition;
+        let mut keep = |from: u32, to: u32| {
+            if from < to {
+                left.push(DWRITE_TEXT_RANGE {
+                    startPosition: from,
+                    length: to - from,
+                });
+            }
+        };
+        for (cut, _) in cut {
+            keep(at, cut.startPosition.min(end));
+            at = at.max(cut.startPosition + cut.length);
+        }
+        keep(at, end);
+    }
+    left
+}
+
+/// 字ごとに、印の決める文字の色と下線の色を求めて区間にまとめる。
 ///
 /// 字の中央が入る選択肢のうち、色の決まった列の後ろのものを採る（色の無い選択肢は下の値を隠さない）。
 /// 表示しない空白（空文字の字）は飛ばす。
@@ -119,28 +146,38 @@ pub(crate) fn marker_ranges(
             continue;
         }
         let center = g.inline_pos + g.advance * 0.5;
-        let color = segments
-            .iter()
-            .rev()
-            .filter(|seg| center > seg.inline_range.0 && center < seg.inline_range.1)
-            .find_map(|seg| seg.paint.text);
-        if let Some(color) = color {
-            match ranges.text.last_mut() {
-                Some((last, c)) if *c == color && last.startPosition + last.length == at => {
-                    last.length += units;
-                }
-                _ => ranges.text.push((
-                    DWRITE_TEXT_RANGE {
-                        startPosition: at,
-                        length: units,
-                    },
-                    color,
-                )),
-            }
-        }
+        let top = |pick: fn(&ChoicePaint) -> Option<Rgb>| {
+            segments
+                .iter()
+                .rev()
+                .filter(|seg| center > seg.inline_range.0 && center < seg.inline_range.1)
+                .find_map(|seg| pick(&seg.paint))
+        };
+        extend(&mut ranges.text, at, units, top(|paint| paint.text));
+        let underline = top(|paint| paint.underline);
+        extend(&mut ranges.underlines, at, units, underline);
         at += units;
     }
     ranges
+}
+
+/// 位置 `at` の字を区間の列の終わりへ足す（続きで同じ色なら伸ばす・色が無ければ何もしない）。
+fn extend(list: &mut Vec<(DWRITE_TEXT_RANGE, Rgb)>, at: u32, units: u32, color: Option<Rgb>) {
+    let Some(color) = color else {
+        return;
+    };
+    match list.last_mut() {
+        Some((last, c)) if *c == color && last.startPosition + last.length == at => {
+            last.length += units;
+        }
+        _ => list.push((
+            DWRITE_TEXT_RANGE {
+                startPosition: at,
+                length: units,
+            },
+            color,
+        )),
+    }
 }
 
 /// 行の箱のブロック軸寸（横書き＝高さ・縦書き＝幅）＝行内最大 em。

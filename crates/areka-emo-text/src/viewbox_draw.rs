@@ -418,6 +418,9 @@ mod inline_marker_tests;
 #[path = "viewbox_draw_line_gap_band_tests.rs"]
 mod line_gap_band_tests;
 #[cfg(test)]
+#[path = "viewbox_draw_marker_underline_tests.rs"]
+mod marker_underline_tests;
+#[cfg(test)]
 #[path = "viewbox_draw_nodes_tests.rs"]
 mod nodes_tests;
 
