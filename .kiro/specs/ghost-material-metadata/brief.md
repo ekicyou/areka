@@ -71,7 +71,7 @@
 ## Constraints
 
 - 区分 A（開発者が起票）・版は新しい段「ノベルゲーム基盤」（2026-10-28 議題 1・3）。
-- 規模の見立て: M〜L（12〜20 タスク）。Opus。
+- 規模の見立て: M〜L。Opus。
 - **pasta への相談（議題 11）**: この spec がウェーブに載ったら、要件の段の最初に、areka のセッションから pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）のセッションへ相談し、P2（`pasta_check validate` で新しいキーをどこまで検査するか）を決める。開発者「spec が次のウェーブに載ったタイミングで、areka セッションから pasta セッションを呼び出す形で相談して決めることにしましょう」。
   - 別のリポジトリにセッションを立てられるのは、開発者がその場所を言葉で指したときだけ。pasta のセッションが動いていれば直接手紙で相談する。動いていなければ、`/kiro-start` のときに開発者が「pasta のセッションと相談して」と添えるか、先に pasta のセッションを開いてもらう。
   - 相談の中身: 足すキーの一覧と書式・`pasta_check validate` に足す範囲・`pasta_check release` は手を入れずにキーが .nar に載ること。
@@ -113,7 +113,7 @@
 
 - **外すもの**: 最上位の `shell/` の根・`type,freeshell` ほかフリーシェルの書庫の受け入れ・最上位のシェルの更新と記憶。`crates/areka-nar` と `crates/areka/src/install/` は触らない見込み。
 - **先に要るもの**: `freeshell-install`（最上位の `shell/` と、シェルの識別子を引く関数）。この spec は、その関数をゴースト・バルーン・劇へ広げる。
-- **規模**: 19〜25 タスク。「分割の案」は済んだので要らない。
+- 「分割の案」は済んだので要らない。
 - **隣**: `composite-shell`（ほかのシェルのサーフェスを借りる合成シェル）。合成シェルは、ほかのゴーストの中のシェルも借りる。「借りないで」の印は合成シェルの借用にも効かせる。`composite-shell` が先に着地していれば、その読み込みに印の判定を足す。借りたシェルの作者の表記をどう見せるかは、この spec の要件の段で決める。
 - **差し替えと表情**: 遊ぶ人が役者のシェルを差し替えると、サーフェス番号の割り当ても変わり、番号で書いた表情は崩れる。`composite-shell` のまとめ書き（`さくら/*` の借り先を 1 行で決める形）の借り先を入れ替えて差し替えるか、その表情の名前を持っていることを差し替える素材への要求にするかを、要件の段で決める。
 
@@ -129,7 +129,7 @@
 - **前提の変化（`popup-menu-redesign` の着地）**: メニューのタスクを待たせる相手は無くなった。設計の「`main` に未着地」は古い。
   - `MenuItem` に `icon: Option<MenuIcon>` が増えた。「作者」「利用条件」の項目でも値を決める。固定の項目の絵は `crates/areka/src/menu/icons.rs` が持つので、絵を付けるならこのファイルも直す（設計のファイルの表に無い）。
 - **設計に無い直し**: `Identity` に項目を足すと、組み立てている次の所も直す。`crates/areka-ghost/src/catalog_all_shells_tests.rs`、`crates/areka-runtime/src/special_name.rs`、`crates/areka-session/src/` の `boot_resolve_tests.rs`・`boot_resolve_balloon_tests.rs`・`boot_resolve_option_tests.rs`・`ghost_call_progress_tests.rs`。
-- **規模**: 29 タスク。**先に要るもの**: 無い。`Cargo.lock` には触れない。`dist/README.txt` には書く。
+- **先に要るもの**: 無い。`Cargo.lock` には触れない。`dist/README.txt` には書く。
 - **同じウェーブに置かない相手**: `master-folder-resolve`・`ghost-uuid`（`catalog.rs`・順はどちらが先でもよい）・`composite-shell`・`keyframe-definition`・`shell-tooltip`（`shell_target.rs`）・`minute-hour-events`（`boot_config.rs`）。
 - **読み替え**: 依頼 05 の `\![play,cast,set,…]`・`\![play,cast,clear…]` は `\![actor,enter,…]`・`\![actor,leave…]` に替わる（2026-12-15 の裁定）。引数は `shell-multi-compose` が持つ。
 - **測ること**: SSP が descript.txt の知らないキーを読み飛ばすことを、最初のタスクで測る。
