@@ -20,7 +20,7 @@
 |---|---|---|
 | 範囲を開く | `state_anchor.rs` の `anchor_begin` | `ChoiceSpan`（種類 `Anchor`）を列へ足す。ID と引数を持つ |
 | 字を足す | `state_decoration.rs` の `look_to_push` → `intern_current_look` | 今の見た目の写しに下線を立て、番号を引く |
-| 流れの `\s` で字を移す | `state_reroute.rs`（72 行） | `look_to_push` の答えと比べて、字の番号を付け直す |
+| 流れの `\s` で字を移す | `state_reroute.rs`（150 行） | `look_to_push` の答えと比べて、字の番号を付け直す |
 | 配置と装飾 | `actor_present.rs` の `present_actor` → `choice.rs` の `decorate_canvas` | マウスが乗った範囲へ、選択肢と同じ塗りと文字の色を付ける |
 | 下線 | `viewbox_draw_decoration.rs` の `line_styles_into` → `viewbox_draw_render.rs` | 見た目の下線が真の区間へ、字に差した筆の色で線を引く |
 
@@ -262,3 +262,39 @@ A を推す。集合の中身（足す・含むかを見る・数）は `windows
 1. 要件の話し合いで 7 節の 1〜4 を先に決める。型の形と、指定の無いバルーンの見た目が変わるためである。
 2. 設計（`/kiro-design anchor-style-canon`）で 8 節の 1〜7 を決める。
 3. 実装の前に、先行 spec の着地した形と 2.2 節のずれを、`/kiro-validate-design` で照合し直す。
+
+## 11. 設計のときに確かめたこと（2026-12-30）
+
+- 種類: 今ある作りへの拡張。`design-discovery-light.md` の手順で、つなぐ所と既存の形だけを調べた。新しい外部の依存は無い。
+- 使った指針: `kiro-spec-design` の設計の原則・まとめ方・見直しの関門、`japanese-writing`。構成と細かさは先行 spec の `design.md` に合わせた。
+- 調べ方: `8dff93f` のソースを読み、`anchor.*` と `cursor.*` の既定を ukadoc で引き直した。ビルド・テスト・画素は確かめていない。
+
+### 11.1 前の節の提案の確かめ
+
+| 提案 | コードでの確かめ | 設計での扱い |
+|---|---|---|
+| 訪問済みを `TextLayerRuntime` に置く（4.3 節の A） | 作る本番の所は `areka-runtime/src/lib.rs` の `wire_runtime` だけ。`forget_actor` は欄を 1 つずつ挙げて消すので、足した欄は消えない | そのまま採る |
+| `dispatch_selection` から渡す | 普通のバルーンと箱の両方が通り、どちらも `left_down` のときだけ。文字の層が無いときのアンカーは何も記録しないことを、テストが固定している | 採る。そのテストの期待値を直す |
+| `FrameKey` に数を足す | `actor_frame_whole.rs` の門も `FrameKey` を丸ごと比べる。数を返すだけなら、変わらないフレームで確保は起きない | そのまま採る |
+| 字の色の下線（4.2 節の案 1） | 作者の下線とアンカーの下線は、今は 1 回の `collect_underlines` で集まる。別々に集めると、隣の作者の下線との間に継ぎ目ができる | 採る。字の色の区間は作者の区間と合わせて 1 回で集める |
+| `look_to_push` で下線を立てない | 呼び出しは `intern_current_look` と `take_rest` の 2 つ | 採る。流れの `\s` がアンカーの途中で字を箱へ移すときだけ、アンカーの前の字の書体が今と変わる（`design.md` の仮の決め 5） |
+| 新しいファイル `anchor_look.rs` | `color.rs` と `areka-parsers` だけに依存すれば、輪は生まれない | そのまま採る |
+| 選択肢とアンカーの色を 1 つの型にまとめる（4.5 節） | `LookLayers::from_balloon` を呼ぶのは 13 か所、`LookLayers` を直に組むテストは 3 か所 | 採らない。欄を足すほうが直す所が少ない |
+
+### 11.2 まとめ直した所
+
+- **一般化**: 選択肢とアンカーの上書きは、同じ寿命で同じ所を通る。`MarkerOverrides` に並べると、`look.rs` の振り分け・番号を引く前に空にする処理・範囲への写しが、種類を知らずに済む。
+- **作るか使うか**: 値の読み方・重ね・矩形と枠と下線・縮退の記録は先行 spec の物を使う。新しく作るのは、アンカーの既定の決め方・飛び先の記録・字の色の下線だけである。
+- **減らした物**: 解いた 3 つの定義の値を持つ型、飛び先の集合のハッシュの索引、選択肢と共通の色の語の型は作らない。飛び先は押した数しか増えないので、列を線形に探す。
+
+### 11.3 ukadoc の `cursor.*` の既定の変化
+
+先行 spec が引いた既定と違う項目を、`design.md` の「先行 spec とのずれ」に表で書いた。引いた id は `ukadoc:descript/balloon/descript-txt/cursor.blendmethod`・`cursor.brush.color.r`・`cursor.font.color.r`・`cursor.pen.color.r`・`cursor.notselect.*`。先行 spec の要件と設計の見直しが要るが、本 spec の範囲ではないので直していない。
+
+### 11.4 危険と手当て
+
+| 危険 | 手当て |
+|---|---|
+| 先行 spec の着地した形が設計と違う | 最初のタスクで照合する。よりかかる所は `design.md` の表に限った |
+| 下線の道の移し替えで画素が変わる | ソースを変える前に `before` を書く。外れたときに直す所を 3 つ用意した |
+| `areka-input` のファイルが `crate-tangle-interface` で動く | 同 spec の後に着手し、関数の名前で引き直す |
