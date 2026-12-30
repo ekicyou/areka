@@ -5,7 +5,7 @@
 //! 別スレッドから UI の窓へ同期の送信を 1 通）を起こす。登場するスレッドは 4 本:
 //! - UI 役（[`run_bounded`] が起こすスレッド）: message-only 窓を作り、`OnClose` で固まる偽の
 //!   SHIORI で A を起こし、送信が自分のキューに届いたのを見てから、大きな上限で
-//!   [`end_session_within`] を呼ぶ（見張りは発火しない）。後始末が戻ったら連番を取り、
+//!   [`end_session`] を呼ぶ（見張りは発火しない）。後始末が戻ったら連番を取り、
 //!   メッセージを 1 回だけ覗く（送られてきたメッセージが配られ、送信が返る）。
 //! - 送り手: 「送る」の旗を立ててから UI 役の窓へ期限なしで同期に送る。返ったら連番を取る。
 //! - 解き手: 旗と偽の SHIORI の固まりを見てから偽の SHIORI を解く（送信の返りは待たない）。
@@ -40,8 +40,7 @@ use crate::bindings::{
     QS_SENDMESSAGE, SendMessageW, WM_NULL,
 };
 
-use super::end_session_within;
-use super::test_support::{event_field, on_close_ref0};
+use super::test_support::{end_session, event_field, on_close_ref0};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_runtime::spine::hold_support::HoldAt;
 use areka_runtime::spine::{Progress, run_bounded, wait_until};
@@ -152,7 +151,7 @@ fn reproduce() -> Observed {
         })
     };
 
-    let ((), events) = capture(|| end_session_within(&mut rig.world, HOUR));
+    let ((), events) = capture(|| end_session(&mut rig.world, HOUR));
     let teardown_seq = seq.fetch_add(1, Ordering::SeqCst);
     let pending_after_teardown = send_pending();
     let mut msg = MSG::default();

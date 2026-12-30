@@ -16,8 +16,9 @@ use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_shutdown::lead_seat;
 use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::session_end::end_session_from;
+use crate::session_end::test_support::end_session;
 use crate::session_end::test_support::event_field;
-use crate::session_end::{end_session_from, end_session_within};
 
 const WIDE: Duration = Duration::from_secs(60);
 const NARROW: Duration = Duration::from_millis(50);
@@ -98,7 +99,7 @@ fn system_pair() -> Vec<(String, String)> {
 fn each_seat_gets_on_close_all_then_on_close_in_order_and_the_mark_is_cleared() {
     let (mut rig, _a, _b) = pair(ghost("A"), ghost("B"));
 
-    let ((), events) = capture(|| end_session_within(&mut rig.world, WIDE));
+    let ((), events) = capture(|| end_session(&mut rig.world, WIDE));
 
     let observed = (
         close_notifies(&rig, "A"),
@@ -129,7 +130,7 @@ fn a_cut_seat_alone_stays_in_the_mark_and_is_logged_by_name() {
     let (mut rig, _a, b) = pair(ghost("A"), held("B"));
     let cutter = cut_when_held(rig.handle("B"), probe(&rig, b));
 
-    let ((), events) = capture(|| end_session_within(&mut rig.world, WIDE));
+    let ((), events) = capture(|| end_session(&mut rig.world, WIDE));
 
     let observed = (
         cutter.join().expect("補助のスレッドは panic しない"),
@@ -167,6 +168,8 @@ fn one_deadline_is_shared_by_every_seat() {
                 limit: WIDE,
             },
         )
+        .expect("1 通目")
+        .done()
     });
     let took = begun.elapsed();
 
@@ -219,6 +222,8 @@ fn a_seat_still_reaping_past_the_deadline_stays_in_the_mark() {
                 limit: NARROW,
             },
         )
+        .expect("1 通目")
+        .done()
     });
     let _ = release.send(());
 
@@ -239,7 +244,7 @@ fn after_the_startup_seat_goes_down_the_rest_lead_the_end() {
     );
     let lead = lead_seat(&rig.world);
 
-    let ((), events) = capture(|| end_session_within(&mut rig.world, WIDE));
+    let ((), events) = capture(|| end_session(&mut rig.world, WIDE));
 
     let observed = (
         lead,
@@ -265,7 +270,7 @@ fn the_fallback_flag_is_read_from_every_seat_not_only_the_lead() {
     rig.world.insert_resource(crate::ghost_quit::QuitSeat(b));
     let lead = lead_seat(&rig.world);
 
-    let ((), events) = capture(|| end_session_within(&mut rig.world, WIDE));
+    let ((), events) = capture(|| end_session(&mut rig.world, WIDE));
 
     let observed = (lead, event_field(&events, "session_mark_kept", "reason"));
     finish(&mut rig);

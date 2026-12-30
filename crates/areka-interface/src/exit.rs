@@ -24,7 +24,7 @@ pub enum ExitOrigin {
     /// 告知の場面は kanade の停止の Fault と同じ（新しい場面は作らない）。
     GhostFallbackFailed(ShioriFault),
     /// OS のセッションの終了（シャットダウン・再起動・ログオフ＝`WM_ENDSESSION` の wParam が真）。
-    /// 窓の手続きの中で後始末まで済ませる（`session_end::on_os_session_end`）。失敗の中身は無い。
+    /// 窓の手続きの中で後始末まで済ませる（`areka-session` の `session_end::end_session_from`）。失敗の中身は無い。
     SessionEnd,
     /// 記憶を書けなかった（最初の失敗の中身つき）。
     /// 降ろす手順は正規の道を通るので、印の判定では「きれいな終わり」の群に入る。

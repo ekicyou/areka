@@ -15,7 +15,7 @@ use areka_session::ghost_seats_pair_test_support::{
     SeatFixture, add_seat_for_test, tell_others_on_arrival_for_test,
 };
 use areka_session::ghost_switch::on_notice;
-use areka_session::session_end::end_session_within;
+use areka_session::session_end::test_support::end_session;
 use bevy_ecs::prelude::{IntoScheduleConfigs, World};
 use bevy_ecs::schedule::Schedules;
 use temp_path_kit::TempPath;
@@ -238,7 +238,7 @@ fn a_steady_in_the_session_end_reaches_the_desks_before_the_ghost_goes_down() {
     assert_eq!(seat.id, GhostSeatId::FIRST);
     seat.notify(KanadeNotice::Steady);
 
-    end_session_within(&mut world, Duration::from_secs(60));
+    end_session(&mut world, Duration::from_secs(60));
 
     assert_eq!(
         world.non_send::<Seen>().1,

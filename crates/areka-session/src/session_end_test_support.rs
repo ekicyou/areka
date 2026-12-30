@@ -1,14 +1,27 @@
 //! 終了・切替・起動のテストが共有する値の組み立てと記録の読み。
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use areka_kanade::{ShioriFault, ShioriFaultKind};
+use areka_kanade::{ShioriFault, ShioriFaultKind, WaitBudget};
 use areka_runtime::spine::RecordedCall;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
 use areka_user_data::profile_areka_root;
+use bevy_ecs::world::World;
 
 use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
+
+/// 今から数えて上限 `limit` で後始末を通し、終わりを記録する（2 通目以降は何もしない）。
+pub fn end_session(world: &mut World, limit: Duration) {
+    let budget = WaitBudget {
+        started: Instant::now(),
+        limit,
+    };
+    if let Some(end) = super::end_session_from(world, budget) {
+        end.done();
+    }
+}
 
 /// 切り替えの予約（B へ・前は A・段は `stage`）。
 pub fn reservation(stage: SwitchStage) -> SwitchInFlight {

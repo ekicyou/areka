@@ -6,7 +6,7 @@
 use areka_interface::exit::ExitOrigin;
 use bevy_ecs::prelude::*;
 use wintf::ecs::WindowHandle;
-use wintf::ecs::window::{OnCloseRequest, OnSessionEnd};
+use wintf::ecs::window::OnCloseRequest;
 
 use areka_input::MouseWiring;
 use areka_placement::seat::in_seat_map;
@@ -98,8 +98,8 @@ fn close_all_seats(world: &mut World) {
     crate::seat_closing::request_close_all(world, seat, 0);
 }
 
-/// HWND が付いた瞬間のゴースト窓へ [`on_ghost_os_close`] と、OS のセッションの終了の受け手
-/// `session_end::on_os_session_end` を差す system。
+/// HWND が付いた瞬間のゴースト窓へ [`on_ghost_os_close`] を差す system（OS のセッションの終了の受け手は
+/// 本体が差す）。
 ///
 /// `register_ghost_windows_click_through` と同じ `Added<WindowHandle>` の捉え方で、同じ
 /// `FrameFinalize` 段に登録する。`placement` は `areka-session` に依存できない（依存の向きは
@@ -109,10 +109,7 @@ pub(crate) fn attach_os_close_request(
     new_windows: Query<Entity, (With<GhostWindowMarker>, Added<WindowHandle>)>,
 ) {
     for e in &new_windows {
-        commands.entity(e).insert((
-            OnCloseRequest(on_ghost_os_close),
-            OnSessionEnd(crate::session_end::on_os_session_end),
-        ));
+        commands.entity(e).insert(OnCloseRequest(on_ghost_os_close));
     }
 }
 

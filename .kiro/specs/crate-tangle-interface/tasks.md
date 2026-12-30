@@ -269,7 +269,7 @@
   - _Dispatch: standard — 受け口を 2 つの層に分ける_
   - _Requirements: 2.5, 5.1, 5.4, 5.5, 5.11_
 
-- [ ] 7.8 OS のセッションの終了の順を本体で組む
+- [x] 7.8 OS のセッションの終了の順を本体で組む
   - `end_session_from` は予算を受けて終わりの記録の取っ手を返す（終わる相の直後の取り出しは 7.3 のまま）。`on_os_session_end` と `end_session_within` は消し、土台を止める呼び出しを外す
   - 本体の受け手が、後始末 → 知らせの取り出し → 土台の停止 → 終わりの記録を同じ予算で行う。ゴーストの窓とタスクバーの窓の両方に同じ受け手を差す
   - テスト: 呼ぶ順と予算。2 種の窓に同じ関数が付く。字面で関数名を探すテストは新しい名前にする
@@ -409,3 +409,4 @@
 - 7.4: 窓口の書き換えが `with_desk` を通ることは型では縛れない。窓口に触るときは `with_desk` を使い、`non_send_mut` で直接借りない。
 - 7.5: `doc/compat-architecture.md` の 357 行付近は、`run_overwrite_between` を `switch_to` が呼ぶと書いている。今は知らせの受け手が呼ぶ（9.x の文書のタスクで直す）。
 - 7.6: `ScopeGate` は `bind_boot` を内側へ渡さないままでよい（包むのは鍵を使わない面と文字の受け口だけで、登録した受け口は包まない）。最初の起動に失敗して、記録だけの受け口で起き直したときは、失敗した起動の要求を記録なしで捨てる（前は席へ渡った。design.md の決めのとおり）。
+- 7.8: 9.x の文書で直す: `.kiro/steering/structure.md` の 503 行付近（areka-session が `BodySystems.stop_reactor` で土台を止めると書いている）と、`doc/compat-architecture.md` の 344 行付近（`session_end_drops_switch_reservation`・`session_end_after_fault_exit_keeps_mark` は `areka-session/src/session_end_tests.rs` に在る）。範囲外: `FrameFinalize` の `tooltip_frame` と重なりの順の系の間に名前で決めた順が無い。同じフレームで後から最前面の窓が上がると、ツールチップが次の確かめまで隠れうる（コードを読んで判断・`main` にも在る）。

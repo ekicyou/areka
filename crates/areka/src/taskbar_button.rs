@@ -147,7 +147,7 @@ fn window_bundle() -> impl Bundle {
         ShowWithoutActivation,
         TaskbarIcons::default(),
         OnCloseRequest(areka_session::app_exit::on_taskbar_close),
-        OnSessionEnd(areka_session::session_end::on_os_session_end),
+        OnSessionEnd(crate::session_end_body::on_os_session_end),
         OnIconicThumbnail(thumbnail::answer_thumbnail::<thumbnail::Win32Thumbnail>),
     )
 }

@@ -72,11 +72,6 @@ impl BootCueSink for KeyProbe {
 
 const BIND_BOOT: &str = "bind_boot";
 
-/// 各欄が名前をスレッドの記録へ足す偽物の組。
-pub(crate) const RECORDING: BodySystems = BodySystems {
-    stop_reactor: |_, _| record("stop_reactor"),
-};
-
 /// 同じスレッドで前に走ったテストの記録を捨てる。
 fn reset() {
     take_log();
@@ -135,7 +130,7 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
 
-    register_systems(&mut world, RECORDING);
+    register_systems(&mut world, NO_BODY);
 
     assert_eq!(
         world
@@ -212,7 +207,7 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
     let mut rig = SwitchRig::with(
         RigSample::of(sample),
-        RECORDING,
+        NO_BODY,
         vec![("A", silent()), ("B", silent())],
     );
     rig.world.insert_resource(WintfTaskPool::with_threads(1));

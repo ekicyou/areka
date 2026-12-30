@@ -155,10 +155,10 @@ fn write_failure_of_returns_the_failure_only_for_memory_write_failed() {
     }
 }
 
-/// HWND が付いたゴースト窓へ、OS の閉鎖要求の
-/// 受け手と並べて OS のセッションの終了の受け手も差す（系は増やさない）。印の無い窓には差さない。
+/// HWND が付いたゴースト窓へ OS の閉鎖要求の受け手だけを差す（OS のセッションの終了の受け手は本体が差す）。
+/// 印の無い窓には差さない。
 #[test]
-fn attach_os_close_request_puts_both_receivers_on_ghost_windows() {
+fn attach_os_close_request_puts_only_the_close_receiver_on_ghost_windows() {
     use bevy_ecs::system::RunSystemOnce;
     use wintf::ecs::window::OnSessionEnd;
 
@@ -182,18 +182,13 @@ fn attach_os_close_request_puts_both_receivers_on_ghost_windows() {
             world.get::<OnCloseRequest>(e).is_some_and(|c| {
                 std::ptr::fn_addr_eq(c.0, on_ghost_os_close as fn(&mut World, Entity))
             }),
-            world.get::<OnSessionEnd>(e).is_some_and(|c| {
-                std::ptr::fn_addr_eq(
-                    c.0,
-                    crate::session_end::on_os_session_end as fn(&mut World, Entity),
-                )
-            }),
+            world.get::<OnSessionEnd>(e).is_some(),
         )
     };
     assert_eq!(
         (receivers(ghost), receivers(plain)),
-        ((true, true), (false, false)),
-        "ゴースト窓に 2 つの受け手が差さらない（閉鎖要求・セッションの終了）／印の無い窓に差さった"
+        ((true, false), (false, false)),
+        "(閉鎖要求, セッションの終了) の受け手が、(ゴースト窓, 印の無い窓) で違う"
     );
 }
 

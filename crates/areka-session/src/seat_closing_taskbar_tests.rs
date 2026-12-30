@@ -435,26 +435,3 @@ fn taskbar_close_in_the_arrival_stage_sends_user_all_to_the_booted_next_ghost() 
         (vec!["UserAll { scope: 0 }".to_owned()], 0, false)
     );
 }
-
-#[test]
-fn os_session_end_on_the_taskbar_window_and_a_ghost_window_cleans_up_once() {
-    let mut world = World::new();
-    world.insert_non_send(wintf::AppExit::new());
-    let (a, _a_rx) = seat(&mut world, "a");
-    let bar = world.spawn_empty().id();
-    let ghost = ghost_window(&mut world, a);
-
-    let ((), events) = capture(|| {
-        crate::session_end::on_os_session_end(&mut world, bar);
-        crate::session_end::on_os_session_end(&mut world, ghost);
-    });
-
-    assert_eq!(
-        (
-            events_named(&events, "os_session_end_begin").len(),
-            events_named(&events, "os_session_end_again").len(),
-            world.contains_resource::<crate::session_end::SessionEnded>(),
-        ),
-        (1, 1, true)
-    );
-}

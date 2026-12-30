@@ -168,7 +168,7 @@ fn an_unloadable_icon_is_not_attached_and_the_next_change_tries_again() {
 }
 
 #[test]
-fn the_close_and_session_end_hooks_are_the_session_crate_ones() {
+fn the_close_and_session_end_hooks_are_the_shared_ones() {
     let mut world = installed_world();
     let button = the_button(&mut world);
     let e = world.entity(button);
@@ -179,7 +179,7 @@ fn the_close_and_session_end_hooks_are_the_session_crate_ones() {
     );
     assert_eq!(
         e.get::<OnSessionEnd>().unwrap().0 as *const (),
-        areka_session::session_end::on_os_session_end as *const ()
+        crate::session_end_body::on_os_session_end as *const ()
     );
 }
 

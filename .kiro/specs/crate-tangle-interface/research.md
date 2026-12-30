@@ -889,6 +889,7 @@ B に次を足す。
 | 7.7 | `no_body_open_readme_hands_the_file_to_the_opener` | 同じファイル | 何もしない束の中身を確かめていた。束の欄 `open_readme` を消した。開く処理へ 1 件渡すことは、同じファイルの `open_from_world_hands_the_absolute_readme_path_to_the_opener` が確かめる |
 | 7.7 | `drain_hands_readme_and_open_requests_over_in_arrival_order` の、説明書と外を開く要求が届いた順に混ざって渡る確かめ（テストは `drain_hands_open_requests_over_in_arrival_order` として残る） | 同じファイル | 取り出す系が 2 つに分かれ、同じ刻みに届くと説明書と設定の窓が先になる（要件 5.2）。外を開く要求どうしの順の確かめは残る |
 | 7.7 | `every_readme_cue_line_carries_the_prefix_and_an_event` の、引数付きの説明書の綴りの 1 行（8 → 7。テストは残る） | `areka-session/src/readme/readme_cue_tests.rs` | 警告を出す受け口が本体へ移った。`areka/src/window_open_cue_tests.rs` の `a_readme_with_arguments_warns_once_and_opens_nothing` が、出所・水準・引数・回数を確かめる |
+| 7.8 | `attach_os_close_request_puts_both_receivers_on_ghost_windows` の、OS のセッションの終了の受け手も付く確かめ（テストは `attach_os_close_request_puts_only_the_close_receiver_on_ghost_windows` として残る） | `areka-session/src/app_exit_tests.rs` | 差す所が本体へ移った。代わりに `areka/src/session_end_body_tests.rs` の `every_ghost_window_gets_the_receiver_in_the_frame_its_handle_appears` が、起動の窓・HWND が後から付いた窓・後で足した窓に付くことを確かめる。残ったテストは、areka-session が差さないこと（2 か所で差さない）を確かめる |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -920,6 +921,10 @@ B に次を足す。
 | 7.7 | `areka-session/src/readme_tests.rs` の `drain_hands_the_script_readme_request_to_the_body`・`drain_hands_the_settings_request_to_the_body` と、`areka/src/session_tests/body_systems_tests.rs` の `script_readme_goes_through_the_readme_window_path` | `areka/src/window_open_cue_tests.rs` の `both_spellings_open_once_on_the_seat_of_the_script`（束の欄でなく、登録した受け口から窓の道まで通す） |
 | 7.7 | `areka-session/src/readme_tests.rs` の `set_path_makes_the_drain_open_the_new_readme` | 同じファイルの `set_path_makes_the_new_readme_open`（説明書は `open_from_world` を直接呼ぶ。`drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_ghost` と `readme_seat_pair_tests.rs` の `each_seat_opens_its_own_readme_with_its_own_ghost` も、名前は同じまま同じ呼び方に替えた） |
 | 7.7 | `areka-session/src/readme_script_e2e_tests.rs` の `script_open_readme_reaches_the_fake_os_exactly_once`・`script_open_readme_without_the_file_warns_once_and_opens_nothing` | 同じファイルの `script_open_and_the_booted_readme_reach_the_fake_os_exactly_once`・`the_booted_readme_without_the_file_warns_once_and_opens_nothing`（台本の要求は外を開く綴りで通し、説明書は `open_from_world` で開く）。台本の説明書の綴りを起動から窓まで通す確かめは、`areka/src/window_open_cue_tests.rs` の `a_boot_script_opens_the_readme_window_once` |
+| 7.8 | `areka-session/src/session_end_tests.rs` の `session_end_stops_reactor_once_after_background_wait_with_same_budget`・`session_end_stops_reactor_even_after_budget_is_spent` | `areka/src/session_end_body_tests.rs` の同じ名前（束の欄でなく、受け手の中身へ渡す関数で記録する。後始末の残りが送った知らせを土台の停止より前に渡す確かめを足した） |
+| 7.8 | `areka-session/src/seat_closing_taskbar_tests.rs` の `os_session_end_on_the_taskbar_window_and_a_ghost_window_cleans_up_once`（関数を直接呼ぶ） | `areka/src/session_end_body_tests.rs` の同じ名前（2 種の窓に付いた受け手を窓から取り出して呼ぶ。同じ関数が付くことも確かめる） |
+| 7.8 | `areka/src/taskbar_button_tests.rs` の `the_close_and_session_end_hooks_are_the_session_crate_ones` | 同じファイルの `the_close_and_session_end_hooks_are_the_shared_ones`（終了の受け手は本体の関数） |
+| 7.8 | `areka/src/session_tests/session_end_deadline_body_tests.rs` の許可表の `end_session_within(world, SESSION_END_SHIORI_LIMIT)` の 1 行 | 同じ表の 3 行（上限の定数で予算を作る・`reactor::stop` を渡す・`end_session_from` を呼ぶ） |
 
 7.3 で消したテストは無い。
 
@@ -967,3 +972,11 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 知らせは、`switch_to` の中で送った直後に `drain_before_frame` で取り出す。前は束の口を同期で呼んでいたので、同じ刻みに続くほかの席の通知（終わる相）や入力の処理（写し待ちの続きは `Input` の系から `switch_to` を呼ぶ）より先に「降ろした」が返る。取り出しを `switch_to` の外に置くと、呼ぶ所ごとに要る。OS のセッションの終了では、終わる相の前に切替の予約を全部下ろすので、この知らせは送られない。
 
 記録 `install_overwrite_skipped` は、切替先が違うときは areka-session が、起動の文脈が無いときは窓口が残す。文と出所（`areka::install::desk::overwrite`）は同じである。
+
+### 16.12 `FrameFinalize` の系が走る順（タスク 7.8）
+
+受け手を差す系 `attach_session_end` を足す前後で、本番と同じ登録をした World の `FrameFinalize` の実行の列を比べた（測りのコードは消した）。名前で順を決めていない系の順は、系を 1 つ足すだけで組み変わる。
+
+- 足した後の順は、`close_tick` も `attach_session_end` も無い時（ブランチの前の `main` と同じ登録）の順とほぼ同じである。違いは隣どうしの 2 組だけで、`on_taskbar_window_events` と `on_thumbnail_window_created`、`register_ghost_windows_click_through` と `rejudge_balloons_after_chain_finalize` が入れ替わる。どちらの組も触る状態が重ならない。
+- `close_tick` を足してからこのタスクまでの間は、`tooltip_frame` と `rejudge_balloons_after_chain_finalize` が重なりの順の系（`apply_zorder_chain` ほか）の後に走っていた。今は `main` と同じく前に走る。
+- `attach_session_end` を `register_ghost_windows_click_through` などの前後に名前で決めても、ほかの系の順は変わらなかった。受け手はどの順でもこの段の終わりに付くので、名前は付けない。

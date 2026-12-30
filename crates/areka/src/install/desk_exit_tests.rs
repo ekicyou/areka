@@ -203,7 +203,11 @@ fn os_session_end_waits_within_the_shared_budget() {
         limit: EXIT_WAIT_LIMIT,
     };
     let t0 = Instant::now();
-    let ((), events) = capture(|| end_session_from(&mut rig.world, budget));
+    let ((), events) = capture(|| {
+        end_session_from(&mut rig.world, budget)
+            .expect("1 通目")
+            .done()
+    });
     let spent = t0.elapsed();
 
     let timeout = events_named(&events, "exit_wait_timeout");

@@ -179,7 +179,7 @@ fn logsink_fallback_ended_by_os_session_end_keeps_mark() {
     first_boot_memory(&mut rig, "A");
     let app = app_dir(&rig);
     let ((), events) = capture(|| {
-        areka_session::session_end::end_session_within(
+        areka_session::session_end::test_support::end_session(
             &mut rig.world,
             std::time::Duration::from_secs(60),
         )

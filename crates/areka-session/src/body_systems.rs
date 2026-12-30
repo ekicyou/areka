@@ -2,17 +2,13 @@
 
 use areka_ghost::sink::BootKey;
 use areka_interface::layer_notice::{LayerNotice, tell};
-use areka_kanade::WaitBudget;
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
 /// 集めた層から本体へ向かう口（本体の `BODY_SYSTEMS` が中身を持つ）。
 #[derive(Resource, Clone, Copy)]
-pub struct BodySystems {
-    /// 背景の書き込みの待ちの直後に、同じ予算の残りで WinUI3 の部品の土台を止める。
-    pub stop_reactor: fn(&mut World, WaitBudget),
-}
+pub struct BodySystems {}
 
 /// 席を据えたときの結線の移し（入力の結線 → 説明書の順）。終えたら席を据えたことを知らせる。
 /// `boot` は席の実行系の起動の鍵（実行系の無い席は `None`）。
@@ -38,9 +34,7 @@ impl BodySystems {
 }
 
 /// 本体が無いときの答え: 何もしない。
-pub(crate) const NO_BODY: BodySystems = BodySystems {
-    stop_reactor: |_, _| {},
-};
+pub(crate) const NO_BODY: BodySystems = BodySystems {};
 
 #[cfg(test)]
 #[path = "body_systems_tests.rs"]

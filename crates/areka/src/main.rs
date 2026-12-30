@@ -102,6 +102,9 @@ mod seat_cues;
 /// 台本から説明書と設定の窓を開く要求の受け口。
 mod window_open_cue;
 
+/// OS のセッションの終了の受け手。
+mod session_end_body;
+
 /// 変わった最上位のシェルを使っている席の記録。
 mod shared_shell_users;
 
@@ -417,9 +420,7 @@ fn main() -> Result<()> {
 
 /// 集めた層から本体へ向かう口（`register_systems` へ渡す）。
 pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
-    areka_session::body_systems::BodySystems {
-        stop_reactor: reactor::stop,
-    };
+    areka_session::body_systems::BodySystems {};
 
 /// `run()` の結果を受けて後始末へ進む判断。
 ///

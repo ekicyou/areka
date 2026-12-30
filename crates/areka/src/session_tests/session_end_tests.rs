@@ -18,6 +18,7 @@ use wintf::AppExit;
 
 use super::levels_of;
 use crate::sample_test_support::switch_rig;
+use crate::session_end_body::on_os_session_end;
 use crate::{after_run, finish_after_run};
 use areka_interface::boot_context::BootContext;
 use areka_interface::exit::{ExitOrigin, FirstExit};
@@ -27,8 +28,8 @@ use areka_interface::seat_current::{
 use areka_session::boot_resolve::{read_session_mark, seed_session_mark};
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
-use areka_session::session_end::test_support::{fault, on_close_ref0};
-use areka_session::session_end::{SessionEnded, end_session_within, on_os_session_end};
+use areka_session::session_end::SessionEnded;
+use areka_session::session_end::test_support::{end_session, fault, on_close_ref0};
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
 /// 戻りの送出端から運行の通知を席の受信端へ積める。
@@ -91,8 +92,7 @@ fn session_end_takes_ghost_down_with_system_close_and_clears_mark() {
     seed_session_mark(&app, "A").expect("印を書く");
     let steady = rig.wait_steady();
 
-    let ((), first_events) =
-        capture(|| end_session_within(&mut rig.world, Duration::from_secs(60)));
+    let ((), first_events) = capture(|| end_session(&mut rig.world, Duration::from_secs(60)));
     let calls_after_first = rig.calls("A").last().cloned().unwrap_or_default();
     let observed = (
         steady,
