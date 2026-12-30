@@ -28,7 +28,7 @@ SSP で測る値（M1〜M5）は、どれもまだ確かめていない。この
 - 3 つの時刻のイベントの組み立て（`kanade/schedule/events_time.rs`）。`on_second_change` もここへ移す。
 - 時計と放置の時間を kanade へ渡す型と口（`kanade/wall_clock.rs`・`KanadeConfig::read_clock`・`TickerConfig::read_clock`）。
 - それを OS から読む小さな関数（`session/os_clock.rs`）。`system-property-values` が後に着地すれば、中身を引き取る（下の「OS を読む所」）。
-- 許す名前の表の 2 行。表の置き場は `key-press-event` の決めに従う。
+- 許す名前の表（`events_allowed.rs`）の 2 行。
 
 ### Out of Boundary
 
@@ -46,7 +46,6 @@ SSP で測る値（M1〜M5）は、どれもまだ確かめていない。この
 ### Revalidation Triggers
 
 - `system-property-values` が先に着地した → `os_clock.rs` を作らず、`InstantPort` の `local_time`・`idle_ms` を読む。
-- `key-press-event`・`tasktray-balloon`・`os-state-events`・`shiori-capability-notify` のどれかが先に着地した → `events_allowed.rs` が在れば 2 行を足すだけにする。
 - `step_with` の順、`on_tick` の順、`OnSecondChange` の返事の再生の決まりが変わる。
 - 切り替えの相から定常へ戻る道か、終了の手順から定常へ戻る道が増える。
 - `overlap-offscreen-events` が Reference1・2 を入れる → `events_time.rs` の 1 か所を直せば 3 つに入る。
@@ -104,7 +103,7 @@ flowchart TD
 
 ## File Structure Plan
 
-行数は「今 → 見込み」。どれも 1,000 行に収める。
+行数は「今（2026-12-30 の `main`） → 見込み」。どれも 1,000 行に収める。
 
 ### 新しいファイル
 
@@ -120,7 +119,6 @@ flowchart TD
 | `kanade/schedule/time_events_phase_tests.rs` | 終了・切り替え・時間切れ・故障と、記録 | 400 |
 | `kanade/schedule/events_time.rs` | 3 つのイベントの組み立て | 100 |
 | `kanade/schedule/events_time_tests.rs` | 名前・GET と NOTIFY・Reference | 120 |
-| `kanade/schedule/events_allowed.rs` | 許す名前の表（先に着地した側が作る） | 200 |
 | `ghost/runtime_read_clock_tests.rs` | `TickerConfig` の関数が kanade に届くこと | 110 |
 | `session/os_clock.rs` | OS から読む関数と、本番の `TickerMode` | 80 |
 | `session/os_clock_tests.rs` | 写しと引き算、2 つの組み立て口 | 110 |
@@ -129,19 +127,20 @@ flowchart TD
 
 | ファイル | 変えること | 行数 |
 | --- | --- | --- |
-| `kanade/actor.rs` | `KanadeMsg::Tick` の腕の 1 行を `actor_clock::tick` に置き換える | 988 → 988 |
-| `kanade/lib.rs` | `wall_clock`・`actor_clock` の宣言、型の公開、`events` に 2 つの組み立て | 127 → 134 |
-| `kanade/msg.rs` | `KanadeConfig::read_clock` | 740 → 745 |
+| `kanade/actor.rs` | `KanadeMsg::Tick` の腕の 1 行を `actor_clock::tick` に置き換える | 968 → 968 |
+| `kanade/lib.rs` | `wall_clock`・`actor_clock` の宣言、型の公開、`events` に 2 つの組み立て | 128 → 135 |
+| `kanade/msg.rs` | `KanadeConfig::read_clock` | 770 → 775 |
 | `kanade/status.rs` | `ExecutionSnapshot::idle_secs` と `INACTIVE`・説明 | 387 → 392 |
-| `kanade/schedule/mod.rs` | 3 つの宣言・出口の 1 行・`Tick` の腕の呼び出し・0 文字の返事の腕 | 823 → 837 |
-| `kanade/schedule/types.rs` | `State::time` と、スナップショットへの写し | 481 → 489 |
-| `kanade/schedule/steady.rs` | `on_tick` の終わりの `match state.phase` は残し、`Steady` の腕だけを `time_events::begin` に替える。ほかの相で警告を残す腕と、それを見るテスト（`schedule_log_firing_tests.rs` の `warn_steady_phase_unexpected_logs`）は変えない。説明を直す | 935 → 932 |
-| `kanade/schedule/post_settle.rs` | `is_round_trip` を `pub(super)` にする | 199（変わらない） |
-| `kanade/schedule/events.rs` | 表と `on_second_change` と定数 3 つを移して再公開する。頭の表に 2 行、`value_replaces_active_talk` に 2 語 | 1000 → 770 |
+| `kanade/schedule/mod.rs` | 3 つの宣言・出口の 1 行・`Tick` の腕の呼び出し・0 文字の返事の腕 | 831 → 845 |
+| `kanade/schedule/types.rs` | `State::time` と、スナップショットへの写し | 486 → 494 |
+| `kanade/schedule/steady.rs` | `on_tick` の終わりの `match state.phase` は残し、`Steady` の腕だけを `time_events::begin` に替える。ほかの相で警告を残す腕と、それを見るテスト（`schedule_log_firing_tests.rs` の `warn_steady_phase_unexpected_logs`）は変えない。説明を直す | 954 → 951 |
+| `kanade/schedule/post_settle.rs` | `is_round_trip` を `pub(super)` にする | 203（変わらない） |
+| `kanade/schedule/events_allowed.rs` | 表の末尾に 2 語を足す | 200 → 205 |
+| `kanade/schedule/events.rs` | `on_second_change` と定数 3 つを移して再公開する。頭の表に 2 行、`value_replaces_active_talk` に 2 語 | 815 → 785 |
 | `ghost/ticker.rs` | `TickerConfig::read_clock`（既定 `None`） | 336 → 342 |
-| `ghost/runtime.rs` | `boot_wired` の `choice_wake` と同じ腕で `KanadeConfig` へ移す | 891 → 893 |
-| `session/lib.rs` | `mod os_clock;` | 181 → 182 |
-| `session/boot_config.rs`・`session/ghost_session.rs` | `TickerMode::Real(Default::default())` を `os_clock::ticker_mode()` に替える（1 か所ずつ） | 811・763（変わらない） |
+| `ghost/runtime.rs` | `boot_wired` の `choice_wake` と同じ腕で `KanadeConfig` へ移す | 940 → 942 |
+| `session/lib.rs` | `mod os_clock;` | 184 → 185 |
+| `session/boot_config.rs`・`session/ghost_session.rs` | `TickerMode::Real(Default::default())` を `os_clock::ticker_mode()` に替える（1 か所ずつ） | 833・792（変わらない） |
 | `crates/tool-bindings/src/areka-session.txt`・`session/bindings.rs` | 名前を 2 つ足し、生成し直す | — |
 
 ### 変えるファイル（テスト）
@@ -213,7 +212,7 @@ pub(crate) fn tick(state: &mut State, config: &KanadeConfig, now: TimePoint) -> 
 
 ### 値を渡す道（`ghost/ticker.rs`・`ghost/runtime.rs`）
 
-`TickerConfig` に `pub read_clock: Option<ClockReader>`（既定 `None`）を足す。`boot_wired` は、`TickerMode::Real` の腕で `choice_wake` を作る所（`runtime.rs:697`）で、`config.read_clock` へ移す。`spawn_ticker` は欄を使わない。
+`TickerConfig` に `pub read_clock: Option<ClockReader>`（既定 `None`）を足す。`boot_wired` は、`TickerMode::Real` の腕で `choice_wake` を作る所（`runtime.rs:736`）で、`config.read_clock` へ移す。`spawn_ticker` は欄を使わない。
 
 `TickerConfig` に置くのは、次の 3 つが成り立つからである。
 
@@ -402,6 +401,7 @@ pub(super) fn settle(state: &mut State, actions: Vec<Action>) -> Vec<Action>;
 | --- | --- | --- |
 | GET が 204・エラー応答（400・500） | 空 → 次の 1 本 | 話していないままなので GET・Reference3＝1 |
 | GET が台本 | 翻訳の依頼 → 返事の後に `[再生の開始, 次の 1 本]` | 相が `Steady{Some}` なので NOTIFY・Reference3＝0 |
+| GET が並べて再生する台本（`\![parallel]` で始まる返事） | `[並べて再生の開始, 次の 1 本]`（今の決まりで、翻訳へは回らない） | 相は `Steady{None}` のままで、トークを再生できるので、GET・Reference3＝1（3.3 の除外） |
 | 時報・分の GET が 0 文字の台本（200） | 空 → 次の 1 本 | 204 と同じ。GET・Reference3＝1（3.5） |
 | NOTIFY の返事 | 空 → 次の 1 本 | NOTIFY |
 | 輸送の失敗（翻訳の失敗を含む） | 終了の手順へ | 送らない |
@@ -410,7 +410,7 @@ pub(super) fn settle(state: &mut State, actions: Vec<Action>) -> Vec<Action>;
 - 時報が 204、分も 204 なら、`OnSecondChange` は今と同じ GET・Reference3＝1 で届く。分だけの刻みでも同じである。
 - 時報を送るのは再生できるときの先頭だけなので、いつも GET・Reference3＝1 になる（2.4）。
 - `Status` は同じスナップショットから作るので、再生が始まった後の NOTIFY には `talking` が載る。
-- 1 つの刻みの往復は多くて 3 本と翻訳 1 回である。先に台本が返れば後は NOTIFY なので、翻訳は 2 回にならない。
+- 1 つの刻みの往復は、多くて 3 本と翻訳 1 回である。先に台本が返れば後は NOTIFY なので、翻訳は 2 回にならない。並べて再生する台本の後は GET が続くが、その台本は翻訳へ回らないので、数は変わらない。
 
 **相を出た時**
 
@@ -489,14 +489,14 @@ pub fn on_hour_time_signal(now: TimePoint, snapshot: &ExecutionSnapshot) -> Shio
 | 入口 | 動き |
 | --- | --- |
 | `\![raise,OnMinuteChange]`・`\![notify,…]` | 今と変わらない。返事の名札は `ScriptRaise` で、台本は今の話を置き換える |
-| MCP の `raise_event`・SHIORI の post | 今と変わらない。名札は SSTP のもの |
+| MCP の `raise_event`・`query_shiori`・SHIORI の post | 今と変わらない。名札は SSTP のもの |
 | 汎用の入口（`KanadeMsg::RaiseEvent`） | 許す名前になる。areka の中にこの名前で送る所は無い |
 
 script 種別の記録は、台本が返ったときに元のイベントの名前を載せる今の仕組みに乗るので、`get_log` には `OnMinuteChange`・`OnHourTimeSignal` として現れる。`crates/` の本番のコードに、`OnSecondChange` の名前で特別扱いする所はほかに無い（grep で確認）。SHIORI/2.x の相手には、名前を選り分けない今の道で送られる。
 
 ### 許す名前の表
 
-`key-press-event` の設計「許す名前の表」のとおりにする。`ALLOWED_EVENT_IDS` を説明ごと `schedule/events_allowed.rs` へ移し、`events.rs` に `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`key-press-event`・`tasktray-balloon`・本書のうち、最初に実装した側が移し、後の側は表の末尾に行を足す。足す 2 行は次のとおりである。
+表は `schedule/events_allowed.rs` に在る（着地した `key-press-event` が `events.rs` から移し、`events.rs` が再公開している）。その末尾に次の 2 行を足す。
 
 ```rust
     // 時刻の 2 語。分が変わったとき・正時に送る。
@@ -577,6 +577,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 - **S・`time_events_tests.rs`**（`step` に刻みと返事を順に入れる）:
   - 全部 204 なら時報 GET → 分 GET → 秒 GET。時報に台本が返ると、翻訳の後に再生の開始が 1 つ出て、分と秒が NOTIFY・Reference3＝0 になる。分に台本が返ったときと、話している最中も同じに確かめる（1.2, 1.3, 3.1〜3.3）。
   - 時報と分に 0 文字の台本が返ると、再生の開始が 0 件で、次のイベントが GET・Reference3＝1 で届く。時報に 0 文字、分に台本を返すと、分の台本が再生される。`OnSecondChange` への 0 文字の返事は今と同じである（3.5）。
+  - 時報か分に並べて再生する台本が返ると、並べて再生が始まり、次のイベントが GET・Reference3＝1 で届く（3.3）。
   - 前の返事を入れるまで、次の要求が出ない（3.2）。
   - 台詞の間に正時を迎え、終わった次の刻みで時報が 1 回だけ出る。Reference0・4 は送る時の値になる（2.2, 2.3, 2.5）。列に台本があれば、それが先に始まる。
   - 再生の開始が `WhenIdle` で、204 では行動が 0 件になる（3.4, 3.5, 6.3）。
@@ -605,7 +606,6 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 
 - **実装の始め**: 網羅台帳の `OnMinuteChange`・`OnHourTimeSignal` の `owner` を登記し、`roadmap-draft.md` に `[[spec]]` の行（`owner_count = 2`）が無ければ足して、`[briefs].count` を行数に合わせる。
 - **網羅台帳 `ledger/shiori.toml`**: 2 行を `implemented` にし、根拠に許す名前の表・`events_time.rs`・送る所・テストを書く。`OnSecondChange` の行は、構築関数の場所を `events_time.rs` に直し、Reference4 を載せたことを足す（8.6）。`OnHourTimeSignal` の行に在る「`OnHour` は載せない」の説明は残す。測れなかった項目は「未確認」と書く。報告を道具で作り直し、`briefing.md` の件数を直して `cargo test -p ukadoc-survey` を通す。
-- 許す名前の表をこの spec が移すなら、台帳と `briefing-shiori.md` に在る「許可表は `schedule/events.rs`」の記述を `events_allowed.rs` に直す。
 - **`doc/compat-architecture.md` §8**（8.7）: 次の行を足す。
   - 3 つが重なるときの順と、先に台本が返ったときの後のイベント。
   - 「1 分ごと」の数え方と、時計が飛んだとき（進んだ・1 分未満の戻り・1 分以上の戻り）。
@@ -619,13 +619,13 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 
 | 隣の spec | 重なる所 | 決まり |
 | --- | --- | --- |
-| `key-press-event`・`tasktray-balloon` | 許す名前の表 | 先の側が移し、後の側は末尾に足す |
-| `os-state-events` | 許す名前の表・起動の相・`KanadeConfig`・`runtime.rs` | 表は同じ形で移す。相手が足す起動の相 `BootBattery` は、「相を出た時」の表の「何もしない」に入る。値を読む口は別々の欄なので重ならない |
-| `shiori-capability-notify` | `events.rs`・`mod.rs`・`types.rs` | 同時に実装しない。本書が先なら、相手の 2 行は `events_allowed.rs` に入る |
+| `tasktray-balloon` | 許す名前の表 | どちらも末尾に足す |
+| `os-state-events` | 許す名前の表・起動の相・`KanadeConfig`・`runtime.rs` | どちらも表の末尾に足す。相手が足す起動の相 `BootBattery` は、「相を出た時」の表の「何もしない」に入る。値を読む口は別々の欄なので重ならない |
+| `shiori-capability-notify` | `events.rs`・`mod.rs`・`types.rs` | 同時に実装しない。相手の 2 行も `events_allowed.rs` に入る |
 | `sakura-time-critical` | `step_with`・`steady.rs`・`msg.rs`・`status.rs`・`status_derive_tests.rs` | 相手は `choice_carry::settle` の次、本書は `translate::after` の次に足すので、行は重ならない |
 | `currentghost-property-others` | `actor.rs` に 2 行・`KanadeConfig` | `StatusBoard` の写しに `idle_secs` が入るが、使われない |
 | `ondestroy-on-exit` | `mod.rs`・`actor.rs` に 2 行 | 上の「相を出た時」のとおり、影響しない |
-| `makoto-dll-host`・`shell-tooltip` | `actor.rs` に数行 | 本書は `actor.rs` の行を増やさない。全部が着地すると 1,000 行に近いので、後の側が数える |
+| `makoto-dll-host` | `actor.rs` に数行 | 本書は `actor.rs` の行を増やさない。全部が着地すると 1,000 行に近いので、後の側が数える |
 | `system-property-values` | 時計と放置の時間・`runtime.rs` | 「OS を読む所」のとおり |
 
 ## Security Considerations
