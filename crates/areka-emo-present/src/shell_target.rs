@@ -28,6 +28,7 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, BakeError, ElementDecoder, PackConfig, SetId,
     SurfaceSet, UseSelfAlpha, bake_quiet, bake_with_limits,
 };
+use areka_emo_compose::keyframe::{CopiedBraces, KeyframeReading, KeyframeSource};
 use areka_emo_compose::{
     AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
     Lenders, LentKeys, NestReport, element_kind, fold_boxes, shape_issues,
@@ -36,7 +37,7 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
+    KeyframeText, LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -737,13 +738,18 @@ fn build_core(
 
     // 土台に使う画像は面の表を組んで初めて決まる（`element0` が在る面では使わない）。
     // この表は捨てずに持ち、`take_world` が 1 度渡す。
-    let mut probe = if records.emits() {
-        EmoWorld::build_with_lenders(&shell, &images, lent.0.clone(), lent.1.clone())
-    } else {
-        let mut quiet = EmoWorld::build_with_images_quiet(&shell, &images);
-        quiet.set_lenders(lent.0.clone(), lent.1.clone());
-        quiet
+    let source = KeyframeSource {
+        text: &KeyframeText::default(),
+        shell: &shell,
     };
+    let (mut probe, _) = EmoWorld::build_with_keyframes(
+        &shell,
+        &images,
+        lent.0.clone(),
+        lent.1.clone(),
+        KeyframeReading::new(&[source], CopiedBraces::default()),
+        records.emits(),
+    );
     let base_images = probe.base_images().clone();
     let dangling = probe.dangling_pattern_targets();
     let (box_layout, box_report) = fold_boxes(boxes, &images, &probe);

@@ -177,7 +177,7 @@ crates/areka-emo-present/src/
 - `crates/areka-emo-atlas/src/table.rs` — `SetId` に `PartialOrd`・`Ord` の導出を足す（`CopiedFrom` と `KeyframeFold::merged` の鍵に使うため）。
 - `crates/areka-emo-compose/Cargo.toml`・`Cargo.lock` — `dola`。
 - `crates/areka-emo-compose/src/lib.rs` — `pub mod keyframe;` と、冒頭の「制約」の依存の一覧。
-- `crates/areka-emo-compose/src/fold.rs`（684 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` を渡す。
+- `crates/areka-emo-compose/src/fold.rs`（684 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` と `KeyframeFold` を組にして渡す。本物の畳み込みを通すテストは、兄弟の `fold_keyframe_tests.rs` に置く。
 - `crates/areka-emo-compose/src/world.rs`（614 行） — `build_with_lenders` を `build_with_keyframes` に替え（呼び手は `build_core` だけ）、`set_keyframes`・`keyframes` を足す。
 - `crates/areka-emo-present/src/shell_target.rs`（968 行・上限の 1,000 行まで 32 行） — `ShellText` の欄を受ける所・兄弟の `shell_target_keyframe.rs` を呼ぶ所・`ShellTarget` の欄・`build_core` の引数・`build_world` で載せる所だけを足す。1,000 行を越えるなら、`Debug` の手書きの実装を 兄弟のファイル `shell_target_debug.rs` へ移す。例外表には足さない。
 - `crates/areka-emo-present/src/shell_target_issue_log.rs`（235 行） — `log_keyframe_issues` を足す。
