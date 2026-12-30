@@ -354,3 +354,10 @@ brief は「割る前の原文から読む必要がある」と書くが、`,` �
 
 - 記録を出す関数 3 つは `composite-shell` が `shell_target_issue_log.rs` へ移していたので、移すタスクを外した。
 - 相手の読みは、フォルダの外を指す絵の行を `Element` の列から落とす。転記の「何行目か」が揃わなくなるので、同じ行を落とす口（`drop_element`）を足した。
+
+### 依存を足したときの差分（2026-12-30・実装 1.1）
+
+`areka-emo-compose` の `[dependencies]` に `dola = { workspace = true }` を足して確かめた。
+
+- `Cargo.lock` の差分は、`areka-emo-compose` の依存の一覧に `"dola",` が 1 行増えただけだった。
+- `THIRD-PARTY-NOTICES.md` は `tools/test-all.ps1` の `cargo about generate` の段と同じ手順で作り直し、差分が無かった。

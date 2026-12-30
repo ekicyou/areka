@@ -109,6 +109,7 @@ dependencies = [
  "areka-emo-atlas",
  "areka-parsers",
  "bevy_ecs",
+ "dola",
  "log-capture-kit",
  "sample-ghost-kit",
  "thiserror",
