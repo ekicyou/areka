@@ -24,7 +24,7 @@ Before writing `design.md`, review the draft design and repair local issues unti
 - If data, behavior, or integration responsibility appears shared across multiple areas without a clear seam, stop and repair the design.
 - If downstream assumptions are embedded in upstream components "for convenience," stop and repair the design.
 - If the boundary cannot be explained in a few direct bullets, it is probably still too vague for task generation.
-- If the design reveals multiple independent responsibility seams that could move separately, keep them in this spec as separate components. A filed spec is not split here without a legitimate reason and the developer's approval; "it would have many tasks" is never a legitimate reason.
+- If the design reveals multiple independent responsibility seams that could move separately, keep them in this spec as separate components. A filed spec is not split here without the developer's approval. Propose a split to the developer when there is a legitimate reason, e.g. it collides with another filed spec, or the landing order would be circular without it; "it would have many tasks" is never one.
 
 ## Executability Review
 
