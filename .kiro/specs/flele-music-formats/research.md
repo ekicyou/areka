@@ -1,5 +1,7 @@
 # ギャップ分析: flele-music-formats
 
+> 1〜14 節は、範囲を「symphonia がそのまま読める物だけ」に狭める前の調べである。Opus・`moov` の解析・HE-AAC・自前のタグの読み手の案は採らない。食い違う所は `requirements.md` と 15 節が正しい。
+
 2026-12-30 に、`requirements.md`（討議の前の下書き）と今のコードの差を調べた。決めるのは要件の討議と設計の段なので、ここには事実・案・おすすめだけを書く。
 
 - **測った**: Linux で、symphonia 0.6.1 などを引く使い捨てのプログラムに、ffmpeg 6.1.1 などで合成した検体を読ませた結果。`crates/flele/src/reader/{mod,symphonia}.rs` の写しに 25 行ほどの差分を当てた物（以下「試作」）も使った。
@@ -64,6 +66,8 @@
 
 ## 4. Opus
 
+> **置き換え済み（2026-12-30）**: Opus は入れないと決まった。この節は記録として残す。
+
 ### 測った結果
 
 8 秒の検体 6 本（CELT の 128 kbps と 96 kbps・ハイブリッドの 32 kbps・SILK のモノラルとステレオ・2.5 ミリ秒の枠）を読ませ、ffmpeg（libopus）でデコードした値と比べた。
@@ -109,6 +113,8 @@ symphonia に無い物はデコーダーだけで、それを足せば読み手�
 おすすめは O1 である。symphonia の本家がデコーダーを持ったときに、登録を外すだけで移れる。開発者が MPL-2.0 の許可を広げたくなければ O2 を取る。
 
 ## 5. M4A の余分の長さと `moov` の読み取り
+
+> **置き換え済み（2026-12-30）**: `moov` は自分で読まず、`iTunSMPB` だけを使う（P1 に近い形）。決めた形は 15 節と `design.md` に在る。
 
 ### symphonia から取れる物と取れない物
 
@@ -178,6 +184,8 @@ ffmpeg の検体で、頭の 1,024 サンプルを除くと元の音と位置が
 ADTS は目次が無く、前へ戻るたびに先頭から枠のヘッダーを読み直す。この費用なら、目次を作る必要は無い。開くときに全部の枠を数えて正しい長さを出すこともできるが、遅いディスクやネットワークの上のファイルでは鳴り始めが遅れるので、「分からない」のままがよい。
 
 ### HE-AAC（要件の仮定 2 の前提が変わった）
+
+> **置き換え済み（2026-12-30）**: HE-AAC は断ると決まった（H1）。
 
 「未決の項目」の 2 は、HE-AAC を鳴らすなら Media Foundation が要ると書く。しかし Rust だけのデコーダーが在った。`aac-decoder` 0.0.3 と、symphonia へ登録する `aac-decoder-symphonia` 0.0.2（どちらも MIT・2026-12-07・`unsafe` 無し）である。
 
@@ -249,6 +257,8 @@ ukadoc の `currentghost.sound(要素名)` の下に在る。値の細かい形�
 
 ### ほかの読み方
 
+> **置き換え済み（2026-12-30）**: symphonia が渡すタグだけを読むと決まった（T1）。ID3v2・WAV・WMA の自前の読み手と、文字コードの推定は作らない。
+
 | 案 | 中身 | 良い点と弱い点 |
 |---|---|---|
 | T1 | symphonia だけ | いちばん小さい。日本の古い MP3 と、WAV・WMA のタグが読めない |
@@ -308,6 +318,8 @@ T2 で要る物は次のとおりである。
 
 ## 10. 実装の案
 
+> **置き換え済み（2026-12-30）**: `moov` とタグの部品を作らないので、案 A に近い形で小さく広げる。タスクは 7〜8 個の見込みである。
+
 | 案 | 中身 | 良い点 | 弱い点 |
 |---|---|---|---|
 | A 広げる | `reader/symphonia.rs`（431 行）と `reader/mod.rs` に全部を足す | ファイルが増えない | M4A の箱の読み取りが混ざり、600 行を超える |
@@ -331,6 +343,8 @@ T2 で要る物は次のとおりである。
 HE-AAC の検体は、ffmpeg では作れないが、`chelys-aac` 0.0.4 で合成できた。ヘッダーの 2 つの書き方は、M4A の中の設定の数バイトを書き換えて作れた。要件の未決 12 の「作れない」は、iTunes と iPhone の M4A だけに当てはまる。
 
 ## 11. 直したほうがよい要件
+
+> **置き換え済み（2026-12-30）**: 要件の討議で採否が決まった。`requirements.md` が正しい。
 
 | 要件 | 理由 | 案 |
 |---|---|---|
@@ -360,6 +374,8 @@ HE-AAC の検体は、ffmpeg では作れないが、`chelys-aac` 0.0.4 で合�
 
 ## 12. 設計で決めること
 
+> **置き換え済み（2026-12-30）**: 決めた結果は `design.md` に在る。
+
 1. Opus のデコーダー（O1 か O2）と、MPL-2.0 の許可を広げるか。
 2. 余分の決め方（P1〜P3）と、当てはまらない `elst` の扱い。
 3. HE-AAC（H1〜H3）。
@@ -388,3 +404,104 @@ HE-AAC の検体は、ffmpeg では作れないが、`chelys-aac` 0.0.4 で合�
 - AAC のデコーダーを既定で配ることの特許の扱い（調べていない）。
 - 4 GB を超える M4A、章の画像のトラック、Opus のヘッダーの音量の補正、Ogg の画像のタグ。
 - `symphonia-opus` の本家への取り込みの状況。
+
+## 15. 設計の段の記録（2026-12-30）
+
+### 調べ方と使ったスキル
+
+- 種類は「今の仕組みの拡張」なので、軽い調査（`design-discovery-light.md`）で行った。
+- `kiro-spec-design` と `japanese-writing` の決まりに従った。WMA の設計（`completed/flele-wma-decode/design.md`）の書き方に合わせた。
+- 今の `reader/`（WMA を除く）・`stream/`・`types.rs` の写しに、設計と同じ差分を当てた試作を Linux で動かした（rustc 1.100.1・symphonia 0.6.1・ffmpeg 6.1.1）。リポジトリのコードは変えていない。
+
+### 測った結果
+
+| 試したこと | 結果 |
+|---|---|
+| 今のテスト（`reader`・`stream`・`types`） | 70 件のうち 69 件がそのまま通った。残る 1 件は、M4A と ADTS を「知らない形式」とするテスト。直すと通った |
+| 機能 0 個・1 つずつ・`aac` と `alac`・`mp3` と `aac` の組み立て | 誤り無し。切った機能の symphonia のクレートは `cargo tree` に出なかった |
+| `iTunSMPB`（前 1,024・後ろ 0 か 956・長さ 44,100）を付けた M4A | 長さ 44,100。番号 0 で 440 Hz の位相が 0。41 か所のシークも成功 |
+| `iTunSMPB` の長さが 50,000 か 20,000 の M4A | 使わずに、長さ 45,124・余分つきで鳴った |
+| `iTunSMPB` の無い M4A・ADTS | 余分が 1,024 残る。M4A の長さは 45,124、ADTS は `None` で 46,080 読めた |
+| 断片の M4A（`empty_moov`、`sidx` つきも） | `media_info().duration` が 0。長さ `None` で最後まで読め、シークも成功 |
+| 断片の M4A（`frag_keyframe` だけ） | 長さが 13,312 と返り、最初の断片だけで正常に終わった（元は約 46,000） |
+| 章が音声の全体を覆う M4A | 41 か所のシークが全部成功 |
+| 章が短い M4A | 1 秒の検体で 41 か所中 32 か所が失敗。`lead` を `i64::MAX` にすると全部成功 |
+| 同じ物を `ThreadSpawner` で鳴らし、章の終わりより後ろに居るときにシーク | シークが `NotSeekable` で失敗し、元の位置へも戻れず、`Failed`（`Read`）で終わった |
+| HE-AAC の設定（最初に書く形・後ろに書き足す形・周波数だけ違う形） | 3 つとも `Unsupported`。後の 2 つは、足した比較で断った |
+| `jpeg` のトラック（`video.mp4` の `mp4v` を書き換えた物） | 種類の無いトラックになり、曲が鳴った。`mp4v` のままなら断れた |
+| 96,000・192,000・88,200 Hz の ALAC | 時間の単位は周波数と同じで、鳴った |
+| 時間の単位を 2 倍にした M4A | 断った |
+| DRM・Opus・MP3 の MP4、2 本の音声、AAC 6 チャンネル、ALAC 8 チャンネル、IMA の AIFF-C | 全部 `Unsupported` |
+| ALAC 6 チャンネル・μ-law・A-law・`sowt` の AIFF-C | 最後まで読め、シークの先の値が一致 |
+
+タグの結果は次のとおりである。
+
+| 試したこと | 結果 |
+|---|---|
+| FLAC・Ogg・M4A・MP3・AIFF・ADTS の 7 項目 | 全部読めた。画像は FLAC・Ogg・M4A・MP3・ADTS で読めた。AIFF の画像は試していない |
+| 値が複数 | FLAC の 2 行、M4A の 2 値、ID3v2.4 の 1 枠のどれも `甲; 乙` になった。ID3v2.4 は symphonia が標準の名前を付けず、文字列の一覧で渡す（8 節の「改行でつないで渡される」は、文字列に直した後の形） |
+| ID3v2 と ID3v1 の両方 | symphonia は ID3v1 を先に渡す |
+| Shift_JIS の ID3v1・ID3v2 | `表示のうた` と `歌手` は「無い」になった。半角カナ `ｱｲｳ` は `±²³` のまま通った |
+| 長さを壊した ID3v2 の枠 | その前の題名だけを返した |
+| WAV（INFO） | 8 つとも「無い」。末尾に ID3v1 を足した WAV では symphonia が値を渡したので、WAV は形式で「無い」に決めた |
+| ID3v2.2・2.3 | `(17)` のジャンルは `Rock` になった |
+
+**範囲の外の発見**: 末尾に ID3v1 を足した FLAC は、最後の枠が読めず「途中で読めなくなった」で終わる。`id3v1` の機能を入れない今の形でも同じだった。今の形式の不具合なので、この spec では直さない。
+
+### `iTunSMPB` の値の出どころ
+
+- 公開されている iTunes の例は `00000000 00000840 000001CA 00000000003F31F6 …` で、前の余分 2,112・後ろの余分 458・元の長さ 4,141,558 と読まれている。和は 4,144,128（1,024 × 4,047）になる。検索の要約で読んだだけで、元のページは開いていない（<https://github.com/uupaa/AAC.js/wiki/EncoderDelay>・<https://hydrogenaud.io/index.php/topic,87847.0.html>）。
+- Apple が欄の意味を書いた文書は見つからなかった。
+- Apple の QuickTime の文書は、余分が書かれていない AAC では 2,112 とみなす昔の決まりを載せている（<https://developer.apple.com/documentation/quicktime-file-format/appendix_g_audio_priming_handling_encoder_delay_in_aac.md>）。要件 2.3 は推測を禁じるので使わない。
+
+### 設計の決定
+
+| 決定 | ほかの案と、選ばなかった理由 |
+|---|---|
+| `SymphoniaReader` を広げる（10 節の A） | C は `moov` の部品が前提だった。その部品を作らないので分ける物が無い |
+| 時間の単位が違えば断る | 換算は、読む側とシークの両方に要る。実物で要ると分かってから足す |
+| `iTunSMPB` の合う条件を範囲で見る | 和が等しいことを求めると、最後の枠を縮めて書いた M4A で使えない |
+| `read_tags` は `open` を通してから読む | タグだけの検査を別に持つと、鳴らせる物とずれる |
+| `OpenError` を公開する | 今の `Error` に値を足すと、使い手の `match` が壊れる |
+| `dep:symphonia` をやめ、機能の名前で見る | 名前の並びを延ばす案は、7 か所に 3 つずつ足すことになる |
+
+- **まとめられる物**: 形式ごとの違いは、今の `origin`・`length`・`SeekRule` で表せる。新しい型は要らない。
+- **作るか使うか**: 作るのは、ID3 の長さを飛ばす処理と `iTunSMPB` の 3 つの数の読み取りだけである。
+- **省いた物**: 画像を読まない選び方、上限の設定、タグ用の誤りの型、WMA のタグのための Media Foundation の呼び出し。
+
+### 設計の見直しの結果
+
+- 要件の番号 65 個は、全部が設計の対応表に在る。
+- 3.4 の「章ごとの画像を映像のトラックとして持つファイル」は、symphonia だけでは全部を断れない。「入れ物を自分で解析しない」という決めを優先し、設計の Open Questions の 1 に書いた。
+
+### 検体を作った命令
+
+`sh` で、ffmpeg 6.1.1 を使った。
+
+```sh
+tone='aevalsrc=0.5*sin(2*PI*440*t)|0.25*sin(2*PI*660*t):d=1'
+six='5.1|c0=c0|c1=c1|c2=c0|c3=c0|c4=c0|c5=c1'; eight='7.1(wide)|c0=c0|c1=c1|c2=c0|c3=c0|c4=c0|c5=c1|c6=c0|c7=c1'
+tags='-metadata title=曲名 -metadata artist=歌手 -metadata album_artist=組 -metadata album=盤 -metadata genre=Rock -metadata date=2004-05-06 -metadata track=3/12'
+ffmpeg -f lavfi -i "$tone:s=44100" -c:a aac -b:a 64k -metadata title=tone -bitexact tone.m4a
+ffmpeg -i tone.m4a -c copy -bitexact tone.aac
+ffmpeg -f lavfi -i "$tone:s=8000" -t 0.5 -c:a alac -bitexact alac.m4a
+ffmpeg -f lavfi -i "$tone:s=8000" -t 0.5 -c:a pcm_s16be -bitexact pcm.aiff
+for c in mulaw alaw; do ffmpeg -f lavfi -i "$tone:s=8000" -t 0.1 -c:a pcm_$c -bitexact -f aiff $c.aifc; done
+ffmpeg -f lavfi -i "$tone:s=8000" -t 0.1 -c:a adpcm_ima_qt -bitexact -f aiff ima4.aifc
+ffmpeg -f lavfi -i "$tone:s=44100" -t 0.5 -c:a aac -b:a 64k -movflags +empty_moov+default_base_moof -frag_duration 200000 -bitexact fragments.m4a
+for k in "full 500" "short 100"; do set -- $k; printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=%s\ntitle=one\n' $2 > ch.txt
+ ffmpeg -f lavfi -i "$tone:s=44100" -i ch.txt -t 0.5 -map 0:a -map_chapters 1 -c:a aac -b:a 64k -bitexact chapter-$1.m4a; done
+ffmpeg -f lavfi -i "$tone:s=44100" -f lavfi -i color=size=16x16:rate=10 -t 0.1 -c:a aac -c:v mpeg4 -bitexact video.mp4
+ffmpeg -f lavfi -i "$tone:s=44100" -t 0.1 -map 0 -map 0 -c:a aac -bitexact two-audio.m4a
+ffmpeg -f lavfi -i "$tone:s=48000" -t 0.1 -c:a libopus -b:a 32k -bitexact opus.mp4
+ffmpeg -f lavfi -i "$tone:s=44100" -t 0.1 -af "pan=$six" -c:a aac -bitexact six.m4a
+ffmpeg -f lavfi -i "$tone:s=8000" -t 0.05 -af "pan=$six" -c:a alac -bitexact six-alac.m4a
+ffmpeg -f lavfi -i "$tone:s=8000" -t 0.05 -af "pan=$eight" -c:a alac -bitexact eight-alac.m4a
+ffmpeg -f lavfi -i color=size=16x16:rate=1 -frames:v 1 -bitexact cover.png
+ffmpeg -f lavfi -i "$tone:s=44100" -i cover.png -t 0.1 -map 0 -map 1 -c:a aac -c:v copy -disposition:v attached_pic $tags -bitexact tags.m4a
+ffmpeg -f lavfi -i "$tone:s=8000" -i cover.png -t 0.1 -map 0 -map 1 -c:a flac -c:v copy -disposition:v attached_pic $tags -metadata_header_padding 0 -bitexact tags.flac
+ffmpeg -f lavfi -i "$tone:s=44100" -t 0.1 -c:a libvorbis $tags -bitexact tags.ogg
+ffmpeg -f lavfi -i "$tone:s=8000" -t 0.1 -c:a pcm_s16be -write_id3v2 1 $tags -bitexact tags.aiff
+# tags.ogg の画像: METADATA_BLOCK_PICTURE は、FLAC の画像の塊（種類 3・image/png・16×16）を Base64 にした値
+ffmpeg -i tags.ogg -c copy -metadata:s:a "METADATA_BLOCK_PICTURE=$picture" -bitexact tags-with-art.ogg
+```
