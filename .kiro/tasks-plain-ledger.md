@@ -69,7 +69,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | makoto-dll-host | 済み（マージ・アーカイブ） | session_014myskCfuadFZRBCfxP8kbo | #917 | 27 |
 | surface-restore-event | 済み（マージ・アーカイブ） | session_014myskA4qeQCfFVJDH2bwi4 | #918 | 37 |
 | system-property-values | 作業中 | session_014myskAvWNVKH1zT1ywWhn6 |  |  |
-| overlap-offscreen-events | 作業中 | session_014myskCmDpsW1S2Kwj8wE7q |  |  |
+| overlap-offscreen-events | 済み（マージ・アーカイブ） | session_014myskCmDpsW1S2Kwj8wE7q | #919 | 33 |
 | text-ruby | 作業中 | session_014myskEb9Q5BE1vVGZj73j9 |  |  |
 | talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
 | click-wait-tag | 作業中 | session_014myskCCHRP6S52Get72Lg4 |  |  |
@@ -83,4 +83,4 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 - 保留の 3 本は、数合わせの頃に作った隣の細かい `tasks.md` を、下書きの前に読んでいた。要件/本が 2.4〜3.2 で、ほかの 27 本（3.3〜7.8）より細かい。
 - 当て直しの順: `makoto-dll-host` の着地 → `makoto-reload-directives`。`click-wait-tag` の着地 → `talk-fast-forward` → （`talk-flow-tags` も着地してから）`sakura-embed-directive`。
 - 当て直しは新しい子で行い、ブランチは `claude/kiro-tasks-plain-<名>-2` とする。新しい PR がマージできたら、旧い PR（#899・#905・#914）を閉じる。
-- これから届く PR も、隣の旧版を読んだかを、子の記録で確かめてからマージする。
+- これから届く PR も、要件/本がほかより細かいときは、隣の旧版を読んだかを子の記録で確かめてからマージする。
