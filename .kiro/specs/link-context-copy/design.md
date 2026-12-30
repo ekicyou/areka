@@ -175,7 +175,7 @@ crates/areka/src/menu/
 - `src/menu/trigger.rs`（746） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し。
 - `src/menu/plan.rs`（203） — 動作の表の枠を `Option<Frame>` にし、枠の無い計画の作り口を足す。
 - `src/menu/reactor_show.rs`（361） — `fall_back` は、開き元が `Link` なら案内の項目を足さない。
-- `src/menu/win32.rs`（186） — **測りの結果が「届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。
+- `src/menu/win32.rs`（186） — **測りの結果が「届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。
 - `plan.action` の戻り値を見るテスト（`plan_tests.rs`・`layout_tests.rs`・`runtime_guide_tests.rs`・`trigger_wired_tests.rs`） — 枠の期待を `Some(…)` に書き直す。
 - `src/bindings.rs` — 束縛の作り直し。
 
@@ -301,7 +301,7 @@ sequenceDiagram
 
 #### LinkDestination
 
-`destination.rs` の中身をそのまま移す。`areka-session` と `link_text.rs` が使う物（`Destination`・`Target`・`Store`・`OpenKind`・`Rejection`・`Rejected`・`classify`・`classify_link`・`link_destinations`）を `pub` にする。前置きの比べ `strip_prefix_ci` は `pub(crate)` にして `link_text.rs` と共有する。`link_destinations` に付いた `#[cfg_attr(not(test), allow(dead_code))]` と、その上の「本番の呼び手はまだ無い」のコメントを消す。
+`destination.rs` の中身をそのまま移す。`areka-session` と `link_text.rs` が使う物（`Destination`・`Target`・`Store`・`OpenKind`・`Rejection`・`Rejected`・`classify`・`classify_link`・`link_destinations`）と、そのメソッド `OpenKind::as_str`・`Target::kind` を `pub` にする。前置きの比べ `strip_prefix_ci` は `pub(crate)` にして `link_text.rs` と共有する。`link_destinations` に付いた `#[cfg_attr(not(test), allow(dead_code))]` と、その上の「本番の呼び手はまだ無い」のコメントを消す。
 
 #### LinkText
 
@@ -364,6 +364,7 @@ pub fn take_link_release(world: &mut World, window: Entity, state: &PointerState
 - 離した点の下のリンクは、窓の種類で引く。普通のバルーンの窓なら `PlaceKey::balloon` の行、キャラクターの窓なら点の下の箱の行である。どちらも引けないとき（別の窓・文字の層を借りられない）は `Left` にする。
 - 話し終えた後は、点が矢印の画素（`marker_at_point`）に当たればリンクとして扱わない。話しているかは今の `finished_talking` で見る。
 - 箱の当たりの行は描画（GPU）でしか埋まらない。箱の側は、今の `press_with_point` と同じく `BoxPoint` を引数に取る関数に分け、テストが行を渡せるようにする。
+- 箱の矢印に当たるか（D6）は、文字の層を借りている `on_box_pointer_pressed` と離しの側の引き手で求め、`BoxPoint` の欄 `on_marker` で渡す。`press_with_point` は文字の層を引数に取らないままにする。
 
 #### BalloonGate・BoxLink
 
@@ -381,6 +382,7 @@ fn on_balloon_release(world: &mut World, sender: Entity, entity: Entity, ev: &Ph
 ```
 
 - 順は「離した時の振り分け」のとおりにする。どちらも `Bubble` だけを見る。
+- 3 の振り分けは、`LinkRelease` を引数に取る関数 `route_link_release` に分ける。離した点の当たりの行は描画（GPU）でしか埋まらず、本体のテストは `Same` を作れないので、この関数へ直接渡す。
 - `attach_release_handlers` は、`BalloonWindowMarker` の窓へ `OnPointerReleased(on_balloon_release)` を付ける。記録 `menu_release_handlers_attached` の数と 0 枚の警告は、今と同じくキャラクターの窓だけで数える。
 
 #### LinkMenu
@@ -452,7 +454,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 - **偽のクリップボード**: 新しい `use_write_clipboard_for_test`（`MenuDesk::write_clipboard` を替える）。成功と失敗の 2 つの関数を渡す。
 - **当たりの行**: 箱は `BoxPoint` を引数に取る関数へ渡す。普通のバルーンは今の GPU の足場 `gpu_balloon_world` で本物の行を作る。
 
-本体のテストが「リンクの上で押した」状態を作れるよう、控えを書く関数を `areka-input` の `test-support` の下に 1 つ置く。
+本体のテストは、`route_link_release` に `LinkRelease` の 3 つの値を渡して振り分けを確かめる。包みの全体を通す `Left` の確かめのために、控えを書く関数を `areka-input` の `test-support` の下に 1 つ置く。
 
 ### 単体テスト
 
@@ -464,8 +466,8 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 ### 結合テスト
 
 - `link_press_box_tests.rs`: 選択肢・アンカーの両方で、右の押下が控えられ、`by_box` が付き、離しても `OnMouseUp`・`OnMouseClick` の元の知らせが 0 件（3.5）。右ダブルクリックを預からない（3.5）。選択と中断の送り口が 0 件（3.1・3.2）。**箱の中のリンクの無い所・箱の外・題が空のリンクでは、右クリックと右ダブルクリックの知らせと預かりが今と同じ**（2.8・2.9・3.6）。
-- `link_press_balloon_tests.rs`: 選択肢・アンカーの上の右の押下で控えられ、選択・中断が 0 件で、選択肢が済みにならない（2.1・3.1・3.2）。話している最中と話し終えた後の両方（2.10）。話し終えた後の矢印の画素は控えない。リンクの無い所は何も起きない（2.9）。門が閉じている間の左押下が選択・中断にならず、門が開いた後の押下は選択になる（3.4）。
-- `link_menu_wiring_tests.rs`: 普通のバルーンの窓に受け手が付くこと。リンクで押してキャラクターの上で離すと、照会もメニューも 0 件（2.2）。控えが無い右クリックは、クリックの知らせ → 照会の順が今と同じ（3.6）。飲んだ離しは何もしない。
+- `link_press_balloon_tests.rs`: 選択肢・アンカーの上の右の押下で控えられ、選択・中断が 0 件で、選択肢が済みにならない（2.1・3.1・3.2）。話している最中と話し終えた後の両方（2.10）。話し終えた後の矢印の画素は控えない（箱の側も `link_press_box_tests.rs` で `on_marker` を渡して確かめる）。リンクの無い所は何も起きない（2.9）。門が閉じている間の左押下が選択・中断にならず、門が開いた後の押下は選択になる（3.4）。
+- `link_menu_wiring_tests.rs`: 普通のバルーンの窓に受け手が付くこと。`route_link_release` に `Same`・`Left`・`NoLink` を渡し、2 種の窓のそれぞれで、開いたコピーのメニューの数と照会の数を確かめる（`Same` はコピーのメニュー 1 枚と照会 0 件・`Left` はどちらも 0・`NoLink` はキャラクターの窓だけ照会 1 件）（2.1・2.2・3.5）。リンクで押してキャラクターの上で離すと、照会もメニューも 0 件（2.2）。控えが無い右クリックは、クリックの知らせ → 照会の順が今と同じ（3.6）。飲んだ離しは何もしない。
 - `link_menu_tests.rs`: 候補 2 つが 2 項目で順のとおり（2.4）。離した点の画面座標で開く（2.1）。照会を送らない（2.13）。左を押している間（2.3）と表示中（2.11）は開かない。Runtime が無いときと開けなかったときに、同じ計画で Win32 へ移り、案内の項目が無い（2.12）。選ぶと全文が 1 回書かれる（4.1）。閉じただけなら 0 回（4.4）。開いた後にバルーンの窓と席を消しても閉じられず、選べば書かれる（4.3）。書けないときは `link_copy_failed` が 1 行で、旗と門が元に戻る（4.6）。開いている間は門が閉じている（3.3）。
 - 今のテスト（`mod_wiring_tests.rs`・`tray_open_tests.rs`・`trigger_*_tests.rs`・`char_pointer_menu_tests.rs`）は、`plan.action` の戻り値の形のほかは期待を変えない。右クリックメニューが今と同じことの確かめになる（3.6）。
 
