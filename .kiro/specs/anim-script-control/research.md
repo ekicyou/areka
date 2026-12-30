@@ -168,7 +168,7 @@ R1 を勧める。札の型は `areka-runtime` の `ReleaseToken` が前例だ�
 
 上流の設計は、`\i[ID]` を運搬名 `\\i` の `GenericCommand` に変える。パラレルの流れは、`GenericCommand` を `APPLIED_COMMANDS` に載る名前だけ当てる（`areka-sakura/src/parallel.rs:42,128`）。表に `anim` は在るが `\\i` は無い。**上流の設計のまま入ると、パラレルの `\i` は「当てる」から「読み捨てる」に変わる**。今は `Raw` なので `raw_ignored` だけが残る。
 
-上流の設計は、`parallel-visual-script` の着地より前の木で書かれた。直すファイルの表に `parallel.rs` が無く、直すテストの表にも `compile_parallel_tests.rs:354` が無い。上流の着手の確かめ（タスク 1.1）で拾われなければ、この spec が `\\i` と `\__w` の運搬名の 2 行を足す。
+上流の設計は、`parallel-visual-script` の着地より前の木で書かれた。直すファイルの表に `parallel.rs` が無く、直すテストの表にも `compile_parallel_tests.rs:354` が無い。上流の着手の確かめで拾われなければ、この spec が `\\i` と `\__w` の運搬名の 2 行を足す。
 
 ### 5.2 診断の種類
 

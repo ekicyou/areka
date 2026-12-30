@@ -23,7 +23,8 @@
 
 - `\i[ID番号]` で始める決まり、`animation*.name` の読み、`yen-e`（上流）。`\__w[時間]`・`\__w[clear]`（`talk-flow-tags`）。
 - `\![anim,add,text,…]` の表示、`\![effect,…]`、キーフレームの指令、バルーンの面のアニメーション。
-- 描く範囲（外形）を広げること。足した絵を後から操作すること。待つ間の読み飛ばし（`talk-fast-forward`）。
+- 描く範囲（外形）を広げること。足した絵を後から操作すること。
+- 待つ間の読み飛ばしの操作そのもの（`talk-fast-forward`）。ただし同 spec が先に着地していれば、アニメーションの待ちを飛ばせるようにする 2 つは、後の側としてこの spec が足す。未着地なら同 spec が足す（「隣の spec との分担」）。
 
 ## Boundary Commitments
 
@@ -49,9 +50,21 @@
 - `areka-emo-compose` は指令も時刻も知らない。描く物の一覧だけを受ける。
 - `anim_directive.rs` は `looper`・`actor` を使わない純粋な読み手とする。
 
+### 隣の spec との分担
+
+どちらが先に着地してもよい。着地しているかは、着手のときに調べる。
+
+| 相手 | 分け合う物 | 決まり |
+|---|---|---|
+| `sound-canon-tags` | 札 `ReleaseGuard`・判定 `holds_for_release`・結線の無い起動の受け口 `UnheldReleaseSink` | 先の側が、この設計の名前・形・置き場で作り、後の側が使う。判定の条件は、それぞれが自分の分を足す |
+| `sound-canon-tags` | 解きの取っ手に渡す区切りの番号 | 番号は同 spec が作る。渡すことは後の側が足す。この spec が後なら、`SerikoGate` と `UnheldReleaseSink` が合図の番号を札に渡す |
+| `talk-fast-forward` | 飛ばす待ち（アニメーション）と解けるまで待つ待ちの見分け・飛ばした区切りの札の無効化 | 後の側が 2 つとも足す。札の無効化は、区切りの番号が在れば番号で済む |
+| `click-wait-tag`・`sakura-embed-directive` | 区切りの型 `WaitForRelease` | 型だけを共有する。`\![play,next,…]` と `\![embed]` は後ろを組まずに止めるので、判定の関数を通さずに同じ型の区切りを置く。seriko の札は作らない |
+| `seriko-missing-surface-default` | 検出点 `SurfaceAbsent` の文面 | 同 spec が「既定の面を出す」と読める文面に替える。`add` は既定の面を出さないので使わない（「診断の対応」） |
+
 ### Revalidation Triggers
 
-- 区切りを、札を使わずに越える機能を足すとき（`talk-fast-forward`）。越えた区切りの札が後で働くと、次の区切りを解いてしまう。越える側が札を無効にする口を足す。
+- 区切りを、札を使わずに越える機能を足すとき（`talk-fast-forward`）。越えた区切りの札が後で働くと、次の区切りを解いてしまう。後に着地した側が、札を無効にする口を足す（「隣の spec との分担」）。
 - `CueSink` か `BootCueSink` に関数を足すとき。`SerikoGate` が中へ渡しているかを確かめる。
 - 上流の `ScriptStart`・`refresh_for`・`seen_through`・`AnimationPicks` の形が、実装でこの設計と変わったとき。
 - `Playback` に時刻の欄を足すとき。`as_of` が一緒に動かすかを確かめる。
@@ -199,7 +212,7 @@ crates/areka/src/runtime_tests/
 | `areka-emo-compose/src/plan_order.rs`・`bind_steps.rs` | 195 → 205・222 → 230 | ずれを足す |
 | `areka-emo-compose/src/plan_stage.rs`・`plan_base.rs` | 65 → 90・130 → 131 | 足した絵を最後に積む |
 | `areka-emo-present/src/presenter/timing.rs` | — → +10 | 性能の記録の鍵に台本の層を混ぜる |
-| `areka-seriko/Cargo.toml` | — | `areka-talk` を通常の依存へ |
+| `areka-seriko/Cargo.toml` | — | `areka-talk` を通常の依存へ。`[dev-dependencies]` に `areka-emo-atlas` を足す（合成の計画まで見るテストの `AtlasTable` のため）。`areka-emo-atlas` が使う内部のクレートは `areka-parsers` と、テスト用の道具 2 つだけなので循環しない。`areka-seriko` は `areka-emo-compose` を通してもう間接に使っているので、ライブラリの依存は増えない |
 | `areka-seriko/src/lib.rs` | 98 → 104（上流 +4） | 宣言と再公開 |
 | `areka-seriko/src/animation_pick.rs`（上流） | — → +25 | `pick_target` |
 | `areka-seriko/src/table.rs`・`table_import.rs` | 717 → 728（上流 +22）・192 → 196 | 待ちの合計が 0 の `always` の番号を控える |
@@ -412,6 +425,7 @@ stateDiagram-v2
 | `\i[,wait]` | 同じ形（`["", "wait"]`） | 無し |
 | `\i[61,]`・`\i[61,foo]`・`\i[61,wait,x]` | 上流のまま `Raw` と `UnknownTag` | 無し |
 | `\__w[animation,400]` | `GenericCommand { name: "\\__w", raw_args: ["animation", "400"] }` | 在り |
+| `\__w[animation,400,余り]` | 同じ形（`["animation", "400", "余り"]`）。余りは読まずに働かせ、警告する | 在り |
 | `\__w[animation]`・`\__w[animation,]` | 同じ形 | 無し |
 | `\__w[ほか]` | `talk-flow-tags` の物か、今の `Raw` | — |
 
@@ -476,7 +490,7 @@ impl SerikoSink {
 2. `ScopeGate::passes` が偽なら戻る。札は落ちて発火時刻で解ける。
 3. 札が在れば `emit_waiting`、無ければ今の `emit` か `emit_with`。
 
-- 1 の判定は `compile` が区切りを置く判定と同じ関数なので、区切り 1 つに札 1 枚になる。区切りの無い合図に札を作ると、次の区切りを先に解いてしまうので、この一致をテストで固定する。
+- `compile` の区切りの判定 `holds_for_release` は、待つ指令かどうかを 1 と同じ `animation_wait_target` で見るので、待つ指令の区切り 1 つに札 1 枚になる。区切りの無い合図に札を作ると、次の区切りを先に解いてしまうので、この一致をテストで固定する。判定を通さずに同じ型の区切りを置く、後ろを組まずに止める命令（`click-wait-tag` の `\![play,next,…]`・`sakura-embed-directive` の `\![embed]`）は例外で、一致のテストの相手から除く。
 - `flow` か `line` が無ければ札を作れない。`warn!`（`anim_wait_unwired`）を残して札なしで送る。`begin_talk`・`begin_flow`・`bind_release_line` は dispatcher が必ず最初の合図より前に呼ぶので、起きるのは結線の誤りだけである。
 - 上書きする関数: `clone_box`（`flow` は空・`line` は写す）・`begin_talk`・`begin_flow`・`bind_release_line`・`emit`・`emit_with`・`origin_set`・上流の `script_end_reached`。`preview` と選択待ちの 3 つは、`SerikoSink` が使わないので既定のままにする。
 - `emit_waiting` は `SerikoMsg::WaitCue { cue, release, probe }` を `send_burst` で送り、`TalkLane` を通す。今の `deliver` と同じに `started` を真にする。立てないと、待つ指令だけの台本で `TalkEnded` が送られない。送れなければ今の `deliver` と同じ `error!` を残し、戻ってきたメッセージごと札が落ちる。
@@ -493,7 +507,6 @@ pub struct UnheldReleaseSink { line: Option<ReleaseLine>, flow: Option<FlowId> }
 
 - `holds_for_release` が真の合図で札を作り、すぐに落とす。ほかの合図は捨てる（`DiscardSink` と同じ）。
 - `ghost_boot_options` の `DiscardSink` をこれに替え、空だったパラレルの流れの受け口にも 1 つ入れる。`LogSink` は 1 本のままなので、合図ごとの記録の数は変わらない。
-- `sound-canon-tags` が先に着地したときは、`ReleaseGuard`・`holds_for_release` と同じく、この受け口も同 spec が同じ名前・形・置き場で作る。この spec は在れば使い、無ければ作る。
 - `--event=` つきの `\![move]` では、長さの分より先に解きが届く。`CuePlayer` はこれを覚え、区切りに着いた時に起点を動かさずに越える。
 
 ### 合成の側（`areka-emo-compose`）
@@ -748,7 +761,7 @@ impl LoopRuntime {
 | 面の切り替え・隠す・シェルの差し替えと読み直し・スコープを忘れる | 再生が表から消え、同じ処理の `settle_waits` |
 | 利用者の中断・次の台本・ゴーストの終了 | 台本の側が先に終わる。後の解きは、番号が合わないか受け箱が無いので捨てられる |
 | 同じ区切りを 2 回解く | 札が使い切りなので起きない |
-| 前の区切りの遅れた解きが次の区切りに当たる | 流れは札が解くまで次の合図へ進まないので、未使用の札は流れ 1 つに 1 枚しか無い |
+| 前の区切りの遅れた解きが次の区切りに当たる | 流れは札が解くまで次の合図へ進まないので、未使用の札は流れ 1 つに 1 枚しか無い。待ちを飛ばす機能が在るときは、札の無効化か区切りの番号で防ぐ（「隣の spec との分担」） |
 
 #### 足した絵の時計
 
@@ -823,9 +836,10 @@ impl AddedLayers {
 | `add,text` | 同上 | `ArgumentsUnsupported` | `ignored` |
 | 余りの引数 | 同上 | `ArgumentsPartlyIgnored` | `unreadable_argument` |
 | 相手が無い | `target_missing`（`\i` は上流の `animation_missing`） | 上流の `AnimationAbsent` | `missing_animation` |
-| 足すサーフェスが無い | `added_surface_missing`（中は今の `surface_missing`・最初の 1 つだけ知らせる） | `SurfaceAbsent`・`SurfaceUnresolved` | `missing_surface` |
+| 足すサーフェスが無い | `added_surface_missing`（中は今の `surface_missing`・最初の 1 つだけ知らせる） | `SurfaceUnresolved`（無い番号でも、いつもこれを使う） | `missing_surface` |
 
 - 受け手の表に `("anim", Some("clear"|"stop"|"pause"|"resume"|"offset"|"add"))` の 6 行と `(ANIMATION_WAIT_TAG_CARRIER, Some("animation"))` の 1 行を、担当 `Seriko` で足す。`\i` の行は上流が足す。
+- `add` のサーフェスには、`surface_missing` の答えが `SurfaceAbsent` でも `SurfaceUnresolved` を使う。文面は「今のシェルにそのサーフェスは無く、再生は面を変えない」で、足す絵が無いと読める。`SurfaceAbsent` の文面は `seriko-missing-surface-default` が「既定の面を出す」に替えるので、`add` には合わない。いつも同じ点を使えば、どちらが先に着地しても文面が正しいままになる。
 - `Arguments*` の 3 つの点・文面・`ArgFaults`・`StrictJudges::command_args`・`command_points` は、`check-script-arg-checks` の設計が決めた名前と形を使う。
 
 | 着地の順 | この spec がすること |
@@ -865,7 +879,7 @@ impl AddedLayers {
 - `pattern_script_tests.rs`: ずれだけ・足した絵だけが違う 2 つが等しくない（メモの鍵）。`copy_from` が 2 つの欄を写し、自分の表を保つ。(0, 0) で元の値と等しくなる。
 - `plan_script_tests.rs`: 「ずれの足し方」の表の全行。`ascend` と `descend` の両方で足した絵が一番後の命令になる。`background` の在る面・`base` のコマと `add,base` の勝ち負け・`root_base` と描いた土台の一致。同じ番号の部品が動かないこと。
 - `looper_playback_tests.rs`: `as_of` の経過が止めた時刻の経過と同じ（固定の待ち・範囲の待ち・`always` の 2 周目）。止めた時刻より前を渡すと動かない。
-- `timed.rs` の子のテスト: `holds_for_release` が真の命令と、`compile` が区切りを置く命令が一致すること。`SerikoGate` が札を作る合図と、区切りの直前の合図が一致すること。
+- `timed.rs` の子のテスト: `holds_for_release` が真の命令と、`compile` が区切りを置く命令が一致すること（後ろを組まずに止める `\![play,next,…]`・`\![embed]` は、在れば除く）。`SerikoGate` が札を作る合図と、待つ指令（`animation_wait_target` が在る物）の区切りの直前の合図が一致すること。
 
 ### Integration Tests
 
@@ -909,14 +923,14 @@ impl AddedLayers {
 | 待っている間のクリック | 記録だけ（`talk-fast-forward` へ渡す） | — |
 | `\![anim,add,…]` が SSP で働くか・手前の順・消える時 | 正典の対応は CROW だけなので働かない見込み | `push_added` の位置・`AddedLayers::forget` を呼ぶ所 |
 
-測りの写しの作り方と許しの取り方は、上流のタスク 1.2・1.3 と同じにする。どれが外れても、札・控え・台本の層という骨組みは変わらない。要件の「決め」が変わるときは、開発者に示してから要件とこの設計を直す。測れなければ仮の答えのまま実装し、§8 に「測っていない」と書き、最後の報告で 1 つずつ挙げる。
+測りの写しの作り方と許しの取り方は、上流が SSP の測りに使った物と同じにする。どれが外れても、札・控え・台本の層という骨組みは変わらない。要件の「決め」が変わるときは、開発者に示してから要件とこの設計を直す。測れなければ仮の答えのまま実装し、§8 に「測っていない」と書き、最後の報告で 1 つずつ挙げる。
 
 ## 文書と台帳
 
 - **担当の登記**: 網羅台帳の 8 行の `owner` と `roadmap-draft.md` の `owner_count` は、文書だけのウェーブの約束 ⑴ により、今は書かない。実装を始めるときに、最初のタスクで登記する。
 - **網羅台帳（8 行）**: 実装の後に `implemented` にし、備考を着地したときの動きに直す。`add,overlay` の行は、7 つの形の全部を受けることを書く。`add,text` の行は `absent` のままにする。
-- **`doc/compat-architecture.md` §8**: 「台本から操るアニメーション」の節を足す。要件の決め 1〜20、測りの結果、設計の決め 7・8、外形の外の絵、名前の当たり判定が動かないこと、足した面の中の部品は今の面に同じ部品が見えているときだけ動くこと、SSP の `move` と倍率が違うのと同じ注意、合図と刻みの前後で出る差（最大 50 ミリ秒）、台本の `add,base` が再生中の pattern定義の `base` のコマに勝つこと、足すサーフェスを別名で指せないことを書く。`stop` を直したときは、呼び出しの節の `always` の行も直す。パラレルの節の「書ける物と読み捨てる物」の行から、`\i`・`\![anim,…]` が何も起こさないという記述を外す。
-- **`doc/ssp-mcp/areka-tools.md`**: ⑶ の表に、指令の `missing_animation`・`missing_surface`・「何もしない」・「一部を読まない」・「未対応」の行を足す。文面の表と ⑺ の検出点の表は、この spec が先に入るときだけ足す。⑷ の「引数を診ない `\!`」には載せない。⑺ の「記録の順」の例外に、seriko の腕が知らせる指令を足す。
+- **`doc/compat-architecture.md` §8**: 「台本から操るアニメーション」の節を足す。要件の決め 1〜20、測りの結果、設計の決め 7・8、外形の外の絵、名前の当たり判定が動かないこと、足した面の中の部品は今の面に同じ部品が見えているときだけ動くこと、SSP の `move` と倍率が違うのと同じ注意、合図と刻みの前後で出る差（最大 50 ミリ秒）、シェルの差し替えと読み直しでは待ちを最後に処理した時刻で解くこと（差はふつう 16 ミリ秒まで）、台本の `add,base` が再生中の pattern定義の `base` のコマに勝つこと、足すサーフェスを別名で指せないことを書く。`stop` を直したときは、呼び出しの節の `always` の行も直す。パラレルの節の「書ける物と読み捨てる物」の行から、`\i`・`\![anim,…]` が何も起こさないという記述を外す。
+- **`doc/ssp-mcp/areka-tools.md`**: ⑶ の表に、指令の `missing_animation`・`missing_surface`・「何もしない」・「一部を読まない」・「未対応」の行を足す。文面の表と ⑺ の検出点の表は、この spec が先に入るときだけ足す。ただし検出点 `SurfaceUnresolved` の行には、着地の順に関わらず「`\![anim,add,…]` の足すサーフェスが無い（無い番号を含む）」を足す。種類の表が場合で分かれていれば、そこにも足す。⑷ の「引数を診ない `\!`」には載せない。⑺ の「記録の順」の例外に、seriko の腕が知らせる指令を足す。
 - **`doc/parallel-script.md`**: 3 章の、`\i[ID]`・`\![anim,…]`・`\__w[…]` がまだ働かないと書いた所を、働く形に直す。
 - 利用者向けのマニュアル（`book/src/`）に、さくらスクリプトの指令を 1 つずつ説明する章は無い。直さない。
 
