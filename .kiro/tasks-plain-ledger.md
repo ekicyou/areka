@@ -56,7 +56,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | tasktray-balloon | 済み（マージ・アーカイブ） | session_014myskAxwU4ayDw1JR5sPhL | #907 | 33 |
 | now-playing-events | 済み（マージ・アーカイブ） | session_014myskE5bPma4fYZ9bZbaUG | #900 | 35 |
 | backlog-marks-rollback | 済み（マージ・アーカイブ） | session_014myskEXQAW2up54rJTVm3N | #891 | 19 |
-| sakura-embed-directive | 作業中（当て直し・ブランチの末尾は -2・旧い #914 は後で閉じる） | session_014myskDLFBJjo2Tw4Uni74J | #914（マージしない） | 84 |
+| sakura-embed-directive | 済み（マージ・アーカイブ。旧い #914 は閉じた） | session_014myskDLFBJjo2Tw4Uni74J | #930 | 46 |
 | sakura-time-directives | 済み（マージ・アーカイブ） | session_014myskEEPixsyjgGtvcJGTM | #896 | 14 |
 | text-reveal-keyframe | 済み（マージ・アーカイブ） | session_014myskB674xAWeRRZeDiSEZ | #898 | 31 |
 | shell-companion-balloon | 済み（マージ・アーカイブ） | session_014myskB4cX5kdxzVheTnkEY | #902 | 37 |
