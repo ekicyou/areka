@@ -58,6 +58,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 - `areka-emo-present` は dola に依存しないままにする。
 - `areka-runtime` の `frame/switch.rs`・`scope_add.rs`・`attach.rs` は変えない（台帳を捨てる所を置かない。理由は「主な決め」の 5）。
 - 前提: `keyframe-definition` のコードが `main` に在ること。型の名前は、着地したコードで読み直す。
+- `text-reveal-keyframe` と分け合う物: 値 1 つを重ねる関数 `stack`（`areka-emo-compose/src/keyframe/stack.rs`）。先に着いた方が、同 spec の設計の形のまま作る。
 
 ### Revalidation Triggers
 
@@ -66,6 +67,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 - `run_seat_phases` の順（表示の指令 → 差し替え → この相 → 文字の拡大率）が変わる → 相。
 - 台帳の見分けか捨てる時が変わる → `keyframe-script-control`・`element-keyframe-image`・`puppet-keyframe-param`。
 - 余白の見積もりの口が変わる → `keyframe-script-control`（台本の動きの余白を足す）。
+- `stack` の形が変わる → `layer`・`text-reveal-keyframe`。
 - `surfaces-basepos` が着く → `place` の足元の求め方 1 か所。
 
 ## Architecture
@@ -126,6 +128,7 @@ graph TB
 | 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（948 行）を触らない。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
 | 6 | 余白の細かさ | サーフェスごとに「動いた絵を囲む矩形」を値の範囲から求め、外形からはみ出す幅の最大を採る | 要件 12.1・12.2。着せ替えの組み合わせは試さず、起こりうる絵を全部足す | 時刻を刻んで全部の姿を試す案（周期の違う動きの重なりを数え落とす） |
 | 7 | dola の直し | 点の間の値が変わらない区間（同じ値の 2 点・`steps()`・`linear()` の平らな所）の終わりを `At` で答える | 要件 13.1・13.8・決定 18 | `step-end` だけに絞る案（`steps(4)` の段の間も値は変わらないので、要件 13.1 に反する） |
+| 8 | `text-reveal-keyframe` の `KeyframeTrack`（経過だけから値を求める dola の口）を使うか | 使わない。重ねる関数 `stack` だけを分け合う | `KeyframeTrack` は、2 回以上回る動きの無作為の間を拒む（経過だけから決まらないため）。この spec では、揺れの間も分け合う動きの間も無作為で書ける（要件 1.2・9.4）。次に起きる時刻も答えない（要件 13.1・13.2）。式は dola の中で 1 つのままである。同 spec が 1 回の中の段階を求める関数を切り出し、2 つの口が同じ関数と `PointTrack` を呼ぶ | 無作為の間が在る動きだけ `DolaRuntime` にする案（再生の道が 2 つになり、起きる時刻を別に求める式も要る） |
 
 **1 つの表示の指令に 2 回の写し**: サーフェスが替わったフレームでは、`apply_show` が前の値で 1 度節を組み、この相がもう 1 度値を写す。画面に出るのは後の 1 回だけである。動きの在るシェルだけの費用なので受け入れる。
 
@@ -203,6 +206,8 @@ crates/areka-runtime/examples/overflow-probe/
 | `areka-runtime/examples/overflow-probe.rs`（134）・`overflow-probe/{script,drive,setup}.rs`（155・398・125） | 段 `loop:`・`fps:` と、引数 `--shell` | 440 以下 |
 | `doc/keyframe-grammar.md`（324）・`doc/compat-architecture.md`（1,156） | 下の「文書」 | — |
 | `.kiro/steering/structure.md`・`tech.md` | `motion/` の置き場と、dola を引く crate の説明 | — |
+
+`text-reveal-keyframe` も `timeline_manager/keyframe.rs` と `facade_keyframe.rs` を直し、`keyframe/stack.rs` を作る。同じウェーブに置かず、後の方が着地したコードに合わせる。この spec が先なら、`keyframe/stack.rs`（40）と `stack_tests.rs`（80）を上の「新しいファイル」に足す（`layer` のタスクの中で作る）。
 
 `crate-tangle-interface` が触る `switch.rs`・`scope_add.rs`・`attach.rs` は変えないので、同 spec とは `lib.rs` の宣言の行だけが重なる。ほかの仕様との重なり: `overlap-offscreen-events` が `frame.rs`・`target.rs`・`hub.rs` を、`seriko-script-triggers` が `wiring.rs` を触る。同じウェーブに置かない。
 
@@ -474,6 +479,7 @@ impl Layers {
 | `add` | a + w·v | a × (1 + w·(v − 1)) | — |
 | `replace` | a + w·(v − a) | 同左 | 同左。a の始めの値は `shown` |
 
+- 上の表の計算は `keyframe::stack(target, composition, under, value, weight)` を軸ごとに呼んで行い、`layer` に式を書かない。`layer` が持つのは、単位の換算と、軸への振り分けと、`Look` にすることだけである。
 - 値を当てていない動きは `put` を呼ばない（要件 2.4）。`translate` は横と縦の 2 つに分けてから重ねる（要件 2.7）。
 - 透過度だけを、全部を重ねた後に 0〜1 へ収める。
 - `clipping` を 1 度も当てていなければ `Look::crop` は `None` のままで、静的な `--clipping` がそのまま効く（要件 4.5）。
