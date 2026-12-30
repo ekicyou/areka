@@ -95,7 +95,7 @@ crates/flele/
 │   ├── tags_tests.rs         # read_tags のテスト
 │   └── reader/
 │       ├── tags.rs           # symphonia のタグから Tags を作る
-│       └── music_tests.rs    # 足す形式のテストと、M4A の箱を書き換えるテストの道具
+│       └── symphonia_music_tests.rs # 足す形式のテストと、M4A の箱を書き換えるテストの道具
 └── tests/specimens/          # 検体 20 個（「検体」の節）
 ```
 
@@ -105,13 +105,13 @@ crates/flele/
 - `crates/flele/src/lib.rs` — `mod tags;` と、`Artwork`・`OpenError`・`Tags`・`read_tags` の `pub use`。
 - `crates/flele/src/types.rs` — `Tags` と `Artwork`。
 - `crates/flele/src/reader/mod.rs` — 見分け、`Format`、`read_tags`、`OpenError` の公開、`cfg` の置き換え、共用の `panic_reason`。
-- `crates/flele/src/reader/symphonia.rs` — トラックの選び方、余分、長さ、`seek_rule`、`read_tags`。
+- `crates/flele/src/reader/symphonia.rs` — トラックの選び方、余分、長さ、`seek_rule`、`next_chunk` の終わりの判定、`read_tags`、先頭の `//!` の行。
 - `crates/flele/src/stream/mod.rs` — panic の理由の取り出しを `reader::panic_reason` に替える。動きは同じ。
 - `crates/flele/src/reader/mod_tests.rs` — 下の「期待値が変わる今のテスト」。
 - `crates/flele/README.md`・`crates/flele/tests/specimens/README.md` — 「README」と「検体」の節。
 - `deny.toml`・`about.toml` — 増える 3 クレートの MPL-2.0 の許可。
 - `Cargo.lock`・`THIRD-PARTY-NOTICES.md` — 道具で作り直す。
-- `.kiro/steering/tech.md` — symphonia の項に、3 クレートの名前（11 個 → 14 個）と承認の日付 2026-12-30、読む形式と機能を足す。
+- `.kiro/steering/tech.md` — symphonia の項に、3 クレートの名前（11 個 → 14 個）と承認の日付 2026-12-30、読む形式と機能を足す。同じ項の「同じ 11 個」と「4 つとも切ると」も直す。
 - `.kiro/steering/structure.md` — flele の「機能」の行。
 
 **期待値が変わる今のテスト**（どれも `reader/mod_tests.rs`）
@@ -167,9 +167,9 @@ crates/flele/
 | 5.3 | ライセンスの検査 | 記録 | 確かめる命令 |
 | 5.4 | フォークしない | `Cargo.toml` | 差分のレビュー |
 | 6.1 | 検体と手順 | 検体 | 検体の README |
-| 6.2 | 形式ごとのテスト | `music_tests.rs` | Testing Strategy |
-| 6.3 | `iTunSMPB` の有無 | `music_tests.rs` | Testing Strategy |
-| 6.4 | 断る物と鳴らす物 | `music_tests.rs` | Testing Strategy |
+| 6.2 | 形式ごとのテスト | `symphonia_music_tests.rs` | Testing Strategy |
+| 6.3 | `iTunSMPB` の有無 | `symphonia_music_tests.rs` | Testing Strategy |
+| 6.4 | 断る物と鳴らす物 | `symphonia_music_tests.rs` | Testing Strategy |
 | 6.5 | 切った形のテスト | `mod_tests.rs` | 4.3 と同じ |
 | 6.6 | 検体の大きさ | 検体 | 合計の見込み 231,997 バイト |
 | 6.7 | 実物の曲 | 開発者のタスク | 「開発者に頼むこと」 |
@@ -283,6 +283,8 @@ AIFF の 1〜8 チャンネルと周波数は、今の `check_format` が見る�
 
 **HE-AAC**: ヘッダーに SBR と書かれた物は、symphonia がデコーダーを作るときに断る。AAC-LC の後ろに書き足した形は断られないので、M4A では、作ったデコーダーの周波数がトラックの周波数と違えば断る。比較は 1 つだけにする。無いと、鳴り始めてから「途中で読めなくなった」になる。
 
+**切れた ADTS**（`next_chunk`）: 今のコードは、長さが分からない音声の `UnexpectedEof` を正常な終わりとみなす。ADTS は長さがいつも `None` なので、このままではフレームの途中で切れた物も正常に終わり、3.11 を満たさない。ADTS をこの扱いから外し、「途中で読めなくなった」にする〔測〕。切れていないファイルと今のテストの結果は変わらない〔測〕。
+
 **シーク**（`seek_rule` に足す行）
 
 | 形式 | `lead` と `warm_up` | `reopen` | 理由 |
@@ -297,12 +299,12 @@ AIFF の 1〜8 チャンネルと周波数は、今の `check_format` が見る�
 pub(super) fn collect(metadata: Metadata<'_>) -> Tags;
 ```
 
-- **順**: symphonia は、末尾の ID3v1 を先に、頭の側のタグを後に渡す〔測〕。項目ごとに、後の物を優先する。ID3v2 に無い項目は ID3v1 の値になる。
+- **順**: symphonia は、末尾の ID3v1 を先に、頭の側のタグを後に渡す〔測〕。項目ごとに、後の物を優先する。ID3v2 に無い項目は ID3v1 の値になる。`mp3` を入れた形では、ADTS・M4A・AIFF の末尾の ID3v1 も読まれる〔測〕。
 - **文字列**: symphonia の標準の名前（`TrackTitle`・`Artist`・`AlbumArtist`・`Album`・`Genre`）で拾う。前後の空白を除き、空の値は捨てる。
 - **複数の値**: 歌手・アルバムの歌手・ジャンルは全部を `; ` でつなぎ、題名とアルバムは最初の値だけを使う。ID3v2.4 で値が複数在る枠には標準の名前が付かない〔測〕。そのときだけ、枠の名前（`TPE1` など）で拾う。
 - **文字化け**: つないだ値に U+FFFD か U+0080〜U+009F が在れば、その値を捨てる。
 - **年**: 録音か発売の、年または日付の先頭 4 桁。1000〜9999 でなければ捨てる。
-- **曲番号**: `TrackNumber` をそのまま使う。`3/12` は symphonia が 3 に直して渡す〔測〕。
+- **曲番号**: `TrackNumber` を使う。`3/12` は symphonia が 3 に直して渡す〔測〕。番号の無い ID3v1 は 0 と渡される〔測〕ので、0 は「無い」にする。
 - **画像**: `FrontCover` の物、無ければ最初の 1 枚。
 
 `reader/symphonia.rs` の `read_tags` は、`open` で開けることを確かめてから、もう一度 `probe` してタグを集める。WAV は、末尾に ID3v1 が在ると symphonia が渡すことが在る〔測〕ので、`Tags::default()` を返して 8.3 の「いつも無い」に合わせる。WMA も `Tags::default()` を返す。WMA は頭の並びだけで決め、Media Foundation を呼ばない。
@@ -381,8 +383,8 @@ pub struct OpenError {
 ### 受け入れる限界
 
 1. **symphonia が映像と渡さない画像のトラックは、断らずに読み飛ばす**。映像のコーデックが `mp4v`・`avc1` などなら断れるが、`jpeg` だと種類の無いトラックになり、章の文字や DRM と区別できない〔測〕。曲は鳴る。同じ理由で、AAC のほかに DRM つきの音声を持つファイルも鳴る。`requirements.md` の 3.4 と 7.2 の文より広く鳴らすことになる。
-2. **章のトラックが音声より短い M4A では、章の終わりより後ろへのシークが失敗する**（7.4）。失敗したときの位置も章の終わりより後ろだと、元の位置へ戻れず、音が「途中で読めなくなった」で終わる〔測〕。区間のループで、始まりが章の終わりより後ろに在るときも終わる〔推測〕。
-3. **最初の断片を `moov` に持つ MP4 は、その断片だけを鳴らして正常に終わる**〔測〕。ffmpeg で `frag_keyframe` だけを指定すると作れる。symphonia の公開の値からは見分けられない。
+2. **章のトラックが音声より短い M4A では、章の終わりより後ろへのシークが失敗する**（7.4）。失敗したときの位置も章の終わりより後ろだと、元の位置へ戻れず、音が「途中で読めなくなった」で終わる〔測〕。区間のループで、始まりが章の終わりより後ろに在るときも、最初の折り返しで終わる〔測〕。
+3. **最初の断片を `moov` に持つ MP4 は、その断片だけを鳴らして正常に終わる**〔測〕。ffmpeg で `frag_keyframe` だけを指定すると作れる。断片に分けた M4A が途中で切れた物も、在る所まで鳴らして正常に終わる〔測〕。symphonia の公開の値からは見分けられない。
 4. **半角カナだけの Shift_JIS や、EUC-JP の ID3 のタグは、化けたまま返ることが在る**。基準 7 の文字を含まないためである（半角カナは〔測〕、EUC-JP は〔推測〕）。
 5. ほかの限界（印の無い HE-AAC、切れ目で切れた ADTS、`iTunSMPB` の無い余分）は、`requirements.md` のとおりである。
 
@@ -402,7 +404,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 
 ## 検体
 
-今の 117,153 バイトに、次の 20 個（114,844 バイト）を足す。合計の見込みは 231,997 バイトで、上限は 240,000 バイトである。大きさは ffmpeg 6.1.1 の値なので、9.1 で作り直すと変わることが在る。
+今の 117,153 バイトに、次の 20 個（114,844 バイト）を足す。合計の見込みは 231,997 バイトで、上限は 240,000 バイトである。大きさは ffmpeg 6.1.1 の値なので、9.1 で作り直すと変わることが在る。上限を超えそうなら、`alac.m4a` と `pcm.aiff` を 0.25 秒に縮める（約 17 KB 減る見込み）。
 
 | ファイル | バイト | 中身 |
 |---|---|---|
@@ -426,18 +428,20 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 
 ## Testing Strategy
 
-### `reader/music_tests.rs`
+### `reader/symphonia_music_tests.rs`
 
 - **音の中身**: 足す形式ごとに、周波数・チャンネルの数・長さと、`tone_levels` で左右の音を確かめる。`iTunSMPB` の無い AAC は、1,024 フレームを飛ばすと位相が 0 になる。飛ばさないとずれることも確かめる（2.3）。
 - **`iTunSMPB`**: 合う値（後ろの余分が 0 の物と 956 の物）で、長さが 44,100、番号 0 の位相が 0 になる。大きすぎる値・小さすぎる値・16 進数でない値では、`tone.m4a` と同じになる（2.2・6.3）。
 - **シーク**: 41 か所へ移り、続けて読んだときと比べる。ALAC と AIFF は値の一致、AAC は差 0.01 以内と正弦波の位相で見る。M4A は、終わりまで読んだ後にも行う（2.5）。
 - **断る物と鳴らす物**: `requirements.md` 3 の基準 2〜8 を、上の検体で 1 つずつ。種類と、文に入る語を見る。
-- **切れたファイル**: M4A の 2 通り、AIFF、ADTS（3.11・7.5）。
+- **切れたファイル**: M4A の 2 通りと AIFF。ADTS は、フレームの途中で切れた物が「途中で読めなくなった」になり、切れ目で切れた物が正常に終わる（3.11・7.5）。
 - **組み合わせ**: `ThreadSpawner` を通し、M4A・ADTS・AIFF のループのつなぎ目と、終わりより後ろの始まりを確かめる（2.6〜2.8）。
 
 ### `tags_tests.rs`
 
 - `tags.*` の 7 項目と画像。MP3 と ADTS は、テストの中で ID3v2.4 を前に付ける。ID3v1 だけの MP3 も見る。
+- AIFF の表紙の画像は、`ID3 ` の塊をテストの中で足して確かめる。試作では試していない。
+- 番号の無い ID3v1 の曲番号は `None`。
 - 複数の値（FLAC の 2 行・ID3v2.4 の 1 枠・M4A の 2 値）、ID3v2 と ID3v1 の両方が在る MP3、表紙でない画像が先に在る物。
 - Shift_JIS の ID3v1 と ID3v2 で、化けた項目だけが `None` になる。
 - `pcm.wav`・`tone.wma`・`tone.aac` は全部 `None`。`tone.wma` は Media Foundation が無くても通る。
@@ -457,7 +461,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 - **Formats の表**: 「AAC (AAC-LC, in M4A/MP4 or ADTS files)」`aac`、「Apple Lossless (ALAC, in M4A/MP4 files)」`alac`、「AIFF and AIFF-C (PCM, μ-law, A-law)」`aiff`。「All five features」を「All eight」に直す（7.1）。
 - **読まない物**: 今の「Not supported」の行から AAC を消し、7.2 の物を足す。章の画像は、種類によっては読み飛ばして鳴ることも書く。
 - **M4A と AAC の節を足す**: 7.3・7.4・7.5 の内容と、受け入れる限界の 2 と 3。章より後ろへのシークの失敗で、音が終わる場合が在ることも書く。
-- **Tags の節を足す**: `read_tags` の短い例、読める項目の表、読めない場合（WMA・WAV・Shift_JIS の ID3）、呼んだスレッドが待つこと（7.6）。
+- **Tags の節を足す**: `read_tags` の短い例、読める項目の表、読めない場合（WMA・WAV・Shift_JIS の ID3）、`mp3` を入れた形だけが末尾の ID3v1 を読むこと、呼んだスレッドが待つこと（7.6）。
 - **License**: symphonia で読む形式に 3 つを足す。
 - 冒頭の arm64 の文は残し、実機で確かめた形式と確かめていない形式を書き分ける（7.7）。
 
