@@ -565,13 +565,16 @@ pub fn decorate_canvas(
         let row_segments: Vec<ChoiceRowSegment> = segments
             .iter()
             .filter(|s| s.line_index == index)
-            .map(|s| ChoiceRowSegment {
-                ordinal: s.ordinal,
-                inline_range: (
-                    s.inline_range.0 - inline_origin,
-                    s.inline_range.1 - inline_origin,
-                ),
-                paint: paints.get(s.ordinal).copied().unwrap_or_default(),
+            .map(|s| {
+                debug_assert!(s.ordinal < paints.len(), "描く結果は選択肢の列と 1:1");
+                ChoiceRowSegment {
+                    ordinal: s.ordinal,
+                    inline_range: (
+                        s.inline_range.0 - inline_origin,
+                        s.inline_range.1 - inline_origin,
+                    ),
+                    paint: paints.get(s.ordinal).copied().unwrap_or_default(),
+                }
             })
             .collect();
         if row_segments.is_empty() {

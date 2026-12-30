@@ -13,7 +13,9 @@ use wintf::ecs::color::brush_color;
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
-use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into};
+use super::decoration::{
+    LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into, marker_ranges,
+};
 use super::glyphs::MarkShift;
 use super::record::{LineInput, RecordScratch};
 use super::underline::{RowFaces, collect_underlines};
@@ -281,26 +283,30 @@ impl ViewboxExecutor {
             .iter()
             .flat_map(|c| c.segments.iter().map(move |seg| (c, seg)))
         {
+            // 帯は em ボックス丈（font.height）ではなく choice.band_extent
+            // （横書きは descent 込みの丈・縦書きは em）を、行矩形の左辺（横書きは
+            // 上辺）から符号つきの寄せ choice.band_offset だけずらして置く
+            // （縦書きの右から左は負＝帯は行矩形の左へ出る）。`derive_hit_rows` へ
+            // 渡る 2 値と同一でヒット矩形と同座標系。
+            let rect = highlight_rect(
+                seg.inline_range,
+                (dx, dy),
+                block_offset,
+                choice.band_extent,
+                choice.band_offset,
+                mode,
+            );
             if let Some(fill) = seg.paint.fill {
                 let fill = self.solid_brush(color_f(fill), "CreateSolidColorBrush(fill)")?;
-                // 帯は em ボックス丈（font.height）ではなく choice.band_extent
-                // （横書きは descent 込みの丈・縦書きは em）を、行矩形の左辺（横書きは
-                // 上辺）から符号つきの寄せ choice.band_offset だけずらして置く
-                // （縦書きの右から左は負＝帯は行矩形の左へ出る）。`derive_hit_rows` へ
-                // 渡る 2 値と同一でヒット矩形と同座標系。
-                let rect = highlight_rect(
-                    seg.inline_range,
-                    (dx, dy),
-                    block_offset,
-                    choice.band_extent,
-                    choice.band_offset,
-                    mode,
-                );
                 bands.push((rect, fill));
             }
-            if let Some(text) = seg.paint.text
-                && let Some(range) = segment_text_range(&run.glyphs, seg.inline_range)
-            {
+            if let Some(frame) = seg.paint.frame {
+                let frame = self.solid_brush(color_f(frame), "CreateSolidColorBrush(frame)")?;
+                bands.extend(frame_rects(rect).map(|side| (side, frame.clone())));
+            }
+        }
+        if let Some(choice) = choice {
+            for (range, text) in marker_ranges(&run.glyphs, &choice.segments).text {
                 let brush = self.solid_brush(color_f(text), "CreateSolidColorBrush(text)")?;
                 let brush = brush.as_interface::<ID2D1SolidColorBrush>();
                 // SAFETY: Windows API 境界。生きている行の区間へ生きている筆を差す。
@@ -580,7 +586,7 @@ pub(super) struct LineDraw {
     pub(super) layout: IDWriteTextLayout,
     /// 既定の文字色のブラシ（効果の無い字と、効果の無い下線を塗る）。
     pub(super) text_brush: D2D1SolidColorBrush,
-    /// 印の帯の矩形と筆（描く順・image px・住人 transform＋block_offset 反映）。塗る印の無い行は空。
+    /// 印の帯と枠の矩形と筆（描く順・image px・住人 transform＋block_offset 反映）。どちらも無い行は空。
     pub(super) bands: Vec<(RectF, D2D1SolidColorBrush)>,
     /// 塗る下線（画像の画素・寄せ済み）と、その区間の効果のブラシ（`None`＝既定の文字色）。
     /// 下線の区間の無い行は空。
@@ -692,6 +698,30 @@ fn highlight_rect(
             bottom: dy + i1,
         },
     }
+}
+
+/// 矩形の内側に接する、太さ 1 画像画素の枠の 4 本（重ならず、小さい矩形でも外へ出ない）。
+pub(super) fn frame_rects(outer: RectF) -> [RectF; 4] {
+    let RectF {
+        left,
+        top,
+        right,
+        bottom,
+    } = outer;
+    let (x0, y0) = ((left + 1.0).min(right), (top + 1.0).min(bottom));
+    let (x1, y1) = ((right - 1.0).max(x0), (bottom - 1.0).max(y0));
+    let rect = |left, top, right, bottom| RectF {
+        left,
+        top,
+        right,
+        bottom,
+    };
+    [
+        rect(left, top, right, y0),
+        rect(left, y1, right, bottom),
+        rect(left, y0, x0, y1),
+        rect(x1, y0, right, y1),
+    ]
 }
 
 /// Choice 住人の行の範囲を **ハイライト帯の超過分**まで広げた [`LineOverhang`] を返す（純粋）。

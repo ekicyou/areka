@@ -1,23 +1,32 @@
 use super::ViewboxExecutor;
+use super::decoration::marker_ranges;
+use super::render::frame_rects;
 use super::test_support::{
-    FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, geo_model,
-    glyph_items, opaque_count,
+    FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, fresh_pixels,
+    geo_model, glyph, glyph_items, live_diff_model_font, opaque_count,
 };
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::choice::test_support::filled;
 use crate::color::ChoicePaint;
 use crate::draw::ResolvedFont;
+use crate::look::StyleId;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextItem;
 use crate::writing::WritingMode;
+use wintf::numerics::RectF;
 
 /// canvas の GlyphRun 住人を、内包 run が等価な非 hover の Choice 住人へ写す
-/// （`segments` 空）。transform/effects は不変。
+/// （行の全体が、描く結果の空な選択肢 1 つ）。transform/effects は不変。
 /// 「Choice は GlyphRun と同格の素描画」を検証するための等価変換。
 fn as_choice_canvas(canvas: &ContentCanvas) -> ContentCanvas {
     choice_canvas_from(canvas, |run| ChoiceLineContent {
         run: run.clone(),
-        segments: Vec::new().into(),
+        segments: vec![ChoiceRowSegment {
+            ordinal: 0,
+            inline_range: (0.0, run.size.0),
+            paint: ChoicePaint::default(),
+        }]
+        .into(),
         // 素描画等価の検証ゆえ帯は em ボックス丈（塗りを持たない）・寄せなし。
         band_extent: run.size.1,
         band_offset: 0.0,
@@ -96,6 +105,10 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
     assert_eq!(
         bytes_choice, bytes_glyph,
         "非 hover の Choice 住人は等価な GlyphRun 住人とピクセル同一に描画される（R1.4/R9.5）"
+    );
+    assert_eq!(
+        exec_choice.created, exec_glyph.created,
+        "描く結果の空な選択肢では筆を作らない"
     );
 }
 
@@ -447,5 +460,217 @@ fn two_choices_on_one_line_are_painted_with_their_own_colors() {
                 );
             }
         }
+    }
+}
+
+/// 選択肢ごとの塗り・枠・文字の色が、自分の字の範囲だけに出る（3 方式）。
+///
+/// 枠は矩形の縁の 1 画素、その内側は塗り。塗らない印は枠だけ、描く結果の空な選択肢は字だけになる。
+#[test]
+fn each_choice_paints_its_own_fill_frame_and_text() {
+    const EM: u32 = 20;
+    const CLEAR: [u8; 4] = [0; 4];
+    const BLACK: [u8; 4] = [0, 0, 0, 255];
+    let paint = |fill, frame, text| ChoicePaint {
+        fill,
+        frame,
+        text,
+        ..Default::default()
+    };
+    // 描く結果と、枠・内側・字の画素（BGRA）。
+    let cells = [
+        (
+            paint(
+                Some((105, 25, 25)),
+                Some((0, 255, 0)),
+                Some((255, 255, 255)),
+            ),
+            [[0, 255, 0, 255], FILL_BGRA, [255; 4]],
+        ),
+        (
+            paint(Some((0, 0, 255)), Some((255, 0, 255)), Some((255, 255, 0))),
+            [[255, 0, 255, 255], [255, 0, 0, 255], [0, 255, 255, 255]],
+        ),
+        (
+            paint(None, Some((255, 0, 0)), None),
+            [[0, 0, 255, 255], CLEAR, BLACK],
+        ),
+        (ChoicePaint::default(), [CLEAR, CLEAR, BLACK]),
+    ];
+    let mut rig = Rig::new();
+    for mode in [
+        WritingMode::HorizontalTb,
+        WritingMode::VerticalRl,
+        WritingMode::VerticalLr,
+    ] {
+        let image = (100, 100);
+        let model = live_diff_model_font(None, Some(EM));
+        let region = TextRegion::resolve(&model, image, mode);
+        let (base, window) = build(&glyph_items("・・・・"), &region, mode, EM as f32);
+        let canvas = choice_canvas_from(&base, |run| ChoiceLineContent {
+            run: run.clone(),
+            segments: (0..)
+                .zip(&cells)
+                .map(|(ordinal, (paint, _))| ChoiceRowSegment {
+                    ordinal,
+                    inline_range: (
+                        (ordinal as u32 * EM) as f32,
+                        ((ordinal as u32 + 1) * EM) as f32,
+                    ),
+                    paint: *paint,
+                })
+                .collect(),
+            band_extent: EM as f32,
+            band_offset: 0.0,
+        });
+        let font = ResolvedFont::resolve(&model);
+        let contract = ScaleContract::new(1.0);
+        let px = fresh_pixels(&mut rig, image, &canvas, &window, &font, mode, &contract);
+        let (dx, dy) = canvas.residents[0].transform.offset();
+        for (at, (_, [frame, inside, text])) in (0u32..).zip(&cells) {
+            let (left, top) = match mode {
+                WritingMode::HorizontalTb => (dx as u32 + at * EM, dy as u32),
+                _ => (dx as u32, dy as u32 + at * EM),
+            };
+            let mut inked = 0;
+            for (x, y) in (0..EM).flat_map(|y| (0..EM).map(move |x| (x, y))) {
+                let i = (((top + y) * image.0 + left + x) * 4) as usize;
+                let got = &px[i..i + 4];
+                let edge = x.min(y).min(EM - 1 - x).min(EM - 1 - y);
+                match edge {
+                    0 => assert_eq!(got, frame, "{mode:?} 選択肢 {at} の枠 ({x}, {y})"),
+                    // 「・」の墨は真ん中だけに在る。
+                    1..4 => assert_eq!(got, inside, "{mode:?} 選択肢 {at} の内側 ({x}, {y})"),
+                    _ => inked += usize::from(got == text),
+                }
+            }
+            assert!(inked > 0, "{mode:?} 選択肢 {at} の字の色");
+        }
+    }
+}
+
+/// 文字の色の区間は、列の後ろの色が上になり、色の無い選択肢は下の色を隠さず、空文字の字を飛ばす。
+#[test]
+fn marker_text_ranges_layer_later_choices_and_skip_empty_glyphs() {
+    const RED: (u8, u8, u8) = (255, 0, 0);
+    const BLUE: (u8, u8, u8) = (0, 0, 255);
+    // 位置は 1 字 10 ずつ。「𠮷」は UTF-16 で 2 単位。
+    let line = |texts: &[&str]| {
+        let mut at = 0.0;
+        let glyphs = texts.iter().map(|text| {
+            let mut g = glyph(text, StyleId::DEFAULT);
+            g.inline_pos = at;
+            g.advance = if text.is_empty() { 0.0 } else { 10.0 };
+            at += g.advance;
+            g
+        });
+        glyphs.collect::<Vec<_>>()
+    };
+    let plain = ["あ", "𠮷", "い", "う"];
+    type Choices<'a> = &'a [((f32, f32), Option<(u8, u8, u8)>)];
+    type Ranges<'a> = &'a [(u32, u32, (u8, u8, u8))];
+    let table: [(&str, &[&str], Choices, Ranges); 8] = [
+        ("選択肢なし", &plain, &[], &[]),
+        ("色なし", &plain, &[((0.0, 40.0), None)], &[]),
+        (
+            "中の選択肢が上",
+            &plain,
+            &[((0.0, 40.0), Some(RED)), ((10.0, 20.0), Some(BLUE))],
+            &[(0, 1, RED), (1, 2, BLUE), (3, 2, RED)],
+        ),
+        (
+            "中の色なしは隠さない",
+            &plain,
+            &[((0.0, 40.0), Some(RED)), ((10.0, 20.0), None)],
+            &[(0, 5, RED)],
+        ),
+        (
+            "隣り合う同じ色は 1 つ",
+            &plain,
+            &[((0.0, 10.0), Some(RED)), ((10.0, 30.0), Some(RED))],
+            &[(0, 4, RED)],
+        ),
+        (
+            "離れた同じ色は 2 つ",
+            &plain,
+            &[((0.0, 10.0), Some(RED)), ((30.0, 40.0), Some(RED))],
+            &[(0, 1, RED), (4, 1, RED)],
+        ),
+        (
+            "空文字の字を挟んでも途切れない",
+            &["", "あ", "", "い", ""],
+            &[((-1.0, 21.0), Some(RED))],
+            &[(0, 2, RED)],
+        ),
+        (
+            "空文字の字だけ",
+            &["あ", ""],
+            &[((9.0, 11.0), Some(RED))],
+            &[],
+        ),
+    ];
+    for (what, texts, choices, want) in table {
+        let segments: Vec<_> = (0..)
+            .zip(choices)
+            .map(|(ordinal, &(inline_range, text))| ChoiceRowSegment {
+                ordinal,
+                inline_range,
+                paint: ChoicePaint {
+                    text,
+                    ..Default::default()
+                },
+            })
+            .collect();
+        let got: Vec<_> = marker_ranges(&line(texts), &segments)
+            .text
+            .iter()
+            .map(|(range, color)| (range.startPosition, range.length, *color))
+            .collect();
+        assert_eq!(got, want, "{what}");
+    }
+}
+
+/// 枠の 4 本は重ならずに縁の 1 画素を覆い、2 画素より短い辺でも矩形の外へ出ない。
+#[test]
+fn frame_rects_stay_inside_and_never_overlap() {
+    let area = |r: &RectF| {
+        assert!(r.left <= r.right && r.top <= r.bottom, "裏返らない: {r:?}");
+        (r.right - r.left) * (r.bottom - r.top)
+    };
+    for (w, h) in [
+        (10.0, 6.0),
+        (2.0, 5.0),
+        (1.5, 5.0),
+        (5.0, 1.5),
+        (0.5, 0.5),
+        (0.0, 3.0),
+    ] {
+        let outer = RectF {
+            left: 3.0,
+            top: 4.0,
+            right: 3.0 + w,
+            bottom: 4.0 + h,
+        };
+        let rects = frame_rects(outer);
+        for (i, a) in rects.iter().enumerate() {
+            assert!(
+                a.left >= outer.left
+                    && a.top >= outer.top
+                    && a.right <= outer.right
+                    && a.bottom <= outer.bottom,
+                "{w}x{h}: 外へ出ない {a:?}"
+            );
+            for b in &rects[i + 1..] {
+                let across = a.right.min(b.right) - a.left.max(b.left);
+                let along = a.bottom.min(b.bottom) - a.top.max(b.top);
+                assert!(
+                    across <= 0.0 || along <= 0.0,
+                    "{w}x{h}: 重ならない {a:?} {b:?}"
+                );
+            }
+        }
+        let inside = (w - 2.0f32).max(0.0) * (h - 2.0f32).max(0.0);
+        let total: f32 = rects.iter().map(area).sum();
+        assert_eq!(total, w * h - inside, "{w}x{h}: 縁の 1 画素を残らず覆う");
     }
 }

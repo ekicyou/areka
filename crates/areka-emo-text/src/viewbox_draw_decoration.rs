@@ -45,7 +45,8 @@ use wintf::ecs::color::{ComposeMode, brush_color};
 use super::{color_f, device_err};
 use crate::TextLayerError;
 use crate::bindings::{DWRITE_TEXT_RANGE, ID2D1SolidColorBrush, IDWriteTextLayout};
-use crate::canvas::GlyphRunContent;
+use crate::canvas::{ChoiceRowSegment, GlyphRunContent};
+use crate::color::Rgb;
 use crate::draw::FontCatalog;
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -94,6 +95,52 @@ fn style_runs_into(runs: &mut Vec<StyleRun>, glyphs: &[PositionedGlyph]) {
         }
         acc += units;
     }
+}
+
+/// 行の中で、選択肢の印が決める文字の色の区間（重なりは無い・位置の順）。
+#[derive(Default)]
+pub(crate) struct MarkerRanges {
+    pub text: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
+}
+
+/// 字ごとに、印の決める文字の色を求めて区間にまとめる。
+///
+/// 字の中央が入る選択肢のうち、色の決まった列の後ろのものを採る（色の無い選択肢は下の値を隠さない）。
+/// 表示しない空白（空文字の字）は飛ばす。
+pub(crate) fn marker_ranges(
+    glyphs: &[PositionedGlyph],
+    segments: &[ChoiceRowSegment],
+) -> MarkerRanges {
+    let mut ranges = MarkerRanges::default();
+    let mut at: u32 = 0;
+    for g in glyphs {
+        let units = g.text.encode_utf16().count() as u32;
+        if units == 0 {
+            continue;
+        }
+        let center = g.inline_pos + g.advance * 0.5;
+        let color = segments
+            .iter()
+            .rev()
+            .filter(|seg| center > seg.inline_range.0 && center < seg.inline_range.1)
+            .find_map(|seg| seg.paint.text);
+        if let Some(color) = color {
+            match ranges.text.last_mut() {
+                Some((last, c)) if *c == color && last.startPosition + last.length == at => {
+                    last.length += units;
+                }
+                _ => ranges.text.push((
+                    DWRITE_TEXT_RANGE {
+                        startPosition: at,
+                        length: units,
+                    },
+                    color,
+                )),
+            }
+        }
+        at += units;
+    }
+    ranges
 }
 
 /// 行の箱のブロック軸寸（横書き＝高さ・縦書き＝幅）＝行内最大 em。
