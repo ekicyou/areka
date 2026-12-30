@@ -179,7 +179,7 @@ crates/areka/tests/reactor_real_run/
 | `crates/areka/src/reactor/icon_image.rs`・`icon_image_tests.rs` | 102・237 | `frames`・`animated_gif`・`resolve_script` の答えに連番の続きを足す |
 | `crates/areka/src/reactor/seat_icons.rs`・`seat_icons_tests.rs` | 142・399 | `icon.interval` を働かせる。`tray_icon_interval_ignored` をやめる |
 | `crates/areka/src/reactor/desk.rs`・`mod.rs` | 132・33 | `TraySource.frames` を渡す・モジュールの宣言 |
-| `crates/areka/tests/reactor_real_run/tray.rs` | 802 | `tray_film_run.rs` をつなぐ 2 行 |
+| `crates/areka/tests/reactor_real_run/tray.rs` | 802 | `tray_film_run.rs` をつなぐ 2 行。ANI が 1 コマ目で止まることを前提にした今の場面（切り替えの場面）と、`tasktray-ghost-icon` が足す同じ前提の場面を、動く前提に直す |
 | `book/src/authors.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml` | — | 要件 9（「文書の直し」） |
 
 `crates/areka-ghost/src/catalog.rs` は直さない（`tray_icon_keys` が `icon.interval` を今も返す）。`menu_picture.rs`・`areka-emo-atlas` も直さない。
@@ -711,7 +711,7 @@ pub(crate) fn animated_gif(path: &Path) -> bool;
   - コマの差し替えで記録が増えない（8.2）。`tray_icon_playback_set` の欄（8.1）。
 - `tray_shell_tests.rs`: `ShellOp::Frame` の中身が `NIF_ICON` だけ（7.1・7.5）。
 - `tray_script_tests.rs`・`icon_override_tests.rs`・`seat_icons_tests.rs`: 「始め直す・続ける」の表の、主スレッドが関わる 6 行を `run` で比べる（4.1〜4.4・4.8・4.9）。台本の絵が `icon.interval` を使わない（1.2）。動く GIF の記録が警告でない（1.8）。
-- 意図を変えて直すテストは、`icon.interval` と再生の指定を「使わず記録する」とする 2 つ（`seat_icons_tests.rs` の `interval_is_ignored_and_the_icon_still_sent` と、`tasktray-ghost-icon` の 6.1 のテスト）と、`tasktray-ghost-icon` の「10 回差し替えても `tray_icon_interval_ignored` が増えない」テストである。最後のものは、`tray_icon_playback_option_unreadable` が増えないことへ替える。ほかは欄を足すだけで通す（8.6）。
+- 意図を変えて直すテストは、`icon.interval` と再生の指定を「使わず記録する」とする 2 つ（`seat_icons_tests.rs` の `interval_is_ignored_and_the_icon_still_sent` と、`tasktray-ghost-icon` の 6.1 のテスト）と、`tasktray-ghost-icon` の「10 回差し替えても `tray_icon_interval_ignored` が増えない」テストである。最後のものは、`tray_icon_playback_option_unreadable` が増えないことへ替える。`receiver_tests.rs` の `only_the_retry_timer_is_taken` は、番号 2 の時計を素通しと確かめているので、番号 2 も受けると直す。ほかは欄を足すだけで通す（8.6）。
 
 ### E2E（Windows 11 の実機・`tray_film_run.rs`）
 1. ANI（`.ico` を詰めたものと `.cur` を詰めたもの）・APNG・WebP・連番の `.ico` を出し、時刻をずらして撮った写しで、2 つ以上のコマが見えること。撮る間隔は 1 周の長さの約数にしない（前の spec の測りで、同じコマに当たる誤りが起きた）。
@@ -735,7 +735,7 @@ pub(crate) fn animated_gif(path: &Path) -> bool;
 
 **M3 の判断**: 背景へ移すのは、128×128 の 60 コマが 100 ミリ秒を越えたときだけとする。越えたら、そこで止めて開発者に報告する。移すときは、先に 1 コマ目を出し、読み終わったコマの組を `TrayInput` の新しい腕で届け、`run` と寸法が今と同じときだけフィルムにする（メニューの絵の読み手 `menu_picture.rs` が先例）。`tray_player`・`ani`・主スレッドの側は変わらない。上限いっぱいの絵で、読む間だけメニューとほかのアイコンが待つことは受け入れる。待った後は、経過時間から今のコマへ進む。
 
-**8.5 の測り方**: CPU は 60 秒ずつ、プロセスの CPU 時間の差で測る。10 分間の再生の前後に、メモリ・カーネルの取っ手の数と、`GetGuiResources` の USER・GDI の数を読む。使い切りの PowerShell で読み、製品のコードには足さない。使ったスクリプトは `measurements.md` に貼る。
+**8.5 の測り方**: CPU は 60 秒ずつ、プロセスの CPU 時間の差で測る。10 分間の再生の前後に、メモリ・カーネルの取っ手の数と、`GetGuiResources` の USER・GDI の数を読む。使い切りの PowerShell で読み、製品のコードには足さない。差し替えの実際の間隔の最小は、通った差し替えを記録に残さない（8.2）ので、測る間だけ計器を足して測り、測り終えたら消す。使ったスクリプトは `measurements.md` に貼る。
 
 ## Security Considerations
 

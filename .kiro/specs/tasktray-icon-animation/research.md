@@ -302,7 +302,7 @@
 
 - **まとめる**: 台本・descript・（後の）最小化の指定は、1 つの型 `IconPlayback` になる。連番・ANI・APNG・WebP は、読んだ後は 1 つの形 `Frames` になる。`rarely`・`sometimes` は `Random` に、`runonce`・`runcount`・`--runcount` は `Laps` にまとまる。
 - **使い回す**: APNG・WebP の `decode_frames`、連番の `load_file`、寸法合わせの `fit`・`create_icon`、断られたときの試し直しと記録。
-- **減らす**: `never` は動かない絵として扱い、変種を作らない。語の読み手を `areka-runtime` に置く案（6 章の案 C）は、`areka-reactor` の型への写し替えが要るのでやめ、本体に置いた。連番と ANI の画素の上限は、枚数の上限の中に必ず収まるので数えない。
+- **減らす**: `never` は動かない絵として扱い、変種を作らない。語の読み手を `areka-runtime` に置く案（6 章の案 C）は、`areka-reactor` の型への写し替えが要るのでやめ、本体に置いた。ANI の画素の上限は、枚数の上限の中に必ず収まるので数えない。連番は、1 枚ずつ読んで縮めては捨てるので当てない。
 
 ### 13.4 残る危険
 
