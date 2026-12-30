@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **始める前に**: `/kiro-validate-design overlap-offscreen-events` で、今のコードとのずれを確かめる。設計は 2026-12-23 の `main` で書いた。タスクは 2026-12-30 の `main`（`5003329`）に合わせてあり、設計の文と違う所は、すぐ下の「設計の後に `main` で変わった所」に書いた。
+> **始める前に**: `/kiro-validate-design overlap-offscreen-events` で、今のコードとのずれを確かめる。設計は 2026-12-23 の `main` で書き、タスクに効くずれを 2026-12-30 の `main` に合わせた。
 >
 > **この計画は文書だけで作った**。ビルド・テスト・SSP の測りは、どれも実行していない。どれも Windows の PC で行う。
 >
@@ -11,16 +11,6 @@
 > **「条件つき」のタスク**: 条件に当たらなければ何も作らない。当たらなかったことをタスクに 1 行書いて、済みにする。
 >
 > **一緒に進めない spec**: `element-keyframe-motion`・`seriko-script-triggers`・`keyframe-definition`・`balloon-canon-residue`・`minute-hour-events`・`talk-flow-tags`・`talk-fast-forward`・`click-wait-tag`・`sstp-receive`・`currentghost-property-others`・`zorder-property`・`config-parse-diagnostics`・`crate-tangle-interface`・`shiori-capability-notify`。同じファイルを触る。
-
-## 設計の後に `main` で変わった所
-
-| 所 | 今の `main` | このタスクでの扱い |
-| --- | --- | --- |
-| 許す名前の表 | `key-press-event` が着地し、`events_allowed.rs` に在る。`events.rs` は 815 行 | 表は移さず、末尾に足す（6.1） |
-| `actor.rs` の行数 | `mcp-shiori-query` が着地し、968 行 | 1 行足しても上限に届かない。ほかの spec が先に埋めたときだけ 6.2 を行う |
-| 移動の終わりの知らせ | トークの番号でなく流れの番号（`FlowId`）を運ぶ。パラレルの流れの同期の移動は、今のトークが替わっても知らせを送る | 終わりを待つトークとして数えるのは、主のトークの同期の移動だけにする（5.6・6.14） |
-| `SeatWindowsSeed` を組むテスト | `balloon_settled_tests.rs` が増えて 4 か所 | 4 か所とも直す（3.4） |
-| `crate-tangle-interface` | 文書が `main` に入った（実装はまだ）。着地すると `SessionHooks` が無くなる | 着地していれば、同 spec の設計のとおり、kanade の送り手は席の表から、「イベントを止めているか」は交代モードの盤から読む |
 
 - [ ] 1. SSP で仮の答えを測る
 - [ ] 1.1 測りに使うゴースト 2 体と、結果の書き場所を用意する
