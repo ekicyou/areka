@@ -1,8 +1,10 @@
-//! `reactor::desk` の決定論テスト。本番の `Foundation::start` は呼ばない。
+//! `reactor::desk` のテスト。土台は起こさないか、ランタイムが無いとみなす形（すぐ終わる・窓は出ない）で 1 回だけ起こす。
 
 use super::*;
+use areka_interface::tooltip::TooltipAvailability;
 use log_capture_kit::capture;
 use tracing::Level;
+use wintf::ecs::world::tick_waker::testing;
 
 #[test]
 fn stop_without_the_desk_does_nothing() {
@@ -14,6 +16,41 @@ fn stop_without_the_desk_does_nothing() {
     let ((), events) = capture(|| stop(&mut world, budget));
     assert!(events.is_empty(), "{events:?}");
     assert!(world.get_non_send::<ReactorDesk>().is_none());
+}
+
+/// `Foundation::start` はプロセスに 1 回しか起こせないので、このテストだけが呼ぶ。
+#[test]
+fn the_tooltip_mark_follows_the_install_the_pump_and_the_stop() {
+    let _guard = testing::lock();
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    areka_input::char_watch::register_char_watch(&mut world);
+    install(&mut world, RuntimeCheck::PretendAbsent);
+    super::super::attach(&mut world, None);
+    let mark = |world: &World| world.resource::<TooltipAvailability>().clone();
+    let state = |world: &mut World| {
+        let mut desk = world.non_send_mut::<ReactorDesk>();
+        desk.foundation().state()
+    };
+    assert_eq!(mark(&world), TooltipAvailability::Starting);
+
+    let limit = Instant::now() + STOP_LIMIT;
+    while state(&mut world) == FoundationState::Starting {
+        assert!(Instant::now() < limit, "土台が答えない");
+        std::thread::sleep(Duration::from_millis(1));
+        pump(&mut world);
+    }
+    let absent = TooltipAvailability::Unavailable("RuntimeMissing".into());
+    assert_eq!(mark(&world), absent);
+
+    let budget = WaitBudget {
+        started: Instant::now(),
+        limit: STOP_LIMIT,
+    };
+    stop(&mut world, budget);
+    let stopped = TooltipAvailability::Unavailable("Stopped".into());
+    assert_eq!(mark(&world), stopped);
+    testing::clear();
 }
 
 #[test]

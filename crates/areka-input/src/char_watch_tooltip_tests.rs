@@ -1,16 +1,16 @@
 //! 見張りにつないだツールチップの番の檻。
 //!
 //! 出入りの檻の偽の窓と注入の時計（止まったと見なす時間は 400 ミリ秒）で系を回し、
-//! 番の檻の偽の口が受けた出し消しと、kanade の受け口に届いた順を見る。
+//! 番の檻の代役が受けた出し消しと、kanade の受け口に届いた順を見る。
 
 use super::super::{MouseWiring, on_char_pointer_moved};
 use super::char_watch;
 use super::tests::{Rig, rig, set_surface};
-use super::tooltip_turn::state_tests::{PORT, hides, logged, reset_fake, set_progress, shows};
+use super::tooltip_turn::state_tests::{hides, install_fake, logged, set_progress, shows};
 use crate::balloon::test_support::{empty_runtime, headless_runtime_wiring, zero_clock};
-use crate::tooltip_port::{TooltipId, TooltipProgress};
 use crate::user_break::{UserBreakWiring, drain_no_user_break_signals};
 use areka_actor::ReplySender;
+use areka_interface::tooltip::{TooltipId, TooltipProgress};
 use areka_kanade::resources::ResourceOutcome;
 use areka_kanade::{HoverEdge, KanadeMsg, MouseEventKind};
 use areka_placement::seat::SeatMapForTest as _;
@@ -54,12 +54,11 @@ struct Stay {
     menu: Option<HoldGuard>,
 }
 
-/// 口を据えた World の、スコープ 1 の窓（カーソルはまだ居ない）。
+/// 代役を据えた World の、スコープ 1 の窓（カーソルはまだ居ない）。
 fn stay() -> Stay {
-    reset_fake();
     HELD.with(|c| c.set(false));
     let mut rig = rig();
-    rig.world.insert_resource(PORT);
+    install_fake(&mut rig.world);
     rig.world
         .first_seat_map_mut::<MouseWiring>()
         .unwrap()

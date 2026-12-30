@@ -806,7 +806,7 @@ pub struct TooltipLines { pub orders: Sender<TooltipOrder>, pub reports: Sender<
 
 - **使えるかは印で読む。** 今は出す機会のたびに口 `ready` を呼び、使えなければ SHIORI へ `tooltip` を聞かない（`tooltip_turn.rs:129-136`）。使えるかをメッセージで聞くと、答えが届く前に SHIORI へ聞くことになり、SHIORI から見た動きが変わる（5.3）。そこで本体が、土台の状態が変わった時に印を書く。書く所は、土台を据えた所・土台を汲む系（`reactor/desk.rs` の `pump`）の末尾・土台を止めた所の 3 つで、1 つの関数にまとめる。据えた所で書かないと、最初の刻みの理由の語が `starting` でなく `unavailable` になる（`areka/src/reactor/tooltip.rs:63`）。
 - **記録。** `shell_tooltip_opportunity` の `reason`（`unavailable`・`starting`）は、今と同じく areka-input が出す機会の時に出す。本体の `tooltip_unavailable`（理由ごとに 1 回）は、`Declined` を取り出した時に出す。時点は出す機会の時から、同じ刻みの注文の取り出しへ動く（5.6）。
-- **出す・消す。** areka-input が番号を振り、`Show` を送って `Opening` の段へ進む。本体は `Input` の、土台を汲む系の後で注文を取り出す。土台が使えなければ `Failed` を報告する。進み具合が変わると報告を送り、次の刻みを起こす（今の `wake_on_change` と同じ時点）。
+- **出す・消す。** areka-input が番号を振り、`Show` を送って `Opening` の段へ進む。本体は組 `InputSlot::AfterCharWatch` で、`char_watch` が送った注文を同じ刻みに取り出す（土台を汲む系より前）。汲む系の後で取り出すと、土台がその刻みに終わったときの失敗の理由の語と、ツールチップを閉じてからメニューを開く順が、今と変わる。土台が使えなければ `Failed` を報告する。報告は土台を汲んだ後に送り、進み具合が変わったら次の刻みを起こす（今の `wake_on_change` と同じ時点）。土台を止めた後にも 1 回送る。送らないと、止めたことで終わったツールチップの報告が、今より 1 刻み遅れて届く。
 - **線の作り方。** areka-input の登録の関数が 2 本の線を作り、`TooltipLines` を据え、注文の受信端を `NonSend` の資源 `TooltipOrdersRx` に置く。本体は自分の登録でそれを取り出す。印の資源が無いとき、areka-input は `Declined` も `Show` も送らない。本体が居ない World で、読まれない注文は溜まらない。
 
 **Implementation Notes**
@@ -946,24 +946,27 @@ impl PreparedRuntime {
 
 | Field | Detail |
 |---|---|
-| Intent | 本体の系が入る `Input` の 2 つの位置を、系の組の名前で公開する |
+| Intent | 本体の系が入る `Input` の 3 つの位置を、系の組の名前で公開する |
 | Requirements | 2.5, 5.2 |
 
 ```rust
 /// 上の層の系が入る、`Input` の中の位置。
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum InputSlot {
+    /// `char_watch` の後・`dispatch_pointer_events` の前（見張りが送ったツールチップの注文を取り出す）。
+    AfterCharWatch,
     /// `dispatch_pointer_events` の後・入力の 3 つの系（選択の取り出し・枠の離脱・バルーンの離脱）の前。
     BeforeChoiceDrain,
     /// 入力の 3 つの系の後・areka-session の取り出しの系の前。
     AfterBalloonLeave,
 }
-/// 2 つの組の順を決める（入力の系の登録と一緒に 1 回）。
+/// 組の順を決める（入力の系の登録と一緒に 1 回）。
 pub fn register_input_slots(world: &mut World);
 ```
 
 - 今、本体の系は areka-session の登録の途中の 2 か所で登録される（`areka-session/src/ghost_session.rs:78-85`）。順を名前で決めていない系は、`dispatch_pointer_events` の後では登録の逆順で走る（測った順は `research.md` 16.8）。口を消して本体が後から登録すると、この順が動くので、今の走る順を組の名前で決める。
-- 走る順は `dispatch_pointer_events` → `BeforeChoiceDrain` → `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` → `AfterBalloonLeave` → areka-session の 6 つの系である。本体の窓を開く要求の取り出しは、6 つの系の `drain_change_requests` と `drain_readme_requests` の間に入る。
+- 走る順は `char_watch` → `AfterCharWatch` → `dispatch_pointer_events` → `BeforeChoiceDrain` → `drain_choice_selections` → `clear_box_hover_on_leave` → `clear_balloon_hover_on_leave` → `AfterBalloonLeave` → areka-session の 6 つの系である。本体の窓を開く要求の取り出しは、6 つの系の `drain_change_requests` と `drain_readme_requests` の間に入る。
+- `AfterCharWatch` へ入れる系: `reactor::tooltip::take_orders`。
 - `BeforeChoiceDrain` へ入れる系: `install::desk::drain`・`update::desk::drain`・`mcp::drain`・`reactor::desk::pump`・`drain_readme_loads`・`settings::collect_written`。組の中の順は、測った順（`research.md` 16.8）を名前で決める: `collect_written` → `pump` → `drain_readme_loads` → `mcp::drain` → `update::desk::drain` → `install::desk::drain`。各機能の登録が、1 つ前の系への `.after` を付ける。名前で決めていない順は登録の並びでは決まらず、制約の組み方で変わる（7.1 の実装で、組だけを付けると順が変わることを測って確かめた）。
 - `AfterBalloonLeave` へ入れる系: `trigger::poll_menu_query`・`reactor_show::poll_menu_outcome`・`icon_actions::run`・`thumbnail::follow`。後の 3 つの `.after(ReactorPumped)` は、汲む系の入る `BeforeChoiceDrain` が先に走るので輪にならない。
 - `startup_call::run` と `reset_pos_frame::poll_reset_raise` は、今と同じに組も順も付けない。

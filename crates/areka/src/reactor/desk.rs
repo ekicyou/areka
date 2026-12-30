@@ -14,7 +14,7 @@ use tracing::{debug, error, info};
 use wintf::ecs::Input;
 use wintf::ecs::world::TickWaker;
 
-use super::icon_image;
+use super::{icon_image, tooltip};
 
 pub(crate) const START_LIMIT: Duration = Duration::from_secs(10);
 /// 通常の終了の道の待ちの上限（OS のセッションの終了の道は渡された予算の残り）。
@@ -78,12 +78,14 @@ pub(crate) fn pump(world: &mut World) {
     if desk.foundation.state() == FoundationState::Starting {
         TickWaker::new().wake_after(desk.start_deadline.saturating_duration_since(now));
     }
+    tooltip::mark_availability(world);
 }
 
 /// 資源が在れば止める。終了コードにも起動中の印にも触れない。
 pub(crate) fn stop(world: &mut World, budget: WaitBudget) {
     if let Some(mut desk) = world.get_non_send_mut::<ReactorDesk>() {
         desk.stop(budget);
+        tooltip::report_stopped(world);
     }
 }
 

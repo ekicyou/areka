@@ -317,7 +317,7 @@
   - _Dispatch: mechanical — 設計が型の形を示している_
   - _Requirements: 1.1_
 
-- [ ] 8.2 ツールチップを印と注文と報告に替え、`TooltipPort` を消す
+- [x] 8.2 ツールチップを印と注文と報告に替え、`TooltipPort` を消す
   - areka-input の番は印を読み、使えなければ今と同じ理由の語で記録して SHIORI へ聞かない。番号を振って注文を送り、番号の違う報告は読み捨てる。2 本の線は areka-input の登録の関数が作る
   - 本体は、土台を据えた所・汲む系の末尾・止めた所の 3 つで 1 つの関数を通して印を書き、注文を取り出して報告を送る。`Declined` で `tooltip_unavailable` を理由ごとに 1 回出す。刻みの外の取り出しは足さない（1.2 の Risks 7）。注文と報告は `Input` の系の間だけでやり取りする
   - テスト: 印が起動の途中・使えないときに聞かない。失敗の報告で `shell_tooltip_show_failed` を出す。番号の違う報告を読み捨てる。今あるテストは口の代わりに印を置き、期待する記録を変えない
@@ -413,3 +413,4 @@
 - 7.9: 9.4 で直す: `.kiro/steering/structure.md` の 312 行付近は、`ModulePolicy` が `boot_request.rs` に在ると書いている（今は `areka-interface` の `boot_context.rs`）。
 - 7.10: 9.4 で直す: `.kiro/steering/structure.md` の 305・364・503 行付近は、束が今も在ると書いている。
 - 7.12: 範囲外の揺れ（`alloc-talk-cage-flakes` の brief へ申し送る）: ほかのテストと並べた走りで 1 回だけ赤。`a_second_silent_second_change_round_trip_leaves_no_live_bytes` は −1,132（確保 55 回・解放 72 回）、`a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は長い → 短いに +260・短い → 短いに −260（回数の差は 5）。直後の 25 本まとめての走りは、単独で 3 回・ほかと並べて 2 回とも緑。このテストは今回分けた起動の関数を通らない。9.3 の検索の名前に `wire_runtime` を足す（コメントに約 25 か所・`frame/wiring.rs` のリンク 2 つを含む）。9.4 は `.kiro/steering/structure.md` の 343 行付近。
+- 8.2: 8.2: 注文の取り出しは、設計の「汲む系の後」でなく `InputSlot::AfterCharWatch`（汲む系の前）に置いた。土台を止めた後の報告を 1 回足した。どちらも前と同じ時点と記録を保つため（design.md を合わせた）。9.4 で `structure.md` の 318 行・354 行付近の `TooltipPort`・`tooltip_port.rs` を直す。

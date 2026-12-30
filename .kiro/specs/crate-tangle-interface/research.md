@@ -933,6 +933,11 @@ B に次を足す。
 | 7.12 | `areka-runtime/src/wire_tests.rs` の `wire_runtime_falls_back_to_unwired_on_missing_ghost_root` | 同じファイルの `prepare_runtime_returns_none_on_missing_ghost_root`（起動の関数が引数でなくなったので、`prepare_runtime` が `None` を返すことを見る。実行系と seriko を起こさない確かめは、起点の不在の警告が 1 件だけ残り、乱数の種の記録が無いことに替えた） |
 | 7.12 | 同じファイルの `boot_balloon_faces_reach_seriko_before_the_first_script`・`a_composite_boot_hands_the_borrowed_first_surfaces_to_naming`（起動の関数の中で台本を流し、失敗を返す） | 同じ名前（`prepared.sources()` へ台本を流して落とす。期待する記録は同じ）。1 本目に在った、起動の関数が失敗すると結線も不成立になる確かめは、`areka-session/src/ghost_seats_sender_drop_tests.rs` の `a_failed_boot_leaves_no_sender` が、本番の起動の入口を通して見る |
 | 7.12 | `areka/src/runtime_tests/zorder_wiring_tests.rs` の 2 本（結線の行の字面） | 同じ名前（`finish` の呼び出しと、`RuntimeWiring::new` の引数の並びを探す） |
+| 8.2 | `areka/src/reactor/tooltip_tests.rs` の `ready_answers_each_foundation_state`・`a_world_whose_foundation_was_taken_out_answers_unavailable` | 同じファイルの `the_mark_is_written_for_each_foundation_state_at_the_install`・`a_world_whose_foundation_was_taken_out_is_marked_unavailable`（口の答えでなく印を見る。期待は同じ。汲む系の末尾と止めた所で書くことは `reactor/desk_tests.rs` の `the_tooltip_mark_follows_the_install_the_pump_and_the_stop`） |
+| 8.2 | 同じファイルの `each_reason_for_being_unusable_is_warned_once` のうち、使える・起動の途中では記録しない確かめ | `areka-input/src/tooltip_turn_state_tests.rs` の `an_unusable_or_starting_foundation_neither_asks_nor_shows_later`（その 2 つでは `Declined` を送らない） |
+| 8.2 | 同じファイルの `show_sends_the_text_the_point_and_the_avoided_range_as_they_are`・`what_uses_the_foundation_is_attached_with_the_port` | 同じファイルの `an_order_opens_in_its_own_tick_with_the_text_the_point_and_the_avoided_range_as_they_are`・`what_uses_the_foundation_is_attached_together`（期待は同じ。前者は、注文を送った刻みのうちに開くことを足した） |
+| 8.2 | 同じファイルの `progress_goes_from_opening_to_shown_to_closed_and_repeats_its_answer`・`a_failed_result_keeps_its_reason_however_often_it_is_read` | 同じファイルの `opening_and_closing_are_each_reported_once`・`a_failed_result_is_reported_once_with_its_reason`（何度読んでも同じ答えを返す口が無くなったので、変わり目に 1 回だけ報告することを見る） |
+| 8.2 | 同じファイルの `a_new_request_closes_the_previous_one_first_and_the_earlier_id_no_longer_acts` のうち、前の番号の進み具合が `Closed` になる確かめ | `areka-input/src/tooltip_turn_state_tests.rs` の `a_report_about_an_earlier_tooltip_is_dropped`（前の番号の報告は、番が読み捨てる） |
 
 7.3 で消したテストは無い。
 
@@ -988,3 +993,18 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 - 足した後の順は、`close_tick` も `attach_session_end` も無い時（ブランチの前の `main` と同じ登録）の順とほぼ同じである。違いは隣どうしの 2 組だけで、`on_taskbar_window_events` と `on_thumbnail_window_created`、`register_ghost_windows_click_through` と `rejudge_balloons_after_chain_finalize` が入れ替わる。どちらの組も触る状態が重ならない。
 - `close_tick` を足してからこのタスクまでの間は、`tooltip_frame` と `rejudge_balloons_after_chain_finalize` が重なりの順の系（`apply_zorder_chain` ほか）の後に走っていた。今は `main` と同じく前に走る。
 - `attach_session_end` を `register_ghost_windows_click_through` などの前後に名前で決めても、ほかの系の順は変わらなかった。受け手はどの順でもこの段の終わりに付くので、名前は付けない。
+
+### 16.13 ツールチップの注文を取り出す位置と、`Input` の順（タスク 8.2）
+
+本体が注文を取り出す系 `take_orders` は、汲む系の後（design.md の「出す・消す」）でなく、`char_watch` の後・`dispatch_pointer_events` の前に置いた。組 `InputSlot::AfterCharWatch` がこの位置を決める。口が在った時は、番が `char_watch` の中で土台の仕事をその場で送っていた。汲む系の後に置くと、次の 2 つが変わる。
+
+- 同じ刻みで土台が終わったとき、失敗の理由の文が変わる。前は、送った仕事に帳簿が `reactor のスレッドが終わった` と答えた。汲んだ後なら、送る前に断って `EndedWhileRunning` と答える。
+- 同じ刻みで、押しがツールチップを消し、離しがメニューを開くとき、土台へ届く順が「閉じる → 開く」から「開く → 閉じる」に変わる。
+
+報告は、設計のとおり汲む系の後で送る。止めた所でも 1 回だけ報告を送る。前は、止めた後の刻みの番が、口を通して止めた結果をその場で読めたからである。
+
+`take_orders` を足す前後で、本番と同じ登録をした World の `Input` の実行の列を比べた（デバッグのビルド。測りのコードは消した。足した後は 2 回、足す前は 1 回走らせた）。輪は無い。
+
+- 足す前: `char_watch` → `drain_no_user_break_signals` → （ほかの系 1 つ）→ `poll_reset_raise` → `balloon_wheel` → （ほかの系 1 つ）→ `dispatch_pointer_events`
+- 足した後: `char_watch` → `balloon_wheel` → `drain_no_user_break_signals` → `take_orders` → （同じ系）→ `poll_reset_raise` → （同じ系）→ `dispatch_pointer_events`
+- 変わったのは `balloon_wheel` の位置だけで、`dispatch_pointer_events` から後ろは同じである。`balloon_wheel` はバルーンの文字の送りだけを動かし、前後が入れ替わった 2 つの系（中断を禁じる旗の取り出し・「シェル位置初期化」の答えの見張り）と触る状態が重ならないので、名前は付けない。

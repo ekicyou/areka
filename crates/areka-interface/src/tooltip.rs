@@ -38,6 +38,7 @@ pub enum TooltipProgress {
 }
 
 /// areka-input から土台を持つ層への注文。
+#[derive(Debug, PartialEq, Eq)]
 pub enum TooltipOrder {
     Show {
         id: TooltipId,
@@ -51,6 +52,7 @@ pub enum TooltipOrder {
 }
 
 /// 土台を持つ層から areka-input への報告。
+#[derive(Debug, PartialEq, Eq)]
 pub struct TooltipReport {
     pub id: TooltipId,
     pub progress: TooltipProgress,

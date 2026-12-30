@@ -47,13 +47,14 @@ const UNCAPTURED_BUTTONS: [ClickButton; 4] = [
     ClickButton::XButton2,
 ];
 
-/// 見張りの系を `Input` の段の `dispatch_pointer_events` の前へ 1 回だけ登録する
+/// 見張りの系を `Input` の段の `dispatch_pointer_events` の前へ 1 回だけ登録し、ツールチップの線を作る
 /// （本体の系の登録の口からプロセスに 1 回呼ぶ）。
 pub fn register_char_watch(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, char_watch.before(dispatch_pointer_events));
     cursor_answer::register_char_cursor(world);
+    tooltip_turn::register(world);
 }
 
 /// カーソルが上に居るキャラ窓 1 つの見え方。
@@ -608,7 +609,7 @@ fn wheel_box(
 pub mod cursor_answer;
 
 #[path = "tooltip_turn.rs"]
-mod tooltip_turn;
+pub mod tooltip_turn;
 
 #[cfg(test)]
 #[path = "char_watch_tests.rs"]
