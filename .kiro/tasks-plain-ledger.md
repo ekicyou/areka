@@ -53,7 +53,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | text-combine-upright | 済み（マージ・アーカイブ） | session_014myskD4kGRhX8YLvifndWX | #908 | 43 |
 | tasktray-minimize | 済み（マージ・アーカイブ） | session_014myskCQV8ieudkUwHsw93U | #909 | 40 |
 | tasktray-icon-animation | 済み（マージ・アーカイブ） | session_014myskDvC6jULYpifvgysUV | #895 | 23 |
-| tasktray-balloon | 作業中（zip 版で自分の通知を除く要件を足して当て直し） | session_014myskAxwU4ayDw1JR5sPhL | #907 |  |
+| tasktray-balloon | 済み（マージ・アーカイブ） | session_014myskAxwU4ayDw1JR5sPhL | #907 | 33 |
 | now-playing-events | 済み（マージ・アーカイブ） | session_014myskE5bPma4fYZ9bZbaUG | #900 | 35 |
 | backlog-marks-rollback | 済み（マージ・アーカイブ） | session_014myskEXQAW2up54rJTVm3N | #891 | 19 |
 | sakura-embed-directive | 保留（click-wait-tag と talk-fast-forward の旧版を見本にした。その 2 本と talk-flow-tags の着地後に当て直す。design.md の 4 行は #914 の物を使う） | session_014myskB5hFqHHjTqhiyqhYW | #914（マージしない） | 84 |
