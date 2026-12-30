@@ -571,10 +571,10 @@ kanade の受信箱に入ったまま kanade が止まった選択は、項目�
 
 ## 実装の順番
 
-1. **確かめと測り**。`backlog-canon-store` の着地した形と SSP の測りの結果を、この設計と突き合わせる。「共有する部品」の表の各行が `main` に在るかを見る。`compile.rs` と `actor.rs` の行数を数え直す。目印の型だけを先に作り、下の表の 1 を Windows で測る。
+1. **確かめと測り**。`backlog-canon-store` の着地した形と SSP の測りの結果を、この設計と突き合わせる。「共有する部品」の表の各行が `main` に在るかを見る。`compile.rs` と `actor.rs` の行数を数え直す。目印の型、読み方、上限と、共有する `raise_level`（在れば使う）を先に作り、下の表の 1 を Windows で測る。
 2. `areka-sakura` の見分けと先頭、受け取り手の表と影響の段の表の行、パラレルと `check_script` のテスト。
-3. `RaiseSource` と `raise_level`（在れば使う）、`SelectMark` の受け付け。
-4. 目印の読み方、置き場の操作、受け口の腕。2 と 3 を待つ。
+3. `RaiseSource`（在れば使う）、`SelectMark` の受け付け。1 を待つ（どちらも `script_raise_sink.rs` に触る）。
+4. 置き場の操作、受け口の腕。2 と 3 を待つ。
 5. 選ぶ口と `offer`、通しのテスト。4 を待つ。
 6. `doc/compat-architecture.md` の節。命令ごとの働き、目印の上限（定数の名前を添える）、上限を超えた目印と先頭でない印の扱い、外から来たと扱う台本でも `clearlog` と `unmark` が効いてバックログを空にできることを書く。
 
