@@ -31,10 +31,10 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 | 識別子 `package` | 識別子の一覧の「SSP専用」に `package` がある。どのイベントで使うかは書かれていない | ukadoc「インストールの識別子」 |
 | 書かれていない事 | 中身を入れる順・1 つが入らないときの残り・イベントの回数・入れ子のパッケージ・`install.txt` の無いフォルダ・`bootghost` のゴーストが無いとき | ukadoc と SSP ヘルプに見当たらない |
 | 今の areka の断り方 | `type,package` は「対応していない種別」として断り、ゴーストへ `OnInstallFailure`（`unsupported`）を送る | `crates/areka-nar/src/manifest.rs` の `parse_kind`・`crates/areka/src/install/judge.rs` の `failure_word` |
-| 上書きの確かめ | areka は、すでに入っている物への上書きを利用者に聞かない。聞く画面は利用条件（`terms.txt`）だけ | `crates/areka/src/install/procedure.rs`・`dist/README.txt` |
+| 上書きの確かめ | areka は、すでに入っている物への上書きを利用者に聞かない。聞く画面は利用条件（`terms.txt`）だけ | `crates/areka/src/install/procedure.rs`・`book/src/options.md` |
 | 書庫が 2 本以上の依頼 | 1 本が入らなくても次の書庫へ進む。全部が入ったときだけ `OnInstallCompleteAll` を送る | `procedure.rs` の `run_order`・`doc/compat-architecture.md` |
-| 起動の途中のインストール | 受け取るゴーストが居ないので、イベントは送らず、`accept` を持つ書庫は入れない | 完了 `install-before-boot`・`dist/README.txt` |
-| `callghost` | 最後に入ったゴーストを、起動した後に 2 体目として 1 回呼ぶ。1 体目の選び方は変えない | `crates/areka/src/install/startup_call.rs`・`dist/README.txt` |
+| 起動の途中のインストール | 受け取るゴーストが居ないので、イベントは送らず、`accept` を持つ書庫は入れない | 完了 `install-before-boot`・`book/src/options.md` |
+| `callghost` | 最後に入ったゴーストを、起動した後に 2 体目として 1 回呼ぶ。1 体目の選び方は変えない | `crates/areka/src/install/startup_call.rs`・`book/src/options.md` |
 
 ## Boundary Context
 - **In scope**:
@@ -43,7 +43,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
   - ゴーストへの結果の知らせ、利用者への警告の画面、記録。
   - `bootghost` の読みと、起動の途中のインストールでの使い方。
   - `initial_install.nar` と `deletesource` で、一部だけ入ったパッケージを消すかどうか。
-  - 決定論のテスト、実機の確かめ、説明書 `dist/README.txt`・対応表 `doc/compat-architecture.md`・網羅台帳の行（書き換えは実装のとき）。
+  - 決定論のテスト、実機の確かめ、説明書 `book/src/options.md`・対応表 `doc/compat-architecture.md`・網羅台帳の行（書き換えは実装のとき）。
 - **Out of scope**:
   - 単体の書庫の入れ方の決まり（`accept` の照合・置き場・上書き・`refresh`・利用条件・同梱のバルーン）を変えること。
   - `plugin`・`headline`・`language`・`calendar skin`・`calendar plugin` の受け入れ。中身に書かれていても断る。
@@ -62,7 +62,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 **Objective:** As a 利用者, I want 束ねた書庫を今と同じ入口から渡したい, so that 書庫を自分でほどかずに中身を入れられる
 
 #### Acceptance Criteria
-1. When 最上位の `install.txt` に `type,package` と書かれた書庫が、窓への投げ込み・メニュー・台本・`--install`・`initial_install.nar` のどれかで渡された, the areka shall その書庫をパッケージとして扱い始める。
+1. When 最上位の `install.txt` に `type,package` と書かれた書庫が、窓への投げ込み・メニュー・台本・`--install`・`initial_install.nar` のどれかで渡された, the areka shall その書庫をパッケージとして扱い始める。Microsoft Store 版は、今と同じく `initial_install.nar` を見ない。
 2. The areka shall パッケージの `install.txt` に `directory` が無くても断らない。
 3. If パッケージの `install.txt` に `name` が無いか空である, the areka shall 何も書かずに書庫ごと断り、理由 `invalid type` の失敗として扱う。
 4. The areka shall 最上位の直下のフォルダのうち、直下に `install.txt` を持つものだけを中身として扱う。
@@ -123,7 +123,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 
 #### Acceptance Criteria
 1. When 起動の途中のインストールで、`bootghost` のあるパッケージの中身が 1 つ以上入り、起動するゴーストの指定（位置の引数・`--ghost`・`--random`）が無い, the areka shall `bootghost` のフォルダ名のゴーストを、前回のゴーストの記憶より先に、起動のゴーストに選ぶ。
-2. The areka shall 5.1 を `initial_install.nar` と `--install` の両方に当て、`--option callghost` の有無で変えない。**【仮】**
+2. The areka shall 5.1 を `initial_install.nar` と `--install` の両方に当て、`--option callghost` の有無で変えない。Microsoft Store 版は、今と同じく `initial_install.nar` を見ないので、`--install` にだけ当てる。**【仮】**
 3. If 起動するゴーストの指定がある, the areka shall 指定したゴーストが見つからないときも含めて今の指定の決まりに従い、`bootghost` を使わなかったことを記録に残す。
 4. The areka shall `bootghost` のゴーストを、入れた後の置き場からフォルダ名だけで探す（大文字と小文字を区別しない）。`descript.txt` の `name` とは突き合わせず、置き場の外のパスは受け付けない。
 5. If `bootghost` のゴーストが見つからないか、値がフォルダ名として使えない, the areka shall いつもの選び方で起動を続け、使えなかった値と理由を記録に残す。
@@ -137,7 +137,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 **Objective:** As a 利用者, I want 起動のたびに同じ物を入れ直されたくない, so that 入れた後に変わったデータが上書きされない
 
 #### Acceptance Criteria
-1. When `initial_install.nar` がパッケージで、中身が 1 つ以上入った, the areka shall 一部だけ入ったときも `initial_install.nar` を消す。**【仮】**
+1. When `initial_install.nar` がパッケージで、中身が 1 つ以上入った, the areka shall 一部だけ入ったときも `initial_install.nar` を消す。Microsoft Store 版は、今と同じく `initial_install.nar` を見ないので、入れも消しもしない。**【仮】**
 2. If `initial_install.nar` の中身が 1 つも入らなかった, the areka shall `initial_install.nar` を残す。
 3. While `--option deletesource` が渡されている, when `--install` のパッケージの全部の中身が入った, the areka shall その書庫を消す。
 4. While `--option deletesource` が渡されている, if `--install` のパッケージが一部だけ入ったか 1 つも入らなかった, the areka shall その書庫を残す。
