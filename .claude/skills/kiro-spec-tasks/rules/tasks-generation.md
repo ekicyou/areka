@@ -142,7 +142,7 @@ Before writing `tasks.md`, review the draft task plan and repair local issues un
 - Every executable sub-task must include at least one detail bullet that states the observable completion condition.
 - Split tasks that combine multiple independently verifiable outcomes.
 - Split tasks that combine multiple responsibility boundaries unless they are explicit integration tasks.
-- If many tasks require broad `_Boundary:_` scopes or repeated cross-boundary coordination, stop and return to design or roadmap decomposition instead of forcing the spec through task generation.
+- If many tasks require broad `_Boundary:_` scopes or repeated cross-boundary coordination, stop and return to design to fix the boundaries. Do not split the spec without the developer's approval. Propose a re-filing (split, fold, moved boundary or changed landing order) to the developer when there is a legitimate reason, e.g. it edits the same files as another filed spec, its scope collides with one, or the landing order would be circular; "it would have many tasks" is never one.
 - Merge or collapse tasks that are too small, bookkeeping-only, or not meaningful execution units.
 - Make implicit prerequisites explicit as preceding tasks.
 - Every executable task has a `_Dispatch:_` line whose tier follows section 5.5.
