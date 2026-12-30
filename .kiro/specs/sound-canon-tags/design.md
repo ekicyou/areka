@@ -620,6 +620,7 @@ dispatcher は `CancelChoice` と同じく枠を残して閉じるので、`Talk
 
 - `\8` は探す順が違うので、`sound,play` へ畳まない。運搬名は `\j` と同じ流儀で、台本が `\![\8,…]` と書いても落ちる。
 - どの腕も「知らないタグ」の印を付けない。
+- `timed.rs` には、`\![move]` だけを見る同じ名前のメソッドがもう在る。下の関数はそれを中で使い、`compile.rs` と `break_position.rs` の呼び手を関数へ替える。
 - `holds_for_release(name, raw_args) -> bool` は、`\![sound,wait]` と、知らせつきの同期の `\![move]` で真を返す。`compile` は真なら合図の直後に `WaitForRelease` を置く。`\![sound,wait,…]` の後ろの引数は見ない。`surface_follows` は音の待ちを「時間を使う命令」とし、`\p[2]\_V\s[20]` で既定の面を出してから待つ。
 
 #### LedgerRows
@@ -995,7 +996,7 @@ arm64 では動かして確かめられない見込みなので、互換の文�
 | 3 | `OnSoundError` のコードは areka が 1〜6 を決める | 難所 7 |
 | 4 | 土台を起こせない時は `OnSoundError` を送らない。途中で止まった時は、開いていた音ごとに送る | 難所 7 |
 | 5 | 先読みの音への `pause`・`resume` は、何もせずに警告する。`\8` は先読みの音を使わない | SoundDesk |
-| 6 | `error` の葉には、無視したオプションの全部の文を入れる | SoundOptions |
+| 6 | `error` の葉には、`--eq` に限らず、無視したどのオプションの文も入れる。持つのは最後の 1 つだけである | SoundOptions |
 | 7 | `\_v[ファイル名,--volume=50]` の後ろの引数は、`play` のオプションとして効かせる | TagDecode |
 | 8 | 閉じるのを待つ上限は仮に 500 ミリ秒とし、Windows の測り（W5）の後に確定する | 難所 8 |
 | 9 | 曲のタグは、同じパスをゴーストが起きている間に 1 回だけ読む | TagWorker |
