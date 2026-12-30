@@ -32,27 +32,27 @@ sakura-embed-directive は、起動の前に、隣の 3 本（talk-flow-tags・b
 | sound-canon-tags | 済み（マージ・アーカイブ） | session_014myskBiKRSCUVvF1tjvEpV | 887 | 59 |
 | sstp-receive | 済み（マージ・アーカイブ） | session_014myskD6GnxHBPhsUzttGU6 | 888 | 66 |
 | element-keyframe-motion | 済み（マージ・アーカイブ） | session_014myskAQqfGvYLNvgiG6gXo | 889 | 51 |
-| timer-raise-directives | 未起動 | | | |
-| install-package-type | 未起動 | | | |
-| tasktray-ghost-icon | 未起動 | | | |
-| anim-script-control | 未起動 | | | |
-| talk-fast-forward | 未起動 | | | |
-| file-watch-directives | 未起動 | | | |
-| double-boot-guard | 未起動 | | | |
-| makoto-reload-directives | 未起動 | | | |
-| balloon-markers | 未起動 | | | |
-| balloon-font-file | 未起動 | | | |
-| text-align-shadow-canon | 未起動 | | | |
-| text-combine-upright | 未起動 | | | |
-| tasktray-minimize | 未起動 | | | |
-| tasktray-icon-animation | 未起動 | | | |
-| tasktray-balloon | 未起動 | | | |
-| now-playing-events | 未起動 | | | |
-| backlog-marks-rollback | 未起動 | | | |
+| timer-raise-directives | 作業中 | session_014myskEf4HvYksDctkD3WwE |  |  |
+| install-package-type | 作業中 | session_014myskDDxQkffFkTqiULx6b |  |  |
+| tasktray-ghost-icon | 作業中 | session_014myskA8hJrM9qw4MeKbypg |  |  |
+| anim-script-control | 作業中 | session_014myskAg2Djk6HUkw9LwN4U |  |  |
+| talk-fast-forward | 作業中 | session_014myskEZcNNdsjoWFiJfEHV |  |  |
+| file-watch-directives | 作業中 | session_014myskDb1gvrKzSFZx6SV5w |  |  |
+| double-boot-guard | 作業中 | session_014myskAtMtWkhEP1NCWgcbU |  |  |
+| makoto-reload-directives | 作業中 | session_014myskD64dxdxto1HDree63 |  |  |
+| balloon-markers | 作業中 | session_014myskEXDkXq4XvDwmKwXpN |  |  |
+| balloon-font-file | 作業中 | session_014myskAMk8aPT9Z48xdUowk |  |  |
+| text-align-shadow-canon | 作業中 | session_014myskDbwVUvz9m1wcgSsrB |  |  |
+| text-combine-upright | 作業中 | session_014myskD4kGRhX8YLvifndWX |  |  |
+| tasktray-minimize | 作業中 | session_014myskCQV8ieudkUwHsw93U |  |  |
+| tasktray-icon-animation | 作業中 | session_014myskDvC6jULYpifvgysUV |  |  |
+| tasktray-balloon | 作業中 | session_014myskAxwU4ayDw1JR5sPhL |  |  |
+| now-playing-events | 作業中 | session_014myskE5bPma4fYZ9bZbaUG |  |  |
+| backlog-marks-rollback | 作業中 | session_014myskEXQAW2up54rJTVm3N |  |  |
 | sakura-embed-directive | 未起動 | | | |
-| sakura-time-directives | 未起動 | | | |
-| text-reveal-keyframe | 未起動 | | | |
-| shell-companion-balloon | 未起動 | | | |
+| sakura-time-directives | 作業中 | session_014myskEEPixsyjgGtvcJGTM |  |  |
+| text-reveal-keyframe | 作業中 | session_014myskB674xAWeRRZeDiSEZ |  |  |
+| shell-companion-balloon | 作業中 | session_014myskB4cX5kdxzVheTnkEY |  |  |
 | balloon-delete | 未起動 | | | |
 | popup-menu-shell-look | 未起動 | | | |
 | start-menu-entry | 未起動 | | | |
