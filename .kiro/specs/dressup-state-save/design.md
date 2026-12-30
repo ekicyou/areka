@@ -707,7 +707,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ## タスクの順
 
-順と大きさは `tasks.md` に在る（24 タスク）。合成シェルが先に着地しているか、サブメニューの区切り線が無ければ、着手の時に 1〜3 つ増える。
+順と大きさは `tasks.md` に在る。
 
 ## 次の棚卸へ渡すこと
 
@@ -720,4 +720,4 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 > 4. 着せ替えの枠の子を組む所を 1 か所にし、右クリックしたキャラクターの分だけを出す。`menu,hidden` のときは枠を出さない。
 > 5. 生きている決まり 6 から着せ替えのメニューを外さないと決まったら、`dressup-state-save` も始められない。
 
-あわせて、`dressup-state-save` の brief の見積もり（5〜8）を 24 タスクに改め、版の置き場と台帳への登記を決める。
+あわせて、`dressup-state-save` の版の置き場と台帳への登記を決める。
