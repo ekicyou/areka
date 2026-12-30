@@ -188,7 +188,7 @@ crates/areka-parsers/src/balloon/
 |---|---|
 | `PositionedGlyph` を直に組む 9 本（`choice_decorate_tests.rs`・`viewbox_test_support.rs`・`choice_test_support.rs`・`draw_line_store_tests.rs`・`inline_marker_tests.rs`・`viewbox_line_range_tests.rs`・`viewbox_draw_color_emoji_tests.rs`・`viewbox_draw_test_support.rs`・`viewbox_draw_nodes*_tests.rs`）と `canvas.rs` の中のテスト | `block_shift: 0.0` を足すだけ |
 | `PushPermit` を直に組む 5 本（`actor_scroll_fade_tests.rs`・`scroll_fade_tests.rs`・`viewbox_draw_picture_life_tests.rs`・`viewbox_draw_sync_tests.rs`・`viewbox_draw_nodes*_tests.rs`） | 消す欄を外すだけ |
-| `state_decoration_tests.rs`・`state_decoration_reset_tests.rs`・`state_decoration_carry_tests.rs`・`state_decoration_incremental_tests.rs`・`look_font_tag_tests.rs` | 「受け取るだけのキー」の見本を `align` から `anchorstyle` へ替える。`align` は新しい期待値にする |
+| `state_decoration_tests.rs`・`state_decoration_reset_tests.rs`・`state_decoration_carry_tests.rs`・`state_decoration_incremental_tests.rs`・`look_font_tag_tests.rs` | 「受け取るだけのキー」の見本を `align` から `anchorstyle` へ替える。`align` は新しい期待値にする。`anchor-style-canon` が先に着地していたら、見本を替えずに仕組みごと消す |
 | `look_font_tag_value_tests.rs`・`look_tests.rs`・`balloon_overrides_tests.rs` | 影と寄せの値、「影のキーを渡さない」期待値 |
 | `layout_cursor_overflow_tests.rs` | `backward_line_after_overflow_…` の窓を `{ 1, −12.0 }` にする |
 | `layout_test_support.rs` | 基線の割合を変えた計測器 `RaisedMetrics` を足す |
@@ -199,7 +199,8 @@ crates/areka-parsers/src/balloon/
 
 ### 文書（実装のときに直す）
 
-- `doc/compat-architecture.md` §8: 「`\f[align]`／`\f[valign]`／下線の縦書き写像」の行を実装済みに直し、決めの表の内容を足す（11.7）。SC8 の答えも書く。
+- `doc/compat-architecture.md` §8: 「`\f[align]`／`\f[valign]`／下線の縦書き写像」の行を実装済みに直し、決めの表の内容を足す（11.7）。SC8 の答えも書く。設計で決めた次の 4 つも書く: ⑴ 丸い印の影は不透明で、半透明の丸を通して透けて見える。⑵ 横書きの `valign` は、書体の候補列と大きさが同じ字の組ごとに基線を測る。⑶ 流れの `\s` で移った字は移った先の寄せに従い、残った字は動かない（切れた印を置くのは寄せの指定がある場所だけ）。⑷ descript の影の語は大文字と小文字を区別しない。
+- `doc/anchor-compat.md`: アンカーの影の選び方（選択中・非選択中・訪問済み）と、訪問済みの判定が無い間は非選択中の値で描くこと。
 - `doc/ssp-mcp/areka-tools.md` の 153 行目（診断の 12）: `\f[align,center]` を「出ない台本の例」へ移す。`strict_judges_tests.rs` がこの表を読むので、コードと同じコミットで直す。
 - 網羅台帳 `doc/ukadoc-coverage/ledger/sakura-script.toml`: `align`・`valign`・`shadowcolor`・`shadowcolor,none`・`shadowstyle` の 5 行の `status` と `note`。
 - 同 `assets.toml`: `font.shadow*` 4 行と `disable.font.*` 1 行の `status` と `note`。`cursor.font.shadow*`・`cursor.notselect.font.shadow*` の 8 行は `owner` を `choice-marker-styling` から、`anchor.*.font.shadow*` の 12 行は `anchor-style-canon` から、どちらも `text-align-shadow-canon` へ替え、`status` と `note` も直す。訪問済みの 4 行は、判定が無い間は「値を読むが、非選択中の値で描く」と書く。
@@ -532,14 +533,16 @@ fn span_shadow(shadows: &SpanShadows, kind: SpanKind, hovered: bool, visited: bo
 
 ### 訪問済みの影（9.11）と `anchor-style-canon`
 
-**約束: 訪問済みの影は、2 つの spec のうち後から着地する側がつなぐ。** 2026-12-30 の時点で、同 spec は要件とギャップ分析まで、`text-ruby` は要件までで、どちらも `main` に無い。
+**約束: 訪問済みの影は、2 つの spec のうち後から着地する側がつなぐ。** 同 spec の要件・設計・タスクは `main` に入った（#835・2026-12-30）。その文書は影の 12 行を本 spec へ渡しているが、訪問済みの影をつなぐ作業は書いていない。本 spec が先に着地するときは、実装の最後に同 spec の `brief.md` へ申し送りを書く。
 
 | 順 | 本 spec がすること | `anchor-style-canon` がすること |
 |---|---|---|
-| 本 spec が先 | 12 キーを読み、`SpanShadows.anchor_visited` に持つ。`choice_paints` は `span_shadow` の `visited` に `false` を渡す。訪問済みのアンカーは非選択中の影になる。台帳の訪問済みの 4 行にそう書く | `choice_paints` の `false` を自分の判定の答えに替え、テストを 1 つ足し、台帳の 4 行を直す。影の値の型と読み取りには触れない |
-| 本 spec が後 | `span_shadow` の `visited` に、同 spec の判定の答えを渡す。`ChoicePaint` に `shadow` を足す。台帳の 12 行を全部「効く」と書く | 影の 12 キーを読まず、`ChoicePaint` に影の欄を作らない |
+| 本 spec が先 | 台帳の 12 行の `owner` を本 spec へ替える。12 キーを読み、`SpanShadows.anchor_visited` に持つ。`choice_paints` は `span_shadow` の `visited` に `false` を渡す。訪問済みのアンカーは非選択中の影になる。台帳の訪問済みの 4 行にそう書く | `choice_paints` の `false` を自分の判定（`VisitedAnchors`）の答えに替え、テストを 1 つ足し、台帳の 4 行の備考を直す。`owner` は替わっているので触らない。影の値の型と読み取りには触れない。「受け取るだけのキー」の仕組みを消す（下） |
+| 本 spec が後 | `span_shadow` の `hovered`・`visited` に、同 spec の `choice_paints` が選んだ `AnchorState` を写して渡す。`ChoicePaint` に `shadow` を足す。台帳の 12 行を全部「効く」と書く（`owner` は同 spec が替えている）。「受け取るだけのキー」の仕組みを消す（下） | 影の 12 キーを読まず、`ChoicePaint` に影の欄を作らない |
 
-同 spec は `ChoicePaint.underline` を「字の色」も表せる形に広げる案を持つ。本 spec は `underline` を読まないので、どちらが先でも影響しない。`UNOWNED_KEYS` から消すキーも重ならない。`look.rs` を先に触る側が `look_font_tag.rs` へ分ける。
+同 spec は `ChoicePaint.underline` を `Option<MarkerPen>`（字の色も表せる形）に替え、選択中でないアンカーにも `ChoicePaint::default()` でない値を返す。本 spec は `shadow` だけを書き足し、ほかの欄を読まないので、どちらが先でも影響しない。同 spec の「アンカーの指定が無いバルーン」は影の 12 キーを数えないので、影だけを書いたバルーンでも、アンカーの下線は今のままになる。`look.rs` は、本 spec が先なら `look_font_tag.rs` へ分かれていて、同 spec はその中の同じ所を直す。
+
+**「受け取るだけのキー」の仕組みの後始末**: `UNOWNED_KEYS` は今 35 個で、`choice-marker-styling` が 12 個、同 spec が 19 個、本 spec が 4 個を外すと 0 個になる。一覧を空にする側（後から着地する側）が、`UNOWNED_KEYS`・`is_unowned`・`Note::Unowned`・`Decoration.unowned`・`unowned_vocab` と、それだけを見るテストを消す。本 spec が先なら `anchor*` の 19 個が残るので、テストの見本を `anchorstyle` へ替える。本 spec が後なら見本にするキーが無いので、仕組みごと消す。
 
 ### そのほか
 
@@ -606,14 +609,14 @@ panic する道は足さない。
 | `DrawGlyphRun` を単色で呼んだときの絵文字の形（Segoe UI Emoji、輪郭の無い絵文字の書体） | 線画の字形が出る。輪郭が無ければ何も出ず、影なしになる（決め 17 のとおり） | 出た形が四角などの誤った形なら、`viewbox_draw_shadow.rs` で、色つきで単色の輪郭の無い走りを飛ばす |
 | 縁取りで 40 字の行を焼く時間 | 4 ms 以下（60 fps の 1 フレームの 4 分の 1） | `viewbox_draw_shadow.rs`: 影を 1 度だけ透明な絵に描き、その絵を 8 回ずらして置く |
 | 影のある行で、絵文字の使い回しを止める時間 | 気にならない | `bake_tile`・`bake_fade_tile` の `reuse` の条件 |
-| 中央揃えの半端な位置と、1.25・1.5 倍の影のにじみ | 読むのに差し支えない | 位置は `align_shift` の終わり、影は `offsets` に `k` を掛ける所で丸める。押せる範囲は同じ位置を読むのでずれない |
+| 中央揃えの半端な位置と、1.25・1.5 倍の影のにじみ（開発者が実機で見て、丸めるかを決める） | 丸めない | 位置は `align_shift` の終わり、影は `offsets` に `k` を掛ける所で丸める。押せる範囲は同じ位置を読むのでずれない |
 | `valign` で基線が段になる行の下線と打ち消し線の見え方 | 字ごとの段になり、太さと位置は DirectWrite が行で平均した値のまま | `block_shift.rs` の `split`（区間ごとに下線を集め直す形へ替える） |
 | 大きさの違う字の、今の実際のそろえ方 | 横書きは基線、縦書きは列の中央 | `layout_align.rs` の表の基準 |
 | 影の行の、走りを分けた字の位置 | 字と同じ | `viewbox_draw_shadow.rs` の区間の原点の足し算 |
 
 ### 骨組みを変えうるもの
 
-- **決め 7 だけが、設計の一部の骨組みを変えうる**。SSP の `valign` が行の塊をバルーンの中で動かすなら、`block_shift`・`BlockShifts`・`Painter` への足し込みは要らなくなり、代わりに見える窓の送りの量へ足す形になる。その場合は `valign` の 3 タスクを始める前に、要件 4 と本書を直す。`align` と影の設計は変わらない。だから `valign` は、測りの後、影の描きより後に置く。
+- **決め 7 だけが、設計の一部の骨組みを変えうる**。SSP の `valign` が行の塊をバルーンの中で動かすなら、`block_shift`・`BlockShifts`・`Painter` への足し込みは要らなくなり、代わりに見える窓の送りの量へ足す形になる。その場合は `valign` の 3 タスクを始める前に実装を止めて開発者へ報告し、要件 4 と本書を直す。`align` と影の設計は変わらない。だから `valign` は、測りの後、影の描きより後に置く。
 - ほかの決めと Windows の値は、表の「直す所」だけで済む。
 
 ## Testing Strategy
@@ -719,11 +722,11 @@ panic する道は足さない。
 
 4 と 5 は同じファイルをほとんど触らないので、`state_decoration.rs` の欄だけを先にそろえれば並べて進められる。
 
-## Open Questions / Risks
+## 設計の討議で決めたこと
 
-仮の答えで設計した。後で変えるときは、右の所だけを直す。
+2026-12-30 の設計の討議で、7 件を推奨案で確定した（開発者から承認を任された `/kiro-wave` の親セッションが承認）。後で変えるときは、右の所だけを直す。
 
-| # | 仮の答え | 理由 | 直す所 |
+| # | 決め | 理由 | 直す所 |
 |---|---|---|---|
 | 1 | 丸の印の影は不透明の影の色で描く。丸は不透明度 0.64 なので、重なる所では影が透けて見える | 決め 9 は「影の色は不透明」、決め 10 は「印の字を含む」と書く | `dot_bitmap` |
 | 2 | 中央揃えの位置と影のずれを、装置の画素へ丸めない | 要件の文面どおりになる。`choice-marker-styling` の枠も丸めない | `align_shift`・`offsets` |
@@ -731,7 +734,7 @@ panic する道は足さない。
 | 4 | `\C` の後、字より先に `\f[align,…]` か `\f[default]` が残った行に効いたときは、残った字の幅だけで決め直す | 右寄せで、出ない字の分だけ右に空きが残るのを避ける | `Scan.cut` を消す条件 |
 | 5 | 流れの `\s` で残る側に境目を置くのは、寄せの指定が在る場所だけ | 寄せの無い台詞の折り返しを変えない | `take_rest` |
 | 6 | 縁取りを焼く時間の目安は、40 字の行で 4 ms 以下 | 要件に数が無い | 「Windows で測るもの」の表 |
-| 7 | 描画範囲の始まりの側で、行頭の字の縁が欠けることを受け入れる | 要件 8.7 が許している | — |
+| 7 | descript の影の語は、大文字と小文字を区別しない | `choice-marker-styling` の `cursor.style` とそろう | `read_shadow` |
 
 危険:
 
