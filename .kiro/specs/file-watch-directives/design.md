@@ -119,7 +119,7 @@ graph LR
 | `timer-raise-directives` | 実行系を降ろす理由の型 `Restart`（6 つの値）と `Restart::of`、`take_down` が理由を引数で受ける形を決めている。本 spec は同じ型と同じ引数を使い、2 つ目の理由を作らない。先に着地した側がこの型を置く。見張りを解くのは実行系を止める前、予約の片付けは止めた後なので、呼ぶ所は重ならない。受け口の数は、着地の順に数え直す |
 | `network-update-canon-order` | 更新の読み直しも読み直しの窓口を通り、`carries_shell_state` が真になる。このため理由は、`boot_event` を先に見て更新かどうかを決める |
 | `audit-app-leftovers` | `take_down` と `rebuild_runtime_in_place` の「止めて測る」手順を 1 つの部品にまとめる。見張りを解く呼び出しは、その部品の前に置く |
-| `script-impact-tiers` | 始めるタグの段は「高」、解くタグの段は「低」である。止めずに実行して記録するだけなので、見張りの側は何も足さない。先に着地していれば、段の表に 2 つのタグの行が在ることを確かめる |
+| `script-impact-tiers` | 始めるタグの段は「高」、解くタグの段は「低」で、段の表に 2 つのタグの行が在る（着地済み）。台本は止めずに実行する。`FileWatchCueSink` は `begin_talk` で出どころの控えを作り、始める頼み（`Start`）を線へ送れた後に、影響の記録 `record_command` を 1 件残す。`notauthorized` と `invalid` で断ったとき・線へ送れなかったとき・解くタグでは残さない |
 | `mcp-shiori-query` | `EventId::PassThru` の腕を送出の檻に足し、`actor.rs` の 25 行を `actor_sstp.rs` へ移す。先に着地していれば、檻と一緒にその腕も `actor_egress.rs` へ移す |
 | `key-press-event`・`tasktray-balloon` | 許す名前の表は `events_allowed.rs` へ移る。本 spec の名前は表を通らないので、行を足さない |
 | `shiori-capability-notify` | `EventId` に種類を足したら、`host_complete_tests.rs` の全種類の `match` に腕を 1 つ足す（先に着地していれば） |
@@ -198,7 +198,7 @@ crates/areka/src/session_tests/file_watch_session_tests.rs # タグから返事�
 | `crates/areka-nar/src/install.rs`・`lib.rs` | 772・450 → 各 +8 以内 | `InstallRoots::before_replace` と、`commit_all` の直前の呼び出し |
 | `crates/areka/src/install/destination.rs`・`worker.rs`・`desk.rs` | 349・540・795 → +20・+10・+4 | 閉じる口を背景のスレッドへ渡し、入れ替えの間だけ閉じておく |
 | `crates/tool-bindings/src/main.rs` | 190 → 191 | `INSTRUCTIONS` に `"areka-file-watch"` |
-| テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（17 → 18）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs` |
+| テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（17 → 18）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs`。影響の記録のテスト: `areka-runtime/src/impact_table_tests.rs`（`medium_and_high_commands_go_only_to_sinks_that_record` と `no_tag_restricted_by_its_origin_goes_to_a_sink_that_records` の担当の一覧に `FileWatchSink` を足す。後者では、制限で断るのが記録より前なので、`execute,filewatch` の行を例外にする）、`areka/src/runtime_tests/script_impact_tests.rs`（`low_tags_reach_every_recording_sink_and_add_no_record` と `each_install_and_update_tag_is_sent_and_leaves_one_impact_record` に `FileWatchCueSink` の登録を足すか、この見本を対象から外す） |
 | `crates/areka-update/src/delete.rs`（**W4 が外れたときだけ**） | 167 → 約 175 | `remove_dir_all` の直前に `before_replace` と同じ口を足す |
 | `crates/areka-update/src/lib.rs`・`crates/areka/src/update/worker.rs`（**W4 が外れたときだけ**） | — | 口を `areka_update::run` の引数から `delete.rs` まで渡す。`areka-update` は `areka-session` を知らないので、何もしない既定を持つ trait で受ける |
 | 文書 | — | `doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`、`.kiro/steering/structure.md`（crate の節）、`THIRD-PARTY-NOTICES.md`（作り直す） |
