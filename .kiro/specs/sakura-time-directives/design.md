@@ -154,7 +154,7 @@ crates/areka-sakura/src/
 
 | ファイル | 変えること |
 |---|---|
-| `doc/ukadoc-coverage/ledger/sakura-script.toml` | 3 語の 4 行を `implemented` にし、注記を実装後の動きに直す。`\_q` の注記の「debug! 記録」と「語境界の欠陥」も消す。`\![sound,wait]` の持ち主を `sound-canon-tags`、`\![wait,syncobject,…]` の持ち主を空にする。報告と数の表は、同じフォルダの `README.md` の手順で作り直す |
+| `doc/ukadoc-coverage/ledger/sakura-script.toml` | 3 語の 4 行を `implemented` にし、注記を実装後の動きに直す。`\_q` の注記の「debug! 記録」と「語境界の欠陥」も消す。`\![sound,wait]` の持ち主を `sound-canon-tags`、`\![wait,syncobject,…]` の持ち主を空にする。実装済みの 4 行には、`crates/` の側に `ukadoc:` の URL の行が要る（運搬名の定数と、担当の種類の説明に書く）。`sound-canon-tags` は `roadmap-draft.md` に行が無いので足し、`owner_count` を合わせる。報告と数の表は、同じフォルダの `README.md` の手順で作り直す |
 | `doc/compat-architecture.md` §8 | `:130` の行に基準「台本の時刻の表（始まり・長さ・区切り）を変える命令だけを、組み立てる時に読む」と 3 語を書く。`:264` の行から `\_q` を外す。正典が黙る点の決め（要件の決め 1〜8・12）を、根拠と「SSP で測ったか」を付けて足す |
 | `doc/parallel-script.md` | `:90` の文から `\_q` を外し、4 章の表の「トークの進み方と終わり方」に 3 語を足す |
 | `doc/ssp-mcp/areka-tools.md` | 表 `diagnostic-kinds` に文面 1 行、`diagnostic-rows` に 2 行、`strict-points` に 2 行。行の数を書いた文（`:169`・`:171`）も直す。`strict_judges_tests.rs` が 3 つの表を読むので、`strict.rs` と同じコミットで変える |
@@ -431,7 +431,7 @@ pub fn command_point(handled: bool, name: &str, raw_args: &[String]) -> Option<D
 | `click-wait-tag` | 区間と間隔は `\x` で変わらない。知らせは `\x` の前後で出し直さない | `\x` の腕で `Pace` と `told` に触れない。`ClearPage` で `reset_reveal` を呼ばない（相手の設計のまま）。続きの 1 本は別の台本なので、既定から始まる |
 | `backlog-canon-store` | 合図 `\_q` | 下の判定。加えて、「`\__v` だけの台本」の数えに合図 `\_q` も数える（`\_q\__v[disable]\_q\e` が前の台詞を消さないようにする） |
 | `talk-fast-forward` | 区間の字の隔たりは初めから 0、`balloonwait` の字は合図の長さとして表に入っている | 合図を飛ばさず順に配る。知らせの合図も項目の 1 つなので、順に配れば印が正しく動く。`\![play,again]` の「待ちも飛ばす」状態は `instant` と別の変数で持つ（同じ変数にすると、`\_q` の反転で字が 1 字ずつに戻る） |
-| `check-script-arg-checks` | `command_point(handled, name, raw_args)` | 相手の `command_points` も `choice_timeout` を受けずにこの形で呼ぶ。「引数を診ない `\!`」の一覧に 3 語を足す |
+| `check-script-arg-checks` | `command_point(handled, name, raw_args)` | 相手の `command_points` も `choice_timeout` を受けずにこの形で呼ぶ。「引数を診ない `\!`」の一覧に 3 語を足す。相手が先に着地していたら、受け手の表と `command_point` を変えるコミットで一緒に直す |
 
 **バックログの判定**（要件 4）: `BacklogCueSink` は `preview` の列を先頭から見て、合図 `\_q` で区間の入切を、`\__v` で貯める区間をたどる。数えるのは、`disable` の区間の外にある `Text` と `Choice` の文のうち、空白と改行だけでない物である。
 
