@@ -900,7 +900,7 @@ SSP の実機ではまだ測っていない。下の仮の答えで設計した�
 
 ## 実装の順番と規模
 
-タスクは 29 個で、`talk-fast-forward` が先に着地していれば、条件つきの 10 個（9.1〜9.10）が加わる（`tasks.md`。設計の時の見込みは 20〜23 で、通しのテストを場面ごとに分けた分と、SSP の測りを着手の確かめから分けた分と、2 回目の検証の直しの分が増えた）。討議の前の見積もり（15〜17）から、文字の層の継ぎ目の印（2）、すぐ始める道と歯止め（1）、選択肢とアンカーの端から端までのテスト（1）、`click-wait-tag` の約束の 4 点（1）が増えた。brief の見積もり（12〜16）を越える。`click-wait-tag` の実装が済んでいることが前提である。
+タスクの切り方と数は `tasks.md` が持つ。数を理由に分けない。`click-wait-tag` の実装が済んでいることが前提である。下は設計の段で決めた順番である。
 
 1. **SSP の実機の測り**（上の 10 点。6・7 は外れたら止めて報告）と、着手の時の測り直し（行数・`click-wait-tag` が入っていること・`sakura-time-directives`・`sakura-time-critical` が入っているか）。要れば `compile.rs`・kanade の `actor.rs`・emo-text の `actor.rs` の分割。
 2. 型: `SeamCarry`・`SeamState`・`TalkMeta::seam`・`ScriptOrigin::EMBED`。
