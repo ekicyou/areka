@@ -30,7 +30,8 @@
 - `\_v`・`\_V`・`\8` を既存の汎用の命令へ写すことと、`\![sound,wait]` の後ろの区切り。
 - 区切りの番号（`TalkCue::barrier`）と、番号つきの解き。dola・`areka-talk`・`areka-sakura`・`areka-ghost` を通る。
 - `flele` の小さい拡張 2 つ: 待たずに読む再生位置 `Mixer::playhead` と、移動の答えを待ってから始める再開。
-- kanade が音のイベント 3 つを送ることと、トークの再生中に届いた返事の扱い。
+- kanade が音のイベント 3 つを送ることと、トークの再生中に届いた返事の扱い、捨てた時の記録のレベル。
+- 区切りを解いて起点が後ろへ動いた時の、バルーンの表示の終わりの決め方（`balloon_visibility_decision.rs` の腕 1 つ）。
 
 ### Out of Boundary
 
@@ -56,6 +57,7 @@
 - `crate-tangle-src-folders` が `areka-session`・`areka-runtime` のファイルを動かした時。下の道を引き直す。この spec の新しいクレートは直下のファイルが少ないので、分ける対象にならない見込みである。
 - `flele` の `Notice` と `EndReason` の意味、エンジンの終わり方が変わる時。
 - `flele-music-formats` の `read_tags` の形が決まった時（「曲のタグ」）。
+- `click-wait-tag` の `TalkLifecycleSignal::WaitEntered` が着地した時（「待った台詞のバルーン」）。
 - SSP の測りが仮の答えと違った時。
 
 ## Architecture
@@ -131,7 +133,7 @@ graph TB
 
 | ファイル | 責務 | 行数 |
 |---|---|---|
-| `Cargo.toml` | `publish = false # areka の部品`。依存は「Allowed Dependencies」 | 35 |
+| `Cargo.toml` | `publish = false # areka の部品`。依存は「Allowed Dependencies」。`[dev-dependencies]` に `log-capture-kit`（記録を捕まえる）と `temp-path-kit`（検体の置き場） | 40 |
 | `src/lib.rs` | 宣言と公開（`start`・`SoundParts`・`SoundPort`・`handles`） | 60 |
 | `src/command.rs` | `sound` と `\8` の引数を `SoundOp` へ読む。担当する命令の見分け `handles` | 180 |
 | `src/options.rs` | オプションの読みと端への収め、`--eq`、重ね当て | 220 |
@@ -140,7 +142,7 @@ graph TB
 | `src/sink.rs` | `SoundCueSink`・見張り `CloseGuard` | 210 |
 | `src/wait.rs` | 解く札 `WaitTicket` と待ちの帳簿 `WaitBook` | 140 |
 | `src/board.rs` | 共有の一覧 `SoundBoard`・行 `SoundRow` | 220 |
-| `src/desk.rs` | 判断の中身 `SoundDesk` | 450 |
+| `src/desk.rs` | 判断の中身 `SoundDesk` | 480 |
 | `src/out.rs` | 土台の口 `SoundOut` と `SoundKey`・`OutNotice` | 90 |
 | `src/out_flele.rs` | `flele` のつなぎ `MixerOut` | 230 |
 | `src/actor.rs` | `SoundMsg`・スレッド・イベントの送り出し・閉じ方 | 220 |
@@ -167,27 +169,39 @@ graph TB
 | `crates/areka-runtime/src/move_cue.rs`（809） | `ReleaseToken` が合図の番号を持つ |
 | `crates/areka-runtime/src/consumer_ledger.rs`（467） | 担当 `SoundSink` と 10 行 |
 | `crates/areka-runtime/src/impact_table.rs`（482） | `\![sound,preload]` の行（低） |
+| `crates/areka-runtime/src/balloon_visibility_decision.rs`（311） | `OriginMoved` の腕（+6） |
 | `crates/areka-kanade/src/schedule/{events_allowed,events,steady}.rs`（200・815・954） | 3 つの名前、再生中の返事の扱い |
+| `crates/areka-kanade/src/schedule/change.rs`（470） | 捨てた音のイベントの記録を `debug!` にする（+6） |
 | `crates/areka-session/src/runtime_boot.rs`（264）・`Cargo.toml` | `boot_runtime` が音の部品を作り、`runtime_sinks` と `parallel_sinks` の答えの末尾へ受け口を足し、成立した後に結ぶ（+20）。2 つの関数は変えないので、数と並びを固定する今のテストは直さない |
 | `crates/flele/src/{api,lib}.rs`（354・50） | `Mixer::playhead` と公開 |
 | `crates/flele/src/playhead.rs`（新・110） | `Playhead` と共有の置き場 |
-| `crates/flele/src/engine/{mod,core,sound}.rs`（199・377・703） | 置き場への書き込み、移動の答えを待つ再開（+40） |
+| `crates/flele/src/engine/{mod,core,sound}.rs`（199・377・703） | 置き場への書き込み、移動の答えを待つ再開（+50） |
+| `crates/flele/README.md` | `playhead` と、移動の答えを待つ間の `resume` の働き（`lib.rs` が取り込む公開の説明） |
+| `crates/log-capture-kit/tests/temp_path_guard_test.rs` | `tags.rs` を作るときだけ: 表に 1 行（`Why::ProcessUnique`）、`ALLOWED_COUNT` と `PROCESS_UNIQUE_COUNT` に 1 を足す |
 | `Cargo.lock` | `areka-sound` の項目 |
 
-新しいテストのファイル: `crates/flele/src/playhead_tests.rs`・`crates/areka-session/src/runtime_boot_sound_tests.rs`（通し）。
+新しいテストのファイル: `crates/flele/src/playhead_tests.rs`・`crates/areka-session/src/runtime_boot_sound_tests.rs`（通し）。出し直しの印でこの spec が先のときは `crates/areka-sakura/src/play_backlog_tests.rs` も作る。
 
 直す今のテスト:
 
 | ファイル | 直すこと |
 |---|---|
 | `TalkCue { … }` を直に組むテスト 10 ファイル: `dola/tests/cue/{runtime_test_broadcast_tests,sink_test}.rs`・`areka-ghost/src/{prop_get_sink_tests,script_raise_sink_tests,prop_set_script_sink_tests}.rs`・`areka-runtime/src/{assets_composite_tests,frame_shell_carry_composite_tests,scope_cue_tests}.rs`・`areka-emo-text/src/actor_parallel_split_tests.rs`・`areka/src/offline_dump/offline_dump_composite_tests.rs` | 欄 `barrier: 0` を足す |
-| 解きの口を呼ぶテスト: `dola/tests/cue/{runtime_test_release_barrier_tests,runtime_test_next_due_tests}.rs`・`areka-talk/src/tests.rs`・`areka-sakura/src/{drive_release,playback_release,break_position}_tests.rs`・`areka-ghost/src/{dispatcher_release,dispatcher_choice,dispatcher_slot,dispatcher_panic}_tests.rs`・`areka-kanade/src/actor_move_complete_tests.rs`・`areka-runtime/src/{move_cue_timed_sink,move_cue_parallel}_tests.rs`・`areka-runtime/src/frame/{timed_window,timed_move,move_hold,move_hold_parallel,move_complete}_tests.rs` | 番号を渡す。期待値は変えない |
+| 解きの口を呼ぶテスト: `dola/tests/cue/{runtime_test_release_barrier_tests,runtime_test_next_due_tests}.rs`・`areka-talk/src/tests.rs`・`areka-sakura/src/{drive_release,playback_release,parallel_flow,break_position}_tests.rs`・`areka-ghost/src/{dispatcher_release,dispatcher_choice,dispatcher_slot,dispatcher_panic}_tests.rs`・`areka-kanade/src/actor_move_complete_tests.rs`・`areka-runtime/src/{move_cue_timed_sink,move_cue_parallel}_tests.rs`・`areka-runtime/src/frame/{timed_window,timed_move,move_hold,move_hold_parallel,move_complete}_tests.rs` | 番号を渡す。期待値は変えない |
 | `areka-parsers/src/sakura/parse_bare_tag_tests.rs` | 「素通りする綴り」から `_V` を外す |
 | `areka-sakura/src/parallel_tests.rs` | 当てる命令に `\8` |
-| `areka-runtime/src/{consumer_ledger_test_support,script_restriction_tests,impact_table_tests}.rs`・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 見本 10 組、担当の網羅の `match`、段の行数 |
+| `areka-runtime/src/{consumer_ledger_test_support,script_restriction_tests,impact_table_tests}.rs`・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 見本 10 組、担当の網羅の `match`、段の行数（「低」に 1、出し直しの印でこの spec が先なら 2） |
 | `areka-kanade/src/schedule/events_tests.rs` | 許可の表と返事の扱い |
+| `areka-kanade/src/schedule/raise_event_tests.rs` | 音の 3 つの名前は、捨てても警告が 0 件で `debug!` が 1 件。ほかの名前の期待値は変えない |
+| `areka-runtime/src/balloon_visibility_held_tests.rs` | `re_origin_moves_only_a_display_end_after_the_effective_time` の 3 つ目の場合（効く時刻 1,500・表示の終わり 1,000・後ろへ 1,000）の期待を 1,000 から 1,500 へ直し、名前と説明を合わせる。前へ動く場合は、過ぎた終わりが動かないことを足す |
 
-文書（実装のコミットと一緒に変える）: `doc/compat-architecture.md`（音の節。正典が黙る点の決め・区切りの番号・`:130` の表）、`doc/impact-tiers.md`（`preload` の 1 行）、`doc/ukadoc-coverage/`（該当の行と報告）、`.kiro/steering/{structure,tech}.md`（クレートの節、symphonia の項の「引くクレート」）。作者向けの説明には「台本の末尾の `\-` の前で鳴らした音を最後まで鳴らすには `\_V` を書く」を入れる。
+文書（実装のコミットと一緒に変える）: `doc/compat-architecture.md`（音の節。正典が黙る点の決め・区切りの番号・`:130` の表）、`doc/impact-tiers.md`（`preload` の 1 行）、`doc/ukadoc-coverage/`（該当の行と報告）、`.kiro/steering/{structure,tech}.md`（クレートの節、symphonia の項の「引くクレート」）。作者向けの説明には次の 3 つを入れる。
+
+- 台本の末尾の `\-` の前で鳴らした音を最後まで鳴らすには `\_V` を書く。
+- `\_V` で待つ間に終了か切り替えを選ぶと、トークが終わるまで待つ。普通のバルーンが出ていて `nouserbreakmode` の区間でなければ、バルーンのダブルクリックで台詞を止められる。長い曲を `\_V` で待つ台本では、バルーンを出しておく。
+- `OnSoundLoop` はループのたびに送られる。0.1 秒のループなら毎秒 10 回届く。
+
+`structure.md` では、`log-capture-kit` と `temp-path-kit` の使い手の一覧にも `areka-sound` を足す。
 
 ## System Flows
 
@@ -269,7 +283,30 @@ impl ReleaseHandle { pub fn new(flow: FlowId, barrier: u32, line: ReleaseLine) -
 3. 覚える解きは「次の区切り」の分だけなので、枠は 1 つで足りる。
 4. ほかの流れとほかのトークは `FlowId` で分かれる。SHIORI だけの読み直しでトークの番号は 1 に戻るが、送り口は古い dispatcher の受け箱を指すので、新しいトークには届かない。
 
-**今の使い手 `\![move,--event=]`**: 受け口が札 `ReleaseToken` を作る時に `cue.barrier` を入れる。合図と区切りの間に別の区切りは入らないので、番号は自分の区切りを指す。窓の移動が区切りより先に終わる場合の `early_release` も、今と同じに働く。kanade の側（`actor_move_complete.rs`）は取っ手を使うだけなので変わらない。
+**今の使い手 `\![move,--event=]`**: 受け口が札 `ReleaseToken` を作る時に `cue.barrier` を入れる。札の等しさは流れと番号の両方で比べ、`Debug` にも番号を出す。合図と区切りの間に別の区切りは入らないので、番号は自分の区切りを指す。窓の移動が区切りより先に終わる場合の `early_release` も、今と同じに働く。kanade の側（`actor_move_complete.rs`）は取っ手を使うだけなので変わらない。
+
+**待った台詞のバルーン**
+
+選択肢の無いトークの時間切れは、「表示の終わりと、止まった時刻の早い方」から数える（`balloon_visibility_wait.rs:92-107`）。表示の終わりは、配られた合図の終わりの最大である。解いて起点が動いても、効く時刻以前の終わりは動かない（`talk_lifecycle.rs:135`）。このままでは `\0ただいま。\_v[song.wav]\_V` で 40 秒待った台詞が、トークが終わるとすぐ消える。
+
+`balloon_visibility_decision.rs` の `OriginMoved` の腕を次の形にする。
+
+- 起点が後ろへ動いた知らせなら、表示の終わり ＝ `moved_time` の値と `effective_at` の遅い方。
+- 前へ動いた知らせと最初の起点は、今のまま。表示の終わりがまだ無ければ、無いまま。
+- `moved_time` と `BalloonLifecycleSink` の控えは変えない。字の時刻と口の動きの決まりに触れないためである。
+
+`resolve_release` は、区切りで待っていれば解いた時刻を `effective_at` に入れる。だから時間切れは、音が鳴り終わった時刻から数える。本番で起点を後ろへ動かすのは区切りの解きだけなので、ほかの再生は変わらない（`shift_origin` の呼び手はテストだけ）。
+
+`\![move,--event=]` にも同じに効く。末尾がこの命令の台本では、時間切れの起点が、移動の終わりの時刻から、SHIORI の処理が済んで解けた時刻になる。待つ間もバルーンは出ているので、待ち終えてから数えるのが正しい。今の移動のテスト（`timed_window_integration_tests.rs`・`parallel_window_tests.rs`・`parallel_seat_tests.rs`・`areka-sakura` の解きのテスト）は、表示の終わりも時間切れも見ていないので、期待値は変わらない見込みである。変わると分かっているのは `balloon_visibility_held_tests.rs` の 1 場合だけである。
+
+`click-wait-tag` の `WaitEntered` は、`\x` と続きの命令で待ったトークの起点を「止まった時刻」にする。この腕とは独立に働き、どちらが先でも両方を残す。
+
+| 先に着地した側 | 後の側がすること |
+|---|---|
+| この spec | `click-wait-tag` は設計のまま `WaitEntered` と `talk_waited` を足す。待ったトークは止まった時刻を採るので、この腕の値は使われない |
+| `click-wait-tag` | この腕を足す。`\![sound,wait]` は `WaitEntered` を送らない |
+
+音の待ちが `WaitEntered` を送らなくてよいのは、待ちの途中でトークが切れるのが、利用者の中断（その場で隠す）、新しいトークへの置き換え（計測を捨てる）、交代モードに入って隠れるゴーストの中断（窓ごと隠す・`ghost_swap/mod.rs:194`）だけだからである。
 
 **ほかの設計との共存**
 
@@ -289,14 +326,16 @@ impl ReleaseHandle { pub fn new(flow: FlowId, barrier: u32, line: ReleaseLine) -
 | 相手が最後まで鳴った | `Notice::Ended` の時刻 |
 | 相手が止められた・一時停止された・失敗した | 命令の合図の発火時刻。プロパティの書きは処理した時刻、失敗は知らせの時刻 |
 | 土台を起こせない | 相手が居ないので、合図の発火時刻 |
+| 頼んだ土台がもう閉じていた（`Closed`） | 開き直す前に、その場で「土台を失った」の処理をし、前の土台の全部の行を閉じて札を解く |
 | エンジンのスレッドが panic した | 知らせの関数が持つ見張り `EngineGuard` の `Drop` が `EngineLost` を受け箱へ入れる。全部の行を失敗として閉じ、札を解く |
 | 音のスレッドが panic した | 札がスレッドの巻き戻しで落ちて解く。受け箱に残った伝言の中の札も、伝言と一緒に落ちて解く |
 | 音のスレッドが止まった後に待ちが来た | 送りが失敗し、返された伝言が落ちて解く |
 | 流れが置き換え・中断・終了で無くなった | 何もしない。後の解きは番号か流れの識別で捨てられる。札は音が終わる時に無くなる |
 
 - 知らせの関数はエンジンのスレッドの `serve` の中に在り、panic でも正常な終わりでも必ず落ちる（`engine/mod.rs:65`・`:78`）。release の設定も `panic = 'unwind'` である。
-- `EngineLost` は開いた回数の番号を持つ。閉じて開き直した後に、古い見張りの知らせが新しい土台の音を消すことは無い。
-- 失った後は、次の音のタグが土台を開き直す。
+- `EngineLost` は開いた回数の番号を持ち、今の土台の番号と違えば捨てる。開き直した後に、古い見張りの知らせが新しい土台の音を消すことは無い。
+- 捨ててよいのは、開き直すより先に必ず前の行を閉じるからである。土台を開き直すのは `play` と `warm` だけで、どちらも `Closed` を受けたら `on_engine_lost` を済ませてから 1 回だけ開き直す。受け箱が `[Start A, Start B, EngineLost 1]` の順でも、A の処理の中で前の行と待ちが片付く。
+- 前の土台の番号の対応も同じ時に捨てる。遅れて届いた前の音の知らせは、対応が無いので何もしない。
 - 守れないのは、エンジンのスレッドが panic せずに OS の呼び出しの中で止まり続ける場合である。`flele` のほかの使い手と同じ前提とし、期限は付けない（長い音と見分けられないため）。
 
 ### 3. `loop`・`play` の直後の `option`
@@ -307,23 +346,28 @@ impl ReleaseHandle { pub fn new(flow: FlowId, barrier: u32, line: ReleaseLine) -
 - 要素名が、半角の英字の大小を除いて同じである。
 - 間に、同じ要素名の別の命令や、名前を省いた `stop`・`pause`・`resume`、`\![play,again]` が無い。
 
-`emit` は控えの先頭と 1 対 1 で進む。引き取られた `option` の合図では何もしない。値の読みと警告は `emit` の時に行うので、再生されなかった台本の警告は出ない。
+`emit` は控えの先頭と 1 対 1 で進む。引き取られた `option` は `Start` の欄 `followed` に入れ、その `option` の合図では何もしない。値の読みと警告は `emit` の時に行うので、再生されなかった台本の警告は出ない。
 
 - `loop` に直に付いたオプションは無視して記録し（1.8）、引き取った `option` だけを当てる。
 - `barrier` は種類を問わない番号なので、間に `\_V`・`\x`・`--event=` つきの `\![move]`・選択肢の待ちが在れば、値が変わって引き取らない。どのタグが待つかを受け口が知る必要は無い。
 - 同じ時刻の合図は 1 回の処理で続けて配られるので、引き取った後に `option` の手前で台本が切れることは無い。
+- `Start` が行を作らずに終わる時は、`followed` を捨てず、`option` の命令として当てる。`load` の後の `option` は、先読みの音がもう在るときも、前からの値を変える（4.4・4.5）。
 - 先渡しの無い受け口（テスト）では引き取らず、`option` を普通に当てる。
 
 ### 4. 始まりの位置と位置の移動
 
 - 位置の指定が無い音は、`PlayRequest` の欄だけで頼む。最初の音から効く。
 - 位置の指定が在る音は、一時停止で開き、`seek`、`resume` の順に送る。移れれば、その位置から鳴り始める。移れなければ先頭から鳴る（5.7）。鳴らし直しは要らない。
-- このために `flele` を直す。今の `resume` は、移動の答えを待つ間でも今の voice を始めるので、先読みの音を `--seektime=` つきで鳴らすと、古い位置の音が一瞬出る。答えを待つ間の `resume` は「始めたい」とだけ覚え、答えが出た時に始める。移れたら新しい位置のブロックから、移れなければ今の voice を始める。待つ間に `pause` が来たら取り消す。覚えている間は、音が動いていないものとして数える（途切れの記録と、出力の見張りのため）。
+- このために `flele` を直す。今の `resume` は、移動の答えを待つ間でも今の voice を始めるので、先読みの音を `--seektime=` つきで鳴らすと、古い位置の音が一瞬出る。答えを待つ間の `resume` は「始めたい」とだけ覚え、答えが出た時に始める。移れたら新しい位置のブロックから、移れなければ今の voice を始める。覚えている間は、音が動いていないものとして数える（途切れの記録と、出力の見張りのため）。
+  - 待つ間に `pause` が来たら取り消す。移動が 2 つ以上在れば、最後の答えまで待つ。
+  - 待つ間に出力が替わると、`rebuild_voice` が voice を作り直す（`engine/sound.rs:336`）。`build_voice` が始める条件にも「再開を待っていない」を入れ、古い位置を鳴らさない。
+  - まだ鳴らしたことの無い音は、始める時にもう 1 度 `make_room` を通す。頼みから始まりまでの間に、ほかの音が場所を埋めうるためである。空けられなければ、`begin` と同じく上限の失敗で終える。
 - 相対の指定（`@`）は、areka が今の位置を求め、0 に収めてから先頭からの時間で送る（5.4）。今の位置は次の順で決める。
-  1. 前に頼んだ移動の答えがまだ位置に表れていなければ、前に頼んだ行き先。
-  2. 分かっていれば、`playhead` の今の位置。
-  3. 開いている途中なら、頼んだ始まりの位置（無ければ 0）。
-- 移動の失敗は `flele` が警告を残す。`error` の葉のために、返事の口 `Answer` を行に持たせ、読まれた時に届いた分だけ取り出す。待たない。
+  1. 前に頼んだ移動の `Answer` が届いていなければ、前に頼んだ行き先。
+  2. 成功の答えを取り出した後でも、`Playhead::time` がその取り出しの時刻より前なら、前に頼んだ行き先。答えは、新しい位置が書かれるより先に届くためである。失敗の答えなら、行き先を捨てる。
+  3. 分かっていれば、`playhead` の今の位置。
+  4. 開いている途中なら、頼んだ始まりの位置（無ければ 0）。
+- 移動の失敗は `flele` が警告を残す。`error` の葉のために、返事の口 `Answer` を行に持たせ、読まれた時と、次の移動を頼む前に、届いた分を取り出す。読まれなくても貯まり続けない。待たない。
 
 ### 5. 待たずに読む再生位置
 
@@ -339,7 +383,7 @@ pub struct Playhead {
     pub sample_rate: Option<u32>,
     pub length: Option<u64>,
     pub rate: f32,
-    /// 音が進んでいるか。
+    /// 音が進んでいるか（一時停止でなく、voice が始まり、鳴らすブロックが在り、再開を待っていない）。
     pub moving: bool,
     /// 移動の答えを待っているか。
     pub seeking: bool,
@@ -355,7 +399,8 @@ impl Mixer { pub fn playhead(&self, id: SoundId) -> Option<Playhead>; }
 ```
 
 - エンジンは、伝言をまとめて処理した後に、`Mutex` で守った列を書き直す。列は使い回し、鳴り続ける間の確保を 0 にする。
-- 出力の合図だけを処理した回は、前に書いてから 10 ミリ秒たっていなければ書かない。命令か読み手の知らせを処理した回は必ず書く。一時停止と移動の結果がすぐ表れるためである。
+- 出力の合図だけを処理した回は、前に書いてから 10 ミリ秒たっていなければ書かない。次の回は、間隔によらず必ず書く: 命令か読み手の知らせを処理した回、どれかの音の `moving` か `seeking` が前に書いた値と違う回。
+- 一時停止を頼まれた音は、絞りが終わるまで voice が動いているが、`moving` はその時から偽にする。真のままにすると、絞りの後の書き直しが省かれた時に、止まった音の `position` が進み続ける。
 - 再生中は約 50 ミリ秒のブロックの終わりごとに新しくなる見込みである。読み手は `moving` の間だけ、経過に速度を掛けて足す。長さで止め、ループなら区間の中へ折り返す。
 - 鍵を持つ間に、エンジンは値の写しだけを、読み手は 1 行の写しだけを行う。
 
@@ -367,11 +412,11 @@ impl Mixer { pub fn playhead(&self, id: SoundId) -> Option<Playhead>; }
 
 | 部品 | この spec が先 | 相手（`backlog-marks-rollback` か `talk-fast-forward`）が先 |
 |---|---|---|
-| `crates/areka-sakura/src/play_backlog.rs` | 相手の設計と同じ名前で作る。入れるのは `head_len` と、変種が `Again` だけの `PlayBacklog`・`play_backlog_of` | 作らない |
+| `crates/areka-sakura/src/play_backlog.rs` | 相手の設計と同じ名前で作る。入れるのは `head_len` と、変種が `Again` だけの `PlayBacklog`・`play_backlog_of`。`play_backlog_tests.rs` に、先頭の表・警告の数・合図の `actor` のテストを置く | 作らない |
 | `compile.rs` の腕 | `Again` の合図を `actor` 0 で出し、先頭でなければ合図を作らずに警告 `play_again_not_first` を 1 行出す | 触らない |
 | `head_len` の表 | 相手の表の全部の行と、下の行 | 下の行だけを足す |
 | 台帳の `("play", Some("again"), ScriptCompile)` | 足す。`ScriptCompile` の説明に「合図は音とバックログの受け口も読む」と書く | 足さない（2 行目は台帳を組む時に panic する） |
-| `impact_table.rs` と `doc/impact-tiers.md` の行（低） | 足す | 足さない |
+| `impact_table.rs` と `doc/impact-tiers.md` の行（低） | 足す。`impact_table_tests.rs` の「低」の数は、`preload` と合わせて 2 増える | 足さない（`preload` の 1 だけ増える） |
 
 `head_len` に足す行: 「音の待ち（`\_V`・`\![sound,wait]`）は先頭を終える」。相手の表の「台本を待たせる `\![…]`」に当たるので、`timed.rs` の `waits_for_release` を両方が使う。
 
@@ -383,7 +428,8 @@ impl Mixer { pub fn playhead(&self, id: SoundId) -> Option<Playhead>; }
 
 - 音のスレッドは `KanadeMsg::RaiseEvent`（GET・返信端なし）で頼む。名前は `events_allowed.rs` の表の末尾に 3 つ足す。
 - kanade の送り口は実行系が成立した後に `Bind` で届く。それより前に起きたイベントは貯め、`Bind` で送る。
-- 起動の途中、終了か切替の保留中は、kanade が今の決まりで警告を残して捨てる。
+- 起動の途中、終了か切替の保留中は、kanade が今の決まりのとおり捨てる。記録は、音のイベント 3 つだけ `debug!` にする。短いループの間に終了を選ぶと、同じ警告が毎秒何行も出るためである。ほかのイベントは `warn!` のまま変えない。
+- `OnSoundLoop` は間引かない。0.1 秒のループなら毎秒 10 回の GET になる（12.3）。作者向けの説明に書く。
 - 待ちを解くのが先、イベントを頼むのが後である。SHIORI が返事に時間を掛けても、待ちは遅れない。
 
 トークの再生中に台本の返事が届いた時の扱い:
@@ -428,7 +474,21 @@ sequenceDiagram
 - `Drop` は `Close` を送り、済んだ知らせを 500 ミリ秒まで待つ。待つ間は dispatcher のスレッドだけが止まり、`shutdown` の join に含まれる。土台を開いていなければすぐ済む。上限を超えたら警告を残して先へ進む。Windows の終了の期限を食いつぶさないための上限である。
 - 起動に失敗した時も、受け口の列が落ちるので閉じる。dispatcher が panic した時も同じである。
 - 音のスレッドは、曲のタグの送り口を落とし、`Mixer::close` の返事を待ってから、済んだと知らせる。エンジンの知らせの関数は送るだけなので、互いに待ち合うことは無い。
+- 音のスレッドが panic した時は、`MixerOut` の `Drop` が `Mixer::close` を頼み、`SoundDesk` の `Drop` が一覧を空にする。読み手の側に `Mixer` の写しが残っていても、曲は止まる。
 - 閉じ始めた後は、イベントを送らず、一覧を空にし、後から来た書きを捨てる。
+
+**待ちの間の終了と切り替え**: 終了か切り替えを選んでも、トークの終わりを待つ（`areka-kanade/src/schedule/steady.rs:902-907`）。`\_V` が 5 分の音を待っていれば、5 分後になりうる。長い `\_w` や長い話と同じ動きとして受け入れる。
+
+利用者は、普通のバルーンをダブルクリックすると先へ進める。コードを読んで、次の道を確かめた（動かしてはいない）。
+
+| 段 | 場所 | すること |
+|---|---|---|
+| 受理 | `areka-kanade/src/schedule/user_break.rs:33-98` | 終了の保留が在っても断らず、`Action::CancelChoice` を返す |
+| 中継 | `areka-ghost/src/dispatcher.rs:254-259` | 番号が今のトークと同じなら `Playback::close_main` を呼ぶ。区切りの種類は見ない |
+| 停止 | `areka-sakura/src/drive.rs:613-637` | 再生機の状態を見ずに落とし、`TalkDone{Interrupted}` を送る。`WaitForRelease` で止まっていても同じである |
+| 消化 | `areka-kanade/src/schedule/steady.rs:872-884`・`mod.rs:616-620` | 保留の終了か切り替えを始める |
+
+ダブルクリックが効かないのは、バルーンが出ていない時と、`nouserbreakmode` の区間である（`areka-input/src/user_break.rs:127-145`）。字を出さずに `\_v[song.wav]\_V` とだけ書いた台本では、押す相手が無いので、音の終わりまで待つ。OS の終了は `ForceQuit` で進むので待たない。パラレルの流れの中の待ちは、終了を遅らせない。
 
 スレッド: 音のスレッドは実行系ごとに 1 本で、受け箱を待つだけの間は動かない。`flele` のエンジン 1 本は初めて音のタグが先渡しに現れた時、読み手は音ごとに 1 本、曲のタグのスレッドは初めて音を開いた時に起きる。
 
@@ -451,10 +511,10 @@ sequenceDiagram
 | 3.6 | 名前の比べ方 | SoundBoard | `NameKey` | — |
 | 3.7 | 一致なし | SoundDesk | 警告 `sound_not_found` | — |
 | 3.8 | 開いている途中の操作 | SoundActor, MixerOut | 受け箱と命令の順 | — |
-| 4.1, 4.4 | 先読み | SoundCommand, SoundDesk | `PlayRequest::paused` | 音 1 つの状態 |
+| 4.1, 4.4 | 先読み | SoundCommand, SoundDesk | `PlayRequest::paused`・`followed` | 音 1 つの状態 |
 | 4.2, 4.3 | 先読みから鳴らす | SoundDesk | 「始める手順」 | 同上 |
 | 4.5 | 書いた物だけ変える | SoundOptions, SoundDesk | `SoundOptions` の欄は `Option` | — |
-| 4.6 | 最初の音から効かせる | PreviewPlan | `barrier` と `at` | 難所 3 |
+| 4.6 | 最初の音から効かせる | PreviewPlan, SoundDesk | `barrier` と `at`・`followed` | 難所 3 |
 | 4.7, 4.8, 4.9, 4.10 | 範囲・`--eq`・知らないオプション | SoundOptions | `parse` | — |
 | 4.11 | 引き継がない | SoundDesk | 新しい行は既定の値 | — |
 | 5.1, 5.7 | 始まりの位置 | SoundDesk, HeldResume | 開く・移す・再開 | 難所 4 |
@@ -463,8 +523,8 @@ sequenceDiagram
 | 5.4 | 相対の指定 | SoundDesk | `base_of` | 難所 4 |
 | 5.8 | 長さの分からない形式 | HeldResume | 理由を見ない | 難所 4 |
 | 6.1, 6.2, 6.3 | 待つ相手 | WaitBook, SoundDesk | `begin` | 音の待ち |
-| 6.4, 6.5 | 解く時刻 | WaitBook, BarrierSerial | `resolve_release` | 音の待ち |
-| 6.6 | 相手から外す | WaitBook | `leave` | 難所 2 |
+| 6.4, 6.5 | 解く時刻 | WaitBook, BarrierSerial, DisplayEndAfterWait | `resolve_release`・`OriginMoved` | 音の待ち・難所 1 |
+| 6.6 | 相手から外す | WaitBook, SoundDesk | `leave`・`on_engine_lost` | 難所 2 |
 | 6.7 | 流れが無くなる | BarrierSerial | 番号と `FlowId` | 難所 2 |
 | 6.8 | 遅れた解き | BarrierSerial | `next_barrier` | 難所 1 |
 | 7.1, 7.2, 7.3 | 進めても変わらない | SoundActor, BarrierSerial | 時計は `flele` | 難所 1 |
@@ -483,7 +543,7 @@ sequenceDiagram
 | 10.7 | 書けない葉 | sylphya（変えない） | 受け手を登録しない | — |
 | 11.1, 11.2, 11.5 | 音の失敗 | SoundDesk, MixerOut | `EndReason` | Error Handling |
 | 11.3 | 装置が無い | `flele`（変えない） | 無音で時間を進める出力 | — |
-| 11.4 | 土台を起こせない | MixerOut, SoundDesk | 警告 `sound_engine_unavailable` | 難所 2 |
+| 11.4 | 土台を起こせない | MixerOut, SoundDesk | `PlayFail`・警告 `sound_engine_unavailable` | 難所 2 |
 | 11.6 | 知らない命令 | SoundCommand | 警告 `sound_command_unknown` | — |
 | 11.7 | メッセージボックスを出さない | 全部 | 記録だけ | — |
 | 11.8 | 台本の検査 | LedgerRows, TagDecode | 10 行 | — |
@@ -496,6 +556,7 @@ sequenceDiagram
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
 | BarrierSerial（`dola/src/cue/*`・`areka-talk`・`areka-sakura`・`areka-ghost`・`move_cue.rs`） | 再生 | 番号つきの区切りと解き | 6.4〜6.8 | — | Service, Event |
+| DisplayEndAfterWait（`balloon_visibility_decision.rs`） | areka-runtime | 待ち終えた時刻を表示の終わりにする | 6.5 | BarrierSerial（P1） | State |
 | PlayheadShare（`flele/src/playhead.rs`・`engine/mod.rs`・`engine/core.rs`） | 土台 | 待たずに読む位置 | 9.6, 9.7, 9.9 | — | Service |
 | HeldResume（`flele/src/engine/sound.rs`） | 土台 | 移動の答えを待つ再開 | 5.1, 5.7, 5.8 | — | State |
 | TagDecode（`decode.rs`・`compile.rs`・`parallel.rs`・`timed.rs`） | 台本 | 3 つのタグと待ちの区切り | 1.1, 1.2, 1.10, 6.1 | — | — |
@@ -510,7 +571,7 @@ sequenceDiagram
 | SoundActor（`actor.rs`） | areka-sound | スレッド・受け箱・イベント | 1.9, 3.8, 12.x | `areka-actor`（P0）, kanade（P1） | Event |
 | SoundProps・SoundSetter（`props.rs`） | areka-sound | プロパティの読み書き | 9, 10 | `areka-sylphya`（P0） | Service |
 | TagWorker（`tags.rs`） | areka-sound | 曲のタグと画像 | 9.8, 9.13 | `flele::read_tags`（P1） | Event |
-| KanadeEvents（`events_allowed.rs`・`events.rs`・`steady.rs`） | kanade | 3 つの名前と返事の扱い | 12.1〜12.7 | — | Event |
+| KanadeEvents（`events_allowed.rs`・`events.rs`・`steady.rs`・`change.rs`） | kanade | 3 つの名前と、返事と記録の扱い | 12.1〜12.7 | — | Event |
 | LedgerRows（`consumer_ledger.rs`・`impact_table.rs`） | areka-runtime | 担当の宣言 | 11.8 | — | — |
 | SessionWiring（`runtime_boot.rs`） | areka-session | 起こして結ぶ | 8.3〜8.5 | `areka-sound`（P0） | Service |
 
@@ -545,7 +606,13 @@ pub fn handles(name: &str, first: Option<&str>) -> bool;
 pub(crate) enum Target { All, Named(String) }
 pub(crate) enum StartKind { Single, Loop, Preload }
 pub(crate) enum SoundOp {
-    Start { kind: StartKind, name: String, order: SearchOrder, options: SoundOptions },
+    Start {
+        kind: StartKind, name: String, order: SearchOrder,
+        /// 命令に直に付いたオプション（`loop` では空）。
+        options: SoundOptions,
+        /// 引き取った `option` の分。`options` の後に重ねる。
+        followed: SoundOptions,
+    },
     Stop(Target), Pause(Target), Resume(Target),
     Change { name: String, options: SoundOptions },
     Wait(WaitTicket),
@@ -615,7 +682,8 @@ pub(crate) struct SoundRow {
     probe: Probe,                            // `Arc<dyn Fn() -> Option<Playhead> + Send + Sync>`
     answers: Vec<Answer>,                    // 届いていない移動の返事
 }
-/// 行の列（新しい順）を守る鍵。書くのは音のスレッドだけ。
+/// 行の列（新しい順）を守る鍵。行を足す・消す・状態を変えるのは音のスレッドだけ。
+/// `error` の読み手は、届いた返事を取り出して `answers` と `error` を書き換える。
 #[derive(Clone)]
 pub(crate) struct SoundBoard(Arc<Mutex<Vec<SoundRow>>>);
 ```
@@ -644,6 +712,7 @@ impl<O: SoundOut> SoundDesk<O> {
     pub fn on_op(&mut self, op: SoundOp, place: Option<&GhostPlace>, at: TimePoint);
     pub fn on_write(&mut self, write: PropWrite, home: Option<&GhostPlace>, now: TimePoint);
     pub fn on_notice(&mut self, notice: OutNotice);
+    /// 開いている全部の行を失敗として閉じ、待ちを解き、土台を手放す。行が無ければ何も知らせない。
     pub fn on_engine_lost(&mut self, now: TimePoint);
     /// 送るイベントを取り出す。
     pub fn drain_events(&mut self) -> std::vec::Drain<'_, SoundEvent>;
@@ -655,10 +724,12 @@ impl<O: SoundOut> SoundDesk<O> {
 1. 単発（`\8` を除く）かループで、同じ名前の `Waiting` の行が在れば、最も新しい 1 つを使う。
    - 単発: 書かれたオプションを当て、位置が在れば移し、`resume` して終わる。
    - ループ: 土台はループの有無を後から変えられないので、その行のパス・オプション・位置を写して行を閉じ、4 へ進む。書かれた物は後から重ねる。
-2. 先読みで、同じ名前の `Waiting` の行が在れば、何もせずに終わる。
+2. 先読みで、同じ名前の `Waiting` の行が在れば、開き直さず、`options` も使わずに終わる。
 3. パスを解く。解けなければ `sound_file_unresolved` を警告して終わる。イベントは送らず、鳴っているループも止めない。
 4. ループなら、同じ名前の、`Waiting` でないループを全部止める。
-5. 土台へ頼み、行を先頭に足す。
+5. 土台へ頼み、行を先頭に足す。`Closed` なら `on_engine_lost` を済ませ、1 回だけ開き直して頼む。
+
+行を足さずに終わる時（2・3 と、5 で土台を起こせない時）は、`followed` が空でなければ `Change { name, options: followed }` と同じ処理へ渡す。一致する音が無ければ、ふつうの `option` と同じに `sound_not_found` を警告する。
 
 - 名前つきの操作は、行の列で最初に一致した行に効く。`Waiting` の行に `pause` か `resume` が来たら、何もせずに `sound_not_playing` を警告する。`Playing` への `resume` と `Paused` への `pause` は何もしない。
 - 省略形の `pause` は `Playing`、`resume` は `Paused` の全部に効く。省略形の `stop` は全部の行を閉じる。1 つも無くても警告しない。
@@ -684,9 +755,19 @@ pub(crate) enum OutNotice {
     Ended { key: SoundKey, time: TimePoint, reason: flele::EndReason },
     Looped { key: SoundKey, time: TimePoint },
 }
+pub(crate) enum PlayFail {
+    /// 開いていた土台が、もう閉じている。
+    Closed,
+    /// 土台を起こせない（文）。
+    Unavailable(String),
+}
 pub(crate) trait SoundOut {
-    /// `Err` は土台を起こせないとき（文）。
-    fn play(&mut self, key: SoundKey, request: flele::PlayRequest) -> Result<(), String>;
+    /// 土台を開いていなければ開く。
+    fn play(&mut self, key: SoundKey, request: flele::PlayRequest) -> Result<(), PlayFail>;
+    /// 土台を開き、出力を用意する。
+    fn warm(&mut self) -> Result<(), PlayFail>;
+    /// 土台と番号の対応を手放す。次の `play` か `warm` が開き直す。
+    fn forget(&mut self);
     fn stop(&mut self, key: SoundKey);
     fn pause(&mut self, key: SoundKey);
     fn resume(&mut self, key: SoundKey);
@@ -700,7 +781,9 @@ pub(crate) trait SoundOut {
 - `MixerOut` が `Mixer` を持ち、`SoundKey` と `flele::SoundId` の対応を持つ。知らせの番号は、音のスレッドの受け箱で取り出した後に対応を引く。`play` が番号を返す前にエンジンが知らせを出しても、対応は必ず先に入っている（頼みと取り出しが同じスレッドだから）。
 - 系統は、ループが `Bus::Bgm`、ほかが `Bus::Effect`。系統とマスターの音量・ミュート・ダッキング・リミッターの命令は 1 つも呼ばない。先読みは `Effect` で開き、ループにするときは開き直すので `Bgm` になる。
 - `resume` が上限で断られることは無い。`Effect` の系統にはループが無く、土台はいつも古い単発を止めて場所を空けられる（`engine/limits.rs`）。
-- `Mixer::open` に失敗したか、`play` が `Closed` なら `sound_engine_unavailable` を警告し、行を作らない。イベントも送らない（11.4「何もせず」）。次のタグで開き直しを試みる。
+- `Mixer::open` に失敗したら `Unavailable`、開いていた土台が `Error::Closed` を返したら `Closed` とする。
+- `Unavailable` か、開き直した後も `Closed` なら `sound_engine_unavailable` を警告し、行を作らない。イベントも送らない（11.4「何もせず」）。次のタグで開き直しを試みる。
+- `Drop` で `Mixer::close` を頼む。返事は待たない。`Probe` が `Mixer` の写しを持つので、これが無いとエンジンが残りうる。
 
 #### SoundActor
 
@@ -767,7 +850,8 @@ impl SoundPort {
 | 開けない・読めない・上限で断られた | 行を閉じる | `flele` の warn、`sound_failed` debug（要素名つき） | `OnSoundError` |
 | 上限で古い単発が止まった | 行を閉じ、待ちから外す | `flele` の warn、`sound_dropped` debug | — |
 | 土台を起こせない | 行を作らない | `sound_engine_unavailable` warn | — |
-| エンジンの panic | 全部の行を閉じ、待ちを解く | `flele` の error、`sound_engine_lost` debug | 音ごとに `OnSoundError` |
+| 終了か切替の保留中・起動の途中の音のイベント | 送らない | `raise_event_not_steady` debug | — |
+| エンジンの panic（`EngineLost` か `Closed` で気付く） | 全部の行を閉じ、待ちを解く | `flele` の error、`sound_engine_lost` debug | 音ごとに `OnSoundError` |
 | 閉じるのが 500 ミリ秒を超えた | 先へ進む | `sound_close_timeout` warn | — |
 
 **安全**: 絶対パスは要件 2.3 のとおり、外から来た台本でも受ける。`\\サーバー\共有` の形も絶対パスなので、開くとその相手へつなぎに行く。今の `\![open,file,…]` と同じ `talk_path` の扱いで、この spec では狭めない。プロパティの `path` は、このゴーストの SHIORI にだけ見える。
@@ -785,13 +869,16 @@ impl SoundPort {
 | 1.1〜1.3・6.1・7.7 | `areka-parsers`・`compile` のテスト | 3 つのタグの写し先。`\_V` と `\![sound,wait]` の合図の直後に区切りが 1 つ。`\_V` は先頭を終える |
 | 2.6・4.7〜4.10・5.3・5.5 | `command_tests.rs`・`options_tests.rs`・`seektime_tests.rs` | 値の表。端、端の外、空の `--eq=`、4 個と 5 個、`1:30.5`・`0:01:30.5`・`90500`・`1.2345`・`@-5000`・`-1` |
 | 4.6・1.8 | `plan_tests.rs` | 引き取る例と、`\w1`・`\_V`・選択肢・同じ名前の別の命令を挟んで引き取らない例。大小の違う綴り |
-| 1.5〜1.7・3.1〜3.8・4.1〜4.5・4.11・5.1〜5.8 | `desk_tests.rs`・`desk_option_tests.rs` | 命令の列と一覧。先読み → `play`・`loop`。同じ刻みの `@` 2 回。開いている途中の停止の後に終わりの知らせが届く |
+| 4.4〜4.6 | `desk_option_tests.rs` | `load`＋`option 60` の後の `load`＋`option 30` で、同じ先読みの音の音量が 30 になる。パスを解けない `play` の後の `option` が、鳴っている同じ名前の音に効く。効く音が無ければ `sound_not_found` が 1 件 |
+| 1.5〜1.7・3.1〜3.8・4.1〜4.5・4.11・5.1〜5.8 | `desk_tests.rs`・`desk_option_tests.rs` | 命令の列と一覧。先読み → `play`・`loop`。同じ刻みの `@` 2 回、答えが届いた後で位置がまだ古い間の `@`、失敗した移動の後の `@`。開いている途中の停止の後に終わりの知らせが届く |
 | 6.1〜6.6・7.4・7.5 | `desk_wait_tests.rs` | 相手の決め方、解く時刻、2 つの流れの待ち、一時停止・停止・失敗・出し直しでの外れ方 |
-| 6（panic）・11.1・11.4・11.5・12.1〜12.6 | `desk_failure_tests.rs`・`wait_tests.rs` | 札が落ちると 1 回だけ解く。`on_engine_lost` で全部の待ちが解ける。イベントの Reference。行が無い終わりでイベントが出ない |
-| 1.10・8.1〜8.3 | `sink_tests.rs`・`actor_tests.rs` | 主と流れの識別。複製が落ちても閉じない。元の受け口が落ちると閉じる。`Bind` の前のイベントが後で送られる |
+| 6（panic）・11.1・11.4・11.5・12.1〜12.6 | `desk_failure_tests.rs`・`wait_tests.rs` | 札が落ちると 1 回だけ解く。`on_engine_lost` で全部の待ちが解ける。`Closed` → 開き直し → 古い `EngineLost` の順で、前の待ちが 1 回だけ解け、新しい音は残る。`warm` が `Closed` のときも同じ。イベントの Reference。行が無い終わりでイベントが出ない |
+| 1.10・8.1〜8.3 | `sink_tests.rs`・`actor_tests.rs` | 主と流れの識別。複製が落ちても閉じない。元の受け口が落ちると閉じる。音のスレッドが panic しても一覧が空になる。`Bind` の前のイベントが後で送られる |
 | 9.1〜9.13・10.1〜10.7 | `props_tests.rs` | 葉の表、大小の違う名前、数字だけの名前、番号の範囲の外、書きの 3 つ。別のスレッドが鍵の外で止まっていても読める |
-| 5.1・5.7・9.6・9.7 | `flele` の `core_seek_tests.rs`・`playhead_tests.rs` | 移動の答えの前の再開で古い位置が鳴らない。移れなければ先頭から始まる。足し算が長さとループの区間に収まる |
-| 12.7 | `steady` のテスト | 再生中の返事が、待ちの列に入る・捨てられる・パラレルで始まる |
+| 5.1・5.7・9.6・9.7 | `flele` の `core_seek_tests.rs`・`playhead_tests.rs` | 移動の答えの前の再開で古い位置が鳴らない。移れなければ先頭から始まる。答えを待つ間の装置の喪失・`pause`・2 つの移動。一時停止の後に時刻だけを進めても位置が変わらない。足し算が長さとループの区間に収まる |
+| 6.5（表示） | `balloon_visibility_held_tests.rs`・`balloon_visibility_talk_end_tests.rs` | 表示の終わりを過ぎてから起点が後ろへ動くと、効く時刻が表示の終わりになる。40 秒待って終わった台詞が、待ち終えた時刻から 30 秒後に隠れる。同じことを、`\![move,--event=]` と同じ形の知らせの列でも見る |
+| 8（終了の保留） | `drive_release_tests.rs`・`user_break_tests.rs` | 区切り `WaitForRelease` で止まったトークを閉じると `Interrupted` が 1 回届く。終了の保留中の中断で、握手が始まる |
+| 12.7 | `steady` のテスト・`raise_event_tests.rs` | 再生中の返事が、待ちの列に入る・捨てられる・パラレルで始まる。保留中に捨てた音のイベントは `debug!` |
 | 11.8 | `check_script_judge_tests.rs`・台帳の一致 | 受けるタグで診断が 0 件。`cdplay` で 1 件 |
 | 3.8・6・8.3（通し） | `areka-session` の `runtime_boot_sound_tests.rs` | 台本 → 受け口 → 音のスレッド → 解き → 後ろの字。無音の出力と短い wav の検体を使う |
 
@@ -838,7 +925,7 @@ arm64 では動かして確かめられない見込みなので、互換の文�
 | 2 | 区切りの番号: dola と `areka-talk`／sakura・dispatcher・`\![move]` と今のテスト | 2 |
 | 3 | `flele` の再生位置／移動の答えを待つ再開 | 2 |
 | 4 | 3 つのタグと待ちの区切り・パラレルの表／台帳と影響の段の行 | 2 |
-| 5 | 出し直しの印（相手が先なら、表の 1 行と確かめだけ） | 1 |
+| 5 | 出し直しの印（相手が先なら、表の 1 行と確かめだけ）／待ち終えた時刻を表示の終わりにする（2 の後） | 2 |
 | 6 | クレートの骨組みと命令・オプション・時刻の読み | 2 |
 | 7 | 一覧と始める・止める／先読み・オプション・位置／待ちの帳簿／失敗とイベントの元 | 4 |
 | 8 | `flele` のつなぎ／音のスレッドと閉じ方／受け口と先渡し | 3 |
@@ -847,27 +934,33 @@ arm64 では動かして確かめられない見込みなので、互換の文�
 | 11 | `areka-session` のつなぎと通しのテスト | 2 |
 | 12 | 曲のタグ（`read_tags` が在るときだけ） | 1 |
 | 13 | 文書と台帳／実機の確かめと W2〜W6 | 2 |
-| 計 | | **26** |
+| 計 | | **27** |
 
-2・3・4・6 は触るクレートが違うので、並べて進められる（4 は 2 の後）。要件の見積もり 25〜32 の下寄りである。タスクの分解で 1〜3 増えても 30 に収まるので分けない。
+2・3・4・6 は触るクレートが違うので、並べて進められる（4 は 2 の後）。要件の見積もり 25〜32 の下寄りである。タスクの分解で 3 増えても 30 に収まるので分けない。検証の指摘で増えたのは表示の終わりの 1 つで、ほかは上のまとまりの中で直す。
 
 `compile.rs`・`decode.rs`・`consumer_ledger.rs`・`runtime.rs`（dola）・`runtime_boot.rs`・`crates/flele` を触る spec（`backlog-canon-store`・`backlog-marks-rollback`・`click-wait-tag`・`sakura-time-directives`・`talk-flow-tags`・`talk-fast-forward`・`flele-music-formats`・`crate-tangle-interface`）とは、同じウェーブで実装しない。
 
 ## Open Questions / Risks
 
-下は、設計で置いた仮定である。討議で確かめる。
+下は、設計で置いた仮定である。設計はどれも推す案で書いてある。
 
-1. トークの再生中に届いた `OnSoundStop`・`OnSoundError` の返事は待ちの列へ、`OnSoundLoop` の返事は捨てる。要件 12.7 は返事の台本に触れていない。ほかの案は、ほかのイベントと同じに今のトークを置き換えること（音の待ちの途中の台詞も切れる）。
-2. `OnSoundError` のコード 1〜6 は areka が決めた。
-3. 土台を起こせない時は `OnSoundError` を送らない。エンジンが途中で止まった時は、鳴っていた音ごとに送る。
-4. 先読みの音への `pause`・`resume` は、何もせずに警告する。`\8` は先読みの音を使わない。
-5. `error` の葉には、`--eq` のほか、無視したオプションの全部の文を入れる。
-6. `\_v[ファイル名,--volume=50]` のように `\_v` に付いた引数は、`play` のオプションとして効かせる。
-7. 閉じるのを待つ上限は 500 ミリ秒とする。
-8. 曲のタグは、同じパスを 1 回だけ読む。
+| # | 問い | 推す案 | ほかの案 |
+|---|---|---|---|
+| 1 | トークの再生中に届いた、音のイベントの返事 | `OnSoundStop`・`OnSoundError` は待ちの列へ、`OnSoundLoop` は捨てる。要件 12.7 は返事の台本に触れていない | ほかの多くのイベントと同じに今のトークを置き換える。音を待つ台詞も切れる |
+| 2 | `OnSoundError` のコード | areka が 1〜6 を決め、互換の文書に載せる | SSP の値に合わせる（値が分からない） |
+| 3 | 土台の失敗の `OnSoundError` | 起こせない時は送らない（11.4）。途中で止まった時は、開いていた音ごとに送る | どちらも送らない |
+| 4 | 先読みの音への `pause`・`resume` と、`\8` | 何もせずに警告する。`\8` は先読みの音を使わない | `resume` で鳴らし始める |
+| 5 | `error` の葉に入れる物 | `--eq` のほか、無視したオプションの全部 | `--eq` と位置だけ |
+| 6 | `\_v[ファイル名,--volume=50]` の後ろの引数 | `play` のオプションとして効かせる | 無視して記録する |
+| 7 | 閉じるのを待つ上限 | 500 ミリ秒 | W5 の測りで決め直す |
+| 8 | 曲のタグを読む回数 | 同じパスはゴーストが起きている間に 1 回 | 音を開くたびに読む |
+| 9 | `\_V` が長い音を待つ間の終了・切り替え | 受け入れる。トークの終わりを待ち、利用者はバルーンのダブルクリックで止められる（難所 8） | 終了か切替の保留で音の待ちを切る（下） |
+
+9 のほかの案の手間: 2 タスク増えて 29 になる。⑴ 音の待ちの始まりと終わりを kanade へ知らせ、帳簿を持つ。⑵ `release_for_pending` を広げ、保留と待ちのどちらが先でも `CancelChoice` を 1 回出す。`click-wait-tag` が先に着地していれば、その待ちの帳簿と `stop_reason` に乗せられるので 1 タスクで済む見込みである。選択肢の待ちは今もこの形で解かれる（`choice_carry.rs:54-84`）。
 
 **リスク**
 
 - `ReleaseLine` の形を変えるので、`click-wait-tag` と触る所が重なる。後に着地する側が 1 引数を足す。型が変わるので、直し忘れはコンパイルが止める。
 - エンジンのスレッドが OS の中で止まり続けると、待ちは解けない（難所 2）。
+- 表示の終わりの決め方を変えるので、完了した `dola-interrupt-ticks` が固定した期待値が 1 つ変わる。起点を動かすほかのテスト（`receivers_follow_tests.rs`）が変わらないことは、Windows で走らせて確かめる。
 - 閉じる時機は「dispatcher が元の受け口を持ち続ける」ことに頼る。`actor_tests.rs` と通しのテストで守る。

@@ -337,3 +337,15 @@
 - 測る値は `design.md` の「測って決める値」に集めた。骨組みを変える値は無い。
 - `talk-fast-forward` の要件の案（枝）は、先頭でない印の警告を「1 本につき 1 回」と書く。`main` の `backlog-marks-rollback` の設計と、この spec の要件 7.7 は「印 1 つにつき 1 回」である。同 spec の側で合わせる必要が在る。
 - `flele-music-formats` の設計で、読み出しの関数の名前と型、panic の受け止めが決まったら、`tags.rs` を合わせる。
+
+## 12. 設計の検証の反映（2026-12-30）
+
+`design-validation.md` の指摘を、1 つずつコードと照らしてから `design.md` に入れた。退けた指摘は無い。動かして確かめた物も無い。
+
+| 指摘 | 照らした所 | 指摘に足した決め |
+|---|---|---|
+| 重大 2（`Closed` の後の開き直し） | `flele/src/engine/mod.rs:55-65`・`api.rs` の `send` | 先渡しの `Warm` も土台を開き直すので、同じ扱いにした |
+| 重大 3（待った台詞のバルーン） | `balloon_visibility_decision.rs:174-178`・`balloon_visibility_wait.rs:92-107` | 指摘は `\![sound,wait]` も `WaitEntered` を送る案だったが、送らない。待ちの途中で切れる道は、どれもバルーンを隠すか計測を捨てる。`balloon_visibility_held_tests.rs` が今の動きを 1 場合で固定しているので、期待値を直す |
+| 小 3（`rebuild_voice`） | `flele/src/engine/sound.rs:336`・`output_state.rs` の `reapply_all` | まだ鳴らしたことの無い音は、始める時に `make_room` をもう 1 度通す |
+| 小 5（`@` の基準） | `flele/src/engine/sound.rs` の `seek_done`・`engine/mod.rs` の `serve` | 答えは位置の書き直しより先に届くので、成功の答えの後も、位置が新しくなるまで行き先を基準にする |
+| 小 12（待ちの間の終了） | `user_break.rs:33-98`・`dispatcher.rs:254-259`・`drive.rs:613-637`・`steady.rs:872-884` | バルーンのダブルクリックで止まる。バルーンの出ていない台詞と `nouserbreakmode` の区間では止められない |
