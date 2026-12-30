@@ -4,7 +4,7 @@ use areka_parsers::shell::OptionWord;
 use dola::runtime::{FillMode, IterationCount, IterationDelay};
 use dola::{TimeDelta, TimeScale, TimeSpan};
 
-use super::issue::KeyframeFault;
+use super::issue::{KeyframeFault, one_per_kind};
 use super::number::{
     Unreadable, read_delay, read_fill_mode, read_iteration_count, read_iteration_delay, read_rate,
     read_time,
@@ -22,7 +22,7 @@ pub struct PlayOptions {
     pub fill_mode: Option<FillMode>,
 }
 
-/// 並びの中の再生のオプションだけを読む。間違いは、行を付けずに理由だけを返す。
+/// 並びの中の再生のオプションだけを読む。間違いは、行を付けずに理由だけを、種類ごとに 1 件で返す。
 pub fn read_play_options(words: &[OptionWord]) -> (PlayOptions, Vec<KeyframeFault>) {
     let mut options = PlayOptions::default();
     let mut faults = Vec::new();
@@ -41,14 +41,14 @@ pub fn read_play_options(words: &[OptionWord]) -> (PlayOptions, Vec<KeyframeFaul
             .iter()
             .any(|later| later.name.eq_ignore_ascii_case(&word.name));
         if repeated {
-            faults.push(KeyframeFault::RepeatedOption(word.name.clone()));
+            faults.push(KeyframeFault::RepeatedOption(vec![word.name.clone()]));
         } else if !readable {
-            faults.push(KeyframeFault::OptionUnreadable(word.name.clone()));
+            faults.push(KeyframeFault::OptionUnreadable(vec![word.name.clone()]));
         } else if word.values.len() > 1 {
             faults.push(KeyframeFault::ExtraFields);
         }
     }
-    (options, faults)
+    (options, one_per_kind(faults))
 }
 
 /// 読めないときも前の値を消し、いつも後のオプションが勝つようにする。

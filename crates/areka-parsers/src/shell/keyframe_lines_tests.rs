@@ -222,6 +222,32 @@ element2,overlay,c.png,0,0,--foo,[x,--name,a]
 }
 
 #[test]
+fn an_option_in_the_coordinate_fields_is_marked_and_not_read() {
+    let input = "\
+surface0
+{
+element0,overlay,a.png,--keyframe,hop
+element0,overlay,a.png,10,--Name,腕
+element0,overlay,a.png,--transform-origin,1,2,--keyframe,hop
+element0,overlay,a.png,--time,1s
+element0,overlay,--name,10,20
+element0,overlay,a.png,0,0,--name,足
+element1,balloon,箱,--name,a
+element1,balloon,箱,10,--keyframe,hop
+element1,balloon,箱,10,--delay,1s
+}
+";
+    let text = parse_all(input).keyframes;
+    let found = &text.surfaces[&0].elements;
+    let marks: Vec<_> = found.iter().map(|e| (e.nth, e.in_coordinates)).collect();
+    assert_eq!(marks, [(0, true), (1, true), (2, true), (5, false)]);
+    let words: Vec<_> = found.iter().map(|e| spell(&e.words)).collect();
+    assert_eq!(words, ["", "", "--keyframe hop", "--name 足"]);
+    let balloons = lines(&text.balloon_rows).into_iter().map(|(line, _)| line);
+    assert_eq!(balloons.collect::<Vec<_>>(), [9, 10]);
+}
+
+#[test]
 fn surface_and_animation_rows_take_the_same_shape_as_element_rows() {
     assert_eq!(
         surface(

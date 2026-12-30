@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use super::decode::{field_string, image_element_number, is_box_element_method};
-use super::keyframe_options::{OptionWord, element_keyframe_spans, option_words};
+use super::keyframe_options::{OptionWord, element_keyframe_spans, is_trigger, option_words};
 use super::lexer::{BraceLines, heading_text, is_keyframe_name};
 
 /// 記録で名指す行。`line` は読んだ文面の 1 始まりの番号で、行の身元になる。
@@ -34,7 +34,10 @@ pub struct ElementKeyframeRow {
     /// キーフレームのオプションが無い行と、描けない語の行も数える。
     pub nth: u32,
     pub method: String,
+    /// 座標より後ろのオプション。`in_coordinates` が真の行では空のことがある。
     pub words: Vec<OptionWord>,
+    /// 座標の欄に `--name`・`--keyframe`・`--transform-origin` のどれかが在る（`words` には入らない）。
+    pub in_coordinates: bool,
     pub row: Arc<KeyframeRow>,
 }
 
@@ -137,12 +140,14 @@ pub(crate) fn keyframe_block(
             let nth = *count;
             *count += 1;
             let words = element_words(fields);
-            if !words.is_empty() {
+            let in_coordinates = option_in_coordinates(fields);
+            if in_coordinates || !words.is_empty() {
                 block.elements.push(ElementKeyframeRow {
                     number,
                     nth,
                     method: field_string(fields, 1),
                     words,
+                    in_coordinates,
                     row: row(),
                 });
             }
@@ -153,7 +158,7 @@ pub(crate) fn keyframe_block(
             // 番号の読めないバルーンの行は、置く側が既に記録する。
             if is_box_element_method(&field_string(fields, 1))
                 && number.parse::<u32>().is_ok()
-                && !element_words(fields).is_empty()
+                && (option_in_coordinates(fields) || !element_words(fields).is_empty())
             {
                 text.balloon_rows.push(row());
             }
@@ -205,6 +210,11 @@ fn animation_key(key: &str) -> Option<(Option<u32>, &str, bool)> {
 /// 字句の段は `[ ]` の中のカンマで分けないので、element定義のオプションの読み手と同じ区切りに割り直す。
 fn split_again(fields: &[String]) -> Vec<String> {
     fields.join(",").split(',').map(str::to_string).collect()
+}
+
+/// element定義の行の座標の 2 つの欄に、キーフレームのオプションの始まりが在るか。
+fn option_in_coordinates(fields: &[String]) -> bool {
+    fields.iter().skip(3).take(2).any(|field| is_trigger(field))
 }
 
 /// element定義の行の、キーフレームのオプションだけの並び。

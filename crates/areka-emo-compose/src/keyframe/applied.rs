@@ -10,15 +10,15 @@ use areka_parsers::shell::{
 };
 
 use super::definition::{KeyframeDef, RowFault};
-use super::fold::{Folded, KeyframeFold, ShellKeyframes};
-use super::issue::{KeyframeFault, KeyframeIssue, names_in_record};
+use super::fold::{ColumnBudget, Folded, KeyframeFold, ShellKeyframes};
+use super::issue::{KeyframeFault, KeyframeIssue, names_in_record, one_per_kind};
 use super::play::{PlayOptions, read_play_options, read_transform_origin};
 use super::table::{KeyframeBody, KeyframeTable};
 use super::values::Length;
 use crate::method::is_implemented_name;
 
 /// 自前のシェルの番号。
-const OWN_SHELL: SetId = SetId(0);
+pub(super) const OWN_SHELL: SetId = SetId(0);
 
 /// シェル 1 つ（借りた分も含む）の参照を定義に解くときに、見てよい名前の数の合計。
 pub(super) const MAX_EXPANDED_NAMES: usize = 1 << 17;
@@ -105,6 +105,8 @@ pub struct KeyframeReading {
     appends: BTreeMap<CopiedFrom, ReadBlock>,
     /// 見た名前の 2 つの合計。
     expanded: ExpandedNames,
+    /// `expanded.accepted` のうち、自前の行の分。
+    own_accepted: usize,
     issues: Vec<KeyframeIssue>,
 }
 
@@ -118,6 +120,7 @@ impl KeyframeReading {
         let mut tables = Vec::new();
         let (mut surfaces, mut appends) = (BTreeMap::new(), BTreeMap::new());
         let mut expanded = ExpandedNames::default();
+        let mut own_accepted = 0;
         let mut issues = Vec::new();
         for (shell, KeyframeSource { text, shell: defs }) in (0..).map(SetId).zip(sources) {
             let (table, found) = KeyframeTable::read(shell, &text.braces);
@@ -143,6 +146,9 @@ impl KeyframeReading {
                     appends.insert(from, read(block, animations));
                 }
             }
+            if shell == OWN_SHELL {
+                own_accepted = expanded.accepted;
+            }
             for (rows, fault) in [
                 (&text.balloon_rows, KeyframeFault::OnBalloon),
                 (&text.miscased_rows, KeyframeFault::RowNotLowercase),
@@ -163,6 +169,7 @@ impl KeyframeReading {
             surfaces,
             appends,
             expanded,
+            own_accepted,
             issues,
         }
     }
@@ -185,7 +192,11 @@ impl KeyframeReading {
     /// 割り当てを始める。参照と名前の行がどのブレスにも無ければ `None`。
     pub(crate) fn fold(&self) -> Option<KeyframeFold<'_>> {
         let any = !(self.surfaces.is_empty() && self.appends.is_empty());
-        any.then(|| KeyframeFold::new(self, MAX_EXPANDED_NAMES - self.expanded.accepted))
+        let left = ColumnBudget {
+            own: MAX_EXPANDED_NAMES - self.own_accepted,
+            lent: MAX_EXPANDED_NAMES - self.expanded.accepted,
+        };
+        any.then(|| KeyframeFold::new(self, left))
     }
 
     /// 表・割り当てた結果・記録を 1 つにまとめる。`folded` が `None` でも、定義の記録は返る。
@@ -270,6 +281,9 @@ fn read_block(
     for element in &block.elements {
         if !is_implemented_name(&element.method) {
             continue;
+        }
+        if element.in_coordinates {
+            faults.push((element.row.clone(), KeyframeFault::OptionInCoordinates));
         }
         let mut read = [read_row(&element.words, true, table, expanded)];
         let target = merge_read(&mut read);
@@ -406,7 +420,7 @@ fn read_row(
     let mut extra = false;
     let mut in_group = false;
     for (at, word) in words.iter().enumerate() {
-        let written = || word.name.clone();
+        let written = || vec![word.name.clone()];
         let repeated = || {
             let mut later = words[at + 1..].iter();
             later.any(|later| later.name.eq_ignore_ascii_case(&word.name))
@@ -483,7 +497,7 @@ fn read_row(
         Some(found) => faults.extend(found),
         None => faults.push(KeyframeFault::TooManyApplied),
     }
-    (row, faults)
+    (row, one_per_kind(faults))
 }
 
 /// 組の名前を定義に解いて `row` に入れる。`None` は上限のために断った行で、`row` は変えない。

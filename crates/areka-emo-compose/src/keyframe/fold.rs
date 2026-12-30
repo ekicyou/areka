@@ -8,7 +8,7 @@ use areka_emo_atlas::SetId;
 use areka_parsers::shell::{Element, KeyframeRow};
 
 use super::applied::{
-    CopiedFrom, KeyframeReading, ReadBlock, ReadRow, TargetKeyframes, merge_rows,
+    CopiedFrom, KeyframeReading, OWN_SHELL, ReadBlock, ReadRow, TargetKeyframes, merge_rows,
 };
 use super::issue::{IssueSurfaces, KeyframeFault, KeyframeIssue, MergedKind, names_in_record};
 use super::table::KeyframeTable;
@@ -116,7 +116,7 @@ pub(crate) enum BlockRef {
 pub(crate) struct KeyframeFold<'a> {
     reading: &'a KeyframeReading,
     /// サーフェス自身の参照をまとめるのに、あと何個の定義をつないでよいか。
-    left: usize,
+    left: ColumnBudget,
     /// 今のブレスが書かれていた位置と、読み終えた行。
     block: Option<(CopiedFrom, &'a ReadBlock)>,
     /// 今のブレスの `own_blocks` の添字。
@@ -128,6 +128,15 @@ pub(crate) struct KeyframeFold<'a> {
     /// 読み終えたブレスの実体から `own_blocks` の添字を引く。
     known: HashMap<*const ReadBlock, usize>,
     surfaces: BTreeMap<u32, SurfaceState<'a>>,
+}
+
+/// 定義をつないでよい残りの数。
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ColumnBudget {
+    /// 自前の行の残り。相手が使った分は引かない。
+    pub(super) own: usize,
+    /// 相手の行の残り。自前が使った分も引く。
+    pub(super) lent: usize,
 }
 
 /// サーフェス自身の行 1 つ。
@@ -193,7 +202,7 @@ struct NamedRow<'a> {
 }
 
 impl<'a> KeyframeFold<'a> {
-    pub(super) fn new(reading: &'a KeyframeReading, left: usize) -> Self {
+    pub(super) fn new(reading: &'a KeyframeReading, left: ColumnBudget) -> Self {
         Self {
             reading,
             left,
@@ -313,8 +322,21 @@ impl<'a> KeyframeFold<'a> {
         }
         let mut columns: Vec<_> = columns.into_iter().collect();
         columns.sort_by_key(|(_, ids)| ids[0]);
-        for (column, ids) in columns {
-            let own = self.merge_column(&column, &ids, &mut merged);
+        // 相手の行に使い切られないように、自前の行の分を全部の列で先に取る。
+        let own_fits: Vec<_> = columns
+            .iter()
+            .map(|(column, _)| {
+                let defs = self.defs_in(column, true);
+                let fits = defs <= self.left.own;
+                if fits {
+                    self.left.own -= defs;
+                    self.left.lent = self.left.lent.saturating_sub(defs);
+                }
+                fits
+            })
+            .collect();
+        for ((column, ids), own_fits) in columns.into_iter().zip(own_fits) {
+            let own = self.merge_column(&column, &ids, own_fits, &mut merged);
             if own == TargetKeyframes::default() {
                 continue;
             }
@@ -350,24 +372,44 @@ impl<'a> KeyframeFold<'a> {
         }
     }
 
+    /// ブレスの列の、自前の行か相手の行が当てる定義の数の合計。
+    fn defs_in(&self, column: &[usize], own: bool) -> usize {
+        let blocks = column.iter().map(|&at| &self.own_blocks[at]);
+        let blocks = blocks.filter(|block| (block.shell == OWN_SHELL) == own);
+        blocks.map(|block| block.defs).sum()
+    }
+
     /// 同じブレスの列を持つサーフェス `ids` の、サーフェス自身に当てる物。
+    ///
+    /// `own_fits` は、自前の行の参照が残りに収まるか。
     fn merge_column(
         &mut self,
         column: &[usize],
         ids: &[u32],
+        own_fits: bool,
         merged: &mut Merged<'a>,
     ) -> TargetKeyframes {
         let surfaces = IssueSurfaces {
             first: ids[0],
             count: ids.len() as u32,
         };
-        let defs: usize = column.iter().map(|&at| self.own_blocks[at].defs).sum();
-        let refused = defs > self.left;
+        let lent_defs = self.defs_in(column, false);
+        let lent_fits = lent_defs <= self.left.lent;
+        if lent_fits {
+            self.left.lent -= lent_defs;
+        }
+        let fits = |shell| {
+            if shell == OWN_SHELL {
+                own_fits
+            } else {
+                lent_fits
+            }
+        };
         let mut transform_origin = None;
         for &at in column.iter().rev() {
             let block = &mut self.own_blocks[at];
             widen(&mut block.surfaces, surfaces);
-            if refused {
+            if !fits(block.shell) {
                 widen(&mut block.refused, surfaces);
             }
             if let Some((row, read)) = block.centered.last() {
@@ -378,26 +420,22 @@ impl<'a> KeyframeFold<'a> {
                 }
             }
         }
-        let mut target = TargetKeyframes::default();
-        if !refused {
-            self.left -= defs;
-            let blocks = column.iter().map(|&at| &self.own_blocks[at]);
-            let rows =
-                blocks.flat_map(|block| block.applying.iter().map(|row| (block.shell, *row)));
-            let rows: Vec<_> = rows.collect();
-            let (found, lost) =
-                merge_rows(&rows.iter().map(|(_, (_, read))| read).collect::<Vec<_>>());
-            target = found;
-            for ((shell, (row, read)), lost) in rows.into_iter().zip(lost) {
-                if lost.defs.is_empty() {
-                    continue;
-                }
-                let names = merged.add(shell, row, MergedKind::AppliedTwice, surfaces);
-                if names.is_empty() {
-                    names.extend_from_slice(&read.repeated);
-                }
-                names.extend(lost.defs);
+        let blocks = column.iter().map(|&at| &self.own_blocks[at]);
+        let rows: Vec<_> = blocks
+            .filter(|block| fits(block.shell))
+            .flat_map(|block| block.applying.iter().map(|row| (block.shell, *row)))
+            .collect();
+        let (mut target, lost) =
+            merge_rows(&rows.iter().map(|(_, (_, read))| read).collect::<Vec<_>>());
+        for ((shell, (row, read)), lost) in rows.into_iter().zip(lost) {
+            if lost.defs.is_empty() {
+                continue;
             }
+            let names = merged.add(shell, row, MergedKind::AppliedTwice, surfaces);
+            if names.is_empty() {
+                names.extend_from_slice(&read.repeated);
+            }
+            names.extend(lost.defs);
         }
         target.transform_origin = transform_origin;
         target

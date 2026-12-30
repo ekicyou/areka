@@ -22,7 +22,7 @@ fn message(fault: KeyframeFault, surfaces: Option<IssueSurfaces>) -> String {
 fn every_fault() -> Vec<KeyframeFault> {
     use KeyframeFault as F;
     let names = || vec!["腕".to_string(), "足".to_string()];
-    let one = || "--delay".to_string();
+    let options = || vec!["--delay".to_string(), "--time".to_string()];
     vec![
         F::EmptyName,
         F::NameHasComma,
@@ -55,11 +55,12 @@ fn every_fault() -> Vec<KeyframeFault> {
         F::MissingName(names()),
         F::UnusableName(names()),
         F::EmptyNameField,
-        F::OptionUnreadable(one()),
-        F::RepeatedOption(one()),
-        F::UnknownOption(one()),
-        F::OptionBeforeKeyframe(one()),
-        F::OptionNotOverridable(one()),
+        F::OptionUnreadable(options()),
+        F::RepeatedOption(options()),
+        F::UnknownOption(options()),
+        F::OptionBeforeKeyframe(options()),
+        F::OptionNotOverridable(options()),
+        F::OptionInCoordinates,
         F::NamelessKeyframe,
         F::EmptyElementName,
         F::ReservedName,
@@ -115,7 +116,7 @@ fn fallback_value_and_names_are_written() {
             | KeyframeFault::UnknownOption(_)
             | KeyframeFault::OptionBeforeKeyframe(_)
             | KeyframeFault::OptionNotOverridable(_) => {
-                assert!(text.contains("`--delay`"), "{text}")
+                assert!(text.contains("`--delay`・`--time`"), "{text}")
             }
             _ => {}
         }

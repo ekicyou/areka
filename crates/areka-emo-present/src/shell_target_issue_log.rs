@@ -35,14 +35,18 @@ pub(crate) fn log_keyframe_issues(
         None => surface.to_string(),
     };
     for issue in issues {
-        let message = issue.message_in(SURFACES_TXT, spelled);
         // 絵の組の 0 は自前で、相手は `Traced.shells` の順に 1 から並ぶ。
         let lender = (issue.shell.0 as usize).checked_sub(1);
         match lender.zip(traced).map(|(at, traced)| &traced.shells[at]) {
             Some(read) => {
-                tracing::debug!(target: TARGET, folder = %read.dir.display(), "{message}")
+                tracing::debug!(
+                    target: TARGET,
+                    folder = %read.dir.display(),
+                    "{}",
+                    issue.message_in(SURFACES_TXT, spelled)
+                )
             }
-            None => tracing::warn!(target: TARGET, "{message}"),
+            None => tracing::warn!(target: TARGET, "{}", issue.message_in(SURFACES_TXT, spelled)),
         }
     }
 }

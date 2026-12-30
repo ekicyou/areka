@@ -85,8 +85,9 @@
 
 - 次の 2 つの記録は、動かす側であるこの spec が残す。相手が受けられない `target` と、1 回が 100 ミリ秒より短い `infinite` である。受けられる値は相手で決まり、1 回の長さは当てる側のオプションで変わる。短すぎる `infinite` は dola の再生の口が断るので、断られたときに記録する。`keyframe-definition` は、受けられない `target` の参照もそのまま渡す。`time` の行が無い定義は `keyframe-definition` が読み込みのときに記録し、長さ 0 で渡すので、`--time` を書かずに `infinite` で当てれば短すぎる `infinite` にも当たる。
 - 定義は `ShellTarget::keyframes()`（`areka-emo-present`）か `EmoWorld::keyframes()` が返す `ShellKeyframes` の `surface(id)` で引く。部品として置かれたサーフェスも、その番号で同じ値を引く。
+- 定義の身元（`KeyframeDef` の `shell` と `name` の組）は、1 度の読み込みの中でだけ通じる。`shell` の `SetId` は、その読み込みでシェルを並べた位置だからである。
 - `alpha` の値は、負の値や `100%` を超える値も書かれたまま渡る（`%` の無い 1 を超える数だけは `keyframe-definition` が捨てる）。0%〜100% に収めるのはこの spec である。
-- 出どころ: `keyframe-definition/requirements.md` の仮定 10、`keyframe-definition/design.md`「動かす側への渡し方」。
+- 出どころ: `keyframe-definition/requirements.md` の「決めたこと」10、`keyframe-definition/design.md`「動かす側への渡し方」。
 
 ## 申し送り（`surface-overflow-draw` より・2026-12-26）
 

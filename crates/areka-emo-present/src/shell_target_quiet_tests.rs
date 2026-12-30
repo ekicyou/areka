@@ -42,7 +42,7 @@ pub(super) fn fingerprint(target: &ShellTarget) -> String {
         .collect();
     let bake_errors: Vec<String> = target.bake_errors.iter().map(|e| e.to_string()).collect();
     format!(
-        "{:?}|{:?}|{keys:?}|{bake_errors:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{:?}|{:?}|{:?}|{}|{:?}|{:?}",
+        "{:?}|{:?}|{keys:?}|{bake_errors:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{:?}|{:?}|{:?}|{}|{:?}",
         target.shell,
         target.images,
         target.base_images,
@@ -57,7 +57,6 @@ pub(super) fn fingerprint(target: &ShellTarget) -> String {
         target.use_self_alpha,
         target.world.is_some(),
         target.keyframes,
-        target.keyframe_issues,
     )
 }
 

@@ -95,7 +95,11 @@ fn unreadable_option_is_dropped_alone() {
             let (expected, _) = read(&[(other, &["1s"])]);
             assert_ne!(expected, PlayOptions::default());
             assert_eq!(options, expected, "{name} {values:?}");
-            assert_eq!(faults, [OptionUnreadable(name.into())], "{name} {values:?}");
+            assert_eq!(
+                faults,
+                [OptionUnreadable(vec![name.into()])],
+                "{name} {values:?}"
+            );
         }
     }
 }
@@ -115,10 +119,7 @@ fn last_of_repeated_options_wins() {
     );
     assert_eq!(
         faults,
-        [
-            RepeatedOption("--time".into()),
-            RepeatedOption("--TIME".into())
-        ]
+        [RepeatedOption(vec!["--time".into(), "--TIME".into()])]
     );
 }
 
@@ -129,8 +130,8 @@ fn unreadable_last_option_leaves_it_unwritten() {
     assert_eq!(
         faults,
         [
-            RepeatedOption("--time".into()),
-            OptionUnreadable("--time".into())
+            RepeatedOption(vec!["--time".into()]),
+            OptionUnreadable(vec!["--time".into()])
         ]
     );
 }

@@ -367,7 +367,7 @@ fn each_mistake_is_one_record_on_its_row_and_the_rest_is_used() {
             definitions: defines(&["a"]),
             reference: "keyframe,a,--time,-1s,--delay,1s",
             row: "keyframe,a,--time,-1s,--delay,1s",
-            fault: F::OptionUnreadable("--time".to_string()),
+            fault: F::OptionUnreadable(vec!["--time".to_string()]),
             neighbour: only_delay,
         },
         Mistake {
@@ -402,7 +402,7 @@ fn each_mistake_is_one_record_on_its_row_and_the_rest_is_used() {
             definitions: defines(&["a"]),
             reference: "keyframe,a,--delay,2s,--delay,1s",
             row: "keyframe,a,--delay,2s,--delay,1s",
-            fault: F::RepeatedOption("--delay".to_string()),
+            fault: F::RepeatedOption(vec!["--delay".to_string()]),
             neighbour: only_delay,
         },
         Mistake {
@@ -486,7 +486,7 @@ fn each_mistake_is_one_record_on_its_row_and_the_rest_is_used() {
             definitions: defines(&["a"]),
             reference: "keyframe,a,--speed,2,--delay,1s",
             row: "keyframe,a,--speed,2,--delay,1s",
-            fault: F::UnknownOption("--speed".to_string()),
+            fault: F::UnknownOption(vec!["--speed".to_string()]),
             neighbour: |read| {
                 let delay = own(read).applied[0].options().delay;
                 assert_eq!(delay, read_delay("1s").ok());
@@ -530,7 +530,7 @@ fn each_mistake_is_one_record_on_its_row_and_the_rest_is_used() {
             definitions: defines(&["a"]),
             reference: "keyframe,a,--easing,linear,--delay,1s",
             row: "keyframe,a,--easing,linear,--delay,1s",
-            fault: F::OptionNotOverridable("--easing".to_string()),
+            fault: F::OptionNotOverridable(vec!["--easing".to_string()]),
             neighbour: |read| {
                 let delay = own(read).applied[0].options().delay;
                 assert_eq!(delay, read_delay("1s").ok());

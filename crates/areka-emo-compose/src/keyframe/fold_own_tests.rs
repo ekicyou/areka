@@ -143,7 +143,7 @@ fn a_repeat_inside_a_row_alone_stays_the_record_of_the_reading() {
     let text = brace("surface0-9", &[row, "keyframe,swing,--rate,x"]);
     let found = assign(&text);
     let twice = twice(&["hop", "swing"]);
-    let unreadable = F::OptionUnreadable("--rate".to_string());
+    let unreadable = F::OptionUnreadable(vec!["--rate".to_string()]);
     assert_eq!(
         found.records(),
         [(OWN, 3, twice, None), (OWN, 4, unreadable, None)]
@@ -266,6 +266,71 @@ fn a_row_refused_in_both_stages_is_one_record() {
         only(&found, F::TooManyApplied),
         [(11, None), (12, all), (16, all)]
     );
+}
+
+#[test]
+fn a_lender_that_uses_up_the_limit_leaves_the_own_rows_alone() {
+    let wide = ",hop".repeat(MAX_EXPANDED_NAMES - 2);
+    let lent = brace("keyframe.wide", &[&format!("keyframe{wide}")])
+        + &brace("surface0", &["element0,overlay,a.png,0,0,--keyframe,wide"]);
+    let found = assign_lent(&brace("surface5", &["keyframe,hop"]), &lent);
+    assert_eq!(applied(own(found.surface(5))), ["hop"]);
+    assert_eq!(applied(found.element(0, 0, 0)), ["hop"]);
+    assert_eq!(found.records(), [(LENDER, 7, twice(&["hop"]), None)]);
+}
+
+#[test]
+fn own_columns_take_their_share_of_the_limit_before_lent_ones() {
+    // 読む段で自前が 1、相手が 2 使う。割り当ての後に自前が 1、相手が 2 要る。
+    let own_text = |left| spend_all_but(left) + &brace("surface5", &["keyframe,hop"]);
+    let lent = brace("surface0", &["keyframe,swing,hop"]);
+    let fits = assign_lent(&own_text(1 + 2 + 1 + 2), &lent);
+    assert_eq!(applied(own(fits.surface(0))), ["swing", "hop"]);
+    assert_eq!(applied(own(fits.surface(5))), ["hop"]);
+    assert_eq!(fits.records(), [wide_record()]);
+
+    let over = assign_lent(&own_text(1 + 2 + 1 + 1), &lent);
+    assert!(over.keyframes.surface(0).is_none());
+    assert_eq!(applied(own(over.surface(5))), ["hop"]);
+    let refused = (LENDER, 3, F::TooManyApplied, Some((0, 1)));
+    assert_eq!(over.records(), [wide_record(), refused]);
+}
+
+#[test]
+fn lent_columns_share_what_is_left_from_the_smallest_surface() {
+    // 読む段で相手が 3 使い、残りの 2 は小さい方のサーフェスだけで無くなる。
+    let lent = brace("surface0", &["keyframe,swing,hop"]) + &brace("surface1", &["keyframe,hop"]);
+    let found = assign_lent(&spend_all_but(3 + 2), &lent);
+    assert_eq!(applied(own(found.surface(0))), ["swing", "hop"]);
+    assert!(found.keyframes.surface(1).is_none());
+    let refused = (LENDER, 7, F::TooManyApplied, Some((1, 1)));
+    assert_eq!(found.records(), [wide_record(), refused]);
+}
+
+#[test]
+fn a_column_with_both_shells_loses_only_the_part_that_does_not_fit() {
+    let own_text = |left, rows: &[&str]| spend_all_but(left) + &brace("surface.append0", rows);
+    let lent = brace("surface0", &["keyframe,swing,--transform-origin,1px,1px"]);
+    let shown = |found: &Assigned| {
+        let target = own(found.surface(0));
+        let names = applied(target).join("|");
+        (names, target.transform_origin)
+    };
+
+    let found = assign_lent(&own_text(1 + 1 + 1, &["keyframe,hop"]), &lent);
+    assert_eq!(shown(&found), ("hop".to_string(), origin(1.0)));
+    let one = Some((0, 1));
+    assert_eq!(
+        found.records(),
+        [wide_record(), (LENDER, 3, F::TooManyApplied, one)]
+    );
+
+    // 自前の行は 3 要るのに、自前の残りは 2 しか無い。相手の行は、合計の残りの 1 に収まる。
+    let rows = ["keyframe,hop", "keyframe,swing,hop"];
+    let found = assign_lent(&own_text(3 + 1 + 1, &rows), &lent);
+    assert_eq!(shown(&found), ("swing".to_string(), origin(1.0)));
+    let refused = |line| (OWN, line, F::TooManyApplied, one);
+    assert_eq!(found.records(), [wide_record(), refused(11), refused(12)]);
 }
 
 #[test]
@@ -458,19 +523,18 @@ fn records_are_in_the_order_of_shells_and_lines_and_the_same_every_time() {
         let of = found.issues.iter().filter(|issue| issue.shell == shell);
         of.map(|issue| issue.row.line).collect()
     };
-    let head = [7, 8, 8, 8, 8, 8, 12, 12, 12, 12, 12, 13, 13, 13, 13];
+    let head = [7, 8, 8, 8, 8, 12, 12, 12, 12, 13, 13, 13];
     // 相手の行は自前の行より先に当たるので、最後の 2 行も後に負ける。
     assert_eq!(lines(OWN), [&head[..], &[15]].concat());
     assert_eq!(lines(LENDER), [&head[..], &[13, 15, 21]].concat());
     let shells: Vec<_> = found.issues.iter().map(|issue| issue.shell).collect();
     assert!(shells.is_sorted());
-    let unknown = |name: &str| F::UnknownOption(name.to_string());
-    let on_a_row: Vec<_> = found.issues[1..6].iter().map(|i| i.fault.clone()).collect();
+    let unknown = ["--foo", "--bar"].map(str::to_string).to_vec();
+    let on_a_row: Vec<_> = found.issues[1..5].iter().map(|i| i.fault.clone()).collect();
     assert_eq!(
         on_a_row,
         [
-            unknown("--foo"),
-            unknown("--bar"),
+            F::UnknownOption(unknown),
             F::MissingName(vec!["無".to_string()]),
             twice(&["hop"]),
             F::OriginOverridden,

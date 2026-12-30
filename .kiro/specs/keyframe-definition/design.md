@@ -56,7 +56,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 
 - 足す依存は `areka-emo-compose` → `dola` の 1 本だけ。使うのは `CssEasing`・`TimeSpan`・`TimeDelta`・`TimeScale`・`runtime::{FillMode, IterationCount, IterationDelay}`。
 - `areka-parsers` は `dola` を知らない。値の意味は読まず、行と欄の区切りだけを写す。
-- `keyframe/` の中の向きは `number → values → play → definition → table → applied → fold`。`issue` は全部から使われる。
+- `keyframe/` の中の向きは `number → values → play → definition → table → applied`。`applied` と `fold` は互いに使う。`fold` は `applied` の読み終えた行と `merge_rows` を使い、`applied` は `KeyframeReading::fold` で `KeyframeFold` を作り、`finish` で `Folded` を受けて `ShellKeyframes` を返す。`issue` は全部から使われる。
 - `number`・`values`・`play` は、`Shell`・`EmoWorld`・`KeyframeRow` を使わない。
 
 ### Revalidation Triggers
@@ -178,9 +178,11 @@ crates/areka-emo-present/src/
 - `crates/areka-emo-compose/Cargo.toml`・`Cargo.lock` — `dola`。
 - `crates/areka-emo-compose/src/lib.rs` — `pub mod keyframe;` と、冒頭の「制約」の依存の一覧。
 - `crates/areka-emo-compose/src/fold.rs`（684 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` と `KeyframeFold` を組にして渡す。本物の畳み込みを通すテストは、兄弟の `fold_keyframe_tests.rs` に置く。
+- `crates/areka-emo-compose/src/base_image.rs` — モジュールの説明が指す畳み込みの関数の名前だけ。
 - `crates/areka-emo-compose/src/world.rs`（614 行） — `build_with_lenders` を `build_with_keyframes` に替え（呼び手は `build_core` だけ）、`set_keyframes`・`keyframes` を足す。
-- `crates/areka-emo-present/src/shell_target.rs`（968 行・上限の 1,000 行まで 32 行） — `ShellText` の欄を受ける所・兄弟の `shell_target_keyframe.rs` を呼ぶ所・`ShellTarget` の欄・`build_core` の引数・`build_world` で載せる所だけを足す。1,000 行を越えるなら、`Debug` の手書きの実装を 兄弟のファイル `shell_target_debug.rs` へ移す。例外表には足さない。
+- `crates/areka-emo-present/src/shell_target.rs`（始める前は 968 行、足した後は 990 行で、上限の 1,000 行まで 10 行） — `ShellText` の欄を受ける所・兄弟の `shell_target_keyframe.rs` を呼ぶ所・`ShellTarget` の欄・`build_core` の引数・`build_world` で載せる所だけを足す。1,000 行を越えるなら、`Debug` の手書きの実装を 兄弟のファイル `shell_target_debug.rs` へ移す。例外表には足さない。
 - `crates/areka-emo-present/src/shell_target_issue_log.rs`（235 行） — `log_keyframe_issues` を足す。
+- `crates/areka-emo-present/src/shell_weave_override_log.rs` — `written_number` を `log_keyframe_issues` から呼べるようにする。
 - `crates/areka-emo-present/src/shell_weave_read.rs`（293 行） — `ReadShell` に `keyframes: KeyframeText` を足す。`drop_outside_pictures` が element の行を落としたら、`KeyframeText` の同じ行も落とす。
 - `crates/areka-emo-present/src/shell_weave_copy.rs`（600 行）・`shell_weave.rs`（848 行） — `copy_surface` がブレスを写すたびに `CopiedBraces` へ 1 件足し、`Copied`・`Woven` で返す。
 
@@ -191,6 +193,8 @@ crates/areka-emo-present/src/
 - `doc/ukadoc-coverage/ledger/assets.toml` の `animation*.name` の行 — 「読まない」の備考を書き直す。状態は `vocabulary-only`、担当は `keyframe-definition` とする（名前を使う命令は `seriko-script-triggers` が作るため）。担当の数は `roadmap-draft.md` にも反映する。
 - `.kiro/steering/tech.md` の「dola を引く crate」、`.kiro/steering/structure.md` の `areka-emo-compose` の節。
 - `.kiro/specs/element-keyframe-motion/brief.md` — 受けられない `target` と、短すぎる `infinite` の記録の申し送り。
+- `.kiro/specs/keyframe-script-control/brief.md` — 借りたサーフェスに台本から当てる名前を、どちらの表で引くかの申し送り。
+- `.kiro/specs/shell-surfaces-split-files/brief.md` — ファイルが 2 つ以上になると、行の番号だけでは行を見分けられないことの申し送り。
 
 ## System Flows
 
@@ -343,7 +347,10 @@ pub struct ElementKeyframeRow {
     /// このブレスの中の、同じ番号の画像の element の行の何行目か（0 始まり）。
     pub nth: u32,
     pub method: String,
+    /// 座標より後ろのオプション。`in_coordinates` が真の行では空のことがある。
     pub words: Vec<OptionWord>,
+    /// 座標の欄に `--name`・`--keyframe`・`--transform-origin` のどれかが在る（`words` には入らない）。
+    pub in_coordinates: bool,
     pub row: Arc<KeyframeRow>,
 }
 
@@ -384,6 +391,7 @@ pub struct KeyframeText {
 - サーフェスの行と `animation*.keyframe` の行は、頭の `keyframe` を `OptionWord { name: "--keyframe", … }` に直して写す。読む側は 3 か所を同じ形で受け取る。
 - `nth` は、キーフレームのオプションが無い行も、描けない語（`blend-*` など）の行も数える。描く側と同じ数え方にするためである。描画メソッドが画像の語でない行と、番号が読めない行は `Element` にならないので数えない。
 - 字句の段は `[...]` の中のカンマで欄を分けないので、サーフェスの `keyframe` の行と、`animation*.keyframe`・`animation*.name` の行も、element の行のオプションと同じく `[...]` の中のカンマで割り直してから読む。
+- 画像の element の行の座標の 2 つの欄のどちらかが `--name`・`--keyframe`・`--transform-origin`（英字の大小は問わない）なら、`in_coordinates` を真にして写す。`element0,overlay,a.png,--keyframe,hop` のように座標を書き忘れた行である。座標の読み方と絵の置き方は変えない。バルーンを置く行なら `balloon_rows` に入れる。
 - `animation*` の番号が読めない行は `decode_animations` が既に記録しているので、写さない。ただし `decode_animations` は小文字の `animation` で始まる行しか記録しない。`Animation99999999999.keyframe` のように `animation` に大文字を含み、番号が数字だけで桁があふれる `keyframe` の行は、`miscased_rows` に入れる。
 - `KeyframeBlock::drop_element(&mut self, number: u32, nth: u32)` は、element の行 1 つを `Element` の列から外したときに呼ぶ。`nth` は外す直前の位置で、続けて外すときは先に外した行を数えない。オプションが無くて転記に無い行でも呼ぶ。その行を除き、同じ番号の後の行の `nth` を 1 つ詰める。相手のフォルダの外を指す絵の行を落とす `drop_outside_pictures` が使う。
 - `own` に入れるのは、最初の欄が `keyframe` と完全に一致する行。英字の大小だけが違う行（`Keyframe,…`・`animation10.Keyframe,…`・`Animation10.keyframe,…`）は `miscased_rows` に入れる。`animation*.Name` は写さない（要件 14.2）。`animation*.name`・`animation*.keyframe` では `saw_modern` を呼ばない（要件 10.6）。
@@ -494,7 +502,7 @@ pub fn read_transform_origin(values: &[String]) -> Result<[Length; 2], Unreadabl
 
 同じオプションが 2 つ在れば、読めるかどうかに関わらず後の物を使い、前の物を記録する。後の物が読めなければ「書かれていない」になる。定義の行の決まり（要件 1.8・1.10）と同じである。
 
-`read_play_options` は、値が 2 つ以上在れば最初の値を使い、`ExtraFields` をオプションごとに 1 件返す。読めない物と、重なった前の物には付けない。`applied` は、`--name`・`--transform-origin` の分も合わせて、1 行に 1 件にまとめる。
+`read_play_options` は、値が 2 つ以上在れば最初の値を使い、`ExtraFields` を返す。読めない物と、重なった前の物には付けない。間違いは種類ごとに 1 件で、オプションの名前はその中に並べる。`applied` は、行の全部の組と、`--name`・`--transform-origin` の分も合わせて、もう一度 1 行に種類ごと 1 件にまとめる。
 
 ### areka-emo-compose: 定義と表
 
@@ -680,6 +688,8 @@ pub struct KeyframeReading {
     appends: BTreeMap<CopiedFrom, ReadBlock>,
     /// 見た名前の 2 つの合計。
     expanded: ExpandedNames,
+    /// `expanded.accepted` のうち、自前の行の分。
+    own_accepted: usize,
     issues: Vec<KeyframeIssue>,
 }
 
@@ -719,7 +729,7 @@ impl KeyframeReading {
 
 シェルごとの決まり:
 
-- 自前を先に読み、相手は `SetId` の順に読む。上限は全部のシェルの合計なので、相手の行が自前の分を使うことはない。
+- 自前を先に読み、相手は `SetId` の順に読む。自前の行は自前が使った量だけで、相手の行は全部のシェルの合計で上限を見るので、相手の行が自前の分を使うことはない（下の「参照を解く量の上限」）。
 - 1 つのシェルの中では、サーフェスのブレスを書いた順に全部読んでから、`surface.append` のブレスを書いた順に読み、ブレスの中では element の行、サーフェス自身の行、アニメーションの行の順に読むので、上限もこの順に使う。
 - 相手は、`CopiedBraces` に載っているブレスだけを読む。使っていないサーフェスの行で上限を使わないためである。定義のブレスと、`balloon_rows`・`miscased_rows` は相手でも全部を見る。
 - 行の名前は、その行の在ったシェルの表で解く。相手がさらに借りた先へ書いた上書きも、`CopiedFrom::shell` が書いたシェルを指すので同じ決まりで足りる。
@@ -728,7 +738,7 @@ impl KeyframeReading {
 
 ブレスごとの決まり:
 
-- element: `is_implemented_name(method)` が偽の行は読まずに飛ばし、記録もしない（要件 8.19。今の「描けない」の記録だけが残る）。
+- element: `is_implemented_name(method)` が偽の行は読まずに飛ばし、記録もしない（要件 8.19。今の「描けない」の記録だけが残る）。`in_coordinates` が真の行には `OptionInCoordinates` を 1 件記録し、座標より後ろに在るオプションは今までどおり読む（要件 12.2）。
 - `balloon_rows` は 1 行に 1 件 `OnBalloon`、`miscased_rows` は 1 行に 1 件 `RowNotLowercase`。どちらも参照にしない。
 - animation: `Shell` の同じブレスの同じ番号に pattern が 1 つも無ければ、`keyframe` の行に `NoPattern` を記録して使わず、`name` の行は記録なしで捨てる。`name` は、空でない最後の行を使う。`name` の行の余った欄も記録しない（要件 14.2）。
 - 同じブレスの同じ番号の `keyframe` の行は、書いた順に 1 つの `TargetKeyframes` にまとめる。
@@ -736,23 +746,23 @@ impl KeyframeReading {
 
 **行をまとめる手順（`merge_rows`）**: 全部の行の組を書いた順につなぎ、後ろから見て、同じ定義（`shell` と `name` が同じ物。1 つの読み取りの中では 1 つの `Arc` を分け合うので、実体で見分ける）は最初に会った物だけを残す。残らなかった定義の名前と、使わなかった `--transform-origin` を、書かれていた行ごとに返す。オプションは残った方の組の物を使う。
 
-**記録に載せる名前**: `issue` の `names_in_record` が、同じ名前を最初の 1 つだけにしてから、それぞれをブレスの見出しと同じく頭の 64 字で切り、切った物に `…` を付ける。`MissingName`・`UnusableName`・`AppliedTwice`・`SharedPlayOptions` の、参照の行を解いて作る記録に使う。`merge_rows` が返す定義の名前も、記録にするときに同じ関数を通す。参照を解く量の上限は名前の数だけを数えるので、全文を写すと、長い名前を含む合成を何千行も参照したシェルで、記録だけで何百 MB にもなるためである。頭の 64 字が同じ別の名前は、切った後に同じ綴りになっても、それぞれ残す。
+**記録に載せる名前**: `issue` の `names_in_record` が、同じ名前を最初の 1 つだけにしてから、それぞれをブレスの見出しと同じく頭の 64 字で切り、切った物に `…` を付ける。`MissingName`・`UnusableName`・`AppliedTwice`・`SharedPlayOptions` の、参照の行を解いて作る記録と、オプションの名前を並べる 5 種類（下の「issue」）に使う。`merge_rows` が返す定義の名前も、記録にするときに同じ関数を通す。参照を解く量の上限は名前の数だけを数えるので、全文を写すと、長い名前を含む合成を何千行も参照したシェルで、記録だけで何百 MB にもなるためである。頭の 64 字が同じ別の名前は、切った後に同じ綴りになっても、それぞれ残す。
 
-**参照を解く量の上限**: `const MAX_EXPANDED_NAMES: usize = 1 << 17;`（131,072）。シェル 1 つ（合成シェルでは借りた分も足す）の合計で、次の 2 つを足して数える。値の数でなく見た名前を数えるのは、重なりの記録（`repeated`）と手間も抑えるため。
+**参照を解く量の上限**: `const MAX_EXPANDED_NAMES: usize = 1 << 17;`（131,072）。次の 2 つを足して数える。自前の行は自前の行が使った量だけで、相手の行はシェル全部の合計（自前の分と、借りた分の全部）で上限を見る。値の数でなく見た名前を数えるのは、重なりの記録（`repeated`）と手間も抑えるため。
 
 | 数える物 | 越えたとき |
 |---|---|
 | 行を読む段: 全部の組で `expand_within` が見た名前（合成の中の名前と、重なって使わなかった名前を含む） | その行の組を全部使わず、行に `TooManyApplied` を 1 件記録する。名前を解いて分かる記録（`MissingName`・`UnusableName`・`AppliedTwice`・`SharedPlayOptions`）は出さない。空の名前の欄とオプションの記録は出す。固有名と変形の中心は残す |
-| 割り当てた後: サーフェス自身のブレスの列 1 種類ごとに、`merge_rows` がつなぐ定義（一番小さいサーフェスの番号の順に数える） | その列のサーフェスの、サーフェス自身の参照を空にし、変形の中心は残す。列の中の `keyframe` の行ごとに `TooManyApplied` を足す |
+| 割り当てた後: サーフェス自身のブレスの列 1 種類ごとに、`merge_rows` がつなぐ定義（一番小さいサーフェスの番号の順に数える。同じ自前の追記でも、並ぶ相手の行が違えば別の列になり、自前の分をその数だけ数える） | 列の中の自前の行と相手の行を分けて見て、越えた側の参照だけを使わない。変形の中心は残す。越えた側の `keyframe` の行ごとに `TooManyApplied` を足す |
 
-この合計（`ExpandedNames::accepted`）には、使った行と列の分だけを足す。後の行や列は、残りに収まれば使う。`KeyframeReading` は、`ExpandedNames` を持って `KeyframeFold` へ渡す。`merge_rows` がつなぐ数は、つなぐ前に列の長さから分かるので、越えた列は手間を掛けずに断れる。
+この合計（`ExpandedNames::accepted`）には、使った行と列の分だけを足す。後の行や列は、残りに収まれば使う。`KeyframeReading` は、自前の残りと合計の残りを `ColumnBudget` にして `KeyframeFold` へ渡す。割り当てた後は、先に全部の列の自前の分を取り、その後で相手の分を列の順に取る。列をまとめる順は変えないので、記録の順とサーフェスの数え方は変わらない。相手が行を読む段で使い切った後も、自前は自分の残りを使えるので、使った行の合計は多くても上限の 2 倍になる（合成シェルでなければ上限まで）。`merge_rows` がつなぐ数は、つなぐ前に列の長さから分かるので、越えた列は手間を掛けずに断れる。
 
 断った行の手間は、別の合計（`ExpandedNames::refused`）に足して抑える。足さないと、約 13 万の名前を見てから断られる行を何千行も並べたシェルで、読み込みに何分も掛かるためである。
 
 - 足す数は、その行で断るまでに見た名前の数にする。先に解き終えた組の分と、`expand_within` が `Err` で返した数の和で、開かなかった合成の中の名前は含めない。大きすぎる合成 1 つを直に書いた行では 1 になる。
 - 合計が `MAX_EXPANDED_NAMES` に届いた後は、合成の名前が 1 つでも在る行を、解かずに断る。記録と残す物は、上の表の「行を読む段」と同じ。断っても合計に足さない。
 - 合成でない定義だけを参照する行は、届いた後も、使った行の合計の残りに収まれば使う。
-- 断った行の合計が上限を越えるのは、多くても行 1 つ分（上限と同じ数まで）と、届いた後に断った、合成の無い行に書かれた名前の数だけになる。シェル全部で見る名前は、使った分と合わせて、多くても上限の 3 倍と、行に書かれた名前の数で収まる。
+- 断った行の合計が上限を越えるのは、多くても行 1 つ分（上限と同じ数まで）と、届いた後に断った、合成の無い行に書かれた名前の数だけになる。シェル全部で見る名前は、使った分と合わせて、多くても上限の 4 倍（合成シェルでなければ 3 倍）と、行に書かれた名前の数で収まる。
 
 #### fold
 
@@ -807,8 +817,8 @@ pub(crate) enum BlockRef { Surface(usize), Append(usize) }
 
 pub(crate) struct KeyframeFold<'a> {
     reading: &'a KeyframeReading,
-    /// サーフェス自身の参照をまとめるのに、あと何個の定義をつないでよいか。
-    left: usize,
+    /// サーフェス自身の参照をまとめるのに、あと何個の定義をつないでよいか（自前の残りと、合計の残り）。
+    left: ColumnBudget,
     /// `begin` で替わる: 今のブレスの元の位置と読み終えた行・`own_blocks` の添字・番号ごとの element の行の数。
     block: Option<(CopiedFrom, &'a ReadBlock)>,
     own: Option<usize>,
@@ -892,7 +902,7 @@ impl KeyframeIssue {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnusableReason { NoTarget, UnknownTarget, NotYetUsable, NoPoints, NoUsableNames }
 
-/// `Vec<String>` は、1 行の同じ種類の名前をまとめた物。`String` は、オプションか固有名 1 つ。
+/// `Vec<String>` は、1 行の同じ種類の、定義かオプションの名前をまとめた物。`String` は固有名 1 つ。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyframeFault {
     // ブレスと定義
@@ -908,8 +918,10 @@ pub enum KeyframeFault {
     CompositeCycle(Vec<String>), MissingName(Vec<String>), UnusableName(Vec<String>),
     EmptyNameField,
     // 参照の行のオプション
-    OptionUnreadable(String), RepeatedOption(String), UnknownOption(String),
-    OptionBeforeKeyframe(String), OptionNotOverridable(String), NamelessKeyframe,
+    OptionUnreadable(Vec<String>), RepeatedOption(Vec<String>), UnknownOption(Vec<String>),
+    OptionBeforeKeyframe(Vec<String>), OptionNotOverridable(Vec<String>),
+    /// element の行の座標の欄に、`--name`・`--keyframe`・`--transform-origin` のどれかが在る。
+    OptionInCoordinates, NamelessKeyframe,
     EmptyElementName, ReservedName, SharedPlayOptions(Vec<String>), OnBalloon, NoPattern,
     /// 頭の `keyframe` か `animation*.keyframe` に大文字が在る。
     RowNotLowercase,
@@ -923,7 +935,7 @@ pub enum KeyframeFault {
 pub(crate) enum MergedKind { AppliedTwice, OriginOverridden, NameTaken, NameSharedWithAnimation, TooManyApplied }
 ```
 
-文言の形: `shell: {file} の {line} 行目（ブレス `{heading}`）の `{text}` は{理由}ので{どうしたか}`。`surfaces` が在れば、後ろに `（サーフェス {first} ほか {count - 1} 個）` を付ける。1 個なら `（サーフェス {first}）`。借りたサーフェスの番号は、割り当てた番号でなく `相手の名前:相手での番号` で書く。
+文言の形: `shell: {file} の {line} 行目（ブレス `{heading}`）の `{text}` は{理由}ので{どうしたか}`。`surfaces` が在れば、後ろに `（サーフェス {first} ほか {count - 1} 個）` を付ける。1 個なら `（サーフェス {first}）`。個数は写しの数なので、sakura と kero の両方が同じサーフェスを借りると、相手の 1 枚を 2 個と数える。借りたサーフェスの番号は、割り当てた番号でなく `相手の名前:相手での番号` で書く。
 
 | 種類（`KeyframeFault`） | 付ける行 | 使わない物 | 要件 |
 |---|---|---|---|
@@ -944,6 +956,7 @@ pub(crate) enum MergedKind { AppliedTwice, OriginOverridden, NameTaken, NameShar
 | `MissingName(名前)`・`UnusableName(名前)`・`EmptyNameField` | 参照か合成の行 | 名前 | 6.5, 7.7 |
 | `OptionUnreadable(名前)`・`RepeatedOption(名前)`・`UnknownOption(名前)` | その行 | オプション | 8.7, 8.8, 8.11, 8.18 |
 | `OptionBeforeKeyframe(名前)`・`OptionNotOverridable(名前)`・`NamelessKeyframe` | その行 | オプションか組 | 8.9, 8.10, 8.12 |
+| `OptionInCoordinates` | その行 | 座標の欄に在るオプション。座標の後ろに書くことを示す | 12.2 |
 | `EmptyElementName`・`ReservedName` | その行 | 固有名 | 8.12, 11.6 |
 | `AppliedTwice(名前)`・`OriginOverridden` | 負けた行 | 前の参照か変形の中心 | 8.13, 9.3, 10.2 |
 | `TooManyApplied` | その行 | 参照の全部。固有名と変形の中心は使う | 12.6 |
@@ -952,11 +965,11 @@ pub(crate) enum MergedKind { AppliedTwice, OriginOverridden, NameTaken, NameShar
 | `NoPattern` | その行 | 参照 | 10.4 |
 | `NameTaken`・`NameSharedWithAnimation` | 後の行か、アニメーションの `name` の行 | 固有名か、キーフレームの相手としての名前 | 11.1, 11.3 |
 
-オプションの名前を持つ種類は、オプションごとに 1 件とする。
+オプションの名前を持つ 5 種類（`OptionUnreadable`・`RepeatedOption`・`UnknownOption`・`OptionBeforeKeyframe`・`OptionNotOverridable`）は、行の全部の組を通して種類ごとに 1 件とし、名前を `names_in_record` で並べる（`one_per_kind`）。1 件ごとに行の全文が文言に入るので、オプションごとに残すと、長い 1 行だけで記録が何十 GB にもなるためである。
 
 ### areka-emo-present
 
-`load_shell_target_with` は、`resolve_digit_images` と、合成シェルなら `weave` の後に、`shell_target_keyframe.rs` の口で `KeyframeReading` を作り、`build_core` に渡す。`sources` は自前の `KeyframeText` と `Shell` の後ろに、`Traced.shells` の順で相手の物を並べる。`build_core` は `build_with_keyframes` で面の表を組み、`world.keyframes().clone()` と記録の列を `ShellTarget` に持つ。
+`load_shell_target_with` は、`resolve_digit_images` と、合成シェルなら `weave` の後に、`shell_target_keyframe.rs` の口で `KeyframeReading` を作り、`build_core` に渡す。`sources` は自前の `KeyframeText` と `Shell` の後ろに、`Traced.shells` の順で相手の物を並べる。`build_core` は `build_with_keyframes` で面の表を組み、`world.keyframes().clone()` を `ShellTarget` に持つ。記録の列は `ShellTarget` と別に返し、呼び手が記録を出した後に捨てる。
 
 ```rust
 impl ShellTarget {
@@ -967,6 +980,7 @@ impl ShellTarget {
 
 - `build_world` は `set_region_masks` と同じ所で `set_keyframes` を呼ぶ。2 度目からの面の表では畳み直さない。
 - 記録は `records.emits()` のときだけ、`ShellIssue` の次に `log_keyframe_issues` が出す。自前の行は `warn!`、相手の行は、相手のフォルダを `folder` の欄に添えた `debug!`（今の `log_breakage` と同じ形）。1 度の読み込みで、相手 1 つにつき 1 度だけ出る。
+- 記録の文は、その重さの記録が出るときだけ組み立てる。
 - `log_keyframe_issues` は、借りたサーフェスの番号を今の `written_number` で相手の名前と番号に直す。
 - `ReadShell` は `parse_all` の `keyframes` を持つ。箱を引き継がない相手でも `balloon_rows` の間違いは `debug!` で残す。
 - `copy_surface` は、相手のブレスを写すたびに `CopiedFrom { shell: SetId(row.shell + 1), at }` を記録する。`dirs` と `LenderFacts::set` が使う番号と同じである。
@@ -1025,7 +1039,7 @@ impl ShellTarget {
 | 16.3 | 違うシェルの同じ名前 | definition, applied, fold | `KeyframeDef::shell` | 行をまとめる手順 |
 | 16.4 | 相手が先・自前が後 | fold | `definitions` の順 | `apply` |
 | 16.6 | 相手の行の記録 | issue, shell_target_issue_log | `KeyframeIssue::shell` | 1 行 1 件のまとめ |
-| 16.7 | 上限の使う順 | applied | `MAX_EXPANDED_NAMES` | シェルごとの決まり |
+| 16.7 | 上限の使う順 | applied, fold | `MAX_EXPANDED_NAMES`, `ColumnBudget` | シェルごとの決まり, 参照を解く量の上限 |
 
 ## Error Handling
 
@@ -1037,6 +1051,7 @@ impl ShellTarget {
   - 番号が 1 つも読めない見出しと、読めない animation の番号（今の `UnreadableNumber` が出る）。
   - 要件が記録しないと定めた所（`100%` の点の形、使わない `animation*.name`、頭が大文字の `animation*.Name`）。
 - 参照を解く量の上限を越えた行も、ほかの行と同じ重さの記録を 1 行に 1 件残し、読み込みを続ける。
+- 相手のアニメーションの pattern が、相手のフォルダの外を指す `import` 1 つだけのとき、その pattern は借りるときに落ちる。`animation*.name` の名前は渡らず、`animation*.keyframe` の行には `NoPattern` の `debug!` が残る。
 - サーフェスに届かない行も、行を読む段の間違いは記録する。書き間違いは、どのサーフェスに効くかに関わらず直す必要があるためである。
 
 ## Testing Strategy
@@ -1048,7 +1063,7 @@ impl ShellTarget {
 - `values_tests`: 13 個の `target` ごとの単位・個数・2 つ目の省略・`default`、`alpha` の `1.5`・`150%`・`-10%`、`0200` の綴り（3.1〜3.11）。
 - `definition_tests`・`definition_unusable_tests`: 点が `target` より前、`50%` と `50.0%`、端の補い、形の 3 段の順、`cubic-bezier(…)` のカンマ、`image` の `a, b.png` の綴り、`shared` と回数、同じ行が 2 つ、使えない定義の 4 つの理由（1.3〜1.12、3.9、3.12〜3.14、4.1〜4.14、5.1〜5.3）。
 - `table_tests`: 合成と書き並べた参照が同じ値になる、循環（自分だけ・2 つ・入れ子の中）の件数が定義の順に依らない、1 万段の合成が終わる、各段が次を 2 度含む 60 段の合成で `defs` が 1 つ、`expand_within` が残りちょうどで `Ok`・1 つ足りないと、止めるまでに見た数の `Err`、小さな図の全部の並びで「全部並べてから最後を残す」素朴な手順と一致する、`hop`・`swing` の記録が 0 件で、同じ文字をシェルに書いた値と等しい（6.1〜6.8、7.1〜7.6）。
-- `applied_tests`: 組の効く範囲、`--keyframe,A,--keyframe,--delay,200ms` で A に遅れが付かない、名前の無い・読めない・重なった・前に在るオプション、`shared` の定義だけオプションを捨てる、描けない語の行で記録 0 件。頭が大文字のサーフェスと `animation*` の行が 1 件ずつ、`animation10.Name` は 0 件。上限を超える参照の行は `TooManyApplied` が 1 件で、固有名と変形の中心が残り、後の小さな行は使われる。上限ちょうどは全部使われる。上限を越えた行でも、空の名前の欄とオプションの記録は残る。断った行が続いても、断った行の合計が上限と行 1 つ分を越えない。その合計が上限に届いた後は、小さな合成の行も `TooManyApplied` が 1 件で、固有名と変形の中心が残り、合成でない定義だけの行は使われる。大きすぎる合成を直に書いた行は、断った行の合計をほとんど使わない。合成から届いた長い名前は、どの行の記録でも 64 字で切れ、頭の 64 字が同じ 2 つの名前は 2 つとも残る（8.1〜8.20、5.4、5.5、9.6、10.7、12.6）。
+- `applied_tests`: 組の効く範囲、`--keyframe,A,--keyframe,--delay,200ms` で A に遅れが付かない、名前の無い・読めない・重なった・前に在るオプション、`shared` の定義だけオプションを捨てる、描けない語の行で記録 0 件。頭が大文字のサーフェスと `animation*` の行が 1 件ずつ、`animation10.Name` は 0 件。上限を超える参照の行は `TooManyApplied` が 1 件で、固有名と変形の中心が残り、後の小さな行は使われる。上限ちょうどは全部使われる。上限を越えた行でも、空の名前の欄とオプションの記録は残る。断った行が続いても、断った行の合計が上限と行 1 つ分を越えない。オプションを何千個も間違えた長い 1 行でも、記録は種類ごとに 1 件で、文の長さの合計は行の長さの数倍に収まる。座標の欄にオプションが在る行は 1 件で、座標より後ろのオプションは使われる。断った行の合計が上限に届いた後は、小さな合成の行も `TooManyApplied` が 1 件で、固有名と変形の中心が残り、合成でない定義だけの行は使われる。大きすぎる合成を直に書いた行は、断った行の合計をほとんど使わない。合成から届いた長い名前は、どの行の記録でも 64 字で切れ、頭の 64 字が同じ 2 つの名前は 2 つとも残る（8.1〜8.20、5.4、5.5、9.6、10.7、12.6）。
 
 **畳み込み（`fold_tests`・`fold_own_tests`）**
 - `element2,--name,腕` の後に `element1,--name,腕` を書くと element2 が採られる。追記とのあいだでも同じ（11.1、11.2）。
@@ -1064,7 +1079,7 @@ impl ShellTarget {
 - 相手と自前の element に同じ固有名が在ると相手が採られ、自前の行に警告が 1 件（16.4）。置き換えたサーフェスに、相手の参照が残らない（16.5）。
 - 相手がさらに借りた先のサーフェスでも、書いたシェルの表で引ける（16.2）。
 - 相手の書き間違い 1 行が、sakura と kero の両方から何枚借りても `debug!` 1 件で、フォルダと行の番号を持つ。`warn!` は 0 件（16.6）。
-- 自前だけで上限を使い切ると、相手の行が `TooManyApplied` になり、自前の行は全部使われる（16.7）。
+- 自前だけで上限を使い切ると、相手の行が `TooManyApplied` になり、自前の行は全部使われる。相手が行を読む段で上限を使い切っても、自前のサーフェス自身の行は使われる。相手の列が先に並んでいても、自前の列の分が先に取られる。両方の行が在る列では、越えた側の参照だけが無くなる（16.7。割り当てを通す項は `fold_own_tests` に置く）。
 
 **文法と読み込み**
 - `keyframe_grammar_tests`: 文法の 2・3・5 章の例を、要件 15.3 の補いだけを足して書き写し、記録が 0 件。7 章の表のうち読むだけで起きる間違いを 1 つずつ書き、記録が 1 件ずつ（15.3、15.4）。
@@ -1077,8 +1092,8 @@ impl ShellTarget {
 ## Performance & Scalability
 
 - キーフレームの行が 1 つも無いシェルでは、`KeyframeFold` を作らない。増える手間は、字句の段で行の番号と原文の借用を並べる分と、`hop`・`swing` を読む分だけになる。
-- 参照の値の数は、倍々には増えないが、最悪で（組の数）×（定義の数）になる。element とアニメーションの参照は行ごとに 1 つを `Arc` で分け合うので、サーフェスの数は掛からない。サーフェス自身の参照は、当たるブレスの列が違うサーフェスごとに 1 つ増える（列が同じサーフェスは分け合う）。合計は `MAX_EXPANDED_NAMES` で抑える。借りたサーフェスでも、読む段と値は書いたシェルのブレスごとに 1 つで、写しの数は掛からない。`AppliedKeyframe` を欄の大きさから 96 バイトと見積もると、使い切っても約 13 MB になる。測ると、定義と合成の分も入れて 14.4 MB 増えた（`research.md` の「読み込みの時間とメモリの測り」）。
-- 目安: 定義 1,000・合成 1,000・参照の行 1,000 のシェルと、上限を使い切るシェルで、読み込みの増える分を 100 ミリ秒より短くする。2026-12-31 に測ると、前者は約 26〜28 ミリ秒だった。後者は上限が 262,144 のとき約 100 ミリ秒で目安に届いたので、上限を 131,072 に下げた。下げた後は約 67 ミリ秒だった。
+- 参照の値の数は、倍々には増えないが、最悪で（組の数）×（定義の数）になる。element とアニメーションの参照は行ごとに 1 つを `Arc` で分け合うので、サーフェスの数は掛からない。サーフェス自身の参照は、当たるブレスの列が違うサーフェスごとに 1 つ増える（列が同じサーフェスは分け合う）。合計は `MAX_EXPANDED_NAMES` で抑える。借りたサーフェスでも、読む段と値は書いたシェルのブレスごとに 1 つで、写しの数は掛からない。`AppliedKeyframe` を欄の大きさから 96 バイトと見積もると、使い切っても約 13 MB、相手と自前がそれぞれ使い切る合成シェルで約 25 MB になる。測ると、定義と合成の分も入れて 14.4 MB 増えた（`research.md` の「読み込みの時間とメモリの測り」）。
+- 目安: 定義 1,000・合成 1,000・参照の行 1,000 のシェルと、上限を使い切るシェルで、読み込みの増える分を 100 ミリ秒より短くする。2026-12-31 に測ると、前者は約 26〜28 ミリ秒だった。後者は上限が 262,144 のとき約 100 ミリ秒で目安に届いたので、上限を 131,072 に下げた。下げた後は約 67 ミリ秒だった。相手の行と自前のサーフェス自身の行がそれぞれ上限を使い切る合成シェルは、机を取らずに試した参考の値で約 77 ミリ秒だった。
 - 目安に収まらないシェルも作れる。1 MB ほどの極端な文面では、読み込みに 0.2〜0.7 秒、10 万文字の名前を 5 万回余り当てると約 3 秒掛かる（測った条件は `research.md` に在る）。
 
 ## 決めたこと（2026-12-23 の設計の話し合い）
@@ -1104,10 +1119,10 @@ impl ShellTarget {
 
 次の 1 つは、2026-12-31 に実装の途中で足した。開発者の確認を待っている。
 
-14. 断った行を解くのに掛けた量も、10 と同じ数で別に抑える（要件 12.6 の後半）。
+14. 断った行を解くのに掛けた量も、10 と同じ数で別に抑える（要件 12.6 の後半）。自前の行は、自前の行が使った量だけで 10 の上限を見る（要件 16.7）。相手の行は、借りた分も足した合計で見る。このため、合成シェルで使った行の合計は、多くても 10 の 2 倍になる。1 つのサーフェスに自前と相手の `keyframe` の行が在るときは、越えた側の参照だけを使わない。
 
 ## 危険
 
-- `shell_target.rs` の余りは 32 行しか無い。つなぎの中身は兄弟のファイルに置く。
+- `shell_target.rs` の余りは 10 行しか無い。つなぎの中身は兄弟のファイルに置く。
 - 借りたサーフェスの element の鍵は、写した後の行の数え方と揃っていないと別の element を指す。相手の行を落とす所を増やすときは、`drop_element` も呼ぶ。
 - 長い名前と多くの行を組み合わせた極端なシェルでは、上限の内でも読み込みに数秒掛かることがある（`research.md` の「読み込みの時間とメモリの測り」の D2）。

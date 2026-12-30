@@ -317,3 +317,4 @@
 - 8.1: 要件 10.3 の「記録を残さない場合」に、`animation*.name` の余った欄は挙がっていない。記録しないことは design.md と 14.2 で決めてあり、コードとテストもそのとおり。文を足すなら要件の側だけ。
 - 8.3: `doc/ukadoc-coverage/briefing-assets.md` の表は調査時点の写しで、始める前から台帳とずれている（実装済み 96・未対応 23 に対し、台帳は 101・18）。この spec では触らない。
 - 8.4: `.kiro/steering/tech.md` の「dola を引く crate」の一覧には、この spec の前から `flele` が無い（`crates/flele/Cargo.toml` は dola を引く）。`crate-tangle-interface` が同じ文を直しているので、ここでは足していない。
+- 最終の検証（1 回目の直し）: 1 行の同じ種類の間違いを 1 件にまとめた。自前の行は、自前が使った量だけで上限を見る。element の行の座標の欄に `--name`・`--keyframe`・`--transform-origin` が在れば `OptionInCoordinates` を残す（正典のオプションだけの行は今までどおり記録しない）。要件 12.6 の文は、「決めたこと」18 の確認が済んでから合わせる。

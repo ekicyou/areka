@@ -1,6 +1,7 @@
 //! キーフレームの読み込みの記録の種類と文言。
 
 use std::collections::HashSet;
+use std::mem::discriminant;
 use std::sync::Arc;
 
 use areka_emo_atlas::SetId;
@@ -36,7 +37,7 @@ pub enum UnusableReason {
 
 /// キーフレームの間違いの種類。
 ///
-/// `Vec<String>` は、1 行の同じ種類の名前をまとめた物。`String` は、オプションか固有名 1 つ。
+/// `Vec<String>` は、1 行の同じ種類の、定義かオプションの名前をまとめた物。`String` は固有名 1 つ。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyframeFault {
     // ブレスと定義
@@ -70,11 +71,13 @@ pub enum KeyframeFault {
     UnusableName(Vec<String>),
     EmptyNameField,
     // 参照の行のオプション
-    OptionUnreadable(String),
-    RepeatedOption(String),
-    UnknownOption(String),
-    OptionBeforeKeyframe(String),
-    OptionNotOverridable(String),
+    OptionUnreadable(Vec<String>),
+    RepeatedOption(Vec<String>),
+    UnknownOption(Vec<String>),
+    OptionBeforeKeyframe(Vec<String>),
+    OptionNotOverridable(Vec<String>),
+    /// element の行の座標の欄に、`--name`・`--keyframe`・`--transform-origin` のどれかが在る。
+    OptionInCoordinates,
     NamelessKeyframe,
     EmptyElementName,
     ReservedName,
@@ -215,25 +218,32 @@ impl KeyframeFault {
                 "その名前を無視します".into(),
             ),
             F::EmptyNameField => ("名前の欄が空な".into(), "その欄を無視します".into()),
-            F::OptionUnreadable(option) => (
-                format!("`{option}` の値が読めない"),
-                format!("`{option}` を無視します"),
+            F::OptionUnreadable(options) => (
+                format!("{} の値が読めない", quoted(options)),
+                format!("{} を無視します", quoted(options)),
             ),
-            F::RepeatedOption(option) => (
-                format!("`{option}` が 2 つ以上ある"),
+            F::RepeatedOption(options) => (
+                format!("{} が 2 つ以上ある", quoted(options)),
                 "後の物を使い、前の物を無視します".into(),
             ),
-            F::UnknownOption(option) => (
-                format!("`{option}` が知らないオプションな"),
+            F::UnknownOption(options) => (
+                format!("{} が知らないオプションな", quoted(options)),
                 "そのオプションを無視します".into(),
             ),
-            F::OptionBeforeKeyframe(option) => (
-                format!("`{option}` が最初の `--keyframe` より前にある"),
-                format!("`{option}` を無視します"),
+            F::OptionBeforeKeyframe(options) => (
+                format!("{} が最初の `--keyframe` より前にある", quoted(options)),
+                format!("{} を無視します", quoted(options)),
             ),
-            F::OptionNotOverridable(option) => (
-                format!("`{option}` が動きの中身で、当てる側から上書きできない"),
-                format!("`{option}` を無視します"),
+            F::OptionNotOverridable(options) => (
+                format!(
+                    "{} が動きの中身で、当てる側から上書きできない",
+                    quoted(options)
+                ),
+                format!("{} を無視します", quoted(options)),
+            ),
+            F::OptionInCoordinates => (
+                "座標の欄に `--name`・`--keyframe`・`--transform-origin` のどれかがある".into(),
+                "そのオプションを使いません。座標を 2 つ書いた後ろに書いてください".into(),
             ),
             F::NamelessKeyframe => (
                 "`keyframe` か `--keyframe` の後ろに名前が無い".into(),
@@ -303,6 +313,39 @@ pub(super) fn names_in_record<S: AsRef<str>>(names: &[S]) -> Vec<String> {
             None => name.to_string(),
         })
         .collect()
+}
+
+/// 1 行の間違いを種類ごとに最初の 1 件にまとめ、オプションの名前をそこへ並べる。
+///
+/// 1 件ごとに行の全文が文言に入るので、オプションの数だけ残すと記録が行の長さの 2 乗で膨らむ。
+pub(super) fn one_per_kind(faults: Vec<KeyframeFault>) -> Vec<KeyframeFault> {
+    let mut kept: Vec<KeyframeFault> = Vec::new();
+    for mut fault in faults {
+        let kind = discriminant(&fault);
+        let Some(first) = kept.iter_mut().find(|first| discriminant(*first) == kind) else {
+            kept.push(fault);
+            continue;
+        };
+        if let (Some(names), Some(more)) = (option_names(first), option_names(&mut fault)) {
+            names.append(more);
+        }
+    }
+    for names in kept.iter_mut().filter_map(option_names) {
+        *names = names_in_record(names);
+    }
+    kept
+}
+
+fn option_names(fault: &mut KeyframeFault) -> Option<&mut Vec<String>> {
+    use KeyframeFault as F;
+    match fault {
+        F::OptionUnreadable(names)
+        | F::RepeatedOption(names)
+        | F::UnknownOption(names)
+        | F::OptionBeforeKeyframe(names)
+        | F::OptionNotOverridable(names) => Some(names),
+        _ => None,
+    }
 }
 
 fn quoted(names: &[String]) -> String {

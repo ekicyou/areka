@@ -81,7 +81,7 @@ impl Assigned {
         elements.map(|(&k, e)| (k, e.name.as_deref())).collect()
     }
 
-    fn element(&self, id: u32, number: u32, nth: u32) -> &TargetKeyframes {
+    pub(super) fn element(&self, id: u32, number: u32, nth: u32) -> &TargetKeyframes {
         &self.surface(id).elements[&key(number, nth)].target
     }
 

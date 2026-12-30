@@ -24,6 +24,11 @@ const PLAY: [&str; 6] = [
 /// 定義の側だけで決まるもの。`--keyframe` の後ろでは、上書きできないものとして読む。
 const DEFINITION_ONLY: [&str; 4] = ["--easing", "--composition", "--option", "--target"];
 
+/// 欄が `--name`・`--keyframe`・`--transform-origin` のどれかか（英字の大小は問わない）。
+pub(crate) fn is_trigger(field: &str) -> bool {
+    TRIGGERS.iter().any(|name| field.eq_ignore_ascii_case(name))
+}
+
 /// `--` で始まる欄から、次の `--` で始まる欄の手前までの範囲（登場順）。
 fn option_ranges<S: AsRef<str>>(fields: &[S]) -> Vec<Range<usize>> {
     let names: Vec<usize> = (0..fields.len())

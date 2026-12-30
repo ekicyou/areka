@@ -214,8 +214,6 @@ pub struct ShellTarget {
     lent: (Arc<Lenders>, LentKeys),
     /// 割り当てたキーフレーム（組む面の表すべてに載せる）。
     keyframes: Arc<ShellKeyframes>,
-    /// キーフレームの読み込みで分かった間違い（記録を出すのは [`load_shell_target`]）。
-    keyframe_issues: Vec<KeyframeIssue>,
 }
 
 // `EmoWorld` は `Debug` を持たないので手で書く（面の表は有無だけを出す）。
@@ -243,7 +241,6 @@ impl std::fmt::Debug for ShellTarget {
             .field("region_masks", &self.region_masks.unreadable())
             .field("lent", &self.lent)
             .field("keyframes", &self.keyframes)
-            .field("keyframe_issues", &self.keyframe_issues)
             .finish()
     }
 }
@@ -560,7 +557,7 @@ fn load_shell_target_with(
 
     let traced_lenders = traced.as_ref().map(|t| &t.0);
     let reading = keyframe::read_keyframes(&keyframes, &shell, traced_lenders, lent_braces);
-    let mut target = build_core(
+    let (mut target, keyframe_issues) = build_core(
         shell,
         reading,
         &boxes,
@@ -587,7 +584,7 @@ fn load_shell_target_with(
                 tracing::warn!("{}", issue.message());
             }
         }
-        log_keyframe_issues(&target.keyframe_issues, traced_lenders, &target.lent.0);
+        log_keyframe_issues(&keyframe_issues, traced_lenders, &target.lent.0);
         if target.ignored_pna != 0 {
             tracing::warn!(
                 shell_dir = %shell_dir.display(),
@@ -732,10 +729,12 @@ pub(crate) fn build_shell_target_with_boxes(
         LoadRecords::Emit,
         AnimationLimits::current(),
     )
+    .0
 }
 
 /// 核の中身（1 本）。`dirs` は絵の組ごとのフォルダと透過の設定（添字は [`SetId`]・0 はシェル自身）、
 /// `writers` はブレスごとの書いたシェルの借り口（[`Woven::writers`]）、`lent` は借り口の表と鍵の表（合成シェルでなければ空）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
+/// 2 つ目に返すのは、キーフレームの読み込みで分かった間違い（記録を出すのは呼び手）。
 #[allow(clippy::too_many_arguments)] // 中の核 1 本の引数。束ねる型は作らない。
 fn build_core(
     shell: Shell,
@@ -748,7 +747,7 @@ fn build_core(
     decoder: &impl ElementDecoder,
     records: LoadRecords,
     limits: AnimationLimits,
-) -> ShellTarget {
+) -> (ShellTarget, Vec<KeyframeIssue>) {
     let images = selection.images;
 
     // 土台に使う画像は面の表を組んで初めて決まる（`element0` が在る面では使わない）。
@@ -817,14 +816,13 @@ fn build_core(
         bake_quiet(&sets, decoder, PackConfig::default())
     };
 
-    ShellTarget {
+    let target = ShellTarget {
         shell,
         images,
         atlas: baked.table,
         bake_errors: baked.errors,
         bake_error_sets: baked.error_sets,
         keyframes: probe.keyframes().clone(),
-        keyframe_issues,
         base_images,
         dangling,
         boxes: box_layout,
@@ -840,7 +838,8 @@ fn build_core(
         world: Some(probe),
         region_masks,
         lent,
-    }
+    };
+    (target, keyframe_issues)
 }
 
 /// シェルのフォルダ**直下**の**ファイル**の名前を 1 回の走査で集める。

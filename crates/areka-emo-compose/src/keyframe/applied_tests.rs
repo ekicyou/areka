@@ -206,11 +206,11 @@ fn play_options_before_the_first_group_are_dropped() {
     let (row, faults) = element("--Delay,1s,--time,x,--keyframe,A");
     assert_eq!(names(&row), ["A"]);
     assert_eq!(row.applied[0].options(), &PlayOptions::default());
-    let before = |name| F::OptionBeforeKeyframe(s(name));
-    assert_eq!(faults, [before("--Delay"), before("--time")]);
+    let before = |names: &[&str]| F::OptionBeforeKeyframe(list(names));
+    assert_eq!(faults, [before(&["--Delay", "--time"])]);
 
     let (_, faults) = element("--name,腕,--delay,1s");
-    assert_eq!(faults, [before("--delay")]);
+    assert_eq!(faults, [before(&["--delay"])]);
 }
 
 #[test]
@@ -218,15 +218,15 @@ fn the_motion_itself_cannot_be_overridden() {
     let (row, faults) =
         element("--keyframe,A,--easing,linear,--Composition,add,--option,shared,--target,x");
     assert_eq!(names(&row), ["A"]);
-    let fixed = |name| F::OptionNotOverridable(s(name));
+    let fixed = |names: &[&str]| F::OptionNotOverridable(list(names));
     assert_eq!(
         faults,
-        [
-            fixed("--easing"),
-            fixed("--Composition"),
-            fixed("--option"),
-            fixed("--target")
-        ]
+        [fixed(&[
+            "--easing",
+            "--Composition",
+            "--option",
+            "--target"
+        ])]
     );
 }
 
@@ -236,11 +236,8 @@ fn unreadable_options_are_dropped_and_the_names_still_apply() {
     assert_eq!((names(&row), delays(&row)), (vec!["A"], vec![delay(1.0)]));
     assert_eq!(row.applied[0].options().time, None);
     assert_eq!(row.transform_origin, None);
-    let unreadable = |name| F::OptionUnreadable(s(name));
-    assert_eq!(
-        faults,
-        [unreadable("--transform-origin"), unreadable("--time")]
-    );
+    let unreadable = |names: &[&str]| F::OptionUnreadable(list(names));
+    assert_eq!(faults, [unreadable(&["--transform-origin", "--time"])]);
 }
 
 #[test]
@@ -254,14 +251,10 @@ fn the_last_of_repeated_options_wins() {
         read_transform_origin(&list(&["2", "3"])).ok()
     );
     assert_eq!(delays(&row), [delay(2.0)]);
-    let repeated = |name| F::RepeatedOption(s(name));
+    let repeated = |names: &[&str]| F::RepeatedOption(list(names));
     assert_eq!(
         faults,
-        [
-            repeated("--name"),
-            repeated("--transform-origin"),
-            repeated("--delay")
-        ]
+        [repeated(&["--name", "--transform-origin", "--delay"])]
     );
 
     let (row, faults) =
@@ -270,10 +263,9 @@ fn the_last_of_repeated_options_wins() {
     assert_eq!(
         faults,
         [
-            repeated("--name"),
+            repeated(&["--name", "--transform-origin"]),
             F::EmptyElementName,
-            repeated("--transform-origin"),
-            F::OptionUnreadable(s("--transform-origin"))
+            F::OptionUnreadable(list(&["--transform-origin"]))
         ]
     );
 }
@@ -351,7 +343,7 @@ fn shared_definitions_drop_the_options_but_keep_the_origin() {
     assert_eq!(element("--keyframe,S,--keyframe,A,--delay,1s").1, []);
     assert_eq!(
         element("--keyframe,S,--delay,x").1,
-        [F::OptionUnreadable(s("--delay"))]
+        [F::OptionUnreadable(list(&["--delay"]))]
     );
 }
 
@@ -367,9 +359,8 @@ fn surface_and_animation_rows_read_the_same_groups_but_take_no_name() {
         assert_eq!(
             faults,
             [
-                F::UnknownOption(s("--name")),
-                F::UnknownOption(s("--clipping")),
-                F::OptionNotOverridable(s("--easing")),
+                F::UnknownOption(list(&["--name", "--clipping"])),
+                F::OptionNotOverridable(list(&["--easing"])),
             ]
         );
     }
@@ -428,8 +419,8 @@ fn an_over_limit_row_keeps_the_records_that_do_not_depend_on_its_definitions() {
     assert_eq!(
         *faults,
         [
-            F::OptionNotOverridable(s("--easing")),
-            F::OptionUnreadable(s("--delay")),
+            F::OptionNotOverridable(list(&["--easing"])),
+            F::OptionUnreadable(list(&["--delay"])),
             F::EmptyNameField,
             F::NamelessKeyframe,
             F::ExtraFields,
@@ -633,6 +624,52 @@ fn balloon_and_miscased_rows_are_one_record_each_and_never_applied() {
     for block in blocks {
         assert!(block.elements.is_empty() && block.own.is_empty() && block.animations.is_empty());
     }
+}
+
+#[test]
+fn a_row_leaves_one_record_per_kind_however_many_options_are_wrong() {
+    let wrong = |at: usize| {
+        format!(",--x{at},1,--Easing,ease,--delay,x,--delay,y,--time,1s,--time,z,--keyframe,A,,A")
+    };
+    let row = "keyframe,A".to_string() + &(0..2_000).map(wrong).collect::<String>();
+    let reading = brace(&row);
+    let unknown: Vec<_> = (0..2_000).map(|at| format!("--x{at}")).collect();
+    let faults: Vec<_> = issues(&reading).into_iter().map(|(_, one)| one).collect();
+    assert_eq!(
+        faults,
+        [
+            F::UnknownOption(unknown),
+            F::OptionNotOverridable(list(&["--Easing"])),
+            F::RepeatedOption(list(&["--delay", "--time"])),
+            F::OptionUnreadable(list(&["--delay", "--time"])),
+            F::EmptyNameField,
+            F::AppliedTwice(list(&["A"])),
+        ]
+    );
+    let messages = reading.issues.iter();
+    let written: usize = messages
+        .map(|one| one.message_in("surfaces.txt", |id| id.to_string()).len())
+        .sum();
+    assert!(written < 8 * row.len(), "{written}");
+}
+
+#[test]
+fn an_option_in_the_coordinate_fields_is_one_record_and_the_rest_of_the_row_is_used() {
+    let rows = [
+        "element0,overlay,a.png,--keyframe,A",
+        "element1,overlay,a.png,10,--NAME,腕",
+        "element2,overlay,a.png,--name,腕,--keyframe,A",
+        "element3,balloon,箱,--transform-origin,1,2",
+    ];
+    let undrawn = "element4,blend-add-glow,a.png,--keyframe,A";
+    let reading = brace(&format!("{}\n{undrawn}", rows.join("\n")));
+    let mut expected = rows.map(|row| (row, F::OptionInCoordinates));
+    expected[3].1 = F::OnBalloon;
+    assert_eq!(issues(&reading), expected);
+    let elements = only_block(&reading.surfaces).elements.iter();
+    let used = elements.filter(|one| !one.target.applied.is_empty());
+    let used: Vec<_> = used.map(|one| (one.number, one.name.clone())).collect();
+    assert_eq!(used, [(2, None)]);
 }
 
 #[test]
