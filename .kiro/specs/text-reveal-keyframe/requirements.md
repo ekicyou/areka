@@ -70,7 +70,7 @@ brief が決めずに残した点は、要件の話し合い（2026-12-30）で�
 #### Acceptance Criteria
 1. While 現れ方の指定が無いか、`none`・`fade`・今の動き・その組み合わせだけで、バルーンに作者の `hop`・`swing` の定義が無いとき, the 文字の層 shall 同じ台本と同じ時刻に、この spec の前と同じ姿と不透明度を求め、同じ画素を描く。今ある `fade`・`hop`・`swing` のテストが、期待する値を変えずに通ることで確かめる。
 2. While 前項の条件が成り立つとき, the 文字の層 shall フレームを起こす時刻と記録を、この spec の前と同じにする。
-3. While バルーンの `descript.txt` にキーフレームのブレスが無いとき, the areka shall バルーンの設定の値と読み込みの記録を、この spec の前と同じにする。
+3. While バルーンの `descript.txt` にキーフレームのブレスが無いとき, the areka shall バルーンの設定の値と読み込みの記録を、`descript.txt` を読むどの所でも、この spec の前と同じにする。
 4. The areka shall 今の `fade`・`none`・`hop`・`swing` の書き方・既定の長さ・小文字の完全一致で読む決まりを変えない。
 5. The areka shall 1〜4 を、時刻を外から与える決定論のテストで固定する。テストは、作者の定義が無いときの `fade`・`hop`・`swing` の姿・不透明度・期限の値を、この spec の前の値と比べる。
 
@@ -146,7 +146,7 @@ brief が決めずに残した点は、要件の話し合い（2026-12-30）で�
 5. When 最後の点の姿が定位置と違う定義が当たっているとき, the 文字の層 shall 書かれた値まで動かし、動きの期限に定位置へ移す。`100%` の値を 0 に直さず、記録もしない。
 6. While `delay` の間で `fill-mode` が `backwards` か `both` のとき, the 文字の層 shall 字を `0%` の値の姿で描く。
 7. While `delay` の間で `fill-mode` が `none` か `forwards` のとき, the 文字の層 shall 字を、その定義を当てていない姿で描く。
-8. When 字に当てた定義の `fill-mode` が `forwards` か `both` のとき, the 文字の層 shall 動きの期限の後に値を残さず、記録もしない。`both` は `backwards` と同じに効かせる。
+8. When 字に当てた定義の `fill-mode` が `forwards` か `both` のとき, the 文字の層 shall 動きの期限の後に値を残さず、記録もしない。期限の前の `delay` の間と `iteration-delay` の間は、文法の表のとおりに効かせる。
 9. If 字に当てた定義が `iteration-count,infinite` のとき, then the 文字の層 shall その定義だけを無視して記録し、合成の残りの定義は動かす。
 10. If 字に当てた定義の `iteration-delay` が範囲で書かれていて、回数が 2 以上のとき, then the 文字の層 shall その定義だけを無視して記録し、合成の残りの定義は動かす。同じ台本からいつも同じ表示を得るためである。
 11. When 合成の中の定義の長さが違うとき, the 文字の層 shall 先に終わった定義を当てていないときの値に戻し、残りの定義を続ける。
