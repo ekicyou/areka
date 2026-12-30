@@ -12,7 +12,7 @@
 
 ### Goals
 
-- 要件 1〜10 を満たす。ただし 4.7 のテストと 2.10 の片方は、要件に書かれたとおり後から着地する側が受け持つ。
+- 要件 1〜10 を満たす。ただし 1.7、4.7 のテスト、2.10 の片方は、要件に書かれたとおり後から着地する側が受け持つ。
 - 9 つのタグを含まない台本では、合図の列も字の位置と時刻も今と同じにする。
 - SSP で測って仮の答えが違ったとき、直す所が 1 か所で済むようにする。
 
@@ -143,7 +143,7 @@ crates/areka/src/runtime_tests/talk_flow_tests.rs        # 台本から字・窓
 | `areka-emo-text/src/scroll_marker.rs` | 318 → 425 | `Hold` と、停止の間の決まり |
 | `areka-emo-text/src/actor_scroll.rs` | 217 → 285 | 停止・解除・終わりの口、引数の読みと警告 |
 | `areka-emo-text/src/actor.rs` | 888 → 896 | 層に 1 つの停止の印、`apply_cue` から口を呼ぶ |
-| `areka-emo-text/src/actor_held.rs` | 164 → 165 | `release_talk` から終わりの口を呼ぶ |
+| `areka-emo-text/src/actor_held.rs` | 164 → 165 | `TalkEnded` の腕から終わりの口を呼ぶ |
 | `areka-emo-text/src/actor_append.rs` | 136 → 138 | 追記の始まりで停止を捨てる |
 | `areka-emo-text/src/actor_present.rs` | 962 → 965 | 停止中に初めて使う場所を止めて始める 1 行だけ |
 | `areka-emo-text/src/actor_fade.rs` | 150 → 160 | 描画範囲の遠辺を超えた字を動かさない |
@@ -207,6 +207,7 @@ stateDiagram-v2
 | 1.4 | 残した字の行を変えない | NoWrapState | 字が `no_wrap` を持つ |
 | 1.5 | タグを字にしない | TagDecode, VerbatimLexer | 腕が在る |
 | 1.6 | `\e` の後ろは働かない | ScriptCompile | 今の `break` |
+| 1.7 | `\![embed]` の続きへ引き継ぐ | ScriptCompile, NoWrapState, ScrollHold | 「相手の文書へ足す文」 |
 | 2.1 | `\_s` は 0 と 1 | TalkFlow | `Speakers::apply` |
 | 2.2 | 並べた番号・重なりは 1 回 | TagDecode | `SyncSpeech::Group` |
 | 2.3 | 同じ時刻・組の外へ出さない | ScriptCompile, ChunkAlign | `everyone`・合図 `\_s` |
@@ -239,6 +240,7 @@ stateDiagram-v2
 | 4.8 | 読めない引数 | TagDecode, TalkFlow | `BaseWait::Unreadable`・警告 |
 | 4.9 | `\__w[animation,ID]` は今のまま | TagDecode | 素通しの腕 |
 | 4.10 | `--event` の止まりは数えない | ScriptCompile | 今の `WaitForRelease` は `offset` を進めない |
+| 4.11 | パラレルの流れの中 | TalkFlow, ScriptCompile | 流れごとの `WaitBase` |
 | 5.1 | 離れる距離 | PartnerStep | `partner_left` |
 | 5.2 | 空きを 0 にする | PartnerStep | 同上 |
 | 5.3 | 接していれば動かない | PartnerStep | 同上（`None`） |
@@ -288,14 +290,14 @@ stateDiagram-v2
 |-----------|-------|--------|--------------|-------|
 | VerbatimLexer | parsers | 素通しの区間を切り出す | 1.5, 7.1–7.3, 7.5–7.8, 8.5 | `lexer.rs` |
 | TagDecode | parsers | 命令と印にする | 1.5, 2.2, 2.13, 2.14, 4.8, 4.9, 7.4, 7.6, 8.8 | `model.rs`・`decode.rs` |
-| TalkFlow | sakura | 話し手の組と待ちの基準 | 2.1, 2.7–2.9, 2.13, 4.1, 4.2, 4.4, 4.5, 4.7, 4.8, 7.6 | `talk_flow.rs`・`drive.rs` |
-| ScriptCompile | sakura | 合図の列 | 1.1, 1.2, 1.6, 2.3–2.6, 2.10, 2.11, 4.1, 4.3, 4.6, 4.10 | `compile.rs`・`contract.rs` |
+| TalkFlow | sakura | 話し手の組と待ちの基準 | 2.1, 2.7–2.9, 2.13, 4.1, 4.2, 4.4, 4.5, 4.7, 4.8, 4.11, 7.6 | `talk_flow.rs`・`drive.rs` |
+| ScriptCompile | sakura | 合図の列 | 1.1, 1.2, 1.6, 1.7, 2.3–2.6, 2.10, 2.11, 4.1, 4.3, 4.6, 4.10, 4.11 | `compile.rs`・`contract.rs` |
 | StrictPoints | sakura | 検出点と文面 | 2.13, 8.3, 8.4, 8.6 | `strict.rs` |
 | ChunkAlign | emo-text, seriko | 組の次の字を塊の頭から始める | 2.3, 2.12 | `state_append.rs`・`talk.rs`・`looper_trigger.rs` |
-| NoWrapState | emo-text | 折り返さない区間と字の印 | 1.2–1.4, 3.4, 3.7, 3.8 | `state.rs`・`state_append.rs` |
+| NoWrapState | emo-text | 折り返さない区間と字の印 | 1.2–1.4, 1.7, 3.4, 3.7, 3.8 | `state.rs`・`state_append.rs` |
 | NoWrapLayout | emo-text | 印のある字を折り返さずに置く | 3.1–3.3, 3.5, 3.6 | `segment.rs`・`layout_scan*.rs`・`layout_line_ops.rs` |
 | MotionStop | emo-text | 描画範囲を超えた字を動かさない | 3.3 | `actor_fade.rs` |
-| ScrollHold | emo-text | 自動の送りの停止 | 1.1–1.3, 6.1–6.10 | `scroll_marker.rs`・`actor*.rs` |
+| ScrollHold | emo-text | 自動の送りの停止 | 1.1–1.3, 1.7, 6.1–6.10 | `scroll_marker.rs`・`actor*.rs` |
 | PositionHold | runtime | `\4`・`\5` を預からない | 5.11 | `move_cue.rs`・`frame/move_hold.rs` |
 | PartnerStep | runtime | 行き先の計算（純粋） | 5.1–5.5, 5.10 | `frame/partner_step.rs` |
 | PartnerApply | runtime | 材料を集めて当てる | 5.6–5.9, 5.11, 5.12 | `frame/partner_step.rs`・`frame/drain_resnap.rs` |
@@ -526,7 +528,7 @@ impl TextLayerRuntime {
 - `marker_visibility` の下の矢印は「手動の位置が自動の先頭より前」に、`has_hidden_lines` は「自動の先頭が 0 より大きい」に替える。`Off` では手動の位置がいつも自動の先頭より前なので、どちらも今と同じ答えになる。
 - `disable`: 層の印を立て、文字の状態を持つ全部の場所を、合図の発火時刻に見える字の数で `hold` にする。先に届いた字だけが状態に在るので、同じ時刻の後ろの字は数に入らない。印が立っている間に初めて提示する場所は `held_from_start` で始める。
 - `enable`: 印を倒し、全部の場所を `drop_hold` にして手動の位置も捨てる。止まっていなくても同じに働く。
-- 台本の終わり: `release_talk` が印を倒し、`On` の場所を `end_hold(届いている字の数)` にする。印が立っていて、まだ 1 度も提示していない場所（最初の字と終わりが同じフレームに入った場所）は、`Ending { glyphs: 0, until: 届いている字の数 }` で作る。中断と置き換えでも同じ印 `TalkEnded` が届く。
+- 台本の終わり: `TalkEnded` を受けた所が（`release_talk` と一緒に）印を倒し、`On` の場所を `end_hold(届いている字の数)` にする。印が立っていて、まだ 1 度も提示していない場所（最初の字と終わりが同じフレームに入った場所）は、`Ending { glyphs: 0, until: 届いている字の数 }` で作る。中断と置き換えでも同じ印 `TalkEnded` が届く。
 - `ClearAll` は印を倒し、`drop_hold` の後に今の `forget_all_manual` を呼ぶ。`begin_append` は印を倒して `drop_hold` だけを呼ぶ（手動の位置は、字が増えたときに今の決まりで捨てられる）。
 - 第 2 引数が `disable` でも `enable` でもなければ、警告 `autoscroll_unreadable` を残して何もしない。
 - `PlaceScroll` は描き直しの鍵に値で入っているので（`actor_frame_whole.rs:165`）、鍵は足さない。
@@ -596,7 +598,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 
 不変条件:
 
-- 話し手の組は空でなければ重なりが無い。合図 `\_s` の引数はその組に等しく、開きと閉じは台本ごとに必ず対になる。同じ組の `\_s` が閉じを挟まずに続くのは、そろえ直しである。
+- 話し手の組は空でなければ重なりが無い。合図 `\_s` の引数はその組に等しく、どの台本でも、開いた区間は最後に必ず閉じで終わり、組の替えでは閉じを挟まない。例外は `\![embed]` の継ぎ目で、区切りのトークは閉じを補わず、続きが同じ組の `\_s` から始まる。同じ組の `\_s` が閉じを挟まずに続くのは、そろえ直しである。
 - 折り返さない字は `SegmentPlan` のどの塊にも入らない。「全部の字を塊が覆う」という今の説明を「折り返す字の全部を」に直す。
 - `Hold` が `Off` のとき、手動の位置は今と同じく自動の先頭より前に在る。
 
@@ -673,14 +675,15 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | `.kiro/specs/backlog-canon-store/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「1 行の形」と、`\_s`・`\_n` を `voice_marks` に数えることを、相手のタスクとして書き足す（申し送りの漏れを防ぐ） | 2.10 |
 | `.kiro/specs/completed/balloon-break-position/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「中断位置の控え」を相手のタスクとして書き足す | 2.3 |
 | `.kiro/specs/` の `range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting`・`script-impact-tiers`・`overlap-offscreen-events` の `tasks.md` | 相手がまだ実装されていないときだけ。下の表の「相手がすること」を相手のタスクとして書き足す | 10.3 |
+| `.kiro/specs/sakura-embed-directive/` の `tasks.md` | 相手がまだ実装されていないときだけ。下の「相手の文書へ足す文」を相手のタスクとして書き足す | 1.7 |
 | `.kiro/specs/click-wait-tag/` の `tasks.md`（無ければ `brief.md`） | 相手がまだ実装されていないときだけ。`\x` の腕の 1 行とテストを書き足す | 4.7 |
-| `doc/compat-architecture.md` §8 | 決定 1〜16 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
+| `doc/compat-architecture.md` §8 | 決定 1〜16 と 20 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
 
 点を足すコミットで、文書の表と数も一緒に変える（`strict_judges_tests.rs` が表を読む）。
 
 ## ほかの spec との合わせ方
 
-2026-12-23 の `origin/main`（`8c6bf97`）で、`click-wait-tag`・`anim-script-control`・`seriko-script-triggers` は `brief.md` だけ、`parallel-visual-script`・`sakura-time-directives`・`talk-fast-forward` は暫定の設計だけである。
+2026-12-23 の `origin/main`（`8c6bf97`）で、`click-wait-tag`・`anim-script-control`・`seriko-script-triggers` は `brief.md` だけ、`parallel-visual-script`・`sakura-time-directives`・`talk-fast-forward` は暫定の設計だけであった。下の表のうち、`script-impact-tiers`・`parallel-visual-script`・`sakura-embed-directive` の行は 2026-12-30 に書き直した。ほかの行は着手のときに引き直す。
 
 | 相手（状態） | 相手が先に着地していたら | この spec が先なら、相手がすること |
 |---|---|---|
@@ -693,11 +696,12 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | `balloon-canon-residue`・`balloon-markers`・`balloon-directional-offset-keys`（設計済み） | `drain_resnap.rs` の行数を測り直す。`ShownRatioSource` と `actor_scroll.rs` は別の所を触るので、並べて足す | 同じ |
 | `balloon-font-file`（設計済み） | 重なる所は無い（字の項目と配置の決まりを変えない） | 同じ |
 | `balloon-break-position`（設計済み） | 中断位置の控えを下の「中断位置の控え」のとおりに直す。空の台本では `marks` も空にする | 同じ形で控えと `text_char_ends` を書く |
-| `script-impact-tiers`（設計済み） | 段を引く `impact_of` の `match` に、`SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）を足す。`\_n`・`\4`・`\5` は運搬名の頭の `\` を除いた鍵に当たるので、何も足さない。閉じの無い素通しの区間は、同設計の「閉じていない」と同じに段なしとする | 同じ腕を足す（コンパイルが止める）。段は同 spec の表に在る |
+| `script-impact-tiers`（着地済み） | 段を引く `impact_of` の `match` に、`SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）を足す。`\_n`・`\4`・`\5` は運搬名の頭の `\` を除いた鍵に当たるので、何も足さない。閉じの無い素通しの区間は字の命令なので、字と同じ「低」のままにする（表のテストが「低」を求める） | — |
 | `overlap-offscreen-events`（設計済み） | `settle_until` が着かせた移動の終わりも、今と同じ置き場に積み、`EndedMoves` の道で送る。`\4`・`\5` は瞬時なので `in_motion` に数えない | `settle_until` の後の終わりも同じ道に載せる |
 | `timer-raise-directives`（設計済み） | `consumer_ledger.rs` と見本に行を並べて足す | 同じ |
 | `click-wait-tag`（brief） | `\x` の腕に `WaitBase::reset(offset)` を 1 行足し、4.7 のテストを書く。続いた後に `Speakers` をスコープ 0 へ切り替える所も合わせる | 左の 1 行とテストを相手が書く |
-| `parallel-visual-script`（暫定） | `Speakers` と `WaitBase` を主の流れの物として持つ。区間の中の `\_s`・`\_n`・`\4`・`\5`・`\__w` は、向こうの「区間に書けない物」に足す | 同じ |
+| `parallel-visual-script`（着地済み） | `Speakers` は主の流れの物として持ち、区間の出入りで脇へ置いて戻す。`WaitBase` は流れごとに持ち、その流れの始まりを 0 とする（主の値は、区間の間は脇へ置く）。区間の中の `\__w[時間]`・`\__w[clear]` は当てる。`\_s`・`\_n`・`\4`・`\5`・`autoscroll` は読み捨てる | — |
+| `sakura-embed-directive`（設計済み） | 下の「相手の文書へ足す文」と同じ中身を、この spec が足す | 下の「相手の文書へ足す文」のとおり |
 | `sakura-time-directives`（暫定） | `\__w` の残りを `Pace::wait_ms` に、組の字の長さを `Pace::text_ms` に通す。同設計の問い「`\__w` を入れるか」は、この spec が持つことで閉じる | `Pace` を入れるときに 2 か所を通す |
 | `anim-script-control`（brief） | `\__w[animation,…]` は向こうの命令が読む。`WaitFromBase` の腕は、第 1 引数が `animation` でないときだけを受け持つ | `decode_tag` の `\__w` の腕の `animation` の枝を埋める |
 
@@ -713,6 +717,16 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 - `BacklogLine` の `scope` と `surface` を、話し手の列 `speakers: Vec<BacklogSpeaker { scope, surface }>` に替える。ふつうの行は 1 人、同時発話の行は組の順に全員。
 - 受け口は合図 `\_s` の引数を今の組として覚える。組が在る間は、組の先頭のスコープの字・改行・区切りだけを読み、ほかの一員の同じ合図を捨てる。`\q` の題は今のスコープの行に足す。
 - 同じ組の `\_s` が閉じを挟まずに続いたら、行を分けない。
+
+**相手の文書へ足す文**（`sakura-embed-directive`・要件 1.7）: 2 本のうち後から実装する側が、次のとおりに足す。先に着地するこの spec の側では、何も作らない。
+
+> `talk-flow-tags` の `\_s`・`\_n`・`\![set,autoscroll,disable]` は、フォントなどと同じに継ぎ目で引き継ぐ（作者の台本は 1 本である）。`\__w` の基準は、今の決めのまま続きの始まりで振り出しに戻る。
+>
+> - `\_s`: `SeamState` に、開いている話し手の組 `speakers: Vec<u32>`（空なら区間の外）を足す。区切りのトークは、組を閉じる合図を補わない。続きは `Speakers` をその組と `scope` から始め、組が空でなければ、追記の合図の次に、組の番号を引数に持つ合図 `\_s` をもう 1 度出す（次の字を塊の頭からそろえる）。名指しの合図は出し直さない。出し直した合図は、strict の控えでは追記の合図と同じく位置なしにする。組を閉じないまま続きが終われば、今の決まりで閉じを補う。
+> - `\_n`: 入切は文字の層が持つので、`SeamState` に欄は要らない。`begin_append` が `take_seam` の答えを `apply_append` へ渡し、真の時は折り返さない区間の入切を戻さない。
+> - `autoscroll`: `begin_append` は、`take_seam` が真の時に `drop_autoscroll_hold` を呼ばない。停止を解く `end_autoscroll_hold` は `TalkEnded` の腕だけが呼ぶので（`release_talk` の中には無い）、`note_talk_continues` では呼ばない。
+> - 継ぎ目の印が無い追記（`\C`）では、今のとおり 3 つとも引き継がない。続きが始まる前に閉じられた時は、補われた追記の合図で、普通の `\C` と同じに解ける。`take_seam` は読むと印を下ろすので、`begin_append` の中で 1 回だけ呼び、答えを 3 つで分け合う（アンカー・`\_n`・`autoscroll`）。
+> - テスト（時刻は手で刻む）: ⑴ `\_sあ\![embed,OnX]う\_sえ` に「い」が返ると、「あ」「い」「う」が 2 人に同じ時刻で、「え」が今のスコープだけに出る。返事が無くても「う」が 2 人に出る。⑵ `\_nあ\![embed,OnX]う\_nえ` に長い返事が返っても折り返されず、「え」から折り返す。先読みの全文と届いた字の印が一致する。⑶ 停止したまま継ぎ目を越えて字があふれても範囲が動かず、最後の続きの終わりで停止が解ける。⑷ 普通の `\C` では 3 つとも引き継がない。⑸ 続きの中の `\__w[500]` が、続きの始まりから 500 ms 待つ。
 
 ## 着手のときの確かめ
 
