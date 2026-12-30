@@ -211,7 +211,8 @@ tools/sstp-send.ps1                # 要求のファイルを送り、応答の�
 | `kanade/schedule/sstp.rs` | 408 | `SstpAsk` の欄・応答に台本が無いときの切り替え・post の見分けの直し | 1 |
 | `kanade/schedule/{types,mod,translate,wait_queue,talk_spoken,script_log}.rs` | 486・831・356・99・72・82 | 結果の置き場・種類の語・切り替えたときの出どころ | 1 |
 | `kanade/schedule/events.rs`・`events_allowed.rs` | 815・200 | `on_sstp_break`・`unique_id`・種類の語から作る Reference1、許可の 2 行 | 1・2 |
-| `kanade/schedule/balloon_events.rs` | 372 | 名前の選び分け | 1 |
+| `kanade/schedule/{talk_origin,steady_choice_script}.rs` | 61・61 | 控えの種類の語と印の値を、選択肢の `script:` の続きへ写す | 1 |
+| `kanade/schedule/balloon_events.rs` | 372 | 名前の選び分け・`ShownTalk` に種類の語（と印の値）の控え | 1 |
 | `kanade/private_event.rs` | 37 | `OnSSTPBreak`・`uniqueid` | 1・2 |
 | `kanade/schedule/boot.rs` | 372 | `uniqueid` の NOTIFY | 2 |
 | `talk/{origin,meta,spoken}.rs` | 204・85・78 | SSTP の出どころの定数 3 つ・`TalkSender::Sstp`・`SpokenKinds` | 1 |
@@ -711,6 +712,8 @@ pub enum SstpOutcome {
 - `is_external_treated` は、`NotOwned` ならレベルが `local` でも真になる（`talk/origin.rs:192`）。9.8 は値を入れるだけで満たせる。
 - post の見分け（`kanade/schedule/sstp.rs:228`）は、`SenderName::Areka` でなく `TalkSender::Runner` で行う形に直す。上の表の 3 行目が `areka` を名乗るためである。
 - `SpokenKinds` は `sstp_send_owned` を `sstp_send`・`owned`・`remote` に分ける。`communicate` は `ghost-communicate` と同じ欄とする。値は `SstpAsk` が持ち、`talk_spoken::seal` の MCP の名前との比べはやめる。`OnTranslate` の Reference1 も同じ値から作る。並びは `communicate`・`sstp-send`・`owned`・`remote`・`notranslate` である。
+- **続きの台詞は、元の台詞と同じ 1 本として扱う。**対象は、選択肢の `script:` の続きと、`\![embed]` の続き（`sakura-embed-directive`）である。`ShownTalk` に再生を始めた台詞の種類の語を控え、続きを始める所で `notranslate` を除いて写す。選択肢の続きでは `talk_origin::of_shown` が送り手と一緒に返す。これが無いと、名前との比べをやめたときに、MCP の `sakurascript` の続きから `sstp-send,owned` が消える。返事でレベルが下がっても、語は変えない。許す・断るの判断には、語でなくレベルと `ScriptOrigin` を使う。
+- 印の値（`meta.sstp`）も、同じ 2 つの続きへ同じ控えから写す。
 - MCP の `sakurascript` は `sstp-send,owned` のまま、post は Reference1 だけ `sstp-send,owned`、喋りの知らせは空のまま変えない。
 
 | SSTP の台本 | 種類の語 |
@@ -798,7 +801,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 | spec | 先に着地していれば | この spec が先なら |
 | ---- | ---- | ---- |
 | `crate-tangle-interface` | この文書の名前のまま書く | 下の対応表の今の名前で書き、同 spec が移す |
-| `balloon-markers` | `SstpAsk::show`・`Waiting::show` に値を入れる | `SstpReceive::show` を持たず、印を渡さない（12.5）。同 spec が `SstpAsk` を直すときに、SSTP の分も埋める |
+| `balloon-markers` | `SstpAsk::show`・`Waiting::show` に値を入れる。続きの台詞へも写す | `SstpReceive::show` を持たず、印を渡さない（12.5）。同 spec が `SstpAsk` を直すときに、SSTP の分も埋め、続きの台詞へも写す |
 | `ghost-communicate` | `AllowCommunicate`・`SpokenKinds::communicate`・`translate_kind`・`Annotated` を使う。`carry_call` の応答も `split_notes` を通ることを確かめる。`marker_show` に、下の「足す文」の SSTP の行をこの spec のコードで足す | `AllowCommunicate` と `communicate` の欄を同じ名前で作る。応答の `Marker` と宛先は読まない |
 | `ghost-uuid` | `RunningUuid::uuid` を `GhostFacts::uuid` に、`Identity::uuid_keys` を一覧に使う | `uuid` は `None`・6 つの命令は 501 |
 | `ghost-fmo` | 識別 ID を `owner_of` に、組の中身を `GetFMO` に使う | FMO の ID は一致しない・`GetFMO` は 501 |
@@ -808,7 +811,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 | `makoto-dll-host` | 翻訳の口を通るので、直す所は無い。`notranslate` と `alwaystranslate` は口を呼ぶかだけを決める | 同じ |
 | `tasktray-ghost-icon`・`tasktray-balloon` | 受け口に合図を 1 つ渡す（`MoveAsync` と同じ形） | 2 つの命令は 501 |
 | `property-catalog-lists` | 使わない | 同じ |
-| `sakura-embed-directive` | kanade の `request_origin.rs`（`of_event` の腕）・`msg.rs`（`EventId`）・`actor.rs`・`schedule/`、`areka-talk` の `meta.rs`・`origin.rs`、`ghost/runtime.rs` が重なるので、同じウェーブで実装しない。`\![embed]` の後の続きの台詞は、同 spec が元の台詞の送り手とレベルを写し、レベルは返事の `SecurityLevel` で下げるので、`OnSSTPBreak` と影響の記録の呼び名は変わらない。種類の語（`meta.kinds`）と印の値（`meta.sstp`）を続きへ写すかは、どちらの設計にも決まりが無い（決めを待つ） | 同じ |
+| `sakura-embed-directive` | kanade の `request_origin.rs`（`of_event` の腕）・`msg.rs`（`EventId`）・`actor.rs`・`schedule/`、`areka-talk` の `meta.rs`・`origin.rs`、`ghost/runtime.rs` が重なるので、同じウェーブで実装しない。`\![embed]` の後の続きの台詞は、同 spec が元の台詞の送り手とレベルを写し、レベルは返事の `SecurityLevel` で下げるので、`OnSSTPBreak` と影響の記録の呼び名は変わらない。種類の語は、`\![embed]` の続きの開始（同 spec の `on_reply`）で、この spec の控えから写す。印の値も、`balloon-markers` が着地していれば同じに写す。まだなら、後に着地する `balloon-markers` が写す | 送り手とレベルは同じ。種類の語は、後に着地する同 spec が下の「足す文」のとおりに写す。印の値は、`balloon-markers` が着地していれば同 spec が、まだなら後に着地する `balloon-markers` が写す |
 
 **今の名前との対応**
 
@@ -853,6 +856,17 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 > - `SpokenKinds` の並びは `break`・`communicate`・`sstp-send`・`owned`・`remote`・`notranslate` とする。`translate_kind` は、`EventId::PassThru` の出どころの `SenderType` に `communicate` が在るときも `communicate` を返し、`owned`・`remote` を後ろに足す。
 > - SSTP の `OnCommunicate` の `Surface` は、`CommunicateHead` でなく `PassThru::with_surface` が運ぶ。
 
+**`balloon-markers`**（design の「KanadeSstpAsk」の節）
+
+> - 続きの台詞は、元の台詞と同じ 1 本として扱う。選択肢の `script:` の続きと `\![embed]` の続きへ、元の台詞の印の値を写す。写さないと、台詞の途中で「from 送り主」が消える。
+> - `sstp-receive` が先に着地していれば、`ShownTalk` の種類の語の控えの隣に `Option<SstpShow>` を足し、`talk_origin::of_shown` から写す。`sakura-embed-directive` も先に着地していれば、同 spec の `on_reply` でも写す。
+
+**`sakura-embed-directive`**（design の「`on_reply` の扱い」の、続きの開始に付ける物の行）
+
+> - 続きの開始の `meta.kinds` へ、`ShownTalk` に控えた種類の語（`sstp-send`・`owned`・`remote`・`communicate`）を写す。`notranslate` は写さない。返事の `SecurityLevel` でレベルが下がっても、語は変えない。許す・断るの判断には、語でなくレベルと `ScriptOrigin` を使う。
+> - `balloon-markers` が着地していれば、`ShownTalk` に控えた印の値を続きの `meta.sstp` へ写す。
+> - どちらも、本 spec と相手のうち、後に着地する側が写す。
+
 **`sakura-time-critical`**（design の「409 の返事」の行）
 
 > - 区間の 409 は、`sstp-receive` の `kanade/schedule/sstp_receive.rs` の `on_receive` が `stage(state) == Stage::Inside` を見て返す。本 spec が後なら、その 1 つの判定を足す。`Starting` では断らない。Owned の要求と `nobreak` の要求も断らない。
@@ -885,7 +899,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 13. `OnSSTPBreak` を SSTP の受け口の台詞だけに送ること。`OnSSTPBlacklisting` を送らないこと。
 14. `EXECUTE` の 501・420・0 件の一覧と理由、`GetVersion` の形、`MoveAsync` のスコープ、`DumpSurface` の範囲と負の座標。
 15. `uniqueid` の時点と形。SHIORI の返事の途中の `SEND` が 408 になること。408 を返した後でも、届いた台本は再生し、`Option: notify` のタグも実行すること。
-16. 種類の語の表。今の行「要求の `SecurityOrigin` の値」と「`OnTranslate` の Reference1」「SSTP との関係」も直す。
+16. 種類の語の表。続きの台詞が、元の台詞の種類の語と印を引き継ぐこと。今の行「要求の `SecurityOrigin` の値」と「`OnTranslate` の Reference1」「SSTP との関係」も直す。
 17. `INSTALL` は 501。
 
 ## Error Handling
@@ -924,7 +938,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 1. **受け口**（`mcp/sstp_conn_tests.rs`）: 同じ番号で SSTP と MCP に答える。1 バイトずつ届く要求。`SEND` でも `POST` でもない行が今までどおり HTTP になる。上限・時間切れ・保つ 2 つの要求・17 本目・間の NUL と空行。途中で止まった接続が在っても MCP が答える（1.1、1.2、1.5、2.7、2.8、2.13、4.1〜4.7）。
 2. **橋**: 時間切れは 408、手放しは 503。MCP の今のテストが 1 つも変わらない（10.6、18.2）。
 3. **運行表と殻**（`kanade/schedule/sstp_receive_tests.rs`・`actor_sstp_receive_tests.rs`）: 台本・イベント・切り替えの 3 つで、始めた台本・翻訳・出どころ・種類の語・応答の台本。`nobreak` の列。`external` の応答。`strict`。運ぶヘッダの往復。普段でない相の `NotAccepted`（起動の途中の `nobreak`＋`\![parallel]` を含む）。値の検査に落ちる依頼を直に渡しても、ゴーストが続き `Invalid` が返る。MCP の台本の後の SSTP の応答に、前の台本が混ざらない（3.3、3.4、7.2〜7.9、8.2〜8.4、9.1〜9.8、10.3）。
-4. **中断**: SSTP・MCP・ゴーストの台詞の 3 つで名前が分かれ、置き換えと閉じでは送らない（11.1〜11.6）。
+4. **中断と続き**: SSTP・MCP・ゴーストの台詞の 3 つで名前が分かれ、置き換えと閉じでは送らない（11.1〜11.6）。選択肢の `script:` の続きが、種類の語と、在れば印の値を引き継ぐ。MCP の `sakurascript` の続きの知らせは、今と同じ `sstp-send,owned` である（9.4、18.2）。
 5. **post と MCP**: 今のテストの期待値を変えずに通る（18.2、18.3）。
 6. **UI の入口**（`app/sstp/*_tests.rs`・偽の kanade）: 420・409・503・500 と、2 体の宛先。`Option: notify` の 6 つのタグと、しないタグ。408 の後に受け付けられたときもタグが動く。`SstpShow` の値（5.10、8.5、8.6、10.2、12.1〜12.5）。
 7. **`EXECUTE`**: 「在る」の命令の中身。書けない名前・空の値・読み取り専用。`DumpSurface` の `prefix` に `..\`・絶対の道・`:` を入れても 1 枚も書かれない（15.2〜15.13）。
