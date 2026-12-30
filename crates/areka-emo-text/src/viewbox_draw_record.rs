@@ -357,8 +357,8 @@ impl ViewboxExecutor {
 
     /// 行 `draw` の帯を塗った絵へ、変換 `world` の下に字を描くときの、覚えた字の絵の使い回しの入力。
     pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2, faces: RowFaces) -> Reuse {
-        let bands = draw.hover.as_ref().map_or(&[][..], |hover| &hover.rects);
-        Reuse::new(&self.pictures, bands, world, faces.edged)
+        let bands: Vec<_> = draw.bands.iter().map(|(rect, _)| *rect).collect();
+        Reuse::new(&self.pictures, &bands, world, faces.edged)
     }
 
     /// 行の範囲の区切り `tile` の絵を、控えから借りて焼く（借りた絵は、`exact` なら区切りと同じ寸で、偽なら右と下が大きいことがある）。
@@ -401,10 +401,8 @@ impl ViewboxExecutor {
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
-        if let Some(hover) = &draw.hover {
-            for rect in &hover.rects {
-                self.dc.fill_rectangle(rect, &hover.fill);
-            }
+        for (rect, fill) in &draw.bands {
+            self.dc.fill_rectangle(rect, fill);
         }
         let options = self.text_draw_options();
         let layout = &draw.layout;

@@ -17,8 +17,8 @@ use crate::bindings::{
 };
 use crate::canvas::ContentCanvas;
 use crate::choice::{
-    ResolvedChoiceStyle, annotate_lines, decorate_canvas, derive_hit_rows, line_bands,
-    to_window_physical,
+    ResolvedChoiceStyle, annotate_lines, choice_paints, decorate_canvas, derive_hit_rows,
+    line_bands, to_window_physical,
 };
 use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, FontCatalog, PROBE_MAX_EXTENT, ResolvedFont, create_text_format};
@@ -200,9 +200,7 @@ fn vertical_band_case(
         let canvas = decorate_canvas(
             base.clone(),
             &segments,
-            Some(seg.ordinal),
-            style,
-            font.color,
+            &choice_paints(&spans, Some(seg.ordinal), &style, font.color),
             &region,
             mode,
             &bands,

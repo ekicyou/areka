@@ -216,7 +216,7 @@ fn hovering_and_leaving_without_a_talk_boundary_keeps_the_pixels() {
                     if let (None, ResidentContent::Choice(choice)) =
                         (hovered, &mut talk.canvas.residents[0].content)
                     {
-                        (choice.hovered, choice.highlight) = (None, None);
+                        Arc::make_mut(&mut choice.segments)[0].paint = Default::default();
                     }
                     let count = talk.show(&Settled);
                     (drawn_and_placed(count), talk.raw(window))

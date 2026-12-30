@@ -4,7 +4,7 @@
 // 座標系: LineChoiceSegment.inline_range は絶対 image px・ChoiceRowSegment.inline_range は
 // resident-local（from_layout がグリフから行内原点を差し引くのと同一原点で変換）。
 
-use super::test_support::{NO_OFFSET, region, region_in, seg, yes_no};
+use super::test_support::{NO_OFFSET, filled, hover_paints, region, region_in, seg, yes_no};
 use super::*;
 
 use crate::canvas::{GlyphRunContent, RegionTransform, Resident, TextEffects};
@@ -51,6 +51,12 @@ fn choice(resident: &Resident) -> &ChoiceLineContent {
     }
 }
 
+/// Choice 住人のセグメントごとの、印を描く結果。
+fn paints_of(resident: &Resident) -> Vec<ChoicePaint> {
+    let segments = &choice(resident).segments;
+    segments.iter().map(|s| s.paint).collect()
+}
+
 /// fixture 実導出の SquareFill スタイル（square 塗り(105,25,25)＋白文字）。
 fn square_fill() -> ResolvedChoiceStyle {
     ResolvedChoiceStyle::SquareFill {
@@ -72,9 +78,7 @@ fn empty_segments_returns_canvas_unchanged() {
     let out = decorate_canvas(
         input.clone(),
         &[],
-        Some(0),
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, Some(0), square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
@@ -82,9 +86,9 @@ fn empty_segments_returns_canvas_unchanged() {
     assert_eq!(out, input, "セグメント空は恒等（無変更）");
 }
 
-// ── hover: 一致行のみ highlight・他行 None ──
+// ── hover: 一致行のみ塗る・他行は空 ──
 
-/// hover=Some(0) → ordinal 0 を持つ行のみ hovered/highlight が付き、他行は None。
+/// hover=Some(0) → ordinal 0 を持つ行のみ描く結果が付き、他行は空。
 #[test]
 fn hover_sets_highlight_on_matching_line_only() {
     let region = region(0, 0, 400, 224);
@@ -96,30 +100,25 @@ fn hover_sets_highlight_on_matching_line_only() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(0),
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, Some(0), square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
     );
-    let l0 = choice(&out.residents[0]);
-    assert_eq!(l0.hovered, Some(0));
     assert_eq!(
-        l0.highlight,
-        Some(HighlightPaint {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        })
+        paints_of(&out.residents[0]),
+        [filled((105, 25, 25), (255, 255, 255))]
     );
-    let l1 = choice(&out.residents[1]);
-    assert_eq!(l1.hovered, None, "hover 対象外の行は hovered None");
-    assert_eq!(l1.highlight, None, "hover 対象外の行は highlight None");
+    assert_eq!(
+        paints_of(&out.residents[1]),
+        [ChoicePaint::default()],
+        "hover 対象外の行は塗らない"
+    );
 }
 
-// ── hover None: セグメントは記録するが highlight は焼かない ──
+// ── hover None: セグメントは記録するが描く結果は空 ──
 
-/// hover=None でもセグメント持ち行は Choice 住人化（セグメント記録・hovered/highlight None）。
+/// hover=None でもセグメント持ち行は Choice 住人化（セグメント記録・描く結果は空）。
 #[test]
 fn hover_none_still_records_segments_without_highlight() {
     let region = region(0, 0, 400, 224);
@@ -131,18 +130,15 @@ fn hover_none_still_records_segments_without_highlight() {
     let out = decorate_canvas(
         input,
         &segments,
-        None,
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, None, square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
     );
     for (i, ordinal) in [(0usize, 0usize), (1, 1)] {
         let c = choice(&out.residents[i]);
-        assert_eq!(c.hovered, None);
-        assert_eq!(c.highlight, None);
         assert_eq!(c.segments.len(), 1);
+        assert_eq!(c.segments[0].paint, ChoicePaint::default());
         assert_eq!(c.segments[0].ordinal, ordinal);
     }
 }
@@ -160,9 +156,7 @@ fn segment_inline_range_is_resident_local_subtracting_line_origin() {
     let out = decorate_canvas(
         input,
         &segments,
-        None,
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, None, square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
@@ -190,9 +184,7 @@ fn decorate_bakes_band_extent_and_offset_into_choice_residents() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(0),
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, Some(0), square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, TEST_OFFSET),
@@ -218,9 +210,7 @@ fn segment_inline_range_vertical_subtracts_top_origin() {
         let out = decorate_canvas(
             input,
             &segments,
-            None,
-            square_fill(),
-            (0, 0, 0),
+            &hover_paints(2, None, square_fill(), (0, 0, 0)),
             &region,
             mode,
             &bands_of(TEST_BAND, NO_OFFSET),
@@ -236,7 +226,7 @@ fn segment_inline_range_vertical_subtracts_top_origin() {
 
 // ── スタイル分岐: NoMarker は hover でも塗らない・Invert は dfc から解決 ──
 
-/// NoMarker: hover 一致でも paint→None ゆえ highlight None（hovered は Some のまま）。
+/// NoMarker: hover 一致でも paint→None ゆえ描く結果は空。
 #[test]
 fn no_marker_style_yields_no_highlight_even_when_hovered() {
     let region = region(0, 0, 400, 224);
@@ -245,16 +235,16 @@ fn no_marker_style_yields_no_highlight_even_when_hovered() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(0),
-        ResolvedChoiceStyle::NoMarker,
-        (0, 0, 0),
+        &hover_paints(2, Some(0), ResolvedChoiceStyle::NoMarker, (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
     );
-    let c = choice(&out.residents[0]);
-    assert_eq!(c.hovered, Some(0), "hover 印は付く");
-    assert_eq!(c.highlight, None, "NoMarker は hover でも塗らない");
+    assert_eq!(
+        paints_of(&out.residents[0]),
+        [ChoicePaint::default()],
+        "NoMarker は hover でも塗らない"
+    );
 }
 
 /// Invert: dfc=(10,20,30)・hover 一致 → 塗り=dfc・文字=各成分 255−c=(245,235,225)。
@@ -266,20 +256,14 @@ fn invert_style_resolves_highlight_from_default_font_color() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(0),
-        ResolvedChoiceStyle::Invert,
-        (10, 20, 30),
+        &hover_paints(2, Some(0), ResolvedChoiceStyle::Invert, (10, 20, 30)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
     );
-    let c = choice(&out.residents[0]);
     assert_eq!(
-        c.highlight,
-        Some(HighlightPaint {
-            fill: (10, 20, 30),
-            text: (245, 235, 225),
-        })
+        paints_of(&out.residents[0]),
+        [filled((10, 20, 30), (245, 235, 225))]
     );
 }
 
@@ -294,9 +278,7 @@ fn two_choices_on_one_line_group_into_one_resident() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(1),
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, Some(1), square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
@@ -306,11 +288,47 @@ fn two_choices_on_one_line_group_into_one_resident() {
     assert_eq!(c.segments.len(), 2, "同一行の 2 ordinal を 1 住人へ集約");
     assert_eq!(c.segments[0].ordinal, 0);
     assert_eq!(c.segments[1].ordinal, 1);
-    assert_eq!(c.hovered, Some(1), "hover 対象 ordinal 1 が住人内にある");
-    assert!(c.highlight.is_some());
+    assert_eq!(c.segments[0].paint, ChoicePaint::default());
+    assert_eq!(
+        c.segments[1].paint,
+        filled((105, 25, 25), (255, 255, 255)),
+        "hover 対象 ordinal 1 が住人内にある"
+    );
 }
 
-/// 折返し跨ぎ（同一 ordinal 0 が 2 行）→ 2 つの Choice 住人・hover=Some(0) で両方 highlight。
+/// 描く結果は選択肢ごとに別で、同じ行に並んでも、行をまたいでも、自分の序数の値を持つ。
+#[test]
+fn each_choice_carries_its_own_paint() {
+    let region = region(0, 0, 400, 224);
+    let input = canvas(vec![
+        glyph_resident((0.0, 0.0)),
+        glyph_resident((0.0, 12.0)),
+    ]);
+    let segments = [
+        seg(0, 0, (0.0, 20.0)),
+        seg(0, 1, (20.0, 40.0)),
+        seg(1, 1, (0.0, 10.0)),
+    ];
+    let paints = [
+        filled((1, 2, 3), (4, 5, 6)),
+        ChoicePaint {
+            frame: Some((7, 8, 9)),
+            ..Default::default()
+        },
+    ];
+    let out = decorate_canvas(
+        input,
+        &segments,
+        &paints,
+        &region,
+        WritingMode::HorizontalTb,
+        &bands_of(TEST_BAND, NO_OFFSET),
+    );
+    assert_eq!(paints_of(&out.residents[0]), paints);
+    assert_eq!(paints_of(&out.residents[1]), [paints[1]]);
+}
+
+/// 折返し跨ぎ（同一 ordinal 0 が 2 行）→ 2 つの Choice 住人・hover=Some(0) で両方塗る。
 #[test]
 fn wrapped_choice_highlights_both_lines() {
     let region = region(0, 0, 400, 224);
@@ -323,17 +341,17 @@ fn wrapped_choice_highlights_both_lines() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(0),
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, Some(0), square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
     );
     for i in [0usize, 1] {
-        let c = choice(&out.residents[i]);
-        assert_eq!(c.hovered, Some(0), "行 {i}: 跨いだ ordinal 0 が hover");
-        assert!(c.highlight.is_some(), "行 {i}: 両行とも highlight");
+        assert_eq!(
+            paints_of(&out.residents[i]),
+            [filled((105, 25, 25), (255, 255, 255))],
+            "行 {i}: 跨いだ ordinal 0 は両行とも塗る"
+        );
     }
 }
 
@@ -352,9 +370,7 @@ fn lines_without_segments_stay_glyph_run() {
     let out = decorate_canvas(
         input,
         &segments,
-        None,
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, None, square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
@@ -373,9 +389,9 @@ fn lines_without_segments_stay_glyph_run() {
     );
 }
 
-// ── stale ordinal: hover が存在しない ordinal → どの行も highlight 無し ──
+// ── stale ordinal: hover が存在しない ordinal → どの行も塗らない ──
 
-/// hover=Some(99)（どのセグメントも持たない ordinal）→ 全住人 hovered/highlight None・
+/// hover=Some(99)（どのセグメントも持たない ordinal）→ 全住人の描く結果は空・
 /// ただしセグメント持ち行は Choice 住人化しセグメントは記録する（stale-safe）。
 #[test]
 fn hover_stale_ordinal_yields_no_highlight() {
@@ -389,18 +405,16 @@ fn hover_stale_ordinal_yields_no_highlight() {
     let out = decorate_canvas(
         input,
         &segments,
-        Some(99),
-        square_fill(),
-        (0, 0, 0),
+        &hover_paints(2, Some(99), square_fill(), (0, 0, 0)),
         &region,
         WritingMode::HorizontalTb,
         &bands_of(TEST_BAND, NO_OFFSET),
     );
     for (i, ordinal) in [(0usize, 0usize), (1, 1)] {
         let c = choice(&out.residents[i]);
-        assert_eq!(c.hovered, None, "行 {i}: stale ordinal は hovered None");
         assert_eq!(
-            c.highlight, None,
+            c.segments[0].paint,
+            ChoicePaint::default(),
             "行 {i}: stale ordinal はどの行も塗らない"
         );
         // ただしセグメントは記録される（Choice 住人化は hover に依存しない）。
@@ -460,9 +474,7 @@ fn vertical_baked_band_equals_hit_rect_block_range() {
         let out = decorate_canvas(
             base,
             &segments,
-            Some(0),
-            square_fill(),
-            (0, 0, 0),
+            &hover_paints(2, Some(0), square_fill(), (0, 0, 0)),
             &region,
             mode,
             &bands,

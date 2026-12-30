@@ -26,9 +26,10 @@ use super::test_support::{
 };
 use super::{DrawStats, ViewboxExecutor};
 use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, HighlightPaint, Resident,
-    ResidentContent,
+    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, Resident, ResidentContent,
 };
+use crate::choice::test_support::filled;
+use crate::color::ChoicePaint;
 use crate::draw::ResolvedFont;
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -434,20 +435,15 @@ fn decorated_lines_actually_issue_range_calls() {
 }
 
 /// 選択肢の行の hover セグメントを作る（1 行「あい」の先頭グリフだけがセグメント 0）。
-fn choice_canvas(
-    base: &ContentCanvas,
-    highlight: Option<HighlightPaint>,
-    hovered: Option<usize>,
-) -> ContentCanvas {
+fn choice_canvas(base: &ContentCanvas, paint: ChoicePaint) -> ContentCanvas {
     choice_canvas_from(base, |run| ChoiceLineContent {
         run: run.clone(),
         segments: vec![ChoiceRowSegment {
             ordinal: 0,
             inline_range: (0.0, 10.0),
+            paint,
         }]
         .into(),
-        hovered,
-        highlight,
         band_extent: 12.0,
         band_offset: 0.0,
     })
@@ -482,14 +478,7 @@ fn hover_color_wins_over_decoration_color() {
             }
         }
     }
-    let canvas = choice_canvas(
-        &decorated,
-        Some(HighlightPaint {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        }),
-        Some(0),
-    );
+    let canvas = choice_canvas(&decorated, filled((105, 25, 25), (255, 255, 255)));
 
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
@@ -562,7 +551,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
 
     // ② 選択肢の行——呼び手が既に解除済みなので装飾の側は解除を発行しない。
     RESET_CALLS.with(|c| c.set(0));
-    let choice = choice_canvas(&decorated, None, None);
+    let choice = choice_canvas(&decorated, ChoicePaint::default());
     let mut surface2 = rig.attach(image, 1.0);
     let mut exec2 = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec2

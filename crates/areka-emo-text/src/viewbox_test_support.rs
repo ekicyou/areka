@@ -2,6 +2,7 @@ use crate::canvas::{
     ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, RegionTransform, Resident,
     ResidentContent, TextEffects,
 };
+use crate::color::ChoicePaint;
 use crate::layout::test_support::layout_all;
 use crate::layout::{PositionedGlyph, PositionedLine};
 use crate::look::StyleId;
@@ -55,12 +56,12 @@ pub(super) fn glyph_resident(text: &str, dy: f32, ids: &[u32]) -> Resident {
     }
 }
 
-/// Choice 住人（hover の ordinal を注入・ブロック軸位置 dy・素描画は GlyphRun と同一）。
+/// Choice 住人（印の塗りの色 `fill`・ブロック軸位置 dy・`None` の素描画は GlyphRun と同一）。
 pub(super) fn choice_resident(
     text: &str,
     dy: f32,
     ids: &[u32],
-    hovered: Option<usize>,
+    fill: Option<(u8, u8, u8)>,
 ) -> Resident {
     let run = run_content(text, ids);
     let w = run.size.0;
@@ -70,10 +71,12 @@ pub(super) fn choice_resident(
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, w),
+                paint: ChoicePaint {
+                    fill,
+                    ..Default::default()
+                },
             }]
             .into(),
-            hovered,
-            highlight: None,
             // 帯の広げは COM 層 `expand_overhang_for_band` の領分——ここでは em ボックス丈で足りる。
             band_extent: 10.0,
             band_offset: 0.0,

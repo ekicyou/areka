@@ -276,42 +276,39 @@ impl ViewboxExecutor {
             )?;
         }
 
-        let hover = if let Some(choice) = choice
-            && let Some(paint) = choice.highlight
+        let mut bands = Vec::new();
+        for (choice, seg) in choice
+            .iter()
+            .flat_map(|c| c.segments.iter().map(move |seg| (c, seg)))
         {
-            let fill = self.solid_brush(color_f(paint.fill), "CreateSolidColorBrush(fill)")?;
-            let text_brush =
-                self.solid_brush(color_f(paint.text), "CreateSolidColorBrush(text)")?;
-            let mut rects: Vec<RectF> = Vec::new();
-            for seg in choice.segments.iter() {
-                if Some(seg.ordinal) != choice.hovered {
-                    continue;
-                }
+            if let Some(fill) = seg.paint.fill {
+                let fill = self.solid_brush(color_f(fill), "CreateSolidColorBrush(fill)")?;
                 // 帯は em ボックス丈（font.height）ではなく choice.band_extent
                 // （横書きは descent 込みの丈・縦書きは em）を、行矩形の左辺（横書きは
                 // 上辺）から符号つきの寄せ choice.band_offset だけずらして置く
                 // （縦書きの右から左は負＝帯は行矩形の左へ出る）。`derive_hit_rows` へ
                 // 渡る 2 値と同一でヒット矩形と同座標系。
-                rects.push(highlight_rect(
+                let rect = highlight_rect(
                     seg.inline_range,
                     (dx, dy),
                     block_offset,
                     choice.band_extent,
                     choice.band_offset,
                     mode,
-                ));
-                if let Some(range) = segment_text_range(&run.glyphs, seg.inline_range) {
-                    let brush = text_brush.as_interface::<ID2D1SolidColorBrush>();
-                    // SAFETY: Windows API 境界。生きている行の区間へ生きている筆を差す。
-                    unsafe { layout.SetDrawingEffect(brush, range) }
-                        .ok()
-                        .map_err(device_err("SetDrawingEffect(text)"))?;
-                }
+                );
+                bands.push((rect, fill));
             }
-            Some(ChoiceHover { fill, rects })
-        } else {
-            None
-        };
+            if let Some(text) = seg.paint.text
+                && let Some(range) = segment_text_range(&run.glyphs, seg.inline_range)
+            {
+                let brush = self.solid_brush(color_f(text), "CreateSolidColorBrush(text)")?;
+                let brush = brush.as_interface::<ID2D1SolidColorBrush>();
+                // SAFETY: Windows API 境界。生きている行の区間へ生きている筆を差す。
+                unsafe { layout.SetDrawingEffect(brush, range) }
+                    .ok()
+                    .map_err(device_err("SetDrawingEffect(text)"))?;
+            }
+        }
 
         let (marks, shift) = self
             .mark_fading(index, &layout, resident, font, styles, mode)
@@ -373,7 +370,7 @@ impl ViewboxExecutor {
             origin,
             layout,
             text_brush,
-            hover,
+            bands,
             strokes,
             markers,
             marks,
@@ -583,8 +580,8 @@ pub(super) struct LineDraw {
     pub(super) layout: IDWriteTextLayout,
     /// 既定の文字色のブラシ（効果の無い字と、効果の無い下線を塗る）。
     pub(super) text_brush: D2D1SolidColorBrush,
-    /// Choice 住人の hover 行のときのみ Some（GlyphRun・非 hover・NoMarker は None＝素描画）。
-    pub(super) hover: Option<ChoiceHover>,
+    /// 印の帯の矩形と筆（描く順・image px・住人 transform＋block_offset 反映）。塗る印の無い行は空。
+    pub(super) bands: Vec<(RectF, D2D1SolidColorBrush)>,
     /// 塗る下線（画像の画素・寄せ済み）と、その区間の効果のブラシ（`None`＝既定の文字色）。
     /// 下線の区間の無い行は空。
     pub(super) strokes: Vec<(RectF, Option<ID2D1Brush>)>,
@@ -607,11 +604,7 @@ impl LineDraw {
     /// 画素の途中に来る縁の濃さは、的の絵の寸で変わる。1:1 で置く絵と小さな字のほかに、
     /// 行の絵・残りの絵・字の絵へ描く物を、残らず挙げる。
     pub(super) fn needs_exact(&self, faces: RowFaces) -> bool {
-        let hover = self.hover.as_ref();
-        self.has_image()
-            || faces.edged
-            || !self.strokes.is_empty()
-            || hover.is_some_and(|hover| !hover.rects.is_empty())
+        self.has_image() || faces.edged || !self.strokes.is_empty() || !self.bands.is_empty()
     }
 }
 
@@ -664,15 +657,7 @@ pub(super) enum MarkerPaint {
     Image(RectF, ID2D1Bitmap1),
 }
 
-/// hover セグメントの矩形塗り資源（文字色効果は layout へ焼込済みゆえ持たない）。
-pub(super) struct ChoiceHover {
-    /// 矩形塗りブラシ（`HighlightPaint::fill`）。
-    pub(super) fill: D2D1SolidColorBrush,
-    /// hover セグメント矩形（image px・住人 transform＋block_offset 反映）。
-    pub(super) rects: Vec<RectF>,
-}
-
-/// hover セグメント矩形を描画空間（image px・住人 transform＋block_offset 反映）で組む。
+/// 印の帯の矩形を描画空間（image px・住人 transform＋block_offset 反映）で組む。
 ///
 /// 行内軸＝セグメントの `inline_range`（文字幅）・ブロック軸帯＝`band_offset` だけ内側へ寄せた
 /// 起点から `band_extent`（[`ChoiceLineContent::band_extent`](crate::canvas::ChoiceLineContent::band_extent)＝横書きは字の箱の丈（行送りで頭打ち）・
@@ -746,7 +731,7 @@ pub(super) fn expand_overhang_for_band(
     }
 }
 
-/// hover セグメントの resident-local `inline_range` を run のグリフ列へ照合し、`SetDrawingEffect`
+/// 選択肢セグメントの resident-local `inline_range` を run のグリフ列へ照合し、`SetDrawingEffect`
 /// 用の UTF-16 文字範囲（[`DWRITE_TEXT_RANGE`]）を導く。
 ///
 /// 行 TextLayout の text は `run.glyphs` の文字列（クラスタ）の連結ゆえ、グリフ index と text 位置は

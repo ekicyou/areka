@@ -23,7 +23,8 @@ use crate::bindings::{
     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, DWRITE_TEXT_RANGE, ID2D1Bitmap1, ID2D1Brush,
     ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextLayout,
 };
-use crate::canvas::{Resident, ResidentContent};
+use crate::canvas::{ChoiceLineContent, Resident, ResidentContent};
+use crate::color::Rgb;
 use crate::draw::ResolvedFont;
 use crate::inline_marker::MARKER_GLYPH;
 use crate::layout::PositionedGlyph;
@@ -159,15 +160,15 @@ impl ViewboxExecutor {
                 return Ok(Default::default());
             }
         };
-        let hover: Option<((u8, u8, u8), Vec<DWRITE_TEXT_RANGE>)> = choice.and_then(|choice| {
-            let paint = choice.highlight?;
+        let hover: Option<(Rgb, Vec<DWRITE_TEXT_RANGE>)> = choice.and_then(|choice| {
+            let text = hover_text(choice)?;
             let ranges = choice
                 .segments
                 .iter()
-                .filter(|seg| Some(seg.ordinal) == choice.hovered)
+                .filter(|seg| seg.paint.text.is_some())
                 .filter_map(|seg| segment_text_range(&run.glyphs, seg.inline_range))
                 .collect();
-            Some((paint.text, ranges))
+            Some((text, ranges))
         });
         let default = &font.looks.default;
         let length = run
@@ -420,9 +421,8 @@ impl ViewboxExecutor {
         let ResidentContent::Choice(choice) = &resident.content else {
             return None;
         };
-        let paint = choice.highlight.filter(|_| choice.hovered.is_some())?;
         self.solid_brushes
-            .get(&color_bits(color_f(paint.text)))?
+            .get(&color_bits(color_f(hover_text(choice)?)))?
             .as_interface::<ID2D1SolidColorBrush>()
             .cast::<IUnknown>()
             .ok()
@@ -480,10 +480,8 @@ impl ViewboxExecutor {
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
-        if let Some(hover) = &draw.hover {
-            for rect in &hover.rects {
-                self.dc.fill_rectangle(rect, &hover.fill);
-            }
+        for (rect, fill) in &draw.bands {
+            self.dc.fill_rectangle(rect, fill);
         }
         let color = if self.text_draw_options() & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT == 0 {
             ColorPath::Mono
@@ -589,6 +587,11 @@ impl ViewboxExecutor {
         self.pictures.finish_art();
         Ok((rest, pictures))
     }
+}
+
+/// 選択肢の行の、印が決める文字の色（行の中で最初に色を持つ選択肢の値）。
+fn hover_text(choice: &ChoiceLineContent) -> Option<Rgb> {
+    choice.segments.iter().find_map(|seg| seg.paint.text)
 }
 
 /// 区切りによらない焼き分けの入力。

@@ -23,9 +23,8 @@ use crate::bindings::{
     D2D_RECT_F, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
     ID2D1Brush, ID2D1CommandList, ID2D1DeviceContext, ID2D1SolidColorBrush,
 };
-use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
-};
+use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
+use crate::color::ChoicePaint;
 use crate::draw::ResolvedFont;
 use crate::inline_marker::MARKER_GLYPH;
 use crate::layout::VisibleWindow;
@@ -530,16 +529,18 @@ fn differing(want: &[u8], got: &[u8], band: &[u8]) -> usize {
 
 const PAD: f32 = 8.0;
 const DECORATION: (u8, u8, u8) = (30, 140, 60);
-const HOVER: HighlightPaint = HighlightPaint {
-    fill: (200, 210, 240),
-    text: (190, 40, 30),
+const HOVER: ChoicePaint = ChoicePaint {
+    fill: Some((200, 210, 240)),
+    frame: None,
+    underline: None,
+    text: Some((190, 40, 30)),
 };
 
 /// 「あいう」の字 `glyphs` を 1 つの選択肢にしてホバーさせた行。
 fn hovered_over(
     plain: &(ContentCanvas, VisibleWindow),
     glyphs: std::ops::RangeInclusive<usize>,
-    paint: HighlightPaint,
+    paint: ChoicePaint,
 ) -> (ContentCanvas, VisibleWindow) {
     let canvas = choice_canvas_from(&plain.0, |run| {
         let (first, last) = (&run.glyphs[*glyphs.start()], &run.glyphs[*glyphs.end()]);
@@ -548,10 +549,9 @@ fn hovered_over(
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (first.inline_pos, last.inline_pos + last.advance),
+                paint,
             }]
             .into(),
-            hovered: Some(0),
-            highlight: Some(paint),
             band_extent: run.size.1,
             band_offset: 0.0,
         }
@@ -578,9 +578,9 @@ fn stacked_pictures_match_the_unmarked_bake_for_each_marker_color() {
         Arc::make_mut(&mut run.glyphs)[1].style = id;
     }
     let hovered = hovered_over(&plain, 1..=1, HOVER);
-    let same_color = HighlightPaint {
-        fill: HOVER.fill,
-        text: struck_font.color,
+    let same_color = ChoicePaint {
+        text: Some(struck_font.color),
+        ..HOVER
     };
     let beside_hover = hovered_over(&plain, 0..=0, same_color);
     let inside_hover = hovered_over(&plain, 0..=1, same_color);
@@ -742,10 +742,8 @@ fn band_only(
                 m32: PAD,
                 ..Matrix3x2::identity()
             });
-            if let Some(hover) = &draw.hover {
-                for rect in &hover.rects {
-                    wrapped.fill_rectangle(rect, &hover.fill);
-                }
+            for (rect, fill) in &draw.bands {
+                wrapped.fill_rectangle(rect, fill);
             }
         },
     )

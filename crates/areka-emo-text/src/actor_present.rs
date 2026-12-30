@@ -11,8 +11,8 @@ use wintf::ecs::{GraphicsCore, Visual, WucGraphicsResource};
 use crate::TextLayerError;
 use crate::canvas::ContentCanvas;
 use crate::choice::{
-    CanvasHitRow, LineBand, LineChoiceSegment, annotate_lines, decorate_canvas, derive_hit_rows,
-    glyph_cells, line_bands, to_window_physical,
+    CanvasHitRow, LineBand, LineChoiceSegment, annotate_lines, choice_paints, decorate_canvas,
+    derive_hit_rows, glyph_cells, line_bands, to_window_physical,
 };
 use crate::layout::{GlyphMetrics, PositionedLine};
 use crate::place::{PlaceKey, TextPlace};
@@ -480,9 +480,7 @@ fn present_actor(
             let canvas = decorate_canvas(
                 canvas,
                 &ranges.segments,
-                hover,
-                resolved.choice_style,
-                resolved.font.color,
+                &choice_paints(spans, hover, &resolved.choice_style, resolved.font.color),
                 &resolved.region,
                 resolved.mode,
                 &ranges.bands,

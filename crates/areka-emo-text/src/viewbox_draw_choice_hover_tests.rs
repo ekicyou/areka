@@ -3,30 +3,28 @@ use super::test_support::{
     FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, geo_model,
     glyph_items, opaque_count,
 };
-use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
-};
+use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
+use crate::choice::test_support::filled;
+use crate::color::ChoicePaint;
 use crate::draw::ResolvedFont;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextItem;
 use crate::writing::WritingMode;
 
 /// canvas の GlyphRun 住人を、内包 run が等価な非 hover の Choice 住人へ写す
-/// （`segments` 空・`hovered=None`・`highlight=None`）。transform/effects は不変。
+/// （`segments` 空）。transform/effects は不変。
 /// 「Choice は GlyphRun と同格の素描画」を検証するための等価変換。
 fn as_choice_canvas(canvas: &ContentCanvas) -> ContentCanvas {
     choice_canvas_from(canvas, |run| ChoiceLineContent {
         run: run.clone(),
         segments: Vec::new().into(),
-        hovered: None,
-        highlight: None,
         // 素描画等価の検証ゆえ帯は em ボックス丈（塗りを持たない）・寄せなし。
         band_extent: run.size.1,
         band_offset: 0.0,
     })
 }
 
-/// 非 hover（`highlight=None`）の Choice 住人は、内包 run が
+/// 非 hover の Choice 住人は、内包 run が
 /// 等価な GlyphRun 住人と**readback バイト完全一致**で描画される。GlyphRun canvas と
 /// Choice canvas をそれぞれ独立の executor/供給面へ初回フレーム描画し、read_back を byte 比較する。
 /// （Choice アームが run を GlyphRun と別経路で描く・寸を取り違える等の変異はこの檻で赤くなる。）
@@ -103,7 +101,7 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
 
 /// hover 中の Choice 行を描画すると
 /// hover セグメント矩形内は塗り色（fill）＋切替文字色（白）の画素になり、セグメント外は素描画
-/// （塗りなし）になる。さらに hover 解除フレーム（highlight=None・同一 executor＝キャッシュ
+/// （塗りなし）になる。さらに hover 解除フレーム（描く結果が空・同一 executor＝キャッシュ
 /// TextLayout 再利用）は塗り画素ゼロ・文字色も既定へ戻る（DrawingEffect リセット正準列＝
 /// キャッシュ層 TextLayout を汚さない）。
 #[test]
@@ -124,16 +122,15 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
     let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let fill = (105u8, 25u8, 25u8);
     let text_color = (255u8, 255u8, 255u8);
-    let make_choice = |highlight: Option<HighlightPaint>, hovered: Option<usize>| {
+    let make_choice = |paint: ChoicePaint| {
         choice_canvas_from(&base_canvas, |run| ChoiceLineContent {
             run: run.clone(),
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0), // 先頭グリフ（resident-local）。
+                paint,
             }]
             .into(),
-            hovered,
-            highlight,
             // 帯は em ボックス丈（10）より**大きい** 12（font 10 の行送り
             // 10+2＝帯の頭打ち値）——実フォント（Yu Gothic UI 比 1.33）の
             // descent 込み帯と同じ関係を檻に持ち込む。hover 解除フレームの
@@ -150,14 +147,8 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
     let fill_bgra = FILL_BGRA;
     let white_bgra = [255u8, 255, 255, 255];
 
-    // ── frame 1: hover 中（highlight=Some）。 ──
-    let hover_canvas = make_choice(
-        Some(HighlightPaint {
-            fill,
-            text: text_color,
-        }),
-        Some(0),
-    );
+    // ── frame 1: hover 中（塗りと文字の色あり）。 ──
+    let hover_canvas = make_choice(filled(fill, text_color));
     exec.render(
         &hover_canvas,
         &window,
@@ -194,8 +185,8 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
         "hover セグメント外の文字は切替色にならない（効果範囲限定・R4.6）"
     );
 
-    // ── frame 2: hover 解除（highlight=None・同一 executor＝行 TextLayout はキャッシュ再利用）。 ──
-    let plain_canvas = make_choice(None, None);
+    // ── frame 2: hover 解除（描く結果が空・同一 executor＝行 TextLayout はキャッシュ再利用）。 ──
+    let plain_canvas = make_choice(ChoicePaint::default());
     exec.render(
         &plain_canvas,
         &window,
@@ -252,16 +243,15 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     // 1 行「あい」（全角 2・font 10）。先頭グリフのみ選択肢セグメント（ordinal 0）にして
     // 帯の丈 12・寄せ 3 を焼く——帯は y3..15（em ボックス丈 10 の外へ 5 画素出る）。
     let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
-    let make_choice = |highlight: Option<HighlightPaint>, hovered: Option<usize>| {
+    let make_choice = |paint: ChoicePaint| {
         choice_canvas_from(&base_canvas, |run| ChoiceLineContent {
             run: run.clone(),
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0),
+                paint,
             }]
             .into(),
-            hovered,
-            highlight,
             band_extent: BAND_EXTENT,
             band_offset: BAND_OFFSET,
         })
@@ -269,13 +259,7 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     let fill_bgra = FILL_BGRA;
 
     // ── frame 1: hover 中。塗りは y3 から始まり y14 で終わる（寄せ 0 なら y0..11）。 ──
-    let hover_canvas = make_choice(
-        Some(HighlightPaint {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        }),
-        Some(0),
-    );
+    let hover_canvas = make_choice(filled((105, 25, 25), (255, 255, 255)));
     exec.render(
         &hover_canvas,
         &window,
@@ -316,7 +300,7 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     );
 
     // ── frame 2: hover 解除（同一 executor＝キャッシュ再利用）。塗りは 1 画素も残らない。 ──
-    let plain_canvas = make_choice(None, None);
+    let plain_canvas = make_choice(ChoicePaint::default());
     exec.render(
         &plain_canvas,
         &window,
@@ -366,13 +350,9 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0),
+                paint: filled((105, 25, 25), (255, 255, 255)),
             }]
             .into(),
-            hovered: Some(0),
-            highlight: Some(HighlightPaint {
-                fill: (105, 25, 25),
-                text: (255, 255, 255),
-            }),
             band_extent: BAND_EXTENT,
             band_offset,
         });
@@ -411,4 +391,61 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
         flat_span.1 - flat_span.0,
         "寄せても帯の厚みは変わらない（帯を広げない）"
     );
+}
+
+/// 1 行に並ぶ 2 つの選択肢は、それぞれ自分の塗りと文字の色で描かれる。
+#[test]
+fn two_choices_on_one_line_are_painted_with_their_own_colors() {
+    let mut rig = Rig::new();
+    let image = (40u32, 20u32);
+    let mut surface = rig.attach(image, 1.0);
+    let (w, _) = surface.size();
+    let mode = WritingMode::HorizontalTb;
+    let font = ResolvedFont::resolve(&geo_model(Some(10)));
+    let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
+    let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
+    let segment = |ordinal, inline_range, paint| ChoiceRowSegment {
+        ordinal,
+        inline_range,
+        paint,
+    };
+    let canvas = choice_canvas_from(&base_canvas, |run| ChoiceLineContent {
+        run: run.clone(),
+        segments: vec![
+            segment(0, (0.0, 10.0), filled((105, 25, 25), (255, 255, 255))),
+            segment(1, (10.0, 20.0), filled((0, 0, 255), (255, 255, 0))),
+        ]
+        .into(),
+        band_extent: 12.0,
+        band_offset: 0.0,
+    });
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    exec.render(
+        &canvas,
+        &window,
+        &font,
+        mode,
+        &ScaleContract::new(1.0),
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("render 失敗");
+    let px = rig.read(&surface);
+
+    let own = [
+        (0, 10, FILL_BGRA, [255u8, 255, 255, 255]),
+        (10, 20, [255, 0, 0, 255], [0, 255, 255, 255]),
+    ];
+    for (at, (x0, x1, _, _)) in own.into_iter().enumerate() {
+        for (of, (_, _, fill, text)) in own.into_iter().enumerate() {
+            for (what, color) in [("塗り", fill), ("文字", text)] {
+                let found = count_in_x_band(&px, w, x0, x1, |p| p == color) > 0;
+                assert_eq!(
+                    found,
+                    at == of,
+                    "選択肢 {at} の範囲に選択肢 {of} の{what}の色"
+                );
+            }
+        }
+    }
 }

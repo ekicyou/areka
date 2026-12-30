@@ -15,8 +15,8 @@ use super::test_support::{
 use crate::bindings::{DWRITE_LINE_METRICS, IDWriteFactory2, IDWriteTextFormat};
 use crate::canvas::{ContentCanvas, ResidentContent};
 use crate::choice::{
-    ResolvedChoiceStyle, annotate_lines, decorate_canvas, derive_hit_rows, highlight_band_offset,
-    line_bands, to_window_physical,
+    ResolvedChoiceStyle, annotate_lines, choice_paints, decorate_canvas, derive_hit_rows,
+    highlight_band_offset, line_bands, to_window_physical,
 };
 use crate::cursor_tag::CursorWarnGuard;
 use crate::draw::test_support::shared_factory;
@@ -157,9 +157,7 @@ fn line_gap_metrics_centre_the_horizontal_band_on_the_char_box() {
             let out = decorate_canvas(
                 ContentCanvas::from_layout(&lines, &region, mode),
                 &ranges.segments,
-                None,
-                ResolvedChoiceStyle::NoMarker,
-                (0, 0, 0),
+                &choice_paints(&spans, None, &ResolvedChoiceStyle::NoMarker, (0, 0, 0)),
                 &region,
                 mode,
                 bands,
@@ -307,9 +305,7 @@ fn readback_case(
         decorate_canvas(
             base.clone(),
             &segments,
-            hovered,
-            style,
-            font.color,
+            &choice_paints(&spans, hovered, &style, font.color),
             &region,
             mode,
             &bands,

@@ -1,6 +1,7 @@
 //! 選択肢のテストの共有の部品（`choice_*_tests.rs` が引く・写しを 1 つに）。
 
-use super::LineChoiceSegment;
+use super::{LineChoiceSegment, ResolvedChoiceStyle, choice_paints};
+use crate::color::ChoicePaint;
 use crate::layout::test_support::model_rect;
 use crate::layout::{LineRect, PositionedGlyph, PositionedLine};
 use crate::look::StyleId;
@@ -74,6 +75,26 @@ pub(crate) fn span(ordinal: usize, glyph_range: core::ops::Range<usize>) -> Choi
         references: vec![],
         glyph_range,
     }
+}
+
+/// 塗りと文字の色だけの、印を描く結果。
+pub(crate) fn filled(fill: (u8, u8, u8), text: (u8, u8, u8)) -> ChoicePaint {
+    ChoicePaint {
+        fill: Some(fill),
+        text: Some(text),
+        ..Default::default()
+    }
+}
+
+/// 選択肢 `count` 個のうち `hover` に乗せたときの、印を描く結果の列。
+pub(crate) fn hover_paints(
+    count: usize,
+    hover: Option<usize>,
+    style: ResolvedChoiceStyle,
+    default_font_color: (u8, u8, u8),
+) -> Vec<ChoicePaint> {
+    let spans: Vec<_> = (0..count).map(|ordinal| span(ordinal, 0..0)).collect();
+    choice_paints(&spans, hover, &style, default_font_color)
 }
 
 /// 「は い ⏎ い い え」の字の列と、「はい」「いいえ」の選択肢 2 つ。

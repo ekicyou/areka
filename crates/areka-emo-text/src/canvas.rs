@@ -45,6 +45,7 @@
 
 use std::sync::Arc;
 
+use crate::color::ChoicePaint;
 use crate::layout::{PositionedGlyph, PositionedLine};
 use crate::region::TextRegion;
 use crate::writing::WritingMode;
@@ -163,24 +164,19 @@ pub struct GlyphRunContent {
     pub size: (f32, f32),
 }
 
-/// 選択肢住人の中身——グリフ行本体（[`GlyphRunContent`]）に選択肢セグメント・hover 状態・
-/// 解決済みハイライト塗りを付随させた住人。
+/// 選択肢住人の中身——グリフ行本体（[`GlyphRunContent`]）に、印を描く結果つきの選択肢セグメントを
+/// 付随させた住人。
 ///
-/// **描画は GlyphRun と同格**: 非 hover（`highlight == None`）時は `run` を等価な
+/// **描画は GlyphRun と同格**: 全セグメントの [`paint`](ChoiceRowSegment::paint) が空なら `run` を等価な
 /// [`GlyphRun`](ResidentContent::GlyphRun) 住人と**まったく同一の素描画経路**で描く
-/// （ピクセル同一）。hover 中（`highlight == Some(..)`）は COM 層
-/// （`viewbox_draw_render.rs`）が hover セグメントへハイライト矩形を塗り、文字色を差し替える
-/// （本型はデータを保持するのみ）。
+/// （ピクセル同一）。空でないセグメントは COM 層（`viewbox_draw_render.rs`）が帯の矩形を塗り、
+/// 文字色を差し替える（本型はデータを保持するのみ）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChoiceLineContent {
     /// グリフ行本体（描画は GlyphRun と同一経路・行ローカル座標）。
     pub run: GlyphRunContent,
-    /// 行内の選択肢セグメント（ordinal ＋ 行内軸ローカル範囲・昇順・空＝選択肢なし行）。
+    /// 行内の選択肢セグメント（ordinal の昇順・空＝選択肢なし行）。
     pub segments: Arc<[ChoiceRowSegment]>,
-    /// hover 中セグメントの ordinal（無ければ `None`）。
-    pub hovered: Option<usize>,
-    /// 解決済みハイライト塗り（`None`＝描かない＝GlyphRun と同一の素描画）。
-    pub highlight: Option<HighlightPaint>,
     /// ハイライト帯（＝ヒット帯）のブロック軸寸（image px・起点は行矩形の左辺〔横書きは上辺〕
     /// ＋ [`band_offset`](Self::band_offset)）。縦書きは列の em
     /// （[`LineBand`](crate::choice::LineBand) の写し）。横書きは以下のとおり。
@@ -207,7 +203,7 @@ pub struct ChoiceLineContent {
     pub band_offset: f32,
 }
 
-/// 行内の 1 選択肢セグメント（ordinal ＋ 行内軸ローカル範囲）。
+/// 行内の 1 選択肢セグメント（ordinal ＋ 行内軸ローカル範囲 ＋ 印を描く結果）。
 ///
 /// `inline_range` は住人ローカル（行内軸 0 起点・image px）の `(始点, 終点)`。選択肢は
 /// 折返しで複数行（複数セグメント）に跨り得るため、同一 `ordinal` が別住人に現れ得る。
@@ -217,17 +213,8 @@ pub struct ChoiceRowSegment {
     pub ordinal: usize,
     /// 行内軸ローカル範囲 `(始点, 終点)`（image px・住人ローカル座標）。
     pub inline_range: (f32, f32),
-}
-
-/// 解決済みハイライト塗り（矩形塗り色＋ハイライト時文字色・RGB）。
-///
-/// 描画時に解決済み——描く/描かないの判定は上流で済み、`Some` は「この塗りで描く」を意味する。
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HighlightPaint {
-    /// ハイライト矩形の塗り色（RGB）。
-    pub fill: (u8, u8, u8),
-    /// ハイライト時の文字色（RGB）。
-    pub text: (u8, u8, u8),
+    /// 印を描く結果（全部 `None` なら素の行と同じ描き）。
+    pub paint: ChoicePaint,
 }
 
 /// `\_b` 画像住人の型シーム（実挙動なし——fixture 実測で `\_b` 未使用）。
@@ -255,9 +242,9 @@ pub struct SurfaceSeam {}
 pub enum ResidentContent {
     /// 1 行分のグリフ列（[`PositionedLine`] 由来）。
     GlyphRun(GlyphRunContent),
-    /// 選択肢行（グリフ行本体＋選択肢セグメント）。非 hover（`highlight == None`）時は
+    /// 選択肢行（グリフ行本体＋選択肢セグメント）。印を描く結果が全部空なら
     /// [`GlyphRun`](Self::GlyphRun) と**同一の素描画**——指紋・インク矩形・描画とも
-    /// 内包 `run` を GlyphRun と同格に扱う。hover 中はハイライトを塗り、指紋に hover を含める。
+    /// 内包 `run` を GlyphRun と同格に扱う。空でなければ印を描き、指紋にその結果を含める。
     Choice(ChoiceLineContent),
     /// `\_b` 画像（型シームのみ・実挙動なし）。
     Image(ImageSeam),

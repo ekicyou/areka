@@ -26,9 +26,8 @@
 
 use areka_parsers::balloon::{BalloonCursor, CursorColor};
 
-use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
-};
+use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
+use crate::color::ChoicePaint;
 use crate::layout::{GlyphMetrics, LineRect, PositionedLine};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::ChoiceSpan;
@@ -477,14 +476,40 @@ pub fn glyph_cells(
         .collect()
 }
 
+/// 選択肢の列と 1:1 の、印を描く結果（純粋）。
+///
+/// `hover` の選択肢だけが `style.paint(default_font_color)` の塗りと文字の色を持ち、ほかは空。
+/// [`NoMarker`](ResolvedChoiceStyle::NoMarker) は hover でも空。`style`→`paint` の正規化
+/// （Invert の `255−c` 式含む）はこの一点で行う。
+pub fn choice_paints(
+    spans: &[ChoiceSpan],
+    hover: Option<usize>,
+    style: &ResolvedChoiceStyle,
+    default_font_color: (u8, u8, u8),
+) -> Vec<ChoicePaint> {
+    let hovered =
+        style
+            .paint(default_font_color)
+            .map_or_else(ChoicePaint::default, |(fill, text)| ChoicePaint {
+                fill: Some(fill),
+                text: Some(text),
+                ..Default::default()
+            });
+    spans
+        .iter()
+        .map(|span| match hover == Some(span.ordinal) {
+            true => hovered,
+            false => ChoicePaint::default(),
+        })
+        .collect()
+}
+
 /// canvas 装飾（純粋）: 選択肢セグメントを含む GlyphRun 住人を Choice 住人へ置換する。
 ///
 /// [`annotate_lines`] が出した行×選択肢セグメント（[`LineChoiceSegment`]）を源に、当該行の
 /// [`ResidentContent::GlyphRun`] 住人を [`ResidentContent::Choice`]（[`ChoiceLineContent`]）へ
-/// 置換し、hover 印（[`ChoiceLineContent::hovered`]）と解決済みハイライト塗り
-/// （[`HighlightPaint`]＝canvas.rs 純データ型）を焼き込む。`style`→`paint` の正規化
-/// （Invert の `255−c` 式含む）はこの一点で行い、下流（viewbox/COM）は choice.rs へ依存せず
-/// 純データだけを読む。
+/// 置換し、セグメントごとに `paints`（[`choice_paints`] の出力・ordinal で引く）を焼き込む。
+/// 下流（viewbox/COM）は choice.rs へ依存せず純データだけを読む。
 ///
 /// **セグメント空 → canvas を無変更で返す**（恒等・非退行）。
 ///
@@ -509,12 +534,8 @@ pub fn glyph_cells(
 /// [`LineChoiceSegment::line_index`] は `canvas.residents` を直接添字する。
 /// - セグメントを持つ GlyphRun 住人 → Choice 住人へ置換（当該行の全セグメントを集約）。
 ///   `\q\q` 並置（同一行複数 ordinal）は 1 つの Choice 住人へ集約・折返し跨ぎ（同一 ordinal が
-///   2 行）は 2 つの Choice 住人（両方がその ordinal hover 時に highlight）。
-/// - hover: `hover == Some(o)` かつ**この行に ordinal `o` のセグメントがある**とき
-///   [`hovered`](ChoiceLineContent::hovered)＝`Some(o)`・さもなくば `None`。hover 行のみ
-///   `style.paint(default_font_color)` を焼く（[`NoMarker`](ResolvedChoiceStyle::NoMarker) は
-///   `None`＝hover でも塗らない）。非 hover 行のセグメント持ち住人も Choice 住人になる
-///   （セグメント記録・`hovered=None`・`highlight=None`）。
+///   2 行）は 2 つの Choice 住人（両方が同じ描く結果を持つ）。
+/// - 描く結果が空のセグメントだけの行も Choice 住人になる（セグメントは記録する）。
 /// - Image/Surface 住人・セグメントを持たない GlyphRun 住人は素通し（無変更）。
 ///
 /// [`GlyphRunContent`]: crate::canvas::GlyphRunContent
@@ -522,9 +543,7 @@ pub fn glyph_cells(
 pub fn decorate_canvas(
     canvas: ContentCanvas,
     segments: &[LineChoiceSegment],
-    hover: Option<usize>,
-    style: ResolvedChoiceStyle,
-    default_font_color: (u8, u8, u8),
+    paints: &[ChoicePaint],
     region: &TextRegion,
     mode: WritingMode,
     bands: &[LineBand],
@@ -552,6 +571,7 @@ pub fn decorate_canvas(
                     s.inline_range.0 - inline_origin,
                     s.inline_range.1 - inline_origin,
                 ),
+                paint: paints.get(s.ordinal).copied().unwrap_or_default(),
             })
             .collect();
         if row_segments.is_empty() {
@@ -564,23 +584,10 @@ pub fn decorate_canvas(
         else {
             continue;
         };
-        let hovered = match hover {
-            Some(o) if row_segments.iter().any(|rs| rs.ordinal == o) => Some(o),
-            _ => None,
-        };
-        let highlight = if hovered.is_some() {
-            style
-                .paint(default_font_color)
-                .map(|(fill, text)| HighlightPaint { fill, text })
-        } else {
-            None
-        };
         let run = run.clone();
         resident.content = ResidentContent::Choice(ChoiceLineContent {
             run,
             segments: row_segments.into(),
-            hovered,
-            highlight,
             band_extent,
             band_offset,
         });
