@@ -109,7 +109,7 @@ graph TB
 | 1 | 札を作るのは `areka-runtime` の `SerikoGate`。`ScopeGate` の代わりに seriko を包み、上限の判定も自分で呼ぶ | 上限で落とす合図の札も同じ所で落ちる。seriko の送り手が 1 つのままで、トークの終わりの知らせが 2 度出ない | `ScopeGate` の外にもう 1 枚包む（送り手の複製が 2 つ要る）。seriko に `BootCueSink` を実装する（`areka-ghost` への依存が要る） |
 | 2 | 結線の無い起動は `UnheldReleaseSink` がその場で解く。`--event=` つきの `\![move]` の同じ穴も一緒に塞がる | 判定が `holds_for_release` 1 つなので、分ける方が条件が増える | 待つ指令だけを解く。再生の側で「名乗り出る受け口が無い区切り」を越える（dola の契約が増える） |
 | 3 | 待ちの控えは、受信箱の 1 件の処理の後の 1 か所で突き合わせる。シェルの差し替えだけは同じ関数を別に呼ぶ | 終わり方は 7 か所に散っている。1 か所の漏れが台本を止める | 終わる所ごとに知らせる |
-| 4 | 途中で終わった時刻は `CellHistory` から引き、無ければ `seen_through` を使う | 呼び出しの `stop` と排他はコマの予定の時刻で止める。引けないのは、同じ合図の中で控えが空になった場合だけで、差は刻み 1 回（16 ミリ秒）まで | 処理した時刻だけを使う |
+| 4 | 途中で終わった時刻は `CellHistory` から引き、無ければ `seen_through` を使う | 呼び出しの `stop` と排他はコマの予定の時刻で止める。面の切り替えと隠すは控えに載らないので、`on_surface_changed` が受ける合図の時刻を待ちの控えへ写す。引けずに `seen_through` を使うのは、シェルの差し替え・スコープを忘れるとき・同じ合図の中で控えが空になったときだけで、差はふつう刻み 1 回（16 ミリ秒）まで | 処理した時刻だけを使う |
 | 5 | 一時停止は `Playback::paused_at` に止めた時刻を持つ。読む側は、止めていた長さだけ時計をずらした写し `as_of(時刻)` を読む | 今の式を 1 つも変えずに済み、再開は写しを書き戻すだけになる | 「今」の代わりに `min(今, 止めた時刻)` を渡す（部品の起点を求める `origin.rs` は「今」を別に使うので、そこだけ合わない）。別の表へ移す |
 | 6 | ずれは `PatternState` の「animation の番号 → ずれ」の表に持つ | コマ・`always` の経過 0・着せ替えの手順・取り込んだ絵に 1 つの決まりで効く。メモの鍵に自然に入る | コマの座標に足す（着せ替えが崩れる） |
 | 7 | `insert` で差し込まれた着せ替えには、差し込んだ側のずれを掛けない。自分のずれだけを掛ける | 要件 4.10。今も差し込まれた側は自分の座標で描く | 差し込んだ側と一緒に動かす |
@@ -182,11 +182,12 @@ crates/areka/src/runtime_tests/
 | `areka-parsers/src/sakura/decode.rs` | 508 → 520（上流 +16） | `\i` の腕に `wait` の形、`\__w` の `animation` の腕 |
 | `areka-sakura/src/timed.rs` | 228 → 262 | `animation_wait_target`・`holds_for_release` |
 | `areka-sakura/src/compile.rs` | 922 → 927（上流 +13・`talk-flow-tags` +78） | 区切りの条件・`surface_follows` の腕 1 つ。分割は下 |
+| `areka-sakura/src/break_position.rs` | 155 → 155 | 区切りの判定を `holds_for_release` に替える（待ちの後の中断位置を合わせる） |
 | `areka-sakura/src/parallel.rs` | 238 → 240 | 当てる表の 1〜2 行 |
 | `areka-sakura/src/strict.rs` | 296 → 296〜400 | `check-script-arg-checks` が無いときだけ（「記録と検査」） |
 | `areka-talk/src/lib.rs` | 222 → 225 | 宣言と再公開 |
 | `areka-ghost/src/lib.rs` | — | 宣言 |
-| `areka-session/src/boot_config.rs` | 833 → 836 | 結線の無い起動の受け口 2 つ |
+| `areka-session/src/boot_config.rs` | 833 → 836 | 結線の無い起動の受け口 2 つと、その説明（`areka-runtime/src/lib.rs`・`ghost_session.rs`・`areka-ghost/src/runtime.rs` の `DiscardSink` の説明も直す） |
 | `areka-session/src/runtime_boot.rs` | 264 → 264 | seriko の包みを `SerikoGate` に替える 2 か所 |
 | `areka-runtime/src/lib.rs` | 815 → 816 | 宣言 |
 | `areka-runtime/src/scope_cue.rs` | 205 → 206（上流 +4） | 上限の判定 `ScopeGate::passes` を `pub(crate)` にする |
@@ -201,12 +202,13 @@ crates/areka/src/runtime_tests/
 | `areka-seriko/src/lib.rs` | 98 → 104（上流 +4） | 宣言と再公開 |
 | `areka-seriko/src/animation_pick.rs`（上流） | — → +25 | `pick_target` |
 | `areka-seriko/src/table.rs`・`table_import.rs` | 717 → 728（上流 +22）・192 → 196 | 待ちの合計が 0 の `always` の番号を控える |
+| `areka-seriko/src/state.rs` | 968 → 971 | `drop_residual_frames` が「消えている」の欄も空ける |
 | `areka-seriko/src/looper.rs` | 944 → 950（上流 +12） | `Playback` を移して約 12 行減らし、欄 2 つ・宣言・刻みの条件を足す |
 | `areka-seriko/src/looper_script.rs`（上流） | — → +35 | `ScriptStart` の種類 |
 | `areka-seriko/src/looper_refresh.rs` | 330 → 365（上流 +29） | 門・操作を当てる所・返す値 |
 | `areka-seriko/src/looper_calls.rs` | 407 → 425（上流 +38） | 止めた再生の読み方・当て終えた印・（2.10）`stop` の絵 |
 | `areka-seriko/src/looper_{exclusive,hover,play,shared,start,trigger}.rs` | 199・74・222・177・194・401 → 各 +2〜+20 | `as_of` を通す。`shared` は控えに開始の時刻を足す |
-| `areka-seriko/src/looper_stage.rs` | 275 → 281（上流 +7） | スコープを忘れるときに足した絵を捨てる |
+| `areka-seriko/src/looper_stage.rs` | 275 → 283（上流 +7） | スコープを忘れるときに足した絵を捨てる。`on_surface_changed` が待ちの控えに時刻を写す |
 | `areka-seriko/src/actor.rs` | 854 → 885（上流 +39） | メッセージ 1 種・腕の振り分け・突き合わせの 2 か所 |
 | `areka-seriko/src/actor_script.rs`（上流） | — → +25 | `\i` の腕が `wait` と札を受ける |
 | `areka-seriko/src/actor_sink.rs` | 229 → 270（上流 +33） | `emit_waiting`・検査の口を添える範囲・足す面の判定 |
@@ -233,6 +235,8 @@ crates/areka/src/runtime_tests/
 | `areka/src/runtime_tests/zorder_wiring_tests.rs:50` 前後 | 受け口の並びの綴りの `ScopeGate::new(surface)` を `SerikoGate::new(surface)` に替える |
 | `areka-session/src/runtime_boot_parallel_tests.rs:181` | seriko の包みを `SerikoGate` に替える |
 | 上流の `decode_animation_tests.rs` | `\i[ID,wait]` を知らないタグとする例だけを、使える形へ移す。`\i[61,]`・`\i[a,b]` は変えない |
+| `areka-session/src/ghost_quit_logsink_tests.rs:55-63` | 結線の無い起動の受け口の写しを、`UnheldReleaseSink` の組に替える |
+| `areka-sakura/src/break_position_tests.rs:309-313` | 綴りの一覧に `\i[1,wait]` と `\__w[animation,1]` を足す |
 | `areka-sakura/src/compile_parallel_tests.rs:354` | `\i[1]` が当たる形の期待（上流が直していなければ） |
 | 受け手の表・検出点・診断の行の数を数えるテスト | 着手の時の数に足す |
 | `Playback { … }` を組むテスト 3 つ（`looper_exclusive_tests`・`looper_history_tests`・`looper_stage_tests`） | 欄 `paused_at: None` |
@@ -421,7 +425,7 @@ pub fn animation_wait_target<'a, S: AsRef<str>>(name: &str, raw_args: &'a [S]) -
 pub fn holds_for_release(name: &str, raw_args: &[String]) -> bool;
 ```
 
-- `compile` は、今の `timed.is_some_and(|t| t.holds_for_release())` の所で `holds_for_release` を呼ぶ。区切りの置き方・控えの数え方（`barriers`）・`offset` は変えない。区間の中では今の積む先に置かれるので、その流れだけが止まる。
+- `compile` は、今の `timed.is_some_and(|t| t.holds_for_release())` の所で `holds_for_release` を呼ぶ。中断位置を求める `break_position.rs`（105〜110 行）も、`TimedTiming` の判定の代わりにこれを呼ぶ。区切りの置き方・控えの数え方（`barriers`）・`offset` は変えない。区間の中では今の積む先に置かれるので、その流れだけが止まる。
 - `\__w` の読み手の腕は、`talk-flow-tags` が先ならその腕の `animation` の枝を埋め、後なら `animation` のときだけの腕を作る。
 - `surface_follows` は、待つ指令を「時間を使う命令」に足す。`\p[2]\i[5,wait]\s[20]` で、既定の面を出してから待つためである。`\![move,--event=…]` の今の答えは変えない（要件 8.8）。
 - `APPLIED_COMMANDS` に、無ければ `&[ANIMATION_TAG_CARRIER]` と `&[ANIMATION_WAIT_TAG_CARRIER, "animation"]` を足す。
@@ -472,7 +476,7 @@ impl SerikoSink {
 - 1 の判定は `compile` が区切りを置く判定と同じ関数なので、区切り 1 つに札 1 枚になる。区切りの無い合図に札を作ると、次の区切りを先に解いてしまうので、この一致をテストで固定する。
 - `flow` か `line` が無ければ札を作れない。`warn!`（`anim_wait_unwired`）を残して札なしで送る。`begin_talk`・`begin_flow`・`bind_release_line` は dispatcher が必ず最初の合図より前に呼ぶので、起きるのは結線の誤りだけである。
 - 上書きする関数: `clone_box`（`flow` は空・`line` は写す）・`begin_talk`・`begin_flow`・`bind_release_line`・`emit`・`emit_with`・`origin_set`・上流の `script_end_reached`。`preview` と選択待ちの 3 つは、`SerikoSink` が使わないので既定のままにする。
-- `emit_waiting` は `SerikoMsg::WaitCue { cue, release, probe }` を `send_burst` で送り、`TalkLane` を通す。送れなければ今の `deliver` と同じ `error!` を残し、戻ってきたメッセージごと札が落ちる。
+- `emit_waiting` は `SerikoMsg::WaitCue { cue, release, probe }` を `send_burst` で送り、`TalkLane` を通す。今の `deliver` と同じに `started` を真にする。立てないと、待つ指令だけの台本で `TalkEnded` が送られない。送れなければ今の `deliver` と同じ `error!` を残し、戻ってきたメッセージごと札が落ちる。
 - **ゴーストが 2 体以上のとき**: 送り口は dispatcher ごとに作られ、受け口はゴーストごとに組まれる。`TalkId` が 2 体で同じ番号になっても、札は自分の dispatcher にしか届かない。共有の状態は持たない。
 
 #### `UnheldReleaseSink`
@@ -531,7 +535,7 @@ impl PatternState {
 
 **当たり判定**: クリックが窓に当たるかは、描いた絵の α で決まる（`presenter/hit.rs`）。ずらした絵と足した絵に付いて動く。名前の付いた当たり判定は element定義の子からだけ持ち込まれるので、着せ替えをずらしても名前の範囲は元の場所に残る。`add,base` は、pattern定義の `base` と同じに、替えた土台の当たり判定を使う。
 
-**描けない場合**: 今の面そのものを `add,overlay` で重ねる指定は、合成の循環の打ち切りに当たって描かれない。pattern定義で自分の面を指した場合と同じである。足した面の中で自分で動く部品は、時計の表に入れないので経過 0 の絵のまま動かない。どちらも §8 に書く。
+**描けない場合**: 今の面そのものを `add,overlay` で重ねる指定は、合成の循環の打ち切りに当たって描かれない。pattern定義で自分の面を指した場合と同じである。足した面の中で自分で動く部品は、時計の表に入れない。部品の時計はサーフェスの番号ごとに 1 つなので、今の面に同じ部品が見えていれば一緒に動き、見えていなければ経過 0 の絵のまま動かない。どちらも §8 に書く。
 
 ### seriko の側
 
@@ -688,11 +692,11 @@ impl LoopRuntime {
 | `Added` | 何もしない（下の「足した絵の時計」が載せる） |
 | `Reshown` | 一時停止を全部 `as_of` で戻し、`clear_script` を呼び、表に載らない `always` の「消えている」を外す |
 
-- **`Clear` の細部**: 純 `bind` の再生は欄を空けるだけなので、有効なら手順の絵へ戻る（要件 2.6）。`random` などは次の抽選で始まる。`runonce` は 1 回の印が残るので始まらない。排他の相手は `reopened_at` が合図の時刻から始め直す（要件 2.7）。`move` のずれには触らない。
+- **`Clear` の細部**: 純 `bind` の再生は欄を空けるだけなので、有効なら手順の絵へ戻る（要件 2.6）。待ちの合計が 0 の `bind+always` は再生の表に無いので、「消えている」を外す所が要る。着せ替えを外したときに `ScopeStates::drop_residual_frames` が、コマのほか「消えている」の欄も空ける。次に着せたときに先頭の絵が戻る（要件 2.5）。コマを消した記録は、今までどおりコマが在ったときだけ残す。`random` などは次の抽選で始まる。`runonce` は 1 回の印が残るので始まらない。排他の相手は `reopened_at` が合図の時刻から始め直す（要件 2.7）。`move` のずれには触らない。
 - **pattern定義の `stop`**: 先にテストを書く（「実装の順」の 1.3）。待ち 0 で絵を出す `always` を `stop` で止め、合成の計画に先頭の絵が残るかを見る。残れば `TopPlays::stop` が `always` の欄を「消えている」にするように直し、`Clear` だけに書いた同じ処理を外す。残らなければ `stop` に触らない。SSP で絵が出ないことは測ってある（`doc/compat-architecture.md` §8 の `stop` の節）。
 - **遅れて届いた合図**: 合図の時刻より先に刻みが進んでいることがある（台本の刻みは 50 ミリ秒ごと、seriko は 16 ミリ秒ごと）。操作は合図の時刻で当て、絵は今の決まりどおり直前の刻みの時刻のものを出す。`pause` は合図の時刻のコマに戻って止まる。もう当てた働きのコマは取り消さない。合図の時刻と刻みの間に再生が終わっていた相手は、「再生していない」と扱う。`\__w` は待たずに進み、終わりとの差は刻みの間隔（50 ミリ秒）より小さい。`\i[ID,wait]` は始めた時に終わりの時刻を求めるので、この差は出ない。
 
-**面を出したとき**: 番号が変わるか隠れれば、今の道が再生と `PatternState` を捨てる。同じ番号のときは、`actor_shell_arm.rs` の `on_surface_shown` が今の `refresh` の代わりに `Reshown` を渡す。呼ぶ条件は、今の「止めた `always` の印が在った」に、「一時停止中の再生が在る」「台本の層が在る」を足す。どれも無ければ今と同じに何もしない。
+**面を出したとき**: 番号が変われば、今の道が再生と `PatternState` を捨てる。隠れたときは再生だけがすぐに捨てられ、`PatternState` は次に面を出すときに捨てられる（隠れている間は描かない）。同じ番号のときは、`actor_shell_arm.rs` の `on_surface_shown` が今の `refresh` の代わりに `Reshown` を渡す。呼ぶ条件は、今の「止めた `always` の印が在った」に、「一時停止中の再生が在る」「台本の層が在る」を足す。どれも無いか、スコープが面を表示していなければ、今と同じに何もしない。
 
 #### 待ちの控え
 
@@ -706,6 +710,8 @@ impl LoopRuntime {
     /// `Until` の再生の終わりを待つ。
     pub(crate) fn wait_for_end(&mut self, scope: &ActorKey, animation: u32,
         (started_at, end): (TimePoint, TimePoint), release: ReleaseGuard);
+    /// スコープの待ちの終わりの時刻を `at` までに縮める（面を離れたとき）。
+    fn cut_waits(&mut self, scope: &ActorKey, at: TimePoint);
     /// 控えの全部を今の再生の表と突き合わせ、続いていない物を解く。
     pub(crate) fn settle_waits(&mut self);
 }
@@ -721,6 +727,7 @@ impl LoopRuntime {
 | 再生が無い・開始の時刻が違う | `min(終わりの時刻, 控えの時刻)` に解く |
 
 - 「控えの時刻」は、そのスコープの `CellHistory` に在る、開始の時刻が同じ前の時計の控えの時刻。無ければ今の時刻。自然な終わりの控えは気づいた刻みの時刻なので、終わりの時刻との小さい方を取れば、どちらの終わり方でも正しくなる。
+- 面の切り替えと隠すは `CellHistory` に載らない。`on_surface_changed`（シェルの面）が `cut_waits` で合図の時刻を写すので、上の式がその時刻を返す（要件 6.4）。
 - 解く時刻は `ReleaseGuard` が合図の発火時刻より前にしない。次の待つ指令は、解いた時刻より後の発火時刻を持つので、待ちを続けて書いても時刻は戻らない。
 - 呼ぶ所は 2 つ。`handle_message` の終わり（受信箱の 1 件ごと）と、`spawn_seriko` の差し替えの枝の終わり。後者は `handle_message` を通らないためである。
 - **`shared-index`**: 面が替わっても再生が次の面で続くときは、待ちも続ける。`SharedCarry` の控えに元の開始の時刻を足し、`place` が置いた後に、同じ元の時刻を持つ待ちの開始と終わりの時刻を新しい再生の物に替える。新しい再生に終わりが無ければ、面を替えた時刻に解く。
@@ -858,12 +865,12 @@ impl AddedLayers {
 
 ### Integration Tests
 
-- `looper_control_tests.rs`: 再生中・残った絵・着せ替え（有効と無効）・排他・`always`（待ち 0 と 100・合計 0）の `clear`。次の抽選で始まる。着せ替えの付け直しと当たり判定の乗り直しで `always` が始まる。`always` の絵は合成の計画まで通して見る。ずれが終わりと始め直しの後も残り、同じ番号の `\s` で消える。
+- `looper_control_tests.rs`: 再生中・残った絵・着せ替え（有効と無効）・排他・`always`（待ち 0 と 100・合計 0）の `clear`。次の抽選で始まる。着せ替えの付け直しと当たり判定の乗り直しで `always` が始まる。合計 0 の `bind+always` は、`clear` → 外す → 着せるで絵が合成の計画に戻る。`always` の絵は合成の計画まで通して見る。ずれが終わりと始め直しの後も残り、同じ番号の `\s` で消える。
 - `looper_pause_tests.rs`: 「時計を読む所」の表の行ごとに 1 つ。止めている間に、呼び出しのコマが当たらない・抽選の乱数が減らない・排他が続く・終わりと数えない・部品が動き続ける。再開の後に、同じ呼び出しのコマが 2 度当たらない・部品の時計が頭へ戻らない。刻みが先に進んだ後に届いた `pause`。
-- `looper_wait_tests.rs`: 「1 回だけ必ず解けることの根拠」の表の行ごとに、送り口に届いた（流れ, 時刻）の列がちょうど 1 件であることを見る。呼び出しの `stop` では、刻みの時刻でなくコマの予定の時刻になる。`shared-index` で続く場合と続かない場合。2 つの流れが同じ相手を待つ。
+- `looper_wait_tests.rs`: 「1 回だけ必ず解けることの根拠」の表の行ごとに、送り口に届いた（流れ, 時刻）の列がちょうど 1 件であることを見る。呼び出しの `stop` では、刻みの時刻でなくコマの予定の時刻になる。面の切り替えと隠すでは、刻みが先に進んでいても合図の時刻になる。`shared-index` で続く場合と続かない場合。2 つの流れが同じ相手を待つ。
 - `looper_added_tests.rs`: 重なりの順・`base` の置き換え・`move` と pattern定義の `move` の後勝ち・時間の並びの境目・`Once` の終わりで消える・累計 0・面を出して消える。足した絵を繰り返し替えても `interned_patterns` が増えない。
 - `actor_anim_tests.rs`: 警告の表の行ごとの `event` と欄。`\s` のすぐ後の指令。検査の口に届く知らせ。
-- `seriko_gate_tests.rs`: 上限を越えるスコープ・数でないスコープ・流れごとの識別・複製・検査の口。包む関数が全部中へ届くこと。
+- `seriko_gate_tests.rs`: 待つ合図だけを送った複製が落ちたときに `TalkEnded` が 1 件届く。上限を越えるスコープ・数でないスコープ・流れごとの識別・複製・検査の口。包む関数が全部中へ届くこと。
 - `anim_wait_tests.rs`: 本物の dispatcher と seriko をつなぎ、`\i[ID,wait]あ`・`\__w[animation,ID]あ`・2 つ続けた待ち・台本の最後の待ち・`\![parallel,1]\i[ID,wait]\s[…]\![parallel,0]あ` で、後ろの字の時刻と台本の終わりを見る。要件 6 の条件を 1 つずつ起こして、台本が最後まで進むことを見る。**ゴーストを 2 体組み、同じ `TalkId` で待たせて、片方の解きがもう片方に届かない**ことを見る。
 - `ghost_quit_logsink_tests.rs` と同じ組み方で、結線の無い起動の台本 `\i[1,wait]\![move,--X=1,--event=a]\e` が終わること。
 - `check_script_judge_tests.rs`・`strict_judges_tests.rs`: `areka-tools.md` の新しい行の「出る」「出ない」。同じ台本で 2 つの答えが同じ集まりになること。
@@ -904,7 +911,7 @@ impl AddedLayers {
 
 - **担当の登記**: 網羅台帳の 8 行の `owner` と `roadmap-draft.md` の `owner_count` は、文書だけのウェーブの約束 ⑴ により、今は書かない。実装を始めるときに、最初のタスクで登記する。
 - **網羅台帳（8 行）**: 実装の後に `implemented` にし、備考を着地したときの動きに直す。`add,overlay` の行は、7 つの形の全部を受けることを書く。`add,text` の行は `absent` のままにする。
-- **`doc/compat-architecture.md` §8**: 「台本から操るアニメーション」の節を足す。要件の決め 1〜20、測りの結果、設計の決め 7・8、外形の外の絵、名前の当たり判定が動かないこと、足した面の中が動かないこと、SSP の `move` と倍率が違うのと同じ注意、合図と刻みの前後で出る差（最大 50 ミリ秒）を書く。`stop` を直したときは、呼び出しの節の `always` の行も直す。パラレルの節の「書ける物と読み捨てる物」の行から、`\i`・`\![anim,…]` が何も起こさないという記述を外す。
+- **`doc/compat-architecture.md` §8**: 「台本から操るアニメーション」の節を足す。要件の決め 1〜20、測りの結果、設計の決め 7・8、外形の外の絵、名前の当たり判定が動かないこと、足した面の中の部品は今の面に同じ部品が見えているときだけ動くこと、SSP の `move` と倍率が違うのと同じ注意、合図と刻みの前後で出る差（最大 50 ミリ秒）を書く。`stop` を直したときは、呼び出しの節の `always` の行も直す。パラレルの節の「書ける物と読み捨てる物」の行から、`\i`・`\![anim,…]` が何も起こさないという記述を外す。
 - **`doc/ssp-mcp/areka-tools.md`**: ⑶ の表に、指令の `missing_animation`・`missing_surface`・「何もしない」・「一部を読まない」・「未対応」の行を足す。文面の表と ⑺ の検出点の表は、この spec が先に入るときだけ足す。⑷ の「引数を診ない `\!`」には載せない。⑺ の「記録の順」の例外に、seriko の腕が知らせる指令を足す。
 - 利用者向けのマニュアル（`book/src/`）に、さくらスクリプトの指令を 1 つずつ説明する章は無い。直さない。
 
@@ -941,7 +948,7 @@ impl AddedLayers {
 |---|---|---|---|
 | 1 | `clear`・`offset`・`\__w[animation,…]` の余りの引数 | 読まずに働かせ、警告と `unreadable_argument`（一部を読まない）を返す | タグの全体を使わない。黙って捨てる |
 | 2 | `add,base` と、再生中の pattern定義の `base` のコマが両方在るとき | 台本の `add,base` が勝つ | 後から始まった方が勝つ |
-| 3 | `add` で足した面の中の、自分で動く部品 | 動かさず、経過 0 の絵を出す | 部品の時計に入れる（部品の経路に、台本が足した面からたどる道が要る） |
+| 3 | `add` で足した面の中の、自分で動く部品 | 足した面のためには時計を持たず、経過 0 の絵を出す（今の面に同じ部品が見えていれば一緒に動く） | 部品の時計に入れる（部品の経路に、台本が足した面からたどる道が要る） |
 | 4 | `add` のサーフェスを別名で指せるか | 番号だけを受ける（合成シェルでは `\s` と同じに番号を読み替える） | `\s` と同じに別名も受ける |
 | 5 | 結線の無い起動で、`--event=` つきの `\![move]` の区切りも解くか | 一緒に解く | 待つ指令だけにし、`move` は起票する |
 
