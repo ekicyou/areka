@@ -207,9 +207,9 @@
   - _Requirements: 1.1_
 
 - [ ] 4.2 (P) 席へ周りの知らせを送らない理由を、1 つの関数で返す
-  - 止まりかけ・切り替え中・呼び出しの起動の途中を、それぞれ名前つきの理由で返す。今の受け手の絞りも同じ関数を使う
+  - 止まりかけ・切り替え中・呼び出しの起動の途中を、それぞれ名前つきの理由で返す。関数は配りの口の側に置き、今の受け手の絞りがそれを引く（逆向きに引かない）
   - 3 つの理由と「送ってよい」をテストが確かめ、周りの知らせの今のテストが期待値を変えずに通る
-  - _Boundary: other_ghost_notice_
+  - _Boundary: seat_broadcast の送らない理由, other_ghost_notice_
   - _Dispatch: mechanical — 今の条件を関数に出すだけ_
   - _Requirements: 1.6_
 
@@ -623,8 +623,8 @@
 - [ ] 11.2 全席へ GET を送る今の口を、新しい配りの口へ寄せる
   - `now-playing-events` が `main` に在るときだけ行う。無ければ、向こうが寄せると `research.md` に書いて済みにする
   - 口の名前と呼び手は変えず、中身だけを替える。Reference を記録に出さない今の決まりを守る
-  - 起動の途中の席を、kanade でなく送る側が除くようになる。Windows の通知と再生中の曲の、今のテストが通る
-  - _Boundary: other_ghost_notice_
+  - 起動の途中の席を、kanade でなく送る側が除くようになる。Windows の通知と再生中の曲の今のテストは、記録の名前の期待だけを配りの口の名前に直す。届く席と、Reference が記録に出ないことの期待は変えずに通る
+  - _Boundary: other_ghost_notice, os_notification のテスト_
   - _Depends: 4.4_
   - _Dispatch: mechanical — 中身を 1 つの呼び出しに替える_
   - _Requirements: 1.1, 1.6_
