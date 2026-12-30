@@ -43,7 +43,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | install-package-type | 済み（マージ・アーカイブ） | session_014myskDDxQkffFkTqiULx6b | #893 | 27 |
 | tasktray-ghost-icon | 済み（マージ・アーカイブ） | session_014myskA8hJrM9qw4MeKbypg | #890 | 19 |
 | anim-script-control | 済み（マージ・アーカイブ） | session_014myskAg2Djk6HUkw9LwN4U | #903 | 52 |
-| talk-fast-forward | 保留（click-wait-tag の旧版の見出しを見本にした。click-wait-tag の着地後に当て直す） | session_014myskEZcNNdsjoWFiJfEHV | #905（マージしない） | 78 |
+| talk-fast-forward | 作業中（当て直し・ブランチの末尾は -2・旧い #905 は後で閉じる） | session_014myskEcJ76Z8yEqQLktNWr | #905（マージしない） | 78 |
 | file-watch-directives | 済み（マージ・アーカイブ） | session_014myskDb1gvrKzSFZx6SV5w | #901 | 40 |
 | double-boot-guard | 済み（マージ・アーカイブ） | session_014myskAtMtWkhEP1NCWgcbU | #904 | 35 |
 | makoto-reload-directives | 作業中（当て直し・ブランチの末尾は -2・旧い #899 は後で閉じる） | session_014myskALFbX34LCxQC6qzFJ | #899（マージしない） | 42 |
@@ -72,7 +72,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | overlap-offscreen-events | 済み（マージ・アーカイブ） | session_014myskCmDpsW1S2Kwj8wE7q | #919 | 33 |
 | text-ruby | 作業中 | session_014myskEb9Q5BE1vVGZj73j9 |  |  |
 | talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
-| click-wait-tag | 作業中 | session_014myskCCHRP6S52Get72Lg4 |  |  |
+| click-wait-tag | 済み（マージ・アーカイブ） | session_014myskCCHRP6S52Get72Lg4 | #920 | 48 |
 | dressup-state-save | 作業中 | session_014myskBkA3HmDG4AbCGoFjP |  |  |
 | currentghost-property-others | 作業中 | session_014myskBucKp6bhsbqNPxJiN |  |  |
 | ghost-material-metadata | 作業中 | session_014myskA5ByKMM1YCbxCRPw6 |  |  |
