@@ -293,7 +293,7 @@ fn start_menu_item(world: &World, ctx: &MenuContext) -> MenuItem;
 |---|---|---|---|
 | `start_menu_unavailable` | warn | 起動時に、フォルダか exe の場所が分からない | `reason` |
 | `start_menu_unreadable` | warn | 開くときに読めない | `path`・`error` |
-| `start_menu_changed` | info | 登録・解除・書き替えが済んだ | `change`（`LinkChange`）・`path` |
+| `start_menu_changed` | info | 登録・解除・書き替えが済んだ（もう済んでいたときも含む） | `change`（`LinkChange`）・`path` |
 | `start_menu_failed` | error | 登録か解除に失敗した | `operation`（`register`・`unregister`。見せたチェックで決める）・`path`・`error` |
 | `start_menu_temp_left` | warn | 一時のファイルを消せない | `path`・`error` |
 
