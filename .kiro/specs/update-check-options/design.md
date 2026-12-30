@@ -169,7 +169,7 @@ crates/areka/src/update/
 | `crates/areka-kanade/src/schedule/resources.rs` | 351（+3） | 1 語と、説明の語数、中のテスト |
 | `doc/compat-architecture.md`・`doc/ukadoc-coverage/`・`book/src/authors.md`・`book/src/trouble.md` | — | 「文書」の節 |
 
-既存のテストで直すファイル: `update_cue_tests.rs`（300・+90）・`refs_tests.rs`（540・+70）・`desk_tests.rs`（478・+40）・`readonly_refusal_tests.rs`（192・+50）・`procedure_test_support.rs`（352・+45）・`catalog_balloon_names_tests.rs`（64・+20）・`events_tests.rs`（764・+4）・`events_change_tests.rs`（203・−4）・`script_impact_tests.rs`（629・+10）・`areka-update` の `run_tests.rs`（812・+35）。`worker_tests.rs`（980）には書き足さない。型に合わせるだけの所（`RawOrder` を組む所・`UpdateOrder::mode`・`KanadePorts::mode`）も、このほかのテストに在る。
+既存のテストで直すファイル: `update_cue_tests.rs`（300・+90）・`refs_tests.rs`（540・+70）・`desk_tests.rs`（478・+40）・`readonly_refusal_tests.rs`（192・+50）・`procedure_test_support.rs`（352・+45）・`catalog_balloon_names_tests.rs`（64・+20）・`events_tests.rs`（764・+4）・`events_change_tests.rs`（203・−4）・`script_impact_tests.rs`（629・+10）・`areka-update` の `run_tests.rs`（812・+35）。`worker_tests.rs`（980）には新しいテストを書き足さない（偽の kanade の応えだけを合わせる）。型に合わせるだけの所（`RawOrder` を組む所・`UpdateOrder::mode`・`KanadePorts::mode`）も、このほかのテストに在る。
 
 `check-script-arg-checks` が先に着地していたときに増える変更は、「どちらが先に着地しても合わせる」の節に書く。
 
@@ -604,6 +604,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 | `events_tests.rs`・`events_change_tests.rs` | 許可表の完全一致・`allowed_static_returns_the_table_spelling_and_none_off_the_table` | 4 語を表へ移す |
 | `resources.rs` の中のテスト | `allowed_resource_ids_are_exactly_the_listed_names`・`unqueried_menu_names_are_not_allowed` | 1 語を表へ移す |
 | `script_impact_tests.rs` | `refused_arguments_keep_their_warning_and_leave_no_impact_record` の `checkonly` の 2 行 | 受けた要求に影響の記録が 1 件残る側へ移す。断りの表には、合わない書き方の 2 行を入れる |
+| `shared_shell_tests.rs`・`worker_panic_tests.rs`・`worker_tests.rs`（`areka` の `update/`）・`session_tests/shared_shell_memory_tests.rs` | 偽の kanade が、知らない依頼で止まるか返信端を捨てる物 | `other_homeurl_override` の問い合わせに「値なし」と答える。判定の中身は変えない |
 
 ### 実機（7.9）
 
