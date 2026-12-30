@@ -152,6 +152,7 @@ crates/
 - 移す先は `runtime_shutdown.rs`。`runtime.rs` の子のモジュール（`#[path]`）にするので、`GhostRuntime` の欄を公開せずに済む。
 - 移すもの: `GhostHandles`・`GhostParts`・`GhostShutdownError`（169〜217 行）と、`shutdown_within`・`shutdown`・本体の `shutdown_waiting`・`into_parts`（317〜550 行）。上流が足す `shutdown_leaving_makoto` も移す。
 - 公開の名前は `runtime.rs` から `pub use` で保つ。
+- `target: "ghost-shutdown"` の字面も移る。`crates/areka/src/session_tests/log_history_convention_body_tests.rs` の `locate` は、この字面を `runtime.rs` だけで探すので、`runtime_shutdown.rs` も見るように直す。
 - 約 280 行が移り、`runtime.rs` は上流とこの spec の分を足しても 760 行ほどに収まる見込みである。ほかに 1,000 行へ近づくファイルは無い。`switch.rs`（948）には触らない。
 
 ## System Flows
@@ -391,6 +392,8 @@ impl MakotoControl {
     pub fn poll(&mut self) -> Vec<MakotoFinished>;
     pub fn busy(&self) -> bool;
     pub fn busy_from_mcp(&self) -> bool;
+    /// 次に覗くまでの時間。降ろしの途中は 20 ミリ秒、読み込みだけなら 100 ミリ秒。途中でなければ `None`。
+    pub fn next_poll_after(&self) -> Option<Duration>;
     /// 残りの命令と途中の操作を捨てる。鎖には触らない。2 回目は何もしない。
     pub(crate) fn cancel(&mut self);
 }
@@ -517,7 +520,7 @@ pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 | `makoto_op_noop` | debug | 同上 | 付いている `load`・外してある `unload`・外してある間のシェルの切り替え |
 | `makoto_load_skipped` | info | 同上 | 命令か付け直しで載せるときに `planner` が無い |
 | `makoto_encoding_unknown` | warn | MakotoPlanner・`ghost-makoto` | 読み直した文字コードの名前を知らない。鍵・値。既定の文字コードを使う |
-| `makoto_op_dropped` | info | 同上 | 残りを捨てたとき 1 件。途中の操作と列の数 |
+| `makoto_op_dropped` | info | MakotoControl・`ghost-makoto` | 残りを捨てたとき 1 件。途中の操作と列の数 |
 | `makoto_encoding_unreadable` | warn | MakotoPlanner・`ghost-makoto` | ゴーストの `descript.txt` を読めない |
 | `makoto_op_load_failed` | error | makoto_ops・`TARGET_ERROR` | 終わった操作に失敗した DLL があるとき 1 件。`ghost` はゴーストの一覧の名前。側・DLL の名前・段の語 |
 | `makoto_op_not_started` | error | request_reload・makoto_ops・`TARGET_ERROR` | G12。`op`・`trigger`・`reason` |
