@@ -70,7 +70,7 @@
 | `BootCueSink::begin_talk(TalkId, ScriptOrigin, &TalkMeta)` | `areka-ghost/src/sink.rs:43` | 送り手を控える |
 | `KanadeMsg::RaiseEvent { id, references, method, reply }`・`RaiseOutcome` | `areka-kanade/src/msg.rs:292`・`change.rs:130` | イベントを送り、結果を受ける |
 | `Watcher::send`（自分の家族名なら送らない）・`Desk` | `areka/src/os_notification/watcher.rs:333`・`mod.rs:30` | 控えとの突き合わせを前に足す |
-| `withhold_event`・`switch_in_flight`・`is_closing`・`seat_current` | `areka-session/src/ghost_swap/mod.rs:91`・`ghost_switch.rs:165`・`seat_closing.rs:183`・`ghost_seats.rs:130` | 送ってよいかの判定（どれも `pub`） |
+| `withhold_event`・`switch_in_flight`・`is_closing`・`seat_current` | `areka-session/src/ghost_swap/mod.rs:66`・`ghost_switch.rs:116`・`seat_closing.rs:151`・`ghost_seats.rs:125` | 送ってよいかの判定（どれも `pub`） |
 
 ### Architecture Pattern & Boundary Map
 

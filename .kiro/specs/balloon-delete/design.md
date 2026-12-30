@@ -167,16 +167,17 @@ crates/areka/src/session_tests/
 | `session/ghost_switch.rs`・`ghost_switch_entry.rs` | 260・367 → 263・376 | `SwitchVerdict::BalloonDeleting`・`accept_switch` の先頭の断り |
 | `session/shell_balloon_switch.rs` | 483 → 560 | 入口の先頭の断り |
 | `session/ghost_call.rs`・`ghost_swap/handover.rs` | 411・187 → 420・189 | `CallVerdict::BalloonDeleting`・`start_call` の先頭の断り・切り替えの答えへの写し |
-| `session/ghost_swap/mod.rs`・`director.rs` | 424・249 → 428・275 | `seat_operation` を開く |
-| `session/reload.rs` | 847 → 910 | `RefusedReason::BalloonDeleting` と `overlap_or_context` の判定。増える分は 8 行で、残りは先の spec の 25 行と `network-update-canon-order` の分。**余裕が最も少ない** |
+| `session/ghost_swap/mod.rs`・`director.rs` | 424・256 → 428・282 | `seat_operation` を開く |
+| `session/reload.rs` | 789 → 852 | `RefusedReason::BalloonDeleting` と `overlap_or_context` の判定。増える分は 8 行で、残りは先の spec の 25 行と `network-update-canon-order` の分 |
 | `session/ghost_reset.rs` | 新（先の spec） | 始める判定に 1 条件 |
 | `session/balloon_choice.rs` | 新（先の spec） | `ChainContext`（約 25 行） |
-| `session/boot_config.rs` | 811 → 860 | 引数を `ChainContext` に替え、一覧から外す。外したときの経路の付け替え |
-| `session/boot_resolve.rs` | 729 → 845 | `BalloonRoute::DuringDelete` と、書かなかったときの記録の文。`find_balloon`・`find_balloon_by_name` を公開する |
+| `session/boot_config.rs` | 799 → 848 | 引数を `ChainContext` に替え、一覧から外す。外したときの経路の付け替え |
+| `interface/seat_current.rs` | 83 → 85 | `BalloonRoute::DuringDelete` と、`writes_memory` が偽を返す腕 |
+| `session/boot_resolve.rs` | 646 → 760 | 書かなかったときの記録の文。`find_balloon`・`find_balloon_by_name` を公開する |
 | `session/ghost_switch_boot.rs`・`ghost_seat_extra.rs` | 469・153 → 480・158 | `ChainContext` を組んで渡す |
 | `session/restriction.rs` | 新（先の spec） | `UserOperation::DeleteBalloon`（`limits_operation` で決める） |
 | `session/ask_desk.rs` | 新（先の spec） | 「答えを使ってよいか」の判定を `AskGround::holds(&World)` として公開する |
-| `areka/install/desk.rs`・`install/overwrite.rs` | 795・340 → 803・341 | `hand_next_order` が待つ・答えの腕 1 つ |
+| `areka/install/desk.rs`・`install/overwrite.rs` | 857・340 → 865・341 | `hand_next_order` が待つ・答えの腕 1 つ |
 | `areka/update/mod.rs` | 267 → 276 | `judge` の断りと `SubmitVerdict::BalloonDeleting` |
 | `areka/menu/{mod,captions,icons,layout}.rs` | 588・362・80・60 → 630・376・85・64 | 枠 `DeleteBalloon`。登記は `mod.rs` の `wire_runtime_menu` の 1 行（登記だけは最後） |
 | `areka/main.rs` | 670 → 671 | `mod balloon_delete` の宣言だけ |
@@ -343,7 +344,7 @@ sequenceDiagram
 | RestrictionLink | `session/restriction.rs` | 削除を制限モードの判定に入れる | 1.7, 1.8, 8.10 | `limits_operation`（P0） | Service |
 | EntryRefusals | `interface/marks.rs`・`session/balloon_deletion.rs` と 5 つの入口 | 削除の間の断り | 5.1–5.3, 5.5 | `BarredBalloon`（P0） | Service |
 | InstallUpdateRefusals | `areka/install/desk.rs`・`update/mod.rs` | 待たせる・断る | 5.1, 5.4, 5.5 | `BarredBalloon`（P0） | — |
-| ChainExclude | `session/balloon_choice.rs`・`boot_config.rs`・`boot_resolve.rs` | 候補から外し、記憶に書かない | 5.6, 8.7 | RealPath（P0） | Service |
+| ChainExclude | `interface/seat_current.rs`・`session/balloon_choice.rs`・`boot_config.rs`・`boot_resolve.rs` | 候補から外し、記憶に書かない | 5.6, 8.7 | RealPath（P0） | Service |
 
 ### areka-ghost
 

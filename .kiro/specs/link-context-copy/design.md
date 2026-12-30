@@ -8,7 +8,7 @@
 
 **Impact**: 普通のバルーンの窓が右ボタンの押下と離しを受けるようになる。箱のリンクの上で始まった右クリックは、ゴーストへ届かなくなり、右クリックメニューも開かなくなる。ほかの右クリックは変えない。
 
-パスは断りが無ければ `crates/` からの相対で、2026-12-30 のコード（main `51b6da6`）のものである。実装は `crate-tangle-interface` と `range-choice-tag` の着地の後になる。この文書は、その 2 本の設計どおりに着地した形を前提に書く。**パスと名前は、実装の最初に今の `main` で確かめ直す**（「[着地の順と確かめ直し](#着地の順と確かめ直し)」）。この文書の作成ではコードを読んだだけで、ビルドも実行もしていない。
+パスは断りが無ければ `crates/` からの相対で、2026-12-30 のコード（main `51b6da6`）のものである。実装は `range-choice-tag` の着地の後になる。この文書は、同 spec の設計どおりに着地した形を前提に書く。層の間のやり取りは、今のコードの形（`.kiro/steering/structure.md` の層の間のやり取りの決まり）で書く。**パスと名前は、実装の最初に今の `main` で確かめ直す**（「[着地の順と確かめ直し](#着地の順と確かめ直し)」）。この文書の作成ではコードを読んだだけで、ビルドも実行もしていない。
 
 ### Goals
 
@@ -63,7 +63,7 @@
 - **当たりの行**: `ChoiceHitRow`（`areka-emo-text/src/actor.rs:163`）が種類・通し番号・ID・題・引数・矩形を持つ。矩形は窓の物理ピクセルで、押下の点とそのまま比べられる。左クリックは `hit_choice_row`（`areka-input/src/balloon.rs:294`）で 1 行に決まり、選択のイベントの題もこの行から写す。
 - **行き先**: `link_destinations`（`areka-session/src/readme/destination.rs:234`）は、台本の開く系の行き先を現れた順に、書かれた綴りで返す。呼ぶのはテストだけである。`areka-input` から見て上の層に在るので、今の置き場では `areka-input` から呼べない。
 - **箱**: 箱はキャラクターの窓の中に在る。押下は `on_char_pointer_pressed`（`areka-input/src/lib.rs:570`）が門・箱の前段・控えの順に扱う。箱の前段が真を返すと、控えに `by_box` が付き、右ダブルクリックを預からず、離しの時に `judge_release` が `BoxChoice` としてクリックを送らない。
-- **キャラクターの離し**: 本体の包み `on_char_release`（`areka/src/menu/mod.rs:409`）が、飲んだ離しの取り出し・`areka-input` のクリックの判定・メニューの引き金の順に呼ぶ。この「本体の包みが下の層を呼ぶ」形は `crate-tangle-interface` の後も残る。
+- **キャラクターの離し**: 本体の包み `on_char_release`（`areka/src/menu/mod.rs:480`）が、飲んだ離しの取り出し・`areka-input` のクリックの判定・メニューの引き金の順に、下の層を直接呼ぶ。
 - **普通のバルーン**: 押下は左だけを受け、門を見ない（`balloon_pressed.rs:52`）。離しの受け手は無い。
 - **メニュー**: `reactor_show::begin`（`menu/reactor_show.rs:215`）に `ReadyMenu` を渡せば、WinUI3 と Win32 の分かれ道・入力の門・表示 1 枚の旗・記録が付いてくる。SHIORI への照会は、その手前の `trigger::ask` だけに在る。
 
@@ -102,7 +102,7 @@ graph TB
 
 **Architecture Integration**:
 
-- 選んだ形: 決め方は一番下の層に置き、押下の控えは `areka-input`、メニューは本体が持つ。本体の離しの包みが下の層の関数を直接呼ぶ。`crate-tangle-interface` の「下の層への呼び出しは直接呼ぶ」に当たるので、知らせ `LayerNotice` の変種は足さない。
+- 選んだ形: 決め方は一番下の層に置き、押下の控えは `areka-input`、メニューは本体が持つ。本体の離しの包みが下の層の関数を直接呼ぶ。層の間のやり取りの決まりの「下の層への呼び出しは直接呼ぶ」に当たるので、知らせ `LayerNotice` の変種は足さない。
 - 保つ形: 箱の横取りは今の `by_box` に乗せる。メニューは今の `begin` に乗せる。
 - 新しい部品は `link_text`・`link_press`・`link_menu`・`clipboard` の 4 ファイルだけで、どれも要件に直に対応する。
 
@@ -172,8 +172,8 @@ crates/areka/src/menu/
 - `BoxPoint` を組み立てる今のテスト（`src/shell_box_handler_tests.rs`・`src/seat_route_pair_tests.rs`） — 欄 `on_marker` を足す。期待は変えない。
 
 **areka**
-- `src/menu/mod.rs`（520） — `on_char_release` に分かれ目を足す。`on_balloon_release` を足し、`attach_release_handlers` が普通のバルーンの窓にも付ける。`MenuDesk` にクリップボードの差し替え口を足す。
-- `src/menu/trigger.rs`（746） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し。
+- `src/menu/mod.rs`（588） — `on_char_release` に分かれ目を足す。`on_balloon_release` を足し、`attach_release_handlers` が普通のバルーンの窓にも付ける。`MenuDesk` にクリップボードの差し替え口を足す。
+- `src/menu/trigger.rs`（748） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し。
 - `src/menu/plan.rs`（203） — 動作の表の枠を `Option<Frame>` にし、枠の無い計画の作り口を足す。
 - `src/menu/reactor_show.rs`（361） — `fall_back` は、開き元が `Link` なら案内の項目を足さない。
 - `src/menu/win32.rs`（186） — **測りの答えが「Win32 で、`TrackPopupMenuEx` が戻った後に届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。
@@ -493,9 +493,10 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 
 ## 着地の順と確かめ直し
 
+今のコードで使う形は次のとおり。押下の門は `areka_runtime::hold` に在る。`attach_release_handlers` は、メニューが知らせ `SeatWindowsChanged` を受けて呼ぶ。受け手の順は areka-input → areka-session → areka なので、本体の包みが後から上書きする。
+
 | 相手 | 前提 | 違ったときの扱い |
 |---|---|---|
-| `crate-tangle-interface`（先に着地する） | 門は `areka_runtime::hold`。`attach_release_handlers` は、メニューが `SeatWindowsChanged` を受けて呼ぶ。受け手の順は areka-input → areka-session → areka なので、本体の包みが後から上書きする | 着地の前に実装するときは、門を `areka_input::hold` から引く。今の `BodySystems::after_char_pointer` は `attach_balloon_pointer_handlers` より前に呼ばれるので、`click-wait-tag` が先に在ると包みが上書きされる。この場合はバルーンの分を `after_balloon_pointer`（`areka/src/main.rs:415`）から付ける |
 | `range-choice-tag`（先に着地する） | 範囲は `SpanKind::Choice` の行で届く。同 spec の測り M4 の答えで `hit_choice_row` の順が変わっても、この spec は同じ関数を呼ぶので従う | 変える所は無い |
 | `click-wait-tag`（どちらが先でもよい） | `OnPointerReleased` は 1 つの窓に 1 つなので、付けるのは本体の `on_balloon_release` だけにする | 下の 2 行 |
 | 　同（相手が先） | `areka-input` の離しの受け手が在る | その受け手を `pub` にし、`on_balloon_release` の 2 番目で呼ぶ。相手の装着の行はそのままでも、後から付ける包みが上書きする。押下では、相手の `is_held` の判定を `note_press` の結果に替え、閉じていれば相手の控えを消してから戻る |

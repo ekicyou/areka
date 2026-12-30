@@ -55,8 +55,8 @@
 - 先行 spec の着地した形が、同 spec の `design.md` と違うとき（「先行 spec とのずれ」の節）。
 - `ChoiceSpan.marker` の型が変わったとき（`range-choice-tag`）。
 - `LookLayers`・`TextLook` の欄が変わったとき（`text-align-shadow-canon`・`font-size-keywords`）。
-- `dispatch_selection` の場所か引数が変わったとき（`crate-tangle-interface`・`link-context-copy`・`balloon-link-hover`）。
-- `TextLayerRuntime` を作る所が `wire_runtime` の 1 か所でなくなったとき（訪問済みの寿命が変わる）。
+- `dispatch_selection` の場所か引数が変わったとき（`link-context-copy`・`balloon-link-hover`）。
+- `TextLayerRuntime` を作る所が `areka_runtime::prepare_runtime` の 1 か所でなくなったとき（訪問済みの寿命が変わる）。
 
 ## 先行 spec とのずれ（実装の前に照合し直すこと）
 
@@ -136,7 +136,7 @@ graph TB
 | 2 | 字の色で引く下線 | `ChoicePaint.underline` を「決まった色」と「字の色」の 2 通りにする。字の色の区間は、作者の下線の区間と合わせて 1 回で集める | 今の画素を保つには字ごとの色が要る。字の見た目に下線を立てる今の形を残すと、要件 4.13 の窓が残り、字を足すときに定義の有無を知る必要も出る。1 回で集めるのは、隣の作者の下線との間に継ぎ目を作らないためである |
 | 3 | 補色 | `AnchorStyle::paint` が、`MarkerDef::paint` の答えを見て補う | 選択肢には要らない規則なので、共有する `MarkerFont` に値を足さない |
 | 4 | 書かれた値と解いた値 | 書かれた値だけを `ResolvedBalloonText` に持ち、描く結果を決めるときに毎回解く | `\f[anchor.font.color]` と範囲の先頭の字の色で答えが変わるので、解いた値を持っても使えない場面がある。計算は範囲ごとに数回の比べで、配置を作り直すときだけ走る |
-| 5 | 訪問済みの置き場所 | `TextLayerRuntime` の欄。書くのは `dispatch_selection` の後の 1 か所。文字の層が無いか借りられないときは `error!` を残す | ランタイムはゴーストを起こすときに `wire_runtime` だけが作るので、寿命が要件 3.7・3.8 と一致する。`TextLayerState` に置くと、先渡しの空回しのたびに写しが増える |
+| 5 | 訪問済みの置き場所 | `TextLayerRuntime` の欄。書くのは `dispatch_selection` の後の 1 か所。文字の層が無いか借りられないときは `error!` を残す | ランタイムはゴーストを起こすときに `areka_runtime::prepare_runtime` だけが作るので、寿命が要件 3.7・3.8 と一致する。`TextLayerState` に置くと、先渡しの空回しのたびに写しが増える |
 | 6 | 新しいファイル | 純粋層に `anchor_look.rs` を 1 つ足す | アンカーの決めと表のテストが 1 か所に集まる。`choice.rs` に置くと、`look.rs` → `choice.rs` → `state.rs` → `look.rs` の輪ができる |
 | 7 | 色の語の型 | `LookLayers` と `ColorWords` にアンカーの 3 色の欄 `AnchorText` を足す。`LookLayers::from_balloon` の引数は変えず、`draw.rs` が後から入れる | `research.md` は選択肢の色と 1 つの型にまとめる案だった。それだと `from_balloon` を呼ぶ 12 か所を全部直すことになる。欄を足す形なら、直に組む 3 か所のテストで済む |
 
@@ -185,7 +185,7 @@ graph TB
 | `crates/areka-input/src/balloon.rs` | 461 | 461 | 480 | 送れた後に飛び先を渡す。失敗の記録 |
 
 - 1,000 行に近いのは `look.rs`・`actor.rs`・`actor_present.rs`・`model.rs` の 4 つで、どれも収まる見込みである。`look.rs` が 995 行を超えたら、先行 spec の逃がし方（`UNOWNED_KEYS` と `is_unowned` を `balloon_overrides.rs` へ移す）を使う。
-- `crates/areka-input` は `crate-tangle-interface` が作り直している最中である。同 spec の着地の後に着手し、`dispatch_selection`・`settle_after_selection` を名前で引いて、ファイルの場所と行数を直す。
+- `dispatch_selection` と `settle_after_selection` は、どちらも `crates/areka-input/src/balloon.rs` に在る。
 - `actor_frame_whole.rs` は `FrameKey` を丸ごと比べるので変えない。
 
 ### テスト
@@ -582,7 +582,7 @@ panic する道は足さない。
 | 3.4 | 押したら覚える | 押下の結線・飛び先の記録 | `dispatch_selection`・`mark_anchor_visited` |
 | 3.5 | 同じ飛び先 | 飛び先の記録 | `VisitedAnchors::contains` |
 | 3.6 | 表示中のアンカーへ | 状態の選び分け | `FrameKey.visited` |
-| 3.7, 3.8 | 覚える期間 | 飛び先の記録 | `TextLayerRuntime` の寿命・`wire_runtime` |
+| 3.7, 3.8 | 覚える期間 | 飛び先の記録 | `TextLayerRuntime` の寿命・`prepare_runtime` |
 | 3.9 | 右と中のボタン | 押下の結線 | `on_balloon_pointer_pressed`・箱の押下（今のまま） |
 | 3.10 | 切り替えと消し残し | 状態の選び分け | `FrameKey.visited`・`LineKey` |
 | 4.1 | 4 つの形状 | 定義の値・印の下線 | `MarkerDef::paint`・`frame_rects` |

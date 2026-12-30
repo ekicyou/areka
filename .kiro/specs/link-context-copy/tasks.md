@@ -1,6 +1,6 @@
 # Implementation Plan
 
-この計画は、文書だけのウェーブ（クラウドの Linux）で書いた。ビルド・テスト・実機の測りはまだ 1 つもしていない。実装は Windows の PC で、`crate-tangle-interface` と `range-choice-tag` の着地の後に行う。始める前に `/kiro-validate-design link-context-copy` を走らせ、設計の「実装の最初に確かめ直す物」と「着地の順と確かめ直し」を今の `main` と突き合わせて、ずれを `design.md` とこのファイルに反映する。
+この計画は、文書だけのウェーブ（クラウドの Linux）で書いた。ビルド・テスト・実機の測りはまだ 1 つもしていない。実装は Windows の PC で、`range-choice-tag` の着地の後に行う。始める前に `/kiro-validate-design link-context-copy` を走らせ、設計の「実装の最初に確かめ直す物」と「着地の順と確かめ直し」を今の `main` と突き合わせて、ずれを `design.md` とこのファイルに反映する。
 
 1 が終わるまで、2 から先のコードを書かない。どのタスクも、終わったときにワークスペース全体（テストを含む）がビルドできる状態で渡す。走らせるのは触った crate のテストだけにし、全体テストは `/kiro-complete` に任せる。後のタスクが呼ぶ関数に未使用の警告が出ても、`allow` は足さない。
 

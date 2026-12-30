@@ -157,6 +157,8 @@ Reference つきで 1 件を問い合わせる道は、**在る**〔今〕。
 
 ### 3.7 同じファイルを触る未完了の spec
 
+> 今の形: `crate-tangle-interface` は着地済みで、並べられない相手ではない。
+
 `.kiro/specs/`（`completed/` を除く）を `grep` した。
 
 | spec（段階） | 重なる所 | 影響 |

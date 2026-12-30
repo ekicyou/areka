@@ -242,7 +242,7 @@ crates/areka/src/
 | `session/ghost_switch_between.rs`（115） | `CarriedDress` を置いて消す |
 | `session/shell_balloon_switch.rs`（491） | 依頼に置き場を載せる |
 | `session/ghost_session.rs`（801）・`ghost_session_handle.rs`（224）・`seat_reaper.rs`（257） | `boot_wired` が、資産づくりの後に `boot_dress` を呼んで渡す。線の欄を 3 つの型で運び、`finish` で汲む。系の登録 1 行 |
-| `areka/src/install/desk.rs`（795） | `record_installed` から 1 行 |
+| `areka/src/install/desk.rs`（857） | `record_installed` から 1 行 |
 | `areka/src/menu/dressup_frame.rs`（`popup-menu-shell-look` が作る） | 子の末尾に区切り線と項目を足す |
 
 **1,000 行の上限**: `state.rs` と `switch.rs` は上流 2 本も足す。着手の時に数え直す。`state.rs` が越えそうなら、窓の知らせと舞台の写し（`note_stage`・`stage_slots`・`StageView`）を `state_stage.rs` へ移す。`switch.rs` が越えそうなら、`split` を `frame/switch_split.rs` へ移す。どちらも動きを変えない移動だけを 1 つのコミットにする。

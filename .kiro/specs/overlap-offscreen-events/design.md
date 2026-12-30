@@ -160,7 +160,7 @@ crates/areka/src/runtime_tests/
 | `areka-placement/src/source.rs`（288） | 読んだ文面から縮小率を求め、`DescriptSource::overlap_ratios`（素の値 `OverlapRatios`）に持つ。頭の依存の説明に `overlap_ratio` を足す |
 | `areka-placement/src/lib.rs`（702）・`seat_windows.rs`（268） | `PreparedPlacement` と `SeatWindowsSeed` に `overlap_ratios` を足す。席に付く Component `SeatOverlapRatios` は `seat_windows.rs` に置き、窓を作った直後に据える |
 | `areka-session/src/ghost_session.rs` | `SeatWindowsSeed` へ渡す 2 行 |
-| `areka-runtime/src/frame/switch.rs`（948） | `finish_shell` で新しいシェルの値を据える 1 行 |
+| `areka-runtime/src/frame/switch.rs`（988） | `finish_shell` で新しいシェルの値を据える 1 行 |
 | `areka-runtime/src/frame.rs`（621） | `EndedMoves` を渡す引数と、席の繰り返しの後の 2 行、頭の説明 |
 | `areka-runtime/src/frame/timed_move.rs`（642） | `MoveEnded::travel` を足す |
 | `areka-runtime/src/frame/timed_window.rs`（680） | `in_motion` を足し、相 15b は送らずに `EndedMoves` へ積む |

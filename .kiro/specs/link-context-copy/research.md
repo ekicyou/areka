@@ -155,6 +155,8 @@
 
 ## 4. ほかの spec との重なり
 
+> 今の形: 押下の門は `areka_runtime::hold` に在る。`BodySystems` と `TooltipPort` は無い。`attach_release_handlers` はメニューが `LayerNotice::SeatWindowsChanged` を受けて呼び、この章の「着地後」の側だけが当てはまる。
+
 | spec | 状態 | この spec が前提にすること |
 |---|---|---|
 | `crate-tangle-interface` | タスクまで承認・別の所で実装中（この作業木には `areka-interface` が無い） | 上へ呼び返す口を足さない。`hold` は `areka_runtime::hold` から引く。詳細は下 |

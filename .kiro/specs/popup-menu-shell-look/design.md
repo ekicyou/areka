@@ -54,7 +54,7 @@
 
 - 上流の SSP の測りで、`change_by_user`・`DressItem`・`dressed_binds`・`LinkTable` の形が変わる。実装の前に `/kiro-validate-design popup-menu-shell-look` をかけ直す。
 - `Frame`・`SECTIONS`・`FRAME_CAPTIONS` を変える spec が先に着地する（`start-menu-entry`・`tasktray-minimize`）。
-- 枠の登記の場所か、席の seriko の送り手を引く口が変わる（`crate-tangle-interface`）。
+- 枠の登記の場所（`menu/mod.rs` の `wire_runtime_menu`）か、席の seriko の送り手を引く関数（`areka_interface::seat_ghost::seat_seriko`）が変わる。
 - この spec の `ItemBody::Separator`・`dressup_frame.rs` の子の組み立て・`DressMenu` が変わると、`dressup-state-save` が見直す。
 
 ## Architecture
@@ -93,7 +93,7 @@ graph LR
 | D4 枠を出さない口 | `MenuRegistry` に `register_optional` を足し、今の `register` はそれを包む | 今の 17 枠の供給関数を 1 つも変えずに済み、同じファイルを触る spec とぶつからない |
 | D5 区切り線の型 | `ItemBody::Separator` を足す | `dressup-state-save` の仮定 P3 と同じ形。名前などの欄は使わないので、`MenuItem::separator()` だけで作る |
 | D6 端と連続の始末 | `plan.rs` の `convert` がサブメニューの子に当てる | `dressup-state-save` が末尾に足す区切り線にも、同じ決まりが効く |
-| D7 登記の場所 | `shell_frame::register` から `dressup_frame::register` を呼ぶ | `ghost_frame::register` が `call_ghost_frame::register` を呼ぶ形と同じ。`main.rs` と `crate-tangle-interface` の受け手に行を足さない |
+| D7 登記の場所 | `shell_frame::register` から `dressup_frame::register` を呼ぶ | `ghost_frame::register` が `call_ghost_frame::register` を呼ぶ形と同じ。`menu/mod.rs` の `wire_runtime_menu` に行を足さない |
 | D8 送る時機 | 上流の `settle` の規則のまま。kanade を変えない | 要件 4.6。S1 が違えば報告する |
 | D9 選んだ後の照らし直し | しない。名前を受け口へ渡し、無い名前は seriko が断って記録する | 要件 4.7 の「定義に名前が無いときだけ何もしない」を、`apply_named_bind` の `NotFound` がそのまま満たす |
 
@@ -480,13 +480,13 @@ fn part_row(item: &DressItem, label: String) -> MenuItem;
 - `ScopeBinds` を全部の欄で組む所は、`resolve_bind_tests.rs` の `NO_BINDS`。上流の `addid` も同じ所を直す。
 - `tasktray-minimize` も `menu/` に枠を足す。着地の順に数え直す。
 
-**`crate-tangle-interface` が先に着地したとき**（走っているので、先になる見込みである）:
+**層の間のつなぎ方**（今のコードの形）:
 
-| 所 | 今 | 着地の後 |
-|---|---|---|
-| `shell_frame::register` を呼ぶ所 | `main.rs` の `wire_body_after_runtime` | 知らせ `RuntimeWired` を受ける `menu/` の受け手。この spec の行は `shell_frame.rs` の中なので動かない |
-| `dress_menu` が seriko の送り手を引く口 | `SessionHooks::seriko_sink` | 席のゴースト `SeatGhost` を直接読む。`change_by_user` と同じ引き方にそろえる |
-| テストで seriko の送り手を据える支え | `runtime/session_hooks_test_support.rs` | `SeatGhost` を席の表へ置く形 |
+| 所 | 形 |
+|---|---|
+| `shell_frame::register` を呼ぶ所 | 知らせ `RuntimeWired` を受けるメニューの受け手が呼ぶ `wire_runtime_menu`（`menu/mod.rs`）。この spec の行は `shell_frame.rs` の中なので、ここには触らない |
+| `dress_menu` が seriko の送り手を引く所 | `areka_interface::seat_ghost::seat_seriko(world, seat)`。`change_by_user` と同じ引き方にそろえる |
+| テストで seriko の送り手を据える支え | seriko の送り手を持つ `SeatGhost` を席の表へ置く |
 
 **`dressup-change-events` の着地の後に確かめること**: `change_by_user` の引数と置き場、`DressItem::policy` が残っているか、`LinkTable::close` と `dressed_for_scope` を `bind_list.rs` から呼べるか、`dress_list_with` の形、`dressup_events_tests.rs` の土台を分け合えるか。
 
@@ -521,7 +521,6 @@ fn part_row(item: &DressItem, label: String) -> MenuItem;
 - **`dressup-state-save`**: 仮定 P1〜P6 は、この設計で全部満たす。P3 の区切り線は `MenuItem::separator()` で作り、端と連続は `plan.rs` が始末する。P4 の「`mustselect` は `Some(true)`」は、`multiple` も書かれたカテゴリには当てはまらず、印の反対を送る。着せ替えが無いか、手書きの行が全部使えないシェルでは見出しが選べないので、「最初の姿に戻す」も選べない。要れば、向こうが見出しの `enabled` を決め直す。
 - **`dressup-change-events`**: M9 は、この spec の S1 として測る。`dress_list` の中身を（借り口、着ている組）を受け取る関数に分けておくと、この spec の直しが減る。
 - **`start-menu-entry`・`tasktray-minimize`**: 枠の数は、後から着地する側が数え直す。
-- **`crate-tangle-interface`**: `dress_menu` は `change_by_user` と同じ引き方にそろえる。メニューの受け手に足す登記は無い。
 - **`*.popupmenu.type` の 3 行**（`shiori.toml`）: 見直す条件は「この spec がオーナードローを入れたら」である。入れないので、見直さない。備考の文は次に触る spec が直す。
 
 ## 決めたことと未決

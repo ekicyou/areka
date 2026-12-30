@@ -125,7 +125,7 @@ graph TB
 | 2 | 相の置き場 | `osuwari_follow::publish_beside` の後、`run_text_scale_phase` の直前 | 表示の指令・差し替え・倍率・1em がこのフレームの値に決まった後で、箱の同期より前 | 取り出しの直後（時間つきの窓が同じ絵を出し直すと、値を 2 度求める） |
 | 3 | dola の使い方 | 動き 1 つに、同じ種の `DolaRuntime` を 1〜2 個。長さは（px, em, 割合）の成分のまま渡す | 見えている動きだけを刻める。基準が替わっても、相手ごとに違っても、再生し直さない | 1 つの実行系に全部入れる案（見えない動きが起こし続け、無作為の間が 2 つの変数で揃わない）。1em が替わるたびに作り直す案 |
 | 4 | A→B→A | 取り出しの相で、畳む前の列から数える | 指令の型を変えず、直すのは 1 か所 | seriko が番号を載せる案（テストを含めて 100 ファイルほど直す） |
-| 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（948 行）を触らない。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
+| 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（988 行）を触らない。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
 | 6 | 余白の細かさ | サーフェスごとに「動いた絵を囲む矩形」を値の範囲から求め、外形からはみ出す幅の最大を採る | 要件 12.1・12.2。着せ替えの組み合わせは試さず、起こりうる絵を全部足す | 時刻を刻んで全部の姿を試す案（周期の違う動きの重なりを数え落とす） |
 | 7 | dola の直し | 点の間の値が変わらない区間（同じ値の 2 点・`steps()`・`linear()` の平らな所）の終わりを `At` で答える | 要件 13.1・13.8・決定 18 | `step-end` だけに絞る案（`steps(4)` の段の間も値は変わらないので、要件 13.1 に反する） |
 | 8 | `text-reveal-keyframe` の `KeyframeTrack`（経過だけから値を求める dola の口）を使うか | 使わない。重ねる関数 `stack` だけを分け合う | `KeyframeTrack` は、2 回以上回る動きの無作為の間を拒む（経過だけから決まらないため）。この spec では、揺れの間も分け合う動きの間も無作為で書ける（要件 1.2・9.4）。次に起きる時刻も答えない（要件 13.1・13.2）。式は dola の中で 1 つのままである。同 spec が 1 回の中の段階を求める関数を切り出し、2 つの口が同じ関数と `PointTrack` を呼ぶ | 無作為の間が在る動きだけ `DolaRuntime` にする案（再生の道が 2 つになり、起きる時刻を別に求める式も要る） |
@@ -215,7 +215,7 @@ crates/areka-runtime/examples/overflow-probe/
 | dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` | この設計のとおり `holds_until` と `next_change` の腕を足す。同 spec が後から段階の式を切り出しても、`holds_until` は `PointTrack` の働きなので影響を受けない | 切り出された段階の関数を使い、足すのは `holds_until` と `next_change` の腕だけにする |
 | `KeyframeTrack`・`KeyframeRejection::RandomIterationDelay` | 無くてよい | 使わない。`start_keyframe` は返さない理由なので、`MotionFault::Rejected` の扱いは変わらない |
 
-`crate-tangle-interface` が触る `switch.rs`・`scope_add.rs`・`attach.rs` は変えないので、同 spec とは `lib.rs` の宣言の行だけが重なる。ほかの仕様との重なり: `overlap-offscreen-events` が `frame.rs`・`target.rs`・`hub.rs` を、`seriko-script-triggers` が `wiring.rs` を触る。同じウェーブに置かない。
+ほかの仕様との重なり: `overlap-offscreen-events` が `frame.rs`・`target.rs`・`hub.rs` を、`seriko-script-triggers` が `wiring.rs` を触る。同じウェーブに置かない。
 
 ## System Flows
 

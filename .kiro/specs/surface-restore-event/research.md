@@ -185,6 +185,8 @@ YAYA の検体は、中身の無い返事を 204 で返す（`claudia` の `yaya
 
 ### 7.1 サーフェスの番号
 
+> 今の形: `SessionHooks` は無い。席の `SerikoSink` は `areka-interface` の `seat_ghost::seat_seriko` で引く。
+
 kanade が今のサーフェスを知る道は無い。`currentghost.scope(N).surface.num` は名前の一覧に在るだけで（`crates/areka-sylphya/src/vocab/dotted.rs:100`・`:141`）、値を答える実装は無い。`Status` にも `status_query.rs` にもサーフェスは無い。
 
 | 出どころ | 今使えるか | 要件 3 との合い方 |
@@ -411,6 +413,8 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 - **減らしたもの**: kanade に「待っている」状態を持たない。`TalkDone` を別に数えない。M2 が外れたときに要る欄（待ち時間）は、測るまで足さない。
 
 ### 15.3 前の章と変えた決め
+
+> 今の形: `SessionHooks` は無い。隠れているかは、`areka-runtime` が `areka-interface` の `swap_board::is_hidden` を直に読む。
 
 | 前の章 | 変えたこと | 理由 |
 | --- | --- | --- |

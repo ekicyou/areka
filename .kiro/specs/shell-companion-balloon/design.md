@@ -148,7 +148,7 @@ crates/areka/src/menu/reset_ghost_frame_tests.rs
 | `sylphya/keytable.rs`・`keytable_tests.rs` | `file("areka.last.shellballoon(*)")` の 1 行と網羅のテスト |
 | `ghost/catalog.rs`（639） | `shell_standard_balloon_keys`・`recommended_balloon_keys` |
 | `ghost/shell_id.rs`（143）・`shell_id_tests.rs` | `shell_key` |
-| `session/boot_resolve.rs`（729） | `BalloonRoute` の 4 つの腕、`NamedChoice`・`pick_named`、`resolve_balloon` の段 3・4 の置き換え、`choose_boot_shell`・`boot_shell_dir`、`read_shell_balloon`。`BalloonRoute` の型は `areka-interface/src/seat_current.rs`。今の段 3・4 の繰り返しが消えるので、増える分は 100 行以内 |
+| `session/boot_resolve.rs`（646） | `BalloonRoute` の 4 つの腕、`NamedChoice`・`pick_named`、`resolve_balloon` の段 3・4 の置き換え、`choose_boot_shell`・`boot_shell_dir`、`read_shell_balloon`。`BalloonRoute` の型は `areka-interface/src/seat_current.rs`。今の段 3・4 の繰り返しが消えるので、増える分は 100 行以内 |
 | `session/boot_config.rs`（811） | `resolve_balloon_for_ghost`・`resolve_balloon_or_last_resort` に引き継ぐシェルを足し、指定の集めを `BalloonWishes` に替える |
 | `session/ghost_session.rs`（763） | `prepare_with_shell` の「使っていたシェルが在るか」を `running_shell_dir_if_usable` に替える |
 | `session/ghost_switch_boot.rs`・`ghost_seat_extra.rs` | `boot_into` は引き継ぐシェルを渡し、2 体目は無しを渡す |
@@ -168,7 +168,7 @@ crates/areka/src/menu/reset_ghost_frame_tests.rs
 | `ghost/catalog.rs` | バルーンの `recommended_ghost_keys`。`ghost_at` を crate の外から呼べるようにする |
 | `session/alert.rs`（546） | `Dialog::Caution`（警告のアイコン・はい／いいえ・`nDefaultButton` は `IDNO`）と `ask_caution`、行えなかった知らせ `tell_not_done` |
 | `session/shell_balloon_switch.rs` | 入口に推奨の判定、`SkinVerdict::Asking`、「はい」の後の入り直し |
-| `session/reload.rs`（847） | `ReloadInFlight::reset` と、起動の由来・シェルの引き継ぎ・面の控えの 3 か所の分かれ目。`start_switch`・`own_switch` を crate の中へ開く。`ReloadInFlight` の型は `areka-interface/src/reload_in_flight.rs`。25 行以内。始める口は `ghost_reset.rs` に置く |
+| `session/reload.rs`（789） | `ReloadInFlight::reset` と、起動の由来・シェルの引き継ぎ・面の控えの 3 か所の分かれ目。`start_switch`・`own_switch` を crate の中へ開く。`ReloadInFlight` の型は `areka-interface/src/reload_in_flight.rs`。25 行以内。始める口は `ghost_reset.rs` に置く |
 | `session/ghost_switch_boot.rs`（469） | 窓を閉じた直後に `ghost_reset::erase_if_requested` を呼ぶ 1 行 |
 | `runtime/skin_switch.rs` | `SkinVerdict::Asking` |
 | `areka/src/body_register.rs` | 窓口の登録 |

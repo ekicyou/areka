@@ -156,9 +156,9 @@ crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こ
 |---|---|---|
 | `crates/areka/src/main.rs`（670） | 入口・受け口を開ける・MCP の取っ手を預ける・告知の前に放す 5 か所・据え付け・系の登録（`body_register.rs` の `register_body` の後） | 704 |
 | `crates/areka/src/cli/mod.rs`（75）・`parse.rs`（709） | `StartupOptions::guard: GuardWords`。2 語を効く語の枝へ移す | 80・715 |
-| `crates/areka/src/install/mod.rs`（167） | `InstallOrigin::Handoff`・`TicketState`・`ticket_state` | 200 |
+| `crates/areka/src/install/mod.rs`（201） | `InstallOrigin::Handoff`・`TicketState`・`ticket_state` | 234 |
 | `crates/areka/src/install/worker.rs`（540） | 引き渡しの依頼のときだけ、消してから `DeskAsk::OrderEnds` を送る | 560 |
-| `crates/areka/src/install/desk.rs`（795） | 終わりの結果を 1 件預かる欄と、扱っている依頼の札 | 820 |
+| `crates/areka/src/install/desk.rs`（857） | 終わりの結果を 1 件預かる欄と、扱っている依頼の札 | 882 |
 | `crates/areka/src/install/startup.rs`（488） | `StartupInstall` に「見せる」「引き渡した」の 2 つ、`delete_sources` を `pub(crate)`、`decide_call_ghost` を判断と記録に分ける | 520 |
 | `crates/areka/src/install/startup_call.rs`（58） | 呼ぶ部分を `call_installed(world, caller, folder)` に切り出す | 65 |
 | `crates/areka/src/reactor/icon_actions.rs`（179） | 窓を集める部分を `seat_raise.rs` から使う。`raise_where` は名前も動きも残す | 150 |

@@ -43,7 +43,7 @@
 
 ### Revalidation Triggers
 - `Frame` に別の枠が足される・`SECTIONS` の「通知を受け取る」の周りが変わる（`popup-menu-shell-look`・`tasktray-minimize`）。
-- 枠の登記の場所が変わる（`crate-tangle-interface`）。
+- 枠の登記の場所（`menu/mod.rs` の `wire_runtime_menu`）が変わる。
 - winget の入れ先のパスに版が入る。
 - インストーラー版が作られる。同じ名前と置き場を使うと、`areka.lnk` の持ち主が 2 つになる。
 
@@ -60,7 +60,7 @@
 ```mermaid
 graph LR
     Main[main.rs] -->|install| Link[start_menu.rs]
-    Main -->|register| Frame[start_menu_frame.rs]
+    Menu[menu/mod.rs wire_runtime_menu] -->|register| Frame[start_menu_frame.rs]
     Frame -->|state choose| Link
     Plan[menu plan] --> Frame
     Link --> Sta[STA thread]
@@ -77,7 +77,7 @@ graph LR
 | パスの比べ | 大文字と小文字を区別しない綴りの比べ（`OsStr::eq_ignore_ascii_case`）。指す先のファイルには触れない | 指す先がつながらない共有に在っても、比べる所で UI スレッドが待たない。登録したときの綴りをそのまま比べるので、ふつうはこれで足りる。別の綴り（リンクや短い名前）で指す物は「別の場所の `areka.exe`」に見え、選ぶと書き替わる |
 | テストの差し込み口 | フォルダと exe は World の資源 `StartMenuLink`、MSIX 版かどうかは登記の引数 | 資源が無い World では、選べない項目になるだけで何も読まない。`ReadOnlyRun`・`InstallSide` と同じ流儀 |
 
-research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`shell_balloon_switch_session_tests.rs` などが本物の結線（`BODY_SYSTEMS`）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
+research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`shell_balloon_switch_session_tests.rs` などが本物の結線（`body_register.rs` の `register_body` と、`RuntimeWired` を受けるメニューの受け手）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
 
 ### Technology Stack
 
@@ -104,7 +104,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 - `crates/areka/src/menu/layout.rs` — `SECTIONS` の `Row::Frame(Frame::OsNotification)` のすぐ下に `Row::Frame(Frame::StartMenu)`。
 - `crates/areka/src/menu/captions.rs` — `FRAME_CAPTIONS` の同じ位置に `(None, Frame::StartMenu, "スタートメニューに登録")`。
 - `crates/areka/src/menu/icons.rs` — `of_frame` に 1 腕。頭の説明の「手で描いた `bell.svg`」に `start-menu.svg` を足す。
-- `crates/areka/src/main.rs` — `mod start_menu;`、`fn main` の `package::install(…)` の次に `start_menu::install(…)`、`wire_body_after_runtime` の `os_notification_frame::register` の次に `menu::start_menu_frame::register(world, areka_session::package::is_msix())`。
+- `crates/areka/src/main.rs` — `mod start_menu;`、`fn main` の `package::install(…)` の次に `start_menu::install(…)`。
 - `crates/tool-bindings/src/areka.txt` と、作り直した `crates/areka/src/bindings.rs`。
 - `crates/areka/menu-icons/README.md` — 割り当ての表に 1 行と、手で描いた旨の節。`convert.py` を通さない絵の列挙に `start-menu.svg` を足す。
 - `.kiro/steering/structure.md` — `menu/` の行の「枠 17 種」、`start_menu.rs` の 1 行。
@@ -300,7 +300,7 @@ fn start_menu_item(world: &World, ctx: &MenuContext) -> MenuItem;
 `path` には Windows のユーザー名が入る。記録にフォルダの場所が残ることは、説明書とプライバシーポリシーに書いてある。
 
 **Implementation Notes**
-- Integration: `crate-tangle-interface` が着地すると、枠の登記は `RuntimeWired` を受ける `menu/` の受け手へ移る見込みである。`os_notification_frame::register` の隣に置く。
+- Integration: 枠の登記は、知らせ `RuntimeWired` を受けるメニューの受け手が呼ぶ `wire_runtime_menu`（`menu/mod.rs`）に置く。`os_notification_frame::register` の次に 1 行足す。
 - Risks: 供給関数は MSIX 版では呼ばれないが、`start_menu::install` は呼ばれる。フォルダの場所を尋ねるだけで、ファイルには触れない。
 
 ### 図形
@@ -359,7 +359,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 ### 既存のテスト
 - 数と並びを直す。所は「着手前に測り直す所」。
 - `layout_tests.rs` に、`Frame::StartMenu` だけを除いた計画の姿が、今の 31 行と同じになるテストを足す（1.5）。
-- `main_package_order_tests.rs` の `production_passes_the_package_judgement_to_the_bridge_and_initial_install` の列に、`main.rs` の `start_menu_frame::register(world,areka_session::package::is_msix())` を足す（1.4）。
+- `main_package_order_tests.rs` の `production_passes_the_package_judgement_to_the_bridge_and_initial_install` の列に、`menu/mod.rs` の `start_menu_frame::register(world,areka_session::package::is_msix())` を足す（1.4）。
 - `main_package_order_tests.rs` に、`main.rs` の `start_menu::install(` が 1 回だけ在り、`= boot_first_ghost(` より前に在ることを確かめるテストを足す。呼び手が `main.rs` だけであることは、`readonly_body_tests.rs` の走査と同じ形で確かめる。呼び出しが落ちると項目が黙って薄い色のままになり、テストの土台が呼ぶと本物のスタートメニューに触れるため（1.1・5.2・7.1）。
 - `icons_tests.rs` では `start_menu_frame::register(&mut world, false)` を呼ぶ。資源を据えないので、何も読まない。
 
@@ -393,7 +393,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 
 ## 着手前に測り直す所
 
-`crate-tangle-interface` が先に着地する。`popup-menu-shell-look` と `tasktray-minimize` も `menu/` に枠を足す。行番号ではなく名前で探し、次を測ってから始める。数は `bab5b2f` で測った。
+`popup-menu-shell-look` と `tasktray-minimize` も `menu/` に枠を足す。行番号ではなく名前で探し、次を測ってから始める。数は `bab5b2f` で測った。
 
 | 所 | 今 → この spec の後 |
 |---|---|
@@ -409,7 +409,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | `ghost_session_restart_tests.rs`（2 か所）・`ghost_session_switch_tests.rs`（1 か所）の登記の一覧 | `Frame::OsNotification` の次に 1 つ |
 | `tests/reactor_real_run/menu_look.rs` の `FIRST_LEVEL` | 14 → 15 |
 | `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 22・14 → 15・21 → 22。⑴ に並ぶ項目の名前にも足す |
-| 枠の登記の呼び場所 | 今は `main.rs` の `wire_body_after_runtime`。着地の後は `menu/` の受け手。登記の字面を見るテストが読むファイルも、そこへ替える |
+| 枠の登記の呼び場所 | `menu/mod.rs` の `wire_runtime_menu`。登記の字面を見るテストも、このファイルを読む |
 | 資源を据える場所 | 今は `fn main` の `package::install` の次。最初のゴーストより前であればよい |
 | 本物の結線でメニューの写しを取るテスト | 今は `shell_balloon_switch_session_tests.rs`。どれも `StartMenuLink` を据えていないこと |
 

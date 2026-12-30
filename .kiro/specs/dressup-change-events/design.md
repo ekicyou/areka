@@ -263,7 +263,7 @@ crates/areka/src/runtime_tests/
 | `areka-ghost/src/runtime_gate.rs`（75）・`runtime.rs`（891） | `BootShell` に欄 `dress` を足し、`boot_wired` が `KanadeConfig` へ移す |
 | `session/shell_memory.rs`（60）・`runtime_boot.rs`（238） | `BootShell` の新しい欄。`boot_runtime` が `sources.surface` から `DressSource` を作って入れる |
 | `session/shell_balloon_switch.rs`（483） | シェルのとき、切れ目を頼む直前に `HoldBegan` |
-| `session/reload.rs`（847） | `start_shiori` で `HoldBegan`。上の表の終わり方で `HoldEnded` |
+| `session/reload.rs`（789） | `start_shiori` で `HoldBegan`。上の表の終わり方で `HoldEnded` |
 | `runtime/frame/switch.rs`（937） | `finish_shell` の `reload_skin_applied` の前に `SendList`。`run_switch_phase` の終わりの腕に、シェルのとき `HoldEnded` |
 | `runtime/frame/attach.rs`（577） | `replay` の後、控えが在ったとき（ゴーストの読み直し）だけ `SendList` |
 | `runtime/shell_carry.rs`（441） | `emit_binds` の命令名を `BIND_NOEVENT_COMMAND` に替え、説明を合わせる |

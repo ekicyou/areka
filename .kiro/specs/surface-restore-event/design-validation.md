@@ -57,6 +57,8 @@
 
 ## 軽い指摘
 
+> 今の形: 枠の登記は `main.rs` でなく、`menu/mod.rs` の `wire_runtime_menu` に在る。
+
 | 番号 | 内容 | 直し方 |
 | --- | --- | --- |
 | m1 | 「制限モード強制解除」の登記を、どこで呼ぶかが書かれていない | `crates/areka/src/main.rs` の `wire_body_after_runtime` で `leave_restriction_frame::register` を呼ぶと書き、`main.rs`（726 → 727 行）を「変えるファイル」に足す |

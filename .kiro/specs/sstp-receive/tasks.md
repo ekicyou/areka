@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **着手の前に**: `/kiro-validate-design sstp-receive` を行い、今のコードとのずれを直す。隣の spec のどれが先に着地したかは、design.md の「隣の spec との約束」で確かめる。`crate-tangle-interface` がまだなら、同じ節の「今の名前との対応」の名前で書く。`sakura-embed-directive` とは同時に実装しない。
+> **着手の前に**: `/kiro-validate-design sstp-receive` を行い、今のコードとのずれを直す。隣の spec のどれが先に着地したかは、design.md の「隣の spec との約束」で確かめる。層をまたいで引く名前の置き場も、同じ節に在る。`sakura-embed-directive` とは同時に実装しない。
 > **進め方**: 1 本の PR で出す。1〜5 が段 1、6 と 7 が段 2、8 以降が段 3 に当たり、どの段の後も、まだ無い働きは design.md の「段の分け方」の番号で答える。
 > **環境**: 実装・テスト・測りは Windows で行う。`areka-sstp` のテストだけは、ほかの OS でも回せる。この計画を書いた環境では、どれも動かしていない。
 > **書き方**: コードのコメントとテストの名前に、spec の名前と要件の番号を書かない。Rust のファイルは 1,000 行まで。テストは空いた番号の 127.0.0.1 だけを使い、待ち時間は短い値を渡す。

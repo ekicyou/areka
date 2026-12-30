@@ -1043,23 +1043,25 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 
 ### 16.15 新しい口を足す設計の spec の直し（タスク 9.5）
 
-消えた束へ口か受け口を足す設計を持つ spec は 6 本だった。口ごとに、今ある形のどれかへ書き直した。消えた束へ足す口で、直せずに残したものは 0。背骨の層で上の層の関数を下の層へ渡す形は、`dressup-state-save` の `DressReader` の 1 つで、値を渡す形に直した。残りは 0。どの spec も、要件・`spec.json`・タスクの数は変えていない。
+消えた束へ口か受け口を足す設計を持つ spec は 6 本だった。口ごとに、今ある形のどれかへ書き直した。消えた束へ足す口で、直せずに残したものは 0。背骨の層で上の層の関数を下の層へ渡す形は、`dressup-state-save` の `DressReader` の 1 つで、値を渡す形に直した。残りは 0。どの spec も、要件と `spec.json` は変えていない。表のタスクの番号は、`main` でタスク分解をやり直した後（`6c11c5803`）の番号である。
 
 | spec | 口 | 新しい形 | 直した所 |
 |---|---|---|---|
-| `balloon-delete` | `BodySystems::balloon_being_deleted` | 印。`areka-interface` の `marks.rs` に `BarredBalloon` を足す。書くのは削除の窓口だけで、断る側は `barred_balloon` をその場で読む | design・tasks 4.1・5.3・brief |
+| `balloon-delete` | `BodySystems::balloon_being_deleted` | 印。`areka-interface` の `marks.rs` に `BarredBalloon` を足す。書くのは削除の窓口だけで、断る側は `barred_balloon` をその場で読む | design・tasks 4.1〜4.6・5.1・5.4・5.5・7.1・brief |
 | `balloon-delete` | `update_yield` を使う所 | 印 `BUSY_UPDATE_RUNNING` を見てから、`ghost_switch::yield_auto_update` を呼ぶ（次の spec が作る） | design |
 | `network-update-canon-order` | `update_yield` | `areka-session` の関数 `ghost_switch::yield_auto_update`。`areka-interface` の状態 `ProbeLatchSlot` の掛け金で取りやめを決め、答えをその場で返す。窓口の片付けは知らせ `AutoUpdateCancelled` で行う | design・tasks 4・4.1・10.2・10.7 |
 | `network-update-canon-order` | `update_refuses_switch` | 印 `BUSY_UPDATE_RUNNING` | design・tasks 4.2 |
 | `network-update-canon-order` | `on_update_reload_end`・`on_boot_talk_ended`・`on_switch_end` の削除 | 知らせ `UpdateReloadEnded`・`FreshBootTalkEnded` を足し、`SwitchEnded` を消す。受け手は `desk_notices.rs` | design・tasks 4.4・4.5・8.2・8.8・10.8 |
-| `surface-restore-event` | `SessionHooks::seat_hidden` | 今ある状態。`areka-runtime` が `swap_board::is_hidden` を直に読む。足す物は無い | design・tasks 4.1 |
-| `surface-restore-event` | `BodySystems::leave_reachable` | `areka-session` の関数 `restriction::leave_reachable`。窓の見え方は自分で OS に聞き、通知領域の土台が使えるかは今ある状態 `TooltipAvailability` を読む | design・tasks 11.2 |
-| `dressup-state-save` | `SessionHooks::boot_dress` | 上の層が順に呼ぶ。`prepare_runtime` を、資産を作る関数と seriko を起こす関数に分け、`boot_wired` が間で `dress_memory::boot_dress` を呼んで値で渡す | design・tasks 4.2 |
-| `dressup-state-save` | 差し替えの依頼 `SwitchBuildRequest::Shell` に載せる関数 `DressReader` | 値。依頼は置き場 `DressPlace` を運び、`areka-runtime` の `dress_read::read_memory` が、今と同じ背景のスレッドで、資産ができた後に読む。書けるかの確かめ `probe_dir` は `areka-user-data` へ移す | design・tasks 4.1・4.4 |
-| `tasktray-balloon` | `BodySystems::cue_sinks` の 3 本目 | 自分での登録。`seat_cues::open` で受け端を開き、受け口を `ScriptCueSinks` へ登録する | design・tasks 2.2・3.2 |
-| `tasktray-ghost-icon` | `BodySystems::cue_sinks` の 3 本目 | 同じ。受け口は `BootSender` を持つので本体に置き、読み分けは `areka-runtime` に残す | design・tasks 2.2・3.1・3.3・brief |
+| `surface-restore-event` | `SessionHooks::seat_hidden` | 今ある状態。`areka-runtime` が `swap_board::is_hidden` を直に読む。足す物は無い | design・tasks 2.2 |
+| `surface-restore-event` | `BodySystems::leave_reachable` | `areka-session` の関数 `restriction::leave_reachable`。窓の見え方は自分で OS に聞き、通知領域の土台が使えるかは今ある状態 `TooltipAvailability` を読む | design・tasks 10.3・11・13.2 |
+| `dressup-state-save` | `SessionHooks::boot_dress` | 上の層が順に呼ぶ。`prepare_runtime` を、資産を作る関数と seriko を起こす関数に分け、`boot_wired` が間で `dress_memory::boot_dress` を呼んで値で渡す | design・tasks 5.5・5.8 |
+| `dressup-state-save` | 差し替えの依頼 `SwitchBuildRequest::Shell` に載せる関数 `DressReader` | 値。依頼は置き場 `DressPlace` を運び、`areka-runtime` の `dress_read::read_memory` が、今と同じ背景のスレッドで、資産ができた後に読む。書けるかの確かめ `probe_dir` は `areka-user-data` へ移す | design・tasks 5.1〜5.3・5.9・5.10 |
+| `tasktray-balloon` | `BodySystems::cue_sinks` の 3 本目 | 自分での登録。`seat_cues::open` で受け端を開き、受け口を `ScriptCueSinks` へ登録する | design・tasks 3.3・3.4・4.5 |
+| `tasktray-ghost-icon` | `BodySystems::cue_sinks` の 3 本目 | 同じ。受け口は `BootSender` を持つので本体に置き、読み分けは `areka-runtime` に残す | design・tasks 2.1・2.2・3.1・3.2・3.4・3.5・brief |
 
 `research.md` と `design-validation.md` は記録なので、当たる章の頭に、今の形を 1 行ずつ書いた。
+
+`dressup-state-save` のタスク 5.1 は、依存と `probe_dir` の移し・`areka-runtime` の読み・`areka-session` の置き場という、別々に確かめられる結果を 3 つ持つので、5.1〜5.3 に分けた。元の 5.2〜5.8 は 5.4〜5.10 になる。
 
 判断の要った所:
 
@@ -1092,11 +1094,11 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 | `makoto-dll-host` | 「翻訳の口の束」は kanade の中の別の物 |
 | `crate-tangle-src-folders` | ファイルの数だけ |
 
-「口を足す」「口の束」で当たったほかの spec は、1 つのクレートの中の関数か、下の層の関数を足すもので、消えた束に触れない。クラウドのセッションで走っている spec の文書に、消えた束の名前は 0 件だった。
+「口を足す」「口の束」で当たったほかの spec は、1 つのクレートの中の関数か、下の層の関数を足すもので、消えた束に触れない。`main` と一緒に届いた spec の口は 16.16 に書く。
 
 ### 16.16 残りの未完了の spec の文書の名前の直し（タスク 9.6）
 
-`.kiro/specs/` の直下から、完了した spec・この spec・9.5 の 6 本・別のセッションで走っている 26 本を除いた 93 本を、口と束の名前、merge-base からファイルかクレートを移った名前（ファイルと名前の組で照合）、受け口・席の消し方の数で検索した。要件・`spec.json`・タスクの数は変えていない。`research.md` と `design-validation.md` は、当たった章の頭に「今の形」の行を足した。
+`.kiro/specs/` の直下から、完了した spec・この spec・9.5 の 6 本と、下の「`main` と一緒に届いた spec」に書く 26 本を除いた 93 本を、口と束の名前、merge-base からファイルかクレートを移った名前（ファイルと名前の組で照合）、受け口・席の消し方の数で検索した。要件・`spec.json`・タスクの数は変えていない。`research.md` と `design-validation.md` は、当たった章の頭に「今の形」の行を足した。
 
 | spec | 古かった所 | 今の形 | 直した所 |
 |---|---|---|---|
@@ -1130,6 +1132,16 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 
 今の数: 起動の列は `areka-session` の 15 本の後ろに、`ScriptCueSinks` への登録（インストール・更新・窓を開く要求）が並ぶ。担当の受け口は 13。席の消し方は `areka-session` の分が 12、本体の分が 4。
 
+未完了の spec が 1 本だけ着地したときの数（2 本目からは、後に着地する側が数え直す）:
+
+| spec | 起動の列（15） | 本体の登録（3） | 担当の受け口（13） | 席の消し方 |
+|---|---|---|---|---|
+| `timer-raise-directives` | 16 | 3 | 14 | `areka-session` の分 13 |
+| `file-watch-directives` | 16 | 3 | 14 | `areka-session` の分 13 |
+| `click-wait-tag` | 16 | 3 | 設計に数が無い（担当 `PlayNext` は 1 つ増える） | 変わらない |
+| `tasktray-balloon` | 15 | 4 | 14 | 本体の分 5 |
+| `tasktray-ghost-icon` | 15 | 4 | 14 | 変わらない |
+
 当たったが直さなかった spec と理由:
 
 | spec | 理由 |
@@ -1149,9 +1161,39 @@ design.md の Risks 3 を、2 つの窓口を据えた World で確かめた。�
 | `zorder-property` | `zorder_descript` を `prepare_runtime` の引数へ移し、`prepare_runtime` の中で組を据える。字面のテストは `prepare_runtime` の本文だけを見る | `boot_runtime` は `prepare_runtime` が返した束を受け取るので、据えるのは必ず起動より前になる |
 | `backlog-canon-store` | 置き場を `World` に預ける形のまま | `boot_runtime` を引数で受ける形にもできるが、今の設計で動く |
 
-別のセッションで走っている 26 本は直していない: `sakura-time-directives`・`popup-menu-shell-look`・`talk-fast-forward`・`backlog-marks-rollback`・`anchor-style-canon`・`anim-script-control`・`desktop-change-events`・`update-check-options`・`text-reveal-keyframe`・`now-playing-events`・`sstp-receive`・`text-align-shadow-canon`・`link-context-copy`・`start-menu-entry`・`makoto-reload-directives`・`tasktray-icon-animation`・`text-ruby`・`tasktray-minimize`・`sound-canon-tags`・`sakura-embed-directive`・`flele-music-formats`・`element-keyframe-motion`・`puppet-d3d11-draw`・`keyframe-definition`・`choice-marker-styling`・`nicxlive-rs`。
+#### `main` と一緒に届いた spec
 
-この 26 本で見つけたずれは 1 つで、`makoto-reload-directives` の brief 77 行が `ReloadInFlight`・`ReloadOrigin`・`ReloadTarget` を `areka-session` と `areka-runtime` のファイルに在ると書く。今は 3 つとも `areka-interface/src/reload_in_flight.rs` に在る。
+`main`（`7a7107b6d`）の取り込みで設計とタスクが届いた spec も、同じ検索と、意味での検索（上の層が下の層に据える関数・`main.rs` での登録・下の層から上の層への呼び出し）で見た。どの spec も、要件と `spec.json` は変えていない。「`crate-tangle-interface` が着地していれば」の分かれ目は、着地した側だけを残した。
+
+| spec | 古かった所 | 今の形 | 直した所 |
+|---|---|---|---|
+| `anchor-style-canon` | `wire_runtime`・着地を待つ記述 | `prepare_runtime` | design・tasks・記録 |
+| `backlog-marks-rollback` | `GhostSession` から引く kanade の送り手・着地の前後の読み替え | `areka-session` の関数 `select_backlog_item`。`SeatedSession::backlog` と `seat_kanade` を使う | design・tasks 5.2・記録 |
+| `element-keyframe-motion`・`update-check-options` | 着地を待つ記述 | 無い | design・`update-check-options` の tasks・記録 |
+| `now-playing-events` | `register_gate` に渡す片付けの関数 | 終わりの片付けは、知らせ `ExitStarted` を受けて行う。門の登録は残す | design・tasks 5.1・記録 |
+| `tasktray-minimize` | `SessionHooks`・`BodySystems` の読み替えの表・台本の頼み `IconifyRequested` | 下の表 | design・tasks 3.1・4.1・4.2・4.4・記録 |
+| `link-context-copy` | `areka_input::hold`・`BodySystems` の側の分かれ目 | `areka_runtime::hold`・`SeatWindowsChanged` を受けて付ける | design・tasks・記録 |
+| `start-menu-entry` | `main.rs` の `wire_body_after_runtime`・`BODY_SYSTEMS` | `menu/mod.rs` の `wire_runtime_menu`・`register_body` | design・tasks 4.1・記録 |
+| `popup-menu-shell-look` | `SessionHooks::seriko_sink`・枠の登記の場所 | `seat_seriko`・`wire_runtime_menu` | design・記録 |
+| `sstp-receive` | 着地の前の名前との対応表・`register_body_after_input`・`parse_tray_icon` の公開の範囲 | 引く名前の置き場の表・`register_body`・`pub` | design・tasks・記録 |
+| `sound-canon-tags` | `body_systems.rs` の `DiscardSink`・着地を待つ記述 | 無い | design・記録 |
+| `sakura-embed-directive` | `Board::admit` の置き場 | `areka-interface` の `swap_board/board.rs` | design |
+| `makoto-reload-directives` | `hooks::set_shell_dir`・`GhostSession` の `runtime_mut`・`ReloadInFlight` ほか 2 つの型の置き場 | 下の表・`areka-interface/src/reload_in_flight.rs` | brief・design・tasks 4.1・4.2・5.4・記録 |
+| `anim-script-control`・`desktop-change-events`・`sakura-time-directives`・`tasktray-icon-animation` | 記録の中の `body_systems.rs`・着地を待つ記述・`set_names` の置き場 | 無い・`SeatGhost::set_names` | 記録 |
+
+検索に当たらず、直す所の無かった spec: `talk-fast-forward`・`text-reveal-keyframe`（`switch.rs` の行数だけ直した）・`text-align-shadow-canon`・`text-ruby`・`flele-music-formats`・`puppet-d3d11-draw`。
+
+下の層から上の層へ伝えるか、置き場を替えた所:
+
+| spec | 今の形 | 理由 |
+|---|---|---|
+| `tasktray-minimize` | 台本の頼みは、知らせ `LayerNotice::MinimizeAsked` を足して伝える。`areka-runtime` の `run_window_state_phase` が送り、`areka-session` の `session_notices.rs` が受けて `iconify::asked_by_script` を呼ぶ | 上の層へ伝える道は知らせである。頼みを `World` に置いて待つ形は要らない |
+| `tasktray-minimize` | 型 `Iconified`・`IconifyReason`・`IconPresence` を `areka-interface/src/iconified.rs` に置く。隠すかは `areka-runtime` の `seat_hidden` が読んで決める | `areka-runtime` が読む値の型は、上の層に置けない。名前は `TooltipAvailability` と同じに席の状態を表し、上の層の機能の名前ではない（要件 1.8） |
+| `makoto-reload-directives` | シェルが替わったときの付け直しは、`areka-runtime` の `makoto_reattach.rs` が、`frame/switch.rs` の `set_shell_dir` から直に呼ばれて行う。席の `MakotoControl` は `SeatGhost` から引く | `MakotoControl` は `areka-ghost` に在り、下への呼び出しで足りる。知らせで上へ伝えると、`OnShellChanged` の返事に前のシェルの DLL が使われうる |
+
+`areka-runtime/src/frame/switch.rs` は 988 行である。行を足す未完了の spec（`overlap-offscreen-events`・`seriko-script-triggers`・`makoto-reload-directives` など）が続けて着地すると 1,000 行を超えるので、着手のときに数え直す。
+
+別のセッションで進んでいるので直していない spec は、`keyframe-definition`・`choice-marker-styling`・`nicxlive-rs` の 3 本である。
 
 ### 16.17 着地の後の測りと確かめ（タスク 10）
 

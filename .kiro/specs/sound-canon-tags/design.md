@@ -53,7 +53,7 @@
 
 - `TalkCue::barrier` の数え方、`ReleaseHandle`・`ReleaseLine` の形が変わる時 → `click-wait-tag`（続きの命令）・`sakura-embed-directive`（継ぎ目）・`talk-fast-forward`・`talk-linked-voice`・`anim-script-control`。
 - `BootCueSink::clone_box` を呼ぶ所か、dispatcher が元の受け口を持つ期間が変わる時。音を閉じる時機がこれに頼る。
-- `boot_runtime` の形が変わる時。`crate-tangle-interface` は `runtime_boot.rs`・`GhostRuntime` の持ち方・`BootCueSink` に触る。同 spec の後に着手し、つなぐ所を引き直す。
+- `boot_runtime`（`areka-session/src/runtime_boot.rs`）・`GhostRuntime` の持ち方・`BootCueSink` の形が変わる時。つなぐ所を引き直す。
 - `crate-tangle-src-folders` が `areka-session`・`areka-runtime` のファイルを動かした時。下の道を引き直す。この spec の新しいクレートは直下のファイルが少ないので、分ける対象にならない見込みである。
 - `flele` の `Notice` と `EndReason` の意味、エンジンの終わり方が変わる時。
 - `flele` の `Tags`・`Artwork`・`read_tags` の形か約束が変わる時（「曲のタグ」）。
@@ -159,17 +159,17 @@ graph TB
 | `crates/areka-parsers/src/sakura/{model,decode,mod}.rs`（196・508） | `WAVE_TAG_CARRIER`（`"\\8"`）と、`_v`・`_V`・`8` の腕 |
 | `crates/areka-ghost/src/dispatcher.rs`（730） | `ReleaseWait` に番号。`CutWait` の腕（+25） |
 | `crates/areka-ghost/src/unheld_release_sink.rs`（新・50）・`lib.rs` | 受け口 `UnheldReleaseSink`。`anim-script-control` が先なら作らない |
-| `crates/areka-session/src/boot_config.rs`（833） | `ghost_boot_options` の `DiscardSink` を `UnheldReleaseSink` に替え、空だった流れの受け口にも 1 つ入れる（+3）。`DiscardSink` を名指す説明の行も直す（`areka-session/src/ghost_session.rs`・`areka-runtime/src/lib.rs`・`areka-ghost/src/{runtime,sink}.rs`・`areka-sakura/src/drive_strict_tests.rs`・`areka/src/main.rs`）。`anim-script-control` が先なら変えない |
+| `crates/areka-session/src/boot_config.rs`（799） | `ghost_boot_options` の `DiscardSink` を `UnheldReleaseSink` に替え、空だった流れの受け口にも 1 つ入れる（+3）。`DiscardSink` を名指す説明の行も直す（`areka-session/src/ghost_session.rs`・`areka-runtime/src/lib.rs`・`areka-ghost/src/{runtime,sink}.rs`・`areka-sakura/src/drive_strict_tests.rs`・`areka/src/main.rs`）。`anim-script-control` が先なら変えない |
 | `crates/areka-ghost/src/config.rs` | `resolve_ghost_place` を公開する（音のプロパティの置き場に使う） |
 | `crates/areka-runtime/src/move_cue.rs`（809） | `ReleaseToken` が合図の番号を持つ |
-| `crates/areka-runtime/src/consumer_ledger.rs`（467） | 担当 `SoundSink` と 10 行 |
+| `crates/areka-runtime/src/consumer_ledger.rs`（468） | 担当 `SoundSink` と 10 行 |
 | `crates/areka-runtime/src/impact_table.rs`（482） | `\![sound,preload]` の行（低） |
 | `crates/areka-runtime/src/balloon_visibility_decision.rs`（311） | `OriginMoved` の腕（+6） |
 | `crates/areka-kanade/src/schedule/{events_allowed,events,steady}.rs`（200・815・954） | 3 つの名前、再生中の返事の扱い。`steady.rs` は打ち切りの呼び出しも（+3） |
 | `crates/areka-kanade/src/schedule/sound_wait.rs`（新・90） | 音の待ちの控えと、打ち切るかの判断 |
 | `crates/areka-kanade/src/{msg,actor,actor_talk}.rs`（770・968）・`schedule/{types,mod}.rs`（486・831） | `KanadeMsg::SoundWaiting`、`Input`・`Action::CutWait`、`State` の欄 2 つ（`actor.rs` は +5。1,000 行を超えるときは `click-wait-tag` の設計にある返信の 3 関数の移動を先に行う） |
 | `crates/areka-kanade/src/schedule/change.rs`（470） | 捨てた音のイベントの記録を `debug!` にする。`on_change_ghost` に打ち切りの呼び出し（+8） |
-| `crates/areka-session/src/runtime_boot.rs`（264）・`Cargo.toml` | `boot_runtime` が音の部品を作り、`runtime_sinks` と `parallel_sinks` の答えの末尾へ受け口を足し、成立した後に結ぶ（+20）。2 つの関数は変えないので、数と並びを固定する今のテストは直さない |
+| `crates/areka-session/src/runtime_boot.rs`（275）・`Cargo.toml` | `boot_runtime` が音の部品を作り、`runtime_sinks` と `parallel_sinks` の答えの末尾へ受け口を足し、成立した後に結ぶ（+20）。2 つの関数は変えないので、数と並びを固定する今のテストは直さない |
 | `crates/flele/src/{api,lib}.rs`（354・50） | `Mixer::playhead` と公開 |
 | `crates/flele/src/playhead.rs`（新・110） | `Playhead` と共有の置き場 |
 | `crates/flele/src/engine/{mod,core,sound}.rs`（199・377・703） | 置き場への書き込み、移動の答えを待つ再開（+50） |
@@ -348,7 +348,7 @@ pub struct UnheldReleaseSink { line: Option<ReleaseLine>, flow: Option<FlowId> }
 ```
 
 - `holds_for_release` が真の合図で札を作り、すぐに落とす。ほかの合図は捨てる。取っ手には `cue.barrier` を渡す。
-- `DiscardSink` をこれに替え、空だった流れの受け口にも 1 つ入れる。`LogSink` は 1 本のままなので、合図ごとの記録の数は変わらない。本体の受け口の空きを埋める `body_systems.rs` の `DiscardSink` は変えない。
+- `DiscardSink` をこれに替え、空だった流れの受け口にも 1 つ入れる。`LogSink` は 1 本のままなので、合図ごとの記録の数は変わらない。
 - `--event=` つきの `\![move]` も同じ判定で解ける。今この台本が止まることはコードを読んだだけの見込みなので、直す前のテストで確かめる。
 - 先に着地した側が作り、後の側が使う。
 
@@ -1015,7 +1015,7 @@ arm64 では動かして確かめられない見込みなので、互換の文�
 
 2・3・4・6 は触るクレートが違うので、並べて進められる（4 は 2 の後）。10 の打ち切りは 2 と 7 の後に行う。
 
-`compile.rs`・`decode.rs`・`consumer_ledger.rs`・`runtime.rs`（dola）・`runtime_boot.rs`・`crates/flele` を触る spec（`backlog-canon-store`・`backlog-marks-rollback`・`click-wait-tag`・`sakura-time-directives`・`talk-flow-tags`・`talk-fast-forward`・`anim-script-control`・`sakura-embed-directive`・`flele-music-formats`・`crate-tangle-interface`）とは、同じウェーブで実装しない。
+`compile.rs`・`decode.rs`・`consumer_ledger.rs`・`runtime.rs`（dola）・`runtime_boot.rs`・`crates/flele` を触る spec（`backlog-canon-store`・`backlog-marks-rollback`・`click-wait-tag`・`sakura-time-directives`・`talk-flow-tags`・`talk-fast-forward`・`anim-script-control`・`sakura-embed-directive`・`flele-music-formats`）とは、同じウェーブで実装しない。
 
 ## 決めたこと（2026-12-30）とリスク
 

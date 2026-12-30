@@ -160,6 +160,8 @@ kanade の側は、SSTP の頼みを運ぶ `KanadeMsg` を 1 つ足す。中身�
 
 ### `crate-tangle-interface`（作業中）で古くなる名前
 
+> 今の形: `crate-tangle-interface` は着地済みで、下の表は「着地した後」の列が今の名前である。`mcp::register` は `body_register.rs` の `register_body` が呼ぶ。
+
 | 今の名前 | 着地した後 |
 | ---- | ---- |
 | `GhostSeats` → `GhostSession` の `runtime()`・`kanade()`・`names()`・`ghost_dir()` | `areka-interface` の `seat_ghost`・`seat_kanade` と `SeatGhost`。`resolve.rs` と、SSTP の新しい入口の全部が当たる |

@@ -132,7 +132,7 @@ graph TB
 | `crates/areka-session/src/lib.rs` | 181 → 184 | `backlog_boot` の宣言 |
 | `crates/areka-session/src/runtime_boot.rs` | 238 → 246 | `boot_runtime` が受け口を末尾に足す。`runtime_sinks` は変えない |
 | `crates/areka-session/src/ghost_session.rs` | 763 → 782 | `SeatedSession` の欄 `backlog`、`boot_wired` と `boot_ghost` の結線 |
-| `crates/areka-session/src/ghost_session_handle.rs` | 299 → 309 | 読む口 `SeatedSession::backlog`、`for_test` の欄 |
+| `crates/areka-session/src/ghost_session_handle.rs` | 224 → 234 | 読む口 `SeatedSession::backlog`、`for_test` の欄 |
 | `crates/areka-session/src/ghost_session_runtime.rs` | 218 → 222 | `rebuild_runtime_in_place` が同じ置き場を預ける |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | — | `\__v` の行（実装を始める時に登記） |
 | `doc/compat-architecture.md` §8 | — | 角括弧なし `\_` タグの行から `\__v` を外し、持ち主を書く。バックログの行を足す（「実装の順番」の 6） |
