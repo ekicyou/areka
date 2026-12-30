@@ -55,7 +55,7 @@
   - _Dispatch: standard, effort high — リポジトリで初めての C++ のビルドを、設計の指定から組む_
   - _Requirements: 1.4, 2.5, 2.11, 3.1, 3.4, 3.6, 3.7, 3.9, 4.2, 17.5, 17.9_
 
-- [ ] 2.2 ビルドの周りの決まり（最適化・作り直し・docs.rs・足りない道具の文・指定の記録）を足す
+- [x] 2.2 ビルドの周りの決まり（最適化・作り直し・docs.rs・足りない道具の文・指定の記録）を足す
   - cargo の最適化が 0 のときは C++ を 2 でビルドし、1 以上・`s`・`z` はそのまま使う。デバッグ情報は付けない。CRT は `cc` の既定（`crt-static` を見て選ぶ・デバッグ用の CRT を選ばない）に任せる
   - 作り直しの条件を `build.rs`・`build/`・`shim/`・`vendor/` と `DOCS_RS` に限る
   - `PIN.toml` のコミットの番号と Boost の版を、クレートの定数（`NICXLIVE_COMMIT`・`BOOST_VERSION`）として出す
@@ -82,7 +82,7 @@
   - `.github/workflows/nicxlive-targets.yml` を作る。きっかけは、設計の 7 つの `paths` に当たる `pull_request` と、手での起動（`workflow_dispatch`）。権限は `contents: read` だけで、秘密の値を読まず、crates.io へ何も出さない
   - ジョブは設計の表の 7 つ: `windows-2025` で 3 つの MSVC の的 × 動的な CRT と静的な CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する
   - x64 と i686 のジョブはビルドしてテストを実行する。ARM64 のジョブは、テストの実行ファイルのリンク（`cargo test --no-run`）までを確かめる
-  - `arm64-md` に AVX2 の検査を置く: ビルドの出力の `nicxlive-sys: flags:` の行を読み、行が無ければ赤、`arch:AVX2` か `mavx2` を含めば赤にする
+  - `arm64-md` に AVX2 の検査を置く: ビルドの出力の `nicxlive-sys: flags:` の行を `build/` の下から探し（場所と名前は cargo の版で変わるので決め打ちにしない）、行が無ければ赤、`arch:AVX2` か `mavx2` を含めば赤にする
   - 静的な CRT の 3 つのジョブに取り込み表の検査を置く: テストの実行ファイルを `dumpbin /dependents` で読み、`tools/package.ps1` の拒否表と同じ名前（VC++ の実行時の DLL）が在れば赤にする
   - Linux のジョブは、同梱の照合 → ビルド → テスト → `DOCS_RS=1 cargo doc` を回す
   - この時点のビルドとテストは `-p nicxlive-sys` だけを相手にする。モデルの取り寄せと束縛の検査の段は 5.7 で、`-p nicxlive` は 6.1 で足す
@@ -420,6 +420,7 @@
 - [ ] 9. 文書と手順を直す
 - [ ] 9.1 (P) `nicxlive-sys` の README とクレートの文書を書く
   - README を英語で書く: クレートの役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（3 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかの的の動きは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・nicxlive と nijilive と Inochi2D の名前と元の場所の URL
+  - 前提の道具の節に、C のコンパイラも無いときの見え方を書く: `libz-sys` が先に `cc-rs` の誤り（`failed to find tool` など）で止まる。入れる物は同じで、ARM64 は部品 `VC.Tools.ARM64`
   - 固定したコミットを上げる手順（ソースの入れ替え・同梱の照合・5 つの差の確かめ・4 つの的のビルドとテスト・モデルの数の数え直し・番号の書き直し）を README に書く
   - クレートの文書に、固定したコミットの番号と Boost の版を書く。公開の定数に文書のコメントを付ける（1 行目は日本語、続きは英語）
   - README の番号が `PIN.toml` と同じで、`tools/nicxlive-vendor.ps1 -Check` が緑になる
@@ -501,3 +502,5 @@
 - **2.1 x64 の最初の MSVC のビルド**（VS 2026・MSVC 14.52）: 68 本と shim が同梱のまま通り、リンクして `nicx_shim_abi_version` が 1 を返した。リンクに足りないライブラリは無かった（`Psapi` は上流の `#pragma comment`）。D9025 も出ない。ビルドの時間は sccache が効くので、3.1 で sccache を外して測る。
 - **`libz-sys` は名前を使わないとリンクから落ちる**: `src/lib.rs` の `use libz_sys as _;` を消すと `inflate*`・`deflate*` が LNK2019 になる。
 - **2.1・2.2・2.3 の Linux の確かめは 3.2 に残る**: この PC に Linux が無いので、タスクの文の「Linux で緑」は 3.2 の CI の Linux のジョブで確かめる。それまで Windows の x64 で同じ確かめをする。
+- **2.2 足りない道具の文が出ない場合**（要件 3.3）: C のコンパイラも無いと、先に `libz-sys` が止まり、`nicxlive-sys` の文は出ない。`build.rs` からは直せないので、9.1 の README に書く。
+- **2.2 最適化の指定の受け渡しにはテストが無い**: `cpp_opt_level` の判断はテストで固め、`build.rs` が `cc` へ渡す所は手で確かめた（0 → `-O2`・1/s/z → `-O1`・2/3 → `-O2`。`cc` の MSVC の対応）。

@@ -520,8 +520,8 @@ stateDiagram-v2
 - 作り直しの条件: `cargo:rerun-if-changed` を `build.rs`・`build/`・`shim/`・`vendor/` に出す。環境変数は `cc` が届け出る物と `DOCS_RS` を見る。
 - 出力は `OUT_DIR` だけに置く。ネットへ出ない。
 - `DOCS_RS` が在るときは、定数の環境変数だけを出して終わる（C++ をビルドせず、リンクも届け出ない）。
-- コンパイラが見つからないときは、`cc` の誤りに「nicxlive-sys needs a C++20 compiler」と、的ごとの道具の名前（MSVC の的: Visual Studio 2022 以降の C++ のビルドの道具、ARM64 は部品 `VC.Tools.ARM64`。Linux: g++ 11 以降か、それに当たる Clang）を足して失敗させる。
-- 指定の記録: 2 つのビルドのコンパイラの指定を、`nicxlive-sys: flags:` で始まる行で標準出力へ出す。cargo はこの行を `target/<的>/<プロファイル>/build/nicxlive-sys-*/output` に残す。CI の AVX2 の検査がこの行を読む。
+- コンパイラが見つからないときは、`cc` の誤りに「nicxlive-sys needs a C++20 compiler」と、的ごとの道具の名前（MSVC の的: Visual Studio 2022 以降の C++ のビルドの道具、ARM64 は部品 `VC.Tools.ARM64`。Linux: g++ 11 以降か、それに当たる Clang）を足して失敗させる。C のコンパイラも無い機（Visual Studio が無い・ARM64 の部品が無い）では、cargo が先にビルドする `libz-sys` が `cc` の誤りで止まり、この文は出ない。`build.rs` からは直せないので、README にその誤りの文と入れる物を書く。
+- 指定の記録: 2 つのビルドのコンパイラの指定を、`nicxlive-sys: flags:` で始まる行で標準出力へ出す。cargo はこの行を `target/<的>/<プロファイル>/build/` の下に残す。ファイルの場所と名前は cargo の版で変わる（1.101.0 は `nicxlive-sys/<番号>/run/stdout`）。CI の AVX2 の検査がこの行を読む。
 
 **Dependencies**
 
@@ -1066,7 +1066,7 @@ pub enum Error {
 
 - ビルドとテストは `-p nicxlive-sys -p nicxlive --target <的>` で回す。
 - 取り寄せたモデルは `actions/cache` で持つ（鍵は `models.tsv` の SHA-256）。Aka と Midori の取り寄せ先は Git LFS の配信で、ジョブごとに 38 MB を取ると相手の転送量の枠を使うためである。
-- AVX2 の検査: ビルドの出力（`build/nicxlive-sys-*/output`）の `nicxlive-sys: flags:` の行を読み、行が無ければ赤、`arch:AVX2`・`mavx2` を含めば赤にする。
+- AVX2 の検査: ビルドの出力（`build/` の下を行で探す。場所を決め打ちにしない）の `nicxlive-sys: flags:` の行を読み、行が無ければ赤、`arch:AVX2`・`mavx2` を含めば赤にする。
 - 取り込み表の検査: テストの実行ファイルの取り込み表を `dumpbin /dependents` で読み、`tools/package.ps1` の拒否表と同じ名前（VC++ の実行時の DLL）が在れば赤にする。
 - Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する。`run:` の本文は `tools/encoding-check.ps1` の決まり（端末へ出す文は ASCII だけ）に従う。
 
