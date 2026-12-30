@@ -14,7 +14,7 @@
 //!
 //! ## 行の記録の正準列
 //!
-//! `scale(k)` の下でホバーの塗り → 字 → 下線 → 印の順に記録する。行 TextLayout は
+//! `scale(k)` の下で印の帯と枠 → 字 → 下線 → 行の中の印の順に記録する。行 TextLayout は
 //! [`LineLayoutStore`] 経由で、確定行（内容不変）は再生成しない。format（[`create_text_format`]＋
 //! 再利用規律）・専用 D2D DC（`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`）は wintf の共有 DC の描画状態を
 //! 汚さない。

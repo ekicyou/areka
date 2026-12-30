@@ -21,7 +21,7 @@ validrect.left,5
 validrect.right,-5
 validrect.bottom,-5
 
-// cursor.* スタイルモデル（矩形の印・要件 4.2/6.1）。
+// cursor.* スタイルモデル（矩形の印）。
 // style,square＝矩形塗りマーカー・brush.color＝矩形内塗り色・font.color＝hover 白文字。
 cursor.style,square
 cursor.brush.color.r,105

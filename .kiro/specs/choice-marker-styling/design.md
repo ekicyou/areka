@@ -45,7 +45,7 @@
 - `areka-parsers` の `BalloonCursor`・`CursorColor`・`BalloonModel`。
 - `\f` の色の読み方（`parse_color`）、戻す操作（`reset_look_to`）、箱への写し（`take_script`・`replay`）、記録済みの集合（`warned`）。
 - 下線の道（`collect_underlines`・`stroke_rect`・`pull_inside_at`・`pull_window`・`stroke_overhang`）。
-- 新しいクレートへの依存は足さない。`areka-emo-text/src` に新しいファイルを足さない。
+- 新しいクレートへの依存は足さない。`areka-emo-text/src` に本番の新しいファイルを足さない。
 
 ### Revalidation Triggers
 
@@ -111,7 +111,7 @@ graph TB
 
 ## File Structure Plan
 
-新しいソースファイルは無い。テストのファイルを 1 本だけ `tests/` に足す（`lib.rs` の一覧は `src/` だけを読むので、直さなくてよい）。
+新しいソースファイルは無い。テストのファイルを 3 本足す。`tests/` の 1 本は、`lib.rs` の一覧に載せない（一覧は `src/` だけを読む）。`src/` の 2 本（`viewbox_draw_marker_underline_tests.rs`・`actor_choice_marker_tests.rs`）は、今のテストのファイルに収まらないため足し、`lib.rs` の一覧に載せる。
 
 ### Modified Files（ソース）
 
@@ -370,7 +370,7 @@ pub struct ChoiceSpan { /* 今の欄 */ pub marker: ChoiceMarkerOverride }
 
 - `CueCommand::Choice` の適用は、`decor.current.marker` を `ChoiceSpan.marker` へ写す。`anchor_begin` は空を入れる（要件 6.2）。
 - `look_to_push` は、`marker` が空でなければ写しの `marker` を空にして返す。番号を引く `intern_current_look` と、移る字の見た目を比べる `take_rest` の両方がこの答えを使うので、装飾の表には印の値が入らず、比べも食い違わない。
-- **流れの `\s` で選択肢が別の場所へ移るとき**（`state_reroute.rs` の `take_spans`）: 移る選択肢（`SpanKind::Choice` だけ）の `marker` が、移る前の場所の今の上書きと同じ値なら、移った先の場所の今の上書きに替える。違う値なら保つ。字の見た目の決まりと同じで、本文に `\s` を書いた台本と結果がそろう（要件 1.8）。アンカーは空のまま移す（要件 6.2）。`place_span` が前に残した範囲へつなぐときは、残した側の値を使い、`marker` をつなぐ条件に入れない。
+- **流れの `\s` で選択肢が別の場所へ移るとき**（`state_reroute.rs` の `take_spans`）: 移る選択肢（`SpanKind::Choice` だけ）の `marker` が、移る前の場所の今の上書きと同じ値なら、移った先の場所の今の上書きに替える。違う値なら保つ。字の見た目の決まりと同じで、本文に `\s` を書いた台本と結果がそろう（要件 1.8）。アンカーは空のまま移す（要件 6.2）。`place_span` が前に残した範囲へつなぐときは、残した側の値を使い、`marker` をつなぐ条件に入れない。選択肢をつなぐのは、同じ選択肢の切れ端どうしのときだけである（表示文が同じ・残した範囲が空でない・長さの和が表示文の字の数以下）。ID と引数が同じ別の選択肢は、隣り合っても 2 つのまま保つ。
 - `Note::MarkerMethodFallback` の腕は、新しい種別 `RECORD_MARKER_METHOD`（値 2）で `warned` を引き、専用の文面で警告する。今の `warn_once` の文面は「適用できない」なので使わない。
 - `Note::AnchorColorAsDefault` の腕は、固定の `"color"` の代わりに `tokens[0]` をキーにする。`\f[color,…]` の記録は変わらない。
 

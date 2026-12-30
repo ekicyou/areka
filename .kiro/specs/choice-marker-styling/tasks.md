@@ -175,3 +175,6 @@
 - 7.2（開発者の判断待ち）: フェードの設定が在るとき、非選択中の矩形は字より先に不透明で出る。濃い塗りに `fade,500` では目立つ。直すなら `bake_fade_tile` の 1 か所。詳しくは `research.md` の 15 節。
 - 7.2（範囲外の発見）: 縦書き・拡大率 1.25 で、下線の外側の薄い 1 画素が欠ける列が在る。作者の `\f[underline,1]` でも同じ。原因は `viewbox_diff.rs` の `line_range` と見るが、確かめていない。
 - full suite: left to /kiro-complete
+- 全体の検証（他の spec への申し送り）: `anchor-style-canon` の設計（`main`）は、線の色が書かれたかを `MarkerDef::pen_or` で見分ける前提で書かれている。実際の `MarkerDef.pen` は埋めた後の `Rgb` で、`MarkerDef` からは書かれたかを見分けられない。また、文字の色が書かれていない印は `MarkerFont::OnFill` でなく `Original` である（`OnFill` は反転の印だけ）。
+- 全体の検証（他の spec への申し送り）: `range-choice-tag` の設計（`main`）は、本 spec について「変える所は無い」と書いている。実際は、`\__q` の範囲を開くときに、その場所の今の上書き（`TextLook.marker`）を `ChoiceSpan.marker` へ写す必要が在る。空の値を入れるとコンパイルは通るが、`\f[cursor*]` が効かない。
+- 全体の検証: 影の 8 行の持ち主は、台帳で本 spec のままである。本 spec が完了した後の持ち主は、棚卸で決める。

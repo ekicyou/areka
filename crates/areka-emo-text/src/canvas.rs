@@ -169,7 +169,7 @@ pub struct GlyphRunContent {
 ///
 /// **描画は GlyphRun と同格**: 全セグメントの [`paint`](ChoiceRowSegment::paint) が空なら `run` を等価な
 /// [`GlyphRun`](ResidentContent::GlyphRun) 住人と**まったく同一の素描画経路**で描く
-/// （ピクセル同一）。空でないセグメントは COM 層（`viewbox_draw_render.rs`）が帯の矩形を塗り、
+/// （ピクセル同一）。空でないセグメントは COM 層（`viewbox_draw_render.rs`）が帯の矩形・枠・下線を描き、
 /// 文字色を差し替える（本型はデータを保持するのみ）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChoiceLineContent {
