@@ -39,41 +39,41 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | sound-canon-tags | 済み（マージ・アーカイブ） | session_014myskBiKRSCUVvF1tjvEpV | 887 | 59 |
 | sstp-receive | 済み（マージ・アーカイブ） | session_014myskD6GnxHBPhsUzttGU6 | 888 | 66 |
 | element-keyframe-motion | 済み（マージ・アーカイブ） | session_014myskAQqfGvYLNvgiG6gXo | 889 | 51 |
-| timer-raise-directives | 作業中 | session_014myskEf4HvYksDctkD3WwE |  |  |
-| install-package-type | 作業中 | session_014myskDDxQkffFkTqiULx6b |  |  |
-| tasktray-ghost-icon | 作業中 | session_014myskA8hJrM9qw4MeKbypg |  |  |
-| anim-script-control | 作業中 | session_014myskAg2Djk6HUkw9LwN4U |  |  |
-| talk-fast-forward | 作業中 | session_014myskEZcNNdsjoWFiJfEHV |  |  |
-| file-watch-directives | 作業中 | session_014myskDb1gvrKzSFZx6SV5w |  |  |
-| double-boot-guard | 作業中 | session_014myskAtMtWkhEP1NCWgcbU |  |  |
-| makoto-reload-directives | 作業中 | session_014myskD64dxdxto1HDree63 |  |  |
-| balloon-markers | 作業中 | session_014myskEXDkXq4XvDwmKwXpN |  |  |
-| balloon-font-file | 作業中 | session_014myskAMk8aPT9Z48xdUowk |  |  |
-| text-align-shadow-canon | 作業中 | session_014myskDbwVUvz9m1wcgSsrB |  |  |
-| text-combine-upright | 作業中 | session_014myskD4kGRhX8YLvifndWX |  |  |
-| tasktray-minimize | 作業中 | session_014myskCQV8ieudkUwHsw93U |  |  |
-| tasktray-icon-animation | 作業中 | session_014myskDvC6jULYpifvgysUV |  |  |
-| tasktray-balloon | 作業中 | session_014myskAxwU4ayDw1JR5sPhL |  |  |
-| now-playing-events | 作業中 | session_014myskE5bPma4fYZ9bZbaUG |  |  |
-| backlog-marks-rollback | 作業中 | session_014myskEXQAW2up54rJTVm3N |  |  |
+| timer-raise-directives | 済み（マージ・アーカイブ） | session_014myskEf4HvYksDctkD3WwE | #892 | 22 |
+| install-package-type | 済み（マージ・アーカイブ） | session_014myskDDxQkffFkTqiULx6b | #893 | 27 |
+| tasktray-ghost-icon | 済み（マージ・アーカイブ） | session_014myskA8hJrM9qw4MeKbypg | #890 | 19 |
+| anim-script-control | 済み（マージ・アーカイブ） | session_014myskAg2Djk6HUkw9LwN4U | #903 | 52 |
+| talk-fast-forward | 保留（click-wait-tag の旧版の見出しを見本にした。click-wait-tag の着地後に当て直す） | session_014myskEZcNNdsjoWFiJfEHV | #905（マージしない） | 78 |
+| file-watch-directives | 済み（マージ・アーカイブ） | session_014myskDb1gvrKzSFZx6SV5w | #901 | 40 |
+| double-boot-guard | 済み（マージ・アーカイブ） | session_014myskAtMtWkhEP1NCWgcbU | #904 | 35 |
+| makoto-reload-directives | 保留（makoto-dll-host の旧版の見出しを見本にした。makoto-dll-host の着地後に当て直す） | session_014myskD64dxdxto1HDree63 | #899（マージしない） | 42 |
+| balloon-markers | 済み（マージ・アーカイブ） | session_014myskEXDkXq4XvDwmKwXpN | #906 | 39 |
+| balloon-font-file | 済み（マージ・アーカイブ） | session_014myskAMk8aPT9Z48xdUowk | #894 | 21 |
+| text-align-shadow-canon | 済み（マージ・アーカイブ） | session_014myskDbwVUvz9m1wcgSsrB | #897 | 41 |
+| text-combine-upright | 済み（マージ・アーカイブ） | session_014myskD4kGRhX8YLvifndWX | #908 | 43 |
+| tasktray-minimize | 済み（マージ・アーカイブ） | session_014myskCQV8ieudkUwHsw93U | #909 | 40 |
+| tasktray-icon-animation | 済み（マージ・アーカイブ） | session_014myskDvC6jULYpifvgysUV | #895 | 23 |
+| tasktray-balloon | 作業中（zip 版で自分の通知を除く要件を足して当て直し） | session_014myskAxwU4ayDw1JR5sPhL | #907 |  |
+| now-playing-events | 済み（マージ・アーカイブ） | session_014myskE5bPma4fYZ9bZbaUG | #900 | 35 |
+| backlog-marks-rollback | 済み（マージ・アーカイブ） | session_014myskEXQAW2up54rJTVm3N | #891 | 19 |
 | sakura-embed-directive | 未起動 | | | |
-| sakura-time-directives | 作業中 | session_014myskEEPixsyjgGtvcJGTM |  |  |
-| text-reveal-keyframe | 作業中 | session_014myskB674xAWeRRZeDiSEZ |  |  |
-| shell-companion-balloon | 作業中 | session_014myskB4cX5kdxzVheTnkEY |  |  |
+| sakura-time-directives | 済み（マージ・アーカイブ） | session_014myskEEPixsyjgGtvcJGTM | #896 | 14 |
+| text-reveal-keyframe | 済み（マージ・アーカイブ） | session_014myskB674xAWeRRZeDiSEZ | #898 | 31 |
+| shell-companion-balloon | 済み（マージ・アーカイブ） | session_014myskB4cX5kdxzVheTnkEY | #902 | 37 |
 | balloon-delete | 未起動 | | | |
 | popup-menu-shell-look | 未起動 | | | |
-| start-menu-entry | 未起動 | | | |
+| start-menu-entry | 済み（マージ・アーカイブ） |  | #910 | 12 |
 | ukadoc-catalog-refresh | 未起動 | | | |
-| os-state-events | 未起動 | | | |
-| backlog-canon-store | 未起動 | | | |
-| makoto-dll-host | 未起動 | | | |
-| surface-restore-event | 未起動 | | | |
-| system-property-values | 未起動 | | | |
-| overlap-offscreen-events | 未起動 | | | |
-| text-ruby | 未起動 | | | |
-| talk-flow-tags | 未起動 | | | |
-| click-wait-tag | 未起動 | | | |
-| dressup-state-save | 未起動 | | | |
-| currentghost-property-others | 未起動 | | | |
-| ghost-material-metadata | 未起動 | | | |
-| balloon-image-layer | 未起動 | | | |
+| os-state-events | 作業中 | session_014myskE1CUyRKuMyu1tafzP |  |  |
+| backlog-canon-store | 作業中 | session_014myskDA2GXGivbjQ3r8qHP |  |  |
+| makoto-dll-host | 作業中 | session_014myskCfuadFZRBCfxP8kbo |  |  |
+| surface-restore-event | 作業中 | session_014myskA4qeQCfFVJDH2bwi4 |  |  |
+| system-property-values | 作業中 | session_014myskAvWNVKH1zT1ywWhn6 |  |  |
+| overlap-offscreen-events | 作業中 | session_014myskCmDpsW1S2Kwj8wE7q |  |  |
+| text-ruby | 作業中 | session_014myskEb9Q5BE1vVGZj73j9 |  |  |
+| talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
+| click-wait-tag | 作業中 | session_014myskCCHRP6S52Get72Lg4 |  |  |
+| dressup-state-save | 作業中 | session_014myskBkA3HmDG4AbCGoFjP |  |  |
+| currentghost-property-others | 作業中 | session_014myskBucKp6bhsbqNPxJiN |  |  |
+| ghost-material-metadata | 作業中 | session_014myskA5ByKMM1YCbxCRPw6 |  |  |
+| balloon-image-layer | 作業中 | session_014myskC8aRS1ag797N8iybA |  |  |
