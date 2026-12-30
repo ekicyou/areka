@@ -28,3 +28,7 @@ pub use values::{
     Axes, KeyframeTarget, KeyframeValue, Length, LengthUnit, TargetFault, read_length, read_target,
     read_value,
 };
+
+#[cfg(test)]
+#[path = "keyframe_grammar_tests.rs"]
+mod grammar_tests;
