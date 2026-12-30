@@ -94,3 +94,9 @@
 - 件: `surfaces.txt` のコマの行（`pattern`）の番号に `シェル:番号` と書くと、数字でない書き方と同じく、記録なしで 0 と読む。合成シェルの作者が間違えやすい書き方なので、読めない行として記録に残す。
 - `shell::parse` のほかに、借りる書き方も返す `parse_all` が増えた。本番の読み込みはこちらを使う。借りる書き方を断った行は、もう `shell_lender_line_refused` で記録に残る。
 - 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。
+
+## 申し送り（`keyframe-definition` より・2026-12-30）
+
+- `Token::Brace` の `raw` は無くなる。行の原文と番号は、全部のブレスで `lex_with_lines` の `BraceLines` だけが持ち、tooltipブレスの転記もそこから読む。
+- 設計の「`raw` はそのまま使う」（`shell-tooltip` との重なりの行）を、実装を始めるときの /kiro-validate-design で直す。`lex_with_lines` と `BraceLines` の形は変わらない。
+- 出どころ: `keyframe-definition/design.md`「lexer」。

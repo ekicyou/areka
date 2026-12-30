@@ -14,6 +14,7 @@
 - 3 か所の参照・固有名・変形の中心を、サーフェスごとの `SurfaceKeyframes` にする（要件 8〜11）。
 - 無視した所を、見出し・行の番号・行の原文・理由つきの警告で、1 行の同じ間違いにつき 1 件残す（要件 12）。
 - キーフレームを書いていないシェルの絵・再生・記録を変えない（要件 14）。
+- 合成シェルが借りたサーフェスにも、相手を単体で読んだときと同じ参照と名前を渡す（要件 16）。
 
 ### Non-Goals
 
@@ -31,7 +32,7 @@
 - 数・時間・割合・長さ・角度・`target`・点・再生のオプション・変形の中心の読み手。`surfaces.txt` にもサーフェスにも結び付かない。
 - 定義の表（`KeyframeTable`）: 後勝ち・合成・循環・使えない定義・最初から使える `hop` と `swing`。
 - サーフェスごとの表（`SurfaceKeyframes`）: element・サーフェス自身・アニメーションの参照と名前。
-- `animation*.name` を読むこと。`seriko-script-triggers` の設計は 2026-12-23 の時点で `origin/main` に無い（brief だけ）ので、置き場は本設計が決める。同 spec は `AnimationKeyframes::name` を使う。
+- `animation*.name` を読むこと。置き場は本設計が決める。`main` に入った `seriko-script-triggers` の設計は、これに従って `EmoWorld::keyframes()` から `AnimationKeyframes::name` を読む。
 - キーフレームの記録の種類（`KeyframeFault`）と文言。
 
 ### Out of Boundary
@@ -41,6 +42,8 @@
 - `resolve_digit_images` に `image` の値を通すこと（`element-keyframe-image`）。本設計は、面の表を組む前に値を読める順にするところまでを持つ。
 - バルーンの `descript.txt` からブレスの行を集めること（`text-reveal-keyframe`）。
 - 正典の `--clipping`・`--alpha`・`--scaling` の読み方と、animation の先勝ち・追記の決まり。
+- 借りる相手を探してたどること、借りたサーフェスの番号の割り当て、上書きの当て方（今の `shell_weave*.rs` のまま）。
+- 相手のシェルに書かれた `image` の値の番号と絵を、合成シェルの番号と絵の組へ読み替えること（`element-keyframe-image`）。
 
 ### Allowed Dependencies
 
@@ -63,7 +66,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 - `KeyframeReading` を作る所と面の表を組む所の順を変えたとき → `element-keyframe-image`。
 - `KeyframeBrace` の形を変えたとき → `text-reveal-keyframe`。
 - `surfaces.txt` を 2 つ以上のファイルに分けて読むようになったとき（`shell-surfaces-split-files`）→ 行の番号だけでは身元が一意でなくなるので、`KeyframeRow` にファイルを足す。
-- `seriko-script-triggers` の設計が、本設計より先に別の置き場で `main` に入ったとき → `animation*.name` の置き場をそちらに合わせる。
+- 写したブレスの並び（`Shell.surfaces`・`Shell.appends` の自前の後ろ）か、写すときに落とす行の決まりを変えたとき → `CopiedBraces` と `drop_element` を合わせる。
 
 ## Architecture
 
@@ -74,9 +77,10 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 | 今の作り | 困ること | 答え |
 |---|---|---|
 | `decode_elements` が番号の順に並べ替える | 読んだ順で先の `--name` を選べない | 並べ替える前の行を、`Element` と別の並び（`KeyframeBlock`）に写す |
-| `Token::Brace` が行の番号と原文を捨てる | 行の身元と `image` の綴りが残らない | `lex_with_lines` が、行の番号と原文を別の並びで返す。`Token` の形は変えない |
+| `Token::Brace` が行の番号を捨て、原文は tooltipブレスの分だけを `raw` に残す | 行の身元と `image` の綴りが残らない | `lex_with_lines` が、全部のブレスの行の番号と原文を別の並びで返す。tooltipブレスの転記もそこから読み、`raw` は無くす |
 | 畳み込みの記録がサーフェスごとに出る | 1 行の間違いが何件にもなる | 行を読む段はサーフェスへ広げる前に 1 度だけ走らせ、広げてから分かる間違いは行の番号で 1 件にまとめる |
 | 先勝ち・追記の条件・行の数の上限を `fold_shell_with` が決める | 別の所で畳むと判定がずれる | 同じ走査の中から `KeyframeFold` を呼ぶ |
+| 合成シェルは、相手のブレスを番号ごとに `Shell` へ写す | 写した先では、書かれていた行も名前の表も分からない | 写したブレスごとに、書いたシェルと元の位置を返す（`CopiedBraces`）。読む段はシェルごとに 1 度で、写しの数は掛からない |
 | スコープごとに面の表を組み直す | 同じ計算と同じ値が増える | 1 度だけ作り、`RegionMasks` と同じく `Arc` を全部の面の表に載せる |
 
 ### Architecture Pattern & Boundary Map
@@ -89,6 +93,8 @@ graph TB
     Decode --> Reading
     Lines --> Table[KeyframeTable]
     Table --> Reading[KeyframeReading]
+    Weave[weave] --> Copied[CopiedBraces]
+    Copied --> Reading
     Reading --> Fold[KeyframeFold]
     Decode --> FoldShell[fold_shell_with]
     FoldShell --> Fold
@@ -108,14 +114,16 @@ graph TB
 3. 記録は `ShellIssue` に足さず、`KeyframeIssue` として返す。`ShellIssue` は parsers の型で、合成を解いた後の間違いを持てない。並びは `KeyframeIssue` の中で行の番号の順にし、`ShellIssue` とは混ぜない。
 4. 合成を解いた列は表に持たず、参照を読むときに求める。表に持つと、合成が多いシェルで値の数が合成の数の 2 乗になる。
 5. 循環の判定は、面の入れ子で使っている `nesting_scc::cycle_classes` を使う。
+6. 名前の表はシェルのフォルダごとに 1 つ持ち、参照はその行を書いたシェルの表で解く。どのシェルかは、絵の組の番号 `SetId`（0 は自前、1 からは `Traced.shells` の順）で表す。新しい番号は作らない。解いた後の値は `Arc<KeyframeDef>` なので、動かす側は名前の混ざりを気にしなくてよい。
+7. 行の原文を残す仕組みは `lex_with_lines` の 1 つにする。
 
 ### Technology Stack
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |---|---|---|---|
 | 言語 | Rust 2024 | 全部 | 新しい外部のクレートは無い |
-| 時刻と形 | `dola`（ワークスペースの版） | CSS の形・時刻・回数・間・`fill-mode` の型 | `areka-emo-compose` の `[dependencies]` に `dola = { workspace = true }` を足す。`Cargo.lock` が変わるので、依存を足す 1 本だけの席を取る。`THIRD-PARTY-NOTICES.md` は変わらない見込みで、確かめていない |
-| 記録 | `tracing` | 読み込みの警告 | 重さは全部 `warn` |
+| 時刻と形 | `dola`（ワークスペースの版） | CSS の形・時刻・回数・間・`fill-mode` の型 | `areka-emo-compose` の `[dependencies]` に `dola = { workspace = true }` を足す。`Cargo.lock` が変わる。並走する spec と重なったら、後から着地する方が取り込んで作り直す。`THIRD-PARTY-NOTICES.md` は変わらない見込みで、確かめていない |
+| 記録 | `tracing` | 読み込みの記録 | 自前の行は `warn`、相手のシェルの行は `debug` |
 
 ## File Structure Plan
 
@@ -145,18 +153,21 @@ crates/areka-emo-compose/src/keyframe/
 ├── applied_tests.rs
 ├── fold.rs                      # サーフェスへの割り当て・固有名の重なり・ShellKeyframes
 ├── fold_tests.rs
+├── lent_tests.rs                # 借りたサーフェス（表の分け方・定義の見分け・まとめ）
 ├── issue.rs                     # KeyframeIssue・KeyframeFault・UnusableReason・文言
 ├── issue_tests.rs
 └── keyframe_grammar_tests.rs    # 文法の例と 7 章の間違いを parse_all から通す（接続は mod.rs）
 
 crates/areka-emo-present/src/
-├── shell_target_issue_log.rs    # shell_target.rs から移す記録の関数 3 つと、log_keyframe_issues
-└── shell_target_keyframe_tests.rs # 読み込みの入口で、記録の件数と「変えない」ことを見る
+├── shell_target_keyframe.rs     # 読み込みの入口のつなぎ: KeyframeReading を作る所と ShellTarget::keyframes
+├── shell_target_keyframe_tests.rs # 読み込みの入口で、記録の件数と「変えない」ことを見る
+└── shell_weave_keyframe_tests.rs # 合成シェルを一時フォルダから読み、借りた分の値と記録を見る
 ```
 
 ### 変えるファイル
 
-- `crates/areka-parsers/src/shell/lexer.rs` — `is_brace_name` に、`keyframe.` で始まる名前を英字の大小を区別せずに足す（`Keyframe.hop1` も見出しに選び、記録できるようにする）。`lex_with_lines` を足し、`lex` はその 1 つ目の答えを返す。
+- `crates/areka-parsers/src/shell/lexer.rs` — `is_brace_name` に、`keyframe.` で始まる名前を英字の大小を区別せずに足す（`Keyframe.hop1` も見出しに選び、記録できるようにする）。`lex_with_lines` を足し、`lex` はその 1 つ目の答えを返す。`Token::Brace` の `raw` を無くす。`is_tooltip_heading` は、`keyframe.` で始まる見出しを偽にする。
+- `crates/areka-parsers/src/shell/tooltip.rs` — `raw` の代わりに `BraceLines` を受ける。`TooltipBrace` の形と中身は変えない。
 - `crates/areka-parsers/src/shell/parse.rs` — `ShellText` に `keyframes: KeyframeText` を足し、ブレスごとに転記を呼ぶ。
 - `crates/areka-parsers/src/shell/decode.rs` — element の番号と描画メソッドを見る条件を `image_element_number` として切り出し、`keyframe_lines.rs` と分け合う。読み方は変えない。
 - `crates/areka-parsers/src/shell/element_options.rs` — `read_options` で、新しいオプションの欄に「使った」の印を付ける。
@@ -164,14 +175,17 @@ crates/areka-emo-present/src/
 - `crates/areka-parsers/src/shell/mod.rs` — `mod` と再輸出。
 - `crates/areka-emo-compose/Cargo.toml`・`Cargo.lock` — `dola`。
 - `crates/areka-emo-compose/src/lib.rs` — `pub mod keyframe;` と、冒頭の「制約」の依存の一覧。
-- `crates/areka-emo-compose/src/fold.rs`（659 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` を渡す。
-- `crates/areka-emo-compose/src/world.rs`（581 行） — `build_with_keyframes`・`set_keyframes`・`keyframes`。
-- `crates/areka-emo-present/src/shell_target.rs`（992 行） — 先に `log_nest_issue`・`log_shape_issues`・`log_box_issue` を `shell_target_issue_log.rs` へ移して約 180 行空ける。その後 `KeyframeReading` を作る所・`ShellTarget` の欄・`build_world` で載せる所を足す。
+- `crates/areka-emo-compose/src/fold.rs`（684 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` を渡す。
+- `crates/areka-emo-compose/src/world.rs`（614 行） — `build_with_lenders` を `build_with_keyframes` に替え（呼び手は `build_core` だけ）、`set_keyframes`・`keyframes` を足す。
+- `crates/areka-emo-present/src/shell_target.rs`（968 行・上限の 1,000 行まで 32 行） — `ShellText` の欄を受ける所・兄弟の `shell_target_keyframe.rs` を呼ぶ所・`ShellTarget` の欄・`build_core` の引数・`build_world` で載せる所だけを足す。1,000 行を越えるなら、`Debug` の手書きの実装を 兄弟のファイル `shell_target_debug.rs` へ移す。例外表には足さない。
+- `crates/areka-emo-present/src/shell_target_issue_log.rs`（235 行） — `log_keyframe_issues` を足す。
+- `crates/areka-emo-present/src/shell_weave_read.rs`（293 行） — `ReadShell` に `keyframes: KeyframeText` を足す。`drop_outside_pictures` が element の行を落としたら、`KeyframeText` の同じ行も落とす。
+- `crates/areka-emo-present/src/shell_weave_copy.rs`（600 行）・`shell_weave.rs`（848 行） — `copy_surface` がブレスを写すたびに `CopiedBraces` へ 1 件足し、`Copied`・`Woven` で返す。
 
 文書（実装のときに直す。文書だけのウェーブの間は触らない）:
 
 - `doc/compat-architecture.md` §8 — 文法の置き場所・`surfaces.txt` で読む書き方・細部の決め・まだ動かないこと。
-- `doc/keyframe-grammar.md` — `requirements.md` の「決めたこと」1〜9・12・14 のうち文法に無い物を 2・3・5・7 章へ。公開の文書なので、areka の内部の事情は書かない。
+- `doc/keyframe-grammar.md` — `requirements.md` の「決めたこと」1〜9・12・14 のうち文法に無い物を 2・3・5・7 章へ。借りたサーフェスでの名前の引き方（要件 16 の 1〜3）も足す。公開の文書なので、areka の内部の事情は書かない。
 - `doc/ukadoc-coverage/ledger/assets.toml` の `animation*.name` の行 — 「読まない」の備考を書き直す。状態は `vocabulary-only`、担当は `keyframe-definition` とする（名前を使う命令は `seriko-script-triggers` が作るため）。担当の数は `roadmap-draft.md` にも反映する。
 - `.kiro/steering/tech.md` の「dola を引く crate」、`.kiro/steering/structure.md` の `areka-emo-compose` の節。
 - `.kiro/specs/element-keyframe-motion/brief.md` — 受けられない `target` と、短すぎる `infinite` の記録の申し送り。
@@ -183,6 +197,7 @@ crates/areka-emo-present/src/
 ```mermaid
 sequenceDiagram
     participant Entry as load_shell_target_with
+    participant Weave as weave
     participant Parsers as parse_all
     participant Reading as KeyframeReading
     participant World as EmoWorld
@@ -190,8 +205,12 @@ sequenceDiagram
     Entry->>Parsers: text
     Parsers-->>Entry: shell and keyframes
     Entry->>Entry: resolve_digit_images
-    Entry->>Reading: new keyframes and shell
-    Reading-->>Entry: table and read rows
+    opt composite shell
+        Entry->>Weave: own shell
+        Weave-->>Entry: woven shell and copied braces and lender texts
+    end
+    Entry->>Reading: new sources and copied braces
+    Reading-->>Entry: tables and read rows
     Entry->>World: build_with_keyframes
     World->>Fold: apply per surface
     Fold-->>World: ShellKeyframes and issues
@@ -199,10 +218,12 @@ sequenceDiagram
     Entry->>Entry: log issues once
 ```
 
-- `KeyframeReading::new` は面の表を組む前に終わる。`element-keyframe-image` は、この直後に `reading.table().iter()` で `image` の値を集め、焼く一覧と読み分けに足せる。
+- `KeyframeReading::new` は面の表を組む前に終わる。`element-keyframe-image` は、この直後に `reading.tables()` の表ごとの `iter()` で `image` の値を集め、焼く一覧と読み分けに足せる。
 - `resolve_digit_images` は element の欄を書き換えるだけで、行の数と順は変えない。`KeyframeBlock` の行と `Shell` の対応は保たれる。
-- `load_shell_target_quiet` も同じ値を作り、記録だけを出さない。
-- `EmoWorld::build` など今の入口は、`KeyframeReading` を受けない。その面の表の `keyframes()` は、`hop` と `swing` だけの表と空のサーフェスの表を返す。この既定の `Arc<ShellKeyframes>` は `static` の `LazyLock` で 1 度だけ作り、全部の面の表で分け合う。`KeyframeTable` の `hop` と `swing` の読みも 1 度だけになる（`read` は既定の表を写して始める）。
+- 自前の `KeyframeText` の位置は、取り込みの後も有効である。`weave` は自前のブレスの位置・行の数・順を変えず、相手のブレスを後ろに足す（`Woven::own_braces`）。上書きの見出しのブレスも `Shell.surfaces` か `Shell.appends` に 1 つずつ在る。
+- 上限で断られて空になった自前のブレスも読む。どのサーフェスにも割り当たらないが、行の間違いは記録する。
+- 測りの読み込み（`LoadMode::Measure`）も同じ値を作り、記録だけを出さない。
+- `EmoWorld::build` など、残る今の入口は、`KeyframeReading` を受けない。その面の表の `keyframes()` は、`hop` と `swing` だけの表と空のサーフェスの表を返す。この既定の `Arc<ShellKeyframes>` は `static` の `LazyLock` で 1 度だけ作り、全部の面の表で分け合う。`KeyframeTable` の `hop` と `swing` の読みも 1 度だけになる（`read` は既定の表を写して始める）。
 
 ### 畳み込みへの差し込み
 
@@ -241,9 +262,11 @@ pub(crate) fn fold_shell_with_keyframes(
 | definition | compose | ブレス 1 つを定義にする | 1.3〜1.12, 4.1〜4.14, 5.1〜5.3 | values・play（P0） | Service |
 | table | compose | 名前で引き、合成を解く | 6.1〜6.8, 7.1〜7.7 | definition・nesting_scc（P0） | Service, State |
 | applied | compose | 参照の行を 1 度だけ読む | 5.4, 5.5, 8.1〜8.19, 9.2, 9.6, 10.1〜10.4, 10.7, 12.6 | table（P0） | Service |
-| fold | compose | サーフェスへ割り当てる | 8.13, 8.16, 9.1〜9.5, 10.5, 11.1〜11.7 | applied（P0）・`fold_shell_with`（P0） | Service, State |
+| fold | compose | サーフェスへ割り当てる | 8.13, 8.16, 9.1〜9.5, 10.5, 11.1〜11.7, 16.1〜16.5 | applied（P0）・`fold_shell_with`（P0） | Service, State |
 | issue | compose | 記録の種類と文言 | 12.1〜12.4, 12.6 | なし | State |
-| shell_target_issue_log | present | 記録を出す | 12.1, 12.3, 14.1 | issue（P0） | Service |
+| shell_target_issue_log | present | 記録を出す | 12.1, 12.3, 14.1, 16.6 | issue（P0） | Service |
+| shell_weave（copy・read） | present | 相手の行の転記と、写したブレスの元の位置を返す | 16.1, 16.2, 16.5 | keyframe_lines（P0） | State |
+| shell_target_keyframe | present | 自前と相手の転記を合わせて `KeyframeReading` を作る | 13.2, 16.1, 16.7 | applied（P0）・shell_weave（P0） | Service |
 
 ### areka-parsers
 
@@ -261,7 +284,9 @@ pub(crate) struct BraceLines<'a> {
 pub(crate) fn lex_with_lines(input: &str) -> (Vec<Token>, Vec<BraceLines<'_>>);
 ```
 
-`Token` の形を変えないので、今の字句のテストは直さない。
+- `Token::Brace` は `header` と `body` だけになる。`raw` を直に組んでいる `lexer_tests` の 1 か所を直す。ほかの字句のテストは直さない。
+- `parse_all` は `lex_with_lines` を呼び、`tooltip_brace(header, &lines)` に渡す。`TooltipBrace::lines` は今と同じ原文になる（tooltip のテストは変えない）。
+- `keyframe.x.cursor` と `keyframe.x.tooltips` は、キーフレームのブレスとしてだけ写す。
 
 #### keyframe_options
 
@@ -357,6 +382,7 @@ pub struct KeyframeText {
 - サーフェスの行と `animation*.keyframe` の行は、頭の `keyframe` を `OptionWord { name: "--keyframe", … }` に直して写す。読む側は 3 か所を同じ形で受け取る。
 - `nth` は、キーフレームのオプションが無い行も、描けない語（`blend-*` など）の行も数える。描く側と同じ数え方にするためである。描画メソッドが画像の語でない行と、番号が読めない行は `Element` にならないので数えない。
 - `animation*` の番号が読めない行は `decode_animations` が既に記録しているので、写さない。
+- `KeyframeBlock::drop_element(&mut self, number: u32, nth: u32)` は、element の行 1 つを `Element` の列から外したときに呼ぶ。その行を除き、同じ番号の後の行の `nth` を 1 つ詰める。相手のフォルダの外を指す絵の行を落とす `drop_outside_pictures` が使う。
 - `own` に入れるのは、最初の欄が `keyframe` と完全に一致する行。英字の大小だけが違う行（`Keyframe,…`・`animation10.Keyframe,…`・`Animation10.keyframe,…`）は `miscased_rows` に入れる。`animation*.Name` は写さない（要件 14.2）。`animation*.name`・`animation*.keyframe` では `saw_modern` を呼ばない（要件 10.6）。
 
 ### areka-emo-compose: 値の読み手
@@ -483,6 +509,9 @@ pub struct KeyframePoint {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeDef {
+    /// 定義を書いたシェル（0 は自前）。最初から使える定義は `None`。
+    pub shell: Option<SetId>,
+    /// 定義の身元は `shell` と `name` の組。
     pub name: Arc<str>,
     pub target: KeyframeTarget,
     pub composition: Composition,
@@ -531,7 +560,7 @@ pub enum KeyframeBody {
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeEntry { pub origin: KeyframeOrigin, pub body: KeyframeBody }
 
-/// 定義の表。`default()` は `hop` と `swing` だけ。
+/// 1 つのシェルの定義の表。`default()` は `hop` と `swing` だけ。
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeTable { /* BTreeMap<Arc<str>, KeyframeEntry> */ }
 
@@ -547,8 +576,8 @@ pub struct Expansion {
 }
 
 impl KeyframeTable {
-    /// `braces` は読んだ順。`surfaces.txt` のほかの文面から作った物でもよい。
-    pub fn read(braces: &[KeyframeBrace]) -> (KeyframeTable, Vec<KeyframeIssue>);
+    /// `braces` は読んだ順。`surfaces.txt` のほかの文面から作った物でもよい。`shell` は定義と記録に付ける。
+    pub fn read(shell: SetId, braces: &[KeyframeBrace]) -> (KeyframeTable, Vec<KeyframeIssue>);
     /// `None` は無い名前。使えない定義は `Unusable` で返る。
     pub fn get(&self, name: &str) -> Option<&KeyframeEntry>;
     pub fn iter(&self) -> impl Iterator<Item = (&str, &KeyframeEntry)>;
@@ -618,12 +647,29 @@ pub struct TargetKeyframes {
     pub transform_origin: Option<[Length; 2]>,
 }
 
+/// シェル 1 つの転記と、同じ文面から読んだ定義。
+pub struct KeyframeSource<'a> { pub text: &'a KeyframeText, pub shell: &'a Shell }
+
+/// 写したブレスの元の位置。`at` は、書いたシェルの同じ種類の並び（`surfaces` か `appends`）の添字。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopiedFrom { pub shell: SetId, pub at: usize }
+
+/// 鍵は、取り込んだ後の `Shell.surfaces`・`Shell.appends` の位置。自前のブレスと、
+/// `surface<番号>.png` のために作ったブレスは載せない。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CopiedBraces {
+    pub surfaces: BTreeMap<usize, CopiedFrom>,
+    pub appends: BTreeMap<usize, CopiedFrom>,
+}
+
 /// 面の表を組む前に済む読み取りの全部。
 pub struct KeyframeReading {
-    table: Arc<KeyframeTable>,
-    /// 鍵は `Shell.surfaces`・`Shell.appends` の位置。
-    surfaces: BTreeMap<usize, ReadBlock>,
-    appends: BTreeMap<usize, ReadBlock>,
+    /// 添字は `SetId`。0 は自前。
+    tables: Vec<Arc<KeyframeTable>>,
+    copied: CopiedBraces,
+    /// 鍵は、書いたシェルでの位置。写しがいくつ在っても 1 つ。
+    surfaces: BTreeMap<CopiedFrom, ReadBlock>,
+    appends: BTreeMap<CopiedFrom, ReadBlock>,
     /// 上限に向けて使った数。
     expanded: usize,
     issues: Vec<KeyframeIssue>,
@@ -633,8 +679,9 @@ pub struct KeyframeReading {
 pub(crate) struct ReadBlock { /* 中身は「ブレスごとの決まり」 */ }
 
 impl KeyframeReading {
-    pub fn new(text: &KeyframeText, shell: &Shell) -> KeyframeReading;
-    pub fn table(&self) -> &KeyframeTable;
+    /// `sources` の添字は `SetId`。合成シェルでなければ自前の 1 つと、空の `CopiedBraces`。
+    pub fn new(sources: &[KeyframeSource<'_>], copied: CopiedBraces) -> KeyframeReading;
+    pub fn tables(&self) -> &[Arc<KeyframeTable>];
     /// `KeyframeFold` を作る唯一の口。`surfaces` と `appends` の両方が空なら `None`。
     pub(crate) fn fold(&self) -> Option<KeyframeFold<'_>>;
     /// 表・割り当てた結果・記録を 1 つにまとめる。`folded` が `None` でも、定義の記録は返る。
@@ -651,6 +698,14 @@ impl KeyframeReading {
 5. 組ごとに `expand_within` を、上限の残りを渡して呼び（下の「参照を解く量の上限」）、`missing`・`unusable`・`repeated` を行に付けて記録する。
 6. 組に再生のオプションが在り、解いた列に `shared` の定義が在れば、その名前を並べた `SharedPlayOptions` を 1 件記録する。
 
+シェルごとの決まり:
+
+- 自前を先に読み、相手は `SetId` の順に読む。上限は全部のシェルの合計なので、相手の行が自前の分を使うことはない。
+- 相手は、`CopiedBraces` に載っているブレスだけを読む。使っていないサーフェスの行で上限を使わないためである。定義のブレスと、`balloon_rows`・`miscased_rows` は相手でも全部を見る。
+- 行の名前は、その行の在ったシェルの表で解く。相手がさらに借りた先へ書いた上書きも、`CopiedFrom::shell` が書いたシェルを指すので同じ決まりで足りる。
+- pattern が在るかは、書いたシェルの `Shell`（`KeyframeSource::shell`）の同じブレスで見る。
+- 相手がこの合成シェル自身を借り返しているとき、そのフォルダは相手として読んだ 1 つになる。定義は同じ中身の別の定義として扱う。
+
 ブレスごとの決まり:
 
 - element: `is_implemented_name(method)` が偽の行は読まずに飛ばし、記録もしない（要件 8.19。今の「描けない」の記録だけが残る）。
@@ -659,9 +714,9 @@ impl KeyframeReading {
 - 同じブレスの同じ番号の `keyframe` の行は、書いた順に 1 つの `TargetKeyframes` にまとめる。
 - サーフェス自身の行は、ブレスをまたぐので読んだ組のまま持ち、`fold` でまとめる。
 
-**行をまとめる手順（`merge_rows`）**: 全部の行の組を書いた順につなぎ、後ろから見て、同じ名前の定義は最初に会った物だけを残す。残らなかった定義の名前と、使わなかった `--transform-origin` を、書かれていた行ごとに返す。オプションは残った方の組の物を使う。
+**行をまとめる手順（`merge_rows`）**: 全部の行の組を書いた順につなぎ、後ろから見て、同じ定義（`shell` と `name` が同じ物）は最初に会った物だけを残す。残らなかった定義の名前と、使わなかった `--transform-origin` を、書かれていた行ごとに返す。オプションは残った方の組の物を使う。
 
-**参照を解く量の上限**: `const MAX_EXPANDED_NAMES: usize = 1 << 18;`（262,144）。シェル 1 つの合計で、次の 2 つを足して数える。値の数でなく見た名前を数えるのは、重なりの記録（`repeated`）と手間も抑えるため。
+**参照を解く量の上限**: `const MAX_EXPANDED_NAMES: usize = 1 << 18;`（262,144）。シェル 1 つ（合成シェルでは借りた分も足す）の合計で、次の 2 つを足して数える。値の数でなく見た名前を数えるのは、重なりの記録（`repeated`）と手間も抑えるため。
 
 | 数える物 | 越えたとき |
 |---|---|
@@ -700,15 +755,19 @@ impl SurfaceKeyframes {
     pub fn named(&self, name: &str) -> impl Iterator<Item = NamedTarget> + '_;
 }
 
-/// 1 つのシェルのキーフレームの全部。
-#[derive(Clone, Debug, Default, PartialEq)]
+/// 読み込んだシェルのキーフレームの全部。`default()` の `tables` は、既定の表 1 つ。
+#[derive(Clone, Debug, PartialEq)]
 pub struct ShellKeyframes {
-    table: Arc<KeyframeTable>,
+    /// 添字は `SetId`。
+    tables: Vec<Arc<KeyframeTable>>,
     surfaces: BTreeMap<u32, SurfaceKeyframes>,
 }
 
 impl ShellKeyframes {
+    /// 自前の表。
     pub fn table(&self) -> &KeyframeTable;
+    /// 書いたシェルの表。その番号のシェルが無ければ `None`。
+    pub fn table_of(&self, shell: SetId) -> Option<&KeyframeTable>;
     /// 何も書かれていないサーフェスは `None`。
     pub fn surface(&self, id: u32) -> Option<&SurfaceKeyframes>;
     pub fn surfaces(&self) -> impl Iterator<Item = (u32, &SurfaceKeyframes)>;
@@ -724,8 +783,8 @@ pub(crate) struct KeyframeFold<'a> {
     block_counts: HashMap<u32, u32>,
     seen: HashSet<u32>,
     surfaces: BTreeMap<u32, SurfaceState>,
-    /// 鍵は（行の番号, 間違いの種類）。
-    merged: BTreeMap<(usize, MergedKind), MergedIssue>,
+    /// 鍵は（書いたシェル, 行の番号, 間違いの種類）。
+    merged: BTreeMap<(SetId, usize, MergedKind), MergedIssue>,
 }
 
 /// 割り当てた結果（借用を持たない）。
@@ -745,6 +804,8 @@ impl EmoWorld {
     pub fn build_with_keyframes(
         shell: &Shell,
         images: &BTreeMap<u32, String>,
+        lenders: Arc<Lenders>,
+        keys: LentKeys,
         reading: KeyframeReading,
         emit_records: bool,
     ) -> (EmoWorld, Vec<KeyframeIssue>);
@@ -753,27 +814,30 @@ impl EmoWorld {
 }
 ```
 
-`build_with_keyframes` は `reading.fold()` → `fold_shell_with_keyframes` → `into_folded` → `reading.finish(folded)` の順に呼ぶ。`SurfaceState` が持つ途中の値は、element の番号ごとの行の数・固有名を採った行（名前 → 行の番号）・サーフェス自身の行を持つブレスの列・でき上がった element とアニメーションの表である。
+`build_with_keyframes` は `reading.fold()` → `fold_shell_with_keyframes` → `into_folded` → `reading.finish(folded)` の順に呼ぶ。借り口の表と鍵の表の載せ方は、今の `build_with_lenders` と同じにする。記録を出さないときも借り口の表を渡してよい（`fold.rs` と `hit_import.rs` は、借り口の表を記録の出どころを書くためだけに使うので、結果は変わらない）。`SurfaceState` が持つ途中の値は、element の番号ごとの行の数・固有名を採った行（名前 → 書いたシェルと行の番号）・サーフェス自身の行を持つブレスの列・でき上がった element とアニメーションの表である。
 
-- **`begin`**: ブレスの中の element の番号ごとの行の数を数える。このブレスで見たサーフェスの番号の集まりを空にする。
+- **`begin`**: 渡された `BlockRef` を `CopiedBraces` で元の位置に直す（載っていなければ自前の同じ位置）。`ReadBlock` はこの位置で引く。サーフェス自身の行を持つブレスの列も元の位置で持つので、同じブレスの写しは同じ列とみなせる。ブレスの中の element の番号ごとの行の数を数える。このブレスで見たサーフェスの番号の集まりを空にする。
+- 相手のブレスは自前のブレスより前に並ぶ（`weave` が `definitions` の先頭に入れる）。読んだ順で決まる勝ち負けは、相手が先・自前が後になる（要件 16.4）。置き換えられた相手の行は `Shell` に写らないので、割り当たらない（要件 16.5）。
 - **`apply(id, fresh)`** は次の順に進む。
   1. ブレスの element の行を書いた順に見る。鍵は `ElementKey { number, nth: そのサーフェスの今までの行の数 + 行の nth }`。面の表は番号で安定して並べ替えるので、この鍵は並べた後の位置と一致する。
-  2. 固有名は、まだ採られていなければ採る。採った行の番号が同じなら（`surface0,0` のように同じ番号が 2 度在る見出し）、名前を付けず記録もしない。違う行が採っていれば、名前を付けず `NameTaken` をまとめに足す。
+  2. 固有名は、まだ採られていなければ採る。採った行のシェルと番号が同じなら（`surface0,0` のように同じ番号が 2 度在る見出し）、名前を付けず記録もしない。違う行が採っていれば、名前を付けず `NameTaken` をまとめに足す。
   3. 固有名も参照も変形の中心も残らない element は表に載せない。
   4. このブレスでこの番号を初めて見たときだけ、サーフェス自身の行を持つブレスとして列に足す。
   5. `fresh(番号)` が真のアニメーションだけを表に足す。偽なら捨て、記録しない（今の先勝ちの警告が出る）。
   6. element の番号ごとの行の数を足す。
 - **`into_folded`**: サーフェス自身は、ブレスの列が同じサーフェスをまとめて、上限を見てから 1 度だけ `merge_rows` にかけ、`Arc` を分け合う。element の固有名と同じ名前のアニメーションが在れば、アニメーションの `name` の行に `NameSharedWithAnimation` を足す。アニメーションの名前は消さない。
 
-**1 行 1 件のまとめ**: 広げてから分かる間違いは、鍵を（行の番号・間違いの種類）にした表に、名前の集まり・一番小さいサーフェスの番号・サーフェスの数を足していく。`into_folded` で 1 件の `KeyframeIssue` にする。同じ行がサーフェスによって違う名前で負けても、全部の名前が 1 件に載る。
+**1 行 1 件のまとめ**: 広げてから分かる間違いは、鍵を（書いたシェル・行の番号・間違いの種類）にした表に、名前の集まり・一番小さいサーフェスの番号・サーフェスの数を足していく。`into_folded` で 1 件の `KeyframeIssue` にする。同じ行がサーフェスによって違う名前で負けても、全部の名前が 1 件に載る。
 
-`KeyframeReading::finish` は、`KeyframeReading` と `Folded` の記録を合わせる。行を読む段で出た `AppliedTwice`・`OriginOverridden`・`TooManyApplied` と、割り当てた後に同じ行で出た同じ種類は 1 件にする。名前は同じ物を 1 つにして合わせ、`surfaces` は `None` にする（行だけで分かる間違いは、サーフェスを絞らずに直せるため）。割り当てた後にだけ出た記録は `Some` のまま残す。最後に、行の番号で安定して並べる。同じ行の中は、読んだ順のままにする。
+`KeyframeReading::finish` は、`KeyframeReading` と `Folded` の記録を合わせる。行を読む段で出た `AppliedTwice`・`OriginOverridden`・`TooManyApplied` と、割り当てた後に同じ行で出た同じ種類は 1 件にする。名前は同じ物を 1 つにして合わせ、`surfaces` は `None` にする（行だけで分かる間違いは、サーフェスを絞らずに直せるため）。割り当てた後にだけ出た記録は `Some` のまま残す。最後に、書いたシェル、行の番号の順で安定して並べる。同じ行の中は、読んだ順のままにする。
 
 #### issue
 
 ```rust
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeIssue {
+    /// 行を書いたシェル（0 は自前）。
+    pub shell: SetId,
     pub row: Arc<KeyframeRow>,
     pub fault: KeyframeFault,
     /// サーフェスへ割り当ててから分かった間違いだけが持つ。
@@ -784,8 +848,8 @@ pub struct KeyframeIssue {
 pub struct IssueSurfaces { pub first: u32, pub count: u32 }
 
 impl KeyframeIssue {
-    /// `file` は読んだファイルの名前。
-    pub fn message_in(&self, file: &str) -> String;
+    /// `file` は読んだファイルの名前。`surface` はサーフェスの番号を記録に書く綴りにする。
+    pub fn message_in(&self, file: &str, surface: impl Fn(u32) -> String) -> String;
 }
 ```
 
@@ -825,7 +889,7 @@ pub enum KeyframeFault {
 pub(crate) enum MergedKind { AppliedTwice, OriginOverridden, NameTaken, NameSharedWithAnimation, TooManyApplied }
 ```
 
-文言の形: `shell: {file} の {line} 行目（ブレス `{heading}`）の `{text}` は{理由}ので{どうしたか}`。`surfaces` が在れば、後ろに `（サーフェス {first} ほか {count - 1} 個）` を付ける。1 個なら `（サーフェス {first}）`。
+文言の形: `shell: {file} の {line} 行目（ブレス `{heading}`）の `{text}` は{理由}ので{どうしたか}`。`surfaces` が在れば、後ろに `（サーフェス {first} ほか {count - 1} 個）` を付ける。1 個なら `（サーフェス {first}）`。借りたサーフェスの番号は、割り当てた番号でなく `相手の名前:相手での番号` で書く。
 
 | 種類（`KeyframeFault`） | 付ける行 | 使わない物 | 要件 |
 |---|---|---|---|
@@ -858,7 +922,7 @@ pub(crate) enum MergedKind { AppliedTwice, OriginOverridden, NameTaken, NameShar
 
 ### areka-emo-present
 
-`load_shell_target_with` は、`resolve_digit_images` の後に `KeyframeReading::new(&keyframes, &shell)` を作り、`build_core` に渡す。`build_core` は `build_with_keyframes` で面の表を組み、`world.keyframes().clone()` と記録の列を `ShellTarget` に持つ。
+`load_shell_target_with` は、`resolve_digit_images` と、合成シェルなら `weave` の後に、`shell_target_keyframe.rs` の口で `KeyframeReading` を作り、`build_core` に渡す。`sources` は自前の `KeyframeText` と `Shell` の後ろに、`Traced.shells` の順で相手の物を並べる。`build_core` は `build_with_keyframes` で面の表を組み、`world.keyframes().clone()` と記録の列を `ShellTarget` に持つ。
 
 ```rust
 impl ShellTarget {
@@ -868,16 +932,19 @@ impl ShellTarget {
 ```
 
 - `build_world` は `set_region_masks` と同じ所で `set_keyframes` を呼ぶ。2 度目からの面の表では畳み直さない。
-- 記録は `records.emits()` のときだけ、`ShellIssue` の次に `log_keyframe_issues` が全部 `warn!` で出す。
-- テスト用の `build_shell_target`・`build_shell_target_with_boxes` は、空の `KeyframeText` から作った `KeyframeReading` を渡す。
+- 記録は `records.emits()` のときだけ、`ShellIssue` の次に `log_keyframe_issues` が出す。自前の行は `warn!`、相手の行は、相手のフォルダを `folder` の欄に添えた `debug!`（今の `log_breakage` と同じ形）。1 度の読み込みで、相手 1 つにつき 1 度だけ出る。
+- `log_keyframe_issues` は、借りたサーフェスの番号を今の `written_number` で相手の名前と番号に直す。
+- `ReadShell` は `parse_all` の `keyframes` を持つ。箱を引き継がない相手でも `balloon_rows` の間違いは `debug!` で残す。
+- `copy_surface` は、相手のブレスを写すたびに `CopiedFrom { shell: SetId(row.shell + 1), at }` を記録する。`dirs` と `LenderFacts::set` が使う番号と同じである。
+- テスト用の `build_shell_target`・`build_shell_target_with_boxes` は、空の `KeyframeText` 1 つから作った `KeyframeReading` を渡す。
 
 ## 動かす側への渡し方
 
 | 相手 | 渡す物 |
 |---|---|
 | `element-keyframe-motion` | `EmoWorld::keyframes().surface(id)`。element は `ElementKey`＝`PathStep::Element { number, nth }`、アニメーションは番号、サーフェス自身は `own`。部品として置かれたサーフェスも、その番号で同じ値を引く |
-| `element-keyframe-image` | 面の表を組む前の `KeyframeReading::table().iter()` から `KeyframeValue::Image` を集める。読み分けの結果は、綴りを鍵にした自分の表に持つ |
-| `keyframe-script-control` | `KeyframeTable::get`（無い名前と使えない定義の見分け）・`expand`・`AppliedKeyframe::new`・`read_play_options`・`read_transform_origin`・`read_target`・`read_value`・`read_easing`・`SurfaceKeyframes::named`。`transition` の `@` は、読む前に台本の側で外す |
+| `element-keyframe-image` | 面の表を組む前の `KeyframeReading::tables()` から、書いたシェルごとに `KeyframeValue::Image` を集める。相手の値の番号と絵は、`KeyframeDef::shell` の示すシェルの物として読み替える。相手の値だけが指すサーフェスは今の `trace` がたどらないので、たどる所も同 spec が足す。読み分けの結果は、綴りを鍵にした自分の表に持つ |
+| `keyframe-script-control` | `ShellKeyframes::table`・`table_of`（借りたサーフェスに台本から当てる名前をどちらの表で引くかは、同 spec が決める）・`KeyframeTable::get`（無い名前と使えない定義の見分け）・`expand`・`AppliedKeyframe::new`・`read_play_options`・`read_transform_origin`・`read_target`・`read_value`・`read_easing`・`SurfaceKeyframes::named`。`transition` の `@` は、読む前に台本の側で外す |
 | `text-reveal-keyframe` | `KeyframeBrace` を自分で作り、`KeyframeTable::read` に渡す。`KeyframeEntry::origin` で、最初から使える `hop`・`swing` かを見分ける |
 | `puppet-keyframe-param` | `KeyframeTarget`・`KeyframeValue` に種類を足せる。`read_target` は残りの欄も受け取る |
 | `balloon-window-keyframe` | `KeyframeDef` と `KeyframeTable::expand` |
@@ -920,22 +987,27 @@ impl ShellTarget {
 | 14.1, 14.2, 14.3, 14.4 | 変えない | keyframe_options, fold, shell_target_issue_log | `KeyframeReading::fold` | 畳み込みへの差し込み |
 | 15.1, 15.2, 15.5 | 文書と台帳 | File Structure Plan の「文書」 | — | — |
 | 15.3, 15.4 | テスト | Testing Strategy | — | — |
+| 16.1, 16.2, 16.5 | 借りたサーフェスの値と名前の引き方 | shell_weave, shell_target_keyframe, applied, fold | `CopiedBraces`, `KeyframeSource` | シェルごとの決まり, `begin` |
+| 16.3 | 違うシェルの同じ名前 | definition, applied, fold | `KeyframeDef::shell` | 行をまとめる手順 |
+| 16.4 | 相手が先・自前が後 | fold | `definitions` の順 | `apply` |
+| 16.6 | 相手の行の記録 | issue, shell_target_issue_log | `KeyframeIssue::shell` | 1 行 1 件のまとめ |
+| 16.7 | 上限の使う順 | applied | `MAX_EXPANDED_NAMES` | シェルごとの決まり |
 
 ## Error Handling
 
 - 読み手は失敗を返さず、パニックもしない。使えない所を除いた値と、`KeyframeIssue` の列を返す。シェルの読み込みを止める間違いは無い。
-- 記録は全部 `warn!`。次の 5 つでは、キーフレームの記録を足さない。
+- 記録は、自前の行なら全部 `warn!`、相手のシェルの行なら全部 `debug!`。次の 5 つでは、キーフレームの記録を足さない。
   - 先勝ちで捨てたアニメーションの行と、無い番号への追記（今の警告が出る）。
   - 描けない描画メソッドの element の行（今の「描けない」が出る）。
   - 写す行の数の上限を越えた見出し（今の `error!` が出る）。
   - 番号が 1 つも読めない見出しと、読めない animation の番号（今の `UnreadableNumber` が出る）。
   - 要件が記録しないと定めた所（`100%` の点の形、使わない `animation*.name`、頭が大文字の `animation*.Name`）。
-- 参照を解く量の上限を越えた行も、ほかの行と同じ `warn!` を 1 行に 1 件残し、読み込みを続ける。
+- 参照を解く量の上限を越えた行も、ほかの行と同じ重さの記録を 1 行に 1 件残し、読み込みを続ける。
 - サーフェスに届かない行も、行を読む段の間違いは記録する。書き間違いは、どのサーフェスに効くかに関わらず直す必要があるためである。
 
 ## Testing Strategy
 
-全部、文字列から値を作る決定論のテスト。時刻・乱数・画面・ファイルを使わない。`shell_target_keyframe_tests.rs` だけは、今の `shell_target_*_tests.rs` と同じ偽の復号器と一時フォルダを使う。
+全部、文字列から値を作る決定論のテスト。時刻・乱数・画面・ファイルを使わない。`shell_target_keyframe_tests.rs` と `shell_weave_keyframe_tests.rs` だけは、今の `shell_target_*_tests.rs` と同じ偽の復号器と一時フォルダを使う。
 
 **単体**
 - `number_tests`: `600ms`＝`0.6s`＝`600`、`33.3%`＝`0.333`、`2-6s`・`500ms-2s`・`2-6`・`2s-6`（読めない）、`.5`・`1e3ms`・`1.`・`inf`・全角・収まらない指数・`iteration-delay` の `0` と `0-0`・`u32` を越える回数・時刻の型を越える時間（2.1〜2.9、1.6、1.7）。
@@ -951,18 +1023,27 @@ impl ShellTarget {
 - pattern の無い番号の `name`・`keyframe` の後のブレスの本物のアニメーションが生きる。先勝ちで捨てた番号の名前と参照が残らない（10.3〜10.5）。
 - サーフェス自身の行が、同じ番号の後のブレスと追記をまたいで並ぶ。2 度当てと変形の中心は後が勝つ。行の中とブレスの間の両方で重なった行も 1 件。割り当てた後に上限を越えた列では、参照が空で変形の中心が残り、行ごとに 1 件（12.6、9.1〜9.5、8.13）。
 
+**借りたサーフェス（`lent_tests`・`shell_weave_keyframe_tests`）**
+- 自前と相手の両方に中身の違う `hop1` が在るとき、相手の行は相手の、借りたサーフェスへ書き足した自前の行は自前の定義を指す。片方が `hop` を置き換えても、もう片方の行の `hop` は最初から使える定義のまま（16.2）。
+- サーフェス自身に相手の `hop1` と自前の `hop1` が当たると、2 つとも残り、2 度当ての記録は 0 件。置き換えていない `hop` が両方に在れば 1 つになる（16.3）。
+- 相手を単体で読んだ値と、借りて読んだ値が、番号と `KeyframeDef::shell` のほかは等しい。相手の番号の重なり・追記・フォルダの外を指す絵の行を混ぜる（16.1）。
+- 相手と自前の element に同じ固有名が在ると相手が採られ、自前の行に警告が 1 件（16.4）。置き換えたサーフェスに、相手の参照が残らない（16.5）。
+- 相手がさらに借りた先のサーフェスでも、書いたシェルの表で引ける（16.2）。
+- 相手の書き間違い 1 行が、sakura と kero の両方から何枚借りても `debug!` 1 件で、フォルダと行の番号を持つ。`warn!` は 0 件（16.6）。
+- 自前だけで上限を使い切ると、相手の行が `TooManyApplied` になり、自前の行は全部使われる（16.7）。
+
 **文法と読み込み**
 - `keyframe_grammar_tests`: 文法の 2・3・5 章の例を、要件 15.3 の補いだけを足して書き写し、記録が 0 件。7 章の表のうち読むだけで起きる間違いを 1 つずつ書き、記録が 1 件ずつ（15.3、15.4）。
 - `shell_target_keyframe_tests`: 記録に見出し・行の番号・原文が載る。`load_shell_target_quiet` は記録 0 件で値が等しい。2 度読んで値と記録の順が等しい。`build_world` が同じ `Arc` を載せる（12.1、13.6）。
 - 変えないこと: キーフレームの無い検体（`vendors/sample_ghost` の窓口から引く）で、`ShellText` のほかの欄・`SurfaceMaster`・記録が、キーフレームの行を足す前と後で等しい。`animation*.name` だけのシェルで記録 0 件、面の表が同じ。`--alpha,50,--foo,--time,5` だけの element の行で `NotDrawn` の原文が今と同じ（14.1〜14.4）。
-- `lexer_tests` に、見出しと `{` の間のコメントを挟んだ `keyframe.hop1` と `Keyframe.hop1`、`cursor_tests` に `keyframe.押す.cursor` を足す（1.2）。
+- `lexer_tests` に、見出しと `{` の間のコメントを挟んだ `keyframe.hop1` と `Keyframe.hop1`、`cursor_tests` に `keyframe.押す.cursor`、`tooltip_tests` に `keyframe.押す.tooltips` を足す（1.2）。
 
 確かめは `cargo test -p areka-parsers -p areka-emo-compose -p areka-emo-present` と `cargo check --workspace --all-targets`。Windows の組み立てとテストは、この文書を書いた時点では走らせていない。
 
 ## Performance & Scalability
 
 - キーフレームの行が 1 つも無いシェルでは、`KeyframeFold` を作らない。増える手間は、字句の段で行の番号と原文の借用を並べる分と、`hop`・`swing` を読む分だけになる。
-- 参照の値の数は、倍々には増えないが、最悪で（組の数）×（定義の数）になる。element とアニメーションの参照は行ごとに 1 つを `Arc` で分け合うので、サーフェスの数は掛からない。サーフェス自身の参照は、当たるブレスの列が違うサーフェスごとに 1 つ増える（列が同じサーフェスは分け合う）。合計は `MAX_EXPANDED_NAMES` で抑える。`AppliedKeyframe` を欄の大きさから 96 バイトと見積もると、使い切っても約 25 MB になる。
+- 参照の値の数は、倍々には増えないが、最悪で（組の数）×（定義の数）になる。element とアニメーションの参照は行ごとに 1 つを `Arc` で分け合うので、サーフェスの数は掛からない。サーフェス自身の参照は、当たるブレスの列が違うサーフェスごとに 1 つ増える（列が同じサーフェスは分け合う）。合計は `MAX_EXPANDED_NAMES` で抑える。借りたサーフェスでも、読む段と値は書いたシェルのブレスごとに 1 つで、写しの数は掛からない。`AppliedKeyframe` を欄の大きさから 96 バイトと見積もると、使い切っても約 25 MB になる。
 - 見込み: 定義 1,000・合成 1,000・参照の行 1,000 のシェルで、読み込みの増える分は 100 ミリ秒より短い。実装の後に測り、越えたら `MAX_EXPANDED_NAMES` の値を下げる。直すのは定数 1 つで済む。
 
 ## 決めたこと（2026-12-23 の設計の話し合い）
@@ -980,7 +1061,14 @@ impl ShellTarget {
 9. 頭が大文字の `keyframe`・`animation*.keyframe` の行は、使わずに記録する（要件 9.6、10.7）。
 10. 参照を解く量に、シェル 1 つで 262,144 の上限を置く（要件 12.6）。
 
+次の 3 つは、2026-12-30 に設計を `main` と突き合わせて決めた。開発者が推奨案で承認した。
+
+11. 借りたサーフェスのキーフレームも効かせ、名前は行を書いたシェルの表で引く（要件 16.1〜16.5、16.7）。
+12. 相手のシェルの書き間違いは `debug!` で、1 行につき 1 件残す（要件 16.6）。
+13. 行の原文を残す仕組みを `lex_with_lines` の 1 つにまとめ、`Token::Brace` の `raw` を無くす。`config-parse-diagnostics` は `lex_with_lines` の側を使う。
+
 ## 危険
 
-- `shell_target.rs` から記録の関数を移すタスクは、同じファイルを触る spec とぶつかる。実装の最初に行い、移すだけのコミットにする。
+- `shell_target.rs` の余りは 32 行しか無い。つなぎの中身は兄弟のファイルに置く。
+- 借りたサーフェスの element の鍵は、写した後の行の数え方と揃っていないと別の element を指す。相手の行を落とす所を増やすときは、`drop_element` も呼ぶ。
 - 上限の値と読み込みの時間は、実装の後に測るまで見積もりのままになる。

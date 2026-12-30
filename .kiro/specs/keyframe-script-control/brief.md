@@ -74,3 +74,8 @@
 - 先に要るもの: `element-keyframe-motion` の設計（動きの台帳）・`keyframe-definition` の設計（値とオプションの読み手）。着手中の `parallel-visual-script` が台本の再生と待ちを何本もの流れに分けるので、その設計が main に入ってから待ちの所を設計する。
 - 規模: 23〜29 タスク（`--wait` が軽くなった分、下の端に寄る）。優先度の区分: A。要件定義のモデル: Opus（待ちも飛ばしも前例に乗る）。
 - 古くなった記述: Current State の「`--wait` の前例が無い」「待ちの区切りは 2 種類」「`conclude_tagged` は areka の使い手が 0」、Approach の「新しい区切りとして作る」、行の番号。
+
+## 申し送り（`keyframe-definition` より・2026-12-30）
+
+- 合成シェルでは、名前の表がシェルごとに 1 つ在る（`ShellKeyframes::table`＝自前・`table_of`＝書いたシェル）。借りたサーフェスに台本から当てる名前をどちらの表で引くかを、要件で決める。
+- 出どころ: `keyframe-definition/design.md`「fold」。
