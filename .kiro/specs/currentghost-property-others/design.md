@@ -3,10 +3,11 @@
 > 実物は **2026-12-23・本ブランチ**のコードで確かめた。コードは定義の名前とファイルで指す。パスの頭の `crates/` は省く。
 > 調べた記録と比べた案は `research.md`（10 節が設計の段の追記）に在る。決めと契約は本書だけで読める。
 > 設計の環境は Linux なので、Windows のビルド・テスト・実機の測りは行っていない。測りが要る所は「Windows で測る物」に、仮の答えと外れたときに直す所を書いた。
+> **2026-12-30 に `main`（コードは `52df554`）へ引き直した。** 替わった所は、末尾の「2026-12-30 の引き直し」にまとめた。コードを読んだ判断で、ビルドとテストはしていない。
 
 ## Overview
 
-**Purpose**: 台本・MCP の `get_property`・SHIORI の `GetProperty` が、`currentghost.*` の残り 39 行を、動いているゴーストの今の状態から読めるようにする。値の元が areka に無い 5 行（ツールチップ）は値なしのまま残し、理由を台帳に書く。
+**Purpose**: 台本・MCP の `get_property`・SHIORI の `GetProperty` が、`currentghost.*` の残り 34 行を、動いているゴーストの今の状態から読めるようにする。ツールチップの 5 行は `shell-tooltip` が着地させたので、答えを変えない。
 
 **Users**: SSP 向けの台本の作者と、MCP でゴーストの状態を確かめる開発者。
 
@@ -14,15 +15,15 @@
 
 ### Goals
 
-- 39 行の全部に、値か、理由のある値なしで答える。
+- 34 行の全部に、値か、理由のある値なしで答える。
 - 同じ台本の `\s[…]` の直後の `surface.num` と、起動の最初の台本の読みを、待たずに正しく答える。
 - `surface(ID2).rect` の答えと実際の窓の位置を、同じ関数で計算する。
 - 読み手は、描画・SHIORI・運行のスレッドを待たない。
 
 ### Non-Goals
 
-- 書き込みの効果。SET 有効の名前は今と同じく断る。
-- ツールチップの定義の読み取り、カーソルの表示の変更、着せ替えメニューの実装。
+- 書き込みの効果。SET 有効の名前は今と同じく断る（`SetHandler` を登録しない）。
+- ツールチップの定義の読み取りと 5 項目の答えの変更、カーソルの表示の変更、着せ替えメニューの実装。
 - 着地済みの `rect`・`scaling`・`currentmonitor.*`・`balloon.*` の答えの変更。
 - 無いサーフェスを `\s` で指したときの表示の決め（`seriko-missing-surface-default`）。
 
@@ -30,13 +31,13 @@
 
 ### This Spec Owns
 
-- 39 行の値の求め方と文字の形、読み手の登録（形 81 個）。
+- 34 行の値の求め方と文字の形、読み手の登録（形 81 個。`ghost-uuid` が先に着地していれば、`shelllist` の 4 つの名前の 12 個を足して 93 個）。
 - **台本の順の今のサーフェス**の表 `ShownSurfaces`（`areka-seriko`）。
 - 再生中のアニメーションの番号の表 `PlayingAnims`（`areka-seriko`）。
 - ゴーストの値の表 `GhostPropsTable`（`areka-ghost`）と、運行の状態の写し `StatusBoard`（`areka-kanade`）。
 - シェルの値の表 `ShellPropsTable`・シェルの一覧の表 `ShellListTable`・窓の置き方の材料の表 `ResizeFactsTable`（`areka-runtime`）。
 - 大きさが変わるときの位置の計算 `project_resize`（`areka-placement`）。今ある `resize_window_by` から取り出し、以後は本物の移動と先読みがこの関数だけを使う。
-- 網羅台帳の 39 行と `doc/compat-architecture.md` 8 節の該当行（実装のときに書く）。
+- 網羅台帳の 34 行と `doc/compat-architecture.md` 8 節の該当行（実装のときに書く）。
 
 ### Out of Boundary
 
@@ -45,7 +46,7 @@
 - サーフェスの外形の求め方（`plan_extent.rs`）。本 spec は出来ている表を読む。
 - sylphya の鍵の表 `KEY_TABLE` と、書き込みの仕分け。
 - 目録の素性 `Identity` の欄（`ghost-material-metadata`・`ghost-uuid`）。
-- `currentghost.` の下の `uuid`・`metainfo`・`githubrepo`・`sound.*`・`seriko.zorder`。
+- `currentghost.` の直下の `uuid`・`uuid_base`・`metainfo`・`githubrepo`、`sound.*`・`seriko.zorder`。
 
 ### Allowed Dependencies
 
@@ -60,7 +61,8 @@
 - `project_resize` を通らない所で、大きさの変化に合わせて窓を動かす → `surface(ID2).rect` が実際とずれる。
 - サーフェスの外形が、着せ替えやコマで変わるようになる → `ShellProps` の外形の写しが古くなる。
 - 台本の `\s`・`\p`・シェルの差し替え・面の出し直しのほかに、キャラクターの面を替える道が増える → `ShownSurfaces` に出来事を足す。
-- 無いサーフェスを `\s` で指したときの表示が変わる → `ShownSurfaces::note` の 1 か所を直す。
+- 無いサーフェスを `\s` で指したときの表示が変わる → 合図を表に映す所の「無い面」の 1 行を直す。
+- seriko の差し替えの腕の決め方（`ShellSurfaceFallback::settle`・`replace_naming`・残すスコープ）か、面の出し直し（`SerikoMsg::Reshow`）が変わる → `send_replaced`・`send_reshown` を合わせる。
 - `ExecutionSnapshot` に欄が増える、または `step` と `execute_batch` の順が変わる → `StatusBoard` の写す所を確かめる。
 - `currentghost.` の下に読み手を足す → 形の重なりのテスト（`ghost_session_props_shapes_tests.rs`）に足す。
 - `BootContext.roots` を書く所が `areka/src/roots/edit.rs` のほかに増える → シェルの一覧の写し直しを呼ぶ。
@@ -74,7 +76,13 @@
 | 事実 | 根拠 | 設計への効き方 |
 |---|---|---|
 | **サーフェスの外形は着せ替えにもコマにも依らず、シェルを読み込むときに全部の面の分が出来ている** | `EmoWorld::bind_atlas` が最後に `SurfaceExtents`（番号 → 外形）を作る。`walk_extent` は有効・無効を問わず全部の着せ替えを辿る。`build_plan` は `world.extent(id)` をそのまま返す | 測り直しも遅延計算も要らない。番号と外形を値で写すだけで足りる。ギャップ分析 2.5 節の 1・2 は当たらない |
-| **`surfaces.txt` に定義のある面は、画像だけの面を足す前の面の表と一致する** | `EmoWorld::build_with` は、定義の畳み込み（`surface.append` を画像だけの面に足した分を含む）→ `apply_base_images` の順 | その間で番号を控えれば `defined` になる。`shell_target.rs`（992 行）に手を入れない |
+| **`surfaces.txt` に定義のある面は、画像だけの面を足す前の面の表と一致する** | `EmoWorld::build_with` は、定義の畳み込み（`surface.append` を画像だけの面に足した分を含む）→ `apply_base_images` の順 | その間で番号を控えれば `defined` になる。`shell_target.rs`（968 行）に手を入れない |
+| **合成シェルの借りたサーフェスは、番号を直して 1 つの `Shell` へ写した後に、同じ `EmoWorld` へ畳み込まれる** | `areka-emo-present/src/shell_weave_copy.rs`・`EmoWorld::build_with_lenders` | 自前のサーフェスと同じ道で、`all` と `defined` の両方に入る。除く処理は足さない |
+| シェルの差し替えで、seriko は番号の引き継ぎを含む `ShellSurfaceFallback::settle` で面を替え、名指しの候補と番号の集まりも `replace_naming` で替える | `areka-seriko/src/actor.rs` の `Replace` の腕・`shell_fallback.rs` | 表も同じ関数と同じ材料を使う。`shell_fallback::decide` はバルーン用である |
+| 切り替えの後始末は、外して作り直したスコープの面を seriko に出し直させる | `settle_after_switch` → `SerikoSink::send_reshow` | 外したスコープの番号を、出し直しまで覚えておく |
+| 作れなかったスコープの面を、seriko は忘れない。`\s` なしで名指し直しても、面を出し直さない | `fail_scope`・`on_scope_named` の `shell_decided` | 「外れた」の印を、名指しでは下ろさない |
+| 流れの受け口も `SerikoSink` の複製である | `SerikoSink::for_parallel` | 表の取っ手を複製が分け合い、`deliver` の 1 か所で映す |
+| 名前での書きを受ける口 `SylphyaReader::register_set` が在る | `areka-sylphya/src/set_handler.rs` | 使わない。要件 13 が、書き込みを断って読みだけを返すと決めているためである。登録しない形は、鍵の表が今のまま断る |
 | `spawn_seriko` は、解決器・面の番号の集まり・名指しの既定の面の候補を全部受け取る | `SurfaceResolver`・`SerikoLoopConfig::{text_routing, naming_defaults}` | `ShownSurfaces` をこの中で作れる。事実 `SkinFacts` が入るのを待たない |
 | 普通の台本の合図は `emit` に来て、`emit_with` は strict の台本だけ | `strict_tap.rs` | 今の事実の鍵だけでは、差し替えと合図の順を守れない。表の鍵の中で送る |
 | 同じ大きさの面へ替えると、窓は置き直されない | `resnap_from_sizes` は寸が同じなら呼ばない | 先読みも、大きさが同じなら今の位置を答える |
@@ -222,21 +230,21 @@ areka-session/src/ghost_session_surface_rect.rs  # surface(ID2).rect の読み�
 | `areka-placement/src/follow/osuwari_seat.rs` | `plan_resize_position` の「引き戻しと寄せ」を `guard_resize_position` に分ける |
 | `areka-placement/src/follow/move_shift.rs`・`follow.rs` | 当てたずれを読む `applied_shift`。公開の行 |
 | `areka-placement/src/descript_window_keys.rs` | シェルの descript の `*.menu` を読む `read_dressup_menus` |
-| `areka-seriko/src/{actor_sink,actor_scope,actor,looper,lib}.rs` | 合図の送り口・差し替えの依頼・メッセージの処理の終わりで表を書く。名指しの面の選び方を関数に取り出す |
-| `areka-kanade/src/{actor,msg,lib}.rs` | `KanadeConfig::status_board` の欄。`step` の直後 2 か所で写す（`actor.rs` は 988 行・足すのは 2 行） |
-| `areka-ghost/src/{runtime,runtime_gate,sylphya_wiring}.rs` | 表を埋めて `Boot` の前に登録する。`username` の写し。`set_names`・`set_shell_dir` で表も替える |
+| `areka-seriko/src/{actor_sink,actor_scope,actor,looper,lib}.rs` | 合図の送り口・差し替えと面の出し直しの依頼・メッセージの処理の終わりで表を書く。名指しの面の選び方を関数に取り出す |
+| `areka-kanade/src/{actor,msg,lib}.rs` | `KanadeConfig::status_board` の欄。`step` の直後 2 か所で写す（`actor.rs` は 968 行・足すのは 2 行） |
+| `areka-ghost/src/{runtime,runtime_gate,sylphya_wiring}.rs` | 表を埋めて `Boot` の前に登録する。`username` の写し。`set_names`・`set_shell_dir` で表も替える。`runtime.rs` は 940 行なので、埋める処理と登録は `ghost_props.rs` に置き、足すのは呼び出しだけにする |
 | `areka-ghost/src/catalog_shells.rs`・`catalog.rs` | 並べる処理を取り出し、`shell_rows` を足す。`read_descript` をクレートの中で使えるようにする |
 | `areka-sylphya/src/{pull,keytable}.rs` | `char<数>` の区切りを `char*` の形でも引く。`is_char_n` を共用する |
 | `areka-runtime/src/assets.rs`・`skin_switch.rs` | `BootAssets`・`ShellAssets`・`SwapFinish::Shell` に `props: Arc<ShellProps>` を足す |
 | `areka-runtime/src/balloon_props.rs`・`shell_cursor_table.rs` | バルーンのカーソルの 4 値と鍵。行の読み取り 2 つをクレートの中で使えるようにする |
-| `areka-runtime/src/lib.rs`・`frame/wiring.rs` | `CueSinkSources` と `RuntimeWiring` に `PropTables` を持たせ、起動の前に埋める |
-| `areka-runtime/src/frame.rs`・`frame/{attach,scope_add,switch}.rs` | 毎フレームの相の呼び出し、顔ぶれとシェルの値の差し替え（`switch.rs` は 937 行・足すのは 5 行ほど） |
+| `areka-runtime/src/lib.rs`・`frame/wiring.rs` | `CueSinkSources` と `RuntimeWiring` に `PropTables` を持たせ、起動の前に埋める。今ある読み手への束 `PropertyTables` に `props: Option<PropTables>` の欄を足す（倍率・バルーン・ツールチップの 3 つの欄は変えない） |
+| `areka-runtime/src/frame.rs`・`frame/{attach,scope_add,switch}.rs` | 毎フレームの相の呼び出し、顔ぶれとシェルの値の差し替え（`switch.rs` は 948 行・足すのは 5 行ほど。置く所は、今ツールチップの表を入れ替えている所の隣） |
 | `areka-session/src/ghost_session_scope_rect.rs` | `x`・`y`・`surface.x`・`.y` の部分と、くっついている組の写し |
-| `areka-session/src/ghost_session_balloon_props.rs`・`ghost_session_scope_monitor.rs`・`ghost_session_scope_scale.rs` | 形の列を定数に出す。バルーンのカーソルの 4 個 |
+| `areka-session/src/ghost_session_balloon_props.rs`・`ghost_session_scope_monitor.rs`・`ghost_session_scope_scale.rs`・`ghost_session_shell_tooltips.rs` | 形の列を定数に出す。バルーンのカーソルの 4 個 |
 | `areka-session/src/{runtime_boot,ghost_session,ghost_session_runtime,ghost_seats,hooks}.rs` | 読み手の列を起動へ渡す。`mod` の行。先読みの表を渡す。シェルの切り替えで一覧を写し直す |
 | `areka/src/roots/edit.rs`・`areka/src/install/desk.rs` | 根の変更とインストールの記録の後に、全部の席の一覧を写し直す |
 | `areka/src/mcp/get_property_tests.rs`・`get_status_reload_tests.rs` | 値なしの期待 3 本を値の期待へ直す |
-| `areka-sylphya/src/vocab/dotted.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md` | 説明の文・39 行・8 節 |
+| `areka-sylphya/src/vocab/dotted.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md` | 説明の文・34 行・8 節 |
 
 `shell_target.rs`・`state.rs`・`drain_resnap.rs`・`schedule/events.rs` は触らない。
 
@@ -281,7 +289,7 @@ sequenceDiagram
     T-->>R: 10
 ```
 
-表の鍵の中で送るので、合図と差し替えの依頼（`send_replace`）は、表と seriko に同じ順で届く。送り口は待たないチャネルで、鍵の中から読み手やほかの部品は呼ばない。鍵の順は、事実の鍵 → 表の鍵に決める。
+表の鍵の中で送るので、合図と差し替えの依頼（`send_replace`）と面の出し直し（`send_reshow`）は、表と seriko に同じ順で届く。送り口は待たないチャネルで、鍵の中から読み手やほかの部品は呼ばない。鍵の順は、事実の鍵 → 表の鍵に決める。
 
 ### 出来事と表
 
@@ -293,7 +301,8 @@ sequenceDiagram
 | バルーンの切り替え | 今ある `set_names` の束に、カーソルの 4 値も載る | `install_scope_props` |
 | ゴーストの descript の読み直し | 名前の 4 欄と、ほかの descript の値を読み直す | `GhostRuntime::set_names` |
 | スコープを足した | 顔ぶれに入れる | `finish_scope` |
-| 外した・足せなかった・作成待ちの取り消し | 顔ぶれから外し、`ShownSurfaces::forget` で行を消す | `forget_scope_props`（3 つの場面が全部通る） |
+| 外した・足せなかった・作成待ちの取り消し | 顔ぶれから外し、`ShownSurfaces::forget` で「外れた」の印を立てる | `forget_scope_props`（3 つの場面が全部通る） |
+| 切り替えの後始末が、作り直すスコープの面を出し直させる | `ShownSurfaces` の印を下ろす | `SerikoSink::send_reshow` |
 | 装着が済んだ | 顔ぶれを、窓の在るスコープに合わせる | `run_attach_phase` |
 | 根の変更・インストール・シェルかゴーストの切り替え・どの種類の読み直しでも | 全部の席の一覧を写し直す | `refresh_all_shell_lists` |
 
@@ -341,8 +350,8 @@ sequenceDiagram
 | 4.12 | 組が無い | `StickyText` の `None` | — | — |
 | 4.13 | 引き戻す前 | `preview_resize` | — | 大きさと位置 |
 | 4.14 | お座りは値なし | `project_resize` の `None` | — | — |
-| 5.1 | 出せる面の全部 | `ShellProps` | `surface_list(All)` | — |
-| 5.2 | 定義のある面 | `EmoWorld::surface_facts` | `surface_list(Defined)` | — |
+| 5.1 | 出せる面の全部（借りた面を含む） | `ShellProps` | `surface_list(All)` | — |
+| 5.2 | 定義のある面（借りた面を含む） | `EmoWorld::surface_facts` | `surface_list(Defined)` | — |
 | 5.3 | 別名を入れない | 面の表は別名を持たない | — | — |
 | 5.4 | 無ければ空 | `ShellProps` | `surface_list` | — |
 | 6.1 | ゴーストのカーソル | `GhostPropsTable` | `cursor` | — |
@@ -360,9 +369,9 @@ sequenceDiagram
 | 7.7 | 外れ | `at`・`find` の `None` | — | — |
 | 7.8 | 無いスコープ | `has_scope` | — | — |
 | 7.9 | 正典に無い一覧 | 登録しない | — | — |
-| 8.1 | ツールチップは値なし | 登録しない | — | — |
-| 8.2 | `0` を返さない | 登録しない | — | — |
-| 8.3 | 台帳の理由 | 台帳の 5 行 | — | — |
+| 8.1 | ツールチップの答えを変えない | 着地済みの読み手（`ghost_session_shell_tooltips.rs`） | — | — |
+| 8.2 | 読み手を重ねない | 形の重なりのテスト | — | — |
+| 8.3 | 台帳の 5 行を変えない | 台帳の 5 行 | — | — |
 | 9.1 | 並び | `shell_rows` | — | — |
 | 9.2 | 隠しシェルも入れる | `shell_rows` | `ShellRow::menu_hidden` | — |
 | 9.3 | 選べないシェル | `shell_rows`（今の並べ方） | — | — |
@@ -371,7 +380,7 @@ sequenceDiagram
 | 9.6 | パス・フォルダ名・名前 | `ShellListTable` | `find` | — |
 | 9.7 | 数字は名前 | `selector_matches` | — | — |
 | 9.8 | 今のシェル | `GhostPropsTable::shell_dir`・`ShellListTable` | `current` | — |
-| 9.9 | 値を出す名前 | 一覧の読み手 | `ShellField` | — |
+| 9.9 | 値を出す名前（`ghost-uuid` が先なら 4 つ足す） | 一覧の読み手 | `ShellField` | — |
 | 9.10 | `path`・`index`・`menu` | 一覧の読み手 | `ShellField` | — |
 | 9.11 | 書かれていない値 | `ShellRow` の空の文字 | — | — |
 | 9.12 | ほかの名前 | 登録しない | — | — |
@@ -396,10 +405,10 @@ sequenceDiagram
 | 12.5 | 待たない | 読み手の約束 | `PullSource` | — |
 | 12.6 | 時間つきの途中 | OS の矩形・毎フレームの `ResizeFactsTable` | — | — |
 | 12.7 | `%property[…]` | 今のまま | — | — |
-| 13.1 | 書き込みを断る | `KEY_TABLE`（今のまま） | — | — |
+| 13.1 | 書き込みを断る | `KEY_TABLE`（今のまま・`register_set` を呼ばない） | — | — |
 | 13.2 | 断った後の読み | 表に書き込みの道が無い | — | — |
 | 13.3 | SET の無い項目 | 今のまま | — | — |
-| 14.1 | 台帳の 39 行 | 文書のタスク | — | — |
+| 14.1 | 台帳の 34 行 | 文書のタスク | — | — |
 | 14.2 | 互換の文書 | 文書のタスク | — | — |
 | 14.3 | 文書だけのウェーブ | 実装の始まりに登記 | — | — |
 | 14.4 | 語彙の表の説明 | `dotted.rs` の文 | — | — |
@@ -531,15 +540,18 @@ impl ShownSurfaces {
     pub(crate) fn send_replaced(
         &self,
         resolver: SurfaceResolver,
+        naming: NamingDefaults,
         fallback: &ShellSurfaceFallback,
         keep: &BTreeSet<ActorKey>,
         send: impl FnOnce() -> bool,
     ) -> bool;
     /// 残さないスコープの行を消す（バルーンの差し替え）。
     pub(crate) fn retain(&self, keep: &BTreeSet<ActorKey>);
-    /// 外した・作れなかった・作成を取り消したスコープの行を消す。その後の `\p`・`\s` の合図は新しい行を作る。
+    /// 外した・作れなかった・作成を取り消したスコープの行に「外れた」の印を立てる（番号は残す）。
     pub fn forget(&self, scope: u32);
-    /// 今出ているサーフェス。隠れている・まだ出していない・行が無いは `None`。
+    /// 面の出し直しの依頼で印を下ろしてから、同じ鍵の中で `send` を呼ぶ。
+    pub(crate) fn send_reshown(&self, scope: &ActorKey, send: impl FnOnce() -> bool) -> bool;
+    /// 今出ているサーフェス。隠れている・まだ出していない・外れている・行が無いは `None`。
     pub fn surface(&self, scope: u32) -> Option<u32>;
     /// `\s[id]` が実際に出すサーフェス。
     pub fn resolve(&self, scope: u32, id: u32) -> Option<u32>;
@@ -551,22 +563,30 @@ impl SerikoSink {
 }
 ```
 
-行は「頼まれた面」と「出ている面」の 2 つを持つ。seriko は無い番号でも状態を替えるので、次のシェルの差し替えで戻り先を決めるには頼まれた面が要る。
+行は「頼まれた面」と「出ている面」と「外れた」の印を持つ。seriko は無い番号でも状態を替えるので、次のシェルの差し替えで戻り先を決めるには頼まれた面が要る。
 
-| 出来事 | 頼まれた面 | 出ている面 |
-|---|---|---|
-| `\s` で在る面 | その面 | その面 |
-| `\s` で無い面 | その番号 | 変えない |
-| `\s[-1]` | 隠す | なし |
-| 解けない `\s` | 変えない | 変えない |
-| `\p` の名指し（まだ何も頼まれていない・後に `\s` が続かない） | 候補の最初に在る面 | 同じ |
-| シェルの差し替え | 頼まれた面を `shell_fallback::decide` で決める | 決めた面（戻り先が無ければなし） |
+| 出来事 | 頼まれた面 | 出ている面 | 「外れた」の印 |
+|---|---|---|---|
+| `\s` で在る面（番号で出す `ShowSurface` も同じ・こちらは別名を通さない） | その面 | その面 | 下ろす |
+| `\s` で無い面 | その番号 | 変えない | 変えない |
+| `\s[-1]` | 隠す | なし | 変えない |
+| 解けない `\s` | 変えない | 変えない | 変えない |
+| `\p` の名指し（まだ何も頼まれていない・後に `\s` が続かない） | 候補の最初に在る面 | 同じ | 無い（新しい行） |
+| `\p` の名指し（もう何か頼まれている） | 変えない | 変えない | 変えない |
+| シェルの差し替え（残すスコープ） | 頼まれた面が在れば `ShellSurfaceFallback::settle` で決める | 決めた面（戻り先が無ければなし） | 変えない |
+| 差し替えで残さないスコープ | 行を消す | 行を消す | 行を消す |
+| 外した・作れなかった・作成を取り消した | 変えない | 変えない | 立てる |
+| 面の出し直しの依頼（`send_reshow`） | 変えない | 変えない | 下ろす |
 
 - バルーンの差し替えの依頼では、シェルの面は変えず、残さないスコープの行だけを消す。
-- 名指しの面の選び方は `naming_surface(defaults, surface_ids, scope) -> Option<u32>` に取り出し、seriko の `on_scope_named` と共に使う。
+- 差し替えでは、`resolver`・名指しの候補（依頼の `naming_defaults`）・番号の集まり（依頼の `fallback.surface_ids`）も新しい物に替える。`fallback.lacks_material()` のときは、seriko と同じく面を替えない。
+- 名指しの面の選び方は `naming_surface(defaults, surface_ids, scope) -> Option<u32>` に取り出し、seriko の `on_scope_named` と共に使う。seriko の側の集まりも差し替えの依頼で同じ物に替わるので、差し替えの直後に初めて名指したスコープでも、表と画面は食い違わない。
 - 外形が描けない面も「在る面」として番号を返す。`\s` は受け付けられ、何も描かれないだけだからである。
-- 「外れた」の印は別に持たない。UI の側に印を置くと、名指し直した直後（`\p[2]\s[10]`）の読みが、窓が出来るまで `-1` になるからである。
-- シェルの差し替えの直後の数フレームに初めて名指したスコープでは、seriko が前のシェルの番号の集まりで既定の面を選ぶので、`surface.num` と画面が食い違いうる。次の `\s` で揃う。8 節に書く。
+- 「外れた」の印は、行を消さずにこの表の鍵の中で持つ。seriko は、作れなかったスコープと取り消したスコープの面を忘れないからである。行を消すと、次の 2 つの場面で画面と食い違う。
+  - 切り替えの後始末が、外したスコープを作り直して前の面を出し直す。依頼の後・取り消しの前に届いた `\s` の番号も、出し直しで画面に出る。印を下ろせば、覚えていた番号を答えられる。
+  - 作れなかったスコープを `\s` なしで名指し直す。seriko はもう決まっているとして何も出さない。印を下ろさないので `-1` のままになり、画面と合う。
+- 印は `\s` の合図で下りるので、名指し直した直後（`\p[2]\s[10]`）の読みは、窓が出来るのを待たずに `10` になる。
+- 作れなかったスコープを `\s` なしで名指し直した後に、動く絵のコマが面を出すと、次の `\s` までは `-1` と画面が食い違いうる。コードを読んだ推測で、確かめていない。起きるなら 8 節に書く。
 - 上限を越えるスコープの合図は、手前の `ScopeGate` が落とすので届かない。
 
 #### PlayingAnims
@@ -694,6 +714,8 @@ pub fn shell_row(dir: &Path) -> ShellRow;
 
 並べる処理を `shells_for` から取り出して共に使う。メニューと一覧の順は同じ関数で決まる。`craftmanurl`・`homeurl` は `Identity` に足さず、シェルごとに descript をもう 1 度読む。
 
+`ghost-uuid` が先に着地していれば、`ShellRow` に、そのシェルの `Identity::uuid_keys` の写しを持たせ、`uuid`・`uuid_base`・`metainfo`・`githubrepo` を答える。4 つだけは、無い値を空の文字でなく値なしにする（`ghost-uuid` の決めと同じ）。着地していなければ、4 つの形を登録しない。
+
 ### runtime
 
 #### PropTables と ShellPropsTable
@@ -740,7 +762,7 @@ impl ShellPropsTable {
 }
 ```
 
-- `surface.num` の答えは次の順で決める。負の番号は `-1`。ほかは `ShownSurfaces::surface`、無ければ `-1`。外したスコープは `ShownSurfaces::forget` が行を消すので `-1` になる。
+- `surface.num` の答えは次の順で決める。負の番号は `-1`。ほかは `ShownSurfaces::surface`、無ければ `-1`。外したスコープは `ShownSurfaces::forget` が印を立てるので `-1` になる。
 - これにより、`\p[2]\s[10]\![get,…]` のように窓を作っている途中のスコープでも、`surface.num` はすぐ答える。ほかの項目は `has_scope` で決めるので、窓が出来るまで値なしになる。
 - 顔ぶれは、起動で資産の在るスコープを先に入れ、装着の後で窓の在るスコープに合わせる。
 
@@ -830,11 +852,11 @@ impl EmoPresenter {
 | `Boot` の前 | `areka-ghost` の `ghost_props.rs` | 16（ゴーストの値 9・カーソル 6・`status`） |
 | `Boot` の前 | `ghost_session_props.rs` | 10（`scope.count`・スコープの 4・面の一覧 2・`bind.menu` 3） |
 | `Boot` の前 | `ghost_session_cursor_props.rs` | 20（4 つの一覧 × 5） |
-| `Boot` の前 | `ghost_session_shell_list.rs` | 25（`count` と、8 つの名前 × `index(*)`・`(*)`・`current`） |
+| `Boot` の前 | `ghost_session_shell_list.rs` | 25（`count` と、8 つの名前 × `index(*)`・`(*)`・`current`）。`ghost-uuid` が先に着地していれば 37（名前が 12 になる） |
 | `Boot` の前 | `ghost_session_balloon_props.rs` | 4（着地済みの 19 も同じ列で渡す） |
 | 席を据える時 | `ghost_session_scope_rect.rs`・`ghost_session_surface_rect.rs` | 6（`x`・`y`・`surface.x`・`.y`・`surface(*).rect`・`sticky-window`） |
 
-合わせて 81 個になる。バルーンの読み手は今 `rewire_runtime_consumers` が登録しているので、表の束が在る起動ではそちらの登録をやめ、束の無い起動だけに残す。各モジュールは形の文字を定数の配列で出し、登録もテストもその配列を使う。`ghost_session_props_shapes_tests.rs` は、新しい 81 個と着地済みの `currentghost.` の形を全部集め、互いに違うことと数を確かめる。
+合わせて 81 個になる（`ghost-uuid` が先なら 93 個）。バルーンの読み手は今 `rewire_runtime_consumers` が登録しているので、表の束が在る起動ではそちらの登録をやめ、束の無い起動だけに残す。各モジュールは形の文字を定数の配列で出し、登録もテストもその配列を使う。`ghost_session_props_shapes_tests.rs` は、新しい形と着地済みの `currentghost.` の形（ツールチップの 5 個を含む）を全部集め、互いに違うことと数を確かめる。
 
 ```rust
 /// `Boot` の前に登録する読み手の列。
@@ -882,8 +904,8 @@ pub fn refresh_all_shell_lists(world: &World);
 ### Unit Tests
 
 1. **`resize_plan_agreement_tests.rs`**（4.6, 4.13, 4.14, 15.4）: 揃え方 5 つ × 大きさの組（同じ・大きい・小さい・奇数の幅）× ずれの有無 × モニタ 1 枚と 2 枚で、`preview_resize` と、World の上で `resize_window_by` → `apply_char_shift(0)` を通した後の `WindowPos` を比べる。引き戻しの起きる場面と、既定の位置の自由な揃え方の窓が大きくなって寄せが起きる場面では、先読みがどちらもする前の矩形になる。お座りは `None` になる。
-2. **`surface_facts_tests.rs`**（4.5, 5.1–5.4）: 検体のシェルの全部の面で、着せ替えなし・全部着たときの `Composer::plan` の外形と一致する。画像だけの面・`surface.append` だけの面・別名だけの番号・幅 0 の面を分けて確かめる。
-3. **`shown_surfaces_tests.rs`**（3.3–3.7, 15.3）: 上の表の 6 行、別名、番号が別名の鍵でもあるシェルの例外、スコープを外した後の `-1` と `\p[2]\s[10]` で名指し直した直後の `10`、返した番号を `\s` に渡すと同じ面になること。同じ合図の列を seriko の `handle_message` にも流し、在る面では両者の今の面が同じになること。合図と差し替えを 2 スレッドから送り、表と受信の順が同じになること。
+2. **`surface_facts_tests.rs`**（4.5, 5.1–5.4）: 検体のシェルの全部の面で、着せ替えなし・全部着たときの `Composer::plan` の外形と一致する。画像だけの面・`surface.append` だけの面・別名だけの番号・幅 0 の面を分けて確かめる。合成シェルの借りた面が一覧に入り、相手に定義が在る面だけが `defined` になることも見る。
+3. **`shown_surfaces_tests.rs`**（3.3–3.7, 15.3）: 上の表の全部の行、別名、番号が別名の鍵でもあるシェルの例外、スコープを外した後の `-1` と `\p[2]\s[10]` で名指し直した直後の `10`、返した番号を `\s` に渡すと同じ面になること。同じ合図の列を seriko の `handle_message` にも流し、在る面では両者の今の面が同じになること。差し替えの直後の初めての名指し・番号の引き継ぎ・外した後の出し直し・依頼の後で取り消しの前に届いた `\s`・作れなかったスコープの `\s` なしの名指し直しも通す。合図と差し替えを 2 スレッドから送り、表と受信の順が同じになること。
 4. **`looper_playing_tests.rs`**（3.9–3.11）: 再生の始まりと終わり・面の切り替え・部品とバルーンの除外・着ているだけの着せ替えの除外。今ある `looper_alloc_tests.rs` に、表をつないだ刻みが確保しない場面を足す。
 5. **`status_board_tests.rs`**（11.1–11.5）: `execute_batch` の先の偽の受け手が、台本の起動を受けた時点で表を読み、`talking` が入っている。偽の SHIORI が応答を止めている間も答える。`online` の数を変えた直後の読み。`scriptbusy` が入らない。
 6. **`ghost_props_tests.rs`・`descript_values_tests.rs`**（3.1, 3.2, 6.1–6.5, 10.1–10.5）: 新旧の綴り・読めない形・空の値・`username` の有無・名前の読み直し。
@@ -893,12 +915,12 @@ pub fn refresh_all_shell_lists(world: &World);
 ### Integration Tests
 
 1. **起動の最初の読み**（12.4）: `Boot` の台本の 1 つ目の合図で読む偽の受け手を使い、位置を除く項目が値を返すことを、窓を作らずに確かめる。
-2. **MCP と台本**（1.2, 1.3, 15.6）: ゴースト 2 体で、39 行を `get_property` と `\![get,property,…]` の両方で読み、同じ答えになり、混ざらない。
+2. **MCP と台本**（1.2, 1.3, 15.6）: ゴースト 2 体で、対象の 39 行（ツールチップは着地済みの答え）を `get_property` と `\![get,property,…]` の両方で読み、同じ答えになり、混ざらない。
 3. **切り替えと読み直し**（12.1–12.3, 15.5）: シェル・バルーン・ゴースト・SHIORI だけ・descript の 5 通りで、前後の値が全部替わる。今のサーフェスが新しいシェルに無いときの戻り先も見る。
 4. **シェルの一覧の写し直し**（9.8, 9.13）: ゴースト 2 体で、根の変更・インストールの記録・片方の読み直しの後に、両方の `shelllist.count` が替わる。最上位の `shell/` のシェルを着たまま根を外しても `shelllist.current.name` が返り、`index` は値なしになる。
 5. **書き込み**（13.1–13.3）: SET 有効の名前へ書くと `warn!` が 1 件残り、読みは変わらない。
 6. **先読みと毎フレームの相**（4.5, 4.6, 4.9, 12.6, 15.4）: 今ある大きさの偽の供給源（`PhysicalSizeSource`）と、倍率の偽の供給源（下の `ShowScaleSource`）を使う枠組みで、読んだ値と、次の面の大きさを報告した後の窓を比べる。隠れている間の倍率の変更と、時間つきの `\![move]` の途中も通す。
-7. **形の重なり**（1.7, 7.9, 8.1, 8.2, 9.12, 10.8）: 81 個の数と重なり、値なしと決めた名前が `NG:` になること。
+7. **形の重なり**（1.7, 7.9, 8.2, 9.12, 10.8）: 新しい形の数と重なり、値なしと決めた名前が `NG:` になること。
 
 着地済みのテストは、要件 15.7 の 3 本のほかは期待を変えない。
 
@@ -907,7 +929,7 @@ pub fn refresh_all_shell_lists(world: &World);
 | 測る物 | 仮の答え | 外れたときに直す所 |
 |---|---|---|
 | `surface_facts` の写しの時間（面の多い検体のシェル） | 読み込みの時間に比べて無視できる（表の写しだけで、合成も画像の読み取りも無い）。目安は 5 ミリ秒以内 | `SurfaceExtents` を `Arc` で持たせ、写さずに共有する。型 `ShellProps` の中だけが変わる |
-| `shell_rows` の時間（シェルが多い根・遅い置き場） | UI のスレッドで呼んでよい。メニューの「シェル」が、開くたびに同じ走査をしている | 根の変更とインストールの後の写し直しだけを作業スレッドへ移し、番号で古い結果を捨てる。起動と切り替えは今のまま。`refresh_all_shell_lists` の中だけが変わる |
+| `shell_rows` の時間（シェルが多い根・遅い置き場） | UI のスレッドで呼んでよい。メニューの「シェル」が、開くたびに同じ走査をしている。目安は、1 体分の時間に動いているゴーストの数を掛けて 50 ミリ秒以内 | 根の変更とインストールの後の写し直しだけを作業スレッドへ移し、番号で古い結果を捨てる。起動と切り替えは今のまま。`refresh_all_shell_lists` の中だけが変わる |
 
 どちらが外れても、表・読み手・`project_resize` の骨組みは変わらない。
 
@@ -921,20 +943,22 @@ pub fn refresh_all_shell_lists(world: &World);
 
 | spec | 重なる所 | 約束 |
 |---|---|---|
-| `shell-tooltip` | ツールチップの 5 行・`shell_target.rs` | 本 spec は 5 行を登録しない。`shell_target.rs` に触らないので行数を奪わない。定義を読めたら、`ShellProps` に欄を足して `boot_sources` に形を足す |
-| `composite-shell` | 面の番号・`surfacelist`・外形 | 借りた面を同じ `EmoWorld` に足せば、`surface.num` と `rect` はそのまま使える。作者の書いていない内部の番号を `all` に出すかは、そちらで決めて `surface_facts` で除く |
+| `shell-tooltip`（着地済み） | ツールチップの 5 行 | 値も書き込みも向こうが持つ。本 spec は 5 つの形を登録せず、形の列を定数に出すだけにする。`rewire_runtime_consumers` の登録の時と所も変えない |
+| `composite-shell`（着地済み） | 面の番号・`surfacelist`・外形 | 借りた面は同じ `EmoWorld` に入るので、`surface.num` と `rect` はそのまま使える。割り当てた番号も `\s` で出せるので `all` に入れ、相手に定義が在れば `defined` にも入れる |
 | `seriko-missing-surface-default` | 無い面の `\s` の後の `surface.num` | 直すのは `ShownSurfaces` の「無い面」の 1 行だけ。どちらが先でもよい |
 | `surfaces-basepos` | 基準点・下端中央の付け替え | `RectPart::BaseX`・`BaseY` と `project_resize` の付け替えを、宣言の基準点に合わせて直す。面ごとの基準点は `SurfaceFact` に足せる |
-| `ghost-uuid` | 括弧の中の引き方・`catalog.rs`・`key.rs` | 引く関数は `ShellListTable::find` の 1 か所。`key.rs` は触らない |
+| `ghost-uuid` | 括弧の中の引き方・`catalog.rs`・`key.rs`・`shelllist` の 4 つの名前 | 引く関数は `ShellListTable::find` の 1 か所。`key.rs` は触らない。向こうが先に着地していれば、本 spec が `shelllist` の `uuid`・`uuid_base`・`metainfo`・`githubrepo` を `Identity::uuid_keys` から出す。`currentghost.` の直下の 4 つは向こうが登録し、本 spec は登録し直さない |
+| `shell-descript-default-surface` | 既定のサーフェス・名指しの候補 | 名指しの候補は、差し替えの依頼の `naming_defaults` から写すので、どちらが先でもよい。向こうが先に着地していれば、本 spec が、決め直した既定のサーフェスを `OnShellChanged` より前に `ShellPropsTable::set_defaults` へ入れる |
+| `zorder-front-back` | くっついている組の帳簿 | 読む所は変わらない。向こうが先に着地していれば、テストの種まきの引数と、台帳の注記（ゴーストの descript の組も含める）を合わせる |
 | `ghost-material-metadata` | `Identity`・`catalog_shells.rs` | `Identity` に欄を足さない。`catalog_shells.rs` は並べる処理の取り出しがぶつかるので、同じウェーブに置かない |
 | `popup-menu-shell-look` | `*.menu` の読み取り | `read_dressup_menus` を使う。`bind.menu` の持ち主は本 spec |
 | `property-catalog-lists` | 一覧の引き方・`property.toml`・8 節 | `selector_matches` と「パス → フォルダ名 → 名前」の順を手本にする |
 | `system-property-values`・`zorder-property` | 台帳・8 節・形の重なりのテスト | 名前は重ならない。`currentghost.` に足す側が形のテストへ足す |
-| `surface-restore-event` | 今の面 | `ShownSurfaces::surface` を使える |
+| `surface-restore-event` | 今の面 | `ShownSurfaces::surface` を使える。向こうが先に着地していれば、本 spec が `frame/stage_facts.rs` の読み元を `current_surface_id` から `ShownSurfaces::surface` へ替える（描けない面の答えを `surface.num` と揃えるため） |
 
 ## 文書と台帳
 
-実装の始まりに台帳の担当を確かめ、終わりに 39 行を書き直す。値を出す 34 行は証拠（読み手とテスト）を付けて `implemented` に、ツールチップの 5 行は理由と持ち主 `shell-tooltip` を付けて今の状態に残す。`sticky-window` の担当は本 spec に直す。
+実装の始まりに `sticky-window` の担当を本 spec に直し（33 行 → 34 行）、終わりに 34 行を証拠（読み手とテスト）を付けて `implemented` に書き直す。ツールチップの 5 行は、持ち主も状態も `shell-tooltip` が書いたままにする。
 
 `doc/compat-architecture.md` 8 節には、要件 14.2 が挙げた項目のほかに次を足す。
 
@@ -943,7 +967,8 @@ pub fn refresh_all_shell_lists(world: &World);
 - `animation.num` の最大 1 刻みの遅れ。
 - 窓を作っている途中のスコープの答え。
 - `currentghost.keroname` が `%keroname` の代わりの値を使わないこと。
-- シェルの差し替えの直後に初めて名指したスコープの `surface.num`、切り替えと終了の間の `status`、`u32` に収まらない数字だけの名前。
+- 合成シェルの借りたサーフェスを、2 つの一覧に入れること。
+- 切り替えと終了の間の `status`、`u32` に収まらない数字だけの名前。
 
 ## 設計ディスカッションで決めたこと（2026-12-23・開発者の承認）
 
@@ -955,3 +980,16 @@ pub fn refresh_all_shell_lists(world: &World);
 | 4 | 描けない面も `surface.num` は番号を返し、`surfacelist.all` に入れる | 隠れたのと同じに `-1` とし、`all` から除く |
 | 5 | 窓を作っている途中のスコープは、`surface.num` だけ答え、ほかは値なしにする | 窓が出来るまで `-1` にする（要件 3.6 を守れない） |
 | 6 | シェルの一覧の写し直しは、UI のスレッドで同期に行う | 作業スレッドで行い、少し遅れて反映する |
+
+## 2026-12-30 の引き直し
+
+前の 5 つの決めは、親セッションからの確定の知らせによる。
+
+| # | 替わったこと | 理由 |
+|---|---|---|
+| 1 | ツールチップの 5 項目は、着地済みの値を変えない。受け持つ行は 39 → 34 | `shell-tooltip` が値も書き込みも着地させた |
+| 2 | `ghost-uuid` が先に着地していれば、`shelllist` の `uuid` など 4 つの名前も出す | 向こうの設計が、本 spec の受け持ちと書いている |
+| 3 | 合成シェルの借りたサーフェスを `all` に入れ、定義が在れば `defined` にも入れる | 割り当てた番号も `\s` で出せる |
+| 4 | `ShownSurfaces` の差し替えを、番号の引き継ぎ（`settle`）と名指しの候補の差し替えに合わせる。行を消す代わりに「外れた」の印を持つ | 今の seriko の動きに合わせる。前の「差し替えの直後に初めて名指したスコープ」の制限は無くなった |
+| 5 | シェルの一覧の時間の目安を 50 ミリ秒とする | 測りの後に決めるための数が無かった |
+| 6 | 名前での書きの受け手 `SetHandler` は登録しない | 要件 13 が、書き込みを断って読みだけを返すと決めている |
