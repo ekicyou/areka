@@ -404,3 +404,26 @@ reactor の側の新しいファイル（例: `reactor_thread/tray_balloon.rs`�
 - 2.7 節の `frame/scale_notice.rs`・`frame/move_complete.rs` は `crates/areka-runtime/src/` に在る（`areka-session` ではない）。
 - 5 章の 5（案 B）の「今の `Job` の列は起動中の仕事を溜めるので、追加の仕組みは少ない」は、「最後の 1 つだけ」を満たさない。主スレッドの預かりが要る。
 - 2.1 節に無かった点: 受ける窓を得られなかったとき、列に積んだ仕事は debug の記録だけを残して消える（`tray.rs` の `drain`）。通知では `run_job` が先に答える。
+
+## 12. 自分の通知の見分け（2026-12-30）
+
+`msix-notification-listener` が着地し、「通知を受け取る」を選ぶと Windows の通知が `OnOSNotification` で届く。台本から出した通知がここへ戻ると繰り返しになるので、見分ける手がかりを調べた。
+
+今のコード（`main` 147f4cc）: `crates/areka/src/os_notification/watcher.rs` の `send` が、自分のパッケージの家族名と一致した通知を除く。zip 版は `own_family` が `None` なので、この比べが働かない。`windows_port.rs` の `read` が取るのは、家族名・表示名・文の要素の 3 つで、AUMID は読まない。
+
+公式の文書（原文を読んだ）:
+
+| 分かったこと | 出どころ |
+| --- | --- |
+| 明示の AUMID が無いアプリには Windows が内部の AUMID を付ける。「Applications cannot retrieve a system-assigned AppUserModelID.」 | https://learn.microsoft.com/en-us/windows/win32/shell/appids |
+| 明示の AUMID を使うなら、動いている窓・プロセス・ショートカット・ファイルの関連付けの全部に同じ値を付ける | 同上 |
+| `AppInfo.AppUserModelId` は通知の持ち主のアプリの AUMID を返す。`Shell_NotifyIcon` の通知で何が入るかの記載は無い | https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.appinfo.appusermodelid |
+
+検索の抜き書きで見たこと（原文の全文は読んでいない）:
+
+- `Shell_NotifyIconW` の Remarks: Windows 10 では通知がバナーで出て通知センターに残る。Windows 11 では、時間切れか閉じたバナーは通知センターに出ない。測り 4・5 の仮の答えと比べる。
+- `NOTIFYICONDATAW` の Remarks: 1 度に出る通知は 1 つで、次の通知は列に入り、前の通知が消えてから出る。測り 6・7 の仮の答えと比べる。
+
+公式でない報告が 1 件在る（GitHub の `littlejlib/traynotify` の説明を、検索の要約で見た）。通知の送り元は `Microsoft.Explorer.Notification.{GUID}` で、GUID は exe の場所で決まり、プロセスに設定した AUMID は効かないという。正しければ、送り元で exe を分けられるが、値を前もって求める公の手段は無い。設計の根拠には使わず、測り 13 で見る。
+
+`msix-notification-listener` の実機の試しでは、package identity の無いプログラムからも 24 件全部で表示名・AUMID・文の要素が読めた。その中に `Shell_NotifyIcon` の通知が在ったかは書かれていない。
