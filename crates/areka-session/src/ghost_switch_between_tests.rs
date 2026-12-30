@@ -12,10 +12,9 @@ use temp_path_kit::TempPath;
 use wintf::AppExit;
 
 use super::between::BetweenHold;
-use super::boot_event_tests::running_a_on;
+use super::boot_event_tests::running_a;
 use super::fallback_tests::{root_with, switching_world};
 use super::*;
-use crate::body_systems::NO_BODY;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, script_without_unload, standard_script,
@@ -120,10 +119,10 @@ fn switch_to_waits_after_closing_windows_when_the_mark_holds() {
 /// 待たせた切替は `resume_between` で切替先を起こし、定常に着いて予約と待ちが下りる。
 #[test]
 fn resume_between_boots_the_held_target() {
-    let mut rig = running_a_on(
-        NO_BODY,
-        vec![("A", scripted(r"\0A\e")), ("B", switched_in(r"\0B\e"))],
-    );
+    let mut rig = running_a(vec![
+        ("A", scripted(r"\0A\e")),
+        ("B", switched_in(r"\0B\e")),
+    ]);
     rig.world
         .insert_resource(mark("B", Some(GhostSeatId::FIRST)));
 
@@ -245,14 +244,11 @@ fn switch_to_boots_at_once_without_a_mark() {
 /// 待たせた切替先を起こせなければ既定ゴーストへ戻して定常に着く。
 #[test]
 fn resume_between_falls_back_to_default_when_the_target_fails() {
-    let mut rig = running_a_on(
-        NO_BODY,
-        vec![
-            ("A", scripted(r"\0A\e")),
-            ("B", FakeShiori::WiringFail),
-            (DEFAULT_GHOST_FOLDER, scripted(r"\0emo2\e")),
-        ],
-    );
+    let mut rig = running_a(vec![
+        ("A", scripted(r"\0A\e")),
+        ("B", FakeShiori::WiringFail),
+        (DEFAULT_GHOST_FOLDER, scripted(r"\0emo2\e")),
+    ]);
     rig.world
         .insert_resource(mark("B", Some(GhostSeatId::FIRST)));
 
@@ -286,10 +282,10 @@ fn resume_between_falls_back_to_default_when_the_target_fails() {
 /// 降ろす `shutdown` が失敗したら「降ろした」の info は出さず、失敗の error だけが残る。
 #[test]
 fn take_down_reports_down_only_when_shutdown_succeeds() {
-    let mut rig = running_a_on(
-        NO_BODY,
-        vec![("A", FakeShiori::Scripted(Box::new(script_without_unload)))],
-    );
+    let mut rig = running_a(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(script_without_unload)),
+    )]);
 
     let ((), events) = capture(|| take_down(&mut rig.world, GhostSeatId::FIRST));
 

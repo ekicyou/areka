@@ -16,7 +16,6 @@ use log_capture_kit::capture;
 use sample_ghost_kit::SampleRoot;
 
 use super::*;
-use crate::body_systems::NO_BODY;
 use crate::ghost_seats_shutdown::{shutdown_all_seats, take_seats_for_exit};
 use crate::ghost_seats_test_support::{SerikoEnd, watched_seriko};
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::pump_messages;
@@ -246,7 +245,6 @@ fn a_failed_boot_leaves_no_sender() {
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
     let mut rig = SwitchRig::with(
         RigSample::of(sample),
-        NO_BODY,
         vec![(
             "A",
             FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),

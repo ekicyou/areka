@@ -285,7 +285,7 @@
   - _Dispatch: standard — 据える側と組む側の両方を替える_
   - _Requirements: 2.12, 6.1, 5.1_
 
-- [ ] 7.10 `BodySystems` を消す
+- [x] 7.10 `BodySystems` を消す
   - 型・束の定数・据え忘れの記録 `body_systems_missing`・`body_systems.rs`・本体の `BODY_SYSTEMS` を消し、`register_systems` の引数を無くす
   - 束を渡していたテストは引数を消す。束が在ることと口を呼ぶ順だけのテストは消して記録する。席の消し方の数は、areka-session の分と本体の分をそれぞれのテストで確かめる
   - 完了の形: ワークスペースに `BodySystems` が無く、触ったクレートのテストが通る
@@ -411,3 +411,4 @@
 - 7.6: `ScopeGate` は `bind_boot` を内側へ渡さないままでよい（包むのは鍵を使わない面と文字の受け口だけで、登録した受け口は包まない）。最初の起動に失敗して、記録だけの受け口で起き直したときは、失敗した起動の要求を記録なしで捨てる（前は席へ渡った。design.md の決めのとおり）。
 - 7.8: 9.x の文書で直す: `.kiro/steering/structure.md` の 503 行付近（areka-session が `BodySystems.stop_reactor` で土台を止めると書いている）と、`doc/compat-architecture.md` の 344 行付近（`session_end_drops_switch_reservation`・`session_end_after_fault_exit_keeps_mark` は `areka-session/src/session_end_tests.rs` に在る）。範囲外: `FrameFinalize` の `tooltip_frame` と重なりの順の系の間に名前で決めた順が無い。同じフレームで後から最前面の窓が上がると、ツールチップが次の確かめまで隠れうる（コードを読んで判断・`main` にも在る）。
 - 7.9: 9.4 で直す: `.kiro/steering/structure.md` の 312 行付近は、`ModulePolicy` が `boot_request.rs` に在ると書いている（今は `areka-interface` の `boot_context.rs`）。
+- 7.10: 9.4 で直す: `.kiro/steering/structure.md` の 305・364・503 行付近は、束が今も在ると書いている。

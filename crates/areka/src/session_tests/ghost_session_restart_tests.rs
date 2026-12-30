@@ -468,7 +468,7 @@ fn boots_twice_in_one_process_without_double_registration() {
         seat: areka_placement::seat::GhostSeatId::FIRST,
     });
 
-    register_systems(&mut world, crate::BODY_SYSTEMS);
+    register_systems(&mut world);
     crate::body_register::register_body(&mut world);
     let lens_before = systems_lens(&world);
 

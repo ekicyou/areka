@@ -890,6 +890,8 @@ B に次を足す。
 | 7.7 | `drain_hands_readme_and_open_requests_over_in_arrival_order` の、説明書と外を開く要求が届いた順に混ざって渡る確かめ（テストは `drain_hands_open_requests_over_in_arrival_order` として残る） | 同じファイル | 取り出す系が 2 つに分かれ、同じ刻みに届くと説明書と設定の窓が先になる（要件 5.2）。外を開く要求どうしの順の確かめは残る |
 | 7.7 | `every_readme_cue_line_carries_the_prefix_and_an_event` の、引数付きの説明書の綴りの 1 行（8 → 7。テストは残る） | `areka-session/src/readme/readme_cue_tests.rs` | 警告を出す受け口が本体へ移った。`areka/src/window_open_cue_tests.rs` の `a_readme_with_arguments_warns_once_and_opens_nothing` が、出所・水準・引数・回数を確かめる |
 | 7.8 | `attach_os_close_request_puts_both_receivers_on_ghost_windows` の、OS のセッションの終了の受け手も付く確かめ（テストは `attach_os_close_request_puts_only_the_close_receiver_on_ghost_windows` として残る） | `areka-session/src/app_exit_tests.rs` | 差す所が本体へ移った。代わりに `areka/src/session_end_body_tests.rs` の `every_ghost_window_gets_the_receiver_in_the_frame_its_handle_appears` が、起動の窓・HWND が後から付いた窓・後で足した窓に付くことを確かめる。残ったテストは、areka-session が差さないこと（2 か所で差さない）を確かめる |
+| 7.10 | `register_systems_installs_body_systems` | `areka/src/session_tests/body_systems_tests.rs` | 束 `BodySystems` が資源として据わることだけの確かめ。束の型を消した |
+| 7.10 | `missing_body_systems_logs_one_error` | 同じファイル | 据え忘れの動き（記録 `body_systems_missing`）。束・記録・`BodySystems::of` を消し、登録の入口は束を受け取らないので据え忘れが起きない |
 
 移したテストと、名前を替えたテスト（確かめる値は同じ）:
 
@@ -925,6 +927,8 @@ B に次を足す。
 | 7.8 | `areka-session/src/seat_closing_taskbar_tests.rs` の `os_session_end_on_the_taskbar_window_and_a_ghost_window_cleans_up_once`（関数を直接呼ぶ） | `areka/src/session_end_body_tests.rs` の同じ名前（2 種の窓に付いた受け手を窓から取り出して呼ぶ。同じ関数が付くことも確かめる） |
 | 7.8 | `areka/src/taskbar_button_tests.rs` の `the_close_and_session_end_hooks_are_the_session_crate_ones` | 同じファイルの `the_close_and_session_end_hooks_are_the_shared_ones`（終了の受け手は本体の関数） |
 | 7.8 | `areka/src/session_tests/session_end_deadline_body_tests.rs` の許可表の `end_session_within(world, SESSION_END_SHIORI_LIMIT)` の 1 行 | 同じ表の 3 行（上限の定数で予算を作る・`reactor::stop` を渡す・`end_session_from` を呼ぶ） |
+| 7.10 | `areka-session/src/body_systems_tests.rs` の `busy_marks_refuse_update_first`・`registration_registers_one_seat_forgetter_per_seat_store`・`notices_and_body_slots_follow_the_boot_and_switch_order` | `areka-session/src/boot_switch_notices_tests.rs` の同じ 2 本と `notices_and_key_binding_follow_the_boot_and_switch_order`（束を渡す引数を外した。期待は同じ） |
+| 7.10 | `areka/src/session_tests/body_systems_tests.rs` の `register_body_registers_install_update_mcp_in_order`・`register_body_registers_the_readme_load_drain`・`body_systems_run_in_their_input_slots` | `areka/src/session_tests/register_body_order_tests.rs` の同じ名前（束を渡す引数を外した。期待は同じ） |
 
 7.3 で消したテストは無い。
 

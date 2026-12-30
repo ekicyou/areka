@@ -129,7 +129,6 @@ fn switch_without_a_writer_is_stored_directly() {
     assert!(rig.shutdown());
     let app = rig.app_dir();
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));
-    world.insert_resource(crate::body_systems::NO_BODY);
     world.init_resource::<SeatClosing>();
     world.insert_resource(ctx.expect("起動の文脈"));
     let a = seat(&mut world, "A");

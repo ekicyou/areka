@@ -210,7 +210,7 @@ fn a_steady_in_the_session_end_reaches_the_desks_before_the_ghost_goes_down() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    areka_session::ghost_session::register_systems(&mut world, crate::BODY_SYSTEMS);
+    areka_session::ghost_session::register_systems(&mut world);
     crate::body_register::register_body(&mut world);
     let inbox = subscribe(&mut world);
     world.insert_non_send(Seen(inbox, Vec::new()));

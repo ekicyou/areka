@@ -52,7 +52,6 @@ fn rig(label: &str) -> Rig {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_resource(boot_context(temp.path(), &root));
-    world.insert_resource(crate::BODY_SYSTEMS);
     let (tx, kanade) = mpsc::channel();
     seat_for_test(
         &mut world,

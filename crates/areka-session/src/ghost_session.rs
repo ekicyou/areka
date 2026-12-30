@@ -18,7 +18,6 @@ use wintf::ecs::FrameFinalize;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender, WintfTaskPool};
 
 use crate::app_exit;
-use crate::body_systems::BodySystems;
 use crate::boot_config::{ghost_boot_options, is_benign_boot_error};
 use crate::readme;
 use crate::runtime_boot::CueSinkSources;
@@ -62,10 +61,9 @@ pub use ghost_seats::{
 /// 結線が無ければ無操作で戻る。バルーンの離脱の系だけは窓の席に `BalloonWiring` が無いと
 /// `warn!(input_seat_unresolved)` の枝を持つが、LogSink の起動のバルーン窓は
 /// `HitTest::none()` のままで `PointerLeave` が立たず、そこへは届かない。
-pub fn register_systems(world: &mut World, body: BodySystems) {
+pub fn register_systems(world: &mut World) {
     ghost_seats::install(world);
     crate::ghost_swap::install(world);
-    world.insert_resource(body);
     areka_runtime::register_frame_system(world);
     areka_input::seat_route::register_notice_receiver(world);
     crate::session_notices::register_notice_receiver(world);

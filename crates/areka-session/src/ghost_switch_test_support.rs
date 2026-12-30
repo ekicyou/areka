@@ -46,9 +46,6 @@ use wintf::AppExit;
 use wintf::ecs::Input;
 
 use super::ghost_switch::drain_change_requests;
-use crate::body_systems::BodySystems;
-#[cfg(test)]
-use crate::body_systems::NO_BODY;
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
     GhostBootInputs, GhostBootInputsSource, GhostSession, StartupDescriptValues, boot_ghost,
@@ -319,23 +316,23 @@ impl RigSample {
 }
 
 impl SwitchRig {
-    /// emo2 の検体と本体の無い系の登録の組で足場を組む。
+    /// emo2 の検体と本体の系を足さない足場を組む。
     #[cfg(test)]
     pub(crate) fn new(scripts: Vec<(&str, FakeShiori)>) -> Self {
         let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
-        Self::with(RigSample::of(sample), NO_BODY, scripts)
+        Self::with(RigSample::of(sample), scripts)
     }
 
-    /// 根にも emo2 の中にもバルーンの無い足場（[`RigSample::without_balloons`]・本体の無い系の登録）。
+    /// 根にも emo2 の中にもバルーンの無い足場（[`RigSample::without_balloons`]・本体の系を足さない）。
     #[cfg(test)]
     pub(crate) fn without_balloons(scripts: Vec<(&str, FakeShiori)>) -> Self {
         let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
-        Self::assemble(RigSample::without_balloons(sample), NO_BODY, scripts)
+        Self::assemble(RigSample::without_balloons(sample), scripts)
     }
 
     /// 根を組み、World を組み立てる（系の登録 1 回・作り口・終了の指示の受け口）。
     /// `scripts` はフォルダ名ごとの偽の SHIORI（無いフォルダを起こすと panic）。
-    pub fn with(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
+    pub fn with(sample: RigSample, scripts: Vec<(&str, FakeShiori)>) -> Self {
         // 既定のバルーンは根の `balloon\` に置く（同梱はゴーストの中へ入る）。根へは写し、A／B の複製へは
         // 持ち込まない。移す（rename）・消す（remove_dir）は
         // 写した直後の木を他のプロセスが握っていると拒まれるので使わない。
@@ -351,10 +348,10 @@ impl SwitchRig {
                 }
             });
         }
-        Self::assemble(sample, body, scripts)
+        Self::assemble(sample, scripts)
     }
 
-    fn assemble(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
+    fn assemble(sample: RigSample, scripts: Vec<(&str, FakeShiori)>) -> Self {
         // SAFETY: 引数は有効な定数で、S_FALSE（既初期化）も RPC_E_CHANGED_MODE も戻り値ごと捨てる。呼んだスレッドの COM の状態以外に触れない。
         unsafe {
             let _ = crate::bindings::CoInitializeEx(
@@ -376,7 +373,7 @@ impl SwitchRig {
         let mut world = World::new();
         world.init_resource::<Schedules>();
         world.insert_non_send(AppExit::new());
-        register_systems(&mut world, body);
+        register_systems(&mut world);
 
         let boots: BootLedger = Rc::default();
         let scripts: HashMap<String, FakeShiori> = scripts

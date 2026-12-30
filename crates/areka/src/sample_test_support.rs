@@ -39,7 +39,7 @@ pub(crate) fn emo2_balloon_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// emo2 の使い捨ての複製と本体の系の登録の組で、切替の足場を組む。
+/// emo2 の使い捨ての複製と本体の系の登録で、切替の足場を組む。
 pub(crate) fn switch_rig(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
     let sample = acquire_emo2();
     let sample = RigSample {
@@ -54,9 +54,9 @@ pub(crate) fn switch_rig(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
     switch_rig_of(sample, scripts)
 }
 
-/// 与えた検体と本体の系の登録の組で、切替の足場を組む。
+/// 与えた検体と本体の系の登録で、切替の足場を組む。
 pub(crate) fn switch_rig_of(sample: RigSample, scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
-    let mut rig = SwitchRig::with(sample, crate::BODY_SYSTEMS, scripts);
+    let mut rig = SwitchRig::with(sample, scripts);
     crate::body_register::register_body(&mut rig.world);
     rig
 }

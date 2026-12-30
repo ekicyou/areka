@@ -1,6 +1,6 @@
-//! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
+//! 印の断りの順・席の器の消し方の数・起動と切替で届く知らせの順を確かめるテスト。
 
-use areka_interface::layer_notice::{LayerNoticeDrain, LayerNoticeOrder, subscribe};
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_interface::marks::{BootHold, BootHoldFor, BusyMarks};
 use areka_interface::reload_in_flight::{ReloadOrigin, ReloadTarget};
 use areka_interface::skin::SkinKind;
@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
-use areka_ghost::sink::BootCueSink;
+use areka_ghost::sink::{BootCueSink, BootKey};
 use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_kanade::ChangeOrigin;
 use areka_runtime::reload_args::DescriptNotes;
@@ -26,7 +26,6 @@ use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 
-use super::*;
 use crate::ghost_session::{commit_ghost_windows, prepare_ghost_windows, register_systems};
 use crate::ghost_switch::{
     BUSY_INSTALL, BUSY_UPDATE, GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch,
@@ -47,7 +46,7 @@ fn record(slot: &'static str) {
     LOG.with(|log| log.borrow_mut().push(slot));
 }
 
-/// 呼ばれた欄の名前を記録から取り出す。
+/// 記録した名前を記録から取り出す。
 fn take_log() -> Vec<&'static str> {
     LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
@@ -130,7 +129,7 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
 
-    register_systems(&mut world, NO_BODY);
+    register_systems(&mut world);
 
     assert_eq!(
         world
@@ -202,12 +201,11 @@ fn silent() -> FakeShiori {
 /// 起こすたびに、登録した受け口が鍵を受けた後で `RuntimeWired` → `SeatBound` が 1 件ずつ（鍵は同じ）届く。
 /// B への切替は印で待たせる。`SwitchBootHeld` は B の受け口が鍵を受けるより前、B の定常で `SwitchEnded`（切替先に着いた） → `SeatSteady` が届く。
 #[test]
-fn notices_and_body_slots_follow_the_boot_and_switch_order() {
+fn notices_and_key_binding_follow_the_boot_and_switch_order() {
     reset();
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
     let mut rig = SwitchRig::with(
         RigSample::of(sample),
-        NO_BODY,
         vec![("A", silent()), ("B", silent())],
     );
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
@@ -312,7 +310,7 @@ fn notices_and_body_slots_follow_the_boot_and_switch_order() {
             vec![WINDOWS, WINDOWS],
             true,
         ),
-        "((A の窓の準備, A の窓と定常, 受理, B の窓と定常, 降ろせた), 窓の外の欄と知らせ, 窓の知らせ, 窓が結線の後): {log:?}"
+        "((A の窓の準備, A の窓と定常, 受理, B の窓と定常, 降ろせた), 窓の外の知らせと鍵の受け取り, 窓の知らせ, 窓が結線の後): {log:?}"
     );
     let seat = GhostSeatId::FIRST;
     assert_eq!(window_seats, [seat, seat]);

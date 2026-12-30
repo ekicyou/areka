@@ -27,7 +27,6 @@ use super::super::gate::tests::{fields, some, start, world_at};
 use super::super::gate::{bind_pending, enroll};
 use super::super::windows::tests::{Seat, marks, seat};
 use super::*;
-use crate::body_systems::NO_BODY;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_seat_extra::boot_extra_seat;
@@ -60,7 +59,6 @@ pub(in crate::ghost_swap) fn on_with<const N: usize>(
     names: [&str; N],
 ) -> (World, [Seat; N]) {
     let mut world = world_at(now);
-    world.insert_resource(NO_BODY);
     let seats = names.map(|name| seat(&mut world, name));
     {
         let mut board = board(&world);

@@ -31,7 +31,7 @@ fn set_names_delegates_to_runtime_or_returns_false() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, crate::BODY_SYSTEMS);
+    register_systems(&mut world);
     crate::body_register::register_body(&mut world);
     let sample = acquire_emo2();
     let (mut session, shiori) = boot_round(&mut world, &sample);

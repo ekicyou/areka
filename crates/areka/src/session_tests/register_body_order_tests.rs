@@ -1,19 +1,16 @@
-//! 本体の口の束（`BODY_SYSTEMS`）が据わること・据わらないときの倒れ方と、`register_body` が足す系の並びと走る位置を確かめるテスト。
+//! `register_body` が足す系の並びと走る位置を確かめるテスト。
 
 use std::any::TypeId;
 
 use bevy_ecs::schedule::{InternedSystemSet, NodeId, Schedules, SystemSet};
 use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
-use tracing::Level;
 use wintf::AppExit;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::EcsWorld;
 
 use areka_input::input_slot::InputSlot;
-use areka_session::body_systems::BodySystems;
 use areka_session::ghost_session::register_systems;
 use areka_session::ghost_switch_test_support::input_drain_types;
 
@@ -24,33 +21,9 @@ fn registered_world() -> World {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, crate::BODY_SYSTEMS);
+    register_systems(&mut world);
     register_body(&mut world);
     world
-}
-
-/// 本体の束で登録すると、束が資源として据わる。
-#[test]
-fn register_systems_installs_body_systems() {
-    let world = registered_world();
-
-    assert!(
-        world.get_resource::<BodySystems>().is_some(),
-        "register_systems の後に BodySystems の資源が無い"
-    );
-}
-
-/// 束の無い World では `body_systems_missing` の error を 1 行残す。
-#[test]
-fn missing_body_systems_logs_one_error() {
-    let world = World::new();
-
-    let (_, events) = capture(|| BodySystems::of(&world));
-
-    assert_eq!(
-        super::levels_of(&events, "body_systems_missing"),
-        vec![Level::ERROR]
-    );
 }
 
 /// `Input` の段で、インストール → 更新 → MCP の汲み出しの系がこの順に 1 つずつ並ぶ
@@ -112,11 +85,11 @@ fn body_systems_run_in_their_input_slots() {
         let world = ecs.world_mut();
         world.insert_non_send(AppExit::new());
         if session_first {
-            register_systems(world, crate::BODY_SYSTEMS);
+            register_systems(world);
             register_body(world);
         } else {
             register_body(world);
-            register_systems(world, crate::BODY_SYSTEMS);
+            register_systems(world);
         }
         crate::roots::install(world);
         crate::os_notification::register(world);

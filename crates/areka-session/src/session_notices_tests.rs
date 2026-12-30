@@ -16,7 +16,6 @@ use wintf::ecs::Point;
 use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, Phase, PointerState};
 use wintf::ecs::world::tick_waker::testing;
 
-use crate::body_systems::NO_BODY;
 use crate::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_seats_pair_wiring_test_support::{FakeWiringEnds, put_fake_wiring_for_test};
@@ -123,7 +122,7 @@ fn registering_the_systems_seats_the_input_and_session_receivers() {
     let mut world = World::new();
     world.init_resource::<bevy_ecs::schedule::Schedules>();
     world.insert_non_send(wintf::AppExit::new());
-    crate::ghost_session::register_systems(&mut world, NO_BODY);
+    crate::ghost_session::register_systems(&mut world);
     let a = seat(&mut world, "Alpha", vec![0]);
     let win = seat_windows(&world, a.id)
         .and_then(|gw| gw.char_window(0))

@@ -264,7 +264,7 @@ pub fn rebuild_runtime_in_place(
         &balloon,
         tables,
     );
-    crate::body_systems::bind_seat_wiring(world, seat, Some(boot));
+    super::ghost_seats::bind_seat_wiring(world, seat, Some(boot));
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     crate::ghost_swap::gate::bind_pending(world, seat);
     let Some(runtime) = handle::attach_runtime(world, seat, (runtime, boot), notices) else {

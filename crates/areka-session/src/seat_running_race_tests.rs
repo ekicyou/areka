@@ -20,7 +20,6 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::stop_tests::{boot_pair, booted, finish, route, seats};
 use super::*;
-use crate::body_systems::{BodySystems, NO_BODY};
 use crate::ghost_call::{CallInFlight, CallRequest, CallVerdict, request_ghost_call};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
@@ -66,11 +65,10 @@ fn stalled(folder: &str, stall: &Stall) -> FakeShiori {
 }
 
 /// A・B・切り替え先 C・既定と、起こすと結線が成立しない F を目録に持つ足場。
-fn rig_on(body: BodySystems, a: FakeShiori, b: FakeShiori) -> SwitchRig {
+fn rig_on(a: FakeShiori, b: FakeShiori) -> SwitchRig {
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
     let mut rig = SwitchRig::with(
         RigSample::of(sample),
-        body,
         vec![
             ("A", a),
             ("B", b),
@@ -229,7 +227,7 @@ fn of_two_switches_to_one_ghost_the_first_booted_keeps_it_and_the_later_is_refus
     {
         let label = format!("A が先: {a_first}・既定がほかの席: {default_elsewhere}");
         let (stall_a, stall_b) = (Stall::at("OnGhostChanging"), Stall::at("OnGhostChanging"));
-        let mut rig = rig_on(NO_BODY, stalled("A", &stall_a), stalled("B", &stall_b));
+        let mut rig = rig_on(stalled("A", &stall_a), stalled("B", &stall_b));
         let (a, b) = pair(&mut rig);
         let mut peak = 0;
         let d = default_elsewhere.then(|| {
@@ -316,7 +314,7 @@ fn of_two_switches_to_one_ghost_the_first_booted_keeps_it_and_the_later_is_refus
 #[test]
 fn a_call_booting_first_makes_the_pending_switch_fall_back_to_the_default() {
     let stall_a = Stall::at("OnGhostChanging");
-    let mut rig = rig_on(NO_BODY, stalled("A", &stall_a), ghost("B"));
+    let mut rig = rig_on(stalled("A", &stall_a), ghost("B"));
     let (a, b) = pair(&mut rig);
     let mut peak = 0;
 
@@ -361,7 +359,7 @@ fn a_call_booting_first_makes_the_pending_switch_fall_back_to_the_default() {
 #[test]
 fn a_switch_booting_first_makes_the_pending_call_leave_no_seat() {
     let stall_b = Stall::at("OnGhostCalling");
-    let mut rig = rig_on(NO_BODY, ghost("A"), stalled("B", &stall_b));
+    let mut rig = rig_on(ghost("A"), stalled("B", &stall_b));
     let (a, b) = pair(&mut rig);
     let mut peak = 0;
 
@@ -422,7 +420,7 @@ fn a_switch_booting_first_makes_the_pending_call_leave_no_seat() {
 fn a_switch_to_the_default_and_a_return_to_the_default_leave_the_default_on_one_seat() {
     for a_first in [true, false] {
         let (stall_a, stall_b) = (Stall::at("OnGhostChanging"), Stall::at("OnGhostChanging"));
-        let mut rig = rig_on(NO_BODY, stalled("A", &stall_a), stalled("B", &stall_b));
+        let mut rig = rig_on(stalled("A", &stall_a), stalled("B", &stall_b));
         let (a, b) = pair(&mut rig);
         let mut peak = 0;
         let (first, second, first_stall, second_stall) = if a_first {
@@ -494,7 +492,7 @@ fn a_switch_to_the_default_and_a_return_to_the_default_leave_the_default_on_one_
 /// 断られて既定へ戻る。
 #[test]
 fn a_held_switch_whose_target_was_called_meanwhile_falls_back_when_resumed() {
-    let mut rig = rig_on(NO_BODY, ghost("A"), ghost("B"));
+    let mut rig = rig_on(ghost("A"), ghost("B"));
     let (a, b) = pair(&mut rig);
     hold_switch_to_x(&mut rig, a);
     let mut peak = 0;
@@ -554,7 +552,7 @@ fn hold_switch_to_x(rig: &mut SwitchRig, seat: GhostSeatId) {
 #[test]
 fn another_seat_that_goes_down_first_is_not_held_for_the_asking_seat() {
     let stall_a = Stall::at("OnGhostChanging");
-    let mut rig = rig_on(NO_BODY, stalled("A", &stall_a), ghost("B"));
+    let mut rig = rig_on(stalled("A", &stall_a), ghost("B"));
     let (a, b) = pair(&mut rig);
     hold_switch_to_x(&mut rig, a);
     let inbox = subscribe(&mut rig.world);
@@ -601,7 +599,7 @@ fn another_seat_that_goes_down_first_is_not_held_for_the_asking_seat() {
 /// A の切り替えが降ろした後の待ちで止まっている間に B が切り替えても、B はその場で起き、待ちを解いた A も起きる。
 #[test]
 fn a_held_switch_survives_another_seats_switch() {
-    let mut rig = rig_on(NO_BODY, ghost("A"), ghost("B"));
+    let mut rig = rig_on(ghost("A"), ghost("B"));
     let (a, b) = pair(&mut rig);
     hold_switch_to_x(&mut rig, a);
     let mut peak = 0;
@@ -641,7 +639,7 @@ fn a_held_switch_survives_another_seats_switch() {
 /// 1 体だけのとき、切り替えも切り替え先の失敗からの既定への戻しも、二重の断りを通らずに今のとおり進む。
 #[test]
 fn with_one_seat_a_switch_and_a_return_to_the_default_refuse_nothing() {
-    let mut rig = rig_on(NO_BODY, ghost("A"), ghost("B"));
+    let mut rig = rig_on(ghost("A"), ghost("B"));
     rig.boot("A");
     let mut peak = 0;
     assert!(

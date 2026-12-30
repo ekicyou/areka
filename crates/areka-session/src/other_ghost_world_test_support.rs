@@ -11,7 +11,6 @@ use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::AppExit;
 
-use crate::body_systems::NO_BODY;
 use crate::ghost_seats_pair_switch_test_support::{
     FakeSwitchLines, put_fake_switch_lines_for_test,
 };
@@ -40,7 +39,7 @@ pub(crate) fn world_with(names: &[&str]) -> (World, Vec<Seat>) {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, NO_BODY);
+    register_systems(&mut world);
     let root = BasewareRoot::new(PathBuf::from("other_ghost_world_test_support/root"));
     world.insert_resource(boot_context(&root, names[0]));
     let seats = names.iter().map(|name| seat(&mut world, name)).collect();

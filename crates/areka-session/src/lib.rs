@@ -137,9 +137,6 @@ pub(crate) mod other_ghost_raise;
 /// 喋り始め・喋り終わりの知らせ。
 pub(crate) mod other_ghost_talk;
 
-/// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
-pub mod body_systems;
-
 /// 起動窓と起動の直後の結線のシーム。
 pub mod boot_seam;
 
@@ -174,6 +171,8 @@ pub mod ghost_seats_pair_readme_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_switch_test_support;
 
+#[cfg(test)]
+mod boot_switch_notices_tests;
 #[cfg(test)]
 mod crash_report_tests;
 #[cfg(test)]

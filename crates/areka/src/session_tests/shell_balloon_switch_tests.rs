@@ -91,7 +91,6 @@ fn rig(label: &str) -> Rig {
 
     let mut world = World::new();
     world.init_resource::<Schedules>();
-    world.insert_resource(crate::BODY_SYSTEMS);
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
         roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,

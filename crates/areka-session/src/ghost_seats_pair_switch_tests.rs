@@ -11,7 +11,6 @@ use bevy_ecs::world::World;
 use wintf::AppExit;
 
 use super::{FakeSwitchLines, put_fake_switch_lines_for_test};
-use crate::body_systems::NO_BODY;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_session::register_systems;
 use crate::ghost_switch_test_support::boot_context;
@@ -27,7 +26,7 @@ fn world() -> World {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, NO_BODY);
+    register_systems(&mut world);
     let root = BasewareRoot::new(PathBuf::from("ghost_seats_pair_switch_tests/root"));
     world.insert_resource(boot_context(&root, "Alpha"));
     world

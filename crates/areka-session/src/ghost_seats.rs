@@ -1,6 +1,8 @@
 //! ゴーストの席の表（席ごとのセッション）と、席を据える・降ろす手続き。
 
 use areka_ghost::same_folder_name;
+use areka_ghost::sink::BootKey;
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_current::{CurrentGhost, GhostSeatCurrent};
 use areka_interface::seat_ghost::{SeatGhost, seat_ghost};
 use areka_kanade::CloseReason;
@@ -225,11 +227,19 @@ pub(crate) fn rewrite_seat_names(world: &mut World, seat: GhostSeatId) {
     }
 }
 
+/// 席を据えたときの結線の移し（入力の結線 → 説明書の順）。終えたら席を据えたことを知らせる。
+/// `boot` は席の実行系の起動の鍵（実行系の無い席は `None`）。
+pub(crate) fn bind_seat_wiring(world: &mut World, seat: GhostSeatId, boot: Option<BootKey>) {
+    areka_input::seat_route::bind_pending_input(world, seat);
+    crate::readme::bind_pending_readme(world, seat);
+    tell(world, LayerNotice::SeatBound { seat, boot });
+}
+
 pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: GhostSession) {
     if let Some(wiring) = session.seated.take_runtime_wiring() {
         put_in_seat_map(world, seat, wiring);
     }
-    crate::body_systems::bind_seat_wiring(world, seat, session.ghost.boot());
+    bind_seat_wiring(world, seat, session.ghost.boot());
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     crate::ghost_swap::gate::bind_pending(world, seat);
     store_session(world, seat, session);

@@ -150,7 +150,7 @@ struct ContextRig {
     _temp: TempPath,
 }
 
-/// 起動の文脈と本体の口の束を据えてから偽の kanade の席を置いた World（窓口が要求を受け付ける）。
+/// 起動の文脈を据えてから偽の kanade の席を置いた World（窓口が要求を受け付ける）。
 fn context_rig(label: &str) -> ContextRig {
     let temp = TempPath::new(label);
     let root = BasewareRoot::new(temp.path().to_path_buf());
@@ -161,7 +161,6 @@ fn context_rig(label: &str) -> ContextRig {
         temp.path(),
         &root,
     ));
-    world.insert_resource(crate::BODY_SYSTEMS);
     let (tx, kanade) = mpsc::channel();
     seat_for_test(&mut world, GhostSession::for_test(Some(tx), ghost().root));
     ContextRig {

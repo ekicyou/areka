@@ -244,7 +244,6 @@ pub(crate) fn routes(world: &mut World, ghost: GhostRoute, balloon: BalloonRoute
     current.0.balloon.route = balloon;
 }
 
-mod body_systems_tests;
 mod boot_config_balloon_tests;
 mod boot_config_copy_tests;
 mod boot_config_input_tests;
@@ -266,6 +265,7 @@ mod readme_body_tests;
 mod readonly_body_tests;
 mod readonly_run_tests;
 mod readonly_sites_tests;
+mod register_body_order_tests;
 mod reload_tests;
 mod session_end_deadline_body_tests;
 mod session_end_tests;

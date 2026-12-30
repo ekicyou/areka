@@ -33,7 +33,6 @@ pub(super) fn board(world: &World) -> MutexGuard<'_, Board> {
 /// 窓（HWND は偽）と門を持つ席が並ぶ、交代モードが切の World。
 pub(super) fn off_with<const N: usize>(names: [&str; N]) -> (World, [Seat; N]) {
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));
-    world.insert_resource(crate::body_systems::NO_BODY);
     world.init_resource::<SeatClosing>();
     let seats = names.map(|name| seat(&mut world, name));
     (world, seats)

@@ -50,7 +50,7 @@ fn body_world() -> World {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, crate::BODY_SYSTEMS);
+    register_systems(&mut world);
     register_body(&mut world);
     world
 }

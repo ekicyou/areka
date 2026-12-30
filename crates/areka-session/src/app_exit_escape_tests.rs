@@ -150,7 +150,7 @@ fn escape_closes_every_window_after_register_systems() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(wintf::AppExit::new());
-    crate::ghost_session::register_systems(&mut world, crate::body_systems::NO_BODY);
+    crate::ghost_session::register_systems(&mut world);
 
     world.spawn(GhostWindowMarker {
         seat: areka_placement::seat::GhostSeatId::FIRST,

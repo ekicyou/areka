@@ -228,7 +228,7 @@ fn main() -> Result<()> {
     })?;
 
     // 系の登録（プロセスに 1 回・ここ 1 か所）。kanade の知らせの channel は起動ごとに作られ、受信端は席が持つ。
-    ghost_session::register_systems(app.world().borrow_mut().world_mut(), BODY_SYSTEMS);
+    ghost_session::register_systems(app.world().borrow_mut().world_mut());
     body_register::register_body(app.world().borrow_mut().world_mut());
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
     roots::install(app.world().borrow_mut().world_mut());
@@ -417,10 +417,6 @@ fn main() -> Result<()> {
         told
     })
 }
-
-/// 集めた層から本体へ向かう口（`register_systems` へ渡す）。
-pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
-    areka_session::body_systems::BodySystems {};
 
 /// `run()` の結果を受けて後始末へ進む判断。
 ///
