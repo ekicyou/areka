@@ -1,5 +1,7 @@
 # 設計の検証: desktop-change-events
 
+> この報告の後、重大な 3 件と小さい 9 件を `design.md` に反映した（2026-12-30）。下の指摘は反映の前の設計についてのものである。検証のやり直しはしていない。
+
 - 対象: `design.md`・`requirements.md`・`research.md`（2026-12-30）
 - 照らした相手: 今のコード、`system-property-values`（以下 SPV）と `os-state-events`（以下 OSE）の `design.md`、Microsoft の文書
 - 判定: **GO（条件付き）**。下の重大な指摘 3 件を `design.md` に反映してから、タスクを作る。
