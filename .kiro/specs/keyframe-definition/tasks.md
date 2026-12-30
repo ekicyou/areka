@@ -24,7 +24,7 @@
   - _Requirements: 4.7_
 
 - [ ] 2. 読み手: キーフレームの行を写す
-- [ ] 2.1 (P) 字句の段で行の番号と原文を残し、キーフレームの見出しを選べるようにする
+- [x] 2.1 (P) 字句の段で行の番号と原文を残し、キーフレームの見出しを選べるようにする
   - 閉じたブレスごとに、見出しと本体の行の番号・原文を、今のトークンとは別の並びで返す
   - ツールチップのブレスの転記もこの並びから原文を読み、トークンの原文の欄（`raw`）を無くす。転記の結果は変えない
   - `keyframe.` で始まる見出しを、英字の大小を区別せずに、読めるブレスの名前に足す
@@ -285,3 +285,9 @@
   - _Boundary: steering, element-keyframe-motion brief_
   - _Dispatch: mechanical — 書く中身は設計に在る_
   - _Requirements: 12.5, 15.1_
+
+## Implementation Notes
+
+- 2.1: `parse_all` は `BraceLines` の並びを `Token::Brace` ごとに 1 つ進める。2.3 は `brace_lines.next()` を 1 度だけ束縛し、ツールチップの転記と分け合う。`BraceLines::heading` の未使用の警告は、2.3 で消えることを確かめる。
+- 1.1: `unused dependency dola` の警告は、3.1 で消えることを確かめる。
+- full suite: left to /kiro-complete

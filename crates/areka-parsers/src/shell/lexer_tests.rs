@@ -11,7 +11,7 @@
 //! ここでは検証しない（ドット付きキーは CSV 1 フィールドとして丸ごと保持されること
 //! のみ確認する）。
 
-use super::lexer::{Token, lex};
+use super::lexer::{Token, lex, lex_with_lines};
 
 /// 欄の列を `Vec<String>` で作る。
 fn fields(items: &[&str]) -> Vec<String> {
@@ -23,7 +23,6 @@ fn brace(header: &[&str], body: &[&[&str]]) -> Token {
     Token::Brace {
         header: fields(header),
         body: body.iter().map(|line| fields(line)).collect(),
-        raw: Vec::new(),
     }
 }
 
@@ -263,5 +262,76 @@ x,1
             ),
             brace(&["foo"], &[&["x", "1"]]),
         ],
+    );
+}
+
+/// `keyframe.` で始まる名は英字の大小を問わず見出しに選び、`{` との間の行はコメントとして捨てる。
+#[test]
+fn keyframe_heading_is_picked_over_lines_before_the_brace() {
+    for heading in ["keyframe.hop1", "Keyframe.hop1"] {
+        let input = format!("{heading}\n// 注\n跳ねる\n{{\ntarget,offset\n}}\n");
+        assert_eq!(
+            lex(&input),
+            vec![brace(&[heading], &[&["target", "offset"]])],
+            "{heading}"
+        );
+    }
+}
+
+/// 閉じたブレスごとに、見出しと本体の行の番号と原文が登場順に並ぶ。`}` を補ったブレスでも本体と
+/// 1 対 1 で並び、閉じていないブレスの分は出ない。
+#[test]
+fn closed_braces_keep_line_numbers_and_original_text() {
+    let input = "\
+charset,UTF-8
+}
+ Keyframe.hop1 , x
+// 注
+跳ねる
+{
+  frame,0%,a, b.png\u{3000}
+
+// 注
+time , 600ms
+surface1
+メモ
+{
+element0,overlay, b.png,0,0
+}
+surface2
+{
+}
+surface3
+{
+x,1
+";
+    let (tokens, lines) = lex_with_lines(input);
+    assert_eq!(tokens, lex(input));
+    let bodies: Vec<_> = tokens
+        .iter()
+        .filter_map(|token| match token {
+            Token::Brace { header, body } => Some((header.join(","), body.len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            ("Keyframe.hop1,x".to_string(), 2),
+            ("surface1".to_string(), 1),
+            ("surface2".to_string(), 0),
+        ]
+    );
+    let lines: Vec<_> = lines.into_iter().map(|l| (l.heading, l.body)).collect();
+    assert_eq!(
+        lines,
+        [
+            (
+                (3, "Keyframe.hop1 , x"),
+                vec![(7, "frame,0%,a, b.png"), (10, "time , 600ms")]
+            ),
+            ((11, "surface1"), vec![(14, "element0,overlay, b.png,0,0")]),
+            ((16, "surface2"), vec![]),
+        ]
     );
 }

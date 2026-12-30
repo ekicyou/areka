@@ -1,6 +1,6 @@
 //! 公開 facade（parse・parse_all）— 1 回の字句分けから 7 つの結果と崩れを返す純粋関数。
 //!
-//! デコード済みの surfaces.txt 文字列を 1 回だけ字句に分け（`lexer::lex`）、閉じたブレスの列を
+//! デコード済みの surfaces.txt 文字列を 1 回だけ字句に分け（`lexer::lex_with_lines`）、閉じたブレスの列を
 //! 画像の読み手（`decode::decode_token` → `Shell`）・箱・描けない行・cursorブレス・tooltipブレスの転記へ 1 本の輪で渡し、
 //! 字句の段の崩れと読みで飛ばした記述子（`decode::Reading`）を登場順の `ShellIssue` へ集める。
 //! 状態も I/O も持たず、記録も出さない（記録は読み込む側・依存方向 `model ← lexer ← decode ← parse`）。
@@ -15,7 +15,7 @@ use super::boxes::{BoxDefinition, transcribe_block};
 use super::cursor::{CursorBrace, cursor_brace};
 use super::decode::{Reading, decode_token, empty_shell};
 use super::lender::LentText;
-use super::lexer::{Token, lex};
+use super::lexer::{Token, lex_with_lines};
 use super::model::{Shell, ShellIssue};
 use super::tooltip::{TooltipBrace, tooltip_brace};
 use super::undrawn::{ElementLine, undrawn_lines};
@@ -43,7 +43,8 @@ pub struct ShellText {
 
 /// デコード済み surfaces.txt 文字列を 1 回だけ字句に分け、7 つの結果と崩れを返す純粋関数（失敗しない）。
 pub fn parse_all(input: &str) -> ShellText {
-    let tokens = lex(input);
+    let (tokens, brace_lines) = lex_with_lines(input);
+    let mut brace_lines = brace_lines.iter();
     let mut shell = empty_shell();
     // 画像の側の読み（崩れは返す）と、同じ上限で見出しを読む箱の側の読み（崩れは捨てる＝記録は 1 回）。
     let mut reading = Reading::with_lent();
@@ -56,11 +57,15 @@ pub fn parse_all(input: &str) -> ShellText {
     for token in &tokens {
         decode_token(&mut shell, token, &mut reading);
         match token {
-            Token::Brace { header, body, raw } => {
+            Token::Brace { header, body } => {
                 boxes.extend(transcribe_block(header, body, &mut box_reading));
                 undrawn_lines(header, body, &mut undrawn, &mut image_elements);
                 cursor_braces.extend(cursor_brace(header, body));
-                tooltip_braces.extend(tooltip_brace(header, raw));
+                tooltip_braces.extend(
+                    brace_lines
+                        .next()
+                        .and_then(|lines| tooltip_brace(header, lines)),
+                );
             }
             Token::TopLevel(_) => {}
             Token::Unclosed { heading, line } => reading.issues.push(ShellIssue::UnclosedAtEnd {
