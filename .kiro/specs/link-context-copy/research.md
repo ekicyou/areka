@@ -267,3 +267,86 @@
 
 - `kiro-validate-gap` の手順と `rules/gap-analysis.md` の枠組みで書いた。要件は未承認だが、分析は先に進めた。
 - 次は要件の討議（`/kiro-requirements-discussion link-context-copy`）で 7 章と、8 章の 1・4・6・7・10 を決め、その後 `/kiro-design link-context-copy` へ進む。
+
+---
+
+# 設計の段の調べ（2026-12-30）
+
+Linux の上でコードと文書を読んだだけで、ビルドも実行もしていない。上のギャップ分析は要件の承認の前に書いたもので、7 章の 4 件は、その後の `requirements.md` に反映されている。
+
+## Summary
+
+- **Feature**: `link-context-copy`
+- **Discovery Scope**: Extension（light discovery）
+- **Key Findings**:
+  - 箱の横取りは、押下の受け手が真を返すだけで足りる。`by_box` の控え・右ダブルクリックを預からないこと・クリックを送らないことが、今の道でそろう。
+  - コピーのメニューは、`ReadyMenu` を `reactor_show::begin` へ渡せば、照会を通らずに今の門・旗・WinUI3 と Win32 の分かれ道に乗る。
+  - 1・2 段目を `areka-input` から呼ぶには、行き先の規則を `areka-runtime` へ下ろす必要がある。`script_body` と台本の読みの両方に依存する一番下の層である。
+
+**使ったスキルと手引き**: `kiro-spec-design`（`design-principles`・`design-discovery-light`・`design-synthesis`・`design-review-gate`）と `japanese-writing`。Win32 の関数の決まりは Microsoft Learn の検索で確かめた。
+
+## Research Log
+
+### `PeekMessageW` で閉じた押下を取り除けるか
+
+- **Context**: 3 章 a の「押下が `TrackPopupMenuEx` の戻った後に届く」が当たっていたときの直し方。
+- **Sources Consulted**: Microsoft Learn の `PeekMessageW`、`areka/src/menu/{trigger,win32}.rs`、`wintf/src/ecs/window_proc/mouse_click.rs`、`wintf-winmsg-executor/src/lib.rs`。
+- **Findings**:
+  - 範囲を絞って呼べば、先に積まれた通知より前に入力のメッセージを取れる。`hWnd` が null なら、呼んだスレッドの全部の窓が対象になる。
+  - `WM_QUIT` は範囲に関わらず取れる。areka の見張りとメッセージループは `WM_QUIT` を使うので、取れたら積み直す必要がある。
+  - 普通のメッセージループでは、積まれた通知が入力より先に配られる。刻みが先に走りうるので、「門を 1 刻み残す」だけでは、残った押下を確実には捨てられない。
+- **Implications**: 仮の答えでは、門を延ばすより、押下を取り除く方を選ぶ。`hold` の決まりは変えずに済む。
+
+### クリップボードの持ち主とメモリ
+
+- **Sources Consulted**: Microsoft Learn の `OpenClipboard`・`EmptyClipboard`・`SetClipboardData`・Clipboard Operations。
+- **Findings**: 持ち主が null だと `EmptyClipboard` の後の `SetClipboardData` が失敗する。渡すメモリは `GMEM_MOVEABLE` で取り、成功した後は OS の持ち物になる。別の窓が開いている間は `OpenClipboard` が失敗する。
+- **Implications**: タスクバーのボタンの窓を持ち主にする。開くことだけを何回か試す。COM の部屋の決まりは、この 4 つの文書に書かれていない。主スレッドから動くことは Windows で測る（design の W2）。
+
+### 離しの受け手を付ける順
+
+- **Sources Consulted**: `crate-tangle-interface/design.md`（「知らせにしないもの」「受け手の系と登録」）、`click-wait-tag/design.md`（BalloonRelease）、`areka-session/src/ghost_session.rs:333-335`。
+- **Findings**: 着地の後は、メニューが `SeatWindowsChanged` を受けて `attach_release_handlers` を呼び、areka-input の受け手より後に走る。今のコードでは、`after_char_pointer` が普通のバルーンの差し込みより前に呼ばれる。
+- **Implications**: 本体の包み 1 つだけを付け、`click-wait-tag` の受け手は包みの中から呼ぶ。
+
+### 移すファイルを引く所
+
+- **Findings**: `destination.rs`（246 行）とテスト（460 行）を引くのは、`areka-session` の `readme.rs`・`readme/{opener,readme_cue}.rs` と、そのテスト 6 本だけである。パスを挙げる文書は `doc/compat-architecture.md`（2 行）・網羅台帳 `sakura-script.toml`（6 か所）・`structure.md`（1 か所）である。
+
+## Architecture Pattern Evaluation
+
+5 章の案 A・B・C と M1・M2 と K1〜K3 を比べ、**C・M1・K1** を選んだ。知らせ（4 章の形 1）は、`LayerNotice` の変種を足すことになり、本体の包みが下へ聞けば要らないので使わない。
+
+## Design Synthesis
+
+- **Generalization**: 「離した時にコピーする」と「止まった時に見せる」は、どちらもリンクの行き先を引く。引数を種類・ID・引数の 3 つに絞った `link_targets` を共有し、題を足す分だけを `copy_candidates` に分けた。
+- **Build vs. Adopt**: メニュー・当たり・行き先の規則・字の数えは今ある物を使う。新しく書くのは、控え、決め方、クリップボードの口だけである。`areka-reactor` の `copy_to_clipboard` は、Runtime の無い PC で動くスレッドが無いので使わない。
+- **Simplification**: 専用のメニューの出し方・新しい枠・知らせの変種・クリップボードのトレイトを作らない。差し替え口は `MenuDesk` の関数 1 つにした。
+
+## Design Decisions
+
+### Decision: 行き先の規則を `areka-runtime` へ移す
+- **Alternatives Considered**: `areka-session` に残し、離した時に本体が全部を決める／`areka-input` へ移す（依存の行が増える）。
+- **Selected Approach**: `areka-runtime` へ移す。
+- **Rationale**: 箱では、題が空のリンクの右クリックを今の道へ流すかを、押した時に決める必要がある。残す案では、クリック・預かり・メニューの 3 か所を離した時に別々に止めることになり、`balloon-link-hover` でもう 1 度移すことになる。
+- **Trade-offs**: 中身を変えない移動が約 700 行増える。
+
+### Decision: 控えはプロセスに 1 つ
+- **Alternatives Considered**: `MouseWiring`（席ごと）に持つ。
+- **Rationale**: 別の席の窓の上で離したときも、右クリックメニューを出さない（要件 2.2）。
+- **Follow-up**: areka の外で離すと控えが残る。design の Risks 1 に書いた。
+
+### Decision: 閉じる押下は測ってから直す
+- **Rationale**: 要件 3.7。仮の答えと、違ったときに変える所を design の「閉じる押下」の表に書いた。どの答えでも部品の構成は変わらない。
+
+## Design Review Gate
+
+- 機械の確かめ: 要件の番号 38 個が全部、追跡の表に在る。境界の 4 つの節とファイルの表は埋まっている。部品は全部ファイルの表に在る。
+- 直し 1 回: 門の取っ手を残す場合に次のメニューと重なる点、文書の表のあいまいな行、テストの行数。
+- 結果: 通過。要件の抜けと矛盾は見つからなかった。
+
+## References
+
+- [PeekMessageW](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-peekmessagew)
+- [OpenClipboard](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-openclipboard)・[EmptyClipboard](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-emptyclipboard)・[SetClipboardData](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setclipboarddata)
+- [Clipboard Operations](https://learn.microsoft.com/windows/win32/dataxchg/clipboard-operations)
