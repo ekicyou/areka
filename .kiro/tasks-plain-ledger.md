@@ -21,7 +21,14 @@ prompt は「Skill ツールで `kiro-spec-tasks` を、引数 `<名> -y` で実
 後処理: 変えてよいのは .kiro/specs/<名>/ の中だけ。実装はしない。コミットして自分のブランチへ push し、main への文書だけの PR を REST（gh api）で開く。題は「docs(<名>): タスク分解をやり直す」。マージはしない。PR の番号・head の SHA・タスクの本数を send_message で session_id "@parent" へ日本語で短く送る。
 ```
 
-sakura-embed-directive は、起動の前に、隣の 3 本（talk-flow-tags・backlog-canon-store・balloon-image-layer）の決めを設計へ足すかを決める。
+sakura-embed-directive は第 2 陣で起動する。子への背景の文に「スキルを始める前に、`design.md` の「ほかの spec とのつなぎ方」の表の `talk-flow-tags` の行を、次の 4 行に置き換えてコミットする」と、次の 4 行を足す。
+
+```
+| `talk-flow-tags`（設計済み） | `\_s` の組・`\_n`・`\![set,autoscroll,disable]` は継ぎ目で引き継ぐ。`SeamState` に `speakers` を足す。形とテストは、あちらの `design.md` の「相手の文書へ足す文」のとおり。`\__w` の基準の時刻だけは、続きのトークの始まりで振り出しに戻る。§8 に正典と違う点として書く | 引き継ぎは後に実装する側。`\__w` の文書は本 spec |
+| `backlog-canon-store`（設計済み） | 続きは、元の 1 本と同じ項目に貯め、`\__v` の区間も持ち越す。あちらの受け口が `talk_continues` で書きかけの状態を預け、続きの `meta.seam` の `of` で引き取る。`SeamState` に欄は足さない。形と例は、あちらの `design.md` の「ほかの spec との順」のとおり | 後に実装する側 |
+| `balloon-image-layer`（設計済み） | 続きをすぐ始める道でも、`start_main` で画像の支度を頼む。`is_ready` が偽なら、起点を押さず `advance_to_last_tick` も呼ばずに、次の刻みへ回す。あちらの `design.md` の「ほかの設計との合わせ方」のとおり | 後に実装する側 |
+| `sstp-receive`（設計とタスクは承認済み・未実装） | 続きの台詞へ、元の台詞の種類の語を `notranslate` を除いて写す。返事でレベルが下がっても、語は変えない。形は、あちらの `design.md` のこの spec へ足す文のとおり | 後に実装する側 |
+```
 
 ## 一覧（43 本）
 
