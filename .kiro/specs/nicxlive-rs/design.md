@@ -627,7 +627,7 @@ stateDiagram-v2
 
 **Responsibilities & Constraints**
 
-- `src/raw.rs` は `tools/nicxlive-bindings.ps1` が `bindgen-cli`（版を道具の中に固定）で作る。指定は `--use-core`・`--allowlist-function 'nicx_.*'`・`--allowlist-type 'Nicx.*'`・`--allowlist-var 'NICX_.*'`・`--no-doc-comments`・`--merge-extern-blocks`・`--rust-edition 2024` と、Clang への `-x c -std=c11 --target=x86_64-pc-windows-msvc -ffreestanding` である。的を固定するので、Windows でも Linux でも同じ出力になる。
+- `src/raw.rs` は `tools/nicxlive-bindings.ps1` が `bindgen-cli`（版を道具の中に固定）で作る。指定は `--use-core`・`--allowlist-function 'nicx_.*'`・`--allowlist-type 'Nicx.*'`・`--allowlist-var 'NICX_.*'`・`--no-doc-comments`・`--merge-extern-blocks`・`--rust-edition 2024`・`--rust-target 1.85`（bindgen の既定の的 1.82 には 2024 edition が無い）と、Clang への `-x c -std=c11 --target=x86_64-pc-windows-msvc -ffreestanding` である。的を固定するので、Windows でも Linux でも同じ出力になる。
 - bindgen は、構造体ごとの大きさ・整列・欄ごとの位置の照合を定数の式として出す。構造体の配置が的に依らないので、この照合は 4 つの的のどれでもコンパイルの時点で効く。
 - 道具は `raw.rs` の先頭に、ヘッダーの指紋（`nicx_shim.h` のバイト列の FNV-1a 64 ビット）の定数を書く。`lib.rs` は、`include_bytes!` で読んだヘッダーの指紋をコンパイルの時点で計算し、定数と違えばコンパイルを失敗させる。libclang の無い机でも、ヘッダーを直して束縛を作り直していない状態は赤になる。
 - `lib.rs` は `mod raw;` と `pub use raw::*;` で口を出す。モジュールの名前に `bindings` を使わない。`raw.rs` は 1,000 行に収める（下書きのヘッダーで 488 行）。道具は、超えたら失敗する。

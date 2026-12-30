@@ -137,7 +137,7 @@
   - _Requirements: 14.10, 14.12_
 
 - [ ] 5. shim の全部と生の束縛を作る
-- [ ] 5.1 束縛を作り直す道具と生の束縛、ヘッダーの指紋の照合を作る
+- [x] 5.1 束縛を作り直す道具と生の束縛、ヘッダーの指紋の照合を作る
   - 束縛を作り直す机に `bindgen-cli` 0.73.2 と libclang を入れる。道具は版を確かめ、無ければ入れ方の 1 行を出して失敗する
   - `tools/nicxlive-bindings.ps1` が、shim のヘッダーから生の束縛（`src/raw.rs`）を、設計の RawBindings の指定（的を `x86_64-pc-windows-msvc` に固定した C11 の読み）で作る。先頭にヘッダーの指紋（FNV-1a 64 ビット）の定数を書き、1,000 行を超えたら失敗する。`-Check` は作り直して今の束縛と比べる
   - `nicxlive-sys` は束縛を `raw` の名前のモジュールで公開し、ヘッダーの指紋をコンパイルの時点で計算して、束縛の定数と違えばコンパイルを失敗させる。`build.rs` は bindgen を呼ばず、依存にも bindgen を足さない
@@ -525,3 +525,8 @@
   - **M9: 同じ**。`windows-2025` の 6 ジョブと、直近の `crates-io.yml`（`windows-latest`・v0.4.3・回 52438203092）は、どちらも `Image: windows-2025-vs2026`・`Version: 20261213.340.1`。8.2 で公開の段の名札は替えない。
 - **4.1 モデルの一覧の形**: `models.tsv` は見出し行の無い 4 行で、列（名前・バイト数・SHA-256・URL）はタブで区切る。`Arch Chan Model.inp` は名前に空白を含む。5 つのモデルのライセンスは 2026-12-31 に出どころで読み直した。`ada-static.inx` の根拠は、設計のとおりリポジトリ全体の BSD-2-Clause だけである。
 - **4.2 取り寄せの道具で残る確かめ**: Linux では、CI の `linux-x64` に取り寄せの段を足した回で初めて走る（`-SelfTest` もそこで回せる）。https から http への転送の拒否は curl の指定だけで守り、本物の転送では試していない。SHA-256 が合ってもバイト数が一覧と違えば、一覧の誤りとして `FAILED` にする。取り寄せた 4 つは `target/puppet-models/` に在る。
+- **5.1 束縛の道具の動かし方**（この PC）: 道具は `target/` の下だけに在る。プロセスの環境だけで、`PATH` の先頭に `<ワークツリー>\target\bindgen-tool\bin`、`LIBCLANG_PATH` に `<ワークツリー>\target\libclang\lib`（絶対パス）を置いて `tools/nicxlive-bindings.ps1` を回す。
+  - 設計の指定だけでは bindgen 0.73.2 が 2024 edition を断るので、`--rust-target 1.85` を足した（`design.md` も直した）。
+  - Windows のヘッダーを使わずに作っても出力は同じだった。Linux と rustfmt 1.99.0 での一致は 5.7 で確かめる。
+  - 5.7 の Linux のジョブは Rust を `--profile minimal` で入れるので、`rustfmt` も足す。
+  - ヘッダーに構造体を足したら、`nicx_layout` と `layout_test` の両方へ足す。どちらにも足し忘れると、テストは気づかない。
