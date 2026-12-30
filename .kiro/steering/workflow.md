@@ -210,7 +210,7 @@ requirements → design → tasks → implementation → completed
 
 各フェーズ移行時に進捗を確認し、完了時は `/kiro-complete` を実行。フェーズはすべて**同一のワークツリーブランチ**上で進行し、`main` への統合は完了時のPRに一本化する。
 
-ウェーブの回し方（2026-10-23〜）: `/kiro-next`（棚卸・次のウェーブを組む）→ `/kiro-wave`（Opus の spec を 1 本 1 セッションで `/kiro-start`。タスク分解まで `main` に入っている spec は `/kiro-validate-design` で今のコードとのずれを直してから `/kiro-impl`。Fable の spec は警告して外し、開発者が Fable のセッションで打つ）→ 各 spec が上のフローを辿る。
+ウェーブの回し方（2026-10-23〜）: `/kiro-next`（棚卸・次のウェーブを組む）→ `/kiro-wave`（Opus の spec を 1 本 1 セッションで `/kiro-start`。タスク分解まで `main` に入っている spec は `/kiro-validate-design` で今のコードとのずれを直してから `/kiro-impl`。Fable の spec は警告して外し、開発者が Fable のセッションで打つ。クラウドでは、起こしたセッションを子のまま切り離さず、Fable の spec には何もしない待機用の子セッションを開く）→ 各 spec が上のフローを辿る。
 
 ---
 Document patterns, not every workflow variation.
