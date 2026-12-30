@@ -586,6 +586,7 @@ mod tests {
         "actor_box_tree_tests.rs",
         "actor_box_tests.rs",
         "actor_choice_contract_tests.rs",
+        "actor_choice_marker_tests.rs",
         "actor_choice_settle_tests.rs",
         "actor_clear_atomicity_tests.rs",
         "actor_decoration.rs",

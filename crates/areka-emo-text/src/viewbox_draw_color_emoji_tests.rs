@@ -8,8 +8,8 @@ use crate::bindings::{
     D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
 };
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
-use crate::choice::test_support::{filled, hover_paints, span};
-use crate::choice::{ResolvedChoiceStyle, annotate_lines, decorate_canvas, line_bands};
+use crate::choice::test_support::{filled, hover_paints, span, square_fill};
+use crate::choice::{annotate_lines, decorate_canvas, line_bands};
 use crate::color::ChoicePaint;
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont};
 use crate::layout::{PositionedGlyph, WrapPlan};
@@ -361,10 +361,7 @@ fn undisplayed_spaces_leave_underlines_and_bands_pixel_identical() {
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗")
         .clone();
-    let hover = ResolvedChoiceStyle::SquareFill {
-        fill: (105, 25, 25),
-        text: (255, 255, 255),
-    };
+    let hover = square_fill();
 
     let mut shoot = |mode: WritingMode,
                      text: &str,
@@ -427,7 +424,7 @@ fn undisplayed_spaces_leave_underlines_and_bands_pixel_identical() {
             canvas = decorate_canvas(
                 canvas,
                 &annotate_lines(&lines, &[span(0, 0..glyphs)]),
-                &hover_paints(1, Some(0), hover, font.color),
+                &hover_paints(1, Some(0), hover),
                 &region,
                 mode,
                 &line_bands(&lines, mode, &metrics),

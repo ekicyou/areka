@@ -27,10 +27,12 @@
 use areka_parsers::balloon::{BalloonCursor, CursorColor};
 
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
-use crate::color::ChoicePaint;
+use crate::color::{
+    ChoicePaint, CursorText, MarkerDef, MarkerFont, MarkerMethod, MarkerShape, Rgb,
+};
 use crate::layout::{GlyphMetrics, LineRect, PositionedLine};
 use crate::region::{ScaleContract, TextRegion};
-use crate::state::ChoiceSpan;
+use crate::state::{ChoiceSpan, SpanKind};
 use crate::writing::WritingMode;
 
 /// 行×選択肢セグメント注釈（配置済み行へのスパン写像・折返し跨ぎは行ごと分割）。
@@ -478,28 +480,23 @@ pub fn glyph_cells(
 
 /// 選択肢の列と 1:1 の、印を描く結果（純粋）。
 ///
-/// `hover` の選択肢だけが `style.paint(default_font_color)` の塗りと文字の色を持ち、ほかは空。
-/// [`NoMarker`](ResolvedChoiceStyle::NoMarker) は hover でも空。`style`→`paint` の正規化
-/// （Invert の `255−c` 式含む）はこの一点で行う。
+/// `hover` の範囲は種類を問わず選択中の定義の値、ほかの選択肢は非選択中の定義の値に、それぞれの
+/// 上書きを重ねる。乗っていないアンカーは空。
 pub fn choice_paints(
     spans: &[ChoiceSpan],
     hover: Option<usize>,
     style: &ResolvedChoiceStyle,
-    default_font_color: (u8, u8, u8),
 ) -> Vec<ChoicePaint> {
-    let hovered =
-        style
-            .paint(default_font_color)
-            .map_or_else(ChoicePaint::default, |(fill, text)| ChoicePaint {
-                fill: Some(fill),
-                text: Some(text),
-                ..Default::default()
-            });
     spans
         .iter()
-        .map(|span| match hover == Some(span.ordinal) {
-            true => hovered,
-            false => ChoicePaint::default(),
+        .map(|span| {
+            if hover == Some(span.ordinal) {
+                style.selected.paint(&span.marker.selected)
+            } else if span.kind == SpanKind::Choice {
+                style.not_selected.paint(&span.marker.not_selected)
+            } else {
+                ChoicePaint::default()
+            }
         })
         .collect()
 }
@@ -598,94 +595,106 @@ pub fn decorate_canvas(
     canvas
 }
 
-/// ハイライトスタイル差替シーム（cursor.\* 解決＋矩形反転＋将来非正典スタイルの開放口）。
-///
-/// balloon の `cursor.*` スタイルモデル（[`BalloonCursor`]）を hover ハイライトの描画正規形へ
-/// 解決する純粋 enum。解決は
-/// [`resolve`](ResolvedChoiceStyle::resolve) が一点で行い、描画実行側は [`paint`](ResolvedChoiceStyle::paint)
-/// が返す `(塗り色, hover 文字色)` 正規形のみを読む（下流 viewbox/COM は本 enum に依存しない）。
-///
-/// `#[non_exhaustive]` により将来の非正典スタイル variant 追加を後方互換にする。
-#[non_exhaustive]
+/// ukadoc の `cursor.brush.color.*` の既定。
+const DEFAULT_SELECTED_BRUSH: Rgb = (127, 127, 0);
+
+/// 選択肢の印の定義の値（バルーン 1 つに 1 組・書かれていない項目を埋めた後）。
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ResolvedChoiceStyle {
-    /// cursor.\* 指定形（fixture 実導出）: 矩形塗り色＋hover 文字色。
-    ///
-    /// `fill`＝`cursor.brush.color`（矩形内色）・`text`＝`cursor.font.color`（hover 文字色）。
-    /// fixture 実導出形＝`SquareFill { fill: (105, 25, 25), text: (255, 255, 255) }`（square 塗り＋白文字）。
-    SquareFill {
-        /// 矩形内塗り色（`cursor.brush.color`）。
-        fill: (u8, u8, u8),
-        /// hover 文字色（`cursor.font.color`）。
-        text: (u8, u8, u8),
-    },
-    /// cursor.\* 未指定バルーンの矩形反転（正典の導出で縮退ではない）。
-    ///
-    /// [`paint`](ResolvedChoiceStyle::paint) が塗り＝バルーン既定 `font.color`・文字＝各成分 `255−c` を返す
-    /// （既定黒文字なら黒矩形＋白文字＝古典反転と同観）。
-    Invert,
-    /// `cursor.style,none`（正典・マーカー無し）。[`paint`](ResolvedChoiceStyle::paint) は `None` を返す。
-    NoMarker,
+pub struct ResolvedChoiceStyle {
+    /// 選択中（`cursor.*`）。
+    pub selected: MarkerDef,
+    /// 非選択中（`cursor.notselect.*`）。
+    pub not_selected: MarkerDef,
 }
 
 impl ResolvedChoiceStyle {
-    /// balloon `cursor.*` モデル＋バルーン既定文字色から hover ハイライトスタイルを解決する（純粋）。
+    /// バルーンの定義と普通の文字の色から、選択中と非選択中の定義の値を解く（純粋）。
     ///
-    /// 判定:
-    /// - `cursor` 不在、または cursor.\* 全キー未指定 → [`Invert`](ResolvedChoiceStyle::Invert)
-    ///   （未指定バルーン判定・縮退ではない＝warn なし）。
-    /// - `cursor.style,none` → [`NoMarker`](ResolvedChoiceStyle::NoMarker)（正典・マーカー無し）。
-    /// - `cursor.style` underline 系（`underline`／`square+underline`）→
-    ///   [`SquareFill`](ResolvedChoiceStyle::SquareFill) へ縮退（在る色を採る）。
-    /// - `cursor.style` square または style 未指定（既定 square）で他キー在り →
-    ///   [`SquareFill`](ResolvedChoiceStyle::SquareFill)（`fill=brush.color`・`text=font.color`）。
-    /// - `cursor.style` が正典の 4 つのどれでもない値 → 既定 square と同じく
-    ///   [`SquareFill`](ResolvedChoiceStyle::SquareFill)（ukadoc は知らない値の扱いを書かない）。
-    /// - `cursor.blendmethod` が ROP 系（`none` 以外）→ `none` 扱い
-    ///   （色ベース描画・variant は style 判定どおりで不変）。
+    /// - 選択中の `cursor.*` が 1 つも無ければ反転の印（塗り＝`font_color`・文字＝その補色）。
+    /// - 知らない形状は書かれていないときの形状、知らない描画方法は `none` として扱う。
+    /// - 色の欠けた成分は、選択中の塗りは 127,127,0、選択中の線は書かれた文字の色か決まった塗り、
+    ///   ほかは `font_color` の同じ成分。色の無い文字は元の色のまま。
     ///
-    /// 本メソッドは記録を出さない。縮退した元の値は [`CursorFallback::of`] が取り出し、
-    /// 警告は登録の側が置き場ごとに値が決まったときに 1 件出す
-    /// （解き直し 1 回で本メソッドは 2 回呼ばれ、置き場の名前も知らないため）。
-    ///
-    /// `default_font_color` は分岐には用いない。将来の非正典 variant がバルーン既定色を焼き込めるよう
-    /// 受けておく継ぎ目で、使う分岐が付いたらこの一文を消す。
-    pub fn resolve(cursor: Option<&BalloonCursor>, default_font_color: (u8, u8, u8)) -> Self {
-        let _ = default_font_color;
-        let Some(cursor) = cursor else {
-            return ResolvedChoiceStyle::Invert;
+    /// 記録は出さない（解き直し 1 回で 2 度呼ばれ、置き場の名前も知らない）。元の値は
+    /// [`CursorFallback::of`] が取り出し、登録の側が警告する。
+    pub fn resolve(
+        selected: &BalloonCursor,
+        not_selected: &BalloonCursor,
+        font_color: Rgb,
+    ) -> ResolvedChoiceStyle {
+        let selected = if cursor_all_unspecified(selected) {
+            let (r, g, b) = font_color;
+            MarkerDef {
+                shape: MarkerShape::Square,
+                brush: font_color,
+                font: MarkerFont::OnFill((255 - r, 255 - g, 255 - b)),
+                pen: font_color,
+                method: MarkerMethod::Plain,
+            }
+        } else {
+            let brush = color_or(selected.brush_color(), DEFAULT_SELECTED_BRUSH);
+            let pen = color_or(selected.font_color(), brush);
+            marker_def(selected, MarkerShape::Square, brush, pen, font_color)
         };
-        if cursor_all_unspecified(cursor) {
-            return ResolvedChoiceStyle::Invert;
-        }
-        match cursor.style() {
-            Some(s) if s.eq_ignore_ascii_case("none") => ResolvedChoiceStyle::NoMarker,
-            // underline 系・square・style 未指定はすべて SquareFill（縮退した元の値は CursorFallback::of が取り出す）。
-            _ => square_fill_from(cursor),
+        ResolvedChoiceStyle {
+            selected,
+            not_selected: marker_def(
+                not_selected,
+                MarkerShape::None,
+                font_color,
+                font_color,
+                font_color,
+            ),
         }
     }
 
-    /// 描画実行の一点写像（純粋）: `(塗り色, hover 文字色)` 正規形を返す。
-    ///
-    /// - [`SquareFill`](ResolvedChoiceStyle::SquareFill) → `Some((fill, text))`（`default_font_color` 非依存）。
-    /// - [`Invert`](ResolvedChoiceStyle::Invert) → `Some((default_font_color, (255−r, 255−g, 255−b)))`
-    ///   （塗り＝バルーン既定 font 色・文字＝各成分の補色・α不変）。
-    /// - [`NoMarker`](ResolvedChoiceStyle::NoMarker) → `None`（マーカー無し＝素描画）。
-    pub fn paint(&self, default_font_color: (u8, u8, u8)) -> Option<((u8, u8, u8), (u8, u8, u8))> {
-        match *self {
-            ResolvedChoiceStyle::SquareFill { fill, text } => Some((fill, text)),
-            ResolvedChoiceStyle::Invert => {
-                let (r, g, b) = default_font_color;
-                Some((default_font_color, (255 - r, 255 - g, 255 - b)))
-            }
-            ResolvedChoiceStyle::NoMarker => None,
+    /// 選択肢の文字の色の語が引く色（文字の色を決めない状態は `plain`）。
+    pub fn cursor_text(&self, plain: Rgb) -> CursorText {
+        CursorText {
+            selected: self.selected.text_or(plain),
+            not_selected: self.not_selected.text_or(plain),
         }
     }
+}
+
+/// 書かれた項目を採り、書かれていない項目を渡された値で埋める。
+fn marker_def(
+    cursor: &BalloonCursor,
+    shape: MarkerShape,
+    brush: Rgb,
+    pen: Rgb,
+    font_color: Rgb,
+) -> MarkerDef {
+    let word = |raw: Option<&str>| raw.map(str::to_ascii_lowercase);
+    MarkerDef {
+        shape: word(cursor.style())
+            .and_then(|s| MarkerShape::parse(&s))
+            .unwrap_or(shape),
+        brush: color_or(cursor.brush_color(), brush),
+        font: if color_unspecified(cursor.font_color()) {
+            MarkerFont::Original
+        } else {
+            MarkerFont::Fixed(color_or(cursor.font_color(), font_color))
+        },
+        pen: color_or(cursor.pen_color(), pen),
+        method: word(cursor.blendmethod())
+            .and_then(|s| MarkerMethod::parse(&s))
+            .unwrap_or(MarkerMethod::Plain),
+    }
+}
+
+/// 書かれた成分を採り、欠けた成分を `base` の同じ成分で埋める。
+fn color_or(c: CursorColor, base: Rgb) -> Rgb {
+    (
+        c.r().unwrap_or(base.0),
+        c.g().unwrap_or(base.1),
+        c.b().unwrap_or(base.2),
+    )
 }
 
 /// cursor.\* 全キー未指定（style/blendmethod/brush・pen・font 各色成分がすべて `None`）を判定する。
 ///
-/// 全キー未指定＝「未指定バルーン」（`ResolvedChoiceStyle::resolve` が `Invert` へ写す）。
+/// 全キー未指定＝「未指定バルーン」（`ResolvedChoiceStyle::resolve` が反転の印にする）。
 /// いずれか 1 キーでも指定されていれば「指定バルーン」として扱う（style 未指定なら既定 square）。
 fn cursor_all_unspecified(cursor: &BalloonCursor) -> bool {
     cursor.style().is_none()
@@ -708,18 +717,16 @@ fn color_unspecified(c: CursorColor) -> bool {
 pub(crate) struct CursorFallback {
     /// none 以外の cursor.blendmethod の値（ROP 系・none 扱いで描く）。
     pub(crate) blendmethod: Option<String>,
-    /// 下線系の cursor.style の値（SquareFill で描く）。
+    /// 下線系の cursor.style の値。
     pub(crate) underline_style: Option<String>,
     /// 正典の 4 つ（square・underline・square+underline・none）のどれでもない cursor.style の値
-    /// （ukadoc は知らない値の扱いを書かないので、既定の square＝SquareFill で描く）。
+    /// （ukadoc は知らない値の扱いを書かないので、既定の square で描く）。
     pub(crate) unknown_style: Option<String>,
 }
 
 impl CursorFallback {
     /// `cursor.*` から縮退した元の値を取り出す（純粋）。下線系は [`style_has_underline`] の、
-    /// 知らない style は [`is_canon_style`] の、ROP 系は [`rop_blendmethod`] の 1 か所だけで判定する
-    /// （[`ResolvedChoiceStyle::resolve`] は `none` 以外の style を一律に SquareFill へ落とし、
-    /// ROP 系も分岐に効かないため、どの判定も持たない）。
+    /// 知らない style は [`is_canon_style`] の、ROP 系は [`rop_blendmethod`] の 1 か所だけで判定する。
     pub(crate) fn of(cursor: &BalloonCursor) -> CursorFallback {
         CursorFallback {
             blendmethod: rop_blendmethod(cursor).map(str::to_string),
@@ -753,23 +760,6 @@ fn is_canon_style(style: &str) -> bool {
 /// `underlined` のような正典に無い値は知らない値として [`is_canon_style`] の側で拾う）。
 fn style_has_underline(style: &str) -> bool {
     style.eq_ignore_ascii_case("underline") || style.eq_ignore_ascii_case("square+underline")
-}
-
-/// `SquareFill { fill=brush.color, text=font.color }` を組む（欠落成分は `0` 既定・防御）。
-///
-/// 正典 fixture では brush/font とも全成分指定ゆえ既定は発火しない。style を持つが色を欠く
-/// 防御経路では各成分 `0` を採る（ukadoc が `cursor.brush.color.*`・`cursor.font.color.*` の既定を
-/// 0 と書く正典どおり）。
-fn square_fill_from(cursor: &BalloonCursor) -> ResolvedChoiceStyle {
-    ResolvedChoiceStyle::SquareFill {
-        fill: color_tuple(cursor.brush_color()),
-        text: color_tuple(cursor.font_color()),
-    }
-}
-
-/// `CursorColor` を `(u8, u8, u8)` へ写す（欠落成分は `0` 既定・防御）。
-fn color_tuple(c: CursorColor) -> (u8, u8, u8) {
-    (c.r().unwrap_or(0), c.g().unwrap_or(0), c.b().unwrap_or(0))
 }
 
 #[cfg(test)]

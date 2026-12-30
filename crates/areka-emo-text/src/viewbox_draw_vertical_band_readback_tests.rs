@@ -16,9 +16,9 @@ use crate::bindings::{
     DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory2, IDWriteTextFormat,
 };
 use crate::canvas::ContentCanvas;
+use crate::choice::test_support::square_fill;
 use crate::choice::{
-    ResolvedChoiceStyle, annotate_lines, choice_paints, decorate_canvas, derive_hit_rows,
-    line_bands, to_window_physical,
+    annotate_lines, choice_paints, decorate_canvas, derive_hit_rows, line_bands, to_window_physical,
 };
 use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, FontCatalog, PROBE_MAX_EXTENT, ResolvedFont, create_text_format};
@@ -109,10 +109,7 @@ fn vertical_band_case(
     let segments = annotate_lines(&lines, &spans);
     let base = ContentCanvas::from_layout(&lines, &region, mode);
     let contract = ScaleContract::new(k);
-    let style = ResolvedChoiceStyle::SquareFill {
-        fill: (105, 25, 25),
-        text: (255, 255, 255),
-    };
+    let style = square_fill();
     let draw = |rig: &mut Rig, canvas: &ContentCanvas| -> (Vec<u8>, u32, u32, i32) {
         let mut surface = rig.attach(image, k);
         let (w, h) = surface.size();
@@ -201,7 +198,7 @@ fn vertical_band_case(
         let canvas = decorate_canvas(
             base.clone(),
             &segments,
-            &choice_paints(&spans, Some(seg.ordinal), &style, font.color),
+            &choice_paints(&spans, Some(seg.ordinal), &style),
             &region,
             mode,
             &bands,

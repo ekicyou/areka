@@ -8,9 +8,9 @@
 use super::ViewboxExecutor;
 use super::test_support::{FILL_BGRA, Rig, glyph_items, live_diff_model_font, opaque_count};
 use crate::canvas::ContentCanvas;
+use crate::choice::test_support::square_fill;
 use crate::choice::{
-    ResolvedChoiceStyle, annotate_lines, choice_paints, decorate_canvas, derive_hit_rows,
-    line_bands, to_window_physical,
+    annotate_lines, choice_paints, decorate_canvas, derive_hit_rows, line_bands, to_window_physical,
 };
 use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, ResolvedFont};
@@ -106,15 +106,12 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
     let hit_rows = derive_hit_rows(&lines, &segments, mode, &region, &bands);
     let base = ContentCanvas::from_layout(&lines, &region, mode);
     let contract = ScaleContract::new(k);
-    let style = ResolvedChoiceStyle::SquareFill {
-        fill: (105, 25, 25),
-        text: (255, 255, 255),
-    };
+    let style = square_fill();
     let canvas_for = |hover: Option<usize>| {
         decorate_canvas(
             base.clone(),
             &segments,
-            &choice_paints(&spans, hover, &style, font.color),
+            &choice_paints(&spans, hover, &style),
             &region,
             mode,
             &bands,

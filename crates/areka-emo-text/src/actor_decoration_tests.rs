@@ -241,7 +241,7 @@ fn cursor_model(style: &str, blendmethod: &str) -> BalloonModel {
     styled_model().with_cursor(BalloonCursor::new(
         Some(style.to_string()),
         CursorColor::new(Some(105), Some(25), Some(25)),
-        CursorColor::new(None, None, None),
+        CursorColor::new(Some(105), Some(25), Some(25)),
         CursorColor::new(Some(255), Some(255), Some(255)),
         Some(blendmethod.to_string()),
     ))

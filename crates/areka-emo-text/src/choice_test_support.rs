@@ -8,6 +8,7 @@ use crate::look::StyleId;
 use crate::region::TextRegion;
 use crate::state::{ChoiceSpan, SpanKind, TextItem};
 use crate::writing::WritingMode;
+use areka_parsers::balloon::{BalloonCursor, CursorColor};
 
 /// 帯の寄せ＝0（行ボックス丈 ＝ 帯の丈のフォント＝既定 ＭＳ ゴシックと同じ関係）。
 /// 帯は行矩形の block 近端に揃い、寄せを入れる前と完全一致する（非退行）。
@@ -87,15 +88,22 @@ pub(crate) fn filled(fill: (u8, u8, u8), text: (u8, u8, u8)) -> ChoicePaint {
     }
 }
 
+/// 塗り (105,25,25)・同じ色の線・白文字の `square` を書いた定義の値。
+pub(crate) fn square_fill() -> ResolvedChoiceStyle {
+    let fill = CursorColor::new(Some(105), Some(25), Some(25));
+    let text = CursorColor::new(Some(255), Some(255), Some(255));
+    let selected = BalloonCursor::new(Some("square".to_string()), fill, fill, text, None);
+    ResolvedChoiceStyle::resolve(&selected, &BalloonCursor::default(), (0, 0, 0))
+}
+
 /// 選択肢 `count` 個のうち `hover` に乗せたときの、印を描く結果の列。
 pub(crate) fn hover_paints(
     count: usize,
     hover: Option<usize>,
     style: ResolvedChoiceStyle,
-    default_font_color: (u8, u8, u8),
 ) -> Vec<ChoicePaint> {
     let spans: Vec<_> = (0..count).map(|ordinal| span(ordinal, 0..0)).collect();
-    choice_paints(&spans, hover, &style, default_font_color)
+    choice_paints(&spans, hover, &style)
 }
 
 /// 「は い ⏎ い い え」の字の列と、「はい」「いいえ」の選択肢 2 つ。

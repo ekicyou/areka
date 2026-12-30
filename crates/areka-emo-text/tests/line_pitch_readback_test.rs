@@ -426,6 +426,7 @@ fn hover_band_centers_in_the_line_box_and_contains_choice_ink() {
                 line_top: (ordinal as u32) * (PITCH_28 as u32) * 2,
                 height: PITCH_28 as u32,
                 offset: BAND_OFFSET_28,
+                frame: 0,
             },
         );
     }

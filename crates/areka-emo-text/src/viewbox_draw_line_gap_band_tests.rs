@@ -14,9 +14,10 @@ use super::test_support::{
 };
 use crate::bindings::{DWRITE_LINE_METRICS, IDWriteFactory2, IDWriteTextFormat};
 use crate::canvas::{ContentCanvas, ResidentContent};
+use crate::choice::test_support::square_fill;
 use crate::choice::{
-    ResolvedChoiceStyle, annotate_lines, choice_paints, decorate_canvas, derive_hit_rows,
-    highlight_band_offset, line_bands, to_window_physical,
+    annotate_lines, choice_paints, decorate_canvas, derive_hit_rows, highlight_band_offset,
+    line_bands, to_window_physical,
 };
 use crate::cursor_tag::CursorWarnGuard;
 use crate::draw::test_support::shared_factory;
@@ -158,7 +159,7 @@ fn line_gap_metrics_centre_the_horizontal_band_on_the_char_box() {
             let out = decorate_canvas(
                 ContentCanvas::from_layout(&lines, &region, mode),
                 &ranges.segments,
-                &choice_paints(&spans, None, &ResolvedChoiceStyle::NoMarker, (0, 0, 0)),
+                &choice_paints(&spans, None, &square_fill()),
                 &region,
                 mode,
                 bands,
@@ -299,15 +300,12 @@ fn readback_case(
     let segments = annotate_lines(&lines, &spans);
     let base = ContentCanvas::from_layout(&lines, &region, mode);
     let contract = ScaleContract::new(k);
-    let style = ResolvedChoiceStyle::SquareFill {
-        fill: (105, 25, 25),
-        text: (255, 255, 255),
-    };
+    let style = square_fill();
     let decorate = |hovered: Option<usize>| {
         decorate_canvas(
             base.clone(),
             &segments,
-            &choice_paints(&spans, hovered, &style, font.color),
+            &choice_paints(&spans, hovered, &style),
             &region,
             mode,
             &bands,

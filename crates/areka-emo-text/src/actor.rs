@@ -130,8 +130,7 @@ pub struct ResolvedBalloonText {
     pub wrap: WrapMode,
     /// 禁則の強さと句読点のぶら下げ（キー `line_break`・`hanging_punctuation`）。
     pub typesetting: Typesetting,
-    /// hover ハイライトスタイルの解決正規形（balloon `cursor.*` モデル＋既定文字色から一点解決）。
-    /// 装飾（`decorate_canvas`）が hover 行へ焼く塗り/文字色の源。
+    /// 選択肢の印の定義の値（`cursor.*`・`cursor.notselect.*`）。`choice_paints` が上書きを重ねて描く結果にする。
     pub choice_style: ResolvedChoiceStyle,
     /// スクロールの矢印の置き場（`arrow0`／`arrow1` の左上・image px）。モデルの矢印の鍵を
     /// 広がり（普通のバルーン＝面の画像・箱＝箱の大きさ）で解いた値。

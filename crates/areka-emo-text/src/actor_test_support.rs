@@ -120,8 +120,7 @@ pub(crate) fn balloon_model_of(
 }
 
 /// cursor.\* を持つ BalloonModel（fixture 実導出＝square 塗り(105,25,25)＋白文字(255,255,255)）。
-/// `geo_model` の幾何既定へ `with_cursor` で SquareFill 導出の cursor を相乗せする
-/// （`ResolvedChoiceStyle::resolve` が `SquareFill { fill:(105,25,25), text:(255,255,255) }` を束ねる）。
+/// `geo_model` の幾何既定へ `with_cursor` で相乗せする。
 pub(crate) fn cursor_model() -> BalloonModel {
     geo_model().with_cursor(BalloonCursor::new(
         Some("square".to_string()),

@@ -187,13 +187,14 @@ fn disable_layer_is_materialized_and_row_effects_stay_reserved() {
     // 色以外は既定と同じ（正典「ほかは font. 定義群と同じ」）。
     assert_eq!(plain.looks.disable.name, plain.looks.default.name);
     assert_eq!(plain.looks.disable.height, plain.looks.default.height);
-    // 選択肢文字色は既存の選択肢表示の解決結果から取る——未指定バルーンは
-    // `ResolvedChoiceStyle::Invert` なので文字色は既定色の反転（黒→白）。
+    // 選択肢文字色は選択肢の印の解決結果から取る——未指定バルーンの選択中は反転の印なので
+    // 既定色の反転（黒→白）、非選択中は文字の色を決めないので既定色。
     assert_eq!(
         plain.looks.cursor_text.selected,
         (255, 255, 255),
         "選択肢文字色を既定の文字色で代用している（既存の解決を通していない）"
     );
+    assert_eq!(plain.looks.cursor_text.not_selected, (0, 0, 0));
 
     // ── バルーン定義あり: 2 層が定義の値から組まれる ──
     let defined = ResolvedFont::resolve(&model_with_font(Font::new(

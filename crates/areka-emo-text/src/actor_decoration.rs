@@ -244,8 +244,8 @@ impl ResolvedBalloonText {
     ) -> ResolvedBalloonText {
         let mode = WritingMode::resolve(model);
         let font = ResolvedFont::resolve_with_background(model, background);
-        // hover の強調スタイルはここで一度だけ解決し、下流は読むだけにする。
-        let choice_style = ResolvedChoiceStyle::resolve(Some(model.cursor()), font.color);
+        let choice_style =
+            ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), font.color);
         ResolvedBalloonText {
             mode,
             region: TextRegion::resolve(model, image_size, mode),
