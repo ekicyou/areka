@@ -169,15 +169,17 @@ crates/areka/src/menu/
 - `src/balloon_pressed.rs`（193） — 左だけを受ける判定の前に、控えの消去・門・右の押下の控えを足す。
 - `src/shell_box_handler.rs`（406） — `press_with_point` が右の押下を控え、候補があれば真を返す。離した点の下のリンクを引く関数を足す。
 - `src/shell_box_handler_tests.rs`（794） — `right_press_on_box_anchor_is_not_a_selection` の戻り値の期待を真に改める。選択が 0 件であることは変えない。
+- `BoxPoint` を組み立てる今のテスト（`src/shell_box_handler_tests.rs`・`src/seat_route_pair_tests.rs`） — 欄 `on_marker` を足す。期待は変えない。
 
 **areka**
 - `src/menu/mod.rs`（520） — `on_char_release` に分かれ目を足す。`on_balloon_release` を足し、`attach_release_handlers` が普通のバルーンの窓にも付ける。`MenuDesk` にクリップボードの差し替え口を足す。
 - `src/menu/trigger.rs`（746） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し。
 - `src/menu/plan.rs`（203） — 動作の表の枠を `Option<Frame>` にし、枠の無い計画の作り口を足す。
 - `src/menu/reactor_show.rs`（361） — `fall_back` は、開き元が `Link` なら案内の項目を足さない。
-- `src/menu/win32.rs`（186） — **測りの結果が「届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。
+- `src/menu/win32.rs`（186） — **測りの答えが「Win32 で、`TrackPopupMenuEx` が戻った後に届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。
+- `src/menu/{mod,trigger,reactor_show}.rs` — **測りの答えが「門が開いた後に届く・配られる」のときだけ**、門の取っ手を机に残して後で放す（MenuHoldRelease）。
 - `plan.action` の戻り値を見るテスト（`plan_tests.rs`・`layout_tests.rs`・`runtime_guide_tests.rs`・`trigger_wired_tests.rs`） — 枠の期待を `Some(…)` に書き直す。
-- `src/bindings.rs` — 束縛の作り直し。
+- `src/bindings.rs` — 束縛の作り直し。閉じる押下の直しをするときだけ、`PeekMessageW`・`PostQuitMessage`・`GetQueueStatus` と要る定数のうち、使う物も足す。
 
 **ほか**
 - `tool-bindings/src/areka.txt`
@@ -231,10 +233,10 @@ sequenceDiagram
 
 | 測った答え | すること |
 |---|---|
-| WinUI3 で、門が閉じている間にバルーンへ届く（**仮の答え**） | 上の門で足りる。右クリックメニューのコードは変えない |
+| WinUI3 か Win32 で、門が閉じている間にバルーンへ届く（WinUI3 の**仮の答え**） | 上の門で足りる。右クリックメニューのコードは変えない |
 | WinUI3 で、門が開いた後に届く | `poll_menu_outcome` が結果を受けた後、門の取っ手を机に残す。放すのは、押下の配りが 1 回済み、`GetQueueStatus(QS_MOUSEBUTTON)` でマウスのボタンの入力がキューに残っていないと確かめた後にする。残っている間に次のメニューを開くときは、先に落とす（門は重ねて閉じられない）。この放し方は Windows で試していないので、直した後に同じ回数を押して確かめ、外れたらここで決め直す |
 | Win32 で、`TrackPopupMenuEx` が戻った後に届く（**仮の答え**） | `win32::show` が、何も選ばれずに戻った直後に、キューに残る左押下を取り除く（下） |
-| Win32 で、メニューが開いている間に届くが、配られるのは門が開いた後 | 取り除く代わりに、上の行と同じ形で門の取っ手を残す |
+| Win32 で、メニューが開いている間に届くが、配られるのは門が開いた後 | 取り除く代わりに、WinUI3 の「門が開いた後に届く」の行と同じ形で門の取っ手を残す |
 | 両方のメニューとも、外の押下が選択肢・キャラクターに効かない | **右クリックメニューのコードに手を入れない**（3.7） |
 
 片方のメニューだけで起きるときは、その行だけを行う。Win32 で起きなければ `win32.rs` は触らない。
@@ -269,10 +271,10 @@ sequenceDiagram
 | 3.1 | 選ばない・送らない・開かない | LinkPress | 右の押下は選択の送り口を呼ばない | — |
 | 3.2 | 時間切れと台詞を変えない | LinkPress | 同上・中断の送り口を呼ばない | — |
 | 3.3 | 開いている間の進み | LinkMenu | `begin`（右クリックメニューと同じ門） | — |
-| 3.4 | 閉じる押下を効かせない | BalloonGate, Win32Close | `hold::note_press`・`win32::show` | 閉じる押下 |
+| 3.4 | 閉じる押下を効かせない | BalloonGate, Win32Close, MenuHoldRelease | `hold::note_press`・`win32::show` | 閉じる押下 |
 | 3.5 | 箱のリンクの右クリックを止める | BoxLink | `by_box` | 離した時の振り分け |
 | 3.6 | 止めるのは候補のある箱のリンクだけ | BoxLink, ReleaseWrap | `link_at` が `None` なら今の道 | 離した時の振り分け |
-| 3.7 | 起きなければ今の動きのまま | Win32Close | 測りの表の最後の行 | 閉じる押下 |
+| 3.7 | 起きなければ今の動きのまま | Win32Close, MenuHoldRelease | 測りの表の最後の行 | 閉じる押下 |
 | 4.1 | 全文を Unicode で書く | LinkMenu, Clipboard | `write_clipboard` | 右クリックからコピーまで |
 | 4.2 | 開く時に決める | LinkPress, LinkMenu | 動作が文字列を持つ | — |
 | 4.3 | リンクが消えても残す | MenuOrigin | `Link` の `alive` は真 | — |
@@ -298,6 +300,7 @@ sequenceDiagram
 | MenuOrigin・MenuPlan | areka `menu/trigger.rs`・`plan.rs`・`reactor_show.rs` | 開き元 `Link` と、枠の無い項目 | 2.4, 2.12, 4.3 | — | State |
 | Clipboard | areka `menu/clipboard.rs` | Win32 で書く | 4.1, 4.5 | Win32 (P0) | Service |
 | Win32Close | areka `menu/win32.rs` | 閉じた押下を取り除く（測りしだい） | 3.4, 3.7 | Win32 (P0) | — |
+| MenuHoldRelease | areka `menu/{mod,trigger,reactor_show}.rs` | 門の取っ手を残し、押下が配られてから放す（測りしだい） | 3.4, 3.7 | `areka_runtime::hold` (P0) | State |
 
 ### areka-runtime
 
@@ -481,7 +484,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 
 | # | 時期 | 確かめること | 仮の答え | 違ったときに変える所 | 骨組みが変わるか |
 |---|---|---|---|---|---|
-| W1 | **最初のタスク** | 右クリックメニューを閉じる押下が、バルーン・箱・キャラクターに効くか（WinUI3・Win32） | 「閉じる押下」の表の仮の答え 2 つ | 同じ表の、答えに当たる行 | 変わらない。直す所は `balloon_pressed.rs`・`win32.rs`・`reactor_show.rs` の中に収まる |
+| W1 | **最初のタスク** | 右クリックメニューを閉じる押下が、バルーン・箱・キャラクターに効くか（WinUI3・Win32） | 「閉じる押下」の表の仮の答え 2 つ | 同じ表の、答えに当たる行 | 変わらない。直す所は `win32.rs`・`reactor_show.rs`・`trigger.rs`・`mod.rs`（`MenuDesk`）と束縛の中に収まる。`balloon_pressed.rs` の門は答えに関わらず足す |
 | W2 | 最初のタスク（小さい試しの関数） | 主スレッド（MTA）から Win32 の関数で書け、メモ帳へ貼れ、areka を終えた後も貼れるか | できる | `clipboard.rs` の中で、書き込みを専用の短命のスレッド（COM は STA）へ移す。前例は `runtime_guide.rs` の `open_guide`。失敗の記録はそのスレッドが残す | 変わらない。`write_clipboard` の口は残り、失敗の記録の場所だけが動く |
 | W3 | メニューがつながった後 | バルーンの上で開いた位置・画面の端での収まり・バルーンより手前に出るか・閉じた後の前面の戻り（WinUI3・Win32） | 右クリックメニューと同じ | 位置と手前は `areka-reactor` の `menu.rs`。Win32 で前面が戻らないときは、開く前の前面の窓を控えて閉じた後に戻す | 変わらない。タスクバーの窓を持ち主にできないときだけ、メニュー専用の見えない窓を 1 枚足す |
 | W4 | 仕上げ | 要件 5.2 の 3 つを、WinUI3 と Win32 で 1 回ずつ | 満たす | 見つけた所 | — |
@@ -532,7 +535,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 9. 文書。
 10. W3 と W4。
 
-見積もりは 9〜10 タスクで、brief の見込み（8〜11）に収まる。
+タスク分解の結果は、6 つのまとまりに 15 の小タスクである。
 
 ## Risks
 
