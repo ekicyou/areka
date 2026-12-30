@@ -94,7 +94,7 @@
 
 ### 先に伝えられること
 
-`ChoicePaint.underline` の型を本 spec で変える。先行 spec の実装の前に、同 spec の型を初めから `Option<MarkerPen>` にすれば、直しが 1 回で済む。本ウェーブは同 spec の文書に触れないので、ここへ書くだけにする。間に合わなければ、本 spec で型を替える。
+`ChoicePaint.underline` の型を本 spec で変える。先行 spec の実装の前に、同 spec の型を初めから `Option<MarkerPen>` にすれば、直しが 1 回で済む。本ウェーブは同 spec の文書に触れないので、ここへ書くだけにする。間に合わなければ、本 spec で型を替える。タスクには両方の道を書く: 着地した型が `Option<MarkerPen>` なら足りない所だけを足し、`Option<Rgb>` なら、型の替わりだけのタスクを先に行う。
 
 ## Architecture
 
@@ -195,7 +195,7 @@ graph TB
 | `crates/areka-emo-text/tests/choice_marker_pixels_test.rs`（先行 spec が作る） | — | アンカーの場面を足し、前後の画素を比べる |
 | `crates/areka-emo-text/src/state_anchor_tests.rs` | 589 | 字の番号に下線が入る期待値（`underlines` を使う件）を、入らない形へ直す。上書きの写し・装着より先に届いた字を足す |
 | `crates/areka-emo-text/src/choice_anchor_tests.rs` | 361 | `choice_paints` の 3 状態、選択肢を包むアンカー |
-| `crates/areka-emo-text/src/actor_parallel_split_tests.rs` | 639 | 流れの `\s` で移った字の期待値 |
+| `crates/areka-emo-text/src/actor_parallel_split_tests.rs` | 639 | 流れの `\s` で移った字の期待値。開いているアンカーと閉じたアンカーの両方で、まだ現れていない字だけが箱の書体になり、現れた字と、移さない台本の字は変わらないこと |
 | `crates/areka-emo-text/src/look_font_tag_tests.rs`・`look_font_tag_value_tests.rs`・`state_decoration_tests.rs`・`state_decoration_reset_tests.rs` | 594・369・600・639 | キーの母数（19 → 4）、色の語、戻す操作、記録の腕の数 |
 | `crates/areka-emo-text/src/actor_frame_memo_tests.rs` | 416 | 訪問済みで配置が作り直される 1 件 |
 | `crates/areka-emo-text/src/actor_decoration_tests.rs`・`actor_box_sync_tests.rs` | 398・798 | 定義の警告、箱への写し、バルーンの替わり |
@@ -207,7 +207,8 @@ graph TB
 ### 文書（実装のときだけ直す）
 
 - `doc/ukadoc-coverage/ledger/sakura-script.toml`（16 行）・`assets.toml`（31 行）。影の 12 行の持ち主を `text-align-shadow-canon` へ替えるのも、このときに行う。
-- `doc/anchor-compat.md` の 2.1 の 8・9 と 3 節、`doc/compat-architecture.md` §8 の `\f[color,default.anchor]` の行。
+- `doc/anchor-compat.md` の 2.1 の 8・9 と 3 節。読みにくいまま残る 2 つの見え方（「Open Questions / Risks」の 3 と 4）と、流れの `\s` の例外（同 5）も書く。
+- `doc/compat-architecture.md` §8 の `\f[color,default.anchor]` の行。
 
 ## System Flows
 
@@ -610,15 +611,15 @@ panic する道は足さない。
 
 ## Open Questions / Risks
 
-要件に細部が書かれておらず、仮に決めたこと。変えるときは右の所だけを直す。
+設計の話し合いで決めたこと（2026-12-30 承認）。後で変えるなら、右の所だけを直す。
 
-| # | 仮の決め | 理由 | 直す所 |
+| # | 決め | 理由 | 直す所 |
 |---|---|---|---|
 | 1 | 指定の無いバルーンで、状態ごとの文字の色のキーだけを書いたアンカーの中に色の違う字が在るとき、下線は先頭の字の色 1 色にする | 先行 spec の決め 2（線の色は先頭の字の色）と同じ。字ごとに元の色で引くには、描く側が元の色をもう 1 度引く必要がある。指定が無いときの字ごとの色は保つ | `AnchorStyle::paint`・`marker_ranges` |
 | 2 | 補色にするかどうかは、範囲の字のどれか 1 つでも塗りと同じ色かで決め、範囲の全部を補色にする | 読めない字を残さず、1 つのアンカーの文字の色を途中で変えない | `AnchorStyle::paint` |
 | 3 | 補色にしても線の色は変えない。`anchor.style,square+underline` だけを書いたバルーンの非選択中では、下線が塗りと同じ色になって見えない | 要件 4.3 は文字だけを挙げている。文字は読める | `AnchorStyle::paint` |
 | 4 | 指定の無いバルーンの選択中は、台本の上書きが無ければ補色にしない。`cursor.brush.color.*` に黒だけを書いたバルーンでは、今と同じく黒い矩形に黒い字になる | 要件 4.3 と 2.9 が両方当てはまるので、画素を変えない方を採る | `auto_text` の条件 |
-| 5 | 台本の並行する流れの中の `\s` が、まだ現れていない字を箱へ移すとき、飾りの無いアンカーの字は、開いていても閉じていても、箱の書体と大きさになる。今は、下線が書き込まれているのでバルーンの書体のまま移る。開いているアンカーの前の字も同じである | 下線を字へ書き込むのをやめると、アンカーの無い台本と同じ動きになる。要件 2.9 の例外に書き足す | `state_reroute.rs` の `take_rest` |
+| 5 | 台本の並行する流れの中の `\s` が、まだ現れていない字を箱へ移すとき、飾りの無いアンカーの字は、開いていても閉じていても、箱の書体と大きさになる。今は、下線が書き込まれているのでバルーンの書体のまま移る。開いているアンカーの前の字も同じである | 下線を字へ書き込むのをやめると、アンカーの無い台本と同じ動きになる。要件 2.9 の例外にし、ほかの場面では変わらないことをテストで固定する | `state_reroute.rs` の `take_rest` |
 | 6 | 送れたのに文字の層が無いとき、アンカーでも `error!` を残す（今は残さない） | 記録の無い失敗の道を作らない | `dispatch_selection` |
 
 危険:
