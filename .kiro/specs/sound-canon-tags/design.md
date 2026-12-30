@@ -194,7 +194,7 @@ graph TB
 | `areka-kanade/src/schedule/raise_event_tests.rs` | 音の 3 つの名前は、捨てても警告が 0 件で `debug!` が 1 件。ほかの名前の期待値は変えない |
 | `areka-runtime/src/balloon_visibility_held_tests.rs` | `re_origin_moves_only_a_display_end_after_the_effective_time` の 3 つ目の場合（効く時刻 1,500・表示の終わり 1,000・後ろへ 1,000）の期待を 1,000 から 1,500 へ直し、名前と説明を合わせる。前へ動く場合は、過ぎた終わりが動かないことを足す |
 
-文書（実装のコミットと一緒に変える）: `doc/compat-architecture.md`・`doc/impact-tiers.md`（`preload` の 1 行）・`doc/ukadoc-coverage/`（該当の行と報告）・`.kiro/steering/{structure,tech}.md`（クレートの節、symphonia の項の「引くクレート」）。
+文書（実装のコミットと一緒に変える）: `doc/compat-architecture.md`・`doc/impact-tiers.md`（`preload` の 1 行）・`doc/parallel-script.md`（3 章の、音のタグがまだ働かないと書いた所を、働く形に直す）・`doc/ukadoc-coverage/`（該当の行と報告）・`.kiro/steering/{structure,tech}.md`（クレートの節、symphonia の項の「引くクレート」）。
 
 `doc/compat-architecture.md` の音の節に、次を書く。番号は「決めたこと」の表である。
 
@@ -928,7 +928,7 @@ impl SoundPort {
 |---|---|---|
 | 6.4〜6.8 | `dola` の `runtime_test_release_barrier_tests.rs` | 番号が前・同じ・次の解き。先に越えた区切りの後に古い番号が届いても、次の区切りも `early_release` も変わらない。先渡しと実際の合図が等しい。選択肢の無い区切りも番号に数える |
 | 6.8 | `playback_release_tests.rs` | 流れと主のトークが同じ番号で待っても、名指した方だけが解ける |
-| 1.1〜1.3・6.1・7.7 | `areka-parsers`・`compile` のテスト | 3 つのタグの写し先。`\_V` と `\![sound,wait]` の合図の直後に区切りが 1 つ。`\_V` は先頭を終える。`holds_for_release` が真の命令と区切りの数が一致する。`\_V` の後の中断位置（`break_position_tests.rs`） |
+| 1.1〜1.3・6.1・7.7 | `areka-parsers`・`compile` のテスト | 3 つのタグの写し先。`\_V` と `\![sound,wait]` の合図の直後に区切りが 1 つ。`\_V` は先頭を終える。`holds_for_release` が真の命令と区切りの数が一致する（後ろを組まずに止める `\![play,next,…]`・`\![embed]` は、在れば除く）。`\_V` の後の中断位置（`break_position_tests.rs`） |
 | 2.6・4.7〜4.10・5.3・5.5 | `command_tests.rs`・`options_tests.rs`・`seektime_tests.rs` | 値の表。端、端の外、空の `--eq=`、4 個と 5 個、`1:30.5`・`0:01:30.5`・`90500`・`1.2345`・`@-5000`・`-1` |
 | 4.6・1.8 | `plan_tests.rs` | 引き取る例と、`\w1`・`\_V`・選択肢・同じ名前の別の命令を挟んで引き取らない例。大小の違う綴り |
 | 4.4〜4.6 | `desk_option_tests.rs` | `load`＋`option 60` の後の `load`＋`option 30` で、同じ先読みの音の音量が 30 になる。パスを解けない `play` の後の `option` が、鳴っている同じ名前の音に効く。効く音が無ければ `sound_not_found` が 1 件 |
