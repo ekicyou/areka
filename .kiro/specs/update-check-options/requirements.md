@@ -15,7 +15,7 @@
 
 優先度の区分は C、版は「いつか」である。要件・設計・タスク分解までを文書だけのウェーブで進め、実装と実機の確かめは後で Windows の PC で行う。
 
-正典と brief だけでは決まらない点は、仮の決めを置いて基準を書き、末尾の「未決の議題」にまとめた。仮の決めに立つ基準には「（仮・議題 n）」を付けた。
+正典と brief だけでは決まらない点は、要件の討議（2026-12-30）で決め、末尾の「決めた議題」にまとめた。その決めに立つ基準には「（議題 n）」を付けた。
 
 この文書で使う語（「対象」「締め」「総括」「待つ所」「読み直し」「依頼したゴースト」「紐づくバルーン」「自動更新」は、前提の spec の requirements.md の語と同じ意味で使う）:
 - **前提の spec**: `network-update-canon-order`。
@@ -97,7 +97,7 @@
   - メニューと自動更新にオプションを付けること。修復モードの切り替えキー、開発用パレット、`OnUpdateProcessExec` の理由 `testonly`。
   - `OnUpdateResultExplorer` と、更新用のファイルを作る側の `OnUpdatedata*`。
   - 本体の更新 `\![update,platform]`、`--plugin=`・`--headline=`・`--language=` の対象。
-  - `\![execute,install,url,URL,homeurl]`（仮・議題 1）。
+  - `\![execute,install,url,URL,homeurl]`（議題 1）。今の動き（`warn!` を残して何もしない）を変えない。
   - ゴースト自身の更新先の決め方（SHIORI リソース `homeurl` → `descript.txt` の `homeurl`）。
   - 取得・差分・確定・`delete.txt` の規則。
 - **Adjacent expectations**:
@@ -117,10 +117,10 @@
 2. When 台本が `\![update,更新対象,オプション,…]` を再生する, the areka shall 更新対象の後の語をオプションとして読み、同じ 3 語を受け取る。
 3. When 台本が `\![updateother,…]` に `--option=オプション` を書いて再生する, the areka shall 同じ 3 語を受け取り、オプションを、書かれた位置によらずその要求の全対象に効かせる。
 4. When オプションが 2 つ以上並ぶ, the areka shall 全部を読み、同じ語のくり返しは 1 つと同じに扱う。
-5. When `checkonly` が `testonly` か `recovery` と一緒に付く, the areka shall `checkonly` だけが付いたときと同じに動く（仮・議題 3）。
-6. When `testonly` と `recovery` が一緒に付く, the areka shall `testonly` だけが付いたときと同じに動く（差分の決め方は要件 4.1 により同じになる。仮・議題 3）。
+5. When `checkonly` が `testonly` か `recovery` と一緒に付く, the areka shall `checkonly` だけが付いたときと同じに動く（議題 3）。
+6. When `testonly` と `recovery` が一緒に付く, the areka shall `testonly` だけが付いたときと同じに動く（差分の決め方は要件 4.1 により同じになる。議題 3）。
 7. If 知らないオプションの語が 1 つでも付いている, then the areka shall 要求ごと断り、イベントを 1 件も送らず、断った語の分かる `warn!` を 1 件残す（知っているオプションが並んでいても、普通の更新を始めない）。
-8. If タグに合わない書き方のオプションが付いている（`\![updatebymyself]`・`\![update,…]` に `--option=…`、`\![updateother,…]` に裸の語）, then the areka shall 要件 1.7 と同じに断る（仮・議題 4）。
+8. If タグに合わない書き方のオプションが付いている（`\![updatebymyself]`・`\![update,…]` に `--option=…`、`\![updateother,…]` に裸の語）, then the areka shall 要件 1.7 と同じに断る（議題 4）。
 9. The areka shall オプションの付かない要求の動きを、要件 5 の問い合わせのほかは変えない。
 
 ### Requirement 2: `checkonly` で確かめるだけの更新をする
@@ -134,18 +134,18 @@
 3. When 対象に差分が無い, the areka shall `OnUpdateCheckComplete` を、Reference0＝`none`・Reference1＝空・Reference3＝対象の種別・Reference4＝`script` で 1 回送る。
 4. The areka shall `OnUpdateCheckComplete` の Reference0 の数に、SHIORI リソース `useorigin1` の答えを効かせない。
 5. If 差分の有無が決まる前に失敗する, then the areka shall `OnUpdateCheckFailure` を、Reference0＝普通の更新と同じ失敗理由の語・Reference4＝`script` で 1 回送り、次の対象へ進む。
-6. The areka shall `OnUpdateCheckFailure` の Reference3 に対象の種別を載せ、Reference1・Reference2 を空にする（正典はこの 3 欄を書いていない。仮・議題 5）。
+6. The areka shall `OnUpdateCheckFailure` の Reference3 に対象の種別を載せ、Reference1・Reference2 を空にする（正典はこの 3 欄を書いていない。議題 5）。
 7. The areka shall 対象がシェル・バルーンでも、要件 2.2〜2.6 と同じイベント名を使う（`OnUpdateOther` で始まる名に置き換えない）。
 8. The areka shall `checkonly` の付いた要求で、始まりから締めまでの普通の更新のイベント（`OnUpdateBegin`・`OnUpdateReady`・`OnUpdate.OnDownloadBegin`・`OnUpdate.OnMD5Compare*`・`OnUpdateComplete`・`OnUpdateFailure` と、`OnUpdateOther*` の対応する名）と、`OnUpdateResult`・`OnUpdateResultEx`・`OnUpdateProcessExec` を送らない（0 件）。
 9. The areka shall 対象の解き方・順・飛ばし方（更新先の無い対象にはイベントを送らず、総括にも載せない）と、紐づくバルーンを足すかどうかを、オプションの付かない同じタグと同じにする。
 10. When 対象 1 つの `OnUpdateCheckComplete` か `OnUpdateCheckFailure` を送った, the areka shall 依頼したゴーストの台詞が終わるまで待ってから、次の対象か総括へ進む（待ちの終わり方は前提の spec の要件 2 と同じ）。
-11. When 飛ばした対象を除く全対象を確かめ終えた, the areka shall 入口のタグによらず `OnUpdateCheckResultEx` を 1 回送り、台本が返らなかったときだけ続けて `OnUpdateCheckResult` を 1 回送る（仮・議題 2）。
+11. When 飛ばした対象を除く全対象を確かめ終えた, the areka shall 入口のタグによらず `OnUpdateCheckResultEx` を 1 回送り、台本が返らなかったときだけ続けて `OnUpdateCheckResult` を 1 回送る（議題 2）。
 12. The areka shall `OnUpdateCheckResultEx`・`OnUpdateCheckResult` の Reference を、それぞれ `OnUpdateResultEx`・`OnUpdateResult` と同じ形にし、件数の欄には差分のファイルの数（差分なしは `0`）を載せる。
 13. The areka shall `checkonly` の付いた要求で、対象のフォルダのファイルを足さず・書き換えず・消さず、同梱のバルーンとシェルを書ける置き場へ写さず、ゴースト・シェル・バルーンを読み直さない（前の更新が残した作業場所の片付けは除く）。比べる相手は、普通の更新が書き換えるのと同じフォルダとする（同梱の物の写しが書ける置き場にもう在れば、その写し。無ければ元のフォルダ）。
-14. When 普通の更新なら断る対象（開発用のエイリアス由来・パッケージの入れ先）を確かめる, the areka shall ネットワークへ行かずに `OnUpdateCheckFailure`（Reference0＝`readonly`）を送る（仮・議題 6）。
+14. When 普通の更新なら断る対象（開発用のエイリアス由来・パッケージの入れ先）を確かめる, the areka shall ネットワークへ行かずに `OnUpdateCheckFailure`（Reference0＝`readonly`）を送る（議題 6）。
 15. If ほかの更新が走っているために `checkonly` の付いた要求を断る, then the areka shall `OnUpdateFailure` の代わりに `OnUpdateCheckFailure`（Reference0＝`executing`）を送る。
-16. While 読み取りだけの起動（`--option readonly`）である, the areka shall `checkonly` の付いた要求を普通の更新と同じに断り（ネットワークへ行かない）、成否の欄が空の `OnUpdateCheckResultEx` と、台本が返らなかったときだけ同じ形の `OnUpdateCheckResult` を送る（仮・議題 7）。
-17. While 確かめるだけの更新が走っている, the areka shall 新しい更新の要求・切替・終了・ゴーストが居なくなった場合の扱いを、手で行う更新と同じにする（終了では、以後のイベントを送らずにやめる）。自動更新が更新の有無を確かめている間に来た `checkonly` の要求も、手で行う更新と同じ扱いにする（仮・議題 16）。
+16. While 読み取りだけの起動（`--option readonly`）である, the areka shall `checkonly` の付いた要求を普通の更新と同じに断り（ネットワークへ行かない）、成否の欄が空の `OnUpdateCheckResultEx` と、台本が返らなかったときだけ同じ形の `OnUpdateCheckResult` を送る（議題 7）。
+17. While 確かめるだけの更新が走っている, the areka shall 新しい更新の要求・切替・終了・ゴーストが居なくなった場合の扱いを、手で行う更新と同じにする（終了では、以後のイベントを送らずにやめる）。自動更新が更新の有無を確かめている間に来た `checkonly` の要求も、手で行う更新と同じ扱いにする（議題 16）。
 
 ### Requirement 3: `testonly` で置き換えずに試す
 
@@ -155,13 +155,13 @@
 
 1. When `testonly` の付いた要求を始める, the areka shall 差分のファイルを全部取得して MD5 を照合し、対象のファイルを置き換えずに終える。
 2. The areka shall 締めの前までのイベント・待つ所・MD5 が合わないファイルの取り直しを、普通の更新と同じにする。
-3. When 全ファイルの MD5 が合った, the areka shall 普通の更新が成功したときと同じ Reference の締め（`OnUpdateComplete` か `OnUpdateOtherComplete`・Reference0＝`changed`・Reference1＝試したファイル名の一覧）を、今のゴーストへ送る（仮・議題 8）。
+3. When 全ファイルの MD5 が合った, the areka shall 普通の更新が成功したときと同じ Reference の締め（`OnUpdateComplete` か `OnUpdateOtherComplete`・Reference0＝`changed`・Reference1＝試したファイル名の一覧）を、今のゴーストへ送る（議題 8）。
 4. When 差分が無い、または途中で失敗した, the areka shall 普通の更新と同じ締めを送る。
 5. The areka shall 総括を、普通の更新と同じ `OnUpdateResultEx` →（台本が返らなければ）`OnUpdateResult` で送り、件数の欄には試したファイルの数を載せる（`OnUpdateCheck*` は 0 件）。
 6. The areka shall Reference4（更新の理由）を `script` とし、`OnUpdateProcessExec` を送らない。
 7. The areka shall `testonly` の付いた要求の前と後で、対象のフォルダの元のファイルを 1 バイトも変えず、`delete.txt` による削除をせず、ゴースト・シェル・バルーンを読み直さない。
 8. When 試すだけの更新が成功か失敗で終わる, the areka shall 取得したファイルを片付ける。片付けられなければ `warn!` を残す。areka の終了で途中でやめたときの残りは、普通の更新の残りと同じ扱いにする（次に差分の在った更新が消す）。
-9. The areka shall `testonly` の付いた要求では、同梱のバルーンとシェルを書ける置き場へ写さない。写しがもう在れば、その写しを対象にして試す。写しが無ければ、入れ先の中に何も作らず、ネットワークへ行かずに、失敗理由 `readonly` の締めを送る（仮・議題 9）。
+9. The areka shall `testonly` の付いた要求では、同梱のバルーンとシェルを書ける置き場へ写さない。写しがもう在れば、その写しを対象にして試す。写しが無ければ、入れ先の中に何も作らず、ネットワークへ行かずに、失敗理由 `readonly` の締めを送る（議題 9）。
 
 ### Requirement 4: `recovery` で手元の更新定義に頼らず更新する
 
@@ -170,7 +170,7 @@
 #### Acceptance Criteria
 
 1. When `recovery` の付いた要求を始める, the areka shall 手元の更新定義の有無と中身に関わらず、取得した更新定義に載る全ファイルについて手元のファイルのハッシュ値を比べ、無いファイルと違うファイルを取得して置き換える。
-2. The areka shall `recovery` の付いた要求のイベント・総括・待つ所・読み直しを、普通の更新と同じにする（areka の普通の更新は、すでに 4.1 と同じ比べ方をするので、動きに差は無い。仮・議題 10）。
+2. The areka shall `recovery` の付いた要求のイベント・総括・待つ所・読み直しを、普通の更新と同じにする（areka の普通の更新は、すでに 4.1 と同じ比べ方をするので、動きに差は無い。議題 10）。
 3. The areka shall 取得した更新定義に載っていない手元のファイルを、`recovery` を理由に変えたり消したりしない。
 
 ### Requirement 5: シェル・バルーンの更新先を SHIORI が差し替える
@@ -180,16 +180,16 @@
 #### Acceptance Criteria
 
 1. When シェルまたはバルーンの更新先を決める, the areka shall 依頼したゴーストへ `other_homeurl_override` を対象 1 つにつき 1 回問い合わせる。
-2. The areka shall 要件 5.1 の問い合わせを、シェル・バルーンを更新する全部の入口（メニュー・`\![updatebymyself]`・`\![update,…]`・`\![updateother,…]`・自動更新）と、紐づくバルーン、確かめるだけ・試すだけの更新で行う（仮・議題 15）。
+2. The areka shall 要件 5.1 の問い合わせを、シェル・バルーンを更新する全部の入口（メニュー・`\![updatebymyself]`・`\![update,…]`・`\![updateother,…]`・自動更新）と、紐づくバルーン、確かめるだけ・試すだけの更新で行う（議題 15）。
 3. The areka shall ゴースト自身の更新では `other_homeurl_override` を問い合わせない。
 4. The areka shall 問い合わせに次の Reference を載せる: Reference0＝種別（`shell`・`balloon`）、Reference1＝`descript.txt` の `name`（無ければフォルダの名前。更新のイベントに載せる名前と同じ）、Reference2＝作者名、Reference3＝対象のフォルダの名前（パスでなく名前だけ）、Reference4＝本来の更新先。
-5. The areka shall Reference2 の作者名に `descript.txt` の `craftmanw` を使い、無ければ `craftman`、どちらも無ければ空にする（仮・議題 11）。
+5. The areka shall Reference2 の作者名に `descript.txt` の `craftmanw` を使い、無ければ `craftman`、どちらも無ければ空にする（議題 11）。
 6. When 空でない答えが返る, the areka shall その対象の更新先を答えの URL に置き換え、更新定義とファイルをその URL から取得する。
 7. When 値なし（204）か空の文字列（空白だけを含む）が返る, the areka shall 本来の更新先を使う。
-8. If 答えが URL として使えない（`http://`・`https://` で始まらない）, then the areka shall 本来の更新先へ戻さず、失敗（失敗理由は今と同じ `paramerror`）を知らせる（仮・議題 12）。
+8. If 答えが URL として使えない（`http://`・`https://` で始まらない）, then the areka shall 本来の更新先へ戻さず、失敗（失敗理由は今と同じ `paramerror`）を知らせる（議題 12）。
 9. If 問い合わせに失敗する（時間切れ・SHIORI の異常）, then the areka shall `warn!` を 1 件残し、本来の更新先を使って続ける。依頼したゴーストが終了か切替に入って問い合わせられないときは、前提の spec の「ゴーストが居なくなった場合」と同じ扱いにする。
-10. When 対象に本来の更新先が無い, the areka shall 問い合わせず、今のとおりその対象を飛ばす（仮・議題 13）。
-11. The areka shall 問い合わせを、その対象の更新定義を取得する前に、そのとき動いている依頼したゴーストへ行う。自動更新が 1 つの対象の定義を 2 回取得するときは、1 回目の答えを 2 回目にも使う（ゴーストを読み直した後の対象では、読み直した後のゴーストが答える。仮・議題 14）。
+10. When 対象に本来の更新先が無い, the areka shall 問い合わせず、今のとおりその対象を飛ばす（議題 13）。
+11. The areka shall 問い合わせを、その対象の更新定義を取得する前に、そのとき動いている依頼したゴーストへ行う。自動更新が 1 つの対象の定義を 2 回取得するときは、1 回目の答えを 2 回目にも使う（ゴーストを読み直した後の対象では、読み直した後のゴーストが答える。議題 14）。
 12. The areka shall 普通の更新なら断る対象では問い合わせない。
 13. The areka shall 差し替えた更新先を覚えず、`descript.txt` も書き換えない（次の更新では、もう一度問い合わせる）。
 14. The areka shall メニューの「ネットワーク更新」を選べるかどうかの判定を変えない。
@@ -203,7 +203,7 @@
 1. When オプションの付いた要求を受け取る, the areka shall どのオプションで動くかを記録に 1 件残す。働きを変えなかったオプション（要件 1.5・1.6・4.2）の名前も載せる。
 2. When 更新先を差し替える, the areka shall 対象・本来の更新先・差し替えた更新先を記録に 1 件残す。
 3. The areka shall 要求・対象・問い合わせのどの失敗と断りでも、記録を 1 件以上残す（記録の無い失敗の経路は 0 本）。
-4. The 本仕様 shall `doc/compat-architecture.md` §8 の更新オプションの行を新しい動きに書き換え、正典が書いていない点の areka の決め（議題 2〜16 の結論）を足す。
+4. The 本仕様 shall `doc/compat-architecture.md` §8 の更新オプションの行を新しい動きに書き換え、正典が書いていない点の areka の決め（議題 2〜16 の結論）を足す。`testonly` の成功の締めが普通の `OnUpdateComplete`（`changed`）であることも書く。
 5. The 本仕様 shall 網羅台帳の、更新のタグ 3 つ・`OnUpdateCheck*` の 4 語・`other_homeurl_override` の行を実装に合わせ、報告書を生成器で作り直す。
 6. The 本仕様 shall 台本の検査の答えを再生の動きと合わせる（受け取るオプションに「未対応」の診断を返さない）。`check-script-arg-checks` が先に着地していればこの spec で直し、まだなら申し送る。
 7. The 本仕様 shall マニュアルの「更新のオプションは使えない」「シェルとバルーンの更新先は差し替えられない」の節（`book/src/authors.md`）を、使い方と SSP との違いの説明に書き換え、制限の一覧（`book/src/trouble.md`）の該当の 2 行を消す。公開前の機能の版の印は `book/AUTHORING.md` に従う。
@@ -226,11 +226,12 @@
 8. The 本仕様 shall ネットへ出るテストを常時のテストに入れない。
 9. When 実機で確かめる, the 開発者 shall 差分を置いたローカルの配布先で次を見て記録する: ⑴ `\![updatebymyself,checkonly]` で、更新されずに差分の数を言う台詞が出る ⑵ 続けて `\![updatebymyself]` を再生すると更新される ⑶ `\![updatebymyself,testonly]` の後もファイルが元のままである ⑷ `other_homeurl_override` で別の配布先を返すと、そこからシェルかバルーンが更新される。
 10. The 本仕様 shall Windows でしか動かない確かめ（組み立て・テストの実行・実機）を実装の時に行い、それまでは確かめていないと書く。
+11. The 本仕様 shall 実装の最初の確認で、パッケージの入れ先の断り（#798）が前提の spec の実装の後も働くことを確かめ、落ちていれば要件 2.14・5.12 の実装の前に元へ戻す。
 
-## 未決の議題
-要件の討議で決める。下書きは「仮の決め」で書いてある。
+## 決めた議題
+要件の討議（2026-12-30）で、16 件とも推奨案に決まった。
 
-| 議題 | 決めること | 仮の決めと理由 | ほかの案 | 関わる基準 |
+| 議題 | 決めること | 決めと理由 | 採らなかった案 | 関わる基準 |
 |---|---|---|---|---|
 | 1 `\![execute,install,url,URL,homeurl]` | この spec に同居させるか（brief の議題 2） | **同居させない**。C18 は 1 文だけで、どの対象を更新するのか、まだ入っていない物を新しく入れるのかを書いていない。今は `warn!` を残して何もしない。その動きを保つ | 今のゴーストの更新先を 1 回だけ URL に替える、と読んで足す | Out of scope |
 | 2 確かめるだけの総括 | C2（タグで 1 つ）と C13（2 段）のどちらに従うか | **2 段**。前提の spec からの申し送りに従う。普通の更新の総括とも揃う | `\![updateother]` は `OnUpdateCheckResultEx` だけ、ほかは `OnUpdateCheckResult` だけ（brief の Desired Outcome） | 2.11・2.16 |
@@ -239,7 +240,7 @@
 | 5 `OnUpdateCheckFailure` の Reference3 | 正典に無い種別を載せるか | **載せる**。載せないと、どの対象の失敗かを総括まで知れない | 正典のとおり空にする | 2.6 |
 | 6 断る対象の `checkonly` | エイリアスなどを確かめるだけなら許すか | **`readonly` の失敗にする**。「新しい版がある」と答えても、続く更新は必ず断られる | 書かないので確かめて答える | 2.14 |
 | 7 読み取りだけの起動の `checkonly` | 断るか | **断る**。今の「読み取りだけの起動は更新でネットワークへ行かない」を保つ | 書かないので確かめる | 2.16 |
-| 8 `testonly` の成功の締め | `changed` を送るか | **送る**。C3 の「本番と同じように」に合い、成功理由は正典に `none` と `changed` の 2 語しか無い。ゴーストは「更新したで！」と言うが、頼んだ台本の作者は試しだと知っている | 締めだけ `OnUpdateCheckComplete` に替える・`none` を送る | 3.3・3.5 |
+| 8 `testonly` の成功の締め | `changed` を送るか | **送る**。C3 の「本番と同じように」に合い、成功理由は正典に `none` と `changed` の 2 語しか無い。ゴーストは「更新したで！」と言うが、頼んだ台本の作者は試しだと知っている | 締めだけ `OnUpdateCheckComplete` に替える・`none` を送る | 3.3・3.5・6.4 |
 | 9 同梱の物の `testonly` | 書ける置き場に写しがまだ無い同梱の物をどうするか | **写さず、`readonly` の失敗として知らせる**。取得したファイルの置き場は対象のフォルダの中なので、写さずに試すと入れ先の中に書く。それは `structure.md` の「入れ先の守り」に反する。配布元を試す作者の対象は、書けるフォルダに在る | 一時フォルダに置いて試す（エンジンの変更が増える）・普通の更新と同じに写す（試すだけで手元が変わる） | 3.9 |
 | 10 `recovery` の扱い | 受けて普通の更新と同じに動かすか | **受ける**。今の areka の比べ方が C4 と同じなので、足す働きが無い | 今のとおり断る | 4.2 |
 | 11 Reference2 の作者名 | `craftmanname` をどの項目と読むか | **`craftmanw` → `craftman` → 空**。正典は `craftmanw` の既定値を `craftman` の値とする | `craftman` だけを使う | 5.5 |
