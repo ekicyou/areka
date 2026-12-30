@@ -482,8 +482,8 @@ UI は、中断を受けた時点でバルーンを隠し、出し直さない�
 | ClickWaitParse | `decode.rs`・`model.rs` | `\x` を命令にする | 1.8, 10.1 | — | Service |
 | PlayNextRead・WaitPoints | `click_wait.rs`・`strict.rs` | 続きの命令の読みと検出点 | 6.4, 6.9, 10.2 | — | Service |
 | WaitCompile | `compile.rs`・`click_wait.rs` | 合図の並びを組む | 1.1〜1.3, 1.5, 1.7, 1.9, 2.1, 2.2, 6.1, 6.6, 6.7 | PlayNextRead (P0) | Service |
-| PageClear | `dola` の `command.rs`・`runtime.rs`・`sink.rs`／emo-text の `state.rs`・`actor.rs`・`lookahead.rs`／seriko の `looper_trigger.rs`・`talk.rs`／ghost の `sink.rs` | 台詞の途中の全消去 | 2.1, 2.3, 2.4, 2.6 | — | Event |
-| WaitDrive | `dola` の `runtime.rs`・`drive_wait.rs`・`drive.rs`・`contract.rs`・`dispatcher.rs` | 待ちを数え、1 回だけ解く | 1.1, 1.4, 1.5, 2.5, 3.12, 6.3, 10.3 | WaitTypes (P0) | State |
+| PageClear | `dola` の `command.rs`・`runtime.rs`・`sink.rs`／emo-text の `state.rs`・`actor.rs`・`lookahead.rs`／seriko の `looper_trigger.rs`・`talk.rs` | 台詞の途中の全消去 | 2.1, 2.3, 2.4, 2.6 | — | Event |
+| WaitDrive | `dola` の `runtime.rs`・`drive_wait.rs`・`drive.rs`・`playback.rs`・`contract.rs`・`dispatcher.rs` | 待ちを数え、1 回だけ解く | 1.1, 1.4, 1.5, 2.5, 3.12, 6.3, 10.3 | WaitTypes (P0) | State |
 | WaitTypes | `areka-talk/src/wait.rs` | 待ちの番号と伝言 | 3.12 | — | State |
 | WaitNotice | `talk_wait_sink.rs`・`runtime.rs` | kanade へ知らせる | 8.4 | WaitTypes (P0) | Event |
 | WaitLedger | `schedule/talk_wait.rs`・`types.rs`・`mod.rs`・`actor.rs` | 帳簿・打ち切り・空の返事 | 3.5, 8.4〜8.7, 10.3 | WaitNotice (P0) | State |
@@ -1103,12 +1103,16 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | `backlog-canon-store`（設計済み） | 貯める側は `ClearPage` を `\c` と同じ改行の区切りにする。`ClearPage` は `\x` だけが出し、`\x[noclear]` は出さないので、`A\xB` は 2 行、`A\x[noclear]B` は `AB` になる。区切りを貯める実装は相手が持つ（2026-12-30 の決め）。待ちの印の合図は「`\__v` だけの台本」の数えで中身に数える。`\x` の在る台本は空にならない |
 | `balloon-inline-image`（設計済み） | 画像の字が足される所で `EmptyPages::text_added` を通す。`Armed` の `is_ready` の待ちは最初の刻みより前なので、`WaitTracker` とは重ならない。`surface_follows` の一覧は両方の命令を持つ。画像だけの台詞も「字を出したスコープ」に数える |
 | `check-script-arg-checks`（設計済み） | 相手が `Tracer::command` を `command_points` に替えても、この spec の 5 つの点は `click_wait.rs` の別の関数から出るので動かない。`DetectionPoint::ALL` の数は後の側が足し合わせる |
-| `balloon-break-position`（着地済み） | `\x` と続きの命令は、区切りより前に印の合図を作るので、相手の式 `before + 1` のままで、待ちの間の中断位置に命令の綴りが入る（相手の「`items` を `before` にする」は、区切りだけを作る場合の形なので使わない）。前の字の時刻は、待ちの命令で全部の話者の分を消す。続きの 1 本は、頭へ差し込む印の分だけ全部の `items` に 1 を足す。`glyphs_of` では `ClickWait` を 0 字とする。トークの完了は `TalkDone::new` で組み立てる。どれも後の側が入れる |
+| `balloon-break-position`（着地済み） | `\x` と続きの命令は、区切りより前に印の合図を作るので、相手の式 `before + 1` のままで、待ちの間の中断位置に命令の綴りが入る（相手の「`items` を `before` にする」は、区切りだけを作る場合の形なので使わない）。前の字の時刻は、待ちの命令で全部の話者の分を消す。続きの 1 本は、頭へ差し込む印の分だけ全部の `items` に 1 を足す。`glyphs_of` では `ClickWait` を 0 字とする。トークの完了は `TalkDone::new` で組み立てる。どれもこの spec が入れる |
 | `timer-raise-directives`（設計済み） | `script_raise.rs`・`script_raise_sink.rs`・`msg.rs`・`actor.rs`・`consumer_ledger.rs`・`runtime_boot.rs` を両方が触る。続きの頼みは `KanadeMsg::PlayNext` のままにし、`RaiseSource` に種類を足さない。相手は `actor.rs` に 5 行足すので、返信の関数を先に移す順を守る。受け口の数・担当の網羅の `match`・`TickWaker` を呼ぶファイルの一覧の数は、後の側が足し合わせる |
 | `network-update-canon-order`（設計済み） | 相手は、更新のイベントの台詞が終わるまで待つためと、自動更新を始める前に、印なしの `KanadeMsg::AwaitTalkGap` を送る。ネットワーク更新は要件 8.4 の操作に入っていないので、この依頼で待ちを打ち切ってはいけない（`更新したで！\x` が読む前に切れる）。後の側が `AwaitTalkGap` に「待ちを打ち切るか」の欄を足し、今の 4 か所の送り手（シェルとバルーンの切り替えと、その送り直し・読み直し・呼び出し）は真、更新の 2 つは偽とする。`stop_reason` の `talk_gap` と続きの頼みの断りは、欄が真の見張りだけを見る。`ghost_swap/director.rs` は別の行 |
 | `audit-app-leftovers`（着地済み） | 合わせる物は無い |
 | `parallel-visual-script`（着地済み） | 流れの読み分け（`parallel.rs` の `read_in_flow`）で、`Instruction::ClickWait` を読み捨てる側に入れる。`\![play,next,…]` は当てる命令の表に無いので、今も読み捨てて記録する（9.5）。パラレルの受け口の並びに、`TalkWaitNoticeSink`・`TalkWaitCueSink`・`PlayNextCueSink` を入れない（9.6）。パラレルの中の選択肢と `\x` は、主の `waits`・`choice_alive` に数えない |
-| `talk-flow-tags`（brief だけ） | `\__w[時間]` の数え始めは、印「出る」の発火時刻にする。組み立てでは、区切りの台本の時刻が起点になる（2.8） |
+| `talk-flow-tags`（設計済み） | `\__w[時間]` の数え始めは、印「出る」の発火時刻にする。組み立てでは、区切りの台本の時刻が起点になる（2.8）。相手が先なら、`\x`・`\x[noclear]` の腕で `WaitBase::reset(offset)` を呼び、続いた後の話し手をスコープ 0 へ戻す所も合わせる |
+| `text-combine-upright`（設計済み） | 後の側が、`TextLayerState::apply_cue` に「入る」の印を読む腕を足し、相手の `mark_user_wait` を呼ぶ（テスト専用の印を外す）。空回しに印が付かなくなるので、`WaitMarks` からは呼ばない。空回しと届いた側で控えが一致するテストも足す |
+| `sakura-time-directives`（設計済み） | `\_q` の区間と字の間隔は `\x` をまたいで続く。`\x` の腕で相手の `Pace` に触れず、`ClearPage` で `reset_reveal` を呼ばない |
+| `sound-canon-tags`（設計済み） | 区切りに番号が付く。相手が先なら、`resolve_click(at)` も区切りを越える 1 つの関数を通し、`PlayNextCueSink` は合図の持つ番号を取っ手に渡す。`WaitEntered` と相手の時間切れの直しは両方を残す |
+| `link-context-copy`（設計済み） | 普通のバルーンの「離した」の受け手は 1 つの窓に 1 つである。相手が先なら、相手の包みの中からこの spec の受け手を呼ぶ |
 | `talk-fast-forward`（設計済み・この spec の後） | 「進める」は、`TalkWaitDesk::take` で取った取っ手を使えば、クリックと同じ結果になる |
 | `talk-linked-voice`（起票だけ） | 続きの時間を延ばすときは、`WaitSpec::timeout` の数え始めを `WaitTracker::due` の 1 か所で動かす |
 
