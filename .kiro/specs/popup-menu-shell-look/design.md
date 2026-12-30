@@ -124,7 +124,7 @@ SSP の測りは `measurements.md`、実機の確かめは `verification.md` と
 | ファイル | 変えること |
 |---|---|
 | `parsers/model.rs`・`parsers/mod.rs` | `DressMenu` ほかの型、`ScopeBinds::menu`、再公開 |
-| `parsers/resolve_bind.rs` | `menu`・`menuitem` で始まるキーをスコープごとに集める腕と、走査の後に `read_menu` を呼ぶ行 |
+| `parsers/resolve_bind.rs` | `menu` に一致するキーと `menuitem` で始まるキーをスコープごとに集める腕と、走査の後に `read_menu` を呼ぶ行 |
 | `seriko/bind.rs` | `BindResolver` に自前の `DressMenu` の表と、引く関数 `dress_menu` |
 | `seriko/bind_list.rs`・`seriko/lib.rs` | 一覧の計算を借り口と着ている組を受け取る関数に分け、写しから組む入口 `dress_list_from_copy` を足す |
 | `runtime/assets.rs` | 使えない行の `warn!` |
@@ -249,7 +249,7 @@ pub(super) fn read_menu(lines: &[MenuLine<'_>], names: &[BindGroupName]) -> Dres
 どの型にも `Clone, Debug, PartialEq, Eq` を付ける。
 
 - `menuitemex` を `menuitem` より先に見る。キーの番号は今の `decimal_u32` で読み、（番号、`menuitem` が先）の順に並べ直す。
-- `menuitemex*` の値は、最後のカンマで切る。前がメニュー名、後ろが ID になる（付 2）。メニュー名は 1 段の見出しとして扱う（付 1）。
+- `menuitemex*` の値は、最後のカンマで切る。前がメニュー名、後ろが ID になる（付 2）。カンマが無い値（`sakura.menuitemex0,-` など）は「メニュー名が空」として飛ばす。メニュー名は 1 段の見出しとして扱う（付 1）。
 - `-` の行も同じ順に入れる。端と連続の始末はしない（D6）。
 - 使えない行の理由は、「値が auto でも hidden でもない」「キーの番号を読めない」「メニュー名が空」「ID が番号でも - でもない」「ID に名前が無い」の 5 つ。
 - 使えない行しか無くても、`rows` は `Some(空)` にする。書いた行が在るシェルで自動の並びへ戻すと、作者の指定と違う物が出るからである。
@@ -287,7 +287,7 @@ pub fn dress_menu(world: &World, seat: GhostSeatId, scope: u32) -> Option<DressM
 
 #### MenuLog
 
-`build_shell_assets_with_limits` が、`resolve_with_shell` の結果の `skipped` を 1 行ずつ `warn!(event = "dressup_menu_line_skipped", scope, key, value, line, reason)` で残す。窓の置き方の解決・実行系の起動・読み直しの下調べも同じファイルを読むが、そこでは記録しない。
+`build_shell_assets_with_limits` が、`resolve_with_shell` の結果の `skipped` を 1 行ずつ `warn!(event = "dressup_menu_line_skipped", shell_dir, scope, key, value, line, reason)` で残す。窓の置き方の解決・実行系の起動・読み直しの下調べも同じファイルを読むが、そこでは記録しない。
 
 ### areka
 
@@ -473,9 +473,10 @@ fn part_row(item: &DressItem, label: String) -> MenuItem;
 | `doc/settings-map.md` の今の項目・1 段目の行 | 21 → 22・14 → 15 | 22 → 23・15 → 16 |
 | `kanade` の `ALLOWED_RESOURCE_IDS` | 29 → 30 | 同じ（向こうは触らない） |
 
+- `layout_tests.rs` は上の表のほかに、識別子の並び `[6, 7, 10, 11, 12]`、「19 案内」の札、問い合わせる名前の一覧、`[10..17]` の範囲とその行の番号もずれる。
 - `start-menu-entry` が足す「`Frame::StartMenu` だけを除いた計画の姿が今と同じ」テストは、期待の並びに「着せ替え」の行を足す。この spec が先なら、向こうが同じことをする。
 - 登記の一覧を固定した 4 か所（`shell_frame_tests.rs`・`ghost_session_restart_tests.rs` の 2 か所・`ghost_session_switch_tests.rs`）は、`Frame::Shell` の次に 1 つ増える。`shell_frame::register` が 2 つを登記するからである。
-- `ItemBody` を全部の腕で分けている所は、本番では `plan.rs` だけ。テストでは `ghost_frame_tests.rs`・`info_frame_tests.rs` の 2 か所・`shell_balloon_switch_session_tests.rs`。
+- `ItemBody` を全部の腕で分けている所は、本番では `plan.rs` だけ。テストでは `ghost_frame_tests.rs`・`info_frame_tests.rs` の 2 か所・`mod_wiring_tests.rs` の 2 か所・`seat_pair_tests.rs`・`roots_frame_tests.rs`・`shell_balloon_switch_session_tests.rs`。
 - `ScopeBinds` を全部の欄で組む所は、`resolve_bind_tests.rs` の `NO_BINDS`。上流の `addid` も同じ所を直す。
 - `tasktray-minimize` も `menu/` に枠を足す。着地の順に数え直す。
 
