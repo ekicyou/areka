@@ -259,7 +259,7 @@ brief と文法だけでは決まらない所は、要件の話し合いで決�
 3. If ほかの理由で動きを再生できないとき, then the areka shall その動きだけを無視し、相手・定義の名前・理由の分かる警告を残す。
 4. The areka shall 1〜3 の警告を、その相手に動きを始めようとしたときに残し、シェルを 1 度読み込むごとに、同じサーフェスの同じ相手と同じ定義について 1 度だけとする。部品だけに使うサーフェス自身の `rotate` など、使える書き方には残さない。
 5. The areka shall 動きを無視した後も、同じ相手のほかの動き・絵の表示・台詞を続ける。
-6. The areka shall `keyframe-definition` が記録する間違い（`time` の書き忘れ・無い名前など）を重ねて記録しない。
+6. The areka shall `keyframe-definition` が記録する間違い（`time` の書き忘れ・無い名前など）を重ねて記録しない。ただし、`time` を書き忘れた終わらない動きを使わなかったこと（2）の記録は、伝える中身が違うので、これに当たらない。
 7. While `element-keyframe-image` がまだ着いていない, when element に `image` の定義が当たっているとき, the areka shall 書き間違いと見分けられる「まだ使えない」の警告を残し、element の行の絵をそのまま見せる。
 
 ### Requirement 16: 動きの無いシェルを変えない
