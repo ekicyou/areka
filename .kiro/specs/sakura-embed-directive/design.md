@@ -437,7 +437,7 @@ impl ScriptOrigin {
 }
 ```
 
-- `SeamState` に欄を足す spec は、`scan` の書き出しと受け取りの両方に足す。`sakura-time-directives` の速さの状態（`pace`）と `sakura-time-critical` の `\t` の区間は、本 spec とあちらのうち後に実装する側が足す（「ほかの spec とのつなぎ方」）。
+- `SeamState` に欄を足す spec は、`scan` の書き出しと受け取りの両方に足す。`sakura-time-directives` の速さの状態（`pace`）と `sakura-time-critical` の `\t` の区間は、本 spec とあちらのうち後に実装する側が足す（「ほかの spec とのつなぎ方」）。`talk-fast-forward` の `replay` も同じである。
 - `TalkMeta::follows_up`（`click-wait-tag`）も続きの 1 本に立てる。`seam` は「表示と状態を引き継ぐ」、`follows_up` は「運行と UI が続きとして扱う」を表し、`\![play,next]` の続きは `follows_up` だけを持つ。
 
 ### areka-sakura
@@ -757,7 +757,7 @@ pub(super) fn carry_notes(state: &mut State, from: TalkId, to: TalkId);
 
 #### SeamAwareSinks
 
-落ちる時か終わりに何かを送る受け口は、次の 6 つである（`f464854` の `impl Drop` と `CueSink` の実装を全部見た）。ほかの受け口は、番号と出どころを `begin_talk` で受け直すだけで、境界を知らせない。
+落ちる時か終わりに何かを送る受け口は、次の 6 つである（`f464854` の `impl Drop` と `CueSink` の実装を全部見た）。表の最後の 1 行は、`talk-fast-forward` が足す受け口である。ほかの受け口は、番号と出どころを `begin_talk` で受け直すだけで、境界を知らせない。
 
 | 受け口 | 今、落ちる時に送る物 | 継ぎ目での動き | 変える所 |
 |---|---|---|---|
@@ -766,7 +766,8 @@ pub(super) fn carry_notes(state: &mut State, from: TalkId, to: TalkId);
 | `BalloonLifecycleSink`（`talk_lifecycle.rs`） | `TalkEnded`（時刻つき） | 続きへ替わる複製は `TalkEnded` を送らない。N+1 の最初の合図では、今のとおり `TalkAppended` を送る | `talk_continues` |
 | `EmoTextSink`（`areka-emo-text` の `sink.rs`） | `TextMsg::TalkEnded`（選択待ちを閉じ、作業の入れ物を戻す） | 続きへ替わる複製は `TalkEnded` を送らず、知らせを受けた時に `TextMsg::TalkContinues` を送る（「TextSeam」）。選択待ちは閉じず、作業の入れ物は戻す | `talk_continues` |
 | `SerikoSink`（`areka-seriko` の `actor_sink.rs`） | `SerikoMsg::TalkEnded`（受け箱のトークの列の容量を返すだけ。絵にも外への知らせにも効かない） | 今のまま送る。止めると、くり返しの間、受け箱の容量が最後の続きまで返らない（4.4） | なし |
-| `MoveCueSink`（`move_cue.rs`） | `ParallelEnded`（パラレルの流れ用の複製だけ） | 主のトークの複製は何も送らない。流れは継ぎ目で残り、`talk_continues` を受けない | なし |
+| `MoveCueSink`（`move_cue.rs`） | `ParallelEnded`（パラレルの流れ用の複製だけ） | 主のトークの複製は何も送らない。流れは継ぎ目で残り、`talk_continues` を受けない。`talk-fast-forward` のコードが在れば、続きの複製が最初の合図で窓の変化の引き継ぎを送る（あちらの J6） | なし（`talk-fast-forward` が在れば `begin_talk`・`emit`） |
+| `AgainHoldSink`（`again_hold.rs`・`talk-fast-forward` のコードが在るときだけ） | 絵を止めている印に「中断」を書く | 続きへ替わる複製は書かない。続きの複製は番号を引き継ぐ（あちらの J7） | `talk_continues`・`begin_talk` |
 
 - `BalloonLifecycleSink` が `TalkEnded` を送ると、判断の側が「占有の終わり（区切りに着いた時刻）＋待ち時間」で寿命を数え、返事が待ち時間より遅い時に、続きの最初の合図より前にバルーンを閉じる（判断の式は読んでいない。机上）。待ち時間の指定（`\![set,balloontimeout]`）は `TalkAppended` で引き継がれる（`balloon_visibility_decision.rs:117-121`）。中断の掛け金は `click-wait-tag` の `FollowsUp` が保つ。
 - 続きが無くて取っ手で解いた時は、`talk_continues` は呼ばれない。今の `resolve_release` が起点を置き直し、`origin_set` で占有の終わりが待った長さだけ後ろへずれる（`\![move,--event=]` と同じ）。寿命は、解いた時刻から数える。6 つとも、今のとおり終わりを送る。
@@ -790,7 +791,7 @@ pub(super) fn carry_notes(state: &mut State, from: TalkId, to: TalkId);
 | `click-wait-tag`（設計とタスクは承認済み・未実装） | **本 spec の前提**。続きの 1 本の土台（`follows_up`・`Follow`・`FollowBegan`・出口の規則 3・`FollowsUp`・`actor_replies.rs`）を使う。あちらの約束を 4 点変える（下の「`click-wait-tag` の約束を変える 4 点」） | あちらが先に実装する。4 点は本 spec が実装し、あちらの持ち主へ申し送る |
 | `sakura-time-directives`（設計済み・未実装） | 「台本 1 本の終わりまで」の効果（瞬間表示の区間・1 字の間隔）は、継ぎ目で引き継ぐ（作者の台本は 1 本である）。`SeamState` に `pace`（区間の入切と 1 字の間隔）を足し、`scan` は `Pace` をその値から始め、「知らせた状態」は「切」から始める。文字の層は追記で印を下ろすが、最初の合図の前に知らせ `\_q`（`1`）がもう 1 度出るので、印が立ち直る。あちらの要件 3.1・3.2（次の 1 本へ持ち越さない）は、作者が書いた別の台本の話として残る | 後に実装する側 |
 | `sakura-time-critical`（設計済み・未実装） | `\t` の区間は継ぎ目で続く。区間の控えを `carry_notes` で付け替える | 後に実装する側 |
-| `talk-fast-forward`（設計とタスクは承認済み・未実装） | 進める操作は `\![embed]` の区切りを解かず、区切りで止まる。あちらの「区切りごとの動き」の表では「返事が届くまで待つ待ち」の行になる。区切りの型は `WaitForRelease` のままで、欄を足さない。既読スキップモードの間も、時刻が進まない周は次の刻みへ回る（歯止めが効く） | 表の行と、歯止めのテストは、後に実装する側 |
+| `talk-fast-forward`（設計とタスクは承認済み・未実装） | あちらの設計の「`\![embed]` の継ぎ目」の J1〜J8 のとおりにする。要点は次のとおり。進める操作は区切りを解かず、返事を待つ。「進める」と「出し直し」の印は続きへ移し、越える `\![embed]` は 1 つまでにする。移す場所は `SeamState` でなく、`Playback` の控え（起点・歯止めの答え・`picked` と同じ所）である。`\![embed]` は 1 本の先頭を終える。`SeamState` に足すのは、出し直しの 1 本かを表す `replay` だけである。区切りの型は `WaitForRelease` のままで、欄を足さない。既読スキップモードの間も歯止めが効く | 後に実装する側が全部（本 spec が後なら 9） |
 | `talk-flow-tags`（設計済み） | `\__w` の基準の時刻は、続きのトークの始まりで振り出しに戻る。§8 に正典と違う点として書く | 本 spec（文書） |
 | `anim-script-control`・`sound-canon-tags` | `holds_for_release` の命令（後ろを組んで待つ）とは別の道である。区切りの型は共有するが、条件の関数は共有しない | — |
 | `balloon-break-position`（着地済み） | 区切りの命令は合図を作るので、今の式のまま中断位置が付く。続きのトークの位置は、つないだ台本が基準になる | — |
@@ -896,7 +897,7 @@ SSP の実機ではまだ測っていない。下の仮の答えで設計した�
 
 ## 実装の順番と規模
 
-タスクは 29 個になった（`tasks.md`。設計の時の見込みは 20〜23 で、通しのテストを場面ごとに分けた分と、SSP の測りを着手の確かめから分けた分と、2 回目の検証の直しの分が増えた）。討議の前の見積もり（15〜17）から、文字の層の継ぎ目の印（2）、すぐ始める道と歯止め（1）、選択肢とアンカーの端から端までのテスト（1）、`click-wait-tag` の約束の 4 点（1）が増えた。brief の見積もり（12〜16）を越える。`click-wait-tag` の実装が済んでいることが前提である。
+タスクは 29 個で、`talk-fast-forward` が先に着地していれば、条件つきの 10 個（9.1〜9.10）が加わる（`tasks.md`。設計の時の見込みは 20〜23 で、通しのテストを場面ごとに分けた分と、SSP の測りを着手の確かめから分けた分と、2 回目の検証の直しの分が増えた）。討議の前の見積もり（15〜17）から、文字の層の継ぎ目の印（2）、すぐ始める道と歯止め（1）、選択肢とアンカーの端から端までのテスト（1）、`click-wait-tag` の約束の 4 点（1）が増えた。brief の見積もり（12〜16）を越える。`click-wait-tag` の実装が済んでいることが前提である。
 
 1. **SSP の実機の測り**（上の 10 点。6・7 は外れたら止めて報告）と、着手の時の測り直し（行数・`click-wait-tag` が入っていること・`sakura-time-directives`・`sakura-time-critical` が入っているか）。要れば `compile.rs`・kanade の `actor.rs`・emo-text の `actor.rs` の分割。
 2. 型: `SeamCarry`・`SeamState`・`TalkMeta::seam`・`ScriptOrigin::EMBED`。
