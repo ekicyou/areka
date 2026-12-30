@@ -166,6 +166,7 @@ crates/areka/tests/reactor_real_run/
 | `crates/areka-reactor/src/api.rs` | 543 → 約 610 | `TrayPicture`・`IconPlayback`・`IconTiming`・`IconFrames`・`IconFrame`・上限の定数 2 つ。`TrayIcon.image` の型・`TrayIcon.run`・`TraySource.frames` |
 | `crates/areka-reactor/src/lib.rs`・`lib_tests.rs` | — | 上の公開 |
 | `crates/areka-reactor/src/reactor_thread/tray.rs` | 793 → 約 860（`tasktray-balloon` の後なら約 910） | `Slot` の欄 2 つ・`ShellOp::Frame`・`TrayInput::FrameDue`・`IconShell` の口 5 つと本物・`set`／`refresh`／`apply` からフィルムを呼ぶ所・断られたときの記録を `refused` へ出して共有 |
+| `crates/areka-reactor/src/reactor_thread/tray_picture.rs` | 271 | `create_icon` から、資源のバイト列を取っ手にする部分を関数に分け、`ani` と共有する（`OwnedIcon` の欄は非公開のまま） |
 | `crates/areka-reactor/src/reactor_thread/receiver.rs` | 234 | `FRAME_TIMER` の腕 1 つ |
 | `crates/areka-reactor/src/reactor_thread/mod.rs` | 674 | モジュールの宣言（`tray_player`・`ani`） |
 | `crates/areka-reactor/src/reactor_thread/tray_tests.rs` | 918 → 約 965 | 代役 `FakeShell` に口 5 つ。使い回す補助を `pub(super)` にする。新しいテストは足さない。1,000 行を越えるなら（`tasktray-balloon` の後）、代役を `tray_test_support.rs` へ移す |
@@ -181,7 +182,7 @@ crates/areka/tests/reactor_real_run/
 | `crates/areka/tests/reactor_real_run/tray.rs` | 802 | `tray_film_run.rs` をつなぐ 2 行 |
 | `book/src/authors.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml` | — | 要件 9（「文書の直し」） |
 
-`crates/areka-ghost/src/catalog.rs` は直さない（`tray_icon_keys` が `icon.interval` を今も返す）。`tray_picture.rs`・`menu_picture.rs`・`areka-emo-atlas` も直さない。
+`crates/areka-ghost/src/catalog.rs` は直さない（`tray_icon_keys` が `icon.interval` を今も返す）。`menu_picture.rs`・`areka-emo-atlas` も直さない。
 
 ## System Flows
 
@@ -467,7 +468,7 @@ impl Player {
 
 ```rust
 pub(crate) struct Ani<'a> {
-    /// `LIST fram` の `icon` の中身（`.ico` の形）。ファイルの順。
+    /// `LIST fram` の `icon` の中身（`.ico` か `.cur` の形）。ファイルの順。
     pub(crate) images: Vec<&'a [u8]>,
     /// 出す順の、絵の番号と待ち時間（ミリ秒）。
     pub(crate) steps: Vec<(usize, u32)>,
@@ -476,16 +477,17 @@ pub(crate) struct Ani<'a> {
 /// ANI でなければ `Ok(None)`。壊れているか上限を超えたら `Err`。
 pub(crate) fn parse(bytes: &[u8]) -> Result<Option<Ani<'_>>, String>;
 
-/// `.ico` の形のバイト列から、一辺 `size` に合う 1 枚を取っ手にする。
+/// `.ico` か `.cur` の形のバイト列から、一辺 `size` に合う 1 枚を取っ手にする。
 pub(crate) fn icon_from_ico(bytes: &[u8], size: u32) -> Result<OwnedIcon, String>;
 ```
 
-- **読む塊**: `RIFF`/`ACON` の中の `anih`（36 バイト以上）・`rate`・`seq `・`LIST fram`。ほかは飛ばす。塊の順は決め打ちしない。塊の長さが残りを越えたら `Err` にする。
-- **段**: `seq ` が在ればその順（`anih` の段の数まで）、無ければ絵の順。`seq ` が在る絵を展開し、同じ絵の取っ手は使い回す。絵の番号が範囲の外なら `Err`。
+- **読む塊**: `RIFF`/`ACON` の中の `anih`（36 バイト以上）・`rate`・`seq `・`LIST fram`。ほかは飛ばす。塊の順は決め打ちしない。塊の長さが残りを越えたら `Err` にする。長さが奇数の塊は、後ろの詰め物 1 バイトも飛ばす。読む前にファイルの長さを見て、67,108,864 バイトを越えたら `Err` にする。
+- **段**: `seq ` が在ればその順（`anih` の段の数まで）、無ければ絵の順。`seq ` が在る絵を展開し、同じ絵の取っ手は使い回す。絵の番号が範囲の外か、`seq ` が `anih` の段の数より短ければ `Err`。
 - **待ち時間**: `rate` の段ごとの値、足りない段は `anih` の `iDispRate`。単位は 60 分の 1 秒なので、段の終わりの時刻をミリ秒に丸めてから引き算する（1 コマずつ丸めると、1 周の長さがずれるため）。
 - **旗**: `anih` の「中身がアイコンの形」（`AF_ICON`）が立っていなければ `Err`（要件 6.1 により 1 コマ目で止まる）。
-- **上限**: 絵の数と段の数のどちらかが 256 を越えたら、取っ手を作る前に `Err`。`.ico` の見出しが表せる 1 枚は 256×256 までなので、256 枚の上限の中では、見出しの上の画素は 16,777,216 までに収まる。画素の上限を別に数えない。連番（100 枚まで）も同じである。
+- **上限**: 絵の数と段の数のどちらかが 256 を越えたら、取っ手を作る前に `Err`。`.ico` の見出しが表せる 1 枚は 256×256 までなので、256 枚の上限の中では、見出しの上の画素は 16,777,216 までに収まる。画素の上限を別に数えない。連番（100 枚まで）は、1 枚ずつ読んで縮めては捨てるので、画素の上限を当てない（名前が `.ico` で中身が PNG のファイルは `decode` で読むため、見出しの 256×256 には収まらない）。
 - **1 枚の選び方**: `.ico` の見出し（1 件 16 バイト）から、資源の形の見出し（1 件 14 バイト・番号は 1 から）を作って `LookupIconIdFromDirectoryEx` に渡し、返った番号の中身を `CreateIconFromResourceEx` に渡す。この関数は渡した中身を確かめないと文書に在るので、件数と、各件の位置と長さがバイト列の内に在ることを先に確かめる。
+- **カーソルの形の中身**: 動くカーソルの `.ani` では、中身が `.cur` の形（見出しの種類が 2）のことが多い。種類は 1 と 2 を受け、ほかは `Err` にする。`.cur` の見出しでは、色の面の数と色の深さの欄に、指す点の座標が入っている（`crates/wintf/src/ecs/cursor/cur_file.rs:64`）。そのため、資源の形の見出しの種類はいつも 1 と書き、種類 2 の色の深さは中身の見出しから取る（`BITMAPINFOHEADER` の色の深さ。PNG なら 32）。`CreateIconFromResourceEx` に渡す中身は、座標を含まない絵の部分だけである。
 
 #### tray_film
 
@@ -535,8 +537,8 @@ impl<S: IconShell> TrayIcons<S> {
 
 `Slot` に足す欄は、`film: Option<Film<P>>` と `restart: bool` の 2 つ。フィルムが在るときは `picture` は `None` で、`apply` はフィルムの今の絵を渡す。
 
-- `set`: `image` か `run` が前と違うときだけ、`reload` と `restart` を立てる。同じなら読み直さず、今のコマと新しい文言を送る。
-- `refresh`: 要るときだけ読み（`restart` が立っていれば前の `Phase` を使わない）、フィルムが在れば `advance` で今のコマを選んでから `apply` する。試し直しも `refresh` を通るので、通ったときに出るのは今の時刻のコマになる（6.6）。
+- `set`: `image` か `run` が前と違うときだけ、`reload` と `restart` を立てる。同じなら読み直さず、今のコマと新しい文言を送る。`unloadable` は、今と同じに毎回偽へ戻す。
+- `refresh`: `reload` が立っているか、`picture` もフィルムも無いときだけ読み（`restart` が立っていれば前の `Phase` を使わない）、フィルムが在れば `advance` で今のコマを選んでから `apply` する。試し直しも `refresh` を通るので、通ったときに出るのは今の時刻のコマになる（6.6）。
 - `apply` が断られたときの記録と数えを `refused(slot, …)` へ出し、`show_due` と共有する。
 - `handle` の最後で、今の `sync_timer` に続けて `sync_frames` を呼ぶ。
 
@@ -687,7 +689,7 @@ pub(crate) fn animated_gif(path: &Path) -> bool;
 
 ### Unit Tests
 - `tray_player_tests.rs`: 語ごとに、段と次の時刻の並びを数で比べる（1.5・2.3・2.7・2.8・2.9）。`runcount,3` が 3 周の後に最後の段で `wake: None` になる。遅れて呼んでも次の段の時刻がずれない（5.1）。10 時間飛ばしても抽選が 1 回・周期の再生が 1 回だけ（5.2）。10 ミリ秒の段が並ぶ絵で 1 周の長さが変わらず、終わりに最後の段が返る（5.4）。待ち時間が全部 0 で `None`、一部が 0 ならその段が出ない（5.5）。`resume` の後に続きの段が返り、段の数が減っても落ちない（4.5）。
-- `ani_tests.rs`: `rate` と `seq ` の在る・無しの 4 通り、塊の順の入れ替え、`seq ` の番号の範囲外・途切れた塊・`AF_ICON` なし・257 枚・257 段が `Err`、ANI でないものが `Ok(None)`（1.3・6.1・6.3・8.3）。1 ジフィの段を 60 並べて 1 周がちょうど 1000 ミリ秒。複数の寸法の `.ico` で、`icon_from_ico` と `load_file` が同じ寸法の絵を選ぶ（1.6）。
+- `ani_tests.rs`: 座標が 0 でない `.cur` を詰めた ANI（寸法 1 つと 2 つ）の見出しが、種類 1・中身の色の深さになる。長さが奇数の塊・短い `seq `。`rate` と `seq ` の在る・無しの 4 通り、塊の順の入れ替え、`seq ` の番号の範囲外・途切れた塊・`AF_ICON` なし・257 枚・257 段が `Err`、ANI でないものが `Ok(None)`（1.3・6.1・6.3・8.3）。1 ジフィの段を 60 並べて 1 周がちょうど 1000 ミリ秒。複数の寸法の `.ico` で、`icon_from_ico` と `load_file` が同じ寸法の絵を選ぶ（1.6）。
 - `icon_playback_tests.rs`: 語の表と組み合わせの表の全行、`,` と `:`（2.11）、`--interval=foo --runcount=2` が 2 周になる（6.4）、`--duration` の 49・10001・0・`abc`（3.2）、`.ico` の表の全行（3.7・3.8）。
 - `icon_image_tests.rs`: 連番が 00・01・03 のとき 2 枚で止まる、99 で止まる、02 がフォルダの外を指すリンクのとき `broken`（3.5・3.9・6.1）。APNG・WebP の検体のコマ・待ち時間・回数、`two_frames.gif` が `Ok(None)`、上限を越える見出しで画素を読まずに `Err`（1.3・6.3・7.3）。
 
@@ -704,10 +706,10 @@ pub(crate) fn animated_gif(path: &Path) -> bool;
   - コマの差し替えで記録が増えない（8.2）。`tray_icon_playback_set` の欄（8.1）。
 - `tray_shell_tests.rs`: `ShellOp::Frame` の中身が `NIF_ICON` だけ（7.1・7.5）。
 - `tray_script_tests.rs`・`icon_override_tests.rs`・`seat_icons_tests.rs`: 「始め直す・続ける」の表の、主スレッドが関わる 6 行を `run` で比べる（4.1〜4.4・4.8・4.9）。台本の絵が `icon.interval` を使わない（1.2）。動く GIF の記録が警告でない（1.8）。
-- 意図を変えて直すテストは、`icon.interval` と再生の指定を「使わず記録する」とする 2 つ（`seat_icons_tests.rs` の `interval_is_ignored_and_the_icon_still_sent` と、`tasktray-ghost-icon` の 6.1 のテスト）だけである。ほかは欄を足すだけで通す（8.6）。
+- 意図を変えて直すテストは、`icon.interval` と再生の指定を「使わず記録する」とする 2 つ（`seat_icons_tests.rs` の `interval_is_ignored_and_the_icon_still_sent` と、`tasktray-ghost-icon` の 6.1 のテスト）と、`tasktray-ghost-icon` の「10 回差し替えても `tray_icon_interval_ignored` が増えない」テストである。最後のものは、`tray_icon_playback_option_unreadable` が増えないことへ替える。ほかは欄を足すだけで通す（8.6）。
 
 ### E2E（Windows 11 の実機・`tray_film_run.rs`）
-1. ANI・APNG・WebP・連番の `.ico` を出し、時刻をずらして撮った写しで、2 つ以上のコマが見えること。撮る間隔は 1 周の長さの約数にしない（前の spec の測りで、同じコマに当たる誤りが起きた）。
+1. ANI（`.ico` を詰めたものと `.cur` を詰めたもの）・APNG・WebP・連番の `.ico` を出し、時刻をずらして撮った写しで、2 つ以上のコマが見えること。撮る間隔は 1 周の長さの約数にしない（前の spec の測りで、同じコマに当たる誤りが起きた）。
 2. 動く GIF が止まっていること。
 3. 動いている間に、ツールチップを出したままにし、メニューを開いて項目を選べること。
 4. 拡大率の変化とエクスプローラーの立ち上げ直しの後も動くこと。利用者の机に触るので、1 回だけ行う。
@@ -724,7 +726,7 @@ pub(crate) fn animated_gif(path: &Path) -> bool;
 | M3b | `resolve_script` が 100 枚の連番を主スレッドで探す時間 | 16 ミリ秒以下 | `icon_image` の内側の関数。ゴーストのフォルダの `canonicalize` を 1 枚ごとから 1 回に減らす | 変わらない |
 | M4 | 差し替えの間、ツールチップが消えるか・ちらつくか。`NIF_ICON` だけで標準のツールチップが残るか | 残る・ちらつかない | `notify_data` の `Frame` に `NIF_TIP`・`NIF_SHOWTIP` を足す（文言は `Entry` に在る） | 変わらない |
 | M5 | `WM_TIMER` の実際の間隔と、メニューを開いている間・休止の後の届き方 | 50 ミリ秒の頼みに 47〜63 ミリ秒。メニューの間も届く。休止の後は 1 回だけ届く | `OsShell::arm_frame` と `receiver` の腕（起こし方だけを替える） | 変わらない |
-| M6 | ANI の 1 コマ目が、`LoadImageW` で読んだ絵と画素まで同じか | 同じ | `ani::icon_from_ico` の選び方。直せなければ、最初の段と同じ絵だけ `load_file` の取っ手を使う | 変わらない |
+| M6 | ANI の 1 コマ目が、`LoadImageW` で読んだ絵と画素まで同じか。検体は `.ico` を詰めたものと `.cur` を詰めたものの 2 つ | 同じ | `ani::icon_from_ico` の選び方。直せなければ、最初の段と同じ絵だけ `load_file` の取っ手を使う | 変わらない |
 
 **M3 の判断**: 背景へ移すのは、128×128 の 60 コマが 100 ミリ秒を越えたときだけとする。越えたら、そこで止めて開発者に報告する。移すときは、先に 1 コマ目を出し、読み終わったコマの組を `TrayInput` の新しい腕で届け、`run` と寸法が今と同じときだけフィルムにする（メニューの絵の読み手 `menu_picture.rs` が先例）。`tray_player`・`ani`・主スレッドの側は変わらない。上限いっぱいの絵で、読む間だけメニューとほかのアイコンが待つことは受け入れる。待った後は、経過時間から今のコマへ進む。
 
