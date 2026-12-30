@@ -110,7 +110,7 @@ x64 in-proc（SHIORI4。2026-10-23 に COM の `IShiori` から C ABI の `ekicy
 ## 2026-10-04 棚卸㉑で切った後の範囲
 
 - 残した範囲: ⒜ descript の `makoto,`（ゴースト・シェル）・MAKOTO/2.0 の組み立てと読み・DLL 1 本につき helper 1 つ・起動時の鎖（ゴースト側→シェル側）を `TranslateSeams.makoto` へ差すこと・テスト DLL と e2e・実機の確認（付け外しの往復を除く）。鎖は後続が中身を差し替えられる入れ物の形で作っておく。
-- 規模: L（15〜18 タスク）。
+- 規模: L。
 - 移した先: `\![load|unload|reload,makoto]`・シェルの切替と更新の読み直しの後の付け直し・`mcp-reload` の `target: "makoto"` の口は新しい spec `makoto-reload-directives` へ（本 spec が前提）。網羅台帳の命令 3 行の持ち主は向こうが着地するときに直す。
 
 ## 申し送り（shiori4-com-retire より）
@@ -122,7 +122,7 @@ x64 in-proc（SHIORI4。2026-10-23 に COM の `IShiori` から C ABI の `ekicy
 - 前提の変化: 中身の前提（`translate-pipeline`・`charset-canon`・`shiori-loadu`）は全部着地済み。差し込む口は `crates/areka-kanade/src/translate.rs` の `MakotoChain`（kanade のスレッドで同期に呼ばれ、期限つきで返す責任を持つ）、本番の結線は `crates/areka-ghost/src/runtime.rs` の `makoto: TranslateSeams::passthrough().makoto` の 1 行のまま。ゴーストは 2 体以上が同時に動くので、鎖と helper はゴーストごとに持つ。
 - 触るファイル: descript の読みは `crates/areka-parsers/src/package/{model.rs（145）, resolve_shell.rs（231・ゴースト）, resolve_bind.rs（シェル）}`・新規 `crates/areka-shiori-client/src/makoto.rs`（`charset.rs` を呼ぶ）と `lib.rs`・新規 `crates/areka-shiori-makoto-testdll/`（置き場ごとの印は `areka-shiori-testdll` に倣う）・`crates/areka-ghost/src/runtime.rs`（891）と新規 `makoto_wiring.rs`・`crates/areka-session/src/boot_config.rs`（811）・`tools/test-all.ps1` の「build i686 artifacts」の段・`Cargo.lock`・COMPAT §5／§8・台帳 `assets.toml`。`shiori3.rs`・`client.rs` と根の `Cargo.toml` には触らない。
 - 気を付けること: SHIORI の道は load の後に版を問い合わせる（`shiori_wiring.rs` の `probe_version`）。MAKOTO の helper ではこの問い合わせを通さない。
-- 規模: L（15〜18 タスク）。
+- 規模: L。
 - 先に要るもの: なし。新しいクレートで `Cargo.lock` が動く＝依存を足す spec は 1 ウェーブに 1 本。
 - 優先度の区分: C。要件定義のモデル: Opus（helper の起こし方・期限・降ろし方は SHIORI、見出しの読みは SHIORI/2.x の先例に乗る。原典の書式は「原典の追記」に写してある）。
 - 古くなった記述: `package/resolve.rs`・`crates/areka/src/boot_config.rs`・`crates/areka/src/emo2_boot/` は無くなった。Desired Outcome の 6（付け外しの命令）は `makoto-reload-directives` の範囲。Current State の行番号と「helper は DLL 1 本の `main.rs`」の記述は古い（今は `crates/areka-shiori-host/src/{window.rs, engine.rs, shiori_proxy.rs}`）。
