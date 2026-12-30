@@ -173,6 +173,7 @@ crates/areka-emo-present/src/
 - `crates/areka-parsers/src/shell/element_options.rs` — `read_options` で、新しいオプションの欄に「使った」の印を付ける。
 - `crates/areka-parsers/src/shell/cursor.rs` — 見出しが `keyframe.` で始まるブレスを外す。
 - `crates/areka-parsers/src/shell/mod.rs` — `mod` と再輸出。
+- `crates/areka-emo-atlas/src/table.rs` — `SetId` に `PartialOrd`・`Ord` の導出を足す（`CopiedFrom` と `KeyframeFold::merged` の鍵に使うため）。
 - `crates/areka-emo-compose/Cargo.toml`・`Cargo.lock` — `dola`。
 - `crates/areka-emo-compose/src/lib.rs` — `pub mod keyframe;` と、冒頭の「制約」の依存の一覧。
 - `crates/areka-emo-compose/src/fold.rs`（684 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` を渡す。
@@ -714,6 +715,7 @@ impl KeyframeReading {
 シェルごとの決まり:
 
 - 自前を先に読み、相手は `SetId` の順に読む。上限は全部のシェルの合計なので、相手の行が自前の分を使うことはない。
+- 1 つのシェルの中では、サーフェスのブレスを書いた順に全部読んでから、`surface.append` のブレスを書いた順に読み、ブレスの中では element の行、サーフェス自身の行、アニメーションの行の順に読むので、上限もこの順に使う。
 - 相手は、`CopiedBraces` に載っているブレスだけを読む。使っていないサーフェスの行で上限を使わないためである。定義のブレスと、`balloon_rows`・`miscased_rows` は相手でも全部を見る。
 - 行の名前は、その行の在ったシェルの表で解く。相手がさらに借りた先へ書いた上書きも、`CopiedFrom::shell` が書いたシェルを指すので同じ決まりで足りる。
 - pattern が在るかは、書いたシェルの `Shell`（`KeyframeSource::shell`）の同じブレスで見る。

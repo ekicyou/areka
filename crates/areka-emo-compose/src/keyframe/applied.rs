@@ -1,14 +1,19 @@
-//! サーフェスが参照するキーフレームの行を 1 行ずつ読む。
+//! サーフェスが参照するキーフレームの行を読み、ブレスごとに相手へまとめる。
 
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use areka_parsers::shell::OptionWord;
+use areka_emo_atlas::SetId;
+use areka_parsers::shell::{
+    Animation, AnimationRowKind, KeyframeBlock, KeyframeRow, KeyframeText, OptionWord, Shell,
+};
 
-use super::definition::KeyframeDef;
-use super::issue::{KeyframeFault, names_in_record};
+use super::definition::{KeyframeDef, RowFault};
+use super::issue::{KeyframeFault, KeyframeIssue, names_in_record};
 use super::play::{PlayOptions, read_play_options, read_transform_origin};
 use super::table::{KeyframeBody, KeyframeTable};
 use super::values::Length;
+use crate::method::is_implemented_name;
 
 /// シェル 1 つの参照を定義に解くときに、見てよい名前の数の合計。
 const MAX_EXPANDED_NAMES: usize = 1 << 18;
@@ -51,14 +56,248 @@ impl AppliedKeyframe {
     }
 }
 
+/// 相手 1 つに当てる物。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TargetKeyframes {
+    /// 当てる順。同じ定義は 1 つだけ。
+    pub applied: Vec<AppliedKeyframe>,
+    /// 書かれていなければ `None`。
+    pub transform_origin: Option<[Length; 2]>,
+}
+
+/// シェル 1 つの転記と、同じ文面から読んだ定義。
+#[derive(Clone, Copy, Debug)]
+pub struct KeyframeSource<'a> {
+    pub text: &'a KeyframeText,
+    pub shell: &'a Shell,
+}
+
+/// ブレスが書かれていた位置。`at` は、書いたシェルの同じ種類の並び（`surfaces` か `appends`）の添字。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopiedFrom {
+    pub shell: SetId,
+    pub at: usize,
+}
+
+/// 面の表を組む前に済む読み取りの全部。
+#[derive(Debug)]
+pub struct KeyframeReading {
+    /// 添字は `SetId`。0 は自前。
+    tables: Vec<Arc<KeyframeTable>>,
+    surfaces: BTreeMap<CopiedFrom, ReadBlock>,
+    appends: BTreeMap<CopiedFrom, ReadBlock>,
+    /// 見た名前の 2 つの合計。
+    expanded: ExpandedNames,
+    issues: Vec<KeyframeIssue>,
+}
+
+impl KeyframeReading {
+    /// 自前のシェルの定義と参照を全部読む。
+    pub fn new(source: KeyframeSource<'_>) -> KeyframeReading {
+        let shell = SetId(0);
+        let KeyframeSource { text, shell: defs } = source;
+        let (table, mut issues) = KeyframeTable::read(shell, &text.braces);
+        let mut expanded = ExpandedNames::default();
+        let mut faults = Vec::new();
+        let mut read = |at, block, animations: &[Animation]| {
+            let block = read_block(block, animations, &table, &mut expanded, &mut faults);
+            (CopiedFrom { shell, at }, block)
+        };
+        let surfaces = text.surfaces.iter().map(|(&at, block)| {
+            let brace = defs.surfaces.get(at);
+            read(at, block, brace.map_or(&[], |brace| &brace.animations))
+        });
+        let surfaces = surfaces.collect();
+        let appends = text.appends.iter().map(|(&at, block)| {
+            let brace = defs.appends.get(at);
+            read(at, block, brace.map_or(&[], |brace| &brace.animations))
+        });
+        let appends = appends.collect();
+        for (rows, fault) in [
+            (&text.balloon_rows, KeyframeFault::OnBalloon),
+            (&text.miscased_rows, KeyframeFault::RowNotLowercase),
+        ] {
+            faults.extend(rows.iter().map(|row| (row.clone(), fault.clone())));
+        }
+        issues.extend(faults.into_iter().map(|(row, fault)| KeyframeIssue {
+            shell,
+            row,
+            fault,
+            surfaces: None,
+        }));
+        KeyframeReading {
+            tables: vec![Arc::new(table)],
+            surfaces,
+            appends,
+            expanded,
+            issues,
+        }
+    }
+
+    /// 定義の表。添字は `SetId` で、0 は自前。
+    pub fn tables(&self) -> &[Arc<KeyframeTable>] {
+        &self.tables
+    }
+}
+
+/// ブレス 1 つの、読み終えた行。
+#[derive(Debug, Default)]
+pub(crate) struct ReadBlock {
+    pub(super) elements: Vec<ReadElement>,
+    /// サーフェス自身の行。ブレスをまたいで並ぶので、まだまとめていない。
+    pub(super) own: Vec<(Arc<KeyframeRow>, ReadRow)>,
+    pub(super) animations: BTreeMap<u32, ReadAnimation>,
+}
+
+/// element の行 1 つ。
+#[derive(Debug)]
+pub(super) struct ReadElement {
+    pub(super) number: u32,
+    /// ブレスの中の、同じ番号の画像の行の何行目か。
+    pub(super) nth: u32,
+    pub(super) row: Arc<KeyframeRow>,
+    pub(super) name: Option<Arc<str>>,
+    pub(super) target: Arc<TargetKeyframes>,
+}
+
+/// ブレスの中のアニメーション 1 つ。
+#[derive(Debug, Default)]
+pub(super) struct ReadAnimation {
+    /// 名前と、それを書いた行。
+    pub(super) name: Option<(Arc<str>, Arc<KeyframeRow>)>,
+    pub(super) target: Arc<TargetKeyframes>,
+}
+
+/// ブレス 1 つの行を全部読む。`animations` は、同じブレスから読んだ定義。
+fn read_block(
+    block: &KeyframeBlock,
+    animations: &[Animation],
+    table: &KeyframeTable,
+    expanded: &mut ExpandedNames,
+    faults: &mut Vec<RowFault>,
+) -> ReadBlock {
+    let mut found = ReadBlock::default();
+    for element in &block.elements {
+        if !is_implemented_name(&element.method) {
+            continue;
+        }
+        let mut read = [read_row(&element.words, true, table, expanded)];
+        let target = merge_read(&mut read);
+        let [(row, reasons)] = read;
+        faults.extend(on_row(&element.row, reasons));
+        found.elements.push(ReadElement {
+            number: element.number,
+            nth: element.nth,
+            row: element.row.clone(),
+            name: row.name,
+            target,
+        });
+    }
+    for (words, written) in &block.own {
+        let mut read = [read_row(words, false, table, expanded)];
+        // どのサーフェスにも割り当たらないブレスでも、行の中の重なりは記録する。
+        merge_read(&mut read);
+        let [(row, reasons)] = read;
+        faults.extend(on_row(written, reasons));
+        found.own.push((written.clone(), row));
+    }
+
+    let drawn = animations.iter().filter(|one| !one.patterns.is_empty());
+    let drawn: HashSet<u32> = drawn.map(|one| one.id).collect();
+    let mut rows: BTreeMap<u32, (Vec<_>, Vec<_>)> = BTreeMap::new();
+    for line in &block.animations {
+        let known = drawn.contains(&line.animation);
+        match &line.kind {
+            AnimationRowKind::Name(name) if known && !name.is_empty() => {
+                let animation = found.animations.entry(line.animation).or_default();
+                animation.name = Some((name.as_str().into(), line.row.clone()));
+            }
+            AnimationRowKind::Name(_) => {}
+            AnimationRowKind::Keyframe(words) if known => {
+                let (written, read) = rows.entry(line.animation).or_default();
+                written.push(&line.row);
+                read.push(read_row(words, false, table, expanded));
+            }
+            AnimationRowKind::Keyframe(_) => {
+                faults.push((line.row.clone(), KeyframeFault::NoPattern));
+            }
+        }
+    }
+    for (number, (written, mut read)) in rows {
+        found.animations.entry(number).or_default().target = merge_read(&mut read);
+        for (row, (_, reasons)) in written.into_iter().zip(read) {
+            faults.extend(on_row(row, reasons));
+        }
+    }
+    found
+}
+
+fn on_row(row: &Arc<KeyframeRow>, faults: Vec<KeyframeFault>) -> impl Iterator<Item = RowFault> {
+    faults.into_iter().map(|fault| (row.clone(), fault))
+}
+
+/// 同じ相手の行をまとめ、負けた物をそれぞれの行の間違いに足す。
+fn merge_read(read: &mut [(ReadRow, Vec<KeyframeFault>)]) -> Arc<TargetKeyframes> {
+    let rows: Vec<_> = read.iter().map(|(row, _)| row).collect();
+    let (target, lost) = merge_rows(&rows);
+    for ((row, faults), lost) in read.iter_mut().zip(lost) {
+        if !lost.defs.is_empty() {
+            let names = [&row.repeated[..], &lost.defs].concat();
+            let fault = KeyframeFault::AppliedTwice(names_in_record(&names));
+            let mut known = faults.iter_mut();
+            match known.find(|fault| matches!(fault, KeyframeFault::AppliedTwice(_))) {
+                Some(known) => *known = fault,
+                None => faults.push(fault),
+            }
+        }
+        faults.extend(lost.origin.then_some(KeyframeFault::OriginOverridden));
+    }
+    Arc::new(target)
+}
+
+/// 行 1 つの、後に負けて使わなかった物。
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct LostInRow {
+    /// 定義の名前（書いた順。同じ名前が何度も入ることがある）。
+    pub(super) defs: Vec<Arc<str>>,
+    pub(super) origin: bool,
+}
+
+/// 同じ相手の行を書いた順につなぎ、同じ定義と変形の中心は後の物を残す。負けた物は行ごとに返す。
+pub(super) fn merge_rows(rows: &[&ReadRow]) -> (TargetKeyframes, Vec<LostInRow>) {
+    let mut target = TargetKeyframes::default();
+    let mut lost: Vec<_> = rows.iter().map(|_| LostInRow::default()).collect();
+    let mut seen = HashSet::new();
+    for (row, lost) in rows.iter().zip(&mut lost).rev() {
+        for applied in row.applied.iter().rev() {
+            let def = applied.def();
+            if seen.insert((def.shell, &*def.name)) {
+                target.applied.push(applied.clone());
+            } else {
+                lost.defs.push(def.name.clone());
+            }
+        }
+        lost.defs.reverse();
+        if target.transform_origin.is_none() {
+            target.transform_origin = row.transform_origin;
+        } else {
+            lost.origin = row.transform_origin.is_some();
+        }
+    }
+    target.applied.reverse();
+    (target, lost)
+}
+
 /// 参照の行 1 つの中身。
 #[derive(Debug, Default, PartialEq)]
-struct ReadRow {
+pub(super) struct ReadRow {
     /// 固有名。element の行だけが持つ。
-    name: Option<Arc<str>>,
+    pub(super) name: Option<Arc<str>>,
     /// 全部の組を書いた順につないだ物。違う組の同じ定義は、まだ 1 つにしていない。
-    applied: Vec<AppliedKeyframe>,
-    transform_origin: Option<[Length; 2]>,
+    pub(super) applied: Vec<AppliedKeyframe>,
+    /// 組か合成の中で後にも出てきた名前。行の `AppliedTwice` に、切る前の名前で足すために持つ。
+    pub(super) repeated: Vec<Arc<str>>,
+    pub(super) transform_origin: Option<[Length; 2]>,
 }
 
 /// 参照の行 1 つを読む。間違いは、行を付けずに理由だけを返す。
@@ -149,22 +388,20 @@ fn read_row(
     faults.extend(empty_field.then_some(KeyframeFault::EmptyNameField));
     faults.extend(nameless.then_some(KeyframeFault::NamelessKeyframe));
     faults.extend(extra.then_some(KeyframeFault::ExtraFields));
-    match expand_groups(&groups, table, expanded) {
-        Some((applied, found)) => {
-            row.applied = applied;
-            faults.extend(found);
-        }
+    match expand_groups(&groups, table, expanded, &mut row) {
+        Some(found) => faults.extend(found),
         None => faults.push(KeyframeFault::TooManyApplied),
     }
     (row, faults)
 }
 
-/// 組の名前を定義に解く。`None` は上限のために断った行。
+/// 組の名前を定義に解いて `row` に入れる。`None` は上限のために断った行で、`row` は変えない。
 fn expand_groups(
     groups: &[(Vec<String>, PlayOptions)],
     table: &KeyframeTable,
     expanded: &mut ExpandedNames,
-) -> Option<(Vec<AppliedKeyframe>, Vec<KeyframeFault>)> {
+    row: &mut ReadRow,
+) -> Option<Vec<KeyframeFault>> {
     let is_composite = |name: &String| {
         let entry = table.get(name);
         entry.is_some_and(|entry| matches!(entry.body, KeyframeBody::Composite(_)))
@@ -211,7 +448,9 @@ fn expand_groups(
     .filter(|(names, _)| !names.is_empty())
     .map(|(names, fault)| fault(names))
     .collect();
-    Some((applied, faults))
+    row.applied = applied;
+    row.repeated = repeated;
+    Some(faults)
 }
 
 #[cfg(test)]

@@ -1,5 +1,7 @@
 use super::*;
 
+use std::collections::BTreeMap;
+
 use areka_emo_atlas::SetId;
 use areka_parsers::shell::{AnimationKeyframeRow, AnimationRowKind, KeyframeBlock, parse_all};
 use dola::TimeDelta;
@@ -522,4 +524,284 @@ fn long_names_with_the_same_head_stay_separate_in_a_record() {
     let (row, faults) = element(&format!("--keyframe,{head},{head}1,A,{head}2,{head}1"));
     assert_eq!(names(&row), ["A"]);
     assert_eq!(faults, [F::MissingName(vec![head, cut.clone(), cut])]);
+}
+
+/// `DEFS` の後ろに `text` を足したシェルを読む。
+fn reading(text: &str) -> KeyframeReading {
+    let text = parse_all(&format!("{DEFS}{text}"));
+    KeyframeReading::new(KeyframeSource {
+        text: &text.keyframes,
+        shell: &text.shell,
+    })
+}
+
+/// `surface0` のブレス 1 つに `rows` を書いて読む。
+fn brace(rows: &str) -> KeyframeReading {
+    reading(&format!("surface0\n{{\n{rows}\n}}\n"))
+}
+
+/// 記録の行の原文と種類。`DEFS` の `bad` の記録は除く。
+fn issues(reading: &KeyframeReading) -> Vec<(&str, F)> {
+    let issues = reading.issues.iter();
+    issues
+        .filter(|issue| &*issue.row.heading != "keyframe.bad")
+        .inspect(|issue| assert_eq!((issue.shell, issue.surfaces), (SetId(0), None)))
+        .map(|issue| (&*issue.row.text, issue.fault.clone()))
+        .collect()
+}
+
+fn only_block(blocks: &BTreeMap<CopiedFrom, ReadBlock>) -> &ReadBlock {
+    assert_eq!(blocks.len(), 1);
+    &blocks[&CopiedFrom {
+        shell: SetId(0),
+        at: 0,
+    }]
+}
+
+fn target_names(target: &TargetKeyframes) -> Vec<&str> {
+    target.applied.iter().map(|a| &*a.def().name).collect()
+}
+
+fn first_length(target: &TargetKeyframes) -> Option<f64> {
+    target.transform_origin.map(|[x, _]| x.value)
+}
+
+const PATTERN: &str = "animation10.interval,never\nanimation10.pattern0,overlay,1,0,0,0\n";
+
+#[test]
+fn the_definitions_can_be_looked_up_before_the_surfaces_are_built() {
+    let reading = reading("keyframe.C\n{\nkeyframe,A,無\n}\n");
+    let [table] = reading.tables() else {
+        panic!("{}", reading.tables().len());
+    };
+    assert!(["A", "pair", "C", "hop"].map(|name| table.get(name).is_some()) == [true; 4]);
+    assert_eq!(
+        issues(&reading),
+        [("keyframe,A,無", F::MissingName(list(&["無"])))]
+    );
+    assert!(reading.surfaces.is_empty() && reading.appends.is_empty());
+}
+
+#[test]
+fn element_rows_keep_their_position_name_and_merged_target() {
+    let last = "element1,overlay,c.png,0,0,--name,腕,--transform-origin,1,2,--keyframe,A,--delay,1s,--keyframe,B,A,--delay,2s";
+    let reading = brace(&format!("element1,overlay,a.png,0,0\n{last}"));
+    let [element] = &only_block(&reading.surfaces).elements[..] else {
+        panic!("{reading:?}");
+    };
+    assert_eq!((element.number, element.nth), (1, 1));
+    assert_eq!(element.name.as_deref(), Some("腕"));
+    assert_eq!(&*element.row.text, last);
+    assert_eq!(target_names(&element.target), ["B", "A"]);
+    assert_eq!(element.target.applied[1].options().delay, delay(2.0));
+    assert_eq!(first_length(&element.target), Some(1.0));
+    assert_eq!(issues(&reading), [(last, F::AppliedTwice(list(&["A"])))]);
+}
+
+#[test]
+fn an_element_row_that_cannot_be_drawn_is_skipped_without_a_record() {
+    let reading = brace(
+        "element0,blend-add-glow,a.png,0,0,--name,腕,--keyframe,無,--delay,x\n\
+         element0,overlay,a.png,0,0,--name,足",
+    );
+    let elements = &only_block(&reading.surfaces).elements;
+    let found: Vec<_> = elements
+        .iter()
+        .map(|e| (e.nth, e.name.as_deref()))
+        .collect();
+    assert_eq!(found, [(1, Some("足"))]);
+    assert_eq!(issues(&reading), []);
+}
+
+#[test]
+fn balloon_and_miscased_rows_are_one_record_each_and_never_applied() {
+    let balloon = "element3,balloon,0,0,0,--name,腕,--keyframe,無,--transform-origin,x";
+    let rows = format!(
+        "{PATTERN}{balloon}\nKeyframe,A,無\nanimation10.Name,帽子\nanimation10.Keyframe,A,無"
+    );
+    let reading = brace(&rows);
+    assert_eq!(
+        issues(&reading),
+        [
+            (balloon, F::OnBalloon),
+            ("Keyframe,A,無", F::RowNotLowercase),
+            ("animation10.Keyframe,A,無", F::RowNotLowercase),
+        ]
+    );
+    let blocks = reading.surfaces.values();
+    for block in blocks {
+        assert!(block.elements.is_empty() && block.own.is_empty() && block.animations.is_empty());
+    }
+}
+
+#[test]
+fn an_animation_without_a_pattern_in_its_brace_takes_no_name_and_no_reference() {
+    let reading = reading(&format!(
+        "surface0\n{{\n{PATTERN}animation20.interval,never\nanimation20.name,帽子\nanimation20.keyframe,無\nanimation10.keyframe,A\n}}\n\
+         surface.append0\n{{\nanimation10.name,帽子\nanimation10.keyframe,A,--delay,x\nanimation10.keyframe,B\n}}\n"
+    ));
+    let animations = &only_block(&reading.surfaces).animations;
+    assert_eq!(animations.keys().copied().collect::<Vec<_>>(), [10]);
+    assert_eq!(target_names(&animations[&10].target), ["A"]);
+    assert!(only_block(&reading.appends).animations.is_empty());
+    assert_eq!(
+        issues(&reading),
+        [
+            ("animation20.keyframe,無", F::NoPattern),
+            ("animation10.keyframe,A,--delay,x", F::NoPattern),
+            ("animation10.keyframe,B", F::NoPattern),
+        ]
+    );
+}
+
+#[test]
+fn an_animation_in_the_old_format_is_applied_too() {
+    let reading = brace("0interval,sometimes\n0pattern0,1,5,overlay,0,0\nanimation0.keyframe,A");
+    assert_eq!(issues(&reading), []);
+    let animations = &only_block(&reading.surfaces).animations;
+    assert_eq!(target_names(&animations[&0].target), ["A"]);
+}
+
+#[test]
+fn the_last_name_that_is_not_empty_names_the_animation() {
+    let rows = "animation10.name,前\nanimation10.name,後,余り\nanimation10.name,\nanimation10.name";
+    for rows in [format!("{PATTERN}{rows}"), format!("{rows}\n{PATTERN}")] {
+        let reading = brace(&rows);
+        assert_eq!(issues(&reading), []);
+        let animation = &only_block(&reading.surfaces).animations[&10];
+        let (name, row) = animation.name.as_ref().unwrap();
+        assert_eq!((&**name, &*row.text), ("後", "animation10.name,後,余り"));
+        assert_eq!(*animation.target, TargetKeyframes::default());
+    }
+}
+
+#[test]
+fn rows_of_one_animation_join_in_order_and_the_later_one_wins() {
+    let first = "animation10.keyframe,A,B,hop,--delay,1s,--transform-origin,1,1";
+    let second = "animation10.keyframe,B,--delay,2s,--transform-origin,2,2";
+    let third = "animation10.keyframe,A,swing";
+    let other =
+        "animation11.pattern0,overlay,1,0,0,0\nanimation11.keyframe,A,--transform-origin,9,9";
+    let reading = brace(&format!("{PATTERN}{first}\n{other}\n{second}\n{third}"));
+    let animations = &only_block(&reading.surfaces).animations;
+    let target = &animations[&10].target;
+    assert_eq!(target_names(target), ["hop", "B", "A", "swing"]);
+    let delays: Vec<_> = target.applied.iter().map(|a| a.options().delay).collect();
+    assert_eq!(delays, [delay(1.0), delay(2.0), None, None]);
+    assert_eq!(first_length(target), Some(2.0));
+    assert_eq!(target_names(&animations[&11].target), ["A"]);
+    assert_eq!(
+        issues(&reading),
+        [
+            (first, F::AppliedTwice(list(&["A", "B"]))),
+            (first, F::OriginOverridden),
+        ]
+    );
+}
+
+#[test]
+fn repeats_inside_a_row_and_between_rows_are_one_record_on_the_losing_row() {
+    for (first, second, twice) in [
+        (
+            "animation10.keyframe,A,pair,hop,--keyframe,hop,A",
+            "animation10.keyframe,B",
+            &["A", "B", "hop"][..],
+        ),
+        (
+            "animation10.keyframe,A,A,hop",
+            "animation10.keyframe,hop",
+            &["A", "hop"],
+        ),
+    ] {
+        let reading = brace(&format!("{PATTERN}{first}\n{second}"));
+        assert_eq!(issues(&reading), [(first, F::AppliedTwice(list(twice)))]);
+    }
+}
+
+#[test]
+fn combined_names_are_compared_before_they_are_cut() {
+    let head = "x".repeat(64);
+    let cut = format!("{head}…");
+    let def = |tail| format!("keyframe.{head}{tail}\n{{\ntarget,alpha\ntime,1s\nframe,0%,0\n}}\n");
+    let row = format!("animation10.keyframe,{head}1,{head}1,--keyframe,{head}1,{head}2");
+    let reading = reading(&format!(
+        "{}{}surface0\n{{\n{PATTERN}{row}\nanimation10.keyframe,{head}2\n}}\n",
+        def("1"),
+        def("2")
+    ));
+    assert_eq!(
+        issues(&reading),
+        [(&*row, F::AppliedTwice(vec![cut.clone(), cut]))]
+    );
+}
+
+#[test]
+fn surface_rows_stay_unmerged_but_record_repeats_inside_the_row() {
+    let first = "keyframe,A,--keyframe,A,--delay,1s,--transform-origin,1,1";
+    let second = "keyframe,A,--transform-origin,2,2";
+    let reading = reading(&format!("surface.append0\n{{\n{first}\n{second}\n}}\n"));
+    let own = &only_block(&reading.appends).own;
+    let rows: Vec<_> = own.iter().map(|(row, _)| &*row.text).collect();
+    assert_eq!(rows, [first, second]);
+    assert!(own.iter().all(|(_, read)| read.transform_origin.is_some()));
+    assert_eq!(names(&own[1].1), ["A"]);
+    assert_eq!(issues(&reading), [(first, F::AppliedTwice(list(&["A"])))]);
+}
+
+#[test]
+fn every_brace_and_every_kind_of_row_shares_the_limit() {
+    let wide = ",hop".repeat(MAX_EXPANDED_NAMES - 5);
+    let reading = reading(&format!(
+        "keyframe.wide\n{{\nkeyframe{wide}\n}}\n\
+         surface0\n{{\n{PATTERN}element0,overlay,a.png,0,0,--keyframe,wide\nkeyframe,A\nanimation10.keyframe,A\n}}\n\
+         surface.append0\n{{\nkeyframe,pair\nkeyframe,A\nkeyframe,A\n}}\n"
+    ));
+    assert_eq!(
+        issues(&reading),
+        [
+            (
+                "element0,overlay,a.png,0,0,--keyframe,wide",
+                F::AppliedTwice(list(&["hop"]))
+            ),
+            ("keyframe,pair", F::TooManyApplied)
+        ]
+    );
+    let used = ExpandedNames {
+        accepted: MAX_EXPANDED_NAMES,
+        refused: 1,
+    };
+    assert_eq!(reading.expanded, used);
+}
+
+#[test]
+fn the_limit_is_spent_on_surfaces_then_appends_and_by_kind_inside_a_brace() {
+    let half = ",hop".repeat(MAX_EXPANDED_NAMES / 2);
+    let element = "element0,overlay,a.png,0,0,--keyframe,half";
+    let in_order = [
+        ("surface5", element),
+        ("surface5", "keyframe,half"),
+        ("surface5", "animation10.keyframe,half"),
+        ("surface1", element),
+        ("surface.append9", element),
+    ];
+    for start in 0..in_order.len() {
+        let mut text = format!("keyframe.half\n{{\nkeyframe{half}\n}}\n");
+        for heading in ["surface.append9", "surface5", "surface1"] {
+            text += &format!("{heading}\n{{\n{PATTERN}");
+            for (_, row) in in_order[start..].iter().rev().filter(|r| r.0 == heading) {
+                text += &format!("{row}\n");
+            }
+            text += "}\n";
+        }
+        let reading = reading(&text);
+        let refused = |issue: &&KeyframeIssue| issue.fault == F::TooManyApplied;
+        assert_eq!(
+            reading.issues.iter().filter(refused).count(),
+            in_order.len() - start - 1
+        );
+        let mut used = reading.issues.iter();
+        let used = used.find(|issue| matches!(issue.fault, F::AppliedTwice(_)));
+        let row = &used.unwrap().row;
+        assert_eq!((&*row.heading, &*row.text), in_order[start]);
+    }
 }
