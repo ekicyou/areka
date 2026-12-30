@@ -56,14 +56,14 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | tasktray-balloon | 作業中（zip 版で自分の通知を除く要件を足して当て直し） | session_014myskAxwU4ayDw1JR5sPhL | #907 |  |
 | now-playing-events | 済み（マージ・アーカイブ） | session_014myskE5bPma4fYZ9bZbaUG | #900 | 35 |
 | backlog-marks-rollback | 済み（マージ・アーカイブ） | session_014myskEXQAW2up54rJTVm3N | #891 | 19 |
-| sakura-embed-directive | 未起動 | | | |
+| sakura-embed-directive | 作業中（design.md の 4 行も直す） | session_014myskB5hFqHHjTqhiyqhYW |  |  |
 | sakura-time-directives | 済み（マージ・アーカイブ） | session_014myskEEPixsyjgGtvcJGTM | #896 | 14 |
 | text-reveal-keyframe | 済み（マージ・アーカイブ） | session_014myskB674xAWeRRZeDiSEZ | #898 | 31 |
 | shell-companion-balloon | 済み（マージ・アーカイブ） | session_014myskB4cX5kdxzVheTnkEY | #902 | 37 |
-| balloon-delete | 未起動 | | | |
-| popup-menu-shell-look | 未起動 | | | |
-| start-menu-entry | 済み（マージ・アーカイブ） |  | #910 | 12 |
-| ukadoc-catalog-refresh | 未起動 | | | |
+| balloon-delete | 済み（マージ・アーカイブ） | session_014myskBEcnnsJ5wXTkQ5iRd | #912 | 34 |
+| popup-menu-shell-look | 済み（マージ・アーカイブ） | session_014myskBvmGL4zGwvcU4HnGc | #911 | 26 |
+| start-menu-entry | 済み（マージ・アーカイブ） | session_014myskCeWFj2kqbAyovDczL | #910 | 12 |
+| ukadoc-catalog-refresh | 作業中 | session_014myskAn5c3jr7StZeZS38e |  |  |
 | os-state-events | 作業中 | session_014myskE1CUyRKuMyu1tafzP |  |  |
 | backlog-canon-store | 作業中 | session_014myskDA2GXGivbjQ3r8qHP |  |  |
 | makoto-dll-host | 作業中 | session_014myskCfuadFZRBCfxP8kbo |  |  |
