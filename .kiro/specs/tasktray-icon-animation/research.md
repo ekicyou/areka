@@ -266,3 +266,45 @@
 | M4 | コマの差し替えの間、ツールチップがちらつくか・消えるか | 議題 11・7.1 |
 | M5 | `WM_TIMER` の実際の間隔と、メニューを開いている間・休止の後の届き方 | 5.1〜5.3 |
 | M6 | `CreateIconFromResourceEx` で読んだ ANI の 1 コマ目が、`LoadImageW` の絵と同じか | 議題 4・1.6 |
+
+## 13. 設計の段の追記（2026-12-30）
+
+- **調べの種類**: 今ある仕組みの拡張（軽い調べ）。コードと文書だけを読んだ。ビルドも測りもしていない。
+- **参照したスキル**: `kiro-spec-design`（手順・統合・見直しの関門）、`japanese-writing`（文体）、`ponytail`（一番小さい設計を選ぶ）。
+
+### 13.1 新しく分かったこと
+
+| 分かったこと | 出どころ | 設計への影響 |
+|---|---|---|
+| `LoadImage` は、`.ico` の中の 1 枚を `LookupIconIdFromDirectoryEx` と同じ決まりで選ぶ | [About Icons](https://learn.microsoft.com/windows/win32/menurc/about-icons#icon-creation) | ANI の 1 枚の選び方を自分で書かず、この関数に任せる。M6 が外れる見込みが下がる。`areka-reactor` の束縛には無いので足す |
+| `LookupIconIdFromDirectoryEx` は、渡した中身を確かめない | [LookupIconIdFromDirectory](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-lookupiconidfromdirectory) | 見出しは、確かめた値から組み直して渡す |
+| ANI の `anih`・`rate`・`seq ` の並びを書いた、今の Microsoft の文書は見つからなかった。`.ani` が RIFF の形であることだけが書かれている | [Resource File Formats](https://learn.microsoft.com/windows/win32/menurc/resource-file-formats#cursor-and-icon-resources) | 欄の意味は広く知られた形に従う。M6 と実機の確かめで裏付ける |
+| 版 4 では、`NIF_SHOWTIP` が無いと標準のツールチップが抑えられると書かれている。書き直しで省いたときにどうなるかは書かれていない | [NOTIFYICONDATAW](https://learn.microsoft.com/windows/win32/api/shellapi/ns-shellapi-notifyicondataw) | コマの差し替えを `NIF_ICON` だけにできるかは M4 で決まる |
+| メニューが開いている間も、同じスレッドの `SetTimer` が 100 ミリ秒ごとに働いている | `menu.rs` の `LeaveTimer` | M5 のうち、メニューの間の届き方は届く見込みが高い |
+| descript の読み直しは、名前が同じでも席の名前を入れ直す | `reload.rs` の `reload_names`、`ghost_session_handle.rs:116` の `set_names` | 4.9 は、`sync_seat` で再生の番号を増やすだけで満たせる |
+| 標準ライブラリの `RandomState` で乱数を引く先例が在る | `areka-runtime/src/lib.rs:805` の `entropy_seed` | 抽選のために `areka-seriko` も、乱数を渡す口も要らない |
+
+### 13.2 11 章の 4〜12 の決着
+
+| 番号 | 決め |
+|---|---|
+| 4 | A2（自分で RIFF を開く）。`seq ` を展開し、同じ絵の取っ手は使い回す。1 枚の選び方は OS の関数に任せる |
+| 5 | T1（reactor のスレッドの 2 つ目の `WM_TIMER`）。乱数は表の代役の口 `roll` で差し替える |
+| 6 | R1（再生の番号）。増やすのは、台本の絵が替わったときと、台本の絵が無いときの `sync_seat` の 2 か所 |
+| 7 | H1（絵 1 枚に取っ手 1 つ・256 枚の固定の値） |
+| 8 | reactor のスレッド。M3 が目安を越えたら背景へ出す |
+| 9 | 本体の `reactor/icon_playback.rs`。SERIKO からは何も使わない |
+| 10 | 今と同じに読み直す |
+| 11 | 絵だけ（`NIF_ICON`） |
+| 12 | 計算は `tray_player.rs`、コマの持ち方は `tray.rs` の子モジュール `tray_film.rs`、ANI は `ani.rs` |
+
+### 13.3 統合（まとめる・使い回す・減らす）
+
+- **まとめる**: 台本・descript・（後の）最小化の指定は、1 つの型 `IconPlayback` になる。連番・ANI・APNG・WebP は、読んだ後は 1 つの形 `Frames` になる。`rarely`・`sometimes` は `Random` に、`runonce`・`runcount`・`--runcount` は `Laps` にまとまる。
+- **使い回す**: APNG・WebP の `decode_frames`、連番の `load_file`、寸法合わせの `fit`・`create_icon`、断られたときの試し直しと記録。
+- **減らす**: `never` は動かない絵として扱い、変種を作らない。語の読み手を `areka-runtime` に置く案（6 章の案 C）は、`areka-reactor` の型への写し替えが要るのでやめ、本体に置いた。連番と ANI の画素の上限は、枚数の上限の中に必ず収まるので数えない。
+
+### 13.4 残る危険
+
+- M3（読む時間）だけが、設計の骨組みを変えうる。変わるのは `tray_film` の読み込みの段だけで、計算・ANI の読み・主スレッドの側は変わらない。
+- M1・M2 が外れると、要件に書いた値（50 ミリ秒・256 コマ）を変えることになるので、開発者に諮る。
