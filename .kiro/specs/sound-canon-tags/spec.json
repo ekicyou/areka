@@ -1,7 +1,7 @@
 {
   "feature_name": "sound-canon-tags",
   "created_at": "2026-12-30T14:09:39Z",
-  "updated_at": "2026-12-30T15:06:09Z",
+  "updated_at": "2026-12-30T15:13:03Z",
   "language": "ja",
   "phase": "design-generated",
   "approvals": {
@@ -11,7 +11,7 @@
     },
     "design": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "tasks": {
       "generated": false,

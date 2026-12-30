@@ -349,3 +349,60 @@
 | 小 3（`rebuild_voice`） | `flele/src/engine/sound.rs:336`・`output_state.rs` の `reapply_all` | まだ鳴らしたことの無い音は、始める時に `make_room` をもう 1 度通す |
 | 小 5（`@` の基準） | `flele/src/engine/sound.rs` の `seek_done`・`engine/mod.rs` の `serve` | 答えは位置の書き直しより先に届くので、成功の答えの後も、位置が新しくなるまで行き先を基準にする |
 | 小 12（待ちの間の終了） | `user_break.rs:33-98`・`dispatcher.rs:254-259`・`drive.rs:613-637`・`steady.rs:872-884` | バルーンのダブルクリックで止まる。バルーンの出ていない台詞と `nouserbreakmode` の区間では止められない |
+
+## 13. 決定の反映（2026-12-30）
+
+設計の問い 9 件が決まり、`design.md` へ入れた。動かして確かめた物は無い。11 章の「kanade の新しい伝言を減らした」と、12 章の小 12（待ちの間の終了はそのまま待つ）は、下の決めで置き換わった。札の名前は `anim-script-control` の設計に合わせて `ReleaseGuard`、判定は `holds_for_release` にした。
+
+### 終了と切り替えでの打ち切りの調べ
+
+| 見つけたこと | 根拠 |
+|---|---|
+| `pending_close` は、起動の途中と切り替えの台詞の間にも立つ。控えの間に、アンカーから新しいトークが始まることも在る。だから、切る相手のトークを別に控える | `areka-kanade/src/schedule/boot.rs:340`・`change.rs:375-395` |
+| 中断で終わったトークの後に、控えた終了か切り替えを始める道は、もう在る | `schedule/steady.rs:872-884`・`mod.rs:614-618` |
+| 別れの挨拶には、今も終わりの期限が在る（既定 30 秒） | `areka-kanade/src/msg.rs:702`・`:749` |
+| 利用者は、今もバルーンのダブルクリックで音の待ちを抜けられる。バルーンの出ていない台詞と `nouserbreakmode` の区間では抜けられない | `areka-kanade/src/schedule/user_break.rs:33-98`・`areka-ghost/src/dispatcher.rs:254-259`・`areka-sakura/src/drive.rs:613-637`・`areka-input/src/user_break.rs:127-145` |
+
+| kanade が待ちを知る道 | 選ばなかった理由 |
+|---|---|
+| 再生の側が、区切りに着いた時に知らせる | 待つ相手が居るかを知らないので、すぐ解ける `\_V` でも知らせが飛ぶ。`\![move,--event=]` と見分ける印も要る |
+| 番号を付けず、`CancelChoice` と同じくトークだけを名指す | 待ちの終わりも知らせないと、解けた直後に着いた指示が、待ちを過ぎた話を切る |
+| kanade が音のスレッドへ「待ちを解け」と頼む | 解くと後ろの字とタグが続けて再生される。トークは終わらない |
+| 終了の側が、待ちの有無を見ずにトークを閉じる | 待っていない普通の話も切れる |
+
+### 設計が頼る今の作り
+
+| 今の作り | 場所 | 使い方 |
+|---|---|---|
+| 主のトークも流れも、dispatcher のスレッド 1 本が再生する | `areka-ghost/src/dispatcher.rs`・`areka-sakura/src/playback.rs` | 受け口が送った順が、台本の順になる |
+| 合図とその直後の区切りは、1 回の処理の中で続けて進む。区切りに着くまで次の伝言は読まれない | `playback.rs` の `advance` | 解く伝言が着く時には、もう区切りで止まっている |
+| `ReleaseHandle` は流れの識別だけを持つ | `areka-talk/src/lib.rs:140` | 区切りの番号を足す |
+| 先渡し `preview` は、届く合図の全部を配る順に渡す。区切りは含まない | `dola/src/cue/sink.rs:43` | `loop` の直後の `option` を先に知る |
+| 書きの受け手は番人のスレッドで、読み手は聞いたスレッドで呼ばれる。どちらも返事を待てない | `areka-sylphya/src/{pull,set_handler}.rs` | 書きは送るだけ、読みは共有の表を見るだけにする |
+| 汎用の入口 `KanadeMsg::RaiseEvent` が、許可の表に在る名前を GET で送る | `areka-kanade/src/schedule/change.rs:88` | 音のイベントの道に使う |
+| 実行系を起こす所は、起動でも SHIORI だけの読み直しでも `boot_runtime` を通る | `areka-session/src/runtime_boot.rs:145` | ここで音の部品を新しく作る |
+| `flele` のエンジンが panic すると、開いている音は知らせなしに終わる | `flele/src/engine/mod.rs:56-63` | 知らせの関数が落ちたことで気付く |
+
+### 起こし方と閉じ方の図
+
+```mermaid
+sequenceDiagram
+    participant B as boot_runtime
+    participant D as dispatcher
+    participant A as SoundActor
+    participant F as flele
+    B->>A: start スレッドを起こす
+    B->>D: 主の受け口 見張りつき と流れの受け口
+    B->>A: Bind kanade と置き場
+    Note over D: 別れの挨拶も含めて再生
+    D->>D: Close で本体が終わる
+    D->>A: 見張りの Drop が Close
+    A->>F: close
+    F-->>A: 手放した
+    A-->>D: 済んだ 上限 500 ミリ秒
+```
+
+### `flele-music-formats` の約束との照らし合わせ
+
+- 名前・型・`None` と `Err` の扱い・呼ぶスレッド・画像をファイルにする側は、前の案と同じだった。足したのは、拡張子の決め方と、`Err` を `debug!` に残すことである。
+- 要件 9.8・9.13 との食い違いは無い。
