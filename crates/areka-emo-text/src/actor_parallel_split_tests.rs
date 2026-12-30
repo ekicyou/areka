@@ -18,7 +18,8 @@ use crate::actor::lookahead_tests::{
     ANCHOR, Delivery, NINE_WIDE, Rig, Stage, budoux_model, reveal_violations, show,
 };
 use crate::actor::test_support::{balloon, capture_checked, level_count, pump_until_idle};
-use crate::look::{LookLayers, TextLook};
+use crate::color::MarkerShape;
+use crate::look::{LookLayers, StyleId, TextLook};
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
 use crate::sink::TextMsg;
@@ -186,6 +187,26 @@ fn the_unrevealed_rest_of_a_run_follows_a_flow_surface() {
             }
             assert_eq!(level_count(&events, Level::WARN), 0, "{case}: {events:?}");
         }
+    }
+}
+
+/// 選択肢の印の指定の後の普通の字は、流れの `\s` で移っても、移った先の既定の見た目のまま。印の指定は付いていく。
+#[test]
+fn moved_glyphs_after_a_marker_override_keep_the_default_look() {
+    const FONT: &str = r"\f[cursorstyle,underline]\f[cursornotselectcolor,red]";
+    let flow = play(&format!(r"\0\s[2]{FONT}ABCDEF"), &[(120, "0")], WIDE);
+    let talk = play(&format!(r"\0\s[2]{FONT}ABC\s[0]DEF"), &[], WIDE);
+    assert_eq!(flow.contents.last(), talk.contents.last());
+
+    let rt = flow.rig.runtime.borrow();
+    assert_eq!(glyphs(&rt, boxed("a")), "DEF", "前提");
+    for place in [balloon("0"), place_of(boxed("a"))] {
+        let state = rt.state().place_state(&place).expect("場所");
+        assert_eq!(state.glyph_styles(), [StyleId::DEFAULT; 3], "{place:?}");
+        assert!(state.styles().is_empty(), "{place:?}");
+        let marker = state.current_look().marker;
+        assert_eq!(marker.selected.shape, Some(MarkerShape::Underline));
+        assert_eq!(marker.not_selected.brush, Some((255, 0, 0)));
     }
 }
 

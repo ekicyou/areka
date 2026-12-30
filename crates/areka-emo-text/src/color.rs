@@ -291,8 +291,8 @@ impl MarkerMethod {
     }
 }
 
-/// 選択肢の文字の色の語が引く色。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 選択肢の文字の色の語が引く色（既定は黒）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CursorText {
     /// `default.cursor`——選択中の色。
     pub selected: Rgb,

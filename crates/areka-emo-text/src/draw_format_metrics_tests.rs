@@ -190,7 +190,7 @@ fn disable_layer_is_materialized_and_row_effects_stay_reserved() {
     // 選択肢文字色は既存の選択肢表示の解決結果から取る——未指定バルーンは
     // `ResolvedChoiceStyle::Invert` なので文字色は既定色の反転（黒→白）。
     assert_eq!(
-        plain.looks.cursor_text,
+        plain.looks.cursor_text.selected,
         (255, 255, 255),
         "選択肢文字色を既定の文字色で代用している（既存の解決を通していない）"
     );

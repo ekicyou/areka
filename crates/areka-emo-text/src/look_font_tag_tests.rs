@@ -11,6 +11,7 @@
 //! キーの一覧は、いずれも件数を断言してから回す（表が痩せても緑にならないようにする）。
 
 use super::*;
+use crate::color::{MarkerOverride, MarkerShape};
 
 // ------------------------------------------------------------------ 真偽 5 キー
 
@@ -43,6 +44,7 @@ fn split_layers() -> LookLayers {
         strike: true,
         outline: true,
         script: Script::Sup,
+        marker: ChoiceMarkerOverride::default(),
     };
     let disable = TextLook {
         name: vec!["Meiryo".to_owned()].into(),
@@ -54,11 +56,15 @@ fn split_layers() -> LookLayers {
         strike: false,
         outline: false,
         script: Script::Sub,
+        marker: ChoiceMarkerOverride::default(),
     };
     LookLayers {
         default,
         disable,
-        cursor_text: (7, 8, 9),
+        cursor_text: CursorText {
+            selected: (7, 8, 9),
+            not_selected: (9, 8, 7),
+        },
     }
 }
 
@@ -75,6 +81,13 @@ fn styled_look() -> TextLook {
         strike: false,
         outline: false,
         script: Script::None,
+        marker: ChoiceMarkerOverride {
+            selected: MarkerOverride {
+                shape: Some(MarkerShape::Underline),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
     }
 }
 
@@ -380,7 +393,7 @@ fn the_bulk_disable_replaces_the_whole_look_with_the_disable_layer() {
 }
 
 /// 一括の戻しは**項目を列挙しない**。後から [`TextLook`] に項目が足されても戻しから漏れないのは
-/// 「丸ごと置き換え」だからで、値の比較では今日の 9 項目しか見張れない。
+/// 「丸ごと置き換え」だからで、値の比較では今日の項目しか見張れない。
 /// そこで置き換えの 1 行そのものを字面で固定する（`layout_cursor_overflow_tests.rs` と同じ作法）。
 ///
 /// 見張る 2 腕は本番から届く——`check_script` と strict の再生が [`classify_font_tag`] を通して引くので、
@@ -430,22 +443,10 @@ fn the_keys_owned_by_later_specs_do_not_change_the_look() {
         vec!["shadowstyle", "1"],
     ];
     assert_eq!(unowned.len(), 4, "寄せ・影として試すキーの母数");
-    // ukadoc の「選択肢マーカー変更コマンド」の各項目の見出しのキー（`cursor…` 12・`anchor…` 18）と、
-    // 「文字変更コマンド」の `anchor.font.color`（`anchor…` は 18＋1＝19）。前方一致ではなく
+    // ukadoc の「選択肢マーカー変更コマンド」の `anchor…` の各項目の見出しのキー 18 と、
+    // 「文字変更コマンド」の `anchor.font.color`（18＋1＝19）。前方一致ではなく
     // 数え上げで「他の持ち物」になる。
     let marker_keys = [
-        "cursorstyle",
-        "cursorcolor",
-        "cursorbrushcolor",
-        "cursorpencolor",
-        "cursorfontcolor",
-        "cursormethod",
-        "cursornotselectstyle",
-        "cursornotselectcolor",
-        "cursornotselectbrushcolor",
-        "cursornotselectpencolor",
-        "cursornotselectfontcolor",
-        "cursornotselectmethod",
         "anchorstyle",
         "anchorcolor",
         "anchorbrushcolor",
@@ -466,11 +467,7 @@ fn the_keys_owned_by_later_specs_do_not_change_the_look() {
         "anchorvisitedmethod",
         "anchor.font.color",
     ];
-    assert_eq!(
-        marker_keys.len(),
-        31,
-        "ukadoc の cursor…・anchor… のキーの母数"
-    );
+    assert_eq!(marker_keys.len(), 19, "ukadoc の anchor… のキーの母数");
     let unowned = unowned
         .into_iter()
         .chain(marker_keys.iter().map(|key| vec![*key, "red"]));
@@ -590,5 +587,26 @@ fn classify_font_tag_tells_ignored_unknown_key_or_nothing() {
     for (args, want) in rows {
         let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
         assert_eq!(classify_font_tag(&args), want, "{args:?} の分類");
+    }
+}
+
+/// 選択肢の印の 12 個のキーは効くので、分類は何も言わない（描画方法の縮退と値の誤りも同じ）。
+#[test]
+fn classify_font_tag_does_not_call_a_marker_key_ignored() {
+    let rows = [
+        ("style", "underline"),
+        ("color", "red"),
+        ("brushcolor", "red"),
+        ("pencolor", "red"),
+        ("fontcolor", "default.anchor"),
+        ("method", "copypen"),
+        ("method", "xorpen"),
+        ("style", "abc"),
+    ];
+    for state in ["cursor", "cursornotselect"] {
+        for (suffix, value) in rows {
+            let args = [format!("{state}{suffix}"), value.to_owned()];
+            assert_eq!(classify_font_tag(&args), None, "{args:?} の分類");
+        }
     }
 }

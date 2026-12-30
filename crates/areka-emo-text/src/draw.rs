@@ -73,6 +73,7 @@ use crate::bindings::{
 };
 use crate::canvas::TextEffects;
 use crate::choice::ResolvedChoiceStyle;
+use crate::color::CursorText;
 use crate::inline_marker::InlineMarkerLook;
 use crate::look::LookLayers;
 use crate::surface::device_err;
@@ -235,6 +236,10 @@ impl ResolvedFont {
         let cursor_text = ResolvedChoiceStyle::resolve(Some(model.cursor()), color)
             .paint(color)
             .map_or(color, |(_fill, text)| text);
+        let cursor_text = CursorText {
+            selected: cursor_text,
+            not_selected: cursor_text,
+        };
 
         let mut candidates = Vec::with_capacity(1 + fallback_chain.len());
         candidates.push(name.clone());
