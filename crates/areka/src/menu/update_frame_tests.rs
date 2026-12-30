@@ -52,6 +52,7 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
         app_profile_dir: tmp.path().join("profile"),
         helper_dir: tmp.path().join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("emo"),

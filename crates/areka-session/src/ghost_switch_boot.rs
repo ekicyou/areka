@@ -420,7 +420,7 @@ pub(super) fn boot_into(
         Ok(prepared) => prepared,
         Err(err) => return failed("windows", err.to_string()),
     };
-    let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, origin);
+    let inputs = boot_inputs(world, &cfg, origin);
     let Ok(session) = boot_ghost_strict(world, seat, inputs, &prepared.descript, &ghost, &balloon)
     else {
         // 成立しなかった理由は起動の結線が記録済み。

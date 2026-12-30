@@ -18,7 +18,9 @@ use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
-use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, handle, seat_current};
+use super::{
+    GhostBootInputsSource, GhostSeatOrigin, GhostSeats, boot_inputs, handle, seat_current,
+};
 use crate::runtime_boot;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
@@ -161,7 +163,7 @@ pub enum RuntimeRebuild {
 
 /// shiori だけの読み直しの本体: 置き場の単位から実行系だけを外して
 /// 降ろし（窓・seriko・loop ticker・束は残る）、降ろした直後の名簿の書き換えを `switch_to` と同じ意味で行い、
-/// 起動時と同じ作り口（[`GhostBootInputsSource`]）で由来 `Reloaded{Shiori}` の実行系を今のシェルで
+/// 起動時と同じ組み立て（[`boot_inputs`]）で由来 `Reloaded{Shiori}` の実行系を今のシェルで
 /// 起こし、付け直して [`rewire_runtime_consumers`] をやり直す。`target_name` は記録に載せる切替先の名前。
 ///
 /// 外している間も単位は置き場に戻しておく＝失敗して呼び手が既定へ戻す `take_down` は seriko・ticker
@@ -233,7 +235,8 @@ pub fn rebuild_runtime_in_place(
     }) {
         return RuntimeRebuild::WriteFailed(failure);
     }
-    let inputs = (world.non_send::<GhostBootInputsSource>().0)(
+    let inputs = boot_inputs(
+        world,
         &cfg,
         BootOrigin::Reloaded {
             scope: ReloadScope::Shiori,

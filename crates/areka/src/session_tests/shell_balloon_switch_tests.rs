@@ -98,6 +98,7 @@ fn rig(label: &str) -> Rig {
         app_profile_dir: temp.path().join("profile"),
         helper_dir: temp.path().join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),

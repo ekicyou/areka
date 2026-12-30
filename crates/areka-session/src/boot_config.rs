@@ -712,7 +712,7 @@ pub fn ghost_boot_options(
     ghost_root: std::path::PathBuf,
     helper_dir: std::path::PathBuf,
     app_profile_dir: Option<std::path::PathBuf>,
-    modules: crate::boot_request::ModulePolicy,
+    modules: areka_interface::boot_context::ModulePolicy,
 ) -> areka_ghost::GhostBootOptions {
     crate::runtime_boot::runtime_boot_options(
         ghost_root,
@@ -731,12 +731,14 @@ pub fn ghost_boot_options(
 /// （`Helper { helper_dir }`）、「読まない」は何を聞かれても中身なしで答える差し替え口
 /// （`Custom(empty_connect())`）。倒れ先の [`ghost_boot_options`] と結線ありの起動の両方が使う。
 pub fn shiori_wiring_for(
-    modules: crate::boot_request::ModulePolicy,
+    modules: areka_interface::boot_context::ModulePolicy,
     helper_dir: std::path::PathBuf,
 ) -> areka_ghost::ShioriWiring {
     match modules {
-        crate::boot_request::ModulePolicy::Load => areka_ghost::ShioriWiring::Helper { helper_dir },
-        crate::boot_request::ModulePolicy::Skip => {
+        areka_interface::boot_context::ModulePolicy::Load => {
+            areka_ghost::ShioriWiring::Helper { helper_dir }
+        }
+        areka_interface::boot_context::ModulePolicy::Skip => {
             areka_ghost::ShioriWiring::Custom(Box::new(areka_ghost::shiori_wiring::empty_connect()))
         }
     }

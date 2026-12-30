@@ -245,7 +245,7 @@ pub(super) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, Scripted
             roots: None,
         },
         helper_dir: PathBuf::from("session_tests/使わない/helper"),
-        modules: areka_session::boot_request::ModulePolicy::Load,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
     };
     (inputs, handle)
 }

@@ -239,13 +239,16 @@ fn load_v4_dll_through_the_helper(rig: &mut SwitchRig) {
     let source = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据えてある");
+        .expect("作り口が据えてある")
+        .into_replaced();
     rig.world
-        .insert_non_send(GhostBootInputsSource(Box::new(move |cfg, origin| {
-            let mut inputs = (source.0)(cfg, origin);
-            inputs.wiring.shiori = ShioriWiring::Helper {
-                helper_dir: helper_dir.clone(),
-            };
-            inputs
-        })));
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg, origin, modules| {
+                let mut inputs = source(cfg, origin, modules);
+                inputs.wiring.shiori = ShioriWiring::Helper {
+                    helper_dir: helper_dir.clone(),
+                };
+                inputs
+            },
+        )));
 }

@@ -38,6 +38,7 @@ fn boot_context(profile: PathBuf) -> BootContext {
         app_profile_dir: profile,
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("pasta"),

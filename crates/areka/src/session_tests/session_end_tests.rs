@@ -45,6 +45,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost_dir.clone(),

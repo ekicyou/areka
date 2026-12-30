@@ -76,14 +76,16 @@ fn failed_boot_leaves_no_key_behind() {
     let original = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据わっている");
-    rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &ConfigInputs, origin| {
-            let mut inputs = (original.0)(cfg, origin);
-            inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
-            inputs
-        },
-    )));
+        .expect("作り口が据わっている")
+        .into_replaced();
+    rig.world
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &ConfigInputs, origin, modules| {
+                let mut inputs = original(cfg, origin, modules);
+                inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
+                inputs
+            },
+        )));
 
     let answer = rebuild_runtime_in_place(&mut rig.world, SEAT, "A");
     assert!(matches!(answer, RuntimeRebuild::BootFailed), "{answer:?}");

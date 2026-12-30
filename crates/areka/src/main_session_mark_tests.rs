@@ -21,7 +21,7 @@ use super::{AfterRun, after_run, boot_first_ghost};
 use super::{first_boot_origin, install_boot_context};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{levels_of, resolve_boot_from, save_scope};
-use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::{BootContext, ModulePolicy};
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::seat_current::{
     BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
@@ -33,7 +33,9 @@ use areka_session::alert::AlertScene;
 use areka_session::boot_resolve::{
     DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };
-use areka_session::ghost_session::{GhostBootInputsSource, GhostSession, StartupDescriptValues};
+use areka_session::ghost_session::{
+    GhostBootInputsSource, GhostSession, StartupDescriptValues, boot_inputs,
+};
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_session::session_end::test_support::fault;
 use areka_session::session_mark::{
@@ -72,6 +74,7 @@ fn world_with(
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: ghost.route == GhostRoute::Argv,
+        modules: ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost.dir.clone(),
@@ -134,6 +137,17 @@ fn name_of(rig: &SwitchRig, folder: &str) -> String {
 
 /// `fn main` と同じ形で起動の文脈を据え（argv の旗も）、初回の起動として起こす。
 fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, argv_session: bool) {
+    first_boot_with(rig, ghost, origin, argv_session, ModulePolicy::Load);
+}
+
+/// [`first_boot`] の、SHIORI の読み方の指定も決める形。
+fn first_boot_with(
+    rig: &mut SwitchRig,
+    ghost: GhostDecision,
+    origin: BootOrigin,
+    argv_session: bool,
+    modules: ModulePolicy,
+) {
     let cfg = ConfigInputs {
         ghost_root: ghost.dir.clone(),
         balloon_root: rig.root.balloon_dir(BALLOON),
@@ -152,6 +166,7 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         app_profile_dir: app_dir(rig),
         helper_dir: PathBuf::from("main_session_mark_tests/使わない/helper"),
         argv_session,
+        modules,
         startup: CurrentGhost {
             cfg: cfg.clone(),
             ghost: ghost.clone(),
@@ -172,6 +187,32 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         &balloon,
     )
     .expect("印を書ける");
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、初回の起動入力へ届く。
+#[test]
+fn the_first_boot_uses_the_module_policy_of_the_boot_context() {
+    let mut rig = rig_with(scripted_a());
+    let seen = rig.record_modules();
+    let ghost = GhostDecision {
+        route: GhostRoute::Memory,
+        dir: rig.root.ghost_dir("A"),
+        folder: Some("A".to_owned()),
+    };
+
+    first_boot_with(
+        &mut rig,
+        ghost,
+        BootOrigin::Plain,
+        false,
+        ModulePolicy::Skip,
+    );
+    let down = rig.shutdown();
+
+    assert_eq!(
+        (seen.borrow().clone(), down),
+        (vec![ModulePolicy::Skip], true)
+    );
 }
 
 /// 土台の根の `folder` を記憶の経路で決まったゴーストとして初回の起動で起こす。
@@ -302,8 +343,8 @@ fn scripted_a() -> FakeShiori {
 // 据え付け
 // ---------------------------------------------------------------------------
 
-/// 据え付けのあと World に起動の文脈と起動入力の作り口が 1 つずつ在り、作り口は本番の入力
-/// （helper の結線・渡した由来）を組む。
+/// 据え付けのあと World に起動の文脈と起動入力の組み方が 1 つずつ在り、組んだ起動入力は本番のもの
+/// （helper の結線・渡した由来・文脈の記憶の置き場）になる。
 #[test]
 fn install_puts_context_and_one_production_source() {
     let tmp = TempPath::new("mark-install");
@@ -311,11 +352,7 @@ fn install_puts_context_and_one_production_source() {
     let ctx = world_with(&tmp, decision(GhostRoute::Memory, Some("A")), None, None)
         .remove_resource::<BootContext>()
         .expect("文脈");
-    install_boot_context(
-        &mut world,
-        ctx,
-        areka_session::boot_request::ModulePolicy::Load,
-    );
+    install_boot_context(&mut world, ctx);
 
     let has_context = world.contains_resource::<BootContext>();
     let has_source = world.contains_non_send::<GhostBootInputsSource>();
@@ -323,7 +360,8 @@ fn install_puts_context_and_one_production_source() {
         ghost_root: tmp.child("ghost").join("B"),
         balloon_root: tmp.child("balloon").join("b"),
     };
-    let inputs = (world.non_send::<GhostBootInputsSource>().0)(
+    let inputs = boot_inputs(
+        &world,
         &cfg,
         BootOrigin::Halted {
             ghost_name: "A".to_owned(),
@@ -335,9 +373,17 @@ fn install_puts_context_and_one_production_source() {
     );
     let origin = inputs.wiring.boot_origin.clone();
     let roots = (inputs.wiring.ghost_root.clone(), inputs.helper_dir.clone());
+    let app_profile_dir = inputs.wiring.app_profile_dir.clone();
 
     assert_eq!(
-        (has_context, has_source, helper_wired, origin, roots,),
+        (
+            has_context,
+            has_source,
+            helper_wired,
+            origin,
+            roots,
+            app_profile_dir,
+        ),
         (
             true,
             true,
@@ -346,8 +392,9 @@ fn install_puts_context_and_one_production_source() {
                 ghost_name: "A".to_owned()
             },
             (cfg.ghost_root.clone(), tmp.child("helper")),
+            Some(tmp.child("app-profile")),
         ),
-        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper）"
+        "据え付けから本番の起動入力が組めない（文脈・組み方・helper の結線・由来・根と helper・記憶の置き場）"
     );
 }
 

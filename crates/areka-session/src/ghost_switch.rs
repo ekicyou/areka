@@ -26,7 +26,7 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 use crate::boot_config::{LastResort, resolve_balloon_or_last_resort};
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, pick_index, running_folder};
 use crate::ghost_session::{
-    GhostBootInputsSource, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
+    GhostBootInputsSource, RuntimeRebuild, boot_ghost_strict, boot_inputs, commit_ghost_windows,
     rebuild_runtime_in_place, reopen_ghost_windows, seat_current, seat_running,
 };
 use areka_interface::boot_context::BootContext;

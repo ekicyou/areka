@@ -299,13 +299,16 @@ fn record_boot_origins(rig: &mut SwitchRig) -> std::rc::Rc<std::cell::RefCell<Ve
     let inner = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("起動入力の作り口");
+        .expect("起動入力の作り口")
+        .into_replaced();
     let log = std::rc::Rc::clone(&seen);
     rig.world
-        .insert_non_send(GhostBootInputsSource(Box::new(move |cfg, origin| {
-            log.borrow_mut().push(origin.clone());
-            (inner.0)(cfg, origin)
-        })));
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg, origin, modules| {
+                log.borrow_mut().push(origin.clone());
+                inner(cfg, origin, modules)
+            },
+        )));
     seen
 }
 
@@ -472,4 +475,26 @@ fn a_ghost_in_the_install_folder_is_refused_and_can_be_called_again() {
         "断り・席の数・窓の実体が増えない・A が動いている・断りの記録・名簿に触れない・入れ先の木"
     );
     assert_eq!(down, (Ok(true), true), "原因が無くなれば呼べる");
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、2 体目の起動入力へ届く。
+#[test]
+fn an_extra_seat_boots_with_the_module_policy_of_the_boot_context() {
+    use areka_interface::boot_context::ModulePolicy;
+    let (mut rig, a) = rig_with_a(FakeShiori::Scripted(Box::new(|| standard_script(r"\0B\e"))));
+    let seen = rig.record_modules();
+    rig.world.resource_mut::<BootContext>().modules = ModulePolicy::Skip;
+    let b_dir = rig.root.ghost_dir("B");
+
+    let b = boot_extra_seat_with(
+        &mut rig.world,
+        &b_dir,
+        GhostSeatOrigin::Called,
+        called_from_a(),
+    )
+    .expect("B を起こす");
+    let down = (shut_down(&mut rig, b), shut_down(&mut rig, a));
+
+    assert_eq!(*seen.borrow(), [ModulePolicy::Skip]);
+    assert_eq!(down, (true, true));
 }

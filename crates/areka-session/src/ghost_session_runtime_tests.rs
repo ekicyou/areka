@@ -178,14 +178,16 @@ fn boot_failure_returns_the_unit_without_runtime_to_the_slot() {
     let original = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据わっている");
-    rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &ConfigInputs, origin| {
-            let mut inputs = (original.0)(cfg, origin);
-            inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
-            inputs
-        },
-    )));
+        .expect("作り口が据わっている")
+        .into_replaced();
+    rig.world
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &ConfigInputs, origin, modules| {
+                let mut inputs = original(cfg, origin, modules);
+                inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
+                inputs
+            },
+        )));
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
@@ -543,4 +545,20 @@ fn reboot_reseeds_the_values_into_the_new_ghost() {
         resolved,
         Some(["甲", "ゴースト甲"].map(|text| ResolvedVar::Text(text.to_owned())))
     );
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、組み直しの起動入力へ届く。
+#[test]
+fn a_rebuild_boots_with_the_module_policy_of_the_boot_context() {
+    use areka_interface::boot_context::ModulePolicy;
+    let mut rig = running_a();
+    let seen = rig.record_modules();
+    rig.world.resource_mut::<BootContext>().modules = ModulePolicy::Skip;
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let down = rig.shutdown();
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert_eq!(*seen.borrow(), [ModulePolicy::Skip]);
+    assert!(down);
 }

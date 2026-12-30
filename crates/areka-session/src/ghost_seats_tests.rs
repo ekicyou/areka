@@ -180,6 +180,7 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
         app_profile_dir: PathBuf::from(r"C:\profile"),
         helper_dir: PathBuf::from(r"C:\helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: current(Path::new(r"C:\ghosts\boot")),
     });
     let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);

@@ -39,6 +39,7 @@ pub(super) fn wired_world_roots(roots: Vec<BasewareRoot>, origin: RootsOrigin) -
         app_profile_dir: a.join("profile"),
         helper_dir: a.join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: a.join(r"ghost\ga"),

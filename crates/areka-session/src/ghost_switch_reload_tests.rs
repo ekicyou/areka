@@ -56,16 +56,18 @@ fn break_boot(rig: &mut SwitchRig, folder: &'static str) {
     let original = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据わっている");
-    rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &areka_interface::seat_current::ConfigInputs, origin| {
-            let mut inputs = (original.0)(cfg, origin);
-            if cfg.ghost_root.ends_with(folder) {
-                inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
-            }
-            inputs
-        },
-    )));
+        .expect("作り口が据わっている")
+        .into_replaced();
+    rig.world
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &areka_interface::seat_current::ConfigInputs, origin, modules| {
+                let mut inputs = original(cfg, origin, modules);
+                if cfg.ghost_root.ends_with(folder) {
+                    inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
+                }
+                inputs
+            },
+        )));
 }
 
 /// `reload_failed` の理由（記録の順）。
@@ -815,4 +817,23 @@ fn a_shiori_reload_and_a_ghost_switch_each_rebuild_the_other_ghost_link_with_the
     assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
     assert!(booted, "起動の台本が値を立てる");
     assert_eq!(switched, Some(TalkNoticeMode::Off), "{events:?}");
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、切替の起動入力へ届く。
+#[test]
+fn a_switch_boots_with_the_module_policy_of_the_boot_context() {
+    use areka_interface::boot_context::{BootContext, ModulePolicy};
+    let mut rig = running_a();
+    let seen = rig.record_modules();
+    rig.world.resource_mut::<BootContext>().modules = ModulePolicy::Skip;
+
+    let verdict = request_switch_to_a(&mut rig, None);
+    let rebooted = rig.pump_talking_until(a_rebooted);
+    let down = rig.shutdown();
+
+    assert_eq!(
+        (verdict, rebooted, down),
+        (SwitchVerdict::Accepted, true, true)
+    );
+    assert_eq!(*seen.borrow(), [ModulePolicy::Skip]);
 }

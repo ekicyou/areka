@@ -48,6 +48,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
@@ -245,9 +246,9 @@ fn switch_to_records_drop_once_and_fallback_keeps_it() {
 /// `switching_world` に起動入力の作り口（呼ばれない）と、`folders` のゴーストが動いているほかの席を足す。
 fn with_other_seats(world: &mut World, root: &BasewareRoot, folders: &[&str]) -> Vec<GhostSeatId> {
     use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-    world.insert_non_send(crate::ghost_session::GhostBootInputsSource(Box::new(
-        |_, _| panic!("窓を開く前に断るので起動入力は作らない"),
-    )));
+    world.insert_non_send(crate::ghost_session::GhostBootInputsSource::Replaced(
+        Box::new(|_, _, _| panic!("窓を開く前に断るので起動入力は作らない")),
+    ));
     folders
         .iter()
         .map(|folder| {

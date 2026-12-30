@@ -278,8 +278,8 @@
   - _Dispatch: standard — 順を上の層で組み直す_
   - _Requirements: 2.7, 3.5, 5.7, 5.9_
 
-- [ ] 7.9 起動入力の作り口を、クロージャの箱から値にする
-  - `GhostBootInputsSource` を、本体が据える値（helper のパス・記憶の置き場）にし、モジュールの指定は `BootContext` に置く。指定の型 `ModulePolicy`（今は areka-session）は `areka-interface` へ移す。areka-session は切替と組み直しで起動入力を自分で組む
+- [x] 7.9 起動入力の作り口を、クロージャの箱から値にする
+  - `GhostBootInputsSource` を、本体が据える値にする。helper のパス・記憶の置き場・モジュールの指定は `BootContext` だけに置き、写しを持たない（要件 4.1）。指定の型 `ModulePolicy`（今は areka-session）は `areka-interface` へ移す。areka-session は切替と組み直しで起動入力を自分で組む
   - テストが偽の SHIORI を返す差し替えは `test-support` の下に置き、この作り口を据えているテストを直す
   - 完了の形: 本番の構成に起動入力のクロージャの箱が無く、切替と組み直しの今あるテストが通る
   - _Dispatch: standard — 据える側と組む側の両方を替える_
@@ -410,3 +410,4 @@
 - 7.5: `doc/compat-architecture.md` の 357 行付近は、`run_overwrite_between` を `switch_to` が呼ぶと書いている。今は知らせの受け手が呼ぶ（9.x の文書のタスクで直す）。
 - 7.6: `ScopeGate` は `bind_boot` を内側へ渡さないままでよい（包むのは鍵を使わない面と文字の受け口だけで、登録した受け口は包まない）。最初の起動に失敗して、記録だけの受け口で起き直したときは、失敗した起動の要求を記録なしで捨てる（前は席へ渡った。design.md の決めのとおり）。
 - 7.8: 9.x の文書で直す: `.kiro/steering/structure.md` の 503 行付近（areka-session が `BodySystems.stop_reactor` で土台を止めると書いている）と、`doc/compat-architecture.md` の 344 行付近（`session_end_drops_switch_reservation`・`session_end_after_fault_exit_keeps_mark` は `areka-session/src/session_end_tests.rs` に在る）。範囲外: `FrameFinalize` の `tooltip_frame` と重なりの順の系の間に名前で決めた順が無い。同じフレームで後から最前面の窓が上がると、ツールチップが次の確かめまで隠れうる（コードを読んで判断・`main` にも在る）。
+- 7.9: 9.4 で直す: `.kiro/steering/structure.md` の 312 行付近は、`ModulePolicy` が `boot_request.rs` に在ると書いている（今は `areka-interface` の `boot_context.rs`）。

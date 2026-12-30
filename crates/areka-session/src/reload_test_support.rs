@@ -37,6 +37,7 @@ pub fn boot_context_named(
         app_profile_dir: temp.join("profile"),
         helper_dir: temp.join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(ghost),

@@ -67,7 +67,7 @@ pub mod package;
 /// ベースウェアの根の並び。
 pub mod roots;
 
-/// 起動の求め（`BootRequest`）と SHIORI の読み方の指定（`ModulePolicy`）。
+/// 起動の求め（`BootRequest`）。
 pub mod boot_request;
 
 /// 起動時の構成入力解決と ghost 結線ヘルパ。

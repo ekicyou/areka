@@ -22,6 +22,7 @@ use crate::body_systems::BodySystems;
 use crate::boot_config::{ghost_boot_options, is_benign_boot_error};
 use crate::readme;
 use crate::runtime_boot::CueSinkSources;
+use areka_interface::boot_context::{BootContext, ModulePolicy};
 use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::{BalloonDecision, GhostDecision};
@@ -137,9 +138,7 @@ fn take_boot_shell(world: &mut World, ghost_root: &Path) -> Option<String> {
     {
         Some(shell) => shell,
         None => crate::boot_resolve::decide_boot_shell(
-            world
-                .get_resource::<areka_interface::boot_context::BootContext>()
-                .map(|ctx| &ctx.roots),
+            world.get_resource::<BootContext>().map(|ctx| &ctx.roots),
             ghost_root,
         ),
     }
@@ -218,7 +217,7 @@ fn prepare_with_shell(
         found
     });
     let roots = world
-        .get_resource::<areka_interface::boot_context::BootContext>()
+        .get_resource::<BootContext>()
         .map(|ctx| ctx.roots.clone());
     let shell =
         running.or_else(|| crate::boot_resolve::decide_boot_shell(roots.as_ref(), &cfg.ghost_root));
@@ -406,42 +405,72 @@ pub struct GhostBootInputs {
     /// fallback（`LogSink`）の起動が使う 32bit SHIORI helper のパス。
     pub helper_dir: PathBuf,
     /// SHIORI の読み方の指定（結線ありの起動・倒れ先の両方がこの値で SHIORI を決める）。
-    pub modules: crate::boot_request::ModulePolicy,
+    pub modules: ModulePolicy,
 }
 
-impl GhostBootInputs {
-    /// 本番の値: SHIORI は `shiori_wiring_for(modules, …)`（読むなら `Helper { helper_dir }`）・時計は `Real` 既定・
-    /// 根は構成入力のもの・起動の由来と記憶の置き場は呼び手が渡したもの（本番は起動の文脈の置き場・
-    /// テストは本物の環境で置き場を決めない）。
-    pub fn production(
-        cfg: &ConfigInputs,
-        helper_dir: PathBuf,
-        boot_origin: BootOrigin,
-        app_profile_dir: Option<PathBuf>,
-        modules: crate::boot_request::ModulePolicy,
-    ) -> Self {
-        Self {
-            wiring: areka_runtime::RuntimeInputs {
-                ghost_root: cfg.ghost_root.clone(),
-                balloon_root: cfg.balloon_root.clone(),
-                shiori: crate::boot_config::shiori_wiring_for(modules, helper_dir.clone()),
-                ticker: areka_ghost::TickerMode::Real(Default::default()),
-                app_profile_dir,
-                boot_origin,
-                roots: None,
-            },
-            helper_dir,
-            modules,
+/// テストが起動入力の組み立てを差し替える閉包。
+#[cfg(any(test, feature = "test-support"))]
+pub type ReplacedMake = dyn Fn(&ConfigInputs, BootOrigin, ModulePolicy) -> GhostBootInputs;
+
+/// 起動入力の組み方（World の NonSend・プロセスに 1 つ・本体が据える）。
+///
+/// helper のパス・記憶の置き場・SHIORI の読み方の指定はここに持たず、[`boot_inputs`] が
+/// 起動の文脈（`BootContext`）から読む。
+pub enum GhostBootInputsSource {
+    Production,
+    /// テストの差し替え（根のフォルダごとに偽の SHIORI を返す）。
+    #[cfg(any(test, feature = "test-support"))]
+    Replaced(Box<ReplacedMake>),
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl GhostBootInputsSource {
+    /// 据えてある差し替えの閉包を取り出す（別の差し替えで包むため）。
+    pub fn into_replaced(self) -> Box<ReplacedMake> {
+        match self {
+            Self::Replaced(make) => make,
+            Self::Production => panic!("差し替えが据わっていない"),
         }
     }
 }
 
-/// 起動入力の作り口（World の NonSend・プロセスに 1 つ）: 構成入力と起動の由来から
-/// [`GhostBootInputs`] を組む。切替が相手のゴーストを起こすときに使う（`ShioriWiring::Custom` は
-/// 写せないので、作り口ごと World に置く）。本番は
-/// [`GhostBootInputs::production`] を helper のパスで閉じたもの、
-/// テストは根のフォルダごとに偽の SHIORI を返すものを据える。
-pub struct GhostBootInputsSource(pub Box<dyn Fn(&ConfigInputs, BootOrigin) -> GhostBootInputs>);
+/// 据えてある組み方（[`GhostBootInputsSource`]）と起動の文脈から起動入力を組む（初回・2 体目以降・切替・
+/// 組み直しのどれもここを通る）。
+///
+/// # Panics
+/// 組み方が据わっていないとき。本番の組み方で起動の文脈が無いとき。
+pub fn boot_inputs(world: &World, cfg: &ConfigInputs, boot_origin: BootOrigin) -> GhostBootInputs {
+    match world.non_send::<GhostBootInputsSource>() {
+        GhostBootInputsSource::Production => {
+            let ctx = world.resource::<BootContext>();
+            GhostBootInputs {
+                wiring: areka_runtime::RuntimeInputs {
+                    ghost_root: cfg.ghost_root.clone(),
+                    balloon_root: cfg.balloon_root.clone(),
+                    shiori: crate::boot_config::shiori_wiring_for(
+                        ctx.modules,
+                        ctx.helper_dir.clone(),
+                    ),
+                    ticker: areka_ghost::TickerMode::Real(Default::default()),
+                    app_profile_dir: Some(ctx.app_profile_dir.clone()),
+                    boot_origin,
+                    roots: None,
+                },
+                helper_dir: ctx.helper_dir.clone(),
+                modules: ctx.modules,
+            }
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        GhostBootInputsSource::Replaced(make) => {
+            // 足場は最初の 1 体を、起動の文脈を据える前に組む。
+            let modules = world
+                .get_resource::<BootContext>()
+                .map(|ctx| ctx.modules)
+                .unwrap_or_default();
+            make(cfg, boot_origin, modules)
+        }
+    }
+}
 
 /// 結線ありの起動が成立しなかった（理由は `wire_runtime` が `warn!`／`error!` で記録済み）。
 #[derive(Debug, thiserror::Error)]
@@ -498,7 +527,7 @@ pub fn boot_ghost(
         modules,
     } = inputs;
     // fallback の腕が使う根と App スコープの置き場（結線の入力は `boot_wired` へ move するので先に写す）。
-    // 置き場は本番では `GhostBootInputs::production` へ渡る起動の文脈の置き場。テストは土台の置き場か `None`。
+    // 置き場は本番では起動の文脈の置き場。テストは土台の置き場か `None`。
     let ghost_root = wiring.ghost_root.clone();
     let app_profile_dir = wiring.app_profile_dir.clone();
     // 起動のシェルは結線ありの腕と倒れ先で同じ値を使う（取り出すのはここの 1 回だけ）。
@@ -672,7 +701,7 @@ fn boot_wired(
 ) -> Result<GhostSession, BootWiringFailed> {
     // 表示も、窓の大きさの測りと同じ根の並びで合成シェルの相手を探す。
     wiring.roots = world
-        .get_resource::<areka_interface::boot_context::BootContext>()
+        .get_resource::<BootContext>()
         .map(|ctx| ctx.roots.clone());
     let ghost_dir = wiring.ghost_root.clone();
     let (kanade_stop, notices) = mpsc::channel();

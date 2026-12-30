@@ -1,11 +1,11 @@
-//! 据え付けた作り口が SHIORI の読み方の指定（`areka_session::boot_request::ModulePolicy`）どおりの結線を組むこと。
+//! 据え付けた起動の文脈から組む起動入力が SHIORI の読み方の指定（`areka_interface::boot_context::ModulePolicy`）どおりの結線を組むこと。
 //!
 //! 指定は値として渡すだけなので、テストどうしは互いに影響しない。口そのものの表は `areka-session` の `boot_config_ghost_wiring_tests.rs`。
 
 use crate::install_boot_context;
 use areka_ghost::ShioriWiring;
+use areka_interface::boot_context::ModulePolicy;
 use areka_interface::seat_current::ConfigInputs;
-use areka_session::boot_request::ModulePolicy;
 use areka_session::ghost_session;
 use bevy_ecs::prelude::World;
 use std::path::PathBuf;
@@ -37,7 +37,7 @@ fn assert_wiring(policy: ModulePolicy, wiring: ShioriWiring) {
     }
 }
 
-/// 据え付けた作り口が指定どおりの結線を組む: 由来が `Plain` の 2 回（別の根の「A」「B」）の両方で、
+/// 据え付けた文脈の指定どおりの結線を組む: 由来が `Plain` の 2 回（別の根の「A」「B」）の両方で、
 /// 「読まない」なら差し替え口、「読む」なら helper の結線。
 #[test]
 fn installed_source_follows_module_policy_for_each_root() {
@@ -54,6 +54,7 @@ fn installed_source_follows_module_policy_for_each_root() {
             app_profile_dir: base.join("app-profile"),
             helper_dir: helper(),
             argv_session: false,
+            modules: policy,
             startup: areka_interface::seat_current::CurrentGhost {
                 cfg: cfg("A"),
                 ghost: GhostDecision {
@@ -69,13 +70,12 @@ fn installed_source_follows_module_policy_for_each_root() {
             },
         };
         let mut world = World::new();
-        install_boot_context(&mut world, ctx, policy);
-        let source = world.non_send::<ghost_session::GhostBootInputsSource>();
+        install_boot_context(&mut world, ctx);
         for (name, origin) in [
             ("A", areka_kanade::BootOrigin::Plain),
             ("B", areka_kanade::BootOrigin::Plain),
         ] {
-            let inputs = (source.0)(&cfg(name), origin);
+            let inputs = ghost_session::boot_inputs(&world, &cfg(name), origin);
             assert_eq!(inputs.modules, policy);
             assert_wiring(policy, inputs.wiring.shiori);
         }

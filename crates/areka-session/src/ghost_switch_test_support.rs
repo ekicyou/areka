@@ -52,9 +52,9 @@ use crate::body_systems::NO_BODY;
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
     GhostBootInputs, GhostBootInputsSource, GhostSession, StartupDescriptValues, boot_ghost,
-    register_systems,
+    boot_inputs, register_systems,
 };
-use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::{BootContext, ModulePolicy};
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::CurrentGhost;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
@@ -262,7 +262,7 @@ pub struct SwitchRig {
     pub world: World,
     pub root: BasewareRoot,
     boots: BootLedger,
-    /// ゴーストの作り口（[`GhostBootInputsSource`] の閉包）が呼ばれた回数（進みの目印の片方）。
+    /// ゴーストの作り口（[`GhostBootInputsSource::Replaced`] の閉包）が呼ばれた回数（進みの目印の片方）。
     /// 台帳 `boots` の長さでは足りない: 台帳に載るのは台本つきの回だけで、`ConnectFail`・`WiringFail`・
     /// `BalloonMissing` で起こした回（切替の失敗から既定ゴーストへ戻るテスト）が入らない。
     factory_calls: Rc<Cell<u64>>,
@@ -389,8 +389,8 @@ impl SwitchRig {
         let app_memory = Rc::new(Cell::new(false));
         let app_dir = app_dir_of(&sample.root);
         let wired_app = Rc::clone(&app_memory);
-        world.insert_non_send(GhostBootInputsSource(Box::new(
-            move |cfg: &ConfigInputs, origin: BootOrigin| {
+        world.insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &ConfigInputs, origin: BootOrigin, modules| {
                 calls.set(calls.get() + 1);
                 let folder = folder_of(&cfg.ghost_root);
                 let mut ghost_root = cfg.ghost_root.clone();
@@ -446,7 +446,7 @@ impl SwitchRig {
                     },
                     // 結線ありの腕を通す形では、fallback に落ちると記録が残らず判定が赤になる。WiringFail／BalloonMissing はわざと倒れ、倒れた先の SHIORI はこの helper で接続に失敗する。
                     helper_dir: PathBuf::from("ghost_switch_test_support/使わない/helper"),
-                    modules: crate::boot_request::ModulePolicy::Load,
+                    modules,
                 }
             },
         )));
@@ -556,6 +556,25 @@ impl SwitchRig {
         });
     }
 
+    /// これから起動入力を組むたびに渡る SHIORI の読み方の指定を控える（組むのは足場の作り口のまま）。
+    pub fn record_modules(&mut self) -> Rc<RefCell<Vec<ModulePolicy>>> {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let inner = self
+            .world
+            .remove_non_send::<GhostBootInputsSource>()
+            .expect("足場の作り口")
+            .into_replaced();
+        let log = Rc::clone(&seen);
+        self.world
+            .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+                move |cfg, origin, modules| {
+                    log.borrow_mut().push(modules);
+                    inner(cfg, origin, modules)
+                },
+            )));
+        seen
+    }
+
     /// 構成入力（ゴーストの根と既定のバルーン）。
     pub fn cfg(&self, folder: &str) -> ConfigInputs {
         ConfigInputs {
@@ -591,13 +610,14 @@ impl SwitchRig {
             dir: cfg.ghost_root.clone(),
             folder: Some(folder.to_owned()),
         };
-        let inputs = (self.world.non_send::<GhostBootInputsSource>().0)(&cfg, BootOrigin::Plain);
+        let inputs = boot_inputs(&self.world, &cfg, BootOrigin::Plain);
         self.world.insert_resource(BootContext {
             roots: areka_ghost::BasewareRoots::single(self.root.dir().to_path_buf()),
             roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
             app_profile_dir: self.app_dir(),
             helper_dir: inputs.helper_dir.clone(),
             argv_session: false,
+            modules: ModulePolicy::Load,
             startup: CurrentGhost {
                 cfg,
                 ghost: ghost.clone(),
@@ -858,6 +878,7 @@ pub fn boot_context(root: &BasewareRoot, current: &str) -> BootContext {
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
+        modules: ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(current),

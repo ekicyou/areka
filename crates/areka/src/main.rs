@@ -133,7 +133,7 @@ fn main() -> Result<()> {
     use areka_session::{
         alert,
         boot_config::{self, default_app_profile_dir, default_helper_dir},
-        boot_request, exit_wait, ghost_session, log_file, log_history, package, readonly,
+        exit_wait, ghost_session, log_file, log_history, package, readonly,
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
@@ -166,7 +166,7 @@ fn main() -> Result<()> {
     // 置き場を使う最初の処理（ログのファイル）より前に確かめる。使えないときに隣の置き場へ書かないため。
     write_failure::check_user_root().map_err(write_failure::stop_boot)?;
     log_file::start();
-    if opts.modules == boot_request::ModulePolicy::Skip {
+    if opts.modules == areka_interface::boot_context::ModulePolicy::Skip {
         tracing::info!(
             event = "shiori_skipped",
             "[main] --option dontloadmodule により、SHIORI を読まずに起動する"
@@ -237,7 +237,7 @@ fn main() -> Result<()> {
     install::startup::install(app.world().borrow_mut().world_mut(), startup_install);
     taskbar_button::install(app.world().borrow_mut().world_mut());
 
-    // 起動の文脈と起動入力の作り口（本番版）を据える（切替と右クリックメニューの「ゴースト」枠が読む）。
+    // 起動の文脈と起動入力の組み方を据える（切替と右クリックメニューの「ゴースト」枠が読む）。
     install_boot_context(
         app.world().borrow_mut().world_mut(),
         areka_interface::boot_context::BootContext {
@@ -247,13 +247,13 @@ fn main() -> Result<()> {
             helper_dir,
             // argv で始まったプロセスか（ここで 1 度だけ決め、以後変えない）。
             argv_session: ghost_decision.route == areka_interface::seat_current::GhostRoute::Argv,
+            modules: opts.modules,
             startup: areka_interface::seat_current::CurrentGhost {
                 cfg: cfg.clone(),
                 ghost: ghost_decision.clone(),
                 balloon: balloon_decision.clone(),
             },
         },
-        opts.modules,
     );
     app.world()
         .borrow_mut()
@@ -448,30 +448,10 @@ fn finish_after_run(
 // 置き場と起動の文脈
 // ---------------------------------------------------------------------------
 
-/// 起動の文脈と起動入力の作り口（本番版）を World へ据える（系の登録の直後に 1 回）。
-/// 作り口は本番の入力の組み立て（[`areka_session::ghost_session::GhostBootInputs::production`]）を文脈の helper の
-/// パスと文脈の記憶の置き場で閉じたもの（切替が相手のゴーストを起こすときにも同じ入力になる）。
-fn install_boot_context(
-    world: &mut World,
-    ctx: areka_interface::boot_context::BootContext,
-    modules: areka_session::boot_request::ModulePolicy,
-) {
-    use areka_session::ghost_session;
-    let helper_dir = ctx.helper_dir.clone();
-    // 記憶の置き場は文脈のもの（本番は `default_app_profile_dir()` と同じ値）。
-    let app_profile_dir = ctx.app_profile_dir.clone();
+/// 起動の文脈と、起動入力の本番の組み方を World へ据える（系の登録の直後に 1 回）。
+fn install_boot_context(world: &mut World, ctx: areka_interface::boot_context::BootContext) {
     world.insert_resource(ctx);
-    world.insert_non_send(ghost_session::GhostBootInputsSource(Box::new(
-        move |cfg, origin| {
-            ghost_session::GhostBootInputs::production(
-                cfg,
-                helper_dir.clone(),
-                origin,
-                Some(app_profile_dir.clone()),
-                modules,
-            )
-        },
-    )));
+    world.insert_non_send(areka_session::ghost_session::GhostBootInputsSource::Production);
 }
 
 /// 初回の起動の由来: 起動中の印の値（前回きれいに終わらなかったゴーストの名前）が在れば
@@ -483,8 +463,8 @@ fn first_boot_origin(halted: Option<String>) -> areka_kanade::BootOrigin {
     }
 }
 
-/// 初回の起動: 起動入力の作り口で入力を組んで起こし（fallback へ倒れる `boot_ghost`）、
-/// 起動の席として据える（`GhostSeats`）。席の決めは起動の文脈の起動の決め（`startup`）。作り口は [`install_boot_context`] が先に据えている。
+/// 初回の起動: 起動入力（[`areka_session::ghost_session::boot_inputs`]）を組んで起こし（fallback へ倒れる `boot_ghost`）、
+/// 起動の席として据える（`GhostSeats`）。席の決めは起動の文脈の起動の決め（`startup`）。起動入力の組み方は [`install_boot_context`] が先に据えている。
 ///
 /// 起こす前（ゴーストの実行系がまだ 1 つも無い時点）に、起こすゴーストを名簿へ加える（起動中の印に
 /// 載る・argv で始まったプロセスは名簿が書かない）。覚えていた交代モードもこの時点で据える。席を据えるとき（`seat_session`）に名簿の項目へ結ぶ。
@@ -516,7 +496,7 @@ fn boot_first_ghost(
         .get_resource::<areka_interface::boot_context::BootContext>()
         .is_some_and(|ctx| ghost_swap::read_remembered(&ctx.app_profile_dir));
     ghost_swap::set_remembered(world, swap_mode);
-    let inputs = (world.non_send::<ghost_session::GhostBootInputsSource>().0)(cfg, origin);
+    let inputs = ghost_session::boot_inputs(world, cfg, origin);
     let session = ghost_session::boot_ghost(world, inputs, descript, ghost, balloon);
     // LogSink へ倒れたら、このプロセスは終わり方によらず印を残す。帰結を 1 件だけ記録する（倒れた先の
     // 成否は `boot_ghost` が記録済み）。argv なら印に触れないので `debug!`。

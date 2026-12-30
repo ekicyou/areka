@@ -8,6 +8,7 @@ use areka_session::ghost_session::SeatedSession;
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
+use areka_interface::boot_context::ModulePolicy;
 use areka_interface::seat_current::BalloonDecision;
 use areka_interface::seat_current::ConfigInputs;
 use areka_interface::seat_current::GhostDecision;
@@ -34,7 +35,7 @@ fn unwirable_inputs() -> GhostBootInputs {
             roots: None,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        modules: areka_session::boot_request::ModulePolicy::Load,
+        modules: ModulePolicy::Load,
     }
 }
 
@@ -143,22 +144,17 @@ fn strict_boot_returns_err_without_falling_back() {
     );
 }
 
-/// 作り口（[`GhostBootInputsSource`]）に渡した由来が、起動の結線の入力（`RuntimeInputs`）へ
-/// そのまま載る。本番の組み立て（[`GhostBootInputs::production`]）を閉じた作り口で、
-/// 3 つの由来をそれぞれ通す。
+/// 本番の組み立て（[`boot_inputs`]）に渡した由来が、起動の結線の入力（`RuntimeInputs`）へ
+/// そのまま載る。3 つの由来をそれぞれ通す。
 #[test]
 fn origin_given_to_source_reaches_wiring_inputs() {
-    let helper_dir = PathBuf::from("ghost_session_strict_tests/使わない/helper");
-    let source = GhostBootInputsSource(Box::new(move |cfg, origin| {
-        // 置き場は `None`（本物の環境で置き場を決めない）。
-        GhostBootInputs::production(
-            cfg,
-            helper_dir.clone(),
-            origin,
-            None,
-            areka_session::boot_request::ModulePolicy::Load,
-        )
-    }));
+    // 組むだけで起こさないので、文脈のパスは使われない。
+    let root = areka_ghost::BasewareRoot::new(PathBuf::from("ghost_session_strict_tests/使わない"));
+    let mut world = World::new();
+    crate::install_boot_context(
+        &mut world,
+        areka_session::ghost_switch_test_support::boot_context(&root, "A"),
+    );
     let cfg = ConfigInputs {
         ghost_root: PathBuf::from("ghost_session_strict_tests/ghost/B"),
         balloon_root: PathBuf::from("ghost_session_strict_tests/balloon/b"),
@@ -178,10 +174,10 @@ fn origin_given_to_source_reaches_wiring_inputs() {
 
     let carried: Vec<BootOrigin> = origins
         .iter()
-        .map(|origin| (source.0)(&cfg, origin.clone()).wiring.boot_origin)
+        .map(|origin| boot_inputs(&world, &cfg, origin.clone()).wiring.boot_origin)
         .collect();
 
-    assert_eq!(carried, origins, "作り口に渡した由来が結線の入力へ載らない");
+    assert_eq!(carried, origins, "渡した由来が結線の入力へ載らない");
 }
 
 /// LogSink へ倒れた旗: 旗が立つのは fallback の腕だけで、倒れた先の
@@ -244,7 +240,7 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             roots: None,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        modules: areka_session::boot_request::ModulePolicy::Load,
+        modules: ModulePolicy::Load,
     };
     let fallen = boot_ghost(
         &mut rig.world,
