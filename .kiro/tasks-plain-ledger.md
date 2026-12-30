@@ -74,7 +74,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
 | click-wait-tag | 済み（マージ・アーカイブ） | session_014myskCCHRP6S52Get72Lg4 | #920 | 48 |
 | dressup-state-save | 作業中 | session_014myskBkA3HmDG4AbCGoFjP |  |  |
-| currentghost-property-others | 作業中 | session_014myskBucKp6bhsbqNPxJiN |  |  |
+| currentghost-property-others | 済み（マージ・アーカイブ） | session_014myskBucKp6bhsbqNPxJiN | #922 | 38 |
 | ghost-material-metadata | 作業中 | session_014myskA5ByKMM1YCbxCRPw6 |  |  |
 | balloon-image-layer | 作業中 | session_014myskC8aRS1ag797N8iybA |  |  |
 
