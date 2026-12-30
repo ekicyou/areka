@@ -126,7 +126,7 @@ pub(crate) fn cursor_model() -> BalloonModel {
     geo_model().with_cursor(BalloonCursor::new(
         Some("square".to_string()),
         CursorColor::new(Some(105), Some(25), Some(25)), // brush.color＝矩形塗り色
-        CursorColor::new(None, None, None),              // pen.color（今は読まない）
+        CursorColor::new(Some(105), Some(25), Some(25)), // pen.color＝塗りと同じ色
         CursorColor::new(Some(255), Some(255), Some(255)), // font.color＝hover 白文字
         None,                                            // blendmethod（既定 none）
     ))

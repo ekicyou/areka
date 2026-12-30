@@ -27,6 +27,9 @@ cursor.style,square
 cursor.brush.color.r,105
 cursor.brush.color.g,25
 cursor.brush.color.b,25
+cursor.pen.color.r,105
+cursor.pen.color.g,25
+cursor.pen.color.b,25
 cursor.font.color.r,255
 cursor.font.color.g,255
 cursor.font.color.b,255
