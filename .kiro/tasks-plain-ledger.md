@@ -71,9 +71,9 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | system-property-values | 済み（マージ・アーカイブ） | session_014myskAvWNVKH1zT1ywWhn6 | #924 | 57 |
 | overlap-offscreen-events | 済み（マージ・アーカイブ） | session_014myskCmDpsW1S2Kwj8wE7q | #919 | 33 |
 | text-ruby | 済み（マージ・アーカイブ） | session_014myskEb9Q5BE1vVGZj73j9 | #921 | 53 |
-| talk-flow-tags | 作業中 | session_014myskAbGj2wxbwp28xkMDr |  |  |
+| talk-flow-tags | 済み（マージ・アーカイブ） | session_014myskAbGj2wxbwp28xkMDr | #927 | 42 |
 | click-wait-tag | 済み（マージ・アーカイブ） | session_014myskCCHRP6S52Get72Lg4 | #920 | 48 |
-| dressup-state-save | 作業中 | session_014myskBkA3HmDG4AbCGoFjP |  |  |
+| dressup-state-save | 済み（マージ・アーカイブ） | session_014myskBkA3HmDG4AbCGoFjP | #926 | 36 |
 | currentghost-property-others | 済み（マージ・アーカイブ） | session_014myskBucKp6bhsbqNPxJiN | #922 | 38 |
 | ghost-material-metadata | 済み（マージ・アーカイブ） | session_014myskA5ByKMM1YCbxCRPw6 | #923 | 47 |
 | balloon-image-layer | 済み（マージ・アーカイブ） | session_014myskC8aRS1ag797N8iybA | #925 | 36 |
@@ -84,3 +84,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 - 当て直しの順: `makoto-dll-host` の着地 → `makoto-reload-directives`。`click-wait-tag` の着地 → `talk-fast-forward` → （`talk-flow-tags` も着地してから）`sakura-embed-directive`。
 - 当て直しは新しい子で行い、ブランチは `claude/kiro-tasks-plain-<名>-2` とする。新しい PR がマージできたら、旧い PR（#899・#905・#914）を閉じる。
 - これから届く PR も、要件/本がほかより細かいときは、隣の旧版を読んだかを子の記録で確かめてからマージする。
+
+## 全部終わった後の文書直しに足す物
+
+- `dressup-state-save/design.md`: 重ねないと指定されたスコープに「初期状態のスコープ」と同じ印を残す決め（タスク 4.1・4.2・7.2）が無い。無いと、`\![reload,ghost]` を 2 度続けたとき、台本が脱がせた物が記録から戻る。
