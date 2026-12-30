@@ -673,7 +673,7 @@
   - _Dispatch: standard — 重なり方で直す所が変わる_
   - _Requirements: 6.1, 6.2, 12.2_
 - [ ] 16.2 条件（`crate-tangle-interface` が 5.3 か 12.6 の後に着地していたら）: 2 つの口を、束の要らない形へ移す
-  - 席の窓が隠れているかを答える口と、強制解除へ届く道が在るかを答える口を、向こうの設計が示す形（状態と印）に替える。根拠は `crate-tangle-interface/design.md` の「未完了の spec の文書」の表である
+  - 席の窓が隠れているかを答える口と、強制解除へ届く道が在るかを答える口を、向こうの設計が示す形（状態と印）に替える。束から借りている口の呼び方も合わせる。根拠は `crate-tangle-interface/design.md` の「未完了の spec の文書」の表である
   - 途中の取り込みで束が無くなったら、その時点でこのタスクを先に行う。まだ作っていない口は、初めから向こうの形で作る
   - 完了の形: 5.3・5.6・12.6・13.6 のテストが期待値を変えずに通り、`areka-runtime`・`areka-input`・`areka-session`・`areka` のビルドとテストが通る。無くなった束へ口を足す所が残っていない
   - _Boundary: 隠れているかの口, 届く道の口_
@@ -721,13 +721,20 @@
   - _Boundary: frame::stage_facts_
   - _Dispatch: mechanical — 読み元を 1 か所替える_
   - _Requirements: 3.1, 3.2_
+- [ ] 16.10 条件（`minute-hour-events` が先に着地していたら）: 同じ刻みの最後に `OnSurfaceRestore` を送ることを確かめる
+  - 向こうの測りで `OnSecondChange` が最後でなくなっていたら、連なりの最後の 204 から判断を呼ぶ形に直す
+  - 完了の形: 時報・分・秒のどれも台本を返さなかった刻みで、`OnSurfaceRestore` が 3 つの後に 1 回だけ送られることを、テストが確かめて通る（並べて再生する台本を返す場合は除く）。前半の `surface_restore_*` のテストも通る
+  - _Boundary: surface_restore_
+  - _Depends: 16.4_
+  - _Dispatch: standard — 向こうの測りの結果で、判断を呼ぶ所が変わる_
+  - _Requirements: 1.1, 1.6, 6.1_
 
 - [ ] 17. 後半の仕上げ
 - [ ] 17.1 (P) 網羅台帳に、制限モードの行を残す
   - 4 つの綴りと `leavepassivebutton.caption` の行に、実装済みの状態・担当・根拠の URL を書き、要件 12.6 が挙げる 6 つの行に制限モードの扱いを足す。止める相手の無い 7 個の制限は、`enter,passivemode` の行の説明に並べる（着地して止めた物は外す）。古い「次の持ち主」の記述を消し、件数を直して報告を作り直す
   - 完了の形: `cargo test -p ukadoc-survey --test consistency` が通り、台帳の行に上の内容が在る
   - _Boundary: 網羅台帳_
-  - _Depends: 16.4, 16.5, 16.6, 16.7, 16.8, 16.9_
+  - _Depends: 16.4, 16.5, 16.6, 16.7, 16.8, 16.9, 16.10_
   - _Dispatch: mechanical — 書く内容を設計が決めている_
   - _Requirements: 12.6_
 - [ ] 17.2 (P) `get_status` の差の表を直す
@@ -741,14 +748,14 @@
   - `doc/compat-architecture.md` §8 に、M9〜M17 の決めと測った値（未確認ならそう書く）と、設計の「文書」が制限モードの分として挙げる項目を全部書く（出入りの時点・重なり・捨てる待ち・数え直し・「すべて終了」・いつも出す強制解除・読み直し・交代モードの列・届く道の無いゴースト・`popupmenu.visible`・areka から送るほかの GET・選択肢の間に選んだシェルとバルーン・モードの間に待ち続ける隠れたゴーストの台本）
   - 完了の形: §8 に上の項目が全部在り、SSP と違う所には違いが書かれている
   - _Boundary: compat-architecture_
-  - _Depends: 16.4, 16.5, 16.6, 16.7, 16.8, 16.9_
+  - _Depends: 16.4, 16.5, 16.6, 16.7, 16.8, 16.9, 16.10_
   - _Dispatch: mechanical — 書く内容を設計と測りの結果が決めている_
   - _Requirements: 6.5_
 - [ ] 17.4 モードの間のメニューの灰色を実機で確かめる
   - `\![enter,passivemode]` と `\![enter,inductionmode]` を含む台本を MCP から送り、灰色の項目と、「ゴースト」の見出しが開かないことを、右クリックと通知領域の両方で見る。直す所が見つかれば、ここで直す
   - 完了の形: `real-machine.md` に、モードごとの灰色の項目と、見出しが開かなかったかが在る
   - _Boundary: 実機の確かめ_
-  - _Depends: 16.9_
+  - _Depends: 16.10_
   - _Dispatch: standard — 実機の動きを読み取り、直すかを決める_
   - _Requirements: 10.1, 12.5_
 - [ ] 17.5 Alt+F4 が効かず、強制解除の後に終了できることを実機で確かめる
