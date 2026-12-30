@@ -46,7 +46,7 @@ sakura-embed-directive は第 2 陣で起動する。子への背景の文に「
 | talk-fast-forward | 作業中（当て直し・ブランチの末尾は -2・旧い #905 は後で閉じる） | session_014myskEcJ76Z8yEqQLktNWr | #905（マージしない） | 78 |
 | file-watch-directives | 済み（マージ・アーカイブ） | session_014myskDb1gvrKzSFZx6SV5w | #901 | 40 |
 | double-boot-guard | 済み（マージ・アーカイブ） | session_014myskAtMtWkhEP1NCWgcbU | #904 | 35 |
-| makoto-reload-directives | 作業中（当て直し・ブランチの末尾は -2・旧い #899 は後で閉じる） | session_014myskALFbX34LCxQC6qzFJ | #899（マージしない） | 42 |
+| makoto-reload-directives | 済み（マージ・アーカイブ。旧い #899 は閉じた） | session_014myskALFbX34LCxQC6qzFJ | #928 | 22 |
 | balloon-markers | 済み（マージ・アーカイブ） | session_014myskEXDkXq4XvDwmKwXpN | #906 | 39 |
 | balloon-font-file | 済み（マージ・アーカイブ） | session_014myskAMk8aPT9Z48xdUowk | #894 | 21 |
 | text-align-shadow-canon | 済み（マージ・アーカイブ） | session_014myskDbwVUvz9m1wcgSsrB | #897 | 41 |
