@@ -350,7 +350,7 @@
   - _Dispatch: standard — 1 体だけの基準と比べる照合を、命令ごとの値で組む_
   - _Requirements: 6.10, 13.4, 14.16, 14.17, 14.18_
 
-- [ ] 7.4 誤りの種類ごとのテストを作る
+- [x] 7.4 誤りの種類ごとのテストを作る
   - `error_test`: 誤りの種類ごとに 1 件ずつ起こし、型で区別できる（引数の誤り・nicxlive の失敗・ホストの失敗・呼ぶ順の誤り・表に無い名前・呼び直し・別のスレッド・後始末だけ受ける状態）
   - 壊れたバイト列の読み込みが、panic せずに誤りを返す。失敗しうる操作の結果がどれも `Result` で返る
   - Linux で `error_test` が緑になる
@@ -646,5 +646,5 @@
 - **的から i686 を外し、ARM64 のテストを実行する（2026-12-31・開発者の承認済み）**: areka で 32 ビットなのは古い SHIORI の DLL を動かす補助の exe だけで、パペットを使わない。以後のタスクの確かめは x64（手元）・ARM64 と Linux（CI）で行う。完了したタスクの文と、上の記録の i686 の値は、その時点の記録として残す。
 - **7.7 ARM64 の機械でのテスト**: <https://github.com/ekicyou/areka/actions/runs/52939800818>（先頭 `731a31e26`）で、7 つのジョブが 1 回目で全部緑。`arm64-run-md`・`arm64-run-mt` は `windows-11-arm`（イメージ `windows-11-vs2026-arm64` 20261213.244.1）で、ビルドもテストもその機械で行った。5 つのモデルの数・2 体と 3 体の照合・sine の時計・例外の後の錠も緑で、単体 63・統合 51・smoke 32 の本数は x64 と同じ。
   - actions/runner-images の 15328 番（未解決）に、このイメージの MSVC 14.52 が別のプロジェクトのビルドで C1001 で落ちるという報告がある。この 2 クレートでは起きなかった。後で `arm64-run-*` のビルドが赤になったら、まずこれを疑う。
-- **7.4 誤りの種類ごとのテスト**: `error_test` の 8 本。`Error::Exception` は公開の API から起こす道が見つからないので、ここには無い。対応づけは `src/error_tests.rs`、実際の C++ の例外は `src/renderer_tests.rs` の `exception_in_a_tick_or_an_emit_leaves_only_the_clean_up` が確かめる。
+- **7.4 誤りの種類ごとのテスト**: `error_test` の 8 本。Linux と ARM64 でも緑（CI の run 52942930788・7 ジョブとも 1 回目）。`Error::Exception` は公開の API から起こす道が見つからないので、ここには無い。対応づけは `src/error_tests.rs`、実際の C++ の例外は `src/renderer_tests.rs` の `exception_in_a_tick_or_an_emit_leaves_only_the_clean_up` が確かめる。
   - 上流は JSON を読む前にテクスチャの節を切り出す。JSON の読み取りの失敗を起こす検体には、空のテクスチャの節（`TEX_SECT` と 0 個）を付ける。
