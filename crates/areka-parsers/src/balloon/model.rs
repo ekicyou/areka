@@ -52,6 +52,7 @@ pub struct BalloonModel {
     writing_mode: Option<String>,
     budoux_newline: Option<String>,
     cursor: BalloonCursor,
+    cursor_notselect: BalloonCursor,
     windowposition_raw: WindowPositionRaw,
     vertical_raw: Option<String>,
     text_reveal_raw: Option<String>,
@@ -69,7 +70,7 @@ pub struct BalloonModel {
 impl BalloonModel {
     /// 各 sub-struct を束ねて集約ルートを構築する（同クレート写像・テスト用）。
     ///
-    /// 後から足した欄（`cursor`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・`text_scroll_out_raw`・`line_break_raw`・`hanging_punctuation_raw`・書体・影・無効表示・矢印・
+    /// 後から足した欄（`cursor`・`cursor_notselect`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・`text_scroll_out_raw`・`line_break_raw`・`hanging_punctuation_raw`・書体・影・無効表示・矢印・
     /// 印の絵の名前・読めなかった鍵）はここでは未指定（各 `Default`・`None`・空）で初期化し、
     /// `balloon::parse` が `with_*` で重ねる。
     pub fn new(
@@ -90,6 +91,7 @@ impl BalloonModel {
             writing_mode,
             budoux_newline,
             cursor: BalloonCursor::default(),
+            cursor_notselect: BalloonCursor::default(),
             windowposition_raw: WindowPositionRaw::default(),
             vertical_raw: None,
             text_reveal_raw: None,
@@ -111,6 +113,12 @@ impl BalloonModel {
     /// [`BalloonCursor`] を相乗りさせるために消費する（既存呼び出し側は `new` のまま不変）。
     pub fn with_cursor(mut self, cursor: BalloonCursor) -> Self {
         self.cursor = cursor;
+        self
+    }
+
+    /// `cursor.notselect.*`（非選択中の印）のスタイルモデルを差し替えた値を返す。
+    pub fn with_cursor_notselect(mut self, cursor_notselect: BalloonCursor) -> Self {
+        self.cursor_notselect = cursor_notselect;
         self
     }
 
@@ -278,6 +286,13 @@ impl BalloonModel {
     /// が「未指定バルーン＝反転縮退」判定に用いる。
     pub fn cursor(&self) -> &BalloonCursor {
         &self.cursor
+    }
+
+    /// 非選択中の印の `cursor.notselect.*` スタイルモデルを参照で読み取る。
+    ///
+    /// 正典にブレンド方式のキーが無いため、`blendmethod` は常に `None`。
+    pub fn cursor_notselect(&self) -> &BalloonCursor {
+        &self.cursor_notselect
     }
 
     /// `windowposition.x`/`.limit` の生文字列 [`WindowPositionRaw`] を参照で読み取る。
@@ -807,7 +822,7 @@ impl BalloonCursor {
         self.brush_color
     }
 
-    /// 枠/下線色 `cursor.pen.color.{r,g,b}`（語彙保持のみ・描画は参照しない）。
+    /// 枠/下線色 `cursor.pen.color.{r,g,b}`。
     pub fn pen_color(&self) -> CursorColor {
         self.pen_color
     }

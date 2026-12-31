@@ -11,8 +11,8 @@ use wintf::ecs::{GraphicsCore, Visual, WucGraphicsResource};
 use crate::TextLayerError;
 use crate::canvas::ContentCanvas;
 use crate::choice::{
-    CanvasHitRow, LineBand, LineChoiceSegment, annotate_lines, decorate_canvas, derive_hit_rows,
-    glyph_cells, line_bands, to_window_physical,
+    CanvasHitRow, LineBand, LineChoiceSegment, annotate_lines, choice_paints, decorate_canvas,
+    derive_hit_rows, glyph_cells, line_bands, to_window_physical,
 };
 use crate::layout::{GlyphMetrics, PositionedLine};
 use crate::place::{PlaceKey, TextPlace};
@@ -475,14 +475,12 @@ fn present_actor(
                 &resolved.region,
                 &render.metrics,
             );
-            // 装飾: hover 行へ塗り/文字色を焼く。セグメント空（選択肢無し）は decorate が恒等＝canvas 無変更（非退行）。
+            // 装飾: 選択肢ごとの印を焼く。セグメント空（選択肢無し）は decorate が恒等＝canvas 無変更（非退行）。
             let canvas = ContentCanvas::from_layout(&lines, &resolved.region, resolved.mode);
             let canvas = decorate_canvas(
                 canvas,
                 &ranges.segments,
-                hover,
-                resolved.choice_style,
-                resolved.font.color,
+                &choice_paints(spans, hover, &resolved.choice_style),
                 &resolved.region,
                 resolved.mode,
                 &ranges.bands,
@@ -926,6 +924,10 @@ mod reveal_motion_tests;
 #[cfg(test)]
 #[path = "actor_scroll_fade_tests.rs"]
 mod scroll_fade_tests;
+
+#[cfg(test)]
+#[path = "actor_choice_marker_tests.rs"]
+mod choice_marker_tests;
 
 #[cfg(test)]
 #[path = "actor_typeset_choice_tests.rs"]

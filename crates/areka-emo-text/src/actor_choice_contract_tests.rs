@@ -8,7 +8,7 @@ use super::test_support::{
     row_px,
 };
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
-use crate::choice::ResolvedChoiceStyle;
+use crate::choice::test_support::filled;
 use crate::state::TextLayerConfig;
 use crate::state::test_support::font;
 
@@ -238,7 +238,7 @@ fn present_with_no_choices_yields_empty_choice_hit_rows() {
 
 // hover の画素とダーティ限定（COM・headless）
 //
-// cursor.* 由来の SquareFill（塗り=(105,25,25)・文字=(255,255,255)）のバルーンで hover on/off を
+// cursor.* 由来の矩形（塗り=(105,25,25)・文字=(255,255,255)）のバルーンで hover on/off を
 // 注入し、(a) 塗り色画素と白文字画素が ordinal-0 のセグメント矩形に現れ、解除で塗り色が消えること、
 // (b) どのトグルフレームも当該 Choice 行だけを記録し直すこと（全部の行ではない）を固定する。
 // 全部の行を記録し直せば増分は行の数になる。トグルフレームの増分 1 がその行だけの証拠になる。
@@ -257,7 +257,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
     rt.register_actor(
         actor.clone(),
         TextSlotBinding::new(slot, window, 1.0, image, image),
-        // cursor.* 由来の SquareFill スタイルを運ぶバルーン（未指定 geo_model は Invert）。
+        // cursor.* 由来の矩形の印を運ぶバルーン（未指定 geo_model は反転の印）。
         ResolvedBalloonText::resolve(&cursor_model(), image),
     );
     let width = image.0;
@@ -351,7 +351,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
 // 矩形反転縮退の画素（COM・headless）。
 //
 // `hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage` を cursor.\* 未指定の
-// バルーン（`geo_model`＝Invert 縮退）で行う。矩形反転縮退は「セグメント矩形＝バルーン既定
+// バルーン（`geo_model`＝反転の印）で行う。矩形反転縮退は「セグメント矩形＝バルーン既定
 // font.color 塗り・文字色＝各成分 255−c」で、hover 行のセグメント矩形が既定文字色（黒）で全域不透明に
 // なり、その上に反転文字色（白）のグリフが載る。hover 解除で塗りが消えて素描画へ戻る。
 // 期待色は黒と決め打ちせず、モデルの既定 font 色を読んで 255−c で算出する。
@@ -367,11 +367,6 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
     rt.apply_cue(&choice_cue("0", ms(200), "OnMaybe", "どちらでも", &["r2"]));
     let image = (200u32, 100u32);
     let resolved = ResolvedBalloonText::resolve(&geo_model(), image);
-    assert_eq!(
-        resolved.choice_style,
-        ResolvedChoiceStyle::Invert,
-        "cursor.* 未指定バルーンは choice_style=Invert（矩形反転縮退）"
-    );
     // バルーン既定文字色を読む。geo_model は既定黒 (0,0,0)。
     let (fr, fg, fb) = resolved.font.color;
     assert_eq!(
@@ -379,12 +374,12 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
         (0, 0, 0),
         "geo_model 既定文字色は黒（読取値・既定が変われば期待塗り/文字色も再計算せよ）"
     );
-    // Invert::paint の正規形（塗り＝既定 font 色・文字＝各成分 255−c）を独立に算出して照合する。
+    // 反転の印の描く結果（塗り＝既定 font 色・文字＝各成分 255−c）を独立に算出して照合する。
     let (tr, tg, tb) = (255 - fr, 255 - fg, 255 - fb); // 反転文字色＝白 (255,255,255)
     assert_eq!(
-        ResolvedChoiceStyle::Invert.paint((fr, fg, fb)),
-        Some(((fr, fg, fb), (tr, tg, tb))),
-        "Invert::paint＝(既定 font 色, 255−c)"
+        resolved.choice_style.selected.paint(&Default::default()),
+        filled((fr, fg, fb), (tr, tg, tb)),
+        "cursor.* 未指定バルーンは反転の印＝(既定 font 色, 255−c)"
     );
     rt.register_actor(
         actor.clone(),
@@ -557,7 +552,7 @@ fn real_font_cursor_model() -> areka_parsers::balloon::BalloonModel {
     .with_cursor(BalloonCursor::new(
         Some("square".to_string()),
         CursorColor::new(Some(105), Some(25), Some(25)),
-        CursorColor::new(None, None, None),
+        CursorColor::new(Some(105), Some(25), Some(25)),
         CursorColor::new(Some(255), Some(255), Some(255)),
         None,
     ))
