@@ -467,7 +467,7 @@
   - _Dispatch: mechanical — 設計が挙げた行と項目を、今の文書の形に合わせて直す_
   - _Requirements: 16.9, 16.10, 16.13_
 
-- [ ] 9.4 (P) steering と根の README に 2 クレートを書く
+- [x] 9.4 (P) steering と根の README に 2 クレートを書く
   - `.kiro/steering/tech.md` の「crates.io への公開」: 出すクレートに 2 つを加え、版上げで動かす行の説明を 4 行に合わせる
   - `tech.md` の「Testing」: PR で 2 クレートのテストを回す CI が的のビルドの CI の 1 つであること・走る条件（7 つの `paths` と手での起動）・この CI が赤の PR はマージしないこと・全体テストの新しい段と検査を書く。「Required Tools」に C++ のビルドの道具を書く
   - `.kiro/steering/structure.md` に、2 クレートと `vendors/puppet_models/` の項を足す
@@ -689,3 +689,4 @@
   - 9.3 への申し送り: `.claude/skills/release/procedure.md` の 3.1 の表は、`areka` が使わないクレートの差なら「検査の組 ＋ `cargo test -p {クレート}`」だけを回す。`nicxlive` はその前に `tools/puppet-model-fetch.ps1` が要る、と 1 行足す。
   - 9.4 への申し送り: `.kiro/steering/tech.md` の 138 行（通信するのは `sample fetch` だけ）・139 行（`skipped (sample fetch failed)` だけ・段と検査の一覧）・153 行（`package check` の位置）が古い。
   - 9.5 への申し送り: `.claude/skills/kiro-complete/SKILL.md` の 438〜439 行（段の一覧・公開前の確認が 3 クレートのまま）が古い。
+- **9.4 steering**: `structure.md` の道具と workflow の一覧に、`tools/cursor-art.ps1` と `.github/workflows/manual.yml` が前から載っていない（この spec の範囲の外・完了の棚卸で扱う）。
