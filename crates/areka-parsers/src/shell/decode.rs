@@ -133,9 +133,9 @@ impl Reading {
         true
     }
 
-    /// 読み込みの終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積む。
+    /// 文面の終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積み、次の文面のために控えを空に戻す。
     pub(crate) fn finish(&mut self) {
-        self.formats.finish(&mut self.issues);
+        std::mem::take(&mut self.formats).finish(&mut self.issues);
     }
 
     fn saw_legacy(&mut self, fields: &[String]) {
