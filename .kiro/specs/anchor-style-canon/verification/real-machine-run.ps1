@@ -185,6 +185,8 @@ function Get-Boxes([hashtable]$s, [int]$w) {
     foreach ($k in 'blank1', 'blank2', 'blank3') {
         $box = [Acs62]::DiffBox($s.look, $s[$k], $w)
         if ($null -eq $box) { throw "no difference from $k" }
+        # 縦書きの線は、空白にしても残るので字の矩形に入らない。拡大率 200% で字の 3 画素左に付く。
+        $box[0] = [math]::Max(0, $box[0] - 3)
         , $box
     }
 }
@@ -220,9 +222,13 @@ function Test-Comparison {
     $s = @{ look = (& $paint 1 1 1); hover = (& $paint 2 1 1); press = (& $paint 2 1 3); away = (& $paint 3 1 3); again = (& $paint 3 1 3)
         blank1 = (& $paint 0 1 1); blank2 = (& $paint 1 0 1); blank3 = (& $paint 1 1 0) }
     $boxes = @(Get-Boxes $s $w)
-    if (($boxes | ForEach-Object { $_ -join ',' }) -join ' ' -ne '5,3,15,8 5,12,15,17 5,21,15,26') { throw 'boxes are wrong' }
+    if (($boxes | ForEach-Object { $_ -join ',' }) -join ' ' -ne '2,3,15,8 2,12,15,17 2,21,15,26') { throw 'boxes are wrong' }
     if (@(Test-States $s $w $boxes $true 6>$null).Count -ne 0) { throw 'good pictures were refused' }
     if (@(Test-States $s $w $boxes $false 6>$null).Count -ne 2) { throw 'a visited look was not noticed' }
+    # 縦書きの形。選択中で替わるのは、字の矩形のすぐ左に付く線だけ。
+    $s.hover = $s.look.Clone(); foreach ($y in 3..7) { $s.hover[$y * $w + 2] = 2 }
+    $s.press = $s.hover.Clone(); foreach ($i in 0..($s.away.Length - 1)) { if ($i -ge 20 * $w) { $s.press[$i] = $s.away[$i] } }
+    if (@(Test-States $s $w $boxes $true 6>$null).Count -ne 0) { throw 'a line beside the letters was not noticed' }
     $s.press = $s.hover
     if (@(Test-States $s $w $boxes $true 6>$null).Count -ne 1) { throw 'a late second anchor was not noticed' }
     if ([Acs62]::InkColor($s.look, $s.blank1, $w, $boxes[0]) -ne '0,0,1') { throw 'the ink color is wrong' }
