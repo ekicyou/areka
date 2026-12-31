@@ -158,7 +158,7 @@
   - _Dispatch: standard — 開発者と確かめ、外れたときに原因を切り分ける_
   - _Requirements: 6.7_
 
-- [ ] 4.3 flele の README を直す
+- [x] 4.3 flele の README を直す
   - 設計の「README」の節のとおりに、形式の表・既定の機能の数・読まない物・ループの段落・ライセンスの項を直す
   - M4A と AAC の節を足し、位置の数え方・長さが分からない場合・残る余分・HE-AAC の欠けた音・切れ目で切れた ADTS・断片に分けた MP4 の限界を書く
   - 曲のタグの節を足し、短い例・読める項目の表・読めない場合・呼んだスレッドが待つことを書く
@@ -190,6 +190,7 @@
 
 - full suite: left to /kiro-complete
 - 4.4・4.5: `sound-canon-tags` は `main` に未着地なので、コードを変えずに終えた（`research.md` 20 節）。`/kiro-complete` の前に `main` をもう一度見て、先に着地していたらつなぎをやり直す
+- 4.3: README の「What has been checked」に、iTunes と iPhone の曲は試していないと書いた。4.2 が済んだら、この 1 文を結果に合わせて直す
 - 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
 - 2.2: テストの道具 `specimen`・`edit_box`・`replace_once` は `reader/symphonia_music_tests.rs` に在り、`reader/tags_tests.rs` から `super::super::symphonia::music_tests::` で使える。`edit_box` は `stco` を直さないので、大きさが変わる書き換えは `moov` が後ろに在る検体（`fragments.m4a` のほか全部）だけで使う
 - 2.4: 実物の 88.2／96 kHz の AAC（ffmpeg 9.1）でも、300 か所のシークが続けて読んだ値と一致した（使い捨てで測った）。中身の無いトラックを音声のほかに持つ M4A は、symphonia のソースの上ではシークを断るかもしれない。測っていない
