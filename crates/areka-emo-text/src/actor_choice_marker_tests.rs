@@ -698,3 +698,6 @@ fn a_marker_underline_replaces_the_authored_one_only_inside_the_choice() {
 
 #[path = "actor_anchor_marker_tests.rs"]
 mod anchor_marker_tests;
+
+#[path = "actor_anchor_marker_pixels_tests.rs"]
+mod anchor_marker_pixels_tests;
