@@ -4,6 +4,7 @@ mod issue;
 #[cfg_attr(not(test), expect(dead_code))]
 mod layer;
 mod ledger;
+#[cfg_attr(not(test), expect(dead_code))]
 mod margin;
 #[cfg_attr(not(test), expect(dead_code))]
 mod place;

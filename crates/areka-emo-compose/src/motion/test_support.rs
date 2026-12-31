@@ -1,15 +1,19 @@
 //! `surfaces.txt` の文字から、面の表・キーフレーム・描く計画を組むテストの足場。
 
+use std::path::Path;
 use std::sync::Arc;
 
-use areka_emo_atlas::{AtlasTable, SetId};
+use areka_emo_atlas::{
+    AlphaParams, AnimationLimits, AtlasTable, MemoryDecoder, PackConfig, SetId, SurfaceSet,
+    UseSelfAlpha, bake_with_limits,
+};
 use areka_parsers::shell::parse_all;
 
 use crate::bind::BindSet;
 use crate::draw_plan::DrawPlan;
 use crate::keyframe::{CopiedBraces, KeyframeIssue, KeyframeReading, KeyframeSource};
 use crate::pattern::PatternState;
-use crate::plan_test_support::{bake_gray, image_map, plan_of};
+use crate::plan_test_support::{image_map, insert_stills, plan_of, solid};
 use crate::world::EmoWorld;
 
 /// 束縛済みの面の表とアトラス。キーフレームは `world.keyframes()` で引く。
@@ -36,7 +40,35 @@ impl Scene {
             KeyframeReading::new(&[source], CopiedBraces::default()),
             false,
         );
-        let atlas = bake_gray(pictures);
+        let base = Path::new("shell/master");
+        let mut dec = MemoryDecoder::default();
+        insert_stills(
+            &mut dec,
+            base,
+            pictures.iter().map(|&(name, (w, h))| (name, w, h)),
+        );
+        for &(name, (w, h)) in pictures {
+            // `asis` で描く絵は、乗算しない読みで焼く。
+            dec.insert_unmultiplied(base.join(name), solid(w, h, 9));
+        }
+        let set = SurfaceSet {
+            appends: 0..0,
+            surfaces: &text.shell.surfaces,
+            base_dir: base,
+            alpha_params: AlphaParams {
+                use_self_alpha: UseSelfAlpha::On,
+            },
+        };
+        // 既定の頁（2048 四方）は、テストの小さい絵には広すぎて焼くのが遅い。
+        let page = PackConfig {
+            page_size: 256,
+            ..PackConfig::default()
+        };
+        let baked = bake_with_limits(&[set], &dec, page, AnimationLimits::default());
+        // 入れ子の面の番号も絵の名前として探すので、その分の失敗だけが残る。
+        let errors = format!("{:?}", baked.errors);
+        assert!(!errors.contains(".png"), "{errors}");
+        let atlas = baked.table;
         world.bind_atlas(&atlas, SetId(0));
         Self {
             world,
