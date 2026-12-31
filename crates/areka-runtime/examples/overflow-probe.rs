@@ -1,6 +1,7 @@
 //! はみ出しの余白の実機の確かめ（シェルの絵を窓に出し、余白と後から当てる値をその場で替える）
 //!
 //! 公開の口だけで組む。台本・設定・MCP の入口は足さない。窓は手前に留まるが、始まるときに前面もキー入力も取らない。
+//! 本物の areka と同じく、何も変わらない画面更新ではフレームを回さない（始まってから 600 回の画面更新の間は必ず回す）。
 //!
 //! # 使い方
 //!
@@ -143,6 +144,7 @@ fn main() -> Result<()> {
         .borrow_mut()
         .add_systems(FrameFinalize, register_ghost_windows_click_through);
     world.borrow_mut().add_systems(Update, drive::drive);
+    world.borrow_mut().set_tick_gate(true);
     mgr.run()?;
     if setup::FAILED.load(Ordering::Relaxed) {
         std::process::exit(1);

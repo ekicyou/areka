@@ -1,0 +1,281 @@
+<#
+.SYNOPSIS
+  待機の負荷を場面ごとに 7 分ずつ測り、続けて確保の回数と画面の写しを採る
+
+.DESCRIPTION
+  負荷テストの机を持っているときだけ、帯の中で走らせる。先に release の道具を組んでおく。
+
+    cargo build --release -p areka-runtime --example overflow-probe
+    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 still,breath
+
+  場面: README の台本の表に在るシェルの名前。後ろに -30 を付けると 30 回毎秒、-hover を付けるとカーソルを絵の真ん中に置く。
+  1 場面は、静かと確かめる → 起こして 20 秒捨てる → 7 分測る。CPU が合格の線（tools/perf/goals/idle-cpu-load.toml）以上なら、
+  同じ場面を 30 回毎秒で測り直す。全部の後で、測った場面を --allocs で短く走らせ、parts も短く出す。
+
+  出力は target\motion-load\<時刻>\ の下: summary.txt（1 場面 1 行）・<場面>.csv（1 秒ごと）・<場面>.log・*.png。
+  cpu は 1 コアを 100% とする値で、cpu_window は窓の前後の CPU 時間の差から出す（合否はこれで見る）。
+  終了コード: 0 = 全部測れた。1 = 途中で止まった、または動きか条件が崩れた場面が在る。
+#>
+#Requires -Version 7
+param([string]$Scenes)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$WINDOW_SEC = 420
+$WARMUP_SEC = 20
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../../../..')).Path
+$exe = Join-Path $root 'target/release/examples/overflow-probe.exe'
+
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class MotionLoadCursor {
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    public static int[] Read() {
+        var old = SetThreadDpiAwarenessContext((IntPtr)(-4));
+        POINT p; bool ok = GetCursorPos(out p);
+        SetThreadDpiAwarenessContext(old);
+        if (!ok) throw new InvalidOperationException("GetCursorPos failed (is the screen locked?)");
+        return new[] { p.X, p.Y };
+    }
+}
+'@
+
+# 場面の名前から、シェルと台本（待ちを $WaitMs に替えた物）を引く。
+function Get-Scene([string]$Name, [int]$WaitMs) {
+    if ($Name -cnotmatch '^([a-z]+)(-30)?(-hover)?$') { throw "bad scene name: $Name" }
+    $shell = $Matches[1]; $slow = $Matches.ContainsKey(2); $hover = $Matches.ContainsKey(3)
+    $row = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'README.md') |
+        Select-String -CaseSensitive "^\| ``$shell`` \| ``([^``]*wait:)420000`` \|$" | Select-Object -First 1
+    if (-not $row) { throw "no script for the shell '$shell' in README.md" }
+    $text = $row.Matches[0].Groups[1].Value + $WaitMs
+    if ($slow) { $text = "fps:30;$text" }
+    [pscustomobject]@{ Name = $Name; Shell = Join-Path $PSScriptRoot "shells/$shell"; Script = $text
+        Loops = $text.Contains('loop:'); Slow = $slow; Hover = $hover }
+}
+
+function Start-Probe($Scene, [string]$Log, [switch]$Allocs) {
+    $words = @('--shell', "`"$($Scene.Shell)`"", '--binds', '10', '--script', "`"$($Scene.Script)`"")
+    if ($Allocs) { $words += '--allocs' }
+    $p = Start-Process $exe $words -NoNewWindow -PassThru -RedirectStandardOutput $Log -WorkingDirectory $root
+    $null = $p.Handle
+    $p
+}
+
+# 窓の行が記録に出るまで待つ。起動の速さは機械の忙しさで変わるので、決めた秒数では待たない。
+function Wait-Window([Diagnostics.Process]$Process, [string]$Log, [int]$Seconds = 30) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $ended = $Process.HasExited
+        if (Select-String -LiteralPath $Log 'overflow-probe: window os=' -Quiet) { return }
+        if ($ended) { throw "the probe ended before its window (exit code $($Process.ExitCode)): $Log" }
+        if ($clock.Elapsed.TotalSeconds -ge $Seconds) { throw "no window in $Seconds s: $Log" }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+# 記録の最後の窓の行の矩形（画面の物理 px）と DPI。
+function Read-Window([string]$Log) {
+    $m = Select-String -LiteralPath $Log 'overflow-probe: window os=\[(-?\d+), (-?\d+), (-?\d+), (-?\d+)\].* dpi=(\d+)' | Select-Object -Last 1
+    if (-not $m) { throw "no window line in $Log" }
+    [int[]]($m.Matches[0].Groups[1..5].Value)
+}
+
+function Invoke-Mouse([string[]]$Words) {
+    foreach ($try in 1..5) {
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/mouse-input.ps1') @Words
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep -Seconds 2
+    }
+    throw "mouse-input: $out"
+}
+
+function Set-CursorFor($Scene, [int[]]$Rect) {
+    $x, $y = $Scene.Hover ? @([int](($Rect[0] + $Rect[2]) / 2), [int](($Rect[1] + $Rect[3]) / 2)) : @(8, 8)
+    Invoke-Mouse @('-Action', 'move', "-X:$x", "-Y:$y")
+}
+
+function Assert-Quiet([string]$Stage, [string]$OutDir) {
+    foreach ($try in 1..4) {
+        & pwsh -NoProfile -File (Join-Path $root 'tools/perf/check-quiet.ps1') -Stage $Stage -OutDir $OutDir -Goal idle-cpu-load | Out-Host
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($try -lt 4) { Start-Sleep -Seconds 60 }
+    }
+    throw "the machine is not quiet before $Stage"
+}
+
+function Get-Stat([double[]]$Values) {
+    $s = @($Values | Sort-Object)
+    'p50={0:f2} p95={1:f2} max={2:f2}' -f $s[[int](($s.Count - 1) * 0.5)], $s[[int](($s.Count - 1) * 0.95)], $s[-1]
+}
+
+# $Process を $Seconds 秒、1 秒ごとに採る。CPU は 1 コアを 100% とする値、GPU は種類ごとの合計（%）。
+function Measure-Load([Diagnostics.Process]$Process, [int[]]$Rect, [int]$Seconds, [string]$Csv) {
+    $me = $Process.Id
+    $dwm = (Get-Process dwm | Select-Object -First 1).Id
+    $paths = '\Processor(_Total)\% Processor Time', '\Process(dwm)\% Processor Time',
+        "\GPU Engine(pid_${me}_*)\Utilization Percentage", "\GPU Engine(pid_${dwm}_*)\Utilization Percentage",
+        "\GPU Process Memory(pid_${me}_*)\Dedicated Usage", "\GPU Process Memory(pid_${me}_*)\Shared Usage"
+    $rows = [Collections.Generic.List[object]]::new()
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $first = $last = $null
+    # 割合のカウンタは 1 本目に前との差が無いので、1 本目は CPU 時間の始まりにだけ使う。
+    Get-Counter -Counter $paths -SampleInterval 1 -MaxSamples ($Seconds + 1) -ErrorAction SilentlyContinue | ForEach-Object {
+        $Process.Refresh()
+        $now = [pscustomobject]@{ Wall = $clock.Elapsed.TotalSeconds; Cpu = $Process.TotalProcessorTime.TotalSeconds }
+        if ($null -eq $first) { $first = $last = $now; return }
+        $row = [ordered]@{ t = [math]::Round($now.Wall - $first.Wall, 2)
+            cpu = [math]::Round(100 * ($now.Cpu - $last.Cpu) / ($now.Wall - $last.Wall), 3)
+            machine_cpu = 0.0; dwm_cpu = 0.0; ded_mib = 0.0; shr_mib = 0.0; cursor_in = 0; gpu = @{}; dwm_gpu = @{} }
+        foreach ($s in $_.CounterSamples) {
+            $v = $s.CookedValue
+            switch -Regex ($s.Path) {
+                '\\processor\(' { $row.machine_cpu = [math]::Round($v, 2); break }
+                '\\process\(' { $row.dwm_cpu = [math]::Round($v, 2); break }
+                'dedicated usage$' { $row.ded_mib += [math]::Round($v / 1MB, 1); break }
+                'shared usage$' { $row.shr_mib += [math]::Round($v / 1MB, 1); break }
+                'pid_(\d+)_.*engtype_([^)]*)\)' {
+                    $into = [int]$Matches[1] -eq $me ? $row.gpu : $row.dwm_gpu
+                    $into[$Matches[2]] = [double]$into[$Matches[2]] + $v
+                }
+            }
+        }
+        $c = [MotionLoadCursor]::Read()
+        $row.cursor_in = [int]($c[0] -ge $Rect[0] -and $c[0] -lt $Rect[2] -and $c[1] -ge $Rect[1] -and $c[1] -lt $Rect[3])
+        $rows.Add([pscustomobject]$row)
+        $last = $now
+    }
+    if ($rows.Count -lt $Seconds * 0.95) { throw "only $($rows.Count) of $Seconds samples" }
+    if ($Process.HasExited) { throw 'the probe ended inside the window' }
+    # 使っていない種類も、平均を 0 と読めるように全部の行で割る。
+    $gpuMean = { param([string]$Column)
+        $types = $rows | ForEach-Object { $_.$Column.Keys } | Sort-Object -Unique
+        $parts = foreach ($t in $types) {
+            $mean = ($rows | ForEach-Object { [double]$_.$Column[$t] } | Measure-Object -Average).Average
+            if ($mean -ge 0.005) { '{0}={1:f2}' -f ($t ? $t : 'other'), $mean }
+        }
+        $parts ? ($parts -join ',') : 'none'
+    }
+    $mean = { param([string]$Column) ($rows | Measure-Object $Column -Average).Average }
+    $rows | Select-Object t, cpu, machine_cpu, dwm_cpu, ded_mib, shr_mib, cursor_in,
+        @{ n = 'gpu'; e = { ($_.gpu.GetEnumerator() | ForEach-Object { '{0}={1:f2}' -f $_.Key, $_.Value }) -join ' ' } },
+        @{ n = 'dwm_gpu'; e = { ($_.dwm_gpu.GetEnumerator() | ForEach-Object { '{0}={1:f2}' -f $_.Key, $_.Value }) -join ' ' } } |
+        Export-Csv -LiteralPath $Csv
+    [pscustomobject]@{
+        Cpu      = 100 * ($last.Cpu - $first.Cpu) / ($last.Wall - $first.Wall)
+        CursorIn = @($rows | Where-Object cursor_in).Count
+        Samples  = $rows.Count
+        Text     = 'sec={0:f0} n={1} cpu_window={2:f3} cpu_mean={3:f3} {4} gpu[{5}] ded_mib={6:f1} shr_mib={7:f1} dwm_cpu={8:f2} dwm_gpu[{9}] machine_cpu={10:f2} cursor_in={11}' -f
+            ($last.Wall - $first.Wall), $rows.Count, (100 * ($last.Cpu - $first.Cpu) / ($last.Wall - $first.Wall)),
+            (& $mean 'cpu'), (Get-Stat $rows.cpu), (& $gpuMean 'gpu'), (& $mean 'ded_mib'), (& $mean 'shr_mib'),
+            (& $mean 'dwm_cpu'), (& $gpuMean 'dwm_gpu'), (& $mean 'machine_cpu'), @($rows | Where-Object cursor_in).Count
+    }
+}
+
+# 描き直しの行。捨てる区間の後の、1 秒あたりの回数。
+function Read-Loop([string[]]$Lines, [int]$Skip) {
+    $rates = @($Lines | Select-String 'overflow-probe: loop draws=(\d+) since=([\d.]+)s' | Select-Object -Skip $Skip |
+            ForEach-Object { [double]$_.Matches[0].Groups[1].Value / [double]$_.Matches[0].Groups[2].Value })
+    [pscustomobject]@{ Lines = $rates.Count
+        Mean = $rates.Count ? ($rates | Measure-Object -Average).Average : 0.0
+        Min  = $rates.Count ? ($rates | Measure-Object -Minimum).Minimum : 0.0 }
+}
+
+# 確保の行の中央値。起動と、窓が出てからの 6 行（最初の表示と、tick の門が必ず回す 600 フレーム）は捨てる。
+function Read-Allocs([string[]]$Lines) {
+    $from = @($Lines | Select-String 'overflow-probe: window os=')[0].LineNumber
+    $rows = @($Lines | Select-Object -Skip $from | Select-String 'overflow-probe: allocs frames=(\d+) draws=(\d+) allocs=(\d+) reallocs=(\d+) bytes=(\d+)' |
+            Select-Object -Skip 6 | ForEach-Object {
+                $f, $d, $a, $r, $b = [double[]]($_.Matches[0].Groups[1..5].Value)
+                [pscustomobject]@{ frames = $f; draws = $d; calls = $a + $r; bytes = $b
+                    per_frame = ($a + $r) / [math]::Max($f, 1); per_draw = ($a + $r) / [math]::Max($d, 1) }
+            })
+    if (-not $rows) { throw 'no allocs lines' }
+    ($rows[0].psobject.Properties.Name | ForEach-Object {
+        $sorted = @($rows.$_ | Sort-Object)
+        '{0}={1:0.##}' -f $_, $sorted[[int][math]::Floor(($sorted.Count - 1) / 2)]
+    }) -join ' '
+}
+
+function Get-Conditions {
+    $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $power = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes'
+    $battery = Get-CimInstance Win32_Battery | Select-Object -First 1
+    if ($battery -and $battery.BatteryStatus -eq 1) { throw 'the machine runs on battery' }
+    "commit=$(git -C $root rev-parse --short HEAD) exe=$((Get-Item $exe).LastWriteTime.ToString('s'))"
+    "os=$($os.CurrentBuild).$($os.UBR) cpu=$((Get-CimInstance Win32_Processor).Name) logical=$([Environment]::ProcessorCount)"
+    Get-CimInstance Win32_VideoController | ForEach-Object {
+        "gpu=$($_.Name) driver=$($_.DriverVersion) mode=$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)@$($_.CurrentRefreshRate)"
+    }
+    "power_scheme=$($power.ActivePowerScheme) ac_overlay=$($power.ActiveOverlayAcPowerScheme) battery=$($battery ? "$($battery.EstimatedChargeRemaining)% status $($battery.BatteryStatus)" : 'none')"
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+
+$names = @($Scenes -split ',' | Where-Object { $_ })
+if (-not $names) { throw 'name the scenes, e.g. still,breath' }
+$null = $names | ForEach-Object { Get-Scene $_ 0 }
+$limit = [double](Select-String -LiteralPath (Join-Path $root 'tools/perf/goals/idle-cpu-load.toml') '^idle_cpu_release_max_pct = ([\d.]+)').Matches[0].Groups[1].Value
+$out = Join-Path $root "target/motion-load/$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$null = New-Item -ItemType Directory $out
+$summary = Join-Path $out 'summary.txt'
+$say = { param([string]$Line) Add-Content -LiteralPath $summary $Line; [Console]::Out.WriteLine($Line) }
+Remove-Item Env:RUST_LOG -ErrorAction Ignore
+$probe = $null
+$failed = $false
+try {
+    Get-Conditions | ForEach-Object { & $say $_ }
+    $todo = [Collections.Generic.Queue[string]]::new([string[]]$names)
+    $done = @()
+    while ($todo.Count) {
+        $scene = Get-Scene $todo.Dequeue() (($WARMUP_SEC + $WINDOW_SEC + 60) * 1000)
+        $log = Join-Path $out "$($scene.Name).log"
+        Assert-Quiet $scene.Name $out
+        $probe = Start-Probe $scene $log
+        Wait-Window $probe $log
+        Start-Sleep -Seconds 5
+        $window = Read-Window $log
+        Set-CursorFor $scene $window
+        Start-Sleep -Seconds ($WARMUP_SEC - 5)
+        $load = Measure-Load $probe $window $WINDOW_SEC (Join-Path $out "$($scene.Name).csv")
+        $probe.Kill()
+        $probe.WaitForExit()
+        $loop = Read-Loop (Get-Content -LiteralPath $log) $WARMUP_SEC
+        $good = ($scene.Loops ? $loop.Lines -ge $WINDOW_SEC * 0.95 : $loop.Lines -eq 0) -and
+            $load.CursorIn -eq ($scene.Hover ? $load.Samples : 0)
+        if (-not $good) { $failed = $true }
+        & $say ('{0} {1}: {2} draws_per_s={3:f1} draws_min={4:f1} loop_lines={5} dpi={6} rect={7}' -f
+            ($good ? 'ok' : 'FAIL'), $scene.Name, $load.Text, $loop.Mean, $loop.Min, $loop.Lines, $window[4], ($window[0..3] -join '/'))
+        $done += $scene.Name
+        if ($load.Cpu -ge $limit -and $scene.Loops -and -not $scene.Slow) {
+            $todo.Enqueue(($scene.Name -replace '^([a-z]+)', '$1-30'))
+        }
+    }
+    foreach ($name in $done + 'parts-show') {
+        $show = $name -eq 'parts-show'
+        $scene = Get-Scene ($show ? 'parts' : $name) ($show ? 8000 : 20000)
+        $log = Join-Path $out "$name-short.log"
+        $probe = Start-Probe $scene $log -Allocs:(-not $show)
+        Wait-Window $probe $log
+        Start-Sleep -Seconds 1
+        $window = Read-Window $log
+        Set-CursorFor $scene $window
+        Invoke-Mouse @('-Action', 'shot', "-X:$($window[0])", "-Y:$($window[1])", "-X2:$($window[2])", "-Y2:$($window[3])", '-Out', (Join-Path $out "$name.png"))
+        if ($probe.HasExited) { throw "$name ended before its screenshot" }
+        if (-not $probe.WaitForExit(30000)) { throw "$name did not end" }
+        $text = $show ? '' : (Read-Allocs (Get-Content -LiteralPath $log))
+        & $say "short ${name}: exit=$($probe.ExitCode) $text"
+        if ($probe.ExitCode -ne 0) { $failed = $true }
+    }
+}
+catch {
+    & $say "stopped: $($_.Exception.Message)"
+    $failed = $true
+}
+finally {
+    if ($probe -and -not $probe.HasExited) { $probe.Kill() }
+    [Console]::Out.WriteLine("out: $out")
+}
+exit [int]$failed
