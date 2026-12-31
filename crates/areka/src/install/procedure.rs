@@ -8,13 +8,14 @@
 
 use std::path::{Path, PathBuf};
 
-use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError, SkippedCompanion};
+use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError, OpenedNar, SkippedCompanion};
 
 use super::announce::{self, Closed};
 use super::content::{Source, open_failed, run_content};
 pub(crate) use super::ends::ArchiveEnd;
 use super::ends::{ContentEnd, Miss};
 use super::judge::{GhostFacts, InstalledItem};
+use super::package::run_package;
 use super::package_notice::PackageNotice;
 use super::terms::TermsNotice;
 use super::{InstallOrder, InstallOrigin};
@@ -156,6 +157,7 @@ fn run_archive(
 }
 
 /// 書庫 1 本の手続き。書いた後に締めの知らせで口が閉じたら `Installed` と「止める」を返す。
+/// パッケージなら中身を 1 つずつ扱う [`run_package`] へ渡す。
 fn archive_steps(
     path: &Path,
     origin: InstallOrigin,
@@ -175,8 +177,9 @@ fn archive_steps(
         archive: path,
         content: None,
     };
-    let end = match NarArchive::open(path) {
-        Ok(archive) => run_content(&source, archive, ports)?,
+    let end = match OpenedNar::open(path) {
+        Ok(OpenedNar::Single(archive)) => run_content(&source, archive, ports)?,
+        Ok(OpenedNar::Package(package)) => return run_package(path, package, ports),
         Err(error) => ContentEnd::Missed {
             name: None,
             miss: open_failed(&source, &error),

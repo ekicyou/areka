@@ -8,7 +8,6 @@ use areka_ghost::{BasewareRoots, StoreKind};
 use bevy_ecs::world::World;
 
 use super::before_boot_ports::BootPorts;
-use super::ends::Completion;
 use super::procedure::{ArchiveEnd, run_order};
 use super::{InstallOrder, InstallOrigin};
 use crate::cli::InstallArgs;
@@ -348,11 +347,7 @@ pub(super) fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
         Some(ArchiveEnd::Declined) => "declined",
         Some(ArchiveEnd::Failed(_)) => "failed",
         Some(ArchiveEnd::Abandoned) => "abandoned",
-        Some(ArchiveEnd::Package(package)) => match package.completion() {
-            Completion::All => "installed",
-            Completion::Partial => "partial",
-            Completion::None => "none_installed",
-        },
+        Some(ArchiveEnd::Package(package)) => package.completion().word(),
         None => "not_started",
     }
 }

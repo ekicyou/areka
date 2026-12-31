@@ -152,6 +152,17 @@ pub(crate) enum Completion {
     None,
 }
 
+impl Completion {
+    /// 記録に載せる、パッケージの終わり方の語。
+    pub(super) fn word(&self) -> &'static str {
+        match self {
+            Completion::All => "installed",
+            Completion::Partial => "partial",
+            Completion::None => "none_installed",
+        }
+    }
+}
+
 /// 入った中身 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct InstalledContent {

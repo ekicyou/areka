@@ -207,8 +207,10 @@ pub(crate) fn complete_ex_refs(items: &[InstalledItem]) -> Vec<String> {
 /// `OnInstallComplete` の Reference0〜2。
 ///
 /// 正典の旧仕様どおり、同時に入った物のうち先頭の 2 件だけを載せる（byte 値 1 で繋がない）。
-/// Reference0 は先頭の物（書庫の本体）の識別子で、同梱バルーンつきのゴーストでも `ghost`。
-/// Reference2 は 2 件目の物（最初の同梱バルーン）の名前で、無ければ空。
+/// Reference0 は先頭の物の識別子。単体の書庫なら本体（同梱バルーンつきのゴーストでも `ghost`）、
+/// パッケージなら `package`。
+/// Reference2 は 2 件目の物の名前で、無ければ空。単体の書庫なら最初の同梱バルーン、パッケージなら
+/// 最初に入った中身。
 pub(crate) fn complete_legacy_refs(manifest_name: &str, items: &[InstalledItem]) -> Vec<String> {
     let first = items.first().map_or("", |item| item.kind);
     let second = items.get(1).map_or("", |item| item.name.as_str());
