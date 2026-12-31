@@ -6,6 +6,9 @@ use super::*;
 use crate::keyframe::ElementKey;
 use crate::motion::test_support::Scene;
 
+#[path = "span_enclose_tests.rs"]
+mod enclose;
+
 /// 100×80 の画像を `--clipping,10,20,50,60` で切った element。
 const ELEMENT: Basis = Basis {
     em: 20.0,
