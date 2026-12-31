@@ -176,6 +176,25 @@ NicxResult nicx_renderer_render_targets(NicxRenderer* renderer, NicxRenderTarget
 /* Gives the numbers of textures that nicxlive has counted for this renderer. */
 NicxResult nicx_renderer_texture_stats(NicxRenderer* renderer, NicxTextureStats* out_stats);
 
+/* Loads a puppet (INP or INX) into the renderer. A renderer holds one puppet: when it has one already, the
+   result is NICX_INVALID_ARGUMENT and that puppet stays as it is. A puppet that cannot be read gives
+   NICX_FAILURE, for C++ exceptions too, and the renderer can load again. `out_puppet` is written only on
+   success. The textures of the puppet are created during the call.
+
+   nicx_puppet_load_file hands the path to nicxlive: `path_length` bytes without a terminating NUL, no NUL
+   inside, extension .inp or .inx in lower case. On Windows nicxlive opens it in the ANSI code page, so a
+   UTF-8 path that is not ASCII works only where that code page is UTF-8. Reading the file yourself and
+   calling nicx_puppet_load_memory works for every path.
+   nicx_puppet_load_memory copies the data; it is not needed after the call. */
+NicxResult nicx_puppet_load_file(NicxRenderer* renderer, const char* path, size_t path_length,
+                                 NicxPuppet** out_puppet);
+NicxResult nicx_puppet_load_memory(NicxRenderer* renderer, const uint8_t* data, size_t length,
+                                   NicxPuppet** out_puppet);
+
+/* Unloads the puppet and has the host release its textures; its renderer can then load another one. The
+   handle is invalid after this call, whatever the result is. */
+NicxResult nicx_puppet_unload(NicxPuppet* puppet);
+
 #ifdef __cplusplus
 }
 #endif

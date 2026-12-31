@@ -569,6 +569,7 @@ stateDiagram-v2
 | `RendererCtx::backend`・`puppetHandles` | 描き先の入れ直し・命令ごとのパーツの番号・Puppet の数の検査 |
 | `PuppetCtx::puppet` | パラメータの添え字での読み書き・パーツの表 |
 | `ensurePuppetTextures`・`applyTextureCommands` | メモリからの読み込みの後半（上流の `njgLoadPuppet` と同じ順） |
+| `unityLog`・`gLogCallback`・`gLogUserData` | メモリからの読み込みのログ。ファイルからの読み込みの誤りの文（上流はログにだけ出す）の控え |
 
 公開のヘッダーから使う名前: `fmt::inLoadPuppetFromMemory`・`fmt::inVerifyMagicBytes`・`Puppet::getAllParts`・`Puppet::parameters`・`Node::uuid`・`Node::name`・`PartDrawPacket::node`・`setCurrentRenderBackend`・`getCurrentRenderBackend`・`inSetViewport`・`inUpdate`・`inDrainPendingTextureDisposals`。
 

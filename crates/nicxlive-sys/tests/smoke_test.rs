@@ -1,8 +1,8 @@
 //! 生の束縛で shim の関数を順に呼び、結果の値・誤りの文・ログとテクスチャの呼び返しを確かめる。
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CString, c_char, c_int, c_void};
-use std::path::Path;
+use std::ffi::{c_char, c_int, c_void};
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
@@ -144,36 +144,23 @@ fn layout_failure_sets_the_error_text() {
 
 #[test]
 fn log_callback_receives_messages_until_it_is_removed() {
-    extern "C" fn record(user_data: *mut c_void, message: *const c_char, length: usize) {
-        // SAFETY: `user_data` は下の `messages` で、`message` は `length` バイトある。
-        let (messages, bytes) = unsafe {
-            (
-                &*user_data.cast::<Mutex<Vec<String>>>(),
-                std::slice::from_raw_parts(message.cast(), length),
-            )
-        };
-        let text = String::from_utf8_lossy(bytes).into_owned();
-        messages.lock().unwrap().push(text);
-    }
-
-    let messages = Mutex::new(Vec::<String>::new());
+    let (host, log) = (Host::new(100), Log::default());
     let _runtime = runtime();
-    let upstream = UpstreamRenderer::new();
+    let renderer = host.create_renderer(64, 64);
+    let missing = temporary_file("no-such-puppet.inx");
 
-    let user_data = (&raw const messages).cast_mut().cast();
-    // SAFETY: `messages` は、呼び返しを外す `_runtime` より後に消える。
-    let result = unsafe { nicx_set_log_callback(Some(record), user_data) };
-    assert_eq!(result, NICX_OK);
-    upstream.fail_to_load();
-    let received = messages.lock().unwrap().clone();
-    assert_eq!(received.len(), 1, "{received:?}");
-    assert!(received[0].contains("njgLoadPuppet"), "{received:?}");
+    log.attach();
+    assert_eq!(load_file(renderer, &missing).0, NICX_FAILURE);
+    let text = last_error();
+    assert!(text.contains("no-such-puppet.inx"), "{text}");
+    assert_eq!(log.take(), [text]);
 
     // SAFETY: NULL は呼び返しを外す。
     let result = unsafe { nicx_set_log_callback(None, ptr::null_mut()) };
     assert_eq!(result, NICX_OK);
-    upstream.fail_to_load();
-    assert_eq!(messages.lock().unwrap().len(), 1);
+    assert_eq!(load_file(renderer, &missing).0, NICX_FAILURE);
+    assert!(log.take().is_empty());
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
 }
 
 #[test]
@@ -279,14 +266,7 @@ fn texture_callbacks_reach_the_host_of_each_renderer() {
     );
 
     load_textured_puppet(first);
-    let pixels = vec![1, 2, 3, 4, 5, 6, 7, 8];
-    assert_eq!(
-        first_host.take_calls(),
-        [
-            Call::Create(102, [2, 1, 4, 1, 4, 0, 0]),
-            Call::Update(102, pixels, [2, 1, 4]),
-        ]
-    );
+    assert_eq!(first_host.take_calls(), puppet_texture(102));
 
     begin_frame(first, 16, 8);
     assert_eq!(
@@ -307,7 +287,7 @@ fn texture_callbacks_reach_the_host_of_each_renderer() {
     assert_eq!(destroy(first.cast()), NICX_OK);
     assert_eq!(
         first_host.take_calls(),
-        [103, 104, 102].map(Call::Release),
+        [102, 103, 104].map(Call::Release),
         "every texture that is left must be released once"
     );
     assert_eq!(second_host.take_calls(), []);
@@ -316,6 +296,237 @@ fn texture_callbacks_reach_the_host_of_each_renderer() {
     assert_eq!(destroy(second.cast()), NICX_OK);
     assert_eq!(second_host.take_calls(), [200, 201].map(Call::Release));
     assert_eq!(first_host.take_calls(), []);
+}
+
+#[test]
+fn file_and_memory_loads_make_the_same_calls_and_the_renderer_can_load_again() {
+    let (host, log) = (Host::new(100), Log::default());
+    let _runtime = runtime();
+    let renderer = host.create_renderer(64, 64);
+    log.attach();
+
+    for (model, has_texture) in [(empty_model(), false), (textured_model(), true)] {
+        let path = temporary_file("same-calls.inx");
+        std::fs::write(&path, &model).unwrap();
+
+        let mut logs = Vec::new();
+        for from_file in [true, false, true] {
+            let handle = host.next_handle.get();
+            let (result, puppet) = if from_file {
+                load_file(renderer, &path)
+            } else {
+                load_memory(renderer, &model)
+            };
+            assert_eq!(result, NICX_OK, "{}", last_error());
+            assert!(!puppet.is_null());
+            logs.push(log.take());
+
+            let created = has_texture.then(|| puppet_texture(handle));
+            assert_eq!(
+                host.take_calls(),
+                created.into_iter().flatten().collect::<Vec<_>>()
+            );
+
+            for (result, second) in [load_file(renderer, &path), load_memory(renderer, &model)] {
+                assert_eq!((result, second), (NICX_INVALID_ARGUMENT, ptr::null_mut()));
+                assert!(last_error().contains("already"), "{}", last_error());
+            }
+            assert_eq!(host.take_calls(), []);
+
+            assert_eq!(unload(puppet), NICX_OK);
+            let released = has_texture.then_some(Call::Release(handle));
+            assert_eq!(host.take_calls(), released.into_iter().collect::<Vec<_>>());
+            assert_eq!(unload(puppet), NICX_INVALID_ARGUMENT);
+            assert!(last_error().contains("puppet"), "{}", last_error());
+        }
+        assert!(!logs[0].is_empty());
+        assert_eq!(logs[0], logs[1]);
+    }
+
+    assert_eq!(texture_stats(renderer), (NICX_OK, [3, 3, 0]));
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
+    assert_eq!(host.take_calls(), []);
+}
+
+#[test]
+fn unreadable_puppet_is_a_failure_with_a_text_and_leaves_the_renderer_usable() {
+    let (host, log) = (Host::new(100), Log::default());
+    let _runtime = runtime();
+    let renderer = host.create_renderer(64, 64);
+    log.attach();
+
+    let model = textured_model();
+    let mut broken_json = empty_model();
+    broken_json[12] = b'!';
+    for (data, expected) in [
+        (&b"not a puppet"[..], "Invalid data format"),
+        (&[], "Invalid data format"),
+        (&model[..7], "Invalid data format"),
+        // 上流は、ここから先の切れたデータで std::exception でない型を投げる。
+        (&model[..8], ""),
+        (&model[..model.len() / 2], ""),
+        (&model[..model.len() - 1], ""),
+        (&broken_json, ""),
+    ] {
+        let path = temporary_file("unreadable.inx");
+        std::fs::write(&path, data).unwrap();
+        for from_file in [true, false] {
+            let (result, puppet) = if from_file {
+                load_file(renderer, &path)
+            } else {
+                load_memory(renderer, data)
+            };
+            assert_eq!((result, puppet), (NICX_FAILURE, ptr::null_mut()));
+            let text = last_error();
+            assert!(!text.is_empty() && text.contains(expected), "{text}");
+            // ファイルの道では、上流がその型の文を捨てる。
+            assert!(from_file || !text.contains("unknown"), "{text}");
+            let messages = log.take();
+            assert!(
+                matches!(&messages[..], [message] if message.contains(&text)),
+                "{messages:?}"
+            );
+            assert_eq!(host.take_calls(), []);
+        }
+    }
+
+    let wrong_extension = temporary_file("puppet.bin");
+    std::fs::write(&wrong_extension, &model).unwrap();
+    for path in [&wrong_extension, Path::new("")] {
+        assert_eq!(load_file(renderer, path), (NICX_FAILURE, ptr::null_mut()));
+        assert!(!last_error().is_empty());
+    }
+
+    load_textured_puppet(renderer);
+    assert_eq!(host.take_calls(), puppet_texture(100));
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
+    assert_eq!(host.take_calls(), [Call::Release(100)]);
+}
+
+#[test]
+fn puppet_functions_refuse_invalid_arguments() {
+    let host = Host::new(100);
+    let _runtime = runtime();
+    let renderer = host.create_renderer(64, 64);
+    let model = empty_model();
+    let path = temporary_file("invalid-arguments.inx");
+    std::fs::write(&path, &model).unwrap();
+
+    let mut path_with_nul = path.to_str().unwrap().as_bytes().to_vec();
+    path_with_nul.extend(b"\0.inx");
+    assert_eq!(
+        load_file_bytes(renderer, &path_with_nul),
+        (NICX_INVALID_ARGUMENT, ptr::null_mut())
+    );
+    assert!(last_error().contains("NUL"), "{}", last_error());
+
+    let mut puppet = ptr::null_mut();
+    // SAFETY: shim は NULL の引数を断り、何も読み書きしない。
+    let results = unsafe {
+        [
+            nicx_puppet_load_file(renderer, ptr::null(), 1, &mut puppet),
+            nicx_puppet_load_file(renderer, model.as_ptr().cast(), 1, ptr::null_mut()),
+            nicx_puppet_load_memory(renderer, ptr::null(), 1, &mut puppet),
+            nicx_puppet_load_memory(renderer, model.as_ptr(), model.len(), ptr::null_mut()),
+        ]
+    };
+    assert_eq!(results, [NICX_INVALID_ARGUMENT; 4]);
+    assert!(puppet.is_null());
+
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
+    let mut not_a_handle = 0u64;
+    for foreign in [
+        ptr::null_mut(),
+        renderer.cast(),
+        (&raw mut not_a_handle).cast::<c_void>(),
+    ] {
+        for (result, puppet) in [
+            load_file(foreign.cast(), &path),
+            load_memory(foreign.cast(), &model),
+        ] {
+            assert_eq!((result, puppet), (NICX_INVALID_ARGUMENT, ptr::null_mut()));
+            assert!(last_error().contains("renderer"), "{}", last_error());
+        }
+        assert_eq!(unload(foreign.cast()), NICX_INVALID_ARGUMENT);
+        assert!(last_error().contains("puppet"), "{}", last_error());
+    }
+}
+
+/// 上流は、パスのバイト列を OS の狭い文字のまま開く。
+#[test]
+fn non_ascii_path_opens_only_where_narrow_paths_are_utf8() {
+    #[cfg(windows)]
+    fn narrow_paths_are_utf8() -> bool {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            safe fn GetACP() -> u32;
+        }
+        GetACP() == 65001
+    }
+    #[cfg(not(windows))]
+    fn narrow_paths_are_utf8() -> bool {
+        true
+    }
+
+    let host = Host::new(100);
+    let _runtime = runtime();
+    let renderer = host.create_renderer(64, 64);
+    let path = temporary_file("人形.inx");
+    std::fs::write(&path, empty_model()).unwrap();
+
+    let expected = if narrow_paths_are_utf8() {
+        NICX_OK
+    } else {
+        NICX_FAILURE
+    };
+    assert_eq!(load_file(renderer, &path).0, expected);
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
+}
+
+#[test]
+fn destroying_a_renderer_unloads_its_puppet() {
+    let host = Host::new(100);
+    let _runtime = runtime();
+    let renderer = host.create_renderer(64, 64);
+    let puppet = load_textured_puppet(renderer);
+    assert_eq!(host.take_calls(), puppet_texture(100));
+
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
+    assert_eq!(host.take_calls(), [Call::Release(100)]);
+    assert_eq!(unload(puppet), NICX_INVALID_ARGUMENT);
+}
+
+#[test]
+fn failed_unloading_is_reported_once_and_never_blocks_the_renderer() {
+    let host = Host::new(100);
+    let _runtime = runtime();
+    let renderer = host.create_renderer(64, 64);
+
+    let puppet = load_textured_puppet(renderer);
+    unload_behind_the_shim(renderer, puppet);
+    assert_eq!(unload(puppet), NICX_FAILURE);
+    assert!(last_error().contains("unload"), "{}", last_error());
+    assert_eq!(unload(puppet), NICX_INVALID_ARGUMENT);
+
+    let puppet = load_textured_puppet(renderer);
+    unload_behind_the_shim(renderer, puppet);
+    host.take_calls();
+    begin_frame(renderer, 64, 64);
+    assert_eq!(destroy(renderer.cast()), NICX_FAILURE);
+    assert!(last_error().contains("unload"), "{}", last_error());
+
+    let render_target = |handle| Call::Create(handle, [64, 64, 4, 1, 4, 1, 0]);
+    assert_eq!(
+        host.take_calls(),
+        [
+            render_target(102),
+            render_target(103),
+            Call::Release(102),
+            Call::Release(103),
+        ]
+    );
+    assert_eq!(destroy(renderer.cast()), NICX_INVALID_ARGUMENT);
+    assert_eq!(unload(puppet), NICX_INVALID_ARGUMENT);
 }
 
 /// 出力に書かれなかったことを見るための、先に入れておく値。
@@ -465,15 +676,23 @@ fn begin_frame(renderer: *mut NicxRenderer, width: c_int, height: c_int) {
     assert_eq!(result, 0);
 }
 
-/// 2x1 のテクスチャを 1 枚だけ持つパペットを読む。
-fn load_textured_puppet(renderer: *mut NicxRenderer) {
+fn temporary_file(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
+}
+
+fn empty_model() -> Vec<u8> {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendors/puppet_models/empty08.inx");
+    std::fs::read(path).unwrap()
+}
+
+/// 2x1 のテクスチャを 1 枚だけ持つモデル。
+fn textured_model() -> Vec<u8> {
     // 32 ビットの非圧縮の TGA。画素は BGRA の順に並ぶ。
     let tga = [
         0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 8, 3, 2, 1, 4, 7, 6, 5, 8,
     ];
-    let empty =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendors/puppet_models/empty08.inx");
-    let mut model = std::fs::read(empty).unwrap();
+    let mut model = empty_model();
     let count = model.len() - 4;
     assert_eq!(model[count - 8..], *b"TEX_SECT\0\0\0\0");
     model.truncate(count);
@@ -481,17 +700,89 @@ fn load_textured_puppet(renderer: *mut NicxRenderer) {
     model.extend(u32::try_from(tga.len()).unwrap().to_be_bytes());
     model.push(1);
     model.extend(tga);
+    model
+}
 
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("one-texture.inx");
-    std::fs::write(&path, model).unwrap();
-    let path = CString::new(path.to_str().unwrap()).unwrap();
+/// `textured_model` を読んだときの呼び返し。
+fn puppet_texture(handle: usize) -> [Call; 2] {
+    [
+        Call::Create(handle, [2, 1, 4, 1, 4, 0, 0]),
+        Call::Update(handle, vec![1, 2, 3, 4, 5, 6, 7, 8], [2, 1, 4]),
+    ]
+}
+
+fn load_textured_puppet(renderer: *mut NicxRenderer) -> *mut NicxPuppet {
+    let (result, puppet) = load_memory(renderer, &textured_model());
+    assert_eq!(result, NICX_OK, "{}", last_error());
+    puppet
+}
+
+fn load_file(renderer: *mut NicxRenderer, path: &Path) -> (NicxResult, *mut NicxPuppet) {
+    load_file_bytes(renderer, path.to_str().unwrap().as_bytes())
+}
+
+fn load_file_bytes(renderer: *mut NicxRenderer, path: &[u8]) -> (NicxResult, *mut NicxPuppet) {
     let mut puppet = ptr::null_mut();
-    // SAFETY: ハンドルは生きていて、パスは NUL で終わる。
-    let result = unsafe { njgLoadPuppet(upstream_handle(renderer), path.as_ptr(), &mut puppet) };
+    // SAFETY: `path` はその長さだけ読める。shim は表に無いハンドルの中身を読まない。
+    let result =
+        unsafe { nicx_puppet_load_file(renderer, path.as_ptr().cast(), path.len(), &mut puppet) };
+    (result, puppet)
+}
+
+fn load_memory(renderer: *mut NicxRenderer, data: &[u8]) -> (NicxResult, *mut NicxPuppet) {
+    let mut puppet = ptr::null_mut();
+    // SAFETY: `data` はその長さだけ読める。shim は表に無いハンドルの中身を読まない。
+    let result =
+        unsafe { nicx_puppet_load_memory(renderer, data.as_ptr(), data.len(), &mut puppet) };
+    (result, puppet)
+}
+
+fn unload(puppet: *mut NicxPuppet) -> NicxResult {
+    // SAFETY: shim は表に無いハンドルの中身を読まない。
+    unsafe { nicx_puppet_unload(puppet) }
+}
+
+fn unload_behind_the_shim(renderer: *mut NicxRenderer, puppet: *mut NicxPuppet) {
+    // SAFETY: どちらも生きていて、`NicxPuppet` の先頭の欄も上流のハンドルである。
+    let result = unsafe {
+        njgUnloadPuppet(
+            upstream_handle(renderer),
+            puppet.cast::<*mut c_void>().read(),
+        )
+    };
     assert_eq!(result, 0);
 }
 
-/// 上流の口から直に作った Renderer。shim の表に無いハンドルと、上流のログを出させる相手に使う。
+/// 受けたログの文を順に控える。
+#[derive(Default)]
+struct Log(Mutex<Vec<String>>);
+
+impl Log {
+    /// `self` は、呼び返しを外す `Runtime` より後に消えること。
+    fn attach(&self) {
+        extern "C" fn record(user_data: *mut c_void, message: *const c_char, length: usize) {
+            // SAFETY: `user_data` は `attach` の `self` で、`message` は `length` バイトある。
+            let (log, bytes) = unsafe {
+                (
+                    &*user_data.cast::<Log>(),
+                    std::slice::from_raw_parts(message.cast(), length),
+                )
+            };
+            let text = String::from_utf8_lossy(bytes).into_owned();
+            log.0.lock().unwrap().push(text);
+        }
+        // SAFETY: `record` は `user_data` を `Log` として読む。
+        let result =
+            unsafe { nicx_set_log_callback(Some(record), ptr::from_ref(self).cast_mut().cast()) };
+        assert_eq!(result, NICX_OK);
+    }
+
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+/// 上流の口から直に作った、shim の表に無い Renderer。
 struct UpstreamRenderer(*mut c_void);
 
 unsafe extern "C" {
@@ -502,11 +793,7 @@ unsafe extern "C" {
     ) -> c_int;
     fn njgDestroyRenderer(renderer: *mut c_void);
     fn njgBeginFrame(renderer: *mut c_void, config: *const [c_int; 2]) -> c_int;
-    fn njgLoadPuppet(
-        renderer: *mut c_void,
-        path: *const c_char,
-        out_puppet: *mut *mut c_void,
-    ) -> c_int;
+    fn njgUnloadPuppet(renderer: *mut c_void, puppet: *mut c_void) -> c_int;
 }
 
 impl UpstreamRenderer {
@@ -516,13 +803,6 @@ impl UpstreamRenderer {
         let result = unsafe { njgCreateRenderer(&[64, 64], ptr::null(), &mut renderer) };
         assert_eq!(result, 0);
         Self(renderer)
-    }
-
-    fn fail_to_load(&self) {
-        let mut puppet = ptr::null_mut();
-        // SAFETY: `self.0` は生きていて、パスは NUL で終わる。
-        let result = unsafe { njgLoadPuppet(self.0, c"no-such-puppet.inx".as_ptr(), &mut puppet) };
-        assert_eq!(result, 2);
     }
 }
 

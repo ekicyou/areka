@@ -128,27 +128,15 @@ NICX_LAYOUT(NicxRenderTargets, 32, 8, NICX_RENDER_TARGETS_FIELDS);
 NICX_LAYOUT(NicxTextureStats, 24, 8, NICX_TEXTURE_STATS_FIELDS);
 
 // 呼ばない。shim が頼る上流の名前と型が変わったら、ここでコンパイルを止める。
-[[maybe_unused]] static std::uint32_t upstream_names(void* renderer, void* puppet, const std::vector<std::uint8_t>& data) {
-    std::lock_guard<std::mutex> lock(gMutex);
-    RendererCtx& ctx = *gRenderers.at(renderer);
-    const std::shared_ptr<RenderBackend> previous = getCurrentRenderBackend();
-    setCurrentRenderBackend(ctx.backend);
+[[maybe_unused]] static std::uint32_t upstream_names(void* renderer, void* puppet) {
     inSetViewport(0, 0);
-
-    std::shared_ptr<Puppet> loaded = gPuppets.at(puppet)->puppet;
-    if (fmt::inVerifyMagicBytes(data)) loaded = fmt::inLoadPuppetFromMemory<Puppet>(data);
-    ctx.puppetHandles.push_back(puppet);
-    ensurePuppetTextures(ctx, loaded);
-    inDrainPendingTextureDisposals();
-    applyTextureCommands(ctx);
-    setCurrentRenderBackend(previous);
-
+    const std::shared_ptr<Puppet>& loaded = gPuppets.at(puppet)->puppet;
     std::uint32_t sum = static_cast<std::uint32_t>(loaded->parameters.size());
     for (const auto& part : loaded->getAllParts()) {
         const nicxlive::core::common::NullableString& name = part->name;
         sum += part->uuid + static_cast<std::uint32_t>(name.size());
     }
-    for (const auto& command : ctx.backend->queue) {
+    for (const auto& command : gRenderers.at(renderer)->backend->queue) {
         if (const std::shared_ptr<nodes::Part> part = command.partPacket.node.lock()) sum += part->uuid;
     }
     return sum;
@@ -168,7 +156,8 @@ struct NicxRenderer {
 };
 
 struct NicxPuppet {
-    void* upstream;
+    void* upstream{nullptr};
+    NicxRenderer* renderer{nullptr};
 };
 
 namespace {
@@ -191,15 +180,15 @@ NicxResult failed(NicxResult result, std::string_view text) noexcept {
 
 // どの関数も本体をこれで包む。上流は、std::exception でない D の誤りの型も投げる。
 template <class Body>
-NicxResult guarded(Body&& body) noexcept {
+NicxResult guarded(Body&& body, NicxResult on_exception = NICX_EXCEPTION) noexcept {
     try {
         return body();
     } catch (const std::exception& error) {
-        return failed(NICX_EXCEPTION, error.what());
+        return failed(on_exception, error.what());
     } catch (const d_runtime::ExceptionMessage& error) {
-        return failed(NICX_EXCEPTION, error.ngExceptionMessage());
+        return failed(on_exception, error.ngExceptionMessage());
     } catch (...) {
-        return failed(NICX_EXCEPTION, "unknown C++ exception");
+        return failed(on_exception, "unknown C++ exception");
     }
 }
 
@@ -233,6 +222,133 @@ void relay_update_texture(std::size_t handle, const std::uint8_t* data, std::siz
 void relay_release_texture(std::size_t handle, void* user_data) {
     const auto& renderer = *static_cast<const NicxRenderer*>(user_data);
     renderer.release_texture(renderer.user_data, handle);
+}
+
+// njgLoadPuppet は、誤りの文をログにだけ出す。読み込みの間、ログを通しながら最後の 1 件を控える。
+class LastLog {
+public:
+    LastLog()
+        : callback_(std::exchange(gLogCallback, keep)), user_data_(std::exchange(gLogUserData, this)) {}
+    ~LastLog() {
+        gLogCallback = callback_;
+        gLogUserData = user_data_;
+    }
+    LastLog(const LastLog&) = delete;
+    LastLog& operator=(const LastLog&) = delete;
+
+    std::string text{"cannot load the puppet"};
+
+private:
+    static void keep(const char* message, std::size_t length, void* user_data) {
+        auto& log = *static_cast<LastLog*>(user_data);
+        log.text.assign(message, length);
+        if (log.callback_) log.callback_(message, length, log.user_data_);
+    }
+
+    NjgLogFn callback_;
+    void* user_data_;
+};
+
+// njgLoadPuppet の写し。手順と錠の範囲は上流と同じで、違うのはデータの出どころと、結果とログの文だけである。
+NicxResult load_from_memory(void* renderer, const std::uint8_t* data, std::size_t length, void** out_puppet) {
+    std::shared_ptr<QueueRenderBackend> requested_backend;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        requested_backend = gRenderers.at(renderer)->backend;
+    }
+    struct RestoreBackend {
+        std::shared_ptr<RenderBackend> previous;
+        ~RestoreBackend() { setCurrentRenderBackend(previous); }
+    } restore{getCurrentRenderBackend()};
+    setCurrentRenderBackend(requested_backend);
+    const auto load = [&]() -> NicxResult {
+        std::vector<std::uint8_t> buffer(data, data + length);
+        if (!fmt::inVerifyMagicBytes(buffer)) return failed(NICX_FAILURE, "Invalid data format for INP/INX puppet");
+        auto pup = fmt::inLoadPuppetFromMemory<Puppet>(common::SharedArray<std::uint8_t>(std::move(buffer)));
+        if (auto root = pup->actualRoot()) {
+            std::function<void(const std::shared_ptr<nodes::Node>&)> mark_projectables;
+            mark_projectables = [&](const std::shared_ptr<nodes::Node>& n) {
+                if (!n) return;
+                if (auto part = std::dynamic_pointer_cast<nodes::Part>(n)) part->syncTextureIds();
+                if (auto proj = std::dynamic_pointer_cast<nodes::Projectable>(n)) proj->setIgnorePuppet(true);
+                for (const auto& child : n->childrenList()) mark_projectables(child);
+            };
+            mark_projectables(root);
+            pup->rescanNodes();
+            root->build(true);
+        }
+        auto ctx = std::make_unique<PuppetCtx>();
+        unityLog("[physics-check] drivers=" + std::to_string(pup->getDrivers().size()) +
+                 " enabled=" + std::to_string(pup->enableDrivers));
+        for (const auto& driver : pup->getDrivers()) {
+            unityLog("[physics-check] active=" + std::to_string(driver->renderEnabled()) +
+                     " parameters=" + std::to_string(driver->getAffectedParameters().size()));
+        }
+        ctx->puppet = pup;
+        void* handle = ctx.get();
+        {
+            std::lock_guard<std::mutex> lock(gMutex);
+            gPuppets[handle] = std::move(ctx);
+            auto rit = gRenderers.find(renderer);
+            if (rit != gRenderers.end()) {
+                pup->setRenderBackend(rit->second->backend);
+                rit->second->puppetHandles.push_back(handle);
+                ensurePuppetTextures(*rit->second, pup);
+            }
+        }
+        *out_puppet = handle;
+        return NICX_OK;
+    };
+    const NicxResult result = guarded(load, NICX_FAILURE);
+    if (result == NICX_OK) return result;
+    unityLog("[nicxlive] nicx_puppet_load_memory: " + tLastError);
+    inDrainPendingTextureDisposals();
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        auto it = gRenderers.find(renderer);
+        if (it != gRenderers.end()) applyTextureCommands(*it->second);
+    }
+    return result;
+}
+
+// 上流は、表へ載せた後で失敗した読み込みの Puppet を残す。shim の控えに無い物がそれである。
+void discard_failed_load(void* renderer) {
+    void* left = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        for (const auto& loaded : gPuppets) {
+            if (std::none_of(gPuppetTable.begin(), gPuppetTable.end(),
+                             [&](const auto& known) { return known.second->upstream == loaded.first; }))
+                left = loaded.first;
+        }
+        if (!left) return;
+        gRenderers.at(renderer)->puppetHandles.assign(1, left);
+    }
+    njgUnloadPuppet(renderer, left);
+}
+
+// 2 つの読み込みに共通の、引数の検査と控えの出し入れ。`load` は上流のハンドルを書く。
+template <class Load>
+NicxResult load_puppet(NicxRenderer* renderer, const void* input, NicxPuppet** out_puppet, Load&& load) noexcept {
+    return guarded([&]() -> NicxResult {
+        if (!gRendererTable.contains(renderer)) return unknown_renderer();
+        if (!input || !out_puppet) return failed(NICX_INVALID_ARGUMENT, "puppet load: NULL input or output");
+        if (renderer->puppet) return failed(NICX_INVALID_ARGUMENT, "the renderer already has a puppet");
+
+        auto created = std::make_unique<NicxPuppet>();
+        NicxPuppet* const puppet = created.get();
+        puppet->renderer = renderer;
+        gPuppetTable.emplace(puppet, std::move(created));
+        const NicxResult result = guarded([&] { return load(renderer->upstream, &puppet->upstream); }, NICX_FAILURE);
+        if (result == NICX_OK) {
+            renderer->puppet = puppet;
+            *out_puppet = puppet;
+        } else {
+            gPuppetTable.erase(puppet);
+            discard_failed_load(renderer->upstream);
+        }
+        return result;
+    }, NICX_FAILURE);
 }
 
 } // namespace
@@ -330,18 +446,10 @@ NicxResult nicx_renderer_create(std::int32_t viewport_width, std::int32_t viewpo
 
 NicxResult nicx_renderer_destroy(NicxRenderer* renderer) {
     return guarded([&]() -> NicxResult {
-        // 上流が途中で例外を投げると、同じ Puppet をもう一度は後始末できない。先に表から外して最後まで進める。
+        // Puppet の後始末に失敗しても、Renderer は破棄する。先に表から外して最後まで進める。
         const auto owned = gRendererTable.extract(renderer);
         if (owned.empty()) return unknown_renderer();
-        NicxResult unloaded = NICX_OK;
-        if (NicxPuppet* puppet = renderer->puppet) {
-            unloaded = guarded([&]() -> NicxResult {
-                if (njgUnloadPuppet(renderer->upstream, puppet->upstream) != NjgResult::Ok)
-                    return failed(NICX_FAILURE, "cannot unload the puppet of the renderer");
-                return NICX_OK;
-            });
-            gPuppetTable.erase(puppet);
-        }
+        const NicxResult unloaded = renderer->puppet ? nicx_puppet_unload(renderer->puppet) : NICX_OK;
         njgDestroyRenderer(renderer->upstream);
         return unloaded;
     });
@@ -364,6 +472,38 @@ NicxResult nicx_renderer_texture_stats(NicxRenderer* renderer, NicxTextureStats*
         if (!out_stats) return failed(NICX_INVALID_ARGUMENT, "nicx_renderer_texture_stats: NULL output");
         const TextureStats stats = njgGetTextureStats(renderer->upstream);
         *out_stats = {stats.created, stats.released, stats.current};
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_load_file(NicxRenderer* renderer, const char* path, std::size_t path_length,
+                                 NicxPuppet** out_puppet) {
+    return load_puppet(renderer, path, out_puppet, [&](void* upstream, void** out_upstream) -> NicxResult {
+        const std::string terminated(path, path_length);
+        if (terminated.find('\0') != std::string::npos)
+            return failed(NICX_INVALID_ARGUMENT, "the puppet path contains a NUL");
+        LastLog log;
+        if (njgLoadPuppet(upstream, terminated.c_str(), out_upstream) != NjgResult::Ok)
+            return failed(NICX_FAILURE, log.text);
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_load_memory(NicxRenderer* renderer, const std::uint8_t* data, std::size_t length,
+                                   NicxPuppet** out_puppet) {
+    return load_puppet(renderer, data, out_puppet, [&](void* upstream, void** out_upstream) {
+        return load_from_memory(upstream, data, length, out_upstream);
+    });
+}
+
+NicxResult nicx_puppet_unload(NicxPuppet* puppet) {
+    return guarded([&]() -> NicxResult {
+        // 上流が途中で例外を投げると、同じ Puppet をもう一度は後始末できない。先に控えを外す。
+        const auto owned = gPuppetTable.extract(puppet);
+        if (owned.empty()) return failed(NICX_INVALID_ARGUMENT, "NULL or unknown puppet handle");
+        puppet->renderer->puppet = nullptr;
+        if (njgUnloadPuppet(puppet->renderer->upstream, puppet->upstream) != NjgResult::Ok)
+            return failed(NICX_FAILURE, "cannot unload the puppet");
         return NICX_OK;
     });
 }
