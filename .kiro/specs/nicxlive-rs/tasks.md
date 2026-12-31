@@ -478,7 +478,7 @@
   - _Dispatch: mechanical — 設計が挙げた節に、決まった内容を足す_
   - _Requirements: 15.12, 16.11_
 
-- [ ] 9.5 (P) `/kiro-complete` の手順に、PR の使い回しと、的のビルドの CI の緑待ちを足す
+- [x] 9.5 (P) `/kiro-complete` の手順に、PR の使い回しと、的のビルドの CI の緑待ちを足す
   - `.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md` に 3 つを足す: 今のブランチの PR が既に在れば、新しく作らずに使い回す（下書きなら、マージの前に下書きを外す）・その PR で的のビルドの CI（`nicxlive-targets.yml`）が走っていれば、そのジョブの全部が緑になるのを待ってからマージする（`pr-check.yml` と `manual.yml` は待つ相手にしない）・緑を待つ間もマージの机を持つ
   - 的のビルドの CI が赤で終わったら、マージせずに止まり、赤のジョブを報告する手順にする
   - 的のビルドの CI が走らない PR（2 クレートに触らない spec）の手順が今のまま変わらない
@@ -690,3 +690,4 @@
   - 9.4 への申し送り: `.kiro/steering/tech.md` の 138 行（通信するのは `sample fetch` だけ）・139 行（`skipped (sample fetch failed)` だけ・段と検査の一覧）・153 行（`package check` の位置）が古い。
   - 9.5 への申し送り: `.claude/skills/kiro-complete/SKILL.md` の 438〜439 行（段の一覧・公開前の確認が 3 クレートのまま）が古い。
 - **9.4 steering**: `structure.md` の道具と workflow の一覧に、`tools/cursor-art.ps1` と `.github/workflows/manual.yml` が前から載っていない（この spec の範囲の外・完了の棚卸で扱う）。
+- **9.5 完了の手順**: 読むだけの部分（PR を探す・CI が要るかの判定・緑と赤の見分け）は、過去の緑の回 `5f7413f99` と赤の回 `195d44058` で確かめた。`gh pr edit`・`gh pr ready`・`gh pr merge --match-head-commit` は本番で動かしておらず、この spec の完了が最初になる。`.claude/settings.json` は `gh pr create` と `gh pr merge` だけを許可しているので、`gh pr edit` と `gh pr ready` で許可を求められるか、止められることがある（許可を広げるのは開発者だけ）。

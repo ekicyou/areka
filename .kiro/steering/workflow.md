@@ -14,9 +14,9 @@ Kiro仕様駆動開発における作業フロー・ブランチ戦略・完了�
 > **mainへの統合はPull Requestが唯一の経路。`main`（`{default-branch}`）への直接 push は一切行わない。**
 
 - **ブランチ供給元**: フィーチャーブランチは Claude Code（ハーネス）のワークツリーが供給する。skillは自前でブランチ／ワークツリーを作成・削除しない。
-- **1 feature = 1 branch = 1 PR**: 1つの仕様の全フェーズ（requirements → design → tasks → implementation）を**同一のワークツリーブランチ**で進め、完了時に**1回だけ** PR を作成して squash マージする。
+- **1 feature = 1 branch = 1 PR**: 1つの仕様の全フェーズ（requirements → design → tasks → implementation）を**同一のワークツリーブランチ**で進め、完了時に**1回だけ** squash マージする。PR は完了時に作る。CI を回すためなどで途中に作った PR が開いていれば、新しく作らずに使い回す。
 - **入口**: `/kiro-start {feature}` — 要件ディスカバリ後の単一spec開始。ブランチは作らず、現在のワークツリーブランチで spec を初期化（push しない）。デフォルトブランチ上では STOP し、ワークツリーでの再実行を促す。
-- **出口**: `/kiro-complete {feature}` — DoD静的ゲート → アーカイブ → 全体テスト 1 回（待ち時間に文書更新を並行）→ PR作成 → squash マージ。**mainへの統合はここだけ。**
+- **出口**: `/kiro-complete {feature}` — DoD静的ゲート → アーカイブ → 全体テスト 1 回（待ち時間に文書更新を並行）→ PR作成（在れば使い回す）→ 的のビルドの CI が走る PR は緑待ち → squash マージ。**mainへの統合はここだけ。**
 - **全体テストは spec 1 本につき 1 回**: 回すのは `/kiro-complete`（アーカイブの後）だけ。タスク・レビュー・`/kiro-validate-impl` では、触ったクレートのテストを回す。`/kiro-validate-impl` は加えて `cargo check --workspace --all-targets` で、触っていないクレートのコンパイルも確かめる。例外は、全体テストのスクリプトを変える spec と、開発者が頼んだとき。赤を直した後の回し直しは数えない。spec の外では `/update` が 1 回回す。`/release` は、最新の印（`full_test`）と `main` の差を見て、要るときだけ回す（手順書の 3.1）。
 - **spec 以外の統合も PR**: 棚卸 `/kiro-next`（開発者の承認の後に PR → squash マージ）・ウェーブの立ち上げ `/kiro-wave`（新しいセッションは remote の既定ブランチを読むので、先にこのワークツリーの変更を PR → squash マージで着地させる）・`/release`（版上げの PR）も、`main` へは PR だけで入る。
 - **直push禁止**: 各タスク・各フェーズの途中で `main` へ fast-forward / 直 push しない。途中コミットはワークツリーブランチ上に積み、統合は完了時のPRに集約する。
@@ -133,20 +133,25 @@ git commit -m "chore(<spec-name>): 完了の文書更新（ROADMAP・steering・
 2. `{remote}` が none でない
 3. `gh` が認証済み
 
-**PR 可**: 現在ブランチを push して PR を作成し、squash マージする。
+**PR 可**: 現在ブランチを push し、開いている PR が在れば使い回し（無ければ作成し）、squash マージする。
 
 ```bash
 git push -u <remote> <current-branch>
-gh pr create --base <default-branch> --head <current-branch> --title "<subject>" --body "<body>"
+gh pr list --head <current-branch> --base <default-branch> --state open --json number,isDraft,url
+gh pr create --base <default-branch> --head <current-branch> --title "<subject>" --body "<body>"   # 上の出力が [] のときだけ
+# PR が出たら作らずに使い回し、題と本文を gh pr edit <PR 番号> --title "<subject>" --body "<body>" で完了の文面にする
+# ここで的のビルドの CI の緑を待つ（走る PR だけ）
+gh pr ready <PR 番号>   # 使い回した PR が下書きのときだけ
 gh pr merge --squash --delete-branch --subject "<subject>" --body "<body>"
 ```
 
+- **的のビルドの CI**（`.github/workflows/nicxlive-targets.yml`）: その `paths` に当たるファイルを変える PR では、push したコミットの走りの全ジョブが緑になるまでマージしない。待つ間もマージの机を持つ。当たらない PR は何も待たない。`pr-check.yml` と `manual.yml` はどの PR でも待たない。コマンドと待つ上限は `/kiro-complete` のステップ8。
 - squash メッセージは `merge-base..HEAD` のコミット履歴を要約して生成する（固定文言にしない）。
 - マージ成否は**マージ API の結果のみ**で判定。`--delete-branch` のローカル削除警告は**非致命**（リモートブランチは API 削除済み、ローカルの後始末はハーネス teardown へ委譲）。
 
 **PR 不可**（デフォルトブランチ上 / リモートなし / `gh` 未認証）: 警告し PR・push をスキップ。ローカルコミットは保持（**mainへ直 push しない**）。
 
-**中断条件**: PR の作成・マージ（API）が失敗した場合は**ブランチを削除せず**中断し開発者へ報告。
+**中断条件**: PR の作成・マージ（API）が失敗した場合と、的のビルドの CI の緑を確かめられない場合（赤・上限まで待っても終わらない・走りが現れない・当たるかを判定できない）は、マージせず、**ブランチも PR も削除せず**中断し開発者へ報告する。CI が赤なら、赤のジョブの名前と URL を添える。
 
 ### 完了チェックリスト
 
