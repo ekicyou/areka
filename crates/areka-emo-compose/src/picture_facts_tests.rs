@@ -216,7 +216,8 @@ fn nested_surface_counts_in_its_outline_and_shows_what_sticks_out() {
          element3,overlay,7,40,50,--scaling,-22,10\n\
          element4,asis,7,40,50\n\
          element5,replace,7,40,50,--scaling,33,10\n\
-         element6,overlay,8,40,50\n",
+         element6,overlay,8,40,50\n\
+         element7,asis,7,40,50,--scaling,-22,10\n",
     );
     let out = [-3, -2, 11, 5];
     assert_table(
@@ -241,6 +242,8 @@ fn nested_surface_counts_in_its_outline_and_shows_what_sticks_out() {
                 &[element(6), placed(8), element(1)],
                 ((22, 10), (11, 5), out),
             ),
+            (&[element(7)], ((22, 10), (11, 5), out)),
+            (&[element(7), placed(7)], ((11, 5), (11, 5), out)),
         ],
     );
 }

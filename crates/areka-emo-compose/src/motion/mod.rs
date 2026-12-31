@@ -5,6 +5,7 @@ mod issue;
 mod layer;
 mod ledger;
 mod margin;
+#[cfg_attr(not(test), expect(dead_code))]
 mod place;
 #[cfg_attr(not(test), expect(dead_code))]
 mod playback;
