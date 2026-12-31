@@ -44,3 +44,7 @@ impl EmoPresenter {
 #[cfg(test)]
 #[path = "motion_subject_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "motion_warp_tests.rs"]
+mod warp_tests;
