@@ -357,6 +357,26 @@ fn issues_name_the_file_they_are_in() {
     );
 }
 
+#[test]
+fn each_file_with_an_unknown_animation_sort_is_warned_once_by_name() {
+    let own = format!("animation-sort,sideways\nsurface0\n{{\n{BASE}}}\n");
+    let dir = shell(
+        "surfaces-files-unknown-sort",
+        &[
+            ("surfaces.txt", &own),
+            ("surfaces2.txt", "animation-sort,zigzag\n"),
+            ("surfaces3.txt", ""),
+        ],
+    );
+    assert_eq!(
+        warn_lines(&load(dir.path()).1),
+        [
+            "shell: surfaces.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む",
+            "shell: surfaces2.txt の animation-sort の値 `zigzag` が ascend／descend でないので descend として組む",
+        ]
+    );
+}
+
 /// キーフレームの記録も、行が在ったファイルの名前と、そのファイルの中の行の番号を載せる。
 #[test]
 fn keyframe_issues_name_the_file_their_row_is_in() {
@@ -510,7 +530,7 @@ fn a_shell_without_surfaces_blames_every_read_file_when_split_files_exist() {
     }
 }
 
-/// 読んだ順・開けないファイル・崩れ・画像だけの組み立てを起こすシェルを、記録ありと記録なしで読む。
+/// 読んだ順・開けないファイル・崩れ・知らない `animation-sort`・画像だけの組み立てを起こすシェルを、記録ありと記録なしで読む。
 #[test]
 fn the_quiet_load_says_nothing_about_the_split_files() {
     let dir = shell(
@@ -519,6 +539,7 @@ fn the_quiet_load_says_nothing_about_the_split_files() {
             ("surfaces.txt", ""),
             ("surfaces2.txt", ""),
             ("surfaces3.txt", "surface.append0\n{\n"),
+            ("surfaces4.txt", "animation-sort,sideways\n"),
         ],
     );
     fs::write(dir.child("surface0.png"), []).expect("ファイル作成");
@@ -531,6 +552,10 @@ fn the_quiet_load_says_nothing_about_the_split_files() {
         (Level::INFO, READ_ORDER),
         (Level::WARN, "飛ばして続ける"),
         (Level::WARN, "surfaces3.txt の"),
+        (
+            Level::WARN,
+            "surfaces4.txt の animation-sort の値 `sideways`",
+        ),
         (Level::INFO, "面の画像だけで面を組んだ"),
     ] {
         assert_eq!(
@@ -636,7 +661,7 @@ fn a_lender_whose_surfaces_txt_cannot_be_opened_is_unreadable_even_with_split_fi
     assert!(target.build_world().surface(lent(5)).is_some());
 }
 
-/// 相手の読んだ順・開けないファイル・崩れ・キーフレームの行・見出しは、フォルダとファイルの名前を添えた `debug!` になる。
+/// 相手の読んだ順・開けないファイル・崩れ・知らない `animation-sort`・キーフレームの行・見出しは、フォルダとファイルの名前を添えた `debug!` になる。
 #[test]
 fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
     let lender = split_lender();
@@ -647,6 +672,7 @@ fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
     write("surfaces4.txt", "surface.append,other:0\n{\n}\n");
     write("surfaces5.txt", "keyframe.\n{\n}\n");
     write("surfaces6.txt", "surface6\n{\n");
+    write("surfaces7.txt", "animation-sort,sideways\n");
     let locked = lender.child("surfaces3.txt");
     let _held = hold(&locked);
     // 相手の見出しは、まとめ書きで借りたときに読まれる。
@@ -668,6 +694,7 @@ fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
         "surfaces4.txt",
         "surfaces5.txt",
         "surfaces6.txt",
+        "surfaces7.txt",
     ];
     let files = format!("{files:?}");
     assert_eq!(one(READ_ORDER).field("files"), Some(files.as_str()));
@@ -677,6 +704,9 @@ fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
     assert!(skipped.field("error").is_some_and(|e| !e.is_empty()));
     one("shell: surfaces6.txt の 2 行目のブレス `surface6`");
     one("shell: surfaces5.txt の 2 行目（ブレス `keyframe.`）");
+    one(
+        "shell: surfaces7.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む",
+    );
     let heading = one("借りる相手の上書きを当てない");
     assert_eq!(heading.field_str("file"), Some("surfaces4.txt"));
 

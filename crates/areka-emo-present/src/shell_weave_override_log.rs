@@ -163,7 +163,6 @@ pub(super) fn is_own_shape(load: &LenderLoad<'_>, issue: &ShapeIssue) -> bool {
         | ShapeIssue::UndrawnPattern {
             surface, animation, ..
         } => load.world.lenders().animation_lender(*surface, *animation) == LenderId::default(),
-        ShapeIssue::UnknownAnimationSort { .. } => true,
     }
 }
 
@@ -238,7 +237,7 @@ pub(super) fn log_mistakes(load: &LenderLoad<'_>) {
     let mut seen = HashSet::new();
     let mut by_shell: Vec<(String, Vec<ShapeIssue>)> = Vec::new();
     for issue in load.shapes.iter().filter(|issue| is_own_shape(load, issue)) {
-        let Some((shell, n)) = shape_surface(issue).and_then(written) else {
+        let Some((shell, n)) = written(shape_surface(issue)) else {
             continue;
         };
         let mut issue = issue.clone();
@@ -246,7 +245,6 @@ pub(super) fn log_mistakes(load: &LenderLoad<'_>) {
             ShapeIssue::Cycle { surface, .. } | ShapeIssue::UndrawnPattern { surface, .. } => {
                 *surface = n;
             }
-            ShapeIssue::UnknownAnimationSort { .. } => {}
         }
         if !seen.insert((shell.clone(), issue.clone())) {
             continue;

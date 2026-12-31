@@ -56,6 +56,8 @@ pub(crate) struct Reading {
     heading: String,
     pub(crate) issues: Vec<ShellIssue>,
     formats: FormatSeen,
+    /// 今の文面が最後に書いた `animation-sort`。
+    animation_sort: Option<SortOrder>,
     option_lines: Vec<(u32, String, Vec<AnimationOptionFault>)>,
     /// ほかのシェルから借りる書き方の読み。`None` なら読まない（alias.txt）。
     pub(super) lent: Option<LentText>,
@@ -139,9 +141,13 @@ impl Reading {
         true
     }
 
-    /// 文面の終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積み、次の文面のために控えを空に戻す。
+    /// 文面の終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言・知らない `animation-sort` を各 1 件まで積み、次の文面のために控えを空に戻す。
     pub(crate) fn finish(&mut self) {
         std::mem::take(&mut self.formats).finish(&mut self.issues);
+        if let Some(SortOrder::Other(value)) = self.animation_sort.take() {
+            let value = value.to_string();
+            self.issues.push(ShellIssue::UnknownAnimationSort { value });
+        }
     }
 
     fn saw_legacy(&mut self, fields: &[String]) {
@@ -276,7 +282,7 @@ pub(crate) fn decode_token(shell: &mut Shell, token: &Token, reading: &mut Readi
             dispatch_block(shell, header, body, reading);
         }
         // `animation-sort`/`collision-sort` 以外（charset 行など）は保持しない。
-        Token::TopLevel(fields) => decode_sort_key(shell, fields),
+        Token::TopLevel(fields) => decode_sort_key(shell, fields, reading),
         // 崩れの知らせは `parse_all` が `ShellIssue` へ写す（ここでは読まない）。
         Token::Unclosed { .. } | Token::Reopened { .. } | Token::Stray { .. } => {}
     }
@@ -300,7 +306,7 @@ fn dispatch_block(
             if fields.first().is_some_and(|key| key == "version") {
                 reading.formats.declare(fields);
             }
-            decode_sort_key(shell, fields);
+            decode_sort_key(shell, fields, reading);
         }
         return;
     }
@@ -796,19 +802,22 @@ pub(super) fn read_target(field: &str) -> Option<AppendTarget> {
 /// - field[0] がキー名・field[1] が値（`ascend`→`Ascend`・`descend`→`Descend`）。
 /// - それ以外の空でない値は原文のまま `Other` で運ぶ。空の値・欠落は `None`（既定適用は下流）。
 /// - キーが両者いずれでもない行（`charset` 等）は何もしない（非保持）。
-fn decode_sort_key(shell: &mut Shell, fields: &[String]) {
+fn decode_sort_key(shell: &mut Shell, fields: &[String], reading: &mut Reading) {
     let key = fields.first().map(String::as_str).unwrap_or("");
     let value = fields.get(1).map(String::as_str);
     let order = match value {
         Some("ascend") => Some(SortOrder::Ascend),
         Some("descend") => Some(SortOrder::Descend),
-        // 知らない値は原文を運ぶ（既定 descend/none の解釈と知らせは下流）。
+        // 知らない値は原文を運ぶ（既定 descend/none の解釈は下流）。
         Some(other) if !other.is_empty() => Some(SortOrder::Other(other.into())),
         _ => None,
     };
     match key {
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#animation-sort_2c_30bd_30fc_30c8_9806_5e8f:1
-        "animation-sort" => shell.animation_sort = order,
+        "animation-sort" => {
+            reading.animation_sort = order.clone();
+            shell.animation_sort = order;
+        }
         "collision-sort" => shell.collision_sort = order,
         _ => {}
     }

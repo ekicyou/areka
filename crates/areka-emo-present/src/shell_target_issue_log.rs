@@ -86,7 +86,7 @@ pub(crate) fn log_nest_issue(issue: &NestIssue, shell: Option<&str>) {
     }
 }
 
-/// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern・知らない sort）を 1 件 1 行の
+/// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern）を 1 件 1 行の
 /// `warn!` にする。描かないメソッドの pattern と同じ pattern の循環は、描かない 1 行に寄せる。
 pub(crate) fn log_shape_issues(issues: &[ShapeIssue], shell: Option<&str>) {
     let undrawn: BTreeSet<(u32, u32, u32)> = issues
@@ -103,11 +103,6 @@ pub(crate) fn log_shape_issues(issues: &[ShapeIssue], shell: Option<&str>) {
         .collect();
     for issue in issues {
         match issue {
-            ShapeIssue::UnknownAnimationSort { value } => tracing::warn!(
-                target: TARGET,
-                value = value.as_str(),
-                "shell: animation-sort の値が ascend／descend でないので descend として組む"
-            ),
             ShapeIssue::Cycle {
                 surface,
                 animation,

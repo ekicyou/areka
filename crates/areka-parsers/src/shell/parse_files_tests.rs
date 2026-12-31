@@ -427,3 +427,27 @@ fn animation_sort_is_the_value_of_the_last_text_that_writes_it() {
         );
     }
 }
+
+#[test]
+fn an_unknown_animation_sort_is_one_issue_of_each_text_that_ends_with_it() {
+    let texts = [
+        "animation-sort,sideways\n",
+        "surface0\n{\n}\n",
+        "animation-sort,\n",
+        "animation-sort,zigzag\nanimation-sort,ascend\n",
+        "animation-sort,sideways\ndescript\n{\nanimation-sort,zigzag\n}\n",
+        "surface1\n{\n}\n",
+    ];
+    let unknown = |file, value: &str| FileIssue {
+        file,
+        issue: ShellIssue::UnknownAnimationSort {
+            value: value.into(),
+        },
+    };
+    let text = parse_files(texts);
+    assert_eq!(text.issues, [unknown(0, "sideways"), unknown(4, "zigzag")]);
+    assert_eq!(
+        text.shell.animation_sort,
+        Some(SortOrder::Other("zigzag".into()))
+    );
+}

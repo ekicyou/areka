@@ -616,9 +616,7 @@ fn load_shell_target_with(
             log_nest_issue(issue, None);
         }
         let shapes = target.world.as_ref().map(shape_issues).unwrap_or_default();
-        let own_shapes = shapes
-            .iter()
-            .filter(|issue| shape_surface(issue).is_none_or(own));
+        let own_shapes = shapes.iter().filter(|issue| own(shape_surface(issue)));
         log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>(), None);
         digit_image::log_surfaces_over_images(&unused);
         log_box_issues(&target.box_report.issues, traced_lenders, &target.lent.0);

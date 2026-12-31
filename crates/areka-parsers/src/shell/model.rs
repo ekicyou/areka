@@ -41,7 +41,7 @@ pub enum SortOrder {
     Ascend,
     /// 降順（`descend`）。
     Descend,
-    /// 上の 2 つでない空でない値の原文（転記層は黙って落とさない・扱いと知らせは下流）。
+    /// 上の 2 つでない空でない値の原文（転記層は黙って落とさない・扱いは下流）。
     Other(Box<str>),
 }
 
@@ -630,6 +630,8 @@ pub enum ShellIssue {
     },
     /// `version` の値が 0・1 でないので 0 として読んだ。`text` は descript の行の原文。
     VersionUnreadable { text: String },
+    /// `animation-sort` の値が `ascend`／`descend` でないので `descend` として組む。`value` は値の原文。
+    UnknownAnimationSort { value: String },
 }
 
 /// 崩れの名指しに使う行: ブレスの見出しと行の原文。
@@ -704,7 +706,8 @@ impl ShellIssue {
             | ShellIssue::WaitClamped { .. }
             | ShellIssue::MixedFormats { .. }
             | ShellIssue::VersionMismatch { .. }
-            | ShellIssue::VersionUnreadable { .. } => tracing::Level::WARN,
+            | ShellIssue::VersionUnreadable { .. }
+            | ShellIssue::UnknownAnimationSort { .. } => tracing::Level::WARN,
         }
     }
 
@@ -866,6 +869,9 @@ impl ShellIssue {
             ),
             ShellIssue::VersionUnreadable { text } => format!(
                 "shell: {file} の descript の `{text}` は version の値が 0・1 でないので 0 として読んだ"
+            ),
+            ShellIssue::UnknownAnimationSort { value } => format!(
+                "shell: {file} の animation-sort の値 `{value}` が ascend／descend でないので descend として組む"
             ),
         }
     }

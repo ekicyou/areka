@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use areka_emo_atlas::AtlasTable;
-use areka_parsers::shell::parse;
+use areka_parsers::shell::{ShellIssue, parse, parse_all};
 
 use super::{ShapeIssue, shape_issues};
 use crate::Composer;
@@ -161,16 +161,15 @@ const UNKNOWN_SORT: &str = "charset,UTF-8\r\nanimation-sort,sideways\r\n\
     animation0.interval,bind\r\nanimation0.pattern0,overlay,20,0,0,0\r\n}\r\n\
     surface20\r\n{\r\nelement0,overlay,part.png,0,0\r\n}\r\n";
 
-/// 知らない `animation-sort` は面がいくつあっても原文つきで 1 件だけ返る。
+/// 知らない `animation-sort` は読みの崩れとして 1 件だけ返り、面の表の形の誤りには入らない。
 #[test]
-fn unknown_animation_sort_is_one_issue() {
-    let world = EmoWorld::build(&parse(UNKNOWN_SORT));
-    assert_eq!(
-        shape_issues(&world),
-        vec![ShapeIssue::UnknownAnimationSort {
-            value: "sideways".to_string(),
-        }]
-    );
+fn unknown_animation_sort_is_an_issue_of_the_text_and_not_of_the_shape() {
+    let text = parse_all(UNKNOWN_SORT);
+    let unknown = ShellIssue::UnknownAnimationSort {
+        value: "sideways".to_string(),
+    };
+    assert_eq!(text.issues.iter().filter(|i| **i == unknown).count(), 1);
+    assert_eq!(shape_issues(&EmoWorld::build(&text.shell)), vec![]);
 }
 
 /// 知らない `animation-sort` の面を何度組んでも warn は出ず、知らせは debug に留まり、絵は毎回同じ。

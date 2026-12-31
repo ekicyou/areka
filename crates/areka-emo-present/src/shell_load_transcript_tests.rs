@@ -584,6 +584,7 @@ level=ERROR message=shell: surfaces.txt のブレス `surface2-9000` の範囲 `
 level=WARN message=shell: surfaces.txt のブレス `sakura.surface.alias` の `abc` は番号が読めないので飛ばした
 level=WARN message=shell: surfaces.txt のブレス `sakura.surface.alias` の `abc` は番号が読めないので飛ばした
 level=WARN message=shell: surfaces.txt の 61 行目のブレス `surface3` が終わりまで閉じていないので中身を読まない
+level=WARN message=shell: surfaces.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む
 level=WARN message=shell: 絵に添えてある .pna を使わずに表示する shell_dir=<dir> ignored_pna=1
 level=DEBUG message=shell: element0 が在るため面の画像を土台に使わなかった surface_id=0 file="surface0.png"
 level=WARN message=shell: コマの相手の面が宣言も画像も無い（描かずに続行） surface_id=0 target=777
@@ -592,7 +593,6 @@ level=ERROR message=shell: shell bake で脱落した element error=bake: decode
 level=ERROR message=shell: shell bake で脱落した element error=bake: decode failed: decode: file not found: <dir>\missing.png
 level=WARN message=shell: element定義が指したサーフェスが無いので置かない surface=0 element=4 target="888"
 level=WARN message=shell: element定義の参照が循環するので、先祖へ戻る参照を置かない surface=0 element=5 target=0
-level=WARN message=shell: animation-sort の値が ascend／descend でないので descend として組む value="sideways"
 level=WARN message=shell: areka が描けない描画メソッドの pattern を描かない surface_id=0 animation_id=1 pattern=0 method="auto"
 level=WARN message=shell: size の無い balloon.*ブレスを採らない name="大きさ無し"
 level=WARN message=shell: 子として置かれたサーフェスの箱は親の中に置かない parent=0 child=0 name="札"
