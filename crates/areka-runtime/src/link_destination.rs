@@ -5,14 +5,14 @@
 //! 台本からの取り出しの両方がこの関数だけを呼ぶ。
 //!
 //! World・fs・OS・環境変数・記録のどれにも触れない。相対パスの解決・
-//! 環境変数の展開・`mailto:` の付け足しは行わず、書かれた綴りのまま持つ（解決は opener）。
+//! 環境変数の展開・`mailto:` の付け足しは行わず、書かれた綴りのまま持つ（解決は `areka-session` の opener）。
 //! `\![open,readme]` は対象外（`None`）で、説明書は受け口が先に拾う。
 
 use areka_parsers::sakura::{Instruction, JUMP_TAG_CARRIER};
 
 /// 開く系の種類（記録の欄 `kind`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OpenKind {
+pub enum OpenKind {
     Url,
     File,
     Folder,
@@ -22,7 +22,7 @@ pub(crate) enum OpenKind {
 
 impl OpenKind {
     /// 記録の欄 `kind` の値（"url" | "file" | "folder" | "mail" | "editor"）。
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             OpenKind::Url => "url",
             OpenKind::File => "file",
@@ -41,7 +41,7 @@ pub enum Store {
     Shell,
 }
 
-/// 書かれた綴りのままの行き先（解決は opener が行う）。変種は「解決の規則」ごとに分ける。
+/// 書かれた綴りのままの行き先（解決は `areka-session` の opener が行う）。変種は「解決の規則」ごとに分ける。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// そのまま OS へ。
@@ -62,7 +62,7 @@ pub enum Target {
 
 impl Target {
     /// 行き先の種類。
-    pub(crate) fn kind(&self) -> OpenKind {
+    pub fn kind(&self) -> OpenKind {
         match self {
             Target::Url(_) => OpenKind::Url,
             Target::Mail(_) => OpenKind::Mail,
@@ -85,7 +85,7 @@ pub struct Destination {
 
 /// 断りの理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Rejection {
+pub enum Rejection {
     /// 引数が無い・空。
     MissingArgument,
     /// `\j[ID]` の ID が `http(s)://`・`file:///`・`mailto:` のどれでもない。
@@ -96,7 +96,7 @@ pub(crate) enum Rejection {
 
 /// 断られた開く系のタグ。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Rejected {
+pub struct Rejected {
     /// 元のタグの組み直した綴り。
     pub tag: String,
     pub reason: Rejection,
@@ -106,7 +106,7 @@ pub(crate) struct Rejected {
 const NAME_OPEN: &str = "open";
 
 /// 前置きを大文字小文字を区別せずに剥がす。
-fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+pub(crate) fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     // 前置きは ASCII だけなので、バイト数で切ってよい（境界が文字の途中なら get が None）。
     let head = s.get(..prefix.len())?;
     head.eq_ignore_ascii_case(prefix)
@@ -116,10 +116,7 @@ fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
 /// 開く系でなければ None。受け口と行き先の取り出しの唯一の規則。
 ///
 /// `name`・`args` は汎用の運び手の中身（`args[0]` が第 1 引数）。どんな入力でも panic しない。
-pub(crate) fn classify<S: AsRef<str>>(
-    name: &str,
-    args: &[S],
-) -> Option<Result<Destination, Rejected>> {
+pub fn classify<S: AsRef<str>>(name: &str, args: &[S]) -> Option<Result<Destination, Rejected>> {
     let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
     if name == JUMP_TAG_CARRIER {
         let tag = format!("\\j[{}]", args.join(","));
@@ -191,7 +188,7 @@ pub(crate) fn classify<S: AsRef<str>>(
 /// 説明書のリンクとして開いてよい行き先（`http://`・`https://`・`mailto:`）か。それ以外は None。
 ///
 /// 前置きは大文字小文字を区別しない。台本の `\j[ID]` と説明書のリンクの両方がここを通る。
-pub(crate) fn classify_link(url: &str) -> Option<Target> {
+pub fn classify_link(url: &str) -> Option<Target> {
     if strip_prefix_ci(url, "http://").is_some() || strip_prefix_ci(url, "https://").is_some() {
         Some(Target::Url(url.to_owned()))
     } else if strip_prefix_ci(url, "mailto:").is_some() {
@@ -229,9 +226,7 @@ fn classify_jump(id: &str, tag: String) -> Result<Destination, Rejected> {
 
 /// 台本の文字列から、開く系の行き先を現れた順に返す（断られるものは含めない）。
 /// 汎用コマンドを順に [`classify`] へ通すだけの 1 回の線形走査。
-// 本番の呼び手はまだ無い（後続の機能が足す）＝それまでテストだけが呼ぶ。
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn link_destinations(script: &str) -> Vec<Destination> {
+pub fn link_destinations(script: &str) -> Vec<Destination> {
     areka_parsers::sakura::parse(script)
         .into_iter()
         .filter_map(|ins| match ins {
@@ -242,5 +237,5 @@ pub(crate) fn link_destinations(script: &str) -> Vec<Destination> {
 }
 
 #[cfg(test)]
-#[path = "destination_tests.rs"]
+#[path = "link_destination_tests.rs"]
 mod tests;
