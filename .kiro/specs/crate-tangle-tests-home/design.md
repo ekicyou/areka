@@ -407,6 +407,7 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 | `MinimalGhost` | session | areka-session の `#[cfg(test)]` | — |
 | `put_ghost`・`tree`・`junction`・`hold`・`unwritable`・`writable` | 本体 | 本体の `file_tree_test_support.rs` | — |
 | `save_scope`・`read_back`・`publisher_of`・`routes` | 本体 | 本体の `memory_test_support.rs` | — |
+| `remember_shell` | 本体 | `shared_shell_users_memory_tests.rs` に残し、`pub(crate)` に広げる | — |
 | `resolve_boot_from`・`no_pick` | 本体 | 本体の `cli/parse_boot_config_test_support.rs` | — |
 | `play_into` | 本体 | 本体の `seat_cues_test_support.rs` | — |
 | `ghost_a`・`ghost_b`・`lap_rig`・`ask`・`scripted_inputs`・`systems_lens` ほか `ghost_session_switch_tests.rs` の中の支え | 本体 | 今のファイルに残す | — |
@@ -431,7 +432,7 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 - 落ちの報告は、areka-session の `crash_report_tests.rs` と同じ形で本体にも 1 本置く。中身は areka-runtime の `crash_report_test_support` を指す。
 - 相対の道で開くファイルは `env!("CARGO_MANIFEST_DIR")` から作られている。移した先で深さが変わる `include_str!` の道だけを直す。
 - `alloc_idle_tests.rs` の `site_line` は、呼び出しの列から自分のクレートの仕掛けを `areka::_` の綴りで除く。移した先では `areka_session::_` に替える。変わるのは、失敗したときに出す文だけである。
-- 1 ファイル 1,000 行の目安に近いファイル（`transition_judge_tests.rs` 999 行・`switch_finish_tests.rs` 986 行・`transition_judge.rs` 982 行）は、直した後の行数を確かめる。超えるときはテーマで兄弟のファイルへ分け、例外表へは足さない。
+- 1 ファイル 1,000 行の目安に近いファイル（`transition_judge_tests.rs` 999 行・`switch_finish_tests.rs` 986 行・`transition_judge.rs` 982 行）は、直した後の行数を確かめる。本番の `areka-runtime/src/frame/switch.rs` は 988 行あり、足すのはテストの宣言の行だけにして 1,000 行に収める。超えるときはテーマで兄弟のファイルへ分け、例外表へは足さない。
 
 ### 本体の置き場
 
@@ -463,7 +464,7 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 |---|---|---|
 | areka-placement | `alloc-count-kit` | — |
 | areka-runtime | — | — |
-| areka-session | `alloc-count-kit`・`dola`（`test-support`） | — |
+| areka-session | `alloc-count-kit`・`areka-emo-atlas`（`seated_frame_tests/` が使う）・`dola`（`test-support`） | — |
 | areka | `areka-interface`・`areka-runtime`・`areka-placement`（どれも `test-support`） | `areka-user-data`・`areka-emo-text`・`areka-shiori-client`・`areka-input` の `test-support` のうち、移した後のソースが名指さないもの |
 
 - areka-session の `areka-emo-text`・`areka-emo-compose` は、`[dependencies]` に `optional = true` で足す。`[dev-dependencies]` には今も在る。
