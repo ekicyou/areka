@@ -42,6 +42,8 @@ pub(crate) enum MenuOrigin {
     Window { entity: Entity, hwnd: HWND },
     /// 通知領域のアイコン（開いた時の窓の組の世代）。
     TrayIcon { windows_epoch: u64 },
+    /// 選択肢・アンカーのリンク。リンクやバルーンが消えても、開いたメニューは残す。
+    Link,
 }
 
 /// メニューを 1 枚出すための要求（右ボタンを離した時点の材料）。
@@ -60,40 +62,38 @@ impl MenuRequest {
     /// 開き元のゴーストがまだ同じか。
     ///
     /// アイコンの開き元は窓の見え方では死なない。世代はゴーストの終わり・切り替え・終了でだけ進む。
+    /// リンクの開き元は死なない。
     pub(crate) fn alive(&self, world: &World) -> bool {
         match self.origin {
             MenuOrigin::Window { entity, .. } => world.get::<WindowHandle>(entity).is_some(),
             MenuOrigin::TrayIcon { windows_epoch } => {
                 seat_windows_epoch(world, self.seat) == Some(windows_epoch)
             }
+            MenuOrigin::Link => true,
         }
     }
 
-    /// Windows の標準のメニューの持ち主の窓。アイコンからはタスクバーのボタンの窓。
+    /// Windows の標準のメニューの持ち主の窓。アイコンとリンクからはタスクバーのボタンの窓。
     pub(crate) fn owner(&self, world: &mut World) -> Option<HWND> {
         match self.origin {
             MenuOrigin::Window { hwnd, .. } => Some(hwnd),
-            MenuOrigin::TrayIcon { .. } => world
-                .query_filtered::<&WindowHandle, With<TaskbarButtonWindow>>()
-                .iter(world)
-                .next()
-                .map(|handle| crate::handle_from_raw(handle.as_raw())),
+            MenuOrigin::TrayIcon { .. } | MenuOrigin::Link => taskbar_button_hwnd(world),
         }
     }
 
-    /// 開き元の窓の entity（アイコンなら無し）。
+    /// 開き元の窓の entity（アイコンとリンクなら無し）。
     pub(crate) fn window_entity(&self) -> Option<Entity> {
         match self.origin {
             MenuOrigin::Window { entity, .. } => Some(entity),
-            MenuOrigin::TrayIcon { .. } => None,
+            MenuOrigin::TrayIcon { .. } | MenuOrigin::Link => None,
         }
     }
 
-    /// 問い合わせる表示可否の名前。アイコンからは抑止を当てないので問わない。
+    /// 問い合わせる表示可否の名前。アイコンとリンクからは抑止を当てないので問わない。
     fn visible_resource(&self) -> Option<ResourceId> {
         match self.origin {
             MenuOrigin::Window { .. } => Some(captions::visible_resource_for(self.scope)),
-            MenuOrigin::TrayIcon { .. } => None,
+            MenuOrigin::TrayIcon { .. } | MenuOrigin::Link => None,
         }
     }
 
@@ -102,8 +102,18 @@ impl MenuRequest {
         match self.origin {
             MenuOrigin::Window { .. } => None,
             MenuOrigin::TrayIcon { .. } => Some("tray_icon"),
+            MenuOrigin::Link => Some("link"),
         }
     }
+}
+
+/// タスクバーのボタンの窓のハンドル。
+pub(crate) fn taskbar_button_hwnd(world: &mut World) -> Option<HWND> {
+    world
+        .query_filtered::<&WindowHandle, With<TaskbarButtonWindow>>()
+        .iter(world)
+        .next()
+        .map(|handle| crate::handle_from_raw(handle.as_raw()))
 }
 
 /// 表示が 1 枚だけであることを保つ旗の持ち主。
@@ -503,7 +513,7 @@ pub(crate) type ShowResult = std::result::Result<Option<u32>, win32::ShowError>;
 
 /// 表示のタスク（UI スレッドの実行器に載る）。メニューを出し、閉じた後に動作を 1 回だけ行う。
 ///
-/// 中身は [`run_show`] を本番の表示関数（[`win32::show`]）で呼ぶだけで、途中で待つ点は無い。
+/// 中身は [`run_show`] を本番の表示関数（[`show_function`]）で呼ぶだけで、途中で待つ点は無い。
 /// 旗の持ち主はこのタスクが抱えるので、1 度も進まないまま捨てられても旗は降りる。
 async fn show_task(
     outer: Weak<RefCell<EcsWorld>>,
@@ -517,11 +527,20 @@ async fn show_task(
         plan,
         guard,
     };
-    run_show(&outer, ready, owner, win32::show);
+    let show = show_function(ready.request.origin);
+    run_show(&outer, ready, owner, show);
+}
+
+/// 本番の表示関数。リンクの持ち主は見えない窓なので、閉じた後に前面を戻す。
+fn show_function(origin: MenuOrigin) -> fn(HWND, (i32, i32), &MenuPlan) -> ShowResult {
+    match origin {
+        MenuOrigin::Link => win32::show_and_return_foreground,
+        MenuOrigin::Window { .. } | MenuOrigin::TrayIcon { .. } => win32::show,
+    }
 }
 
 /// メニュー 1 枚分の仕事: 表示（[`display`]）→ 後始末と動作（[`finish`]）。表示の関数は引数で
-/// 受ける（本番は [`win32::show`]。テストは OS のメニューを出さずに結果だけを返す閉包を渡す）。
+/// 受ける（本番は [`show_function`]。テストは OS のメニューを出さずに結果だけを返す閉包を渡す）。
 ///
 /// 旗の持ち主はこの関数の終わりまで生きているので、表示中の印は動作が終わるまで立っている。
 /// 途中で戻る経路が増えても、降ろすのは持ち主の `Drop` なので降ろし忘れは起きない。
@@ -665,7 +684,7 @@ pub(crate) fn record_result(
                     event = "menu_selected",
                     scope = scope,
                     origin = origin,
-                    frame = ?frame,
+                    frame = frame.map(tracing::field::debug),
                     id = id,
                     "[menu] selected"
                 );

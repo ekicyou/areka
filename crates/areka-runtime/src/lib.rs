@@ -43,6 +43,8 @@ pub mod impact_table;
 pub mod last_skin;
 /// 層の間の知らせの取り出しの段を回す関数と系。
 pub mod layer_notice_drain;
+pub mod link_destination;
+pub mod link_text;
 /// `\![set,scaling]`・`\![set,alpha]` の引数の読み。
 pub mod look_cue_args;
 pub mod move_cue;

@@ -2,10 +2,12 @@
 --dead-code
 --filter
   AppendMenuW
+  CF_UNICODETEXT
   CLSCTX_INPROC_SERVER
   COINIT_APARTMENTTHREADED
   COINIT_MULTITHREADED
   ClientToScreen
+  CloseClipboard
   CoCreateInstance
   CoInitializeEx
   CoTaskMemFree
@@ -17,6 +19,7 @@
   E_ACCESSDENIED
   E_FAIL
   E_POINTER
+  EmptyClipboard
   FILEOPENDIALOGOPTIONS
   FOS_DONTADDTORECENT
   FOS_FORCEFILESYSTEM
@@ -24,7 +27,9 @@
   FOS_PICKFOLDERS
   FileOpenDialog
   GENERIC_READ
+  GMEM_MOVEABLE
   GUID_WICPixelFormat32bppRGBA
+  GetForegroundWindow
   GetLastError
   GetMenuItemCount
   GetMenuItemID
@@ -34,6 +39,10 @@
   GetOpenFileNameW
   GetSubMenu
   GetSystemMetricsForDpi
+  GlobalAlloc
+  GlobalFree
+  GlobalLock
+  GlobalUnlock
   HMENU
   HWND
   ICON_BIG
@@ -61,19 +70,25 @@
   MF_SEPARATOR
   MF_STRING
   MF_UNCHECKED
+  MSG
   OFN_EXPLORER
   OFN_FILEMUSTEXIST
   OFN_HIDEREADONLY
   OFN_NOCHANGEDIR
   OFN_PATHMUSTEXIST
   OPENFILENAMEW
+  OpenClipboard
+  PM_REMOVE
   POINT
+  PeekMessageW
   PostMessageW
+  PostQuitMessage
   SIGDN_FILESYSPATH
   SM_CXICON
   SM_CXSMICON
   SM_CYICON
   SM_CYSMICON
+  SetClipboardData
   SetForegroundWindow
   SetLastError
   TPM_LEFTALIGN
@@ -84,7 +99,10 @@
   WICBitmapDitherTypeNone
   WICBitmapPaletteTypeCustom
   WICDecodeMetadataCacheOnDemand
+  WM_LBUTTONDBLCLK
+  WM_LBUTTONDOWN
   WM_NULL
+  WM_QUIT
   WM_SETICON
   WS_EX_APPWINDOW
   WS_EX_NOACTIVATE

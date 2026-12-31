@@ -77,3 +77,11 @@ param,Eye:: Left:: Blink,0
 - 読み込みの入口は `areka-emo-present/src/shell_target.rs` の `load_shell_target_from(ShellSource, …)`。`ShellSource` に、相手を探す口（`ShellLocator`）が入る。
 - 合成シェルは、相手がパペットのシェルのときを扱っていない。借りられないと記録するか、絵として借りるかを、要件で決める。
 - 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。
+
+## 申し送り（`nicxlive-rs` より・2027-01-01）
+
+根拠は `.kiro/specs/completed/nicxlive-rs/tasks.md` の Implementation Notes（括弧の中は項の番号）。
+
+- **読み込めないファイルが在る**: `uuid` の欄が無いノードかパラメータを持つファイル（6.7・9.2）と、自動の動きの sine を普通の形（`"axis":0,"range":[..]`）で持つファイル（7.3）は、上流の読み込みが失敗する。sine の方は上流の誤り（`core/automation/package.cpp` が `range` を `axis` の欄から読む）で、直していない。利用者へどう伝えるかを決める。
+- **スレッド**: 全部のパペットを、同じ 1 本のスレッドで読んで進める。別のスレッドから作ると `OtherThread` で断られる。
+- **2 体のときの時間**（7.6）: 描く前の Tick と取り出しだけで、2 体の 95% の値が 19.8 ミリ秒だった。60 fps の 1 フレーム（16.7 ミリ秒）を超える。

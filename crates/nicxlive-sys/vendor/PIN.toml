@@ -1,0 +1,10 @@
+# Written by tools/nicxlive-vendor.ps1 -Update. Do not edit by hand.
+[nicxlive]
+url = "https://github.com/nijigenerate/nicxlive"
+commit = "b406be421253b13792c6d5b8e4af2347d5fc9931"
+date = "2026-12-19"
+
+[boost]
+version = "1.90.0"
+url = "https://github.com/boostorg/boost/releases/download/boost-1.90.0/boost-1.90.0-b2-nodocs.tar.xz"
+sha256 = "9e6bee9ab529fb2b0733049692d57d10a72202af085e553539a05b4204211a6f"

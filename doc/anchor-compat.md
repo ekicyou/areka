@@ -114,7 +114,7 @@
 | `anchor-style-canon`（見た目の作者指定） | 2.1 の 8・9 を差し替える。下線を決めている 1 か所（`state_decoration.rs` の `push_current_style`＝アンカーが開いている間、見た目の写しに下線を立てる）を、`anchor.style` の解決に置き換える。`\f[anchor*]` 16 項目・`\f[anchor.font.color]`・descript の `anchor.*` 族の意味付け、訪問済みの記録、縦書きの下線の位置の決め直しを持つ。それまで、これらの指定は受け取って保持するだけ（`ActorTextState::unowned_vocab`） |
 | `range-choice-tag`（`\__q` の範囲の選択肢） | 開きから閉じまでの文字を 1 つの範囲にする記録（`state_anchor.rs`）と、選択肢とアンカーが種類違いで並ぶ共通の範囲の列（`ChoiceSpan` の `kind`＝`SpanKind`）の上に乗る。開きと閉じの対応の判定（`pair_anchors`）、崩れた形と別の場所へ書いた文字の扱い（2.1 の 2a〜2c・2.2 の D-1・D-2）を揃えるかどうかは、その spec で決める |
 | `balloon-link-hover`（`OnAnchorHover`・行き先の説明） | 当たりの行（`ChoiceHitRow`）が種類・ID・範囲の文字・引数を持つので、アンカーの上にマウスがあることと、イベントに載せる材料をそこから読める。ホバーの判定の順（2.1 の 7）と Reference0 の文字の決め（2.1 の 10）を共有する |
-| `link-context-copy`（右クリックでの行き先のコピー） | 今は、右ボタンと中ボタンの押下をアンカーの選択にしない（普通のバルーンは `on_balloon_pointer_pressed` が左ボタンだけを受ける。箱は `shell_box_handler_tests.rs` の `right_press_on_box_anchor_is_not_a_selection`）。右クリックの入口を足すときは、同じ当たりの行（種類・ID・引数・範囲の文字）を読む |
+| `link-context-copy`（右クリックでの行き先のコピー） | 着地済み。右ボタンと中ボタンの押下は、今もアンカーの選択にしない。右ボタンを押したリンクは `areka-input` の `link_press.rs`（`PressedLink`）が控え、同じリンクの上で離すと、当たりの行（種類・ID・引数・範囲の文字）から `areka-runtime` の `link_text.rs` がコピーする文字列を決める。箱のリンクの上で始まった右クリックでは、マウスのイベントをゴーストへ送らない |
 
 4 本が前提にしてよいもの:
 

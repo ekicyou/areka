@@ -24,6 +24,8 @@ accepted = [
     "BSD-3-Clause",
     "Unicode-3.0",
     "ISC",
+    "BSD-2-Clause",
+    "BSL-1.0",
 ]
 
 [symphonia]
@@ -58,3 +60,131 @@ accepted = ["MPL-2.0"]
 
 [symphonia-metadata]
 accepted = ["MPL-2.0"]
+
+[nicxlive-sys]
+accepted = ["HPND-sell-variant"]
+
+# nicxlive-sys が同梱する物のライセンスの全文。既定の走査は stb_image の表示を拾わないので、ファイルを指す。
+# checksum が合わないと、cargo about は警告を 1 行出すだけで既定の走査へ戻り、終了コードは 0 のままになる。
+# nicxlive-core の nijilive-shallow-texture.txt は nicxlive.txt と、phobos-source-c-string.txt は
+# phobos-cstring-source.txt と同じ中身なので、同じ全文が重ならないように書かない。
+# start か end を書いたファイルの checksum は、ファイル全体でなく、切り出した範囲の SHA-256。
+[nicxlive-sys.clarify]
+license = "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant"
+
+[[nicxlive-sys.clarify.files]]
+path = "LICENSE-MIT"
+license = "MIT"
+checksum = "a79a40c9e279f4e976ae305c0f2e320146abd0741c53065dffa637bd2631f957"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive.txt"
+license = "BSD-2-Clause"
+checksum = "67b9e131c694cb3af3dc7d055b951c11ff71a9273d668431e7d2600b7764767c"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/imagefmt.txt"
+license = "BSD-2-Clause"
+checksum = "24e953488e84593a0838029fe8965d76b7715790c2141b176409c4d019a8addd"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/boost.txt"
+license = "BSL-1.0"
+checksum = "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/boost-hp-sgi.txt"
+license = "HPND-sell-variant"
+checksum = "c1fcf8e1a70bc9e7cd3fe41763f961e12682f810fcf1b1fdfca87653544377da"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/mir-algorithm.txt"
+license = "Apache-2.0"
+checksum = "31c96a59ec78f36b5ec22523885223361ab38af6fb56a9132eed53e6ce410e70"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/fghj.txt"
+license = "BSL-1.0"
+checksum = "f4aa427d33f0a372ba4661c90193de5ab470abbc898a1cabad629b838e8b14f3"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/stb_image.txt"
+license = "MIT"
+checksum = "a2b2ac36ab75d1e1215aadef5e79f7cdcf2c3559bc18913d7fca3b625e728804"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/druntime-array-errors.txt"
+license = "BSL-1.0"
+checksum = "63a94f93813afd41b9ec7cbe6202a0bac7f42dc7df84a24f45ebbeb983aaf31f"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/druntime-associative-array.txt"
+license = "BSL-1.0"
+checksum = "94cfcc9e213315e86dfe8a7d2cd20e7bca73250e9dbd5a2566bff99fca7ab998"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/druntime-string-hash.txt"
+license = "BSL-1.0"
+checksum = "b61a6c9eee0020d10487c20cb42187207de5b555ed6e995671b7f6417f818d16"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/druntime-thread-exceptions.txt"
+license = "BSL-1.0"
+checksum = "166ab95b1a676050301b91766fb0c61583aa318059f0b61e8d42a8ef738e3326"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/druntime-throwable.txt"
+license = "BSL-1.0"
+checksum = "914f244a3f515ef1629dc01e7f8bdc0106eb236f71c532ee680be5dccde4394a"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/inmath-transform-source.txt"
+license = "MIT"
+checksum = "eab39c1db22be192195e57cb2ba4a615a6797ecfda7b222da36f16726c25e1d4"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-binfmt-source.txt"
+license = "BSL-1.0"
+checksum = "f5dd9d673539c417768e7313eb05279faf7f9976d8d39e70936fdde1884727b1"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-cstring-source.txt"
+license = "BSL-1.0"
+checksum = "dbff1d7a6fafd9ac4ba8294aee39f3bb98f162c9e21b57fcf732426f5ad922f0"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-default-random.txt"
+license = "BSL-1.0"
+checksum = "dded09458511a939ff559d99825fbbb806c82e9af404bc08fce4b48feae3e335"
+end = "DEALINGS IN THE SOFTWARE."
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-default-random.txt"
+license = "BSD-3-Clause"
+checksum = "febd695a024775e95ea183a66945e183c54b28bde5520c46213f251a4c9ce30d"
+start = "MT19937 underlying algorithm notice:"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-file-write-source.txt"
+license = "BSL-1.0"
+checksum = "bcb571bde1ece4e63931461064864b6661f2b0e1e8733ba79cb8c8601814afa9"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-locale-case.txt"
+license = "BSL-1.0"
+checksum = "edc35e385d2630f4af62104f513d8f613505cf8944cd1c09298e99eea7c229cd"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-psd-file.txt"
+license = "BSL-1.0"
+checksum = "f286a501b6790c3b9c1fe2e8352ae6e5a2cb6e1ed6237559e2fd3768bc7f4d59"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-stdio.txt"
+license = "BSL-1.0"
+checksum = "6069a03eab94840e4561c0648bfd5be5ec92059adc30615c79e7a80170808fd9"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-unicode.txt"
+license = "BSL-1.0"
+checksum = "4765470ea84006b248fe000ac2966d12f72b1535664e6461837ad074f19af9e5"

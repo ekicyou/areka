@@ -44,13 +44,13 @@ pub enum HandshakeError {
 ///
 /// [`IpcError`] が担う transport（wire timeout・送出失敗・framing 破損）とは別クラスの、
 /// SHIORI/3.0 応答そのものの意味論的失敗を表す。malformed な応答（status 行欠落など）と
-/// SHIORI エラーステータス（400 / 500・`ErrorLevel` / `ErrorDescription` 付き）を区別保持する。
+/// エラーとして扱う応答を区別保持する。
 #[derive(thiserror::Error, Debug)]
 pub enum ShioriError {
     /// SHIORI/3.0 応答が規約に整合しない（status 行欠落等）。
     #[error("malformed SHIORI/3.0 response")]
     Parse,
-    /// SHIORI が非成功ステータスを返した（400 / 500）。
+    /// SHIORI が非成功ステータスを返した（400 / 500）。値を使わない `ErrorLevel` つきの応答もここへ来る。
     ///
     /// `error_level` / `error_description` は応答ヘッダ由来の付随情報で、
     /// 欠落し得るため `Option`。表示はあるものだけを括弧に添える（無ければ出さない）。

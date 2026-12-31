@@ -624,9 +624,11 @@ latest_id=12 missed=false
 2. データの行。`X-MCP-PassThru-` で始まる応答のヘッダ 1 つにつき、JSON の 1 行 `{"name":"<ヘッダの名前の全体>","value":"<値>"}`。応答に現れた順に並び、同じ名前が 2 つあれば 2 行になる。JSON の欄の並びは約束しない。
 3. `Script: <台本>` の行。台本が返ったときだけ付く。台本は翻訳の前のもの。
 
-- エラー応答とは、状態が 400 か 500 の応答と、`ErrorLevel` の付いた応答（状態が 200 でも）である。データの行は付くが、台本が入っていても再生されず、`Script: ` の行も付かない。`ErrorLevel` と `ErrorDescription` の中身は答えに入らないので、ログで読む。
+- エラー応答とは、状態が 400 か 500 の応答と、`ErrorLevel` の付いた応答のうち値を使わないもの（`Value` が無い・状態が 204・状態が 200 番台でない）である。データの行は付くが、台本が入っていても再生されず、`Script: ` の行も付かない。`ErrorLevel` と `ErrorDescription` の中身は答えに入らないので、`get_log`（`log_type=error`）で `shiori_error_response` を探す。
+- `Value` の在る 200 番台（204 を除く）の応答は、`ErrorLevel` が付いていても `OK:` で答え、台本を再生する（`Value` が空なら `the ghost returned no script.` と答える）。答えには `ErrorLevel` が付いていたことも、`ErrorLevel` と `ErrorDescription` の中身も入らない。`get_log`（`log_type=error`）で `shiori_reply_with_error_level` を探す。イベントの名前・`ErrorLevel`・`ErrorDescription` が全部同じ応答は、SHIORI を読み込み直すまで 2 度目からは DEBUG になり、`get_log` に出ない。覚えるのは 64 種類までで、それを超えた新しい中身は毎回 WARN で出る。
+- どちらの記録も名は `[SYSTEM]` なので、`get_log` に `ghost_name` を渡すと出ない。
 - SHIORI/2.x のゴーストでは `ErrorLevel` と `ErrorDescription` を読まない。エラー応答かどうかは状態だけで決まり、この 2 つの中身はログにも残らない。
-- 404 や 503 など、ほかの番号は `OK:` で答え、番号で伝える。
+- `ErrorLevel` の付かない 404 や 503 など、ほかの番号は `OK:` で答え、番号で伝える。
 - SHIORI4 のゴーストが負の状態を返すと、`NG:status=<負の番号> headers=0; the ghost returned an error.` になる。
 - データのヘッダかどうかは、大文字と小文字を区別せずに見分ける。答えの `name` は応答の綴りのままで、`value` は先頭の半角の空白とタブだけが落ちる。長さでは切られない。
 - 状態が 204 の応答からも、200 と同じにデータを読む。
