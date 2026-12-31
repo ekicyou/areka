@@ -569,7 +569,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | `startup_bootghost_chosen` | info | `folder`・`value` |
 | `startup_bootghost_skipped` | info。`InvalidName` と `NotFound` は warn | `value`・`reason`（`boot_target_given`／`invalid_name`／`not_found`）・`target` |
 | `startup_source_deleted`・`startup_source_delete_failed` | 今と同じ | 今と同じ |
-| `install_accept`・`install_refused`・`install_refused_no_ghost`・`install_failed`・`install_survivor`・`install_terms`・`install_terms_nested_skipped`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
+| `install_accept`・`install_refused`・`install_failed`・`install_survivor`・`install_terms`・`install_terms_nested_skipped`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
 
 ### 安全
 新しいパスは作らない。検証を終えた相対パスから先頭の 1 段を外すだけなので、外へ出る形にはならない。`bootghost` は 1 階層の名前だけを受け、置き場の目録にあるゴーストにしか当たらない。

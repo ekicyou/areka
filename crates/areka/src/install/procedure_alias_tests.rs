@@ -16,6 +16,7 @@ use super::procedure_test_support::{
     supplement_nar, with_terms,
 };
 use super::*;
+use crate::install::judge::FailureWord;
 use crate::install::worker::carry_record;
 use crate::session_tests::{events_named, tree, write_descript};
 

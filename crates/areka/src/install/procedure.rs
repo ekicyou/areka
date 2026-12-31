@@ -8,21 +8,14 @@
 
 use std::path::{Path, PathBuf};
 
-use areka_ghost::catalog_roots::{balloons_for, same_folder_name};
-use areka_nar::{
-    ElementKind, InstallKind, InstallManifest, InstallOutcome, IoPhase, NarArchive, NarError,
-    SkippedCompanion, SurvivingTree,
-};
+use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError, SkippedCompanion};
 
 use super::announce::{self, Closed};
-use super::destination::no_shell_root;
+use super::content::{Source, open_failed, run_content};
 pub(crate) use super::ends::ArchiveEnd;
-use super::ends::Miss;
-use super::judge::{
-    AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, alias_target_refused,
-    destination_of, failure_word, judge_accept, kind_word, refuse_refs,
-};
-use super::terms::{TermsNotice, find_terms, nested_terms};
+use super::ends::{ContentEnd, Miss};
+use super::judge::{GhostFacts, InstalledItem};
+use super::terms::TermsNotice;
 use super::{InstallOrder, InstallOrigin};
 use areka_session::alert::YesNo;
 
@@ -169,307 +162,38 @@ fn archive_steps(
     announce::begun(ports)?;
 
     // 読み取りと検査（1 バイトも書かない）。
-    let archive = match NarArchive::open(path) {
-        Ok(archive) => archive,
-        Err(error) => return fail_nar(ports, path, "open", &error).map(go_on),
+    let source = Source {
+        archive: path,
+        content: None,
     };
-    let manifest = archive.manifest();
-    let kind = manifest.kind;
-
-    // `accept` の照合（`install.txt` の内容だけで・展開の前に）。
-    let facts = ports.ghost_facts().ok_or(Closed)?;
-    let target_ghost = match judge_accept(manifest, &facts) {
-        AcceptVerdict::Accepted { target_ghost } => {
-            tracing::info!(
-                event = "install_accept",
-                archive = %path.display(),
-                verdict = "accepted",
-                accept = ?manifest.accept,
-                target_ghost = ?target_ghost,
-                "[install] 受け取ります"
-            );
-            target_ghost
-        }
-        AcceptVerdict::Refused { accept } => {
-            // 宛先違いは失敗ではない。
-            tracing::warn!(
-                event = "install_refused",
-                archive = %path.display(),
-                accept = %accept,
-                running = %facts.name,
-                "[install] 別のゴーストを指名した書庫なので断ります"
-            );
-            let refs = refuse_refs(&accept, manifest);
-            announce::missed(ports, &Miss::Refused { accept, refs })?;
-            return Ok(go_on(ArchiveEnd::Refused));
-        }
-        AcceptVerdict::AcceptMissing => {
-            return fail(
-                ports,
-                path,
-                Failure {
-                    kind: "AcceptMissing",
-                    phase: "accept",
-                    rolled_back: true,
-                    word: FailureWord::InvalidType,
-                    survivors: &[],
-                },
-            )
-            .map(go_on);
-        }
-    };
-
-    if let Some(end) = alias_step(ports, path, manifest, &facts, target_ghost.as_deref())? {
-        return Ok(go_on(end));
-    }
-
-    if no_shell_root(manifest, &facts.roots) {
-        return fail(
-            ports,
-            path,
-            Failure {
-                kind: "NoShellRoot",
-                phase: "destination",
-                rolled_back: true,
-                word: FailureWord::Unsupported,
-                survivors: &[],
-            },
-        )
-        .map(go_on);
-    }
-
-    // 利用条件（`OnInstallBegin` と照合の後・展開の前）。
-    if let Some(end) = terms_step(ports, path, &archive)? {
-        return Ok(go_on(end));
-    }
-    // 利用条件の答えを待つ間に、入れ先がエイリアスを指すジャンクションに替わることがある。
-    if let Some(end) = alias_step(ports, path, manifest, &facts, target_ghost.as_deref())? {
-        return Ok(go_on(end));
-    }
-
-    let result = match destination_of(manifest, &facts) {
-        Destination::RunningGhost => match ports.overwrite_running(archive, target_ghost.clone()) {
-            Overwritten::Ran(result) => result,
-            // その間に切り替わった＝もう起動中のゴーストではない。よそへ入れる。
-            Overwritten::NotRunning(archive) => ports
-                .install_elsewhere(&archive, target_ghost.as_deref())
-                .ok_or(Closed)?,
-            Overwritten::Closed => return Err(Closed),
+    let end = match NarArchive::open(path) {
+        Ok(archive) => run_content(&source, archive, ports)?,
+        Err(error) => ContentEnd::Missed {
+            name: None,
+            miss: open_failed(&source, &error),
         },
-        Destination::Elsewhere => ports
-            .install_elsewhere(&archive, target_ghost.as_deref())
-            .ok_or(Closed)?,
     };
-    let outcome = match result {
-        Ok(outcome) => outcome,
-        Err(error) => return fail_nar(ports, path, "install", &error).map(go_on),
+    let content = match end {
+        ContentEnd::Installed(content) => content,
+        ContentEnd::Missed { miss, .. } => {
+            announce::missed(ports, &miss)?;
+            let end = match miss {
+                Miss::Refused { .. } => ArchiveEnd::Refused,
+                Miss::Declined => ArchiveEnd::Declined,
+                Miss::Failed { word, .. } => ArchiveEnd::Failed(word),
+            };
+            return Ok((end, false));
+        }
     };
-
-    // 入れた物（識別子・名前・場所・並びは本体が先・同梱バルーンが後）。
-    let items = installed_items(&outcome, &facts);
-    tracing::info!(
-        event = "install_done",
-        archive = %path.display(),
-        kind = ?kind,
-        places = ?items.iter().map(|item| item.place.as_str()).collect::<Vec<_>>(),
-        "[install] 入れました"
-    );
-    ports.record(installed_record(kind, &outcome));
 
     // 締めの知らせ（応えが無いときだけ旧仕様へ続ける）。結果は一度受けておき、
     // 飛ばした同梱があれば「閉じた」でも警告を求めてから返す。
-    let closing = announce::completed(ports, &outcome.name, &items);
-    if !outcome.skipped.is_empty() {
-        let (title, body) = skipped_notice(path, &outcome.name, &items, &outcome.skipped);
+    let closing = announce::completed(ports, &content.name, &content.items);
+    if !content.skipped.is_empty() {
+        let (title, body) = skipped_notice(path, &content.name, &content.items, &content.skipped);
         ports.warn_skipped(&title, &body);
     }
-    Ok((ArchiveEnd::Installed(items), closing.is_err()))
-}
-
-fn go_on(end: ArchiveEnd) -> (ArchiveEnd, bool) {
-    (end, false)
-}
-
-/// 宛先が開発中のフォルダ（エイリアス）に当たるなら、書かずに断って `Failed` を返す。
-fn alias_step(
-    ports: &mut dyn InstallPorts,
-    path: &Path,
-    manifest: &InstallManifest,
-    facts: &GhostFacts,
-    target_ghost: Option<&str>,
-) -> Result<Option<ArchiveEnd>, Closed> {
-    let Some(dir) = alias_target_refused(manifest, facts) else {
-        return Ok(None);
-    };
-    tracing::warn!(
-        event = "install_alias_target_refused",
-        archive = %path.display(),
-        kind = ?manifest.kind,
-        ghost = ?target_ghost,
-        dir = %dir.display(),
-        "[install] 宛先が開発中のフォルダ（エイリアス）に当たるので、書き込まずに断ります"
-    );
-    let word = FailureWord::Unsupported;
-    announce::missed(
-        ports,
-        &Miss::Failed {
-            word,
-            rolled_back: true,
-        },
-    )?;
-    Ok(Some(ArchiveEnd::Failed(word)))
-}
-
-/// 利用条件を出し、拒否なら `OnGhostTermsDecline` だけを送って `Declined` を返す。
-/// 利用条件が無いか受諾なら None（展開へ進む）。
-fn terms_step(
-    ports: &mut dyn InstallPorts,
-    path: &Path,
-    archive: &NarArchive,
-) -> Result<Option<ArchiveEnd>, Closed> {
-    let nested = nested_terms(archive);
-    if !nested.is_empty() {
-        tracing::info!(
-            event = "install_terms_nested_skipped",
-            archive = %path.display(),
-            files = ?nested,
-            "[install] 同梱バルーンの中の利用条件は出しません"
-        );
-    }
-    let Some(notice) = find_terms(archive) else {
-        return Ok(None);
-    };
-    let title = format!("利用条件 - {}", archive.manifest().name);
-    let answer = ports.ask_terms(&title, &notice);
-    let archive = path.display();
-    match answer {
-        YesNo::Yes => {
-            tracing::info!(event = "install_terms", %archive, file = notice.file, answer = "accept", "[install] 利用条件が受諾されました");
-            announce::terms_accepted(ports)?;
-            return Ok(None);
-        }
-        YesNo::No => {
-            tracing::info!(event = "install_terms", %archive, file = notice.file, answer = "decline", "[install] 利用条件が拒否されました");
-        }
-        YesNo::Suppressed => {
-            tracing::warn!(event = "install_terms", %archive, file = notice.file, answer = "suppressed", "[install] 告知が抑止されているので、利用条件を拒否として扱います");
-        }
-        YesNo::Unavailable => {
-            tracing::error!(event = "install_terms", %archive, file = notice.file, answer = "unavailable", "[install] 利用条件の画面を出せなかったので、拒否として扱います");
-        }
-    }
-    announce::missed(ports, &Miss::Declined)?;
-    Ok(Some(ArchiveEnd::Declined))
-}
-
-/// 失敗 1 件の要約（`install_failed` の欄）。
-struct Failure<'a> {
-    /// `areka-nar` の失敗の種類の語（拒否は `RefuseReason::kind`・I/O は `Io`）。
-    kind: &'static str,
-    /// どの段で失敗したか。
-    phase: &'static str,
-    /// 宛先が元のままか（書く前の失敗は真）。
-    rolled_back: bool,
-    word: FailureWord,
-    survivors: &'a [SurvivingTree],
-}
-
-fn fail_nar(
-    ports: &mut dyn InstallPorts,
-    path: &Path,
-    stage: &'static str,
-    error: &NarError,
-) -> Result<ArchiveEnd, Closed> {
-    let failure = match error {
-        NarError::Refused { reason, .. } => Failure {
-            kind: reason.kind(),
-            phase: stage,
-            rolled_back: true,
-            word: failure_word(error),
-            survivors: &[],
-        },
-        NarError::Io {
-            phase,
-            rolled_back,
-            survivors,
-            ..
-        } => Failure {
-            kind: "Io",
-            phase: match phase {
-                IoPhase::Read => "read",
-                IoPhase::Stage => "stage",
-                IoPhase::Commit => "commit",
-                IoPhase::Rollback => "rollback",
-            },
-            rolled_back: *rolled_back,
-            word: failure_word(error),
-            survivors,
-        },
-    };
-    fail(ports, path, failure)
-}
-
-/// 失敗を記録し、`OnInstallFailure`（Reference0 は正典の語 1 つだけ）を送る。
-fn fail(
-    ports: &mut dyn InstallPorts,
-    path: &Path,
-    failure: Failure<'_>,
-) -> Result<ArchiveEnd, Closed> {
-    tracing::error!(
-        event = "install_failed",
-        archive = %path.display(),
-        kind = failure.kind,
-        phase = failure.phase,
-        rolled_back = failure.rolled_back,
-        word = failure.word.as_ref_str(),
-        "[install] 書庫を入れられませんでした"
-    );
-    for survivor in failure.survivors {
-        tracing::error!(
-            event = "install_survivor",
-            archive = %path.display(),
-            destination = %survivor.destination.display(),
-            kept_at = %survivor.path.display(),
-            "[install] 宛先を元へ戻せませんでした。元の中身は kept_at に残っていて、7 日で消えます"
-        );
-    }
-    announce::missed(
-        ports,
-        &Miss::Failed {
-            word: failure.word,
-            rolled_back: failure.rolled_back,
-        },
-    )?;
-    Ok(ArchiveEnd::Failed(failure.word))
-}
-
-/// 入れた物（識別子・名前・場所）。同梱バルーン（先頭より後のバルーン）の名前は、入れた
-/// ゴーストの中が先の目録（`<ゴースト>\balloon\<名>` の 2 段上がゴースト）の `name`。
-/// 目録に無い・名前が無ければ `areka-nar` の名前（フォルダ名）。
-fn installed_items(outcome: &InstallOutcome, facts: &GhostFacts) -> Vec<InstalledItem> {
-    outcome
-        .installed
-        .iter()
-        .enumerate()
-        .map(|(index, element)| {
-            let catalog_name = (index > 0 && element.kind == ElementKind::Balloon)
-                .then(|| {
-                    let folder = element.path.file_name()?.to_string_lossy();
-                    let ghost_dir = element.path.parent()?.parent()?;
-                    balloons_for(&facts.roots, ghost_dir)
-                        .listed
-                        .into_iter()
-                        .find(|entry| same_folder_name(&entry.identity.folder, &folder))
-                })
-                .flatten()
-                .and_then(|entry| entry.identity.name);
-            InstalledItem {
-                kind: kind_word(&element.kind),
-                name: catalog_name.unwrap_or_else(|| element.name.clone()),
-                place: element.path.display().to_string(),
-            }
-        })
-        .collect()
+    Ok((ArchiveEnd::Installed(content.items), closing.is_err()))
 }
 
 /// 警告のダイアログの題名と本文（純粋）。`skipped` は空でない。
@@ -506,28 +230,6 @@ fn skipped_notice(
         format!("インストールの警告 - {manifest_name}"),
         lines.join("\n"),
     )
-}
-
-/// 入れた後に覚えること。フォルダ名は本体（`installed` の先頭）の置き場の名前。
-fn installed_record(kind: InstallKind, outcome: &InstallOutcome) -> InstalledRecord {
-    let body = outcome.installed.first();
-    let folder = body
-        .and_then(|element| element.path.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let ghost_folder = match kind {
-        InstallKind::Ghost => Some(folder.clone()),
-        InstallKind::Shell | InstallKind::Supplement => {
-            body.and_then(|element| element.target_ghost.clone())
-        }
-        InstallKind::Balloon | InstallKind::FreeShell { .. } => None,
-    };
-    InstalledRecord {
-        kind,
-        object_name: outcome.name.clone(),
-        folder,
-        ghost_folder,
-    }
 }
 
 #[cfg(test)]

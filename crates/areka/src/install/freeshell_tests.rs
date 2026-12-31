@@ -7,7 +7,7 @@
 
 use areka_ghost::{Aliases, BasewareRoot, BasewareRoots, ShellAlias};
 use areka_interface::skin::SkinKind;
-use areka_nar::{InstallKind, InstallRequest};
+use areka_nar::{InstallKind, InstallRequest, IoPhase};
 use areka_runtime::shell_balloon_resolve::{
     LastInstalledShell, NotFoundReason, installed_for, resolve_skin_target, shell_candidates_in,
 };
@@ -23,6 +23,7 @@ use crate::file_drop::sort_drops;
 use crate::install::before_boot_ports::BootPorts;
 use crate::install::desk::place_last_installed;
 use crate::install::destination::{CatalogDestinations, install_into};
+use crate::install::judge::FailureWord;
 use crate::install::worker::carry_record;
 use crate::session_tests::{events_named, junction, tree, write_descript};
 
