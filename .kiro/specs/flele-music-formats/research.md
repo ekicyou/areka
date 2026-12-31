@@ -505,3 +505,21 @@ ffmpeg -f lavfi -i "$tone:s=8000" -t 0.1 -c:a pcm_s16be -write_id3v2 1 $tags -bi
 # tags.ogg の画像: METADATA_BLOCK_PICTURE は、FLAC の画像の塊（種類 3・image/png・16×16）を Base64 にした値
 ffmpeg -i tags.ogg -c copy -metadata:s:a "METADATA_BLOCK_PICTURE=$picture" -bitexact tags-with-art.ogg
 ```
+
+## 16. 実装の前の検証の記録（2026-12-31）
+
+Windows（x64）で、15 節の命令を ffmpeg 9.1（Gyan の full 版）で走らせ、できた検体を symphonia 0.6.1 だけの使い捨てのプログラムで読んだ。基準は `main` の `69fb9a8e7`。`flele` のコードは変えず、テストも走らせていない。
+
+| 見たこと | 結果 |
+|---|---|
+| 設計が名指す型・関数・テスト | 今も同じ形で在る。設計の後に `crates/flele` を変えたコミットは無い |
+| 検体の大きさ | 0.5 秒の ALAC と AIFF のままでは、合計が約 239,500 バイトになる。0.25 秒に縮めると約 223,100 バイト |
+| `tone.m4a` の長さ | `num_frames` は 46,080（6.1.1 では 45,124）。最後の枠の長さを縮めて書かない |
+| AAC の位相 | 1,024 フレームを飛ばすと 0 になる。6.1.1 と同じ |
+| 断片の M4A | `media_info().duration` は 0 |
+| 章つきの 2 つ | トラックは 2 本で、章は種類の無いトラック |
+| `video.mp4`・`two-audio.m4a` | 映像 1 本と音声 1 本、音声 2 本 |
+| `six.m4a`・`opus.mp4`・`ima4.aifc` | symphonia が断る |
+| ALAC・AIFF・μ-law・A-law の検体 | 最後まで読めた |
+
+`tone.m4a` に後ろの余分が 0 の `iTunSMPB`（和は 45,124）を付けても、長さ 46,080 とは合わない。この場合は `itunes_gap` に長さ 45,124 を直接渡して確かめる。M4A の長さを書き換える案は書き換える箱が増え、6.1.1 で検体を作る案は今の検体と版が分かれるので選ばなかった。

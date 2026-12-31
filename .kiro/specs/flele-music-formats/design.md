@@ -8,7 +8,7 @@
 
 **Impact**: 今の `SymphoniaReader` に形式ごとの分岐を足す。新しい読み手は作らない。公開の型と関数は足すだけで、今ある物は変えない。
 
-印: **〔測〕** は Linux で試作を動かして確かめたこと、**〔読〕** は symphonia 0.6.1 のソースを読んだこと、**〔推測〕** は確かめていないこと。**Windows では何も測っていない**。測った条件は `research.md` の 15 節に書いた。
+印: **〔測〕** は Linux で試作を動かして確かめたこと、**〔読〕** は symphonia 0.6.1 のソースを読んだこと、**〔推測〕** は確かめていないこと。Windows で測ったのは、ffmpeg 9.1 の検体を symphonia で最後まで読むことだけである（`research.md` の 16 節）。ほかの測った条件は同じ文書の 15 節に書いた。
 
 ### Goals
 
@@ -82,7 +82,7 @@ graph TB
 | Layer | Choice / Version | Role | Notes |
 |---|---|---|---|
 | デコード・タグ | symphonia 0.6.1 | AAC・ALAC・AIFF・MP4・ADTS・ID3 | 今ある依存の機能を足す |
-| 検体 | ffmpeg 9.1 | 検体を作る | 今の検体と同じ道具。試作は 6.1.1 |
+| 検体 | ffmpeg 9.1 | 検体を作る | 今の検体と同じ道具。設計の試作は 6.1.1 |
 
 ## File Structure Plan
 
@@ -172,7 +172,7 @@ crates/flele/
 | 6.3 | `iTunSMPB` の有無 | `symphonia_music_tests.rs` | Testing Strategy |
 | 6.4 | 断る物と鳴らす物 | `symphonia_music_tests.rs` | Testing Strategy |
 | 6.5 | 切った形のテスト | `mod_tests.rs` | 4.3 と同じ |
-| 6.6 | 検体の大きさ | 検体 | 合計の見込み 231,997 バイト |
+| 6.6 | 検体の大きさ | 検体 | 合計の見込み 約 223,100 バイト |
 | 6.7 | 実物の曲 | 開発者のタスク | 「開発者に頼むこと」 |
 | 6.8 | タグのテスト | `reader/tags_tests.rs`・`tags_tests.rs` | Testing Strategy |
 | 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7 | README | README | 「README」の節 |
@@ -280,7 +280,7 @@ AIFF の 1〜8 チャンネルと周波数は、今の `check_format` が見る�
 - **時間の単位**: symphonia は、M4A の時間の単位が周波数と同じときだけ `num_frames` を渡す〔読〕。無ければ「the time scale is not the sample rate」で断る。
 - **断片**: `media_info().duration` が 0 なら断片とみなす。索引（`sidx`）の在る物でも 0 だった〔測〕。
 - **`iTunSMPB`**: 生のタグ `com.apple.iTunes:iTunSMPB` を空白で区切り、2〜4 番目を 16 進数で読む。順に、前の余分・後ろの余分・元の長さである。公開されている iTunes の例は `00000840 000001CA 00000000003F31F6` で、3 つの和は 1,024 の倍数になる（出どころは `research.md`）。
-- **合う条件**: 元の長さが 0 でなく、`前の余分 + 元の長さ ≤ ファイルの長さ ≤ 前の余分 + 元の長さ + 後ろの余分`。ffmpeg は最後の枠の長さを縮めて書くので、等しいことは求めない。合わなければ、書かれていない扱いにする。余分が残るだけで、曲は鳴る。
+- **合う条件**: 元の長さが 0 でなく、`前の余分 + 元の長さ ≤ ファイルの長さ ≤ 前の余分 + 元の長さ + 後ろの余分`。ffmpeg 6.1.1 は最後の枠の長さを縮めて書き、9.1 は縮めない。どちらでも使えるように、等しいことは求めない。合わなければ、書かれていない扱いにする。余分が残るだけで、曲は鳴る。
 
 **HE-AAC**: ヘッダーに SBR と書かれた物は、symphonia がデコーダーを作るときに断る。AAC-LC の後ろに書き足した形は断られないので、M4A では、作ったデコーダーの周波数がトラックの周波数と違えば断る。比較は 1 つだけにする。無いと、鳴り始めてから「途中で読めなくなった」になる。
 
@@ -404,24 +404,24 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 
 ## 検体
 
-今の 117,153 バイトに、次の 20 個（114,844 バイト）を足す。合計の見込みは 231,997 バイトで、上限は 240,000 バイトである。大きさは ffmpeg 6.1.1 の値なので、9.1 で作り直すと変わることが在る。上限を超えそうなら、`alac.m4a` と `pcm.aiff` を 0.25 秒に縮める（約 17 KB 減る見込み）。
+今の 117,153 バイトに、次の 20 個（約 105,900 バイト）を足す。合計の見込みは約 223,100 バイトで、上限は 240,000 バイトである。大きさは、ffmpeg 9.1 の Windows の full 版で試作した値である。`tags.ogg` だけは、画像の無い形の 4,734 に、画像の分の約 200 を足した見込みである。`tone.m4a` の長さは 46,080 フレームになる（6.1.1 では 45,124）。
 
 | ファイル | バイト | 中身 |
 |---|---|---|
-| `tone.m4a` | 9,152 | 基準の音・44,100 Hz・AAC 64 kbps・題名 `tone` |
-| `tone.aac` | 8,489 | `tone.m4a` を ADTS に入れ替え |
-| `alac.m4a` | 17,734 | 基準の音 0.5 秒・8,000 Hz・ALAC |
-| `pcm.aiff` | 16,054 | 同じ 0.5 秒・16 ビット |
+| `tone.m4a` | 10,259 | 基準の音・44,100 Hz・AAC 64 kbps・題名 `tone` |
+| `tone.aac` | 9,604 | `tone.m4a` を ADTS に入れ替え |
+| `alac.m4a` | 9,295 | 基準の音 0.25 秒・8,000 Hz・ALAC |
+| `pcm.aiff` | 8,054 | 同じ 0.25 秒・16 ビット |
 | `mulaw.aifc`・`alaw.aifc` | 1,672 ずつ | 0.1 秒・8,000 Hz |
 | `ima4.aifc` | 956 | 0.1 秒・断る圧縮 |
-| `fragments.m4a` | 5,413 | 0.5 秒・AAC・`empty_moov` の断片 |
-| `chapter-full.m4a`・`chapter-short.m4a` | 5,647 ずつ | 0.5 秒・AAC・章が 0.5 秒と 0.1 秒 |
-| `video.mp4` | 3,085 | 0.1 秒・AAC と MPEG-4 の映像 |
-| `two-audio.m4a` | 4,677 | 0.1 秒・AAC 2 本 |
-| `opus.mp4` | 1,320 | 0.1 秒・Opus |
-| `six.m4a` | 5,690 | 0.1 秒・AAC 5.1 |
+| `fragments.m4a` | 6,114 | 0.5 秒・AAC・`empty_moov` の断片 |
+| `chapter-full.m4a`・`chapter-short.m4a` | 6,340 ずつ | 0.5 秒・AAC・章が 0.5 秒と 0.1 秒 |
+| `video.mp4` | 3,770 | 0.1 秒・AAC と MPEG-4 の映像 |
+| `two-audio.m4a` | 6,047 | 0.1 秒・AAC 2 本 |
+| `opus.mp4` | 1,304 | 0.1 秒・Opus |
+| `six.m4a` | 6,369 | 0.1 秒・AAC 5.1 |
 | `six-alac.m4a`・`eight-alac.m4a` | 6,031・7,801 | 0.05 秒・ALAC 5.1 と 7.1 |
-| `tags.m4a`・`tags.flac`・`tags.ogg`・`tags.aiff` | 2,755・2,691・4,942・3,416 | 0.1 秒・曲のタグ 7 項目。AIFF のほかは画像つき |
+| `tags.m4a`・`tags.flac`・`tags.ogg`・`tags.aiff` | 3,444・2,486・約 4,940・3,416 | 0.1 秒・曲のタグ 7 項目。AIFF のほかは画像つき |
 
 - 作り方は、検体の README に ffmpeg の命令で書く。Ogg の画像は `METADATA_BLOCK_PICTURE` に Base64 の値を渡す。使った命令は `research.md` の 15 節に在る。
 - 次の物はファイルにせず、テストの中で作る: `iTunSMPB`（`ilst` に箱を足す。`moov` が後ろに在るので、音声の位置は変わらない）、DRM（`mp4a` を `drms` に替える）、HE-AAC の 2 つの書き方（設定の `12 10 56 E5 00` を同じ長さで替える）、時間の単位、切れたファイル、ID3v1 と ID3v2 のタグ。
@@ -431,7 +431,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 ### `reader/symphonia_music_tests.rs`
 
 - **音の中身**: 足す形式ごとに、周波数・チャンネルの数・長さと、`tone_levels` で左右の音を確かめる。`iTunSMPB` の無い AAC は、1,024 フレームを飛ばすと位相が 0 になる。飛ばさないとずれることも確かめる（2.3）。
-- **`iTunSMPB`**: 合う値（後ろの余分が 0 の物と 956 の物）で、長さが 44,100、番号 0 の位相が 0 になる。大きすぎる値・小さすぎる値・16 進数でない値では、`tone.m4a` と同じになる（2.2・6.3）。
+- **`iTunSMPB`**: 合う値（前 1,024・後ろ 956・長さ 44,100）を付けた `tone.m4a` で、長さが 44,100、番号 0 の位相が 0 になる。後ろの余分が 0 の値は、9.1 の検体の長さ（46,080）と合わない。そこで `itunes_gap` に長さ 45,124 を直接渡して、使うことを確かめる。大きすぎる値・小さすぎる値・16 進数でない値では、`tone.m4a` と同じになる（2.2・6.3）。
 - **シーク**: 41 か所へ移り、続けて読んだときと比べる。ALAC と AIFF は値の一致、AAC は差 0.01 以内と正弦波の位相で見る。M4A は、終わりまで読んだ後にも行う（2.5）。`chapter-full.m4a` と `chapter-short.m4a` でも同じ 41 か所を見る（3.5）。
 - **断る物と鳴らす物**: `requirements.md` 3 の基準 2〜8 を、上の検体で 1 つずつ。種類と、文に入る語を見る。
 - **切れたファイル**: M4A の 2 通りと AIFF。ADTS は、フレームの途中で切れた物が「途中で読めなくなった」になり、切れ目で切れた物が正常に終わる（3.11・7.5）。
@@ -458,7 +458,7 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 - `cargo test -p flele` と、`--no-default-features --features` に `aac`・`alac`・`aiff` を 1 つずつ渡した形、全部切った形。
 - `cargo check -p flele --all-targets --target aarch64-pc-windows-msvc`。
 - `cargo tree -p flele -e normal` で、切った機能のクレートが無いこと。
-- `cargo deny check` と `cargo about generate --workspace about.hbs -o THIRD-PARTY-NOTICES.md`。この環境には道具が無く、まだ走らせていない。
+- `cargo deny check` と `cargo about generate --workspace about.hbs -o THIRD-PARTY-NOTICES.md`。道具は開発者の PC に在る（cargo-deny 0.22.3・cargo-about 0.9.3）。まだ走らせていない。
 
 ## README
 
@@ -476,14 +476,14 @@ iTunes と iPhone の実物の曲は、まだ 1 曲も試していない。外�
 
 ## 進め方
 
-このウェーブは文書だけで、実装は Windows の席で始める。
+実装は Windows の席で行う。ffmpeg 9.1 は winget の `Gyan.FFmpeg` で入っているが、PATH には無い。`%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe` を使う。
 
-**最初のタスクで測ること**。仮の答えはどれも Linux の試作の値である。
+**最初のタスクで測ること**。仮の答えは、検体の行のほかは Linux の試作の値である。
 
 | 測ること | 仮の答え | 違ったら直す所 |
 |---|---|---|
 | 試作と同じ差分で、今のテストと足す検体が Windows で通るか | 通る。違うのは OS のファイルの読み取りだけ | 失敗した形式の `seek_rule` か `open` の分岐 |
-| ffmpeg 9.1 で作った検体の大きさと、章・`ilst` の形 | 6.1.1 と同じ | 検体の秒数、テストの中の箱の書き換え |
+| ffmpeg 9.1 で作った検体の大きさと、章・`ilst` の形 | 大きさは「検体」の表のとおり。章はトラック 2 本、`moov` は音声の後ろに在る（試作で確かめた）。`ilst` の値の書き換えは未確認 | 検体の秒数、テストの中の箱の書き換え |
 | XAudio2 で 3 形式が鳴るか | 鳴る。`Reader` より後ろは変えない | — |
 | x64 と arm64 の組み立て | 通る。足すクレートは Rust だけ | — |
 | `cargo deny check`・`cargo about generate` | 3 クレートの許可だけで通る | `deny.toml`・`about.toml` |
@@ -506,3 +506,7 @@ N エディションの実機は無い。1.9 は、Media Foundation を呼ばな
 2. **短い章**: トラックが 2 本以上の M4A は、先頭から読み飛ばしてシークする。要件 7.4 から章の文を消した。
 3. **時間の単位**: 周波数と違う M4A は断る。普通の iTunes の曲がこれに当たると分かったら、換算を足す案を添えて開発者へ報告する。
 4. **WMA のタグ**: 頭の並びだけを見て「無い」を返す。頭だけが正しい壊れた WMA も、誤りにならない。
+
+実装の前の検証（2026-12-31）で、開発者が次を承認した。
+
+1. **後ろの余分が 0 の `iTunSMPB`**: 検体を通さず、`itunes_gap` に長さを直接渡して確かめる。合う条件は変えない。
