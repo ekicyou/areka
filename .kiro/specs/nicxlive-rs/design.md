@@ -959,7 +959,7 @@ pub struct TextureStats { pub created: u64, pub released: u64, pub current: u64 
 
 **クレートの文書に書く決まり**（要件 11.8。固定したコミットのコードと Linux の実行で確かめた値）:
 
-- `format` はいつも `channels` と同じ値で、1・3・4 のどれかである。`mip_levels` はいつも 1 である。
+- `format` はいつも `channels` と同じ値で、1〜4 のどれかである。2 は灰色とアルファの絵で、変換されずに届く。`mip_levels` はいつも 1 である。
 - 呼び返しが呼ばれる時点: 作成と更新は `load_*`（モデルのテクスチャ）・`begin_frame`（描き先の 2 枚。viewport が変わると作り直す）・`with_commands`（DynamicComposite の描き先とステンシル）。解放は `with_commands`・`unload`・`begin_frame`（作り直し）・後始末。
 - 呼び返しの中から安全な API を呼び直せない。
 - 同じ型のホストを 2 つの Renderer の間で入れ替えない（`host_mut` と `std::mem::swap` で書ける）。入れ替えると、解放が別のホストへ届く。記憶の安全は破れないが、テクスチャが残る。
@@ -1143,12 +1143,12 @@ pub enum Error {
 | # | 項目 | 答え | 確かめ方 | 実装で書くテスト |
 |---|---|---|---|---|
 | ⑴ | 命令の列と共有バッファのポインタが有効な期間 | 命令の列は `RendererCtx::queued` を指し、BeginFrame・Emit・Flush・Unload で消える。共有バッファは大域のアトラスの記憶を直に指し、Tick が中身を書き換え、読み込みと後始末が組み直す。どちらも命令の窓の間は変わらない | コード（445・973・1000・1153 行、`core/math/veca.hpp` 617〜626 行） | `buffers_stay_valid_inside_the_window` |
-| ⑵ | `format` の範囲と、作成の失敗の扱い | `format` は `channels` と同じ値（1・3・4）。上流は失敗を誤りにしない。モデルのテクスチャは飛ばし、DynamicComposite の描き先は内部の番号を命令に入れ、フレームの描き先は 0 のまま統計だけ増やす | コード（236・261〜269・1014・1021 行）と実行 | `format_equals_channels`・`host_failure_poisons_the_renderer` |
+| ⑵ | `format` の範囲と、作成の失敗の扱い | `format` は `channels` と同じ値（1〜4。灰色とアルファの絵は 2 のまま届く）。上流は失敗を誤りにしない。モデルのテクスチャは飛ばし、DynamicComposite の描き先は内部の番号を命令に入れ、フレームの描き先は 0 のまま統計だけ増やす | コード（236・261〜269・1014・1021 行）と実行 | `format_equals_channels`・`host_test` の `failure_of_each_creation_and_update_comes_back_from_its_step` |
 | ⑶ | 位置と間隔の単位 | `f32` の個数。バッファは長さ 2n で、前半が x、後半が y | コード（`core/math/veca.hpp` 302〜304 行。x の列の後ろ、`stride` の位置から y の列が始まる）と実行（長さが 2n で、命令の `stride` が n と同じ） | `shared_buffer_is_two_lanes` |
-| ⑷ | 範囲の外の値 | 丸めずに `value` に残る。読み返しも外の値のまま（最大 1 のパラメータに 6 を入れると、`value` も `latestInternal` も 6） | コード（783 行）と実行 | `out_of_range_value_is_kept` |
+| ⑷ | 範囲の外の値 | 丸めずに `value` に残る。読み返しも外の値のまま（最大 1 のパラメータに 6 を入れると、`value` も `latestInternal` も 6） | コード（shim が `param.value` へ直に書く）と実行 | `out_of_range_value_is_kept` |
 | ⑸ | `latestInternal` が変わる時点 | Tick の中（`core/param/binding_impl.hpp` 1353 行）。更新だけでは変わらない | コードと実行 | `latest_internal_changes_at_tick` |
 | ⑹ | 2 つ以上の Renderer | ぶつからない。2 つと 3 つの Renderer で、命令の数・頂点と deform の値が 1 体だけのときと同じ（180 フレーム・パラメータを動かしながら）。共有バッファの頂点の数だけは合計になる | 実行 | `two_renderers_match_solo`・`three_renderers_match_solo` |
-| ⑺ | 1 つの Renderer に 2 つ以上の Puppet | 後から読んだ Puppet の命令だけが出る。Puppet ごとの描画が、先頭で命令の列を空にするため（`core/render/command_emitter.cpp` 75〜87 行） | コードと実行 | `second_puppet_is_rejected`（安全な API が断ることを確かめる） |
+| ⑺ | 1 つの Renderer に 2 つ以上の Puppet | 後から読んだ Puppet の命令だけが出る。Puppet ごとの描画が、先頭で命令の列を空にするため（`core/render/command_emitter.cpp` 75〜87 行） | コードと実行 | `lifecycle_test` の `second_puppet_is_refused`（安全な API が断ることを確かめる） |
 
 - 結果が安全な API の約束と合わなければ、安全な API を結果に合わせ、食い違う点を開発者へ報告する。
 - ⑹ で、MSVC の 2 体の照合（`two_renderers_match_solo`）が赤になったら、先へ進まずに開発者へ報告する。
@@ -1236,7 +1236,7 @@ pub enum Error {
 - `command_test`: 命令が 7 種類に分かれ、上流が出した順のまま届く。DrawPart の欄（行列・色・不透明度・ブレンドの種類が整数のまま・テクスチャの 3 つの枠）が読める。ApplyMask の相手の種類と dodge、BeginMask のステンシルの印、BeginDynamicComposite の欄が読める。頂点ごとの読み口の値が、共有バッファを位置と間隔から自分で引いた値と同じ。`render_targets` が 2 つのハンドルと viewport を返し、0 のハンドルが `None` になる（9.1〜9.11）。
 - `error_test`: 誤りの種類ごとに 1 件ずつ起こし、型で区別できる（引数・nicxlive の失敗・ホストの失敗・呼ぶ順・表に無い名前・呼び直し・別のスレッド・`Poisoned`）。壊れたバイト列の読み込みが panic せずに誤りを返す（12.1〜12.3）。
 - `log_test`: 壊れたバイト列を読ませて上流のログと失敗の文を出させ、出所 `nicxlive::native` の出来事として届く。UTF-8 でないバイトを含む文が、置き換え文字つきで届く。受け手が無いときも、読み込みの結果が変わらない（12.4〜12.7）。受け手の差し方は「設計の討議で決めたこと」15。
-- `upstream_facts_test`: 「上流の動き」の表の右の列のテスト（13.1・13.2）。物理が `value` を書き換えること、実行時を作り直した後の最初のフレームが 1 回目と同じ値になること（時計の入れ直し）も確かめる。
+- `upstream_facts_test`: 「上流の動き」の表の右の列のテスト（13.1・13.2）。物理が `value` を書き換えること、実行時を作り直した後の最初のフレームが 1 回目と同じ値になること（時計の入れ直し）は、`param_test` と `nicxlive-sys` の `smoke_test` が確かめる。
 
 ### E2E（CI と道具）
 

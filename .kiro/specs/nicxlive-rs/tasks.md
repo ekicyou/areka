@@ -359,7 +359,7 @@
   - _Requirements: 12.1, 12.2, 12.3_
 
 - [ ] 7.5 上流の動きの 7 項目を確かめ、確かめ方を記録する
-  - `upstream_facts_test` に、設計の表「上流の動き」の右の列のテストを書く: 命令の窓の間はポインタが変わらない・`format` が `channels` と同じ値（1・3・4）・ホストの失敗の後は Renderer が後始末だけ受ける・共有バッファが x の列と y の列の 2 本・範囲の外の値が丸められずに残る・`latestInternal` が Tick で変わる・2 つ目の Puppet が断られる
+  - `upstream_facts_test` に、設計の表「上流の動き」の右の列のテストを書く: 命令の窓の間はポインタが変わらない・`format` が `channels` と同じ値（1〜4）・ホストの失敗の後は Renderer が後始末だけ受ける・共有バッファが x の列と y の列の 2 本・範囲の外の値が丸められずに残る・`latestInternal` が Tick で変わる・2 つ目の Puppet が断られる
   - 物理が今の値を書き換えることと、実行時を作り直した後の最初のフレームが 1 回目と同じ値になることも確かめる
   - コードを読んで確かめる項目は、固定したコミットの行で読み直す（設計の行の番号は `b406be4` の物）
   - 7 項目ごとに、確かめ方（読んだファイルと行、または書いたテストの名前）を Implementation Notes に残す
@@ -648,3 +648,14 @@
   - actions/runner-images の 15328 番（未解決）に、このイメージの MSVC 14.52 が別のプロジェクトのビルドで C1001 で落ちるという報告がある。この 2 クレートでは起きなかった。後で `arm64-run-*` のビルドが赤になったら、まずこれを疑う。
 - **7.4 誤りの種類ごとのテスト**: `error_test` の 8 本。Linux と ARM64 でも緑（CI の run 52942930788・7 ジョブとも 1 回目）。`Error::Exception` は公開の API から起こす道が見つからないので、ここには無い。対応づけは `src/error_tests.rs`、実際の C++ の例外は `src/renderer_tests.rs` の `exception_in_a_tick_or_an_emit_leaves_only_the_clean_up` が確かめる。
   - 上流は JSON を読む前にテクスチャの節を切り出す。JSON の読み取りの失敗を起こす検体には、空のテクスチャの節（`TEX_SECT` と 0 個）を付ける。
+- **7.5 上流の動きの 7 項目**: 安全な API の約束（命令の窓・誤りの扱い・Renderer の数）と食い違う結果は無い。設計と違ったのは ⑵ の `format` の範囲だけで、設計を直した。行の番号は `b406be4` の物で、番号だけの行は `core/unity_native.cpp`、ほかは `core/` の下。
+  - ⑴ ポインタの有効な期間: 命令の列は `queued` を指し、取り出し・後始末・開始・Flush で消える（445・973・1000・1153 行）。shim は命令とインデックスを写して渡す。共有バッファは大域の記憶を直に指す（1116〜1118 行・`math/veca.hpp` 617〜626 行）。Tick は中身を書き換え、読み込みは組み直し、後始末の後は次に読むときに組み直す（`render/shared_deform_buffer.cpp` 114〜149 行）。命令の窓の間は Tick が断られ、中身が変わらない。テスト: `buffers_stay_valid_inside_the_window`・`shared_buffers_are_rewritten_by_a_tick_and_rebuilt_by_a_load`。
+  - ⑵ `format` と作成の失敗: `format` は `channels` と同じ値で、1〜4 のどれか。灰色とアルファの絵は 2 のまま届く（236・267 行・`texture.cpp` 234〜235 行・`imagefmt/png_reader.cpp` 78 行）。`nicxlive` のコードは範囲を決めていないので、直しは要らない。上流は作成の失敗を誤りにしない（238・268〜269・1013〜1024 行）。テスト: `format_equals_channels`。失敗の後に後始末だけ受けることは、`host_test` の `failure_of_each_creation_and_update_comes_back_from_its_step` と `error_test` の `only_the_clean_up_is_left_after_a_failure_of_the_host`。
+  - ⑶ 位置と間隔の単位: `f32` の個数。長さは 2n で、前半が x、後半が y、間隔は n（`math/veca.hpp` 301〜304 行）。テスト: `shared_buffer_is_two_lanes`。
+  - ⑷ 範囲の外の値: 丸めずに `value` と `latestInternal` に残る。変形だけは範囲の端の値と同じになる（`param/parameter.hpp` 368〜372 行）。テスト: `out_of_range_value_is_kept`。
+  - ⑸ `latestInternal` が変わる時点: Tick の中だけ（`param/binding_impl.hpp` 1353 行）。最初の Tick までは 0 で、既定値が 0 でないパラメータでは `value` と違う（9.2 に書く）。テスト: `latest_internal_changes_at_tick`。
+  - ⑹ 2 つ以上の Renderer: ぶつからない。共有バッファの頂点の数だけは合計になる。テスト: `two_renderers_match_solo`・`three_renderers_match_solo`・`shared_buffers_are_rewritten_by_a_tick_and_rebuilt_by_a_load`。
+  - ⑺ 1 つの Renderer に 2 つ以上の Puppet: 後から読んだ Puppet の命令だけが出る（1079 行・`puppet.cpp` 538 行・`render/command_emitter.cpp` 87 行。コードを読んで確かめた）。後の Puppet に描く物が無いときは、列が空にならない。安全な API が断ることは `second_puppet_is_refused`。
+  - 物理は Tick の中で `value` を書き換える（`nodes/simple_physics_driver.cpp` 941 行・`param/parameter.hpp` 493〜495 行）。テスト: `param_test` の `axis_that_physics_moved_stays_when_the_other_is_updated`。
+  - 実行時を作り直した後の最初のフレームは 1 回目と同じ。テスト: `nicxlive-sys` の `smoke_test` の `first_tick_after_a_restart_is_like_the_very_first`。
+  - **`puppet-d3d11-draw` への申し送り**: あちらの要件（139 行「1・3・4 チャネルのテクスチャを受ける」）・設計（444〜445・465 行「1・3・4 でないチャネルの数は誤りにする」）・タスク（53 行）は、この spec の元の答えを写している。そのまま作ると、灰色とアルファの絵を持つモデルの読み込みがホストの失敗になる。実装の前に、2 チャネル（1 つ目が灰色、2 つ目がアルファ）を足す。上流の参照のホストが 2 をどう読むかは、あちらで確かめる。

@@ -22,3 +22,5 @@ mod param_test;
 mod part_test;
 #[path = "../src/test_model.rs"]
 mod test_model;
+#[path = "puppet/upstream_facts_test.rs"]
+mod upstream_facts_test;
