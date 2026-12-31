@@ -248,3 +248,79 @@ fn the_menu_position_is_the_same_with_and_without_insets() {
     let expected = points.map(|(x, y)| Some((100 + x, 200 + y)));
     assert_eq!(answers, expected.map(|at| (at, at)));
 }
+
+const WM_LBUTTONUP: i32 = 0x0202;
+const WM_RBUTTONDOWN: i32 = 0x0204;
+const WM_APP: i32 = 0x8000;
+
+/// このテストのスレッドのキューへ、窓を指さずに 1 通ずつ積む。
+fn post(messages: &[i32]) {
+    for &message in messages {
+        // SAFETY: 窓の無い投函は、このスレッド自身のキューへ値を積むだけである。
+        unsafe { PostMessageW(std::ptr::null_mut(), message as u32, 0, 0) }
+            .ok()
+            .expect("PostMessageW");
+    }
+}
+
+/// このスレッドのキューに残る全部を、番号と `wParam` で取り出す（`WM_QUIT` で終える）。
+fn queued() -> Vec<(i32, usize)> {
+    let mut left = Vec::new();
+    let mut msg = MSG::default();
+    // SAFETY: `msg` は呼び出しの間だけ貸す書き込み先で、見るのはこのスレッドのキューだけである。
+    while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE as u32) }.as_bool()
+    {
+        left.push((msg.message as i32, msg.wParam));
+        if msg.message == WM_QUIT as u32 {
+            break;
+        }
+    }
+    left
+}
+
+const LEFT_PRESSES: [i32; 6] = [
+    WM_LBUTTONDOWN,
+    WM_LBUTTONUP,
+    WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP,
+    WM_LBUTTONDOWN,
+    WM_LBUTTONUP,
+];
+
+/// 選ばずに閉じたら、残った左の押下・離し・ダブルクリックだけが全部消え、ほかは順のまま残る。
+#[test]
+fn closing_without_a_choice_removes_only_the_queued_left_presses() {
+    post(&[WM_APP]);
+    post(&LEFT_PRESSES);
+    post(&[WM_RBUTTONDOWN, WM_LBUTTONDOWN, WM_APP + 1]);
+
+    assert!(matches!(outcome(0, 0), Ok(None)));
+
+    assert_eq!(
+        queued(),
+        [(WM_APP, 0), (WM_RBUTTONDOWN, 0), (WM_APP + 1, 0)]
+    );
+}
+
+/// 終了の要求は、終了コードごとキューに残る。
+#[test]
+fn closing_without_a_choice_keeps_the_quit_request() {
+    post(&LEFT_PRESSES);
+    // SAFETY: 値を渡すだけで、このテストのスレッドのキューに終了の要求を立てる。
+    unsafe { PostQuitMessage(37) };
+
+    assert!(matches!(outcome(0, 0), Ok(None)));
+
+    assert_eq!(queued(), [(WM_QUIT, 37)]);
+}
+
+/// 項目を選んだときと表示に失敗したときは、キューに触らない。
+#[test]
+fn a_choice_or_a_failure_leaves_the_queue_alone() {
+    post(&LEFT_PRESSES);
+
+    assert!(matches!(outcome(5, 0), Ok(Some(5))));
+    assert!(matches!(outcome(0, 87), Err(ShowError::Track(_))));
+
+    assert_eq!(queued(), LEFT_PRESSES.map(|message| (message, 0)));
+}

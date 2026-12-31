@@ -32,7 +32,9 @@ windows_core::link!("kernel32.dll" "system" fn GlobalUnlock(hmem : HGLOBAL) -> w
 windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name : windows_core::PCWSTR, r#type : UINT, cx : i32, cy : i32, fuload : UINT) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn OpenClipboard(hwndnewowner : HWND) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn PostQuitMessage(nexitcode : i32));
 windows_core::link!("user32.dll" "system" fn SetClipboardData(uformat : UINT, hmem : HANDLE) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
@@ -1114,6 +1116,7 @@ pub struct IWICPalette_Vtbl {
 pub type LONG = i32;
 pub type LPARAM = isize;
 pub type LPCVOID = *const core::ffi::c_void;
+pub type LPMSG = *mut MSG;
 pub type LPOFNHOOKPROC = Option<
     unsafe extern "system" fn(
         param0: HWND,
@@ -1134,6 +1137,21 @@ pub const MF_POPUP: i32 = 16;
 pub const MF_SEPARATOR: i32 = 2048;
 pub const MF_STRING: i32 = 0;
 pub const MF_UNCHECKED: i32 = 0;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MSG {
+    pub hwnd: HWND,
+    pub message: UINT,
+    pub wParam: WPARAM,
+    pub lParam: LPARAM,
+    pub time: DWORD,
+    pub pt: POINT,
+}
+impl Default for MSG {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Notification(windows_core::IUnknown);
@@ -1348,6 +1366,7 @@ impl Default for OPENFILENAMEW {
         unsafe { core::mem::zeroed() }
     }
 }
+pub const PM_REMOVE: i32 = 1;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct POINT {
@@ -1607,7 +1626,10 @@ pub struct WICRect {
     pub Width: INT,
     pub Height: INT,
 }
+pub const WM_LBUTTONDBLCLK: i32 = 515;
+pub const WM_LBUTTONDOWN: i32 = 513;
 pub const WM_NULL: i32 = 0;
+pub const WM_QUIT: i32 = 18;
 pub const WM_SETICON: i32 = 128;
 pub type WORD = u16;
 pub type WPARAM = usize;

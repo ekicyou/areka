@@ -14,9 +14,10 @@ use wintf::ecs::{Point, WindowHandle};
 
 use crate::bindings::{
     AppendMenuW, ClientToScreen, CreatePopupMenu, DestroyMenu, GetLastError, HMENU, HWND,
-    MF_CHECKED, MF_ENABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, POINT,
-    PostMessageW, SetForegroundWindow, SetLastError, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TPM_TOPALIGN, TrackPopupMenuEx, WM_NULL,
+    MF_CHECKED, MF_ENABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG,
+    PM_REMOVE, POINT, PeekMessageW, PostMessageW, PostQuitMessage, SetForegroundWindow,
+    SetLastError, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, TrackPopupMenuEx,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_NULL, WM_QUIT,
 };
 
 use super::plan::{MenuPlan, PlanEntry};
@@ -82,10 +83,46 @@ pub(crate) fn show(
         );
     }
 
+    outcome(selected, error)
+}
+
+/// `TrackPopupMenuEx` の戻り値と最終エラーを結果へ分ける。未選択なら、残った左押下を取り除く。
+fn outcome(selected: u32, error: u32) -> std::result::Result<Option<u32>, ShowError> {
     match (selected, error) {
-        (0, 0) => Ok(None),
+        (0, 0) => {
+            discard_queued_left_presses();
+            Ok(None)
+        }
         (0, error) => Err(ShowError::Track(Error::from(WIN32_ERROR(error)))),
         (id, _) => Ok(Some(id)),
+    }
+}
+
+/// このスレッドのキューに残る左の押下・離し・ダブルクリックを取り除く。
+///
+/// OS はメニューを閉じた左押下を消費せず、戻った後に下の窓へ配る。そのままだと、メニューの外を
+/// 押して閉じただけで、下の選択肢やキャラクターに効く。
+fn discard_queued_left_presses() {
+    let (first, last) = (WM_LBUTTONDOWN as u32, WM_LBUTTONDBLCLK as u32);
+    let mut msg = MSG::default();
+    // SAFETY: `msg` は呼び出しの間だけ貸す書き込み先で、見るのはこのスレッドのキューだけである。
+    while unsafe {
+        PeekMessageW(
+            &mut msg,
+            std::ptr::null_mut(),
+            first,
+            last,
+            PM_REMOVE as u32,
+        )
+    }
+    .as_bool()
+    {
+        // `WM_QUIT` は範囲の外でも取り出されるので、積み直して抜ける。
+        if msg.message == WM_QUIT as u32 {
+            // SAFETY: 終了コードを値で渡すだけである。
+            unsafe { PostQuitMessage(msg.wParam as i32) };
+            break;
+        }
     }
 }
 
