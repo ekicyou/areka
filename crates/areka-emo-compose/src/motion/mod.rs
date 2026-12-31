@@ -1,6 +1,7 @@
 //! キーフレームの動きの台帳と計算。時計は読まず、時刻は呼び手が渡す。
 
 mod issue;
+#[cfg_attr(not(test), expect(dead_code))]
 mod layer;
 mod ledger;
 mod margin;
