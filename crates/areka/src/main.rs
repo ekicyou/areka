@@ -42,6 +42,9 @@ mod sample_test_support;
 /// 集めた層は本体を使えないので、本体の部品も使う session のテストはここに置く。
 #[cfg(test)]
 mod session_tests;
+/// 確保を数える 3 組（`tools/test-all.ps1` が組の名前で選び、ほかと分けて走らせる）。
+#[cfg(test)]
+mod talk_alloc_tests;
 
 #[allow(
     non_snake_case,

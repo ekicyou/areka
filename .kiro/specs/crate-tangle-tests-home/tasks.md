@@ -181,7 +181,7 @@
   - _Requirements: 1.2, 1.5, 1.6, 2.5, 4.1, 4.3_
 
 - [ ] 8. 本体に残るテストを `runtime_tests/` から出す
-- [ ] 8.1 確保を数える 3 組を `talk_alloc_tests/` へ移す
+- [x] 8.1 確保を数える 3 組を `talk_alloc_tests/` へ移す
   - 3 組の 25 本と支えを移す。中のモジュールの名前は変えない。確保の見張りの例外表の道を直し、件数を保つ
   - 完了の形: 3 組の 25 本が、`tools/test-all.ps1` と同じ名前の絞り込みで本体の実行ファイルから選ばれて通る
   - _Dispatch: mechanical — フォルダの引っ越しと道の直し_
@@ -309,3 +309,4 @@
 - 7.2: 11.2 の後も、未完了の spec の `surface-restore-event/design.md:290` は、移す前の `runtime_tests/frame/status_report_tests.rs` を名指したままである（ほかの spec の文書は変えない）。完了のときに申し送る。
 - 7.3: 見張り `bindings_visibility` は `pub use …bindings…` を禁じる。ほかの crate のテストが要る束縛の値は、`test-support` の部品の `pub const` で開く。
 - 7.3: 本体の `bindings.rs` の使われない定数の警告は、テストのビルドでだけ止める（`main.rs` の `mod bindings;` の `cfg_attr`）。
+- 8.1: 未完了の spec の文書が、移す前の `crates/areka/src/runtime_tests/alloc_talk_*` を名指している（`alloc-talk-cage-flakes/brief.md:14`・`areka-test-parallel-flakes/brief.md:107-108`・`backlog-canon-store`〔design.md:444・research.md:115〕・`sakura-time-directives/design.md:151`・`dressup-change-events/design.md:788`）。新しい置き場は `crates/areka/src/talk_alloc_tests/`。7.2 の件と合わせて、完了のときに申し送る。

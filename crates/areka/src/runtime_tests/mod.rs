@@ -9,9 +9,6 @@ use areka_runtime::*;
 mod assets;
 mod consumer_ledger;
 mod frame;
-// 背骨の足場（`SpineHarness`）を使う子の宣言。
-#[path = "spine_children.rs"]
-mod spine;
 
 // 名前で書く 2 つの口（MCP の `set_property` と台本の `\![set,property]`）を本体の MCP の受け口で並べる 1 本。
 #[path = "property_set_ports_tests.rs"]
