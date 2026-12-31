@@ -165,3 +165,4 @@
 - 5.3: 測り直しは 2 種のメニュー × 3 か所 × 20 回で 0 件。Win32 は押下を毎回 1 つ取り除き、窓の手続きには 1 回も届かなかった。WinUI3 は 3.2 の門で足り、メニューのコードは変えていない。測りの仕掛けの最後の形は `target\link-measure\harness-remeasure\` に在る（git の外）。
 - 6.1: `link_destination.rs` の前の場所（`readme/destination.rs`）を指す記述が、進行中のほかの spec の文書（`check-script-arg-checks/design.md`・`balloon-link-hover/brief.md` ほか）に残る。完了時の棚卸で扱う。`\__q` は areka がまだ読まないので、コピーのメニューも出ない。
 - 6.2: 2 回目の走りは 64 件中 63 件が緑で、残る 1 件は道具の期待値の誤りと判断した（走りは赤で終わっている）。全体テストは /kiro-complete に任せる。
+- 最終検証: `areka` の全テストは 2,508 本が緑、2 本が赤（`a_long_talk_leaves_nothing_beyond_a_short_one` の −768 と `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` の −124）。既知の揺れ（`alloc-talk-cage-flakes`）と同じ試験・同じ値で、その 2 本だけの回し直しは 4 回とも緑。その前の走りは、ほかのセッションのテストと重なった PC のメモリ不足で途中で落ちたので、並列 8 本で回した。
