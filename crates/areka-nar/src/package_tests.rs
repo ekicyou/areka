@@ -1,9 +1,11 @@
 //! 束ねた書庫を見分けて、中身の列に分けるテスト。
 
 use super::*;
-use crate::{InstallRequest, SingleRoot};
+use crate::tests::tree;
+use crate::{InstallOutcome, InstallRequest, SingleRoot};
 use log_capture_kit::{CapturedEvent, capture};
-use sample_ghost_kit::{NarBuilder, WorkDir, install_txt};
+use sample_ghost_kit::{Corrupt, NarBuilder, WorkDir, install_txt};
+use std::collections::BTreeMap;
 use std::fs;
 
 fn package(lines: &[&str]) -> NarBuilder {
@@ -246,4 +248,191 @@ fn a_package_without_a_name_is_refused_as_a_whole() {
     let (reason, records) = refusal(&with_content(nar, "ghost_a", "ghost", "ghost_a"));
     assert_eq!(reason, RefuseReason::MissingRequiredKey { key: "name" });
     assert_eq!(records.len(), 1, "{records:?}");
+}
+
+/// 目次の並び・大小の混ざり・桁の違う数字に頼らず、フォルダのエントリが 1 つも無くても分けられる。
+#[test]
+fn contents_are_ordered_by_folded_folder_name_whatever_the_central_directory_says() {
+    let nar = ["c", "B", "a", "2", "10"]
+        .iter()
+        .fold(package(&[]), |nar, folder| {
+            with_content(nar, folder, "ghost", folder)
+                .file(format!("{folder}/ghost/master/dic.txt"), folder.as_bytes())
+                .done()
+        });
+    let (package, _) = open_package(&nar);
+    assert_eq!(folders(&package), ["10", "2", "a", "B", "c"]);
+    for content in &package.contents {
+        let archive = content.archive.as_ref().expect("中身を読める");
+        assert_eq!(
+            archive.entry_bytes("ghost/master/dic.txt"),
+            Some(content.folder.as_bytes())
+        );
+    }
+}
+
+#[test]
+fn a_broken_or_oversized_install_txt_refuses_only_its_content() {
+    let oversized = install_txt(&[
+        "type,ghost",
+        "name,Big",
+        "directory,big",
+        &format!("padding,{}", "x".repeat(crate::MAX_INSTALL_TXT_LEN)),
+    ]);
+    let nar = package(&[])
+        .file(
+            "a_broken/install.txt",
+            &install_txt(&["type,ghost", "name,x"]),
+        )
+        .done()
+        .file("b_big/install.txt", &oversized)
+        .done();
+    let nar = with_content(nar, "c_ghost", "ghost", "ghost_c");
+    let (package, records) = open_package(&nar);
+
+    let reasons: Vec<_> = package
+        .contents
+        .iter()
+        .map(|content| match &content.archive {
+            Err(NarError::Refused { reason, .. }) => Some(reason.clone()),
+            Err(error) => panic!("断りではない: {error}"),
+            Ok(_) => None,
+        })
+        .collect();
+    assert!(
+        matches!(
+            reasons.as_slice(),
+            [
+                Some(RefuseReason::MissingRequiredKey { key: "directory" }),
+                Some(RefuseReason::UnsupportedEntry {
+                    what: crate::Unsupported::TooLarge,
+                    ..
+                }),
+                None,
+            ]
+        ),
+        "{reasons:?}"
+    );
+    let named: Vec<_> = records
+        .iter()
+        .map(|event| (event.level, event.field_str("content")))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (tracing::Level::ERROR, Some("a_broken")),
+            (tracing::Level::ERROR, Some("b_big")),
+        ]
+    );
+}
+
+#[test]
+fn one_entry_with_a_wrong_crc_refuses_the_whole_package() {
+    let nar = with_content(package(&[]), "ghost_a", "ghost", "ghost_a");
+    let nar = with_content(nar, "ghost_b", "ghost", "ghost_b")
+        .file("ghost_b/ghost/master/dic.txt", b"x")
+        .corrupt(Corrupt::Crc)
+        .done();
+    let (reason, records) = refusal(&nar);
+    assert_eq!(reason.kind(), "IntegrityMismatch", "{reason:?}");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].level, tracing::Level::ERROR);
+    assert_eq!(records[0].field_str("content"), None);
+}
+
+/// 中身 1 つ分のファイル（書庫の中のパスと中身）。
+type Files = Vec<(&'static str, Vec<u8>)>;
+
+fn add(nar: NarBuilder, prefix: &str, files: &Files) -> NarBuilder {
+    files.iter().fold(nar, |nar, (name, data)| {
+        nar.file(format!("{prefix}{name}"), data).done()
+    })
+}
+
+/// 入れた結果（置き場は根からの相対にする）と、できた木と、その間の記録。
+fn installed(
+    archive: &NarArchive,
+) -> (
+    InstallOutcome,
+    BTreeMap<String, Vec<u8>>,
+    Vec<CapturedEvent>,
+) {
+    let root = WorkDir::new().expect("根を借りられる");
+    let request = InstallRequest {
+        roots: &SingleRoot(root.path()),
+        target_ghost: None,
+    };
+    let (outcome, records) = capture(|| archive.install(&request));
+    let mut outcome = outcome.expect("入る");
+    for element in &mut outcome.installed {
+        element.path = element
+            .path
+            .strip_prefix(root.path())
+            .expect("根の下に置く")
+            .to_path_buf();
+    }
+    (outcome, tree(root.path()), records)
+}
+
+#[test]
+fn a_content_installs_the_same_tree_and_outcome_as_the_single_archive() {
+    let plain: Files = vec![
+        (
+            "install.txt",
+            install_txt(&["type,ghost", "name,Plain", "directory,plain"]),
+        ),
+        ("ghost/master/dic.txt", b"plain".to_vec()),
+        ("docs/install.txt", b"a plain file".to_vec()),
+    ];
+    let companions: Files = vec![
+        (
+            "install.txt",
+            install_txt(&[
+                "type,ghost",
+                "name,With",
+                "directory,with",
+                "balloon.directory,kaku",
+                "balloon.source.directory,src",
+                "balloon2.directory,absent",
+            ]),
+        ),
+        ("ghost/master/dic.txt", b"with".to_vec()),
+        ("src/balloon.txt", b"kaku".to_vec()),
+        ("balloon/kaku/old.txt", b"old".to_vec()),
+    ];
+    let free_shell: Files = vec![
+        (
+            "install.txt",
+            install_txt(&["type,shell", "name,Dress", "directory,dress"]),
+        ),
+        ("descript.txt", b"type,shell\r\n".to_vec()),
+        ("surface0.png", b"png".to_vec()),
+    ];
+    let cases = [
+        ("a_plain", &plain),
+        ("b_companions", &companions),
+        ("c_free_shell", &free_shell),
+    ];
+    let nar = cases.iter().fold(package(&[]), |nar, (folder, files)| {
+        add(nar, &format!("{folder}/"), files)
+    });
+    let (package, _) = open_package(&nar);
+    assert_eq!(package.contents.len(), cases.len());
+
+    for (content, (folder, files)) in package.contents.iter().zip(cases) {
+        let (Ok(OpenedNar::Single(single)), _) = open(&add(NarBuilder::new(), "", files)) else {
+            panic!("{folder} は単体の書庫として開ける");
+        };
+        let from_package = installed(content.archive.as_ref().expect("中身を読める"));
+        let from_single = installed(&single);
+        assert_eq!(content.folder, folder);
+        assert_eq!(from_package.0, from_single.0, "{folder}");
+        assert_eq!(from_package.1, from_single.1, "{folder}");
+        for (records, expected) in [(from_package.2, Some(folder)), (from_single.2, None)] {
+            assert!(!records.is_empty(), "{folder}");
+            for event in records {
+                assert_eq!(event.field_str("content"), expected, "{event:?}");
+            }
+        }
+    }
 }
