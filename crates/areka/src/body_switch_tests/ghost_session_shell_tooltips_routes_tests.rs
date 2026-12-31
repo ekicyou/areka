@@ -21,7 +21,7 @@ use log_capture_kit::capture;
 
 use super::ghost_session_shell_tooltips_boot_tests::{table, tooltip_rig};
 use super::ghost_session_switch_tests::ghost_a;
-use crate::body_switch_tests::property_set_ports_tests::{ask, references_of};
+use super::property_set_ports_tests::{ask, references_of};
 
 const HEAD: &str = "currentghost.seriko.tooltip.scope(0).textlist(Head).text";
 const BUST: &str = "currentghost.seriko.tooltip.scope(0).textlist(Bust).text";

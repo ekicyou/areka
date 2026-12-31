@@ -26,8 +26,10 @@ use areka_user_data::{Signals, Writability, establish_readonly_from, readonly_ap
 use dola::cue::CueSink;
 use log_capture_kit::capture;
 
-use super::ghost_session_switch_tests::{A_TO_B, ghost_a, lap_rig, pump_to_welcomed};
 use crate::after_run;
+use crate::body_switch_tests::ghost_session_switch_tests::{
+    A_TO_B, ghost_a, lap_rig, pump_to_welcomed,
+};
 use crate::file_tree_test_support::tree;
 use crate::install::{InstallOrder, InstallOrigin};
 use crate::memory_test_support::{publisher_of, read_back};

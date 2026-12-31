@@ -3,7 +3,7 @@
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 
-use crate::body_switch_tests::ghost_session_restart_twice_tests::{boot_round, shutdown_bounded};
+use super::ghost_session_restart_twice_tests::{boot_round, shutdown_bounded};
 use areka_parsers::package::GhostNames;
 use areka_session::ghost_session::*;
 use bevy_ecs::schedule::Schedules;

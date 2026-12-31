@@ -37,7 +37,7 @@ fn rig_with(on_boot: String) -> (SwitchRig, Sender<ToolRequest>) {
 }
 
 /// 受け口へ 1 件送り、答えが届くまで汲む（届かなければ None）。
-pub(crate) fn ask(
+pub(super) fn ask(
     rig: &mut SwitchRig,
     requests: &Sender<ToolRequest>,
     call: ToolCall,
@@ -57,7 +57,7 @@ pub(crate) fn ask(
     }
 }
 
-pub(crate) fn references_of(rig: &SwitchRig, event: &str) -> Option<Vec<String>> {
+pub(super) fn references_of(rig: &SwitchRig, event: &str) -> Option<Vec<String>> {
     rig.calls("A")
         .into_iter()
         .flatten()

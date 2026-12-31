@@ -16,14 +16,12 @@ use sample_ghost_kit::SampleRoot;
 use sample_ghost_kit::emo2::{acquire_emo2, emo2_balloon};
 use wintf::AppExit;
 
+use super::ghost_session_switch_tests::{notice_rx_live, scripted_inputs, systems_lens};
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::menu::{Frame, MenuWiring};
-use crate::session_tests::ghost_session_switch_tests::{
-    notice_rx_live, scripted_inputs, systems_lens,
-};
 
 /// 1 周分の結線（argv で決まった体の決定を合成する）。
-pub(crate) fn boot_round(
+pub(super) fn boot_round(
     world: &mut World,
     sample: &SampleRoot,
 ) -> (GhostSession, ScriptedShioriHandle) {
@@ -51,7 +49,7 @@ pub(crate) fn boot_round(
 
 /// 降ろすのを有界に行う（seriko の join を含む）。偽の SHIORI の呼び出し（OnClose・Unload）の数を進みの
 /// 目印にして待ち、30 秒進まなければ［止まった］で赤（spine の shutdown_bounded と同じ形）。
-pub(crate) fn shutdown_bounded(what: &str, session: GhostSession, shiori: &ScriptedShioriHandle) {
+pub(super) fn shutdown_bounded(what: &str, session: GhostSession, shiori: &ScriptedShioriHandle) {
     let calls = || shiori.call_count();
     let (session, _wiring) = session.into_sendable_for_test();
     run_bounded_watching(what, Progress::Count(&calls), move || {

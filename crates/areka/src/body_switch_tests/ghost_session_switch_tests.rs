@@ -161,13 +161,13 @@ fn rig_connect_fail_stops_kanade_with_fault() {
 // ── 台本の切替命令から切替先の定常到達までの 1 周 ──
 
 /// A の `OnBoot` の台本: 台詞の途中で B への切替（`OnGhostChanging` を送らせる）を命じる。
-pub(super) const A_TO_B: &str = "\\0A\\![change,ghost,B,--option=raise-event]\\e";
+pub(crate) const A_TO_B: &str = "\\0A\\![change,ghost,B,--option=raise-event]\\e";
 /// A の `OnGhostChanging` が返す送り出しの台本（B の `OnGhostChanged` の Ref1 に載る）。
 const A_SEND_OFF: &str = "\\0Bへ交代します\\e";
 
 /// A の偽の SHIORI: 標準の台本（`OnBoot`＝`on_boot`）に `OnGhostChanging`＝送り出しの台本と
 /// `OnGhostChanged`＝`on_changed` を足したもの。
-pub(super) fn ghost_a(on_boot: &'static str, on_changed: Option<&'static str>) -> FakeShiori {
+pub(crate) fn ghost_a(on_boot: &'static str, on_changed: Option<&'static str>) -> FakeShiori {
     FakeShiori::Scripted(Box::new(move || {
         standard_script(on_boot)
             .get("OnGhostChanging", Ok(Some(A_SEND_OFF.to_owned())))
@@ -183,7 +183,7 @@ pub(super) fn ghost_b() -> FakeShiori {
 }
 
 /// A・B を据えた土台（窓の閉包の投函先つき・A は起動記録あり＝`OnBoot` の台本から始まる）。
-pub(super) fn lap_rig(a: FakeShiori, b: FakeShiori) -> SwitchRig {
+pub(crate) fn lap_rig(a: FakeShiori, b: FakeShiori) -> SwitchRig {
     let mut rig = switch_rig(vec![("A", a), ("B", b)]);
     // 切替先の窓の準備が閉包を投函する先（`Input` の段に作業プールの取り出しの系は無いので走らない）。
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
@@ -192,7 +192,7 @@ pub(super) fn lap_rig(a: FakeShiori, b: FakeShiori) -> SwitchRig {
 }
 
 /// `Input`／`Update`／`FrameFinalize` の各段に載っている系の数。
-pub(crate) fn systems_lens(world: &World) -> [usize; 3] {
+pub(super) fn systems_lens(world: &World) -> [usize; 3] {
     let schedules = world.resource::<Schedules>();
     [
         schedules.get(Input).map_or(0, |s| s.systems_len()),
@@ -222,7 +222,7 @@ pub(super) fn ask(
 
 /// 偽の SHIORI（標準の台本）・検体の複製・時計なし・記憶の置き場なしで入力の束を組む。
 /// 台本は呼ぶたびに新しい。偽の SHIORI の観測口も返す（降ろしの待ちの目印＝呼び出しの数）。
-pub(crate) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, ScriptedShioriHandle) {
+pub(super) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, ScriptedShioriHandle) {
     let (backend, handle) = SpineHarness::standard_backend("\\s[0]\\e");
     let inputs = GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
@@ -236,7 +236,7 @@ pub(crate) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, Scripted
             boot_origin: BootOrigin::Plain,
             roots: None,
         },
-        helper_dir: PathBuf::from("session_tests/使わない/helper"),
+        helper_dir: PathBuf::from("ghost_session_switch_tests/使わない/helper"),
         modules: areka_interface::boot_context::ModulePolicy::Load,
     };
     (inputs, handle)
@@ -263,7 +263,7 @@ fn abs(rig: &SwitchRig, folder: &str) -> String {
 
 /// セッションの知らせの受信端が生きた送出端（そのゴーストの kanade）につながっているか。
 /// 未読の通知は読み捨て、最後が `Empty` なら生きている。
-pub(crate) fn notice_rx_live(session: &SeatedSession) -> bool {
+pub(super) fn notice_rx_live(session: &SeatedSession) -> bool {
     loop {
         match session.notices().try_recv() {
             Ok(_) => continue,
@@ -274,7 +274,7 @@ pub(crate) fn notice_rx_live(session: &SeatedSession) -> bool {
 
 /// 切替で起きたゴーストの定常到達まで回す（`folder` の起動が `boots` 回に達し、予約が消えた
 /// 時点＝迎え入れの定常の通知を処理した時点。終了が指示されたら打ち切る）。
-pub(super) fn pump_to_welcomed(rig: &mut SwitchRig, folder: &str, boots: usize) -> bool {
+pub(crate) fn pump_to_welcomed(rig: &mut SwitchRig, folder: &str, boots: usize) -> bool {
     rig.pump_talking_until(|rig| {
         rig.exit_requested()
             || (rig.calls(folder).len() >= boots
