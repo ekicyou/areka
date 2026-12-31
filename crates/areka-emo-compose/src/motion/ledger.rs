@@ -7,12 +7,13 @@ use areka_emo_atlas::AtlasTable;
 use dola::TimePoint;
 use dola::runtime::{IterationCount, NextChange};
 
-use super::issue::{Acceptance, DefId, Slot, accepts};
+use super::issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, accepts};
 use super::layer::{Basis, Layers};
 use super::place::{Applied, Place, applied_at, center_of};
 use super::playback::{Playback, earlier};
 use crate::draw_plan::DrawPlan;
-use crate::keyframe::{PlayOptions, ShellKeyframes};
+use crate::keyframe::{KeyframeDef, PlayOptions, ShellKeyframes};
+use crate::lenders::Lenders;
 use crate::look::Looks;
 use crate::origin::PicturePath;
 use crate::world::EmoWorld;
@@ -22,9 +23,13 @@ pub struct ShellMotions {
     /// 次に始める動きの種。
     seed: u64,
     /// もう返した記録の、サーフェス・相手・定義。
-    reported: HashSet<(u32, Slot, DefId)>,
+    reported: Reported,
+    /// 最後に台帳を作ったシェルの実体。これと違う実体の台帳を作るときだけ、`reported` を空にする。
+    latest: Option<Arc<ShellKeyframes>>,
     scopes: BTreeMap<u32, ScopeLedger>,
 }
+
+type Reported = HashSet<(u32, Slot, DefId)>;
 
 /// スコープの絵が、今の画面で見えているか。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,19 +131,24 @@ impl ShellMotions {
         Self {
             seed,
             reported: HashSet::new(),
+            latest: None,
             scopes: BTreeMap::new(),
         }
     }
 
     /// シェルのどこかで動きが当たっているか。台帳が在れば確保しない。
     pub fn has_motion(&mut self, scope: u32, keyframes: &Arc<ShellKeyframes>) -> bool {
-        self.ledger(scope, keyframes).has_motion
+        self.ledger(scope, keyframes).0.has_motion
     }
 
     /// スコープの動きを、フレームの時刻に合わせる。見えない間は、値も起きる時刻も答えない。
-    pub fn advance(&mut self, input: MotionInput<'_>) -> MotionOutput<'_> {
-        let mut seed = self.seed;
-        let ledger = self.ledger(input.scope, input.world.keyframes());
+    /// 使えない動きの記録を `issues` へ足す。同じサーフェスの同じ相手と同じ定義の分は、読み込みごとに 1 度だけ。
+    pub fn advance(
+        &mut self,
+        input: MotionInput<'_>,
+        issues: &mut Vec<MotionIssue>,
+    ) -> MotionOutput<'_> {
+        let (ledger, seed, reported) = self.ledger(input.scope, input.world.keyframes());
         ledger.watch(&input);
         if input.presence != Presence::Seen {
             ledger.rest(input.presence);
@@ -147,10 +157,15 @@ impl ShellMotions {
                 next: NextChange::Never,
             };
         }
-        ledger.match_targets(&input, &mut seed);
-        self.seed = seed;
-        self.ledger(input.scope, input.world.keyframes())
-            .answer(input.em, input.now)
+        let mut starter = Starter {
+            seed,
+            now: input.now,
+            reported,
+            lenders: input.world.lenders(),
+            issues,
+        };
+        ledger.match_targets(&input, &mut starter);
+        ledger.answer(input.em, input.now)
     }
 
     /// 値を画面に映せなかった。次に呼ばれたとき、もう 1 度値を返す。
@@ -165,16 +180,51 @@ impl ShellMotions {
         self.scopes.retain(|&scope, _| keep(scope));
     }
 
-    /// スコープの台帳。前と別の実体なら、空から作り直す。
-    fn ledger(&mut self, scope: u32, keyframes: &Arc<ShellKeyframes>) -> &mut ScopeLedger {
-        let ledger = self
-            .scopes
-            .entry(scope)
-            .or_insert_with(|| ScopeLedger::new(keyframes));
+    /// スコープの台帳と、席の種と、席の記録の覚え。台帳は、前と別の実体なら空から作り直す。
+    fn ledger(
+        &mut self,
+        scope: u32,
+        keyframes: &Arc<ShellKeyframes>,
+    ) -> (&mut ScopeLedger, &mut u64, &mut Reported) {
+        let mut create = || {
+            let latest = self.latest.as_ref();
+            if latest.is_none_or(|latest| !Arc::ptr_eq(latest, keyframes)) {
+                self.latest = Some(Arc::clone(keyframes));
+                self.reported.clear();
+            }
+            ScopeLedger::new(keyframes)
+        };
+        let ledger = self.scopes.entry(scope).or_insert_with(&mut create);
         if !Arc::ptr_eq(&ledger.keyframes, keyframes) {
-            *ledger = ScopeLedger::new(keyframes);
+            *ledger = create();
         }
-        ledger
+        (ledger, &mut self.seed, &mut self.reported)
+    }
+}
+
+/// 動きを始めるのに使う席の物と、始められなかった動きの記録の出し先。
+struct Starter<'a> {
+    seed: &'a mut u64,
+    now: TimePoint,
+    reported: &'a mut Reported,
+    lenders: &'a Lenders,
+    issues: &'a mut Vec<MotionIssue>,
+}
+
+impl Starter<'_> {
+    /// 使えない動きを、まだ返していなければ記録に足す。
+    fn report(&mut self, applied: &Applied<'_>, def: &KeyframeDef, fault: MotionFault) {
+        let (surface, slot, keyframe) = (applied.surface, applied.slot, id_of(def));
+        if self.reported.insert((surface, slot, keyframe.clone())) {
+            let lent = self.lenders.origin(surface);
+            self.issues.push(MotionIssue {
+                surface,
+                slot,
+                keyframe,
+                fault,
+                lent: lent.map(|(folder, _, number)| (folder.into(), number)),
+            });
+        }
     }
 }
 
@@ -222,7 +272,7 @@ impl ScopeLedger {
     /// 今から始める（終わらない動きは、見分けの同じ物が在れば続ける）。
     /// 計画が無ければ前の列のままにし、計画が在る次のフレームで作り直す。前の列が別のサーフェスの物なら、
     /// 始め直しもそのフレームまで待つ。
-    fn match_targets(&mut self, input: &MotionInput<'_>, seed: &mut u64) {
+    fn match_targets(&mut self, input: &MotionInput<'_>, starter: &mut Starter<'_>) {
         let Some(plan) = input.plan else {
             self.rematch = true;
             self.stale = true;
@@ -231,8 +281,7 @@ impl ScopeLedger {
                 self.restart = false;
                 for target in &mut self.targets {
                     if let Some(applied) = applied_at(&self.keyframes, &target.path) {
-                        target.motions =
-                            start_motions(&applied, &mut self.endless, seed, input.now);
+                        target.motions = start_motions(&applied, &mut self.endless, starter);
                     }
                 }
             }
@@ -255,7 +304,7 @@ impl ScopeLedger {
             let origin = applied.keyframes.transform_origin.as_ref();
             let motions = match before.iter().position(|target| target.path == facts.path) {
                 Some(at) => before.swap_remove(at).motions,
-                None => start_motions(&applied, &mut self.endless, seed, input.now),
+                None => start_motions(&applied, &mut self.endless, starter),
             };
             self.targets.push(Target {
                 basis: Basis::of(&facts, input.em),
@@ -335,25 +384,27 @@ impl ScopeLedger {
 }
 
 /// 相手に当てた動きの全部を、参照の順に返す。終わらない動きは、見分けの同じ物が `endless` に在れば
-/// それを指す。残りは `now` から始め、始められない動きは飛ばす。
+/// それを指す。残りは今から始め、始められない動きは記録を残して飛ばす。
 fn start_motions(
     applied: &Applied<'_>,
     endless: &mut Vec<(EndlessKey, Playback)>,
-    seed: &mut u64,
-    now: TimePoint,
+    starter: &mut Starter<'_>,
 ) -> Vec<Motion> {
     let mut motions = Vec::new();
     for one in &applied.keyframes.applied {
         let def = one.def();
-        if accepts(applied.kind, &def.target) != Acceptance::Yes {
+        let unusable = match accepts(applied.kind, &def.target) {
+            Acceptance::Yes => None,
+            Acceptance::Unsupported => Some(MotionFault::Unsupported(def.target.clone())),
+            Acceptance::NotYet => Some(MotionFault::NotYetUsable(def.target.clone())),
+        };
+        if let Some(fault) = unusable {
+            starter.report(applied, def, fault);
             continue;
         }
         let count = one.options().iteration_count.unwrap_or(def.iteration_count);
         let key = (count == IterationCount::Infinite).then(|| {
-            let id = DefId {
-                shell: def.shell,
-                name: def.name.clone(),
-            };
+            let id = id_of(def);
             if def.shared {
                 EndlessKey::Shared(id)
             } else {
@@ -371,10 +422,14 @@ fn start_motions(
             motions.push(Motion::Endless(at));
             continue;
         }
-        let playback = Playback::start(one, *seed, now);
-        *seed = seed.wrapping_add(1);
-        let Ok(playback) = playback else {
-            continue;
+        let playback = Playback::start(one, *starter.seed, starter.now);
+        *starter.seed = starter.seed.wrapping_add(1);
+        let playback = match playback {
+            Ok(playback) => playback,
+            Err(fault) => {
+                starter.report(applied, def, fault);
+                continue;
+            }
         };
         motions.push(match key {
             None => Motion::Own(playback),
@@ -385,6 +440,13 @@ fn start_motions(
         });
     }
     motions
+}
+
+fn id_of(def: &KeyframeDef) -> DefId {
+    DefId {
+        shell: def.shell,
+        name: def.name.clone(),
+    }
 }
 
 /// どれかのサーフェスのどれかの相手に、定義が当たっているか。
@@ -412,3 +474,7 @@ mod values_tests;
 #[cfg(test)]
 #[path = "ledger_unseen_tests.rs"]
 mod unseen_tests;
+
+#[cfg(test)]
+#[path = "ledger_issue_tests.rs"]
+mod issue_tests;

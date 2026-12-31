@@ -7,6 +7,7 @@ use super::*;
 use crate::draw_plan::PlanItem;
 use crate::look::{Crop, Look};
 use crate::look_apply::{LookScratch, apply_looks};
+use crate::motion::issue::MotionIssue;
 use crate::motion::test_support::Scene;
 use crate::origin::PathStep;
 use crate::pattern::PatternState;
@@ -60,7 +61,7 @@ const PICTURES: &[(&str, (u32, u32))] = &[("body.png", (20, 30)), ("arm.png", (4
 pub(super) struct Stage {
     pub(super) scene: Scene,
     pub(super) motions: ShellMotions,
-    scope: u32,
+    pub(super) scope: u32,
     pub(super) plan: Option<DrawPlan>,
     /// 表示中のサーフェス。計画の無いフレームでは、最後の計画の番号のまま。
     pub(super) surface: u32,
@@ -68,6 +69,8 @@ pub(super) struct Stage {
     pub(super) presence: Presence,
     pub(super) reappeared: bool,
     pub(super) em: f64,
+    /// 返った記録の全部。
+    pub(super) issues: Vec<MotionIssue>,
 }
 
 impl Stage {
@@ -85,6 +88,7 @@ impl Stage {
             presence: Presence::Seen,
             reappeared: false,
             em: 20.0,
+            issues: Vec::new(),
         }
     }
 
@@ -99,7 +103,7 @@ impl Stage {
         if let Some(plan) = &self.plan {
             self.surface = plan.surface_id;
         }
-        let output = self.motions.advance(MotionInput {
+        let input = MotionInput {
             scope: self.scope,
             world: &self.scene.world,
             atlas: &self.scene.atlas,
@@ -110,7 +114,8 @@ impl Stage {
             reappeared: std::mem::take(&mut self.reappeared),
             em: self.em,
             now: time(secs),
-        });
+        };
+        let output = self.motions.advance(input, &mut self.issues);
         (output.looks.cloned(), output.next)
     }
 }

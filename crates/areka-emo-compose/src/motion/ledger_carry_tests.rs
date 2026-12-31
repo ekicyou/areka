@@ -104,7 +104,7 @@ impl Stage {
     }
 
     fn advance(&mut self, now: TimePoint, reappeared: bool) {
-        self.motions.advance(MotionInput {
+        let input = MotionInput {
             scope: self.scope,
             world: &self.scene.world,
             atlas: &self.scene.atlas,
@@ -115,7 +115,8 @@ impl Stage {
             reappeared,
             em: 20.0,
             now,
-        });
+        };
+        self.motions.advance(input, &mut Vec::new());
     }
 
     fn values(&mut self, now: TimePoint) -> Shown {
