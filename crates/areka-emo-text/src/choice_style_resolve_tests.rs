@@ -331,7 +331,7 @@ fn fallbacks_of(
     let model = parse_str("", None)
         .with_cursor(styled(style, blend))
         .with_cursor_notselect(styled(notselect_style, None));
-    cursor_fallbacks(&model)
+    marker_fallbacks(&model)
         .into_iter()
         .map(|it| (it.key, it.value, it.reason))
         .collect()
@@ -339,7 +339,7 @@ fn fallbacks_of(
 
 /// 正典の 4 つのどれでもない形状は、状態ごとに元の値で返る（描く形は書かれていないときの形）。
 #[test]
-fn cursor_fallbacks_name_unknown_shapes_of_both_states() {
+fn marker_fallbacks_name_unknown_shapes_of_both_states() {
     for style in ["squre", "squareunderline", "Underlined"] {
         assert_eq!(
             fallbacks_of(Some(style), Some(style), None),
@@ -367,7 +367,7 @@ fn cursor_fallbacks_name_unknown_shapes_of_both_states() {
 
 /// 背景の色が要る 11 個は縮退、17 個の名前に無い値は知らない値として返る（形状に関わらない）。
 #[test]
-fn cursor_fallbacks_name_degrading_and_unknown_methods() {
+fn marker_fallbacks_name_degrading_and_unknown_methods() {
     let degrading = [
         "notmergepen",
         "masknotpen",
@@ -394,6 +394,35 @@ fn cursor_fallbacks_name_degrading_and_unknown_methods() {
     }
 }
 
+/// アンカーは 3 状態の形状と、1 つの描画方法を見る。
+#[test]
+fn marker_fallbacks_name_anchor_keys() {
+    let keys = |lines: &str| -> Vec<(&'static str, String)> {
+        marker_fallbacks(&parse_str(lines, None))
+            .into_iter()
+            .map(|it| (it.key, it.value))
+            .collect()
+    };
+    assert_eq!(
+        keys(
+            "anchor.style,a\nanchor.notselect.style,b\nanchor.visited.style,c\nanchor.blendmethod,xor\n"
+        ),
+        [
+            ("anchor.style", "a"),
+            ("anchor.notselect.style", "b"),
+            ("anchor.visited.style", "c"),
+            ("anchor.blendmethod", "xor"),
+        ]
+        .map(|(key, value)| (key, value.to_string()))
+    );
+    assert_eq!(
+        keys(
+            "anchor.style,SQUARE\nanchor.notselect.style,None\nanchor.visited.style,Underline\nanchor.blendmethod,NOP\n"
+        ),
+        []
+    );
+}
+
 /// 定義の値は大小を問わないので、理由に小文字の決まりを書かない。
 #[test]
 fn defined_value_reasons_do_not_ask_for_lowercase() {
@@ -404,7 +433,7 @@ fn defined_value_reasons_do_not_ask_for_lowercase() {
 
 /// 定義のとおりに描ける値（大小無視）と未指定は何も返さない。
 #[test]
-fn cursor_fallbacks_are_empty_for_drawable_values() {
+fn marker_fallbacks_are_empty_for_drawable_values() {
     for shape in ["square", "UNDERLINE", "Square+Underline", "NONE"] {
         assert_eq!(fallbacks_of(Some(shape), Some(shape), None), [], "{shape}");
     }

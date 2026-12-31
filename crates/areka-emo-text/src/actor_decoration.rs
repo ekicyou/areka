@@ -26,7 +26,7 @@ use super::{ActorRender, ResolvedBalloonText, TextLayerRuntime};
 use crate::TextLayerError;
 use crate::anchor_look::AnchorStyle;
 use crate::bindings::IDWriteFactory2;
-use crate::choice::{CursorFallback, ResolvedChoiceStyle};
+use crate::choice::{MarkerFallback, ResolvedChoiceStyle};
 use crate::draw::{
     DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, FontCatalog, ProbeCache, ResolvedFont,
 };
@@ -180,7 +180,7 @@ pub(super) fn warn_clipped_near_edges(
     }
 }
 
-/// 定義の選択肢の印の値のうちそのとおりに描けないもの（[`cursor_fallbacks`]）を、置き場ごとに
+/// 定義の選択肢とアンカーの印の値のうちそのとおりに描けないもの（[`marker_fallbacks`]）を、置き場ごとに
 /// 値が決まったときだけ `warn!` で知らせる。
 ///
 /// 警告を純粋な解決（[`ResolvedChoiceStyle::resolve`]）の中で出すと解き直しのたびに出るので、
@@ -194,11 +194,11 @@ pub(super) fn warn_clipped_near_edges(
 /// （[`TextLayerRuntime::register_actor`]）を呼ぶ**前に** `previous` を取り出す。直の登録口の
 /// 後の最初の再追従は「前は無い」になりもう 1 件出るが、本番の結線は直の登録口を使わない。
 ///
-/// [`cursor_fallbacks`]: crate::choice::cursor_fallbacks
-pub(super) fn warn_cursor_fallback(
+/// [`marker_fallbacks`]: crate::choice::marker_fallbacks
+pub(super) fn warn_marker_fallback(
     balloon: &str,
-    now: &[CursorFallback],
-    previous: Option<&[CursorFallback]>,
+    now: &[MarkerFallback],
+    previous: Option<&[MarkerFallback]>,
 ) {
     for it in now {
         if previous.is_some_and(|p| p.iter().any(|p| p.key == it.key && p.value == it.value)) {
@@ -209,7 +209,7 @@ pub(super) fn warn_cursor_fallback(
             key = it.key,
             value = it.value.as_str(),
             reason = it.reason,
-            "バルーンの定義の選択肢の印の値は、そのとおりには描けないので既定で描く"
+            "バルーンの定義の印の値は、そのとおりには描けないので既定で描く"
         );
     }
 }

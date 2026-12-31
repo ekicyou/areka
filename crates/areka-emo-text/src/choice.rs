@@ -638,7 +638,7 @@ impl ResolvedChoiceStyle {
     ///   ほかは `font_color` の同じ成分。色の無い文字は元の色のまま。
     ///
     /// 記録は出さない（解き直し 1 回で 2 度呼ばれ、置き場の名前も知らない）。元の値は
-    /// [`cursor_fallbacks`] が取り出し、登録の側が警告する。
+    /// [`marker_fallbacks`] が取り出し、登録の側が警告する。
     pub fn resolve(
         selected: &BalloonCursor,
         not_selected: &BalloonCursor,
@@ -726,42 +726,48 @@ pub(crate) const REASON_UNKNOWN_DEFINED_METHOD: &str = "未知の描画方法";
 /// [`ResolvedChoiceStyle::resolve`] は縮退しても記録を出さない。登録の側が本値を置き場ごとに
 /// 覚え、値が決まったとき（新しく在り、前と違うとき）に警告を 1 件出す。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct CursorFallback {
+pub(crate) struct MarkerFallback {
     pub(crate) key: &'static str,
     pub(crate) value: String,
     pub(crate) reason: &'static str,
 }
 
-/// 知らない形状（選択中と非選択中）と、縮退するか知らない描画方法を、元の値つきで返す（純粋）。
+/// 選択肢とアンカーの知らない形状と、縮退するか知らない描画方法を、元の値つきで返す（純粋）。
 ///
 /// 値の読み方は [`marker_def`] と同じ（小文字に直して引く）。
-pub(crate) fn cursor_fallbacks(model: &BalloonModel) -> Vec<CursorFallback> {
-    let shape = |key, cursor: &BalloonCursor| {
-        let value = cursor.style()?;
+pub(crate) fn marker_fallbacks(model: &BalloonModel) -> Vec<MarkerFallback> {
+    let shape = |key, marker: &BalloonCursor| {
+        let value = marker.style()?;
         MarkerShape::parse(&value.to_ascii_lowercase())
             .is_none()
-            .then(|| CursorFallback {
+            .then(|| MarkerFallback {
                 key,
                 value: value.to_string(),
                 reason: REASON_UNKNOWN_DEFINED_SHAPE,
             })
     };
-    let method = model.cursor().blendmethod().and_then(|value| {
+    let method = |key, marker: &BalloonCursor| {
+        let value = marker.blendmethod()?;
         let reason = match MarkerMethod::parse(&value.to_ascii_lowercase()) {
             None => REASON_UNKNOWN_DEFINED_METHOD,
             Some(MarkerMethod::Fallback) => REASON_METHOD_NEEDS_BACKGROUND,
             Some(_) => return None,
         };
-        Some(CursorFallback {
-            key: "cursor.blendmethod",
+        Some(MarkerFallback {
+            key,
             value: value.to_string(),
             reason,
         })
-    });
+    };
+    let anchor = model.anchor();
     [
         shape("cursor.style", model.cursor()),
         shape("cursor.notselect.style", model.cursor_notselect()),
-        method,
+        method("cursor.blendmethod", model.cursor()),
+        shape("anchor.style", &anchor.selected),
+        shape("anchor.notselect.style", &anchor.not_selected),
+        shape("anchor.visited.style", &anchor.visited),
+        method("anchor.blendmethod", &anchor.selected),
     ]
     .into_iter()
     .flatten()

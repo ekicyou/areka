@@ -122,7 +122,7 @@
   - _Dispatch: standard — 失敗の枝と席の差し替えの場面を組む_
   - _Requirements: 3.4, 3.8, 3.9, 8.3_
 
-- [ ] 4.4 アンカーの定義の知らない値と、再現しない描画方法を警告する
+- [x] 4.4 アンカーの定義の知らない値と、再現しない描画方法を警告する
   - 先行 spec の定義の警告の一覧に、3 つの形状と描画方法を足し、名前を選択肢だけのものでなくする。回数と欄の決まりは変えない
   - 完了: 普通のバルーンと箱で 1 件ずつ、同じ値の解き直しで 0 件になるテストが通る
   - _Depends: 2.1, 4.1_
@@ -173,3 +173,4 @@
 - 4.1（範囲外の揺れ）: `viewbox_draw_glyph_bake_tests.rs` の `baked_and_placed_emoji_match_the_direct_draw` が、同じテスト一式を 2 本同時に走らせたときに 1 度だけ赤になった。単独では 2 回とも緑。絵文字を実 GPU で焼くテストで、印もアンカーも使わない。原因は確かめていない。
 - 4.2: 「Windows で測る値」の 1〜3 は、台本から通しても仮の答えどおりだった（`research.md` 15 節）。`before` の写しは `target/anchor-handover/before-backup` にも在る。
 - 4.3: 押した後の描画は、押下が立てる起床の回の中で届く（入力の処理が描画より先に走り、`FrameKey.visited` が替わる）。コードを読んで確かめたもので、押してから画面が替わるまでの通しのテストは無い。5 か 6.2 で見る。
+- 4.4: `warn_cursor_fallback`・`cursor_fallbacks`・`CursorFallback` は `warn_marker_fallback`・`marker_fallbacks`・`MarkerFallback` に替わった。6.3 で、`doc/ukadoc-coverage/ledger/assets.toml` の `cursor.blendmethod` の備考（1106 行の辺り）と、まだ着手していない `text-align-shadow-canon` の design・research・tasks・design-validation に残る古い名前も直す。
