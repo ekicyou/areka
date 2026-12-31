@@ -59,7 +59,7 @@ impl TalkFeed {
         self.follow_surface(routing, outcome);
         let to = self.dest_index();
         let tie = (self.glyphs.iter())
-            .rposition(|&(t, place, _)| t == at && place == from)
+            .rposition(|&(t, ..)| t == at)
             .filter(|&i| self.glyphs[i].2);
         self.flow_before_glyph = tie.map(|_| at);
         let after = |(t, on_time): (TimePoint, bool)| t > at || (t == at && on_time);

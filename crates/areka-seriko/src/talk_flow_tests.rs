@@ -134,6 +134,20 @@ fn a_later_chunk_does_not_change_which_side_a_glyph_is_on() {
     }
 }
 
+/// 行き先がもう替わっていても、数えるのは、ちょうどの時刻に最後に現れた字の側で決まる。
+#[test]
+fn the_count_before_a_flow_surface_ignores_the_current_destination() {
+    let routing = routing();
+    for (tied, counted) in [("", 1), ("はい", 4)] {
+        let mut feed = TalkFeed::default();
+        feed.push_text(at_ms(0), ms(100), "AB");
+        feed.push_text(at_ms(50), ms(0), tied);
+        feed.follow_surface(&routing, BOX);
+        feed.follow_flow_surface(at_ms(50), &routing, PLAIN);
+        assert_eq!(feed.revealed_at_event(at_ms(50)), counted, "{tied}");
+    }
+}
+
 /// `\C`・その最初の字・流れの `\s` が同じ時刻に続いても、`\C` が残した字は動かず、足した字だけが移る。時刻をずらしても、
 /// 同じ所に `\s` を書いた主のトークと、字の場所・時刻・数えが同じになる。
 #[test]
