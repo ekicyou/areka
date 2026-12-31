@@ -4,7 +4,7 @@
 > 組み立てとテストは Windows の PC で行う。各タスクの完了は、触ったクレートの `cargo test` で確かめる。
 
 - [ ] 1. 変更の前の状態を押さえる
-- [ ] 1.1 先行 spec の着地した形を設計と照合する
+- [x] 1.1 先行 spec の着地した形を設計と照合する
   - 先行 spec の枝の `e2b5f3ccd` から着地までに変わった所を見て、`design.md` の「先行 spec の実装との照合」の表と 1 行ずつ照合する。違う所は `design.md` の型・ファイル・行数を直す
   - 押下の結線の関数（`areka-input/src/balloon.rs` の `dispatch_selection`・`settle_after_selection`）を名前で引き、場所が違えば設計を直す
   - 骨組みが変わるずれが見つかったら、直さずに開発者へ報告する
@@ -161,3 +161,7 @@
   - 完了: 台帳の検査のテストが通り、47 行の状態がコードの動きと合う
   - _Dispatch: standard — 決めから書くものを選び分ける_
   - _Requirements: 8.7, 8.8_
+
+## Implementation Notes
+
+- 1.1: 着地した先行 spec は設計が照合した形と同じだった。`design.md` のテストの表に無いが、型と引数の替わりが及ぶテストが在る。`underline: Some(色)` を直に組む `viewbox_draw_marker_underline_tests.rs`（962 行）・`viewbox_draw_fade_tests.rs`（955 行）と、`choice_paints` を呼ぶ `choice_test_support.rs`・`viewbox_draw_line_gap_band_tests.rs`・`viewbox_draw_vertical_band_readback_tests.rs`・`viewbox_draw_vertical_band_scroll_tests.rs` である。初めの 2 つは 1,000 行に近い。

@@ -8,9 +8,9 @@
 
 **Impact**: 今のアンカーの下線は、字を足すときに字の見た目へ書き込んでいる。これをやめ、`choice-marker-styling` が作る印の道（塗り・枠・下線・文字の色）で描くときに決める。
 
-`choice-marker-styling` を本書では「先行 spec」と呼ぶ。先行 spec は実装が済み、`main` への着地を待っている。本 spec はその着地の後に着手する。共有する部分は、先行 spec の実装に従う。
+`choice-marker-styling` を本書では「先行 spec」と呼ぶ。先行 spec は `main` の `d20c0058b`（#936）で着地した。共有する部分は、先行 spec の実装に従う。
 
-関数と型の名前と行数は、先行 spec の枝の `e2b5f3ccd`（2026-12-31・`main` の `69fb9a8e7` を取り込み済み）のソースで確かめた。ビルドとテストは Windows でしか動かないので、本書の Rust の型は組み立てて確かめていない。画素も見ていない。
+関数と型の名前と行数は、先行 spec の枝の `e2b5f3ccd`（2026-12-31・`main` の `69fb9a8e7` を取り込み済み）のソースで確かめた。着地した `d20c0058b` の `crates/` と `tools/` は、`e2b5f3ccd` と 1 バイトも違わない。ビルドとテストは Windows でしか動かないので、本書の Rust の型は組み立てて確かめていない。画素も見ていない。
 
 ### Goals
 
@@ -52,7 +52,7 @@
 
 ### Revalidation Triggers
 
-- 先行 spec が、`e2b5f3ccd` と違う形で着地したとき（「先行 spec の実装との照合」の節）。
+- 先行 spec の着地した形（`d20c0058b`）を、ほかの spec が変えたとき（「先行 spec の実装との照合」の節）。
 - `ChoiceSpan.marker` の型が変わったとき（`range-choice-tag`）。
 - `LookLayers`・`TextLook` の欄が変わったとき（`text-align-shadow-canon`・`font-size-keywords`）。
 - `dispatch_selection` の場所か引数が変わったとき（`link-context-copy`・`balloon-link-hover`）。
@@ -60,7 +60,7 @@
 
 ## 先行 spec の実装との照合（2026-12-31）
 
-先行 spec の枝の `e2b5f3ccd` と照合した。最初のタスクで、`e2b5f3ccd` から着地までに変わった所だけをもう一度見る。
+先行 spec の枝の `e2b5f3ccd` と照合し、着地した `d20c0058b` でもう一度、下の表を 1 行ずつ照合した。違う所は無い（`research.md` 13 節）。
 
 | 事柄 | 実装の形 | 本設計での扱い |
 |---|---|---|
@@ -112,7 +112,7 @@ graph TB
 
 | # | 事柄 | 決め | 理由 |
 |---|---|---|---|
-| 1 | 3 状態の上書きの持ち方 | 選択肢とアンカーの上書きを並べて持つ `MarkerOverrides` を作り、`TextLook.marker` と `ChoiceSpan.marker` の型をこれに替える。範囲を足すときは、種類によらず丸ごと写す | 欄を足す形だと、`look.rs`（残り十数行）と `ChoiceSpan` を直に組む約 12 か所のテストの全部に行が増える。種類ごとの enum は `ChoiceSpan.kind` と同じことを 2 度持つ。描くときに種類で片方だけを読むので、写しに余分が在っても結果は変わらない |
+| 1 | 3 状態の上書きの持ち方 | 選択肢とアンカーの上書きを並べて持つ `MarkerOverrides` を作り、`TextLook.marker` と `ChoiceSpan.marker` の型をこれに替える。範囲を足すときは、種類によらず丸ごと写す | 欄を足す形だと、`look.rs`（残り十数行）と `ChoiceSpan` を直に組む 16 か所のテストの全部に行が増える。種類ごとの enum は `ChoiceSpan.kind` と同じことを 2 度持つ。描くときに種類で片方だけを読むので、写しに余分が在っても結果は変わらない |
 | 2 | 字の色で引く下線 | `ChoicePaint.underline` を「決まった色」と「字の色」の 2 通りにする。字の色の区間は、作者の下線の区間と合わせて 1 回で集める | 今の画素を保つには字ごとの色が要る。字の見た目に下線を立てる今の形を残すと、要件 4.13 の窓が残り、字を足すときに定義の有無を知る必要も出る。1 回で集めるのは、隣の作者の下線との間に継ぎ目を作らないためである |
 | 3 | 補色 | `AnchorStyle::paint` が、`MarkerDef::paint` の答えを見て補う | 選択肢には要らない規則なので、共有する `MarkerFont` に値を足さない |
 | 4 | 書かれた値と解いた値 | 書かれた値だけを `ResolvedBalloonText` に持ち、描く結果を決めるときに毎回解く | `\f[anchor.font.color]` と範囲の先頭の字の色で答えが変わるので、解いた値を持っても使えない場面がある。計算は範囲ごとに数回の比べで、配置を作り直すときだけ走る |
@@ -178,6 +178,8 @@ graph TB
 | `crates/areka-emo-text/src/choice_anchor_tests.rs` | 361 | `choice_paints` の 3 状態、選択肢を包むアンカー |
 | `crates/areka-emo-text/src/actor_parallel_split_tests.rs` | 948 | 字の番号の下線を見る期待値だけを直し、件は足さない。流れの `\s` で移った字の書体（開いているアンカーと閉じたアンカーの両方で、まだ現れていない字だけが箱の書体になり、現れた字と、移さない台本の字は変わらないこと）は、新しい `actor_parallel_split_anchor_tests.rs` で見る |
 | `crates/areka-emo-text/src/look_font_tag_tests.rs`・`look_font_tag_value_tests.rs`・`state_decoration_tests.rs`・`state_decoration_reset_tests.rs` | 612・535・719・745 | キーの母数（19 → 4）、色の語、戻す操作、記録の腕の数 |
+| `crates/areka-emo-text/src/state_append_tests.rs` | 716 | 追記の台本で、アンカーの字の番号に下線が入る期待値（`an_open_anchor_is_closed_and_takes_no_added_text`）を、入らない形へ直す |
+| `crates/areka-emo-text/src/color_tests.rs`・`choice_decorate_tests.rs`・`choice_style_resolve_tests.rs`・`actor_choice_marker_tests.rs`・`state_decoration_carry_tests.rs` | 934・772・409・683・662 | 型と関数の名前の替わりに合わせる（`MarkerPen`・`MarkerOverrides`・`ColorSpec::resolve`・`choice_paints`・`marker_fallbacks`）。選択肢の期待する色は変えない |
 | `crates/areka-emo-text/src/actor_frame_memo_tests.rs` | 416 | 訪問済みで配置が作り直される 1 件 |
 | `crates/areka-emo-text/src/actor_decoration_tests.rs`・`actor_box_sync_tests.rs` | 393・807 | 定義の警告、箱への写し、バルーンの替わり |
 | `crates/areka-emo-text/src/viewbox_draw_choice_hover_tests.rs` | 727 | 3 状態の画素（実 GPU） |
@@ -486,7 +488,7 @@ panic する道は足さない。
 
 ### 変更の前の画素を残す（最初のタスク・Windows）
 
-1. 先行 spec の着地した形と「先行 spec の実装との照合」を照合し、違えば本書を直す。
+1. 先行 spec の着地した形と「先行 spec の実装との照合」を照合する（済み。違う所は無い）。
 2. `tests/choice_marker_pixels_test.rs` にアンカーの場面を足す。`anchor.*` の無い定義で、反転の印・矩形・印なし・下線の 4 つの `cursor.style` を、マウスが無い／乗ったで描く。文字は次の形を含める。
    - 範囲の中で色が変わる・大きさが変わる・`\f[underline,0]` が在る
    - `\f[underline,1]` の字のすぐ後ろにアンカーが続く
@@ -604,7 +606,6 @@ panic する道は足さない。
 
 危険:
 
-- 先行 spec は `main` に着地していない。着地するまで実装を始めない。
 - 画素が変わらないことは Windows でしか確かめられない。`before` を書く前にソースを変えると、比べる相手が無くなる。
 - 先行 spec が直すテストの多くを、本 spec がもう 1 度直す。型の替わりだけのタスクを、動きを変えるタスクと分ける。
 - 装着より先に `\f` で飾った字は、アンカーの外と同じく装着前の既定のまま残る。要件 4.13 の範囲の外である。
