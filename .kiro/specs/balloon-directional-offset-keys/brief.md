@@ -161,3 +161,12 @@ ukadoc は「シェル」「シェル画像」とだけ書き、それが窓の�
 - `install_balloon` の引数は `(world, running, placement, settled, route)` である。標準を解く拡大率は、窓の `DPI` ではなく `layout_dpi`（反映ずみの拡大率）で読む。設計の「順 1」が読む `DPI` もこれに替える。
 - 設計の「先に着いた方の決め」は、上の形に合わせて /kiro-validate-design で直す。
 - 出どころ: `completed/balloon-offset-rescale-fix/design.md`「申し送り（次の棚卸へ渡すこと）」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **前提の変化**: `balloon-offset-rescale-fix` が着地した。`crates/areka-placement/src/balloon_settled.rs` は、もう在る（`BalloonSettled` の欄は `direction` と `by_auto`・書き手は `record_settled`）。`SideRule` も `reseed.rs` に在る。設計は、どれも新しく作る形で書いている。
+- **設計を直す範囲**: 「BalloonSettled」の節（370 行目から）、464 行目の `reinstall_balloon`（無くなった）、「先に着いた方の決め」（592 行目から）、`settle_surface_offset` の見送りの条件。`WaitingBalloonOps` と `layout_dpi` は設計に出てこない。直し方は上の申し送りにある。直した後、`tasks.md` も合わせる。
+- **先に要るもの**: 無し。設計の直しは今できる。最初に SSP で 11 点を測り、そのうち 2 点が外れると設計の骨組みが変わる（開発者と決め直す）。
+- **重なる相手**: `balloon-canon-residue`（`areka-placement` の多くのファイル。続けて実装する）。`element-keyframe-motion`（`crates/areka-emo-compose/src/lib.rs`・`crates/areka-runtime/src/frame.rs`）。
+- **行数の余裕**: `crates/areka-parsers/src/shell/decode.rs` は 961 行、`crates/areka-runtime/src/frame/switch.rs` は 988 行（上限 1,000 行）。
+- **規模**: 23 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

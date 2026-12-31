@@ -125,3 +125,11 @@
 ### 見直しが要る論点
 
 - 傾けたまとめの縁の薄さ: 縦横とも傾けたまとめ（回転や `skew`）の中の絵は、逆行列の `f32` の誤差で、縁の画素が 1/16 ほど薄くなりうる。余白の有無によらない。まとめの 1 枚の範囲は `sheet_aabb`（`crates/wintf/src/ecs/graphics/visual/draw/builder.rs`）が同じ誤差を丸めるが、中の絵の項は丸めていない。直すと、動かしていない傾いた絵の画素も変わる。この spec は傾けたまとめを動かすので、直すかどうかと、画素が変わってよい範囲を決める。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `keyframe-definition` が着地した。設計が当てにする型（`ShellKeyframes`・`KeyframeDef`・`PlayOptions`・`TargetKeyframes`・`ElementKey`・`AppliedKeyframe`）は、設計のとおりの名前と形で `crates/areka-emo-compose/src/keyframe/` に在る。`ShellTarget::keyframes()` と `EmoWorld::keyframes()` は `&Arc<ShellKeyframes>` を返す。`AppliedKeyframe` の中身は `def()` と `options()` で読む。
+- 見つけた穴: `talk-fast-forward` の設計も、`frame/drain_resnap.rs` の同じ畳みの部分（`PresentDrainBuffers`・`DrainFold`・`drain_present_commands`・`MAX_DRAIN_PER_FRAME`）を `frame/present_drain.rs` へ移す。この spec の移し先は `frame/drain_fold.rs`。先に着地した側のファイルを後の側が使い、2 つ作らない。
+- 触るファイル: 移すテストの 4 つの木（本体の `runtime_tests/`・`session_tests/`・`placement_tests/`、runtime の `placement_tests/`）には触らない。`areka-runtime` の `lib.rs` と `frame.rs` のテストの宣言は、`crate-tangle-tests-home` も直す。
+- 順: `text-reveal-keyframe` とは dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` と `keyframe/{mod,stack}.rs` が重なる。先に着地した側の `stack` を、後の側が使う。
+- 規模: 51 タスク。初めの 1.4・1.5 と終わりの 11.2 は、静かな PC での測り（1 回 7 分）。1.4 の結果で続けるかを決める。

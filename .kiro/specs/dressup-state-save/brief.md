@@ -84,3 +84,10 @@
 - **見直しが要る論点**: 写しから記録を作ると、登場のたびに記録が変わり、要件 7.4 に反する。記録は利用者の操作を受けた所で作り、登場と退場では作らない。戻した着せ替えは、初めに登場した人がそのまま持つ（名札の付いたことの無い場所では着せ替えを替えない）。
 - **この spec が足す物**: 設計のテスト 23（登場と退場で記録が変わらず、初めの人は戻した姿で立つ）。後から着地する側が足す約束なので、この spec の持ち分になった。
 - **参照先**: `.kiro/specs/completed/actor-enter/` の `requirements.md` の Adjacent expectations と、`design.md` の Revalidation Triggers。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 1,000 行の上限に近い 2 つのファイルが、上流の着地の前にもう伸びた。`crates/areka-seriko/src/state.rs` は 968 行（設計は 919）、`crates/areka-runtime/src/frame/switch.rs` は 988 行（設計は 937）。`dressup-change-events` も両方に足すので、タスク 1.4 の部品の移しは、するかどうかを迷わず行う見込みになる。
+- 先に要るもの: 実装は `dressup-change-events`、`popup-menu-shell-look` の順に着地した後。
+- 触るファイル: 設計のとおり。`crates/areka/src/{runtime_tests,session_tests}/` にも足して直すので、`crate-tangle-tests-home` の着地の後の置き場に合わせる。
+- 規模: 38 タスク。優先度の区分: C。

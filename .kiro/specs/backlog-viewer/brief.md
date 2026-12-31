@@ -96,3 +96,11 @@ windows-reactor の上で一覧の窓を作り、`backlog-canon-store` の読む
 - **閉じた窓の中身**: 文章の窓は、閉じた知らせを受けて `reactor_thread/app.rs` の記述を手放す（`window/held.rs`）。新しい窓が大きな中身を持つなら、同じように手放すかを設計で決める。
 - **測り方**: `crates/areka/tests/window_reopen_real_run.rs`（使い方は `doc/testing.md`）。
 - 参照先: `.kiro/specs/completed/reactor-window-reopen-growth/research.md` の 24・28 節と、`design.md` の「Revalidation Triggers」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 先に要る 2 本の設計が `main` に在る。読む口は `SeatedSession::backlog`（`backlog-canon-store`）、選ぶ口は `areka-session` の `select_backlog_item(world, seat, item)`、目印の有無は `BacklogItem::is_marked`、描き直す時機は `BacklogRevision` の変化（`backlog-marks-rollback`）である。選ぶ口は結果を返さない。
+- この spec が決めること: 行のサーフェスは台本に書かれた綴りのままで届く。別名を番号へ直すことと、今のシェルで描けない指定のときの顔の出し方。
+- 触るファイル: `areka-reactor` の `api.rs`（543 行）と `reactor_thread/window/`、`crates/areka/src/` の新しいフォルダ、`areka-runtime` の `consumer_ledger.rs`・`impact_table.rs` とテスト、網羅台帳の行。受け口は `ScriptCueSinks` に登録する（手本は `crates/areka/src/window_open_cue.rs`）。
+- 規模: 8〜12 タスク。先に要るもの: `backlog-canon-store` と `backlog-marks-rollback` の着地（実装の前）。舞台の上での出し方だけは `shell-multi-compose` を待つので、ふつうの窓として開く所までを先に作る。優先度の区分: C。要件定義のモデル: Opus。
+- SSP の一覧の並び・顔・上限を、要件の前に SSP で測る。

@@ -81,22 +81,20 @@
 - 面を離れる口 `on_surface_changed`（`crates/areka-seriko/src/looper_stage.rs`）に時刻 `at` の引数が足された。呼ぶときは直後の作り直しに渡す時刻をそのまま渡す。
 - 着せ替えの animation（interval に `bind` を含む）の `exclusive` は読むときに捨てて `warn!` を残す。並びの無い `exclusive` の相手からも着せ替えの animation（`bind+random` を含む）は外れる（`crates/areka-seriko/src/table_options.rs` の `AnimationTable::excludes`）。
 
-## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
-
-- 前提の変化: 要件・設計・タスク（33）が `main` に在る。`parallel-visual-script` と `key-press-event` が着地したので、タスク 1.1 の止まる条件は外れ、`events_allowed.rs`（198）へ表を移す仕事も要らない。
-- **設計で直す所（並走の終わり）**: 設計の `areka-ghost/src/parallel.rs` は無く、「kanade は流れの終わりを知らない」も古い。流れの終わりは `areka-ghost/src/dispatcher.rs` の `on_parallel_done` が `KanadeMsg::ParallelDone` で kanade へ送っている。新しい合図を足さず、これを受けた所で `due` を立てられないかを先に見る（受け口を落とした後に届くかは未確認）。
-- **`composite-shell` から取り込む物（一覧）**: `bind_list.rs` は向こうが作るので、`DressItem` に欄を足す形になる。`dynamic_binds` は `dress`（`ScopeDress`）に変わる。
-- **`composite-shell` から取り込む物（`addid`）**: `lent_tables` は残りの欄を `..binds` で写すので、`addid` の欄を足すと、貸す側の番号が読み替えられないままビルドが通る。`gate_of` で鍵に直し、`overlay_binds` にも足し、テストで確かめる。`.addid` の腕は `broken_row!` を使う。サムネイルには、`LenderFacts` に貸す側のフォルダが要る。
-- **`composite-shell` から取り込む物（送る・送らない）**: `actor_bind.rs` の `redress` は、台本の着せ替えと持ち越しの戻し（`DressRestore`）の両方が通る。知らせは `on_bind` の側に置き、戻しでは送らない。持ち越しは、普通のシェルが `emit_binds`、合成シェルが `restore_dress` の 2 本になる。
-- 今の行数（右は `composite-shell` の着地の後）: seriko の `actor.rs` 804→839・`state.rs` 919→955・`actor_bind.rs` 123→155、`shell_carry.rs` 441→519。kanade の `actor.rs` 964・`msg.rs` 759・`events.rs` 815・`mod.rs` 831。`state.rs` に足す分は子のファイルへ置く。
-- 触るファイル: 設計のとおり。kanade は `msg.rs`・`actor.rs`・`schedule/{events, events_allowed, mod, types, post_settle, boot}.rs`（`steady.rs` は触らない）。`consumer_ledger.rs`・`main.rs`・`Cargo.lock`・emo-text には触らない。
-- 同じウェーブに置かない相手: `click-wait-tag`・`shell-tooltip`・`minute-hour-events`・`timer-raise-directives`・`shiori-error-level-keep-value`（kanade）・`msix-notification-listener`（`events_allowed.rs`）・`actor-enter`・`popup-menu-shell-look`・`dressup-state-save`（seriko）。
-- 先に要るもの: 無し。SSP を測る（打つ前に許しを得る）。「窓際のぱすたさん」に 2 つのイベントの受けは無い。
-- 規模: 33 タスク（承認済みなので分けない）。優先度の区分: C（件 1 は B）。要件定義のモデル: 済み（実装から始める）。
-- 古くなった記述: 本文の `crates/areka/src/emo2_boot/shell_carry.rs` は `crates/areka-runtime/src/shell_carry.rs`。本文の行数も古い。
-
 ## 申し送り（`actor-enter` より・2026-12-28 の着地）
 
 - **変わった事実**: 登場と退場の命令が着地した。登場は `crates/areka-seriko/src/actor_cast.rs` の `on_cast` から `redress` を直に呼び、`on_bind` を通らない。`\![bind-noevent,…]` と同じく、2 つのイベントを送らない側に入る。
 - **見直しが要る論点**: 知らせを `redress` に置くと、登場でも送ってしまう。`on_bind` の側に置く決めのままにする。登場と退場でイベントが 0 件であることを確かめるテストは、後から着地するこの spec が足す。
 - **参照先**: `.kiro/specs/completed/actor-enter/` の `requirements.md` の Adjacent expectations と、`design.md` の Revalidation Triggers。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `composite-shell`・`actor-enter`・`parallel-visual-script`・`key-press-event` は着地済み。タスク 1.1 の止まる条件は外れ、「`composite-shell` が先に入っているときだけ行う」タスク 3.6 は行う。`events_allowed.rs` へ表を移す作業は省く。
+- **設計で直す所（並走の終わり）**: `areka-ghost/src/parallel.rs` は無い。流れの終わりは `areka-ghost/src/dispatcher.rs` の `on_parallel_done` が `KanadeMsg::ParallelDone` で送っている。新しい合図を足さず、kanade がこれを受けた所で `due` を立てられないかを先に見る（受け口を落とした後に届くかは未確認）。
+- **設計で直す所（借りるシェル）**: `bind_list.rs` の `DressItem` は在るので、欄を足す。`bind_lent.rs` は残りの欄を `..binds` で写すので、`addid` を足すと、貸す側の番号が読み替えられないままビルドが通る。`Lenders::gate_of` で鍵に直し、`overlay_binds` にも足し、テストで確かめる。`LenderFacts` に貸す側のフォルダを足す。
+- **設計で直す所（送る・送らない）**: `actor_bind.rs` の `redress` は、台本の着せ替え・持ち越しの戻し・登場（`actor_cast.rs`）が通る。知らせは `on_bind` の側に置く。持ち越しは、普通のシェルが `emit_binds`、合成シェルが `restore_dress` の 2 本。
+- 今の行数: seriko の `actor.rs` 854・`state.rs` 968・`actor_bind.rs` 155、runtime の `frame/switch.rs` 988・`shell_carry.rs` 528・`assets.rs` 830、kanade の `actor.rs` 968。`state.rs` と `switch.rs` は余りが少ないので、足す分は子のファイルへ置く。
+- 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。新しい `dressup_events_tests.rs` も移った先に置く。`consumer_ledger.rs`・`main.rs`・`Cargo.lock` には触らない。
+- 先に要るもの: 無し。`text-reveal-keyframe` と `runtime/assets.rs` が重なるので、後から入る側が合わせる。SSP を測る（打つ前に許しを得る）。
+- 規模: 35 タスク。優先度の区分: C（件 1 は B）。要件定義のモデル: 済み（実装から始める）。
+- 古くなった記述: 本文の `crates/areka/src/emo2_boot/shell_carry.rs` は `crates/areka-runtime/src/shell_carry.rs`。

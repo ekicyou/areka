@@ -124,17 +124,6 @@
 - 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
 - 同じフォルダの仮の設計（`provisional-design.md`・`provisional-design-validation.md`）は、無くなった `Frame::ORDER` を前提に書かれている。設計の段で測り直す。
 
-## 2026-12-24 棚卸61の再測定（main 00a33be94）
-
-- **前提の変化（`popup-menu-redesign` の着地）**: メニューのタスクを待たせる相手は無くなった。設計の「`main` に未着地」は古い。
-  - `MenuItem` に `icon: Option<MenuIcon>` が増えた。「作者」「利用条件」の項目でも値を決める。固定の項目の絵は `crates/areka/src/menu/icons.rs` が持つので、絵を付けるならこのファイルも直す（設計のファイルの表に無い）。
-- **設計に無い直し**: `Identity` に項目を足すと、組み立てている次の所も直す。`crates/areka-ghost/src/catalog_all_shells_tests.rs`、`crates/areka-runtime/src/special_name.rs`、`crates/areka-session/src/` の `boot_resolve_tests.rs`・`boot_resolve_balloon_tests.rs`・`boot_resolve_option_tests.rs`・`ghost_call_progress_tests.rs`。
-- **先に要るもの**: 無い。`Cargo.lock` には触れない。`dist/README.txt` には書く。
-- **同じウェーブに置かない相手**: `master-folder-resolve`・`ghost-uuid`（`catalog.rs`・順はどちらが先でもよい）・`composite-shell`・`keyframe-definition`・`shell-tooltip`（`shell_target.rs`）・`minute-hour-events`（`boot_config.rs`）。
-- **読み替え**: 依頼 05 の `\![play,cast,set,…]`・`\![play,cast,clear…]` は `\![actor,enter,…]`・`\![actor,leave…]` に替わる（2026-12-15 の裁定）。引数は `shell-multi-compose` が持つ。
-- **測ること**: SSP が descript.txt の知らないキーを読み飛ばすことを、最初のタスクで測る。
-- **優先度の区分**: A。
-
 ## 申し送り（`crate-tangle-owners` より・2026-12-24）
 
 - 配置（`areka-placement`）は `areka-ghost` に依存しない。`shell_facts.rs` と `actor_swap_ratio.rs` は、`areka-placement` でなく `areka-runtime` に置く。記憶の根の関数 `profile_areka_root` は `areka-user-data` から引く。
@@ -155,3 +144,11 @@
 ## 申し送り（menu-thumbnail-preview より・2026-12-27）
 
 - `Identity::has_thumbnail` は、`menu-thumbnail-preview` の着地で無くなる。設計が写している `Identity` の形から、この欄を除く。サムネイルの有無は `catalog.rs` の `thumbnail_files` で調べる。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `crates/areka-emo-present/src/shell_target.rs` は 990 行になった（設計は 968）。`read_shell_front` の切り出しを、このファイルに行を足すほかの直しより先に行う。
+- 並び: `master-folder-resolve` が先に着地すると、master フォルダは `GhostHome` で引くだけで済む。この spec が先だと、向こうが新しいファイルも直すことになるので、向こうを先にする。
+- 同時に実装しない相手: `ghost-uuid`・`property-catalog-lists`・`master-folder-resolve`（`catalog.rs`）・`double-boot-guard`（`main.rs`・`install/worker.rs`）・`menu/` に項目を足す spec。
+- 規模: 47 タスク。タスク 1.1 の SSP の測りが外れたら、実装を止めて報告する。優先度の区分: A。
+- 読み替え: 依頼 05 の `\![play,cast,set,…]`・`\![play,cast,clear…]` は `\![actor,enter,…]`・`\![actor,leave…]` に替わった。引数は `shell-multi-compose` が持つ。

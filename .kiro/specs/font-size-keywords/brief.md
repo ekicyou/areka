@@ -57,26 +57,11 @@
 - 語は今と同じく小文字の完全一致だけ。
 - 印を固定している既存のテスト（`look_font_tag_value_tests.rs` の印の期待・`state_decoration_reset_tests.rs` が腕の字面を見ている所）は、同じ変更で書き直す。
 
-## 2026-10-10 棚卸㉓の測定（main `ee3af616`）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- **触るファイル**: `crates/areka-emo-text/src/look.rs`（802）・`look_font_tag_value_tests.rs`（431）・`state_decoration.rs`（記録の腕）・`state_decoration_reset_tests.rs`（腕の字面を見ている 1 か所）・`crates/areka/src/mcp/check_script_judge.rs`（196・`judge_font` の印の並び）・`doc/compat-architecture.md` §8 の 1 行・`doc/ukadoc-coverage/ledger/sakura-script.toml` の `\f[height]` の行の注記。
-- **規模**: S（3〜5 タスク）。
-- **先に要るもの**: なし。同じウェーブに置けない相手は Adjacent のとおり（`look.rs`・`state_decoration.rs`・`check_script_judge.rs`）。
-- **優先度の区分**: C（ukadoc の拾い残し。今も記録が出て `check_script` も知らせるので、黙って壊れてはいない）。
-- **要件定義のモデル**: Fable（正典が黙っている換算を areka が決める＝開発者の判断）。
-- **議題**:
-  1. 換算の表。案 A: CSS の決まりに合わせる（`medium` を既定の見た目の大きさとし、絶対の 7 語は決まった比で上下・`larger`／`smaller` はそのとき効いている大きさの 1.2 倍と 1/1.2）。案 B: `medium`＝既定の大きさだけ決め、ほかは 1 段ごとに同じ比。どちらも areka の独自の決まりになる。
-  2. 絶対の 7 語の基準を「既定の見た目の大きさ」（百分率と同じ基準）に置くか、決まったピクセル数に置くか。バルーンごとに既定の大きさが違うので、前者が素直。
-- **網羅台帳の行の扱い**: `\f[height,数値]` の行は持ち主 `areka-P0-text-decoration-canon`・状態 `implemented` のまま変えない（完了した持ち主を書き換えない）。注記の「語彙のみ」の 1 文だけを本 spec が実物に合わせて書き直す。
-- **覚え書きとの違い**: 覚え書きは「`look.rs` だけ」と書くが、印を見ている所が文字の層と `check_script` に 1 か所ずつあり、文書も 2 つ直す。規模は S のまま。
-- **ukadoc の照合**: ukadoc「`\f[height,数値]`」（さくらスクリプトの一覧）を ukadoc MCP で確かめた。
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- **前提の変化**: `anchor-tag-canon` が着地した（10-10）。本 spec が触る所は残っている（`look.rs` の `Note::StylesheetKeyword`・`state_decoration.rs` の記録の腕・`check_script_judge.rs` の `judge_font`・検査の 2 か所）。行数は `state_decoration.rs` 643・`check_script_judge.rs` 218（`look.rs` 802 は同じ）。
-- **触るファイル・規模（S・3〜5 タスク）・優先度の区分（C）・要件定義のモデル（Fable）**: 変わらない。新しいファイルは足さない見込み＝emo-text の `lib.rs` の席は使わない。
-- **先に要るもの**: なし＝今すぐ着手できる。
-- **見つけた穴・古くなった記述**:
-  - **`range-choice-tag` と `check_script_judge.rs` が重なる**（あちらは範囲の選択肢の開きと閉じの崩れを、アンカーと同じ形で知らせる見込み）＝同じウェーブに置けない。上の Adjacent に無かった相手。
-  - Adjacent の `balloon-font-file` は `look.rs` に触らない見込み（あちらの棚卸㉒の測定）＝重なり 0 で並べられる。`anchor-tag-canon` は着地したので相手から外れる。
-  - 並べられる相手: `balloon-font-file`・`balloon-text-bugs`・`choice-ranges-one-function`・`real-run-log-noise`（どれとも重なり 0。ただし前の 3 本は互いに重なるので、同じウェーブに入るのはそのうち 1 本）。
+- **前提の変化**: `look.rs` は `choice-marker-styling` の着地の後で 986 行になる。設計の増分 6 行を足して 992 行なので、案 A（新しいファイル無し）で収まる。`look.rs` を増やす spec が先に入ると案 B になるので、文字の列の先頭に置く。
+- **触るファイル**: 設計の表のとおり。`crates/areka/src/runtime_tests/strict_judges_tests.rs` は `crate-tangle-tests-home` で場所が変わるので、その着地の後に、移った先を直す。
+- **規模**: 4 タスク。**先に要るもの**: 働きの上では無い。
+- **網羅台帳の行の扱い**: `\f[height,数値]` の行は、持ち主と状態を変えず、注記だけを直す。
+- **同じ所を触る相手**: `check_script_judge_tests.rs` は `range-choice-tag`・`text-align-shadow-canon`・`text-reveal-keyframe` も直す。
+- **優先度の区分**: C。

@@ -66,15 +66,6 @@ main `436b5074` で確かめた。
 2. 一覧に、拡張でない見出し（`ID`・`Reference` など）を含めるか。SSP が実際に並べる中身を測って合わせる。
 3. ゴーストの切り替えと読み直しのときにも送るか。SSP に合わせる。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- 前提の変化（SSP の記録が既に在る）: 「要件の段で決めること」の 1 と 3 は、完了 spec の測りで読める。SSP の並びは `OnInitialize` → `ownerghostname` → `basewareversion` → `capability` → `otherghostname` → … → `OnBoot`（`completed/ghost-call/research.md` の「起動の順」）。`\![reload,ghost]`・`\![reload,shiori]` でも同じ並びで送る（`completed/areka-P0-mcp-reload/research.md` の 10.2）。
-- areka との差: areka は `basewareversion` を `OnBoot` の返事の後に送る（`crates/areka-kanade/src/schedule/boot.rs`）。`capability` を SSP と同じく起動の台詞の前に置くか、`basewareversion` の隣に置くかを要件で決める。
-- まだ測っていないもの: 議題 2（一覧に `ID`・`Reference` など拡張でない見出しを含めるか）。一覧の中身だけの違いなので、実装の最初のタスクで SSP の要求を見て決めてよい。
-- 触るファイル: `crates/areka-shiori-client/src/shiori3.rs` のそばの一覧・`schedule/boot.rs`（364）と新しいファイル・`schedule/events.rs`。
-- 古くなった記述: `schedule/events.rs` は 986 行でなく、ちょうど 1,000 行。許す名前の 1 行も足せないので、先に減らす（`minute-hour-events` が先ならその後）。
-- 規模: 3〜5 タスク。先に要るもの: なし（ファイルの順だけ）。優先度の区分: C。要件定義のモデル: Opus。
-
 ## 申し送り（`crate-tangle-owners` より・2026-12-24）
 
 - `areka-kanade` の `real.rs` に `announced_references` の再公開を足さない。`events_baseware.rs` が `areka_shiori_client` から直接引く。
@@ -93,3 +84,12 @@ main `436b5074` で確かめた。
 - 見出しの表に入れる 3 行と突き合わせのテストの直し方は、同 spec の設計の「運ぶ見出しの行」に書いた。
 - 要件の文が、これに合っていない。要件 2.3 は応答の `X-SSTP-PassThru-*` を「読み飛ばしている」と書き、2.4 の載せない見出しに運ぶ見出しが無い。`capability` に載せないことは変わらない。実装を始めるときの /kiro-validate-design で文を直す。
 - 出どころ: `completed/mcp-shiori-query/design.md`「ほかの spec との順」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 要件・設計・タスクが `main` に在る。SSP の起動の並びと、読み直しでも送ることは `completed/ghost-call/research.md` と `completed/areka-P0-mcp-reload/research.md` で読める。一覧の中身はまだ測っていないので、最初のタスクで測る。
+- 前提の変化: `events.rs` は 815 行・許す名前の表は `events_allowed.rs`。`baseware_version` を別のファイルへ移す理由は行数だけだったので、移さなくてもよい。
+- 順の約束: `minute-hour-events`・`ondestroy-on-exit` とは同時に実装しない。どちらが先でもよい。
+- 起動の並びが 1 件増えるので、`dressup-change-events`・`ghost-communicate`・`os-state-events` と期待の並びを書いた同じテストを触る。後から入る側が、増えた後の値から数え直す。
+- 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。`spine_boot_smoke_tests.rs`・`spine_conformance_script.rs`・`spine_test_support.rs` は移った先で直す。
+- 規模: 12 タスク。先に要るもの: 無し。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

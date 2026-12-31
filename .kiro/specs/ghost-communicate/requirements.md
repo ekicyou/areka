@@ -125,7 +125,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12・13〜15 �
   - `other-ghost-talk`（完了）: `\![raiseother]`・`\![notifyother]`・`OnOtherGhostTalk` の動きは、Reference2 に語が増えるほかは変えない。
   - `shiori-capability-notify`: 応答の `Reference*` は、同 spec の要件 2.3 では「読み飛ばしている見出し」に在る。本 spec が読むようにするので、対応の表へ「載せない見出し」として移す。正典は `Reference0` を拡張と記していないため、`capability` では知らせない。`Surface` も正典の SHIORI の頁に無い見出しなので、同じく載せない見出しに加える。応答の `Marker` と `MarkerSend` は正典が SSP 拡張と記すので、「知らせる見出し」（`response.marker`・`response.markersend`）として足す。並びの中の位置は、同 spec の SSP の測りに合わせる。どれも、忘れると同 spec の突き合わせのテストが失敗する。後に着地する側が合わせる。
   - `sakura-time-critical`: `\t` の区間は同 spec が作る。先に着地していれば、要件 4.4 が働く。後に着地するときは、同 spec の要件 5 の断りがコミュニケートにも当てはまることを同 spec の実装で確かめる。
-  - `currentghost-property-others`: 台本の順で決まる今のサーフェスの表を作る。要件 3.3 の番号はこれを読むので、**先に実装する**。`minute-hour-events` も先に実装する。
+  - `currentghost-property-others`: 台本の順で決まる今のサーフェスの表を作る。要件 3.3 の番号はこれを読むので、**先に実装する**。
   - `balloon-markers`: マーカーの絵と字を描き、台詞ごとの表示の値を受ける口を作る。本 spec はその口に値を渡すだけで、描く側は作り直さない。**先に実装する**。
   - `surface-restore-event`: パッシブモードとインダクションモードを作る。受け手がモードの間のコミュニケートは、`\![raiseother]` の断りと同じに扱う見込みで、SSP で測って確かめる（要件 8.3）。後に着地した側がつなぐ。
   - `property-catalog-lists`: `activeghostlist` の顔ぶれは MCP の `get_active_ghost_list` に合わせる。`otherghostname` の顔ぶれは、終わったゴーストを `OnOtherGhostClosed` の直前に外す同 spec の設計と食い違わないようにする。

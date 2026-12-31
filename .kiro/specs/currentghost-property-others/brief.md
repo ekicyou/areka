@@ -87,17 +87,6 @@
 
 - `currentghost.scope(ID).scaling` などの倍率の値は、時間つきの `\![set,scaling]` の途中では、フレームごとに書くスコープの倍率の表（`crates/areka-runtime/src/scope_scale.rs`）から読む。表の値はタグの倍率を含む。横と縦で別の値や負の値（裏返し）になりうる。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **前提の変化**: `currentghost-property-tree`・`property-query-channels`・`property-name-case-fold` が着地した。働きの上の待ちは無い。
-- **動く値の口は在る**: `SylphyaReader::register_pull`。読み手はほかのスレッドの返事を待ってはいけない約束なので、`currentghost.status` を `KanadeMsg::StatusQuery` で聞きに行く形は使えない。変わるたびに写した表から答える形が残る。
-- **カーソルの源ができた**: `shell-mouse-cursor` が cursor ブレスの読み手（`crates/areka-parsers/src/shell/cursor.rs` と `crates/areka-runtime/src/shell_cursor_table.rs`）を足した＝`currentghost.seriko.cursor.*` の 5 行は値を出せる。源が無いのは `currentghost.seriko.tooltip.*` の 5 行だけ（読み手は `shell-tooltip`）で、値なしのまま登記する。
-- **持ち主の外**: `currentghost.scope(ID).rect`・`scaling`・`currentmonitor.*` は着地済み。登録する形が重ならないようにする。
-- **触るファイル**: `crates/areka-session/src/ghost_session*.rs`（読み手と登録。手本は `ghost_session_scope_rect.rs`・`ghost_session_balloon_props.rs`）・面とカーソルの事実を写す所（`crates/areka-runtime/src/`）・シェルの一覧（`crates/areka-ghost/src/catalog_shells.rs` の `shells_for`＝最上位の `shell/` のシェルも並ぶ）・`crates/areka/src/mcp/get_property_tests.rs`（852・`currentghost.name` が値なしになる期待を値へ直す）・台帳 `property.toml`（38 行）・`doc/compat-architecture.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
-- **規模**: M。**先に要るもの**: 無し。
-- **優先度の区分**: C。**要件定義のモデル**: Opus。
-- **議題**: `currentghost.shelllist` に最上位の `shell/` のシェルを入れるか（推し＝メニューの「シェル」と同じ並び）。
-
 ## 申し送り（`surface-restore-event` より・2026-12-24）
 
 - `surface-restore-event` は、今の面の番号を `ShownSurfaces::surface` から読む。描けない面の答えを `surface.num` とそろえるためである。
@@ -122,3 +111,12 @@
 - 名前での SET を受ける口ができた（`crates/areka-sylphya/src/set_handler.rs` の `SetHandler`・登録は `SylphyaReader::register_set`）。設計は、SET 有効の名前への書き込みを警告で断る形のままである。論点: この口を使って受けるか、今の設計のままにするか。
 - 台帳の `currentghost.seriko.cursor.…name` の 2 行の説明は、`shell-tooltip` の完了のときに実物に合わせた。
 - 出どころ: `completed/shell-tooltip/design.md` の「SetHandler（areka-sylphya）」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **前提の変化**: `keyframe-definition` で `build_with_lenders` が無くなった。`design.md` 80 行目の記述を、今の組み立ての関数に直す。
+- **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **行数の余裕**: `crates/areka-runtime/src/frame/switch.rs` は 988 行、`crates/areka-ghost/src/runtime.rs` は 940 行（上限 1,000 行）。`shell-companion-balloon` が先に着地すると、`switch.rs` は約 700 行に減る。
+- **守ること**: 動く値の読み手は、ほかのスレッドの返事を待たない。`currentghost.shelllist` には、最上位の `shell/` のシェルも入れる（メニューの「シェル」と同じ並び）。
+- **先に要るもの**: 無し。`property-catalog-lists` とは `runtime_gate.rs`・`catalog.rs`・`dotted.rs` などが重なるので、同時に実装しない。
+- **規模**: 38 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

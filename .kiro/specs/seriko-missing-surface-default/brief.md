@@ -39,3 +39,12 @@
 - 区分 C（ukadoc の拾い残し・バグでない持ち越し）・段は「その他」・版は「いつか」。
 - `descript-window-keys` の裁定 11 による起票（同 spec の完了の記録に起票したことを残す）。
 - 要件の段で SSP を測り直すなら、毎回開発者に許しを取る。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 設計が足すと書く `ShellSurfaceFallback::candidates_of` は、もう `main` に在る。載っていないスコープには空の並びを返すので、`others` の分を足す。同じ型に、番号の引き継ぎ `renumber` も増えた。
+- 見つけた穴: `substitute` は `decide` を呼び、`ShellSurfaceFallback::settle` を呼ばない。`settle` は前のシェルからの番号の引き継ぎを通すので、台本に書かれた番号まで別の番号に替わる。
+- 前提の変化: 候補の並びは `areka_placement::measure::first_surfaces` が作り、合成シェルでは別名も通る。`candidates_by_scope` は、この並びを使う形に直す。
+- 触るファイル: 設計のとおり。`frame/switch.rs` は 988 行で、この spec は行を減らす。`strict_judges_tests.rs` と `frame/switch_tests.rs` は `crate-tangle-tests-home` が移すので、その着地の後に実装する。
+- 規模: 9 タスク。先に要るもの: 無し。
+- 優先度の区分: C。

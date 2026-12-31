@@ -57,11 +57,12 @@
 2. シェル内のバルーン（窓を持たない）を `balloon` で指したとき（推し: その箱を動かす。できなければ記録して無視）。
 3. ドラッグの最中に動いていたとき（推し: 今の `move` と同じく見送る）。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- 前提の変化: 窓の不透明度を書く口ができた（`crates/areka-emo-present/src/presenter/hub.rs` の `EmoPresenter::set_target_opacity`。窓の `Visual.opacity` へ書き、0 に近いときは当たりも切る）。今はキャラクターの窓だけが使い、正典の `\![set,alpha]` はバルーンに掛けない決まり（`completed/window-timed-directives/requirements.md` の 118 行目）。キーフレームの `alpha` はこの口に乗せられる見込み。枠・文字・矢印が一緒に薄くなるかは、設計で節の親子を読んで確かめる。
-- 倍率: 横・縦・符号を持つ倍率 `TagScale` もできた（`crates/areka-emo-present/src/tag_scale.rs`）。ただし、窓の大きさと配置も一緒に変わる。窓の大きさを変えないこの spec の決めとは合わないので、「窓の直下に全体をまとめる節を置く」案は残る。
-- 触るファイル: `crates/areka-placement/src/follow/move_shift.rs`・`crates/areka-runtime/src/frame/move_shift.rs`・`crates/areka-emo-present/src/{mount.rs 373, presenter/hub.rs}`・`crates/areka-emo-text/src/{marker_surface.rs, surface_window_child.rs 195}`。
-- 先に要るもの: `keyframe-script-control`・`surface-overflow-draw`・`element-keyframe-motion` の設計（相手の探し方と台帳・余白の口・重ねる計算）。
+- 前提の変化: `surface-overflow-draw`・`keyframe-definition` は着地した。`element-keyframe-motion` は設計まで `main` に在る。`keyframe-script-control` は設計がまだ無い。
+- 先に要るもの: `keyframe-script-control` の設計（相手 `balloon` は、同 spec の受け手と台帳に足す枝）。同 spec のコードは待たずに設計を書けるが、実装は同 spec の着地の後。
+- 透過度: 窓の不透明度を書く口は在る（`presenter/hub.rs` の `EmoPresenter::set_target_opacity`。0 に近いときは当たりも切る）。今はキャラクターの窓だけが使い、正典の `\![set,alpha]` はバルーンに掛けない決まり（`completed/window-timed-directives/requirements.md`）。枠・文字・矢印が一緒に薄くなるかは、設計で節の親子を読んで確かめる。
+- 倍率: `TagScale`（`tag_scale.rs`）は窓の大きさと配置も変えるので使わず、「窓の直下に全体をまとめる節を置く」案を残す。
+- 触るファイル: `areka-placement` の `follow/move_shift.rs`、`areka-runtime` の `frame/move_shift.rs` と `keyframe-script-control` の受け手、`areka-emo-present` の `mount.rs`・`presenter/hub.rs`、`areka-emo-text` の `marker_surface.rs`・`surface_window_child.rs`、`areka-emo-compose` の `motion/`。
 - 規模: 10〜14 タスク。優先度の区分: A。要件定義のモデル: Opus。
 - 古くなった記述: Current State の「書く側が areka に無い」と行の番号。

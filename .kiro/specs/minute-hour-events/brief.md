@@ -90,14 +90,11 @@
 - `OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 にも、`overlap-offscreen-events` が用意する、見切れと重なりの値の読み口をつなぐ。向こうが先に着地していたら、この spec がつなぐ。3 つのイベントを 1 つの関数から作れば、そのまま入る。
 - 出どころ: `overlap-offscreen-events/tasks.md`「この spec の外へ渡すこと」。
 
-## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- 前提の変化: `key-press-event` の着地で、許す名前の表は `schedule/events_allowed.rs`（198）に在る。表を移す仕事は無くなり、末尾に 2 行を足すだけになった。`events.rs` は 815 行。
-- 前提の変化: `mcp-shiori-query` が、外から送る口 `KanadeMsg::SstpQuery` を足した。設計の「同じ名前が、ほかの入口から来たとき」の表には、MCP の `raise_event` と同じ行に `query_shiori` を足して読む。`Tick` の腕と、値を渡す道は変わっていない。
-- **設計に残る穴**: パラレルの台本（`\![parallel]` で始まる返事）の行が、設計の「返事ごとの動き」の表に無い。この返事は今のトークと並べて再生され、トーク中の状態にならない。時報や 1 分ごとのイベントに返った後も、次のイベントは GET・Reference3＝1 のままになる。表に行を足し、テストを 1 本足す。
-- 今の行数: `kanade/actor.rs` 964・`msg.rs` 759・`schedule/mod.rs` 831・`schedule/steady.rs` 954・`schedule/types.rs` 486・`ghost/runtime.rs` 940・`session/ghost_session.rs` 778・`session/boot_config.rs` 833。どれも足した後で 1,000 行に収まる。
-- `composite-shell` から取り込む物: `session/ghost_session.rs` が変わる。`TickerMode::Real(Default::default())` の行は残り、隣に欄 `roots` が増えるだけなので、設計はそのまま使える。`doc/compat-architecture.md` も両方が触る。
-- 触るファイル: 設計の File Structure Plan のとおり（`events_allowed.rs` は新しいファイルでなく、変えるファイル）。`Cargo.lock`・`main.rs`・`consumer_ledger.rs` には触らない。
+- 前提の変化: 要件・設計・タスクは 12-30 の `main` に合わせて直してある。`crate-tangle-interface` の着地で、直す所は出ない。今の行数は `session/boot_config.rs` 799・`session/ghost_session.rs` 801。
+- 前提の変化: 棚卸67で挙げた「パラレルの台本の行が無い」穴は、設計の「返事ごとの動き」の表とテストで埋まった。
+- 順の約束: `events.rs`（815 行）は余裕があるので、ほかの spec の前に着地させる理由は無くなった。`shiori-capability-notify` とは同時に実装しない。
+- 触るファイル: 設計の File Structure Plan のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。`spine_conformance_script.rs` の説明の直しは移った先で行う。`Cargo.lock`・`main.rs`・`consumer_ledger.rs` には触らない。
 - 先に要るもの: 無し。最初のタスクで SSP を測る。
-- 同じウェーブに置かない相手: `timer-raise-directives`・`shiori-error-level-keep-value`・`shell-tooltip`・`click-wait-tag`・`dressup-change-events`（どれも `msg.rs` ほか kanade の同じファイル）・`msix-notification-listener`（`events_allowed.rs`）・`master-folder-resolve` と `ghost-material-metadata`（`boot_config.rs`）・`backlog-canon-store`（`ghost_session.rs`）。
-- 規模: 13 タスク。分割はしない。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
+- 規模: 19 タスク。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

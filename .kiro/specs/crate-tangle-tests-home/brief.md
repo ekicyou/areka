@@ -70,15 +70,6 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 2. runtime の中の `placement_tests/` を placement へ移すか、runtime のテストとして名前を改めるか。
 3. テストの数を移す前と後で突き合わせる方法（`cargo test -- --list` の数え直しなど）。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
-
-- 前提の変化: 移す木は起票のときより大きい。本体の `runtime_tests/` 77 ファイル・22,050 行、`session_tests/` 31・8,686 行、`placement_tests/` 6・1,491 行、runtime の `placement_tests/` 20・10,814 行。
-- 触るファイル: 上の 4 つの木と、移す先の `areka-runtime`・`areka-session`・`areka-placement`（`areka-input` もありうる）の `src/`・`mod` の宣言・テストの支え・`test-support` を持つ `Cargo.toml`・`Cargo.lock`（テストの依存が変わる分）・`crate-survey` の `limits.toml`・`structure.md`。
-- 合わせて直す所: `crates/log-capture-kit/tests/` の例外表と、本体のテストがソースを読む道（`include_str!`）が、移すファイルを名指す。`crate-tangle-src-folders` の `research.md` の 4 章に一覧がある。
-- 規模: 12〜20 タスクのまま（行は増えたが、木の数は同じ）。30 を超えそうなら要件の段で諮る。
-- 先に要るもの: `crate-tangle-interface` の着地（状態の型が下へ降りないと、テストを下へ移せない）。要件は先に書けるが、移すテストの一覧と設計は着地の後に書く。
-- 優先度の区分: A。要件定義のモデル: Opus。
-
 ## 申し送り（crate-tangle-interface より）
 
 - 状態と知らせの型は、新しいクレート `areka-interface` に在る（席の状態・切り替えと読み直しの印・起動の材料・`LayerNotice`・`SeatGhost`）。`SessionHooks`・`BodySystems`・`InputHooks`・`TooltipPort` は無い。下の層から上の層へは `LayerNotice` の知らせで伝える。
@@ -87,3 +78,13 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 - 移すときに見直しが要る点: `LayerNotice` を送るテストの World には、取り出しの段（`LayerNoticeDrain`）が要る。無いと取り出しが panic する。受け手が本体に在る知らせのテストは、下のクレートへ移すと受け手が居ない。
 - `Input` の系の順は名前で決めてある。順を確かめるテストは、本体の系と `areka-session` の系の両方を名指す。
 - 参照先: `.kiro/specs/completed/crate-tangle-interface/` の `design.md` と `research.md` 16 章。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `crate-tangle-interface` が着地したので、要件・設計・移すテストの一覧を続けて書ける。木の大きさは下の数のまま（本体の `runtime_tests/` 79 ファイル・`session_tests/` 33・`placement_tests/` 6、runtime の `placement_tests/` 20）。
+- 本体に残る見込み: 本体の部品（`install`・`mcp`・`menu`・`update`・`seat_cues` など）を名指すテスト。`session_tests/` は半分ほどがこれに当たり、`runtime_tests/` は少ない。
+- 見つけた穴: `session_tests/mod.rs` の支え（`events_named`・`write_descript`・`warn_or_worse` など）は、本体の `install/`・`mcp/`・`menu/`・`update/` のテストの多くが `crate::session_tests::…` で使う。木を空にするときの置き場を決める。`runtime_tests/spine.rs` の足場も、`session_tests/` が使う。
+- 合わせて直す所: `crates/log-capture-kit/tests/` の 3 つの見張り（`file_length_guard_test.rs`・`with_default_guard_test.rs`・`workspace_scan_test.rs`）がファイルの道を名指す。テストがソースを読む道（`include_str!`）の一覧は `crate-tangle-src-folders` の `research.md` 4 章。`crates/crate-survey/limits.toml` の数も締める。
+- `tools/test-all.ps1` の `$allocTalk` は、確保を数える 3 つのテストの組（`alloc_talk_tests` ほか）を本体の実行ファイルの名前で回す。組を本体の外へ移すなら、この道具も直す。
+- 触るファイル: 4 つの木、`areka-runtime`・`areka-session`・`areka-placement`・`areka-input` の `src/` と `Cargo.toml`、`Cargo.lock`、`structure.md`。横に並ぶ `element-keyframe-motion` は 4 つの木に触らないが、`areka-runtime` の `lib.rs` と `frame.rs` にテストの宣言を足す。後に着地する側が合わせる。
+- 規模: 14〜20 タスク。優先度の区分: A。要件定義のモデル: Opus。
