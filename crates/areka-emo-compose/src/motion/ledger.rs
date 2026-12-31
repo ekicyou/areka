@@ -9,10 +9,10 @@ use dola::runtime::{IterationCount, NextChange};
 
 use super::issue::{Acceptance, DefId, Slot, accepts};
 use super::layer::{Basis, Layers};
-use super::place::{Applied, applied_at, center_of};
+use super::place::{Applied, Place, applied_at, center_of};
 use super::playback::{Playback, earlier};
 use crate::draw_plan::DrawPlan;
-use crate::keyframe::{AppliedKeyframe, ShellKeyframes};
+use crate::keyframe::{PlayOptions, ShellKeyframes};
 use crate::look::Looks;
 use crate::origin::PicturePath;
 use crate::world::EmoWorld;
@@ -55,8 +55,10 @@ struct ScopeLedger {
     /// 今のシェルの実体。持ち続けるので、比べる間に同じ番地が使い回されない。
     keyframes: Arc<ShellKeyframes>,
     has_motion: bool,
-    /// 終わらない動き。
+    /// 終わらない動き。相手が見えなくなっても残すので、`Motion::Endless` の添字は変わらない。
     endless: Vec<(EndlessKey, Playback)>,
+    /// 今描いている相手が使う `endless` の添字。重なりは無い。
+    visible: Vec<usize>,
     /// 相手の列を作った計画の番号。計画が無くて列を作れていなければ `None`。
     shown_serial: Option<u64>,
     /// 今描いている相手の列。
@@ -75,8 +77,16 @@ struct Target {
     basis: Basis,
     /// 変形の中心。
     center: (f64, f64),
-    /// 回数の決まった動き。参照の順。
-    finite: Vec<Playback>,
+    /// 参照の順。
+    motions: Vec<Motion>,
+}
+
+/// 相手に当てた動き 1 つ。
+enum Motion {
+    /// 回数の決まった動き。この相手だけが持つ。
+    Own(Playback),
+    /// 終わらない動き。`endless` の添字。
+    Endless(usize),
 }
 
 /// 終わらない動きの見分け。
@@ -84,6 +94,11 @@ struct Target {
 enum EndlessKey {
     /// `option,shared` の定義。
     Shared(DefId),
+    Own {
+        place: Place,
+        def: DefId,
+        options: PlayOptions,
+    },
 }
 
 impl ShellMotions {
@@ -141,6 +156,7 @@ impl ScopeLedger {
             keyframes: Arc::clone(keyframes),
             has_motion: any_applied(keyframes),
             endless: Vec::new(),
+            visible: Vec::new(),
             shown_serial: None,
             targets: Vec::new(),
             looks: Looks::new(),
@@ -151,7 +167,8 @@ impl ScopeLedger {
         }
     }
 
-    /// 絵が替わっていれば相手の列を作り直す。前の列に在る道筋は動きを移し、無い道筋は今から始める。
+    /// 絵が替わっていれば相手の列を作り直す。前の列に在る道筋は動きを移し、無い道筋は今から始める
+    /// （終わらない動きは、見分けの同じ物が在れば続ける）。
     /// 計画が無ければ前の列のままにし、計画が在る次のフレームで作り直す。
     fn match_targets(&mut self, input: &MotionInput<'_>, seed: &mut u64) {
         let Some(plan) = input.plan else {
@@ -160,9 +177,11 @@ impl ScopeLedger {
             if input.reappeared {
                 for target in &mut self.targets {
                     if let Some(applied) = applied_at(&self.keyframes, &target.path) {
-                        target.finite = start_finite(&applied, seed, input.now);
+                        target.motions =
+                            start_motions(&applied, &mut self.endless, seed, input.now);
                     }
                 }
+                self.list_visible();
             }
             return;
         };
@@ -181,17 +200,30 @@ impl ScopeLedger {
                 continue;
             };
             let origin = applied.keyframes.transform_origin.as_ref();
-            let finite = match before.iter().position(|target| target.path == facts.path) {
-                Some(at) => before.swap_remove(at).finite,
-                None => start_finite(&applied, seed, input.now),
+            let motions = match before.iter().position(|target| target.path == facts.path) {
+                Some(at) => before.swap_remove(at).motions,
+                None => start_motions(&applied, &mut self.endless, seed, input.now),
             };
             self.targets.push(Target {
                 basis: Basis::of(&facts, input.em),
                 center: center_of(applied.kind, origin, facts.size),
                 path: facts.path,
-                finite,
+                motions,
             });
         }
+        self.list_visible();
+    }
+
+    fn list_visible(&mut self) {
+        let motions = self.targets.iter().flat_map(|target| &target.motions);
+        self.visible.clear();
+        self.visible
+            .extend(motions.filter_map(|motion| match motion {
+                Motion::Own(_) => None,
+                Motion::Endless(at) => Some(*at),
+            }));
+        self.visible.sort_unstable();
+        self.visible.dedup();
     }
 
     /// 値が変わりうるときだけ求め直して返す。
@@ -215,15 +247,27 @@ impl ScopeLedger {
     /// 描いている相手の動きを `now` まで進め、参照の順に重ねる。
     fn measure(&mut self, now: TimePoint) {
         self.next = NextChange::Never;
+        for &at in &self.visible {
+            let playback = &mut self.endless[at].1;
+            playback.tick(now);
+            self.next = earlier(self.next, playback.next_change());
+        }
         for target in &mut self.targets {
             target.basis.em = self.em;
             let mut layers = Layers::new(&target.basis);
-            for motion in &mut target.finite {
-                motion.tick(now);
-                if let Some(value) = motion.sample() {
-                    layers.put(&motion.target, motion.composition, &value, &target.basis);
+            for motion in &mut target.motions {
+                let playback = match motion {
+                    Motion::Own(playback) => {
+                        playback.tick(now);
+                        self.next = earlier(self.next, playback.next_change());
+                        playback
+                    }
+                    Motion::Endless(at) => &self.endless[*at].1,
+                };
+                if let Some(value) = playback.sample() {
+                    let composition = playback.composition;
+                    layers.put(&playback.target, composition, &value, &target.basis);
                 }
-                self.next = earlier(self.next, motion.next_change());
             }
             let look = layers.look(target.center);
             if look.is_identity() {
@@ -237,21 +281,50 @@ impl ScopeLedger {
     }
 }
 
-/// 回数の決まった動きの全部を `now` から始める。始められない動きは飛ばす。
-fn start_finite(applied: &Applied<'_>, seed: &mut u64, now: TimePoint) -> Vec<Playback> {
-    let start = |one: &AppliedKeyframe| {
+/// 相手に当てた動きの全部を、参照の順に返す。終わらない動きは、見分けの同じ物が `endless` に在れば
+/// それを指す。残りは `now` から始め、始められない動きは飛ばす。
+fn start_motions(
+    applied: &Applied<'_>,
+    endless: &mut Vec<(EndlessKey, Playback)>,
+    seed: &mut u64,
+    now: TimePoint,
+) -> Vec<Motion> {
+    let mut motions = Vec::new();
+    for one in &applied.keyframes.applied {
         let def = one.def();
-        let count = one.options().iteration_count.unwrap_or(def.iteration_count);
-        if count == IterationCount::Infinite
-            || accepts(applied.kind, &def.target) != Acceptance::Yes
-        {
-            return None;
+        if accepts(applied.kind, &def.target) != Acceptance::Yes {
+            continue;
         }
-        let playback = Playback::start(one, *seed, now).ok();
+        let count = one.options().iteration_count.unwrap_or(def.iteration_count);
+        let key = (count == IterationCount::Infinite).then(|| EndlessKey::Own {
+            place: applied.place.clone(),
+            def: DefId {
+                shell: def.shell,
+                name: def.name.clone(),
+            },
+            options: one.options().clone(),
+        });
+        let known = key
+            .as_ref()
+            .and_then(|key| endless.iter().position(|(known, _)| known == key));
+        if let Some(at) = known {
+            motions.push(Motion::Endless(at));
+            continue;
+        }
+        let playback = Playback::start(one, *seed, now);
         *seed = seed.wrapping_add(1);
-        playback
-    };
-    applied.keyframes.applied.iter().filter_map(start).collect()
+        let Ok(playback) = playback else {
+            continue;
+        };
+        motions.push(match key {
+            None => Motion::Own(playback),
+            Some(key) => {
+                endless.push((key, playback));
+                Motion::Endless(endless.len() - 1)
+            }
+        });
+    }
+    motions
 }
 
 /// どれかのサーフェスのどれかの相手に、定義が当たっているか。

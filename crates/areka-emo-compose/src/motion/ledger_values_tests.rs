@@ -382,3 +382,72 @@ fn clipping_that_has_not_begun_does_not_cut_a_part_that_moves_out() {
     };
     assert_eq!(crops(2.0), [half]);
 }
+
+#[test]
+fn endless_and_finite_motions_are_layered_in_the_order_of_the_references() {
+    let defs = "keyframe.足し続ける\n{\ntarget,translate-x\ncomposition,add\ntime,10s\n\
+                iteration-count,infinite\nframe,0%,3\nframe,100%,3\n}\n\
+                keyframe.置く\n{\ntarget,translate-x\ncomposition,replace\ntime,10s\n\
+                frame,0%,50\nframe,100%,50\n}\n";
+    for (order, x) in [("足し続ける,置く", 50.0), ("置く,足し続ける", 53.0)] {
+        let mut stage = Stage::new(&format!(
+            "{defs}surface0\n{{\nelement0,overlay,body.png,0,0,--keyframe,{order}\n}}\n"
+        ));
+        assert_eq!(stage.at(0.0).0, body(x, 0.0), "{order}");
+        assert_eq!(stage.at(11.0).0, body(3.0, 0.0), "{order}");
+    }
+}
+
+#[test]
+fn pictures_on_one_clock_keep_their_own_sizes_and_centers() {
+    let mut stage = Stage::new(
+        "keyframe.幅だけ\n{\ntarget,translate-x\ntime,10s\niteration-count,infinite\n\
+         easing,linear\nframe,0%,0%\nframe,100%,100%\n}\n\
+         surface0\n{\nelement0,overlay,1,0,0\nelement1,overlay,2,0,0\n}\n\
+         surface1\n{\nelement0,overlay,body.png,0,0,--name,体,--keyframe,幅だけ\n}\n\
+         surface2\n{\nelement0,overlay,arm.png,0,0,--name,体,--keyframe,幅だけ\n}\n",
+    );
+    stage.at(0.0);
+    let part = |id| PathStep::Surface { id, nth: 0 };
+    let expected = looks([
+        (
+            &[element(0), part(1), PICTURE],
+            moved((10.0, 0.0), (10.0, 15.0)),
+        ),
+        (
+            &[element(1), part(2), PICTURE],
+            moved((2.0, 0.0), (2.0, 3.0)),
+        ),
+    ]);
+    assert_eq!(stage.at(5.0), (expected, EveryFrame));
+}
+
+#[test]
+fn an_endless_motion_out_of_sight_does_not_wake_and_returns_with_the_value_of_now() {
+    let mut stage = Stage::new(
+        "surface0\n{\nelement0,overlay,body.png,0,0,--keyframe,止まって跳ぶ,\
+         --iteration-count,infinite\n}\n\
+         surface1\n{\nelement0,overlay,body.png,0,0\n}\n",
+    );
+    let shown = stage.plan.clone();
+    assert_eq!(stage.at(0.0), (body(0.0, 40.0), At(time(5.0))));
+    assert_eq!(stage.at(1.0), (None, At(time(5.0))));
+
+    stage.plan = Some(stage.scene.plan(1, &[], &PatternState::default()));
+    stage.serial += 1;
+    assert_eq!(stage.at(2.0), (looks([]), Never));
+    assert_eq!(stage.at(12.0), (None, Never));
+
+    stage.plan = shown;
+    stage.serial += 1;
+    assert_eq!(stage.at(27.0), (body(0.0, 7.0), At(time(30.0))));
+}
+
+#[test]
+fn a_return_without_a_plan_keeps_the_endless_motion() {
+    let mut stage = Stage::picture(",--keyframe,進む,--iteration-count,infinite");
+    stage.at(0.0);
+    stage.plan = None;
+    stage.reappeared = true;
+    assert_eq!(stage.at(4.0), (body(40.0, 0.0), EveryFrame));
+}

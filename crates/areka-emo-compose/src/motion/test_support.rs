@@ -7,11 +7,11 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, MemoryDecoder, PackConfig, SetId, SurfaceSet,
     UseSelfAlpha, bake_with_limits,
 };
-use areka_parsers::shell::parse_all;
+use areka_parsers::shell::{DefRef, parse_all};
 
 use crate::bind::BindSet;
 use crate::draw_plan::DrawPlan;
-use crate::keyframe::{CopiedBraces, KeyframeIssue, KeyframeReading, KeyframeSource};
+use crate::keyframe::{CopiedBraces, CopiedFrom, KeyframeIssue, KeyframeReading, KeyframeSource};
 use crate::pattern::PatternState;
 use crate::plan_test_support::{image_map, insert_stills, plan_of, solid};
 use crate::world::EmoWorld;
@@ -27,17 +27,37 @@ pub(crate) struct Scene {
 impl Scene {
     /// `pictures` は（ファイル名, 大きさ）で、どれも不透明の絵になる。
     pub(crate) fn new(text: &str, pictures: &[(&str, (u32, u32))]) -> Self {
-        let text = parse_all(text);
-        let source = KeyframeSource {
+        Self::with_lender(text, "", pictures)
+    }
+
+    /// `lender` に書いたサーフェスも、同じ番号のまま借りたシェル。
+    pub(crate) fn with_lender(text: &str, lender: &str, pictures: &[(&str, (u32, u32))]) -> Self {
+        let texts = [text, lender].map(parse_all);
+        let sources = texts.each_ref().map(|text| KeyframeSource {
             text: &text.keyframes,
             shell: &text.shell,
-        };
+        });
+        let mut shell = texts[0].shell.clone();
+        let mut copied = CopiedBraces::default();
+        for (at, brace) in texts[1].shell.surfaces.iter().enumerate() {
+            let copy = shell.surfaces.len();
+            let shell_id = SetId(1);
+            copied.surfaces.insert(
+                copy,
+                CopiedFrom {
+                    shell: shell_id,
+                    at,
+                },
+            );
+            shell.definitions.push(DefRef::Surface(copy));
+            shell.surfaces.push(brace.clone());
+        }
         let (mut world, issues) = EmoWorld::build_with_keyframes(
-            &text.shell,
+            &shell,
             &image_map(&[]),
             Arc::default(),
             Default::default(),
-            KeyframeReading::new(&[source], CopiedBraces::default()),
+            KeyframeReading::new(&sources, copied),
             false,
         );
         let base = Path::new("shell/master");
@@ -53,7 +73,7 @@ impl Scene {
         }
         let set = SurfaceSet {
             appends: 0..0,
-            surfaces: &text.shell.surfaces,
+            surfaces: &shell.surfaces,
             base_dir: base,
             alpha_params: AlphaParams {
                 use_self_alpha: UseSelfAlpha::On,

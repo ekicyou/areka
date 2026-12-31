@@ -10,7 +10,7 @@ use crate::origin::{PathStep, PicturePath};
 use crate::pattern::PatternState;
 use crate::plan_test_support::frame;
 
-/// `進む` の値は、始めてからの秒の数。
+/// `進む` と `続く` の値は、始めてからの秒の数。
 const DEFS: &str = "\
 keyframe.進む
 {
@@ -38,6 +38,15 @@ iteration-count,5
 iteration-delay,1-9s
 frame,0%,50%
 }
+keyframe.続く
+{
+target,translate-x
+time,100s
+iteration-count,infinite
+easing,linear
+frame,0%,0
+frame,100%,100
+}
 ";
 
 const PICTURES: &[(&str, (u32, u32))] = &[("body.png", (20, 30)), ("arm.png", (4, 6))];
@@ -58,7 +67,11 @@ struct Stage {
 
 impl Stage {
     fn new(surfaces: &str) -> Self {
-        let scene = Scene::new(&format!("{DEFS}{surfaces}"), PICTURES);
+        Self::with_lender(surfaces, "")
+    }
+
+    fn with_lender(surfaces: &str, lender: &str) -> Self {
+        let scene = Scene::with_lender(&format!("{DEFS}{surfaces}"), lender, PICTURES);
         assert_eq!(scene.issues, []);
         let plan = scene.plan(0, &[], &PatternState::default());
         Self {
@@ -102,14 +115,24 @@ impl Stage {
 
     fn values(&mut self, now: TimePoint) -> Shown {
         let ledger = self.motions.scopes.get_mut(&self.scope).expect("台帳");
-        let value = |playback: &mut Playback| {
-            playback.tick(now);
+        let value = |motion: &mut Motion| {
+            let playback = match motion {
+                Motion::Own(playback) => {
+                    playback.tick(now);
+                    playback
+                }
+                // 台帳が刻んだ値を、そのまま見る。
+                Motion::Endless(at) => &ledger.endless[*at].1,
+            };
             let value = playback.sample().map_or(REST, |now| now.rows[0][0]);
             (value * 1000.0).round() / 1000.0
         };
         let targets = ledger.targets.iter_mut();
         targets
-            .map(|one| (label(&one.path), one.finite.iter_mut().map(value).collect()))
+            .map(|one| {
+                let values = one.motions.iter_mut().map(value).collect();
+                (label(&one.path), values)
+            })
             .collect()
     }
 }
@@ -319,19 +342,22 @@ fn targets_are_matched_again_only_when_the_serial_moves() {
 #[test]
 fn the_count_is_judged_after_the_reference_overrides_it() {
     let mut stage = Stage::new(
-        "keyframe.続く\n{\ntarget,translate-x\ntime,10s\niteration-count,infinite\n\
-         easing,linear\nframe,0%,0\nframe,100%,10\n}\n\
-         surface0\n{\nelement0,overlay,body.png,0,0,--keyframe,続く,--iteration-count,1\n\
+        "surface0\n{\nelement0,overlay,body.png,0,0,--keyframe,続く,--iteration-count,1\n\
          element1,overlay,arm.png,0,0,--keyframe,続く\n\
          element2,overlay,arm.png,0,0,--keyframe,進む,--iteration-count,infinite\n\
          element3,overlay,arm.png,0,0,--keyframe,進む\n}\n",
     );
+    let values = |finite: f64, endless: f64| {
+        shown([
+            ("0 e0", &[finite]),
+            ("0 e1", &[endless]),
+            ("0 e2", &[endless]),
+            ("0 e3", &[finite]),
+        ])
+    };
     stage.surface(0.0, 0);
-    let values = stage.stay(3.0, false);
-    assert_eq!(values[0], ("0 e0".into(), vec![3.0]));
-    assert_eq!(values[1], ("0 e1".into(), vec![]));
-    assert_eq!(values[2], ("0 e2".into(), vec![]));
-    assert_eq!(values[3], ("0 e3".into(), vec![3.0]));
+    assert_eq!(stage.stay(3.0, false), values(3.0, 3.0));
+    assert_eq!(stage.stay(4.0, true), values(0.0, 4.0));
 }
 
 #[test]
@@ -385,4 +411,170 @@ fn every_start_draws_its_own_random_waits_from_the_seed_of_the_seat() {
     assert_eq!(first.iter().collect::<BTreeSet<_>>().len(), 6, "{first:#?}");
     assert_eq!(first, traces(7));
     assert_ne!(first, traces(70));
+}
+
+/// `element0` の行に `rows` の続きを書いたサーフェスを、0 から順に並べる。
+fn faces<const N: usize>(rows: [&str; N]) -> String {
+    let brace = |(at, row)| format!("surface{at}\n{{\nelement0,overlay,{row}\n}}\n");
+    rows.iter().enumerate().map(brace).collect()
+}
+
+#[test]
+fn an_endless_motion_goes_on_in_another_expression() {
+    let mut stage = Stage::new(&faces([
+        "body.png,0,0,--name,体,--keyframe,続く,進む",
+        // 絵が違っても、相手と定義が同じなら同じ動き。
+        "arm.png,3,4,--name,体,--keyframe,続く,進む",
+    ]));
+    assert_eq!(stage.surface(0.0, 0), shown([("0 e0", &[0.0, 0.0])]));
+    assert_eq!(stage.surface(3.0, 1), shown([("1 e0", &[3.0, 0.0])]));
+    assert_eq!(stage.stay(4.0, false), shown([("1 e0", &[4.0, 1.0])]));
+    assert_eq!(stage.surface(9.0, 0), shown([("0 e0", &[9.0, 0.0])]));
+}
+
+#[test]
+fn unnamed_targets_continue_by_number_and_the_whole_by_its_definition() {
+    let row = "element1,overlay,arm.png,0,0,--keyframe,続く\nkeyframe,続く\n";
+    let mut stage = Stage::new(&format!(
+        "surface0\n{{\nelement0,overlay,body.png,0,0\n{row}}}\n\
+         surface1\n{{\nelement0,overlay,body.png,0,0\n{row}\
+         element2,overlay,arm.png,0,0,--keyframe,続く\n}}\n"
+    ));
+    stage.surface(0.0, 0);
+    assert_eq!(
+        stage.surface(3.0, 1),
+        shown([("1", &[3.0]), ("1 e1", &[3.0]), ("1 e2", &[0.0])])
+    );
+}
+
+#[test]
+fn an_endless_motion_advances_through_an_expression_without_its_target() {
+    let mut stage = Stage::new(&faces([
+        "body.png,0,0,--name,体,--keyframe,続く",
+        "body.png,0,0",
+        "body.png,0,0,--name,体",
+    ]));
+    stage.surface(0.0, 0);
+    assert_eq!(stage.surface(2.0, 1), shown([]));
+    assert_eq!(stage.surface(4.0, 2), shown([]));
+    assert_eq!(stage.surface(7.0, 0), shown([("0 e0", &[7.0])]));
+}
+
+#[test]
+fn a_group_that_disappeared_returns_where_its_endless_motion_has_advanced_to() {
+    let mut stage = Stage::new(
+        "surface0\n{\nelement0,overlay,body.png,0,0\nanimation10.interval,bind\n\
+         animation10.pattern0,overlay,1,0,0,0\nanimation10.keyframe,続く,進む\n}\n\
+         surface1\n{\nelement0,overlay,arm.png,0,0\n}\n",
+    );
+    let still = PatternState::default();
+    stage.draw(0.0, 0, &[10], &still);
+    assert_eq!(stage.surface(2.0, 0), shown([]));
+    assert_eq!(
+        stage.draw(5.0, 0, &[10], &still),
+        shown([("0 a10", &[5.0, 0.0])])
+    );
+}
+
+#[test]
+fn other_options_start_another_motion_and_the_first_one_still_advances() {
+    let mut stage = Stage::new(&faces([
+        "body.png,0,0,--name,体,--keyframe,続く",
+        "body.png,0,0,--name,体,--keyframe,続く,--rate,2",
+    ]));
+    stage.surface(0.0, 0);
+    assert_eq!(stage.surface(3.0, 1), shown([("1 e0", &[0.0])]));
+    assert_eq!(stage.stay(4.0, false), shown([("1 e0", &[2.0])]));
+    assert_eq!(stage.surface(5.0, 0), shown([("0 e0", &[5.0])]));
+    assert_eq!(stage.surface(6.0, 1), shown([("1 e0", &[6.0])]));
+}
+
+#[test]
+fn pictures_of_one_identity_share_the_endless_clock_and_start_the_finite_ones_apart() {
+    let mut stage = Stage::new(
+        "surface0\n{\nelement0,overlay,body.png,0,0\n\
+         animation10.interval,bind\nanimation10.pattern0,overlay,1,0,0,0\n\
+         animation11.interval,bind\nanimation11.pattern0,overlay,1,5,0,0\n}\n\
+         surface1\n{\nelement0,overlay,arm.png,0,0,--name,髪,--keyframe,続く,進む\n}\n",
+    );
+    let still = PatternState::default();
+    stage.draw(0.0, 0, &[10], &still);
+    assert_eq!(
+        stage.draw(2.0, 0, &[10, 11], &still),
+        shown([("0 a10 s1 e0", &[2.0, 2.0]), ("0 a11 s1 e0", &[2.0, 0.0])])
+    );
+    assert_eq!(
+        stage.stay(3.0, false),
+        shown([("0 a10 s1 e0", &[3.0, 3.0]), ("0 a11 s1 e0", &[3.0, 1.0])])
+    );
+    // 2 つの絵が使う時計は、1 度だけ刻む。
+    assert_eq!(stage.motions.scopes[&0].visible, [0]);
+}
+
+#[test]
+fn named_hair_inside_a_part_goes_on_wherever_the_part_is_placed() {
+    let mut stage = Stage::new(
+        "surface0\n{\nelement2,overlay,200,0,0\n}\n\
+         surface1\n{\nelement3,overlay,200,0,0\n}\n\
+         surface200\n{\nelement0,overlay,arm.png,0,0,--name,髪,--keyframe,続く\n\
+         element1,overlay,arm.png,0,0,--keyframe,続く\n}\n",
+    );
+    stage.surface(0.0, 0);
+    // 名前の無い耳は、部品を置いた場所が違えば別の動きになる。
+    assert_eq!(
+        stage.surface(3.0, 1),
+        shown([("1 e3 s200 e0", &[3.0]), ("1 e3 s200 e1", &[0.0])])
+    );
+    assert_eq!(
+        stage.surface(5.0, 0),
+        shown([("0 e2 s200 e0", &[5.0]), ("0 e2 s200 e1", &[5.0])])
+    );
+}
+
+#[test]
+fn definitions_of_one_name_from_two_shells_are_two_motions() {
+    let row = "element0,overlay,body.png,0,0,--name,体,--keyframe,続く";
+    let lender = format!("{DEFS}surface1\n{{\n{row}\n}}\n");
+    let mut stage = Stage::with_lender(&format!("surface0\n{{\n{row}\n}}\n"), &lender);
+    stage.surface(0.0, 0);
+    assert_eq!(stage.surface(3.0, 1), shown([("1 e0", &[0.0])]));
+    assert_eq!(stage.surface(5.0, 0), shown([("0 e0", &[5.0])]));
+    assert_eq!(stage.surface(6.0, 1), shown([("1 e0", &[3.0])]));
+}
+
+#[test]
+fn endless_motions_belong_to_one_scope_and_one_reading() {
+    let text = faces(["body.png,0,0,--keyframe,続く"]);
+    let mut stage = Stage::new(&text);
+    stage.surface(0.0, 0);
+    stage.scope = 1;
+    assert_eq!(stage.stay(2.0, false), shown([("0 e0", &[0.0])]));
+    stage.scope = 0;
+    assert_eq!(stage.stay(3.0, false), shown([("0 e0", &[3.0])]));
+    stage.scene = Stage::new(&text).scene;
+    assert_eq!(stage.stay(4.0, false), shown([("0 e0", &[0.0])]));
+}
+
+#[test]
+fn an_endless_motion_that_cannot_start_is_not_tried_every_frame() {
+    let mut stage = Stage::new(&faces([
+        "body.png,0,0,--keyframe,続く,進む,--time,0.05s,--iteration-count,infinite",
+    ]));
+    assert_eq!(stage.surface(0.0, 0), shown([("0 e0", &[])]));
+    let seed = stage.motions.seed;
+    stage.stay(1.0, false);
+    assert_eq!(stage.motions.seed, seed);
+    assert!(stage.motions.scopes[&0].endless.is_empty());
+}
+
+#[test]
+fn going_back_and_forth_adds_no_motions() {
+    let mut stage = Stage::new(&faces([
+        "body.png,0,0,--name,体,--keyframe,続く",
+        "body.png,0,0,--name,体,--keyframe,続く,--rate,2",
+    ]));
+    for step in 0..20_u32 {
+        stage.surface(f64::from(step), step % 2);
+    }
+    assert_eq!(stage.motions.scopes[&0].endless.len(), 2);
 }
