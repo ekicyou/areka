@@ -23,7 +23,7 @@ pub struct OtherGhostEvent {
 pub enum OtherGhostOutcome {
     /// GET: 中身のある台本が返った。NOTIFY: 200・204 ほかエラーでない状態。
     Delivered,
-    /// GET: 中身のある台本が返らなかった（204・空の台本・エラー応答）。NOTIFY: 400 番台・500 番台。
+    /// GET: 中身のある台本が返らなかった（204・空の台本・エラー応答）。NOTIFY: 400 番台・500 番台と、値を使わない `ErrorLevel` つき。
     Declined { status: u16 },
     /// 受け手の kanade が受けられる相でなかった。
     NotAccepted,

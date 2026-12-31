@@ -9,12 +9,13 @@ use wintf::ecs::color::{ComposeMode, brush_color, intermediate_format, prepare_d
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
+use super::decoration::{marker_ranges, segment_glyphs};
 use super::glyphs::{ColorPath, GlyphTarget, MarkShift, StruckLine, draw_layout_split_at};
 use super::nodes::RecordedLine;
 use super::pictures::{Picture, PictureUse};
-use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
+use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures, share_pictures};
 use super::record::{LineInput, row_tiles};
-use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
+use super::render::{LineDraw, MarkerPaint, text_points};
 use super::underline::paint_level;
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
@@ -51,12 +52,86 @@ impl FadePictures {
     }
 }
 
-/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵）。絵を持つ間は、その札も持つ。
+/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵と、印の矩形と枠の絵）。絵を持つ間は、その札も持つ。
 pub(super) struct FadeRow {
     key: LineKey,
     pub rest: Vec<(PxRect, Picture)>,
     pub glyphs: GlyphBitmaps,
+    /// 残りの絵の下に置く、選択肢ごとの矩形と枠（描く順）。
+    pub boxes: Vec<FadeBox>,
+    /// `boxes` を焼いた絵（1 枚ごとに、残りの絵の区切りと同じ並びの絵を持つ）。
+    pub box_pictures: Vec<Vec<Picture>>,
     pub range_independent: bool,
+}
+
+/// 選択肢 1 つの矩形と枠。
+pub(super) struct FadeBox {
+    /// 選択肢の行の中の番号（`LineDraw::bands` の 3 つ目の値）。
+    segment: usize,
+    /// 選択肢の字の番号。
+    glyphs: Vec<u32>,
+    /// 焼いた絵の番号と、その絵の中の枠（行の範囲と同じ座標の物理ピクセル）。
+    pub picture: usize,
+    pub cell: PxRect,
+}
+
+impl FadeBox {
+    /// 最も濃い字の不透明度（途中でない字を含むか、字が無ければ `None`）。
+    pub(super) fn opacity(&self, fade: &LineFade) -> Option<f32> {
+        let mut most = None;
+        for &glyph in &self.glyphs {
+            most = Some(fade.opacity(glyph)?.max(most.unwrap_or(0.0)));
+        }
+        most
+    }
+}
+
+/// 途中の字を含む選択肢が在る行の、選択肢ごとの矩形と枠（無ければ空で、矩形と枠は残りの絵へ焼く）。
+///
+/// 字の絵へ焼くと、ほかの字の絵より上に重なるので、どの字よりも下に置く別の絵へ焼く。
+fn fading_boxes(
+    draw: &LineDraw,
+    resident: &Resident,
+    glyphs: &[PositionedGlyph],
+    fade: &LineFade,
+    k: f32,
+) -> Vec<FadeBox> {
+    let ResidentContent::Choice(choice) = &resident.content else {
+        return Vec::new();
+    };
+    let mut boxes: Vec<FadeBox> = Vec::new();
+    for (rect, _, segment) in &draw.bands {
+        let cell = PxRect {
+            left: (rect.left * k).floor() as i32,
+            top: (rect.top * k).floor() as i32,
+            right: (rect.right * k).ceil() as i32,
+            bottom: (rect.bottom * k).ceil() as i32,
+        };
+        match boxes.last_mut().filter(|b| b.segment == *segment) {
+            Some(FadeBox { cell: held, .. }) => {
+                *held = PxRect {
+                    left: held.left.min(cell.left),
+                    top: held.top.min(cell.top),
+                    right: held.right.max(cell.right),
+                    bottom: held.bottom.max(cell.bottom),
+                }
+            }
+            None => boxes.push(FadeBox {
+                segment: *segment,
+                glyphs: segment_glyphs(glyphs, &choice.segments[*segment]),
+                picture: 0,
+                cell,
+            }),
+        }
+    }
+    if boxes.iter().all(|b| b.opacity(fade).is_none()) {
+        return Vec::new();
+    }
+    let cells: Vec<_> = boxes.iter().map(|b| b.cell).collect();
+    for (b, picture) in boxes.iter_mut().zip(share_pictures(&cells)) {
+        b.picture = picture;
+    }
+    boxes
 }
 
 /// 焼き分けで塗る線 1 片（下線か打ち消し線）。
@@ -68,6 +143,8 @@ pub(super) struct LinePiece {
     pub mark: Option<usize>,
     /// 見分けの筆を差す前の効果。
     pub before: ReplacedEffect,
+    /// 印の線の色（作者の線は `None`）。
+    pub pen: Option<[u32; 4]>,
 }
 
 /// 差す前にその区間に差さっていた効果の見分け（線の継ぎ目の決まりが比べる）。
@@ -75,8 +152,8 @@ pub(super) struct LinePiece {
 pub(super) enum ReplacedEffect {
     /// 効果なし（既定の文字の色）。
     None,
-    /// ホバーの文字の筆。
-    Hover,
+    /// 印が決めた文字の色の筆（合成の色空間へ直した色の 4 成分のビット）。
+    Marker([u32; 4]),
     /// 装飾の色の筆（合成の色空間へ直した色の 4 成分のビット）。
     Decoration([u32; 4]),
 }
@@ -134,7 +211,7 @@ impl ViewboxExecutor {
 
     /// 行 `index` の途中の字へ見分けの筆を差し（動いている字は 1 字に 1 本）、差して動いた字を戻すずれと返す（無ければ空を返し、何も差さない）。
     ///
-    /// 筆の色は `line_draw` がその字に差したのと同じ決め方（ホバー中の選択肢の字 → 装飾の色 → 既定の文字の色）で引く。
+    /// 筆の色は `line_draw` がその字に差したのと同じ決め方（印の文字の色 → 装飾の色 → 既定の文字の色）で引く。
     pub(super) fn mark_fading(
         &mut self,
         index: usize,
@@ -159,16 +236,10 @@ impl ViewboxExecutor {
                 return Ok(Default::default());
             }
         };
-        let hover: Option<((u8, u8, u8), Vec<DWRITE_TEXT_RANGE>)> = choice.and_then(|choice| {
-            let paint = choice.highlight?;
-            let ranges = choice
-                .segments
-                .iter()
-                .filter(|seg| Some(seg.ordinal) == choice.hovered)
-                .filter_map(|seg| segment_text_range(&run.glyphs, seg.inline_range))
-                .collect();
-            Some((paint.text, ranges))
+        let marked = choice.map_or_else(Vec::new, |choice| {
+            marker_ranges(&run.glyphs, &choice.segments).text
         });
+        let bits = |rgb| color_bits(brush_color(color_f(rgb), self.compose));
         let default = &font.looks.default;
         let length = run
             .glyphs
@@ -189,24 +260,16 @@ impl ViewboxExecutor {
                     continue;
                 };
                 let (start, length) = glyph_text_range(&run.glyphs, glyph as usize);
-                let hovered = hover.as_ref().and_then(|(text, ranges)| {
-                    ranges
-                        .iter()
-                        .any(|r| start >= r.startPosition && start < r.startPosition + r.length)
-                        .then_some(*text)
-                });
+                let text = marked
+                    .iter()
+                    .find(|(r, _)| start >= r.startPosition && start < r.startPosition + r.length)
+                    .map(|(_, text)| *text);
                 let look = styles.resolve(g.style, default);
                 let decorated = (g.style != StyleId::DEFAULT && look.color != default.color)
                     .then_some(look.color);
-                let (rgb, replaced) = match (hovered, decorated) {
-                    (Some(text), _) => (text, ReplacedEffect::Hover),
-                    (None, Some(rgb)) => (
-                        rgb,
-                        ReplacedEffect::Decoration(color_bits(brush_color(
-                            color_f(rgb),
-                            self.compose,
-                        ))),
-                    ),
+                let (rgb, replaced) = match (text, decorated) {
+                    (Some(rgb), _) => (rgb, ReplacedEffect::Marker(bits(rgb))),
+                    (None, Some(rgb)) => (rgb, ReplacedEffect::Decoration(bits(rgb))),
                     (None, None) => (font.color, ReplacedEffect::None),
                 };
                 let at = match marks
@@ -367,8 +430,12 @@ impl ViewboxExecutor {
             .filter(|(_, g)| &*g.text == MARKER_GLYPH)
             .map(|(i, _)| fade.parts().position(|m| m.contains(&(i as u32))))
             .collect();
+        let boxes = fading_boxes(draw, resident, glyphs, fade, k);
+        let box_count = boxes.iter().map(|b| b.picture + 1).max().unwrap_or(0);
         let tile = TileInput {
             draw,
+            boxes: &boxes,
+            box_count,
             dots: &dots,
             k,
             plan: &plan,
@@ -376,7 +443,7 @@ impl ViewboxExecutor {
             exact: draw.needs_exact(plan.faces),
             marker_groups: &marker_groups,
             inline_x,
-            hover_text: self.hover_text_id(resident),
+            marker_texts: &self.marker_text_ids(resident)?,
         };
         // SAFETY: 生きている DC の値を読むだけ。
         let max = unsafe {
@@ -385,7 +452,7 @@ impl ViewboxExecutor {
                 .GetMaximumBitmapSize()
         };
         let mut rest = Vec::new();
-        let mut pictures = vec![Vec::new(); plan.count];
+        let mut pictures = vec![Vec::new(); plan.count + box_count];
         for at in row_tiles(spec.range, max) {
             let (bitmap, baked) = self.bake_fade_tile(&tile, at)?;
             rest.push((at, bitmap));
@@ -393,6 +460,7 @@ impl ViewboxExecutor {
                 tiles.push(picture);
             }
         }
+        let box_pictures = pictures.split_off(plan.count);
         #[cfg(test)]
         {
             self.fade_pictures.rest_bakes += 1;
@@ -411,24 +479,36 @@ impl ViewboxExecutor {
             key: spec.key.clone(),
             rest,
             glyphs,
+            boxes,
+            box_pictures,
             range_independent: !draw.has_image() && !plan.faces.bitmap,
         })
     }
 
-    /// ホバー中の選択肢の字に `line_draw` が差した筆の同一性（ホバーの無い行は `None`）。
-    fn hover_text_id(&self, resident: &Resident) -> Option<IUnknown> {
+    /// 印の文字の色として `line_draw` が差した筆の同一性と色（色を持つ選択肢の無い行は空）。
+    pub(super) fn marker_text_ids(
+        &self,
+        resident: &Resident,
+    ) -> Result<Vec<(IUnknown, [u32; 4])>, TextLayerError> {
         let ResidentContent::Choice(choice) = &resident.content else {
-            return None;
+            return Ok(Vec::new());
         };
-        let paint = choice.highlight.filter(|_| choice.hovered.is_some())?;
-        self.solid_brushes
-            .get(&color_bits(color_f(paint.text)))?
-            .as_interface::<ID2D1SolidColorBrush>()
-            .cast::<IUnknown>()
-            .ok()
+        choice
+            .segments
+            .iter()
+            .filter_map(|seg| {
+                self.solid_brushes
+                    .get(&color_bits(color_f(seg.paint.text?)))
+            })
+            .map(|brush| {
+                let brush = brush.as_interface::<ID2D1SolidColorBrush>();
+                Ok((brush.cast::<IUnknown>()?, brush_bits(brush)?))
+            })
+            .collect::<windows_core::Result<_>>()
+            .map_err(device_err("印の文字の色の筆の同一性"))
     }
 
-    /// 区切り `tile` の残りの絵と字の絵を、控えから借りて焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
+    /// 区切り `tile` の残りの絵と、字の絵に矩形と枠の絵を続けた並びを、控えから借りて焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
     fn bake_fade_tile(
         &self,
         input: &TileInput,
@@ -446,14 +526,18 @@ impl ViewboxExecutor {
             taken.map_err(device_err(what))
         };
         let rest = take(PictureUse::Rest, input.exact, "CreateBitmap(残りの絵)")?;
-        let pictures = (0..input.plan.count)
+        let count = input.plan.count;
+        let pictures = (0..count + input.box_count)
             .map(|at| {
                 // 動いている字は後で傾くことがあり、傾けて置くと、絵の寸が違うだけで画素が変わる。
-                let (of, exact) = match at < input.grouped {
-                    true => (PictureUse::Group, input.exact),
-                    false => (PictureUse::Moving, true),
+                let (of, exact, what) = if at >= count {
+                    (PictureUse::Rest, input.exact, "CreateBitmap(矩形と枠の絵)")
+                } else if at < input.grouped {
+                    (PictureUse::Group, input.exact, "CreateBitmap(字の絵)")
+                } else {
+                    (PictureUse::Moving, true, "CreateBitmap(字の絵)")
                 };
-                take(of, exact, "CreateBitmap(字の絵)")
+                take(of, exact, what)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let picture_of = |part: usize| input.plan.picture_of[part].map(|at| &pictures[at].bitmap);
@@ -468,8 +552,6 @@ impl ViewboxExecutor {
             unsafe { dc.SetTarget(&picture.bitmap) };
             self.dc.clear(None);
         }
-        // SAFETY: 的を残りの絵へ戻す。
-        unsafe { dc.SetTarget(&rest.bitmap) };
         let (left, top) = (-tile.left as f32, -tile.top as f32);
         let shift = Matrix3x2::translation(left, top);
         let scale = Matrix3x2 {
@@ -480,11 +562,15 @@ impl ViewboxExecutor {
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
-        if let Some(hover) = &draw.hover {
-            for rect in &hover.rects {
-                self.dc.fill_rectangle(rect, &hover.fill);
-            }
+        for (rect, fill, segment) in &draw.bands {
+            let apart = input.boxes.iter().find(|b| b.segment == *segment);
+            let to = apart.map_or(&rest, |b| &pictures[count + b.picture]);
+            // SAFETY: 描いている最中の DC の的を、生きている絵へ替える。
+            unsafe { dc.SetTarget(&to.bitmap) };
+            self.dc.fill_rectangle(rect, fill);
         }
+        // SAFETY: 的を残りの絵へ戻す。
+        unsafe { dc.SetTarget(&rest.bitmap) };
         let color = if self.text_draw_options() & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT == 0 {
             ColorPath::Mono
         } else if self.compose == ComposeMode::F16 {
@@ -520,7 +606,7 @@ impl ViewboxExecutor {
             faces.color.then(|| self.reuse(draw, &scale, faces)),
         )
         .and_then(|struck| {
-            let mut pieces = line_pieces(draw, struck, scale, input.hover_text.as_ref())?;
+            let mut pieces = line_pieces(draw, struck, scale, input.marker_texts)?;
             round_seams(&mut pieces, input.inline_x);
             for piece in &pieces {
                 let to = match piece.mark {
@@ -594,6 +680,9 @@ impl ViewboxExecutor {
 /// 区切りによらない焼き分けの入力。
 struct TileInput<'a> {
     draw: &'a LineDraw,
+    /// 残りの絵と別に焼く矩形と枠と、その絵の枚数。
+    boxes: &'a [FadeBox],
+    box_count: usize,
     dots: &'a [(RectF, ID2D1Bitmap1)],
     k: f32,
     plan: &'a PicturePlan,
@@ -604,7 +693,7 @@ struct TileInput<'a> {
     /// 行の中の印ごとの、その字の集まりの番号（途中の字でなければ `None`）。
     marker_groups: &'a [Option<usize>],
     inline_x: bool,
-    hover_text: Option<IUnknown>,
+    marker_texts: &'a [(IUnknown, [u32; 4])],
 }
 
 /// 集めた打ち消し線と下線を、見分けの筆と差す前の効果つきの片へ並べる（打ち消し線 → 下線の順）。
@@ -612,7 +701,7 @@ pub(super) fn line_pieces(
     draw: &LineDraw,
     struck: Vec<StruckLine>,
     scale: Matrix3x2,
-    hover_text: Option<&IUnknown>,
+    marker_texts: &[(IUnknown, [u32; 4])],
 ) -> windows_core::Result<Vec<LinePiece>> {
     let marks = draw
         .marks
@@ -624,54 +713,60 @@ pub(super) fn line_pieces(
         .as_interface::<ID2D1SolidColorBrush>()
         .clone()
         .into();
-    let piece =
-        |rect: D2D_RECT_F, transform: Matrix3x2, brush: ID2D1Brush, effect: Option<IUnknown>| {
-            let mark = effect
-                .as_ref()
-                .and_then(|id| marks.iter().position(|m| m == id));
-            let before = match (mark, &effect) {
-                (Some(m), _) => draw.marks[m].replaced,
-                (None, None) => ReplacedEffect::None,
-                (None, Some(id)) if Some(id) == hover_text => ReplacedEffect::Hover,
-                (None, Some(_)) => ReplacedEffect::Decoration(
-                    brush
-                        .cast::<ID2D1SolidColorBrush>()
-                        // SAFETY: 生きている筆の色を読むだけ。
-                        .map(|b| unsafe { b.GetColor() })
-                        .map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits))
-                        .unwrap_or_default(),
-                ),
-            };
-            LinePiece {
-                rect,
-                transform,
-                brush,
-                mark,
-                before,
-            }
+    let piece = |rect: D2D_RECT_F,
+                 transform: Matrix3x2,
+                 brush: ID2D1Brush,
+                 effect: Option<IUnknown>,
+                 pen: Option<&ID2D1Brush>| {
+        let mark = effect
+            .as_ref()
+            .and_then(|id| marks.iter().position(|m| m == id));
+        let before = match (mark, &effect) {
+            (Some(m), _) => draw.marks[m].replaced,
+            (None, None) => ReplacedEffect::None,
+            (None, Some(id)) => match marker_texts.iter().find(|(text, _)| text == id) {
+                Some((_, bits)) => ReplacedEffect::Marker(*bits),
+                None => ReplacedEffect::Decoration(brush_bits(id)?),
+            },
         };
+        Ok::<_, windows_core::Error>(LinePiece {
+            rect,
+            transform,
+            brush,
+            mark,
+            before,
+            pen: pen.map(brush_bits).transpose()?,
+        })
+    };
     let mut pieces = Vec::with_capacity(struck.len() + draw.strokes.len());
     for line in struck {
-        pieces.push(piece(line.rect, line.transform, line.brush, line.effect));
+        pieces.push(piece(
+            line.rect,
+            line.transform,
+            line.brush,
+            line.effect,
+            None,
+        )?);
     }
-    for (rect, brush) in &draw.strokes {
+    for stroke in &draw.strokes {
         let rect = D2D_RECT_F {
-            left: rect.left,
-            top: rect.top,
-            right: rect.right,
-            bottom: rect.bottom,
+            left: stroke.rect.left,
+            top: stroke.rect.top,
+            right: stroke.rect.right,
+            bottom: stroke.rect.bottom,
         };
-        let effect = brush.as_ref().map(|b| b.cast::<IUnknown>()).transpose()?;
-        let brush = brush.clone().unwrap_or_else(|| text.clone());
-        pieces.push(piece(rect, scale, brush, effect));
+        let effect = stroke.effect.as_ref().map(|b| b.cast::<IUnknown>());
+        let effect = effect.transpose()?;
+        let brush = stroke.brush().unwrap_or(&text).clone();
+        pieces.push(piece(rect, scale, brush, effect, stroke.pen.as_ref())?);
     }
     Ok(pieces)
 }
 
 /// 見分けの筆が無ければ 1 本だった継ぎ目だけを、行の中の向き（`inline_x` なら装置の x・でなければ y）の装置の画素の境へ丸める。
 ///
-/// そういう継ぎ目は、見分けの筆が違い・差す前の効果が同じで・太さとずれが同じで・端が接する 2 片の間。
-/// 線の外の端と、差す前の効果が違う継ぎ目（見分けの筆が無くても割れている）は動かさない。
+/// そういう継ぎ目は、見分けの筆が違い・差す前の効果と印の線の色が同じで・太さとずれが同じで・端が接する 2 片の間。
+/// 線の外の端と、差す前の効果か印の線の色が違う継ぎ目（見分けの筆が無くても割れている）は動かさない。
 pub(super) fn round_seams(pieces: &mut [LinePiece], inline_x: bool) {
     const EPS: f32 = 1e-3;
     let near = |a: f32, b: f32| (a - b).abs() < EPS;
@@ -683,6 +778,7 @@ pub(super) fn round_seams(pieces: &mut [LinePiece], inline_x: bool) {
             let ((b_start, _), b_cross) = spans[j];
             let joined = a.mark != b.mark
                 && a.before == b.before
+                && a.pen == b.pen
                 && near(a_cross.0, b_cross.0)
                 && near(a_cross.1, b_cross.1)
                 && near(a_end, b_start);
@@ -739,7 +835,7 @@ fn move_edge(p: &mut LinePiece, inline_x: bool, end: bool, to: f32) {
     *edge += delta / d;
 }
 
-/// 見分けの筆を差した字の区間の効果を外す（色とホバーの効果は次の描きの部品が差し直す）。
+/// 見分けの筆を差した字の区間の効果を外す（装飾と印の色は次の描きの部品が差し直す）。
 fn unmark(
     layout: &IDWriteTextLayout,
     glyphs: &[PositionedGlyph],
@@ -760,6 +856,14 @@ fn unmark(
             .map_err(device_err("SetDrawingEffect(見分けの筆を外す)"))?;
     }
     Ok(())
+}
+
+/// 筆の色（合成の色空間へ直した後）の 4 成分のビット。
+fn brush_bits(brush: &impl Interface) -> windows_core::Result<[u32; 4]> {
+    let brush = brush.cast::<ID2D1SolidColorBrush>()?;
+    // SAFETY: 生きている筆の色を読むだけ。
+    let c = unsafe { brush.GetColor() };
+    Ok([c.r, c.g, c.b, c.a].map(f32::to_bits))
 }
 
 fn color_bits(c: ColorF) -> [u32; 4] {

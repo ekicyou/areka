@@ -1,0 +1,27 @@
+{
+  "feature_name": "shiori-error-level-keep-value",
+  "created_at": "2026-12-23T14:10:51Z",
+  "updated_at": "2026-12-31T11:35:17Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-31T10:13:50Z",
+      "full_test": { "passed_at": "2026-12-31T11:35:17Z", "commit": "5d9ec518b0e64f3b826463eb365164fe4cf31b41" }
+    }
+  },
+  "ready_for_implementation": true
+}

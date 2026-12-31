@@ -15,4 +15,4 @@
 //   Choice{ id:"OnLater", text:"あとで",     references:["r3"] }
 //
 // 目視確認（PNG）では ordinal 1（"いいえ"）に hover を注入し、その行だけが
-// SquareFill（cursor 指定のバルーン）のハイライト矩形＋白文字で塗られる（Invert のバルーンでは描かない）。
+// cursor 指定のバルーンのハイライト矩形＋白文字で塗られる（未指定のバルーンでは描かない）。

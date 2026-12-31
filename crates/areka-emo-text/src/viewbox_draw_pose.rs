@@ -284,7 +284,7 @@ fn reach(mut drawn: PxRect, cell: PxRect, to: &Matrix3x2) -> PxRect {
     drawn
 }
 
-/// 焼いた絵を置く命令の列（残りの絵 → 薄れの組の並びの順 → 動いている字の番号の順。どの字も今の不透明度で、0 なら置かない）。
+/// 焼いた絵を置く命令の列（印の矩形と枠の絵 → 残りの絵 → 薄れの組の並びの順 → 動いている字の番号の順。どの字も今の不透明度で、0 なら置かない）。
 /// 動いている字のほかは 1:1 で、動いている字は拡大率 `k` の今の姿で置く。定位置の字は `settled`（行の範囲か、
 /// 文字の領域の縁で切った所）の中だけに置き、描く範囲は `settled` から、動いた字の届く所まで広げる。
 pub(super) fn place(
@@ -304,6 +304,15 @@ pub(super) fn place(
         raw.BeginDraw();
     }
     dc.set_transform(&Matrix3x2::identity());
+    for b in &row.boxes {
+        let opacity = b.opacity(fade).unwrap_or(1.0);
+        let Some(within) = settled.intersect(b.cell).filter(|_| opacity > 0.0) else {
+            continue;
+        };
+        for ((tile, _), picture) in row.rest.iter().zip(&row.box_pictures[b.picture]) {
+            put_still(dc, within, *tile, &picture.bitmap, opacity);
+        }
+    }
     for (tile, picture) in &row.rest {
         put_still(dc, settled, *tile, &picture.bitmap, 1.0);
     }
@@ -356,7 +365,8 @@ pub(super) fn place(
     list.close()
         .map_err(device_err("Close(途中の字のある行の記録)"))?;
     let glyphs = row.glyphs.groups.iter().map(|(_, tiles)| tiles);
-    let glyphs = glyphs.chain(&row.glyphs.shared).flatten();
+    let glyphs = glyphs.chain(&row.glyphs.shared).chain(&row.box_pictures);
+    let glyphs = glyphs.flatten();
     let pictures = row.rest.iter().map(|(_, picture)| picture).chain(glyphs);
     Ok(RecordedLine {
         list,
