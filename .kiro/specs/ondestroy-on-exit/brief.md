@@ -72,3 +72,10 @@ kanade の降ろす相へ移る所で、NOTIFY を 1 本送ってから降ろす
 - 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。`spine_conformance_script.rs` と `ghost_session_switch_tests.rs` は移った先で直す。
 - 順の約束: `shiori-capability-notify` とは同時に実装しない。`shiori-error-level-keep-value` とは `client.rs` と `shiori/real.rs` が重なる。
 - 規模: 14 タスク。先に要るもの: 無し。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
+
+## 申し送り（`shiori-error-level-keep-value` より・2026-12-31）
+
+- 変わった事実: 状態が 204 を除く 200 番台で `Value` の在る応答は、`ErrorLevel` が付いていても値を使う（空の `Value` も在るとして扱う）。定義点は `crates/areka-shiori-client/src/client.rs` の `keeps_value`。
+- 変わった事実: ふつうの NOTIFY の応答も読み、`ErrorLevel` が在れば `shiori_reply_with_error_level` を 1 行記録する（同じ中身の 2 度目からは DEBUG）。成否は変えず、`ErrorLevel` では断られたとしない。
+- 見直しが要る所: `design.md` の「400・500 番台と `ErrorLevel` つきの返事は `round_trip_folding` が `shiori_error_response` を 1 件残す」と、エラー応答の表の行が古い。`OnDestroy` はふつうの NOTIFY なので、応答に `ErrorLevel` が在れば残るのは `shiori_reply_with_error_level` である。unload へ進むことは変わらない。
+- 参照先: `completed/shiori-error-level-keep-value/design.md`。

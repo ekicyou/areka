@@ -127,14 +127,15 @@ const WARNED_LIMIT: usize = 64;
 
 /// 初出なら警告、以後は開発者向け詳細ログ（毎秒のイベントで同じ後退が繰り返されても警告は 1 回）。
 macro_rules! warn_then_debug {
-    ($first:expr, $($fields:tt)*) => {
+    (target: $target:expr, $first:expr, $($fields:tt)*) => {
         if $first {
-            tracing::warn!(target: LOG_TARGET, $($fields)*);
+            tracing::warn!(target: $target, $($fields)*);
         } else {
-            tracing::debug!(target: LOG_TARGET, $($fields)*);
+            tracing::debug!(target: $target, $($fields)*);
         }
     };
 }
+pub(crate) use warn_then_debug;
 
 /// 応答の復号方針（codec へ渡す 2 値）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -146,6 +147,8 @@ pub enum CharsetPolicy {
 }
 
 /// 1 セッション（SHIORI の load から unload まで）の交渉状態と採用規則。
+///
+/// `ErrorLevel` の記録で同じ中身を覚える集まりも持つ（交渉には使わない）。
 ///
 /// 窓も入出力も持たず、副作用は `tracing` のログだけ。交渉規則の唯一の置き場で、
 /// 上位（kanade）は状態を持つだけで規則を書かない。
@@ -162,6 +165,9 @@ pub struct CharsetNegotiator {
     /// `forced-mismatch`）。ラベルとイベント名は SHIORI が決めるので、数は
     /// [`WARNED_LIMIT`] で止める（越えた鍵は入れず、その知らせは `debug` だけ）。
     warned: std::collections::BTreeSet<String>,
+    /// 記録した `ErrorLevel` の中身（ID・`ErrorLevel`・`ErrorDescription`）。交渉には使わない。
+    /// 数は [`WARNED_LIMIT`] で止める（越えた中身は入れず、いつも初めてとして扱う）。
+    error_levels: std::collections::BTreeSet<(String, String, Option<String>)>,
 }
 
 impl CharsetNegotiator {
@@ -172,6 +178,7 @@ impl CharsetNegotiator {
             current: initial,
             forced,
             warned: std::collections::BTreeSet::new(),
+            error_levels: std::collections::BTreeSet::new(),
         }
     }
 
@@ -201,6 +208,24 @@ impl CharsetNegotiator {
         self.warned.insert(key)
     }
 
+    /// この中身の記録が、この接続で初めてか（覚えた数が上限なら、新しい中身はいつも真）。
+    pub(crate) fn first_error_level(
+        &mut self,
+        id: &str,
+        level: &str,
+        description: Option<&str>,
+    ) -> bool {
+        let key = (
+            id.to_owned(),
+            level.to_owned(),
+            description.map(str::to_owned),
+        );
+        if self.error_levels.len() >= WARNED_LIMIT {
+            return !self.error_levels.contains(&key);
+        }
+        self.error_levels.insert(key)
+    }
+
     /// 要求の符号化結果を受け取り、表せない文字を置換していれば記録する。
     ///
     /// 置換 0 の通常経路では何もしない。記録する `charset` は「そのとき送ろうとしていた
@@ -212,6 +237,7 @@ impl CharsetNegotiator {
         }
         let first = self.first_time(format!("unmappable:{id}"));
         warn_then_debug!(
+            target: LOG_TARGET,
             first,
             event = "charset_unmappable_replaced",
             charset = self.current.name(),
@@ -262,6 +288,7 @@ impl CharsetNegotiator {
                         let key = format!("label:{}", header.trim().to_ascii_lowercase());
                         let first = self.first_time(key);
                         warn_then_debug!(
+                            target: LOG_TARGET,
                             first,
                             event = "charset_label_unresolved",
                             label = header,
@@ -279,6 +306,7 @@ impl CharsetNegotiator {
         if decode_had_errors {
             let first = self.first_time(format!("invalid:{}", self.current.name()));
             warn_then_debug!(
+                target: LOG_TARGET,
                 first,
                 event = "charset_invalid_bytes_replaced",
                 charset = self.current.name(),
