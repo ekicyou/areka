@@ -13,6 +13,7 @@
 //! | 選択肢（`\_a` の開き） | `choices` |
 //! | 押した選択肢 | `settled` |
 //! | 強調 | `hover` |
+//! | 覚えた飛び先 | `visited` |
 //! | 先読みの入れ直し | `lookahead_rev` |
 //! | 配置の入力の差し替え | 配置の入力（`input`） |
 //!
@@ -232,6 +233,15 @@ fn hover_change_rebuilds() {
     let mut rig = Rig::new(&[instant_text("アヒル"), choice("0", "A")], SETTLED);
     rig.rt.inject_choice_hover(&ActorKey::from("0"), Some(0));
     assert_eq!(rig.frame(SETTLED), 2, "強調が変わったフレームで作り直す");
+}
+
+#[test]
+fn newly_visited_anchor_rebuilds() {
+    let mut rig = Rig::new(&[instant_text("アヒル")], SETTLED);
+    rig.rt.mark_anchor_visited("x", &[]);
+    assert_eq!(rig.frame(SETTLED), 2, "飛び先を覚えたフレームで作り直す");
+    rig.rt.mark_anchor_visited("x", &[]);
+    assert_eq!(rig.frame(SETTLED), 2, "同じ飛び先では作り直さない");
 }
 
 #[test]

@@ -319,7 +319,7 @@ impl AnchorStyle {
 }
 
 /// 書かれた成分を採り、欠けた成分を `base` の同じ成分で埋める。
-fn color_or(color: CursorColor, base: Rgb) -> Rgb {
+pub(crate) fn color_or(color: CursorColor, base: Rgb) -> Rgb {
     (
         color.r().unwrap_or(base.0),
         color.g().unwrap_or(base.1),
@@ -328,7 +328,7 @@ fn color_or(color: CursorColor, base: Rgb) -> Rgb {
 }
 
 /// 3 成分のどれも書かれていないか。
-fn is_unwritten(color: CursorColor) -> bool {
+pub(crate) fn is_unwritten(color: CursorColor) -> bool {
     color == CursorColor::default()
 }
 

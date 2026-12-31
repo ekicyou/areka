@@ -53,12 +53,17 @@ const IDLE: ChoicePaint = ChoicePaint {
     underline: Some(MarkerPen::Fixed((100, 110, 120))),
     text: Some((130, 140, 150)),
 };
-/// 乗っていないアンカー。
+/// `anchor.*` の無い定義で、乗っていないアンカー。
 const PLAIN: ChoicePaint = ChoicePaint {
     fill: None,
     frame: None,
-    underline: None,
+    underline: Some(MarkerPen::Glyph),
     text: None,
+};
+/// `anchor.*` の無い [`DEFINITION`] で、乗ったアンカー。
+const ANCHOR_SELECTED: ChoicePaint = ChoicePaint {
+    underline: Some(MarkerPen::Glyph),
+    ..SELECTED
 };
 
 /// スコープ 0 の文字の場所 1 つ（普通のバルーンか箱）と、そこへ流す台本。
@@ -154,13 +159,7 @@ impl Scene {
             rt.sync_box_bindings(&mut self.rig.world, &shell);
         }
         present_frame(&mut rt, &mut self.rig.world, self.talk.at(self.now)).expect("提示");
-        let memo = rt.surfaces[&self.place].frame_memo.as_ref();
-        let residents = &memo.expect("提示した").canvas.residents;
-        let segments = residents.iter().flat_map(|r| match &r.content {
-            ResidentContent::Choice(line) => line.segments.to_vec(),
-            _ => Vec::new(),
-        });
-        segments.map(|s| s.paint).collect()
+        presented(&rt, &self.place)
     }
 
     /// マウスを `hover` へ動かして提示した描く結果。
@@ -194,6 +193,17 @@ impl Scene {
     }
 }
 
+/// 場所が最後に提示した描く結果（列の順）。
+fn presented(rt: &TextLayerRuntime, place: &PlaceKey) -> Vec<ChoicePaint> {
+    let memo = rt.surfaces[place].frame_memo.as_ref();
+    let residents = &memo.expect("提示した").canvas.residents;
+    let segments = residents.iter().flat_map(|r| match &r.content {
+        ResidentContent::Choice(line) => line.segments.to_vec(),
+        _ => Vec::new(),
+    });
+    segments.map(|s| s.paint).collect()
+}
+
 /// 定義の値が状態ごとに出て、台本の値は後に書いた選択肢の書いた項目だけを替え、アンカーには
 /// 効かない。色の語は、選択中と非選択中それぞれの定義の色になる。
 #[test]
@@ -222,7 +232,7 @@ fn definition_and_script_reach_the_painted_result() {
             [IDLE, scripted_idle, PLAIN],
             [SELECTED, scripted_idle, PLAIN],
             [IDLE, scripted_selected, PLAIN],
-            [IDLE, scripted_idle, SELECTED],
+            [IDLE, scripted_idle, ANCHOR_SELECTED],
         ]
     );
 }
@@ -274,7 +284,7 @@ fn a_box_paints_the_same_result_as_the_balloon() {
     let mut expected = [idle; 6];
     expected[1][0] = first_selected;
     expected[2][1] = second_selected;
-    expected[3][2] = SELECTED;
+    expected[3][2] = ANCHOR_SELECTED;
     expected[4][3] = SELECTED;
     assert_eq!(results, expected);
 }
@@ -395,8 +405,8 @@ fn press(rt: &mut TextLayerRuntime) {
     rt.settle_choices_at(&balloon("0"));
 }
 
-/// アンカーの前と中に 10 項目を全部指定しても、マウスの乗ったアンカーは選択中の定義の値だけで描き、
-/// 乗っていないアンカーには印を付けない。
+/// アンカーの前と中に選択肢の 10 項目を全部指定しても、マウスの乗ったアンカーは選択中の定義の値だけで描き、
+/// 乗っていないアンカーは字の色の下線だけになる。
 #[test]
 fn a_hovered_anchor_ignores_every_script_override() {
     let overrides = concat!(
@@ -424,7 +434,7 @@ fn a_hovered_anchor_ignores_every_script_override() {
         [None, Some(0), Some(1)].map(|hover| scene.hovered(hover)),
         [
             [PLAIN, choice_idle],
-            [SELECTED, choice_idle],
+            [ANCHOR_SELECTED, choice_idle],
             [PLAIN, choice_selected],
         ]
     );
@@ -685,3 +695,6 @@ fn a_marker_underline_replaces_the_authored_one_only_inside_the_choice() {
         }
     }
 }
+
+#[path = "actor_anchor_marker_tests.rs"]
+mod anchor_marker_tests;

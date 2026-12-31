@@ -22,7 +22,7 @@ use dola::time::TimeSpan;
 use tracing::debug;
 use wintf::ecs::color::ComposeMode;
 
-use crate::anchor_look::VisitedAnchors;
+use crate::anchor_look::{AnchorStyle, VisitedAnchors};
 use crate::choice::ResolvedChoiceStyle;
 use crate::cursor_tag::CursorWarnGuard;
 use crate::draw::{DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, ProbeCache, ResolvedFont};
@@ -133,6 +133,8 @@ pub struct ResolvedBalloonText {
     pub typesetting: Typesetting,
     /// 選択肢の印の定義の値（`cursor.*`・`cursor.notselect.*`）。`choice_paints` が上書きを重ねて描く結果にする。
     pub choice_style: ResolvedChoiceStyle,
+    /// アンカーの印の定義の値（`anchor.*`）。`choice_paints` が状態と上書きから描く結果にする。
+    pub anchor_style: AnchorStyle,
     /// スクロールの矢印の置き場（`arrow0`／`arrow1` の左上・image px）。モデルの矢印の鍵を
     /// 広がり（普通のバルーン＝面の画像・箱＝箱の大きさ）で解いた値。
     pub markers: ResolvedMarkerPlacement,

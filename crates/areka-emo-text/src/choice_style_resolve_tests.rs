@@ -3,8 +3,9 @@
 // 書かれていない項目の値の期待は ukadoc の `cursor.*`・`cursor.notselect.*` の既定から書く。
 // 既定と違うのは、描画方法（既定 notmaskpen を none で描く）と文字の色（元の色のまま）。
 
-use super::test_support::span;
+use super::test_support::{plain_paints, span};
 use super::*;
+use crate::color::MarkerPen;
 use crate::color::MarkerShape::{None as NoShape, Square, SquareUnderline, Underline};
 use areka_parsers::balloon::{BalloonCursor, BalloonModel, CursorColor, parse_str};
 use log_capture_kit::capture;
@@ -270,12 +271,16 @@ fn unchanged_definitions_keep_the_recorded_fill_and_text() {
             underline: None,
         };
         let plain = ChoicePaint::default();
+        let lined = |paint| ChoicePaint {
+            underline: Some(MarkerPen::Glyph),
+            ..paint
+        };
         for (hover, expected) in [
-            (None, [plain, plain]),
-            (Some(0), [kept, plain]),
-            (Some(1), [plain, kept]),
+            (None, [plain, lined(plain)]),
+            (Some(0), [kept, lined(plain)]),
+            (Some(1), [plain, lined(kept)]),
         ] {
-            let paints = choice_paints(&spans, hover, &style);
+            let paints = plain_paints(&spans, hover, &style);
             assert_eq!(paints, expected, "{lines} {hover:?}");
         }
         assert_eq!(

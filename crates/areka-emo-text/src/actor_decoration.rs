@@ -24,6 +24,7 @@ use wintf::ecs::GraphicsCore;
 
 use super::{ActorRender, ResolvedBalloonText, TextLayerRuntime};
 use crate::TextLayerError;
+use crate::anchor_look::AnchorStyle;
 use crate::bindings::IDWriteFactory2;
 use crate::choice::{CursorFallback, ResolvedChoiceStyle};
 use crate::draw::{
@@ -234,6 +235,7 @@ impl ResolvedBalloonText {
         let font = ResolvedFont::resolve_with_background(model, background);
         let choice_style =
             ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), font.color);
+        let anchor_style = AnchorStyle::resolve(model.anchor(), choice_style.selected, font.color);
         ResolvedBalloonText {
             mode,
             region: TextRegion::resolve(model, image_size, mode),
@@ -241,6 +243,7 @@ impl ResolvedBalloonText {
             wrap: WrapMode::resolve(model),
             typesetting: Typesetting::resolve(model),
             choice_style,
+            anchor_style,
             markers: ResolvedMarkerPlacement::resolve(model.arrow_keys(), image_size),
             reveal: RevealMode::resolve(model),
             scroll_out: crate::scroll_fade::resolve_scroll_out(model),

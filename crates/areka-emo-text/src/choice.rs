@@ -24,14 +24,16 @@
 //! 1 スパンのグリフ範囲が折返し境界を跨ぐ場合、跨いだ行ごとに 1 つの [`LineChoiceSegment`] を
 //! 出す（`\q` は emo2 正典上は自動折返ししないが、構造的に正しく扱う）。
 
-use areka_parsers::balloon::{BalloonCursor, BalloonModel, CursorColor};
+use areka_parsers::balloon::{BalloonCursor, BalloonModel};
 
+use crate::anchor_look::{AnchorState, AnchorStyle, VisitedAnchors, color_or, is_unwritten};
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::color::{
     ChoicePaint, CursorText, MarkerDef, MarkerFont, MarkerMethod, MarkerShape,
     REASON_METHOD_NEEDS_BACKGROUND, Rgb, complement,
 };
 use crate::layout::{GlyphMetrics, LineRect, PositionedLine};
+use crate::look::GlyphStyles;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind};
 use crate::writing::WritingMode;
@@ -482,11 +484,15 @@ pub fn glyph_cells(
 /// 選択肢の列と 1:1 の、印を描く結果（純粋）。
 ///
 /// 選択肢は、`hover` なら選択中、ほかは非選択中の定義の値に、選択肢の上書きを重ねる。アンカーは
-/// `hover` なら選択肢の選択中の定義の値、ほかは空で、上書きは重ねない。
+/// `hover` なら選択中、飛び先が `visited` に在れば訪問済み、ほかは非選択中で、アンカーの上書きを重ねる。
+/// `looks` は `spans` と同じ場所の字の見た目（アンカーの字の元の色を引く）。
 pub fn choice_paints(
     spans: &[ChoiceSpan],
     hover: Option<usize>,
     style: &ResolvedChoiceStyle,
+    anchor: &AnchorStyle,
+    visited: &VisitedAnchors,
+    looks: &GlyphStyles<'_>,
 ) -> Vec<ChoicePaint> {
     spans
         .iter()
@@ -495,8 +501,23 @@ pub fn choice_paints(
             match span.kind {
                 SpanKind::Choice if hovered => style.selected.paint(&span.marker.choice.selected),
                 SpanKind::Choice => style.not_selected.paint(&span.marker.choice.not_selected),
-                SpanKind::Anchor if hovered => style.selected.paint(&Default::default()),
-                SpanKind::Anchor => ChoicePaint::default(),
+                SpanKind::Anchor => {
+                    let state = if hovered {
+                        AnchorState::Selected
+                    } else if visited.contains(&span.id, &span.references) {
+                        AnchorState::Visited
+                    } else {
+                        AnchorState::NotSelected
+                    };
+                    let mut originals = Vec::new();
+                    for ordinal in span.glyph_range.clone() {
+                        let color = looks.look_of(ordinal).color;
+                        if !originals.contains(&color) {
+                            originals.push(color);
+                        }
+                    }
+                    anchor.paint(state, &span.marker.anchor, &originals)
+                }
             }
         })
         .collect()
@@ -671,7 +692,7 @@ fn marker_def(
             .and_then(|s| MarkerShape::parse(&s))
             .unwrap_or(shape),
         brush: color_or(cursor.brush_color(), brush),
-        font: if color_unspecified(cursor.font_color()) {
+        font: if is_unwritten(cursor.font_color()) {
             MarkerFont::Original
         } else {
             MarkerFont::Fixed(color_or(cursor.font_color(), font_color))
@@ -683,15 +704,6 @@ fn marker_def(
     }
 }
 
-/// 書かれた成分を採り、欠けた成分を `base` の同じ成分で埋める。
-fn color_or(c: CursorColor, base: Rgb) -> Rgb {
-    (
-        c.r().unwrap_or(base.0),
-        c.g().unwrap_or(base.1),
-        c.b().unwrap_or(base.2),
-    )
-}
-
 /// cursor.\* 全キー未指定（style/blendmethod/brush・pen・font 各色成分がすべて `None`）を判定する。
 ///
 /// 全キー未指定＝「未指定バルーン」（`ResolvedChoiceStyle::resolve` が反転の印にする）。
@@ -699,14 +711,9 @@ fn color_or(c: CursorColor, base: Rgb) -> Rgb {
 fn cursor_all_unspecified(cursor: &BalloonCursor) -> bool {
     cursor.style().is_none()
         && cursor.blendmethod().is_none()
-        && color_unspecified(cursor.brush_color())
-        && color_unspecified(cursor.pen_color())
-        && color_unspecified(cursor.font_color())
-}
-
-/// `CursorColor` の r/g/b 全成分が `None`（未指定）かを判定する。
-fn color_unspecified(c: CursorColor) -> bool {
-    c.r().is_none() && c.g().is_none() && c.b().is_none()
+        && is_unwritten(cursor.brush_color())
+        && is_unwritten(cursor.pen_color())
+        && is_unwritten(cursor.font_color())
 }
 
 /// 定義の形状が 4 つの語のどれでもない（定義の値は大小を問わないので、`\f` の側の理由とは分ける）。

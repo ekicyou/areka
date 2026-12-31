@@ -5,7 +5,8 @@
 // resident-local（from_layout がグリフから行内原点を差し引くのと同一原点で変換）。
 
 use super::test_support::{
-    NO_OFFSET, filled, hover_paints, region, region_in, seg, span, square_fill, yes_no,
+    NO_OFFSET, filled, hover_paints, plain_paints, region, region_in, seg, span, square_fill,
+    yes_no,
 };
 use super::*;
 
@@ -13,6 +14,7 @@ use crate::canvas::{GlyphRunContent, RegionTransform, Resident, TextEffects};
 use crate::color::MarkerPen;
 use crate::layout::PositionedGlyph;
 use crate::look::StyleId;
+use areka_parsers::balloon::CursorColor;
 
 /// 変換 offset `offset` の GlyphRun 住人（グリフ内容は装飾非関与ゆえ最小の 1 グリフ）。
 fn glyph_resident(offset: (f32, f32)) -> Resident {
@@ -68,7 +70,7 @@ fn style_only(style: Option<&str>, font_color: Rgb) -> ResolvedChoiceStyle {
 }
 
 /// 状態は選択肢ごとにマウスで決まり、`\f[cursor*]` の上書きは自分の状態と自分の選択肢だけに効く。
-/// アンカーは乗ったときだけ選択中の印になり、どちらの上書きも効かない。
+/// 選択肢とアンカーの上書きは、互いに効かない。
 #[test]
 fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
     const RED: Rgb = (255, 0, 0);
@@ -106,14 +108,18 @@ fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
         text: Some((255, 255, 255)),
         ..Default::default()
     };
-    let plain = ChoicePaint::default();
+    let anchor_idle = ChoicePaint::default();
+    let anchor_on = ChoicePaint {
+        text: Some((255, 255, 255)),
+        ..Default::default()
+    };
     for (hover, expected) in [
-        (None, [idle, changed_idle, plain]),
-        (Some(0), [on, changed_idle, plain]),
-        (Some(1), [idle, changed_on, plain]),
-        (Some(2), [idle, changed_idle, on]),
+        (None, [idle, changed_idle, anchor_idle]),
+        (Some(0), [on, changed_idle, anchor_idle]),
+        (Some(1), [idle, changed_on, anchor_idle]),
+        (Some(2), [idle, changed_idle, anchor_on]),
     ] {
-        assert_eq!(choice_paints(&spans, hover, &style), expected, "{hover:?}");
+        assert_eq!(plain_paints(&spans, hover, &style), expected, "{hover:?}");
     }
 }
 
