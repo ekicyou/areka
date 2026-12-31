@@ -1,4 +1,4 @@
-//! はみ出しの余白の実機の確かめ（emo2 のシェルを窓に出し、余白と後から当てる値をその場で替える）
+//! はみ出しの余白の実機の確かめ（シェルの絵を窓に出し、余白と後から当てる値をその場で替える）
 //!
 //! 公開の口だけで組む。台本・設定・MCP の入口は足さない。窓は手前に留まるが、始まるときに前面もキー入力も取らない。
 //!
@@ -7,7 +7,23 @@
 //! ```text
 //! cargo run --release -p areka-runtime --example overflow-probe
 //! cargo run --release -p areka-runtime --example overflow-probe -- --script "move:300,300;margin:0,30,0,0;shift:0,-96;wait:3000"
+//! cargo run --release -p areka-runtime --example overflow-probe -- --shell path/to/shell --surface 0 --binds 20,30 --allocs
 //! ```
+//!
+//! 引数（順は問わない）:
+//!
+//! | 引数 | 中身 | 無いとき |
+//! |---|---|---|
+//! | `--shell フォルダ` | 出すシェル（`surfaces.txt` と `descript.txt` の在るフォルダ） | emo2 のシェル |
+//! | `--surface 番号` | 出すサーフェス | emo2 なら 1000、`--shell` が在れば 0 |
+//! | `--binds 番号,番号,…` | 着せ替え（アニメーションの番号） | emo2 なら立ち絵の一揃い、`--shell` が在れば無し |
+//! | `--allocs` | 確保の回数を記録する | 数えない |
+//! | `--script 台本` | 段を順に当てて終わる | キーで操作する |
+//!
+//! 窓の大きさは `--shell` のシェルの既定のサーフェス（普通は 0）で測るので、`--surface` の番号とは別に要る。
+//! フォルダ・サーフェス・着せ替えのどれかで絵が出なければ、理由を記録して終了コード 1 で終わる。
+//!
+//! `--allocs` は、消えている記録の行の判定を 1 回ごとに重くする。CPU の負荷を測る走りには付けず、別の短い走りで数える。
 //!
 //! キー（窓の絵を 1 度クリックしてから）:
 //!
@@ -47,10 +63,14 @@
 //! 標準出力に、時刻つきで出す。`overflow-probe: margin`（渡した値・使う値・物理の幅・替えた元）、
 //! `overflow-probe: window`（OS の矩形・立つ矩形・倍率・モニタ・白の倍率のどれかが変わるたびに 1 行）、
 //! `overflow-probe: loop`（およそ 1 秒ごとに、その間に値を当てて描き直した回数）、
+//! `overflow-probe: allocs`（`--allocs` のとき 1 秒ごとに、止まっている間も。`frames` は回ったフレーム、`draws` は動きの値を
+//! 当てた回数で 0 なら止まっている。`allocs`・`reallocs`・`bytes` は UI スレッドの Rust の確保・再確保の回数と確保した大きさ、
+//! `per_frame` は確保と再確保の合計を `frames` で割った回数）、
 //! `overflow-probe: press` と `overflow-probe: drop`（この窓が受けたクリックとファイル）。
 //! フレームの間に行って戻った倍率と色は `RUST_LOG=info,wintf::transition=debug` と
 //! `wintf::ecs::graphics::systems::surface_tone=debug` の行で見る。
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bevy_ecs::prelude::*;
@@ -70,6 +90,10 @@ use wintf::*;
 #[path = "../tests/support/bindings.rs"]
 mod bindings;
 
+#[path = "overflow-probe/allocs.rs"]
+mod allocs;
+#[path = "overflow-probe/args.rs"]
+mod args;
 #[path = "overflow-probe/drive.rs"]
 mod drive;
 #[path = "overflow-probe/motion.rs"]
@@ -92,29 +116,25 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let steps = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => None,
-        ["--script", text] => match script::parse(text) {
-            Ok(steps) => Some(steps),
-            Err(e) => {
-                eprintln!("overflow-probe: {e}");
-                std::process::exit(2);
-            }
-        },
-        _ => {
-            eprintln!("usage: overflow-probe [--script \"<step>;<step>;...\"]");
-            std::process::exit(2);
-        }
-    };
+    let args = args::parse(std::env::args().skip(1)).unwrap_or_else(|e| {
+        eprintln!("overflow-probe: {e}");
+        eprintln!(
+            "usage: overflow-probe [--shell <dir>] [--surface <id>] [--binds <id>,<id>,...] \
+             [--allocs] [--script \"<step>;<step>;...\"]"
+        );
+        std::process::exit(2);
+    });
+    if args.allocs {
+        allocs::start();
+    }
 
     let mgr = WinApp::new()?;
     let world = mgr.world();
-    if let Some(steps) = &steps {
-        close_when_overdue(&mgr, steps);
+    if !args.script.is_empty() {
+        close_when_overdue(&mgr, &args.script);
     }
     world.borrow().spawn(|tx| async move {
-        let command = Box::new(move |world: &mut World| setup::build(world, steps));
+        let command = Box::new(move |world: &mut World| setup::build(world, args));
         if tx.send(command).is_err() {
             tracing::error!("overflow-probe: 起動の準備を UI へ送れない");
         }
@@ -123,7 +143,11 @@ fn main() -> Result<()> {
         .borrow_mut()
         .add_systems(FrameFinalize, register_ghost_windows_click_through);
     world.borrow_mut().add_systems(Update, drive::drive);
-    mgr.run()
+    mgr.run()?;
+    if setup::FAILED.load(Ordering::Relaxed) {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 /// 描画の用意が整わないなどで台本が進まないときも、必ず終わらせる。

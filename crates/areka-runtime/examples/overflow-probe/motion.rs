@@ -1,6 +1,7 @@
 //! 終わらない動き。時刻から正弦で決めた値を、画面の更新ごとか決めた間隔で当て続ける。
 
 use std::f64::consts::TAU;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use bevy_ecs::prelude::*;
@@ -8,6 +9,8 @@ use bevy_ecs::prelude::*;
 use areka_emo_compose::{Look, Looks, PathStep, PicturePath};
 use areka_emo_present::{EmoPresenter, TargetId};
 use wintf::ecs::world::TickWaker;
+
+use super::allocs::DRAWS;
 
 /// 1 往復の長さ。
 const PERIOD: Duration = Duration::from_secs(4);
@@ -122,6 +125,7 @@ impl Motion {
                 return;
             }
             self.draws += 1;
+            DRAWS.fetch_add(1, Ordering::Relaxed);
         }
         let since = now.saturating_sub(self.reported);
         if since >= REPORT {

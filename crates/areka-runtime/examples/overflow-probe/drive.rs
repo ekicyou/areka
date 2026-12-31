@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use bevy_ecs::prelude::*;
@@ -24,14 +25,12 @@ use wintf::ecs::{
     WucGraphicsResource,
 };
 
+use super::allocs::FRAMES;
+use super::args::Args;
 use super::bindings::{GetCursorPos, GetWindowRect, HWND, POINT, RECT, ScreenToClient};
 use super::motion::Motion;
 use super::script::{Now, Sides, Step, key_step};
-use super::setup::close;
-
-/// 全部のパーツが着せ替えなので、何も着せないと絵が出ない。
-const SURFACE: u32 = 1000;
-const BINDS: [u32; 5] = [1101, 1206, 1302, 1502, 1800];
+use super::setup::{close, fail};
 
 /// 段を当てた後、窓への書き込みが済んだ矩形を読みに戻るまでの間。
 const SETTLE: Duration = Duration::from_millis(50);
@@ -44,6 +43,8 @@ pub(super) struct Probe {
     /// 最初の表示で使い切る。
     shell: Option<ScopeAssets>,
     author_dpi: u16,
+    surface: u32,
+    binds: Vec<u32>,
     script: VecDeque<Step>,
     resume_at: Option<Instant>,
     keys: VecDeque<u16>,
@@ -70,7 +71,7 @@ impl Probe {
         window: Entity,
         shell: ScopeAssets,
         author_dpi: u16,
-        script: Vec<Step>,
+        args: Args,
     ) -> Self {
         Probe {
             wiring,
@@ -78,7 +79,9 @@ impl Probe {
             window,
             shell: Some(shell),
             author_dpi,
-            script: script.into(),
+            surface: args.surface,
+            binds: args.binds,
+            script: args.script.into(),
             resume_at: None,
             keys: VecDeque::new(),
             margin: [0; 4],
@@ -95,6 +98,7 @@ fn target() -> TargetId {
 
 /// `Update` の係。余白は描画の用意より前に渡す決まりなので、ここで当てる。
 pub(super) fn drive(world: &mut World) {
+    FRAMES.fetch_add(1, Ordering::Relaxed);
     let ready = world.get_resource::<GraphicsCore>().is_some()
         && world
             .get_resource::<WucGraphicsResource>()
@@ -111,7 +115,7 @@ pub(super) fn drive(world: &mut World) {
     if let Some(shell) = probe.shell.take()
         && !show(&mut probe, world, shell)
     {
-        close(world);
+        fail(world);
         return;
     }
     run_dpi_phase(&mut probe.wiring, probe.seat, world);
@@ -140,21 +144,27 @@ fn show(probe: &mut Probe, world: &mut World, shell: ScopeAssets) -> bool {
         world,
         PresentCommand::ShowSurface {
             target: target(),
-            surface_id: SURFACE,
-            binds: BindSet::from_ids(BINDS),
+            surface_id: probe.surface,
+            binds: BindSet::from_ids(probe.binds.iter().copied()),
             pattern: PatternState::default(),
             reply: None,
         },
     );
     let shown = presenter.target_physical_size(target());
     tracing::info!(
+        surface = probe.surface,
+        binds = ?probe.binds,
         k = ?presenter.applied_ratio(target()),
         native = ?presenter.shown_plan(target()).map(|p| p.extent),
         physical = ?shown,
         "overflow-probe: shown"
     );
     if shown.is_none() {
-        tracing::error!("overflow-probe: シェルを表示できない");
+        tracing::error!(
+            surface = probe.surface,
+            binds = ?probe.binds,
+            "overflow-probe: 絵が出ない（この着せ替えで描く物が無い）"
+        );
     }
     shown.is_some()
 }
@@ -226,7 +236,7 @@ fn apply(probe: &mut Probe, world: &mut World, step: Step, by: &str) -> bool {
             let mut looks = Looks::new();
             if (x, y) != (0, 0) {
                 let whole = PicturePath {
-                    root: SURFACE,
+                    root: probe.surface,
                     steps: Vec::new(),
                 };
                 let look = Look {

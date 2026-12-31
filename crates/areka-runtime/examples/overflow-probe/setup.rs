@@ -1,13 +1,15 @@
-//! emo2 のキャラクターの窓を 1 枚だけ組む準備と、窓を閉じて終わる口。
+//! emo2 のゴーストで、選んだシェルのキャラクターの窓を 1 枚だけ組む準備と、窓を閉じて終わる口。
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
 use bevy_ecs::prelude::*;
 use sample_ghost_kit::SampleRoot;
 
 use areka_emo_present::EmoPresenter;
+use areka_emo_present::shell_locator::NoLocator;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::TextLayerConfig;
 use areka_placement::DefaultSurfaces;
@@ -23,38 +25,58 @@ use wintf::ecs::pointer::OnPointerPressed;
 use wintf::ecs::window::{OnFilesDropped, OnKeyDown, StayOnTop};
 use wintf::ecs::{ShowWithoutActivation, WindowHidden};
 
+use super::args::Args;
 use super::drive::{Probe, on_drop, on_key, on_press};
-use super::script::Step;
+
+/// 失敗で終わったか。
+pub(super) static FAILED: AtomicBool = AtomicBool::new(false);
 
 /// 準備を行う。失敗したら理由を記録して終わる。
-pub(super) fn build(world: &mut World, steps: Option<Vec<Step>>) {
-    if let Err(e) = try_build(world, steps) {
+pub(super) fn build(world: &mut World, args: Args) {
+    if let Err(e) = try_build(world, args) {
         tracing::error!("overflow-probe: 準備に失敗: {e}");
-        close(world);
+        fail(world);
     }
 }
 
-fn try_build(
-    world: &mut World,
-    steps: Option<Vec<Step>>,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn try_build(world: &mut World, args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let sample = SampleRoot::acquire("emo2")?;
     let ghost_root = sample.folder().to_path_buf();
     let balloon_root = sample.balloon("emo2-kakukaku")?.to_path_buf();
 
-    let mut prepared = areka_placement::prepare_ghost_windows(&ghost_root, &balloon_root)?;
+    // 名前だけのシェルはゴーストの中で探されるので、絶対パスにして渡す。
+    let shell_dir = args.shell.as_deref().map(std::path::absolute).transpose()?;
+    let shell_dir = shell_dir
+        .as_deref()
+        .map(|dir| dir.to_str().ok_or("シェルの絶対パスが UTF-8 でない"))
+        .transpose()?;
+
+    let mut prepared = areka_placement::prepare_ghost_windows_for_shell(
+        &ghost_root,
+        &balloon_root,
+        shell_dir,
+        &NoLocator,
+    )?;
     let mut assets = build_boot_assets_with_shell(
         &ghost_root,
         &balloon_root,
         &[0],
         prepared.author_dpi.shell,
         prepared.author_dpi.balloon,
-        None,
-        &areka_emo_present::shell_locator::NoLocator,
+        shell_dir,
+        &NoLocator,
         &DefaultSurfaces::builtin(),
         read_ghost_compose_mode(&ghost_root),
     )?;
     let shell = assets.shells.pop().ok_or("スコープ 0 のシェルが無い")?;
+    if shell.emo_world.surface(args.surface).is_none() {
+        let ids: Vec<u32> = shell.emo_world.surface_ids().collect();
+        return Err(format!(
+            "サーフェス {} がシェルに無い（在るのは {ids:?}）",
+            args.surface
+        )
+        .into());
+    }
 
     prepared.placements.retain(|p| p.scope == 0);
     for p in &mut prepared.placements {
@@ -104,9 +126,15 @@ fn try_build(
         window,
         shell,
         prepared.author_dpi.shell,
-        steps.unwrap_or_default(),
+        args,
     ));
     Ok(())
+}
+
+/// 失敗として終わる。
+pub(super) fn fail(world: &mut World) {
+    FAILED.store(true, Ordering::Relaxed);
+    close(world);
 }
 
 /// 窓を全部閉じて終わる。
