@@ -399,7 +399,7 @@
   - _Dispatch: standard — `clarify` が未検証で、載らないときの直し方を選ぶ_
   - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.8, 17.9_
 
-- [ ] 8.2 公開前の確認の道具と公開の段に 2 クレートを足す
+- [x] 8.2 公開前の確認の道具と公開の段に 2 クレートを足す
   - `tools/crates-io.ps1` の公開する一覧を `dola`・`wintf`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つにし、較正の見本に 2 クレートを足す。出す順は手で並べず、cargo に決めさせる今の形を保つ
   - `.github/workflows/crates-io.yml` の冒頭の注記を 5 つに直し、段「公開前の確認」の制限を 60 分に、ジョブ全体の制限（`timeout-minutes`）を 210 分にする。認証は Trusted Publishing だけのまま変えない。M9 で `windows-latest` のイメージが違うと分かっていれば、名札を `windows-2025` に替える
   - 引数なしの `tools/crates-io.ps1`（包むだけ・ネットを使わない）が、較正と、2 クレートの判定「一覧」「欄」「版」「大きさ」を緑で通す
@@ -680,3 +680,5 @@
   - `core/serde_source_exceptions.hpp` は「Source: mir-algorithm 3.22.4 and FGHJ 1.0.2 (MIT)」と書くが、全文も著作権者も同梱されていない。公開元では、mir-algorithm 3.22.4 は Apache-2.0（Ilia Ki・Kaleidic Associates Advisory Limited・Symmetry Investments、2020）、FGHJ 1.0.2 は登録所の記載で BSL-1.0（Tamedia Digital、2016。公開元は `Inochi2D/fghj`）で、どちらも MIT ではない。
   - `clarify` の SHA-256 が合わないと、`cargo about` は警告だけで終了コード 0 になり、stb_image の表示が消える。8.3 で、この警告が出たら段を赤にする。
   - `licenses/` と `vendor/` が同じことを見る検査は無い。同梱物を新しくするときは、手で写し直す（9.1 の手順に書く）。
+- **8.2 公開前の確認**: 5 つのクレートで、引数なしと `-Verify` が緑（crates.io へは何も出していない）。圧縮後の大きさは `nicxlive-sys` が 2,510,451 バイト（2,962 ファイル）、`nicxlive` が 44,610 バイト（22 ファイル）で、テスト用のモデルは入らない。`-Verify` は手元で約 13 分（`CARGO_BUILD_JOBS=4`）。
+  - 9.3 への申し送り: ⑴ 最初の公開の前にリリースすると、`-Pending` が `nicxlive-sys has no version on crates.io yet` で止まり、5 つとも上がらない。止まるのはタグと GitHub Release が公開された後である。`release` スキルの手順に、タグを打つ前に 5 つとも crates.io に版が在ることを見る段を足す。⑵ この誤りの文は「fallback procedure in the guide」へ案内するので、手順書のそこから最初の公開の節へつなぐ。⑶ `-Verify` が 10 分を超えるので、`release` の段 3.4 と手順書に、裏で走らせると書く。
