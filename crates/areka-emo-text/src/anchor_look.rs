@@ -60,6 +60,36 @@ impl MarkerOverrides {
     }
 }
 
+/// 押したことのある飛び先（ID と続く引数の組）。
+#[derive(Debug, Default)]
+pub struct VisitedAnchors(Vec<(String, Vec<String>)>);
+
+impl VisitedAnchors {
+    /// 新しく足したら `true`。
+    pub fn insert(&mut self, id: &str, references: &[String]) -> bool {
+        let new = !self.contains(id, references);
+        if new {
+            self.0.push((id.to_owned(), references.to_vec()));
+        }
+        new
+    }
+
+    /// 同じ ID と同じ引数の並びを覚えているか。
+    pub fn contains(&self, id: &str, references: &[String]) -> bool {
+        self.0.iter().any(|(i, r)| i == id && r == references)
+    }
+
+    /// 覚えた飛び先の数。
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// 1 つも覚えていないか。
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// アンカーの状態。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnchorState {

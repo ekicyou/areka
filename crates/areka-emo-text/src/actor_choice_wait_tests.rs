@@ -6,14 +6,19 @@ use std::cell::RefCell;
 use std::ops::ControlFlow;
 
 use areka_sakura::contract::APPEND_TAG_CARRIER;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
 use dola::TimeSpan;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 
-use crate::actor::TextLayerRuntime;
 use crate::actor::held::receive_msg;
 use crate::actor::lookahead_tests::{ANCHOR, Delivery, NINE_WIDE, Rig, budoux_model};
-use crate::actor::test_support::{balloon, choice, cue, instant, pump_until_idle};
+use crate::actor::test_support::{
+    balloon, capture_alive, choice, cue, cursor_model, geo_model, instant, level_count,
+    pump_until_idle,
+};
+use crate::actor::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use crate::sink::TextMsg;
 use crate::state::{SpanKind, TextLayerConfig};
 
@@ -409,4 +414,68 @@ fn choices_of_the_append_script_are_selectable_from_the_moment_they_appear() {
     drop(next);
     pump_until_idle();
     assert_eq!(live(&rig.runtime), [""; 0], "追記の台本の終わり");
+}
+
+// ── 押した飛び先の記録 ──
+
+fn refs(values: &[&str]) -> Vec<String> {
+    values.iter().map(|v| v.to_string()).collect()
+}
+
+#[test]
+fn a_destination_is_the_id_and_the_references_in_order() {
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let ((), events) = capture_alive(|| {
+        rt.mark_anchor_visited("id", &refs(&["a", "b"]));
+        rt.mark_anchor_visited("id", &refs(&["a", "b"]));
+    });
+    assert_eq!(rt.visited_anchors.len(), 1);
+    assert_eq!(
+        level_count(&events, tracing::Level::DEBUG),
+        1,
+        "記録は新しく足したときだけ"
+    );
+    assert!(rt.anchor_visited("id", &refs(&["a", "b"])));
+    for (id, other) in [
+        ("ID", &["a", "b"] as &[&str]),
+        ("other", &["a", "b"]),
+        ("id", &["a", "c"]),
+        ("id", &["a"]),
+        ("id", &[]),
+        ("id", &["b", "a"]),
+    ] {
+        assert!(!rt.anchor_visited(id, &refs(other)), "{id} {other:?}");
+    }
+}
+
+#[test]
+fn visited_destinations_survive_clears_forgetting_and_redefinition() {
+    let actor = ActorKey::from("0");
+    let image = (120, 60);
+    let binding =
+        || TextSlotBinding::new(Entity::PLACEHOLDER, Entity::PLACEHOLDER, 1.0, image, image);
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.register_actor(
+        actor.clone(),
+        binding(),
+        ResolvedBalloonText::resolve(&geo_model(), image),
+    );
+    rt.mark_anchor_visited("id", &[]);
+
+    rt.apply_cue(&instant("0", CueCommand::Clear));
+    assert!(rt.anchor_visited("id", &[]), "内容を消す操作");
+    rt.apply_cue(&instant("0", CueCommand::ClearAll));
+    assert!(rt.anchor_visited("id", &[]), "台詞の頭");
+    rt.forget_actor(&mut World::new(), &actor);
+    assert!(rt.anchor_visited("id", &[]), "スコープの窓の消去");
+    rt.register_actor(
+        actor,
+        binding(),
+        ResolvedBalloonText::resolve(&cursor_model(), image),
+    );
+    assert!(rt.anchor_visited("id", &[]), "定義の差し替え");
+
+    let fresh = TextLayerRuntime::new(TextLayerConfig::default());
+    assert!(!fresh.anchor_visited("id", &[]));
+    assert!(fresh.visited_anchors.is_empty());
 }
