@@ -66,20 +66,21 @@ use std::sync::mpsc::{Receiver, Sender};
 use crate::bindings::HWND;
 use crate::reactor::ReactorPumped;
 use areka_input::input_slot::InputSlot;
+use areka_input::link_press::{LinkRelease, take_link_release};
 use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_kanade::KanadeMsg;
 use areka_reactor::MenuIcon;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use wintf::ecs::Input;
-use wintf::ecs::pointer::OnPointerReleased;
+use wintf::ecs::pointer::{OnPointerReleased, Phase, PointerState};
 
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, GhostSeatIndex, forget_in_seat_map, put_in_seat_map,
     seat_ghost_name,
 };
-use areka_placement::seat_windows::seat_windows;
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat_windows::{seat_window_entities, seat_windows};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
 use areka_reactor::TextWindowId;
 use trigger::PendingQuery;
 
@@ -490,30 +491,84 @@ pub(crate) fn register_menu_poll(world: &mut World) {
     );
 }
 
-/// キャラ窓の `OnPointerReleased`（部品は 1 窓に 1 つ）。クリックの判定 → メニューの解放の順に呼ぶ。
+/// キャラ窓の `OnPointerReleased`（部品は 1 窓に 1 つ）。クリックの判定 → リンクの判定 → メニューの順に呼ぶ。
 /// 送出の端はどちらも同じ kanade の受け箱なので、クリックの段はメニューの照会より先に届く。
 /// 返り値はメニューの側のもの。
 fn on_char_release(
     world: &mut World,
     sender: Entity,
     entity: Entity,
-    ev: &wintf::ecs::pointer::Phase<wintf::ecs::pointer::PointerState>,
+    ev: &Phase<PointerState>,
 ) -> bool {
-    if let wintf::ecs::pointer::Phase::Bubble(state) = ev
-        && areka_runtime::hold::take_swallowed_release(state)
-    {
+    let Phase::Bubble(state) = ev else {
+        return false;
+    };
+    if swallowed(state) {
+        return false;
+    }
+    areka_input::click::on_char_pointer_released(world, sender, entity, ev);
+    let release = take_link_release(world, entity, state);
+    route_link_release(world, sender, entity, ev, release)
+}
+
+/// 普通のバルーンの窓の `OnPointerReleased`（部品は 1 窓に 1 つ）。リンクの上で始まった右クリックだけを扱う。
+fn on_balloon_release(
+    world: &mut World,
+    sender: Entity,
+    entity: Entity,
+    ev: &Phase<PointerState>,
+) -> bool {
+    let Phase::Bubble(state) = ev else {
+        return false;
+    };
+    if swallowed(state) {
+        return false;
+    }
+    let release = take_link_release(world, entity, state);
+    route_link_release(world, sender, entity, ev, release)
+}
+
+/// メニューが飲んだ押下の離しなら、記録して真を返す。
+fn swallowed(state: &PointerState) -> bool {
+    let swallowed = areka_runtime::hold::take_swallowed_release(state);
+    if swallowed {
         tracing::trace!(
             event = "menu_release_ignored",
             reason = "swallowed_by_menu",
             "[menu] ignored release"
         );
-        return false;
     }
-    areka_input::click::on_char_pointer_released(world, sender, entity, ev);
-    trigger::on_char_pointer_released(world, sender, entity, ev)
+    swallowed
 }
 
-/// 全 [`CharWindowMarker`] 窓へ解放ハンドラ（[`on_char_release`]＝クリックの判定 → メニューの引き金）を付ける。
+/// 離しを、コピーのメニューか右クリックメニューへ振り分ける。右クリックメニューはキャラクターの窓だけが開く。
+fn route_link_release(
+    world: &mut World,
+    sender: Entity,
+    entity: Entity,
+    ev: &Phase<PointerState>,
+    release: LinkRelease,
+) -> bool {
+    match release {
+        LinkRelease::NoLink if world.get::<BalloonWindowMarker>(entity).is_some() => false,
+        LinkRelease::NoLink => trigger::on_char_pointer_released(world, sender, entity, ev),
+        LinkRelease::Left => {
+            tracing::trace!(
+                event = "link_menu_ignored",
+                reason = "released_elsewhere",
+                "[menu] the copy menu is not opened"
+            );
+            false
+        }
+        LinkRelease::Same {
+            seat,
+            scope,
+            candidates,
+        } => link_menu::open(world, entity, ev.value(), seat, scope, candidates),
+    }
+}
+
+/// 席の全部の窓へ解放ハンドラを付ける（キャラクターの窓は [`on_char_release`]・バルーンの窓は [`on_balloon_release`]）。
 ///
 /// # タイミング契約
 ///
@@ -524,11 +579,15 @@ fn on_char_release(
 /// [`wire_menu`] との前後は問わない。ハンドラは結線（`MenuWiring`／`MouseWiring`）が無ければ
 /// 解放を無視するだけなので、boot に失敗して結線の無い起動でも害は無い。
 ///
-/// 付けた枚数は `debug!` で記録する。0 枚は意図した呼び方ではありえない（窓より先に呼んだ）
+/// キャラクターの窓に付けた枚数は `debug!` で記録する。0 枚は意図した呼び方ではありえない（窓より先に呼んだ）
 /// ので `warn!` にする——黙って 0 枚に付けると、メニューが出ない理由がログに残らない。
 pub(crate) fn attach_release_handlers(world: &mut World, seat: GhostSeatId) {
-    let char_windows =
-        areka_placement::seat_windows::seat_window_entities::<CharWindowMarker>(world, seat);
+    for window in seat_window_entities::<BalloonWindowMarker>(world, seat) {
+        world
+            .entity_mut(window)
+            .insert(OnPointerReleased(on_balloon_release));
+    }
+    let char_windows = seat_window_entities::<CharWindowMarker>(world, seat);
     let count = char_windows.len();
     for window in char_windows {
         world
@@ -596,6 +655,9 @@ mod registry_tests;
 #[cfg(test)]
 #[path = "mod_wiring_tests.rs"]
 mod wiring_tests;
+
+#[cfg(test)]
+mod link_menu_wiring_tests;
 
 #[cfg(test)]
 mod seat_pair_test_support;
