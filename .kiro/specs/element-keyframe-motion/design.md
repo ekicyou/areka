@@ -718,9 +718,9 @@ pub(super) fn run_keyframe_motion_phase(
 3. スコープごとに `motion_subject` を引き、`Presence` を決める。`shown` が偽なら `Gone`。窓に `WindowHidden` が在るか、`WindowHandle::is_minimized` が真なら `Covered`。ほかは `Seen`。
 4. 1em を求める。`balloon_definitions[scope]` の面 0 の `font.height`（無いか 0 なら 12）に、シェルとバルーンの `author_dpi` の比を掛ける。どちらも `motion_subject` で読む（バルーンは、そのスコープのバルーンの対象で引く）。バルーンの無いスコープは比を 1 とする。
 5. `motion_subject` が無いスコープでは `margin` を呼ばない（渡せなかったことを台帳は知らない）。`margin` が値を返せば `set_target_overflow` へ渡す。見えていない間も行う。
-6. `advance` が値を返せば `set_target_looks` へ渡す。`Err` なら `looks_failed` を呼ぶ。描けない間は起こさず、次に相が走ったときに渡し直す（失敗の記録は口が残している）。計画の無いまま渡せたフレームでは、次のフレームを 1 度だけ頼む（そのフレームで替わったサーフェスの動きを、計画が来たときに始めるため）。
+6. `advance` が値を返せば `set_target_looks` へ渡す。`Err` なら `looks_failed` を呼ぶ。描けない間は起こさず、次に相が走ったときに渡し直す（失敗の記録は口が残している）。計画の無いまま渡し、口が描いて計画が戻ったフレームでは、次のフレームを 1 度だけ頼む（そのフレームで替わったサーフェスの動きを始めるため）。値が画面と同じで口が描かなければ計画は戻らないので、頼まない（頼むと毎フレーム起き続ける）。
 7. 返った記録を、上の「issue」の強さで残す。
-8. 全部のスコープの `next` をまとめ、`EveryFrame` なら `wake`、`At(t)` なら `arm_wake_at(t, now)`、`Never` なら何もしない。
+8. 全部のスコープの `next` をまとめ（`set_target_looks` が `Err` を返したスコープは数えない）、`EveryFrame` なら `wake`、`At(t)` なら `arm_wake_at(t, now)`、`Never` なら何もしない。
 
 隠す印 `WindowHidden` は、交代の進行役が `frame_system` より前に付け外しし（`ghost_swap/director.rs`）、窓を出すのは後の `UISetup` である。そのため、印が外れたフレームの相で渡した値は、窓が出るより先に絵に載る（要件 10.4）。最小化から戻るときは OS が先に窓を出すので、戻った知らせが起こすフレームから今の値になる。同じ印を外すほかの所も、この相より前に回ることをコードで確かめた。入れ替えの入り切りはメニューから `Input` の段で動き（`areka/src/menu/mod.rs`）、スコープを足すのは同じ相の並びの頭で、席を据えるときはまだ何も出していない。
 

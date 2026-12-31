@@ -23,6 +23,9 @@ use super::super::test_support::resnap_world;
 use super::super::{balloon_target, run_drain_phase};
 use super::*;
 
+#[path = "keyframe_motion_hand_tests.rs"]
+mod hand;
+
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 const EM: f64 = 20.0;
 
@@ -32,9 +35,15 @@ const LEAN: &str =
 
 /// 面 0 の絵 1 枚に `options` を足したシェル。
 fn shell(options: &str) -> (EmoWorld, AtlasTable) {
-    let text = parse_all(&format!(
-        "{LEAN}surface0\n{{\nelement0,overlay,body.png,0,0{options}\n}}\n"
-    ));
+    shell_with(
+        &format!("{LEAN}surface0\n{{\nelement0,overlay,body.png,0,0{options}\n}}\n"),
+        CopiedBraces::default(),
+    )
+}
+
+/// 絵が `body.png`（4×6 の不透明）だけの、`text` のとおりのシェル。`copied` が指すブレスは、同じ文面の相手から借りる。
+fn shell_with(text: &str, copied: CopiedBraces) -> (EmoWorld, AtlasTable) {
+    let text = parse_all(text);
     let source = KeyframeSource {
         text: &text.keyframes,
         shell: &text.shell,
@@ -44,7 +53,7 @@ fn shell(options: &str) -> (EmoWorld, AtlasTable) {
         &Default::default(),
         Default::default(),
         Default::default(),
-        KeyframeReading::new(&[source], CopiedBraces::default()),
+        KeyframeReading::new(&[source; 2], copied),
         false,
     );
     assert_eq!(issues, []);

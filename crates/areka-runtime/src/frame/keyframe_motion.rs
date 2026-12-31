@@ -1,14 +1,15 @@
-//! シェルに書かれたキーフレームの動きの相。席の台帳を持ち、動きの在るスコープを集める。
+//! シェルに書かれたキーフレームの動きの相。席の台帳を持ち、余白と、今の時刻の動きの値を表示の層へ渡す。
 
 use std::collections::HashMap;
 
-use areka_emo_compose::motion::{Presence, ShellMotions};
-use areka_emo_present::EmoPresenter;
+use areka_emo_compose::motion::{MotionInput, MotionIssue, Presence, ShellMotions};
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
+use areka_emo_present::{EmoPresenter, OverflowMargin};
 use areka_emo_text::draw::DEFAULT_FONT_HEIGHT;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::TimePoint;
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowHandle, WindowHidden};
 
 use areka_placement::seat::GhostSeatId;
@@ -21,6 +22,8 @@ use crate::target_map::window_scope;
 /// 席 1 つの動きの台帳と、相がフレームをまたいで使い回す入れ物。
 pub(super) struct KeyframeMotionPhase {
     motions: ShellMotions,
+    /// 台帳が返した、使えない動きの記録（スコープごとに残して空にする）。
+    issues: Vec<MotionIssue>,
     /// 動きの在るスコープ（番号の順）。
     scopes: Vec<u32>,
 }
@@ -29,13 +32,16 @@ impl KeyframeMotionPhase {
     pub(super) fn new(seed: u64) -> Self {
         Self {
             motions: ShellMotions::new(seed),
+            issues: Vec::new(),
             scopes: Vec::new(),
         }
     }
 }
 
 /// 動きの相（席ごとに 1 フレーム 1 回）。シェルの動きが 1 つも無い席では、表示の層への書き込みも起床も無い。
-/// 確保は、台帳を初めて作るフレームだけ。
+/// そのとき確保するのは、台帳を初めて作るフレームだけ。
+///
+/// 動きの在るスコープでは、余白・値の順に表示の層へ渡す。余白は見えていない間も渡し、値は見えている間だけ渡す。
 pub(super) fn run_keyframe_motion_phase(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
@@ -48,7 +54,13 @@ pub(super) fn run_keyframe_motion_phase(
     let RuntimeWiring {
         presenter,
         present_drain,
-        keyframe_motion: KeyframeMotionPhase { motions, scopes },
+        balloon_definitions,
+        keyframe_motion:
+            KeyframeMotionPhase {
+                motions,
+                issues,
+                scopes,
+            },
         ..
     } = wiring;
     let windows = seat_windows(world, seat);
@@ -57,9 +69,9 @@ pub(super) fn run_keyframe_motion_phase(
     motions.retain_scopes(|scope| {
         windows.is_some_and(|windows| windows.char_window(scope as usize).is_some())
     });
-    if resolve_frame_now(frame_now_override, world).is_none() {
+    let Some(now) = resolve_frame_now(frame_now_override, world) else {
         return;
-    }
+    };
     scopes.clear();
     let present = windows.into_iter().flat_map(GhostWindows::scopes);
     scopes.extend(present.filter_map(window_scope).filter(|&scope| {
@@ -67,14 +79,67 @@ pub(super) fn run_keyframe_motion_phase(
             .motion_subject(shell_target(scope))
             .is_some_and(|subject| motions.has_motion(scope, subject.world.keyframes()))
     }));
-    if scopes.is_empty() {
-        drop(present_drain.take_reappeared());
+    let reappeared = present_drain.take_reappeared();
+    for &scope in scopes.iter() {
+        let target = shell_target(scope);
+        // 台帳は、返した余白を渡せたと数える。装着されていない対象では尋ねない。
+        let Some(subject) = presenter.motion_subject(target) else {
+            continue;
+        };
+        let em = em_px(presenter, balloon_definitions, scope, subject.author_dpi);
+        let margin = motions.margin(scope, subject.world, subject.atlas, em);
+        let without_plan = subject.plan.is_none();
+        let input = MotionInput {
+            scope,
+            world: subject.world,
+            atlas: subject.atlas,
+            plan: subject.plan,
+            surface: subject.surface,
+            shown_serial: subject.shown_serial,
+            presence: window_presence(world, subject.window, subject.shown),
+            reappeared: reappeared.as_slice().contains(&target),
+            em,
+            now,
+        };
+        let looks = motions.advance(input, issues).looks;
+        if let Some([left, top, right, bottom]) = margin {
+            let margin = OverflowMargin {
+                left,
+                top,
+                right,
+                bottom,
+            };
+            // 上限には口が収める。口が失敗するのは装着されていない対象だけで、上で除いてある。
+            let _ = presenter.set_target_overflow(world, target, margin);
+        }
+        if let Some(looks) = looks {
+            // 失敗の記録は口が残す。
+            if presenter.set_target_looks(world, target, looks).is_err() {
+                motions.looks_failed(scope);
+            } else if without_plan && presenter.shown_plan(target).is_some() {
+                // 計画が戻ったので、替わったサーフェスの動きを次のフレームで始める。戻らないままで頼むと、
+                // 毎フレーム起き続ける。
+                TickWaker::new().wake();
+            }
+        }
+        for issue in issues.drain(..) {
+            note_ignored(scope, &issue);
+        }
+    }
+}
+
+/// 使えない動きを記録に残す。借りた相手が書いた定義は、シェルの作者が直せないので `debug!` にする。
+fn note_ignored(scope: u32, issue: &MotionIssue) {
+    const EVENT: &str = "keyframe_motion_ignored";
+    if issue.keyframe.is_lent() {
+        tracing::debug!(event = EVENT, scope, "{}", issue.message());
+    } else {
+        tracing::warn!(event = EVENT, scope, "{}", issue.message());
     }
 }
 
 /// 作者の DPI が `shell_dpi` のシェルの絵での、スコープの 1em の画素の数。
 /// バルーンの面 0 の定義だけから決め、台本が変えた面や文字の大きさは見ない。
-#[cfg_attr(not(test), expect(dead_code))]
 fn em_px(
     presenter: &EmoPresenter,
     definitions: &HashMap<u32, ScopeBalloonDefinitions>,
@@ -95,7 +160,6 @@ fn em_px(
 
 /// 装着先の窓の今の様子から、スコープの絵が見えているかを決める。`shown` は面が出ているか。
 /// まだ作られていない窓は、隠す印が無ければこのフレームの後の段で見えるので、見えていると数える。
-#[cfg_attr(not(test), expect(dead_code))]
 fn window_presence(world: &World, window: Entity, shown: bool) -> Presence {
     let hidden = world.get::<WindowHidden>(window).is_some();
     let handle = world.get::<WindowHandle>(window);
