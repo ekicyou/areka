@@ -2,13 +2,14 @@
 
 use std::collections::HashMap;
 
-use areka_emo_compose::motion::{MotionInput, MotionIssue, Presence, ShellMotions};
+use areka_emo_compose::motion::{MotionInput, MotionIssue, MotionOutput, Presence, ShellMotions};
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
 use areka_emo_present::{EmoPresenter, OverflowMargin};
 use areka_emo_text::draw::DEFAULT_FONT_HEIGHT;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::TimePoint;
+use dola::runtime::NextChange;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowHandle, WindowHidden};
 
@@ -16,6 +17,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 
+use super::scale_text::arm_wake_at;
 use super::{RuntimeWiring, balloon_target, resolve_frame_now, shell_target};
 use crate::target_map::window_scope;
 
@@ -42,6 +44,7 @@ impl KeyframeMotionPhase {
 /// そのとき確保するのは、台帳を初めて作るフレームだけ。
 ///
 /// 動きの在るスコープでは、余白・値の順に表示の層へ渡す。余白は見えていない間も渡し、値は見えている間だけ渡す。
+/// 値が変わり続ける間は次の画面の更新で、待つ間は次に変わる時刻に、もう 1 度起こす。
 pub(super) fn run_keyframe_motion_phase(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
@@ -101,7 +104,7 @@ pub(super) fn run_keyframe_motion_phase(
             em,
             now,
         };
-        let looks = motions.advance(input, issues).looks;
+        let MotionOutput { looks, mut next } = motions.advance(input, issues);
         if let Some([left, top, right, bottom]) = margin {
             let margin = OverflowMargin {
                 left,
@@ -116,11 +119,19 @@ pub(super) fn run_keyframe_motion_phase(
             // 失敗の記録は口が残す。
             if presenter.set_target_looks(world, target, looks).is_err() {
                 motions.looks_failed(scope);
+                // 描けない間に起こすと、直るまで毎フレーム失敗する。
+                next = NextChange::Never;
             } else if without_plan && presenter.shown_plan(target).is_some() {
                 // 計画が戻ったので、替わったサーフェスの動きを次のフレームで始める。戻らないままで頼むと、
                 // 毎フレーム起き続ける。
-                TickWaker::new().wake();
+                next = NextChange::EveryFrame;
             }
+        }
+        // 起こす口は一番早い時刻だけを残すので、スコープごとに頼んでも席で一番早い時刻に起きる。
+        match next {
+            NextChange::EveryFrame => TickWaker::new().wake(),
+            NextChange::At(at) => arm_wake_at(at, now),
+            NextChange::Never => {}
         }
         for issue in issues.drain(..) {
             note_ignored(scope, &issue);

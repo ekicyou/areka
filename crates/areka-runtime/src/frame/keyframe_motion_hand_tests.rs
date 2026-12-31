@@ -14,6 +14,9 @@ use super::super::super::test_support::{capture_logs, count_level, gpu_on, tick_
 use super::*;
 use crate::spine::GpuPermit;
 
+#[path = "keyframe_motion_wake_tests.rs"]
+mod wake;
+
 /// スコープ 0 のシェル。
 const BODY: TargetId = TargetId(0);
 
@@ -78,8 +81,12 @@ impl Stage {
 
     /// 画面に映した絵が、右へ何 px ずれているか。
     fn shift(&self) -> usize {
+        self.shift_of(BODY)
+    }
+
+    fn shift_of(&self, target: TargetId) -> usize {
         let presenter = &self.rig.wiring.presenter;
-        let drawn = presenter.compose_last_shown(BODY).expect("表示した");
+        let drawn = presenter.compose_last_shown(target).expect("表示した");
         let drawn = drawn.expect("描ける");
         let row = drawn.bytes().chunks(4).take(drawn.width() as usize);
         row.take_while(|pixel| pixel[3] < 128).count()
@@ -87,7 +94,11 @@ impl Stage {
 
     /// 使っている右の余白。ほかの辺は 0。
     fn right(&self) -> u32 {
-        let used = self.rig.wiring.presenter.target_overflow(BODY);
+        self.right_of(BODY)
+    }
+
+    fn right_of(&self, target: TargetId) -> u32 {
+        let used = self.rig.wiring.presenter.target_overflow(target);
         let used = used.expect("装着");
         let right = used.right;
         assert_eq!(
@@ -106,8 +117,12 @@ impl Stage {
 }
 
 fn show(surface_id: u32) -> PresentCommand {
+    show_on(BODY, surface_id)
+}
+
+fn show_on(target: TargetId, surface_id: u32) -> PresentCommand {
     PresentCommand::ShowSurface {
-        target: BODY,
+        target,
         surface_id,
         binds: BindSet::default(),
         pattern: PatternState::default(),
@@ -244,14 +259,17 @@ fn forget_the_plan(stage: &mut Stage) {
     });
 }
 
+/// 値は 100 ms ごとに跳ぶだけなので、頼むのは計画が戻ったためである。
 #[test]
 fn a_frame_drawn_without_a_plan_asks_for_one_more() {
-    let mut stage = Stage::new(SLIDING);
+    let hop = "keyframe.slide\n{\ntarget,translate-x\ntime,200ms\neasing,step-end\niteration-count,infinite\nframe,0%,1\nframe,50%,3\nframe,100%,3\n}\n";
+    let body = "surface0\n{\nelement0,overlay,body.png,0,0,--keyframe,slide\n}\n";
+    let mut stage = Stage::over(shell_with(&format!("{hop}{body}"), CopiedBraces::default()));
     stage.show(&[0], 0);
     let next = std::cell::Cell::new(0);
     let wakes = always_wakes(&mut stage, |stage| {
         forget_the_plan(stage);
-        next.set(next.get() + 10);
+        next.set(next.get() + 100);
         stage.at(next.get());
     });
     assert!(wakes);
