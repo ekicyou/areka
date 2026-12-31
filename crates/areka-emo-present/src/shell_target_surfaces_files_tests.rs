@@ -348,3 +348,156 @@ fn issues_name_the_file_they_are_in() {
         "{lines:?}"
     );
 }
+
+/// 宛先が `shell_target` の行のうち、`needle` を含むもの。
+fn lines<'a>(events: &'a [CapturedEvent], level: Level, needle: &str) -> Vec<&'a CapturedEvent> {
+    let mut hits = from_shell_target(events, level);
+    hits.retain(|event| event.message().contains(needle));
+    hits
+}
+
+const READ_ORDER: &str = "この順に読んだ";
+
+#[test]
+fn the_read_order_is_logged_once_and_only_when_a_split_file_was_read() {
+    let surface = format!("surface0\n{{\n{BASE}}}\n");
+    let dir = shell(
+        "surfaces-files-log-order",
+        &[
+            ("surfaces10.txt", ""),
+            ("surfaces.txt", &surface),
+            ("surfaces2.txt", ""),
+        ],
+    );
+    let events = load(dir.path()).1;
+    let hits = lines(&events, Level::INFO, READ_ORDER);
+    assert_eq!(hits.len(), 1, "{events:?}");
+    assert_eq!(
+        hits[0].message(),
+        "shell: 分けた surfaces のファイルを含めて、この順に読んだ"
+    );
+    let files = format!("{:?}", ["surfaces.txt", "surfaces2.txt", "surfaces10.txt"]);
+    assert_eq!(hits[0].field("files"), Some(files.as_str()));
+    let shell_dir = dir.path().display().to_string();
+    assert_eq!(hits[0].field("shell_dir"), Some(shell_dir.as_str()));
+
+    let alone = shell("surfaces-files-log-alone", &[("surfaces.txt", &surface)]);
+    assert!(lines(&load(alone.path()).1, Level::INFO, READ_ORDER).is_empty());
+
+    let locked = shell(
+        "surfaces-files-log-locked",
+        &[("surfaces.txt", &surface), ("surfaces2.txt", "")],
+    );
+    let _held = hold(&locked.child("surfaces2.txt"));
+    assert!(lines(&load(locked.path()).1, Level::INFO, READ_ORDER).is_empty());
+}
+
+/// `(分けたファイルが在るか, 掴むか, 期待する欄 files)`。
+const NO_SURFACE_CASES: [(bool, bool, &[&str]); 3] = [
+    (false, false, &[]),
+    (true, false, &["surfaces.txt", "surfaces2.txt"]),
+    (true, true, &["surfaces.txt"]),
+];
+
+#[test]
+fn an_image_only_shell_blames_every_read_file_when_split_files_exist() {
+    for (split, locked, files) in NO_SURFACE_CASES {
+        let dir = shell("surfaces-files-log-image-only", &[("surfaces.txt", "")]);
+        fs::write(dir.child("surface0.png"), []).expect("ファイル作成");
+        if split {
+            fs::write(dir.child("surfaces2.txt"), "charset,UTF-8\n").expect("ファイル作成");
+        }
+        let _held = locked.then(|| hold(&dir.child("surfaces2.txt")));
+        let dec = decoder_with(dir.path(), &["surface0.png"]);
+        let (result, events) = capture(|| load_shell_target(dir.path(), &dec));
+        result.expect("画像だけで組める");
+
+        let hits = lines(&events, Level::INFO, "面の画像だけで面を組んだ");
+        assert_eq!(hits.len(), 1, "{events:?}");
+        assert_eq!(hits[0].field("surfaces"), Some("1"));
+        if split {
+            assert_eq!(
+                hits[0].message(),
+                "shell: 読んだ surfaces のファイルのどれも面を定義しないので、面の画像だけで面を組んだ"
+            );
+            let files = format!("{files:?}");
+            assert_eq!(hits[0].field("files"), Some(files.as_str()));
+            assert_eq!(hits[0].field("surfaces_txt"), None);
+        } else {
+            assert_eq!(
+                hits[0].message(),
+                "shell: surfaces.txt が面を定義しないので、面の画像だけで面を組んだ"
+            );
+            assert_eq!(hits[0].field_str("surfaces_txt"), Some("empty"));
+            assert_eq!(hits[0].field("files"), None);
+        }
+    }
+}
+
+#[test]
+fn a_shell_without_surfaces_blames_every_read_file_when_split_files_exist() {
+    for (split, locked, files) in NO_SURFACE_CASES {
+        let dir = shell("surfaces-files-log-empty", &[("surfaces.txt", "")]);
+        if split {
+            fs::write(dir.child("surfaces2.txt"), "charset,UTF-8\n").expect("ファイル作成");
+        }
+        let _held = locked.then(|| hold(&dir.child("surfaces2.txt")));
+        let dec = decoder_with(dir.path(), &[]);
+        let (result, events) = capture(|| load_shell_target(dir.path(), &dec));
+        assert!(matches!(result, Err(ShellLoadError::Empty { .. })));
+
+        let hits = lines(&events, Level::ERROR, "面が 1 つも無い");
+        assert_eq!(hits.len(), 1, "{events:?}");
+        if split {
+            assert_eq!(
+                hits[0].message(),
+                "shell: シェルに面が 1 つも無い（読んだ surfaces のファイルのどれも面を定義せず、面の画像も無い）"
+            );
+            let files = format!("{files:?}");
+            assert_eq!(hits[0].field("files"), Some(files.as_str()));
+            assert_eq!(hits[0].field("surfaces_txt"), None);
+        } else {
+            assert_eq!(
+                hits[0].message(),
+                "shell: シェルに面が 1 つも無い（surfaces.txt が面を定義せず、面の画像も無い）"
+            );
+            assert_eq!(hits[0].field_str("surfaces_txt"), Some("empty"));
+            assert_eq!(hits[0].field("files"), None);
+        }
+    }
+}
+
+/// 読んだ順・開けないファイル・崩れ・画像だけの組み立てを起こすシェルを、記録ありと記録なしで読む。
+#[test]
+fn the_quiet_load_says_nothing_about_the_split_files() {
+    let dir = shell(
+        "surfaces-files-log-quiet",
+        &[
+            ("surfaces.txt", ""),
+            ("surfaces2.txt", ""),
+            ("surfaces3.txt", "surface.append0\n{\n"),
+        ],
+    );
+    fs::write(dir.child("surface0.png"), []).expect("ファイル作成");
+    let _held = hold(&dir.child("surfaces2.txt"));
+
+    let dec = decoder_with(dir.path(), &["surface0.png"]);
+    let (result, events) = capture(|| load_shell_target(dir.path(), &dec));
+    result.expect("読める");
+    for (level, needle) in [
+        (Level::INFO, READ_ORDER),
+        (Level::WARN, "飛ばして続ける"),
+        (Level::WARN, "surfaces3.txt の"),
+        (Level::INFO, "面の画像だけで面を組んだ"),
+    ] {
+        assert_eq!(
+            lines(&events, level, needle).len(),
+            1,
+            "{needle}: {events:?}"
+        );
+    }
+
+    let (result, events) = capture(|| load_shell_target_quiet(dir.path(), &dec));
+    result.expect("読める");
+    assert!(events.is_empty(), "{events:?}");
+}

@@ -449,7 +449,7 @@ fn load_shell_target_with(
         }
     })?;
     if records.emits() {
-        files.log_read();
+        files.log_read(shell_dir);
     }
     let ShellText {
         shell,
@@ -467,11 +467,7 @@ fn load_shell_target_with(
         digit_image::resolve_digit_images(&mut shell, &mut issues, &names, &selection.images);
     let image_only = shell.surfaces.is_empty();
     if image_only && selection.images.is_empty() && !lent.uses_syntax {
-        tracing::error!(
-            shell_dir = %shell_dir.display(),
-            surfaces_txt = files.surfaces_txt,
-            "shell: シェルに面が 1 つも無い（surfaces.txt が面を定義せず、面の画像も無い）"
-        );
+        files.log_no_surface(shell_dir);
         return Err(ShellLoadError::Empty {
             path: shell_dir.to_path_buf(),
         });
@@ -661,12 +657,7 @@ fn load_shell_target_with(
             log_overrides(notes, traced);
         }
         if image_only && !target.images.is_empty() {
-            tracing::info!(
-                shell_dir = %shell_dir.display(),
-                surfaces_txt = files.surfaces_txt,
-                surfaces = target.images.len(),
-                "shell: surfaces.txt が面を定義しないので、面の画像だけで面を組んだ"
-            );
+            files.log_image_only(shell_dir, target.images.len());
         }
         tracing::info!(
             shell_dir = %shell_dir.display(),

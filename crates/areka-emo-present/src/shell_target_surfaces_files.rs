@@ -23,8 +23,16 @@ pub(crate) struct ReadFiles {
 }
 
 impl ReadFiles {
-    /// 開けずに飛ばしたファイルを 1 つにつき 1 行の `warn!` で残す。
-    pub fn log_read(&self) {
+    /// 分けたファイルを読んだ順の `info!` と、開けずに飛ばしたファイルごとの `warn!` を残す。
+    pub fn log_read(&self, shell_dir: &Path) {
+        if self.names.iter().any(|name| name != SURFACES_TXT) {
+            tracing::info!(
+                target: "areka_emo_present::shell_target",
+                shell_dir = %shell_dir.display(),
+                files = ?self.names,
+                "shell: 分けた surfaces のファイルを含めて、この順に読んだ"
+            );
+        }
         for (path, error) in &self.skipped {
             tracing::warn!(
                 target: "areka_emo_present::shell_target",
@@ -33,6 +41,51 @@ impl ReadFiles {
                 "shell: 分けた surfaces のファイルが開けないので飛ばして続ける"
             );
         }
+    }
+
+    /// 面も面の画像も無いシェルの `error!`。
+    pub fn log_no_surface(&self, shell_dir: &Path) {
+        if self.has_split_files() {
+            tracing::error!(
+                target: "areka_emo_present::shell_target",
+                shell_dir = %shell_dir.display(),
+                files = ?self.names,
+                "shell: シェルに面が 1 つも無い（読んだ surfaces のファイルのどれも面を定義せず、面の画像も無い）"
+            );
+        } else {
+            tracing::error!(
+                target: "areka_emo_present::shell_target",
+                shell_dir = %shell_dir.display(),
+                surfaces_txt = self.surfaces_txt,
+                "shell: シェルに面が 1 つも無い（surfaces.txt が面を定義せず、面の画像も無い）"
+            );
+        }
+    }
+
+    /// 面の画像だけで面を組んだときの `info!`。
+    pub fn log_image_only(&self, shell_dir: &Path, surfaces: usize) {
+        if self.has_split_files() {
+            tracing::info!(
+                target: "areka_emo_present::shell_target",
+                shell_dir = %shell_dir.display(),
+                files = ?self.names,
+                surfaces,
+                "shell: 読んだ surfaces のファイルのどれも面を定義しないので、面の画像だけで面を組んだ"
+            );
+        } else {
+            tracing::info!(
+                target: "areka_emo_present::shell_target",
+                shell_dir = %shell_dir.display(),
+                surfaces_txt = self.surfaces_txt,
+                surfaces,
+                "shell: surfaces.txt が面を定義しないので、面の画像だけで面を組んだ"
+            );
+        }
+    }
+
+    /// 分けたファイルが一覧に在ったか（開けなかったものを含む）。
+    fn has_split_files(&self) -> bool {
+        !self.skipped.is_empty() || self.names.iter().any(|name| name != SURFACES_TXT)
     }
 }
 
