@@ -30,7 +30,7 @@
   - _Dispatch: mechanical — 選択肢の印の読み取りと同じ形を写す_
   - _Requirements: 2.1, 2.2, 2.3, 2.7_
 
-- [ ] 2.2 (P) 印の下線の色を、決まった色と字の色の 2 通りにする（見た目は変えない）
+- [x] 2.2 (P) 印の下線の色を、決まった色と字の色の 2 通りにする（見た目は変えない）
   - 印の下線の色の型を替え、選択肢の答えを全部「決まった色」にする。補色の計算は、選択肢とアンカーで共に使う形にする。期待する見た目は変えない
   - 字の色の下線は、作者の下線の区間と合わせて 1 回で集める。決まった色の下線は、その後に分けて集める
   - 完了の比べは「Windows で測る値」の 1 と 2 に当たる。違ったら、同じ表の「外れたら直す所」をここで直し、結果を `research.md` に書く
@@ -166,3 +166,4 @@
 
 - 1.1: 着地した先行 spec は設計が照合した形と同じだった。`design.md` のテストの表に無いが、型と引数の替わりが及ぶテストが在る。`underline: Some(色)` を直に組む `viewbox_draw_marker_underline_tests.rs`（962 行）・`viewbox_draw_fade_tests.rs`（955 行）と、`choice_paints` を呼ぶ `choice_test_support.rs`・`viewbox_draw_line_gap_band_tests.rs`・`viewbox_draw_vertical_band_readback_tests.rs`・`viewbox_draw_vertical_band_scroll_tests.rs` である。初めの 2 つは 1,000 行に近い。
 - 1.2: `before` は `target/choice-marker-pixels/before` の 408 枚。`b9f0d6ef9`（製品のコードは `d20c0058b` と同じ）で書いた。`cargo clean` で消え、変更の後のコードでは書き直せない。`after` を書く前に古い `after` フォルダを消す。場面の名前と台本は変えない。書き出しは `CHOICE_MARKER_PIXEL_OUT=after cargo test -p areka-emo-text --test choice_marker_pixels_test -- --ignored choice_marker_pixels_write`、比べは `choice_marker_pixels_compare`。
+- 2.2: 「Windows で測る値」の 1 と 2 は仮の答えどおりだった（描く側へ値を直に渡して測った）。台本から通した 1〜3 は 4.2 で測る。はみ出しは今も区間ごとに測るので、`viewbox_draw_render.rs` の「描くときと同じく区間ごとに集める」の注記は、3 を測るとき（4.2）に実態へ合わせる。`viewbox_draw_choice_hover_tests.rs` は 914 行になったので、3 状態の画素のテスト（6.1）は新しい兄弟ファイルに置く。

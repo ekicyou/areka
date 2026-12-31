@@ -750,7 +750,7 @@ fn painted(colors: [Option<Rgb>; 4]) -> ChoicePaint {
     ChoicePaint {
         fill,
         frame,
-        underline,
+        underline: underline.map(MarkerPen::Fixed),
         text,
     }
 }

@@ -29,7 +29,7 @@ use areka_parsers::balloon::{BalloonCursor, BalloonModel, CursorColor};
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::color::{
     ChoicePaint, CursorText, MarkerDef, MarkerFont, MarkerMethod, MarkerShape,
-    REASON_METHOD_NEEDS_BACKGROUND, Rgb,
+    REASON_METHOD_NEEDS_BACKGROUND, Rgb, complement,
 };
 use crate::layout::{GlyphMetrics, LineRect, PositionedLine};
 use crate::region::{ScaleContract, TextRegion};
@@ -624,11 +624,10 @@ impl ResolvedChoiceStyle {
         font_color: Rgb,
     ) -> ResolvedChoiceStyle {
         let selected = if cursor_all_unspecified(selected) {
-            let (r, g, b) = font_color;
             MarkerDef {
                 shape: MarkerShape::Square,
                 brush: font_color,
-                font: MarkerFont::OnFill((255 - r, 255 - g, 255 - b)),
+                font: MarkerFont::OnFill(complement(font_color)),
                 pen: font_color,
                 method: MarkerMethod::Plain,
             }

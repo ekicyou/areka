@@ -12,7 +12,7 @@ use super::super::test_support::{
 use super::super::{TextLayerRuntime, TextSlotBinding};
 use super::present_frame;
 use crate::canvas::ResidentContent;
-use crate::color::{ChoicePaint, Rgb};
+use crate::color::{ChoicePaint, MarkerPen, Rgb};
 use crate::place::{PlaceKey, TextPlace};
 use crate::writing::WritingMode;
 
@@ -50,7 +50,7 @@ const SELECTED: ChoicePaint = ChoicePaint {
 const IDLE: ChoicePaint = ChoicePaint {
     fill: None,
     frame: None,
-    underline: Some((100, 110, 120)),
+    underline: Some(MarkerPen::Fixed((100, 110, 120))),
     text: Some((130, 140, 150)),
 };
 /// 乗っていないアンカー。
@@ -205,12 +205,12 @@ fn definition_and_script_reach_the_painted_result() {
         r"\_a[c]う\_a",
     );
     let scripted_selected = ChoicePaint {
-        underline: SELECTED.frame,
+        underline: SELECTED.frame.map(MarkerPen::Fixed),
         text: IDLE.text,
         ..Default::default()
     };
     let scripted_idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         text: SELECTED.text,
         ..Default::default()
     };
@@ -254,7 +254,7 @@ fn a_box_paints_the_same_result_as_the_balloon() {
     assert!(shots[0] != shots[1], "マウスで画素が変わる");
     assert!(shots[0] == shots[5], "前の印が残らない");
     let first_idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..IDLE
     };
     let second_idle = ChoicePaint {
@@ -267,7 +267,7 @@ fn a_box_paints_the_same_result_as_the_balloon() {
     };
     let second_selected = ChoicePaint {
         fill: Some((255, 255, 255)),
-        underline: SELECTED.frame,
+        underline: SELECTED.frame.map(MarkerPen::Fixed),
         ..first_selected
     };
     let idle = [first_idle, second_idle, PLAIN, IDLE];
@@ -305,7 +305,7 @@ fn switched_while_shown(switch: fn(&mut TextLayerRuntime, TextSlotBinding, &Ball
     let mut scene = Scene::balloon(script);
     scene.play_until(ms(500));
     let word_idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         text: SELECTED.text,
         ..IDLE
     };
@@ -322,7 +322,7 @@ fn switched_while_shown(switch: fn(&mut TextLayerRuntime, TextSlotBinding, &Ball
     let next_selected = ChoicePaint {
         fill: None,
         frame: None,
-        underline: Some((41, 51, 61)),
+        underline: Some(MarkerPen::Fixed((41, 51, 61))),
         text: Some((71, 81, 91)),
     };
     let next_idle = ChoicePaint {
@@ -370,11 +370,11 @@ fn a_finished_choice_is_painted_as_not_selected_under_the_mouse() {
     let selected = ChoicePaint {
         fill: None,
         frame: None,
-        underline: SELECTED.frame,
+        underline: SELECTED.frame.map(MarkerPen::Fixed),
         ..SELECTED
     };
     let idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..IDLE
     };
     for (how, finish) in [
@@ -417,7 +417,7 @@ fn a_hovered_anchor_ignores_every_script_override() {
     };
     let choice_selected = ChoicePaint {
         fill: Some((255, 255, 255)),
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..choice_idle
     };
     assert_eq!(
@@ -464,7 +464,7 @@ fn shaped_paints((_, rect, line): (&str, bool, bool)) -> (ChoicePaint, ChoicePai
     let paint = |fill, pen, text| ChoicePaint {
         fill: rect.then_some(fill),
         frame: rect.then_some(pen),
-        underline: line.then_some(pen),
+        underline: line.then_some(MarkerPen::Fixed(pen)),
         text: Some(text),
     };
     (
@@ -537,8 +537,12 @@ impl Ground {
                 }
             }
             if underlined.iter().any(|a| inside(*a, x, y)) {
-                pen = pen.or(Some(text));
+                pen = pen.or(Some(MarkerPen::Glyph));
             }
+            let pen = pen.map(|pen| match pen {
+                MarkerPen::Fixed(color) => color,
+                MarkerPen::Glyph => text,
+            });
             let (over, cover) = match (self.line[at], pen, self.glyphs[at]) {
                 (line @ 1.., Some(pen), _) => (pen, line),
                 (_, _, glyph) => (text, glyph),

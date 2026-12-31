@@ -14,8 +14,8 @@ use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
 use super::decoration::{
-    LineStyles, MarkerRanges, apply_color_ranges, apply_font_ranges, line_styles_into,
-    marker_ranges, without_marked,
+    LineStyles, MarkerRanges, apply_color_ranges, apply_font_ranges, glyph_underlines,
+    line_styles_into, marker_ranges,
 };
 use super::glyphs::MarkShift;
 use super::record::{LineInput, RecordScratch};
@@ -29,6 +29,7 @@ use crate::bindings::{
 };
 use crate::canvas::GlyphRunContent;
 use crate::canvas::{ContentCanvas, Resident, ResidentContent};
+use crate::color::MarkerPen;
 use crate::draw::{ResolvedFont, text_format};
 use crate::inline_marker::{
     CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell,
@@ -340,11 +341,14 @@ impl ViewboxExecutor {
                 .ok()
                 .map_err(device_err("SetDrawingEffect(text)"))?;
         }
-        // 塗る下線の組: 作者の下線（印の下線と重なる所を除く）と、印の下線の区間ごと。
-        let authored = without_marked(&line.underlines, &marked.underlines);
+        // 塗る下線の組: 字の色の下線（作者の下線と字の色の印の下線を 1 回で）と、決まった色の印の下線の区間ごと。
+        let glyph_colored = glyph_underlines(&line.underlines, &marked.underlines);
         let mut underlines: Vec<(Vec<DWRITE_TEXT_RANGE>, Option<ID2D1Brush>)> =
-            vec![(authored, None)];
+            vec![(glyph_colored, None)];
         for &(range, pen) in &marked.underlines {
+            let MarkerPen::Fixed(pen) = pen else {
+                continue;
+            };
             let pen = self.solid_brush(color_f(pen), "CreateSolidColorBrush(underline)")?;
             let pen = pen.as_interface::<ID2D1SolidColorBrush>().clone();
             underlines.push((vec![range], Some(pen.into())));
@@ -637,7 +641,7 @@ pub(super) struct LineStroke {
     pub(super) rect: RectF,
     /// 区間の字に差さっている効果の筆（`None`＝既定の文字色）。
     pub(super) effect: Option<ID2D1Brush>,
-    /// 印の線の色の筆（作者の下線は `None`）。
+    /// 印の決まった線の色の筆（作者の下線と字の色の印の下線は `None`）。
     pub(super) pen: Option<ID2D1Brush>,
 }
 

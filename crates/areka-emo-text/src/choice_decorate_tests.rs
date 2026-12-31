@@ -10,6 +10,7 @@ use super::test_support::{
 use super::*;
 
 use crate::canvas::{GlyphRunContent, RegionTransform, Resident, TextEffects};
+use crate::color::MarkerPen;
 use crate::layout::PositionedGlyph;
 use crate::look::StyleId;
 
@@ -86,7 +87,7 @@ fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
 
     let on = filled((105, 25, 25), (255, 255, 255));
     let idle = ChoicePaint {
-        underline: Some(BLUE),
+        underline: Some(MarkerPen::Fixed(BLUE)),
         ..Default::default()
     };
     let changed_idle = ChoicePaint {
@@ -94,7 +95,7 @@ fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
         ..idle
     };
     let changed_on = ChoicePaint {
-        underline: Some((105, 25, 25)),
+        underline: Some(MarkerPen::Fixed((105, 25, 25))),
         text: Some((255, 255, 255)),
         ..Default::default()
     };

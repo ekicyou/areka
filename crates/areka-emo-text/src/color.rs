@@ -491,6 +491,11 @@ impl ChoiceMarkerOverride {
     }
 }
 
+/// 補色（成分ごとに 255 から引いた色）。
+pub(crate) fn complement((r, g, b): Rgb) -> Rgb {
+    (255 - r, 255 - g, 255 - b)
+}
+
 /// 印の文字の色の決まり方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkerFont {
@@ -517,6 +522,15 @@ pub struct MarkerDef {
     pub method: MarkerMethod,
 }
 
+/// 印の下線の色。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerPen {
+    /// いつもこの色。
+    Fixed(Rgb),
+    /// 字に差した色（作者の下線と同じ決め方）。
+    Glyph,
+}
+
 /// 1 つの選択肢の印を描く結果（全部 `None` なら素の行と同じ描きになる）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChoicePaint {
@@ -525,7 +539,7 @@ pub struct ChoicePaint {
     /// 矩形の枠の色。
     pub frame: Option<Rgb>,
     /// 下線の色。
-    pub underline: Option<Rgb>,
+    pub underline: Option<MarkerPen>,
     /// 文字の色（`None` は文字の元の色のまま）。
     pub text: Option<Rgb>,
 }
@@ -541,7 +555,7 @@ impl MarkerDef {
         ChoicePaint {
             fill,
             frame: pen.filter(|_| shape.has_rect() && fill != pen),
-            underline: pen.filter(|_| shape.has_underline()),
+            underline: pen.filter(|_| shape.has_underline()).map(MarkerPen::Fixed),
             text: over.font.or(match self.font {
                 MarkerFont::Original => None,
                 MarkerFont::Fixed(color) => Some(color),
