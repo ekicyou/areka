@@ -24,6 +24,7 @@ pub use number::{
     read_iteration_delay, read_rate, read_time,
 };
 pub use play::{PlayOptions, read_play_options, read_transform_origin};
+pub use stack::stack;
 pub use table::{Expansion, KeyframeBody, KeyframeEntry, KeyframeOrigin, KeyframeTable};
 pub use values::{
     Axes, KeyframeTarget, KeyframeValue, Length, LengthUnit, TargetFault, read_length, read_target,

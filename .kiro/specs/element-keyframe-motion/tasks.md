@@ -84,7 +84,7 @@
 
 - [ ] 4. 動き 1 つの再生と、重ね方・相手・見分けの計算を作る
 
-- [ ] 4.1 (P) 値 1 つを重ねる関数を用意する
+- [x] 4.1 (P) 値 1 つを重ねる関数を用意する
   - 位置・せん断・回転は足し、倍率・透過度は掛け、置き換えは当て具合で前の答えとの間を取る。設計の 3 つの式と `text-reveal-keyframe` の設計の引数の並びに合わせる
   - 同 spec はこの spec の後に実装されるので、ここで作る
   - 完了の姿: 3 つの式が、当て具合が 0・途中・1 の値で固定され、合成の層から呼べる
@@ -502,3 +502,4 @@
 - 2.2: `accepts`・`Acceptance`・`rejection_reason` は、呼び手がまだ無いので `pub` にしてある。最初の呼び手を足すタスク（4.2 と台帳）で `pub(crate)` に狭める。4.2 は `MotionFault::Rejected(rejection_reason(r))` を作り、`TooShortInfiniteLap` は `TooShortLap` に写す
 - 3.1: `holds_until` の答えは割合としては正確なので、起きる時刻へ直すときに切り下げない（切り下げると、起きたフレームで前の値のままになる）。2 つの関数の `expect(dead_code)` は、3.2 が呼び始めたら外す
 - 3.2: `KeyframeTrack` は dola に無いので、2 つの口を比べるテストは足していない（`text-reveal-keyframe` が受け持つ）。`crates/wintf/src/ecs/dola/mod.rs` の `tick_dola_animators` の説明は「途中なら旗を立てる」のままで、値の変わらない区間では古い。wintf に触る 10.9 で一緒に直す
+- 4.1: `stack` は `clipping` と `image` に `add` が来ても `replace` と同じに答える。横と縦の振り分けは呼び手が行う。当て具合 1 の `replace` も `under + (value - under)` で求めるので、2 進で割り切れない値のテストは許容差で比べる
