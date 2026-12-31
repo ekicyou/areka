@@ -558,3 +558,112 @@ fn loop_tags_of_m4a_are_not_read() {
         assert_eq!(reader.info().loop_tags, None);
     }
 }
+
+/// 約 41 か所へシークして終わりまで読み、続けて読んだときと比べる。どのシークも、終わりまで読んだ後になる。
+/// `sine` は、基準の音の前の余分。位相も見る。エンコーダーは音の大きさを変えるので、位相の角度だけを比べる。
+fn assert_seeks(name: &str, bytes: &[u8], tolerance: f32, sine: Option<usize>) {
+    /// 440 Hz と 660 Hz の周期が、44,100 Hz でちょうど入る。
+    const WINDOW: usize = 4_410;
+    let (_dir, reader) = open_bytes(bytes);
+    let mut reader = reader.unwrap_or_else(|error| panic!("{name}: {error}"));
+    let rate = reader.info().sample_rate;
+    let whole = read_whole(name, &mut *reader);
+    let length = whole.len() / 2;
+    let last = length - 1;
+    let mut frames: Vec<usize> = (0..last).step_by(length / 40).collect();
+    frames.extend([last, 1, last - 20, 0]);
+    for frame in frames {
+        reader
+            .seek(frame as u64)
+            .unwrap_or_else(|error| panic!("{name}, frame {frame}: {error}"));
+        let mut out = Vec::new();
+        while reader
+            .read(&mut out, 700)
+            .unwrap_or_else(|error| panic!("{name}, frame {frame}: {error}"))
+            > 0
+        {}
+        let rest = &whole[frame * 2..];
+        assert_eq!(out.len(), rest.len(), "{name}, frame {frame}");
+        let difference = out
+            .iter()
+            .zip(rest)
+            .fold(0.0f32, |worst, (a, b)| worst.max((a - b).abs()));
+        assert!(
+            difference <= tolerance,
+            "{name}, frame {frame}: differs by {difference}"
+        );
+        let Some(at) = sine.and_then(|skip| frame.checked_sub(skip)) else {
+            continue;
+        };
+        if at + WINDOW > rate as usize || out.len() < WINDOW * 2 {
+            continue;
+        }
+        for (channel, hz) in [(0, 440.0), (1, 660.0)] {
+            let turns = f64::from(hz) * at as f64 / f64::from(rate);
+            let (sine, cosine) = tone_levels(&out[..WINDOW * 2], channel, rate, hz);
+            let off = f64::from(cosine.atan2(sine)) / std::f64::consts::TAU - turns;
+            assert!(
+                (off - off.round()).abs() < 0.1,
+                "{name}, frame {frame}, {hz} Hz: {sine}, {cosine}"
+            );
+        }
+    }
+}
+
+/// AAC のシークの後の値は、続けて読んだ値と少し違ってよい。
+const AAC_TOLERANCE: f32 = 0.01;
+
+#[test]
+fn seek_in_adts_is_at_the_frame() {
+    if AAC {
+        assert_seeks(
+            "tone.aac",
+            &specimen("tone.aac"),
+            AAC_TOLERANCE,
+            Some(1_024),
+        );
+    }
+}
+
+#[test]
+fn seek_in_m4a_aac_is_at_the_frame_even_after_the_end() {
+    if !AAC {
+        return;
+    }
+    assert_seeks(
+        "tone.m4a",
+        &specimen("tone.m4a"),
+        AAC_TOLERANCE,
+        Some(1_024),
+    );
+    let gap = " 00000000 00000400 000003BC 000000000000AC44 00000000";
+    let bytes = with_itunes_tag("iTunSMPB", gap);
+    assert_seeks("iTunSMPB", &bytes, AAC_TOLERANCE, Some(0));
+}
+
+#[test]
+fn seek_in_fragmented_m4a_is_at_the_frame() {
+    if AAC {
+        let bytes = specimen("fragments.m4a");
+        assert_seeks("fragments.m4a", &bytes, AAC_TOLERANCE, Some(1_024));
+    }
+}
+
+#[test]
+fn seek_succeeds_beside_a_chapter_track_as_long_as_the_audio_or_shorter() {
+    if !AAC {
+        return;
+    }
+    for name in ["chapter-full.m4a", "chapter-short.m4a"] {
+        assert_seeks(name, &specimen(name), AAC_TOLERANCE, Some(1_024));
+    }
+}
+
+#[test]
+fn seek_in_alac_and_aiff_gives_the_same_samples() {
+    for (enabled, name) in [(ALAC, "alac.m4a"), (AIFF, "pcm.aiff")] {
+        if enabled {
+            assert_seeks(name, &specimen(name), 0.0, None);
+        }
+    }
+}

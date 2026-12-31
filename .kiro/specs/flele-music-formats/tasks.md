@@ -64,7 +64,7 @@
   - _Dispatch: standard — 形式ごとの分岐と、`iTunSMPB` の読み取りを書く_
   - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 2.4, 2.9, 6.2, 6.3_
 
-- [ ] 2.4 指定した番号のサンプルちょうどへシークする
+- [x] 2.4 指定した番号のサンプルちょうどへシークする
   - 設計の「シーク」の表のとおりに、形式ごとの手前から読む長さと開き直しを足す。トラックが 2 本以上の M4A は、先頭から読み飛ばす
   - 41 か所へシークし、続けて読んだときと比べる。ALAC と AIFF は値の一致、AAC は差 0.01 以内と正弦波の位相で見る
   - M4A では、終わりまで読んだ後のシークも確かめる
@@ -191,3 +191,4 @@
 - full suite: left to /kiro-complete
 - 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
 - 2.2: テストの道具 `specimen`・`edit_box`・`replace_once` は `reader/symphonia_music_tests.rs` に在り、`reader/tags_tests.rs` から `super::super::symphonia::music_tests::` で使える。`edit_box` は `stco` を直さないので、大きさが変わる書き換えは `moov` が後ろに在る検体（`fragments.m4a` のほか全部）だけで使う
+- 2.4: 実物の 88.2／96 kHz の AAC（ffmpeg 9.1）でも、300 か所のシークが続けて読んだ値と一致した（使い捨てで測った）。中身の無いトラックを音声のほかに持つ M4A は、symphonia のソースの上ではシークを断るかもしれない。測っていない

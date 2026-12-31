@@ -33,6 +33,8 @@ const OGG_WARM_UP: i64 = 8_192;
 /// symphonia は、シークした先の最後のページに誤った時刻を付け、前のページから続くパケットを捨て、
 /// 末尾の近くのシークを断るので、いつも 1 ページより手前へ移ってから進む。
 const OGG_LEAD: i64 = 1 << 20;
+/// AAC は、前の枠と重ねて音を作る。
+const AAC_WARM_UP: i64 = 1_024;
 
 /// シークの先のどれだけ手前から読むか。
 struct SeekRule {
@@ -127,7 +129,13 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
             length = Some(frames);
         }
     }
-    let seek_rule = seek_rule(track, format_id, block_frames, length);
+    let seek_rule = seek_rule(
+        track,
+        format_id,
+        format.tracks().len(),
+        block_frames,
+        length,
+    );
 
     let info = SourceInfo {
         sample_rate,
@@ -332,6 +340,7 @@ fn itunes_gap(value: &str, end: u64) -> Option<(i64, u64)> {
 fn seek_rule(
     track: &Track,
     format_id: FormatId,
+    tracks: usize,
     block_frames: u64,
     length: Option<u64>,
 ) -> SeekRule {
@@ -358,6 +367,17 @@ fn seek_rule(
         }
         // 後ろへ戻ると、symphonia は前に読んだ枠の番号と比べて、続く枠を捨てる。
         FORMAT_ID_FLAC => rule.reopen = true,
+        FORMAT_ID_ADTS => {
+            rule.warm_up = AAC_WARM_UP;
+            rule.lead = AAC_WARM_UP;
+        }
+        FORMAT_ID_ISOMP4 => {
+            rule.warm_up = AAC_WARM_UP;
+            // 章のトラックが音声より短いと、symphonia はその終わりより後ろへのシークを断る。
+            rule.lead = if tracks > 1 { i64::MAX } else { AAC_WARM_UP };
+            // 終わりまで読んだ後のシークでは、開き直さないと次の読み取りが誤りになる。
+            rule.reopen = true;
+        }
         _ => {}
     }
     rule
