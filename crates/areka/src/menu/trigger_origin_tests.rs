@@ -1,4 +1,4 @@
-//! メニューの要求の開き元（キャラクターの窓・通知領域のアイコン）の決定論テスト。
+//! メニューの要求の開き元（キャラクターの窓・通知領域のアイコン・リンク）の決定論テスト。
 
 use std::cell::Cell;
 use std::sync::mpsc::{Receiver, channel};
@@ -48,6 +48,15 @@ fn window_request(entity: Entity, seat: GhostSeatId) -> MenuRequest {
             entity,
             hwnd: fake_hwnd(0x1234),
         },
+        screen_pos: (10, 20),
+    }
+}
+
+fn link_request(seat: GhostSeatId) -> MenuRequest {
+    MenuRequest {
+        scope: 0,
+        seat,
+        origin: MenuOrigin::Link,
         screen_pos: (10, 20),
     }
 }
@@ -111,6 +120,72 @@ fn the_owner_is_the_window_itself_or_the_taskbar_button_window() {
         WindowHandle::from_raw(0x5678 as *mut std::ffi::c_void),
     ));
     assert_eq!(tray.owner(&mut world), Some(fake_hwnd(0x5678)));
+}
+
+#[test]
+fn a_link_request_outlives_its_windows_and_its_seat() {
+    let mut world = World::new();
+    let seat = seat(&mut world);
+    let request = link_request(seat);
+    assert!(request.alive(&world));
+
+    advance_seat_windows_epoch(&mut world, seat);
+    forget_seat(&mut world, seat);
+
+    assert!(request.alive(&world));
+}
+
+#[test]
+fn a_link_request_is_owned_by_the_taskbar_button_window_and_names_no_window() {
+    let mut world = World::new();
+    let seat = seat(&mut world);
+    let link = link_request(seat);
+    assert_eq!(link.owner(&mut world), None);
+    world.spawn(WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void));
+    world.spawn((
+        TaskbarButtonWindow,
+        WindowHandle::from_raw(0x5678 as *mut std::ffi::c_void),
+    ));
+
+    assert_eq!(link.owner(&mut world), Some(fake_hwnd(0x5678)));
+    assert_eq!(link.window_entity(), None);
+    assert!(link.visible_resource().is_none());
+}
+
+#[test]
+fn link_lines_carry_their_origin_and_a_frameless_selection_has_no_frame_field() {
+    let mut world = World::new();
+    let request = link_request(seat(&mut world));
+    let frameless = MenuPlan::from_items(vec![("コピー: a".to_owned(), Rc::new(|_, _| {}))]);
+    let framed = plan::build(
+        vec![(
+            Frame::Close,
+            MenuItem {
+                icon: None,
+                label: "終了".to_owned(),
+                caption_resource: None,
+                enabled: true,
+                checked: None,
+                body: ItemBody::Action(Rc::new(|_, _| {})),
+            },
+        )],
+        &CaptionMap::default(),
+    );
+
+    let (_, lines) = capture_lines(LineFormat::LevelFields, || {
+        for plan in [&frameless, &framed] {
+            assert!(record_result(&request, plan, Ok(Some(1))).is_some());
+        }
+    });
+
+    let lines = menu_lines(&lines);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    for line in &lines {
+        assert!(line.contains("event=\"menu_selected\""), "{line:?}");
+        assert!(line.contains("origin=\"link\""), "{line:?}");
+    }
+    assert!(!lines[0].contains("frame="), "{:?}", lines[0]);
+    assert!(lines[1].contains("frame=Close"), "{:?}", lines[1]);
 }
 
 #[test]
