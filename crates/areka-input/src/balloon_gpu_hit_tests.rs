@@ -9,6 +9,8 @@ use areka_emo_text::state::SpanKind;
 use dola::TimePoint;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
+use wintf::ecs::Point;
+use wintf::ecs::pointer::{Phase, PointerState};
 
 use super::test_support::{
     bubble_move, capture_logs, empty_runtime, gpu_balloon_world, headless_runtime_wiring,
@@ -128,4 +130,62 @@ fn hover_on_a_row_after_a_wrapped_choice_highlights_its_ordinal() {
         Some(row.ordinal),
         "強調は行の index（{index}）でなく ordinal"
     );
+}
+
+/// 飛び先を覚えるのは、送れた左ボタンの押下だけ（ゴーストが選択を受け取る前に覚える）。
+#[test]
+fn only_a_sent_left_press_on_an_anchor_remembers_it() {
+    let rt = empty_runtime();
+    let references = vec!["a".to_owned(), "b".to_owned()];
+    for command in [
+        CueCommand::AnchorBegin {
+            id: "x".into(),
+            references: references.clone(),
+        },
+        CueCommand::Text("あい".into()),
+        CueCommand::AnchorEnd,
+    ] {
+        rt.borrow_mut().apply_cue(&TalkCue::scheduled(
+            TimePoint::ZERO,
+            ms(0),
+            ActorKey::from("0"),
+            command,
+            ms(0),
+        ));
+    }
+    let (_gpu, mut world, window) = gpu_balloon_world(&rt, 1.0, (120, 60), (0, 0));
+    let row = rt.borrow().choice_hit_rows(&ActorKey::from("0"))[0].clone();
+    assert_eq!(row.kind, SpanKind::Anchor, "前提: アンカーの当たり行");
+    let (x, y) = row_center(&row);
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
+    let rx = insert_wiring(&mut world);
+
+    for (right_down, middle_down) in [(true, false), (false, true)] {
+        let ev = Phase::Bubble(PointerState {
+            client_point: Point { x, y },
+            right_down,
+            middle_down,
+            ..Default::default()
+        });
+        assert!(!on_balloon_pointer_pressed(&mut world, window, window, &ev));
+    }
+    assert!(rx.try_recv().is_err(), "右と中は選択を送らない");
+    assert!(!rt.borrow().anchor_visited("x", &references), "右と中");
+
+    drop(rx);
+    on_balloon_pointer_pressed(&mut world, window, window, &left_press(x, y));
+    assert!(
+        !rt.borrow().anchor_visited("x", &references),
+        "送れなかった押下"
+    );
+
+    let rx = insert_wiring(&mut world);
+    assert!(on_balloon_pointer_pressed(
+        &mut world,
+        window,
+        window,
+        &left_press(x, y)
+    ));
+    assert!(rt.borrow().anchor_visited("x", &references));
+    assert_eq!(rx.try_iter().count(), 1, "選択はまだ受け取られていなかった");
 }

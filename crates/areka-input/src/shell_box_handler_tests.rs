@@ -525,6 +525,57 @@ fn right_press_on_box_anchor_is_not_a_selection() {
     assert!(f.selections().is_empty());
 }
 
+/// 箱のアンカーの飛び先を覚えるのは、送れた左ボタンの押下だけ（ゴーストが選択を受け取る前に覚える）。
+#[test]
+fn only_a_sent_left_press_on_a_box_anchor_remembers_it() {
+    let mut f = Fixture::new().with_runtime();
+    let references = vec!["a".to_owned(), "b".to_owned()];
+    let point = || {
+        let mut point = anchor_on_a();
+        point.rows[0].references = references.clone();
+        point
+    };
+    let id = point().rows[0].id.clone();
+    let left = pointer(ROW, DoubleClick::None);
+    for (right_down, middle_down) in [(true, false), (false, true)] {
+        let state = PointerState {
+            left_down: false,
+            right_down,
+            middle_down,
+            ..left.clone()
+        };
+        press_with_point(&mut f.world, GhostSeatId::FIRST, 0, &state, point());
+    }
+    assert!(f.selections().is_empty(), "右と中は選択を送らない");
+    assert!(
+        !f.runtime.borrow().anchor_visited(&id, &references),
+        "右と中"
+    );
+
+    let wired = f
+        .world
+        .take_first_seat_map::<BalloonWiring>()
+        .expect("結線済み");
+    f.world
+        .put_first_seat_map(BalloonWiring::new(mpsc::channel().0));
+    press_with_point(&mut f.world, GhostSeatId::FIRST, 0, &left, point());
+    assert!(
+        !f.runtime.borrow().anchor_visited(&id, &references),
+        "送れなかった押下"
+    );
+
+    f.world.put_first_seat_map(wired);
+    assert!(press_with_point(
+        &mut f.world,
+        GhostSeatId::FIRST,
+        0,
+        &left,
+        point()
+    ));
+    assert!(f.runtime.borrow().anchor_visited(&id, &references));
+    assert_eq!(f.selections().len(), 1, "選択はまだ受け取られていなかった");
+}
+
 /// 座標の写しの「押せる範囲があるか」は、アンカーだけでも真。
 #[test]
 fn read_point_is_active_with_only_an_anchor() {

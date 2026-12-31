@@ -83,31 +83,36 @@ pub(super) fn selection_events(kind: SpanKind) -> (&'static str, &'static str) {
 /// 選択を送れた押下の後に呼ぶ。
 ///
 /// 種類が選択肢のときだけ、押した場所の選択肢を済みにする（済んだ行は光らず、押しても選択に
-/// ならない）。アンカーはトークが終わっても押せるので済みにしない。選択待ちに入る前の押下では
+/// ならない）。アンカーはトークが終わっても押せるので済みにせず、飛び先（`id` と `references`）を
+/// 覚える（ゴーストの答えは待たない）。選択待ちに入る前の選択肢の押下では
 /// 文字の層の口が何もしない（kanade が捨てる押下なので押し直せるまま残す）。呼び手は
 /// [`dispatch_selection`] で、送出に成功したときだけ呼ぶ。
 ///
 /// 文字の層を借りられなければ `error!` を残して何もしない（選択は送れているので、その場所の
-/// 選択肢はトークの終わりで済む）。
+/// 選択肢はトークの終わりで済む。アンカーはもう 1 度押せば覚える）。
 pub(super) fn settle_after_selection(
     runtime: &Rc<RefCell<TextLayerRuntime>>,
     place: &PlaceKey,
     kind: SpanKind,
+    id: &str,
+    references: &[String],
 ) {
-    if kind != SpanKind::Choice {
-        return;
-    }
     match runtime.try_borrow_mut() {
-        Ok(mut rt) => rt.settle_choices_at(place),
+        Ok(mut rt) => match kind {
+            SpanKind::Choice => rt.settle_choices_at(place),
+            SpanKind::Anchor => rt.mark_anchor_visited(id, references),
+        },
         Err(_) => tracing::error!(
             event = "balloon_runtime_borrow_failed",
             actor = %place.actor,
-            "runtime try_borrow_mut 失敗（押下の後の済み）: 選択肢を済みにせず縮退"
+            ?kind,
+            id = %id,
+            "runtime try_borrow_mut 失敗（押下の後）: 選択肢の済み・アンカーの飛び先を残さず縮退"
         ),
     }
 }
 
-/// 選択を送り、送れたら場所の選択肢を済みにして記録する。送れたら `true`。
+/// 選択を送り、送れたら場所の選択肢を済みにするか、アンカーの飛び先を覚えて記録する。送れたら `true`。
 pub(super) fn dispatch_selection(
     wiring: &BalloonWiring,
     runtime: Option<&Rc<RefCell<TextLayerRuntime>>>,
@@ -123,7 +128,7 @@ pub(super) fn dispatch_selection(
     let scope = sel.scope;
     let id = sel.id.clone();
     let label = sel.label.clone();
-    let references_len = sel.references.len();
+    let references = sel.references.clone();
     if !wiring.send_selection(sel) {
         tracing::error!(
             event = send_failed,
@@ -134,16 +139,25 @@ pub(super) fn dispatch_selection(
         return false;
     }
     match runtime {
-        Some(runtime) => settle_after_selection(runtime, place, kind),
-        None if kind == SpanKind::Choice => tracing::error!(
-            event = "balloon_choice_settle_skipped",
-            actor = %place.actor,
-            r#box = box_name,
-            scope,
-            id = %id,
-            "文字の層が見つからず選択肢を済みにできない: 選択は送れたので縮退"
-        ),
-        None => {}
+        Some(runtime) => settle_after_selection(runtime, place, kind, &id, &references),
+        None => match kind {
+            SpanKind::Choice => tracing::error!(
+                event = "balloon_choice_settle_skipped",
+                actor = %place.actor,
+                r#box = box_name,
+                scope,
+                id = %id,
+                "文字の層が見つからず選択肢を済みにできない: 選択は送れたので縮退"
+            ),
+            SpanKind::Anchor => tracing::error!(
+                event = "balloon_anchor_visited_skipped",
+                actor = %place.actor,
+                r#box = box_name,
+                scope,
+                id = %id,
+                "文字の層が見つからずアンカーの飛び先を覚えられない: 選択は送れたので縮退"
+            ),
+        },
     }
     let message = if box_name.is_some() {
         "選択確定: ChoiceSelection を発行（箱）"
@@ -155,7 +169,7 @@ pub(super) fn dispatch_selection(
         scope,
         id = %id,
         label = %label,
-        references_len,
+        references_len = references.len(),
         r#box = box_name,
         "{message}"
     );
