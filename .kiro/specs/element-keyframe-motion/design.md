@@ -606,6 +606,8 @@ pub struct MotionInput<'a> {
     pub world: &'a EmoWorld,
     pub atlas: &'a AtlasTable,
     pub plan: Option<&'a DrawPlan>,
+    /// 表示中のサーフェスの番号。計画の無いフレームでも在る。面が出ていなければ `None`。
+    pub surface: Option<u32>,
     pub shown_serial: u64,
     pub presence: Presence,
     /// このフレームの指令で出直したか。
@@ -653,7 +655,7 @@ impl ShellMotions {
 
 回数が「決まっている」かは、再生のオプションで上書きした後の回数で決める。
 
-**見えない間**: `Gone` では `targets` を空にし、`endless` は残す。`Covered` では動きを変えず、出直しの印だけを次に `Seen` になるまで覚える。印は、`reappeared` が真のときと、計画のサーフェスの番号が前のフレームと違うときに立てる（隠れている間に別のフレームで A → B → A と替わっても、戻ったときに回数の決まった動きを頭から始める。要件 8.2）。どちらでも刻まない。`Seen` に戻ったとき、1 度の `tick(now)` で今の時刻まで進む。100 ms の周回を 8 時間分進めても、1 つで 1 ms かからなかった（設計の段で、最適化した組み立てを Linux で測った）。
+**見えない間**: `Gone` では `targets` を空にし、`endless` は残す。`Covered` では動きを変えず、出直しの印だけを次に `Seen` になるまで覚える。印は、`reappeared` が真のときと、表示中のサーフェスの番号（`MotionInput::surface`。計画が無いフレームでも分かる）が前のフレームと違うときに立てる（隠れている間に別のフレームで A → B → A と替わっても、戻ったときに回数の決まった動きを頭から始める。要件 8.2）。どちらでも刻まない。`Seen` に戻ったとき、1 度の `tick(now)` で今の時刻まで進む。100 ms の周回を 8 時間分進めても、1 つで 1 ms かからなかった（設計の段で、最適化した組み立てを Linux で測った）。計画の無いフレームでは、前の対象の一覧が表示中のサーフェスの物ならその場で始め直し、別のサーフェスの物なら計画が来るまで始め直しを待つ（二重に始めない）。
 
 **値を求めるとき**: 今見えている相手の動きだけを刻み、参照の順に `Layers` へ重ねて `Look` にする。`next` は、その動きの `next_change` の中で一番早い物である。
 
@@ -673,6 +675,8 @@ pub struct MotionSubject<'a> {
     pub plan: Option<&'a DrawPlan>,
     /// 表示の指令で面が出ているか（窓が隠れているかは含まない）。
     pub shown: bool,
+    /// 表示中のサーフェスの番号（`current_surface_id`）。計画が無くても在る。
+    pub surface: Option<u32>,
     /// 面・着せ替え・コマのどれかが替わるたびに進む番号。
     pub shown_serial: u64,
     pub window: Entity,

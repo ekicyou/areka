@@ -57,18 +57,21 @@ frame,100%,10 0 10 30
 
 const PICTURES: &[(&str, (u32, u32))] = &[("body.png", (20, 30)), ("arm.png", (4, 6))];
 
-struct Stage {
-    scene: Scene,
-    motions: ShellMotions,
+pub(super) struct Stage {
+    pub(super) scene: Scene,
+    pub(super) motions: ShellMotions,
     scope: u32,
-    plan: Option<DrawPlan>,
-    serial: u64,
-    reappeared: bool,
-    em: f64,
+    pub(super) plan: Option<DrawPlan>,
+    /// 表示中のサーフェス。計画の無いフレームでは、最後の計画の番号のまま。
+    pub(super) surface: u32,
+    pub(super) serial: u64,
+    pub(super) presence: Presence,
+    pub(super) reappeared: bool,
+    pub(super) em: f64,
 }
 
 impl Stage {
-    fn new(surfaces: &str) -> Self {
+    pub(super) fn new(surfaces: &str) -> Self {
         let scene = Scene::new(&format!("{DEFS}{surfaces}"), PICTURES);
         assert_eq!(scene.issues, []);
         let plan = Some(scene.plan(0, &[], &PatternState::default()));
@@ -77,26 +80,33 @@ impl Stage {
             motions: ShellMotions::new(7),
             scope: 0,
             plan,
+            surface: 0,
             serial: 1,
+            presence: Presence::Seen,
             reappeared: false,
             em: 20.0,
         }
     }
 
     /// `element0` の行に `options` を足した絵 1 枚のサーフェス。
-    fn picture(options: &str) -> Self {
+    pub(super) fn picture(options: &str) -> Self {
         Self::new(&format!(
             "surface0\n{{\nelement0,overlay,body.png,0,0{options}\n}}\n"
         ))
     }
 
-    fn at(&mut self, secs: f64) -> (Option<Looks>, NextChange) {
+    pub(super) fn at(&mut self, secs: f64) -> (Option<Looks>, NextChange) {
+        if let Some(plan) = &self.plan {
+            self.surface = plan.surface_id;
+        }
         let output = self.motions.advance(MotionInput {
             scope: self.scope,
             world: &self.scene.world,
             atlas: &self.scene.atlas,
             plan: self.plan.as_ref(),
+            surface: (self.presence != Presence::Gone).then_some(self.surface),
             shown_serial: self.serial,
+            presence: self.presence,
             reappeared: std::mem::take(&mut self.reappeared),
             em: self.em,
             now: time(secs),
@@ -105,7 +115,7 @@ impl Stage {
     }
 }
 
-fn time(secs: f64) -> TimePoint {
+pub(super) fn time(secs: f64) -> TimePoint {
     TimePoint::from_ticks((secs * 10_000_000.0) as i64)
 }
 
@@ -133,7 +143,7 @@ fn looks<const N: usize>(rows: [(&[PathStep], Look); N]) -> Option<Looks> {
 }
 
 /// `body.png` 1 枚を横・縦へずらした組。
-fn body(x: f32, y: f32) -> Option<Looks> {
+pub(super) fn body(x: f32, y: f32) -> Option<Looks> {
     looks([(&[PICTURE], moved((x, y), (10.0, 15.0)))])
 }
 

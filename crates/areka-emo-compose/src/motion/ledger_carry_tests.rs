@@ -62,6 +62,7 @@ struct Stage {
     motions: ShellMotions,
     scope: u32,
     plan: DrawPlan,
+    surface: u32,
     serial: u64,
 }
 
@@ -79,6 +80,7 @@ impl Stage {
             motions: ShellMotions::new(7),
             scope: 0,
             plan,
+            surface: 0,
             serial: 0,
         }
     }
@@ -86,6 +88,7 @@ impl Stage {
     /// `secs` 秒のフレームで、別の絵に替える。
     fn draw(&mut self, secs: f64, surface: u32, binds: &[u32], pattern: &PatternState) -> Shown {
         self.plan = self.scene.plan(surface, binds, pattern);
+        self.surface = surface;
         self.serial += 1;
         self.stay(secs, false)
     }
@@ -106,7 +109,9 @@ impl Stage {
             world: &self.scene.world,
             atlas: &self.scene.atlas,
             plan: Some(&self.plan),
+            surface: Some(self.surface),
             shown_serial: self.serial,
+            presence: Presence::Seen,
             reappeared,
             em: 20.0,
             now,

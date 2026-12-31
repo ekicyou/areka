@@ -26,6 +26,17 @@ pub struct ShellMotions {
     scopes: BTreeMap<u32, ScopeLedger>,
 }
 
+/// スコープの絵が、今の画面で見えているか。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// 絵が出ている。
+    Seen,
+    /// 面は出ているが、窓が隠れているか最小化されている。
+    Covered,
+    /// `\s[-1]` か、描く絵が無い。
+    Gone,
+}
+
 /// 1 つのスコープを、1 つのフレームの時刻へ進める材料。
 pub struct MotionInput<'a> {
     pub scope: u32,
@@ -33,8 +44,11 @@ pub struct MotionInput<'a> {
     pub atlas: &'a AtlasTable,
     /// 今表示に使っている計画。絵が出ていても、合成メモを捨てた直後は無い。
     pub plan: Option<&'a DrawPlan>,
+    /// 表示中のサーフェスの番号。計画の無いフレームでも在る。面が出ていなければ `None`。
+    pub surface: Option<u32>,
     /// 表示が替わるたびに進む番号。
     pub shown_serial: u64,
+    pub presence: Presence,
     /// このフレームの指令で出直したか。
     pub reappeared: bool,
     /// 1em の画素の数。
@@ -59,8 +73,14 @@ struct ScopeLedger {
     endless: Vec<(EndlessKey, Playback)>,
     /// 今描いている相手が使う `endless` の添字。重なりは無い。
     visible: Vec<usize>,
-    /// 相手の列を作った計画の番号。計画が無くて列を作れていなければ `None`。
+    /// 最後に表示していたサーフェス。消えている間も覚えておく。
+    surface: Option<u32>,
+    /// 前のフレームの、表示が替わるたびに進む番号。
     shown_serial: Option<u64>,
+    /// 絵が出ていて計画も在る次のフレームで、相手の列を作り直すか。
+    rematch: bool,
+    /// 絵が出ている次のフレームで、回数の決まった動きを頭から始めるか。
+    restart: bool,
     /// 今描いている相手の列。
     targets: Vec<Target>,
     /// 前に答えた値。何も変えない値は入れない。
@@ -115,11 +135,19 @@ impl ShellMotions {
         self.ledger(scope, keyframes).has_motion
     }
 
-    /// 絵が出ているスコープの動きを、フレームの時刻に合わせる。
+    /// スコープの動きを、フレームの時刻に合わせる。見えない間は、値も起きる時刻も答えない。
     pub fn advance(&mut self, input: MotionInput<'_>) -> MotionOutput<'_> {
         let mut seed = self.seed;
-        self.ledger(input.scope, input.world.keyframes())
-            .match_targets(&input, &mut seed);
+        let ledger = self.ledger(input.scope, input.world.keyframes());
+        ledger.watch(&input);
+        if input.presence != Presence::Seen {
+            ledger.rest(input.presence);
+            return MotionOutput {
+                looks: None,
+                next: NextChange::Never,
+            };
+        }
+        ledger.match_targets(&input, &mut seed);
         self.seed = seed;
         self.ledger(input.scope, input.world.keyframes())
             .answer(input.em, input.now)
@@ -157,7 +185,10 @@ impl ScopeLedger {
             has_motion: any_applied(keyframes),
             endless: Vec::new(),
             visible: Vec::new(),
+            surface: None,
             shown_serial: None,
+            rematch: true,
+            restart: false,
             targets: Vec::new(),
             looks: Looks::new(),
             next: NextChange::Never,
@@ -167,14 +198,37 @@ impl ScopeLedger {
         }
     }
 
-    /// 絵が替わっていれば相手の列を作り直す。前の列に在る道筋は動きを移し、無い道筋は今から始める
-    /// （終わらない動きは、見分けの同じ物が在れば続ける）。
-    /// 計画が無ければ前の列のままにし、計画が在る次のフレームで作り直す。
+    /// 絵の替わりと出直しを覚える。見えない間も、毎フレーム通る。
+    fn watch(&mut self, input: &MotionInput<'_>) {
+        self.restart |= input.reappeared;
+        self.rematch |= self.shown_serial.replace(input.shown_serial) != Some(input.shown_serial);
+        if let Some(surface) = input.surface {
+            let before = self.surface.replace(surface);
+            self.restart |= before.is_some_and(|before| before != surface);
+        }
+    }
+
+    /// 見えない間の姿にする。終わらない動きは、消えていても残す。
+    fn rest(&mut self, presence: Presence) {
+        self.rematch = true;
+        if presence == Presence::Gone {
+            self.targets.clear();
+            self.visible.clear();
+            self.looks.clear();
+        }
+    }
+
+    /// 絵が替わったか、見えるようになったら、相手の列を作り直す。前の列に在る道筋は動きを移し、無い道筋は
+    /// 今から始める（終わらない動きは、見分けの同じ物が在れば続ける）。
+    /// 計画が無ければ前の列のままにし、計画が在る次のフレームで作り直す。前の列が別のサーフェスの物なら、
+    /// 始め直しもそのフレームまで待つ。
     fn match_targets(&mut self, input: &MotionInput<'_>, seed: &mut u64) {
         let Some(plan) = input.plan else {
-            self.shown_serial = None;
+            self.rematch = true;
             self.stale = true;
-            if input.reappeared {
+            let mut roots = self.targets.iter().map(|target| target.path.root);
+            if self.restart && roots.all(|root| input.surface == Some(root)) {
+                self.restart = false;
                 for target in &mut self.targets {
                     if let Some(applied) = applied_at(&self.keyframes, &target.path) {
                         target.motions =
@@ -184,14 +238,14 @@ impl ScopeLedger {
             }
             return;
         };
-        if self.shown_serial == Some(input.shown_serial) && !input.reappeared {
+        let restart = std::mem::take(&mut self.restart);
+        if !std::mem::take(&mut self.rematch) && !restart {
             return;
         }
-        self.shown_serial = Some(input.shown_serial);
         self.stale = true;
         self.looks.clear();
         let mut before = std::mem::take(&mut self.targets);
-        if input.reappeared {
+        if restart {
             before.clear();
         }
         for facts in plan.picture_facts(input.atlas) {
@@ -354,3 +408,7 @@ mod carry_tests;
 #[cfg(test)]
 #[path = "ledger_values_tests.rs"]
 mod values_tests;
+
+#[cfg(test)]
+#[path = "ledger_unseen_tests.rs"]
+mod unseen_tests;
