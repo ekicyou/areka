@@ -72,6 +72,8 @@ pub use names::is_valid_one_level_name;
 pub struct NarArchive {
     /// 読んだ `.nar` のパス。失敗の理由と記録に載せる。
     archive: PathBuf,
+    /// パッケージのどの中身か（最上位のフォルダ名）。単体の書庫では `None` で、記録に欄が出ない。
+    content: Option<String>,
     manifest: InstallManifest,
     names: Vec<EntryName>,
     /// エントリ番号で引ける伸長済みの中身。並びは中央ディレクトリの順。
@@ -86,7 +88,7 @@ impl NarArchive {
     /// 読み取りに失敗したとき [`NarError::Io`]（`phase: Read`）。構造・整合性・名前・
     /// マニフェストのいずれかが通らなかったとき [`NarError::Refused`]。
     pub fn open(path: &Path) -> Result<NarArchive, NarError> {
-        Self::read(path).map_err(|failure| log_failure(failure, &[]))
+        Self::read(path).map_err(|failure| log_failure(failure, None, &[]))
     }
 
     /// `install.txt` の解釈の結果。呼び出し側が `accept` の照合や宛先の選択に使う。
@@ -126,6 +128,7 @@ impl NarArchive {
             tracing::warn!(
                 event = "companion_overrides_archive_folder",
                 archive = %self.archive.display(),
+                content = self.content.as_deref(),
                 directory = directory.as_str(),
                 "[areka_nar] archive folder at a companion balloon home dropped from the ghost body"
             );
@@ -133,17 +136,12 @@ impl NarArchive {
         match placed {
             Ok(outcome) => {
                 // 拒否ではないが黙って通さないもの。1 件ずつ出す。
-                for warning in &outcome.warnings {
-                    tracing::warn!(
-                        archive = %self.archive.display(),
-                        warning = %warning,
-                        "[areka_nar] manifest entry skipped"
-                    );
-                }
+                log_warnings(&self.archive, self.content.as_deref(), &outcome.warnings);
                 // 人が消す所。放っておくと開発用の根では原本に写って全複製へ伝播する。
                 for leftover in &outcome.leftovers {
                     tracing::warn!(
                         archive = %self.archive.display(),
+                        content = self.content.as_deref(),
                         path = %leftover.display(),
                         "[areka_nar] work folder left behind"
                     );
@@ -152,6 +150,7 @@ impl NarArchive {
                 for skip in &outcome.skipped {
                     tracing::warn!(
                         archive = %self.archive.display(),
+                        content = self.content.as_deref(),
                         key = skip.key.as_str(),
                         source = skip.source.as_str(),
                         directory = skip.directory.as_str(),
@@ -160,44 +159,37 @@ impl NarArchive {
                 }
                 tracing::info!(
                     archive = %self.archive.display(),
+                    content = self.content.as_deref(),
                     installed = outcome.installed.len(),
                     skipped = outcome.skipped.len(),
                     "[areka_nar] installed"
                 );
                 Ok(outcome)
             }
-            Err(failure) => Err(log_failure(failure, &work)),
+            Err(failure) => Err(log_failure(failure, self.content.as_deref(), &work)),
         }
     }
 
     /// 読み取りと全検証。記録は出さない（出口は [`NarArchive::open`] 1 つ）。
     fn read(path: &Path) -> Result<NarArchive, NarError> {
-        let archive = path.to_path_buf();
+        let (names, contents) = read_entries(path)?;
+        Self::from_entries(path, None, names, contents)
+    }
+
+    /// 検証と伸長の済んだエントリから組み立てる。`names` の番号は `contents` を引ける番号。
+    /// 記録は出さない。
+    fn from_entries(
+        path: &Path,
+        content: Option<String>,
+        names: Vec<EntryName>,
+        contents: Vec<Vec<u8>>,
+    ) -> Result<NarArchive, NarError> {
         let refused = |reason| NarError::Refused {
             archive: path.to_path_buf(),
             reason,
         };
-        let bytes = read_archive_bytes(path)?;
-
-        let raw = read_central_directory(&bytes).map_err(refused)?;
-        let names = validate_entry_names(&raw).map_err(refused)?;
-        // 伸長と CRC の突合は**全エントリに対して**ここで済ませ、結果を保持する。
-        // 壊れた書庫では 1 バイトも書かず、検証は書き込みの前に終わる。
-        let contents = raw
-            .iter()
-            .map(|entry| inflate_entry(&bytes, entry))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(refused)?;
-        let install_txt = manifest::locate_install_txt(&names).map_err(refused)?;
-        let index = install_txt.index;
-        if contents[index].len() > MAX_INSTALL_TXT_LEN {
-            return Err(refused(RefuseReason::UnsupportedEntry {
-                index,
-                name: install_txt.path.clone(),
-                what: Unsupported::TooLarge,
-            }));
-        }
-        let manifest = manifest::parse_manifest(&contents[index]).map_err(refused)?;
+        let install_txt = find_install_txt(&names, &contents).map_err(refused)?;
+        let manifest = manifest::parse_manifest(install_txt).map_err(refused)?;
         if matches!(manifest.kind, InstallKind::FreeShell { .. })
             && !names
                 .iter()
@@ -207,7 +199,8 @@ impl NarArchive {
         }
 
         Ok(NarArchive {
-            archive,
+            archive: path.to_path_buf(),
+            content,
             manifest,
             names,
             contents,
@@ -335,6 +328,44 @@ pub fn peek_install_txt(path: &Path) -> Result<bool, NarError> {
 /// 受け入れる `install.txt` の長さの上限（1 MiB）。実物は数百バイトで、警告の数を縛るため。
 const MAX_INSTALL_TXT_LEN: usize = 1024 * 1024;
 
+/// 書庫を読み、目次・名前・全エントリの伸長と CRC を検証する。記録は出さない。
+///
+/// 返すのは名前の列と、エントリ番号で引ける伸長済みの中身。
+fn read_entries(path: &Path) -> Result<(Vec<EntryName>, Vec<Vec<u8>>), NarError> {
+    let refused = |reason| NarError::Refused {
+        archive: path.to_path_buf(),
+        reason,
+    };
+    let bytes = read_archive_bytes(path)?;
+    let raw = read_central_directory(&bytes).map_err(refused)?;
+    let names = validate_entry_names(&raw).map_err(refused)?;
+    // 伸長と CRC の突合は**全エントリに対して**ここで済ませ、結果を保持する。
+    // 壊れた書庫では 1 バイトも書かず、検証は書き込みの前に終わる。
+    let contents = raw
+        .iter()
+        .map(|entry| inflate_entry(&bytes, entry))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(refused)?;
+    Ok((names, contents))
+}
+
+/// 最上位の `install.txt` を探し、長さの上限を検査して中身を返す。
+fn find_install_txt<'a>(
+    names: &[EntryName],
+    contents: &'a [Vec<u8>],
+) -> Result<&'a [u8], RefuseReason> {
+    let install_txt = manifest::locate_install_txt(names)?;
+    let index = install_txt.index;
+    if contents[index].len() > MAX_INSTALL_TXT_LEN {
+        return Err(RefuseReason::UnsupportedEntry {
+            index,
+            name: install_txt.path.clone(),
+            what: Unsupported::TooLarge,
+        });
+    }
+    Ok(&contents[index])
+}
+
 /// 受け入れる書庫の長さの上限（宣言の総和の上限の 2 倍）。
 ///
 /// 受け入れる中身は宣言の総和で [`MAX_TOTAL_DECLARED_SIZE`] まで。格納の中身はその大きさ
@@ -396,6 +427,18 @@ fn read_failed(path: &Path) -> impl Fn(std::io::Error) -> NarError + '_ {
     }
 }
 
+/// `install.txt` で読み飛ばした物を 1 件ずつ警告として出す。
+fn log_warnings(archive: &Path, content: Option<&str>, warnings: &[ManifestWarning]) {
+    for warning in warnings {
+        tracing::warn!(
+            archive = %archive.display(),
+            content,
+            warning = %warning,
+            "[areka_nar] manifest entry skipped"
+        );
+    }
+}
+
 /// 失敗の記録を 1 回だけ出し、受け取った失敗をそのまま返す。
 ///
 /// `NarError` の表示は確定済みの件数も巻き戻せたかも持たないので、この 2 つは
@@ -403,7 +446,7 @@ fn read_failed(path: &Path) -> impl Fn(std::io::Error) -> NarError + '_ {
 /// 本体の根の作業フォルダ（1 つ）の場所で、巻き戻せたかに関わらず載せる（掘る前の
 /// 失敗と拒否では空）。元の木を持たない失敗（組み上げの失敗・巻き戻せた確定の失敗）では、
 /// その場所はその場で消しにかかる（消せなかった残りは次の走行の片付けが拾う）。
-fn log_failure(failure: NarError, work: &[PathBuf]) -> NarError {
+fn log_failure(failure: NarError, content: Option<&str>, work: &[PathBuf]) -> NarError {
     let (archive, committed, rolled_back) = match &failure {
         // 拒否は書く前に止まっているので、確定は 0 件・宛先は呼ぶ前のまま。
         NarError::Refused { archive, .. } => (archive.clone(), 0, true),
@@ -416,6 +459,7 @@ fn log_failure(failure: NarError, work: &[PathBuf]) -> NarError {
     };
     tracing::error!(
         archive = %archive.display(),
+        content,
         reason = %failure,
         committed,
         rolled_back,
@@ -448,3 +492,7 @@ mod peek_tests;
 #[cfg(test)]
 #[path = "lib_skip_tests.rs"]
 mod skip_tests;
+
+#[cfg(test)]
+#[path = "lib_content_tests.rs"]
+mod content_tests;
