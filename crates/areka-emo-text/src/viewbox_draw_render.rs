@@ -209,7 +209,7 @@ impl ViewboxExecutor {
                     let recorded = collect_underlines(layout, &[range], k, (0.0, 0.0))?;
                     strokes.extend(recorded.iter().map(|r| stroke_rect(&r.raw)));
                 }
-                Ok((stroke_overhang(&strokes, mode, extent), strokes))
+                Ok((stroke_overhang(&strokes, mode, extent, k), strokes))
             })?;
         let measured = self.line_store.overhang(index).unwrap_or_default();
         Ok(match choice {
@@ -469,7 +469,7 @@ impl ViewboxExecutor {
                     .iter()
                     .map(|r| stroke_rect(&r.raw))
                     .collect();
-                Ok((stroke_overhang(&strokes, mode, line.extent), strokes))
+                Ok((stroke_overhang(&strokes, mode, line.extent, scale), strokes))
             },
         )?;
         Ok(layout)

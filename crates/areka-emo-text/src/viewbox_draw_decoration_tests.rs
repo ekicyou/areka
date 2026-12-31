@@ -877,8 +877,9 @@ fn an_underlined_line_overhang_covers_its_stroke() {
     );
 
     assert_eq!(
-        with.bottom, stroke_below,
-        "下線のある行の下のはみ出しは線の下端まで（実測 {} のままは取りこぼし）",
+        with.bottom,
+        stroke_below + 1.0,
+        "下線のある行の下のはみ出しは線の下端の 1 装置画素先まで（実測 {} のままは取りこぼし）",
         without.bottom
     );
     assert_eq!(

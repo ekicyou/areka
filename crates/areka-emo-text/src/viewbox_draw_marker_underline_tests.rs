@@ -331,6 +331,65 @@ fn leaving_a_choice_at_the_surface_edge_restores_every_pixel_without_relayout() 
     }
 }
 
+/// 下線の太さは、行の原点が画素のどこに在っても欠けない。作者の下線の行も、同じだけ広く描く。
+#[test]
+fn an_underline_keeps_its_thickness_in_every_row() {
+    let mut rig = Rig::new();
+    let mut cut = Vec::new();
+    for mode in [
+        WritingMode::HorizontalTb,
+        WritingMode::VerticalRl,
+        WritingMode::VerticalLr,
+    ] {
+        for (em, k) in [16, 24, 27]
+            .into_iter()
+            .flat_map(|em| [1.0, 1.25, 1.5].map(|k| (em, k)))
+        {
+            let lines = Lines::new(mode, (100, 301), em, &["・・"; 6]);
+            let mut surface = rig.attach(lines.image, k);
+            let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+            for row in 0..6 {
+                let marked = lines.with(row, 0..0, &[(0..2, lined(RED))]);
+                let pixels = lines.render(&mut rig, (&mut exec, &mut surface), &marked, k);
+                let [stroke] = exec.line_store.marker_strokes(row) else {
+                    panic!("線は 1 本のはず");
+                };
+                let horizontal = mode == WritingMode::HorizontalTb;
+                let want = k * if horizontal {
+                    stroke.bottom - stroke.top
+                } else {
+                    stroke.right - stroke.left
+                };
+                // 線を横切る画素の並びで、線の色の濃さを足す。
+                let width = surface.region_size().0 as usize;
+                let across = (em as f32 * k / 4.0) as usize;
+                let (from, step, count) = if horizontal {
+                    (across, width, surface.region_size().1 as usize)
+                } else {
+                    (across * width, 1, width)
+                };
+                let px = pixels.as_chunks::<4>().0[from..].iter().step_by(step);
+                let drawn: f32 = px.take(count).map(|p| f32::from(p[2]) / 255.0).sum();
+                if (drawn - want).abs() > 0.02 {
+                    cut.push(format!(
+                        "{mode:?} {em} k={k} 行 {row}: {drawn:.2} / {want:.2}"
+                    ));
+                }
+                let overhang = exec.line_store.overhang(row);
+                let authored = lines.with(row, 0..2, &[]);
+                lines.render(&mut rig, (&mut exec, &mut surface), &authored, k);
+                assert_eq!(
+                    exec.line_store.overhang(row),
+                    overhang,
+                    "{mode:?} {em} k={k}"
+                );
+            }
+            rig.keep(exec);
+        }
+    }
+    assert!(cut.is_empty(), "{cut:#?}");
+}
+
 /// 面の端へ寄せた印の下線は、マウスが乗ったまま送られると、送った後の位置で引き直される。
 #[test]
 fn a_marker_underline_pulled_to_the_edge_follows_a_scroll() {
