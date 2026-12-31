@@ -217,16 +217,18 @@
 
 - [ ] 7. 文書に載せ、単体の動きと実機を確かめる
 - [ ] 7.1 (P) 説明書に、パッケージの入れ方と `bootghost` を載せる
-  - 束ねた書庫を入れられること、一部だけ入ったときの動きと警告、`bootghost` の効く場面と効かない場面を、`book/src/options.md` に書く
-  - `initial_install.nar` は一部だけでも消え、`--install` の書庫は全部入ったときだけ消えることを、今の説明に合わせて書く
-  - 完了の形: 説明書に 3 つの事が載り、`callghost` と `initial_install.nar` の今の説明と食い違う文が残っていない
-  - _Boundary: options.md_
+  - 束ねた書庫を入れられること、一部だけ入ったときの動きと警告、`bootghost` の効く場面と効かない場面を書く。頁の分け方は、入れ方と一部だけ入ったときの動きが `book/src/usage-ghosts.md`、警告の画面の見方が `book/src/trouble.md`、`bootghost` が `book/src/options.md`
+  - `initial_install.nar` は一部だけでも消え、`--install` の書庫は全部入ったときだけ消えることを、`options.md` の今の説明に合わせて書く
+  - 書き方は `book/AUTHORING.md` に従い、版の印【0.4.5 から】を付ける。出す版が変われば印も直す
+  - 完了の形: 説明書の 3 つの頁に、版の印つきで載り、`callghost` と `initial_install.nar` の今の説明と食い違う文が残っていない
+  - _Boundary: usage-ghosts.md, trouble.md, options.md_
   - _Depends: 6.5_
   - _Dispatch: mechanical — 書く事を要件が挙げている_
   - _Requirements: 8.6_
 - [ ] 7.2 (P) 対応表と網羅台帳を、実装後の動きに合わせる
   - 正典が書いていない所で決めた動きと理由を、`doc/compat-architecture.md` に書く。1.2 と 1.3 で SSP と違うまま残すと決めた所と、測らないと認められた所も書く。拒否の種類の数は 16 に直す
-  - `assets.toml` の `bootghost`・`type`・`directory` の行を直す。`shiori.toml` は、イベントの名前の置き場を指す 8 か所と、拒否の種類の数を直す
+  - 移した関数の場所を「定義点」に書いた `doc/compat-architecture.md` の 2 行（`archive_steps`・`terms_step`）を直す
+  - `assets.toml` の `bootghost`・`type`・`directory` の行と、書庫を開く関数を `NarArchive::open` と書いた 11 項目を直す。`bootghost` の担当は登記してある。`shiori.toml` は、イベントの名前の置き場を指す 8 か所と、拒否の種類の数を直す
   - 台帳を直したら、`cargo run -p ukadoc-survey -- report` と `cargo run -p ukadoc-survey -- report-summary` で報告を作り直す。報告は手で直さない
   - 完了の形: `cargo test -p ukadoc-survey` が緑になり、仮の答えの表の全部の行が対応表のどこかに載っている
   - _Boundary: compat-architecture.md, ledger, report_

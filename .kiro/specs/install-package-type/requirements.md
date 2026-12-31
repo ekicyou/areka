@@ -43,7 +43,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
   - ゴーストへの結果の知らせ、利用者への警告の画面、記録。
   - `bootghost` の読みと、起動の途中のインストールでの使い方。
   - `initial_install.nar` と `deletesource` で、一部だけ入ったパッケージを消すかどうか。
-  - 決定論のテスト、実機の確かめ、説明書 `book/src/options.md`・対応表 `doc/compat-architecture.md`・網羅台帳の行（書き換えは実装のとき）。
+  - 決定論のテスト、実機の確かめ、説明書 `book/src/{usage-ghosts,trouble,options}.md`・対応表 `doc/compat-architecture.md`・網羅台帳の行（書き換えは実装のとき）。
 - **Out of scope**:
   - 単体の書庫の入れ方の決まり（`accept` の照合・置き場・上書き・`refresh`・利用条件・同梱のバルーン）を変えること。
   - `plugin`・`headline`・`language`・`calendar skin`・`calendar plugin` の受け入れ。中身に書かれていても断る。

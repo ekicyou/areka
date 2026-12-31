@@ -132,16 +132,17 @@ graph TD
 | `crates/areka/src/install/terms.rs`（72） | `NarArchive` でない物からも引ける `find_terms_in` |
 | `crates/areka/src/install/worker.rs`（540） | `DeskPorts` の 4 つの口・`DeskAsk::ExitStarted`・門の名前に中身のフォルダ名 |
 | `crates/areka/src/install/desk.rs`（857） | `DeskAsk::ExitStarted` に答える腕 |
-| `crates/areka/src/install/desk_exit_tests.rs`（222） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
+| `crates/areka/src/install/desk_exit_tests.rs`（226） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
 | `crates/areka/src/install/before_boot_ports.rs`（132） | パッケージの警告を溜めて渡す・`ON_INSTALL_REFUSE` の `use` |
-| `crates/areka/src/install/startup.rs`（488） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |
-| `crates/areka/src/install/startup_tests.rs`（793） | `sources_to_delete` の引数だけ。新しいテストは足さない |
+| `crates/areka/src/install/startup.rs`（523） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |
+| `crates/areka/src/install/startup_tests.rs`（869） | `sources_to_delete` の引数だけ。新しいテストは足さない |
 | `crates/areka/src/install/mod.rs` | `mod` の宣言 |
-| `crates/areka-session/src/seat_closing.rs`（637） | `pub fn is_app_closing(world: &World) -> bool` |
+| `crates/areka-session/src/seat_closing.rs`（591） | `pub fn is_app_closing(world: &World) -> bool` |
 | `crates/areka-session/src/boot_request.rs` | `package_ghost` と `Clone` |
-| `crates/areka-session/src/boot_config.rs`（811） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
+| `crates/areka-session/src/boot_config.rs`（799） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
 | `crates/areka/src/cli/parse_tests.rs` | `BootRequest` の組み立てに 1 欄 |
-| `book/src/options.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
+| `book/src/{usage-ghosts,trouble,options}.md` | 要件 8.6（実装のときに書く）。`usage-ghosts.md` の「`.nar` を入れる」に、束ねた書庫を入れられることと一部だけ入ったときの動き、`trouble.md` の「`.nar` を落としても入らない」に、警告の画面の見方、`options.md` に、`bootghost` と書庫が消える条件。書き方と版の印（【0.4.5 から】）は `book/AUTHORING.md` に従う |
+| `doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.7（実装のときに書く）。`compat-architecture.md` は、移した関数の場所を「定義点」に書いた 2 行（`archive_steps`・`terms_step`）も直す。`assets.toml` は、書庫を開く関数を `NarArchive::open` と書いた `install.txt` の 11 項目も直す。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
 
 ## Components and Interfaces
 
@@ -614,12 +615,14 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 8.1・8.2 | 「測る手順」「仮の答えと、外れたら直す所」 |
 | 8.3・8.4 | `package_tests`・`package_stop_tests`・`bootghost_tests`・`startup_package_tests` |
 | 8.5 | 実機の確かめ |
-| 8.6・8.7 | `book/src/options.md`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
+| 8.6・8.7 | `book/src/{usage-ghosts,trouble,options}.md`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
 
 ## 実装の順と、ほかの spec との重なり
 順は、SSP の測定 → `areka-nar` → `ends.rs`・`announce.rs`・`content.rs` の切り出し（単体のテストが通ることを確かめる）→ `package.rs` と画面 → `startup.rs`・`bootghost.rs`・`areka-session` → 文書と実機。`areka-nar` と `areka-session` の部分は互いに触るファイルが無いので、並べて進められる。
 
 `install-live-target-hazards`（`procedure.rs`・`judge.rs`・`desk.rs`）・`shell-companion-balloon`（`boot_config.rs`）・`double-boot-guard`（`desk.rs`・`worker.rs`・`startup.rs`）とは同時に実装しない。
+
+`crate-tangle-tests-home` は同時に走ってよい。あちらは `crate::session_tests` に在るテストの支え（`write_descript` ほか・`install/` のテストの 31 か所が使う）を移すので、後に着地する方が取り込んで `use` の道を合わせる。
 
 ## 設計の討議で決めた事
 
@@ -633,3 +636,9 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 4 | `bootghost` は、開発中のフォルダ（エイリアス）のゴーストにも当たる | `find_ghost` は目録の全部を見る。`--ghost` の名前の指し先と同じ範囲になる | 置き場のフォルダだけに絞る |
 | 5 | 最後のパッケージの `bootghost` が見つからなくても、前のパッケージの値は使わない | 要件 5.6 の「最後に扱ったパッケージを使う」と 5.5 の「いつもの選び方で続ける」を字義どおりに読んだ | 見つかるまで前へさかのぼる |
 | 6 | 巻き戻しに失敗した中身の後も、残りの中身を続ける | 元の中身は 7 日残り、残りの中身は別の置き場へ入ることが多い | そこでやめる（`onward` だけの直しで済む） |
+
+2026-12-31 に、`main`（`69fb9a8e7`）と突き合わせ、開発者が下の案で承認した。
+
+| # | 決めた事 | 理由 | 採らなかった案 |
+|---|---|---|---|
+| 7 | マニュアルは `usage-ghosts.md`・`trouble.md`・`options.md` の 3 つの頁に分けて書く | 落として入れる人、入らなかった人、起動オプションを使う人が、それぞれ読む頁に書く | `options.md` だけに書く（落として入れる人が気付けない） |
