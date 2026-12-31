@@ -3,7 +3,8 @@
 //! 確かめること: イベントはどれも「送らなかった」でどこへも送られない・素性は「在る・中身は空」・
 //! `accept` 付きの書庫は断られて `install_refused_no_ghost` が出る・バルーンの控えが目録の綴りに
 //! なり `install_balloon_memory_skipped` が出る・抑止なら利用条件が拒否になる・空の根に入れた
-//! ゴーストが置き場に在り、控えが入れた順に取り出せる。画面は出さない（どれも抑止で回す）。
+//! ゴーストが置き場に在り、控えが入れた順に取り出せる・パッケージの警告は画面を出さずに溜め、
+//! 1 回だけ取り出せる。画面は出さない（どれも抑止で回す）。
 
 use std::path::Path;
 
@@ -14,6 +15,7 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
+use crate::install::package_notice::PackageNotice;
 use crate::install::procedure::procedure_test_support::{
     ghost_nar, order_of, with_terms, write_nar,
 };
@@ -200,4 +202,52 @@ fn suppressed_terms_are_declined() {
     assert_eq!(ends, [ArchiveEnd::Declined]);
     assert!(!root.path().join("ghost").join("termsy").exists());
     assert!(ports.take_carried().is_empty());
+}
+
+/// パッケージの警告は、出さずに書庫のパスつきで溜まり、溜めた順に 1 回だけ取り出せる。
+#[test]
+fn package_notices_are_kept_silently_and_taken_once() {
+    let root = TempPath::under_target("before-boot-ports");
+    let mut ports = ports(&root);
+    let notice = |title: &str| PackageNotice {
+        title: title.to_owned(),
+        body: "本文".to_owned(),
+    };
+    let ((), events) = capture(|| {
+        ports.warn_package(Path::new("a.nar"), notice("甲"));
+        ports.warn_package(Path::new("b.nar"), notice("乙"));
+    });
+    assert!(
+        events_named(&events, "install_warning_dialog").is_empty(),
+        "{events:?}"
+    );
+    assert_eq!(
+        ports.take_notices(),
+        [
+            (PathBuf::from("a.nar"), notice("甲")),
+            (PathBuf::from("b.nar"), notice("乙")),
+        ]
+    );
+    assert!(ports.take_notices().is_empty(), "取り出したら空");
+}
+
+/// 起動の前は終了が始まっていない。中身の始まりと終わりは何も記録せず、断りの記録は書庫に 1 件だけ。
+#[test]
+fn contents_are_silent_and_the_refusal_is_logged_once_per_archive() {
+    let root = TempPath::under_target("before-boot-ports");
+    let mut ports = ports(&root);
+    let path = Path::new("bundle.nar");
+    let (exiting, events) = capture(|| {
+        ports.begin_archive(path);
+        ports.begin_content(path, "a");
+        ports.begin_content(path, "b");
+        ports.contents_done();
+        ports.raise(ON_INSTALL_REFUSE, Vec::new());
+        ports.exit_started()
+    });
+    assert!(!exiting);
+    assert_eq!(events.len(), 1, "{events:?}");
+    let refused = events_named(&events, "install_refused_no_ghost");
+    assert_eq!(refused.len(), 1, "{events:?}");
+    assert_eq!(refused[0].field("archive"), Some("bundle.nar"));
 }

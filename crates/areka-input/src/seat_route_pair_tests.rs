@@ -100,6 +100,7 @@ fn on_box(active: bool) -> BoxPoint {
         }),
         rows: vec![row(0, 10.0, 10.0, 90.0, 20.0)],
         active,
+        on_marker: false,
     }
 }
 

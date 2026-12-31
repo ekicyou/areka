@@ -174,7 +174,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     );
 
     let (frame, action) = ready.plan.action(4).expect("識別子 4 は終了");
-    assert_eq!(frame, Frame::Close);
+    assert_eq!(frame, Some(Frame::Close));
     action(
         &mut world,
         &MenuContext {

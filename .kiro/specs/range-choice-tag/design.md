@@ -635,7 +635,7 @@ strict との違いは 1 つ残る。値が空の環境変数だけの範囲は�
 |---|---|---|
 | `parallel-visual-script`・`talk-fast-forward`・`talk-flow-tags` | `scan` に足すのは、始めの判定 1 回、腕 2 つ、終わりの補いだけ | 相手の `scan` の形に腕を合わせる。区間ごとに合図の列を分ける形なら、判定は主の流れの命令の列に 1 回当てる |
 | `balloon-inline-image` | 画像の命令を `fills_range` に足せば、画像だけの範囲が空でなくなる。範囲は `extend_open_ranges(1)` で伸ばし、題には足さない（印と同じ） | この spec が `fills_range` に画像の命令を入れる |
-| `choice-marker-styling`・`link-context-copy`・`balloon-link-hover` | 範囲の選択肢は `SpanKind::Choice` で届く。`choice.rs` は変えない | 変える所は無い |
+| `choice-marker-styling`・`link-context-copy`・`balloon-link-hover` | 範囲の選択肢は `SpanKind::Choice` で届く。`choice.rs` は変えない | コードに変える所は無い。`link-context-copy` は先に着地するので、範囲の選択肢の右クリックのテストをこの spec が足す（タスク 6.1） |
 | `click-wait-tag` | `\x` の後の消去は、空の判定の `\c` と同じに扱う | この spec が判定に足す |
 
 ## 着手のときの確かめ

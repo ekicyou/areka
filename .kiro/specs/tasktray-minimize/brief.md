@@ -119,3 +119,9 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - 利用者の最小化は、`surface-restore-event` のパッシブモードの間だけ断る。台本の `\![set,windowstate,minimize]` は止めない。
 - 後に着地した側がつなぐ。つなぐときは `UserOperation` に「最小化」を足し、利用者の最小化の入口で `refuse` を呼ぶ。
 - 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。
+
+## 申し送り（`link-context-copy` より・2027-01-01）
+
+- `crates/areka/src/menu/win32.rs` に、メニューを閉じた後に前面を元の窓へ戻す `show_and_return_foreground` が在る。使うのはリンクのコピーのメニューだけで、アイコンから開くメニューは今までどおり戻さない。設計の「`iconify_by_user` の後に `release_foreground` を呼ぶ」の前提は変わらない。
+- `win32::show` は、何も選ばれずに閉じたとき、閉じた左押下をキューから取り除く。アイコンから開くメニューにも効く。
+- `menu/trigger.rs` の `MenuOrigin` に `Link` が増え、`MenuPlan::action` が返す枠は `Option<Frame>` になった。

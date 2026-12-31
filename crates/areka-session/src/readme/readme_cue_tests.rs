@@ -1,11 +1,11 @@
 //! ReadmeCueSink の自己選別と送り出しの決定論テスト。
 
 use super::*;
-use crate::readme::destination::{Destination, OpenKind, classify, link_destinations};
 use areka_ghost::sink::BootCueSink;
 use areka_parsers::sakura::JUMP_TAG_CARRIER;
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_runtime::frame::test_support::count_level;
+use areka_runtime::link_destination::{Destination, OpenKind, classify, link_destinations};
 use areka_talk::{GhostPlace, ScriptOrigin, TalkId, TalkMeta, TalkRunner};
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::{DynamicValue, TimePoint, TimeSpan};

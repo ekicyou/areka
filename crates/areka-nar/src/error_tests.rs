@@ -1,20 +1,20 @@
-//! `error` の兄弟テスト。拒否語彙が 15 で閉じていること、詳細を持つ変種の表示が
+//! `error` の兄弟テスト。拒否語彙が 16 で閉じていること、詳細を持つ変種の表示が
 //! その詳細を落とさないことを判定する。
 //!
 //! 短い語の重複の無さと `kind()` が変種名であることは、`kind()` と `ALL_KINDS` が
 //! 同じ宣言から展開されるので落ちようがなく、ここでは測らない。実物のアーカイブから
-//! 15 変種すべてに届き、得た語の集合が `ALL_KINDS` と一致することは
+//! 16 変種すべてに届き、得た語の集合が `ALL_KINDS` と一致することは
 //! `lib_vocabulary_tests.rs` が測る。
 
 use super::*;
 use std::path::PathBuf;
 
 #[test]
-fn all_kinds_has_fifteen_entries() {
+fn all_kinds_has_sixteen_entries() {
     assert_eq!(
         RefuseReason::ALL_KINDS.len(),
-        15,
-        "拒否語彙は 15 変種で閉じる（要件 9.2・長すぎる名前＝要件 1.4・取り出し元の無い同梱は飛ばす）"
+        16,
+        "拒否語彙は 16 変種で閉じる（取り出し元の無い同梱は飛ばす）"
     );
 }
 
@@ -122,6 +122,15 @@ fn missing_install_txt_display_lists_the_top_level() {
     }
     .to_string();
     assert!(shown.contains("emo2") && shown.contains("docs"), "{shown}");
+}
+
+#[test]
+fn empty_package_display_lists_the_folders() {
+    let shown = RefuseReason::EmptyPackage {
+        folders: vec!["docs".to_string(), "extra".to_string()],
+    }
+    .to_string();
+    assert!(shown.contains("docs") && shown.contains("extra"), "{shown}");
 }
 
 #[test]

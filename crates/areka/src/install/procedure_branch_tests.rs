@@ -14,6 +14,7 @@ use super::procedure_test_support::{
 };
 use super::*;
 use crate::file_tree_test_support::tree;
+use crate::install::judge::FailureWord;
 
 /// 締めの知らせになりうるイベント（`OnGhostTermsAccept` と `OnInstallBegin` 以外）。
 const CLOSING: [&str; 5] = [

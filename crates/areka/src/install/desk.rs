@@ -46,6 +46,7 @@ use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_inst
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
 use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{BUSY_INSTALL, record_last_installed, switch_in_flight};
+use areka_session::seat_closing::is_app_closing;
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
 pub(super) struct HeldRaise {
@@ -517,6 +518,9 @@ fn answer(world: &mut World, ask: DeskAsk) {
                     "[install] 手元のイベントの頼みが 2 件になったので、古い方を閉じます"
                 );
             }
+        }
+        DeskAsk::ExitStarted { reply } => {
+            reply_to(reply, is_app_closing(world));
         }
         DeskAsk::Facts { reply } => {
             let facts = ghost_facts(world);
