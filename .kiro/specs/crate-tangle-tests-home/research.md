@@ -771,3 +771,26 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 要件の「Adjacent expectations」が挙げる spec のうち、`makoto-dll-host` と `crate-tangle-src-folders` はワークツリーが無く、まだ走っていない。前者は `tools/test-all.ps1` の i686 の段を変え、後者は `structure.md` と `limits.toml` を変える。
 
 ほかのワークツリー（着地した `choice-marker-styling`、棚卸、ストアの提出など）は、数に入れていない。重なりがあっても着手を待たず、後から着地する側が合わせる（8.4）。`with_default_guard_test.rs` の件数は、`nicxlive-rs` が先に着地したら、取り込んだ `main` の件数を保つ。
+
+### 16.7 移した後の見張りの範囲
+
+16.1 の見張りが、移したファイルを全部調べることを 9.5 で確かめた。相手は、14 章の後のファイルと、支えの行き先と、宣言だけの `mod.rs` を合わせた 158 本である（areka 53・areka-session 64・areka-runtime 38・areka-placement 1・`log-capture-kit` 1・`sample-ghost-kit` 1）。158 本の全部の末尾に、どの見張りにも当たる違反と 1,001 行の空行を一時的に足した。見張りを 1 本ずつ走らせ、失敗の文に出たファイルを数えてから、元のバイトに戻した。足す前は全部が緑だった。
+
+設計の表の「足すクレート」は、2 本とも全部が範囲に入っている。
+
+| 見張り | 足すクレート | 範囲に在るか | 移したファイルのうち当たった本数 |
+|---|---|---|---|
+| `engage_is_called_only_from_main_and_the_offline_dump` | areka-runtime・areka-placement・`log-capture-kit`・`sample-ghost-kit` | 4 つとも在る | 158 / 158 |
+| `only_the_os_port_spells_shell_execute` | areka-placement・`log-capture-kit`・`sample-ghost-kit` | 3 つとも在る | 158 / 158 |
+
+テストのソースも調べるほかの見張りは次のとおり。
+
+| 見張り | 当たった本数 | 当たらないファイルと理由 |
+|---|---|---|
+| `removed_injection_port_and_decision_struct_are_nowhere` | 158 / 158 | — |
+| `cue_command_log`・`readonly_withhold`・`temp_path`・`bindings_visibility` | どれも 158 / 158 | — |
+| `file_length` | 157 / 158 | `transition_judge_verdict_tests.rs`。前から例外表に在る |
+| `with_default` | 155 / 158 | `alloc_idle_tests.rs`・`alloc_talk_test_support.rs` は前から例外表に在る。`read.rs` は 16.1 の報告 1 |
+| `sample_path` | 157 / 158 | `emo2.rs`。16.1 の報告 1 |
+
+本番だけを調べる見張りは、ファイル名の終わりでテストを除く。移したファイルのうち、`_tests.rs`・`_support.rs` で終わらない名前は 14 本である。そのうち `read.rs` と `emo2.rs` は、期限つきの降ろし・`winhttp`・tick を起こす所の 3 つの見張りの範囲に無いクレートへ移った。2 本とも見張りの綴りを含まない。16.1 のとおり、範囲は変えない。

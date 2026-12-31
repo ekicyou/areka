@@ -27,6 +27,9 @@ use wintf::*;
 #[global_allocator]
 static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
 
+/// 本体のソースと書き込みの口が、決まりを守っているかを調べるテスト。
+#[cfg(test)]
+mod body_rule_tests;
 /// 本体の系を登録した World で、切替・起動・読み直しを通すテスト。
 #[cfg(test)]
 mod body_switch_tests;
@@ -39,9 +42,6 @@ mod memory_test_support;
 /// 本体のテストへ emo2 検体を配る入口（crate ごとに 1 つ）。
 #[cfg(test)]
 mod sample_test_support;
-/// 集めた層は本体を使えないので、本体の部品も使う session のテストはここに置く。
-#[cfg(test)]
-mod session_tests;
 /// 確保を数える 3 組（`tools/test-all.ps1` が組の名前で選び、ほかと分けて走らせる）。
 #[cfg(test)]
 mod talk_alloc_tests;

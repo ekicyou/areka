@@ -195,7 +195,7 @@
   - _Dispatch: standard — 代わりの親を消した後の `use` を書き下ろす_
   - _Requirements: 1.6, 1.7, 2.1, 2.3, 2.7, 4.2_
 
-- [ ] 9. `session_tests/` を持ち主と本体の新しい場所へ分ける
+- [x] 9. `session_tests/` を持ち主と本体の新しい場所へ分ける
 - [x] 9.1 読み直しの要求の 11 本を areka-session へ移す
   - 読み直しの土台を areka-session の `test-support` へ移す。根のフォルダと預かり物は呼ぶ側が渡す。記録の捕捉か一時フォルダが要る関数は、テストのファイルに同じ名前で薄く残す
   - 本体の机を使う 2 本は `body_switch_tests/` へ分ける
@@ -226,7 +226,7 @@
   - _Dispatch: mechanical — フォルダの引っ越しと `use` の直し_
   - _Requirements: 1.6, 1.7, 2.3_
 
-- [ ] 9.5 本体のソースを調べる 11 本を `body_rule_tests/` へ移し、`session_tests/` を消す
+- [x] 9.5 本体のソースを調べる 11 本を `body_rule_tests/` へ移し、`session_tests/` を消す
   - 台詞の印・記録の決まり・読み取り専用・終了の期限・書き込みの失敗・説明書のテストを移す
   - 見張り 2 本の範囲が、設計の表の「足すクレート」を全部含むことと、1.3 の一覧の見張りが移したファイルを 1 本も欠かさず調べることを確かめる
   - 完了の形: `crate-survey` の `test_trees` が 0 件で、11 本が本体で通る
@@ -314,4 +314,5 @@
 - 8.2: `property_set_ports_tests` の宣言は `pub(crate)` のままである。使い手の `ghost_session_shell_tooltips_routes_tests.rs` が 9.x で `body_switch_tests/` へ移ったら、ただの `mod` に戻し、`use` を `super::` にする。
 - 11.2 への追加: areka-runtime の `consumer_ledger.rs:40` と `consumer_ledger_agreement_tests.rs:4` は `body_register_consumer_ledger_tests.rs` を、areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs:6` は本体の `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` を指すように直す。
 - 9.1: 土台の形は `Rig::new(root: &Path, held: Box<dyn Any>)`。預かり物は構造体の最後の欄に置き、最後に落とす。テストの側の `rig` は一時フォルダを作って渡すだけ、`refuse` は捕まえて `log_capture_kit::refusals` へイベントの名前を渡すだけにする。
-- 9.2: `ghost_session_switch_tests` と `ghost_session_restart_twice_tests` の宣言は、フォルダをまたぐ間だけ `pub(crate)` である。9.4・9.5 で使い手が同じフォルダに揃ったら、ただの `mod` と `super::` に戻す。
+- 9.2: `ghost_session_switch_tests` と `ghost_session_restart_twice_tests` の宣言は、フォルダをまたぐ間だけ `pub(crate)` である。9.4・9.5 で使い手が同じフォルダに揃ったら、ただの `mod` と `super::` に戻す。 9.5 の後も `ghost_session_switch_tests` は `pub(crate)` のままにする。`body_rule_tests/readonly_run_tests.rs` が別のフォルダから使うからである。
+- 9.5: 完了の報告に載せる見張りの範囲の差は、1.3 の 2 つ（`with_default`・`sample_path`）のほかに 3 つ在る。本番のファイルだけを読む見張り（終了の期限・`winhttp`・刻みの起こし）は、log-capture-kit の `read.rs` と sample-ghost-kit の `emo2.rs` を読まなくなった。どちらのファイルにも、見張る語は無い（research.md の 16.7）。
