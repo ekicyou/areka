@@ -59,6 +59,8 @@ pub(crate) enum DeskAsk {
         target_ghost: Option<String>,
         reply: ReplySender<OverwriteAnswer>,
     },
+    /// アプリの終了が始まったかを尋ねる。
+    ExitStarted { reply: ReplySender<bool> },
     /// 降ろした起動中のゴーストへ展開し終えた（窓口は切替を続け、定常到達で答える）。
     Extracted { reply: ReplySender<()> },
     /// 目録の綴りに直した入れた後の記録。反映が済んでから答える。
