@@ -207,6 +207,7 @@ crates/nicxlive-sys/
 ├── LICENSE-MIT
 ├── build.rs                    # C++ のビルドとリンクの届け出。DOCS_RS のときは何もしない
 ├── build/
+│   ├── settings.rs             # 最適化の段・PIN.toml の値・要るコンパイラの名前。build.rs とテストが読む
 │   └── sources.rs              # ビルドするソースの一覧（SOURCES・FP_STRICT・TAKEN_BY_SHIM）。build.rs とテストが読む
 ├── licenses/                   # 同梱物のライセンスの全文（nicxlive・Boost・stb_image・imagefmt・上流の core/licenses の写し）
 ├── shim/
@@ -216,6 +217,7 @@ crates/nicxlive-sys/
 │   ├── lib.rs                  # raw を公開し直す。固定したコミットの定数。ヘッダーの指紋の照合
 │   └── raw.rs                  # bindgen の出力（リポジトリに置く・手で直さない）
 ├── tests/
+│   ├── build_settings_test.rs  # settings.rs の単体テスト
 │   ├── layout_test.rs          # nicx_layout の値と Rust の配置の照合
 │   ├── source_list_test.rs     # sources.rs と上流の CMakeLists.txt・同梱の木の突き合わせ
 │   └── smoke_test/             # 生の束縛の口ごとのテスト（main・runtime・renderer・puppet・tables・frame・support）
@@ -239,11 +241,14 @@ crates/nicxlive/
 │   ├── host.rs                 # TextureHost・TextureDesc・TextureHandle・TextureStats・HostBridge（中継）
 │   ├── renderer.rs             # Renderer・RendererConfig・フレームの状態・命令の窓
 │   ├── puppet.rs               # Puppet の実体（非公開）・PuppetRef・PuppetMut・パラメータの表・パーツの表・拡大率と平行移動
-│   └── frame.rs                # Frame・Command・DrawPart・MaskDraw・DynamicPass・SharedBuffer・OwnedFrame
+│   ├── frame.rs                # Frame・Command・DrawPart・MaskDraw・DynamicPass・SharedBuffer・OwnedFrame
+│   ├── test_model.rs           # 単体テスト用の手作りのモデル
+│   └── *_tests.rs              # 隣のファイルごとの単体テスト
 └── tests/
     ├── puppet.rs               # 入口（#[path] の mod の宣言だけ）
     └── puppet/
         ├── common/mod.rs       # モデルの置き場・直列の錠・数えるホスト
+        ├── common/raw.rs       # 生の束縛を直に呼ぶ照合の道具
         ├── lifecycle_test.rs   # 生成・読み込み・後始末・スレッド・Puppet の数
         ├── param_test.rs       # パラメータの表と更新
         ├── frame_test.rs       # フレームの順・命令の窓・写し
@@ -1043,7 +1048,7 @@ pub enum Error {
 
 **Implementation Notes**
 
-- Integration: テストは、環境変数 `NICXLIVE_TEST_MODELS` が在ればその置き場を、無ければ `CARGO_MANIFEST_DIR` から 2 段上の `target/puppet-models/`（取り寄せの道具が書く所と同じ）を読む。cargo の出力の置き場を変えた机でも、道具とテストが同じ所を見る。モデルが無いか、バイト数が一覧と違えば、取り寄せのコマンドを示して失敗する（黙って飛ばさない）。`empty08.inx` は `CARGO_MANIFEST_DIR` から `vendors/puppet_models/` を引く。
+- Integration: `nicxlive` のテストは、環境変数 `NICXLIVE_TEST_MODELS` が在ればその置き場を、無ければ `CARGO_MANIFEST_DIR` から 2 段上の `target/puppet-models/`（取り寄せの道具が書く所と同じ）を読む。cargo の出力の置き場を変えた机でも、道具とテストが同じ所を見る。モデルが無いか、バイト数が一覧と違えば、取り寄せのコマンドを示して失敗する（黙って飛ばさない）。`empty08.inx` は `CARGO_MANIFEST_DIR` から `vendors/puppet_models/` を引く。 `nicxlive-sys` の `smoke_test` は、いつも `target/puppet-models/` を読む。
 - Integration: `vendors/puppet_models/README.md` が、モデルごとの出どころ・ライセンス・クレジットを書く 1 つの文書になる。`ada-static.inx` は 2 クレートの包みにも areka の配布物にも入れないと書く。2 クレートの `include` はモデルを含まない。
 - Risks: 取り寄せ先は第三者の場所である。消えたら取り寄せが赤になり、モデルを使うテストは回らない。
 
