@@ -599,6 +599,7 @@ pub fn on_char_pointer_pressed(
         return true;
     }
 
+    link_press::forget_on_right_press(world, state);
     if hold::note_press(state) {
         return true;
     }
