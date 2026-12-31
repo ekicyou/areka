@@ -720,3 +720,20 @@ ErrorDescription: probe error
 - SSP で測ったふつうのイベントは `OnMouseDoubleClick` だけである。ほかのイベントでも同じかは分からない。
 - SSP は、`ErrorLevel` の中身が空なら、`ErrorDescription` が在ってもエラーログに残さない。areka は要件 3.1・3.2 のとおり、レベルの値によらず WARN を 1 行残す。
 - SSP は、知らない語（`fatal`）を `Warning` として残した。`warning` と `critical` を並べた値も `Warning` の 1 行だった。流した並びは 1 つだけなので、並びの先頭を採るのか、ほかの決まりなのかは分からない。
+
+## 18. ほかの spec の着地と、直した所（2026-12-31）
+
+`git fetch origin main` の後の `origin/main`（`d20c0058b`）で確かめた。このブランチは `origin/main` の全部を含んでいて、このブランチに無い着地は無い。
+
+| spec | 着地 | 根拠 | 直した所 |
+|---|---|---|---|
+| `shiori-capability-notify` | していない | `.kiro/specs/` の直下に在り、`phase` は `tasks-generated`。在るのは要件・設計・タスクの PR #707 で、実装の PR は無い | 無い |
+| `ondestroy-on-exit` | していない | 同上。要件・設計・タスクは PR #697 | 無い |
+| `mcp-shiori-query` | した | `.kiro/specs/completed/` に在り、`phase` は `completed`。PR #804（`b43d53be0`） | `doc/ssp-mcp/areka-tools.md` の「答えの文」の節。コードとテストは無い |
+| `ghost-communicate` | していない | `.kiro/specs/` の直下に在り、`phase` は `tasks-generated`。要件・設計・タスクは PR #749 で、実装の PR は無い | 無い |
+
+- `areka-tools.md` の「エラー応答とは」の項を設計の文に替えた。設計の文に、コードで確かめた 4 つを足した。空の `Value` は「台本なし」の答えになること、エラー応答の中身は `shiori_error_response` で探すこと、「同じ中身」の 3 つの項目と数え直す時点、どちらの記録も名が `[SYSTEM]` なので `ghost_name` で絞ると出ないことである。
+- すぐ下の「404 や 503 など、ほかの番号は `OK:` で答え」は、`ErrorLevel` が付くと成り立たないので、「`ErrorLevel` の付かない」を足した。
+- ツールの定義の文（`crates/areka-mcp`）はエラー応答の条件を書いていないので、直していない。
+- テストは足していない。`query_shiori` の道は `exchange_get` → `parse_for` → `carried_reply` で、値とレベルの両方が在る応答が成功になることは `carried_reply_keeps_the_status_and_headers_beside_the_get_judgment` が、`parse_for` が記録を 1 行だけ書くことは `get_uses_the_value_beside_an_error_level_only_in_the_200_range_except_204` と `a_kept_value_leaves_one_warning_with_the_level_and_the_description` が確かめている。
+- 網羅台帳は変えていないので、道具は走らせていない。
