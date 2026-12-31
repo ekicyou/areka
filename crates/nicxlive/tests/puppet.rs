@@ -1,3 +1,5 @@
+#[path = "puppet/command_test.rs"]
+mod command_test;
 #[path = "puppet/common/mod.rs"]
 mod common;
 #[path = "puppet/frame_test.rs"]
@@ -10,5 +12,7 @@ mod lifecycle_test;
 mod manifest_test;
 #[path = "puppet/param_test.rs"]
 mod param_test;
+#[path = "puppet/part_test.rs"]
+mod part_test;
 #[path = "../src/test_model.rs"]
 mod test_model;

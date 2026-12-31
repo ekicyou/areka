@@ -1,19 +1,14 @@
 //! パラメータの表・更新・読み出し。
 
-use std::cell::RefCell;
-use std::ffi::{c_char, c_void};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::num::NonZeroUsize;
 use std::path::Path;
-use std::ptr::{null, null_mut};
-use std::rc::Rc;
 
 use nicxlive::{
-    Command, Error, HostError, ParamAxes, ParamKey, ParamState, ParamValue, PuppetMut, PuppetRef,
-    Renderer, RendererConfig, TextureDesc, TextureHandle, TextureHost,
+    Command, Error, ParamAxes, ParamKey, ParamState, ParamValue, PuppetMut, PuppetRef, Renderer,
+    RendererConfig,
 };
-use nicxlive_sys::*;
+use nicxlive_sys::{NICX_CMD_DRAW_PART, NicxCommand};
 
+use crate::common::raw::{Call, Recorder, Source, raw_outcome};
 use crate::common::{loaded, model, runtime_lock};
 
 /// 1 軸のパラメータと 2 軸のパラメータを持つモデル。
@@ -235,51 +230,6 @@ fn axis_that_physics_moved_stays_when_the_other_is_updated() {
     assert_eq!(value(&renderer), [0.25, y]);
 }
 
-/// テクスチャの作成と更新を順に控えるホスト。上流は合成の描き先を決まった順では解放しないので、解放は控えない。
-///
-/// ハンドルは作った順の番号で、1 から始まる。
-#[derive(Clone, Default)]
-struct Recorder {
-    created: usize,
-    calls: Rc<RefCell<Vec<Call>>>,
-}
-
-#[derive(PartialEq, Debug)]
-enum Call {
-    Create(TextureDesc),
-    /// ハンドル・画素の数と要約・大きさ。
-    Update(usize, usize, u64, [u32; 3]),
-}
-
-impl TextureHost for Recorder {
-    fn create(&mut self, desc: &TextureDesc) -> Result<TextureHandle, HostError> {
-        self.created += 1;
-        self.calls.borrow_mut().push(Call::Create(*desc));
-        Ok(TextureHandle::new(NonZeroUsize::try_from(self.created)?))
-    }
-
-    fn update(
-        &mut self,
-        handle: TextureHandle,
-        pixels: &[u8],
-        width: u32,
-        height: u32,
-        channels: u32,
-    ) -> Result<(), HostError> {
-        let mut hasher = DefaultHasher::new();
-        pixels.hash(&mut hasher);
-        self.calls.borrow_mut().push(Call::Update(
-            handle.get().get(),
-            pixels.len(),
-            hasher.finish(),
-            [width, height, channels],
-        ));
-        Ok(())
-    }
-
-    fn release(&mut self, _: TextureHandle) {}
-}
-
 /// DrawPart の番号・2 つの行列・テクスチャ・頂点の位置と間隔と数。ほかの命令は全部 0。
 type Drawn = (u32, [f32; 32], [u64; 3], [u32; 3]);
 
@@ -358,157 +308,30 @@ fn outcome_of_the_memory_load(bytes: &[u8]) -> Outcome {
     outcome
 }
 
-#[track_caller]
-fn assert_ok(result: NicxResult) {
-    assert_eq!(result, NICX_OK);
-}
-
-/// shim の文の写し。
-fn text(mut copy: impl FnMut(*mut c_char, usize, &mut usize) -> NicxResult) -> String {
-    let mut length = 0;
-    assert_ok(copy(null_mut(), 0, &mut length));
-    let mut bytes = vec![0_u8; length];
-    assert_ok(copy(bytes.as_mut_ptr().cast(), length, &mut length));
-    String::from_utf8(bytes).unwrap()
-}
-
-/// `width` は、数えた 1 つぶんの要素の数。
-///
-/// # Safety
-///
-/// `get` gives a pointer to `count * width` readable elements, or NULL with 0.
-unsafe fn copied<T: Copy>(
-    width: usize,
-    get: impl FnOnce(&mut *const T, &mut usize) -> NicxResult,
-) -> Vec<T> {
-    let (mut data, mut count) = (null(), 0);
-    assert_ok(get(&mut data, &mut count));
-    if count == 0 {
-        return Vec::new();
-    }
-    // SAFETY: the caller promises it.
-    unsafe { std::slice::from_raw_parts(data, count * width) }.to_vec()
-}
-
-unsafe extern "C" fn create(host: *mut c_void, desc: *const NicxTextureDesc) -> usize {
-    // SAFETY: `host` is the `RefCell` of `outcome_of_the_file_load`, and `desc` is valid during the call.
-    let (host, desc) = unsafe { (&*host.cast::<RefCell<Recorder>>(), &*desc) };
-    let size = |value: i32| u32::try_from(value).unwrap();
-    let desc = TextureDesc {
-        width: size(desc.width),
-        height: size(desc.height),
-        channels: size(desc.channels),
-        mip_levels: size(desc.mip_levels),
-        format: desc.format,
-        render_target: desc.render_target != 0,
-        stencil: desc.stencil != 0,
-    };
-    host.borrow_mut().create(&desc).unwrap().get().get()
-}
-
-unsafe extern "C" fn update(
-    host: *mut c_void,
-    handle: usize,
-    data: *const u8,
-    length: usize,
-    width: i32,
-    height: i32,
-    channels: i32,
-) {
-    assert!(!data.is_null());
-    // SAFETY: as in `create`; `data` has `length` bytes during the call.
-    let (host, pixels) = unsafe {
-        (
-            &*host.cast::<RefCell<Recorder>>(),
-            std::slice::from_raw_parts(data, length),
-        )
-    };
-    let handle = TextureHandle::new(NonZeroUsize::new(handle).unwrap());
-    let [width, height, channels] = [width, height, channels].map(|v| u32::try_from(v).unwrap());
-    let updated = host
-        .borrow_mut()
-        .update(handle, pixels, width, height, channels);
-    updated.unwrap();
-}
-
-unsafe extern "C" fn release(_: *mut c_void, _: usize) {}
-
 /// 上流のファイルからの読み込みを、生の束縛で通す。
 fn outcome_of_the_file_load(path: &Path) -> Outcome {
-    let host = RefCell::new(Recorder::default());
-    let path = path.to_str().unwrap();
-    let mut outcome = Outcome::default();
-    let (mut renderer, mut puppet, mut count) = (null_mut(), null_mut(), 0);
-    // SAFETY: the caller holds the runtime lock and no renderer lives, so nothing else is in nicxlive. The host
-    // outlives the renderer, every output is writable, and the results of the frame are copied before the next
-    // change.
-    unsafe {
-        assert_ok(nicx_runtime_init());
-        assert_ok(nicx_renderer_create(
-            64,
-            64,
-            (&raw const host).cast_mut().cast(),
-            Some(create),
-            Some(update),
-            Some(release),
-            &mut renderer,
-        ));
-        assert_ok(nicx_puppet_load_file(
-            renderer,
-            path.as_ptr().cast(),
-            path.len(),
-            &mut puppet,
-        ));
-        assert_ok(nicx_puppet_param_count(puppet, &mut count));
-        for index in 0..count {
-            let mut info = NicxParamInfo {
-                uuid: 0,
-                is_vec2: 0,
-                min: [0.0; 2],
-                max: [0.0; 2],
-                defaults: [0.0; 2],
-            };
-            let name = text(|buffer, capacity, length| {
-                nicx_puppet_param_info(puppet, index, &mut info, buffer, capacity, length)
-            });
-            let ranges = [info.min, info.max, info.defaults];
-            outcome.params.push((name, info.is_vec2 != 0, ranges));
-        }
-        assert_ok(nicx_puppet_part_count(puppet, &mut count));
-        for index in 0..count {
-            let mut id = 0;
-            let name = text(|buffer, capacity, length| {
-                nicx_puppet_part_info(puppet, index, &mut id, buffer, capacity, length)
-            });
-            outcome.parts.push((id, name));
-        }
-        assert_ok(nicx_frame_begin(renderer, 64, 64));
-        assert_ok(nicx_puppet_tick(puppet, 0.1));
-        assert_ok(nicx_frame_emit(renderer, &mut count));
-        outcome.commands = copied(1, |data, count| nicx_frame_commands(renderer, data, count))
-            .iter()
-            .map(|NicxCommand { kind, part, .. }| match *kind {
-                NICX_CMD_DRAW_PART => (
-                    part.part_id,
-                    joined(&part.model_matrix, &part.render_matrix),
-                    part.texture_handles,
-                    [part.vertex_offset, part.vertex_stride, part.vertex_count],
-                ),
-                _ => (0, [0.0; 32], [0; 3], [0; 3]),
-            })
-            .collect();
-        outcome.indices = copied(1, |data, count| nicx_frame_indices(renderer, data, count));
-        outcome.buffers =
-            [NICX_BUFFER_VERTICES, NICX_BUFFER_UVS, NICX_BUFFER_DEFORM].map(|which| {
-                copied(2, |data, count| {
-                    nicx_frame_shared_buffer(renderer, which, data, count)
-                })
-            });
-        assert_ok(nicx_renderer_destroy(renderer));
-        assert_ok(nicx_runtime_term());
+    let raw = raw_outcome(Source::File(path), [64, 64], 0.1);
+    let commands = raw
+        .commands
+        .iter()
+        .map(|NicxCommand { kind, part, .. }| match *kind {
+            NICX_CMD_DRAW_PART => (
+                part.part_id,
+                joined(&part.model_matrix, &part.render_matrix),
+                part.texture_handles,
+                [part.vertex_offset, part.vertex_stride, part.vertex_count],
+            ),
+            _ => (0, [0.0; 32], [0; 3], [0; 3]),
+        })
+        .collect();
+    Outcome {
+        params: raw.params,
+        parts: raw.parts,
+        commands,
+        indices: raw.indices,
+        buffers: raw.buffers,
+        calls: raw.calls,
     }
-    outcome.calls = host.borrow().calls.take();
-    outcome
 }
 
 #[test]

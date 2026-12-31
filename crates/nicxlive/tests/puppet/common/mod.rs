@@ -1,5 +1,7 @@
 //! モデルの置き場・直列の錠・数えるホストなど、テストが共に使う物。
 
+pub mod raw;
+
 use std::cell::Cell;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
