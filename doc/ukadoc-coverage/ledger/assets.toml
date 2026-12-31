@@ -1188,7 +1188,7 @@ areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text 
 [entry."ukadoc:descript_balloon:cursor.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1197,14 +1197,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1213,14 +1213,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1229,14 +1229,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1245,7 +1245,7 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1330,7 +1330,7 @@ areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1339,14 +1339,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1355,14 +1355,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1371,14 +1371,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1387,7 +1387,7 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 

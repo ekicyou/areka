@@ -103,3 +103,10 @@
 
 - `script-impact-tiers` が先に着地していたら、増えた命令を `impact_of` に足す（鍵 `__q`）。足さないとコンパイルが止まる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`choice-marker-styling` より・2026-12-31）
+
+`choice-marker-styling` が実装まで済んだ。`design.md` の「ほかの spec との合わせ方」は、同 spec について「変える所は無い」と書いているが、次の所が要る。
+
+- **`ChoiceSpan.marker`**: 台本の `\f[cursor*]` の上書きを、選択肢ごとに持つ欄である。`\__q` の範囲を開くときに、その場所の今の上書き（`TextLook.marker`）を写す。空の値を入れてもコンパイルは通るが、`\f[cursor*]` が範囲の選択肢に効かない。`\q` の写し方と同じにする。
+- **範囲を継ぎ足すとき**: `state_reroute.rs` の `place_span` は、同じ選択肢の切れ端だけを 1 つにつなぐ（`is_rest_of_choice`・表示文が同じで、長さの和が表示文の字の数以下）。`\__q` の範囲は表示文の持ち方が `\q` と違うので、流れの `\s` で移るときにこの条件で足りるかを確かめる。
