@@ -9,6 +9,7 @@ mod margin;
 mod place;
 #[cfg_attr(not(test), expect(dead_code))]
 mod playback;
+#[cfg_attr(not(test), expect(dead_code))]
 mod span;
 
 pub use issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts};

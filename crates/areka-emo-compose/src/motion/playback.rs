@@ -134,7 +134,7 @@ fn requests(
 }
 
 /// 点の値のうち、`track` 番目の実行系が受け持つ分。
-fn point_value(value: &KeyframeValue, track: usize) -> PointValue {
+pub(super) fn point_value(value: &KeyframeValue, track: usize) -> PointValue {
     use KeyframeValue as V;
     match value {
         V::Default => PointValue::Default,

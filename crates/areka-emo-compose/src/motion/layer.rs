@@ -21,14 +21,15 @@ pub(crate) struct Basis {
 }
 
 /// 重ねている途中の答え。2 つ組は横・縦。
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Layers {
-    translate: [f64; 2],
-    scale: [f64; 2],
-    skew: [f64; 2],
-    rotate: f64,
-    alpha: f64,
-    clipping: [f64; 4],
-    clipped: bool,
+    pub(super) translate: [f64; 2],
+    pub(super) scale: [f64; 2],
+    pub(super) skew: [f64; 2],
+    pub(super) rotate: f64,
+    pub(super) alpha: f64,
+    pub(super) clipping: [f64; 4],
+    pub(super) clipped: bool,
 }
 
 impl Layers {
@@ -83,6 +84,22 @@ impl Layers {
         for (under, value) in under.iter_mut().zip(values) {
             *under = stack(target, composition, *under, value, weight);
         }
+    }
+
+    /// 値ごとに、`other` の値と比べて `pick` が選ぶ方にする。
+    pub fn merge(&mut self, mut other: Layers, pick: fn(f64, f64) -> f64) {
+        for (value, other) in self.values().zip(other.values()) {
+            *value = pick(*value, *other);
+        }
+        self.clipped |= other.clipped;
+    }
+
+    /// 全部の値。
+    pub(super) fn values(&mut self) -> impl Iterator<Item = &mut f64> {
+        let pairs = [&mut self.translate, &mut self.scale, &mut self.skew];
+        let singles = [&mut self.rotate, &mut self.alpha];
+        let pairs = pairs.into_iter().flatten();
+        pairs.chain(singles).chain(&mut self.clipping)
     }
 
     /// 重ね終えた答えを、`center` を変形の中心にした見た目の値にする。
