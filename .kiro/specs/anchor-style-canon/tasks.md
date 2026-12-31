@@ -154,7 +154,7 @@
   - _Dispatch: standard — 測った結果で直す所が決まる_
   - _Requirements: 2.9, 3.6, 3.10, 8.5, 8.6_
 
-- [ ] 6.3 網羅台帳と互換の記録を、実際の動きに合わせる
+- [x] 6.3 網羅台帳と互換の記録を、実際の動きに合わせる
   - 台本の 16 行と、定義の影を除く 31 行の状態と備考を直す。実態と合わないログの記述も直す。影の 12 行の持ち主を `text-align-shadow-canon` へ替える
   - アンカーの互換の記録の、既定の見た目と、範囲の中の下線の 2 行を新しい決めに置き換える。要件の「areka の決め」、流れの `\s` の例外、読みにくいまま残る 2 つの見え方、`StayseeBalloon` の訪問済みが見分けにくいことを書く。同じ文書の 3 節の、本 spec へ申し送った行も直す
   - `doc/compat-architecture.md` §8 の `\f[color,default.anchor]` の行を、定義の色を引く動きに直す
@@ -175,3 +175,4 @@
 - 4.3: 押した後の描画は、押下が立てる起床の回の中で届く（入力の処理が描画より先に走り、`FrameKey.visited` が替わる）。コードを読んで確かめたもので、押してから画面が替わるまでの通しのテストは無い。5 か 6.2 で見る。
 - 4.4: `warn_cursor_fallback`・`cursor_fallbacks`・`CursorFallback` は `warn_marker_fallback`・`marker_fallbacks`・`MarkerFallback` に替わった。6.3 で、`doc/ukadoc-coverage/ledger/assets.toml` の `cursor.blendmethod` の備考（1106 行の辺り）と、まだ着手していない `text-align-shadow-canon` の design・research・tasks・design-validation に残る古い名前も直す。
 - 5: 場面をまたぐ通しのテストで、製品コードの食い違いは見つからなかった。4.3 で残した「押した次の描画で変わる」は `balloon_gpu_hit_tests.rs` の `a_left_press_repaints_the_same_destination_in_every_scope_on_the_next_present` が窓なしで見る。
+- 6.2: `claudia_vertical` は、頭の上に出す横書きのバルーンで、縦書きではない。実機の確かめは、`claudia` に `writing_mode,vertical_rl` を足した写し `claudia-tategaki` を加えて 6 通りで行う。

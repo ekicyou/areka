@@ -384,15 +384,27 @@ impl MarkerItem {
         match suffix {
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectstyle_2c_5f62_72b6_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedstyle_2c_5f62_72b6_5d:1
             "style" => Some(MarkerItem::Shape),
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5bcursorbrushcolor_2c_8272_6307_5b9a_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5bcursornotselectbrushcolor_2c_8272_6307_5b9a_5:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchorbrushcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchornotselectbrushcolor_2c_8272_6307_5b9a_5:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchorvisitedbrushcolor_2c_8272_6307_5b9a_5d:1
             "color" | "brushcolor" => Some(MarkerItem::Brush),
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorfontcolor_2c_8272_6307_5b9a_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedfontcolor_2c_8272_6307_5b9a_5d:1
             "fontcolor" => Some(MarkerItem::Font),
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectpencolor_2c_8272_6307_5b9a_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedpencolor_2c_8272_6307_5b9a_5d:1
             "pencolor" => Some(MarkerItem::Pen),
             "method" => Some(MarkerItem::Method),
             _ => None,

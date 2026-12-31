@@ -37,6 +37,7 @@ impl MarkerOverrides {
         values: &[&str],
         words: &ColorWords,
     ) -> Option<Result<MarkerSet, &'static str>> {
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchor.font.color_2c_8272_6307_5b9a_5d:1
         if key == "anchor.font.color" {
             let mut over = MarkerOverride {
                 font: self.anchor.font,
