@@ -483,7 +483,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 
 ### 実機で確かめること
 
-結果は `.kiro/specs/link-context-copy/measurements.md` に書く（5.2）。マウスを使う走りは `tools/real-run.ps1` で包み、手順は `doc/testing.md` に従う。
+結果は `.kiro/specs/completed/link-context-copy/measurements.md` に書く（5.2）。マウスを使う走りは `tools/real-run.ps1` で包み、手順は `doc/testing.md` に従う。
 
 | # | 時期 | 確かめること | 仮の答え | 違ったときに変える所 | 骨組みが変わるか |
 |---|---|---|---|---|---|
@@ -524,7 +524,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 | `.kiro/steering/structure.md` | `readme/` の説明から `destination.rs` を外し、`areka-runtime` の 2 ファイルを足す |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 「根拠の場所」のパス 6 か所だけを直す。印と引受先は変えない |
 
-これらは実装の時に直す。この設計の段では、`.kiro/specs/link-context-copy/` の外を変えない。
+これらは実装の時に直す。この設計の段では、`.kiro/specs/completed/link-context-copy/` の外を変えない。
 
 ## 実装の順
 
