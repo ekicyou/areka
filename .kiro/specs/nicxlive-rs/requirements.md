@@ -324,13 +324,13 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 #### Acceptance Criteria
 1. The `nicxlive-sys` の包み shall nicxlive の BSD-2-Clause の全文と著作権の表示（Inochi2D Project・nijigenerate Project）を含む。
 2. The `nicxlive-sys` の包み shall 同梱した Boost のヘッダーのライセンス（Boost Software License 1.0）の全文と、同梱した stb_image とほかのライブラリのライセンスの表示を含む。
-3. The `nicxlive-sys` の `license` の欄 shall 自分のコード（MIT）と同梱した物のライセンスを `AND` でつないだ式にする（`MIT AND BSD-2-Clause AND BSL-1.0`。ほかのライブラリを同梱するなら、そのライセンスも足す）。
+3. The `nicxlive-sys` の `license` の欄 shall 自分のコード（MIT）と同梱した物のライセンスを `AND` でつないだ式にする（`MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant`。ほかのライブラリを同梱するなら、そのライセンスも足す）。
 4. The `THIRD-PARTY-NOTICES.md` shall nicxlive・Boost・stb_image と、同梱したほかのライブラリの著作権の表示とライセンスを載せる。
-5. The この spec shall `deny.toml` と `about.toml` の許可の一覧に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認した）。
+5. The この spec shall `deny.toml` と `about.toml` の許可の一覧に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認した）。`HPND-sell-variant` は、`nicxlive-sys` に限って許可する（2026-12-31 に開発者が承認した）。
 6. When 開発者が全体テストを `-License` 付きで回すとき, the ライセンスの段 shall 緑で終わる。
 7. The `nicxlive-sys` と `nicxlive` の README shall nicxlive・nijilive・Inochi2D の名前と、元の場所の URL を書く。
 8. The `nicxlive` の `license` の欄 shall `MIT` にする。
-9. If ライセンスの検査（`cargo deny check`・`cargo about generate`）が、上の 2 つのほかの、許可の一覧に無いライセンスで止まる, then the この spec の実装 shall 一覧を自分では広げず、ライセンスの名と持ち主を開発者へ示して承認を得る。
+9. If ライセンスの検査（`cargo deny check`・`cargo about generate`）が、上の 3 つのほかの、許可の一覧に無いライセンスで止まる, then the この spec の実装 shall 一覧を自分では広げず、ライセンスの名と持ち主を開発者へ示して承認を得る。
 
 ### Requirement 18: クレートの文書
 **Objective:** As a crates.io からこのクレートを使う人, I want README とクレートの文書だけで使い始められること, so that areka のリポジトリの中を読まなくてよい

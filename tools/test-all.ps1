@@ -4,22 +4,24 @@
 
 .DESCRIPTION
   テストの組（この順に直列）:
-  1. sample fetch: URL の行の検体の取り寄せ（tools/sample-fetch.ps1 を別のプロセスで・通信するのはこの段だけ）。
+  1. sample fetch: URL の行の検体の取り寄せ（tools/sample-fetch.ps1 を別のプロセスで・テストの組で検体とモデルを取り寄せて通信するのはこの段と次の段だけ）。
      失敗したら x64 と i686 のテストの段を skipped (sample fetch failed) として回さない（ほかの段は回す）
-  2. i686 ターゲットの導入（入っていれば何もしない）
-  3. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の areka-shiori-client e2e が spawn／load する
-  4. 今の機械の arch の helper を明示のターゲット（x86_64-pc-windows-msvc か aarch64-pc-windows-msvc）で建てる＝x64 の試験の実際の helper はこの出力を直に指し、最後の段がこれを target\debug へ写す
-  5. 今の機械の arch の偽 DLL（areka-shiori-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
-  6. -Format のときだけ cargo fmt --all で整形する
-  7. build x64 tests: x64 のワークスペース全テストを建てるだけ（cargo test --no-run・-j 4＝ページング不足 os error 1455 の回避）。建て終わるまで検査の組を起こさない
-  8. 検査の組（下の一覧）を、この台本の -ChecksOnly の別のプロセスで裏に起こす
-  9. x64 のワークスペース全テスト（--no-fail-fast・-j 4）。トークの確保のテスト（alloc_talk_*）は 1 プロセスに 1 本ずつしか走らないので、組ごとに別のプロセスで並べて回し、ここで終わりを待つ。
+  2. puppet model fetch: パペットのモデルの取り寄せ（tools/puppet-model-fetch.ps1 を別のプロセスで・CI と同じコマンド）。
+     失敗したら sample fetch の失敗と同じ段を回さない（skipped の理由は puppet model fetch failed）
+  3. i686 ターゲットの導入（入っていれば何もしない）
+  4. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の areka-shiori-client e2e が spawn／load する
+  5. 今の機械の arch の helper を明示のターゲット（x86_64-pc-windows-msvc か aarch64-pc-windows-msvc）で建てる＝x64 の試験の実際の helper はこの出力を直に指し、最後の段がこれを target\debug へ写す
+  6. 今の機械の arch の偽 DLL（areka-shiori-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
+  7. -Format のときだけ cargo fmt --all で整形する
+  8. build x64 tests: x64 のワークスペース全テストを建てるだけ（cargo test --no-run・-j 4＝ページング不足 os error 1455 の回避）。建て終わるまで検査の組を起こさない
+  9. 検査の組（下の一覧）を、この台本の -ChecksOnly の別のプロセスで裏に起こす
+  10. x64 のワークスペース全テスト（--no-fail-fast・-j 4）。トークの確保のテスト（alloc_talk_*）は 1 プロセスに 1 本ずつしか走らないので、組ごとに別のプロセスで並べて回し、ここで終わりを待つ。
      続けて gui tests: 窓を出し、入力を奪いうるテスト（名前が gui_ で始まり #[ignore] が付く）を、1 本ずつ回す
-  10. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
-  11. dola non-windows check: Windows でない target（x86_64-unknown-linux-gnu）の導入と、機能 toml を有効にした dola のコンパイル検査（cargo check・時刻の土台が Windows でない所で通ることを示す）
-  12. i686 でしか走らないテスト（host-32 系）
-  13. wait for checks: 検査の組の終わりを待ち、その記録（target/test-all/checks.log）をここへ写して、段ごとの合否を一覧へ混ぜる
-  14. 最後の段: 明示のターゲットで建てた helper を target\debug\areka-shiori-host.<arch>.exe へ写す（tools/sync-helpers.ps1・x86 と今の機械の arch は必ず・cargo の出力の接尾辞なしの名前には触れない）
+  11. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
+  12. dola non-windows check: Windows でない target（x86_64-unknown-linux-gnu）の導入と、機能 toml を有効にした dola のコンパイル検査（cargo check・時刻の土台が Windows でない所で通ることを示す）
+  13. i686 でしか走らないテスト（host-32 系）
+  14. wait for checks: 検査の組の終わりを待ち、その記録（target/test-all/checks.log）をここへ写して、段ごとの合否を一覧へ混ぜる
+  15. 最後の段: 明示のターゲットで建てた helper を target\debug\areka-shiori-host.<arch>.exe へ写す（tools/sync-helpers.ps1・x86 と今の機械の arch は必ず・cargo の出力の接尾辞なしの名前には触れない）
   検査の組（テストの実行と並べて、この順に直列。優先度を下げ、cargo は 4 並列まで）:
   - cargo fmt --check
   - bindings drift check: 束縛の生成物の食い違いの確かめ（cargo run -p tool-bindings -- --check・生成物が今の指示書どおりか）
@@ -30,6 +32,8 @@
   - 俯瞰の HTML の道具の自分の検査（.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - helper を写す道具の自分の検査（tools/sync-helpers.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - sample fetch check: 取り寄せの段の自分の検査（tools/sample-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  - nicxlive vendor check: 同梱した nicxlive と Boost の照合（tools/nicxlive-vendor.ps1 -Check を別のプロセスで・ネットを使わない）
+  - puppet model fetch check: モデルの取り寄せの道具の自分の検査（tools/puppet-model-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - package check: 梱包の道具の自分の検査（tools/package.ps1 -SelfTest を別のプロセスで・コミット済みの検体を読むだけ・ネットを使わない）
   - store submit check: ストアへ提出する道具の自分の検査（tools/store-submit.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - winget pr check: winget へ PR を出す道具の自分の検査（tools/winget-pr.ps1 -SelfTest を別のプロセスで・ネットを使わない）
@@ -40,7 +44,7 @@
   - app icon check: アプリアイコンの道具の自分の検査（tools/app-icon.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - cursor art check: カーソルの絵の道具の自分の検査（tools/cursor-art.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - perf loop selftest: 性能改善ループの道具の自分の検査（tools/perf/perf-loop.ps1 selftest を別のプロセスで）
-  - -License のときだけ cargo deny check と cargo about generate
+  - -License のときだけ cargo deny check と cargo about generate（clarify の照合に失敗した警告が出たら赤にし、THIRD-PARTY-NOTICES.md は書き換えない）
   i686 のテストは検査の組へ移さない（x64 のテストが起こしている最中の helper の exe を建て直しうる）。
   段が赤でも止めずに最後まで回し、段ごとの合否を一覧にして、1 つでも赤なら終了コード 1 で終わる。
   一覧には検査したコミットと、始めた時点の未コミットの変更の件数も出す（「直近の緑」で再実行を省けるかの証拠）。
@@ -74,10 +78,10 @@ function Step([string]$Name, [scriptblock]$Command) {
     $results[$Name] = [pscustomobject]@{ Code = $LASTEXITCODE; Seconds = [int]$sw.Elapsed.TotalSeconds }
 }
 
-# cargo test を回す段だけ: 取り寄せの段が赤なら回さず skipped として載せる（Code = $null）
+# cargo test を回す段だけ: 取り寄せの段のどちらかが赤なら回さず skipped として載せる（Code = $null）
 function TestStep([string]$Name, [scriptblock]$Command) {
     if ($fetchFailed) {
-        Write-Host "`n==> $Name skipped (sample fetch failed)" -ForegroundColor Yellow
+        Write-Host "`n==> $Name skipped ($fetchFailed failed)" -ForegroundColor Yellow
         $results[$Name] = [pscustomobject]@{ Code = $null; Seconds = 0 }
         return
     }
@@ -110,6 +114,8 @@ if ($ChecksOnly) {
     Step 'roadmap overview check' { pwsh -NoProfile -File .claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest }
     Step 'helper sync check' { pwsh -NoProfile -File tools/sync-helpers.ps1 -SelfTest }
     Step 'sample fetch check' { pwsh -NoProfile -File tools/sample-fetch.ps1 -SelfTest }
+    Step 'nicxlive vendor check' { pwsh -NoProfile -File tools/nicxlive-vendor.ps1 -Check }
+    Step 'puppet model fetch check' { pwsh -NoProfile -File tools/puppet-model-fetch.ps1 -SelfTest }
     Step 'package check' { pwsh -NoProfile -File tools/package.ps1 -SelfTest }
     Step 'store submit check' { pwsh -NoProfile -File tools/store-submit.ps1 -SelfTest }
     Step 'winget pr check' { pwsh -NoProfile -File tools/winget-pr.ps1 -SelfTest }
@@ -125,7 +131,10 @@ if ($ChecksOnly) {
         # cargo about は CRLF で書く。版管理の写しは LF で、areka.exe に埋め込むので、LF に直してから、違うときだけ置く
         Step 'cargo about generate' {
             $null = New-Item -ItemType Directory -Force target/test-all
-            cargo about generate --workspace about.hbs -o target/test-all/notices.md
+            $log = cargo about generate --workspace about.hbs -o target/test-all/notices.md 2>&1
+            $log | ForEach-Object { Write-Host "$_" }
+            # clarify の SHA-256 が合わなくても cargo about は終了コード 0 で、そのファイルの表示が黙って消える
+            if ($log -match 'failed to validate') { $global:LASTEXITCODE = 1 }
             if ($LASTEXITCODE -eq 0) {
                 $new = [IO.File]::ReadAllText("$PWD/target/test-all/notices.md").Replace("`r`n", "`n")
                 if ($new -cne [IO.File]::ReadAllText("$PWD/THIRD-PARTY-NOTICES.md")) {
@@ -139,7 +148,9 @@ if ($ChecksOnly) {
 }
 else {
     Step 'sample fetch' { pwsh -NoProfile -File tools/sample-fetch.ps1 }
-    $fetchFailed = $results['sample fetch'].Code -ne 0
+    Step 'puppet model fetch' { pwsh -NoProfile -File tools/puppet-model-fetch.ps1 }
+    # 赤になった取り寄せの段の名前（空なら両方緑）
+    $fetchFailed = @('sample fetch', 'puppet model fetch' | Where-Object { $results[$_].Code -ne 0 }) -join ', '
     Step 'add i686 target' { rustup target add $i686 }
     Step 'build i686 artifacts' { cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 --target $i686 }
     Step 'build host-arch helper' { cargo build -p areka-shiori-host --target $hostTarget }
@@ -208,7 +219,7 @@ Write-Host "`n==== $(if ($ChecksOnly) { 'check ' })results (commit $head, uncomm
 $failed = 0
 foreach ($name in $results.Keys) {
     $r = $results[$name]
-    if ($null -eq $r.Code) { Write-Host "SKIP  $name (skipped (sample fetch failed))" -ForegroundColor Yellow; continue }
+    if ($null -eq $r.Code) { Write-Host "SKIP  $name (skipped ($fetchFailed failed))" -ForegroundColor Yellow; continue }
     $ok = $r.Code -eq 0
     if (-not $ok) { $failed++ }
     Write-Host ('{0}  {1} ({2} s, exit code {3})' -f ($(if ($ok) { 'OK  ' } else { 'FAIL' }), $name, $r.Seconds, $r.Code)) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })

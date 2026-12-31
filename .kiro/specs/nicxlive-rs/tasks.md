@@ -391,8 +391,9 @@
 - [ ] 8. ライセンス・公開の段・全体テストへ 2 クレートを足す
 - [ ] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
   - `crates/nicxlive-sys/licenses/` に、nicxlive の `LICENSE`（BSD-2-Clause・Inochi2D Project と nijigenerate Project の著作権の表示）・Boost の `LICENSE_1_0.txt`・stb_image の表示・上流の imagefmt の `LICENSE`・上流の `core/licenses/` の 16 ファイルを置き、包みの `include` に入れる
-  - `license` の欄が、`nicxlive-sys` は `MIT AND BSD-2-Clause AND BSL-1.0`、`nicxlive` は `MIT` である
+  - `license` の欄が、`nicxlive-sys` は `MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant`、`nicxlive` は `MIT` である
   - 許可の一覧の 2 つは 2.1 で足してある。`about.toml` の `clarify` で、`nicxlive-sys` のライセンスのファイルと SHA-256 を指す
+  - 2026-12-31 に開発者が承認した追加: Hewlett-Packard と Silicon Graphics の許諾文・mir-algorithm の `LICENSE` と `NOTICE` と Apache-2.0 の全文・FGHJ の著作権の表示を `licenses/` に足し、`THIRD-PARTY-NOTICES.md` に載せる。`HPND-sell-variant` は `nicxlive-sys` に限って許可する（`deny.toml` の `exceptions` と `about.toml` のクレートごとの `accepted`）
   - `cargo deny check` が緑になる。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
   - `cargo about generate` で `THIRD-PARTY-NOTICES.md` を作り直す。「Inochi2D Project」「nijigenerate Project」「Boost Software License」「stb_image」の字が載る。載らなければ、`about.hbs` に同梱物の固定の節を足して作り直す
   - 場所: Windows の PC（全体テストと同じ道具 `cargo-deny`・`cargo-about` を使う）
@@ -410,7 +411,7 @@
   - _Dispatch: mechanical — 今の一覧と較正の見本に 2 つを足す_
   - _Requirements: 2.4, 2.6, 2.7, 14.9, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 16.8_
 
-- [ ] 8.3 全体テストに、モデルの取り寄せと 2 つの検査を足す
+- [x] 8.3 全体テストに、モデルの取り寄せと 2 つの検査を足す
   - `tools/test-all.ps1` に、段 `puppet model fetch` を `sample fetch` の直後に足す。取り寄せが赤のときは、`sample fetch` が赤のときと同じ段を回さない。CI と同じコマンド（`pwsh -NoProfile -File tools/puppet-model-fetch.ps1`）を使う
   - 検査の組に `nicxlive vendor check`（同梱の照合・ネットを使わない）と `puppet model fetch check`（取り寄せの道具の `-SelfTest`）を足す。冒頭の説明の段の一覧も直す
   - 検査の組だけの形（`tools/test-all.ps1 -ChecksOnly -License`）が緑になる: 足した 2 つの検査・公開前の確認（5 つのクレート・ネットを使わない）・`cargo deny check`・`cargo about generate`（`THIRD-PARTY-NOTICES.md` に差が出ない）
@@ -674,11 +675,16 @@
   - 読み取れること: areka の `[profile.release]` は `opt-level = 'z'` なので、配布物では nicxlive の C++ も `/O1` になる。1 体では `/O2` のほうが 1 割ほど速いが、2 体では差がはっきりしない。C++ だけを `/O2` に上げる直しは要らない（測った設定は Rust も一緒に上げている）。
   - 2 体の合計は 1 体の 2 倍を超える（1 体 4.1 に対して 13.7）。原因は調べていない。中央値は 60 fps の 16.7 ミリ秒に収まるが、95% の値（19.8）は描く前から超える。絵を描く spec（`puppet-d3d11-draw`・`puppet-shell`）で、2 体のときの時間を早めに測る。
   - 手がかり（コードを読んだだけ・未計測）: 変形の共有バッファは全部の Puppet で 1 つで（`core/render/shared_deform_buffer.cpp` 175〜184 行）、描くたびに全体を写す（`core/render/backend_queue.cpp` 76〜78 行）。2 体なら写す量は 4 倍になる。ただしこれは取り出しの時間に入り、増えた分の大半を占める Tick の説明にはならない。
-- **8.1 ライセンス（裁定待ち）**: 全文 20 個・`about.toml` の `clarify`・`THIRD-PARTY-NOTICES.md` は入れた。`cargo deny check` は緑、レビュー承認。同梱物に、今の `license` の欄（`MIT AND BSD-2-Clause AND BSL-1.0`）に無い物が 3 つ見つかり、開発者の裁定を待つ。
+- **8.1 ライセンス**: 全文 20 個・`about.toml` の `clarify`・`THIRD-PARTY-NOTICES.md` は入れた。`cargo deny check` は緑、レビュー承認。同梱物に、今の `license` の欄（`MIT AND BSD-2-Clause AND BSL-1.0`）に無い物が 3 つ見つかった。2026-12-31 に開発者が、許諾文と表示を足し、`license` の欄に 3 つの名前を足し、`HPND-sell-variant` を `nicxlive-sys` に限って許可することを承認した。
   - Boost の `multi_index/detail/ord_index_{impl,node,ops}.hpp`（組み込まれる）と `detail/{algorithm,binary_search}.hpp`（包みに入るだけ）に、Hewlett-Packard（1994）と Silicon Graphics（1996〜1997）の許諾文が在る。SPDX の名前でいちばん近いのは `HPND-sell-variant` で、許可の一覧に無い。
   - `core/compat/default_random.cpp` の MT19937 は BSD-3-Clause（Makoto Matsumoto・Takuji Nishimura）。全文は入れてある。許可の一覧には在る。
-  - `core/serde_source_exceptions.hpp` は「Source: mir-algorithm 3.22.4 and FGHJ 1.0.2 (MIT)」と書くが、全文も著作権者も同梱されていない。公開元では、mir-algorithm 3.22.4 は Apache-2.0（Ilia Ki・Kaleidic Associates Advisory Limited・Symmetry Investments、2020）、FGHJ 1.0.2 は登録所の記載で BSL-1.0（Tamedia Digital、2016。公開元は `Inochi2D/fghj`）で、どちらも MIT ではない。
+  - `core/serde_source_exceptions.hpp` は「Source: mir-algorithm 3.22.4 and FGHJ 1.0.2 (MIT)」と書くが、全文も著作権者も同梱されていない。公開元では、mir-algorithm 3.22.4 は Apache-2.0（Ilia Ki・Kaleidic Associates Advisory Limited・Symmetry Investments、2020）、FGHJ 1.0.2 は `LICENSE.md` と `dub.sdl` が BSL-1.0（Tamedia Digital、2016。公開元は `Inochi2D/fghj`）で、全文は Boost の `LICENSE_1_0.txt` と同じ。ただし FGHJ の `source/fghj/jsonparser.d` の見出しは「License: MIT」「Tamedia Digital, 2016-2017」と書く。BSL-1.0 として載せる（MIT も許可済みで、`license` の欄に在る）。
+  - 取り寄せた文書は `target/m81-licenses/` に在る。包みに入るだけで組み込まれない `iterator/shared_container_iterator.hpp`（Ronald Garcia 2002）は、許諾文がヘッダー自身に在るので足さない。
   - `clarify` の SHA-256 が合わないと、`cargo about` は警告だけで終了コード 0 になり、stb_image の表示が消える。8.3 で、この警告が出たら段を赤にする。
   - `licenses/` と `vendor/` が同じことを見る検査は無い。同梱物を新しくするときは、手で写し直す（9.1 の手順に書く）。
 - **8.2 公開前の確認**: 5 つのクレートで、引数なしと `-Verify` が緑（crates.io へは何も出していない）。圧縮後の大きさは `nicxlive-sys` が 2,510,451 バイト（2,962 ファイル）、`nicxlive` が 44,610 バイト（22 ファイル）で、テスト用のモデルは入らない。`-Verify` は手元で約 13 分（`CARGO_BUILD_JOBS=4`）。
   - 9.3 への申し送り: ⑴ 最初の公開の前にリリースすると、`-Pending` が `nicxlive-sys has no version on crates.io yet` で止まり、5 つとも上がらない。止まるのはタグと GitHub Release が公開された後である。`release` スキルの手順に、タグを打つ前に 5 つとも crates.io に版が在ることを見る段を足す。⑵ この誤りの文は「fallback procedure in the guide」へ案内するので、手順書のそこから最初の公開の節へつなぐ。⑶ `-Verify` が 10 分を超えるので、`release` の段 3.4 と手順書に、裏で走らせると書く。
+- **8.3 全体テスト**: 机を取って `tools/test-all.ps1 -ChecksOnly -License` を 1 回回し、検査 23 段が緑（`THIRD-PARTY-NOTICES.md` に差なし）。取り寄せの段を含む通しの 1 回は `/kiro-complete` に残す（full suite: left to /kiro-complete）。`cargo about` の警告 `failed to validate` が出ると段が赤になる（警告の文は cargo-about 0.9.3 で確かめた。文が変わると効かない）。
+  - 9.3 への申し送り: `.claude/skills/release/procedure.md` の 3.1 の表は、`areka` が使わないクレートの差なら「検査の組 ＋ `cargo test -p {クレート}`」だけを回す。`nicxlive` はその前に `tools/puppet-model-fetch.ps1` が要る、と 1 行足す。
+  - 9.4 への申し送り: `.kiro/steering/tech.md` の 138 行（通信するのは `sample fetch` だけ）・139 行（`skipped (sample fetch failed)` だけ・段と検査の一覧）・153 行（`package check` の位置）が古い。
+  - 9.5 への申し送り: `.claude/skills/kiro-complete/SKILL.md` の 438〜439 行（段の一覧・公開前の確認が 3 クレートのまま）が古い。

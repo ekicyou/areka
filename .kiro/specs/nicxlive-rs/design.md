@@ -202,7 +202,7 @@ M1 と M2 が外れると spec が止まるか shim の作りが変わる。ほ�
 
 ```
 crates/nicxlive-sys/
-├── Cargo.toml                  # links = "nicxlive"・license = "MIT AND BSD-2-Clause AND BSL-1.0"・include の一覧
+├── Cargo.toml                  # links = "nicxlive"・license = "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant"・include の一覧
 ├── README.md                   # 英語。役割・前提の道具・対応する的・固定したコミット・コミットを上げる手順
 ├── LICENSE-MIT
 ├── build.rs                    # C++ のビルドとリンクの届け出。DOCS_RS のときは何もしない
@@ -1113,8 +1113,9 @@ pub enum Error {
 **Responsibilities & Constraints**
 
 - `crates/nicxlive-sys/licenses/` に置く物: nicxlive の `LICENSE`（BSD-2-Clause・Copyright (c) 2020, Inochi2D Project／Copyright (c) 2024, nijigenerate Project）・Boost の `LICENSE_1_0.txt`・stb_image の表示・上流の `core/imagefmt/LICENSE.imagefmt`（BSD-2-Clause）・上流の `core/licenses/` の 16 ファイル（D の実行時と Phobos から写した部分＝BSL-1.0 が 14、inmath＝MIT、nijilive＝BSD-2-Clause）。
-- `license` の欄: `nicxlive-sys` は `MIT AND BSD-2-Clause AND BSL-1.0`、`nicxlive` は `MIT`。zlib は cargo の依存（`libz-sys`）で引くので、式に足さない。
-- `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す。足すのは、依存を足すタスク（2.1）で行う。
+- `license` の欄: `nicxlive-sys` は `MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant`（足した 3 つの持ち主は次の項目）、`nicxlive` は `MIT`。zlib は cargo の依存（`libz-sys`）で引くので、式に足さない。
+- `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す。足すのは、依存を足すタスク（2.1）で行う。`HPND-sell-variant` は、`deny.toml` の `exceptions` と `about.toml` の `[nicxlive-sys] accepted` に書き、`nicxlive-sys` に限って許可する（全体の一覧は広げない）。
+- 上流の `core/licenses/` に全文の無い物と、今の式に名前の無かった物: Boost の `multi_index/detail/ord_index_{impl,node,ops}.hpp` と `detail/{algorithm,binary_search}.hpp`（Hewlett-Packard 1994・Silicon Graphics 1996〜1997。`HPND-sell-variant` にいちばん近い）、`core/compat/default_random.cpp`（Makoto Matsumoto・Takuji Nishimura。BSD-3-Clause）、`core/serde_source_exceptions.hpp` ほかの元である mir-algorithm 3.22.4（Apache-2.0・Ilia Ki, Kaleidic Associates Advisory Limited, Symmetry Investments）と FGHJ 1.0.2（BSL-1.0・Tamedia Digital）。許諾文と著作権の表示を `licenses/` に置き、`THIRD-PARTY-NOTICES.md` にも載せる。
 - `about.toml` の `clarify` で、`nicxlive-sys` のライセンスのファイル（`licenses/` の下）と SHA-256 を指す。作り直した `THIRD-PARTY-NOTICES.md` に「Inochi2D Project」「nijigenerate Project」「Boost Software License」「stb_image」の字が在ることを、実装のタスクで確かめる。載らなければ、`about.hbs` に同梱物の固定の節を足す。
 - 検査がこの 2 つのほかのライセンスで止まったら、一覧を広げずに、ライセンスの名と持ち主を開発者へ示す。
 
