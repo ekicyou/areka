@@ -10,9 +10,11 @@ use wintf::ecs::{Arrangement, GraphicsCore, Visual, VisualDrawContent};
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
 use crate::bindings::ID2D1DeviceContext;
 use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, GlyphRunContent, HighlightPaint, RegionTransform,
-    Resident, ResidentContent, TextEffects,
+    ChoiceLineContent, ChoiceRowSegment, GlyphRunContent, RegionTransform, Resident,
+    ResidentContent, TextEffects,
 };
+use crate::choice::test_support::filled;
+use crate::color::ChoicePaint;
 use crate::layout::PositionedGlyph;
 use crate::look::StyleId;
 use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame, scroll_out_opacity};
@@ -693,19 +695,18 @@ fn varying_spec(kind: Kind, frame: usize) -> LineSpec {
             let ResidentContent::GlyphRun(run) = resident.content.clone() else {
                 unreachable!()
             };
-            let hovered = frame.is_multiple_of(2);
+            let paint = match frame.is_multiple_of(2) {
+                true => filled((0, 0, 255), (255, 255, 255)),
+                false => ChoicePaint::default(),
+            };
             resident.content = ResidentContent::Choice(ChoiceLineContent {
                 run,
                 segments: vec![ChoiceRowSegment {
                     ordinal: 0,
                     inline_range: (0.0, 30.0),
+                    paint,
                 }]
                 .into(),
-                hovered: hovered.then_some(0),
-                highlight: hovered.then_some(HighlightPaint {
-                    fill: (0, 0, 255),
-                    text: (255, 255, 255),
-                }),
                 band_extent: LINE_PX as f32,
                 band_offset: 0.0,
             });

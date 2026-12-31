@@ -630,6 +630,7 @@ impl Bench {
         let piece = |rect: D2D_RECT_F, transform: Matrix3x2, brush: ID2D1Brush| LinePiece {
             mark: (brush.cast::<IUnknown>().ok() == Some(marker_id.clone())).then_some(0),
             before: ReplacedEffect::None,
+            pen: None,
             rect,
             transform,
             brush,

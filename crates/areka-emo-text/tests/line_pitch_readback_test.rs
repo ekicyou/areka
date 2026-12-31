@@ -93,6 +93,9 @@ cursor.style,square
 cursor.brush.color.r,105
 cursor.brush.color.g,25
 cursor.brush.color.b,25
+cursor.pen.color.r,105
+cursor.pen.color.g,25
+cursor.pen.color.b,25
 cursor.font.color.r,255
 cursor.font.color.g,255
 cursor.font.color.b,255
@@ -423,6 +426,7 @@ fn hover_band_centers_in_the_line_box_and_contains_choice_ink() {
                 line_top: (ordinal as u32) * (PITCH_28 as u32) * 2,
                 height: PITCH_28 as u32,
                 offset: BAND_OFFSET_28,
+                frame: 0,
             },
         );
     }

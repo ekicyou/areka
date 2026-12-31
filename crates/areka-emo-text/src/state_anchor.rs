@@ -23,6 +23,7 @@
 //! 下見の空回しの写しは記録を 1 件も出さない（本番の適用が出す・二重にしない）。
 
 use super::{ActorTextState, ChoiceSpan, SpanKind, TextLayerState};
+use crate::color::ChoiceMarkerOverride;
 use crate::place::PlaceKey;
 use dola::cue::ActorKey;
 
@@ -41,6 +42,7 @@ impl ActorTextState {
             label: String::new(),
             references: references.to_vec(),
             glyph_range: now..now,
+            marker: ChoiceMarkerOverride::default(),
         });
         self.anchor_open = Some(ordinal);
     }

@@ -236,6 +236,7 @@ fn choice_cue_appends_glyphs_and_records_nonempty_span() {
             label: "はい".into(),
             references: vec!["r0".into(), "r1".into()],
             glyph_range: 0..2,
+            marker: Default::default(),
         }]
     );
     // reveal も Text と同じ時刻式で拡張される（duration=2×250ms → interval=250ms）。
@@ -301,6 +302,7 @@ fn empty_choice_text_warns_and_records_empty_range_no_glyphs() {
             label: "".into(),
             references: vec![],
             glyph_range: 1..1,
+            marker: Default::default(),
         }]
     );
     assert_eq!(counts.warn, 1);

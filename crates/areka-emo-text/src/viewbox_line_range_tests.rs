@@ -210,7 +210,7 @@ fn same_input_gives_the_same_key_and_each_input_changes_it() {
     assert_eq!(key, LineKey::new(3, &base, 1.5));
     assert_ne!(key, LineKey::new(4, &base, 1.5), "行の番号");
     assert_ne!(key, LineKey::new(3, &base, 2.0), "k");
-    let hovered = choice_resident("はい", 12.0, &[], Some(0));
+    let hovered = choice_resident("はい", 12.0, &[], Some((105, 25, 25)));
     assert_ne!(key, LineKey::new(3, &hovered, 1.5), "ホバー");
     let moved = choice_resident("はい", 24.0, &[], None);
     assert_ne!(key, LineKey::new(3, &moved, 1.5), "原点");

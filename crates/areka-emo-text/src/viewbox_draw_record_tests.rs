@@ -32,9 +32,8 @@ use super::test_support::{
 };
 use super::underline::{has_bitmap_formats, has_unproven_formats};
 use crate::actor::test_support::physical;
-use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
-};
+use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
+use crate::choice::test_support::filled;
 use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::inline_marker::{InlineMarkerLook, MARKER_GLYPH};
 use crate::layout::WrapPlan;
@@ -696,13 +695,9 @@ fn numeric_colors_read_back_as_their_srgb_value_in_both_modes() {
         segments: vec![ChoiceRowSegment {
             ordinal: 0,
             inline_range: hovered,
+            paint: filled(GRAY, GRAY),
         }]
         .into(),
-        hovered: Some(0),
-        highlight: Some(HighlightPaint {
-            fill: GRAY,
-            text: GRAY,
-        }),
         band_extent: run.size.1,
         band_offset: 0.0,
     });

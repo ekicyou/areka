@@ -290,6 +290,7 @@ fn choice_over_one_emoji_is_one_advance_wide() {
                 label: String::new(),
                 references: vec![],
                 glyph_range: 1..2,
+                marker: Default::default(),
             }];
             let segs = annotate_lines(&lines, &spans);
             assert_eq!(segs.len(), 1, "{mode:?} {form:?}");
