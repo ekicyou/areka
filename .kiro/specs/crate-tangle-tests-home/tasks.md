@@ -165,7 +165,7 @@
   - _Dispatch: standard — 親と子で支えの置き場が違う組を移す_
   - _Requirements: 1.3, 1.7, 2.8, 3.6, 3.8_
 
-- [ ] 7.5 位置の記憶を起動へ通す 13 本を、`boot_seam` の隣へ移す
+- [x] 7.5 位置の記憶を起動へ通す 13 本を、`boot_seam` の隣へ移す
   - 最小のゴーストを作る支え `MinimalGhost` も移し、areka-session のテストの条件の下に置く
   - 完了の形: 13 本が areka-session で通り、`MinimalGhost` が外へ公開されていない
   - _Dispatch: mechanical — 対応表どおりの引っ越しと、隣のファイルからの宣言_

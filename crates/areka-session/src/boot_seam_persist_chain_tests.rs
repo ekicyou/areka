@@ -1,16 +1,18 @@
 //! 並べ直しから記憶までを通すテスト。
 //!
 //! 窓の一式と記憶の送り口は `areka_runtime::frame::persist_test_support`、最小のゴーストは
-//! `frame_chain_finalize_persist_test_support.rs` から取る。
+//! `boot_seam_persist_chain_test_support.rs` から取る。
 
-use super::chain_finalize_persist_test_support::MinimalGhost;
-use super::test_support::{PerTargetSizes, pos_of, size_of};
-use super::*;
+use super::persist_chain_test_support::MinimalGhost;
 use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_placement::spawn::GhostWindows;
+use areka_runtime::frame::drain_resnap::test_support::{finalize_chain_once_with, resnap_with};
 use areka_runtime::frame::persist_test_support::{
     PREP_SIZES, PersistStore, SHOWN_SIZES, persist_world, prep_placements, shown_sizes,
     spawn_shown, work_area_snapshot,
 };
+use areka_runtime::frame::test_support::{PerTargetSizes, pos_of, size_of};
+use bevy_ecs::world::World;
 
 use std::collections::HashMap;
 
@@ -32,7 +34,7 @@ use wintf::ecs::window::drain_window_pos_commands;
 fn support_wired_world_delivers_positions_to_store() {
     let ghost = MinimalGhost::plant("support-check");
     let store = PersistStore::real(&ghost.ghost_master());
-    let (placements, restored, _) = areka_session::boot_seam::restore_merged_placements(
+    let (placements, restored, _) = crate::boot_seam::restore_merged_placements(
         ghost.root(),
         prep_placements(),
         &work_area_snapshot(),
@@ -73,7 +75,7 @@ fn support_wired_world_delivers_positions_to_store() {
     }
     store.finish();
     // 実物のファイルは、起動の準備の関数が読む置き場と同じ（再起動のテストの前提）。
-    let (_, restored, _) = areka_session::boot_seam::restore_merged_placements(
+    let (_, restored, _) = crate::boot_seam::restore_merged_placements(
         ghost.root(),
         prep_placements(),
         &work_area_snapshot(),
@@ -102,9 +104,9 @@ fn booted(store: &PersistStore, shown: &PerTargetSizes) -> (World, GhostWindows,
     (world, gw, ghost)
 }
 
-/// 起動の準備の関数（`areka_session::boot_seam::restore_merged_placements`）が返した配置。記憶が無いことを確かめる。
+/// 起動の準備の関数（`crate::boot_seam::restore_merged_placements`）が返した配置。記憶が無いことを確かめる。
 fn unremembered_placements(ghost: &MinimalGhost) -> Vec<ScopePlacement> {
-    let (placements, restored, _) = areka_session::boot_seam::restore_merged_placements(
+    let (placements, restored, _) = crate::boot_seam::restore_merged_placements(
         ghost.root(),
         prep_placements(),
         &work_area_snapshot(),

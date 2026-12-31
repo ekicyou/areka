@@ -1,20 +1,20 @@
 //! 再起動して前回の並びに立つことを決定論のテストで固定する。
 //!
 //! 窓の一式と記憶の送り口は `areka_runtime::frame::persist_test_support`、最小のゴーストは
-//! `frame_chain_finalize_persist_test_support.rs` から取る。
+//! `boot_seam_persist_chain_test_support.rs` から取る。
 //!
 //! 1 回目も 2 回目も、窓は準備のときの幅（`PREP_SIZES`）で作り、それと違う幅の絵
 //! （`SHOWN_SIZES`）を出して置き直し（再スナップ）を回してから並べ直しを回す。同じ幅のまま
 //! 組むと、書くとき・戻すとき・中央を保って付け替えるときの計算を通らずに緑になる。
 
-use super::chain_finalize_persist_test_support::MinimalGhost;
-use super::test_support::pos_of;
-use super::*;
+use super::persist_chain_test_support::MinimalGhost;
 use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_runtime::frame::drain_resnap::test_support::finalize_chain_once_with;
 use areka_runtime::frame::persist_test_support::{
     PersistStore, boot_remembered, persist_world, prep_placements, shown_sizes, spawn_shown,
     work_area_snapshot,
 };
+use areka_runtime::frame::test_support::pos_of;
 
 use std::time::Instant;
 
@@ -39,7 +39,7 @@ const DRAG_DX: i32 = 300;
 /// 時間が経った」ことを決定論で置き換えるもので、UI の側の閉じる処理の代わりではない。
 fn first_run(ghost: &MinimalGhost, drag: bool) -> [Point; 2] {
     let store = PersistStore::real(&ghost.ghost_master());
-    let (placements, restored, _) = areka_session::boot_seam::restore_merged_placements(
+    let (placements, restored, _) = crate::boot_seam::restore_merged_placements(
         ghost.root(),
         prep_placements(),
         &work_area_snapshot(),
@@ -107,7 +107,7 @@ fn first_run(ghost: &MinimalGhost, drag: bool) -> [Point; 2] {
 /// 記憶が同じことももここで確かめる。
 fn second_run(ghost: &MinimalGhost) -> [Point; 2] {
     let store = PersistStore::real(&ghost.ghost_master());
-    let (placements, restored, _) = areka_session::boot_seam::restore_merged_placements(
+    let (placements, restored, _) = crate::boot_seam::restore_merged_placements(
         ghost.root(),
         prep_placements(),
         &work_area_snapshot(),
