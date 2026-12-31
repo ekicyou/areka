@@ -288,3 +288,89 @@
 6. **要件 12.1 と、`element-keyframe-motion` の要件 12.3**: 同 spec は、動きの値を理由に、見えている間の余白を変えない。仮 5 は台本の分だけこれを外す。例外だと書いておく。
 7. **要件 4.8・8.1・8.6**: 消える時に、出し直しの印と、実行系だけを降ろす時（`\![reload,shiori]`）が載っていない。後者は、動きを続けるか、流れの印だけ外すかを書くとよい。
 8. **Adjacent の「待ちの解け方の決まりをそろえる」**: 隠れたときの決まりは `anim-script-control` と違う。「必ず 1 回だけ解く仕組みをそろえる」が実際に近い。
+
+---
+
+# 設計の段で決めた事（2026-12-31）
+
+- 調べ方: 複雑な結合として、コードと隣の 3 本の設計（`element-keyframe-motion`・`anim-script-control`・`talk-fast-forward`）と `check-script-arg-checks` の設計を読んだ。外の依存は足さないので、外の資料は調べていない。ビルドもテストも実機の確かめもしていない。
+- 使った手引き: `kiro-spec-design` の規則（設計の原則・統合・見直しの関門）と `japanese-writing`。
+- 上の 1〜8 章（ギャップ分析）は変えていない。パスは `crates/` からの相対で書く。
+
+## 9. 6 章「設計で調べる項目」の答え
+
+| # | 問い | 答え | 根拠 |
+|---|---|---|---|
+| 1 | 着せ替えも seriko の線の前に並ぶか。`\s` を seriko が遅らせる場面が在るか | 並ぶ。遅らせる場面は無い。`\s` も着せ替えも、合図を受けた処理の中でその場で表示の指令を出す | `areka-seriko/src/actor.rs:705-737`（`show_shell`）・`actor_bind.rs:142-145` |
+| 2 | 組を閉じるまでの間に、差し替えや別のスコープの表示が追い越してよいか | 追い越させない。閉じの届いていない開きから後ろを全部溜める。線の順の約束が残り、差し替えの合図と面の指令の順も変わらない。溜めるのは 500 ミリ秒まで | `areka-runtime/src/frame/drain_resnap.rs:170-203` |
+| 3 | `clipping` を 4 つの変数でそろえて動かせるか。`default` に着いた後の扱い | 動かせる。`DirectRequest` は的を何個でも持ち、長さと形は 1 つである。軸ごとに「元の値の割合」と成分の変数を持ち、1 つの頼みで一緒に動かす。終わった軸が「元の値の割合 1・成分 0」なら、片付けの時に軸を消す | `dola/src/runtime/types.rs:93-111`・`facade_direct.rs:25-80` |
+| 4 | 無作為の間で、終わりの時刻を遅れなく取り出す口 | dola に `keyframe_end` を足す。決まっていれば終わりの時刻、決まっていなければ今の周回の終わりを答える。自然に終わった時刻は変数ごとに控える | `dola/src/runtime/instance_manager/mod.rs:67-95` |
+| 5 | `arm_wake_at` は、窓が全部隠れているときも相を走らせるか | 走らせる見込み（`TickWaker::wake_at` は「その時刻の後の最初の画面更新で tick を回させる」）。コードだけでは確かめきれないので、実機で最初に測る（設計の S2） | `wintf/src/ecs/world/tick_waker.rs:43-48`・`areka-runtime/src/frame/scale_text.rs:58-71` |
+| 6 | 台本の余白に `motion/margin.rs` をどこまで使えるか | 歩き方はそのまま使う。相手と軸ごとの値の範囲（`ScriptSpans`）を入力に足し、名前の合う相手とサーフェス自身に、シェルの側の範囲の後から重ねる | `element-keyframe-motion` の設計「span と margin」 |
+| 7 | `compile.rs`（922）と `drain_resnap.rs`（976） | `compile.rs` は、判定の 1 行を関数の呼び出しに替えるだけで行数は増えない。`drain_resnap.rs` には 8 行以内を足し、新しい物は `frame/script_motion_batch.rs` に置く。`element-keyframe-motion` が畳みを `drain_fold.rs` へ移した後は 885 行である | 設計「File Structure Plan」 |
+
+## 10. 7 章「設計で決められる物」の答え
+
+| # | 項目 | 決め |
+|---|---|---|
+| 9 | 同じ時刻の組の作り方と、閉じないときの上限 | 3.1 の案イを直した。印は組み立てでなく受け口が置く。開きは先渡し（`CueSink::preview`）から求め、閉じは「次の合図の時刻が違う」「配り終えた知らせ」「受け口が落ちる」で送る。命令そのものは別の線で運び、UI が閉じを読んだフレームで当てる。上限は 500 ミリ秒 |
+| 10 | 札を `ReleaseGuard` にそろえる手順 | 先に着地した側が `anim-script-control` の設計の形で作る。この spec は `SerikoGate` を使わず、自分の受け口が `ReleaseGuard::new` を呼ぶ。区切りと札の一致は `holds_for_release` の 1 つの関数で決める |
+| 11 | 見え方と別に待ちを解く処理の置き場と、起床の預け方 | キーフレームの相の頭。装着・見えているか・シェルの動きの有無より前に回す。待っている変化の終わり（か周回の終わり）に `arm_wake_at` を預ける |
+| 12 | 台帳の広げ方と、書いたシェルの番号 | 案 C。`ShellMotions` のスコープの台帳に `ScriptMotions` を持たせ、流れ・札・線は `areka-runtime` の `ScriptMotionDesk` に置く。`ElementKeyframes`・`AnimationKeyframes`・`SurfaceKeyframes` に `written_by` を足す |
+| 13 | 流れの印の型と、dola の印への割り当て。実行系だけを降ろすときの片付け | 変化ごとの通し番号 `ChangeId` を dola の印にし、UI の側の表が番号から `Option<FlowId>` を引く（`talk-fast-forward` の決定 4 と同じ形）。実行系だけを降ろした後は、`forget_stopped_flows` が印を外して札を落とす |
+| 14 | 飛ばす合図と命令の順 | 飛ばす合図は、命令と同じ線の項目にする。項目は後に着地した側が足す。この spec は UI の側の口 `conclude(hit, at)` と、中断からの呼び出しを作る |
+| 15 | 検出の点と表の行、第 1 引数の大文字と小文字 | 表に 3 行。`consumer_of` が、`keyframe` の選別子を小文字にして引く。引数の誤りは `check-script-arg-checks` の `ArgFaults` へ写す。流れで当てる表は名前だけの 2 行なので、大文字と小文字の手当ては要らない |
+| 16 | 合成シェルで、同じ名前のシェルの側の動きが 2 つ当たる相手 | 定義の名前の綴りで決め、両方を止める・隠す（設計の未決の問い 3） |
+
+## 11. 同じ時刻の組: 案の比べ直し
+
+3.1 の 4 つの案に、設計で 2 つを足して比べた。
+
+| 案 | 相手を正しく探す | 割れて見せない | 後ろの `\s` | 使わない台本への影響 | 弱い所 |
+|---|---|---|---|---|---|
+| イ. 組み立てが印の合図を置く | ○ | ○ | ○ | 無い | 合図の数が変わる。中断位置・先渡しを読む受け口・厳しい検査の控えの順が、3 つの命令の在る台本だけ変わる。`compile.rs` が 1,000 行に近い |
+| オ. 受け口が、先渡しと `holds_for_release` だけで組を決める | ○ | △ | ○ | 無い | 同じ時刻の合図の間に `\x` や選択待ちが在ると、閉じが来ない。区切りの種類は、ほかの spec が増やす |
+| カ. 受け口が、先渡しで開き、再生の「配り終えた知らせ」で閉じる（採った） | ○ | ○ | ○ | 既定が何もしない関数の呼び出しが増えるだけ | dola の `CueSink` と、`areka-sakura` の `Playback::advance` に手が入る |
+
+カを採った理由: 止まった事実を知っているのは再生だけである。受け口が区切りの種類を数える形は、種類が増えるたびに漏れる。組み立ての印は、3 つの命令に関係の無い部品（中断位置・先渡し）へ影響が広がる。
+
+命令そのものを seriko と表示の線に通す形も比べた。`areka-seriko` と `areka-emo-present` が命令の型と札（`areka-talk`）に依存することになるので、退けた。同じ時刻の命令は「面を全部当てた後の絵から探す」決まり（決め 11）なので、組の中での面と命令の順は要らない。表示の線に要るのは、組の始まりと終わりの 2 つの印だけである。
+
+## 12. 統合の 3 つの見直し
+
+**まとめられた物**
+
+- 「戻し」は、台本の動き・シェルの側の動き・分け合う動きの 3 つで要る。止めた時の値を控えて当て具合を下げる 1 つの形にした。
+- 「待ちが解ける時」は、自然な終わり・置き換え・飛ばし・シェルの切り替え・全部を消す口の 5 つで起きる。台本の層が「終わった変化と時刻」を返し、待ちの表が 1 つの関数で受ける形にした。
+- 行き先の値は、`default`・単位の混ざる値・`clipping` を、「元の値の割合と成分」の 1 つの表し方で持つ。
+
+**作らずに使う物**
+
+- 区切りと解きの線（今のコード）、札 `ReleaseGuard`・`UnheldReleaseSink`（`anim-script-control` の設計）、`ArgFaults`（`check-script-arg-checks` の設計）、値とオプションの読み手・定義の表（`keyframe-definition`）、dola の `start_keyframe`・`start_direct`・`conclude_tagged`。
+- dola の `fade_keyframe` は使わない。再生を分け合う相手では使えず、戻しの形が 2 つになるためである。
+
+**削った物**
+
+- 命令を seriko に通すための型と、seriko の側の受け手。
+- 飛ばす合図の線の項目。使う側（`talk-fast-forward`）が着地するまで要らないので、UI の側の口だけを作る。
+- スコープごとの溜め。席の表示の線を 1 本のまま止める。
+
+## 13. 危険と手当て
+
+| 危険 | 手当て |
+|---|---|
+| 土台の `element-keyframe-motion` の形が実装で変わる | 設計の「前提が変わったら直す所」に、頼る名前と直す所を並べた。実装は同 spec の着地の後に始める |
+| 表示の線を止める時間が長い | 実機で最初に測る（S1）。外れたら、`PresentBridge` が seriko のスレッドの側で組を溜める |
+| 隠れている間に起床が来ない | 実機で最初に測る（S2）。外れたら wintf の直しが要るので、開発者へ報告する |
+| `caught_up` を配り忘れる道 | 合図を配る道は全部 `Playback::advance` を通る（`areka-sakura/src/playback.rs:312-399`）。受け口が落ちる時にも閉じる。上限の 500 ミリ秒で必ず開く |
+| 受け口の並び | 並びをテストで固定する（`areka-session/src/runtime_boot.rs:92-108`） |
+
+## 14. 参考にした所
+
+- `dola/src/cue/sink.rs:28-68`（受け口の関数）・`dola/src/cue/runtime.rs:175-290,369-390`（登録・先渡し・刻み・解き）
+- `areka-sakura/src/playback.rs:207-399`（解き・進め方）・`compile.rs:445-462`・`timed.rs:47-58`
+- `areka-seriko/src/actor.rs:355-400,500-737`・`actor_sink.rs`・`output.rs`
+- `areka-runtime/src/adapter.rs:107-170`・`move_cue.rs:213-300,430-800`・`frame.rs:230-345`・`frame/drain_resnap.rs:67-203`・`frame/move_hold.rs:170-200`・`frame/timed_window.rs:176-207,640-660`・`balloon_visibility_phase.rs:112-124`・`consumer_ledger.rs:305-420`
+- `areka-emo-compose/src/keyframe/{fold,table,play,values,definition}.rs`
+- `dola/src/runtime/{facade_keyframe,facade_direct,types,keyframe_types}.rs`・`instance_manager/mod.rs:58-95`
+- `.kiro/specs/element-keyframe-motion/design.md`・`anim-script-control/design.md`・`talk-fast-forward/design.md`・`check-script-arg-checks/design.md`
