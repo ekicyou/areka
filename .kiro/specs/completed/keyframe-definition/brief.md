@@ -1,6 +1,6 @@
 # Brief: keyframe-definition
 
-> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は 2 章・3 章・5 章の surfaces.txt の側と 7 章の、読み取りと検証を作る。動かす所は作らない。
+> 文法の正本は [doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md)。この spec は 2 章・3 章・5 章の surfaces.txt の側と 7 章の、読み取りと検証を作る。動かす所は作らない。
 
 ## Problem
 

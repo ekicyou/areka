@@ -86,4 +86,4 @@
 - `Token::Brace` の `raw` は無くなった。上の `shell-tooltip` の申し送りの `raw` は古い。行の番号と原文は、`lexer.rs` の `lex_with_lines` が `BraceLines` で返す。
 - この spec の `design.md` は、キーフレームの継ぎ目を「後勝ちは `parse_files` が流す順に従う」「新しい転記の列は `ShellText` に足す」とだけ書いている。行を見分けるためのファイルの番号は書かれていないので、実装の前に足す。
 - 今の行数: `shell_target.rs` 990。
-- 出どころ: `keyframe-definition/design.md`「Revalidation Triggers」・「fold」、`keyframe-definition/requirements.md`「決めたこと」11。
+- 出どころ: `completed/keyframe-definition/design.md`「Revalidation Triggers」・「fold」、`completed/keyframe-definition/requirements.md`「決めたこと」11。

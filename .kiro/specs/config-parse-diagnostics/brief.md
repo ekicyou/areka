@@ -99,4 +99,4 @@
 
 - `Token::Brace` の `raw` は無くなる。行の原文と番号は、全部のブレスで `lex_with_lines` の `BraceLines` だけが持ち、tooltipブレスの転記もそこから読む。
 - 設計の「`raw` はそのまま使う」（`shell-tooltip` との重なりの行）を、実装を始めるときの /kiro-validate-design で直す。`lex_with_lines` と `BraceLines` の形は変わらない。
-- 出どころ: `keyframe-definition/design.md`「lexer」。
+- 出どころ: `completed/keyframe-definition/design.md`「lexer」。

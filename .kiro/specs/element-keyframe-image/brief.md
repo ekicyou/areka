@@ -82,4 +82,4 @@ frame,100%,default
 
 - 合成シェルが借りたサーフェスのキーフレームも渡る。`image` の値の番号と絵は、定義を書いたシェル（`KeyframeDef::shell`）の物として読む。合成シェルの番号と絵の組への読み替えは、この spec が作る。
 - 相手の `image` の値だけが指すサーフェスは、今の取り込み（`shell_weave.rs` の `trace`）がたどらないので、写されない。たどる所もこの spec が足す。
-- 出どころ: `keyframe-definition/design.md`「動かす側への渡し方」。
+- 出どころ: `completed/keyframe-definition/design.md`「動かす側への渡し方」。

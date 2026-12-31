@@ -78,4 +78,4 @@
 ## 申し送り（`keyframe-definition` より・2026-12-30）
 
 - 合成シェルでは、名前の表がシェルごとに 1 つ在る（`ShellKeyframes::table`＝自前・`table_of`＝書いたシェル）。借りたサーフェスに台本から当てる名前をどちらの表で引くかを、要件で決める。
-- 出どころ: `keyframe-definition/design.md`「fold」。
+- 出どころ: `completed/keyframe-definition/design.md`「fold」。

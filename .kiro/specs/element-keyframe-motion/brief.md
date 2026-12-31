@@ -87,7 +87,7 @@
 - 定義は `ShellTarget::keyframes()`（`areka-emo-present`）か `EmoWorld::keyframes()` が返す `ShellKeyframes` の `surface(id)` で引く。部品として置かれたサーフェスも、その番号で同じ値を引く。
 - 定義の身元（`KeyframeDef` の `shell` と `name` の組）は、1 度の読み込みの中でだけ通じる。`shell` の `SetId` は、その読み込みでシェルを並べた位置だからである。
 - `alpha` の値は、負の値や `100%` を超える値も書かれたまま渡る（`%` の無い 1 を超える数だけは `keyframe-definition` が捨てる）。0%〜100% に収めるのはこの spec である。
-- 出どころ: `keyframe-definition/requirements.md` の「決めたこと」10、`keyframe-definition/design.md`「動かす側への渡し方」。
+- 出どころ: `completed/keyframe-definition/requirements.md` の「決めたこと」10、`completed/keyframe-definition/design.md`「動かす側への渡し方」。
 
 ## 申し送り（`surface-overflow-draw` より・2026-12-26）
 
