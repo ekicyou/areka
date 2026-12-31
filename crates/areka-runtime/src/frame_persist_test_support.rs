@@ -1,6 +1,6 @@
 //! 並べ直しから記憶までを通すテストの共有の部品。
 //!
-//! 使い手は `areka-runtime` の鎖のテストと、本体の `chain_finalize_*` のテスト。
+//! 使い手は `areka-runtime` の鎖のテストと、`areka-session` の `boot_seam_persist_chain_*` のテスト。
 //!
 //! 置くのは 3 つの口:
 //! - 毎フレームの処理の World に記憶の送り口（`PersistWiring`）を置く口 [`PersistStore`]

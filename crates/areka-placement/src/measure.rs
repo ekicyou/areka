@@ -711,7 +711,7 @@ fn compose_size(
 #[path = "measure_tests.rs"]
 mod tests;
 
-/// 本体のテストが呼ぶ私有の関数への口（`test-support` のときだけ）。
+/// `areka-runtime` のテストが呼ぶ私有の関数への口（`test-support` のときだけ）。
 #[cfg(feature = "test-support")]
 #[path = "measure_test_support.rs"]
 pub mod test_support;

@@ -37,7 +37,7 @@
 //! 本表の行がそのまま「その `\!` を拾う担当がいるか」の答えになる。受け口と本表は一致していなければならないが、
 //! 依存はしない。`ZOrderCueSink` が受理する組と正準台帳の zorder の行が同じであることは、本モジュールの
 //! テストが名指しで固定する。`runtime` の受け口については、表の全行と表に無い組の掛け合わせを実際に配って
-//! 一致を固定する（`areka` の `runtime_tests/consumer_ledger_agreement_tests.rs`）。見本の組が表の行と
+//! 一致を固定する（`areka` の `body_register_consumer_ledger_tests.rs`）。見本の組が表の行と
 //! 一致することの判定は、この crate の `consumer_ledger_agreement_tests.rs` にある。
 
 use std::collections::BTreeMap;
@@ -466,7 +466,7 @@ mod parallel_tests;
 #[path = "consumer_ledger_timed_options_tests.rs"]
 mod timed_options_tests;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と上の層のテストが使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "consumer_ledger_test_support.rs"]
 pub mod test_support;

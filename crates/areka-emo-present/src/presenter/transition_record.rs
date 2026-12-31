@@ -78,7 +78,7 @@ pub const SURFACE_REASON_INVISIBLE: &str = "invisible";
 /// 除外するのは [`SURFACE_REASON_INVISIBLE`] だけ。[`SURFACE_REASON_K_UNCHANGED`] は拡大率が変わらない限り
 /// 定常フレームで全窓が出し続ける空振りで、判定側の遷移区間は次の起点まで伸びるので、除外に使うと毎遷移で
 /// 全窓が除外側へ入って窓ごとの判定量が静かに消える（実機採取で判明）。除外の選り分けは `areka-runtime` の
-/// `placement_tests::transition_judge::summarize`。
+/// `transition_judge_tests::transition_judge::summarize`。
 ///
 /// 語が増えたら除外の意味が変わるため、一覧を単一の定義元に置く。読み手は語彙の檻（テスト）だけ
 /// （判定側は [`SURFACE_REASON_INVISIBLE`] を直に名指す）。

@@ -1,8 +1,8 @@
 // =============================================================================
 // 終わる相（`ghost_quit_system`）の据え付けの決定論テスト
 //
-// 毎フレームの相（`frame_system`）の登録先のテストは `areka-runtime` の
-// `frame_schedule_tests.rs` が持つ。ここは本番の登録の関数 `register_ghost_quit_phase` を
+// 毎フレームの相（`frame_system`）の登録先のテストは
+// `areka-runtime` の `frame_schedule_tests.rs` が持つ。ここは本番の登録の関数 `register_ghost_quit_phase` を
 // 空の World の `Schedules` へ直に呼び、終わる相が `Update` に載って席の停止通知 1 件で終了を
 // 指示することと、毎フレームの相より前に走ることを見る（GPU も窓も要らない）。
 // =============================================================================

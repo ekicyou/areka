@@ -1,7 +1,7 @@
 //! OS のセッションの終了の後始末 [`end_session_from`](super::end_session_from) のうち、実行系の要らない場面のテスト。
 //!
 //! 置き場に実行系の無い単位を入れた素の World で、切替の予約・未処理の通知・先に届いた失敗を見る。
-//! 偽の SHIORI の土台で起こした A に当てる場面は本体の `session_tests/session_end_tests.rs` が見る。
+//! 偽の SHIORI の土台で起こした A に当てる場面は本体の `session_end_body_flow_tests.rs` が見る。
 
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_seats_test_support::{first_seat, session_for_test};

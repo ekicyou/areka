@@ -5,7 +5,7 @@
 //! 結線をやり直すと登記が新品になり「インストール」枠が置き換えの記録なしに登記し直されること。
 //! 選ぶ画面が出ている間に選べないことは `install/desk_pick_tests.rs` が確かめる（旗は窓口の中）。
 //! 本番の結線（`ghost_session::boot_wired` が起こすたびに登記する）は
-//! `ghost_session_restart_tests.rs`・`ghost_session_switch_tests.rs` の登記の一覧が確かめる。
+//! `body_switch_tests/` の `ghost_session_restart_twice_tests.rs`・`ghost_session_switch_tests.rs` の登記の一覧が確かめる。
 //! 項目の動作は呼ばない（本物の選ぶ画面が出る）。
 
 use std::sync::mpsc;

@@ -1,7 +1,8 @@
-//! `consumer_ledger_agreement_tests.rs` の檻が `areka-runtime` と本体の両方で使う見本の表と台帳の鍵。
+//! `consumer_ledger_agreement_tests.rs` の檻と上の層のテストが使う見本の表と台帳の鍵。
 //!
 //! 受け口のテストが使う cue の作り手（汎用キャリアの `carrier_cue`・演者つきの `actor_carrier_cue`・
 //! 開けない荷物の `broken_custom_cue`）もここに置く。受け口ごとに写しを持たない。
+//! 見本の台本を組む `tag`、表の行との突き合わせ `row_covers`、組めた cue を数える `cues_of` もある。
 
 use super::{ConsumerLedger, LedgerKey};
 use areka_ghost::prop_sink::PROP_SET_CUE_NAME;

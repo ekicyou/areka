@@ -6,7 +6,7 @@
 //! 「手動」の切替要求が入口を通って kanade へ届くこと・結線をやり直すと登記が新品になること。
 //! 実行系は起こさない（置き場には kanade の送出端だけを持つ中身を据え、受信端で送出を数える）。
 //! 本番の結線（結線の知らせの受け手が `wire_menu` の直後に登記する）は
-//! `ghost_session_restart_tests.rs` の 2 周の登記の一覧が確かめる。
+//! `body_switch_tests/ghost_session_restart_twice_tests.rs` の 2 周の登記の一覧が確かめる。
 
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;

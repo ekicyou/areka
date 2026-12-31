@@ -363,7 +363,7 @@ pub mod test_support;
 #[path = "frame_balloon_runtime_test_support.rs"]
 pub mod balloon_runtime_test_support;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と上の層のテストが使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "frame_shared_test_support.rs"]
 pub mod shared_test_support;

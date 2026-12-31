@@ -405,7 +405,7 @@ fn seriko_tick_apply_one(
 ///
 /// - `EmoPresenter::refresh_scale` が再表示時に `last_show` の pattern を捨てて
 ///   `PatternState::default()` で `apply_show` する変異（＝DPI 変化で進行中の SERIKO コマを失う）は、
-///   `-p areka` では**本テストだけ**が落ち、落ちる assert は
+///   `-p areka-session` では**本テストだけ**が落ち、落ちる assert は
 ///   「DPI 変化直後の再表示が進行中コマを失いベース面へ戻っている」である。同変異は
 ///   `-p areka-emo-present` では **1 本も落ちない**。
 /// - `apply_show` が k≠1 のとき `binds`／`pattern` を既定へ落とす変異では、本テストと

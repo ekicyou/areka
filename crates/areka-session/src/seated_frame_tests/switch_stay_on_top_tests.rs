@@ -3,7 +3,7 @@
 //! 土台は親（`switch_finish_tests.rs`）の頼んだ段の組み立てを、窓を組んだ World の上で使う。
 //! 常に手前は本物の取り出しの相へ指令を流してオンにし（窓に印 `StayOnTop` が付く）、台本の組を
 //! 1 本載せてから、差し替えの相の完了の後始末まで回す。ゴーストの側の寿命は
-//! `frame_stay_on_top_lifecycle_tests.rs` が固定する。
+//! 本体の `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` が固定する。
 
 use bevy_ecs::entity::Entity;
 use wintf::ecs::window::StayOnTop;

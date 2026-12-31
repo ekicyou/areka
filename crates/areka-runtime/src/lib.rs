@@ -100,8 +100,8 @@ pub mod window_state_cue;
 pub mod zorder_cue;
 
 // 決定論 spine テストハーネスのうち本体を引かない待ちの部品と台本の SHIORI。
-// 自分のテストと、本体のテスト（`test-support` で付く）が使う。背骨の足場は本体の
-// `runtime_tests/spine.rs` にある。
+// 自分のテストと、上の層のテスト（`test-support` で付く）が使う。背骨の足場は `areka-session` の
+// `spine_harness_test_support.rs` にある。
 #[cfg(any(test, feature = "test-support"))]
 pub mod spine;
 
@@ -123,7 +123,7 @@ pub(crate) mod sample_test_support;
 #[cfg(test)]
 pub(crate) mod seat_ghost_test_support;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と上の層のテストが使う補助。
 #[cfg(any(test, feature = "test-support"))]
 pub mod source_text_test_support;
 

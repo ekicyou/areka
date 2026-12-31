@@ -3,7 +3,7 @@
 //! 置き換えの返信は、テストが持つ送り手から偽の値を流す（drain も GPU も回さない）。置き場の
 //! ゴーストは kanade の送出端の代わりに観測用の線と、偽の置き場の口（`MemBackend`）へ書く本物の
 //! 記憶の書き手を持つ。実行系と窓は無いので、実行系の今のシェルの書き換えと配置の入れ直しは
-//! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
+//! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は本体の統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
 use crate::ghost_seats_test_support::seat_for_test;

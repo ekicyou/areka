@@ -52,7 +52,7 @@ fn explicit_lines(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
 /// 窓 entity の `DPI` を現在値と必ず異なる実機水準（96／192）へ差し替え、その新 DPI を返す。
 ///
 /// 固定値を書き込むと「たまたま同値＝拡大率不変」で檻が空虚化するため、現在値を読んでから
-/// 別の値を選ぶ（`spine_test_support.rs` の `bump_window_dpi` と同流儀）。
+/// 別の値を選ぶ（`areka-session` の `spine_harness_helpers_test_support.rs` の `bump_window_dpi` と同流儀）。
 fn bump_window_dpi(world: &mut World, window: Entity) -> u16 {
     let current = world.get::<DPI>(window).map(|d| d.dpi_x);
     let next = if current == Some(192) { 96 } else { 192 };
