@@ -275,3 +275,239 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 5. `crate_source!` を areka-runtime へ下ろすか、相対の道で書くか（4.4）。
 6. 要件 5.7 を `limits.toml` の `dep_edge` の行で守る形（4.2）。
 7. 本体に残るテストの、部品ごとの置き場（要件 2.3）。
+
+## 13. 設計の調べと結論
+
+設計の種類は、今ある仕組みへの追加（テストの引っ越し）である。外のクレートと外の API は使わないので、調べはソースと `cargo` だけで行った。使ったスキルは `kiro-spec-design` と `japanese-writing`。
+
+### 13.1 11 章の調べの答え
+
+試しは `target\` の下に置いたソースの写しで行い、作業ツリーのソースは変えていない。
+
+| 11 章の項 | 答え | 確かめ方 |
+|---|---|---|
+| 1 `test-support` の行 | areka-runtime の 6 つと areka-input の 1 つは、どれも外すと組めない。areka-session は `areka-interface/test-support` だけ外しても組める（areka-runtime の行から付いてくる）。ほかの 4 つは要る | 1 つずつ外して `cargo check --features <クレート>/test-support` |
+| 2 足場の依存 | `dep:areka-emo-compose`・`dep:areka-emo-text`・`areka-placement/test-support`・`dola/test-support` を足せば組める | 足場を `SpineKit` つきで areka-session へ移し、areka-session の `test-support` だけの組み立てと、本体の全部のテストの組み立てが通った |
+| 3 推測の組 | 14 章の表。2.2 の `frame_shell_box_{align,arrow,raise}` は runtime・input ではなく areka-session になった（`Cage::boot` が `seat_ghost` を呼ぶ）。`assets_tests` は runtime ではなく本体になった（検体が `png_image::encode_png` を使う） | 1 本ずつ読んだ |
+| 4 名前の曖昧さ | areka-runtime の本物の親へ移した子（`frame` の 3 ファイル・`frame/zorder_drain` の 3 ファイル・`assets` の 1 ファイル）で、曖昧な名前は 0 件。足りない `use` は `DPI`・`FrameTime`・`SizeI`・`Receiver`。`balloon_visibility::phase` は、機能を付けない単体テストからは私有だった | `cargo check --tests` と、移した 20 本の実行（全部成功） |
+| 5 `alloc_idle` | areka-session に数える確保器を据えると、7 本とも期待する値を変えずに通った。`spine_boot_smoke` の 3 本も通った | areka-session の実行ファイルで 10 本を実行 |
+| 6 名前の重なり | `frame_chain_finalize_remembered_tests.rs`（areka-runtime）・`shell_balloon_switch_tests.rs`（areka-session）の 2 つ。ほかは 14 章の名前で重ならない | 表を読み、在るファイルと比べるスクリプト |
+
+組んでいないもの: `seated_frame_tests/`、`session_tests/` から移すテスト、分けるファイル、areka-placement の確保器。段 4〜6 の始めに確かめる。
+
+### 13.2 12 章の選択
+
+| 12 章の項 | 選んだ案 | 選ばなかった案と理由 |
+|---|---|---|
+| 1 新しい名前 | `transition_judge_tests/`。ほかの 3 ファイルは試すファイルの隣 | `transition_judge/`。`_tests` で終わらないと、道の綴りでテストを見分ける道具が判定器を本番に数える |
+| 2 フォルダと `use` | `spine_tests/` と `seated_frame_tests/`。後の方は子が自分の `use` を書く | `frame_tests/` に `use areka_runtime::frame::*` を置く。代わりの親を作ることになる（2.8） |
+| 3 重なる名前 | `…_remembered_adjacent_tests.rs`・`shell_balloon_switch_request_tests.rs` | — |
+| 4 確保器 | areka-session と areka-placement の `lib.rs` に `#[cfg(test)]` で据える | — |
+| 5 `crate_source!` | areka-runtime へ下ろす | 相対の道で書く。別のクレートを相対の `include_str!` で読まない決まりに反する |
+| 6 向きの上限 | 背骨の全部の上向きの組に、`normal` と `dev` の行 | — |
+| 7 本体の置き場 | 部品の隣、または `body_switch_tests/`・`body_rule_tests/`・`talk_alloc_tests/` | — |
+
+### 13.3 まとめと、作らなかったもの
+
+- **1 つの考えにまとめたもの**: 検体・記録の捕捉・一時フォルダは、どれも `[dev-dependencies]` にしか置けない。支えは受け取るだけにし、使うクレートが渡す。
+- **今ある物を使ったもの**: `RigSample` の預かり物の形、`crash_report_tests.rs` の形、`log-capture-kit`・`sample-ghost-kit`・`crate-survey` の数。
+- **作らなかったもの**: 支えだけの新しいクレート（areka-session の単体テストから使うと型が合わない）、突き合わせの常設の道具、テストを 0 本にしない確かめの全段への適用。
+- `SpineKit` をトレイトにした。`RigSample` のように値で渡すと、`SpineHarness::boot("…")` を呼ぶテストの本体に引数が増えるためである。
+
+### 13.4 危うさ
+
+| 危うさ | 備え |
+|---|---|
+| 走っている spec が同じファイルを触る。`install-package-type`・`link-context-copy`・`makoto-dll-host`（`test-all.ps1`）・`element-keyframe-motion`（areka-runtime の `lib.rs`・`frame.rs`） | 段 0 で数え直して報告する。後から着地する側が 14 章で合わせる |
+| 機能がまとめて付き、足りない依存に気付けない | 機能だけの組み立てを 1 つずつ回す |
+| 分けたファイルの履歴がたどれない | 行の多い側を `git mv` で移す |
+| 移した先で、検体の複製と GPU のテストが 1 つの実行ファイルに集まり、並列の組み合わせが変わる | 段 5・6 で areka-session のテストを全部回す。錠と GPU の順番待ちは今の仕組みのまま |
+
+## 14. 対応表
+
+本数の合計は 588 本で、4 つの木の全部のファイルを載せてある（スクリプトで、ファイルの過不足・本数・行き先の名前の重なりを確かめた）。支えの関数ごとの行き先は `design.md` の「移す支えの行き先」にある。行き先が 2 つあるファイルは分ける。
+
+| 木 | areka-placement | areka-runtime | areka-session | areka |
+|---|---|---|---|---|
+| `areka/src/runtime_tests/`（254） | 2 | 20 | 182 | 50 |
+| `areka/src/session_tests/`（130） | — | — | 26 | 104 |
+| `areka/src/placement_tests/`（13） | — | 12 | — | 1 |
+| `areka-runtime/src/placement_tests/`（191） | — | 191 | — | — |
+| 合計（588） | 2 | 223 | 208 | 155 |
+
+ほかに、4 つの木の外から `areka-session/src/crate_source_test_support.rs` の 2 本が `areka-runtime/src/crate_source_test_support.rs` へ移る。
+
+足す前提の宣言は、areka-placement と areka-session の `lib.rs` の数える確保器の 2 つである（3.7）。
+
+#### `crates/areka/src/runtime_tests/`（254 本）
+
+| 前のファイル | 本数 | クレート | 後のファイル（`src/` から） | 使う物・理由 |
+|---|---|---|---|---|
+| `mod.rs` | 1 | areka | `crash_report_tests.rs` | テストの実行ファイルの前提 |
+| `spine.rs` | — | areka-session | `spine_harness_test_support.rs` | 支え。子の宣言は `spine_tests/mod.rs` へ |
+| `alloc_idle_tests.rs` | 5 | areka-session | `spine_tests/alloc_idle_tests.rs` | `SpineHarness` |
+| `alloc_idle_tests.rs` | 2 | areka-placement | `seat_alloc_tests.rs` | `seat::seats_in_map` だけを試す（`listing_*`） |
+| `alloc_talk_tests.rs` | 5 | areka | `talk_alloc_tests/alloc_talk_tests.rs` | 支え `alloc_talk_test_support` の `InstallCueSink`・`UpdateCueSink`・`seat_cues` |
+| `alloc_talk_shiori_tests.rs` | 8 | areka | `talk_alloc_tests/alloc_talk_shiori_tests.rs` | 支え `alloc_talk_test_support` の `InstallCueSink`・`UpdateCueSink`・`seat_cues` |
+| `alloc_talk_ways_tests.rs` | 12 | areka | `talk_alloc_tests/alloc_talk_ways_tests.rs` | 支え `alloc_talk_test_support` の `InstallCueSink`・`UpdateCueSink`・`seat_cues` |
+| `alloc_talk_test_support.rs` | — | areka | `talk_alloc_tests/alloc_talk_test_support.rs` | 支え |
+| `alloc_talk_test_support_shiori.rs` | — | areka | `talk_alloc_tests/alloc_talk_test_support_shiori.rs` | 支え |
+| `append_choice_tests.rs` | 6 | areka-session | `spine_tests/append_choice_tests.rs` | `SpineHarness` |
+| `append_script_tests.rs` | 4 | areka-session | `spine_tests/append_script_tests.rs` | `SpineHarness` |
+| `spine_boot_smoke_tests.rs` | 3 | areka-session | `spine_tests/spine_boot_smoke_tests.rs` | `SpineHarness` |
+| `spine_close_wiring_tests.rs` | 1 | areka-session | `spine_tests/spine_close_wiring_tests.rs` | `SpineHarness` |
+| `spine_conformance_lap_tests.rs` | 1 | areka-session | `spine_tests/spine_conformance_lap_tests.rs` | `SpineHarness` |
+| `spine_conformance_support_stage_tests.rs` | 2 | areka-session | `spine_tests/spine_conformance_support_stage_tests.rs` | `SpineHarness` |
+| `spine_display_tests.rs` | 4 | areka-session | `spine_tests/spine_display_tests.rs` | `SpineHarness` |
+| `spine_move_cue_tests.rs` | 1 | areka-session | `spine_tests/spine_move_cue_tests.rs` | `SpineHarness` |
+| `spine_seriko_loop_tests.rs` | 4 | areka-session | `spine_tests/spine_seriko_loop_tests.rs` | `SpineHarness` |
+| `spine_talk_close_tests.rs` | 2 | areka-session | `spine_tests/spine_talk_close_tests.rs` | `SpineHarness` |
+| `spine_text_scale_tests.rs` | 3 | areka-session | `spine_tests/spine_text_scale_tests.rs` | `SpineHarness` |
+| `spine_third_scope_talk_tests.rs` | 1 | areka-session | `spine_tests/spine_third_scope_talk_tests.rs` | `SpineHarness` |
+| `parallel_script_tests.rs` | 6 | areka-session | `spine_tests/parallel_script_tests.rs` | `SpineHarness` |
+| `parallel_seat_tests.rs` | 3 | areka-session | `spine_tests/parallel_seat_tests.rs` | `SpineHarness` |
+| `parallel_window_tests.rs` | 5 | areka-session | `spine_tests/parallel_window_tests.rs` | `SpineHarness` |
+| `timed_window_integration_tests.rs` | 3 | areka-session | `spine_tests/timed_window_integration_tests.rs` | `SpineHarness` |
+| `append_script_test_support.rs` | — | areka-session | `spine_tests/append_script_test_support.rs` | 支え |
+| `spine_conformance_judge.rs` | — | areka-session | `spine_tests/spine_conformance_judge.rs` | 支え |
+| `spine_conformance_script.rs` | — | areka-session | `spine_tests/spine_conformance_script.rs` | 支え |
+| `spine_conformance_support.rs` | — | areka-session | `spine_tests/spine_conformance_support.rs` | 支え |
+| `spine_test_support.rs` | — | areka-session | `spine_harness_helpers_test_support.rs` | 支え。本体の `menu/` の 1 本も使う |
+| `spine_conformance_support_tests.rs` | 9 | areka-session | `spine_tests/spine_conformance_support_tests.rs` | 支え `spine_conformance_support`・`spine_conformance_judge` を試す |
+| `spine_conformance_support_tests.rs` | 1 | areka-runtime | `spine_status_ledger_tests.rs` | `status_ledger_reads_choosing_where_references_cannot`。台本の SHIORI と kanade だけを使う |
+| `spine_many_scope_tests.rs` | 1 | areka-session | `spine_tests/spine_many_scope_tests.rs` | `SpineHarness`（`spine_three_scopes_…`） |
+| `spine_many_scope_tests.rs` | 1 | areka | `menu/mod_four_scope_tests.rs` | `menu` の結線（`spine_four_scopes_…`） |
+| `assets.rs` | — | — | （消す） | 代わりの親 |
+| `assets_tests.rs` | 2 | areka | `main_scope_bind_assets_tests.rs` | 支え `scope_bind_fixture_test_support` の `png_image::encode_png` |
+| `balloon_visibility.rs` | — | — | （消す） | 代わりの親 |
+| `balloon_visibility_phase.rs` | — | — | （消す） | 代わりの親 |
+| `consumer_ledger.rs` | — | — | （消す） | 代わりの親 |
+| `frame.rs` | — | — | （消す） | 代わりの親 |
+| `frame/status_report.rs` | — | — | （消す） | 代わりの親 |
+| `frame/switch.rs` | — | — | （消す） | 代わりの親 |
+| `frame/window_state.rs` | — | — | （消す） | 代わりの親 |
+| `shell_carry.rs` | — | — | （消す） | 代わりの親 |
+| `strict_judges.rs` | — | — | （消す） | 代わりの親 |
+| `balloon_visibility_phase_notice_tests.rs` | 5 | areka-session | `seated_frame_tests/balloon_visibility_phase_notice_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `consumer_ledger_agreement_tests.rs` | 5 | areka | `body_register_consumer_ledger_tests.rs` | `install`・`update`・`seat_cues`・`window_open_cue` の受け口 |
+| `consumer_ledger_parallel_tests.rs` | 2 | areka-session | `runtime_boot_consumer_ledger_tests.rs` | `runtime_boot::parallel_sinks` |
+| `consumer_ledger_parallel_tests.rs` | 1 | areka-runtime | `consumer_ledger_parallel_tests.rs` | 台帳と解析だけを使う |
+| `frame/status_report_stage_tests.rs` | 3 | areka-session | `seated_frame_tests/status_report_stage_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/status_report_tests.rs` | 8 | areka-session | `seated_frame_tests/status_report_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_cursor_tests.rs` | 1 | areka-session | `seated_frame_tests/switch_cursor_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_finish_box_tests.rs` | 3 | areka-session | `seated_frame_tests/switch_finish_box_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_finish_face_tests.rs` | 3 | areka-session | `seated_frame_tests/switch_finish_face_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_finish_props_tests.rs` | 4 | areka-session | `seated_frame_tests/switch_finish_props_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_reload_tests.rs` | 6 | areka-session | `seated_frame_tests/switch_reload_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_seat_pair_tests.rs` | 2 | areka-session | `seated_frame_tests/switch_seat_pair_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_stay_on_top_tests.rs` | 2 | areka-session | `seated_frame_tests/switch_stay_on_top_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/window_state_tests.rs` | 4 | areka-session | `seated_frame_tests/window_state_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_finish_tests.rs` | 15 | areka-session | `seated_frame_tests/switch_finish_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_finish_tests.rs` | 1 | areka-runtime | `frame/switch_split_tests.rs` | `balloon_split_carries_…`。席を据えない |
+| `frame/switch_tests.rs` | 11 | areka-session | `seated_frame_tests/switch_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame/switch_tests.rs` | 1 | areka-runtime | `frame/switch_split_tests.rs` | `shell_split_builds_…`。席を据えない |
+| `frame_attach_carry_tests.rs` | 3 | areka-session | `seated_frame_tests/frame_attach_carry_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame_balloon_timeout_notice_e2e_tests.rs` | 2 | areka-session | `seated_frame_tests/frame_balloon_timeout_notice_e2e_tests.rs` | 支え `seat_ghost` |
+| `frame_chain_finalize_persist_nowrite_tests.rs` | 2 | areka-session | `boot_seam_persist_chain_nowrite_tests.rs` | `boot_seam::restore_merged_placements` |
+| `frame_chain_finalize_persist_restart_tests.rs` | 2 | areka-session | `boot_seam_persist_chain_restart_tests.rs` | `boot_seam::restore_merged_placements` |
+| `frame_chain_finalize_persist_tests.rs` | 9 | areka-session | `boot_seam_persist_chain_tests.rs` | `boot_seam::restore_merged_placements` |
+| `frame_chain_finalize_persist_test_support.rs` | — | areka-session | `boot_seam_persist_chain_test_support.rs` | 支え（`MinimalGhost`） |
+| `frame_chain_finalize_remembered_tests.rs` | 3 | areka-runtime | `frame_chain_finalize_remembered_adjacent_tests.rs` | runtime と placement だけを使う。同じ名前が在るので替える |
+| `frame_chain_finalize_restart_tests.rs` | 4 | areka-runtime | `frame_chain_finalize_restart_tests.rs` | runtime の `frame`・`app_exit` |
+| `frame_move_order_tests.rs` | 1 | areka-session | `seated_frame_tests/frame_move_order_tests.rs` | `GhostSession::for_test`・`seat_for_test`。x64 だけの印を保つ |
+| `frame_scale_notice_integration_tests.rs` | 4 | areka-runtime | `frame_scale_notice_integration_tests.rs` | runtime の `frame::scale_notice` |
+| `frame_scale_notice_integration_tests.rs` | 2 | areka-session | `seated_frame_tests/frame_scale_notice_integration_tests.rs` | `GhostSession::for_test`・`seat_for_test` |
+| `frame_schedule_tests.rs` | 2 | areka-session | `ghost_quit_frame_schedule_tests.rs` | `ghost_quit` |
+| `frame_shell_box_align_tests.rs` | 8 | areka-session | `seated_frame_tests/frame_shell_box_align_tests.rs` | 支え `Cage::boot` の `seat_ghost` |
+| `frame_shell_box_arrow_tests.rs` | 4 | areka-session | `seated_frame_tests/frame_shell_box_arrow_tests.rs` | 支え `Cage::boot` の `seat_ghost` |
+| `frame_shell_box_integration_tests.rs` | 3 | areka-session | `seated_frame_tests/frame_shell_box_integration_tests.rs` | 支え `Cage::boot` の `seat_ghost` |
+| `frame_shell_box_raise_tests.rs` | 3 | areka-session | `seated_frame_tests/frame_shell_box_raise_tests.rs` | 支え `Cage::boot` の `seat_ghost` |
+| `frame_stay_on_top_lifecycle_tests.rs` | 3 | areka | `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` | 支え `switch_rig` の `register_body` |
+| `frame_visibility_integration_tests.rs` | 4 | areka-runtime | `frame_visibility_integration_tests.rs` | runtime の `frame_system` |
+| `frame_visibility_integration_tests.rs` | 2 | areka-session | `seated_frame_tests/frame_visibility_integration_tests.rs` | 支え `seat_ghost` |
+| `property_set_ports_tests.rs` | 1 | areka | `body_switch_tests/property_set_ports_tests.rs` | `mcp`・`switch_rig` |
+| `script_impact_tests.rs` | 10 | areka | `body_register_script_impact_tests.rs` | `install`・`update`・`mcp` の受け口 |
+| `script_impact_tests.rs` | 1 | areka-runtime | `script_impact_boot_count_tests.rs` | `a_script_cannot_rewrite_the_boot_count` |
+| `shell_carry_tests.rs` | 2 | areka-session | `reload_shell_carry_tests.rs` | `reload::carries_shell_state` |
+| `strict_judges_tests.rs` | 3 | areka-session | `log_history_strict_judges_tests.rs` | `log_history::draft` |
+| `strict_judges_tests.rs` | 1 | areka | `mcp/check_script_judge_replay_tests.rs` | `mcp::check_script_judge::diagnose` |
+| `zorder_wiring_tests.rs` | 1 | areka-session | `runtime_boot_zorder_wiring_tests.rs` | `runtime_boot.rs` の字面 |
+| `zorder_wiring_tests.rs` | 1 | areka | `main_zorder_wiring_tests.rs` | `main.rs` の字面 |
+
+#### `crates/areka/src/session_tests/`（130 本）
+
+| 前のファイル | 本数 | クレート | 後のファイル（`src/` から） | 使う物・理由 |
+|---|---|---|---|---|
+| `mod.rs` | — | — | （分ける） | 支え。行き先は支えの表 |
+| `boot_config_balloon_tests.rs` | 3 | areka | `cli/parse_boot_config_balloon_tests.rs` | 支え `resolve_boot_from` の `cli::parse` |
+| `boot_config_copy_tests.rs` | 3 | areka | `cli/parse_boot_config_copy_tests.rs` | 支え `resolve_boot_from` の `cli::parse` |
+| `boot_config_input_tests.rs` | 8 | areka | `cli/parse_boot_config_input_tests.rs` | 支え `resolve_boot_from` の `cli::parse` |
+| `boot_config_option_tests.rs` | 17 | areka | `cli/parse_boot_config_option_tests.rs` | 支え `resolve_boot_from` の `cli::parse` |
+| `boot_config_restore_tests.rs` | 7 | areka | `cli/parse_boot_config_restore_tests.rs` | 支え `resolve_boot_from` の `cli::parse` |
+| `boot_config_module_policy_tests.rs` | 1 | areka | `main_module_policy_tests.rs` | `install_boot_context` |
+| `boot_resolve_mark_text_tests.rs` | 1 | areka | `body_rule_tests/boot_resolve_mark_text_tests.rs` | 本体の台詞の束 |
+| `ghost_session_balloon_props_boot_tests.rs` | 2 | areka | `body_switch_tests/ghost_session_balloon_props_boot_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_reload_tests.rs` | 1 | areka | `body_switch_tests/ghost_session_reload_tests.rs` | 支え `boot_round` の `register_body` |
+| `ghost_session_scope_rect_boot_tests.rs` | 3 | areka | `body_switch_tests/ghost_session_scope_rect_boot_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_scope_scale_boot_tests.rs` | 3 | areka | `body_switch_tests/ghost_session_scope_scale_boot_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_shell_tooltips_boot_tests.rs` | 3 | areka | `body_switch_tests/ghost_session_shell_tooltips_boot_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_shell_tooltips_routes_tests.rs` | 3 | areka | `body_switch_tests/ghost_session_shell_tooltips_routes_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_strict_tests.rs` | 3 | areka | `body_switch_tests/ghost_session_strict_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_switch_fallback_tests.rs` | 5 | areka | `body_switch_tests/ghost_session_switch_fallback_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_switch_memory_tests.rs` | 4 | areka | `body_switch_tests/ghost_session_switch_memory_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_switch_tests.rs` | 6 | areka | `body_switch_tests/ghost_session_switch_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
+| `ghost_session_restart_tests.rs` | 8 | areka-session | `ghost_session_restart_tests.rs` | `ghost_session::{prepare_ghost_windows, reopen_ghost_windows}` |
+| `ghost_session_restart_tests.rs` | 1 | areka | `body_switch_tests/ghost_session_restart_twice_tests.rs` | `register_body`・`menu`（`boots_twice_…`） |
+| `log_history_convention_body_tests.rs` | 2 | areka | `body_rule_tests/log_history_convention_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `readme_body_tests.rs` | 1 | areka | `body_rule_tests/readme_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `readonly_body_tests.rs` | 2 | areka | `body_rule_tests/readonly_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `readonly_run_tests.rs` | 1 | areka | `body_rule_tests/readonly_run_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `readonly_sites_tests.rs` | 1 | areka | `body_rule_tests/readonly_sites_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `session_end_deadline_body_tests.rs` | 2 | areka | `body_rule_tests/session_end_deadline_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `write_failure_sites_tests.rs` | 1 | areka | `body_rule_tests/write_failure_sites_tests.rs` | 本体のソースか、本体の書き込みの口 |
+| `register_body_order_tests.rs` | 3 | areka | `body_register_order_tests.rs` | `body_register` |
+| `reload_tests.rs` | 11 | areka-session | `reload_tests.rs` | `reload::request_reload` |
+| `reload_tests.rs` | 2 | areka | `body_switch_tests/reload_desks_tests.rs` | `install::desk`・`update::desk` |
+| `session_end_tests.rs` | 3 | areka | `session_end_body_flow_tests.rs` | `session_end_body` |
+| `shared_shell_memory_tests.rs` | 4 | areka | `shared_shell_users_memory_tests.rs` | `shared_shell_users` |
+| `shell_balloon_switch_session_tests.rs` | 5 | areka | `body_switch_tests/shell_balloon_switch_session_tests.rs` | `switch_rig`・`mcp` |
+| `shell_balloon_switch_session_update_tests.rs` | 2 | areka | `body_switch_tests/shell_balloon_switch_session_update_tests.rs` | `update` |
+| `shell_balloon_switch_tests.rs` | 7 | areka-session | `shell_balloon_switch_request_tests.rs` | `shell_balloon_switch::request_skin_switch`。同じ名前が在るので替える |
+| `shell_balloon_switch_tests.rs` | 1 | areka | `body_switch_tests/shell_balloon_switch_desk_tests.rs` | `update::desk` |
+
+#### `crates/areka/src/placement_tests/`（13 本）
+
+| 前のファイル | 本数 | クレート | 後のファイル（`src/` から） | 使う物・理由 |
+|---|---|---|---|---|
+| `mod.rs` | — | — | （消す） | 宣言だけ |
+| `measure_bake_count_tests.rs` | 5 | areka-runtime | `assets_measure_bake_count_tests.rs` | runtime の `assets` |
+| `measure_template_tests.rs` | 3 | areka-runtime | `assets_measure_template_tests.rs` | `assets.rs`・`frame_test_support.rs`・`assets_tests.rs` の字面 |
+| `measure_template_tests.rs` | 1 | areka | `main_examples_shell_parse_tests.rs` | 本体の `examples/` の字面 |
+| `zorder_branch_coverage_test_support.rs` | 2 | areka-runtime | `frame/zorder_drain_branch_coverage_test_support.rs` | 支えと、その較正 |
+| `zorder_group_branch_coverage_tests.rs` | 1 | areka-runtime | `frame/zorder_drain_group_branch_coverage_tests.rs` | placement・runtime・wintf の字面 |
+| `zorder_inversion_branch_coverage_tests.rs` | 1 | areka-runtime | `frame/zorder_drain_inversion_branch_coverage_tests.rs` | placement・runtime・wintf の字面 |
+
+#### `crates/areka-runtime/src/placement_tests/`（191 本）
+
+| 前のファイル | 本数 | クレート | 後のファイル（`src/` から） | 使う物・理由 |
+|---|---|---|---|---|
+| `mod.rs` | — | areka-runtime | `transition_judge_tests/mod.rs` | 宣言だけ。`transition_*` だけを残す |
+| `measure_bake_log_tests.rs` | 3 | areka-runtime | `assets_measure_bake_log_tests.rs` | `assets` の記録 |
+| `reset_balloon_pos_tests.rs` | 7 | areka-runtime | `switch_assets_reset_balloon_pos_tests.rs` | `switch_assets` の置き直し |
+| `spawn_zorder_pair_deferred_tests.rs` | 4 | areka-runtime | `zorder_cue_pair_deferred_tests.rs` | `zorder_cue` の組の持ち越し |
+| `transition_judge.rs` | — | areka-runtime | `transition_judge_tests/transition_judge.rs` | 判定器と支え |
+| `transition_judge_coalesced_follow_tests.rs` | 6 | areka-runtime | `transition_judge_tests/transition_judge_coalesced_follow_tests.rs` | 遷移の判定器 |
+| `transition_judge_frame_tests.rs` | 7 | areka-runtime | `transition_judge_tests/transition_judge_frame_tests.rs` | 遷移の判定器 |
+| `transition_judge_negative_tests.rs` | 14 | areka-runtime | `transition_judge_tests/transition_judge_negative_tests.rs` | 遷移の判定器 |
+| `transition_judge_offset.rs` | — | areka-runtime | `transition_judge_tests/transition_judge_offset.rs` | 判定器と支え |
+| `transition_judge_offset_negative_tests.rs` | 15 | areka-runtime | `transition_judge_tests/transition_judge_offset_negative_tests.rs` | 遷移の判定器 |
+| `transition_judge_offset_signoff_tests.rs` | 6 | areka-runtime | `transition_judge_tests/transition_judge_offset_signoff_tests.rs` | 遷移の判定器 |
+| `transition_judge_offset_tests.rs` | 19 | areka-runtime | `transition_judge_tests/transition_judge_offset_tests.rs` | 遷移の判定器 |
+| `transition_judge_origin_tests.rs` | 13 | areka-runtime | `transition_judge_tests/transition_judge_origin_tests.rs` | 遷移の判定器 |
+| `transition_judge_reobservation_tests.rs` | 10 | areka-runtime | `transition_judge_tests/transition_judge_reobservation_tests.rs` | 遷移の判定器 |
+| `transition_judge_test_support.rs` | — | areka-runtime | `transition_judge_tests/transition_judge_test_support.rs` | 判定器と支え |
+| `transition_judge_tests.rs` | 28 | areka-runtime | `transition_judge_tests/transition_judge_tests.rs` | 遷移の判定器 |
+| `transition_judge_verdict.rs` | — | areka-runtime | `transition_judge_tests/transition_judge_verdict.rs` | 判定器と支え |
+| `transition_judge_verdict_tests.rs` | 39 | areka-runtime | `transition_judge_tests/transition_judge_verdict_tests.rs` | 遷移の判定器 |
+| `transition_signoff_procedure_tests.rs` | 14 | areka-runtime | `transition_judge_tests/transition_signoff_procedure_tests.rs` | 遷移の判定器 |
+| `transition_signoff_tests.rs` | 6 | areka-runtime | `transition_judge_tests/transition_signoff_tests.rs` | 遷移の判定器 |
