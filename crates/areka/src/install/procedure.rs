@@ -15,6 +15,7 @@ use areka_nar::{
 };
 
 use super::destination::no_shell_root;
+pub(crate) use super::ends::ArchiveEnd;
 use super::judge::{
     AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, alias_target_refused,
     complete_ex_refs, complete_legacy_refs, destination_of, failure_word, judge_accept, kind_word,
@@ -100,17 +101,6 @@ pub(crate) struct InstalledRecord {
     pub folder: String,
     /// 関わったゴーストのフォルダ名（`balloon` と最上位へ入れたフリーシェルは None）。
     pub ghost_folder: Option<String>,
-}
-
-/// 書庫 1 本の終わり方。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ArchiveEnd {
-    Installed(Vec<InstalledItem>),
-    Refused,
-    Declined,
-    Failed(FailureWord),
-    /// 入れ終える前に口が閉じたので途中でやめた（入れ終えた物は無い。断り・失敗の知らせで閉じたときもここ）。
-    Abandoned,
 }
 
 /// 口が「閉じた」を返した（終了が始まった・ゴーストが居ない・往復が失敗した）。以後は送らない。

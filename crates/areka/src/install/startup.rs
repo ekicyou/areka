@@ -8,6 +8,7 @@ use areka_ghost::{BasewareRoots, StoreKind};
 use bevy_ecs::world::World;
 
 use super::before_boot_ports::BootPorts;
+use super::ends::Completion;
 use super::procedure::{ArchiveEnd, run_order};
 use super::{InstallOrder, InstallOrigin};
 use crate::cli::InstallArgs;
@@ -340,13 +341,18 @@ pub(crate) fn install(world: &mut World, mut startup: StartupInstall) {
 }
 
 /// 終わり方の語（記録 `startup_install_done` の `results`・並びの残りは `not_started`）。
-fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
+pub(super) fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
     match end {
         Some(ArchiveEnd::Installed(_)) => "installed",
         Some(ArchiveEnd::Refused) => "refused",
         Some(ArchiveEnd::Declined) => "declined",
         Some(ArchiveEnd::Failed(_)) => "failed",
         Some(ArchiveEnd::Abandoned) => "abandoned",
+        Some(ArchiveEnd::Package(package)) => match package.completion() {
+            Completion::All => "installed",
+            Completion::Partial => "partial",
+            Completion::None => "none_installed",
+        },
         None => "not_started",
     }
 }

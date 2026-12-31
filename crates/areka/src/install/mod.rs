@@ -22,6 +22,7 @@ use areka_session::exit_wait::{self, WorkGate};
 mod before_boot_ports;
 pub(crate) mod desk;
 pub(crate) mod destination;
+mod ends;
 pub(crate) mod fetch_url;
 #[cfg(test)]
 pub(crate) mod fetch_url_test_support;
