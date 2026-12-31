@@ -785,6 +785,10 @@ fn ghost_dir(world: &World, seat: GhostSeatId) -> String {
 pub mod test_support;
 
 #[cfg(test)]
+#[path = "reload_tests.rs"]
+mod tests;
+
+#[cfg(test)]
 #[path = "reload_skin_tests.rs"]
 mod skin_tests;
 

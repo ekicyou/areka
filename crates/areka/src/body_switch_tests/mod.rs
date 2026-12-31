@@ -2,3 +2,4 @@
 
 mod frame_stay_on_top_lifecycle_tests;
 pub(crate) mod property_set_ports_tests;
+mod reload_desks_tests;

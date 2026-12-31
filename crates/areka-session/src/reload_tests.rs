@@ -3,95 +3,37 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
+use std::path::PathBuf;
+use std::sync::mpsc;
+
+use areka_actor::ReplySender;
 use areka_interface::reload_in_flight::{
     DescriptParts, ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget,
 };
-use areka_interface::skin::SkinKind;
-use areka_placement::seat::GhostSeatId;
-use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test, seat_slot_for_test};
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
-
-use areka_actor::ReplySender;
-use areka_ghost::BasewareRoot;
+use areka_interface::switch_in_flight::{SwitchInFlight, WelcomeAttempt};
 use areka_kanade::{
     BootOrigin, GapLeft, GapRaise, KanadeMsg, RaiseOutcome, ReloadScope, ShioriMethod, TalkGap,
 };
-use bevy_ecs::schedule::Schedules;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use bevy_ecs::world::World;
 use log_capture_kit::{capture, warn_or_worse};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
-use crate::install::desk::insert_busy_desk_for_test;
-use crate::update::desk::insert_running_desk_for_test;
-use areka_interface::boot_context::BootContext;
-use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
-use areka_runtime::reload_args::DescriptNotes;
-use areka_runtime::reload_args::ScriptReload;
-use areka_runtime::skin_switch::SkinSwitchInFlight;
-use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::SwitchEnd;
-use areka_session::log_history::TARGET_ERROR;
-use areka_session::reload::test_support::{boot_context, plant_skin_switch};
-use areka_session::reload::*;
+use super::test_support::{Rig, mcp, plant_ghost_switch, plant_reload};
+use super::*;
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test, seat_slot_for_test};
+use crate::ghost_session::GhostSession;
+use crate::ghost_switch::SwitchEnd;
+use crate::log_history::TARGET_ERROR;
 
-struct Rig {
-    world: World,
-    kanade: Receiver<KanadeMsg>,
-    ghost: String,
-    _temp: TempPath,
-}
-
-/// 起動の文脈・置き場のゴースト（kanade の送出端だけ）・窓口の登録をそろえた World。
+/// 一時フォルダを根にした World。
 fn rig(label: &str) -> Rig {
     let temp = TempPath::new(label);
-    let root = BasewareRoot::new(temp.path().to_path_buf());
-    let mut world = World::new();
-    world.init_resource::<Schedules>();
-    world.insert_resource(boot_context(temp.path(), &root));
-    let (tx, kanade) = mpsc::channel();
-    seat_for_test(
-        &mut world,
-        GhostSession::for_test(Some(tx), root.ghost_dir("A")),
-    );
-    register(&mut world);
-    let ghost = std::path::absolute(root.ghost_dir("A"))
-        .unwrap()
-        .display()
-        .to_string();
-    Rig {
-        world,
-        kanade,
-        ghost,
-        _temp: temp,
-    }
-}
-
-fn mcp(target: ReloadTarget) -> ReloadRequest {
-    ReloadRequest {
-        target,
-        origin: ReloadOrigin::Mcp,
-        notes: DescriptNotes::default(),
-    }
-}
-
-fn plant_reload(world: &mut World) {
-    world.put_first_seat_map(ReloadInFlight {
-        target: ReloadTarget::Shell,
-        origin: ReloadOrigin::Script,
-        ghost: "planted".to_owned(),
-        stage: ReloadStage::Switching {
-            reserved: PathBuf::from("planted"),
-        },
-    });
-}
-
-fn plant_ghost_switch(world: &mut World) {
-    world.put_first_seat_map(areka_session::session_end::test_support::reservation(
-        SwitchStage::SendOff,
-    ));
+    let root = temp.path().to_path_buf();
+    Rig::new(&root, Box::new(temp))
 }
 
 /// 1 件の要求を記録つきで出し、(判定, `reload_refused` の (水準, 理由, ゴースト) の並び, warn 以上の総数)。
@@ -103,89 +45,6 @@ fn refuse(
     let refused = log_capture_kit::refusals(&events, "reload_refused");
     let warns = warn_or_worse(&events).len();
     (verdict, refused, warns)
-}
-
-/// 判定は 別の読み直し → ゴースト切替 → シェル／バルーン切替 → 更新 → インストール → 文脈 の順。
-/// 断りの全部を立ててから 1 つずつ外し、各段で `reload_refused` が理由とゴースト名つきで 1 件だけ残り、
-/// 印は置かれない。
-#[test]
-fn refusals_in_order_leave_one_record_each() {
-    let mut rig = rig("areka-reload-refusals");
-    plant_reload(&mut rig.world);
-    plant_ghost_switch(&mut rig.world);
-    plant_skin_switch(&mut rig.world, SkinKind::Shell, Path::new("planted"));
-    insert_running_desk_for_test(&mut rig.world);
-    insert_busy_desk_for_test(&mut rig.world);
-    rig.world.remove_resource::<BootContext>();
-    let ghost = rig.ghost.clone();
-    let one = |reason: &str| vec![(Level::WARN, reason.to_owned(), ghost.clone())];
-
-    let mut got = Vec::new();
-    got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.take_first_seat_map::<ReloadInFlight>();
-    got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.take_first_seat_map::<SwitchInFlight>();
-    got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.take_first_seat_map::<SkinSwitchInFlight>();
-    got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    crate::update::desk::remove_desk_for_test(&mut rig.world);
-    got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    crate::install::desk::remove_desk_for_test(&mut rig.world);
-    got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-
-    use RefusedReason as R;
-    assert_eq!(
-        (got, rig.world.first_seat_map::<ReloadInFlight>().is_none()),
-        (
-            vec![
-                (
-                    ReloadVerdict::Refused(R::ReloadInFlight),
-                    one("reload_in_flight"),
-                    1
-                ),
-                (
-                    ReloadVerdict::Refused(R::GhostSwitching),
-                    one("ghost_switching"),
-                    1
-                ),
-                (
-                    ReloadVerdict::Refused(R::SkinSwitching),
-                    one("skin_switching"),
-                    1
-                ),
-                (ReloadVerdict::Refused(R::Updating), one("updating"), 1),
-                (ReloadVerdict::Refused(R::Installing), one("installing"), 1),
-                (ReloadVerdict::Refused(R::NoContext), one("no_context"), 1),
-            ],
-            true,
-        ),
-        "(各段の (判定, reload_refused, warn 以上の総数), 印が無い)"
-    );
-}
-
-/// 更新中・インストール中の断りは MCP からの要求だけ。台本からの要求は止めない。
-#[test]
-fn updating_and_installing_refuse_only_mcp_requests() {
-    let mut rig = rig("areka-reload-busy-origin");
-    insert_running_desk_for_test(&mut rig.world);
-    insert_busy_desk_for_test(&mut rig.world);
-    let from_mcp = request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Shell));
-    let from_script = request_reload(
-        &mut rig.world,
-        GhostSeatId::FIRST,
-        ReloadRequest {
-            target: ReloadTarget::Shell,
-            origin: ReloadOrigin::Script,
-            notes: DescriptNotes::default(),
-        },
-    );
-    assert_eq!(
-        (from_mcp, from_script),
-        (
-            ReloadVerdict::Refused(RefusedReason::Updating),
-            ReloadVerdict::Accepted
-        )
-    );
 }
 
 /// 文脈なし: 置き場のゴーストが無い・kanade の送出端が無いときも `no_context` で断る。
@@ -218,7 +77,7 @@ fn missing_ghost_or_kanade_is_no_context() {
 fn closing_returns_closing_and_exit_drops_the_mark() {
     let mut rig = rig("areka-reload-closing");
     plant_reload(&mut rig.world);
-    let (_, events) = capture(|| areka_session::exit_wait::begin_close(&mut rig.world));
+    let (_, events) = capture(|| crate::exit_wait::begin_close(&mut rig.world));
     let dropped = log_capture_kit::events_named(&events, "reload_dropped")
         .into_iter()
         .map(|e| {
@@ -432,7 +291,7 @@ fn plant_switching(world: &mut World, target: ReloadTarget, reserved: PathBuf) {
 #[test]
 fn ghost_reload_reserves_the_current_ghost() {
     let mut rig = rig("areka-reload-ghost-start");
-    let dir = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+    let dir = crate::ghost_seats_test_support::current_for_test(&rig.world)
         .expect("席の決め")
         .ghost
         .dir
@@ -666,7 +525,7 @@ fn awaiting(world: &World) -> bool {
 #[test]
 fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
     let mut rig = rig("areka-reload-shiori-start");
-    let dir = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+    let dir = crate::ghost_seats_test_support::current_for_test(&rig.world)
         .expect("席の決め")
         .ghost
         .dir

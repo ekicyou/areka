@@ -196,7 +196,7 @@
   - _Requirements: 1.6, 1.7, 2.1, 2.3, 2.7, 4.2_
 
 - [ ] 9. `session_tests/` を持ち主と本体の新しい場所へ分ける
-- [ ] 9.1 読み直しの要求の 11 本を areka-session へ移す
+- [x] 9.1 読み直しの要求の 11 本を areka-session へ移す
   - 読み直しの土台を areka-session の `test-support` へ移す。根のフォルダと預かり物は呼ぶ側が渡す。記録の捕捉か一時フォルダが要る関数は、テストのファイルに同じ名前で薄く残す
   - 本体の机を使う 2 本は `body_switch_tests/` へ分ける
   - 完了の形: 11 本が areka-session で、2 本が本体で通る
@@ -313,3 +313,4 @@
 - 8.2: 消えた `runtime_tests/` を名指す未完了の spec の文書は、`grep -rn "runtime_tests/" .kiro/specs --include=*.md` で引ける（`consumer_ledger_agreement_tests.rs`・`script_impact_tests.rs`・`property_set_ports_tests.rs` など）。完了のときに、対応表（research.md の 14）を添えてまとめて申し送る。
 - 8.2: `property_set_ports_tests` の宣言は `pub(crate)` のままである。使い手の `ghost_session_shell_tooltips_routes_tests.rs` が 9.x で `body_switch_tests/` へ移ったら、ただの `mod` に戻し、`use` を `super::` にする。
 - 11.2 への追加: areka-runtime の `consumer_ledger.rs:40` と `consumer_ledger_agreement_tests.rs:4` は `body_register_consumer_ledger_tests.rs` を、areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs:6` は本体の `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` を指すように直す。
+- 9.1: 土台の形は `Rig::new(root: &Path, held: Box<dyn Any>)`。預かり物は構造体の最後の欄に置き、最後に落とす。テストの側の `rig` は一時フォルダを作って渡すだけ、`refuse` は捕まえて `log_capture_kit::refusals` へイベントの名前を渡すだけにする。
