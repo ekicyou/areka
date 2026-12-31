@@ -1,14 +1,14 @@
 //! 逆転・非隣接など 10 分岐と、
 //! 結び直しの 5 通り・外し損ねの巡の輪の確かめを覆う「実際に実行されるテスト」の対応表。
 //!
-//! 作りは `zorder_group_branch_coverage_tests.rs` の対応表と
-//! 同じで、表の各行を兄弟の `zorder_branch_coverage_test_support.rs`（`check_table`）で確かめる。
+//! 作りは `zorder_drain_group_branch_coverage_tests.rs` の対応表と
+//! 同じで、表の各行を兄弟の `zorder_drain_branch_coverage_test_support.rs`（`check_table`）で確かめる。
 //!
 //! 逆転の判断は areka（解釈・合成・公開）と wintf（組の外し・
 //! 結び直し・輪の確かめ）にまたがるので、wintf 側の錨もファイルを読んで（`include_str!`）同じ検査に掛ける。
 
-use super::zorder_branch_coverage_test_support::check_table;
-use areka_runtime::crate_source;
+use super::branch_coverage_test_support::check_table;
+use crate::crate_source;
 
 /// 10 分岐と、結び直しの 5 通り・外し損ねの巡の輪の確かめ。
 const BRANCHES: [&str; 16] = [
@@ -63,16 +63,13 @@ const TEST_FILES: [(&str, &str, &str); 11] = [
     ),
     (
         "areka-runtime/frame/zorder_drain_written_order_tests.rs",
-        crate_source!(
-            "areka-runtime",
-            "src/frame/zorder_drain_written_order_tests.rs"
-        ),
-        crate_source!("areka-runtime", "src/frame/zorder_drain.rs"),
+        include_str!("zorder_drain_written_order_tests.rs"),
+        include_str!("zorder_drain.rs"),
     ),
     (
         "areka-runtime/frame/zorder_descript_tests.rs",
-        crate_source!("areka-runtime", "src/frame/zorder_descript_tests.rs"),
-        crate_source!("areka-runtime", "src/frame/zorder_descript.rs"),
+        include_str!("zorder_descript_tests.rs"),
+        include_str!("zorder_descript.rs"),
     ),
     (
         "wintf/zorder_chain_release_tests.rs",

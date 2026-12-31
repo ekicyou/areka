@@ -29,9 +29,6 @@ static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::n
 
 #[cfg(test)]
 mod crash_report_tests;
-/// 配置の crate は本体を使えないので、配置と本体のほかの部分をまたぐテストと判定器はここに置く。
-#[cfg(test)]
-mod placement_tests;
 /// `areka-runtime` は本体を使えないので、本体の部品も使う runtime のテストはここに置く。
 #[cfg(test)]
 mod runtime_tests;
@@ -670,3 +667,8 @@ mod main_winapp_log_tests;
 #[cfg(test)]
 #[path = "main_package_order_tests.rs"]
 mod main_package_order_tests;
+
+/// examples がシェルの読み込みを自前でやり直していないことの本文の確かめ。
+#[cfg(test)]
+#[path = "main_examples_shell_parse_tests.rs"]
+mod main_examples_shell_parse_tests;

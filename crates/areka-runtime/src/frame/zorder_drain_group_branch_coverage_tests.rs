@@ -11,8 +11,8 @@
 //!
 //! ただ名前を並べただけの表は、現実からずれても赤にならない（`tick_wake.rs` の散文名簿が
 //! 実際にずれ、見つけたのは人の目でテストではなかった）。そこで表の各行を機械で検査する。
-//! 検査の中身は兄弟の `zorder_branch_coverage_test_support.rs`（`check_table`）に 1 つだけ書いて
-//! あり、本ファイルの表と `zorder_inversion_branch_coverage_tests.rs` の表が共に通す。改名・削除・宣言外しのいずれも
+//! 検査の中身は兄弟の `zorder_drain_branch_coverage_test_support.rs`（`check_table`）に 1 つだけ書いて
+//! あり、本ファイルの表と `zorder_drain_inversion_branch_coverage_tests.rs` の表が共に通す。改名・削除・宣言外しのいずれも
 //! この場で赤になる。
 //!
 //! # 範囲
@@ -25,8 +25,8 @@
 //! wintf 側の分岐は `zorder_chain_tests.rs`／`zorder_chain_apply_tests.rs` が
 //! 自前で覆う。
 
-use super::zorder_branch_coverage_test_support::check_table;
-use areka_runtime::crate_source;
+use super::branch_coverage_test_support::check_table;
+use crate::crate_source;
 
 /// 11 分岐。「窓の出現・破棄に伴う繋ぎ直しの導出」は並立複合語として 1 分岐に数える
 /// （「窓の出現」だけ・「破棄に伴う繋ぎ直しの導出」だけを分岐名にすると後者が文の断片になる）。
@@ -69,18 +69,18 @@ const TEST_FILES: [(&str, &str, &str); 8] = [
     ),
     (
         "areka-runtime/zorder_cue_tests.rs",
-        crate_source!("areka-runtime", "src/zorder_cue_tests.rs"),
-        crate_source!("areka-runtime", "src/zorder_cue.rs"),
+        include_str!("../zorder_cue_tests.rs"),
+        include_str!("../zorder_cue.rs"),
     ),
     (
         "areka-runtime/frame/zorder_drain_tests.rs",
-        crate_source!("areka-runtime", "src/frame/zorder_drain_tests.rs"),
-        crate_source!("areka-runtime", "src/frame/zorder_drain.rs"),
+        include_str!("zorder_drain_tests.rs"),
+        include_str!("zorder_drain.rs"),
     ),
     (
         "areka-runtime/frame/zorder_descript_tests.rs",
-        crate_source!("areka-runtime", "src/frame/zorder_descript_tests.rs"),
-        crate_source!("areka-runtime", "src/frame/zorder_descript.rs"),
+        include_str!("zorder_descript_tests.rs"),
+        include_str!("zorder_descript.rs"),
     ),
     (
         "areka-placement/zorder_chain_compose_tests.rs",
@@ -89,11 +89,8 @@ const TEST_FILES: [(&str, &str, &str); 8] = [
     ),
     (
         "areka-runtime/frame/zorder_drain_projection_tests.rs",
-        crate_source!(
-            "areka-runtime",
-            "src/frame/zorder_drain_projection_tests.rs"
-        ),
-        crate_source!("areka-runtime", "src/frame/zorder_drain.rs"),
+        include_str!("zorder_drain_projection_tests.rs"),
+        include_str!("zorder_drain.rs"),
     ),
 ];
 

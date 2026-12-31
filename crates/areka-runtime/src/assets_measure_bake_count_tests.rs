@@ -17,13 +17,13 @@ use areka_emo_present::balloon::resolve_balloon_faces;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
+use crate::assets::{build_balloon_assets_with_limits, build_shell_assets_with_limits};
 use areka_emo_present::shell_locator::ShellSource;
 use areka_placement::PlacementError;
 use areka_placement::descript_window_keys::DefaultSurfaces;
 use areka_placement::measure::test_support::{measure_baked, measure_with_reader};
 use areka_placement::measure::{MeasureScaling, measure_scope_sizes};
 use areka_placement::test_support::with_com_initialized;
-use areka_runtime::assets::{build_balloon_assets_with_limits, build_shell_assets_with_limits};
 use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
 
 /// 1 つのファイルについて、5 つの口が呼ばれた回数。
@@ -160,7 +160,7 @@ fn balloon_bakes_per_file(balloon_dir: &Path) -> BTreeMap<String, (u32, u32)> {
 /// 動く絵の検体を `target\` の下の小さなゴーストの形へ写す（`ghost\master`・`shell\master`・
 /// `balloon`）。
 fn animated_ghost() -> TempPath {
-    let fixture = areka_runtime::source_text_test_support::crate_path(
+    let fixture = crate::source_text_test_support::crate_path(
         "areka-emo-compose",
         "tests/fixtures/animated-playback",
     );

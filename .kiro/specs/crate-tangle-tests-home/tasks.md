@@ -74,7 +74,7 @@
   - _Dispatch: mechanical — 対応表どおりの改名と道の直し_
   - _Requirements: 2.2, 2.5, 2.7, 6.2, 6.3_
 
-- [ ] 4. 本体の `placement_tests/` を areka-runtime と本体へ分ける
+- [x] 4. 本体の `placement_tests/` を areka-runtime と本体へ分ける
   - 重ね順の枝の見張りと支え（4 本）・測りの回数（5 本）・測りの雛形（3 本）を areka-runtime の本物の親の隣へ移し、本物の親から宣言する
   - 本体の `examples/` の字面を読む 1 本を、本体の隣のファイルへ分ける
   - 自分のクレートになったファイルは相対の `include_str!` で、ほかのクレートのファイルは `crate_source!` で読む
@@ -290,3 +290,4 @@
 - 2.2: 道は `sample_ghost_kit::emo2::…`（クレートの根では公開しない）。`crates/areka-placement/src/sample_test_support.rs:3` のコメントが本体の `sample_test_support.rs` を同じ役の窓口として名指すので、11.2 で `sample_ghost_kit::emo2` に直す。
 - 2.2: `target\nar-samples\fetched\` の検体が無いと `sample-ghost-kit` の 3 本が赤になる。この作業場にはほかの作業場から写し、検算の値が合うことを確かめた。
 - 2.3: `crates/areka/Cargo.toml` の「配置の支えは連鎖で開く」のコメントは、10 で `areka-placement` を直接付けるときに消す。
+- 4: 11.2 で直すコメント: `areka-placement/src/measure_template_tests.rs:17-20`（後の場所は `areka-runtime/src/assets_measure_template_tests.rs` と `areka/src/main_examples_shell_parse_tests.rs` の 2 つ）・`measure_test_support.rs:1`・`test_support.rs:329`・`structure.md:306`。

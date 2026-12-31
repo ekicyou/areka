@@ -1,5 +1,5 @@
-//! 分岐の対応表（`zorder_group_branch_coverage_tests.rs`・
-//! `zorder_inversion_branch_coverage_tests.rs`）が共に通す検査。
+//! 分岐の対応表（`zorder_drain_group_branch_coverage_tests.rs`・
+//! `zorder_drain_inversion_branch_coverage_tests.rs`）が共に通す検査。
 //!
 //! 表は「分岐の名前の並び」「テストファイルの表（見出し・中身・そのファイルを組み込む本番
 //! ファイルの中身）」「分岐 → 錨のテスト関数の表」の 3 つ。検査は次のとおり。
