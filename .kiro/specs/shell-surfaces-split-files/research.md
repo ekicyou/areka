@@ -352,3 +352,152 @@ parse_all(input) = 1 ファイルだけ流す
 - **借りた面の順**: 前の案（写した定義の前後に `DefRef::File` を差し込む）は採らない。今は、合成シェルが `surface` の見出しで面を丸ごと置き換えても、番号が借りた面なので相手の順で並ぶ。差し込む案では、置き換えた面を作るのが自前のファイルになり、分けたファイルの無いシェルの絵まで変わる。借り口の表に面ごとの順を足す形なら、相手のファイルが 1 つのときに表が空で、今と同じになる。
 - **3.7 を自前の面に限る理由**: 合成シェルの順と相手の順が違うと、`surfaces.txt` だけのシェルにも新しい警告が出て、2.9 と食い違う。
 - **上書きの見出しのファイル名**: `DefRef::File` でなく `LentTargets.file` から引く。測りの結果が「シェルに 1 つ」で切れ目を作らないときも、同じ形で使える。
+
+## 15. SSP の測り（1・2・4・5）
+
+2026-12-31 に `C:\wintools\ssp\ssp.exe`（ファイルの版 2.9.53.3000）で測った。`animation-sort`（3）は、この節では測っていない。
+
+### 15.1 まとめ
+
+| # | 仮の答え | SSP 2.9.53 | 判定 |
+|---|---|---|---|
+| 1 順 | 拡張子を含む名前の英字を大文字にそろえ、文字コードの順。`surfaces.txt` を特別扱いしない | `surfaces.txt` がいつも最初。残りは、数字の並びを数として比べる。`_` は英字より前 | **外れ** |
+| 2 重なり | 1 つのファイルに順に書いたときと同じ | 2 つに分けても 1 つに続けて書いても、絵も記録の種類も同じ | 当たり |
+| 2 のうち、同じ animation番号（要件 2.3） | 前のファイルの定義を使う | 後の `surface` ブレスに `interval` の行が在れば、**後の定義に丸ごと置き換わる**。`interval` の行が無いか、追記なら、前の定義のまま | **`interval` を書いた `surface` ブレスで外れ** |
+| 4 後のファイルの面への追記 | 効かない | 効かない。記録も無い | 当たり |
+| 5 開けない | 警告を残し、読めたファイルで続ける | 読み込みは失敗しない。ただし `surfaces.txt` のほかの 1 つが開けないと、**そのファイルと、順がそれより後の全部のファイルを読まない**。どれも記録に出ない | **外れ**（areka の扱いは変えない決め） |
+
+### 15.2 回し方
+
+- 始める前に、PowerShell の `Get-Process ssp` で SSP が動いていないことを確かめた。
+- 引数は `--option bootunlock,standalone,readonly --offline-dump "<検体>" --dump-output-dir "<出力>" --dump-error-log "<出力>\log.csv" --dump-surface-list <番号>`。1 本ずつ順に回した。どれも 3 秒以内に自分で終わり、窓は出なかった。
+- 検体・台本・出力は `target\split-files-survey\` に在る。台本は `survey.py`（検体作り・読み取り）・`dump.ps1`（SSP を回す）・`survey_more.py`（15.4〜15.7 の足した検体）で、結果は `result.txt` と `result_more.txt`。
+- どの検体も 1 度の台本で 2 回ずつ回し、PNG のバイトと、時刻の欄を除いた記録の行が等しかった。台本そのものも 2 度回し、同じ結果になった。
+- 絵は 1 色塗りの RGBA の PNG、シェルの descript に `seriko.use_self_alpha,1`。画素は y=4 で読んだ。土台は 48×8 の灰 `(128,128,128,255)`。以下の色は、赤 `(255,0,0,255)`・緑 `(0,255,0,255)`・青 `(0,0,255,255)`・黄 `(255,255,0,255)`・水色 `(0,255,255,255)`・赤紫 `(255,0,255,255)`・白 `(255,255,255,255)`・黒 `(0,0,0,255)`。
+- `always` は時刻 0 では何も出ない（完了 `areka-P0-offline-surface-dump` の research.md 10.1）。待ち 100ms の `runonce`（黒を x40 に出す）を足し、書き出しの時点を 100ms へ進めた。黒が出ていれば時点が進んでいる。
+- 記録には、使っていない絵の `Notice`（「どこからも使われていません。」）も出る。下の表では省く。
+
+### 15.3 対照
+
+| 対照 | 結果 | 確かめたこと |
+|---|---|---|
+| `p1_alone0`〜`6`: `surfaces.txt` だけのシェルで、7 色の `always` を 1 色ずつ | x2 が順に赤・緑・青・黄・水色・赤紫・白、x44 が黒。二重定義の記録なし | 100ms の時点で `always` が見える。色の読み違いが無い |
+| `p2_first_only`: 前の定義だけ | 面 0・面 1 とも x2・x6 赤・x10 灰・x18 青・x26 灰。二重定義の記録なし | 前の行が、後の行の無いときには出る |
+| `q1_control`: 1 つのファイルに、7 枚の element をばらばらの順で書く | 升から読んだ順が、書いた順と一致 | 同じ番号の element は、後に書いた物が上に出る＝上に出た絵が後に読んだファイル |
+| `q2_always_alternates`: 1 つのアニメーションに赤 10ms・緑 10ms の 2 コマ。時点は 105〜175ms を 10ms ごと | 緑・赤が交互に出る | 2 つの定義の `pattern` がつながった場合は、時点を変えると赤が見えるはず |
+
+### 15.4 重なり（2）
+
+前に読むのは `surfaces.txt`、後に読むのは `surfaces2.txt`（順は 15.5）。
+
+| 検体 | 書いたもの | 画素 | 記録（本文） |
+|---|---|---|---|
+| `p2_split` 面 0 element | 前: 土台・`element1` 赤 x0・`element2` 青 x16。後: `element1` 緑 x4・`element3` 黄 x24 | x2 赤・x6 緑・x10 緑・x18 青・x26 黄 | Warning `[SERIKO] shell\master\surfaces2.txt:Line=9:Surface=0/Element=1 二重定義されています。 (shell\master\surfaces.txt:Line=10)` |
+| `p2_split` 面 1 animation（`always`） | 前: `animation0` 赤 x0・`animation1` 青 x16。後: `animation0` 緑 x4・`animation2` 黄 x24 | x2 **灰**・x6 緑・x10 緑・x18 青・x26 黄・x44 黒 | Error `[SERIKO] shell\master\surfaces2.txt:Line=14:Surface=1/Animation=0 二重定義されています。 (shell\master\surfaces.txt:Line=16)` |
+| `p2_split` 面 2 collision | 前: `collision0`・`1`。後: `collision0`（位置違い）・`2` | 絵には出ない | Warning `[SERIKO] shell\master\surfaces2.txt:Line=23:Surface=2/Collision=0 二重定義されています。 (shell\master\surfaces.txt:Line=26)`。片方だけの `1`・`2` には記録なし |
+| `p2_joined` | 上の 2 つを `surfaces.txt` に続けて書く | 3 面とも `p2_split` と同じ | 同じ 3 行（どちらの位置も `surfaces.txt`） |
+| `q2_always_split`・`q2_always_joined` | 前: `animation0` 赤 x0。後: `animation0` 緑 x8。待ちはどちらも 10ms。時点は 105〜175ms を 10ms ごとの 8 面 | 8 面とも x2 灰・x10 緑（分けても続けても） | 各面に Error の二重定義 |
+
+`always` の結果は、2.9.29 の測りの読み（`doc/compat-architecture.md` 301 行目の「先勝ち」）と違う。そこで、残った `pattern` が全部いっしょに見える `bind`（既定で着る）で、`interval` の行の有無と、ブレスの種類を分けた。前の定義はどれも `surfaces.txt`、後の定義は `surfaces2.txt` に在る。緑は後の定義の行。
+
+| 後に書いたもの | 後が `surface` ブレス | 後が `surface.append` ブレス |
+|---|---|---|
+| `interval` ＋ `pattern0` 緑（前は `interval` ＋ `pattern0` 赤） | 面 11: x2 灰・x10 緑＝**後に置き換わる**・Error | 面 21: x2 赤・x10 灰＝前のまま・Error |
+| `interval` ＋ `pattern1` 緑（前は同上） | 面 12: x2 灰・x10 緑＝**後に置き換わる**・Error | 面 22: x2 赤・x10 灰＝前のまま・Error |
+| `pattern2` 緑だけ（前は `interval` ＋ `pattern0` 赤 ＋ `pattern1` 青） | 面 13: x2 赤・x10 灰・x18 青＝前のまま・記録なし | 面 23: 同じ |
+| `pattern0` 緑だけ（前は `interval` ＋ `pattern0` 赤） | 面 14: x2 赤・x10 灰＝前のまま・記録なし | 面 24: 同じ |
+
+- Error の行の例: `[SERIKO] shell\master\surfaces2.txt:Line=9:Surface=11/Animation=1 二重定義されています。 (shell\master\surfaces.txt:Line=10)`
+- 全部を `surfaces.txt` に続けて書いた `q2_bind_joined` も、8 面の画素と、記録の種類・面・番号が同じ。前の定義だけの `q2_bind_first` は、8 面とも緑が出ない。
+- **読み**: ファイルを分けたことによる違いは無い（仮の答え 2 の本体は当たり）。違うのは、1 つのファイルの中にも在る決めの方である。2.9.29 の測り（完了 `audit-emo-compose` の research.md 12 節）は、`interval` の行を書き直した形を**追記でしか測っていない**（形 3）。`surface` ブレスで測った形 6 は `pattern` だけで、上の表の面 13 と合う。2 つの測りの値は食い違わず、「`surface` ブレスも先勝ち」という読みが広すぎた。2.9.29 の実物では回していないので、版による違いではないとまでは言えない。
+
+**測りの途中で見つけた事（element の重なり）**: SSP は element を番号の順でなく、書いた順（読んだ順）に重ねる。areka は番号の昇順に並べ替える（`crates/areka-emo-compose/src/fold.rs` の `sort_by_key(|e| e.layer)`）。`q2_element` の結果は次のとおり。
+
+| 面 | 書いた順 | 画素 | 番号の順なら |
+|---|---|---|---|
+| 2 | `element1` 緑 x4・`element3` 黄 x24・`element0` 土台（1 つのブレス） | x6・x10・x26 とも灰（土台が上） | 緑・緑・黄 |
+| 3 | 土台・`element3` 黄 x0・`element1` 赤 x4（1 つのブレス） | x2 黄・x6 赤・x10 赤 | x6 は黄 |
+| 0 | `surfaces.txt` に `element1` 緑 x4・`element3` 黄 x24、`surfaces2.txt` に土台・`element1` 赤 x0 | x2・x6 赤・x10・x26 灰 | x10 緑・x26 黄 |
+| 1・4 | 面 0 と同じ行を 1 つのファイルに書く（後が `surface`／`surface.append`） | 面 0 と同じ | 同上 |
+
+これも 1 つのファイルの中と同じ動きなので、仮の答え 2 は変わらない。後のファイルが小さい番号の element を足すシェルでは、areka と SSP の絵が違う。
+
+### 15.5 順（1）
+
+同じファイルの組で後の `surface` ブレスが勝つと分かったので、色は「残った色＝最後に読んだファイル」と読んだ。ファイルは、名前の順でない順（`surfacesa.txt`・`surfacesB.txt`・`surfaces_a.txt`・`surfaces.txt`・`surfaces-a.txt`・`surfaces2.txt`・`surfaces10.txt`）に作った。
+
+| 検体 | 見たもの | 結果 |
+|---|---|---|
+| `p1_order` 面 0 | 7 つのファイルが同じ `animation0`（`always`）を違う色で書く | 白 `(255,255,255,255)`＝`surfacesB.txt` が最後 |
+| `p1_order` 面 20〜40 | 21 組それぞれを、その 2 つのファイルだけが書く | 21 組の勝ち負けが下の 1 つの並びに収まる |
+| `p1_drop0`〜`6` | 残った色のファイルを除いて繰り返す | 白 → 赤紫（`surfacesa.txt`）→ 水色（`surfaces_a.txt`）→ 青（`surfaces10.txt`）→ 緑（`surfaces2.txt`）→ 黄（`surfaces-a.txt`）→ 赤（`surfaces.txt`） |
+| `q1_seven` | 同じ `element1` を 7 つのファイルが書く。1 組に 1 列の升を割り当てる（時刻に頼らない） | 同じ並び |
+| `q1_seven` の記録 | 二重定義の行の「先に定義された位置」 | 下の 6 行がつながって、同じ並び |
+
+**7 つの順（先に読む方から）**: `surfaces.txt` → `surfaces-a.txt` → `surfaces2.txt` → `surfaces10.txt` → `surfaces_a.txt` → `surfacesa.txt` → `surfacesB.txt`
+
+```text
+Error [SERIKO] shell\master\surfaces-a.txt:Line=10:Surface=0/Animation=0 二重定義されています。 (shell\master\surfaces.txt:Line=10)
+Error [SERIKO] shell\master\surfaces2.txt:Line=10:Surface=0/Animation=0 二重定義されています。 (shell\master\surfaces-a.txt:Line=10)
+Error [SERIKO] shell\master\surfaces10.txt:Line=10:Surface=0/Animation=0 二重定義されています。 (shell\master\surfaces2.txt:Line=10)
+Error [SERIKO] shell\master\surfaces_a.txt:Line=10:Surface=0/Animation=0 二重定義されています。 (shell\master\surfaces10.txt:Line=10)
+Error [SERIKO] shell\master\surfacesa.txt:Line=10:Surface=0/Animation=0 二重定義されています。 (shell\master\surfaces_a.txt:Line=10)
+Error [SERIKO] shell\master\surfacesB.txt:Line=10:Surface=0/Animation=0 二重定義されています。 (shell\master\surfacesa.txt:Line=10)
+```
+
+比べ方の決まりを絞るため、22 個の名前を 1 つのシェルに置いた（`q1_more`）。231 組の升も、記録のつながりも、次の 1 つの並びになった。
+
+```text
+surfaces.txt < surfaces .5.txt < surfaces!.txt < surfaces-a.txt < surfaces2-a.txt < surfaces2.5.txt < surfaces02.txt < surfaces2.txt
+ < surfaces2a.txt < surfaces10.txt < surfaces^.txt < surfaces_a.txt < surfacesa.txt < surfacesa2.txt < surfacesA5.txt < surfacesa10.txt
+ < surfacesB.txt < SURFACESc.TXT < surfacesz.txt < surfaces~.txt < surfaces一.txt < surfaces亜.txt
+```
+
+この並びに合う決まり:
+
+1. `surfaces.txt` はいつも最初。空白・`!`・`-` は `.` より文字コードが小さいのに、`surfaces.txt` の後に来る。
+2. 残りは、拡張子を含む名前で比べる。`surfaces2-a.txt` が `surfaces2.txt` より前なのは、`-` が `.` より小さいため。拡張子を除いて比べるなら逆になる。
+3. 数字の並びは、名前のどこに在っても数として比べる（`2` < `10`、`a2` < `A5` < `a10`）。数が等しければ先へ進み、最後まで等しいときは `02` が `2` より前（`surfaces2.5.txt` < `surfaces02.txt` < `surfaces2.txt`）。
+4. 英字の大小を区別しない。小文字にそろえた文字コードの順で、`^`・`_` は英字より前、`~` は後。大文字にそろえるなら `_` は `B` より後になる。
+5. ASCII の外は、測った 2 字（一 U+4E00・亜 U+4E9C）が Unicode の番号の順。Shift_JIS の順なら逆になる。
+
+Windows の `StrCmpLogicalW`（エクスプローラーの並び）・`lstrcmpiW`・大文字にそろえた文字コードの順のどれとも、7 つの順が合わない（同じ PC で並べて確かめた）。NTFS の一覧の順とも、作った順とも違うので、SSP が自分で並べ替えている。
+
+測っていない事: `Surfaces.txt` のように大小だけが違う綴りが「いつも最初」に入るか・とても長い数字・`surfaces` の直後の数字に `0` が 2 つ以上付いた名前どうし・ASCII の外の英字の大小。
+
+### 15.6 後のファイルの面への追記（4）
+
+| 面 | 書いたもの | 画素（`p4_split`） | 読み |
+|---|---|---|---|
+| 200 | `surfaces.txt` の `surface.append200`（`element1` 赤 x0・`always` 緑 x8・`runonce` 黒 x40）、`surfaces2.txt` の `surface200`（土台だけ）。画像 `surface200.png` は置かない | x2・x10・x36・x44 とも灰 | **効かない** |
+| 201（対照） | `surfaces.txt` の `surface201`、`surfaces2.txt` の `surface.append201`（同じ 3 行） | x2 赤・x10 緑・x36 灰・x44 黒 | 前のファイルの面には効く |
+| 202（対照） | `surfaces.txt` の中で `surface.append202` の後に `surface202` | x2・x10・x36・x44 とも灰 | 1 つのファイルの中でも効かない |
+
+全部を `surfaces.txt` に続けて書いた `p4_joined` も、3 面とも同じ画素になった。効かなかった追記についての記録は、どちらにも無い。
+
+### 15.7 開けないファイル（5）
+
+`[IO.File]::Open(path, 'Open', 'Read', 'None')` で 1 つのファイルを掴んで回し、終わったら放した。掴んでいる間に、同じファイルをもう 1 度開こうとして失敗することも、毎回確かめた。
+
+検体 `q5` は 5 つのファイルが面 0 に違う場所の element を 1 つずつ書く: `surfaces.txt` 土台と赤 x0・`surfaces-a.txt` 緑 x8・`surfaces2.txt` 青 x16・`surfaces10.txt` 黄 x24・`surfacesB.txt` 水色 x32。`surface0.png` は白。
+
+| 掴んだファイル | x2 | x10 | x18 | x26 | x34 | x44 | 終了コード | 記録 |
+|---|---|---|---|---|---|---|---|---|
+| なし（対照） | 赤 | 緑 | 青 | 黄 | 水色 | 灰 | 0 | なし |
+| `surfaces.txt` | 白 | 緑 | 青 | 黄 | 水色 | 白 | 1 | Warning `[SERIKO] shell\master\surfaces-a.txt:Line=7:Surface=0/Element=0 この記述は互換性に問題があります。` |
+| `surfaces-a.txt` | 赤 | 灰 | 灰 | 灰 | 灰 | 灰 | 0 | なし |
+| `surfaces2.txt` | 赤 | 緑 | 灰 | 灰 | 灰 | 灰 | 0 | なし |
+| `surfacesB.txt` | 赤 | 緑 | 青 | 黄 | 灰 | 灰 | 0 | なし |
+
+- **読み**: `surfaces.txt` のほかのファイルが開けないと、SSP はそこで読むのをやめ、前に読めた分だけでシェルを組む。`surfaces.txt` が開けないときだけは、残りを全部読む。どちらも、開けなかったことを記録しない。1 行目の Warning は、`surfaces.txt` の土台が無くなり、面 0 の定義に `element0` が無いために出たと読んだ（この行だけを切り分けてはいない）。
+- 別の検体 `p5_hold`（`surfaces2.txt` を掴む）でも、後の `surfaces3.txt` の青が消え（x18 灰）、`surfaces2.txt` にだけ在る面 300 は `[DUMP] surface300 存在していません。` になった。`surfaces2.txt` を置かない `p5_absent` では x18 が青なので、「無い」と「開けない」で動きが違う。
+- 測ったのは、ほかのプロセスが掴んでいる場合だけ。読む権限が無い場合は測っていない。
+
+### 15.8 設計の表との対応
+
+| # | 当てはまる行 | 直す所 |
+|---|---|---|
+| 1 | 「数字を数として比べる・別の文字の順」と「`surfaces.txt` がいつも最初」の**両方** | `select_surfaces_files` の鍵。要件 1.4・1.5（どちらの例も逆になる） |
+| 2 | 分け方については「仮の答えのとおり」。同じ animation番号については「後のファイルの animation が勝つ」に近いが、`interval` の行を書いた `surface` ブレスだけで、1 つのファイルの中でも同じ。このため、その行に書いた「違うファイルのときだけ分ける」直し方は合わない | 1 つのファイルの中の決め（`fold.rs` の `add_lines`・`doc/compat-architecture.md` 301 行目）を変えるかどうかの決めが要る。要件 2.3 の最後の一文も同じ |
+| 4 | 「効かない」 | なし |
+| 5 | 「読めた分で続ける」に近いが、後のファイルも読まない点が表に無い | コードはなし。areka は残りを読み続けるので、§8 に SSP と違う点として書く |
