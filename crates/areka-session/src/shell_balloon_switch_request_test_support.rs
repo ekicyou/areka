@@ -74,7 +74,7 @@ fn test_seriko_sink() -> SerikoSink {
 }
 
 /// 置き場のゴースト（kanade の送出端と seriko の送り手を持つかを選ぶ）。
-pub fn session(
+pub(crate) fn session(
     root: &BasewareRoot,
     kanade: Option<mpsc::Sender<KanadeMsg>>,
     seriko: bool,
@@ -102,7 +102,8 @@ pub fn name(s: &str) -> SkinSpec {
 }
 
 /// フォルダ名で名指す切替先。
-pub fn folder(s: &str) -> SkinSpec {
+#[cfg(test)]
+pub(crate) fn folder(s: &str) -> SkinSpec {
     SkinSpec::Folder(s.to_owned())
 }
 

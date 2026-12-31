@@ -794,3 +794,61 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | `sample_path` | 157 / 158 | `emo2.rs`。16.1 の報告 1 |
 
 本番だけを調べる見張りは、ファイル名の終わりでテストを除く。移したファイルのうち、`_tests.rs`・`_support.rs` で終わらない名前は 14 本である。そのうち `read.rs` と `emo2.rs` は、期限つきの降ろし・`winhttp`・tick を起こす所の 3 つの見張りの範囲に無いクレートへ移った。2 本とも見張りの綴りを含まない。16.1 のとおり、範囲は変えない。
+
+## 17. 支えと依存の行の前後
+
+前は 15.3 の控え（`355ca0427`）、後はタスク 10 を終えた時点である。
+
+### 17.1 `test-support` の行
+
+「確かめ」は、行を 1 つだけ外して `cargo check -p <クレート> --features <クレート>/test-support` を回した結果である。
+
+| クレート | 付ける物 | 前 | 後 | 使うコード | 確かめ |
+|---|---|---|---|---|---|
+| areka-interface | 無し | — | — | — | — |
+| areka-placement | 無し | — | — | — | — |
+| areka-runtime | `dep:areka-shiori-client` | ○ | ○ | `spine.rs`・`spine_hold_support.rs` | 外すと組めない |
+| | `dep:crash-report-kit` | ○ | ○ | `crash_report_test_support.rs` | 外すと組めない |
+| | `dep:areka-user-data` | ○ | ○ | `frame_persist_test_support.rs` の `PersistStore::real` | 外すと組めない |
+| | `areka-interface/test-support` | ○ | ○ | `frame_shared_test_support.rs` の `SeatGhost::for_test` | 外すと組めない |
+| | `areka-placement/test-support` | ○ | ○ | `frame_test_support.rs` の `give_fake_handles` | 外すと組めない |
+| | `dola/test-support` | ○ | ○ | `consumer_ledger_test_support.rs`・`frame/switch_test_support.rs` | 外すと組めない |
+| areka-input | `areka-placement/test-support` | ○ | ○ | `pointer_test_support.rs` の `SeatMapForTest` | 外すと組めない |
+| areka-session | `dep:areka-shiori-client` | ○ | ○ | `ghost_switch_test_support.rs` | 外すと組めない |
+| | `dep:areka-emo-present` | ○ | ○ | `ghost_session_scope_scale_test_support.rs` | 外すと組めない |
+| | `dep:areka-seriko` | ○ | ○ | `shell_balloon_switch_request_test_support.rs` | 外すと組めない |
+| | `areka-interface/test-support` | ○ | ○ | `ghost_session_handle.rs` の `GhostSession::for_test` | 外しても組める |
+| | `areka-runtime/test-support` | ○ | ○ | `spine_harness_test_support.rs`（`areka_runtime::spine`） | 外すと組めない |
+| | `dep:areka-emo-compose` | — | 足す | `spine_harness_test_support.rs` | 外すと組めない |
+| | `dep:areka-emo-text` | — | 足す | `spine_harness_test_support.rs` | 外すと組めない |
+| | `areka-placement/test-support` | — | 足す | `spine_harness_test_support.rs` の `spawn_first_seat_windows` | 外しても組める |
+| | `dola/test-support` | — | 足す | `spine_harness_test_support.rs` の `at_ms` | 外しても組める |
+
+- 合計は 12 から 16 になった。増えた 4 つの理由は 1 つで、`SpineHarness` を本体から areka-session の `test-support` へ移したからである。足場は合成の型・文字層の起動・席の窓・時刻の組み立てを直接使う。
+- 「外しても組める」3 つは、areka-runtime の `test-support` から同じ機能が付いてくる。areka-session のコードが直接使うので残す（5.1）。
+
+### 17.2 `[dev-dependencies]` の行
+
+★ は `test-support` を付けて引く物である。areka-interface・areka-runtime・areka-input の行は変わらない。
+
+| クレート | 数の前後 | 足した行と理由 | 外した行 |
+|---|---|---|---|
+| areka-placement | 7 → 8 | `alloc-count-kit`: 移した `seat_alloc_tests.rs` が確保を数える | 無し |
+| areka-session | 14 → 17 | `alloc-count-kit`: 移した `spine_tests/alloc_idle_tests.rs` が確保を数える。`areka-emo-atlas`: `seated_frame_tests/` が空の絵の表を渡す。`dola`★: 前は areka-runtime からの連鎖で使っていた `dola::time::testing` を直接引く | 無し |
+| areka | 18 → 20 | `areka-placement`★: `SeatMapForTest`・`GhostSeatId::FIRST` を使う。`areka-runtime`★: `crate_source!`・`consumer_ledger::test_support` を使う。どちらも前は連鎖で受け取っていた | 無し |
+
+- 本体の `areka-user-data`・`areka-emo-text`★・`areka-shiori-client`・`areka-input`★ は、移した後のソースも名指すので残した。使うのは順に `readonly_run_tests.rs`・`alloc_talk_test_support.rs`（`drop_unused_pictures`）・`menu_four_scope_tests.rs`・`menu/trigger_flow_tests.rs`（`pointer_test_support`）である。
+- 名前で検索しても当たらない本体の行は、別の形で使われている。`areka-shiori-testdll-v4` のライブラリの名前は `shiori_v4` である。`httparse`・`serde_json`・`tokio` は、`tests/mcp_bridge_exe_test.rs` が道で取り込む `areka-mcp-bridge/tests/common/exe_cases.rs` が使う。
+- **設計との違い**: 設計の表は、本体に `areka-interface`★ も足す。本体のテストは areka-interface の `test-support` の物（`SeatGhost::for_test` など）を 1 つも直接使わないので、足していない。5.2 は使う機能だけを付ける決まりで、使うコードの無い行は 5.4 と 5.6 に合わない。
+
+### 17.3 テストの条件へ戻した支え
+
+`test-support` の下の公開された関数・型・定数・モジュールを全部 `pub(crate)` へ狭め、組めない物だけを開き直して、外の使い手の有無を求めた。移す前の `main`（`0c8795d12`）でも同じことをし、前は外に使い手が在って後は無い物と、この spec が移した物を直した。倍率を変える支えの 6 つ（`HIGH_SIZE_1`・`high_sizes`・`boot_remembered_at`・`change_scale`・`raise_the_scale`・`display_scaling_test_support`）は、前から外に使い手が無いが、同じ組なので一緒に直した。前から外に使い手が無いほかの物（`s2_*`・`chain3_*` など）は、この spec の範囲の外なので変えていない。直した物はどれも自分のクレートのテストが使うので、消した支えは無い。
+
+| クレート | `#[cfg(test)]` へ戻した物 |
+|---|---|
+| areka-runtime | `frame_display_scaling_test_support.rs`（モジュール）。`frame_test_support.rs` の `FakeReports`・`SPAWN_SIZE_0`・`SPAWN_SIZE_1`・`settled_sizes`。`frame_shared_test_support.rs` の 200% と 100% の寸の定数・`GAP_WITHOUT_REALIGN`・`low_sizes`・`high_sizes`・`boot_remembered_at`・`boot_remembered_at_high`・`change_scale`・`lower_the_scale`・`raise_the_scale`・`gap`・`PAIR_LINE`・`remembered_placements`・`seat_remembered_pair`・`pair_gap` |
+| areka-session | `ghost_seats_pair_wiring_test_support.rs`（モジュール）・`GhostSession::with_memory_publisher`・`reload_test_support.rs` の `receive_notices`・`shell_balloon_switch_request_test_support.rs` の `folder`・`spine_harness_helpers_test_support.rs` の `drain_settled`・`variant_name`・`bump_balloon_window_dpi`・`bump_char_window_dpi` |
+
+- 外に使い手の在る支えの中で使われる `resnap_world`・`dpi_world`・`session` は、`pub(crate)` に狭めた。モジュールの `scale_notice` と `crate_source_test_support` は、外へ開くのをやめた（`crate_source!` はクレートの根から引ける）。
+- `SpineHarness`・`FrameHarness`・倍率の知らせの `Cage` のメソッドは、型を外のテストが使うので、外が呼ばないものも型と一緒に残した。

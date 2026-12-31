@@ -129,7 +129,7 @@ pub mod source_text_test_support;
 
 /// 別の crate のファイルを読む読み口のマクロ（`crate_source!`）。
 #[cfg(any(test, feature = "test-support"))]
-pub mod crate_source_test_support;
+mod crate_source_test_support;
 
 // film の E2E（本物の読み手から合成まで）。
 #[cfg(test)]

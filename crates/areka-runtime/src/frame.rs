@@ -57,9 +57,6 @@ mod osuwari_follow;
 mod phase_cost;
 mod raise_on_talk;
 mod rescale;
-#[cfg(feature = "test-support")]
-pub mod scale_notice;
-#[cfg(not(feature = "test-support"))]
 mod scale_notice;
 mod scale_text;
 mod scope_add;
@@ -387,9 +384,9 @@ pub mod transition_test_support;
 #[path = "frame_persist_test_support.rs"]
 pub mod persist_test_support;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 #[path = "frame_display_scaling_test_support.rs"]
-pub mod display_scaling_test_support;
+mod display_scaling_test_support;
 
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_display_scaling_boot_test_support.rs"]

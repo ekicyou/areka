@@ -233,9 +233,9 @@
   - _Dispatch: standard — 見張りの範囲を一覧と 1 つずつ照らす_
   - _Requirements: 1.6, 2.1, 2.3, 2.4, 6.2_
 
-- [ ] 10. 使われない支えと依存を外し、本番に入らないことを確かめる
+- [x] 10. 使われない支えと依存を外し、本番に入らないことを確かめる
   - 移した支えのうち、どのテストも使わないものを消す。ほかのクレートが使わなくなった `test-support` の物を、テストの条件の下へ戻す（倍率の支え `display_scaling_test_support` を含む）
-  - 本体の `[dev-dependencies]` に、下の 3 クレートの `test-support` を直接付ける。ソースが名指さなくなった依存の行と、連鎖の説明のコメントを消す
+  - 本体の `[dev-dependencies]` に、本体のソースが使う下のクレートの `test-support` を直接付ける。ソースが名指さなくなった依存の行と、連鎖の説明のコメントを消す
   - `Cargo.lock` と `THIRD-PARTY-NOTICES.md` を今の道具で作り直す。外のクレートと版は変えない
   - `test-support` の行ごとに、使うコードを 1 つ以上 `research.md` に書く。前後の行を並べ、増えたものに理由を添える
   - 完了の形: areka-interface・areka-placement・areka-runtime・areka-input・areka-session が、自分の `test-support` だけを付けた形で 1 つずつ組め、`cargo build --release -p areka` が通り、`cargo tree -p areka -e normal` に検体・記録の捕捉・確保の計数・落ちの報告のクレートが出ない
@@ -316,3 +316,5 @@
 - 9.1: 土台の形は `Rig::new(root: &Path, held: Box<dyn Any>)`。預かり物は構造体の最後の欄に置き、最後に落とす。テストの側の `rig` は一時フォルダを作って渡すだけ、`refuse` は捕まえて `log_capture_kit::refusals` へイベントの名前を渡すだけにする。
 - 9.2: `ghost_session_switch_tests` と `ghost_session_restart_twice_tests` の宣言は、フォルダをまたぐ間だけ `pub(crate)` である。9.4・9.5 で使い手が同じフォルダに揃ったら、ただの `mod` と `super::` に戻す。 9.5 の後も `ghost_session_switch_tests` は `pub(crate)` のままにする。`body_rule_tests/readonly_run_tests.rs` が別のフォルダから使うからである。
 - 9.5: 完了の報告に載せる見張りの範囲の差は、1.3 の 2 つ（`with_default`・`sample_path`）のほかに 3 つ在る。本番のファイルだけを読む見張り（終了の期限・`winhttp`・刻みの起こし）は、log-capture-kit の `read.rs` と sample-ghost-kit の `emo2.rs` を読まなくなった。どちらのファイルにも、見張る語は無い（research.md の 16.7）。
+- 10: 本体のソースは areka-interface の `test-support` の物を 1 つも使わないので、その行は付けなかった（要件 5.2・5.4）。設計の表とタスクの文も直した。11.2 の `structure.md` は、着地した形（research.md の 17）から書く。
+- 10: 11.2 で直すコメントが 3 つ増えた。areka-runtime の `frame/drain_resnap.rs` の終わり近くの `runtime_tests/`、`frame_shared_test_support.rs` と `frame_persist_test_support.rs` の頭の「本体が使う」である。

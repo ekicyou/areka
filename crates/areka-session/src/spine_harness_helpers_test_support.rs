@@ -1,11 +1,18 @@
 //! 背骨の足場の観測の補助（不透明の数・variant 名・DPI の差し替え）。
 
+#[cfg(test)]
 use areka_emo_present::PresentCommand;
+#[cfg(test)]
 use areka_placement::seat_windows::SeatWindowsForTest as _;
-use areka_runtime::spine::{RecordedCall, settle_bounded};
+use areka_runtime::spine::RecordedCall;
+#[cfg(test)]
+use areka_runtime::spine::settle_bounded;
+#[cfg(test)]
 use bevy_ecs::entity::Entity;
+#[cfg(test)]
 use wintf::ecs::DPI;
 
+#[cfg(test)]
 use crate::spine_harness_test_support::{SpineHarness, SpineKit};
 
 /// BGRA 密配列（`stride=width*4`）のうち α バイト（各 4 バイト画素の index 3）が非 0 の画素数を数える。
@@ -27,7 +34,11 @@ pub fn boot_finished(calls: &[RecordedCall]) -> bool {
 ///
 /// 期待の件数に届いた所で汲むのを止めると、その後に届く余分な指令を見ずに「ちょうど N 件」が空振りする。
 /// 打ち切りは反復回数ではなく壁時計の最小持続と連続空観測で決まり、時刻は進めない（回収だけ）。
-pub fn drain_settled<K: SpineKit>(harness: &mut SpineHarness<K>, buf: &mut Vec<PresentCommand>) {
+#[cfg(test)]
+pub(crate) fn drain_settled<K: SpineKit>(
+    harness: &mut SpineHarness<K>,
+    buf: &mut Vec<PresentCommand>,
+) {
     settle_bounded(|| {
         let got = harness.wiring.drain_received();
         let n = got.len();
@@ -37,7 +48,8 @@ pub fn drain_settled<K: SpineKit>(harness: &mut SpineHarness<K>, buf: &mut Vec<P
 }
 
 /// `PresentCommand` の variant 名（`PresentCommand` は `reply` を含み `Debug` 非実装ゆえ診断表示用）。
-pub fn variant_name(cmd: &PresentCommand) -> &'static str {
+#[cfg(test)]
+pub(crate) fn variant_name(cmd: &PresentCommand) -> &'static str {
     match cmd {
         PresentCommand::ShowSurface { .. } => "ShowSurface",
         PresentCommand::Hide { .. } => "Hide",
@@ -54,7 +66,11 @@ pub fn variant_name(cmd: &PresentCommand) -> &'static str {
 /// 窓の `DPI` は wintf の `on_window_add` フックが `GetDpiForSystem()` で事前初期化するため
 /// **実行機依存**である（96 の機械もあれば 120/144/192 の機械もある）。固定値を書き込むと
 /// 「たまたま同値＝k 不変」で檻が空虚化するため、現在値を読んでから別の値を選ぶ。
-pub fn bump_balloon_window_dpi<K: SpineKit>(harness: &mut SpineHarness<K>, scope: usize) -> u16 {
+#[cfg(test)]
+pub(crate) fn bump_balloon_window_dpi<K: SpineKit>(
+    harness: &mut SpineHarness<K>,
+    scope: usize,
+) -> u16 {
     let window = harness
         .world
         .first_seat_windows()
@@ -68,7 +84,11 @@ pub fn bump_balloon_window_dpi<K: SpineKit>(harness: &mut SpineHarness<K>, scope
 ///
 /// SERIKO ループが載るのは**シェル**の表示スロットゆえ、ループ継続の檻はシェル窓側の DPI を動かさなければ
 /// 空虚になる。
-pub fn bump_char_window_dpi<K: SpineKit>(harness: &mut SpineHarness<K>, scope: usize) -> u16 {
+#[cfg(test)]
+pub(crate) fn bump_char_window_dpi<K: SpineKit>(
+    harness: &mut SpineHarness<K>,
+    scope: usize,
+) -> u16 {
     let window = harness
         .world
         .first_seat_windows()
@@ -78,6 +98,7 @@ pub fn bump_char_window_dpi<K: SpineKit>(harness: &mut SpineHarness<K>, scope: u
 }
 
 /// 窓 entity の `DPI` を現在値と必ず異なる実機水準（96/192）へ差し替え、その新 DPI を返す。
+#[cfg(test)]
 fn bump_window_dpi<K: SpineKit>(harness: &mut SpineHarness<K>, window: Entity) -> u16 {
     let current = harness.world.get::<DPI>(window).map(|d| d.dpi_x);
     // 実機 DPI 水準のどちらか（96=100% / 192=200%）で、現在値と必ず異なる方を選ぶ。

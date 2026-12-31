@@ -88,7 +88,8 @@ pub fn plant_ghost_switch(world: &mut World) {
 }
 
 /// 差し替えの相の終わりの知らせを、読み直しの窓口が受けるようにする。
-pub fn receive_notices(world: &mut World) {
+#[cfg(test)]
+pub(crate) fn receive_notices(world: &mut World) {
     crate::session_notices::register_notice_receiver(world);
 }
 

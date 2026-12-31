@@ -465,7 +465,7 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 | areka-placement | `alloc-count-kit` | — |
 | areka-runtime | — | — |
 | areka-session | `alloc-count-kit`・`areka-emo-atlas`（`seated_frame_tests/` が使う）・`dola`（`test-support`） | — |
-| areka | `areka-interface`・`areka-runtime`・`areka-placement`（どれも `test-support`） | `areka-user-data`・`areka-emo-text`・`areka-shiori-client`・`areka-input` の `test-support` のうち、移した後のソースが名指さないもの |
+| areka | `areka-runtime`・`areka-placement`（どちらも `test-support`）。`areka-interface` の `test-support` は、本体のソースが使わないので付けない | `areka-user-data`・`areka-emo-text`・`areka-shiori-client`・`areka-input` の `test-support` のうち、移した後のソースが名指さないもの |
 
 - areka-session の `areka-emo-text`・`areka-emo-compose` は、`[dependencies]` に `optional = true` で足す。`[dev-dependencies]` には今も在る。
 - 「配置・実行系の支えは areka-session からだけ連鎖で開く」という本体の `Cargo.toml` のコメントは消す。

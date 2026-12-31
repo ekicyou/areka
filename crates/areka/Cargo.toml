@@ -83,7 +83,7 @@ dola = { path = "../dola", features = ["test-support"] }
 areka-user-data = { path = "../areka-user-data" }
 # examples のログの初期化。
 tracing-subscriber = { workspace = true }
-# ShioriBackend の戻り値型（RequestError/ExitKind/ShutdownError/HelperStatus）を名前で参照する背骨の足場と、台本の SHIORI で起動を組むテスト。areka-kanade はこれらを re-export しない。
+# ShioriBackend の戻り値型（RequestError/ExitKind/ShutdownError/HelperStatus）を名前で参照する、台本の SHIORI で起動を組むテスト。areka-kanade はこれらを re-export しない。
 areka-shiori-client = { path = "../areka-shiori-client" }
 # 本物の helper から本体へプロパティの書きを頼むテストが読む、試験用の v4 DLL。
 areka-shiori-testdll-v4 = { path = "../areka-shiori-testdll-v4" }
@@ -98,11 +98,11 @@ temp-path-kit = { path = "../temp-path-kit" }
 sample-ghost-kit = { path = "../sample-ghost-kit" }
 # 実機の試験の窓口。検体の窓口を持つので [dependencies] へは置かない。
 real-run-kit = { path = "../real-run-kit" }
-# 入力・集めた層のテストの支えを本体のテストにだけ開ける（配置の支えは連鎖で開く）。
+# 下の層のテストの支えを本体のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
+areka-placement = { path = "../areka-placement", features = ["test-support"] }
+areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 areka-input = { path = "../areka-input", features = ["test-support"] }
 areka-session = { path = "../areka-session", features = ["test-support"] }
-# ソースを読むテストの読み口（`crate_source!`）を本体のテストが直接引く。
-areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 # オフラインの書き出しの検体の PNG を書き、書き出した PNG を RGBA で読む。
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # `areka.exe --mcp-bridge` の通しのテストが areka-mcp-bridge と共有する、偽の受け口と応答の読み取り（tests/mcp_bridge_exe_test.rs）。

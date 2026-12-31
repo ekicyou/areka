@@ -230,7 +230,7 @@ fn resnap_work_area() -> RectPx {
 
 /// spawn_ghost_windows で 2 スコープの窓を組み、各窓へ偽 WindowHandle を付与し
 /// MonitorSnapshot を挿入した World を返す（char 窓は spawn が Anchored/WindowPos を付ける）。
-pub fn resnap_world() -> (World, GhostWindows) {
+pub(crate) fn resnap_world() -> (World, GhostWindows) {
     let mut world = World::new();
     let gw = spawn_resnap_windows(&mut world);
     // MonitorSnapshot（project_anchor Bottom が下端 live 算出に用いる）。
@@ -361,7 +361,7 @@ pub fn reset_write_witness(world: &mut World, gw: &GhostWindows) {
 
 /// resnap 檻の World（2 スコープ・偽 HWND・MonitorSnapshot）へ、書込 witness の
 /// `Arrangement`（sentinel）と `DPI`（96＝author_dpi 既定と等倍）を全窓へ付与した DPI 相の檻。
-pub fn dpi_world() -> (World, GhostWindows) {
+pub(crate) fn dpi_world() -> (World, GhostWindows) {
     let (mut world, gw) = resnap_world();
     dress_dpi_windows(&mut world, &gw);
     (world, gw)
@@ -389,6 +389,7 @@ pub fn dress_dpi_windows(world: &mut World, gw: &GhostWindows) {
 /// take して返す／ゲート不成立なら一切触れない）を写した最小の fake。実 presenter 側の
 /// 規約そのものは emo-present in-crate テストが所有し、ここでは **frame 側の結線**
 /// （両経路を毎フレーム呼ぶ・`Some` のみ reconcile する）だけを見る。
+#[cfg(test)]
 #[derive(Default)]
 pub struct FakeReports {
     /// `refresh_scale_report` が返す報告（target 番号→物理寸・取り出しで消える）。
@@ -399,6 +400,7 @@ pub struct FakeReports {
     pub calls: Vec<(&'static str, u32)>,
 }
 
+#[cfg(test)]
 impl FakeReports {
     /// 指定種別の呼出だけを target 番号の列として取り出す。
     pub fn calls_of(&self, kind: &str) -> Vec<u32> {
@@ -410,6 +412,7 @@ impl FakeReports {
     }
 }
 
+#[cfg(test)]
 impl ScaleReportSource for FakeReports {
     fn refresh_scale_report(&mut self, _world: &mut World, target: TargetId) -> Option<(u32, u32)> {
         self.calls.push(("refresh", target.0));
@@ -593,12 +596,15 @@ impl PhysicalSizeSource for PerTargetSizes {
 }
 
 /// spawn 時の実寸（[`resnap_placements`] と一致）。窓の `WindowPos.size` と揃える基準値。
-pub const SPAWN_SIZE_0: (u32, u32) = (434, 687);
+#[cfg(test)]
+pub(crate) const SPAWN_SIZE_0: (u32, u32) = (434, 687);
 /// 同上（後続スコープ）。
-pub const SPAWN_SIZE_1: (u32, u32) = (278, 357);
+#[cfg(test)]
+pub(crate) const SPAWN_SIZE_1: (u32, u32) = (278, 357);
 
 /// 全スコープが表示成立し、寸が窓と一致している状態の fake。
-pub fn settled_sizes() -> PerTargetSizes {
+#[cfg(test)]
+pub(crate) fn settled_sizes() -> PerTargetSizes {
     PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, Some(SPAWN_SIZE_1))])
 }
 
