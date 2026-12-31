@@ -20,6 +20,7 @@ pub mod click;
 mod drag;
 mod hover_region;
 pub mod input_slot;
+pub mod link_press;
 mod release_inside;
 pub mod seat_route;
 pub mod shell_box;
@@ -598,6 +599,7 @@ pub fn on_char_pointer_pressed(
         return true;
     }
 
+    link_press::forget_on_right_press(world, state);
     if hold::note_press(state) {
         return true;
     }

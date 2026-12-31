@@ -9,9 +9,9 @@ use areka_ghost::BasewareRoot;
 use areka_talk::{GhostPlace, TalkRunner};
 use temp_path_kit::TempPath;
 
-use super::destination::{Destination, classify};
 use super::opener::OpenContext;
 use super::os_port::{OsCall, OsPort};
+use areka_runtime::link_destination::{Destination, classify};
 
 /// 偽の OS の境界。
 #[derive(Default)]

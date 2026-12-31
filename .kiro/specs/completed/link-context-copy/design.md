@@ -8,7 +8,7 @@
 
 **Impact**: 普通のバルーンの窓が右ボタンの押下と離しを受けるようになる。箱のリンクの上で始まった右クリックは、ゴーストへ届かなくなり、右クリックメニューも開かなくなる。ほかの右クリックは変えない。
 
-パスは断りが無ければ `crates/` からの相対で、2026-12-30 のコード（main `51b6da6`）のものである。実装は `range-choice-tag` の着地の後になる。この文書は、同 spec の設計どおりに着地した形を前提に書く。層の間のやり取りは、今のコードの形（`.kiro/steering/structure.md` の層の間のやり取りの決まり）で書く。**パスと名前は、実装の最初に今の `main` で確かめ直す**（「[着地の順と確かめ直し](#着地の順と確かめ直し)」）。この文書の作成ではコードを読んだだけで、ビルドも実行もしていない。
+パスは断りが無ければ `crates/` からの相対で、2026-12-31 のコード（main `69fb9a8e7`）と照合してある。実装は `range-choice-tag` の着地を待たない。範囲の選択肢（`\__q`）は、同 spec が着地すると `\q` と同じ種類の行で届く。層の間のやり取りは、今のコードの形（`.kiro/steering/structure.md` の層の間のやり取りの決まり）で書く。**パスと名前は、実装の最初に今の `main` で確かめ直す**（「[着地の順と確かめ直し](#着地の順と確かめ直し)」）。この文書の作成ではコードを読んだだけで、ビルドも実行もしていない。
 
 ### Goals
 
@@ -173,13 +173,13 @@ crates/areka/src/menu/
 
 **areka**
 - `src/menu/mod.rs`（588） — `on_char_release` に分かれ目を足す。`on_balloon_release` を足し、`attach_release_handlers` が普通のバルーンの窓にも付ける。`MenuDesk` にクリップボードの差し替え口を足す。
-- `src/menu/trigger.rs`（748） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し。
+- `src/menu/trigger.rs`（748） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し、開き元ごとの Win32 の表示関数の選択。
 - `src/menu/plan.rs`（203） — 動作の表の枠を `Option<Frame>` にし、枠の無い計画の作り口を足す。
 - `src/menu/reactor_show.rs`（361） — `fall_back` は、開き元が `Link` なら案内の項目を足さない。
-- `src/menu/win32.rs`（186） — **測りの答えが「Win32 で、`TrackPopupMenuEx` が戻った後に届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。
+- `src/menu/win32.rs`（186） — **測りの答えが「Win32 で、`TrackPopupMenuEx` が戻った後に届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。W3 で前面が戻らなかったので、閉じた後に前面を戻す `show_and_return_foreground` も足す。使うのは開き元が `Link` のときだけである。
 - `src/menu/{mod,trigger,reactor_show}.rs` — **測りの答えが「門が開いた後に届く・配られる」のときだけ**、門の取っ手を机に残して後で放す（MenuHoldRelease）。
 - `plan.action` の戻り値を見るテスト（`plan_tests.rs`・`layout_tests.rs`・`runtime_guide_tests.rs`・`trigger_wired_tests.rs`） — 枠の期待を `Some(…)` に書き直す。
-- `src/bindings.rs` — 束縛の作り直し。閉じる押下の直しをするときだけ、`PeekMessageW`・`PostQuitMessage`・`GetQueueStatus` と要る定数のうち、使う物も足す。
+- `src/bindings.rs` — 束縛の作り直し。閉じる押下の直しをするときだけ、`PeekMessageW`・`PostQuitMessage`・`GetQueueStatus` と要る定数のうち、使う物も足す。前面を戻す直しには `GetForegroundWindow` を足す。
 
 **ほか**
 - `tool-bindings/src/areka.txt`
@@ -239,7 +239,9 @@ sequenceDiagram
 | Win32 で、メニューが開いている間に届くが、配られるのは門が開いた後 | 取り除く代わりに、WinUI3 の「門が開いた後に届く」の行と同じ形で門の取っ手を残す |
 | 両方のメニューとも、外の押下が選択肢・キャラクターに効かない | **右クリックメニューのコードに手を入れない**（3.7） |
 
-片方のメニューだけで起きるときは、その行だけを行う。Win32 で起きなければ `win32.rs` は触らない。
+片方のメニューだけで起きるときは、その行だけを行う。Win32 で起きなければ、閉じる押下のために `win32.rs` は触らない。
+
+**測った結果（`measurements.md`）**: どちらも仮の答えのとおりだった。WinUI3 は門だけで足り、Win32 は下の取り除きを足した。`MenuHoldRelease` は作っていない。
 
 **仮の答えのときの `win32::show`**: `TrackPopupMenuEx` の戻りが「何も選ばれなかった」のとき、`PeekMessageW(null, WM_LBUTTONDOWN, WM_LBUTTONDBLCLK, PM_REMOVE)` を、取れなくなるまで呼ぶ。この範囲は左の押下・離し・ダブルクリックの 3 つである。`PeekMessageW` は範囲に関わらず `WM_QUIT` を取り出すので、`WM_QUIT` なら `PostQuitMessage` で積み直して抜ける。取り除いた押下は wintf に届かないので、キャラクターの窓・箱・バルーンのどれにも効かない。後から届く離しは、控えが無いのでクリックにならない（`OtherWindow`）。
 
@@ -299,7 +301,7 @@ sequenceDiagram
 | LinkMenu | areka `menu/link_menu.rs` | 計画を作り、開き、選ばれたら書く | 2.1, 2.3–2.6, 2.11–2.13, 3.3, 4.1, 4.2, 4.4, 4.6 | `reactor_show::begin`・Clipboard (P0) | Service |
 | MenuOrigin・MenuPlan | areka `menu/trigger.rs`・`plan.rs`・`reactor_show.rs` | 開き元 `Link` と、枠の無い項目 | 2.4, 2.12, 4.3 | — | State |
 | Clipboard | areka `menu/clipboard.rs` | Win32 で書く | 4.1, 4.5 | Win32 (P0) | Service |
-| Win32Close | areka `menu/win32.rs` | 閉じた押下を取り除く（測りしだい） | 3.4, 3.7 | Win32 (P0) | — |
+| Win32Close | areka `menu/win32.rs` | 閉じた押下を取り除く（測りしだい）。リンクのメニューでは、閉じた後に前面を戻す | 3.4, 3.7 | Win32 (P0) | — |
 | MenuHoldRelease | areka `menu/{mod,trigger,reactor_show}.rs` | 門の取っ手を残し、押下が配られてから放す（測りしだい） | 3.4, 3.7 | `areka_runtime::hold` (P0) | State |
 
 ### areka-runtime
@@ -445,6 +447,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 | クリップボードへ書けない | 何もせず動き続ける。告知は出さない（4.6） | `error!` `link_copy_failed`（`error`・`hresult`） |
 | 左を押している・表示中・座標を写せない | メニューを出さない | `trace!` `link_menu_ignored`（`reason`） |
 | 押したリンクの外で離した | 何も出さない | `trace!` `link_menu_ignored`（`reason = "released_elsewhere"`） |
+| Win32 のメニューを閉じた後、前面を元の窓へ戻せない | そのまま続ける | `debug!` `menu_foreground_not_returned` |
 | 文字の層を借りられない | リンクが無いとして今の道へ流す（押した時）・何も出さない（離した時） | 今の `balloon_runtime_borrow_failed` |
 | WinUI3 で開けない | 今の `fall_back` で Win32 へ移る | 今の `menu_fallback` |
 | Win32 でも開けない・持ち主の窓が無い | メニューを出さない | 今の `menu_display_failed` |
@@ -476,11 +479,11 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 - `link_menu_tests.rs`: 候補 2 つが 2 項目で順のとおり（2.4）。離した点の画面座標で開く（2.1）。照会を送らない（2.13）。左を押している間（2.3）と表示中（2.11）は開かない。Runtime が無いときと開けなかったときに、同じ計画で Win32 へ移り、案内の項目が無い（2.12）。選ぶと全文が 1 回書かれる（4.1）。閉じただけなら 0 回（4.4）。開いた後にバルーンの窓と席を消しても閉じられず、選べば書かれる（4.3）。書けないときは `link_copy_failed` が 1 行で、旗と門が元に戻る（4.6）。開いている間は門が閉じている（3.3）。
 - 今のテスト（`mod_wiring_tests.rs`・`tray_open_tests.rs`・`trigger_*_tests.rs`・`char_pointer_menu_tests.rs`）は、`plan.action` の戻り値の形のほかは期待を変えない。右クリックメニューが今と同じことの確かめになる（3.6）。
 
-`range-choice-tag` の範囲は `SpanKind::Choice` の行で届くので、箱と普通のバルーンの結合テストに、範囲の選択肢の場合を 1 つずつ足す。
+範囲の選択肢（`\__q`）は `SpanKind::Choice` の行で届き、`\q` と同じ道を通る。箱と普通のバルーンで範囲の選択肢を右クリックするテストは、後に着地する `range-choice-tag` のタスク 6.1 が 1 つずつ足す。
 
 ### 実機で確かめること
 
-結果は `.kiro/specs/link-context-copy/measurements.md` に書く（5.2）。マウスを使う走りは `tools/real-run.ps1` で包み、手順は `doc/testing.md` に従う。
+結果は `.kiro/specs/completed/link-context-copy/measurements.md` に書く（5.2）。マウスを使う走りは `tools/real-run.ps1` で包み、手順は `doc/testing.md` に従う。
 
 | # | 時期 | 確かめること | 仮の答え | 違ったときに変える所 | 骨組みが変わるか |
 |---|---|---|---|---|---|
@@ -497,7 +500,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 
 | 相手 | 前提 | 違ったときの扱い |
 |---|---|---|
-| `range-choice-tag`（先に着地する） | 範囲は `SpanKind::Choice` の行で届く。同 spec の測り M4 の答えで `hit_choice_row` の順が変わっても、この spec は同じ関数を呼ぶので従う | 変える所は無い |
+| `range-choice-tag`（この spec の後に着地する） | 範囲は `SpanKind::Choice` の行で届く。同 spec の測り M4 の答えで `hit_choice_row` の順が変わっても、この spec は同じ関数を呼ぶので従う | 変える所は無い |
 | `click-wait-tag`（どちらが先でもよい） | `OnPointerReleased` は 1 つの窓に 1 つなので、付けるのは本体の `on_balloon_release` だけにする | 下の 2 行 |
 | 　同（相手が先） | `areka-input` の離しの受け手が在る | その受け手を `pub` にし、`on_balloon_release` の 2 番目で呼ぶ。相手の装着の行はそのままでも、後から付ける包みが上書きする。押下では、相手の `is_held` の判定を `note_press` の結果に替え、閉じていれば相手の控えを消してから戻る |
 | 　同（この spec が先） | `on_balloon_release` が在る | 相手が、自分の受け手の呼び出しを包みに 1 行足す。押下では `note_press` の結果を使い、`is_held` を重ねて見ない |
@@ -521,7 +524,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 | `.kiro/steering/structure.md` | `readme/` の説明から `destination.rs` を外し、`areka-runtime` の 2 ファイルを足す |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 「根拠の場所」のパス 6 か所だけを直す。印と引受先は変えない |
 
-これらは実装の時に直す。この設計の段では、`.kiro/specs/link-context-copy/` の外を変えない。
+これらは実装の時に直す。この設計の段では、`.kiro/specs/completed/link-context-copy/` の外を変えない。
 
 ## 実装の順
 
