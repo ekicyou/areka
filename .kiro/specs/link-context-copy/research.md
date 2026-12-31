@@ -307,7 +307,7 @@ Linux の上でコードと文書を読んだだけで、ビルドも実行も�
 
 ### 離しの受け手を付ける順
 
-- **Sources Consulted**: `crate-tangle-interface/design.md`（「知らせにしないもの」「受け手の系と登録」）、`click-wait-tag/design.md`（BalloonRelease）、`areka-session/src/ghost_session.rs:333-335`。
+- **Sources Consulted**: `completed/crate-tangle-interface/design.md`（「知らせにしないもの」「受け手の系と登録」）、`click-wait-tag/design.md`（BalloonRelease）、`areka-session/src/ghost_session.rs:333-335`。
 - **Findings**: 着地の後は、メニューが `SeatWindowsChanged` を受けて `attach_release_handlers` を呼び、areka-input の受け手より後に走る。今のコードでは、`after_char_pointer` が普通のバルーンの差し込みより前に呼ばれる。
 - **Implications**: 本体の包み 1 つだけを付け、`click-wait-tag` の受け手は包みの中から呼ぶ。
 
