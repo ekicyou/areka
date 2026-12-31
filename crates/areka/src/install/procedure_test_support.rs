@@ -16,33 +16,47 @@ use temp_path_kit::TempPath;
 
 use super::{InstallPorts, InstalledRecord, Overwritten, Raised};
 use crate::install::judge::GhostFacts;
+use crate::install::package_notice::PackageNotice;
 use crate::install::terms::TermsNotice;
 use crate::install::{InstallOrder, InstallOrigin};
 use crate::session_tests::write_descript;
 use areka_session::alert::YesNo;
 
 /// 起動中のゴーストのフォルダ名。
-pub(super) const RUNNING: &str = "running";
+pub(in crate::install) const RUNNING: &str = "running";
 /// 起動中のゴーストの `sakura.name`。
-pub(super) const RUNNING_SAKURA: &str = "さくら";
+pub(in crate::install) const RUNNING_SAKURA: &str = "さくら";
 /// 起動中のゴーストの `install.accept` の 2 番目の名前。
 pub(super) const RUNNING_ALIAS: &str = "kinoko";
 
 /// 口への呼び出し 1 回。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Call {
+pub(in crate::install) enum Call {
     Raise(&'static str, Vec<String>),
     Facts,
     Ask(TermsNotice),
     Elsewhere(Option<String>),
     Overwrite(Option<String>),
     Record(InstalledRecord),
-    Warn { title: String, body: String },
+    Warn {
+        title: String,
+        body: String,
+    },
+    BeginContent {
+        archive: PathBuf,
+        folder: String,
+    },
+    ContentsDone,
+    WarnPackage {
+        archive: PathBuf,
+        notice: PackageNotice,
+    },
+    ExitStarted,
 }
 
 /// `overwrite_running` の応え方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OverwriteScript {
+pub(in crate::install) enum OverwriteScript {
     /// 本物の `areka-nar` で入れる。
     Run,
     /// もう起動中のゴーストではない（書庫を返す）。
@@ -51,9 +65,11 @@ pub(super) enum OverwriteScript {
 }
 
 /// 台本どおりに応える偽の口。根は一時フォルダで、起動中のゴースト `running` が居る。
-pub(super) struct FakePorts {
+pub(in crate::install) struct FakePorts {
     pub root: TempPath,
     pub facts: Option<GhostFacts>,
+    /// 真なら、入れた後の記録を最後にゴーストが居なくなる（素性が None になる）。
+    pub gone_after_record: bool,
     /// イベントごとの応え（無ければ返事なし）。
     pub replies: HashMap<&'static str, Raised>,
     pub terms_answer: YesNo,
@@ -64,11 +80,15 @@ pub(super) struct FakePorts {
     /// 在れば `install_elsewhere` が入れずに確定の段の I/O の失敗を返す（生き残りはこの列）。
     pub elsewhere_error: Option<Vec<SurvivingTree>>,
     pub overwrite: OverwriteScript,
+    /// 在れば、起動中のゴーストを入れた後の素性の `sakura.name`。
+    pub sakura_after_overwrite: Option<&'static str>,
+    /// `exit_started` の答え。
+    pub exit_started: bool,
     pub calls: Vec<Call>,
 }
 
 impl FakePorts {
-    pub(super) fn new() -> Self {
+    pub(in crate::install) fn new() -> Self {
         let root = TempPath::under_target("install-procedure");
         let master = root
             .path()
@@ -92,25 +112,28 @@ impl FakePorts {
         FakePorts {
             root,
             facts: Some(facts),
+            gone_after_record: false,
             replies: HashMap::new(),
             terms_answer: YesNo::Yes,
             during_terms: None,
             elsewhere_closed: false,
             elsewhere_error: None,
             overwrite: OverwriteScript::Run,
+            sakura_after_overwrite: None,
+            exit_started: false,
             calls: Vec::new(),
         }
     }
 
     /// 根の下のパス。
-    pub(super) fn under_root(&self, relative: &str) -> PathBuf {
+    pub(in crate::install) fn under_root(&self, relative: &str) -> PathBuf {
         relative
             .split('/')
             .fold(self.root.path().to_path_buf(), |path, part| path.join(part))
     }
 
     /// 送られたイベント（名前と Reference）を順に。
-    pub(super) fn raised(&self) -> Vec<(&'static str, Vec<String>)> {
+    pub(in crate::install) fn raised(&self) -> Vec<(&'static str, Vec<String>)> {
         self.calls
             .iter()
             .filter_map(|call| match call {
@@ -121,7 +144,7 @@ impl FakePorts {
     }
 
     /// 飛ばした同梱の警告（題名と本文）を順に。
-    pub(super) fn warned(&self) -> Vec<(String, String)> {
+    pub(in crate::install) fn warned(&self) -> Vec<(String, String)> {
         self.calls
             .iter()
             .filter_map(|call| match call {
@@ -132,7 +155,7 @@ impl FakePorts {
     }
 
     /// 送られたイベントの名前を順に。
-    pub(super) fn raised_ids(&self) -> Vec<&'static str> {
+    pub(in crate::install) fn raised_ids(&self) -> Vec<&'static str> {
         self.raised().into_iter().map(|(id, _)| id).collect()
     }
 
@@ -202,7 +225,12 @@ impl InstallPorts for FakePorts {
         self.calls.push(Call::Overwrite(target_ghost.clone()));
         match self.overwrite {
             OverwriteScript::Run => {
-                Overwritten::Ran(self.install(&archive, target_ghost.as_deref()))
+                let result = self.install(&archive, target_ghost.as_deref());
+                if let (Some(sakura), Some(facts)) = (self.sakura_after_overwrite, &mut self.facts)
+                {
+                    facts.sakura_name = Some(sakura.to_owned());
+                }
+                Overwritten::Ran(result)
             }
             OverwriteScript::NotRunning => Overwritten::NotRunning(archive),
             OverwriteScript::Closed => Overwritten::Closed,
@@ -211,6 +239,9 @@ impl InstallPorts for FakePorts {
 
     fn record(&mut self, record: InstalledRecord) {
         self.calls.push(Call::Record(record));
+        if self.gone_after_record {
+            self.facts = None;
+        }
     }
 
     fn warn_skipped(&mut self, title: &str, body: &str) {
@@ -218,6 +249,32 @@ impl InstallPorts for FakePorts {
             title: title.to_owned(),
             body: body.to_owned(),
         });
+    }
+
+    fn begin_content(&mut self, path: &Path, folder: &str) {
+        self.calls.push(Call::BeginContent {
+            archive: path.to_path_buf(),
+            folder: folder.to_owned(),
+        });
+    }
+
+    fn contents_done(&mut self) {
+        self.calls.push(Call::ContentsDone);
+    }
+
+    fn warn_package(&mut self, archive: &Path, notice: PackageNotice) {
+        // 手続きの記録との前後を見るため、同じ列に印を残す。
+        tracing::info!(event = "fake_warn_package");
+        self.calls.push(Call::WarnPackage {
+            archive: archive.to_path_buf(),
+            notice,
+        });
+    }
+
+    fn exit_started(&mut self) -> bool {
+        tracing::info!(event = "fake_exit_started");
+        self.calls.push(Call::ExitStarted);
+        self.exit_started
     }
 }
 
@@ -229,10 +286,10 @@ pub(crate) fn write_nar(dir: &TempPath, file: &str, builder: NarBuilder) -> Path
 }
 
 /// `run_one` が書く書庫のファイル名。
-pub(super) const ARCHIVE: &str = "archive.nar";
+pub(in crate::install) const ARCHIVE: &str = "archive.nar";
 
 /// 本物の書庫 1 本（ファイル名は `ARCHIVE`）を偽の口で一周させ、記録ごと返す。
-pub(super) fn run_one(
+pub(in crate::install) fn run_one(
     ports: &mut FakePorts,
     builder: NarBuilder,
 ) -> (Vec<super::ArchiveEnd>, Vec<CapturedEvent>) {
@@ -242,7 +299,7 @@ pub(super) fn run_one(
 }
 
 /// 書庫を並べた依頼を偽の口で一周させ、記録ごと返す。
-pub(super) fn run_many(
+pub(in crate::install) fn run_many(
     ports: &mut FakePorts,
     builders: Vec<NarBuilder>,
 ) -> (Vec<super::ArchiveEnd>, Vec<CapturedEvent>) {

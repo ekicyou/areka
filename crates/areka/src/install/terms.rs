@@ -21,11 +21,11 @@ pub(crate) struct TermsNotice {
     pub body: String,
 }
 
-/// 書庫の最上位の利用条件（`terms.txt` が先・無ければ `terms.md`）。無ければ None。
-pub(crate) fn find_terms(archive: &NarArchive) -> Option<TermsNotice> {
+/// 引く口から利用条件を探す（`terms.txt` が先・無ければ `terms.md`）。無ければ None。
+pub(crate) fn find_terms_in<'a>(lookup: impl Fn(&str) -> Option<&'a [u8]>) -> Option<TermsNotice> {
     let (file, bytes) = TERMS_FILES
         .into_iter()
-        .find_map(|file| archive.entry_bytes(file).map(|bytes| (file, bytes)))?;
+        .find_map(|file| lookup(file).map(|bytes| (file, bytes)))?;
     // `install.txt` と同じ読み方（`charset` の行か BOM に従い、無ければ Shift_JIS）。
     let text = decode(bytes, DefaultEncoding::Ansi);
     let mut lines: Vec<&str> = text.lines().collect();
@@ -51,6 +51,11 @@ pub(crate) fn find_terms(archive: &NarArchive) -> Option<TermsNotice> {
         body.push_str(&format!("\n\n続きは書庫の中の {file} にあります"));
     }
     Some(TermsNotice { file, body })
+}
+
+/// 書庫の最上位の利用条件。無ければ None。
+pub(crate) fn find_terms(archive: &NarArchive) -> Option<TermsNotice> {
+    find_terms_in(|file| archive.entry_bytes(file))
 }
 
 /// 同梱バルーンの取り出し元フォルダの中に在る利用条件のパス（出さずに記録するため）。

@@ -348,6 +348,7 @@ fn accepted_terms_come_after_begin_and_before_the_install() {
             Call::Overwrite(_) => "overwrite",
             Call::Record(_) => "record",
             Call::Warn { .. } => "warn",
+            other => panic!("単体の書庫では呼ばない: {other:?}"),
         })
         .collect();
     assert_eq!(

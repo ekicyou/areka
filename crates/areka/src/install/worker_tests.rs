@@ -324,7 +324,7 @@ fn gate_label_names_archive_and_destination() {
     let dir = TempPath::new("install-worker-archive");
     let (path, archive) = ghost_archive(&dir);
     let roots = areka_ghost::BasewareRoots::single(root.path().to_path_buf());
-    let label = gate_label(&path, &roots, &archive, Some("target"));
+    let label = gate_label(&path, None, &roots, &archive, Some("target"));
     assert!(label.contains(&path.display().to_string()), "{label}");
     assert!(
         label.contains(&root.path().display().to_string()),
@@ -332,6 +332,142 @@ fn gate_label_names_archive_and_destination() {
     );
     assert!(label.contains("newbie"), "{label}");
     assert!(label.contains("target"), "{label}");
+}
+
+/// 今終了が始まったら、途中でやめた仕事として記録される名前。
+fn abandoned_labels(gate: Arc<WorkGate>) -> Vec<String> {
+    let mut world = World::new();
+    register_gate(&mut world, "install", gate);
+    let (_, events) = capture(|| begin_close(&mut world));
+    events_named(&events, "exit_wait_abandoned")
+        .iter()
+        .map(|event| event.field_str("label").expect("名前が載る").to_owned())
+        .collect()
+}
+
+/// 門の名前は扱い始めた中身へ替わる（1 つ目を書き終えて門を手放した後の 2 つ目も載る）。
+#[test]
+fn exit_before_writing_a_later_content_records_its_folder() {
+    let root = TempPath::new("install-worker-root");
+    let dir = TempPath::new("install-worker-archive");
+    let (path, archive) = ghost_archive(&dir);
+    let (mut ports, _asks, gate) = ports_after_facts(root.path());
+    ports.begin_archive(&path);
+    ports.begin_content(&path, "first");
+    ports
+        .install_elsewhere(&archive, None)
+        .expect("門が開いていれば入る")
+        .expect("入れられる");
+    ports.begin_content(&path, "second");
+
+    assert_eq!(
+        abandoned_labels(gate),
+        [format!("{} の中身 second", path.display())]
+    );
+}
+
+/// 書く前に断った中身で終わっても、中身を全部終えたら門に名前が残らない。
+#[test]
+fn contents_done_releases_the_gate() {
+    let path = Path::new("bundle.nar");
+    let (mut ports, _asks, gate) = ports();
+    ports.begin_archive(path);
+    ports.begin_content(path, "refused");
+    ports.contents_done();
+
+    assert_eq!(ports.content, None);
+    assert_eq!(abandoned_labels(gate), Vec::<String>::new());
+}
+
+/// 中身の途中で口が閉じても（門は開いたまま）、中身の終わりで門を手放す。
+#[test]
+fn contents_done_releases_the_gate_after_the_port_closed_midway() {
+    let dir = TempPath::new("install-worker-archive");
+    let (path, archive) = ghost_archive(&dir);
+    let (mut ports, asks, gate) = ports();
+    ports.begin_archive(&path);
+    ports.begin_content(&path, "running");
+    drop(asks);
+    assert!(matches!(
+        ports.overwrite_running(archive, None),
+        Overwritten::Closed
+    ));
+    ports.contents_done();
+
+    assert_eq!(abandoned_labels(gate), Vec::<String>::new());
+}
+
+/// 次の書庫の名前に、前のパッケージの中身のフォルダ名は残らない。
+#[test]
+fn the_next_archive_drops_the_content_folder() {
+    let (mut ports, _asks, gate) = ports();
+    ports.begin_archive(Path::new("bundle.nar"));
+    ports.begin_content(Path::new("bundle.nar"), "inner");
+    assert_eq!(ports.content.as_deref(), Some("inner"));
+    ports.begin_archive(Path::new("next.nar"));
+
+    assert_eq!(ports.content, None, "書く段の名前にも載らない");
+    assert_eq!(abandoned_labels(gate), ["next.nar"]);
+}
+
+/// 終了が始まった後に中身を始めても終えても、門に名前は載らず、書く段へも入らない。
+#[test]
+fn a_content_begun_after_closing_writes_nothing() {
+    let root = TempPath::new("install-worker-root");
+    let dir = TempPath::new("install-worker-archive");
+    let (path, archive) = ghost_archive(&dir);
+    let (mut ports, _asks, gate) = ports_after_facts(root.path());
+    ports.begin_archive(&path);
+    assert_eq!(abandoned_labels(gate.clone()).len(), 1);
+
+    let ((), events) = capture(|| ports.begin_content(&path, "late"));
+    let closed = events_named(&events, "install_gate_closed");
+    assert_eq!(closed.len(), 1, "{events:?}");
+    assert_eq!(closed[0].field_str("content"), Some("late"));
+    assert!(ports.install_elsewhere(&archive, None).is_none());
+    ports.contents_done();
+    assert_eq!(entries_under(root.path()), 0, "根の下に何も置かない");
+    assert_eq!(abandoned_labels(gate), Vec::<String>::new());
+}
+
+/// 書く段の名前には、書庫の次に中身のフォルダ名が載る。
+#[test]
+fn gate_label_names_the_content_folder() {
+    let root = TempPath::new("install-worker-root");
+    let dir = TempPath::new("install-worker-archive");
+    let (path, archive) = ghost_archive(&dir);
+    let roots = areka_ghost::BasewareRoots::single(root.path().to_path_buf());
+    let label = gate_label(&path, Some("inner"), &roots, &archive, None);
+    assert!(
+        label.starts_with(&format!("{} の中身 inner → 根 ", path.display())),
+        "{label}"
+    );
+}
+
+// ---------------------------------------------------------------- 終了の問い
+
+/// 終了の問いは窓口の答えをそのまま返し、返信端が落ちたか窓口が居なければ真とする。
+#[test]
+fn exit_started_follows_the_desk_and_reads_silence_as_true() {
+    for (answer, expected) in [(Some(true), true), (Some(false), false), (None, true)] {
+        let (mut ports, asks, _gate) = ports();
+        let desk = thread::spawn(move || {
+            let Ok(DeskAsk::ExitStarted { reply }) = next_ask(&asks) else {
+                panic!("終了の問いが届く");
+            };
+            if let Some(answer) = answer {
+                let _ = reply.send(answer);
+            }
+        });
+        assert_eq!(ports.exit_started(), expected, "{answer:?}");
+        // 口が尋ねなければ、送出端が落ちて窓口の代わりが倒れる。
+        drop(ports);
+        join_thread_bounded("desk", None, desk).expect("窓口の代わりが最後まで走る");
+    }
+
+    let (mut ports, asks, _gate) = ports();
+    drop(asks);
+    assert!(ports.exit_started());
 }
 
 // ---------------------------------------------------------------- スレッド

@@ -99,3 +99,9 @@
 - 劇の配下のゴーストのフォルダを `master` という名前にすると、起動のたびに `master_both_places` の警告が出る。使う master は正しい。劇でこの警告を止めるかは、この spec が決める。
 - 劇に `type` が `ghost` でない別の種別を認めるかも、この spec が決める。認めるなら、`ghost_home.rs` の判定を変える。
 - 出どころ: `master-folder-resolve/design.md`「討議で決めたことと残る危険」と「Non-Goals」。
+
+## 申し送り（`install-package-type` より・2027-01-01）
+
+- **変わった事実**: `type,package` の書庫を入れられるようになった。中身は 1 つずつ、単体の書庫と同じ `run_content`（`crates/areka/src/install/content.rs`）を通る。`parse_kind` に `play` を足すと、パッケージの中の劇も受けるようになる。
+- **見直しが要る論点**: パッケージの中の劇を受けるか。受けるなら、入れ終えた直後に劇を始める決まりを、中身が何本もあるときにどう読むか。
+- **参照先**: `completed/install-package-type/design.md` の「Revalidation Triggers」。

@@ -13,6 +13,7 @@ use super::procedure_test_support::{
     order_of, run_many, run_one, shell_nar, supplement_nar, with_terms,
 };
 use super::*;
+use crate::install::judge::FailureWord;
 use crate::session_tests::{events_named, tree};
 
 /// 締めの知らせになりうるイベント（`OnGhostTermsAccept` と `OnInstallBegin` 以外）。

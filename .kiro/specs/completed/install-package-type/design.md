@@ -1,6 +1,6 @@
 # 設計: install-package-type
 
-> 2026-12-23。`requirements.md`（承認済み）と `research.md` をもとに、ソースと突き合わせて書いた。Linux のクラウドのセッションで書いたので、**ビルド・テスト・SSP の測定・実機の確かめはどれもしていない**。この文書の Rust の型と関数は、まだコンパイルしていない。
+> 2026-12-23。`requirements.md`（承認済み）と `research.md` をもとに、ソースと突き合わせて書いた。SSP の動きは 2026-12-31 に 2.9.53 で測り、その結果に合わせてある。
 
 ## Overview
 
@@ -12,7 +12,7 @@
 
 ### Goals
 - 中身ごとに独立した `NarArchive` を作り、照合・計画・展開・巻き戻し・記録の今のコードをそのまま使う。
-- SSP の測定で変わりうる 3 点（続けるか・知らせる時点・順）を、それぞれ関数 1〜2 個に閉じ込める。
+- 動きを決める 3 点（続けるか・知らせる時点・順）を、それぞれ関数 1〜2 個に閉じ込める。
 - 一部だけ入ったことを、値（`PackageEnd`）1 つで、消す判断・`callghost`・`bootghost`・画面・記録へ渡す。
 
 ### Non-Goals
@@ -84,9 +84,9 @@ graph TD
 | # | 決めた事 | 理由 |
 |---|---|---|
 | 1 | 入口 `OpenedNar::open` を足す。今の `NarArchive::open` はパッケージを `UnsupportedType { found: Some("package") }` で断り続ける | `sample-ghost-kit` の `devroot.rs` など、ほかの使い手とテストが変わらない |
-| 2 | `RefuseReason::EmptyPackage { folders }` を足す（16 種目）。`failure_word` は `InvalidType` へ写す | `MissingInstallTxt` は「最上位に `install.txt` が無い」と表示され、事実と違う |
+| 2 | `RefuseReason::EmptyPackage { folders }` を足す（16 種目）。`failure_word` は `Unsupported` へ写す | `MissingInstallTxt` は「最上位に `install.txt` が無い」と表示され、事実と違う。理由の語は SSP と同じ |
 | 3 | `ArchiveEnd::Package(PackageEnd)` を 1 つ足す。`PackageEnd` が中身ごとの結果と、扱わなかった中身を持つ。「一部だけ」は計算で求める | 全部入ったときも `bootghost` が要る。途中でやめても、入った物を失わない |
-| 4 | `run_content`（照合から記録まで）を切り出し、単体も同じ関数を通す。`run_content` は断り・失敗を**送らずに値で返し**、呼び手が送る | 知らせる時点を `announce.rs` に集められる |
+| 4 | `run_content`（照合から記録まで）を切り出し、単体も同じ関数を通す。`run_content` は断り・失敗を**送らずに値で返し**、単体では呼び手がすぐ送り、パッケージでは全部の中身を扱い終えるまで `PackageEnd` に持つ | 1 つも入らなかったかどうかは、最後の中身が終わるまで決まらない |
 | 5 | 続けるかは `onward(&ContentEnd) -> Onward` だけが答える。書く前の検査の一覧は作らない | 中身は繰り返しの前に全部メモリにあり、`judge_accept` は純粋なので、要るとわかったときに繰り返しの前へ関数を 1 つ足せば済む |
 | 6 | イベントの名前と送る時点を `announce.rs` に置く | 替える所が 1 ファイルになる |
 | 7 | `BootRequest` に `package_ghost: Option<String>` を足し、`install/startup.rs` が写しに詰める。経路の語は `GhostRoute::Pointed` のまま。`main.rs` は触らない | `resolve_boot_with` の引数を増やすと、テストの呼び手 9 か所が変わる。経路は記憶の読み飛ばしと書き込みが `--ghost` と同じで、選んだ理由は直前の記録に残る |
@@ -132,24 +132,25 @@ graph TD
 | `crates/areka/src/install/terms.rs`（72） | `NarArchive` でない物からも引ける `find_terms_in` |
 | `crates/areka/src/install/worker.rs`（540） | `DeskPorts` の 4 つの口・`DeskAsk::ExitStarted`・門の名前に中身のフォルダ名 |
 | `crates/areka/src/install/desk.rs`（857） | `DeskAsk::ExitStarted` に答える腕 |
-| `crates/areka/src/install/desk_exit_tests.rs`（222） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
+| `crates/areka/src/install/desk_exit_tests.rs`（226） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
 | `crates/areka/src/install/before_boot_ports.rs`（132） | パッケージの警告を溜めて渡す・`ON_INSTALL_REFUSE` の `use` |
-| `crates/areka/src/install/startup.rs`（488） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |
-| `crates/areka/src/install/startup_tests.rs`（793） | `sources_to_delete` の引数だけ。新しいテストは足さない |
+| `crates/areka/src/install/startup.rs`（523） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |
+| `crates/areka/src/install/startup_tests.rs`（869） | `sources_to_delete` の引数だけ。新しいテストは足さない |
 | `crates/areka/src/install/mod.rs` | `mod` の宣言 |
-| `crates/areka-session/src/seat_closing.rs`（637） | `pub fn is_app_closing(world: &World) -> bool` |
+| `crates/areka-session/src/seat_closing.rs`（591） | `pub fn is_app_closing(world: &World) -> bool` |
 | `crates/areka-session/src/boot_request.rs` | `package_ghost` と `Clone` |
-| `crates/areka-session/src/boot_config.rs`（811） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
+| `crates/areka-session/src/boot_config.rs`（799） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
 | `crates/areka/src/cli/parse_tests.rs` | `BootRequest` の組み立てに 1 欄 |
-| `book/src/options.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
+| `book/src/{usage-ghosts,trouble,options}.md` | 要件 8.6（実装のときに書く）。`usage-ghosts.md` の「`.nar` を入れる」に、束ねた書庫を入れられることと一部だけ入ったときの動き、`trouble.md` の「`.nar` を落としても入らない」に、警告の画面の見方、`options.md` に、`bootghost` と書庫が消える条件。書き方と版の印（【0.4.5 から】）は `book/AUTHORING.md` に従う |
+| `doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.7（実装のときに書く）。`compat-architecture.md` は、移した関数の場所を「定義点」に書いた 2 行（`archive_steps`・`terms_step`）も直す。`assets.toml` は、書庫を開く関数を `NarArchive::open` と書いた `install.txt` の 11 項目も直す。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
 
 ## Components and Interfaces
 
 | 部品 | 層 | 役目 | 要件 |
 |---|---|---|---|
 | `OpenedNar` ほか | `areka-nar` | 開いて、単体か中身の列へ分ける | 1.1〜1.8・2.1・2.2・3.4〜3.6 |
-| `ends` | `install/` | 終わり方の値 | 3.7・4.7〜4.9・6.1〜6.4 |
-| `announce` | `install/` | イベントの時点と Reference | 4.1〜4.6・4.12・4.14 |
+| `ends` | `install/` | 終わり方の値と、イベントに載せる並び | 3.7・4.2〜4.5・4.7〜4.9・4.15〜4.17・6.1〜6.4 |
+| `announce` | `install/` | イベントの時点と Reference | 4.1〜4.6・4.12・4.14〜4.17 |
 | `content` | `install/` | 中身 1 つ | 2.1・2.3・2.5〜2.9・3.3 |
 | `package` | `install/` | 繰り返し・続け方・締め・記録 | 2.2・2.10・3.1・3.2・3.7・3.8・4.13 |
 | `package_notice` | `install/` | 警告の文面 | 4.10・4.11・6.5 |
@@ -233,10 +234,16 @@ impl ArchiveEnd {
     // Package は PackageEnd の同名の関数へ渡す。
     pub(crate) fn completion(&self) -> Completion;     // 単体は Installed が All、ほかは None
     pub(crate) fn items(&self) -> Vec<InstalledItem>;  // 入った物の複製（入れた順）
+    pub(crate) fn event_items(&self, archive: &Path) -> Vec<InstalledItem>; // 単体は items と同じ
 }
 impl PackageEnd {
     pub(crate) fn completion(&self) -> Completion;
     pub(crate) fn items(&self) -> Vec<InstalledItem>;
+    /// 完了のイベントに載せる並び。先頭は `package`・パッケージの名前・書庫のフルパス、続けて `items`。
+    pub(crate) fn event_items(&self, archive: &Path) -> Vec<InstalledItem>;
+    /// 1 つも入らなかったときに送る 1 件。入った物があるか、訳が全部 `Declined` なら None。
+    /// 失敗の語が `InvalidType` なら `Unsupported` に替えて返す。
+    pub(crate) fn summary_miss(&self) -> Option<Miss>;
 }
 
 /// パッケージ 1 本の終わり方。
@@ -273,6 +280,12 @@ pub(crate) enum Miss {
 
 `PackageEnd` の `completion` は、入った中身が 0 なら `None`、入らなかった中身か扱わなかった中身があれば `Partial`、ほかは `All`。飛ばしたフォルダは数えない。`run_order` の `OnInstallCompleteAll` は、全部の書庫が `Completion::All` のときだけ送る。書庫が 2 本以上という条件は変えない。
 
+`event_items` と `summary_miss` は、タスク 3.2 が `ends.rs` に足す。型の欄は増やさない。書庫のパスは `PackageEnd` に持たせず、呼び手が渡す。
+
+- `items` は `package` を含まない。`callghost`・`bootghost`・画面・記録は `items` を使い、イベントだけが `event_items` を使う。
+- `summary_miss` は `contents` を後ろから見る。`Refused` があれば、最後の `Refused` の `accept` から `refs` を `[accept, "package", パッケージの name]` に組み直して返す。無ければ、最後の `Failed` の複製を返し、その `word` が `InvalidType` のときだけ `Unsupported` に替える。どちらも無ければ `None`。`contents` の値は変えないので、記録には元の理由が出る。
+- 識別子の綴り `"package"` は、`ends.rs` の定数 1 つに置く。`judge.rs` の `kind_word` は入った物の 4 語のままにする。
+
 ### `install/announce.rs`
 
 ```rust
@@ -284,20 +297,22 @@ pub(super) fn send(ports: &mut dyn InstallPorts, id: &'static str, refs: Vec<Str
 pub(super) fn begun(ports: &mut dyn InstallPorts) -> Result<(), Closed>;
 /// 利用条件が受諾された（最上位・中身・単体の共通）。
 pub(super) fn terms_accepted(ports: &mut dyn InstallPorts) -> Result<(), Closed>;
-/// 入らなかった物 1 つ（断り・失敗・拒否のどれか 1 件）。
+/// 入らなかった物 1 つ（断り・失敗・拒否のどれか 1 件）。単体の書庫と、書庫ごとの断りと、下の 2 つが使う。
 pub(super) fn missed(ports: &mut dyn InstallPorts, miss: &Miss) -> Result<(), Closed>;
 /// 締め。`OnInstallCompleteEx` に返事が無いときだけ `OnInstallComplete` を続ける。
 pub(super) fn completed(ports: &mut dyn InstallPorts, first_name: &str, items: &[InstalledItem]) -> Result<(), Closed>;
 /// 依頼の全部が入った。
 pub(super) fn all_completed(ports: &mut dyn InstallPorts, items: &[InstalledItem]) -> Result<(), Closed>;
-/// パッケージの中身を 1 つ扱い終えた時点。今は、入らなかったときだけ `missed` を呼ぶ。
+/// パッケージの中身を 1 つ扱い終えた時点。利用条件を拒まれたときだけ `missed` を呼ぶ。断りと失敗は送らない。
 pub(super) fn after_content(ports: &mut dyn InstallPorts, end: &ContentEnd) -> Result<(), Closed>;
-/// パッケージの全部の中身を扱い終えた時点。今は、入った物が在れば `completed` を 1 回呼ぶ。
-pub(super) fn after_package(ports: &mut dyn InstallPorts, end: &PackageEnd) -> Result<(), Closed>;
+/// パッケージの全部の中身を扱い終えた時点。入った物が在れば `completed` を 1 回、
+/// 無ければ `summary_miss` の 1 件を `missed` で送る。どちらも無ければ何も送らない。
+pub(super) fn after_package(ports: &mut dyn InstallPorts, archive: &Path, end: &PackageEnd) -> Result<(), Closed>;
 ```
 
-- Reference の組み立ては今の `complete_ex_refs`・`complete_legacy_refs`・`refuse_refs` を使う。`first_name` は、単体では今と同じ `outcome.name`、パッケージでは 1 件目の `InstalledItem::name` を渡す。
-- 識別子 `package` を載せる綴りはどこにも作らない。
+- Reference の組み立ては今の `complete_ex_refs`・`complete_legacy_refs`・`refuse_refs` を使う。`first_name` は、単体では今と同じ `outcome.name`、パッケージでは `PackageEnd::name` を渡す。
+- パッケージの `completed` には `event_items` を渡す。`complete_legacy_refs` は 1 件目の識別子と 2 件目の名前を載せるので、直さずに `package`・パッケージの名前・最初に入った中身の名前になる。
+- 依頼の全部が入ったときは、`run_order` が書庫ごとの `event_items` を扱った順につないで `all_completed` へ渡す。
 - `ON_*` の定数は、上に付いている `// ukadoc:` の URL の行と一緒に移す。網羅台帳の検査がこの行を探すため、`bootghost` の URL も `manifest.rs` の `PACKAGE_KEYS` の上に書く。
 - 起動の前は `BootPorts::raise` が `Unsent` を返す。`announce.rs` は出どころで分けない。
 
@@ -336,11 +351,11 @@ pub(super) fn run_package(path: &Path, package: NarPackage, ports: &mut dyn Inst
 
 1. `install_package_opened` を記録する。
 2. 最上位の利用条件があれば `ask_terms` を 1 回呼ぶ。拒否なら `Miss::Declined` を `announce::missed` で送り、全部の中身を `unhandled` として記録し、`ArchiveEnd::Declined` で終える。受諾か拒否の知らせで口が閉じたときも、全部の中身を `unhandled` にして `install_package_done` を残してから `Closed` を返す。
-3. 中身ごとに `ports.begin_content` → `run_content`（開けなかった中身は `open_failed`）→ `announce::after_content` → `onward`。
+3. 中身ごとに `ports.begin_content` → `run_content`（開けなかった中身は `open_failed`）→ `announce::after_content` → `onward`。結果は `ContentReport` として `PackageEnd` に足し、断りと失敗の知らせは 4 まで送らない。
    - `run_content` が `Closed` なら、その中身と残りを `unhandled` に入れて抜ける。
-   - `after_content` が `Closed` なら、その中身の理由は残し、残りだけを `unhandled` に入れて抜ける。
+   - `after_content`（拒否の知らせ）が `Closed` なら、その中身の理由は残し、残りだけを `unhandled` に入れて抜ける。
    - `onward` が `Stop` なら残りを `unhandled` に入れて抜けるが、口は開いているので 4 へ進む。
-4. `ports.contents_done()` で、最後の中身の名前を門から手放す。続けて、口が開いていれば `announce::after_package`。ここで閉じたら「止める」にする。
+4. `ports.contents_done()` で、最後の中身の名前を門から手放す。続けて、口が開いていれば `announce::after_package`。途中で口が閉じていれば、1 つも入っていなくても何も送らない。ここで閉じたら「止める」にする。
 5. `install_package_done` を記録する。
 6. 警告が要れば `package_notice::notice` で組み、`ports.warn_package` へ渡す。口が閉じていたときは、先に `ports.exit_started()` を尋ね、真なら出さない。
 
@@ -363,8 +378,8 @@ fn exit_started(&mut self) -> bool;
 
 | 口 | `DeskPorts` | `BootPorts` |
 |---|---|---|
-| `begin_content` | フォルダ名を覚え、`gate.begin("<書庫> の中身 <フォルダ>")` を呼ぶ。`gate_label` にも足す。`begin_archive` で消す | 記録に使うフォルダ名を覚える。`begin_archive` で消す |
-| `contents_done` | フォルダ名を消し、`gate.end()` を呼ぶ。呼ばないと、締めを待つ間に終了したとき、扱い終えた中身が `exit_wait_abandoned` に載る | フォルダ名を消す |
+| `begin_content` | フォルダ名を覚え、`gate.begin("<書庫> の中身 <フォルダ>")` を呼ぶ。`gate_label` にも足す。`begin_archive` で消す | 何もしない。`install_refused_no_ghost` は、1 つも入らなかったパッケージの `OnInstallRefuse` を送ろうとしたときに書庫ごとに 1 回だけ出る。中身ごとの断りは、`content` つきの `install_refused` に残る |
+| `contents_done` | フォルダ名を消し、`gate.end()` を呼ぶ。呼ばないと、締めを待つ間に終了したとき、扱い終えた中身が `exit_wait_abandoned` に載る | 何もしない |
 | `warn_package` | その場で `alert::warn_ok` を出す | **出さずに溜める**。`take_notices` で `startup.rs` へ渡す |
 | `exit_started` | `DeskAsk::ExitStarted { reply: ReplySender<bool> }` を窓口へ尋ねる。返事が無ければ真 | 偽（起動の前に口は閉じない） |
 
@@ -382,7 +397,7 @@ pub(super) fn notice(archive: &Path, end: &PackageEnd) -> Option<PackageNotice>;
 pub(super) fn with_source_result(notice: PackageNotice, result: SourceResult) -> PackageNotice;
 ```
 
-出す条件は、入った物が 1 つ以上あり、かつ「入らなかった中身・扱わなかった中身・飛ばしたフォルダ・飛ばした同梱」のどれかがあること。題名は `インストールの警告 - <パッケージの name>`。本文の例:
+出す条件は、入った物が 1 つ以上あり、かつ「入らなかった中身・扱わなかった中身・飛ばしたフォルダ・飛ばした同梱」のどれかがあること。一部だけ入ったときの断りと失敗はイベントに載らないので、`PackageEnd::contents` の `Missed` を 1 つ残らず数えて並べる（8 行を越えた分は件数だけにし、名前は `install_package_done` に残る）。題名は `インストールの警告 - <パッケージの name>`。本文の例:
 
 ```text
 書庫: set.nar
@@ -405,7 +420,7 @@ fn delete_sources(origin: InstallOrigin, archives: &[PathBuf]) -> Vec<(PathBuf, 
 
 - `deletesource` を見るのは、今と同じく呼び手（`!is_args || delete_source`）である。出どころごとの条件は `sources_to_delete` の中に 1 か所だけ置く。同じパスを 2 回書いたときの「どれか 1 回でも条件を満たせば消す」は今のまま。
 - **パッケージの警告を 1 回だけ出す順（要件 4.10・6.5）**: `run_order` → `sources_to_delete` → `delete_sources` → `ports.take_notices()` を取り出し、消そうとした `initial_install.nar` なら結果の行を足して画面を出す。溜めた物を取り出すと空になるので、2 回は出ない。足す行は「この書庫は消しました。もう一度入れるには、書庫を用意し直してください。」か「この書庫を消せませんでした。次の起動でもう一度入ります。」。`--install` の書庫には足さない（一部だけなら消さず、全部入って消すのは利用者の指定どおりのため）。
-- `decide_call_ghost` は `ends` を後ろから見て、`end.items()` の後ろから最初の `kind == "ghost"` を選ぶ。一部だけ入ったパッケージも見る。`boot_target` には今までどおり利用者の指定だけを渡し、`bootghost` は指定に数えない。
+- `decide_call_ghost` は `ends` を後ろから見て、`end.items()` の後ろから最初の `kind == "ghost"` を選ぶ。単体の書庫は、本体がいつも先頭にあるので、今までどおり先頭だけを見る（結果は同じ）。一部だけ入ったパッケージも見る。先頭の `package` を含む `event_items` は使わない。`boot_target` には今までどおり利用者の指定だけを渡し、`bootghost` は指定に数えない。
 - `end_word` は `Package` を `installed`・`partial`・`none_installed` の 3 語にする。
 
 ### `install/bootghost.rs` と `areka-session`
@@ -452,11 +467,18 @@ pub struct BootRequest {
 
 | 場面 | ゴーストへ送るイベント（順） | 画面 | `Completion` |
 |---|---|---|---|
-| 全部入った（ゴースト a・バルーン b） | `OnInstallBegin` → `OnInstallCompleteEx`（`ghost␁balloon`）→ `OnInstallComplete`（`ghost`・a・b） | なし | `All` |
-| 一部だけ（a 入る・b は `accept` 違い・c 書けない・d 入る） | `OnInstallBegin` → `OnInstallRefuse`（b）→ `OnInstallFailure`（`fileio`）→ `OnInstallCompleteEx`（a と d）→ `OnInstallComplete` | 1 回 | `Partial` |
-| 1 つも入らない（a・b とも `plugin`） | `OnInstallBegin` → `OnInstallFailure`（`unsupported`）× 2 | なし | `None` |
-| 開く段の断り（`name` 無し・中身が 0・壊れている） | `OnInstallBegin` → `OnInstallFailure` | なし | `Failed` |
-| 最上位の利用条件を拒んだ | `OnInstallBegin` → `OnGhostTermsDecline` | 利用条件 1 回 | `Declined` |
+| 全部入った（ゴースト a・バルーン b） | `OnInstallBegin` → `OnInstallCompleteEx`（`package␁ghost␁balloon`・`束の名前␁a␁b`・`書庫のパス␁a の場所␁b の場所`）→ `OnInstallComplete`（`package`・束の名前・a） | なし | `All` |
+| 一部だけ（a 入る・b は `accept` 違い・c 書けない・d 入る） | `OnInstallBegin` → `OnInstallCompleteEx`（`package` と a と d）→ `OnInstallComplete`。b と c は載らない | 1 回（b と c を並べる） | `Partial` |
+| 一部だけ（a 入る・b は利用条件を拒否） | `OnInstallBegin` → `OnGhostTermsDecline` → `OnInstallCompleteEx`（`package` と a）→ `OnInstallComplete` | 利用条件 1 回と、警告 1 回 | `Partial` |
+| 1 つも入らない（a・b とも `plugin`） | `OnInstallBegin` → `OnInstallFailure`（`unsupported`）× 1 | なし | `None` |
+| 1 つも入らない（a は書けない・b は扱わない種別） | `OnInstallBegin` → `OnInstallFailure`（最後の b の `unsupported`） | なし | `None` |
+| 1 つも入らない（a は扱わない種別・b は `install.txt` に `type` が無い） | `OnInstallBegin` → `OnInstallFailure`（b の `invalid type` を替えた `unsupported`） | なし | `None` |
+| 1 つも入らない（a は扱わない種別・b は書けない） | `OnInstallBegin` → `OnInstallFailure`（b の `fileio`） | なし | `None` |
+| 1 つも入らない（a と b は別の `accept` 違い・c は扱わない種別） | `OnInstallBegin` → `OnInstallRefuse`（b の `accept`・`package`・束の名前） | なし | `None` |
+| 1 つも入らない（a の利用条件を拒否・b は `accept` 違い） | `OnInstallBegin` → `OnGhostTermsDecline` → `OnInstallRefuse`（b の `accept`・`package`・束の名前） | 利用条件 1 回 | `None` |
+| 1 つも入らない（a も b も利用条件を拒否） | `OnInstallBegin` → `OnGhostTermsDecline` → `OnGhostTermsDecline` | 利用条件 2 回 | `None` |
+| 開く段の断り（`name` 無しは `invalid type`・中身が 0 は `unsupported`・壊れている物は `extraction`） | `OnInstallBegin` → `OnInstallFailure` | なし | `None` |
+| 最上位の利用条件を拒んだ | `OnInstallBegin` → `OnGhostTermsDecline` | 利用条件 1 回 | `None` |
 | 最上位と a に利用条件・どちらも受諾 | `OnInstallBegin` → `OnGhostTermsAccept` → `OnGhostTermsAccept` → （締め） | 利用条件 2 回 | `All` |
 | a が入った後、b の途中でゴーストが居なくなった | `OnInstallBegin` →（以後なし） | 1 回（b と残りを並べる） | `Partial` |
 | a が入った後、終了が始まった | `OnInstallBegin` →（以後なし） | なし（記録だけ） | `Partial` |
@@ -483,31 +505,36 @@ sequenceDiagram
 
 ## 仮の答えと、外れたら直す所
 
-測定の結果が下の行のどれに変わっても、`NarPackage`・`run_package` の繰り返し・`PackageEnd` は変えない。
+2026-12-31 に SSP 2.9.53 で測り、下のとおりに決めた（結果は `verification/ssp-measure.md`）。
 
-| 要件 | 仮の答え | 外れたら直す所 |
-|---|---|---|
-| 2.2 | フォルダ名の順 | `areka-nar/src/package.rs` の `order_contents`（書庫の目次の順なら、並べ替えをやめて最初に出た順のまま返す） |
-| 2.3・2.4 | 最上位で 1 回と、中身ごとに 1 回 | `install/package.rs` の `run_package` の手順 2、`install/content.rs` の `ask_terms` を呼ぶ 1 行 |
-| 2.6 | 起動中のゴーストとだけ照合 | `install/content.rs` の `run_content` に、入ったゴーストの一覧を渡す引数を足す。`judge.rs` の `judge_accept` は変えず、外れたときだけ一覧を見る |
-| 2.10 | 後の中身で上書き | `install/package.rs` の `onward` の前に、置き場の重なりを見る関数を 1 つ足す |
-| 3.1 | 残りを続ける | そこでやめる → `onward` を `Stop` に。1 つでも検査で断られるなら入れない → 手順 3 の前に、`contents` と `judge_accept` だけを見る関数を足す |
-| 3.2 | 戻さない | **直さない**。違いを `doc/compat-architecture.md` に書く（開発者が決めた） |
-| 3.4 | 飛ばして続ける | 失敗に数える → `PackageEnd::completion` と `package_notice.rs` |
-| 3.5 | 入れ子は断る | ほどく → `areka-nar/src/package.rs` の振り分けを中身にもう一度掛け、`contents` に平らに並べる |
-| 4.1・4.2・4.5・4.14 | 始まりと締めは 1 回・断りは中身ごと・受諾は受諾ごと | `install/announce.rs` の `after_content`・`after_package`・`terms_accepted`。中身ごとに始まりも送るなら、`before_content` を足して手順 3 の先頭で 1 行呼ぶ |
-| 4.3 | 識別子 `package` を載せない | `install/announce.rs` の `after_package`（渡す列の先頭に 1 件足す） |
-| 4.10 | 一部だけなら画面を出す | `install/package_notice.rs` の `notice` の条件 |
-| 5.2 | `initial_install.nar` と `--install` の両方 | `install/startup.rs` で `decide_boot_ghost` に渡す `ends` を絞る 1 行 |
-| 5.4（引く名前） | 入れた後のフォルダ名 | `install/bootghost.rs` の `decide_boot_ghost`。中身のフォルダ名で引くなら、`ContentReport::folder` から `InstalledItem::place` へ写す |
-| 5.6 | 最後のパッケージ | `install/bootghost.rs` の `decide_boot_ghost` の手順 1 |
-| 5.7 | 前回の並びを復元しない | `areka-session/src/boot_config.rs` の `resolve_boot_with` で記憶を読む条件 |
-| 6.1 | 1 つでも入れば消す | `install/startup.rs` の `sources_to_delete` の出どころごとの条件 |
+| 要件 | 決めた動き | SSP 2.9.53 | 決める所 |
+|---|---|---|---|
+| 1.5 | 中身が 0 なら `unsupported` | 同じ | `install/judge.rs` の `failure_word` |
+| 2.2 | フォルダ名の順 | 同じ | `areka-nar/src/package.rs` の `order_contents` |
+| 2.3・2.4 | 最上位で 1 回と、中身ごとに 1 回 | **違うまま残す**。SSP は書庫 1 本に 1 回だけ | `install/package.rs` の `run_package` の手順 2、`install/content.rs` の `ask_terms` を呼ぶ 1 行 |
+| 2.6 | 起動中のゴーストとだけ照合 | 同じ | `install/content.rs` の `run_content` |
+| 2.10 | 後の中身で上書きし、尋ねない | 上書きは同じ。尋ねない所は**違うまま残す**。SSP は先に画面で尋ねる。尋ねないのは単体の書庫と同じ決まり | `install/package.rs` の繰り返し |
+| 3.1 | 残りを続ける | 同じ | `install/package.rs` の `onward` |
+| 3.2 | 先に入った中身を戻さない | 同じ | 戻す処理を持たない |
+| 3.3 | 書き込みに失敗した中身の入れ先を元へ戻し、失敗に数える | **違うまま残す**。SSP は戻さず、入った物として知らせる | `areka-nar` の `commit_all` |
+| 3.4 | 飛ばして続ける | 同じ | `PackageEnd::completion`・`package_notice.rs` |
+| 3.5 | 入れ子は断る | 同じ | `areka-nar/src/package.rs` |
+| 4.1・4.2・4.5・4.15・4.16 | 始まりと締めは 1 回。断りと失敗は、1 つも入らないときだけ 1 件。失敗の理由は最後に失敗した中身の物で、`invalid type` だけは `unsupported` に替える | 同じ（`all-refused`・`fail-` で始まる 10 の場面）。測った 4 種類の失敗では、どれも `unsupported` が載る。`fileio` は比べられない。測った書き込みの失敗では、SSP は入った物として知らせた（`write-fail`） | `install/announce.rs` の `after_package`・`ends.rs` の `summary_miss` |
+| 4.6・4.14・4.17 | 受諾と拒否のたびに、答えた時点でイベントを送る | **違うまま残す**。SSP はどちらも送らない。拒否では `OnInstallBegin` も送らない | `install/announce.rs` の `terms_accepted`・`after_content` |
+| 4.3・4.4 | 先頭に `package`・名前・書庫のフルパスを載せる | 同じ | `ends.rs` の `event_items` |
+| 4.8・4.9 | `OnInstallCompleteAll` は、書庫が 2 本以上で全部入ったときだけ | **違うまま残す**。SSP は 1 本でも、一部だけでも送る | `install/procedure.rs` の `run_order` |
+| 4.10 | 一部だけなら画面を出す | **違うまま残す**。SSP は出さない | `install/package_notice.rs` の `notice` |
+| 5.2 | `initial_install.nar` と `--install` の両方 | 同じ | `install/startup.rs` で `decide_boot_ghost` に渡す `ends` |
+| 5.4（引く名前） | 入れた後のフォルダ名 | 同じ | `install/bootghost.rs` の `decide_boot_ghost` |
+| 5.5 | 見つからなければ、いつもの選び方 | **違うまま残す**。SSP は最後に入ったゴーストを起こす | `install/bootghost.rs` の `decide_boot_ghost` |
+| 5.6 | 最後に扱ったパッケージの `bootghost` を使う | 同じ | `install/bootghost.rs` の `decide_boot_ghost` の手順 1 |
+| 5.7 | 前回の並びを復元せず、選んだゴーストを次の起動のために記憶する | 同じ | `areka-session/src/boot_config.rs` の `resolve_boot_with` で記憶を読む条件 |
+| 6.1 | 1 つでも入れば消す | **違うまま残す**。SSP は `initial_install_complete.nar` へ名前を変える | `install/startup.rs` の `sources_to_delete` の出どころごとの条件 |
 
 3 つの分け方のまとめ: **続けるか**は `onward`、**時点**は `announce.rs` の `after_content` と `after_package`、**順**は `order_contents` が持つ。互いの引数にほかの 2 つは現れない。
 
 ### 測る手順（要件 8.1・実装の最初）
-Windows の PC の SSP で、受けたイベントと Reference を全部書き出すゴーストを起こし、下の書庫を投げ込む。結果は `.kiro/specs/install-package-type/verification/ssp-measure.md` に、書庫の作り・SSP の版・見えた順で残す。
+Windows の PC の SSP で、受けたイベントと Reference を全部書き出すゴーストを起こし、下の書庫を投げ込む。結果は `.kiro/specs/completed/install-package-type/verification/ssp-measure.md` に、書庫の作り・SSP の版・見えた順で残す。
 
 | 書庫 | 見る事 |
 |---|---|
@@ -519,6 +546,9 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | ゴースト A と、A を `accept` に書いたシェル | 入るか |
 | 中身のフォルダ名と `directory` が違うゴースト＋`bootghost` | 引く名前。`initial_install.nar` と関連付けの両方で |
 | 一部だけ断られる `initial_install.nar` | 消えるか・利用条件の画面が出るか |
+| `bootghost` のあるパッケージ 2 本を 1 回の起動で（`--install` に 2 本・`initial_install.nar` と `--install`） | どちらの `bootghost` が起きるか |
+| `accept` の違いが無く、中身が 2 つとも失敗する物（同じ種類どうしと、違う種類を両方の順に） | `OnInstallFailure` の件数と、載る理由 |
+| 前回 2 体が動いていた置き場へ、`bootghost` つきの `initial_install.nar` | 前回の 2 体も起きるか。書庫が無いときに 2 体とも起きることを先に確かめる |
 
 ## Error Handling
 
@@ -539,7 +569,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | `startup_bootghost_chosen` | info | `folder`・`value` |
 | `startup_bootghost_skipped` | info。`InvalidName` と `NotFound` は warn | `value`・`reason`（`boot_target_given`／`invalid_name`／`not_found`）・`target` |
 | `startup_source_deleted`・`startup_source_delete_failed` | 今と同じ | 今と同じ |
-| `install_accept`・`install_refused`・`install_refused_no_ghost`・`install_failed`・`install_survivor`・`install_terms`・`install_terms_nested_skipped`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
+| `install_accept`・`install_refused`・`install_failed`・`install_survivor`・`install_terms`・`install_terms_nested_skipped`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
 
 ### 安全
 新しいパスは作らない。検証を終えた相対パスから先頭の 1 段を外すだけなので、外へ出る形にはならない。`bootghost` は 1 階層の名前だけを受け、置き場の目録にあるゴーストにしか当たらない。
@@ -555,8 +585,8 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 - `package_manifest_tests.rs`: `directory` 無しで通る・`name` 無しと空で断る・`accept`・`refresh`・`directory` を読み飛ばして記録する・`bootghost` の空の値。
 
 **`install/`（偽の口 `FakePorts`）**
-- `package_tests.rs`: 「イベントの並び」の表の行を 1 件ずつ（要件 8.3 の 6 種を含む）。素性を中身ごとに尋ねること（1 つ目の上書きで `sakura.name` が替わる偽の口）、同じパッケージのゴースト宛ての `accept` が断られること、同じ置き場の 2 つが両方数えられること、パッケージ＋単体の 2 本で `OnInstallCompleteAll` が出る／出ないこと。
-- `package_stop_tests.rs`: 閉じる場所（素性・受諾の知らせ・断りの知らせ・展開・締め）ごとに、`unhandled` と、`exit_started` の真偽で画面が 0 回／1 回になること。
+- `package_tests.rs`: 「イベントの並び」の表の行を 1 件ずつ（要件 8.3 の 6 種を含む）。一部だけ入ったときに断りと失敗のイベントが 0 件で、画面に全部並ぶこと、1 つも入らないときに 1 件だけで、`accept` 違いが後の失敗より先に選ばれること、最後の失敗が `invalid type` なら `unsupported` に替わり、`fileio` なら替わらないこと、全部が利用条件の拒否なら拒否のほかに送らないことも見る。素性を中身ごとに尋ねること（1 つ目の上書きで `sakura.name` が替わる偽の口）、同じパッケージのゴースト宛ての `accept` が断られること、同じ置き場の 2 つが両方数えられること、パッケージ＋単体の 2 本で `OnInstallCompleteAll` が出る／出ないことと、その並びの先頭に `package` の 1 件が載ること。
+- `package_stop_tests.rs`: 閉じる場所（素性・受諾の知らせ・拒否の知らせ・展開・締め）ごとに、`unhandled` と、`exit_started` の真偽で画面が 0 回／1 回になること。
 - `package_notice_tests.rs`: 本文の例・8 行の上限・理由ごとの文・書庫を消した結果の行。
 - `bootghost_tests.rs`: 判断の表（指定 3 種・見つからない・`..` と絶対パス・`name` だけが一致する別のゴースト・2 本以上・1 つも入らない）。
 - `startup_package_tests.rs`: 一部だけ入った `initial_install.nar` が消えて画面が 1 回、`--install` は残る、読み取りだけで何も起きない、`bootghost` と `callghost` の組み合わせ、控えの順。
@@ -573,7 +603,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 |---|---|
 | 1.1 | `procedure.rs` の `OpenedNar::open`（5 つの入口は全部 `run_order` に集まる。窓への投げ込みの `peek_install_txt` は変えない） |
 | 1.2・1.3・1.7 | `parse_package`・`PACKAGE_KEYS` |
-| 1.4・1.5 | `package.rs`（nar）の振り分け・`EmptyPackage` → `failure_word` の `InvalidType` |
+| 1.4・1.5 | `package.rs`（nar）の振り分け・`EmptyPackage` → `failure_word` の `Unsupported` |
 | 1.6 | `read_entries`（書庫全体の検証） |
 | 1.8 | `top_files`（どの中身にも入らない） |
 | 2.1・2.7 | 中身ごとの `NarArchive`・`run_content` |
@@ -591,14 +621,16 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 3.7 | `run_package` の手順 3・`unhandled` |
 | 3.8 | `exit_started`・`package_notice` |
 | 4.1 | `announce::begun`（書庫 1 本に 1 回） |
-| 4.2・4.3・4.4 | `after_package` → `completed` |
-| 4.5 | `after_content` → `missed` |
+| 4.2・4.3・4.4 | `event_items` → `after_package` → `completed` |
+| 4.5 | `after_content`（断りと失敗を送らない）・`PackageEnd::contents` |
 | 4.6 | `open_failed`・手順 2 の拒否 → `missed` |
-| 4.7・4.8・4.9 | `run_order` と `ArchiveEnd::completion` |
+| 4.7・4.8・4.9 | `run_order` と `ArchiveEnd::completion`・`ArchiveEnd::event_items` |
 | 4.10・4.11 | `package_notice::notice` |
 | 4.12 | `BootPorts::raise`（`Unsent`）・溜めた警告 |
 | 4.13 | `install_package_done` |
 | 4.14 | `ask_terms` → `terms_accepted` |
+| 4.15・4.16 | `summary_miss` → `after_package` → `missed` |
+| 4.17 | `after_content` → `missed`（`Declined`）・`summary_miss` の `None` |
 | 5.1・5.2・5.6 | `decide_boot_ghost`・`BootRequest::package_ghost` |
 | 5.3 | `BootGhostSkip::BootTargetGiven` |
 | 5.4 | `is_valid_one_level_name`・`find_ghost` |
@@ -614,12 +646,14 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 8.1・8.2 | 「測る手順」「仮の答えと、外れたら直す所」 |
 | 8.3・8.4 | `package_tests`・`package_stop_tests`・`bootghost_tests`・`startup_package_tests` |
 | 8.5 | 実機の確かめ |
-| 8.6・8.7 | `book/src/options.md`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
+| 8.6・8.7 | `book/src/{usage-ghosts,trouble,options}.md`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
 
 ## 実装の順と、ほかの spec との重なり
 順は、SSP の測定 → `areka-nar` → `ends.rs`・`announce.rs`・`content.rs` の切り出し（単体のテストが通ることを確かめる）→ `package.rs` と画面 → `startup.rs`・`bootghost.rs`・`areka-session` → 文書と実機。`areka-nar` と `areka-session` の部分は互いに触るファイルが無いので、並べて進められる。
 
 `install-live-target-hazards`（`procedure.rs`・`judge.rs`・`desk.rs`）・`shell-companion-balloon`（`boot_config.rs`）・`double-boot-guard`（`desk.rs`・`worker.rs`・`startup.rs`）とは同時に実装しない。
+
+`crate-tangle-tests-home` は同時に走ってよい。あちらは `crate::session_tests` に在るテストの支え（`write_descript` ほか・`install/` のテストの 31 か所が使う）を移すので、後に着地する方が取り込んで `use` の道を合わせる。
 
 ## 設計の討議で決めた事
 
@@ -633,3 +667,14 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 4 | `bootghost` は、開発中のフォルダ（エイリアス）のゴーストにも当たる | `find_ghost` は目録の全部を見る。`--ghost` の名前の指し先と同じ範囲になる | 置き場のフォルダだけに絞る |
 | 5 | 最後のパッケージの `bootghost` が見つからなくても、前のパッケージの値は使わない | 要件 5.6 の「最後に扱ったパッケージを使う」と 5.5 の「いつもの選び方で続ける」を字義どおりに読んだ | 見つかるまで前へさかのぼる |
 | 6 | 巻き戻しに失敗した中身の後も、残りの中身を続ける | 元の中身は 7 日残り、残りの中身は別の置き場へ入ることが多い | そこでやめる（`onward` だけの直しで済む） |
+
+2026-12-31 に、`main`（`69fb9a8e7`）と突き合わせ、開発者が下の案で承認した。
+
+| # | 決めた事 | 理由 | 採らなかった案 |
+|---|---|---|---|
+| 7 | マニュアルは `usage-ghosts.md`・`trouble.md`・`options.md` の 3 つの頁に分けて書く | 落として入れる人、入らなかった人、起動オプションを使う人が、それぞれ読む頁に書く | `options.md` だけに書く（落として入れる人が気付けない） |
+| 8 | 完了のイベントの先頭に、`package`・パッケージの名前・書庫のフルパスを載せる | SSP と同じになり、SSP 向けの台本で受けられる | 入った物だけを載せる |
+| 9 | 断りと失敗は、1 つも入らないときに 1 件だけ送る | 件数が SSP と同じになる（`all-refused`・`fail-` で始まる 10 の場面）。理由の語は、この決めの中で設計が選んだ。測った失敗では SSP と同じ `unsupported` になり、書けなかったとき（`fileio`）は見分けられる。一部だけのときは、警告の画面と記録が全部を伝える | 中身ごとに送る |
+| 10 | 中身が 0 のときの理由は `unsupported` | SSP と同じになる | `invalid type` |
+| 11 | 利用条件の回数とイベント・上書きの前に尋ねないこと・一部だけのときの画面・書き込みの失敗の巻き戻し・`bootghost` が見つからないときの選び方・`initial_install.nar` を消すことは、SSP と違うまま残す | 要件の決めのほうが、利用者が条件を読め、入らなかった物に気付け、中身が混ざらない。違いは `doc/compat-architecture.md` に書く | SSP に合わせる |
+| 12 | `OnInstallCompleteAll` は、書庫が 2 本以上のときだけ送るまま残す | 単体の書庫と同じ決まりで、単体と一緒に決め直す事である | パッケージだけ 1 本でも送る |

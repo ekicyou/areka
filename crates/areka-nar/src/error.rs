@@ -1,6 +1,6 @@
 //! 拒否の閉じた語彙・マニフェストの警告・I/O 失敗の形と表示。
 //!
-//! ここではログを出さない。記録は `lib.rs` の `open`／`install` が `Err` を返す
+//! ここではログを出さない。記録は公開の `open`／`install` が `Err` を返す
 //! 直前に 1 回だけ出す（二重記録を避ける）。そのため
 //! 各変種の表示は、その 1 行だけで診断できる情報（どのエントリか・期待と実際）を
 //! 落とさずに持つ。
@@ -18,7 +18,7 @@ macro_rules! refuse_reasons {
         $(#[$variant_attr:meta])*
         $variant:ident { $( $(#[$field_attr:meta])* $field:ident : $ty:ty ),* $(,)? }
     ),* $(,)?) => {
-        /// 拒否の理由。15 変種で閉じる（取り出し元の無い同梱は断らずに飛ばす）。
+        /// 拒否の理由。16 変種で閉じる（取り出し元の無い同梱は断らずに飛ばす）。
         ///
         /// `kind()` が返す短い語をそのまま `OnInstallFailure` の理由に写せる。
         #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -106,6 +106,12 @@ refuse_reasons! {
     /// `shell`／`supplement` の宛先ゴーストが無い。
     #[error("宛先のゴーストが無い: {}", target.as_deref().unwrap_or("（指定なし）"))]
     TargetGhostMissing { target: Option<String> },
+
+    /// パッケージの最上位の直下に、`install.txt` を持つフォルダが 1 つも無い。
+    ///
+    /// `folders` は `install.txt` の無いフォルダの名前。並べ方は `MissingInstallTxt` と同じ。
+    #[error("パッケージの中身が 1 つも無い（install.txt の無いフォルダ {folders:?}）")]
+    EmptyPackage { folders: Vec<String> },
 }
 
 /// `IntegrityMismatch` の中身。期待と実際を必ず両方持つ。
