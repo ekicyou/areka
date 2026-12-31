@@ -295,7 +295,7 @@ pub enum BootWiringError {
         source: std::io::Error,
     },
 
-    /// シェルに面が 1 つも無い——`surfaces.txt` が無いか面を定義せず、面の画像も無い
+    /// シェルに面が 1 つも無い——`surfaces.txt` も分けたファイルも面を定義せず、面の画像も無い
     /// （bake/表示対象なし）。
     #[error("シェルに面が 1 つも無い: {path}")]
     ShellEmpty {
