@@ -25,6 +25,7 @@ use wintf::ecs::{
 };
 
 use super::bindings::{GetCursorPos, GetWindowRect, HWND, POINT, RECT, ScreenToClient};
+use super::motion::Motion;
 use super::script::{Now, Sides, Step, key_step};
 use super::setup::close;
 
@@ -48,6 +49,7 @@ pub(super) struct Probe {
     keys: VecDeque<u16>,
     margin: Sides,
     shift: (i32, i32),
+    motion: Motion,
     seen: Option<Seen>,
 }
 
@@ -81,6 +83,7 @@ impl Probe {
             keys: VecDeque::new(),
             margin: [0; 4],
             shift: (0, 0),
+            motion: Motion::new(),
             seen: None,
         }
     }
@@ -113,6 +116,9 @@ pub(super) fn drive(world: &mut World) {
     }
     run_dpi_phase(&mut probe.wiring, probe.seat, world);
     let open = run_steps(&mut probe, world);
+    probe
+        .motion
+        .run(&mut probe.wiring.presenter, world, target());
     settle_size(&mut probe, world);
     observe(&mut probe, world);
     world.insert_non_send(probe);
@@ -216,6 +222,7 @@ fn apply(probe: &mut Probe, world: &mut World, step: Step, by: &str) -> bool {
         }
         Step::Shift(x, y) => {
             probe.shift = (x, y);
+            probe.motion.stop();
             let mut looks = Looks::new();
             if (x, y) != (0, 0) {
                 let whole = PicturePath {
@@ -255,6 +262,14 @@ fn apply(probe: &mut Probe, world: &mut World, step: Step, by: &str) -> bool {
                 None => tracing::error!(percent, "overflow-probe: 使えない倍率"),
             }
         }
+        Step::Loop(subjects) => {
+            probe.shift = (0, 0);
+            if let Err(subject) = probe.motion.start(presenter, target(), &subjects) {
+                tracing::error!(?subject, "overflow-probe: 動かす相手を描いていない");
+                return false;
+            }
+        }
+        Step::Fps(fps) => probe.motion.set_fps(fps),
         Step::Wait(d) => probe.resume_at = Some(Instant::now() + d),
         Step::Quit => return false,
     }

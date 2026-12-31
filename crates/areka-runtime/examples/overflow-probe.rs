@@ -28,14 +28,25 @@
 //! | `shift:X,Y` | 絵を原寸で右へ X・下へ Y ずらす（`0,0` で戻す） |
 //! | `move:X,Y` | 立つ矩形の左上（画面の物理 px） |
 //! | `scale:N` | 表示の倍率に掛ける百分率（200% の画面で `scale:50` なら原寸） |
+//! | `loop:相手,相手,…` | 相手の全部を 4 秒の周期で動かし続ける（別の `loop` で相手を替え、`shift` で止まる） |
+//! | `fps:N` | `loop` の値を当てる間隔を 1 秒に N 回にする（1〜1000。無ければ画面の更新ごと） |
 //! | `wait:ms` | 次の段まで待つ |
 //!
-//! `wait` までの段は同じフレームで当てる。
+//! `wait` までの段は同じフレームで当てる。`loop` の動きは `wait` の間も続く。
+//!
+//! `loop` の相手は 3 種類で、番号の相手が 2 つ以上在れば根のサーフェスに近い方を選ぶ。描いていなければ終わる。
+//!
+//! | 相手 | 動き |
+//! |---|---|
+//! | `surface` | サーフェス自身が縦に縮んで戻る |
+//! | `element番号` | element が上下に揺れる |
+//! | `animation番号` | アニメーションのまとまりが左右に傾く |
 //!
 //! # 記録
 //!
 //! 標準出力に、時刻つきで出す。`overflow-probe: margin`（渡した値・使う値・物理の幅・替えた元）、
 //! `overflow-probe: window`（OS の矩形・立つ矩形・倍率・モニタ・白の倍率のどれかが変わるたびに 1 行）、
+//! `overflow-probe: loop`（およそ 1 秒ごとに、その間に値を当てて描き直した回数）、
 //! `overflow-probe: press` と `overflow-probe: drop`（この窓が受けたクリックとファイル）。
 //! フレームの間に行って戻った倍率と色は `RUST_LOG=info,wintf::transition=debug` と
 //! `wintf::ecs::graphics::systems::surface_tone=debug` の行で見る。
@@ -61,6 +72,8 @@ mod bindings;
 
 #[path = "overflow-probe/drive.rs"]
 mod drive;
+#[path = "overflow-probe/motion.rs"]
+mod motion;
 #[path = "overflow-probe/script.rs"]
 mod script;
 #[path = "overflow-probe/setup.rs"]

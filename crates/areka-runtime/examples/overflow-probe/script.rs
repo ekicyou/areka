@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use super::motion::Subject;
+
 /// 余白の 4 辺（左・上・右・下）。
 pub(super) type Sides = [u32; 4];
 
@@ -13,12 +15,14 @@ pub(super) const JUMP: (i32, i32) = (0, -96);
 
 const NUDGE: i32 = 40;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Step {
     Margin(Sides),
     Shift(i32, i32),
     Move(i32, i32),
     Scale(u32),
+    Loop(Vec<Subject>),
+    Fps(u32),
     Wait(Duration),
     Quit,
 }
@@ -55,6 +59,12 @@ fn step(s: &str) -> Option<Step> {
             Step::Move(x, y)
         }
         "scale" => Step::Scale(arg.parse().ok().filter(|p| *p > 0)?),
+        "loop" => Step::Loop(
+            arg.split(',')
+                .map(|s| Subject::parse(s.trim()))
+                .collect::<Option<_>>()?,
+        ),
+        "fps" => Step::Fps(arg.parse().ok().filter(|n| (1..=1000).contains(n))?),
         "wait" => Step::Wait(Duration::from_millis(arg.parse().ok()?)),
         _ => return None,
     })
@@ -113,6 +123,23 @@ mod tests {
     }
 
     #[test]
+    fn motion_steps_name_their_subjects_and_the_rate() {
+        assert_eq!(
+            parse("loop:surface;fps:30;loop:surface, element2,animation1302"),
+            Ok(vec![
+                Step::Loop(vec![Subject::Surface]),
+                Step::Fps(30),
+                Step::Loop(vec![
+                    Subject::Surface,
+                    Subject::Element(2),
+                    Subject::Animation(1302),
+                ]),
+                Step::Quit,
+            ])
+        );
+    }
+
+    #[test]
     fn malformed_steps_are_refused() {
         for s in [
             "margin:1,2,3",
@@ -122,6 +149,14 @@ mod tests {
             "wait:",
             "shift:1",
             "nope:1",
+            "loop:",
+            "loop:surface,",
+            "loop:element",
+            "loop:animation-1",
+            "loop:nope",
+            "fps:0",
+            "fps:1001",
+            "fps:",
         ] {
             assert!(parse(s).is_err(), "{s}");
         }
