@@ -30,7 +30,8 @@
 - `tools/impl-check-*.ps1` の 5 本（道具 3 本、共通の部品、自己検査）と、その引数、出力、終了コード。
 - `target\impl-check\` の下の記録、写し、状態のファイル。
 - `tools/test-all.ps1` の検査の組に足す 3 段。
-- `doc/testing.md` の使い方の節、`kiro-impl` の案内の文、`kiro-complete` の全体テストの記録の保存の形、`kiro-complete` と `tech.md` の段の説明。
+- `doc/testing.md` の使い方の節、`kiro-impl` の案内の文、`kiro-complete` の全体テストの記録の保存の形、`kiro-complete` の段の説明。
+- ステアリングの更新: `tech.md`（段の説明と使う場面）、`structure.md`（道具の一覧）、`workflow.md`（段の説明）。
 
 ### Out of Boundary
 
@@ -38,7 +39,6 @@
 - `tools/real-run.ps1`・`tools/load-flake.ps1`・`tools/tool-common.ps1` の中身。
 - 指定されたファイルのほかのソース、クレート、`Cargo.lock`、git の状態。
 - 机の有無の判定。呼び手が `-DeskHeld` で明示する。
-- `.kiro/steering/structure.md` の道具の一覧。`/kiro-complete` の文書の更新で直す。
 
 ### Allowed Dependencies
 
@@ -135,7 +135,9 @@ target/impl-check/             # 実行時に作る。git の対象外
 - `doc/testing.md`: 節「実装とレビューの確かめの道具」を足す。
 - `.claude/skills/kiro-impl/SKILL.md`: 実装係とレビュー係へ渡す文と、それを付ける場所を足す。
 - `.claude/skills/kiro-complete/SKILL.md`: ステップ 5-2 の呼び方を記録の保存つきに直し、7-4 とチェックリストの呼び方を合わせ（7-4 は `target\full-test-2.log` に保存し、1 回目の赤の記録を残す）、検査の組の説明に 3 段を足す。
-- `.kiro/steering/tech.md`: 検査の段の説明に 3 段を足す。
+- `.kiro/steering/tech.md`: 検査の段の説明に 3 段を足し、テストの節に 3 つの道具を使う場面を足す。
+- `.kiro/steering/structure.md`: `tools/` の一覧に台本 5 本を足す。
+- `.kiro/steering/workflow.md`: Test Gate の検査の段の並びに 3 段を足す。
 
 ## System Flows
 
@@ -159,6 +161,7 @@ sequenceDiagram
     T->>S: replace file with broken bytes
     T->>G: run tests
     G-->>T: red, green or stopped
+    T->>S: save edited bytes if changed
     T->>S: put original bytes back
     T->>T: compare hash
     T->>P: remove
@@ -218,14 +221,17 @@ flowchart TB
 | 1.8 | ファイルの場所 | Break | 呼び方 | — |
 | 1.9, 1.10 | 壊す前のテスト | Break | 結果の表 | 壊して戻す |
 | 1.11 | 化けない渡し方 | Break | `-FindFile`・`-ReplaceFile` | — |
+| 1.12 | 建て直しの跡 | Break | 結果の表 | — |
 | 2.1, 2.2, 2.3 | 必ず戻す、ハッシュ | Break | 状態の管理 | 残りの扱い |
 | 2.4, 2.5, 2.10 | 残りの回復、戻すだけ | Break | `-Restore`、状態の管理 | 残りの扱い |
 | 2.6 | 同じ作業木の排他 | Break | `Enter-RunLock` | 壊して戻す |
 | 2.7, 2.8, 2.9 | 更新時刻、ほかのファイル、git | Break | 差し替え | 壊して戻す |
 | 2.11 | 上限の指定 | Break | `-TimeoutSec` | — |
+| 2.12 | 走っている間の編集 | Break | 状態の管理 | 壊して戻す |
 | 3.1, 3.2, 3.8 | 範囲、クレート、32 ビット | Warnings | 呼び方、数え方 | — |
 | 3.3, 3.4, 3.5 | 除いた件数、重なり、くり返し | Warnings | 数え方 | — |
 | 3.6, 3.7 | 失敗の区別 | Warnings | 終了コード | — |
+| 3.9 | cargo 自身の警告 | Warnings | 数え方 | — |
 | 4.1, 4.2, 4.3 | 同じ実行ファイルと作業フォルダ | Rerun | 走らせ方 | 回し直し |
 | 4.4, 4.5, 4.6 | 回数と合否 | Rerun | 出力、終了コード | 回し直し |
 | 4.7 | `alloc_talk_*` | Rerun | 記録の読み取り | 回し直し |
@@ -239,7 +245,8 @@ flowchart TB
 | 7.6 | 全体テストの段 | TestAllSteps | 段の表 | — |
 | 8.1, 8.2, 8.3, 8.4 | `doc/testing.md` | Docs | 節の中身 | — |
 | 8.5, 8.6 | `kiro-impl` の文 | Docs | 渡す文 | — |
-| 8.7, 8.8 | `kiro-complete` と `tech.md` | Docs | 保存の形、段の説明 | — |
+| 8.7, 8.8 | `kiro-complete`、`tech.md`、`workflow.md` | Docs | 保存の形、段の説明 | — |
+| 8.9, 8.10 | `tech.md`、`structure.md` | Docs | 使う場面、道具の一覧 | — |
 
 ## Components and Interfaces
 
@@ -251,7 +258,7 @@ flowchart TB
 | Rerun | `tools/impl-check-rerun.ps1` | 赤を回し直す | 4, 5, 6 | Common、記録、実行ファイル（P0） | Batch |
 | SelfTest | `tools/impl-check.selftest.ps1` | 検体で 3 本を確かめる | 7.1–7.5 | 道具 3 本（P0） | Batch |
 | TestAllSteps | `tools/test-all.ps1` | 検査の 3 段 | 7.6 | SelfTest（P0） | Batch |
-| Docs | `doc/testing.md` ほか 3 つ | 使い方と案内 | 8.1–8.8 | — | — |
+| Docs | `doc/testing.md`、スキル 2 つ、ステアリング 3 つ | 使い方と案内 | 8.1–8.10 | — | — |
 
 ### 終了コード（3 本に共通）
 
@@ -323,7 +330,7 @@ function Write-Report([string]$Head, [string[]]$Items, [string[]]$Tail, [string]
 | Field | Detail |
 |-------|--------|
 | Intent | 1 か所を壊して赤を見て、元のバイト列へ戻す |
-| Requirements | 1.1–1.11, 2.1–2.11, 6.1–6.6 |
+| Requirements | 1.1–1.12, 2.1–2.12, 6.1–6.6 |
 
 **Contracts**: Batch [x] / State [x]
 
@@ -350,7 +357,7 @@ pwsh -NoProfile -File tools/impl-check-break.ps1 -Restore
 4. 壊す前のテストを走らせる。cargo の終了コードが 0 で、すべて緑で、1 件以上走ったときだけ進む。
 5. ファイルのハッシュを読み直す。手順 3 と違えば、壊さずに 1 で終わる。待つ間の編集を失わないためである。
 6. 写しと状態を書き、壊し、テストを走らせる。
-7. `finally` で戻し、ハッシュを比べ、一致したら `pending` を消す。
+7. `finally` で、今のファイルのハッシュを `brokenSha256` と比べる。違えば、今の中身を記録のフォルダの `edited.bin` に残してから戻し、その場所を出して 1 で終わる（ファイルが消えていれば、残す物は無い）。残せなければ、上書きせずに `Refuse` と同じ扱いにする。戻した後にハッシュを比べ、一致したら `pending` を消す。
 
 バイト列は Latin-1 の文字列に写して `Ordinal` で探す。1 バイトが 1 文字に対応するので、UTF-8 でないファイルでも残りのバイトは変わらない。
 
@@ -359,9 +366,12 @@ pwsh -NoProfile -File tools/impl-check-break.ps1 -Restore
 | 壊す前のテスト | 壊した後のテスト | 終了コード |
 |---|---|---|
 | 緑 | 名前の読めた赤が 1 件以上 | 0 |
-| 緑 | cargo の終了コードが 0 で、すべて緑 | 2 |
+| 緑 | cargo の終了コードが 0 で、すべて緑。`broken.log` に `Compiling` の行が在る | 2 |
+| 緑 | すべて緑だが、`broken.log` に `Compiling` の行が無い（何も建て直していない） | 1 |
 | 緑 | コンパイルの失敗、走った数が 0、異常終了、時間切れ、cargo の失敗 | 1 |
 | 緑でない、または走った数が 0 | 走らせない | 1 |
+
+建て直しの跡を見るのは、壊したクレートを使わないテストを指定したときに、古い実行ファイルの緑を「捕まえなかった」と読まないためである。テストが実行時に読むだけのファイルを壊して緑だったときも 1 になる。文書に書く。
 
 戻せなかったとき、または戻した後のハッシュが違うときは、上の表によらず 1 で終わり、写しの場所と `-Restore` の呼び方を出す。壊した後に名前を読めない組が在れば、名前の読めた赤が在っても 1 とする。
 
@@ -390,14 +400,13 @@ log: C:\...\target\impl-check\break-20261231-193000-1234
 - Risks: 道具だけが強制終了されると、起こしたテストが残ることがある。残ったテストは自分の実行ファイルを開いているので、終わるまで次のリンクが失敗しうる。文書に書く。
 - Risks: 写しと状態は `target\` に在るので、強制終了の後に `cargo clean` をすると消える。先に `-Restore` を走らせるよう文書に書く。
 - Risks: 走っている間に同じ作業木で別の cargo を走らせると、壊したコードを建てる。Mutex が防ぐのは同じ道具の 2 本目だけなので、文書に書く。
-- Risks: 走っている間に対象のファイルを編集すると、戻すときに失われる。文書に書く。
 
 #### Warnings
 
 | Field | Detail |
 |-------|--------|
 | Intent | 生成された束縛のファイルの外に出た警告を数える |
-| Requirements | 3.1–3.8, 6.1–6.6 |
+| Requirements | 3.1–3.9, 6.1–6.6 |
 
 **Contracts**: Batch [x]
 
@@ -416,7 +425,7 @@ pwsh -NoProfile -File tools/impl-check-warnings.ps1 [-Package <name>[,<name>...]
 - 重なりはファイル、行、列、種類、文が同じ物を 1 件とする。並べる順はファイル、行、列とする。
 - 除くファイルは `crates/tool-bindings/src/*.txt` の `--out` の行が挙げるパスである。`\` を `/` にそろえて比べる。1 つも読めなければ 1 で終わる。
 - `-Package` が在れば、`package_id` の `#` の後ろの名前（`@` が無ければ、直前のパスの最後の名前）が指定と同じ物だけを、除く前に選ぶ。
-- cargo 自身の警告（`Cargo.toml` の書き方など）は JSON に入らず、標準エラーに出る。`warning: ` で始まる行を 1 件と数える。件数だけの行（`generated N warnings`）と、ビルドの中断の行は数えない。`-Package` のときは、続く `` warning: `<名前>` (manifest) generated `` の名前が指定と同じ物だけを数える。
+- cargo 自身の警告（`Cargo.toml` の書き方など）は JSON に入らず、標準エラーに出る。数えずに `check.err.log` に残し、数えないことを文書に書く。
 - `new.txt` に新しい警告の全部、`excluded.txt` に除いた警告の全部を書く。
 
 **終わり方**
@@ -436,7 +445,7 @@ pwsh -NoProfile -File tools/impl-check-warnings.ps1 [-Package <name>[,<name>...]
 ##### Batch / Job Contract
 
 ```text
-pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log <file> -Times <n> [-RunTimeoutSec 300] [-DeskHeld]
+pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log <file> -Times <n> [-RunTimeoutSec 600] [-DeskHeld]
 ```
 
 **記録の読み取り**
@@ -457,7 +466,7 @@ pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log <file> -Times <n> [-RunTim
 
 **走らせ方**
 
-- テスト 1 本を 1 回ごとに別のプロセスで走らせる: `<実行ファイル> --exact <名前>`。回ごとの上限と、テストごとの回数を分けて数えられる。
+- テスト 1 本を 1 回ごとに別のプロセスで走らせる: `<実行ファイル> --exact <名前>`。回ごとの上限と、テストごとの回数を分けて数えられる。上限の既定は 600 秒とする。`alloc_talk_*` の組の全体（307〜455 秒）より長く、遅いだけのテストを赤と数えにくい。
 - 作業フォルダは `crates\<パッケージ>` とする。パッケージの名前は、実行ファイルのパスの `build\` の次から取る。フォルダに `Cargo.toml` が無ければ問題とする。
 - 走らせる前に、実行ファイルが在ることと、更新時刻が記録の更新時刻より新しくないことを確かめる。合わなければ、理由を添えて問題とする。
 - 名前の最後の `::` より後が `gui_` で始まるテストと、`gui tests` の段の赤は、窓を出すテストとして扱う。`-DeskHeld` が無ければ走らせず、必要な指定を添えて問題とする。在れば `--ignored --test-threads=1` を付ける。
@@ -496,7 +505,7 @@ pwsh -NoProfile -File tools/impl-check.selftest.ps1 <break|warnings|rerun>
 
 - **`doc/testing.md`**: 節「実装とレビューの確かめの道具」を足す。道具ごとに、使う場面、呼び方、終了コードを書く。ほかに次を書く。
   - 壊す所をファイルで渡す例と、強制終了の後に `-Restore` で戻す手順。残りの中身が違うと言われて止まったときの直し方。
-  - 強制終了の後は `cargo clean` より先に `-Restore` を走らせること。壊す道具が動いている間は、同じ作業木で別の cargo を走らせず、対象のファイルを編集しないこと。
+  - 強制終了の後は `cargo clean` より先に `-Restore` を走らせること。壊す道具が動いている間は、同じ作業木で別の cargo を走らせず、対象のファイルを編集しないこと（編集は `edited.bin` に残るが、道具は失敗で終わる）。
   - 先に同じ引数の `cargo test --no-run` で建てること。冷えたビルドは 480 秒に収まらないことがある。
   - 全体テストの記録を保存する形（下の `kiro-complete` と同じ 2 つ）と、それを `-Log` に渡す例。長い回し直しはバックグラウンドで呼ぶこと。全体テストが終わるまで同じ作業木で建て直さないこと（記録の途中の建て直しは、道具が見つけられない）。回し直しは 1 本ずつ走るので、並列のときだけ起きる赤は緑になりうること。
   - 窓を出すテストの回し直し: `pwsh -NoProfile -File tools/real-run.ps1 -Desk "rerun gui tests" -- pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5 -DeskHeld`。主の会話が机を持つときは `-Desk` を省く。
@@ -513,7 +522,12 @@ mkdir -p target && pwsh -NoProfile -File tools/test-all.ps1 -Format -License > t
 cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\full-test.log 2>&1'; exit $LASTEXITCODE
 ```
 
-- **`kiro-complete` の `SKILL.md` と `tech.md`**: 検査の組の説明に、段の名前 3 つと呼び方を足す。
+- **`kiro-complete` の `SKILL.md`、`tech.md`、`workflow.md`**: 検査の組の説明に、段の名前 3 つを足す。`tech.md` には、段ごとの呼び方と確かめる中身も、ほかの段と同じ形で書く。
+- **`tech.md` のテストの節**: 次の 3 つの場面で道具を使うことを、道具の名前つきで書く。呼び方の正本は `doc/testing.md` とし、写さない。
+  - テストが誤りを捕まえるかを見るとき。手で壊して戻さない。
+  - 自分の変更が足した警告を見るとき。`cargo check` の出力を自分で絞り込まない。
+  - 全体テストの赤を回し直すとき。`cargo test -p` で建て直さない。
+- **`structure.md`**: `tools/` の一覧に、台本 5 本とそれぞれの役割を、ほかの道具と同じ形で足す。
 
 ## Error Handling
 
@@ -539,12 +553,14 @@ cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\fu
 | 途中の失敗（写した共通の部品の `Invoke-Logged` を、2 回目に例外を出す関数で上書きする） | 1（2.2） |
 | 壊れた状態で木ごと強制終了 → `-Restore`、同じく → 新しい起動 | 戻した名前が出る（2.4, 2.10） |
 | 残りの中身が違う | 1、どちらも変わらない（2.5） |
+| 走っている間にファイルを編集する | 1、`edited.bin` に編集した中身が在る（2.12） |
+| 壊したクレートを使わないテストを指定する | 1、建て直されなかったと出る（1.12） |
 | 動いている間の 2 本目 | 1、ファイルに触らない（2.6） |
 | 0 回と 2 回、同じ文字列、無いファイル、作業木の外 | 1、壊さない（1.2, 1.3, 1.8） |
 
 「戻した後に緑」は、戻した時刻で建て直されること（2.7）の確かめを兼ねる。ほかのファイルのハッシュが変わらないこと（2.8）は、最後に 1 回見る。
 
-**warnings**（7.3）: 新しい警告（2、件数と場所、lib とテストの重なりが 1 件）、除く警告だけ（0、除いた件数）、同じコードの 2 回目（同じ結果）、`-Package`（依存するクレートの警告を数えない）、コンパイルの失敗（1）。`-I686`（x86 だけのコードの警告が、付けたときだけ 1 件出る。i686 のターゲットは `tools/test-all.ps1` の前の段が入れる）。
+**warnings**（7.3）: 新しい警告（2、件数と場所、lib とテストの重なりが 1 件）、除く警告だけ（0、除いた件数）、同じコードの 2 回目（同じ結果）、`-Package`（依存するクレートの警告を数えない）、コンパイルの失敗（1）。使われないキーの在る `Cargo.toml`（件数に入らず、`check.err.log` に残る）。`-I686`（x86 だけのコードの警告が、付けたときだけ 1 件出る。i686 のターゲットは `tools/test-all.ps1` の前の段が入れる）。
 
 **rerun**（7.4）: 検体のクレートの `cargo test` の本物の出力に、段の見出しと一覧を足して記録を作る。
 
@@ -570,6 +586,6 @@ cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\fu
 
 ## Open Questions / Risks
 
-1. **`-I686` を `-Package` なしで使う場合**: ワークスペース全体が 32 ビット向けに検査できるかは確かめていない。仮に、制限せずに受け、コンパイルできなければ 1 で終わる形とした。文書では `-Package` と一緒に使う例を示す。
+1. **`-I686` を `-Package` なしで使う場合**: ワークスペース全体が 32 ビット向けに検査できるかは確かめていない。制限せずに受け、コンパイルできなければ 1 で終わる。文書では `-Package` と一緒に使う例を示す。
 2. **赤を含む本物の全体の記録**: まだ手に入らない。検体と、絞ったテストの赤の記録で形を合わせた。次に赤が出たときに確かめる。
 3. **ワークスペース全体の `cargo check` の時間**: 測っていない。冷えた状態では長くなりうるので、文書でバックグラウンドの呼び方を示す。道具に時間の上限は付けない。
