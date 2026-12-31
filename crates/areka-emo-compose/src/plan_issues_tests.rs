@@ -172,9 +172,9 @@ fn unknown_animation_sort_is_an_issue_of_the_text_and_not_of_the_shape() {
     assert_eq!(shape_issues(&EmoWorld::build(&text.shell)), vec![]);
 }
 
-/// 知らない `animation-sort` の面を何度組んでも warn は出ず、知らせは debug に留まり、絵は毎回同じ。
+/// 知らない `animation-sort` の面を何度組んでも warn も debug も出ず、絵は毎回同じ。
 #[test]
-fn composing_unknown_sort_repeatedly_adds_no_warn() {
+fn composing_unknown_sort_repeatedly_records_nothing() {
     let (world, atlas) = world_of(UNKNOWN_SORT);
     let binds = BindSet::from_ids([0]);
     let pattern = PatternState::default();
@@ -190,13 +190,8 @@ fn composing_unknown_sort_repeatedly_adds_no_warn() {
         }
     });
     assert!(
-        !logs.contains("level=WARN"),
-        "計画は warn を出さない: {logs}"
-    );
-    assert!(
-        logs.lines()
-            .any(|l| l.contains("level=DEBUG") && l.contains("未知の animation-sort")),
-        "知らない sort は debug に残る: {logs}"
+        !logs.contains("level=WARN") && !logs.contains("level=DEBUG"),
+        "計画は warn も debug も出さない: {logs}"
     );
     assert_eq!(shots[0], shots[1], "計画は毎回同じ");
     assert_eq!(shots[0], shots[2], "計画は毎回同じ");

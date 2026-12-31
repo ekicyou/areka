@@ -105,7 +105,7 @@
   - _Dispatch: standard — 記録の出どころを 3 つのクレートにまたがって移す_
   - _Requirements: 2.9, 3.6, 4.8, 4.10, 5.1, 5.2_
 
-- [ ] 3.3 知らない値を合成のたびに残す debug の記録を無くす
+- [x] 3.3 知らない値を合成のたびに残す debug の記録を無くす
   - `plan_order.rs` の、知らない値の `debug!` を消す。知らない値を `descend` として並べる動きは変えない。その `debug!` を指す説明も直す
   - 知らない値を何度合成しても warn も debug も出ず、絵が毎回同じになるよう、今のテスト `composing_unknown_sort_repeatedly_adds_no_warn` の期待を直す。先に期待を直して落ちることを確かめる
   - `cargo test -p areka-emo-compose` と `cargo test -p areka-emo-present` が緑になり、合成の確保の数を見る今のテストが基準を変えずに通る
