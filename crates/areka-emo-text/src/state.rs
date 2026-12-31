@@ -281,8 +281,9 @@ pub struct RevealSchedule {
     fades: fades::GlyphFades,
     /// 追記が始まったときの字の数。次に足す字がこの序数なら、前の字との間隔を取らず塊の頭から現れる。
     restart_at: usize,
-    /// 最後の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽）。
-    on_time: bool,
+    /// グリフ i の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽・
+    /// `times` と同じ長さ）。
+    on_time: Vec<bool>,
 }
 
 impl RevealSchedule {
@@ -335,7 +336,8 @@ impl RevealSchedule {
             chunk_reveal_offsets(prev, duration, glyph_count).map(|offset| chunk_start + offset),
         );
         if let Some(&first) = self.times.get(head) {
-            self.on_time = duration > TimeSpan::ZERO && first == chunk_start;
+            let on_time = duration > TimeSpan::ZERO && first == chunk_start;
+            self.on_time.resize(self.times.len(), on_time);
         }
     }
 }

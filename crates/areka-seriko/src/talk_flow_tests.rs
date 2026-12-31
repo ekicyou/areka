@@ -12,7 +12,7 @@ const PLAIN: SurfaceKeyOutcome = SurfaceKeyOutcome::Show(0);
 
 /// 字の列を「時刻と、箱なら `b`・普通のバルーンなら `-`」で並べる。
 fn show(feed: &TalkFeed) -> String {
-    let glyphs = feed.glyphs.iter().map(|&(t, place)| {
+    let glyphs = feed.glyphs.iter().map(|&(t, place, _)| {
         let mark = match feed.places[place].0 {
             TextPlace::Balloon => '-',
             TextPlace::Box(_) => 'b',
@@ -89,6 +89,49 @@ fn a_glyph_at_the_very_time_stays_unless_its_chunk_is_on_time() {
     feed.follow_flow_surface(at_ms(50), &routing, BOX);
     assert_eq!(show(&feed), "0- 50-", "追記の始まりで残した字は前に在る");
     assert_eq!(feed.revealed_at_event(at_ms(50)), 2, "数えるときも前に在る");
+}
+
+/// 後の塊や印がもう届いていても（遅れたフレーム）、ちょうどの時刻の字の側は、その時刻に最後に現れた物の現れ方で決まる
+/// （文字の層と同じ）。
+#[test]
+fn a_later_chunk_does_not_change_which_side_a_glyph_is_on() {
+    type Push = fn(&mut TalkFeed);
+    let cases: [(Push, i64, &str, u64); 3] = [
+        (
+            |feed| {
+                feed.push_text(at_ms(100), ms(0), "はい");
+                feed.push_text(at_ms(150), ms(50), "字");
+            },
+            100,
+            "0- 50- 100- 100- 150b",
+            4,
+        ),
+        (
+            |feed| feed.push_text(at_ms(100), ms(0), "はい"),
+            50,
+            "0- 50b 100b 100b",
+            1,
+        ),
+        (
+            |feed| {
+                feed.push_mark(at_ms(50), ms(0));
+                feed.push_text(at_ms(100), ms(50), "字");
+            },
+            50,
+            "0- 50- 100b",
+            2,
+        ),
+    ];
+    for (later, flow, want, counted) in cases {
+        let mut feed = TalkFeed::default();
+        feed.push_text(at_ms(0), ms(100), "AB");
+        later(&mut feed);
+        feed.follow_flow_surface(at_ms(flow), &routing(), BOX);
+        assert_eq!(
+            (show(&feed).as_str(), feed.revealed_at_event(at_ms(flow))),
+            (want, counted)
+        );
+    }
 }
 
 /// `\C`・その最初の字・流れの `\s` が同じ時刻に続いても、`\C` が残した字は動かず、足した字だけが移る。時刻をずらしても、

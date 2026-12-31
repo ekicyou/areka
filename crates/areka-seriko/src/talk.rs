@@ -29,14 +29,13 @@ pub struct TextRouting {
 pub(crate) struct TalkFeed {
     /// `glyphs` の先頭の文字の序数（刈り込んだ分だけ進む）。
     base: u64,
-    /// 文字が現れる時刻と、その字の場所の `places` の番号（時刻について単調非減少）。
-    glyphs: VecDeque<(TimePoint, usize)>,
-    /// 字の場所と、その場所の前の字の時刻（消去と追記の始まりで `None` に戻る＝次の塊は塊の頭から）。刈り込みでは
-    /// 変わらない。
-    places: Vec<(TextPlace, Option<TimePoint>)>,
+    /// 文字が現れる時刻（列の中で単調非減少）、その字の場所の `places` の番号、その字の塊が合図の発火時刻から 1 字ずつ
+    /// 現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽）。
+    glyphs: VecDeque<(TimePoint, usize, bool)>,
+    /// 字の場所と、その場所の前の字の時刻と塊の現れ方（消去と追記の始まりで `None` に戻る＝次の塊は塊の頭から）。
+    /// 刈り込みでは変わらない。
+    places: Vec<(TextPlace, Option<(TimePoint, bool)>)>,
     route: TextRoute,
-    /// 最後の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽）。
-    on_time: bool,
     /// ちょうどの時刻に現れる字より前に当たった、流れの `\s` の時刻（[`TalkFeed::revealed_at_event`]）。
     flow_before_glyph: Option<TimePoint>,
 }
@@ -48,8 +47,8 @@ impl TalkFeed {
     }
 
     /// パラレルの流れの `\s`（発火時刻 `at`）の答えで字の行き先を動かし、まだ現れていない字を新しい行き先へ移す
-    /// （時刻と序数は変えない）。分かれ目は文字の層と同じ: ちょうど `at` に現れる字は、最後の塊が時刻どおりに
-    /// 1 字ずつ現れるなら最後の 1 つだけが移り、ほかは残る。
+    /// （時刻と序数は変えない）。分かれ目は文字の層と同じ: ちょうど `at` に現れる最後の字は、時刻どおりに 1 字ずつ
+    /// 現れる塊の字なら移り、ほかのちょうどの字は残る。
     pub(crate) fn follow_flow_surface(
         &mut self,
         at: TimePoint,
@@ -59,21 +58,21 @@ impl TalkFeed {
         let from = self.dest_index();
         self.follow_surface(routing, outcome);
         let to = self.dest_index();
-        let on_time = self.on_time;
-        let after = |t: TimePoint| t > at || (t == at && on_time);
-        self.flow_before_glyph =
-            (on_time && self.glyphs.iter().any(|&(t, _)| t == at)).then_some(at);
+        let tie = (self.glyphs.iter())
+            .rposition(|&(t, place, _)| t == at && place == from)
+            .filter(|&i| self.glyphs[i].2);
+        self.flow_before_glyph = tie.map(|_| at);
+        let after = |(t, on_time): (TimePoint, bool)| t > at || (t == at && on_time);
         if from == to || !self.places[from].1.is_some_and(after) {
             return;
         }
         // 残った場所の次の塊は、移った字が全部現れた後に届くので、塊の頭から並ぶ。
         self.places[to].1 = self.places[from].1.take();
-        let mut tie = on_time;
-        for (t, place) in self.glyphs.iter_mut().rev() {
-            if *t < at || (*t == at && !std::mem::take(&mut tie)) {
+        for (i, (t, place, _)) in self.glyphs.iter_mut().enumerate().rev() {
+            if *t < at {
                 break;
             }
-            if *place == from {
+            if *place == from && (*t > at || Some(i) == tie) {
                 *place = to;
             }
         }
@@ -91,13 +90,18 @@ impl TalkFeed {
         self.route.follow_surface(&routing.boxes, outcome);
     }
 
-    /// 印の合図: 行き先の場所の前の字を、長さ `duration` の 1 字の塊として進める（序数は作らない）。
+    /// 印の合図: 行き先の場所の前の字を、長さ `duration` の 1 字の塊として進める（序数は作らない）。印と同じ時刻の字は、
+    /// 印の前に在るので、その時刻の流れの `\s` では動かない。
     pub(crate) fn push_mark(&mut self, fire_time: TimePoint, duration: TimeSpan) {
         let place = self.dest_index();
-        let prev = self.places[place].1.map(|last| last - fire_time);
-        self.on_time = false;
+        let prev = self.places[place].1.map(|(last, _)| last - fire_time);
         if let Some(offset) = chunk_reveal_offsets(prev, duration, 1).last() {
-            self.places[place].1 = Some(fire_time + offset);
+            let r = fire_time + offset;
+            let on_time = duration > TimeSpan::ZERO && r == fire_time;
+            self.places[place].1 = Some((r, on_time));
+            for (t, p, on_time) in &mut self.glyphs {
+                *on_time &= *t != r || *p != place;
+            }
         }
     }
 
@@ -163,15 +167,16 @@ impl TalkFeed {
     /// 字は列の時刻の順の位置（同じ時刻の字の後ろ）へ入る。`count == 0` は何も積まない。
     pub(crate) fn push_chunk(&mut self, fire_time: TimePoint, duration: TimeSpan, count: usize) {
         let place = self.dest_index();
-        let prev = self.places[place].1.map(|last| last - fire_time);
+        let prev = self.places[place].1.map(|(last, _)| last - fire_time);
+        let mut on_time = false;
         for (i, offset) in chunk_reveal_offsets(prev, duration, count).enumerate() {
             let r = fire_time + offset;
             if i == 0 {
-                self.on_time = duration > TimeSpan::ZERO && r == fire_time;
+                on_time = duration > TimeSpan::ZERO && r == fire_time;
             }
-            let index = self.glyphs.partition_point(|&(t, _)| t <= r);
-            self.glyphs.insert(index, (r, place));
-            self.places[place].1 = Some(r);
+            let index = self.glyphs.partition_point(|&(t, ..)| t <= r);
+            self.glyphs.insert(index, (r, place, on_time));
+            self.places[place].1 = Some((r, on_time));
         }
     }
 
@@ -196,17 +201,17 @@ impl TalkFeed {
                 t
             }
         };
-        for (t, _) in &mut self.glyphs {
+        for (t, ..) in &mut self.glyphs {
             *t = shift(*t);
         }
         for (_, last) in &mut self.places {
-            *last = last.map(shift);
+            *last = last.map(|(t, on_time)| (shift(t), on_time));
         }
     }
 
     /// 時刻 `t` までに現れた文字の数（序数で数える・ちょうどの時刻の文字は現れている）。
     pub(crate) fn revealed_until(&self, t: TimePoint) -> u64 {
-        self.base + self.glyphs.partition_point(|&(r, _)| r <= t) as u64
+        self.base + self.glyphs.partition_point(|&(r, ..)| r <= t) as u64
     }
 
     /// 時刻 `at` の出来事（面の切り替えなど）より前に現れた文字の数。流れの `\s` がちょうどの時刻の字より前に
@@ -223,7 +228,7 @@ impl TalkFeed {
     /// 序数 `g` の文字が現れる時刻（刈り込み済み・まだ無い序数は `None`）。
     pub(crate) fn time_of(&self, g: u64) -> Option<TimePoint> {
         let index = usize::try_from(g.checked_sub(self.base)?).ok()?;
-        self.glyphs.get(index).map(|&(t, _)| t)
+        self.glyphs.get(index).map(|&(t, ..)| t)
     }
 
     /// 序数 `keep_from` より前の文字を捨てる。残る文字・後から届く文字の序数は変わらない
@@ -246,13 +251,15 @@ impl TalkFeed {
         }
     }
 
-    /// `hit` の場所の `at` より後の字を捨て、その場所の前の字を無しにする。捨てた字の序数を昇順で返す。
+    /// `hit` の場所の `at` より後の字を捨て、その場所の前の字を無しにする。ちょうど `at` の字は、`at` の流れの `\s` では
+    /// 動かなくなる。捨てた字の序数を昇順で返す。
     fn drop_after(&mut self, at: TimePoint, hit: impl Fn(&TextPlace) -> bool) -> Vec<u64> {
         let hits: Vec<bool> = self.places.iter().map(|(place, _)| hit(place)).collect();
         let mut dropped = Vec::new();
         let mut ordinal = self.base;
-        self.glyphs.retain(|&(t, place)| {
-            let drop = hits[place] && t > at;
+        self.glyphs.retain_mut(|(t, place, on_time)| {
+            let drop = hits[*place] && *t > at;
+            *on_time &= !hits[*place] || *t != at;
             if drop {
                 dropped.push(ordinal);
             }
@@ -262,7 +269,6 @@ impl TalkFeed {
         for ((_, last), _) in self.places.iter_mut().zip(&hits).filter(|(_, hit)| **hit) {
             *last = None;
         }
-        self.on_time = false;
         dropped
     }
 }

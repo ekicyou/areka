@@ -11,11 +11,11 @@ use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
 
 impl RevealSchedule {
-    /// 時刻 `at` の `\s` より前に在る字の数。最後の塊が時刻どおりに 1 字ずつ現れるなら、その塊のちょうど `at` に現れる
-    /// 字（あれば最後の 1 つ）だけは後ろに在る。ほかのちょうどの字は、合図が `\s` より前に在るので、前に在る。
+    /// 時刻 `at` の `\s` より前に在る字の数。ちょうど `at` に現れる最後の字は、時刻どおりに 1 字ずつ現れる塊の字なら
+    /// 後ろに在る。ほかのちょうどの字は、合図が `\s` より前に在るので、前に在る。
     fn before(&self, at: TimePoint) -> usize {
         let shown = self.visible(at);
-        let behind = self.on_time && shown > 0 && self.times[shown - 1] == at;
+        let behind = shown > 0 && self.on_time[shown - 1] && self.times[shown - 1] == at;
         shown - usize::from(behind)
     }
 }
@@ -161,6 +161,6 @@ impl RevealSchedule {
         }
         self.times.truncate(keep);
         self.fades.truncate(keep);
-        to.on_time = self.on_time;
+        to.on_time.extend(self.on_time.drain(keep..));
     }
 }

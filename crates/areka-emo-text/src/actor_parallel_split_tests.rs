@@ -343,6 +343,54 @@ fn glyphs_revealed_at_once_stay_at_their_own_time() {
     assert_eq!(glyphs(&rt, boxed("a")), "う");
 }
 
+/// 流れの `\s` より後の時刻の字がもう届いていても（遅れたフレーム）、分かれ目は、その時刻に現れた字の現れ方だけで決まる。
+/// 選択肢の字は全部が同じ側に在る。
+#[test]
+fn a_later_run_does_not_change_which_side_a_glyph_is_on() {
+    let head = || vec![surface(1000, "2"), text(1000, "AB")];
+    let append = |at| {
+        cue(
+            "0",
+            at,
+            CueCommand::command_carrier(APPEND_TAG_CARRIER, vec![]),
+        )
+    };
+    for (at, before, after) in [
+        (1100, vec![choice(1100, 0, "はい")], vec![text(1150, "字")]),
+        (1050, vec![], vec![text(1050, "B"), choice(1100, 0, "はい")]),
+        (
+            1050,
+            vec![],
+            vec![text(1050, "B"), append(1100), text(1100, "字")],
+        ),
+        (
+            1050,
+            vec![text(1050, "B"), append(1050)],
+            vec![text(1100, "字")],
+        ),
+    ] {
+        let run = |in_talk: bool| {
+            let rt = runtime();
+            let mut cues = head();
+            if at == 1050 {
+                cues[1] = text(1000, "A");
+            }
+            cues.extend(before.iter().cloned());
+            if in_talk {
+                cues.push(surface(at, "0"));
+            }
+            cues.extend(after.iter().cloned());
+            send_cues(&rt, &cues);
+            if !in_talk {
+                send(&rt, TextMsg::ParallelSurface(surface(at, "0")));
+            }
+            rt.borrow_mut().advance(at_ms(1200));
+            contents(rt.borrow().state())
+        };
+        assert_eq!(run(false), run(true), "{at}: {before:?} / {after:?}");
+    }
+}
+
 /// 範囲の途中で移ると、選択肢もアンカーも両方の場所で押せ、ID と引数と題を保つ。戻った字は元の範囲へつながる。
 #[test]
 fn a_range_cut_by_a_flow_surface_stays_clickable_on_both_sides() {
