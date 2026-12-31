@@ -193,7 +193,7 @@ pub(crate) fn clean_up(work: impl FnOnce() + 'static) {
 }
 
 /// 後始末の panic を外へ出さない。巻き戻しの途中で外へ出ると、プロセスが止まるため。
-fn contain(work: impl FnOnce()) {
+pub(crate) fn contain(work: impl FnOnce()) {
     if panics(work) {
         panics(|| tracing::error!(target: TARGET, "a clean-up panicked"));
     }

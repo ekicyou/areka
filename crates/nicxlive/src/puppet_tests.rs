@@ -1,0 +1,51 @@
+use std::ptr::null_mut;
+
+use super::*;
+
+fn param(name: &str, index: usize, uuid: u32) -> ParamInfo {
+    ParamInfo {
+        name: name.into(),
+        key: ParamKey { index, uuid },
+        axes: ParamAxes::One,
+        min: [0.0; 2],
+        max: [1.0; 2],
+        default: [0.0; 2],
+    }
+}
+
+fn part(name: &str, id: u32) -> PartInfo {
+    PartInfo {
+        id: PartId(id),
+        name: name.into(),
+    }
+}
+
+#[test]
+fn repeated_names_point_to_the_first_and_keep_every_row() {
+    let params = [
+        param("Eye", 0, 70),
+        param("Mouth", 1, 50),
+        param("Eye", 2, 60),
+        param("Eye", 3, 40),
+    ];
+    let parts = [part("Hair", 9), part("Hair", 3), part("Face", 5)];
+    let mut puppet = Puppet::new(null_mut(), params.to_vec(), parts.to_vec());
+    let puppet = PuppetMut(&mut puppet);
+    let puppet = puppet.as_ref();
+
+    assert_eq!(puppet.params(), params);
+    assert_eq!(puppet.param_key("Eye").unwrap(), params[0].key);
+    assert_eq!(puppet.param_key("Mouth").unwrap(), params[1].key);
+    for name in ["eye", ""] {
+        assert!(matches!(
+            puppet.param_key(name),
+            Err(Error::UnknownParameter { name: unknown }) if unknown == name
+        ));
+    }
+
+    assert_eq!(puppet.parts(), parts);
+    for part in &parts {
+        assert_eq!(puppet.part_name(part.id), Some(part.name.as_str()));
+    }
+    assert_eq!(puppet.part_name(PartId(4)), None);
+}

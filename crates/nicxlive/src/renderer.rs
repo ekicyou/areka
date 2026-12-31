@@ -1,19 +1,22 @@
 //! Renderer の生成・後始末と、描き先の情報。
 
 use std::any::Any;
+use std::fs;
 use std::mem;
 use std::panic::resume_unwind;
+use std::path::Path;
 use std::ptr::null_mut;
 
 use nicxlive_sys::{
-    NicxRenderTargets, NicxRenderer, nicx_renderer_create, nicx_renderer_destroy,
-    nicx_renderer_render_targets,
+    NicxPuppet, NicxRenderTargets, NicxRenderer, NicxResult, nicx_puppet_load_memory,
+    nicx_puppet_unload, nicx_renderer_create, nicx_renderer_destroy, nicx_renderer_render_targets,
 };
 
 use crate::error::{Error, Result, check, check_clean_up};
-use crate::gate::{RuntimeShare, clean_up, enter};
+use crate::gate::{Call, RuntimeShare, clean_up, contain, enter};
 use crate::host::{HostBridge, HostFailure, TextureHandle, TextureHost, TextureStats, size};
 use crate::log::TARGET;
+use crate::puppet::{Puppet, PuppetMut, PuppetRef};
 
 /// Renderer の作り方。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,7 +88,9 @@ impl<H: TextureHost + 'static> Renderer<H> {
     /// # Errors
     ///
     /// [`Error::InvalidArgument`] for a viewport side that is 0 or does not fit in an `i32`, and
-    /// [`Error::OtherThread`] while another thread has a renderer. The host is dropped then.
+    /// [`Error::OtherThread`] while another thread has a renderer. [`Error::Reentrant`] inside a host callback
+    /// or a command window. [`Error::Native`] or [`Error::Exception`] when nicxlive fails. The host is dropped
+    /// then.
     pub fn new(config: RendererConfig, host: H) -> Result<Self> {
         let (Ok(width @ 1..), Ok(height @ 1..)) = (
             i32::try_from(config.viewport_width),
@@ -101,7 +106,88 @@ impl<H: TextureHost + 'static> Renderer<H> {
         })
     }
 
+    /// ファイルからパペット（INP か INX）を読む。拡張子は見ない。
+    ///
+    /// See [`load_bytes`](Self::load_bytes).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the file cannot be read, and the errors of [`load_bytes`](Self::load_bytes). The file
+    /// is not read when the renderer has a puppet already.
+    pub fn load_file(&mut self, path: impl AsRef<Path>) -> Result<PuppetMut<'_>> {
+        let _call = self.enter_load("Renderer::load_file")?;
+        let bytes = fs::read(path)?;
+        self.native_mut().load(&bytes, Puppet::read)
+    }
+
+    /// ファイルの中身のバイト列からパペット（INP か INX）を読む。
+    ///
+    /// A renderer holds one puppet. Make a renderer for each puppet, or [`unload`](Self::unload) the first one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::CallOrder`] when the renderer has a puppet already; that puppet stays. [`Error::Native`] for
+    /// bytes that are not a readable puppet; the renderer can load again. [`Error::Reentrant`] inside a host
+    /// callback or a command window.
+    pub fn load_bytes(&mut self, bytes: &[u8]) -> Result<PuppetMut<'_>> {
+        let _call = self.enter_load("Renderer::load_bytes")?;
+        self.native_mut().load(bytes, Puppet::read)
+    }
+
+    fn enter_load(&self, op: &'static str) -> Result<Call> {
+        let call = enter(op)?;
+        if self.native().puppet.is_some() {
+            return Err(Error::CallOrder {
+                op,
+                state: "the renderer already has a puppet",
+            });
+        }
+        Ok(call)
+    }
+
+    /// パペットを後始末する。無ければ何もしない。
+    ///
+    /// The renderer can load another puppet afterwards.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Reentrant`] inside a host callback or a command window: the puppet stays. A failure of nicxlive
+    /// is returned too, but the puppet is gone all the same.
+    ///
+    /// # Panics
+    ///
+    /// Continues a panic of the host, after the puppet is unloaded.
+    pub fn unload(&mut self) -> Result<()> {
+        let call = enter("Renderer::unload")?;
+        let native = self.native_mut();
+        let Some(puppet) = native.puppet.take() else {
+            return Ok(());
+        };
+        let result = check("nicx_puppet_unload", native.unload(puppet.handle()));
+        let panic = native.take_panic();
+        drop(call);
+        if let Some(payload) = panic {
+            resume_unwind(payload);
+        }
+        result
+    }
+
+    /// 読み込んだパペットを、読むだけの形で借りる。
+    pub fn puppet(&self) -> Option<PuppetRef<'_>> {
+        self.native().puppet.as_ref().map(PuppetRef)
+    }
+
+    /// 読み込んだパペットを、書ける形で借りる。
+    pub fn puppet_mut(&mut self) -> Option<PuppetMut<'_>> {
+        self.native_mut().puppet.as_mut().map(PuppetMut)
+    }
+
     /// 描き先の情報を返す。
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Reentrant`] inside a host callback or a command window, and [`Error::Native`] or
+    /// [`Error::Exception`] when nicxlive fails.
     pub fn render_targets(&self) -> Result<RenderTargets> {
         let _call = enter("Renderer::render_targets")?;
         let mut targets = NicxRenderTargets {
@@ -136,11 +222,7 @@ impl<H: TextureHost + 'static> Renderer<H> {
 
     /// ホストを書き換えられる形で借りる。
     pub fn host_mut(&mut self) -> &mut H {
-        self.native
-            .as_mut()
-            .expect(TAKEN_AT_THE_END)
-            .bridge
-            .host_mut()
+        self.native_mut().bridge.host_mut()
     }
 
     /// 後始末を済ませて、ホストと最後の統計を返す。
@@ -161,7 +243,7 @@ impl<H: TextureHost + 'static> Renderer<H> {
         drop(call);
         if let Some(payload) = panic {
             // A host that panics when dropped would end the process during the unwinding.
-            drop(host);
+            contain(|| drop(host));
             resume_unwind(payload);
         }
         Ok((host, stats))
@@ -169,6 +251,10 @@ impl<H: TextureHost + 'static> Renderer<H> {
 
     fn native(&self) -> &Native<H> {
         self.native.as_ref().expect(TAKEN_AT_THE_END)
+    }
+
+    fn native_mut(&mut self) -> &mut Native<H> {
+        self.native.as_mut().expect(TAKEN_AT_THE_END)
     }
 }
 
@@ -200,6 +286,7 @@ impl<H: TextureHost + 'static> Drop for Renderer<H> {
 /// The fields after `renderer` are in the order in which they must go.
 struct Native<H> {
     renderer: *mut NicxRenderer,
+    puppet: Option<Puppet>,
     bridge: HostBridge<H>,
     _share: RuntimeShare,
 }
@@ -226,9 +313,55 @@ impl<H: TextureHost> Native<H> {
         check("nicx_renderer_create", result)?;
         Ok(Self {
             renderer,
+            puppet: None,
             bridge,
             _share: share,
         })
+    }
+
+    /// パペットを読み、`read` で表を作る。表を作れなければ、パペットを後始末する。
+    ///
+    /// Call it inside a [`Call`] and without a puppet. A failure of the host stays in the bridge.
+    fn load(
+        &mut self,
+        bytes: &[u8],
+        read: unsafe fn(*mut NicxPuppet) -> Result<Puppet>,
+    ) -> Result<PuppetMut<'_>> {
+        let mut handle = null_mut();
+        // SAFETY: the renderer is alive on this thread, `bytes` is readable, and `&mut self` rules out a borrow
+        // from the bridge.
+        let result = unsafe {
+            nicx_puppet_load_memory(self.renderer, bytes.as_ptr(), bytes.len(), &mut handle)
+        };
+        check("nicx_puppet_load_memory", result)?;
+        // SAFETY: the puppet was just loaded on this thread.
+        match unsafe { read(handle) } {
+            Ok(puppet) => Ok(PuppetMut(self.puppet.insert(puppet))),
+            Err(error) => {
+                check_clean_up("nicx_puppet_unload", self.unload(handle));
+                Err(error)
+            }
+        }
+    }
+
+    /// パペットを後始末する。結果の値に関係なく、ハンドルは使えなくなる。
+    ///
+    /// Call it inside a [`Call`] with the living puppet of this renderer.
+    fn unload(&mut self, puppet: *mut NicxPuppet) -> NicxResult {
+        // SAFETY: the shim refuses a handle that it does not know, this is the thread of the renderer, and
+        // `&mut self` rules out a borrow from the bridge.
+        unsafe { nicx_puppet_unload(puppet) }
+    }
+
+    /// 後始末で控えたホストの panic を取り出す。控えた誤りはログへ流す。
+    fn take_panic(&mut self) -> Option<Box<dyn Any + Send>> {
+        match self.bridge.take_failure()? {
+            HostFailure::Panic(payload) => Some(payload),
+            HostFailure::Error(error) => {
+                tracing::error!(target: TARGET, "the texture host failed during a clean-up: {error}");
+                None
+            }
+        }
     }
 
     /// 後始末を済ませ、ホスト・最後の統計・ホストの panic を返す。ほかの失敗はログへ流すだけにする。
@@ -239,14 +372,7 @@ impl<H: TextureHost> Native<H> {
         // puppet is unloaded by the same function.
         let result = unsafe { nicx_renderer_destroy(self.renderer) };
         check_clean_up("nicx_renderer_destroy", result);
-        let panic = match self.bridge.take_failure() {
-            Some(HostFailure::Panic(payload)) => Some(payload),
-            Some(HostFailure::Error(error)) => {
-                tracing::error!(target: TARGET, "the texture host failed during a clean-up: {error}");
-                None
-            }
-            None => None,
-        };
+        let panic = self.take_panic();
         let stats = self.bridge.stats();
         (self.bridge.into_host(), stats, panic)
     }

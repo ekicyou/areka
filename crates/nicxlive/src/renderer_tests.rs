@@ -3,7 +3,9 @@ use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::rc::Rc;
 
-use nicxlive_sys::{NICX_OK, nicx_frame_begin, nicx_runtime_init, nicx_runtime_term};
+use nicxlive_sys::{
+    NICX_OK, nicx_frame_begin, nicx_puppet_unload, nicx_runtime_init, nicx_runtime_term,
+};
 
 use super::*;
 use crate::error::HostError;
@@ -18,6 +20,15 @@ struct Host {
     living: Living,
     created: usize,
     release: Option<Box<dyn FnMut()>>,
+    end: Option<PanicsWhenDropped>,
+}
+
+struct PanicsWhenDropped;
+
+impl Drop for PanicsWhenDropped {
+    fn drop(&mut self) {
+        panic_any("drop");
+    }
 }
 
 impl TextureHost for Host {
@@ -128,6 +139,18 @@ fn host_panic_leaves_close_but_not_drop() {
 }
 
 #[test]
+fn release_panic_reaches_the_caller_when_the_host_also_panics_as_it_is_dropped() {
+    let _lock = runtime_lock();
+    let (mut renderer, living) = renderer_with_targets(Some(Box::new(|| panic_any("release"))));
+    renderer.host_mut().end = Some(PanicsWhenDropped);
+    let closed = catch_unwind(AssertUnwindSafe(|| renderer.close().map(drop)));
+    assert_eq!(closed.unwrap_err().downcast_ref(), Some(&"release"));
+    assert!(living.borrow().is_empty());
+    assert_eq!(Rc::strong_count(&living), 1);
+    assert_runtime_is_over();
+}
+
+#[test]
 fn renderer_dropped_in_a_host_callback_is_cleaned_up_after_the_call() {
     let _lock = runtime_lock();
     let (inner, inner_living) = renderer_with_targets(None);
@@ -201,4 +224,110 @@ fn shim_failure_in_the_clean_up_does_not_stop_it() {
         }
         assert_runtime_is_over();
     }
+}
+
+/// テクスチャを 1 枚だけ持つモデル。
+fn textured_model() -> Vec<u8> {
+    // An uncompressed TGA of 2x1 with 32 bits per pixel.
+    const TGA: [u8; 26] = [
+        0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 8, 3, 2, 1, 4, 7, 6, 5, 8,
+    ];
+    let empty = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../vendors/puppet_models/empty08.inx"
+    );
+    let mut model = std::fs::read(empty).unwrap();
+    assert!(model.ends_with(b"TEX_SECT\0\0\0\0"));
+    model.truncate(model.len() - 4);
+    model.extend(1_u32.to_be_bytes());
+    model.extend(26_u32.to_be_bytes());
+    model.push(1);
+    model.extend(TGA);
+    model
+}
+
+#[test]
+fn puppet_whose_tables_cannot_be_read_is_unloaded() {
+    let _lock = runtime_lock();
+    let (mut renderer, living) = renderer_with_targets(None);
+    let call = enter("load").unwrap();
+    let loaded = renderer.native_mut().load(&textured_model(), |_| {
+        Err(Error::InvalidArgument { what: "tables" })
+    });
+    drop(call);
+    assert!(matches!(
+        loaded,
+        Err(Error::InvalidArgument { what: "tables" })
+    ));
+    assert!(renderer.puppet().is_none());
+    assert_eq!(renderer.host().created, 3);
+    assert_eq!(living.borrow().len(), 2);
+
+    renderer.load_bytes(&textured_model()).unwrap();
+    assert_eq!(living.borrow().len(), 3);
+    renderer.close().unwrap();
+    assert!(living.borrow().is_empty());
+    assert_runtime_is_over();
+}
+
+#[test]
+fn host_panic_in_an_unload_reaches_the_caller_after_the_unload() {
+    let _lock = runtime_lock();
+    let (mut renderer, living) = renderer_with_targets(Some(Box::new(|| panic_any("release"))));
+    renderer.load_bytes(&textured_model()).unwrap();
+    let unloaded = catch_unwind(AssertUnwindSafe(|| renderer.unload()));
+    assert_eq!(unloaded.unwrap_err().downcast_ref(), Some(&"release"));
+    assert!(renderer.puppet().is_none());
+    assert_eq!(living.borrow().len(), 2);
+
+    renderer.unload().unwrap();
+    renderer.host_mut().release = None;
+    renderer.close().unwrap();
+    assert!(living.borrow().is_empty());
+    assert_runtime_is_over();
+}
+
+#[test]
+fn failed_unload_leaves_a_renderer_that_can_load_again() {
+    let _lock = runtime_lock();
+    let (mut renderer, living) = renderer_with_targets(None);
+    renderer.load_bytes(&textured_model()).unwrap();
+    let handle = renderer.native().puppet.as_ref().unwrap().handle();
+    // SAFETY: the puppet is alive on this thread, and nothing borrows from the bridge. The shim refuses the
+    // handle from now on without reading it.
+    assert_eq!(unsafe { nicx_puppet_unload(handle) }, NICX_OK);
+
+    assert!(matches!(
+        renderer.unload(),
+        Err(Error::InvalidArgument { .. })
+    ));
+    assert!(renderer.puppet().is_none());
+    renderer.unload().unwrap();
+    renderer.load_bytes(&textured_model()).unwrap();
+    assert_eq!(living.borrow().len(), 3);
+    drop(renderer);
+    assert!(living.borrow().is_empty());
+    assert_runtime_is_over();
+}
+
+#[test]
+fn load_and_unload_inside_a_call_are_refused() {
+    let _lock = runtime_lock();
+    let (mut renderer, living) = renderer_with_targets(None);
+    renderer.load_bytes(&textured_model()).unwrap();
+    let call = enter("outer").unwrap();
+    assert!(matches!(renderer.unload(), Err(Error::Reentrant { .. })));
+    assert!(matches!(
+        renderer.load_bytes(&textured_model()).map(drop),
+        Err(Error::Reentrant { .. })
+    ));
+    assert!(matches!(
+        renderer.load_file("missing.inx").map(drop),
+        Err(Error::Reentrant { .. })
+    ));
+    assert!(renderer.puppet().is_some());
+    assert_eq!(living.borrow().len(), 3);
+    drop(call);
+    drop(renderer);
+    assert_runtime_is_over();
 }

@@ -41,14 +41,26 @@ fn text_that_is_not_utf8_is_read_with_replacement_characters() {
             unsafe { buffer.copy_from_nonoverlapping(text.as_ptr().cast(), text.len()) };
         }
         *length = text.len();
-        NICX_OK
-    });
+        Ok::<_, ()>(())
+    })
+    .unwrap();
     assert_eq!(read, "bad \u{fffd}\u{fffd} text\0end");
 }
 
 #[test]
-fn text_that_cannot_be_read_is_empty() {
-    assert_eq!(read_text(|_, _, _| NICX_INVALID_ARGUMENT), "");
+fn text_that_cannot_be_read_gives_the_error_of_either_call() {
+    for good_calls in [0, 1] {
+        let mut calls = 0;
+        let read = read_text(|_, _, _| {
+            calls += 1;
+            if calls > good_calls {
+                Err(calls)
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(read, Err(good_calls + 1));
+    }
 }
 
 // nicx_layout does not touch the runtime, so this needs no lock.

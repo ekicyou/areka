@@ -105,22 +105,28 @@ fn to_result(
 }
 
 fn last_error_text() -> String {
-    // SAFETY: `read_text` gives NULL with capacity 0 or a buffer of `capacity` bytes, and `length` is valid.
-    read_text(|buffer, capacity, length| unsafe {
-        nicx_last_error_message(buffer, capacity, length)
+    read_text(|buffer, capacity, length| {
+        // SAFETY: `read_text` gives NULL with capacity 0 or a buffer of `capacity` bytes, and `length` is valid.
+        match unsafe { nicx_last_error_message(buffer, capacity, length) } {
+            NICX_OK => Ok(()),
+            result => Err(result),
+        }
     })
+    .unwrap_or_default()
 }
 
-fn read_text(copy: impl Fn(*mut c_char, usize, &mut usize) -> NicxResult) -> String {
+/// shim の文を、長さを聞いてから受け取る。UTF-8 でないバイトは置き換え文字にする。
+///
+/// `copy` gets a buffer, its capacity and the place for the full length: first NULL with 0, then a buffer of
+/// that length.
+pub(crate) fn read_text<E>(
+    mut copy: impl FnMut(*mut c_char, usize, &mut usize) -> core::result::Result<(), E>,
+) -> core::result::Result<String, E> {
     let mut length = 0;
-    if copy(null_mut(), 0, &mut length) != NICX_OK {
-        return String::new();
-    }
+    copy(null_mut(), 0, &mut length)?;
     let mut bytes = vec![0_u8; length];
-    if copy(bytes.as_mut_ptr().cast(), bytes.len(), &mut length) != NICX_OK {
-        return String::new();
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
+    copy(bytes.as_mut_ptr().cast(), bytes.len(), &mut length)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[cfg(test)]
