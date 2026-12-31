@@ -242,7 +242,7 @@
   - _Dispatch: standard — 使われているかを 1 つずつ確かめて外す_
   - _Requirements: 2.9, 4.7, 4.9, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.8, 5.9, 5.10_
 
-- [ ] 11. 門・道具・文書を直し、前後を突き合わせる
+- [x] 11. 門・道具・文書を直し、前後を突き合わせる
 - [x] 11.1 (P) 木と向きの上限の行を足す
   - 許す値の表に、設計の「limits」のとおり `test_tree_lines` の上限 0 と、背骨の上向きの依存 0（本番とテスト）の行を足す
   - 一度だけ `src/` に `session_tests/` を作り、門が赤になることを確かめて戻す
@@ -268,7 +268,7 @@
   - _Dispatch: mechanical — 設計が判定の式と文を示している_
   - _Requirements: 6.4, 6.5_
 
-- [ ] 11.4 `main` を取り込み、前後の一覧と数を突き合わせて報告を書く
+- [x] 11.4 `main` を取り込み、前後の一覧と数を突き合わせて報告を書く
   - 最新の `main` を取り込む。4 つの木に新しいテストが在れば同じ決まりで移し、対応表に足す。数が変わったら、取り込んだ `main` で前の一覧と前の値を取り直す
   - 後の一覧を 1.2 と同じ条件で取り、スクリプトで突き合わせる。後のクレートが対応表と同じことも確かめる
   - 木ごとの行き先と本数・クレートごとのテストの数・`test-support` と `[dev-dependencies]` の行・`test_tree_lines` の前後を `research.md` に書く
@@ -318,3 +318,6 @@
 - 9.5: 完了の報告に載せる見張りの範囲の差は、1.3 の 2 つ（`with_default`・`sample_path`）のほかに 3 つ在る。本番のファイルだけを読む見張り（終了の期限・`winhttp`・刻みの起こし）は、log-capture-kit の `read.rs` と sample-ghost-kit の `emo2.rs` を読まなくなった。どちらのファイルにも、見張る語は無い（research.md の 16.7）。
 - 10: 本体のソースは areka-interface の `test-support` の物を 1 つも使わないので、その行は付けなかった（要件 5.2・5.4）。設計の表とタスクの文も直した。11.2 の `structure.md` は、着地した形（research.md の 17）から書く。
 - 10: 11.2 で直すコメントが 3 つ増えた。areka-runtime の `frame/drain_resnap.rs` の終わり近くの `runtime_tests/`、`frame_shared_test_support.rs` と `frame_persist_test_support.rs` の頭の「本体が使う」である。
+- 11.4: 7.6 で入れ子の `mod doc_tables` を外したので、`records_match_check_script_diagnostics` のモジュールの道が対応表と違った。関数の名前・本文・印は同じなので、要件 3.1 の内として対応表に理由を書いた。
+- 11.4: PR の前に `main` が進んでいたら、取り込んでから、変わったクレートの前の一覧を取り直して突き合わせる（要件 3.5・8.5）。
+- full suite: left to /kiro-complete。`tools/test-all.ps1` は、確保の 3 組の段だけを切り出して確かめた（research.md の 19）。

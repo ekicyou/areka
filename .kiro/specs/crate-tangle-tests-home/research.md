@@ -432,7 +432,7 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | `script_impact_tests.rs` | 1 | areka-runtime | `script_impact_boot_count_tests.rs` | `a_script_cannot_rewrite_the_boot_count` |
 | `shell_carry_tests.rs` | 2 | areka-session | `reload_shell_carry_tests.rs` | `reload::carries_shell_state` |
 | `strict_judges_tests.rs` | 3 | areka-session | `log_history_strict_judges_tests.rs` | `log_history::draft` |
-| `strict_judges_tests.rs` | 1 | areka | `mcp/check_script_judge_replay_tests.rs` | `mcp::check_script_judge::diagnose` |
+| `strict_judges_tests.rs` | 1 | areka | `mcp/check_script_judge_replay_tests.rs` | `mcp::check_script_judge::diagnose`。入れ子の `mod doc_tables` は外す（1 本だけのファイルになり、文書の表も読まない） |
 | `zorder_wiring_tests.rs` | 1 | areka-session | `runtime_boot_zorder_wiring_tests.rs` | `runtime_boot.rs` の字面 |
 | `zorder_wiring_tests.rs` | 1 | areka | `main_zorder_wiring_tests.rs` | `main.rs` の字面 |
 
@@ -540,6 +540,8 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 - `main` を取り込んでテストの数が変わったら、`list.sh before` で前の一覧を取り直す（3.5）。
 
 ### 15.3 前の数
+
+`main` を取り込んで取り直した数は 20.1 にある。
 
 | 数 | 前 |
 |---|---|
@@ -879,3 +881,88 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | libtest が受け付けない引数（終了コード 101） | 赤（終了コードは 101 のまま） |
 | `running` の行が無い出力（終了コード 0） | 赤 |
 | `running 0 tests` と `running 12 tests` が並ぶ出力 | 緑 |
+
+## 20. 前後の突き合わせと報告
+
+前は `main` の `0c8795d12`、後は `84dc1fcc5`（タスク 11.3 のコミット）である。後は 2027-01-01 に取った。前は、15 章の一覧（2026-12-31）のうち、下の 3 つのクレートの分だけを `0c8795d12` で 2027-01-01 に取り直した。取り直しは、引数の `--workspace` をクレートの指定に替えた。ほかの条件は 15.1 と同じである。
+
+### 20.1 前の一覧の取り直し
+
+15 章の一覧は `d20c0058b` を取り込んだ所で取った。その後に取り込んだ `main` の PR #937〜#939 が変えたのは、`crates/` では areka-ghost・areka-kanade・areka-shiori-client の 3 つだけで、4 つの木は変わっていない。そこで `0c8795d12` の作業場を別に作り、この 3 つの一覧だけを取り直して、前の一覧の同じクレートの分と置き換えた。
+
+| クレート | 前の一覧との差 |
+|---|---|
+| areka-ghost・areka-kanade | 無し |
+| areka-shiori-client | 283 → 293 本（足されたもの 10・名前の変わったもの 2） |
+
+`crate-survey` も取り直した。15.3 の `test_trees`・`test_tree_lines` は同じ値で、違うのは `src_root_files_test`（1,465 → 1,466）だけである。Cargo の行も 15.3 と同じである。
+
+### 20.2 突き合わせの結果
+
+| 項目 | 前 | 後 | 差 |
+|---|---|---|---|
+| テストの総数 | 24,980 | 24,980 | 0（不足 0・余り 0） |
+| `#[ignore]` の付いたテスト | 182 | 182 | 0（不足 0・余り 0） |
+| 14 章の表に当たるテスト | 590 | 590 | 本数の違う行 0・どの行にも当たらないテスト 0・表とクレートの違うテスト 0 |
+
+最初の突き合わせでは、不足と余りが 1 件ずつ出た。`records_match_check_script_diagnostics` の 1 本で、ファイルを分けたときに入れ子の `mod doc_tables` を外したので、モジュールの名前が変わっていた。関数の名前・本体・置き場は同じで、`mod` の行の変更は 3.1 が許している。14 章の表の行に書き足し、スクリプトの読み替えにもこの 1 ファイルの分を足して、0 件になった。
+
+### 20.3 木ごとの行き先
+
+クレートごとの合計は 14 章の表と同じである。行き先のフォルダまで分けると次のとおり。
+
+| 前の木 | 後のクレート | 置いた場所と本数 |
+|---|---|---|
+| `areka/src/runtime_tests/`（254） | areka-placement（2） | 試す物の隣 2 |
+| | areka-runtime（20） | 試す物の隣 20 |
+| | areka-session（182） | `seated_frame_tests/` 95・`spine_tests/` 64・試す物の隣 23 |
+| | areka（50） | `talk_alloc_tests/` 25・`body_switch_tests/` 4・試す物の隣 21 |
+| `areka/src/session_tests/`（130） | areka-session（26） | 試す物の隣 26 |
+| | areka（104） | `body_switch_tests/` 44・`body_rule_tests/` 11・試す物の隣 49（うち `cli/` 38） |
+| `areka/src/placement_tests/`（13） | areka-runtime（12） | 試す物の隣 12 |
+| | areka（1） | 試す物の隣 1 |
+| `areka-runtime/src/placement_tests/`（191） | areka-runtime（191） | `transition_judge_tests/` 177・試す物の隣 14 |
+
+### 20.4 クレートごとのテストの数
+
+数の変わったクレートは次の 4 つである。ほかの 42 のクレートは変わらない。`#[ignore]` の数は、4 つとも変わらない。
+
+| クレート | 前 | 後 | 差 | 差の内訳 |
+|---|---|---|---|---|
+| areka-placement | 1,657 | 1,659 | +2 | 本体から 2 |
+| areka-runtime | 2,012 | 2,046 | +34 | 本体から 32・areka-session から 2（`crate_source_test_support.rs`） |
+| areka-session | 1,211 | 1,417 | +206 | 本体から 208・areka-runtime へ 2 |
+| areka | 2,727 | 2,485 | −242 | 下の 3 つのクレートへ 242 |
+
+### 20.5 `crate-survey` の数と依存の行
+
+| 数 | 前 | 後 | 変わった理由 |
+|---|---|---|---|
+| `test_trees` | 4 | 0 | 4 つの木を消した |
+| `test_tree_lines` | 44,688 | 0 | 同じ |
+| `reexports_test` | 7 | 6 | areka-session の `crate_path` の再公開を消した |
+| `reexported_items` | 28 | 27 | 同じ |
+| `undecided_uses` | 28 | 25 | 代わりの親を消して、テストの `use …::*` が減った |
+| `src_root_files_prod` | 734 | 736 | `log-capture-kit` の `read.rs` と `sample-ghost-kit` の `emo2.rs` が増えた |
+| `src_root_files_test` | 1,466 | 1,511 | 木の中のファイルを、`src/` の直下の試す物の隣へ移した |
+
+ほかの数（`internal_deps` 145・`redundant_deps` 90 など）は変わらない。`crate-survey gate` は、46 行の上限のうち超過 0 件で通る。
+
+`test-support` の行は背骨の合計で 12 → 16、`[dev-dependencies]` の行は areka-placement が 7 → 8、areka-session が 14 → 17、areka が 18 → 20 である。中身と理由は 17 章にある。
+
+### 20.6 テスト
+
+`84dc1fcc5` のコードで、クレートを名指して 1 回ずつ走らせた。赤は無い。
+
+| クレート | 結果 |
+|---|---|
+| areka-interface | 82 本が緑 |
+| areka-input | 460 本が緑 |
+| areka-placement | 1,659 本が緑 |
+| areka-runtime | 2,043 本が緑、`#[ignore]` 3 本 |
+| areka-session | 1,412 本が緑、`#[ignore]` 5 本 |
+| areka | 2,439 本が緑、`#[ignore]` 21 本。確保を数える 3 組の 25 本は下の行 |
+| areka の確保を数える 3 組 | 5・8・12 本が緑。11.3 の走り（19 章）の記録で、そのあと `crates/` は変わっていない |
+| log-capture-kit・sample-ghost-kit・crate-survey・ukadoc-survey | 全部緑（log-capture-kit の `#[ignore]` 2 本を除く） |
+
+areka-emo-present・areka-seriko・areka-shiori-client・wintf はコメントだけが変わったので、テストは走らせていない。警告は 11.2 の後の `cargo check --workspace --all-targets` で 350 のままである。全体テストは `/kiro-complete` で回す。
