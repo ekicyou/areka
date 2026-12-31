@@ -192,6 +192,22 @@ fn motions_of_a_target_are_layered_in_the_order_of_the_references() {
 }
 
 #[test]
+fn a_shared_motion_takes_the_center_and_the_percentage_from_each_target() {
+    let mut stage = Stage::new(
+        "keyframe.寄る\n{\ntarget,translate-x\noption,shared\ntime,10s\niteration-count,infinite\n\
+         easing,linear\nframe,0%,0%\nframe,100%,100%\n}\n\
+         surface0\n{\nelement0,overlay,body.png,0,0\n\
+         element1,overlay,arm.png,3,4,--keyframe,寄る\nkeyframe,寄る\n}\n",
+    );
+    stage.at(0.0);
+    let expected = looks([
+        (&[], moved((10.0, 0.0), (10.0, 30.0))),
+        (&[element(1)], moved((2.0, 0.0), (2.0, 3.0))),
+    ]);
+    assert_eq!(stage.at(5.0), (expected, EveryFrame));
+}
+
+#[test]
 fn a_finished_motion_hands_over_an_empty_set_once() {
     let mut stage = Stage::picture(",--keyframe,進む");
     stage.at(0.0);

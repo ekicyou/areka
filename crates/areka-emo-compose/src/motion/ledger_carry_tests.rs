@@ -578,3 +578,81 @@ fn going_back_and_forth_adds_no_motions() {
     }
     assert_eq!(stage.motions.scopes[&0].endless.len(), 2);
 }
+
+/// `続く` と同じ進み方を、分け合うと書いた定義。
+const SHARED: &str = "\
+keyframe.分け合う
+{
+target,translate-x
+option,shared
+time,100s
+iteration-count,infinite
+easing,linear
+frame,0%,0
+frame,100%,100
+}
+";
+
+#[test]
+fn a_shared_motion_is_one_whatever_the_target_is_called_or_placed() {
+    let row = "--keyframe,分け合う";
+    let mut stage = Stage::new(&format!(
+        "{SHARED}surface0\n{{\nelement0,overlay,body.png,0,0,--name,体,{row}\n}}\n\
+         surface1-2\n{{\nelement1,overlay,arm.png,0,0,{row}\n\
+         element2,overlay,arm.png,3,3\nkeyframe,分け合う\n}}\n\
+         surface3\n{{\nelement0,overlay,body.png,0,0\n}}\n"
+    ));
+    stage.surface(0.0, 3);
+    // 始まりは、使う相手が初めて出たフレーム。
+    assert_eq!(stage.surface(2.0, 0), shown([("0 e0", &[0.0])]));
+    assert_eq!(
+        stage.surface(5.0, 1),
+        shown([("1", &[3.0]), ("1 e1", &[3.0])])
+    );
+    // 使う相手が 1 つも無い間も進む。
+    assert_eq!(stage.surface(6.0, 3), shown([]));
+    assert_eq!(
+        stage.surface(9.0, 2),
+        shown([("2", &[7.0]), ("2 e1", &[7.0])])
+    );
+    assert_eq!(stage.motions.scopes[&0].endless.len(), 1);
+}
+
+#[test]
+fn a_shared_motion_picks_one_wait_for_all_its_targets() {
+    let mut stage = Stage::new(
+        "keyframe.瞬く\n{\ntarget,alpha\noption,shared\ntime,1s\niteration-count,infinite\n\
+         iteration-delay,1-9s\nframe,0%,50%\n}\n\
+         surface0\n{\nelement0,overlay,body.png,0,0,--keyframe,瞬く\nkeyframe,瞬く\n}\n",
+    );
+    stage.surface(0.0, 0);
+    let steps = (0..500).map(|step| stage.stay(f64::from(step) * 0.1, false));
+    let traces: Vec<_> = steps
+        .map(|rows| (rows[0].1[0] == REST, rows[1].1[0] == REST))
+        .collect();
+    assert!(traces.iter().all(|&(whole, part)| whole == part));
+    assert!(traces.contains(&(true, true)) && traces.contains(&(false, false)));
+}
+
+#[test]
+fn a_shared_motion_belongs_to_one_scope_and_one_reading() {
+    let text = format!("{SHARED}{}", faces(["body.png,0,0,--keyframe,分け合う"]));
+    let mut stage = Stage::new(&text);
+    stage.surface(0.0, 0);
+    stage.scope = 1;
+    assert_eq!(stage.stay(2.0, false), shown([("0 e0", &[0.0])]));
+    stage.scope = 0;
+    assert_eq!(stage.stay(3.0, false), shown([("0 e0", &[3.0])]));
+    stage.scene = Stage::new(&text).scene;
+    assert_eq!(stage.stay(4.0, false), shown([("0 e0", &[0.0])]));
+}
+
+#[test]
+fn shared_definitions_of_one_name_from_two_shells_are_not_shared() {
+    let row = "element0,overlay,body.png,0,0,--keyframe,分け合う";
+    let lender = format!("{DEFS}{SHARED}surface1\n{{\n{row}\n}}\n");
+    let mut stage = Stage::with_lender(&format!("{SHARED}surface0\n{{\n{row}\n}}\n"), &lender);
+    stage.surface(0.0, 0);
+    assert_eq!(stage.surface(3.0, 1), shown([("1 e0", &[0.0])]));
+    assert_eq!(stage.surface(5.0, 0), shown([("0 e0", &[5.0])]));
+}

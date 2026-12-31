@@ -181,7 +181,6 @@ impl ScopeLedger {
                             start_motions(&applied, &mut self.endless, seed, input.now);
                     }
                 }
-                self.list_visible();
             }
             return;
         };
@@ -296,13 +295,20 @@ fn start_motions(
             continue;
         }
         let count = one.options().iteration_count.unwrap_or(def.iteration_count);
-        let key = (count == IterationCount::Infinite).then(|| EndlessKey::Own {
-            place: applied.place.clone(),
-            def: DefId {
+        let key = (count == IterationCount::Infinite).then(|| {
+            let id = DefId {
                 shell: def.shell,
                 name: def.name.clone(),
-            },
-            options: one.options().clone(),
+            };
+            if def.shared {
+                EndlessKey::Shared(id)
+            } else {
+                EndlessKey::Own {
+                    place: applied.place.clone(),
+                    def: id,
+                    options: one.options().clone(),
+                }
+            }
         });
         let known = key
             .as_ref()
