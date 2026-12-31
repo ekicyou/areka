@@ -4,3 +4,5 @@ mod common;
 mod lifecycle_test;
 #[path = "puppet/manifest_test.rs"]
 mod manifest_test;
+#[path = "puppet/param_test.rs"]
+mod param_test;

@@ -49,3 +49,44 @@ fn repeated_names_point_to_the_first_and_keep_every_row() {
     }
     assert_eq!(puppet.part_name(PartId(4)), None);
 }
+
+#[test]
+fn last_scale_and_translation_are_kept() {
+    let mut puppet = Puppet::new(null_mut(), vec![], vec![]);
+    assert_eq!((puppet.scale, puppet.translation), (None, None));
+
+    PuppetMut(&mut puppet).set_scale(9.0, 9.0).unwrap();
+    PuppetMut(&mut puppet).set_scale(2.0, 3.0).unwrap();
+    assert_eq!((puppet.scale, puppet.translation), (Some([2.0, 3.0]), None));
+    PuppetMut(&mut puppet).set_translation(-4.0, 5.0).unwrap();
+
+    PuppetMut(&mut puppet).set_scale(1.0, f32::NAN).unwrap_err();
+    PuppetMut(&mut puppet)
+        .set_translation(f32::INFINITY, 1.0)
+        .unwrap_err();
+    assert_eq!(puppet.scale, Some([2.0, 3.0]));
+    assert_eq!(puppet.translation, Some([-4.0, 5.0]));
+}
+
+#[test]
+fn updates_and_reads_inside_a_call_are_refused() {
+    let row = param("Eye", 0, 70);
+    let key = row.key;
+    let mut puppet = Puppet::new(null_mut(), vec![row], vec![]);
+    let mut borrowed = PuppetMut(&mut puppet);
+    let call = enter("outer").unwrap();
+    let results = [
+        borrowed.as_ref().value(key).map(drop),
+        borrowed.set(key, ParamValue::Scalar(1.0)),
+        borrowed.set_x(key, 1.0),
+        borrowed.set_y(key, 1.0),
+        borrowed.set_by_name("Eye", ParamValue::Scalar(1.0)),
+        borrowed.set_scale(2.0, 2.0),
+        borrowed.set_translation(2.0, 2.0),
+    ];
+    drop(call);
+    for result in results {
+        assert!(matches!(result, Err(Error::Reentrant { .. })), "{result:?}");
+    }
+    assert_eq!((puppet.scale, puppet.translation), (None, None));
+}

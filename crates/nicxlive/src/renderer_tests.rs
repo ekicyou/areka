@@ -331,3 +331,21 @@ fn load_and_unload_inside_a_call_are_refused() {
     drop(renderer);
     assert_runtime_is_over();
 }
+
+#[test]
+fn kept_scale_and_translation_end_with_their_puppet() {
+    let _lock = runtime_lock();
+    let (mut renderer, _) = renderer_with_targets(None);
+    let mut puppet = renderer.load_bytes(&textured_model()).unwrap();
+    puppet.set_scale(2.0, 3.0).unwrap();
+    puppet.set_translation(4.0, 5.0).unwrap();
+    let kept = |renderer: &Renderer<Host>| {
+        let puppet = renderer.native().puppet.as_ref().unwrap();
+        (puppet.scale, puppet.translation)
+    };
+    assert_eq!(kept(&renderer), (Some([2.0, 3.0]), Some([4.0, 5.0])));
+
+    renderer.unload().unwrap();
+    renderer.load_bytes(&textured_model()).unwrap();
+    assert_eq!(kept(&renderer), (None, None));
+}

@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 
 use nicxlive_sys::{
-    NicxParamInfo, NicxPuppet, nicx_puppet_param_count, nicx_puppet_param_info,
-    nicx_puppet_part_count, nicx_puppet_part_info,
+    NICX_AXIS_X, NICX_AXIS_Y, NicxParamInfo, NicxParamValue, NicxPuppet, nicx_puppet_param_count,
+    nicx_puppet_param_get, nicx_puppet_param_info, nicx_puppet_param_set, nicx_puppet_part_count,
+    nicx_puppet_part_info,
 };
 
 use crate::error::{Error, Result, check, read_text};
+use crate::gate::enter;
 
 /// パラメータの表の 1 行。
 #[derive(Clone, PartialEq, Debug)]
@@ -29,6 +31,10 @@ pub struct ParamInfo {
 }
 
 /// パラメータの鍵。読み込んだ Puppet のパラメータ 1 つを、名前の照合なしで指す。
+///
+/// It is the place in the table and the UUID that nicxlive has for the parameter. A puppet refuses a key when
+/// its parameter at that place has another UUID. So a key also works for another load of the same file, where
+/// it means the same parameter, and for any puppet that has the same UUID at the same place.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ParamKey {
     index: usize,
@@ -42,6 +48,27 @@ pub enum ParamAxes {
     One,
     /// 2 軸（X と Y）。
     Two,
+}
+
+/// パラメータへ渡す値。軸の数と合う方を使う。
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ParamValue {
+    /// 1 軸のパラメータの値。
+    Scalar(f32),
+    /// 2 軸のパラメータの X と Y の値。
+    Vec2([f32; 2]),
+}
+
+/// nicxlive が持つ、パラメータの今の値。1 軸のパラメータは X だけを使う。
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ParamState {
+    /// 今の値。更新がすぐ書き換え、モデル自身が動かすパラメータでは Tick も書き換える。
+    ///
+    /// Three things in a model can drive a parameter: physics, another parameter, and an automation. An automation
+    /// writes this value only when the merge mode of the parameter is Forced.
+    pub value: [f32; 2],
+    /// 最後の Tick が変形に使った値。Tick だけが書き換える。
+    pub latest_internal: [f32; 2],
 }
 
 /// パーツの番号。nicxlive のノードの UUID である。
@@ -115,6 +142,28 @@ impl<'a> PuppetRef<'a> {
             .ok_or_else(|| Error::UnknownParameter { name: name.into() })
     }
 
+    /// パラメータの今の値を、nicxlive から読む。
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidArgument`] for a key of another puppet (see [`ParamKey`]), and [`Error::Reentrant`] inside
+    /// a host callback or a command window. [`Error::Native`] or [`Error::Exception`] when nicxlive fails.
+    pub fn value(&self, key: ParamKey) -> Result<ParamState> {
+        let _call = enter("PuppetRef::value")?;
+        self.0.axes(key)?;
+        let mut state = NicxParamValue {
+            value: [0.0; 2],
+            latest_internal: [0.0; 2],
+        };
+        // SAFETY: the puppet is alive on this thread, and `state` is writable.
+        let result = unsafe { nicx_puppet_param_get(self.0.handle, key.index, &mut state) };
+        check("nicx_puppet_param_get", result)?;
+        Ok(ParamState {
+            value: state.value,
+            latest_internal: state.latest_internal,
+        })
+    }
+
     /// パーツの表を、木をたどる順で返す。
     pub fn parts(&self) -> &'a [PartInfo] {
         &self.0.parts
@@ -130,6 +179,15 @@ impl<'a> PuppetRef<'a> {
 }
 
 /// 読み込んだ Puppet の、書ける借用。
+///
+/// The next tick uses the last value of each parameter, and the last scale and translation. But for a parameter
+/// that the model itself drives, the tick can write its own value over the last one (see [`ParamState::value`]).
+///
+/// A parameter value outside the range of the table is neither refused nor clamped: nicxlive keeps it and gives
+/// it back as it is, and deforms the puppet as at the nearest end of the range.
+///
+/// Every update gives [`Error::InvalidArgument`] for NaN and infinity, and [`Error::Reentrant`] inside a host
+/// callback or a command window. An update that gives an error changes nothing.
 ///
 /// It stays on the thread of its renderer:
 ///
@@ -157,9 +215,98 @@ impl PuppetMut<'_> {
     pub fn as_ref(&self) -> PuppetRef<'_> {
         PuppetRef(self.0)
     }
+
+    /// パラメータを鍵で動かす。
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidArgument`] for a key of another puppet (see [`ParamKey`]) and for a value that does not
+    /// fit the number of axes. [`Error::Native`] or [`Error::Exception`] when nicxlive fails.
+    pub fn set(&mut self, key: ParamKey, value: ParamValue) -> Result<()> {
+        self.0.set("PuppetMut::set", key, value)
+    }
+
+    /// パラメータの X だけを鍵で動かす。1 軸のパラメータでは、値の全部である。
+    ///
+    /// Y stays as nicxlive has it now.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`set`](Self::set).
+    pub fn set_x(&mut self, key: ParamKey, x: f32) -> Result<()> {
+        let _call = enter("PuppetMut::set_x")?;
+        self.0.axes(key)?;
+        self.0.write(key, NICX_AXIS_X, [x, 0.0])
+    }
+
+    /// 2 軸のパラメータの Y だけを鍵で動かす。
+    ///
+    /// X stays as nicxlive has it now.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`set`](Self::set): a parameter with one axis does not fit.
+    pub fn set_y(&mut self, key: ParamKey, y: f32) -> Result<()> {
+        let _call = enter("PuppetMut::set_y")?;
+        if self.0.axes(key)? != ParamAxes::Two {
+            return Err(UNFIT_AXES);
+        }
+        self.0.write(key, NICX_AXIS_Y, [0.0, y])
+    }
+
+    /// パラメータを名前で動かす。同じ名前が 2 つ以上在れば、表で先に在る方を動かす。
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownParameter`] for a name that is not in the table. This check comes before all others, so also
+    /// inside a host callback or a command window, and for NaN. Then the errors of [`set`](Self::set).
+    pub fn set_by_name(&mut self, name: &str, value: ParamValue) -> Result<()> {
+        let key = self.as_ref().param_key(name)?;
+        self.0.set("PuppetMut::set_by_name", key, value)
+    }
+
+    /// パペット全体の拡大率を設定する。次の Tick から効く。
+    ///
+    /// A puppet that is loaded later does not take it over.
+    ///
+    /// # Errors
+    ///
+    /// Only those of every update (see [`PuppetMut`]).
+    pub fn set_scale(&mut self, sx: f32, sy: f32) -> Result<()> {
+        let _call = enter("PuppetMut::set_scale")?;
+        self.0.scale = Some(finite([sx, sy])?);
+        Ok(())
+    }
+
+    /// パペット全体の平行移動を設定する。次の Tick から効く。
+    ///
+    /// A puppet that is loaded later does not take it over.
+    ///
+    /// # Errors
+    ///
+    /// Only those of every update (see [`PuppetMut`]).
+    pub fn set_translation(&mut self, tx: f32, ty: f32) -> Result<()> {
+        let _call = enter("PuppetMut::set_translation")?;
+        self.0.translation = Some(finite([tx, ty])?);
+        Ok(())
+    }
 }
 
-/// Renderer が持つ Puppet の実体。shim のハンドルと、読み込みの直後に作って変えない表。
+const UNFIT_AXES: Error = Error::InvalidArgument {
+    what: "the value does not fit the number of axes of the parameter",
+};
+
+fn finite(value: [f32; 2]) -> Result<[f32; 2]> {
+    if value.iter().all(|part| part.is_finite()) {
+        Ok(value)
+    } else {
+        Err(Error::InvalidArgument {
+            what: "the value must be finite",
+        })
+    }
+}
+
+/// Renderer が持つ Puppet の実体。shim のハンドルと、読み込みの直後に作って変えない表と、次の Tick へ預かる値。
 ///
 /// Dropping it does not unload the puppet; the renderer does that.
 pub(crate) struct Puppet {
@@ -168,6 +315,11 @@ pub(crate) struct Puppet {
     /// The first key of each name.
     keys: HashMap<String, ParamKey>,
     parts: Vec<PartInfo>,
+    /// The scale for the next tick. nicxlive must get it right before that tick: between a tick and the emit,
+    /// it would change only a part of the commands.
+    pub(crate) scale: Option<[f32; 2]>,
+    /// The translation for the next tick, kept for the same reason.
+    pub(crate) translation: Option<[f32; 2]>,
 }
 
 impl Puppet {
@@ -181,6 +333,8 @@ impl Puppet {
             params,
             keys,
             parts,
+            scale: None,
+            translation: None,
         }
     }
 
@@ -249,6 +403,36 @@ impl Puppet {
             })
             .collect::<Result<_>>()?;
         Ok(Self::new(handle, params, parts))
+    }
+
+    /// 鍵が指すパラメータの軸の数。別の Puppet の鍵は断る。
+    fn axes(&self, key: ParamKey) -> Result<ParamAxes> {
+        match self.params.get(key.index) {
+            Some(param) if param.key == key => Ok(param.axes),
+            _ => Err(Error::InvalidArgument {
+                what: "the key belongs to another puppet",
+            }),
+        }
+    }
+
+    fn set(&mut self, op: &'static str, key: ParamKey, value: ParamValue) -> Result<()> {
+        let _call = enter(op)?;
+        let (axes, value) = match (self.axes(key)?, value) {
+            (ParamAxes::One, ParamValue::Scalar(x)) => (NICX_AXIS_X, [x, 0.0]),
+            (ParamAxes::Two, ParamValue::Vec2(value)) => (NICX_AXIS_X | NICX_AXIS_Y, value),
+            _ => return Err(UNFIT_AXES),
+        };
+        self.write(key, axes, value)
+    }
+
+    /// `axes` の軸だけを書く。ほかの軸の値は使わない。
+    ///
+    /// Call it inside a [`Call`](crate::gate::Call), with a key and axes that were checked.
+    fn write(&mut self, key: ParamKey, axes: u32, value: [f32; 2]) -> Result<()> {
+        let [x, y] = finite(value)?;
+        // SAFETY: the puppet is alive on this thread.
+        let result = unsafe { nicx_puppet_param_set(self.handle, key.index, axes, x, y) };
+        check("nicx_puppet_param_set", result)
     }
 
     pub(crate) fn handle(&self) -> *mut NicxPuppet {
