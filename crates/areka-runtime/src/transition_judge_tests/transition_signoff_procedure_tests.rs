@@ -37,7 +37,7 @@ use wintf::ecs::window::transition_diag::{
 };
 
 use super::TRANSITION_LOG_ENV;
-use crate::placement_tests::transition_judge_offset::judge_offset_log;
+use crate::transition_judge_tests::transition_judge_offset::judge_offset_log;
 use areka_placement::transition_diag::{
     CHAIN_FIELDS, CHAIN_STAGE_ALL, FIELD_VERDICT, GROUND_FIELDS, HOLD_FIELDS, KIND_CHAIN,
     KIND_GROUND, KIND_HOLD, KIND_OFFSET, KIND_SNAPSHOT, OFFSET_FIELDS, OFFSET_VERDICT_ALL,
@@ -63,7 +63,7 @@ const PROCEDURE_SOURCES: &[&str] = &[PROCEDURE_RELATIVE_PATH, OFFSET_PROCEDURE_R
 /// 手順書は `//!` の行だけなので、本檻は `.rs` の出所から `//!` の行だけを読む（関数名や
 /// `#[ignore]` の理由などコードの行に在る語で、説明から消えた語が通らないように）。
 const OFFSET_PROCEDURE_RELATIVE_PATH: &str =
-    "src/placement_tests/transition_judge_offset_signoff_tests.rs";
+    "src/transition_judge_tests/transition_judge_offset_signoff_tests.rs";
 
 /// どの手順書もまだ名指ししていないレコード種別（**期限つきの保留**）。
 ///
@@ -145,7 +145,7 @@ fn fields_by_kind() -> BTreeMap<&'static str, &'static [&'static str]> {
 /// 表は判定器（`transition_judge::optional_fields`）が持つ 1 枚を引くだけで、語は 1 つも
 /// 自前で書かない。
 fn optional_fields(kind: &str) -> &'static [&'static str] {
-    crate::placement_tests::transition_judge::optional_fields(kind)
+    crate::transition_judge_tests::transition_judge::optional_fields(kind)
 }
 
 /// 発行側が持つレコード種別の全体（3 crate の `*_ALL` の和）。

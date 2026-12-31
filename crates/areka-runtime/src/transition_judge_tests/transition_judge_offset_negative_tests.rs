@@ -13,8 +13,8 @@ use super::transition_judge_offset_tests::{
     T3_SCOPE2, offset, pass_lines,
 };
 use super::{OffsetViolation, judge_offset_log};
-use crate::placement_tests::transition_judge::parse_transition_line;
-use crate::placement_tests::transition_judge::test_support::log_of;
+use crate::transition_judge_tests::transition_judge::parse_transition_line;
+use crate::transition_judge_tests::transition_judge::test_support::log_of;
 use areka_placement::transition_diag::{
     FIELD_BASE_DPI, FIELD_BASE_OFFSET, FIELD_NEW_OFFSET, KIND_OFFSET, OFFSET_VERDICT_ANCHORED,
     OFFSET_VERDICT_KEYWORD_PENDING, OFFSET_VERDICT_RESCALED, OFFSET_VERDICT_SATURATED,

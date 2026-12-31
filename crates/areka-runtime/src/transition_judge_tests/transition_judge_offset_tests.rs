@@ -29,8 +29,8 @@
 //! 恒等比で現在値を据え置いてしまう欠陥が再発したときに
 //! [`an_identity_ratio_that_does_not_re_derive_is_red`] が赤にする所である。
 
-use crate::placement_tests::transition_judge::parse_transition_line;
-use crate::placement_tests::transition_judge::test_support::{log_of, monitor};
+use crate::transition_judge_tests::transition_judge::parse_transition_line;
+use crate::transition_judge_tests::transition_judge::test_support::{log_of, monitor};
 use areka_placement::resolver::PointPx;
 use areka_placement::transition_diag::{
     FIELD_BASE_DPI, FIELD_VERDICT, OFFSET_VERDICT_ALL, OFFSET_VERDICT_ANCHORED,

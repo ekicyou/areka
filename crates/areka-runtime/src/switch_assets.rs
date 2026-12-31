@@ -380,3 +380,7 @@ mod tests;
 #[cfg(test)]
 #[path = "switch_assets_composite_tests.rs"]
 mod composite_tests;
+
+#[cfg(test)]
+#[path = "switch_assets_reset_balloon_pos_tests.rs"]
+mod reset_balloon_pos_tests;

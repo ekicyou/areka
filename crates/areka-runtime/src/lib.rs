@@ -169,9 +169,9 @@ mod frame_schedule_tests;
 #[cfg(test)]
 mod wire_tests;
 
-// 本体を引かず、配置と runtime だけを使うテストと判定器の置き場。
+// 遷移の観測ログの判定器と、そのテスト・実機のログの確認の置き場。
 #[cfg(test)]
-mod placement_tests;
+mod transition_judge_tests;
 
 // 余白・値・面・倍率・位置が同じフレームに変わる並びを、フレームごとに読むテスト。
 #[cfg(all(test, target_pointer_width = "64"))]

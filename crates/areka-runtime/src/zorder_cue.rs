@@ -155,3 +155,7 @@ impl dola::cue::CueSink for ZOrderCueSink {
 #[cfg(test)]
 #[path = "zorder_cue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "zorder_cue_pair_deferred_tests.rs"]
+mod pair_deferred_tests;

@@ -228,7 +228,7 @@
 //!
 //! ```text
 //! $env:AREKA_TRANSITION_LOG = $LOG
-//! cargo test -p areka transition_judge_offset_signoff -- --ignored --nocapture
+//! cargo test -p areka-runtime transition_judge_offset_signoff -- --ignored --nocapture
 //! ```
 //!
 //! ここも PowerShell の形である（`$LOG` は §2 で置いた絶対パス）。値は**絶対パス**で与える。
@@ -368,8 +368,8 @@ use temp_path_kit::TempPath;
 
 use super::transition_judge_offset_tests::pass_lines;
 use super::{OffsetReport, judge_offset_log};
-use crate::placement_tests::transition_judge::TRANSITION_LOG_ENV;
-use crate::placement_tests::transition_judge::test_support::log_of;
+use crate::transition_judge_tests::transition_judge::TRANSITION_LOG_ENV;
+use crate::transition_judge_tests::transition_judge::test_support::log_of;
 use areka_placement::transition_diag::KIND_OFFSET;
 use wintf::ecs::window::transition_diag::FIELD_KIND;
 
@@ -381,7 +381,7 @@ pub(super) fn signoff_offset_log(raw_path: Option<&str>) -> Result<(OffsetReport
     let Some(raw_path) = raw_path.map(str::trim).filter(|path| !path.is_empty()) else {
         return Err(format!(
             "{TRANSITION_LOG_ENV} が未設定である。実機ログの絶対パスを PowerShell で与えて \
-             `$env:{TRANSITION_LOG_ENV} = \"<絶対パス>\"; cargo test -p areka transition_judge_offset_signoff -- --ignored --nocapture` \
+             `$env:{TRANSITION_LOG_ENV} = \"<絶対パス>\"; cargo test -p areka-runtime transition_judge_offset_signoff -- --ignored --nocapture` \
              で実行する（手順は本モジュールの doc §4）"
         ));
     };

@@ -44,7 +44,7 @@
 //! 判定器の消費者は決定論テスト（この下の姉妹と `crates/areka-runtime/src/frame_transition_*`）と
 //! 実機ログのサインオフランナー（`#[ignore]` テスト）だけで、本番の実行経路からは呼ばれない。
 //! 本番ビルドへ置くと使われない項目が残るので、`areka-runtime` の `lib.rs` が
-//! `#[cfg(test)] mod placement_tests;` で宣言する、ここへ置く。純関数なので、決定論テストと
+//! `#[cfg(test)] mod transition_judge_tests;` で宣言する、ここへ置く。純関数なので、決定論テストと
 //! 実機サインオフは**同一実装**を回す。
 
 use std::collections::{BTreeMap, BTreeSet};
