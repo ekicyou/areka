@@ -37,7 +37,8 @@ async-channel = "2"
 bitflags = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dola = { version = "0.4.3", path = "crates/dola" }
-nicxlive-sys = { version = "0.4.3", path = "crates/nicxlive-sys" }
+# = で留める: C の口はパッチの版でも変わりうるので、古い nicxlive を新しい nicxlive-sys と組ませない。
+nicxlive-sys = { version = "=0.4.3", path = "crates/nicxlive-sys" }
 async-io = { version = "2.6", default-features = false }
 # deflate の伸長と圧縮（areka-nar・areka・sample-ghost-kit が同じ指定で引く）。既定機能を切り、
 # 伸長 API に必須の with-alloc だけを明示する（areka-nar の要件 10.2）。

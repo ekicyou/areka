@@ -74,7 +74,7 @@
 
 詳しい手順と Windows App Runtime の入れ方は「[入れ方](https://ekicyou.github.io/areka/install.html)」、起動・終了・通知領域のアイコンは「[使い方](https://ekicyou.github.io/areka/usage.html)」、メニューと設定の窓は「[右クリックメニューと窓](https://ekicyou.github.io/areka/usage-menu.html)」、ゴーストや記憶の置き場は「[置き場と記憶](https://ekicyou.github.io/areka/usage-folders.html)」にあります。
 
-crates.io へ出すのは、汎用のライブラリ `wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つだけです（`nicxlive-sys` と `nicxlive` の最初の版は、この 2 つが `main` に入った後に出します）。crates.io の `areka` は名前を確保するための 0.0.1 だけで、本体と部品は出していません。`cargo install areka` は areka の入れ方ではありません（32 ビットの補助 exe が付きません）。
+crates.io へ出すのは、汎用のライブラリ `wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つだけです（`nicxlive-sys` と `nicxlive` は、この 2 つが `main` に入った後に最初の版 0.0.1 を出し、次のリリースから areka と同じ版で出します）。crates.io の `areka` は名前を確保するための 0.0.1 だけで、本体と部品は出していません。`cargo install areka` は areka の入れ方ではありません（32 ビットの補助 exe が付きません）。
 
 ---
 

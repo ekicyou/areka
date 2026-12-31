@@ -33,6 +33,7 @@
   - helper を写す道具の自分の検査（tools/sync-helpers.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - sample fetch check: 取り寄せの段の自分の検査（tools/sample-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - nicxlive vendor check: 同梱した nicxlive と Boost の照合（tools/nicxlive-vendor.ps1 -Check を別のプロセスで・ネットを使わない）
+  - nicxlive vendor selftest: その照合の道具の自分の検査（tools/nicxlive-vendor.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - puppet model fetch check: モデルの取り寄せの道具の自分の検査（tools/puppet-model-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - package check: 梱包の道具の自分の検査（tools/package.ps1 -SelfTest を別のプロセスで・コミット済みの検体を読むだけ・ネットを使わない）
   - store submit check: ストアへ提出する道具の自分の検査（tools/store-submit.ps1 -SelfTest を別のプロセスで・ネットを使わない）
@@ -115,6 +116,7 @@ if ($ChecksOnly) {
     Step 'helper sync check' { pwsh -NoProfile -File tools/sync-helpers.ps1 -SelfTest }
     Step 'sample fetch check' { pwsh -NoProfile -File tools/sample-fetch.ps1 -SelfTest }
     Step 'nicxlive vendor check' { pwsh -NoProfile -File tools/nicxlive-vendor.ps1 -Check }
+    Step 'nicxlive vendor selftest' { pwsh -NoProfile -File tools/nicxlive-vendor.ps1 -SelfTest }
     Step 'puppet model fetch check' { pwsh -NoProfile -File tools/puppet-model-fetch.ps1 -SelfTest }
     Step 'package check' { pwsh -NoProfile -File tools/package.ps1 -SelfTest }
     Step 'store submit check' { pwsh -NoProfile -File tools/store-submit.ps1 -SelfTest }

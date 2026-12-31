@@ -90,7 +90,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 
 ### 1.3 今の版と、そのタグを確かめる
 
-- 根の `Cargo.toml` の `[workspace.package]` の `version` と `[workspace.dependencies]` の `dola` の `version` と `wintf-winmsg-executor` の `version` と `nicxlive-sys` の `version` の 4 行を読み、同じ値なら `{旧版}` とする。違えば止まる。
+- 根の `Cargo.toml` の `[workspace.package]` の `version` と `[workspace.dependencies]` の `dola` の `version` と `wintf-winmsg-executor` の `version` と `nicxlive-sys` の `version` の 4 行を読み（`nicxlive-sys` だけは頭に `=` が付くので、`=` を外して比べる）、同じ値なら `{旧版}` とする。違えば止まる。
 - `git ls-remote --quiet --tags {remote} refs/tags/v{旧版}` が 1 行であること。0 行なら前の回が「マージの後・タグの前」で止まっている。版を上げずに止まり、題が `chore(release): v{旧版}` のマージ済みの PR を `gh pr list --state merged --search "chore(release): v{旧版} in:title" --json number,mergeCommit` で示して、その squash のコミットで段 5 から続けるかを開発者に聞く。
 - 判定: 4 行の版が一致し、`v{旧版}` が在る。
 
@@ -132,16 +132,16 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 公開の走りは、1 つも版の無いクレートが在ると何も出さずに止まる。止まるのはタグと GitHub Release が公開された後なので、先にここで確かめる。3.4 の `-Verify` は版の無いクレートでも緑になる。
 
 - `pwsh -NoProfile -File tools/crates-io.ps1 -Pending` を回す。見るのは終了コードだけで、標準出力の名前（作業木の版がまだ出ていないクレート）は見ない。
-- 判定: 終了コード 0（`dola`・`wintf`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つとも版を持つ）。0 でなければ止まり、`FAIL` の行を示す。`has no version on crates.io yet` なら、最初の版の公開と Trusted Publishing の設定を開発者に頼む（`doc/crates-io-publish.md` 8 節と 2 節。この手順は `cargo publish` を回さない）。この確かめで分かるのは版が在るかどうかだけで、2 クレートの Trusted Publishing が設定済みかは分からない（設定は `doc/crates-io-publish.md` 8 節、設定が無いまま公開の段が止まったときのやり直しは 5 節）。
+- 判定: 終了コード 0（`dola`・`wintf`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つとも版を持つ）。0 でなければ止まり、`FAIL` の行を示す。`has no version on crates.io yet` なら、最初の版（`nicxlive-sys` と `nicxlive` は 0.0.1）の公開と Trusted Publishing の設定を開発者に頼む（`doc/crates-io-publish.md` 8 節と 2 節。この手順は `cargo publish` を回さない）。この確かめで分かるのは版が在るかどうかだけで、2 クレートの Trusted Publishing が設定済みかは分からない（設定は `doc/crates-io-publish.md` 8 節、設定が無いまま公開の段が止まったときのやり直しは 5 節）。
 
 ## 段 2: 版を上げる
 
 ### 2.1 版上げの道具で根の `Cargo.toml` と `Cargo.lock` の版を上げる
 
 - **いつものやり方**: 1.5 で道具が在ると分かったら、指示が無い回は `cargo set-version --bump patch --workspace`、指示がある回は `cargo set-version {版} --workspace` を回す。`--locked` は付けない（`Cargo.lock` を書き直すので、付けると失敗する）。
-- **代わりのやり方**（道具が無いか、根の `Cargo.toml` の `dola` の行か `wintf-winmsg-executor` の行か `nicxlive-sys` の行が動かなかったとき）: 4 行を Edit で直し、`cargo update -w` で `Cargo.lock` を揃える。
+- **代わりのやり方**（道具が無いか、根の `Cargo.toml` の `dola` の行か `wintf-winmsg-executor` の行か `nicxlive-sys` の行が動かなかったとき）: 4 行を Edit で直し（`nicxlive-sys` の `=` は残す）、`cargo update -w` で `Cargo.lock` を揃える。
 - どちらのやり方を使ったかを覚え、最後の報告に書く。
-- 判定: 根の `Cargo.toml` の 4 行（`[workspace.package]` の `version`・`dola` の `version`・`wintf-winmsg-executor` の `version`・`nicxlive-sys` の `version`）がどれも `{版}` を読む。読まなければ止まる。正しく上がったかの判定は 3.2 が持つ。
+- 判定: 根の `Cargo.toml` の 4 行（`[workspace.package]` の `version`・`dola` の `version`・`wintf-winmsg-executor` の `version`・`nicxlive-sys` の `version`）がどれも `{版}` を読む（`nicxlive-sys` は `={版}`）。読まなければ止まる。正しく上がったかの判定は 3.2 が持つ。
 
 ### 2.2 `dist/README.txt` の「時点」の行の日付を直す
 
@@ -339,7 +339,7 @@ else echo "desk: id=$ID repo=$R"; fi
 |---|---|---|
 | 動いたファイルの集まり | `git diff --numstat HEAD` | `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md` の 3 つが在り、ほかに在ってよいのは `dist/README.txt` と、2.4 で emo2 を差し替えた回の `vendors/sample_ghost/emo2.nar`・`vendors/sample_ghost/README.md` だけ。その版の見どころのファイルは、まだ git に入っていない新しいファイルなので、ここには出ず、次の行に出る |
 | 新しいファイル | `git status --porcelain` の `??` の行 | `doc/release-notes/v{版}.md` の 1 行だけ（ほかの物は 1 行も無い） |
-| `Cargo.toml` | `git diff -U0 HEAD -- Cargo.toml` | 足した行 4・消した行 4。`[workspace.package]` の `version` の行と `wintf-winmsg-executor` の行と `dola` の行と `nicxlive-sys` の行で、どれも `{旧版}` が `{版}` になっただけ |
+| `Cargo.toml` | `git diff -U0 HEAD -- Cargo.toml` | 足した行 4・消した行 4。`[workspace.package]` の `version` の行と `wintf-winmsg-executor` の行と `dola` の行と `nicxlive-sys` の行で、どれも `{旧版}` が `{版}` になっただけ（`nicxlive-sys` の行は `={旧版}` が `={版}` になる） |
 | `Cargo.lock` | `git diff -U0 HEAD -- Cargo.lock` | 消した行は全部 `version = "{旧版}"`、足した行は全部 `version = "{版}"` で、どちらも `N` 行。それ以外の行（外部のクレートの行を含む）は 0 行 |
 | `THIRD-PARTY-NOTICES.md` | `git diff -U0 HEAD -- THIRD-PARTY-NOTICES.md` | 消した行は全部「`- {ワークスペースのクレートの名前} {旧版}`」、足した行は全部同じ名前の「`{版}`」で、数が同じ。それ以外の行は 0 行 |
 | `dist/README.txt` | `git diff -U0 HEAD -- dist/README.txt` | 足した行 1・消した行 1 で、「時点」の行の日付だけ（同じ日に 2 回目の版上げなら 0 行でよい） |
@@ -398,7 +398,7 @@ else echo "desk: id=$ID repo=$R"; fi
 ### 5.1 タグを打つコミットを確かめる
 
 - `git fetch --quiet {remote} main` の後、`git merge-base --is-ancestor {sha} {remote}/main` が 0 であること。
-- `git show {sha}:Cargo.toml` の 4 行の版が `{版}` と 1 字違わず同じであること。タグの名前は `v{版}`。
+- `git show {sha}:Cargo.toml` の 4 行の版が `{版}` と 1 字違わず同じであること（`nicxlive-sys` の行は `={版}`）。タグの名前は `v{版}`。
 - `git ls-remote --quiet --tags {remote} refs/tags/v{版}` が 0 行であることを、もう一度確かめる。
 - 手元のタグを読む。`git rev-parse --verify --quiet refs/tags/v{版}^{commit}` が失敗する（手元に無い）か、`{sha}` を返すこと。別のコミットを返したら止まる（手元のタグも消さない）。
 - 1.7 の判定をもう一度当てる（段 5 から再開した回も、タグの前に必ず通る）。
