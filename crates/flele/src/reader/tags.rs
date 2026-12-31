@@ -1,6 +1,8 @@
 //! symphonia が渡したタグから、曲のタグを作る。
 
-use ::symphonia::core::meta::{Metadata, StandardTag, Tag};
+use std::slice;
+
+use ::symphonia::core::meta::{Metadata, RawValue, StandardTag, Tag};
 
 use crate::types::Tags;
 
@@ -19,14 +21,18 @@ pub(super) fn collect(mut metadata: Metadata<'_>) -> Tags {
 
 /// 1 つの塊に在る項目だけを書き換える。
 fn overwrite(tags: &mut Tags, source: &[Tag]) {
-    macro_rules! text {
-        ($name:ident) => {
-            source.iter().find_map(|tag| match &tag.std {
-                Some(StandardTag::$name(value)) => {
-                    Some(value.trim().to_owned()).filter(|value| !value.is_empty())
-                }
-                _ => None,
-            })
+    // symphonia は、値が複数在る ID3v2 の枠に、標準の名前を付けない。
+    macro_rules! values {
+        ($name:ident, $frame:literal) => {
+            source
+                .iter()
+                .flat_map(|tag| match (&tag.std, &tag.raw.value) {
+                    (Some(StandardTag::$name(value)), _) => slice::from_ref(&**value),
+                    (None, RawValue::StringList(values)) if tag.raw.key == $frame => values,
+                    _ => &[],
+                })
+                .map(|value| value.trim_matches(|c: char| c.is_whitespace() && !is_garbled(c)))
+                .filter(|value| !value.is_empty())
         };
     }
     let track = source.iter().find_map(|tag| match tag.std {
@@ -35,18 +41,29 @@ fn overwrite(tags: &mut Tags, source: &[Tag]) {
         _ => None,
     });
 
-    tags.title = text!(TrackTitle).or(tags.title.take());
-    tags.artist = text!(Artist).or(tags.artist.take());
-    tags.album_artist = text!(AlbumArtist).or(tags.album_artist.take());
-    tags.album = text!(Album).or(tags.album.take());
-    tags.genre = text!(Genre).or(tags.genre.take());
+    tags.title = clean(values!(TrackTitle, "TIT2").take(1)).or(tags.title.take());
+    tags.artist = clean(values!(Artist, "TPE1")).or(tags.artist.take());
+    tags.album_artist = clean(values!(AlbumArtist, "TPE2")).or(tags.album_artist.take());
+    tags.album = clean(values!(Album, "TALB").take(1)).or(tags.album.take());
+    tags.genre = clean(values!(Genre, "TCON")).or(tags.genre.take());
     tags.year = source.iter().find_map(tag_year).or(tags.year);
     tags.track = track.or(tags.track);
 }
 
+/// 値を全部つなぐ。文字化けした値が 1 つでも在れば「無い」にする。
+fn clean<'a>(values: impl Iterator<Item = &'a str>) -> Option<String> {
+    let joined = values.collect::<Vec<_>>().join("; ");
+    (!joined.is_empty() && !joined.contains(is_garbled)).then_some(joined)
+}
+
+/// 文字コードの違うタグを読んだときに現れる文字。
+fn is_garbled(c: char) -> bool {
+    matches!(c, '\u{80}'..='\u{9f}' | '\u{fffd}')
+}
+
 fn tag_year(tag: &Tag) -> Option<u16> {
-    // ID3v2.3 までの、日と月だけの 4 桁の枠。symphonia は録音の日付として渡す。
-    if matches!(tag.raw.key.as_str(), "TDAT" | "TDA") {
+    // ID3v2.3 までの、日と月だけの 4 桁の枠と、自由な文の枠。symphonia は録音の日付として渡す。
+    if matches!(tag.raw.key.as_str(), "TDAT" | "TDA" | "TRDA" | "TRD") {
         return None;
     }
     match tag.std.as_ref()? {
@@ -63,6 +80,9 @@ fn tag_year(tag: &Tag) -> Option<u16> {
 
 /// 先頭の 4 桁の西暦。
 fn year(date: &str) -> Option<u16> {
+    if date.contains(is_garbled) {
+        return None;
+    }
     let year = date.trim().get(..4)?.parse().ok()?;
     (1_000..=9_999).contains(&year).then_some(year)
 }
