@@ -357,3 +357,133 @@ A を推す。集合の中身（足す・含むかを見る・数）は `windows
 - 描くときは、字の色の印の下線を作者の下線とまとめて集める。はみ出しは、2 つに分けて測る。分けた線の範囲がまとめた線の範囲を含むので、描いた線は切れず、面の端の寄せも見落とさない。`viewbox_draw_render.rs` の注記をこの形に直した。
 - アンカーの行を、アンカーの無い同じ行と比べると、拡大率 1.5 の 1 つの形で、線の縁の 1 行（241 画素）が 1 段だけ違った。直す前の描き方のアンカーの行も同じ画素になるので、この変更で生じた違いではない。
 - 3 の計測は一時のテストで行い、テストは残していない。訪問済みとマウスの無い見た目と作者の下線が同じ画素になることは、`actor_anchor_marker_tests.rs` に残した。
+
+## 16. 仕上がったコードでの計測（2027-01-01）
+
+コミット `416ef8787` の製品コードで測った。「外れたら直す所」の直しは入れていない。
+
+| 測ること | 測り方 | 結果 |
+|---|---|---|
+| 変更の前と後の画素（要件 2.9・8.5） | `after` の 408 枚を書き、変更の前に書いた `before` と比べた | 違い 0 枚。ファイルのバイト列も全部同じ |
+| 「Windows で測る値」の 4（押した直後に、同じ飛び先のほかのアンカーが替わるか） | 窓を出さないテスト `a_left_press_repaints_the_same_destination_in_every_scope_on_the_next_present`（`balloon_gpu_hit_tests.rs`）を回した | 次の描画で替わる。仮の答えのとおり |
+| 同じ 4 を、画面で | 17 節の自動の走り | まだ測っていない |
+| 「Windows で測る値」の 5（`StayseeBalloon` の訪問済みを見分けられるか） | 17 節の自動の走りで撮る絵を見る | まだ測っていない |
+
+`after` は比べた後に消した。`before` は書き換えていない。
+
+## 17. 実機で見る手順
+
+アンカーの 3 つの状態を、開発者が実際の画面で見て確かめる手順である。自動の走りはまだ済んでいない。下の「見えるはずの物」は、バルーンの定義と 4.7 節から求めた見込みで、画面で確かめた結果ではない。
+
+### 17.1 見る場面
+
+どの場面でも、話さないように辞書を替えた `emo2` が、次の 4 行を表示する。1 つめと 2 つめの「おなじ行き先」は、同じ飛び先を持つ。
+
+```text
+ふつうの文字
+おなじ行き先（１）
+べつの行き先
+おなじ行き先（２）
+```
+
+アンカーは「おなじ行き先」と「べつの行き先」で、「（１）」と「（２）」は普通の文字である。
+
+場面は 6 つある。`claudia` に同梱の `claudia_vertical` は、名前から縦書きのバルーンと考えていたが、横書きだった。readme に「クローディア（頭上）」とあり、キャラクターの頭の上に出すバルーンで、`descript.txt` に `writing_mode` が無い。4.7 節と `design.md`・`tasks.md` の「`claudia`（横書きと縦書き）」は、この思い違いで書いた。検体に縦書きのバルーンは無いので、`claudia` の写しに `writing_mode,vertical_rl` と `wordwrappoint.y,-26` を書いた場面 `claudia-tategaki` を足し、縦書きはこれで見る。
+
+### 17.2 準備
+
+次のコマンドは、ワークツリーの `target\` の下の `areka.exe`・32bit の仲介・検体の写し（`target\nar-samples\manual`）を作り直す。インストール済みの areka とその記憶には触れない。
+
+```powershell
+Set-Location 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0'
+cargo build -p areka --bin areka
+cargo build -p areka-shiori-host --target i686-pc-windows-msvc
+foreach ($n in 'emo2', 'StayseeBalloon', 'claudia', 'areka-balloon') { cargo run -q -p sample-ghost-kit --bin nar-sample-path -- $n }
+```
+
+### 17.3 見方
+
+17.4 の表の後のコマンドを、場面ごとに 1 つずつ実行する。どのディレクトリからでも動く。
+
+コマンドを実行すると、次のことが起きる。
+
+- `target\acs62\<場面の名前>` を消して作り直し、そこから areka を 1 つ起こす。前の走りで撮った絵が要るなら、先に別の所へ写す
+- キャラクターとバルーンの窓が画面に出る。前に出ている窓から入力が移ることがある
+- マウスとキーボードは動かされない
+- 起こした areka は、30 分たつと自分で終わる
+
+操作は次の順にする。
+
+1. 見る: マウスをバルーンの外に置き、2 行目から 4 行目を見る
+2. 乗せる: 1 つめの「おなじ行き先」へマウスを乗せる。乗せたアンカーだけが選択中の見た目になる
+3. 押す: そのまま左ボタンを 1 回押す。マウスを動かす前に、2 つめの「おなじ行き先」が訪問済みの見た目になる
+4. 離す: マウスをバルーンの外へ出す。「おなじ行き先」は 2 つとも訪問済みの見た目になり、「べつの行き先」は変わらない。選択中のときの塗りや下線が残っていないことも見る
+5. もう 1 度出す: コマンドを実行した端末で Enter を押す。同じ 4 行が出直し、「おなじ行き先」は 2 つとも初めから訪問済みの見た目で出る
+
+終えるときは、端末で `q` を打って Enter を押す。起こした areka が閉じる。
+
+### 17.4 見えるはずの物
+
+色は R,G,B で書く。
+
+| 場面 | 見る（非選択中） | 乗せる（選択中） | 押した後（訪問済み） |
+|---|---|---|---|
+| `emo2` | 180,40,40 の文字。下線なし | 文字の色は同じで、下線が付く | 120,26,26 の暗い文字。下線なし |
+| `StayseeBalloon` | 0,80,180 の文字。下線なし | 文字の色は同じで、下線が付く | 0,66,153 の文字。下線なし。非選択中との差が小さい |
+| `claudia` | 140,59,31 の文字と、231,211,168 の薄い下線 | 文字の色は同じで、下線が 185,141,74 に濃くなる | 107,78,61 の文字と、227,210,179 の薄い下線 |
+| `claudia_vertical` | `claudia` と同じ | `claudia` と同じ | `claudia` と同じ |
+| `claudia-tategaki` | `claudia` と同じ色。行は右から左へ並び、線は字の横に付く | `claudia` と同じ色 | `claudia` と同じ色 |
+| `areka-balloon` | 普通の文字と同じ黒の文字と下線 | 選択肢と同じ矩形の強調と、文字の色の下線 | 非選択中と同じ |
+
+- `areka-balloon` は `anchor.*` を書いていないので、押しても見た目が変わらないのが正しい（要件 2.6）。
+- `claudia` の 3 つの場面で、定義に在る影は出ない。影は `text-align-shadow-canon` で描く。
+
+`emo2`:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only emo2
+```
+
+`StayseeBalloon`:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only StayseeBalloon
+```
+
+`claudia`（横書き）:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia
+```
+
+`claudia_vertical`（頭上・横書き）:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia_vertical
+```
+
+`claudia-tategaki`（縦書き）:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia-tategaki
+```
+
+`areka-balloon`:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only areka-balloon
+```
+
+### 17.5 自動の走り
+
+開発者が見る前に、同じ操作を道具に行わせ、状態ごとの絵を残す。まだ済んでいない。排他テストの机を取ってから回す。
+
+次のコマンドは、20 秒の予告の後にマウスを動かして押す。終わるまで約 5 分の間、マウスとキーボードに触れない。`target\acs62` の下の 6 つの場面を作り直す。
+
+```powershell
+Set-Location 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0'
+pwsh -NoProfile -File tools\real-run.ps1 -- pwsh -NoProfile -File .kiro\specs\anchor-style-canon\verification\real-machine-run.ps1
+```
+
+- 絵は `target\acs62\<場面の名前>\out` に、`1-look.png`・`2-hover.png`・`3-press.png`・`4-away.png`・`5-again.png` の名で残る。
+- 替わるはずのアンカーが替わり、ほかのアンカーが替わらないことを、画素の違いで調べる。1 つでも違えば終了コードが 1 になる。
