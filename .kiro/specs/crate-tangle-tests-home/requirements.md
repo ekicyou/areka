@@ -9,7 +9,7 @@ areka の開発者にとって、背骨のクレートのテストが読みに�
 この文書は、どのテストをどこへ置くかの**決まり**を書く。テストはほかの spec の着地で増減するので、対象は「着手の時に 4 つの木に在るテストの全部」とする。表の数は main `69fb9a8e7` の参考で、完了の条件には使わない。優先度の区分は A。
 
 この文書で使う語:
-- **背骨のクレート**: areka（本体）・areka-session・areka-input・areka-runtime・areka-placement。前のものほど上の層である。areka-interface は areka-placement の上、areka-runtime の下にある。
+- **背骨のクレート**: areka（本体）・areka-session・areka-input・areka-runtime・areka-placement。前のものほど上の層である。areka-interface は areka-placement の上、areka-runtime の下にあり、Requirement 5 では背骨のクレートに含める。
 - **4 つの木**: 本体の `src/runtime_tests/`・`src/session_tests/`・`src/placement_tests/` と、areka-runtime の `src/placement_tests/`。
 - **試す物**: テストが動きを確かめる、本番の関数・型・ソースのファイル。
 - **支え**: テストだけが使う関数・型・マクロ。検体を配る関数や、背骨の足場（`SpineHarness`）が当たる。
@@ -84,7 +84,8 @@ areka の開発者にとって、背骨のクレートのテストが読みに�
 5. The 移したテストのファイル shall `structure.md` の兄弟のファイルの決まりに従う。置き場のクレートに試す物のファイルが在れば、その隣に `<stem>_<テーマ>_tests.rs` の名前で置く。
 6. If 移す先に同じ名前のファイルかモジュールがある, the 実装 shall 上書きも中身の統合もせず、移すほうを決まりに合う別の名前にする。
 7. When 代わりの親の子が、本物の親のあるクレートへ移る, the 実装 shall その子を本物の親から宣言し、代わりの親のファイルを消す。
-8. The 移したファイルとその宣言 shall 本番のビルドに入らない。
+8. When 代わりの親の子が、本物の親の無いクレートへ移る, the 実装 shall その子を、試す事柄を表す名前の場所に置く。代わりの親は、移した先に作らない。
+9. The 移したファイルとその宣言 shall 本番のビルドに入らない。
 
 ### Requirement 3: テストの中身と数を変えない
 **Objective:** As a areka の開発者, I want 引っ越しの前と後で同じテストが同じことを確かめること, so that テストが緑でも確かめる範囲が狭くなっている、という事故を防げる
@@ -104,7 +105,7 @@ areka の開発者にとって、背骨のクレートのテストが読みに�
 **Objective:** As a areka の開発者, I want 支えが 1 か所に在り、使うテストから届くこと, so that 同じ支えを探し回らず、写しも増やさずに済む
 
 #### Acceptance Criteria
-1. The 移した支え shall それを使うテストの全部から引けるクレートのうち、最も下の層のクレートに 1 つだけ在る。
+1. The 移した支え shall それを使うテストの在るクレートのうち、最も下の層のクレートに 1 つだけ在る。ファイルを作る支え（`write_descript`・`tree`・`junction` など）もこの決まりで置く。例外は 4.4 の支えだけとする。
 2. When 支えを使うのが 1 つのクレートのテストだけである, the 支え shall そのクレートのテストの条件（`#[cfg(test)]`）の下に在り、外へ公開されない。
 3. When 支えを 2 つ以上のクレートのテストが使う, the 支え shall 持ち主のクレートの機能 `test-support` の下か、今あるテスト専用のクレートに在る。
 4. The 記録を読むだけの支え（`events_named`・`warn_or_worse`・`levels_of` など）のうち 4 つの木に在るもの shall `log-capture-kit` に在り、移す前にその支えを使っていたテストはそこから引く。**（仮 6）**

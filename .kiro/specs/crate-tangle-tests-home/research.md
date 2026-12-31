@@ -261,3 +261,15 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 4. 本物の親へ移した子で、`use super::*` の名前が曖昧にならないか。
 5. `alloc_idle` を areka-session の実行ファイルで走らせたとき、確保の数が前と同じか。
 6. 移すファイルと同じ名前のファイルが移す先にある組の、新しい名前。
+
+## 12. 設計で決めること
+
+要件の決まりの範囲で、設計が選ぶ事柄である。
+
+1. areka-runtime の `placement_tests/` の新しい名前（2.4）。
+2. areka-session へ移る子のフォルダの名前と、`use` の書き方（6.3）。
+3. 名前が重なる組の新しい名前（11 章の 6）。
+4. `alloc_idle` を areka-session へ移すときの、数える確保器の据え方（7 章）。
+5. `crate_source!` を areka-runtime へ下ろすか、相対の道で書くか（4.4）。
+6. 要件 5.7 を `limits.toml` の `dep_edge` の行で守る形（4.2）。
+7. 本体に残るテストの、部品ごとの置き場（要件 2.3）。
