@@ -59,7 +59,6 @@ impl CssEasing {
     }
 
     /// `progress`（0 以上 1 未満）の答えが変わらずに続く終わり。変わり続ける形なら `None`。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn holds_until(&self, progress: f64) -> Option<f64> {
         if !(0.0..1.0).contains(&progress) {
             return None;

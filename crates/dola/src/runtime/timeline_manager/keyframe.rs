@@ -190,7 +190,6 @@ impl PointTrack {
     }
 
     /// 割合 `p` の答えが変わらずに続く終わりの割合。変わり続けるなら `None`。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn holds_until(&self, p: f64) -> Option<f64> {
         let (start, end) = self.segment(p);
         let end = end?;

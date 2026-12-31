@@ -72,7 +72,7 @@
   - _Dispatch: standard — 点の時刻ちょうどの扱いなど、形ごとの分岐を書く_
   - _Requirements: 13.1, 13.8_
 
-- [ ] 3.2 次に起きる時刻の答えに、値の変わらない区間の終わりを足す
+- [x] 3.2 次に起きる時刻の答えに、値の変わらない区間の終わりを足す
   - 数の点の並びの途中の答えだけを直す。止め方・文書の変化・直接の変化の答えは変えない
   - 今のテストのうち、起きる時刻を固定している 1 行だけを、設計のとおり新しい答えと名前に直す。ほかの今のテストが落ちたら、直さずに止めて報告する
   - `steps` 8 種類 × 長さ 5 つ × 点の割合 3 つで、答えた時刻の 200 ns 前まで値が変わらず、起きた時刻に新しい値になることを確かめる
@@ -501,3 +501,4 @@
 - 2.1: 足場 `Scene`（`motion/test_support.rs`）は、自前のシェル 1 つと不透明な絵だけを組む。借りたシェルやコマの在る絵が要るタスクは足場を広げる。`KeyframeRejection` は `Display` を持たないので、警告の文は自分で書く（Rust の列挙子の名前を出さない）。バルーンの `font.height` は `balloon_definitions[scope].face0().model` から読み、`height()` は `Option<u32>`。余白の口 `set_target_overflow` は `OverflowMargin` を受ける
 - 2.2: `accepts`・`Acceptance`・`rejection_reason` は、呼び手がまだ無いので `pub` にしてある。最初の呼び手を足すタスク（4.2 と台帳）で `pub(crate)` に狭める。4.2 は `MotionFault::Rejected(rejection_reason(r))` を作り、`TooShortInfiniteLap` は `TooShortLap` に写す
 - 3.1: `holds_until` の答えは割合としては正確なので、起きる時刻へ直すときに切り下げない（切り下げると、起きたフレームで前の値のままになる）。2 つの関数の `expect(dead_code)` は、3.2 が呼び始めたら外す
+- 3.2: `KeyframeTrack` は dola に無いので、2 つの口を比べるテストは足していない（`text-reveal-keyframe` が受け持つ）。`crates/wintf/src/ecs/dola/mod.rs` の `tick_dola_animators` の説明は「途中なら旗を立てる」のままで、値の変わらない区間では古い。wintf に触る 10.9 で一緒に直す
