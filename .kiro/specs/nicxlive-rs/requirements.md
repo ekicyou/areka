@@ -60,7 +60,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 2. The `nicxlive-sys` と `nicxlive` shall crates.io に出る形で、areka のワークスペースのほかのクレート（`wintf`・`dola`・`areka-*`・テスト用の `*-kit`）への依存を、どの種類の依存にも持たない。
 3. The `nicxlive` shall nicxlive のネイティブのコードを `nicxlive-sys` だけを通して使う。
 4. The `nicxlive-sys` shall ネイティブのライブラリの名前 `nicxlive` を cargo に届け出て、同じライブラリをリンクする別のクレートが同じ依存の木に入ったときに cargo がビルドを断るようにする。
-5. The areka のワークスペース shall 2 クレートを一員として組み、版としてワークスペースの版を使わせる。
+5. The areka のワークスペース shall 2 クレートを一員として組み、版としてワークスペースの版を使わせる。`nicxlive` には、ちょうど同じ版の `nicxlive-sys` を求めさせる。
 6. The 2 クレート shall `crates/nicxlive-sys/` と `crates/nicxlive/` に在る。
 7. The この spec shall areka のほかのクレートの依存に `nicxlive-sys`・`nicxlive` を足さない。
 8. The この spec shall 外部のクレートとライブラリをフォークせず、`[patch]` も使わない。
@@ -315,7 +315,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 10. The `release` スキルの手順 shall 公開の段と公開後の確かめで 5 つのクレートを扱い、版上げで動かす行が増えるならその行を挙げる。
 11. The `.kiro/steering/tech.md` の「crates.io への公開」 shall 出すクレートに 2 つを加え、版上げで動かす行の説明を今の形に合わせる。
 12. When 開発者が全体テストを回すとき, the 公開前の確認の段（ネットを使わない形） shall 5 つのクレートで緑になる。
-13. The 手順書 shall 2 クレートの最初の版を、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出すと書く。
+13. The 手順書 shall 2 クレートの最初の版を、この spec が `main` に入った後、次のリリースの前に、開発者が手元から 0.0.1 として出すと書く。
 14. When この spec の完了を報告するとき, the 報告 shall 2 クレートの最初の版の公開と Trusted Publishing の設定を開発者に頼む。
 
 ### Requirement 17: ライセンスと著作権の表示
@@ -403,11 +403,11 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 - **理由**: 新しい workflow は `main` に入るまで手で起動できないので、マージの前に 2 つの的を確かめる道は PR だけである。C++ のビルドは時間が掛かるので、走る範囲を 2 クレートに触る変更に絞る。
 
 ### 12. crates.io への最初の公開
-- **決めたこと**: この spec の間は出さない。`main` に入った後、次のリリースの前に、開発者が手元から最初の版を出して Trusted Publishing を設定する（Requirement 16 の 8・13・14）。
+- **決めたこと**: この spec の間は出さない。`main` に入った後、次のリリースの前に、開発者が手元から最初の版を出して Trusted Publishing を設定する（Requirement 16 の 8・13・14）。最初の版は名前を取るための 0.0.1 で、中身は `main` の先頭のままにする。その後のリリースからは areka と同じ版を、公開の段が出す（2027-01-01 に開発者が決めた。上流の nicxlive には版の番号が無い）。
 - **理由**: crates.io に出した版は消せない。公開する一覧に足したまま何もしないと、次のリリースで公開の段が 1 度止まり、その回は既存の 3 クレートも上がらない。
 
 ### 13. ライセンス
-- **決めたこと**: `deny.toml` と `about.toml` の許可の一覧に `BSD-2-Clause` と `BSL-1.0` を足す（開発者が承認）。`license` の欄は、`nicxlive-sys` を同梱した物を合わせた式に、`nicxlive` を `MIT` にする（Requirement 17 の 3・5・8）。
+- **決めたこと**: `deny.toml` と `about.toml` の許可の一覧に `BSD-2-Clause` と `BSL-1.0` を足す（開発者が承認）。`HPND-sell-variant` は `nicxlive-sys` に限って許す（2026-12-31 に開発者が承認）。`license` の欄は、`nicxlive-sys` を同梱した物を合わせた式に、`nicxlive` を `MIT` にする（Requirement 17 の 3・5・8）。
 
 ### 14. 細かい前提
 - パペットの拡大率と平行移動・テクスチャの統計・描き先の情報は出す。拡張データ（`njgGetPuppetExtData`）と内蔵アニメーションは出さない。

@@ -273,7 +273,7 @@ tools/
 
 ### Modified Files
 
-- `Cargo.toml`（根） — `[workspace.dependencies]` に `nicxlive-sys = { version = "<今の版>", path = "crates/nicxlive-sys" }` を足す。版上げで動かす行が 4 行になる。
+- `Cargo.toml`（根） — `[workspace.dependencies]` に `nicxlive-sys = { version = "=<今の版>", path = "crates/nicxlive-sys" }` を足す。版上げで動かす行が 4 行になる。
 - `Cargo.lock` — `nicxlive-sys`・`nicxlive`・`libz-sys`・`jobserver` が加わる。
 - `deny.toml`・`about.toml` — 許可の一覧に `BSD-2-Clause` と `BSL-1.0` を足す（依存を足すタスクで行う。`pr-check.yml` が配布物を作る途中でライセンスを検査するため）。`about.toml` に `nicxlive-sys` の `clarify` を足す。
 - `THIRD-PARTY-NOTICES.md` — `cargo about generate` で作り直す。
@@ -1099,7 +1099,7 @@ pub enum Error {
 - `-Verify` は包みの中身だけから 2 クレートを組み立てる（C++ のビルドを含む）。公開の段の段「公開前の確認」の制限を 30 分から 60 分に、ジョブ全体の制限を 150 分から 210 分に延ばす。
 - 公開の段の機械（`windows-latest`）には、`windows-2025` と同じイメージが割り当てられ、Visual Studio の C++ の道具が入っている見込みである（M9）。認証は Trusted Publishing だけのまま変えない。
 - この spec の間は crates.io へ版を出さない。確かめは `-Verify`（組み立てまで）に留める。
-- 手順書に書くこと: ⑴ 出すクレートは 5 つ。⑵ 2 クレートの最初の版は、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出す。出すコミットは `main` の先頭で、版はそのときのワークスペースの版である（タグのコミットではない）。出す前に手元で `-Verify` を緑にする。⑶ 最初の版を出した後、2 クレートの Trusted Publishing を設定する。⑷ 出さないまま次のリリースを打つと、公開の段が 1 度止まり、その回はほかの 3 クレートも上がらない。⑸ 公開の段の機械に要る道具（C++ のコンパイラ）。
+- 手順書に書くこと: ⑴ 出すクレートは 5 つ。⑵ 2 クレートの最初の版は、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出す。出すコミットは `main` の先頭で、版は 0.0.1 である（2 クレートの版だけを手元で書き換え、コミットしない）。出す前に手元で `-Verify` を緑にする。⑶ 最初の版を出した後、2 クレートの Trusted Publishing を設定する。⑷ 出さないまま次のリリースを打つと、公開の段が 1 度止まり、その回はほかの 3 クレートも上がらない。⑸ 公開の段の機械に要る道具（C++ のコンパイラ）。
 - `release` スキルの手順（`procedure.md`）を、版の 4 行（段 1.3・2.1・3.2・5.1・再開の表と、出し直しの節）と 5 つのクレート（公開の段と公開後の確かめ）に直す。`tech.md` の「crates.io への公開」も、出すクレートと版の行の説明を同じに直す。
 - 完了の報告で、2 クレートの最初の版の公開と Trusted Publishing の設定を開発者に頼む。
 
@@ -1244,7 +1244,7 @@ pub enum Error {
 - 的のビルドの CI の 7 つのジョブ（15.1〜15.11）。この spec の完了の PR で緑にする。
 - `tools/test-all.ps1 -Format -License`: 2 クレートのテスト・同梱の照合・モデルの取り寄せ・公開前の確認（5 クレート・ネットなし）・ライセンスの 2 段が緑（14.13・16.12・17.6・2.9）。
 - `tools/crates-io.ps1 -Verify`: 2 クレートが包みの中身だけから組み立てられる（16.5・2.4・2.6）。
-- `tools/puppet-model-fetch.ps1 -SelfTest`・`tools/nicxlive-vendor.ps1 -Check`（1 字変えたファイルを赤にする較正つき）。
+- `tools/puppet-model-fetch.ps1 -SelfTest`・`tools/nicxlive-vendor.ps1 -Check` と `-SelfTest`（1 字変えたファイルを赤にする較正）。
 
 ### Performance
 
@@ -1269,10 +1269,10 @@ pub enum Error {
 7. **`ada-static.inx`**: 取り寄せの一覧に入れ、テストだけに使う。リポジトリは BSD-2-Clause で、絵そのものの条件の別記は見つからなかった。areka は再配布せず、元の場所から取り寄せるだけである。
 8. **モデルの置き場**: 一覧・出どころの文書・`empty08.inx` を `vendors/puppet_models/` に置く。下流の `puppet-sample-shell` が同じ一覧を使える。
 9. **道具は PowerShell 7**: `tools/*.ps1` の決まりに合わせる。クラウドの Linux のセッションで回すときは、環境の準備で `pwsh` を入れる。
-10. **最初の版**: `main` の先頭から、そのときのワークスペースの版で、開発者が手元から出す。タグのコミットから出す今の予備の手順とは別の節として、手順書に書く。2 クレートが入る前のタグからは出せないためである。
+10. **最初の版**: `main` の先頭から、名前を取るための 0.0.1 で、開発者が手元から出す。中身は空にしない。次のリリースからは、公開の段がワークスペースの版を出す。タグのコミットから出す今の予備の手順とは別の節として、手順書に書く。2 クレートが入る前のタグからは出せないためである。
 11. **CI と PR の手順**: ⑴ 2 つの MSVC の的は、まず開発者の PC で測る。Linux と CI の機械でしか測れない物は、ブランチを push して下書きの PR で回す。⑵ `/kiro-complete` を「PR が既に在れば使い回す。その PR で的のビルドの CI が走っていれば緑を待ってからマージする」に直す。⑶ 緑を待つ間もマージの机を持つ。⑷ この spec の後も、的のビルドの CI が赤の PR はマージしない（設計の検証の指摘 2・要件 15.13・15.14）。きっかけの `paths` には、2 クレートと workflow のほかに、モデルの一覧と 3 本の道具も入れる。静的な CRT のジョブでも、動かせる的ではテストを回す。
 12. **要件より広げた所**: `TextureHost::update` が誤りを返せる（要件 11.5・11.10）。EndDynamicComposite に描き先の情報を付ける（9.5）。`Renderer::close` がホストと最後の統計を返す（6.13）。Tick と取り出しの中の C++ の例外の後は、後始末だけを受ける（12.8）。4 つとも要件に書き足した。
-13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定は `dola` と同じ形（`=` を付けない）にする。`release` スキルの手順を直す。
+13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定には `=` を付ける。C の口は細かい版でも変わりうるので、古い `nicxlive` に新しい `nicxlive-sys` が組み合わさるのを防ぐ。`release` スキルの手順を直す。
 14. **文書のコメントの言葉**: 1 行目を日本語、続きを英語にする。README は英語にする。
 15. **ログのテストの受け手**: `log_test` は `tracing` の受け手を差す。ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`log_test.rs` と、ログの中で panic する受け手を差す `src/renderer_tests.rs` の 2 件を理由つきで足す。2 クレートは kit に依存できない（要件 1.2）ためである。
 16. **`pub use raw::*`**: `nicxlive-sys` は生の束縛を公開するのが役目なので、束縛のモジュールを `raw` の名前で公開する。見張り `bindings_visibility_guard_test` には掛からない。

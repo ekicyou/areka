@@ -5,7 +5,7 @@
 > - **並べ方**: 設計の「実装の順」のとおりに並べた（上流の確かめ → 同梱とビルドと最小の shim と CI → MSVC で測る → shim の全部と生の束縛 → 安全な API → モデルでの照合 → 公開の段・ライセンス・文書）。1 つだけ前に出した。モデルの置き場と取り寄せ（群 4）は、shim と安全な API のテストがモデルを読むので、設計の順の 5 から、MSVC で測る群 3 の直後へ移した。
 > - **場所**: どのタスクにも「場所:」の行を書いた。「Windows（MSVC）だけ」は Windows の PC でしか確かめられない。「Linux でも確かめられる」は `x86_64-unknown-linux-gnu` でも同じ確かめができる（道具は PowerShell 7 で動かす。クラウドの Linux のセッションでは、環境の準備で `pwsh` を入れる）。「GitHub Actions」はブランチの push が要る。
 > - **止まる所**: 1.1（上流の差が設計の骨組みを変える）・3.1 と 3.2（M1 か M2 が直せない）・7.3 と 7.6（2 体のパペットが混ざる）・2.1 と 8.1（承認していないライセンス）。止まったら後のタスクへ進まず、開発者へ報告する。
-> - **ライセンスの承認**: 開発者が 2026-12-23 に承認したのは `BSD-2-Clause` と `BSL-1.0` の 2 つである（要件 17.5）。依存を足すタスク（2.1。`deny.toml` と `about.toml` の許可の一覧もここで直す）と、`about.toml` の `clarify` と `THIRD-PARTY-NOTICES.md` を直すタスク（8.1）は、この承認の範囲で進める。ほかのライセンスで検査が止まったら、一覧を広げずに開発者へ示す（要件 17.9）。
+> - **ライセンスの承認**: 開発者が 2026-12-23 に承認したのは `BSD-2-Clause` と `BSL-1.0` の 2 つである（要件 17.5）。2026-12-31 に `HPND-sell-variant` を `nicxlive-sys` に限って足した。依存を足すタスク（2.1。`deny.toml` と `about.toml` の許可の一覧もここで直す）と、`about.toml` の `clarify` と `THIRD-PARTY-NOTICES.md` を直すタスク（8.1）は、この承認の範囲で進める。ほかのライセンスで検査が止まったら、一覧を広げずに開発者へ示す（要件 17.9）。
 > - **記録**: 測った値・止めた理由・上流の差・確かめ方は、この文書の末尾の「Implementation Notes」に足す。
 > - **しないこと**: crates.io へ版を出さない（要件 16.8）。上流のソースを書き換えない。全体テスト（`tools/test-all.ps1 -Format -License`）は `/kiro-complete` の 1 回だけで、タスクでは触ったクレートのテストと、名指した検査を回す。
 > - **数の読み方**: ソースの本数・フォルダの数・モデルの数は `b406be4` の値である。1.1 で固定したコミットが進んでいれば、実物の数に読み替える。
@@ -32,7 +32,7 @@
   - _Requirements: 2.8, 2.9_
 
 - [x] 1.3 `nicxlive-sys` の入れ物を作り、上流のソースと Boost を同梱する
-  - `crates/nicxlive-sys/` に manifest を置く（ワークスペースの版・`license = "MIT AND BSD-2-Clause AND BSL-1.0"`・`description`・`repository`・`publish = true`・包みに入れるファイルの `include`・docs.rs の的の指定）。`include` にテスト用のモデルは入れない
+  - `crates/nicxlive-sys/` に manifest を置く（ワークスペースの版・`license`（8.1 で 6 つに直した）・`description`・`repository`・`publish = true`・包みに入れるファイルの `include`・docs.rs の的の指定）。`include` にテスト用のモデルは入れない
   - 空の `src/lib.rs`・`LICENSE-MIT`・固定したコミットと Boost の版だけを書いた README の下書きを置く（本文は 9.1 で書く）
   - `vendor/.gitattributes`（`* -text`）を先に置き、道具の `-Update -Commit <1.1 で決めた番号>` で、上流の `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` と、Boost の `LICENSE_1_0.txt`・26 フォルダ・直下の 24 ファイル、2 つの照合の表、`PIN.toml` を作る。同梱したファイルは 1 字も書き換えない
   - `tools/nicxlive-vendor.ps1 -Check` と `-Verify` が緑になり、`cargo metadata` が `nicxlive-sys` をワークスペースの一員として返す
@@ -457,7 +457,7 @@
   - _Requirements: 4.6, 6.11, 7.9, 7.11, 9.8, 10.8, 11.8, 13.1, 17.7, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7_
 
 - [x] 9.3 (P) crates.io の手順書と `release` スキルの手順を 5 つのクレートに直す
-  - `doc/crates-io-publish.md` に書く: 出すクレートは 5 つ・2 クレートの最初の版は、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出すこと（出すコミットは `main` の先頭・版はそのときのワークスペースの版・出す前に手元で `-Verify` を緑にする）・最初の版を出した後の 2 クレートの Trusted Publishing の設定・出さないまま次のリリースを打つと公開の段が 1 度止まり、その回はほかの 3 クレートも上がらないこと・公開の段の機械に要る前提の道具（C++ のコンパイラ）
+  - `doc/crates-io-publish.md` に書く: 出すクレートは 5 つ・2 クレートの最初の版は、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出すこと（出すコミットは `main` の先頭・版は 0.0.1（2027-01-01 に改めた）・出す前に手元で `-Verify` を緑にする）・最初の版を出した後の 2 クレートの Trusted Publishing の設定・出さないまま次のリリースを打つと公開の段が 1 度止まり、その回はほかの 3 クレートも上がらないこと・公開の段の機械に要る前提の道具（C++ のコンパイラ）
   - `release` スキルの手順（`procedure.md` と `SKILL.md`）を直す: 版上げで動かす根の `Cargo.toml` の行を 4 行にし（段 1.3・2.1・3.2・5.1・再開の表と、出し直しの節）、公開の段と公開後の確かめで 5 つのクレートを扱う
   - `doc/release-flow.md`（公開の段の表と「タグの前に行う確かめ」）・`doc/README.md`・`.claude/skills/update/SKILL.md` も、5 つのクレートと 4 行に合わせる
   - 直した文書に、公開するクレートが 3 つ・版の行が 3 行という古い記述が残らない
@@ -698,12 +698,13 @@
   - 試していない所: 読み込みの途中の後始末の失敗（`Native::load` の `contain`・公開の API から起こす道が見つからない）と、持ち主のロックの外で呼ばれる `check`（6.3）。
 - **9.2 落としたフレーム**: nicxlive は、動的な合成の絵を Tick の中で「描き終えた」と数える（`projectable.cpp` 819〜825 行）。Tick したフレームは、画面に出さなくても `with_commands` で取り出し、少なくとも BeginDynamicComposite から EndDynamicComposite までを全部描く。1 回落とすと、合成の絵が欠けたままになる（Arch Chan と Aka で確かめた）。確実に戻せるのは `unload` と読み直しだけで、ビューポートの変更では戻らない。`puppet-d3d11-draw` の要件 5 の 7 と設計の `advance` は、この決まりに合っている。
   - `uuid` の欄が無いノードを持つファイルは、読み込みが失敗する。要件 10.8 をこの動きに合わせて直した。
-  - `has_emission_or_bump` の上流の条件 `textures.size() > 2` は、配列の大きさが 3 で固定なのでいつも真である。
+  - `has_emission_or_bump` の上流の条件 `textures.size() > 2` は、配列の大きさが 3 で固定なのでいつも真である。値を決めるのは、発光か凹凸のテクスチャが在るかだけである。
 - **10.1 最後の CI**: <https://github.com/ekicyou/areka/actions/runs/52989444689>（先頭 `01a385bd4`）で、7 つのジョブが 1 回目で全部緑。テストを実行する 5 つのジョブ（x64 の 2 つ・ARM64 の機械の 2 つ・Linux）の本数は同じで、`nicxlive` の単体 64・統合 74・文書 16、`nicxlive-sys` の 44。`arm64-md` と `arm64-mt` はテストを実行せず、ビルドとリンクと検査だけをする（`arm64-md` は AVX2 の指定が無いこと、`arm64-mt` は取り込み表に VC++ の実行時の DLL が無いこと）。
   - 手元の x64（Windows）でも、`cargo test -p nicxlive-sys -p nicxlive`・`cargo check --workspace --all-targets`・`cargo fmt --all -- --check`・`cargo test -p log-capture-kit`・`tools/nicxlive-vendor.ps1 -Check` が緑。
 - **10.2 完了の報告の申し送り**（`/kiro-complete` の報告へそのまま写す。括弧の中の番号は、もとになるこの Implementation Notes の項）
   - **1. 開発者にお願いすること**
-    - `nicxlive-sys` と `nicxlive` の最初の版を、手元から crates.io へ出す。時期は、この PR が `main` に入った後で、次のリリースの前。手順は `doc/crates-io-publish.md` の「8. `nicxlive-sys` と `nicxlive` の最初の版を出す」。出さずに `/release` を打つと、タグを打つ前に止まる。
+    - `nicxlive-sys` と `nicxlive` の最初の版を、名前を取るための 0.0.1 として、手元から crates.io へ出す。時期は、この PR が `main` に入った後で、次のリリースの前。手順は `doc/crates-io-publish.md` の「8. `nicxlive-sys` と `nicxlive` の最初の版を出す」。出さずに `/release` を打つと、タグを打つ前に止まる。
+    - 開発者の希望（2027-01-01）: PR のマージの直後に、実装したセッションで続けて登録する。`/kiro-complete` の後もそのセッションをアーカイブせず、8 節の手順を 1 つずつ案内する。crates.io へのログイン、鍵の作成と入力、公開のコマンドの実行は開発者が行う。
     - 最初の版を出した後、次のリリースのタグより前に、2 クレートの両方に Trusted Publishing を設定する（同じ文書の 2 節。8 節の手順 6）。`/release` が見るのは版が在るかだけなので、設定が無くても止まらずにタグを打つ。その後、公開の段が、先の順のクレートを上げた後に設定の無いクレートを断られ、一部だけ上がった状態で止まりうる。そうなったら、設定を足してから、その回を「Re-run」する（同じ文書の 5 節）。
     - 完了の手順で `gh pr edit` と `gh pr ready` を実行するとき、許可を求められるか、止められることがある。`.claude/settings.json` が許可している `gh pr` の操作は `create` と `merge` だけである（9.5）。
   - **2. crates.io へは何も出していない**: この spec の間に回したのは、公開前の確認（`tools/crates-io.ps1`・引数なしと `-Verify`）だけである（8.2）。
