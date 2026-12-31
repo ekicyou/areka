@@ -27,13 +27,7 @@ fn open_err(path: &Path) -> OpenError {
 }
 
 /// 1 チャンネルの中の `hz` の波の、0 番のフレームで位相 0 の成分と、それと 1/4 周期ずれた成分。
-#[cfg(any(
-    feature = "wav",
-    feature = "vorbis",
-    feature = "flac",
-    feature = "mp3",
-    feature = "wma"
-))]
+#[cfg(any(feature = "symphonia", feature = "wma"))]
 pub(super) fn tone_levels(samples: &[f32], channel: usize, rate: u32, hz: f32) -> (f32, f32) {
     use std::f32::consts::TAU;
 

@@ -1,6 +1,6 @@
 //! 読み手の口と音声の情報（形式の見分け）。
 
-#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+#[cfg(feature = "symphonia")]
 mod symphonia;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
@@ -10,13 +10,7 @@ mod wma;
 
 use std::fs::File;
 use std::io::{Read, Seek};
-#[cfg(any(
-    feature = "wav",
-    feature = "vorbis",
-    feature = "flac",
-    feature = "mp3",
-    feature = "wma"
-))]
+#[cfg(any(feature = "symphonia", feature = "wma"))]
 use std::ops::RangeInclusive;
 use std::path::Path;
 
@@ -25,9 +19,9 @@ use crate::types::FailureKind;
 /// 頭まで戻したファイルから読み手を作る関数。
 type OpenReader = fn(File) -> Result<Box<dyn Reader>, OpenError>;
 
-#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+#[cfg(feature = "symphonia")]
 const SYMPHONIA: Option<OpenReader> = Some(symphonia::open);
-#[cfg(not(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
+#[cfg(not(feature = "symphonia"))]
 const SYMPHONIA: Option<OpenReader> = None;
 
 #[cfg(feature = "wma")]
@@ -35,22 +29,10 @@ const WMA: Option<OpenReader> = Some(wma::open);
 #[cfg(not(feature = "wma"))]
 const WMA: Option<OpenReader> = None;
 
-#[cfg(any(
-    feature = "wav",
-    feature = "vorbis",
-    feature = "flac",
-    feature = "mp3",
-    feature = "wma"
-))]
+#[cfg(any(feature = "symphonia", feature = "wma"))]
 const MAX_CHANNELS: usize = 8;
 /// `xaudio2_9.dll` が受ける周波数。SDK 28000 のヘッダーの上限 384,000 は、DLL が断る。
-#[cfg(any(
-    feature = "wav",
-    feature = "vorbis",
-    feature = "flac",
-    feature = "mp3",
-    feature = "wma"
-))]
+#[cfg(any(feature = "symphonia", feature = "wma"))]
 const SAMPLE_RATES: RangeInclusive<u32> = 1_000..=200_000;
 
 /// ASF（WMA の入れ物）のファイルの頭の GUID。
@@ -140,13 +122,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
 }
 
 /// 読める周波数とチャンネルの数でなければ、知らない形式にする。
-#[cfg(any(
-    feature = "wav",
-    feature = "vorbis",
-    feature = "flac",
-    feature = "mp3",
-    feature = "wma"
-))]
+#[cfg(any(feature = "symphonia", feature = "wma"))]
 fn check_format(sample_rate: u32, channels: usize) -> Result<(), OpenError> {
     if !SAMPLE_RATES.contains(&sample_rate) {
         return Err(OpenError::unsupported(format_args!(

@@ -11,11 +11,14 @@ license = "MIT AND Zlib"
 repository.workspace = true
 
 [features]
-default = ["wav", "vorbis", "flac", "mp3", "wma"]
-wav = ["dep:symphonia", "symphonia/wav", "symphonia/pcm", "symphonia/adpcm"]
-vorbis = ["dep:symphonia", "symphonia/ogg", "symphonia/vorbis"]
-flac = ["dep:symphonia", "symphonia/flac"]
-mp3 = ["dep:symphonia", "symphonia/mp3", "symphonia/id3v2"]
+default = ["wav", "vorbis", "flac", "mp3", "wma", "aac", "alac", "aiff"]
+wav = ["symphonia/wav", "symphonia/pcm", "symphonia/adpcm"]
+vorbis = ["symphonia/ogg", "symphonia/vorbis"]
+flac = ["symphonia/flac"]
+mp3 = ["symphonia/mp3", "symphonia/id3v1", "symphonia/id3v2"]
+aac = ["symphonia/aac", "symphonia/isomp4", "symphonia/id3v2"]
+alac = ["symphonia/alac", "symphonia/isomp4"]
+aiff = ["symphonia/aiff", "symphonia/pcm", "symphonia/id3v2"]
 wma = []
 
 [dependencies]
