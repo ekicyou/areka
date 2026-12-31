@@ -4,12 +4,32 @@ use std::path::Path;
 
 use super::ends::{ContentEnd, Miss, PackageEnd};
 use super::judge::FailureWord;
-use super::procedure::{SKIPPED_FALLBACK, installed_line, skipped_line};
 
 /// 見出し 1 つに並べる行の上限。
 const MAX_LINES: usize = 8;
 /// 名前 1 つの字数の上限。
 const MAX_NAME_CHARS: usize = 40;
+
+/// 飛ばした同梱の行の後ろに添える 1 行。
+pub(super) const SKIPPED_FALLBACK: &str =
+    "入らなかったバルーンの代わりに、入っている別のバルーンが使われます。";
+
+/// 警告の「入った物」の 1 行。
+pub(super) fn installed_line(kind: &str, name: &str) -> String {
+    let kind = match kind {
+        "ghost" => "ゴースト",
+        "shell" => "シェル",
+        "balloon" => "バルーン",
+        "supplement" => "追加ファイル",
+        other => other,
+    };
+    format!("入った物: {kind} {name}")
+}
+
+/// 警告の「飛ばした同梱」の 1 行。
+pub(super) fn skipped_line(directory: &str, source: &str) -> String {
+    format!("入らなかったバルーン: {directory}（書庫に取り出し元 {source} が無かったため）")
+}
 
 /// パッケージの警告の画面に出す題名と本文。
 #[derive(Debug, Clone, PartialEq, Eq)]

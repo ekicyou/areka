@@ -257,8 +257,9 @@
 ## Implementation Notes
 
 - **この spec の外の問題（完了のときに起票する）**: SSP 2.9.53 は、書庫が 1 本だけの依頼でも、パッケージが一部だけ入ったときでも `OnInstallCompleteAll` を送る（`verification/ssp-measure.md` の `single-ghost`・`order`・`refused-head`）。areka は書庫が 2 本以上で全部入ったときだけ送る。合わせるなら、単体の書庫とパッケージを一緒に変える。
-- 単体の書庫の警告（`procedure.rs` の `skipped_notice`）は、`install.txt` の名前に混ざった NUL や改行をそのまま警告の画面へ渡す。NUL から後ろの行が消えるので、`areka-session/src/alert.rs` の `show_box` で制御文字を空白に替える直しを起票する（単体の文面を変えない決まりのため、この spec では直さない）。
+- 単体の書庫の警告（`procedure.rs` の `skipped_notice`）は、`install.txt` の名前に混ざった NUL や改行をそのまま警告の画面へ渡す。NUL から後ろの行が消えるので、`areka-session/src/alert.rs` の `show_box` で制御文字を空白に替える直しを起票する。利用条件の画面の題名（`content.rs` の `ask_terms`。パッケージの名前も入る）も同じ直しで見る（単体の文面を変えない決まりのため、この spec では直さない）。
 - 6.4 への申し送り: `bootghost` のフォルダが見つからないときは、`package_ghost` に `None` を渡す。値を渡すと、`startup_bootghost_skipped` と `package_ghost_not_found` の警告が 1 つの失敗で 2 回出る。
 - **この spec の外の問題（完了のときに起票する）**: 先に入れたシェルや追加のファイルが、後から入るゴーストの `refresh,1` で消えても、両方を入った物として知らせる。単体の書庫を同じ順に入れても同じで、パッケージでは順がフォルダ名で決まるので利用者が選べない。知らせ方を変えるなら、単体の書庫とパッケージを一緒に変える。
 - ワークツリーを作ったばかりだと `areka-session` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` が赤になる。先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を回す。
+- **完了のときの申し送り**: `install-live-target-hazards` の brief は、直す場所に `procedure.rs`・`judge.rs`・`overwrite.rs`・`desk.rs` だけを挙げている。照合から展開までは `install/content.rs` の `run_content` へ移ったので、brief に書き足す。
 - full suite: left to /kiro-complete
