@@ -477,6 +477,15 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 - ファイルの道を書いた例外表。道だけを書き換える。`with_default_guard_test.rs` は `alloc_idle_tests.rs` を areka-session の道へ、`alloc_talk_test_support.rs` を `talk_alloc_tests/` の道へ替え、件数 14 を保つ。
 - 本体の `src/` だけを歩く見張り。移したテストのファイルが範囲から出る。テストのファイルを読まない見張りなら変えない。テストのファイルも調べる見張りなら、歩く範囲に移した先のクレートを足す。
 
+テストのファイルも調べる見張りは次の 2 本である。判定と期待する値は変えず、範囲だけを足す（3.1）。
+
+| 見張り | 今の範囲 | 足すクレート |
+|---|---|---|
+| `readonly_body_tests.rs` の `engage_is_called_only_from_main_and_the_offline_dump` | areka・areka-session | areka-runtime・areka-placement・`log-capture-kit`・`sample-ghost-kit` |
+| `readme_body_tests.rs` の `only_the_os_port_spells_shell_execute` | areka・areka-runtime・areka-input・areka-session | areka-placement・`log-capture-kit`・`sample-ghost-kit` |
+
+足すクレートの `src/` に、見張りが違反とする綴りは今は無い。範囲は、ファイルを移した段で足す。段 0 の一覧でほかにも見つかったら、範囲を足さずに開発者へ報告する。
+
 **確保の組の段**（6.4・6.5）: `tools/test-all.ps1` の `$allocTalk` の名前と実行ファイルは変わらない。3 組を回す段の中で、テストのプロセスが終わった後に次を足す。
 
 - 終了コードが 0 で、記録に `^running [1-9]\d* tests?` に当たる行が無ければ、`$global:LASTEXITCODE = 1` にし、`no tests ran: <名前>` を出す。
@@ -564,13 +573,12 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 - 移すコミットでは `git mv` を使い、同じコミットの直しを `use` と宣言の行に限る。ファイルを分けるときは、行が多く残る側を `git mv` で移し、少ない側を新しいファイルにする（8.2）。
 - 段は積み重ねるだけで、1 本の spec・1 つの PR で着地する（8.3）。段の途中で止めるときは、その段のコミットを戻す。
 
-## Open Questions
+## 設計の話し合いで決めたこと
 
-どれも、下に書いた案で設計してある。
-
-1. **emo2 の取得の置き場**。4.1 は「使うクレートのうち最も下」（areka-session）、4.9 は「areka-session の `[dependencies]` に `sample-ghost-kit` を置かない」と決めている。4.3 が許す「今あるテスト専用のクレート」として、`sample-ghost-kit` に置く案にした。
-2. **`crate_source!` の 2 本のテスト**。4 つの木の外に在るが、areka-runtime へ移るテストがこのマクロを使うので、支えと一緒に areka-runtime へ移す案にした。対応表に行を足し、突き合わせでも読み替える。
-3. **本体の使われない定数**。`switch_cursor` が移ると、本体の生成物 `bindings.rs` の `IDC_CROSS`・`IDC_HELP` を使う所が無くなる。3.2 に従い、本番のファイルである `bindings.rs` と `crates/tool-bindings/src/areka.txt` は変えない案にした。`bindings` は使われない物の警告を止めてあるので、警告は増えない。
+1. **emo2 の取得の置き場**: `sample-ghost-kit` に置く。areka-session に置くと、`[dependencies]` に `sample-ghost-kit` が要り、4.9 に反する。
+2. **`crate_source!` の 2 本のテスト**: マクロと一緒に areka-runtime へ移す。対応表に行を足し、突き合わせでも読み替える。
+3. **本体の使われない定数**: `switch_cursor` が移ると、本体の生成物 `bindings.rs` の `IDC_CROSS`・`IDC_HELP` を使う所が無くなる。3.2 に従い、`bindings.rs` と `crates/tool-bindings/src/areka.txt` は変えない。`bindings` は使われない物の警告を止めてあるので、警告は増えない。
+4. **テストのソースも調べる見張りの 2 本**: 歩く範囲に移した先のクレートを足す（「見張りと確保の組の段」の表）。
 
 ## Supporting References
 
