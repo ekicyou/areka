@@ -11,6 +11,11 @@ pub(super) const WORDS: ColorWords = ColorWords {
         selected: (3, 3, 3),
         not_selected: (4, 4, 4),
     },
+    anchor: AnchorText {
+        selected: (5, 5, 5),
+        not_selected: (6, 6, 6),
+        visited: (7, 7, 7),
+    },
 };
 pub(super) const RED: Rgb = (255, 0, 0);
 

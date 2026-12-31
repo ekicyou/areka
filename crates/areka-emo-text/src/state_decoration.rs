@@ -511,15 +511,6 @@ impl ActorTextState {
                     quiet,
                 );
             }
-            Ok(Some(Note::AnchorColorAsDefault)) => {
-                self.warn_once(
-                    actor,
-                    tokens[0],
-                    &tokens[1..],
-                    "アンカーの色定義がまだ無い——default と同じ色を適用した",
-                    quiet,
-                );
-            }
             Ok(Some(Note::MarkerMethodFallback)) => {
                 self.warn_marker_method_once(actor, tokens[0], &tokens[1..], quiet);
             }

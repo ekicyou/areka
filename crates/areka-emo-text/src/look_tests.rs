@@ -185,6 +185,11 @@ fn a_balloon_definition_fills_each_readable_item() {
             not_selected: (9, 8, 7),
         }
     );
+    assert_eq!(
+        layers.anchor_text,
+        AnchorText::uniform((10, 20, 30)),
+        "定義の色を入れる前は既定の文字色"
+    );
 }
 
 /// フォント名の定義が無い（候補列が空）ときは正典の既定名へ落ちる。

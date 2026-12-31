@@ -25,7 +25,7 @@
 //! ## 本モジュールが知らないこと
 //!
 //! - **語が指す色**——`default`／`disable`／`default.cursor` 等が実際にどの色かは
-//!   2 層（既定・無効表示・選択肢文字色）を持つ側の領分で、[`ColorSpec::resolve`] は
+//!   2 層（既定・無効表示・選択肢とアンカーの文字色）を持つ側の領分で、[`ColorSpec::resolve`] は
 //!   渡された [`ColorWords`] から引くだけ。
 //! - **記録**——解析の失敗は理由として返すだけで、`warn!` を出すのは
 //!   キーと値を知っている呼び手（`\f` の状態機械）の担当。
@@ -46,11 +46,11 @@ pub enum ColorSpec {
     DefaultCursor,
     /// `default.cursornotselect`——非選択の選択肢の既定文字色。
     DefaultCursorNotSelect,
-    /// `default.anchor`——アンカーの既定文字色（現状は `Default` として扱う）。
+    /// `default.anchor`——選択中のアンカーの既定文字色。
     DefaultAnchor,
-    /// `default.anchornotselect`——非選択アンカーの既定文字色（同上）。
+    /// `default.anchornotselect`——非選択中のアンカーの既定文字色。
     DefaultAnchorNotSelect,
-    /// `default.anchorvisited`——訪問済みアンカーの既定文字色（同上）。
+    /// `default.anchorvisited`——訪問済みのアンカーの既定文字色。
     DefaultAnchorVisited,
 }
 
@@ -311,6 +311,17 @@ pub struct AnchorText {
     pub visited: Rgb,
 }
 
+impl AnchorText {
+    /// 3 つの状態とも同じ色。
+    pub fn uniform(color: Rgb) -> AnchorText {
+        AnchorText {
+            selected: color,
+            not_selected: color,
+            visited: color,
+        }
+    }
+}
+
 /// 色の語が引く色の一式。
 #[derive(Clone, Copy, Debug)]
 pub struct ColorWords {
@@ -320,20 +331,22 @@ pub struct ColorWords {
     pub disable: Rgb,
     /// 選択肢の語の色。
     pub cursor: CursorText,
+    /// アンカーの語の色。
+    pub anchor: AnchorText,
 }
 
 impl ColorSpec {
-    /// 語を色に決める。2 つ目は、アンカーの語を既定の色で代えたかどうか。
-    pub fn resolve(self, words: &ColorWords) -> (Rgb, bool) {
+    /// 語を色に決める。
+    pub fn resolve(self, words: &ColorWords) -> Rgb {
         match self {
-            ColorSpec::Rgb(r, g, b) => ((r, g, b), false),
-            ColorSpec::Default | ColorSpec::DefaultPlain => (words.default, false),
-            ColorSpec::Disable => (words.disable, false),
-            ColorSpec::DefaultCursor => (words.cursor.selected, false),
-            ColorSpec::DefaultCursorNotSelect => (words.cursor.not_selected, false),
-            ColorSpec::DefaultAnchor
-            | ColorSpec::DefaultAnchorNotSelect
-            | ColorSpec::DefaultAnchorVisited => (words.default, true),
+            ColorSpec::Rgb(r, g, b) => (r, g, b),
+            ColorSpec::Default | ColorSpec::DefaultPlain => words.default,
+            ColorSpec::Disable => words.disable,
+            ColorSpec::DefaultCursor => words.cursor.selected,
+            ColorSpec::DefaultCursorNotSelect => words.cursor.not_selected,
+            ColorSpec::DefaultAnchor => words.anchor.selected,
+            ColorSpec::DefaultAnchorNotSelect => words.anchor.not_selected,
+            ColorSpec::DefaultAnchorVisited => words.anchor.visited,
         }
     }
 }
@@ -394,8 +407,6 @@ pub enum MarkerSet {
     Done,
     /// 描画方法を `none` と同じ塗りへ縮退させた。
     MethodFallback,
-    /// アンカーの色の語を既定の色で代えた。
-    AnchorColorAsDefault,
 }
 
 /// 1 つの状態の印の上書き（`None` の項目は定義の値に従う）。
@@ -459,13 +470,8 @@ impl MarkerOverride {
         if text_only && item != MarkerItem::Font {
             return Err(REASON_TEXT_COLOR_WORD);
         }
-        let (color, anchor_as_default) = spec.resolve(words);
-        *slot = Some(color);
-        Ok(if anchor_as_default {
-            MarkerSet::AnchorColorAsDefault
-        } else {
-            MarkerSet::Done
-        })
+        *slot = Some(spec.resolve(words));
+        Ok(MarkerSet::Done)
     }
 }
 

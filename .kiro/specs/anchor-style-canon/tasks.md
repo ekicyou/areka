@@ -69,7 +69,7 @@
   - _Dispatch: mechanical — 形と口を設計が書いている_
   - _Requirements: 3.5, 3.7, 3.8, 8.3_
 
-- [ ] 3. 台本の指定をアンカーへ届ける
+- [x] 3. 台本の指定をアンカーへ届ける
 - [x] 3.1 `\f[anchor*]` を読んで場所の値として持ち、開いたアンカーへ写す
   - 今の見た目の状態と範囲が持つ上書きの型を、選択肢とアンカーの一式に替える。範囲を足すときは、種類によらず丸ごと写す。選択肢は、選択肢の側だけを読む。アンカーには、4.1 で状態を選ぶまで空の上書きを渡し、今の見た目を保つ
   - アンカーへの写しが空であることを見る先行 spec のテストは、写す形の期待値へ直す
@@ -84,7 +84,7 @@
   - _Dispatch: standard — 型の替わりが状態の 4 ファイルに及ぶ_
   - _Requirements: 1.1, 1.2, 1.3, 1.8, 1.9, 1.10, 1.11, 1.12, 1.13, 4.12, 5.5, 6.5, 6.6_
 
-- [ ] 3.2 アンカーの 3 つの色の語を、定義のアンカーの色につなぐ
+- [x] 3.2 アンカーの 3 つの色の語を、定義のアンカーの色につなぐ
   - `default.anchor`・`default.anchornotselect`・`default.anchorvisited` を、普通の文字・選択肢・アンカーのどの色のキーでも、同じ色に決める
   - 指定の無いバルーンでは、3 つとも普通の文字の既定の色にする
   - 普通の色で代えたという警告と、その知らせの種別を消す
@@ -168,3 +168,4 @@
 - 1.2: `before` は `target/choice-marker-pixels/before` の 408 枚。`b9f0d6ef9`（製品のコードは `d20c0058b` と同じ）で書いた。`cargo clean` で消え、変更の後のコードでは書き直せない。`after` を書く前に古い `after` フォルダを消す。場面の名前と台本は変えない。書き出しは `CHOICE_MARKER_PIXEL_OUT=after cargo test -p areka-emo-text --test choice_marker_pixels_test -- --ignored choice_marker_pixels_write`、比べは `choice_marker_pixels_compare`。
 - 2.2: 「Windows で測る値」の 1 と 2 は仮の答えどおりだった（描く側へ値を直に渡して測った）。台本から通した 1〜3 は 4.2 で測る。はみ出しは今も区間ごとに測るので、`viewbox_draw_render.rs` の「描くときと同じく区間ごとに集める」の注記は、3 を測るとき（4.2）に実態へ合わせる。`viewbox_draw_choice_hover_tests.rs` は 914 行になったので、3 状態の画素のテスト（6.1）は新しい兄弟ファイルに置く。
 - 2.4: `anchor_look.rs` の `color_or`・`is_unwritten` は、`choice.rs` の非公開の `color_or`・`color_unspecified` と同じ計算である。`choice.rs` を直す 4.1 で、`choice.rs` の側を消して `anchor_look.rs`（か `color.rs`）の物を使う（逆向きに引くと輪ができる）。`AnchorStyle::paint` の `originals` は、先頭に範囲の先頭の字の色を置く。
+- 3.2: アンカーの色の語を普通の色で代えるという古い説明が、`doc/compat-architecture.md`（§8・279 行の辺り）と `doc/ukadoc-coverage/ledger/sakura-script.toml`（4854 行の辺り）の 2 か所に残る。6.3 で両方を直す。`actor_attach.rs` の 169 行の辺りの注記「2 層（既定・無効表示・選択肢文字色）」にアンカーの色が抜けている。警告の名前を替えに同じファイルを触る 4.4 で直す。

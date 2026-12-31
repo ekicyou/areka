@@ -44,7 +44,7 @@ use std::sync::Arc;
 
 use crate::anchor_look::MarkerOverrides;
 use crate::color::{
-    ColorWords, CursorText, MarkerSet, REASON_VALUE_COUNT, mix_disabled, parse_color,
+    AnchorText, ColorWords, CursorText, MarkerSet, REASON_VALUE_COUNT, mix_disabled, parse_color,
 };
 
 /// 上下付き（語彙のみ・表示は変えない・後勝ちの排他なので enum で同時に 1 値）。
@@ -219,12 +219,13 @@ pub struct FontKey {
     pub italic: bool,
 }
 
-/// 既定・無効表示・選択肢文字色。
+/// 既定・無効表示・選択肢とアンカーの文字色。
 ///
 /// `\f[default]`／`\f[キー,default]` の戻し先が [`LookLayers::default`]、
 /// `\f[disable]`／`\f[キー,disable]` の戻し先が [`LookLayers::disable`]、
 /// `\f[color,default.cursor]`／`default.cursornotselect` が引く色が
-/// [`LookLayers::cursor_text`]。
+/// [`LookLayers::cursor_text`]、`\f[color,default.anchor]`／`default.anchornotselect`／
+/// `default.anchorvisited` が引く色が [`LookLayers::anchor_text`]。
 #[derive(Clone, Debug, PartialEq)]
 pub struct LookLayers {
     /// 既定の見た目（バルーン定義＋正典の既定）。
@@ -233,6 +234,8 @@ pub struct LookLayers {
     pub disable: TextLook,
     /// 選択肢の既定文字色（バルーン定義の選択中と非選択中の文字色）。
     pub cursor_text: CursorText,
+    /// アンカーの既定文字色（バルーン定義の選択中・非選択中・訪問済みの文字色）。
+    pub anchor_text: AnchorText,
 }
 
 impl LookLayers {
@@ -242,6 +245,7 @@ impl LookLayers {
             default: self.default.color,
             disable: self.disable.color,
             cursor: self.cursor_text,
+            anchor: self.anchor_text,
         }
     }
 
@@ -260,6 +264,9 @@ impl LookLayers {
     ///   1 件は `\f` と**同じ形のトークン列**（`[0]` がキー、`[1..]` が値の列）で、
     ///   `disable.font.bold,1` なら `["bold", "1"]`。項目を名指ししないので、読めるキーが
     ///   増えても本関数の形は変わらない。
+    ///
+    /// [`LookLayers::anchor_text`] は 3 つとも既定の文字色で返す。定義の色は
+    /// [`crate::draw::ResolvedFont::resolve_with_background`] が入れる。
     pub fn from_balloon(
         name_candidates: Vec<String>,
         height: f32,
@@ -298,6 +305,7 @@ impl LookLayers {
             disable_overrides,
         );
         LookLayers {
+            anchor_text: AnchorText::uniform(default.color),
             default,
             disable,
             cursor_text,
@@ -330,6 +338,7 @@ fn apply_overrides(
         default: layer.clone(),
         disable: layer.clone(),
         cursor_text,
+        anchor_text: AnchorText::uniform(layer.color),
     };
     for tokens in overrides {
         let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
@@ -516,10 +525,6 @@ pub enum Note {
     /// 語彙として受理するが**大きさは変えない**。
     /// 呼び手は `warn!` を 1 台詞に 1 度残す。
     StylesheetKeyword,
-    /// 色の値の `default.anchor`／`default.anchornotselect`／`default.anchorvisited`——
-    /// アンカーの色定義がまだ無いので **`default` と同じ色**を適用した。
-    /// 呼び手は `warn!` を 1 台詞に 1 度残す。本物のアンカー色を実装するときはこの腕を差し替える。
-    AnchorColorAsDefault,
     /// 印の描画方法のキー（`cursormethod`・`anchormethod` など 5 個）の、計算に背景の色が要る描画方法——
     /// 受け取って `none` と同じに塗る。呼び手は `warn!` を 1 台詞に 1 度残す。
     MarkerMethodFallback,
@@ -576,7 +581,7 @@ pub enum FontClass {
 }
 
 /// `\f` を使い捨ての見た目に適用し、受け取るだけのキーは `Ignored`、知らないキー・キーなしは
-/// `UnknownKey`。値の誤りと、他の `Ok`（`AnchorColorAsDefault` を含む）は診ない（None）。
+/// `UnknownKey`。値の誤りと、他の `Ok` は診ない（None）。
 /// `check_script` と strict の再生が同じ物差しで引く。
 pub fn classify_font_tag(args: &[String]) -> Option<FontClass> {
     let layers = LookLayers::default();
@@ -756,7 +761,6 @@ pub fn apply_font_tag(
         return match result {
             Ok(MarkerSet::Done) => Ok(None),
             Ok(MarkerSet::MethodFallback) => Ok(Some(Note::MarkerMethodFallback)),
-            Ok(MarkerSet::AnchorColorAsDefault) => Ok(Some(Note::AnchorColorAsDefault)),
             Err(reason) => Err(issue(key, values, reason)),
         };
     }
@@ -903,8 +907,7 @@ fn apply_height(
 /// `\f[color,…]`——文字色だけを動かす。
 ///
 /// 書式の解析は [`crate::color::parse_color`] の唯一の担当で、語から色への
-/// 解決は [`crate::color::ColorSpec::resolve`] が持つ。アンカー 3 語はアンカーの色定義がまだ無いので既定層へ
-/// 落とし、呼び手が warn を残せるよう印を返す。
+/// 解決は [`crate::color::ColorSpec::resolve`] が持つ。
 fn apply_color(
     current: &mut TextLook,
     layers: &LookLayers,
@@ -912,9 +915,8 @@ fn apply_color(
     values: &[&str],
 ) -> Result<Option<Note>, FontTagIssue> {
     let spec = parse_color(values).map_err(|error| issue(key, values, error.reason))?;
-    let (color, anchor_as_default) = spec.resolve(&layers.words());
-    current.color = color;
-    Ok(anchor_as_default.then_some(Note::AnchorColorAsDefault))
+    current.color = spec.resolve(&layers.words());
+    Ok(None)
 }
 
 /// `\f[name,…]`——フォント名の候補列だけを動かす。
