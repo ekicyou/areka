@@ -3,10 +3,12 @@
 //!
 //! # 責務
 //! - [`Shiori3Client::get`] — 応答を要するイベント。前半（`encode_for`）→ `send_request`
-//!   → 後半（`parse_for`）を結線し、200 は `Some(Value)`／204 は `None`／400・500・
-//!   `ErrorLevel` は `Err(RequestError::Shiori)` を返す。
+//!   → 後半（`parse_for`）を結線し、200 は `Some(Value)`／204 は `None`／400・500 は
+//!   `Err(RequestError::Shiori)` を返す。`ErrorLevel` つきは、204 を除く 200 番台に値が在れば
+//!   値を返して記録を 1 行書き（初めての中身は警告）、ほかは `Err` にする。
 //! - [`Shiori3Client::notify`] — 片道イベント。前半だけを通して**同期 `request()` 往復**で
-//!   送出し、返却 response（例 204）を破棄して `Ok(())` を返す（片道 IPC 化しない）。
+//!   送出し、返却 response（例 204）は `ErrorLevel` だけを
+//!   読んで記録し、ほかは捨てて `Ok(())` を返す（片道 IPC 化しない）。
 //!
 //! # 文字コードの交渉
 //! 交渉の判断は 1 往復の前半 `encode_for`（現在の文字コードで符号化し置換を記録）と
@@ -36,14 +38,14 @@
 //!
 //! # 失敗経路のログ規律
 //! 失敗は握り潰さず必ず `Err(RequestError::..)` として surface する。transport／parse の
-//! 失敗で `unwrap()`／`panic!` しない。SHIORI エラー応答（400/500/ErrorLevel）も panic せず
-//! `Err(RequestError::Shiori(..))` を返す。
+//! 失敗で `unwrap()`／`panic!` しない。SHIORI エラー応答（400・500 と、値を使わない
+//! `ErrorLevel` つき）も panic せず `Err(RequestError::Shiori(..))` を返す。
 
 use std::time::Duration;
 
 use areka_shiori_host_ipc::MsgTag;
 
-use crate::charset::CharsetNegotiator;
+use crate::charset::{CharsetNegotiator, warn_then_debug};
 use crate::error::{RequestError, ShioriError};
 use crate::parent_window::{ParentMessageWindow, SendError};
 use crate::process_host::request_timeout_from_env;
@@ -75,7 +77,8 @@ pub struct CarriedReply {
 /// host-32 SHIORI 出口 API（downstream `kanade` が消費）。
 ///
 /// 「イベント→Value」の単一 request 出口 API であり、codec / wire / HGLOBAL の内部型を露出
-/// しない。GET＝応答待ち・NOTIFY＝投げきり（同期往復・応答破棄）。
+/// しない。GET＝応答待ち・NOTIFY＝投げきり（同期往復・応答は
+/// `ErrorLevel` だけを読んで記録し、ほかは捨てる）。
 ///
 /// # 借用と `!Send`
 /// `&'a ParentMessageWindow` を借用する。窓は `!Send` ゆえ client も `!Send`（専用スレッド駆動
@@ -157,7 +160,8 @@ impl<'a> Shiori3Client<'a> {
     /// `parse_response` を結線する。結果は [`map_get_result`] の意味論に従い:
     /// - 200（＋その他の非エラー status）→ `Ok(Some(Value))`／Value 欠落なら `Ok(None)`
     /// - 204 → `Ok(None)`（成功・スクリプト無し）
-    /// - 400 / 500 / `ErrorLevel` あり → `Err(RequestError::Shiori(ShioriError::Status{..}))`
+    /// - 400 / 500、値を使わない `ErrorLevel` つき → `Err(RequestError::Shiori(ShioriError::Status{..}))`
+    /// - 値の在る 200 番台（204 を除く）の `ErrorLevel` つき → 値を返し、記録を 1 行書く
     /// - 311 / 312 等の許容 status → `Ok(value)`（drop せず区別可能）
     ///
     /// `status` は `Status` ヘッダの wire 値（`None`⇒行を出さない）であり、codec へ verbatim に透過する
@@ -168,7 +172,7 @@ impl<'a> Shiori3Client<'a> {
     /// - transport 送出失敗（helper 応答不能）→ [`RequestError::Ipc`]
     /// - 未ハンドシェイク → [`RequestError::Handshake`]（構造上通常起きない）
     /// - malformed 応答 → [`RequestError::Shiori`]（`ShioriError::Parse`）
-    /// - SHIORI エラー応答（400/500/ErrorLevel）→ [`RequestError::Shiori`]（`ShioriError::Status`）
+    /// - SHIORI エラー応答（400・500 と、値を使わない `ErrorLevel` つき）→ [`RequestError::Shiori`]（`ShioriError::Status`）
     pub fn get(
         &mut self,
         id: &str,
@@ -246,11 +250,11 @@ impl<'a> Shiori3Client<'a> {
         Ok(Some(parsed))
     }
 
-    /// 片道イベントを送る（同期 `request()` 往復・応答破棄）。
+    /// 片道イベントを送る（同期 `request()` 往復・応答は `ErrorLevel` だけを読んで記録し、ほかは捨てる）。
     ///
     /// NOTIFY も GET と同一の `send_request(Request, ..)` 同期往復で送出する（**片道 IPC 化しない**）。DLL は NOTIFY でも常に response（例 204）を返し、その応答 HGLOBAL の caller-free は
-    /// helper 側で処理済ゆえ、本 API は bytes を受け取って**破棄**するだけでよい（解析も surface も
-    /// しない）。片道化すると応答 HGLOBAL の解放漏れを招くため、GET と同一契約に統一する。
+    /// helper 側で処理済ゆえ、本 API は `ErrorLevel` だけを読んで記録し、ほかは捨てる（成否と文字コードには
+    /// 使わない）。片道化すると応答 HGLOBAL の解放漏れを招くため、GET と同一契約に統一する。
     ///
     /// `status` は GET と同じく `Status` ヘッダの wire 値を codec へ verbatim に透過する（中身は解釈しない・
     /// `None`⇒行を出さない）。
@@ -269,7 +273,7 @@ impl<'a> Shiori3Client<'a> {
     }
 
     /// [`Shiori3Client::notify`] の追加のヘッダつき版。
-    /// 応答は `notify` と同じく破棄する。
+    /// 応答は `notify` と同じく、`ErrorLevel` だけを読んで記録し、ほかは捨てる。
     ///
     /// # Errors
     /// [`Shiori3Client::notify`] と同じ。
@@ -287,12 +291,12 @@ impl<'a> Shiori3Client<'a> {
         let Some(bytes) = encode_for(self.version, self.negotiator, &req, self.is_resource) else {
             return Ok(());
         };
-        let _discarded = self
+        let resp = self
             .window
             .send_request(MsgTag::Request, &bytes, timeout)
             .map_err(map_send_error)?;
-        // 返却 response（例 204）は破棄する。片道イベントの応答は採用の根拠に用いないため、
-        // 1 往復の後半をここでは通らない。
+        // 片道イベントの応答は採用の根拠に用いないため、1 往復の後半をここでは通らない。
+        warn_notify_error_level(self.version, self.negotiator, &req, &resp, self.is_resource);
         Ok(())
     }
 
@@ -302,8 +306,8 @@ impl<'a> Shiori3Client<'a> {
     /// 読めない応答は警告を 1 行書いて成功として扱う。
     ///
     /// # Errors
-    /// transport 失敗は [`Shiori3Client::get`] と同じ。400 番台・500 番台・`ErrorLevel` つきの応答は
-    /// [`RequestError::Shiori`]（`ShioriError::Status`）。
+    /// transport 失敗は [`Shiori3Client::get`] と同じ。400 番台・500 番台と、値を使わない `ErrorLevel` つきの
+    /// 応答は [`RequestError::Shiori`]（`ShioriError::Status`）。GET なら値を使う応答は成功にする。
     pub fn notify_reading_status_with_headers(
         &mut self,
         id: &str,
@@ -374,6 +378,7 @@ fn encode_for(
 ///
 /// **GET だけが呼ぶ**（片道イベントの応答からは採用しない）。記録は `map_get_result`
 /// より前に行う——応答の status が 204／400／500 であっても `Charset` ヘッダは採用対象である。
+/// `ErrorLevel` つきで値を使う応答には、記録を 1 行書く（初めての中身は警告）。
 /// `note_response` が記録する文字コード名は「採用後の現在値」であり、
 /// 読み手が実際に復号に使った文字コードと一致する。2.x の値の見出しは要求の種類と資源の印で選ぶ。
 /// 読めない応答は長さと 1 行目（先頭 80 バイトまで）を `error!` で書いてから返す
@@ -401,6 +406,7 @@ fn parse_for(
             );
         })?;
     negotiator.note_response(parsed.charset_header.as_deref(), parsed.decode_had_errors);
+    warn_kept_value(negotiator, req, &parsed);
     Ok(parsed)
 }
 
@@ -433,25 +439,33 @@ fn first_line_of(resp: &[u8]) -> std::borrow::Cow<'_, str> {
 
 /// 他のゴーストへの NOTIFY の応答の状態を判定する。
 ///
-/// 400 番台・500 番台・`ErrorLevel` つきを状態の番号つきのエラーにし、ほかは成功にする。
+/// 400 番台・500 番台と、値を使わない（[`keeps_value`] でない）`ErrorLevel` つきを
+/// 状態の番号つきのエラーにし、ほかは成功にする。
+/// 値を使う `ErrorLevel` つきの応答は、記録を 1 行書く（初めての中身は警告）。
 /// 交渉の状態は読むだけで採らない。読めない応答は `other_ghost_notify_unreadable` を
 /// 警告で 1 行書いて `Ok(())` にする。
 fn read_notify_status(
     version: ShioriVersion,
-    negotiator: &CharsetNegotiator,
+    negotiator: &mut CharsetNegotiator,
     req: &ShioriRequest<'_>,
     resp: &[u8],
     is_resource: bool,
 ) -> Result<(), RequestError> {
     match parse_by_version(version, negotiator, req, resp, is_resource) {
-        Ok(parsed) if (400..600).contains(&parsed.status) || parsed.error_level.is_some() => {
+        Ok(parsed)
+            if (400..600).contains(&parsed.status)
+                || (parsed.error_level.is_some() && !keeps_value(&parsed)) =>
+        {
             Err(RequestError::Shiori(ShioriError::Status {
                 status: parsed.status,
                 error_level: parsed.error_level,
                 error_description: parsed.error_description,
             }))
         }
-        Ok(_) => Ok(()),
+        Ok(parsed) => {
+            warn_kept_value(negotiator, req, &parsed);
+            Ok(())
+        }
         Err(ShioriError::Parse) => {
             tracing::warn!(
                 target: "areka-shiori-host",
@@ -496,20 +510,77 @@ fn map_send_error(err: SendError) -> RequestError {
     }
 }
 
+/// `ErrorLevel` が付いていても値を使う応答か（204 を除く 200 番台で、値の見出しが在る）。
+fn keeps_value(parsed: &ParsedResponse) -> bool {
+    (200..300).contains(&parsed.status) && parsed.status != 204 && parsed.value.is_some()
+}
+
+/// `ErrorLevel` が付いていても値を使う応答を 1 行記録する（当たらない応答では何もしない）。
+fn warn_kept_value(
+    negotiator: &mut CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    parsed: &ParsedResponse,
+) {
+    if keeps_value(parsed) {
+        record_error_level(negotiator, req, parsed);
+    }
+}
+
+/// ふつうの NOTIFY の応答に `ErrorLevel` が在れば 1 行記録する（成否も文字コードも変えない）。
+fn warn_notify_error_level(
+    version: ShioriVersion,
+    negotiator: &mut CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    resp: &[u8],
+    is_resource: bool,
+) {
+    if let Ok(parsed) = parse_by_version(version, negotiator, req, resp, is_resource) {
+        record_error_level(negotiator, req, &parsed);
+    }
+}
+
+/// 応答の `ErrorLevel` を 1 行記録する（無ければ何もしない。同じ接続での同じ中身は DEBUG）。
+fn record_error_level(
+    negotiator: &mut CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    parsed: &ParsedResponse,
+) {
+    let Some(level) = parsed.error_level.as_deref() else {
+        return;
+    };
+    let description = parsed.error_description.as_deref();
+    warn_then_debug!(
+        target: "areka-shiori-host",
+        negotiator.first_error_level(req.id, level, description),
+        event = "shiori_reply_with_error_level",
+        method = match req.method {
+            Method::Get => "GET",
+            Method::Notify => "NOTIFY",
+        },
+        id = req.id,
+        status = parsed.status,
+        error_level = ?level,
+        error_description = description.map(tracing::field::debug),
+        "SHIORI の応答に ErrorLevel が付いている"
+    );
+}
+
 /// [`ParsedResponse`] を GET の結果 `Result<Option<String>, RequestError>` へ写す純関数。
 ///
 /// 意味論（順序が load-bearing）:
-/// 1. **エラー条件を先に判定**: `status == 400 || status == 500 || error_level.is_some()` なら
-///    [`RequestError::Shiori`]（`ShioriError::Status{..}`）。400/500/`ErrorLevel` は SHIORI エラーで
-///    あり区別保持する。`error_level` を先に見るのは、200 でも `ErrorLevel` 付きなら
-///    エラーとして扱うため。
+/// 1. **エラー条件を先に判定**: 400・500 と、値を使わない（[`keeps_value`] でない）
+///    `ErrorLevel` つきは [`RequestError::Shiori`]（`ShioriError::Status{..}`）。204 より先に見るのは、
+///    `ErrorLevel` の付いた 204 を黙って成功にしないため。
 /// 2. `status == 204` → `Ok(None)`（成功・スクリプト無し）。
 /// 3. それ以外（200・311・312・その他の許容 status）→ `Ok(parsed.value)`（200→Some(Value) or None・
 ///    311・312 は drop せず区別可能）。
 ///
 /// 窓に依存しない純関数ゆえ単体テスト可能。
 fn map_get_result(parsed: ParsedResponse) -> Result<Option<String>, RequestError> {
-    if parsed.status == 400 || parsed.status == 500 || parsed.error_level.is_some() {
+    if parsed.status == 400
+        || parsed.status == 500
+        || (parsed.error_level.is_some() && !keeps_value(&parsed))
+    {
         return Err(RequestError::Shiori(ShioriError::Status {
             status: parsed.status,
             error_level: parsed.error_level,
@@ -539,6 +610,10 @@ fn carried_reply(mut parsed: ParsedResponse) -> CarriedReply {
         result: map_get_reply(parsed),
     }
 }
+
+#[cfg(test)]
+#[path = "client_error_level_tests.rs"]
+mod error_level_tests;
 
 #[cfg(test)]
 #[path = "client_shiori2_tests.rs"]
