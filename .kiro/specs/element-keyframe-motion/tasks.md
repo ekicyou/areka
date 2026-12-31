@@ -103,7 +103,7 @@
   - _Dispatch: standard — 値の種類ごとの写し方を組む_
   - _Requirements: 1.4, 3.4, 15.2, 15.3_
 
-- [ ] 4.3 動き 1 つを時刻まで進め、今の値・当て具合・次に変わる時刻を答えさせる
+- [x] 4.3 動き 1 つを時刻まで進め、今の値・当て具合・次に変わる時刻を答えさせる
   - 値を当てていない間は「無し」を返す。2 つの実行系に分けた動きは 1 つの答えにまとめ、次に変わる時刻は早い方を採る
   - `fill-mode` 4 つ × `delay` の間・`iteration-delay` の間・終わった後の値を、文法 2 章の表と突き合わせる。負の `delay` も確かめる
   - 飛び飛びに刻んでも毎フレーム刻んでも同じ値になることと、範囲で書いた間が 2 つの実行系で揃うことを確かめる
@@ -504,3 +504,4 @@
 - 3.2: `KeyframeTrack` は dola に無いので、2 つの口を比べるテストは足していない（`text-reveal-keyframe` が受け持つ）。`crates/wintf/src/ecs/dola/mod.rs` の `tick_dola_animators` の説明は「途中なら旗を立てる」のままで、値の変わらない区間では古い。wintf に触る 10.9 で一緒に直す
 - 4.1: `stack` は `clipping` と `image` に `add` が来ても `replace` と同じに答える。横と縦の振り分けは呼び手が行う。当て具合 1 の `replace` も `under + (value - under)` で求めるので、2 進で割り切れない値のテストは許容差で比べる
 - 4.2: `mod playback` の `expect(dead_code)` は、台帳（6.x）が最初の呼び手を足したら外す。`Playback::start` は `image` に `NotYetUsable` を返すので、台帳は先に `accepts` を尋ねる（まとまりと表示したサーフェスの `image` は「使えない」が正しい）
+- 4.3: `Playback::sample` は `image` の値に `unreachable!` を置いている（`start` が先に断るため）。`image` を使えるようにする後の仕様は、ここも直す

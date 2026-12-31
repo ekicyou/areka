@@ -1,6 +1,5 @@
 use dola::runtime::{
-    EvaluatedValue, FillMode, IterationCount, IterationDelay, KeyframeSample, NextChange,
-    SampleValue,
+    EvaluatedValue, FillMode, IterationCount, IterationDelay, KeyframeSample, SampleValue,
 };
 use dola::{TimeDelta, TimeScale, TimeSpan};
 
@@ -8,10 +7,10 @@ use super::*;
 use crate::keyframe::{Axes, ElementKey};
 use crate::motion::test_support::Scene;
 
-const NOW: TimePoint = TimePoint::from_ticks(50_000_000);
+pub(super) const NOW: TimePoint = TimePoint::from_ticks(50_000_000);
 
 /// 定義 1 つを当てた element の参照。`options` は element の行の続き。
-fn applied(rows: &str, options: &str) -> AppliedKeyframe {
+pub(super) fn applied(rows: &str, options: &str) -> AppliedKeyframe {
     let text = format!(
         "keyframe.動き\n{{\n{rows}\n}}\n\
          surface0\n{{\nelement0,overlay,body.png,0,0,--keyframe,動き{options}\n}}\n"

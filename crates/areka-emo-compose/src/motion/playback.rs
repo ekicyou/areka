@@ -1,7 +1,8 @@
 //! キーフレームの動き 1 つの再生。
 
 use dola::runtime::{
-    DolaRuntime, KeyframePoint, KeyframeRejection, KeyframeRequest, PointValue, RuntimeError,
+    DolaRuntime, EvaluatedValue, KeyframePoint, KeyframeRejection, KeyframeRequest, KeyframeSample,
+    NextChange, PointValue, RuntimeError, SampleValue,
 };
 use dola::{DynamicValue, EasingFunction, TimePoint};
 
@@ -18,6 +19,16 @@ pub(crate) struct Playback {
     tracks: Vec<DolaRuntime>,
     target: KeyframeTarget,
     composition: Composition,
+}
+
+/// 今の値。
+///
+/// `rows` は、位置なら横・縦の [px, em, 割合, 0]（1 軸の名前は 1 行目）、切り抜きなら
+/// px・割合の [左, 上, 右, 下]、ほかは 1 行目の頭から 1 つか、横・縦の 2 つ。残りは 0。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sampled {
+    pub rows: [[f64; 4]; 2],
+    pub weight: f64,
 }
 
 impl Playback {
@@ -40,6 +51,47 @@ impl Playback {
                 .collect::<Result<_, _>>()?,
             target: def.target.clone(),
             composition: def.composition,
+        })
+    }
+
+    /// `now` まで進める。
+    pub fn tick(&mut self, now: TimePoint) {
+        for track in &mut self.tracks {
+            track.tick(now);
+        }
+    }
+
+    /// 最後に進めた時刻の値。当てていなければ `None`。
+    pub fn sample(&self) -> Option<Sampled> {
+        let mut sampled = Sampled {
+            rows: [[0.0; 4]; 2],
+            weight: 0.0,
+        };
+        for (row, track) in sampled.rows.iter_mut().zip(&self.tracks) {
+            let Some(EvaluatedValue::Keyframe(KeyframeSample::Applied { value, weight })) =
+                track.value(VARIABLE)
+            else {
+                return None;
+            };
+            match value {
+                SampleValue::Scalar(value) => row[0] = *value,
+                SampleValue::Pair(value) => row[..2].copy_from_slice(value),
+                SampleValue::Quad(value) => *row = *value,
+                SampleValue::Discrete(_) => unreachable!("image の動きは始められない"),
+            }
+            sampled.weight = *weight;
+        }
+        Some(sampled)
+    }
+
+    /// 最後に進めた時刻の後で、次に値か状態が変わる時刻。
+    pub fn next_change(&self) -> NextChange {
+        use NextChange::{At, EveryFrame, Never};
+        let tracks = self.tracks.iter().map(DolaRuntime::next_change);
+        tracks.fold(Never, |earliest, next| match (earliest, next) {
+            (EveryFrame, _) | (_, EveryFrame) => EveryFrame,
+            (At(a), At(b)) => At(a.min(b)),
+            (Never, other) | (other, Never) => other,
         })
     }
 }
@@ -123,3 +175,7 @@ fn fault(error: RuntimeError) -> MotionFault {
 #[cfg(test)]
 #[path = "playback_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "playback_sample_tests.rs"]
+mod sample_tests;
