@@ -1,7 +1,7 @@
 {
   "feature_name": "install-package-type",
   "created_at": "2026-12-23T10:40:04Z",
-  "updated_at": "2026-12-31T22:32:44Z",
+  "updated_at": "2026-12-31T23:11:38Z",
   "language": "ja",
   "phase": "completed",
   "approvals": {
@@ -19,7 +19,8 @@
     },
     "implementation": {
       "completed": true,
-      "completed_at": "2026-12-31T22:32:44Z"
+      "completed_at": "2026-12-31T22:32:44Z",
+      "full_test": { "passed_at": "2026-12-31T23:11:38Z", "commit": "ef56526b574ecd516da1a9098265003e38cfa199" }
     }
   },
   "ready_for_implementation": true
