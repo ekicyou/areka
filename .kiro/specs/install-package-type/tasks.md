@@ -30,7 +30,7 @@
   - _Requirements: 8.1, 8.2_
 
 - [ ] 2. 書庫を開き、中身へ分ける
-- [ ] 2.1 パッケージの `install.txt` を読む
+- [x] 2.1 パッケージの `install.txt` を読む
   - 種別が `package` かを先に見分け、`charset`・`type`・`name`・`bootghost` だけを読む。`directory` は求めない
   - `name` が無いか空なら断る。ほかのキー（`directory`・`accept`・`refresh` を含む）は、読み飛ばしたキーとして値に残す
   - 使うキーの一覧の上に、`bootghost` の ukadoc の URL の行を書く

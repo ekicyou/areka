@@ -89,6 +89,10 @@ const KNOWN_KEYS: &[&str] = &[
     "refreshundeletemask",
 ];
 
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_install.html#bootghost_2c_30c7_30a3_30ec_30af_30c8_30ea_540d:1
+/// パッケージの `install.txt` で使うキー。ほかは読み飛ばす。
+const PACKAGE_KEYS: &[&str] = &["charset", "type", "name", "bootghost"];
+
 /// アーカイブの種別。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InstallKind {
@@ -143,6 +147,15 @@ pub struct InstallManifest {
     pub warnings: Vec<ManifestWarning>,
 }
 
+/// パッケージ（`type,package`）の `install.txt` の解釈の結果。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageManifest {
+    pub name: String,
+    /// `bootghost` の値。空値は `None`。
+    pub bootghost: Option<String>,
+    pub warnings: Vec<ManifestWarning>,
+}
+
 /// 最上位の `install.txt` を 1 つ選ぶ。
 ///
 /// 最上位＝階層が 1 つのファイルのエントリ。[`EntryName::path`] は区切りを正規化
@@ -193,8 +206,7 @@ fn top_level_names(entries: &[EntryName]) -> Vec<String> {
 
 /// `install.txt` の中身を解釈する。
 pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<InstallManifest, RefuseReason> {
-    // 文字コードの判定は既存層に任せる。`charset` 行が無ければ ANSI 既定。
-    let keys = lowercased_keys(&decode(bytes, DefaultEncoding::Ansi));
+    let keys = read_keys(bytes);
     let mut warnings = Vec::new();
 
     // 拒否は「本体を置けない」ものだけ。種別 → `name` → `directory` の順で、
@@ -230,6 +242,37 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<InstallManifest, RefuseReas
         companions,
         warnings,
     })
+}
+
+/// `install.txt` が `type,package` かを返す。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn is_package(bytes: &[u8]) -> bool {
+    non_empty(&read_keys(bytes), "type").as_deref() == Some("package")
+}
+
+/// パッケージの `install.txt` の中身を解釈する。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn parse_package(bytes: &[u8]) -> Result<PackageManifest, RefuseReason> {
+    let keys = read_keys(bytes);
+    let name = required(&keys, "name")?;
+    let warnings = keys
+        .keys()
+        .filter(|key| !PACKAGE_KEYS.contains(&key.as_str()))
+        .map(|key| ManifestWarning::IgnoredKey {
+            key: bounded_value(key),
+        })
+        .collect();
+    Ok(PackageManifest {
+        name,
+        bootghost: non_empty(&keys, "bootghost"),
+        warnings,
+    })
+}
+
+/// `install.txt` のバイト列をキーと値にする。
+fn read_keys(bytes: &[u8]) -> BTreeMap<String, String> {
+    // 文字コードの判定は既存層に任せる。`charset` 行が無ければ ANSI 既定。
+    lowercased_keys(&decode(bytes, DefaultEncoding::Ansi))
 }
 
 /// 既存層の結果をキーだけ ASCII 小文字化して写し直す。
@@ -551,3 +594,7 @@ fn read_source_directory(
 #[cfg(test)]
 #[path = "manifest_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "package_manifest_tests.rs"]
+mod package_tests;
