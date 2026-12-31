@@ -9,14 +9,14 @@ use ::symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, Audio
 use ::symphonia::core::errors::Error;
 use ::symphonia::core::formats::probe::Hint;
 use ::symphonia::core::formats::well_known::{
-    FORMAT_ID_FLAC, FORMAT_ID_ISOMP4, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
+    FORMAT_ID_ADTS, FORMAT_ID_FLAC, FORMAT_ID_ISOMP4, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
 };
 use ::symphonia::core::formats::{
     FormatId, FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType,
 };
 use ::symphonia::core::io::{MediaSource, MediaSourceStream};
 use ::symphonia::core::meta::MetadataOptions;
-use ::symphonia::core::units::{Duration, Timestamp};
+use ::symphonia::core::units::{Duration, TimeBase, Timestamp};
 use ::symphonia::default::{get_codecs, get_probe};
 
 use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo, check_format};
@@ -73,10 +73,12 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
     let fact_frames = read_fact(&mut file);
     let mut format = probe(&file)?;
     let loop_tags = read_loop_tags(&mut *format);
+    let itunes_gap_tag = raw_tag(&mut *format, "com.apple.iTunes:iTunSMPB");
 
     let (track, params) = audio_track(&*format)?;
     let format_id = format.format_info().format;
-    let sample_rate = if format_id == FORMAT_ID_ISOMP4 && params.codec == CODEC_ID_AAC {
+    let is_mp4 = format_id == FORMAT_ID_ISOMP4;
+    let sample_rate = if is_mp4 && params.codec == CODEC_ID_AAC {
         mp4_aac_rate(params)?
     } else {
         params.sample_rate.unwrap_or(0)
@@ -105,6 +107,25 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         length = length
             .and_then(|end| i64::try_from(end).ok()?.checked_sub(origin))
             .and_then(|frames| u64::try_from(frames).ok());
+    } else if format_id == FORMAT_ID_ADTS {
+        // 平均の枠の大きさから出した見積もりである。
+        length = None;
+    } else if is_mp4 {
+        if track.time_base != TimeBase::try_from_recip(sample_rate) {
+            return Err(OpenError::unsupported(
+                "the time scale is not the sample rate",
+            ));
+        }
+        // 断片に分けた MP4 は、ヘッダーの長さが 0 である。
+        let is_fragmented = format.media_info().duration == Some(Duration::ZERO);
+        length = track.duration.map(Duration::get).filter(|_| !is_fragmented);
+        if let Some((before, frames)) = itunes_gap_tag
+            .zip(length)
+            .and_then(|(value, end)| itunes_gap(&value, end))
+        {
+            origin = before;
+            length = Some(frames);
+        }
     }
     let seek_rule = seek_rule(track, format_id, block_frames, length);
 
@@ -275,20 +296,37 @@ fn without_block_padding(frames: u64, block_frames: u64, fact: Option<u64>) -> u
         .unwrap_or(frames)
 }
 
-fn read_loop_tags(format: &mut dyn FormatReader) -> Option<LoopTags> {
+fn raw_tag(format: &mut dyn FormatReader, name: &str) -> Option<String> {
     let mut metadata = format.metadata();
     let tags = &metadata.skip_to_latest()?.media.tags;
-    let value = |name: &str| {
-        tags.iter()
-            .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))
-            .and_then(|tag| tag.raw.value.to_string().trim().parse().ok())
-    };
+    let tag = tags
+        .iter()
+        .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))?;
+    Some(tag.raw.value.to_string())
+}
+
+fn read_loop_tags(format: &mut dyn FormatReader) -> Option<LoopTags> {
+    let mut value = |name| raw_tag(format, name)?.trim().parse().ok();
     let tags = LoopTags {
         start: value("LOOPSTART"),
         length: value("LOOPLENGTH"),
         end: value("LOOPEND"),
     };
     tags.start.or(tags.length).or(tags.end).map(|_| tags)
+}
+
+/// `iTunSMPB` の、前の余分と、余分を除いた長さ。ファイルの長さと合うときだけ返す。
+fn itunes_gap(value: &str, end: u64) -> Option<(i64, u64)> {
+    let mut fields = value
+        .split_whitespace()
+        .skip(1)
+        .map(|field| u64::from_str_radix(field, 16).ok());
+    let mut next = || fields.next().flatten();
+    let (before, after, frames) = (next()?, next()?, next()?);
+    let rest = end.checked_sub(before.checked_add(frames)?)?;
+    // 最後の枠の長さを縮めて書くエンコーダーでは、後ろの余分の一部しかファイルに残らない。
+    let fits = frames > 0 && rest <= after;
+    fits.then_some((i64::try_from(before).ok()?, frames))
 }
 
 fn seek_rule(

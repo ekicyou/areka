@@ -4,7 +4,9 @@ use std::path::Path;
 
 use temp_path_kit::TempPath;
 
+use super::super::tests::tone_levels;
 use super::super::{OpenError, Reader, open};
+use super::itunes_gap;
 use crate::types::FailureKind;
 
 const AAC: bool = cfg!(feature = "aac");
@@ -52,6 +54,26 @@ pub(in crate::reader) fn edit_box(
     file
 }
 
+fn mp4_box(kind: &[u8; 4], content: &[&[u8]]) -> Vec<u8> {
+    let content = content.concat();
+    let size = (content.len() + 8) as u32;
+    [size.to_be_bytes().as_slice(), kind, &content].concat()
+}
+
+/// `tone.m4a` の曲のタグに、iTunes の自由な名前の項目を足す。
+fn with_itunes_tag(name: &str, value: &str) -> Vec<u8> {
+    let tag = mp4_box(
+        b"----",
+        &[
+            &mp4_box(b"mean", &[&[0; 4], b"com.apple.iTunes"]),
+            &mp4_box(b"name", &[&[0; 4], name.as_bytes()]),
+            &mp4_box(b"data", &[b"\0\0\0\x01\0\0\0\0", value.as_bytes()]),
+        ],
+    );
+    let path = [b"moov", b"udta", b"meta", b"ilst"];
+    edit_box("tone.m4a", &path, |ilst| ilst.extend(tag))
+}
+
 /// 1 か所だけに在る並びを、同じ長さの並びに替える。
 pub(in crate::reader) fn replace_once(bytes: &mut [u8], from: &[u8], to: &[u8]) {
     let places: Vec<usize> = (0..bytes.len())
@@ -72,6 +94,12 @@ fn put(bytes: &mut [u8], name: &[u8; 4], offset: usize, value: &[u8]) {
 
 fn with_moov_text(name: &str, from: &[u8], to: &[u8]) -> Vec<u8> {
     edit_box(name, &[b"moov"], |moov| replace_once(moov, from, to))
+}
+
+fn with_mdhd_time_scale(name: &str, time_scale: u32) -> Vec<u8> {
+    edit_box(name, &[b"moov"], |moov| {
+        put(moov, b"mdhd", 12, &time_scale.to_be_bytes());
+    })
 }
 
 /// `tone.m4a` のヘッダーを、`index` 番の周波数 `rate` とチャンネルの数に替える。
@@ -179,6 +207,36 @@ fn first_frames(name: &str, bytes: &[u8], rate: u32, channels: u16) -> Vec<f32> 
     out
 }
 
+/// 終わりまで読む。長さが分かるなら、読めたフレームの数と同じである。
+fn read_whole(name: &str, reader: &mut dyn Reader) -> Vec<f32> {
+    let mut out = Vec::new();
+    while reader
+        .read(&mut out, 700)
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+        > 0
+    {}
+    let frames = (out.len() / usize::from(reader.info().channels.count)) as u64;
+    assert_eq!(reader.info().length.unwrap_or(frames), frames, "{name}");
+    out
+}
+
+/// 左 440 Hz・振幅 0.5、右 660 Hz・振幅 0.25 の正弦波が、位相 0 から始まる。
+fn assert_tones(name: &str, samples: &[f32], rate: u32) {
+    for (channel, hz, level) in [
+        (0, 440.0, 0.5),
+        (0, 660.0, 0.0),
+        (1, 660.0, 0.25),
+        (1, 440.0, 0.0),
+    ] {
+        let (sine, cosine) = tone_levels(samples, channel, rate, hz);
+        // ffmpeg の AAC は、音を 4% ほど下げる。
+        assert!(
+            (sine - level).abs() < 0.06 * level + 0.005 && cosine.abs() < 0.01,
+            "{name}: channel {channel}, {hz} Hz: {sine}, {cosine}"
+        );
+    }
+}
+
 #[test]
 fn unreadable_content_is_refused_with_its_reason() {
     // 22,050 Hz の AAC-LC に、44,100 Hz の SBR が付く。
@@ -212,6 +270,18 @@ fn unreadable_content_is_refused_with_its_reason() {
             "AAC rate mismatch",
             aac_header_with_field(3, 48_000, 44_100, 2),
             "the track is 44100 Hz but its AAC is 48000 Hz",
+        ),
+        (
+            AAC,
+            "AAC time scale",
+            with_mdhd_time_scale("tone.m4a", 88_200),
+            "the time scale is not the sample rate",
+        ),
+        (
+            ALAC,
+            "ALAC time scale",
+            with_mdhd_time_scale("alac.m4a", 600),
+            "the time scale is not the sample rate",
         ),
         (AAC, "AAC 5.1", specimen("six.m4a"), "6 channels"),
         (AAC, "AAC 3.0", aac_header(4, 44_100, 3), "3 channels"),
@@ -323,7 +393,8 @@ fn aac_rate_over_the_header_field_comes_from_the_audio() {
         (0, 96_000, 96_000 & 0xffff),
     ] {
         let bytes = aac_header_with_field(index, rate, rate_field, 2);
-        assert_opens("AAC", &bytes, rate, 2);
+        let (_dir, reader) = assert_opens("AAC", &bytes, rate, 2);
+        assert_eq!(reader.info().length, Some(46_080));
     }
 }
 
@@ -339,4 +410,151 @@ fn a_box_added_to_the_tags_leaves_the_audio_as_it_was() {
     let plain = specimen("tone.m4a");
     assert_eq!(grown.len(), plain.len() + 12);
     assert!(first_frames("grown", &grown, 44_100, 2) == first_frames("plain", &plain, 44_100, 2));
+}
+
+#[test]
+fn every_format_gives_its_length_and_the_synthesised_tones() {
+    // `skip` は、エンコーダーが前に足した余分。
+    for (enabled, name, rate, length, frames, skip, tone) in [
+        (AAC, "tone.m4a", 44_100, Some(46_080), 46_080, 1_024, 44_100),
+        (AAC, "tone.aac", 44_100, None, 46_080, 1_024, 44_100),
+        (AAC, "fragments.m4a", 44_100, None, 23_552, 1_024, 22_050),
+        (
+            AAC,
+            "chapter-short.m4a",
+            44_100,
+            Some(23_552),
+            23_552,
+            1_024,
+            22_050,
+        ),
+        (
+            AAC,
+            "chapter-full.m4a",
+            44_100,
+            Some(23_552),
+            23_552,
+            1_024,
+            22_050,
+        ),
+        (AAC, "tags.m4a", 44_100, Some(6_144), 6_144, 1_024, 4_410),
+        (ALAC, "alac.m4a", 8_000, Some(2_000), 2_000, 0, 2_000),
+        (AIFF, "pcm.aiff", 8_000, Some(2_000), 2_000, 0, 2_000),
+        (AIFF, "mulaw.aifc", 8_000, Some(800), 800, 0, 800),
+        (AIFF, "alaw.aifc", 8_000, Some(800), 800, 0, 800),
+        (AIFF, "tags.aiff", 8_000, Some(800), 800, 0, 800),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let (_dir, mut reader) = assert_opens(name, &specimen(name), rate, 2);
+        assert_eq!(reader.info().length, length, "{name}");
+        assert_eq!(reader.info().loop_tags, None, "{name}");
+        let samples = read_whole(name, &mut *reader);
+        assert_eq!(samples.len(), frames * 2, "{name}");
+        assert_tones(name, &samples[skip * 2..(skip + tone) * 2], rate);
+        if skip > 0 {
+            let (sine, cosine) = tone_levels(&samples[..tone * 2], 0, rate, 440.0);
+            assert!(sine < 0.2 && cosine < -0.3, "{name}: {sine}, {cosine}");
+        }
+    }
+    if ALAC {
+        let (_dir, mut reader) = assert_opens("six", &specimen("six-alac.m4a"), 8_000, 6);
+        assert_eq!(reader.info().length, Some(400));
+        read_whole("six-alac.m4a", &mut *reader);
+    }
+}
+
+#[test]
+fn m4a_ends_inside_its_last_frame_when_the_header_says_so() {
+    if !AAC {
+        return;
+    }
+    let path = [b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stts"];
+    let bytes = edit_box("tone.m4a", &path, |stts| {
+        let runs = [0, 2, 44, 1_024, 1, 68u32];
+        *stts = runs.into_iter().flat_map(u32::to_be_bytes).collect();
+    });
+    let (_dir, mut reader) = assert_opens("short end", &bytes, 44_100, 2);
+    assert_eq!(reader.info().length, Some(45_124));
+    let samples = read_whole("short end", &mut *reader);
+    let (_dir, mut plain) = assert_opens("plain", &specimen("tone.m4a"), 44_100, 2);
+    assert!(samples == read_whole("plain", &mut *plain)[..45_124 * 2]);
+}
+
+#[test]
+fn itunes_gap_is_removed_only_when_it_fits_the_file() {
+    if !AAC {
+        return;
+    }
+    let (_dir, mut plain) = assert_opens("plain", &specimen("tone.m4a"), 44_100, 2);
+    let plain = read_whole("plain", &mut *plain);
+    let whole = 0..46_080;
+    for (value, range) in [
+        (
+            " 00000000 00000400 000003BC 000000000000AC44 00000000",
+            1_024..45_124,
+        ),
+        (
+            " 00000000 00000400 000003BC 000000000000C350",
+            whole.clone(),
+        ),
+        (
+            " 00000000 00000400 000003BC 0000000000004E20",
+            whole.clone(),
+        ),
+        (
+            " 00000000 00000400 000003BC 00000000000xAC44",
+            whole.clone(),
+        ),
+    ] {
+        let bytes = with_itunes_tag("iTunSMPB", value);
+        let (_dir, mut reader) = assert_opens(value, &bytes, 44_100, 2);
+        assert_eq!(reader.info().length, Some(range.len() as u64), "{value}");
+        let samples = read_whole(value, &mut *reader);
+        assert!(
+            samples == plain[range.start * 2..range.end * 2],
+            "{value}: the samples"
+        );
+        if range != whole {
+            assert_tones(value, &samples, 44_100);
+        }
+    }
+}
+
+#[test]
+fn itunes_gap_fits_up_to_the_padding_at_the_end() {
+    const GAP: Option<(i64, u64)> = Some((1_024, 44_100));
+    for (value, end, gap) in [
+        ("0 400 0 AC44", 45_124, GAP),
+        ("0 400 0 AC44", 45_123, None),
+        ("0 400 0 AC44", 45_125, None),
+        ("0 400 3BC ac44", 45_124, GAP),
+        ("0 400 3BC AC44", 46_080, GAP),
+        ("0 400 3BC AC44", 46_081, None),
+        (
+            "00000000 00000840 000001CA 00000000003F31F6",
+            4_144_128,
+            Some((2_112, 4_141_558)),
+        ),
+        ("0 400 0 0", 1_024, None),
+        ("0 400 0", 1_024, None),
+        ("", 0, None),
+        ("0 400 FFFFFFFFFFFFFFFF AC44", 46_080, GAP),
+        ("0 FFFFFFFFFFFFFFFF 0 1", 46_080, None),
+        ("0 1 0 FFFFFFFFFFFFFFFF", 46_080, None),
+        ("0 8000000000000000 0 1", u64::MAX, None),
+        ("0 10000000000000000 0 1", 46_080, None),
+    ] {
+        assert_eq!(itunes_gap(value, end), gap, "{value:?}, {end}");
+    }
+}
+
+#[test]
+fn loop_tags_of_m4a_are_not_read() {
+    if AAC {
+        let bytes = with_itunes_tag("LOOPSTART", "1000");
+        let (_dir, reader) = assert_opens("loop", &bytes, 44_100, 2);
+        assert_eq!(reader.info().loop_tags, None);
+    }
 }
