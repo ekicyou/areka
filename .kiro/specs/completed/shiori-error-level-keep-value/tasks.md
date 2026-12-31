@@ -98,3 +98,4 @@
 - 5（範囲外・完了時の棚卸で起票する）: 403・501 の応答に `ErrorLevel` が無く `Value` が在ると、areka は再生し、SSP は再生しない（両方を実機で測った）。本 spec の前から在る違いで、`design.md` の Non-Goals により直していない。`doc/compat-architecture.md` の「SHIORI のエラー応答」の行に書いた。
 - 最終検証（完了時に申し送る）: 未着地の `shiori-capability-notify`（`design.md` の 212・335 行）・`ondestroy-on-exit`（352・386 行）・`ghost-communicate`（331・706 行）の設計は、古い決まり（`ErrorLevel` の付いた応答は値ごと失敗になる・ふつうの NOTIFY の応答は読まずに捨てる）のままである。それぞれの `brief.md` へ、値を使う条件と、ふつうの NOTIFY でも `ErrorLevel` を記録することを申し送る。
 - 完了時の棚卸: その場で解決 0 件。申し送り 3 件（`shiori-capability-notify`・`ondestroy-on-exit`・`ghost-communicate` の `brief.md`）。起票 1 件（`shiori-reply-value-gaps`。空の `Value` と 403・501 の 2 件をまとめた。どちらも承認済みの決めを変えるので、開発者の裁定が要る）。
+- 完了時の全体テスト（`77f5e0082`・2026-12-31）: `alloc_talk_ways_tests` の 12 本中 3 本だけが赤で、ほかの 37 段は緑。ずれは 768 バイトで、起票済みの揺れ `alloc-talk-cage-flakes` と同じ大きさである。`crates/areka` に差分は無い。赤の 3 本を 1 本ずつ 3 回と、組の全体を 1 回、回し直して全部緑だった。開発者の指示で、申し送りをもって緑として扱った。記録を同 spec の `brief.md` に足した。
