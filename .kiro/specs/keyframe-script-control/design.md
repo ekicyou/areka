@@ -60,7 +60,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 - `areka-emo-compose` は流れ・札・線を知らない。台本の層は、変化の番号（`ChangeId`）だけを持つ。
 - `areka-seriko` と `areka-emo-present` は、組の番号（`u64`）だけを運ぶ。命令の型を知らない。
 - `areka-sakura` は `areka-emo-compose` を引かない。待つ命令かどうかは、字面だけを見る自分の関数で決める。
-- `motion/` の中の向きは `issue → playback → layer → place → span → margin → script_motion_goal → script_motion_pick → script_motion → ledger`。左の物だけを使える。
+- `motion/` の中の向きは `script_motion_base → issue → playback → layer → place → span → margin → script_motion_goal → script_motion_pick → script_motion → ledger`。左の物だけを使える。`script_motion_base.rs` は、ほかの部品が分け合う小さい型（`SubjectKey`・`GoalAxis`・`GoalSample`・`ChangeId`・`EndedChange`・`ScriptSpans`）だけを持つ。下の節では、使う所で形を示す。
 - 前提: `element-keyframe-motion` のコードが `main` に在ること。実装はその後に始める。
 
 ### 隣の spec との分担
@@ -73,6 +73,9 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 | `check-script-arg-checks` | `ArgFaults`・検出点 4 つ・`StrictJudges::command_args`・`strict_args.rs` | 先に着地した側が、同 spec の設計の形で作る。この設計は `command_faults` に腕を 1 つ足す |
 | `talk-fast-forward` | 飛ばす合図を線に並べること・出し直しの印の受け取り | この設計は、UI の側の口（`conclude`・`ScriptMotionCue::Reset`）を作る。後に着地した側が、`ScriptMotionSink` に `advanced` と `\![play,again]` の腕を足し、線の項目 `ScriptMotionCue::Conclude { target: ConcludeTarget, at }` を足す |
 | `talk-fast-forward` | 途中の絵を見せない仕組み `AgainHold` | 表示の線の取り出しを `while_open` に入れる所は同 spec が持つ。`BatchHold` は取り出した後の列を分けるだけなので、置き場は重ならない。上限の定数は、同じ 500 ミリ秒にそろえる |
+| `talk-fast-forward` | 待ちの区切りを越える決まり | キーフレームの待ちは「解かれるまで待つ」種類である（`--event=` つきの同期の `\![move]` と同じ）。速く進める側は、区切りを `now` で越えず、その流れの変化を `conclude` で飛ばす。控えが札を解き、台本が進む（要件 10.3）。区切りを `now` で越えると、後から届く札の解きが次の区切りを素通りさせる。同 spec の「次の区切りへ進める手順」と「出し直しの印の先頭」の表に、3 つの命令の行を足す |
+| `anim-script-control` | 待つ命令の後ろの面の扱い `surface_follows` | 同 spec の表に、`--wait` の付いた 3 つの命令の行を足す。後に着地した側が足す |
+| `sound-canon-tags` | 札に区切りの番号を渡す直し | `anim-script-control` の設計が予定する。着地していれば、`ScriptMotionSink` が作る札にも同じ番号を渡す |
 | `balloon-window-keyframe` | 相手 `balloon` | `ScriptMotionOrder` の相手に `Balloon` が在る。同 spec は、`ScriptMotionDesk::apply` の `Balloon` の腕と、`command_faults` の「まだ使えない」を差し替える |
 | `element-keyframe-image` | `motion/` の `issue.rs`・`place.rs`・`ledger.rs` | 同じファイルを触るので、実装は順に行う |
 | `text-reveal-keyframe` | dola の `facade_keyframe.rs` | 足す関数が違う。同じウェーブで実装しない |
@@ -82,7 +85,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 - `ShellMotions`・`Playback`・`Layers`・`shell_margin`・`KeyframeMotionPhase` の形が、`element-keyframe-motion` の実装でこの設計と変わったとき（下の「前提が変わったら直す所」）。
 - 表示の線（seriko → `PresentBridge` → 取り出し）の順の約束が変わるとき。`BatchHold` は「線は送った順に届く」に頼る。
 - 受け口の列の並びが変わるとき。`ScriptMotionSink` は seriko の受け口より前に在る必要がある。
-- `CueSink` を包む受け口を足すとき。`caught_up` を中へ渡しているかを確かめる。
+- `CueSink` を包む受け口を足すとき。`caught_up` を中へ渡しているかを確かめる。`anim-script-control` の `SerikoGate` は、`caught_up` を中へ渡し、合図を遅らせないこと。
 - 区切りを、札を使わずに越える機能を足すとき（`talk-fast-forward`）。
 - `ScriptMotionOrder`・`ScriptMotionCue`・`SubjectKey` が変わるとき → `balloon-window-keyframe`。
 - `conclude` の引数か、変化の流れの印の持ち方が変わるとき → `talk-fast-forward`。
@@ -181,6 +184,7 @@ crates/areka-emo-compose/src/
 ├── keyframe/script_motion_order.rs        # (300) 3 つの命令の読み手。字面だけを読む
 ├── keyframe/script_motion_order_tests.rs  # (480) 要件 1・14 の表
 └── motion/
+    ├── script_motion_base.rs              # (90) 分け合う小さい型（SubjectKey・GoalAxis・GoalSample・ChangeId・EndedChange・ScriptSpans）
     ├── script_motion_goal.rs              # (230) 行き先の値。軸・@・default・直接の変化
     ├── script_motion_goal_tests.rs        # (380) 要件 6
     ├── script_motion_pick.rs              # (170) 名前から見えている相手を 1 つ選ぶ・定義を引く順
@@ -226,8 +230,8 @@ crates/areka-runtime/examples/overflow-probe/
 | `areka-runtime/src/adapter.rs`（596） | 印 2 つの写し | 606 |
 | `areka-emo-present/src/presenter/motion_warp_tests.rs`（予定 500） | 台本の層の画素の確かめ | 620 |
 | `areka-runtime/src/frame/keyframe_motion.rs`（予定 260） | 相の頭で控えを回す。抜ける条件。起床に待ちの終わりを足す | 320 |
-| `areka-runtime/src/frame/drain_resnap.rs`（976。`element-keyframe-motion` の後は 885） | `collect` から `BatchHold::split` を呼ぶ 8 行以内。着手の時に 960 を越えていたら、畳みの移し（`drain_fold.rs`）を先に済ませる | 893 |
-| `areka-runtime/src/frame/wiring.rs`（475）・`lib.rs`（821）・`scope_add.rs`（649）・`scope_cue.rs`（205） | 欄 3 つ、線の組み立てと `CueSinkSources` の欄、確保しない `is_pending(scope)`、`ScopeGate` の `caught_up` の中継 | 482・832・655・209 |
+| `areka-runtime/src/frame/drain_resnap.rs`（976。`element-keyframe-motion` の後は 885） | 受け取りと畳みは 1 つの関数（`drain_present_commands`）に在る。`BatchHold::restore` と `split` を、その関数の中の、受け取った後・畳む前に置く（8 行以内）。着手の時に 960 を越えていたら、畳みの移しを先に済ませる。移し先の名前は、先に着地した設計に従う（`element-keyframe-motion` は `frame/drain_fold.rs`） | 893 |
+| `areka-runtime/src/frame/wiring.rs`（475）・`src/lib.rs`（821）・`src/frame/scope_add.rs`（649）・`src/scope_cue.rs`（205） | 欄 3 つ、線の組み立てと `CueSinkSources` の欄、確保しない `is_pending(scope)`、`ScopeGate` の `caught_up` の中継（`anim-script-control` が `SerikoGate` に替えていれば、そちらにも足す） | 482・832・655・209 |
 | `areka-runtime/src/balloon_visibility_phase.rs`（974） | 中断の答えを控えへ渡す 2 行 | 976 |
 | `areka-runtime/src/consumer_ledger.rs`（468）・`consumer_ledger_test_support.rs`・`impact_table.rs`（482）・`strict_judges.rs`（49） | 3 行と担当 `ScriptMotionSink`、選別子の大文字と小文字、見本、段、引数の答えの写し | 482 ほか |
 | `areka-session/src/runtime_boot.rs`（275）・`ghost_session_runtime.rs`（292） | 受け口の列（主と流れ）に 1 つずつ。実行系だけを降ろした後の `forget_stopped_flows` | 281・294 |
@@ -235,7 +239,9 @@ crates/areka-runtime/examples/overflow-probe/
 | `doc/keyframe-grammar.md`・`doc/compat-architecture.md`・`doc/parallel-script.md`・`doc/ssp-mcp/areka-tools.md`・`doc/impact-tiers.md` | 下の「文書」 | — |
 | `.kiro/steering/structure.md` | 線と台本の層の置き場 | — |
 
-ほかの仕様との重なり: `talk-fast-forward` と `anim-script-control` は `compile.rs`・`drive.rs`・`actor.rs`・`drain_resnap.rs`・`runtime_boot.rs` を触る。`element-keyframe-image` は `motion/` を触る。同じ時に実装しない。
+ほかの仕様との重なり: `talk-fast-forward` と `anim-script-control` は、`compile.rs`・`drive.rs`・`actor.rs`・`drain_resnap.rs`・`runtime_boot.rs` のどれかを触る。`element-keyframe-image` は `motion/` を触る。同じ時に実装しない。
+
+表の「後の見込み」は、隣の仕様がまだ着地していないときの数である。着手の時に数え直す。`areka-seriko/src/actor.rs` と `balloon_visibility_phase.rs` は、隣の仕様の分を足すと 950 行を越える見込みなので、越えていたら、足す前にファイルを分ける。
 
 ## System Flows
 
@@ -286,8 +292,8 @@ sequenceDiagram
 - 取り出しの相は、前のフレームに溜めた指令と、このフレームに取り出した指令（1,024 件まで）をつなぎ、頭から見る。閉じの届いていない開きを見つけたら、そこから後ろを全部溜める。溜めた指令は、次のフレームで頭に戻る。溜めている間は、ほかのスコープの指令も差し替えの合図（`Rebased`）も追い越さない。
 - 閉じを当てる時に、組の番号を控える。命令の線の命令は、送った順に、組が閉じた物から当てる。命令は閉じより先に送られているので、閉じを読んだフレームには必ず届いている。
 - 面の指令は取り出しの相が当て、命令は後ろのキーフレームの相の頭で当てる。間に描く所は無いので、新しい絵と動きの値は同じフレームで画面に出る。
-- 最初に溜めたフレームから 500 ミリ秒を過ぎたら、`warn!`（`script_motion_batch_timeout`）を残して開き、溜めた指令と、その組の命令を当てる。後から届いた閉じは読み捨てる。フレームの時刻が無い世界では溜めない。
-- GPU の装着の前は、表示の線を取り出さない。命令は組を待たずに当てる（何も表示していないので、割れて見える物が無い）。
+- 上限の時計は組ごとに 1 つで、`BatchHold` が持つ。始まりは、その組の開きを表示の線で読んだ時と、その組の命令を控えが初めて見た時の早い方である。500 ミリ秒を過ぎたら、`warn!`（`script_motion_batch_timeout`）を残して開き、溜めた指令と、その組の命令を同じフレームで当てる。後から届いた閉じは読み捨てる。フレームの時刻が無い世界では溜めない。
+- GPU の装着の前は、表示の線を取り出さない。命令も当てず、控えの列に置く。装着したフレームで、取り出した面を当てた後に、同じ決まりで当てる。先に当てると、面がまだ線の中に在るので、相手が見つからずに捨てられる。装着の前に席が消えれば、控えごと札が落ちて解ける。
 - 作成待ちのスコープの命令は、スコープごとに順のまま預かる。窓ができたフレームで、預かった表示の指令の後に当てる。作れなかったスコープの命令は捨て、札は落ちて解ける。
 
 ### 1 フレームの順
@@ -310,7 +316,7 @@ flowchart TB
     Gate -->|yes| Margin --> Advance --> Wake
 ```
 
-- 「命令を当てる」「待ちを解く」は、装着・見えているか・シェルの動きの有無より前に回る。
+- 「待ちを解く」は、装着・見えているか・シェルの動きの有無より前に回る。「命令を当てる」は、見えているかとシェルの動きの有無より前に回るが、装着の後に限る。
 - 線・控え・閉じた組の控えが空で、台本の層が 1 つも無ければ、相の頭は空かどうかの読みだけで戻る。
 
 ### 待ちの状態
@@ -560,7 +566,7 @@ pub struct ScriptOutcome {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScriptNote {
-    NotVisible, NotYetUsable, MissingName(String), UnusableName(String), RepeatedName(Arc<str>),
+    NotVisible, TargetNotYetUsable, MissingName(String), UnusableName(String), RepeatedName(Arc<str>),
     Unaccepted { name: Arc<str>, target: KeyframeTarget }, TooShortLap(Arc<str>), Rejected(Arc<str>),
     SharedOptionsIgnored(Arc<str>), EndlessNotAwaited(Arc<str>), ScopeMissing,
 }
@@ -594,11 +600,11 @@ impl ShellMotions {
 | `origin` | 台本が書いた変形の中心 | `motions` と `goals` が空になった時（4.9） |
 | `rejected` | 引き継いだ先が受けられなかった名前（1 度だけ記録するため） | 台帳と同じ |
 
-台帳ごと作り直される時（別の `Arc<ShellKeyframes>` を見た時）と、`retain_scopes` でスコープが消える時は、残っていた変化を全部 `EndedChange` として返す。`ShellMotions::advance` と `retain_scopes` に、返す先の入れ物を足す（8.6・9.7）。
+**台帳の作り直し**: `element-keyframe-motion` の設計では、`has_motion(scope, keyframes)` が、別の `Arc<ShellKeyframes>` を見た時に台帳を作り直す。この作り直しを `ShellMotions::sync_scope(scope, keyframes, ended)` として切り出し、`has_motion` と、控えが命令を当てる前の両方から呼ぶ。先に合わせないと、シェルが替わったフレームに届いた命令が古い台帳に当たり、直後の作り直しで消える。作り直す時と、`retain_scopes` でスコープが消える時は、残っていた変化を全部 `EndedChange` として返す。返す先の入れ物は、`sync_scope` と `retain_scopes` に足す（8.6・9.7）。
 
 **始める**（`Start`）
 
-1. 相手を決める。`Whole` はいつも在る（2.3・2.8）。`Named` は `pick_subject` で探し、無ければ `NotVisible` を返して終える（2.7）。`Balloon` は `NotYetUsable` を返す（2.9）。
+1. 相手を決める。`Whole` はいつも在る（2.3・2.8）。`Named` は `pick_subject` で探し、無ければ `NotVisible` を返して終える（2.7）。`Balloon` は `TargetNotYetUsable` を返す（2.9）。
 2. 名前を 1 つずつ `lookup_definitions` で解き、定義の並びをつなぐ。同じ定義が 2 度出たら、後の 1 つだけを残す（3.4）。
 3. 定義ごとに、相手の種類が値を受けるかを `accepts` で見る（3.6）。受けなければ、その定義だけを飛ばす（3.7）。
 4. `option,shared` の定義は、スコープの分け合う動きを指す参照を置く。動きが無ければ、時刻 `at` に始める（7.1）。再生のオプションは使わず、`SharedOptionsIgnored` を返す（7.4）。
@@ -622,7 +628,7 @@ impl ShellMotions {
 
 **重ねる順**（`ledger.rs` の値を求める所）: 元の値 → `goals`（`Layers::put_goal`）→ シェルの側の動き（参照の順。`muted` の名前と、同じ名前の要素が `motions` に在る名前は飛ばす。戻しの途中の物は、元の位置で控えた値を当てる）→ `motions`（当てた順）。隠している間も、シェルの側の再生は消さず、時計は進む（4.6）。
 
-**相手の一覧**: 台本の層を持つスコープでは、計画が替わるたびに、相手ごとに `pick_subject` をやり直す（8.1）。`Whole` は根のサーフェスに当たる。当たった絵は、シェルの側の参照が無くても、値を渡す相手の一覧に載せる。名前の相手が今の絵に無ければ、どこにも当てず、再生は刻まない（8.3）。当たった先の種類が値を受けなければ当てず、相手と名前につき 1 度だけ `ScriptIssue` を返す（8.5）。
+**相手の一覧**: 台本の層を持つスコープでは、計画が替わるたびに、相手ごとに `pick_subject` をやり直す（8.1）。`Whole` は根のサーフェスに当たる。当たった絵は、シェルの側の参照が無くても、値を渡す相手の一覧に載せる。名前の相手が今の絵に無ければ、どこにも当てず、再生は刻まない（8.3）。ただし、待っている変化は、見えていないスコープと同じに `script_settle` が刻み、終わりの時刻に片付ける（9.8）。当たった先の種類が値を受けなければ当てず、相手と名前につき 1 度だけ `ScriptIssue` を返す（8.5）。
 
 **見えない間**: 台本の動きは、`Gone` でも捨てない。回数の決まった動きも続ける（8.2）。見えている間だけ刻み、戻った時に 1 度の刻みで今の時刻へ進む（8.4）。
 
@@ -687,7 +693,7 @@ impl ScriptMotionSink {
 合図 1 つの扱い:
 
 1. 開いている組の `at` と違えば、閉じを送る。
-2. 組が開いておらず、開く時（「同じ時刻の組」）に当たれば、新しい番号で開きを送る。番号は、全部の複製が分け合う数え手から取る。
+2. 組が開いておらず、開く時（「同じ時刻の組」）に当たれば、新しい番号で開きを送る。番号は、全部の複製が分け合う数え手から取る。印を送れなければ（seriko の受け箱が閉じている）、`warn!`（`script_motion_batch_mark_failed`）を残し、その組の命令は `batch: None` で送る。
 3. 3 つの命令でなければ戻る。
 4. `holds_for_release` が真なら、`ReleaseGuard::new(ReleaseHandle::new(flow, line), cue.fire_time)` を作る。命令が読めたかどうかに関わらず作る。区切りと札を 1 対 1 にするためである。
 5. `read_script_motion_order` が `None` なら、`warn!`（`script_motion_ignored`）を 1 行残して戻る。札は落ちて、発火時刻で解ける。
@@ -731,6 +737,8 @@ impl BatchHold {
     /// 閉じの届いていない開きから後ろを溜め、`received` に当てる分だけを残す。溜めている間に
     /// 次に起きる時刻を返す。
     pub(super) fn split(&mut self, received: &mut Vec<PresentCommand>, now: Option<TimePoint>) -> Option<TimePoint>;
+    /// 閉じていない組を待っている命令が在ると知らせる。上限の時計を、まだ無ければ始める。
+    pub(super) fn note_waiting(&mut self, batch: u64, now: TimePoint);
     /// 閉じを当てた（か、上限で開いた）組か。
     pub(super) fn is_closed(&self, batch: u64) -> bool;
     /// その組の命令を当て終えた。
@@ -765,9 +773,9 @@ impl ScriptMotionDesk {
 
 1. 線の項目を、届いた順に列へ移す。初めて見た時刻を付ける。
 2. フレームの時刻が無ければ、列の命令を全部捨てて `warn!`（`script_motion_no_frame_time`）を残す。札は落ちて解ける。
-3. 列の頭から、当てられる項目を順に取り出す。当てられるのは、組が無い・組が閉じた・GPU の装着の前・初めて見てから 500 ミリ秒が過ぎた、のどれかである。頭の項目が当てられなければ、後ろも待つ（線の順を保つ）。
+3. 列の頭から、当てられる項目を順に取り出す。装着の前は、どれも取り出さない。装着の後に当てられるのは、組が無い・`BatchHold::is_closed` が真（閉じたか、上限で開いた）のどちらかである。組が閉じていない命令は、`BatchHold::note_waiting(batch, now)` で上限の時計に載せる。頭の項目が当てられなければ、後ろも待つ（線の順を保つ）。
 4. 取り出した命令のスコープが作成待ちなら、預かりへ移す（2.6）。作成待ちが解けたスコープの預かりは、対象が在れば順に当て、無ければ `warn!` を残して捨てる。
-5. 命令を `ShellMotions::script_apply` へ渡す。時刻は `stamp.fire_time` である。`Reset` は `script_clear(None, …)` を呼ぶ。
+5. 命令を当てる前に、そのスコープの台帳を今の `Arc<ShellKeyframes>` に合わせる（下の「台帳の作り直し」）。その後で、命令を `ShellMotions::script_apply` へ渡す。時刻は `stamp.fire_time` である。`Reset` は `script_clear(None, …)` を呼ぶ。
 6. 結果を待ちと流れの表に写す（下）。命令の `notes` と結果の `notes` を合わせ、1 つでも在れば `warn!`（`script_motion_ignored`）を 1 行だけ残す。スコープ・書かれた綴り・理由の並びを載せる（14.1）。
 7. 可視性の相から預かった中断が在れば、そのトークの変化を `conclude` で飛ばす。命令を当てた後に行うので、同じフレームに届いた命令の変化にも当たる。
 8. `script_settle` を呼び、終わった変化を待ちの表へ渡す。
@@ -790,7 +798,7 @@ impl ScriptMotionDesk {
 
 **中断**: 可視性の相は、中断したトークの番号を、時間つきの窓と同じ所からこの控えにも渡す。キーフレームの相の頭が、`conclude(|flow| flow == FlowId::Main(talk), now)` を呼ぶ（10.5）。パラレルの流れの変化には当たらない（11.3）。次のトークに置き換わっただけでは、この道を通らない（4.8）。
 
-**相手 `balloon`**: `script_apply` が `NotYetUsable` を返す。記録の理由は、書き間違い（`NotVisible`）と別の綴りにする（2.9）。
+**相手 `balloon`**: `script_apply` が `TargetNotYetUsable` を返す。記録の理由は、書き間違い（`NotVisible`）と別の綴りにする（2.9）。
 
 #### 相（`frame/keyframe_motion.rs`）
 
@@ -799,7 +807,7 @@ impl ScriptMotionDesk {
 1. 関数の頭で、`desk.is_idle(…)` が真なら、今の相の続きへそのまま進む。偽なら `desk.run(…)` を呼ぶ。今の「装着の前か、フレームの時刻が無ければ戻る」は、その後ろに置く。
 2. スコープを選ぶ条件 `has_motion` を、`has_motion || script_active` にする。
 3. 起床は、今の `next` と、`run` が返した時刻の早い方で預ける。待ちの終わりは、`Covered` と `Gone` のスコープでも預ける（9.8）。
-4. `advance` と `retain_scopes` が返した `EndedChange` を、控えへ渡す。
+4. `sync_scope` と `retain_scopes` が返した `EndedChange` を、控えへ渡す。
 
 #### 表と診断
 
@@ -866,14 +874,14 @@ impl ScriptMotionDesk {
 | 1 | 命令が何も始めなかった | 待ちの表が、始めた変化が空なら発火時刻で解く | `wait_releases_at_fire_time_when_nothing_started`（相手が見えない・名前が無い・値が読めない・`--time` 無し・止める物が無いの 5 つ） |
 | 2 | 命令を読めず、線へ送らなかった | 札は読む前に作り、送らなければ落ちる | `unreadable_waiting_command_still_releases` |
 | 3 | UI の受信端が先に消えた | 送れなかった項目ごと札が落ちる | `send_failure_drops_the_guard` |
-| 4 | 窓が隠れている・最小化・`\s[-1]` | 待ちの終わりを、見え方と別に起床へ預ける。待っている変化だけを刻む | `wait_ends_while_covered`・`wait_ends_while_gone` |
-| 5 | GPU の装着の前 | 命令は組を待たずに当て、控えは装着の判定より前に回る | `orders_apply_before_attach` |
+| 4 | 窓が隠れている・最小化・`\s[-1]`・相手の名前が今の表情に無い | 待ちの終わりを、見え方と別に起床へ預ける。待っている変化だけを刻む | `wait_ends_while_covered`・`wait_ends_while_gone`・`wait_ends_while_subject_absent` |
+| 5 | GPU の装着の前 | 命令は控えの列で装着を待ち、装着したフレームで面の後に当てる。待ちを解く処理は装着の判定より前に回る。席が消えれば札が落ちる | `orders_wait_for_attach_then_apply_after_surfaces`・`seat_dropped_before_attach_releases` |
 | 6 | フレームの時刻が無い | 命令を捨てて札を落とす | `orders_drop_without_frame_time` |
 | 7 | シェルが動きを 1 つも持たない | 相の抜ける条件に台本の層を足す。控えは `has_motion` より前に回る | `wait_on_shell_without_keyframes` |
 | 8 | 作成待ちのスコープの窓が作られなかった | 預かりを捨て、札を落とす | `parked_orders_drop_with_failed_scope` |
 | 9 | シェルの切り替え・読み直し・スコープの消滅 | 台帳が残りの変化を `EndedChange` で返す | `shell_replace_releases_waits`・`scope_removal_releases_waits` |
 | 10 | 結線の無い起動 | `UnheldReleaseSink` が `holds_for_release` で札を作って落とす | `unheld_sink_releases_script_motion_wait` |
-| 11 | 組の閉じが届かない（seriko のスレッドが止まった） | 命令は、初めて見てから 500 ミリ秒で当てる。表示の線の溜めも同じ上限で開く | `order_applies_after_batch_timeout` |
+| 11 | 組の閉じが届かない（seriko のスレッドが止まった） | 組ごとの 1 つの時計が 500 ミリ秒で開き、溜めた指令と命令を同じフレームで当てる。開きさえ届かなくても、命令を見た時から数える | `order_applies_after_batch_timeout`・`timeout_applies_surfaces_and_orders_together` |
 | 12 | 終わらない動きに `--wait` | 待つ並びに入れない | `endless_motion_is_not_awaited` |
 | 13 | 待っている変化の置き換え | 置き換えた時刻で終わりとする | `restart_stop_and_next_goal_release_the_wait` |
 | 14 | 無作為の間で、終わりが先に決まらない | `KeyframeEnd::Undecided` の周回の終わりに起床し、決まった終わりで解く | `random_gap_wait_releases_at_the_real_end` |
@@ -968,7 +976,7 @@ S1 と S2 は、組の印を通す最小の道ができた時点で、最初に�
 
 | 頼る物（同 spec の設計） | 使い方 | 変わったら直す所 |
 |---|---|---|
-| `ShellMotions`・`MotionInput`・`MotionOutput`・`Presence`・`retain_scopes`・`margin`・`advance` | スコープの台帳に台本の層を足す。`advance` と `retain_scopes` に `EndedChange` の入れ物を足す | `script_motion.rs`・`ledger.rs` に足す所 |
+| `ShellMotions`・`MotionInput`・`MotionOutput`・`Presence`・`retain_scopes`・`margin`・`advance` | スコープの台帳に台本の層を足す。作り直しを `sync_scope` に切り出し、それと `retain_scopes` に `EndedChange` の入れ物を足す | `script_motion.rs`・`ledger.rs` に足す所 |
 | 台帳を作り直す条件（別の `Arc<ShellKeyframes>`） | 台本の層を消す時（8.6） | 消す所を、同 spec が台帳を捨てる所に合わせる |
 | `Playback::{start, tick, sample, next_change}`・`Sampled` | 台本の動きの再生と、戻しの控え | `Playback` に足す 3 つの口 |
 | 動き 1 つに `DolaRuntime` を 1〜2 個持つ形 | `keyframe_end`・`conclude_tagged` を実行系ごとに呼ぶ | 実行系を分け合う形になったら、印で選ぶ |
@@ -1002,3 +1010,6 @@ S1 と S2 は、組の印を通す最小の道ができた時点で、最初に�
 | 6 | 2 つの値を取るターゲットで、2 つ目を省いた `@`（`\![transition,腕,translate,@10]`） | 文法 3 章のとおり、`translate` と `skew` の 2 つ目は 0（差ではない）、`scaling` は 1 つ目と同じ（差） | 省いた軸は変えない: 横だけ動かす書き方になる。その用途には `translate-x` が在る | 文法 3 章「2 値」 |
 | 7 | 相手の語 `balloon` と、値を持つ `--wait=…` | `balloon` は大文字と小文字を区別しない。`--wait=1` は知らないオプションとして無視し、待たない | `Balloon` を固有名として探す: 見つからず「見えていない」と記録される。`--wait=1` を待つ印として読む: 文法に無い書き方を受けることになる | 要件 1.6・1.9 |
 | 8 | 1 つの `--wait` の命令が動きを 2 つ始め、片方だけが置き換えられたとき | 残りの動きが終わるまで待つ | 1 つでも置き換えられたら、その時に全部を解く: 待ちが短くなる | 要件 9.6 |
+| 9 | 装着の前に届いた `--wait` の命令（ゴーストの切り替えの直後の最初の台本） | 装着まで待ってから当てる。その間は字も出ていない | 500 ミリ秒で打ち切る: 動きを捨てて台本を進めるが、装着の前は字も出ないので、得る物が無い | 検証の重大 1 |
+| 10 | 組をそろえる場所 | 今の本文は、UI が表示の線を溜める形（`BatchHold`） | seriko のスレッドの側で開きから閉じまでを束ね、1 通で送る: UI は半端な組を見ないので、表示の線を止める仕組みと上限が要らなくなる | 検証のその他 13・未決の問い 1 |
+| 11 | `talk-fast-forward` の設計の文書に、この設計との継ぎ目（飛ばす合図と消す合図を命令の線に通す・待ちの種類）を書き足すか | 書き足す | 書き足さない: 同 spec の実装が、位置の線の `Conclude` で飛ばす形のまま進み、命令との順が割れる | 検証の重大 2 |
