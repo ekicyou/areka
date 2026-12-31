@@ -1,11 +1,12 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::rc::Rc;
 
 use nicxlive_sys::{
-    NICX_OK, nicx_frame_commands, nicx_puppet_unload, nicx_runtime_init, nicx_runtime_term,
+    NICX_OK, NicxTextureDesc, nicx_frame_commands, nicx_puppet_unload, nicx_runtime_init,
+    nicx_runtime_term,
 };
 
 use super::*;
@@ -15,6 +16,10 @@ use crate::gate::tests::runtime_lock;
 use crate::host::TextureDesc;
 use crate::puppet::PartId;
 
+#[path = "test_model.rs"]
+mod test_model;
+use test_model::{part, small_model};
+
 /// 今在るハンドルの一覧。ホストが消えた後も見られる。
 type Living = Rc<RefCell<Vec<TextureHandle>>>;
 
@@ -22,6 +27,8 @@ type Living = Rc<RefCell<Vec<TextureHandle>>>;
 struct Host {
     living: Living,
     created: usize,
+    /// 作成をこの文の誤りで断る。
+    refuse: Option<&'static str>,
     release: Option<Box<dyn FnMut()>>,
     end: Option<PanicsWhenDropped>,
 }
@@ -36,6 +43,9 @@ impl Drop for PanicsWhenDropped {
 
 impl TextureHost for Host {
     fn create(&mut self, _: &TextureDesc) -> core::result::Result<TextureHandle, HostError> {
+        if let Some(text) = self.refuse {
+            return Err(text.into());
+        }
         self.created += 1;
         let handle = handle(100 + self.created);
         self.living.borrow_mut().push(handle);
@@ -206,17 +216,38 @@ fn failed_creation_leaves_nothing() {
     assert_runtime_is_over();
 }
 
+/// 実行時を作り直す。shim はハンドルを忘れるので、その後の Flush と破棄を断る。
+///
+/// Hold the lock and own the runtime, and do not read a frame afterwards.
+fn restart_runtime() {
+    // SAFETY: the lock and the owner keep the other threads out of nicxlive.
+    unsafe {
+        assert_eq!(nicx_runtime_term(), NICX_OK);
+        assert_eq!(nicx_runtime_init(), NICX_OK);
+    }
+}
+
+#[test]
+fn host_panic_leaves_close_when_the_shim_fails_and_the_subscriber_panics() {
+    let _lock = runtime_lock();
+    let (renderer, living) = renderer_with_targets(Some(Box::new(|| panic_any("release"))));
+    // SAFETY: the bridge is alive on this thread, and nothing borrows from it.
+    unsafe { HostBridge::<Host>::release(renderer.native().bridge.user_data(), 999) };
+    restart_runtime();
+    let closed = catch_unwind(AssertUnwindSafe(|| {
+        tracing::subscriber::with_default(PanickingSubscriber, || renderer.close().map(drop))
+    }));
+    assert_eq!(closed.unwrap_err().downcast_ref(), Some(&"release"));
+    assert_eq!(Rc::strong_count(&living), 1);
+    assert_runtime_is_over();
+}
+
 #[test]
 fn shim_failure_in_the_clean_up_does_not_stop_it() {
     let _lock = runtime_lock();
     for close in [true, false] {
         let renderer = Renderer::new(CONFIG, Host::default()).unwrap();
-        // The restart drops the handles, so the shim refuses to destroy the renderer.
-        // SAFETY: the lock and the owner keep the other threads out of nicxlive.
-        unsafe {
-            assert_eq!(nicx_runtime_term(), NICX_OK);
-            assert_eq!(nicx_runtime_init(), NICX_OK);
-        }
+        restart_runtime();
         if close {
             renderer.close().unwrap();
         } else {
@@ -228,22 +259,7 @@ fn shim_failure_in_the_clean_up_does_not_stop_it() {
 
 /// テクスチャを 1 枚だけ持つモデル。
 fn textured_model() -> Vec<u8> {
-    // An uncompressed TGA of 2x1 with 32 bits per pixel.
-    const TGA: [u8; 26] = [
-        0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 8, 3, 2, 1, 4, 7, 6, 5, 8,
-    ];
-    let empty = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vendors/puppet_models/empty08.inx"
-    );
-    let mut model = std::fs::read(empty).unwrap();
-    assert!(model.ends_with(b"TEX_SECT\0\0\0\0"));
-    model.truncate(model.len() - 4);
-    model.extend(1_u32.to_be_bytes());
-    model.extend(26_u32.to_be_bytes());
-    model.push(1);
-    model.extend(TGA);
-    model
+    small_model(1, &[])
 }
 
 #[test]
@@ -254,7 +270,7 @@ fn puppet_whose_tables_cannot_be_read_is_unloaded() {
     let loaded = renderer.native_mut().load(&textured_model(), |_| {
         Err(Error::InvalidArgument { what: "tables" })
     });
-    drop(call);
+    let loaded = finish(call, loaded).map(drop);
     assert!(matches!(
         loaded,
         Err(Error::InvalidArgument { what: "tables" })
@@ -271,20 +287,190 @@ fn puppet_whose_tables_cannot_be_read_is_unloaded() {
 }
 
 #[test]
-fn host_panic_in_an_unload_reaches_the_caller_after_the_unload() {
+fn host_panic_in_the_unload_after_unreadable_tables_comes_before_their_error() {
     let _lock = runtime_lock();
     let (mut renderer, living) = renderer_with_targets(Some(Box::new(|| panic_any("release"))));
-    renderer.load_bytes(&textured_model()).unwrap();
-    let unloaded = catch_unwind(AssertUnwindSafe(|| renderer.unload()));
-    assert_eq!(unloaded.unwrap_err().downcast_ref(), Some(&"release"));
-    assert!(renderer.puppet().is_none());
+    let loaded = catch_unwind(AssertUnwindSafe(|| {
+        let call = enter("load").unwrap();
+        let loaded = renderer.native_mut().load(&textured_model(), |_| {
+            Err(Error::InvalidArgument { what: "tables" })
+        });
+        finish(call, loaded).map(drop)
+    }));
+    assert_eq!(loaded.unwrap_err().downcast_ref(), Some(&"release"));
     assert_eq!(living.borrow().len(), 2);
-
-    renderer.unload().unwrap();
+    assert_poisoned(renderer.begin_frame(64, 32));
     renderer.host_mut().release = None;
     renderer.close().unwrap();
     assert!(living.borrow().is_empty());
     assert_runtime_is_over();
+}
+
+#[test]
+fn host_panic_goes_on_after_the_call_is_over() {
+    let _lock = runtime_lock();
+    let unwinding = Rc::new(Cell::new(None));
+    let seen = unwinding.clone();
+    let (mut renderer, living) = renderer_with_targets(Some(Box::new(move || {
+        let seen = seen.clone();
+        clean_up(move || seen.set(Some(std::thread::panicking())));
+        panic_any("release")
+    })));
+    renderer.load_bytes(&textured_model()).unwrap();
+    let unloaded = catch_unwind(AssertUnwindSafe(|| renderer.unload()));
+    assert_eq!(unloaded.unwrap_err().downcast_ref(), Some(&"release"));
+    assert_eq!(unwinding.get(), Some(false));
+    assert!(renderer.puppet().is_none());
+    assert_eq!(living.borrow().len(), 2);
+
+    assert_poisoned(renderer.unload());
+    renderer.host_mut().release = None;
+    renderer.close().unwrap();
+    assert!(living.borrow().is_empty());
+    assert_runtime_is_over();
+}
+
+type Operation = fn(&mut Renderer<Host>) -> Result<()>;
+
+/// ホストを呼びうる操作と、その手前まで進める操作。
+const OPERATIONS: [(&str, Operation, Operation); 4] = [
+    (
+        "load",
+        |_| Ok(()),
+        |renderer| renderer.load_bytes(&textured_model()).map(drop),
+    ),
+    (
+        "unload",
+        |renderer| renderer.load_bytes(&textured_model()).map(drop),
+        Renderer::unload,
+    ),
+    ("begin", |_| Ok(()), |renderer| renderer.begin_frame(64, 32)),
+    (
+        "window",
+        |renderer| renderer.tick(0.0),
+        |renderer| renderer.with_commands(|_, _| panic!("the window must stay closed")),
+    ),
+];
+
+#[test]
+fn host_failure_comes_before_the_failure_of_the_same_shim_call() {
+    let _lock = runtime_lock();
+    for (name, prepare, operation) in OPERATIONS {
+        for (panics, subscriber_panics) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let (mut renderer, _) = renderer_with_targets(None);
+            prepare(&mut renderer).unwrap();
+            let alone = without_upstream(&mut renderer, operation);
+            assert!(
+                matches!(alone, Err(Error::Native { .. } | Error::Exception { .. })),
+                "{name}: {alone:?}"
+            );
+            drop(renderer);
+
+            let (mut renderer, _) = renderer_with_targets(None);
+            prepare(&mut renderer).unwrap();
+            fail_host(&mut renderer);
+            if panics {
+                renderer.host_mut().release = Some(Box::new(|| panic_any("release")));
+                let user_data = renderer.native().bridge.user_data();
+                // SAFETY: the bridge is alive on this thread, and nothing borrows from it.
+                unsafe { HostBridge::<Host>::release(user_data, 999) };
+            }
+
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                let mut run = || without_upstream(&mut renderer, operation);
+                if subscriber_panics {
+                    tracing::subscriber::with_default(PanickingSubscriber, run)
+                } else {
+                    run()
+                }
+            }));
+            match result {
+                Ok(result) => assert!(
+                    matches!(&result, Err(Error::Host(source)) if source.to_string() == "no memory")
+                        && !panics,
+                    "{name}: {result:?}"
+                ),
+                Err(payload) => {
+                    assert_eq!(payload.downcast_ref(), Some(&"release"), "{name}");
+                    assert!(panics, "{name}");
+                }
+            }
+            assert_poisoned(renderer.begin_frame(64, 32));
+            renderer.host_mut().release = None;
+            renderer.close().unwrap();
+            assert_runtime_is_over();
+        }
+    }
+}
+
+/// 次の shim の呼び出しの中で作成を断ったときと同じ失敗を、中継に控えさせる。
+fn fail_host(renderer: &mut Renderer<Host>) {
+    renderer.host_mut().refuse = Some("no memory");
+    let desc = NicxTextureDesc {
+        width: 1,
+        height: 1,
+        channels: 4,
+        mip_levels: 1,
+        format: 4,
+        render_target: 0,
+        stencil: 0,
+    };
+    let user_data = renderer.native().bridge.user_data();
+    // SAFETY: the bridge is alive on this thread, nothing borrows from it, and `desc` is valid.
+    assert_eq!(unsafe { HostBridge::<Host>::create(user_data, &desc) }, 0);
+}
+
+/// 出来事を受けるたびに panic する、`tracing` の受け手。
+struct PanickingSubscriber;
+
+impl tracing::Subscriber for PanickingSubscriber {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, _: &tracing::Event<'_>) {
+        panic_any("subscriber")
+    }
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[test]
+fn exception_leaves_only_the_clean_up_when_the_subscriber_panics() {
+    let _lock = runtime_lock();
+    let tick: Operation = |renderer| renderer.tick(0.0);
+    let window = OPERATIONS[3].2;
+    for in_tick in [true, false] {
+        let (mut renderer, living) = renderer_with_targets(None);
+        renderer.load_bytes(&textured_model()).unwrap();
+        renderer.begin_frame(64, 32).unwrap();
+        if !in_tick {
+            renderer.tick(0.0).unwrap();
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            tracing::subscriber::with_default(PanickingSubscriber, || {
+                without_upstream(&mut renderer, if in_tick { tick } else { window })
+            })
+        }));
+        assert_eq!(result.unwrap_err().downcast_ref(), Some(&"subscriber"));
+        assert_poisoned(renderer.begin_frame(64, 32));
+        assert_poisoned(renderer.puppet_mut().unwrap().set_scale(2.0, 2.0));
+        assert_eq!(renderer.close().unwrap().1.current, 0);
+        assert!(living.borrow().is_empty());
+        assert_runtime_is_over();
+    }
 }
 
 #[test]
@@ -436,28 +622,14 @@ fn emitted_commands(renderer: *mut NicxRenderer) -> usize {
 
 /// `mesh` の欄の JSON ごとに、パーツを 1 つ持つモデル。番号は 1 から順に付く。
 fn model_with_parts(meshes: &[&str]) -> Vec<u8> {
-    let model = textured_model();
-    let length = u32::from_be_bytes(model[8..12].try_into().unwrap()) as usize;
-    let (json, rest) = model[12..].split_at(length);
-    let parts: String = (1..)
-        .zip(meshes)
-        .map(|(uuid, mesh)| {
-            format!(r#"{{"uuid":{uuid},"name":"Part","type":"Part","enabled":true,"zsort":0,"transform":{{"trans":[0,0,0],"rot":[0,0,0],"scale":[1,1]}},"lockToRoot":false,{mesh}"textures":[0],"blend_mode":"Normal","tint":[1,1,1],"screenTint":[0,0,0],"mask_threshold":0.5,"opacity":1}},"#)
-        })
-        .collect();
-    let json = std::str::from_utf8(json).unwrap().replacen(
-        r#""children":["#,
-        &format!(r#""children":[{parts}"#),
-        1,
-    );
-    let length = u32::try_from(json.len()).unwrap().to_be_bytes();
-    [&model[..8], &length, json.as_bytes(), rest].concat()
+    let parts = (1..).zip(meshes).map(|(uuid, mesh)| part(uuid, 0, mesh));
+    small_model(1, &parts.collect::<Vec<_>>())
 }
 
 const POINT: &str = r#""mesh":{"verts":[9,8],"uvs":[1,1],"indices":[],"origin":[0,0]},"#;
 
 #[test]
-fn frame_is_flushed_after_the_window_and_after_its_panic() {
+fn frame_is_flushed_after_the_window_its_panic_and_a_host_failure() {
     let _lock = runtime_lock();
     let (mut renderer, _) = renderer_with_targets(None);
     renderer.load_bytes(&model_with_parts(&[POINT])).unwrap();
@@ -469,29 +641,37 @@ fn frame_is_flushed_after_the_window_and_after_its_panic() {
     assert_flushed(&renderer);
 
     advance(&mut renderer);
+    let deferred = Rc::new(Cell::new(usize::MAX));
+    let seen = deferred.clone();
+    let window =
+        renderer.with_commands(|_, _| clean_up(move || seen.set(emitted_commands(native))));
+    window.unwrap();
+    assert_eq!(
+        deferred.get(),
+        0,
+        "a deferred clean-up runs after the flush"
+    );
+
+    advance(&mut renderer);
     let result = catch_unwind(AssertUnwindSafe(|| {
         renderer.with_commands(|_, _| panic_any("window"))
     }));
     assert_eq!(result.unwrap_err().downcast_ref(), Some(&"window"));
     assert_flushed(&renderer);
+
+    advance(&mut renderer);
+    fail_host(&mut renderer);
+    let result = renderer.with_commands(|_, _| panic!("the window must stay closed"));
+    assert!(matches!(result, Err(Error::Host(_))));
+    assert_flushed(&renderer);
 }
 
 #[test]
 fn failed_flush_is_returned_but_does_not_replace_a_panic() {
-    /// The restart drops the handles, so the shim refuses to flush.
-    fn restart() {
-        // SAFETY: the lock and the owner keep the other threads out of nicxlive, and the caller does not read
-        // the frame any more.
-        unsafe {
-            assert_eq!(nicx_runtime_term(), NICX_OK);
-            assert_eq!(nicx_runtime_init(), NICX_OK);
-        }
-    }
-
     let _lock = runtime_lock();
     let (mut renderer, _) = renderer_with_targets(None);
     renderer.tick(0.0).unwrap();
-    let result = renderer.with_commands(|_, _| restart());
+    let result = renderer.with_commands(|_, _| restart_runtime());
     assert!(matches!(
         result,
         Err(Error::InvalidArgument {
@@ -504,7 +684,7 @@ fn failed_flush_is_returned_but_does_not_replace_a_panic() {
     renderer.tick(0.0).unwrap();
     let result = catch_unwind(AssertUnwindSafe(|| {
         renderer.with_commands(|_, _| {
-            restart();
+            restart_runtime();
             panic_any("window")
         })
     }));
@@ -518,13 +698,17 @@ fn without_upstream<R>(
     renderer: &mut Renderer<Host>,
     work: impl FnOnce(&mut Renderer<Host>) -> R,
 ) -> R {
+    struct Restore(*mut *mut c_void, *mut c_void);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: `work` keeps the renderer alive, and this is the field that the handle came from.
+            unsafe { self.0.write(self.1) };
+        }
+    }
     let field = renderer.native().renderer.cast::<*mut c_void>();
     // SAFETY: the renderer is alive on this thread, and its first field is the handle that nicxlive gave.
-    let upstream = unsafe { field.replace(null_mut()) };
-    let result = work(renderer);
-    // SAFETY: as above.
-    unsafe { field.write(upstream) };
-    result
+    let _restore = Restore(field, unsafe { field.replace(null_mut()) });
+    work(renderer)
 }
 
 #[track_caller]

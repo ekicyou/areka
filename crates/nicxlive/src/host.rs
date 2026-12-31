@@ -11,6 +11,7 @@ use std::slice;
 use nicxlive_sys::NicxTextureDesc;
 
 use crate::error::HostError;
+use crate::gate::contain;
 use crate::log::TARGET;
 
 /// 作るテクスチャの説明。
@@ -250,15 +251,22 @@ impl<H: TextureHost> HostBridge<H> {
     pub(crate) fn take_failure(&mut self) -> Option<HostFailure> {
         let state = self.state_mut();
         let error = state.error.take();
-        if state.panic.is_some()
-            && let Some(error) = &error
-        {
-            tracing::error!(target: TARGET, "the texture host failed before it panicked: {error}");
+        let Some(payload) = state.panic.take() else {
+            return error.map(HostFailure::Error);
+        };
+        if let Some(error) = error {
+            // A panic of the `tracing` subscriber or of the dropped error must not replace the one of the host.
+            contain(move || {
+                tracing::error!(target: TARGET, "the texture host failed before it panicked: {error}");
+            });
         }
-        match state.panic.take() {
-            Some(payload) => Some(HostFailure::Panic(payload)),
-            None => error.map(HostFailure::Error),
-        }
+        Some(HostFailure::Panic(payload))
+    }
+
+    /// まだ取り出していない失敗が在るか。
+    pub(crate) fn has_failure(&self) -> bool {
+        let state = self.state();
+        state.error.is_some() || state.panic.is_some()
     }
 
     pub(crate) fn stats(&self) -> TextureStats {

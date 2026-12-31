@@ -209,7 +209,7 @@
   - _Dispatch: standard — CI の段を足し、赤を設計の決まりで直す_
   - _Requirements: 4.1, 4.7, 5.8, 5.14, 14.12, 15.2, 15.3_
 
-- [ ] 6. 安全な API（`nicxlive`）を作る
+- [x] 6. 安全な API（`nicxlive`）を作る
 - [x] 6.1 `nicxlive` の入れ物を作り、依存の向きをテストで固める
   - `crates/nicxlive/` に manifest（ワークスペースの版・`license = "MIT"`・`description`・`repository`・`publish = true`・`include`・docs.rs の的の指定）、`LICENSE-MIT`、README の下書きを置く。依存は `nicxlive-sys`・`thiserror`・`tracing` だけで、テスト用の依存は crates.io のクレートだけにする
   - 根の `Cargo.toml` の `[workspace.dependencies]` に `nicxlive-sys`（版と path。`dola` と同じ形）を足す。`Cargo.lock` に 2 クレートが加わる
@@ -307,7 +307,7 @@
   - _Dispatch: standard, effort high — 借用の寿命・panic をまたぐ Flush・状態の移りを、設計の図から組む_
   - _Requirements: 7.3, 7.10, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 12.8, 14.3_
 
-- [ ] 6.10 ホストの失敗・panic・呼び直しを Renderer の操作へつなぐ
+- [x] 6.10 ホストの失敗・panic・呼び直しを Renderer の操作へつなぐ
   - shim の呼び出しから戻った所で、HostBridge の控えを見る。panic が在れば Renderer を「後始末だけ受ける」状態にして同じ panic を続け、失敗が在れば同じ状態にしてホストの失敗の誤りを返す。きっかけの操作は、パペットの読み込み・フレームの開始・命令の窓の 3 つ
   - パペットの後始末（`unload`）の中でホストが panic したときも、同じ状態にして同じ panic を続ける。shim の失敗も同時に起きたら panic を先にし、そのことをテストで固める
   - 読み込みの途中でホストが失敗したら、Puppet を後始末して、作らせたテクスチャを全部解放させる
@@ -320,7 +320,7 @@
 
 - [ ] 7. 実物のモデルで照合し、上流の動きを確かめる
 - [ ] 7.1 命令の中身とパーツの表を、実物のモデルで確かめる
-  - `command_test`: 命令が 7 種類に分かれて上流が出した順のまま届く。DrawPart の欄（行列・色・不透明度・整数のままのブレンドの種類・テクスチャの 3 つの枠）、ApplyMask の相手の種類と dodge、BeginMask のステンシルの印、DynamicComposite の開始と終了の欄が読める
+  - `command_test`: 命令が 7 種類に分かれて上流が出した順のまま届く。DrawPart の欄（行列・色・不透明度・整数のままのブレンドの種類・テクスチャの 3 つの枠。albedo の枠がホストの返したハンドルであることも、実物のモデルで見る）、ApplyMask の相手の種類と dodge、BeginMask のステンシルの印、DynamicComposite の開始と終了の欄が読める
   - 頂点ごとの読み口の値が、共有バッファを位置と間隔から自分で引いた値と同じになる。共有バッファが 3 本とも、単精度の浮動小数点数の列と頂点の数で返る
   - 描き先の情報が 2 つのハンドルと viewport を返し、0 のハンドル（固定したコミットではブレンド）が「無い」になる
   - `part_test`: DrawPart と、相手がパーツの ApplyMask の番号が全部パーツの表に在り、番号から名前を引ける。同じ名前のパーツ（Arch-chan に 6 組）が別々の番号で載る。同じファイルを読み直すと同じ番号になり、番号が読み込みから後始末まで変わらない
@@ -612,3 +612,8 @@
   - 6.10 で直す: `without_upstream` は、`work` が panic しても上流のハンドルを戻す・`close` の `# Errors` に命令の窓を足す・`with_commands` の「次のフレームを始めればよい」は `Exception` に当てはまらない・`Renderer` の文書の `Poisoned` の原因にホストの失敗と panic を足す。
   - 6.10 で足すテスト: 受け手が panic しても `Poisoned` になること・後回しの後始末が Flush の後に済むこと。
   - 8.4 の `log_test` で見る: `Frame::new` のログの `op` の欄・Flush の失敗のログ。
+- **6.10 ホストの失敗と panic**: shim から戻った直後に中継の控えを見るのは、読み込み・後始末・フレームの開始・取り出し・破棄。上流がホストを呼ぶのはこの 5 つだけである（同梱のソースで確認）。Tick は解放を列に積むだけなので見ない。固定するコミットを進めたら、ここを確かめ直す。
+  - ホストの失敗と shim の失敗が同時に起きたら、ホストを先に返し、shim の方はログに残す。panic は最初の 1 つが届く。解放の panic は、先に起きたホストの失敗の誤りより優先する。
+  - `host_test` は手で組んだ小さい Puppet（`src/test_model.rs`・テストだけがコンパイルする）を使う。レビューでは、Midori と Arch-chan でも、作成を n 回目ごとに失敗と panic にして、どのハンドルも 1 回だけ解放されることを確かめた（テストには残していない）。
+  - 8.4 の `log_test` で見る: 読み込みの後始末が shim でも失敗し、ログの受け手も panic するときに、ホストの失敗が返ること（`Native::load` の `contain` を外しても、今のテストは緑のまま）。
+- **統合テストの時間**: `nicxlive` の `tests/puppet` は dev のビルドで約 50 秒かかる。実物のモデルの読み込みが 1 回 1 秒あまりで、C++ は既に `/O2` でビルドしている。群 7 では、主張が変わらない所で小さいモデルを使う。
