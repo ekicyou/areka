@@ -94,7 +94,7 @@
   - _Dispatch: standard — 消す種別の使い手を全部直す_
   - _Requirements: 6.3, 6.4_
 
-- [ ] 4. 画面と押下へつなぐ
+- [x] 4. 画面と押下へつなぐ
 - [x] 4.1 状態を選んで、アンカーを描く結果を画面までつなぐ
   - マウスが乗っていれば選択中、覚えた飛び先なら訪問済み、ほかは非選択中の順に選び、範囲の字の元の色を渡して描く結果を決める
   - 配置を作り直す条件に、覚えた飛び先の数を足す
@@ -129,7 +129,7 @@
   - _Dispatch: mechanical — 今の警告の一覧に 4 つのキーを足す_
   - _Requirements: 2.8, 5.4, 5.6_
 
-- [ ] 5. 場面をまたいで、同じ決まりになることを確かめる
+- [x] 5. 場面をまたいで、同じ決まりになることを確かめる
   - 結線の後の通しのテストを足す。食い違いが見つかったら、この段で直す
   - 箱と別のスコープ: 1 か所で押すと、普通のバルーン・箱・別のスコープの同じ飛び先が全部訪問済みになる
   - バルーンの替わり: 台本の指定が在る項目は保たれ、無い項目だけが新しい定義の値になる。シェルとバルーンが替わっても、訪問済みは残る。SHIORI だけの読み直しでも、文字の層は作り直されず、訪問済みは残る
@@ -174,3 +174,4 @@
 - 4.2: 「Windows で測る値」の 1〜3 は、台本から通しても仮の答えどおりだった（`research.md` 15 節）。`before` の写しは `target/anchor-handover/before-backup` にも在る。
 - 4.3: 押した後の描画は、押下が立てる起床の回の中で届く（入力の処理が描画より先に走り、`FrameKey.visited` が替わる）。コードを読んで確かめたもので、押してから画面が替わるまでの通しのテストは無い。5 か 6.2 で見る。
 - 4.4: `warn_cursor_fallback`・`cursor_fallbacks`・`CursorFallback` は `warn_marker_fallback`・`marker_fallbacks`・`MarkerFallback` に替わった。6.3 で、`doc/ukadoc-coverage/ledger/assets.toml` の `cursor.blendmethod` の備考（1106 行の辺り）と、まだ着手していない `text-align-shadow-canon` の design・research・tasks・design-validation に残る古い名前も直す。
+- 5: 場面をまたぐ通しのテストで、製品コードの食い違いは見つからなかった。4.3 で残した「押した次の描画で変わる」は `balloon_gpu_hit_tests.rs` の `a_left_press_repaints_the_same_destination_in_every_scope_on_the_next_present` が窓なしで見る。

@@ -37,6 +37,27 @@ const VISITED: ChoicePaint = ChoicePaint {
     text: Some((36, 37, 38)),
 };
 
+/// [`ANCHORS`] から替わる先の定義と、その非選択中と訪問済み。
+const NEXT_ANCHORS: &str = "font.height,20
+anchor.notselect.style,none
+anchor.notselect.font.color.r,56\nanchor.notselect.font.color.g,57\nanchor.notselect.font.color.b,58
+anchor.visited.style,underline
+anchor.visited.pen.color.r,63\nanchor.visited.pen.color.g,64\nanchor.visited.pen.color.b,65
+anchor.visited.font.color.r,66\nanchor.visited.font.color.g,67\nanchor.visited.font.color.b,68
+";
+const NEXT_UNVISITED: ChoicePaint = ChoicePaint {
+    fill: None,
+    frame: None,
+    underline: None,
+    text: Some((56, 57, 58)),
+};
+const NEXT_VISITED: ChoicePaint = ChoicePaint {
+    fill: None,
+    frame: None,
+    underline: Some(MarkerPen::Fixed((63, 64, 65))),
+    text: Some((66, 67, 68)),
+};
+
 fn visit(rt: &mut TextLayerRuntime) {
     rt.mark_anchor_visited("x", &["1".to_owned()]);
 }
@@ -145,6 +166,123 @@ fn a_balloon_switch_replaces_only_the_anchor_items_the_script_left_alone() {
         ..UNVISITED
     };
     assert_eq!(scene.shoot(), [next, red(next)]);
+}
+
+/// 表示中にバルーンが替わっても訪問済みは残り、台本で指定した項目だけを保って、ほかは新しい定義の訪問済みの
+/// 値になる。
+#[test]
+fn a_balloon_switch_keeps_the_anchors_visited() {
+    let script = r"\0\_a[x,1]あ\_a\f[anchorvisitedfontcolor,red]\_a[x,1]い\_a\_a[y]う\_a";
+    let mut scene = Scene::balloon_of(ANCHORS, script);
+    scene.play_out();
+    scene.with_runtime(visit);
+    let red = |paint| ChoicePaint {
+        text: Some(RED),
+        ..paint
+    };
+    assert_eq!(scene.shoot(), [VISITED, red(VISITED), UNVISITED]);
+
+    let binding = scene.binding;
+    scene.with_runtime(|rt| {
+        let next = parse_str(NEXT_ANCHORS, None);
+        assert!(rt.refresh_actor_binding(&ActorKey::from("0"), binding, &next));
+    });
+    assert_eq!(
+        scene.shoot(),
+        [NEXT_VISITED, red(NEXT_VISITED), NEXT_UNVISITED]
+    );
+}
+
+/// シェルが替わって箱が別物になっても、次の台詞の同じ飛び先は、新しい箱の定義の訪問済みで描く。
+#[test]
+fn a_shell_switch_keeps_the_anchors_visited_in_the_new_box() {
+    let script = r"\0\s[0]\_a[x,1]あ\_a\_a[y]う\_a";
+    let mut scene = Scene::boxed_of(ANCHORS, script);
+    scene.play_out();
+    scene.with_runtime(visit);
+    assert_eq!(scene.shoot(), [VISITED, UNVISITED]);
+
+    let layout = box_layout(&format!(
+        "balloon.a\n{{\nsize,{},{}\n{NEXT_ANCHORS}}}\nsurface0\n{{\nelement1,balloon,a,0,0\n}}\n",
+        IMAGE.0, IMAGE.1
+    ));
+    scene.rig.runtime.borrow_mut().set_box_layout(
+        &mut scene.rig.world,
+        layout,
+        fake_resolver(),
+        vec![],
+    );
+    scene.talk = scene.rig.play(script, ANCHOR, Delivery::Staged);
+    scene.now = TimeSpan::ZERO;
+    scene.play_out();
+    assert_eq!(scene.shoot(), [NEXT_VISITED, NEXT_UNVISITED]);
+}
+
+/// 同じ定義の箱と普通のバルーンは、アンカーのどの状態でも、どの書字方向でも、描く結果と画素が同じになる。
+/// 箱へ移る前の `\f[anchor*]` も箱へ写る。
+#[test]
+fn a_box_paints_anchors_the_same_as_the_balloon() {
+    let script = concat!(
+        r"\0\f[anchorfontcolor,default.anchorvisited]\f[anchornotselectpencolor,red]\s[0]",
+        r"\_a[x,1]あ\_a\f[anchorvisitedstyle,underline]\f[anchormethod,white]",
+        r"\f[anchornotselectfontcolor,default.anchor]\_a[x,1]い\_a\f[default]\_a[y]う\_a",
+    );
+    let idle = ChoicePaint {
+        underline: Some(MarkerPen::Fixed(RED)),
+        ..UNVISITED
+    };
+    let hovered = ChoicePaint {
+        text: VISITED.text,
+        ..HOVERED
+    };
+    let before = [
+        idle,
+        ChoicePaint {
+            text: HOVERED.text,
+            ..idle
+        },
+        UNVISITED,
+    ];
+    let after = [
+        VISITED,
+        ChoicePaint {
+            fill: None,
+            frame: None,
+            ..VISITED
+        },
+        UNVISITED,
+    ];
+    let white = ChoicePaint {
+        fill: Some((255, 255, 255)),
+        ..hovered
+    };
+    for (_, mode) in MODES {
+        let definition = format!("{ANCHORS}writing_mode,{mode}\n");
+        let mut on_balloon = Scene::balloon_of(&definition, script);
+        let mut in_box = Scene::boxed_of(&definition, script);
+        on_balloon.play_out();
+        in_box.play_out();
+        let mut shots = Vec::new();
+        for (visited, hover, want) in [
+            (false, None, before),
+            (false, Some(0), [hovered, before[1], before[2]]),
+            (true, Some(0), [hovered, after[1], after[2]]),
+            (true, Some(1), [after[0], white, after[2]]),
+            (true, None, after),
+        ] {
+            let what = format!("{mode}・訪問済み {visited}・{hover:?}");
+            for scene in [&mut on_balloon, &mut in_box] {
+                if visited {
+                    scene.with_runtime(visit);
+                }
+                assert_eq!(scene.hovered(hover), want, "{what}・{:?}", scene.place);
+            }
+            let shot = on_balloon.pixels();
+            assert!(in_box.pixels() == shot, "画素: {what}");
+            assert!(!shots.contains(&shot), "状態ごとに画素が違う: {what}");
+            shots.push(shot);
+        }
+    }
 }
 
 /// 印の下線は形状だけに従う。範囲の中の `\f[underline,false]` では消えず、印なしと矩形では作者の下線が残り、
