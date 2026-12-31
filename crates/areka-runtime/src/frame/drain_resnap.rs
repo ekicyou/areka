@@ -91,33 +91,46 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     wiring.present_drain = buffers;
 }
 
-/// [`run_drain_phase`] がフレームをまたいで使い回す入れ物（フレームの終わりには空）。
+/// [`run_drain_phase`] がフレームをまたいで使い回す入れ物（フレームの終わりに中身を持つのは、
+/// 出直した対象の控え [`DrainFold::reappeared`] だけ）。
 #[derive(Default)]
 pub(super) struct PresentDrainBuffers {
     fold: DrainFold,
     cmds: Vec<PresentCommand>,
     shown: Vec<TargetId>,
     /// 待機の大きさ（トークの列から何も取らなかったフレームで見た容量の最大・順は [`Self::capacities`]）。
-    idle: [usize; 5],
+    idle: [usize; 7],
 }
 
 impl PresentDrainBuffers {
-    fn capacities(&self) -> [usize; 5] {
+    fn capacities(&self) -> [usize; 7] {
         [
             self.fold.received.capacity(),
             self.fold.kept.capacity(),
             self.fold.shown_later.capacity(),
             self.cmds.capacity(),
             self.shown.capacity(),
+            self.fold.last_shown.capacity(),
+            self.fold.reappeared.capacity(),
         ]
     }
 
     /// 受け口から取り出して畳み、当てる指令を `cmds` へ集める。受け口のトークの列
     /// （`PresentBridge::send_talk` が積む）から 1 つでも取ったら真を返す。
     fn collect(&mut self, rx: &RetainedReceiver<PresentCommand>) -> bool {
+        // 控えは取り出しの後の相が読むので、フレームの終わりではなくここで戻す。
+        let [.., reappeared] = self.idle;
+        self.fold.reappeared.clear();
+        self.fold.reappeared.shrink_to(reappeared);
         let before = rx.burst_taken();
         drain_present_commands(rx, &mut self.fold, |cmd| self.cmds.push(cmd));
         rx.burst_taken() != before
+    }
+
+    /// 最後の取り出しで出直した対象を渡す。1 度だけ読める（返り値を捨てた時点で控えは空になる）。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(super) fn take_reappeared(&mut self) -> std::vec::Drain<'_, TargetId> {
+        self.fold.reappeared.drain(..)
     }
 
     /// フレームの終わり（`cmds` と `shown` は空）に呼ぶ。
@@ -134,7 +147,7 @@ impl PresentDrainBuffers {
             return;
         }
         rx.release_burst();
-        let [received, kept, shown_later, cmds, shown] = self.idle;
+        let [received, kept, shown_later, cmds, shown, last_shown, _] = self.idle;
         self.fold.received.shrink_to(received);
         self.fold.kept.shrink_to(kept);
         // 畳みは次の取り出しの頭で空にするので、中身は捨ててよい。
@@ -142,6 +155,8 @@ impl PresentDrainBuffers {
         self.fold.shown_later.shrink_to(shown_later);
         self.cmds.shrink_to(cmds);
         self.shown.shrink_to(shown);
+        self.fold.last_shown.clear();
+        self.fold.last_shown.shrink_to(last_shown);
     }
 }
 
