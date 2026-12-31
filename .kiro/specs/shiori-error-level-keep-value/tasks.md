@@ -80,7 +80,7 @@
   - _Dispatch: standard — 着地の状況で直す所が変わる_
   - _Requirements: 6.1, 6.2_
 
-- [ ] 5. 実機で確かめる
+- [x] 5. 実機で確かめる
   - 1.1 のゴーストを areka で動かし、1.2 と同じ組で、台詞が SSP と同じに出ること、記録が 1 行出ること、同じ組の 2 度目が既定の記録に出ないことを見る
   - 辞書に誤りを入れた YAYA と里々の検体で、台詞が消えずに記録が出ること、会話中の NOTIFY で起きたエラーも記録に出ることを見る
   - `get_log` でも同じ記録が読めることを見る
@@ -92,6 +92,7 @@
 ## Implementation Notes
 
 - 1.2: SSP 2.9.53 の動きは全部の組で仮の答えのとおりだった（`research.md` の 17 章）。測る道具とゴーストは `target\error-level-ghost\` に在り、5 でも同じゴーストを使う。`none` の走りの `T50` の出力には SSP に設定した個人の名前が入るので、リポジトリへ写さない。
-- 1.2（範囲外・完了時の棚卸で起票する）: 会話中のふつうのイベント（`OnMouseDoubleClick` など）に空の `Value` が返ると、SSP は今の台詞を続けるが、areka は空の台本に入れ替える（`crates/areka-kanade/src/schedule/steady.rs` の `on_reply`。コードを読んだ結論）。`ErrorLevel` の無い応答で今も在る違いで、要件 1.4 の実装の後は `ErrorLevel` つきの応答にも及ぶ。
+- 1.2（範囲外・完了時の棚卸で起票する）: 会話中のふつうのイベント（`OnMouseDoubleClick` など）に空の `Value` が返ると、SSP は今の台詞を続けるが、areka は空の台本に入れ替える（`crates/areka-kanade/src/schedule/steady.rs` の `on_reply`。5 の実機の走りで確かめた）。`ErrorLevel` の無い応答で今も在る違いで、要件 1.4 の実装の後は `ErrorLevel` つきの応答にも及ぶ。
 - 2.1・3: 新しいワークツリーでは、`areka-shiori-client` と `areka-ghost` のテストの前に、`cargo build -p areka-shiori-testdll-v4 -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host -p areka-shiori-testdll-v4 --target x86_64-pc-windows-msvc` が要る。
 - 2.3: `the_plain_notify_never_reads_status_and_the_new_one_never_adopts` は `the_plain_notify_never_judges_by_the_reply_and_the_status_reading_one_never_adopts` に改名した。`notify`・`notify_with_headers`・`map_get_result`・`read_notify_status` の説明は 2.1 と 2.3 で直した。
+- 5（範囲外・完了時の棚卸で起票する）: 403・501 の応答に `ErrorLevel` が無く `Value` が在ると、areka は再生し、SSP は再生しない（両方を実機で測った）。本 spec の前から在る違いで、`design.md` の Non-Goals により直していない。`doc/compat-architecture.md` の「SHIORI のエラー応答」の行に書いた。

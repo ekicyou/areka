@@ -737,3 +737,80 @@ ErrorDescription: probe error
 - ツールの定義の文（`crates/areka-mcp`）はエラー応答の条件を書いていないので、直していない。
 - テストは足していない。`query_shiori` の道は `exchange_get` → `parse_for` → `carried_reply` で、値とレベルの両方が在る応答が成功になることは `carried_reply_keeps_the_status_and_headers_beside_the_get_judgment` が、`parse_for` が記録を 1 行だけ書くことは `get_uses_the_value_beside_an_error_level_only_in_the_200_range_except_204` と `a_kept_value_leaves_one_warning_with_the_level_and_the_description` が確かめている。
 - 網羅台帳は変えていないので、道具は走らせていない。
+
+## 19. areka の実機で確かめた結果（2026-12-31）
+
+**判定: 要件のとおりに動いた。** 全部の組と、YAYA と里々の検体で、台詞と記録が要件のとおりだった。SSP との違いは 3 つ（会話中のふつうのイベントに返る空の `Value`、403・501 の `Value`、空の `ErrorLevel` の記録）で、どれも `doc/compat-architecture.md` の「SHIORI のエラー応答」の行に書いてある。403・501 の違いは本 spec の範囲外で、`tasks.md` に起票する物として書いてある。
+
+### 確かめた条件
+
+- `d81bc808c` のデバッグビルドの `areka.exe` を、`target\error-level-ghost\real.py` で 6 回起動した（16:24〜16:27 に 5 回、16:33 に `T24`〜`T27` のための 1 回）。根・記憶の置き場・一時フォルダは起動ごとに `target\` の下へ新しく作り、ゴーストも写しを使った。バルーンは `StayseeBalloon`。
+- MCP の番号は起動ごとに空いた番号を使い、待ち受けているプロセスが自分で起こした areka であることを確かめた。台本は MCP の `sakurascript` で送った。
+- 記録の段は、5 回が `info,kanade=debug,areka-shiori-host=debug`、1 回（`username` が `critical` の起動）が `RUST_LOG` なしの既定である。
+- 根拠は、標準出力の記録・ログのファイル・`get_log`（`error` と `script`）・バルーンの絵の 4 つである。
+- 16 章のゴーストから変えた所は 1 つで、`OnBoot` の選択肢を短い台詞に替えた。areka は起動の挨拶の間、外からの台本を受け付けないためである。
+- areka に `\![timerraise]` は無いので、`T20`〜`T23` は、長い台詞の 3 行目の後に `\![raise,OnT10]`〜`\![raise,OnT13]` を書いた台本を送った。
+
+### 組ごとの結果
+
+「新しい記録」は `shiori_reply_with_error_level`、「今までの記録」は `shiori_error_response` である。どれも 1 つの応答に 1 行だった。「SSP との違い」の列は台詞の出方を比べたもので、記録の段は比べていない（SSP のエラーログは応答のレベルのまま残し、areka は WARN にそろえて元のレベルを欄に残す）。
+
+| ID | 台詞 | 記録 | SSP との違い |
+|---|---|---|---|
+| `T00` | 再生した | なし | なし |
+| `T01`〜`T06` | 再生した | 新しい記録が WARN で 1 行ずつ。`error_level` は順に `info`・`notice`・`warning`・`error`・`critical`・`fatal` | なし |
+| `T07`（空） | 再生した | 新しい記録が WARN で 1 行。`error_level=""` | 台詞は同じ。SSP はエラーログに残さない（COMPAT に書いた違い） |
+| `T08`（`warning` と `critical`） | 再生した | 新しい記録が WARN で 1 行。`error_level="warning\u{1}critical"` | なし |
+| `T03` の 2 度目 | 再生した | 新しい記録が DEBUG で 1 行 | — |
+| `T20`（会話中の `\![raise]` に空の `Value`） | 今の台詞が最後まで続いた | なし | なし |
+| `T21`（同・`critical`） | 今の台詞が最後まで続いた | 新しい記録が WARN で 1 行（`OnT11`） | なし |
+| `T22`（同・台詞） | 「T12 途中の台詞」と入れ替わった | なし | なし |
+| `T23`（同・204） | 今の台詞が最後まで続いた | なし | なし |
+| `T24`（会話中のダブルクリックに空の `Value`） | 今の台詞が 3 行目で止まり、続きも「T24 終わり」も出なかった。出た 3 行はバルーンに残った | なし | **在る**（COMPAT に書いた違い）。SSP は最後まで続ける |
+| `T25`（同・`critical`） | `T24` と同じ。3 行目で止まった | 新しい記録が WARN で 1 行（`OnMouseDoubleClick`） | **在る**（同上）。`critical` の有無で動きが変わらないことは、SSP と同じ |
+| `T26`（同・台詞） | `T26` の台詞が 2 行目まで出ていて、クリックの後は「T12 途中の台詞」と入れ替わった | なし | なし |
+| `T27`（同・204） | 今の台詞が「T27 終わり」まで続いた | なし | なし |
+| `T30`（204） | 再生しない | なし | なし |
+| `T31`（204・`critical`） | 再生しない | 今までの記録が WARN で 1 行。新しい記録は無い | なし |
+| `T32`（403・`ErrorLevel` なし） | **再生した** | なし | **在る**。SSP は再生しない |
+| `T33`（403・`critical`） | 再生しない | 今までの記録が WARN で 1 行。新しい記録は無い | なし |
+| `T34`（501・`ErrorLevel` なし） | **再生した** | なし | **在る**。SSP は再生しない |
+| `T35`（501・`critical`） | 再生しない | 今までの記録が WARN で 1 行。新しい記録は無い | なし |
+| `T40` | 訳を使った | なし | なし |
+| `T41`（`OnTranslate`・`critical`） | 訳を使った | 新しい記録が WARN で 1 行（`OnTranslate`） | なし |
+| `T50`・`username` が 204 | 既定の名前を使った | なし | なし（どちらも自分の既定の名前） |
+| `T50`・`username` が 200 | 「なまえ素」を使った | なし | なし |
+| `T50`・`username` が 200・`critical` | 「なまえ重」を使った | 新しい記録が WARN で 1 行（`username`） | なし |
+
+新しい記録は、どれも `method="GET"`・`status=200`・`error_description="probe error"` だった。
+
+### 2 度目の記録と `get_log`
+
+- 既定の記録の段で `T03`・`T05`・`T50` を 2 度ずつ流した。標準出力にもログのファイルにも、新しい記録は `username`・`OnT03`・`OnT05` の 1 行ずつだけで、2 度目は出ていない。台詞は 2 度目も出た。
+- `get_log` の `error` には、WARN の新しい記録が全部、標準出力と同じ文と欄で在った（プローブの `none` で 10 件、`critical` で 3 件、`T24`〜`T27` の起動で `T25` の 1 件、YAYA で 3 件、里々で 2 件）。DEBUG に下がった記録は、記録の段を DEBUG に開けた起動でも `get_log` に無い。
+
+### 辞書に誤りを入れた検体
+
+どちらもリポジトリの `vendors/sample_ghost` の書庫を `target\` に開いた写しで、辞書に誤りを足した。
+
+| 検体 | 誤り | 台詞 | 記録 |
+|---|---|---|---|
+| YAYA（`konnoyayame`） | `OnFirstBoot` の中の `EVAL('1 +')` | 起動の挨拶を再生した | 新しい記録が WARN で 1 行。`critical`、説明は `yaya_bootend.dic(17) : error E0022` |
+| 同 | 足した `OnProbeTalk` の中の `EVAL('3 +')`。2 度流した | 2 度とも再生した | 2 度とも WARN で 1 行ずつ |
+| 同 | `OnSecondChange` の中の `EVAL('2 +')`。会話中（`Reference3` が 0）だけ、長い台詞ごとに 1 度起きる | 長い台詞は最後まで続いた | 会話の後の最初の GET（`OnSecondChange`・204）に付いて届き、今までの記録が WARN で 1 行。説明の先頭が `yaya_aitalk.dic(209)` |
+| 里々（`R_POST_and_KOMAINU`） | 足した `OnProbeTalk` の中の、ジャンプの条件 `3/0`。2 度流した | 2 度とも再生した | 新しい記録が 1 度目は WARN、2 度目は DEBUG。`critical`、「式が計算不能です。 3/0」 |
+| 同 | `OnSecondChange` から飛ぶ文の、ジャンプの条件 `2/0`。会話中だけ起きる | 長い台詞は最後まで続いた | 新しい記録が WARN で 1 行。`method="NOTIFY"`・`status=204` |
+
+- **里々は、`capability` の通知で `response.errorlevel` を知らされるまで、応答に `ErrorLevel` を付けない**（里々の文書「NOTIFY の保存」と、`satori.dll` を直に呼んだ確かめ）。areka はこの通知をまだ送っていない（`shiori-capability-notify`）。里々の結果は、MCP から `\![notify,capability,response.errorlevel,response.errordescription]` を送った後の物で、今の areka だけでは里々のエラーの記録は出ない。
+- **YAYA のシステム辞書は、NOTIFY の応答に `ErrorLevel` を付けない**（検体 `konnoyayame`・`claudia`・`emily4` の `OnRequest`）。会話中の NOTIFY で起きたエラーは、次の GET の応答に付く。NOTIFY の応答そのものに付いた `ErrorLevel` の記録（要件 3.6）を実機で確かめたのは、里々である。
+- YAYA は起きたエラーをためて全部並べるので、同じ誤りでも説明が毎回長くなる。中身が同じにならず、2 度目も WARN になった。
+
+### SSP との違い
+
+- `T32`・`T34`: 403 と 501 で `ErrorLevel` が無く `Value` が在る応答を、areka は再生し、SSP は再生しない。本 spec の前から在る動きで、`design.md` の Non-Goals が「今のまま再生する」とした物である。`doc/compat-architecture.md` の「SHIORI のエラー応答」の行に書き、`tasks.md` に、完了時の棚卸で起票する物として書いてある。
+- `T24`・`T25`: 会話中のふつうのイベント（`OnMouseDoubleClick`）に空の `Value` が返ると、areka は今の台詞を空の台本と入れ替え、SSP は今の台詞を続ける。17 章ではコードを読んだ結論だったが、実機で確かめた。標準出力に `steady_talk_replace`（`origin="OnMouseDoubleClick"`）が出て、約 2 ms 後に会話が終わっている。`T27` では入れ替えの記録が無く、台詞が続いたので、クリックそのものが台詞を止めたのではない。
+- `T07`: 空の `ErrorLevel` を、areka は記録し、SSP はエラーログに残さない（COMPAT に書いた違い）。
+
+### 初めの起動でダブルクリックを送れなかった訳
+
+`dclick.py` は、押す位置の窓が自分の起こした areka の物でなければ押さない。16:24 の起動では `T24` で、位置の窓がデスクトップ（`explorer.exe`）だと分かり、何も押さずに止まった。areka の窓は、カーソルが絵の上に在る間だけ `WS_EX_TRANSPARENT` を外す（`doc/click-through.md`）。`dclick.py` はカーソルを動かす前に位置の窓を調べていたので、背面の窓が返った。先にカーソルを動かし、窓が areka の物に替わるのを 1 秒まで待ってから押す形に直した。替わらなければ押さない。直した後の 16:33 の起動では、4 回とも送れた。
