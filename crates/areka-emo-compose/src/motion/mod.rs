@@ -8,5 +8,9 @@ mod place;
 mod playback;
 mod span;
 
+pub use issue::{
+    Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts, rejection_reason,
+};
+
 #[cfg(test)]
 pub(crate) mod test_support;
