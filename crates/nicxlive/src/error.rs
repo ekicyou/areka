@@ -1,0 +1,120 @@
+//! 誤りの型と、shim の結果の値からの変換。
+
+use std::ffi::c_char;
+use std::ptr::null_mut;
+
+use nicxlive_sys::{
+    NICX_EXCEPTION, NICX_FAILURE, NICX_INVALID_ARGUMENT, NICX_OK, NicxResult,
+    nicx_last_error_message,
+};
+
+use crate::log::TARGET;
+
+/// 安全な API の結果の型。
+pub type Result<T> = core::result::Result<T, Error>;
+
+/// テクスチャのホストが返す誤りの型。
+///
+/// Any error type of the host fits; it comes back as [`Error::Host`].
+pub type HostError = Box<dyn std::error::Error + Send + Sync + 'static>;
+
+/// 安全な API の誤り。
+///
+/// The texts of nicxlive are not always UTF-8; unreadable bytes are replaced with U+FFFD.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// 引数の誤り。
+    #[error("invalid argument: {what}")]
+    InvalidArgument { what: &'static str },
+    /// nicxlive の失敗。
+    #[error("{op} failed: {message}")]
+    Native { op: &'static str, message: String },
+    /// C++ の例外。
+    #[error("{op} threw a C++ exception: {message}")]
+    Exception { op: &'static str, message: String },
+    /// ホストの失敗。
+    #[error("the texture host failed")]
+    Host(#[source] HostError),
+    /// 呼ぶ順の誤り。
+    #[error("{op} cannot be called now: {state}")]
+    CallOrder {
+        op: &'static str,
+        state: &'static str,
+    },
+    /// パラメータの表に無い名前。
+    #[error("unknown parameter: {name}")]
+    UnknownParameter { name: String },
+    /// ホストの呼び返しの中か命令の窓の中からの呼び直し。
+    #[error("{op} was called from inside a host callback or a command window")]
+    Reentrant { op: &'static str },
+    /// 別のスレッドが nicxlive の実行時を持っている。
+    #[error("another thread owns the nicxlive runtime")]
+    OtherThread,
+    /// ホストの失敗・panic・C++ の例外の後で、後始末のほかを断った。
+    #[error("the renderer is unusable after an earlier failure")]
+    Poisoned,
+    /// ファイルを読めない。
+    #[error("cannot read the file")]
+    Io(#[from] std::io::Error),
+}
+
+/// shim の結果の値を誤りへ写し、失敗と例外の文を `tracing` へ流す。
+///
+/// Call it right after the shim call, on the same thread: the next failure replaces the text.
+#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
+pub(crate) fn check(op: &'static str, result: NicxResult) -> Result<()> {
+    let checked = to_result(op, result, last_error_text);
+    match &checked {
+        Err(Error::Native { message, .. }) => tracing::warn!(target: TARGET, op, "{message}"),
+        Err(Error::Exception { message, .. }) => tracing::error!(target: TARGET, op, "{message}"),
+        _ => {}
+    }
+    checked
+}
+
+fn to_result(
+    op: &'static str,
+    result: NicxResult,
+    last_error: impl FnOnce() -> String,
+) -> Result<()> {
+    match result {
+        NICX_OK => Ok(()),
+        NICX_INVALID_ARGUMENT => Err(Error::InvalidArgument { what: op }),
+        NICX_FAILURE => Err(Error::Native {
+            op,
+            message: last_error(),
+        }),
+        NICX_EXCEPTION => Err(Error::Exception {
+            op,
+            message: last_error(),
+        }),
+        _ => Err(Error::Native {
+            op,
+            message: format!("unknown result value {result}"),
+        }),
+    }
+}
+
+fn last_error_text() -> String {
+    // SAFETY: `read_text` gives NULL with capacity 0 or a buffer of `capacity` bytes, and `length` is valid.
+    read_text(|buffer, capacity, length| unsafe {
+        nicx_last_error_message(buffer, capacity, length)
+    })
+}
+
+fn read_text(copy: impl Fn(*mut c_char, usize, &mut usize) -> NicxResult) -> String {
+    let mut length = 0;
+    if copy(null_mut(), 0, &mut length) != NICX_OK {
+        return String::new();
+    }
+    let mut bytes = vec![0_u8; length];
+    if copy(bytes.as_mut_ptr().cast(), bytes.len(), &mut length) != NICX_OK {
+        return String::new();
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[cfg(test)]
+#[path = "error_tests.rs"]
+mod tests;
