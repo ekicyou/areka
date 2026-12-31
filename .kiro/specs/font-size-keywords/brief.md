@@ -59,9 +59,9 @@
 
 ## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- **前提の変化**: `look.rs` は `choice-marker-styling` の着地の後で 986 行になる。設計の増分 6 行を足して 992 行なので、案 A（新しいファイル無し）で収まる。`look.rs` を増やす spec が先に入ると案 B になるので、文字の列の先頭に置く。
+- **前提の変化**: `look.rs` は `choice-marker-styling` の着地の後で 986 行になる。設計の増分 6 行を足して 992 行なので、案 A（新しいファイル無し）で収まる。続く `anchor-style-canon` は `look.rs` を約 970 行へ減らす見込みなので、その後に実装しても案 A で収まる。
 - **触るファイル**: 設計の表のとおり。`crates/areka/src/runtime_tests/strict_judges_tests.rs` は `crate-tangle-tests-home` で場所が変わるので、その着地の後に、移った先を直す。
-- **規模**: 4 タスク。**先に要るもの**: 働きの上では無い。
+- **規模**: 4 タスク。**先に要るもの**: 働きの上では無い。実装は `anchor-style-canon`・`crate-tangle-tests-home` の着地の後。
 - **網羅台帳の行の扱い**: `\f[height,数値]` の行は、持ち主と状態を変えず、注記だけを直す。
 - **同じ所を触る相手**: `check_script_judge_tests.rs` は `range-choice-tag`・`text-align-shadow-canon`・`text-reveal-keyframe` も直す。
 - **優先度の区分**: C。

@@ -74,7 +74,7 @@ graph LR
 | D1 | 表は `look.rs` に置く（research の案 A） | 新しいファイルを足すと `lib.rs` の一覧の書き直しが要り、`lib.rs` は 1 ウェーブに 1 本の spec しか触れない |
 | D2 | 倍率は分子と分母で持ち、**掛けてから割る** | `large` と `120%` がビットまで同じ値になり、`larger` の後の `smaller` で元の値に戻る。倍率を先に小数へすると、どちらもずれる |
 | D3 | `Note::StylesheetKeyword` を消す | 出す所が無くなる。消せば、見ている所の直し漏れがコンパイルの失敗で見つかる |
-| D4 | `larger`・`smaller` に上限も下限も置かない | 数の指定と同じ。有限の値にならないときは今の検査が止める |
+| D4 | 9 語のどれにも上限も下限も置かない | 数の指定と同じ。有限の値にならないときは今の検査が止める。CSS Fonts Module Level 4 は 9 デバイスピクセル未満を避けるよう勧めるが、`\f[height,7]` は 7 のまま通るので、語だけを止めると要件 3 の「ほかの指定と同じ決まり」に合わない（既定 12 の `xx-small` は 7.2 になる） |
 | D5 | `areka-tools.md` の 12 行目の「出ない台本」に `\f[height,large]` を足す | 自動テストがこの欄を読んで再生するので、`ignored` が出ないことも確かめられる |
 | D6 | §8 の行の出典の列は「`font-size-keywords`（要件 …）／上書き: `areka-P0-text-decoration-canon`（要件 7.7）」と書き、項目の頭に「【上書き】」を付ける | 同じ表の既存の行（右ボタンのクリックの順・`surface.append` の終状態）がこの書き方をしている |
 
@@ -84,7 +84,7 @@ graph LR
 
 ## File Structure Plan
 
-行番号は 2026-12-23 の `main` `23fc674c` のもの。実装の時は名前で探し直す。
+`look.rs` の行番号は 2026-12-23 の `main` `23fc674c` のもので、2026-12-31 の `69fb9a8e7` でもほぼ同じ。ほかのファイルの行番号は `69fb9a8e7` のもの。先に着地する `choice-marker-styling`・`anchor-style-canon`・`crate-tangle-tests-home` で動くので、実装の時は名前で探し直す。
 
 ### Modified Files（本番のコード）
 
@@ -98,7 +98,7 @@ graph LR
 | 同 | 844〜863 行 `HeightSpec` | `Keyword` を消し、`OfDefault`・`OfCurrent` を足す。注記の「6 通り」を「7 通り」にする |
 | 同 | 876〜878 行 `parse_height` | 表を引いて、当たった語の `HeightSpec` を返す |
 | 同 | 888〜909 行 `apply_height` | `Keyword` の腕を 2 つの計算の腕に替える。注記の「6 通り」を「7 通り」にする |
-| `crates/areka-emo-text/src/state_decoration.rs` | 477〜485 行 `apply_font_args` | `Note::StylesheetKeyword` の腕を消す |
+| `crates/areka-emo-text/src/state_decoration.rs` | 497〜505 行 `apply_font_args` | `Note::StylesheetKeyword` の腕を消す |
 
 ### Modified Files（テスト）
 
@@ -108,27 +108,31 @@ graph LR
 | 同 | 217〜227 行 `a_stylesheet_size_keyword_is_accepted_as_vocabulary_only` | 名前ごと書き直す（T2）。続けて T3〜T6 を足す |
 | 同 | 200〜207 行 `a_height_value_that_cannot_be_read_leaves_the_size_alone` | 読めない値に `Large`・`xxx-large`・`12pt` を足す（T7） |
 | `crates/areka-emo-text/src/look_font_tag_tests.rs` | 567〜595 行 `classify_font_tag_tells_ignored_unknown_key_or_nothing` | `height,large` の期待を `None` にし、直前の注記から「スタイルシートの語」を消す。9 語すべてが `None` になることを足す（T8） |
-| `crates/areka-emo-text/src/state_decoration_reset_tests.rs` | 292〜307 行 `the_vocabulary_only_records_are_also_capped_at_one` | `x-large` の行を消し、件数を 3 から 2 にする。注記から「スタイルシートの語」を消す（T9） |
-| 同 | 536〜557 行 `no_failure_path_is_swallowed_without_a_record` | `ARMS` から `Note::StylesheetKeyword` の要素を消し、長さを 6 から 5 にする（T10） |
+| `crates/areka-emo-text/src/state_decoration_reset_tests.rs` | 292〜307 行 `the_vocabulary_only_records_are_also_capped_at_one` | `x-large` の行を消し、件数をその時の数から 1 減らす（`69fb9a8e7` では 3。`anchor-style-canon` も色の語の行を変える）。注記から「スタイルシートの語」を消す（T9） |
+| 同 | 536〜557 行 `no_failure_path_is_swallowed_without_a_record` | `ARMS` から `Note::StylesheetKeyword` の要素を消し、長さをその時の数から 1 減らす（`69fb9a8e7` では 6。`choice-marker-styling`・`anchor-style-canon` も腕の数を変える）（T10） |
 | 同 | 196 行の後 | T11・T12 を足す |
-| `crates/areka/src/mcp/check_script_judge_tests.rs` | 236〜241 行 `row12_font_key_accepted_without_effect` | `\f[height,large]` を「出る」の列から外し、9 語すべてを「出ない」で確かめる（T13） |
-| `crates/areka/src/runtime_tests/strict_judges_tests.rs` | 298 行の後（文書の表を回すテストの次） | 9 語の再生で記録が無いことを確かめるテストを足す（T14） |
+| `crates/areka/src/mcp/check_script_judge_tests.rs` | 254〜260 行 `row12_font_key_accepted_without_effect` | `\f[height,large]` を「出る」の列から外し、9 語すべてを「出ない」で確かめる（T13） |
+| `crates/areka/src/runtime_tests/strict_judges_tests.rs` | `diagnostic_rows_replay_as_the_document_says`（文書の表を回すテスト）の次 | 9 語の再生で記録が無いことを確かめるテストを足す（T14）。`crate-tangle-tests-home` がこのファイルを移すので、移った先を直す |
 
 ### Modified Files（文書）
 
 | ファイル | 場所 | 変更 |
 |---|---|---|
-| `doc/compat-architecture.md` | §8・269 行「スタイルシートの大きさキーワード」 | 行を書き直す（下の「文書の文面」） |
+| `doc/compat-architecture.md` | §8・271 行「スタイルシートの大きさキーワード」 | 行を書き直す（下の「文書の文面」） |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 5067〜5071 行、`\f[height,数値]` の `note` | 「壊れ方」と「ログ」の 2 行を直す。`owner`・`status` は変えない |
-| `doc/ssp-mcp/areka-tools.md` | 124 行、表 `diagnostic-rows` の 12 行目 | `\f[height,large]` を「出る台本」から「出ない台本」へ移す |
+| `doc/ssp-mcp/areka-tools.md` | 153 行、表 `diagnostic-rows` の 12 行目 | `\f[height,large]` を「出る台本」から「出ない台本」へ移す |
 
 新しいファイルは無い。
 
 ### 着手時に測り直すこと
 
-- **`look.rs` の行数**。今は 983 行で、下の設計どおりに書いて `rustfmt` を通すと 989 行になった（差は +6）。上限は 1,000 行である（`crates/log-capture-kit/tests/file_length_guard_test.rs`。例外の表には足さない）。`text-align-shadow-canon`・`choice-marker-styling`・`anchor-style-canon` も `look.rs` を触る予定なので、先に着地していれば増えている。
-- **`rustfmt` の後に 1,000 行を超える見込みなら案 B に切り替える**（差は +6〜+7 行。目安は着手時に 994 行以上）。`HeightSpec`・`STYLESHEET_SIZES`・`parse_height` を新しい兄弟ファイル `crates/areka-emo-text/src/look_height.rs` へ移し、`look.rs` から `use` する。`lib.rs` に `mod look_height;` を足し、移した型・表・関数は `pub(crate)` にする。このとき `crates/areka-emo-text/src/lib.rs` の `PURE_SOURCES` に 1 行足し、件数の期待値（今は 122）を 1 増やす。`lib.rs` は「emo-text の席」（1 ウェーブに 1 本）なので、**同じウェーブの別の spec が席を使っていたら、着手せずに開発者へ知らせる**。
-- `Note::StylesheetKeyword` を見ている所が 2 か所のままか（`git grep StylesheetKeyword -- crates`）。
+- **`look.rs` の行数**。今は 983 行で、下の設計どおりに書いて `rustfmt` を通すと 989 行になった（差は +6）。上限は 1,000 行である（`crates/log-capture-kit/tests/file_length_guard_test.rs`。例外の表には足さない）。先に着地する `choice-marker-styling` で 986 行、続く `anchor-style-canon` で約 970 行になる見込みなので、案 A で収まる見込みである（2026-12-31 に 2 本の設計とブランチで確かめた）。
+- **`rustfmt` の後に 1,000 行を超える見込みなら案 B に切り替える**（差は +6〜+7 行。目安は着手時に 994 行以上）。`HeightSpec`・`STYLESHEET_SIZES`・`parse_height` を新しい兄弟ファイル `crates/areka-emo-text/src/look_height.rs` へ移し、`look.rs` から `use` する。`lib.rs` に `mod look_height;` を足し、移した型・表・関数は `pub(crate)` にする。このとき `crates/areka-emo-text/src/lib.rs` の `PURE_SOURCES` に 1 行足し、件数の期待値（`69fb9a8e7` では 135）を 1 増やす。`lib.rs` の `mod` の行と一覧の重なりは待つ理由にしない。後から着地する方が取り込んで直す（`roadmap.md` の C56 の約束）。
+- `Note::StylesheetKeyword` を見ている所が 2 か所のままか（`git grep StylesheetKeyword -- crates`）。2026-12-31 の `69fb9a8e7` では 2 か所のまま。
+
+### 着手の順（2026-12-31 に開発者が承認）
+
+`anchor-style-canon` と `crate-tangle-tests-home` の着地を待ってから実装する（`roadmap.md`「C56 の実装の順」）。どちらも本 spec と同じテストのファイルを変えるか移すためである。2 本が着地したら `main` を取り込み、上の行番号・件数・テストの置き場だけを見直して `/kiro-impl` へ進む。
 
 ## Components and Interfaces
 
@@ -279,8 +283,4 @@ const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
 
 - **Windows では組み立てもテストもしていない。** 上の 989 行と大きさの値は、`look.rs` と `color.rs` の写しにこの設計を当て、Linux で動かして得た（兄弟のテスト 102 本も、T2・T8 にあたる直しを入れた形で通った）。`state_decoration.rs`・`check_script`・`strict` の再生を通した確認ではない。
 - **実際の見え方**: `\f[height,数]` で同じ大きさを指定したときと同じになる見込みである。違っていたら、9 語の側ではなく、大きさを読む側（`viewbox_draw_decoration.rs` の `apply_font_ranges`）を調べる。
-- **CSS の倍率は W3C の本文と突き合わせていない**（w3.org をこの環境から開けず、Web 検索の要約と一致しただけ）。実装の時に CSS Fonts Module Level 4 の「absolute-size」の対応表と、CSS2 の `font-size` の 1.2 を確かめる。違っていたら、`STYLESHEET_SIZES`・T2〜T6 と T11 の期待値・§8 の行・`requirements.md` の換算の表の 4 か所を直す（次の節）。
-
-### 倍率が違っていたときの決まり（2026-12-23 に開発者が承認）
-
-CSS の本文の倍率が要件の表と違っていたら、CSS の本文を採る。上の 4 か所を直し、完了の報告で開発者に知らせる。要件の決定 1 が「CSS に合わせる」としているためである。
+- **CSS の倍率は確かめた**（2026-12-31・W3C の原文）。CSS Fonts Module Level 4 の「Absolute Size Keyword Mapping Table」の 7 語の倍率と、CSS2（1998 年の勧告）が隣の段との比として挙げた 1.2 は、要件の表と一致した。
