@@ -279,6 +279,10 @@ mod tests {
         ),
         ("anchor_look.rs", include_str!("anchor_look.rs")),
         ("anchor_look_tests.rs", include_str!("anchor_look_tests.rs")),
+        (
+            "anchor_look_paint_tests.rs",
+            include_str!("anchor_look_paint_tests.rs"),
+        ),
         ("choice.rs", include_str!("choice.rs")),
         ("cursor_tag.rs", include_str!("cursor_tag.rs")),
         (
@@ -687,7 +691,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 137, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 138, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

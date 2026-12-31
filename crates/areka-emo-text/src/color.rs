@@ -300,6 +300,17 @@ pub struct CursorText {
     pub not_selected: Rgb,
 }
 
+/// アンカーの色の語が引く色。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnchorText {
+    /// `default.anchor`——選択中の色。
+    pub selected: Rgb,
+    /// `default.anchornotselect`——非選択中の色。
+    pub not_selected: Rgb,
+    /// `default.anchorvisited`——訪問済みの色。
+    pub visited: Rgb,
+}
+
 /// 色の語が引く色の一式。
 #[derive(Clone, Copy, Debug)]
 pub struct ColorWords {

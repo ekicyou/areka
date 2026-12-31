@@ -1,10 +1,10 @@
 use super::*;
 use crate::color::{
-    CursorText, MarkerMethod, MarkerShape, REASON_TEXT_COLOR_WORD, REASON_UNKNOWN_METHOD,
-    REASON_UNKNOWN_SHAPE, REASON_VALUE_COUNT,
+    CursorText, REASON_TEXT_COLOR_WORD, REASON_UNKNOWN_METHOD, REASON_UNKNOWN_SHAPE,
+    REASON_VALUE_COUNT,
 };
 
-const WORDS: ColorWords = ColorWords {
+pub(super) const WORDS: ColorWords = ColorWords {
     default: (1, 1, 1),
     disable: (2, 2, 2),
     cursor: CursorText {
@@ -12,12 +12,12 @@ const WORDS: ColorWords = ColorWords {
         not_selected: (4, 4, 4),
     },
 };
-const RED: Rgb = (255, 0, 0);
+pub(super) const RED: Rgb = (255, 0, 0);
 
-type Field = fn(&mut AnchorMarkerOverride) -> &mut MarkerOverride;
+pub(super) type Field = fn(&mut AnchorMarkerOverride) -> &mut MarkerOverride;
 
 /// 状態の接頭辞と、その状態の欄。
-const STATES: [(&str, Field); 3] = [
+pub(super) const STATES: [(&str, Field); 3] = [
     ("anchor", |a| &mut a.selected),
     ("anchornotselect", |a| &mut a.not_selected),
     ("anchorvisited", |a| &mut a.visited),
