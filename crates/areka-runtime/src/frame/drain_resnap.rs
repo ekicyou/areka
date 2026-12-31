@@ -128,7 +128,6 @@ impl PresentDrainBuffers {
     }
 
     /// 最後の取り出しで出直した対象を渡す。1 度だけ読める（返り値を捨てた時点で控えは空になる）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn take_reappeared(&mut self) -> std::vec::Drain<'_, TargetId> {
         self.fold.reappeared.drain(..)
     }

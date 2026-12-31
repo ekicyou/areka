@@ -26,6 +26,7 @@ use super::super::switch_assets::SwapPayload;
 use super::super::talk_lifecycle::TalkLifecycleSignal;
 use super::super::window_state_cue::WindowStateDirective;
 use super::super::zorder_cue::ZOrderDirective;
+use super::keyframe_motion::KeyframeMotionPhase;
 use super::move_hold::HeldCue;
 use super::raise_on_talk::RaiseOnTalkState;
 use super::scope_add::ScopeAdds;
@@ -65,6 +66,8 @@ pub struct RuntimeWiring {
     pub(crate) timed: RefCell<super::timed_window::TimedWindows>,
     /// 位置の指令の相がキャラ窓の大きさを写す入れ物（フレームをまたいで使い回す）。
     pub(super) landed_sizes: RefCell<super::move_base_wait::WindowSizes>,
+    /// キーフレームの動きの台帳と入れ物（動きの相だけが触る）。
+    pub(super) keyframe_motion: KeyframeMotionPhase,
     /// 文字層 k 追従の相の入れ物（フレームをまたいで使い回す）。
     pub(super) text_scale: super::scale_text::TextScaleBuffers,
     /// トークの終わりの通し番号（バルーン可視性の相が `TalkEnded` を数えて進め、位置の指令の相が読む）。
@@ -208,6 +211,7 @@ impl RuntimeWiring {
             move_ended_flows: RefCell::default(),
             timed: RefCell::default(),
             landed_sizes: RefCell::default(),
+            keyframe_motion: KeyframeMotionPhase::new(crate::entropy_seed()),
             text_scale: Default::default(),
             talk_ends: 0,
             move_talk_ends_seen: Cell::new(0),

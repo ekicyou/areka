@@ -808,7 +808,7 @@ pub fn register_frame_system(world: &mut World) {
 
 /// 実 entropy の種（`RandomState` はプロセスごとのランダム鍵で初期化され、作るたびに鍵が変わる）。
 /// 空書込みの `finish()` はその鍵由来の値を返す（新規 crates.io 依存なし）。
-fn entropy_seed() -> u64 {
+pub(crate) fn entropy_seed() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     std::collections::hash_map::RandomState::new()
         .build_hasher()
