@@ -4,6 +4,8 @@ mod error;
 mod gate;
 mod host;
 mod log;
+mod renderer;
 
 pub use error::{Error, HostError, Result};
 pub use host::{TextureDesc, TextureHandle, TextureHost, TextureStats};
+pub use renderer::{RenderTargets, Renderer, RendererConfig};

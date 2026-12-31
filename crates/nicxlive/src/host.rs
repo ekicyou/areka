@@ -11,6 +11,7 @@ use std::slice;
 use nicxlive_sys::NicxTextureDesc;
 
 use crate::error::HostError;
+use crate::log::TARGET;
 
 /// 作るテクスチャの説明。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,6 +45,12 @@ impl TextureHandle {
     /// ホストの番号を返す。
     pub const fn get(self) -> NonZeroUsize {
         self.0
+    }
+
+    /// shim の値から作る。0 は「無い」。
+    pub(crate) fn from_native(value: u64) -> Option<Self> {
+        // The value came from `get`, so it fits.
+        NonZeroUsize::new(value as usize).map(Self)
     }
 }
 
@@ -84,7 +91,6 @@ pub trait TextureHost {
 }
 
 /// 呼び返しの中で起きた、C++ を越えさせずに控えた物。
-#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 pub(crate) enum HostFailure {
     Error(HostError),
     Panic(Box<dyn Any + Send>),
@@ -146,7 +152,6 @@ impl<H: TextureHost> State<H> {
 ///   can call back.
 pub(crate) struct HostBridge<H>(NonNull<State<H>>);
 
-#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 impl<H: TextureHost> HostBridge<H> {
     pub(crate) fn new(host: H) -> Self {
         let state = Box::new(State {
@@ -198,8 +203,8 @@ impl<H: TextureHost> HostBridge<H> {
     ///
     /// # Safety
     ///
-    /// Same as [`create`](Self::create) for `user_data`. `data` is NULL or points to `data_length` bytes that
-    /// stay valid during the call.
+    /// Same as [`create`](Self::create) for `user_data`. `data` is NULL or points to `data_length` bytes, at
+    /// most `isize::MAX`, that stay valid during the call.
     pub(crate) unsafe extern "C" fn update(
         user_data: *mut c_void,
         handle: usize,
@@ -217,7 +222,8 @@ impl<H: TextureHost> HostBridge<H> {
         let pixels = if data.is_null() {
             &[]
         } else {
-            // SAFETY: `data` is not NULL, so it points to `data_length` readable bytes.
+            // SAFETY: `data` is not NULL, so it points to `data_length` readable bytes, and
+            // the caller keeps the length within `isize::MAX`.
             unsafe { slice::from_raw_parts(data, data_length) }
         };
         state.ask(|host| host.update(handle, pixels, size(width), size(height), size(channels)));
@@ -240,10 +246,15 @@ impl<H: TextureHost> HostBridge<H> {
 
     /// 控えた失敗を取り出す。shim の呼び出しから戻るたびに見る。
     ///
-    /// A panic wins over an error, which is then dropped. Creations and updates stay refused afterwards.
+    /// A panic wins over an error, which is then logged. Creations and updates stay refused afterwards.
     pub(crate) fn take_failure(&mut self) -> Option<HostFailure> {
         let state = self.state_mut();
         let error = state.error.take();
+        if state.panic.is_some()
+            && let Some(error) = &error
+        {
+            tracing::error!(target: TARGET, "the texture host failed before it panicked: {error}");
+        }
         match state.panic.take() {
             Some(payload) => Some(HostFailure::Panic(payload)),
             None => error.map(HostFailure::Error),
@@ -289,7 +300,7 @@ impl<H: TextureHost> HostBridge<H> {
 }
 
 /// 負の大きさを、大きな数へ化けさせない。
-fn size(value: i32) -> u32 {
+pub(crate) fn size(value: i32) -> u32 {
     value.try_into().unwrap_or(0)
 }
 

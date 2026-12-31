@@ -759,7 +759,7 @@ pub trait TextureHost {
 - `begin_frame`・`tick`・`with_commands` は「Renderer のフレームの状態」の図のとおりに進む。`begin_frame` は viewport の幅か高さが 1 より小さいときに、`tick` は経過秒が負か有限でないときに、nicxlive を呼ばずに `Error::InvalidArgument` を返す。
 - `with_commands`: 窓を開き、`nicx_frame_emit` と読み取りの 3 つの関数で `Frame` を作り、利用者の関数に `&Frame` と `&mut H` を渡す。戻ったら Flush する。`Frame` を作るときに、命令ごとの位置と数（頂点・UV・deform・インデックス）が共有バッファとインデックスの配列に収まることと、インデックスの値がその命令の頂点の数より小さいことを確かめる。収まらない命令が在れば（壊れたモデルで起きる。インデックスに 60000 を入れたモデルが読めた）、利用者の関数を呼ばずに Flush し、`Error::Native` を返す。読み口は確かめた範囲だけを読むので、panic しない。関数は `Frame` の寿命がどれであっても受ける型（`FnOnce(&Frame<'_>, &mut H) -> R`）なので、借用を戻り値にするコードはコンパイルできない。
 - `render_targets`: 描き先・合成・ブレンドの 3 つのハンドル（0 は `None`）と viewport の大きさを返す。固定したコミットでは、ブレンドはいつも `None` である。
-- `Drop` と `close`: Puppet の後始末 → `nicx_renderer_destroy` → 持ち主の数を減らす、の順で行う。`close` はホストと最後の統計を返す。印が `Idle` でないときの `close` は、`Error::Reentrant` を返し、Renderer は後回しの列で後始末される。
+- `Drop` と `close`: Puppet の後始末 → `nicx_renderer_destroy` → 持ち主の数を減らす、の順で行う。`close` はホストと最後の統計を返す。後始末の中の shim の失敗とホストの誤りは `error!` で流し、`close` は成功を返す。ホストの panic は、後始末を全部済ませた後で呼び手へ続ける。印が `Idle` でないときの `close` は、`Error::Reentrant` を返し、Renderer は後回しの列で後始末される。
 - Renderer どうしは、ホスト・命令の配列・Puppet・状態を別々に持つ。
 
 **Dependencies**

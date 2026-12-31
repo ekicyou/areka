@@ -12,7 +12,7 @@ use nicxlive_sys::{
     NICX_OK, NicxResult, nicx_runtime_init, nicx_runtime_term, nicx_set_log_callback,
 };
 
-use crate::error::{Error, Result, check};
+use crate::error::{Error, Result, check, check_clean_up};
 use crate::log::{TARGET, relay};
 
 /// 実行時の持ち主。
@@ -38,7 +38,6 @@ pub(crate) struct RuntimeShare {
 }
 
 impl RuntimeShare {
-    #[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
     pub(crate) fn acquire() -> Result<Self> {
         let thread = thread::current().id();
         let mut owner = lock_owner();
@@ -81,14 +80,14 @@ impl Drop for RuntimeShare {
         drop(owner);
         contain(|| {
             for (op, result) in results {
-                let _ = check(op, result);
+                check_clean_up(op, result);
             }
         });
     }
 }
 
 // The two functions below run under the lock of `OWNER`, so they must not reach a `tracing` subscriber:
-// the log callback is set after the start and removed before the end, and `check` waits for the unlock.
+// the log callback is set after the start and removed before the end, and the results wait for the unlock.
 
 fn start_runtime() -> (&'static str, NicxResult) {
     // SAFETY: there is no owner and the lock is held, so no other thread is in nicxlive.
@@ -187,7 +186,6 @@ impl Drop for Call {
 /// 手放された値の後始末を実行する。印が `Idle` でなければ、`Idle` に戻る所まで後回しにする。
 ///
 /// A panic of `work` does not leave this function or the [`Call`] that runs it later.
-#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 pub(crate) fn clean_up(work: impl FnOnce() + 'static) {
     DEFERRED.with(|deferred| deferred.borrow_mut().push(Box::new(work)));
     // On `Err`, the call that holds the mark runs the work.

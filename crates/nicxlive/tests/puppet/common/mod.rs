@@ -1,0 +1,119 @@
+//! モデルの置き場・直列の錠・数えるホストなど、テストが共に使う物。
+
+use std::cell::Cell;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use nicxlive::{HostError, TextureDesc, TextureHandle, TextureHost, TextureStats};
+
+/// 実行時は 1 つのスレッドが持つので、Renderer を作るテストは 1 本ずつ回す。Renderer より先に取る。
+pub fn runtime_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 作成と解放を数えるホスト。写しは同じ数を見る。ハンドルは作った順の番号で、1 から始まる。
+#[derive(Clone, Default)]
+pub struct CountingHost(Rc<Cell<TextureStats>>);
+
+impl CountingHost {
+    pub fn stats(&self) -> TextureStats {
+        self.0.get()
+    }
+
+    /// `self` のほかに写しが残っているか。
+    pub fn is_shared(&self) -> bool {
+        Rc::strong_count(&self.0) > 1
+    }
+}
+
+impl TextureHost for CountingHost {
+    fn create(&mut self, _: &TextureDesc) -> Result<TextureHandle, HostError> {
+        let mut stats = self.0.get();
+        stats.created += 1;
+        stats.current += 1;
+        self.0.set(stats);
+        let number = usize::try_from(stats.created)?;
+        Ok(TextureHandle::new(NonZeroUsize::try_from(number)?))
+    }
+
+    fn update(
+        &mut self,
+        _: TextureHandle,
+        _: &[u8],
+        _: u32,
+        _: u32,
+        _: u32,
+    ) -> Result<(), HostError> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: TextureHandle) {
+        let mut stats = self.0.get();
+        stats.released += 1;
+        stats.current -= 1;
+        self.0.set(stats);
+    }
+}
+
+/// モデルの中身。取り寄せたモデルが無いか、一覧と大きさが違えば、取り寄せのコマンドを示して失敗する。
+pub fn model(name: &str) -> Vec<u8> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    if name == "empty08.inx" {
+        return std::fs::read(root.join("vendors/puppet_models").join(name)).unwrap();
+    }
+    let shelf = std::env::var_os("NICXLIVE_TEST_MODELS")
+        .map_or_else(|| root.join("target/puppet-models"), PathBuf::from);
+    fetched_model(&shelf, name).unwrap_or_else(|reason| panic!("{reason}"))
+}
+
+fn fetched_model(shelf: &Path, name: &str) -> Result<Vec<u8>, String> {
+    let list = include_str!("../../../../../vendors/puppet_models/models.tsv");
+    let listed: usize = list
+        .lines()
+        .map(|row| row.split('\t').collect::<Vec<_>>())
+        .find(|row| row[0] == name)
+        .unwrap_or_else(|| panic!("{name} is not in models.tsv"))[1]
+        .parse()
+        .unwrap();
+    let path = shelf.join(name);
+    let problem = match std::fs::read(&path) {
+        Ok(bytes) if bytes.len() == listed => return Ok(bytes),
+        Ok(bytes) => format!("{} bytes, but models.tsv lists {listed}", bytes.len()),
+        Err(error) => error.to_string(),
+    };
+    Err(format!(
+        "{}: {problem}\nfetch the models: pwsh -NoProfile -File tools/puppet-model-fetch.ps1",
+        path.display()
+    ))
+}
+
+#[test]
+fn every_model_is_on_the_shelf() {
+    for name in [
+        "empty08.inx",
+        "ada-static.inx",
+        "Arch Chan Model.inp",
+        "Aka.inx",
+        "Midori.inx",
+    ] {
+        assert!(model(name).starts_with(b"TRNSRTS\0"), "{name}");
+    }
+}
+
+#[test]
+fn missing_or_cut_model_fails_with_the_fetch_command() {
+    let shelf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("puppet-model-shelf");
+    std::fs::create_dir_all(&shelf).unwrap();
+    std::fs::write(shelf.join("Aka.inx"), b"TRNSRTS\0").unwrap();
+    for (name, problem) in [
+        ("Aka.inx", "8 bytes, but models.tsv lists 17731911"),
+        ("Midori.inx", "Midori.inx: "),
+    ] {
+        let reason = fetched_model(&shelf, name).unwrap_err();
+        assert!(reason.contains(problem), "{reason}");
+        assert!(reason.contains("tools/puppet-model-fetch.ps1"), "{reason}");
+    }
+}

@@ -72,6 +72,15 @@ pub(crate) fn check(op: &'static str, result: NicxResult) -> Result<()> {
     checked
 }
 
+/// 後始末の中の shim の失敗を `tracing` へ流す。後始末は続ける。
+///
+/// Call it like [`check`].
+pub(crate) fn check_clean_up(op: &'static str, result: NicxResult) {
+    if let Err(error) = to_result(op, result, last_error_text) {
+        tracing::error!(target: TARGET, op, "{error}");
+    }
+}
+
 fn to_result(
     op: &'static str,
     result: NicxResult,
