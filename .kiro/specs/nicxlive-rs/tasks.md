@@ -674,3 +674,9 @@
   - 読み取れること: areka の `[profile.release]` は `opt-level = 'z'` なので、配布物では nicxlive の C++ も `/O1` になる。1 体では `/O2` のほうが 1 割ほど速いが、2 体では差がはっきりしない。C++ だけを `/O2` に上げる直しは要らない（測った設定は Rust も一緒に上げている）。
   - 2 体の合計は 1 体の 2 倍を超える（1 体 4.1 に対して 13.7）。原因は調べていない。中央値は 60 fps の 16.7 ミリ秒に収まるが、95% の値（19.8）は描く前から超える。絵を描く spec（`puppet-d3d11-draw`・`puppet-shell`）で、2 体のときの時間を早めに測る。
   - 手がかり（コードを読んだだけ・未計測）: 変形の共有バッファは全部の Puppet で 1 つで（`core/render/shared_deform_buffer.cpp` 175〜184 行）、描くたびに全体を写す（`core/render/backend_queue.cpp` 76〜78 行）。2 体なら写す量は 4 倍になる。ただしこれは取り出しの時間に入り、増えた分の大半を占める Tick の説明にはならない。
+- **8.1 ライセンス（裁定待ち）**: 全文 20 個・`about.toml` の `clarify`・`THIRD-PARTY-NOTICES.md` は入れた。`cargo deny check` は緑、レビュー承認。同梱物に、今の `license` の欄（`MIT AND BSD-2-Clause AND BSL-1.0`）に無い物が 3 つ見つかり、開発者の裁定を待つ。
+  - Boost の `multi_index/detail/ord_index_{impl,node,ops}.hpp`（組み込まれる）と `detail/{algorithm,binary_search}.hpp`（包みに入るだけ）に、Hewlett-Packard（1994）と Silicon Graphics（1996〜1997）の許諾文が在る。SPDX の名前でいちばん近いのは `HPND-sell-variant` で、許可の一覧に無い。
+  - `core/compat/default_random.cpp` の MT19937 は BSD-3-Clause（Makoto Matsumoto・Takuji Nishimura）。全文は入れてある。許可の一覧には在る。
+  - `core/serde_source_exceptions.hpp` は「Source: mir-algorithm 3.22.4 and FGHJ 1.0.2 (MIT)」と書くが、全文も著作権者も同梱されていない。公開元では、mir-algorithm 3.22.4 は Apache-2.0（Ilia Ki・Kaleidic Associates Advisory Limited・Symmetry Investments、2020）、FGHJ 1.0.2 は登録所の記載で BSL-1.0（Tamedia Digital、2016。公開元は `Inochi2D/fghj`）で、どちらも MIT ではない。
+  - `clarify` の SHA-256 が合わないと、`cargo about` は警告だけで終了コード 0 になり、stb_image の表示が消える。8.3 で、この警告が出たら段を赤にする。
+  - `licenses/` と `vendor/` が同じことを見る検査は無い。同梱物を新しくするときは、手で写し直す（9.1 の手順に書く）。
