@@ -3,6 +3,7 @@
 mod issue;
 #[cfg_attr(not(test), expect(dead_code))]
 mod layer;
+#[cfg_attr(not(test), expect(dead_code))]
 mod ledger;
 #[cfg_attr(not(test), expect(dead_code))]
 mod margin;
@@ -14,6 +15,7 @@ mod playback;
 mod span;
 
 pub use issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts};
+pub use ledger::ShellMotions;
 
 #[cfg(test)]
 pub(crate) mod test_support;
