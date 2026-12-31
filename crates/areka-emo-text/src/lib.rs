@@ -9,7 +9,7 @@
 //!
 //! 1. **純粋層**（[`state`]／[`place`]／[`writing`]／[`region`]／[`cursor_tag`]／[`layout`]／[`canvas`]／
 //!    [`viewbox`]／[`look`]／[`color`]／[`scroll_marker`]／[`segment`]／[`wrap`]／[`choice`]／
-//!    [`balloon_overrides`]／[`inline_marker`]／[`typeset_plan`]／`kinsoku`／`lookahead`／`underline`）——
+//!    [`balloon_overrides`]／[`anchor_look`]／[`inline_marker`]／[`typeset_plan`]／`kinsoku`／`lookahead`／`underline`）——
 //!    `windows` 系 crate 非依存の決定論檻。純粋層モジュールに `windows` の import が
 //!    現れたらレビューエラー（本 crate のテストでも構造検証する）。
 //! 2. **COM 層**（[`draw`]／[`surface`]／[`viewbox_draw`]）——DirectWrite/D2D/WUC を
@@ -40,6 +40,7 @@
 //! panic は用いない。縮退可能な失敗は `warn!`＋縮退継続。
 
 pub mod actor;
+pub mod anchor_look;
 pub mod balloon_overrides;
 #[allow(
     non_snake_case,
@@ -276,6 +277,8 @@ mod tests {
             "balloon_overrides_tests.rs",
             include_str!("balloon_overrides_tests.rs"),
         ),
+        ("anchor_look.rs", include_str!("anchor_look.rs")),
+        ("anchor_look_tests.rs", include_str!("anchor_look_tests.rs")),
         ("choice.rs", include_str!("choice.rs")),
         ("cursor_tag.rs", include_str!("cursor_tag.rs")),
         (
@@ -684,7 +687,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 135, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 137, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",
