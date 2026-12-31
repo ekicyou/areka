@@ -109,7 +109,7 @@ if ($SelfTest) {
     try {
         $null = New-Item -ItemType Directory -Path $place -Force
         [System.IO.File]::WriteAllText($source, 'abc')
-        $url = ([uri]$source).AbsoluteUri
+        $url = ([uri]"file://$source").AbsoluteUri  # on Linux a bare /path is not cast to an absolute URI
         $gone = "$url.gone"
 
         Judge 'an empty shelf is fetched' ((Run (Row 'a b.inp' $url) -AnyScheme) -ceq 'a b.inp: fetched|failed=0' -and (Get-Shelf) -ceq 'a b.inp=abc')
