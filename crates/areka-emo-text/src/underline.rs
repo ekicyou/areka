@@ -187,19 +187,24 @@ pub(crate) fn pull_window(
 }
 
 /// 行の箱（行送りの軸 `[0, extent]`・行の原点基準）から線がはみ出す量を、はみ出した側の欄に
-/// 入れて返す（はみ出さない側と行内の軸の欄は 0）。`strokes` は `origin = (0, 0)` で決めた矩形。
+/// 入れて返す（はみ出さない側と行内の軸の欄は 0）。`strokes` は `origin = (0, 0)`・拡大率 `k` で決めた矩形。
+///
+/// 線の位置は装置の画素へ寄せられるので、描く原点では集めた所と 1 装置画素までずれる。その分も
+/// 足す（足さないと、行の範囲から外れた線の縁が切れる）。
 pub(crate) fn stroke_overhang(
     strokes: &[StrokeRect],
     mode: WritingMode,
     extent: f32,
+    k: f32,
 ) -> LineOverhang {
+    let slack = 1.0 / k;
     // 行送りの軸の両端で、行の箱 [0, extent] から出た量の最大（出なければ 0）。
     let (before, after) = strokes.iter().fold((0.0f32, 0.0f32), |(b, a), s| {
         let (lo, hi) = match mode {
             WritingMode::HorizontalTb => (s.top, s.bottom),
             WritingMode::VerticalRl | WritingMode::VerticalLr => (s.left, s.right),
         };
-        (b.max(-lo), a.max(hi - extent))
+        (b.max(slack - lo), a.max(hi - extent + slack))
     });
     match mode {
         WritingMode::HorizontalTb => LineOverhang {

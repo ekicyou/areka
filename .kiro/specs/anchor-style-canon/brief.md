@@ -102,3 +102,14 @@
 - **要件定義のモデル**: Opus に改める（棚卸㉓・㉔は Fable）。議題（`anchormethod` を Direct2D でどこまで写すか＝`choice-marker-styling` と同じ答え・訪問済みをいつまで覚えるか）は開発者の決めで、新しい crate の境目・並行の約束・先例の無い骨組みの分かれ道のどれにも当たらない。
 - **分割の案**: なし（切り出したばかり）。
 - **見つけた穴・古くなった記述**: Scope の descript は `anchor(.notselect|.visited).font.*` 族だけを書くが、台帳の 43 行には 3 状態ぶんの `anchor.style`・`anchor.brush.color.*`・`anchor.pen.color.*`・`anchor.blendmethod` も入る＝範囲に入れる（影の行は `text-align-shadow-canon` と分ける）。本文 Constraints の「`look.rs` 771・`choice.rs` 744」は古い（上のとおり）。
+
+## 申し送り（`choice-marker-styling` より・2026-12-31）
+
+`choice-marker-styling` が実装まで済んだ。`design.md` は同 spec の古い設計を前提にしているので、着手の前に次の所を見直す。
+
+- **線の色**: `MarkerDef.pen` は、欠けた成分を埋めた後の `Rgb` である。線の色が書かれていたかは `MarkerDef` から見分けられない。`design.md` の `MarkerDef::pen_or(original)` は、このままでは作れない。書かれたかを知るには、定義の値（`BalloonModel` の `cursor`）を見る道が要る。
+- **文字の色**: 文字の色が書かれていない印は、`MarkerFont::Original`（元の色のまま）である。`MarkerFont::OnFill` は、書かれた項目が 1 つも無い定義の反転の印だけを表す。`design.md` が補色の要否を `OnFill` で決めている所は、条件を直す。
+- **`MarkerDef::paint`**: 字の元の色を渡す引数は無い。書かれていない線の色は、定義の値だけで決める。
+- **フェードの途中**: 塗りと枠は、その範囲の字と同じ濃さで描き、字が動いても動かさない（`viewbox_draw_fade.rs` の `fading_boxes`）。マウスの乗ったアンカーの帯も同じ道を通る。
+- **描画方法**: 計算どおりに描くのは 5 個（`none` を除く）で、残る 11 個は `none` と同じに塗って警告を残す（`MarkerMethod`）。
+- 型の正本は `crates/areka-emo-text/src/color.rs`、決めの正本は完了 spec `choice-marker-styling` の `design.md`。

@@ -120,13 +120,12 @@ pub(crate) fn balloon_model_of(
 }
 
 /// cursor.\* を持つ BalloonModel（fixture 実導出＝square 塗り(105,25,25)＋白文字(255,255,255)）。
-/// `geo_model` の幾何既定へ `with_cursor` で SquareFill 導出の cursor を相乗せする
-/// （`ResolvedChoiceStyle::resolve` が `SquareFill { fill:(105,25,25), text:(255,255,255) }` を束ねる）。
+/// `geo_model` の幾何既定へ `with_cursor` で相乗せする。
 pub(crate) fn cursor_model() -> BalloonModel {
     geo_model().with_cursor(BalloonCursor::new(
         Some("square".to_string()),
         CursorColor::new(Some(105), Some(25), Some(25)), // brush.color＝矩形塗り色
-        CursorColor::new(None, None, None),              // pen.color（今は読まない）
+        CursorColor::new(Some(105), Some(25), Some(25)), // pen.color＝塗りと同じ色
         CursorColor::new(Some(255), Some(255), Some(255)), // font.color＝hover 白文字
         None,                                            // blendmethod（既定 none）
     ))
@@ -633,6 +632,6 @@ pub(crate) const IGNORED_ORIGIN_MESSAGE: &str = "origin に指定した文字の
 pub(crate) const FONT_HEIGHT_ZERO: &str =
     "font.height が 0（DirectWrite fontsize は正値必須）のため既定値 12 へフォールバックする";
 
-/// ROP 系の飾りの警告。
-pub(crate) const ROP_FALLBACK_MESSAGE: &str =
-    "cursor.blendmethod ROP 系は M1 未対応: none 扱い（色ベース描画）へ縮退";
+/// 選択肢の印の定義の値の警告。
+pub(crate) const CURSOR_FALLBACK_MESSAGE: &str =
+    "バルーンの定義の選択肢の印の値は、そのとおりには描けないので既定で描く";

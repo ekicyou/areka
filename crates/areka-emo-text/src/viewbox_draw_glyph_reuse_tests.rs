@@ -27,9 +27,9 @@ use super::super::{ColorPath, MarkShift, Painter, draw_layout_as};
 use super::{Ink, KEYS, RUNS, Reuse, Unit, ink_rect};
 use crate::bindings::*;
 use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, HighlightPaint,
-    ResidentContent,
+    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, ResidentContent,
 };
+use crate::choice::test_support::filled;
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont, text_format};
 use crate::layout::{VisibleWindow, WrapPlan};
 use crate::look::{StyleTable, TextLook};
@@ -594,13 +594,9 @@ impl Talk {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range,
+                paint: filled((105, 25, 25), (255, 255, 255)),
             }]
             .into(),
-            hovered: Some(0),
-            highlight: Some(HighlightPaint {
-                fill: (105, 25, 25),
-                text: (255, 255, 255),
-            }),
             band_extent: 16.0,
             band_offset: 0.0,
         });

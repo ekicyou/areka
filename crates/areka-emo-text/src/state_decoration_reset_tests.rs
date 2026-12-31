@@ -41,7 +41,10 @@ fn attached_layers() -> LookLayers {
         20.0,
         (255, 0, 0),
         (255, 255, 255),
-        (0, 0, 255),
+        CursorText {
+            selected: (0, 0, 255),
+            not_selected: (0, 0, 255),
+        },
         &[],
         &[],
     )
@@ -494,6 +497,105 @@ fn a_record_key_keeps_the_value_list_not_a_joined_spelling() {
     );
 }
 
+// ------------------------------------- 選択肢の印の記録
+
+/// 本文に `needle` を含む `warn` の（actor, key, value）と、理由が在ること。
+fn records<'a>(events: &'a [CapturedEvent], needle: &str) -> Vec<[Option<&'a str>; 3]> {
+    events
+        .iter()
+        .filter(|e| e.level == tracing::Level::WARN && e.message().contains(needle))
+        .map(|e| {
+            assert!(e.field("reason").is_some(), "理由が在る");
+            [e.field("actor"), e.field_str("key"), e.field_str("value")]
+        })
+        .collect()
+}
+
+/// 描画方法の縮退は専用の文面で、同じ指定では 1 台詞に 1 度。キーか名前が違えば別に、次の台詞ではもう 1 度残る。
+#[test]
+fn a_marker_method_fallback_is_recorded_once_per_talk() {
+    let ((), events) = capture(|| {
+        let mut state = TextLayerState::default();
+        // 形が下線でも残す。
+        state.apply_cue(&font("0", &["cursorstyle", "underline"]));
+        for _ in 0..2 {
+            state.apply_cue(&font("0", &["cursormethod", "xorpen"]));
+        }
+        state.apply_cue(&font("0", &["cursormethod", "copypen"]));
+        state.apply_cue(&font("0", &["cursormethod", "maskpen"]));
+        state.apply_cue(&font("0", &["cursornotselectmethod", "xorpen"]));
+        state.apply_cue(&cue("0", TimeSpan::ZERO, CueCommand::ClearAll));
+        state.apply_cue(&font("0", &["cursormethod", "xorpen"]));
+    });
+
+    let row = |key, value| [Some("0"), Some(key), Some(value)];
+    assert_eq!(
+        records(&events, "none と同じに塗る"),
+        [
+            row("cursormethod", "xorpen"),
+            row("cursormethod", "maskpen"),
+            row("cursornotselectmethod", "xorpen"),
+            row("cursormethod", "xorpen"),
+        ]
+    );
+    assert_eq!(warns(&events, ""), 4, "ほかの警告は出ない");
+}
+
+/// アンカーの色の語は `\f[color,…]` と同じ文面で、書いたキーを載せて残す。
+#[test]
+fn an_anchor_color_word_is_recorded_with_the_written_key() {
+    let ((), events) = capture(|| {
+        let mut state = TextLayerState::default();
+        for key in ["color", "cursorfontcolor", "cursornotselectpencolor"] {
+            for _ in 0..2 {
+                state.apply_cue(&font("0", &[key, "default.anchor"]));
+            }
+        }
+    });
+
+    assert_eq!(
+        records(&events, "\\f の指定を適用できない"),
+        ["color", "cursorfontcolor", "cursornotselectpencolor"].map(|key| [
+            Some("0"),
+            Some(key),
+            Some("default.anchor")
+        ])
+    );
+    let reasons: std::collections::BTreeSet<_> =
+        events.iter().filter_map(|e| e.field("reason")).collect();
+    assert_eq!(reasons.len(), 1, "文面は同じ: {reasons:?}");
+}
+
+/// 印の値の誤りは項目を変えず、1 台詞に 1 件だけ残して再生を続ける。
+#[test]
+fn a_bad_marker_value_keeps_the_item_and_is_recorded_once() {
+    for (key, good, bad) in [
+        ("cursorstyle", "underline", vec!["Square"]),
+        ("cursormethod", "black", vec![]),
+        ("cursornotselectbrushcolor", "red", vec!["default.cursor"]),
+        ("cursorfontcolor", "red", vec!["1", "2"]),
+    ] {
+        let (state, events) = capture(|| {
+            let mut state = TextLayerState::default();
+            state.apply_cue(&font("0", &[key, good]));
+            let before = st(&state, "0").current_look().clone();
+            assert_ne!(before, TextLook::ukadoc_default(), "{key} が効いている");
+            for _ in 0..2 {
+                state.apply_cue(&font("0", &[&[key], &bad[..]].concat()));
+            }
+            assert_eq!(st(&state, "0").current_look(), &before, "{key}");
+            state.apply_cue(&text("0", "あ"));
+            state
+        });
+        assert_eq!(st(&state, "0").items().len(), 1, "再生は続く");
+        assert_eq!(
+            records(&events, "\\f の指定を適用できない"),
+            [[Some("0"), Some(key), Some(bad.join(",").as_str())]]
+        );
+        assert_eq!(warns(&events, ""), 1, "{key}: 警告は 1 件だけ");
+    }
+}
+
 // ------------------------------------- `\f[disable]` も一括の戻し
 
 /// `\f[disable]` は無効表示の見た目へ丸ごと合わせ、所有外キーの保持も空にする
@@ -535,7 +637,7 @@ fn the_disable_tag_is_a_bulk_reset_too() {
 #[test]
 fn no_failure_path_is_swallowed_without_a_record() {
     // （腕の綴り, その腕が通る記録）——`Ok(None)` だけが「失敗でないので記録なし」。
-    const ARMS: [(&str, Option<&str>); 6] = [
+    const ARMS: [(&str, Option<&str>); 7] = [
         ("Ok(None) => {}", None),
         ("Ok(Some(Note::Unowned)) =>", Some("tracing::debug!")),
         (
@@ -549,6 +651,10 @@ fn no_failure_path_is_swallowed_without_a_record() {
         (
             "Ok(Some(Note::AnchorColorAsDefault)) =>",
             Some("self.warn_once("),
+        ),
+        (
+            "Ok(Some(Note::MarkerMethodFallback)) =>",
+            Some("self.warn_marker_method_once("),
         ),
         ("Err(issue) =>", Some("self.warn_once(")),
     ];
