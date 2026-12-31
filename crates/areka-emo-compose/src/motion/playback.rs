@@ -17,8 +17,8 @@ const VARIABLE: &str = "value";
 /// 動き 1 つ。
 pub(crate) struct Playback {
     tracks: Vec<DolaRuntime>,
-    target: KeyframeTarget,
-    composition: Composition,
+    pub target: KeyframeTarget,
+    pub composition: Composition,
 }
 
 /// 今の値。
@@ -86,13 +86,18 @@ impl Playback {
 
     /// 最後に進めた時刻の後で、次に値か状態が変わる時刻。
     pub fn next_change(&self) -> NextChange {
-        use NextChange::{At, EveryFrame, Never};
         let tracks = self.tracks.iter().map(DolaRuntime::next_change);
-        tracks.fold(Never, |earliest, next| match (earliest, next) {
-            (EveryFrame, _) | (_, EveryFrame) => EveryFrame,
-            (At(a), At(b)) => At(a.min(b)),
-            (Never, other) | (other, Never) => other,
-        })
+        tracks.fold(NextChange::Never, earlier)
+    }
+}
+
+/// 2 つのうち早い方。
+pub(super) fn earlier(a: NextChange, b: NextChange) -> NextChange {
+    use NextChange::{At, EveryFrame, Never};
+    match (a, b) {
+        (EveryFrame, _) | (_, EveryFrame) => EveryFrame,
+        (At(a), At(b)) => At(a.min(b)),
+        (Never, other) | (other, Never) => other,
     }
 }
 

@@ -6,6 +6,7 @@ use std::slice::from_mut;
 use super::playback::Sampled;
 use crate::keyframe::{Axes, Composition, KeyframeTarget, stack};
 use crate::look::{Crop, Look};
+use crate::look_apply::PictureFacts;
 
 /// 長さの単位を画素に直す基準。
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +19,19 @@ pub(crate) struct Basis {
     pub source: (f64, f64),
     /// 切り抜きの動きを当てていないときに見せる矩形（左・上・右・下）。
     pub shown: [f64; 4],
+}
+
+impl Basis {
+    /// 描いている対象の基準。
+    pub fn of(facts: &PictureFacts, em: f64) -> Self {
+        let wide = |(width, height)| (f64::from(width), f64::from(height));
+        Self {
+            em,
+            size: wide(facts.size),
+            source: wide(facts.source),
+            shown: facts.shown.map(|edge| edge as f64),
+        }
+    }
 }
 
 /// 重ねている途中の答え。2 つ組は横・縦。
@@ -46,7 +60,7 @@ impl Layers {
         }
     }
 
-    /// 動き 1 つの今の値を、前までの答えに重ねる。
+    /// 動き 1 つの今の値を、前までの答えに重ねる。当て具合 0 の切り抜きは、当てていないのと同じ。
     pub fn put(
         &mut self,
         target: &KeyframeTarget,
@@ -73,7 +87,7 @@ impl Layers {
             T::Rotate => (from_mut(&mut self.rotate), first),
             T::Alpha => (from_mut(&mut self.alpha), first),
             T::Clipping => {
-                self.clipped = true;
+                self.clipped |= weight != 0.0;
                 let (width, height) = basis.source;
                 let wholes = [width, height, width, height];
                 let values = from_fn(|i| first[i] + second[i] * wholes[i]);

@@ -3,14 +3,17 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
+use areka_emo_atlas::AtlasTable;
 use dola::TimePoint;
-use dola::runtime::IterationCount;
+use dola::runtime::{IterationCount, NextChange};
 
 use super::issue::{Acceptance, DefId, Slot, accepts};
-use super::place::{Applied, applied_at};
-use super::playback::Playback;
+use super::layer::{Basis, Layers};
+use super::place::{Applied, applied_at, center_of};
+use super::playback::{Playback, earlier};
 use crate::draw_plan::DrawPlan;
 use crate::keyframe::{AppliedKeyframe, ShellKeyframes};
+use crate::look::Looks;
 use crate::origin::PicturePath;
 use crate::world::EmoWorld;
 
@@ -27,12 +30,24 @@ pub struct ShellMotions {
 pub struct MotionInput<'a> {
     pub scope: u32,
     pub world: &'a EmoWorld,
-    pub plan: &'a DrawPlan,
+    pub atlas: &'a AtlasTable,
+    /// 今表示に使っている計画。絵が出ていても、合成メモを捨てた直後は無い。
+    pub plan: Option<&'a DrawPlan>,
     /// 表示が替わるたびに進む番号。
     pub shown_serial: u64,
     /// このフレームの指令で出直したか。
     pub reappeared: bool,
+    /// 1em の画素の数。
+    pub em: f64,
     pub now: TimePoint,
+}
+
+/// 1 つのスコープの答え。
+pub struct MotionOutput<'a> {
+    /// 渡す値の全部。`None` なら、渡し直さなくてよい。
+    pub looks: Option<&'a Looks>,
+    /// 次に値か状態が変わる時刻。
+    pub next: NextChange,
 }
 
 /// スコープ 1 つの台帳。
@@ -42,15 +57,24 @@ struct ScopeLedger {
     has_motion: bool,
     /// 終わらない動き。
     endless: Vec<(EndlessKey, Playback)>,
-    /// 相手の列を作った計画の番号。
+    /// 相手の列を作った計画の番号。計画が無くて列を作れていなければ `None`。
     shown_serial: Option<u64>,
     /// 今描いている相手の列。
     targets: Vec<Target>,
+    /// 前に答えた値。何も変えない値は入れない。
+    looks: Looks,
+    next: NextChange,
+    em: f64,
+    /// 時刻と 1em によらず、次の答えで値を返すか。
+    stale: bool,
 }
 
 /// 今描いている相手 1 つ。
 struct Target {
     path: PicturePath,
+    basis: Basis,
+    /// 変形の中心。
+    center: (f64, f64),
     /// 回数の決まった動き。参照の順。
     finite: Vec<Playback>,
 }
@@ -76,12 +100,21 @@ impl ShellMotions {
         self.ledger(scope, keyframes).has_motion
     }
 
-    /// 描いている相手の動きを、フレームの時刻に合わせる。
-    pub fn advance(&mut self, input: MotionInput<'_>) {
+    /// 絵が出ているスコープの動きを、フレームの時刻に合わせる。
+    pub fn advance(&mut self, input: MotionInput<'_>) -> MotionOutput<'_> {
         let mut seed = self.seed;
         self.ledger(input.scope, input.world.keyframes())
             .match_targets(&input, &mut seed);
         self.seed = seed;
+        self.ledger(input.scope, input.world.keyframes())
+            .answer(input.em, input.now)
+    }
+
+    /// 値を画面に映せなかった。次に呼ばれたとき、もう 1 度値を返す。
+    pub fn looks_failed(&mut self, scope: u32) {
+        if let Some(ledger) = self.scopes.get_mut(&scope) {
+            ledger.stale = true;
+        }
     }
 
     /// 在るスコープだけを残す。
@@ -110,31 +143,96 @@ impl ScopeLedger {
             endless: Vec::new(),
             shown_serial: None,
             targets: Vec::new(),
+            looks: Looks::new(),
+            next: NextChange::Never,
+            em: 0.0,
+            // 前のシェルの値が画面に残っていても、最初の答えで替わる。
+            stale: true,
         }
     }
 
     /// 絵が替わっていれば相手の列を作り直す。前の列に在る道筋は動きを移し、無い道筋は今から始める。
+    /// 計画が無ければ前の列のままにし、計画が在る次のフレームで作り直す。
     fn match_targets(&mut self, input: &MotionInput<'_>, seed: &mut u64) {
+        let Some(plan) = input.plan else {
+            self.shown_serial = None;
+            self.stale = true;
+            if input.reappeared {
+                for target in &mut self.targets {
+                    if let Some(applied) = applied_at(&self.keyframes, &target.path) {
+                        target.finite = start_finite(&applied, seed, input.now);
+                    }
+                }
+            }
+            return;
+        };
         if self.shown_serial == Some(input.shown_serial) && !input.reappeared {
             return;
         }
         self.shown_serial = Some(input.shown_serial);
+        self.stale = true;
+        self.looks.clear();
         let mut before = std::mem::take(&mut self.targets);
         if input.reappeared {
             before.clear();
         }
-        for path in input.plan.pictures() {
-            let Some(applied) = applied_at(&self.keyframes, &path) else {
+        for facts in plan.picture_facts(input.atlas) {
+            let Some(applied) = applied_at(&self.keyframes, &facts.path) else {
                 continue;
             };
-            let target = match before.iter().position(|target| target.path == path) {
-                Some(at) => before.swap_remove(at),
-                None => Target {
-                    path,
-                    finite: start_finite(&applied, seed, input.now),
-                },
+            let origin = applied.keyframes.transform_origin.as_ref();
+            let finite = match before.iter().position(|target| target.path == facts.path) {
+                Some(at) => before.swap_remove(at).finite,
+                None => start_finite(&applied, seed, input.now),
             };
-            self.targets.push(target);
+            self.targets.push(Target {
+                basis: Basis::of(&facts, input.em),
+                center: center_of(applied.kind, origin, facts.size),
+                path: facts.path,
+                finite,
+            });
+        }
+    }
+
+    /// 値が変わりうるときだけ求め直して返す。
+    fn answer(&mut self, em: f64, now: TimePoint) -> MotionOutput<'_> {
+        let due = match self.next {
+            NextChange::EveryFrame => true,
+            NextChange::At(at) => at <= now,
+            NextChange::Never => false,
+        };
+        let fresh = due || self.stale || self.em != em;
+        if fresh {
+            (self.stale, self.em) = (false, em);
+            self.measure(now);
+        }
+        MotionOutput {
+            looks: fresh.then_some(&self.looks),
+            next: self.next,
+        }
+    }
+
+    /// 描いている相手の動きを `now` まで進め、参照の順に重ねる。
+    fn measure(&mut self, now: TimePoint) {
+        self.next = NextChange::Never;
+        for target in &mut self.targets {
+            target.basis.em = self.em;
+            let mut layers = Layers::new(&target.basis);
+            for motion in &mut target.finite {
+                motion.tick(now);
+                if let Some(value) = motion.sample() {
+                    layers.put(&motion.target, motion.composition, &value, &target.basis);
+                }
+                self.next = earlier(self.next, motion.next_change());
+            }
+            let look = layers.look(target.center);
+            if look.is_identity() {
+                self.looks.remove(&target.path);
+            } else if let Some(shown) = self.looks.get_mut(&target.path) {
+                *shown = look;
+            } else {
+                self.looks.insert(target.path.clone(), look);
+            }
         }
     }
 }
@@ -173,3 +271,7 @@ mod tests;
 #[cfg(test)]
 #[path = "ledger_carry_tests.rs"]
 mod carry_tests;
+
+#[cfg(test)]
+#[path = "ledger_values_tests.rs"]
+mod values_tests;

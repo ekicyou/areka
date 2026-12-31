@@ -209,7 +209,14 @@ fn clipping_that_was_never_put_is_left_to_the_static_one() {
     put(&mut layers, Translate(Both), [[1.0; 4]; 2], &ELEMENT);
     put(&mut layers, Scaling(Both), [[2.0; 4]; 2], &ELEMENT);
     assert_eq!(layers.look((0.0, 0.0)).crop, None);
+}
 
-    let still = clipped(&ELEMENT, &[([NONE, NONE], 0.0)]).expect("当て具合 0 でも当てている");
-    assert_near(still, ELEMENT.shown);
+#[test]
+fn clipping_of_no_weight_is_the_same_as_never_put() {
+    assert_eq!(clipped(&ELEMENT, &[([NONE, NONE], 0.0)]), None);
+
+    // 前に当てた切り抜きは残る。
+    let rows = [[30.0, 40.0, 45.0, 55.0], NONE];
+    let kept = clipped(&ELEMENT, &[(rows, 1.0), ([NONE, NONE], 0.0)]).expect("前の切り抜き");
+    assert_near(kept, rows[0]);
 }

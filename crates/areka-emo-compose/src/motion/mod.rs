@@ -9,13 +9,12 @@ mod ledger;
 mod margin;
 #[cfg_attr(not(test), expect(dead_code))]
 mod place;
-#[cfg_attr(not(test), expect(dead_code))]
 mod playback;
 #[cfg_attr(not(test), expect(dead_code))]
 mod span;
 
 pub use issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts};
-pub use ledger::{MotionInput, ShellMotions};
+pub use ledger::{MotionInput, MotionOutput, ShellMotions};
 
 #[cfg(test)]
 pub(crate) mod test_support;

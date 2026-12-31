@@ -91,9 +91,11 @@ impl Stage {
         self.motions.advance(MotionInput {
             scope: self.scope,
             world: &self.scene.world,
-            plan: &self.plan,
+            atlas: &self.scene.atlas,
+            plan: Some(&self.plan),
             shown_serial: self.serial,
             reappeared,
+            em: 20.0,
             now,
         });
     }
@@ -264,6 +266,31 @@ fn a_replay_restarts_only_after_a_frame_that_ended_without_the_picture() {
     assert_eq!(stage.stay(2.0, false), values(2.0));
     assert_eq!(stage.surface(3.0, 0), shown([]));
     assert_eq!(stage.draw(4.0, 0, &[], &cell(1, 0)), values(0.0));
+}
+
+#[test]
+fn rows_with_the_same_element_number_keep_their_own_motions() {
+    let mut stage = Stage::new(
+        "surface0\n{\nelement1,overlay,body.png,0,0,--keyframe,進む\n\
+         element1,overlay,arm.png,5,0,--keyframe,遅れて2回\n}\n",
+    );
+    assert_eq!(
+        stage.surface(0.0, 0),
+        shown([("0 e1", &[0.0]), ("0 e1#1", &[REST])])
+    );
+
+    let both = stage.plan.clone();
+    stage.plan.items.remove(0);
+    stage.plan.item_origins.remove(0);
+    stage.serial += 1;
+    assert_eq!(stage.stay(5.0, false), shown([("0 e1#1", &[3.0])]));
+
+    stage.plan = both;
+    stage.serial += 1;
+    assert_eq!(
+        stage.stay(6.0, false),
+        shown([("0 e1", &[0.0]), ("0 e1#1", &[4.0])])
+    );
 }
 
 #[test]
