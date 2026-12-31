@@ -19,6 +19,7 @@ use ::symphonia::core::meta::MetadataOptions;
 use ::symphonia::core::units::{Duration, TimeBase, Timestamp};
 use ::symphonia::default::{get_codecs, get_probe};
 
+use super::tags::collect;
 use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo, check_format};
 use crate::types::Tags;
 
@@ -169,7 +170,13 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
 
 /// 曲のタグ。鳴らせない形式は断る。
 pub(super) fn read_tags(file: File) -> Result<Tags, OpenError> {
-    open(file).map(|_| Tags::default())
+    open(file.try_clone().map_err(OpenError::io)?)?;
+    let mut format = probe(&file)?;
+    // wav では、末尾に ID3v1 が在るときだけタグが渡る。wav のタグは、いつも無いことにする。
+    if format.format_info().format == FORMAT_ID_WAVE {
+        return Ok(Tags::default());
+    }
+    Ok(collect(format.metadata()))
 }
 
 /// 鳴らす音声のトラック。

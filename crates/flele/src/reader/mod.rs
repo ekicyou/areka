@@ -2,6 +2,8 @@
 
 #[cfg(feature = "symphonia")]
 mod symphonia;
+#[cfg(feature = "symphonia")]
+mod tags;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;

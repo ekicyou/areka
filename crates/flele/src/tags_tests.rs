@@ -41,7 +41,7 @@ fn files_without_tags_have_no_items_and_disabled_formats_name_their_feature() {
         (cfg!(feature = "flac"), "loop.flac", "flac"),
         (cfg!(feature = "mp3"), "low-rate.mp3", "mp3"),
         (cfg!(feature = "wma"), "tone.wma", "wma"),
-        (cfg!(feature = "aac"), "tone.m4a", "aac"),
+        (cfg!(feature = "aac"), "fragments.m4a", "aac"),
         (cfg!(feature = "aac"), "tone.aac", "aac"),
         (cfg!(feature = "alac"), "alac.m4a", "alac"),
         (cfg!(feature = "aiff"), "pcm.aiff", "aiff"),

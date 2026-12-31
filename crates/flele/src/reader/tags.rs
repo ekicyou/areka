@@ -1,0 +1,72 @@
+//! symphonia が渡したタグから、曲のタグを作る。
+
+use ::symphonia::core::meta::{Metadata, StandardTag, Tag};
+
+use crate::types::Tags;
+
+/// タグの塊は、末尾の ID3v1、頭の側のタグの順に並ぶ。項目ごとに、後の塊を優先する。
+pub(super) fn collect(mut metadata: Metadata<'_>) -> Tags {
+    let mut tags = Tags::default();
+    loop {
+        if let Some(revision) = metadata.current() {
+            overwrite(&mut tags, &revision.media.tags);
+        }
+        if metadata.pop().is_none() {
+            return tags;
+        }
+    }
+}
+
+/// 1 つの塊に在る項目だけを書き換える。
+fn overwrite(tags: &mut Tags, source: &[Tag]) {
+    macro_rules! text {
+        ($name:ident) => {
+            source.iter().find_map(|tag| match &tag.std {
+                Some(StandardTag::$name(value)) => {
+                    Some(value.trim().to_owned()).filter(|value| !value.is_empty())
+                }
+                _ => None,
+            })
+        };
+    }
+    let track = source.iter().find_map(|tag| match tag.std {
+        // 番号の無い ID3v1 は 0 になる。
+        Some(StandardTag::TrackNumber(number)) => Some(number).filter(|&number| number > 0),
+        _ => None,
+    });
+
+    tags.title = text!(TrackTitle).or(tags.title.take());
+    tags.artist = text!(Artist).or(tags.artist.take());
+    tags.album_artist = text!(AlbumArtist).or(tags.album_artist.take());
+    tags.album = text!(Album).or(tags.album.take());
+    tags.genre = text!(Genre).or(tags.genre.take());
+    tags.year = source.iter().find_map(tag_year).or(tags.year);
+    tags.track = track.or(tags.track);
+}
+
+fn tag_year(tag: &Tag) -> Option<u16> {
+    // ID3v2.3 までの、日と月だけの 4 桁の枠。symphonia は録音の日付として渡す。
+    if matches!(tag.raw.key.as_str(), "TDAT" | "TDA") {
+        return None;
+    }
+    match tag.std.as_ref()? {
+        StandardTag::RecordingYear(value) | StandardTag::ReleaseYear(value) => {
+            year(&value.to_string())
+        }
+        // symphonia は、ID3v2.4 の発売の日付（`TDRL`）を `ReleaseTime` で渡す。
+        StandardTag::RecordingDate(value)
+        | StandardTag::ReleaseDate(value)
+        | StandardTag::ReleaseTime(value) => year(value),
+        _ => None,
+    }
+}
+
+/// 先頭の 4 桁の西暦。
+fn year(date: &str) -> Option<u16> {
+    let year = date.trim().get(..4)?.parse().ok()?;
+    (1_000..=9_999).contains(&year).then_some(year)
+}
+
+#[cfg(test)]
+#[path = "tags_tests.rs"]
+mod tests;
