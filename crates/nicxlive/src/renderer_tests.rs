@@ -4,13 +4,17 @@ use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::rc::Rc;
 
 use nicxlive_sys::{
-    NICX_OK, nicx_frame_begin, nicx_puppet_unload, nicx_runtime_init, nicx_runtime_term,
+    NICX_BUFFER_DEFORM, NICX_BUFFER_UVS, NICX_BUFFER_VERTICES, NICX_OK, nicx_frame_begin,
+    nicx_frame_commands, nicx_frame_emit, nicx_frame_indices, nicx_frame_shared_buffer,
+    nicx_puppet_tick, nicx_puppet_unload, nicx_runtime_init, nicx_runtime_term,
 };
 
 use super::*;
 use crate::error::HostError;
+use crate::frame::{Command, Frame};
 use crate::gate::tests::runtime_lock;
 use crate::host::TextureDesc;
+use crate::puppet::PartId;
 
 /// 今在るハンドルの一覧。ホストが消えた後も見られる。
 type Living = Rc<RefCell<Vec<TextureHandle>>>;
@@ -348,4 +352,124 @@ fn kept_scale_and_translation_end_with_their_puppet() {
     renderer.unload().unwrap();
     renderer.load_bytes(&textured_model()).unwrap();
     assert_eq!(kept(&renderer), (None, None));
+}
+
+#[test]
+fn real_frame_with_empty_meshes_is_readable_and_a_broken_index_is_refused() {
+    const TRIANGLE: &str = r#""mesh":{"verts":[1,2,3,4,5,6],"uvs":[0.5,0.25,1,0,0,1],"indices":[2,0,1],"origin":[7,8]},"#;
+    const NO_VERTICES: &str = r#""mesh":{"verts":[],"uvs":[],"indices":[],"origin":[0,0]},"#;
+    const NO_INDICES: &str = r#""mesh":{"verts":[9,8],"uvs":[1,1],"indices":[],"origin":[0,0]},"#;
+    let _lock = runtime_lock();
+
+    let positions = with_first_frame(
+        &[NO_VERTICES, "", TRIANGLE, NO_INDICES, TRIANGLE],
+        |frame| {
+            let frame = frame.unwrap_or_else(|error| panic!("{error}"));
+            assert_eq!(frame.vertices().vertex_count(), 7);
+            let parts = frame.commands().map(|command| match command {
+                Command::DrawPart(part) => part,
+                _ => panic!("only parts are drawn"),
+            });
+            let rows = parts.zip([1, 2, 3, 4, 5]).map(|(part, id)| {
+                assert_eq!(part.part_id(), PartId(id));
+                assert_eq!(part.textures(), [Some(handle(103)), None, None]);
+                let triangle = [3, 5].contains(&id);
+                assert_eq!(part.renderable(), triangle);
+                if triangle {
+                    assert_eq!(part.origin(), [7.0, 8.0]);
+                    assert!(part.uvs().eq([[0.5, 0.25], [1.0, 0.0], [0.0, 1.0]]));
+                    assert_eq!(part.indices(), [2, 0, 1]);
+                } else {
+                    assert!(part.indices().is_empty());
+                }
+                assert!(part.deforms().eq(part.positions().map(|_| [0.0; 2])));
+                part.positions().collect::<Vec<_>>()
+            });
+            rows.collect::<Vec<_>>()
+        },
+    );
+    let triangle = vec![[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]];
+    assert_eq!(
+        positions,
+        [vec![], vec![], triangle.clone(), vec![[9.0, 8.0]], triangle]
+    );
+
+    // No shared buffer has any element.
+    with_first_frame(&[NO_VERTICES], |frame| {
+        assert_eq!(frame.map(|frame| frame.len()).unwrap(), 1);
+    });
+
+    let broken = TRIANGLE.replace("[2,0,1]", "[2,0,60000]");
+    with_first_frame(&[TRIANGLE, &broken], |frame| {
+        assert!(matches!(
+            frame,
+            Err(Error::Native { message, .. }) if message.contains("command 1 has an index")
+        ));
+    });
+    assert_runtime_is_over();
+}
+
+/// `model_with_parts` の最初のフレームを `read` に渡す。
+fn with_first_frame<R>(meshes: &[&str], read: impl FnOnce(Result<Frame<'_>>) -> R) -> R {
+    /// `width` は、数えた 1 つぶんの要素の数。
+    ///
+    /// # Safety
+    ///
+    /// `get` gives a pointer to `count * width` elements that live for `'a`, or NULL with 0.
+    unsafe fn slice<'a, T>(
+        width: usize,
+        get: impl FnOnce(&mut *const T, &mut usize) -> NicxResult,
+    ) -> &'a [T] {
+        let (mut data, mut count) = (std::ptr::null(), 0);
+        assert_eq!(get(&mut data, &mut count), NICX_OK);
+        if count == 0 {
+            return &[];
+        }
+        // SAFETY: the caller promises it.
+        unsafe { std::slice::from_raw_parts(data, count * width) }
+    }
+
+    let (mut renderer, _) = renderer_with_targets(None);
+    renderer.load_bytes(&model_with_parts(meshes)).unwrap();
+    let native = renderer.native();
+    let handle = native.puppet.as_ref().unwrap().handle();
+    let renderer = native.renderer;
+    let _call = enter("frame").unwrap();
+    let mut count = 0;
+    // SAFETY: the renderer and the puppet are alive on this thread, and nothing borrows from the bridge. The
+    // result stays until the next change, which comes after `read`.
+    unsafe {
+        assert_eq!(nicx_puppet_tick(handle, 0.0), NICX_OK);
+        assert_eq!(nicx_frame_emit(renderer, &mut count), NICX_OK);
+        assert_eq!(count, meshes.len());
+        read(Frame::new(
+            slice(1, |data, count| nicx_frame_commands(renderer, data, count)),
+            slice(1, |data, count| nicx_frame_indices(renderer, data, count)),
+            [NICX_BUFFER_VERTICES, NICX_BUFFER_UVS, NICX_BUFFER_DEFORM].map(|which| {
+                slice(2, |data, count| {
+                    nicx_frame_shared_buffer(renderer, which, data, count)
+                })
+            }),
+        ))
+    }
+}
+
+/// `mesh` の欄の JSON ごとに、パーツを 1 つ持つモデル。番号は 1 から順に付く。
+fn model_with_parts(meshes: &[&str]) -> Vec<u8> {
+    let model = textured_model();
+    let length = u32::from_be_bytes(model[8..12].try_into().unwrap()) as usize;
+    let (json, rest) = model[12..].split_at(length);
+    let parts: String = (1..)
+        .zip(meshes)
+        .map(|(uuid, mesh)| {
+            format!(r#"{{"uuid":{uuid},"name":"Part","type":"Part","enabled":true,"zsort":0,"transform":{{"trans":[0,0,0],"rot":[0,0,0],"scale":[1,1]}},"lockToRoot":false,{mesh}"textures":[0],"blend_mode":"Normal","tint":[1,1,1],"screenTint":[0,0,0],"mask_threshold":0.5,"opacity":1}},"#)
+        })
+        .collect();
+    let json = std::str::from_utf8(json).unwrap().replacen(
+        r#""children":["#,
+        &format!(r#""children":[{parts}"#),
+        1,
+    );
+    let length = u32::try_from(json.len()).unwrap().to_be_bytes();
+    [&model[..8], &length, json.as_bytes(), rest].concat()
 }

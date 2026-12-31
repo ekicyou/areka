@@ -862,7 +862,7 @@ pub struct Frame<'a> { /* 借用 */ }
 impl<'a> Frame<'a> {
     pub fn len(&self) -> usize;
     pub fn is_empty(&self) -> bool;
-    pub fn commands(&self) -> impl ExactSizeIterator<Item = Command<'a>> + 'a;
+    pub fn commands(&self) -> impl ExactSizeIterator<Item = Command<'a>> + use<'a>;
     pub fn vertices(&self) -> SharedBuffer<'a>;
     pub fn uvs(&self) -> SharedBuffer<'a>;
     pub fn deform(&self) -> SharedBuffer<'a>;
