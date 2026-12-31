@@ -41,7 +41,7 @@ CI が受け持つのは、ストアへの提出と winget の PR を出すと�
 | `store-winget.yml` | `resolve` | 版の形・タグが指すコミット・`release.yml` の成功した走りの 3 つが合うことを確かめる |
 | `store-winget.yml` | `store` | 変数 `STORE_SUBMIT` が `on` のときだけ、ストアの今の申請を読み、要るときだけ提出する（`tools/store-submit.ps1`） |
 | `store-winget.yml` | `winget` | 公開された Release からマニフェストを組んで検査し、`microsoft/winget-pkgs` へ PR を 1 本出す（`tools/winget-pr.ps1`） |
-| `crates-io.yml` | `publish` | `release.yml` の成功を待ち、`wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す |
+| `crates-io.yml` | `publish` | `release.yml` の成功を待ち、`wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` を crates.io へ出す |
 
 `STORE_SUBMIT` が `on` でないとき、`store` は提出せずに成功で終わり、走りの結果に `store: submission is off (the variable STORE_SUBMIT is not 'on')` と出ます。
 
@@ -60,6 +60,7 @@ CI が受け持つのは、ストアへの提出と winget の PR を出すと�
 
 ### タグの前に行う確かめ
 
+- `/release` は、版上げの前とタグを打つ前に、公開する 5 クレートがどれも crates.io に版を持つことを確かめます。欠けていれば止まります。`nicxlive-sys` と `nicxlive` の最初の版の出し方は、[crates.io への公開の手順](crates-io-publish.md) の 8 節に在ります。
 - `main` への PR では、`pr-check.yml` が動きます。仕事 `package` が x64 と arm64 の zip と MSIX を作れることを、仕事 `winget` がマニフェストの検査に通ることを確かめます。何も公開しません。失敗しても、PR のマージは止まりません。`.kiro/`・`.claude/`・`doc/`・`book/`・`README.md` だけを変えた PR では動きません。
 - `release.yml` は、タグを打たずに手で起動できます（試しの走り）。zip と MSIX を作るところまで進み、Release は公開しません。終わると `store-winget.yml` の走りも一覧に載りますが、仕事は全部飛ばされます。
 
