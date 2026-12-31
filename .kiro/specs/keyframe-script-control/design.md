@@ -6,14 +6,14 @@
 
 **Users**: 話に合わせてキャラクターを動かしたいゴーストの作者と、その台詞を見る利用者。`balloon-window-keyframe` と `talk-fast-forward` の開発者も、この設計の受け手・台帳・飛ばす口を使う。
 
-**Impact**: 今は、3 つの命令に受け手が無い。この設計は、受け口を 1 つ（`ScriptMotionSink`）、UI の側の控え（`ScriptMotionDesk`）を 1 つ、`element-keyframe-motion` の台帳に台本の層（`ScriptMotions`）を足す。表示の線には「同じ時刻の組」の印を 2 種類足す。3 つの命令を 1 度も書かないゴーストでは、印も合図も流れず、相は頭で抜ける。
+**Impact**: 今は、3 つの命令に受け手が無い。この設計は、受け口を 1 つ（`ScriptMotionSink`）、UI の側の控え（`ScriptMotionDesk`）を 1 つ、`element-keyframe-motion` の台帳に台本の層（`ScriptMotions`）を足す。seriko の受け箱には「同じ時刻の組」の印を 2 種類、表示の線には組の指令を 1 通にまとめた項目（束）を 1 種類足す。3 つの命令を 1 度も書かないゴーストでは、印も束も命令も流れず、相は頭で抜ける。
 
 `element-keyframe-motion`・`anim-script-control`・`talk-fast-forward` のコードは、この設計を書いた時点で `main` に無い。3 本の設計の文書に合わせて書き、頼る型と関数を「前提が変わったら直す所」に並べた。
 
 ### Goals
 
-- 要件 1〜16 を、線を 1 本足し、表示の線に印を足す形で満たす。
-- `\s`・着せ替えと 3 つの命令が同じ時刻に並んだとき、新しい絵と動きの始まりを同じフレームに出す。画面の側が途中で取り出しても割れない。
+- 要件 1〜16 を、線を 1 本足し、表示の線に束の項目を足す形で満たす。
+- `\s`・着せ替えと 3 つの命令が同じ時刻に並んだとき、新しい絵と動きの始まりを同じフレームに出す。組の指令は 1 通で届くので、画面の側がいつ取り出しても、組の途中だけが当たることは無い。
 - `--wait` の待ちを、どの道でも 1 回だけ解く。固まりうる道の 1 つずつに、守りとテストを置く。
 - 3 つの命令を使わないゴーストの画素・時刻・起床・確保を変えない。
 
@@ -30,7 +30,7 @@
 
 - 3 つの命令の読み取り（`ScriptMotionOrder`）と、待つ命令かどうかの判定（`holds_for_release` に足す条件）。
 - 受け口 `ScriptMotionSink` と、UI へ運ぶ線の型 `ScriptMotionCue`。
-- 同じ時刻の組の印（`BatchOpen`・`BatchClose`）と、組がそろうまで表示の指令を溜める `BatchHold`。
+- 同じ時刻の組の印（`BatchOpen`・`BatchClose`）、組の指令を seriko のスレッドの側で 1 通にまとめる `PresentBridge` の働き、表示の線の項目 `PresentCommand::Batch`。
 - 配り終えた知らせ `CueSink::caught_up`（dola）と、再生がそれを配る所。
 - 台本の層 `ScriptMotions`: 台本の動き・行き先の値・止めた扱い・戻し・台本の変形の中心。相手の名前と定義の名前の引き方。
 - UI の側の控え `ScriptMotionDesk`: 届いた命令の順、作成待ちのスコープの預かり、変化ごとの流れの印、待ちの表。
@@ -58,7 +58,7 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 ```
 
 - `areka-emo-compose` は流れ・札・線を知らない。台本の層は、変化の番号（`ChangeId`）だけを持つ。
-- `areka-seriko` と `areka-emo-present` は、組の番号（`u64`）だけを運ぶ。命令の型を知らない。
+- `areka-seriko` と `areka-emo-present` は、組の番号（`u64`）だけを運ぶ。命令の型を知らない。組の指令をまとめる入れ物は `areka-runtime` の `PresentBridge` が持ち、`areka-seriko` は印を順のまま出すだけにする。
 - `areka-sakura` は `areka-emo-compose` を引かない。待つ命令かどうかは、字面だけを見る自分の関数で決める。
 - `motion/` の中の向きは `script_motion_base → issue → playback → layer → place → span → margin → script_motion_goal → script_motion_pick → script_motion → ledger`。左の物だけを使える。`script_motion_base.rs` は、ほかの部品が分け合う小さい型（`SubjectKey`・`GoalAxis`・`GoalSample`・`ChangeId`・`EndedChange`・`ScriptSpans`）だけを持つ。下の節では、使う所で形を示す。
 - 前提: `element-keyframe-motion` のコードが `main` に在ること。実装はその後に始める。
@@ -71,8 +71,8 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 |---|---|---|
 | `anim-script-control` | 札 `ReleaseGuard`（`areka-talk/src/release_guard.rs`）・判定 `holds_for_release(name, raw_args)`（`areka-sakura/src/timed.rs`）・受け口 `UnheldReleaseSink`（`areka-ghost`） | 先に着地した側が、同 spec の設計の名前・形・置き場で作る。後の側は、判定に自分の条件を足すだけにする。この設計は 2 つ目の仕組みを作らない |
 | `check-script-arg-checks` | `ArgFaults`・検出点 4 つ・`StrictJudges::command_args`・`strict_args.rs` | 先に着地した側が、同 spec の設計の形で作る。この設計は `command_faults` に腕を 1 つ足す |
-| `talk-fast-forward` | 飛ばす合図を線に並べること・出し直しの印の受け取り | この設計は、UI の側の口（`conclude`・`ScriptMotionCue::Reset`）を作る。後に着地した側が、`ScriptMotionSink` に `advanced` と `\![play,again]` の腕を足し、線の項目 `ScriptMotionCue::Conclude { target: ConcludeTarget, at }` を足す |
-| `talk-fast-forward` | 途中の絵を見せない仕組み `AgainHold` | 表示の線の取り出しを `while_open` に入れる所は同 spec が持つ。`BatchHold` は取り出した後の列を分けるだけなので、置き場は重ならない。上限の定数は、同じ 500 ミリ秒にそろえる |
+| `talk-fast-forward` | 飛ばす合図と消す合図を命令の線に並べること | 飛ばす合図と消す合図は、位置の指令の線ではなく `ScriptMotionCue` の線で運ぶ。線の項目は `ScriptMotionCue::Conclude { target: ConcludeTarget, at }`（飛ばす）と `ScriptMotionCue::Reset`（台本が当てた物を全部消す）の 2 つである。この設計は、UI の側の口（`ScriptMotionDesk::conclude`・`script_clear`）と、`Reset` を当てる控えの腕を作る。`Reset` を送るのは `ScriptMotionSink` で、`\![play,again]` の合図を受けた時に、命令と同じ線へ、同じ組の番号を付けて送る。後に着地した側が、次の 3 つを足す。⑴ `ScriptMotionSink` の `advanced` の腕（`Conclude` を送る）。⑵ `ScriptMotionSink` の `\![play,again]` の腕（`Reset` を送る）。⑶ 線の項目 `Conclude` と、それを `ScriptMotionDesk::conclude` へ渡す控えの腕。受け手の表では、`\![play,again]` の行を `talk-fast-forward` が持ち、`ScriptMotionSink` をその行の担当の 1 つとして足す。行は 2 つに分けない |
+| `talk-fast-forward` | 途中の絵を見せない仕組み `AgainHold` | 表示の線の取り出しを `while_open` に入れる所は同 spec が持つ。束は表示の線の項目の 1 つで、`AgainHold` が線を止めている間は、ほかの項目と同じに線の中で待つ。この設計は表示の線を止めないので、止める仕組みは `AgainHold` の 1 つだけである。後に着地した側が、次の 2 つを足す。⑴ 命令の線を、`AgainHold` が止める線の表に足す（止まっている間は、控えが線から取り出さず、命令の上限の時計も進まない）。⑵ `PresentBridge` が仕切り（`DisplayCommand::HoldFence`）を受けた時に組が開いていれば、束を表示の線へ入れた後で `fence_passed` を呼ぶ。先に呼ぶと、束が線に入る前に `AgainHold` が開く |
 | `talk-fast-forward` | 待ちの区切りを越える決まり | キーフレームの待ちは「解かれるまで待つ」種類である（`--event=` つきの同期の `\![move]` と同じ）。速く進める側は、区切りを `now` で越えず、その流れの変化を `conclude` で飛ばす。控えが札を解き、台本が進む（要件 10.3）。区切りを `now` で越えると、後から届く札の解きが次の区切りを素通りさせる。同 spec の「次の区切りへ進める手順」と「出し直しの印の先頭」の表に、3 つの命令の行を足す |
 | `anim-script-control` | 待つ命令の後ろの面の扱い `surface_follows` | 同 spec の表に、`--wait` の付いた 3 つの命令の行を足す。後に着地した側が足す |
 | `sound-canon-tags` | 札に区切りの番号を渡す直し | `anim-script-control` の設計が予定する。着地していれば、`ScriptMotionSink` が作る札にも同じ番号を渡す |
@@ -83,7 +83,9 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 ### Revalidation Triggers
 
 - `ShellMotions`・`Playback`・`Layers`・`shell_margin`・`KeyframeMotionPhase` の形が、`element-keyframe-motion` の実装でこの設計と変わったとき（下の「前提が変わったら直す所」）。
-- 表示の線（seriko → `PresentBridge` → 取り出し）の順の約束が変わるとき。`BatchHold` は「線は送った順に届く」に頼る。
+- 表示の線（seriko → `PresentBridge` → 取り出し）の順の約束か、送り手の数が変わるとき。束は「表示の線へ送るのは `PresentBridge` の 1 つだけ」と「線は送った順に届く」に頼る。
+- 主のトークとパラレルの流れを、別のスレッドで再生する形に変えるとき。控えは「組の番号は、開きの印が seriko の受け箱に入る順に増える」に頼る。
+- `PresentCommand` を、取り出しの相を通さずに当てる所を足すとき。束の中の指令を順のまま当てているかを確かめる。
 - 受け口の列の並びが変わるとき。`ScriptMotionSink` は seriko の受け口より前に在る必要がある。
 - `CueSink` を包む受け口を足すとき。`caught_up` を中へ渡しているかを確かめる。`anim-script-control` の `SerikoGate` は、`caught_up` を中へ渡し、合図を遅らせないこと。
 - 区切りを、札を使わずに越える機能を足すとき（`talk-fast-forward`）。
@@ -101,7 +103,10 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 - **受け口は合図を 1 つずつ、登録の順に受ける**。1 つの合図が全部の受け口に配られてから、次の合図が配られる（`dola/src/cue/runtime.rs:250`）。
 - **先渡しが在る**。`CueSink::preview` は、登録のときに、これから届く合図の全部を配る順で渡す（`dola/src/cue/sink.rs:46`）。区切りは含まない。
 - **「配り終えた」を知らせる口は無い**。再生は `Playback::advance`（`areka-sakura/src/playback.rs:312`）で、主のトークと流れを 1 件ずつ進める。受け口は、区切りで止まったことも、今の時刻の分が尽きたことも知らない。
-- **UI は 1 フレームに 1,024 件まで取り出す**（`areka-runtime/src/frame/drain_resnap.rs:159`）。GPU の装着の前は取り出さない（同 `:68`）。
+- **UI は 1 フレームに 1,024 件まで取り出す**（`areka-runtime/src/frame/drain_resnap.rs:159`）。GPU の装着の前は取り出さない（同 `:68`）。受け取りと畳みは 1 つの関数に在り（同 `:170-215`）、取り出した項目の数で上限を数える（同 `:180`）。当てる所は、指令を 1 件ずつ、作成待ちのスコープの預かりに通してから当てる（同 `:77-87`）。
+- **表示の線へ送るのは `PresentBridge` の 1 つだけである**（`areka-runtime/src/lib.rs:541-546`）。seriko のスレッドの上で、seriko が出した順に送る（`areka-runtime/src/adapter.rs:139-182`）。送った後に次のフレームを起こす（同 `:181`）。差し替えの合図 `Rebased` は、受けた時に荷物を置き場から取り出し、返信の送り手を載せた `ReplaceTarget` に写す（同 `:192-238`）。
+- **表示の線は列を 2 本持つが、受ける順は送った順である**（`areka-actor/src/retained.rs:26-49`）。トークの合図から出た指令はトークの列へ、seriko が自分の刻みで出した指令は定常の列へ入る（`areka-seriko/src/actor.rs:191-201`・`adapter.rs:139-146`）。
+- **`PresentCommand` は持ち主の付いたデータで、複製できない**（`areka-emo-present/src/command.rs:36-116`）。`reply` の送り手を中に持つ腕が在る。`#[non_exhaustive]` が付いているので、腕を足しても下流の `match` は壊れない。
 - **待ちの区切りは在る**。組み立ては、命令の直後に `WaitForRelease` を置ける（`areka-sakura/src/compile.rs:454`）。解く時刻が区切りより後なら、起点がその時刻へ動く（`dola/src/cue/runtime.rs:382`）。区切りは番号を持たないので、2 回解くと次の区切りが素通りする。
 - **中断は UI が知る**。可視性の相が `note_user_break(talk)` を呼ぶ（`areka-runtime/src/balloon_visibility_phase.rs:123`）。この相は、キーフレームの相より前に回る。
 - **実行系だけを降ろす時の片付けの口が在る**（`areka-session/src/ghost_session_runtime.rs:224` の `drop_stopped_flow_moves`）。
@@ -116,10 +121,10 @@ graph TB
     Player[CuePlayer on talk thread]
     Sink[ScriptMotionSink]
     Seriko[seriko actor]
-    Bridge[PresentBridge]
+    Bridge[PresentBridge bundles one batch]
     Line[present line]
     MotionLine[script motion line]
-    Drain[drain phase with BatchHold]
+    Drain[drain phase]
     Desk[ScriptMotionDesk]
     Phase[keyframe motion phase]
     Ledger[ShellMotions with ScriptMotions]
@@ -130,18 +135,19 @@ graph TB
     Player -->|cue and caught up| Sink
     Player -->|cue| Seriko
     Sink -->|batch marks| Seriko
-    Seriko --> Bridge --> Line --> Drain
+    Seriko -->|marks and display commands| Bridge
+    Bridge -->|one batch item| Line --> Drain
     Sink -->|order with guard| MotionLine --> Desk
-    Drain -->|closed batches| Desk
+    Drain -->|largest applied batch number| Desk
     Phase --> Desk
     Desk -->|apply order| Ledger
     Phase --> Ledger --> Looks
     Desk --> Guard --> Dispatcher
 ```
 
-採る形は、`research.md` の案 C（計算は 1 つ、命令と待ちは別）と、3.1 の案イ（組の印）を直した物である。
+採る形は、`research.md` の案 C（計算は 1 つ、命令と待ちは別）と、3.1 の案イ（組の印）を直した物である。組の指令は、seriko のスレッドの側で 1 通にまとめてから UI へ送る。
 
-- 命令そのものは、型を持つ線で UI へ送る。順と同じフレームを守るのは、表示の線に並べる 2 つの印である。
+- 命令そのものは、型を持つ線で UI へ送る。順と同じフレームを守るのは、seriko の受け箱に並べる 2 つの印と、印の間の指令を 1 通にまとめた束である。UI は、束を当てたフレームで、その束の命令を当てる。
 - 重ね方と再生は `areka-emo-compose/src/motion/` の 1 か所に残る。待ち・流れ・線は `areka-runtime` に置く。
 
 ### 主な決め
@@ -151,8 +157,8 @@ graph TB
 | 1 | 同じ時刻の組を、誰が作るか | 受け口 `ScriptMotionSink` が作る。開きは先渡しから求め、閉じは「次の合図の時刻が違う」「配り終えた知らせ」「受け口が落ちる」のどれかで送る | 組み立てに印の合図を足すと、合図の数・中断位置の計算・先渡しを読む全部の受け口が変わる。受け口が作れば、3 つの命令の無い台本では何も送らない | 組み立てが印を置く案。命令を並びの末尾へ動かす案（厳しい検査と中断の位置が書いた順とずれる） |
 | 2 | 組の終わりを、どう知るか | dola の `CueSink` に `caught_up` を足す。再生は、今の時刻の分を配り終えるたびに配る | 同じ時刻の合図の間に区切り（`\x`・選択待ち・待つ命令）が在ると、後ろの合図は来ない。区切りの種類は増えていくので、受け口が種類を数える形は漏れる。止まった事実を再生が知らせれば、種類を知らなくてよい | 受け口が `holds_for_release` で区切りを推す案（`\s[5]\x\![keyframe,…]` で、`\s[5]` が上限まで出ない） |
 | 3 | 印を通す線 | seriko の受け箱。受け口が、合図と同じスレッドから同じ列へ入れる | `\s` と着せ替えは seriko を通る。同じ列に並べれば、表示の線でも面の指令と順が保たれる | 表示の線へ直に入れる案（seriko がまだ捌いていない `\s` を追い越す） |
-| 4 | 命令を通す線 | 型を持つ別の線（`ScriptMotionCue`）。組の番号を付け、UI が閉じを読んだフレームで当てる | 層の間は型つきのメッセージで話す。`areka-seriko` と `areka-emo-present` に命令の型と札を持ち込まない。同じ時刻の命令は、面を全部当てた後の絵から相手を探す決まりなので、組の中の順は要らない | 命令を seriko と表示の線に通す案（2 つのクレートが `areka-talk` と命令の型に依存する） |
-| 5 | 組がそろう前に、UI が取り出したとき | 開きから後ろの指令を当てずに溜める。追い越しは許さない。上限は 500 ミリ秒 | 面だけを先に当てると、動きの無い姿が 1 フレーム見える。溜めれば、絵と動きがそろう最初のフレームで両方が出る。追い越しを許さなければ、線の順の約束がそのまま残る | 命令の側だけを待たせる案。スコープごとに溜める案（差し替えの合図との順が崩れる） |
+| 4 | 命令を通す線 | 型を持つ別の線（`ScriptMotionCue`）。組の番号を付け、UI がその組の束を当てたフレームで当てる | 層の間は型つきのメッセージで話す。`areka-seriko` と `areka-emo-present` に命令の型と札を持ち込まない。同じ時刻の命令は、面を全部当てた後の絵から相手を探す決まりなので、組の中の順は要らない | 命令を seriko と表示の線に通す案（2 つのクレートが `areka-talk` と命令の型に依存する） |
+| 5 | 組の指令を、どこでそろえるか | seriko のスレッドの側。`PresentBridge` が、開きから閉じまでの指令を入れ物に置き、閉じで 1 通（`PresentCommand::Batch`）にして表示の線へ送る。UI は、組の途中を見ない。表示の線を止める仕組みと、表示の側の上限は置かない | 組の一部だけが UI に届く時が無いので、UI は「届いた順に、届いた分を当てる」今の決まりのままでよい。組は 1 回の `advance` の中で閉じるので、入れ物に置く時間は再生の 1 回の処理の長さである。フレームを遅らせる所は無い。入れ物を `PresentBridge` に置くのは、表示の線へ送るのがここ 1 つで、`Rebased` を `ReplaceTarget` に写した後の指令をそのまま置けるからである。`areka-seriko` は順の型も入れ物も持たない | UI が開きから後ろの指令を当てずに持ち、閉じを読んでから当てる案（表示の線の全部を止める仕組みと 500 ミリ秒の上限が要り、`talk-fast-forward` の `AgainHold` と止める仕組みが 2 つ重なる）。seriko の出し口で入れ物を持つ案（`DisplayCommand` を 2 回写すことになり、`Rebased` の荷物を取り出す時が遅れる） |
 | 6 | 台帳の広げ方 | `ShellMotions` のスコープの台帳に `ScriptMotions` を持たせる。流れ・札・線は持たせない | シェルの切り替えで台帳ごと作り直されるので、台本の層も同じ時に消える。重ねる順（元の値 → 行き先 → シェルの側 → 台本）を 1 つの関数が決める | 台本用の台帳を別に作る案（同じ名前を隠す決まりと、分け合う動きの時計が 2 つにまたがる） |
 | 7 | 台本の層の見分け | 相手の名前（`SubjectKey`）と定義の名前。絵の道筋では持たない | 要件 8.1 は「同じ名前の相手に引き継ぐ」。名前で持てば、表情が替わっても、見えない間も、同じ物として続く | 道筋で持って、替わるたびに移す案 |
 | 8 | 行き先の値の持ち方 | 軸ごとに「元の値の割合」と成分（px・em・割合）の組。相手ごとの `DolaRuntime` 1 つで、直接の変化として動かす | `default` へ向かう変化も、単位の混ざる変化も、`clipping` の 4 辺も、同じ直線の混ぜ合わせで書ける。横だけの命令が縦を変えない | 数 1 つで持つ案（切り抜きの元の値は絵ごとに違うので、`default` との間を混ぜられない） |
@@ -162,6 +168,7 @@ graph TB
 | 12 | 飛ばす口と消す口 | `ScriptMotionDesk::conclude(hit, at)` と `ScriptMotionCue::Reset`。中断は、可視性の相の答えから同じフレームで `conclude` を呼ぶ | 飛ばす時を決めるのは `talk-fast-forward` である。線の項目にしておけば、命令との順が保たれる | 位置の指令の線の `Conclude` で一緒に飛ばす案（命令と線が違い、順が割れる） |
 | 13 | 合成シェルで、同じ名前の定義が 2 つ当たる相手 | 止めることと隠すことは、定義の名前の綴りで決める。両方に効く | 台本は名前しか書けない。`stop` は名前で止める | 相手の行を書いたシェルの定義だけに効かせる案 |
 | 14 | 第 1 引数の大文字と小文字 | 受け手の表の引き方に、選別子の大文字と小文字を区別しない名前の一覧（`keyframe` だけ）を足す | 要件 1.6。表の行は小文字のまま 1 つで済む | 行を大文字の綴りの数だけ足す案 |
+| 15 | 束の命令を、いつ当ててよいと知るか | 取り出しの相が、当てた束の一番大きい番号を 1 つ控える。命令は、自分の組の番号がその数以下なら当ててよい | 組の番号は、開きの印が seriko の受け箱に入る順に増える。束は、開いている組が 0 になった時に送り、その時までに開いた組を全部含む。だから「番号 n の束を当てた」は「n 以下の組を全部当てた」と同じである。番号の表も、命令の無い組の後片付けも要らない | 当てた組の番号を並びで持つ案（命令の無い組の番号を消す時を決める必要が在る） |
 
 ### Technology Stack
 
@@ -170,8 +177,9 @@ graph TB
 | 合図の配り | `dola`（ワークスペースの版） | `CueSink::caught_up`・`CuePlayer::announce_caught_up` | 既定は何もしない |
 | 値の時間変化 | `dola` | `start_keyframe`・`start_direct`・`conclude_tagged`・足す `keyframe_end` | 新しい式は足さない |
 | 読み手と台本の層 | `areka-emo-compose` | `keyframe/script_motion_order.rs`・`motion/script_motion*.rs` | 外の依存は増えない |
-| 印を通す | `areka-seriko`・`areka-emo-present` | 番号だけの印 2 つ | 描く道は変えない |
-| 受け口・控え・相 | `areka-runtime` | `ScriptMotionSink`・`ScriptMotionDesk`・`BatchHold` | `Cargo.toml` は変わらない |
+| 印を通す | `areka-seriko` | 番号だけの印 2 つ（`DisplayCommand::BatchOpen`・`BatchClose`） | 面の決め方は変えない |
+| 束を運ぶ | `areka-emo-present` | `PresentCommand::Batch` | 描く道は変えない |
+| 受け口・束・控え・相 | `areka-runtime` | `ScriptMotionSink`・`PresentBridge`・`ScriptMotionDesk` | `Cargo.toml` は変わらない |
 
 ## File Structure Plan
 
@@ -195,11 +203,10 @@ crates/areka-emo-compose/src/
 crates/areka-runtime/src/
 ├── script_motion_cue.rs                   # (330) ScriptMotionSink と ScriptMotionCue
 ├── script_motion_cue_tests.rs             # (520) 組の印の並び・札と区切りの一致
-├── frame/script_motion_batch.rs           # (170) BatchHold。溜める・閉じを控える・上限
-├── frame/script_motion_batch_tests.rs     # (360)
+├── adapter_batch_tests.rs                 # (340) 束。印の間の指令が 1 通になる・列・落ちる時
 ├── frame/script_motion_desk.rs            # (420) ScriptMotionDesk。順・預かり・流れ・待ち
 ├── frame/script_motion_desk_tests.rs      # (600) 要件 9・10・11
-├── frame_script_motion_tests.rs           # (560) 表示の線と命令の線をフレームごとに見る（要件 2.5・2.6・15.3）
+├── frame_script_motion_tests.rs           # (520) 束と命令の線をフレームごとに見る（要件 2.5・2.6・15.3）
 ├── frame_script_motion_wait_tests.rs      # (520) 固まりうる道の 1 つずつ（要件 9・15.2）
 └── frame_script_motion_quiet_tests.rs     # (260) 使わないゴーストの起床・描き直し・確保（要件 13）
 crates/areka-runtime/examples/overflow-probe/
@@ -223,15 +230,15 @@ crates/areka-runtime/examples/overflow-probe/
 | `areka-sakura/src/timed.rs`（228） | `script_motion_waits` と、`holds_for_release` の条件 | 262 |
 | `areka-sakura/src/compile.rs`（922）・`break_position.rs`（155） | `holds_for_release(name, raw_args)` が無ければ、判定の 1 行を差し替える。行数は増えない | 922・155 |
 | `areka-sakura/src/parallel.rs`（238） | 流れで当てる表に `["keyframe"]`・`["transition"]` | 240 |
-| `areka-seriko/src/actor.rs`（854）・`actor_sink.rs`（229）・`output.rs`（222） | `SerikoMsg::Batch`・`BatchMarkSender`・`DisplayCommand::BatchOpen`／`BatchClose` | 864・262・232 |
-| `areka-emo-present/src/command.rs`（216）と `apply` の腕 | `PresentCommand::BatchOpen`／`BatchClose`。当てる所では何もしない | 226 |
+| `areka-seriko/src/actor.rs`（854）・`actor_sink.rs`（229）・`output.rs`（222） | `SerikoMsg::Batch`・`BatchMarkSender`・`DisplayCommand::BatchOpen`／`BatchClose`。seriko は入れ物を持たない | 864・262・232 |
+| `areka-emo-present/src/command.rs`（216）・`presenter/hub.rs`（392） | `PresentCommand::Batch { batch, commands }`。`apply` の腕は、中の指令を順に当てる | 230・398 |
 | `areka-emo-compose/src/keyframe/fold.rs`（536）・`mod.rs`（34） | 行を書いたシェル `written_by` を 3 つの型に足す。再輸出 | 552・38 |
 | `areka-emo-compose/src/motion/{ledger,layer,playback,issue,margin,span,mod}.rs`（予定 420・230・260・110・280・180・60） | 下の「台本の層」。`ledger.rs` は 520 までに収める | 520・270・300・150・310・200・66 |
-| `areka-runtime/src/adapter.rs`（596） | 印 2 つの写し | 606 |
+| `areka-runtime/src/adapter.rs`（596） | 束の入れ物（開いている組の数・一番大きい番号・指令の並び）。印の受け取り、開いている間の指令の置き先、閉じで送る所、落ちる時に残りを送る `Drop`。テストは `adapter_batch_tests.rs` に置く | 650 |
 | `areka-emo-present/src/presenter/motion_warp_tests.rs`（予定 500） | 台本の層の画素の確かめ | 620 |
 | `areka-runtime/src/frame/keyframe_motion.rs`（予定 260） | 相の頭で控えを回す。抜ける条件。起床に待ちの終わりを足す | 320 |
-| `areka-runtime/src/frame/drain_resnap.rs`（976。`element-keyframe-motion` の後は 885） | 受け取りと畳みは 1 つの関数（`drain_present_commands`）に在る。`BatchHold::restore` と `split` を、その関数の中の、受け取った後・畳む前に置く（8 行以内）。着手の時に 960 を越えていたら、畳みの移しを先に済ませる。移し先の名前は、先に着地した設計に従う（`element-keyframe-motion` は `frame/drain_fold.rs`） | 893 |
-| `areka-runtime/src/frame/wiring.rs`（475）・`src/lib.rs`（821）・`src/frame/scope_add.rs`（649）・`src/scope_cue.rs`（205） | 欄 3 つ、線の組み立てと `CueSinkSources` の欄、確保しない `is_pending(scope)`、`ScopeGate` の `caught_up` の中継（`anim-script-control` が `SerikoGate` に替えていれば、そちらにも足す） | 482・832・655・209 |
+| `areka-runtime/src/frame/drain_resnap.rs`（976。`element-keyframe-motion` の後は 885） | 受け取りと畳みは 1 つの関数（`drain_present_commands`）に在る。その受け取りの中で束を解く（中の指令を順のまま受け取った列へ足し、束の番号を控える）。上限は、受け口から取り出した項目の数で数える（12 行以内）。着手の時に 960 を越えていたら、畳みの移しを先に済ませる。移し先の名前は、先に着地した設計に従う（`element-keyframe-motion` は `frame/drain_fold.rs`、`talk-fast-forward` は `frame/present_drain.rs`）。束を解く所は、受け取りと一緒に移し先へ動く | 897 |
+| `areka-runtime/src/frame/wiring.rs`（475）・`src/lib.rs`（821）・`src/frame/scope_add.rs`（649）・`src/scope_cue.rs`（205） | 欄 2 つ（命令の線の受け口・控え）、線の組み立てと `CueSinkSources` の欄、確保しない `is_pending(scope)`、`ScopeGate` の `caught_up` の中継（`anim-script-control` が `SerikoGate` に替えていれば、そちらにも足す） | 482・832・655・209 |
 | `areka-runtime/src/balloon_visibility_phase.rs`（974） | 中断の答えを控えへ渡す 2 行 | 976 |
 | `areka-runtime/src/consumer_ledger.rs`（468）・`consumer_ledger_test_support.rs`・`impact_table.rs`（482）・`strict_judges.rs`（49） | 3 行と担当 `ScriptMotionSink`、選別子の大文字と小文字、見本、段、引数の答えの写し | 482 ほか |
 | `areka-session/src/runtime_boot.rs`（275）・`ghost_session_runtime.rs`（292） | 受け口の列（主と流れ）に 1 つずつ。実行系だけを降ろした後の `forget_stopped_flows` | 281・294 |
@@ -254,6 +261,7 @@ sequenceDiagram
     participant P as CuePlayer
     participant K as ScriptMotionSink
     participant S as seriko actor
+    participant B as PresentBridge
     participant L as present line
     participant M as script motion line
     participant U as UI frame
@@ -262,45 +270,61 @@ sequenceDiagram
     P->>K: cue surface 5
     K->>S: BatchOpen 7
     P->>S: cue surface 5
-    S->>L: BatchOpen 7 then ShowSurface 5
+    S->>B: BatchOpen 7 then Show 5
+    Note over B: keeps ShowSurface 5 while batch 7 is open
     P->>K: cue keyframe start
     K->>M: Order with batch 7 and ReleaseGuard
     Note over P: stops at WaitForRelease
     P->>K: caught up
     K->>S: BatchClose 7
-    S->>L: BatchClose 7
+    S->>B: BatchClose 7
+    B->>L: Batch 7 with ShowSurface 5
     U->>L: drain
-    Note over U: BatchClose 7 not yet read means hold from BatchOpen 7
-    U->>L: drain again
-    U->>U: apply ShowSurface 5 and note batch 7 closed
+    U->>U: apply ShowSurface 5 and note batch 7 applied
     U->>M: take orders
     U->>U: apply order then set looks in the same frame
     U->>P: release at the end time of the motion
 ```
 
+束が表示の線に入る前に UI がフレームを回したときは、表示の線は空で、命令だけが控えの列で待つ。面も動きも前のフレームのままである。
+
 **受け口の決まり**
 
 - 組の鍵は、流れと台本の時刻（`TalkCue::at`）である。待ちを挟まずに並ぶ合図は同じ `at` を持つ。
-- 開く時: 合図を受けた時に組が開いておらず、その合図が 3 つの命令のどれかであるか、先渡しの中で「同じ `at` が続く並びの、最後の 3 つの命令より前」に在る。開きの印を、その合図より前に seriko へ入れる。受け口は seriko の受け口より前に登録するので、印は同じ合図の seriko への伝言より前に並ぶ。
+- 開く時: 合図を受けた時に、その流れの組が開いておらず、その合図が 3 つの命令のどれかであるか、先渡しの中で「同じ `at` が続く並びの、最後の 3 つの命令より前」に在る。開きの印を、その合図より前に seriko へ入れる。受け口は seriko の受け口より前に登録するので、印は同じ合図の seriko への伝言より前に並ぶ。
 - 閉じる時: 次の合図の `at` が違う（その合図の前に閉じる）・`caught_up` を受けた・受け口が落ちる、のどれか早い時。
 - 3 つの命令を持たない台本では、先渡しから求めた範囲が空で、開きも閉じも送らない。確保もしない。
 - 同じ並びに `\p[n]` が在っても、組は 1 つである。組は流れごとに作り、スコープでは分けない。
 - `--wait` の付いた命令の直後には区切りが在る。再生がそこで止まると `caught_up` が配られ、組が閉じる。区切りの後ろの `\s` は、同じ `at` でも次の組になる。
 
+**seriko のスレッドの側の決まり**
+
+- seriko は、印を受けた順のまま、トークの合図と同じ出し口で `PresentBridge` へ渡す。面の決め方と状態は変えない。
+- `PresentBridge` は、開いている組の数を数える。数が 1 以上の間は、表示の線へ送るはずの指令を全部、順のまま入れ物に置く。トークの合図から出た指令も、seriko が自分の刻みで出した指令（動く絵のコマ）も、ほかのスコープの指令も、`Rebased` を写した `ReplaceTarget` も置く。表示の線へ送るのは `PresentBridge` の 1 つだけなので、どれも開きの後に出た指令である。1 件でも先に送ると、入れ物の中の古い面が、後から当たって新しいコマを上書きする。
+- 閉じで数が 0 になったら、入れ物の指令を 1 通（`PresentCommand::Batch`）にして、表示の線のトークの列へ送り、次のフレームを起こす。番号は、その時までに開いた組の一番大きい番号である。指令が 1 件も無い組でも送る。その組の命令が、束を待っているからである。
+- 主のトークとパラレルの流れは、同じスレッドの 1 回の `advance` の中で交互に進む（`areka-sakura/src/playback.rs:312-327`）。印が `開き 7 → 開き 8 → 閉じ 7 → 閉じ 8` と並んだときは、数が 0 になる `閉じ 8` で、2 つの組を 1 通にして番号 8 で送る。
+- 組は、開いた `advance` の中で必ず閉じる。`advance` は戻る前に `caught_up` を配り、受け口は落ちる時にも閉じを送る。入れ物に指令を置く時間は、再生の 1 回の処理の長さである。seriko のスレッドの側には、上限の時計を置かない。
+- `Rebased` の荷物は、今と同じに、合図を受けた時に置き場から取り出す。返信の送り手は `ReplaceTarget` に載ったまま束に入り、UI が束を当てた時に返る。
+- `PresentBridge` が落ちる時（seriko のアクターの終わり）に、入れ物に指令が残っていれば、束にして送る。組が開いたままなら `debug!`（`script_motion_batch_flushed`）を残す。表示の指令は捨てない。
+- 開いていない番号の閉じ（落ちる時に送り終えた組の、遅れた閉じ）は、`debug!` を残して読み捨てる。
+
 **UI の決まり**
 
-- 取り出しの相は、前のフレームに溜めた指令と、このフレームに取り出した指令（1,024 件まで）をつなぎ、頭から見る。閉じの届いていない開きを見つけたら、そこから後ろを全部溜める。溜めた指令は、次のフレームで頭に戻る。溜めている間は、ほかのスコープの指令も差し替えの合図（`Rebased`）も追い越さない。
-- 閉じを当てる時に、組の番号を控える。命令の線の命令は、送った順に、組が閉じた物から当てる。命令は閉じより先に送られているので、閉じを読んだフレームには必ず届いている。
-- 面の指令は取り出しの相が当て、命令は後ろのキーフレームの相の頭で当てる。間に描く所は無いので、新しい絵と動きの値は同じフレームで画面に出る。
-- 上限の時計は組ごとに 1 つで、`BatchHold` が持つ。始まりは、その組の開きを表示の線で読んだ時と、その組の命令を控えが初めて見た時の早い方である。500 ミリ秒を過ぎたら、`warn!`（`script_motion_batch_timeout`）を残して開き、溜めた指令と、その組の命令を同じフレームで当てる。後から届いた閉じは読み捨てる。フレームの時刻が無い世界では溜めない。
-- GPU の装着の前は、表示の線を取り出さない。命令も当てず、控えの列に置く。装着したフレームで、取り出した面を当てた後に、同じ決まりで当てる。先に当てると、面がまだ線の中に在るので、相手が見つからずに捨てられる。装着の前に席が消えれば、控えごと札が落ちて解ける。
+- 取り出しの相は、受け口から取り出した項目が束なら、中の指令を順のまま、受け取った列へ足す。束の前後の指令と同じ列に並ぶので、畳み・作成待ちのスコープの預かり・当てる順は、今の決まりのままである。束は 1 件の項目なので、1 フレームの上限（1,024 件）では 1 件と数え、フレームをまたいで割れない。
+- 束を解く時に、束の番号を「当てた束の一番大きい番号」として控える。持つのは数 1 つである。
+- 命令は、線に入れた順に当てる。組の番号を持つ命令は、その番号が控えた数以下になったフレームで当てる。番号を持たない命令（印を送れなかった組）は、待たずに当てる。頭の命令が待つ間は、後ろの命令も待つ。
+- 命令は、閉じの印より先に線へ入る。束は、閉じの後に送られる。だから、束を取り出したフレームのキーフレームの相では、その束の命令は必ず線に届いている。
+- 面の指令は取り出しの相が当て、命令は後ろのキーフレームの相の頭で当てる。間に描く所は無いので、新しい絵と動きの値は同じフレームで画面に出る。フレームを遅らせる所は無い。
+- 命令が束より先に届いたフレームでは、命令を控えの列に置く。表示の線は止めない。その間に届いたほかの指令は、今と同じに当たる。
+- 上限の時計は、命令の側に 1 つだけ在る。控えは、GPU の装着の後に命令を初めて見たフレームの時刻を、その命令に付ける。当ててよいかを先に見て、まだ待つ命令がその時刻から 500 ミリ秒を過ぎていたら、`warn!`（`script_motion_batch_timeout`）を残して当てる。札はその命令の結果のとおりに解ける。起きるのは、seriko のスレッドが止まったか、束が表示の線に入らなかった時だけである。後から束が届けば、面はその時に当たる。待っている間は、上限の時刻に起床を預ける。
+- GPU の装着の前は、表示の線を取り出さない。命令も当てず、控えの列に置く。上限の時計は進まない。装着したフレームで、取り出した面を当てた後に、同じ決まりで当てる。先に当てると、面がまだ線の中に在るので、相手が見つからずに捨てられる。装着の前に席が消えれば、控えごと札が落ちて解ける。
 - 作成待ちのスコープの命令は、スコープごとに順のまま預かる。窓ができたフレームで、預かった表示の指令の後に当てる。作れなかったスコープの命令は捨て、札は落ちて解ける。
 
 ### 1 フレームの順
 
 ```mermaid
 flowchart TB
-    Drain[drain phase splits and applies present commands]
+    Drain[drain phase unpacks batch items and applies present commands]
     Visibility[balloon visibility phase reports user breaks]
     Head[motion phase head]
     Pull[take arrived orders]
@@ -317,19 +341,20 @@ flowchart TB
 ```
 
 - 「待ちを解く」は、装着・見えているか・シェルの動きの有無より前に回る。「命令を当てる」は、見えているかとシェルの動きの有無より前に回るが、装着の後に限る。
-- 線・控え・閉じた組の控えが空で、台本の層が 1 つも無ければ、相の頭は空かどうかの読みだけで戻る。
+- 線と控えが空で、台本の層が 1 つも無ければ、相の頭は空かどうかの読みだけで戻る。
 
 ### 待ちの状態
 
 ```mermaid
 stateDiagram-v2
     [*] --> Carried: sink makes guard when holds for release
+    Carried --> Carried: order waits for its batch item or for the limit
     Carried --> Released: order starts no finite change
     Carried --> Waiting: order starts finite changes
     Waiting --> Waiting: one change ends or is replaced or concluded
     Waiting --> Released: last awaited change ends or is replaced or concluded
     Waiting --> Released: shell replaced or scope gone or reset
-    Carried --> Released: cue dropped or batch timed out and applied
+    Carried --> Released: cue dropped
     Released --> [*]
 ```
 
@@ -343,8 +368,8 @@ stateDiagram-v2
 | 1.4, 1.5, 1.6, 1.7, 1.8, 1.9 | 値・オプション・大文字と小文字・引用符・中心 | Order | `ScriptMotionOrder`・`read_play_options`・`read_value` | — |
 | 2.1, 2.2, 2.4 | 名前で探す・最初の 1 つ・透過度 0% | Pick | `pick_subject` | — |
 | 2.3 | 空欄はシェル全体 | Order・ScriptMotions | `SubjectKey::Whole` | — |
-| 2.5 | 同じ時刻の `\s` の後の絵から探す・同じフレーム | Sink・BatchHold・Desk | `BatchOpen`／`BatchClose`・`BatchHold::split` | 同じ時刻の組 |
-| 2.6 | 初めて出るスコープ | Desk | `parked`・`is_pending` | 同じ時刻の組 |
+| 2.5 | 同じ時刻の `\s` の後の絵から探す・同じフレーム | Sink・印の通り道・束・取り出し・Desk | `BatchOpen`／`BatchClose`・`PresentCommand::Batch`・当てた束の番号 | 同じ時刻の組 |
+| 2.6 | 初めて出るスコープ | 取り出し・Desk | 束の中の指令も通る `scope_adds.route`・`parked`・`is_pending` | 同じ時刻の組 |
 | 2.7 | 見えていない相手 | Desk・ScriptMotions | `ScriptNote::NotVisible` | — |
 | 2.8 | 隠れたシェル全体 | ScriptMotions・Desk | `SubjectKey::Whole`・待ちの起床 | 待ちの状態 |
 | 2.9 | `balloon` | Desk・診断 | `OrderTarget::Balloon`・`ArgFaults::unsupported` | — |
@@ -384,12 +409,14 @@ stateDiagram-v2
 | 10.6 | 置き換えた流れ | Desk | `flows` の付け替え | — |
 | 11.1, 11.2, 11.3, 11.4, 11.5 | パラレルの流れ | Sink・Desk・表 | `begin_flow`・`FlowId::Parallel` | — |
 | 12.1, 12.2, 12.3, 12.4, 12.5 | 余白 | margin・ledger・相 | `ScriptSpans`・`ShellMotions::margin` | 1 フレームの順 |
-| 13.1, 13.2, 13.3 | 使わないゴースト・起こさない・元の画素 | Sink・BatchHold・Desk・相 | `is_idle`・`Look::is_identity` | 1 フレームの順 |
+| 13.1 | 使わないゴースト | Sink・束・取り出し・Desk・相 | 印を送らない・`PresentBridge` の開いている組の数が 0・`is_idle` | 同じ時刻の組・1 フレームの順 |
+| 13.2, 13.3 | 起こさない・元の画素 | Desk・相・layer | `is_idle`・`Look::is_identity` | 1 フレームの順 |
 | 13.4, 13.5 | クリックと書き出し・イベント | 境界 | `set_target_looks` だけを通る | — |
 | 14.1, 14.2, 14.3, 14.4 | 警告と読み方 | Order・Desk | `ScriptOrderNote`・`script_motion_ignored` | — |
 | 14.5, 14.6 | 調べる記録・知らせ方 | Desk | `debug!` の 3 つの出来事 | — |
 | 14.7, 14.8, 14.9 | 検査 | 表・診断 | `CANONICAL_ROWS`・`command_faults` | — |
-| 15.1, 15.2, 15.3, 15.4, 15.5 | 自動の確かめ | Testing Strategy | — | — |
+| 15.1, 15.2, 15.4, 15.5 | 自動の確かめ | Testing Strategy | — | — |
+| 15.3 | 画面の側が途中で取り出す並びの確かめ | 束・取り出し・Desk | `adapter_batch_tests`・`frame_script_motion_tests` | 同じ時刻の組 |
 | 15.6, 15.7 | 実機の確かめ | Windows で測る値・実機 | `verification/` | — |
 | 16.1, 16.2, 16.3, 16.4 | 文書 | 文書 | — | — |
 
@@ -400,9 +427,10 @@ stateDiagram-v2
 | dola | dola | 配り終えた知らせ・終わりの時刻 | 2.5, 9.3 | なし | Service |
 | Order | areka-emo-compose | 3 つの命令を読む | 1, 14.2〜14.4 | `keyframe` の読み手（P0） | Service |
 | timed | areka-sakura | 待つ命令の判定・配り終えた知らせを配る | 9.1, 9.12, 2.5 | dola（P0） | Service |
-| Sink | areka-runtime | 命令を運び、組の印を置く | 1, 2.5, 9.12, 11 | `BatchMarkSender`・`ReleaseGuard`（P0） | Event |
-| 印の通り道 | areka-seriko・areka-emo-present | 印を順のまま通す | 2.5 | — | Event |
-| BatchHold | areka-runtime | 組がそろうまで溜める | 2.5, 15.3 | 表示の線（P0） | State |
+| Sink | areka-runtime | 命令を運び、組の印を置く | 1, 2.5, 9.12, 11, 13.1 | `BatchMarkSender`・`ReleaseGuard`（P0） | Event |
+| 印の通り道 | areka-seriko | 印を順のまま通す | 2.5 | — | Event |
+| 束 | areka-runtime・areka-emo-present | 組の指令を 1 通にまとめて送る | 2.5, 13.1, 15.3 | 表示の線（P0） | Event, State |
+| 取り出し | areka-runtime | 束を解いて当て、当てた束の番号を控える | 2.5, 2.6, 15.3 | 束（P0） | Batch |
 | Pick | areka-emo-compose | 相手と定義を引く | 2, 3 | `ShellKeyframes`・`place`（P0） | Service |
 | Goal | areka-emo-compose | 行き先の値 | 6 | dola（P0） | State |
 | ScriptMotions | areka-emo-compose | 台本の層の状態 | 4, 5, 7, 8, 10, 12 | Pick・Goal・`playback`（P0） | Service, State |
@@ -693,7 +721,7 @@ impl ScriptMotionSink {
 合図 1 つの扱い:
 
 1. 開いている組の `at` と違えば、閉じを送る。
-2. 組が開いておらず、開く時（「同じ時刻の組」）に当たれば、新しい番号で開きを送る。番号は、全部の複製が分け合う数え手から取る。印を送れなければ（seriko の受け箱が閉じている）、`warn!`（`script_motion_batch_mark_failed`）を残し、その組の命令は `batch: None` で送る。
+2. 組が開いておらず、開く時（「同じ時刻の組」）に当たれば、新しい番号で開きを送る。番号は 1 から始まり、全部の複製が分け合う数え手から取る。数え手は、命令の線と一緒に結線が作り、席の結線と同じ間だけ生きる。実行系だけを降ろして受け口を作り直しても、番号は戻らない。印を送れなければ（seriko の受け箱が閉じている）、`warn!`（`script_motion_batch_mark_failed`）を残し、その組の命令は `batch: None` で送る。
 3. 3 つの命令でなければ戻る。
 4. `holds_for_release` が真なら、`ReleaseGuard::new(ReleaseHandle::new(flow, line), cue.fire_time)` を作る。命令が読めたかどうかに関わらず作る。区切りと札を 1 対 1 にするためである。
 5. `read_script_motion_order` が `None` なら、`warn!`（`script_motion_ignored`）を 1 行残して戻る。札は落ちて、発火時刻で解ける。
@@ -718,39 +746,47 @@ impl BatchMarkSender {
 impl SerikoSink { pub fn batch_marks(&self) -> BatchMarkSender; }
 ```
 
-- seriko は、`SerikoMsg::Batch { batch, close }` を受けたら、トークの合図と同じ出し口で `DisplayCommand::BatchOpen { batch }` か `BatchClose { batch }` を出す。状態は変えない。
-- `PresentBridge` は、同じ番号の `PresentCommand::BatchOpen`／`BatchClose` に写して、トークの列へ送る。
-- `EmoPresenter::apply` は、2 つの印で何もしない。印は取り出しの相が読む。
-- 取り出しの畳み（同じ対象へ続く `ShowSurface` を最後の 1 件にする）は、印を区切りとして扱う。今の「`ShowSurface` 以外は区切り」の決まりのままである。組の中の `\s[5]…\s[6]` は、間に面の指令しか無いので今と同じに畳まれる。
+- seriko は、`SerikoMsg::Batch { batch, close }` を受けたら、トークの合図と同じ出し口（`send_talk`）で `DisplayCommand::BatchOpen { batch }` か `BatchClose { batch }` を出す。状態は変えず、入れ物も持たない。
+- `map_display_command` は、2 つの印を写さない（`Rebased` と同じに `None`）。印は `PresentBridge` が先に受ける。
 
-#### BatchHold（`frame/script_motion_batch.rs`）
+#### 束（`adapter.rs`・`areka-emo-present/src/command.rs`）
 
 ```rust
-/// 組がそろうまで表示の指令を止めてよい長さ。
-pub(super) const BATCH_HOLD_LIMIT: TimeSpan = TimeSpan::from_millis(500);
+// areka-emo-present: command.rs
+pub enum PresentCommand {
+    /// 同じ時刻の組の指令を 1 通にまとめた物。`commands` は出した順。`batch` は、この 1 通までに
+    /// 開いた組の一番大きい番号。
+    Batch { batch: u64, commands: Vec<PresentCommand> },
+}
 
-#[derive(Default)]
-pub(super) struct BatchHold { /* 溜めた指令・最初に溜めた時刻・閉じた組・上限で開いた組 */ }
-impl BatchHold {
-    /// 溜めた指令を `received` の頭へ戻す。
-    pub(super) fn restore(&mut self, received: &mut Vec<PresentCommand>);
-    /// 閉じの届いていない開きから後ろを溜め、`received` に当てる分だけを残す。溜めている間に
-    /// 次に起きる時刻を返す。
-    pub(super) fn split(&mut self, received: &mut Vec<PresentCommand>, now: Option<TimePoint>) -> Option<TimePoint>;
-    /// 閉じていない組を待っている命令が在ると知らせる。上限の時計を、まだ無ければ始める。
-    pub(super) fn note_waiting(&mut self, batch: u64, now: TimePoint);
-    /// 閉じを当てた（か、上限で開いた）組か。
-    pub(super) fn is_closed(&self, batch: u64) -> bool;
-    /// その組の命令を当て終えた。
-    pub(super) fn forget(&mut self, batch: u64);
+// areka-runtime: adapter.rs
+pub struct PresentBridge {
+    tx: RetainedSender<PresentCommand>,
+    swap: Option<SwapSlot>,
+    /// 開いている組の数。0 の間は、指令をそのまま送る。
+    open: u32,
+    /// 開いた組の一番大きい番号。
+    last: u64,
+    /// 組が開いている間に出た指令。
+    held: Vec<PresentCommand>,
 }
 ```
 
-- `split` は、`received` を頭から 1 度見る。開きの後ろに同じ番号の閉じが在れば通す。無ければ、そこから後ろを溜める。
-- 上限を過ぎていたら、その組を「上限で開いた組」に移して通し、次の開きから見直す。
-- 閉じた組の番号は、控えがその組の命令を当て終えるまで持つ。命令の無い組（区切りで先に閉じた、面だけの組）の番号は、同じフレームの控えが消す。GPU の装着の後に遅れて読んだ印も同じに消える。
-- 溜めた指令の入れ物は、今の取り出しの入れ物と同じに、トークの山の後で待機の大きさへ戻す。
-- 出直しの控え（`element-keyframe-motion` の `DrainFold::reappeared`）は、当てる分だけを数える。
+- `pass` は、印を先に捌く。開きは `open` を 1 つ増やし、`last` を大きい方にする。閉じは `open` を 1 つ減らし、0 になったら `held` を取り出して `PresentCommand::Batch { batch: last, commands }` をトークの列へ送る。`open` が 0 の時の閉じは、`debug!` を残して読み捨てる。
+- `deliver` は、`open` が 1 以上なら `held` へ足し、0 なら今と同じに送る。`send`（定常の列）から来た指令も、`send_talk` から来た指令も同じに扱う。`send_rebased` が写した `ReplaceTarget` も `deliver` を通るので、同じに `held` へ入る。
+- 束を送った後に、今の `deliver` と同じに次のフレームを起こす。`held` に足しただけの時は起こさない。
+- `Drop` を実装する。`held` が空でないか、`open` が 1 以上なら、残りを束にして送る。
+- 3 つの命令を使わないゴーストでは、印が来ないので `open` は 0 のままである。足されるのは、指令 1 件につき数 1 つの読みだけで、`held` は確保しない。
+- `EmoPresenter::apply` の束の腕は、中の指令を順に `apply` へ渡す。本番の取り出しの相は、束を先に解くので、この腕を通らない。取り出しの相を通さない呼び手（見本・テスト）でも、指令を捨てないための腕である。
+
+#### 取り出し（`frame/drain_resnap.rs`）
+
+- `drain_present_commands` は、受け口から 1 件ずつ取り出し、束なら `commands` を順のまま `received` へ足す。束でなければ、今と同じに `received` へ足す。取り出した項目の数が上限（1,024）に着いたら、今と同じに `warn!` を残して次のフレームを起こす。束は 1 件と数える。
+- 束を解いた時に、`DrainFold` の欄 `applied_batch: u64`（始めは 0）を、束の番号との大きい方にする。この欄は、ほかの欄と違ってフレームをまたいで残す。
+- 解いた後の列は、今の畳み（同じ対象へ続く `ShowSurface` を最後の 1 件にする。`ShowSurface` 以外は区切り）をそのまま通る。組の中の `\s[5]…\s[6]` は、間に面の指令しか無いので今と同じに畳まれる。束の前に届いていた同じ対象の `ShowSurface` も、今と同じに畳まれる。どちらも同じフレームで当たるので、見え方は変わらない。
+- 当てる所（`run_drain_phase`）は変えない。解いた指令は 1 件ずつ、作成待ちのスコープの預かり（`scope_adds.route`）を通ってから当たる。
+- 出直しの控え（`element-keyframe-motion` の `DrainFold::reappeared`）は、解いた後の指令を今と同じに数える。
+- 束の中の指令の入れ物（`Vec`）は、解いた時に捨てる。確保は、組を作る台本を再生している間だけ起きる。
 
 #### Desk（`frame/script_motion_desk.rs`）
 
@@ -758,8 +794,8 @@ impl BatchHold {
 pub(super) struct ScriptMotionDesk { /* 届いた命令の列・預かり・流れの表・待ちの表・変化の番号・使い回す入れ物 */ }
 
 impl ScriptMotionDesk {
-    /// 線・列・預かり・待ち・閉じた組の控え・台本の層のどれも空か。確保しない。
-    pub(super) fn is_idle(&self, rx: &Receiver<ScriptMotionCue>, hold: &BatchHold, motions: &ShellMotions) -> bool;
+    /// 列・預かり・待ち・台本の層のどれも空か。線から届いた項目を列へ移してから答える。空の線では確保しない。
+    pub(super) fn is_idle(&mut self, rx: &Receiver<ScriptMotionCue>, motions: &ShellMotions) -> bool;
     /// 相の頭で 1 回呼ぶ。届いた命令を当て、終わった変化の待ちを解き、次に起きる時刻を返す。
     pub(super) fn run(&mut self, ctx: DeskContext<'_>) -> Option<TimePoint>;
     /// `hit` が真の流れの、終わりのある変化を終わりの姿へ飛ばす。
@@ -771,9 +807,9 @@ impl ScriptMotionDesk {
 
 `run` の順:
 
-1. 線の項目を、届いた順に列へ移す。初めて見た時刻を付ける。
+1. 線の項目を、届いた順に列へ移す（`is_idle` が移し終えている）。GPU の装着の後なら、時刻の付いていない項目に、このフレームの時刻を付ける。装着の前は付けない。
 2. フレームの時刻が無ければ、列の命令を全部捨てて `warn!`（`script_motion_no_frame_time`）を残す。札は落ちて解ける。
-3. 列の頭から、当てられる項目を順に取り出す。装着の前は、どれも取り出さない。装着の後に当てられるのは、組が無い・`BatchHold::is_closed` が真（閉じたか、上限で開いた）のどちらかである。組が閉じていない命令は、`BatchHold::note_waiting(batch, now)` で上限の時計に載せる。頭の項目が当てられなければ、後ろも待つ（線の順を保つ）。
+3. 列の頭から、当てられる項目を順に取り出す。装着の前は、どれも取り出さない。装着の後に当てられるのは、組の番号が無い・組の番号が `DeskContext` の `applied_batch`（取り出しの相が控えた数）以下・付けた時刻から 500 ミリ秒（`ORDER_WAIT_LIMIT`）を過ぎた、のどれかである。この順に見るので、束がこのフレームに届いた命令は、上限を過ぎていても記録を残さずに当たる。上限で当てる時だけ `warn!`（`script_motion_batch_timeout`）を残す。頭の項目が当てられなければ、後ろも待ち（線の順を保つ）、頭の上限の時刻を起床に預ける。
 4. 取り出した命令のスコープが作成待ちなら、預かりへ移す（2.6）。作成待ちが解けたスコープの預かりは、対象が在れば順に当て、無ければ `warn!` を残して捨てる。
 5. 命令を当てる前に、そのスコープの台帳を今の `Arc<ShellKeyframes>` に合わせる（下の「台帳の作り直し」）。その後で、命令を `ShellMotions::script_apply` へ渡す。時刻は `stamp.fire_time` である。`Reset` は `script_clear(None, …)` を呼ぶ。
 6. 結果を待ちと流れの表に写す（下）。命令の `notes` と結果の `notes` を合わせ、1 つでも在れば `warn!`（`script_motion_ignored`）を 1 行だけ残す。スコープ・書かれた綴り・理由の並びを載せる（14.1）。
@@ -804,7 +840,7 @@ impl ScriptMotionDesk {
 
 `element-keyframe-motion` の相に、次を足す。
 
-1. 関数の頭で、`desk.is_idle(…)` が真なら、今の相の続きへそのまま進む。偽なら `desk.run(…)` を呼ぶ。今の「装着の前か、フレームの時刻が無ければ戻る」は、その後ろに置く。
+1. 関数の頭で、`desk.is_idle(…)` が真なら、今の相の続きへそのまま進む。偽なら `desk.run(…)` を呼ぶ。`DeskContext` には、取り出しの相が控えた `applied_batch` と、装着しているかを渡す。今の「装着の前か、フレームの時刻が無ければ戻る」は、その後ろに置く。
 2. スコープを選ぶ条件 `has_motion` を、`has_motion || script_active` にする。
 3. 起床は、今の `next` と、`run` が返した時刻の早い方で預ける。待ちの終わりは、`Covered` と `Gone` のスコープでも預ける（9.8）。
 4. `sync_scope` と `retain_scopes` が返した `EndedChange` を、控えへ渡す。
@@ -831,20 +867,22 @@ impl ScriptMotionDesk {
 
 | 物 | 鍵 | 生まれる時 | 消える時 |
 |---|---|---|---|
-| 組 | 番号（席の中で 1 つずつ増える `u64`） | 受け口が開きを送る時 | 閉じを当て、その組の命令を当て終えた時 |
+| 組 | 番号（席の中で 1 から 1 つずつ増える `u64`） | 受け口が開きを送る時 | 束を当てた時。UI に残るのは「当てた束の一番大きい番号」の数 1 つである |
 | 命令 | 線の順 | 受け口が送る時 | 当てた時・捨てた時 |
 | 相手の入れ物 | スコープと `SubjectKey` | 最初の命令が状態を残した時 | 状態が空になった時・台帳の作り直し |
 | 台本の動き | 相手と定義の名前 | `start` | `stop`・自然な終わり・全部を消す口・台帳の作り直し |
 | 終わりのある変化 | `ChangeId`（席の中で 1 つずつ増える） | 回数の決まった動き・長さの在る行き先・戻しが始まる時 | 終わった時・置き換えられた時・飛ばされた時 |
 | 待ち | 札 1 枚 | `holds_for_release` が真の合図 | 解いた時（1 回だけ） |
 
-番号で引く表は、使われた番号だけを持つ並びにする。上限は置かない。
+番号で引く表は、使われた番号だけを持つ並びにする。上限は置かない。組は表を持たない。
 
 ### 守る決まり
 
 - 区切り 1 つに札 1 枚。札を作るのは `holds_for_release` が真の合図だけで、作る所は受け口の 1 か所である。
-- 命令は、線に入れた順に当てる。組が閉じていない命令が頭に在る間は、後ろも当てない。
-- 表示の線の指令は、届いた順に当てる。溜めている間は、何も追い越さない。
+- 命令は、線に入れた順に当てる。束をまだ当てていない命令が頭に在る間は、後ろも当てない。
+- 表示の線の指令は、届いた順に当てる。束の中の指令は、束の位置で、出した順に当てる。UI は表示の線を止めない。
+- 組が開いている間に `PresentBridge` が受けた指令は、全部その束に入る。束を追い越す指令は無い。
+- 組の番号は、開きの印が seriko の受け箱に入る順に増える。束の番号 n は、n 以下の組を全部含む。
 - `areka-emo-compose` の台本の層は、時計を読まない。時刻は引数で受ける。
 
 ## Error Handling
@@ -863,7 +901,9 @@ impl ScriptMotionDesk {
 | 相手が `balloon`（2.9） | 何もしない。待たない | 同上（理由 `not_yet_usable`） |
 | 引き継いだ先が値を受けない（8.5） | その相手に当てず、時計は進める | 相手と名前につき 1 度 `warn!` |
 | 余白が上限を越える（12.3） | 上限まで広げ、動きと待ちは続ける | 今ある `warn!` |
-| 組が 500 ミリ秒閉じない | 溜めた指令と命令を当てる | `warn!`（`script_motion_batch_timeout`） |
+| 命令の組の束が、500 ミリ秒届かない | その命令を当てる。札は結果のとおりに解ける。面は、束が届いた時に当たる | `warn!`（`script_motion_batch_timeout`） |
+| 組が開いたまま `PresentBridge` が落ちる | 入れ物の指令を束にして送る | `debug!`（`script_motion_batch_flushed`） |
+| 印を送れない（seriko の受け箱が閉じている） | その組の命令を、組の番号を付けずに送る | `warn!`（`script_motion_batch_mark_failed`） |
 | フレームの時刻が無い | 命令を捨てる。札は落ちて解ける | `warn!`（`script_motion_no_frame_time`） |
 | 線の受信端が消えている | 項目ごと札が落ちる | `warn!`（`script_motion_send_failed`） |
 
@@ -875,13 +915,13 @@ impl ScriptMotionDesk {
 | 2 | 命令を読めず、線へ送らなかった | 札は読む前に作り、送らなければ落ちる | `unreadable_waiting_command_still_releases` |
 | 3 | UI の受信端が先に消えた | 送れなかった項目ごと札が落ちる | `send_failure_drops_the_guard` |
 | 4 | 窓が隠れている・最小化・`\s[-1]`・相手の名前が今の表情に無い | 待ちの終わりを、見え方と別に起床へ預ける。待っている変化だけを刻む | `wait_ends_while_covered`・`wait_ends_while_gone`・`wait_ends_while_subject_absent` |
-| 5 | GPU の装着の前 | 命令は控えの列で装着を待ち、装着したフレームで面の後に当てる。待ちを解く処理は装着の判定より前に回る。席が消えれば札が落ちる | `orders_wait_for_attach_then_apply_after_surfaces`・`seat_dropped_before_attach_releases` |
+| 5 | GPU の装着の前 | 命令は控えの列で装着を待ち、装着したフレームで面の後に当てる。`--wait` の付いた命令も同じに待つ。上限の時計は、装着の後に始まる。待ちを解く処理は装着の判定より前に回る。席が消えれば札が落ちる | `orders_wait_for_attach_then_apply_after_surfaces`・`order_limit_does_not_run_before_attach`・`seat_dropped_before_attach_releases` |
 | 6 | フレームの時刻が無い | 命令を捨てて札を落とす | `orders_drop_without_frame_time` |
 | 7 | シェルが動きを 1 つも持たない | 相の抜ける条件に台本の層を足す。控えは `has_motion` より前に回る | `wait_on_shell_without_keyframes` |
 | 8 | 作成待ちのスコープの窓が作られなかった | 預かりを捨て、札を落とす | `parked_orders_drop_with_failed_scope` |
 | 9 | シェルの切り替え・読み直し・スコープの消滅 | 台帳が残りの変化を `EndedChange` で返す | `shell_replace_releases_waits`・`scope_removal_releases_waits` |
 | 10 | 結線の無い起動 | `UnheldReleaseSink` が `holds_for_release` で札を作って落とす | `unheld_sink_releases_script_motion_wait` |
-| 11 | 組の閉じが届かない（seriko のスレッドが止まった） | 組ごとの 1 つの時計が 500 ミリ秒で開き、溜めた指令と命令を同じフレームで当てる。開きさえ届かなくても、命令を見た時から数える | `order_applies_after_batch_timeout`・`timeout_applies_surfaces_and_orders_together` |
+| 11 | 束が届かない（seriko のスレッドが止まった・印を受けた後に受け箱が閉じた） | 命令の側の 1 つの時計が、装着の後に命令を初めて見た時から 500 ミリ秒で、その命令を当てる。札は結果のとおりに解ける。表示の線は止めていないので、ほかの指令は今と同じに当たる | `order_applies_after_the_limit_without_its_batch`・`late_batch_item_still_applies_its_surfaces` |
 | 12 | 終わらない動きに `--wait` | 待つ並びに入れない | `endless_motion_is_not_awaited` |
 | 13 | 待っている変化の置き換え | 置き換えた時刻で終わりとする | `restart_stop_and_next_goal_release_the_wait` |
 | 14 | 無作為の間で、終わりが先に決まらない | `KeyframeEnd::Undecided` の周回の終わりに起床し、決まった終わりで解く | `random_gap_wait_releases_at_the_real_end` |
@@ -914,14 +954,17 @@ impl ScriptMotionDesk {
 **受け口**（`script_motion_cue_tests`）
 - 台本を再生して、seriko の受け箱と命令の線に並ぶ物を見る。`\s[5]\![keyframe,…]`・`\![keyframe,…]\s[5]`・`\s[5]\x\![keyframe,…]`・`\s[5]\_w[10]\![keyframe,…]`・`\p[1]` をまたぐ並び・`--wait` の後ろの `\s`・パラレルの区間（2.5, 11.1）。
 - 3 つの命令の無い台本では、印を 1 つも送らず、確保もしない（13.1）。
+- 番号は開きを送る順に増え、受け口を作り直しても戻らない。
 
-**組と控え**（`areka-runtime`）
-- `script_motion_batch_tests`: 開きだけ・閉じまで・1,024 件を越える組・2 つの組・上限・フレームの時刻が無い世界・差し替えの合図を挟む並び（2.5, 15.3）。
-- `script_motion_desk_tests`: 待ちの表の 6 つの行、流れの表の付け替え、飛ばす口、作成待ちの預かり、実行系だけを降ろした後（9, 10, 11）。
-- `frame_script_motion_tests`: 表示の線と命令の線へ、項目を 1 件ずつ分けて入れ、間にフレームを回す。⑴ 開きと面 → フレーム → 命令 → フレーム → 閉じ。⑵ 命令 → フレーム → 開き・面・閉じ。⑶ 全部が 1 フレーム。⑷ 命令の後ろの `\s`。⑸ 初めて出るスコープ。どの並びでも、新しい面を当てたフレームの `Looks` に動きの値が入っていて、それより前のフレームでは面も値も変わらない（2.5, 2.6, 15.3）。
+**束と控え**（`areka-runtime`）
+- `adapter_batch_tests`: `PresentBridge` に印と指令を順に渡し、表示の線に入る物を見る。⑴ 開きと閉じの間の指令が、閉じの時に 1 通で入り、それまで線は空である。⑵ 定常の列から来た指令（seriko の刻み）と、ほかのスコープの指令も、同じ束に順のまま入る。⑶ 束はトークの列に入る。⑷ `Rebased` を挟むと、`ReplaceTarget` が返信の送り手を持ったまま束に入り、当てた時に返る。⑸ `開き 7 → 開き 8 → 閉じ 7 → 閉じ 8` は、番号 8 の 1 通になる。⑹ 指令の無い組でも束を送る。⑺ 組が開いたまま落とすと、残りが束で入る。⑻ 束を送った時だけ次のフレームを起こす。⑼ 印が 1 つも無ければ、線に入る物と確保の回数が、この設計の前と同じ（2.5, 13.1, 15.3）。
+- `drain_resnap` の今のテストに足す: 束の中の指令が、前後の指令と同じ列で畳まれる。束は上限で 1 件と数える。1,024 件を越える指令を持つ束も 1 フレームで当たる。`applied_batch` は大きい方へだけ進む（2.5, 15.3）。
+- `areka-emo-present` の `apply` の束の腕が、中の指令を順に当てる。
+- `script_motion_desk_tests`: 待ちの表の 6 つの行、流れの表の付け替え、飛ばす口、作成待ちの預かり、実行系だけを降ろした後。命令の上限は、当ててよいかを見た後に見る（9, 10, 11）。
+- `frame_script_motion_tests`: 本番と同じ `PresentBridge` と取り出しの相をつなぎ、印・面・命令を 1 件ずつ分けて入れ、間にフレームを回す。⑴ 開きと面 → フレーム → 命令 → フレーム → 閉じ → フレーム（面も命令も、閉じの後のフレームで初めて当たる）。⑵ 命令 → フレーム → 開き・面・閉じ → フレーム（命令が束より 1 フレーム以上先に届く）。⑶ 全部が 1 フレーム。⑷ 命令の後ろの `\s`。⑸ 初めて出るスコープ。⑹ 命令の無い組（面だけが当たり、控えに何も残らない）。⑺ 束を当てたフレームより後に、その組の番号を持つ命令が届く（本番では起きない並び。待たずに当たる）。⑻ 主のトークとパラレルの流れの組が重なる。どの並びでも、新しい面を当てたフレームの `Looks` に動きの値が入っていて、それより前のフレームでは面も値も変わらない（2.5, 2.6, 15.3）。
 - `frame_script_motion_wait_tests`: 上の「台本が固まりうる道」の 1〜17 を 1 つずつ起こし、台本が最後まで進むことと、解きが 1 回だけ線に入ることを確かめる。待たない条件（`--wait` 無し）も 1 つずつ起こす（9, 15.2）。
 - 飛ばす確かめは、`conclude` に流れを渡して行う。先へ進める操作は使わない（10, 15.4）。
-- `frame_script_motion_quiet_tests`: 3 つの命令を使わない台本とシェルで、起床・描き直し・確保の回数と画素が、この設計の前と同じ。台本の動きが全部終わった後の画素が、当てる前と同じ（13.1〜13.3, 15.5）。
+- `frame_script_motion_quiet_tests`: 3 つの命令を使わない台本とシェルで、起床・描き直し・確保の回数と画素が、この設計の前と同じ。表示の線に束が 1 通も入らず、`applied_batch` が 0 のままである。台本の動きが全部終わった後の画素が、当てる前と同じ（13.1〜13.3, 15.5）。
 
 **描画**（`areka-emo-present`、WARP）
 - `element-keyframe-motion` の `motion_warp_tests` に、台本の動きと行き先の値を当てた途中の画素と、`compose_last_shown` が同じ絵を返す確かめを足す。クリックの当たりは、同じ `Look` を読む今の道で決まる（13.3, 13.4）。
@@ -935,11 +978,11 @@ impl ScriptMotionDesk {
 
 ## Windows で測る値
 
-S1 と S2 は、組の印を通す最小の道ができた時点で、最初に測る。
+S1 と S2 は、組の印と束を通す最小の道ができた時点で、最初に測る。
 
-| # | 測ること | 仮の答え | 合格の線 | 外れたら直す所 |
+| # | 測ること | 見込み | 合格の線 | 外れたら直す所 |
 |---|---|---|---|---|
-| S1 | 開きを読んでから閉じを読むまでに、溜めたフレームの数（60・120 Hz） | ほとんどの組は 0 で、最大 1 | 2 フレームより長く溜める組が無い | `PresentBridge` が、開きから閉じまでを seriko のスレッドの側で溜め、閉じで続けて送る。直すのは `adapter.rs` だけで、UI の溜めは守りとして残す |
+| S1 | `PresentBridge` が開きを受けてから束を送るまでの時間と、命令が控えの列で束を待ったフレームの数（60・120 Hz） | 時間は 1 ミリ秒より短い。待つフレームは、ほとんどの組で 0、最大 1 | 時間が 1 フレームの長さを越える組が無い。上限（500 ミリ秒）で当たる命令が無い | 時間が長い組が在れば、その `advance` の中で止まっている受け口を調べて直す。束の形は変えない |
 | S2 | 窓が全部隠れている間と最小化の間に、`wake_at` で相が回るか | 回る（バルーンの時間切れと同じ仕組み） | 隠した 2 秒の `--wait` が、2 秒から 1 フレームの間に解ける | wintf の tick の門の直しが要る。範囲が wintf に広がるので、直す前に開発者へ報告する |
 | S3 | 見えている間に余白を広げた瞬間（キーフレームの無いシェルの最初の `hop`） | 1 コマずれることが、10 回に 1 回ほど在る | 記録するだけ（決め 5 で受け入れている） | — |
 | S4 | 命令から、動きが最初に見えるフレームまでの遅れ | 再生の刻み（50 ミリ秒）と 1 フレームの和より短い | 記録するだけ。最初のフレームが 0% より進んでいてよい（決め 13） | — |
@@ -947,8 +990,9 @@ S1 と S2 は、組の印を通す最小の道ができた時点で、最初に�
 
 ## Performance
 
-- 3 つの命令を使わないゴースト: 受け口は、先渡しで合図の名前を 1 度見るだけで、確保しない。相の頭は、空の線の読みと真偽の読みで戻る。取り出しの相は、印を探す走査を、もう回している列の上で行う。
+- 3 つの命令を使わないゴースト: 受け口は、先渡しで合図の名前を 1 度見るだけで、確保しない。相の頭は、空の線の読みと真偽の読みで戻る。`PresentBridge` は、指令 1 件につき、開いている組の数を 1 度読む。取り出しの相は、取り出した項目が束かどうかを 1 度見る。
 - 台本の層が在って値が変わらない間: 相は時刻を比べて、預け直すだけで戻る（13.2）。
+- 組 1 つ: 束の入れ物（`Vec`）を 1 つ確保し、UI が解いた時に捨てる。
 - 命令 1 つ: 名前の数だけ表を引き、動きを作る。余白は、値の範囲が広がったときだけ見積もり直す。
 - 隠れている間の待ち: 待っている変化の終わりか周回の終わりにだけ起き、その変化だけを刻む。
 
@@ -960,11 +1004,11 @@ S1 と S2 は、組の印を通す最小の道ができた時点で、最初に�
 
 - 5 章「台本」に足す: 同じ時刻に並んだ `\s`・着せ替えと命令は、全部を当てた後の絵から相手を探す。命令の後ろに書いた `\s` も数える（決め 11）。同じ名前の相手が 2 つ見えていれば、最初の 1 つだけに当てる（決め 7）。動きの始まりは、台本が命令に着いた時刻である（決め 13）。`--wait` は、命令が何も始めなければ待たない（決め 16）。終わらない動きと並べたときは、回数の決まった動きだけを待つ（決め 9）。待っている変化が置き換えられたら、その時に解ける（決め 10）。隠れたキャラクターの扱い（決め 2）。
 - 5 章「借りたサーフェス」に足す: 台本から当てる名前を引く順（決め 4）。
-- 5 章「台本から行き先だけを書く」に足す: 倍率と透過度の `@` は足す（決め 15）。台本の `--transform-origin` が効く間（決め 12）。
+- 5 章「台本から行き先だけを書く」に足す: 倍率と透過度の `@` は足す（決め 15）。変化の途中の `@` は、その時の値に足す。台本の `--transform-origin` が効く間（決め 12）。2 つの値を取るターゲットで 2 つ目を省いた例を 1 つ載せる（`\![transition,腕,translate,@10]` は、横を今の値から 10 動かし、縦を 0 へ戻す）。横だけを動かす書き方として `translate-x` を指す。
 - 6 章の表に足す: シェルの側と同じ名前の `start`（決め 8）、始め直した動きの重ねる順（決め 17）、出し直しの印（決め 18）、SHIORI だけの読み直し（決め 19）、台本の動きの余白（決め 5）。
 - 7 章の「相手の名前が見えていない → 何もしない」に、残っている台本の動きの `stop` と、行き先の値の `default` は働く、と足す（決め 6）。
 
-**`doc/compat-architecture.md` §8**: 「キーフレームの動き」の節に、3 つの命令が使えること、上の決め、まだ使えない相手（`balloon`）と値（シェル全体の `rotate`・`skew`・`clipping`、`image`）、挨拶の台本の待ちは 30 秒の期限で切れること（決め 20）、隠れたときの待ちが `\![anim,…]` と違うこと、同じ時刻の組を 500 ミリ秒まで待つことを載せる。「知らない命令のまま」の記述を除く。
+**`doc/compat-architecture.md` §8**: 「キーフレームの動き」の節に、3 つの命令が使えること、上の決め、まだ使えない相手（`balloon`）と値（シェル全体の `rotate`・`skew`・`clipping`、`image`）、挨拶の台本の待ちは 30 秒の期限で切れること（決め 20）、隠れたときの待ちが `\![anim,…]` と違うことを載せる。同じ時刻の組については、面と命令が同じフレームに当たること、表示の指令は待たせないこと、束が届かない時だけ命令を 500 ミリ秒で当てることを載せる。「知らない命令のまま」の記述を除く。
 
 **`doc/parallel-script.md`**: 流れで効くタグの表に 3 つの命令を足す。`--wait` はその流れだけを待たせる。
 
@@ -984,7 +1028,7 @@ S1 と S2 は、組の印を通す最小の道ができた時点で、最初に�
 | `PictureFacts`・`Place`・`applied_at`・`center_of`・`TargetKind`・`accepts` | 相手を選ぶ・種類を見る・中心を替える | `script_motion_pick.rs` |
 | `shell_margin`・`span.rs` の範囲の重ね方 | 台本の範囲を足す | `ScriptSpans` を渡す所 |
 | `MotionSubject`・`KeyframeMotionPhase`・`run_keyframe_motion_phase`・`arm_wake_at` | 相の頭に控えを置く | `keyframe_motion.rs` に足す 4 つ |
-| `drain_fold.rs` へ畳みを移すこと | `drain_resnap.rs` の行数 | 移っていなければ、この設計の最初の実装で移す |
+| `drain_fold.rs` へ畳みを移すこと | `drain_resnap.rs` の行数。束を解く所は受け取りの中に置く | 移っていなければ、この設計の最初の実装で移す。受け取りが別の関数に分かれていたら、束を解く所をその関数に置く |
 | W1 の結果（値が変わるたびに面を描き直す作り） | 台本の層も `set_target_looks` を通る | 同 spec が合成器で動かす道へ変えたら、台本の層の渡し方を設計し直す |
 
 `anim-script-control` の `ReleaseGuard`・`holds_for_release`・`UnheldReleaseSink` と、`check-script-arg-checks` の `ArgFaults`・`command_faults` は、着地していれば使い、いなければ相手の設計の形で作る。形を変える必要が出たら、相手の設計の文書も直す。
@@ -992,24 +1036,25 @@ S1 と S2 は、組の印を通す最小の道ができた時点で、最初に�
 ## 危険
 
 - **前提のコードが無い**: 土台の `element-keyframe-motion` は設計だけである。台帳と再生の形が変わると、`motion/` に足す所の全部を引き直す。
-- **表示の線を止める**: `BatchHold` は、組がそろうまで席の表示の指令を全部止める。閉じが遅れると、その間は面もバルーンの面も替わらない。S1 を最初に測る。
-- **再生の道に手を入れる**: `caught_up` は、全部の台本の再生で呼ばれる。配る所を誤ると、組が閉じない（上限の 500 ミリ秒で開く）。合図を配る全部の口の後で届くことを、dola と `areka-sakura` のテストで固定する。
-- **受け口の並び**: `ScriptMotionSink` が seriko より後ろに在ると、開きの印が面の指令の後ろに並び、割れて見える道が残る。
+- **組が閉じる前に再生のスレッドが止まる**: `PresentBridge` は、組が開いている間の指令を全部入れ物に置く。組は 1 回の `advance` の中で閉じるので、ふつうは 1 ミリ秒より短い。`advance` の途中で再生のスレッドが止まる（ほかの受け口が戻らない）と、閉じが来ず、seriko の刻みの指令も入れ物に残って画面に出ない。台本の側は、命令の上限で解ける。seriko のスレッドの側に時計は置かない。S1 で、開きから束までの時間を最初に測る。
+- **再生の道に手を入れる**: `caught_up` は、全部の台本の再生で呼ばれる。配る所を誤ると、組が `advance` の中で閉じず、次の合図か受け口が落ちる時まで束が送られない。その間の面は画面に出ず、命令は上限の 500 ミリ秒で当たる。合図を配る全部の口の後で届くことを、dola と `areka-sakura` のテストで固定する。
+- **番号の順**: 控えは「番号 n の束を当てた」を「n 以下の組を全部当てた」と読む。主のトークと流れが別のスレッドで開きを送る形になると、この読みが外れ、面より先に命令が当たる。
+- **受け口の並び**: `ScriptMotionSink` が seriko より後ろに在ると、開きの印が面の指令の後ろに並び、その面が束に入らずに先に当たる道が残る。
 
-## 未決の問い
+## 話し合いで決めたこと
 
-設計の話し合いで決める。本文は、それぞれの「仮」で書いた。
+設計の話し合いで、次のとおり決めた。本文はこの決めのとおりである。理由は `research.md` の「設計の話し合いの決め」に在る。
 
-| # | 問い | 仮 | ほかの案と、作者・利用者に見える違い | 根拠 |
-|---|---|---|---|---|
-| 1 | 組がそろうのを待つ間、ほかのスコープの面や差し替えも止めてよいか。上限は 500 ミリ秒でよいか | 全部を止める。上限は 500 ミリ秒 | スコープごとに止める: ほかのキャラクターの表情は遅れないが、差し替えの合図との順が崩れうる。上限を短くする: 遅い PC で、絵と動きが割れて見える回数が増える | `frame/drain_resnap.rs:159-203`・`talk-fast-forward` の `HOLD_LIMIT` |
-| 2 | 台本の動きの余白を、どの範囲で見積もるか | その名前の相手が在る全部のサーフェスで見積もる | 今見えている絵だけで見積もる: 窓は狭く済むが、表情が替わるたびに広げ直し、そのたびに 1 コマずれうる | 要件 12.1・12.2、`research.md` 3.3 |
-| 3 | 合成シェルで、違うシェルの同じ名前の定義が 1 つの相手に当たっているとき、`stop 名前` と `start 名前` はどちらに効くか | 名前の綴りで決め、両方を止める・隠す | 相手の行を書いたシェルの定義だけに効かせる: 自前で足した同じ名前の動きは、台本から止められなくなる | 文法 5 章「借りたサーフェス」、`keyframe/fold.rs:93` |
-| 4 | `--time` つきの `stop` で、戻している間の値 | 止めた時の値のまま、当て具合だけを下げる。分け合う動きでも同じ | 動きを続けながら薄める: 揺れが止まらずに小さくなっていく。分け合う動きではこの形も作れるが、ほかの動きと見え方が分かれる | 要件 5.2・7.2 |
-| 5 | 変化の途中の `@`（`@30deg` を 200 ミリ秒おきに 2 回） | その時の値に足す（2 回目の行き先は、途中の角度 + 30 度） | 前の行き先に足す（60 度）: 続けて書いたときの合計が読みやすいが、文法の「今の値からの差」と違う | 文法 5 章、要件 6.4・6.6 |
-| 6 | 2 つの値を取るターゲットで、2 つ目を省いた `@`（`\![transition,腕,translate,@10]`） | 文法 3 章のとおり、`translate` と `skew` の 2 つ目は 0（差ではない）、`scaling` は 1 つ目と同じ（差） | 省いた軸は変えない: 横だけ動かす書き方になる。その用途には `translate-x` が在る | 文法 3 章「2 値」 |
-| 7 | 相手の語 `balloon` と、値を持つ `--wait=…` | `balloon` は大文字と小文字を区別しない。`--wait=1` は知らないオプションとして無視し、待たない | `Balloon` を固有名として探す: 見つからず「見えていない」と記録される。`--wait=1` を待つ印として読む: 文法に無い書き方を受けることになる | 要件 1.6・1.9 |
-| 8 | 1 つの `--wait` の命令が動きを 2 つ始め、片方だけが置き換えられたとき | 残りの動きが終わるまで待つ | 1 つでも置き換えられたら、その時に全部を解く: 待ちが短くなる | 要件 9.6 |
-| 9 | 装着の前に届いた `--wait` の命令（ゴーストの切り替えの直後の最初の台本） | 装着まで待ってから当てる。その間は字も出ていない | 500 ミリ秒で打ち切る: 動きを捨てて台本を進めるが、装着の前は字も出ないので、得る物が無い | 検証の重大 1 |
-| 10 | 組をそろえる場所 | 今の本文は、UI が表示の線を溜める形（`BatchHold`） | seriko のスレッドの側で開きから閉じまでを束ね、1 通で送る: UI は半端な組を見ないので、表示の線を止める仕組みと上限が要らなくなる | 検証のその他 13・未決の問い 1 |
-| 11 | `talk-fast-forward` の設計の文書に、この設計との継ぎ目（飛ばす合図と消す合図を命令の線に通す・待ちの種類）を書き足すか | 書き足す | 書き足さない: 同 spec の実装が、位置の線の `Conclude` で飛ばす形のまま進み、命令との順が割れる | 検証の重大 2 |
+| # | 問い | 決め | 退けた案 |
+|---|---|---|---|
+| 1 | 同じ時刻の組を、どこでそろえるか | seriko のスレッドの側で、開きから閉じまでの指令を 1 通にまとめて送る。UI は組の途中を見ない。表示の線を止める仕組みと、表示の側の上限は置かない。上限は命令の側の 500 ミリ秒だけである | UI が表示の線の指令を当てずに持ち、閉じを読んでから当てる形。スコープごとに止める形 |
+| 2 | `talk-fast-forward` の設計の文書に、この設計との継ぎ目を書くか | 書く。飛ばす合図と消す合図は `ScriptMotionCue` の線で運ぶ。キーフレームの待ちは「解かれるまで待つ」種類にする。中身は「隣の spec との分担」のとおり | 同 spec の文書を直さない形（位置の線の `Conclude` で飛ばす作りのまま進み、命令との順が割れる） |
+| 3 | 台本の動きの余白を、どの範囲で見積もるか | その名前の相手が在る全部のサーフェスで見積もり、シェルが替わるまで保つ | 今見えている絵だけで見積もる形（表情が替わるたびに広げ直し、そのたびに 1 コマずれうる） |
+| 4 | 合成シェルで、違うシェルの同じ名前の定義が 1 つの相手に当たっているとき、`stop 名前` と `start 名前` はどちらに効くか | 名前の綴りで決め、両方を止める・隠す | 相手の行を書いたシェルの定義だけに効かせる形（自前で足した同じ名前の動きを、台本から止められない） |
+| 5 | `--time` つきの `stop` で、戻している間の値 | 止めた時の値のまま、当て具合を 0 へ下げる。分け合う動きでも同じ | 動きを続けながら薄める形（揺れが止まらずに小さくなる。分け合う動きとほかの動きで見え方が分かれる） |
+| 6 | 装着の前に届いた命令（`--wait` つきを含む） | 装着まで待ってから当てる。上限の時計は装着の後に始まる | 500 ミリ秒で打ち切る形（装着の前は字も出ていないので、動きを捨てて得る物が無い） |
+| 7 | 変化の途中の `@`（`@30deg` を 200 ミリ秒おきに 2 回） | その時の値に足す（2 回目の行き先は、途中の角度 + 30 度） | 前の行き先に足す形（60 度。文法の「今の値からの差」と違う） |
+| 8 | 2 つの値を取るターゲットで、2 つ目を省いたとき（`\![transition,腕,translate,@10]`） | 文法 3 章のとおり、`translate` と `skew` の 2 つ目は 0、`scaling` は 1 つ目と同じにする。`doc/keyframe-grammar.md` に例を 1 つ載せ、横だけを動かす書き方として `translate-x` を指す | 省いた軸は変えない形（文法 3 章と違う読み方になる） |
+| 9 | 相手の語 `balloon` | 大文字と小文字を区別しない | `Balloon` を固有名として探す形（見つからず「見えていない」と記録される） |
+| 10 | 値を持つ `--wait=1` | 知らないオプションとして使わず、待たない | 待つ印として読む形（文法に無い書き方を受ける） |
+| 11 | 1 つの `--wait` の命令が動きを 2 つ始め、片方だけが置き換えられたとき | 残りの動きが終わるまで待つ | 1 つでも置き換えられたら全部を解く形 |
