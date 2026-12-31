@@ -14,7 +14,7 @@ const MAX_NAME_CHARS: usize = 40;
 pub(super) const SKIPPED_FALLBACK: &str =
     "入らなかったバルーンの代わりに、入っている別のバルーンが使われます。";
 
-/// 警告の「入った物」の 1 行。
+/// 警告の「入った物」の 1 行（名前の中の改行などは空白にする）。
 pub(super) fn installed_line(kind: &str, name: &str) -> String {
     let kind = match kind {
         "ghost" => "ゴースト",
@@ -23,12 +23,18 @@ pub(super) fn installed_line(kind: &str, name: &str) -> String {
         "supplement" => "追加ファイル",
         other => other,
     };
-    format!("入った物: {kind} {name}")
+    one_line(&format!("入った物: {kind} {name}"))
 }
 
-/// 警告の「飛ばした同梱」の 1 行。
+/// 警告の「飛ばした同梱」の 1 行（名前の中の改行などは空白にする）。
 pub(super) fn skipped_line(directory: &str, source: &str) -> String {
-    format!("入らなかったバルーン: {directory}（書庫に取り出し元 {source} が無かったため）")
+    one_line(&format!(
+        "入らなかったバルーン: {directory}（書庫に取り出し元 {source} が無かったため）"
+    ))
+}
+
+fn one_line(text: &str) -> String {
+    text.replace(char::is_control, " ")
 }
 
 /// パッケージの警告の画面に出す題名と本文。
@@ -138,7 +144,7 @@ fn push_capped(lines: &mut Vec<String>, group: Vec<String>) {
 ///
 /// 警告の画面は NUL までしか出さず、改行は行を増やすため、書庫から来た値は全部ここを通す。
 fn clip(name: &str) -> String {
-    let name = name.replace(char::is_control, " ");
+    let name = one_line(name);
     if areka_sakura::cluster::cluster_count(&name) <= MAX_NAME_CHARS {
         return name;
     }

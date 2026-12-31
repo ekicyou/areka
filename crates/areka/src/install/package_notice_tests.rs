@@ -243,3 +243,13 @@ fn control_characters_in_names_become_spaces() {
          install.txt が無いため、飛ばしたフォルダ: d   z"
     );
 }
+
+/// 単体の書庫の警告も使う行。名前に改行や NUL が混ざっても 1 行のまま後ろまで出す。
+#[test]
+fn control_characters_in_a_name_do_not_break_the_line() {
+    assert_eq!(installed_line("ghost", "a\n\0b"), "入った物: ゴースト a  b");
+    assert_eq!(
+        skipped_line("d\r\ne", "s\0t"),
+        "入らなかったバルーン: d  e（書庫に取り出し元 s t が無かったため）"
+    );
+}
