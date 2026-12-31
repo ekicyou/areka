@@ -8,7 +8,9 @@ use areka_ghost::{BasewareRoots, StoreKind};
 use bevy_ecs::world::World;
 
 use super::before_boot_ports::BootPorts;
-use super::procedure::{ArchiveEnd, run_order};
+use super::ends::Completion;
+use super::package_notice::{SourceResult, with_source_result};
+use super::procedure::{ArchiveEnd, InstallPorts, run_order};
 use super::{InstallOrder, InstallOrigin};
 use crate::cli::InstallArgs;
 use areka_session::boot_config::PrepareGhost;
@@ -192,7 +194,7 @@ impl StartupInstall {
         }
     }
 
-    /// 依頼を順に手続きへ渡し、記録して入った書庫を消す。答えは `--install` の依頼の終わり方
+    /// 依頼を順に手続きへ渡し、記録して入った書庫を消し、溜めた警告を出す。答えは `--install` の依頼の終わり方
     /// （`initial_install.nar` の分は `callghost` の判断へ渡さない）。
     fn install_orders(
         &mut self,
@@ -226,8 +228,19 @@ impl StartupInstall {
                 "[install] 起動の依頼が終わりました"
             );
             let is_args = order.origin == InstallOrigin::StartupArgs;
-            if !is_args || delete_source {
-                delete_sources(order.origin, &sources_to_delete(&order.archives, &ends));
+            let deleted = if !is_args || delete_source {
+                let sources = sources_to_delete(order.origin, &order.archives, &ends);
+                delete_sources(order.origin, &sources)
+            } else {
+                Vec::new()
+            };
+            // 画面の途中でアプリを閉じられても次の起動で入れ直さないように、消してから出す。
+            for (archive, mut notice) in ports.take_notices() {
+                let result = deleted.iter().find(|(path, _)| *path == archive);
+                if let (false, Some((_, result))) = (is_args, result) {
+                    notice = with_source_result(notice, *result);
+                }
+                ports.warn_skipped(&notice.title, &notice.body);
             }
             if is_args {
                 args_ends = ends;
@@ -352,45 +365,62 @@ pub(super) fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
     }
 }
 
-/// 1 本ずつ `remove_file`（フォルダは消えない・1 本の失敗でほかをやめない）。
-fn delete_sources(origin: InstallOrigin, archives: &[PathBuf]) {
-    for archive in archives {
-        match std::fs::remove_file(archive) {
-            Ok(()) => tracing::info!(
+/// 1 本ずつ `remove_file`（フォルダは消えない・1 本の失敗でほかをやめない）。答えは書庫ごとの結果。
+fn delete_sources(origin: InstallOrigin, archives: &[PathBuf]) -> Vec<(PathBuf, SourceResult)> {
+    let delete = |archive: &PathBuf| match std::fs::remove_file(archive) {
+        Ok(()) => {
+            tracing::info!(
                 event = "startup_source_deleted",
                 origin = ?origin,
                 archive = %archive.display(),
                 "[install] 入った書庫を消しました"
-            ),
-            Err(error) => tracing::warn!(
+            );
+            SourceResult::Deleted
+        }
+        Err(error) => {
+            tracing::warn!(
                 event = "startup_source_delete_failed",
                 origin = ?origin,
                 archive = %archive.display(),
                 %error,
                 "[install] 書庫を消せないので残して次へ進みます"
-            ),
+            );
+            SourceResult::Failed
         }
-    }
+    };
+    archives
+        .iter()
+        .map(|archive| (archive.clone(), delete(archive)))
+        .collect()
 }
 
-/// 純粋: 消す書庫（`Installed` のパスだけ・重ねは最初の 1 つ・書いた順）。
+/// 純粋: 消す書庫（`initial_install.nar` は 1 つでも入れば・`--install` は全部入ったときだけ・重ねは最初の 1 つ・書いた順）。
 ///
 /// `ends` が短い（途中でやめた）とき、終わり方の無い書庫は「まだ扱っていない」＝消さない。
-pub(crate) fn sources_to_delete(archives: &[PathBuf], ends: &[ArchiveEnd]) -> Vec<PathBuf> {
+pub(crate) fn sources_to_delete(
+    origin: InstallOrigin,
+    archives: &[PathBuf],
+    ends: &[ArchiveEnd],
+) -> Vec<PathBuf> {
     let key = |path: &Path| path.to_string_lossy().to_lowercase();
+    let deletable = |end: &ArchiveEnd| match end.completion() {
+        Completion::All => true,
+        Completion::Partial => origin == InstallOrigin::InitialInstall,
+        Completion::None => false,
+    };
     let mut out: Vec<PathBuf> = Vec::new();
     for (index, archive) in archives.iter().enumerate() {
         let lower = key(archive);
         if out.iter().any(|done| key(done) == lower) {
             continue;
         }
-        // 同じパスのどれか 1 つでも入ったなら、最初の綴りで 1 回だけ。
-        let installed = archives
+        // 同じパスのどれか 1 つでも条件を満たせば、最初の綴りで 1 回だけ。
+        let delete = archives
             .iter()
             .zip(ends)
             .skip(index)
-            .any(|(other, end)| key(other) == lower && matches!(end, ArchiveEnd::Installed(_)));
-        if installed {
+            .any(|(other, end)| key(other) == lower && deletable(end));
+        if delete {
             out.push(archive.clone());
         }
     }
@@ -522,3 +552,7 @@ mod tests;
 #[cfg(test)]
 #[path = "startup_flow_tests.rs"]
 mod flow_tests;
+
+#[cfg(test)]
+#[path = "startup_package_tests.rs"]
+mod package_tests;

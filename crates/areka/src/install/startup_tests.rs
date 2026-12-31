@@ -39,7 +39,10 @@ fn only_installed_of_the_four_ends_is_deleted() {
         ArchiveEnd::Declined,
         ArchiveEnd::Failed(FailureWord::Extraction),
     ];
-    assert_eq!(sources_to_delete(&archives, &ends), paths(&[r"C:\a.nar"]));
+    assert_eq!(
+        sources_to_delete(InstallOrigin::StartupArgs, &archives, &ends),
+        paths(&[r"C:\a.nar"])
+    );
 }
 
 #[test]
@@ -49,14 +52,17 @@ fn abandoned_and_unhandled_rest_are_not_deleted() {
         installed("shell", r"C:\areka\ghost\x\shell\s"),
         ArchiveEnd::Abandoned,
     ];
-    assert_eq!(sources_to_delete(&archives, &ends), paths(&[r"C:\a.nar"]));
+    assert_eq!(
+        sources_to_delete(InstallOrigin::StartupArgs, &archives, &ends),
+        paths(&[r"C:\a.nar"])
+    );
 }
 
 #[test]
 fn nothing_installed_deletes_nothing() {
     let archives = paths(&[r"C:\a.nar", r"C:\b.nar"]);
     let ends = [ArchiveEnd::Refused, ArchiveEnd::Failed(FailureWord::FileIo)];
-    assert!(sources_to_delete(&archives, &ends).is_empty());
+    assert!(sources_to_delete(InstallOrigin::StartupArgs, &archives, &ends).is_empty());
 }
 
 #[test]
@@ -69,7 +75,7 @@ fn same_path_in_other_case_is_deleted_once_with_first_spelling() {
         ghost("a"),
     ];
     assert_eq!(
-        sources_to_delete(&archives, &ends),
+        sources_to_delete(InstallOrigin::StartupArgs, &archives, &ends),
         paths(&[r"C:\Dir\A.nar", r"C:\b.nar"])
     );
 }
@@ -78,7 +84,10 @@ fn same_path_in_other_case_is_deleted_once_with_first_spelling() {
 fn same_path_installed_twice_is_deleted_once() {
     let archives = paths(&[r"C:\a.nar", r"C:\A.NAR"]);
     let ends = [ghost("a"), ghost("a")];
-    assert_eq!(sources_to_delete(&archives, &ends), paths(&[r"C:\a.nar"]));
+    assert_eq!(
+        sources_to_delete(InstallOrigin::StartupArgs, &archives, &ends),
+        paths(&[r"C:\a.nar"])
+    );
 }
 
 // ---- 持ち物を作る・出さずに終わる ----
@@ -561,7 +570,7 @@ fn nothing_to_install_calls_nothing_and_warns_nothing() {
 // ---- 消す・読み取りだけの断り・callghost ----
 
 /// 持ち物を作り、起動の前の道を 1 回走らせて、答えと記録を返す。
-fn run_once(
+pub(super) fn run_once(
     root: &temp_path_kit::TempPath,
     args: InstallArgs,
     exe_dir: Option<&temp_path_kit::TempPath>,
