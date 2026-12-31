@@ -314,13 +314,10 @@ impl Decoration {
 }
 
 impl Decoration {
-    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。印の上書きは字に効かないので空にする
-    /// ——残すと、印の指定だけで字が「既定と違う見た目」になる。
-    pub(super) fn look_to_push(&self, anchor_open: bool) -> Cow<'_, TextLook> {
+    /// 今から足す字の見た目。印の上書きは字に効かないので空にする——残すと、印の指定だけで字が
+    /// 「既定と違う見た目」になる。
+    pub(super) fn look_to_push(&self) -> Cow<'_, TextLook> {
         let mut look = Cow::Borrowed(&self.current);
-        if anchor_open {
-            look.to_mut().underline = true;
-        }
         if look.marker != MarkerOverrides::default() {
             look.to_mut().marker = MarkerOverrides::default();
         }
@@ -381,10 +378,6 @@ impl ActorTextState {
     ///
     /// `actor` は記録（上下付きが有効なまま文字が追記された）に使う——ここが「文字が追記された」ことを
     /// 知る唯一の地点。`quiet` が真（空回しの写し）なら `warn!` を出さない（記録済みの集合は同じく更新する）。
-    ///
-    /// アンカー（`\_a`）の範囲が開いている間は、いま効いている見た目の**写し**に下線を立てて登録する。
-    /// 作者の装飾の状態そのものは変えないので、`\f[default]`／`\f[disable]` の戻し先にも閉じた後の文字にも
-    /// 残らない。範囲の中で作者が下線を切っても、アンカーの下線が勝つ。
     pub(super) fn push_current_style(&mut self, actor: &ActorKey, glyph_count: usize, quiet: bool) {
         if glyph_count == 0 {
             return;
@@ -397,7 +390,7 @@ impl ActorTextState {
 
     /// 今から足す字の見た目の番号（無ければ登録する）。
     pub(super) fn intern_current_look(&mut self) -> StyleId {
-        let look = self.decor.look_to_push(self.anchor_is_open());
+        let look = self.decor.look_to_push();
         self.styles.intern(&look, &self.decor.layers.default)
     }
 

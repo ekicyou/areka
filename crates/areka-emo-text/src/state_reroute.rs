@@ -70,7 +70,7 @@ impl ActorTextState {
         );
         from.reveal.move_to(keep, &mut self.reveal);
 
-        let written = from.decor.look_to_push(from.anchor_is_open()).into_owned();
+        let written = from.decor.look_to_push().into_owned();
         self.take_spans(from, keep, base);
         // 今の見た目で足された字は、こちらの場所の今の見た目で足し直す（箱の既定の見た目に従う）。
         let current = self.intern_current_look();

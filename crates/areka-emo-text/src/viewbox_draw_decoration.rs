@@ -243,8 +243,8 @@ pub(crate) struct LineStyles {
 /// 行の装飾を切り出す（既定だけの行は従来の引数——空の番号列と `font_height`——へ落とす）。
 ///
 /// 下線の区間は、解決した見た目の下線が真の区間（既定の区間も対象＝バルーンの
-/// `font.underline,1` は飾りの無い字にも出る）。作者の `\f[underline,1]` と
-/// アンカーの既定の下線もここに入り、`\f[underline,0]` で外した区間は入らない。
+/// `font.underline,1` は飾りの無い字にも出る）。作者の `\f[underline,1]` の区間も
+/// 入り、`\f[underline,0]` で外した区間と、選択肢とアンカーの印の下線（[`MarkerRanges`]）は入らない。
 #[cfg(test)]
 pub(crate) fn line_styles(
     run: &GlyphRunContent,

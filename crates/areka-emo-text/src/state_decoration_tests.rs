@@ -500,17 +500,13 @@ fn a_marker_override_does_not_style_ordinary_glyphs() {
     assert_ne!(marker(&state, "0"), MarkerOverrides::default());
 }
 
-/// 開いているアンカーの中でも、印の指定は字に効かない（下線が付くだけ）。
+/// 開いているアンカーの中でも、印の指定は字に効かない。
 #[test]
 fn a_marker_override_does_not_style_glyphs_in_an_open_anchor() {
     let mut state = state_with_marker();
     state.apply_cue(&open("0", "x", &[]));
     state.apply_cue(&text("0", "あ"));
-    let underlined = TextLook {
-        underline: true,
-        ..st(&state, "0").look_layers().default.clone()
-    };
-    assert_eq!(look_of(&state, "0", 0), &underlined);
+    assert_eq!(st(&state, "0").glyph_styles(), [StyleId::DEFAULT]);
 }
 
 /// 選択肢もアンカーも、足したときの上書きを持つ。アンカーが開いた後の `\f`（一括の戻しも）と別のスコープの `\f` は、

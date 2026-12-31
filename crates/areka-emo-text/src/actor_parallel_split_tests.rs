@@ -704,14 +704,8 @@ fn an_open_anchor_goes_on_where_the_rest_went() {
         let [span] = state.choices() else {
             panic!("範囲は 1 つ: {:?}", state.choices())
         };
-        let underlined = (0..state.glyph_styles().len()).filter(|&i| {
-            let id = state.glyph_styles()[i];
-            let default = &state.look_layers().default;
-            state.styles().resolve(id, default).underline
-        });
-        assert_eq!(underlined.collect::<Vec<_>>(), {
-            span.glyph_range.clone().collect::<Vec<_>>()
-        });
+        let mut styles = state.glyph_styles().iter();
+        assert!(styles.all(|id| *id == StyleId::DEFAULT));
         span.glyph_range.clone()
     };
     assert_eq!(glyphs(&rt, TextPlace::Balloon), "abcd");

@@ -525,7 +525,7 @@ impl Ground {
     }
 
     /// 面の全部の画素が、`markers`（行ごとの矩形と印・後ろが上）から決まる色かを確かめる。
-    /// `underlined` は作者かアンカーの下線の在る範囲。字の縁の画素だけは、在ることだけを見る。
+    /// `underlined` は作者の下線の在る範囲。字の縁の画素だけは、在ることだけを見る。
     fn assert_painted(
         &self,
         what: &str,
@@ -666,7 +666,7 @@ fn a_choice_inside_an_anchor_is_painted_on_top() {
                 scene.hovered(hover);
                 let what = format!("{} 中は {} {hover:?}", mode.1, choice_shape.0);
                 let markers = [(&anchor[..], paints[0]), (&choice[..], paints[1])];
-                ground.assert_painted(&what, &scene.pixels(), &markers, &anchor);
+                ground.assert_painted(&what, &scene.pixels(), &markers, &[]);
             }
         }
     }

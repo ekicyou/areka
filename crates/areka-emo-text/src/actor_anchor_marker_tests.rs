@@ -1,4 +1,4 @@
-//! アンカーの状態（選択中・非選択中・訪問済み）の切り替えが、提示の描く結果に届くことの検査。
+//! アンカーの状態（選択中・非選択中・訪問済み）の切り替えと印の下線が、提示の描く結果に届くことの検査。
 
 use super::super::super::test_support::add_child_slot;
 use super::*;
@@ -145,4 +145,151 @@ fn a_balloon_switch_replaces_only_the_anchor_items_the_script_left_alone() {
         ..UNVISITED
     };
     assert_eq!(scene.shoot(), [next, red(next)]);
+}
+
+/// 印の下線は形状だけに従う。範囲の中の `\f[underline,false]` では消えず、印なしと矩形では作者の下線が残り、
+/// 作者の下線と重なる所は印の線の色の 1 本になる。範囲の外の字には印の下線が付かない。
+#[test]
+fn the_mark_underline_follows_only_its_style_and_yields_no_second_line() {
+    for mode in MODES {
+        for shape in SHAPES {
+            let definition = format!(
+                "{}anchor.notselect.style,{}
+anchor.notselect.brush.color.r,160\nanchor.notselect.brush.color.g,170\nanchor.notselect.brush.color.b,180
+anchor.notselect.pen.color.r,100\nanchor.notselect.pen.color.g,110\nanchor.notselect.pen.color.b,120
+anchor.notselect.font.color.r,130\nanchor.notselect.font.color.g,140\nanchor.notselect.font.color.b,150
+",
+                shaped(mode.1, "none", "none"),
+                shape.0
+            );
+            let idle = shaped_paints(shape).1;
+            // 台本と、作者の下線の在る字の数（行の頭から）。
+            for (script, authored) in [
+                (r"\0・\_a[x]・・\_a・", 0),
+                (r"\0・\_a[x]・\f[underline,false]・\_a・", 0),
+                (r"\0\f[underline,1]・\_a[x]・・\_a・", 4),
+                (r"\0\f[underline,1]・\_a[x]・\f[underline,false]・\_a・", 2),
+            ] {
+                let mut scene = Scene::balloon_of(&definition, script);
+                scene.play_out();
+                scene.shoot();
+                let anchor = scene.hit_rects(0);
+                let cells = |n: u32| match (mode.0, anchor[0]) {
+                    (WritingMode::HorizontalTb, [l, t, _, b]) => [l - 20, t, l - 20 + n * 20, b],
+                    (_, [l, t, r, _]) => [l, t - 20, r, t - 20 + n * 20],
+                };
+                let ground = Ground::new(mode, "・・・・", &[cells(4)]);
+                let what = format!("{} {} {script}", mode.1, shape.0);
+                let markers = [(&anchor[..], idle)];
+                ground.assert_painted(&what, &scene.pixels(), &markers, &[cells(authored)]);
+            }
+        }
+    }
+}
+
+/// `anchor.*` の無い定義（選択肢の印の形ごと・書字方向ごと）。
+fn without_anchor_keys() -> Vec<String> {
+    let looks = [
+        "",
+        "cursor.style,square\n",
+        "cursor.style,underline\n",
+        "cursor.style,none\n",
+    ];
+    let modes = MODES.iter();
+    let one = |&(_, mode): &(_, &str)| {
+        looks.map(|look| {
+            format!(
+                "font.name,Yu Gothic UI\nfont.height,24\nfont.color.r,30\nfont.color.g,60\nfont.color.b,120
+writing_mode,{mode}\n{look}"
+            )
+        })
+    };
+    modes.flat_map(one).collect()
+}
+
+/// アンカーの台本と、同じ字に作者の下線を引いた台本（`{` が `\f[underline,1]`・`}` が `\f[underline,0]`）。
+const LINED: [(&str, &str); 7] = [
+    (r"前\_a[x]はい\_a後", "前{はい}後"),
+    (
+        r"\_a[x]素\f[color,red]色\f[height,36]大\f[default]\f[underline,0]無\f[default]\_a後",
+        r"{素\f[color,red]色\f[height,36]大\f[default]{無}後",
+    ),
+    (
+        r"\f[underline,1]下線\f[default]\_a[x]はい\_a後",
+        "{下線はい}後",
+    ),
+    (
+        r"\f[underline,1]下\f[height,36]線\f[underline,0]\_a[x]は\f[height,40]い\_a\f[default]後",
+        r"{下\f[height,36]線は\f[height,40]い\f[default]後",
+    ),
+    (
+        r"\_a[x]は\f[height,36]い\_a\f[default]\f[underline,1]下線\f[default]後",
+        r"{は\f[height,36]い\f[default]{下線}後",
+    ),
+    (r"\_a[x]はい\_a\_a[y]いいえ\_a後", "{はいいいえ}後"),
+    (
+        r"前\_a[x]折り返す長い長い長いアンカー\_a後",
+        "前{折り返す長い長い長いアンカー}後",
+    ),
+];
+
+fn settled_pixels(
+    definition: &str,
+    script: &str,
+    setup: impl FnOnce(&mut TextLayerRuntime),
+) -> Vec<u8> {
+    let mut scene = Scene::balloon_of(definition, script);
+    scene.with_runtime(setup);
+    scene.play_out();
+    scene.shoot();
+    scene.pixels()
+}
+
+/// `anchor.*` の無い定義では、マウスの乗っていないアンカーは、飛び先を覚える前も後も、同じ字に作者の下線を
+/// 引いた台本と 1 画素も違わない（面の端の行も）。
+#[test]
+fn an_anchor_without_anchor_keys_looks_like_the_authored_underline() {
+    for definition in without_anchor_keys() {
+        for (anchor, authored) in LINED {
+            for head in ["", r"頭\n[250]", r"頭\n[1050]"] {
+                let authored = authored
+                    .replace('{', r"\f[underline,1]")
+                    .replace('}', r"\f[underline,0]");
+                let want = settled_pixels(&definition, &format!(r"\0{head}{authored}"), |_| {});
+                assert!(want.iter().any(|byte| *byte != 0), "前提: 何か見える");
+                let script = format!(r"\0{head}{anchor}");
+                let marked = settled_pixels(&definition, &script, |_| {});
+                assert!(marked == want, "{definition}{script}");
+                let visited = settled_pixels(&definition, &script, |rt| {
+                    rt.mark_anchor_visited("x", &[]);
+                });
+                assert!(visited == want, "訪問済み {definition}{script}");
+            }
+        }
+    }
+}
+
+/// 定義より先に届いた飾りの無いアンカーの字は、定義を受け取った後、その定義の書体と大きさと印で描かれる。
+#[test]
+fn anchor_glyphs_that_arrived_before_the_definition_are_drawn_with_it() {
+    let script = r"\0前\_a[x]はい\_a後";
+    for keys in ["", ANCHORS] {
+        let definition =
+            format!("{keys}\nfont.name,Yu Gothic UI\nfont.height,32\nfont.color.r,200\n");
+        let mut late = Scene::new(script, |_, _| balloon("0"));
+        late.play_out();
+        let binding = late.binding;
+        late.with_runtime(|rt| {
+            assert!(
+                rt.state().actor_state(&ActorKey::from("0")).is_some(),
+                "前提: 字が先に届く"
+            );
+            rt.register_actor_binding(ActorKey::from("0"), binding, &parse_str(&definition, None));
+        });
+        late.shoot();
+        assert!(
+            late.pixels() == settled_pixels(&definition, script, |_| {}),
+            "{definition}"
+        );
+    }
 }
