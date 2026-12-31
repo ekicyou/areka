@@ -1,41 +1,16 @@
 //! `areka_runtime::frame` の代わりの親（子のテストの宣言だけ）。
 
-use areka_emo_present::EmoPresenter;
-use areka_emo_present::PresentCommand;
-use areka_emo_text::actor::TextLayerRuntime;
 use areka_placement::spawn::GhostWindows;
-use areka_runtime::assets::BootAssets;
 use areka_runtime::frame::*;
-use areka_runtime::move_cue::PositionCue;
-use areka_runtime::target_map::balloon_target;
-use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use dola::cue::ActorKey;
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::mpsc::Receiver;
-use wintf::ecs::FrameTime;
 use wintf::ecs::SizeI;
 // 中で記録を出す私有の関数は渡し口から同じ名前で引く。
-use areka_emo_text::state::TextLayerConfig;
-use areka_runtime::assets::build_boot_assets;
 use areka_runtime::frame::drain_resnap::test_support::{finalize_chain_once_with, resnap_with};
-use areka_runtime::frame::test_support::{gpu_attach_world, zero_clock};
-use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
-use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
-use std::sync::mpsc;
 
-// move drain の置き場の檻。ハーネスに乗るので **x64 のみ**で接続する（常時テストに x86 を用いない）。
-#[cfg(all(test, target_pointer_width = "64"))]
-#[path = "frame_move_order_tests.rs"]
-mod move_order_tests;
 // 常に手前の状態と台本の組の寿命（ゴーストの読み直し・切り替え・SHIORI だけの読み直し）。
 #[cfg(test)]
 #[path = "frame_stay_on_top_lifecycle_tests.rs"]
 mod stay_on_top_lifecycle_tests;
-// ghost の読み直しで控えた面を装着の相が出し直す檻。
-#[path = "frame_attach_carry_tests.rs"]
-mod carry_tests;
 // 並べ直しから記憶まで。共有の部品と、それを使うテストファイル（1,000 行の上限に合わせて分けてある）。
 #[cfg(test)]
 #[path = "frame_chain_finalize_persist_nowrite_tests.rs"]
@@ -49,7 +24,3 @@ mod chain_finalize_persist_test_support;
 #[cfg(test)]
 #[path = "frame_chain_finalize_persist_tests.rs"]
 mod chain_finalize_persist_tests;
-// 席のゴーストへ届く知らせの検査。実 emo2 資産＋実 GPU で `frame_system` をそのまま駆動する。
-#[cfg(test)]
-#[path = "frame_visibility_integration_tests.rs"]
-mod visibility_integration_tests;

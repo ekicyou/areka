@@ -1,18 +1,18 @@
 //! 台本の `\![execute,resetwindowpos]` が kanade へ既定位置の照会だけを送ることの檻。
 //!
 //! move drain の相の順序（再スナップの後・連鎖の確定の前）と、同じフレームに届いた面の指令と
-//! `\![move]` の扱いは `areka-runtime` の `frame_move_order_tests.rs` が持つ。ここは本体の
+//! `\![move]` の扱いは `areka-runtime` の `frame_move_order_tests.rs` が持つ。ここは
 //! `GhostSeats`（kanade への送り口）が要るこの 1 本だけを置く。
 
-use areka_session::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::seat_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc::{self};
 
+use crate::ghost_session::GhostSession;
 use areka_kanade::KanadeMsg;
 use areka_runtime::move_cue::PositionCue;
-use areka_session::ghost_session::GhostSession;
 
-use super::shared_test_support::{steady_harness, wiring};
+use areka_runtime::frame::shared_test_support::{steady_harness, wiring};
 use areka_runtime::frame::{all_shown, default_pos_query, run_move_drain_with};
 use log_capture_kit::{LineFormat, capture_lines};
 

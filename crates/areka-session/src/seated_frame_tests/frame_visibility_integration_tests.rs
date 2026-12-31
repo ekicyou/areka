@@ -8,8 +8,8 @@
 // 反復回数のみによる有界化は 1 つも用いない。
 // =============================================================================
 
-use areka_session::ghost_seats_test_support::seat_for_test;
-use std::sync::mpsc;
+use crate::ghost_seats_test_support::seat_for_test;
+use std::sync::mpsc::{self, Receiver};
 
 use dola::cue::{CueCommand, TalkCue};
 
@@ -18,9 +18,16 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use log_capture_kit::{CapturedEvent, ExpectField, capture, events_containing};
 use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
 
-use super::gpu_cage_test_support::{self, advance_frame, gpu_frame_world, reveal_text};
-use super::test_support::{dress_dpi_windows, spawn_resnap_windows};
-use super::*;
+use areka_emo_present::PresentCommand;
+use areka_runtime::frame::gpu_cage_test_support::{
+    self, advance_frame, gpu_frame_world, reveal_text,
+};
+use areka_runtime::frame::test_support::{dress_dpi_windows, spawn_resnap_windows};
+use areka_runtime::frame::*;
+use areka_runtime::target_map::balloon_target;
+use bevy_ecs::world::World;
+use dola::cue::ActorKey;
+use wintf::ecs::FrameTime;
 
 /// 実 emo2 資産で結線資源を組む。
 fn boot_wiring(
@@ -42,7 +49,7 @@ fn seat_ghost(world: &mut World) -> mpsc::Receiver<areka_kanade::KanadeMsg> {
     let (tx, rx) = mpsc::channel();
     seat_for_test(
         world,
-        areka_session::ghost_session::GhostSession::for_test(
+        crate::ghost_session::GhostSession::for_test(
             Some(tx),
             std::path::PathBuf::from("ghost/test"),
         ),

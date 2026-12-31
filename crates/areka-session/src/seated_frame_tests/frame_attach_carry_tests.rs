@@ -7,7 +7,7 @@
 //! ⑵ 控えなし（ふつうの起動・切替）: 装着の相はシェルの面を 1 つも出さない
 //! ⑶ 控えた着せ替えを着せ直し、名前の無いものは落とす
 
-use areka_session::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -15,9 +15,22 @@ use areka_seriko::{
     DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 
-use super::*;
+use areka_emo_present::{EmoPresenter, PresentCommand};
+use areka_emo_text::actor::TextLayerRuntime;
+use areka_emo_text::state::TextLayerConfig;
+use areka_runtime::assets::{BootAssets, build_boot_assets};
+use areka_runtime::frame::test_support::{gpu_attach_world, zero_clock};
+use areka_runtime::frame::*;
+use areka_runtime::move_cue::PositionCue;
+use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
+use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::mpsc;
+use wintf::ecs::FrameTime;
+
+use crate::ghost_session::GhostSession;
 use areka_runtime::shell_carry::{ShellCarry, snapshot};
-use areka_session::ghost_session::GhostSession;
 
 /// 面の番号がシェルに無いと分かっている値。
 const GONE: u32 = 987_654;

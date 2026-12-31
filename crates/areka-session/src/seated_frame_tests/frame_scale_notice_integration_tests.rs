@@ -11,12 +11,12 @@
 //   ⑸ 継ぎ目も置き場のゴーストも無いときは送れず、表は書かれたまま警告が 1 件残る。
 // =============================================================================
 
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use areka_kanade::{KanadeConfig, KanadeMsg};
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use log_capture_kit::events_named;
 
-use super::super::scale_notice_cage_test_support::Cage;
 use super::*;
+use areka_runtime::frame::scale_notice_cage_test_support::Cage;
 
 /// 検体の置き場を渡して檻を作る口。
 trait Emo2Cage {
@@ -44,7 +44,7 @@ fn notice_before_steady_reaches_the_real_kanade_and_is_dropped_but_the_table_is_
         );
         seat_for_test(
             &mut cage.world,
-            areka_session::ghost_session::GhostSession::for_test(
+            crate::ghost_session::GhostSession::for_test(
                 Some(kanade.clone()),
                 std::path::PathBuf::from("ghost/test"),
             ),

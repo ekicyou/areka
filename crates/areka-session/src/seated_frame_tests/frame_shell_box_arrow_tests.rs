@@ -18,6 +18,7 @@ use areka_emo_text::scroll_marker::{
     ARROW_STEP_LINES, MarkerKind, ScrollChange, ScrollDir, StopReason, WheelLines,
 };
 use areka_kanade::{KanadeMsg, MouseEventKind};
+use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::schedule::Schedules;
 use wintf::ecs::pointer::{DoubleClick, Phase, PointerState, WheelDelta};
