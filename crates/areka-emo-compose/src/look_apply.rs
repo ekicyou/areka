@@ -21,6 +21,7 @@ use crate::outline_walk::{Sides, merge};
 
 #[path = "picture_facts.rs"]
 mod picture_facts;
+pub use picture_facts::PictureFacts;
 
 /// 出どころ 1 つの、今の計画での様子（`DrawPlan::origins` と同じ並び）。
 #[derive(Debug, Clone, Copy, Default)]

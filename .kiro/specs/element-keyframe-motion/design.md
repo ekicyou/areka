@@ -387,7 +387,7 @@ pub struct PictureFacts {
     pub size: (u32, u32),
     /// 切り抜きを数える座標の大きさと、値を当てていないときに見せる矩形（左・上・右・下）。
     pub source: (u32, u32),
-    pub shown: [u32; 4],
+    pub shown: [i64; 4],
 }
 impl DrawPlan {
     pub fn picture_facts(&self, atlas: &AtlasTable) -> Vec<PictureFacts>;
@@ -395,8 +395,8 @@ impl DrawPlan {
 ```
 
 - 画像の element: `source` は切り抜く前の画像の大きさ、`shown` は静的な `--clipping` の矩形。`AtlasTable::unclipped` が答えるのは切り抜く前の絵と左上だけなので、右下は切り抜いた絵の大きさを足して求める。
-- 入れ子のサーフェスを置いた element: `source` は `Fit::from`、`Fit` が無ければ置いたサーフェスの外形。
-- まとまりとサーフェス: `source` は `size` と同じ。`shown` は全体。
+- 入れ子のサーフェスを置いた element: `source` は `Fit::from`、`Fit` が無ければ置いたサーフェスの外形。`shown` は外形に、外形からはみ出して描いている絵を足した矩形で、左と上は負にもなる。値を当てる側は、はみ出した絵を切らずに描くので、外形だけにすると、当て具合 0 の `clipping` がはみ出した絵を切ってしまう（要件 4.5）。`replace` で置いた入れ子は外形の外を描かないので、外形だけにする。
+- まとまりとサーフェス: `source` は `size` と同じ。`shown` は全体（サーフェスは、入れ子と同じくはみ出した絵を足す）。
 
 #### issue（`issue.rs`）
 

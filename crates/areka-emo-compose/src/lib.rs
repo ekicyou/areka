@@ -48,7 +48,7 @@ pub use import::{
 };
 pub mod nesting;
 pub use look::{Affine, Crop, Look, LookField, LookIssue, Looks};
-pub use look_apply::{LookScratch, apply_looks};
+pub use look_apply::{LookScratch, PictureFacts, apply_looks};
 pub mod normalized;
 pub mod origin;
 pub mod pattern;
