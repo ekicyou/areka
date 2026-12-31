@@ -28,7 +28,7 @@ import base64, ctypes as C, importlib.util, io, json, os, re, shutil, struct, su
 from ctypes import wintypes as W
 from pathlib import Path
 
-WT = Path(__file__).resolve().parents[4]
+WT = Path(__file__).resolve().parents[5]
 # pwsh の下では利用者ごとの site-packages が見えず Pillow が無いことがある。そのときは SSP の測りで使った写しを読む。
 sys.path.append(str(WT / "target/ssp-measure"))
 import PIL

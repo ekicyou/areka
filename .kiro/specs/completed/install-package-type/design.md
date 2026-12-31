@@ -534,7 +534,7 @@ sequenceDiagram
 3 つの分け方のまとめ: **続けるか**は `onward`、**時点**は `announce.rs` の `after_content` と `after_package`、**順**は `order_contents` が持つ。互いの引数にほかの 2 つは現れない。
 
 ### 測る手順（要件 8.1・実装の最初）
-Windows の PC の SSP で、受けたイベントと Reference を全部書き出すゴーストを起こし、下の書庫を投げ込む。結果は `.kiro/specs/install-package-type/verification/ssp-measure.md` に、書庫の作り・SSP の版・見えた順で残す。
+Windows の PC の SSP で、受けたイベントと Reference を全部書き出すゴーストを起こし、下の書庫を投げ込む。結果は `.kiro/specs/completed/install-package-type/verification/ssp-measure.md` に、書庫の作り・SSP の版・見えた順で残す。
 
 | 書庫 | 見る事 |
 |---|---|

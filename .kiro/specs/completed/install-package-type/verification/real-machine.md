@@ -17,8 +17,8 @@
 ## 2. 手順
 
 ```text
-python .kiro/specs/install-package-type/verification/real-machine.py check
-pwsh -NoProfile -File tools/real-run.ps1 -- python .kiro/specs/install-package-type/verification/real-machine.py run
+python .kiro/specs/completed/install-package-type/verification/real-machine.py check
+pwsh -NoProfile -File tools/real-run.ps1 -- python .kiro/specs/completed/install-package-type/verification/real-machine.py run
 ```
 
 - `check` は窓を出さずに、書庫・ゴーストの答え・判定のコードを点検する。`run` は 6 つの場面を約 1 分で通す。排他テストの机を取ってから実行する。どちらも `<m>` を作り直す。
