@@ -393,6 +393,32 @@ writing_mode,{mode}\n{look}"
     }
 }
 
+/// `anchor.*` の無い定義では、マウスの乗ったアンカーは、同じ字に作者の下線を引いた選択中の選択肢と 1 画素も
+/// 違わない。
+#[test]
+fn a_hovered_anchor_without_anchor_keys_looks_like_an_underlined_choice() {
+    let on = r"\f[underline,1]";
+    let anchor = r"\0前\_a[x]はい\_a後";
+    let choice = format!(r"\0前{on}\q[はい,x]\f[default]後");
+    for (_, mode) in MODES {
+        for look in ["", "cursor.style,underline\n", "cursor.brush.color.r,90\n"] {
+            let definition = format!(
+                "font.name,Yu Gothic UI\nfont.height,24\nfont.color.r,30\nwriting_mode,{mode}\n{look}"
+            );
+            let [marked, authored] = [anchor, &choice].map(|script| {
+                let mut scene = Scene::balloon_of(&definition, script);
+                scene.play_out();
+                scene.hovered(None);
+                let idle = scene.pixels();
+                scene.hovered(Some(0));
+                assert!(scene.pixels() != idle, "前提: 乗ると変わる {mode} {look}");
+                scene.pixels()
+            });
+            assert!(marked == authored, "{mode} {look}");
+        }
+    }
+}
+
 /// 定義より先に届いた飾りの無いアンカーの字は、定義を受け取った後、その定義の書体と大きさと印で描かれる。
 #[test]
 fn anchor_glyphs_that_arrived_before_the_definition_are_drawn_with_it() {

@@ -133,7 +133,7 @@ thread_local! {
 /// [`TextLayerState::set_look_layers`]。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
-    /// 既定・無効表示・選択肢文字色（`\f[...,default]`／`\f[...,disable]` の戻し先）。
+    /// 既定・無効表示・選択肢とアンカーの文字色（`\f[...,default]`／`\f[...,disable]` の戻し先）。
     layers: LookLayers,
     /// いま効いている見た目（次に追記される文字が受け取る値）。
     current: TextLook,
@@ -341,7 +341,7 @@ impl ActorTextState {
         &self.decor.current
     }
 
-    /// このスコープの 2 層（既定・無効表示・選択肢文字色）。
+    /// このスコープの 2 層（既定・無効表示・選択肢とアンカーの文字色）。
     ///
     /// 本番の経路にこの読み口の呼び手は無く（差し込みは [`TextLayerState::set_look_layers`]、
     /// 戻し先と載せ直しは `self.decor.layers` の直読み）、呼び手はテストだけ
