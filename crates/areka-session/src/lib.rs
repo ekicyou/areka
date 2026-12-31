@@ -183,6 +183,10 @@ pub mod spine_harness_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod spine_harness_helpers_test_support;
 
+/// 台本を strict で再生する支えと、その記録の読み。
+#[cfg(any(test, feature = "test-support"))]
+pub mod strict_replay_test_support;
+
 #[cfg(test)]
 mod boot_switch_notices_tests;
 #[cfg(test)]

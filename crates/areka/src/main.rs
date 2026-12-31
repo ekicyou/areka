@@ -678,3 +678,8 @@ mod main_package_order_tests;
 #[cfg(test)]
 #[path = "main_examples_shell_parse_tests.rs"]
 mod main_examples_shell_parse_tests;
+
+/// 重なりの設定の値を起動の結線へ運ぶ行の本文の確かめ。
+#[cfg(test)]
+#[path = "main_zorder_wiring_tests.rs"]
+mod main_zorder_wiring_tests;

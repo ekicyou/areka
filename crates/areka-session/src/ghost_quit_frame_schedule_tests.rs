@@ -14,10 +14,10 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings, Schedules};
 use wintf::ecs::Update;
 
+use crate::ghost_quit::{ghost_quit_system, register_ghost_quit_phase};
+use crate::ghost_seats_test_support::seat_notices_for_test;
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_runtime::frame::frame_system;
-use areka_session::ghost_quit::{ghost_quit_system, register_ghost_quit_phase};
-use areka_session::ghost_seats_test_support::seat_notices_for_test;
 use std::any::TypeId;
 
 /// 毎フレームの相を登録しない World（順序の相手が居ない形）でも、`register_ghost_quit_phase` の登録は

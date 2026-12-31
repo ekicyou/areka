@@ -20,17 +20,17 @@ use areka_sakura::{ParallelStart, Playback};
 use areka_seriko::{
     BindResolver, DefaultBinds, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
-use areka_session::runtime_boot::parallel_sinks;
 use areka_talk::{ParallelDone, ParallelEndReason, ParallelId, StartTalk, TalkId};
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 
-use super::super::talk_clock::TalkClock;
-use super::test_support::{cues_of, row_covers, samples, tag};
-use super::{CommandConsumer, ConsumerLedger};
+use super::parallel_sinks;
 use areka_runtime::CueSinkSources;
+use areka_runtime::consumer_ledger::test_support::{cues_of, row_covers, samples, tag};
+use areka_runtime::consumer_ledger::{CommandConsumer, ConsumerLedger};
 use areka_runtime::move_cue::PositionCue;
 use areka_runtime::scope_cue::ScopeNamingTx;
+use areka_runtime::talk_clock::TalkClock;
 
 /// 着せ替え「腕,伸び」を持つシェルの名前表（`bind` の見本が効く形）。
 fn arm_resolver() -> BindResolver {

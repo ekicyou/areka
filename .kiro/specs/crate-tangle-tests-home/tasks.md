@@ -134,7 +134,7 @@
   - _Dispatch: mechanical — 6.2 で通した形に、残りのファイルを足す_
   - _Requirements: 1.3, 1.5, 2.5, 2.8, 3.1, 6.2_
 
-- [ ] 7. 席を使うテストを areka-session へ移す
+- [x] 7. 席を使うテストを areka-session へ移す
 - [x] 7.1 `session_tests/mod.rs` に残る支えを、使う場所へ移す
   - 定義のファイルを書く `write_descript` を areka-session の `test-support` へ、ファイルの木を作る 6 つと記憶を読み書きする 4 つを本体のテストの条件の下へ移す。受け口へ流す `play_into` は、本体の席の合図の支えに足す
   - `put_memory` と `reservation` は、areka-session の元の場所から直接引く。使う側の `use` をすべて直し、再公開は残さない
@@ -171,7 +171,7 @@
   - _Dispatch: mechanical — 対応表どおりの引っ越しと、隣のファイルからの宣言_
   - _Requirements: 1.2, 2.5, 2.7, 4.2_
 
-- [ ] 7.6 strict の再生の支えと、残りの 10 本を持ち主の隣へ移す
+- [x] 7.6 strict の再生の支えと、残りの 10 本を持ち主の隣へ移す
   - strict の再生と記録の読みを areka-session の `test-support` へ移す。記録の捕捉は呼ぶ側が包み、記録の型は水準・出所・欄の列から作る
   - 終了の予定 2 本・読み直しの状態 2 本・台帳の並び 2 本・strict の判定 3 本・重ね順の結線 1 本を、試すファイルの隣へ移す
   - 同じファイルから分かれる本体の 2 本（台本の検査の再生・`main.rs` の字面）は、本体の部品の隣へ移す

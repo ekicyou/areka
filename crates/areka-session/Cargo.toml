@@ -13,7 +13,7 @@ repository.workspace = true
 # 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
 # 切替の足場が runtime の台本の SHIORI（spine）と偽の SHIORI の戻り値の型を使う。番人の crate は連鎖させない。
 # 倍率の読み手の支えが表示層の型を、席の組み立ての支えが seriko の送り手の型を使う。
-# 背骨の足場（SpineHarness）が合成の型・文字層の起動・配置の窓の支え・時刻の組み立てを使う。
+# 背骨の足場（SpineHarness）と strict の再生の支えが合成の型・文字層の起動・時刻の組み立てを使う。足場は配置の窓の支えも使う。
 test-support = ["dep:areka-shiori-client", "dep:areka-emo-present", "dep:areka-seriko", "dep:areka-emo-compose", "dep:areka-emo-text", "areka-interface/test-support", "areka-placement/test-support", "areka-runtime/test-support", "dola/test-support"]
 
 [dependencies]
@@ -38,7 +38,7 @@ areka-actor = { path = "../areka-actor" }
 areka-user-data = { path = "../areka-user-data" }
 # 表示層の倍率の型（倍率と DPI の読み手のテストの支えが名指す・test-support でだけ付く）。
 areka-emo-present = { path = "../areka-emo-present", optional = true }
-# 合成の型と文字層の起動（背骨の足場が名指す・test-support でだけ付く）。
+# 合成の型と文字層の起動（背骨の足場と strict の再生が名指す・test-support でだけ付く）。
 areka-emo-compose = { path = "../areka-emo-compose", optional = true }
 areka-emo-text = { path = "../areka-emo-text", optional = true }
 # 集めた層は配置・実行系・入力の上に乗り、本体（areka）には依存しない。

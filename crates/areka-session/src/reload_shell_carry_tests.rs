@@ -4,8 +4,9 @@
 //! - 送り方: 置き場のゴーストの seriko へ `\![bind,…]`・`\s[面]` と同じ合図が着せ替えから先に届き、
 //!    seriko の最初の `Show` がもう着せ替えた集合を載せる
 //!
-//! 面の決め方・控えの組み方・着せ替えの決め方（`decide_binds`）は、`areka-runtime` の同じ名前のファイルにある。
+//! 面の決め方・控えの組み方・着せ替えの決め方（`decide_binds`）は、`areka-runtime` の `shell_carry_tests.rs` にある。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use areka_parsers::package::{BindGroupDefaults, BindGroupName, ScopeBinds};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -13,14 +14,17 @@ use areka_seriko::{
     BindResolver, DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver,
     spawn_seriko,
 };
-use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::test_support::set;
-use super::*;
-use areka_session::ghost_session::GhostSession;
-use areka_session::reload::carries_shell_state;
+use super::carries_shell_state;
+use crate::ghost_session::GhostSession;
+use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::shell_carry::test_support::set;
+use areka_runtime::shell_carry::{
+    BindReplay, CarriedBinds, CarriedShow, capture_for_reload, hand_over, replay,
+};
+use bevy_ecs::world::World;
 
 /// 読み直しの印が無ければ控えない（ふつうの切替・起動は今までどおり）。控えが無ければ渡しもしない。
 #[test]
@@ -28,11 +32,11 @@ fn nothing_is_carried_without_a_ghost_reload() {
     let mut world = World::new();
     let carry = capture_for_reload(
         &world,
-        areka_session::ghost_seats_test_support::first_seat(&world),
+        crate::ghost_seats_test_support::first_seat(&world),
         carries_shell_state(&world, GhostSeatId::FIRST),
     );
     assert_eq!(carry, None);
-    let seat = areka_session::ghost_seats_test_support::first_seat(&world);
+    let seat = crate::ghost_seats_test_support::first_seat(&world);
     hand_over(&mut world, seat, carry);
     assert!(!world.first_seat_map::<RuntimeWiring>().is_some());
 }

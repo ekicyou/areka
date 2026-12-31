@@ -787,3 +787,7 @@ pub mod test_support;
 #[cfg(test)]
 #[path = "reload_skin_tests.rs"]
 mod skin_tests;
+
+#[cfg(test)]
+#[path = "reload_shell_carry_tests.rs"]
+mod shell_carry_tests;
