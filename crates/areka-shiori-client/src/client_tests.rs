@@ -225,12 +225,12 @@ fn map_get_result_500_is_shiori_status_error() {
     );
 }
 
-/// 200 だが `ErrorLevel` 付き → エラー扱い（error_level 先読み）。
+/// 200 ＋ Value は `ErrorLevel` 付きでも → `Ok(Some(v))`。
 #[test]
-fn map_get_result_200_with_error_level_is_error() {
+fn map_get_result_200_with_value_and_error_level_is_some() {
     let parsed = ParsedResponse {
         status: 200,
-        value: Some("ignored".to_string()),
+        value: Some("hi".to_string()),
         error_level: Some("warning".to_string()),
         error_description: None,
         charset_header: None,
@@ -238,18 +238,8 @@ fn map_get_result_200_with_error_level_is_error() {
         security_level: None,
         pass_thru: vec![],
     };
-    let err = map_get_result(parsed).expect_err("ErrorLevel 付きはエラー");
-    assert!(
-        matches!(
-            err,
-            RequestError::Shiori(ShioriError::Status {
-                status: 200,
-                error_level: Some(_),
-                ..
-            })
-        ),
-        "ErrorLevel 付きは status に関わらず Shiori エラー: got {err:?}"
-    );
+    let ok = map_get_result(parsed).expect("値の在る 200 は ErrorLevel 付きでも Ok");
+    assert_eq!(ok, Some("hi".to_string()));
 }
 
 /// 311 → `Ok(value)`（OnTeach 系・drop せず区別可能）。
@@ -776,7 +766,12 @@ fn carried_reply_keeps_the_status_and_headers_beside_the_get_judgment() {
         ("503 Service Unavailable", "", 503, Some(None)),
         ("400 Bad Request", "", 400, None),
         ("500 Internal Server Error", "", 500, None),
-        ("200 OK", "ErrorLevel: warning\r\nValue: hi\r\n", 200, None),
+        (
+            "200 OK",
+            "ErrorLevel: warning\r\nValue: hi\r\n",
+            200,
+            Some(Some("hi")),
+        ),
         ("200 OK", "ErrorLevel: warning\r\n", 200, None),
     ];
     for (line, rest, status, judged) in rows {

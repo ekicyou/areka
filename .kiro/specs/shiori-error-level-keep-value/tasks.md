@@ -20,7 +20,7 @@
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7, 2.1_
 
 - [ ] 2. `ErrorLevel` の付いた応答の値を使い、記録に残す
-- [ ] 2.1 値を使う条件を 1 つに書き、GET と他のゴーストからの NOTIFY の判定に使う
+- [x] 2.1 値を使う条件を 1 つに書き、GET と他のゴーストからの NOTIFY の判定に使う
   - 条件は「204 を除く 200 番台で、値の見出しが在る」。エラーの判定を 204 の判定より先に行う順は保つ
   - 値を捨てる形を固定している今のテスト 2 件（`map_get_result_200_with_error_level_is_error` と、`carried_reply_keeps_the_status_and_headers_beside_the_get_judgment` の値の在る行）を、値が返る形に逆にする
   - 新しいテストのファイルに、状態 × 値 × レベルの表を GET（3.0 と SHIORI4・`SecurityLevel` つきの 1 組を含む）と NOTIFY で書く。期待値は表に直に書く。2.x がレベルを読まないことも確かめる
@@ -93,3 +93,4 @@
 
 - 1.2: SSP 2.9.53 の動きは全部の組で仮の答えのとおりだった（`research.md` の 17 章）。測る道具とゴーストは `target\error-level-ghost\` に在り、5 でも同じゴーストを使う。`none` の走りの `T50` の出力には SSP に設定した個人の名前が入るので、リポジトリへ写さない。
 - 1.2（範囲外・完了時の棚卸で起票する）: 会話中のふつうのイベント（`OnMouseDoubleClick` など）に空の `Value` が返ると、SSP は今の台詞を続けるが、areka は空の台本に入れ替える（`crates/areka-kanade/src/schedule/steady.rs` の `on_reply`。コードを読んだ結論）。`ErrorLevel` の無い応答で今も在る違いで、要件 1.4 の実装の後は `ErrorLevel` つきの応答にも及ぶ。
+- 2.1: 新しいワークツリーでは、`areka-shiori-client` の結合テストの前に `cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc` が要る。

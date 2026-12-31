@@ -433,7 +433,8 @@ fn first_line_of(resp: &[u8]) -> std::borrow::Cow<'_, str> {
 
 /// 他のゴーストへの NOTIFY の応答の状態を判定する。
 ///
-/// 400 番台・500 番台・`ErrorLevel` つきを状態の番号つきのエラーにし、ほかは成功にする。
+/// 400 番台・500 番台と、値を使わない（[`keeps_value`] でない）`ErrorLevel` つきを
+/// 状態の番号つきのエラーにし、ほかは成功にする。
 /// 交渉の状態は読むだけで採らない。読めない応答は `other_ghost_notify_unreadable` を
 /// 警告で 1 行書いて `Ok(())` にする。
 fn read_notify_status(
@@ -444,7 +445,10 @@ fn read_notify_status(
     is_resource: bool,
 ) -> Result<(), RequestError> {
     match parse_by_version(version, negotiator, req, resp, is_resource) {
-        Ok(parsed) if (400..600).contains(&parsed.status) || parsed.error_level.is_some() => {
+        Ok(parsed)
+            if (400..600).contains(&parsed.status)
+                || (parsed.error_level.is_some() && !keeps_value(&parsed)) =>
+        {
             Err(RequestError::Shiori(ShioriError::Status {
                 status: parsed.status,
                 error_level: parsed.error_level,
@@ -496,20 +500,27 @@ fn map_send_error(err: SendError) -> RequestError {
     }
 }
 
+/// `ErrorLevel` が付いていても値を使う応答か（204 を除く 200 番台で、値の見出しが在る）。
+fn keeps_value(parsed: &ParsedResponse) -> bool {
+    (200..300).contains(&parsed.status) && parsed.status != 204 && parsed.value.is_some()
+}
+
 /// [`ParsedResponse`] を GET の結果 `Result<Option<String>, RequestError>` へ写す純関数。
 ///
 /// 意味論（順序が load-bearing）:
-/// 1. **エラー条件を先に判定**: `status == 400 || status == 500 || error_level.is_some()` なら
-///    [`RequestError::Shiori`]（`ShioriError::Status{..}`）。400/500/`ErrorLevel` は SHIORI エラーで
-///    あり区別保持する。`error_level` を先に見るのは、200 でも `ErrorLevel` 付きなら
-///    エラーとして扱うため。
+/// 1. **エラー条件を先に判定**: 400・500 と、値を使わない（[`keeps_value`] でない）
+///    `ErrorLevel` つきは [`RequestError::Shiori`]（`ShioriError::Status{..}`）。204 より先に見るのは、
+///    `ErrorLevel` の付いた 204 を黙って成功にしないため。
 /// 2. `status == 204` → `Ok(None)`（成功・スクリプト無し）。
 /// 3. それ以外（200・311・312・その他の許容 status）→ `Ok(parsed.value)`（200→Some(Value) or None・
 ///    311・312 は drop せず区別可能）。
 ///
 /// 窓に依存しない純関数ゆえ単体テスト可能。
 fn map_get_result(parsed: ParsedResponse) -> Result<Option<String>, RequestError> {
-    if parsed.status == 400 || parsed.status == 500 || parsed.error_level.is_some() {
+    if parsed.status == 400
+        || parsed.status == 500
+        || (parsed.error_level.is_some() && !keeps_value(&parsed))
+    {
         return Err(RequestError::Shiori(ShioriError::Status {
             status: parsed.status,
             error_level: parsed.error_level,
@@ -539,6 +550,10 @@ fn carried_reply(mut parsed: ParsedResponse) -> CarriedReply {
         result: map_get_reply(parsed),
     }
 }
+
+#[cfg(test)]
+#[path = "client_error_level_tests.rs"]
+mod error_level_tests;
 
 #[cfg(test)]
 #[path = "client_shiori2_tests.rs"]
