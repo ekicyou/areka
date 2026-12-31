@@ -13,7 +13,7 @@ use crate::install::ends::{ArchiveEnd, Completion};
 use crate::install::judge::FailureWord;
 use crate::install::procedure::Raised;
 use crate::install::procedure::procedure_test_support::{
-    ARCHIVE, Call, FakePorts, joined, with_terms,
+    ARCHIVE, Call, FakePorts, balloon_nar, joined, run_many, with_terms,
 };
 use crate::session_tests::events_named;
 use areka_session::alert::YesNo;
@@ -339,4 +339,62 @@ fn a_port_closed_midway_gets_no_more_events() {
     assert_eq!(steps(&ports).last().unwrap(), "done");
     let done = one(&events, "install_package_done");
     assert_eq!(done.field("stopped"), Some("true"));
+}
+
+#[test]
+fn a_package_and_a_single_archive_all_installed_are_completed_together() {
+    let mut ports = FakePorts::new();
+    let package = with_ghost(package_nar(&[]), "a", "newbie");
+    run_many(&mut ports, vec![balloon_nar(), package]);
+
+    let archive = ports
+        .calls
+        .iter()
+        .find_map(|call| match call {
+            Call::BeginContent { archive, .. } => Some(archive.display().to_string()),
+            _ => None,
+        })
+        .expect("中身を扱い始める");
+    let all: Vec<_> = ports
+        .raised()
+        .into_iter()
+        .filter(|(id, _)| *id == "OnInstallCompleteAll")
+        .collect();
+    assert_eq!(all.len(), 1);
+    assert_eq!(ports.raised_ids().last(), Some(&"OnInstallCompleteAll"));
+    assert_eq!(
+        all[0].1,
+        [
+            joined(&["balloon", "package", "ghost"]),
+            joined(&["まるい", PACKAGE_NAME, "newbie"]),
+            joined(&[
+                &ports.under_root("balloon/round").display().to_string(),
+                &archive,
+                &ports.under_root("ghost/newbie").display().to_string(),
+            ]),
+        ]
+    );
+}
+
+#[test]
+fn no_complete_all_for_a_lone_package_or_beside_a_package_not_fully_installed() {
+    let whole = with_ghost(package_nar(&[]), "a", "newbie");
+    let partial = with_shell(with_ghost(package_nar(&[]), "a", "newbie"), "b", "よそ");
+    let none = with_shell(package_nar(&[]), "a", "よそ");
+    for (builders, completion) in [
+        (vec![whole], Completion::All),
+        (vec![partial, balloon_nar()], Completion::Partial),
+        (vec![none, balloon_nar()], Completion::None),
+    ] {
+        let mut ports = FakePorts::new();
+        let count = builders.len();
+        let (ends, _) = run_many(&mut ports, builders);
+
+        assert_eq!(ends.len(), count);
+        assert_eq!(ends[0].completion(), completion);
+        assert!(
+            !ports.raised_ids().contains(&"OnInstallCompleteAll"),
+            "{completion:?}"
+        );
+    }
 }

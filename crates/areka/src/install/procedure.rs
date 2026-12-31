@@ -13,7 +13,7 @@ use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError, OpenedNar, Sk
 use super::announce::{self, Closed};
 use super::content::{Source, open_failed, run_content};
 pub(crate) use super::ends::ArchiveEnd;
-use super::ends::{ContentEnd, Miss};
+use super::ends::{Completion, ContentEnd, Miss};
 use super::judge::{GhostFacts, InstalledItem};
 use super::package::run_package;
 use super::package_notice::PackageNotice;
@@ -103,19 +103,15 @@ pub(crate) fn run_order(order: &InstallOrder, ports: &mut dyn InstallPorts) -> V
             return ends;
         }
     }
-    if ends.len() >= 2 {
-        let all: Option<Vec<InstalledItem>> = ends
+    if ends.len() >= 2 && ends.iter().all(|end| end.completion() == Completion::All) {
+        let items: Vec<InstalledItem> = order
+            .archives
             .iter()
-            .map(|end| match end {
-                ArchiveEnd::Installed(items) => Some(items.clone()),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()
-            .map(|lists| lists.concat());
-        if let Some(items) = all {
-            // 最後の知らせ。閉じていても、この後に送るものは無い。
-            let _ = announce::all_completed(ports, &items);
-        }
+            .zip(&ends)
+            .flat_map(|(archive, end)| end.event_items(archive))
+            .collect();
+        // 最後の知らせ。閉じていても、この後に送るものは無い。
+        let _ = announce::all_completed(ports, &items);
     }
     ends
 }
