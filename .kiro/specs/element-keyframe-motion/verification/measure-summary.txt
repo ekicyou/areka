@@ -1,0 +1,12 @@
+commit=92dc89c42 exe=2026-12-31T15:20:26
+os=26300.10253 cpu=Intel(R) Core(TM) Ultra 9 185H logical=22
+gpu=Intel(R) Arc(TM) Graphics driver=32.0.101.8860 mode=2880x1800@120
+power_scheme=d7a728f8-6d8b-4ab7-a3e3-7aaeb0f9871c ac_overlay=ded574b5-45a0-4f42-8737-46345c09c238 battery=79% status 2
+cycle_rate_mhz=3070.6 min=3056.6 logical=22 work_per_us=583..1157
+ok still: sec=423 n=420 cpu_window=1.364 cyc_window=1.003 cpu_1s[p50=0.00 p95=6.20 max=15.49] cyc_1s[p50=0.98 p95=1.27 max=1.60] cpu_blocks[0.83/1.50/3.69/3.26/2.54/1.91/0.98/1.82/1.19/1.14/0.16/0.10/0.05/0.11/0.00] cyc_blocks[1.04/1.01/1.02/1.10/0.98/0.95/0.91/1.06/1.08/1.20/0.96/0.95/0.90/0.91/0.86] gpu[none] ded_mib=0.0 shr_mib=65.2 dwm_cpu=4.31 dwm_gpu[3d=0.09] machine_cpu=7.10 cursor_in=0 draws_per_s=0.0 draws_min=0.0 loop_lines=0 dpi=192 rect=2116/610/2880/1704
+ok breath: sec=422 n=420 cpu_window=8.390 cyc_window=9.790 cpu_1s[p50=7.78 p95=15.54 max=20.20] cyc_1s[p50=9.79 p95=10.31 max=11.46] cpu_blocks[13.10/12.59/12.16/11.19/10.57/10.00/7.77/6.16/4.39/4.40/4.25/4.40/7.20/9.06/11.64] cyc_blocks[9.56/9.94/9.76/9.83/9.80/10.02/9.66/9.77/9.47/9.79/9.77/9.88/9.85/9.93/10.00] gpu[3d=6.29] ded_mib=0.0 shr_mib=71.5 dwm_cpu=12.41 dwm_gpu[3d=15.21] machine_cpu=3.06 cursor_in=0 draws_per_s=120.0 draws_min=119.9 loop_lines=422 dpi=192 rect=2116/610/2880/1704
+ok breath-30: sec=422 n=420 cpu_window=4.897 cyc_window=4.606 cpu_1s[p50=4.66 p95=9.31 max=15.52] cyc_1s[p50=4.61 p95=4.84 max=5.02] cpu_blocks[3.83/4.35/4.55/4.71/4.56/4.35/5.28/4.50/4.45/3.88/4.51/6.32/6.47/6.84/3.88] cyc_blocks[4.58/4.62/4.60/4.63/4.50/4.67/4.56/4.52/4.54/4.67/4.61/4.60/4.66/4.71/4.76] gpu[3d=3.54] ded_mib=0.0 shr_mib=78.3 dwm_cpu=9.92 dwm_gpu[3d=4.64] machine_cpu=2.63 cursor_in=0 draws_per_s=30.0 draws_min=30.0 loop_lines=416 dpi=192 rect=2116/610/2880/1704
+short still: exit=0 frames=4 draws=0 calls=0 bytes=0 per_frame=0 per_draw=0
+short breath: exit=0 frames=120 draws=120 calls=2880 bytes=439080 per_frame=24 per_draw=24
+short breath-30: exit=0 frames=30 draws=30 calls=720 bytes=109770 per_frame=24 per_draw=24
+short parts-show: exit=0 

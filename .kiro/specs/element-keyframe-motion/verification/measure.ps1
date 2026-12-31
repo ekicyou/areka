@@ -9,11 +9,16 @@
     pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 still,breath
 
   場面: README の台本の表に在るシェルの名前。後ろに -30 を付けると 30 回毎秒、-hover を付けるとカーソルを絵の真ん中に置く。
-  1 場面は、静かと確かめる → 起こして 20 秒捨てる → 7 分測る。CPU が合格の線（tools/perf/goals/idle-cpu-load.toml）以上なら、
-  同じ場面を 30 回毎秒で測り直す。全部の後で、測った場面を --allocs で短く走らせ、parts も短く出す。
+  1 場面は、静かと確かめる → 起こして 20 秒捨てる → 7 分測る。2 つの CPU の値のどちらかが合格の線
+  （tools/perf/goals/idle-cpu-load.toml）以上なら、同じ場面を 30 回毎秒で測り直す。全部の後で、測った場面を --allocs で短く走らせ、parts も短く出す。
 
   出力は target\motion-load\<時刻>\ の下: summary.txt（1 場面 1 行）・<場面>.csv（1 秒ごと）・<場面>.log・*.png。
-  cpu は 1 コアを 100% とする値で、cpu_window は窓の前後の CPU 時間の差から出す（合否はこれで見る）。
+  CPU は 1 コアを 100% とする値で、同じ時に 2 通りで読む。
+    cpu  Windows の CPU 時間。15.625 ms の刻みが来た瞬間に走っていた物へ 1 刻みを丸ごと付けるので、画面の更新に
+         合わせた短い仕事では多くも少なくも出る。合格の線はこの読み方で決めてある。
+    cyc  QueryProcessCycleTime。切り替えのたびに数えるので、短い仕事も落とさない。始めに全部の論理プロセッサで
+         測った 1 秒あたりの数（cycle_rate の行）で割る。
+  *_window は窓の前後の差、*_blocks は 30 秒ごとの平均。読み方の確かめは check-cycles.ps1。
   終了コード: 0 = 全部測れた。1 = 途中で止まった、または動きか条件が崩れた場面が在る。
 #>
 #Requires -Version 7
@@ -28,7 +33,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../../../..')).Path
 $exe = Join-Path $root 'target/release/examples/overflow-probe.exe'
 
 Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
+using System; using System.Diagnostics; using System.Runtime.InteropServices;
 public static class MotionLoadCursor {
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
@@ -41,7 +46,64 @@ public static class MotionLoadCursor {
         return new[] { p.X, p.Y };
     }
 }
+public static class MotionLoadCycles {
+    [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+    [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")] static extern UIntPtr SetThreadAffinityMask(IntPtr thread, UIntPtr mask);
+    static uint sink;
+    public static ulong Read(IntPtr process) {
+        ulong c;
+        if (!QueryProcessCycleTime(process, out c)) throw new InvalidOperationException("QueryProcessCycleTime failed");
+        return c;
+    }
+    // 論理プロセッサ 1 つに留めて回り続け、1 秒あたりのサイクルの数と、こなした計算の数を返す。
+    public static double[] Spin(int cpu, double ms) {
+        var old = SetThreadAffinityMask(GetCurrentThread(), (UIntPtr)(1UL << cpu));
+        if (old == UIntPtr.Zero) throw new InvalidOperationException("SetThreadAffinityMask failed: " + cpu);
+        var me = System.Threading.Thread.CurrentThread;
+        var priority = me.Priority;
+        me.Priority = System.Threading.ThreadPriority.Highest;
+        try {
+            System.Threading.Thread.Sleep(1);
+            ulong c0, c1; long work = 0; uint x = 1;
+            long t0 = Stopwatch.GetTimestamp(), end = t0 + (long)(ms * Stopwatch.Frequency / 1000), t1;
+            QueryThreadCycleTime(GetCurrentThread(), out c0);
+            do {
+                for (int i = 0; i < 1000; i++) x = x * 1664525 + 1013904223;
+                work += 1000;
+            } while ((t1 = Stopwatch.GetTimestamp()) < end);
+            QueryThreadCycleTime(GetCurrentThread(), out c1);
+            sink = x;
+            double sec = (double)(t1 - t0) / Stopwatch.Frequency;
+            return new[] { (c1 - c0) / sec, work / sec };
+        } finally { me.Priority = priority; SetThreadAffinityMask(GetCurrentThread(), old); }
+    }
+}
 '@
+
+# 走り続けるスレッドの、1 秒あたりのサイクルの数。割り込まれた回は少なく出るので、5 ms ずつ、
+# ほかの論理プロセッサの最大の 99.5% に届くまで（多くて 60 回）試して最大を採る。
+# 論理プロセッサの種類で違えば 1 つの数で割れないので止める（5% までは割り込みの分とみなす）。
+function Measure-CycleRate {
+    $best = 0.0
+    $all = foreach ($cpu in 0..([Environment]::ProcessorCount - 1)) {
+        $hz = $work = 0.0
+        foreach ($try in 1..60) {
+            $r = [MotionLoadCycles]::Spin($cpu, 5)
+            $hz = [math]::Max($hz, $r[0]); $work = [math]::Max($work, $r[1])
+            if ($try -ge 10 -and $hz -ge $best * 0.995) { break }
+        }
+        $best = [math]::Max($best, $hz)
+        [pscustomobject]@{ Rate = $hz; Work = $work }
+    }
+    $rate = $all | Measure-Object Rate -Minimum -Maximum
+    $work = $all | Measure-Object Work -Minimum -Maximum
+    $text = 'cycle_rate_mhz={0:f1} min={1:f1} logical={2} work_per_us={3:f0}..{4:f0}' -f
+        ($rate.Maximum / 1e6), ($rate.Minimum / 1e6), $rate.Count, ($work.Minimum / 1e6), ($work.Maximum / 1e6)
+    if ($rate.Minimum -lt $rate.Maximum * 0.95) { throw "the cycle rate differs between processors: $text" }
+    [pscustomobject]@{ Hz = $rate.Maximum; Text = $text }
+}
 
 # 場面の名前から、シェルと台本（待ちを $WaitMs に替えた物）を引く。
 function Get-Scene([string]$Name, [int]$WaitMs) {
@@ -111,8 +173,26 @@ function Get-Stat([double[]]$Values) {
     'p50={0:f2} p95={1:f2} max={2:f2}' -f $s[[int](($s.Count - 1) * 0.5)], $s[[int](($s.Count - 1) * 0.95)], $s[-1]
 }
 
+function Read-Cpu([Diagnostics.Process]$Process, [Diagnostics.Stopwatch]$Clock) {
+    $Process.Refresh()
+    [pscustomobject]@{ Wall = $Clock.Elapsed.TotalSeconds; Cpu = $Process.TotalProcessorTime.TotalSeconds
+        Cycles = [MotionLoadCycles]::Read($Process.Handle) }
+}
+
+function Get-CpuPercent($From, $To, [double]$Hz) {
+    $wall = $To.Wall - $From.Wall
+    [pscustomobject]@{ Cpu = 100 * ($To.Cpu - $From.Cpu) / $wall; Cyc = 100 * ($To.Cycles - $From.Cycles) / $Hz / $wall }
+}
+
+# 30 行（約 30 秒）ごとの平均。
+function Get-Blocks($Rows, [string]$Column) {
+    (0..[math]::Floor(($Rows.Count - 1) / 30) | ForEach-Object {
+        '{0:f2}' -f ($Rows | Select-Object -Skip ($_ * 30) -First 30 | Measure-Object $Column -Average).Average
+    }) -join '/'
+}
+
 # $Process を $Seconds 秒、1 秒ごとに採る。CPU は 1 コアを 100% とする値、GPU は種類ごとの合計（%）。
-function Measure-Load([Diagnostics.Process]$Process, [int[]]$Rect, [int]$Seconds, [string]$Csv) {
+function Measure-Load([Diagnostics.Process]$Process, [int[]]$Rect, [int]$Seconds, [string]$Csv, [double]$Hz) {
     $me = $Process.Id
     $dwm = (Get-Process dwm | Select-Object -First 1).Id
     $paths = '\Processor(_Total)\% Processor Time', '\Process(dwm)\% Processor Time',
@@ -123,11 +203,11 @@ function Measure-Load([Diagnostics.Process]$Process, [int[]]$Rect, [int]$Seconds
     $first = $last = $null
     # 割合のカウンタは 1 本目に前との差が無いので、1 本目は CPU 時間の始まりにだけ使う。
     Get-Counter -Counter $paths -SampleInterval 1 -MaxSamples ($Seconds + 1) -ErrorAction SilentlyContinue | ForEach-Object {
-        $Process.Refresh()
-        $now = [pscustomobject]@{ Wall = $clock.Elapsed.TotalSeconds; Cpu = $Process.TotalProcessorTime.TotalSeconds }
+        $now = Read-Cpu $Process $clock
         if ($null -eq $first) { $first = $last = $now; return }
+        $pct = Get-CpuPercent $last $now $Hz
         $row = [ordered]@{ t = [math]::Round($now.Wall - $first.Wall, 2)
-            cpu = [math]::Round(100 * ($now.Cpu - $last.Cpu) / ($now.Wall - $last.Wall), 3)
+            cpu = [math]::Round($pct.Cpu, 3); cyc = [math]::Round($pct.Cyc, 3)
             machine_cpu = 0.0; dwm_cpu = 0.0; ded_mib = 0.0; shr_mib = 0.0; cursor_in = 0; gpu = @{}; dwm_gpu = @{} }
         foreach ($s in $_.CounterSamples) {
             $v = $s.CookedValue
@@ -159,18 +239,21 @@ function Measure-Load([Diagnostics.Process]$Process, [int[]]$Rect, [int]$Seconds
         $parts ? ($parts -join ',') : 'none'
     }
     $mean = { param([string]$Column) ($rows | Measure-Object $Column -Average).Average }
-    $rows | Select-Object t, cpu, machine_cpu, dwm_cpu, ded_mib, shr_mib, cursor_in,
+    $rows | Select-Object t, cpu, cyc, machine_cpu, dwm_cpu, ded_mib, shr_mib, cursor_in,
         @{ n = 'gpu'; e = { ($_.gpu.GetEnumerator() | ForEach-Object { '{0}={1:f2}' -f $_.Key, $_.Value }) -join ' ' } },
         @{ n = 'dwm_gpu'; e = { ($_.dwm_gpu.GetEnumerator() | ForEach-Object { '{0}={1:f2}' -f $_.Key, $_.Value }) -join ' ' } } |
         Export-Csv -LiteralPath $Csv
+    $window = Get-CpuPercent $first $last $Hz
     [pscustomobject]@{
-        Cpu      = 100 * ($last.Cpu - $first.Cpu) / ($last.Wall - $first.Wall)
+        Cpu      = $window.Cpu
+        Cyc      = $window.Cyc
         CursorIn = @($rows | Where-Object cursor_in).Count
         Samples  = $rows.Count
-        Text     = 'sec={0:f0} n={1} cpu_window={2:f3} cpu_mean={3:f3} {4} gpu[{5}] ded_mib={6:f1} shr_mib={7:f1} dwm_cpu={8:f2} dwm_gpu[{9}] machine_cpu={10:f2} cursor_in={11}' -f
-            ($last.Wall - $first.Wall), $rows.Count, (100 * ($last.Cpu - $first.Cpu) / ($last.Wall - $first.Wall)),
-            (& $mean 'cpu'), (Get-Stat $rows.cpu), (& $gpuMean 'gpu'), (& $mean 'ded_mib'), (& $mean 'shr_mib'),
-            (& $mean 'dwm_cpu'), (& $gpuMean 'dwm_gpu'), (& $mean 'machine_cpu'), @($rows | Where-Object cursor_in).Count
+        Text     = 'sec={0:f0} n={1} cpu_window={2:f3} cyc_window={3:f3} cpu_1s[{4}] cyc_1s[{12}] cpu_blocks[{13}] cyc_blocks[{14}] gpu[{5}] ded_mib={6:f1} shr_mib={7:f1} dwm_cpu={8:f2} dwm_gpu[{9}] machine_cpu={10:f2} cursor_in={11}' -f
+            ($last.Wall - $first.Wall), $rows.Count, $window.Cpu,
+            $window.Cyc, (Get-Stat $rows.cpu), (& $gpuMean 'gpu'), (& $mean 'ded_mib'), (& $mean 'shr_mib'),
+            (& $mean 'dwm_cpu'), (& $gpuMean 'dwm_gpu'), (& $mean 'machine_cpu'), @($rows | Where-Object cursor_in).Count,
+            (Get-Stat $rows.cyc), (Get-Blocks $rows 'cpu'), (Get-Blocks $rows 'cyc')
     }
 }
 
@@ -227,6 +310,8 @@ $probe = $null
 $failed = $false
 try {
     Get-Conditions | ForEach-Object { & $say $_ }
+    $rate = Measure-CycleRate
+    & $say $rate.Text
     $todo = [Collections.Generic.Queue[string]]::new([string[]]$names)
     $done = @()
     while ($todo.Count) {
@@ -239,7 +324,7 @@ try {
         $window = Read-Window $log
         Set-CursorFor $scene $window
         Start-Sleep -Seconds ($WARMUP_SEC - 5)
-        $load = Measure-Load $probe $window $WINDOW_SEC (Join-Path $out "$($scene.Name).csv")
+        $load = Measure-Load $probe $window $WINDOW_SEC (Join-Path $out "$($scene.Name).csv") $rate.Hz
         $probe.Kill()
         $probe.WaitForExit()
         $loop = Read-Loop (Get-Content -LiteralPath $log) $WARMUP_SEC
@@ -249,7 +334,7 @@ try {
         & $say ('{0} {1}: {2} draws_per_s={3:f1} draws_min={4:f1} loop_lines={5} dpi={6} rect={7}' -f
             ($good ? 'ok' : 'FAIL'), $scene.Name, $load.Text, $loop.Mean, $loop.Min, $loop.Lines, $window[4], ($window[0..3] -join '/'))
         $done += $scene.Name
-        if ($load.Cpu -ge $limit -and $scene.Loops -and -not $scene.Slow) {
+        if ([math]::Max($load.Cpu, $load.Cyc) -ge $limit -and $scene.Loops -and -not $scene.Slow) {
             $todo.Enqueue(($scene.Name -replace '^([a-z]+)', '$1-30'))
         }
     }
