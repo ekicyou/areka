@@ -10,7 +10,7 @@ use tracing::debug;
 use crate::api::*;
 use crate::bindings::{
     AdjustWindowRectExForDpi, GWL_EXSTYLE, GWL_STYLE, GetDpiForWindow, HANDLE, HCURSOR, HMODULE,
-    HMONITOR, HWND,
+    HMONITOR, HWND, IsIconic,
 };
 use crate::ecs::types::{RectI, from_rect, to_rect};
 use crate::win_style::{WindowExStyleFlags, WindowStyleFlags};
@@ -39,7 +39,8 @@ pub struct WindowHandle {
 // `WindowMessage::from_executor` が値を写すために一時に作る。World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。例外は 1 つで、areka-session の矩形の読み手
 // （`ghost_session_scope_rect.rs` の `standing`）は、`WindowKey` の整数から一時の値を自分のスレッドで作り、錠つきの表を引く
-// `standing_rect` にだけ渡して、そこで捨てる。
+// `standing_rect` にだけ渡して、そこで捨てる。UI スレッドの中では、`window_insets.rs` の `receive` が、最小化を
+// 尋ねるために `HWND` から一時に作る。
 // 使う: 上の一時の値を除き、同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_insets`・`apply_window_hidden`、GraphicsSetup の
 // `init_window_graphics`、PreRenderSurface の `update_output_white`、FrameFinalize の `tooltip_frame`・`establish_owner_links`・
 // `apply_window_band`・`apply_window_beside`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`・
@@ -80,6 +81,12 @@ impl WindowHandle {
 
     pub(crate) fn hwnd(self) -> HWND {
         self.hwnd
+    }
+
+    /// 窓が最小化されているかを答える。
+    pub fn is_minimized(&self) -> bool {
+        // SAFETY: Win32 境界。取っ手の値を渡すだけの読みで、無効な取っ手には偽が返る。
+        unsafe { IsIconic(self.hwnd) }.as_bool()
     }
 
     /// ウィンドウのDPI値を取得
@@ -439,5 +446,15 @@ mod tests {
                 );
             },
         );
+    }
+
+    #[test]
+    fn is_minimized_follows_the_os_mark() {
+        crate::api::with_test_window(0, crate::bindings::WS_POPUP, None, |hwnd| {
+            let handle = WindowHandle::new(hwnd);
+            assert!(!handle.is_minimized());
+            crate::api::mark_minimized(hwnd);
+            assert!(handle.is_minimized());
+        });
     }
 }

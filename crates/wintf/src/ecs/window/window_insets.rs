@@ -9,7 +9,7 @@ use bevy_ecs::prelude::*;
 use tracing::{debug, trace};
 
 use crate::bindings::{
-    CW_USEDEFAULT, HWND, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
+    CW_USEDEFAULT, HWND, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
 };
 use crate::ecs::types::{InsetsPx, Point, RectI};
 use crate::win_style::SetWindowPosFlags;
@@ -167,7 +167,7 @@ pub fn apply_window_insets(
             continue;
         }
         // 最小化の間の `WindowPos` は小さい矩形なので、表を替えずに待ち、元に戻ってから積む。
-        if is_minimized(handle.hwnd()) {
+        if handle.is_minimized() {
             trace!(hwnd = ?handle.hwnd(), "[apply_window_insets] 最小化した窓なので積まない");
             continue;
         }
@@ -277,7 +277,7 @@ pub(crate) fn settle(commands: &[SetWindowPosCommand]) {
                 continue;
             };
             if row.target != row.applied {
-                if is_minimized(hwnd) {
+                if cmd.hwnd.is_minimized() {
                     continue;
                 }
                 row.previous = Some((row.applied, STANDING.get(hwnd)));
@@ -381,7 +381,7 @@ pub(crate) fn note_standing(hwnd: HWND, rect: RectI) {
 /// 最小化した窓（OS は画面の外の小さい矩形を送る）では、届いた矩形のまま返す。
 pub(crate) fn receive(hwnd: HWND, os: &WINDOWPOS) -> WINDOWPOS {
     let in_table = ROWS.with_borrow(|rows| rows.contains_key(&hwnd));
-    if !(in_table || is_self_initiated()) || is_minimized(hwnd) {
+    if !(in_table || is_self_initiated()) || WindowHandle::new(hwnd).is_minimized() {
         return *os;
     }
     let rect = read_back_window_rect(hwnd).unwrap_or_else(|| rect_at(os.x, os.y, os.cx, os.cy));
@@ -394,11 +394,6 @@ pub(crate) fn receive(hwnd: HWND, os: &WINDOWPOS) -> WINDOWPOS {
         cy: standing.bottom - standing.top,
         ..*os
     }
-}
-
-fn is_minimized(hwnd: HWND) -> bool {
-    // SAFETY: Win32 境界。取っ手の値を渡すだけの読みで、無効な取っ手には偽が返る。
-    unsafe { IsIconic(hwnd) }.as_bool()
 }
 
 /// 窓を両方の表から消す。取っ手の値は OS が使い回すので、窓が無くなるときに必ず呼ぶ。
