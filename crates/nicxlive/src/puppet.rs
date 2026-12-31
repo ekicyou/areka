@@ -12,6 +12,8 @@ use crate::error::{Error, Result, check, read_text};
 use crate::gate::{Call, enter};
 
 /// パラメータの表の 1 行。
+///
+/// One row of the table of parameters.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ParamInfo {
     /// 名前。
@@ -19,14 +21,24 @@ pub struct ParamInfo {
     /// Several parameters of a model can have the same one. Bytes that are not UTF-8 are replaced with U+FFFD.
     pub name: String,
     /// 鍵。
+    ///
+    /// The key for reading and moving the parameter.
     pub key: ParamKey,
     /// 軸の数。
+    ///
+    /// The number of axes.
     pub axes: ParamAxes,
     /// X と Y の最小値。1 軸のパラメータは X だけを使う。
+    ///
+    /// The smallest X and Y of the range. A parameter with one axis uses only X.
     pub min: [f32; 2],
     /// X と Y の最大値。1 軸のパラメータは X だけを使う。
+    ///
+    /// The largest X and Y of the range. A parameter with one axis uses only X.
     pub max: [f32; 2],
     /// X と Y の既定値。1 軸のパラメータは X だけを使う。
+    ///
+    /// The default X and Y. A parameter with one axis uses only X.
     pub default: [f32; 2],
 }
 
@@ -42,24 +54,38 @@ pub struct ParamKey {
 }
 
 /// パラメータの軸の数。
+///
+/// The number of axes of a parameter.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ParamAxes {
     /// 1 軸（X だけ）。
+    ///
+    /// One axis: only X.
     One,
     /// 2 軸（X と Y）。
+    ///
+    /// Two axes: X and Y.
     Two,
 }
 
 /// パラメータへ渡す値。軸の数と合う方を使う。
+///
+/// A new value for a parameter. The variant must fit the number of axes.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum ParamValue {
     /// 1 軸のパラメータの値。
+    ///
+    /// The value of a parameter with one axis.
     Scalar(f32),
     /// 2 軸のパラメータの X と Y の値。
+    ///
+    /// The X and Y of a parameter with two axes.
     Vec2([f32; 2]),
 }
 
 /// nicxlive が持つ、パラメータの今の値。1 軸のパラメータは X だけを使う。
+///
+/// The value of a parameter as nicxlive has it now. A parameter with one axis uses only X.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ParamState {
     /// 今の値。更新がすぐ書き換え、モデル自身が動かすパラメータでは Tick も書き換える。
@@ -68,20 +94,29 @@ pub struct ParamState {
     /// writes this value only when the merge mode of the parameter is Forced.
     pub value: [f32; 2],
     /// 最後の Tick が変形に使った値。Tick だけが書き換える。
+    ///
+    /// The value that the last tick used for the deformation; only a tick changes it. It is 0 before the first tick,
+    /// also when the default value is not.
     pub latest_internal: [f32; 2],
 }
 
 /// パーツの番号。nicxlive のノードの UUID である。
 ///
 /// It stays the same until the puppet is unloaded. Loading the same file again gives the same number only when
-/// the file has a UUID for every node: nicxlive gives a node without one a random number at each load.
+/// the file has a valid UUID for every node. nicxlive refuses a file in which a node has no `uuid` entry. When the
+/// entry is not a number, such as `null`, it refuses the file or gives the part a random number at each load, depending
+/// on the type of the node.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct PartId(pub u32);
 
 /// パーツの表の 1 行。
+///
+/// One row of the table of parts.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct PartInfo {
     /// 番号。
+    ///
+    /// The number, as in [`DrawPart::part_id`](crate::DrawPart::part_id).
     pub id: PartId,
     /// 名前。
     ///
@@ -125,11 +160,15 @@ pub struct PuppetRef<'a>(pub(crate) &'a Puppet);
 
 impl<'a> PuppetRef<'a> {
     /// パラメータの表を、nicxlive が返した順で返す。
+    ///
+    /// Gives the table of parameters, in the order of nicxlive.
     pub fn params(&self) -> &'a [ParamInfo] {
         &self.0.params
     }
 
     /// 名前からパラメータの鍵を引く。同じ名前が 2 つ以上在れば、表で先に在る方を返す。
+    ///
+    /// Finds the key of a parameter by its name. If several have the name, it is the first one in the table.
     ///
     /// # Errors
     ///
@@ -143,6 +182,8 @@ impl<'a> PuppetRef<'a> {
     }
 
     /// パラメータの今の値を、nicxlive から読む。
+    ///
+    /// Reads the current value of a parameter from nicxlive.
     ///
     /// # Errors
     ///
@@ -166,11 +207,15 @@ impl<'a> PuppetRef<'a> {
     }
 
     /// パーツの表を、木をたどる順で返す。
+    ///
+    /// Gives the table of parts, in tree order. Mask nodes and composites are parts too.
     pub fn parts(&self) -> &'a [PartInfo] {
         &self.0.parts
     }
 
     /// 番号からパーツの名前を引く。表に無い番号は `None`。
+    ///
+    /// Finds the name of a part by its number; `None` for a number that is not in the table.
     pub fn part_name(&self, id: PartId) -> Option<&'a str> {
         self.parts()
             .iter()
@@ -214,11 +259,15 @@ pub struct PuppetMut<'a>(pub(crate) &'a mut Puppet);
 
 impl PuppetMut<'_> {
     /// 読むだけの借用を返す。
+    ///
+    /// Borrows the puppet for reading only.
     pub fn as_ref(&self) -> PuppetRef<'_> {
         PuppetRef(self.0)
     }
 
     /// パラメータを鍵で動かす。
+    ///
+    /// Moves a parameter by its key.
     ///
     /// # Errors
     ///
@@ -229,6 +278,8 @@ impl PuppetMut<'_> {
     }
 
     /// パラメータの X だけを鍵で動かす。1 軸のパラメータでは、値の全部である。
+    ///
+    /// Moves only the X of a parameter by its key. With one axis, that is the whole value.
     ///
     /// Y stays as nicxlive has it now.
     ///
@@ -242,6 +293,8 @@ impl PuppetMut<'_> {
     }
 
     /// 2 軸のパラメータの Y だけを鍵で動かす。
+    ///
+    /// Moves only the Y of a parameter with two axes by its key.
     ///
     /// X stays as nicxlive has it now.
     ///
@@ -258,6 +311,8 @@ impl PuppetMut<'_> {
 
     /// パラメータを名前で動かす。同じ名前が 2 つ以上在れば、表で先に在る方を動かす。
     ///
+    /// Moves a parameter by its name. If several have the name, it is the first one in the table.
+    ///
     /// # Errors
     ///
     /// [`Error::UnknownParameter`] for a name that is not in the table. This check comes before all others, so also
@@ -268,6 +323,8 @@ impl PuppetMut<'_> {
     }
 
     /// パペット全体の拡大率を設定する。次の Tick から効く。
+    ///
+    /// Sets the scale of the whole puppet, from the next tick on.
     ///
     /// A puppet that is loaded later does not take it over.
     ///
@@ -281,6 +338,8 @@ impl PuppetMut<'_> {
     }
 
     /// パペット全体の平行移動を設定する。次の Tick から効く。
+    ///
+    /// Sets the translation of the whole puppet, from the next tick on.
     ///
     /// A puppet that is loaded later does not take it over.
     ///

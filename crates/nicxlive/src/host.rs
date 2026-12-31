@@ -15,35 +15,57 @@ use crate::gate::contain;
 use crate::log::TARGET;
 
 /// 作るテクスチャの説明。
+///
+/// What [`TextureHost::create`] has to create.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TextureDesc {
     /// 幅（画素）。
+    ///
+    /// The width in pixels.
     pub width: u32,
     /// 高さ（画素）。
+    ///
+    /// The height in pixels.
     pub height: u32,
     /// チャネルの数。
+    ///
+    /// The number of channels, from 1 to 4. A model image with 2 channels is gray with alpha and is not converted.
     pub channels: u32,
     /// ミップの段数。
+    ///
+    /// The number of mip levels. nicxlive always gives 1.
     pub mip_levels: u32,
     /// nicxlive が渡す format の値。
+    ///
+    /// The format value of nicxlive. It is always the same number as [`channels`](Self::channels), from 1 to 4.
     pub format: i32,
     /// 描き先に使う印。
+    ///
+    /// Whether the commands draw into the texture. False for the images of the model.
     pub render_target: bool,
     /// ステンシルに使う印。
+    ///
+    /// Whether the texture is the stencil of a dynamic composite.
     pub stencil: bool,
 }
 
 /// ホストが決めるテクスチャのハンドル。0 は無い。
+///
+/// The number that the host gave to a texture. nicxlive returns it in the commands.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TextureHandle(NonZeroUsize);
 
 impl TextureHandle {
     /// ホストの番号からハンドルを作る。
+    ///
+    /// Makes a handle from a number of the host.
     pub const fn new(value: NonZeroUsize) -> Self {
         Self(value)
     }
 
     /// ホストの番号を返す。
+    ///
+    /// Gives the number of the host.
     pub const fn get(self) -> NonZeroUsize {
         self.0
     }
@@ -56,17 +78,27 @@ impl TextureHandle {
 }
 
 /// ホストが受けたテクスチャの統計。
+///
+/// The numbers of textures that the host created and released for one renderer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct TextureStats {
     /// ホストが作成に成功した数。
+    ///
+    /// The number of creations that succeeded.
     pub created: u64,
     /// ホストへ解放を届けた数。
+    ///
+    /// The number of releases that the host was asked for.
     pub released: u64,
     /// 今在る数。
+    ///
+    /// The number of textures that exist now.
     pub current: u64,
 }
 
 /// nicxlive のテクスチャを、自分の GPU の資源として持つ側の口。
+///
+/// The [crate documentation](crate#textures) says when the functions are called and what they must not do.
 ///
 /// After an error or a panic, only [`release`](Self::release) is called.
 pub trait TextureHost {
@@ -77,7 +109,9 @@ pub trait TextureHost {
 
     /// テクスチャの画素を書き換える。
     ///
-    /// `pixels` is empty when nicxlive has no pixels to give.
+    /// nicxlive fills a texture once, right after creating it, but not the two render targets of the frame.
+    /// `pixels` has `width * height * channels` bytes, or is empty when nicxlive has no pixels to give. Each channel is
+    /// 8 bits, and nicxlive does not premultiply the colors by the alpha.
     fn update(
         &mut self,
         handle: TextureHandle,
@@ -88,6 +122,8 @@ pub trait TextureHost {
     ) -> core::result::Result<(), HostError>;
 
     /// テクスチャを手放す。
+    ///
+    /// Each texture is released once, also after a failure.
     fn release(&mut self, handle: TextureHandle);
 }
 

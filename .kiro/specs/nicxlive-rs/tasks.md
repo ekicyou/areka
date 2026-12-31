@@ -430,7 +430,7 @@
   - _Dispatch: standard — 受け手を差すテストと、見張りの例外の表を一緒に直す_
   - _Requirements: 1.2, 12.4, 12.5, 12.6, 12.7_
 
-- [ ] 9. 文書と手順を直す
+- [x] 9. 文書と手順を直す
 - [x] 9.1 (P) `nicxlive-sys` の README とクレートの文書を書く
   - README を英語で書く: クレートの役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（2 つの MSVC の的〔x64・ARM64〕と `x86_64-unknown-linux-gnu`。ほかの的の動きは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・nicxlive と nijilive と Inochi2D の名前と元の場所の URL
   - 前提の道具の節に、C のコンパイラも無いときの見え方を書く: `libz-sys` が先に `cc-rs` の誤り（`failed to find tool` など）で止まる。入れる物は同じで、ARM64 は部品 `VC.Tools.ARM64`
@@ -444,7 +444,7 @@
   - _Dispatch: standard — 設計が挙げた項目から英語の README を書く_
   - _Requirements: 2.2, 2.10, 3.2, 4.6, 17.7, 18.1, 18.5, 18.6_
 
-- [ ] 9.2 (P) `nicxlive` の README とクレートの文書を書く
+- [x] 9.2 (P) `nicxlive` の README とクレートの文書を書く
   - README を英語で書く: クレートの役割・最小の例（Renderer を作り、モデルを読み、1 フレーム進めて命令を数える）・絵は描かないこと・対応する的・ライセンス・nicxlive と nijilive と Inochi2D の名前と URL。クレートの文書が README を取り込み、例のコンパイルを文書のテスト（`no_run`）で確かめる
   - クレートの文書に書く: 1 フレームの手順・命令の窓の決まり・テクスチャのホストの決まり（`format` の値の範囲とチャネルの数との関係・呼び返しが呼ばれる時点・呼び返しの中から安全な API を呼び直せないこと・ホストを Renderer の間で入れ替えないこと）・スレッドの決まり・Renderer と Puppet の数（1 つの Renderer に 1 体。2 体以上は Puppet ごとに Renderer を作る）・共有バッファの並びと、位置と間隔の単位
   - 7.5 で確かめた上流の動きの 7 項目の答えを書く。範囲の外の値を nicxlive がどう扱うか・今の値が変わる時点・`uuid` の欄が無いか数でないノードの扱い（要件 10.8）・命令の数はフレームごとに変わり、中身の変わらない動的な合成は描き直しの命令が出ないので、合成の描き先のテクスチャをフレームをまたいで持ち続けること・信頼できないモデルを読むときの限界・上流の計測の行（`NJCX_PROFILE=1`）が `tracing` を通らないことも書く
@@ -696,3 +696,6 @@
   - くり返しを並べるときは、exe の写しの中の `\target\tmp` を同じ長さの別の名前へ書き換え、組ごとに置き場を分けた。
   - `param_test::memory_load_matches_file_load` は決まった名前 `target\tmp\memory-load.inp` を使うので、`puppet` を同じ `target` で 2 つ同時に走らせると壊れる（1 つずつなら影響しない）。
   - 試していない所: 読み込みの途中の後始末の失敗（`Native::load` の `contain`・公開の API から起こす道が見つからない）と、持ち主のロックの外で呼ばれる `check`（6.3）。
+- **9.2 落としたフレーム**: nicxlive は、動的な合成の絵を Tick の中で「描き終えた」と数える（`projectable.cpp` 819〜825 行）。Tick したフレームは、画面に出さなくても `with_commands` で取り出し、少なくとも BeginDynamicComposite から EndDynamicComposite までを全部描く。1 回落とすと、合成の絵が欠けたままになる（Arch Chan と Aka で確かめた）。確実に戻せるのは `unload` と読み直しだけで、ビューポートの変更では戻らない。`puppet-d3d11-draw` の要件 5 の 7 と設計の `advance` は、この決まりに合っている。
+  - `uuid` の欄が無いノードを持つファイルは、読み込みが失敗する。要件 10.8 をこの動きに合わせて直した。
+  - `has_emission_or_bump` の上流の条件 `textures.size() > 2` は、配列の大きさが 3 で固定なのでいつも真である。

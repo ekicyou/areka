@@ -11,6 +11,8 @@ use nicxlive_sys::{
 use crate::log::TARGET;
 
 /// 安全な API の結果の型。
+///
+/// The result type of this crate.
 pub type Result<T> = core::result::Result<T, Error>;
 
 /// テクスチャのホストが返す誤りの型。
@@ -25,36 +27,95 @@ pub type HostError = Box<dyn std::error::Error + Send + Sync + 'static>;
 #[non_exhaustive]
 pub enum Error {
     /// 引数の誤り。
+    ///
+    /// An argument was refused; nothing changed.
     #[error("invalid argument: {what}")]
-    InvalidArgument { what: &'static str },
+    InvalidArgument {
+        /// 断った理由か、断った操作の名前。
+        ///
+        /// Why the argument was refused, or the operation that refused it.
+        what: &'static str,
+    },
     /// nicxlive の失敗。
+    ///
+    /// nicxlive reported a failure, for example for a file that is not a readable puppet.
     #[error("{op} failed: {message}")]
-    Native { op: &'static str, message: String },
+    Native {
+        /// 操作の名前。
+        ///
+        /// The name of the operation.
+        op: &'static str,
+        /// nicxlive の文。
+        ///
+        /// The text of the failure.
+        message: String,
+    },
     /// C++ の例外。
+    ///
+    /// nicxlive threw a C++ exception. After some operations the [`Renderer`](crate::Renderer) is unusable.
     #[error("{op} threw a C++ exception: {message}")]
-    Exception { op: &'static str, message: String },
+    Exception {
+        /// 操作の名前。
+        ///
+        /// The name of the operation.
+        op: &'static str,
+        /// nicxlive の文。
+        ///
+        /// The text of the failure.
+        message: String,
+    },
     /// ホストの失敗。
+    ///
+    /// The [`TextureHost`](crate::TextureHost) returned this error. The renderer is unusable.
     #[error("the texture host failed")]
     Host(#[source] HostError),
     /// 呼ぶ順の誤り。
+    ///
+    /// The operation does not fit the current step of the frame, or the renderer has a puppet already.
     #[error("{op} cannot be called now: {state}")]
     CallOrder {
+        /// 操作の名前。
+        ///
+        /// The name of the operation.
         op: &'static str,
+        /// 断った理由。
+        ///
+        /// Why the operation does not fit now.
         state: &'static str,
     },
     /// パラメータの表に無い名前。
+    ///
+    /// The puppet has no parameter with this name.
     #[error("unknown parameter: {name}")]
-    UnknownParameter { name: String },
+    UnknownParameter {
+        /// 渡された名前。
+        ///
+        /// The name that was given.
+        name: String,
+    },
     /// ホストの呼び返しの中か命令の窓の中からの呼び直し。
+    ///
+    /// The operation was called from inside a host callback or a command window; nicxlive was not called.
     #[error("{op} was called from inside a host callback or a command window")]
-    Reentrant { op: &'static str },
+    Reentrant {
+        /// 操作の名前。
+        ///
+        /// The name of the operation.
+        op: &'static str,
+    },
     /// 別のスレッドが nicxlive の実行時を持っている。
+    ///
+    /// Another thread owns the nicxlive runtime: it has a renderer, or it ended without dropping one.
     #[error("another thread owns the nicxlive runtime")]
     OtherThread,
     /// ホストの失敗・panic・C++ の例外の後で、後始末のほかを断った。
+    ///
+    /// An earlier failure left the renderer unusable. See [`Renderer`](crate::Renderer).
     #[error("the renderer is unusable after an earlier failure")]
     Poisoned,
     /// ファイルを読めない。
+    ///
+    /// The puppet file cannot be read.
     #[error("cannot read the file")]
     Io(#[from] std::io::Error),
 }

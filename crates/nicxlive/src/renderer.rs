@@ -24,26 +24,45 @@ use crate::log::TARGET;
 use crate::puppet::{Puppet, PuppetMut, PuppetRef};
 
 /// Renderer の作り方。
+///
+/// How to create a [`Renderer`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct RendererConfig {
     /// viewport の幅（画素）。1 以上で、`i32` に収まる値。
+    ///
+    /// The width of the viewport in pixels, from 1 to `i32::MAX`.
     pub viewport_width: u32,
     /// viewport の高さ（画素）。1 以上で、`i32` に収まる値。
+    ///
+    /// The height of the viewport in pixels, from 1 to `i32::MAX`.
     pub viewport_height: u32,
 }
 
 /// 描き先のテクスチャと、最後に始めたフレームの viewport。最初のフレームの前は、全部が無いか 0 である。
+///
+/// The render target textures and the viewport of the last frame that was begun. Before the first frame, everything
+/// is `None` or 0.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct RenderTargets {
     /// 描き先。
+    ///
+    /// The main render target.
     pub render: Option<TextureHandle>,
     /// 合成の描き先。
+    ///
+    /// The texture for compositing.
     pub composite: Option<TextureHandle>,
     /// ブレンドの描き先。
+    ///
+    /// The texture for blending. The bundled nicxlive always gives `None`.
     pub blend: Option<TextureHandle>,
     /// viewport の幅（画素）。
+    ///
+    /// The width of the viewport in pixels.
     pub viewport_width: u32,
     /// viewport の高さ（画素）。
+    ///
+    /// The height of the viewport in pixels.
     pub viewport_height: u32,
 }
 
@@ -101,6 +120,8 @@ pub struct Renderer<H: TextureHost + 'static> {
 impl<H: TextureHost + 'static> Renderer<H> {
     /// Renderer を作る。
     ///
+    /// Creates a renderer. nicxlive starts with the first renderer and ends with the last one.
+    ///
     /// # Errors
     ///
     /// [`Error::InvalidArgument`] for a viewport side that is 0 or does not fit in an `i32`, and
@@ -116,6 +137,8 @@ impl<H: TextureHost + 'static> Renderer<H> {
     }
 
     /// ファイルからパペット（INP か INX）を読む。拡張子は見ない。
+    ///
+    /// Loads a puppet (INP or INX) from a file, whatever its extension is.
     ///
     /// See [`load_bytes`](Self::load_bytes).
     ///
@@ -134,6 +157,8 @@ impl<H: TextureHost + 'static> Renderer<H> {
     }
 
     /// ファイルの中身のバイト列からパペット（INP か INX）を読む。
+    ///
+    /// Loads a puppet (INP or INX) from the content of a file.
     ///
     /// A renderer holds one puppet. Make a renderer for each puppet, or [`unload`](Self::unload) the first one.
     ///
@@ -174,6 +199,8 @@ impl<H: TextureHost + 'static> Renderer<H> {
 
     /// パペットを後始末する。無ければ何もしない。
     ///
+    /// Unloads the puppet; does nothing without one.
+    ///
     /// The renderer can load another puppet afterwards.
     ///
     /// # Errors
@@ -196,16 +223,23 @@ impl<H: TextureHost + 'static> Renderer<H> {
     }
 
     /// 読み込んだパペットを、読むだけの形で借りる。
+    ///
+    /// Borrows the loaded puppet for reading.
     pub fn puppet(&self) -> Option<PuppetRef<'_>> {
         self.native().puppet.as_ref().map(PuppetRef)
     }
 
     /// 読み込んだパペットを、書ける形で借りる。
+    ///
+    /// Borrows the loaded puppet for moving it.
     pub fn puppet_mut(&mut self) -> Option<PuppetMut<'_>> {
         self.native_mut().puppet.as_mut().map(PuppetMut)
     }
 
     /// フレームを始める。途中のフレームが在れば、それを捨てる。
+    ///
+    /// Begins a frame, and drops an unfinished one. Dropping a frame after its tick can lose drawing: see the
+    /// [crate documentation](crate#drawing).
     ///
     /// The host makes the render targets again when the viewport differs from the last frame.
     ///
@@ -235,6 +269,11 @@ impl<H: TextureHost + 'static> Renderer<H> {
     }
 
     /// パペットを経過秒だけ進める。パペットが無ければ、フレームの段だけを進める。
+    ///
+    /// Advances the puppet by the elapsed seconds. Without a puppet, only the step of the frame changes.
+    ///
+    /// Each puppet has its own clock: it starts at 0 when the puppet is loaded, and ticks of other puppets do not move
+    /// it.
     ///
     /// # Errors
     ///
@@ -279,6 +318,9 @@ impl<H: TextureHost + 'static> Renderer<H> {
 
     /// 命令の窓を開く。描画の命令を作り、`f` に借用で渡し、`f` から戻るか panic したらフレームを終える。
     ///
+    /// Opens the command window: makes the drawing commands and lends them to `f`. The frame is over when `f` returns or
+    /// panics.
+    ///
     /// Inside `f`, every operation of every renderer and puppet that needs nicxlive gives [`Error::Reentrant`],
     /// and a renderer that is dropped is cleaned up right after the window. Return
     /// [`Frame::to_owned`] to use the commands later.
@@ -287,9 +329,10 @@ impl<H: TextureHost + 'static> Renderer<H> {
     ///
     /// [`Error::CallOrder`] unless [`tick`](Self::tick) was the last step. [`Error::Reentrant`] inside a host
     /// callback or a command window. [`Error::Native`] when nicxlive fails, also when a command of a broken model
-    /// points outside of the shared buffers; the frame is over then, and the next one can begin.
-    /// [`Error::Exception`] when nicxlive throws and [`Error::Host`] when the host fails; the renderer is unusable
-    /// then. `f` is not called after any of these.
+    /// points outside of the shared buffers; the frame is over then, and the next one can begin, but the drawing of
+    /// its dynamic composites is lost (see the [crate documentation](crate#drawing)). [`Error::Exception`] when
+    /// nicxlive throws and [`Error::Host`] when the host fails; the renderer is unusable then. `f` is not called after
+    /// any of these.
     ///
     /// If nicxlive cannot end the frame after `f`, its error replaces the result of `f`. When `f` panicked, that
     /// error is only logged.
@@ -379,6 +422,8 @@ impl<H: TextureHost + 'static> Renderer<H> {
 
     /// 描き先の情報を返す。
     ///
+    /// Gives the render targets.
+    ///
     /// # Errors
     ///
     /// [`Error::Reentrant`] inside a host callback or a command window, and [`Error::Native`] or
@@ -406,21 +451,31 @@ impl<H: TextureHost + 'static> Renderer<H> {
     }
 
     /// ホストが受けたテクスチャの統計を返す。
+    ///
+    /// Gives the numbers of textures that the host created and released.
     pub fn texture_stats(&self) -> TextureStats {
         self.native().bridge.stats()
     }
 
     /// ホストを借りる。
+    ///
+    /// Borrows the host.
     pub fn host(&self) -> &H {
         self.native().bridge.host()
     }
 
     /// ホストを書き換えられる形で借りる。
+    ///
+    /// Borrows the host for changing it.
+    ///
+    /// Do not swap it with the host of another renderer: see the [crate documentation](crate#textures).
     pub fn host_mut(&mut self) -> &mut H {
         self.native_mut().bridge.host_mut()
     }
 
     /// 後始末を済ませて、ホストと最後の統計を返す。
+    ///
+    /// Cleans up, and gives back the host and the last numbers of textures.
     ///
     /// Failures of nicxlive during the clean-up are logged, and the host is returned all the same.
     ///
