@@ -6037,8 +6037,9 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の shell::decode_sort_key が `descript` ブレスの中の行（正典の場所）とトップレベルの行から `ascend`／`descend` を値にし（後の行が勝つ）、areka-emo-compose の plan がアニメーションの並べ方に使う（未指定は下流の既定）。
+壊れ方: 見た目の差。記録: warn!。areka-parsers の shell::decode_sort_key が `descript` ブレスの中の行（正典の場所）とトップレベルの行から `ascend`／`descend` を値にし（後の行が勝つ）、areka-emo-compose の plan がアニメーションの並べ方に使う（未指定は descend）。
+値はシェルに 1 つで、surfaces.txt と分割された追加ファイル（`surfaces***.txt`）を読む順で最後に書いたファイルの値が、シェルの自前の面の全部に効く。書いていないファイルは値を変えない。正典は descript ブレスの設定を「それぞれのファイルで異なる設定が可能」と書くが、SSP 2.9.53 の実測もシェルに 1 つで、areka は SSP に合わせた。
+知らない値は descend として扱い（空の値も descend・記録なし）、ファイルの名前と値を添えた warn! を残す。シェルで使う順と違う順を書いたファイルは、使わないことをファイルの名前を添えた warn! で残す。借りる相手のシェルでは、この 2 つは相手のフォルダを添えた debug! になる。決めごとは doc/compat-architecture.md の §8「分けた surfaces のファイル」にある。
 束: アニメーションの定義・正典どおりに動く（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 74——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -6921,10 +6922,10 @@ priority = "A18"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。areka-parsers の charset::prescan_charset が大小文字を無視してこの宣言を引き、同 charset::decode がその文字コードで surfaces.txt 全体を復号する。本番でこのファイルを読むのは areka-emo-present の shell_target::load_shell_target の 1 か所で、読んだバイト列をこの復号に通してから解析へ渡す。起動の areka の runtime::assets も採寸の areka の placement::measure も、2026-09-20 からこの入口を呼ぶ（それまでは 2 か所がそれぞれ読んでいた）。Shift_JIS で書かれた既存シェルもそのまま読める。
+壊れ方: 黙って壊れる。記録: debug!。areka-parsers の charset::prescan_charset が大小文字を無視してこの宣言を引き、同 charset::decode がその文字コードでファイル全体を復号する。本番で surfaces.txt と分割された追加ファイル（`surfaces***.txt`）を開くのは areka-emo-present の shell_target::surfaces_files::read_surfaces_files で、読んだバイト列をファイルごとにこの復号に通してから解析へ渡す。宣言はそのファイルにだけ効き、宣言の無いファイルはほかのファイルの宣言を引き継がずに既定の文字コードで読む。合成シェルが借りる相手のシェルもこの口で読む。起動の areka の runtime::assets も採寸の areka の placement::measure も、シェル自身を読む入口 shell_target::load_shell_target_from を呼び、その中でこの口を通る。Shift_JIS で書かれた既存シェルもそのまま読める。
 宣言された綴りを解けないときは、呼ぶ側が決めた既定（本番は Shift_JIS）へ静かに落ちる。落とすときに元の綴りを添えた記録が出るが、段は控えめで、areka の main が既定とする記録の水準では見えない。宣言と違う読み方をされたことに利用者は気づけず、文字化けだけが起きる——これが上の段を選んだ根拠である。宣言が無いときも同じ既定になる。優先度の数値は調査当時の見立て（読み取りごと失敗する明示的なエラーの段）のまま据え置いてあり、段の付け直しは統合担当の持ち分である。
 既知の差: BOM で始まる UTF-8 の surfaces.txt では、以前は U+FEFF が 1 行目の先頭に残って その行の解釈を狂わせていたが、復号が BOM を吸収するようになった。areka 同梱の emo2 のシェルは BOM を持たないので、解析の結果は変わらない。
-根拠の場所: crates/areka-parsers/src/charset/prescan.rs の charset キー一致の腕（この宣言を読む唯一の定義箇所。ゴースト・シェル・バルーンの descript と同じ腕を共有する）。読取は crates/areka-emo-present/src/shell_target.rs の 1 か所（呼び手は crates/areka-runtime/src/assets.rs と crates/areka-placement/src/measure.rs）。シェルの surfaces.txt を読む腕は areka-parsers の shell::decode の側にあるが、そちらに charset 専用の腕は無い（未知行として素通しする）ので、宣言の読み手は前走査の 1 か所だけである。
+根拠の場所: crates/areka-parsers/src/charset/prescan.rs の charset キー一致の腕（この宣言を読む唯一の定義箇所。ゴースト・シェル・バルーンの descript と同じ腕を共有する）。読取は crates/areka-emo-present/src/shell_target_surfaces_files.rs の 1 か所（シェル自身を読む入口 shell_target::load_shell_target_from の呼び手は crates/areka-runtime/src/assets.rs と crates/areka-placement/src/measure.rs）。シェルの surfaces.txt を読む腕は areka-parsers の shell::decode の側にあるが、そちらに charset 専用の腕は無い（未知行として素通しする）ので、宣言の読み手は前走査の 1 か所だけである。
 同じ綴りの見出しは本台帳の 8 ページに並ぶ（ゴースト・シェル・バルーンの descript、プラグインとヘッドラインセンサの descript、インストール指示の install.txt、シェルの surfaces.txt、シェルの surfacetable.txt）。8 つは読み手の有無で状態が二手に割れる——ゴースト・シェル・バルーンの descript とこの surfaces.txt は areka-parsers の charset::prescan_charset を通る読む経路があるので実装済み、インストール指示の install.txt も areka-nar が areka-parsers の charset::decode を通して読むので実装済み（areka-P0-ghost-install で本体 areka の依存に入った）、プラグインとヘッドラインセンサの descript とシェルの surfacetable.txt はファイルごと開かれないので黙って壊れる。この項目は読む経路のある 5 枚のうちシェルの surfaces.txt の側である。名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-charset-canon。
 束: 作者の手控えと書式の宣言・読む経路が通った（先に要る仕組み: シェルの定義ファイルの転記層）。束の順位: 63——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7866,8 +7867,8 @@ priority = "A18"
 values = []
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-parsers の shell::legacy::FormatSeen が先頭が descript の塊の `version,0`・`version,1` を控え（無しは 0。0 でも 1 でもない値は 0 として読み、原文を添えた warn!）、読んだ行の書式と食い違うときだけ記録を残す。
-宣言は旧書式か新しい書式かの読み分けには使わない。書式は行の形（キーが数字で始まり `interval`・`pattern`・`option` が続くか、`animation` で始まるか）だけで見分け、新旧が混ざったシェルも止めずに両方読んで warn! を 1 件だけ残す（ukadoc の「エラー」と違い、今の SSP と同じ）。宣言なしで新しい書式の行を書いたときも警告する（SSP と同じ）。旧書式だけのシェルが `version,1` を宣言したときは食い違いとして警告し、読みは変えない。
+壊れ方: 見た目の差。記録: warn!。areka-parsers の shell::legacy::FormatSeen が先頭が descript の塊の `version,0`・`version,1` を控え（無しは 0。0 でも 1 でもない値は 0 として読み、原文を添えた warn!）、読んだ行の書式と食い違うときだけ記録を残す。控えと判定はファイルごと（surfaces.txt と分割された追加ファイル `surfaces***.txt` のそれぞれ）で、記録はファイルの名前を載せる。
+宣言は旧書式か新しい書式かの読み分けには使わない。書式は行の形（キーが数字で始まり `interval`・`pattern`・`option` が続くか、`animation` で始まるか）だけで見分け、新旧が混ざったファイルも止めずに両方読んで warn! をそのファイルにつき 1 件だけ残す（ukadoc の「エラー」と違い、今の SSP と同じ）。旧書式のファイルと新しい書式のファイルに分かれているだけでは混在にしない。宣言なしで新しい書式の行を書いたときも警告する（SSP と同じ）。旧書式だけのシェルが `version,1` を宣言したときは食い違いとして警告し、読みは変えない。
 同じ綴りの項目が surfacetable.txt・プラグインのイベント・SHIORI の資源にもあるが、いずれも別の項目である。決めごとは doc/compat-architecture.md の §8「旧書式（SERIKO/1.x）の pattern定義」にある。担当は seriko-legacy-pattern-format。
 束: 作者の手控えと書式の宣言・読む経路が無い（先に要る仕組み: シェルの定義ファイルの転記層）。束の順位: 52——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -8198,7 +8199,7 @@ links = [
   { kind = "same-feature", to = "ukadoc:manual_translator" },
 ]
 note = """
-壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは shell/master に置くファイル一式（descript.txt・立ち絵の画像・surfaces.txt・分割された surfaces の追加ファイル・alias.txt・surfacetable.txt・サムネイル画像・makoto.dll・メニュー用の画像 3 枚）を並べる。areka が読むのは areka-emo-present の shell_target::SURFACES_TXT が指す 1 つの surfaces.txt と、シェルのフォルダ直下の alias.txt（別名だけ）と、同 shell_target::load_shell_target がシェルのフォルダ直下から拾う `surface<番号>.png` の綴りの立ち絵までで、分割された追加ファイル・surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無いので、ページ全体としては満たしていない（ファイル名だけの立ち絵を読むようになったのは 2026-09-20・`areka-P0-shell-implicit-surface`。この粒度では状態は変えない）。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
+壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは shell/master に置くファイル一式（descript.txt・立ち絵の画像・surfaces.txt・分割された surfaces の追加ファイル・alias.txt・surfacetable.txt・サムネイル画像・makoto.dll・メニュー用の画像 3 枚）を並べる。areka が読むのは areka-emo-present の shell_target::surfaces_files::read_surfaces_files が開く surfaces.txt と分割された追加ファイル（シェルのフォルダ直下の `surfaces***.txt`）と、シェルのフォルダ直下の alias.txt（別名だけ）と、同 shell_target::load_shell_target がシェルのフォルダ直下から拾う `surface<番号>.png` の綴りの立ち絵までで、surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無いので、ページ全体としては満たしていない（ファイル名だけの立ち絵を読むようになったのは 2026-09-20・`areka-P0-shell-implicit-surface`。この粒度では状態は変えない）。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
 担当は空。ページ 1 枚をまとめて指すこの粒度を引き受ける spec は無い（担当が決まるのは、このページが並べるファイルのうち、descript.txt と surfaces.txt の中の個々の欄であって、ページ全体ではない）。担当の割り当ては areka-P0-ukadoc-coverage-roadmap に委ねる。
 関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。このページは shell/master に置くファイルを並べる途中で、メニュー用の画像については「オーナードローメニュー」のページ、makoto.dll については「トランスレータ」のページと、同じものをゴースト側にも置けるという話で「ゴースト」のページを名指しで指している。その先をすべて関連に置いた。「全体の構成」のページはここを名指しで指しているが、戻りの関連は置かないので、その関連はあちらにある。
 areka が受け取るのに正典に項目の見出しが無い語が 2 つある——surface.append と kero.surface.alias。どちらも areka-parsers の shell::decode::dispatch_block がブロックの種別として見分けている。2026-09-05 に正典の今の版を直に読んで確かめたところ、surface.append は surfaces.txt のページの節の見出しと説明の文に、kero.surface.alias は同じページの説明の文だけに現れ、どちらも項目の見出しにはなっていない。このページ（シェル）にはどちらの綴りも 1 度も現れず、ここが触れているのは旧仕様の alias.txt が surfaces.txt に統合されたことだけで、綴りが違う。見出しごとに取り出した写しにはこの 2 語がどこにも入っていないので、カタログにも id が無く、この 2 語に対応する行を台帳に作ることはできない。
