@@ -4,8 +4,10 @@ use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 
-use areka_emo_atlas::AnimationLimits;
-use areka_emo_compose::{ElementKind, EmoWorld};
+use areka_emo_atlas::{AnimationLimits, ElementId, MemoryDecoder};
+use areka_emo_compose::{
+    BindSet, ComposeMethod, Composer, ElementKind, EmoWorld, PatternFrame, PatternState, PlanItem,
+};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use tracing::Level;
@@ -545,6 +547,15 @@ fn the_quiet_load_says_nothing_about_the_split_files() {
 
 /// どの名前も `lender` のフォルダを指すとして、合成シェル `me` を読む。
 fn load_borrowing(me: &Path, lender: &Path, mode: LoadMode) -> (ShellTarget, Vec<CapturedEvent>) {
+    load_borrowing_with(me, lender, &decoder_with(lender, &["base.png"]), mode)
+}
+
+fn load_borrowing_with(
+    me: &Path,
+    lender: &Path,
+    dec: &MemoryDecoder,
+    mode: LoadMode,
+) -> (ShellTarget, Vec<CapturedEvent>) {
     let locator = FixedLocator {
         dir: lender.to_path_buf(),
         asked: Cell::new(0),
@@ -554,8 +565,7 @@ fn load_borrowing(me: &Path, lender: &Path, mode: LoadMode) -> (ShellTarget, Vec
         ghost_dir: me,
         locator: &locator,
     };
-    let dec = decoder_with(lender, &["base.png"]);
-    capture(|| load_shell_target_from(&source, &dec, mode).expect("合成シェルは読める"))
+    capture(|| load_shell_target_from(&source, dec, mode).expect("合成シェルは読める"))
 }
 
 fn display() -> LoadMode {
@@ -736,4 +746,100 @@ fn a_heading_that_spells_the_assigned_number_has_a_file_only_when_one_was_read()
         files_of(&[("surfaces.txt", borrows), ("surfaces2.txt", &by_name)]),
         [named("surfaces2.txt")]
     );
+}
+
+const COLOURS: [&str; 4] = ["r.png", "g.png", "b.png", "y.png"];
+
+/// 面 20〜23 は 1 色の部品。
+fn colour_parts() -> String {
+    let part = |(n, name)| format!("surface{n}\n{{\nelement0,overlay,{name},0,0\n}}\n");
+    (20..).zip(COLOURS).map(part).collect()
+}
+
+fn always(numbers: &[u32]) -> String {
+    let line = |n: &u32| format!("animation{n}.interval,always\n");
+    numbers.iter().map(line).collect()
+}
+
+/// アニメーション 1〜4 に部品 20〜23 のコマを出したときの、面 `id` の絵の名前（下から）。
+fn stacking(target: &ShellTarget, id: u32) -> Vec<String> {
+    let mut pattern = PatternState::default();
+    for (animation, surface_id) in (1..=4).zip(20..) {
+        let (method, x, y) = (ComposeMethod::Overlay, 0, 0);
+        pattern.set(
+            animation,
+            PatternFrame {
+                surface_id,
+                method,
+                x,
+                y,
+            },
+        );
+    }
+    let world = target.build_world();
+    let plan = Composer::new()
+        .plan(&world, target.atlas(), id, &BindSet::default(), &pattern)
+        .expect("計画を組める");
+    let name = |element: ElementId| target.atlas().key(element).rel_path.clone();
+    let items = plan.items.iter();
+    items
+        .filter_map(|item| match item {
+            PlanItem::Image { element, .. } => Some(name(*element)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn borrowed_surfaces_are_stacked_in_the_order_of_the_last_file_of_the_lender() {
+    let sorted = |order: &str| format!("descript\n{{\nversion,1\nanimation-sort,{order}\n}}\n");
+    let (parts, all) = (colour_parts(), always(&[1, 2, 3, 4]));
+    let face = |id: u32| format!("surface{id}\n{{\n{BASE}{all}}}\n");
+    let lender = shell(
+        "surfaces-files-lender-sort",
+        &[
+            (
+                "surfaces.txt",
+                &format!("{}{parts}{}{}", sorted("descend"), face(0), face(5)),
+            ),
+            (
+                "surfaces2.txt",
+                &format!(
+                    "{}surface.append7\n{{\n{}}}\n",
+                    sorted("ascend"),
+                    always(&[1, 2])
+                ),
+            ),
+        ],
+    );
+    // 0 番は置き換え、7 番（画像だけの面）は足し、5 番はそのまま借りる。
+    let me = shell(
+        "surfaces-files-borrower",
+        &[(
+            "surfaces.txt",
+            &format!(
+                "{}{parts}sakura.surface.alias\n{{\nx,[a:0,a:5,a:7]\n}}\n\
+                 surface,a:0\n{{\n{BASE}{all}}}\nsurface.append,a:7\n{{\n{}}}\n",
+                sorted("descend"),
+                always(&[3, 4])
+            ),
+        )],
+    );
+    let pictures = [&["base.png", "surface7.png"][..], &COLOURS].concat();
+    fs::write(lender.child("surface7.png"), []).expect("ファイル作成");
+    let mut dec = decoder_with(lender.path(), &pictures);
+    for name in &pictures {
+        dec.insert(me.child(name), 1, 1, 4, vec![10u8, 20, 30, 255], true);
+    }
+
+    let (target, events) = load_borrowing_with(me.path(), lender.path(), &dec, display());
+    assert_eq!(warn_lines(&events), Vec::<String>::new());
+    let alone = load_shell_target(lender.path(), &dec).expect("相手は読める");
+
+    let ascend = |base| [base, "y.png", "b.png", "g.png", "r.png"];
+    assert_eq!(stacking(&alone, 5), ascend("base.png"));
+    assert_eq!(stacking(&alone, 7), ascend("surface7.png"));
+    assert_eq!(stacking(&target, lent(5)), ascend("base.png"));
+    assert_eq!(stacking(&target, lent(0)), ascend("base.png"), "置き換え");
+    assert_eq!(stacking(&target, lent(7)), ascend("surface7.png"), "追記");
 }

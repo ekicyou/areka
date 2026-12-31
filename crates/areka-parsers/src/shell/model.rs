@@ -25,7 +25,7 @@ pub struct Shell {
     pub appends: Vec<SurfaceAppend>,
     /// 持ち主つきの別名（重複キー保持・出現順保持）。
     pub aliases: Vec<SurfaceAlias>,
-    /// `animation-sort` の値（記述のまま。未指定は None・既定解釈は下流）。
+    /// `animation-sort` の値（シェルに 1 つ・最後に書いたファイルの値。記述のまま。未指定は None・既定解釈は下流）。
     pub animation_sort: Option<SortOrder>,
     /// `collision-sort` の値（同上・未指定は None・none 既定の解釈も下流）。
     pub collision_sort: Option<SortOrder>,

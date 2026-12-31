@@ -406,3 +406,24 @@ fn formats_and_version_are_judged_per_text() {
         mismatched.issues
     );
 }
+
+#[test]
+fn animation_sort_is_the_value_of_the_last_text_that_writes_it() {
+    use SortOrder::{Ascend, Descend};
+    let declared = |value: &str| format!("descript\n{{\nanimation-sort,{value}\n}}\n");
+    let (ascend, descend, empty) = (declared("ascend"), declared("descend"), declared(""));
+    let silent = "surface0\n{\n}\n";
+    for (texts, expected) in [
+        ([descend.as_str(), &ascend], Some(Ascend)),
+        ([&ascend, &descend], Some(Descend)),
+        ([&ascend, silent], Some(Ascend)),
+        ([silent, &ascend], Some(Ascend)),
+        ([&ascend, &empty], None),
+    ] {
+        assert_eq!(
+            parse_files(texts).shell.animation_sort,
+            expected,
+            "{texts:?}"
+        );
+    }
+}
