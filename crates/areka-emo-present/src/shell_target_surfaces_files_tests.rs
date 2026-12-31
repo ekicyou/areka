@@ -1,19 +1,25 @@
 //! 分けた surfaces のファイルを選ぶ・並べる・開く・1 つのシェルにまとめる檻。
 
+use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 
+use areka_emo_atlas::AnimationLimits;
 use areka_emo_compose::{ElementKind, EmoWorld};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::super::quiet_tests::fingerprint;
+use super::super::source_tests::FixedLocator;
 use super::super::test_support::{
     CapturedEvent, decoder_with, from_shell_target, warn_lines, write_descript,
 };
-use super::super::{ShellTarget, load_shell_target, load_shell_target_quiet};
+use super::super::{
+    ShellTarget, load_shell_target, load_shell_target_from, load_shell_target_quiet,
+};
 use super::*;
+use crate::shell_locator::{LoadMode, ShellSource};
 
 fn owned(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
@@ -535,4 +541,199 @@ fn the_quiet_load_says_nothing_about_the_split_files() {
     let (result, events) = capture(|| load_shell_target_quiet(dir.path(), &dec));
     result.expect("読める");
     assert!(events.is_empty(), "{events:?}");
+}
+
+/// どの名前も `lender` のフォルダを指すとして、合成シェル `me` を読む。
+fn load_borrowing(me: &Path, lender: &Path, mode: LoadMode) -> (ShellTarget, Vec<CapturedEvent>) {
+    let locator = FixedLocator {
+        dir: lender.to_path_buf(),
+        asked: Cell::new(0),
+    };
+    let source = ShellSource {
+        dir: me,
+        ghost_dir: me,
+        locator: &locator,
+    };
+    let dec = decoder_with(lender, &["base.png"]);
+    capture(|| load_shell_target_from(&source, &dec, mode).expect("合成シェルは読める"))
+}
+
+fn display() -> LoadMode {
+    LoadMode::Display(AnimationLimits::current())
+}
+
+/// 1 つ目の相手の `id` 番を写した番号。
+fn lent(id: u32) -> u32 {
+    1_000_000_000 + id
+}
+
+/// 0 番が 2 つのファイルにまたがり、5 番は 2 つ目のファイルだけに在る相手。
+fn split_lender() -> TempPath {
+    shell(
+        "surfaces-files-lender",
+        &[
+            (
+                "surfaces.txt",
+                &format!("surface0\n{{\n{BASE}collision0,0,0,1,1,胸\n}}\n"),
+            ),
+            (
+                "surfaces2.txt",
+                &format!(
+                    "surface.append0\n{{\ncollision1,0,0,1,1,頭\n}}\nsurface5\n{{\n{BASE}collision0,0,0,1,1,手\n}}\n"
+                ),
+            ),
+        ],
+    )
+}
+
+const BORROWS_BOTH: &str = "sakura.surface.alias\n{\nx,[a:0,a:5]\n}\n";
+
+#[test]
+fn a_lender_is_read_with_its_split_files_as_when_used_alone() {
+    let lender = split_lender();
+    let me = shell("surfaces-files-borrower", &[("surfaces.txt", BORROWS_BOTH)]);
+
+    let (target, events) = load_borrowing(me.path(), lender.path(), display());
+
+    assert_eq!(warn_lines(&events), Vec::<String>::new());
+    let world = target.build_world();
+    let alone = load(lender.path()).0.build_world();
+    for (id, names) in [(0, &["胸", "頭"][..]), (5, &["手"])] {
+        assert_eq!(regions(&alone, id), names);
+        assert_eq!(regions(&world, lent(id)), names);
+    }
+}
+
+#[test]
+fn a_lender_whose_surfaces_txt_cannot_be_opened_is_unreadable_even_with_split_files() {
+    let lender = split_lender();
+    let me = shell("surfaces-files-borrower", &[("surfaces.txt", BORROWS_BOTH)]);
+    let main = lender.child("surfaces.txt");
+    let held = hold(&main);
+
+    let unreadable = |events: &[CapturedEvent]| {
+        let hits = lines(events, Level::WARN, "借りる相手が読めない");
+        let file = |event: &CapturedEvent| event.field("file").map(str::to_owned);
+        hits.into_iter().map(file).collect::<Vec<_>>()
+    };
+    let (target, events) = load_borrowing(me.path(), lender.path(), display());
+    drop(held);
+    assert_eq!(unreadable(&events), [Some(main.display().to_string())]);
+    assert!(target.build_world().surface(lent(5)).is_none());
+
+    let (target, events) = load_borrowing(me.path(), lender.path(), display());
+    assert!(unreadable(&events).is_empty(), "放せば読める");
+    assert!(target.build_world().surface(lent(5)).is_some());
+}
+
+/// 相手の読んだ順・開けないファイル・崩れ・キーフレームの行・見出しは、フォルダとファイルの名前を添えた `debug!` になる。
+#[test]
+fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
+    let lender = split_lender();
+    let write = |name: &str, text: &str| {
+        fs::write(lender.child(name), format!("charset,UTF-8\n{text}")).expect("ファイル作成");
+    };
+    write("surfaces3.txt", "");
+    write("surfaces4.txt", "surface.append,other:0\n{\n}\n");
+    write("surfaces5.txt", "keyframe.\n{\n}\n");
+    write("surfaces6.txt", "surface6\n{\n");
+    let locked = lender.child("surfaces3.txt");
+    let _held = hold(&locked);
+    // 相手の見出しは、まとめ書きで借りたときに読まれる。
+    let borrows = "sakura.surface.alias\n{\na/*,[a:*]\n}\n";
+    let me = shell("surfaces-files-borrower", &[("surfaces.txt", borrows)]);
+
+    let (_, events) = load_borrowing(me.path(), lender.path(), display());
+
+    let folder = lender.path().display().to_string();
+    let one = |needle: &str| {
+        let hits = lines(&events, Level::DEBUG, needle);
+        assert_eq!(hits.len(), 1, "{needle}: {events:?}");
+        assert_eq!(hits[0].field("folder"), Some(folder.as_str()), "{needle}");
+        hits[0]
+    };
+    let files = [
+        "surfaces.txt",
+        "surfaces2.txt",
+        "surfaces4.txt",
+        "surfaces5.txt",
+        "surfaces6.txt",
+    ];
+    let files = format!("{files:?}");
+    assert_eq!(one(READ_ORDER).field("files"), Some(files.as_str()));
+    let skipped = one("開けないので飛ばして続ける");
+    let path = locked.display().to_string();
+    assert_eq!(skipped.field("path"), Some(path.as_str()));
+    assert!(skipped.field("error").is_some_and(|e| !e.is_empty()));
+    one("shell: surfaces6.txt の 2 行目のブレス `surface6`");
+    one("shell: surfaces5.txt の 2 行目（ブレス `keyframe.`）");
+    let heading = one("借りる相手の上書きを当てない");
+    assert_eq!(heading.field_str("file"), Some("surfaces4.txt"));
+
+    assert_eq!(warn_lines(&events), Vec::<String>::new());
+    assert!(lines(&events, Level::INFO, READ_ORDER).is_empty());
+
+    let (_, events) = load_borrowing(me.path(), lender.path(), LoadMode::Measure);
+    assert!(events.is_empty(), "{events:?}");
+}
+
+#[test]
+fn a_lender_without_split_files_has_no_read_order() {
+    let surface = format!("surface0\n{{\n{BASE}}}\n");
+    let lender = shell("surfaces-files-lender-alone", &[("surfaces.txt", &surface)]);
+    let borrows = "sakura.surface.alias\n{\nx,[a:0]\n}\n";
+    let me = shell("surfaces-files-borrower", &[("surfaces.txt", borrows)]);
+    let events = load_borrowing(me.path(), lender.path(), display()).1;
+    assert_eq!(lines(&events, Level::INFO, "借りる相手を読んだ").len(), 1);
+    assert!(lines(&events, Level::DEBUG, READ_ORDER).is_empty());
+}
+
+#[test]
+fn a_heading_whose_lender_is_not_found_names_its_file() {
+    let own = format!("surface0\n{{\n{BASE}}}\n");
+    let heading = "surface.append,gone:1\n{\n}\n";
+    let dir = shell(
+        "surfaces-files-heading",
+        &[("surfaces.txt", &own), ("surfaces2.txt", heading)],
+    );
+    let events = load(dir.path()).1;
+    let hits = lines(&events, Level::WARN, "見出しの相手が見つからない");
+    assert_eq!(hits.len(), 1, "{events:?}");
+    assert_eq!(hits[0].field_str("file"), Some("surfaces2.txt"));
+}
+
+/// 割り当てた番号を直に書いた見出しはどのファイルのものか分からないので、読んだファイルが 1 つのときだけ名前を書く。
+#[test]
+fn a_heading_that_spells_the_assigned_number_has_a_file_only_when_one_was_read() {
+    let animation = "\n{\nanimation1.interval,always\nanimation1.pattern0,overlay,0,0,0,0\n}\n";
+    let lender = format!("surface0\n{{\n{BASE}}}\nsurface.append0{animation}");
+    let lender = shell("surfaces-files-lender-alone", &[("surfaces.txt", &lender)]);
+    let borrows = "sakura.surface.alias\n{\nx,[a:0]\n}\n";
+    let direct = format!("{borrows}surface.append{}{animation}", lent(0));
+    let by_name = format!("surface.append,a:0{animation}");
+    let files_of = |files: &[(&str, &str)]| {
+        let me = shell("surfaces-files-borrower", files);
+        let events = load_borrowing(me.path(), lender.path(), display()).1;
+        let hits = lines(&events, Level::WARN, "animation番号の二重定義: 先に在る方");
+        let file = |event: &CapturedEvent| event.field_str("file").map(str::to_owned);
+        hits.into_iter().map(file).collect::<Vec<_>>()
+    };
+    let named = |name: &str| Some(name.to_owned());
+
+    assert_eq!(
+        files_of(&[("surfaces.txt", &direct)]),
+        [named("surfaces.txt")]
+    );
+    assert_eq!(
+        files_of(&[("surfaces2.txt", &direct)]),
+        [named("surfaces2.txt")]
+    );
+    assert_eq!(
+        files_of(&[("surfaces.txt", &direct), ("surfaces2.txt", "")]),
+        [None]
+    );
+    assert_eq!(
+        files_of(&[("surfaces.txt", borrows), ("surfaces2.txt", &by_name)]),
+        [named("surfaces2.txt")]
+    );
 }

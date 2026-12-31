@@ -30,6 +30,8 @@ pub(crate) enum OverrideTo {
 pub(crate) struct OverrideNote {
     /// 見出しを書いた相手（`Traced.shells` の添字）。合成シェル自身なら `None`。
     pub(super) writer: Option<usize>,
+    /// 見出しが在ったファイルの番号（読んだ順）。相手を指さない見出しなら `None`。
+    pub(super) file: Option<usize>,
     pub(super) heading: Rc<str>,
     /// 見出しに書かれた相手。相手を指さないブレスなら `None`。
     pub(super) name: Option<LenderName>,
@@ -64,14 +66,16 @@ pub(super) struct Overrides {
     pub notes: Vec<OverrideNote>,
     /// 入りきらないブレスを断って、見出しの番号を空にしたか。
     pub emptied: bool,
-    /// 書き換える前の見出し（鍵は [`brace_key`]）。
-    headings: HashMap<(bool, usize), Rc<str>>,
+    /// 書き換える前の見出しと、[`OverrideNote::file`]（鍵は [`brace_key`]）。
+    headings: HashMap<(bool, usize), (Rc<str>, Option<usize>)>,
 }
 
 /// 見出し 1 つと、その指すサーフェス。
 struct Aim {
     brace: (bool, usize),
     heading: Rc<str>,
+    /// 見出しが在ったファイルの番号（読んだ順）。
+    file: usize,
     /// 合成シェル自身の見出しの（指す借り口の全部, 相手での番号）。使っていない番号も入る。
     hits: Vec<(Rc<[LenderId]>, u32)>,
 }
@@ -243,6 +247,7 @@ fn aims(
             if seen.insert((at, name.clone(), kind.clone())) {
                 notes.push(OverrideNote {
                     writer,
+                    file: Some(row.file),
                     heading: heading.clone(),
                     name: Some(name.clone()),
                     kind,
@@ -321,6 +326,7 @@ fn aims(
         out.push(Aim {
             brace,
             heading,
+            file: row.file,
             hits,
         });
     }
@@ -449,8 +455,8 @@ impl Overrides {
                 {
                     let heading = heading(brace.0, targets, &[]);
                     targets.clear();
-                    out.refuse(None, &heading, TOO_MANY);
-                    out.headings.insert(brace, heading);
+                    out.refuse(None, (&heading, None), TOO_MANY);
+                    out.headings.insert(brace, (heading, None));
                     out.emptied = true;
                 }
                 continue;
@@ -484,7 +490,7 @@ impl Overrides {
                 left = before.map(LinesLeft);
                 let row = lent.overrides.iter().find(|row| row.brace == def);
                 if let Some((name, _)) = row.and_then(|row| row.targets.first()) {
-                    out.refuse(Some(name.clone()), &aim.heading, reason);
+                    out.refuse(Some(name.clone()), (&aim.heading, Some(aim.file)), reason);
                 }
                 out.emptied = true;
             } else {
@@ -493,15 +499,22 @@ impl Overrides {
                 }
                 targets.extend(ids.into_iter().map(AppendTarget::Single));
             }
-            out.headings.insert(aim.brace, aim.heading);
+            out.headings
+                .insert(aim.brace, (aim.heading, Some(aim.file)));
         }
         out
     }
 
     /// 見出し `heading` のブレスを丸ごと断った記録を足す。
-    fn refuse(&mut self, name: Option<LenderName>, heading: &Rc<str>, reason: &'static str) {
+    fn refuse(
+        &mut self,
+        name: Option<LenderName>,
+        (heading, file): (&Rc<str>, Option<usize>),
+        reason: &'static str,
+    ) {
         self.notes.push(OverrideNote {
             writer: None,
+            file,
             heading: heading.clone(),
             name,
             kind: Rc::new(NoteKind::Refused {
@@ -513,8 +526,11 @@ impl Overrides {
 
     /// 書かれたままの見出し。`targets` は書き換えた後の番号。
     pub fn heading_of(&self, brace: (bool, usize), targets: &[AppendTarget]) -> Rc<str> {
-        let written = self.headings.get(&brace).cloned();
-        written.unwrap_or_else(|| heading(brace.0, targets, &[]))
+        let written = self.headings.get(&brace);
+        written.map_or_else(
+            || heading(brace.0, targets, &[]),
+            |(heading, _)| heading.clone(),
+        )
     }
 
     /// 上限で断った番号を、書き換えた見出しから除く（残すと、在らない番号への追記として記録される）。
@@ -612,6 +628,7 @@ impl Overrides {
             for (at, kind) in early.chain(twice) {
                 let key = brace_key(def).unwrap_or_default();
                 let heading = self.heading_of(key, targets);
+                let file = self.headings.get(&key).and_then(|&(_, file)| file);
                 let of_shell = |found: &Borrowed| found.shell == at;
                 let mut lenders = traced.lenders.iter();
                 let Some(lender) = lenders.find(|l| l.found.as_ref().is_ok_and(of_shell)) else {
@@ -619,6 +636,7 @@ impl Overrides {
                 };
                 self.notes.push(OverrideNote {
                     writer: None,
+                    file,
                     heading,
                     name: Some(lender.name.clone()),
                     kind: Rc::new(kind),

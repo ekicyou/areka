@@ -10,7 +10,7 @@ use areka_parsers::shell::{FileIssue, ShellText, parse_files};
 use super::ShellLoadError;
 
 /// いつも最初に読む面定義のファイル名。
-pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
+pub(super) const SURFACES_TXT: &str = "surfaces.txt";
 
 /// 読んだ surfaces のファイル。[`FileIssue::file`] は `names` の位置。
 pub(crate) struct ReadFiles {
@@ -25,7 +25,7 @@ pub(crate) struct ReadFiles {
 impl ReadFiles {
     /// 分けたファイルを読んだ順の `info!` と、開けずに飛ばしたファイルごとの `warn!` を残す。
     pub fn log_read(&self, shell_dir: &Path) {
-        if self.names.iter().any(|name| name != SURFACES_TXT) {
+        if self.read_split_file() {
             tracing::info!(
                 target: "areka_emo_present::shell_target",
                 shell_dir = %shell_dir.display(),
@@ -83,9 +83,14 @@ impl ReadFiles {
         }
     }
 
+    /// 分けたファイルを 1 つ以上読めたか。
+    pub fn read_split_file(&self) -> bool {
+        self.names.iter().any(|name| name != SURFACES_TXT)
+    }
+
     /// 分けたファイルが一覧に在ったか（開けなかったものを含む）。
     fn has_split_files(&self) -> bool {
-        !self.skipped.is_empty() || self.names.iter().any(|name| name != SURFACES_TXT)
+        !self.skipped.is_empty() || self.read_split_file()
     }
 }
 

@@ -7,7 +7,6 @@ use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{BoxIssue, Lenders, NestIssue, ShapeIssue};
 use areka_parsers::shell::ElementLine;
 
-use super::surfaces_files::SURFACES_TXT;
 use crate::shell_weave::Traced;
 use crate::shell_weave::override_log::written_number;
 
@@ -40,11 +39,12 @@ pub(crate) fn log_keyframe_issues(
         let lender = (issue.shell.0 as usize).checked_sub(1);
         match lender.zip(traced).map(|(at, traced)| &traced.shells[at]) {
             Some(read) => {
+                let file = &read.files.names[issue.row.file];
                 tracing::debug!(
                     target: TARGET,
                     folder = %read.dir.display(),
                     "{}",
-                    issue.message_in(SURFACES_TXT, spelled)
+                    issue.message_in(file, spelled)
                 )
             }
             None => {

@@ -118,7 +118,7 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 6. When 同じ名前の別名が `alias.txt` と分けたファイルの両方にある, the areka shall 分けたファイルの定義を使う（`surfaces.txt` と同じ扱い）。
 7. The areka shall 数字だけの element の欄がサーフェスと画像のどちらを指すかを、全部のファイルの面の定義を合わせて決める。
 8. The areka shall 起動・シェルの切り替え・読み直し・配置の採寸・オフラインの書き出しで、同じシェルのフォルダから同じ面の定義を得る。
-9. Where シェルのフォルダに分けたファイルが無い, the areka shall 面・当たり判定・別名・記録を今と同じにする。ただし、知らない `animation-sort` の値の記録は 3.6 の形に変わり、合成のたびに出していた debug の記録は無くす。
+9. Where シェルのフォルダに分けたファイルが無い, the areka shall 面・当たり判定・別名・記録を今と同じにする。ただし、知らない `animation-sort` の値の記録は 3.6 の形に変わり、合成のたびに出していた debug の記録は無くす。借りる相手の見出しの debug の記録には、4.4・4.10 のとおり `file` 欄が付く。
 10. When 合成シェルが借りる相手のシェルに分けたファイルがある, the areka shall 相手のフォルダの分けたファイルも Requirement 1〜3 のとおり読み、相手を単体で使うときと同じ面の定義から借りる。If 相手の `surfaces.txt` が在るのに開けない, then the areka shall 今と同じく、読めない相手として扱う。
 
 ### Requirement 3: `charset` と descript ブレスを、複数のファイルで SSP と同じ範囲に効かせる

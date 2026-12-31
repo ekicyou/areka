@@ -659,7 +659,7 @@ fn load_shell_target_with(
                 shapes: &shapes,
                 own_clips,
             });
-            log_overrides(notes, traced);
+            log_overrides(notes, &files.names, traced);
         }
         if image_only && !target.images.is_empty() {
             files.log_image_only(shell_dir, target.images.len());

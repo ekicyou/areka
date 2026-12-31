@@ -399,11 +399,29 @@ fn log_pictures(load: &LenderLoad<'_>) {
     }
 }
 
-/// 相手の定義の崩れ。相手の作者の問題なので `debug!` に留める。
+/// 相手の surfaces のファイルの読みと、定義の崩れ。相手の作者の問題なので `debug!` に留める。
 fn log_breakage(load: &LenderLoad<'_>) {
     for read in &load.traced.shells {
         let folder = read.dir.display();
-        let surfaces = read.issues.iter().map(|found| found.issue.message());
+        if read.files.read_split_file() {
+            tracing::debug!(
+                target: TARGET,
+                folder = %folder,
+                files = ?read.files.names,
+                "shell: 分けた surfaces のファイルを含めて、この順に読んだ"
+            );
+        }
+        for (path, error) in &read.files.skipped {
+            tracing::debug!(
+                target: TARGET,
+                folder = %folder,
+                path = %path.display(),
+                error = %error,
+                "shell: 分けた surfaces のファイルが開けないので飛ばして続ける"
+            );
+        }
+        let surfaces = read.issues.iter();
+        let surfaces = surfaces.map(|found| found.issue.message_in(&read.files.names[found.file]));
         let aliases = read.alias_issues.iter();
         let aliases = aliases.map(|issue| issue.message_in(ALIAS_TXT));
         for message in surfaces.chain(aliases) {
