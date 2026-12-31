@@ -389,7 +389,7 @@
   - _Requirements: 4.1, 15.1, 15.2, 15.3, 15.10_
 
 - [ ] 8. ライセンス・公開の段・全体テストへ 2 クレートを足す
-- [ ] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
+- [x] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
   - `crates/nicxlive-sys/licenses/` に、nicxlive の `LICENSE`（BSD-2-Clause・Inochi2D Project と nijigenerate Project の著作権の表示）・Boost の `LICENSE_1_0.txt`・stb_image の表示・上流の imagefmt の `LICENSE`・上流の `core/licenses/` の 16 ファイルを置き、包みの `include` に入れる
   - `license` の欄が、`nicxlive-sys` は `MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant`、`nicxlive` は `MIT` である
   - 許可の一覧の 2 つは 2.1 で足してある。`about.toml` の `clarify` で、`nicxlive-sys` のライセンスのファイルと SHA-256 を指す
@@ -681,6 +681,7 @@
   - `core/serde_source_exceptions.hpp` は「Source: mir-algorithm 3.22.4 and FGHJ 1.0.2 (MIT)」と書くが、全文も著作権者も同梱されていない。公開元では、mir-algorithm 3.22.4 は Apache-2.0（Ilia Ki・Kaleidic Associates Advisory Limited・Symmetry Investments、2020）、FGHJ 1.0.2 は `LICENSE.md` と `dub.sdl` が BSL-1.0（Tamedia Digital、2016。公開元は `Inochi2D/fghj`）で、全文は Boost の `LICENSE_1_0.txt` と同じ。ただし FGHJ の `source/fghj/jsonparser.d` の見出しは「License: MIT」「Tamedia Digital, 2016-2017」と書く。BSL-1.0 として載せる（MIT も許可済みで、`license` の欄に在る）。
   - 取り寄せた文書は `target/m81-licenses/` に在る。包みに入るだけで組み込まれない `iterator/shared_container_iterator.hpp`（Ronald Garcia 2002）は、許諾文がヘッダー自身に在るので足さない。
   - `clarify` の SHA-256 が合わないと、`cargo about` は警告だけで終了コード 0 になり、stb_image の表示が消える。8.3 で、この警告が出たら段を赤にする。
+  - 追加の 3 ファイル（`boost-hp-sgi.txt`・`mir-algorithm.txt`・`fghj.txt`）もレビュー承認。Apache-2.0 の全文は、手元の cargo の置き場の標準の文から写した。`phobos-default-random.txt` は、`about.toml` の `start`／`end` で BSL-1.0 と BSD-3-Clause の 2 つに分けた（SHA-256 は切り出した範囲だけに効く）。`HPND-sell-variant` の許可は、外しても別のクレートに付けても `cargo deny check` が赤になる。
   - `licenses/` と `vendor/` が同じことを見る検査は無い。同梱物を新しくするときは、手で写し直す（9.1 の手順に書く）。
 - **8.2 公開前の確認**: 5 つのクレートで、引数なしと `-Verify` が緑（crates.io へは何も出していない）。圧縮後の大きさは `nicxlive-sys` が 2,510,451 バイト（2,962 ファイル）、`nicxlive` が 44,610 バイト（22 ファイル）で、テスト用のモデルは入らない。`-Verify` は手元で約 13 分（`CARGO_BUILD_JOBS=4`）。
   - 9.3 への申し送り: ⑴ 最初の公開の前にリリースすると、`-Pending` が `nicxlive-sys has no version on crates.io yet` で止まり、5 つとも上がらない。止まるのはタグと GitHub Release が公開された後である。`release` スキルの手順に、タグを打つ前に 5 つとも crates.io に版が在ることを見る段を足す。⑵ この誤りの文は「fallback procedure in the guide」へ案内するので、手順書のそこから最初の公開の節へつなぐ。⑶ `-Verify` が 10 分を超えるので、`release` の段 3.4 と手順書に、裏で走らせると書く。

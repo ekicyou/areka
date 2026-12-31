@@ -61,12 +61,16 @@ accepted = ["MPL-2.0"]
 [symphonia-metadata]
 accepted = ["MPL-2.0"]
 
+[nicxlive-sys]
+accepted = ["HPND-sell-variant"]
+
 # nicxlive-sys が同梱する物のライセンスの全文。既定の走査は stb_image の表示を拾わないので、ファイルを指す。
 # checksum が合わないと、cargo about は警告を 1 行出すだけで既定の走査へ戻り、終了コードは 0 のままになる。
 # nicxlive-core の nijilive-shallow-texture.txt は nicxlive.txt と、phobos-source-c-string.txt は
 # phobos-cstring-source.txt と同じ中身なので、同じ全文が重ならないように書かない。
+# start か end を書いたファイルの checksum は、ファイル全体でなく、切り出した範囲の SHA-256。
 [nicxlive-sys.clarify]
-license = "MIT AND BSD-2-Clause AND BSL-1.0"
+license = "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant"
 
 [[nicxlive-sys.clarify.files]]
 path = "LICENSE-MIT"
@@ -87,6 +91,21 @@ checksum = "24e953488e84593a0838029fe8965d76b7715790c2141b176409c4d019a8addd"
 path = "licenses/boost.txt"
 license = "BSL-1.0"
 checksum = "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/boost-hp-sgi.txt"
+license = "HPND-sell-variant"
+checksum = "c1fcf8e1a70bc9e7cd3fe41763f961e12682f810fcf1b1fdfca87653544377da"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/mir-algorithm.txt"
+license = "Apache-2.0"
+checksum = "31c96a59ec78f36b5ec22523885223361ab38af6fb56a9132eed53e6ce410e70"
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/fghj.txt"
+license = "BSL-1.0"
+checksum = "f4aa427d33f0a372ba4661c90193de5ab470abbc898a1cabad629b838e8b14f3"
 
 [[nicxlive-sys.clarify.files]]
 path = "licenses/stb_image.txt"
@@ -136,7 +155,14 @@ checksum = "dbff1d7a6fafd9ac4ba8294aee39f3bb98f162c9e21b57fcf732426f5ad922f0"
 [[nicxlive-sys.clarify.files]]
 path = "licenses/nicxlive-core/phobos-default-random.txt"
 license = "BSL-1.0"
-checksum = "9e43f22b97833d1066cad89b325cd570d7e13c1c9197a2fc4c31762a40299012"
+checksum = "dded09458511a939ff559d99825fbbb806c82e9af404bc08fce4b48feae3e335"
+end = "DEALINGS IN THE SOFTWARE."
+
+[[nicxlive-sys.clarify.files]]
+path = "licenses/nicxlive-core/phobos-default-random.txt"
+license = "BSD-3-Clause"
+checksum = "febd695a024775e95ea183a66945e183c54b28bde5520c46213f251a4c9ce30d"
+start = "MT19937 underlying algorithm notice:"
 
 [[nicxlive-sys.clarify.files]]
 path = "licenses/nicxlive-core/phobos-file-write-source.txt"
