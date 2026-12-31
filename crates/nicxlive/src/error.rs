@@ -62,7 +62,6 @@ pub enum Error {
 /// shim の結果の値を誤りへ写し、失敗と例外の文を `tracing` へ流す。
 ///
 /// Call it right after the shim call, on the same thread: the next failure replaces the text.
-#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 pub(crate) fn check(op: &'static str, result: NicxResult) -> Result<()> {
     let checked = to_result(op, result, last_error_text);
     match &checked {

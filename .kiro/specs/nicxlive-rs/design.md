@@ -737,7 +737,7 @@ pub trait TextureHost {
 ##### State Management
 
 - State model: 持ち主（プロセスに 1 つ）・印（スレッドごと）・後回しの列（スレッドごと）。
-- Concurrency strategy: 持ち主の読み書きだけを錠で守る。錠を持ったまま呼ぶ nicxlive の関数は、初期化と終了の 2 つだけである。
+- Concurrency strategy: 持ち主の読み書きだけを錠で守る。錠を持ったまま呼ぶ shim の関数は、初期化・終了・ログの呼び返しの設定の 3 つだけである。`tracing` へ流すのは錠を放した後にする。
 
 **Implementation Notes**
 

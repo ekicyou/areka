@@ -12,7 +12,6 @@ pub(crate) const TARGET: &str = "nicxlive::native";
 /// # Safety
 ///
 /// `message` is NULL or points to `length` bytes that stay valid during the call.
-#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 pub(crate) unsafe extern "C" fn relay(
     _user_data: *mut c_void,
     message: *const c_char,
