@@ -623,3 +623,8 @@
   - 名前は、上流が最初の NUL で切る（`core/nodes/node.cpp` の `SourceCString`）。Arch-chan の同じ名前の 6 組のうち 1 組は、切った後に同じになる。切れるのは末尾の NUL の詰め物だけで、見える文字は失わない。
 - **7.2 の前の確かめ**: 上流の `main` の先頭は、固定したコミット `b406be4` のまま（2026-12-31）。要件 14 の表の数え直しは要らない。
 - **7.2 5 つのモデルの数**: 要件 14 の表の 35 個の数が、Linux x64・Windows の x64 と i686（動的と静的の CRT）で全部同じだった（CI の run 52922722630・1 回目で緑）。表の差し替えは無い。
+- **7.3 2 体と 3 体の照合（裁定待ち・未レビュー）**: 実物の 3 つのモデルでは、2 体でも 3 体でも、命令の数・頂点・deform が 1 体だけのときとビットまで同じ（x64 と i686）。
+  - 食い違いが 1 つ見つかった: 上流の時計（`unity_native.cpp` の `gUnityTimeTicker`）はプロセスに 1 つで、どの Puppet の Tick でも進む。Puppet が N 体なら `currentTime()` は N 倍の速さで進む。経過秒（`deltaTime()`）は正しい。
+  - 今の時刻を読むのは自動の動きの sine だけ（`core/automation/sine.hpp`）。物理は経過秒だけを読む。Aka に sine を足したモデルを ada-static と並べると、フレーム 1 から deform が 1 体だけのときと違った。
+  - 今の固定したコミットでは、普通の形のファイル（`"axis":0,"range":[..]`）の sine は読み込みが失敗する（`core/automation/package.cpp` が `range` を `axis` の欄から読むため）。食い違いが出たのは、上流の書き出さない形に書き換えたモデルだけである。
+  - 直し方の案（未確認）: shim が Puppet ごとに時刻を持ち、Tick の直前に `gUnityTimeTicker` をその値に戻して `inUpdate` を呼ぶ。shim は `unity_native.cpp` を取り込んでいるので、上流のソースは変えない。

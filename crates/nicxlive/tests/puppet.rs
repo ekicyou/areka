@@ -12,6 +12,8 @@ mod lifecycle_test;
 mod manifest_test;
 #[path = "puppet/model_count_test.rs"]
 mod model_count_test;
+#[path = "puppet/multi_renderer_test.rs"]
+mod multi_renderer_test;
 #[path = "puppet/param_test.rs"]
 mod param_test;
 #[path = "puppet/part_test.rs"]

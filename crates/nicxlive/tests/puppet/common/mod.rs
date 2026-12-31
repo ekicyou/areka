@@ -84,6 +84,23 @@ pub fn model(name: &str) -> Vec<u8> {
     fetched_model(&shelf, name).unwrap_or_else(|reason| panic!("{reason}"))
 }
 
+/// 絵を全部 2x1 に替えたモデル。絵の復号が無いので速く読める。ノードもパラメータも元のままである。
+pub fn model_with_tiny_textures(name: &str) -> Vec<u8> {
+    // An uncompressed TGA of 2x1 with 32 bits per pixel, after its length and its kind.
+    const TEXTURE: [u8; 31] = [
+        0, 0, 0, 26, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 8, 3, 2, 1, 4, 7, 6, 5,
+        8,
+    ];
+    let mut model = model(name);
+    let json = u32::from_be_bytes(model[8..12].try_into().unwrap()) as usize;
+    let textures = 12 + json + 8;
+    assert_eq!(model[textures - 8..textures], *b"TEX_SECT");
+    let count = u32::from_be_bytes(model[textures..textures + 4].try_into().unwrap());
+    model.truncate(textures + 4);
+    model.extend(TEXTURE.repeat(count as usize));
+    model
+}
+
 fn fetched_model(shelf: &Path, name: &str) -> Result<Vec<u8>, String> {
     let list = include_str!("../../../../../vendors/puppet_models/models.tsv");
     let listed: usize = list
