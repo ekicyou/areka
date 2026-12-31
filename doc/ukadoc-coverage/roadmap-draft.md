@@ -646,8 +646,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 92
-snapshot_on = "2026-12-30"
+count = 93
+snapshot_on = "2026-12-31"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -1333,6 +1333,13 @@ stage = "A"
 bundle = "サーフェスアニメーション"
 owner_count = 1
 wave = "C55-①"
+
+[[spec]]
+name = "shell-surfaces-split-files"
+stage = "A"
+bundle = "サーフェスアニメーション"
+owner_count = 1
+wave = "C56"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1350,7 +1357,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 3 | 名前の記憶 | `areka-P0-user-name-memory` | `currentghost-property-tree`（W15・1 件）／`areka-P0-package-mount`（完了・2 件）／`areka-P0-sylphya`（完了・2 件）／`areka-P0-sakura-dialogue-tags`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件） | 第 1 波（先頭ウェーブ） |
 | 4 | 起動と挨拶 | `areka-P0-boot-greeting-canon` | `areka-P0-charset-canon`（完了・2 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・3 件） | 第 1 波（先頭ウェーブ） |
 | 5 | バルーンの文字 | `areka-P0-balloon-font-canon`（残余） | `currentghost-property-tree`（W15・13 件）／`text-align-shadow-canon`（W15・9 件）／`areka-P0-text-decoration-canon`（完了・16 件）／`areka-P0-balloon-font-descript-keys`（完了・7 件）／`areka-P0-balloon-parse`（完了・5 件）／`areka-P0-balloon-vertical-canon`（完了・4 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`script-small-tags`（v0.1.0・1 件） | 第 1 波（先頭ウェーブ） |
-| 6 | サーフェスアニメーション | `areka-P0-seriko-animation-canon` | `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件） | 第 1 波（先頭ウェーブ） |
+| 6 | サーフェスアニメーション | `areka-P0-seriko-animation-canon` | `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件）／`shell-surfaces-split-files`（C56・1 件） | 第 1 波（先頭ウェーブ） |
 | 7 | 入力窓とダイアログ | `areka-P0-inputbox-dialog` | **0 本** | 第 2 波 |
 | 7 | 自発発話 | `areka-P0-idle-talk-canon` | **0 本** | 第 2 波 |
 | 8 | 終了 | `areka-P0-shutdown-canon` | **0 本** | 第 2 波 |
@@ -1826,7 +1833,7 @@ spec 台帳で、この表はそれを写した写真である。
 - 現状（棚卸の時点の数。2026-12-20 に台帳から数え直すと実装済み 20・未対応 16・語彙のみ 9・縮退 2）: 構成 47 件の状態は実装済み 2・未対応 27・語彙のみ 16・縮退 2 で、壊れる 75 件のうち 4 件がここにある。M1 の実機一周はこの束を 3 項目（項目 3・4・10）で見て合格しているが、それは emo2 が使う範囲の再生である。
 - 何が変わるか: シェルの定義に書かれた再生の指定が一通り効き、面の切り替えと重ね絵が作者の意図どおりに動く。
 
-**依存する既存 spec**: `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件）
+**依存する既存 spec**: `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件）／`shell-surfaces-split-files`（C56・1 件）
 
 **構成 id（全 47 件）**
 

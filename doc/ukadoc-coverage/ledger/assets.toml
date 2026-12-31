@@ -6057,7 +6057,7 @@ note = """
 [entry."ukadoc:descript_shell_surfaces:animation-sort_2c_30bd_30fc_30c8_9806_5e8f:1"]
 status = "implemented"
 introduced = ""
-owner = ""
+owner = "shell-surfaces-split-files"
 priority = "A6"
 values = ["気配"]
 links = []
