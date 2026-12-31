@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 /// 起動の求め（起動の解決へ渡す）。
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BootRequest {
     /// 位置の引数の 1 つ目（`--ghost` が渡されたら None）。
     pub positional_ghost: Option<PathBuf>,
@@ -13,4 +13,6 @@ pub struct BootRequest {
     pub ghost: Option<String>,
     pub random: bool,
     pub no_boot_check: bool,
+    /// 置き場のフォルダ名だけで指す起動のゴースト（起動の前に入れたパッケージの `bootghost`）。
+    pub package_ghost: Option<String>,
 }
