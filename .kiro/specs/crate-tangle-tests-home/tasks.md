@@ -211,7 +211,7 @@
   - _Dispatch: standard — 土台の切り出しと、ファイルの分けがある_
   - _Requirements: 1.2, 1.5, 2.6, 3.1, 4.1, 4.3_
 
-- [ ] 9.3 本体の部品を試す 49 本を、その部品の隣へ移す
+- [x] 9.3 本体の部品を試す 49 本を、その部品の隣へ移す
   - 起動の設定 38 本と、その支え 2 つを `cli` の隣へ移す
   - モジュールの読み込みの決まり 1 本・系の登録の順 3 本・終了の流れ 3 本・共有シェルの記憶 4 本を、対応表のとおり部品の隣へ移す
   - 共有シェルの記憶の支え `remember_shell` は、切替のテストも使う。`pub(crate)` に広げて `use` を直し、写しは作らない
@@ -310,7 +310,7 @@
 - 7.3: 見張り `bindings_visibility` は `pub use …bindings…` を禁じる。ほかの crate のテストが要る束縛の値は、`test-support` の部品の `pub const` で開く。
 - 7.3: 本体の `bindings.rs` の使われない定数の警告は、テストのビルドでだけ止める（`main.rs` の `mod bindings;` の `cfg_attr`）。
 - 8.1: 未完了の spec の文書が、移す前の `crates/areka/src/runtime_tests/alloc_talk_*` を名指している（`alloc-talk-cage-flakes/brief.md:14`・`areka-test-parallel-flakes/brief.md:107-108`・`backlog-canon-store`〔design.md:444・research.md:115〕・`sakura-time-directives/design.md:151`・`dressup-change-events/design.md:788`）。新しい置き場は `crates/areka/src/talk_alloc_tests/`。7.2 の件と合わせて、完了のときに申し送る。
-- 8.2: 消えた `runtime_tests/` を名指す未完了の spec の文書は、`grep -rn "runtime_tests/" .kiro/specs --include=*.md` で引ける（`consumer_ledger_agreement_tests.rs`・`script_impact_tests.rs`・`property_set_ports_tests.rs` など）。完了のときに、対応表（research.md の 14）を添えてまとめて申し送る。
+- 8.2: 消えた `runtime_tests/` を名指す未完了の spec の文書は、`grep -rn "runtime_tests/" .kiro/specs --include=*.md` で引ける（`consumer_ledger_agreement_tests.rs`・`script_impact_tests.rs`・`property_set_ports_tests.rs` など）。完了のときに、対応表（research.md の 14）を添えてまとめて申し送る。 `session_tests/` と、移したファイルの元の名前でも引く（`balloon-delete`・`install-package-type`・`shell-companion-balloon`・`update-check-options` など）。
 - 8.2: `property_set_ports_tests` の宣言は `pub(crate)` のままである。使い手の `ghost_session_shell_tooltips_routes_tests.rs` が 9.x で `body_switch_tests/` へ移ったら、ただの `mod` に戻し、`use` を `super::` にする。
 - 11.2 への追加: areka-runtime の `consumer_ledger.rs:40` と `consumer_ledger_agreement_tests.rs:4` は `body_register_consumer_ledger_tests.rs` を、areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs:6` は本体の `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` を指すように直す。
 - 9.1: 土台の形は `Rig::new(root: &Path, held: Box<dyn Any>)`。預かり物は構造体の最後の欄に置き、最後に落とす。テストの側の `rig` は一時フォルダを作って渡すだけ、`refuse` は捕まえて `log_capture_kit::refusals` へイベントの名前を渡すだけにする。

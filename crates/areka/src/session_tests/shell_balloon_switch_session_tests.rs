@@ -168,7 +168,7 @@ fn worn_shared_shell_is_not_confused_with_a_same_named_ghost_shell() {
     copy_tree(&inner.join("master"), &worn, None);
     write_descript(&worn, "name,最上位のドレス");
     write_descript(&inner.join("second"), "name,二つ目");
-    super::shared_shell_memory_tests::remember_shell(&rig, "A", "dress");
+    crate::shared_shell_users::memory_tests::remember_shell(&rig, "A", "dress");
     rig.boot("A");
     spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
     let steady = rig.wait_steady();

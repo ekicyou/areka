@@ -5,7 +5,7 @@
 //! ときの既定ゴーストも口を通る」「口を通るのはゴーストの 1 回だけ（表示するだけのバルーンは写さない）」。
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
-use crate::session_tests::{no_pick, resolve_boot_from};
+use crate::cli::parse::parse_boot_config_test_support::{no_pick, resolve_boot_from};
 use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::boot_config::PrepareGhost;
 use areka_session::boot_resolve::seed_session_mark;

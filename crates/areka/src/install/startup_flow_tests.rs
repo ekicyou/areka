@@ -9,10 +9,10 @@ use temp_path_kit::TempPath;
 
 use super::tests::{QUIET, ghost_nar};
 use super::*;
+use crate::cli::parse::parse_boot_config_test_support::no_pick;
 use crate::file_tree_test_support::put_ghost;
 use crate::install::procedure::procedure_test_support::{balloon_nar, write_nar};
 use crate::memory_test_support::save_scope;
-use crate::session_tests::no_pick;
 use areka_interface::seat_current::GhostRoute;
 use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::boot_config::BootResolved;

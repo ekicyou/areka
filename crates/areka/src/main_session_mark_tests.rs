@@ -19,9 +19,9 @@ use temp_path_kit::TempPath;
 use super::finish_after_run;
 use super::{AfterRun, after_run, boot_first_ghost};
 use super::{first_boot_origin, install_boot_context};
+use crate::cli::parse::parse_boot_config_test_support::resolve_boot_from;
 use crate::memory_test_support::save_scope;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::resolve_boot_from;
 use areka_interface::boot_context::{BootContext, ModulePolicy};
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::seat_current::{

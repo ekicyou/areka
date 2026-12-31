@@ -66,7 +66,7 @@ fn master(rig: &SwitchRig) -> PathBuf {
 }
 
 /// 次の起動が使うシェルを `folder` にする。
-pub(super) fn remember_shell(rig: &SwitchRig, ghost: &str, folder: &str) {
+pub(crate) fn remember_shell(rig: &SwitchRig, ghost: &str, folder: &str) {
     let roots = ScopeRoots {
         ghost: Some(ghost_memory(rig, ghost)),
         ..ScopeRoots::default()

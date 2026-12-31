@@ -691,3 +691,8 @@ mod main_zorder_wiring_tests;
 #[cfg(test)]
 #[path = "main_scope_bind_assets_tests.rs"]
 mod main_scope_bind_assets_tests;
+
+/// 据え付けた起動の文脈の指定どおりの結線が組まれることのテスト。
+#[cfg(test)]
+#[path = "main_module_policy_tests.rs"]
+mod main_module_policy_tests;

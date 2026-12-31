@@ -5,8 +5,8 @@
 // （ゴーストの 9 通り・バルーンの 8 分岐は `boot_resolve_tests.rs`・`boot_resolve_balloon_tests.rs`、実プロセスの配線は smoke）。
 
 mod boot {
+    use crate::cli::parse::parse_boot_config_test_support::{no_pick, resolve_boot_from};
     use crate::memory_test_support::save_scope;
-    use crate::session_tests::{no_pick, resolve_boot_from};
     use areka_interface::seat_current::{BalloonRoute, GhostRoute};
     use areka_session::alert::AlertScene;
     use log_capture_kit::capture;
@@ -138,9 +138,9 @@ mod boot {
 // それを呼び、戻りの 4 つ目に「起動中の印の値（前回落ちたゴーストの名前・読むだけで消さない）」を載せる。
 
 mod switch_balloon {
+    use crate::cli::parse::parse_boot_config_test_support::{no_pick, resolve_boot_from};
     use crate::file_tree_test_support::put_ghost;
     use crate::memory_test_support::save_scope;
-    use crate::session_tests::{no_pick, resolve_boot_from};
     use areka_interface::seat_current::{BalloonRoute, GhostRoute};
     use areka_session::boot_config::resolve_balloon_for_ghost;
     use areka_session::boot_resolve::{

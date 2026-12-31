@@ -39,3 +39,7 @@ mod consumer_ledger_tests;
 #[cfg(test)]
 #[path = "body_register_script_impact_tests.rs"]
 mod script_impact_tests;
+
+#[cfg(test)]
+#[path = "body_register_order_tests.rs"]
+mod order_tests;
