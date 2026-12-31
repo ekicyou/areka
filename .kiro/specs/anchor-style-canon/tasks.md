@@ -12,7 +12,7 @@
   - _Dispatch: standard — 着地した形で直す所が決まる_
   - _Requirements: 2.9, 8.5_
 
-- [ ] 1.2 変更の前のアンカーの画素を書き出す
+- [x] 1.2 変更の前のアンカーの画素を書き出す
   - 先行 spec が作った画素の書き出しの道具に、`design.md` の「変更の前の画素を残す」の 2 に並ぶアンカーの場面を足す。`anchor.*` の無い定義で、4 つの形の選択肢の印を、マウスの有無で描く
   - 横書きと縦書き、拡大率 1.0 と 1.25、箱 1 つで `before` を書く。書いた版をコミットの本文に残す
   - これより前に、本 spec のソースの変更を入れない
@@ -165,3 +165,4 @@
 ## Implementation Notes
 
 - 1.1: 着地した先行 spec は設計が照合した形と同じだった。`design.md` のテストの表に無いが、型と引数の替わりが及ぶテストが在る。`underline: Some(色)` を直に組む `viewbox_draw_marker_underline_tests.rs`（962 行）・`viewbox_draw_fade_tests.rs`（955 行）と、`choice_paints` を呼ぶ `choice_test_support.rs`・`viewbox_draw_line_gap_band_tests.rs`・`viewbox_draw_vertical_band_readback_tests.rs`・`viewbox_draw_vertical_band_scroll_tests.rs` である。初めの 2 つは 1,000 行に近い。
+- 1.2: `before` は `target/choice-marker-pixels/before` の 408 枚。`b9f0d6ef9`（製品のコードは `d20c0058b` と同じ）で書いた。`cargo clean` で消え、変更の後のコードでは書き直せない。`after` を書く前に古い `after` フォルダを消す。場面の名前と台本は変えない。書き出しは `CHOICE_MARKER_PIXEL_OUT=after cargo test -p areka-emo-text --test choice_marker_pixels_test -- --ignored choice_marker_pixels_write`、比べは `choice_marker_pixels_compare`。
