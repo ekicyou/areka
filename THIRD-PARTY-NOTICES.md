@@ -8,7 +8,7 @@ areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参
 
 使用ライセンス一覧:
 - MIT License (275 crate)
-- Mozilla Public License 2.0 (11 crate)
+- Mozilla Public License 2.0 (14 crate)
 - Apache License 2.0 (5 crate)
 - zlib License (3 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
@@ -4245,11 +4245,14 @@ DEALINGS IN THE SOFTWARE.
 対象 crate:
 - symphonia-bundle-flac 0.6.1
 - symphonia-bundle-mp3 0.6.1
+- symphonia-codec-aac 0.6.1
 - symphonia-codec-adpcm 0.6.1
+- symphonia-codec-alac 0.6.1
 - symphonia-codec-pcm 0.6.1
 - symphonia-codec-vorbis 0.6.1
 - symphonia-common 0.6.1
 - symphonia-core 0.6.1
+- symphonia-format-isomp4 0.6.1
 - symphonia-format-ogg 0.6.1
 - symphonia-format-riff 0.6.1
 - symphonia-metadata 0.6.1
@@ -4258,11 +4261,14 @@ DEALINGS IN THE SOFTWARE.
 ソースの在りか（改変せずに使用）:
 - symphonia-bundle-flac 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-bundle-mp3 0.6.1: https://github.com/pdeljanov/Symphonia
+- symphonia-codec-aac 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-codec-adpcm 0.6.1: https://github.com/pdeljanov/Symphonia
+- symphonia-codec-alac 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-codec-pcm 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-codec-vorbis 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-common 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-core 0.6.1: https://github.com/pdeljanov/Symphonia
+- symphonia-format-isomp4 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-format-ogg 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-format-riff 0.6.1: https://github.com/pdeljanov/Symphonia
 - symphonia-metadata 0.6.1: https://github.com/pdeljanov/Symphonia

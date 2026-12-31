@@ -10,7 +10,7 @@
   - _Dispatch: mechanical — 機能の表と条件の置き換え方を設計が示している_
   - _Requirements: 4.1, 4.2, 4.5, 5.4_
 
-- [ ] 1.2 (P) 足した依存のライセンスを許可し、記録を合わせる
+- [x] 1.2 (P) 足した依存のライセンスを許可し、記録を合わせる
   - 増える 3 クレートに限った MPL-2.0 の許可を、`deny.toml` と `about.toml` の両方に足す
   - `THIRD-PARTY-NOTICES.md` を `cargo about generate` で作り直す
   - `tech.md` の symphonia の項に、3 クレートの名前・承認の日付・読む形式・機能を足し、クレートの数と「4 つとも切ると」の文を実際に合わせる。`structure.md` の flele の機能の行も直す
