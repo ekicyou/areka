@@ -2,10 +2,10 @@
 
 use temp_path_kit::TempPath;
 
-use super::super::read_tags;
 use super::super::symphonia::music_tests::{edit_box, replace_once, specimen};
+use super::super::{OpenError, read_tags};
 use super::year;
-use crate::types::Tags;
+use crate::types::{Artwork, Tags};
 
 const MP3: bool = cfg!(feature = "mp3");
 const AAC: bool = cfg!(feature = "aac");
@@ -16,6 +16,13 @@ const NO_GENRE: u8 = 255;
 
 /// Shift_JIS の「表示のうた」。
 const SHIFT_JIS: &[u8] = b"\x95\x5c\x8e\xa6\x82\xcc\x82\xa4\x82\xbd";
+
+/// `tags.*` の検体に入れた、16×16 の PNG。
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\
+    \0\0\0\rIHDR\0\0\0\x10\0\0\0\x10\x08\x02\0\0\0\x90\x91h6\
+    \0\0\0\x09pHYs\0\0\0\x01\0\0\0\x01\0O%\xc4\xd6\
+    \0\0\0\x14IDATx\x9ccd\x20\x11\xb0\x8cj\x18\xd50|5\0\0b\0\0>}z\xd7\x1b\
+    \0\0\0\0IEND\xaeB`\x82";
 
 /// 1 つの ID3v2.4 のタグ。`frames` は、枠の名前と中身。
 fn id3v2(frames: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
@@ -88,6 +95,56 @@ fn sounds_for_id3v2() -> impl Iterator<Item = (&'static str, Vec<u8>)> {
         .into_iter()
         .filter(|(enabled, _)| *enabled)
         .map(|(_, name)| (name, specimen(name)))
+}
+
+/// ID3v2 のタグを、MP3 と ADTS では音声の前に、AIFF では `ID3 ` の塊として後ろに付ける。
+fn sounds_with(tag: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
+    let mut sounds: Vec<_> = sounds_for_id3v2()
+        .map(|(name, sound)| (name, [tag, &sound].concat()))
+        .collect();
+    if cfg!(feature = "aiff") {
+        let mut aiff = specimen("pcm.aiff");
+        aiff.extend(b"ID3 ");
+        aiff.extend((tag.len() as u32).to_be_bytes());
+        aiff.extend(tag);
+        aiff.resize(aiff.len().next_multiple_of(2), 0);
+        let size = aiff.len() as u32 - 8;
+        aiff[4..8].copy_from_slice(&size.to_be_bytes());
+        sounds.push(("pcm.aiff", aiff));
+    }
+    sounds
+}
+
+/// 画像の枠（`APIC`）の中身。
+fn apic(media_type: &str, usage: u8, data: &[u8]) -> Vec<u8> {
+    [b"\0", media_type.as_bytes(), &[0, usage, 0], data].concat()
+}
+
+/// `tags.flac` の画像の種類を `usage` に替え、その前に、表紙でない画像 `added` を足す。
+fn flac_with_two_pictures(usage: u8) -> Vec<u8> {
+    let mut bytes = specimen("tags.flac");
+    let picture = |usage| [&[0, 0, 0, usage, 0, 0, 0, 9][..], b"image/png"].concat();
+    replace_once(&mut bytes, &picture(0), &picture(usage));
+    let added = [&picture(4)[..], &[0; 20], b"\0\0\0\x05added"].concat();
+    let block = [&[6, 0, 0, added.len() as u8][..], &added].concat();
+    // `fLaC` と `STREAMINFO` の塊の長さ。
+    bytes.splice(42..42, block);
+    bytes
+}
+
+fn artwork(media_type: &str, data: &[u8]) -> Option<Artwork> {
+    Some(Artwork {
+        media_type: some(media_type),
+        data: data.to_vec(),
+    })
+}
+
+/// 公開の口で読む。壊れたファイルで panic しても、誤りとして返る。
+fn read_damaged(bytes: &[u8]) -> Result<Tags, OpenError> {
+    let dir = TempPath::new("reader-tags-damaged");
+    let path = dir.child("sound.bin");
+    std::fs::write(&path, bytes).unwrap();
+    crate::read_tags(&path)
 }
 
 fn some(text: &str) -> Option<String> {
@@ -440,5 +497,168 @@ fn untagged_files_and_wav_and_wma_have_no_items() {
         if enabled {
             assert_eq!(read(name, &bytes), Tags::default(), "{name}");
         }
+    }
+}
+
+#[test]
+fn every_specimen_with_a_picture_gives_its_bytes_and_media_type() {
+    for (enabled, name) in [
+        (cfg!(feature = "flac"), "tags.flac"),
+        (cfg!(feature = "vorbis"), "tags.ogg"),
+        (AAC, "tags.m4a"),
+    ] {
+        if enabled {
+            let tags = read(name, &specimen(name));
+            assert_eq!(tags.artwork, artwork("image/png", PNG), "{name}");
+        }
+    }
+}
+
+#[test]
+fn picture_of_id3v2_is_read_in_mp3_adts_and_aiff() {
+    for (content, expected) in [
+        (apic("image/png", 3, PNG), artwork("image/png", PNG)),
+        (
+            apic("image/webp", 3, b"webp"),
+            artwork("image/webp", b"webp"),
+        ),
+        (
+            apic("", 3, b"unknown"),
+            Some(Artwork {
+                media_type: None,
+                data: b"unknown".to_vec(),
+            }),
+        ),
+        (apic("image/png", 3, b""), None),
+        (apic("-->", 3, b"http://example.com/cover.png"), None),
+    ] {
+        let tag = id3v2(&[(b"TIT2", "\x03曲名".as_bytes()), (b"APIC", &content)]);
+        for (name, bytes) in sounds_with(&tag) {
+            let tags = read(name, &bytes);
+            assert_eq!(tags.title, some("曲名"), "{name}");
+            assert_eq!(tags.artwork, expected, "{name}");
+        }
+    }
+}
+
+#[test]
+fn front_cover_is_chosen_and_otherwise_the_first_picture() {
+    for (usages, expected) in [
+        ([4, 3, 0], b"1"),
+        ([3, 4, 0], b"0"),
+        ([4, 0, 6], b"0"),
+        ([4, 3, 3], b"1"),
+    ] {
+        let pictures: Vec<_> = usages
+            .iter()
+            .zip([b"0", b"1", b"2"])
+            .map(|(&usage, data)| apic("image/webp", usage, data))
+            .collect();
+        let frames: Vec<_> = pictures.iter().map(|data| (b"APIC", &data[..])).collect();
+        for (name, bytes) in sounds_with(&id3v2(&frames)) {
+            let tags = read(name, &bytes);
+            let expected = artwork("image/webp", expected);
+            assert_eq!(tags.artwork, expected, "{name}: {usages:?}");
+        }
+    }
+    if cfg!(feature = "flac") {
+        for (usage, expected) in [(3, PNG), (0, &b"added"[..])] {
+            let tags = read("FLAC", &flac_with_two_pictures(usage));
+            assert_eq!(tags.artwork, artwork("image/png", expected), "{usage}");
+        }
+    }
+    if AAC {
+        let second = b"\0\0\0\x15data\0\0\0\x0e\0\0\0\0added";
+        let path = [b"moov", b"udta", b"meta", b"ilst", b"covr"];
+        let bytes = edit_box("tags.m4a", &path, |values| values.extend(second));
+        assert_eq!(read("M4A", &bytes).artwork, artwork("image/png", PNG));
+    }
+}
+
+#[test]
+fn front_cover_of_any_block_wins_and_the_later_block_wins_among_equals() {
+    if !MP3 {
+        return;
+    }
+    for (first, second, expected) in [(3, 4, b"0"), (4, 3, b"1"), (3, 3, b"1"), (4, 0, b"1")] {
+        let block = |usage, data| id3v2(&[(b"APIC", &apic("image/webp", usage, data))]);
+        let bytes = [
+            block(first, b"0"),
+            block(second, b"1"),
+            specimen("low-rate.mp3"),
+        ]
+        .concat();
+        let tags = read("two blocks", &bytes);
+        let expected = artwork("image/webp", expected);
+        assert_eq!(tags.artwork, expected, "{first}, {second}");
+    }
+}
+
+#[test]
+fn file_cut_inside_its_tag_is_an_error() {
+    let tag = id3v2(&[
+        (b"TIT2", "\x03曲名".as_bytes()),
+        (b"APIC", &apic("image/png", 3, PNG)),
+    ]);
+    // どの検体も、画像の途中で切る。
+    let mut files: Vec<_> = sounds_with(&tag)
+        .into_iter()
+        .map(|(name, bytes)| (true, name, bytes))
+        .collect();
+    files.extend([
+        (cfg!(feature = "flac"), "tags.flac", specimen("tags.flac")),
+        (AAC, "tags.m4a", specimen("tags.m4a")),
+    ]);
+    for (enabled, name, bytes) in files {
+        let end = bytes.windows(4).position(|part| part == b"IDAT").unwrap();
+        if enabled {
+            assert!(read_damaged(&bytes[..end]).is_err(), "{name}");
+        }
+    }
+    if cfg!(feature = "vorbis") {
+        assert!(read_damaged(&specimen("tags.ogg")[..0x180]).is_err());
+    }
+}
+
+#[test]
+fn frame_with_a_broken_length_leaves_the_items_before_it() {
+    let tag = id3v2_text(&[(b"TIT2", "曲名"), (b"TPE1", "歌手"), (b"TALB", "盤")]);
+    let title = Tags {
+        title: some("曲名"),
+        ..Tags::default()
+    };
+    // 短い長さ・枠の残りを超える長さ・書ける最大の長さ。
+    for size in [[0, 0, 0, 3], [0, 0, 0, 0x7f], [0x7f; 4]] {
+        let mut tag = tag.clone();
+        let from = [b"TPE1\0\0\0\x07\0\0", "\x03歌手".as_bytes()].concat();
+        let to = [b"TPE1", &size[..], b"\0\0", "\x03歌手".as_bytes()].concat();
+        replace_once(&mut tag, &from, &to);
+        for (name, bytes) in sounds_with(&tag) {
+            assert_eq!(read_damaged(&bytes).unwrap(), title, "{name}: {size:?}");
+        }
+    }
+    if AAC {
+        let mut bytes = specimen("tags.m4a");
+        replace_once(&mut bytes, b"\0\0\0\x1e\xa9ART", b"\x7f\0\0\x1e\xa9ART");
+        assert_eq!(read_damaged(&bytes).unwrap(), title);
+
+        let mut bytes = specimen("tags.m4a");
+        replace_once(&mut bytes, b"\0\0\0\x72data", b"\x7f\0\0\x72data");
+        assert_eq!(read_damaged(&bytes).unwrap(), seven_items());
+    }
+}
+
+#[test]
+fn flac_with_a_broken_length_in_its_tags_is_an_error() {
+    if !cfg!(feature = "flac") {
+        return;
+    }
+    for (from, to) in [
+        (&b"\x0d\0\0\0artist="[..], &b"\xff\xff\xff\x7fartist="[..]),
+        (b"\0\0\0\x62\x89PNG", b"\x7f\xff\xff\xff\x89PNG"),
+    ] {
+        let mut bytes = specimen("tags.flac");
+        replace_once(&mut bytes, from, to);
+        assert!(read_damaged(&bytes).is_err(), "{to:x?}");
     }
 }
