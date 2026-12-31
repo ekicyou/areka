@@ -10,8 +10,8 @@
 //! 長い待ちの間の 2 通り。台本の合図を当てるフレーム（面の切替・字の届き・トークの終わりの知らせ）は
 //! 一時的な処理として温まりの並びの側に置き、数えない。
 
-use areka_session::ghost_seats_test_support::take_session_for_test;
-use areka_session::ghost_session::ghost_seats::store_session_for_test;
+use crate::ghost_seats_test_support::take_session_for_test;
+use crate::ghost_session::ghost_seats::store_session_for_test;
 use std::any::TypeId;
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -315,7 +315,7 @@ fn site_line(site: &AllocSite) -> String {
                 "std::",
                 "alloc",
                 "core::",
-                "areka::_",
+                "areka_session::_",
                 "hashbrown",
                 "bevy_ecs",
             ]

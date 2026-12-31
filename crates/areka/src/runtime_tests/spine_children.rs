@@ -32,8 +32,6 @@ use wintf::ecs::{Point, WindowPos};
 
 use crate::sample_test_support::SpineHarness;
 
-#[path = "alloc_idle_tests.rs"]
-mod alloc_idle_tests;
 #[path = "alloc_talk_shiori_tests.rs"]
 mod alloc_talk_shiori_tests;
 #[path = "alloc_talk_test_support.rs"]
@@ -50,8 +48,6 @@ mod append_choice_tests;
 mod append_script_test_support;
 #[path = "append_script_tests.rs"]
 mod append_script_tests;
-#[path = "spine_boot_smoke_tests.rs"]
-mod boot_smoke_tests;
 #[path = "spine_close_wiring_tests.rs"]
 mod close_wiring_tests;
 #[path = "spine_conformance_lap_tests.rs"]

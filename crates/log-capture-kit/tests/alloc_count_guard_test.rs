@@ -20,6 +20,7 @@ const KNOWN_DEV_DEPENDENTS: &[&str] = &[
     "areka-placement",
     "areka-runtime",
     "areka-seriko",
+    "areka-session",
     "wintf",
 ];
 

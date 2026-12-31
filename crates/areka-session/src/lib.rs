@@ -10,6 +10,10 @@
 )]
 mod bindings;
 
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
 /// 終わる相（席の受信端を汲む `run_ghost_quit_phase`・`ghost_quit_system`・`register_ghost_quit_phase`）。
 pub mod ghost_quit;
 
@@ -183,5 +187,7 @@ mod crash_report_tests;
 mod memory_copy_tests;
 #[cfg(test)]
 mod shared_shell_boot_tests;
+#[cfg(test)]
+mod spine_tests;
 #[cfg(test)]
 mod sylphya_spelling_tests;

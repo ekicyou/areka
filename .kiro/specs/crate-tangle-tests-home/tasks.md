@@ -118,7 +118,7 @@
   - _Dispatch: standard — 設計がトレイトの形を示しているが、公開と依存の配線がある_
   - _Requirements: 3.1, 4.1, 4.8, 4.9, 4.10, 5.1, 5.8_
 
-- [ ] 6.2 areka-session に確保器を据え、先に 8 本を通す
+- [x] 6.2 areka-session に確保器を据え、先に 8 本を通す
   - 数える確保器を areka-session の `lib.rs` にテストの条件で据え、テストの依存 `alloc-count-kit` と `dola` の `test-support` を足し、依存する側の名簿に加える。足した宣言を対応表に書く
   - `spine_tests/` を作り、`Emo2`・別名・子の宣言を置く。何もしないときの確保のテスト 5 本と、起動の確かめ 3 本を移す
   - 確保のテストが失敗の文から除く呼び出し元の綴りを、areka-session の名前に替える。確保の見張りの例外表の道も直し、件数を保つ
@@ -299,3 +299,5 @@
 - 5.3: 本体に残した `frame_visibility_integration_tests.rs` の使わない `use` は、子が `use super::*` で受け取る。7.x で一緒に移す。
 - 6.1: 確保を数える `alloc_talk_shiori_tests` の赤は、移す前のコードでも出る。同じ条件で並べて比べると、赤の出た走りは移す前（5.3 のコミット）が 24 回中 4 回、移した後が 24 回中 8 回だった。差の値（±164・±768・−1,092 など）と赤になるテストは両方で重なる。頻度の差は、この回数では有るとも無いとも言えない。原因は `alloc-talk-cage-flakes` の持ち場。8 本の組を 6 本ずつ並べて走らせると、約 5 分に 1〜3 回再現する（申し送り）。
 - 6.1: 8.1 まで、`runtime_tests/spine_children.rs` が確保を数える 3 組の仮の親を務める。その `use` の並びが、`spine_tests/mod.rs` の出発点になる。
+- 6.2: `spine_tests/mod.rs` は子を `#[path]` なしで、ファイルの名前のまま宣言する（`boot_smoke_tests` は `spine_boot_smoke_tests` になった）。6.3 で移すファイルは、`super::conformance_support` のような短い名前の参照を確かめる。
+- 6.2: areka-session のテストの所要が 305 秒から 437 秒へ延びた。ほかのビルドと重なっていたので、数える確保器のせいかは分からない。次の走りで見る。

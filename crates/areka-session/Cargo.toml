@@ -65,6 +65,7 @@ wintf = { path = "../wintf", features = ["test-support"] }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # テスト用一時パスをプロセス間で一意に組み立てる窓口の唯一の定義元。
 # 依存 0（std のみ）の leaf・publish = false・テスト専用。log-capture-kit と同じく
 # [dependencies] へは決して置かない。
@@ -87,5 +88,7 @@ areka-interface = { path = "../areka-interface", features = ["test-support"] }
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
 areka-input = { path = "../areka-input", features = ["test-support"] }
+# テストの時刻の組み立て（dola の test-support）。
+dola = { path = "../dola", features = ["test-support"] }
 # 写しの試験で、別の接続として書きの途中を作る。
 rusqlite = { workspace = true }

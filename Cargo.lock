@@ -423,6 +423,7 @@ dependencies = [
 name = "areka-session"
 version = "0.4.3"
 dependencies = [
+ "alloc-count-kit",
  "areka-actor",
  "areka-emo-compose",
  "areka-emo-present",

@@ -339,7 +339,7 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 
 ほかに、4 つの木の外から `areka-session/src/crate_source_test_support.rs` の 2 本が `areka-runtime/src/crate_source_test_support.rs` へ移る。
 
-足す前提の宣言は、areka-placement と areka-session の `lib.rs` の数える確保器の 2 つである（3.7）。
+足す前提の宣言は、areka-placement と areka-session の `lib.rs` の数える確保器の 2 つである（3.7）。テストの依存 `alloc-count-kit` は両方のクレートに足し、areka-session には `dola`（`test-support`）も足す。
 
 #### `crates/areka/src/runtime_tests/`（254 本）
 
