@@ -219,7 +219,7 @@
   - _Dispatch: mechanical — 期待する結果を要件と設計が挙げている_
   - _Requirements: 1.1, 4.11, 4.12, 5.2, 5.3, 5.5, 5.6, 5.7, 5.8, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 8.4_
 
-- [ ] 7. 文書に載せ、単体の動きと実機を確かめる
+- [x] 7. 文書に載せ、単体の動きと実機を確かめる
 - [x] 7.1 (P) 説明書に、パッケージの入れ方と `bootghost` を載せる
   - 束ねた書庫を入れられること、一部だけ入ったときの動きと警告、`bootghost` の効く場面と効かない場面を書く。頁の分け方は、入れ方と一部だけ入ったときの動きが `book/src/usage-ghosts.md`、警告の画面の見方が `book/src/trouble.md`、`bootghost` が `book/src/options.md`
   - `initial_install.nar` は一部だけでも消え、`--install` の書庫は全部入ったときだけ消えることを、`options.md` の今の説明に合わせて書く
@@ -246,7 +246,7 @@
   - _Depends: 7.1, 7.2_
   - _Dispatch: mechanical — 回すテストと許す差分を設計が挙げている_
   - _Requirements: 7.1, 7.2, 7.3_
-- [ ] 7.4 Windows の実機で、投げ込みと最初の起動を確かめる
+- [x] 7.4 Windows の実機で、投げ込みと最初の起動を確かめる
   - ゴースト 2 体のパッケージを起動中のゴーストへ投げ込む。起動中のゴーストを含むパッケージの見え方も見る
   - 空の置き場で、`bootghost` つきの `initial_install.nar` を exe の隣に置いて起動する
   - 完了の形: `verification/` に areka の版・手順・結果が書いてあり、2 体とも入ること、`bootghost` のゴーストが最初に起きること、`initial_install.nar` が消えることが記録と画面で確かめてある
