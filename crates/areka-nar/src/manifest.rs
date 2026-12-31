@@ -196,12 +196,17 @@ fn top_level_names(entries: &[EntryName]) -> Vec<String> {
             names.insert(format!("{}/", entry.components[0]));
         }
     }
+    list_head(names.into_iter().collect())
+}
+
+/// 拒否の理由に並べる名前を、先頭の [`MAX_LISTED_TOP_LEVEL`] 件と総数の 1 要素に縮める。
+pub(crate) fn list_head(mut names: Vec<String>) -> Vec<String> {
     let total = names.len();
-    let mut listed: Vec<String> = names.into_iter().take(MAX_LISTED_TOP_LEVEL).collect();
     if total > MAX_LISTED_TOP_LEVEL {
-        listed.push(format!("…（全 {total} 件）"));
+        names.truncate(MAX_LISTED_TOP_LEVEL);
+        names.push(format!("…（全 {total} 件）"));
     }
-    listed
+    names
 }
 
 /// `install.txt` の中身を解釈する。
@@ -245,13 +250,11 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<InstallManifest, RefuseReas
 }
 
 /// `install.txt` が `type,package` かを返す。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn is_package(bytes: &[u8]) -> bool {
     non_empty(&read_keys(bytes), "type").as_deref() == Some("package")
 }
 
 /// パッケージの `install.txt` の中身を解釈する。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn parse_package(bytes: &[u8]) -> Result<PackageManifest, RefuseReason> {
     let keys = read_keys(bytes);
     let name = required(&keys, "name")?;

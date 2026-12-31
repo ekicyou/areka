@@ -166,6 +166,7 @@ pub(crate) fn failure_word(error: &NarError) -> FailureWord {
         | RefuseReason::SymlinkEntry { .. }
         | RefuseReason::UnsafePath { .. }
         | RefuseReason::ReservedDirectory { .. }
+        | RefuseReason::EmptyPackage { .. }
         | RefuseReason::PathTooLong { .. }
         | RefuseReason::CaseCollision { .. } => FailureWord::Unsupported,
     }

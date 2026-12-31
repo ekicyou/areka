@@ -32,7 +32,8 @@
 //!
 //! # 記録はここだけが出す
 //!
-//! [`NarArchive::open`] と [`NarArchive::install`] が `Err` を返す直前に、失敗の記録を
+//! [`NarArchive::open`]・[`OpenedNar::open`]・[`NarArchive::install`] が `Err` を返す直前と、
+//! パッケージの中身 1 つが断られたとき（[`PackageContent::archive`]）に、失敗の記録を
 //! **1 回だけ**出す（[`log_failure`]）。下の層は理由を値として返すだけで記録を出さない
 //! ——出すと、ログを読む人には 1 回の失敗が 2 回に見える。記録の無い失敗経路も持たない。
 
@@ -52,6 +53,7 @@ mod error;
 mod install;
 mod manifest;
 mod names;
+mod package;
 mod plan;
 
 pub use crc32::crc32;
@@ -60,8 +62,9 @@ pub use error::{
     RefuseReason, SurvivingTree, UnsafeWhy, Unsupported,
 };
 pub use install::{InstallOutcome, InstallRequest, InstallRoots, SingleRoot, SkippedCompanion};
-pub use manifest::{Companion, ExistingPolicy, InstallKind, InstallManifest};
+pub use manifest::{Companion, ExistingPolicy, InstallKind, InstallManifest, PackageManifest};
 pub use names::is_valid_one_level_name;
+pub use package::{NarPackage, OpenedNar, PackageContent};
 
 /// 検証を終えた `.nar` 1 本。
 ///
