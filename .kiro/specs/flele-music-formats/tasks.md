@@ -168,7 +168,7 @@
   - _Dispatch: mechanical — 書く内容を設計の「README」の節が示している_
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
 
-- [ ] 4.4 （条件つき）曲のタグを、`meta.` の文字の 7 葉へつなぐ
+- [x] 4.4 （条件つき）曲のタグを、`meta.` の文字の 7 葉へつなぐ
   - `main` を見て、`sound-canon-tags` の実装が着地しているかを確かめる。着地していなければコードを変えず、つなぎは `sound-canon-tags` が持つと `research.md` に書いて終える
   - 着地していて、まだつながれていなければ、`meta.artwork` を除く 7 葉を、設計の「`sound-canon-tags` との約束」と相手の設計の「曲のタグ」のとおりにつなぐ。音を開いたときに別のスレッドで読み、「無い」と誤りはどちらも「プロパティが無い」にする
   - `meta.title` が値を持たないことを期待する相手のテストを、つないだ後の動きに合わせる
@@ -178,7 +178,7 @@
   - _Dispatch: standard — crate をまたぐつなぎで、値の約束は設計に在る_
   - _Requirements: 8.1, 8.3_
 
-- [ ] 4.5 （条件つき）表紙の画像を一時ファイルに書き、`meta.artwork` へつなぐ
+- [x] 4.5 （条件つき）表紙の画像を一時ファイルに書き、`meta.artwork` へつなぐ
   - 4.4 でつないだときだけ行う。つないでいなければ、コードを変えずに終える
   - 画像の書く場所・拡張子・消す時機は、相手の設計の「曲のタグ」に従う。一時フォルダーの使い方を見張るテストの表は、`sound-canon-tags` の曲の画像のタスクのとおりに直す
   - つないだ場合は、葉の値がファイルのパスになること・拡張子・ファイルが消えることのテストが通る。つながない場合は、4.4 の `research.md` の記録にこの葉も含まれている
@@ -189,6 +189,7 @@
 ## Implementation Notes
 
 - full suite: left to /kiro-complete
+- 4.4・4.5: `sound-canon-tags` は `main` に未着地なので、コードを変えずに終えた（`research.md` 20 節）。`/kiro-complete` の前に `main` をもう一度見て、先に着地していたらつなぎをやり直す
 - 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
 - 2.2: テストの道具 `specimen`・`edit_box`・`replace_once` は `reader/symphonia_music_tests.rs` に在り、`reader/tags_tests.rs` から `super::super::symphonia::music_tests::` で使える。`edit_box` は `stco` を直さないので、大きさが変わる書き換えは `moov` が後ろに在る検体（`fragments.m4a` のほか全部）だけで使う
 - 2.4: 実物の 88.2／96 kHz の AAC（ffmpeg 9.1）でも、300 か所のシークが続けて読んだ値と一致した（使い捨てで測った）。中身の無いトラックを音声のほかに持つ M4A は、symphonia のソースの上ではシークを断るかもしれない。測っていない

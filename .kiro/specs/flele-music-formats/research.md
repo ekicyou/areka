@@ -644,3 +644,19 @@ arm64 は `cargo check` だけで、リンクと実行は確かめていない�
 - `wma` のモジュール（`reader/mod.rs`）と `bindings_wma`（`lib.rs`）は、機能 `wma` が在るときだけ組み立てる。
 - `wma::` を指すのは `reader/mod.rs` の定数 `WMA` だけで、`detect` が `WMA` を返すのは、頭が ASF の GUID のときだけである。M4A（`ftyp`）・ADTS・AIFF（`FORM`）は `SYMPHONIA` へ行く。`open` と `read_tags` はどちらもこの道を通る。
 - `aac`・`alac`・`aiff` を 1 つだけ入れた形には `wma` のモジュールが無い。その形で、足した形式のテストが成功した。
+
+## 20. 曲のタグを `meta.*` へつなぐ持ち主（2027-01-01）
+
+2027-01-01 に `git fetch origin main` をしてから `origin/main`（`0c8795d12`）を見た。`sound-canon-tags` の実装は着地していない。
+
+- `crates/` に `areka-sound` が無い。
+- `sound-canon-tags` の `spec.json` の `phase` は `tasks-generated` で、`.kiro/specs/completed/` にも無い。
+
+つなぐ相手が無いので、この spec ではコードを変えない。`meta.` の 8 葉へのつなぎは `sound-canon-tags` が持つ。
+
+| 葉 | つなぐタスク（`sound-canon-tags`） |
+|---|---|
+| `meta.title`・`meta.artist`・`meta.albumartist`・`meta.album`・`meta.genre`・`meta.year`・`meta.track` | 12.1 |
+| `meta.artwork`（画像を一時ファイルに書くことと消すことを含む） | 12.2 |
+
+12.1 と 12.2 は「`read_tags` が在るとき」の条件つきのタスクである。`flele::read_tags` はこの spec が足したので、この spec が先に着地すれば条件に当たる。`main` へマージする前に `sound-canon-tags` が先に着地した場合は、この節の判断をやり直す。
