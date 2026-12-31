@@ -261,7 +261,7 @@ pub fn real_connect(
             // 採用の根拠に用いないため）。並びは `areka-kanade` の `schedule/boot.rs` の発行点で決まる:
             // 0. この閉包の中の版の確かめ（`GET Version`）。応答は採用に回さない。
             // 1. `boot_start` が発行する `OnInitialize`＝片道の NOTIFY。応答は `client.rs` の `notify` が
-            //    破棄するだけで、応答ヘッダを採用へ回す手続きを呼ばない。
+            //    `ErrorLevel` を記録に残すだけで、応答ヘッダを採用へ回す手続きを呼ばない。
             // 2. `on_reply` の `BootInit` + `Notified` 腕が発行する username リソース照会＝応答待ちの GET。
             //    相手が名乗る `Charset: UTF-8` を採用するのはこの応答。
             // 3. `OnFirstBoot`（起動記録があれば `OnBoot`）の GET から UTF-8 になり、以後は変わらない。

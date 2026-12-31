@@ -36,6 +36,9 @@
 | `crate-tangle-interface` | `one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` | −164（40 のはずが −124。確保 891 回、解放 895 回） |
 | `choice-marker-styling` | `a_second_identical_talk_leaves_no_live_bytes` | −164（確保 1,455 回、解放 1,460 回） |
 | `choice-marker-styling` | `a_second_silent_second_change_round_trip_leaves_no_live_bytes` | −1,132（確保 57 回、解放 74 回） |
+| `shiori-error-level-keep-value` | `a_long_box_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +768、短い → 短いに −604（回数の差は 14 と −9） |
+| `shiori-error-level-keep-value` | `a_second_decorated_talk_through_shiori_leaves_no_live_bytes` | +768（確保 1,834 回、解放 1,820 回） |
+| `shiori-error-level-keep-value` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | −768（40 のはずが −728。確保 1,841 回、解放 1,854 回） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 
