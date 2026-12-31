@@ -3,14 +3,14 @@
 > 実装を始める前に `/kiro-validate-design shiori-error-level-keep-value` を行い、今のコードとのずれを直す（文書だけのウェーブの約束）。
 > 実装・テスト・測りは Windows で行う。この計画を書いた環境では、SSP の測定も、`areka-shiori-client` と `areka-kanade` の組み立てとテストもしていない。
 
-- [ ] 1. SSP の動きを測る
+- [x] 1. SSP の動きを測る
 - [x] 1.1 決まった応答を返す最小のゴーストを作る
   - 要求の ID で応答の文字列を選ぶ小さな YAYA の辞書を書き、design.md の「測り方」のとおり、選択肢から組を選べるようにする。書いた文字列がそのまま応答になるかを最初に確かめ、ならなければ同じ応答を返す別の手段に替える
   - 作ったゴーストと DLL はワークツリーの `target\` の下に置き、リポジトリに入れない
   - 完了の形: SSP の SHIORI のログに、`ErrorLevel` の無い 200 と、`warning` の付いた 200 が書いたとおりに出る。辞書の全文が `research.md` に在る
   - _Dispatch: standard — 測り方は設計に在るが、辞書を書き起こして動かす必要がある_
   - _Requirements: 1.1_
-- [ ] 1.2 表の組を全部測り、先へ進めるかを決める
+- [x] 1.2 表の組を全部測り、先へ進めるかを決める
   - design.md の「測る値と仮の答え」の組を 1 つずつ流し、台詞が出たか・エラーログ・知らせるレベルの設定・SSP の版を控える
   - `warning` か `critical` の台詞を SSP が再生しなければ、ここで止めて開発者に報告する。`username` か `OnTranslate` だけが違うときも、報告して決め直すまで止める
   - ほかの組が仮の答えと違うときは、表の「外れたら」の欄のとおり design.md と requirements.md を直してから進む
@@ -88,3 +88,8 @@
   - _Depends: 3, 4.3_
   - _Dispatch: standard — 実機の記録を読んで判定する_
   - _Requirements: 1.1, 1.2, 2.1, 3.1, 3.6, 3.7_
+
+## Implementation Notes
+
+- 1.2: SSP 2.9.53 の動きは全部の組で仮の答えのとおりだった（`research.md` の 17 章）。測る道具とゴーストは `target\error-level-ghost\` に在り、5 でも同じゴーストを使う。`none` の走りの `T50` の出力には SSP に設定した個人の名前が入るので、リポジトリへ写さない。
+- 1.2（範囲外・完了時の棚卸で起票する）: 会話中のふつうのイベント（`OnMouseDoubleClick` など）に空の `Value` が返ると、SSP は今の台詞を続けるが、areka は空の台本に入れ替える（`crates/areka-kanade/src/schedule/steady.rs` の `on_reply`。コードを読んだ結論）。`ErrorLevel` の無い応答で今も在る違いで、要件 1.4 の実装の後は `ErrorLevel` つきの応答にも及ぶ。

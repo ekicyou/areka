@@ -381,6 +381,7 @@ Menu
 	_s += '会話中の空の Value: \q[T20 なし,OnT20]\q[T21 critical,OnT21]\n'
 	_s += '会話中の比べ: \q[T22 台詞,OnT22]\q[T23 204,OnT23]\n'
 	_s += 'ダブルクリックで空: \q[T24 なし,OnT24]\q[T25 critical,OnT25]\n'
+	_s += 'ダブルクリックで比べ: \q[T26 台詞,OnT26]\q[T27 204,OnT27]\n'
 	_s += '\q[T30 204,OnT30]\q[T31 204 critical,OnT31]\n'
 	_s += '\q[T32 403,OnT32]\q[T33 403 critical,OnT33]\n'
 	_s += '\q[T34 501,OnT34]\q[T35 501 critical,OnT35]\n'
@@ -466,6 +467,14 @@ Reply
 			ArmDoubleClick = 'OnT11'
 			Plain('200 OK', LongTalk('T25', ''))
 		}
+		when 'OnT26' {
+			ArmDoubleClick = 'OnT12'
+			Plain('200 OK', LongTalk('T26', ''))
+		}
+		when 'OnT27' {
+			ArmDoubleClick = 'OnT13'
+			Plain('200 OK', LongTalk('T27', ''))
+		}
 		when 'OnMouseDoubleClick' {
 			_id = 'OnMenu'
 			if ArmDoubleClick != '' {
@@ -542,7 +551,7 @@ Reply
 | `OnT10`・`OnT11` | 200・空の `Value`。`ErrorLevel` なし（基準）・`critical` |
 | `OnT12`・`OnT13` | 比べる相手。`ErrorLevel` の無い台詞・204 |
 | `OnT20`〜`OnT23` | 長い台詞。始まりから 3 秒後に `\![timerraise]` で `OnT10`〜`OnT13` を起こす |
-| `OnT24`・`OnT25` | 長い台詞。次のダブルクリック 1 回だけ、`OnT10`・`OnT11` と同じ応答を返す |
+| `OnT24`〜`OnT27` | 長い台詞。次のダブルクリック 1 回だけ、`OnT10`〜`OnT13` と同じ応答を返す |
 | `OnT30`・`OnT31` | 204・`Value` あり。`ErrorLevel` なし・`critical` |
 | `OnT32`・`OnT33` | 403・`Value` あり。`ErrorLevel` なし・`critical` |
 | `OnT34`・`OnT35` | 501・`Value` あり。`ErrorLevel` なし・`critical` |
@@ -566,6 +575,20 @@ C:\wintools\ssp\ssp.exe --option readonly --sstp-listen 9890 --fmo-name ArekaErr
 ```
 pwsh -NoProfile -File tools/real-run.ps1 -- python target/error-level-ghost/drive.py --username none --out <名前> T00 T03
 ```
+
+表の組を全部流すときは、`run_all.py` を 1 回走らせる。`username` が 204 の起動で全部の ID を流し、`plain` と `critical` で起動し直して `T50` を流す。最初の組のバルーンの絵が撮れないとき、または `username` に意図した応答が返っていないときは、そこで止まる。
+
+```
+pwsh -NoProfile -File tools/real-run.ps1 -- python target/error-level-ghost/run_all.py
+```
+
+会話中の空の `Value` は、イベントの種類を分けて 2 通りに流す。`T20`〜`T23` は、台本の `\![timerraise]` でイベントを起こす（`run_all.py` に入っている）。`T24`〜`T27` は、設計の「測り方」のとおり、会話中のキャラクターを実際にダブルクリックして `OnMouseDoubleClick` を起こす。areka はこの 2 種類で空の `Value` の扱いが違う（17 章）ので、片方の結果をもう片方の代わりに使わない。
+
+```
+pwsh -NoProfile -File tools/real-run.ps1 -- python target/error-level-ghost/drive.py --out <名前> T26 T27 T24 T25
+```
+
+ダブルクリックは `target\error-level-ghost\dclick.py` が `SendInput` で送る。押す前に、その位置の窓が自分で起こした SSP の物かを確かめ、違えば押さずに止まる。押した後は、カーソルを元の位置へ戻す。走りの終わりに、SHIORI のログの `OnMouseDoubleClick` が組の数だけ在ること、`SenderType` が `internal` だけであること、会話中に届いたこと、組ごとの応答が意図したとおりかを確かめる。
 
 ### 書いた文字列がそのまま応答になるか
 
@@ -630,3 +653,70 @@ ErrorDescription: probe error
 - 同じ走りのスクリプトログには、`[Ghost:OnT00]` と `[Ghost:OnT03]` の台詞が同じ形で並んだ。エラーログには `OnT03` の `[Warning] error-level-probe : probe error` が 1 行出た。バルーンの絵は撮れていないので、台詞が再生されたかの判定は、表の組を全部流すときに行う。
 - `--option readonly` でも `ssp_shiori_log.txt` は書かれ、`ghost.dat` の `shiori.log,1` も効いた。
 - 走りの前後で `C:\wintools\ssp\data\profile` のファイルは変わらなかった。先に動いていた SSP も動いたままだった。
+
+## 17. SSP で測った結果（2026-12-31）
+
+**判定: 先へ進める。** 表の組は全部、仮の答えのとおりだった。design.md の「外れたら」の欄に当たる組は無く、値を使う条件（204 を除く 200 番台で `Value` が在る）は変えない。
+
+### 測った条件
+
+- SSP 2.9.53（`ssp.exe` のファイルの版は 2.9.53.3000）。16 章の `run_all.py` を 1 回走らせた（14:18〜14:20）。各組は 1 回ずつ流した。
+- `T24`〜`T27` は、同じ SSP で別に 1 回走らせた（14:29〜14:30）。この走りは終了コード 1 で終わった。SSP がダブルクリックの要求に `BaseID: OnMouseDown` の行も付け、ログの確かめがその行を見て 4 件とも数えなかったためである。確かめを直し、残してあった同じログに当てて、4 件とも意図したとおりと確かめた。
+- 「○○レベル以上のエラー発生を通知」の設定は `Warning` だった（`app.dat` の `developer.notifyerror`）。この PC の設定の値で、SSP の標準の値ではない。
+- 根拠は 4 つを突き合わせた。SHIORI のログ（意図した応答が届いたか）、スクリプトログ（台詞が並んだか）、バルーンの絵、エラーログである。どの組でも 4 つは食い違わなかった。
+- 通知領域のアイコンと知らせは見ていない。
+
+### 組ごとの結果
+
+エラーログの欄は、SSP が付けた段である。文はどれも `ErrorDescription` の `probe error` だった。
+
+| ID | 応答 | 結果 | バルーンの絵とスクリプトログ | エラーログ | 仮の答えとの違い |
+|---|---|---|---|---|---|
+| `T00` | 200・`Value` あり・`ErrorLevel` なし（基準） | 再生した | 「T00 台詞」 | なし | — |
+| `T01` | 同・`info` | 再生した | 「T01 台詞」 | `Info` | なし |
+| `T02` | 同・`notice` | 再生した | 「T02 台詞」 | `Notice` | なし |
+| `T03` | 同・`warning` | **再生した** | 「T03 台詞」 | `Warning` | なし |
+| `T04` | 同・`error` | 再生した | 「T04 台詞」 | `Error` | なし |
+| `T05` | 同・`critical` | **再生した** | 「T05 台詞」 | `Critical` | なし |
+| `T06` | 同・知らない語（`fatal`） | 再生した | 「T06 台詞」 | `Warning` | なし |
+| `T07` | 同・空 | 再生した | 「T07 台詞」 | **なし** | なし |
+| `T08` | 同・`warning` と `critical` をバイト値 1 で並べた値 | 再生した | 「T08 台詞」 | `Warning` が 1 行 | なし |
+| `T20` | 会話中の `\![timerraise]` に 200・空の `Value`・`ErrorLevel` なし（基準） | 今の台詞が最後まで続いた | 4 秒で 4 行目、9 秒で「T20 終わり」 | なし | — |
+| `T21` | 会話中の `\![timerraise]` に 200・空の `Value`・`critical` | 基準と同じ | 4 秒で 4 行目、9 秒で「T21 終わり」 | `Critical` | なし |
+| `T22` | 会話中の `\![timerraise]` に、`ErrorLevel` の無い台詞（比べる相手） | 今の台詞と入れ替わった | 4 秒で「T12 途中の台詞」だけ | なし | — |
+| `T23` | 会話中の `\![timerraise]` に 204（比べる相手） | 今の台詞が最後まで続いた | 9 秒で「T23 終わり」 | なし | — |
+| `T24` | 会話中のダブルクリックに 200・空の `Value`・`ErrorLevel` なし（基準） | 今の台詞が最後まで続いた | 4 秒で 4 行目、6 秒で「T24 終わり」 | なし | — |
+| `T25` | 会話中のダブルクリックに 200・空の `Value`・`critical` | **基準と同じ** | 4 秒で 4 行目、6 秒で「T25 終わり」 | `Critical` | なし |
+| `T26` | 会話中のダブルクリックに、`ErrorLevel` の無い台詞（比べる相手） | 今の台詞と入れ替わった | 4 秒で「T12 途中の台詞」だけ | なし | — |
+| `T27` | 会話中のダブルクリックに 204（比べる相手） | 今の台詞が最後まで続いた | 6 秒で「T27 終わり」 | なし | — |
+| `T30` | 204・`Value` あり・`ErrorLevel` なし | 再生しない | 台詞は無い | なし | なし |
+| `T31` | 204・`Value` あり・`critical` | 再生しない | 台詞は無い | `Critical` | なし |
+| `T32` | 403・`Value` あり・`ErrorLevel` なし | 再生しない | 台詞は無い | なし | なし |
+| `T33` | 403・`Value` あり・`critical` | 再生しない | 台詞は無い | `Critical` | なし |
+| `T34` | 501・`Value` あり・`ErrorLevel` なし | 再生しない | 台詞は無い | なし | なし |
+| `T35` | 501・`Value` あり・`critical` | 再生しない | 台詞は無い | `Critical` | なし |
+| `T40` | `OnTranslate` に 200・値あり・`ErrorLevel` なし（基準） | 訳を使った | 「T40 訳した台詞」 | なし | — |
+| `T41` | `OnTranslate` に 200・値あり・`critical` | **訳を使った** | 「T41 訳した台詞」 | `Critical` | なし |
+| `T50` | `username` に 204（基準） | SSP に設定してある名前を使った | 設定の名前 | なし | — |
+| `T50` | `username` に 200・値あり・`ErrorLevel` なし（基準） | 値を使った | 「なまえ素」 | なし | — |
+| `T50` | `username` に 200・値あり・`critical` | **値を使った** | 「なまえ重」 | `Critical` | なし |
+
+- `T20`〜`T23` の途中のイベントは、どれも台詞の始まりから約 3 秒後に届いていた。`T22` で台詞が入れ替わっているので、`T20` と `T21` で続いたのは、イベントが効かない時刻に届いたからではない。
+- `T24`〜`T27` のダブルクリックは、どれも台詞の始まりから約 2.2 秒後に `OnMouseDoubleClick` として届いた。4 件とも `SenderType: internal`・`Status: talking,balloon(0=0)`・`Reference3: 0`（本体側）である。`T26` で台詞が入れ替わっているので、クリックは届いていて、台詞を替えられる時刻だった。
+- `T30`〜`T35` の絵は、`\![raise]` を送ったときに開いた空のバルーンである。スクリプトログにも、送った `\![raise]` の行だけが在る。
+- `username` の問い合わせは、起動のときと `%username` を展開するときに届いた。`run_all.py` の 3 回の起動とも、どちらの応答も意図したとおりだった。
+
+### 表に無いが分かったこと
+
+- **会話中の空の `Value` の扱いは、台本が起こしたイベントでは SSP と areka で同じで、ふつうのイベントでは違う。** SSP の欄は測った結果、areka の欄はコードを読んだ結論で、areka を動かして確かめてはいない。どちらの欄も `ErrorLevel` の無い応答の動きである。
+
+| イベントの種類 | SSP | areka |
+|---|---|---|
+| 台本が起こしたイベント（SSP は `\![timerraise]` で測った。`SenderType: internal,raise`） | 今の台詞が続く（`T20`） | 今の台詞が続く。`\![raise]` の空の返事では何もしない（`crates/areka-kanade/src/schedule/mod.rs` → `script_raise.rs` の `on_empty_reply`。テスト `empty_200_keeps_the_current_talk` が在る） |
+| ふつうのイベント（SSP は `OnMouseDoubleClick` で測った。`SenderType: internal`） | 今の台詞が続く（`T24`） | 空の台本を始め、**今の台詞と入れ替える**（`steady.rs` の `on_reply`）。`events::value_replaces_active_talk` が外す 5 つの ID（`OnSecondChange`・`OnShellScaling`・`OnBalloonScaling`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure`）では入れ替えない |
+
+- SSP では、どちらの種類でも `critical` の付いた空の `Value` が、付かない空の `Value` と同じ動きだった（`T21`・`T25`）。設計の表の「外れたら」に当たらないので、`keeps_value` の条件と要件 1.4 は変えない。
+- areka は今、`ErrorLevel` の付いた空の `Value` を返事なしとして扱うので、ふつうのイベントでも今の台詞が続く。要件 1.4 のとおりに実装すると、`ErrorLevel` の無いときと同じく、今の台詞と入れ替わる。ふつうのイベントで SSP と違う所が、`ErrorLevel` の付いた応答にも広がる。
+- SSP で測ったふつうのイベントは `OnMouseDoubleClick` だけである。ほかのイベントでも同じかは分からない。
+- SSP は、`ErrorLevel` の中身が空なら、`ErrorDescription` が在ってもエラーログに残さない。areka は要件 3.1・3.2 のとおり、レベルの値によらず WARN を 1 行残す。
+- SSP は、知らない語（`fatal`）を `Warning` として残した。`warning` と `critical` を並べた値も `Warning` の 1 行だった。流した並びは 1 つだけなので、並びの先頭を採るのか、ほかの決まりなのかは分からない。

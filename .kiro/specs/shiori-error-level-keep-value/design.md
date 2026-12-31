@@ -82,7 +82,7 @@ graph LR
 
 ## 測る値と仮の答え
 
-Windows の SSP が要り、**まだ 1 つも測っていない**。最初のタスクで測り、結果と SSP の版を `research.md` と COMPAT の行に書く。
+SSP 2.9.53 で全部の組を測り、どれも仮の答えのとおりだった（2026-12-31・`research.md` の 17 章）。結果と SSP の版は COMPAT の行にも書く。
 
 | 測る値 | 仮の答え | 外れたら |
 |---|---|---|
@@ -409,6 +409,6 @@ kanade にテストは足さない。足しても、偽の SHIORI に `Value` �
 
 ## Open Questions / Risks
 
-- **未決**: SSP の動きは全部測っていない。
+- **SSP との違い**: 会話中のふつうのイベントに空の `Value` を返すと、SSP では `ErrorLevel` の有無によらず今の台詞が続く（`OnMouseDoubleClick` で測った）。areka では、`ErrorLevel` が無ければ今の台詞と入れ替わる（コードを読んだ結論）。要件 1.4 を実装すると、`ErrorLevel` が付いていても入れ替わるようになる。台本の `\![raise]` で起こしたイベントでは、areka も今の台詞を続けるので違わない（`research.md` の 17 章）。空の `Value` で台詞を入れ替える決まりは `ErrorLevel` と関係なく在るので、この spec では直さない。
 - **危険**: `error` や `critical` でも台詞が出るので、作者が画面でエラーに気付く機会は増えない。記録で見る（決め 9）。
 - **危険**: 2 度目からの記録は既定では見えないので、エラーが続いている回数は分からない。`RUST_LOG` で `areka-shiori-host=debug` にすれば見える。
