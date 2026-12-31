@@ -121,8 +121,9 @@ pub(crate) fn run_order(order: &InstallOrder, ports: &mut dyn InstallPorts) -> V
 }
 
 /// 書庫 1 本の一周。終わり方と、以後の書庫を止めるかを返す。入れ終える前に口が閉じたら、同じ依頼の
-/// まだ始めていない書庫（`rest`）の件数とパスも載せた記録を 1 件残して `Abandoned`。書いた後に
-/// 閉じたら、入れた書庫には残さず、`rest` があればその先頭を `archive` にして 1 件残す。
+/// まだ始めていない書庫（`rest`）の件数とパスも載せた記録を 1 件残して `Abandoned`。書いた後か
+/// パッケージの中身の途中で閉じたら、その書庫には残さず、`rest` があればその先頭を `archive` にして
+/// 1 件残す。
 fn run_archive(
     path: &Path,
     rest: &[PathBuf],
@@ -137,7 +138,7 @@ fn run_archive(
                     archive = %next.display(),
                     skipped = later.len(),
                     skipped_archives = ?later,
-                    "[install] 前の書庫は入れ終えたが締めの知らせで口が閉じたので、まだ始めていない書庫を扱いません"
+                    "[install] 前の書庫の途中か締めで口が閉じたので、まだ始めていない書庫を扱いません"
                 );
             }
             (end, true)

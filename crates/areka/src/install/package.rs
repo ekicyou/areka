@@ -56,13 +56,17 @@ pub(super) fn run_package(
         archive: path,
         content: None,
     };
-    if let Some(terms) = terms
-        && !ask_terms(&top, &end.name, &terms, ports)?
-    {
-        announce::missed(ports, &Miss::Declined)?;
-        end.unhandled.extend(rest.map(|content| content.folder));
-        log_done(path, &end, false, false);
-        return Ok((ArchiveEnd::Declined, false));
+    if let Some(terms) = terms {
+        let told = match ask_terms(&top, &end.name, &terms, ports) {
+            Ok(true) => None,
+            Ok(false) => Some(announce::missed(ports, &Miss::Declined)),
+            Err(Closed) => Some(Err(Closed)),
+        };
+        if let Some(told) = told {
+            end.unhandled.extend(rest.map(|content| content.folder));
+            log_done(path, &end, told.is_err(), false);
+            return told.map(|()| (ArchiveEnd::Declined, false));
+        }
     }
 
     let mut closed = false;
@@ -102,7 +106,7 @@ pub(super) fn run_package(
     let clean = end.completion() == Completion::All && warning.is_none();
     log_done(path, &end, closed, clean);
     if let Some(warning) = warning
-        && !closed
+        && !(closed && ports.exit_started())
     {
         ports.warn_package(path, warning);
     }
@@ -168,3 +172,7 @@ pub(in crate::install) mod package_test_support;
 #[cfg(test)]
 #[path = "package_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "package_stop_tests.rs"]
+mod stop_tests;

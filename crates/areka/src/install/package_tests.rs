@@ -2,73 +2,21 @@
 //!
 //! 偽の口の上で本物の `areka-nar` を走らせ、入る物・イベント・終わり方・記録・警告を見る。
 
-use log_capture_kit::CapturedEvent;
 use sample_ghost_kit::{Corrupt, NarBuilder, install_txt};
 use tracing::Level;
 
 use super::package_test_support::{
-    PACKAGE_NAME, package_nar, with_balloon, with_content, with_ghost, with_shell,
+    PACKAGE_NAME, notices, one, package_nar, run, run_package, steps, with_balloon, with_content,
+    with_ghost, with_shell,
 };
-use crate::install::ends::{ArchiveEnd, Completion, PackageEnd};
+use crate::install::ends::{ArchiveEnd, Completion};
 use crate::install::judge::FailureWord;
 use crate::install::procedure::Raised;
 use crate::install::procedure::procedure_test_support::{
-    ARCHIVE, Call, FakePorts, joined, run_one, with_terms,
+    ARCHIVE, Call, FakePorts, joined, with_terms,
 };
 use crate::session_tests::events_named;
 use areka_session::alert::YesNo;
-
-fn run(ports: &mut FakePorts, nar: NarBuilder) -> (ArchiveEnd, Vec<CapturedEvent>) {
-    let (mut ends, events) = run_one(ports, nar);
-    assert_eq!(ends.len(), 1);
-    (ends.remove(0), events)
-}
-
-fn run_package(ports: &mut FakePorts, nar: NarBuilder) -> (PackageEnd, Vec<CapturedEvent>) {
-    match run(ports, nar) {
-        (ArchiveEnd::Package(end), events) => (end, events),
-        (end, _) => panic!("パッケージとして終わる: {end:?}"),
-    }
-}
-
-/// 口への呼び出しの種類（イベントは名前）を順に。
-fn steps(ports: &FakePorts) -> Vec<String> {
-    ports
-        .calls
-        .iter()
-        .map(|call| match call {
-            Call::Raise(id, _) => (*id).to_owned(),
-            Call::Facts => "facts".to_owned(),
-            Call::Ask(_) => "ask".to_owned(),
-            Call::Elsewhere(_) => "elsewhere".to_owned(),
-            Call::Overwrite(_) => "overwrite".to_owned(),
-            Call::Record(record) => format!("record {}", record.folder),
-            Call::Warn { .. } => "warn".to_owned(),
-            Call::BeginContent { folder, .. } => format!("begin {folder}"),
-            Call::ContentsDone => "done".to_owned(),
-            Call::WarnPackage { .. } => "warn_package".to_owned(),
-            Call::ExitStarted => "exit_started".to_owned(),
-        })
-        .collect()
-}
-
-/// パッケージの警告の本文を順に。
-fn notices(ports: &FakePorts) -> Vec<&str> {
-    ports
-        .calls
-        .iter()
-        .filter_map(|call| match call {
-            Call::WarnPackage { notice, .. } => Some(notice.body.as_str()),
-            _ => None,
-        })
-        .collect()
-}
-
-fn one<'a>(events: &'a [CapturedEvent], event: &str) -> &'a CapturedEvent {
-    let found = events_named(events, event);
-    assert_eq!(found.len(), 1, "{event} は 1 件: {found:?}");
-    found[0]
-}
 
 #[test]
 fn a_ghost_and_a_balloon_go_in_as_one_install() {

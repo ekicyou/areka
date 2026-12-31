@@ -23,7 +23,7 @@ use crate::session_tests::write_descript;
 use areka_session::alert::YesNo;
 
 /// 起動中のゴーストのフォルダ名。
-pub(super) const RUNNING: &str = "running";
+pub(in crate::install) const RUNNING: &str = "running";
 /// 起動中のゴーストの `sakura.name`。
 pub(super) const RUNNING_SAKURA: &str = "さくら";
 /// 起動中のゴーストの `install.accept` の 2 番目の名前。
@@ -68,6 +68,8 @@ pub(in crate::install) enum OverwriteScript {
 pub(in crate::install) struct FakePorts {
     pub root: TempPath,
     pub facts: Option<GhostFacts>,
+    /// 真なら、入れた後の記録を最後にゴーストが居なくなる（素性が None になる）。
+    pub gone_after_record: bool,
     /// イベントごとの応え（無ければ返事なし）。
     pub replies: HashMap<&'static str, Raised>,
     pub terms_answer: YesNo,
@@ -108,6 +110,7 @@ impl FakePorts {
         FakePorts {
             root,
             facts: Some(facts),
+            gone_after_record: false,
             replies: HashMap::new(),
             terms_answer: YesNo::Yes,
             during_terms: None,
@@ -228,6 +231,9 @@ impl InstallPorts for FakePorts {
 
     fn record(&mut self, record: InstalledRecord) {
         self.calls.push(Call::Record(record));
+        if self.gone_after_record {
+            self.facts = None;
+        }
     }
 
     fn warn_skipped(&mut self, title: &str, body: &str) {
@@ -249,6 +255,8 @@ impl InstallPorts for FakePorts {
     }
 
     fn warn_package(&mut self, archive: &Path, notice: PackageNotice) {
+        // 手続きの記録との前後を見るため、同じ列に印を残す。
+        tracing::info!(event = "fake_warn_package");
         self.calls.push(Call::WarnPackage {
             archive: archive.to_path_buf(),
             notice,
@@ -256,6 +264,7 @@ impl InstallPorts for FakePorts {
     }
 
     fn exit_started(&mut self) -> bool {
+        tracing::info!(event = "fake_exit_started");
         self.calls.push(Call::ExitStarted);
         self.exit_started
     }
@@ -282,7 +291,7 @@ pub(in crate::install) fn run_one(
 }
 
 /// 書庫を並べた依頼を偽の口で一周させ、記録ごと返す。
-pub(super) fn run_many(
+pub(in crate::install) fn run_many(
     ports: &mut FakePorts,
     builders: Vec<NarBuilder>,
 ) -> (Vec<super::ArchiveEnd>, Vec<CapturedEvent>) {
