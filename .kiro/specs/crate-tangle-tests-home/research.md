@@ -376,7 +376,7 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | `spine_conformance_support_tests.rs` | 9 | areka-session | `spine_tests/spine_conformance_support_tests.rs` | 支え `spine_conformance_support`・`spine_conformance_judge` を試す |
 | `spine_conformance_support_tests.rs` | 1 | areka-runtime | `spine_status_ledger_tests.rs` | `status_ledger_reads_choosing_where_references_cannot`。台本の SHIORI と kanade だけを使う |
 | `spine_many_scope_tests.rs` | 1 | areka-session | `spine_tests/spine_many_scope_tests.rs` | `SpineHarness`（`spine_three_scopes_…`） |
-| `spine_many_scope_tests.rs` | 1 | areka | `menu/mod_four_scope_tests.rs` | `menu` の結線（`spine_four_scopes_…`） |
+| `spine_many_scope_tests.rs` | 1 | areka | `menu/menu_four_scope_tests.rs` | `menu` の結線（`spine_four_scopes_…`） |
 | `assets.rs` | — | — | （消す） | 代わりの親 |
 | `assets_tests.rs` | 2 | areka | `main_scope_bind_assets_tests.rs` | 支え `scope_bind_fixture_test_support` の `png_image::encode_png` |
 | `balloon_visibility.rs` | — | — | （消す） | 代わりの親 |

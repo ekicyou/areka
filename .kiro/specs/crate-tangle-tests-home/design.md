@@ -98,7 +98,7 @@ graph TB
 3. 1 つのクレートだけが使うものは、そのクレートの `#[cfg(test)]` の下に置く（4.2）。
 4. ほかは、使うクレートのうち最も下のクレートの `test-support` に置く（4.1・4.3）。検体・記録の捕捉・一時フォルダが要るものは、道・預かり物・閉包で受け取る。
 
-4 の支えに検体や記録の捕捉を渡す関数は、使うクレートごとに `#[cfg(test)]` で書く。この関数は渡すことだけを行い、World の組み立て・判定・期待する値を持たない。組み立てと判定は `test-support` に 1 つだけ在るので、4.5 の写しに当たらない。
+4 の支えに検体や記録の捕捉を渡す関数は、使うクレートごとに `#[cfg(test)]` で書く。この関数は渡すことだけを行い、World の組み立て・判定・期待する値を持たない。組み立てと判定は `test-support` に 1 つだけ在るので、4.5 の写しに当たらない。`Emo2` の実装と別名 `SpineHarness` を areka-session と本体に 1 つずつ書くのも、渡すことだけを行うので同じ扱いとする。
 
 **テストの置き場の決め方**: 1.2〜1.7 をそのまま使う。ファイルごとの答えは `research.md` の 14 章にある。確かめて分かった主な点は次のとおり。
 
@@ -430,10 +430,12 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 - 確保を数える区間の錠は `alloc-count-kit` が実行ファイルごとに持つ。`alloc_idle` と `alloc_talk` は別の実行ファイルに分かれるが、互いの確保は前と同じく混ざらない。
 - 落ちの報告は、areka-session の `crash_report_tests.rs` と同じ形で本体にも 1 本置く。中身は areka-runtime の `crash_report_test_support` を指す。
 - 相対の道で開くファイルは `env!("CARGO_MANIFEST_DIR")` から作られている。移した先で深さが変わる `include_str!` の道だけを直す。
+- `alloc_idle_tests.rs` の `site_line` は、呼び出しの列から自分のクレートの仕掛けを `areka::_` の綴りで除く。移した先では `areka_session::_` に替える。変わるのは、失敗したときに出す文だけである。
+- 1 ファイル 1,000 行の目安に近いファイル（`transition_judge_tests.rs` 999 行・`switch_finish_tests.rs` 986 行・`transition_judge.rs` 982 行）は、直した後の行数を確かめる。超えるときはテーマで兄弟のファイルへ分け、例外表へは足さない。
 
 ### 本体の置き場
 
-- 試す部品のファイルが本体に在るテストは、その隣に置く。`cli/parse_boot_config_*`・`body_register_*`・`session_end_body_flow_tests.rs`・`shared_shell_users_memory_tests.rs`・`menu/mod_four_scope_tests.rs`・`mcp/check_script_judge_replay_tests.rs`・`main_*_tests.rs` が当たる。
+- 試す部品のファイルが本体に在るテストは、その隣に置く。`cli/parse_boot_config_*`・`body_register_*`・`session_end_body_flow_tests.rs`・`shared_shell_users_memory_tests.rs`・`menu/menu_four_scope_tests.rs`・`mcp/check_script_judge_replay_tests.rs`・`main_*_tests.rs` が当たる。
 - 本体の系を登録した World で切替・起動・読み直しを通すテストは、`body_switch_tests/` に置く。
 - 本体のソースか書き込みの口を調べるテストは、`body_rule_tests/` に置く。
 - 確保を数える 3 組は、`talk_alloc_tests/` に置く。
@@ -557,7 +559,8 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 | 7 | 使われない支えと依存の行を外し、`test-support` の物を `cfg(test)` へ戻す。`Cargo.lock` と `THIRD-PARTY-NOTICES.md` を作り直す | 機能だけの組み立て |
 | 8 | `limits.toml`・`tools/test-all.ps1`・文書・steering・コメントを直す。突き合わせと前後の報告を書く。着地の前に取り込んだ `main` の新しいテストを移す | 突き合わせ 0 件・`crate-survey gate` 0 件 |
 
-- 見張りの例外表と、台帳の道のうちテストが読むものは、ファイルを移した段で直す。段 8 まで残すと、間の段が赤になる。
+- 見張りの例外表と、台帳の道のうちテストが読むものは、ファイルを移した段で直す。段 8 まで残すと、間の段が赤になる。`transition_signoff_procedure_tests.rs` が文字列で持つ `src/placement_tests/…` の道は、段 2 で直す。
+- まだ組んで確かめていない種類の移動は、段の始めに 1 つずつ組む。段 4 は areka-placement の確保器、段 6 は `seated_frame_tests/`・`session_tests/` のテスト・分けるファイルが当たる。
 - 移すコミットでは `git mv` を使い、同じコミットの直しを `use` と宣言の行に限る。ファイルを分けるときは、行が多く残る側を `git mv` で移し、少ない側を新しいファイルにする（8.2）。
 - 段は積み重ねるだけで、1 本の spec・1 つの PR で着地する（8.3）。段の途中で止めるときは、その段のコミットを戻す。
 
