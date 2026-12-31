@@ -12,6 +12,7 @@
 //! - SSP 正典キー `vertical` の生文字列転記 4 形（単層／面別上書き層の後勝ち／未指定＝`None`
 //!   かつ宣言された `0` と区別／語彙外値素通し）。
 
+use super::model::{BalloonCursor, CursorColor};
 use super::parse::{parse, parse_str};
 use std::collections::BTreeMap;
 
@@ -916,4 +917,45 @@ fn existing_five_font_keys_unchanged_when_new_keys_are_present() {
         .with_font_shadow_raw(Default::default())
         .with_disable_font(Default::default());
     assert_eq!(stripped, before);
+}
+
+/// 非選択中の印の 10 キーは `cursor_notselect()` で読め、面別の層が後勝ちする。
+#[test]
+fn cursor_notselect_keys_are_read_and_overridden_by_the_image_layer() {
+    let descript = map(&[
+        ("cursor.notselect.style", "square"),
+        ("cursor.notselect.brush.color.r", "1"),
+        ("cursor.notselect.brush.color.g", "2"),
+        ("cursor.notselect.brush.color.b", "3"),
+        ("cursor.notselect.pen.color.r", "4"),
+        ("cursor.notselect.pen.color.g", "5"),
+        ("cursor.notselect.pen.color.b", "6"),
+        ("cursor.notselect.font.color.r", "7"),
+        ("cursor.notselect.font.color.g", "8"),
+        ("cursor.notselect.font.color.b", "9"),
+    ]);
+    let rgb = |r, g, b| CursorColor::new(Some(r), Some(g), Some(b));
+    let expected = |style: &str, brush_r| {
+        BalloonCursor::new(
+            Some(style.to_owned()),
+            rgb(brush_r, 2, 3),
+            rgb(4, 5, 6),
+            rgb(7, 8, 9),
+            None,
+        )
+    };
+
+    let base = parse(&descript, None);
+    assert_eq!(base.cursor_notselect(), &expected("square", 1));
+    assert_eq!(base.cursor(), &BalloonCursor::default());
+
+    let image = map(&[
+        ("cursor.notselect.style", "underline"),
+        ("cursor.notselect.brush.color.r", "10"),
+    ]);
+    let overridden = parse(&descript, Some(&image));
+    assert_eq!(overridden.cursor_notselect(), &expected("underline", 10));
+
+    let absent = parse_str("cursor.style,square\ncursor.brush.color.r,1\n", None);
+    assert_eq!(absent.cursor_notselect(), &BalloonCursor::default());
 }

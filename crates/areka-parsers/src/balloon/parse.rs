@@ -129,6 +129,7 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
     // `font.color.*` と同型に個別 u8 パースする（部分欠落は個別 None）。未モデル化サブキー
     // （cursor.shadowcolor.* / cursor.shadowstyle 等）は完全一致引きゆえ採らない。
     let cursor = BalloonCursor::new(
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.style_2c_5f62_72b6:1
         get_raw(merged, "cursor.style"),
         CursorColor::new(
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.brush.color.r_2c_6570_5024:1
@@ -139,8 +140,11 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
             get_scalar::<u8>(merged, &mut issues, "cursor.brush.color.b"),
         ),
         CursorColor::new(
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.pen.color.r_2c_6570_5024:1
             get_scalar::<u8>(merged, &mut issues, "cursor.pen.color.r"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.pen.color.g_2c_6570_5024:1
             get_scalar::<u8>(merged, &mut issues, "cursor.pen.color.g"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.pen.color.b_2c_6570_5024:1
             get_scalar::<u8>(merged, &mut issues, "cursor.pen.color.b"),
         ),
         CursorColor::new(
@@ -152,6 +156,37 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
             get_scalar::<u8>(merged, &mut issues, "cursor.font.color.b"),
         ),
         get_raw(merged, "cursor.blendmethod"),
+    );
+
+    // 非選択中の印には正典のブレンド方式キーが無い。
+    let cursor_notselect = BalloonCursor::new(
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.style_2c_5f62_72b6:1
+        get_raw(merged, "cursor.notselect.style"),
+        CursorColor::new(
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.brush.color.r_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.brush.color.r"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.brush.color.g_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.brush.color.g"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.brush.color.b_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.brush.color.b"),
+        ),
+        CursorColor::new(
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.pen.color.r_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.pen.color.r"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.pen.color.g_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.pen.color.g"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.pen.color.b_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.pen.color.b"),
+        ),
+        CursorColor::new(
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.font.color.r_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.font.color.r"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.font.color.g_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.font.color.g"),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#cursor.notselect.font.color.b_2c_6570_5024:1
+            get_scalar::<u8>(merged, &mut issues, "cursor.notselect.font.color.b"),
+        ),
+        None,
     );
 
     // 書体・影は生文字列のまま保つ（`get_scalar` で数値化すると語彙外の値・無効化の語 `none`・
@@ -218,6 +253,7 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
         budoux_newline,
     )
     .with_cursor(cursor)
+    .with_cursor_notselect(cursor_notselect)
     .with_windowposition_raw(windowposition_raw)
     .with_vertical_raw(vertical)
     .with_text_reveal_raw(text_reveal)

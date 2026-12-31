@@ -93,11 +93,14 @@ impl ActorTextState {
             self.items.truncate(end);
             self.glyph_styles.truncate(keep);
             self.reveal.times.truncate(keep);
+            self.reveal.on_time.truncate(keep);
             self.reveal.fades.truncate(keep);
             self.trim_spans(keep);
         }
         self.reveal.restart_at = keep;
-        self.reveal.on_time = false;
+        // 追記の時刻ちょうどの字は、追記より後ろの `\s` では動かない。
+        let kept_at = self.reveal.times.partition_point(|t| *t < at);
+        self.reveal.on_time[kept_at..].fill(false);
         self.anchor_end();
         self.push_seam(full, tail);
         cut

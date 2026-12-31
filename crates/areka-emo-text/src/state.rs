@@ -42,6 +42,7 @@ use areka_sakura::reveal::chunk_reveal_offsets;
 use dola::cue::{ActorKey, CueCommand, OriginNotice, TalkCue};
 use dola::{TimeDelta, TimePoint, TimeSpan};
 
+use crate::color::ChoiceMarkerOverride;
 use crate::inline_marker::{MARKER_GLYPH, is_marker_carrier};
 use crate::look::{StyleId, StyleTable};
 use crate::place::{PlaceKey, TextPlace};
@@ -280,8 +281,9 @@ pub struct RevealSchedule {
     fades: fades::GlyphFades,
     /// 追記が始まったときの字の数。次に足す字がこの序数なら、前の字との間隔を取らず塊の頭から現れる。
     restart_at: usize,
-    /// 最後の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽）。
-    on_time: bool,
+    /// グリフ i の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽・
+    /// `times` と同じ長さ）。
+    on_time: Vec<bool>,
 }
 
 impl RevealSchedule {
@@ -334,7 +336,8 @@ impl RevealSchedule {
             chunk_reveal_offsets(prev, duration, glyph_count).map(|offset| chunk_start + offset),
         );
         if let Some(&first) = self.times.get(head) {
-            self.on_time = duration > TimeSpan::ZERO && first == chunk_start;
+            let on_time = duration > TimeSpan::ZERO && first == chunk_start;
+            self.on_time.resize(self.times.len(), on_time);
         }
     }
 }
@@ -372,6 +375,8 @@ pub struct ChoiceSpan {
     pub references: Vec<String>,
     /// グリフ序数範囲（items のグリフ序数空間・空 `text` は空範囲）。
     pub glyph_range: core::ops::Range<usize>,
+    /// 足したときの、台本の印の上書き（アンカーは空）。
+    pub marker: ChoiceMarkerOverride,
 }
 
 /// actor 1 人分の表示テキスト状態（追記順の正本＋リビール時刻列＋押せる範囲の列）。
@@ -615,6 +620,7 @@ impl TextLayerState {
                     label: text.clone(),
                     references: references.clone(),
                     glyph_range: start..(start + glyph_count),
+                    marker: state.current_look().marker,
                 });
             }
             CueCommand::Cursor { x, y } => {

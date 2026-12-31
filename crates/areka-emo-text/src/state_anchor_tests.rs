@@ -34,6 +34,7 @@ fn anchor(ordinal: usize, id: &str, label: &str, range: core::ops::Range<usize>)
         label: label.to_owned(),
         references: Vec::new(),
         glyph_range: range,
+        marker: Default::default(),
     }
 }
 
@@ -129,6 +130,7 @@ fn anchor_wrapping_a_choice_includes_the_choice_text() {
                 label: "はい".to_owned(),
                 references: Vec::new(),
                 glyph_range: 1..3,
+                marker: Default::default(),
             },
         ]
     );

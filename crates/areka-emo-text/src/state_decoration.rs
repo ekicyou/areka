@@ -42,7 +42,7 @@
 //!
 //! 記録は「キーと値」ごとに 1 台詞 1 度（`warned` の集合）。集合の要素は
 //! **（記録の種別, キー, 値の列）**の 3 つ組で、台本作者の書いた文字列を 1 本の綴りへ一度も繋げない。
-//! 種別が違えばキーと値が同じでも別の 1 件に数え（[`RECORD_FONT_ARG`]・[`RECORD_SCRIPT_APPEND`]）、
+//! 種別が違えばキーと値が同じでも別の 1 件に数え（[`RECORD_FONT_ARG`]・[`RECORD_SCRIPT_APPEND`]・[`RECORD_MARKER_METHOD`]）、
 //! キーと値は別々の欄に入るので `\f[a=b,c]` と `\f[a,b=c]` が同じ鍵へ潰れることはなく、
 //! 値も列のまま持つので `\f[bold,"x,y"]`（値 1 個）と `\f[bold,x,y]`（値 2 個）も別の 1 件に数える
 //! （引用符が守るカンマは `areka-parsers` の `lexer_tests.rs::quoted_and_unquoted_args_mixed` が固定している）。
@@ -57,6 +57,7 @@ use areka_emo_compose::{BoxName, FontFollow};
 use areka_sakura::contract::FONT_TAG_CARRIER;
 use dola::cue::ActorKey;
 
+use crate::color::{ChoiceMarkerOverride, REASON_METHOD_NEEDS_BACKGROUND};
 use crate::look::{LookLayers, Note, Script, StyleId, StyleTable, TextLook, apply_font_tag};
 use crate::place::{PlaceKey, TextPlace};
 
@@ -72,6 +73,8 @@ use super::{ActorTextState, TextLayerState};
 const RECORD_FONT_ARG: u8 = 0;
 /// 記録の種別——上下付きが有効なまま文字を追記した側（[`ActorTextState::warn_script_once`]）。
 const RECORD_SCRIPT_APPEND: u8 = 1;
+/// 記録の種別——印の描画方法を縮退させた側（[`ActorTextState::warn_marker_method_once`]）。
+const RECORD_MARKER_METHOD: u8 = 2;
 
 /// いま土台にしている層——一括の戻しの行き先（[`Decoration::base`]）。
 ///
@@ -145,7 +148,7 @@ pub struct Decoration {
     unowned: BTreeMap<String, Vec<String>>,
     /// 記録済みの（種別, キー, 値の列）（同じ指定の警告を 1 台詞に 1 度へ抑えるための集合）。
     ///
-    /// 種別は [`RECORD_FONT_ARG`]／[`RECORD_SCRIPT_APPEND`] で、2 種類の記録に互いに素な
+    /// 種別は [`RECORD_FONT_ARG`]／[`RECORD_SCRIPT_APPEND`]／[`RECORD_MARKER_METHOD`] で、3 種類の記録に互いに素な
     /// 鍵空間を与える。キーと値も繋げず別々の欄に置き、値は列のまま持つ——区切り文字で 1 本の綴りへ
     /// 潰すと別々の指定が同じ鍵になって片方が無記録で消える（キーと値を `=` で繋ぐと
     /// `\f[a=b,c]` と `\f[a,b=c]`、値の列を `,` で繋ぐと `\f[bold,"x,y"]` と `\f[bold,x,y]`）。
@@ -310,11 +313,15 @@ impl Decoration {
 }
 
 impl Decoration {
-    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。
+    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。選択肢の印の上書きは字に効かないので空にする
+    /// ——残すと、印の指定だけで字が「既定と違う見た目」になる。
     pub(super) fn look_to_push(&self, anchor_open: bool) -> Cow<'_, TextLook> {
         let mut look = Cow::Borrowed(&self.current);
         if anchor_open {
             look.to_mut().underline = true;
+        }
+        if look.marker != ChoiceMarkerOverride::default() {
+            look.to_mut().marker = ChoiceMarkerOverride::default();
         }
         look
     }
@@ -506,11 +513,14 @@ impl ActorTextState {
             Ok(Some(Note::AnchorColorAsDefault)) => {
                 self.warn_once(
                     actor,
-                    "color",
+                    tokens[0],
                     &tokens[1..],
                     "アンカーの色定義がまだ無い——default と同じ色を適用した",
                     quiet,
                 );
+            }
+            Ok(Some(Note::MarkerMethodFallback)) => {
+                self.warn_marker_method_once(actor, tokens[0], &tokens[1..], quiet);
             }
             Err(issue) => {
                 // 鍵はトークンの列から作る（`FontTagIssue::value` は連結済みの綴りで、鍵にすると
@@ -544,6 +554,27 @@ impl ActorTextState {
             && !quiet
         {
             tracing::warn!(actor = %actor, key, value = text, reason, "\\f の指定を適用できない——当該項目は変えずに再生を続ける");
+        }
+    }
+
+    /// 印の描画方法を縮退させたことを、同じ（キー, 値の列）では 1 台詞に 1 度だけ残す。
+    ///
+    /// 指定は効いているので、[`ActorTextState::warn_once`] の「適用できない」とは文面も種別も分ける。
+    fn warn_marker_method_once(
+        &mut self,
+        actor: &ActorKey,
+        key: &str,
+        values: &[&str],
+        quiet: bool,
+    ) {
+        let owned = values.iter().map(|value| (*value).to_owned()).collect();
+        if self
+            .decor
+            .warned
+            .insert((RECORD_MARKER_METHOD, key.to_owned(), owned))
+            && !quiet
+        {
+            tracing::warn!(actor = %actor, key, value = values.join(","), reason = REASON_METHOD_NEEDS_BACKGROUND, "選択肢の印の描画方法を縮退した——none と同じに塗る");
         }
     }
 
