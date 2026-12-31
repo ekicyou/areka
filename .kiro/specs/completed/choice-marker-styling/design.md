@@ -8,7 +8,7 @@
 
 **Impact**: 今の文字の層は、マウスの乗った選択肢だけに、塗りの色と文字の色の 2 色を 1 行に 1 組だけ持つ。これを、選択肢ごとの「塗り・枠・下線・文字の色」の 4 つに置き換える。定義の値は今と同じく描くときに重ね、台本の値は選択肢を足すときに写す。
 
-関数と型の名前と行数は `46cb3a5` の版で確かめた。ビルドとテストは Windows でしか動かないので、本書の Rust の型は組み立てて確かめていない。
+関数と型の名前と行数は `51b6da6e5` の版で確かめ直した（初めの版は `46cb3a5`）。本書の Rust の型は組み立てて確かめていない。
 
 ### Goals
 
@@ -45,7 +45,7 @@
 - `areka-parsers` の `BalloonCursor`・`CursorColor`・`BalloonModel`。
 - `\f` の色の読み方（`parse_color`）、戻す操作（`reset_look_to`）、箱への写し（`take_script`・`replay`）、記録済みの集合（`warned`）。
 - 下線の道（`collect_underlines`・`stroke_rect`・`pull_inside_at`・`pull_window`・`stroke_overhang`）。
-- 新しいクレートへの依存は足さない。`areka-emo-text/src` に新しいファイルを足さない。
+- 新しいクレートへの依存は足さない。`areka-emo-text/src` に本番の新しいファイルを足さない。
 
 ### Revalidation Triggers
 
@@ -67,7 +67,7 @@
 守る決まりは 4 つある。
 
 - 純粋層（`color.rs`・`look.rs`・`state*.rs`・`canvas.rs`・`choice.rs`）は `windows` 系に依存しない（`lib.rs` のテストが見張る）。
-- 1 ファイルは 1,000 行まで。今は `look.rs` が 983 行、`actor_present.rs` が 962 行。
+- 1 ファイルは 1,000 行まで。今は `look.rs` が 983 行、`actor_present.rs` が 932 行。
 - 配置の覚え（`FrameKey`）は選択肢の数などを数で比べる。選択肢の中身が後から変わると、鍵を足さない限り描き直されない。
 - 行の記録の鍵（`LineKey`）は `ResidentContent` を丸ごと比べる。
 
@@ -95,8 +95,8 @@ graph TB
 | 事柄 | 決め | 理由 |
 |---|---|---|
 | 実行時の値の置き場 | `TextLook` に欄 `marker` を足す | 戻す操作と箱への写しが `TextLook` を丸ごと扱うので、3 か所を直さずに一緒に動く。`TextLook` の注記も、選択肢の印をここへ足すと書いている |
-| 字の番号への影響 | `push_current_style` が、`marker` を空にした写しで番号を引く | 印の指定だけで字が「既定と違う見た目」になると、装飾の無い行の道から外れ、要件 2.8 を守れない |
-| 選択肢ごとの値の置き場 | `ChoiceSpan` に上書きだけを写す | `\c`・`\C`・済みの扱いに付いていく。数で比べる鍵のままで足りる。後に書いた `\f` が先の選択肢を変えない（要件 1.7） |
+| 字の番号への影響 | `look_to_push`（今から足す字の見た目を作る関数）が、`marker` を空にした写しを返す | 印の指定だけで字が「既定と違う見た目」になると、装飾の無い行の道から外れ、要件 2.8 を守れない。字を別の場所へ移す `state_reroute.rs` の `take_rest` も、同じ関数の答えを表の見た目と比べるので、番号を引く所だけで空にすると食い違う |
+| 選択肢ごとの値の置き場 | `ChoiceSpan` に上書きだけを写す | `\c`・`\C`・済みの扱いに付いていく。数で比べる鍵のままで足りる。後に書いた `\f` が先の選択肢を変えない（要件 1.7）。字と一緒に別の場所へ移るときの扱いは「状態と写し」に書く |
 | 定義の値を重ねる時 | 配置を作り直すとき（`choice_paints`） | バルーンが替わったとき、指定の無い項目だけが新しい定義の値になる（要件 1.9） |
 | 描く結果の持ち方 | `ChoiceRowSegment` に `ChoicePaint` を持たせ、`hovered` と `highlight` を消す | 同じ意味の欄を 2 つ持たない。途中の字の道も同じ値を読む |
 | 型の置き場 | `color.rs`（370 行 → 約 620 行） | 5 項目のうち 3 つは色、描画方法は塗りの色の計算で、正典も形状と色を同じ注で決めている。`choice.rs` に置くと `look.rs` → `choice.rs` → `state.rs` → `look.rs` の輪ができる。新しいファイルは、1 ウェーブに 1 本の席を使うので足さない |
@@ -111,29 +111,30 @@ graph TB
 
 ## File Structure Plan
 
-新しいソースファイルは無い。テストのファイルを 1 本だけ `tests/` に足す（`lib.rs` の一覧は `src/` だけを読むので、直さなくてよい）。
+新しいソースファイルは無い。テストのファイルを 3 本足す。`tests/` の 1 本は、`lib.rs` の一覧に載せない（一覧は `src/` だけを読む）。`src/` の 2 本（`viewbox_draw_marker_underline_tests.rs`・`actor_choice_marker_tests.rs`）は、今のテストのファイルに収まらないため足し、`lib.rs` の一覧に載せる。
 
 ### Modified Files（ソース）
 
 | ファイル | 今の行 | 見込み | 変えること |
 |---|---:|---:|---|
-| `crates/areka-parsers/src/balloon/model.rs` | 828 | 855 | `BalloonModel` に `cursor_notselect: BalloonCursor` と `with_cursor_notselect`・`cursor_notselect()` を足す。`pen_color` の説明の「描画は参照しない」を直す |
-| `crates/areka-parsers/src/balloon/parse.rs` | 259 | 295 | `cursor.notselect.*` の 10 個のキーを読む |
+| `crates/areka-parsers/src/balloon/model.rs` | 862 | 889 | `BalloonModel` に `cursor_notselect: BalloonCursor` と `with_cursor_notselect`・`cursor_notselect()` を足す。`pen_color` の説明の「描画は参照しない」を直す |
+| `crates/areka-parsers/src/balloon/parse.rs` | 264 | 300 | `cursor.notselect.*` の 10 個のキーを読む |
 | `crates/areka-emo-text/src/color.rs` | 370 | 620 | 印の値の型・名前の表・上書きの解釈・重ね（`MarkerDef::paint`）。色の語の解決（`ColorSpec::resolve`）。理由の定数 `REASON_VALUE_COUNT` を `look.rs` から移す（`look.rs` が引く向きにする） |
 | `crates/areka-emo-text/src/look.rs` | 983 | 990 以下 | `TextLook.marker`・`LookLayers.cursor_text` の型・`cursor*` の振り分け・`Note::MarkerMethodFallback`。`UNOWNED_KEYS` から 12 個を外す |
-| `crates/areka-emo-text/src/state.rs` | 797 | 802 | `ChoiceSpan.marker` と、`Choice` の適用での写し |
+| `crates/areka-emo-text/src/state.rs` | 806 | 811 | `ChoiceSpan.marker` と、`Choice` の適用での写し |
 | `crates/areka-emo-text/src/state_anchor.rs` | 118 | 119 | アンカーの空の上書き |
-| `crates/areka-emo-text/src/state_decoration.rs` | 751 | 785 | 番号を引く前に `marker` を空にする。描画方法の縮退の記録。アンカーの色の語の記録のキーを `tokens[0]` にする |
+| `crates/areka-emo-text/src/state_reroute.rs` | 150 | 157 | 移る選択肢の上書きを、字と同じ決まりで移った先に合わせる |
+| `crates/areka-emo-text/src/state_decoration.rs` | 771 | 805 | `look_to_push` が `marker` を空にする。描画方法の縮退の記録。アンカーの色の語の記録のキーを `tokens[0]` にする |
 | `crates/areka-emo-text/src/canvas.rs` | 614 | 605 | `ChoiceRowSegment.paint`。`HighlightPaint`・`hovered`・`highlight` を消す |
-| `crates/areka-emo-text/src/choice.rs` | 791 | 790 | `ResolvedChoiceStyle` を定義の値の 2 つ組に替える。`choice_paints`・`cursor_fallbacks`。`decorate_canvas` の引数 |
+| `crates/areka-emo-text/src/choice.rs` | 794 | 793 | `ResolvedChoiceStyle` を定義の値の 2 つ組に替える。`choice_paints`・`cursor_fallbacks`。`decorate_canvas` の引数 |
 | `crates/areka-emo-text/src/draw.rs` | 518 | 520 | `cursor_text` を選択中と非選択中の組で渡す |
-| `crates/areka-emo-text/src/actor_decoration.rs` | 360 | 345 | `resolve_with_background` の引数。警告を 1 つの形にまとめる |
-| `crates/areka-emo-text/src/actor_attach.rs`・`actor_box.rs` | 430・582 | 同じ | `cursor_fallbacks` の呼び出し |
-| `crates/areka-emo-text/src/actor_present.rs` | 962 | 966 | `choice_paints` の呼び出し |
-| `crates/areka-emo-text/src/viewbox_draw_decoration.rs` | 397 | 475 | 行の中の印の区間（`marker_ranges`）と、作者の下線から印の分を除く計算 |
-| `crates/areka-emo-text/src/viewbox_draw_render.rs` | 756 | 800 | 帯と枠の矩形・文字の色・印の下線 |
-| `crates/areka-emo-text/src/viewbox_draw_record.rs` | 496 | 500 | 帯と下線を描く所・寄せの鍵 |
-| `crates/areka-emo-text/src/viewbox_draw_fade.rs` | 749 | 755 | 選択肢ごとの文字の色・印の下線 |
+| `crates/areka-emo-text/src/actor_decoration.rs` | 364 | 349 | `resolve_with_background` の引数。警告を 1 つの形にまとめる |
+| `crates/areka-emo-text/src/actor_attach.rs`・`actor_box.rs` | 439・706 | 同じ | `cursor_fallbacks` の呼び出し |
+| `crates/areka-emo-text/src/actor_present.rs` | 932 | 936 | `choice_paints` の呼び出し |
+| `crates/areka-emo-text/src/viewbox_draw_decoration.rs` | 401 | 479 | 行の中の印の区間（`marker_ranges`）と、作者の下線から印の分を除く計算 |
+| `crates/areka-emo-text/src/viewbox_draw_render.rs` | 780 | 824 | 帯と枠の矩形・文字の色・印の下線・`needs_exact` の判定 |
+| `crates/areka-emo-text/src/viewbox_draw_record.rs` | 609 | 615 | 帯と下線を描く所・寄せの鍵・字の絵の使い回しへ渡す矩形（`reuse`） |
+| `crates/areka-emo-text/src/viewbox_draw_fade.rs` | 767 | 773 | 選択肢ごとの文字の色・印の下線 |
 | `crates/areka-emo-text/src/draw_line_store.rs` | 274 | 330 | 印の下線の矩形とはみ出しの覚え |
 
 `look.rs` の見込みの内訳: 減るのは `UNOWNED_KEYS` の 12 行と `apply_color` の約 12 行、増えるのは欄・`Hash`・既定で 5 行、振り分けで 10 行、`LookLayers::words` で 9 行、`Note` で 3 行、型の替わりで 3 行。995 行を超えそうなら、`UNOWNED_KEYS` と `is_unowned` を `balloon_overrides.rs`（`look.rs` の補助で、同じ一覧を注記で参照している）へ移す。
@@ -144,13 +145,14 @@ graph TB
 |---|---:|---|
 | `crates/areka-emo-text/tests/choice_marker_pixels_test.rs`（新規） | — | 変更の前と後の画素の書き出しと比べ |
 | `crates/areka-emo-text/tests/fixtures/emo2-choice/descript-cursor.txt`・`tests/line_pitch_readback_test.rs`・`src/actor_test_support.rs` | — | 線の色を塗りの色と同じにする |
-| `crates/areka-emo-text/tests/support/mod.rs` | 707 | `Band` に枠の太さの欄を足す |
+| `crates/areka-emo-text/tests/support/mod.rs` | 708 | `Band` に枠の太さの欄を足す |
 | `crates/areka-emo-text/src/color_tests.rs` | 423 | 名前の表・上書きの解釈・重ね |
 | `crates/areka-emo-text/src/choice_style_resolve_tests.rs` | 270 | 定義の値・縮退の値 |
 | `crates/areka-emo-text/src/choice_decorate_tests.rs` | 716 | `choice_paints` と選択肢ごとの印 |
 | `crates/areka-emo-text/src/viewbox_draw_choice_hover_tests.rs` | 414 | 枠と下線の画素 |
 | `crates/areka-emo-text/src/viewbox_draw_fade_tests.rs` | 935 | 今の表の `HOVER` を新しい形へ直し、組を 1 つだけ足す |
 | `look_font_tag_tests.rs`・`look_font_tag_value_tests.rs`・`state_decoration_tests.rs`・`state_decoration_carry_tests.rs`・`state_decoration_reset_tests.rs`・`actor_decoration_tests.rs`・`actor_box_sync_tests.rs` | — | キーの母数（31 → 19）・色の語・戻す操作・箱への写し・記録の腕の数・警告の文面 |
+| `crates/areka-emo-text/src/actor_parallel_split_tests.rs` | 639 | 流れの `\s` で移る字と選択肢を、本文に `\s` を書いた台本と比べる（`\f[cursor*]` つきの場面を足す） |
 | `tests/choice_fixture_test.rs`・`tests/emo2_fixture_e2e_test.rs`・`tests/staysee_balloon_fixture/script.rs` | — | `ResolvedChoiceStyle` の期待値 |
 | `crates/areka-parsers/src/balloon/model_tests.rs`・`parse_tests.rs` | 752・919 | 読み取り。`parse_tests.rs` は残り 81 行なので、表 1 つで 10 個のキーを確かめる |
 
@@ -295,7 +297,7 @@ pub enum MarkerFont {
     /// その文字の元の色のまま。
     Original,
     Fixed(Rgb),
-    /// 矩形を塗るときだけこの色（反転の印と、文字の色が書かれていない選択中の印）。塗らないときは元の色のまま。
+    /// 矩形を塗るときだけこの色（反転の印）。塗らないときは元の色のまま。
     OnFill(Rgb),
 }
 
@@ -305,8 +307,7 @@ pub struct MarkerDef {
     pub shape: MarkerShape,
     pub brush: Rgb,
     pub font: MarkerFont,
-    /// 書かれていない成分は、定義の文字の色（`text_or(元の色)`）の同じ成分。
-    pub pen: [Option<u8>; 3],
+    pub pen: Rgb,
     pub method: MarkerMethod,
 }
 
@@ -321,9 +322,9 @@ pub struct ChoicePaint {
 }
 
 impl MarkerDef {
-    /// 上書きを重ねて描く結果を決める。`original` はその選択肢の文字の元の色。
-    pub fn paint(&self, over: &MarkerOverride, original: Rgb) -> ChoicePaint;
-    /// 定義の値だけで描いたときの文字の色。`Original` と、定義の値で塗らない `OnFill` は `plain`。
+    /// 上書きを重ねて描く結果を決める。
+    pub fn paint(&self, over: &MarkerOverride) -> ChoicePaint;
+    /// 定義の値だけで描いたときの文字の色。`Original` は `plain`。
     pub fn text_or(&self, plain: Rgb) -> Rgb;
 }
 ```
@@ -331,7 +332,7 @@ impl MarkerDef {
 `MarkerDef::paint` の決まり:
 
 1. `shape`・`brush`・`method` は、上書きが在ればそれ、無ければ定義の値。
-2. `pen` は、上書きが在ればそれ。無ければ定義の値で、欠けた成分は**定義の**文字の色（`text_or(original)`）から取る（上書きした文字の色・形状・描画方法は使わない・要件 1.1）。
+2. `pen` も同じ。書かれていない線の色は `ResolvedChoiceStyle::resolve` が定義の値だけで決めておくので、上書きした塗りや文字の色は影響しない（要件 1.1）。
 3. `fill` は、形状に矩形が在るときだけ `method.fill(brush)`。
 4. `frame` は、形状に矩形が在り、`fill` が `Some(pen)` でないときだけ `Some(pen)`。塗らないとき（`nop`）は枠を描く。
 5. `underline` は、形状に下線が在るときだけ `Some(pen)`。
@@ -368,11 +369,12 @@ pub struct ChoiceSpan { /* 今の欄 */ pub marker: ChoiceMarkerOverride }
 ```
 
 - `CueCommand::Choice` の適用は、`decor.current.marker` を `ChoiceSpan.marker` へ写す。`anchor_begin` は空を入れる（要件 6.2）。
-- `push_current_style` は、`marker` が空でなければ写しの `marker` を空にしてから `intern` へ渡す。装飾の表には印の値が入らない。
+- `look_to_push` は、`marker` が空でなければ写しの `marker` を空にして返す。番号を引く `intern_current_look` と、移る字の見た目を比べる `take_rest` の両方がこの答えを使うので、装飾の表には印の値が入らず、比べも食い違わない。
+- **流れの `\s` で選択肢が別の場所へ移るとき**（`state_reroute.rs` の `take_spans`）: 移る選択肢（`SpanKind::Choice` だけ）の `marker` が、移る前の場所の今の上書きと同じ値なら、移った先の場所の今の上書きに替える。違う値なら保つ。字の見た目の決まりと同じで、本文に `\s` を書いた台本と結果がそろう（要件 1.8）。アンカーは空のまま移す（要件 6.2）。`place_span` が前に残した範囲へつなぐときは、残した側の値を使い、`marker` をつなぐ条件に入れない。選択肢をつなぐのは、同じ選択肢の切れ端どうしのときだけである（表示文が同じ・残した範囲が空でない・長さの和が表示文の字の数以下）。ID と引数が同じ別の選択肢は、隣り合っても 2 つのまま保つ。
 - `Note::MarkerMethodFallback` の腕は、新しい種別 `RECORD_MARKER_METHOD`（値 2）で `warned` を引き、専用の文面で警告する。今の `warn_once` の文面は「適用できない」なので使わない。
 - `Note::AnchorColorAsDefault` の腕は、固定の `"color"` の代わりに `tokens[0]` をキーにする。`\f[color,…]` の記録は変わらない。
 
-不変条件: `ChoiceSpan.marker` は足した後に変わらない。だから `FrameKey` に欄を足さなくてよい。
+不変条件: `ChoiceSpan.marker` は、流れの `\s` で別の場所へ移るときのほかは、足した後に変わらない。移るときは `cuts`（字を切った回数）が進む。だから `FrameKey` に欄を足さなくてよい。
 
 #### 定義の値の解決（`choice.rs`）
 
@@ -388,8 +390,8 @@ impl ResolvedChoiceStyle {
 }
 
 /// 選択肢の列と 1:1 の描く結果。
-pub fn choice_paints(spans: &[ChoiceSpan], hover: Option<usize>, style: &ResolvedChoiceStyle,
-    looks: &GlyphStyles<'_>) -> Vec<ChoicePaint>;
+pub fn choice_paints(spans: &[ChoiceSpan], hover: Option<usize>, style: &ResolvedChoiceStyle)
+    -> Vec<ChoicePaint>;
 
 pub fn decorate_canvas(canvas: ContentCanvas, segments: &[LineChoiceSegment],
     paints: &[ChoicePaint], region: &TextRegion, mode: WritingMode, bands: &[LineBand])
@@ -408,18 +410,18 @@ pub(crate) fn cursor_fallbacks(model: &BalloonModel) -> Vec<CursorFallback>;
 選択中の定義の値:
 
 - 選択中の `cursor.*` が 1 つも無ければ反転の印: `Square`・塗り＝`font_color`・線＝`font_color`・文字＝`OnFill(補色)`・`Plain`。`cursor.notselect.*` の有無は見ない。
-- 1 つでも在れば、形状の既定は `Square`、塗りの欠けた成分は 0。文字は、色が 1 成分でも在れば `Fixed`（欠けた成分は 0）、1 つも無ければ `OnFill(0,0,0)`。塗るかどうかは `paint` が、上書きを重ねた後の形状と描画方法で決める（要件の決め 11）。
+- 1 つでも在れば、形状の既定は `Square`、塗りの欠けた成分は 127,127,0 の同じ成分、描画方法の既定は `Plain`（記録なし）。文字は、色が 1 成分でも在れば `Fixed`（欠けた成分は `font_color` の同じ成分）、1 つも無ければ `Original`（要件の決め 11）。線の欠けた成分は、`cursor.font.color.*` の同じ成分が書かれていればそれ、無ければ決まった塗りの同じ成分。
 
 非選択中の定義の値:
 
-- 形状の既定は `None`、塗りの欠けた成分は 0、描画方法はいつも `Plain`（正典に項目が無い）。
-- 文字は、色が 1 成分でも在れば `Fixed`、1 つも無ければ `Original`。
+- 形状の既定は `None`、塗りと線の欠けた成分は `font_color` の同じ成分、描画方法はいつも `Plain`（正典に項目が無い）。
+- 文字は、色が 1 成分でも在れば `Fixed`（欠けた成分は `font_color` の同じ成分）、1 つも無ければ `Original`。
 
 `choice_paints` の決まり:
 
-- `hover` が自分の番号なら `style.selected.paint(&span.marker.selected, 元の色)`。種類は問わない（要件 6.1）。`hover` は、済んだ選択肢を除いた後の値を受け取る（今の `frame_key` のまま・要件 3.13）。
+- `hover` が自分の番号なら `style.selected.paint(&span.marker.selected)`。種類は問わない（要件 6.1）。`hover` は、済んだ選択肢を除いた後の値を受け取る（今の `frame_key` のまま・要件 3.13）。
 - それ以外の選択肢は `style.not_selected.paint(…)`、それ以外のアンカーは `ChoicePaint::default()`（要件 6.3）。
-- **元の色**は、範囲の先頭の字の見た目の色（`looks.look_of(glyph_range.start).color`）。`\q` の字は 1 回の追記で同じ見た目になるので 1 色に決まる。字ごとに色の違う範囲（アンカーと、これからの `\__q`）でも、線の色は先頭の字の色 1 つにする。文字の側は `text: None` なので、字ごとの色が残る。
+- `ChoicePaint.text` が `None` なら、字ごとの元の色が残る。字の見た目は引かない。
 
 `draw.rs` の `resolve_with_background` は、`cursor_text` を `ResolvedChoiceStyle::cursor_text(color)` から取る。定義の値で塗らないバルーンでは、普通の文字の既定の色になる（要件 5.4・5.5）。
 
@@ -441,6 +443,7 @@ pub(crate) fn without_marked(ranges: &[DWRITE_TEXT_RANGE], cut: &[(DWRITE_TEXT_R
 ```
 
 - 字が区間に入るかは、今の `segment_text_range` と同じく字の中央で決める。`segment_text_range` は、この関数が置き換えて消す。
+- 長さ 0 の字（折り返しで消した空白）は飛ばす。DirectWrite に長さ 0 の範囲を渡さない。
 - 字ごとに、列の後ろの選択肢の `Some` を採る。色が同じで隣り合う字は 1 つの区間にまとめる。
 - **重なりの決め（アンカーが選択肢を包むとき）**: 列の順に重ね、後ろが上になる。アンカーは範囲が開いたときに列へ入るので、包む側が先に描かれ、中の選択肢の印がその上に載る。中の選択肢の `None` の項目は、アンカーの値を隠さない。下線はどの字にも 1 本だけになる（要件 3.6・6.4）。
 
@@ -473,6 +476,8 @@ fn frame_rects(outer: RectF) -> [RectF; 4];
 - 文字の色は `MarkerRanges.text` の順に `SetDrawingEffect` を呼ぶ。全域の解除と装飾の色を先に焼く順は変えない。
 - 下線は 2 回に分けて集める。作者の下線は `without_marked(line.underlines, …)`、印の下線は `MarkerRanges.underlines` の区間ごとに `collect_underlines` を呼び、`pen` を付ける。位置と太さは同じ関数から出るので、`\f[underline,1]` と一致する（要件 3.5）。面の内側への寄せも同じ式を通す。
 - `bake_tile` と `bake_fade_tile` は `bands` を順に塗る。下線の筆は `pen` → `effect` → 既定の文字の筆の順に選ぶ。
+- `needs_exact`（行の絵を寸ちょうどで借りるかの判定）は、`bands` か `strokes` が空でなければ真にする。枠と印の下線もこの 2 つの欄に入るので、縁の画素が絵の寸で変わらない。
+- `ViewboxExecutor::reuse` は、`bands` の矩形を枠も含めて全部 `Reuse::new` へ渡す。塗らない枠だけの印でも、覚えた字の絵を枠の上へ重ねてよいかを正しく判定できる。
 - 印の無い行と、全部 `None` の行では、筆も矩形も下線も作らない（要件 2.8）。
 
 #### 下線の覚え（`draw_line_store.rs`）
@@ -503,7 +508,7 @@ impl LineLayoutStore {
 - `mark_fading` は `marker_ranges(…).text` を引いて、字ごとの色を決める。
 - `ReplacedEffect::Hover` を `ReplacedEffect::Marker([u32; 4])`（色のビット）に替える。同じ濃さの字でも、色の違う 2 つの選択肢の字は別の見分けの筆になる。
 - `hover_text_id` を、色ごとの筆の同一性の列（`Vec<(IUnknown, [u32; 4])>`）を返す関数に替え、`line_pieces` がそれを引く。
-- **濃さの決め**: 矩形と枠は、今の帯と同じくはじめから不透明に描く。下線は、作者の下線と同じく、その下の字の濃さと動きに従う。`LineStroke.effect` で字の見分けの筆を引き、塗る筆だけを `pen` にする。まだ見えていない字の所には、今の `annotate_lines` のとおり印を描かない（要件 3.11）。
+- **濃さの決め**: 矩形と枠は、その選択肢の字と同じ濃さで描くが、字の動き（位置と傾き）には従わない。選択中と非選択中で決まりを分けない。1 つの区間の字の濃さがそろわないときは、最も濃い字に合わせる。矩形と枠は字より下に重ねる。濃さだけが変わるフレームでは、絵を焼き直さない。下線は、作者の下線と同じく、その下の字の濃さと動きに従う。`LineStroke.effect` で字の見分けの筆を引き、塗る筆だけを `pen` にする。まだ見えていない字の所には、今の `annotate_lines` のとおり印を描かない（要件 3.11）。
 - **継ぎ目の決め**: 今の `round_seams` は、見分けの筆が違い、差す前の効果が同じ 2 片を「1 本だった線」とみなして端を丸める。線の色が字の色と別になるので、次の 3 つを足す。
   - `LinePiece` に `pen: Option<[u32; 4]>`（印の線の色のビット。作者の線は `None`）を足し、`round_seams` は `pen` も同じ 2 片だけをつなぐ。色の違う印の下線どうしと、作者の下線と印の下線は、つながない。
   - `line_pieces` は、差す前の効果（`before`）の色を、塗る筆からでなく、区間の効果の筆（`LineStroke.effect`）から読む。見えている字の片と途中の字の片が同じ値になる。
@@ -546,7 +551,7 @@ pub(super) fn warn_cursor_fallback(balloon: &str, now: &[CursorFallback],
 | 定義の色が数でない | 書かれていない成分とみなす | 今の読み手が残す（`get_scalar`） |
 | 筆・下線の幾何・効果の設定の失敗 | そのフレームを見送り、行の覚えを捨てる | 今の `device_err` と `forget` の道 |
 
-panic する道は足さない。`looks.look_of` は範囲の外で既定の見た目を返すので、空の範囲（`text` が空の選択肢）でも落ちない。
+panic する道は足さない。`choice_paints` は字の範囲を引かないので、空の範囲（`text` が空の選択肢）でも落ちない。
 
 ## Testing Strategy
 
@@ -561,16 +566,17 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 
 場面は、反転の印・線の色が塗りと同じ `square`・`cursor.style,none`・アンカーの 4 つを、マウスが無い／乗ったで分け、横書きと縦書き・拡大率 1.0 と 1.25 で描く。加えて、途中の字のある選択肢と箱を 1 つずつ描く。
 
-画素は GPU と書体で変わるので、書き出した絵はリポジトリに入れない。後まで残る見張りは純粋層に置く。変更の前の `ResolvedChoiceStyle::paint` が返した（塗り, 文字）を表として書き写し、同じ定義の `ChoicePaint` が `fill` と `text` で一致し、`frame` と `underline` が `None` であることを確かめる（要件 7.4）。
+画素は GPU と書体で変わるので、書き出した絵はリポジトリに入れない。後まで残る見張りは純粋層に置く。変更の前の `ResolvedChoiceStyle::paint` が返した（塗り, 文字）を、要件の「今と変わる所」に当たらない定義について表として書き写し、同じ定義の `ChoicePaint` が `fill` と `text` で一致し、`frame` と `underline` が `None` であることを確かめる（要件 7.4）。
 
 ### 純粋層
 
 - 10 項目 × 定義の有無 × 上書きの有無 × `default` での復帰を、`apply_font_tag` → `MarkerDef::paint` で確かめる。片方の状態の上書きが、もう片方を変えないことも見る（7.1・1.1〜1.4）。
 - 17 個の名前それぞれの塗る色と縮退の有無。大文字を台本で拒み、定義で受けること（7.3・4.1〜4.4・4.9）。
-- 書かれていない項目: 色の一部だけ・`style,none` で文字の色が無い・線の色が無く文字の色を台本で変えた・反転の印で形状だけを `underline` に変えた・文字の色の無い `square` の定義を台本で `none`・`underline`・`nop` に変えた（文字が元の色になる）・`style,none` の定義を台本で `square` に変えた（文字が黒になる）（1.1・2.3〜2.5）。
+- 書かれていない項目: 色の一部だけ・`style,none` で文字の色が無い・線の色が無く文字の色を台本で変えた・反転の印で形状だけを `underline` に変えた・`square` だけの定義（塗りと線が 127,127,0 で枠は出ず、文字は元の色のまま）・塗りも文字も無い定義の塗りを台本で変えた（線は 127,127,0 のまま枠として出る）・非選択中の `square` だけの定義（塗りと線が普通の文字の色）（1.1・2.3〜2.5）。
 - 値の誤り: 無い・多い・読めない・塗りと線の色に `default.cursor`。項目が変わらず、記録が 1 件になること（5.1〜5.8）。
 - `\f[color,default.cursornotselect]` の新しい色（5.5。今の期待値 `look_font_tag_value_tests.rs` の 261 行目を直す）。
-- `\f[cursorstyle,…]` の後の普通の字の番号が 0 のままであること（2.8）。
+- `\f[cursorstyle,…]` の後の普通の字の番号が 0 のままであること（2.8）。流れの `\s` で別の場所へ移した字でも同じになること。
+- 流れの `\s` で移った選択肢の上書きが、本文に `\s` を書いた台本と同じになること。スコープに従う箱と、箱に閉じる箱の両方で見る。移る前に `\f[cursor*]` を書き替えた選択肢は、写した値を保つこと。アンカーは空のままであること（1.7・1.8・6.2）。
 - 選択肢の後の `\f`・`\c`・`\f[default]`・`\f[disable]`・台本の先頭・別のスコープ・箱への写し（1.5〜1.8）。
 - 表示中にバルーンが替わったとき、上書きした項目が残り、ほかが新しい定義の値になること。替わった後に足した選択肢では、語で書いた色が新しい定義の色になること（1.9）。
 - 1 行に 2 つの選択肢・2 行にまたがる選択肢・済んだ選択肢・アンカーが包む選択肢の `ChoicePaint` と区間（3.9・3.10・3.13・6.1〜6.4）。
@@ -583,6 +589,8 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 - マウスが離れた後の画素が、乗る前と一致すること。形状が下線の印を、面の下端の行（縦書きは左端の列）で確かめる（3.12）。
 - 途中の字で、色の違う 2 つの選択肢が 1 行に在るとき、不透明度 1 の重ねが焼き分けない行と一致すること（3.11）。
 - `round_seams` の今の試験の表に 2 行を足す: `\f[color,red]` の選択肢の途中で下線が 1 本につながること、線の色の違う 2 つの選択肢の下線がつながらないこと（3.5・3.10）。
+- 色つきの絵文字と枠だけの印（描画方法 `nop`）が重なる行で、覚えた字の絵を使うときと使わないとき（`REUSE_OFF`）の画素が一致すること（3.1・3.8）。
+- 消した空白を端に含む選択肢で、印の区間に長さ 0 の範囲が出ないこと（3.9）。
 - `ChoicePaint::default()` の選択肢の行が、選択肢の無い同じ文字の行と 1 画素も違わないこと。手で走らせる前後の比べと違い、全体のテストで毎回確かめる（2.8・7.4）。
 - `emo2`: 線の色が 65,0,0 なので枠が出る。`assert_hover_band` は `Band` の枠の太さで、塗りの縦の範囲を上下 1 画素ずつ狭めて比べる。
 
@@ -600,7 +608,7 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 | 拡大率 1.25・1.5 で、枠の 4 辺が同じ太さに見えるか | 装置の画素へ寄せず、太さは 1 画像画素のまま | `frame_rects`（拡大率を渡して寄せる）。帯そのものは動かさない |
 | 半端な位置の縁で、帯の色が枠の外側ににじむか | 気にならない（帯の全面を塗り、その上に枠を重ねる） | `line_draw` の帯の矩形を、枠が在るときだけ内側へ縮める |
 | 印の下線が、面の下端と縦書きの左端で欠けないか | 作者の下線と同じ寄せで足りる | `measure_marker_strokes` の測りと `pull_window` の呼び出し |
-| 非選択中の矩形が、字より先に濃く見えるのが不自然か | 今の帯と同じく不透明のまま | `bake_fade_tile` の帯の塗り先 |
+| 非選択中の矩形が、字より先に濃く見えるのが不自然か | 不自然と判断し、字と同じ濃さにする（開発者の決め） | `mark_fading`・`bake_fade_tile` の帯の塗り先 |
 | 印の下線の在る行の焼き直しの時間 | 今と同じ桁（増えるのは区間ごとの `Draw` 1 回） | 区間をまとめて 1 回で集める |
 
 骨組みを変えうる値は見つからなかった。
@@ -615,7 +623,7 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 | 1.5 | 戻す操作 | 状態と写し | `reset_look_to`（今のまま） |
 | 1.6 | `\c` で保つ | 状態と写し | `clear_content`（今のまま） |
 | 1.7 | 先の選択肢を変えない | 状態と写し | `ChoiceSpan.marker` |
-| 1.8 | スコープと箱 | 状態と写し | `Decoration`・`take_script`（今のまま） |
+| 1.8 | スコープと箱 | 状態と写し | `Decoration`・`take_script`（今のまま）・`take_spans` |
 | 1.9 | バルーンの替わり | 状態と写し・定義の値の解決 | `choice_paints` |
 | 2.1 | 選択中の定義 | 定義の値の解決 | `ResolvedChoiceStyle::resolve` |
 | 2.2 | 非選択中の定義 | 定義の読み取り・定義の値の解決 | `cursor_notselect` |
@@ -623,7 +631,7 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 | 2.5 | 反転の印 | 定義の値の解決・印の値 | `MarkerFont::OnFill` |
 | 2.6 | 面ごとの上書き | 定義の読み取り | `map_merged`（統合の後の表を引く） |
 | 2.7 | 知らない形状 | 定義の値の解決・定義の警告 | `cursor_fallbacks` |
-| 2.8 | 画素を変えない | 状態と写し・行の描き | `push_current_style`・`ChoicePaint::default` |
+| 2.8 | 画素を変えない | 状態と写し・行の描き | `look_to_push`・`ChoicePaint::default` |
 | 3.1, 3.3, 3.4 | 矩形と枠の有無 | 印の値・行の描き | `MarkerDef::paint`・`bands` |
 | 3.2, 3.5 | 下線 | 行の描き・下線の覚え | `marker_ranges`・`collect_underlines` |
 | 3.6 | 下線は 1 本 | 行の描き | `without_marked` |
@@ -653,20 +661,21 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 
 ## Open Questions / Risks
 
-設計の話し合いで決めたこと（2026-12-23 開発者の承認）。後で変えるなら、右の所だけを直す。
+設計の話し合いで決めたこと（1〜7 は 2026-12-23、8 は 2026-12-30 の開発者の承認）。後で変えるなら、右の所だけを直す。
 
 | # | 決め | 直す所 |
 |---|---|---|
 | 1 | 反転の印のバルーンで `\f[cursorcolor,…]` だけを書くと、線はバルーンの文字の色のまま枠として見える（要件の「当該の項目だけ」のとおり） | `ResolvedChoiceStyle::resolve` の反転の印の `pen` |
-| 2 | 「元の色のまま」の文字に従う線の色は、範囲の先頭の字の色 1 つ | `choice_paints` |
+| 2 | 書かれていない線の色は、定義の値だけで決める（正典の書き直しに合わせて 2026-12-31 に改めた） | `ResolvedChoiceStyle::resolve` の `pen` |
 | 3 | アンカーが選択肢を包むときは、中の選択肢の印が上 | `marker_ranges` と `bands` の順 |
-| 4 | 途中の字では、矩形と枠は不透明、下線は字と同じ濃さと動き | `line_pieces`・`bake_fade_tile` |
+| 4 | 途中の字では、矩形と枠は字と同じ濃さ（動かない）、下線は字と同じ濃さと動き | `line_pieces`・`bake_fade_tile` |
 | 5 | バルーンが替わった後に足す選択肢では、語で書いた色を新しい定義で引き直す | `Decoration::rebase`（ほかの `\f` も一緒に変わる） |
 | 6 | 変更の前の画素はリポジトリに入れず、同じ PC での前後の比べと、純粋層の表で見張る | `choice_marker_pixels_test.rs` |
-| 7 | 文字の色が書かれていない選択中の印は、矩形を塗るときだけ黒にする | `ResolvedChoiceStyle::resolve` の `font` |
+| 7 | 文字の色が書かれていない選択中の印は、文字を元の色のままにする（同上） | `ResolvedChoiceStyle::resolve` の `font` |
+| 8 | 流れの `\s` で別の場所へ移る選択肢は、字と同じ決まりで、移った先の今の上書きに合わせる | `state_reroute.rs` の `take_spans` |
 
 危険:
 
-- `ChoiceSpan`・`ChoiceRowSegment`・`ChoiceLineContent` を直に組むテストが約 15 本のファイルに在り、直す量が多い。型の替わりだけのタスクを、動きを変えるタスクと分ける。
+- `ChoiceSpan`・`ChoiceRowSegment`・`ChoiceLineContent` や、それを使う `LineDraw` を直に組むか書き替えるテストが 19 本のファイルに在り、直す量が多い。そのうち `viewbox_draw_glyph_reuse_tests.rs` は 996 行で、行を増やせない。型の替わりだけのタスクを、動きを変えるタスクと分ける。
 - `look.rs` は 1,000 行の直前に残る。次に触る spec（`anchor-style-canon` ほか）は、`\f` の値の解釈を別のファイルへ分けてから足す見込みである。
 - 隣の行との枠の重なりは、行送りの比が 1 より小さいときに起きる。今の帯と同じで、本 spec では直さない。

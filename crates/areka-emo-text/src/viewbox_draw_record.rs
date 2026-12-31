@@ -178,15 +178,12 @@ impl ViewboxExecutor {
                 right: dx + run.size.0,
                 bottom: dy + run.size.1,
             };
-            spec.key.set_pull(pull_window(
-                self.line_store.strokes(spec.index),
-                (dx, dy),
-                row,
-                input.mode,
-                bound,
-                shift,
-                slack,
-            ));
+            let pull =
+                |strokes| pull_window(strokes, (dx, dy), row, input.mode, bound, shift, slack);
+            spec.key.set_pull(
+                pull(self.line_store.strokes(spec.index))
+                    .or_else(|| pull(self.line_store.marker_strokes(spec.index))),
+            );
         }
         self.apply_fades(&mut specs);
         let clearing = self.planner.clear_pending();
@@ -357,13 +354,13 @@ impl ViewboxExecutor {
 
     /// 行 `draw` の帯を塗った絵へ、変換 `world` の下に字を描くときの、覚えた字の絵の使い回しの入力。
     pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2, faces: RowFaces) -> Reuse {
-        let bands = draw.hover.as_ref().map_or(&[][..], |hover| &hover.rects);
-        Reuse::new(&self.pictures, bands, world, faces.edged)
+        let bands: Vec<_> = draw.bands.iter().map(|(rect, ..)| *rect).collect();
+        Reuse::new(&self.pictures, &bands, world, faces.edged)
     }
 
     /// 行の範囲の区切り `tile` の絵を、控えから借りて焼く（借りた絵は、`exact` なら区切りと同じ寸で、偽なら右と下が大きいことがある）。
     ///
-    /// `scale(k)` に区切りの左上の整数の平行移動を足した変換の下で、ホバーの塗り → 字 → 下線 → 印の順に
+    /// `scale(k)` に区切りの左上の整数の平行移動を足した変換の下で、印の帯と枠 → 字 → 下線 → 行の中の印の順に
     /// 焼く（字の位相は物理ピクセルの端数そのまま）。既定の丸の印は焼いた丸の絵 `dots` を 1:1 に置く。
     /// 行に色つきの字形が在れば（`faces`）、覚えた字の絵を使う受け手で描く。
     fn bake_tile(
@@ -401,10 +398,8 @@ impl ViewboxExecutor {
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
-        if let Some(hover) = &draw.hover {
-            for rect in &hover.rects {
-                self.dc.fill_rectangle(rect, &hover.fill);
-            }
+        for (rect, fill, _) in &draw.bands {
+            self.dc.fill_rectangle(rect, fill);
         }
         let options = self.text_draw_options();
         let layout = &draw.layout;
@@ -436,10 +431,11 @@ impl ViewboxExecutor {
                 Ok(())
             }
         };
-        for (rect, stroke) in &draw.strokes {
-            match stroke {
+        for stroke in &draw.strokes {
+            let rect = &stroke.rect;
+            match stroke.brush() {
                 // SAFETY: 描いている最中の DC へ、生きている筆で矩形を塗る。矩形は呼び出しの間生きている。
-                Some(stroke) => unsafe { dc.FillRectangle(&to_d2d_rect(rect), stroke) },
+                Some(brush) => unsafe { dc.FillRectangle(&to_d2d_rect(rect), brush) },
                 None => self.dc.fill_rectangle(rect, &draw.text_brush),
             }
         }

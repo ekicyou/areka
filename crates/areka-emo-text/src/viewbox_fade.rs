@@ -63,6 +63,15 @@ impl LineFade {
         &self.moving
     }
 
+    /// 途中の字 `glyph` の不透明度（途中の字でなければ `None`）。
+    pub(crate) fn opacity(&self, glyph: u32) -> Option<f32> {
+        let moving = self.moving.iter().find(|g| g.glyph == glyph);
+        moving.map(|g| g.opacity).or_else(|| {
+            let group = self.groups.iter().find(|(_, m)| m.contains(&glyph));
+            group.map(|(bits, _)| f32::from_bits(*bits))
+        })
+    }
+
     /// 見分けて焼く字の集まりの並び（組の並びの後ろに、動いている字を 1 字ずつ続ける）。
     pub(crate) fn parts(&self) -> impl Iterator<Item = &[u32]> {
         let moving = self.moving.iter().map(|g| std::slice::from_ref(&g.glyph));

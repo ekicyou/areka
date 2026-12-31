@@ -230,11 +230,9 @@ impl ResolvedFont {
             color.b().unwrap_or(0),
         );
 
-        // 選択肢の既定文字色は既存の選択肢表示の解決結果から取る——マーカー無し
-        // （`cursor.style,none`）は文字色を定めないので既定の文字色。
-        let cursor_text = ResolvedChoiceStyle::resolve(Some(model.cursor()), color)
-            .paint(color)
-            .map_or(color, |(_fill, text)| text);
+        let cursor_text =
+            ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), color)
+                .cursor_text(color);
 
         let mut candidates = Vec::with_capacity(1 + fallback_chain.len());
         candidates.push(name.clone());
