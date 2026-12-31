@@ -172,3 +172,184 @@ to = "areka-reactor"
 kind = "dev"
 max = 0
 reason = "ツールチップは印と注文と報告でやり取りし、画面の部品の土台を知らない"
+
+[[limit]]
+metric = "test_tree_lines"
+max = 0
+reason = "テストは試す物の持ち主か、使う物のうち最も上の層のクレートに置く"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-interface"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-interface"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-runtime"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-runtime"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-input"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-input"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-session"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-session"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-runtime"
+to = "areka-input"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-runtime"
+to = "areka-input"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-runtime"
+to = "areka-session"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-runtime"
+to = "areka-session"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-runtime"
+to = "areka"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-runtime"
+to = "areka"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-input"
+to = "areka-session"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-input"
+to = "areka-session"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-input"
+to = "areka"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-input"
+to = "areka"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-session"
+to = "areka"
+kind = "normal"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-session"
+to = "areka"
+kind = "dev"
+max = 0
+reason = "背骨のクレートは、テストの依存でも上の層を引かない"

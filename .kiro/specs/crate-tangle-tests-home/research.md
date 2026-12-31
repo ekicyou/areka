@@ -852,3 +852,16 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 
 - 外に使い手の在る支えの中で使われる `resnap_world`・`dpi_world`・`session` は、`pub(crate)` に狭めた。モジュールの `scale_notice` と `crate_source_test_support` は、外へ開くのをやめた（`crate_source!` はクレートの根から引ける）。
 - `SpineHarness`・`FrameHarness`・倍率の知らせの `Cage` のメソッドは、型を外のテストが使うので、外が呼ばないものも型と一緒に残した。
+
+## 18. 上限の行と、赤になる確かめ
+
+`crates/crate-survey/limits.toml` に 23 行を足し、表は 46 行になった。内訳は `test_tree_lines` の上限 0 が 1 行と、背骨の上向きの `dep_edge` の上限 0（`normal` と `dev`）が 22 行である。足した状態の `crate-survey gate` は、超過 0 件で通る。
+
+行が効くことは、次の 2 つの仮の変更で確かめた。どちらも終了コードが 1 になり、戻した後は 0 になる。
+
+| 仮の変更 | `gate` の出力 |
+|---|---|
+| `crates/areka/src/session_tests/probe.rs` を作る | `OVER   test_tree_lines max=0 now=1` |
+| areka-placement の `[dev-dependencies]` に areka-input を足す | `OVER   dep_edge crate=areka-placement to=areka-input kind=dev max=0 now=1` |
+
+`test_tree_lines` は、`mod` で宣言していないファイルも数える。
