@@ -128,14 +128,9 @@ NICX_LAYOUT(NicxRenderTargets, 32, 8, NICX_RENDER_TARGETS_FIELDS);
 NICX_LAYOUT(NicxTextureStats, 24, 8, NICX_TEXTURE_STATS_FIELDS);
 
 // 呼ばない。shim が頼る上流の名前と型が変わったら、ここでコンパイルを止める。
-[[maybe_unused]] static std::uint32_t upstream_names(void* renderer, void* puppet) {
+[[maybe_unused]] static std::uint32_t upstream_names(void* renderer) {
     inSetViewport(0, 0);
-    const std::shared_ptr<Puppet>& loaded = gPuppets.at(puppet)->puppet;
-    std::uint32_t sum = static_cast<std::uint32_t>(loaded->parameters.size());
-    for (const auto& part : loaded->getAllParts()) {
-        const nicxlive::core::common::NullableString& name = part->name;
-        sum += part->uuid + static_cast<std::uint32_t>(name.size());
-    }
+    std::uint32_t sum = 0;
     for (const auto& command : gRenderers.at(renderer)->backend->queue) {
         if (const std::shared_ptr<nodes::Part> part = command.partPacket.node.lock()) sum += part->uuid;
     }
@@ -204,6 +199,7 @@ void relay_log(const char* message, std::size_t length, void* user_data) {
 }
 
 NicxResult unknown_renderer() noexcept { return failed(NICX_INVALID_ARGUMENT, "NULL or unknown renderer handle"); }
+NicxResult unknown_puppet() noexcept { return failed(NICX_INVALID_ARGUMENT, "NULL or unknown puppet handle"); }
 
 // 上流へ渡す利用者のデータは、shim の NicxRenderer である。
 std::size_t relay_create_texture(int width, int height, int channels, int mip_levels, int format, bool render_target,
@@ -349,6 +345,29 @@ NicxResult load_puppet(NicxRenderer* renderer, const void* input, NicxPuppet** o
         }
         return result;
     }, NICX_FAILURE);
+}
+
+// ハンドルを確かめ、上流の Puppet を `body` へ渡す。
+template <class Body>
+NicxResult with_puppet(NicxPuppet* puppet, Body&& body) noexcept {
+    return guarded([&]() -> NicxResult {
+        if (!gPuppetTable.contains(puppet)) return unknown_puppet();
+        std::shared_ptr<Puppet> loaded;
+        {
+            std::lock_guard<std::mutex> lock(gMutex);
+            loaded = gPuppets.at(puppet->upstream)->puppet;
+        }
+        return body(*loaded);
+    });
+}
+
+template <class Body>
+NicxResult with_parameter(NicxPuppet* puppet, std::size_t index, Body&& body) noexcept {
+    return with_puppet(puppet, [&](Puppet& loaded) -> NicxResult {
+        if (index >= loaded.parameters.size())
+            return failed(NICX_INVALID_ARGUMENT, "the parameter index is out of range");
+        return body(*d_runtime::ngRequireObject(loaded.parameters[index]));
+    });
 }
 
 } // namespace
@@ -500,10 +519,88 @@ NicxResult nicx_puppet_unload(NicxPuppet* puppet) {
     return guarded([&]() -> NicxResult {
         // 上流が途中で例外を投げると、同じ Puppet をもう一度は後始末できない。先に控えを外す。
         const auto owned = gPuppetTable.extract(puppet);
-        if (owned.empty()) return failed(NICX_INVALID_ARGUMENT, "NULL or unknown puppet handle");
+        if (owned.empty()) return unknown_puppet();
         puppet->renderer->puppet = nullptr;
         if (njgUnloadPuppet(puppet->renderer->upstream, puppet->upstream) != NjgResult::Ok)
             return failed(NICX_FAILURE, "cannot unload the puppet");
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_param_count(NicxPuppet* puppet, std::size_t* out_count) {
+    return with_puppet(puppet, [&](Puppet& loaded) -> NicxResult {
+        if (!out_count) return failed(NICX_INVALID_ARGUMENT, "nicx_puppet_param_count: NULL output");
+        *out_count = loaded.parameters.size();
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_param_info(NicxPuppet* puppet, std::size_t index, NicxParamInfo* out_info, char* name_buffer,
+                                  std::size_t name_capacity, std::size_t* out_name_length) {
+    return with_parameter(puppet, index, [&](const auto& param) -> NicxResult {
+        if (!out_info || !copy_text(param.name, name_buffer, name_capacity, out_name_length))
+            return failed(NICX_INVALID_ARGUMENT, "nicx_puppet_param_info: NULL output");
+        *out_info = {param.uuid, param.isVec2, {param.min.x, param.min.y}, {param.max.x, param.max.y},
+                     {param.defaults.x, param.defaults.y}};
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_param_get(NicxPuppet* puppet, std::size_t index, NicxParamValue* out_value) {
+    return with_parameter(puppet, index, [&](const auto& param) -> NicxResult {
+        if (!out_value) return failed(NICX_INVALID_ARGUMENT, "nicx_puppet_param_get: NULL output");
+        *out_value = {{param.value.x, param.value.y}, {param.latestInternal.x, param.latestInternal.y}};
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_param_set(NicxPuppet* puppet, std::size_t index, std::uint32_t axes, float x, float y) {
+    return with_parameter(puppet, index, [&](auto& param) -> NicxResult {
+        const std::uint32_t known = param.isVec2 ? NICX_AXIS_X | NICX_AXIS_Y : NICX_AXIS_X;
+        if (axes == 0 || (axes & ~known) != 0)
+            return failed(NICX_INVALID_ARGUMENT, "the parameter does not have the named axes");
+        if (axes & NICX_AXIS_X) param.value.x = x;
+        if (axes & NICX_AXIS_Y) param.value.y = y;
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_part_count(NicxPuppet* puppet, std::size_t* out_count) {
+    return with_puppet(puppet, [&](Puppet& loaded) -> NicxResult {
+        if (!out_count) return failed(NICX_INVALID_ARGUMENT, "nicx_puppet_part_count: NULL output");
+        *out_count = loaded.getAllParts().size();
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_part_info(NicxPuppet* puppet, std::size_t index, std::uint32_t* out_part_id, char* name_buffer,
+                                 std::size_t name_capacity, std::size_t* out_name_length) {
+    return with_puppet(puppet, [&](Puppet& loaded) -> NicxResult {
+        // shortcut: 呼ぶたびに木をたどる。ノードが数万のモデルで一覧が遅くなったら、読み込みのときに控える。
+        const auto parts = loaded.getAllParts();
+        if (index >= parts.size()) return failed(NICX_INVALID_ARGUMENT, "the part index is out of range");
+        const nodes::Part& part = *parts[index];
+        if (!out_part_id || !copy_text(part.name, name_buffer, name_capacity, out_name_length))
+            return failed(NICX_INVALID_ARGUMENT, "nicx_puppet_part_info: NULL output");
+        *out_part_id = part.uuid;
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_set_scale(NicxPuppet* puppet, float sx, float sy) {
+    return guarded([&]() -> NicxResult {
+        if (!gPuppetTable.contains(puppet)) return unknown_puppet();
+        if (njgSetPuppetScale(puppet->upstream, sx, sy) != NjgResult::Ok)
+            return failed(NICX_FAILURE, "cannot set the puppet scale");
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_set_translation(NicxPuppet* puppet, float tx, float ty) {
+    return guarded([&]() -> NicxResult {
+        if (!gPuppetTable.contains(puppet)) return unknown_puppet();
+        if (njgSetPuppetTranslation(puppet->upstream, tx, ty) != NjgResult::Ok)
+            return failed(NICX_FAILURE, "cannot set the puppet translation");
         return NICX_OK;
     });
 }

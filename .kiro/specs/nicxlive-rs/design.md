@@ -348,7 +348,7 @@ stateDiagram-v2
 
 - `tick` は `Begun` でだけ、`with_commands` は `Ticked` でだけ受ける。ほかの状態では nicxlive を呼ばずに `Error::CallOrder` を返す。Puppet が無い Renderer でも同じ 3 段を踏む（`tick` は何もせずに状態だけ進める）。
 - `begin_frame` はどの状態からでも受ける。途中で止めたフレームを捨てて、次のフレームを始められる。
-- パラメータの更新・拡大率・平行移動は、窓の外ならどの状態でも受ける。値は次の `tick` から効く。
+- パラメータの更新・拡大率・平行移動は、窓の外ならどの状態でも受ける。値は次の `tick` から効く。拡大率と平行移動は、安全な API が値を預かり、次の `tick` が上流を呼ぶ直前に shim へ渡す。上流は Tick の後の取り出しでも今の拡大率と平行移動を読むので、`Ticked` で直に渡すと、1 フレームの中に古い値と新しい値の行列が混ざる（`Arch Chan Model.inp` で、DrawPart 39 件のうち 23 件の行列が変わった）。
 - ホストの失敗・ホストの panic・Tick か取り出しの中の C++ の例外の後は `Poisoned` になる。`Poisoned` では、`drop` と `close` のほかの操作を `Error::Poisoned` で断る。
 
 ### 実行時の持ち主
@@ -803,7 +803,7 @@ pub struct RenderTargets {
 - 値の検査: NaN と無限大は `Error::InvalidArgument` を返し、nicxlive へ渡さない。1 軸のパラメータは `ParamValue::Scalar` と `set_x` だけを、2 軸のパラメータは `ParamValue::Vec2`・`set_x`・`set_y` を受ける。種類が合わなければ `Error::InvalidArgument` を返す。範囲の外の値は丸めずに渡す。
 - 更新は nicxlive の `value` へすぐ書く。1 フレームに 2 回以上書けば、最後の値が次の Tick に使われる。
 - `value` は、読むたびに nicxlive から取る。安全な API は値を控えない。
-- `set_scale`・`set_translation` は、有限でない値を `Error::InvalidArgument` で断る。
+- `set_scale`・`set_translation` は、有限でない値を `Error::InvalidArgument` で断る。受けた値は預かり、次の `tick` の直前に shim へ渡す（「Renderer のフレームの状態」）。
 - パーツの番号 `PartId` は nicxlive のノードの UUID である。モデルのファイルが全ノードに UUID を持つとき、読み直しても同じ番号になる。UUID の無いノードの番号は、上流が読み込みのたびに乱数で振るので、読み直すと変わる。このことをクレートの文書と `PartId` の文書に書く（要件 10.8）。同じ名前のパーツは、別々の番号で表に載る。
 
 **Contracts**: Service [x]
@@ -1222,7 +1222,7 @@ pub enum Error {
 - `model_count_test`: 5 つのモデルを 1 つずつ読み、既定値のまま経過秒 1/60 で 1 フレーム進めて、表の数（パラメータ・命令・DrawPart・頂点・インデックス・マスクの区間・DynamicComposite）と照合する。表の数は固定したコミットで測った値として持つ。`b406be4` では Linux で 5 つとも要件 14 の表と同じだった（14.1・14.2・14.6）。
 - `lifecycle_test`: 生成と後始末・viewport の検査・メモリからの読み込み・日本語のフォルダへ写した `empty08.inx` の読み込み・壊れたバイト列（先頭の 12 バイト・半分に切った Aka）での誤り・2 つ目の Puppet の拒否・読み直し・別のスレッドからの生成の拒否（6.1〜6.5・6.8・6.10〜6.12）。
 - `param_test`: 表の順・名前と鍵での更新・片方の軸・表に無い名前・NaN・1 フレームに 2 回の更新・既定値から動かすと deform が変わること・`memory_load_matches_file_load`（7.1〜7.12・14.3）。
-- `frame_test`: 順を外した呼び出しの誤り・経過秒の検査・窓の中の panic の後で次のフレームが進むこと・窓の中から別の Renderer を呼ぶと `Reentrant`・窓の中で手放した Renderer が窓の後で後始末されること・`to_owned` の中身が借用と同じこと・拡大率が次の Tick の行列に効くこと（8.1〜8.10）。
+- `frame_test`: 順を外した呼び出しの誤り・経過秒の検査・窓の中の panic の後で次のフレームが進むこと・窓の中から別の Renderer を呼ぶと `Reentrant`・窓の中で手放した Renderer が窓の後で後始末されること・`to_owned` の中身が借用と同じこと・拡大率と平行移動が次の Tick の行列に効き、Tick と命令の窓の間に設定してもそのフレームの行列が変わらないこと（8.1〜8.10）。
 - `host_test`: albedo の枠がホストの返したハンドルであること・0 の枠が `None`・作成の n 回目で失敗するホストでの `Error::Host` と `Poisoned`・読み込みの途中の失敗で作成と解放の数が合うこと・呼び返しの中の panic の持ち帰り・呼び返しの中からの呼び直しの誤り・後始末の後の `created == released`（9.3・11.1〜11.10・14.4・14.5・6.5・6.9）。
 - `multi_renderer_test`: 2 つの Renderer（Aka と Midori・別々の viewport）を順に 6 フレーム進め、命令の数と、DrawPart ごとの頂点と deform の値が 1 体だけのときと同じ。片方のパラメータを動かしても、もう片方の deform が変わらない。3 つの Renderer で命令の数が同じ。フレームを交互に進めても同じ（14.16〜14.18・13.4）。照合は命令ごとの値で行う（共有バッファの頂点の数は合計になるため）。
 - `part_test`: DrawPart と、相手がパーツの ApplyMask の番号が、どれもパーツの表に在る。番号から名前を引ける。同じ名前のパーツ（Arch-chan に 6 組）が別々の番号で載る。同じファイルを読み直すと同じ番号になる。番号が読み込みから後始末まで変わらない（10.1〜10.7）。

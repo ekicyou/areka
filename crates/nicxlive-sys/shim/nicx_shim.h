@@ -44,6 +44,10 @@ typedef struct NicxPuppet NicxPuppet;
 #define NICX_BUFFER_UVS 1
 #define NICX_BUFFER_DEFORM 2
 
+/* `axes` of nicx_puppet_param_set */
+#define NICX_AXIS_X 1
+#define NICX_AXIS_Y 2
+
 /* Struct fields are fixed-width integers, floats and arrays of them, without padding,
    so that every target has the same layout. */
 
@@ -194,6 +198,34 @@ NicxResult nicx_puppet_load_memory(NicxRenderer* renderer, const uint8_t* data, 
 /* Unloads the puppet and has the host release its textures; its renderer can then load another one. The
    handle is invalid after this call, whatever the result is. */
 NicxResult nicx_puppet_unload(NicxPuppet* puppet);
+
+/* The parameters and the parts of a puppet are read by index, from 0 to the count minus 1; another index
+   gives NICX_INVALID_ARGUMENT. Both tables stay the same until the puppet is unloaded.
+   At most `name_capacity` bytes of the name are written, without a terminating NUL; `out_name_length`
+   receives the full length. The bytes are not always UTF-8 and may contain a NUL. `name_buffer` may be
+   NULL when `name_capacity` is 0. Outputs are written only on success. */
+NicxResult nicx_puppet_param_count(NicxPuppet* puppet, size_t* out_count);
+NicxResult nicx_puppet_param_info(NicxPuppet* puppet, size_t index, NicxParamInfo* out_info, char* name_buffer,
+                                  size_t name_capacity, size_t* out_name_length);
+
+/* Gives the current value and the value that the last tick used. */
+NicxResult nicx_puppet_param_get(NicxPuppet* puppet, size_t index, NicxParamValue* out_value);
+
+/* Writes the axes named by `axes` (NICX_AXIS_X, NICX_AXIS_Y or both) and leaves the other one as it is; the
+   next tick uses the value. No axis, an unknown bit, and NICX_AXIS_Y on a parameter whose is_vec2 is 0 give
+   NICX_INVALID_ARGUMENT. The values are neither checked nor clamped to the range. */
+NicxResult nicx_puppet_param_set(NicxPuppet* puppet, size_t index, uint32_t axes, float x, float y);
+
+/* The parts are in tree order, parts with the same name included. `out_part_id` receives the UUID of the
+   node, the same number as NicxPartPacket::part_id. */
+NicxResult nicx_puppet_part_count(NicxPuppet* puppet, size_t* out_count);
+NicxResult nicx_puppet_part_info(NicxPuppet* puppet, size_t index, uint32_t* out_part_id, char* name_buffer,
+                                 size_t name_capacity, size_t* out_name_length);
+
+/* Set the scale and the translation of the whole puppet. Call them before the tick of a frame: a call between
+   the tick and the emit changes only a part of the commands of that frame. The values are not checked. */
+NicxResult nicx_puppet_set_scale(NicxPuppet* puppet, float sx, float sy);
+NicxResult nicx_puppet_set_translation(NicxPuppet* puppet, float tx, float ty);
 
 #ifdef __cplusplus
 }
