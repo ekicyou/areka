@@ -20,6 +20,10 @@
 use areka_talk::{ParallelId, ReleaseLine, ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueSink, TalkCue};
 
+/// 起動 1 回の鍵（実行系を起こすたびに振る・使い回さない）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BootKey(pub u64);
+
 /// `boot` が要求する複製可能 sink。
 ///
 /// `CueSink + Clone + Send + 'static` を満たす全ての型へ blanket impl されるため、
@@ -33,6 +37,10 @@ use dola::cue::{CueSink, TalkCue};
 pub trait BootCueSink: CueSink + Send {
     /// 自身の複製を trait object として返す（per-talk 複製の口。`Clone` を直接 supertrait に置けないための clone シム）。
     fn clone_box(&self) -> Box<dyn BootCueSink>;
+
+    /// この複製が受け持つ起動の鍵。起こす側が、列の受け口を複製した直後に 1 回だけ呼ぶ。
+    /// 既定は何もしない。鍵が要る受け口だけが上書きし、トークごとの複製（`clone_box`）へ鍵を写す。
+    fn bind_boot(&mut self, _boot: BootKey) {}
 
     /// この複製が受け持つトークの番号・出どころ（`StartTalk::origin`）・付帯情報（`StartTalk::meta`）。dispatcher が
     /// トークの起動ごとに、複製の直後・最初の cue より前に 1 回だけ呼ぶ。既定は何もしない——一括の実装に乗る既存の

@@ -368,13 +368,24 @@ pub(super) fn settled<T: PartialEq>(
 
 /// 検体のむらさきの当たり判定 2 つを、体の全体の 1 つに替える。
 pub(super) fn one_region(surfaces: &str) -> String {
+    with_collisions(surfaces, &format!("collision0,0,0,4000,4000,{REGION}\n"))
+}
+
+/// 検体のむらさきの当たり判定 2 行を `rows` に替える。検体の行が変わっていたら落ちる。
+pub(super) fn with_collisions(surfaces: &str, rows: &str) -> String {
+    const HEAD: &str = "collision0,93,62,271,130,Head";
+    const BODY: &str = "collision1,105,222,268,365,Body";
+    for row in [HEAD, BODY] {
+        assert!(
+            surfaces.lines().any(|l| l == row),
+            "検体の当たり判定が変わった: {row} が無い"
+        );
+    }
     surfaces
         .lines()
-        .filter(|l| *l != "collision1,133,270,229,326,Bust")
+        .filter(|l| *l != BODY)
         .map(|l| match l {
-            "collision0,93,62,271,130,Head" => {
-                format!("collision0,0,0,4000,4000,{REGION}\n")
-            }
+            HEAD => rows.to_owned(),
             l => format!("{l}\n"),
         })
         .collect()

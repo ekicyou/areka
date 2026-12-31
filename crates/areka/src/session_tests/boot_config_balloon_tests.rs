@@ -5,7 +5,8 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{events_named, no_pick, put_memory, resolve_boot_from};
-use areka_session::boot_resolve::{BalloonRoute, DEFAULT_BALLOON_FOLDER};
+use areka_interface::seat_current::BalloonRoute;
+use areka_session::boot_resolve::DEFAULT_BALLOON_FOLDER;
 use log_capture_kit::{CapturedEvent, capture};
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;

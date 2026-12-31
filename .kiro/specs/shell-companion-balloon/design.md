@@ -81,8 +81,8 @@ graph TB
     Phase --> Chain[frame switch_chain]
     Phase --> Finish[frame switch_finish]
     Chain --> Finish
-    Finish --> Hooks[session hooks]
-    Hooks --> Memory
+    Finish --> LastSkin[runtime last_skin]
+    LastSkin --> Memory
 ```
 
 **形**: 決め方は新しいファイル 1 つに集める。後始末は今の関数を分けて共用し、写しを作らない。
@@ -148,17 +148,16 @@ crates/areka/src/menu/reset_ghost_frame_tests.rs
 | `sylphya/keytable.rs`・`keytable_tests.rs` | `file("areka.last.shellballoon(*)")` の 1 行と網羅のテスト |
 | `ghost/catalog.rs`（639） | `shell_standard_balloon_keys`・`recommended_balloon_keys` |
 | `ghost/shell_id.rs`（143）・`shell_id_tests.rs` | `shell_key` |
-| `session/boot_resolve.rs`（729） | `BalloonRoute` の 4 つの腕、`NamedChoice`・`pick_named`、`resolve_balloon` の段 3・4 の置き換え、`choose_boot_shell`・`boot_shell_dir`、`record_chosen_balloon`、`read_shell_balloon`。今の段 3・4 の繰り返しが消えるので、増える分は 100 行以内 |
+| `session/boot_resolve.rs`（646） | `BalloonRoute` の 4 つの腕、`NamedChoice`・`pick_named`、`resolve_balloon` の段 3・4 の置き換え、`choose_boot_shell`・`boot_shell_dir`、`read_shell_balloon`。`BalloonRoute` の型は `areka-interface/src/seat_current.rs`。今の段 3・4 の繰り返しが消えるので、増える分は 100 行以内 |
 | `session/boot_config.rs`（811） | `resolve_balloon_for_ghost`・`resolve_balloon_or_last_resort` に引き継ぐシェルを足し、指定の集めを `BalloonWishes` に替える |
 | `session/ghost_session.rs`（763） | `prepare_with_shell` の「使っていたシェルが在るか」を `running_shell_dir_if_usable` に替える |
 | `session/ghost_switch_boot.rs`・`ghost_seat_extra.rs` | `boot_into` は引き継ぐシェルを渡し、2 体目は無しを渡す |
 | `session/shell_balloon_switch.rs`（483） | 入口で着替えのバルーンを決め、`accept_skin_with` へ渡す。終了の片付けの記録に段を足す（席を畳むときの `switch_seat.rs` の記録も同じ語にそろえる） |
-| `session/hooks.rs` | `record_last_skin` の中身 |
+| `runtime/last_skin.rs` | `record_chosen_balloon`（`frame` の `record_memory` が呼ぶ） |
 | `session/alert.rs` | `remembered_text` に `ShellBalloon` →「シェルごとのバルーン」 |
 | `session/lib.rs` | `balloon_choice` の宣言 |
 | `runtime/skin_switch.rs` | `SwitchChain`・`ShellDone`・`SkinMemory`、`SkinSwitchInFlight::chain`、`SwapFinish::Shell::next_balloon` |
 | `runtime/switch_assets.rs`（354） | `SwitchBuildRequest::Shell::next_balloon`・`SwapBuilt::Shell::next_balloon`・`BalloonSwap` |
-| `runtime/session_hooks.rs` | `record_last_skin` の型 |
 | `runtime/frame.rs`・`frame/switch.rs`（937 → およそ 700） | 後始末を移し、送る部分を `send_swap` に分け、シェルの段の後を `switch_chain` へ渡す |
 | `areka/src/runtime_tests/frame/switch.rs` | テストの宣言 1 つ |
 
@@ -169,10 +168,10 @@ crates/areka/src/menu/reset_ghost_frame_tests.rs
 | `ghost/catalog.rs` | バルーンの `recommended_ghost_keys`。`ghost_at` を crate の外から呼べるようにする |
 | `session/alert.rs`（546） | `Dialog::Caution`（警告のアイコン・はい／いいえ・`nDefaultButton` は `IDNO`）と `ask_caution`、行えなかった知らせ `tell_not_done` |
 | `session/shell_balloon_switch.rs` | 入口に推奨の判定、`SkinVerdict::Asking`、「はい」の後の入り直し |
-| `session/reload.rs`（847） | `ReloadInFlight::reset` と、起動の由来・シェルの引き継ぎ・面の控えの 3 か所の分かれ目。`start_switch`・`own_switch` を crate の中へ開く。25 行以内。始める口は `ghost_reset.rs` に置く |
+| `session/reload.rs`（789） | `ReloadInFlight::reset` と、起動の由来・シェルの引き継ぎ・面の控えの 3 か所の分かれ目。`start_switch`・`own_switch` を crate の中へ開く。`ReloadInFlight` の型は `areka-interface/src/reload_in_flight.rs`。25 行以内。始める口は `ghost_reset.rs` に置く |
 | `session/ghost_switch_boot.rs`（469） | 窓を閉じた直後に `ghost_reset::erase_if_requested` を呼ぶ 1 行 |
 | `runtime/skin_switch.rs` | `SkinVerdict::Asking` |
-| `areka/src/main.rs`（726） | 口の束と窓口の登録 |
+| `areka/src/body_register.rs` | 窓口の登録 |
 | `areka/src/menu/{mod,captions,icons,layout}.rs` | 枠 1 つ（`ResetGhost`）。「設定・情報」のまとまりに置く |
 
 `SkinSwitchInFlight`・`SwapFinish::Shell`・`SwitchBuildRequest::Shell`・`BalloonInputs` を欄ごとに組むテストは、欄を足すだけの直しになる。`next_default_basis` を引くテスト 2 つ（`frame_switch_basis_tests.rs`・`frame_display_scaling_boot_test_support.rs`）は `use` の行を替える。引数 `running` を足すので、`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`crates/areka/src/session_tests/boot_config_input_tests.rs` の呼び出しも直す。満杯に近い `switch_finish_tests.rs`（956）・`switch_tests.rs`（934）には足さない。
@@ -345,7 +344,7 @@ stateDiagram-v2
 | Component | 場所 | Intent | Req | Dependencies | Contracts |
 |---|---|---|---|---|---|
 | BalloonKeyReaders | `ghost/catalog.rs` | シェルと推奨の指定を読む | 1.1, 1.2, 1.4, 1.5, 1.7, 6.5 | `read_descript`（P0） | Service |
-| ShellHistory | `ghost/shell_id.rs`・`sylphya/persist/mod.rs`・`session/boot_resolve.rs`・`session/hooks.rs` | 履歴の鍵・書き・読み | 3.1–3.11, 6.5 | sylphya（P0） | State |
+| ShellHistory | `ghost/shell_id.rs`・`sylphya/persist/mod.rs`・`session/boot_resolve.rs`・`runtime/last_skin.rs` | 履歴の鍵・書き・読み | 3.1–3.11, 6.5 | sylphya（P0） | State |
 | NamedSteps | `session/boot_resolve.rs` | 名前で指す段を順に突き合わせ、外れを警告する | 1.2, 1.3, 1.6, 3.6, 6.3 | `find_balloon*`（P0） | Service |
 | BalloonWishes | `session/balloon_choice.rs` | 段の並びを 1 か所で作る | 1.1, 2.1, 4.1 | BalloonKeyReaders・ShellHistory（P0） | Service |
 | DressUpDecision | `session/balloon_choice.rs` | 着替えのバルーンを決めて記録する | 2.1–2.5, 2.7, 6.4 | BalloonWishes（P0） | Service |
@@ -355,7 +354,7 @@ stateDiagram-v2
 | SwapBuild | `runtime/switch_assets.rs` | シェルとバルーンの資産を作り、失敗を分ける | 5.6, 5.7 | 今の `build_*`（P0） | Batch |
 | FrameSwitch | `runtime/frame/switch.rs` | 待ちと依頼と返信 | 5.5, 5.6 | seriko（P0） | State |
 | SwitchChain | `runtime/frame/switch_chain.rs`・`runtime/skin_switch.rs` | シェルの段の後を進め、締めくくる | 5.1, 5.2, 5.4, 5.7 | SwitchFinish（P0） | State, Event |
-| SwitchFinish | `runtime/frame/switch_finish.rs` | 片方ずつの後始末 | 3.1, 3.3, 3.4, 4.4, 5.3, 5.8 | `SessionHooks`（P0） | Service |
+| SwitchFinish | `runtime/frame/switch_finish.rs` | 片方ずつの後始末 | 3.1, 3.3, 3.4, 4.4, 5.3, 5.8 | `areka-interface` の席の状態・`runtime/last_skin.rs`（P0） | Service |
 | AskDesk | `session/ask_desk.rs`・`alert.rs` | 尋ねて、答えを UI のスレッドへ返す | 9.1, 9.10, 9.11, 11.1, 11.8 | `alert.rs`（P0） | State |
 | RecommendCheck | `session/recommend.rs`・`ghost/catalog.rs` | 推奨から外れるかの判定と文 | 9.1–9.5, 9.8, 9.9 | `find_balloon*`・`resolve_switch_target`（P0） | Service, State |
 | ResetGhostFrame | `areka/src/menu/reset_ghost_frame.rs` | メニューの葉 | 11.1, 11.9 | GhostReset・AskDesk（P0） | — |
@@ -491,9 +490,9 @@ pub(crate) fn read_shell_balloon(roots: &BasewareRoots, ghost_dir: &Path, shell_
 | 起動・ゴーストの切り替えの成功、バルーンだけのインストール | 前回のバルーン（今のまま） |
 | バルーンの読み直し | なし（今のまま） |
 
-- **着ているシェル**は `GhostSession::current_shell_dir`。バルーンだけの切り替えの間は、別の着替えが断られるので替わらない。実行系が無ければ前回のバルーンだけを書き、`warn!(shell_history_not_recorded)` を残す。
+- **着ているシェル**は `SeatGhost::current_shell_dir`（`areka-interface` の `seat_ghost`）。バルーンだけの切り替えの間は、別の着替えが断られるので替わらない。実行系が無ければ前回のバルーンだけを書き、`warn!(shell_history_not_recorded)` を残す。
 - **起動の読み**: 番人はまだ居ないか、前の実行系の番人が書きを片づけて止まった後なので、直に読める。
-- **着替えの読み**: 投函した書きが済んでいないことがある。入口が `GhostSession::memory_publisher` で送り手を取り、`decide_dress_up` を呼ぶ前に `barrier_within(1 秒)` で待つ。超えたら `barrier_within` が `error!` を 1 件残すので、そのまま読む。
+- **着替えの読み**: 投函した書きが済んでいないことがある。入口が `SeatGhost::memory_publisher` で送り手を取り、`decide_dress_up` を呼ぶ前に `barrier_within(1 秒)` で待つ。超えたら `barrier_within` が `error!` を 1 件残すので、そのまま読む。
 - **2 つの席**: 同じフォルダのゴーストは 1 つの席でしか動かない（`seat_running`）ので、同じ記憶に 2 つの書き手は無い。
 - **読み取りだけ**: 書きは控えられ、読みは控えを先に見る。足すコードは無い。
 
@@ -562,7 +561,7 @@ pub struct ShellDone {
 /// 後始末の後に送るイベント。
 pub struct ChangedNotice { pub id: &'static str, pub references: Vec<String> }
 
-/// 記憶へ書くもの（`SessionHooks::record_last_skin` の引数）。
+/// 記憶へ書くもの（`frame` の `record_memory` が受ける値）。
 pub enum SkinMemory<'a> { Shell(&'a str), ChosenBalloon(&'a str), FollowedBalloon(&'a str) }
 
 pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
@@ -650,7 +649,7 @@ pub(crate) fn recommend_names(roots: &BasewareRoots, ghost_dir: &Path, miss: &Re
 - **当たりの判定**: 選んだバルーン 1 つだけの一覧に `find_balloon`・`find_balloon_by_name` を当てる。今のゴースト 1 つだけの一覧に、フォルダ名の比べと `resolve_switch_target` を当てる。1 つだけの一覧で見るので、同じ名前のバルーンが 2 つあっても、どちらも推奨どおりになる。`ghost-uuid` の後は UUID も当たる。
 - 全体の一覧は、外れて尋ねるときに `recommend_names` が初めて読む。推奨どおりの選択では、全部のゴーストの `descript.txt` を UI のスレッドで読まない。自動のときの記録は、書かれた値のまま残す。
 - **今のゴースト**は席のフォルダから `ghost_at` で読む。起動の引数で直に渡したゴーストにも使える。
-- **入口の順**: 切り替え先を決める → 推奨の判定（種別がバルーンで、使用中と違うときだけ）→ `update_yield`（`network-update-canon-order` の後）→ `accept_skin_with`。推奨から外れれば `ask` を呼び、`SkinVerdict::Asking` を返す。
+- **入口の順**: 切り替え先を決める → 推奨の判定（種別がバルーンで、使用中と違うときだけ）→ `ghost_switch::yield_auto_update`（`network-update-canon-order` の後）→ `accept_skin_with`。推奨から外れれば `ask` を呼び、`SkinVerdict::Asking` を返す。
 - **入り直し**: 「はい」と `NotShown` では、決まっていた `SkinCandidate` のフォルダを `SkinSpec::Folder` で指し、推奨の判定だけを飛ばして入口を初めから通る。出どころ（`SkinOrigin`）は元の要求のものを渡す。インストール中に断られるのはメニューの要求だけなので、替えると判定が変わる。更新中などの断りは、その時点の状態で掛かる。消えていれば今の `skin_switch_unknown` になる。
 - **前の答え**: `AnsweredPairs`（ゴーストのフォルダ・バルーンのフォルダ → はい／いいえ）を World に置く。出どころが台本のときだけ読み書きする。`NotShown` は控えない。
 - **自動のとき**: 起動の鎖・ゴーストの切り替え・`decide_dress_up` は、決まった後に `recommend_miss` を呼び、外れていれば `info!(recommend_mismatch_followed, route, balloon, by_ghost, by_balloon)` を 1 件残す。
@@ -814,8 +813,8 @@ sequenceDiagram
 | `balloon-directional-offset-keys` | `finish_shell` と「後始末の前か」の答え | 「切り替えの型」の節に書いた見方で答える |
 | `seriko-missing-surface-default` | `split` のシェルの腕 | あちらは `fallback` の欄、こちらは `next_balloon` の欄だけを触る |
 | `balloon-canon-residue` | `SerikoReplace::Balloon` の `policies`・`finish_shell` の後の向きの相・遅れて届いた面の扱い | この spec の 2 段目は `finish_shell` の後、同じフレームで頼む。向きの相は、切り替えが `Committed` の間はスコープの印を残すだけにし、材料を送らない。送ると、古いバルーンの語で作った材料が、バルーンの依頼の後に seriko へ届く。遅れて届いた面を捨てない判定は、2 段目も `kind=Shell` のままなので、`kind` でなく `Committed` を見る。2 段目の荷物の `policies` は、**新しいシェルの既定の面と側**（左右と台本の向き）に、新しいバルーンの語を合わせて組む。前のシェルの材料は使わない（あちらの設計の「Revalidation Triggers」の約束）。2 段目は `finish_shell` の後に頼むので、新しいシェルの値がそろっている。後に着地した側が合わせる |
-| `network-update-canon-order` | `resolve_balloon` の段 3・4 を抜き出す `declared_balloon`・入口の `update_yield` | `declared_balloon` は `pick_named(ghost_steps)` で作り、先頭の段に推奨の指定を置く。履歴とシェルの指定は、更新の対象を選ぶ所へ入れない。入口の順は、切り替え先を決める → `update_yield` → `decide_dress_up` → `accept_skin_with`。後に着地した側が合わせる |
-| `network-update-canon-order` | `update_refuses_switch`・`reload.rs`（追加の範囲） | リセットを始める判定は `update_busy` を見る。あちらが判定を分けた後は、「更新が動いているか」を答える方を使う。`ReloadInFlight::reset` は、更新の読み直しの終わりの知らせとは独立。`areka.update.*` の鍵は areka 全体の値なので、`reset_class` では残す |
+| `network-update-canon-order` | `resolve_balloon` の段 3・4 を抜き出す `declared_balloon`・入口の `ghost_switch::yield_auto_update` | `declared_balloon` は `pick_named(ghost_steps)` で作り、先頭の段に推奨の指定を置く。履歴とシェルの指定は、更新の対象を選ぶ所へ入れない。入口の順は、切り替え先を決める → `yield_auto_update` → `decide_dress_up` → `accept_skin_with`。後に着地した側が合わせる |
+| `network-update-canon-order` | 印 `BUSY_UPDATE_RUNNING`・`reload.rs`（追加の範囲） | リセットを始める判定は、印 `ghost_switch::BUSY_UPDATE` を `is_busy` で見る。あちらが判定を分けた後は、「更新が動いているか」を答える方を使う。`ReloadInFlight::reset` は、更新の読み直しの終わりの知らせとは独立。`areka.update.*` の鍵は areka 全体の値なので、`reset_class` では残す |
 | `ghost-material-metadata` | `PersistKey::ActorSwap`（追加の範囲） | ゴーストの記憶に入る利用者の選択なので、`reset_class` では消す。後に着地した側が腕を足す |
 | `ghost-uuid` | 推奨の判定（追加の範囲） | `recommended.ghost` は `resolve_switch_target`、`recommended.balloon` は `find_balloon_by_name` で引くので、UUID もそのまま当たる。テストは後に着地した側が足す |
 | `balloon-delete` | `AskDesk`・読み手・鎖の引数・切り替えの入口・`request_ghost_reset` | この spec が先に着地する。削除の間の断りは、あちらが入口（シェルとバルーンの切り替え・ゴーストの切り替え・読み直し・呼び出し・インストール・更新）とリセットの判定に後から足す。鎖の引数 `running` も、あちらが「候補から外すフォルダ」と合わせて 1 つの型にまとめる。この spec は、そのための口や欄を先に作らない |

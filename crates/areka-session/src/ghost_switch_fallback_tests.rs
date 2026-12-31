@@ -14,11 +14,14 @@ use temp_path_kit::TempPath;
 use wintf::AppExit;
 
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
-use crate::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use crate::boot_resolve::boot_resolve_tests::count_event;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_session::GhostSession;
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
+use areka_interface::switch_in_flight::{PrevGhost, SwitchStage, SwitchTarget};
 
 /// 根に `folders` のゴーストを組む（`ghost/<名>/ghost/master/descript.txt` だけ）。
 pub(super) fn root_with(tmp: &TempPath, folders: &[&str]) -> BasewareRoot {
@@ -41,10 +44,11 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
     world.insert_non_send(AppExit::new());
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
@@ -81,7 +85,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
         },
         stage: SwitchStage::SendOff,
         boot_event: None,
-        copy: crate::switch_copy::SwitchCopy::None,
+        copy: areka_interface::switch_in_flight::SwitchCopy::None,
     });
     world
 }
@@ -242,9 +246,9 @@ fn switch_to_records_drop_once_and_fallback_keeps_it() {
 /// `switching_world` に起動入力の作り口（呼ばれない）と、`folders` のゴーストが動いているほかの席を足す。
 fn with_other_seats(world: &mut World, root: &BasewareRoot, folders: &[&str]) -> Vec<GhostSeatId> {
     use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-    world.insert_non_send(crate::ghost_session::GhostBootInputsSource(Box::new(
-        |_, _| panic!("窓を開く前に断るので起動入力は作らない"),
-    )));
+    world.insert_non_send(crate::ghost_session::GhostBootInputsSource::Replaced(
+        Box::new(|_, _, _| panic!("窓を開く前に断るので起動入力は作らない")),
+    ));
     folders
         .iter()
         .map(|folder| {

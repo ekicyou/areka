@@ -7,10 +7,12 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Update;
 
-use crate::app_exit::{ExitOrigin, quit_app};
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{self, switch_in_flight};
+use areka_interface::exit::ExitOrigin;
+use areka_runtime::app_exit::quit_app;
 use areka_runtime::frame::frame_system;
+use areka_runtime::layer_notice_drain::drain_before_frame;
 
 /// 予約の無い止まりでアプリの終わりを起こした席（最初の 1 席だけを残す）。
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,10 +29,11 @@ pub struct QuitSeat(pub GhostSeatId);
 /// - 席かセッションが無い（結線していない構成・切替でゴーストを降ろした間）→ その席は何もしない。
 /// - 全部の席の届いた分を `try_iter` で**全件**取り出してから（受信端の借用を切ってから）、席を起きた順に、
 ///   席の中は届いた順に捌く。送り主の席は受信端で決まる（届いた順に頼らない）:
-///   - 停止: その席に切替の予約（[`SwitchInFlight`](ghost_switch::SwitchInFlight)）が在れば [`ghost_switch::on_ghost_stopped`] へ委ねる。
+///   - 停止: その席に切替の予約（[`SwitchInFlight`](areka_interface::switch_in_flight::SwitchInFlight)）が在れば [`ghost_switch::on_ghost_stopped`] へ委ねる。
 ///     無ければ席の止まりの判定 [`on_seat_stopped`](crate::seat_closing::on_seat_stopped) へ渡す（その席を降ろすか、最後の席ならアプリを終える）。
 ///     同じ巡に届いた止まりもすべて判定へ渡す（握手の途中の席が残る間はアプリを終えない）。
 ///   - 定常到達・切替の中止: その席の [`ghost_switch::on_notice`] へ（予約を下ろす／予約の外なら記録だけ）。
+///     層の間の知らせは、次の通知を捌く前に取り出す。
 /// - 送出端が全て落ちた（`Disconnected`）→ 溜まっていた通知は上と同じに扱い、無ければ何もしない。
 ///   ghost boot に失敗した構成でも受信端だけは生き得るので、切断そのものは異常ではない。
 ///
@@ -47,6 +50,8 @@ pub fn run_ghost_quit_phase(world: &mut World) -> bool {
     for (seat, notice) in drained {
         let KanadeNotice::Stopped(stopped) = notice else {
             ghost_switch::on_notice(world, seat, notice);
+            // 次の通知を捌く前に窓口へ渡す（まとめて後で取り出すと、起動の台詞の終わりで周りへ送るイベントが、窓口の依頼より先に出る）。
+            drain_before_frame(world);
             continue;
         };
         consumed = true;
@@ -110,12 +115,15 @@ pub fn ghost_quit_system(world: &mut World) {
 /// 終了相を `Update` に登録する。
 ///
 /// 呼び手は `ghost_session::register_systems` で、プロセスに 1 回、[`register_frame_system`](areka_runtime::register_frame_system) の
-/// 直後に呼ぶ。終了相は毎フレームの相より前に走る。順序の相手（毎フレームの相）が登録されていない
+/// 直後に呼ぶ。終了相は知らせの取り出しと毎フレームの相より前に走る。順序の相手が登録されていない
 /// World でも登録は通る（`runtime_tests/frame_schedule_tests.rs` がこの形を固定する）。
 pub fn register_ghost_quit_phase(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Update, ghost_quit_system.before(frame_system));
+    world.resource_mut::<Schedules>().add_systems(
+        Update,
+        ghost_quit_system
+            .before(drain_before_frame)
+            .before(frame_system),
+    );
 }
 
 #[cfg(test)]

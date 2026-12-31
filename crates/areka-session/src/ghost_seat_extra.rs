@@ -6,16 +6,17 @@ use areka_kanade::BootOrigin;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::world::World;
 
-use crate::boot_config::{
-    BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
-};
-use crate::boot_resolve::{GhostDecision, GhostRoute, pick_index};
+use crate::boot_config::{LastResort, resolve_balloon_or_last_resort};
+use crate::boot_resolve::pick_index;
 use crate::ghost_session::{
-    GhostBootInputsSource, GhostSeatOrigin, boot_extra_strict, commit_ghost_windows,
+    GhostBootInputsSource, GhostSeatOrigin, boot_extra_strict, boot_inputs, commit_ghost_windows,
     prepare_ghost_windows, seat_running, seat_session,
 };
 use crate::package::side_of;
 use crate::roots::user_root::refuses_install_folder;
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
+use areka_interface::seat_current::{GhostDecision, GhostRoute};
 
 /// 2 体目以降を起こさなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,7 +103,7 @@ pub fn boot_extra_seat_with(
         crate::write_failure::fatal(world, failure);
         return Err(boot_failed(&dir, "roster_write".to_owned()));
     }
-    let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, boot);
+    let inputs = boot_inputs(world, &cfg, boot);
     let Ok(session) =
         boot_extra_strict(world, inputs, &prepared.descript, &ghost, &balloon, origin)
     else {

@@ -2,6 +2,9 @@
 //!
 //! 止まりの知らせは終わる相 [`run_ghost_quit_phase`](crate::ghost_quit::run_ghost_quit_phase) が汲み、予約の無い止まりを [`on_seat_stopped`] へ渡す。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::exit::FirstExit;
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -16,7 +19,7 @@ use super::*;
 use crate::boot_resolve::{read_last_ghost, read_session_mark};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::first_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch::switch_in_flight;
 use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig, standard_script};
 
@@ -130,10 +133,7 @@ pub(super) fn seats(rig: &SwitchRig) -> Vec<GhostSeatId> {
 }
 
 pub(super) fn alive(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .is_some_and(|s| s.runtime().is_some())
+    seat_ghost(&rig.world, seat).is_some_and(|s| s.runtime().is_some())
 }
 
 /// 起動中の印・最後に使ったゴースト。
@@ -170,7 +170,7 @@ pub(crate) fn finish(rig: &mut SwitchRig) {
         );
     }
     for seat in seats(rig) {
-        let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+        let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
             continue;
         };
         let (session, _wiring) = session.into_sendable_for_test();
@@ -188,12 +188,7 @@ pub(crate) fn finish(rig: &mut SwitchRig) {
 }
 
 fn tick(rig: &SwitchRig, seat: GhostSeatId, now: dola::TimePoint) {
-    if let Some(dispatcher) = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .and_then(|s| s.dispatcher())
-    {
+    if let Some(dispatcher) = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher()) {
         let _ = dispatcher.send(DispatcherMsg::Tick { now });
     }
 }
@@ -549,15 +544,18 @@ fn a_seat_whose_background_teardown_fails_goes_back_into_the_mark() {
     rig.world.insert_non_send(reaper);
     rig.world
         .get_resource_or_init::<SeatClosing>()
-        .reaping
-        .push((gone, "X".to_owned()));
+        .begin_reaping(gone, "X".to_owned());
 
     let back = wait_until("背景の失敗を汲む", Progress::Unknown, || {
         drain_reaped(&mut rig.world);
         memory(&rig).0.as_deref() == Some("A|X")
     });
 
-    let left = rig.world.resource::<SeatClosing>().reaping.len();
+    let left = rig
+        .world
+        .resource_mut::<SeatClosing>()
+        .take_all_reaping()
+        .len();
     finish(&mut rig);
     assert_eq!(
         (back.is_ok(), left),
@@ -574,11 +572,11 @@ fn a_seat_taken_down_mid_reload_records_the_dropped_work_with_the_same_seat_id()
     areka_placement::seat::put_in_seat_map(
         &mut rig.world,
         b,
-        crate::reload::ReloadInFlight {
-            target: areka_runtime::reload_args::ReloadTarget::Ghost,
-            origin: crate::reload::ReloadOrigin::Script,
+        areka_interface::reload_in_flight::ReloadInFlight {
+            target: areka_interface::reload_in_flight::ReloadTarget::Ghost,
+            origin: areka_interface::reload_in_flight::ReloadOrigin::Script,
             ghost: String::new(),
-            stage: crate::reload::ReloadStage::Switching {
+            stage: areka_interface::reload_in_flight::ReloadStage::Switching {
                 reserved: std::path::PathBuf::from("b"),
             },
         },

@@ -197,7 +197,7 @@ fn the_readme_item_follows_the_file_at_snapshot_time() {
 fn the_close_action_sends_exactly_one_close_request_with_the_window_scope() {
     for scope in [1, 0] {
         let (mut world, menu_rx) = wired_world();
-        world.init_resource::<areka_session::seat_closing::SeatClosing>();
+        world.init_resource::<areka_interface::seat_closing::SeatClosing>();
         let mouse_rx = insert_mouse_wiring(&mut world);
 
         let action = action_of(&world, Frame::Close);
@@ -322,7 +322,7 @@ fn attaching_to_zero_windows_warns() {
 }
 
 /// 結線そのものは窓に触れない。本番では結線の時点でキャラクター窓がまだ無く、窓は後から
-/// 作られる——解放ハンドラを付けるのは、窓を作った側が呼ぶ [`attach_release_handlers`] だけである。
+/// 作られる——解放ハンドラを付けるのは、窓の増減の知らせを受けて呼ぶ [`attach_release_handlers`] だけである。
 #[test]
 fn wiring_alone_attaches_nothing_to_windows_spawned_before_or_after() {
     let (tx, _rx) = channel::<KanadeMsg>();
@@ -677,8 +677,8 @@ fn a_release_swallowed_by_the_menu_never_reaches_the_trigger() {
     attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let handler = world.get::<OnPointerReleased>(window).unwrap().0;
 
-    let gate = areka_input::hold::engage();
-    assert!(areka_input::hold::note_press(&PointerState {
+    let gate = areka_runtime::hold::engage();
+    assert!(areka_runtime::hold::note_press(&PointerState {
         right_down: true,
         ..Default::default()
     }));

@@ -10,7 +10,7 @@ use temp_path_kit::TempPath;
 use super::*;
 use crate::roots::roots_test_support::{roots_of, world};
 use crate::session_tests::events_named;
-use areka_session::app_exit::{ExitOrigin, FirstExit};
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 #[test]
 fn apply_without_ghost_write_failure_is_fatal_and_keeps_new_list() {

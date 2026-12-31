@@ -131,7 +131,7 @@ graph TD
 | `crates/areka/src/install/judge.rs`・`judge_tests.rs` | `failure_word` の腕を 1 つ |
 | `crates/areka/src/install/terms.rs`（72） | `NarArchive` でない物からも引ける `find_terms_in` |
 | `crates/areka/src/install/worker.rs`（540） | `DeskPorts` の 4 つの口・`DeskAsk::ExitStarted`・門の名前に中身のフォルダ名 |
-| `crates/areka/src/install/desk.rs`（795） | `DeskAsk::ExitStarted` に答える腕 |
+| `crates/areka/src/install/desk.rs`（857） | `DeskAsk::ExitStarted` に答える腕 |
 | `crates/areka/src/install/desk_exit_tests.rs`（222） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
 | `crates/areka/src/install/before_boot_ports.rs`（132） | パッケージの警告を溜めて渡す・`ON_INSTALL_REFUSE` の `use` |
 | `crates/areka/src/install/startup.rs`（488） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |

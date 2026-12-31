@@ -106,10 +106,11 @@
 - [ ] 4. 台本・シェルの切り替え・MCP からの入口
 - [ ] 4.1 席ごとに操作を進め、シェルの差し替えの後始末から付け直しを始める
   - 毎回の画面更新で全部の席を進め、途中の席があるときだけ次に覗く時刻を預ける。待ちは作らない
-  - シェルのフォルダの書き換えに成功した後で付け直しを呼ぶ。切り替えか読み直しかは、書き換えの前に見分けて記録のきっかけに使う
+  - 席のゴースト `SeatGhost` に、席の `MakotoControl` を渡す関数を足す。命令を渡す側も付け直す側も、これで引く
+  - 付け直しは `areka-runtime` の `makoto_reattach.rs` に置き、`frame/switch.rs` の `set_shell_dir` が、今のシェルのフォルダの書き換えに成功した後で直接呼ぶ。切り替えか読み直しかは、読み直しの印で見分けて記録のきっかけに使う
   - 終わった操作に失敗した DLL があれば、ゴーストの一覧の名前を付けた `makoto_op_load_failed` を 1 件書く
   - 完了の状態: 本物の差し替えの相を通すテストで、別のシェルへ切り替えた後の `OnShellChanged` の返事に新しいシェルの語だけが付く（前のシェルの語が付くと赤）。シェルの読み直しと `descript` の読み直しでも付け直し、取りやめ・失敗・バルーンでは決め方の部品が呼ばれない
-  - _Boundary: makoto_ops, hooks, GhostSession の実行系を渡す口_
+  - _Boundary: makoto_ops, makoto_reattach, SeatGhost, frame/switch の set_shell_dir_
   - _Dispatch: standard — 呼ぶ場所と口の形は設計にあるが、差し替えの相を通す結線になる_
   - _Requirements: 1.7, 4.1, 4.2, 4.3, 4.5, 4.6, 4.9, 6.1, 6.4, 7.4, 8.1, 9.1, 9.2_
 
@@ -119,7 +120,7 @@
   - ほかの操作との重なりは、この時点では今の判定のままにする。判定は 4.4 と 4.5 で分ける
   - 型の腕が変わるので、綴り・窓口・MCP の 3 つを同時に直す結線のタスクとする
   - 完了の状態: MCP の `makoto` が `OK:reload requested…` で答えて偽の相手が載せ直され、G12 では `NG:Cannot reload now…` を返す。「書き換える今のテスト」のうち MCP の綴りと答えの 3 本が新しい期待で緑になる
-  - _Boundary: reload_args, request_reload, makoto_ops, mcp/reload_
+  - _Boundary: reload_in_flight, reload_args, request_reload, makoto_ops, mcp/reload_
   - _Dispatch: standard — 形は設計にあるが、3 つのクレートをまたぐ_
   - _Requirements: 6.5, 7.1, 7.2, 7.5, 8.2_
 
@@ -187,7 +188,7 @@
 - [ ] 5.4 (P) 網羅台帳と互換の決まりを、実装に合わせる
   - `sakura-script.toml` の 3 つの命令の行を実装済みにして担当と説明を直し、担当ごとの数も合わせる。`assets.toml` の「トランスレータ」のページの行の説明を直す
   - `doc/compat-architecture.md` の §8 に、要件 10.4 の全部の点と、設計の「文書の更新」が挙げる点を 1 つの見出しの下に書く
-  - `structure.md` に、新しい 2 つのファイルの役目を書く
+  - `structure.md` に、設計の「文書の更新」に挙がったファイルの役目を書く
   - 完了の状態: 要件 10.4 の全部の点が §8 にあり、台帳の報告を作り直した上で `ukadoc-survey` のテストと `check` が通る
   - _Boundary: 文書_
   - _Depends: 4.6_

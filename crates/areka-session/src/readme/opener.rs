@@ -6,6 +6,7 @@
 //! [`Opener`] はそのスレッドへの送信端（World の持ち物）。UI スレッドの入口は、台本の要求の
 //! [`submit_for_talk`]（説明書の窓のリンクも通る）と説明書の [`submit`] の 2 つ。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -17,10 +18,9 @@ use bevy_ecs::world::World;
 
 use super::destination::{Destination, Store, Target};
 use super::os_port::{OsCall, OsPort, Verb};
-use crate::boot_config::BootContext;
-use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::script_impact::ImpactStamp;
 use areka_runtime::shell_balloon_resolve::{
@@ -196,10 +196,10 @@ impl Opener {
 
 /// 席のゴーストを「実行するゴースト」として組む。席にゴーストが居なければ None。
 pub fn runner_of(world: &World, seat: GhostSeatId) -> Option<TalkRunner> {
-    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
-    let dir = session.ghost_dir();
+    let ghost = seat_ghost(world, seat)?;
+    let dir = ghost.ghost_dir();
     let ghost_dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let name = session.names().and_then(|n| n.name.as_deref());
+    let name = ghost.names().and_then(|n| n.name.as_deref());
     Some(TalkRunner {
         name: listed_name(name, &ghost_dir),
         place: Some(GhostPlace {
@@ -220,7 +220,7 @@ pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination)
     submit_for_talk(world, destination, runner, None);
 }
 
-/// 台本の開く要求の入口（UI スレッド）。`GhostSeats` を引かない。
+/// 台本の開く要求の入口（UI スレッド）。席のゴーストを引かない。
 ///
 /// [`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
 pub(crate) fn submit_for_talk(

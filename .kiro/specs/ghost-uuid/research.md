@@ -26,6 +26,8 @@
 
 ### 2.2 名前を引く所
 
+> 今の形: `SkinCandidate` は `areka-interface/src/skin.rs`。
+
 | 引く関数 | 呼び手 | 足すときの注意 |
 |---|---|---|
 | `resolve_switch_target`（`areka-session/src/ghost_switch_entry.rs` 78 行目） | `request_ghost_switch_with`（202 行目）・`resolve_call_target`（`ghost_call.rs` 327 行目）・`point_ghost`（`boot_config.rs` 431 行目）・`named_folder`（`readme/opener.rs` 322 行目） | `GhostSpec::Name` の枝にだけ足す。`GhostSpec::Folder` はメニューと特別な名前が使うので変えない |

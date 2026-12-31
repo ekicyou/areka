@@ -2,6 +2,7 @@
 
 use std::sync::mpsc::Receiver;
 
+use areka_input::input_slot::InputSlot;
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map,
     seat_ghost_name, seats_in_map, take_from_seat_map,
@@ -69,7 +70,9 @@ fn forget(world: &mut World, seat: GhostSeatId) {
 pub(crate) fn register(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
-        drain_other_ghost_lines.after(dispatch_pointer_events),
+        drain_other_ghost_lines
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave),
     );
     world
         .get_resource_or_init::<GhostSeatForgetters>()

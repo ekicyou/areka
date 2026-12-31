@@ -17,6 +17,7 @@ use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::boot_context;
 use crate::package::InstallSide;
 use crate::readonly::{ReadOnlyRun, tests::tree};
+use areka_interface::switch_in_flight::SwitchTarget;
 
 /// 同梱の `A`・`B` を持つ入れ先 `exe` と、写し済みの `A` を持つ書ける根 `user`。今のゴーストは写しの `A`。
 struct Rig {
@@ -141,7 +142,10 @@ fn a_sealed_switch_copies_first_and_reserves_the_copy() {
     assert_eq!(tree(&copied), tree(&r.exe.join("ghost").join("B")));
     let copy = r.world.first_seat_map::<SwitchInFlight>().map(|f| &f.copy);
     assert!(
-        matches!(copy, Some(crate::switch_copy::SwitchCopy::None)),
+        matches!(
+            copy,
+            Some(areka_interface::switch_in_flight::SwitchCopy::None)
+        ),
         "背景で写す物は残らない: {copy:?}"
     );
     let at = |name: &str| {

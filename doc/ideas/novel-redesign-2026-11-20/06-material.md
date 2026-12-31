@@ -49,7 +49,7 @@
 **今回、自分で読んだ物。**
 
 - 目録の素性 `Identity` は 7 項目。コメント「7 項目以外は足さない（要件 2.9）」（`crates/areka-ghost/src/catalog.rs:113-139`）。シェルの列挙 `scan_shells` は `menu,hidden` を除く（同 `:194-207`）。口は `list_shells`・`list_all_shells`（同 `:183-191`）。
-- **遊ぶ人の選びを覚える仕組みは、もう在る。** 今のシェルは、ゴーストごとの保存（`PersistScope::Ghost`）の `PersistKey::LastShell` に覚える（`crates/areka-sylphya/src/persist/mod.rs:57-66`・`:151-153`）。ファイルは `sylphya.toml` の `[last]` の表（`crates/areka-sylphya/src/persist/format.rs:27-31`）。書くのは `record_last_shell`（`crates/areka-session/src/boot_resolve.rs:694-703`）、起動の時に読むのは `decide_boot_shell`（同 `:411-428`。記憶の名のフォルダが無ければ、既定へ戻して記録する）。
+- **遊ぶ人の選びを覚える仕組みは、もう在る。** 今のシェルは、ゴーストごとの保存（`PersistScope::Ghost`）の `PersistKey::LastShell` に覚える（`crates/areka-sylphya/src/persist/mod.rs:57-66`・`:151-153`）。ファイルは `sylphya.toml` の `[last]` の表（`crates/areka-sylphya/src/persist/format.rs:27-31`）。書くのは `record_last_shell`（`crates/areka-runtime/src/last_skin.rs:10-21`）、起動の時に読むのは `decide_boot_shell`（`crates/areka-session/src/boot_resolve.rs:404-425`。記憶の名のフォルダが無ければ、既定へ戻して記録する）。
 - `PersistKey` の鍵は、スコープの番号（`u32`）つきか、鍵なしだけである。文字列を鍵にする族は無い（`persist/mod.rs:126-166`）。
 - シェルの切り替えのメニューは、`list_shells` の並びを子項目にし、選ぶと `request_skin_switch`（要求の型 `SkinRequest`・出どころ `SkinOrigin::Menu`）を呼ぶ（`crates/areka/src/menu/shell_frame.rs:39`・`:71-78`）。
 - シェルの切り替えのイベントは、正典の `OnShellChanging`・`OnShellChanged`（`crates/areka-kanade/src/schedule/events.rs:62-63`・`:220-224`）。

@@ -5,7 +5,6 @@ use areka_talk::{StartKind, StartTalk, TalkId};
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::world::tick_waker::testing;
 
-use super::board::{SwitchCause, Turn};
 use super::director::tests::{clock, hold, on_with, play_out, shown, tick};
 use super::enter_tests::{board, boot_extra, named};
 use super::gate::tests::{admit_at, some, start};
@@ -19,6 +18,7 @@ use crate::ghost_switch::switch_in_flight;
 use crate::ghost_switch_test_support::FakeShiori;
 use crate::seat_closing::request_close;
 use crate::seat_closing::stop_tests::finish;
+use areka_interface::swap_board::board::{SwitchCause, Turn};
 
 fn three() -> (World, [Seat; 3]) {
     let (mut world, seats) = on_with(&clock(), ["A", "B", "C"]);

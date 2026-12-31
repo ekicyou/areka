@@ -26,20 +26,18 @@ use super::write_failure_sites_tests::KINDS;
 use super::{publisher_of, read_back, routes, tree};
 use crate::boot_first_ghost;
 use crate::sample_test_support::switch_rig;
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
 use areka_placement::AuthorDpi;
 use areka_placement::persist::{char_pos_entries, persist_entries};
 use areka_placement::resolver::PointPx;
-use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::BootContext;
-use areka_session::boot_resolve::{
-    BalloonRoute, DEFAULT_GHOST_FOLDER, GhostRoute, LastUsed, record_last_balloon,
-    record_last_shell, running_folder,
-};
+use areka_runtime::last_skin::{record_last_balloon, record_last_shell};
+use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, LastUsed, running_folder};
 use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_session::StartupDescriptValues;
-use areka_session::ghost_switch::{
-    SwitchInFlight, SwitchStage, WelcomeAttempt, on_notice, switch_to,
-};
+use areka_session::ghost_switch::{on_notice, switch_to};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_session::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use areka_session::write_failure::drain_system;
@@ -186,7 +184,8 @@ fn every_write_kind_is_withheld_under_the_guard() {
         ),
     );
 
-    world.resource_mut::<BootContext>().roots_origin = areka_session::roots::RootsOrigin::Default;
+    world.resource_mut::<BootContext>().roots_origin =
+        areka_interface::boot_context::RootsOrigin::Default;
     let desk = reached_desk(world, Some(&publisher), |w| {
         crate::roots::add_root(w, present_root.clone());
     });

@@ -171,7 +171,7 @@
   - アプリの終わりか Windows の終了が決まった後は、列を捨てて何も送らない。OS の値の持ち主が無い構成では何もしない
   - 2.2〜4.5 で置いた一時の許しを消す
   - 完了の形: 偽の電池の知らせを 1 つ入れると席の受信箱に `OnBatteryNotify` が 1 回届くこと・終わりが決まった後は届かないことをテストが確かめて通り、未使用の警告が出ない
-  - _Boundary: os_events driver, seat_closing, SystemEnv_
+  - _Boundary: os_events driver, SystemEnv_
   - _Depends: 3.2, 4.1, 4.3, 4.4, 4.5_
   - _Dispatch: standard — 設計の手順どおりに複数の部品をつなぐ_
   - _Requirements: 1.1, 1.10, 3.8, 8.3, 8.7_

@@ -2,7 +2,7 @@
 
 > **始める前に**: 前提の spec `network-update-canon-order` の実装が `main` に入っていること。入っていなければ始めない。続けて `/kiro-validate-design update-check-options` で、設計と実物のずれを確かめて直す。設計は `51b6da6` のコードと、前提の spec の設計書だけを読んで書いたもので、組み立てもテストもしていない。
 >
-> **同じ時期に進めないもの**: `check-script-arg-checks`・`balloon-markers`・`balloon-delete`・`crate-tangle-interface`・`ghost-material-metadata`・`master-folder-resolve`（同じファイルを触る）。
+> **同じ時期に進めないもの**: `check-script-arg-checks`・`balloon-markers`・`balloon-delete`・`ghost-material-metadata`・`master-folder-resolve`（同じファイルを触る）。
 >
 > **守ること**: 台本の受け口がオプションを受け取るのは 5.1 である。それより前のタスクでは、オプションの付いた要求は今のとおり断られるままにする。
 

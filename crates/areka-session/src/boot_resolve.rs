@@ -11,13 +11,14 @@
 //! 解決の判断での参照はそれぞれゴーストの段 4・バルーンの段 6 の 1 か所だけ。
 //! 判断の外では、席の名簿（`seat_roster`）が切替の途中の最後のゴーストに既定ゴーストを使う。
 
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 
-use crate::app_exit::ExitOrigin;
 use areka_ghost::catalog::{BalloonEntry, GhostEntry};
 use areka_ghost::catalog_shells::{ShellTier, find_shared_shell, find_shell, shell_tier};
 use areka_ghost::same_folder_name;
+use areka_interface::exit::ExitOrigin;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::default_shell_folder;
 use areka_sylphya::store::fs_backend;
@@ -34,61 +35,6 @@ use areka_user_data::profile_areka_root;
 pub const DEFAULT_GHOST_FOLDER: &str = "emo2";
 /// 既定バルーン（フォルダ名と id はバイト一致）。
 pub const DEFAULT_BALLOON_FOLDER: &str = "areka-balloon";
-
-/// ゴーストが決まった経路（記録に載せる）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GhostRoute {
-    Argv,
-    /// `--ghost` の指し先で決まった（記憶・印の書き込みは他の経路と同じ）。
-    Pointed,
-    Memory,
-    Only,
-    Default,
-    Random,
-    /// 実行中の切替で決まった（記憶を書く経路。書かないのは `Argv` だけ）。
-    Switched,
-}
-
-/// バルーンが決まった経路（記録に載せる）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BalloonRoute {
-    Argv,
-    Memory,
-    /// ゴーストの descript.txt の `default.balloon.path`・`balloon` で決まった。
-    Descript,
-    Companion,
-    Only,
-    Default,
-    Random,
-    /// 切替先の候補が 0 なので、切り替えの直前まで使っていたバルーンのまま起こした。
-    Kept,
-    /// 起動するゴーストの候補が 0 なので、既定のゴーストに決まるバルーンで起こした。
-    DefaultGhost,
-}
-
-impl BalloonRoute {
-    /// 前回のバルーンの記憶へ書く経路か（`Argv`・`Kept`・`DefaultGhost` は書かない）。
-    pub fn writes_memory(self) -> bool {
-        !matches!(self, Self::Argv | Self::Kept | Self::DefaultGhost)
-    }
-}
-
-/// 決まったゴースト（argv なら渡されたパスそのもの・それ以外は当たった和の項目の場所）。
-/// argv の経路だけ `folder` が `None`（根の外かもしれないので名前を持たない）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GhostDecision {
-    pub route: GhostRoute,
-    pub dir: PathBuf,
-    pub folder: Option<String>,
-}
-
-/// 決まったバルーン（argv なら渡されたパスそのもの・それ以外は当たった和の項目の場所）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BalloonDecision {
-    pub route: BalloonRoute,
-    pub dir: PathBuf,
-    pub folder: Option<String>,
-}
 
 /// 0 体。告知の文面に置くべき場所を載せるため各根の格納フォルダ（上から）を持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -649,35 +595,6 @@ impl LastUsed<'_> {
             "[boot_resolve] 最後に使ったバルーンとシェルを記憶へ書くように頼みました（- は argv か最後の段で決まったので書いていない）"
         );
     }
-}
-
-/// シェルの差し替えの完了: Ghost スコープへ `LastShell` だけを投函する。
-/// `LastBalloon`・App スコープには触れない。投函だけで待たない（[`LastUsed::record`] と同じ）。
-pub fn record_last_shell(publisher: &SylphyaPublisher, folder: &str) {
-    publisher.persist_put(
-        PersistScope::Ghost,
-        vec![(PersistKey::LastShell, folder.to_owned())],
-    );
-    tracing::info!(
-        event = "last_shell_recorded",
-        shell = folder,
-        "[boot_resolve] 最後のシェルだけを記憶へ書くように頼みました"
-    );
-}
-
-/// バルーンの差し替えの完了: Ghost スコープへ `LastBalloon` だけを投函する。
-/// 3 つを書く [`LastUsed::record`] を通さないのは、入れた直後の `remember_balloon` の記憶を
-/// 上書きしないため。`LastShell`・App スコープには触れない。
-pub fn record_last_balloon(publisher: &SylphyaPublisher, folder: &str) {
-    publisher.persist_put(
-        PersistScope::Ghost,
-        vec![(PersistKey::LastBalloon, folder.to_owned())],
-    );
-    tracing::info!(
-        event = "last_balloon_recorded",
-        balloon = folder,
-        "[boot_resolve] 最後のバルーンだけを記憶へ書くように頼みました"
-    );
 }
 
 /// argv で決まった側は `None`（書かない旨を info に残す）。それ以外はフォルダ名。

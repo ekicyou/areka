@@ -76,14 +76,11 @@ fn each_seat_opens_its_own_readme_with_its_own_ghost() {
     world.insert_resource(Opener::from_sender(tx));
     let root_of = |name: &str| std::path::absolute(dir.path().join(name)).ok();
 
-    b.script
-        .send(ReadmeRequest::Readme)
-        .expect("受け端は生きている");
-    drain_readme_requests(&mut world);
+    open_from_world(&world, b.id, MENU_TAG);
     assert_eq!(
         opened(&jobs),
         vec![(path_target(&b.readme), root_of("b"))],
-        "B の台本の説明書は B のものを B の文脈で開く"
+        "B の席の説明書は B のものを B の文脈で開く"
     );
 
     open_from_world(&world, a.id, MENU_TAG);

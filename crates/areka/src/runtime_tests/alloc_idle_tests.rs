@@ -10,6 +10,8 @@
 //! 長い待ちの間の 2 通り。台本の合図を当てるフレーム（面の切替・字の届き・トークの終わりの知らせ）は
 //! 一時的な処理として温まりの並びの側に置き、数えない。
 
+use areka_session::ghost_seats_test_support::take_session_for_test;
+use areka_session::ghost_session::ghost_seats::store_session_for_test;
 use std::any::TypeId;
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -22,13 +24,10 @@ use areka_placement::seat::{
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::{RuntimeWiring, frame_system};
 use areka_seriko::SerikoSink;
-use areka_session::ghost_seats_test_support::session_for_test_mut;
-use areka_session::ghost_session::GhostSession;
 use bevy_ecs::world::World;
 use dola::TimePoint;
 use dola::time::testing::{at_ms, ms};
 use log_capture_kit::CaptureWindowMarker;
-use std::path::PathBuf;
 use tracing::subscriber::Interest;
 use tracing::{Dispatch, Metadata, span};
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
@@ -278,9 +277,8 @@ fn seat_like_production(world: &mut World, wiring: RuntimeWiring, sink: SerikoSi
     for monitor in areka_runtime::frame::test_support::s2_monitors(96) {
         world.spawn(monitor);
     }
-    let session = session_for_test_mut(world).expect("足場は最初の席にゴーストを据える");
-    let seated = std::mem::replace(session, GhostSession::for_test(None, PathBuf::new()));
-    *session = seated.with_seriko_sink(sink);
+    let session = take_session_for_test(world).expect("足場は最初の席にゴーストを据える");
+    store_session_for_test(world, GhostSeatId::FIRST, session.with_seriko_sink(sink));
 }
 
 /// キャラ窓の大きさを、表示している面の実表示寸にする。
@@ -427,12 +425,7 @@ fn counted_idle_run(scene: &Scene, extra_at: Option<usize>) -> IdleRun {
     let sent_in_counted_lap = sent_by_seriko.load(Ordering::Relaxed) - sent_before;
     gate.open();
 
-    if let Some(session) = session_for_test_mut(&mut world) {
-        drop(std::mem::replace(
-            session,
-            GhostSession::for_test(None, PathBuf::new()),
-        ));
-    }
+    drop(take_session_for_test(&mut world));
     let wiring = world
         .take_first_seat_map::<RuntimeWiring>()
         .expect("frame_system は結線を席へ戻す");

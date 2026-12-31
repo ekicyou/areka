@@ -5,7 +5,7 @@
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::sync::mpsc::{self, Sender};
 
 use areka_ghost::prop_get_sink::PropGetCueSink;
@@ -71,7 +71,7 @@ const OWN_KEY: &str = "probe.owner";
 /// 今の実行系の読み口と問い手で組んだ本番の受け口へ `NAMES` と [`OWN_KEY`] を問う合図を 1 つ流し、
 /// kanade へ頼んだ返しを取る。倍率の名前は問い手に依らないので、問い手の取り違えは [`OWN_KEY`] で見る。
 fn ghost_path(rig: &SwitchRig) -> Vec<(String, Vec<String>)> {
-    let runtime = session_for_test(&rig.world)
+    let runtime = ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある");
     let asker = ghost_asker_id(&runtime.mount().shiori.dir);

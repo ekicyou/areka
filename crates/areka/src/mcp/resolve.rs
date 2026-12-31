@@ -1,5 +1,6 @@
 //! 宛先のゴーストの解決。World から起きているゴーストを読む薄い配線と、`ghost_name` を解く純粋な判断と、宛先の kanade へ 1 通送って後から答える配線（[`ask_kanade`]）を置く。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::path::PathBuf;
 
 use areka_actor::{ReplyError, ReplySender, reply_channel};
@@ -8,9 +9,8 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
 
+use areka_interface::reload_in_flight::ReloadInFlight;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map};
-use areka_session::ghost_session::GhostSeats;
-use areka_session::reload::ReloadInFlight;
 
 /// 起動中のゴースト 1 体（World も実行系も持たない値）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,18 +39,15 @@ pub(crate) const CANNOT_FIND: &str = "Cannot find active ghost from specified na
 /// World から起動中のゴーストを起きた順に読む（実行系の無い席・空の席は数えない）。
 /// LogSink へ倒れた単位も実行系があれば数える。切替の途中の席は空。
 pub(crate) fn active(world: &World) -> Vec<ActiveGhost> {
-    let (Some(index), Some(seats)) = (
-        world.get_resource::<GhostSeatIndex>(),
-        world.get_non_send::<GhostSeats>(),
-    ) else {
+    let Some(index) = world.get_resource::<GhostSeatIndex>() else {
         return Vec::new();
     };
     index
         .in_boot_order()
         .filter_map(|seat| {
-            let session = seats.get(seat)?;
-            session.runtime()?;
-            let names = session.names();
+            let ghost = seat_ghost(world, seat)?;
+            ghost.runtime()?;
+            let names = ghost.names();
             let name = names.and_then(|n| n.name.clone()).filter(|n| !n.is_empty());
             let sakura_name = names
                 .and_then(|n| n.sakura_name.clone())
@@ -59,7 +56,7 @@ pub(crate) fn active(world: &World) -> Vec<ActiveGhost> {
                 seat,
                 name,
                 sakura_name,
-                root: absolute(session.ghost_dir()),
+                root: absolute(ghost.ghost_dir()),
             })
         })
         .collect()
@@ -72,7 +69,6 @@ pub(crate) fn active_or_reloading(world: &World, actives: &[ActiveGhost]) -> Vec
     let Some(index) = world.get_resource::<GhostSeatIndex>() else {
         return actives.to_vec();
     };
-    let seats = world.get_non_send::<GhostSeats>();
     index
         .in_boot_order()
         .filter_map(|seat| {
@@ -84,9 +80,8 @@ pub(crate) fn active_or_reloading(world: &World, actives: &[ActiveGhost]) -> Vec
                 seat,
                 name: Some(mark.ghost.clone()),
                 sakura_name: None,
-                root: seats
-                    .and_then(|s| s.get(seat))
-                    .map(|s| absolute(s.ghost_dir()))
+                root: seat_ghost(world, seat)
+                    .map(|g| absolute(g.ghost_dir()))
                     .unwrap_or_default(),
             })
         })
@@ -152,11 +147,7 @@ pub(crate) fn ask_kanade_covered<T: Send + 'static>(
     let gone = resolve(&[], ghost_name, Omitted::UseActive)
         .err()
         .unwrap_or(NOT_ACTIVE);
-    let kanade = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(ghost.seat))
-        .and_then(|session| session.kanade())
-        .cloned();
+    let kanade = seat_kanade(world, ghost.seat).cloned();
     let Some(kanade) = kanade else {
         tracing::warn!(
             event = ask.unavailable_event,

@@ -267,6 +267,8 @@ reactor の側の新しいファイル（例: `reactor_thread/tray_balloon.rs`�
 
 ### 6.3 受け口の置き場
 
+> 今の形: 受け口は本体に置き、`areka-interface` の `ScriptCueSinks` へ自分で登録する。中身は `design.md` が正本。
+
 | 案 | 中身 | 向き |
 | --- | --- | --- |
 | `areka-runtime` に新しい受け口を置き、受け端を `RuntimeLines` で席へ渡す | `OtherGhostCueSink` と同じ形 | `runtime_boot.rs` の並びに 1 つ足すだけで済む。brief の「触るファイル」とも合う |

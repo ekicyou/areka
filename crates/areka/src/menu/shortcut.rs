@@ -5,7 +5,11 @@
 //! 効き、ほかのアプリでの同じキーは横取りしない。全体の近道（`RegisterHotKey`）は使わない。
 //! 近道に当たらない押下は [`key_press`](crate::key_press) へ渡す。
 
+use std::sync::mpsc::Receiver;
+
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use bevy_ecs::prelude::*;
+use bevy_ecs::schedule::Schedules;
 use wintf::ecs::window::{KeyDown, OnKeyDown};
 
 use crate::key_press;
@@ -14,6 +18,7 @@ use crate::menu::reset_pos_frame::{raise_reset_window_pos, reset_position_enable
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::seat::{GhostSeatId, seat_scope};
 use areka_placement::spawn::GhostWindowMarker;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 /// 仮想キー F10（`VK_F10`）。
 const VK_F10: u16 = 0x79;
@@ -53,12 +58,18 @@ pub(crate) fn shortcut_of(key: KeyDown) -> Option<PositionShortcut> {
 /// 窓に差す受け手（`OnKeyDown` の署名）。組み合わせが合えば、選べない場面でも真を返して押下を消費する。
 /// 合わなければ `OnKeyPress` を送る道へ渡し、偽を返して OS の既定の動きに任せる。
 pub(crate) fn on_ghost_key_down(world: &mut World, entity: Entity, key: KeyDown) -> bool {
+    let consumed = take_key(world, entity, key);
+    drain_layer_notices(world);
+    consumed
+}
+
+fn take_key(world: &mut World, entity: Entity, key: KeyDown) -> bool {
     let Some(shortcut) = shortcut_of(key) else {
         key_press::on_key_down(world, entity, key);
         return false;
     };
     key_press::end_hold(world);
-    if areka_input::hold::is_held() {
+    if areka_runtime::hold::is_held() {
         tracing::info!(
             event = "position_shortcut_ignored",
             shortcut = shortcut.as_str(),
@@ -101,8 +112,30 @@ pub(crate) fn on_ghost_key_down(world: &mut World, entity: Entity, key: KeyDown)
     true
 }
 
-/// `GhostWindowMarker` を持つ全 entity（キャラクターの窓とバルーンの窓）へ受け手 [`on_ghost_key_down`]
-/// を差す。`ghost_session::prepare_ghost_windows` の窓を作る閉包で、投げ込みの受け手の隣で呼ぶ。
+/// 近道の知らせの受信端。
+struct ShortcutNotices(Receiver<LayerNotice>);
+
+/// 知らせの受け手を登録する（`register_body` から、プロセスに 1 回）。
+pub(crate) fn register_notices(world: &mut World) {
+    let inbox = subscribe(world);
+    world.insert_non_send(ShortcutNotices(inbox));
+    world.get_resource_or_init::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_notices.in_set(LayerNoticeOrder::Body),
+    );
+}
+
+fn take_notices(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<ShortcutNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::SeatWindowsChanged { seat } = notice {
+            attach_shortcut_receivers(world, seat);
+        }
+    }
+}
+
+/// 席の `GhostWindowMarker` を持つ全 entity（キャラクターの窓とバルーンの窓）へ受け手 [`on_ghost_key_down`]
+/// を差す。席の窓が増減した知らせを受けるたびに呼ぶ。
 pub(crate) fn attach_shortcut_receivers(world: &mut World, seat: GhostSeatId) {
     let ghost_windows =
         areka_placement::seat_windows::seat_window_entities::<GhostWindowMarker>(world, seat);

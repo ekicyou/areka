@@ -68,7 +68,7 @@
 - [ ] 4.2 資産の組み立て・シェルの切り替え・スコープの追加が、選んだ結果を受け取るようにする
   - 実行系の材料・切り替えの依頼・スコープを足す依頼の入れ物の欄を、選んだ結果の欄に替える。合成の色空間の読みも替える
   - テスト: 直下の `master` だけのゴーストで、マウスカーソルと箱のフォントが `master` から引かれ、合成の色空間がその `descript.txt` で決まる。`cargo check --examples -p areka-runtime` が通る
-  - _Boundary: ConfigInputs・GhostSession_
+  - _Boundary: ConfigInputs・SeatGhost_
   - _Dispatch: mechanical — 引数と欄の型の置き換え_
   - _Requirements: 3.2, 3.8, 4.3_
 
@@ -77,7 +77,7 @@
   - 起動の材料の入れ物の欄を選んだ結果に替え、バルーンとシェルの記憶の読み・書けるかの確かめ・窓の準備・SHIORI の失敗の告知・相手の `sakura.name` の読みを追随させる。前回きれいに終わらなかったゴーストの名前は、目録の値を使う
   - 材料を組む 3 か所（起動・切り替え・2 体目）では、仮に `GhostHome::locate` を呼ぶ。材料を組むテストも追随させる
   - テスト: 直下の `master` だけのゴーストで、バルーンとシェルの記憶がその下から読まれ、書けるかの確かめも同じ場所を見る。`areka-session` と `areka` の今あるテストが緑のまま
-  - _Boundary: ConfigInputs・GhostSession_
+  - _Boundary: ConfigInputs・SeatGhost_
   - _Dispatch: mechanical — 欄と引数の型の置き換え_
   - _Requirements: 2.2, 4.1, 4.3_
 
@@ -91,7 +91,7 @@
 - [ ] 5.3 動いている席が、起動のときに選んだ結果を持ち続けるようにする
   - 席の入れ物の欄を選んだ結果に替え、実行系の起動と倒れ先へ 5.2 の値を渡す（3.2 の仮の値を消す）。シェルの切り替え・最上位のシェルの記憶・`descript.txt` の読み直し・動いているゴーストの名前・同じフォルダ名への切り替え先・説明書のリンクの置き場は、席の値を使う
   - テスト: 今までの置き場で起こした後に、値の違う `master\descript.txt`（`type,ghost`）を書き足しても、読み直しの名前・動いているゴーストの名前・位置の記憶・説明書のリンクの置き場が起動のときのまま。`\![reload,ghost]` では選び直す。直下の `master` のゴーストへの切り替えも通る。本番の起動の組には必ず選んだ結果が入り、席の値と等しい
-  - _Boundary: ConfigInputs・GhostSession, 席の利用者_
+  - _Boundary: ConfigInputs・SeatGhost, 席の利用者_
   - _Dispatch: standard — 席の値を複数の働きへ渡し、選び直しを残さない_
   - _Requirements: 3.2, 3.5, 3.8, 4.1, 4.2, 9.2_
 

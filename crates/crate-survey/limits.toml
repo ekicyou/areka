@@ -39,3 +39,136 @@ to = "areka-ghost"
 kind = "dev"
 max = 0
 reason = "配置は会話と SHIORI の通信の層を知らない（crate-tangle-owners）"
+
+[[limit]]
+metric = "hooks"
+crate = "areka-interface"
+max = 0
+reason = "層の間の型に、上の層を呼び返す口を置かない"
+
+[[limit]]
+metric = "reexports"
+crate = "areka-interface"
+class = "all"
+max = 0
+reason = "型は持ち主のクレートから直接引く"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka"
+kind = "normal"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka"
+kind = "dev"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka-session"
+kind = "normal"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka-session"
+kind = "dev"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka-input"
+kind = "normal"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka-input"
+kind = "dev"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka-runtime"
+kind = "normal"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-interface"
+to = "areka-runtime"
+kind = "dev"
+max = 0
+reason = "層の間の型は、それを使う 4 層を知らない"
+
+[[limit]]
+metric = "hooks"
+crate = "areka"
+max = 0
+reason = "上の層を呼び返す口を持たない（層の間は状態・印・知らせなどの値で伝える）"
+
+[[limit]]
+metric = "hooks"
+crate = "areka-session"
+max = 0
+reason = "上の層を呼び返す口を持たない（層の間は状態・印・知らせなどの値で伝える）"
+
+[[limit]]
+metric = "hooks"
+crate = "areka-input"
+max = 0
+reason = "上の層を呼び返す口を持たない（層の間は状態・印・知らせなどの値で伝える）"
+
+[[limit]]
+metric = "hooks"
+crate = "areka-runtime"
+max = 0
+reason = "上の層を呼び返す口を持たない（層の間は状態・印・知らせなどの値で伝える）"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-input"
+to = "areka-reactor"
+kind = "normal"
+max = 0
+reason = "ツールチップは印と注文と報告でやり取りし、画面の部品の土台を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-input"
+to = "areka-reactor"
+kind = "dev"
+max = 0
+reason = "ツールチップは印と注文と報告でやり取りし、画面の部品の土台を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-session"
+to = "areka-reactor"
+kind = "normal"
+max = 0
+reason = "ツールチップは印と注文と報告でやり取りし、画面の部品の土台を知らない"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-session"
+to = "areka-reactor"
+kind = "dev"
+max = 0
+reason = "ツールチップは印と注文と報告でやり取りし、画面の部品の土台を知らない"

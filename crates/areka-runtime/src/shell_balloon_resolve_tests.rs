@@ -5,6 +5,7 @@
 //! バルーンの `lastinstalled`。目録は一時フォルダに実物の `descript.txt` を置いて読む。
 
 use std::fs;
+use std::path::PathBuf;
 
 use areka_ghost::BasewareRoot;
 use log_capture_kit::{CapturedEvent, capture};

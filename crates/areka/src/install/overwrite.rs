@@ -2,9 +2,9 @@
 //!
 //! 背景のスレッドから預かった書庫（高々 1 件）を段で進める: 預かった → 切替を頼んだ → 展開中 →
 //! 起こし直した。預かったら切替の入口（`request_ghost_switch`）へ「同じフォルダ・知らせなし・出どころ＝自動」で頼む
-//! （再生中の台詞の終わりは kanade の保留が待つ）。`switch_to` が全窓を閉じた直後・起こす前に
-//! 呼ぶ [`run_between`] が「降ろした」を背景のスレッドへ返して起こすのを待たせ、背景のスレッドが
-//! 展開し終えた答え [`extracted`] で切替を続け、定常到達 [`on_steady`] で背景のスレッドへ返事をする。
+//! （再生中の台詞の終わりは kanade の保留が待つ）。頼んでいる間は印（[`boot_hold`]）を立て、切替の
+//! 道筋は全窓を閉じた後に起こすのを待たせて知らせる。受けた [`run_between`] が「降ろした」を背景の
+//! スレッドへ返し、背景のスレッドが展開し終えた答え [`extracted`] で切替を続け、定常到達 [`on_steady`] で背景のスレッドへ返事をする。
 //! 展開の成否によらず、切替の道筋はそのまま進む。
 
 use areka_actor::ReplySender;
@@ -14,13 +14,13 @@ use areka_nar::NarArchive;
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
 
-use super::{InstallDesk, reply_to};
+use super::{InstallDesk, reply_to, with_desk};
 use crate::install::worker::OverwriteAnswer;
-use areka_session::app_exit::FirstExit;
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::FirstExit;
+use areka_interface::marks::BootHoldFor;
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch, resume_between,
-    switch_in_flight,
+    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, resume_between, switch_in_flight,
 };
 
 /// 預かった書庫の段。
@@ -60,11 +60,7 @@ pub(super) fn take(
         folder,
         stage: Stage::Held(archive, reply),
     };
-    if let Some(old) = world
-        .non_send_mut::<InstallDesk>()
-        .overwrite
-        .replace(pending)
-    {
+    if let Some(old) = with_desk(world, |desk| desk.overwrite.replace(pending)).flatten() {
         // 背景のスレッドは返事を待って止まるので 2 件目は来ない。来たら古い方を閉じる。
         tracing::warn!(
             event = "install_overwrite_replaced",
@@ -82,11 +78,11 @@ fn request(world: &mut World) {
     let running = seat
         .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
         .map(|c| c.ghost.folder.clone());
-    let Some(pending) = world.non_send_mut::<InstallDesk>().overwrite.take() else {
+    let Some(pending) = with_desk(world, |desk| desk.overwrite.take()).flatten() else {
         return;
     };
     let (Stage::Held(archive, reply) | Stage::Busy(archive, reply)) = pending.stage else {
-        world.non_send_mut::<InstallDesk>().overwrite = Some(pending);
+        with_desk(world, |desk| desk.overwrite = Some(pending));
         return;
     };
     // 目録と同じ綴り（起動中のゴーストのフォルダ名）で名指しする。起動の文脈が無ければ預かった宛先の
@@ -146,93 +142,105 @@ fn request(world: &mut World) {
             return;
         }
     };
-    world.non_send_mut::<InstallDesk>().overwrite = Some(Pending { stage, ..pending });
+    let pending = Pending { stage, ..pending };
+    with_desk(world, |desk| desk.overwrite = Some(pending));
 }
 
-/// 降ろして全窓を閉じた直後・起こす前（`switch_to` から）: 段が「切替を頼んだ」で、切替の予約の
-/// 切替先が預かった宛先と同じ（フォルダ名の 1 つの規則）ときだけ、「降ろした」を背景のスレッドへ
-/// 返して起こすのを待たせる。返せなければ待たせない（`switch_to` がそのまま起こす）。
-pub(super) fn run_between(world: &mut World) {
-    let seat = requested_seat(world);
-    let target = seat
-        .and_then(|seat| switch_in_flight(world, seat))
-        .map(|f| f.target.folder.clone());
+/// 段が「切替を頼んだ」の間だけ、起こすのを待たせる切替先と頼んだ席。
+pub(super) fn boot_hold(desk: &InstallDesk) -> Option<BootHoldFor> {
+    let pending = desk.overwrite.as_ref()?;
+    let Stage::Requested(_, _, seat) = pending.stage else {
+        return None;
+    };
+    Some(BootHoldFor {
+        folder: pending.folder.clone(),
+        seat,
+    })
+}
+
+/// 席 `seat` の切替が、降ろして全窓を閉じた後に起こすのを待っている: 「降ろした」を背景のスレッドへ
+/// 返す。返せなければ、待たせた切替を続けて起こす。
+pub(super) fn run_between(world: &mut World, seat: GhostSeatId) {
     // 並びと、起動中のゴーストの場所（根の下のゴーストのときだけ）。
-    let running = seat
-        .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
+    let running = areka_session::ghost_session::seat_current(world, seat)
         .and_then(|c| c.ghost.folder.as_ref().map(|_| c.ghost.dir.clone()));
     let roots = world
         .get_resource::<BootContext>()
         .map(|ctx| (ctx.roots.clone(), running));
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
-        return;
-    };
-    let Some(pending) = desk.overwrite.as_ref() else {
-        return;
-    };
-    if !matches!(pending.stage, Stage::Requested(..)) {
-        return;
-    }
-    let ours = target.is_some_and(|t| same_folder_name(&t, &pending.folder));
-    let (true, Some((roots, running))) = (ours, roots) else {
-        tracing::debug!(
-            event = "install_overwrite_skipped",
-            folder = %pending.folder,
-            "[install] 預かった宛先への切替ではない（または起動の文脈が無い）ので、展開しません"
-        );
-        return;
-    };
-    let Some(Pending {
-        folder,
-        stage: Stage::Requested(archive, reply, _),
-    }) = desk.overwrite.take()
-    else {
-        return;
-    };
-    let down = OverwriteAnswer::Down {
-        archive,
-        roots,
-        running,
-    };
-    if !reply_to(reply, down) {
-        return;
-    }
-    desk.overwrite = Some(Pending {
-        folder,
-        stage: Stage::Extracting,
+    let down = with_desk(world, |desk| {
+        let Some(pending) = desk.overwrite.as_ref() else {
+            return false;
+        };
+        if !matches!(pending.stage, Stage::Requested(..)) {
+            return false;
+        }
+        let Some((roots, running)) = roots else {
+            tracing::debug!(
+                event = "install_overwrite_skipped",
+                folder = %pending.folder,
+                "[install] 預かった宛先への切替ではない（または起動の文脈が無い）ので、展開しません"
+            );
+            return false;
+        };
+        let Some(Pending {
+            folder,
+            stage: Stage::Requested(archive, reply, _),
+        }) = desk.overwrite.take()
+        else {
+            return false;
+        };
+        let down = OverwriteAnswer::Down {
+            archive,
+            roots,
+            running,
+        };
+        if !reply_to(reply, down) {
+            return false;
+        }
+        desk.overwrite = Some(Pending {
+            folder,
+            stage: Stage::Extracting,
+        });
+        true
     });
-    hold_between(world);
+    if down != Some(true) {
+        resume_between(world);
+    }
 }
 
 /// 背景のスレッドが展開し終えた: 段が「展開中」なら待たせた切替を続けて起こし、定常到達を待つ。
 /// 段が合わなければ（終了の後・切替の中止の後）warn を 1 件残してその場で返事をする。
 pub(super) fn extracted(world: &mut World, reply: ReplySender<()>) {
-    let mut desk = world.non_send_mut::<InstallDesk>();
-    let Some(pending) = desk
-        .overwrite
-        .as_mut()
-        .filter(|p| matches!(p.stage, Stage::Extracting))
-    else {
-        tracing::warn!(
-            event = "install_overwrite_unexpected",
-            folder = desk.overwrite.as_ref().map(|p| p.folder.as_str()),
-            "[install] 展開中でないのに展開し終えた知らせが来たので、切替は続けずに返事だけします"
-        );
-        reply_to(reply, ());
-        return;
-    };
-    pending.stage = Stage::Resumed(reply);
-    resume_between(world);
+    let resumed = with_desk(world, |desk| {
+        let Some(pending) = desk
+            .overwrite
+            .as_mut()
+            .filter(|p| matches!(p.stage, Stage::Extracting))
+        else {
+            tracing::warn!(
+                event = "install_overwrite_unexpected",
+                folder = desk.overwrite.as_ref().map(|p| p.folder.as_str()),
+                "[install] 展開中でないのに展開し終えた知らせが来たので、切替は続けずに返事だけします"
+            );
+            reply_to(reply, ());
+            return false;
+        };
+        pending.stage = Stage::Resumed(reply);
+        true
+    });
+    if resumed == Some(true) {
+        resume_between(world);
+    }
 }
 
 /// 背景のスレッドが倒れた: 展開の最中なら書庫を捨て、待たせた切替を続けて起こす。
 pub(super) fn on_worker_panicked(world: &mut World) {
-    let extracting = world
-        .non_send_mut::<InstallDesk>()
-        .overwrite
-        .take_if(|p| matches!(p.stage, Stage::Extracting))
-        .is_some();
-    if extracting {
+    let extracting = with_desk(world, |desk| {
+        desk.overwrite
+            .take_if(|p| matches!(p.stage, Stage::Extracting))
+            .is_some()
+    });
+    if extracting == Some(true) {
         resume_between(world);
     }
 }
@@ -256,26 +264,27 @@ pub(super) fn discard(desk: &mut InstallDesk) -> Option<(String, &'static str)> 
 /// いれば「預かった」へ戻し、「預かった」「別の切替の最中だった」なら切替を頼み直す。
 pub(super) fn on_steady(world: &mut World) {
     requeue_if_cancelled(world);
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
-        return;
-    };
-    match desk.overwrite.take() {
+    let ask = with_desk(world, |desk| match desk.overwrite.take() {
         Some(Pending {
             stage: Stage::Resumed(reply),
             ..
         }) => {
             reply_to(reply, ());
+            false
         }
-        Some(
-            pending @ Pending {
-                stage: Stage::Held(..) | Stage::Busy(..),
-                ..
-            },
-        ) => {
-            desk.overwrite = Some(pending);
-            request(world);
+        other => {
+            desk.overwrite = other;
+            matches!(
+                desk.overwrite,
+                Some(Pending {
+                    stage: Stage::Held(..) | Stage::Busy(..),
+                    ..
+                })
+            )
         }
-        other => desk.overwrite = other,
+    });
+    if ask == Some(true) {
+        request(world);
     }
 }
 
@@ -304,24 +313,23 @@ fn requeue_if_cancelled(world: &mut World) {
     if order_seat_switching(world) {
         return;
     }
-    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
-        return;
-    };
-    let Some(pending) = desk.overwrite.take() else {
-        return;
-    };
-    let stage = match pending.stage {
-        Stage::Requested(archive, reply, _) => {
-            tracing::info!(
-                event = "install_overwrite_requeued",
-                folder = %pending.folder,
-                "[install] 頼んだ切替が中止されたので、書庫を預かり直して次の定常到達で頼み直します"
-            );
-            Stage::Held(archive, reply)
-        }
-        stage => stage,
-    };
-    desk.overwrite = Some(Pending { stage, ..pending });
+    with_desk(world, |desk| {
+        let Some(pending) = desk.overwrite.take() else {
+            return;
+        };
+        let stage = match pending.stage {
+            Stage::Requested(archive, reply, _) => {
+                tracing::info!(
+                    event = "install_overwrite_requeued",
+                    folder = %pending.folder,
+                    "[install] 頼んだ切替が中止されたので、書庫を預かり直して次の定常到達で頼み直します"
+                );
+                Stage::Held(archive, reply)
+            }
+            stage => stage,
+        };
+        desk.overwrite = Some(Pending { stage, ..pending });
+    });
 }
 
 /// 切替を頼んだ席（頼む前は注文の席）。

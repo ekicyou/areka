@@ -29,11 +29,12 @@ use crate::install::procedure::procedure_test_support::{ghost_nar, order_of, wri
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{events_named, write_descript};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::{
     Progress, RecordedCall, WaitFailure, join_bounded, join_thread_bounded, wait_recv,
 };
 use areka_session::exit_wait::{begin_close, register_gate};
-use areka_session::ghost_switch::{LastInstalledGhost, SwitchInFlight};
+use areka_session::ghost_switch::LastInstalledGhost;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
 // ---------------------------------------------------------------- 道具立て
@@ -262,7 +263,7 @@ fn closed_gate_installs_nothing() {
     let (mut ports, asks, gate) = ports_after_facts(root.path());
     ports.begin_archive(&path);
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let _ = begin_close(&mut world);
 
     assert!(ports.install_elsewhere(&archive, None).is_none());
@@ -288,7 +289,7 @@ fn open_gate_installs_and_releases_the_gate() {
     assert!(root.path().join("ghost").join("newbie").is_dir());
 
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     assert!(
         events_named(&events, "exit_wait_abandoned").is_empty(),
@@ -306,7 +307,7 @@ fn exit_before_writing_records_the_archive() {
     ports.begin_archive(&path);
 
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     let abandoned = events_named(&events, "exit_wait_abandoned");
     assert_eq!(abandoned.len(), 1, "{events:?}");
@@ -362,7 +363,7 @@ fn worker_runs_an_order_and_reports_done() {
 
     // 依頼を終えた門には何も残らない（失敗した書庫を途中でやめた書庫として記録しない）。
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     assert!(
         events_named(&events, "exit_wait_abandoned").is_empty(),
@@ -398,7 +399,7 @@ fn worker_names_the_archive_on_the_gate_before_the_first_event() {
     assert_eq!(id, "OnInstallBegin");
 
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     let abandoned = events_named(&events, "exit_wait_abandoned");
     assert_eq!(abandoned.len(), 1, "{events:?}");
@@ -457,7 +458,7 @@ fn overwrite_extracts_after_down_and_waits_for_the_desk() {
     assert_eq!(done[0].field("ok"), Some("true"));
 
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     assert!(
         events_named(&events, "exit_wait_abandoned").is_empty(),
@@ -474,7 +475,7 @@ fn overwrite_after_closing_writes_nothing() {
     let (mut ports, asks, gate) = ports();
     ports.begin_archive(&path);
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
 
     let roots = BasewareRoots::single(root.path().to_path_buf());
     let desk = thread::spawn(move || {

@@ -6,8 +6,7 @@
 //! 書き手へ反映の柵（`barrier`）を掛けて確定させる（時間では待たない）。降ろした後の読みは、降ろす処理が
 //! 書き手を処理し切っているので柵を掛けない。判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
-use areka_session::ghost_seats_test_support::seat_slot_for_test;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::{ghost_for_test, seat_slot_for_test};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, load_scope};
 use areka_user_data::profile_areka_root;
@@ -15,12 +14,12 @@ use areka_user_data::profile_areka_root;
 use super::fallback_tests::{default_ghost, fallback_rig};
 use super::*;
 use crate::after_run;
-use areka_session::app_exit::quit_app;
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
+use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
+use areka_runtime::app_exit::quit_app;
 use areka_session::boot_resolve::{
     DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };
-use areka_session::ghost_switch::{SwitchStage, WelcomeAttempt};
 use areka_session::ghost_switch_test_support::BALLOON;
 use areka_session::session_mark::{MarkVerdict, Teardown, settle_session_mark};
 
@@ -59,7 +58,7 @@ fn ghost_memory(rig: &SwitchRig, folder: &str) -> GhostMemory {
 /// 置き場のゴーストの実行系の記憶の書き手へ反映の柵を掛ける（それまでの投函が実 fs へ届いた）。
 /// 置き場か実行系が無いか、書き手が止まっていれば `false`。
 fn fence(rig: &SwitchRig) -> bool {
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .is_some_and(|runtime| runtime.sylphya_publisher().barrier().is_ok())
 }

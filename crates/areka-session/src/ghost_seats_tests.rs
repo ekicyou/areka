@@ -1,12 +1,14 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::{Path, PathBuf};
 
 use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
 use bevy_ecs::world::World;
 
 use super::*;
-use crate::boot_config::{ConfigInputs, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_session::GhostSession;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 fn current(dir: &Path) -> CurrentGhost {
     CurrentGhost {
@@ -43,7 +45,7 @@ fn unseating_one_of_two_seats_leaves_the_other_seated() {
 
     let down = unseat(&mut world, b).expect("降ろした席のゴーストが返る");
 
-    assert_eq!(down.ghost_dir(), Path::new(r"C:\ghosts\b"));
+    assert_eq!(down.ghost.ghost_dir(), Path::new(r"C:\ghosts\b"));
     let index = world.resource::<GhostSeatIndex>();
     assert_eq!(index.in_boot_order().collect::<Vec<_>>(), vec![a]);
     assert!(
@@ -53,7 +55,7 @@ fn unseating_one_of_two_seats_leaves_the_other_seated() {
     let seats = world.non_send::<GhostSeats>();
     assert!(seats.get(b).is_none());
     assert_eq!(
-        seats.get(a).map(|s| s.ghost_dir().to_path_buf()),
+        seat_ghost(&world, a).map(|s| s.ghost_dir().to_path_buf()),
         Some(PathBuf::from(r"C:\ghosts\a"))
     );
 }
@@ -124,7 +126,7 @@ fn seat_running_compares_folder_names_and_skips_the_excepted_seat() {
     assert_eq!(seat_running(&world, "emily", Some(b)), None);
     assert_eq!(seat_running(&world, "other", None), None);
 
-    let taken = world.non_send_mut::<GhostSeats>().take(b);
+    let taken = take_seat_session_for_test(&mut world, b);
     assert!(taken.is_some());
     assert_eq!(
         seat_running(&world, "emily", Some(a)),
@@ -172,18 +174,17 @@ fn forgetting_a_seat_directly_also_clears_its_session() {
 #[test]
 fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() {
     let mut world = World::new();
-    world.insert_resource(crate::boot_config::BootContext {
+    world.insert_resource(areka_interface::boot_context::BootContext {
         roots: areka_ghost::BasewareRoots::single(PathBuf::from(r"C:\root")),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: PathBuf::from(r"C:\profile"),
         helper_dir: PathBuf::from(r"C:\helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: current(Path::new(r"C:\ghosts\boot")),
     });
     let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);
-    crate::hooks::install(&mut world);
-    let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
-    let next = areka_runtime::shell_balloon_resolve::SkinCandidate {
+    let next = areka_interface::skin::SkinCandidate {
         dir: PathBuf::from(r"C:\balloons\next"),
         folder: "next".to_owned(),
         name: None,
@@ -191,15 +192,19 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
         shared: false,
     };
 
-    assert!((hooks.set_current_balloon)(&mut world, a, &next));
+    assert!(areka_runtime::frame::set_current_balloon(
+        &mut world, a, &next
+    ));
 
     let seat_balloon = seat_current(&world, a).map(|c| (c.balloon.route, c.balloon.dir.clone()));
-    let startup = &world.resource::<crate::boot_config::BootContext>().startup;
+    let startup = &world
+        .resource::<areka_interface::boot_context::BootContext>()
+        .startup;
     assert_eq!(
         (
             seat_balloon,
             startup.balloon.dir.clone(),
-            (hooks.ghost_folder)(&world, a),
+            seat_current(&world, a).and_then(|c| c.ghost.folder.clone()),
         ),
         (
             Some((BalloonRoute::Memory, PathBuf::from(r"C:\balloons\next"))),

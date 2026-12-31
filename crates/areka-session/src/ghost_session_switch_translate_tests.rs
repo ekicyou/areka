@@ -7,8 +7,8 @@
 use areka_placement::seat::SeatMapForTest as _;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::RecordedCall;
 
 /// A の `OnBoot` の台本: 台詞の途中で B への切替（`OnGhostChanging` を送らせる）を命じる。

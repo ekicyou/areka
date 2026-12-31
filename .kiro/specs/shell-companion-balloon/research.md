@@ -13,6 +13,8 @@
 
 ## 2. 要件と今ある物の対応
 
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
+
 印: 在る＝そのまま使える、**足りない**＝作る、**制約**＝今の形に縛られる、**不明**＝測るか設計で確かめる。
 
 | 要件 | 今ある物 | 差 |
@@ -42,6 +44,8 @@
 ## 3. 履歴の記憶
 
 ### 3.1 前回のバルーン（`LastBalloon`）を書く所
+
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
 
 | 所 | 契機 | 利用者の選択か |
 |---|---|---|
@@ -188,6 +192,8 @@ brief の「`resolve_balloon_for_ghost` の中で決めれば全部に効く」�
 
 ## 6. 設計が `main` に在る spec との重なり
 
+> 今の形: `hooks.rs` は無い。シェル・バルーンの値の書き換えは `areka-runtime/src/frame/switch.rs`、記憶の投函は `last_skin.rs`。
+
 `ghost-material-metadata` のほかはどれも `tasks-generated` で、実装はまだである（`ghost-material-metadata` に在るのは brief と仮の設計だけ）。
 
 | spec | 重なる所 | そろえること |
@@ -234,6 +240,8 @@ brief の「`resolve_balloon_for_ghost` の中で決めれば全部に効く」�
 - **分けるか**: 1 本のままで進められる。分けるなら、⑴ 読み手・推奨・履歴・起動の順、⑵ 着替えで一度に替える、の 2 段にする。ただし ⑴ だけを出すと、履歴は溜まるが着替えには効かない。1 本の中でタスクの順をこの 2 段にするのが無難である。
 
 ## 9. 設計へ渡す決めごと
+
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
 
 要件の話し合いの結果（2026-12-23）: **D1 は S2（ゴーストの側）に決まった**（要件 3.9・3.10）。これで D2 はゴーストの記憶と同じ扱い（要件 3.11）になり、エイリアスの先の汚れと D11 も、履歴については起きない。残りは設計で決める。
 

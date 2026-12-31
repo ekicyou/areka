@@ -33,7 +33,7 @@ const SEPARATOR: char = ',';
 ///
 /// `raw` は `seriko.zorder` の値そのもの（`areka_placement::config` の `zorder_raw`）。`None` は「設定が無い」で、台帳にも記録にも一切触れない。
 ///
-/// 呼ぶのは起動の段でちょうど 1 回（`wire_runtime` → [`RuntimeWiring::seed_zorder_descript_base`](super::RuntimeWiring::seed_zorder_descript_base)）。タグの取り出しの相はまだ 1 度も走っていないので、据えた基底は最初の維持の巡から効く。
+/// 呼ぶのは起動の段でちょうど 1 回（`PreparedRuntime::finish` → [`RuntimeWiring::seed_zorder_descript_base`](super::RuntimeWiring::seed_zorder_descript_base)）。タグの取り出しの相はまだ 1 度も走っていないので、据えた基底は最初の維持の巡から効く。
 ///
 /// # 受理の記録が `action=set` を名乗る理由
 ///

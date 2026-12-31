@@ -54,6 +54,9 @@
 - ミューテックスは取ったスレッドだけが放せる。上の所はどれも UI のスレッドなので足りる。
 
 ### 2.3 終了の始まりから印の始末まで
+
+> 今の形: `quit_app`・`close_windows_for_restart` は `areka-runtime/src/app_exit.rs`、`FirstExit` は `areka-interface/src/exit.rs`。`sync_door` は `quit_app` からでなく `exit_wait::begin_close` から呼ぶ。中身は `design.md` が正本。
+
 - 利用者が「終了」を選んでも、`run()` はまだ戻らない。別れの台詞が終わるのを待つ。上限は **30 秒**（`areka-kanade/src/msg.rs:719` の `close_talk_deadline`）。この間に取り消される道は 0 本（`schedule/close.rs` の冒頭）。
 - その間 `FirstExit` は無く、`app_exit::quit_app`（`app_exit.rs:112-129`）で初めて置かれる。早い段の判定は `areka_session::seat_closing` の `is_closing`（公開）・`refusal_all`（crate の中だけ・`:533`）にある。
 - SHIORI の側の上限は、要求 60 秒・unload 30 秒（`areka-shiori-client/src/process_host.rs:70`・`lifecycle.rs:28`）。`ondestroy-on-exit` は終了に往復を 1 つ足し、答えない SHIORI では最大 60 秒延びうると書いている（同 `design.md:508`）。

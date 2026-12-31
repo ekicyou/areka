@@ -19,6 +19,8 @@
 
 ### 2.1 `WindowHidden` と使い手
 
+> 今の形: `sync_seat` は `areka-session` の `ghost_swap/windows.rs` に在り、窓の増減では知らせ `LayerNotice::SeatWindowsChanged` を受けて呼ばれる。隠す印を付け外しするのは `areka-runtime` の `seat_hidden.rs` である。`hooks.rs` は無い。
+
 | 確かめたこと | 答え | 根拠 |
 | --- | --- | --- |
 | 印の形 | 値を持たない部品。付くと `SWP_HIDEWINDOW`、外れると `SWP_SHOWWINDOW` を指令の列へ積む | `wintf/src/ecs/window/window_hidden.rs:18-19`・`:96-112` |
@@ -49,6 +51,8 @@
 
 ### 2.3 台本の受け口
 
+> 今の形: `SessionHooks` は無い。`areka-runtime` が受けた頼みは、知らせ `LayerNotice` で `areka-session` へ伝える。
+
 - `areka-runtime/src/window_state_cue.rs` の `parse_window_state`（`:68-93`）は、`minimize` を `Unrecognized` にして警告を残す。`WindowStateDirective` に 1 つ足せば、同じ線で `stayontop`・`\v` と届いた順のまま運べる。
 - 汲む側は `run_window_state_phase`（`frame/window_state.rs:81-100`）。席の窓が無い間は汲まないので、起動の台本の指令も落ちない。
 - 汲む側のクレート（`areka-runtime`）は、`areka-session` の交代モードも `areka` の通知領域の土台も引けない。`SessionHooks`（`session_hooks.rs:21-50`）に口を足すか、頼みを World に置いて `areka-session` の系が処理する形が要る。
@@ -65,6 +69,8 @@
 - `foundation_state` は `&mut World` を受ける（`menu/reactor_show.rs:131`）。メニューの供給関数は `&World` なので、読むだけの口が要る。
 
 ### 2.5 メニュー
+
+> 今の形: 枠の登記は `main.rs` でなく、`menu/mod.rs` の `wire_runtime_menu` に在る。
 
 - 枠は 17 種（`areka/src/menu/mod.rs:122`）。足す所は、`Frame` と `Frame::ALL`・`layout.rs` の `SECTIONS`（「情報」は 4 つ目のまとまりの末尾）・`captions.rs` の `FRAME_CAPTIONS`・`icons.rs` の図形・新しい `hide_frame.rs`・`main.rs` の登記である。
 - 印と選べない状態は `MenuItem::checked`・`enabled` で出せる。手本は `ghost_swap_frame.rs:19-31`。WinUI3 と Win32 のメニューは同じ計画（`plan.rs`）を読むので、要件 3.6 のために足すコードは無い見込み。
@@ -144,6 +150,8 @@
 | 10・11・12 | 足す | テスト・文書 |
 
 ## 4. 作り方の案
+
+> 今の形: `BodySystems` と `SessionHooks` は無い。本体が知っている状態を `areka-session` が読むときは、型を `areka-interface` に置き、本体が書く。
 
 ### 案 A: 交代モードの `Board` に足す
 
@@ -280,6 +288,8 @@ pasta と里々の「見る」は、それぞれの文書（「仮想ディス�
 
 ## 10. 設計で決めること
 
+> 今の形: D4 は、頼みを `LayerNotice` で `areka-session` へ伝える形で決まっている（`design.md`）。
+
 1. **D1 状態の置き場**: 案 A・B・C のどれか（推し C）。
 2. **D2 隠す理由の合わせ方**: `sync_seat` を 2 つの理由で書き、畳むのは交代モードだけにする。アイコン化の間に交代モードでも隠れたら畳むか。
 3. **D3 状態の寿命**: `GhostSeatCurrent` の入れ直しで消すか、切り替えの手順の中で消すか。
@@ -352,6 +362,8 @@ Q1 で (c) を選ぶと 30 を超える見込みである。Q2 で (b)（台詞�
 - **確かめていないこと**: ビルド・テスト・実機。前の章と同じである。
 
 ### 15.1 前の章の見立てから変わったこと
+
+> 今の形: `crate-tangle-interface` は着地済みである。台本の頼みは `LayerNotice` で伝え、アイコンの状態の型は `areka-interface` に置く（`design.md`）。
 
 | 前の章 | 分かったこと | 設計への影響 |
 | --- | --- | --- |

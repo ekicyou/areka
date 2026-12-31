@@ -9,11 +9,13 @@
 use crate::alert::AlertScene;
 use crate::boot_config::{resolve_balloon_for_ghost, resolve_boot_with};
 use crate::boot_request::BootRequest;
+use crate::boot_resolve::DEFAULT_BALLOON_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::{events_named, no_pick, put_ghost};
-use crate::boot_resolve::{BalloonRoute, DEFAULT_BALLOON_FOLDER, GhostRoute};
-use crate::roots::{ResolvedRoots, RootStatus, RootsOrigin};
+use crate::roots::{ResolvedRoots, RootStatus};
 use crate::session_end::test_support::put_memory;
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_interface::boot_context::RootsOrigin;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use log_capture_kit::capture;
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;

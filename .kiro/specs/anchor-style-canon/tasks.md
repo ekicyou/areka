@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> 文書だけのウェーブで作った計画である。`choice-marker-styling`（以下「先行 spec」）と `crate-tangle-interface` の着地の後に始める。始める前に `/kiro-validate-design anchor-style-canon` で今のコードとのずれを確かめて直し、網羅台帳の `owner` と `roadmap-draft.md` の `owner_count` を登記する。
+> 文書だけのウェーブで作った計画である。`choice-marker-styling`（以下「先行 spec」）の着地の後に始める。始める前に `/kiro-validate-design anchor-style-canon` で今のコードとのずれを確かめて直し、網羅台帳の `owner` と `roadmap-draft.md` の `owner_count` を登記する。
 > 組み立てとテストは Windows の PC で行う。各タスクの完了は、触ったクレートの `cargo test` で確かめる。
 
 - [ ] 1. 変更の前の状態を押さえる
@@ -8,7 +8,7 @@
   - `design.md` の「先行 spec とのずれ」の 2 つの表を、着地したコードと 1 行ずつ照合し、違う所は `design.md` の型・ファイル・行数を直す
   - 印の下線の色の型を見て、2.2 で進む道を決める。`Option<MarkerPen>` で着地していれば道 A、`Option<Rgb>` のままなら道 B とする
   - 選択肢の選択中の定義が、文字の色を「書かれていない」とどう表すかを確かめ、補色の要否の条件を合わせる
-  - 押下の結線の関数を名前で引き、`crate-tangle-interface` の後の場所を書き直す
+  - 押下の結線の関数（`areka-input/src/balloon.rs` の `dispatch_selection`・`settle_after_selection`）を名前で引き、場所が違えば設計を直す
   - 骨組みが変わるずれが見つかったら、直さずに開発者へ報告する
   - 完了: 照合の結果・選んだ道・直した所が `research.md` に在り、`design.md` が今のコードか先行 spec のものとして名指す型と関数が、全部今のコードに在る
   - _Dispatch: standard — 着地した形で直す所が決まる_

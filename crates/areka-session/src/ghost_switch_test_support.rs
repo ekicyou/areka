@@ -11,10 +11,12 @@
 //! 足場の待ちはどれも進みの目印（[`SwitchRig::progress_probe`]）を待ちの芯へ渡し、打ち切りを「相手が
 //! 進まなかった時間」で決める。
 
-use crate::ghost_seats_test_support::seat_for_test;
-use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
+use crate::ghost_seats_test_support::{
+    ghost_for_test, seat_for_test, session_for_test, take_session_for_test,
+};
 #[cfg(test)]
 use areka_user_data::profile_areka_root;
+use std::any::TypeId;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::Location;
@@ -36,6 +38,7 @@ use areka_shiori_client::ExitKind;
 #[cfg(test)]
 use areka_shiori_client::{HelperStatus, RequestError, ShutdownError};
 use bevy_ecs::schedule::Schedules;
+use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
 #[cfg(test)]
 use sample_ghost_kit::SampleRoot;
@@ -43,19 +46,18 @@ use wintf::AppExit;
 use wintf::ecs::Input;
 
 use super::ghost_switch::drain_change_requests;
-use crate::body_systems::BodySystems;
-#[cfg(test)]
-use crate::body_systems::NO_BODY;
-use crate::boot_config::ConfigInputs;
-use crate::boot_config::{BootContext, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
     GhostBootInputs, GhostBootInputsSource, GhostSession, StartupDescriptValues, boot_ghost,
-    register_systems,
+    boot_inputs, register_systems,
 };
+use areka_interface::boot_context::{BootContext, ModulePolicy};
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::CurrentGhost;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_placement::AuthorDpi;
 use areka_runtime::RuntimeInputs;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::spine::{
     HOMEURL_RESOURCE, Progress, RecordedCall, ScriptedShioriBackend, ScriptedShioriBackendBuilder,
     ScriptedShioriHandle, WaitFailure, run_bounded_watching, wait_recv, wait_until,
@@ -64,6 +66,18 @@ use areka_runtime::spine::{
 
 /// 既定のバルーン（emo2 の同梱）。
 pub const BALLOON: &str = "emo2-kakukaku";
+
+/// `Input` で席の要求を取り出す 6 つの系の型。
+pub fn input_drain_types() -> [TypeId; 6] {
+    [
+        IntoSystem::into_system(crate::other_ghost_line::drain_other_ghost_lines).system_type(),
+        IntoSystem::into_system(crate::ghost_call_progress::drain_call_requests).system_type(),
+        IntoSystem::into_system(crate::reload::drain).system_type(),
+        IntoSystem::into_system(crate::shell_balloon_switch::drain_switch_requests).system_type(),
+        IntoSystem::into_system(drain_change_requests).system_type(),
+        IntoSystem::into_system(crate::readme::drain_readme_requests).system_type(),
+    ]
+}
 
 /// 接続に失敗する偽の SHIORI の理由。
 pub const CONNECT_ERR: &str = "ghost-switch-rig simulated connect failure";
@@ -245,7 +259,7 @@ pub struct SwitchRig {
     pub world: World,
     pub root: BasewareRoot,
     boots: BootLedger,
-    /// ゴーストの作り口（[`GhostBootInputsSource`] の閉包）が呼ばれた回数（進みの目印の片方）。
+    /// ゴーストの作り口（[`GhostBootInputsSource::Replaced`] の閉包）が呼ばれた回数（進みの目印の片方）。
     /// 台帳 `boots` の長さでは足りない: 台帳に載るのは台本つきの回だけで、`ConnectFail`・`WiringFail`・
     /// `BalloonMissing` で起こした回（切替の失敗から既定ゴーストへ戻るテスト）が入らない。
     factory_calls: Rc<Cell<u64>>,
@@ -302,23 +316,23 @@ impl RigSample {
 }
 
 impl SwitchRig {
-    /// emo2 の検体と本体の無い系の登録の組で足場を組む。
+    /// emo2 の検体と本体の系を足さない足場を組む。
     #[cfg(test)]
     pub(crate) fn new(scripts: Vec<(&str, FakeShiori)>) -> Self {
         let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
-        Self::with(RigSample::of(sample), NO_BODY, scripts)
+        Self::with(RigSample::of(sample), scripts)
     }
 
-    /// 根にも emo2 の中にもバルーンの無い足場（[`RigSample::without_balloons`]・本体の無い系の登録）。
+    /// 根にも emo2 の中にもバルーンの無い足場（[`RigSample::without_balloons`]・本体の系を足さない）。
     #[cfg(test)]
     pub(crate) fn without_balloons(scripts: Vec<(&str, FakeShiori)>) -> Self {
         let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
-        Self::assemble(RigSample::without_balloons(sample), NO_BODY, scripts)
+        Self::assemble(RigSample::without_balloons(sample), scripts)
     }
 
     /// 根を組み、World を組み立てる（系の登録 1 回・作り口・終了の指示の受け口）。
     /// `scripts` はフォルダ名ごとの偽の SHIORI（無いフォルダを起こすと panic）。
-    pub fn with(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
+    pub fn with(sample: RigSample, scripts: Vec<(&str, FakeShiori)>) -> Self {
         // 既定のバルーンは根の `balloon\` に置く（同梱はゴーストの中へ入る）。根へは写し、A／B の複製へは
         // 持ち込まない。移す（rename）・消す（remove_dir）は
         // 写した直後の木を他のプロセスが握っていると拒まれるので使わない。
@@ -334,10 +348,10 @@ impl SwitchRig {
                 }
             });
         }
-        Self::assemble(sample, body, scripts)
+        Self::assemble(sample, scripts)
     }
 
-    fn assemble(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
+    fn assemble(sample: RigSample, scripts: Vec<(&str, FakeShiori)>) -> Self {
         // SAFETY: 引数は有効な定数で、S_FALSE（既初期化）も RPC_E_CHANGED_MODE も戻り値ごと捨てる。呼んだスレッドの COM の状態以外に触れない。
         unsafe {
             let _ = crate::bindings::CoInitializeEx(
@@ -359,7 +373,7 @@ impl SwitchRig {
         let mut world = World::new();
         world.init_resource::<Schedules>();
         world.insert_non_send(AppExit::new());
-        register_systems(&mut world, body);
+        register_systems(&mut world);
 
         let boots: BootLedger = Rc::default();
         let scripts: HashMap<String, FakeShiori> = scripts
@@ -372,8 +386,8 @@ impl SwitchRig {
         let app_memory = Rc::new(Cell::new(false));
         let app_dir = app_dir_of(&sample.root);
         let wired_app = Rc::clone(&app_memory);
-        world.insert_non_send(GhostBootInputsSource(Box::new(
-            move |cfg: &ConfigInputs, origin: BootOrigin| {
+        world.insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &ConfigInputs, origin: BootOrigin, modules| {
                 calls.set(calls.get() + 1);
                 let folder = folder_of(&cfg.ghost_root);
                 let mut ghost_root = cfg.ghost_root.clone();
@@ -429,7 +443,7 @@ impl SwitchRig {
                     },
                     // 結線ありの腕を通す形では、fallback に落ちると記録が残らず判定が赤になる。WiringFail／BalloonMissing はわざと倒れ、倒れた先の SHIORI はこの helper で接続に失敗する。
                     helper_dir: PathBuf::from("ghost_switch_test_support/使わない/helper"),
-                    modules: crate::boot_request::ModulePolicy::Load,
+                    modules,
                 }
             },
         )));
@@ -539,6 +553,25 @@ impl SwitchRig {
         });
     }
 
+    /// これから起動入力を組むたびに渡る SHIORI の読み方の指定を控える（組むのは足場の作り口のまま）。
+    pub fn record_modules(&mut self) -> Rc<RefCell<Vec<ModulePolicy>>> {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let inner = self
+            .world
+            .remove_non_send::<GhostBootInputsSource>()
+            .expect("足場の作り口")
+            .into_replaced();
+        let log = Rc::clone(&seen);
+        self.world
+            .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+                move |cfg, origin, modules| {
+                    log.borrow_mut().push(modules);
+                    inner(cfg, origin, modules)
+                },
+            )));
+        seen
+    }
+
     /// 構成入力（ゴーストの根と既定のバルーン）。
     pub fn cfg(&self, folder: &str) -> ConfigInputs {
         ConfigInputs {
@@ -562,6 +595,7 @@ impl SwitchRig {
     pub(crate) fn boot_with_balloon(&mut self, folder: &str, balloon: BalloonDecision) {
         let session = self.boot_unseated(folder, balloon);
         seat_for_test(&mut self.world, session);
+        drain_layer_notices(&mut self.world);
     }
 
     /// [`SwitchRig::boot_with_balloon`] の、席を据える手前まで（据えるのは呼び手）。
@@ -573,13 +607,14 @@ impl SwitchRig {
             dir: cfg.ghost_root.clone(),
             folder: Some(folder.to_owned()),
         };
-        let inputs = (self.world.non_send::<GhostBootInputsSource>().0)(&cfg, BootOrigin::Plain);
+        let inputs = boot_inputs(&self.world, &cfg, BootOrigin::Plain);
         self.world.insert_resource(BootContext {
             roots: areka_ghost::BasewareRoots::single(self.root.dir().to_path_buf()),
-            roots_origin: crate::roots::RootsOrigin::EnvVar,
+            roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
             app_profile_dir: self.app_dir(),
             helper_dir: inputs.helper_dir.clone(),
             argv_session: false,
+            modules: ModulePolicy::Load,
             startup: CurrentGhost {
                 cfg,
                 ghost: ghost.clone(),
@@ -667,7 +702,9 @@ impl SwitchRig {
     ) -> Result<(), WaitFailure> {
         self.pump_with(now, pause, |rig| {
             run_ghost_quit_phase(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             drain_change_requests(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             done(rig)
         })
     }
@@ -696,7 +733,9 @@ impl SwitchRig {
                 rig.inject_talk_tick(TICK_STEP_MS);
             }
             run_ghost_quit_phase(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             rig.world.run_schedule(Input);
+            drain_layer_notices(&mut rig.world);
             done(rig)
         }))
     }
@@ -715,7 +754,7 @@ impl SwitchRig {
         self.talk_clock = self.talk_clock + dola::TimeSpan::from_millis(step_ms as u32);
         let now = self.talk_clock;
         if let Some(dispatcher) =
-            session_for_test(&self.world).and_then(|session| session.dispatcher())
+            ghost_for_test(&self.world).and_then(|session| session.dispatcher())
         {
             // 降ろしている最中の dispatcher は閉じていてよい（次の反復で次のゴーストへ届く）。
             let _ = dispatcher.send(DispatcherMsg::Tick { now });
@@ -739,7 +778,9 @@ impl SwitchRig {
     pub fn pump_input_until(&mut self, mut done: impl FnMut(&Self) -> bool) -> bool {
         reported(self.pump_with(Instant::now, std::thread::sleep, |rig| {
             run_ghost_quit_phase(&mut rig.world);
+            drain_layer_notices(&mut rig.world);
             rig.world.run_schedule(Input);
+            drain_layer_notices(&mut rig.world);
             done(rig)
         }))
     }
@@ -830,10 +871,11 @@ fn reported(result: Result<(), WaitFailure>) -> bool {
 pub fn boot_context(root: &BasewareRoot, current: &str) -> BootContext {
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
+        modules: ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(current),

@@ -17,8 +17,9 @@ use log_capture_kit::{CapturedEvent, capture};
 
 use super::super::RuntimeWiring;
 use super::*;
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 use super::test_support::{
     OFF, ON, marked, queue_in, queue_text, state_with_channel, world_with_windows,
@@ -33,10 +34,11 @@ fn boot_context(profile: PathBuf) -> BootContext {
     let root = BasewareRoot::new(PathBuf::from("skins"));
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: profile,
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("pasta"),
@@ -71,7 +73,6 @@ fn despawned_registry_window_is_skipped_with_a_debug_record() {
     let tmp = temp_path_kit::TempPath::under_target("window-state-context");
     world.insert_resource(boot_context(tmp.child("profile")));
     areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
-    areka_session::hooks::install(&mut world);
     // 印の除去の掛け金は正本からスコープごと落とすので、古い写しを据え直して
     // 「正本に載るが World に居ない」形を作る（対の片割れだけが先に消えた間と同じ）。
     let stale = world.first_seat_windows().clone();
@@ -114,7 +115,6 @@ fn log_fields_for_change_unchanged_and_raise() {
     let tmp = temp_path_kit::TempPath::under_target("window-state-context");
     world.insert_resource(boot_context(tmp.child("profile")));
     areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
-    areka_session::hooks::install(&mut world);
     tx.send(ON).unwrap();
     tx.send(ON).unwrap();
     tx.send(Raise).unwrap();
@@ -167,7 +167,6 @@ fn world_with_wiring(on: bool) -> World {
     let tmp = temp_path_kit::TempPath::under_target("window-state-context");
     world.insert_resource(boot_context(tmp.child("profile")));
     areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
-    areka_session::hooks::install(&mut world);
     let mut wiring = super::super::test_support::headless_wiring_with(
         areka_actor::retained_channel().1,
         super::super::test_support::zero_clock(),

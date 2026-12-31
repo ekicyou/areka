@@ -10,13 +10,13 @@ use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{read_last_ghost, read_session_mark};
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig};
 use crate::seat_roster::tests::seats;
 use crate::session_end::test_support::fault;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 type Memory = (Option<String>, Option<String>);
 
@@ -250,7 +250,7 @@ fn a_failed_message_loop_restores_the_mark_and_the_last_list_as_before() {
 fn an_escape_leaves_the_mark_until_teardown() {
     let mut desk = Desk::new("mark-at-exit-escape", &["a"], false);
     let ((), events) = capture(|| {
-        crate::app_exit::quit_app(&mut desk.world, ExitOrigin::Escape);
+        areka_runtime::app_exit::quit_app(&mut desk.world, ExitOrigin::Escape);
     });
     assert_eq!(ended_skipped(&events), (0, 0), "{events:?}");
     assert_eq!(count_event(&events, "roster_written"), 0, "{events:?}");

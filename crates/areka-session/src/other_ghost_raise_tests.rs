@@ -15,7 +15,8 @@ use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_swap::{enter_for_test, hold_for_test, install, withhold_event};
 use crate::other_ghost_line::{bind, drain_other_ghost_lines, hold, register};
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
 
 struct Seat {
     id: GhostSeatId,

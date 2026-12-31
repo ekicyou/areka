@@ -15,6 +15,8 @@ use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::Receiver;
 
 use areka_emo_atlas::AnimationLimits;
+use areka_input::input_slot::InputSlot;
+use areka_interface::exit::FirstExit;
 use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
 use areka_placement::raise_on_talk::seat_raise_on_talk;
 use areka_placement::seat::{
@@ -26,13 +28,11 @@ use areka_reactor::{
     SettingsWindowDescription,
 };
 use areka_runtime::frame::frame_system;
-use areka_session::app_exit::FirstExit;
 use areka_sylphya::WriteOutcome;
 use bevy_ecs::prelude::{Commands, Insert, On, Query, Remove};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
-use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::{WakingSender, waking_channel};
 use wintf::ecs::{DPI, Input, Update};
 
@@ -285,7 +285,7 @@ pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
 /// 書きの列から戻った答えを取り出す系（毎刻みの `Input`）。
 ///
 /// 書きの仕事は値の知らせを席へ送ってから答えるので、ここで取り出した答えの値は、同じ刻みの `frame_system` が席に入れる。
-fn collect_written(world: &mut World) {
+pub(crate) fn collect_written(world: &mut World) {
     note(world, |desk| {
         let SettingsDesk {
             written, arrived, ..
@@ -412,7 +412,7 @@ pub(crate) fn register(world: &mut World) {
         });
     });
     let mut schedules = world.resource_mut::<Schedules>();
-    schedules.add_systems(Input, collect_written.after(dispatch_pointer_events));
+    schedules.add_systems(Input, collect_written.in_set(InputSlot::BeforeChoiceDrain));
     schedules.add_systems(Update, answer_written.after(frame_system));
 }
 

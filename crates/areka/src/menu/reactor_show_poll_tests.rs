@@ -3,11 +3,11 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use areka_input::hold::is_held;
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{
     FoundationState, ItemId, Outcome, PartDescription, PopupBounds, ScreenPoint, UnavailableReason,
 };
+use areka_runtime::hold::is_held;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use tracing::Level;

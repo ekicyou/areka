@@ -563,7 +563,7 @@ pub trait CueSink {
 - `None` が返った時（今のトークが `of` でない・もう終わっている）は、今のトークをふつうに閉じ、`seam_handover_missing` を `debug!` に残して、既定の状態で始める。開始は止めない。先例は `choice_wait_already_ended` である。
 - `TalkDriver::on_start` は `meta.seam` の `state` を `compile_reads`（strict なら `compile_strict`）へ渡し、組んだ結果の `seam` を自分に控える。
 - 続きの開始は、ふつうの開始の道（`TalkHold::admit` → `play`）を通る。受け口は複製し直し、`begin_talk` で続きの番号・出どころ・`meta` を受ける。
-- 交代モードの門（`areka-session` の `Board::admit`）は、表示中のゴーストの置き換えの開始を通す。続きは `Replacing` で、話しているゴーストは表示中なので通る（机上）。門が持った時は、ふつうの持たれた開始と同じに扱う。実装の時に、門が続きを持つ場面が無いことをテストで確かめる。
+- 交代モードの門（`areka-interface` の `swap_board/board.rs` の `Board::admit`）は、表示中のゴーストの置き換えの開始を通す。続きは `Replacing` で、話しているゴーストは表示中なので通る（机上）。門が持った時は、ふつうの持たれた開始と同じに扱う。実装の時に、門が続きを持つ場面が無いことをテストで確かめる。
 
 ### areka-emo-text
 

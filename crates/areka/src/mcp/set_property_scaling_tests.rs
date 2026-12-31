@@ -1,5 +1,6 @@
 //! `set_property` の表示倍率の 2 つの名前の決定論テスト（検査の関数と、本物の実行系で書いて読み返す）。
 
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::sync::mpsc;
 
 use areka_emo_present::DisplayZoom;
@@ -9,7 +10,6 @@ use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::scaling_write::ScalingChange;
 use areka_runtime::spine::SPIN_WAIT;
-use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_sylphya::persist::withhold::WithholdGuard;
 use log_capture_kit::capture;
@@ -386,7 +386,7 @@ fn a_read_only_run_answers_withheld_and_notifies_nothing() {
 #[test]
 fn a_failed_write_answers_failed_and_notifies_nothing() {
     let mut rig = rig();
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
         .sylphya_publisher()
@@ -440,7 +440,7 @@ fn get_property_answers_the_default_and_then_the_remembered_text_as_is() {
     let mut rig = rig();
     let defaults = [get(&mut rig.world, SHELL), get(&mut rig.world, SYNC)];
     let kvs = {
-        let runtime = session_for_test(&rig.world)
+        let runtime = ghost_for_test(&rig.world)
             .and_then(|session| session.runtime())
             .expect("置き場に実行系がある");
         runtime

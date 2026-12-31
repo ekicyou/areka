@@ -27,10 +27,11 @@ use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender};
 
 use super::*;
+use areka_interface::seat_current::GhostRoute;
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_until};
 use areka_session::alert::AlertScene;
-use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, GhostRoute};
+use areka_session::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_session::ghost_session::{commit_ghost_windows, prepare_ghost_windows};
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 

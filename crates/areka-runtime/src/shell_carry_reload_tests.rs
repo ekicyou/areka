@@ -14,8 +14,7 @@ use log_capture_kit::{LineFormat, capture_lines};
 
 use super::tests::groups_of;
 use super::*;
-use crate::session_hooks::NO_BODY;
-use crate::session_hooks::test_support::{seat_sink, seated_sink};
+use crate::seat_ghost_test_support::seat_sink;
 
 const BEFORE: &str = "charset,UTF-8\r\n\
 sakura.bindgroup20.name,服,制服\r\n\
@@ -119,10 +118,6 @@ fn reload(
     let mut world = World::new();
     areka_placement::test_support::ensure_first_seat(&mut world);
     seat_sink(&mut world, sink.clone());
-    world.insert_resource(SessionHooks {
-        seriko_sink: seated_sink,
-        ..NO_BODY
-    });
     world.insert_resource(wintf::ecs::FrameTime(at_ms(1_000)));
     let resolver = BindResolver::from_groups(after);
     let new_static = DefaultBinds::from_groups(after);

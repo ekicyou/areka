@@ -152,7 +152,7 @@ pub struct BootAssets {
     /// スコープごとの起動時オンの静的 bind 集合（シェルの `*.bindgroup{N}.default,1`）。
     pub static_binds: DefaultBinds,
     /// bind 名前解決情報（`MountModel.bindgroups` の名前宣言由来・`(カテゴリ, パーツ)`→着せ替え ID）。
-    /// `wire_runtime` が `spawn_seriko` の actor 構築へ手渡す（bind cue の着せ替え名の解決）。
+    /// `prepare_runtime` が `spawn_seriko` の actor 構築へ手渡す（bind cue の着せ替え名の解決）。
     pub bind_resolver: BindResolver,
     /// SERIKO ループ表（シェル面 1 表＋バルーン面の scope 別表・面種非依存）。
     /// 既に保持する `EmoWorld` スナップショットから `AnimationTable::from_world` で構築する
@@ -205,7 +205,7 @@ pub struct BootAssets {
 ///
 /// # 事前条件
 /// - 呼び出しスレッドは COM 初期化済み（`WicDecoderArm` 前提・本番は MTA UI スレッド）。
-/// - `scopes` は呼び手（`wire_runtime`）が渡す、配置の準備が descript から導いた窓のスコープの集まり。
+/// - `scopes` は呼び手（`prepare_runtime`）が渡す、配置の準備が descript から導いた窓のスコープの集まり。
 /// - `shell_author_dpi`／`balloon_author_dpi` は縮退梯子適用済みの非ゼロ値（`DescriptSource` の読取器の出力）。
 ///
 /// # 事後条件

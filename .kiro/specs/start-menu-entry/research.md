@@ -132,6 +132,8 @@ Microsoft の資料は、MSIX のアプリが新しく作る物の回り先に `
 
 ### 5.1 本番
 
+> 今の形: `main.rs` の `wire_body_after_runtime` は無い。枠の登記は `menu/mod.rs` の `wire_runtime_menu` に在り、メニューの受け手が知らせ `RuntimeWired` を受けて呼ぶ。
+
 - `menu/mod.rs`: `Frame` の列挙と `Frame::ALL`（17 → 18）、`mod` の宣言、頭の説明。判別値が登記の添字なので、列挙・`ALL`・`FRAME_CAPTIONS` の並びをそろえる。
 - `menu/layout.rs`（`SECTIONS`）・`menu/captions.rs`（`FRAME_CAPTIONS`）・`menu/icons.rs`（`of_frame`）。
 - `main.rs` の `wire_body_after_runtime`: 登記の 1 行。
@@ -211,6 +213,8 @@ MSIX 版の判定 `package::is_msix()` はプロセスで 1 回だけ決まり�
 - 使ったスキル: `kiro-spec-design`・`japanese-writing`・`ponytail`（最小の変更にする指針。型・差し込み口・オプションを増やさない判断に使った）。
 
 ### 10.1 足した調べ
+
+> 今の形: `BODY_SYSTEMS` は無い。本物の結線で起動するテストは、`body_register.rs` の `register_body` で本体の受け手を登録する。
 
 - **型検査**: 写しの中で 3.1 節の名前に `GetArguments`・`SetArguments` を足して束縛を作り直し、設計の部品の芯（読む・作る・書き替える・消す・フォルダの場所）を Windows 向け（`x86_64-pc-windows-msvc`）の `cargo check` に通した。動かしてはいない。引数の型は `Save(Option<*const u16>, bool)`・`GetPath(PWSTR, i32, Option<*mut WIN32_FIND_DATAW>, u32)`。
 - **失敗の型**: `windows-result` 0.101 に `From<Error> for std::io::Error` が在る。ファイルと COM の失敗を `io::Error` 1 種類で運べるので、自前の型は要らない。

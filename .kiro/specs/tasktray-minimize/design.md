@@ -50,19 +50,19 @@
 
 ### Allowed Dependencies
 - 依存の向きは今のまま: `areka` → `areka-session` → `areka-input` → `areka-runtime` → `areka-placement`・`areka-kanade`・`areka-ghost`・`wintf`。左が右を引き、逆は引かない。
-- `areka-session` は `areka-reactor` を引かない。アイコンが出ているかは、本体が席に書いた部品 `IconPresence` で読む。
+- `areka-session` は `areka-reactor` を引かない。アイコンが出ているかは、本体が席に書いた部品 `IconPresence`（型は `areka-interface`）で読む。
 - `areka-kanade` は World・席・窓を知らない。
-- `SessionHooks` と `BodySystems` に口を足さない（`crate-tangle-interface` がこの 2 つを無くすため）。層をまたぐ受け渡しは、席の entity の部品で行う。
+- 下の層から上の層を呼び返す口は足さない。下の層が読む上の層の値（`Iconified`・`IconPresence`）は、`areka-interface` の型を席の entity の部品にして書く。台本の頼みは、知らせ `LayerNotice::MinimizeAsked` で上の層へ伝える。
 - クレートの依存を足さない。Windows の束縛は wintf に `GetShellWindow`・`SetForegroundWindow` の 2 つを足す。
-- 先に着地が要る spec は 2 本。`tasktray-ghost-icon`（`SeatIcon`・`OwnIcon`・`compose`・`send_current`・`probe_icon` を使う）と、`crate-tangle-interface`（同じファイルを大きく組み替えるので、着地の後に「読み替え」の表を確かめてから始める）。
+- 先に着地が要る spec は `tasktray-ghost-icon`（`SeatIcon`・`OwnIcon`・`compose`・`send_current`・`probe_icon` を使う）の 1 本。
 
 ### Revalidation Triggers
 - `GhostSeatCurrent` を、席を据える・据え直す以外の所で入れ直す変更 → 9.1・9.2。
 - `reseat_session` と `commit_ghost_windows` の順の変更 → 9.1。
-- `sync_seat` の条件か、呼ばれる場所の変更（`crate-tangle-interface` の `seat_hidden` を含む） → 1.3・9.7。
+- `areka-runtime` の `seat_hidden` の隠す条件か、`sync_seat`・`sync_seat_windows` の呼ばれる場所の変更 → 1.3・9.7。
 - kanade へ届く知らせの順の保証の変更 → 6.4・6.5。
 - `OwnIcon`・`compose`・`SeatIcon` の形の変更 → 7 章。
-- 窓を隠す 3 つ目の理由が現れる → `sync_seat` の合わせ方と 9.8。
+- 窓を隠す 3 つ目の理由が現れる → `seat_hidden` の合わせ方と 9.8。
 - この spec の `Iconified`・`IconPresence`・`talk_playable` の形の変更 → `surface-restore-event`・`os-state-events`・`minute-hour-events`・`tasktray-icon-animation`。
 
 ## Architecture
@@ -72,12 +72,12 @@
 | 今の作り | 根拠 | この設計での使い方 |
 | --- | --- | --- |
 | 印 `WindowHidden` が付くと隠す指令、外れると出す指令が、同じ刻みの `UISetup` で積まれ、刻みの後に流れる | `wintf/src/ecs/window/window_hidden.rs:33-108`・`wintf/src/ecs/world/mod.rs:245-250` | そのまま使う |
-| 印を付け外しする本番の関数は `sync_seat` だけで、窓を作った直後・スコープの増減・鍵を席に結んだとき・表示の切り替えで呼ばれる | `areka-session/src/ghost_swap/windows.rs:16`・`ghost_session.rs:302`・`hooks.rs:136`・`ghost_swap/gate.rs:149`・`director.rs:188-190` | 条件に「アイコン化している」を足せば、後から作る窓も隠れたまま生まれる |
-| `Board::is_hidden` は、終了の握手を省く判断・切り替えの断り・イベントを止める判断にも使われる | `seat_closing.rs:167`・`handover.rs:136`・`ghost_swap/mod.rs:80-90` | アイコン化を混ぜない。混ぜると別れの台詞なしで閉じる |
+| 印を付け外しする本番の関数は `areka-runtime` の `seat_hidden::apply` だけで、隠すかは同じファイルの `compute` が決める。窓を作った直後とスコープを足した直後は `sync_seat_windows` が、窓の増減の知らせ `SeatWindowsChanged`・鍵を席に結んだとき・表示の切り替え・交代モードの入り切りは `areka-session` の `sync_seat` が呼ぶ。`sync_seat` は、消音とバルーンを畳むことも行う | `areka-runtime/src/seat_hidden.rs:38-82`・`frame/scope_add.rs:400`・`areka-session/src/ghost_session.rs:300`・`ghost_swap/windows.rs:15`・`session_notices.rs:29`・`ghost_swap/gate.rs:151`・`director.rs:197-199`・`ghost_swap/mod.rs:177,200` | `compute` の条件に「アイコン化している」を足せば、後から作る窓も隠れたまま生まれる |
+| `Board::is_hidden` は、終了の握手を省く判断・切り替えの断り・イベントを止める判断にも使われる | `areka-interface/src/swap_board.rs:23-45`・`areka-session/src/seat_closing.rs:135`・`ghost_swap/handover.rs:138` | アイコン化を混ぜない。混ぜると別れの台詞なしで閉じる |
 | `\v` と「常に手前」は `WindowBandQueue` に積まれ、確定の段で窓へ直に書かれる。隠れた窓も対象になる | `areka-runtime/src/frame/window_state.rs:104-120`・`wintf/src/ecs/window/window_band.rs:166-233` | 戻すときの「手前へ」も同じ列に積む。書き込みが先、表示が後になる |
 | 起きた席の kanade が定常に入ると `KanadeNotice::Steady` が届く。定常の前に送った `RaiseEvent` は捨てられる | `areka-kanade/src/schedule/boot.rs:115-122`・`change.rs:88-118` | 「イベントを送れる」の印にする |
 | kanade は 1 通ずつ順に処理し、起動の往復を全部済ませてから次の知らせを読む | `areka-kanade/src/actor.rs:137-215` | 送った順がそのまま `Status` に効く。読み直しの後の `minimizing` は、起動の値として渡す必要がある |
-| `reseat_session` は、席の部品の入れ直し → セッションを置く の順に進み、窓を作る閉包はその後で投函され、次の `Input` の段で動く | `areka-session/src/ghost_seats.rs:205-228`・`ghost_switch_boot.rs:437-438`・`ghost_session.rs:349-392` | 入れ直しの直前に状態を消せば、窓が作られる時には必ず消えている |
+| `reseat_session` は、席の部品の入れ直し → セッションを置く の順に進み、窓を作る閉包はその後で投函され、次の `Input` の段で動く | `areka-session/src/ghost_seats.rs:195-215`・`ghost_switch_boot.rs:434-435`・`ghost_session.rs` の `commit_ghost_windows` | 入れ直しの直前に状態を消せば、窓が作られる時には必ず消えている |
 | アイコンの登録の失敗は reactor のスレッドで閉じ、2 秒ごとに終わりなく試し直される | `areka-reactor/src/reactor_thread/tray.rs:377-400`・`:626` | 主スレッドへの知らせを足す |
 
 ### Architecture Pattern & Boundary Map
@@ -99,7 +99,7 @@ graph TB
     subgraph SessionLayer
         Iconify[iconify]
         Judge[judge]
-        Sync[ghost swap sync seat]
+        Sync[sync seat and seat hidden]
         Director[ghost swap director]
     end
     State[Iconified on seat entity]
@@ -127,10 +127,10 @@ graph TB
 
 | # | 決め | 理由と、採らなかった案 |
 | --- | --- | --- |
-| D1 | 状態は席の entity の部品 `Iconified`。型は `areka-runtime`、判断は `areka-session/src/iconify.rs` に置く | 席が消えると一緒に消える。型を下の層に置くのは、`crate-tangle-interface` の後で窓を隠す印の付け外しが `areka-runtime` へ移っても、そのまま読めるようにするため。`Board` に足す案（A）は 9.3 を破り、wintf の印に理由を持たせる案（B）は印を読む所を全部直すことになる |
-| D2 | `sync_seat` は「交代モードで隠す、**または** アイコン化している」で印を決める。バルーンを畳むのは交代モードの理由のときだけ。アイコン化の間に交代モードでも隠れたときは、その時に 1 回畳む | 畳むと 2.7・5.6 を満たせない。交代モードの「隠すときは畳む」は 9.7 により変えない |
+| D1 | 状態は席の entity の部品 `Iconified`。型は `areka-interface`、判断は `areka-session/src/iconify.rs` に置く | 席が消えると一緒に消える。型を `areka-interface` に置くのは、窓を隠す印を付け外しする `areka-runtime` の `seat_hidden` も読むため。`Board` に足す案（A）は 9.3 を破り、wintf の印に理由を持たせる案（B）は印を読む所を全部直すことになる |
+| D2 | `seat_hidden` は「交代モードで隠す、**または** アイコン化している」で印を決める。バルーンを畳むのは交代モードの理由のときだけ。アイコン化の間に交代モードでも隠れたときは、その時に 1 回畳む | 畳むと 2.7・5.6 を満たせない。交代モードの「隠すときは畳む」は 9.7 により変えない |
 | D3 | 状態を消すのは `reseat_session` の中で、`GhostSeatCurrent` を入れ直す直前。席が降りるときは部品ごと消える | 切り替え・読み直し・代わりの起動の全部がここを 1 回だけ通り、シェルやバルーンの切り替えと SHIORI だけの読み直しは通らない。9.1 と 9.2 の区別とちょうど一致する |
-| D4 | 台本の頼みは、`areka-runtime` の相が席に印 `IconifyRequested` を置き、`iconify::drive` が同じ刻みの `frame_system` の後で取り出す | 相の最中は席の結線 `RuntimeWiring` が表から外れていて、その場では行えない。預かり（1.8・4.8・8.3）も同じ系が見る。`SessionHooks` に口を足す案は、無くなる予定の束を増やす |
+| D4 | 台本の頼みは、`areka-runtime` の相が知らせ `LayerNotice::MinimizeAsked { seat }` を送り、`areka-session` の知らせの受け手（`session_notices.rs`）が同じ刻みの `frame_system` の後の取り出しで `iconify::asked_by_script` を呼ぶ | 相の最中は席の結線 `RuntimeWiring` が表から外れていて、その場では行えない。預かった頼み（1.8・4.8・8.3）は `iconify::drive` が刻みごとに見直す。下の層から上の層を直に呼ぶ口は、層の間のやり取りの決まり（`structure.md`）が許さない |
 | D5 | `minimizing` は、順番の守られる知らせ `ExecutionStateUpdate::Minimizing` で運ぶ。SHIORI だけの読み直しの後は、起動の由来 `BootOrigin::Reloaded` に値を載せる | 共有の値を毎回読む形（`online`）だと、2 つのイベント自身に `minimizing` が載りうる。読み直しの後に知らせを送り直す案は、起動の往復が全部済んでから届くので、`OnInitialize` などに載らない |
 | D6 | `ExecutionSnapshot::talk_playable()` を作り、`on_second_change` が読む。名前と意味は `surface-restore-event` の設計と同じにする | 後に着地した側は語を 1 つ足すだけになる |
 | D7 | 前面は、アイコン化の間の刻みごとに見て、隠した窓に在れば、前面を受けられるほかのアプリの窓へ `SetForegroundWindow` で渡す（wintf の `release_foreground`）。**areka 自身の窓は全部、渡す先から除く** | areka のタスクバーのボタンの窓は、見える・道具の窓でないという条件を満たす。そこへ渡すと、次の Alt+F4 が「すべて終了」になる（`taskbar_button.rs:122-149`・`app_exit.rs` の `on_taskbar_close`）。`SWP_NOACTIVATE` を外して OS に選ばせる案は、選ばれる窓が文書に無く、交代モードの指令も変わる（10.2）。`menu/reactor_show.rs` の `release_foreground` は、アイコンのメニューで控えた窓へ戻すだけで、その控えが隠した窓のことも在る。刻みごとに見れば、この戻しが後から届いても直る |
@@ -161,8 +161,9 @@ graph TB
 
 ### 新しいファイル
 ```
-crates/areka-runtime/src/
-└── iconified.rs                     # 席の部品の型（Iconified・IconifyReason・IconifyRequested）
+crates/areka-interface/src/
+├── iconified.rs                     # 席の部品の型（Iconified・IconifyReason・IconPresence）と、読む関数 is_iconified
+└── iconified_tests.rs               # 3 つの理由の語と、部品の無い席の答え
 crates/areka-session/src/
 ├── iconify.rs                       # 入る・戻る・預かる・自動の戻し・利用者の切り替え（約 400 行）
 ├── iconify_tests.rs                 # 順・回数・Reference0・2 体・記録
@@ -191,22 +192,26 @@ crates/areka/tests/iconify_real_run.rs                       # 実機の確か�
 crates/areka/menu-icons/iconify.svg                          # 図形の原本
 ```
 
-### 直すファイル（行数は 2026-12-30 の実測）
+### 直すファイル（行数は 2026-12-31 の実測）
 
 | ファイル（行数） | 変えること |
 | --- | --- |
 | `areka-runtime/src/window_state_cue.rs`（169） | `WindowStateDirective::Minimize`・第 2 引数 `minimize` の腕と正典の URL・冒頭の説明 |
-| `areka-runtime/src/frame/window_state.rs`（241） | `Minimize` を受けたら席に `IconifyRequested` を置く。窓と「常に手前」の状態には触らない |
-| `areka-runtime/src/lib.rs`・`consumer_ledger.rs`（462） | モジュールの宣言・担当の説明の文 |
-| `areka-input/src/seat_route.rs`（167）・`balloon_exit.rs`（124）・`shell_box_handler.rs`（406） | 離脱の 2 つの系から、対象の窓を受ける中身を分け、`leave_windows` から呼ぶ |
-| `areka-session/src/ghost_swap/windows.rs`（93） | 隠す理由の合わせ方と、畳む条件 |
-| `areka-session/src/ghost_swap/director.rs`（249） | `take` で、名指しの相手を戻す。`dragging` を `pub(crate)` に |
-| `areka-session/src/ghost_seats.rs`（318） | `reseat_session` の先頭で状態を消す |
-| `areka-session/src/ghost_session_runtime.rs`（265） | 外す前に「送れない」にする。`BootOrigin::Reloaded` に今の値を載せる |
-| `areka-session/src/ghost_switch_notice.rs`（289） | `Steady` の腕で「送れる」にする |
-| `areka-session/src/ghost_session.rs`（792）・`lib.rs` | `register_systems` に 1 行・モジュールの宣言 |
+| `areka-runtime/src/frame/window_state.rs`（245） | `Minimize` を受けたら知らせ `MinimizeAsked` を送る。窓と「常に手前」の状態には触らない |
+| `areka-interface/src/layer_notice.rs`・`lib.rs` | 変種 `MinimizeAsked { seat }`・モジュールの宣言 |
+| `areka-runtime/src/seat_hidden.rs`（97） | 隠す理由の合わせ方。`HiddenPlan` に欄 `by_swap` を足す |
+| `areka-runtime/src/layer_notice_drain.rs` | `drain_after_frame` を `pub` にする（`drive` をその後に置くため） |
+| `areka-runtime/src/consumer_ledger.rs`（468） | 担当の説明の文 |
+| `areka-input/src/seat_route.rs`（193）・`balloon_exit.rs`（124）・`shell_box_handler.rs`（406） | 離脱の 2 つの系から、対象の窓を受ける中身を分け、`leave_windows` から呼ぶ |
+| `areka-session/src/ghost_swap/windows.rs`（52） | 畳む条件 |
+| `areka-session/src/session_notices.rs` | `MinimizeAsked` の腕（`iconify::asked_by_script` を呼ぶ） |
+| `areka-session/src/ghost_swap/director.rs`（256） | `take` で、名指しの相手を戻す。`dragging` を `pub(crate)` に |
+| `areka-session/src/ghost_seats.rs`（352） | `reseat_session` の先頭で状態を消す |
+| `areka-session/src/ghost_session_runtime.rs`（292） | 外す前に「送れない」にする。`BootOrigin::Reloaded` に今の値を載せる |
+| `areka-session/src/ghost_switch_notice.rs`（299） | `Steady` の腕で「送れる」にする |
+| `areka-session/src/ghost_session.rs`（801）・`lib.rs` | `register_systems` に 1 行・モジュールの宣言 |
 | `areka-session/src/reload.rs` | `BootOrigin::Reloaded` の欄（ゴーストの読み直しは偽） |
-| `areka-session/src/other_ghost_failure.rs`（56）・`other_ghost_raise.rs`（299） | `FailureReason::Minimized` と、名前に本体側の名前を使う腕 |
+| `areka-session/src/other_ghost_failure.rs`（56）・`other_ghost_raise.rs`（295） | `FailureReason::Minimized` と、名前に本体側の名前を使う腕 |
 | `areka-kanade/src/status.rs`（387） | `ExecutionSnapshot`・`ExternalStates`・`ExecutionStateUpdate`・`derive` の行・`talk_playable` |
 | `areka-kanade/src/schedule/types.rs`（486）・`mod.rs`（831）・`events.rs`（815）・`boot.rs` | 写しの 2 か所・記録の語・`on_second_change` の条件・読み直しの起動の初めの値 |
 | `areka-kanade/src/change.rs` | `BootOrigin::Reloaded { scope, minimizing }` |
@@ -215,9 +220,8 @@ crates/areka/menu-icons/iconify.svg                          # 図形の原本
 | `areka-ghost/src/catalog.rs`（702） | `TrayIconKeys` に 2 欄 |
 | `areka-reactor/src/api.rs`（543）・`reactor_thread/tray.rs`（793）・`reactor_thread/mod.rs`（674） | `Notice::IconPlaced` と、知らせる時点 |
 | `wintf/src/ecs/window/mod.rs`（61）・`tool-bindings/src/wintf.txt` と生成物 | モジュールの宣言・束縛 2 つ |
-| `areka/src/menu/mod.rs`（520）・`layout.rs`（60）・`captions.rs`（362）・`icons.rs`（80） | 枠 `Frame::Iconify`（17 → 18）・並び・項目名・図形 |
-| `areka/src/reactor/icon_actions.rs`（179）・`seat_icons.rs`・`icon_override.rs`・`mod.rs`（33） | クリックの振り分け・`IconPlaced` の受け・`SeatIcon` の欄 2 つ・登録 |
-| `areka/src/main.rs`（753） | 枠の登記 1 行 |
+| `areka/src/menu/mod.rs`（588）・`layout.rs`（60）・`captions.rs`（362）・`icons.rs`（80） | 枠 `Frame::Iconify`（17 → 18）と、`wire_runtime_menu` での枠の登記 1 行・並び・項目名・図形 |
+| `areka/src/reactor/icon_actions.rs`（180）・`seat_icons.rs`・`icon_override.rs`・`mod.rs`（33） | クリックの振り分け・`IconPlaced` の受け・`SeatIcon` の欄 2 つ・登録 |
 | `areka/menu-icons/README.md` | 図形の割り当てと作り方 |
 
 `seat_icons.rs`・`icon_override.rs` は `tasktray-ghost-icon` の着地の後の形を直す。どのファイルも 1,000 行を超えない。`actor.rs`（968）は、渡す引数を替えるだけで行を増やさない。
@@ -276,13 +280,13 @@ stateDiagram-v2
 sequenceDiagram
     participant T as 台本の再生
     participant W as window state phase
-    participant D as iconify drive
+    participant D as iconify
     participant K as kanade
     participant S as sync seat
     participant I as minimized icon
     participant O as wintf
     T->>W: Minimize の指令
-    W->>D: 席に IconifyRequested を置く
+    W->>D: 知らせ MinimizeAsked（frame_system の後に届く）
     D->>D: judge
     D->>K: RaiseEvent OnWindowStateMinimize NOTIFY
     D->>K: ExecutionState Minimizing true
@@ -477,9 +481,10 @@ sequenceDiagram
 
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 | --- | --- | --- | --- | --- | --- |
-| window_state_cue・window_state・iconified | areka-runtime | タグを読み、席に頼みを置く | 4.1–4.6, 10.3 | 席の表 P0 | Event, State |
+| iconified | areka-interface | アイコン化の印・理由・アイコンが使えるかの型 | 6.3, 8.1 | 席の表 P0 | State |
+| window_state_cue・window_state | areka-runtime | タグを読み、頼みを知らせで上へ伝える | 4.1–4.6, 10.3 | `LayerNotice` P0 | Event |
 | iconify・judge | areka-session | 入る・戻る・預かる・断る | 1, 2, 4.8, 6.1–6.5, 8, 9, 13 | kanade P0・sync_seat P0 | Service, State |
-| sync_seat・director | areka-session | 2 つの理由を合わせる・相手を戻す | 1.3, 9.7, 9.8, 9.10, 10.2 | `Board` P0 | State |
+| seat_hidden・sync_seat・director | areka-runtime・areka-session | 2 つの理由を合わせる・相手を戻す | 1.3, 9.7, 9.8, 9.10, 10.2 | `Board` P0 | State |
 | leave_windows | areka-input | 隠した窓の滞在と強調を消す | 1.9, 5.5 | 離脱の系 P0 | Service |
 | 実行の状態と断り | areka-kanade | `minimizing`・`talk_playable`・`minimized` | 5.2, 6.4–6.7 | — | State |
 | release_foreground | wintf | 前面を渡す | 1.6 | Win32 P0 | Service |
@@ -487,7 +492,7 @@ sequenceDiagram
 | minimized_icon | areka | アイコン化の間の絵と文言 | 7 | `tasktray-ghost-icon` P0 | State |
 | iconify_frame・icon_actions | areka | メニューとクリック | 2.1, 2.2, 2.8, 3 | iconify P0 | — |
 
-### areka-runtime
+### areka-interface
 
 #### iconified
 
@@ -502,14 +507,37 @@ impl IconifyReason {
 /// アイコン化している席の印（書くのは areka-session の iconify だけ）。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Iconified(pub IconifyReason);
-/// 台本がアイコン化を頼んだ席の印（iconify が同じ刻みに取り出す）。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct IconifyRequested;
+pub fn is_iconified(world: &World, seat: GhostSeatId) -> bool;
+/// 席のアイコンが通知領域に出ているか（本体が席の entity に書く。無ければ `Starting`）。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconPresence { Starting, Shown, Gone(&'static str) }
+
+// layer_notice.rs の LayerNotice に足す変種
+/// 台本が席の最小化を頼んだ。
+MinimizeAsked { seat: GhostSeatId },
 ```
 
 - `sakuraapi` は作らない（要件の範囲の外）。
+
+### areka-runtime
+
+#### window_state_cue・window_state
+
 - `parse_window_state` は、第 2 引数が `minimize` ちょうどのときに `WindowStateDirective::Minimize` を返す。余りは今の `debug!` が残す（4.6）。
-- `run_window_state_phase` は、指令を届いた順に見て、`Minimize` なら `put_seat_state(world, seat, IconifyRequested)` だけを行う。`decide_transition` には渡さない。窓の表が無い間は今と同じく汲まないので、起動の台本の頼みも落ちない。
+- `run_window_state_phase` は、指令を届いた順に見て、`Minimize` なら `layer_notice::tell(world, LayerNotice::MinimizeAsked { seat })` だけを行う。`decide_transition` には渡さない。窓の表が無い間は今と同じく汲まないので、起動の台本の頼みも落ちない。
+
+#### seat_hidden（直す所だけ）
+
+```rust
+// compute の中。hidden と gated は今のまま盤から読む
+let by_swap = hidden && gated;
+let hidden = by_swap || is_iconified(world, seat);
+// HiddenPlan に足す欄
+//   by_swap: bool    交代モードの理由で隠すか（sync_seat がバルーンを畳むかを決める）
+```
+
+- `sync_seat_windows` も同じ `compute` を読むので、アイコン化の間に足したスコープの窓は、作った直後に印が付く（1.3）。
+- 記録 `ghost_swap_seat_kept_shown` の条件（盤では隠す席なのに門が無い）と `Board` は変えない。
 
 ### areka-input
 
@@ -542,8 +570,8 @@ pub(super) struct Facts {
 pub(super) fn judge(reason: IconifyReason, facts: &Facts) -> Verdict;
 ```
 
-- `events_ready` は、`IconifyDesk.events_ready` が真・`switch_in_flight` が無い・`seat_leaving` が偽、の 3 つの積。`events_ready(world, seat)` の 1 つに置き、`judge` の材料・`drive` の 2・`restore` の全部が同じ関数を読む。席の覚えだけを見ると、SHIORI だけの読み直しの送り出しの間に、イベントが捨てられて `minimizing` だけが立つ。
-- `leaving` は `seat_closing::seat_leaving`。`replacing` は、`switch_in_flight` の段が `SendOff`・`CopyWait` で、`reload::wants_runtime_only` が偽のとき。`busy` は `areka_input::hold::is_held` と `director::dragging`。
+- `events_ready` は、`IconifyDesk.events_ready` が真・`switch_in_flight` が無い・`seat_leaving` が偽、の 3 つの積。`events_ready(world, seat)` の 1 つに置き、`judge` の材料・`drive` の 1・`restore` の全部が同じ関数を読む。席の覚えだけを見ると、SHIORI だけの読み直しの送り出しの間に、イベントが捨てられて `minimizing` だけが立つ。
+- `leaving` は `areka_interface::seat_closing::seat_leaving`。`replacing` は、`switch_in_flight` の段が `SendOff`・`CopyWait` で、`reload::wants_runtime_only` が偽のとき。`busy` は `areka_runtime::hold::is_held` と `director::dragging`。
 
 #### iconify
 
@@ -555,15 +583,10 @@ pub(super) fn judge(reason: IconifyReason, facts: &Facts) -> Verdict;
 **Contracts**: Service [x] / State [x]
 
 ```rust
-/// 席のアイコンが通知領域に出ているか（本体が席の entity に書く。無ければ `Starting`）。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconPresence { Starting, Shown, Gone(&'static str) }
-
 /// 戻したきっかけ（記録の語）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestoreTrigger { IconClick, Menu, IconLost, SessionReconnected, SwapHandover }
 
-pub fn is_iconified(world: &World, seat: GhostSeatId) -> bool;
 /// メニューの項目を選べるか（`judge(User, …)` が `Refuse` でない）。
 pub fn user_can_iconify(world: &World, seat: GhostSeatId) -> bool;
 /// 理由 `user` で頼む。
@@ -574,6 +597,8 @@ pub fn restore(world: &mut World, seat: GhostSeatId, trigger: RestoreTrigger) ->
 pub fn on_session_connection(world: &mut World, connected: bool);
 
 pub(crate) fn register(world: &mut World);
+/// 理由 `script` で頼む（知らせ `MinimizeAsked` の受け手が呼ぶ）。
+pub(crate) fn asked_by_script(world: &mut World, seat: GhostSeatId);
 /// kanade が定常に入った。
 pub(crate) fn shiori_ready(world: &mut World, seat: GhostSeatId);
 /// SHIORI だけを組み直す。次の `shiori_ready` まで送れない。
@@ -593,35 +618,28 @@ struct IconifyDesk {
 /// 画面が切り離されている間だけ在る。
 #[derive(Resource)]
 struct SessionAway;
-/// `Update`・`frame_system` の後の系。
+/// `Update`・`frame_system` の後の知らせの取り出し（`drain_after_frame`）の後の系。
 fn drive(world: &mut World);
 ```
 
 - 事前条件: どれも UI スレッドで、`frame_system` の相の外から呼ぶ。
 - 不変の条件: `Iconified` を付け外しするのは `enter`・`restore`・`forget_for_new_ghost` だけ。`Iconified` が在る席の `asked` は空。預かりは席に高々 1 つで、先の頼みと理由を保つ。ただし `user` の頼みがすぐ受けられたときは、預かっていた頼みを捨てて `user` で入る。
+- `asked_by_script` は、その場で理由 `script` で判断し、受ける・断る・預かるを済ませる。同じ刻みの `drive` はその後に動く。
 - **`drive` の 1 回**（席を起きた順に）:
-  1. `IconifyRequested` を取り出し、理由 `script` で判断する。
-  2. 送れるなら、預かった `OnWindowStateRestore` を送る。
-  3. 預かった頼みを判断し直す。待つ理由が替わったときだけ記録する。
-  4. 理由が `user`・`script` で、`IconPresence` が `Gone`、`SessionAway` が無く、席が終わりに入っていなければ、`restore(IconLost)`。
-  5. アイコン化している席が在れば、その窓を集めて `release_foreground` を 1 回呼ぶ。入った刻みには 200 ms 後の起床を預け、アイコンのメニューが後から前面を戻す場合も見る。
-  6. 預かりが残っていれば 100 ms 後の起床を預ける（交代モードの `BLOCKED_RECHECK` と同じ間隔）。
+  1. 送れるなら、預かった `OnWindowStateRestore` を送る。
+  2. 預かった頼みを判断し直す。待つ理由が替わったときだけ記録する。
+  3. 理由が `user`・`script` で、`IconPresence` が `Gone`、`SessionAway` が無く、席が終わりに入っていなければ、`restore(IconLost)`。
+  4. アイコン化している席が在れば、その窓を集めて `release_foreground` を 1 回呼ぶ。入った刻みには 200 ms 後の起床を預け、アイコンのメニューが後から前面を戻す場合も見る。
+  5. 預かりが残っていれば 100 ms 後の起床を預ける（交代モードの `BLOCKED_RECHECK` と同じ間隔）。
 - どの席にも部品が無ければ、席の表を 1 回見るだけで戻る。刻みは起こさない（10.1）。
 - **送れなかったとき**（kanade が止まっている）: 警告を残し、窓の出し入れは続ける。
 - 実行系の無い席（SHIORI へ結べずに起きたゴースト）には `Steady` が来ない。`system` の頼みは預かられたまま、復帰で捨てられる。メニューも台本も無いので、ほかの入口からは来ない。
 
 #### sync_seat（直す所だけ）
 
-```rust
-let by_swap = /* 今の hidden && gated */;
-let iconified = is_iconified(world, seat);
-let hidden = by_swap || iconified;
-```
-
-- `sync_seat` の中で畳むのは、`by_swap` が真で、今と同じ条件（印の合わない OS の窓が在る）のときだけ。
+- `sync_seat` の中で畳むのは、`HiddenPlan` の `by_swap` が真で、今と同じ条件（印の合わない OS の窓が在る）のときだけ。
 - アイコン化している席が交代モードでも隠れたときは、印がもう付いていて上の条件に当たらない。表示中の席が隠れる 2 か所（`director.rs` の `take` の `from`、交代モードに入るときの `sync_all`）で、`by_swap` かつアイコン化している席だけ `fold_balloons` を直に呼ぶ。アイコン化していない席の動きは変わらない（10.2）。
-- 消音は今と同じ所で行い、`hidden` に従わせる。
-- 記録 `ghost_swap_seat_kept_shown` と `Board` は変えない。
+- 消音は今と同じ所で行い、`HiddenPlan` の `hidden` に従わせる。
 
 #### director（直す所だけ）
 
@@ -775,8 +793,8 @@ pub(super) fn register(world: &mut World);
 
 | 部品・値 | 置き場 | 書き手 | 読み手 | 寿命 |
 | --- | --- | --- | --- | --- |
-| `Iconified` | 席の entity | iconify | sync_seat・メニュー・minimized_icon | アイコン化の間。席の据え直しと降ろしで消える |
-| `IconifyRequested` | 席の entity | window_state の相 | iconify::drive | 1 刻み |
+| `Iconified` | 席の entity | iconify | seat_hidden・メニュー・minimized_icon | アイコン化の間。席の据え直しと降ろしで消える |
+| 知らせ `MinimizeAsked` | 知らせの線 | window_state の相 | iconify::asked_by_script | 同じ刻みの取り出しまで |
 | `IconifyDesk` | 席の entity | iconify | iconify | 据え直しで初めの値に戻る |
 | `IconPresence` | 席の entity | icon_presence | iconify | 席と同じ |
 | `IconPlacedMemo(bool)` | 席の entity | icon_presence | icon_presence | 席と同じ。最後に届いた `IconPlaced` の値 |
@@ -807,21 +825,8 @@ pub(super) fn register(world: &mut World);
 | `tasktray-icon-animation`（7.8） | `icon.minimize.interval` の字を、`icon.interval` と同じ道で `OwnIcon` に添えて渡し、「働かせない」記録を消す | 向こうが同じことを行う |
 | `check-script-arg-checks`（4.9） | `UNSUPPORTED_WINDOW_STATE` と、その行のテストの見本から `minimize` を外す | 向こうが `minimize` を未対応に数えない |
 | `tasktray-balloon` | つなぎは無い。`Notice` と `events_allowed.rs` の行が隣り合う | 同左 |
-| `crate-tangle-interface`（実装中） | 下の表のとおり、置き場だけを読み替える | — |
 
 **`os-state-events` のつなぎの場所を選んだ理由**: 向こうの `SessionWatch` は、同じ知らせの繰り返しを除き、スリープからの復帰を見分ける間（最大 2 秒）は知らせを待たせる。OS の知らせ `OsNotice::Session` に直につなぐと、`OnSysResume` より先に `OnWindowStateRestore` が出たり、同じ知らせで 2 回働いたりする。変化を配った後につなげば、向こうの判定をそのまま使え、終了の途中に何もしない決まり（手順 ⑴）にも従う。向こうの型・判定・イベントの順は変わらない。
-
-**`crate-tangle-interface` が先に着地していたとき**
-
-| この文書の書き方 | 読み替え |
-| --- | --- |
-| `sync_seat` の隠す条件 | `areka-runtime/src/seat_hidden.rs` の `plan` に `Iconified` の論理和を足す。畳む条件は `areka-session` の `sync_seat` に残る |
-| `Board`・`GhostSwap` を読む所 | `SwapBoard` と `is_hidden` |
-| `reseat_session` | 席の据え直しの関数は同じ場所に在る。`GhostSeatCurrent` の型の道だけが替わる |
-| `areka_input::hold` | `areka-runtime` へ移る。道だけが替わる |
-| 席の実行系と kanade の送り手を読む所 | `SeatGhost`（`seat_ghost(world, seat)`）から読む |
-| 畳む条件の `by_swap` | 向こうの `HiddenPlan` は `hidden` を 1 つしか返さないので、`SwapBoard` の `is_hidden` と `is_gated` から求める |
-| `Iconified` の置き場 | `areka-runtime` のまま（`seat_hidden` と同じクレート） |
 
 **相手の文書へ渡す文**（文書だけのウェーブでは自分のフォルダの外を触れないので、次の棚卸で渡す）
 
@@ -839,7 +844,6 @@ pub(super) fn register(world: &mut World);
 | `tasktray-icon-animation` | `reactor/seat_icons.rs`・`icon_override.rs`・`catalog.rs`・`tray.rs` | 重い。直列 |
 | `popup-menu-shell-look`・`start-menu-entry` | `menu/{mod,layout,captions,icons}.rs` と数のテスト | 重い。直列 |
 | `surface-restore-event`・`sakura-time-critical` | `status.rs`・`schedule/{types,events,other_ghost}.rs`・`actor_other_ghost.rs`・`other_ghost_failure.rs`・`menu/` | 中。直列 |
-| `crate-tangle-interface` | `ghost_swap/{windows,director}.rs`・`ghost_seats.rs`・`window_state.rs`・`menu/`・`main.rs` | 重い。向こうの着地を待つ |
 | `os-state-events`・`minute-hour-events`・`tasktray-balloon`・`desktop-change-events`・`now-playing-events`・`update-check-options` | `events_allowed.rs`・`events_tests.rs`（末尾に行を足す）・`tray.rs`（`tasktray-balloon`） | 軽い |
 
 ## Error Handling
@@ -944,6 +948,5 @@ R5（席の据え直しと、窓を作る閉包の順）は、コードで確か
 | 8 | メニューの図形は手で描く | 生成には外の有料のサービスが要り、`bell.svg` の先例が在る | 今の原本と同じ生成の手順で作る |
 
 残る危険:
-- **`crate-tangle-interface` が同じ所を大きく動かしている。** 着地の後に「読み替え」の表を実物と突き合わせてから始める。
 - **席を据え直すとき、前のゴーストのふつうのアイコンが一瞬送られる。** 2 回の書き直しは同じ呼び出しの中で続くので、見えない見込みである（未確認）。
 - **ドラッグの途中で画面が切り離されると、ドラッグ中の窓を隠す。** ボタンを離した知らせが来るかは確かめていない。来ない間は、今と同じくバルーンの時間切れが止まる。

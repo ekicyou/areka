@@ -1,5 +1,6 @@
 //! 前回の並びの残りを本体の起動で順に起こすことの決定論テスト（偽の SHIORI）。
 
+use areka_session::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::sync::mpsc;
 
 use areka_kanade::CloseReason;
@@ -7,7 +8,6 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
-use areka_session::ghost_session::GhostSeats;
 use areka_session::ghost_session::ghost_seats::{seat_origin, seat_running};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use log_capture_kit::capture;
@@ -49,7 +49,7 @@ fn seats(rig: &SwitchRig) -> Vec<GhostSeatId> {
 }
 
 fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
-    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();

@@ -46,6 +46,8 @@
 
 ## 軽い指摘
 
+> 今の形: `quit_app`・`close_windows_for_restart` は `areka-runtime/src/app_exit.rs`、`FirstExit` は `areka-interface/src/exit.rs`。消す頼みは `quit_app` からでなく `exit_wait::begin_close` から出す。中身は `design.md` が正本。
+
 | 番号 | 問題と根拠 | 直し方 |
 |---|---|---|
 | 1 | 系は「番号が全部 0」のときだけ外す。本体側の窓より先にほかの窓ができると、`hwnd` が 0 の組が載る。要件 1.2 と合わず、ほかの areka は「窓が無い組」として消す | `row_of` は `characters[0]` が 0 なら `None` を返す |

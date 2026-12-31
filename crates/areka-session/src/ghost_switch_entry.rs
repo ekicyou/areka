@@ -1,11 +1,15 @@
 //! ゴーストの切替の入口（受け口・予約の判定・行き先の解き・受け入れ）。
 
 use super::*;
-use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
 use crate::ghost_swap::handover;
 use crate::package::InstallSide;
 use crate::roots::user_root::copy_or_refuse;
 use areka_ghost::StoreKind;
+use areka_input::input_slot::InputSlot;
+use areka_interface::marks::is_busy;
+use areka_interface::seat_ghost::seat_ghost;
+use areka_interface::swap_board::board::{HandoverRefusal, SwitchCause};
+use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
 pub(crate) struct ChangeRx(pub(crate) Receiver<ChangeRequestRaw>);
@@ -21,9 +25,13 @@ pub(crate) fn wire_change_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<
 ///
 /// 並びは説明書の取り出しと同じく `dispatch_pointer_events` の後。呼び手は `ghost_session::register_systems`。
 pub(crate) fn register_change_drain(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_change_requests.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_change_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::shell_balloon_switch::drain_switch_requests),
+    );
 }
 
 /// 席を起きた順に回し、溜まった台本の切替要求を全件取り出して、1 件ごとにその席の要求として入口へ
@@ -31,7 +39,7 @@ pub(crate) fn register_change_drain(world: &mut World) {
 ///
 /// 先頭で `switch_copy::poll` を呼び、写しが終わっていれば `switch_to` でゴーストを降ろして起こす。
 /// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受け口の借用を切ってから入口を呼ぶ。
-pub(crate) fn drain_change_requests(world: &mut World) {
+pub fn drain_change_requests(world: &mut World) {
     drain_change_requests_with(world, list_ghosts);
 }
 
@@ -145,7 +153,7 @@ pub(super) fn request_ghost_switch_with(
     if reserved(world, seat, &req.ghost) {
         return SwitchVerdict::Busy;
     }
-    if req.origin == ChangeOrigin::Manual && (BodySystems::of(world).update_busy)(world) {
+    if req.origin == ChangeOrigin::Manual && is_busy(world, BUSY_UPDATE) {
         tracing::warn!(
             event = "ghost_switch_updating",
             seat = %seat,
@@ -293,16 +301,15 @@ pub(crate) fn accept_switch(
         return no_boot_context(world, seat);
     };
     let current_folder = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
-    let Some((kanade, prev)) = session.and_then(|s| {
-        let names = s.names();
+    let Some((kanade, prev)) = seat_ghost(world, seat).and_then(|g| {
+        let names = g.names();
         let prev = PrevGhost {
-            dir: s.ghost_dir().to_path_buf(),
+            dir: g.ghost_dir().to_path_buf(),
             name: names.and_then(|n| n.name.clone()).or(current_folder),
             sakura_name: names.and_then(|n| n.sakura_name.clone()),
-            shell_folder: s.current_shell_folder().unwrap_or_default(),
+            shell_folder: g.current_shell_folder().unwrap_or_default(),
         };
-        s.kanade().map(|k| (k.clone(), prev))
+        g.kanade().map(|k| (k.clone(), prev))
     }) else {
         tracing::warn!(
             event = "ghost_switch_no_context",

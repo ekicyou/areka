@@ -31,7 +31,7 @@
 //! # なぜ in-crate テストか
 //!
 //! `areka` は `[[bin]]` のみ（`[lib]` 無し）で、外部 `tests/` から bin 内部項目
-//! （`areka_session::{hooks, runtime_boot, ghost_quit}`）へ到達できない。
+//! （`menu`・`sample_test_support` など）へ到達できない。
 //! spine は Tick 注入＋GPU readback＋frame フェーズ直接駆動を **in-process** で行う必要があり
 //! （bin を起動する外部テストでは不能）、既存 repo 慣行（`areka_runtime::wire_tests`・
 //! `areka_placement::spawn` のテスト）に従い **in-crate `#[cfg(test)]` モジュール** として置く。
@@ -273,7 +273,7 @@ impl SurfaceOutput for GatedOutput {
 
 /// scripted ghost boot＋実 sink 結線＋GPU World＋frame 結線状態を束ねた spine ハーネス。
 ///
-/// `wire_runtime`（production）の結線を、headless GPU World＋合成 `GhostWindows`＋
+/// production の結線（`prepare_runtime` → `boot_runtime` → `PreparedRuntime::finish`）を、headless GPU World＋合成 `GhostWindows`＋
 /// scripted backend＋`TickerMode::Disabled` で**テスト内 in-process** に再現したもの。frame
 /// フェーズ（`run_attach_phase` 等）を直接駆動でき、`ghost`/`seriko`/`shiori_handle` で
 /// ライフサイクル・発火列を観測できる。
@@ -433,8 +433,6 @@ impl SpineHarness {
             &placements,
             &window_titles,
         );
-        // 本体の口を据える（本番の `ghost_session::register_systems` と同じ口）。
-        areka_session::hooks::install(&mut world);
 
         // ── 構築入力（実 emo2 検体・COM はプロセスの寿命の MTA（runtime_tests/mod.rs）） ──
         // 検体はこの起動専用に取得する。起動記録の無い新品が配られるので、同じ
@@ -466,7 +464,7 @@ impl SpineHarness {
 
         // ── mpsc＋PresentBridge→spawn_seriko（実 SurfaceOutput 経路）。SurfaceResolver は
         //    非 Clone ゆえ spawn_seriko が値消費し、RuntimeWiring 側は空 alias のプレースホルダで埋める
-        //    （attach は resolver を読まない・wire_runtime 手順4 と同型）。 ──
+        //    （attach は resolver を読まない・prepare_runtime 手順4 と同型）。 ──
         let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let bridge = PresentBridge::new(tx);
         let BootAssets {
@@ -488,12 +486,12 @@ impl SpineHarness {
         // SERIKO ループ構成: 実 emo2 表（`BootAssets.loop_tables`＝`EmoWorld` スナップショットから
         // `from_world` で構築）＋固定注入乱数列（`driver`）で `loop_config` を組む。既存 spine テストは
         // Inert（空表・ダミー乱数）でループ完全不活性。実表＋固定 rng で駆動するのは `boot_live` の
-        // 檻だけ（本番の `wire_runtime` は実 entropy）。
+        // 檻だけ（本番の `prepare_runtime` は実 entropy）。
         let LoopTables {
             shell: shell_table,
             balloon: balloon_scope_tables,
         } = loop_tables;
-        // バルーン表の転送: production `wire_runtime` と同型で、`build_boot_assets` が
+        // バルーン表の転送: production `prepare_runtime` と同型で、`build_boot_assets` が
         // scope ごとに導出済みの写像を、scope キーだけアクタ鍵語彙へ写して渡す（値移送）。
         let balloon_tables = actor_keyed_balloon_tables(balloon_scope_tables);
         let loop_config = match driver {
@@ -517,7 +515,7 @@ impl SpineHarness {
             },
         };
         // 実名前解決表（BootAssets.bind_resolver・emo2 fixture の MountModel から構築）＋
-        // loop_config を seriko の起動へ値渡しで配線する（production wire_runtime と同型）。
+        // loop_config を seriko の起動へ値渡しで配線する（production `prepare_runtime` と同型）。
         let sent_by_seriko = Arc::new(AtomicUsize::new(0));
         let (surface_sink, seriko) = spawn_seriko(
             resolver,
@@ -567,7 +565,7 @@ impl SpineHarness {
             shell_source,
         };
 
-        // ── move channel＋実 MoveCueSink（wire_runtime 手順4 と同型） ──
+        // ── move channel＋実 MoveCueSink（線は `prepare_runtime`、sink は `runtime_sinks` と同型） ──
         // talk スレッドの MoveCueSink が送出端、UI スレッドの RuntimeWiring が受信端 move_rx（frame 相
         // drain＝run_move_drain_phase）を保持する。送出端は throwaway でなく実 MoveCueSink を
         // 登録する。本番の sink（`runtime_boot.rs` の `runtime_sinks`）のうち、spine は surface・text・
@@ -576,7 +574,7 @@ impl SpineHarness {
         let (move_tx, move_rx) = mpsc::channel::<PositionCue>();
         let move_sink = MoveCueSink::new(move_tx.clone(), clock.clone());
 
-        // ── lifecycle channel＋実 BalloonLifecycleSink（wire_runtime 手順4 と同型） ──
+        // ── lifecycle channel＋実 BalloonLifecycleSink（線は `prepare_runtime`、sink は `runtime_sinks` と同型） ──
         // talk スレッドの BalloonLifecycleSink が送出端、UI スレッドの RuntimeWiring が受信端
         // lifecycle_rx（バルーン可視性相が drain）を保持する。本番の 4 本目と同じ実 sink を
         // throwaway でなく登録する。
@@ -629,7 +627,7 @@ impl SpineHarness {
             None,
             TickerMode::Disabled,
         );
-        // 停止通知の channel（本番 `wire_runtime` と同型）: 送出端は kanade へ、受信端は
+        // 停止通知の channel（本番の `ghost_session` の結線ありの腕と同型）: 送出端は kanade へ、受信端は
         // 席のセッションへ据える。終了相を回さないテストでは読まれないだけで無害である。
         let (kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
         let ghost = boot_with_gate(
@@ -643,7 +641,7 @@ impl SpineHarness {
         )
         .expect("scripted boot は解決可能な emo2 ghost_root で成功する");
 
-        // ── frame 三相結線状態（wire_runtime 手順6 相当・System 登録はせず直接駆動する） ──
+        // ── frame 三相結線状態（`PreparedRuntime::finish` 相当・System 登録はせず直接駆動する） ──
         // RuntimeWiring は move の受信端 move_rx を保持し frame 相 drain（run_move_drain_phase）に
         // 備える。move の spine e2e は上の実 MoveCueSink 経由で cue→channel→drain を通す。
         // 表示ライフサイクルの受信端 lifecycle_rx も同様に保持し、可視性相の drain に備える。
@@ -746,7 +744,7 @@ impl SpineHarness {
 
     /// seriko ループへ tick を 1 発直接注入する（loop ticker 不起動・`SerikoSink::send_tick`）。
     ///
-    /// 本番（`areka-runtime` の lib.rs の `wire_runtime`）は `spawn_loop_ticker` の worker スレッドが実時刻で `send_tick` するが、spine は
+    /// 本番（`areka-runtime` の lib.rs の `PreparedRuntime::finish`）は `spawn_loop_ticker` の worker スレッドが実時刻で `send_tick` するが、spine は
     /// 決定論のため ticker を起動せず、テストスレッドから注入時刻のみで `send_tick` を直接呼ぶ（時刻を進めるための sleep は無い）。
     /// dispatcher 経路（`inject_dispatcher_tick`）は talk/cue clock を進めるのみで seriko ループには届かない
     /// （ghost 側にループ結線なし）——ループ tick はこの直接注入だけが供給する。

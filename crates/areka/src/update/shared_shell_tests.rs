@@ -6,6 +6,7 @@
 //! シェル（ジャンクションの先・写し先・待つ間にできた物）は 1 バイトも書かずに断る・変わったシェルを
 //! 使う席のうち、頼んだ席だけが写しで起き直り、ほかの席は記録だけになる（頼んだ席が途中で閉じても残る）。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_ghost_mut};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
@@ -23,12 +24,14 @@ use crate::install::fetch_url_test_support::FakeFetch;
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{events_named, junction, tree, write_descript};
 use crate::update::{SummaryKind, UpdateOrder};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
-use areka_session::ghost_session::ghost_seats::unseat;
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test, unseat,
+};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 
 pub(crate) const HOMEURL: &str = "https://example.invalid/dress/";
@@ -369,10 +372,9 @@ fn two_seats_in_the_bundled_dress(user: &Path) -> (SwitchRig, GhostSeatId, Ghost
         rig.root.clone(),
     ]);
     let memory = user.join("shell-memory");
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
     for seat in [a, b] {
-        let session = seats.get_mut(seat).expect("席のゴースト");
-        assert!(session.set_shell_dir(dress.clone(), memory.clone()));
+        let ghost = seat_ghost_mut(&mut rig.world, seat).expect("席のゴースト");
+        assert!(ghost.set_shell_dir(dress.clone(), memory.clone()));
     }
     (rig, a, b, dress)
 }
@@ -397,14 +399,15 @@ pub(crate) fn order_current_shell(
         exe_dir: Some(rig.root.dir().to_path_buf()),
         install_side: areka_session::package::InstallSide::Open,
     };
-    rig.world.non_send_mut::<UpdateDesk>().new_fetch = site().maker();
+    with_desk(&mut rig.world, |desk| desk.new_fetch = site().maker());
     assert_eq!(hand_over(&mut rig.world, job), SubmitVerdict::Started);
     rx
 }
 
 fn worn(rig: &SwitchRig, seat: GhostSeatId) -> Option<PathBuf> {
-    let session = rig.world.non_send::<GhostSeats>().get(seat)?;
-    session.runtime().map(|r| r.mount().shell.dir.clone())
+    seat_ghost(&rig.world, seat)?
+        .runtime()
+        .map(|r| r.mount().shell.dir.clone())
 }
 
 /// `shared_shell_changed` は、`copy` の更新について席 `seat` の 1 件だけ。
@@ -445,9 +448,8 @@ fn only_the_asking_seat_reloads_on_the_copy_and_the_other_seat_is_logged() {
     let shells = [a, b].map(|seat| worn(&rig, seat));
     let exited = rig.exit_requested();
     assert!(rig.shutdown());
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
-    let session = seats.take(b).expect("B のゴースト");
-    seats.put(a, session);
+    let session = take_seat_session_for_test(&mut rig.world, b).expect("B のゴースト");
+    store_session_for_test(&mut rig.world, a, session);
     assert!(rig.shutdown());
 
     assert!(reloaded && !exited, "{events:?}");
@@ -480,7 +482,7 @@ fn the_change_is_logged_even_when_the_asking_seat_closes_after_the_write() {
     let boots = ["A", "B"].map(|folder| rig.calls(folder).len());
     assert!(rig.shutdown());
     let session = closed.expect("A を降ろした");
-    rig.world.non_send_mut::<GhostSeats>().put(b, session);
+    store_session_for_test(&mut rig.world, b, session);
     assert!(rig.shutdown());
 
     assert!(finished);

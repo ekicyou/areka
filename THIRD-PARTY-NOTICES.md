@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (274 crate)
+- MIT License (275 crate)
 - Mozilla Public License 2.0 (11 crate)
 - Apache License 2.0 (5 crate)
 - zlib License (3 crate)
@@ -3287,6 +3287,7 @@ SOFTWARE.
 - areka-ghost 0.4.3
 - areka-impl-watch 0.4.3
 - areka-input 0.4.3
+- areka-interface 0.4.3
 - areka-kanade 0.4.3
 - areka-mcp 0.4.3
 - areka-mcp-bridge 0.4.3

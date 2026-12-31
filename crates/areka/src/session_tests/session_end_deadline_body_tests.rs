@@ -5,25 +5,36 @@ use std::path::Path;
 
 // ============================ 期限つきの降ろしと見張りの張りを呼ぶ所
 
-/// 走査の字面: 期限つきの降ろし・見張りの張り・上限を受ける入口の呼び出しと、全部の席を降ろす繰り返しへ期限を渡す所。
-const DEADLINE_CALL_TOKENS: [&str; 4] = [
+/// 走査の字面: 期限つきの降ろし・見張りの張り・予算を受ける入口の呼び出し・上限の定数を渡す所と、全部の席を降ろす繰り返しへ期限を渡す所。
+const DEADLINE_CALL_TOKENS: [&str; 6] = [
     ".shutdown_within(",
     ".arm(",
-    "end_session_within(",
+    "end_session_from(",
+    "end_session(",
+    "limit: SESSION_END_SHIORI_LIMIT",
     "Some(WaitBudget",
 ];
 
 /// 本番ソースでそれらを呼んでよい行（`crates/` からの相対パス＝`<crate>/<src の中のパス>`・前後の空白を落とした行）。
-/// OS のセッションの終了の受け手が定数を渡す 1 行・受け手が全部の席の降ろしへ期限を渡す 1 行・
-/// 全部の席を降ろす繰り返しが期限つきで降ろす 1 行・`GhostSession` の委譲の 4 行だけ。
-const ALLOWED_DEADLINE_CALLS: [(&str, &str); 4] = [
+/// OS のセッションの終了の受け手が定数で予算を作り、土台を止める関数と一緒に渡して後始末を呼ぶ 3 行・
+/// 後始末が全部の席の降ろしへ期限を渡す 1 行・全部の席を降ろす繰り返しが期限つきで降ろす 1 行・
+/// `GhostSession` の委譲の 6 行だけ。
+const ALLOWED_DEADLINE_CALLS: [(&str, &str); 6] = [
     (
         "areka-session/seat_reaper.rs",
         "let (result, fired) = runtime.shutdown_within(reason, budget);",
     ),
     (
-        "areka-session/session_end.rs",
-        "end_session_within(world, SESSION_END_SHIORI_LIMIT)",
+        "areka/session_end_body.rs",
+        "limit: SESSION_END_SHIORI_LIMIT,",
+    ),
+    (
+        "areka/session_end_body.rs",
+        "end_session(world, budget, reactor::stop);",
+    ),
+    (
+        "areka/session_end_body.rs",
+        "let Some(end) = end_session_from(world, budget) else {",
     ),
     (
         "areka-session/session_end.rs",
@@ -139,8 +150,8 @@ fn deadline_call_scan_turns_red_on_one_line_removed_or_added() {
     let removed: Vec<(String, String)> = files
         .iter()
         .map(|(rel, src)| {
-            let src = if rel == "areka-session/session_end.rs" {
-                src.replace("end_session_within(world, SESSION_END_SHIORI_LIMIT)", "")
+            let src = if rel == "areka/session_end_body.rs" {
+                src.replace("limit: SESSION_END_SHIORI_LIMIT,", "")
             } else {
                 src.clone()
             };
@@ -153,8 +164,8 @@ fn deadline_call_scan_turns_red_on_one_line_removed_or_added() {
         (
             vec![],
             vec![(
-                "areka-session/session_end.rs".to_owned(),
-                "end_session_within(world, SESSION_END_SHIORI_LIMIT)".to_owned()
+                "areka/session_end_body.rs".to_owned(),
+                "limit: SESSION_END_SHIORI_LIMIT,".to_owned()
             )]
         ),
         "許可の行を 1 行消しても赤にならない"

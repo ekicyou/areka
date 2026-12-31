@@ -165,7 +165,7 @@ fn gate_is_closed_for_menu_hold_and_for_muted_only() {
     let _lock = testing::lock();
     assert!(!wiring.is_closed());
     {
-        let _guard = crate::hold::engage();
+        let _guard = areka_runtime::hold::engage();
         assert!(wiring.is_closed());
     }
     assert!(!wiring.is_closed());

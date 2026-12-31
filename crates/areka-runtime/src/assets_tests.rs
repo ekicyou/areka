@@ -217,7 +217,7 @@ fn build_boot_assets_derives_balloon_loop_tables_per_scope() {
 /// 起動シームの転送が **全 scope** を
 /// アクタ鍵語彙へ写して seriko へ渡す（単一エントリ暫定でない）。
 ///
-/// `wire_runtime`（lib.rs）と spine ハーネス（本体の `crates/areka/src/runtime_tests/spine.rs`）が共有する転送
+/// `prepare_runtime`（lib.rs）と spine ハーネス（本体の `crates/areka/src/runtime_tests/spine.rs`）が共有する転送
 /// [`actor_keyed_balloon_tables`] を実 fixture 由来の写像へ適用し、`SerikoLoopConfig.balloon_tables`
 /// のキー集合が `ActorKey::from(scope.to_string())` で `{"0","1"}` になることを固定する。
 /// 先頭 scope だけを載せる旧形（`{"0"}`）はこの檻で落ちる。

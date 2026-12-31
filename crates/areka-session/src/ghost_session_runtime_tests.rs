@@ -10,12 +10,12 @@ use areka_placement::seat::GhostSeatId;
 use areka_user_data::profile_areka_root;
 
 use super::*;
-use crate::boot_config::ConfigInputs;
-use crate::ghost_seats_test_support::{session_for_test, session_for_test_mut};
+use crate::ghost_seats_test_support::{ghost_for_test, ghost_for_test_mut, session_for_test};
 use crate::ghost_session::GhostBootInputsSource;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, script_without_unload, standard_script,
 };
+use areka_interface::seat_current::ConfigInputs;
 use areka_runtime::spine::RecordedCall;
 
 /// A を起こして定常に着かせる（起動記録を置く＝`OnFirstBoot` を飛ばす）。
@@ -34,12 +34,13 @@ fn running_a() -> SwitchRig {
 
 /// 置き場の単位の窓の側（seriko・loop ticker・束）と実行系の有無。単位が無ければ `None`。
 fn slot_shape(rig: &SwitchRig) -> Option<(bool, bool, bool, bool)> {
+    let ghost = ghost_for_test(&rig.world)?;
     session_for_test(&rig.world).map(|s| {
         (
             s.seriko.is_some(),
             s.loop_ticker.is_some(),
             s.sink_sources().is_some(),
-            s.runtime().is_some(),
+            ghost.runtime().is_some(),
         )
     })
 }
@@ -63,12 +64,12 @@ fn kanade_answers(kanade: &std::sync::mpsc::Sender<KanadeMsg>) -> bool {
 fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
     let mut rig = running_a();
     let (first, sender_gone, second_none) = {
-        let session = session_for_test_mut(&mut rig.world).expect("A が置き場に在る");
-        let first = session.split_runtime();
+        let ghost = ghost_for_test_mut(&mut rig.world).expect("A が置き場に在る");
+        let first = ghost.split_runtime();
         (
             first,
-            session.kanade().is_none(),
-            session.split_runtime().is_none(),
+            ghost.kanade().is_none(),
+            ghost.split_runtime().is_none(),
         )
     };
     let old_down = first.map(|old| old.shutdown(CloseReason::System).is_ok());
@@ -90,11 +91,14 @@ fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
 #[test]
 fn rebuilt_runtime_is_attached_to_the_same_unit() {
     let mut rig = running_a();
-    let old_kanade = session_for_test(&rig.world).and_then(|s| s.kanade().cloned());
+    let old_kanade = ghost_for_test(&rig.world).and_then(|s| s.kanade().cloned());
+    let boot_key = |rig: &SwitchRig| ghost_for_test(&rig.world).and_then(|s| s.boot());
+    let old_key = boot_key(&rig).expect("起こした実行系の鍵が在る");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
-    let new_answers = session_for_test(&rig.world)
+    let new_key = boot_key(&rig);
+    let new_answers = ghost_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .is_some_and(|k| kanade_answers(&k));
     let old_dead = old_kanade.is_some_and(|k| !kanade_answers(&k));
@@ -111,6 +115,10 @@ fn rebuilt_runtime_is_attached_to_the_same_unit() {
     );
 
     assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert!(
+        new_key.is_some_and(|key| key != old_key),
+        "起こし直すと鍵も新しい: {old_key:?} → {new_key:?}"
+    );
     assert_eq!(
         (shape, new_answers, old_dead, booted),
         (Some((true, true, true, true)), true, true, true),
@@ -133,6 +141,30 @@ fn rebuilt_runtime_is_attached_to_the_same_unit() {
     );
 }
 
+/// 付け直すと席の kanade の送り手は新しい実行系のものになり、seriko の送り手は残る。
+/// その席を降ろすと、どちらの受信端も切れる（seriko は join が戻ることで見る）。
+#[test]
+fn attaching_a_new_runtime_replaces_kanade_and_keeps_seriko_until_the_seat_goes_down() {
+    let mut rig = running_a();
+    let kanade = |rig: &SwitchRig| ghost_for_test(&rig.world).and_then(|s| s.kanade().cloned());
+    let old = kanade(&rig).expect("起こした実行系の送り手");
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let new = kanade(&rig).expect("付け直した実行系の送り手");
+    let answers = (kanade_answers(&old), kanade_answers(&new));
+    let seriko_kept = ghost_for_test(&rig.world).is_some_and(|s| s.seriko().is_some())
+        && session_for_test(&rig.world)
+            .and_then(|s| s.seriko.as_ref())
+            .is_some_and(|actor| !actor.is_finished());
+    let down = rig.shutdown();
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert_eq!(answers, (false, true), "(古い kanade・新しい kanade)");
+    assert!(seriko_kept);
+    assert!(down, "seriko の join が戻る");
+    assert!(!kanade_answers(&new), "降ろした後は新しい kanade も居ない");
+}
+
 /// 起こせなかった: 実行系の無い単位が置き場に戻り、seriko・loop
 /// ticker・束が残る（呼び手が既定へ戻すときの `take_down` が正しく降ろせる）。最後に降ろすと join が戻る。
 ///
@@ -146,14 +178,16 @@ fn boot_failure_returns_the_unit_without_runtime_to_the_slot() {
     let original = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据わっている");
-    rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &ConfigInputs, origin| {
-            let mut inputs = (original.0)(cfg, origin);
-            inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
-            inputs
-        },
-    )));
+        .expect("作り口が据わっている")
+        .into_replaced();
+    rig.world
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &ConfigInputs, origin, modules| {
+                let mut inputs = original(cfg, origin, modules);
+                inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
+                inputs
+            },
+        )));
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
@@ -174,7 +208,7 @@ fn boot_failure_returns_the_unit_without_runtime_to_the_slot() {
 #[test]
 fn rebuilt_runtime_keeps_the_shell_alias_folder() {
     let mut rig = running_a();
-    let ghost_dir = session_for_test(&rig.world)
+    let ghost_dir = ghost_for_test(&rig.world)
         .map(|s| s.ghost_dir().to_path_buf())
         .expect("A が置き場に在る");
     let tmp = temp_path_kit::TempPath::under_target("rebuild-shell-alias");
@@ -187,7 +221,7 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
     {
         let mut ctx = rig
             .world
-            .get_resource_mut::<crate::boot_config::BootContext>()
+            .get_resource_mut::<areka_interface::boot_context::BootContext>()
             .expect("起動の文脈");
         ctx.roots = ctx.roots.clone().with_aliases(areka_ghost::Aliases {
             shells: vec![areka_ghost::ShellAlias {
@@ -197,13 +231,13 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
             ..areka_ghost::Aliases::default()
         });
     }
-    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+    let moved = crate::ghost_seats_test_support::ghost_for_test_mut(&mut rig.world)
         .is_some_and(|s| s.set_shell_dir(alias.clone(), profile_areka_root(&alias)));
     assert!(moved, "エイリアスへ移せた");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let mounted =
-        session_for_test(&rig.world).and_then(|s| s.runtime().map(|r| r.mount().shell.dir.clone()));
+        ghost_for_test(&rig.world).and_then(|s| s.runtime().map(|r| r.mount().shell.dir.clone()));
     assert!(rig.shutdown(), "降ろせる");
 
     assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
@@ -415,4 +449,116 @@ fn down_records_differ_only_by_target_and_result() {
             );
         }
     }
+}
+
+/// 組み直しは、新しい実行系の鍵で結線の知らせと席を据えた知らせを 1 件ずつ送り、窓の知らせは送らない。
+#[test]
+fn a_rebuild_tells_the_new_wiring_and_the_seat_once_each() {
+    let mut rig = running_a();
+    let inbox = areka_interface::layer_notice::subscribe(&mut rig.world);
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let key = ghost_for_test(&rig.world).and_then(|s| s.boot());
+    let told: Vec<_> = inbox
+        .try_iter()
+        .map(|notice| match notice {
+            LayerNotice::RuntimeWired { boot, kanade } => {
+                ("wired", None, Some(boot), kanade_answers(&kanade))
+            }
+            LayerNotice::SeatBound { seat, boot } => ("bound", Some(seat), boot, true),
+            other => panic!("ほかの知らせは送らない: {other:?}"),
+        })
+        .collect();
+    assert!(rig.shutdown(), "組み直した単位を降ろせる");
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert!(key.is_some());
+    assert_eq!(
+        told,
+        [
+            ("wired", None, key, true),
+            ("bound", Some(GhostSeatId::FIRST), key, true),
+        ]
+    );
+}
+
+/// 起こし直し: 値を書く前に起こしたゴーストへは載せない。値を書いた後は、起こした処理の中で、起こしたゴーストの
+/// 記憶の書き手（そのゴーストの問い合わせ元）へ 2 つの語を載せる。記録の出所はインストールのモジュールの名前。
+#[test]
+fn reboot_reseeds_the_values_into_the_new_ghost() {
+    use areka_ghost::sylphya_wiring::from_sylphya_provider;
+    use areka_runtime::spine::SPIN_WAIT;
+    use areka_sakura::sysvar::{ResolvedVar, resolve_system_var};
+    use log_capture_kit::capture;
+
+    let mut rig = SwitchRig::new(vec![
+        (
+            "A",
+            FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
+        ),
+        (
+            "B",
+            FakeShiori::Scripted(Box::new(|| standard_script("\\0B\\e"))),
+        ),
+    ]);
+    let reseeds = |events: Vec<log_capture_kit::CapturedEvent>| -> Vec<_> {
+        events
+            .into_iter()
+            .filter(|e| e.field_str("event") == Some("install_names_reseeded"))
+            .collect()
+    };
+    let ((), before) = capture(|| rig.boot("A"));
+    assert!(reseeds(before).is_empty(), "値を書く前は載せない");
+    rig.world.insert_resource(LastNameWords {
+        ghost: Some("甲".to_owned()),
+        object: Some("ゴースト甲".to_owned()),
+    });
+    assert!(rig.shutdown(), "A を降ろす");
+
+    let ((), after) = capture(|| rig.boot("B"));
+    let resolved = ghost_for_test(&rig.world)
+        .and_then(|s| s.runtime())
+        .map(|runtime| {
+            runtime
+                .sylphya_publisher()
+                .barrier_within(SPIN_WAIT)
+                .expect("書き手は生きている");
+            let asker = ghost_asker_id(&runtime.mount().shiori.dir);
+            let snapshot = from_sylphya_provider(runtime.sylphya_reader().clone(), asker)("");
+            ["lastghostname", "lastobjectname"].map(|word| resolve_system_var(word, &snapshot))
+        });
+    let master = rig.root.ghost_dir("B").join("ghost").join("master");
+    assert!(rig.shutdown(), "B を降ろす");
+
+    let reseeded = reseeds(after);
+    assert_eq!(reseeded.len(), 1, "起こしたら 1 回載せ直す");
+    assert_eq!(reseeded[0].target, "areka::install::names");
+    assert_eq!(reseeded[0].field_str("ghost"), Some("甲"));
+    assert_eq!(reseeded[0].field_str("object"), Some("ゴースト甲"));
+    let asker = reseeded[0].field_str("asker").expect("問い合わせ元が載る");
+    assert_eq!(
+        std::path::Path::new(asker),
+        master,
+        "起こし直した B の問い合わせ元（B の SHIORI のフォルダ）へ載せる"
+    );
+    assert_eq!(
+        resolved,
+        Some(["甲", "ゴースト甲"].map(|text| ResolvedVar::Text(text.to_owned())))
+    );
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、組み直しの起動入力へ届く。
+#[test]
+fn a_rebuild_boots_with_the_module_policy_of_the_boot_context() {
+    use areka_interface::boot_context::ModulePolicy;
+    let mut rig = running_a();
+    let seen = rig.record_modules();
+    rig.world.resource_mut::<BootContext>().modules = ModulePolicy::Skip;
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let down = rig.shutdown();
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert_eq!(*seen.borrow(), [ModulePolicy::Skip]);
+    assert!(down);
 }

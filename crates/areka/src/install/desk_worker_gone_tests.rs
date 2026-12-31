@@ -40,7 +40,7 @@ fn panicking_thread_reports_and_clears_the_gate() {
     assert!(matches!(asks.try_recv(), Ok(DeskAsk::WorkerPanicked)));
 
     let mut world = World::new();
-    register_gate(&mut world, "install", gate, |_| {});
+    register_gate(&mut world, "install", gate);
     let (_, events) = capture(|| begin_close(&mut world));
     assert!(
         events_named(&events, "exit_wait_abandoned").is_empty(),
@@ -64,21 +64,21 @@ fn guard_without_panic_sends_nothing() {
 fn desk_respawns_the_worker_after_a_panic() {
     let mut world = desk_world();
     let (worker, _orders) = mpsc::channel();
-    let asks = {
-        let mut desk = world.non_send_mut::<InstallDesk>();
+    let asks = with_desk(&mut world, |desk| {
         desk.worker = Some(worker);
         desk.busy = true;
         desk.asks_tx.clone()
-    };
+    })
+    .expect("窓口は据えてある");
     asks.send(DeskAsk::WorkerPanicked).unwrap();
     drain(&mut world);
     assert!(!is_busy(&world));
     assert!(world.non_send::<InstallDesk>().worker.is_none());
 
-    world
-        .non_send_mut::<InstallDesk>()
-        .queue
-        .push_back(order_of(&[Path::new("C:/missing.nar")]));
+    with_desk(&mut world, |desk| {
+        desk.queue
+            .push_back(order_of(&[Path::new("C:/missing.nar")]))
+    });
     let (_, events) = capture(|| drain(&mut world));
     assert!(
         !events_named(&events, "install_worker_spawned").is_empty(),
@@ -94,12 +94,12 @@ fn desk_respawns_the_worker_after_a_panic() {
 fn desk_takes_the_panic_after_closing() {
     let mut world = desk_world();
     let (worker, _orders) = mpsc::channel();
-    let asks = {
-        let mut desk = world.non_send_mut::<InstallDesk>();
+    let asks = with_desk(&mut world, |desk| {
         desk.worker = Some(worker);
         desk.busy = true;
         desk.asks_tx.clone()
-    };
+    })
+    .expect("窓口は据えてある");
     let _ = begin_close(&mut world);
     asks.send(DeskAsk::WorkerPanicked).unwrap();
     drain(&mut world);
@@ -113,11 +113,11 @@ fn desk_forgets_a_gone_worker() {
     let mut world = desk_world();
     let (worker, orders) = mpsc::channel();
     drop(orders);
-    world.non_send_mut::<InstallDesk>().worker = Some(worker);
-    world
-        .non_send_mut::<InstallDesk>()
-        .queue
-        .push_back(order_of(&[Path::new("C:/missing.nar")]));
+    with_desk(&mut world, |desk| desk.worker = Some(worker));
+    with_desk(&mut world, |desk| {
+        desk.queue
+            .push_back(order_of(&[Path::new("C:/missing.nar")]))
+    });
     drain(&mut world);
     assert!(world.non_send::<InstallDesk>().worker.is_none());
 }

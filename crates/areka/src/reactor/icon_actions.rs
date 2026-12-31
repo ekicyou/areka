@@ -3,10 +3,11 @@
 use std::ffi::c_void;
 use std::time::Instant;
 
+use areka_interface::exit::FirstExit;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_reactor::{FoundationState, HiddenWindow, IconId, Notice};
-use areka_session::app_exit::{FirstExit, on_taskbar_close};
+use areka_session::app_exit::on_taskbar_close;
 use bevy_ecs::prelude::*;
 use wintf::ecs::window::{BandOp, WindowBandQueue};
 use wintf::ecs::{WindowHandle, WindowHidden};

@@ -6,8 +6,8 @@ use areka_sylphya::{PersistKey, PersistScope};
 use wintf::AppExit;
 
 use super::*;
-use crate::app_exit::FirstExit;
 use crate::boot_resolve::boot_resolve_tests::events_named;
+use areka_interface::exit::FirstExit;
 use log_capture_kit::{CapturedEvent, capture};
 
 pub(super) fn failure(key: PersistKey, reason: &str) -> PersistFailure {

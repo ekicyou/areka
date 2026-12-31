@@ -12,24 +12,24 @@
 
 use areka_actor::reply_channel;
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_nar::InstallKind;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{
-    first_seat, seat_slot_for_test, session_for_test_mut,
+    first_seat, ghost_for_test, ghost_for_test_mut, seat_slot_for_test,
 };
-use areka_session::ghost_switch::SwitchInFlight;
-use areka_session::reload::ReloadInFlight;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
 use crate::install::destination::CatalogDestinations;
-use crate::install::names::LastInstallNames;
 use crate::install::procedure::InstalledRecord;
 use crate::install::worker::{carry_record, catalog_spelling};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{count, events_named, write_descript};
+use areka_interface::last_name_words::LastNameWords;
 use areka_runtime::shell_balloon_resolve::{LastInstalledBalloon, LastInstalledShell};
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::boot_resolve::read_last_balloon;
@@ -82,8 +82,8 @@ fn last_installed(rig: &SwitchRig) -> Option<String> {
         .map(|g| g.0.clone())
 }
 
-fn names(rig: &SwitchRig) -> Option<LastInstallNames> {
-    rig.world.get_resource::<LastInstallNames>().cloned()
+fn names(rig: &SwitchRig) -> Option<LastNameWords> {
+    rig.world.get_resource::<LastNameWords>().cloned()
 }
 
 /// ゴーストを入れた: 受け皿へ目録の綴りのフォルダ名（書庫の `directory` と大文字小文字だけが違う）、
@@ -106,7 +106,7 @@ fn a_ghost_goes_to_last_installed_in_the_catalog_spelling() {
     assert_eq!(count(&events, "last_installed_recorded", Level::INFO), 1);
     assert_eq!(
         names(&rig),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: Some("ニュービー".to_owned()),
             object: Some("あたらしいゴースト".to_owned()),
         })
@@ -177,7 +177,7 @@ fn a_balloon_only_install_rewrites_the_running_ghosts_balloon_memory() {
     assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: None,
             object: Some("ふわふわ".to_owned()),
         })
@@ -216,7 +216,7 @@ fn a_shell_install_only_records_names() {
     assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: Some("A".to_owned()),
             object: Some("夏服".to_owned()),
         })
@@ -372,8 +372,8 @@ fn overwriting_the_worn_top_shell_only_logs_the_ghost() {
     ]);
     rig.world.resource_mut::<BootContext>().roots = roots.clone();
     let memory = exe.join("shell-memory");
-    let session = session_for_test_mut(&mut rig.world).expect("A");
-    assert!(session.set_shell_dir(original.clone(), memory));
+    let ghost = ghost_for_test_mut(&mut rig.world).expect("A");
+    assert!(ghost.set_shell_dir(original.clone(), memory));
 
     let nar = user.path().join("dress.nar");
     sample_ghost_kit::NarBuilder::new()
@@ -422,9 +422,9 @@ fn overwriting_the_worn_top_shell_only_logs_the_ghost() {
         assert!(rig.world.first_seat_map::<SkinSwitchInFlight>().is_none());
         assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     }
-    let session = session_for_test_mut(&mut rig.world).expect("A");
+    let ghost = ghost_for_test(&rig.world).expect("A");
     assert_eq!(
-        session.runtime().expect("実行系").mount().shell.dir,
+        ghost.runtime().expect("実行系").mount().shell.dir,
         original,
         "今のシェルのまま"
     );

@@ -73,10 +73,10 @@
 | 区切り `WaitForInput` と `resolve_click` が在り、本番の呼び手は無い。`resolve_click` は時刻を受けず、起点を動かさない | `dola/src/cue/runtime.rs:334` | 時刻を受ける形に替え、`release`（`:382`）と同じ計算で起点を置き直す |
 | 知らせつきの `\![move]` は、区切り `WaitForRelease` で止まり、SHIORI へ知らせた後に取っ手で解かれる | `areka-kanade/src/actor_move_complete.rs`・`areka-sakura/src/playback.rs` の `release`・`drive.rs:695` の `release_wait` | 続きの命令の返事待ちに同じ形を使う |
 | 再生は dispatcher のスレッドが持つ `Playback` が行う。主のトークとパラレルの流れを時刻の順に 1 件ずつ進め、その刻みまでに来た合図を配り終えるか、区切りに着くまで、次の伝言は読まれない | `areka-sakura/src/playback.rs` の `advance`・`pick`・`step_main` | 区切りの直前の印を受けた者が解く伝言を送っても、着くのは必ず区切りの後になる |
-| 文字の受け口は寿命の受け口より**先**に合図を受ける | `areka-session/src/runtime_boot.rs:90-108` | 空のバルーンを残す規則は文字の層に置く。寿命の知らせに頼ると、UI が 2 つの間で回ったフレームで窓が隠れる |
+| 文字の受け口は寿命の受け口より**先**に合図を受ける | `areka-session/src/runtime_boot.rs` の `runtime_sinks` | 空のバルーンを残す規則は文字の層に置く。寿命の知らせに頼ると、UI が 2 つの間で回ったフレームで窓が隠れる |
 | 普通のバルーンは「押した」だけを受ける | `areka-input/src/balloon.rs:406` | 「離した」の受け手を足す |
 | `\b`・`\s` は seriko の受信箱を通ってから表示の指令になる。文字の合図は UI へ直に届くので、待ちの印が指令を追い越しうる | `areka-seriko/src/actor.rs:616`・`areka-runtime/src/adapter.rs` | seriko にも印を読ませ、指令の列の後ろへ仕切りを 1 件並べる（先例は `DisplayCommand::StageAck`・`output.rs:65`） |
-| 交代モードで起きている相手への切り替えと「呼ぶ」は、kanade を通らずに予約だけを置く。番は表示中のトークが終わるまで来ない | `areka-session/src/ghost_swap/{handover.rs, board.rs}` の `to_running`・`turn_due` | 進行役が、再生中のトークの番号を添えて譲りの伝言を送る |
+| 交代モードで起きている相手への切り替えと「呼ぶ」は、kanade を通らずに予約だけを置く。番は表示中のトークが終わるまで来ない | `areka-session/src/ghost_swap/handover.rs` の `to_running`・`areka-interface/src/swap_board/board.rs` の `turn_due` | 進行役が、再生中のトークの番号を添えて譲りの伝言を送る |
 | 表示の終わりは、区切りの前の古い時刻のまま残りうる | `areka-runtime/src/balloon_visibility_wait.rs:92` | 待ったトークでは、止まった時刻を起点にする（選択肢つきのトークと同じ） |
 
 ### Architecture Pattern & Boundary Map
@@ -129,7 +129,7 @@ graph TB
 | 14 | 箱のクリック（3.5） | 箱の上の「離した」だけ、待ちの番号を添えた別の伝言で送る。段の列が台本なしで終わったら、出口で解く | `MouseInput` に欄を足すと、組み立てる 60 か所あまりが動く。`\t` の区間で送らなかったときも、同じ出口で解ける |
 | 15 | `\x` だけの台本 | 特別に扱わない。中身のある台本として前の台詞を消し、見えるバルーンが無いので続ける | 決まりを増やさない（討議の決め 2） |
 | 16 | 動かせないバルーン（`\![lock,balloonmove]`）を引いたとき | 引いたとみなし、解かない | `last_release_was_drag` は窓が動いたかでなく、閾値を越えたかを答える（`wintf/src/ecs/drag/state/mod.rs:132`）。キャラクターの窓と同じ |
-| 17 | 右クリックのメニューが開いている間 | 今の門 `hold::is_held()`（`areka-input/src/hold.rs:37`）を「押した」と「離した」の両方の頭で見て、閉じていれば控えを消し、解かない | キャラクターの窓が同じ門を使っている（`lib.rs:335`） |
+| 17 | 右クリックのメニューが開いている間 | 今の門 `hold::is_held()`（`areka-runtime/src/hold.rs:37`）を「押した」と「離した」の両方の頭で見て、閉じていれば控えを消し、解かない | キャラクターの窓が同じ門を使っている（`lib.rs:335`） |
 | 18 | 表示の指令を当て終えたことの知り方 | seriko が指令の列へ仕切りを 1 件並べ、表示の層が当てた最後の仕切りを覚える | 列の中の順がそのまま答えになる。「印を見た」を共有の置き場に書く形は、1 フレームに取り出す指令の上限（1,024 件・`drain_resnap.rs`）を越えたときに、まだ列に残る指令を当て終えたと読み違える |
 | 19 | 待ちの印のスコープの運び方 | 合図の `actor` はいつも `0` とし、待ちに入ったスコープは引数で運ぶ | `ScopeGate` が落とすのは上限を越える `actor` の合図だけなので、門を変えずに全部の受け口へ届く |
 | 20 | 交代モードで待ち行列に並ぶ、ほかのゴーストの台本 | 待ちを打ち切らない。クリックで解けて話が終わるまで待たせる | 要件 8.4 の操作ではない。`\x` の待ちは「再生中」である。§8 に書く |
@@ -194,11 +194,11 @@ graph TB
 - `areka-emo-present/src/command.rs`（216）・`presenter/hub.rs`（392）: `PresentCommand::Fence` と、当てた最後の仕切りの読み口。
 - `areka-runtime/src/adapter.rs`（596）: 仕切りの写し。取り出しの相 `frame/drain_resnap.rs`（976）と、預かりの振り分け `frame/scope_add.rs` の `command_target` は変えない（仕切りは宛先の無い指令として、列の順のまま `apply` へ届く）。
 - `areka-runtime/src/{talk_lifecycle.rs（389）, balloon_visibility.rs（580）, balloon_visibility_decision.rs（311）, balloon_visibility_wait.rs（320）}`: 待ったトークの起点・空のバルーン・続きの 1 本の中断。`balloon_visibility_phase.rs`（974）: 観測に 1 行。
-- `areka-runtime/src/{shell_box_assets.rs, scope_cue.rs, consumer_ledger.rs（467）, frame.rs（621）}`・`frame/{balloon_face.rs, scope_add.rs, scale_text.rs（404）, wiring.rs（475）}`: 絵の受け渡し・`ScopeGate` の `bind_wait_line` の中継・`(play, next)` の行・描く段と判定の相の呼び出し。
+- `areka-runtime/src/{shell_box_assets.rs, scope_cue.rs, consumer_ledger.rs（468）, frame.rs（623）}`・`frame/{balloon_face.rs, scope_add.rs, scale_text.rs（404）, wiring.rs（475）}`: 絵の受け渡し・`ScopeGate` の `bind_wait_line` の中継・`(play, next)` の行・描く段と判定の相の呼び出し。
 - `areka-runtime/src/impact_table.rs`・`impact_table_tests.rs`: 影響の段。`ClickWait` は今在る `x` の行に当てる（読めない引数も同じ段）。`\![play,next,…]` の行を、`doc/impact-tiers.md` の「段の決まり」で決めた段に足し、段ごとの行の数の期待を直す。
-- `areka-session/src/runtime_boot.rs`（264）: `TalkWaitCueSink` を文字の受け口の後へ足す（17 → 18）。数と添字で見る `runtime_boot_tests.rs` と、列の字面で見る `areka/src/runtime_tests/zorder_wiring_tests.rs` も直す。パラレルの流れの受け口の列 `parallel_sinks` には足さない。
-- 数や種類を固定するほかのテスト: `areka-runtime/src/script_restriction_tests.rs`（`CommandConsumer` の網羅の `match`）・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（同じ網羅の `match`。見本は `areka-runtime/src/consumer_ledger_test_support.rs`）・`areka/src/runtime_tests/strict_judges_tests.rs`（`areka-tools.md` の表の行数）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルの一覧。今は 68 行。`talk_wait.rs` を足す）。
-- `areka-session/src/ghost_swap/{board.rs（613）, director.rs（249）}`: 譲らせるトークの読み口 `yielding` と、替わり目での送り出し。
+- `areka-session/src/runtime_boot.rs`（275）: `TalkWaitCueSink` を文字の受け口の後へ足す（15 → 16）。本体が `ScriptCueSinks` へ登録する受け口は、この列の後ろに続き、変わらない。数と添字で見る `runtime_boot_tests.rs` と、列の字面で見る `areka/src/runtime_tests/zorder_wiring_tests.rs` も直す。パラレルの流れの受け口の列 `parallel_sinks` には足さない。
+- 数や種類を固定するほかのテスト: `areka-runtime/src/script_restriction_tests.rs`（`CommandConsumer` の網羅の `match`）・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（同じ網羅の `match`。見本は `areka-runtime/src/consumer_ledger_test_support.rs`）・`areka/src/runtime_tests/strict_judges_tests.rs`（`areka-tools.md` の表の行数）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルの一覧。今は 66 行。`talk_wait.rs` を足す）。
+- `areka-interface/src/swap_board/board.rs`（613）・`areka-session/src/ghost_swap/director.rs`（256）: 譲らせるトークの読み口 `yielding` と、替わり目での送り出し。
 - `areka-input/src/{balloon.rs（461）, balloon_pressed.rs（193）, user_break.rs（460）, click.rs（197）, lib.rs（677）, seat_route.rs}`: 受け手の装着・押下の控え・箱のクリックの送り分け。
 - `areka/src/mcp/{check_script_judge.rs, dump_balloon.rs（249）}`: 検出点と、待ちの印の層。
 
@@ -494,7 +494,7 @@ UI は、中断を受けた時点でバルーンを隠し、出し直さない�
 | VisibilityHold・WaitedTimeout | `balloon_visibility*.rs`・`talk_lifecycle.rs` | 隠さない・起点・中断の掛け金 | 2.7, 7.5, 7.7 | EmptyPages (P0) | State |
 | TalkWaitDesk・VisibleJudge | `areka-runtime/src/talk_wait.rs`・`frame.rs`・`runtime_boot.rs`・`scope_cue.rs` | UI の控えと見える物の判定 | 1.6, 3.12, 6.8, 7.2 | WaitTypes (P0) | State |
 | DisplayFence | `areka-seriko/src/{actor.rs, output.rs}`・`adapter.rs`・`areka-emo-present` の `command.rs`・`presenter/hub.rs` | 印より前の表示の指令を当て終えたことを知らせる | 1.6 | WaitCompile (P0) | Event |
-| DisplayYield | `ghost_swap/{board.rs, director.rs}`・`schedule/talk_wait.rs` | 交代モードの予約で待ちを譲らせる | 8.4, 8.5 | WaitLedger (P0) | Event |
+| DisplayYield | `areka-interface/src/swap_board/board.rs`・`areka-session/src/ghost_swap/director.rs`・`schedule/talk_wait.rs` | 交代モードの予約で待ちを譲らせる | 8.4, 8.5 | WaitLedger (P0) | Event |
 | BalloonRelease | `balloon_released.rs`・`balloon_pressed.rs`・`user_break.rs`・`balloon.rs`・`seat_route.rs` | 普通のバルーンのクリック | 3.1〜3.3, 3.8〜3.11 | TalkWaitDesk (P0) | Service |
 | BoxClick | `click.rs`・`lib.rs`（areka-input） | 箱のクリック | 3.4〜3.7 | TalkWaitDesk・WaitLedger (P0) | Service |
 | ClickWaitKeys | `balloon/marker.rs`・`model.rs`・`parse.rs` | 鍵の読み | 4.1 | — | Service |
@@ -907,7 +907,7 @@ pub(crate) fn judge_balloon_release(
 // board.rs（純粋）
 impl Board {
     /// 予約の相手へ替えるために、終わりを待っている再生中のトーク。
-    pub(crate) fn yielding(&self) -> Option<(GateKey, TalkId)>;
+    pub fn yielding(&self) -> Option<(GateKey, TalkId)>;
 }
 ```
 
@@ -1089,7 +1089,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | `seriko-missing-surface-default`（設計済み） | `areka-seriko/src/actor.rs` を両方が触る。相手は面の腕、この spec は運搬名の腕 | 同左 |
 | `text-typesetting`（着地済み） | — | `balloon/{model,parse,mod}.rs` の欄は重ならない。行の割り当ては `actor_arrange.rs` に移り、先読みに禁則の計画が在る。`ClearPage` の後の配置は、その形で確かめる |
 | `shell-tooltip`（着地済み） | — | 型は重ならない。`actor.rs`・`areka-input/src/lib.rs`・`frame/wiring.rs` は別の行。上の行数は、相手の着地の後の値である |
-| `tasktray-balloon`（設計済み） | 受け口の列の末尾へ足すのは相手、文字の受け口の後へ足すのがこの spec。受け口の数を固定する 2 つのテストを両方が直す。担当の表と `script_restriction_tests.rs` の網羅の `match` も同じ | 同左。相手は `events.rs` から許可の表を出すが、この spec は `events.rs` を使わない |
+| `tasktray-balloon`（設計済み） | 受け口の列の末尾へ足すのは相手、文字の受け口の後へ足すのがこの spec。相手の受け口は `ScriptCueSinks` への登録なので、起動の列の数を固定する 2 つのテストを直すのはこの spec だけである。担当の表と `script_restriction_tests.rs` の網羅の `match` も同じ | 同左。相手は `events.rs` から許可の表を出すが、この spec は `events.rs` を使わない |
 | `balloon-element-order`（設計済み） | 相手は `actor_box.rs`（`box_child_index`・`sync_boxes`）と `marker_surface.rs` で、箱の面と矢印の面を窓の子の並びの中で動かす。待ちの印の面も同じ所で一緒に動かす | `box_child_index` は相手の「すぐ奥の層」基準の式に、待ちの印の面の数えを足す。箱の置き場が変わったら、矢印と同じ口で待ちの印の面も動かす |
 | 同（箱のクリック） | 相手は、箱の上の点を決める所を `box_receiving_point` に替える。`wait_box_at` で箱と決める前にも同じ判定を通す | 箱より手前の絵が当たる点は箱のクリックにしない（3.7）。`box_receiving_point` を通した後で `wait_box_at` を見る |
 
@@ -1097,7 +1097,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 | 相手 | 合わせ方 |
 |---|---|
-| `key-press-event`（着地済み） | 相手は `ghost_swap/mod.rs` に読み口 `is_booting` を足した。この spec は `board.rs`・`director.rs` を触る。`Board::is_booting` は両方が読むだけで変えない |
+| `key-press-event`（着地済み） | 相手は `ghost_swap/mod.rs` に読み口 `is_booting` を足した。この spec は `areka-interface/src/swap_board/board.rs`・`director.rs` を触る。`Board::is_booting` は両方が読むだけで変えない |
 | `range-choice-tag`（設計済み） | `CueCommand` の種類が両方で増えるので、後の側が網羅の `match` を足す。同 spec の要件 7.1〜7.3 の `\c` の決まりを `ClearPage` にも当てる。空の範囲の判定 `judge_range_choices` は、`\x`（消す）を「消した後は数えない」に足す。範囲の途中の `\x` は範囲をそこで終わらせる。`choice_alive` は `ChoiceBegin` も選択肢に数える |
 | `sakura-time-critical`（設計済み） | 待ちの間は合図が届かないだけなので、区間は続く（9.1〜9.3）。`Input::Mouse` の抑止は `steady::on_mouse` に在り、箱のクリックも同じ関数へ流すので送られず、`settle` の 4 が解く（9.4）。普通のバルーンのクリックは kanade を通らない。後の側が K6 の `\t` の行を有効にする。`starts_time_critical` は、`\x` と続きの命令で偽を返す腕を足す |
 | `backlog-canon-store`（設計済み） | 貯める側は `ClearPage` を `\c` と同じ改行の区切りにする。`ClearPage` は `\x` だけが出し、`\x[noclear]` は出さないので、`A\xB` は 2 行、`A\x[noclear]B` は `AB` になる。区切りを貯める実装は相手が持つ（2026-12-30 の決め）。待ちの印の合図は「`\__v` だけの台本」の数えで中身に数える。`\x` の在る台本は空にならない |

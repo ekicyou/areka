@@ -6,14 +6,16 @@ use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use bevy_ecs::world::World;
 use wintf::ecs::world::TickWaker;
 
-use super::board::{HandoverRefusal, Mode, SwitchCause};
-use super::{GhostSwap, displayed_seat, gate, is_hidden, lock};
+use super::{displayed_seat, gate};
 use crate::ghost_call::{
     CallInFlight, CallPurpose, CallRequest, CallTarget, CallVerdict, start_call,
 };
 use crate::ghost_session::ghost_seats::unseating_ghost_name;
 use crate::ghost_session::seat_running;
-use crate::ghost_switch::{GhostSpec, SwitchTarget, SwitchVerdict};
+use crate::ghost_switch::{GhostSpec, SwitchVerdict};
+use areka_interface::swap_board::board::{HandoverRefusal, Mode, SwitchCause};
+use areka_interface::swap_board::{SwapBoard, is_hidden, lock};
+use areka_interface::switch_in_flight::SwitchTarget;
 
 /// 表示中の席 `from` の求めで、ほかの席 `to` で動いているゴーストへの表示の切り替えを予約する。
 ///
@@ -27,10 +29,10 @@ pub(crate) fn to_running(
     cause: SwitchCause,
 ) -> Result<(), HandoverRefusal> {
     let swap = world
-        .get_resource::<GhostSwap>()
+        .get_resource::<SwapBoard>()
         .ok_or(HandoverRefusal::ModeOff)?;
     let asked = {
-        let mut board = lock(&swap.board);
+        let mut board = lock(&swap.0);
         if board.mode() != Mode::On {
             return Err(HandoverRefusal::ModeOff);
         }
@@ -106,10 +108,10 @@ pub(crate) fn to_sleeping(
 
 /// 席 `from` の求めで表示を替えられない理由（交代モードが入で、`from` が表示中なら `None`）。
 pub(crate) fn cannot_hand_over(world: &World, from: GhostSeatId) -> Option<&'static str> {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         return Some("mode_left");
     };
-    let board = lock(&swap.board);
+    let board = lock(&swap.0);
     match board.mode() {
         Mode::Off => Some("mode_left"),
         Mode::Suspended { .. } => Some("closing"),
@@ -127,8 +129,8 @@ pub fn name_candidate(world: &World, folder: &str, caller: GhostSeatId, own_coun
     running != caller
         && displayed_seat(world).is_some()
         && !world
-            .get_resource::<GhostSwap>()
-            .is_some_and(|swap| lock(&swap.board).is_closing(running))
+            .get_resource::<SwapBoard>()
+            .is_some_and(|swap| lock(&swap.0).is_closing(running))
 }
 
 /// 隠れている席からの求めなら、記録して真を返す（起きていない相手を起こす前に呼ぶ）。
@@ -170,10 +172,10 @@ fn refused(
 ///
 /// 実行系の後始末は背景で後から終わるので、門が落ちるのを待つと、降りた席を次の 1 体に選びうる。
 pub(crate) fn forget_seat(world: &mut World, seat: GhostSeatId) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         return;
     };
-    let removed = lock(&swap.board).vacate(seat);
+    let removed = lock(&swap.0).vacate(seat);
     gate::record_removed(&removed, Some(seat), unseating_ghost_name(world));
     TickWaker::new().wake();
 }

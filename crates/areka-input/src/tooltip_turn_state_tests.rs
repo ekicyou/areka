@@ -1,6 +1,6 @@
 //! 番の状態機械の檻。
 //!
-//! 偽の口（[`Fake`]）と、kanade の受け口に届いた問い合わせへの手の答えで、状態の表の行を 1 つずつ回す。
+//! 土台を持つ層の代役（[`Fake`]）と、kanade の受け口に届いた問い合わせへの手の答えで、状態の表の行を 1 つずつ回す。
 //! 滞在は見張りの表（`MouseWiring.hover`）へ直に置く。
 
 use super::*;
@@ -9,66 +9,65 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_actor::ReplySender;
+use areka_interface::seat_closing::{CloseScope, SeatClosing};
+use areka_interface::skin::{SkinCandidate, SkinKind};
+use areka_interface::switch_in_flight::{
+    PrevGhost, SwitchCopy, SwitchInFlight, SwitchStage, SwitchTarget,
+};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, SeatMapForTest as _, put_in_seat_map};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::HitRegion;
-use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
-use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage};
+use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 use wintf::ecs::{DPI, Point, WindowHidden, WindowPos};
 
 use crate::balloon::test_support::{empty_runtime, headless_runtime_wiring};
-use crate::hold::{self, HoldGuard};
 use crate::hover_region::{HoverState, RestClock};
 use crate::pointer_test_support::{first_seat_char, world_with_wiring};
-use crate::tooltip_port::{TooltipId, TooltipPort, TooltipProgress, TooltipReady, TooltipRequest};
 use crate::{MouseWiring, RegionSource};
+use areka_runtime::hold::{self, HoldGuard};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
+/// 土台を持つ層の代役: 注文の受信端と報告の送信端を持ち、受けた注文を種類ごとに控える。
 struct Fake {
-    ready: TooltipReady,
-    progress: TooltipProgress,
+    orders: mpsc::Receiver<TooltipOrder>,
+    reports: mpsc::Sender<TooltipReport>,
     shows: Vec<TooltipRequest>,
     hides: Vec<TooltipId>,
+    declined: usize,
 }
 
 thread_local! {
-    static FAKE: RefCell<Fake> = const { RefCell::new(Fake {
-        ready: TooltipReady::Ready,
-        progress: TooltipProgress::Opening,
-        shows: Vec::new(),
-        hides: Vec::new(),
-    }) };
+    static FAKE: RefCell<Option<Fake>> = const { RefCell::new(None) };
 }
 
+/// 届いた注文を控えてから `f` を呼ぶ。
 fn fake<R>(f: impl FnOnce(&mut Fake) -> R) -> R {
-    FAKE.with(|p| f(&mut p.borrow_mut()))
+    FAKE.with(|p| {
+        let mut slot = p.borrow_mut();
+        let fake = slot.as_mut().expect("代役を据えた");
+        while let Ok(order) = fake.orders.try_recv() {
+            match order {
+                TooltipOrder::Show { id, request } => {
+                    fake.shows.push(request);
+                    assert_eq!(id, last_shown(fake), "番号は 1 から、出した順");
+                }
+                TooltipOrder::Hide { id } => fake.hides.push(id),
+                TooltipOrder::Declined => fake.declined += 1,
+            }
+        }
+        f(fake)
+    })
 }
 
-/// 番号は 1 から、出した順。
-pub(crate) const PORT: TooltipPort = TooltipPort {
-    ready: |_| fake(|f| f.ready.clone()),
-    show: |_, request| {
-        fake(|f| {
-            f.shows.push(request);
-            f.progress = TooltipProgress::Opening;
-            TooltipId(f.shows.len() as u64)
-        })
-    },
-    hide: |_, id| fake(|f| f.hides.push(id)),
-    progress: |_, id| {
-        fake(|f| {
-            assert_eq!(id, TooltipId(f.shows.len() as u64), "最後に出した番号");
-            f.progress.clone()
-        })
-    },
-};
+fn last_shown(fake: &Fake) -> TooltipId {
+    TooltipId(fake.shows.len() as u64)
+}
 
 type Reply = ReplySender<Option<ResourceOutcome>>;
 
@@ -87,22 +86,25 @@ fn no_hit(scope: u32, x: i64, y: i64) -> HitRegion {
     }
 }
 
-pub(crate) fn reset_fake() {
-    fake(|f| {
-        *f = Fake {
-            ready: TooltipReady::Ready,
-            progress: TooltipProgress::Opening,
-            shows: Vec::new(),
-            hides: Vec::new(),
-        }
-    });
+/// 線を作って代役を据え、使える印を置く。
+pub(crate) fn install_fake(world: &mut World) {
+    register(world);
+    let TooltipOrdersRx(orders) = world.remove_non_send().unwrap();
+    let fake = Fake {
+        orders,
+        reports: world.resource::<TooltipLines>().reports.clone(),
+        shows: Vec::new(),
+        hides: Vec::new(),
+        declined: 0,
+    };
+    FAKE.with(|p| *p.borrow_mut() = Some(fake));
+    world.insert_resource(TooltipAvailability::Ready);
 }
 
 /// スコープ 1 の窓の `Head` の上で、滞在の 1 回を使った所。
 fn rig() -> Rig {
-    reset_fake();
     let (mut world, rx) = world_with_wiring(no_hit, Box::new(|| 0));
-    world.insert_resource(PORT);
+    install_fake(&mut world);
     let window = world
         .spawn((
             first_seat_char(1),
@@ -198,11 +200,27 @@ impl Rig {
     fn is_idle(&self) -> bool {
         self.world
             .get_non_send::<TooltipTurns>()
-            .is_none_or(|t| t.0.is_none())
+            .is_none_or(|t| t.turn.is_none())
     }
 
-    fn set_hooks(&mut self, hooks: SessionHooks) {
-        self.world.insert_resource(hooks);
+    fn start_ghost_switch(&mut self) {
+        self.world.put_first_seat_map(SwitchInFlight {
+            target: SwitchTarget {
+                dir: PathBuf::from("ghost/B"),
+                folder: "B".into(),
+                name: "B".into(),
+                sakura_name: None,
+            },
+            prev: PrevGhost {
+                dir: PathBuf::from("ghost/A"),
+                name: None,
+                sakura_name: None,
+                shell_folder: String::new(),
+            },
+            stage: SwitchStage::SendOff,
+            boot_event: None,
+            copy: SwitchCopy::None,
+        });
     }
 
     fn start_skin_switch(&mut self, kind: SkinKind) {
@@ -225,8 +243,13 @@ impl Rig {
     }
 }
 
+/// 最後に出した番号の進み具合を報告する。
 pub(crate) fn set_progress(progress: TooltipProgress) {
-    fake(|f| f.progress = progress);
+    fake(|f| report(f, last_shown(f), progress));
+}
+
+fn report(fake: &Fake, id: TooltipId, progress: TooltipProgress) {
+    fake.reports.send(TooltipReport { id, progress }).unwrap();
 }
 
 pub(crate) fn shows() -> Vec<TooltipRequest> {
@@ -291,7 +314,6 @@ fn an_opportunity_while_leaving_neither_asks_nor_shows() {
 fn a_balloon_switch_does_not_refuse_the_opportunity() {
     let mut r = rig();
     r.start_skin_switch(SkinKind::Balloon);
-    r.set_hooks(NO_BODY);
     r.opportunity();
     assert!(r.query().is_some());
 }
@@ -299,32 +321,33 @@ fn a_balloon_switch_does_not_refuse_the_opportunity() {
 #[test]
 fn an_unusable_or_starting_foundation_neither_asks_nor_shows_later() {
     let cases = [
-        (Some(TooltipReady::Starting), "starting"),
+        (Some(TooltipAvailability::Starting), "starting", 0),
         (
-            Some(TooltipReady::Unavailable("absent".into())),
+            Some(TooltipAvailability::Unavailable("absent".into())),
             "unavailable",
+            1,
         ),
-        (None, "unavailable"),
+        (None, "unavailable", 0),
     ];
-    for (ready, reason) in cases {
+    for (mark, reason, declined) in cases {
         for defined in [false, true] {
             let mut r = rig();
             if defined {
                 r.define("Head", "定義");
             }
-            match ready.clone() {
-                Some(ready) => fake(|f| f.ready = ready),
+            match mark.clone() {
+                Some(mark) => r.world.insert_resource(mark),
                 None => {
-                    r.world.remove_resource::<TooltipPort>();
+                    r.world.remove_resource::<TooltipAvailability>();
                 }
             }
             let log = logged(|| r.opportunity());
             assert_eq!(log, [format!("DEBUG opportunity none false [{reason}]")]);
-            fake(|f| f.ready = TooltipReady::Ready);
-            r.world.insert_resource(PORT);
+            r.world.insert_resource(TooltipAvailability::Ready);
             r.advance();
             assert!(r.query().is_none(), "{reason}");
             assert_eq!(shows(), [], "{reason}");
+            assert_eq!(fake(|f| f.declined), declined, "{reason}");
         }
     }
 }
@@ -515,6 +538,39 @@ fn a_failed_opening_warns_and_ends_the_turn() {
 }
 
 #[test]
+fn a_report_about_an_earlier_tooltip_is_dropped() {
+    let mut r = Rig::opening();
+    r.opportunity();
+    assert_eq!(hides(), [TooltipId(1)], "替わった");
+    let old = |progress| fake(|f| report(f, TooltipId(1), progress));
+    old(TooltipProgress::Failed("古い".into()));
+    assert_eq!(logged(|| r.advance()), [""; 0], "まだ開いていない");
+    set_progress(TooltipProgress::Shown);
+    old(TooltipProgress::Closed);
+    let log = logged(|| r.advance());
+    assert_eq!(log, ["DEBUG opportunity definition true []"]);
+    old(TooltipProgress::Closed);
+    assert_eq!(logged(|| r.advance()), [""; 0]);
+    assert!(!r.is_idle());
+}
+
+/// 開いた報告を読む前に土台が止まった。
+#[test]
+fn the_last_of_the_unread_reports_decides() {
+    let mut r = Rig::opening();
+    set_progress(TooltipProgress::Shown);
+    set_progress(TooltipProgress::Failed("Stopped".into()));
+    assert_eq!(
+        logged(|| r.advance()),
+        [
+            "WARN show_failed [Stopped]",
+            "DEBUG opportunity definition false [show_failed]",
+        ]
+    );
+    assert!(r.is_idle());
+}
+
+#[test]
 fn a_tooltip_that_closed_by_itself_ends_the_turn_without_a_hide() {
     let mut r = Rig::opening();
     set_progress(TooltipProgress::Closed);
@@ -549,17 +605,11 @@ type Trigger = (&'static str, fn(&mut Rig));
 /// 席が在る間のきっかけと、記録に残る名前（先の 3 つは切り替えと終わりの始まり）。
 const TRIGGERS: [Trigger; 11] = [
     ("Leaving", |r| r.start_skin_switch(SkinKind::Shell)),
+    ("Leaving", Rig::start_ghost_switch),
     ("Leaving", |r| {
-        r.set_hooks(SessionHooks {
-            ghost_switch_in_flight: |_, _| true,
-            ..NO_BODY
-        })
-    }),
-    ("Leaving", |r| {
-        r.set_hooks(SessionHooks {
-            seat_leaving: |_, _| true,
-            ..NO_BODY
-        })
+        r.world
+            .get_resource_or_init::<SeatClosing>()
+            .accept(SEAT, CloseScope::One, false)
     }),
     ("Hidden", |r| {
         r.world.entity_mut(r.over.window).insert(WindowHidden);

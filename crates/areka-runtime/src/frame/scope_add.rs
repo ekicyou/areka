@@ -9,6 +9,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use areka_emo_compose::{BoxName, ComposeMode};
 use areka_emo_present::balloon_marker::MarkerPair;
 use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
+use areka_interface::layer_notice::{LayerNotice, tell};
+use areka_interface::seat_ghost::seat_seriko;
 use areka_placement::scope_add::{AddedScope, add_scope_windows, remove_scope_windows};
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
@@ -28,7 +30,7 @@ use crate::scope_build::{
     production_scope_builder,
 };
 use crate::scope_cue::ScopeNamed;
-use crate::session_hooks::SessionHooks;
+use crate::seat_hidden::sync_seat_windows;
 use crate::skin_facts_copy;
 use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use crate::target_map::{target_scope, window_scope};
@@ -174,7 +176,7 @@ impl RuntimeWiring {
     }
 
     /// 動いている席から 1 スコープを外す: 表示対象 2 つを外し、文字の層に忘れさせ、席の欄と位置の
-    /// 預かりからそのスコープを消し、窓を片付けて窓の増減の hook を呼ぶ。`reason` は記録に残す理由。
+    /// 預かりからそのスコープを消し、窓を片付けて窓の増減を知らせる。`reason` は記録に残す理由。
     pub fn remove_scope(
         &mut self,
         seat: GhostSeatId,
@@ -212,7 +214,7 @@ impl RuntimeWiring {
 
         let removed = remove_scope_windows(world, seat, scope as usize);
         if removed {
-            (SessionHooks::of(world).scope_windows_changed)(world, seat);
+            tell_windows_changed(world, seat);
         }
         info!(
             event = "scope_removed",
@@ -392,6 +394,13 @@ pub(super) fn run_scope_add_phase(
     }
 }
 
+/// 席の窓の隠す印を合わせてから、窓が増減したことを知らせる。
+fn tell_windows_changed(world: &mut World, seat: GhostSeatId) {
+    // 印は同じフレームの後ろの相（手前に出す窓を選ぶ相）が読むので、受け手を待たない。
+    sync_seat_windows(world, seat);
+    tell(world, LayerNotice::SeatWindowsChanged { seat });
+}
+
 fn finish_scope(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
@@ -430,8 +439,7 @@ fn finish_scope(
             return fail_scope(wiring, seat, world, scope, held.len(), false, &reason);
         }
     }
-    let hooks = SessionHooks::of(world);
-    (hooks.scope_windows_changed)(world, seat);
+    tell_windows_changed(world, seat);
 
     let item = PlannedAttach {
         scope,
@@ -465,7 +473,7 @@ fn finish_scope(
     }
 
     let actor = ActorKey::from(scope.to_string());
-    if let Some(sink) = (hooks.seriko_sink)(world, seat) {
+    if let Some(sink) = seat_seriko(world, seat) {
         if !sink.send_scope_added(actor.clone(), balloon_table) {
             warn!(
                 seat = %seat,
@@ -525,7 +533,7 @@ fn fail_scope(
         .borrow_mut()
         .forget_actor(world, &ActorKey::from(scope.to_string()));
     if made_window && remove_scope_windows(world, seat, scope as usize) {
-        (SessionHooks::of(world).scope_windows_changed)(world, seat);
+        tell_windows_changed(world, seat);
     }
     forget_scope_props(wiring, world, seat, scope);
     wiring.scope_adds.failed.insert(scope);
@@ -621,7 +629,7 @@ pub(super) fn settle_after_switch(
             ),
         }
     }
-    let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
+    let sink = seat_seriko(world, seat);
     for &scope in wiring.scope_adds.pending.keys() {
         if before.contains(&scope) {
             continue;

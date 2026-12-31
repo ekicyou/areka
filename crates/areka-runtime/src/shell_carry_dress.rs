@@ -1,6 +1,7 @@
 //! 合成シェルの着せ替えの持ち越し: 控えた差のうち読み直したシェルで当てる分を選び、seriko へ借り口ごとに戻す。
 
 use areka_emo_compose::BindSet;
+use areka_interface::seat_ghost::seat_seriko;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_seriko::{BindResolver, DefaultBinds, DressCarry, DressNote, SerikoSink};
 use bevy_ecs::world::World;
@@ -8,7 +9,6 @@ use dola::cue::ActorKey;
 use tracing::{error, info, warn};
 
 use crate::frame::resolve_frame_now;
-use crate::session_hooks::SessionHooks;
 
 /// スコープ 1 つの控え: 読み直しの前の既定との差と、着せ替えの名前の控え。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -74,7 +74,7 @@ pub(crate) fn restore_dress(world: &World, seat: GhostSeatId, dresses: Vec<(u32,
     if dresses.is_empty() {
         return;
     }
-    let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) else {
+    let Some(sink) = seat_seriko(world, seat) else {
         warn!(
             event = "reload_shell_replay_unavailable",
             seat = %seat,

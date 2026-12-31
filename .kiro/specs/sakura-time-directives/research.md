@@ -253,6 +253,8 @@ SSP ヘルプの「中だけで終わるスクリプト」は台本の性質を�
 
 ## 9. 触るファイルと、ほかの spec との重なり
 
+> 今の形: `crate-tangle-interface` は着地済みで、待つ所は無い。
+
 **案 A2 と C2 の場合に触る物**: `areka-parsers/src/sakura/{decode,model}.rs`・`areka-sakura/src/{compile,contract,lib,strict}.rs` と新しい `pace.rs`・`areka-emo-text/src/{state,state_append}.rs`・`areka-runtime/src/consumer_ledger*.rs`・`areka/src/mcp/check_script_judge.rs`・8.1 節のテスト・`doc/` の 4 文書と台帳。
 
 | 相手 | 重なり |

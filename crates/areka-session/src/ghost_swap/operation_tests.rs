@@ -1,13 +1,17 @@
 //! トークの完了を待つ操作が、持っている台本と待ち合わずに進むことのテスト（操作ごとに 1 本）。
 
+use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use std::panic::Location;
 use std::time::Duration;
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::marks::BusyMarks;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::skin::SkinKind;
 use areka_kanade::{ChangeOrigin, KanadeMsg, KanadeNotice};
 use areka_placement::seat::{in_seat_map, put_in_seat_map};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::{Progress, RecordedCall, wait_until};
 use areka_talk::{StartKind, StartTalk, TalkId};
@@ -17,31 +21,29 @@ use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::board::{OCCUPANCY, Turn};
 use super::director::tests::{Now, clock, play_out, set, tick};
 use super::enter_tests::{board, boot_extra, named, status};
 use super::gate::tests::{admit_at, some, start};
 use super::*;
-use crate::body_systems::{BodySystems, NO_BODY};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_call::{CallRequest, CallVerdict, request_ghost_call};
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchStage, SwitchVerdict, WelcomeAttempt, on_notice,
-    request_ghost_switch, switch_in_flight,
+    BUSY_UPDATE, GhostSpec, SwitchRequest, SwitchVerdict, on_notice, request_ghost_switch,
+    switch_in_flight,
 };
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
-use crate::reload::{
-    ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, request_reload,
-};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::seat_closing::request_close;
 use crate::seat_closing::stop_tests::finish;
 use crate::session_end::test_support::reservation;
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::swap_board::board::{OCCUPANCY, Turn};
+use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 /// 起動の台本が `on_boot`、`answers` は先に答える GET、残りは 204 で答える偽の SHIORI。
 pub(super) fn ghost(
@@ -97,8 +99,8 @@ pub(super) fn run(rig: &mut SwitchRig, mut done: impl FnMut(&SwitchRig) -> bool)
         || {
             at = at + TimeSpan::from_millis(100);
             for seat in seats(&rig.world) {
-                let sessions = rig.world.non_send::<GhostSeats>();
-                if let Some(dispatcher) = sessions.get(seat).and_then(|s| s.dispatcher()) {
+                if let Some(dispatcher) = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher())
+                {
                     let _ = dispatcher.send(DispatcherMsg::Tick { now: at });
                 }
             }
@@ -139,8 +141,7 @@ fn idle(rig: &SwitchRig, seat: GhostSeatId) -> bool {
 
 /// 時刻のイベントを 1 回送り、返事の台本が待ち行列に並ぶのを待つ。
 fn hold_own_talk(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    let sessions = rig.world.non_send::<GhostSeats>();
-    let kanade = sessions.get(seat).and_then(|s| s.kanade()).expect("kanade");
+    let kanade = seat_kanade(&rig.world, seat).expect("kanade");
     kanade
         .send(KanadeMsg::Tick { now: dola::now() })
         .expect("kanade が動いている");
@@ -386,10 +387,9 @@ fn reload_of_a_hidden_ghost_proceeds_during_an_update_and_then_the_turn_comes() 
     let a = GhostSeatId::FIRST;
     let b = boot_extra(&mut rig, "B");
     let ready = settled(&mut rig, &[a, b]);
-    rig.world.insert_resource(BodySystems {
-        update_busy: |_| true,
-        ..NO_BODY
-    });
+    rig.world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_UPDATE, true);
     assert!(toggle(&mut rig.world, a));
     let held = hold_own_talk(&rig, b);
     let (playing, _) = admit_at(&rig.world, a, &start(99, "A", StartKind::Replacing));
@@ -415,7 +415,9 @@ fn reload_of_a_hidden_ghost_proceeds_during_an_update_and_then_the_turn_comes() 
     set(&now, at_ms(0) + OCCUPANCY);
     tick(&mut rig.world);
     let during = board(&rig.world).displayed_seat();
-    rig.world.insert_resource(NO_BODY);
+    rig.world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_UPDATE, false);
     tick(&mut rig.world);
     let after = board(&rig.world).displayed_seat();
     let played = play_out(&rig, b);
@@ -451,7 +453,7 @@ fn boot_script_held_before_binding_plays_after_the_welcome() {
         let held = rig.wait_for(|| board(&rig.world).held_by(key).is_some());
         // 定常の知らせは後で手で届ける（進行役と同じ段の終わりの相が先に汲まないようにする）。
         let steady = rig.wait_for(|| {
-            let mut notices = session.notices().try_iter();
+            let mut notices = session.seated.notices().try_iter();
             notices.any(|notice| matches!(notice, KanadeNotice::Steady))
         });
         seat_for_test(&mut rig.world, session);

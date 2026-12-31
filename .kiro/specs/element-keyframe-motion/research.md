@@ -240,6 +240,8 @@ World と画面に触れない部分（重ね方・単位・見分け・台帳�
 
 ## 9. 並行する spec との重なり
 
+> 今の形: `crate-tangle-interface` は着地済みで、待つ所は無い。`SessionHooks` は無い。`R/frame/switch.rs` は 988 行である。
+
 | spec | 今の段 | 重なる所 | 影響 |
 |---|---|---|---|
 | `keyframe-definition` | タスクまで承認済み・コード無し | `C/lib.rs`・`C/world.rs`・`areka-emo-compose/Cargo.toml`・`shell_target.rs`・`compat-architecture.md` §8・文法 | 待つ相手。着地するまで実装は始められない。型の名前は着地の時に読み直す |

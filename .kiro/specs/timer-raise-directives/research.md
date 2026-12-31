@@ -72,6 +72,8 @@
 
 ### 2.5 終了・切り替え・読み直しで残るもの
 
+> 今の形: `SwitchInFlight` は `areka-interface/src/switch_in_flight.rs`。
+
 | 出来事 | 道 | kanade・刻み役 | `GhostSession` | 席の表の項目 |
 |---|---|---|---|---|
 | ゴーストの終了 | `session/ghost_seats.rs:257-270`（`unseat`） | 消える | 消える | 登録した消し方で消える |
@@ -256,6 +258,8 @@
 
 ## 6. 同じウェーブの設計との重なり
 
+> 今の形: 起動の列のテストの数は 15、席の消し方は `areka-session` の分が 12（`boot_switch_notices_tests.rs`）・本体の分が 4（`body_register_tests.rs`）。`body_systems.rs` は無い。
+
 | spec | 重なる所 | 扱い |
 |---|---|---|
 | `sakura-time-critical` | `kanade/msg.rs`・`actor.rs`（988→989）・`schedule/mod.rs`・`schedule/other_ghost.rs`・`other_ghost_raise.rs`・`consumer_ledger.rs`。`\t` の区間にいる受け手は、ほかのゴーストのイベントを `timecritical` で断る | 決まりはぶつからない。区間が止めるのはマウスのイベントだけで、自分宛ての予約は送られる。`on_send` を使えば断りの理由も同じになる |
@@ -343,6 +347,8 @@
 - **減らしたもの**: 刻み役の枠、kanade の新しいメッセージ、`SwitchRequest` の欄、`OtherGhostSend` の欄、控えの旗。控えは `SwitchInFlight` の有無から毎回求める。
 
 ### 8.4 7 節の「決めること」への答え
+
+> 今の形: 起動の列のテストの数は 15、席の消し方は `areka-session` の分が 12（`boot_switch_notices_tests.rs`）・本体の分が 4（`body_register_tests.rs`）。`body_systems.rs` は無い。
 
 | # | 決め |
 |---|---|

@@ -3,7 +3,7 @@
 //! 項目は既定名「ネットワーク更新」と `updatebutton.caption` を持つ葉 1 つ。選べるのは
 //! 今のゴースト・シェル・バルーンのどれかに更新先があり、更新が走っておらず、終了が始まっていない
 //! ときで（[`desk::can_update`]）、選ぶと今の 3 つを理由 `manual` で受付へ掛ける
-//! （[`desk::update_current`]）。登記はゴーストを起こすたびに `ghost_session::boot_wired` が
+//! （[`desk::update_current`]）。登記はゴーストを起こすたびに結線の知らせの受け手が
 //! `wire_menu` の後でやり直す（窓の無い起動では登記されない）。
 
 use std::rc::Rc;

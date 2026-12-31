@@ -6,10 +6,10 @@
 use super::super::MouseWiring;
 use super::tests::{Rig, hover, rig, set_surface};
 use crate::click::PressNote;
-use crate::hold;
 use areka_kanade::ClickButton;
 use areka_kanade::HoverEdge;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_runtime::hold;
 use bevy_ecs::prelude::*;
 use dola::{TimePoint, TimeSpan};
 use std::cell::{Cell, RefCell};

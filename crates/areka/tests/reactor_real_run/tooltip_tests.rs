@@ -243,7 +243,7 @@ fn touching_rects_do_not_overlap() {
 
 #[test]
 fn the_sample_shell_gets_one_region_over_the_whole_character() {
-    let shell = "surface1000\r\n{\r\ncollision0,93,62,271,130,Head\r\ncollision1,133,270,229,326,Bust\r\n}\r\n";
+    let shell = "surface1000\r\n{\r\ncollision0,93,62,271,130,Head\r\ncollision1,105,222,268,365,Body\r\n}\r\n";
     assert_eq!(
         one_region(shell),
         "surface1000\n{\ncollision0,0,0,4000,4000,TooltipProbe\n}\n"

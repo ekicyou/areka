@@ -7,6 +7,7 @@
 //! 変更のときの並びと隠れの記録は 1 本のスレッド `roots-log` が変更の順に残す（UI スレッドは根を見に行かない）。
 //! 並べ替えは「先頭へ動かす」だけ。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, PoisonError};
@@ -17,11 +18,11 @@ use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
 use bevy_ecs::world::World;
 
-use areka_session::boot_config::BootContext;
-use areka_session::ghost_session::GhostSeats;
+use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::RootsOrigin;
 use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots, log_shell_id_clashes};
-use areka_session::roots::{ResolvedRoots, RootStatus, RootsOrigin, encode_memory};
+use areka_session::roots::{ResolvedRoots, RootStatus, encode_memory};
 
 /// 追加の判断。
 #[derive(Debug, PartialEq, Eq)]
@@ -294,9 +295,7 @@ fn apply(world: &mut World, roots: BasewareRoots, exe_dir: Option<PathBuf>) {
     let app_profile_dir = ctx.app_profile_dir.clone();
 
     let entries = vec![(PersistKey::BasewareRoots, value)];
-    let runtime = app_scope_writer_seat(world)
-        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
-        .and_then(|session| session.runtime());
+    let runtime = app_scope_writer_seat(world).and_then(|seat| seat_ghost(world, seat)?.runtime());
     match runtime {
         // App の範囲を書くのは起動の席の記憶の書き手だけ（同じファイルを 2 か所から書かない）。
         // 書けなければ書き手が致命の机へ送る（下の `None` の腕と同じく終わる）。

@@ -5,11 +5,15 @@
 //! 書庫の目次に `install.txt` が在るかは閉包で注入し、問い合わせの失敗は [`ProbeNote`] として
 //! 戻り値に載せる（記録は呼び手が出す）。
 
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
+use areka_interface::seat_ghost::seat_kanade;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
 use areka_kanade::{KanadeMsg, ShioriMethod};
 use bevy_ecs::prelude::*;
+use bevy_ecs::schedule::Schedules;
 use wintf::ecs::window::OnFilesDropped;
 
 use crate::install::judge::SEPARATOR;
@@ -17,13 +21,34 @@ use crate::install::{self, InstallOrder, InstallOrigin};
 use areka_placement::seat::{GhostSeatId, seat_scope};
 use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::GhostWindowMarker;
-use areka_session::ghost_session::GhostSeats;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
-/// `GhostWindowMarker` を持つ全 entity へ受け手 [`on_ghost_files_dropped`] を差す。
+/// 投げ込みの知らせの受信端。
+struct FileDropNotices(Receiver<LayerNotice>);
+
+/// 知らせの受け手を登録する（`register_body` から、プロセスに 1 回）。
+pub(crate) fn register_notices(world: &mut World) {
+    let inbox = subscribe(world);
+    world.insert_non_send(FileDropNotices(inbox));
+    world.get_resource_or_init::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_notices.in_set(LayerNoticeOrder::Body),
+    );
+}
+
+fn take_notices(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<FileDropNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::SeatWindowsChanged { seat } = notice {
+            attach_file_drop_receivers(world, seat);
+        }
+    }
+}
+
+/// 席の `GhostWindowMarker` を持つ全 entity へ受け手 [`on_ghost_files_dropped`] を差す。
 ///
-/// `ghost_session::prepare_ghost_windows` の窓を作る閉包の中で、spawn の直後に同期に呼ぶ
-/// （`attach_balloon_pointer_handlers` と同じ契約）。起こし直しも同じ閉包を通るので、回数によらず
-/// 新しい窓に差さる。印の無い窓には差さない。
+/// 席の窓が増減した知らせを受けるたびに呼ぶ。起こし直した窓も足した窓も同じ知らせで届くので、
+/// 回数によらず新しい窓に差さる。印の無い窓には差さない。
 pub(crate) fn attach_file_drop_receivers(world: &mut World, seat: GhostSeatId) {
     let ghost_windows = seat_window_entities::<GhostWindowMarker>(world, seat);
     for e in ghost_windows {
@@ -38,6 +63,11 @@ pub(crate) fn attach_file_drop_receivers(world: &mut World, seat: GhostSeatId) {
 /// `OnFileDrop2` を 1 回 → `OnDirectoryDrop` を落とされた順に 1 つずつ → 依頼。知らせと依頼は窓の席へ当てる。
 /// 途中で戻るのは窓に席とスコープの印が無いときだけ。依頼はゴーストが定常かどうかを見ずに渡す。
 pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: Vec<PathBuf>) {
+    take_drop(world, entity, paths);
+    drain_layer_notices(world);
+}
+
+fn take_drop(world: &mut World, entity: Entity, paths: Vec<PathBuf>) {
     let count = paths.len();
     let Some((seat, scope)) = seat_scope(world, entity) else {
         tracing::warn!(
@@ -124,11 +154,7 @@ fn send_event(
     references: Vec<String>,
     scope: usize,
 ) {
-    let Some(kanade) = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|s| s.kanade().cloned())
-    else {
+    let Some(kanade) = seat_kanade(world, seat).cloned() else {
         tracing::warn!(
             event = "file_drop_no_kanade",
             seat = %seat,

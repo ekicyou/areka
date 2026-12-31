@@ -22,8 +22,9 @@ use super::*;
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use crate::session_tests::events_named;
 use crate::update::{self, RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason};
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 use areka_session::ghost_session::GhostSession;
 
 const GHOST_URL: &str = "https://ghost.example/emo/";
@@ -47,10 +48,11 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
     update::register(&mut world);
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: tmp.path().join("profile"),
         helper_dir: tmp.path().join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("emo"),

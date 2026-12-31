@@ -5,6 +5,7 @@
 //! （Ref1 の実物は `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 //! 目録は一時フォルダに実物の `descript.txt` を置いて読む。判定は集めてから 1 回。
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
@@ -28,17 +29,18 @@ use tracing::Level;
 use wintf::ecs::Input;
 
 use super::{count, events_named, write_descript};
-use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
+use crate::update::desk::insert_running_desk_for_test;
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::shared_test_support::wiring;
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::{SwitchInFlight, SwitchStage};
 use areka_session::shell_balloon_switch::*;
 
 // ---------------------------------------------------------------- 土台
@@ -89,13 +91,13 @@ fn rig(label: &str) -> Rig {
 
     let mut world = World::new();
     world.init_resource::<Schedules>();
-    world.insert_resource(crate::BODY_SYSTEMS);
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: temp.path().join("profile"),
         helper_dir: temp.path().join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
@@ -236,7 +238,7 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
     got.push(refuse(&mut rig, unknown(), "skin_switch_ghost_switching"));
     rig.world.take_first_seat_map::<SwitchInFlight>();
     got.push(refuse(&mut rig, unknown(), "skin_switch_updating"));
-    rig.world.remove_non_send::<UpdateDesk>();
+    crate::update::desk::remove_desk_for_test(&mut rig.world);
     got.push(refuse(&mut rig, unknown(), "skin_switch_no_context"));
     rig.world.put_first_seat_map(wiring().1);
     got.push(refuse(&mut rig, unknown(), "skin_switch_unknown"));

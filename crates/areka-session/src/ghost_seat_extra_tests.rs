@@ -1,5 +1,6 @@
 //! 検査用の入口で 2 体目を起こす決定論テスト（偽の SHIORI・実際の窓は作らない）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
@@ -12,9 +13,9 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use super::*;
 use crate::boot_resolve::{read_last_ghost, read_last_shell};
 use crate::ghost_seats_test_support::first_seat;
-use crate::ghost_session::ghost_seats::seat_origin;
+use crate::ghost_session::ghost_seats::{seat_origin, take_seat_session_for_test};
+use crate::ghost_session::seat_running;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use crate::ghost_session::{GhostSeats, seat_running};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::readonly::tests::tree;
 
@@ -60,15 +61,12 @@ fn seat_count(rig: &SwitchRig) -> usize {
 }
 
 fn running(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
-        .is_some_and(|s| s.runtime().is_some())
+    seat_ghost(&rig.world, seat).is_some_and(|s| s.runtime().is_some())
 }
 
 /// 席のセッションを取り出して有界に降ろす。
 pub(super) fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
-    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();
@@ -90,8 +88,9 @@ pub(super) fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
 }
 
 fn barrier(rig: &SwitchRig, seat: GhostSeatId) {
-    let seats = rig.world.non_send::<GhostSeats>();
-    let runtime = seats.get(seat).and_then(|s| s.runtime()).expect("実行系");
+    let runtime = seat_ghost(&rig.world, seat)
+        .and_then(|s| s.runtime())
+        .expect("実行系");
     runtime.sylphya_publisher().barrier().expect("記憶の書き手");
 }
 
@@ -253,7 +252,7 @@ fn switch_a_to_b_on(origin: GhostSeatOrigin) -> (Option<String>, Option<String>,
             || (!rig.calls("B").is_empty()
                 && rig
                     .world
-                    .first_seat_map::<crate::ghost_switch::SwitchInFlight>()
+                    .first_seat_map::<areka_interface::switch_in_flight::SwitchInFlight>()
                     .is_none())
     });
     assert!(switched && !rig.exit_requested(), "B へ切り替わらない");
@@ -300,13 +299,16 @@ fn record_boot_origins(rig: &mut SwitchRig) -> std::rc::Rc<std::cell::RefCell<Ve
     let inner = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("起動入力の作り口");
+        .expect("起動入力の作り口")
+        .into_replaced();
     let log = std::rc::Rc::clone(&seen);
     rig.world
-        .insert_non_send(GhostBootInputsSource(Box::new(move |cfg, origin| {
-            log.borrow_mut().push(origin.clone());
-            (inner.0)(cfg, origin)
-        })));
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg, origin, modules| {
+                log.borrow_mut().push(origin.clone());
+                inner(cfg, origin, modules)
+            },
+        )));
     seen
 }
 
@@ -473,4 +475,26 @@ fn a_ghost_in_the_install_folder_is_refused_and_can_be_called_again() {
         "断り・席の数・窓の実体が増えない・A が動いている・断りの記録・名簿に触れない・入れ先の木"
     );
     assert_eq!(down, (Ok(true), true), "原因が無くなれば呼べる");
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、2 体目の起動入力へ届く。
+#[test]
+fn an_extra_seat_boots_with_the_module_policy_of_the_boot_context() {
+    use areka_interface::boot_context::ModulePolicy;
+    let (mut rig, a) = rig_with_a(FakeShiori::Scripted(Box::new(|| standard_script(r"\0B\e"))));
+    let seen = rig.record_modules();
+    rig.world.resource_mut::<BootContext>().modules = ModulePolicy::Skip;
+    let b_dir = rig.root.ghost_dir("B");
+
+    let b = boot_extra_seat_with(
+        &mut rig.world,
+        &b_dir,
+        GhostSeatOrigin::Called,
+        called_from_a(),
+    )
+    .expect("B を起こす");
+    let down = (shut_down(&mut rig, b), shut_down(&mut rig, a));
+
+    assert_eq!(*seen.borrow(), [ModulePolicy::Skip]);
+    assert_eq!(down, (true, true));
 }

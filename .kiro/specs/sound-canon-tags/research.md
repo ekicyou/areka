@@ -185,6 +185,8 @@
 
 ## 6. 同じ所を触る spec
 
+> 今の形: `crate-tangle-interface` は着地済みである。`areka-session` と `areka-runtime` のファイルの置き場をこれから動かすのは、`crate-tangle-src-folders` だけである。
+
 | spec | 段階 | 継ぎ目 | 相手が書いていること |
 | --- | --- | --- | --- |
 | `talk-fast-forward` | brief | 待ちを先に解く・`play,again` | `\![play,again]` を範囲に持つ。印は 1 本の先頭でだけ効かせ、音は時間で進む。進める働きは中身を見ない |

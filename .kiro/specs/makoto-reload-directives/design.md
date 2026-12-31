@@ -1,7 +1,7 @@
 # Design Document: makoto-reload-directives
 
 > 2026-12-30 に Linux の環境で、コードと上流の設計を読んで書いた。ビルド・テスト・実機の確認は 1 つもしていない。Windows でしか分からない値は「Windows で測る値」に仮の答えを置いた。
-> 行番号は `720551e` の時点のもの。上流（`makoto-dll-host`）の部品はコードにまだ無く、同 spec の `design.md` の形を前提にする。比べた案と経緯は `research.md` にある。
+> 層をまたぐ所の置き場と行数は今のコードのもの、ほかの行番号は `720551e` の時点のもの。上流（`makoto-dll-host`）の部品はコードにまだ無く、同 spec の `design.md` の形を前提にする。比べた案と経緯は `research.md` にある。
 
 ## Overview
 
@@ -34,18 +34,18 @@
 ### Out of Boundary
 - `MakotoHost::translate` の鎖の順、`MakotoLink` の往復、`HelperPeer`、`launch_helper`、試験用の DLL の働き。
 - 上流の片付けの順と値（`begin_teardown`・`wait_unloaded`・`MAKOTO_TEARDOWN_GRACE`）。
-- `crates/areka-runtime/src/frame/switch.rs` と `shell_balloon_switch.rs`。どちらも変えない。
+- `crates/areka-runtime/src/frame/switch.rs` の差し替えの手順と `shell_balloon_switch.rs`。`switch.rs` に足すのは、`set_shell_dir` の末尾の付け直しの呼び出しだけとする。
 - `request_reload` のほかの対象の判定・記録・送るイベント。
 - 上流の spec の文書。
 
 ### Allowed Dependencies
-- 向きは `areka-parsers`・`areka-shiori-client` → `areka-ghost` → `areka-runtime` → `areka-session` → `areka`。今の向きのままで、新しい依存は無い。
-- `areka-ghost` は `areka-session` の `TARGET_ERROR` と wintf を知らない。画面更新を起こすのとゴースト名つきの失敗を書くのは `areka-session` が行う。
+- 向きは `areka-parsers`・`areka-shiori-client` → `areka-ghost` → `areka-interface` → `areka-runtime` → `areka-session` → `areka`。今の向きのままで、新しい依存は無い。
+- `areka-ghost` は `areka-session` の `TARGET_ERROR` と wintf を知らない。画面更新を起こすのは、命令では `areka-session` の `makoto_ops`、シェルの付け直しでは `areka-runtime` の `makoto_reattach` が行う。ゴースト名つきの失敗を書くのは `areka-session` が行う。
 - `areka-ghost` の Cargo の機能 `test-support` を足す。`areka-session` の `test-support` が引く。`Cargo.lock` は動かない見込み。
 
 ### Revalidation Triggers
 - 上流の `MakotoHost::swap`・`RetiredLinks`・`plan_side`・`MakotoWiring`・DLL の状態の図の形が、上流の設計と違って実装された。
-- `finish_shell` が `hooks.set_shell_dir` を呼ぶ位置が、`OnShellChanged` を送る後へ動く。
+- `finish_shell` が `set_shell_dir` を呼ぶ位置が、`OnShellChanged` を送る後へ動く。
 - `ReloadInFlight`・`SwitchInFlight`・`SkinSwitchInFlight` の置く時と消す時が変わる。
 - `MAKOTO_UNLOAD_LIMIT` が変わる。
 
@@ -54,8 +54,10 @@
 ### 今のコードから決まること
 
 - 台本の命令・MCP の要求・シェルの差し替えの後始末は、どれも UI のスレッドで `World` を借りて走る。
-- シェルの差し替えと読み直しは、成功したときだけ `finish_shell` に着く。そこで `hooks.set_shell_dir` を呼び（`frame/switch.rs:796`）、その後で `OnShellChanged` を送る（`:809-817`）。バルーンはここを通らない。
-- `hooks::set_shell_dir` の中では、読み直しの印がまだ残っている。`reload::skin_is_reload` で、切り替えか読み直しかを見分けられる。
+- シェルの差し替えと読み直しは、成功したときだけ `finish_shell` に着く。そこで同じファイルの `set_shell_dir` を呼び（`frame/switch.rs:803`）、その後で `OnShellChanged` を送る（`:816-823`）。バルーンはここを通らない。
+- `set_shell_dir` の中では、読み直しの印がまだ残っている。`areka_interface::reload_in_flight::skin_is_reload` で、切り替えか読み直しかを見分けられる。
+- 付け直しに要る物は、どれも `areka-runtime` より下に在る。`MakotoControl` は `GhostRuntime`（`areka-ghost`）の欄、席のゴースト `SeatGhost` と読み直しの印は `areka-interface`、`TickWaker` は wintf である。だから `areka-runtime` は、上の層へ伝えずに `MakotoControl` を直接呼べる。
+- 上の層への知らせ（`LayerNotice`）では間に合わない。知らせを汲むのは `OnShellChanged` を送った後なので、その返事に前のシェルの DLL が使われうる（要件 4.2）。
 - UI には、待ちの返事を毎回覗く形が既にある（`reload.rs:193` の `poll_destroy`）。`TickWaker::wake_after` で、次に覗く時刻を預けられる（`ghost_swap/director.rs:84`）。
 - `request_reload` は受理のときに `drop_own_held` を呼び、交代モードで再生を待つ台本を捨てる（`reload.rs:315`）。MAKOTO の命令では呼ばない。
 
@@ -68,7 +70,8 @@ graph TB
     Script[ReloadCueSink] --> Gate[request_reload]
     Mcp[MCP reload] --> Gate
     Gate --> Ops[makoto_ops]
-    Hooks[hooks set_shell_dir] --> Ops
+    Shell[set_shell_dir] --> Reattach[makoto_reattach]
+    Reattach --> Control
     Drain[reload drain] --> Ops
     Status[MCP get_status] --> Ops
     Ops --> Control[MakotoControl]
@@ -117,8 +120,10 @@ crates/
 │   └── runtime_shutdown.rs          # runtime.rs から移す終わりの手順（下の節）
 ├── areka-ghost/tests/ghost/
 │   └── makoto_reload_e2e_test.rs    # 本物の補助のプロセスの通しのテスト
+├── areka-runtime/src/
+│   └── makoto_reattach.rs           # シェルが替わった席の MakotoControl を呼ぶ
 ├── areka-session/src/
-│   ├── makoto_ops.rs                # 席の MakotoControl へ渡す・覗く・記録する
+│   ├── makoto_ops.rs                # 席の MakotoControl へ命令を渡す・覗く・記録する
 │   └── makoto_ops_tests.rs          # 本物のシェルの差し替えを通す付け直し・2 体の分離
 └── areka/src/session_tests/
     └── makoto_gate_tests.rs         # 重なりの表の全欄（更新とインストールの机を使うので本体に置く）
@@ -133,14 +138,15 @@ crates/
 | `crates/areka-ghost/src/{makoto_chain, makoto_link, makoto_wiring, makoto_test_support}.rs` と上流のテスト | 「上流のコードの広げ直し」の表のとおり |
 | `crates/areka-parsers/src/package/{makoto.rs, makoto_tests.rs, mod.rs}` | `read_shiori_encodings` |
 | `crates/areka-ghost/tests/ghost.rs` | 通しのテストの宣言 |
-| `crates/areka-runtime/src/reload_args.rs`（147） | `ReloadTarget::Makoto(MakotoCommand)`、`load`・`unload`・`reload` の綴り |
+| `crates/areka-interface/src/reload_in_flight.rs`（101） | `ReloadTarget::Makoto(MakotoCommand)` |
+| `crates/areka-interface/src/seat_ghost.rs`（234） | `SeatGhost::makoto_control`・`makoto_control_mut`。実行系へ委ね、実行系が無ければ `None` |
+| `crates/areka-runtime/src/reload_args.rs`（121） | `load`・`unload`・`reload` の綴り |
+| `crates/areka-runtime/src/frame/switch.rs`（988）・`lib.rs` | `set_shell_dir` の書き換えが成功した後に `makoto_reattach::shell_replaced` を呼ぶ（足すのは 4 行まで）。モジュールの宣言 |
 | `crates/areka-runtime/src/reload_cue.rs`（107） | 壊れた荷物の警告の対象に `load`・`unload` は足さない（`shiori` 宛てと見分けられないため）。説明の文だけ直す |
-| `crates/areka-runtime/src/consumer_ledger.rs`（467）・`consumer_ledger_test_support.rs`（197） | 3 行と見本 3 組。`TODO` のコメントを消す |
-| `crates/areka-session/src/reload.rs`（847） | `ReloadTarget` の新しい腕、判定、`drain` から `makoto_ops::poll` を呼ぶ。足すのは 60 行まで |
-| `crates/areka-session/src/hooks.rs`（149） | `set_shell_dir` の最後に付け直しを呼ぶ |
-| `crates/areka-session/src/ghost_session_handle.rs`（299） | 実行系を書き換えられる形で渡す口 `runtime_mut` |
+| `crates/areka-runtime/src/consumer_ledger.rs`（468）・`consumer_ledger_test_support.rs`（197） | 3 行と見本 3 組。`TODO` のコメントを消す |
+| `crates/areka-session/src/reload.rs`（789） | `ReloadTarget` の新しい腕、判定、`drain` から `makoto_ops::poll` を呼ぶ。足すのは 60 行まで |
 | `crates/areka-session/src/{lib.rs, Cargo.toml, makoto_test_support.rs}` | 宣言、機能の引き継ぎ、偽の相手を `areka` のテストへ公開 |
-| `crates/areka/src/mcp/reload.rs`（71）・`get_status.rs`（56） | `makoto` を窓口へ渡す。MCP の操作の間の答え |
+| `crates/areka/src/mcp/reload.rs`（72）・`get_status.rs`（57） | `makoto` を窓口へ渡す。MCP の操作の間の答え |
 | `crates/areka/src/session_tests/mod.rs` | テストの宣言 |
 | 期待が変わる今のテスト 8 本 | 「書き換える今のテスト」の節 |
 | `doc/ukadoc-coverage/ledger/{sakura-script,assets}.toml`・`doc/ukadoc-coverage/roadmap-draft.md`・`doc/compat-architecture.md`・`.kiro/steering/structure.md` | 「文書の更新」の節 |
@@ -153,7 +159,7 @@ crates/
 - 移すもの: `GhostHandles`・`GhostParts`・`GhostShutdownError`（169〜217 行）と、`shutdown_within`・`shutdown`・本体の `shutdown_waiting`・`into_parts`（317〜550 行）。上流が足す `shutdown_leaving_makoto` も移す。
 - 公開の名前は `runtime.rs` から `pub use` で保つ。
 - `target: "ghost-shutdown"` の字面も移る。`crates/areka/src/session_tests/log_history_convention_body_tests.rs` の `locate` は、この字面を `runtime.rs` だけで探すので、`runtime_shutdown.rs` も見るように直す。
-- 約 280 行が移り、`runtime.rs` は上流とこの spec の分を足しても 760 行ほどに収まる見込みである。ほかに 1,000 行へ近づくファイルは無い。`switch.rs`（948）には触らない。
+- 約 280 行が移り、`runtime.rs` は上流とこの spec の分を足しても 760 行ほどに収まる見込みである。`switch.rs`（988）は 1,000 行に近いので、付け直しの中身は `makoto_reattach.rs` に置き、呼び出しだけを足す。ほかに 1,000 行へ近づくファイルは無い。
 
 ## System Flows
 
@@ -307,15 +313,15 @@ MAKOTO の操作は、`ReloadInFlight` を置かず、消さない。シェル�
 | 3.2 | 外してある `reload` | MakotoControl | 命令の表 |
 | 3.3 | 間は素通し | 空の `swap` | 読み直し |
 | 3.4 | 失敗した DLL も載せ直す | MakotoControl・MakotoPlanner | 読み直し |
-| 4.1 | 付け直し | hooks・makoto_ops・MakotoControl | S1 |
-| 4.2 | `OnShellChanged` の返事 | hooks・MakotoControl | S1・S2 |
+| 4.1 | 付け直し | makoto_reattach・makoto_ops・MakotoControl | S1 |
+| 4.2 | `OnShellChanged` の返事 | makoto_reattach・MakotoControl | S1・S2 |
 | 4.3 | ゴースト側はそのまま | MakotoControl | S1・S2 |
 | 4.4 | 外してある間 | MakotoControl | S3・S7 |
-| 4.5 | シェルの読み直し | hooks | S2 |
-| 4.6 | 取りやめと失敗 | hooks（`finish_shell` に着かない） | — |
+| 4.5 | シェルの読み直し | makoto_reattach | S2 |
+| 4.6 | 取りやめと失敗 | makoto_reattach（`finish_shell` に着かないので呼ばれない） | — |
 | 4.7 | 使う DLL が無いシェル | MakotoControl・`plan_side` | S1 |
 | 4.8 | 同じフォルダ | MakotoControl | S2 |
-| 4.9 | バルーン | hooks（通らない） | R3 |
+| 4.9 | バルーン | makoto_reattach（呼ばれない） | R3 |
 | 5.1 | 続けて来た命令 | MakotoControl の列 | G10 |
 | 5.2 | 実行系の作り直しの途中 | request_reload | G2・G3・G5・G6a・G6b |
 | 5.3 | シェルとバルーンとの重なり | request_reload・MakotoControl | G4・G7・S1〜S8 |
@@ -355,7 +361,8 @@ MAKOTO の操作は、`ReloadInFlight` を置かず、消さない。シェル�
 |---|---|---|---|---|---|
 | MakotoControl | areka-ghost | 状態と順 | 1.2, 2.1–2.7, 3.1–3.4, 4.1–4.8, 5.1, 5.3, 5.4, 6.2–6.4, 8.1 | MakotoHost・MakotoPlanner（P0） | Service, State |
 | MakotoPlanner | areka-ghost | 片側のフォルダから DLL を決める | 2.2, 2.5, 2.7, 3.4 | `plan_side`（P0） | Service |
-| makoto_ops | areka-session | 席へ渡す・覗く・記録する | 1.1, 1.4, 1.6, 4.1, 6.5, 7.4, 7.6 | MakotoControl（P0）・`TickWaker`（P0） | Service |
+| makoto_reattach | areka-runtime | シェルが替わった席の付け直しを始める | 4.1, 4.2, 4.5, 4.6, 4.9 | MakotoControl（P0）・`TickWaker`（P0） | Service |
+| makoto_ops | areka-session | 席へ命令を渡す・覗く・記録する | 1.1, 1.4, 1.6, 4.1, 6.5, 7.4, 7.6 | MakotoControl（P0）・`TickWaker`（P0） | Service |
 | request_reload・parse_script | areka-session・areka-runtime | 綴りと断り | 1.1, 5.2, 5.5, 5.7, 5.8, 7.3, 8.2, 8.3 | 3 つの印（P0） | Service |
 | mcp/reload・mcp/get_status | areka | MCP の答え | 7.1–7.3, 7.5, 7.6 | request_reload（P0） | API |
 
@@ -474,6 +481,17 @@ pub(crate) fn production_planner(
 
 `McpTarget::parse` は `makoto` を `Target(ReloadTarget::Makoto(MakotoCommand::Reload))` に写し、`McpTarget::Makoto` の腕を消す。`mcp/reload.rs` の答えは、ほかの `target` と同じ腕を通る。
 
+#### makoto_reattach（`makoto_reattach.rs`）
+
+```rust
+/// 席のシェルが替わったか読み直された。席の MakotoControl の付け直しを始める。
+pub(crate) fn shell_replaced(world: &mut World, seat: GhostSeatId, dir: PathBuf);
+```
+
+- 呼ぶのは `frame/switch.rs` の `set_shell_dir` だけで、今のシェルのフォルダの書き換えに成功した後に呼ぶ。`OnShellChanged` を送るより前に終わる。
+- きっかけは `skin_is_reload(world, seat, SkinKind::Shell, &dir)` で決める。真なら `ShellReloaded`、偽なら `ShellSwitched` とする。この印は差し替えの相の終わりまで残るので、書き換えの後に読んでよい。
+- `SeatGhost::makoto_control_mut` で引いた部品の `MakotoControl::shell_replaced` を呼び、`TickWaker::wake` で次の画面更新を頼む。続きは `makoto_ops::poll` が進める。
+
 ### areka-session
 
 #### request_reload（`reload.rs`）
@@ -488,8 +506,6 @@ pub(crate) fn production_planner(
 ```rust
 /// 席の列へ置く。実行系が無ければ `error` を書いて偽。
 pub(crate) fn request(world: &mut World, seat: GhostSeatId, command: MakotoCommand, origin: ReloadOrigin) -> bool;
-/// シェルの差し替えの後始末から。
-pub(crate) fn shell_replaced(world: &mut World, seat: GhostSeatId, dir: PathBuf, reloaded: bool);
 /// 全部の席を進め、失敗を記録し、途中の席があれば次に覗く時刻を預ける。
 pub(crate) fn poll(world: &mut World);
 pub(crate) fn busy(world: &World, seat: GhostSeatId) -> bool;
@@ -497,9 +513,9 @@ pub(crate) fn busy(world: &World, seat: GhostSeatId) -> bool;
 pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 ```
 
-- `request` と `shell_replaced` は `TickWaker::wake` で次の画面更新を頼む。
+- `request` は `TickWaker::wake` で次の画面更新を頼む。
+- 席の `MakotoControl` は `SeatGhost::makoto_control`・`makoto_control_mut` で引く。
 - 途中の席が無ければ、`poll` は席を見て回るだけで、時刻も預けない。
-- `hooks::set_shell_dir` は、書き換えに成功した後で `shell_replaced` を呼ぶ。`reloaded` は `reload::skin_is_reload(world, seat, SkinKind::Shell, &dir)` の値で、書き換えの前に読む。
 
 ### areka（MCP）
 
@@ -602,7 +618,7 @@ pub fn busy_from_mcp(world: &World, seat: GhostSeatId) -> bool;
 - `sakura-script.toml` の 3 行（1712・2768・3692 行目の前後）: 実装済みにし、担当をこの spec に直す。担当を変えると `roadmap-draft.md` の `owner_count` も合わせる必要がある。ずれると `ukadoc-survey` のテストが赤になる。
 - `assets.toml` の「トランスレータ」のページの行: 付け外しまで実装済みに直す。
 - `doc/compat-architecture.md` §8: 要件 10.4 の点を 1 つの見出しの下に書く。S4 と S8 の例外、起動の台詞の中の命令は行うこと、付いている `load` の読みの理由も書く。
-- `structure.md`: `runtime_shutdown.rs` と `makoto_control.rs` の役目。
+- `structure.md`: `runtime_shutdown.rs`・`makoto_control.rs`・`makoto_reattach.rs` の役目。
 
 ## 設計の討議で決めたこと（2026-12-30）
 

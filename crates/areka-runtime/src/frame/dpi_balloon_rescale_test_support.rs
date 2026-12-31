@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{DisplayZoom, TargetId};
+use areka_interface::skin::SkinKind;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::descript_window_keys::read_balloon_syncscale;
 use areka_placement::dpi_sync::{self, DpiSyncHold};
@@ -45,7 +46,6 @@ use super::super::transition_test_support::{offset_of, set_position, window_pos_
 use super::super::{balloon_target, shell_target};
 use super::{GhostWindowKind, settle_proceeding_windows};
 use crate::scaling_write::ScalingChange;
-use crate::skin_switch::SkinKind;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 

@@ -16,9 +16,7 @@
 //! `path`／`url` 以外・相対パスと空・形の悪い URL・`nar` 以外の種別・読まない後ろの引数・送出の失敗の
 //! いずれも記録する。受信端が閉じていても台本は殺さない（記録して継続する）。
 
-use wintf::ecs::world::WakingSender;
-
-use areka_ghost::sink::BootCueSink;
+use areka_ghost::sink::{BootCueSink, BootKey};
 use areka_runtime::script_impact::{ImpactCaller, record_command};
 use areka_talk::{ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueCommand, TalkCue};
@@ -26,6 +24,7 @@ use tracing::{debug, info, warn};
 
 use crate::install::judge::{ScriptRefusal, ScriptRequest, script_request};
 use crate::install::{InstallOrigin, RawInstallRequest};
+use crate::seat_cues::{BootSender, Unsent};
 
 /// コマンド名（外部の仕事を始めさせる汎用の名前）。
 const NAME_EXECUTE: &str = "execute";
@@ -34,11 +33,10 @@ const SELECTOR_INSTALL: &str = "install";
 
 /// `\![execute,install,…]` の受け口。
 ///
-/// 配送は台本ごとに受け口を複製する（どの複製も受け口を作ったゴーストの席の受け端へ届く）。台本ごとに出どころを
+/// 起動ごとと台本ごとに複製する（どの複製も同じ受け端へ、受け持つ起動の鍵を添えて送る）。台本ごとに出どころを
 /// 控えるので、[`Clone`] を持たずに [`BootCueSink`] を自分で実装する。
 pub(crate) struct InstallCueSink {
-    /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
-    tx: WakingSender<RawInstallRequest>,
+    tx: BootSender<RawInstallRequest>,
     /// 読み取りだけの走りか（`url` の腕を断る）。
     readonly: bool,
     /// 今の台本の出どころ（影響の記録に載せる）。
@@ -46,12 +44,12 @@ pub(crate) struct InstallCueSink {
 }
 
 impl InstallCueSink {
-    pub(crate) fn new(tx: WakingSender<RawInstallRequest>) -> Self {
+    pub(crate) fn new(tx: BootSender<RawInstallRequest>) -> Self {
         Self::with_readonly(tx, areka_session::readonly::is_on())
     }
 
     /// 読み取りだけかを差し替える口（テストが読み取りだけの走りを差す）。
-    pub(crate) fn with_readonly(tx: WakingSender<RawInstallRequest>, readonly: bool) -> Self {
+    pub(crate) fn with_readonly(tx: BootSender<RawInstallRequest>, readonly: bool) -> Self {
         Self {
             tx,
             readonly,
@@ -63,6 +61,10 @@ impl InstallCueSink {
 impl BootCueSink for InstallCueSink {
     fn clone_box(&self) -> Box<dyn BootCueSink> {
         Box::new(Self::with_readonly(self.tx.clone(), self.readonly))
+    }
+
+    fn bind_boot(&mut self, boot: BootKey) {
+        self.tx.bind_boot(boot);
     }
 
     fn begin_talk(&mut self, _talk_id: TalkId, origin: ScriptOrigin, meta: &TalkMeta) {
@@ -165,15 +167,15 @@ impl dola::cue::CueSink for InstallCueSink {
             }
             ScriptRequest::Url(url) => RawInstallRequest::Url(url),
         };
-        if let Err(err) = self.tx.send(request) {
-            warn!(
+        match self.tx.send(request) {
+            Err(Unsent::Closed(request)) => warn!(
                 event = "install_cue_send_failed",
-                request = ?err.0,
+                request = ?request,
                 "[InstallCueSink] インストールの要求を送り出せなかった（窓口が無い）"
-            );
-        } else if !self.readonly {
+            ),
             // 読み取りだけの走りでは窓口が断って記録するので、ここでは残さない。
-            record_command(&self.caller, name, &params);
+            Ok(()) if !self.readonly => record_command(&self.caller, name, &params),
+            Ok(()) | Err(Unsent::NoKey) => {}
         }
     }
 }

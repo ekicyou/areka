@@ -256,6 +256,8 @@ crates/areka-session/src/system_env/os/device.rs   # 機器の登録・一覧・
 
 ### 7.3 ロードマップの次と、直列の列
 
+> 今の形: `crate-tangle-interface` は着地済みで、待つ所は無い。
+
 - C55 の `keyframe-definition`・`choice-marker-styling`・`nicxlive-rs` とは重ならない。
 - **走っている `crate-tangle-interface`** は `areka-session`・`areka-ghost` を触り、続く `crate-tangle-tests-home`・`crate-tangle-src-folders` は置き場を動かす。本書のパスは、実装のときに古くなりうる。
 - 本 spec は「kanade の進行」の列にあり、`os-state-events` の後である。同じ列で名前の表に行を足すのは、`shiori-capability-notify`・`dressup-change-events`・`minute-hour-events`・`os-state-events`・`tasktray-balloon`・`surface-restore-event`・`overlap-offscreen-events`・`ghost-communicate` である。

@@ -1,19 +1,26 @@
 //! ツールチップの番: 止まりの機会 1 回を、答え待ち・開き待ち・表示と進めて消すまでの状態機械。
 //!
 //! 番はプロセスに 1 つ。文字の決め方（定義リスト、無ければゴーストの答え）・改行の読み方・避ける矩形・
-//! 消すきっかけもここが決める。出し消しは [`TooltipPort`] に頼み、答えも表示も待たない。
+//! 消すきっかけもここが決める。出し消しは [`TooltipOrder`] で頼み、答えも表示も待たない。
 
 use std::ptr::null_mut;
 use std::sync::Once;
+use std::sync::mpsc::{self, Receiver};
 
 use areka_actor::ReplyReceiver;
+use areka_interface::seat_closing::seat_leaving;
+use areka_interface::skin::SkinKind;
+use areka_interface::switch_in_flight::SwitchInFlight;
+use areka_interface::tooltip::{
+    TooltipAvailability, TooltipId, TooltipLines, TooltipOrder, TooltipProgress, TooltipRect,
+    TooltipReport, TooltipRequest,
+};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, ReferencedResourceQuery};
 use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
-use areka_runtime::session_hooks::SessionHooks;
-use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight};
+use areka_runtime::skin_switch::SkinSwitchInFlight;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
 use windows_core::w;
@@ -23,16 +30,31 @@ use wintf::ecs::{DPI, WindowHidden};
 use super::{Over, cursor_answer, window_origin};
 use crate::MouseWiring;
 use crate::bindings::{ERROR_FILE_NOT_FOUND, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use crate::tooltip_port::{
-    TooltipId, TooltipPort, TooltipProgress, TooltipReady, TooltipRect, TooltipRequest,
-};
+
+/// ツールチップの注文の受信端（NonSend・土台を持つ層が自分の登録で取り出す）。
+pub struct TooltipOrdersRx(pub Receiver<TooltipOrder>);
+
+/// 報告の受信端（NonSend）。
+struct TooltipReportsRx(Receiver<TooltipReport>);
+
+/// 注文と報告の線を作り、端を World へ据える（1 回）。
+pub(super) fn register(world: &mut World) {
+    let (orders, orders_rx) = mpsc::channel();
+    let (reports, reports_rx) = mpsc::channel();
+    world.insert_resource(TooltipLines { orders, reports });
+    world.insert_non_send(TooltipOrdersRx(orders_rx));
+    world.insert_non_send(TooltipReportsRx(reports_rx));
+}
 
 /// 今の番（プロセスに 1 つ・NonSend）。
 #[derive(Default)]
-struct TooltipTurns(Option<TooltipTurn>);
+struct TooltipTurns {
+    turn: Option<TooltipTurn>,
+    /// 最後に振った番号。
+    last_id: u64,
+}
 
 struct TooltipTurn {
-    port: TooltipPort,
     seat: GhostSeatId,
     window: Entity,
     scope: u32,
@@ -95,19 +117,35 @@ fn end_cause(seen: TurnSighting) -> Option<EndCause> {
     .find_map(|(met, cause)| met.then_some(cause))
 }
 
-fn turn_slot(world: &mut World) -> &mut Option<TooltipTurn> {
+fn turns(world: &mut World) -> &mut TooltipTurns {
     if !world.contains_non_send::<TooltipTurns>() {
         world.insert_non_send(TooltipTurns::default());
     }
-    &mut world.non_send_mut::<TooltipTurns>().into_inner().0
+    world.non_send_mut::<TooltipTurns>().into_inner()
+}
+
+fn turn_slot(world: &mut World) -> &mut Option<TooltipTurn> {
+    &mut turns(world).turn
+}
+
+/// 注文を 1 つ送る（印が在る World だけで呼ぶので、受け取る層は居る）。
+fn order(world: &World, order: TooltipOrder) {
+    // 受信端は World が持つので、送れないのは World が壊れるときだけ。
+    let _ = world.resource::<TooltipLines>().orders.send(order);
+}
+
+/// 前に読んだ後に届いた、その番号の最後の報告（無ければ `Opening`・ほかの番号の報告は読み捨てる）。
+fn progress(world: &World, id: TooltipId) -> TooltipProgress {
+    let reports = &world.non_send::<TooltipReportsRx>().0;
+    let last = reports.try_iter().filter(|r| r.id == id).last();
+    last.map_or(TooltipProgress::Opening, |r| r.progress)
 }
 
 /// 席がシェルかゴーストの切り替え・終わりの途中か。
 fn leaving(world: &World, seat: GhostSeatId) -> bool {
     in_seat_map::<SkinSwitchInFlight>(world, seat).is_some_and(|f| f.kind == SkinKind::Shell)
-        || world.get_resource::<SessionHooks>().is_some_and(|hooks| {
-            (hooks.ghost_switch_in_flight)(world, seat) || (hooks.seat_leaving)(world, seat)
-        })
+        || in_seat_map::<SwitchInFlight>(world, seat).is_some()
+        || seat_leaving(world, seat)
 }
 
 /// 止まりを送れた所から 1 回呼ぶ（`hit` と `region` は `OnMouseHover` に載せた値）。
@@ -126,18 +164,19 @@ pub(super) fn opportunity(
     if leaving(world, seat) {
         return refuse("leaving");
     }
-    let Some(port) = world.get_resource::<TooltipPort>().copied() else {
-        return refuse("unavailable");
-    };
-    match (port.ready)(world) {
-        TooltipReady::Ready => {}
-        TooltipReady::Starting => return refuse("starting"),
-        TooltipReady::Unavailable(_) => return refuse("unavailable"),
+    match world.get_resource::<TooltipAvailability>() {
+        Some(TooltipAvailability::Ready) => {}
+        Some(TooltipAvailability::Starting) => return refuse("starting"),
+        Some(TooltipAvailability::Unavailable(_)) => {
+            order(world, TooltipOrder::Declined);
+            return refuse("unavailable");
+        }
+        None => return refuse("unavailable"),
     }
     let defined = in_seat_map::<RuntimeWiring>(world, seat)
         .and_then(|w| w.shell_tooltips().by_name(scope, &region));
     let (source, step) = if let Some(entry) = defined {
-        let id = show(world, port, over, &entry.text);
+        let id = show(world, over, &entry.text);
         (TextSource::Definition, TurnStep::Opening(id))
     } else if let Some(answer) = ask(world, seat, scope, hit, &region) {
         (TextSource::None, TurnStep::Asking(answer))
@@ -145,7 +184,6 @@ pub(super) fn opportunity(
         return refuse("not_sent");
     };
     *turn_slot(world) = Some(TooltipTurn {
-        port,
         seat,
         window: over.window,
         scope,
@@ -231,12 +269,12 @@ fn proceed(
                 }
             };
             turn.source = TextSource::Shiori;
-            turn.step = TurnStep::Opening(show(world, turn.port, over, &text));
+            turn.step = TurnStep::Opening(show(world, over, &text));
             Some(turn)
         }
         // きっかけより先に結果を読む（後にすると、出たものを出なかったと記録し、失敗の警告を落とす）。
         &TurnStep::Opening(id) => {
-            match (turn.port.progress)(world, id) {
+            match progress(world, id) {
                 TooltipProgress::Opening => {
                     let Err(cause) = now else {
                         return Some(turn);
@@ -269,7 +307,7 @@ fn proceed(
                 turn.hide(world, id, cause);
                 return None;
             }
-            match (turn.port.progress)(world, id) {
+            match progress(world, id) {
                 TooltipProgress::Opening | TooltipProgress::Shown => return Some(turn),
                 TooltipProgress::Closed => turn.log_hidden(EndCause::Dismissed),
                 TooltipProgress::Failed(reason) => turn.warn_show_failed(&reason),
@@ -308,7 +346,7 @@ fn ask(
 }
 
 /// 今のカーソルの点で出す。
-fn show(world: &mut World, port: TooltipPort, over: &Over, raw: &str) -> TooltipId {
+fn show(world: &mut World, over: &Over, raw: &str) -> TooltipId {
     let origin = window_origin(world, over.window);
     let at = (
         (origin.0 + over.client.0) as i32,
@@ -325,7 +363,11 @@ fn show(world: &mut World, port: TooltipPort, over: &Over, raw: &str) -> Tooltip
         at,
         avoid: cursor_box(at, extent_or_standard(size, dpi)),
     };
-    (port.show)(world, request)
+    let turns = turns(world);
+    turns.last_id += 1;
+    let id = TooltipId(turns.last_id);
+    order(world, TooltipOrder::Show { id, request });
+    id
 }
 
 /// OS の標準の形が画面に出る大きさ。`base` は設定の「カーソルの大きさ」（96 DPI のピクセル・標準は 32）で、
@@ -378,8 +420,8 @@ fn extent_or_standard(size: u32, dpi: u32) -> i32 {
 }
 
 impl TooltipTurn {
-    fn hide(&self, world: &mut World, id: TooltipId, cause: EndCause) {
-        (self.port.hide)(world, id);
+    fn hide(&self, world: &World, id: TooltipId, cause: EndCause) {
+        order(world, TooltipOrder::Hide { id });
         self.log_hidden(cause);
     }
 

@@ -1,3 +1,4 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -11,9 +12,10 @@ use super::*;
 use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_swap::{enter_for_test, hold_for_test, install};
-use crate::ghost_switch::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 use crate::seat_arrival::ArrivalPending;
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::switch_in_flight::{PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget};
 
 fn face(sakura: &str, name: &str, shell: &str) -> GhostFace {
     GhostFace {
@@ -164,7 +166,7 @@ fn switching(seat: GhostSeatId) -> (GhostSeatId, SwitchInFlight) {
             },
             stage: SwitchStage::SendOff,
             boot_event: None,
-            copy: crate::switch_copy::SwitchCopy::None,
+            copy: areka_interface::switch_in_flight::SwitchCopy::None,
         },
     )
 }
@@ -214,9 +216,7 @@ fn recipients_leave_out_closing_switching_and_call_booting_seats() {
 #[test]
 fn recipients_leave_out_a_seat_without_a_session() {
     let (mut world, seats) = world_with(&["A", "B"]);
-    world
-        .non_send_mut::<crate::ghost_session::GhostSeats>()
-        .take(seats[0].id);
+    take_seat_session_for_test(&mut world, seats[0].id);
     assert_eq!(recipients(&world, &[]), vec![seats[1].id]);
 }
 

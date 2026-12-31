@@ -18,15 +18,13 @@ pub mod char_watch;
 pub mod choice_drain;
 pub mod click;
 mod drag;
-pub mod hold;
-pub mod hooks;
 mod hover_region;
+pub mod input_slot;
 mod release_inside;
 pub mod seat_route;
 pub mod shell_box;
 pub mod shell_box_handler;
 pub(crate) mod throttle;
-pub mod tooltip_port;
 pub mod user_break;
 pub mod user_response;
 mod wheel;
@@ -36,6 +34,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use areka_emo_present::EmoPresenter;
+use areka_interface::exit::ExitOrigin;
 use areka_kanade::{ClickButton, CloseReason, KanadeMsg, MouseButton, MouseEventKind, MouseInput};
 use bevy_ecs::prelude::*;
 use wintf::ecs::drag::{OnDragEnd, OnDragStart};
@@ -44,8 +43,10 @@ use wintf::ecs::pointer::{DoubleClick, OnPointerMoved, OnPointerPressed, Phase, 
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
 use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
+use areka_runtime::app_exit::quit_app;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
+use areka_runtime::hold;
 use throttle::{MouseMoveThrottle, plan_mouse_move};
 
 /// UI スレッド所有のマウス入力配信資源（NonSend）。
@@ -56,7 +57,7 @@ use throttle::{MouseMoveThrottle, plan_mouse_move};
 /// UI スレッド所有ゆえ NonSend 1 個に束ねる（`RuntimeWiring` 前例と同型・順序依存なし self-gating）。
 ///
 /// 送出ヘルパを呼ぶのはこの crate のハンドラ（移動・押下・解放・ドラッグ）と見張りの系（`char_watch`）。
-/// `wire_mouse_input` が World へ挿入する（本体がゴーストの起動に成功するごとに呼ぶ）。
+/// `wire_mouse_input` が World へ挿入する（areka-session がゴーストの起動に成功するごとに呼ぶ）。
 ///
 /// crate の外の本番のコードが呼ぶ操作は 4 つである: メニュー側が使う右ダブルクリックの預かりの取り出しと送出
 /// （`take_pending_right_double_click`／`send_pending_right_double_click`・[`PendingDoubleClick`] の
@@ -384,13 +385,13 @@ impl MouseWiring {
     }
 }
 
-/// ゴーストの起動に成功するごとに本体が呼ぶ（状態の載せ替え＝n 回・系は登録しない）。
+/// ゴーストの起動に成功するごとに areka-session が呼ぶ（状態の載せ替え＝n 回・系は登録しない）。
 ///
 /// kanade Sender クローンで `MouseWiring`（`RegionSource::Presenter`）を作り、席を据えるまで預ける
 /// （[`seat_route::bind_pending_input`] が席の表へ移す）。
 /// self-gating＝窓 spawn と挿入の順序に依存しない（click-through 登録と同型）。
 ///
-/// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
+/// 実行系の起動（`areka_session::runtime_boot::boot_runtime`）が成功した後に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
 /// 窓の席の `RuntimeWiring`（`put_session` が席の表へ据える）の presenter で解く（席に結線が無ければ
 /// `resolve_region` が region None へ正常縮退する）。
 ///
@@ -549,8 +550,7 @@ pub fn on_char_pointer_moved(
 /// キャラ窓のポインタ押下ハンドラ（Bubble のみ処理）。
 ///
 /// - **Ctrl+左ダブルクリック（結線前）／Ctrl+Shift+左ダブルクリック → 強制退避**:
-///   本体の終了の統合操作（出所 `Escape`）を [`InputHooks`](hooks::InputHooks)
-///   経由で呼び、全窓を閉じて終了を指示し、`run()` 復帰→main
+///   終了の統合操作（出所 `Escape`）を呼び、全窓を閉じて終了を指示し、`run()` 復帰→main
 ///   shutdown→`ForceQuit` 系列へ委ねる。起動に失敗した・固まったゴーストから抜ける口として残す。true。
 /// - **Ctrl+左ダブルクリック（結線済み・Shift 非押下）→ Ctrl は無視する**:
 ///   終了指示は送らない。下の「左ダブルクリック（Ctrl なし）」とまったく同じに扱う。
@@ -594,7 +594,7 @@ pub fn on_char_pointer_pressed(
             shift = state.shift_down,
             "Ctrl+左ダブルクリック（強制退避）: 全ゴースト窓を閉じる"
         );
-        hooks::escape(world);
+        quit_app(world, ExitOrigin::Escape);
         return true;
     }
 

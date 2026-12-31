@@ -7,13 +7,13 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::stop_tests::{alive, boot_pair, booted, finish, ghost, memory, pump, rig, seats};
 use super::*;
-use crate::app_exit::FirstExit;
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_switch::{
-    GhostSpec, SwitchRequest, SwitchStage, SwitchVerdict, WelcomeAttempt, request_ghost_switch,
-    switch_in_flight,
+    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
 };
 use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig, standard_script};
+use areka_interface::exit::FirstExit;
+use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 fn count(events: &[CapturedEvent], name: &str) -> usize {
     events

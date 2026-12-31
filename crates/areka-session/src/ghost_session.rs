@@ -7,10 +7,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 
-use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
-use areka_parsers::package::GhostNames;
+use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_locator::boot_locator;
 use bevy_ecs::schedule::Schedules;
@@ -18,12 +17,16 @@ use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender, WintfTaskPool};
 
-use crate::app_exit::{self, WindowsClosed};
-use crate::body_systems::BodySystems;
-use crate::boot_config::{ConfigInputs, ghost_boot_options, is_benign_boot_error};
-use crate::boot_resolve::{BalloonDecision, GhostDecision};
+use crate::app_exit;
+use crate::boot_config::{ghost_boot_options, is_benign_boot_error};
 use crate::readme;
 use crate::runtime_boot::CueSinkSources;
+use areka_interface::boot_context::{BootContext, ModulePolicy};
+use areka_interface::layer_notice::{LayerNotice, tell};
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::{BalloonDecision, GhostDecision};
+use areka_interface::seat_ghost::SeatGhost;
+use areka_runtime::app_exit::WindowsClosed;
 
 #[path = "ghost_session_balloon_props.rs"]
 mod ghost_session_balloon_props;
@@ -47,8 +50,7 @@ mod handle;
 #[path = "ghost_seats.rs"]
 pub mod ghost_seats;
 pub use ghost_seats::{
-    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_running,
-    seat_session, unseat,
+    GhostSeatOrigin, GhostSeats, seat_current, seat_running, seat_session, unseat,
 };
 
 /// 系の登録をプロセスに 1 回・1 か所から行う。
@@ -59,13 +61,12 @@ pub use ghost_seats::{
 /// 結線が無ければ無操作で戻る。バルーンの離脱の系だけは窓の席に `BalloonWiring` が無いと
 /// `warn!(input_seat_unresolved)` の枝を持つが、LogSink の起動のバルーン窓は
 /// `HitTest::none()` のままで `PointerLeave` が立たず、そこへは届かない。
-pub fn register_systems(world: &mut World, body: BodySystems) {
-    crate::hooks::install(world);
+pub fn register_systems(world: &mut World) {
     ghost_seats::install(world);
     crate::ghost_swap::install(world);
-    crate::app_exit::install_input_hooks(world);
-    world.insert_resource(body);
     areka_runtime::register_frame_system(world);
+    areka_input::seat_route::register_notice_receiver(world);
+    crate::session_notices::register_notice_receiver(world);
     crate::ghost_quit::register_ghost_quit_phase(world);
     // 記憶を書けない失敗の受け口と汲み出し（プロセスに 1 回）。
     crate::write_failure::install(world);
@@ -76,13 +77,12 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::reload::register(world);
     crate::ghost_call_progress::register(world);
     areka_input::user_break::register_user_break_drain(world);
-    (body.menu_poll)(world);
     areka_input::balloon::register_balloon_leave_system(world);
     areka_input::shell_box_handler::register_box_leave_system(world);
     areka_input::choice_drain::register_choice_drain(world);
     areka_input::char_watch::register_char_watch(world);
     areka_input::balloon_wheel::register_balloon_wheel(world);
-    (body.after_input)(world);
+    areka_input::input_slot::register_input_slots(world);
 
     world.resource_mut::<Schedules>().add_systems(
         FrameFinalize,
@@ -101,7 +101,7 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
 /// 起動窓の準備が descript から**1 度だけ**読み取った値のうち、呼び手（`main`）が下流へ
 /// 配るもの。
 ///
-/// どれも `wire_runtime` へ渡る搬送値で、[`prepare_ghost_windows`] 自身は解釈しない。1 つの型に
+/// どれも起動の結線（`areka_runtime::prepare_runtime` と `finish`）へ渡る搬送値で、[`prepare_ghost_windows`] 自身は解釈しない。1 つの型に
 /// まとめるのは、同じ 1 度の読取から来た出所を型で示すため（別々に読み直すと、配置と重なりが
 /// 違う宣言を見うる）。
 #[derive(Clone)]
@@ -136,9 +136,7 @@ fn take_boot_shell(world: &mut World, ghost_root: &Path) -> Option<String> {
     {
         Some(shell) => shell,
         None => crate::boot_resolve::decide_boot_shell(
-            world
-                .get_resource::<crate::boot_config::BootContext>()
-                .map(|ctx| &ctx.roots),
+            world.get_resource::<BootContext>().map(|ctx| &ctx.roots),
             ghost_root,
         ),
     }
@@ -217,7 +215,7 @@ fn prepare_with_shell(
         found
     });
     let roots = world
-        .get_resource::<crate::boot_config::BootContext>()
+        .get_resource::<BootContext>()
         .map(|ctx| ctx.roots.clone());
     let shell =
         running.or_else(|| crate::boot_resolve::decide_boot_shell(roots.as_ref(), &cfg.ghost_root));
@@ -299,7 +297,8 @@ fn prepare_with_shell(
         );
         // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
         attach_window_receivers(world, seat);
-        crate::ghost_swap::windows::sync_seat(world, seat);
+        areka_runtime::seat_hidden::sync_seat_windows(world, seat);
+        tell(world, LayerNotice::SeatWindowsChanged { seat });
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
             seat = %seat,
@@ -322,17 +321,13 @@ fn prepare_with_shell(
     })
 }
 
-/// 席の窓へ受け手（キャラ窓のポインタ・メニューの解放・バルーン窓のポインタ・投げ込み・位置初期化の
-/// 近道）を付ける。どれも席の今の窓へ付け直すだけなので、既に付いた窓へ重ねて呼んでも害が無い。
+/// 席の窓へ入力の受け手（キャラ窓のポインタ・バルーン窓のポインタ）を付ける。席の今の窓へ付け直すだけなので、
+/// 既に付いた窓へ重ねて呼んでも害が無い。
 ///
-/// メニューの解放の受け手は本体の `menu::attach_release_handlers`、投げ込みと近道は本体の
-/// `file_drop::attach_file_drop_receivers`・`menu::shortcut::attach_shortcut_receivers`。
-/// 起動の閉包は `app.run()` の中＝`menu::wire_menu` より後で動き、結線の無い起動では解放を無視するだけ。
+/// 本体の受け手（メニューの解放・投げ込み・位置初期化の近道）は、本体が `SeatWindowsChanged` を受けて付ける。
 pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
     areka_input::attach_char_pointer_handlers(world, seat);
-    (BodySystems::of(world).after_char_pointer)(world, seat);
     areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
-    (BodySystems::of(world).after_balloon_pointer)(world, seat);
 }
 
 /// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
@@ -408,72 +403,99 @@ pub struct GhostBootInputs {
     /// fallback（`LogSink`）の起動が使う 32bit SHIORI helper のパス。
     pub helper_dir: PathBuf,
     /// SHIORI の読み方の指定（結線ありの起動・倒れ先の両方がこの値で SHIORI を決める）。
-    pub modules: crate::boot_request::ModulePolicy,
+    pub modules: ModulePolicy,
 }
 
-impl GhostBootInputs {
-    /// 本番の値: SHIORI は `shiori_wiring_for(modules, …)`（読むなら `Helper { helper_dir }`）・時計は `Real` 既定・
-    /// 根は構成入力のもの・起動の由来と記憶の置き場は呼び手が渡したもの（本番は起動の文脈の置き場・
-    /// テストは本物の環境で置き場を決めない）。
-    pub fn production(
-        cfg: &ConfigInputs,
-        helper_dir: PathBuf,
-        boot_origin: BootOrigin,
-        app_profile_dir: Option<PathBuf>,
-        modules: crate::boot_request::ModulePolicy,
-    ) -> Self {
-        Self {
-            wiring: areka_runtime::RuntimeInputs {
-                ghost_root: cfg.ghost_root.clone(),
-                balloon_root: cfg.balloon_root.clone(),
-                shiori: crate::boot_config::shiori_wiring_for(modules, helper_dir.clone()),
-                ticker: areka_ghost::TickerMode::Real(Default::default()),
-                app_profile_dir,
-                boot_origin,
-                roots: None,
-            },
-            helper_dir,
-            modules,
+/// テストが起動入力の組み立てを差し替える閉包。
+#[cfg(any(test, feature = "test-support"))]
+pub type ReplacedMake = dyn Fn(&ConfigInputs, BootOrigin, ModulePolicy) -> GhostBootInputs;
+
+/// 起動入力の組み方（World の NonSend・プロセスに 1 つ・本体が据える）。
+///
+/// helper のパス・記憶の置き場・SHIORI の読み方の指定はここに持たず、[`boot_inputs`] が
+/// 起動の文脈（`BootContext`）から読む。
+pub enum GhostBootInputsSource {
+    Production,
+    /// テストの差し替え（根のフォルダごとに偽の SHIORI を返す）。
+    #[cfg(any(test, feature = "test-support"))]
+    Replaced(Box<ReplacedMake>),
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl GhostBootInputsSource {
+    /// 据えてある差し替えの閉包を取り出す（別の差し替えで包むため）。
+    pub fn into_replaced(self) -> Box<ReplacedMake> {
+        match self {
+            Self::Replaced(make) => make,
+            Self::Production => panic!("差し替えが据わっていない"),
         }
     }
 }
 
-/// 起動入力の作り口（World の NonSend・プロセスに 1 つ）: 構成入力と起動の由来から
-/// [`GhostBootInputs`] を組む。切替が相手のゴーストを起こすときに使う（`ShioriWiring::Custom` は
-/// 写せないので、作り口ごと World に置く）。本番は
-/// [`GhostBootInputs::production`] を helper のパスで閉じたもの、
-/// テストは根のフォルダごとに偽の SHIORI を返すものを据える。
-pub struct GhostBootInputsSource(pub Box<dyn Fn(&ConfigInputs, BootOrigin) -> GhostBootInputs>);
+/// 据えてある組み方（[`GhostBootInputsSource`]）と起動の文脈から起動入力を組む（初回・2 体目以降・切替・
+/// 組み直しのどれもここを通る）。
+///
+/// # Panics
+/// 組み方が据わっていないとき。本番の組み方で起動の文脈が無いとき。
+pub fn boot_inputs(world: &World, cfg: &ConfigInputs, boot_origin: BootOrigin) -> GhostBootInputs {
+    match world.non_send::<GhostBootInputsSource>() {
+        GhostBootInputsSource::Production => {
+            let ctx = world.resource::<BootContext>();
+            GhostBootInputs {
+                wiring: areka_runtime::RuntimeInputs {
+                    ghost_root: cfg.ghost_root.clone(),
+                    balloon_root: cfg.balloon_root.clone(),
+                    shiori: crate::boot_config::shiori_wiring_for(
+                        ctx.modules,
+                        ctx.helper_dir.clone(),
+                    ),
+                    ticker: areka_ghost::TickerMode::Real(Default::default()),
+                    app_profile_dir: Some(ctx.app_profile_dir.clone()),
+                    boot_origin,
+                    roots: None,
+                },
+                helper_dir: ctx.helper_dir.clone(),
+                modules: ctx.modules,
+            }
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        GhostBootInputsSource::Replaced(make) => {
+            // 足場は最初の 1 体を、起動の文脈を据える前に組む。
+            let modules = world
+                .get_resource::<BootContext>()
+                .map(|ctx| ctx.modules)
+                .unwrap_or_default();
+            make(cfg, boot_origin, modules)
+        }
+    }
+}
 
-/// 結線ありの起動が成立しなかった（理由は `wire_runtime` が `warn!`／`error!` で記録済み）。
+/// 結線ありの起動が成立しなかった（理由は `prepare_runtime` か `boot_runtime` が `warn!`／`error!` で記録済み）。
 #[derive(Debug, thiserror::Error)]
 #[error("ゴーストの起動の結線が成立しなかった")]
 pub struct BootWiringFailed;
 
-/// 1 体のゴーストの 3 ハンドル（ゴースト実行系・seriko・loop ticker）。
+/// 席に据えていない 1 体のゴースト（起こした直後・席から取り出した後）。
+///
+/// 席に据えると 2 つの値は別々の席の表へ分かれ、席から取り出すと 1 つに戻る。
 ///
 /// **落としても何も起きない。降ろすのは必ず [`GhostSession::shutdown`] を呼ぶこと**
 /// （`Drop` は終了の理由を持てないので実装しない）。
 pub struct GhostSession {
-    ghost: Option<areka_ghost::GhostRuntime>,
+    /// 席のゴーストの値（実行系・kanade と seriko の送り手・根）。seriko の送り手は、降ろす最初の段で落とす。
+    pub ghost: SeatGhost,
+    pub seated: SeatedSession,
+}
+
+/// セッションのうち、席のゴーストの値を除いた残り。席に据えている間は [`GhostSeats`] に在る。
+pub struct SeatedSession {
     pub seriko: Option<areka_actor::ActorHandle>,
     pub loop_ticker: Option<mpsc::Sender<areka_ghost::ticker::TickerMsg>>,
-    /// seriko の送り手の複製（シェル・バルーンの差し替えを seriko へ頼む口）。結線ありの腕だけが
-    /// 持ち、テスト用の組み立てと LogSink の腕は `None`。降ろす最初の段で落とす。
-    seriko_sink: Option<areka_seriko::SerikoSink>,
     /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む）。
     /// 結線ありの腕だけが持つ。束にも seriko の送り手が載るので、降ろす最初の段で落とす。
     sinks: Option<CueSinkSources>,
-    /// kanade への送出端の写し（実行系が無ければ `None`）。実行系から毎回引かずに持つのは、
-    /// テストが実行系を起こさずに送出端だけを差せるようにするため（[`GhostSession::for_test`]）。
-    kanade: Option<Sender<KanadeMsg>>,
     /// 起動ごとの kanade の知らせ（止まった・落ち着いた・切り替えの取り消し）の受信端。
     notices: Receiver<KanadeNotice>,
-    /// 起こしたゴーストの根（`ghost/<フォルダ名>`・起動の結線の入力のもの）。
-    ghost_dir: PathBuf,
-    /// テスト用の記憶の書き手（実行系を起こさずに差し替えの後始末の記憶を観測する）。
-    #[cfg(any(test, feature = "test-support"))]
-    memory_publisher_for_test: Option<areka_sylphya::SylphyaPublisher>,
     /// 窓への結線が成立せず LogSink の起動へ倒れた単位か（倒れた先の成否を問わない・生涯で不変）。
     /// 結線ありの腕・切替の経路・テスト用の組み立ては偽。
     logsink_fallback: bool,
@@ -503,7 +525,7 @@ pub fn boot_ghost(
         modules,
     } = inputs;
     // fallback の腕が使う根と App スコープの置き場（結線の入力は `boot_wired` へ move するので先に写す）。
-    // 置き場は本番では `GhostBootInputs::production` へ渡る起動の文脈の置き場。テストは土台の置き場か `None`。
+    // 置き場は本番では起動の文脈の置き場。テストは土台の置き場か `None`。
     let ghost_root = wiring.ghost_root.clone();
     let app_profile_dir = wiring.app_profile_dir.clone();
     // 起動のシェルは結線ありの腕と倒れ先で同じ値を使う（取り出すのはここの 1 回だけ）。
@@ -551,7 +573,7 @@ pub fn boot_ghost(
             // 倒れ先は席を知らないので、記憶の送り口は席を据える所が結ぶ。起動成功時の記憶の書き込みは
             // wired 経路と同じ 1 か所で行う。
             crate::boot_seam::on_boot_ok(world, None, target.origin, &runtime, ghost, balloon);
-            Some(runtime)
+            Some((runtime, crate::runtime_boot::mint_boot_key()))
         }
         Err(err) => {
             if is_benign_boot_error(&err) {
@@ -577,19 +599,16 @@ pub fn boot_ghost(
     // フォールバック経路に seriko アクター・loop ticker はない（実 sink 結線が成立していない）。
     // 倒れたことは倒れた先の成否によらず単位に残す（印の判定の材料）。
     GhostSession {
-        kanade: runtime.as_ref().map(|r| r.kanade().clone()),
-        notices,
-        ghost: runtime,
-        seriko: None,
-        loop_ticker: None,
-        seriko_sink: None,
-        sinks: None,
-        ghost_dir: ghost_root,
-        logsink_fallback: true,
-        compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
-        runtime_wiring: None,
-        #[cfg(any(test, feature = "test-support"))]
-        memory_publisher_for_test: None,
+        ghost: SeatGhost::new(runtime, None, ghost_root),
+        seated: SeatedSession {
+            notices,
+            seriko: None,
+            loop_ticker: None,
+            sinks: None,
+            logsink_fallback: true,
+            compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
+            runtime_wiring: None,
+        },
     }
 }
 
@@ -664,10 +683,10 @@ impl BootTarget {
     };
 }
 
-/// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば
+/// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`prepare_runtime` → `boot_runtime` → `finish`）を試み、成立すれば
 /// 窓ごとの状態（マウス・メニュー・記憶・バルーンの選択・選択肢の送り）を新品で作って（入力の結線は
 /// `PendingSeatInput` に預け、席を据えるとき `bind_pending_input` が席の表へ移す）[`GhostSession`] を返す。成立しなければ `Err(BootWiringFailed)`
-/// （理由は `wire_runtime` が記録済み）で、World の状態には触れない。`shell` は入口が
+/// （理由は失敗した側が記録済み）で、World の状態には触れない。`shell` は入口が
 /// 取り出した起動のシェル（[`take_boot_shell`]）で、結線へそのまま渡す。
 fn boot_wired(
     world: &mut World,
@@ -680,54 +699,47 @@ fn boot_wired(
 ) -> Result<GhostSession, BootWiringFailed> {
     // 表示も、窓の大きさの測りと同じ根の並びで合成シェルの相手を探す。
     wiring.roots = world
-        .get_resource::<crate::boot_config::BootContext>()
+        .get_resource::<BootContext>()
         .map(|ctx| ctx.roots.clone());
     let ghost_dir = wiring.ghost_root.clone();
     let (kanade_stop, notices) = mpsc::channel();
 
     // UI 基盤・起動窓の後で、完成済み 5 トラック（seriko／sakura／emo-present／emo-text／actor）を束ねる
-    // 実 sink 結線を試みる。`wired=true` なら ghost／seriko ハンドルを終了処理へ運ぶ。
-    let outcome = areka_runtime::wire_runtime(
-        world,
-        wiring,
+    // 実 sink 結線を試みる。成立したら ghost／seriko ハンドルを終了処理へ運ぶ。
+    let prepared = areka_runtime::prepare_runtime(
+        &wiring,
         &descript.scopes,
         descript.author_dpi,
-        descript.zorder_raw.as_deref(),
-        kanade_stop,
         shell,
         &descript.default_surfaces,
-        crate::runtime_boot::boot_runtime,
-    );
-    if !outcome.wired {
-        return Err(BootWiringFailed);
-    }
+    )
+    .ok_or(BootWiringFailed)?;
+    // 停止通知の送出端を渡すことで、終了挨拶を再生し終えてから窓が閉じる。
+    let (runtime, boot) =
+        crate::runtime_boot::boot_runtime(world, wiring, prepared.sources(), kanade_stop, shell)
+            .map_err(|_| BootWiringFailed)?;
+    let outcome = prepared.finish(descript.zorder_raw.as_deref());
     // 切り替えの間、席はまだ前のゴーストの名を持つので、起こした実行系の名で記録する。
     tracing::info!(
         seat = target.seat.map(GhostSeatId::get),
-        ghost = outcome
-            .ghost
-            .as_ref()
-            .and_then(|r| r.mount().names.name.as_deref())
-            .unwrap_or(""),
+        ghost = runtime.mount().names.name.as_deref().unwrap_or(""),
         "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
     );
-    // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
+    // 実行系に結びつく窓側の結線（マウス・結線の知らせ・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
-    if let Some(runtime) = outcome.ghost.as_ref() {
-        let tables = outcome
-            .wiring
-            .as_ref()
-            .map(areka_runtime::frame::RuntimeWiring::property_tables);
-        ghost_session_runtime::rewire_runtime_consumers(
-            world,
-            target.seat,
-            target.origin,
-            runtime,
-            ghost,
-            balloon,
-            tables,
-        );
-    }
+    let tables = outcome
+        .wiring
+        .as_ref()
+        .map(areka_runtime::frame::RuntimeWiring::property_tables);
+    ghost_session_runtime::rewire_runtime_consumers(
+        world,
+        target.seat,
+        target.origin,
+        (&runtime, boot),
+        ghost,
+        balloon,
+        tables,
+    );
     // バルーン選択肢対話配線: mpsc チャネル生成＋`BalloonWiring`／`ChoiceSelectionInbox` を預け、席を据えるとき
     // `bind_pending_input` が席の表へ移して席の `BalloonHover`／`ShellBoxHover` を空で置く。離脱の系の登録は [`register_systems`]、
     // ハンドラ装着は [`prepare_ghost_windows`] が組む閉包の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
@@ -735,19 +747,16 @@ fn boot_wired(
     // （`wire_mouse_input` と同じ gating）。
     areka_input::balloon::wire_balloon_choice(world);
     Ok(GhostSession {
-        kanade: outcome.ghost.as_ref().map(|r| r.kanade().clone()),
-        notices,
-        ghost: outcome.ghost,
-        seriko: outcome.seriko,
-        loop_ticker: outcome.loop_ticker,
-        seriko_sink: outcome.seriko_sink,
-        sinks: outcome.sources,
-        ghost_dir,
-        logsink_fallback: false,
-        compose_mode: outcome.compose_mode,
-        runtime_wiring: outcome.wiring,
-        #[cfg(any(test, feature = "test-support"))]
-        memory_publisher_for_test: None,
+        ghost: SeatGhost::new(Some((runtime, boot)), outcome.seriko_sink, ghost_dir),
+        seated: SeatedSession {
+            notices,
+            seriko: outcome.seriko,
+            loop_ticker: outcome.loop_ticker,
+            sinks: outcome.sources,
+            logsink_fallback: false,
+            compose_mode: outcome.compose_mode,
+            runtime_wiring: outcome.wiring,
+        },
     })
 }
 

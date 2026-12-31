@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use areka_interface::exit::ExitOrigin;
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, forget_seat};
-use areka_session::app_exit::ExitOrigin;
-use areka_session::boot_config::{ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use temp_path_kit::TempPath;
 
 use super::*;

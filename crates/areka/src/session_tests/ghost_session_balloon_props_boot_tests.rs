@@ -49,7 +49,7 @@ fn name_in(table: &BalloonPropsTable) -> Option<String> {
 /// 配線の取り出し口の表へ書いた値を束の表が読み、SHIORI だけの読み直しの後も同じ表のまま。
 ///
 /// # 非空虚性
-/// `wire_runtime` が配線と束へ別々の表を渡すと、束の読みが値なしで赤。
+/// `PreparedRuntime::finish` が配線へ束と別の表を渡すと、束の読みが値なしで赤。
 #[test]
 fn wiring_and_sink_sources_share_one_table_across_shiori_reload() {
     let mut rig = booted_rig(ghost_a("\\0A\\e", None));

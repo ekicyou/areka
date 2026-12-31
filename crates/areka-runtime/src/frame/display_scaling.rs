@@ -13,6 +13,7 @@ use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{
     DEFAULT_AUTHOR_DPI, DisplayZoom, EmoPresenter, ScalePolicy, ScaleRatio, TargetId, derive_scale,
 };
+use areka_interface::skin::SkinKind;
 use areka_placement::descript_window_keys::BalloonSyncScale;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::{DisplayScaling, StandardSizes, seat_display_scaling};
@@ -30,7 +31,6 @@ use super::rescale::{RescaleWindow, rescale_windows};
 use super::{RuntimeWiring, balloon_target, shell_target};
 use crate::scaling_write::ScalingChange;
 use crate::scope_scale::percent_text;
-use crate::skin_switch::SkinKind;
 use crate::switch_assets::SwapNatives;
 use crate::target_map::{target_scope, window_scope};
 

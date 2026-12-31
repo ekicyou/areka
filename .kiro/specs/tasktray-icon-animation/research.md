@@ -274,6 +274,8 @@
 
 ### 13.1 新しく分かったこと
 
+> 今の形: 席の名前を入れ直すのは `areka-interface` の `SeatGhost::set_names` である。
+
 | 分かったこと | 出どころ | 設計への影響 |
 |---|---|---|
 | `LoadImage` は、`.ico` の中の 1 枚を `LookupIconIdFromDirectoryEx` と同じ決まりで選ぶ | [About Icons](https://learn.microsoft.com/windows/win32/menurc/about-icons#icon-creation) | ANI の 1 枚の選び方を自分で書かず、この関数に任せる。M6 が外れる見込みが下がる。`areka-reactor` の束縛には無いので足す |
