@@ -52,13 +52,13 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
                                                    wintf ─┘                 └─ wintf
 ```
 
-- `areka-emo-compose` から `dola` への依存は `keyframe-definition` が足す。この設計は、そこへ `DolaRuntime` と頼みの型の利用を足すだけである。
+- `areka-emo-compose` から `dola` への依存は在る（`keyframe-definition` が足した）。この設計は、そこへ `DolaRuntime` と頼みの型の利用を足すだけである。
 - `motion/` の中の向きは `issue → playback → layer → place → span → margin → ledger`。左の物だけを使える。
 - `motion/` は時計を読まない。時刻・種・1em・見えているかは引数で受ける。
 - `areka-emo-present` は dola に依存しないままにする。
 - `areka-runtime` の `frame/switch.rs`・`scope_add.rs`・`attach.rs` は変えない（台帳を捨てる所を置かない。理由は「主な決め」の 5）。
-- 前提: `keyframe-definition` のコードが `main` に在ること。型の名前は、着地したコードで読み直す。
-- `text-reveal-keyframe` と分け合う物: 値 1 つを重ねる関数 `stack`（`areka-emo-compose/src/keyframe/stack.rs`）。先に着いた方が、同 spec の設計の形のまま作る。
+- 前提: `keyframe-definition` のコードは `main` に在り、使う型の名前と形はこの設計と同じである。`AppliedKeyframe` の中身は `def()` と `options()` で読む。
+- `text-reveal-keyframe` と分け合う物: 値 1 つを重ねる関数 `stack`（`areka-emo-compose/src/keyframe/stack.rs`）。この spec が先に着くので、同 spec の設計の形のまま、この spec が作る。
 
 ### Revalidation Triggers
 
@@ -125,7 +125,7 @@ graph TB
 | 2 | 相の置き場 | `osuwari_follow::publish_beside` の後、`run_text_scale_phase` の直前 | 表示の指令・差し替え・倍率・1em がこのフレームの値に決まった後で、箱の同期より前 | 取り出しの直後（時間つきの窓が同じ絵を出し直すと、値を 2 度求める） |
 | 3 | dola の使い方 | 動き 1 つに、同じ種の `DolaRuntime` を 1〜2 個。長さは（px, em, 割合）の成分のまま渡す | 見えている動きだけを刻める。基準が替わっても、相手ごとに違っても、再生し直さない | 1 つの実行系に全部入れる案（見えない動きが起こし続け、無作為の間が 2 つの変数で揃わない）。1em が替わるたびに作り直す案 |
 | 4 | A→B→A | 取り出しの相で、畳む前の列から数える | 指令の型を変えず、直すのは 1 か所 | seriko が番号を載せる案（テストを含めて 100 ファイルほど直す） |
-| 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（988 行）を触らない。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
+| 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、定義の身元の `SetId` が別の読み込みと混ざらない。切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（988 行）を触らない。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
 | 6 | 余白の細かさ | サーフェスごとに「動いた絵を囲む矩形」を値の範囲から求め、外形からはみ出す幅の最大を採る | 要件 12.1・12.2。着せ替えの組み合わせは試さず、起こりうる絵を全部足す | 時刻を刻んで全部の姿を試す案（周期の違う動きの重なりを数え落とす） |
 | 7 | dola の直し | 点の間の値が変わらない区間（同じ値の 2 点・`steps()`・`linear()` の平らな所）の終わりを `At` で答える | 要件 13.1・13.8・決定 18 | `step-end` だけに絞る案（`steps(4)` の段の間も値は変わらないので、要件 13.1 に反する） |
 | 8 | `text-reveal-keyframe` の `KeyframeTrack`（経過だけから値を求める dola の口）を使うか | 使わない。重ねる関数 `stack` だけを分け合う | `KeyframeTrack` は、2 回以上回る動きの無作為の間を拒む（経過だけから決まらないため）。この spec では、揺れの間も分け合う動きの間も無作為で書ける（要件 1.2・9.4）。次に起きる時刻も答えない（要件 13.1・13.2）。式は dola の中で 1 つのままである。同 spec が 1 回の中の段階を求める関数を切り出し、2 つの口が同じ関数と `PointTrack` を呼ぶ | 無作為の間が在る動きだけ `DolaRuntime` にする案（再生の道が 2 つになり、起きる時刻を別に求める式も要る） |
@@ -194,20 +194,20 @@ crates/areka-runtime/examples/overflow-probe/
 | `dola/src/runtime/facade_keyframe.rs`（366） | `next_change` の腕 1 つ | 375 |
 | `dola/src/runtime/facade_keyframe_wake_tests.rs`（300） | 固定している 1 行を直し、新しい確かめを足す（下の「dola」） | 420 |
 | `areka-emo-compose/src/look_apply.rs`（868） | 子モジュールの宣言 1 つ | 872 |
-| `areka-emo-compose/src/lib.rs`（284） | `pub mod motion;` と冒頭の説明 | 290 |
+| `areka-emo-compose/src/lib.rs`（285） | `pub mod motion;` と冒頭の説明 | 290 |
 | `areka-emo-present/src/presenter.rs`（255）・`target.rs`（272）・`hub.rs`（392）・`show.rs`（544） | 宣言と公開。欄 `shown_serial` と、その始めの値、表示が成り立った所で進める 3 行 | 550 以下 |
 | `areka-runtime/src/frame/drain_resnap.rs`（976） | `DrainFold`・`MAX_DRAIN_PER_FRAME`・`drain_present_commands` を `drain_fold.rs` へ移し、名前を引き直す | 885 |
-| `areka-runtime/src/frame.rs`（621） | 宣言・相の呼び出し・頭の順の説明 | 640 |
+| `areka-runtime/src/frame.rs`（623） | 宣言・相の呼び出し・頭の順の説明 | 642 |
 | `areka-runtime/src/frame/wiring.rs`（475） | 欄 `keyframe_motion` 1 つ | 482 |
 | `areka-runtime/src/frame/phase_cost.rs`（151）・`phase_cost_tests.rs`（164） | 相の名前 `keyframe_motion` を足し、23 を 24 にする | 同じ |
 | `areka-runtime/src/frame/scale_text.rs`（404） | `arm_wake_at` を `pub(super)` にする | 同じ |
-| `areka-runtime/src/lib.rs`（815） | テストの宣言。`entropy_seed` を `pub(crate)` にする | 825 |
+| `areka-runtime/src/lib.rs`（821） | テストの宣言。`entropy_seed` を `pub(crate)` にする | 831 |
 | `wintf/src/ecs/window/window_handle.rs`（443）・`window_insets.rs`（425） | `WindowHandle::is_minimized` を公開し、`window_insets.rs` の私有の関数はそれを呼ぶ | 450 |
 | `areka-runtime/examples/overflow-probe.rs`（134）・`overflow-probe/{script,drive,setup}.rs`（155・398・125） | 段 `loop:`・`fps:` と、引数 `--shell` | 440 以下 |
-| `doc/keyframe-grammar.md`（324）・`doc/compat-architecture.md`（1,156） | 下の「文書」 | — |
+| `doc/keyframe-grammar.md`（354）・`doc/compat-architecture.md`（1,205） | 下の「文書」 | — |
 | `.kiro/steering/structure.md`・`tech.md` | `motion/` の置き場と、dola を引く crate の説明 | — |
 
-`text-reveal-keyframe` も `timeline_manager/keyframe.rs` と `facade_keyframe.rs` を直し、`keyframe/stack.rs` を作る。同じウェーブに置かない。どちらが先に着いても進められる。
+`text-reveal-keyframe` も `timeline_manager/keyframe.rs` と `facade_keyframe.rs` を直し、`keyframe/stack.rs` を使う。同 spec の実装は、この spec が着地してから始まる（`roadmap.md` の「C56 の実装の順」）ので、下の表の「この spec が先のとき」で進める。
 
 | 分け合う所 | この spec が先のとき | この spec が後のとき |
 |---|---|---|
@@ -215,7 +215,7 @@ crates/areka-runtime/examples/overflow-probe/
 | dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` | この設計のとおり `holds_until` と `next_change` の腕を足す。同 spec が後から段階の式を切り出しても、`holds_until` は `PointTrack` の働きなので影響を受けない | 切り出された段階の関数を使い、足すのは `holds_until` と `next_change` の腕だけにする |
 | `KeyframeTrack`・`KeyframeRejection::RandomIterationDelay` | 無くてよい | 使わない。`start_keyframe` は返さない理由なので、`MotionFault::Rejected` の扱いは変わらない |
 
-ほかの仕様との重なり: `overlap-offscreen-events` が `frame.rs`・`target.rs`・`hub.rs` を、`seriko-script-triggers` が `wiring.rs` を触る。同じウェーブに置かない。
+ほかの仕様との重なり: `overlap-offscreen-events` が `frame.rs`・`target.rs`・`hub.rs` を、`seriko-script-triggers` が `wiring.rs` を触る。同じウェーブに置かない。`talk-fast-forward` も畳みの部分を `drain_resnap.rs` から出すが、この spec の `frame/drain_fold.rs` を使う約束である。`crate-tangle-tests-home` は `areka-runtime` の `lib.rs`・`frame.rs` のテストの宣言を直すので、後から着地する方が取り込んで合わせる。
 
 ## System Flows
 
@@ -405,8 +405,17 @@ pub(crate) fn accepts(kind: TargetKind, target: &KeyframeTarget) -> Acceptance;
 pub struct MotionIssue {
     pub surface: u32,
     pub slot: Slot,
-    pub keyframe: Arc<str>,
+    pub keyframe: DefId,
     pub fault: MotionFault,
+    /// 借りたサーフェスの、相手のフォルダと相手での番号（`Lenders::origin`）。自前なら `None`。
+    pub lent: Option<(String, u32)>,
+}
+/// 定義の身元。シェルを 1 度読み込む間だけ通じる。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DefId { pub shell: Option<SetId>, pub name: Arc<str> }
+impl DefId {
+    /// 借りた相手のシェルが書いた定義か（自前の 0 と、最初から使える `None` は偽）。
+    pub fn is_lent(&self) -> bool;
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum MotionFault {
@@ -427,7 +436,7 @@ pub enum Slot { Own, Element(ElementKey), Animation(u32) }
 | `ShownSurface` | 使う | `Unsupported` | `Unsupported` |
 
 - 台帳は（`surface`, `slot`, `keyframe`）を覚え、同じ組の 2 度目からは返さない。覚えは席に 1 つで、新しい `Arc` を見たときに空にする（要件 15.4）。
-- 相は `warn!(event = "keyframe_motion_ignored", …)` で残す。文言は `message()` が作り、相手・定義の名前・`target` か 1 回の時間を含める。
+- 相は `event = "keyframe_motion_ignored"` で残す。`keyframe.is_lent()` なら `debug!`、ほかは `warn!`（要件の決定 21）。文言は `message()` が作り、相手・定義の名前・`target` か 1 回の時間を含める。`lent` が在れば、サーフェスは相手での番号で書き、相手のフォルダを添える。
 - `time` の行の無い終わらない定義は、読み込みの記録（長さを 0 にした）とは別に、`TooShortLap` を 1 度残す。前の記録は「書き忘れ」、この記録は「動きを使わなかったこと」で、伝える中身が違うためである。
 
 #### playback（`playback.rs`）
@@ -534,7 +543,9 @@ pub(crate) fn shell_margin(world: &EmoWorld, atlas: &AtlasTable, em: f64) -> Mar
 
 **矩形の写し**: 倍率・せん断・回転の範囲から行列の 4 つの数の範囲を作り、絵の角と中心の範囲の端の組を全部試して、外接の矩形を採る。せん断の範囲が 90 度を跨ぐときは無限になるので、余白の上限に任せる。
 
-**歩き方**: 数える物は `plan_bounds.rs` と同じで、全部のサーフェスの element・element が置くサーフェス・全部のアニメーションの描く pattern である。サーフェスごとに次の 2 つの矩形を 1 度だけ求めて覚え、置く側へ `Fit` と位置を掛けて渡す。再帰を使わず、明示のスタックで後ろから回るので、手間はシェルの行の数に比例する。
+**同じ参照の使い回し**: 1 つのブレスを多くのサーフェスに当てると（`surface0-999` に `keyframe,呼吸`）、サーフェスは同じ `Arc<TargetKeyframes>` を分け合う。値の範囲は、この `Arc` の実体・相手の種類・換算に使う大きさ（まとまりは最小と最大）を鍵に覚え、同じ組は 1 度だけ求める。覚えは `shell_margin` を 1 回呼ぶ間だけ持つ。
+
+**歩き方**: 数える物は `plan_bounds.rs` と同じで、全部のサーフェスの element・element が置くサーフェス・全部のアニメーションの描く pattern である。サーフェスごとに次の 2 つの矩形を 1 度だけ求めて覚え、置く側へ `Fit` と位置を掛けて渡す。再帰を使わず、明示のスタックで後ろから回る。手間は、サーフェスごとの行の数の和と、上の使い回しで残った参照の数の和に比例する。
 
 | 矩形 | 中身 |
 |---|---|
@@ -608,7 +619,7 @@ impl ShellMotions {
 | 欄 | 中身 | 寿命 |
 |---|---|---|
 | `keyframes` | 今のシェルの `Arc<ShellKeyframes>` と、動きが 1 つでも在るか | 別の実体を見たら、台帳ごと作り直す |
-| `endless` | 終わらない動きの列。鍵は `Shared(名前)` か `Own { place, 名前, 再生のオプション }` | 台帳と同じ |
+| `endless` | 終わらない動きの列。鍵は `Shared(DefId)` か `Own { place, DefId, 再生のオプション }`。違うシェルの同じ名前の定義は別の鍵になる | 台帳と同じ |
 | `targets` | 今描いている相手の列。`PictureFacts`・中心・参照の順に並べた動き | 計画が替わったら作り直す |
 | 回数の決まった動き | `targets` の相手が、道筋ごとに直に持つ | 道筋が消えるまで |
 | `next`・`em`・`margin` | 前に答えた物 | 台帳と同じ |
@@ -684,7 +695,7 @@ pub(super) fn run_keyframe_motion_phase(
 4. 1em を求める。`balloon_definitions[scope]` の面 0 の `font.height`（無いか 0 なら 12）に、シェルとバルーンの `author_dpi` の比を掛ける。どちらも `motion_subject` で読む（バルーンは、そのスコープのバルーンの対象で引く）。バルーンの無いスコープは比を 1 とする。
 5. `margin` が値を返せば `set_target_overflow` へ渡す。見えていない間も行う。
 6. `advance` が値を返せば `set_target_looks` へ渡す。`Err` なら `looks_failed` を呼ぶ。描けない間は起こさず、次に相が走ったときに渡し直す（失敗の記録は口が残している）。
-7. 返った記録を `warn!` で残す。
+7. 返った記録を、上の「issue」の強さで残す。
 8. 全部のスコープの `next` をまとめ、`EveryFrame` なら `wake`、`At(t)` なら `arm_wake_at(t, now)`、`Never` なら何もしない。
 
 隠す印 `WindowHidden` は、交代の進行役が `frame_system` より前に付け外しし（`ghost_swap/director.rs`）、窓を出すのは後の `UISetup` である。そのため、印が外れたフレームの相で渡した値は、窓が出るより先に絵に載る（要件 10.4）。最小化から戻るときは OS が先に窓を出すので、戻った知らせが起こすフレームから今の値になる。同じ印を外すほかの所も、この相より前に回ることをコードで確かめた。入れ替えの入り切りはメニューから `Input` の段で動き（`areka/src/menu/mod.rs`）、スコープを足すのは同じ相の並びの頭で、席を据えるときはまだ何も出していない。
@@ -693,7 +704,7 @@ pub(super) fn run_keyframe_motion_phase(
 
 | 起きること | 扱い | 記録 |
 |---|---|---|
-| 受けられない `target`・まだ使えない `image`・短すぎる終わらない動き・dola が拒んだ動き | その動きだけを飛ばす。同じ相手のほかの動きと絵は続く | `MotionIssue` を 1 度 `warn!` |
+| 受けられない `target`・まだ使えない `image`・短すぎる終わらない動き・dola が拒んだ動き | その動きだけを飛ばす。同じ相手のほかの動きと絵は続く | `MotionIssue` を 1 度 `warn!`（借りた相手の定義は `debug!`） |
 | 値が有限でない・絵が線につぶれる | 今ある `apply_looks` の扱い | 今ある `warn!` |
 | 余白が上限を越える | 上限まで減らし、動きは続ける | 今ある `warn!` |
 | 値を映せない（装置の失敗） | 今の表示を保ち、次に相が走ったときに渡し直す | 今ある記録 |
@@ -714,7 +725,7 @@ pub(super) fn run_keyframe_motion_phase(
 - `playback_tests`: `fill-mode` 4 つ × `delay`・間・終わった後の表、負の `delay`、オプションの上書き 6 つ、飛び飛びの刻みと毎フレームの刻みが同じ値になる、2 つの実行系の間が揃う（1.2, 1.4, 1.5, 1.7, 9.4）。
 - `layer_tests`: 順を入れ替えると答えの変わる組（`add` と `replace`・`translate` と `translate-x`）、`default` との間の混ぜ方、行き過ぎと透過度の収め方、`em`・`%`・px の混ざった点、切り抜きの `default` と静的な `--clipping`（2.1〜2.8, 3.1〜3.5, 4.1〜4.6, 17.2）。
 - `place_tests`・`picture_facts_tests`: 固有名・同じ番号の 2 行・部品の中・コマごとに違うサーフェスの見分け、足元、`--clipping`・`--scaling`・入れ子の大きさ（3.6〜3.8, 6.4, 7.1〜7.3, 8.6）。
-- `ledger_tests`・`ledger_carry_tests`: 要件 5・8・9・10・15 の項目を 1 つずつ、`MotionInput` の列で確かめる。分け合う動きが 2 つの相手で同じ進み方をし、中心と `%` は別になる。別の `Arc` で全部が消え、席の別の台帳は変わらない。
+- `ledger_tests`・`ledger_carry_tests`: 要件 5・8・9・10・15 の項目を 1 つずつ、`MotionInput` の列で確かめる。分け合う動きが 2 つの相手で同じ進み方をし、中心と `%` は別になる。別の `Arc` で全部が消え、席の別の台帳は変わらない。違うシェルの同じ名前の定義（分け合う動きも）は別の動きになり、記録も別に 1 件ずつ返る。
 - `margin_tests`・`span_tests`: 上の「足りなくならない例」「付けすぎない例」を数で固定する。無作為の組には、動きの入れ子と、元から外形の外に在る止まった絵を入れる。値の範囲から求めた矩形が、時刻を細かく刻んで `Look::matrix` で写した矩形を全部含む（無作為に作った 200 組）。透過度だけ・外へ出ない動き・元から外に在る絵で 0。部品・まとまり・サーフェス自身・行き過ぎ・重なり（12.1, 12.3, 12.4, 12.6, 12.7）。
 
 **描画**（`areka-emo-present`、WARP）
@@ -744,7 +755,7 @@ W1〜W5 は最初のタスクで測る。台帳を作る前に、`overflow-probe
 | W6 | 最小化から戻した瞬間 | 前の絵が 1 フレーム見えうる。次の描き直しから今の値 | 前の絵が残り続けない | 戻った知らせで `TickWaker` を起こす所を足す |
 | W7 | 起動の最初の表示と、シェルの切り替えで、余白のために絵がずれないか | 最初の表示はずれない。切り替えは 1 コマずれることがある | 最初の表示で 0 回 | 台帳を作る前に余白だけを渡す所を、装着の相の後へ移す |
 | W8 | 斜めに回した絵と、切り抜きの縁 | 目に付かない（決定 15 の 3 つの範囲） | 目に付かない | `areka-emo-present` の葉の縁の扱い。画素が変わってよい範囲は決定 15 |
-| W9 | サーフェス 1,000 個・参照 1,000 行のシェルの余白の見積もり | 50 ms 未満 | 切り替えのフレームが 100 ms を越えない | 読み込みのスレッドで先に求めて `ShellTarget` に持たせる |
+| W9 | サーフェス 1,000 個・参照 1,000 行のシェルと、1 つのブレスの参照をサーフェス 1,000 個で分け合うシェルの、余白の見積もり | 50 ms 未満 | 切り替えのフレームが 100 ms を越えない | 読み込みのスレッドで先に求めて `ShellTarget` に持たせる |
 
 > **骨組みを変えうるのは W1 だけである。** 30 回毎秒でも 3.0% を越えたら、値が変わるたびに面を描き直す作りそのものが合わない。そのときは、サーフェス自身の動きを、描き直さずに合成器（窓の Visual の変形と透過度）で動かす道を `wintf` と `areka-emo-present` に足すことになり、この設計の「当てる口は `set_target_looks` 1 つ」が崩れる。**最初のタスクでこの結果が出たら、残りのタスクに進まず、開発者へ報告する。**
 
@@ -756,7 +767,7 @@ W1〜W5 は最初のタスクで測る。台帳を作る前に、`overflow-probe
 - 動きの在るシェルで値が変わらない間: 相は番号・1em・時刻を比べて、預け直すだけで戻る。
 - 値が変わる間: 見えている動きの数だけ `tick` し、対象の数だけ `Look` を作る。`tick` は入れ物を確保するので、動いている間の確保の回数を W1 と一緒に記録する。
 - 計画が替わったフレーム: `picture_facts` が列と道筋を確保する。コマ送りのたびに起きる。
-- 余白の見積もり: シェルを読み込むごとに、スコープの数だけ走る。手間は行の数に比例する。
+- 余白の見積もり: シェルを読み込むごとに、スコープの数だけ走る。手間の数え方は「span と margin」の「歩き方」。
 
 ## 文書
 
@@ -791,7 +802,7 @@ W1〜W5 は最初のタスクで測る。台帳を作る前に、`overflow-probe
 
 **6 章の最後の段落（「同じ物」の見分け）を次に置き換える。**
 
-> 「同じ物」の見分け: element は、固有名が在れば固有名、無ければ element の番号と、同じ番号の行の中の何行目か。アニメーションのまとまりは、名前が在れば名前、無ければアニメーションの番号。部品の中に在る、固有名も名前も無い絵は、部品を置いた場所（置いた element の固有名か、番号と何行目か）も含めて見分ける。スコープに表示したサーフェス自身は、キーフレームの名前だけ。これに、キーフレームの名前と再生のオプションが同じなら「同じ動き」になる。同じ動きの絵が 2 つ以上見えているとき、終わらない動きは 1 つの時計で揃い、回数の決まった動きは絵ごとに、出た時から動く。表情ごとに element の番号が違う絵を続けて揺らすには、同じ `--name` を書く。`option,shared` の定義は、スコープとキーフレームの名前だけで見分ける。
+> 「同じ物」の見分け: element は、固有名が在れば固有名、無ければ element の番号と、同じ番号の行の中の何行目か。アニメーションのまとまりは、名前が在れば名前、無ければアニメーションの番号。部品の中に在る、固有名も名前も無い絵は、部品を置いた場所（置いた element の固有名か、番号と何行目か）も含めて見分ける。スコープに表示したサーフェス自身は、キーフレームの名前だけ。これに、キーフレームの名前と再生のオプションが同じなら「同じ動き」になる。同じ動きの絵が 2 つ以上見えているとき、終わらない動きは 1 つの時計で揃い、回数の決まった動きは絵ごとに、出た時から動く。表情ごとに element の番号が違う絵を続けて揺らすには、同じ `--name` を書く。`option,shared` の定義は、スコープとキーフレームの名前だけで見分ける。違うシェルの同じ名前の定義は、別の名前として扱う（5 章の「借りたサーフェス」）。
 
 「台本で当てた動き」の行と、台本の章は `keyframe-script-control` が扱うので触らない。
 
@@ -807,9 +818,9 @@ W1〜W5 は最初のタスクで測る。台帳を作る前に、`overflow-probe
 6. 余白: シェルの全部のサーフェスから 1 度だけ見積もり、切り替えまで保つ。1 つの表情だけが大きく動いても窓は広い。余白が在ると外形の外の止まった絵も見える。1em が大きくなったときだけ広げ直す。部品としてだけ使うサーフェスも数えるので、小さい部品の動きでも窓が広がりうること。数え落とす 2 つの場面（循環する入れ子・`linear()` のごく狭い山）。
 7. クリックは今見えている絵の濃さで決め、当たりの名前の範囲は動かない。`dump_surface` は今の値、隠れている間は最後の値で描く。見切れと重なりの判定に動きを入れない。新しいイベントは無い。
 8. 描く速さと、測った結果への道（`verification/README.md`）。最小化から戻った瞬間の絵。
-9. 記録の種類（受けられない値・100 ミリ秒より短い終わらない動き・まだ使えない値）。
+9. 記録の種類（受けられない値・100 ミリ秒より短い終わらない動き・まだ使えない値）。合成シェルで借りた相手が書いた定義は debug になること。違うシェルの同じ名前の定義は別の動きになること。
 
-直す所は 2 つ在る。「はみ出した絵と余白」の「本番に余白を渡す呼び手はまだ無い（…）」を「シェルの側の動きが要る分だけ渡す（次の節）」に、「後から当てる値」の「値を渡して動かす側は後続の仕様が作る」を「動かすのはキーフレームの動き」にする（要件 18.2）。
+直す所は 4 つ在る。「はみ出した絵と余白」の「本番に余白を渡す呼び手はまだ無い（…）」を「シェルの側の動きが要る分だけ渡す（次の節）」に、「後から当てる値」の「値を渡して動かす側は後続の仕様が作る」を「動かすのはキーフレームの動き」にする（要件 18.2）。「キーフレームの定義と参照」の節では、頭の「**絵はまだ動かない**（この節の最後の表）」を、シェルの側の動きが使えることと「キーフレームの動き」の節への案内に直し、最後の表の「絵を動かすこと（3 か所の参照の全部）」の行を消す。
 
 ## 決めたこと（設計の話し合い・2026-12-30）
 
@@ -826,11 +837,18 @@ W1〜W5 は最初のタスクで測る。台帳を作る前に、`overflow-probe
 | 7 | 自分に戻る入れ子の在るシェルで、余白が足りないことがあること | 受け入れ、§8 に書く | 書き間違いで、読み込みのときに記録が残る |
 | 8 | 計算と台帳の置き場 | `areka-emo-compose/src/motion/`。新しいクレートは作らない | 余白の見積もりが、クレートの外に出していない読み口を使う |
 
+2026-12-31 に、着地した `keyframe-definition` との突き合わせで、開発者が次の 3 件を推奨案で確定した。
+
+| # | 問い | 決め | 理由 |
+|---|---|---|---|
+| 9 | 違うシェルの同じ名前の定義を、同じ動きとみなすか | 別の動きとする。定義は、書いたシェルと名前の組（`DefId`）で見分ける | 文法 5 章の「借りたサーフェス」と、渡される値の身元に合わせる |
+| 10 | 借りた相手の定義の、使えない動きの記録の強さ | `debug!`。自前の定義と、最初から使える定義は `warn!` | 合成シェルの作者が直せない。読み込みの記録と揃う |
+| 11 | 同じ参照を多くのサーフェスで分け合うときの見積もり | 同じ参照・同じ大きさの範囲を 1 度だけ求める | 1 行の参照が 1,000 個のサーフェスに効きうる |
+
 W1 が 30 回毎秒でも 3.0% を越えたら、残りのタスクに進まず開発者へ報告する。設計を Fable でやり直すかは、そのとき開発者が決める。
 
 ## 危険
 
-- **前提のコードは着地した（12-31）**: `keyframe-definition` の型は設計の文書から写した。着地したコードで名前と形を読み直してから、`playback` と `place` を始める。
 - **クラウドで確かめられる範囲が狭い**: Linux で組んで走らせられるのは dola だけである。ほかの部品は、Windows でのテストを通すまで「通った」と書かない。
 - **余白の見積もりの不足**: 足りないと、動いた絵の端が切れる。`span_tests` の「細かく刻んだ姿を全部含む」確かめを、歩き方より先に作る。
 
