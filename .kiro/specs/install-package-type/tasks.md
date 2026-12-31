@@ -239,7 +239,7 @@
   - _Depends: 1.2, 1.3, 6.5_
   - _Dispatch: mechanical — 決めた動きと直す行を設計が挙げている_
   - _Requirements: 8.2, 8.7_
-- [ ] 7.3 触ったクレートのテストを通し、単体の書庫が変わらないことを確かめる
+- [x] 7.3 触ったクレートのテストを通し、単体の書庫が変わらないことを確かめる
   - `cargo test -p areka-nar -p areka-session -p areka -p ukadoc-survey` と `cargo check --workspace --all-targets` を回す
   - 手続きと口の今のテストの差分を読み、変わったのが偽の口・消す書庫を決める関数の引数・拒否の種類の数・起動の求めの欄だけであることを確かめる。単体の書庫の期待値が変わっていれば、本番のコードを直す
   - 完了の形: 2 つのコマンドが成功し、単体の書庫のイベント・Reference・画面・消す決まりの期待値に差分が無い
@@ -259,3 +259,6 @@
 - **この spec の外の問題（完了のときに起票する）**: SSP 2.9.53 は、書庫が 1 本だけの依頼でも、パッケージが一部だけ入ったときでも `OnInstallCompleteAll` を送る（`verification/ssp-measure.md` の `single-ghost`・`order`・`refused-head`）。areka は書庫が 2 本以上で全部入ったときだけ送る。合わせるなら、単体の書庫とパッケージを一緒に変える。
 - 単体の書庫の警告（`procedure.rs` の `skipped_notice`）は、`install.txt` の名前に混ざった NUL や改行をそのまま警告の画面へ渡す。NUL から後ろの行が消えるので、`areka-session/src/alert.rs` の `show_box` で制御文字を空白に替える直しを起票する（単体の文面を変えない決まりのため、この spec では直さない）。
 - 6.4 への申し送り: `bootghost` のフォルダが見つからないときは、`package_ghost` に `None` を渡す。値を渡すと、`startup_bootghost_skipped` と `package_ghost_not_found` の警告が 1 つの失敗で 2 回出る。
+- **この spec の外の問題（完了のときに起票する）**: 先に入れたシェルや追加のファイルが、後から入るゴーストの `refresh,1` で消えても、両方を入った物として知らせる。単体の書庫を同じ順に入れても同じで、パッケージでは順がフォルダ名で決まるので利用者が選べない。知らせ方を変えるなら、単体の書庫とパッケージを一緒に変える。
+- ワークツリーを作ったばかりだと `areka-session` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` が赤になる。先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を回す。
+- full suite: left to /kiro-complete
