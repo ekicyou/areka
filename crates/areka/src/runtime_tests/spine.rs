@@ -416,7 +416,7 @@ impl SpineHarness {
             &window_titles,
         );
 
-        // ── 構築入力（実 emo2 検体・COM はプロセスの寿命の MTA（runtime_tests/mod.rs）） ──
+        // ── 構築入力（実 emo2 検体・COM はプロセスの寿命の MTA（crash_report_tests.rs）） ──
         // 検体はこの起動専用に取得する。起動記録の無い新品が配られるので、同じ
         // プロセスで何度起動しても毎回 OnFirstBoot から始まる台本が成り立つ。
         // 作者基準 DPI は emo2 検体の実測既定（shell/balloon とも無宣言＝96）。

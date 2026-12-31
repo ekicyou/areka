@@ -59,7 +59,7 @@
   - _Dispatch: mechanical — 設計が行き先と使う側を示している_
   - _Requirements: 4.1, 4.3, 4.6, 5.2, 6.2_
 
-- [ ] 2.4 本体の落ちの報告の据え付けを `crash_report_tests.rs` へ移す
+- [x] 2.4 本体の落ちの報告の据え付けを `crash_report_tests.rs` へ移す
   - areka-session の同じ名前のファイルと同じ形にし、確かめのテスト 1 本も一緒に移す
   - 完了の形: `runtime_tests/mod.rs` に据え付けが無く、確かめのテストが新しい場所で通る
   - _Dispatch: mechanical — areka-session の同じ形のファイルに倣う_
