@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
+use crate::css_easing::first_reaching;
 use crate::easing::EasingFunction;
 use crate::runtime::instance_manager::StoryboardInstance;
 use crate::runtime::interpolator::{apply_easing, lerp};
@@ -156,13 +157,12 @@ impl PointTrack {
 
     /// 1 回の中の割合 `p` の値と当て具合。
     pub(crate) fn sample(&self, p: f64) -> KeyframeSample {
-        let after = self.points.partition_point(|point| point.offset <= p);
-        let start = &self.points[after.saturating_sub(1)];
-        let Some(end) = self.points.get(after).filter(|_| start.offset != p) else {
+        let (start, end) = self.segment(p);
+        let Some(end) = end.filter(|_| start.offset != p) else {
             return self.weighted(&start.value, 1.0);
         };
         let t = (p - start.offset) / (end.offset - start.offset);
-        let e = apply_easing(t, Some(start.easing.as_ref().unwrap_or(&self.easing)));
+        let e = apply_easing(t, Some(self.easing_from(start)));
         match (&start.value, &end.value) {
             (TrackValue::Default, TrackValue::Default | TrackValue::Discrete(_)) => {
                 KeyframeSample::Unapplied
@@ -189,6 +189,42 @@ impl PointTrack {
             .find(|&offset| offset > p)
     }
 
+    /// 割合 `p` の答えが変わらずに続く終わりの割合。変わり続けるなら `None`。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn holds_until(&self, p: f64) -> Option<f64> {
+        let (start, end) = self.segment(p);
+        let end = end?;
+        if constant_between(&start.value, &end.value) {
+            return Some(end.offset);
+        }
+        let EasingFunction::Css(css) = self.easing_from(start) else {
+            return None;
+        };
+        // On the point itself the sample is the point's value, not the easing's answer at 0.
+        if p == start.offset && css.evaluate(0.0) != 0.0 {
+            return None;
+        }
+        let length = end.offset - start.offset;
+        let progress = |p: f64| (p - start.offset) / length;
+        let held = css.holds_until(progress(p))?;
+        Some(first_reaching(start.offset + held * length, |p| {
+            progress(p) >= held
+        }))
+    }
+
+    /// `p` 以前の最後の点と、その次の点。
+    fn segment(&self, p: f64) -> (&TrackPoint, Option<&TrackPoint>) {
+        let after = self.points.partition_point(|point| point.offset <= p);
+        (
+            &self.points[after.saturating_sub(1)],
+            self.points.get(after),
+        )
+    }
+
+    fn easing_from<'a>(&'a self, start: &'a TrackPoint) -> &'a EasingFunction {
+        start.easing.as_ref().unwrap_or(&self.easing)
+    }
+
     fn weighted(&self, value: &TrackValue, weight: f64) -> KeyframeSample {
         let value = match value {
             TrackValue::Scalar(v) => SampleValue::Scalar(self.fit(*v)),
@@ -210,6 +246,17 @@ impl PointTrack {
             Some(range) if v > *range.end() => *range.end(),
             _ => v,
         }
+    }
+}
+
+fn constant_between(a: &TrackValue, b: &TrackValue) -> bool {
+    match (a, b) {
+        (TrackValue::Discrete(_), _)
+        | (TrackValue::Default, TrackValue::Default | TrackValue::Discrete(_)) => true,
+        (TrackValue::Scalar(a), TrackValue::Scalar(b)) => a == b,
+        (TrackValue::Pair(a), TrackValue::Pair(b)) => a == b,
+        (TrackValue::Quad(a), TrackValue::Quad(b)) => a == b,
+        _ => false,
     }
 }
 

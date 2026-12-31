@@ -242,6 +242,136 @@ fn out_of_range_and_non_finite_progress_is_clamped() {
     }
 }
 
+const POSITIONS: [StepPosition; 6] = [
+    StepPosition::JumpStart,
+    StepPosition::JumpEnd,
+    StepPosition::JumpNone,
+    StepPosition::JumpBoth,
+    StepPosition::Start,
+    StepPosition::End,
+];
+
+fn assert_holds(easing: &CssEasing, p: f64) -> f64 {
+    let end = easing.holds_until(p).unwrap();
+    let value = easing.evaluate(p);
+    assert!(p < end && end <= 1.0, "{easing:?} at {p}: {end}");
+    for held in [p.midpoint(end), end.next_down()] {
+        if held < end {
+            assert_eq!(easing.evaluate(held), value, "{easing:?} at {held}");
+            assert_eq!(easing.holds_until(held), Some(end), "{easing:?} at {held}");
+        }
+    }
+    end
+}
+
+#[test]
+fn steps_hold_until_the_next_step() {
+    for position in POSITIONS {
+        let easing = steps(4, position);
+        for (p, end) in [
+            (0.0, 0.25),
+            (0.2, 0.25),
+            (0.25, 0.5),
+            (0.5, 0.75),
+            (0.9, 1.0),
+        ] {
+            assert_eq!(easing.holds_until(p), Some(end), "{position:?} at {p}");
+        }
+    }
+    for text in ["step-start", "step-end"] {
+        let easing: CssEasing = text.parse().unwrap();
+        assert_eq!(easing.holds_until(0.0), Some(1.0), "{text}");
+        assert_eq!(easing.holds_until(0.7), Some(1.0), "{text}");
+    }
+}
+
+#[test]
+fn step_holds_end_exactly_where_the_answer_jumps() {
+    for position in POSITIONS {
+        for count in (2..=120).chain([1000, 4095]) {
+            let easing = steps(count, position);
+            let mut p = 0.0;
+            let mut holds = 0;
+            while p < 1.0 {
+                let end = assert_holds(&easing, p);
+                if end < 1.0 {
+                    assert_ne!(
+                        easing.evaluate(end),
+                        easing.evaluate(p),
+                        "{easing:?} at {end}"
+                    );
+                }
+                p = end;
+                holds += 1;
+            }
+            assert_eq!(holds, count, "{easing:?}");
+        }
+        let huge = steps(u32::MAX, position);
+        for p in [0.0, 0.1, 0.5, 0.999, 1.0f64.next_down()] {
+            assert_holds(&huge, p);
+        }
+    }
+}
+
+#[test]
+fn linear_points_hold_only_on_flat_parts() {
+    let plateau = points(&[
+        (0.0, 0.0),
+        (0.5, 30.0),
+        (0.5, 40.0),
+        (0.5, 70.0),
+        (1.0, 100.0),
+    ]);
+    assert_eq!(plateau.holds_until(0.1), None);
+    let end = assert_holds(&plateau, 0.3);
+    assert_near(end, 0.7, 1e-15);
+    assert_eq!(assert_holds(&plateau, 0.5), end);
+    assert_eq!(plateau.holds_until(end), None);
+
+    let jump = points(&[(0.0, 0.0), (0.0, 50.0), (1.0, 50.0), (1.0, 100.0)]);
+    assert_eq!(assert_holds(&jump, 0.0), 0.5);
+    assert_eq!(jump.evaluate(0.5), 1.0);
+    assert_eq!(assert_holds(&jump, 0.5), 1.0);
+
+    let short = points(&[(0.0, 20.0), (0.0, 40.0), (1.0, 60.0), (1.0, 60.0)]);
+    assert_near(assert_holds(&short, 0.0), 0.4, 1e-15);
+    assert_eq!(short.holds_until(0.5), None);
+    assert_eq!(assert_holds(&short, 0.8), 1.0);
+
+    let beyond = points(&[(0.0, 0.0), (1.0, 50.0), (1.0, 150.0), (0.0, 200.0)]);
+    assert_eq!(assert_holds(&beyond, 0.6), 1.0);
+}
+
+#[test]
+fn linear_holds_end_exactly_where_the_answer_jumps() {
+    for i in 1..1000 {
+        let easing = points(&[
+            (0.0, 0.0),
+            (0.0, f64::from(i) / 10.0),
+            (1.0, f64::from(i) / 10.0),
+            (1.0, 100.0),
+        ]);
+        let end = assert_holds(&easing, 0.0);
+        assert_eq!(easing.evaluate(end), 1.0, "{easing:?}");
+    }
+}
+
+#[test]
+fn moving_shapes_and_progress_out_of_range_have_no_hold() {
+    let curves = [
+        bezier(0.3, 0.0, 0.7, 1.0),
+        points(&[(0.0, 0.0), (1.0, 100.0)]),
+    ];
+    for easing in KEYWORDS.into_iter().map(css).chain(curves) {
+        for p in [0.0, 0.5, 0.99] {
+            assert_eq!(easing.holds_until(p), None, "{easing:?} at {p}");
+        }
+    }
+    for p in [-0.1, 1.0, f64::NAN] {
+        assert_eq!(steps(4, StepPosition::End).holds_until(p), None, "{p}");
+    }
+}
+
 fn assert_round_trips(easing: &CssEasing) {
     let text = easing.to_string();
     let back: CssEasing = text.parse().unwrap_or_else(|e| panic!("{text:?}: {e}"));

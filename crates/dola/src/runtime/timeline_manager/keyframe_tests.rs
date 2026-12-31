@@ -696,3 +696,147 @@ mod manager {
         assert!(weak.upgrade().is_none());
     }
 }
+
+fn segment(a: TrackValue, b: TrackValue, shape: &str) -> PointTrack {
+    track(vec![(0.0, a, Some(css(shape))), (1.0, b, None)])
+}
+
+#[test]
+fn segment_with_equal_ends_holds_until_its_end() {
+    let t = track(vec![
+        (0.0, s(5.0), Some(css("ease"))),
+        (0.3, s(5.0), None),
+        (0.6, TrackValue::Default, Some(css("step-start"))),
+        (0.8, TrackValue::Default, None),
+        (1.0, s(1.0), None),
+    ]);
+    for (p, end) in [
+        (0.0, Some(0.3)),
+        (0.2, Some(0.3)),
+        (0.3, None),
+        (0.5, None),
+        (0.6, Some(0.8)),
+        (0.7, Some(0.8)),
+        (0.8, None),
+        (0.9, None),
+        (1.0, None),
+    ] {
+        assert_eq!(t.holds_until(p), end, "{p}");
+    }
+
+    let pair = |v| TrackValue::Pair([1.0, v]);
+    let quad = |v| TrackValue::Quad([1.0, 2.0, 3.0, v]);
+    for (a, b, end) in [
+        (pair(2.0), pair(2.0), Some(1.0)),
+        (pair(2.0), pair(3.0), None),
+        (quad(4.0), quad(4.0), Some(1.0)),
+        (quad(4.0), quad(5.0), None),
+    ] {
+        assert_eq!(segment(a, b, "linear").holds_until(0.5), end);
+    }
+}
+
+#[test]
+fn discrete_segment_holds_until_its_end() {
+    let d = || TrackValue::Discrete(discrete(1));
+    for (a, b) in [
+        (d(), d()),
+        (d(), TrackValue::Default),
+        (TrackValue::Default, d()),
+    ] {
+        assert_eq!(segment(a, b, "linear").holds_until(0.5), Some(1.0));
+    }
+}
+
+#[test]
+fn stepped_segment_holds_until_the_next_jump() {
+    for (shape, on_point, inside) in [
+        ("step-end", Some(1.0), Some(1.0)),
+        ("step-start", None, Some(1.0)),
+        ("steps(4)", Some(0.25), Some(0.5)),
+        ("steps(4, jump-start)", None, Some(0.5)),
+        ("steps(4, jump-none)", Some(0.25), Some(0.5)),
+        ("steps(4, jump-both)", None, Some(0.5)),
+        ("linear(0, 0 50%, 1)", Some(0.5), Some(0.5)),
+        ("linear(0.5, 0.5 50%, 1)", None, Some(0.5)),
+    ] {
+        for (a, b) in [
+            (s(0.0), s(10.0)),
+            (s(10.0), TrackValue::Default),
+            (TrackValue::Default, s(10.0)),
+        ] {
+            let t = segment(a, b, shape);
+            assert_eq!(t.holds_until(0.0), on_point, "{shape}");
+            assert_eq!(t.holds_until(0.3), inside, "{shape}");
+        }
+    }
+}
+
+#[test]
+fn moving_segment_has_no_hold() {
+    for easing in [
+        css("linear"),
+        css("ease-in-out"),
+        css("cubic-bezier(0.3, 0, 0.7, 1)"),
+        EasingFunction::Named(EasingName::BounceOut),
+    ] {
+        let t = track(vec![(0.0, s(0.0), Some(easing)), (1.0, s(10.0), None)]);
+        for p in [0.0, 0.5, 0.99] {
+            assert_eq!(t.holds_until(p), None, "{p}");
+        }
+    }
+}
+
+#[test]
+fn held_value_is_constant_up_to_the_end_and_changes_there() {
+    let shapes = [
+        "step-start",
+        "step-end",
+        "steps(3)",
+        "steps(4)",
+        "steps(7, jump-start)",
+        "steps(10, jump-none)",
+        "steps(49, jump-both)",
+        "linear(0, 0 13%, 1 13%, 1 71%, 0 71%, 0)",
+    ];
+    for i in 0..40 {
+        let from = f64::from(i) / 41.0;
+        for to in [from + 0.001, from + 0.3 * (1.0 - from), 1.0] {
+            for shape in shapes {
+                let mut points = vec![(from, s(0.0), Some(css(shape))), (to, s(10.0), None)];
+                if from > 0.0 {
+                    points.push((0.0, s(0.0), None));
+                }
+                if to < 1.0 {
+                    points.push((1.0, s(0.0), None));
+                }
+                let t = track(points);
+                let mut p = from;
+                if t.holds_until(p).is_none() {
+                    assert_ne!(t.sample(p), t.sample(p.next_up()), "{shape} at {p}");
+                    p = p.next_up();
+                }
+                while p < to {
+                    let Some(end) = t.holds_until(p) else {
+                        assert_eq!(p, to.next_down(), "{shape} in {from}..{to}");
+                        break;
+                    };
+                    assert!(
+                        p < end && end <= to,
+                        "{shape} in {from}..{to}: {p} to {end}"
+                    );
+                    for held in [p.midpoint(end), end.next_down()] {
+                        if held < end {
+                            assert_eq!(t.sample(held), t.sample(p), "{shape} at {held}");
+                        }
+                    }
+                    // Just below `to` the progress may already round to 1.
+                    if end < to.next_down() {
+                        assert_ne!(t.sample(end), t.sample(p), "{shape} at {end}");
+                    }
+                    p = end;
+                }
+            }
+        }
+    }
+}
