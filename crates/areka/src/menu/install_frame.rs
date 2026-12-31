@@ -2,7 +2,7 @@
 //!
 //! 項目は既定名「インストール…」と `ghostinstallbutton.caption` を持つ葉 1 つ。選べるのは
 //! 窓口が在り、終了が始まっておらず、ファイルを選ぶ画面が出ていないときで、選ぶと選ぶ画面を出す
-//! （[`desk::pick_and_submit`]）。登記はゴーストを起こすたびに `ghost_session::boot_wired` が
+//! （[`desk::pick_and_submit`]）。登記はゴーストを起こすたびに結線の知らせの受け手が
 //! `wire_menu` の後でやり直す（窓の無い起動では登記されない）。
 
 use std::rc::Rc;

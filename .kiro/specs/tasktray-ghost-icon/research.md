@@ -125,6 +125,8 @@
 
 ### 案 A: 今の部品を広げる（本体の経路に相乗り）
 
+> 今の形: 受け口は本体に置き、`areka-interface` の `ScriptCueSinks` へ自分で登録する。中身は `design.md` が正本。
+
 `BodySystems.cue_sinks` を 2 つから 3 つにし、`seat_cues.rs` の受信端の束にアイコンの線を足す。値と重ね合わせは `seat_icons.rs` に足す。
 
 - 良い点: 新しい預かりと結び直しが要らない。`bind_seat` は SHIORI だけの読み直しでも呼ばれる（`ghost_session_runtime.rs:189`）。

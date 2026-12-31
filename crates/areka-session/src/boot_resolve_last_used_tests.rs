@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use areka_ghost::BasewareRoot;
 use areka_placement::test_support::CountingBackend;
+use areka_runtime::last_skin::{record_last_balloon, record_last_shell};
 use areka_runtime::spine::join_bounded;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
@@ -352,6 +353,16 @@ fn write_one_and_load(write: impl FnOnce(&SylphyaPublisher)) -> Loaded {
     write_and_load(seed, write).0
 }
 
+/// `get_log` が種別 `status` に分ける出所のまま出る。
+fn assert_status_source(events: &[CapturedEvent], event: &str) {
+    let targets: Vec<&str> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some(event))
+        .map(|e| e.target.as_str())
+        .collect();
+    assert_eq!(targets, ["areka_session::boot_resolve"], "{event} の出所");
+}
+
 /// シェルの差し替えは `LastShell` だけ、バルーンの差し替えは `LastBalloon` だけを書く。
 /// 他方の鍵と App スコープには触れない。
 #[test]
@@ -367,6 +378,7 @@ fn single_key_writers_touch_only_their_key() {
         "シェルの書き手がバルーンの記憶に触れた"
     );
     assert_one_event(&events, "last_shell_recorded", tracing::Level::INFO);
+    assert_status_source(&events, "last_shell_recorded");
     assert_eq!(count_event(&events, "last_used_recorded"), 0);
 
     let (app, ghost_scope, events) = write_one_and_load(|p| record_last_balloon(p, "b2"));
@@ -380,6 +392,7 @@ fn single_key_writers_touch_only_their_key() {
         "バルーンの書き手がシェルの記憶に触れた"
     );
     assert_one_event(&events, "last_balloon_recorded", tracing::Level::INFO);
+    assert_status_source(&events, "last_balloon_recorded");
     assert_eq!(count_event(&events, "last_used_recorded"), 0);
 }
 

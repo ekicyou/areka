@@ -350,7 +350,7 @@ fn a_shortcut_while_the_menu_is_open_only_logs_and_consumes() {
         world.put_first_seat_state(basis());
         let windows = spawn_one_scope(&mut world);
         let e = windows.char_window(0).unwrap();
-        let gate = areka_input::hold::engage();
+        let gate = areka_runtime::hold::engage();
         let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(vk)));
         drop(gate);
         assert!(consumed, "{name}");

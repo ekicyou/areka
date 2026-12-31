@@ -3,13 +3,13 @@
 //! 段・預かり・背景のスレッドには触れず、ネットワークへも行かない。readonly の SSP と同じく、
 //! 成否の欄が空の `OnUpdateResultEx` → `OnUpdateResult` だけを送る。
 
+use areka_interface::seat_ghost::seat_kanade;
 use areka_kanade::{KanadeMsg, ShioriMethod};
 use bevy_ecs::world::World;
 
 use super::refs::{ON_UPDATE_RESULT, ON_UPDATE_RESULT_EX, readonly_summary_refs};
 use super::{RawUpdateRequest, SummaryKind, UpdateReason, desk};
 use areka_placement::seat::GhostSeatId;
-use areka_session::ghost_session::GhostSeats;
 
 /// 席のゴーストの対象を解き、そのゴーストへ Ex → Result を返事なしで 1 件ずつ送り（対象が 0 なら送らない）、
 /// `info!(readonly_refused)` を 1 件残す（送れたかを添える）。
@@ -20,10 +20,7 @@ pub(super) fn refuse(
     reason: UpdateReason,
 ) {
     let targets = desk::resolve_targets(world, seat, raw);
-    let kanade = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|s| s.kanade());
+    let kanade = seat_kanade(world, seat);
     let notified = !targets.is_empty()
         && kanade.is_some_and(|kanade| {
             [

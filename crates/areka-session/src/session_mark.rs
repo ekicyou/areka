@@ -3,10 +3,10 @@
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use bevy_ecs::world::World;
 
-use crate::app_exit;
-use crate::boot_config::BootContext;
 use crate::ghost_session::GhostSeats;
 use crate::seat_roster::{self, FinishOutcome, SeatRoster};
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 /// 起動中の印の判定の材料（`run()` の後に組み、降ろした後に [`settle_session_mark`] へ渡す）。
 pub struct MarkInputs {
@@ -15,7 +15,7 @@ pub struct MarkInputs {
     /// 起動の文脈の argv の旗。
     pub argv_session: bool,
     /// 最初に終了を指示した出所（無ければ `None`）。
-    pub first: Option<app_exit::ExitOrigin>,
+    pub first: Option<ExitOrigin>,
     /// 最初の起動が LogSink へ倒れたか（倒れた先の成否を問わない）。
     pub logsink_fallback: bool,
 }
@@ -47,12 +47,11 @@ pub enum MarkVerdict {
 /// 失敗 → それ以外は消す（席ごとの降ろしの失敗と打ち切りは [`settle_session_mark`] が席の項目だけを残す）。出所は網羅の match で見るので、出所を足すとこの判定の漏れがコンパイルで止まる。
 /// 名前は見ないので、倒れたのが既定ゴースト自身でも同じく残す。
 pub fn session_mark_verdict(
-    first: Option<&app_exit::ExitOrigin>,
+    first: Option<&ExitOrigin>,
     argv_session: bool,
     logsink_fallback: bool,
     run_ok: bool,
 ) -> MarkVerdict {
-    use app_exit::ExitOrigin;
     use areka_kanade::KanadeStopCause;
     if argv_session {
         return MarkVerdict::Untouched;
@@ -176,9 +175,7 @@ pub(crate) fn end_seat_at_exit(world: &mut World, seat: GhostSeatId) {
     else {
         return;
     };
-    let first = world
-        .get_resource::<app_exit::FirstExit>()
-        .map(|f| f.0.clone());
+    let first = world.get_resource::<FirstExit>().map(|f| f.0.clone());
     let logsink_fallback = match (
         world.get_resource::<GhostSeatIndex>(),
         world.get_non_send::<GhostSeats>(),

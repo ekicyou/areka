@@ -17,6 +17,8 @@
 
 ### 2.1 メニューの組み立て
 
+> 今の形: `main.rs` の `wire_body_after_runtime` は無い。枠の登記は `menu/mod.rs` の `wire_runtime_menu` に在り、メニューの受け手が知らせ `RuntimeWired` を受けて呼ぶ。`shell_frame::register` から呼べば、この関数に行を足さずに済む。
+
 | 所 | 今 | この spec に効くこと |
 |---|---|---|
 | `menu/mod.rs:83-141` `Frame`・`Frame::ALL` | 枠は 17 種。判別値を登記の添字に使う | 1 種足す。`FRAME_CAPTIONS`（`menu/captions.rs:32-78`）の並びも同じ位置に足す |
@@ -52,6 +54,8 @@
 供給関数は `&World` だけを受け取り、tick の中で動く。ここで返事を待つと、画面が止まる。覗きながら待つ仕組み（`PendingQuery`・`ReplyReceiver::try_recv`）は手本として使える。
 
 ### 2.3 着せ替えの一覧と当て方（seriko）
+
+> 今の形: `SessionHooks` は無い。席の seriko の送り手は `areka_interface::seat_ghost::seat_seriko` で引く。
 
 | 所 | 今 | この spec に効くこと |
 |---|---|---|
@@ -198,6 +202,8 @@
 12. **登記の場所**: `main.rs` に 1 行足すか、`shell_frame::register` から呼ぶか（2.1）。`crate-tangle-interface` の着地の後は、登記の並びがメニューの側へ移る（7 章）。
 
 ## 7. 隣の spec と順
+
+> 今の形: `crate-tangle-interface` は着地済みで、この章に書いた「移る」「無くなる」は済んでいる。
 
 - **`dressup-change-events`**（先に着地・未実装）: `DressItem`・`dress_list`・`SerikoSink` の口・`runtime/dress_source.rs` を作る。案 A・B とも、この上に足す。
 - **`crate-tangle-interface`**（設計とタスクは承認済み・走っている）: 設計を見るかぎり、`menu/` のファイルは別のクレートへ移らない。変わるのは次の所である。

@@ -61,7 +61,7 @@ pub(crate) fn plant_committed(ghost_dir: &Path, run: &str) -> PathBuf {
 /// 門 `update` を 1 つ登記した World で終了を始める（門が閉じる）。書いている最中だった仕事を返す。
 pub(crate) fn close(gate: &Arc<WorkGate>) -> ClosingWaits {
     let mut world = World::new();
-    register_gate(&mut world, "update", gate.clone(), |_| {});
+    register_gate(&mut world, "update", gate.clone());
     begin_close(&mut world)
 }
 

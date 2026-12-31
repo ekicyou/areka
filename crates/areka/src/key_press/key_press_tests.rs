@@ -2,6 +2,9 @@
 //!
 //! 本物の受け手 `on_ghost_key_down` を偽の窓へ直に呼び、偽の kanade の受信端に届いたものを見る。
 
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
@@ -10,7 +13,7 @@ use areka_kanade::{KanadeMsg, KanadeNotice, RaiseOutcome, ShioriMethod};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::ghost_session::{GhostSeats, GhostSession};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_swap;
 use bevy_ecs::prelude::{Entity, World};
 use log_capture_kit::{CapturedEvent, capture};
@@ -320,7 +323,7 @@ fn a_cut_run_stops_the_repeats_until_pressed_again() {
 #[test]
 fn closing_the_menu_with_escape_sends_nothing_until_pressed_again() {
     let (mut world, seat, window) = holding();
-    drop(areka_input::hold::engage());
+    drop(areka_runtime::hold::engage());
     press_unsent(&mut world, &seat, window, repeat(VK_ESCAPE));
     press_unsent(&mut world, &seat, window, repeat(VK_A));
     press(&mut world, window, first(VK_ESCAPE));
@@ -333,7 +336,7 @@ fn closing_the_menu_with_escape_sends_nothing_until_pressed_again() {
 #[test]
 fn nothing_is_sent_while_the_menu_is_open() {
     let (mut world, seat, window) = holding();
-    let menu = areka_input::hold::engage();
+    let menu = areka_runtime::hold::engage();
     let events = press_unsent(&mut world, &seat, window, first(VK_A));
     assert_one_line(
         &events,
@@ -398,16 +401,13 @@ fn a_repeat_that_cannot_be_sent_ends_the_hold() {
     let session = take_session(&mut world, &seat);
     let events = press_unsent(&mut world, &seat, window, repeat(VK_A));
     assert_not_sent(&events, Level::INFO, "switching");
-    world.non_send_mut::<GhostSeats>().put(seat.id, session);
+    store_session_for_test(&mut world, seat.id, session);
     let events = press_unsent(&mut world, &seat, window, repeat(VK_A));
     assert!(events.is_empty(), "1 続きは残らない: {events:?}");
 }
 
 fn take_session(world: &mut World, seat: &Seat) -> GhostSession {
-    world
-        .non_send_mut::<GhostSeats>()
-        .take(seat.id)
-        .expect("席のセッション")
+    take_seat_session_for_test(world, seat.id).expect("席のセッション")
 }
 
 #[test]
@@ -434,7 +434,8 @@ fn a_hidden_seat_waiting_its_turn_sends_nothing() {
 #[test]
 fn a_session_without_a_kanade_sender_sends_nothing() {
     let (mut world, seat, window) = holding();
-    world.non_send_mut::<GhostSeats>().put(
+    store_session_for_test(
+        &mut world,
         seat.id,
         GhostSession::for_test(None, PathBuf::from("ghost")),
     );

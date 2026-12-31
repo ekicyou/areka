@@ -1,12 +1,12 @@
 //! 起き終わりの控え（呼ばれた席・切り替わった席・表示を替えるために起こした席）と、呼び出しの起動の途中かの問い。
 
+use areka_interface::seat_ghost::seat_ghost;
 use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map, seat_ghost_name,
     take_from_seat_map,
 };
 use bevy_ecs::world::World;
 
-use crate::ghost_session::GhostSeats;
 use crate::other_ghost_notice::{arrived_refs, changed_refs, send_get, send_to_recipients};
 use crate::seat_closing::{StopHow, is_closing};
 use areka_ghost::same_folder_name;
@@ -88,13 +88,10 @@ pub(crate) fn on_boot_talk_ended(world: &mut World, seat: GhostSeatId, script: O
 }
 
 fn caller_skip_reason(world: &World, caller: GhostSeatId, folder: &str) -> Option<&'static str> {
-    let session = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(caller));
-    let Some(session) = session else {
+    let Some(ghost) = seat_ghost(world, caller) else {
         return Some("caller_gone");
     };
-    let same = session
+    let same = ghost
         .ghost_dir()
         .file_name()
         .is_some_and(|name| same_folder_name(&name.to_string_lossy(), folder));
@@ -112,10 +109,7 @@ pub(crate) fn seat_face(world: &World, seat: GhostSeatId) -> GhostFace {
         .get_resource::<GhostSeatIndex>()
         .and_then(|index| index.entity(seat))
         .and_then(|entity| world.get::<GhostSeatNames>(entity));
-    let shell_folder = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|session| session.current_shell_folder());
+    let shell_folder = seat_ghost(world, seat).and_then(|ghost| ghost.current_shell_folder());
     GhostFace {
         sakura_name: names.map(|n| n.sakura_name.clone()).unwrap_or_default(),
         name: names.map(|n| n.name.clone()).unwrap_or_default(),

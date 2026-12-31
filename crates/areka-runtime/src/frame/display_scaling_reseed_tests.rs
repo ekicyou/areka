@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{DisplayZoom, ScaleRatio};
+use areka_interface::skin::SkinKind;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::display_scaling::{DisplayScaling, StandardSizes};
 use areka_placement::follow::{OffsetBase, OffsetRescale, rescale_follow_offset};
@@ -29,7 +30,6 @@ use super::super::test_support::{FakeReports, FrameHarness, placement_basis, siz
 use super::super::transition_test_support::{follow_of, settle_at};
 use super::{standard_sizes_before, write_swapped_standard_sizes};
 use crate::scaling_write::ScalingChange;
-use crate::skin_switch::SkinKind;
 use crate::switch_assets::SwapNatives;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;

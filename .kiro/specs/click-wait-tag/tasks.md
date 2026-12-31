@@ -379,9 +379,10 @@
 
 - [ ] 9.6 (P) 交代モードの切り替えと「呼ぶ」で待ちを譲らせる
   - 起動の済んだ相手への予約が在り、表示中のゴーストが話しているとき、そのトークの番号を kanade へ 1 回送る。予約が外れたら取り消しを送る
+  - 譲らせるトークの読み口は `areka-interface` の盤に足し、送り出しは `areka-session` の進行役が行う
   - 待ち行列の台本だけのときは送らない
   - 完了の状態: Y1・Y2 が緑になり、待っている間の予約で表示が相手に替わる
-  - _Boundary: DisplayYield_
+  - _Boundary: DisplayYield（areka-interface・areka-session・areka-kanade の結線）_
   - _Depends: 5.2, 6.1_
   - _Dispatch: standard — 盤の読み口と、替わり目だけの送り出し_
   - _Requirements: 8.4, 8.5_

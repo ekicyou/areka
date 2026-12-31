@@ -11,12 +11,11 @@ use crate::boot_config::{
     LastResort, LastResortMiss, resolve_balloon_or_last_resort, resolve_boot_with,
 };
 use crate::boot_request::BootRequest;
+use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::{events_named, last, no_pick, put_ghost};
-use crate::boot_resolve::{
-    BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
-};
 use crate::session_end::test_support::put_memory;
 use areka_ghost::BasewareRoots;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use log_capture_kit::{CapturedEvent, capture};
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;

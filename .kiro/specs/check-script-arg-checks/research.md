@@ -139,6 +139,8 @@
 
 ### 案 B: 判定を上から渡す
 
+> 今の形: `BodySystems` は無い。上の層へは知らせ `LayerNotice`・印・`ScriptCueSinks` への登録で伝える（`structure.md`）。
+
 `ArekaStrictJudges` に、外の判定を持つ関数の組を渡す。本体が `BodySystems`（`cue_sinks` と同じ口の束）で `areka-session` へ渡し、`check_script` も同じ組を使う。
 
 - ✅ 関数はどれも今の場所に残る。

@@ -155,6 +155,8 @@
 
 ## 4. ほかの spec との重なり
 
+> 今の形: 押下の門は `areka_runtime::hold` に在る。`BodySystems` と `TooltipPort` は無い。`attach_release_handlers` はメニューが `LayerNotice::SeatWindowsChanged` を受けて呼び、この章の「着地後」の側だけが当てはまる。
+
 | spec | 状態 | この spec が前提にすること |
 |---|---|---|
 | `crate-tangle-interface` | タスクまで承認・別の所で実装中（この作業木には `areka-interface` が無い） | 上へ呼び返す口を足さない。`hold` は `areka_runtime::hold` から引く。詳細は下 |
@@ -305,7 +307,7 @@ Linux の上でコードと文書を読んだだけで、ビルドも実行も�
 
 ### 離しの受け手を付ける順
 
-- **Sources Consulted**: `crate-tangle-interface/design.md`（「知らせにしないもの」「受け手の系と登録」）、`click-wait-tag/design.md`（BalloonRelease）、`areka-session/src/ghost_session.rs:333-335`。
+- **Sources Consulted**: `completed/crate-tangle-interface/design.md`（「知らせにしないもの」「受け手の系と登録」）、`click-wait-tag/design.md`（BalloonRelease）、`areka-session/src/ghost_session.rs:333-335`。
 - **Findings**: 着地の後は、メニューが `SeatWindowsChanged` を受けて `attach_release_handlers` を呼び、areka-input の受け手より後に走る。今のコードでは、`after_char_pointer` が普通のバルーンの差し込みより前に呼ばれる。
 - **Implications**: 本体の包み 1 つだけを付け、`click-wait-tag` の受け手は包みの中から呼ぶ。
 

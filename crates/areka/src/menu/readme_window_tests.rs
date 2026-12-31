@@ -1,3 +1,6 @@
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -268,7 +271,7 @@ fn a_link_is_opened_as_the_ghost_that_was_there_when_the_readme_was_requested() 
     let requested_by = name_now(&world).expect("席にゴーストが居る");
     request_load(&mut world, seat, "script", sources).expect("thread starts");
     let switched = GhostSession::for_test(None, PathBuf::from("ghost/B"));
-    world.non_send_mut::<GhostSeats>().put(seat, switched);
+    store_session_for_test(&mut world, seat, switched);
     assert_ne!(name_now(&world).as_ref(), Some(&requested_by));
 
     let loads = world.non_send::<ReadmeLoads>();
@@ -283,7 +286,7 @@ fn a_link_is_opened_as_the_ghost_that_was_there_when_the_readme_was_requested() 
     let url = "https://example.invalid/a";
     let once = vec![(requested_by, url.to_owned())];
     assert_eq!(handed_over(&world, url), once, "切り替わった後");
-    drop(world.non_send_mut::<GhostSeats>().take(seat));
+    drop(take_seat_session_for_test(&mut world, seat));
     assert_eq!(handed_over(&world, url), once, "終わった後");
 }
 

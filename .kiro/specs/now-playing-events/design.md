@@ -44,7 +44,7 @@
 
 ### Allowed Dependencies
 
-- `now_playing` → `areka-session`（`send_get_to_all`・`exit_wait`・`FirstExit`・`default_app_profile_dir`）・`app_switch`（下の表）・`os_notification` の `clean`・`code`・`elements`・`wintf` の `waking_channel`。
+- `now_playing` → `areka-interface`（終了の知らせ `LayerNotice::ExitStarted`・終了が決まった印 `FirstExit`）・`areka-session`（`send_get_to_all`・`exit_wait`・`default_app_profile_dir`）・`app_switch`（下の表）・`os_notification` の `clean`・`code`・`elements`・`wintf` の `waking_channel`。
 - `settings` → `now_playing` の `is_on`・`choose`。逆向きは無い。
 - `areka-kanade` は OS もメディアも知らない。Reference を文字列で受け取るだけ。
 - `crates/areka` が `windows-reference` 0.101 を直に引く。版は `Cargo.lock` に在る 0.101.0 のまま。ほかの依存は足さない。
@@ -53,7 +53,7 @@
 
 - `os-state-events` が `broadcast` を着地させる（切り替えは「配りの口の切り替え点」）。
 - `send_get_to_all` の受け手の絞り、`KanadeMsg::RaiseEvent` の形が変わる。
-- `crate-tangle-interface` が `settings/mod.rs` の系の登録か、席の表の持ち方を変える。
+- `settings/mod.rs` の系の登録か、席の表の持ち方が変わる。
 - 絵のフォルダを、ほかの働きが使い始める（起動のときの掃除で消える）。
 
 ## Architecture
@@ -147,9 +147,9 @@ crates/pilot/examples/pilot-now-playing-probe/main.rs    # M1〜M3・M8 の測�
 
 | ファイル（今の行数） | 変えること |
 |---|---|
-| `crates/areka/src/main.rs`（753） | モジュールの宣言 2 つ、`os_notification::install` の次で `now_playing::install` |
+| `crates/areka/src/main.rs`（670） | モジュールの宣言 2 つ、`os_notification::install` の次で `now_playing::install` |
 | `crates/areka/src/main_package_order_tests.rs` | `now_playing::install(` も 1 回だけで、ゴーストを出さない起動の後に在ること |
-| `crates/areka/src/tick_gate_config_producers_tests.rs`（524） | 一覧に `areka/now_playing/mod.rs`（`waking_channel()`） |
+| `crates/areka/src/tick_gate_config_producers_tests.rs`（514） | 一覧に `areka/now_playing/mod.rs`（`waking_channel()`） |
 | `crates/areka/src/os_notification/mod.rs`・`event.rs`・`windows_port.rs`・`mod_tests.rs` | `clean`・`code`・`elements` を `pub(crate)` で出す。選択の読み書きを `app_switch` に替える。記録の名前を見る 5 か所のテストを直す |
 | `crates/areka/src/settings/model.rs`（277）・`apply.rs`（378）・`mod.rs`（562） | 項目・ページ・`network2`・`Write::NowPlaying` |
 | `crates/areka/src/settings/model_tests.rs`（407）と、`SettingsView` を組む所・`pages` の位置を数字で引く所 | ページが 3 つになった期待値 |
@@ -228,7 +228,7 @@ sequenceDiagram
 | 起動 | 残っていた絵を掃除し、覚えた値が「入」ならスレッドを起こす |
 | 「切」→「入」 | スレッドを新しく起こす |
 | 「入」→「切」 | `Quit` を送り、受け取り口を落とし、絵を消す。待たない |
-| 終了（`exit_wait` の片付け） | 「切」と同じ。値は書かない |
+| 終了（知らせ `ExitStarted`） | 「切」と同じ。値は書かない |
 | スレッドを起こせない・口を用意できない | 警告を 1 回残し、スレッドは終わる。値は「入」のまま。入れ直すか次の起動まで試さない |
 
 - 「切」の直後は、前のスレッドが OS の答えを待っていることがある（1 つの答えにつき 5 秒まで）。その間に届いた物は受け取り口が無いので送られず、絵の置き場も閉じているので書かれない。答えの後に OS の知らせを取り消して終わる。
@@ -312,7 +312,7 @@ pub(crate) fn choose(world: &mut World, on: bool);
 ```
 
 - `choose` は、今と同じ値なら何もしない。`send_get_to_all` を呼ぶ系は `os_notification` と同じ `Input` 段の `dispatch_pointer_events` の後に置く。
-- 終了の片付けは `exit_wait::register_gate` に登記する。門は「書いている最中」にしない。
+- 終了の片付けは、`os_notification/mod.rs` の `take_exit_notice` と同じ形で、知らせ `LayerNotice::ExitStarted` を受けて行う（`subscribe` し、`LayerNoticeDrain` の `LayerNoticeOrder::Body` に受け手の系を置く）。門は `exit_wait::register_gate` に登記し、「書いている最中」にしない。
 - 記録に書くのは、始まり・終わり・失敗の番号だけ。題も、アプリの識別子も書かない。送った記録は `send_get` の `debug!`（イベントの名前・席・ゴースト）を使う。
 
 ### 見分けと Reference（`now_playing/media.rs`）

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::MutexGuard;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::Receiver;
 
 use areka_emo_compose::ScaleRatio;
 use areka_kanade::KanadeMsg;
@@ -24,13 +24,15 @@ use areka_placement::test_support::other_windows::{FakePort, Os, app};
 use areka_sakura::EasingChoice;
 use areka_sylphya::PersistKey;
 use areka_talk::TalkId;
-use bevy_ecs::prelude::{Entity, Resource, World};
+use bevy_ecs::prelude::{Entity, World};
 use dola::time::testing::{at_ms, ms};
 use wintf::ecs::window::{OtherWindows, WindowId};
 use wintf::ecs::{FrameTime, RectI, WindowHandle};
 
 use crate::frame::persist_test_support::PersistStore;
-use crate::frame::shared_test_support::{LOW_DPI, LOW_SIZE_0, low_sizes, steady_harness, wiring};
+use crate::frame::shared_test_support::{
+    LOW_DPI, LOW_SIZE_0, attach_kanade, low_sizes, steady_harness, wiring,
+};
 use crate::frame::test_support::{
     FrameHarness, all_shown, placement_basis, s2_monitors, s2_monitors_with_work_area,
     s2_neighbor_work_area, s2_taskbar_hidden_work_area, s2_work_area_for_dpi, tick_wake_lock,
@@ -41,7 +43,6 @@ use crate::move_cue::{
     apply_move_directive,
 };
 use crate::overflow_parity_test_support::{Desk, Step, same_with_every_margin, step};
-use crate::session_hooks::{NO_BODY, SessionHooks};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -435,13 +436,6 @@ fn a_linked_partner_on_the_work_area_edge_stays_there_with_every_margin() {
     assert_eq!(after.bottom, work_area_rect(false).bottom);
 }
 
-#[derive(Resource)]
-struct Kanade(Sender<KanadeMsg>);
-
-fn kanade(world: &World, _: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
-    world.get_resource::<Kanade>().map(|k| &k.0)
-}
-
 /// 届いた移動の終わりの知らせ（結果・位置・残りの量）。
 fn notices(rx: &Receiver<KanadeMsg>) -> Vec<String> {
     rx.try_iter()
@@ -494,11 +488,7 @@ fn timed_moves_and_their_end_notices_are_the_same_with_every_margin() {
     let steps = same_with_every_margin(|margin| {
         let (mut harness, mut desk) = free_desk(margin);
         link(&mut harness);
-        let (to_kanade, rx) = channel();
-        harness.world.insert_resource(Kanade(to_kanade));
-        harness
-            .world
-            .insert_resource(SessionHooks { kanade, ..NO_BODY });
+        let rx = attach_kanade(&mut harness.world);
         let (tx, mut wiring) = wiring();
         let (h, d, w) = (&mut harness, &mut desk, &mut wiring);
         let global = |x, y| directive(0, x, y, MoveBase::Global);
@@ -532,11 +522,7 @@ fn timed_moves_and_their_end_notices_are_the_same_with_every_margin() {
 fn an_instant_move_reports_the_same_position_with_every_margin() {
     let steps = same_with_every_margin(|margin| {
         let (mut harness, mut desk) = free_desk(margin);
-        let (to_kanade, rx) = channel();
-        harness.world.insert_resource(Kanade(to_kanade));
-        harness
-            .world
-            .insert_resource(SessionHooks { kanade, ..NO_BODY });
+        let rx = attach_kanade(&mut harness.world);
         let (tx, mut wiring) = wiring();
         let to = directive(0, 900, 200, MoveBase::Global);
         tx.send(timed_cue(to, 0, "instant", 0)).unwrap();

@@ -12,10 +12,10 @@ use temp_path_kit::TempPath;
 
 use super::{after_run, finish_after_run};
 use crate::session_tests::{publisher_of, reservation, unwritable, writable};
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::GhostRoute;
 use areka_session::alert::{AlertScene, WriteMoment};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::BootContext;
-use areka_session::boot_resolve::GhostRoute;
 use areka_session::ghost_session::{GhostSeats, GhostSession};
 use areka_session::session_mark::{MarkVerdict, session_mark_verdict};
 
@@ -131,9 +131,8 @@ fn boot_mark_unwritable_does_not_boot_for_plain_and_halted() {
 #[test]
 fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
     use crate::sample_test_support::switch_rig;
-    use areka_session::ghost_switch::{
-        SwitchInFlight, SwitchStage, WelcomeAttempt, on_notice, switch_to,
-    };
+    use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
+    use areka_session::ghost_switch::{on_notice, switch_to};
     use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
     let mut rig = switch_rig(vec![(

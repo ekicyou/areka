@@ -22,9 +22,9 @@ use bevy_ecs::world::World;
 use tracing::{debug, info};
 use wintf::ecs::window::{BandOp, StayOnTop, WindowBandQueue};
 
-use crate::session_hooks::SessionHooks;
 use crate::window_state_cue::WindowStateDirective;
-use areka_placement::seat::{GhostSeatId, in_seat_map};
+use areka_interface::seat_current::GhostSeatCurrent;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{GhostWindows, ScopeWindows};
 
@@ -219,7 +219,11 @@ pub fn log_stay_on_top_discard(world: &World, seat: GhostSeatId, reason: Discard
 
 /// 記録のゴーストの名（今のゴーストのフォルダの名・無ければ `-`）。
 fn ghost_name(world: &World, seat: Option<GhostSeatId>) -> String {
-    seat.and_then(|seat| (SessionHooks::of(world).ghost_folder)(world, seat))
+    let current = seat
+        .and_then(|seat| world.get_resource::<GhostSeatIndex>()?.entity(seat))
+        .and_then(|entity| world.get::<GhostSeatCurrent>(entity));
+    current
+        .and_then(|c| c.0.ghost.folder.clone())
         .unwrap_or_else(|| "-".to_owned())
 }
 

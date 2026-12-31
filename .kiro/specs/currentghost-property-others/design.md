@@ -204,12 +204,12 @@ areka-ghost/src/ghost_props.rs                # ゴーストの値の表と 16 �
 areka-runtime/src/prop_tables.rs              # 表の束 PropTables（取っ手の複製）
 areka-runtime/src/shell_props.rs              # シェルの値の表とスコープの顔ぶれ
 areka-runtime/src/shell_cursor_list.rs        # カーソルの定義の順つきの一覧
-areka-runtime/src/shell_list.rs               # シェルの一覧の表と引き方
+areka-runtime/src/shell_list.rs               # シェルの一覧の表と引き方・全部の席の写し直し
 areka-runtime/src/resize_facts.rs             # 窓の置き方の材料の表
 areka-runtime/src/frame/resize_facts_publish.rs  # その表を毎フレームの終わりに合わせる相
 areka-session/src/ghost_session_props.rs      # スコープ・面の一覧・着せ替えメニューの読み手と、起動前に渡す読み手の列
 areka-session/src/ghost_session_cursor_props.rs  # seriko.cursor の 20 個の読み手
-areka-session/src/ghost_session_shell_list.rs # shelllist の 25 個の読み手と写し直し
+areka-session/src/ghost_session_shell_list.rs # shelllist の 25 個の読み手
 areka-session/src/ghost_session_surface_rect.rs  # surface(ID2).rect の読み手
 ```
 
@@ -238,10 +238,10 @@ areka-session/src/ghost_session_surface_rect.rs  # surface(ID2).rect の読み�
 | `areka-runtime/src/assets.rs`・`skin_switch.rs` | `BootAssets`・`ShellAssets`・`SwapFinish::Shell` に `props: Arc<ShellProps>` を足す |
 | `areka-runtime/src/balloon_props.rs`・`shell_cursor_table.rs` | バルーンのカーソルの 4 値と鍵。行の読み取り 2 つをクレートの中で使えるようにする |
 | `areka-runtime/src/lib.rs`・`frame/wiring.rs` | `CueSinkSources` と `RuntimeWiring` に `PropTables` を持たせ、起動の前に埋める。今ある読み手への束 `PropertyTables` に `props: Option<PropTables>` の欄を足す（倍率・バルーン・ツールチップの 3 つの欄は変えない） |
-| `areka-runtime/src/frame.rs`・`frame/{attach,scope_add,switch}.rs` | 毎フレームの相の呼び出し、顔ぶれとシェルの値の差し替え（`switch.rs` は 948 行・足すのは 5 行ほど。置く所は、今ツールチップの表を入れ替えている所の隣） |
+| `areka-runtime/src/frame.rs`・`frame/{attach,scope_add,switch}.rs` | 毎フレームの相の呼び出し、顔ぶれとシェルの値の差し替え（`switch.rs` は 988 行・足すのは 5 行ほど。置く所は、今ツールチップの表を入れ替えている所の隣）。`set_shell_dir` の終わりで一覧を写し直す |
 | `areka-session/src/ghost_session_scope_rect.rs` | `x`・`y`・`surface.x`・`.y` の部分と、くっついている組の写し |
 | `areka-session/src/ghost_session_balloon_props.rs`・`ghost_session_scope_monitor.rs`・`ghost_session_scope_scale.rs`・`ghost_session_shell_tooltips.rs` | 形の列を定数に出す。バルーンのカーソルの 4 個 |
-| `areka-session/src/{runtime_boot,ghost_session,ghost_session_runtime,ghost_seats,hooks}.rs` | 読み手の列を起動へ渡す。`mod` の行。先読みの表を渡す。シェルの切り替えで一覧を写し直す |
+| `areka-session/src/{runtime_boot,ghost_session,ghost_session_runtime,ghost_seats}.rs` | 読み手の列を起動へ渡す。`mod` の行。先読みの表を渡す |
 | `areka/src/roots/edit.rs`・`areka/src/install/desk.rs` | 根の変更とインストールの記録の後に、全部の席の一覧を写し直す |
 | `areka/src/mcp/get_property_tests.rs`・`get_status_reload_tests.rs` | 値なしの期待 3 本を値の期待へ直す |
 | `areka-sylphya/src/vocab/dotted.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md` | 説明の文・34 行・8 節 |
@@ -254,7 +254,7 @@ areka-session/src/ghost_session_surface_rect.rs  # surface(ID2).rect の読み�
 
 ```mermaid
 sequenceDiagram
-    participant W as wire_runtime
+    participant W as areka-session boot_wired（prepare_runtime と finish を呼ぶ）
     participant S as boot_runtime
     participant G as areka_ghost boot_wired
     participant K as kanade
@@ -295,7 +295,7 @@ sequenceDiagram
 
 | 出来事 | 表へすること | 所 |
 |---|---|---|
-| 起動・ゴーストの切り替え・読み直し | 表の束ごと新しく作り、`Boot` の前に埋める | `wire_runtime`・`boot_runtime`・`boot_wired` |
+| 起動・ゴーストの切り替え・読み直し | 表の束ごと新しく作り、`Boot` の前に埋める | `prepare_runtime`・`boot_runtime`・`boot_wired` |
 | SHIORI だけの読み直し | 束は残る。ゴーストの値と一覧を埋め直し、`StatusBoard` は新しくし、全部を登録し直す | `rebuild_runtime_in_place` → `boot_runtime` |
 | シェルの切り替え・読み直し | 頼んだ時に `ShownSurfaces` を戻り先へ替える。後始末で `ShellProps` を差し替え、今のシェルのフォルダと一覧を替える | `send_replace`・`finish_shell`・`set_shell_dir` |
 | バルーンの切り替え | 今ある `set_names` の束に、カーソルの 4 値も載る | `install_scope_props` |
@@ -862,7 +862,7 @@ impl EmoPresenter {
 /// `Boot` の前に登録する読み手の列。
 pub(crate) fn boot_sources(tables: &PropTables, balloon: &BalloonPropsTable) -> Vec<PullEntry>;
 
-/// 動いている全部の席の一覧を写し直す。
+/// 動いている全部の席の一覧を写し直す（`areka-runtime` の `shell_list.rs` に置く）。
 pub fn refresh_all_shell_lists(world: &World);
 ```
 
@@ -874,7 +874,7 @@ pub fn refresh_all_shell_lists(world: &World);
 
 **先読みの表**。`SurfaceRectSource` は `ScopeWindowTable`・`WindowRectFn`・`PropTables` を持つ。`wire` に `Option<PropTables>` を渡し、席を据える所では `GhostSession` が抱えている結線から、作り直しでは `rewire_runtime_consumers` の `tables` から渡す。
 
-**シェルの一覧を写す時**。起動と作り直しは `boot_runtime` が `Boot` の前に行う。シェルの切り替えと読み直しは `hooks.rs` の `set_shell_dir` が今のフォルダを替えた後に、ゴーストの切り替えと読み直し（SHIORI だけ・descript を含む）は新しい表か値が入った後に、全部の席を写し直す。根の変更は `areka/src/roots/edit.rs` の `apply`、インストールは `areka/src/install/desk.rs` の `record_installed` の終わりで、全部の席を写し直す。`record_installed` は背景のスレッドへ答える前に走るので、インストールの完了を知らせる台本は新しい一覧を読む。写し直した一覧に今のシェルの行が無い席では、`shell_row` で読んだ 1 行を `worn` に入れる。`shelllist.current` は `index` だけが値なしになり、ほかの値は返り続ける。
+**シェルの一覧を写す時**。起動と作り直しは `boot_runtime` が `Boot` の前に行う。シェルの切り替えと読み直しは `areka-runtime` の `frame/switch.rs` の `set_shell_dir` が今のフォルダを替えた後に、ゴーストの切り替えと読み直し（SHIORI だけ・descript を含む）は新しい表か値が入った後に、全部の席を写し直す。`set_shell_dir` のすぐ後に `OnShellChanged` を送るので、写し直しは知らせで上の層へ伝えず、同じクレートの `refresh_all_shell_lists` をその場で呼ぶ。根の変更は `areka/src/roots/edit.rs` の `apply`、インストールは `areka/src/install/desk.rs` の `record_installed` の終わりで、全部の席を写し直す。`record_installed` は背景のスレッドへ答える前に走るので、インストールの完了を知らせる台本は新しい一覧を読む。写し直した一覧に今のシェルの行が無い席では、`shell_row` で読んだ 1 行を `worn` に入れる。`shelllist.current` は `index` だけが値なしになり、ほかの値は返り続ける。
 
 ## Data Models
 

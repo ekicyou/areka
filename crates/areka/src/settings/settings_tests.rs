@@ -2,12 +2,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use areka_emo_present::DisplayZoom;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_placement::display_scaling::DisplayScaling;
 use areka_placement::raise_on_talk::RaiseOnTalkSetting;
 use areka_placement::seat::{GhostSeatNames, forget_seat};
 use areka_placement::seat_windows::put_seat_state;
 use areka_reactor::{FoundationState, StartFailure, UnavailableReason};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 

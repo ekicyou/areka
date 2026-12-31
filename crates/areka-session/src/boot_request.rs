@@ -1,4 +1,4 @@
-//! 起動の求め（`BootRequest`）と SHIORI の読み方の指定（`ModulePolicy`）。
+//! 起動の求め（`BootRequest`）。
 
 use std::path::PathBuf;
 
@@ -13,12 +13,4 @@ pub struct BootRequest {
     pub ghost: Option<String>,
     pub random: bool,
     pub no_boot_check: bool,
-}
-
-/// SHIORI の読み方の指定（`--option dontloadmodule` で `Skip`）。既定は読む。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ModulePolicy {
-    #[default]
-    Load,
-    Skip,
 }

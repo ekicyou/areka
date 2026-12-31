@@ -321,6 +321,8 @@ ukadoc の `\![set,zorder,…]`・`seriko.zorder`・`currentghost.seriko.zorder`
 
 ### 11.2 新しく分かったこと
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime` → `PreparedRuntime::finish`。`wire_runtime` は無い。`zorder_descript` は `finish` の引数で、この spec が `prepare_runtime` へ移す。
+
 - **空の `Reference1` は空文字列として届く。** `shiori4` 0.1.1 の `Headers::parse`（`src/protocol.rs:44-58`）は、`:` の後を `trim_start` した値を持ち、空でも捨てない。同じ理由で、空白だけの値も SHIORI からは空文字列になる。
 - **台本のスレッドで共有の表を書く受け口の先例がある。** `\b[ID]` の `BalloonFaceCueSink` が、台本の順の値を表へ直に書く（`areka-runtime/src/balloon_face_cue.rs:43`）。
 - **案 C には、書き込みとシェルの切り替えの順の穴がある。** 切り替えの相（`frame.rs:277`）は指令を取り出す相（同 `:297`）より先に走る。列に残った書き込みが切り替えの後に当たると、新しい descript の組を外してしまい、要件 4.5 と合わない。切り替えの前に列を当て切る処理が別に要る。

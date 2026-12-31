@@ -10,6 +10,7 @@
 //! 予約中・メニューのフォルダ名）は実 fs の目録で確かめる。
 
 use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use areka_interface::marks::BusyMarks;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
@@ -23,11 +24,11 @@ use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::body_systems::NO_BODY;
 use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::boot_context;
 use crate::readme::readme_tests::input_systems_len;
+use areka_interface::switch_in_flight::{SwitchStage, SwitchTarget};
 
 // ---------------------------------------------------------------- 道具立て
 
@@ -904,10 +905,9 @@ fn updating_refuses_menu_requests_only() {
         ),
     ] {
         let (mut world, rx) = world_with_slot(&root);
-        world.insert_resource(BodySystems {
-            update_busy: |_| true,
-            ..NO_BODY
-        });
+        world
+            .get_resource_or_init::<BusyMarks>()
+            .set(BUSY_UPDATE, true);
         let (verdict, events) = capture(|| {
             request_ghost_switch(
                 &mut world,

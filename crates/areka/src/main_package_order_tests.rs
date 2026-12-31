@@ -77,3 +77,23 @@ fn production_passes_the_package_judgement_to_the_bridge_and_initial_install() {
         assert_eq!(code.matches(call).count(), 1, "{call} が本番に無い");
     }
 }
+
+/// ゴーストを起こす 4 つの道が送った知らせは、ループを回す前に 1 回取り出す。
+#[test]
+fn main_drains_the_boot_notices_once_after_every_way_of_raising_a_ghost() {
+    let code = code_only(include_str!("main.rs"));
+    let drain = "drain_layer_notices(";
+    assert_eq!(code.matches(drain).count(), 1, "取り出すのは 1 回");
+    let drain = index_of(&code, drain);
+    for earlier in [
+        "= boot_first_ghost(",
+        "commit_ghost_windows(",
+        "boot_restored(",
+        "boot_extras(",
+    ] {
+        assert!(index_of(&code, earlier) < drain, "{earlier}");
+    }
+    for later in ["reactor::install(", "app.run()"] {
+        assert!(drain < index_of(&code, later), "{later}");
+    }
+}

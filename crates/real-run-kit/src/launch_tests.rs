@@ -2,7 +2,7 @@
 //! （開発者の環境変数を試験のプロセスに置かずに確かめる）。
 
 use super::*;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// 組んだ `Command` の環境の指定（外す側は `None`）。
 fn envs(cmd: &Command) -> HashMap<String, Option<String>> {
@@ -286,54 +286,85 @@ fn compose_rust_log_table() {
     }
 }
 
-/// `RELIED_TARGETS` の各項が、窓口の頼る行を本物に出しているモジュールのファイルを名指す。
-/// `<crate>::<段…>` を `crates/<crate の _ を - に>/src/<段>.rs`（無ければ `<段>/mod.rs`）へ写し、
-/// ファイルが在る・頼る行の語が在る・`target:` の上書きが無い、を読むだけで確かめる（本物は起こさない）。
-/// 順は `RELIED_TARGETS` と同じ（項を書き換えても照らす語は付いてくる）。
+/// 窓口の頼る行を、`RELIED_TARGETS` の出所で本物に出しているファイル（出所・`crates` からのパス・
+/// 在るはずの語）。1 つの出所の行が複数のファイルに分かれていれば、ファイルごとに 1 行を置く。
+const RELIED_LINES: &[(&str, &str, &[&str])] = &[
+    (
+        "areka_mcp::server",
+        "areka-mcp/src/server.rs",
+        &[r#""MCP: 待受を始めた"#],
+    ),
+    (
+        "areka_session::app_exit",
+        "areka-session/src/app_exit.rs",
+        &[r#""os_close_request""#],
+    ),
+    (
+        "areka_session::app_exit",
+        "areka-runtime/src/app_exit.rs",
+        &[r#"event = "app_exit""#],
+    ),
+];
+
+/// ファイルに `target:` を付けない行の出所（`areka-mcp/src/server.rs` → `areka_mcp::server`）。
+fn module_target(file: &str) -> String {
+    let module = file.strip_suffix(".rs").unwrap();
+    let module = module.strip_suffix("/mod").unwrap_or(module);
+    module
+        .replacen("/src/", "/", 1)
+        .replace('-', "_")
+        .replace('/', "::")
+}
+
+/// `RELIED_LINES` の各ファイルが、頼る行を `RELIED_TARGETS` の出所で出している。
+/// 本物は起こさず、ソースを読むだけで確かめる。
+///
+/// どのファイルにも、頼る行の語が在る。出所と同じモジュールのファイルには `target:` の上書きが無い。
+/// 別のモジュールのファイルには、出所と同じ値の `LOG_TARGET` が在り、記録のマクロの全部が
+/// `target: LOG_TARGET` で始まる。
 #[test]
 fn relied_targets_name_the_modules_that_emit_the_relied_lines() {
-    const WORDS: &[&[&str]] = &[
-        &[r#""MCP: 待受を始めた"#],
-        &[r#"event = "app_exit""#, r#""os_close_request""#],
-    ];
-    // zip は短い方で黙って止まるので、項と語の表の数が揃っていることを先に確かめる。
+    let listed: BTreeSet<&str> = RELIED_LINES.iter().map(|(target, ..)| *target).collect();
     assert_eq!(
-        RELIED_TARGETS.len(),
-        WORDS.len(),
-        "RELIED_TARGETS の項と照らす語の表の数が違う"
+        listed,
+        BTreeSet::from(RELIED_TARGETS),
+        "RELIED_TARGETS と RELIED_LINES の出所が違う"
     );
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for (target, &words) in RELIED_TARGETS.iter().zip(WORDS) {
-        let mut parts = target.split("::");
-        let krate = parts.next().unwrap().replace('_', "-");
-        let module: PathBuf = parts.collect();
-        let src = crates.join(krate).join("src");
-        let file = [
-            src.join(&module).with_extension("rs"),
-            src.join(&module).join("mod.rs"),
-        ]
-        .into_iter()
-        .find(|f| f.is_file())
-        .unwrap_or_else(|| {
+    for &(target, file, words) in RELIED_LINES {
+        let text = std::fs::read_to_string(crates.join(file)).unwrap_or_else(|e| {
             panic!(
-                "出所 {target:?} のファイルが無い（{}）。出所を動かしたなら launch.rs の RELIED_TARGETS を直す",
-                src.join(&module).display()
+                "出所 {target:?} の {file} を読めない: {e}。行を動かしたなら RELIED_LINES を直す"
             )
         });
-        let text = std::fs::read_to_string(&file)
-            .unwrap_or_else(|e| panic!("{} を読めない: {e}", file.display()));
         for word in words {
             assert!(
                 text.contains(word),
-                "出所 {target:?} の {} に頼る行の語 {word} が無い。行を動かしたなら launch.rs の RELIED_TARGETS を直す",
-                file.display()
+                "出所 {target:?} の {file} に頼る行の語 {word} が無い。行を動かしたなら RELIED_LINES を直す"
             );
         }
-        assert!(
-            !text.contains("target:"),
-            "出所 {target:?} の {} が target: で出所を上書きしている。launch.rs の RELIED_TARGETS を直す",
-            file.display()
-        );
+        if module_target(file) == target {
+            assert!(
+                !text.contains("target:"),
+                "出所 {target:?} の {file} が target: で出所を上書きしている"
+            );
+            continue;
+        }
+        let constant = format!("const LOG_TARGET: &str = {target:?};");
+        assert!(text.contains(&constant), "{file} に {constant} が無い");
+        for mac in [
+            "trace!(", "debug!(", "info!(", "warn!(", "error!(", "event!(",
+        ] {
+            for (at, _) in text.match_indices(mac) {
+                assert!(
+                    text[at + mac.len()..]
+                        .trim_start()
+                        .starts_with("target: LOG_TARGET,"),
+                    "{file}:{} の {mac} に target: LOG_TARGET が無い",
+                    text[..at].lines().count()
+                );
+            }
+        }
     }
 }
 

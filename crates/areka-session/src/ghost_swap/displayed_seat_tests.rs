@@ -82,7 +82,7 @@ fn a_displayed_seat_already_vacated_falls_back_to_the_earliest_remaining() {
 fn closing_everyone_while_on_keeps_the_displayed_seat_until_it_is_gone() {
     let (mut world, [a, b, _]) = three();
     enter_for_test(&mut world, b);
-    let _ = lock(&world.resource::<GhostSwap>().board).suspend();
+    let _ = lock(&world.resource::<SwapBoard>().0).suspend();
     assert_eq!(targets(&world), (Some(b), Some(b), Some(b)));
 
     forget_seat(&mut world, b);
@@ -92,6 +92,6 @@ fn closing_everyone_while_on_keeps_the_displayed_seat_until_it_is_gone() {
 #[test]
 fn closing_everyone_while_off_keeps_the_earliest_seat() {
     let (world, [a, _, _]) = three();
-    let _ = lock(&world.resource::<GhostSwap>().board).suspend();
+    let _ = lock(&world.resource::<SwapBoard>().0).suspend();
     assert_eq!(targets(&world), (None, Some(a), Some(a)));
 }

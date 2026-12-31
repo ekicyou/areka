@@ -17,7 +17,7 @@ use tracing::Level;
 use super::*;
 use crate::roots::roots_test_support::{root_with_ghost, roots_of, world};
 use crate::session_tests::{events_named, levels_of};
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
 
 /// 選ぶ口の代わりが止まっている間の待ちの上限（固まったときに赤で止めるためだけの値）。
 const BOUND: Duration = Duration::from_secs(10);

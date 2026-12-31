@@ -158,7 +158,7 @@ crates/pilot/examples/pilot-os-events-probe/             # M1〜M10 と追加の
 | `crates/areka-session/src/ghost_session.rs`（763） | `register_systems` で `os_events::install`。簡易の起動（`boot_ghost` の倒れ先）に電池の関数を渡す |
 | `crates/areka-session/src/runtime_boot.rs` | `boot_runtime` が電池の関数を渡す |
 | `crates/areka-session/src/other_ghost_notice.rs`（142） | 受け手から除く条件を `seat_broadcast` の `unreceptive_reason` へ移し、`recipients` もそれを使う。答えは変えない。`now-playing-events` が先に着地していれば、`send_get_to_all` の中身を `broadcast` に寄せる |
-| `crates/areka-session/src/seat_closing.rs`（637） | `app_ending` を crate の中へ公開する |
+| `crates/areka-interface/src/seat_closing.rs` | `app_ending` は公開されているので、直さずに使う |
 | `crates/areka-session/src/system_env/` の `notice.rs`・`port.rs`・`os/notify.rs`・`os/machine.rs`・`sampler.rs`・`value/power.rs`・`fake_test_support.rs`・`../system_env.rs` | 「向こうの設計に足すこと」のとおり |
 | `crates/tool-bindings/src/areka-session.system_env.txt` と生成物 | 登録の関数・GUID・`PBT_*`・`SPI_GETSCREENSAVETIMEOUT`・レジストリの読み |
 | `crates/areka-kanade/src/schedule/events_allowed.rs` | 末尾に 14 行 |

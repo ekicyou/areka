@@ -1,5 +1,6 @@
 //! 全員の終了のテスト（別れは表示中の 1 体だけ・待っていた台本は捨てる・隠れていた窓は出さない）。
 
+use areka_interface::seat_ghost::seat_kanade;
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::{CloseReason, KanadeMsg};
@@ -10,21 +11,21 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::WindowHidden;
 
-use super::board::{OCCUPANCY, SwitchCause};
 use super::director::tests::{clock, hold, on_with, set, shown, tick};
 use super::enter_tests::{board, named, off_with, status};
 use super::gate::tests::some;
 use super::operation_tests::{OWN, displayed_with_own_talk_held, ghost, rig, run, settled};
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::read_last_ghost;
 use crate::ghost_seat_extra::boot_extra_seat;
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_session::ghost_seats::{install as install_seats, unseat};
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
 use crate::ghost_switch_test_support::SwitchRig;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::stop_tests::finish;
 use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::swap_board::board::{OCCUPANCY, SwitchCause};
 
 const BYE: (&str, &str) = ("OnCloseAll", r"\0bye\e");
 pub(super) const FAREWELL: &[(&str, &str)] = &[BYE, ("OnClose", r"\0bye\e")];
@@ -135,8 +136,7 @@ fn displayed_ghost_with_a_waiting_script_closes_in_either_order() {
             assert!(super::enter_tests::until_idle(&rig, b));
             request_close_all(&mut rig.world, b, 0);
         } else {
-            let sessions = rig.world.non_send::<GhostSeats>();
-            let kanade = sessions.get(b).and_then(|s| s.kanade()).expect("kanade");
+            let kanade = seat_kanade(&rig.world, b).expect("kanade");
             kanade
                 .send(KanadeMsg::CloseRequest { reason })
                 .expect("kanade が動いている");
@@ -157,8 +157,7 @@ fn hidden_ghost_stopped_before_the_drop_still_goes_down() {
     let (mut rig, [a, b, _]) = three_ghosts();
     let reason = CloseReason::UserAll { scope: 0 };
     {
-        let sessions = rig.world.non_send::<GhostSeats>();
-        let kanade = sessions.get(b).and_then(|s| s.kanade()).expect("kanade");
+        let kanade = seat_kanade(&rig.world, b).expect("kanade");
         kanade
             .send(KanadeMsg::ForceQuit { reason })
             .expect("kanade が動いている");

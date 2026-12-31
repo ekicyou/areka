@@ -1,5 +1,6 @@
 //! 窓からの値の検査と、共有の書きの列へ積む書きの仕事（表示倍率のバーの畳みを含む）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -11,7 +12,6 @@ use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, SettingId, SettingValue};
 use areka_runtime::scaling_write::{ScalingChange, seat_scaling_sender, write_scaling};
-use areka_session::ghost_session::GhostSeats;
 use areka_sylphya::{Kvs, WriteOutcome};
 use bevy_ecs::world::World;
 use tracing::{error, info, warn};
@@ -104,7 +104,7 @@ impl std::ops::Deref for SeatKvs {
 
 /// 席の実行系の、そのゴースト自身の問い手の記憶（MCP の `set_property` と同じ取り方）。
 pub(crate) fn seat_kvs(world: &World, seat: GhostSeatId) -> Option<SeatKvs> {
-    let runtime = world.get_non_send::<GhostSeats>()?.get(seat)?.runtime()?;
+    let runtime = seat_ghost(world, seat)?.runtime()?;
     Some(SeatKvs {
         kvs: runtime
             .sylphya_reader()

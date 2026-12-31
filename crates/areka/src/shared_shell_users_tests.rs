@@ -4,14 +4,18 @@
 //! 変わったときも元を使う席に出ること・除いた席、ゴーストの中とエイリアスの同じ名前のシェルを使う席、
 //! 最上位でないフォルダの変化では出ないこと。
 
+use areka_interface::seat_ghost::seat_ghost_mut;
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::path::Path;
 
 use areka_ghost::{Aliases, BasewareRoot, BasewareRoots, ShellAlias};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
-use areka_session::ghost_session::{GhostSeatOrigin, GhostSeats};
+use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
@@ -23,9 +27,8 @@ use crate::session_tests::events_named;
 
 fn wear(rig: &mut SwitchRig, seat: GhostSeatId, shell: &Path) {
     let memory = rig.root.dir().join("shell-memory");
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
-    let session = seats.get_mut(seat).expect("席のゴースト");
-    assert!(session.set_shell_dir(shell.to_path_buf(), memory));
+    let ghost = seat_ghost_mut(&mut rig.world, seat).expect("席のゴースト");
+    assert!(ghost.set_shell_dir(shell.to_path_buf(), memory));
 }
 
 /// `dir` が変わったときに記録された席。段と欄もここで確かめる。
@@ -102,8 +105,7 @@ fn only_seats_wearing_the_changed_top_shell_are_logged() {
     );
 
     assert!(rig.shutdown());
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
-    let session = seats.take(b).expect("B のゴースト");
-    seats.put(a, session);
+    let session = take_seat_session_for_test(&mut rig.world, b).expect("B のゴースト");
+    store_session_for_test(&mut rig.world, a, session);
     assert!(rig.shutdown());
 }

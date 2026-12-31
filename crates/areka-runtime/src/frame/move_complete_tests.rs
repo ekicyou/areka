@@ -2,6 +2,7 @@
 
 use std::sync::mpsc::{Receiver, channel};
 
+use areka_interface::swap_board::SwapBoard;
 use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::GhostSeatId;
@@ -13,13 +14,12 @@ use wintf::ecs::{FrameTime, WindowPos};
 
 use super::super::RuntimeWiring;
 use super::super::run_move_drain_with;
-use super::super::shared_test_support::{attach_kanade, steady_harness, test_kanade, wiring};
+use super::super::shared_test_support::{attach_kanade, steady_harness, wiring};
 use super::super::test_support::{FrameHarness, all_shown, capture_logs, pos_of, zero_clock};
 use super::super::timed_window::run_timed_window_phase;
 use crate::move_cue::{
     CueStamp, MotionSpec, MoveMode, PositionCue, ReleaseToken, parse_move_directive,
 };
-use crate::session_hooks::{NO_BODY, SessionHooks};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -403,11 +403,9 @@ fn a_failed_send_releases_the_barrier_once() {
 fn a_withheld_seat_gets_no_notice_but_the_barrier_is_released() {
     let mut harness = steady_harness();
     let rx = attach_kanade(&mut harness.world);
-    harness.world.insert_resource(SessionHooks {
-        kanade: test_kanade,
-        events_withheld: |_, _| true,
-        ..NO_BODY
-    });
+    harness
+        .world
+        .insert_resource(SwapBoard::withholding_for_test(GhostSeatId::FIRST));
     let (tx, mut wiring) = wiring();
     let (release, released) = token();
     tx.send(move_cue(

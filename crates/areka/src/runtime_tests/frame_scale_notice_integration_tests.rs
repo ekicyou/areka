@@ -19,11 +19,11 @@
 
 use crate::session_tests::events_named;
 use areka_emo_compose::{BindSet, PatternState};
+use areka_interface::swap_board::SwapBoard;
 use areka_kanade::{KanadeConfig, KanadeMsg};
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 
 use areka_runtime::scope_scale::scaling_text;
-use areka_runtime::session_hooks::SessionHooks;
 use areka_runtime::target_map::{TargetWindow, shell_target};
 
 use super::super::scale_notice::ScaleEventSeam;
@@ -296,11 +296,9 @@ fn withheld_seat_gets_no_notice_but_the_table_is_written() {
     let mut cage = Cage::new(144);
     let rx = cage.seam();
     cage.boot_and_show_shell();
-    let hooks = *cage.world.resource::<SessionHooks>();
-    cage.world.insert_resource(SessionHooks {
-        events_withheld: |_, _| true,
-        ..hooks
-    });
+    cage.world.insert_resource(SwapBoard::withholding_for_test(
+        areka_placement::seat::GhostSeatId::FIRST,
+    ));
     cage.set_shell_dpi(192);
     let ((), events) = capture(|| cage.frame());
     assert_eq!(

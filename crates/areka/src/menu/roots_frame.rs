@@ -3,7 +3,7 @@
 //! どれもメニューを出すたびに起動の文脈の並びと出どころを読むので、並びの変更は再起動なしで
 //! 次のメニューから効く。`AREKA_ROOT` で渡しているときは 3 項目とも選べない。
 //! SSP に当たる SHIORI のリソース名は無い（`caption_resource: None`）。登記はゴーストを起こすたびに
-//! `ghost_session::boot_wired` が「インストール」枠の隣でやり直す。
+//! 結線の知らせの受け手が「インストール」枠の隣でやり直す。
 
 use std::rc::Rc;
 
@@ -12,8 +12,8 @@ use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use crate::roots::{self, desk, pick};
-use areka_session::boot_config::BootContext;
-use areka_session::roots::RootsOrigin;
+use areka_interface::boot_context::BootContext;
+use areka_interface::boot_context::RootsOrigin;
 
 /// 3 枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
 pub(crate) fn register(world: &mut World) {

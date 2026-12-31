@@ -4,13 +4,17 @@ use super::*;
 use crate::ghost_session::{DownTarget, shut_down_timed};
 use crate::package::InstallSide;
 use crate::seat_arrival::{ArrivalPending, GhostFace};
+use areka_interface::seat_ghost::seat_ghost;
+use areka_interface::switch_in_flight::{
+    PrevGhost, SwitchInFlight, SwitchStage, SwitchTarget, WelcomeAttempt,
+};
 
 /// 切替先を起こす。
 ///
-/// 席の予約の切替先へ: 席のゴーストを同期で降ろす → 席の窓を閉じる → 本体の上書きの口 → [`boot_into`]（由来＝切替で
+/// 席の予約の切替先へ: 席のゴーストを同期で降ろす → 席の窓を閉じる → [`boot_into`]（由来＝切替で
 /// 来た〔予約に起動の知らせが在ればネットワーク更新で読み直した〕・経路＝切替）。成功なら段を「迎え入れ（切替先）」に。同期の失敗は、切替先が既定なら致命、
 /// そうでなければ [`switch_to_default`]（窓は投函していないので壊れた切替先の窓は生えない）。
-/// 上書きの口が [`hold_between`] を呼んだら起こさずに戻り、[`resume_between`] が続きを起こす（段は送り出しのまま）。
+/// 印 [`BootHold`](areka_interface::marks::BootHold) が待たせる切替なら起こさずに戻り、[`resume_between`] が続きを起こす（段は送り出しのまま）。
 ///
 /// shiori の読み直し（窓口自身の予約・[`crate::reload::wants_runtime_only`]）だけは降ろさず・窓を閉じず・
 /// 起動中のゴーストへ入れる一周も回さずに、[`rebuild_runtime_in_place`] で実行系だけを組み直す。組み直せたら段を「迎え入れ（切替先）」に。
@@ -32,7 +36,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         return;
     };
     // shiori の読み直し（窓口自身の予約）: 窓・seriko・loop ticker を残して実行系だけを組み直す。
-    // `take_down`・`close_windows_for_restart`・`run_overwrite_between` は呼ばない。
+    // `take_down`・`close_windows_for_restart`・`boot_or_hold` は呼ばない。
     if crate::reload::wants_runtime_only(world, seat) {
         match rebuild_runtime_in_place(world, seat, &target.name) {
             RuntimeRebuild::Rebuilt => {
@@ -89,10 +93,6 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         return;
     }
     let closed = Some(close_windows_for_restart(world, seat));
-    // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で
-    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の材料の無い印は先に消す。
-    super::between::clear_stale_hold(world);
-    (BodySystems::of(world).overwrite_between)(world);
     let arrival = ArrivalPending::Changed {
         prev: prev_face(&prev),
         script: handoff.script.clone(),
@@ -287,15 +287,15 @@ pub(super) fn stop_closing_target(
 ///
 /// 迎え入れ（既定）の段の予約を置いてから [`switch_to_default`] を呼ぶ。定常到達・失敗はその予約の段で捌かれる。
 pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
+    let ghost = seat_ghost(world, seat);
     let prev = PrevGhost {
-        dir: session
-            .map(|s| s.ghost_dir().to_path_buf())
+        dir: ghost
+            .map(|g| g.ghost_dir().to_path_buf())
             .unwrap_or_default(),
         name: Some(fallen_name.to_owned()),
-        sakura_name: session.and_then(|s| s.names()?.sakura_name.clone()),
-        shell_folder: session
-            .and_then(|s| s.current_shell_folder())
+        sakura_name: ghost.and_then(|g| g.names()?.sakura_name.clone()),
+        shell_folder: ghost
+            .and_then(|g| g.current_shell_folder())
             .unwrap_or_default(),
     };
     let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
@@ -316,7 +316,7 @@ pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: 
                 attempt: WelcomeAttempt::Default,
             },
             boot_event: None,
-            copy: crate::switch_copy::SwitchCopy::None,
+            copy: areka_interface::switch_in_flight::SwitchCopy::None,
         },
     );
     switch_to_default(world, seat, fallen_name);
@@ -325,10 +325,7 @@ pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: 
 /// 席のゴーストを同期で降ろす（SHIORI の解放を待つ・席は残る）。所要 ms を残す。
 /// 席が空なら何もしない。降ろす失敗は `shutdown` が `error!` 済みで、戻す先が無いので続ける。
 pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
-    let Some(session) = world
-        .get_non_send_mut::<GhostSeats>()
-        .and_then(|mut seats| seats.take(seat))
-    else {
+    let Some(session) = crate::ghost_session::ghost_seats::take_session(world, seat) else {
         tracing::debug!(
             event = "ghost_switch_nothing_to_down",
             seat = %seat,
@@ -337,7 +334,7 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
         );
         return;
     };
-    session.drain_notices_on_remove(seat);
+    session.seated.drain_notices_on_remove(seat, &session.ghost);
     shut_down_timed(world, seat, DownTarget::Ghost, || {
         session.shutdown(CloseReason::System)
     });
@@ -423,7 +420,7 @@ pub(super) fn boot_into(
         Ok(prepared) => prepared,
         Err(err) => return failed("windows", err.to_string()),
     };
-    let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, origin);
+    let inputs = boot_inputs(world, &cfg, origin);
     let Ok(session) = boot_ghost_strict(world, seat, inputs, &prepared.descript, &ghost, &balloon)
     else {
         // 成立しなかった理由は起動の結線が記録済み。

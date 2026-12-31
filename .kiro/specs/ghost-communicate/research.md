@@ -60,6 +60,8 @@ brief の「`ALLOWED_EVENT_IDS` に `OnCommunicate` の行が要る」は、ゴ�
 
 ### 3.3 相手へ届ける道
 
+> 今の形: 交代モードの盤は `areka-interface/src/swap_board/board.rs`（`Board`・`admit`・`turn_due`）。
+
 `OtherGhostEvent { id, references, method, from, level, reply }` を `send_kanade` で送る。`from` が `Some` のとき、次が今のまま働く。
 
 - `Sender` が送り手の本体側名になる（`kanade/request_origin.rs:84`）。`SenderType` は `internal,raise` に固定なので、`internal,communicate` への分かれ目が要る。

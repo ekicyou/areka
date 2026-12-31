@@ -12,12 +12,16 @@
 //! 絶対パス）は [`skin_ref_name`]・[`skin_ref_path`]（`areka_runtime::skin_switch`）の 1 か所に置き、差し替えの相の
 //! `OnShellChanged`／`OnBalloonChange` も同じものを使う。
 
+use areka_input::input_slot::InputSlot;
+use areka_interface::marks::is_busy;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use areka_actor::reply_channel;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier};
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{GapRaise, KanadeMsg, ShioriMethod};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -25,25 +29,24 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::TickWaker;
 
-use super::ghost_switch::switch_in_flight;
-use crate::body_systems::BodySystems;
-use crate::boot_config::BootContext;
+use super::ghost_switch::{BUSY_INSTALL, BUSY_UPDATE, switch_in_flight};
 use crate::boot_resolve::{pick_index, shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, put_in_seat_map, seat_ghost_name, seats_in_map, take_from_seat_map,
 };
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
-    SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates_in,
+    balloon_candidates, installed_for, resolve_skin_target, shell_candidates_in,
 };
 use areka_runtime::switch_assets::{
     SwapBuilt, SwitchBuildError, SwitchBuildRequest, spawn_switch_build,
 };
 
-pub use areka_runtime::skin_switch::{SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict};
+pub use areka_runtime::skin_switch::{SkinOrigin, SkinRequest, SkinSpec, SkinVerdict};
 use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };
@@ -59,27 +62,25 @@ pub fn wire_switch_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<SkinReq
     put_in_seat_map(world, seat, SwitchRx(rx));
 }
 
-/// 取り出しの系を入力の段へ登録し、終了の片付け [`discard_for_exit`] を終了の待ちへ登記する
-/// （プロセスに 1 回・持ち物は置かない・呼び手は `ghost_session::register_systems`）。
-///
-/// 門は背景で書く仕事を持たない（資産づくりはファイルを書かない）ので、片付けを呼ばせるためだけに置く。
+/// 取り出しの系を入力の段へ登録し、門 `skin_switch` を終了の待ちへ登記する（プロセスに 1 回・
+/// 持ち物は置かない・呼び手は `ghost_session::register_systems`）。門は背景で書く仕事を持たない
+/// （資産づくりはファイルを書かない）。
 pub fn register_switch_drain(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_switch_requests.after(dispatch_pointer_events));
-    exit_wait::register_gate(
-        world,
-        "skin_switch",
-        Arc::new(WorkGate::default()),
-        discard_for_exit,
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_switch_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::reload::drain),
     );
+    exit_wait::register_gate(world, "skin_switch", Arc::new(WorkGate::default()));
 }
 
 /// 席を起きた順に回し、溜まった台本の切替要求を全件取り出して 1 件ごとにその席の要求として入口へ
 /// 「台本」の出どころで渡す（Input の系）。
 ///
 /// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受信端の借用を切ってから入口を呼ぶ。
-fn drain_switch_requests(world: &mut World) {
+pub(crate) fn drain_switch_requests(world: &mut World) {
     drain_switch_requests_with(world, skin_candidates, spawn_switch_build);
 }
 
@@ -183,7 +184,7 @@ fn request_skin_switch_with(
         );
         return SkinVerdict::GhostSwitching;
     }
-    if (BodySystems::of(world).update_busy)(world) {
+    if is_busy(world, BUSY_UPDATE) {
         tracing::warn!(
             event = "skin_switch_updating",
             seat = %seat,
@@ -194,7 +195,7 @@ fn request_skin_switch_with(
         );
         return SkinVerdict::Updating;
     }
-    if req.origin == SkinOrigin::Menu && (BodySystems::of(world).install_busy)(world) {
+    if req.origin == SkinOrigin::Menu && is_busy(world, BUSY_INSTALL) {
         tracing::warn!(
             event = "skin_switch_installing",
             seat = %seat,
@@ -412,7 +413,10 @@ impl SwitchContext {
                 "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
             );
         };
-        let Some(session) = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)) else {
+        let (Some(ghost), Some(session)) = (
+            seat_ghost(world, seat),
+            world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)),
+        ) else {
             missing("ghost_slot");
             return None;
         };
@@ -428,20 +432,20 @@ impl SwitchContext {
             missing("wiring");
             return None;
         }
-        let Some(kanade) = session.kanade().cloned() else {
+        let Some(kanade) = ghost.kanade().cloned() else {
             missing("kanade");
             return None;
         };
-        if session.seriko_sink().is_none() {
+        if ghost.seriko().is_none() {
             missing("seriko_sink");
             return None;
         }
         Some(Self {
             roots: ctx.roots.clone(),
-            ghost_dir: session.ghost_dir().to_path_buf(),
+            ghost_dir: ghost.ghost_dir().to_path_buf(),
             kanade,
-            current_shell: session.current_shell_folder(),
-            current_shell_dir: session.current_shell_dir().map(Path::to_path_buf),
+            current_shell: ghost.current_shell_folder(),
+            current_shell_dir: ghost.current_shell_dir().map(Path::to_path_buf),
             current_balloon: current.balloon.folder.clone(),
             balloon_dir: current.balloon.dir.clone(),
             compose_mode: session.compose_mode(),

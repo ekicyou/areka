@@ -6,9 +6,12 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use areka_interface::layer_notice::{LayerNotice, subscribe};
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -34,6 +37,9 @@ use tracing::Level;
 
 use super::run_switch_phase;
 use crate::session_tests::{count, events_named};
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reseed::test_support as reseed_tests;
 use areka_placement::reset_pos::DefaultPlacementBasis;
@@ -44,15 +50,11 @@ use areka_placement::sticky_group_ledger::{
 use areka_placement::zorder_group_ledger::GroupSource;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use areka_runtime::switch_assets::{SwapPayload, SwapSlot};
-use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_session::ghost_session::GhostSession;
-use areka_session::shell_balloon_switch::SkinKind;
 use face_tests::new_balloon_definitions;
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::wiring::test_support::{last_drain_mut, zorder_ledger};
@@ -154,10 +156,11 @@ fn boot_context() -> BootContext {
     let root = BasewareRoot::new(PathBuf::from("skins"));
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: PathBuf::from("skins/profile"),
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: true,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
@@ -188,7 +191,7 @@ fn rig(kind: SkinKind, with_memory: bool) -> Rig {
 
 /// [`rig`] の土台を `world`（窓を組んだ World など）の上に、後始末の残り `finish` で組む。
 fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinish) -> Rig {
-    areka_session::hooks::install(&mut world);
+    areka_session::reload::test_support::receive_notices(&mut world);
     let store: Arc<dyn StoreBackend> = MemBackend::new();
     let roots = ScopeRoots {
         app: Some(PathBuf::from("/app")),
@@ -240,9 +243,13 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     }
 }
 
-/// 1 フレームぶん差し替えの相を回し、出た記録を返す。
+/// 1 フレームぶん差し替えの相と相の後の知らせの取り出しを回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, GhostSeatId::FIRST, &mut rig.world)).1
+    capture(|| {
+        run_switch_phase(&mut rig.wiring, GhostSeatId::FIRST, &mut rig.world);
+        drain_layer_notices(&mut rig.world);
+    })
+    .1
 }
 
 /// scope の置き換えの返信を送る（drain が `ReplaceTarget` を適用した結果の代わり）。
@@ -324,6 +331,27 @@ fn attach_failure() -> PresentOutcome {
     Err(PresentError::TargetNotAttached(TargetId(2)))
 }
 
+/// 差し替えの相が終わったフレームでだけ、終えた相の種類とフォルダが 1 回知らされる。
+#[test]
+fn the_frame_that_ends_the_phase_tells_it_once() {
+    let mut rig = rig(SkinKind::Shell, false);
+    let notices = subscribe(&mut rig.world);
+    frame(&mut rig);
+    assert_eq!(notices.try_iter().count(), 0, "返信を待つ間は知らせない");
+
+    drop_reply(&mut rig, 0);
+    frame(&mut rig);
+    frame(&mut rig);
+    let told: Vec<_> = notices.try_iter().collect();
+    let [LayerNotice::SkinPhaseEnded { seat, kind, dir }] = &told[..] else {
+        panic!("知らせは 1 件: {told:?}");
+    };
+    assert_eq!(
+        (*seat, *kind, dir),
+        (GhostSeatId::FIRST, SkinKind::Shell, &shell_target().dir)
+    );
+}
+
 // ---------------------------------------------------------------- 失敗と待ち
 
 /// 置き換えの返信のどれかが失敗か送り手の脱落なら `error!(skin_switch_failed, stage=attach)` 1 件で
@@ -368,7 +396,7 @@ fn reply_failure_records_one_error_and_writes_nothing() {
     );
 }
 
-/// 表示の橋渡しの代わりに置き場を持ち、起動の結線（`wire_runtime`）と同じ形で結線状態へ渡す。
+/// 表示の橋渡しの代わりに置き場を持ち、起動の結線（`PreparedRuntime::finish`）と同じ形で結線状態へ渡す。
 /// 返り値を落とすと、seriko のアクターと一緒に橋渡しが消えた形になる。
 fn wire_bridge_slot(wiring: &mut RuntimeWiring) -> SwapSlot {
     let bridge = SwapSlot::default();

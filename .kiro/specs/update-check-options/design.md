@@ -633,7 +633,7 @@ pub(super) fn update_source(spec: &TargetSpec, base: &str, ports: &dyn UpdatePor
 - **前提の実装が設計とずれる**。段 1 の確かめで見つけ、「前提と違ったとき」の表の所だけを直す。骨組み（止める口・待ち・2 段の総括）が違えば、この設計を直してから進める。
 - **答えない SHIORI では遅くなる**。`other_homeurl_override` に答えないまま止まる SHIORI では、対象ごとに応答の時間切れ（既定 60 秒）まで待つ。始まりのイベントより前に待つので、その間ゴーストには何も出ない（記録には `update_homeurl_query` が残る）。普通の更新にも掛かる。問い合わせている間は途中でやめられないので、自動更新を取りやめて始める `checkonly` も、先の問い合わせが終わるまで待つことが在る。
 - **自動更新で `error!` が 1 件残ることが在る**。対象が入れ先の中に在って写せないとき、`refuses_install_folder` が今のとおり `error!` を残す。前提の要件 9.10（確かめる前の失敗は `warn!`）と合わないが、起動の時に写せているはずの物なので、普段は起きない。前提の `prepare_target` にも同じことが在り、この spec では変えない。
-- **同時に進められない spec が多い**。`check-script-arg-checks`・`balloon-markers`・`balloon-delete`・`crate-tangle-interface`・`ghost-material-metadata`・`master-folder-resolve` は、同じファイルを触る。順に着地させる。
+- **同時に進められない spec が多い**。`check-script-arg-checks`・`balloon-markers`・`balloon-delete`・`ghost-material-metadata`・`master-folder-resolve` は、同じファイルを触る。順に着地させる。
 
 ## 設計の討議で決めたこと（2026-12-30）
 

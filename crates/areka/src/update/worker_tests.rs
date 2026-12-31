@@ -352,7 +352,7 @@ fn open_gate_runs_engine_inside_write_stage_with_label() {
 
     let gate = Arc::new(WorkGate::default());
     let mut world = World::new();
-    register_gate(&mut world, "update", gate.clone(), |_| {});
+    register_gate(&mut world, "update", gate.clone());
     let world = Arc::new(Mutex::new(world));
     let waits = Arc::new(Mutex::new(None));
     let new_fetch: NewFetch = Arc::new({
@@ -412,7 +412,7 @@ fn gate_closed_while_making_fetch_skips_run_and_releases_gate() {
 
     let gate = Arc::new(WorkGate::default());
     let mut world = World::new();
-    register_gate(&mut world, "update", gate.clone(), |_| {});
+    register_gate(&mut world, "update", gate.clone());
     let world = Arc::new(Mutex::new(world));
     let waits = Arc::new(Mutex::new(None));
     let gets = Arc::new(AtomicUsize::new(0));

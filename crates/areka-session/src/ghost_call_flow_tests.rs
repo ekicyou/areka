@@ -10,7 +10,6 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use super::race_tests::{call, count, pump};
 use super::stop_tests::{boot_pair, booted, finish, seats, unloaded};
 use super::*;
-use crate::body_systems::NO_BODY;
 use crate::ghost_call::CallVerdict;
 use crate::ghost_switch::{
     GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
@@ -55,7 +54,7 @@ fn ghost_with(folder: &str, answers: &[(&'static str, &'static str)]) -> FakeShi
 
 fn rig_with(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
-    let mut rig = SwitchRig::with(RigSample::of(sample), NO_BODY, scripts);
+    let mut rig = SwitchRig::with(RigSample::of(sample), scripts);
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
     rig.wire_app_memory();
     rig.add_ghost_copy(X);

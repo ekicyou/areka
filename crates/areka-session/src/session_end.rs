@@ -1,30 +1,30 @@
-//! OS のセッションの終了（シャットダウン・再起動・ログオフ）の受け手。
+//! OS のセッションの終了（シャットダウン・再起動・ログオフ）の後始末。
 //!
 //! `WM_ENDSESSION`（wParam が真）から戻った直後にプロセスは終了させられうるので、`run()` の後の
-//! 後始末に頼らず、窓の手続きの中（wintf の `OnSessionEnd` に差した [`on_os_session_end`]）で
-//! 同期に済ませる: 予約を下ろす → 未処理の運行の通知を捌く → 終了を指示する →
+//! 後始末に頼らず、窓の手続きの中（本体が wintf の `OnSessionEnd` に差した受け手が呼ぶ [`end_session_from`]）で
+//! 同期に済ませる: 予約を下ろす → 未処理の運行の通知を捌く → 層の間の知らせを受け手へ渡す → 終了を指示する →
 //! ゴーストを「システム」の理由で降ろす → きれいな終わりなら起動中の印を消す → 書いている最中の
-//! 背景の仕事を同じ予算の残りで待つ → WinUI3 の部品の土台（reactor のスレッド）を同じ予算の残りで
-//! 止める（全体で 3 秒）。告知（メッセージボックス）は出さない（OS の終了を塞がない・
-//! 失敗は記録に残る）。
+//! 背景の仕事を同じ予算の残りで待つ。続きは本体の受け手が、残った知らせを渡し、WinUI3 の部品の土台
+//! （reactor のスレッド）を同じ予算の残りで止めてから、[`SessionEndDone::done`] で終わりを記録する
+//! （全体で 3 秒）。告知（メッセージボックス）は出さない（OS の終了を塞がない・失敗は記録に残る）。
 
 use std::time::{Duration, Instant};
 
 use areka_kanade::{CloseReason, WaitBudget};
 use bevy_ecs::prelude::*;
 
-use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
-use crate::body_systems::BodySystems;
-use crate::boot_config::BootContext;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_seats_shutdown::{shutdown_all_seats, take_seats_for_exit};
-use crate::ghost_session::GhostSession;
-use crate::ghost_switch::SwitchInFlight;
 use crate::seat_roster::SeatRoster;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::{seat_ghost_name, seats_in_map, take_from_seat_map};
+use areka_runtime::app_exit::quit_app;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 /// OS のセッションの終了を 1 回処理した印（プロセスに高々 1 つ）。`fn main` の後始末はこれを見て
 /// 告知も印の判定も行わない。
@@ -34,14 +34,42 @@ use areka_placement::seat::{seat_ghost_name, seats_in_map, take_from_seat_map};
 #[derive(Resource)]
 pub struct SessionEnded;
 
-/// wintf の `OnSessionEnd` に差す関数（`app_exit::attach_os_close_request` が差す）。
+/// OS のセッションの終了で SHIORI を待つ合計の上限。
+/// 後始末に入った時点から数える。
+pub const SESSION_END_SHIORI_LIMIT: Duration = Duration::from_secs(3);
+
+/// 後始末の終わりの記録の材料。
+#[must_use = "土台を止めた後に done() で終わりを記録すること"]
+pub struct SessionEndDone {
+    started: Instant,
+    down_ok: bool,
+    shiori_cut: bool,
+}
+
+impl SessionEndDone {
+    /// 後始末の終わりを記録する（所要は予算の出発点から今まで）。
+    pub fn done(self) {
+        tracing::info!(
+            event = "os_session_end_done",
+            ms = self.started.elapsed().as_millis() as u64,
+            down_ok = self.down_ok,
+            shiori_cut = self.shiori_cut,
+            "[session_end] OS のセッションの終了の後始末を済ませた"
+        );
+    }
+}
+
+/// OS のセッションの終了の後始末を済ませ、終わりを記録する値を返す（2 通目以降は何もせず `None`）。
+///
+/// ゴーストを降ろす待ちと背景の仕事の待ちは、同じ `budget` から数える（足し算にしない）。
+/// 呼び手は戻った後に残りの知らせを取り出し、土台を同じ `budget` で止めてから [`SessionEndDone::done`] を呼ぶ。
 ///
 /// 切替の予約を先に下ろすので、後から届く停止通知が切替先を起こさない。未処理の運行の通知は
 /// 予約を外した後に終了の相で捌くので、先に届いていた SHIORI の失敗が最初の出所として勝つ。
 /// 捌く前にアプリの終わりの最中を立てる。全部の席のゴーストを（終わりを起こした席を先に、残りを起きた順に）
 /// `CloseReason::SystemAll` で同期に降ろし（kanade の強制終了が `OnCloseAll` と `OnClose` を Ref0＝`system` の
 /// NOTIFY で送ってから SHIORI を降ろし、記憶を書き出す）、背景で降ろし中の席も待って、SHIORI を待つ合計を
-/// [`SESSION_END_SHIORI_LIMIT`] に収める（上限に達したら見張りが補助プロセスを終わらせて待ちを解く）。
+/// 予算の上限（本番は [`SESSION_END_SHIORI_LIMIT`]）に収める（上限に達したら見張りが補助プロセスを終わらせて待ちを解く）。
 /// 起動中の印は、アプリ全体の判定と席ごとの結果（打ち切った・降ろせなかった席だけを残す）で決める。
 ///
 /// # join と同期の送信
@@ -66,35 +94,13 @@ pub struct SessionEnded;
 ///   同期に送らない。止める待ちは知らせの線の `recv_timeout` で、同じ予算の残りで切れる。
 ///
 /// 所要は `os_session_end_done` の `ms` で実機サインオフで測る。
-pub fn on_os_session_end(world: &mut World, _entity: Entity) {
-    end_session_within(world, SESSION_END_SHIORI_LIMIT)
-}
-
-/// OS のセッションの終了で SHIORI を待つ合計の上限。
-/// 後始末に入った時点から数える。
-pub(crate) const SESSION_END_SHIORI_LIMIT: Duration = Duration::from_secs(3);
-
-/// [`on_os_session_end`] の本体。上限を引数で受ける（本番は定数だけを渡す・テストは任意の上限）。
-/// 出発点は後始末に入った今。
-pub fn end_session_within(world: &mut World, limit: Duration) {
-    end_session_from(
-        world,
-        WaitBudget {
-            started: Instant::now(),
-            limit,
-        },
-    )
-}
-
-/// [`end_session_within`] の中身。予算（出発点と上限）を外から受ける（テストは出発点を過去に置ける）。
-/// ゴーストを降ろす待ちと背景の仕事の待ちは、同じ予算から数える（足し算にしない）。
-pub fn end_session_from(world: &mut World, budget: WaitBudget) {
+pub fn end_session_from(world: &mut World, budget: WaitBudget) -> Option<SessionEndDone> {
     if world.contains_resource::<SessionEnded>() {
         tracing::debug!(
             event = "os_session_end_again",
             "[session_end] セッションの終了は処理済み——読み捨てる"
         );
-        return;
+        return None;
     }
     let WaitBudget { started, limit } = budget;
     world.insert_resource(SessionEnded);
@@ -118,13 +124,12 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
         }
     }
     run_ghost_quit_phase(world);
+    drain_layer_notices(world);
     quit_app(world, ExitOrigin::SessionEnd);
 
     // 倒れた旗は全部の席のセッションから、降ろす前に読む。
     let seats = take_seats_for_exit(world);
-    let logsink_fallback = seats
-        .iter()
-        .any(|s| GhostSession::logsink_fallback(&s.session));
+    let logsink_fallback = seats.iter().any(|s| s.session.seated.logsink_fallback());
     let down = shutdown_all_seats(
         seats,
         CloseReason::SystemAll,
@@ -174,15 +179,12 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
 
     // 書いている最中の背景の仕事を、降ろす待ちと同じ出発点・同じ上限で待つ（足し算にしない）。印の始末の後なので、待つ間に終わらされても印は済んでいる。
     closing.wait(WaitBudget { started, limit });
-    (BodySystems::of(world).stop_reactor)(world, budget);
 
-    tracing::info!(
-        event = "os_session_end_done",
-        ms = started.elapsed().as_millis() as u64,
+    Some(SessionEndDone {
+        started,
         down_ok,
         shiori_cut,
-        "[session_end] OS のセッションの終了の後始末を済ませた"
-    );
+    })
 }
 
 #[cfg(any(test, feature = "test-support"))]

@@ -26,8 +26,9 @@ use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig};
 use crate::readonly::tests::tree;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::stop_tests::finish;
-use crate::seat_closing::{SeatClosing, begin_app_ending, request_close};
-use crate::switch_copy::SwitchCopy;
+use crate::seat_closing::{begin_app_ending, request_close};
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::switch_in_flight::SwitchCopy;
 
 const CAUSES: [SwitchCause; 2] = [SwitchCause::GhostSwitch, SwitchCause::GhostCall];
 

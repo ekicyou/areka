@@ -62,7 +62,7 @@ windows-reactor（Windows App SDK と WinUI3）の版を上げるたびに、件
 ## Constraints
 - 版に縛らない windows-reactor の列。reactor の版を上げたときにだけ取る、待ちの spec。
 - 実機の走りは排他テストの机で短く取る（1 回 10 分の内）。根と一時フォルダはワークツリーの `target\` の下だけ。
-- 件 2 で wintf の上げ直しを控える形にするなら、入力の門（`areka_input::hold::is_held()`）を見る案が近い。今の版では入れないと決めている。
+- 件 2 で wintf の上げ直しを控える形にするなら、入力の門（`areka_runtime::hold::is_held()`）を見る案が近い。今の版では入れないと決めている。
 
 ## 2026-12-12 棚卸56の再測定（main 8db2be08）
 

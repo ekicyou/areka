@@ -6,11 +6,12 @@
 
 use std::collections::VecDeque;
 
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::seat_current::GhostSeatCurrent;
 use areka_kanade::TalkGap;
+use areka_placement::seat::GhostSeatIndex;
 
 use super::*;
-use areka_runtime::reload_args::ReloadTarget;
-use areka_session::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 
 /// 窓口の印を置く（`reserved` は窓口自身が `accept_skin` で立てた予約の鍵）。
 fn plant_reload(world: &mut World, kind: SkinKind, reserved: PathBuf) {
@@ -89,6 +90,73 @@ fn reload_mark_skips_memory_and_events_and_ends_done() {
     assert_eq!(
         got, want,
         "(種別, (窓口の終わり, 相の完了, 相の印, 窓口の印が消えた, kanade への便り, 決め方), 記憶)"
+    );
+}
+
+/// 後始末の順: 層の付け替え → 読み直しかの判定 → 記憶の投函 → 知らせ。
+///
+/// どの段も記録を残すように、実行系の無い席から今の決めを外し、kanade の受信端を落として回す。
+/// 読み直しなら、シェルは層の付け替えの後で止まり、バルーンは付け替えの前で止まる。
+#[test]
+fn finish_swaps_the_layer_then_posts_memory_then_raises() {
+    const STEPS: [&str; 5] = [
+        "skin_shell_dir_not_set",
+        "skin_current_balloon_not_set",
+        "last_shell_recorded",
+        "last_balloon_recorded",
+        "skin_switch_event_not_sent",
+    ];
+    let mut got = Vec::new();
+    for kind in [SkinKind::Shell, SkinKind::Balloon] {
+        for reload in [false, true] {
+            let mut rig = super::rig(kind, true);
+            if reload {
+                plant_reload(&mut rig.world, kind, target_dir(kind));
+            }
+            let entity = rig
+                .world
+                .resource::<GhostSeatIndex>()
+                .entity(GhostSeatId::FIRST)
+                .unwrap();
+            rig.world.entity_mut(entity).remove::<GhostSeatCurrent>();
+            rig.kanade = mpsc::channel().1;
+            answer(&mut rig, 0, Ok(()));
+            answer(&mut rig, 1, Ok(()));
+            let events = frame(&mut rig);
+            let steps: Vec<&str> = events
+                .iter()
+                .filter_map(|e| e.field_str("event"))
+                .filter_map(|event| STEPS.into_iter().find(|step| *step == event))
+                .collect();
+            got.push((kind, reload, steps));
+            memory(rig);
+        }
+    }
+    assert_eq!(
+        got,
+        [
+            (
+                SkinKind::Shell,
+                false,
+                vec![
+                    "skin_shell_dir_not_set",
+                    "last_shell_recorded",
+                    "skin_switch_event_not_sent",
+                ],
+            ),
+            (SkinKind::Shell, true, vec!["skin_shell_dir_not_set"]),
+            (
+                SkinKind::Balloon,
+                false,
+                vec![
+                    "skin_current_balloon_not_set",
+                    "last_balloon_recorded",
+                    "skin_switch_event_not_sent",
+                ],
+            ),
+            (SkinKind::Balloon, true, vec![]),
+        ],
+        "(種別, 読み直しか, 段の並び)"
     );
 }
 

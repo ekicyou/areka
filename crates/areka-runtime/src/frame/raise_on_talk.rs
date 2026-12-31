@@ -14,7 +14,6 @@ use wintf::ecs::window::{BandOp, WindowBesidePlan};
 
 use super::window_state::{live_targets, push_band_op};
 use super::{RuntimeWiring, balloon_target, resolve_frame_now, shell_target};
-use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 
 /// 話し始めを 1 本 1 回にする状態（`RuntimeWiring` が持つ）。
@@ -205,8 +204,7 @@ pub(super) fn run_raise_on_talk_phase(
         glyph_visible,
         visible_windows,
     };
-    let menu_open = (SessionHooks::of(world).menu_open)();
-    raise_observed(state, seat, world, menu_open, &observed);
+    raise_observed(state, seat, world, crate::hold::is_held(), &observed);
 }
 
 #[cfg(test)]

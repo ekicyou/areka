@@ -161,7 +161,7 @@ graph TB
 | `crates/areka-emo-text/src/lib.rs`（763） | `mod` 2 つ・冒頭の純粋層の一覧・`PURE_SOURCES` と、その数の期待（`:685` の 135）。COM に触る新しいテストは `SOURCES_OUTSIDE_THE_PURE_SCAN` |
 | `RevealMode` などを直に組むテスト（`grep` で 15 ファイル） | 型の形だけ。期待する値を変えない（読み方が変わる名前は「現れ方の指定を読む」に挙げる） |
 
-`frame/attach.rs`（601）と `frame/switch.rs`（948）は変えない。どちらも上の 2 つの書き手を通るためである。
+`frame/attach.rs`（601）と `frame/switch.rs`（988）は変えない。どちらも上の 2 つの書き手を通るためである。
 
 文書: `doc/keyframe-grammar.md`・`doc/compat-architecture.md` §8（`:564` の行と新しい 1 行）・`book/src/authors.md`・`crates/areka/src/mcp/check_script_judge_tests.rs`（627 行・見本）・`crates/dola/README.md`（キーフレームの節に 1 行と「Rejected requests」に 1 行）。
 

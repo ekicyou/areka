@@ -35,7 +35,7 @@
 
 ### Out of Boundary
 - `\![raiseother]`・`\![notifyother]` の宛先の引き方・`SenderType`・失敗のイベント。
-- 交代モードの待ち行列（`session/ghost_swap/board.rs`）と、`\t` の区間の判定（`sakura-time-critical`）。
+- 交代モードの待ち行列（`areka-interface` の `swap_board/board.rs`）と、`\t` の区間の判定（`sakura-time-critical`）。
 - 今のサーフェスの表 `ShownSurfaces`（`currentghost-property-others`）。
 - `activeghostlist`（`property-catalog-lists`）と FMO（`ghost-fmo`）。同じ「起きているゴースト」を見るが、値は各 spec が作る。
 - 台本や MCP が名前を書いて頼んだ `OnCommunicate`・`otherghostname`。今の道をそのまま通す。

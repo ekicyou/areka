@@ -1,7 +1,7 @@
 # Design Document: sstp-receive
 
 > 2026-12-30 に、文書だけのウェーブ（クラウドの Linux）で書いた。ビルド・テスト・Windows での実行・SSP での測りはしていない。行番号は同日のコードのもの。
-> 名前は `crate-tangle-interface` の着地の後の物で書く。今の名前との対応は「隣の spec との約束」に 1 度だけ置く。
+> 層をまたいで引く名前は、今のコードの物で書く。置き場は「隣の spec との約束」の「引く名前の置き場」に 1 度だけ置く。
 > パスの省略: `sstp/`＝`crates/areka-sstp/src/`（新しいクレート）、`mcp/`＝`crates/areka-mcp/src/`、`kanade/`＝`crates/areka-kanade/src/`、`app/`＝`crates/areka/src/`、`ghost/`＝`crates/areka-ghost/src/`、`talk/`＝`crates/areka-talk/src/`、`runtime/`＝`crates/areka-runtime/src/`、`session/`＝`crates/areka-session/src/`。
 
 ## Overview
@@ -45,7 +45,7 @@
 
 - `areka-sstp` → `encoding_rs`（ワークスペースに在る）だけ。`tracing`・`areka-*`・Win32 に依存しない。
 - `areka-mcp` → `areka-actor`・`areka-sstp`。tokio は `mcp` スレッドの中だけに置き、公開の型に tokio と hyper を出さない。`StatusCode` を使うのは今までどおり `dispatch.rs` だけとする。
-- `areka` → 今の依存と、`areka-sstp`・`areka-interface`（後者は `crate-tangle-interface` が作る）。
+- `areka` → 今の依存と、`areka-sstp`・`areka-interface`（後者は今の依存に在る）。
 - `areka-kanade` → 今の依存と `rand`。`areka-sstp` には依存しない。`areka` が `areka-sstp` の値を kanade の型へ写す。
 
 ### Revalidation Triggers
@@ -201,8 +201,9 @@ tools/sstp-send.ps1                # 要求のファイルを送り、応答の�
 | `mcp/tools/bridge.rs` | 176 | `ReplyTo<A>`・`Pending<A>`・`Answer<A>`（既定は `ToolOutcome`）。待つ所を `wait` に取り出し、道具と SSTP の両方で使う | 1 |
 | `mcp/dispatch.rs` | 265 | `/api/sstp/v1` の腕 | 3 |
 | `mcp/lib.rs`・`Cargo.toml` | 39 | 宣言・公開・`areka-sstp`・`io-util` | 1 |
-| `app/mcp/mod.rs` | 222 | `later` を返事の型によらない形に変える。最後まで続ける `later_to_end` を足す。終了の `close` に SSTP の受け口を足す | 1・2 |
-| `app/cli/listen.rs`・`app/main.rs` | —・753 | `SstpPort` を作って渡し、受け口を据える（数行） | 1 |
+| `app/mcp/mod.rs` | 225 | `later` を返事の型によらない形に変える。最後まで続ける `later_to_end` を足す。終了の `close` に SSTP の受け口を足す | 1・2 |
+| `app/cli/listen.rs`・`app/main.rs` | —・670 | `SstpPort` を作って渡し、受け口を据える（数行） | 1 |
+| `app/body_register.rs` | — | `register_body` に、受け口を汲む系を登録する `sstp::register` の 1 行を足す | 1 |
 | `kanade/actor.rs` | 968 | **先に** SSTP の 3 本の腕（`:214-244`）を `actor_sstp.rs` へ移して約 25 行空け、`KanadeMsg::Sstp` の腕を 5 行足す | 1 |
 | `kanade/actor_sstp.rs` | 227 | 移した腕・`SstpReply::Receive` と、その答え | 1 |
 | `kanade/msg.rs`・`lib.rs` | 770・128 | `KanadeMsg::Sstp`、`KanadeConfig::owned_id` | 1・2 |
@@ -218,8 +219,8 @@ tools/sstp-send.ps1                # 要求のファイルを送り、応答の�
 | `talk/{origin,meta,spoken}.rs` | 204・85・78 | SSTP の出どころの定数 3 つ・`TalkSender::Sstp`・`SpokenKinds` | 1 |
 | `runtime/script_impact.rs` | 123 | 呼び名 `sstp:<送り主>` | 1 |
 | `crates/areka-parsers/src/package/{model,resolve_shell}.rs` | 145・231 | `sstp.*` の値 | 1・2 |
-| `session/{ghost_seats,reload,lib}.rs` | 318・847・— | 部品を写す 3 か所 | 1 |
-| `session/other_ghost_raise.rs` | 299 | `on_send` を公開する | 1 |
+| `session/{ghost_seats,reload,lib}.rs` | 352・789・— | 部品を写す 3 か所 | 1 |
+| `session/other_ghost_raise.rs` | 295 | `on_send` を公開する | 1 |
 | `ghost/runtime.rs` | 940 | `uniqueid` の値を作って kanade へ渡し、`owned_id()` で読ませる（10 行まで） | 2 |
 | `ghost/prop_get_sink.rs` | — | 引数から値を読んで依頼を組む所を関数に出し、受け口とタグの実行の両方で使う | 1 |
 | `kanade/schedule/script_raise.rs`・`msg.rs` の `ScriptRaise` | 66 | `talk_id` を `Option` にする（トークの外から頼まれた分は番号を照らさない） | 1 |
@@ -800,7 +801,6 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 
 | spec | 先に着地していれば | この spec が先なら |
 | ---- | ---- | ---- |
-| `crate-tangle-interface` | この文書の名前のまま書く | 下の対応表の今の名前で書き、同 spec が移す |
 | `balloon-markers` | `SstpAsk::show`・`Waiting::show` に値を入れる。続きの台詞へも写す | `SstpReceive::show` を持たず、印を渡さない（12.5）。同 spec が `SstpAsk` を直すときに、SSTP の分も埋め、続きの台詞へも写す |
 | `ghost-communicate` | `AllowCommunicate`・`SpokenKinds::communicate`・`translate_kind`・`Annotated` を使う。`carry_call` の応答も `split_notes` を通ることを確かめる。`marker_show` に、下の「足す文」の SSTP の行をこの spec のコードで足す | `AllowCommunicate` と `communicate` の欄を同じ名前で作る。応答の `Marker` と宛先は読まない |
 | `ghost-uuid` | `RunningUuid::uuid` を `GhostFacts::uuid` に、`Identity::uuid_keys` を一覧に使う | `uuid` は `None`・6 つの命令は 501 |
@@ -813,15 +813,15 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 | `property-catalog-lists` | 使わない | 同じ |
 | `sakura-embed-directive` | kanade の `request_origin.rs`（`of_event` の腕）・`msg.rs`（`EventId`）・`actor.rs`・`schedule/`、`areka-talk` の `meta.rs`・`origin.rs`、`ghost/runtime.rs` が重なるので、同じウェーブで実装しない。`\![embed]` の後の続きの台詞は、同 spec が元の台詞の送り手とレベルを写し、レベルは返事の `SecurityLevel` で下げるので、`OnSSTPBreak` と影響の記録の呼び名は変わらない。種類の語は、`\![embed]` の続きの開始（同 spec の `on_reply`）で、この spec の控えから写す。印の値も、`balloon-markers` が着地していれば同じに写す。まだなら、後に着地する `balloon-markers` が写す | 送り手とレベルは同じ。種類の語は、後に着地する同 spec が下の「足す文」のとおりに写す。印の値は、`balloon-markers` が着地していれば同 spec が、まだなら後に着地する `balloon-markers` が写す |
 
-**今の名前との対応**
+**引く名前の置き場**
 
-| 着地の後 | 今 |
+| 名前 | 置き場 |
 | ---- | ---- |
-| `areka_interface::seat_ghost`・`seat_kanade` | `World` の `GhostSeats` から取る `GhostSession` の `runtime()`・`kanade()`・`names()`・`ghost_dir()` |
-| `areka_interface` の `ReloadInFlight`・`SwitchInFlight`・`BootContext`・`GhostSeatCurrent` | `areka_session` の `reload`・`ghost_switch`・`boot_config`・`ghost_session` の同じ名前 |
-| `areka_interface::swap_board::withholds_events` | `areka_session::ghost_swap::withhold_event` |
-| `SeatedSession` の受け口の束（`MoveAsync` の送り口） | `GhostSession::sink_sources()` |
-| 本体が自分で系を登録する | `main.rs` の `register_body_after_input` に 1 行 |
+| `seat_ghost`・`seat_kanade`・`SeatGhost` | `areka-interface` の `seat_ghost.rs` |
+| `ReloadInFlight`・`SwitchInFlight`・`BootContext`・`GhostSeatCurrent` | `areka-interface` の `reload_in_flight.rs`・`switch_in_flight.rs`・`boot_context.rs`・`seat_current.rs` |
+| `withholds_events` | `areka-interface` の `swap_board.rs` |
+| `MoveAsync` の送り口 | `areka-session` の `SeatedSession::sink_sources()`（`ghost_session_handle.rs`） |
+| 受け口を汲む系の登録 | `areka` の `body_register.rs` の `register_body`。`mcp::register` の次に置く |
 
 ### ほかの spec の文書へ足す文
 
@@ -835,7 +835,7 @@ impl OwnedId { pub fn generate() -> Option<Self>; pub fn as_str(&self) -> &str; 
 
 **`tasktray-ghost-icon`**（brief の申し送り）
 
-> - `sstp-receive` の `EXECUTE` の `SetTrayIcon` は、着地するまで 501 を返す。後に着地した方がつなぐ。引数は `\![set,tasktrayicon]` と同じで、`TrayIconCueSink` に合図を 1 つ渡して実行する。`parse_tray_icon` が `TagRefusal` を返す引数は 400 とし、レベルが `external` の要求は 420 とする。そのために `parse_tray_icon` を `pub(crate)` にする。
+> - `sstp-receive` の `EXECUTE` の `SetTrayIcon` は、着地するまで 501 を返す。後に着地した方がつなぐ。引数は `\![set,tasktrayicon]` と同じで、`TrayIconCueSink` に合図を 1 つ渡して実行する。`parse_tray_icon` が `TagRefusal` を返す引数は 400 とし、レベルが `external` の要求は 420 とする。`parse_tray_icon` は `areka-runtime` の `pub` の関数なので、`areka` からそのまま呼べる。
 
 **`tasktray-balloon`**（brief の申し送り）
 

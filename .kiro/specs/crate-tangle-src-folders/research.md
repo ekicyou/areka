@@ -131,6 +131,8 @@ A と B は写しで実際に動かして測った。C は B の数から拾っ�
 
 ### 4.2 コンパイルのときに読む物
 
+> 今の形: `body_systems.rs`・`body_systems_tests.rs`（`areka-session` と `areka/src/session_tests/` の両方）は無い。
+
 `include_str!` と `crate_source!` で、動かすファイルを読む所は 25 ファイル・166 か所ある。読む側も一緒に動き、相手の名前が変わらない所は、書き換えなくてよい。それ以外は「止」になる。
 
 | 読むテスト（`crates/` を省く） | 行 | 読む物 | 数 |
@@ -313,6 +315,8 @@ Windows の道の長さは、新しい道が最長で 91 字（今は 73 字）�
 ## 7. ほかの spec との関わり
 
 ### 7.1 crate-tangle の列
+
+> 今の形: `session_hooks.rs`・`body_systems.rs` は無い。ファイルの数は今の `main` で数える。
 
 - **`crate-tangle-survey`**（2026-12-23 に設計が `main` に入ったので書き直した）: 要件・設計・タスク分解までが済み、道具 `crate-survey` の実装はまだ無い。クレートごとの直下の数（合計・本番・テスト）と、ファイル名の接頭辞の集まりを出す。どの集まりで切るかは本 spec に任せている（あちらの決め 7）。本 spec は接頭辞ではなく `mod` の木で数えるので、集まりの数は合わない。直下の数だけを比べる。許す値の表の数の名前は `src_root_files`、鍵は `crate`、`reason` は必須で、着地の時点の行は 0。使い方の決定は 14.4。
 - **`crate-tangle-interface`**: 型が下のクレートへ移り、`session_hooks`・`body_systems` などが消えるか小さくなる。かたまりの本数は変わる。

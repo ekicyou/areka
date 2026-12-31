@@ -5,8 +5,8 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use bevy_ecs::world::World;
 
 use crate::ghost_quit::QuitSeat;
-use crate::ghost_session::ghost_seats::seat_names;
-use crate::ghost_session::{GhostSeats, GhostSession};
+use crate::ghost_session::GhostSession;
+use crate::ghost_session::ghost_seats::{seat_names, take_session};
 
 /// 降ろすために席から取り出したセッション。
 pub struct SeatToDown {
@@ -70,13 +70,10 @@ pub fn take_seats_for_exit(world: &mut World) -> Vec<SeatToDown> {
         let first = order.remove(at);
         order.insert(0, first);
     }
-    let Some(mut seats) = world.get_non_send_mut::<GhostSeats>() else {
-        return Vec::new();
-    };
     order
         .into_iter()
         .filter_map(|seat| {
-            seats.take(seat).map(|session| SeatToDown {
+            take_session(world, seat).map(|session| SeatToDown {
                 seat,
                 session,
                 quit: quit == Some(seat),
@@ -105,7 +102,7 @@ pub fn shutdown_all_seats(
         quit,
     } in seats
     {
-        let ghost = seat_names(&session).name;
+        let ghost = seat_names(&session.ghost).name;
         let (down, cut) = match budget {
             Some(budget) => session.shutdown_within(reason, budget),
             None => (session.shutdown(reason), None),

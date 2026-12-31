@@ -8,8 +8,8 @@ use areka_sylphya::PersistKey;
 
 use super::tests::{failure, installed_world};
 use super::*;
-use crate::app_exit::FirstExit;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
+use areka_interface::exit::FirstExit;
 use log_capture_kit::capture;
 
 /// `Escape` で終わり始めた後の失敗: 汲み出しは記録も出所の差し替えもせず受け手に残す。

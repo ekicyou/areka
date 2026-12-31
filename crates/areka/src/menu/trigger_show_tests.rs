@@ -270,19 +270,19 @@ fn the_input_hold_is_engaged_during_display_and_released_after() {
             f.remove_window_handle();
         }
         assert!(
-            !areka_input::hold::is_held(),
+            !areka_runtime::hold::is_held(),
             "{name}: 始める前は開いている"
         );
         let mut held_in_show = None;
 
         run_show(&f.weak(), f.ready(), fake_hwnd(), |_, _, _| {
-            held_in_show = Some(areka_input::hold::is_held());
+            held_in_show = Some(areka_runtime::hold::is_held());
             outcome()
         });
 
         assert_eq!(held_in_show, Some(true), "{name}: 表示の間は閉じている");
         assert!(
-            !areka_input::hold::is_held(),
+            !areka_runtime::hold::is_held(),
             "{name}: 終わったら開いている"
         );
     }
@@ -296,11 +296,11 @@ fn the_input_hold_is_released_when_the_outer_world_is_gone() {
     drop(f.outer);
 
     run_show(&weak, ready, fake_hwnd(), |_, _, _| {
-        assert!(areka_input::hold::is_held());
+        assert!(areka_runtime::hold::is_held());
         Ok(Some(2))
     });
 
-    assert!(!areka_input::hold::is_held());
+    assert!(!areka_runtime::hold::is_held());
 }
 
 /// 選ばれた識別子の動作だけが、ちょうど 1 回、操作した窓のスコープで呼ばれる。
@@ -324,6 +324,46 @@ fn a_selected_item_runs_its_own_action_exactly_once() {
         &["[menu] selected", "scope=1", "frame=Info", "id=1"],
     );
     assert_eq!(g.calls(), [("readme", 1, false)]);
+}
+
+/// 項目の動作が席を起こしたら、戻る前に、起こした席のメニューの結線が据わっている。
+#[test]
+fn a_seat_raised_by_the_item_has_its_menu_before_finish_returns() {
+    use areka_ghost::sink::BootKey;
+    use areka_interface::layer_notice::{LayerNotice, tell};
+    use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
+
+    let f = fixture();
+    let seat = {
+        let mut outer = f.outer.borrow_mut();
+        crate::menu::register_notices(outer.world_mut());
+        let names = GhostSeatNames {
+            name: "B".to_owned(),
+            sakura_name: String::new(),
+        };
+        GhostSeatIndex::allocate(outer.world_mut(), names).0
+    };
+    let raise = MenuItem {
+        body: ItemBody::Action(Rc::new(move |world, _| {
+            let boot = BootKey(2);
+            let kanade = channel().0;
+            tell(world, LayerNotice::RuntimeWired { boot, kanade });
+            tell(
+                world,
+                LayerNotice::SeatBound {
+                    seat,
+                    boot: Some(boot),
+                },
+            );
+        })),
+        ..f.item("raise")
+    };
+    let plan = plan::build(vec![(Frame::CallGhost, raise)], &CaptionMap::default());
+
+    finish(&f.weak(), &f.request(), &plan, Ok(Some(1)));
+
+    let mut outer = f.outer.borrow_mut();
+    assert!(in_seat_map::<crate::menu::MenuWiring>(outer.world_mut(), seat).is_some());
 }
 
 /// 何も選ばずに閉じたら `debug!` を 1 行出し、動作は呼ばない。

@@ -2,19 +2,18 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadTarget};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use areka_placement::seat::{GhostSeatId, forget_seat, in_seat_map};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget, ScriptReload};
+use areka_runtime::reload_args::{DescriptNotes, ScriptReload};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::AppExit;
 
 use super::{FakeSwitchLines, put_fake_switch_lines_for_test};
-use crate::body_systems::NO_BODY;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_session::register_systems;
 use crate::ghost_switch_test_support::boot_context;
-use crate::reload::ReloadInFlight;
 
 struct Seat {
     id: GhostSeatId,
@@ -27,7 +26,7 @@ fn world() -> World {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, NO_BODY);
+    register_systems(&mut world);
     let root = BasewareRoot::new(PathBuf::from("ghost_seats_pair_switch_tests/root"));
     world.insert_resource(boot_context(&root, "Alpha"));
     world

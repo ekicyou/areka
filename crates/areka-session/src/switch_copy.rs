@@ -6,7 +6,7 @@
 //! 今のゴーストへ何も送る前に同期で写し終えるので、[`start`] に写す物は残らない。
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::TryRecvError;
 
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::{ChangeHandoff, KanadeStopCause};
@@ -17,19 +17,9 @@ use areka_placement::seat::{
 use bevy_ecs::world::World;
 use wintf::ecs::world::waking_channel;
 
-use super::ghost_switch::{SwitchInFlight, SwitchStage, drop_switch_for_close, switch_to};
+use super::ghost_switch::{drop_switch_for_close, switch_to};
 use crate::roots::user_root::{CopyPlan, copy_for_write, copy_unless_readonly, plan_copy};
-
-/// 写しの見込み（予約 [`SwitchInFlight`] に持たせる）。
-#[derive(Debug)]
-pub enum SwitchCopy {
-    /// 写す要が無い（`plan_copy` が `AsIs`）。
-    None,
-    /// 背景のスレッドで写している（答えのフォルダが届く受信端）。
-    Running(Receiver<PathBuf>),
-    /// 写し終えた（写しのフォルダ・失敗なら元のフォルダ）。
-    Done(PathBuf),
-}
+use areka_interface::switch_in_flight::{SwitchCopy, SwitchInFlight, SwitchStage};
 
 /// 写し待ちの間に席ごとに預かった握手の中身（[`poll`] が受け取った時点で `switch_to` へ渡す）。
 struct CopyWaitHandoff(ChangeHandoff);

@@ -179,7 +179,7 @@ graph TB
 - `adapter.rs`（596）: `DisplayCommand::HoldFence` を表示の層へ送らずに `AgainHold` へ渡す。`scope_cue.rs`（205）: `ScopeGate` の `advanced` の中継。
 - `assets.rs`（830）・`shell_box_assets.rs`（156）: `NamingDefaults` に 0 と 1 を載せ、文字の層の解決の閉包へ渡す。`lib.rs`（815）: `AgainHold` を作り、`CueSinkSources`・橋渡し・結線へ配る。
 - `consumer_ledger.rs`（467）と見本 `consumer_ledger_test_support.rs`、`impact_table.rs`（482）と `impact_table_tests.rs`: 3 行ずつ。
-- `areka-session/src/runtime_boot.rs`（264）: 受け口の列の末尾に `AgainHoldSink` を足す。流れ用の列には足さない。
+- `areka-session/src/runtime_boot.rs`（275）: 受け口の列の末尾に `AgainHoldSink` を足す。流れ用の列には足さない。
 
 **`areka-input`・`areka`**
 - `areka-input/src/balloon_released.rs`（`click-wait-tag` が作る）・`balloon_pressed.rs`（193）・`choice_drain.rs`（500）・`user_break.rs`（460）・`shell_box_handler.rs`（406）。

@@ -3,16 +3,12 @@
 //! 台本の演出は演者ごとに振り分けられずに全員へ配られるので、本受け口にも文字も演技も
 //! 他人宛のコマンドも届く。ここで行うのは次の 2 つに限る。
 //!
-//! 1. **自己選別**——`("open", "readme")`・`("open", "configurationdialog")` の組と、行き先の規則
-//!    （[`crate::readme::destination::classify`]）が開く系とみなすもの
+//! 1. **自己選別**——行き先の規則（[`crate::readme::destination::classify`]）が開く系とみなすもの
 //!    （`\![open,file|browser|explorer|editor|mailer,…]` と運搬名 `\j` の `\j[ID]`）だけを
 //!    受理し、それ以外（他の名前・`\![open,help]` など他の選別子・裸の `\![open]`・
-//!    キャリアでない cue）は担当外として読み飛ばす。
-//! 2. **送り出し**——引数なしの `\![open,readme]` は説明書の要求、
-//!    `\![open,configurationdialog,ID]` は第 2 引数を ID とする設定の窓の要求（第 3 引数から
-//!    先は読まない）、開く系は規則が分類した行き先を 1 件ずつ UI へ送る。
-//!    引数付きの `\![open,readme,種類,名前]` は列挙が要るので
-//!    語彙だけを持ち、警告して何もしない。規則が断る入力（引数が無い・
+//!    キャリアでない cue）は担当外として読み飛ばす。説明書と設定の窓の綴り（[`classify_window_open`]）は
+//!    本体の受け口が受けて記録も残すので、ここでは記録せずに読み飛ばす。
+//! 2. **送り出し**——規則が分類した行き先を 1 件ずつ UI へ送る。規則が断る入力（引数が無い・
 //!    `\j` の ID が知らない形・扱えない種類）は `open_external_rejected` を 1 行残して送らない。
 //!
 //! 行き先の規則は台本からの取り出し（`link_destinations`）と同じ 1 つの関数で、両者が
@@ -27,8 +23,8 @@
 //!
 //! # 黙って諦めない
 //!
-//! 読み飛ばし・断り・送出の失敗のいずれの経路も、必ず理由を記録してから抜ける。受け口が
-//! 閉じていても台本は殺さない（記録して継続する）。
+//! 断り・送出の失敗・担当外の読み飛ばしのいずれの経路も、必ず理由を記録してから抜ける（本体の受け口が
+//! 受ける 2 つの綴りだけを除く）。受け口が閉じていても台本は殺さない（記録して継続する）。
 
 use std::sync::mpsc::Sender;
 
@@ -46,14 +42,41 @@ use crate::readme::destination::classify;
 
 /// コマンド名（作り付けの窓や外部を開く汎用の名前）。
 const NAME_OPEN: &str = "open";
-/// 第 1 引数（選別子）——本受け口が担当するのはこの選別子を伴う組だけである。
+/// 説明書の窓を開く選別子。
 const SELECTOR_README: &str = "readme";
 /// 設定の窓を開く選別子（第 2 引数が ID）。
 ///
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bopen_2cconfigurationdialog_2c_30c0_30a4_30a2_30ed_30b0ID_5d:1
 const SELECTOR_CONFIGURATION_DIALOG: &str = "configurationdialog";
 
-/// 開く系のタグ（`\![open,readme]` を含む）の受け口。
+/// 本体の窓を開く要求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WindowOpen {
+    /// 引数なしの `\![open,readme]`。
+    Readme,
+    /// `\![open,configurationdialog,ID]`（ID は第 2 引数・無ければ `None`・第 3 引数から先は読まない）。
+    Settings { id: Option<String> },
+}
+
+/// 純粋: 説明書と設定の窓を開く綴りを読み分ける。どちらの綴りでもなければ `None`。
+///
+/// 引数付きの `\![open,readme,種類,名前]` は列挙が要るので語彙だけを持ち、付いた引数を `Err` で返す。
+/// ukadoc の URL は `CommandConsumer::ReadmeSink` の doc にある。
+pub fn classify_window_open<'a, 'b>(
+    name: &str,
+    params: &'a [&'b str],
+) -> Option<Result<WindowOpen, &'a [&'b str]>> {
+    match (name, params) {
+        (NAME_OPEN, [SELECTOR_README]) => Some(Ok(WindowOpen::Readme)),
+        (NAME_OPEN, [SELECTOR_README, arguments @ ..]) => Some(Err(arguments)),
+        (NAME_OPEN, [SELECTOR_CONFIGURATION_DIALOG, rest @ ..]) => Some(Ok(WindowOpen::Settings {
+            id: rest.first().map(|id| (*id).to_owned()),
+        })),
+        _ => None,
+    }
+}
+
+/// 開く系のタグの受け口。
 ///
 /// 配送は台本ごとに受け口を複製する。どの複製も単一の受信端（UI の `ReadmeWiring`）へ届く。
 pub struct ReadmeCueSink {
@@ -120,49 +143,34 @@ impl dola::cue::CueSink for ReadmeCueSink {
             return;
         };
 
-        let selector = params.first().copied().unwrap_or_default();
-        let request = if (name, selector) == (NAME_OPEN, SELECTOR_README) {
-            // 引数付き（`\![open,readme,種類,名前]`）は列挙が要るので語彙だけを持ち、
-            // 警告して何もしない。ukadoc の URL は `CommandConsumer::ReadmeSink` の doc にある。
-            if params.len() > 1 {
-                warn!(
-                    event = "readme_cue_unsupported",
-                    arguments = ?&params[1..],
-                    "[readme] 引数付きの説明書タグは語彙のみのため何もしない"
+        if classify_window_open(name, &params).is_some() {
+            return;
+        }
+        // 規則が対象外とするもの（他の名前・`\![open,help]`・裸の `\![open]`）は担当外で、
+        // 報せる責任はその担当者にある。
+        let request = match classify(name, &params) {
+            None => {
+                let selector = params.first().copied().unwrap_or_default();
+                debug!(
+                    event = "readme_cue_skip",
+                    name, selector, "[readme] 担当外のコマンドを良性に読み飛ばす（自己選別）"
                 );
                 return;
             }
-            ReadmeRequest::Readme
-        } else if (name, selector) == (NAME_OPEN, SELECTOR_CONFIGURATION_DIALOG) {
-            ReadmeRequest::Settings {
-                id: params.get(1).map(|id| (*id).to_owned()),
+            Some(Err(rejected)) => {
+                warn!(
+                    event = "open_external_rejected",
+                    tag = %rejected.tag,
+                    reason = ?rejected.reason,
+                    "[readme] 開く系のタグを断った（開かない）"
+                );
+                return;
             }
-        } else {
-            // 規則が対象外とするもの（他の名前・`\![open,help]`・裸の `\![open]`）は担当外で、
-            // 報せる責任はその担当者にある。
-            match classify(name, &params) {
-                None => {
-                    debug!(
-                        event = "readme_cue_skip",
-                        name, selector, "[readme] 担当外のコマンドを良性に読み飛ばす（自己選別）"
-                    );
-                    return;
-                }
-                Some(Err(rejected)) => {
-                    warn!(
-                        event = "open_external_rejected",
-                        tag = %rejected.tag,
-                        reason = ?rejected.reason,
-                        "[readme] 開く系のタグを断った（開かない）"
-                    );
-                    return;
-                }
-                Some(Ok(dest)) => ReadmeRequest::Open {
-                    dest,
-                    runner: self.runner.clone(),
-                    impact: stamp(&self.caller, name, &params),
-                },
-            }
+            Some(Ok(dest)) => ReadmeRequest {
+                dest,
+                runner: self.runner.clone(),
+                impact: stamp(&self.caller, name, &params),
+            },
         };
 
         // 受信端が閉じていても台本は殺さない（記録して継続）。

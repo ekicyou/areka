@@ -4,8 +4,8 @@
 //! 受け口・最後がバルーンの面の受け口（表へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 7 つが World に据わること。
 
-use crate::ghost_seats_test_support::seat_for_test;
-use crate::ghost_seats_test_support::session_for_test_mut;
+use crate::ghost_seats_test_support::{ghost_for_test_mut, seat_for_test};
+use areka_interface::seat_ghost::SeatGhost;
 use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -126,7 +126,7 @@ fn installed(world: &World) -> usize {
 fn first_sink_sends_scope_naming() {
     let rig = rig();
     let world = World::new();
-    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources);
+    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources, BootKey(1));
     sinks[0].emit(
         areka_runtime::consumer_ledger::test_support::actor_carrier_cue("2", "reload", &["ghost"]),
     );
@@ -140,28 +140,28 @@ fn first_sink_sends_scope_naming() {
 /// 束から組まれる受け口の列は、末尾の 5 本が読み直し・常に手前・呼び出し・バルーンの面・他のゴーストとの線の
 /// 受け口の順で、バルーンの面以外は受信端へ届く。
 #[test]
-fn sinks_are_seventeen_ending_with_reload_window_state_call_balloon_face_and_other_ghost() {
+fn own_sinks_are_fifteen_ending_with_reload_window_state_call_balloon_face_and_other_ghost() {
     let rig = rig();
     let world = World::new();
-    let (mut sinks, lines) = runtime_sinks(&world, &rig.sources);
+    let (mut sinks, lines) = runtime_sinks(&world, &rig.sources, BootKey(1));
     assert_eq!(
         sinks.len(),
-        17,
-        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出し・バルーンの面・他のゴーストとの線の受け口"
+        15,
+        "名指しの受け口と 9 本の並びの後ろに読み直し・常に手前・呼び出し・バルーンの面・他のゴーストとの線の受け口"
     );
 
-    sinks[12].emit(carrier_cue("reload", &["ghost"]));
+    sinks[10].emit(carrier_cue("reload", &["ghost"]));
     assert_eq!(
         lines.reload_rx.try_iter().count(),
         1,
-        "13 本目の受け口は読み直しの受信端へ送る"
+        "11 本目の受け口は読み直しの受信端へ送る"
     );
 
-    sinks[13].emit(carrier_cue("set", &["windowstate", "stayontop"]));
+    sinks[11].emit(carrier_cue("set", &["windowstate", "stayontop"]));
     assert_eq!(
         rig.window_state_rx.try_iter().count(),
         1,
-        "14 本目の受け口は常に手前の受信端へ送る"
+        "12 本目の受け口は常に手前の受信端へ送る"
     );
     assert_eq!(
         lines.reload_rx.try_iter().count(),
@@ -169,18 +169,18 @@ fn sinks_are_seventeen_ending_with_reload_window_state_call_balloon_face_and_oth
         "常に手前の指令は読み直しの線へ行かない"
     );
 
-    sinks[14].emit(carrier_cue("call", &["ghost", "B"]));
+    sinks[12].emit(carrier_cue("call", &["ghost", "B"]));
     assert_eq!(
         lines.call_rx.try_iter().count(),
         1,
-        "15 本目の受け口は呼び出しの受信端へ送る"
+        "13 本目の受け口は呼び出しの受信端へ送る"
     );
 
-    sinks[16].emit(carrier_cue("set", &["otherghosttalk", "true"]));
+    sinks[14].emit(carrier_cue("set", &["otherghosttalk", "true"]));
     assert_eq!(
         lines.other_ghost_rx.try_iter().count(),
         1,
-        "17 本目の受け口は他のゴーストとの線の受信端へ送る"
+        "15 本目の受け口は他のゴーストとの線の受信端へ送る"
     );
     assert_eq!(
         lines.call_rx.try_iter().count(),
@@ -189,7 +189,59 @@ fn sinks_are_seventeen_ending_with_reload_window_state_call_balloon_face_and_oth
     );
 }
 
-/// 16 本目の受け口はバルーンの面の受け口で、頼まれた面を束の表へ書く。
+/// 鍵の付いた複製が cue を受けるたびに、自分の名前と鍵を残す受け口。
+struct Registered(
+    &'static str,
+    Option<BootKey>,
+    mpsc::Sender<(&'static str, Option<BootKey>)>,
+);
+
+impl dola::cue::CueSink for Registered {
+    fn emit(&mut self, _cue: dola::cue::TalkCue) {
+        let _ = self.2.send((self.0, self.1));
+    }
+}
+
+impl BootCueSink for Registered {
+    fn clone_box(&self) -> Box<dyn BootCueSink> {
+        Box::new(Self(self.0, self.1, self.2.clone()))
+    }
+
+    fn bind_boot(&mut self, boot: BootKey) {
+        self.1 = Some(boot);
+    }
+}
+
+/// 登録された受け口は、自分の受け口の後ろに登録の順で 1 つずつ並び、合図 1 件はどの受け口にも 1 回だけ届く。
+#[test]
+fn registered_sinks_follow_the_own_sinks_with_the_boot_key() {
+    let rig = rig();
+    let mut world = World::new();
+    let (tx, rx) = mpsc::channel();
+    let mut registered = ScriptCueSinks::default();
+    registered.register(Box::new(Registered("first", None, tx.clone())));
+    registered.register(Box::new(Registered("second", None, tx)));
+    world.insert_resource(registered);
+
+    let (mut sinks, lines) = runtime_sinks(&world, &rig.sources, BootKey(7));
+    let mut reached = Vec::new();
+    for (at, sink) in sinks.iter_mut().enumerate() {
+        sink.emit(carrier_cue("call", &["ghost", "B"]));
+        reached.extend(lines.call_rx.try_iter().map(|_| (at, "call", None)));
+        reached.extend(rx.try_iter().map(|(name, boot)| (at, name, boot)));
+    }
+
+    assert_eq!(
+        reached,
+        [
+            (12, "call", None),
+            (15, "first", Some(BootKey(7))),
+            (16, "second", Some(BootKey(7))),
+        ]
+    );
+}
+
+/// 14 本目の受け口はバルーンの面の受け口で、頼まれた面を束の表へ書く。
 #[test]
 fn balloon_face_sink_writes_requested_balloon_face_to_table() {
     use areka_runtime::balloon_props::{BalloonQuantity, FaceProps};
@@ -197,8 +249,8 @@ fn balloon_face_sink_writes_requested_balloon_face_to_table() {
 
     let rig = rig();
     let world = World::new();
-    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources);
-    sinks[15].emit(TalkCue::scheduled(
+    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources, BootKey(1));
+    sinks[13].emit(TalkCue::scheduled(
         dola::TimePoint::ZERO,
         dola::TimeSpan::ZERO,
         ActorKey::from("1".to_owned()),
@@ -237,11 +289,11 @@ fn rebuilt_window_state_sink_reaches_the_same_line() {
     let world = World::new();
     let on = || carrier_cue("set", &["windowstate", "stayontop"]);
 
-    let (mut first, _) = runtime_sinks(&world, &rig.sources);
-    first[13].emit(on());
+    let (mut first, _) = runtime_sinks(&world, &rig.sources, BootKey(1));
+    first[11].emit(on());
     drop(first);
-    let (mut rebuilt, _) = runtime_sinks(&world, &rig.sources);
-    rebuilt[13].emit(on());
+    let (mut rebuilt, _) = runtime_sinks(&world, &rig.sources, BootKey(1));
+    rebuilt[11].emit(on());
 
     assert_eq!(
         rig.window_state_rx.try_iter().count(),
@@ -300,7 +352,7 @@ fn successful_boot_installs_receivers() {
     let inputs = emo2_inputs(&sample, backend);
     assert_eq!(installed(&world), 0);
 
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let (runtime, _) = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,
@@ -317,7 +369,7 @@ fn successful_boot_installs_receivers() {
     drop(sample);
 }
 
-/// 起動は渡したバルーンのフォルダの `profile/areka/` をバルーンの層の置き場にし、本体の口の
+/// 起動は渡したバルーンのフォルダの `profile/areka/` をバルーンの層の置き場にし、
 /// バルーンの差し替えは層を付け替える: 前のバルーンの揮発の値は読めず、覚える値は戻すと読める。
 #[test]
 fn boot_and_balloon_switch_place_the_balloon_layer() {
@@ -337,13 +389,14 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         balloon_root: first.clone(),
         ..emo2_inputs(&sample, backend)
     };
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let booted = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
-    let kvs = runtime
+    let kvs = booted
+        .0
         .sylphya_reader()
         .kvs(areka_sylphya::AskerId::new("test"));
     let layer = areka_sylphya::PersistScope::Balloon;
@@ -362,11 +415,10 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         &root, "emo2",
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
-    session.attach_runtime(runtime, std::sync::mpsc::channel().1);
+    let (runtime, boot) = booted;
+    session.ghost.attach_runtime(runtime, boot);
     seat_for_test(&mut world, session);
-    crate::hooks::install(&mut world);
-    let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
-    let candidate = |dir: &PathBuf| areka_runtime::shell_balloon_resolve::SkinCandidate {
+    let candidate = |dir: &PathBuf| areka_interface::skin::SkinCandidate {
         dir: dir.clone(),
         folder: String::new(),
         name: None,
@@ -374,21 +426,21 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         shared: false,
     };
 
-    assert!((hooks.set_current_balloon)(
+    assert!(areka_runtime::frame::set_current_balloon(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
         &candidate(&second)
     ));
     let after_switch = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
-    assert!((hooks.set_current_balloon)(
+    assert!(areka_runtime::frame::set_current_balloon(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
         &candidate(&first)
     ));
     let after_return = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
     drop(kvs);
-    let runtime = session_for_test_mut(&mut world)
-        .and_then(GhostSession::split_runtime)
+    let runtime = ghost_for_test_mut(&mut world)
+        .and_then(SeatGhost::split_runtime)
         .expect("置き場の実行系");
     shut_down("balloon layer ghost shutdown", runtime, handle);
 
@@ -457,7 +509,7 @@ fn signals_until_leave(world: &World, runtime: &GhostRuntime) -> Vec<NoUserBreak
 #[path = "script_security_e2e_tests.rs"]
 mod script_security_e2e;
 
-// 台本の `\![open,readme]` を起動の道で偽の OS まで通すテスト。
+// 台本の開く系の要求と、起動で決めた説明書を、偽の OS まで通すテスト。
 #[path = "readme_script_e2e_tests.rs"]
 mod readme_script_e2e;
 

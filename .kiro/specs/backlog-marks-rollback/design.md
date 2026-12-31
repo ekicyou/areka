@@ -26,7 +26,7 @@
 
 - 目印の型 `BacklogMark` と、その読み方・2 つの上限。
 - 置き場への操作 5 つ（目印を付ける、目印を外す、空にする、選ばれた項目から後ろを捨てる、トークの番号の境を忘れる）と、読む口 `BacklogItem::is_marked`。
-- 項目を選ぶ口 `GhostSession::select_backlog_item` と、kanade がそれを受ける伝言 `KanadeMsg::SelectMark`。
+- 項目を選ぶ口（`areka-session` の関数 `select_backlog_item`）と、kanade がそれを受ける伝言 `KanadeMsg::SelectMark`。
 - バックログの受け口が `play` の 4 つの命令を拾う腕と、出し直しの 1 本を貯めないこと。
 - `areka-sakura` の `play_backlog.rs`。4 つの命令の見分けと、「先頭」の決まりを持つ（先に着地した場合。後なら「共有する部品」に従う）。
 
@@ -54,7 +54,7 @@
 - トークの番号を振る時点が、開始を作る時でなくなる時（`take_talk_id`）。
 - `\![raise]` を断る条件（`drop_reason`）が増える時。
 - 字を出す命令か、再生の時間を進める・止める `\![…]` の命令が増える時。`play_backlog.rs` の先頭の表に加える。
-- `crate-tangle-interface` の着地。kanade の送り手が `GhostSession` から `SeatGhost` へ移る（「共有する部品」）。
+- 席から引く 2 つの口、`areka_interface::seat_ghost::seat_kanade` と `SeatedSession::backlog` の形が変わる時。
 
 ## Architecture
 
@@ -79,7 +79,7 @@ graph TB
     Head --> Sink
     Mark[BacklogMark] --> Sink
     Sink --> Store[BacklogStore]
-    Viewer[backlog viewer] --> Session[GhostSession]
+    Viewer[backlog viewer] --> Session[select_backlog_item]
     Session --> Select[select_item]
     Select --> Kanade[kanade SelectMark]
     Kanade --> Store
@@ -135,7 +135,7 @@ graph TB
 | `crates/areka-runtime/src/impact_table.rs` | 482 | 影響の段の行 4 つ。どれも低（+4） |
 | `doc/impact-tiers.md` | — | 上と同じ 4 行（低）と、表の前書きの独自タグの並び |
 | `crates/areka-session/src/backlog_boot.rs` | 設計 80 | `offer` で番号の境を忘れさせる（+1） |
-| `crates/areka-session/src/ghost_session_handle.rs` | 299 | `select_backlog_item`（+8） |
+| `crates/areka-session/src/ghost_session_handle.rs` | 224 | `select_backlog_item`（+15） |
 | `doc/compat-architecture.md` | — | areka 独自の命令の節（末尾に足す） |
 
 ### 直す既存のテスト
@@ -220,7 +220,6 @@ sequenceDiagram
 | 「先頭」の判断と、先頭でない印の警告 | この設計の `head_len` | `play_backlog.rs` に作る。出し直しの印の合図は、貯めないことだけに効く | `talk-fast-forward` の関数と警告を使う。`play_backlog.rs` には、残る 3 つの命令の見分けだけを置く。「先頭」の決まりが下の表と違えば、要件の決定 8 に合わせて 1 つに直す |
 | 行 `("play", Some("again"), …)` | この設計（1 行だけ） | `ScriptCompile` で足す | 足さない。2 行目を足すと、表を組む時に panic する |
 | `actor.rs` の返信の 3 関数の移動 | `click-wait-tag` | 1,000 行に届かなければ触らない | 移った後の `actor.rs` に腕を足す |
-| kanade の送り手の置き場 | `crate-tangle-interface` | `GhostSession::kanade()` を使う | `select_backlog_item` を、席と `World` を受ける関数にして `seat_kanade` で引く。`areka-ghost` の側は変わらない |
 
 `backlog-canon-store` は、この spec より必ず先に着地する。
 
@@ -502,13 +501,11 @@ impl BacklogStore {
 #### SelectPort
 
 ```rust
-impl GhostSession {
-    /// バックログの項目を選ぶ。目印が在って送れる時だけ、その項目から後ろが捨てられる。
-    pub fn select_backlog_item(&self, item: BacklogItemId);
-}
+/// 席のバックログの項目を選ぶ。目印が在って送れる時だけ、その項目から後ろが捨てられる。
+pub fn select_backlog_item(world: &World, seat: GhostSeatId, item: BacklogItemId);
 ```
 
-- 中身は `select_item(self.backlog(), self.kanade(), item)` だけである。
+- 中身は、席の表 `GhostSeats` から引いた `SeatedSession::backlog` と、`seat_kanade(world, seat)` の送り手を `select_item` へ渡すだけである。席にゴーストが居なければ、もう無い項目と同じに扱う（`backlog_select_gone`）。
 - どの行が選ばれても、呼び手は行を含む項目の見分けの値を渡す（2.2）。
 - 見分けの値はプロセスに 1 つの番号なので、別のゴーストの項目と重ならない。違う席へ渡されても「もう無い項目」になる（6.6）。
 

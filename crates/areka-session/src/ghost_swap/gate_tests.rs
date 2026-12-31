@@ -11,10 +11,10 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::super::GhostSwap;
-use super::super::board::{OCCUPANCY, SwitchCause, Turn};
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::seat_roster::tests::seats;
+use areka_interface::swap_board::board::{OCCUPANCY, SwitchCause, Turn};
 
 thread_local! {
     static WAKES: Cell<usize> = const { Cell::new(0) };
@@ -83,7 +83,7 @@ fn pair(now: &Arc<Mutex<TimePoint>>) -> (World, [Box<dyn TalkGate>; 2], [GhostSe
 }
 
 fn board_of(world: &World) -> MutexGuard<'_, Board> {
-    lock(&world.resource::<GhostSwap>().board)
+    lock(&world.resource::<SwapBoard>().0)
 }
 
 pub(in crate::ghost_swap) fn start(talk_id: u64, ghost: &str, kind: StartKind) -> StartTalk {
@@ -101,13 +101,13 @@ pub(in crate::ghost_swap) fn admit_at(
     seat: GhostSeatId,
     start: &StartTalk,
 ) -> (Admission, usize) {
-    let swap = world.resource::<GhostSwap>();
-    let key = lock(&swap.board).key_at(seat).expect("結んだ鍵");
+    let board = &world.resource::<SwapBoard>().0;
+    let key = lock(board).key_at(seat).expect("結んだ鍵");
     // 落とすと、席の実行系が使っている鍵が退く。
     let gate = ManuallyDrop::new(SeatGate {
-        board: Arc::clone(&swap.board),
+        board: Arc::clone(board),
         key,
-        clock: swap.clock.clone(),
+        clock: world.resource::<GhostSwap>().clock.clone(),
         ghost: RefCell::default(),
     });
     let (answer, wakes, _) = watched(|| gate.admit(start));

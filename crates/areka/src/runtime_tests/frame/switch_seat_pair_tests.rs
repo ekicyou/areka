@@ -1,5 +1,6 @@
 //! 2 体の World で、シェル・バルーンの切り替えの完了が求めた席にだけ効く檻。
 
+use areka_session::ghost_session::ghost_seats::store_session_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -8,11 +9,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use areka_actor::reply_channel;
 use areka_emo_compose::BindSet;
 use areka_ghost::BasewareRoot;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{KanadeMsg, KanadeNotice, TalkGap};
 use areka_placement::seat::{GhostSeatId, in_seat_map, put_in_seat_map};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::shell_tooltip_table::ShellTooltipTable;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
@@ -20,9 +21,8 @@ use areka_seriko::{
     BindResolver, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::ghost_session::{GhostSeats, GhostSession, seat_current};
+use areka_session::ghost_session::{GhostSession, seat_current};
 use areka_session::ghost_switch_test_support::boot_context;
-use areka_session::shell_balloon_switch::SkinKind;
 use bevy_ecs::world::World;
 
 use super::run_switch_phase;
@@ -61,7 +61,7 @@ fn seat(world: &mut World, name: &str) -> Seat {
     );
     let session = GhostSession::for_test(Some(kanade_tx), PathBuf::from(format!("ghost/{name}")))
         .with_seriko_sink(sink);
-    world.non_send_mut::<GhostSeats>().put(id, session);
+    store_session_for_test(world, id, session);
     let swap_slot = SwapSlot::default();
     let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring.swap_slot = Arc::downgrade(&swap_slot);
@@ -167,7 +167,6 @@ fn mark(world: &World, seat: GhostSeatId) -> Option<&'static str> {
 fn pair_world() -> World {
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(dola::time::testing::at_ms(1_000)));
-    areka_session::hooks::install(&mut world);
     world.insert_resource(boot_context(
         &BasewareRoot::new(PathBuf::from("switch_seat_pair_tests/root")),
         "Alpha",

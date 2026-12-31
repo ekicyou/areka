@@ -1,7 +1,7 @@
 //! 終了の後始末が、背景で書いている仕事の終わりを上限つきで待つ口。
 //!
 //! 背景の仕事は 1 本ごとに門 [`WorkGate`] を持ち、[`register_gate`] で World へ登記する。
-//! 終了が始まったら [`begin_close`] が全部の門を閉じ、登記された片付けを UI スレッドで呼ぶ。
+//! 終了が始まったら [`begin_close`] が全部の門を閉じ、終了が始まったことを上の層へ知らせる。
 //! 書く前の段に居た仕事は待たずに記録を残し、書いている最中の仕事だけを
 //! [`ClosingWaits::wait`] が予算の残りの時間だけ待つ。
 //!
@@ -11,7 +11,9 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_kanade::WaitBudget;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use bevy_ecs::prelude::*;
 
 /// 背景の仕事の書き終わりを待つ上限。
@@ -82,32 +84,22 @@ impl WorkGate {
     }
 }
 
-/// 登記された門と片付け。
+/// 登記された門。
 struct GateEntry {
     name: &'static str,
     gate: Arc<WorkGate>,
-    on_close: fn(&mut World),
 }
 
 /// 門の登記の表（UI スレッドの World に 1 つ）。
 #[derive(Resource, Default)]
 struct ExitGates(Vec<GateEntry>);
 
-/// 門と、終了が始まったときに UI スレッドで呼ぶ片付けを登記する。
-pub fn register_gate(
-    world: &mut World,
-    name: &'static str,
-    gate: Arc<WorkGate>,
-    on_close: fn(&mut World),
-) {
+/// 終了が始まったときに閉じる門を登記する。
+pub fn register_gate(world: &mut World, name: &'static str, gate: Arc<WorkGate>) {
     world
         .get_resource_or_insert_with(ExitGates::default)
         .0
-        .push(GateEntry {
-            name,
-            gate,
-            on_close,
-        });
+        .push(GateEntry { name, gate });
 }
 
 /// 閉じた時点で書いている最中だった仕事。
@@ -120,12 +112,18 @@ struct WritingWork {
 /// 閉じた門のうち、書いている最中だった仕事。
 pub struct ClosingWaits(Vec<WritingWork>);
 
-/// 終了が始まった: 全部の門を閉じ、登記された片付けを呼び、その時点の仕事を記録に残す。
+/// 終了が始まった: 全部の門を閉じてその時点の仕事を記録に残し、進行中の切替・読み直し・呼び出しを捨て、
+/// [`LayerNotice::ExitStarted`] を受け手が処理し終えてから戻る。
+///
+/// 閉じる門が残っていなければ（2 回目）、どれも行わない。刻みの外で呼ぶ。
 pub fn begin_close(world: &mut World) -> ClosingWaits {
     let entries = world
         .get_resource_mut::<ExitGates>()
         .map(|mut gates| std::mem::take(&mut gates.0))
         .unwrap_or_default();
+    if entries.is_empty() {
+        return ClosingWaits(Vec::new());
+    }
 
     let mut writing = Vec::new();
     for entry in &entries {
@@ -146,9 +144,11 @@ pub fn begin_close(world: &mut World) -> ClosingWaits {
             );
         }
     }
-    for entry in &entries {
-        (entry.on_close)(world);
-    }
+    crate::shell_balloon_switch::discard_for_exit(world);
+    crate::reload::discard_for_exit(world);
+    crate::ghost_call_progress::discard_for_exit(world);
+    tell(world, LayerNotice::ExitStarted);
+    drain_layer_notices(world);
     ClosingWaits(writing)
 }
 

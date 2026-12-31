@@ -4,7 +4,7 @@ use dola::cue::{CueCommand, CueSink, TalkCue};
 use log_capture_kit::{ExpectField, capture, expect_one};
 use temp_path_kit::TempPath;
 
-/// 選びの種は抽選の種と別に引く: `wire_runtime` が使う
+/// 選びの種は抽選の種と別に引く: `prepare_runtime` が使う
 /// 3 つの種が互いに違う（同じ種だと抽選・選び・待ちが同じ列を引き、別にした意味が無い）。
 #[test]
 fn pick_and_draw_seeds_differ() {
@@ -20,7 +20,7 @@ fn pick_and_draw_seeds_differ() {
 ///
 /// 入れ替えは型検査を通り抜けるため、この檻だけが誤りを検出できる
 /// （192 と 144 を入れ替えると両アサーションが落ちる）。
-/// `wire_runtime` 本体は生の `u16` を触らず、この関数だけが位置引数へ落とす。
+/// `prepare_runtime` 本体は生の `u16` を触らず、この関数だけが位置引数へ落とす。
 #[test]
 fn build_boot_assets_for_pairs_shell_and_balloon_author_dpi() {
     // bake の WIC デコードに要る COM は、テストのプロセスの寿命の MTA（`crash_report_test_support`）が持つ。
@@ -49,19 +49,10 @@ fn build_boot_assets_for_pairs_shell_and_balloon_author_dpi() {
     );
 }
 
-/// 存在しない ghost_root に対し `wire_runtime` は `wired=false`（帰結は呼び手が決める）を返し、
-/// ghost／seriko ハンドルは `None` となる（実 sink 結線を成立させない決定分岐の檻）。
-///
-/// 素の `World::new()` で足りる。`build_boot_assets` が `resolve` 起点不在で早期 `Err` を返すため、
-/// World には一切触れず、spawn_emo_text／spawn_seriko／boot へも到達しない（＝アクタースレッドを
-/// 起こさない）ので決定論的に判定できる。起動の関数は届けば panic する関数を渡す（届かないことが主張）。
-#[test]
-fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
-    let root = TempPath::under_target("wire-missing-root");
-    let mut world = World::new();
-    let inputs = RuntimeInputs {
-        ghost_root: root.child("ghost-not-created"),
-        balloon_root: root.child("balloon-not-created"),
+fn inputs(ghost_root: PathBuf, balloon_root: PathBuf) -> RuntimeInputs {
+    RuntimeInputs {
+        ghost_root,
+        balloon_root,
         shiori: ShioriWiring::Helper {
             helper_dir: PathBuf::from("helper"),
         },
@@ -69,47 +60,88 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
         app_profile_dir: None,
         boot_origin: BootOrigin::Plain,
         roots: None,
-    };
+    }
+}
 
-    let outcome = wire_runtime(
-        &mut world,
+fn prepare(inputs: &RuntimeInputs, shell: Option<&str>) -> PreparedRuntime {
+    prepare_runtime(
         inputs,
         &[0, 1],
         AuthorDpi::DEFAULT,
-        None,
-        std::sync::mpsc::channel().0,
-        None,
+        shell,
         &DefaultSurfaces::builtin(),
-        |_, _, _, _, _| unreachable!("壊れた根で起動まで行った"),
+    )
+    .expect("検体の資産は組み立つ")
+}
+
+/// 受け口を閉じ、seriko が捌き終えるまで待つ。
+fn close_and_wait(sink: &mut SerikoSink) {
+    while sink.close().is_ok() {
+        std::thread::yield_now();
+    }
+}
+
+/// 存在しない ghost_root に対し `prepare_runtime` は `None`（帰結は呼び手が決める）を返す
+/// （実 sink 結線を成立させない決定分岐の檻）。記録は起点の不在の警告 1 件だけで、seriko を起こす所
+/// （乱数の種の記録）まで進まない。
+#[test]
+fn prepare_runtime_returns_none_on_missing_ghost_root() {
+    let root = TempPath::under_target("wire-missing-root");
+    let inputs = inputs(
+        root.child("ghost-not-created"),
+        root.child("balloon-not-created"),
     );
 
+    let (prepared, events) = capture(|| {
+        prepare_runtime(
+            &inputs,
+            &[0, 1],
+            AuthorDpi::DEFAULT,
+            None,
+            &DefaultSurfaces::builtin(),
+        )
+    });
+
     assert!(
-        !outcome.wired,
-        "存在しない ghost_root では実 sink 結線は成立せず wired=false を返す"
+        prepared.is_none(),
+        "存在しない ghost_root では結線を組まない"
     );
+    let ev = expect_one(&events, "構築入力の起点が見つかりません");
+    assert_eq!(ev.level, tracing::Level::WARN, "{ev:?}");
     assert!(
-        outcome.ghost.is_none(),
-        "不成立時は ghost ランタイムを起動しない（None）"
-    );
-    assert!(
-        outcome.seriko.is_none(),
-        "不成立時は seriko アクターを起こさない（None）"
+        !events.iter().any(|e| e.message().contains("乱数 seed")),
+        "seriko アクターを起こさない: {events:?}"
     );
 }
 
-/// 実行系を起こす時点で、起動のスコープの面の集まりはもう seriko に届いている: 起動の関数が流した
+/// 実行系を起こせず結線を落とすと、seriko の送り手が全部落ちてスレッドが終わる（置き場を強く持つのは seriko の
+/// スレッドの中の橋渡しだけなので、置き場が消えたことで終わりが分かる）。
+#[test]
+fn dropping_the_prepared_runtime_ends_the_seriko_thread() {
+    let prepared = prepare(&inputs(emo2_root(), emo2_balloon_root()), None);
+    let slot = prepared.swap_slot.clone();
+    assert_eq!(slot.strong_count(), 1, "落とす前は seriko が動いている");
+
+    drop(prepared);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while slot.strong_count() > 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "結線を落としても seriko のスレッドが終わらない"
+        );
+        std::thread::yield_now();
+    }
+}
+
+/// 実行系を起こす時点で、起動のスコープの面の集まりはもう seriko に届いている: 束へ流した
 /// 無い面の `\b` に警告が 1 件残り、在る面の `\b` には残らない。
 #[test]
 fn boot_balloon_faces_reach_seriko_before_the_first_script() {
-    /// `\b[0]\b[99]` を流し、seriko が捌き終えて受け口を閉じるまで待ってから失敗で返す。
-    fn script_then_fail(
-        _: &mut World,
-        _: RuntimeInputs,
-        sources: &CueSinkSources,
-        _: Sender<KanadeNotice>,
-        _: Option<&str>,
-    ) -> Result<areka_ghost::GhostRuntime, GhostBootError> {
-        let mut sink = sources.surface.clone();
+    let inputs = inputs(emo2_root(), emo2_balloon_root());
+    let ((), events) = capture(|| {
+        let prepared = prepare(&inputs, None);
+        let mut sink = prepared.sources().surface.clone();
         for key in ["0", "99"] {
             sink.emit(TalkCue::scheduled(
                 dola::TimePoint::ZERO,
@@ -119,40 +151,9 @@ fn boot_balloon_faces_reach_seriko_before_the_first_script() {
                 dola::TimeSpan::ZERO,
             ));
         }
-        while sink.close().is_ok() {
-            std::thread::yield_now();
-        }
-        Err(GhostBootError::Mount(MountError::StartPointMissing {
-            expected: PathBuf::new(),
-        }))
-    }
-
-    let inputs = RuntimeInputs {
-        ghost_root: emo2_root(),
-        balloon_root: emo2_balloon_root(),
-        shiori: ShioriWiring::Helper {
-            helper_dir: PathBuf::from("helper"),
-        },
-        ticker: TickerMode::Disabled,
-        app_profile_dir: None,
-        boot_origin: BootOrigin::Plain,
-        roots: None,
-    };
-    let (outcome, events) = capture(|| {
-        wire_runtime(
-            &mut World::new(),
-            inputs,
-            &[0, 1],
-            AuthorDpi::DEFAULT,
-            None,
-            std::sync::mpsc::channel().0,
-            None,
-            &DefaultSurfaces::builtin(),
-            script_then_fail,
-        )
+        close_and_wait(&mut sink);
     });
 
-    assert!(!outcome.wired);
     let missing: Vec<_> = events
         .iter()
         .filter(|e| e.field_str("event") == Some("balloon_face_missing"))
@@ -254,19 +255,19 @@ fn naming_defaults_come_from_descript_default_surfaces() {
     assert_eq!(defaults.others, vec![10]);
 }
 
-/// 合成シェルで起きたとき、`\p[2]` の既定の面はそのシェルの別名から引く（窓が無くても）。別名の無い 3 には
+/// 合成シェルで起きるとき、`\p[2]` の既定の面はそのシェルの別名から引く（窓が無くても）。別名の無い 3 には
 /// 出せる面が無く、警告が 1 件残る。
 #[test]
 fn a_composite_boot_hands_the_borrowed_first_surfaces_to_naming() {
     use crate::assets::composite_tests::{alias, fixture, surface};
-    fn name_then_fail(
-        _: &mut World,
-        _: RuntimeInputs,
-        sources: &CueSinkSources,
-        _: Sender<KanadeNotice>,
-        _: Option<&str>,
-    ) -> Result<areka_ghost::GhostRuntime, GhostBootError> {
-        let mut sink = sources.surface.clone();
+    let fixture = fixture(&(surface(0, "p30") + &alias("char2", "10,[a:0]")));
+    let inputs = RuntimeInputs {
+        roots: Some(fixture.roots()),
+        ..inputs(fixture.ghost(), emo2_balloon_root())
+    };
+    let ((), events) = capture(|| {
+        let prepared = prepare(&inputs, Some("own"));
+        let mut sink = prepared.sources().surface.clone();
         for scope in ["2", "3"] {
             sink.emit(dola::cue::test_support::carrier_cue(
                 scope,
@@ -274,38 +275,7 @@ fn a_composite_boot_hands_the_borrowed_first_surfaces_to_naming() {
                 &[],
             ));
         }
-        while sink.close().is_ok() {
-            std::thread::yield_now();
-        }
-        Err(GhostBootError::Mount(MountError::StartPointMissing {
-            expected: PathBuf::new(),
-        }))
-    }
-
-    let fixture = fixture(&(surface(0, "p30") + &alias("char2", "10,[a:0]")));
-    let inputs = RuntimeInputs {
-        ghost_root: fixture.ghost(),
-        balloon_root: emo2_balloon_root(),
-        shiori: ShioriWiring::Helper {
-            helper_dir: PathBuf::from("helper"),
-        },
-        ticker: TickerMode::Disabled,
-        app_profile_dir: None,
-        boot_origin: BootOrigin::Plain,
-        roots: Some(fixture.roots()),
-    };
-    let (_, events) = capture(|| {
-        wire_runtime(
-            &mut World::new(),
-            inputs,
-            &[0, 1],
-            AuthorDpi::DEFAULT,
-            None,
-            std::sync::mpsc::channel().0,
-            Some("own"),
-            &DefaultSurfaces::builtin(),
-            name_then_fail,
-        )
+        close_and_wait(&mut sink);
     });
     let missing: Vec<_> = events
         .iter()

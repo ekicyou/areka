@@ -13,6 +13,8 @@
 
 ## 2. 設計の前提とコードの照合
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 | 前提 | 結果 | 根拠 |
 |---|---|---|
 | 外形の表は、シェルを読み込むときに全部の面の分が出来ている | 正しい | `EmoWorld::bind_atlas` が最後に `SurfaceExtents` を置く（`areka-emo-compose/src/world.rs:302-318`）。`ShellTarget::take_world` は 1 度目でも `bind_atlas` を済ませて渡す（`areka-emo-present/src/shell_target.rs:276-284`）。`walk_extent` は有効かどうかを問わず着せ替えを辿る。`build_plan` は `world.extent` をそのまま使う（`areka-emo-compose/src/plan.rs:595`） |
@@ -36,6 +38,8 @@
 **証拠**: `design.md`「`scope(ID).surface(ID2).rect` の作り方」・「Unit Tests」1／`areka-placement/src/follow/work_area_clamp.rs:327-395`・`osuwari_seat.rs:145-158`
 
 ### 🔴 重大な問題 2: シェルの一覧が、ほかのゴーストと「今のシェル」で古いか値なしになる
+
+> 今の形: `set_shell_dir` は `areka-runtime/src/frame/switch.rs`（`areka-session/src/hooks.rs` は無い）。
 
 **懸念**: 2 つある。(a) 要件 9.13 は、ゴーストの切り替えと読み直しの後も「動いているどのゴーストの読みにも」新しい一覧を返すと定める。設計は、シェルの切り替え・読み直しでは「その席だけ」を写し直し、ゴーストの切り替え・読み直しでは起こした席の表だけを作る。(b) `shelllist.current` は、今のシェルのフォルダを一覧の行から探す（`find_dir`）。根を外しても席は今のシェルを着続けるので、最上位の `shell/` のシェルを着たままその根を外すと、写し直した一覧に行が無くなり、`current` の全項目が値なしになる。
 **影響**: (a) 利用者が最上位の `shell/` へフォルダを足し、ゴースト A を読み直しても、ゴースト B の `shelllist.count` は前の数のままになる。(b) 着ているシェルの名前が読めず、要件 9.8 に反する。

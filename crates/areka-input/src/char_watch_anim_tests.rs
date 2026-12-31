@@ -8,20 +8,20 @@ use super::char_watch;
 use crate::balloon::test_support::capture_logs;
 use areka_emo_compose::BindSet;
 use areka_emo_present::presenter::ShownSurface;
+use areka_interface::seat_ghost::SeatGhost;
 use areka_kanade::{KanadeMsg, MouseInput};
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::hit_region::HitRegion;
-use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
 use areka_seriko::{
-    BindResolver, DefaultBinds, MockSurfaceOutput, SerikoLoopConfig, SerikoSink, SurfaceResolver,
-    spawn_seriko,
+    BindResolver, DefaultBinds, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use dola::{TimePoint, TimeSpan};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{MutexGuard, mpsc};
 use std::time::Duration;
 use wintf::ecs::pointer::PointerState;
@@ -300,7 +300,7 @@ fn sends_while_the_menu_holds_and_the_seat_is_muted() {
     let mut r = rig(true);
     let (_win, child) = r.window(0, 1000, 500);
     {
-        let _hold = crate::hold::engage();
+        let _hold = areka_runtime::hold::engage();
         r.point(child, 10, 5);
         assert_eq!(r.run(), vec![(0, name("Head"))]);
         assert_eq!(r.shiori(), vec![]);
@@ -358,13 +358,9 @@ fn without_a_sink_the_record_stays_and_nothing_is_logged() {
     assert_eq!(r.run(), vec![(0, name("Head"))]);
 }
 
-fn hooked_sink(world: &World, _: GhostSeatId) -> Option<&SerikoSink> {
-    world.get_non_send::<SerikoSink>()
-}
-
-/// 本物の送り口: 本体の口の seriko の送り手へ送れば控えを書き、口が無ければ書かない。
+/// 本物の送り口: 席のゴーストの seriko の送り手へ送れば控えを書き、送り手が無ければ書かない。
 #[test]
-fn real_sink_is_looked_up_through_the_session_hooks() {
+fn real_sink_is_looked_up_in_the_seat_ghost() {
     let serial = testing::lock();
     TAP.with(|t| *t.borrow_mut() = None);
     SWAPPED.with(|s| s.set(false));
@@ -378,7 +374,13 @@ fn real_sink_is_looked_up_through_the_session_hooks() {
     let (win, child) = r.window(0, 1000, 500);
     r.point(child, 10, 5);
     char_watch(&mut r.world);
-    assert_eq!(r.anim_region(win), None, "本体の口が無い");
+    assert_eq!(r.anim_region(win), None, "席にゴーストが居ない");
+
+    let ghost = || SeatGhost::for_test(None, PathBuf::new());
+    r.world.put_first_seat_map(ghost());
+    r.point(child, 15, 5);
+    char_watch(&mut r.world);
+    assert_eq!(r.anim_region(win), None, "ゴーストに seriko の送り手が無い");
 
     let (sink, _actor) = spawn_seriko(
         SurfaceResolver::new(BTreeMap::new()),
@@ -387,11 +389,7 @@ fn real_sink_is_looked_up_through_the_session_hooks() {
         SerikoLoopConfig::disabled(),
         MockSurfaceOutput::new(),
     );
-    r.world.insert_non_send(sink);
-    r.world.insert_resource(SessionHooks {
-        seriko_sink: hooked_sink,
-        ..NO_BODY
-    });
+    r.world.put_first_seat_map(ghost().with_seriko(sink));
     r.point(child, 20, 5);
     char_watch(&mut r.world);
     assert_eq!(r.anim_region(win), name("Head"));

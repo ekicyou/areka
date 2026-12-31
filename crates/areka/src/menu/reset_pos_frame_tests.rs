@@ -111,7 +111,6 @@ fn reset_answer_sends_default_pos_query_before_resetting() {
         &mut world,
         GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
     );
-    areka_session::hooks::install(&mut world);
     let (reply, answer_rx) = reply_channel::<RaiseOutcome>();
     reply
         .send(RaiseOutcome::NoReply)

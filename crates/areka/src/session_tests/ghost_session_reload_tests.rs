@@ -19,7 +19,10 @@ fn set_names_delegates_to_runtime_or_returns_false() {
     names.name = Some("読み直した名前".to_owned());
 
     let mut bare = GhostSession::for_test(None, PathBuf::from("ghost_session_reload_tests/根"));
-    let bare_result = (bare.set_names(names.clone()), bare.sink_sources().is_none());
+    let bare_result = (
+        bare.ghost.set_names(names.clone()),
+        bare.seated.sink_sources().is_none(),
+    );
 
     // SAFETY: 資産の焼き込み（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
@@ -28,11 +31,12 @@ fn set_names_delegates_to_runtime_or_returns_false() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    register_systems(&mut world, crate::BODY_SYSTEMS);
+    register_systems(&mut world);
+    crate::body_register::register_body(&mut world);
     let sample = acquire_emo2();
     let (mut session, shiori) = boot_round(&mut world, &sample);
-    let replaced = session.set_names(names.clone());
-    let read_back = session.names().cloned();
+    let replaced = session.ghost.set_names(names.clone());
+    let read_back = session.ghost.names().cloned();
     shutdown_bounded("名前を替えた単位を降ろす", session, &shiori);
 
     assert_eq!(

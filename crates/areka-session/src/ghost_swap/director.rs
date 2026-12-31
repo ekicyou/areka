@@ -1,5 +1,6 @@
 //! 交代モードの番を、席の窓と dispatcher へ写す進行役（UI スレッドの系）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -7,6 +8,8 @@ use areka_ghost::dispatcher::DispatcherMsg;
 use areka_placement::follow::CharDragSession;
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_runtime::frame::frame_system;
+use areka_runtime::layer_notice_drain::drain_before_frame;
+use areka_runtime::seat_hidden::window_entities;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_talk::{StartKind, TalkId};
 use bevy_ecs::prelude::*;
@@ -15,44 +18,51 @@ use wintf::ecs::Update;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::world::TickWaker;
 
-use super::board::{Board, Mode, Turn};
-use super::windows::{sync_seat, window_entities};
-use super::{GhostSwap, drop_own_held, lock, seats};
-use crate::body_systems::BodySystems;
+use super::windows::sync_seat;
+use super::{GhostSwap, drop_own_held, seats};
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
-use crate::ghost_session::GhostSeats;
-use crate::ghost_switch::{SwitchStage, switch_in_flight};
-use crate::reload::ReloadInFlight;
+use crate::ghost_switch::{BUSY_INSTALL, BUSY_UPDATE, switch_in_flight};
 use crate::seat_closing::is_closing;
+use areka_interface::marks::is_busy;
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::swap_board::board::{Board, Mode, Turn};
+use areka_interface::swap_board::{SwapBoard, lock};
+use areka_interface::switch_in_flight::SwitchStage;
 
 /// 番が来ているのに塞がっている間、解けたかを見直す間隔。
 const BLOCKED_RECHECK: Duration = Duration::from_millis(100);
 
-/// 進行役を `Update` の終了の相の後・毎フレームの相の前へ登録する。
+/// 進行役を `Update` の終了の相と知らせの取り出しの後・毎フレームの相の前へ登録する。
 ///
 /// 隠す印は同じ刻みの `UISetup` が、バルーンの畳みは同じ刻みの毎フレームの相が拾う。
 pub(super) fn register(world: &mut World) {
     world.get_resource_or_init::<Schedules>().add_systems(
         Update,
-        advance.after(ghost_quit_system).before(frame_system),
+        advance
+            .after(ghost_quit_system)
+            .after(drain_before_frame)
+            .before(frame_system),
     );
 }
 
 /// 番が来ていて塞がりが無ければ、確定して窓と dispatcher へ写す。待つなら次に起きる時刻を預ける。
 fn advance(world: &mut World, mut blocked_by: Local<Option<&'static str>>) {
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let (Some(swap), Some(GhostSwap { clock, .. })) = (
+        world.get_resource::<SwapBoard>(),
+        world.get_resource::<GhostSwap>(),
+    ) else {
         return;
     };
     let (mode, displayed) = {
-        let board = lock(&swap.board);
+        let board = lock(&swap.0);
         (board.mode(), board.displayed_seat())
     };
     if mode != Mode::On {
         *blocked_by = None;
         return;
     }
-    let (board, clock) = (Arc::clone(&swap.board), swap.clock.clone());
+    let (board, clock) = (Arc::clone(&swap.0), clock.clone());
 
     if displayed.is_none() {
         let mut seats = seats(world);
@@ -127,16 +137,15 @@ fn drop_held_by_operations(world: &World, board: &Mutex<Board>) {
 
 /// 表示中の席の、表示の切り替えを待たせる理由。
 fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
-    if areka_input::hold::is_held() {
+    if areka_runtime::hold::is_held() {
         return Some("menu");
     }
     if dragging(world, seat) {
         return Some("drag");
     }
-    let body = BodySystems::of(world);
     operation(world, seat)
-        .or_else(|| (body.install_busy)(world).then_some("install"))
-        .or_else(|| (body.update_busy)(world).then_some("update"))
+        .or_else(|| is_busy(world, BUSY_INSTALL).then_some(BUSY_INSTALL))
+        .or_else(|| is_busy(world, BUSY_UPDATE).then_some(BUSY_UPDATE))
 }
 
 /// 席で進んでいる、トークの完了を待つ操作。
@@ -205,9 +214,7 @@ fn take(world: &mut World, board: &Mutex<Board>, decide: impl FnOnce(&mut Board)
 
 /// 席の dispatcher へ指示を送る（席か実行系が無ければ偽）。
 pub(super) fn send(world: &World, seat: Option<GhostSeatId>, msg: DispatcherMsg) -> bool {
-    world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat?)?.runtime())
+    seat.and_then(|seat| seat_ghost(world, seat)?.runtime())
         .is_some_and(|runtime| runtime.dispatcher().send(msg).is_ok())
 }
 

@@ -17,8 +17,10 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::Update;
 
 use crate::alert::{self, AlertScene, WriteMoment, remembered_text};
-use crate::app_exit::{ExitOrigin, quit_app};
-use crate::boot_config::ConfigInputs;
+use crate::ghost_quit::ghost_quit_system;
+use areka_interface::exit::ExitOrigin;
+use areka_interface::seat_current::ConfigInputs;
+use areka_runtime::app_exit::quit_app;
 
 /// 受け口の送り手（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct WriteFailureTx(pub(crate) Sender<PersistFailure>);
@@ -26,7 +28,8 @@ pub(crate) struct WriteFailureTx(pub(crate) Sender<PersistFailure>);
 /// 受け口の受け手（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct WriteFailureRx(pub(crate) Receiver<PersistFailure>);
 
-/// channel を 1 本作って両端を World に置き、汲み出しの系を `Update` に登録する。
+/// channel を 1 本作って両端を World に置き、汲み出しの系を `Update` の終わる相の前に登録する
+/// （同じ刻みにゴーストの止まりと重なったら、書けない失敗を最初の出所にする）。
 /// 呼び手は `ghost_session::register_systems`（プロセスに 1 回）。
 pub(crate) fn install(world: &mut World) {
     let (tx, rx) = channel();
@@ -34,7 +37,7 @@ pub(crate) fn install(world: &mut World) {
     world.insert_non_send(WriteFailureRx(rx));
     world
         .resource_mut::<Schedules>()
-        .add_systems(Update, drain_system);
+        .add_systems(Update, drain_system.before(ghost_quit_system));
 }
 
 /// 送り手の写し（据えていない World では `None`＝受け口なしで起こす）。
@@ -82,7 +85,7 @@ pub fn drain_system(world: &mut World) {
         return;
     };
     let other_origin = world
-        .get_resource::<crate::app_exit::FirstExit>()
+        .get_resource::<areka_interface::exit::FirstExit>()
         .is_some_and(|first| !matches!(first.0, ExitOrigin::MemoryWriteFailed(_)));
     if other_origin && !world.contains_resource::<crate::session_end::SessionEnded>() {
         return;

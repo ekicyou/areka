@@ -65,6 +65,8 @@
 
 ### 2.3 起動の最初の台本は、窓も表も登録も待たない
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 順は次のとおり。
 
 1. `wire_runtime` が資産と表を作り、`boot_runtime` を呼ぶ（`areka-runtime/src/lib.rs`）。

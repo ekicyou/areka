@@ -1,11 +1,11 @@
 //! 閉鎖の受け付けの後・kanade が終了の要求を読む前の手伝いの死の拾い直し。
 
+use areka_interface::seat_ghost::seat_ghost;
 use areka_kanade::{KanadeStopCause, KanadeStopped};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::prelude::*;
 
-use super::SeatClosing;
-use crate::ghost_session::GhostSeats;
+use areka_interface::seat_closing::SeatClosing;
 
 /// 故障の止まりを閉鎖として扱うか（4 つの条件がそろうときだけ真）。
 pub(crate) fn treats_as_close(
@@ -25,8 +25,7 @@ pub(crate) fn reclassify(
 ) -> KanadeStopped {
     let entry = world
         .get_resource::<SeatClosing>()
-        .and_then(|c| c.closing.iter().find(|e| e.seat == seat))
-        .map(|e| e.helper_gone_at_accept);
+        .and_then(|c| c.helper_gone_at_accept(seat));
     let exited_now = helper_exited(world, seat);
     let (closing, gone_at_accept) = (entry.is_some(), entry.unwrap_or(false));
     if !treats_as_close(&stopped.cause, closing, gone_at_accept, exited_now) {
@@ -57,10 +56,8 @@ fn silent_close(stopped: KanadeStopped) -> KanadeStopped {
 
 /// 席の SHIORI の手伝いの死が観測済みか（実行系の無い席は未観測）。
 pub(crate) fn helper_exited(world: &World, seat: GhostSeatId) -> bool {
-    world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|session| session.runtime())
+    seat_ghost(world, seat)
+        .and_then(|ghost| ghost.runtime())
         .is_some_and(|runtime| runtime.shiori_probe().helper_exited())
 }
 

@@ -46,6 +46,8 @@
 
 ## 確かめた主張
 
+> 今の形: `set_shell_dir` は `areka-runtime` の `frame/switch.rs` に在り、`skin_is_reload` は `areka-interface` の `reload_in_flight.rs` に在る。
+
 | 主張 | 結果 |
 |---|---|
 | 画面が止まっていても `poll` が呼ばれる | 正しい。tick は毎回は走らない。areka は tick の門を既定で有効にし、理由の無い画面更新では系を回さない（`crates/areka/src/tick_gate_config.rs` の `TICK_GATE_DEFAULT`）。門の判断は垂直同期のたびに行われる（`crates/wintf/src/runtime/tick_bridge.rs`）。台本の命令は `ReloadCueSink` が `wake` を呼び（`reload_cue.rs:83`）、操作の途中は `wake_after` が次の回を起こす。回った `poll` が毎回預け直すので、期限が全体で 1 つでも途切れない。tick の途中で立てた旗は次の回に残る |

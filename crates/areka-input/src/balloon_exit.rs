@@ -37,7 +37,7 @@ use super::{BalloonWiring, apply_hover, hover_action};
 /// [`crate::seat_route::seat_wiring`] が記録してその窓を飛ばす。`RefCell` の借用失敗は `error!`＋skip（panic しない）。`PointerLeave` の除去は FrameFinalize の
 /// 責務でここでは行わない。対象の無いフレームは完全 no-op。
 ///
-/// 登録は `register_balloon_leave_system`（本体の系の登録の口からプロセスに 1 回）が
+/// 登録は `register_balloon_leave_system`（`areka_session::ghost_session::register_systems` からプロセスに 1 回）が
 /// Input スケジュールの `dispatch_pointer_events` の後へ行う。
 pub(crate) fn clear_balloon_hover_on_leave(world: &mut World) {
     thread_local! {

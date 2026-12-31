@@ -58,7 +58,7 @@
 //! タグと descript は同じこの解釈器を通るので、どちらも同じ決まりになる。
 //! 解釈できないトークンは、作者が書いたままの綴りを拒否理由に載せて返す。
 //! トークン前後の空白はここの `trim` で落とす。shell descript の `seriko.zorder,1, 0` は、
-//! kv 層が値の両端しか削らず、起動の段（本体の `zorder_descript.rs`）がカンマで割るだけなので、
+//! kv 層が値の両端しか削らず、起動の段（areka-runtime の `zorder_descript.rs`）がカンマで割るだけなので、
 //! `" 0"` のまま届く。
 
 use std::collections::{HashMap, HashSet};

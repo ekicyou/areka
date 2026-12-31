@@ -1,4 +1,4 @@
-//! 本体に頼る切替・読み直し・起動・終わる相の層。モジュールの宣言だけ。
+//! ゴーストの切替・読み直し・起動・終わる相の層。モジュールの宣言だけ。
 
 #[allow(
     non_snake_case,
@@ -9,9 +9,6 @@
     clippy::type_complexity
 )]
 mod bindings;
-
-/// 本体の口の束の中身と据え付け（`areka_runtime::session_hooks::SessionHooks`）。
-pub mod hooks;
 
 /// 終わる相（席の受信端を汲む `run_ghost_quit_phase`・`ghost_quit_system`・`register_ghost_quit_phase`）。
 pub mod ghost_quit;
@@ -70,7 +67,7 @@ pub mod package;
 /// ベースウェアの根の並び。
 pub mod roots;
 
-/// 起動の求め（`BootRequest`）と SHIORI の読み方の指定（`ModulePolicy`）。
+/// 起動の求め（`BootRequest`）。
 pub mod boot_request;
 
 /// 起動時の構成入力解決と ghost 結線ヘルパ。
@@ -80,7 +77,7 @@ pub mod boot_config;
 /// 起動前の解決は `install::startup::resolve_boot` が、記憶の書き込みは boot 成功直後の `on_boot_ok` が結線する。
 pub mod boot_resolve;
 
-/// 終了の統合操作。全窓を閉じてから終了を指示する `quit_app` と出所の語彙 `ExitOrigin` を持つ。
+/// 窓への閉鎖要求の受け手。
 pub mod app_exit;
 
 /// 自動 close の仕掛け（`AREKA_APP_SMOKE_EXIT_MS`・CI smoke）。
@@ -91,6 +88,9 @@ pub mod session_end;
 
 /// 後始末と OS のセッションの終了が共有する起動中の印の判定。
 pub mod session_mark;
+
+/// 層の間の知らせの受け手と、その登録。
+pub(crate) mod session_notices;
 
 /// 起こし直しの単位。系の登録の入口 `register_systems` を持つ。
 pub mod ghost_session;
@@ -137,9 +137,6 @@ pub(crate) mod other_ghost_raise;
 /// 喋り始め・喋り終わりの知らせ。
 pub(crate) mod other_ghost_talk;
 
-/// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
-pub mod body_systems;
-
 /// 起動窓と起動の直後の結線のシーム。
 pub mod boot_seam;
 
@@ -174,6 +171,8 @@ pub mod ghost_seats_pair_readme_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_switch_test_support;
 
+#[cfg(test)]
+mod boot_switch_notices_tests;
 #[cfg(test)]
 mod crash_report_tests;
 #[cfg(test)]

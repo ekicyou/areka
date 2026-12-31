@@ -34,6 +34,8 @@
 
 ## 軽い指摘
 
+> 今の形: `crate-tangle-interface` は着地済みで、`design.md` に読み替えの表は無い。先に要る spec は `tasktray-ghost-icon` だけである。
+
 | # | 指摘 | 直し方 |
 | --- | --- | --- |
 | 1 | `tasktray-ghost-icon` を「先に要る唯一の spec」と書く一方、重なりの表と「残る危険」では `crate-tangle-interface` の着地を待つと書いていて、食い違う | 「Allowed Dependencies」に `crate-tangle-interface` も先に要ると書く |

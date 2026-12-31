@@ -5,13 +5,13 @@
 //! 実行系が無いときは `warn!` を 1 件残して `NG:Property system is not available` で答える。
 
 use areka_ghost::sylphya_wiring::ghost_asker_id;
+use areka_interface::seat_ghost::seat_ghost;
 use areka_mcp::tools::get_property::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use areka_sylphya::{AskerContext, DottedResolution};
 use bevy_ecs::world::World;
 
 use super::resolve::{ActiveGhost, listed_value};
-use areka_session::ghost_session::GhostSeats;
 
 /// 値が無い・名前の書式が読めないときの本文（SSP と同じ）。
 const NOT_FOUND: &str = "Cannot find such property name.";
@@ -23,10 +23,7 @@ pub(super) const UNAVAILABLE: &str = "Property system is not available";
 /// 名前は手直しせず読み手へ渡す。`ghost` は実行系が無いときの `warn!` の欄にだけ使う
 /// （実行系は宛先の席から引く）。待たず、普通の答えでは記録を出さない。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
-    let runtime = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(ghost.seat))
-        .and_then(|session| session.runtime());
+    let runtime = seat_ghost(world, ghost.seat).and_then(|seated| seated.runtime());
     let Some(runtime) = runtime else {
         tracing::warn!(
             event = "mcp_get_property_unavailable",

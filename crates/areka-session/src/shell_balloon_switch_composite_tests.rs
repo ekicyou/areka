@@ -1,14 +1,17 @@
 //! 合成シェルへの切り替えと `\![reload,shell]`: 借りた絵と着せ替えが表示まで届き、相手を探し直し、
 //! 相手が欠けていても終わり、記憶とイベントは普通のシェルと同じであること。
 
+use crate::ghost_seats_test_support::ghost_for_test;
 use std::path::Path;
 
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::put_seat_state;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::placement_basis;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::target_map::shell_target;
 use areka_talk::{StartTalk, TalkId};
 use log_capture_kit::{CapturedEvent, capture};
@@ -20,11 +23,10 @@ use super::shell_balloon_switch_session_lap_tests::{
     lap_rig, last_shell, look_of, recorded_shells,
 };
 use crate::boot_resolve::boot_resolve_tests::count_event;
-use crate::ghost_seats_test_support::session_for_test;
 use crate::ghost_switch_test_support::{SwitchRig, standard_script};
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 
 /// 検体の面 0 の絵と面 10 の絵の大きさ。
@@ -123,7 +125,7 @@ fn some_frames(lap: &mut LapRig) {
 }
 
 fn play(lap: &mut LapRig, script: &str) {
-    session_for_test(&lap.rig.world)
+    ghost_for_test(&lap.rig.world)
         .and_then(|session| session.dispatcher())
         .expect("配送が在る")
         .send(DispatcherMsg::StartParallel(StartTalk::new(

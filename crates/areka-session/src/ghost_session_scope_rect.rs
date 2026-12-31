@@ -96,6 +96,7 @@ pub(crate) struct ScopeRectWiring {
 }
 
 /// テスト用の OS の読み取りの差し替え口（本番は入れない＝本物の `os_window_rect`）。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Resource, Clone)]
 pub struct ScopeRectReadSeam(pub WindowRectFn);
 
@@ -113,10 +114,11 @@ pub(crate) fn wire_reader(world: &mut World, seat: GhostSeatId, reader: &Sylphya
         None => ScopeWindowTable::default(),
     };
     let table = Arc::new(RwLock::new(table));
-    let read_rect: WindowRectFn = match world.get_resource::<ScopeRectReadSeam>() {
-        Some(seam) => seam.0.clone(),
-        None => Arc::new(os_window_rect),
-    };
+    let read_rect: WindowRectFn = Arc::new(os_window_rect);
+    #[cfg(any(test, feature = "test-support"))]
+    let read_rect = world
+        .get_resource::<ScopeRectReadSeam>()
+        .map_or(read_rect, |seam| seam.0.clone());
     for (target, part, pattern) in [
         (
             RectTarget::Character,

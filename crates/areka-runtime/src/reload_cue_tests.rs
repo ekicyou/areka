@@ -6,11 +6,12 @@
 //! 受信端が落ちていても落ちずに記録すること。
 
 use super::*;
+use areka_interface::reload_in_flight::{DescriptParts, ReloadTarget};
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
 use std::sync::mpsc::{Receiver, channel};
 
-use super::super::reload_args::{DescriptNotes, DescriptParts, ReloadTarget};
+use super::super::reload_args::DescriptNotes;
 use crate::consumer_ledger::test_support::{broken_custom_cue, carrier_cue};
 
 // ---------------------------------------------------------------- 道具立て

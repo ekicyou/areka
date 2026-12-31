@@ -132,13 +132,13 @@ crates/areka/src/session_tests/ghost_uuid_boot_tests.rs    # 本物の起動・�
 | `crates/areka-ghost/src/catalog.rs` | `Identity::uuid_keys` と `identity()` の 1 行、`BalloonDescriptNames::uuid_keys` と `balloon_descript_names`、新しい口 `ghost_uuid_keys`、「7 項目」と書いた説明 3 か所 |
 | `crates/areka-ghost/src/catalog_tests.rs`・`catalog_all_shells_tests.rs`・`catalog_test_support.rs`・`catalog_balloon_names_tests.rs` | 素性を丸ごと比べる期待値に `uuid_keys` を足す |
 | `crates/areka-sylphya/src/key.rs`・`lib.rs` | `is_uuid_shape`・`PathSeg::uuid`・`parse_seg`。`PathSeg` を組む所は `key.rs` と `key_paren_dot_tests.rs` だけ |
-| `crates/areka-runtime/src/shell_balloon_resolve.rs` | `SkinCandidate::uuid`、候補を組む 3 か所、`find_by_name_or_folder` の最後の段 |
+| `crates/areka-interface/src/skin.rs`・`crates/areka-runtime/src/shell_balloon_resolve.rs` | `SkinCandidate::uuid`（`skin.rs`）、候補を組む 3 か所、`find_by_name_or_folder` の最後の段 |
 | `crates/areka-runtime/src/balloon_props.rs`・`assets.rs` | `BalloonNames::uuid_keys`・`BalloonNameKey` の 4 つ・`name_text`・`balloon_names` |
 | `crates/areka-session/src/ghost_switch_entry.rs` | `resolve_switch_target` の `GhostSpec::Name` の枝 |
 | `crates/areka-session/src/boot_resolve.rs` | `find_balloon_by_name` |
 | `crates/areka-session/src/boot_config.rs` | `point_ghost` |
 | `crates/areka-session/src/other_ghost_target.rs` | `resolve`・`by_name` |
-| `crates/areka-session/src/ghost_session.rs`・`ghost_session_handle.rs` | `GhostSession` の欄 `running_uuid`、2 つの組み立て（`boot_ghost` の倒れ先と `boot_wired`）と `for_test`、読む口 |
+| `crates/areka-session/src/ghost_session.rs`・`ghost_session_handle.rs` | `GhostSession` の `SeatedSession` の欄 `running_uuid`、2 つの組み立て（`boot_ghost` の倒れ先と `boot_wired`）と `for_test`、読む口 |
 | `crates/areka-session/src/ghost_seats.rs` | `put_session` が席の entity に `RunningUuid` を付ける |
 | `crates/areka-session/src/ghost_seats_pair_test_support.rs` | テストの席は `put_session` を通らないので、ここでも `RunningUuid` を付け、テストが UUID を渡せる口を 1 つ足す |
 | `crates/areka-session/src/ghost_session_runtime.rs` | `rebuild_runtime_in_place` で読み直して登録し直す |
@@ -411,7 +411,7 @@ impl RunningUuid {
 }
 ```
 
-- **持ち主**: `GhostSession` の欄。`boot_wired` と `boot_ghost` の倒れ先が、実行系を起こす前に `read` を済ませ、起動の関数から戻った直後（`rewire_runtime_consumers` より前）に `wire` を呼ぶ。登録より前に SHIORI が読むと値なしになりうるのは、今のほかの読み手と同じである。実行系が起きなかったときは `read` だけにする。
+- **持ち主**: `GhostSession` の `SeatedSession` の欄。`boot_wired` と `boot_ghost` の倒れ先が、実行系を起こす前に `read` を済ませ、起動の関数から戻った直後（`rewire_runtime_consumers` より前）に `wire` を呼ぶ。登録より前に SHIORI が読むと値なしになりうるのは、今のほかの読み手と同じである。実行系が起きなかったときは `read` だけにする。
 - **席**: `put_session` が席の entity に複製を付ける。席を据える道も起こし直す道もここを通る。
 - **並行**: 書くのは UI のスレッドだけ。読むのは UI のスレッドと、プロパティを読むスレッド。鍵は値を写す間だけ持ち、`PullSource` の「待たない」の約束を守る。
 - **読む口**: 3 つの元の値も要る後の spec（`sstp-receive`・`activeghostlist`）は、`UuidKeys` の写しを返す口をここに足す。この spec では `uuid()` だけにする。

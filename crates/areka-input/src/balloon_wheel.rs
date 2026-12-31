@@ -27,7 +27,7 @@ const WHEEL_PAGESCROLL: u32 = u32::MAX;
 const DEFAULT_WHEEL_LINES: u32 = 3;
 
 /// バルーンの窓のホイールの系を `Input` の段の `dispatch_pointer_events` の前へ 1 回だけ登録する
-/// （本体の系の登録の口からプロセスに 1 回呼ぶ）。
+/// （`areka_session::ghost_session::register_systems` からプロセスに 1 回呼ぶ）。
 pub fn register_balloon_wheel(world: &mut World) {
     world
         .resource_mut::<Schedules>()

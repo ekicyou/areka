@@ -43,6 +43,8 @@
 
 ## 確かめた主張
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 | 見たこと | 結果 |
 |---|---|
 | クレートの依存の向き | 正しい。7 つの `Cargo.toml` で、`seriko` は `placement`・`emo-present` を使わず、選びを置く `parsers` は全部から見える |

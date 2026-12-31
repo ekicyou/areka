@@ -8,7 +8,7 @@ use areka_reactor::{FoundationState, SettingControl};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_runtime::target_map::shell_target;
-use areka_session::ghost_seats_test_support::{first_seat, session_for_test};
+use areka_session::ghost_seats_test_support::{first_seat, ghost_for_test};
 use areka_session::ghost_switch_test_support::standard_script;
 
 use super::model::{BALLOON_SYNC, ZOOM};
@@ -105,7 +105,7 @@ fn an_answer_reaches_the_window_together_with_the_value_it_answers() {
         first_answer(&mut gpu, &fake, BALLOON_SYNC, toggle(false), 2),
         first_answer(&mut gpu, &fake, ZOOM, slider(151), 3),
     ];
-    session_for_test(&gpu.rig.world)
+    ghost_for_test(&gpu.rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
         .sylphya_publisher()

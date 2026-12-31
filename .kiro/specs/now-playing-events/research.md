@@ -16,6 +16,8 @@
 
 ### 2.1 そのまま使える物
 
+> 今の形: 終わりの片付けは、`LayerNotice::ExitStarted` を受けて行う。`exit_wait::register_gate` へ登録するのは、終わりを待つ条件だけである。
+
 | 物 | 場所 | 使い方 |
 | --- | --- | --- |
 | 起きているゴースト全部への GET | `crates/areka-session/src/other_ghost_notice.rs:120` の `send_get_to_all`（`pub`） | 変えずに呼べる。起きた順に送り、終了・切り替え・呼び出しの起動の途中を除く。順番待ちは `withhold_event` が除く。隠れているゴーストには送る。1 体に送れなくても次へ進む。Reference は記録しない（要件 4.1・4.6〜4.8） |
@@ -184,6 +186,8 @@ F1 の行数の見込み: `steady.rs` は 954 行、`schedule/mod.rs` は 831 �
 | `doc/compat-architecture.md` §8・網羅台帳 | 3 行と、`artwork` を送らないこと。台帳の `list_shiori_event_ex:OnMusicPlay:1`（`not-applicable`）は別の項目で、変えない |
 
 ## 6. ほかの spec との関わり
+
+> 今の形: `crate-tangle-interface` は着地済みである。kanade の送り手は `areka-interface` の `seat_ghost::seat_kanade` で引く。
 
 | spec | 状態 | 影響 |
 | --- | --- | --- |

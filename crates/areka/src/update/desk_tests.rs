@@ -24,8 +24,8 @@ use crate::session_tests::{warns, write_descript};
 use crate::update::refs::executing_refs;
 use crate::update::update_test_support::{raised, slot_world};
 use crate::update::{SubmitVerdict, SummaryKind, UpdateOrder, UpdateReason, submit};
+use areka_interface::switch_in_flight::SwitchStage;
 use areka_session::exit_wait::begin_close;
-use areka_session::ghost_switch::SwitchStage;
 
 // ---------------------------------------------------------------- 道具立て
 
@@ -39,7 +39,7 @@ struct Rig {
     /// kanade の代わり（置き場のゴーストの送出端の受信端）。
     kanade: Receiver<KanadeMsg>,
     /// 席の台本の受け口と同じ送り口。
-    script: WakingSender<RawUpdateRequest>,
+    script: crate::seat_cues::BootSender<RawUpdateRequest>,
     _root: TempPath,
 }
 
@@ -55,11 +55,11 @@ impl Rig {
         )
         .1;
         let (worker, jobs) = mpsc::channel();
-        let asks = {
-            let mut desk = world.non_send_mut::<UpdateDesk>();
+        let asks = with_desk(&mut world, |desk| {
             desk.worker = Some(worker);
             desk.asks_tx.clone()
-        };
+        })
+        .expect("窓口は据えてある");
         Rig {
             world,
             jobs,
@@ -81,6 +81,12 @@ impl Rig {
 
     fn drain(&mut self) {
         drain(&mut self.world);
+        is_busy(&self.world);
+    }
+
+    fn marked(&self) -> bool {
+        is_busy(&self.world);
+        areka_interface::marks::is_busy(&self.world, BUSY_UPDATE)
     }
 
     fn stage(&self) -> Stage {
@@ -380,7 +386,7 @@ fn a_second_request_while_holding_is_refused() {
 fn a_gone_worker_is_reported_and_dropped_and_the_stage_stays_idle() {
     let mut rig = Rig::new("areka-update-desk-worker-gone");
     let (dead, _) = mpsc::channel::<UpdateJob>();
-    rig.world.non_send_mut::<UpdateDesk>().worker = Some(dead);
+    with_desk(&mut rig.world, |desk| desk.worker = Some(dead));
     let (verdict, events) = capture(|| rig.submit(UpdateReason::Manual));
     assert_eq!(verdict, SubmitVerdict::WorkerGone);
     let gone = events_named(&events, "update_worker_gone");
@@ -397,11 +403,10 @@ fn a_gone_worker_is_reported_and_dropped_and_the_stage_stays_idle() {
 fn the_spawned_worker_counts_on_the_desk_online() {
     static ONLINE: OnlineCounter = OnlineCounter::new();
     let mut rig = Rig::new("areka-update-desk-online");
-    {
-        let mut desk = rig.world.non_send_mut::<UpdateDesk>();
+    with_desk(&mut rig.world, |desk| {
         desk.worker = None;
         desk.online = &ONLINE;
-    }
+    });
     assert_eq!(rig.submit(UpdateReason::Script), SubmitVerdict::Started);
     match wait_recv("背景スレッドの照会", Progress::Unknown, &rig.kanade)
         .expect("背景スレッドの照会が届く")
@@ -446,10 +451,88 @@ fn is_busy_while_running_or_holding_the_after_switch() {
     assert!(!is_busy(&rig.world));
     assert_eq!(rig.submit(UpdateReason::Script), SubmitVerdict::Started);
     assert!(is_busy(&rig.world));
-    rig.world.non_send_mut::<UpdateDesk>().stage = Stage::Idle;
+    with_desk(&mut rig.world, |desk| desk.stage = Stage::Idle);
     assert!(!is_busy(&rig.world));
-    rig.world.non_send_mut::<UpdateDesk>().after_switch = Some((PathBuf::from("emo"), Vec::new()));
+    with_desk(&mut rig.world, |desk| {
+        desk.after_switch = Some((PathBuf::from("emo"), Vec::new()))
+    });
     assert!(is_busy(&rig.world));
+}
+
+/// 窓口の操作を 1 つ進めるたびに、印が窓口の忙しさと同じになる（段が移る・預かりを受け直す・背景スレッドが
+/// 倒れる・居ない・読み直しの切替を頼む・切替が終わる・席が降りる・終了が始まる）。
+#[test]
+fn the_mark_follows_every_step_of_the_desk() {
+    let seat = areka_placement::seat::GhostSeatId::FIRST;
+    let mut rig = Rig::new("areka-update-desk-mark");
+    let mut steps = vec![("据えた", rig.marked(), false)];
+
+    assert_eq!(rig.submit(UpdateReason::Manual), SubmitVerdict::Started);
+    steps.push(("答え待ち", rig.marked(), true));
+    assert_eq!(rig.submit(UpdateReason::Script), SubmitVerdict::Held);
+    steps.push(("預かった", rig.marked(), true));
+    rig.ask(DeskAsk::OrderDone);
+    rig.drain();
+    assert_eq!((rig.stage(), rig.held()), (Stage::Running, None));
+    steps.push(("預かりを受け直した", rig.marked(), true));
+    rig.ask(DeskAsk::OrderDone);
+    rig.drain();
+    steps.push(("終えた", rig.marked(), false));
+
+    assert_eq!(rig.submit(UpdateReason::Manual), SubmitVerdict::Started);
+    rig.ask(DeskAsk::Started);
+    rig.drain();
+    assert_eq!(rig.stage(), Stage::Running);
+    steps.push(("走っている", rig.marked(), true));
+    rig.ask(DeskAsk::WorkerPanicked);
+    rig.drain();
+    steps.push(("倒れた", rig.marked(), false));
+
+    let (gone, _) = mpsc::channel::<UpdateJob>();
+    with_desk(&mut rig.world, |desk| desk.worker = Some(gone));
+    assert_eq!(rig.submit(UpdateReason::Script), SubmitVerdict::WorkerGone);
+    steps.push(("背景スレッドが居ない", rig.marked(), false));
+
+    let ghost_dir = seat_ghost(&rig.world, seat)
+        .expect("席のゴーストが在る")
+        .ghost_dir()
+        .to_path_buf();
+    for (end, what) in [
+        (
+            (|world, _| on_switch_end(world, true)) as fn(&mut World, GhostSeatId),
+            "切替が終わった",
+        ),
+        (|world, _| on_switch_end(world, false), "切替が中止された"),
+        (
+            |world, seat| {
+                with_desk(world, |desk| desk.order_seat = Some(seat));
+                crate::update::seat_gone::forget_update_seat(world, seat);
+            },
+            "席が降りた",
+        ),
+        (
+            |world, _| {
+                let _ = areka_session::exit_wait::begin_close(world);
+            },
+            "終了が始まった",
+        ),
+    ] {
+        rig.ask(DeskAsk::Reload {
+            ghost_dir: ghost_dir.clone(),
+            tail: Vec::new(),
+        });
+        rig.drain();
+        steps.push(("読み直しの切替を頼んだ", rig.marked(), true));
+        areka_placement::seat::take_from_seat_map::<
+            areka_interface::switch_in_flight::SwitchInFlight,
+        >(&mut rig.world, seat);
+        end(&mut rig.world, seat);
+        steps.push((what, rig.marked(), false));
+    }
+
+    for (step, marked, want) in steps {
+        assert_eq!(marked, want, "{step}");
+    }
 }
 
 /// 終了が始まった時に読み直しの切替の後送りを持っていれば、列の残りが空でも 1 件でも後送りを捨て、
@@ -462,7 +545,9 @@ fn exit_drops_the_after_switch_tail_and_records_the_postponed_purge() {
     ] {
         let len = rest.len();
         let mut rig = Rig::new("areka-update-desk-exit-tail");
-        rig.world.non_send_mut::<UpdateDesk>().after_switch = Some((PathBuf::from("emo"), rest));
+        with_desk(&mut rig.world, |desk| {
+            desk.after_switch = Some((PathBuf::from("emo"), rest))
+        });
         let ((), events) = capture(|| discard_for_exit(&mut rig.world));
         let dropped = events_named(&events, "update_tail_dropped");
         assert_eq!(dropped.len(), 1, "{len}: {events:?}");

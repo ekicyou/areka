@@ -24,6 +24,8 @@
 
 ## 良い点
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 - **寿命の決まりが 1 つで済む。** `rebuild_runtime_in_place` は `GhostSession` を席に残し、`take_down` は席から取り出して降ろす。設計はこの違いをそのまま使うので、置き場を取り出して渡し直す手順が要らない。`BootRuntimeFn` は関数のポインタの型なので、置き場を閉包で渡せないという判断も正しい。
 - **表示を変えない条件がコードと合う。** `compile.rs` の `ClearAll` の条件と `drive.rs` の空の台本の道を踏まえて、`\__v` だけの台本を空にしている。`BalloonLifecycleSink` は最初の合図で始まりを送るが、`\__v` は最初の合図にならない。選択肢の待ちを引き継ぐ時も、区切りを足した後に数えるので今と同じになる。
 

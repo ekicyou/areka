@@ -389,7 +389,7 @@ pub(crate) fn clear_box_hover_on_leave(world: &mut World) {
 }
 
 /// `clear_box_hover_on_leave` を入力の段（`dispatch_pointer_events` の後）へ登録する。
-/// 呼び手は本体の系の登録の口（プロセスに 1 回）。
+/// 呼び手は `areka_session::ghost_session::register_systems`（プロセスに 1 回）。
 pub fn register_box_leave_system(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,

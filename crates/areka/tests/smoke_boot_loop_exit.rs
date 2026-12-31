@@ -109,8 +109,7 @@ fn assert_real_windows_and_exit_zero(status: ExitStatus, all: &str) {
          \n--- child output ---\n{all}"
     );
     // wire 成立マーカーの存在: `main` は起動窓の後で
-    // `runtime::wire_runtime` を呼び、実 fixture では `wired=true` で本マーカーを `info!` する。
-    // `frame_system` の schedule 登録が end-to-end で少なくとも 1 回踏まれたことを固定する。
+    // `ghost_session::boot_ghost` を呼び、実 fixture では結線の最後の `PreparedRuntime::finish` が本マーカーを `info!` する。
     assert!(
         all.contains(WIRED),
         "実 fixture 経路は runtime の実 sink 結線（wire 成立）マーカーを出すべき。\

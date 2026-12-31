@@ -6,11 +6,12 @@
 //! `areka-nar` を走らせて確かめる。
 
 use areka_ghost::{Aliases, BasewareRoot, BasewareRoots, ShellAlias};
+use areka_interface::skin::SkinKind;
 use areka_nar::{InstallKind, InstallRequest};
 use areka_runtime::shell_balloon_resolve::{
     LastInstalledShell, NotFoundReason, installed_for, resolve_skin_target, shell_candidates_in,
 };
-use areka_runtime::skin_switch::{SkinKind, SkinSpec};
+use areka_runtime::skin_switch::SkinSpec;
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::{NarBuilder, install_txt};

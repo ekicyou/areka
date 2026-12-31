@@ -140,15 +140,15 @@ graph TB
 | `kanade/actor.rs` | 札を持つ変数 1 行と、`ScriptRaise` の腕の書き換え、テストのファイルの宣言 | 968 → 973 |
 | `kanade/lib.rs` | `raise_round` の宣言と公開、`RaiseSource` の公開 | 128 → 132 |
 | `ghost/script_raise_sink.rs` | `source: RaiseSource::Talk(talk_id)` を渡す | 136 → 136 |
-| `runtime/lib.rs` | `timer_raise_cue` の宣言 | 815 → 817 |
-| `runtime/consumer_ledger.rs` | 担当 `TimerRaiseSink`（正典の URL つき）と 4 行 | 467 → 479 |
-| `session/lib.rs` | 2 つのモジュールの宣言 | 184 → 190 |
-| `session/runtime_boot.rs` | 受け口を列の最後に足し、受信端を預ける | 264 → 272 |
+| `runtime/lib.rs` | `timer_raise_cue` の宣言 | 821 → 823 |
+| `runtime/consumer_ledger.rs` | 担当 `TimerRaiseSink`（正典の URL つき）と 4 行 | 468 → 480 |
+| `session/lib.rs` | 2 つのモジュールの宣言 | 183 → 189 |
+| `session/runtime_boot.rs` | 受け口を列の最後に足し、受信端を預ける | 275 → 283 |
 | `session/switch_seat.rs` | `bind_pending_switch_lines` の終わりで予約の線を据える | 152 → 153 |
 | `session/other_ghost_raise.rs` | `on_send` を `on_send_tracked` の薄い包みにし、控えに札を持たせる。失敗のイベントの返事を待つ | 299 → 335 |
 | `session/other_ghost_line.rs` | `OtherGhostLink` に失敗のイベントを待つ列を足す | 120 → 122 |
-| `session/ghost_switch_boot.rs` | `take_down` が `Restart` を受け、降ろした後に `settle_for_restart` を呼ぶ | 475 → 482 |
-| `session/ghost_session_runtime.rs` | 古い実行系を降ろした後に `settle_for_restart` を呼ぶ | 265 → 267 |
+| `session/ghost_switch_boot.rs` | `take_down` が `Restart` を受け、降ろした後に `settle_for_restart` を呼ぶ | 472 → 479 |
+| `session/ghost_session_runtime.rs` | 古い実行系を降ろした後に `settle_for_restart` を呼ぶ | 292 → 294 |
 | `session/ghost_seats_shutdown.rs` | `take_seats_for_exit` の始めで全部の席の予約を消す | 163 → 165 |
 | `session/ghost_call_progress.rs` | `other_ghost_line::register` の隣で予約の系を登録する | 1 行 |
 
@@ -160,15 +160,15 @@ graph TB
 - `runtime/consumer_ledger_test_support.rs`: 見本を 4 行足す。
 - `runtime/script_restriction_tests.rs`: `CommandConsumer` の `match` に `TimerRaiseSink` の腕を足す（`_` の腕が無いので、足さないとコンパイルが通らない）。
 - `areka/runtime_tests/consumer_ledger_agreement_tests.rs`: 受け口を 1 つ足し、数を 13 から 14 にする。
-- `session/runtime_boot_tests.rs`: 数を 17 から 18 にする。
+- `session/runtime_boot_tests.rs`: 数を 15 から 16 にする。
 - `areka/runtime_tests/zorder_wiring_tests.rs`: 受け口の並びの字を直す。
-- `areka/tick_gate_config_producers_tests.rs`: `areka-runtime/timer_raise_cue.rs`（`wake()`）と `areka-session/raise_timer.rs`（`wake_at(`）の 2 行を足し、68 から 70 にする。
+- `areka/tick_gate_config_producers_tests.rs`: `areka-runtime/timer_raise_cue.rs`（`wake()`）と `areka-session/raise_timer.rs`（`wake_at(`）の 2 行を足し、66 から 68 にする。
 - `areka/mcp/check_script_judge_tests.rs`: 4 つのタグは知っている命令、プラグイン宛ての 2 つは知らない命令。
 - `session/ghost_switch_pair_tests.rs`・`session/ghost_switch_between_tests.rs`: `take_down` の引数を足す。
-- `session/body_systems_tests.rs`: 席の消し方の登録の数を 13 から 14 にし、文に予約の表を足す。
+- `session/boot_switch_notices_tests.rs`: 席の消し方の登録の数を 12 から 13 にし、文に予約の表を足す。
 - `session/other_ghost_raise_tests.rs`: 札の付いた送りのテストを足す。
 
-受け口の数は `tasktray-ghost-icon`・`tasktray-balloon` も同じだけ増やす。後から実装する側が数を直す。
+`tasktray-ghost-icon`・`tasktray-balloon` の受け口は `ScriptCueSinks` への登録なので、起動の列の数は増やさない。担当の受け口の数が重なるときは、後から実装する側が直す。
 
 ### 直すファイル（文書・実装のときに行う）
 

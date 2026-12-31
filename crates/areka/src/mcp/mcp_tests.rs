@@ -1,6 +1,6 @@
 //! `mcp` の決定論テスト（汲む系・振り分け・準備の前・終了の途中）。
 
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::{ghost_for_test, session_for_test};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -358,8 +358,9 @@ fn logsink_fallen_unit_is_active() {
 
     let mut rig = switch_rig(vec![("A", FakeShiori::BalloonMissing)]);
     rig.boot("A");
-    let fallen =
-        session_for_test(&rig.world).map(|s| (s.logsink_fallback(), s.runtime().is_some()));
+    let fallen = session_for_test(&rig.world)
+        .zip(ghost_for_test(&rig.world))
+        .map(|(s, g)| (s.logsink_fallback(), g.runtime().is_some()));
     let active = resolve::active(&rig.world)
         .into_iter()
         .next()
@@ -407,7 +408,7 @@ fn real_unit_resolves_by_sakura_name_and_ascii_case() {
         rounds >= 5
     });
     let again = resolve::active(&rig.world).into_iter().next();
-    let others = session_for_test(&rig.world)
+    let others = ghost_for_test(&rig.world)
         .and_then(|s| s.names())
         .map(|n| (n.kero_name.clone(), n.sakura_name2.clone()));
     let down = rig.shutdown();

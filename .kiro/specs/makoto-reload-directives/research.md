@@ -7,6 +7,8 @@
 
 ## 1. 要約
 
+> 今の形: `ReloadInFlight`・`ReloadOrigin`・`ReloadTarget` と `skin_is_reload` は `areka-interface` の `reload_in_flight.rs` に在る。`set_shell_dir` は `areka-runtime` の `frame/switch.rs`（988 行）の関数で、`hooks` は無い。付け直しは `areka-runtime` の新しい `makoto_reattach.rs` から `MakotoControl` を直接呼ぶので、`switch.rs` には呼び出しだけを足す。
+
 - **命令の通り道は既にある。** `\![reload,…]` の受け口・席ごとの受信端・断りの判定・MCP の答えを使える。足りないのは `load`・`unload` の綴り、状態、続けて来た命令を順に行う仕組みである。
 - **シェルの付け直しは 1 か所で済む。** シェルの切り替えも読み直しも `finish_shell` を通り、`OnShellChanged` を送る前に実行系の `set_shell_dir` を呼ぶ。
 - **更新は、読み込み中の DLL を別の場所へ移してから新しいファイルを置き、その後でゴーストを起こし直す。** `shiori.dll` と同じ扱いで、`makoto.dll` のための処理は要らない。ただし、読み直しが起きない場合が残る（3.3）。
