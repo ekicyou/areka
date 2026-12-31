@@ -3,10 +3,10 @@
 ## Project Description (Input)
 困っているのは areka の開発者である。nijilive 形式のパペット（`.inp`・`.inx`）をシェルに使いたいが、読み込みと変形を受け持つ C++ のライブラリ nicxlive（nijilive の C++ 移植・BSD-2-Clause）を Rust から呼ぶ道が無い。nicxlive の C API（`core/unity_native.hpp` の `njg*`）は `extern "C"` の中で `enum class` と C++ の型（`Vec2`・`Mat4`）を使うので、bindgen にそのまま通らない。Rust の既存の選択肢（`inox2d`）は MeshGroup・アニメーション・nijilive の拡張を読めない見込みで、nijilive の Rust の束縛は無い。areka には C/C++ をビルドする前例も無い（cc・cmake・bindgen の使用 0）。
 
-変えたいこと: areka に依存しない 2 つのクレート `nicxlive-sys`（C++ のビルド・純粋な C の包み〔shim〕・生の束縛）と `nicxlive`（安全な API）を areka のリポジトリの中に作り、`dola` と同じくリリースのたびに crates.io へ出せる形にする。`cargo build` だけで nicxlive の C++ がビルドされてリンクされ、x64・ARM64・i686 の 3 つの MSVC の的でビルドが通ることを CI で確かめる。Rust から、パペットを読み、パラメータを名前で動かし、Tick し、描画の命令と共有バッファをフレームの窓の中で借りられる。テスト用のモデルで、開発者が測った数（命令・頂点など）が再現する。絵を描くこと・当たり判定・シェルとしての読み込み・キーフレームは下流の spec（`puppet-*`）が受け持つ。詳細は `brief.md`。
+変えたいこと: areka に依存しない 2 つのクレート `nicxlive-sys`（C++ のビルド・純粋な C の包み〔shim〕・生の束縛）と `nicxlive`（安全な API）を areka のリポジトリの中に作り、`dola` と同じくリリースのたびに crates.io へ出せる形にする。`cargo build` だけで nicxlive の C++ がビルドされてリンクされ、x64 と ARM64 の 2 つの MSVC の的でビルドが通ることを CI で確かめる。Rust から、パペットを読み、パラメータを名前で動かし、Tick し、描画の命令と共有バッファをフレームの窓の中で借りられる。テスト用のモデルで、開発者が測った数（命令・頂点など）が再現する。絵を描くこと・当たり判定・シェルとしての読み込み・キーフレームは下流の spec（`puppet-*`）が受け持つ。詳細は `brief.md`。
 
 ## Introduction
-この spec は、パペットのシェルの一揃い（`puppet-d3d11-draw`・`puppet-shell`・`puppet-hit-id`・`puppet-keyframe-param`・`puppet-sample-shell`）がいちばん先に使う土台を作る。作る物は、nicxlive を Rust から使うための 2 つのクレートと、それを 3 つの的でビルドして確かめる CI と、crates.io へ出すための手順である。読み手は開発者と、下流の `puppet-*` を回すセッションと、crates.io からこのクレートを使う人である。
+この spec は、パペットのシェルの一揃い（`puppet-d3d11-draw`・`puppet-shell`・`puppet-hit-id`・`puppet-keyframe-param`・`puppet-sample-shell`）がいちばん先に使う土台を作る。作る物は、nicxlive を Rust から使うための 2 つのクレートと、それを 2 つの的でビルドして確かめる CI と、crates.io へ出すための手順である。読み手は開発者と、下流の `puppet-*` を回すセッションと、crates.io からこのクレートを使う人である。
 
 areka が C++ をビルドするのも、crates.io に C++ を含むクレートを出すのも、これが初めてである。草案が置いた前提は 2026-12-23 の要件の討議で決め、結果を末尾の「討議で決めたこと」に書いた。
 
@@ -17,7 +17,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 - **生の束縛**: shim のヘッダーから作った Rust の `extern "C"` の宣言（`nicxlive-sys` が出す）。
 - **安全な API**: `nicxlive` クレートが出す、`unsafe` を書かずに使える API。
 - **ホスト**: 安全な API を使う側のプログラム。テクスチャを実際に作る。
-- **的**: Rust のビルドの相手（target）。この spec では `x86_64-pc-windows-msvc`・`aarch64-pc-windows-msvc`・`i686-pc-windows-msvc` の 3 つを「3 つの的」と呼ぶ。
+- **的**: Rust のビルドの相手（target）。この spec では `x86_64-pc-windows-msvc` と `aarch64-pc-windows-msvc` の 2 つを「2 つの的」と呼ぶ。
 - **命令の窓**: 1 フレームの中で、描画の命令を取り出してから Flush するまでの区間。命令と共有バッファはこの区間でだけ読める。
 - **固定したコミット**: `nicxlive-sys` がビルドする nicxlive の 1 つのコミット。実装を始める時点の、上流の `main` の最新のコミットにする。
 
@@ -28,7 +28,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
   - 安全な API の範囲: 実行時の初期化と終了・Renderer・パペットの読み込み（ファイルとメモリ）・パラメータの表と更新・Tick・描画の命令と共有バッファの読み取り・描き先の情報・パーツの識別・テクスチャのホスト・誤りとログ。
   - brief の「まだ確かめていないこと」を確かめて、クレートの文書に書くこと。
   - テスト用のモデル 5 つでの読み込みと数の照合、モデルのライセンスの扱い。
-  - 3 つの MSVC の的と `x86_64-unknown-linux-gnu` のビルドを確かめる CI と、その緑を待つための `/kiro-complete` の手順の直し（PR の使い回しと、的のビルドの CI の緑待ち）。
+  - 2 つの MSVC の的と `x86_64-unknown-linux-gnu` のビルドを確かめる CI と、その緑を待つための `/kiro-complete` の手順の直し（PR の使い回しと、的のビルドの CI の緑待ち）。
   - crates.io への公開の段への追加（`tools/crates-io.ps1`・`.github/workflows/crates-io.yml`・`doc/crates-io-publish.md`・`release` スキルの公開の段の手順・`tech.md` の「crates.io への公開」）。
   - ライセンスと著作権の表示（BSD-2-Clause ほか・`THIRD-PARTY-NOTICES.md`）。
 - **Out of scope**:
@@ -41,7 +41,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
   - nicxlive の上流の直し・フォーク・差し替え。上流への issue の下書きは `puppet-d3d11-draw` が作る。
   - areka のほかのクレートから `nicxlive` を使うこと。使い始めるのは下流の spec である。
   - crates.io の Trusted Publishing の設定と、最初の版を出す操作そのもの（開発者のログインが要る。手順書に書き、開発者に頼む）。
-  - 3 つの MSVC の的と `x86_64-unknown-linux-gnu` のほかの的（macOS・Windows の gnu・Linux のほかの CPU）での動きの約束。
+  - 2 つの MSVC の的と `x86_64-unknown-linux-gnu` のほかの的（i686 の Windows・macOS・Windows の gnu・Linux のほかの CPU）での動きの約束。
 - **Adjacent expectations**:
   - 下流の `puppet-d3d11-draw` は、この spec の安全な API から描画の命令・共有バッファ・描き先の情報を読み、テクスチャのホストを実装する。命令をどう描くかはこの spec が決めない。
   - 下流の `puppet-shell` と `puppet-keyframe-param` は、パラメータを名前で引く表を使う。`puppet-keyframe-param` は 2 軸のパラメータを軸ごとに動かすので、安全な API は片方の軸だけの更新を受ける。範囲の外の値の扱いは、この spec が確かめて文書に書いた結果に下流が合わせる。
@@ -99,16 +99,16 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 10. When 利用者が `crt-static` を指定して、`nicxlive` を使う実行ファイルを MSVC の的でビルドするとき, the 実行ファイル shall VC++ の実行時の DLL（`VCRUNTIME140.dll`・`MSVCP140.dll` など）を読まない。
 11. If 前提の道具を C++ のコンパイラだけにしたままでは、どれかの的でビルドできないと分かった, then the この spec の実装 shall 先へ進まずに、的・誤りの文・足りない道具を開発者へ報告する。
 
-### Requirement 4: 3 つの的とクロスコンパイル
-**Objective:** As a areka の開発者, I want 2 クレートが areka の配る的のすべてでビルドできること, so that 下流の spec が x64 でも ARM64 でも i686 の補助の exe でも同じクレートを使える
+### Requirement 4: 2 つの的とクロスコンパイル
+**Objective:** As a areka の開発者, I want 2 クレートが areka の本体を配る的のすべてで動くこと, so that 下流の spec が x64 でも ARM64 でも同じクレートを使える
 
 #### Acceptance Criteria
-1. The `nicxlive-sys` と `nicxlive` shall `x86_64-pc-windows-msvc`・`aarch64-pc-windows-msvc`・`i686-pc-windows-msvc` の 3 つの的で、ビルドとリンクが通る。
-2. When 利用者が x64 の機械で `--target aarch64-pc-windows-msvc` か `--target i686-pc-windows-msvc` を指定してビルドするとき, the `nicxlive-sys` shall C++ を指定の的に向けてビルドし、リンクする。
-3. The この spec の実装 shall 3 つの的でのビルドとリンクの確かめを、安全な API を作る作業より前に行う。
-4. If 3 つの的のどれかがビルドかリンクに失敗した, then the この spec の実装 shall ビルドの設定か shim の側で直し方を探し、nicxlive のソースは変えない。
-5. If 3 つの的のどれかが nicxlive のソースを変えずには通らないと分かった, then the この spec の実装 shall 先へ進まずに、的・誤りの文・試した直し方を開発者へ報告する。
-6. The `nicxlive-sys` と `nicxlive` の README shall 対応する的が 3 つの MSVC の的と `x86_64-unknown-linux-gnu` であることと、ほかの的の動きは約束しないことを書く。
+1. The `nicxlive-sys` と `nicxlive` shall `x86_64-pc-windows-msvc` と `aarch64-pc-windows-msvc` の 2 つの的で、ビルドとリンクが通り、テストが緑で終わる。
+2. When 利用者が x64 の機械で `--target aarch64-pc-windows-msvc` を指定してビルドするとき, the `nicxlive-sys` shall C++ を指定の的に向けてビルドし、リンクする。
+3. The この spec の実装 shall 2 つの的でのビルドとリンクの確かめを、安全な API を作る作業より前に行う。
+4. If 2 つの的のどれかがビルドかリンクに失敗した, then the この spec の実装 shall ビルドの設定か shim の側で直し方を探し、nicxlive のソースは変えない。
+5. If 2 つの的のどれかが nicxlive のソースを変えずには通らないと分かった, then the この spec の実装 shall 先へ進まずに、的・誤りの文・試した直し方を開発者へ報告する。
+6. The `nicxlive-sys` と `nicxlive` の README shall 対応する的が 2 つの MSVC の的と `x86_64-unknown-linux-gnu` であることと、ほかの的の動きは約束しないことを書く。
 7. The `nicxlive-sys` と `nicxlive` shall `x86_64-unknown-linux-gnu` でも、ビルドとリンクが通り、テストが緑で終わる。
 
 ### Requirement 5: shim と生の束縛
@@ -128,7 +128,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 11. If 呼び手のバッファが名前より短い, then the shim shall バッファの外へ書かずに、要る長さを返す。
 12. The shim shall ブレンドの種類を nicxlive の整数の値のまま渡す。
 13. The shim shall 次の操作の口を出す: 実行時の初期化と終了・Renderer の生成と破棄・パペットのファイルからの読み込み・パペットのメモリからの読み込み・パペットの後始末・パラメータの一覧・パラメータの更新・パペットの拡大率と平行移動・フレームの開始・Tick・描画の命令の取り出し・共有バッファの取り出し・描き先の情報・Flush・テクスチャの統計・ログの呼び返しの設定・パーツの一覧。
-14. The 生の束縛 shall shim のヘッダーから bindgen で作ってリポジトリに置いた物で、3 つの MSVC の的と `x86_64-unknown-linux-gnu` で同じ物を使える。
+14. The 生の束縛 shall shim のヘッダーから bindgen で作ってリポジトリに置いた物で、2 つの MSVC の的と `x86_64-unknown-linux-gnu` で同じ物を使える。
 15. When 開発者が全体テストを回すとき, the 束縛の検査 shall libclang の無い机でも、束縛が shim のヘッダーと食い違っていれば赤にする。
 16. The `nicxlive-sys` shall ビルドのときに bindgen を回さない。
 
@@ -280,20 +280,20 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 17. When テストが 2 つの Renderer の片方の Puppet のパラメータを動かして両方を進めるとき, the 安全な API shall 動かしていない方の Puppet に、動かす前の進め方と同じ deform を返す。
 18. When テストが 3 つの Renderer にそれぞれモデルを読んで順に進めるとき, the 安全な API shall どの Renderer にも、1 体だけで進めたときと同じ数の命令を返す。
 
-### Requirement 15: 3 つの的のビルドの CI
-**Objective:** As a areka の開発者, I want 3 つの的のビルドが CI で確かめられること, so that 手元に ARM64 の道具が無いセッションの変更でも、通らない的にすぐ気づける
+### Requirement 15: 2 つの的のビルドの CI
+**Objective:** As a areka の開発者, I want 2 つの的のビルドが CI で確かめられること, so that 手元に ARM64 の道具が無いセッションの変更でも、通らない的にすぐ気づける
 
 #### Acceptance Criteria
-1. The 的のビルドの CI shall x64 の機械で、3 つの的のそれぞれについて `nicxlive-sys` と `nicxlive` をビルドし、テストの実行ファイルをリンクするところまで進める。
-2. When 的が x64 の機械で動かせる（`x86_64-pc-windows-msvc`・`i686-pc-windows-msvc`）とき, the 的のビルドの CI shall 2 クレートのテスト（構造体の照合・モデルの読み込みと数の照合）を実行する。
-3. When 的が x64 の機械で動かせない（`aarch64-pc-windows-msvc`）とき, the 的のビルドの CI shall ビルドとリンクが通ることまでを門にする。
+1. The 的のビルドの CI shall x64 の機械で、2 つの的のそれぞれについて `nicxlive-sys` と `nicxlive` をビルドし、テストの実行ファイルをリンクするところまで進める。
+2. The 的のビルドの CI shall `x86_64-pc-windows-msvc` の 2 クレートのテスト（構造体の照合・モデルの読み込みと数の照合）を x64 の機械で実行する。
+3. The 的のビルドの CI shall `aarch64-pc-windows-msvc` の 2 クレートを ARM64 の Windows の機械でもビルドし、同じテストを実行する。
 4. When 的が `aarch64-pc-windows-msvc` のとき, the 的のビルドの CI shall C++ のコンパイルに AVX2 向けの指定が付いていないことを確かめ、付いていれば赤にする。
 5. If どれかの的でビルド・リンク・テストのどれかが失敗した, then the 的のビルドの CI shall 赤で終わり、失敗した的と段を示す。
 6. When 2 クレートのファイルか、的のビルドの CI の定義を変える PR が開かれるか更新されたとき, the 的のビルドの CI shall 走る。
 7. When 開発者が GitHub の Actions の画面から手で起動したとき, the 的のビルドの CI shall 走る。
 8. The 的のビルドの CI shall crates.io へ何も出さず、リポジトリへ書き込む権限を持たない。
 9. The この spec shall 的のビルドの CI のすべてのジョブが緑で終わったことを完了の条件にし、完了のマージはその緑を待つ。
-10. The 的のビルドの CI shall 3 つの MSVC の的のそれぞれで、`crt-static` を指定したビルドとリンクも確かめる。
+10. The 的のビルドの CI shall 2 つの MSVC の的のそれぞれで、`crt-static` を指定したビルドとリンクも確かめる。
 11. The 的のビルドの CI shall Linux の機械で `x86_64-unknown-linux-gnu` の 2 クレートをビルドし、テストを実行する。
 12. The `.kiro/steering/tech.md` の GitHub Actions の方針 shall PR で 2 クレートのテストを回す CI がこの 1 つであることと、走る条件を書く。
 13. The `/kiro-complete` の手順（`.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md`） shall 今のブランチの PR が既に在れば使い回し、その PR で的のビルドの CI が走っていれば、そのジョブの全部が緑になるまでマージしない。ほかの CI（`pr-check.yml`・`manual.yml`）は待つ相手にしない。
@@ -356,7 +356,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 ### 2. 利用者と机に求める道具
 - **決めたこと**: 求めるのは C++20 のコンパイラだけにする。CMake と libclang は求めない（Requirement 3 の 2）。生の束縛は bindgen で作ってリポジトリに置き、検査で食い違いを見る（Requirement 5 の 14〜16）。
 - **理由**: brief の「cmake クレート＋ビルドのたびに bindgen」だと、利用者・全体テストを回す机・クラウドのセッションの全部に CMake と libclang が要る。areka は `rusqlite` のために `cc` クレートで C を x64 と ARM64 でビルドしており、同じ道なら机に足す道具が無い。`cc` クレートは `crt-static` の指定を見て CRT を選ぶ。
-- **確かめていないこと**: MSVC の 3 つの的で C++ が通るか。最初のタスクで測り、通らなければ止めて報告する（Requirement 3 の 11・Requirement 4 の 3〜5）。
+- **確かめていないこと**: MSVC の 2 つの的で C++ が通るか。最初のタスクで測り、通らなければ止めて報告する（Requirement 3 の 11・Requirement 4 の 3〜5）。
 - **引き受けること**: ビルドするソースの一覧とコンパイラの指定を自分で持つ。固定したコミットを上げるたびに、上流の `CMakeLists.txt` と突き合わせる。
 
 ### 3. ワークスペースと置き場
@@ -399,8 +399,8 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 - **表の数え方**: `5308152` で Aka と Midori を測り、表の数が再現した。「頂点」は共有バッファの頂点の数である（DrawPart の頂点の数の合計は Aka 3,939・Midori 6,360 で、表と合わない）。測った条件は、パラメータを既定値のまま、経過秒 1/60 で 1 フレーム目。
 
 ### 11. 的のビルドの CI
-- **決めたこと**: 2 クレートのファイルか CI の定義を変える PR と、手での起動で走らせる。ARM64 は x64 の機械でビルドとリンクまでを確かめる。完了のマージは緑を待つ（Requirement 15 の 6・7・9・12）。
-- **理由**: 新しい workflow は `main` に入るまで手で起動できないので、マージの前に 3 つの的を確かめる道は PR だけである。C++ のビルドは時間が掛かるので、走る範囲を 2 クレートに触る変更に絞る。
+- **決めたこと**: 2 クレートのファイルか CI の定義を変える PR と、手での起動で走らせる。ARM64 は、x64 の機械でビルドとリンクを確かめ、ARM64 の機械（`windows-11-arm`）でテストを実行する。i686 は確かめない（areka で 32 ビットなのは古い SHIORI の DLL を動かす補助の exe だけで、パペットを使わない）。完了のマージは緑を待つ（Requirement 15 の 6・7・9・12）。
+- **理由**: 新しい workflow は `main` に入るまで手で起動できないので、マージの前に 2 つの的を確かめる道は PR だけである。C++ のビルドは時間が掛かるので、走る範囲を 2 クレートに触る変更に絞る。
 
 ### 12. crates.io への最初の公開
 - **決めたこと**: この spec の間は出さない。`main` に入った後、次のリリースの前に、開発者が手元から最初の版を出して Trusted Publishing を設定する（Requirement 16 の 8・13・14）。

@@ -370,14 +370,23 @@
   - _Requirements: 7.9, 7.11, 13.1, 13.2, 13.3_
 
 - [ ] 7.6 MSVC で数と 2 体・3 体を照合する（M8）
-  - Windows の PC で、x64 と i686 の `cargo test -p nicxlive-sys -p nicxlive` を回す。5 つのモデルの数と、2 体・3 体の照合が Linux と同じになる（M8）
+  - Windows の PC で、x64 の `cargo test -p nicxlive-sys -p nicxlive` を回す。5 つのモデルの数と、2 体・3 体の照合が Linux と同じになる（M8）
   - 数が違えば、テストの表を差し替えて開発者へ報告する。**2 体の照合が赤になったら、先へ進まずに開発者へ報告する**
-  - ブランチを push し、下書きの PR の 7 つのジョブを緑にする（x64 と i686 は 2 つの CRT でテストの実行まで、ARM64 は 2 つの CRT でリンクまで、Linux はテストの実行まで）
-  - 4 つの的の C++ のビルドの時間と、Midori の 1 フレーム（Tick と取り出し）の時間を測る
+  - ブランチを push し、下書きの PR の 7 つのジョブを緑にする（x64 と ARM64 は 2 つの CRT でテストの実行まで、x64 の機械から作る ARM64 はリンクまで、Linux はテストの実行まで）
+  - 3 つの的の C++ のビルドの時間と、Midori の 1 フレーム（Tick と取り出し）の時間を測る
   - M8 の結果・測った時間・緑で終わった回の URL が Implementation Notes に在る
   - 場所: Windows（MSVC）だけ。CI は GitHub Actions（ブランチの push が要る）
   - _Dispatch: standard — MSVC の結果を Linux の値と比べ、違いを設計の決まりで扱う_
   - _Requirements: 4.1, 4.7, 13.4, 14.1, 14.6, 14.16, 14.17, 14.18, 15.2, 15.3, 15.10, 15.11_
+
+- [ ] 7.7 CI から i686 を外し、ARM64 のテストを ARM64 の機械で走らせる
+  - 7.3 の後、7.4 より前に行う（ARM64 で動くかを早く知るため）
+  - `.github/workflows/nicxlive-targets.yml` の `x86-md`・`x86-mt` を消し、`windows-11-arm` で動く `arm64-run-md`・`arm64-run-mt` を足す。取り寄せ・ビルド・テストを、x64 のジョブと同じ段で回す。x64 の機械から作る `arm64-md`・`arm64-mt` は残す（配布物と同じ作り方なので）
+  - ARM64 の機械に C++ の道具と `pwsh` が無いか、テストが赤なら、的・誤りの文・試した直し方を開発者へ報告する
+  - 7 つのジョブが緑で終わった回の URL が Implementation Notes に在る
+  - 場所: GitHub Actions（ブランチの push が要る）
+  - _Dispatch: standard — 今のジョブの段を、別の機械へ写して確かめる_
+  - _Requirements: 4.1, 15.1, 15.2, 15.3, 15.10_
 
 - [ ] 8. ライセンス・公開の段・全体テストへ 2 クレートを足す
 - [ ] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
@@ -422,9 +431,9 @@
 
 - [ ] 9. 文書と手順を直す
 - [ ] 9.1 (P) `nicxlive-sys` の README とクレートの文書を書く
-  - README を英語で書く: クレートの役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（3 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかの的の動きは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・nicxlive と nijilive と Inochi2D の名前と元の場所の URL
+  - README を英語で書く: クレートの役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（2 つの MSVC の的〔x64・ARM64〕と `x86_64-unknown-linux-gnu`。ほかの的の動きは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・nicxlive と nijilive と Inochi2D の名前と元の場所の URL
   - 前提の道具の節に、C のコンパイラも無いときの見え方を書く: `libz-sys` が先に `cc-rs` の誤り（`failed to find tool` など）で止まる。入れる物は同じで、ARM64 は部品 `VC.Tools.ARM64`
-  - 固定したコミットを上げる手順（ソースの入れ替え・同梱の照合・5 つの差の確かめ・4 つの的のビルドとテスト・モデルの数の数え直し・番号の書き直し）を README に書く
+  - 固定したコミットを上げる手順（ソースの入れ替え・同梱の照合・5 つの差の確かめ・3 つの的のビルドとテスト・モデルの数の数え直し・番号の書き直し）を README に書く
   - クレートの文書に、固定したコミットの番号と Boost の版を書く。公開の定数に文書のコメントを付ける（1 行目は日本語、続きは英語）
   - `nicx_shim.h` の `nicx_puppet_param_set` の説明に、物理・ほかのパラメータ・自動の動きが動かすパラメータは Tick が値を書き換えうることを足し、`raw.rs` を作り直す
   - README の番号が `PIN.toml` と同じで、`tools/nicxlive-vendor.ps1 -Check` が緑になる
@@ -480,7 +489,7 @@
   - _Requirements: 15.9, 15.13, 15.14_
 
 - [ ] 10. 完了の前の確かめと申し送りを整える
-- [ ] 10.1 最後の形の 2 クレートで、4 つの的の CI を緑にする
+- [ ] 10.1 最後の形の 2 クレートで、3 つの的の CI を緑にする
   - Windows の PC で、`cargo test -p nicxlive-sys -p nicxlive`・`cargo check --workspace --all-targets`・`cargo fmt --all -- --check`・`cargo test -p log-capture-kit`・`tools/nicxlive-vendor.ps1 -Check` を緑にする
   - ブランチを push し、下書きの PR の先頭のコミットで、的のビルドの CI の 7 つのジョブが全部緑で終わる。赤のジョブが在れば、失敗した的と段を読んで直す
   - 完了のマージは、この PR を使い回し、7 つのジョブの緑を待ってから行う（9.5 で直した `/kiro-complete` の手順）
@@ -630,3 +639,4 @@
   - 今の時刻を読むのは自動の動きの sine だけ（`core/automation/sine.hpp`）。物理は経過秒だけを読む。Aka に sine を足したモデルを ada-static と並べると、フレーム 1 から deform が 1 体だけのときと違った。
   - 今の固定したコミットでは、普通の形のファイル（`"axis":0,"range":[..]`）の sine は読み込みが失敗する（`core/automation/package.cpp` が `range` を `axis` の欄から読むため）。食い違いが出たのは、上流の書き出さない形に書き換えたモデルだけである。
   - 決め（開発者の承認済み）: 時計を Puppet ごとに分けて直す。shim が Puppet ごとに時刻を持ち、Tick の直前に `gUnityTimeTicker` をその値に戻して `inUpdate` を呼ぶ。shim は `unity_native.cpp` を取り込んでいるので、上流のソースは変えない。
+- **的から i686 を外し、ARM64 のテストを実行する（2026-12-31・開発者の承認済み）**: areka で 32 ビットなのは古い SHIORI の DLL を動かす補助の exe だけで、パペットを使わない。以後のタスクの確かめは x64（手元）・ARM64 と Linux（CI）で行う。完了したタスクの文と、上の記録の i686 の値は、その時点の記録として残す。

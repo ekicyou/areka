@@ -15,7 +15,7 @@
 ### Goals
 
 - `cargo build` だけで nicxlive と shim をビルドし、利用者の成果物へ静的にリンクする。利用者に求める道具は C++20 のコンパイラだけにする。
-- 3 つの MSVC の的と `x86_64-unknown-linux-gnu` で、同じソース・同じ生の束縛を使う。
+- 2 つの MSVC の的と `x86_64-unknown-linux-gnu` で、同じソース・同じ生の束縛を使う。
 - Renderer・Puppet・1 フレームの手順・命令の窓・テクスチャのホスト・誤りを、`unsafe` を書かない利用者が破れない形で出す。
 - 2 つ以上の Renderer にそれぞれ 1 体を読んだとき、1 体だけのときと同じ命令と値を返す。
 - 5 つのテスト用のモデルで、表の数（1 フレーム目）を再現する。
@@ -29,7 +29,7 @@
 - 1 つの Renderer に 2 つ以上の Puppet を読むこと（誤りで断る）。
 - 2 つ以上のスレッドから nicxlive を同時に使うこと（2 つ目のスレッドを誤りで断る）。
 - crates.io へ版を出す操作と Trusted Publishing の設定（開発者に頼む）。
-- 4 つの的のほかの的での動きの約束。
+- 3 つの的のほかの的での動きの約束。
 
 ## Boundary Commitments
 
@@ -146,9 +146,9 @@ graph TB
 | 2 | Boost の持ち方 | ライブラリ（`boost/` の直下のフォルダ）の単位で持つ。nicxlive が読む 4 つのヘッダーから、条件つきの読み込みも全部たどって届く 26 フォルダと直下の 24 ファイルを丸ごと置く（2,682 本・22.3 MB） | 読まれるヘッダーはコンパイラと版で変わる。ファイル単位だと、crates.io の利用者のコンパイラ（Clang・別の版の MSVC）で足りないヘッダーが出うる |
 | 3 | shim の作り | S2: shim の翻訳単位が上流の `core/unity_native.cpp` を `#include` で取り込む。`unity_native.cpp` はビルドの一覧から外す | メモリからの読み込み・読み込みの直後のパーツの表・片方の軸の更新が、ファイルの中の名前に届かないと作れない。S3（同じ役目を書き直す）は約 1,200 行を上流に追従させ続ける |
 | 4 | プロセス全体の排他 | 実行時を 1 つのスレッドに縛る。型は `!Send`・`!Sync` にする。別のスレッドが Renderer を持っている間の生成は誤りで断る。同じスレッドの中の呼び直しは、スレッドごとの印で断る | 上流の時計・UUID の表・テクスチャの束縛がスレッドごとの変数で、別のスレッドからの Tick は `bad_function_call` の例外になった（Linux で実行して確認） |
-| 5 | 束縛を置くときの細部 | shim の構造体を幅の決まった型だけで作り、4 つの的で同じ配置にする。bindgen（`bindgen-cli` 0.73.2）の出力は 4 つの的で 1 字違わず同じになる。モジュールの名前は `raw`。食い違いは、ヘッダーの指紋のコンパイル時の照合と、Linux の CI の作り直しで見る | 下書きのヘッダーで実際に bindgen を回し、4 つの的の出力が同じ（488 行）と確かめた |
+| 5 | 束縛を置くときの細部 | shim の構造体を幅の決まった型だけで作り、3 つの的で同じ配置にする。bindgen（`bindgen-cli` 0.73.2）の出力は 3 つの的で 1 字違わず同じになる。モジュールの名前は `raw`。食い違いは、ヘッダーの指紋のコンパイル時の照合と、Linux の CI の作り直しで見る | 下書きのヘッダーで実際に bindgen を回し、3 つの的の出力が同じ（488 行）と確かめた |
 | 6 | ファイルからの読み込み | 安全な API は Rust でファイルを読み、メモリからの読み込みへ渡す。拡張子は見ず、先頭のマジックで形式を見る。shim にはファイルからの読み込みの口も出す | MSVC の `std::ifstream(std::string)` は日本語のパスを開けない見込み。上流のファイルの読み込みも、中身を読んでからメモリの読み込みを呼んでいる |
-| 7 | 的のビルドの CI | `windows-2025` で 3 つの的 × 2 つの CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` と同じ値に固定する | ARM64 の道具が入っているイメージが `release.yml` で確かめてある |
+| 7 | 的のビルドの CI | `windows-2025` で 2 つの MSVC の的 × 2 つの CRT、`windows-11-arm` で ARM64 のテストの実行 × 2 つの CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` と同じ値に固定する | ARM64 の道具が入っているイメージが `release.yml` で確かめてある |
 | 8 | `cargo about` | 同梱物のライセンスの全文を `crates/nicxlive-sys/licenses/` に置き、`about.toml` の `clarify` でそのファイルを指す。載らないと分かったら `about.hbs` に固定の節を足す | `cargo about` は cargo の依存でない物を自分では拾わない。`clarify` の動きは未検証 |
 | 9 | docs.rs | 環境変数 `DOCS_RS` が在るとき、`build.rs` は C++ をビルドしない。docs.rs の的は `x86_64-unknown-linux-gnu` の 1 つにする | 文書の生成はリンクしない。束縛はリポジトリに在るので、C++ が無くても文書は作れる |
 | 10 | 片方の軸の更新と今の値 | shim に、添え字でパラメータを指す更新（軸の指定つき）と読み出しを出す。安全な API は値を控えず、読むたびに nicxlive から取る | 物理のドライバが `value` を書き換える（Aka は 34 件のうち 16 件が 120 回の Tick で変わった） |
@@ -166,16 +166,16 @@ graph TB
 | 生の束縛 | `bindgen-cli` 0.73.2（作り直す人だけ） | `nicx_shim.h` から `src/raw.rs` を作る | ビルドでは回さない。版は道具の中に固定する |
 | 安全な API | Rust 2024・`thiserror` 2・`tracing` 0.1 | 誤りの型とログ | どちらもワークスペースの表に在る |
 | 道具 | PowerShell 7 | 同梱の照合・束縛の作り直し・モデルの取り寄せ | Windows と Linux の両方で動く書き方にする。クラウドの Linux のセッションで回すときは、環境の準備で `pwsh` を入れる |
-| CI | GitHub Actions（`windows-2025`・`ubuntu-24.04`） | 4 つの的のビルドとテスト | PR では `pr-check.yml`（配布物と winget の検査）と `manual.yml` も走る |
+| CI | GitHub Actions（`windows-2025`・`windows-11-arm`・`ubuntu-24.04`） | 3 つの的のビルドとテスト | PR では `pr-check.yml`（配布物と winget の検査）と `manual.yml` も走る |
 
 ### MSVC で測る値（タスクの先頭で測る）
 
 | # | 測る値 | 仮の答え | 外れたときに直す所 |
 |---|---|---|---|
-| M1 | 3 つの的で 68 本と shim がコンパイルとリンクを通るか | 通る | `build.rs` の指定を足す。それでも通らなければ、先へ進まずに的・誤りの文・試した直し方を報告する |
+| M1 | 2 つの的で 68 本と shim がコンパイルとリンクを通るか | 通る | `build.rs` の指定を足す。それでも通らなければ、先へ進まずに的・誤りの文・試した直し方を報告する |
 | M2 | `unity_native.cpp` を取り込んだ shim の翻訳単位が MSVC で通るか | 通る | shim の側の書き方を直す。通らなければ S3 に替える（shim の作りが変わる。「設計の討議で決めたこと」1） |
 | M3 | MSVC が読む Boost のヘッダーが、同梱の 26 フォルダに収まるか | 収まる | 足りないフォルダを足し、照合の表を作り直す |
-| M4 | shim の構造体の配置が 4 つの的で同じか | 同じ（Clang の MSVC 互換の配置で確認） | 欄の型か詰め物を直す。食い違いは `static_assert` がビルドを止める |
+| M4 | shim の構造体の配置が 3 つの的で同じか | 同じ（Clang の MSVC 互換の配置で確認） | 欄の型か詰め物を直す。食い違いは `static_assert` がビルドを止める |
 | M5 | C++ のビルドの時間（x64 の机・`-j 4`） | 2〜4 分（Linux の 4 コアで 123 秒） | 最適化を `/O1` に下げる。公開前の確認の制限（60 分）を延ばす |
 | M6 | `crt-static` のビルドが VC++ の実行時の DLL を読まないか | 読まない（`cc` が `/MT` を選ぶ） | `cc` の `static_crt` を明示する |
 | M7 | Windows のリンクに要るライブラリ | `Psapi` だけ（上流の `#pragma comment`）。`bcrypt` は実行時に引く | `cargo:rustc-link-lib` を足す |
@@ -187,11 +187,11 @@ M1 と M2 が外れると spec が止まるか shim の作りが変わる。ほ�
 
 ### 実装の順
 
-安全な API を作る前に、3 つの的のビルドとリンクを確かめる。タスクは次の順に並べる。
+安全な API を作る前に、2 つの的のビルドとリンクを確かめる。タスクは次の順に並べる。
 
 1. 上流の最新のコミットを確かめる。`b406be4` から進んでいれば、差（ビルドするソース・依存・C API・shim が頼る名前）を確かめてから固定する。
-2. 同梱（VendorTree）・`build.rs`・最小の shim（`nicx_shim_abi_version` と `nicx_layout`）・的のビルドの CI を作る。3 つの MSVC の的（動的な CRT と静的な CRT）は、まず開発者の PC でビルドとリンクを通す（M1〜M7。x64 の机から ARM64 と i686 をクロスコンパイルする）。Linux と、CI の機械でしか測れない物（`windows-2025` の道具と、`windows-latest` のイメージ・M9）は、ワークツリーのブランチを push して下書きの PR を 1 つ開き、的のビルドの CI で回す。通らなければ、ここで止めて報告する。
-3. shim の全部と生の束縛を作り、`nicxlive-sys` のテストを 4 つの的で通す。
+2. 同梱（VendorTree）・`build.rs`・最小の shim（`nicx_shim_abi_version` と `nicx_layout`）・的のビルドの CI を作る。2 つの MSVC の的（動的な CRT と静的な CRT）は、まず開発者の PC でビルドとリンクを通す（M1〜M7。x64 の机から ARM64 をクロスコンパイルする）。Linux と、CI の機械でしか測れない物（`windows-2025` の道具と、`windows-latest` のイメージ・M9）は、ワークツリーのブランチを push して下書きの PR を 1 つ開き、的のビルドの CI で回す。通らなければ、ここで止めて報告する。
+3. shim の全部と生の束縛を作り、`nicxlive-sys` のテストを 3 つの的で通す。
 4. 安全な API（RuntimeGate → HostBridge → Renderer → Puppet → Frame）を作る。
 5. モデルの置き場と取り寄せ、数の照合と 2 体の照合のテストを作る（M8）。
 6. 公開の段・ライセンス・文書・steering を直す。
@@ -382,7 +382,7 @@ stateDiagram-v2
 | 3.5, 3.10 | CRT | BuildScript・TargetCi | `cc` の CRT の選び方・取り込み表の検査 | M6 |
 | 3.7 | AVX2 を付けない | BuildScript・TargetCi | `build.rs` が出す指定の行 | — |
 | 3.8 | 作り直さない | BuildScript | `cargo:rerun-if-changed` | — |
-| 4.1, 4.2, 4.3, 4.4, 4.5 | 3 つの的とクロスコンパイル | BuildScript・TargetCi | `cc` の的の選び方 | 実装の順・M1・M2 |
+| 4.1, 4.2, 4.3, 4.4, 4.5 | 2 つの的とクロスコンパイル | BuildScript・TargetCi | `cc` の的の選び方 | 実装の順・M1・M2 |
 | 4.6, 4.7 | 対応する的の文書と Linux | CrateDocs・TargetCi | README・ジョブ `linux-x64` | — |
 | 5.1, 5.2, 5.3, 5.12 | C の口の形 | Shim | `nicx_shim.h` | — |
 | 5.4, 5.5, 5.6 | 例外と結果の値とハンドルの検査 | Shim | 例外の受け止め・`NicxResult`・ハンドルの表 | — |
@@ -454,7 +454,7 @@ stateDiagram-v2
 | ErrorLog | nicxlive | 誤りの型とログ | 12.1〜12.8 | `thiserror` (P0)・`tracing` (P0) | Service |
 | UpstreamFacts | 文書とテスト | 上流の動きの確かめと記録 | 13.1〜13.4 | Shim (P0) | — |
 | ModelShelf | リポジトリ | テスト用のモデルの一覧・文書・取り寄せ | 14.7〜14.15 | GitHub の配信 (P1) | Batch |
-| TargetCi | CI | 4 つの的のビルドとテスト | 15.1〜15.14, 3.10, 4.7 | GitHub Actions (P0) | Batch |
+| TargetCi | CI | 3 つの的のビルドとテスト | 15.1〜15.14, 3.10, 4.7 | GitHub Actions (P0) | Batch |
 | PublishStage | 道具と文書 | crates.io の公開の段に 2 クレートを足す | 16.1〜16.14 | `tools/crates-io.ps1` (P0) | Batch |
 | LicenseSet | 道具と文書 | ライセンスの全文と検査の設定 | 17.1〜17.9 | `cargo deny`・`cargo about` (P0) | — |
 | CrateDocs | 文書 | README とクレートの文書 | 2.2, 2.10, 3.2, 4.6, 10.8, 15.12, 17.7, 18.1〜18.7 | — | — |
@@ -493,7 +493,7 @@ stateDiagram-v2
 
 1. `tools/nicxlive-vendor.ps1 -Update -Commit <番号>` でソースと表を入れ替え、`-Check` を緑にする。
 2. 差を確かめる。⑴ ビルドするソース（`source_list_test` が上流の `CMakeLists.txt` と一覧の食い違いを示す）。⑵ 依存（Boost の版・`find_package` の行）。⑶ C API（`core/unity_native.hpp`）。⑷ shim が頼る上流の名前（shim がコンパイルできるか）。⑸ `njgLoadPuppet` の本体（shim のメモリからの読み込みが写している手順）。
-3. 4 つの的でビルドとテストを回す。モデルの数（要件 14 の表）を数え直し、違う値は差し替えて開発者へ報告する。
+3. 3 つの的でビルドとテストを回す。モデルの数（要件 14 の表）を数え直し、違う値は差し替えて開発者へ報告する。
 4. README とクレートの文書のコミットの番号を直す（`PIN.toml` と食い違うと `-Check` が赤になる）。
 
 **Implementation Notes**
@@ -540,7 +540,7 @@ stateDiagram-v2
 **Implementation Notes**
 
 - Validation: `source_list_test` が、⑴ `SOURCES` と `TAKEN_BY_SHIM` を合わせた物が、上流の `CMakeLists.txt` と `cmake/*.cmake` の `.cpp` の集まりと同じ、⑵ `FP_STRICT` が、上流の浮動小数点の指定の付いたソースと `core/imagefmt/` のソースの集まりと同じ、⑶ 同梱の木の `.cpp` が全部どれかの一覧に在る、の 3 つを確かめる。上流がソースを足したのに一覧へ写し忘れると、このテストが赤になる。
-- Risks: MSVC の 3 つの的でコンパイルできるかは未検証である（M1・M2）。ビルドの時間は Linux の 4 コアで 123 秒だった（`-O2`）。
+- Risks: MSVC の 2 つの的でコンパイルできるかは未検証である（M1・M2）。ビルドの時間は Linux の 4 コアで 123 秒だった（`-O2`）。
 
 #### Shim
 
@@ -551,7 +551,7 @@ stateDiagram-v2
 
 **Responsibilities & Constraints**
 
-- `nicx_shim.h` は `<stddef.h>` と `<stdint.h>` だけを読む。構造体の欄は `int32_t`・`uint32_t`・`uint64_t`・`float` とその配列だけで、ポインタ・`size_t`・`bool` を欄に持たない。ポインタと長さは関数の引数で渡す。この形で、4 つの的の配置が同じになる。
+- `nicx_shim.h` は `<stddef.h>` と `<stdint.h>` だけを読む。構造体の欄は `int32_t`・`uint32_t`・`uint64_t`・`float` とその配列だけで、ポインタ・`size_t`・`bool` を欄に持たない。ポインタと長さは関数の引数で渡す。この形で、3 つの的の配置が同じになる。
 - ハンドルは不透明なポインタ（`NicxRenderer*`・`NicxPuppet*`）で、shim が持つ表に載っている物だけを受ける。NULL と表に無い値は `NICX_INVALID_ARGUMENT` を返す。
 - どの関数も本体を `try` で包む。`std::exception` と、それ以外の例外（上流は D の実行時を写した型も投げる）を受け止め、文をスレッドごとの「最後の誤りの文」に入れて `NICX_EXCEPTION` を返す。読み込みの中の例外だけは、上流の `njgLoadPuppet` と同じく `NICX_FAILURE` にする。
 - 上流の構造体（`NjgQueuedCommand` など）は外へ出さない。`nicx_frame_emit` が、Renderer ごとの作業用の配列へ `NicxCommand` として写す。インデックスは 1 フレームぶんを 1 本の配列へ写し、命令は位置と数で指す。配列は容量を保つので、慣らした後は確保が起きない。
@@ -626,13 +626,13 @@ stateDiagram-v2
 
 | Field | Detail |
 |-------|--------|
-| Intent | shim の口の Rust の宣言を、4 つの的で同じ 1 つのファイルとして出す |
+| Intent | shim の口の Rust の宣言を、3 つの的で同じ 1 つのファイルとして出す |
 | Requirements | 5.7, 5.8, 5.9, 5.14, 5.15, 5.16 |
 
 **Responsibilities & Constraints**
 
 - `src/raw.rs` は `tools/nicxlive-bindings.ps1` が `bindgen-cli`（版を道具の中に固定）で作る。指定は `--use-core`・`--allowlist-function 'nicx_.*'`・`--allowlist-type 'Nicx.*'`・`--allowlist-var 'NICX_.*'`・`--no-doc-comments`・`--merge-extern-blocks`・`--rust-edition 2024`・`--rust-target 1.85`（bindgen の既定の的 1.82 には 2024 edition が無い）と、Clang への `-x c -std=c11 --target=x86_64-pc-windows-msvc -ffreestanding` である。的を固定するので、Windows でも Linux でも同じ出力になる。
-- bindgen は、構造体ごとの大きさ・整列・欄ごとの位置の照合を定数の式として出す。構造体の配置が的に依らないので、この照合は 4 つの的のどれでもコンパイルの時点で効く。
+- bindgen は、構造体ごとの大きさ・整列・欄ごとの位置の照合を定数の式として出す。構造体の配置が的に依らないので、この照合は 3 つの的のどれでもコンパイルの時点で効く。
 - 道具は `raw.rs` の先頭に、ヘッダーの指紋（`nicx_shim.h` のバイト列の FNV-1a 64 ビット）の定数を書く。`lib.rs` は、`include_bytes!` で読んだヘッダーの指紋をコンパイルの時点で計算し、定数と違えばコンパイルを失敗させる。libclang の無い机でも、ヘッダーを直して束縛を作り直していない状態は赤になる。
 - `lib.rs` は `mod raw;` と `pub use raw::*;` で口を出す。モジュールの名前に `bindings` を使わない。`raw.rs` は 1,000 行に収める（下書きのヘッダーで 488 行）。道具は、超えたら失敗する。
 - `build.rs` は bindgen を呼ばない。`nicxlive-sys` の依存に bindgen は無い。
@@ -1051,7 +1051,7 @@ pub enum Error {
 
 | Field | Detail |
 |-------|--------|
-| Intent | 4 つの的で 2 クレートのビルド・リンク・テストを確かめる |
+| Intent | 3 つの的で 2 クレートのビルド・リンク・テストを確かめる |
 | Requirements | 3.10, 4.7, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.9, 15.10, 15.11, 15.12, 15.13, 15.14 |
 
 **Contracts**: Batch [x]
@@ -1066,10 +1066,10 @@ pub enum Error {
 |---|---|---|---|---|
 | `x64-md` | `windows-2025` | `x86_64-pc-windows-msvc` | 動的 | 取り寄せ → ビルド → テスト |
 | `x64-mt` | 同上 | 同上 | 静的（`RUSTFLAGS=-C target-feature=+crt-static`） | 取り寄せ → ビルド → テスト → 取り込み表の検査 |
-| `x86-md` | 同上 | `i686-pc-windows-msvc` | 動的 | 取り寄せ → ビルド → テスト |
-| `x86-mt` | 同上 | 同上 | 静的 | 取り寄せ → ビルド → テスト → 取り込み表の検査 |
 | `arm64-md` | 同上 | `aarch64-pc-windows-msvc` | 動的 | ビルド → テストの実行ファイルのリンク（`cargo test --no-run`）→ AVX2 の検査 |
 | `arm64-mt` | 同上 | 同上 | 静的 | ビルド → リンク → 取り込み表の検査 |
+| `arm64-run-md` | `windows-11-arm` | `aarch64-pc-windows-msvc` | 動的 | 取り寄せ → ビルド → テスト |
+| `arm64-run-mt` | 同上 | 同上 | 静的 | 取り寄せ → ビルド → テスト |
 | `linux-x64` | `ubuntu-24.04` | `x86_64-unknown-linux-gnu` | — | 取り寄せ → 同梱の照合 → ビルド → テスト → 束縛の `-Check` → `DOCS_RS=1 cargo doc` |
 
 - ビルドとテストは `-p nicxlive-sys -p nicxlive --target <的>` で回す。
@@ -1125,7 +1125,7 @@ pub enum Error {
 | Intent | README とクレートの文書だけで使い始められるようにする |
 | Requirements | 2.2, 2.10, 3.2, 4.6, 10.8, 15.12, 17.7, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7 |
 
-- `nicxlive-sys` の README（英語）: 役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（3 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・コミットを上げる手順・nicxlive と nijilive と Inochi2D の名前と URL。
+- `nicxlive-sys` の README（英語）: 役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（2 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・コミットを上げる手順・nicxlive と nijilive と Inochi2D の名前と URL。
 - `nicxlive` の README（英語）: 役割・最小の例（Renderer を作り、モデルを読み、1 フレーム進めて命令を数える）・絵は描かないこと・対応する的・ライセンス・名前と URL。`lib.rs` が README を文書として取り込み、例は doctest（`no_run`）でコンパイルを確かめる。
 - `nicxlive` のクレートの文書: 1 フレームの手順・命令の窓の決まり・テクスチャのホストの決まり・スレッドの決まり（実行時は 1 つのスレッドが持つ。別のスレッドは `OtherThread`。Renderer はスレッドが終わる前に手放す。`thread_local!` に置いたままスレッドを終えない）・Renderer と Puppet の数（2 体以上は Puppet ごとに Renderer を作る）・共有バッファの並び・「上流の動き」の表の答え。
 - 公開の型と関数は文書のコメントを持つ。1 行目は日本語（リポジトリの決まり）、続きは英語で書く。
@@ -1164,7 +1164,7 @@ pub enum Error {
 
 ### Physical Data Model（shim の構造体の配置）
 
-どの的でも同じ大きさと整列になる（Clang の 4 つの的の配置で確かめた。実の MSVC は M4）。
+どの的でも同じ大きさと整列になる（Clang の 3 つの的の配置で確かめた。実の MSVC は M4）。
 
 | 構造体 | 大きさ | 整列 | 主な欄 |
 |---|---|---|---|
@@ -1247,7 +1247,7 @@ pub enum Error {
 
 ### Performance
 
-- 目標は置かない。測って文書に残す値: 4 つの的の C++ のビルドの時間（M5）と、Midori の 1 フレーム（Tick と取り出し）の時間。Linux（`-O2`）では、Midori の読み込み 2 回と 4 フレームが 1.1 秒だった。
+- 目標は置かない。測って文書に残す値: 3 つの的の C++ のビルドの時間（M5）と、Midori の 1 フレーム（Tick と取り出し）の時間。Linux（`-O2`）では、Midori の読み込み 2 回と 4 フレームが 1.1 秒だった。
 
 ## Security Considerations
 
@@ -1269,7 +1269,7 @@ pub enum Error {
 8. **モデルの置き場**: 一覧・出どころの文書・`empty08.inx` を `vendors/puppet_models/` に置く。下流の `puppet-sample-shell` が同じ一覧を使える。
 9. **道具は PowerShell 7**: `tools/*.ps1` の決まりに合わせる。クラウドの Linux のセッションで回すときは、環境の準備で `pwsh` を入れる。
 10. **最初の版**: `main` の先頭から、そのときのワークスペースの版で、開発者が手元から出す。タグのコミットから出す今の予備の手順とは別の節として、手順書に書く。2 クレートが入る前のタグからは出せないためである。
-11. **CI と PR の手順**: ⑴ 3 つの MSVC の的は、まず開発者の PC で測る。Linux と CI の機械でしか測れない物は、ブランチを push して下書きの PR で回す。⑵ `/kiro-complete` を「PR が既に在れば使い回す。その PR で的のビルドの CI が走っていれば緑を待ってからマージする」に直す。⑶ 緑を待つ間もマージの机を持つ。⑷ この spec の後も、的のビルドの CI が赤の PR はマージしない（設計の検証の指摘 2・要件 15.13・15.14）。きっかけの `paths` には、2 クレートと workflow のほかに、モデルの一覧と 3 本の道具も入れる。静的な CRT のジョブでも、動かせる的ではテストを回す。
+11. **CI と PR の手順**: ⑴ 2 つの MSVC の的は、まず開発者の PC で測る。Linux と CI の機械でしか測れない物は、ブランチを push して下書きの PR で回す。⑵ `/kiro-complete` を「PR が既に在れば使い回す。その PR で的のビルドの CI が走っていれば緑を待ってからマージする」に直す。⑶ 緑を待つ間もマージの机を持つ。⑷ この spec の後も、的のビルドの CI が赤の PR はマージしない（設計の検証の指摘 2・要件 15.13・15.14）。きっかけの `paths` には、2 クレートと workflow のほかに、モデルの一覧と 3 本の道具も入れる。静的な CRT のジョブでも、動かせる的ではテストを回す。
 12. **要件より広げた所**: `TextureHost::update` が誤りを返せる（要件 11.5・11.10）。EndDynamicComposite に描き先の情報を付ける（9.5）。`Renderer::close` がホストと最後の統計を返す（6.13）。Tick と取り出しの中の C++ の例外の後は、後始末だけを受ける（12.8）。4 つとも要件に書き足した。
 13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定は `dola` と同じ形（`=` を付けない）にする。`release` スキルの手順を直す。
 14. **文書のコメントの言葉**: 1 行目を日本語、続きを英語にする。README は英語にする。
@@ -1291,7 +1291,7 @@ pub enum Error {
 
 ### shim のヘッダーの構造体（`nicx_shim.h`）
 
-設計の時点の下書きである。Clang の 4 つの的で詰め物の警告が出ず、bindgen の出力が 4 つの的で同じになることを確かめた。
+設計の時点の下書きである。Clang の 3 つの的で詰め物の警告が出ず、bindgen の出力が 3 つの的で同じになることを確かめた。
 
 ```c
 typedef uint32_t NicxResult;            /* NICX_OK 0 / NICX_INVALID_ARGUMENT 1 / NICX_FAILURE 2 / NICX_EXCEPTION 3 */
