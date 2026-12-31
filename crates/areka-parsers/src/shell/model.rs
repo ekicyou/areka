@@ -632,6 +632,8 @@ pub enum ShellIssue {
     VersionUnreadable { text: String },
     /// `animation-sort` の値が `ascend`／`descend` でないので `descend` として組む。`value` は値の原文。
     UnknownAnimationSort { value: String },
+    /// 後に読んだファイルが違う順を書いているので、このファイルの `animation-sort` を使わない。
+    OverriddenAnimationSort,
 }
 
 /// 崩れの名指しに使う行: ブレスの見出しと行の原文。
@@ -707,7 +709,8 @@ impl ShellIssue {
             | ShellIssue::MixedFormats { .. }
             | ShellIssue::VersionMismatch { .. }
             | ShellIssue::VersionUnreadable { .. }
-            | ShellIssue::UnknownAnimationSort { .. } => tracing::Level::WARN,
+            | ShellIssue::UnknownAnimationSort { .. }
+            | ShellIssue::OverriddenAnimationSort => tracing::Level::WARN,
         }
     }
 
@@ -872,6 +875,9 @@ impl ShellIssue {
             ),
             ShellIssue::UnknownAnimationSort { value } => format!(
                 "shell: {file} の animation-sort の値 `{value}` が ascend／descend でないので descend として組む"
+            ),
+            ShellIssue::OverriddenAnimationSort => format!(
+                "shell: {file} の animation-sort は、後に読んだファイルが違う順を書いているので使わない"
             ),
         }
     }

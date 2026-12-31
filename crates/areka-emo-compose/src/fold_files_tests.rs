@@ -406,6 +406,12 @@ fn a_borrowed_surface_keeps_the_animation_sort_of_its_lender() {
             false,
         ),
         (lender_of(None, None), None, "ascend", false),
+        (
+            lender_of(Some("ascend"), Some("sideways")),
+            Some(SortOrder::Other("sideways".into())),
+            "sideways",
+            false,
+        ),
     ] {
         assert_eq!(lender.animation_sort, sort);
         let first = PARTS.to_owned() + &brace("surface10", true, &stacked(&[1, 2, 3, 4]));

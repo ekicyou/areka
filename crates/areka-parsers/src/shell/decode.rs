@@ -56,8 +56,8 @@ pub(crate) struct Reading {
     heading: String,
     pub(crate) issues: Vec<ShellIssue>,
     formats: FormatSeen,
-    /// 今の文面が最後に書いた `animation-sort`。
-    animation_sort: Option<SortOrder>,
+    /// 今の文面が最後に書いた `animation-sort`（外の `None` は書いていない・内の `None` は空の値）。
+    pub(super) animation_sort: Option<Option<SortOrder>>,
     option_lines: Vec<(u32, String, Vec<AnimationOptionFault>)>,
     /// ほかのシェルから借りる書き方の読み。`None` なら読まない（alias.txt）。
     pub(super) lent: Option<LentText>,
@@ -144,7 +144,7 @@ impl Reading {
     /// 文面の終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言・知らない `animation-sort` を各 1 件まで積み、次の文面のために控えを空に戻す。
     pub(crate) fn finish(&mut self) {
         std::mem::take(&mut self.formats).finish(&mut self.issues);
-        if let Some(SortOrder::Other(value)) = self.animation_sort.take() {
+        if let Some(Some(SortOrder::Other(value))) = self.animation_sort.take() {
             let value = value.to_string();
             self.issues.push(ShellIssue::UnknownAnimationSort { value });
         }
@@ -815,7 +815,7 @@ fn decode_sort_key(shell: &mut Shell, fields: &[String], reading: &mut Reading) 
     match key {
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#animation-sort_2c_30bd_30fc_30c8_9806_5e8f:1
         "animation-sort" => {
-            reading.animation_sort = order.clone();
+            reading.animation_sort = Some(order.clone());
             shell.animation_sort = order;
         }
         "collision-sort" => shell.collision_sort = order,

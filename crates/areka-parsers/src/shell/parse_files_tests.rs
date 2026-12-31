@@ -234,6 +234,7 @@ fn surfaces_appends_aliases_boxes_and_points_continue_in_reading_order() {
         [
             at(0, unreadable("surfaceabc", "abc")),
             at(1, unreadable("surfacexyz", "xyz")),
+            overridden(0),
         ]
     );
 }
@@ -428,6 +429,52 @@ fn animation_sort_is_the_value_of_the_last_text_that_writes_it() {
     }
 }
 
+fn overridden(file: usize) -> FileIssue {
+    at(file, ShellIssue::OverriddenAnimationSort)
+}
+
+#[test]
+fn each_text_whose_animation_sort_differs_from_the_last_one_is_one_issue() {
+    let (ascend, descend, empty) = (
+        "animation-sort,ascend\n",
+        "animation-sort,descend\n",
+        "animation-sort,\n",
+    );
+    let silent = "surface0\n{\n}\n";
+    let rewritten = "animation-sort,descend\nanimation-sort,ascend\n";
+    for (texts, files) in [
+        (&[ascend, descend, ascend][..], &[1][..]),
+        (&[ascend, silent, ascend, descend], &[0, 2]),
+        (&[ascend, empty], &[0]),
+        (&[empty, ascend], &[0]),
+        (&[rewritten, descend], &[0]),
+        (&[ascend, ascend], &[]),
+        (&[empty, descend, empty], &[]),
+        (&[silent, ascend, silent], &[]),
+        (&[rewritten], &[]),
+        (&[rewritten, ascend], &[]),
+    ] {
+        let expected: Vec<_> = files.iter().copied().map(overridden).collect();
+        assert_eq!(
+            parse_files(texts.iter().copied()).issues,
+            expected,
+            "{texts:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_animation_sort_before_ascend_is_both_unknown_and_overridden() {
+    let unknown = FileIssue {
+        file: 0,
+        issue: ShellIssue::UnknownAnimationSort {
+            value: "sideways".into(),
+        },
+    };
+    let text = parse_files(["animation-sort,sideways\n", "animation-sort,ascend\n"]);
+    assert_eq!(text.issues, [unknown, overridden(0)]);
+}
+
 #[test]
 fn an_unknown_animation_sort_is_one_issue_of_each_text_that_ends_with_it() {
     let texts = [
@@ -445,7 +492,10 @@ fn an_unknown_animation_sort_is_one_issue_of_each_text_that_ends_with_it() {
         },
     };
     let text = parse_files(texts);
-    assert_eq!(text.issues, [unknown(0, "sideways"), unknown(4, "zigzag")]);
+    assert_eq!(
+        text.issues,
+        [unknown(0, "sideways"), unknown(4, "zigzag"), overridden(3)]
+    );
     assert_eq!(
         text.shell.animation_sort,
         Some(SortOrder::Other("zigzag".into()))

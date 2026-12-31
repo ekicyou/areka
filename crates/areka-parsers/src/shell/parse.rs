@@ -18,7 +18,7 @@ use super::decode::{Reading, decode_token, empty_shell};
 use super::keyframe_lines::{KeyframeBlock, KeyframeText, keyframe_block, keyframe_brace};
 use super::lender::LentText;
 use super::lexer::{Token, lex_with_lines};
-use super::model::{Shell, ShellIssue};
+use super::model::{Shell, ShellIssue, SortOrder};
 use super::tooltip::{TooltipBrace, tooltip_brace};
 use super::undrawn::{ElementLine, undrawn_lines};
 
@@ -39,7 +39,7 @@ pub struct ShellText<I = ShellIssue> {
     pub tooltip_braces: Vec<TooltipBrace>,
     /// キーフレームのブレスと、サーフェスのブレスの参照・名前の行の転記（行の番号と原文つき・登場順）。
     pub keyframes: KeyframeText,
-    /// 読みで飛ばした・区切り直した崩れ（登場順）。記録は読み込む側が出す。
+    /// 読みで飛ばした・区切り直した崩れ（登場順・使わない `animation-sort` は最後）。記録は読み込む側が出す。
     pub issues: Vec<I>,
     /// ほかのシェルから借りる書き方（断った書き方を含む）。記録は読み込む側が出す。
     pub lent: LentText,
@@ -83,6 +83,8 @@ pub fn parse_files<'a>(texts: impl IntoIterator<Item = &'a str>) -> ShellText<Fi
     let mut tooltip_braces = Vec::new();
     let mut keyframes = KeyframeText::default();
     let mut issues = Vec::new();
+    // `animation-sort` を書いた文面の番号と、その効く順が `ascend` か（空・知らない値は `descend`）。
+    let mut sorts = Vec::new();
     for (file, input) in texts.into_iter().enumerate() {
         reading.file = file;
         let (tokens, brace_lines) = lex_with_lines(input);
@@ -132,10 +134,19 @@ pub fn parse_files<'a>(texts: impl IntoIterator<Item = &'a str>) -> ShellText<Fi
                 }
             }
         }
+        if let Some(order) = &reading.animation_sort {
+            sorts.push((file, *order == Some(SortOrder::Ascend)));
+        }
         reading.finish();
         let found = reading.issues.drain(..);
         issues.extend(found.map(|issue| FileIssue { file, issue }));
     }
+    let ascend = shell.animation_sort == Some(SortOrder::Ascend);
+    let unused = sorts.into_iter().filter(|(_, order)| *order != ascend);
+    issues.extend(unused.map(|(file, _)| FileIssue {
+        file,
+        issue: ShellIssue::OverriddenAnimationSort,
+    }));
     ShellText {
         shell,
         boxes,

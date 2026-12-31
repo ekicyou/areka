@@ -377,6 +377,30 @@ fn each_file_with_an_unknown_animation_sort_is_warned_once_by_name() {
     );
 }
 
+/// 効く順（知らない値は `descend`）が最後のファイルと違うファイルだけを、1 行ずつ名指す。
+#[test]
+fn each_file_whose_animation_sort_is_not_used_is_warned_once_by_name() {
+    let own = format!("animation-sort,ascend\nsurface0\n{{\n{BASE}}}\n");
+    let dir = shell(
+        "surfaces-files-unused-sort",
+        &[
+            ("surfaces.txt", &own),
+            ("surfaces2.txt", "animation-sort,descend\n"),
+            ("surfaces3.txt", "animation-sort,sideways\n"),
+            ("surfaces4.txt", "animation-sort,ascend\n"),
+            ("surfaces5.txt", ""),
+        ],
+    );
+    assert_eq!(
+        warn_lines(&load(dir.path()).1),
+        [
+            "shell: surfaces3.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む",
+            "shell: surfaces2.txt の animation-sort は、後に読んだファイルが違う順を書いているので使わない",
+            "shell: surfaces3.txt の animation-sort は、後に読んだファイルが違う順を書いているので使わない",
+        ]
+    );
+}
+
 /// キーフレームの記録も、行が在ったファイルの名前と、そのファイルの中の行の番号を載せる。
 #[test]
 fn keyframe_issues_name_the_file_their_row_is_in() {
@@ -530,7 +554,7 @@ fn a_shell_without_surfaces_blames_every_read_file_when_split_files_exist() {
     }
 }
 
-/// 読んだ順・開けないファイル・崩れ・知らない `animation-sort`・画像だけの組み立てを起こすシェルを、記録ありと記録なしで読む。
+/// 読んだ順・開けないファイル・崩れ・知らない `animation-sort`・使わない `animation-sort`・画像だけの組み立てを起こすシェルを、記録ありと記録なしで読む。
 #[test]
 fn the_quiet_load_says_nothing_about_the_split_files() {
     let dir = shell(
@@ -540,6 +564,7 @@ fn the_quiet_load_says_nothing_about_the_split_files() {
             ("surfaces2.txt", ""),
             ("surfaces3.txt", "surface.append0\n{\n"),
             ("surfaces4.txt", "animation-sort,sideways\n"),
+            ("surfaces5.txt", "animation-sort,ascend\n"),
         ],
     );
     fs::write(dir.child("surface0.png"), []).expect("ファイル作成");
@@ -556,6 +581,7 @@ fn the_quiet_load_says_nothing_about_the_split_files() {
             Level::WARN,
             "surfaces4.txt の animation-sort の値 `sideways`",
         ),
+        (Level::WARN, "surfaces4.txt の animation-sort は、"),
         (Level::INFO, "面の画像だけで面を組んだ"),
     ] {
         assert_eq!(
@@ -661,7 +687,7 @@ fn a_lender_whose_surfaces_txt_cannot_be_opened_is_unreadable_even_with_split_fi
     assert!(target.build_world().surface(lent(5)).is_some());
 }
 
-/// 相手の読んだ順・開けないファイル・崩れ・知らない `animation-sort`・キーフレームの行・見出しは、フォルダとファイルの名前を添えた `debug!` になる。
+/// 相手の読んだ順・開けないファイル・崩れ・知らない `animation-sort`・使わない `animation-sort`・キーフレームの行・見出しは、フォルダとファイルの名前を添えた `debug!` になる。
 #[test]
 fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
     let lender = split_lender();
@@ -673,6 +699,7 @@ fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
     write("surfaces5.txt", "keyframe.\n{\n}\n");
     write("surfaces6.txt", "surface6\n{\n");
     write("surfaces7.txt", "animation-sort,sideways\n");
+    write("surfaces8.txt", "animation-sort,ascend\n");
     let locked = lender.child("surfaces3.txt");
     let _held = hold(&locked);
     // 相手の見出しは、まとめ書きで借りたときに読まれる。
@@ -695,6 +722,7 @@ fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
         "surfaces5.txt",
         "surfaces6.txt",
         "surfaces7.txt",
+        "surfaces8.txt",
     ];
     let files = format!("{files:?}");
     assert_eq!(one(READ_ORDER).field("files"), Some(files.as_str()));
@@ -706,6 +734,9 @@ fn what_happened_to_the_files_of_a_lender_is_kept_at_debug() {
     one("shell: surfaces5.txt の 2 行目（ブレス `keyframe.`）");
     one(
         "shell: surfaces7.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む",
+    );
+    one(
+        "shell: surfaces7.txt の animation-sort は、後に読んだファイルが違う順を書いているので使わない",
     );
     let heading = one("借りる相手の上書きを当てない");
     assert_eq!(heading.field_str("file"), Some("surfaces4.txt"));
@@ -864,6 +895,14 @@ fn borrowed_surfaces_are_stacked_in_the_order_of_the_last_file_of_the_lender() {
 
     let (target, events) = load_borrowing_with(me.path(), lender.path(), &dec, display());
     assert_eq!(warn_lines(&events), Vec::<String>::new());
+    let unused = lines(&events, Level::DEBUG, "の animation-sort は、");
+    let unused: Vec<_> = unused.iter().map(|event| event.message()).collect();
+    assert_eq!(
+        unused,
+        [
+            "shell: surfaces.txt の animation-sort は、後に読んだファイルが違う順を書いているので使わない"
+        ]
+    );
     let alone = load_shell_target(lender.path(), &dec).expect("相手は読める");
 
     let ascend = |base| [base, "y.png", "b.png", "g.png", "r.png"];
