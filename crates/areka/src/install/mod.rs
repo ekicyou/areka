@@ -33,6 +33,7 @@ pub(crate) mod install_cue;
 pub(crate) mod judge;
 pub(crate) mod names;
 pub(crate) mod order_seat;
+mod package_notice;
 pub(crate) mod pick;
 mod procedure;
 mod seat_gone;

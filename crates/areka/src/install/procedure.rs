@@ -196,6 +196,27 @@ fn archive_steps(
     Ok((ArchiveEnd::Installed(content.items), closing.is_err()))
 }
 
+/// 飛ばした同梱の行の後ろに添える 1 行。
+pub(super) const SKIPPED_FALLBACK: &str =
+    "入らなかったバルーンの代わりに、入っている別のバルーンが使われます。";
+
+/// 警告の「入った物」の 1 行。
+pub(super) fn installed_line(kind: &str, name: &str) -> String {
+    let kind = match kind {
+        "ghost" => "ゴースト",
+        "shell" => "シェル",
+        "balloon" => "バルーン",
+        "supplement" => "追加ファイル",
+        other => other,
+    };
+    format!("入った物: {kind} {name}")
+}
+
+/// 警告の「飛ばした同梱」の 1 行。
+pub(super) fn skipped_line(directory: &str, source: &str) -> String {
+    format!("入らなかったバルーン: {directory}（書庫に取り出し元 {source} が無かったため）")
+}
+
 /// 警告のダイアログの題名と本文（純粋）。`skipped` は空でない。
 fn skipped_notice(
     archive: &Path,
@@ -208,23 +229,17 @@ fn skipped_notice(
         |name| name.to_string_lossy().into_owned(),
     );
     let lines = std::iter::once(format!("書庫: {file}"))
-        .chain(items.iter().map(|item| {
-            let kind = match item.kind {
-                "ghost" => "ゴースト",
-                "shell" => "シェル",
-                "balloon" => "バルーン",
-                "supplement" => "追加ファイル",
-                other => other,
-            };
-            format!("入った物: {kind} {}", item.name)
-        }))
-        .chain(skipped.iter().map(|skip| {
-            format!(
-                "入らなかったバルーン: {}（書庫に取り出し元 {} が無かったため）",
-                skip.directory, skip.source
-            )
-        }))
-        .chain(["入らなかったバルーンの代わりに、入っている別のバルーンが使われます。".to_owned()])
+        .chain(
+            items
+                .iter()
+                .map(|item| installed_line(item.kind, &item.name)),
+        )
+        .chain(
+            skipped
+                .iter()
+                .map(|skip| skipped_line(&skip.directory, &skip.source)),
+        )
+        .chain([SKIPPED_FALLBACK.to_owned()])
         .collect::<Vec<_>>();
     (
         format!("インストールの警告 - {manifest_name}"),
