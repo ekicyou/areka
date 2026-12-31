@@ -1736,6 +1736,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nicxlive"
+version = "0.4.3"
+dependencies = [
+ "nicxlive-sys",
+ "thiserror",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "nicxlive-sys"
 version = "0.4.3"
 dependencies = [

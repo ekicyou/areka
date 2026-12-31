@@ -210,7 +210,7 @@
   - _Requirements: 4.1, 4.7, 5.8, 5.14, 14.12, 15.2, 15.3_
 
 - [ ] 6. 安全な API（`nicxlive`）を作る
-- [ ] 6.1 `nicxlive` の入れ物を作り、依存の向きをテストで固める
+- [x] 6.1 `nicxlive` の入れ物を作り、依存の向きをテストで固める
   - `crates/nicxlive/` に manifest（ワークスペースの版・`license = "MIT"`・`description`・`repository`・`publish = true`・`include`・docs.rs の的の指定）、`LICENSE-MIT`、README の下書きを置く。依存は `nicxlive-sys`・`thiserror`・`tracing` だけで、テスト用の依存は crates.io のクレートだけにする
   - 根の `Cargo.toml` の `[workspace.dependencies]` に `nicxlive-sys`（版と path。`dola` と同じ形）を足す。`Cargo.lock` に 2 クレートが加わる
   - テストの入口（`tests/puppet.rs`）を作り、`manifest_test` が、2 クレートの manifest に `nicxlive-sys` のほかの path の依存が無いことを確かめる
@@ -561,3 +561,6 @@
 - **5.7 CI の取り寄せと束縛の検査**: 先頭 `d3c403bae` で 7 つのジョブが 1 回目で緑（https://github.com/ekicyou/areka/actions/runs/52884375452 ）、`pr-check` も緑。Linux の `smoke_test` は 32 件すべて緑で、5.6 で心配した描き先の大きさ 133x107 もずれなかった。`raw.rs` は Linux の libclang 18 と rustfmt 1.99.0 でも同じ 491 行になった。
   - その前の回（`195d44058`）は Linux だけが赤だった。取り寄せの道具の自己検査が使う `file:///` の URL が、Linux で空になっていた。取り寄せの本体の誤りではない。
   - モデルと `bindgen-cli` の控えは PR ごとに分かれるので、新しい PR の初回は取り寄せと `bindgen-cli` のビルドが走る。Linux のジョブは控えが無い回で 5 分 15 秒だった。
+- **6.1 `nicxlive` の入れ物**: 2 クレートを公開用にまとめ、まとめた中身からビルドできた（`nicxlive-sys` は約 2.5 MB）。`cargo` が使っていない依存の警告を 3 件出すが、落とす段は無く、6.2 から先で使えば消える見込み。
+  - `manifest_test` が見るのは設計どおり path の依存だけである。ワークスペースのクレートを版だけで足した依存は見つけない。
+  - Linux と、2 クレートに広げた CI の定義は、次の push で初めて走る。`tools/crates-io.ps1` は 8.2 まで 2 クレートとも赤。

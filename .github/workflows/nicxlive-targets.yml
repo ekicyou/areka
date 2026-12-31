@@ -72,15 +72,15 @@ jobs:
           rustup default $env:RUST_TOOLCHAIN
 
       - name: ビルド
-        run: cargo build --locked -p nicxlive-sys --target $env:TARGET
+        run: cargo build --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
 
       - name: テスト
         if: matrix.runnable
-        run: cargo test --locked -p nicxlive-sys --target $env:TARGET
+        run: cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
 
       - name: テストの実行ファイルのリンク
         if: ${{ !matrix.runnable }}
-        run: cargo test --locked -p nicxlive-sys --target $env:TARGET --no-run
+        run: cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET --no-run
 
       - name: AVX2 の指定が無いことの検査
         if: matrix.job == 'arm64-md'
@@ -109,7 +109,7 @@ jobs:
             Write-Host 'dumpbin.exe not found'
             exit 1
           }
-          $messages = cargo test --locked -p nicxlive-sys --target $env:TARGET --no-run --message-format=json
+          $messages = cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET --no-run --message-format=json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exes = @($messages | ConvertFrom-Json | ForEach-Object { $_.executable } | Where-Object { $_ })
           if (-not $exes.Count) {
@@ -178,7 +178,7 @@ jobs:
         run: gcc -x c -std=c11 -Wall -Wextra -Werror -fsyntax-only crates/nicxlive-sys/shim/nicx_shim.h
 
       - name: ビルド
-        run: cargo build --locked -p nicxlive-sys --target $env:TARGET
+        run: cargo build --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
 
       - name: ソースの木に何も書いていないことの検査
         run: |
@@ -191,7 +191,7 @@ jobs:
           }
 
       - name: テスト
-        run: cargo test --locked -p nicxlive-sys --target $env:TARGET
+        run: cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
 
       - name: bindgen の控え
         id: bindgen
@@ -216,4 +216,4 @@ jobs:
       - name: docs.rs と同じ条件の文書
         env:
           DOCS_RS: 1
-        run: cargo doc --locked --no-deps -p nicxlive-sys --target $env:TARGET
+        run: cargo doc --locked --no-deps -p nicxlive-sys -p nicxlive --target $env:TARGET
