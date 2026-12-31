@@ -63,7 +63,7 @@ ErrorDescription: （辞書のエラーの説明）
 - **In scope**:
   - 応答を求めるイベントと問い合わせ（GET）で、`Value` と `ErrorLevel` の両方が在る 200 番台（204 を除く）の応答の値を使うこと。
   - 他のゴーストから届いた片道のイベント（NOTIFY）の成否を、同じ条件で決めること。
-  - 応答に `ErrorLevel` が付いていたことの記録（ふつうの NOTIFY の応答を含む）と、決定論テスト（今の形を固定している 1 件を逆にし、応答を読まないことを縛る 1 件を直し、設計の 6 組を足す）。
+  - 応答に `ErrorLevel` が付いていたことの記録（ふつうの NOTIFY の応答を含む）と、決定論テスト（今の形を固定している 2 件を逆にし、応答を読まないことを縛る 1 件を直し、設計の 6 組を足す）。
   - `doc/compat-architecture.md` の「SHIORI のエラー応答」と `OnTranslate` の行、網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の該当の 4 行と頭の注記、NOTIFY の応答を読まないと書いた 2 行の文、その写しの `doc/ukadoc-coverage/briefing-shiori.md`。
 - **Out of scope**:
   - エラーを利用者へ画面で知らせること（正典の「ユーザーに…通知される」に当たる表示と、その設定）。作らないと決めた（決め 9）。

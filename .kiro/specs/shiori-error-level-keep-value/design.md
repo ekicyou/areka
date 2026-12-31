@@ -96,7 +96,7 @@ Windows の SSP が要り、**まだ 1 つも測っていない**。最初のタ
 **測り方**
 
 - YAYA の `request` 関数は、返した文字列がそのまま応答になる見込みである（この作り自体も最初に確かめる）。システム辞書の代わりに、要求の ID で応答の文字列を選ぶ小さな `request` を書き、最小のゴーストにする。
-- YAYA も検体もリポジトリに入っていない。手元の検体の写しから DLL を取り、作ったゴーストはリポジトリに入れない。辞書の全文は `research.md` に写す。
+- YAYA も検体もリポジトリに入っていない。手元の検体の写しから DLL を取り、作ったゴーストはワークツリーの `target\` の下に置き、リポジトリに入れない。辞書の全文は `research.md` に写す。
 - `OnBoot` で選択肢を並べ、選んだ ID に各組の応答を返す。台詞には組の番号を書く。空の `Value` の組だけは、会話中に起こせる `OnMouseDoubleClick` で返す。知らない ID には 204 を返す。
 - `OnTranslate` は台詞ごとに届くので、その組を選んだ直後の 1 回だけ訳を返し、ほかは 204 を返す。`username` は起動のときに問われるので、応答を替えて起動し直す。
 - 先に `ErrorLevel` の無い 200 と、`ErrorLevel` の無い空の `Value` を流し、比べる基準にする。
@@ -106,17 +106,18 @@ Windows の SSP が要り、**まだ 1 つも測っていない**。最初のタ
 ## File Structure Plan
 
 ### 新しいファイル
-- `crates/areka-shiori-client/src/client_error_level_tests.rs` — `ErrorLevel` の表のテストと記録のテスト。`client_tests.rs`（753 行）にほかの spec もテストを足すので分ける。
+- `crates/areka-shiori-client/src/client_error_level_tests.rs` — `ErrorLevel` の表のテストと記録のテスト。`client_tests.rs`（816 行）にほかの spec もテストを足すので分ける。
 
 ### 変えるファイル（コード）
-- `crates/areka-shiori-client/src/client.rs` — `keeps_value`・記録の関数・判定 2 か所・説明・テストの接続宣言。491 行から約 70 行増える。
+- `crates/areka-shiori-client/src/client.rs` — `keeps_value`・記録の関数・判定 2 か所・説明・テストの接続宣言。549 行から約 70 行増える。
 - `crates/areka-shiori-client/src/charset.rs` — 記録した中身を覚える集まりと、初めてかを答える関数。約 20 行。
-- `crates/areka-shiori-client/src/client_tests.rs` — 逆にする 1 件、`the_plain_notify_never_reads_status_and_the_new_one_never_adopts` の直し、`read_notify_status` の呼び方の直し。
+- `crates/areka-shiori-client/src/client_tests.rs` — 逆にする 2 件、`the_plain_notify_never_reads_status_and_the_new_one_never_adopts` の直し、`read_notify_status` の呼び方の直し。
 - `crates/areka-shiori-client/src/client_shiori2_tests.rs` — `read_notify_status` の呼び方の直し（1 か所）。
 - 説明の文だけ: `crates/areka-shiori-client/src/shiori3.rs`・`error.rs`、`crates/areka-kanade/src/msg.rs`・`other_ghost.rs`・`shiori/real.rs`、`crates/areka-ghost/src/shiori_wiring.rs`。
 
 ### 変えるファイル（文書・実装のときだけ）
-- `doc/compat-architecture.md` — 287 行・325 行・397 行。
+- `doc/compat-architecture.md` — 289 行・327 行・399 行。
+- `doc/ssp-mcp/areka-tools.md` — `query_shiori` の「エラー応答とは」の項（627 行）。
 - `doc/ukadoc-coverage/briefing-shiori.md`・`doc/ukadoc-coverage/ledger/shiori.toml` — 群 12 と該当の 4 行、応答の `Charset` と `SecurityLevel` の行の 1 文ずつ。
 - `doc/ukadoc-coverage/report/shiori.md`・`report/summary.md` — 機械が作り直す。
 
@@ -235,13 +236,13 @@ pub(crate) fn first_error_level(&mut self, id: &str, level: &str, description: O
 | `error.rs` の `Status` | 「SHIORI が非成功ステータスを返した（400 / 500）。」 | 200 で値の無い `ErrorLevel` つきもここへ来ることを足す |
 | `kanade/msg.rs` の `ShioriFailure::Status` | 「（400・500・`ErrorLevel` つき）」 | 「（400・500 と、値を使わない `ErrorLevel` つきなど）」 |
 | `kanade/other_ghost.rs` の `OtherGhostOutcome::Declined` | 「NOTIFY: 400 番台・500 番台。」 | 「NOTIFY: 400 番台・500 番台と、値を使わない `ErrorLevel` つき。」 |
-| `kanade/shiori/real.rs` 119 行 | 「（400・500・`ErrorLevel` つきを `Err` にする）」 | 「（400・500 番台と、値を使わない `ErrorLevel` つきを `Err` にする）」 |
+| `kanade/shiori/real.rs` 146 行 | 「（400・500・`ErrorLevel` つきを `Err` にする）」 | 「（400・500 番台と、値を使わない `ErrorLevel` つきを `Err` にする）」 |
 
 ### Documents
 
 COMPAT は台帳と別に直してよい。台帳の側は、`briefing-shiori.md` の群 12 → 台帳の頭の注記（節の全体を貼り直す）→ 台帳の行 → 道具、の順に直す。
 
-**COMPAT 325 行**。2 つ目の欄の「エラー応答は返事なし（204）と同じ扱いにして」の前後を次のように改め、残りの文は保つ。
+**COMPAT 327 行**。2 つ目の欄の「エラー応答は返事なし（204）と同じ扱いにして」の前後を次のように改め、残りの文は保つ。
 
 > **しない**。エラー応答とするのは、400・500 と、`ErrorLevel` の付いた応答のうち値を使わないもの（`Value` が無い・状態が 204・状態が 200 番台でない）である。……（今の文）……
 > **`Value` の在る 200 番台（204 を除く）の応答は、`ErrorLevel` が付いていても値を使う**。レベルは問わず、空の `Value` も在るとして扱う。記録を 1 件残す（初めての中身は `warn!`、同じ接続での 2 度目からは `debug!`・target `areka-shiori-host`・`event="shiori_reply_with_error_level"`）。他のゴーストから届いた NOTIFY は、`ErrorLevel` については同じ条件で成否を決め、ほかに 400〜599 番も断られたとする。定義点＝`crates/areka-shiori-client/src/client.rs` の `keeps_value`。
@@ -249,9 +250,14 @@ COMPAT は台帳と別に直してよい。台帳の側は、`briefing-shiori.md
 
 根拠の欄に足す文: 正典は 200 を「成功、返り値(Value)あり。」とし、台詞を捨てるとは書いていない。YAYA と里々は値と一緒に `ErrorLevel` を返す。SSP で測った結果と版（最初のタスクの結果を写す）。判定のテストの名前も足す。1 つ目の欄の「`ErrorLevel` 付き」は「値を使わない `ErrorLevel` 付き」に、担当の欄には本 spec を足す。
 
-**COMPAT 287 行**（片道のイベントの応答の `Charset`）。採用しない決めは変えない。「従来どおり破棄し」を「`ErrorLevel` だけを読んで記録に残し、ほかは破棄し」に、根拠の「『読まずに捨てる』と決めてある（完了仕様 `areka-P0-host32-request` 要件 4.8）」を「成否にも文字コードにも使わないと決めてある（同要件 4.8 のうち、`ErrorLevel` を記録に残す点だけを本 spec が改めた）」に直す。325 行にも「ふつうの NOTIFY の応答に付いた `ErrorLevel` も同じ記録に残す」と足す。完了した spec の文書は直さない。
+**COMPAT 289 行**（片道のイベントの応答の `Charset`）。採用しない決めは変えない。「従来どおり破棄し」を「`ErrorLevel` だけを読んで記録に残し、ほかは破棄し」に、根拠の「『読まずに捨てる』と決めてある（完了仕様 `areka-P0-host32-request` 要件 4.8）」を「成否にも文字コードにも使わないと決めてある（同要件 4.8 のうち、`ErrorLevel` を記録に残す点だけを本 spec が改めた）」に直す。327 行にも「ふつうの NOTIFY の応答に付いた `ErrorLevel` も同じ記録に残す」と足す。完了した spec の文書は直さない。
 
-**COMPAT 397 行**（`OnTranslate`）。「エラー応答（400・500 等）」に「何をエラー応答とするかは『SHIORI のエラー応答』の行と同じ。`Value` の在る 200 番台（204 を除く）は、`ErrorLevel` が付いていても訳を採る」を足す。
+**COMPAT 399 行**（`OnTranslate`）。「エラー応答（400・500 等）」に「何をエラー応答とするかは『SHIORI のエラー応答』の行と同じ。`Value` の在る 200 番台（204 を除く）は、`ErrorLevel` が付いていても訳を採る」を足す。
+
+**`query_shiori` の説明**（`doc/ssp-mcp/areka-tools.md` 627 行）。答えの文と形は変えない。値を使う応答は台本が再生されるので `OK:` で正しく、エラーは記録だけに残す（決め 9）。627 行の項を次に替える。
+
+> - エラー応答とは、状態が 400 か 500 の応答と、`ErrorLevel` の付いた応答のうち値を使わないもの（`Value` が無い・状態が 204・状態が 200 番台でない）である。データの行は付くが、台本が入っていても再生されず、`Script: ` の行も付かない。
+> - `Value` の在る 200 番台（204 を除く）の応答は、`ErrorLevel` が付いていても `OK:` で答え、台本を再生する。答えには `ErrorLevel` が付いていたことも、`ErrorLevel` と `ErrorDescription` の中身も入らない。`get_log` で `shiori_reply_with_error_level` を探す。同じ中身の 2 度目からは DEBUG になり、`get_log` に出ない。
 
 **台帳の共通の文**（群 12 の写し 2 か所と 4 行）
 
@@ -305,29 +311,29 @@ map_get_result・read_notify_status。
 
 | 所 | 直し |
 |---|---|
-| 群 12 の「状態」（489 行） | `ErrorLevel` は `degraded`、ほかの 3 件は `implemented` |
+| 群 12 の「状態」（497 行） | `ErrorLevel` は `degraded`、ほかの 3 件は `implemented` |
 | 群 12 の「判断の根拠の場所」 | `read_header_fields`・`keeps_value`・`read_notify_status` を足す |
 | 群 12 の「優先度」 | 「`A18`（調査時点は `""`）」。台帳の 4 行に合わせる |
-| 群 12 の本文（1358 行から） | 「失うものは無い」を、画面の知らせが無いこと（決めと日付つき）に直す。「相手が失敗を返したときは黙って捨てず」に、値を使う条件を足す |
-| 対応の表（1453 行） | `implemented` 3・`degraded` 1。群の件数 4 と、部ごとの合計は変わらない |
+| 群 12 の本文（1369 行から） | 「失うものは無い」を、画面の知らせが無いこと（決めと日付つき）に直す。「相手が失敗を返したときは黙って捨てず」に、値を使う条件を足す |
+| 対応の表（1464 行） | `implemented` 3・`degraded` 1。群の件数 4 と、部ごとの合計は変わらない |
 | 冒頭の件数（8・12・28・29・58 行） | 数は変えず、28 行の表の直後に「この表と本文の件数は調査時点（2026-09-06）のもの。今の件数は `report/shiori.md` を見る」と 1 文足す |
 
-冒頭の `implemented` 21 は調査時点の数で、台帳は今 122 である。ほかの spec も直してこなかったので、1 だけ引くと、どの時点とも合わない数になる。
+冒頭の `implemented` 21 は調査時点の数で、台帳は今 125 である。ほかの spec も直してこなかったので、1 だけ引くと、どの時点とも合わない数になる。
 
 **道具**（この順）
 
-1. `cargo run -p ukadoc-survey -- report` — `report/shiori.md` が変わる（実装済み 122 → 121・縮退 3 → 4。`spec_shiori3` は 14 → 13・1 → 2）。ほかの 3 本は変わらない。
-2. `cargo run -p ukadoc-survey -- report-summary` — `report/summary.md` が変わる（480 → 479・25 → 26）。
+1. `cargo run -p ukadoc-survey -- report` — `report/shiori.md` が変わる（実装済み 125 → 124・縮退 2 → 3。`spec_shiori3` は 14 → 13・1 → 2）。ほかの 3 本は変わらない。
+2. `cargo run -p ukadoc-survey -- report-summary` — `report/summary.md` が変わる（489 → 488・24 → 25）。
 3. `cargo run -p ukadoc-survey -- check`
 4. `cargo test -p ukadoc-survey`
 
-数は 2026-12-23 のもので、ほかの spec が先に着地すれば変わる。`ledger-init` は走らせない。群 12 の写しは検査が見ないので、`#` を外した台帳の注記と `briefing-shiori.md` を行単位で比べて一致を確かめる。
+数は 2026-12-31 のもので、ほかの spec が先に着地すれば変わる。`install-package-type` も同じ報告を作り直すので、後から着地する側が `main` を取り込んだ後に道具で作り直す。`ledger-init` は走らせない。群 12 の写しは検査が見ないので、`#` を外した台帳の注記と `briefing-shiori.md` を行単位で比べて一致を確かめる。
 
 ## Requirements Traceability
 
 | Requirement | Summary | Components | 確かめ |
 |-------------|---------|------------|--------|
-| 1.1, 1.2, 1.3, 1.4 | レベルを問わず、200 番台の値を使う | KeepRule | 新 1・逆 1・測定 |
+| 1.1, 1.2, 1.3, 1.4 | レベルを問わず、200 番台の値を使う | KeepRule | 新 1・逆 1・逆 2・測定 |
 | 1.5 | `SecurityLevel` は今の規則 | KeepRule | 新 1、`external_reply_level_reaches_the_outcome` |
 | 1.6, 1.7, 1.8 | 起動・終了・翻訳・外からのイベント | KeepRule | 下の「kanade の今のテスト」 |
 | 1.9 | SHIORI4 も同じ | KeepRule | 新 1 |
@@ -339,7 +345,7 @@ map_get_result・read_notify_status。
 | 4.4 | 回数で終わらせない | KeepRule | 覚える集まりは記録の段を選ぶだけで、成否の判定には使わない。回数で終わらせる所は足さない |
 | 4.5, 4.6 | NOTIFY の成否 | KeepRule, ErrorLevelRecord | 新 3・新 5、`the_plain_notify_never_reads_status_and_the_new_one_never_adopts` |
 | 4.7 | 2.x は読まない | KeepRule | 新 4 |
-| 5.1, 5.2, 5.3, 5.4 | 決定論テスト | ErrorLevelTests | 新 1〜6・逆 1 |
+| 5.1, 5.2, 5.3, 5.4 | 決定論テスト | ErrorLevelTests | 新 1〜6・逆 1・逆 2 |
 | 6.1, 6.2, 6.3, 6.4, 6.5 | 文書 | Documents | 道具と、写しの行単位の比較 |
 
 ## Error Handling
@@ -361,7 +367,8 @@ map_get_result・read_notify_status。
 
 ### 今のテスト
 
-- **逆にする 1 件**: `client_tests.rs` の `map_get_result_200_with_error_level_is_error`。名前を `map_get_result_200_with_value_and_error_level_is_some` に変え、値が返ることを確かめる。直前の説明と固定値 `"ignored"` も直す。
+- **逆にする 1 件目（逆 1）**: `client_tests.rs` の `map_get_result_200_with_error_level_is_error`。名前を `map_get_result_200_with_value_and_error_level_is_some` に変え、値が返ることを確かめる。直前の説明と固定値 `"ignored"` も直す。
+- **逆にする 2 件目（逆 2）**: 同じファイルの `carried_reply_keeps_the_status_and_headers_beside_the_get_judgment`。200・`ErrorLevel`・`Value` の行の期待を、エラーから値の返る `Some(Some("hi"))` に変える。`Value` の無い行はエラーのまま残す。
 - **直す 1 件**: `the_plain_notify_never_reads_status_and_the_new_one_never_adopts` は、本文に `let _discarded` が在ることを見る。代わりに `warn_notify_error_level(` が在ることを見る。`read_notify_status` を呼ばないことの確かめは残す。名前と説明も「成否に使わない」に合わせる。
 - **そのまま通る**: `the_one_way_event_body_contains_no_adoption_path`（`parse_for`・`note_response`・`parse_response` が本文に無いこと）。
 - **変えない**: `a_3_0_notify_reading_status_with_error_level_is_a_status_error`（応答に `Value` が無い）、`a_2x_notify_reading_status_ignores_error_level_like_get`、`map_get_result_500_is_shiori_status_error`。`actor_other_ghost_tests.rs` は偽の SHIORI が成否を直に返すので影響しない。
@@ -384,13 +391,14 @@ kanade にテストは足さない。足しても、偽の SHIORI に `Value` �
 
 ## ほかの spec との順
 
-どれも `main` に文書だけが在る（2026-12-23）。
+`mcp-shiori-query` は着地した（2026-12-27）。ほかは `main` に文書だけが在る（2026-12-31）。
 
 | spec | 本 spec が先に着地 | 相手が先に着地 |
 |---|---|---|
 | `shiori-capability-notify` | 相手のコードは変わらない。相手の要件の決め 4 の「状態が 200 でも台詞を捨てて返事なしとして扱う」と、設計の「応答を読まずに捨てる」は古くなるので直す | 本 spec は見出しも `ParsedResponse` の欄も足さないので、相手の突き合わせのテストに当たらない。`shiori3.rs` の説明に `eq_ignore_ascii_case(` と書かない（個数を数える検査が在る）。報告 2 本は作り直す |
 | `ondestroy-on-exit` | 相手は `read_notify_status` をそのまま使う。`OnDestroy` の返事に値と `ErrorLevel` が在れば、`shiori_error_response` の代わりに本 spec の警告が 1 行出る。相手の設計の「`ErrorLevel` つきの返事は `shiori_error_response`」は、値を使わない応答だけの話に直す。要件の「NOTIFY への返事の状態を読まない」は、`ErrorLevel` だけは記録のために読むと直す | `OnDestroy` は `read_notify_status` を通るので、ふつうの NOTIFY の記録とは重ならない。`other_ghost_notify_unreadable` の改名を保つ。新しい記録の文は他のゴーストに限らない言い方なので、直さず使える |
-| `mcp-shiori-query` | 相手の `exchange_get` は `parse_for` を通す（通せば記録が出る）。要件の「エラー応答」の定義と、設計の「400・500・`ErrorLevel` 付き」の行を直す。`carried_reply` のテストは、200＋`ErrorLevel` を値ありと値なしに分ける | 記録は `parse_for` に足すだけで済む。`exchange_get` が `parse_for` を通ることを確かめ、上の文書とテストを本 spec で直す |
+| `mcp-shiori-query` | （相手が先に着地した） | `exchange_get` は `parse_for` を通るので、記録は `parse_for` に足すだけで `query_shiori` でも出る。本 spec で直すのは、逆 2 のテストと `doc/ssp-mcp/areka-tools.md`（下の「`query_shiori` の説明」）である。完了した相手の文書は直さない |
+| `makoto-dll-host` | 相手は本 spec の着地を待つ。相手は自分の `CharsetNegotiator` を持ち、`note_response` を使う。本 spec は採用の決まりを変えないので、相手の設計は変わらない | （この順にはならない） |
 | `ghost-communicate` | 相手は `parse_for` に上限の警告を並べて足す。設計の「値ごと `Err` になるので、宛先も届かない」は、値を使わない応答だけの話に直す | `keeps_value` は足された欄を見ない。上限の警告とは event の名前が違い、1 つの応答に両方出てもよい |
 
 **誰が直すか**: 後から着地する側が直す。本 spec が先なら、相手は実装を始めるときの `/kiro-validate-design` で上の表のとおり直す。相手が先なら、本 spec の実装でコード・テスト・`doc/` の説明を直す。完了した spec の文書（`completed/` に在る物）は直さない。
