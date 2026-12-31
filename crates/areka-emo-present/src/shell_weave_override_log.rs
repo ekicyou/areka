@@ -104,7 +104,11 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
 }
 
 /// 割り当てた番号を、相手の書かれた名前と相手での番号へ戻す。自前なら `None`。
-fn written_number(traced: &Traced, lenders: &Lenders, surface: u32) -> Option<(String, u32)> {
+pub(crate) fn written_number(
+    traced: &Traced,
+    lenders: &Lenders,
+    surface: u32,
+) -> Option<(String, u32)> {
     let (lender, n) = lenders.lent(surface)?;
     let entry = traced.lenders.get(lender.0 as usize - 1)?;
     Some((written(&entry.name), n))

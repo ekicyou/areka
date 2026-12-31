@@ -337,21 +337,20 @@ fn dispatch_block(
 
 /// 本体行群の `elementN,<描画メソッド>,PATH,X,Y` を `Element` へ decode する。
 ///
-/// - 第 2 欄が [`is_image_element_method`] で真の行だけを扱う。偽の語の行は値化せず読み飛ばす。
+/// - [`image_element_number`] が番号を返す行だけを扱う。ほかの行は値化せず読み飛ばす。
 /// - 画像パス（field[2]）は無加工保持（区切り正規化なし）。
 /// - element はレイヤインデックス昇順・安定ソート（同レイヤは出現順維持）。
 fn decode_elements(body: &[Vec<String>], reading: &mut Reading) -> Vec<Element> {
     let mut elements: Vec<Element> = Vec::new();
 
     for fields in body {
-        let key = fields.first().map(String::as_str).unwrap_or("");
-
-        if let Some(rest) = key.strip_prefix("element")
-            && is_image_element_method(fields.get(1).map(String::as_str).unwrap_or(""))
-        {
-            let Ok(layer) = rest.parse::<u32>() else {
-                reading.unreadable(key);
-                continue;
+        if let Some(number) = image_element_number(fields) {
+            let layer = match number {
+                Ok(layer) => layer,
+                Err(key) => {
+                    reading.unreadable(key);
+                    continue;
+                }
             };
             let element = Element {
                 layer,
@@ -372,6 +371,14 @@ fn decode_elements(body: &[Vec<String>], reading: &mut Reading) -> Vec<Element> 
     elements.sort_by_key(|e| e.layer);
 
     elements
+}
+
+/// 画像の element定義の行（第 2 欄が [`is_image_element_method`] で真）の番号。違う行は `None`、
+/// 番号が読めない行は行の頭の欄を `Err` で返す。キーフレームの行の転記（`keyframe_lines.rs`）と共有する。
+pub(super) fn image_element_number(fields: &[String]) -> Option<Result<u32, &str>> {
+    let key = fields.first()?;
+    let number = key.strip_prefix("element")?;
+    is_image_element_method(fields.get(1)?).then(|| number.parse().map_err(|_| key.as_str()))
 }
 
 /// 箱の転記（`boxes.rs`）が拾う element定義の描画メソッドの語か（完全一致・`balloon`）。

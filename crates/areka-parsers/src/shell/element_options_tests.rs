@@ -228,6 +228,41 @@ fn clipping_and_alpha_are_read_in_either_order() {
 }
 
 #[test]
+fn keyframe_options_are_used_and_canonical_ones_read_in_any_order() {
+    for text in [
+        "--keyframe,A,--alpha,128,--delay,1s,--clipping,1,2,3,4,--scaling,20,30",
+        "--clipping,1,2,3,4,--name,a,--scaling,20,30,--transform-origin,0,0,--alpha,128",
+    ] {
+        let reading = read_options(text);
+        assert_eq!(reading.clip, Some(clip(1, 2, 3, 4)), "{text}");
+        assert_eq!(reading.alpha, Some(128), "{text}");
+        assert_eq!(
+            ElementOptions::new(text.to_string()).scaled_size((10, 10)),
+            Some(((20, 30), (false, false))),
+            "{text}"
+        );
+        assert_eq!(reading.faults, [], "{text}");
+    }
+}
+
+#[test]
+fn unused_fields_beside_keyframe_options_stay_reported() {
+    for (text, unused) in [
+        ("--alpha,50,--foo,--time,5", "--foo,--time,5"),
+        (
+            "7,--easing,linear,--keyframe,A,--foo,x,--alpha,300,--time,5",
+            "7,--easing,linear,--foo,x,--alpha,300",
+        ),
+    ] {
+        assert_eq!(
+            read_options(text).faults,
+            [(ElementOptionFault::NotDrawn, unused.to_string())],
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn only_the_line_with_unused_alpha_is_reported() {
     let read = parse_all(
         "surface0

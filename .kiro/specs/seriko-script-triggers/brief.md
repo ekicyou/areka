@@ -155,3 +155,11 @@
 
 - `script-impact-tiers` が先に着地していたら、`\i` を知らないタグの例に使うテストを別のタグに替える（`crates/areka/src/mcp/check_script_judge_tests.rs` の `row02_bracketed_unknown_tag_including_i_and_entity`）。`\i[ID]` の段は、段の表の鍵 `i`（低）である。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`keyframe-definition` より・2026-12-31）
+
+- `animation*.name` の読み取りは `main` に在る。設計の「名前の読み取りが無い場合」の作業は要らない。
+- 名前は `EmoWorld::keyframes()` の `surface(id)` が返す `SurfaceKeyframes::animations` の、番号ごとの `AnimationKeyframes::name` に在る。無ければ `None`。
+- 1 つのサーフェスで名前が重なったアニメーションは、記録せずに全部残して渡す。どれを呼ぶかはこの spec が決める。
+- 網羅台帳の `animation*.name` は `vocabulary-only` に変えてある。
+- 出どころ: `completed/keyframe-definition/design.md`「動かす側への渡し方」。

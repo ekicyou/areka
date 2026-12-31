@@ -13,6 +13,7 @@ repository.workspace = true
 areka-parsers = { path = "../areka-parsers" }
 areka-emo-atlas = { path = "../areka-emo-atlas" }
 bevy_ecs = { workspace = true }
+dola = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

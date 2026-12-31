@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
+use super::keyframe_options::element_keyframe_spans;
 use super::model::{ElementOptionFault, ElementOptions};
 
 /// element定義の `--clipping` の 4 つの値（画像の座標・左上を含み右下を含まない）。
@@ -249,6 +250,9 @@ pub(crate) fn read_options(text: &str) -> OptionReading {
             bottom: number(bottom),
         });
         complete += 1;
+    }
+    for span in element_keyframe_spans(&fields) {
+        used[span].fill(true);
     }
 
     let mut fault = |kind| reading.faults.push((kind, text.to_string()));

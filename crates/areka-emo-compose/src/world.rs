@@ -7,13 +7,14 @@
 //! Schedule/System を持たず、fold/compose が `&mut World`／`&World` を取る受動データストアとして使う。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use areka_parsers::shell::{OsuwariPoint, Shell, SortOrder};
 use bevy_ecs::prelude::{Component, Entity, Resource};
 use bevy_ecs::world::World;
 
 use crate::base_image::{BaseImageReport, SurfaceImages};
+use crate::keyframe::{KeyframeFold, KeyframeIssue, KeyframeReading, ShellKeyframes};
 use crate::lenders::{Lenders, LentTable};
 use crate::lent_keys::LentKeys;
 use crate::normalized::SurfaceMaster;
@@ -70,6 +71,9 @@ pub(crate) static DEFAULT_ANIMATION_SORT: SortOrder = SortOrder::Descend;
 #[derive(Debug, Default, Resource)]
 pub(crate) struct SurfaceExtents(pub(crate) BTreeMap<u32, crate::plan::Extent>);
 
+/// 載せるまでの既定（最初から使える定義の表だけ）。全部の面の表で分け合う。
+static DEFAULT_KEYFRAMES: LazyLock<Arc<ShellKeyframes>> = LazyLock::new(Arc::default);
+
 #[derive(Debug, Resource)]
 struct SharedRegionMasks(std::sync::Arc<crate::hit_mask::RegionMasks>);
 
@@ -87,6 +91,7 @@ pub struct EmoWorld {
     compose_mode: ComposeMode,
     asset_space: AssetColorSpace,
     pub(crate) lenders: Arc<Lenders>,
+    keyframes: Arc<ShellKeyframes>,
 }
 
 /// 合成の色空間（ゴーストの `areka.compose`・既定は `U8`）。
@@ -144,7 +149,7 @@ impl EmoWorld {
     /// 結果は [`BaseImageReport`] として面の表に常駐し、以後は読むだけである
     /// （[`EmoWorld::base_images`]）。画素は持たない（不変条件のまま）。
     pub fn build_with_images(shell: &Shell, images: &BTreeMap<u32, String>) -> EmoWorld {
-        EmoWorld::build_with(shell, images, Arc::default(), Records::Emit)
+        EmoWorld::build_with(shell, images, Arc::default(), Records::Emit, None)
     }
 
     /// 記録を出さない組み方の入口。
@@ -152,22 +157,35 @@ impl EmoWorld {
     /// [`EmoWorld::build_with_images`] と同じ面の表を組み、畳み込み（`fold.rs`）と土台の絵の決定
     /// （`base_image.rs`）の記録だけを出さない。装着・合成・アニメーションの表の記録は対象の外。
     pub fn build_with_images_quiet(shell: &Shell, images: &BTreeMap<u32, String>) -> EmoWorld {
-        EmoWorld::build_with(shell, images, Arc::default(), Records::Quiet)
+        EmoWorld::build_with(shell, images, Arc::default(), Records::Quiet, None)
     }
 
-    /// 借り口の表と鍵の表を載せて構築する。
+    /// 借り口の表と鍵の表を載せ、キーフレームの行をサーフェスへ割り当てて構築する。
     ///
     /// 面の表は [`EmoWorld::build_with_images`] の後に [`EmoWorld::set_lenders`] を呼んだものと同じ。
     /// 借りたサーフェスの崩れの記録だけが、相手のフォルダと相手での番号を書いた `debug!` になる。
-    pub fn build_with_lenders(
+    /// `emit_records` は面の表を組む記録を出すかだけを決める。キーフレームの記録は、出さずに必ず返す。
+    pub fn build_with_keyframes(
         shell: &Shell,
         images: &BTreeMap<u32, String>,
         lenders: Arc<Lenders>,
         keys: LentKeys,
-    ) -> EmoWorld {
-        let mut world = EmoWorld::build_with(shell, images, lenders.clone(), Records::Emit);
+        reading: KeyframeReading,
+        emit_records: bool,
+    ) -> (EmoWorld, Vec<KeyframeIssue>) {
+        let records = if emit_records {
+            Records::Emit
+        } else {
+            Records::Quiet
+        };
+        let mut fold = reading.fold();
+        let mut world =
+            EmoWorld::build_with(shell, images, lenders.clone(), records, fold.as_mut());
         world.set_lenders(lenders, keys);
-        world
+        let folded = fold.map(KeyframeFold::into_folded);
+        let (keyframes, issues) = reading.finish(folded);
+        world.set_keyframes(Arc::new(keyframes));
+        (world, issues)
     }
 
     /// 面の表を組む中身（入口が共有する 1 本）。`records` は記録の行を出すかどうかだけを切り替える。
@@ -176,6 +194,7 @@ impl EmoWorld {
         images: &BTreeMap<u32, String>,
         lenders: Arc<Lenders>,
         records: Records,
+        keyframes: Option<&mut KeyframeFold<'_>>,
     ) -> EmoWorld {
         let mut world = World::new();
         world.insert_resource(SurfaceIndex::default());
@@ -193,8 +212,9 @@ impl EmoWorld {
             compose_mode: ComposeMode::default(),
             asset_space: AssetColorSpace::default(),
             lenders,
+            keyframes: DEFAULT_KEYFRAMES.clone(),
         };
-        emo.populate_from_shell(shell, records);
+        emo.populate_from_shell(shell, records, keyframes);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);
         emo.world.insert_resource(report);
         crate::hit_import::attach_hit_regions(&mut emo, records);
@@ -306,9 +326,14 @@ impl EmoWorld {
     ///
     /// 空 `Shell`（surface/append/alias 皆無）に対しては何も積まず、World を空のまま保つ。
     /// plain `surface` ヘッダの展開（無い id は新設・既にある id へは行を足す）・append・alias は
-    /// [`crate::fold::fold_shell_with`] が 1 度の畳み込みで担う。
-    fn populate_from_shell(&mut self, shell: &Shell, records: Records) {
-        crate::fold::fold_shell_with(&mut self.world, shell, records);
+    /// [`crate::fold::fold_shell_with_keyframes`] が 1 度の畳み込みで担う。
+    fn populate_from_shell(
+        &mut self,
+        shell: &Shell,
+        records: Records,
+        keyframes: Option<&mut KeyframeFold<'_>>,
+    ) {
+        crate::fold::fold_shell_with_keyframes(&mut self.world, shell, records, keyframes);
     }
 
     /// アトラス束縛（`resolve` は本呼び出しの一度きり）。`set` は自前の絵の組で、借りた絵は借り口の組から引く。
@@ -521,6 +546,16 @@ impl EmoWorld {
     /// 載せた `region` のマスクの集まり（載せていなければ `None`）。
     pub fn region_masks(&self) -> Option<&std::sync::Arc<crate::hit_mask::RegionMasks>> {
         self.world.get_resource::<SharedRegionMasks>().map(|m| &m.0)
+    }
+
+    /// 割り当てたキーフレームを共有の参照で載せる（同じ実体を複数の面の表で分け合う）。
+    pub fn set_keyframes(&mut self, keyframes: Arc<ShellKeyframes>) {
+        self.keyframes = keyframes;
+    }
+
+    /// 割り当てたキーフレーム（載せていなければ、最初から使える定義の表だけを持つ値）。
+    pub fn keyframes(&self) -> &Arc<ShellKeyframes> {
+        &self.keyframes
     }
 
     /// 中の `World` を読む口（`atlas_bind.rs`・`plan.rs` が面の component を引く）。
