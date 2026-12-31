@@ -7,7 +7,6 @@
 use areka_runtime::*;
 
 mod assets;
-mod balloon_visibility;
 mod consumer_ledger;
 mod frame;
 mod shell_carry;

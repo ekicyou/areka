@@ -142,7 +142,7 @@
   - _Dispatch: mechanical — 設計の表どおりの引っ越しと、多くの `use` の直し_
   - _Requirements: 4.1, 4.2, 4.3, 4.6_
 
-- [ ] 7.2 `seated_frame_tests/` を作り、状態の知らせの 20 本を移す
+- [x] 7.2 `seated_frame_tests/` を作り、状態の知らせの 20 本を移す
   - バルーンの可視の知らせ 5 本・状態の報告 11 本・窓の状態 4 本を移す。まだ組んで確かめていない形なので、1 ファイルを先に組んでから残りを移す
   - areka-session の `[dev-dependencies]` に `areka-emo-atlas` を足す。状態の報告の段のテストと、7.3 の切替の仕上げのテストが使う
   - `mod.rs` は子の宣言だけを持つ。子は自分の `use` を書き、areka-runtime の親を写したファイルは作らない
@@ -305,3 +305,5 @@
 - 6.3: areka-session のテストの所要は、足場の 64 本だけで 83 秒、残りの 1,204 本で 471 秒（ほかの走りと並べて測った）。延びは、移した本数の分とほかの走りの負荷で説明がつく。
 - 6.3: 足場を移した後の確保を数える 2 組（ways・shiori）を 1 回ずつ走らせ、赤 3 本の値は −768・+164・−1,092 だった。移す前から出ている値である。
 - 7.1: 支えの引き先は、`areka_session::descript_file_test_support`（`write_descript`）・`areka_session::session_end::test_support`（`put_memory`・`reservation`）・`crate::file_tree_test_support`・`crate::memory_test_support`・`crate::seat_cues::test_support`（`play_into`）。`write_descript` は、この時点では本体だけが使う。10 で、areka-session の側の使い手が在るかを確かめる。
+- 7.2: `seated_frame_tests/` の形。`mod.rs` は `#[path]` なしの子の宣言だけを持ち、子は `areka_runtime::<道>::*` と、足りない名前の `use` を自分で書く。元の `super::test_support` は `areka_runtime::<部品>::test_support`、`super::super::test_support` は `areka_runtime::frame::test_support` になる。関数の本文の中にも出るので、本文も探す。
+- 7.2: 11.2 の後も、未完了の spec の `surface-restore-event/design.md:290` は、移す前の `runtime_tests/frame/status_report_tests.rs` を名指したままである（ほかの spec の文書は変えない）。完了のときに申し送る。

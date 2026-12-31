@@ -6,7 +6,7 @@
 // 観測の列から送る知らせの列は `areka-runtime` の `frame/status_report_stage_tests.rs` が持つ。
 // =============================================================================
 
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -16,8 +16,13 @@ use areka_seriko::{
     BindResolver, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 
-use super::*;
-use areka_session::ghost_session::GhostSession;
+use crate::ghost_session::GhostSession;
+use areka_emo_present::EmoPresenter;
+use areka_runtime::frame::status_report::{
+    BalloonStatusLedger, report_stages, run_status_report_phase,
+};
+use areka_runtime::target_map::balloon_target;
+use bevy_ecs::world::World;
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::last_stage;
 
@@ -75,7 +80,7 @@ fn empty_slot_in_the_phase_keeps_the_ledger() {
 /// 知らせは文字の層を借りる手前にある＝借りられないフレームでも届く（台帳が送った組を覚える）。
 #[test]
 fn phase_sends_the_stage_even_while_the_runtime_is_busy() {
-    use super::super::test_support::{headless_wiring_with, zero_clock};
+    use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
 
     let mut world = world_with_seriko();
     world.insert_resource(wintf::ecs::FrameTime(dola::time::testing::at_ms(1_000)));

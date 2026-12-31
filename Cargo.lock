@@ -425,6 +425,7 @@ version = "0.4.3"
 dependencies = [
  "alloc-count-kit",
  "areka-actor",
+ "areka-emo-atlas",
  "areka-emo-compose",
  "areka-emo-present",
  "areka-emo-text",

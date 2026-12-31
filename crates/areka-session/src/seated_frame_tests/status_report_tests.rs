@@ -9,7 +9,7 @@
 // 表示層の照会は headless の実 `EmoPresenter` を 1 件だけ踏ませ、残りは観測を直接与える。
 // =============================================================================
 
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
@@ -18,9 +18,14 @@ use tracing::Level;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::TextLayerConfig;
 
-use super::test_support::{binding, obs, obs_box};
-use super::*;
-use areka_session::ghost_session::GhostSession;
+use crate::ghost_session::GhostSession;
+use areka_emo_present::EmoPresenter;
+use areka_kanade::{BalloonBinding, ExecutionStateUpdate, KanadeMsg};
+use areka_runtime::frame::status_report::test_support::{binding, obs, obs_box, report_observed};
+use areka_runtime::frame::status_report::{
+    BalloonStatusLedger, report_balloons, run_status_report_phase,
+};
+use bevy_ecs::world::World;
 use log_capture_kit::{capture, events_named};
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::{last_sent, runtime_busy_logged};
@@ -198,7 +203,7 @@ fn report_balloons_reads_the_presenter_and_drops_unattached_scopes() {
 /// 借りられたフレームで届けて記録の印を戻す（次に借りられなくなったらまた 1 度鳴る）。
 #[test]
 fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage() {
-    use super::super::test_support::{headless_wiring_with, zero_clock};
+    use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
 
     let (world, rx) = world_with_ghost();
     let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());

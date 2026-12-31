@@ -190,6 +190,8 @@ mod crash_report_tests;
 #[cfg(test)]
 mod memory_copy_tests;
 #[cfg(test)]
+mod seated_frame_tests;
+#[cfg(test)]
 mod shared_shell_boot_tests;
 #[cfg(test)]
 mod spine_tests;

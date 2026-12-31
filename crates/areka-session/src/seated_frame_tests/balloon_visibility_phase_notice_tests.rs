@@ -1,7 +1,7 @@
 // =============================================================================
 // 可視性の相が時間切れの知らせを kanade へ送る配線の檻
 //
-// 判断（`decide`）は親の観測表の道具（`Frame`）で 1 フレームずつ進め、相と同じく判断の後に
+// 判断（`decide`）はareka-runtime の観測表の道具（`Frame`）で 1 フレームずつ進め、相と同じく判断の後に
 // [`notify_timeout`] へ知らせを渡す。送り先は置き場（`GhostSeats`）のゴーストの kanade で、
 // 檻はその受け端を直に読む。
 //
@@ -9,7 +9,7 @@
 // （`crates/areka-runtime/src/balloon_visibility_phase_reappear_tests.rs` と同じ事情）。可視は観測表に書き込む。
 // =============================================================================
 
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -18,11 +18,12 @@ use areka_talk::TalkId;
 use dola::{TimePoint, TimeSpan};
 use tracing::Level;
 
-use super::super::test_support::{Frame, TALK_ID, seen};
-use super::*;
-use areka_runtime::balloon_visibility::phase::test_support::LINE_TAG;
+use crate::ghost_session::GhostSession;
+use areka_runtime::balloon_visibility::BalloonVisibilityState;
+use areka_runtime::balloon_visibility::phase::test_support::{LINE_TAG, notify_timeout};
+use areka_runtime::balloon_visibility::test_support::{Frame, TALK_ID, seen};
 use areka_runtime::frame::shared_test_support::wiring;
-use areka_session::ghost_session::GhostSession;
+use bevy_ecs::world::World;
 use log_capture_kit::{ExpectField, capture, events_containing};
 
 /// 待ち時間と前の台詞の占有終端。
