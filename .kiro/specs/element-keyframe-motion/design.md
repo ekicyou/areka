@@ -202,7 +202,7 @@ crates/areka-runtime/examples/overflow-probe/
 | `areka-emo-compose/src/keyframe/mod.rs`（34） | `mod stack;` と `stack` の再輸出 | 36 |
 | `areka-emo-compose/src/lib.rs`（285） | `pub mod motion;` と冒頭の説明、`PictureFacts` の再輸出 | 290 |
 | `areka-emo-present/src/presenter.rs`（255）・`target.rs`（272）・`hub.rs`（392）・`show.rs`（544） | 宣言と公開。欄 `shown_serial` と、その始めの値、表示が成り立った所で進める 3 行。`presenter/replace.rs` の `DetachedState` で番号を引き継ぐ | 550 以下 |
-| `areka-runtime/src/frame/drain_resnap.rs`（976） | `DrainFold`・`MAX_DRAIN_PER_FRAME`・`drain_present_commands` を `drain_fold.rs` へ移し、名前を引き直す | 885 |
+| `areka-runtime/src/frame/drain_resnap.rs`（976） | `DrainFold`・`MAX_DRAIN_PER_FRAME`・`drain_present_commands` を `drain_fold.rs` へ移し、名前を引き直す | 907 |
 | `areka-runtime/src/frame.rs`（623） | 宣言・相の呼び出し・頭の順の説明 | 642 |
 | `areka-runtime/src/frame/wiring.rs`（475） | 欄 `keyframe_motion` 1 つ | 482 |
 | `areka-runtime/src/frame/phase_cost.rs`（151）・`phase_cost_tests.rs`（164） | 相の名前 `keyframe_motion` を足し、23 を 24 にする | 同じ |

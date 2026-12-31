@@ -103,8 +103,8 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
         "TickWaker::new().wake()",
     ),
     (
-        "areka-runtime/frame/drain_resnap.rs",
-        crate_source!("areka-runtime", "src/frame/drain_resnap.rs"),
+        "areka-runtime/frame/drain_fold.rs",
+        crate_source!("areka-runtime", "src/frame/drain_fold.rs"),
         "TickWaker::new().wake()",
     ),
     (

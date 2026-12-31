@@ -470,6 +470,6 @@ pub mod test_support {
 
     /// 1 フレームの drain が受信端から取り出す指令の上限。
     pub fn max_drain_per_frame() -> usize {
-        super::super::drain_resnap::MAX_DRAIN_PER_FRAME
+        super::super::drain_fold::MAX_DRAIN_PER_FRAME
     }
 }

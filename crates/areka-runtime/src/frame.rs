@@ -44,6 +44,7 @@ pub mod default_pos_query;
 mod default_pos_query;
 mod display_scaling;
 mod dpi;
+mod drain_fold;
 // 下の `test-support` の組は、外へはテストのビルドでだけ開く。crate の中は今の道のまま。
 #[cfg(feature = "test-support")]
 pub mod drain_resnap;

@@ -6,7 +6,8 @@ use areka_actor::{RetainedReceiver, RetainedSender};
 use areka_emo_compose::{BindSet, PatternState};
 use areka_emo_present::{PresentCommand, TargetId};
 
-use super::{MAX_DRAIN_PER_FRAME, PresentDrainBuffers};
+use super::super::drain_fold::MAX_DRAIN_PER_FRAME;
+use super::PresentDrainBuffers;
 
 fn show(target: u32, surface_id: u32) -> PresentCommand {
     PresentCommand::ShowSurface {
