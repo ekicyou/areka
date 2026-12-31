@@ -3978,14 +3978,14 @@ note = """
 [entry."ukadoc:descript_install:bootghost_2c_30c7_30a3_30ec_30af_30c8_30ea_540d:1"]
 status = "absent"
 introduced = "2.7.52"
-owner = ""
+owner = "install-package-type"
 priority = "B1"
 values = []
 links = []
 note = """
 壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。この欄が意味を持つ type,package の書庫は、manifest.rs の parse_kind が受けない種別として書庫ごと拒否する。受ける種別（ghost など）の install.txt に書かれた場合は、manifest.rs の classify が知らないキーとして ManifestWarning::IgnoredKey にし、展開を終えたときに warn!（[areka_nar] manifest entry skipped）を 1 件残す（値は読まない）。
 束: 配布ファイルを入れる指示・読む経路が無い（先に要る仕組み: 配布と更新の仕組み）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-担当を空のまま残す理由: この欄は type,package——複数の配布物を 1 つに束ねた形——専用である。areka-P0-nar-install は種別を ghost・shell・balloon・supplement の 4 つに限り、package は受け付けない種別として明示的に拒否する。束ねた形を解く仕様はまだ起票されていないので、引受先が実在しない。起票されたらこの行の担当を書くこと。
+担当: install-package-type（束ねた書庫を中身ごとに入れ、この欄を起動のゴーストの選び方に使う）。
 """
 
 [entry."ukadoc:descript_install:charset_2c_6587_5b57_30b3_30fc_30c9:1"]
