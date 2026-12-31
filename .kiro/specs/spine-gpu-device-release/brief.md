@@ -65,3 +65,11 @@
 - メモリの大きさと参照の数を見るだけの走りは、窓を出さなければ机が要らない（`doc/impl-watch.md`）。
 - 規模の見込み: 原因しだいで決まらない。要件の前に、握っている物を突き止める調べを先に行う。
 - 要件定義のモデル: Opus。Windows の実 GPU で調べるので、クラウドでは進めない。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 着地の順: 足場の `crates/areka/src/runtime_tests/spine.rs`（875 行・型を名指すファイルはほかに 26）は、`crate-tangle-tests-home` が引っ越す木に在る。直しはその着地の後にする。装置を握っている物の調べは、今の `main` で先に始められる。調べに、ほかの spec の実装は要らない。
+- `gpu_on` は `crates/areka-runtime/src/frame_test_support.rs` の 947 行目に在る（使う側の道は `frame::test_support::gpu_on` のまま）。このファイルは 1,000 行に近い。
+- 同じ足場を `balloon-font-file`・`range-choice-tag`・`talk-flow-tags` も触る。
+- 規模: 4〜8 タスク（握っている物しだい）。優先度の区分: B。要件定義のモデル: Opus。
+- 後ろに `full-test-speedup` が控える。この spec の着地で、同時に走らせる数の決め方が変わる。

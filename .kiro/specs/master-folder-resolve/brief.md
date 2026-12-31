@@ -59,12 +59,13 @@
 - 確かめていない: 第三者のゴーストで、根に `master` という名前のフォルダを偶然持つもの。要件の段で検体を開いて確かめる。
 - 区分 A。
 
-## 2026-12-26 棚卸64の再測定（main 08c717402）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- 前提の変化: `raise-on-talk` で、設計が名指す `load_display_scaling`（`crates/areka-placement/src/display_scaling.rs`）が消えた。今は `lib.rs` が `load_restored_state` を 1 回呼び、その値を表示倍率と「話すときに手前に出る」の両方へ渡す。直すのは `lib.rs` の側だけになる。
-- 増えた呼び手: `crates/areka-runtime/examples/overflow-probe/setup.rs`（`surface-overflow-draw` が足した例）が、`prepare_ghost_windows` と `build_boot_assets_with_shell` を呼ぶ。タスク 4.1・4.2 の例の直しに足す。
-- 触るファイル: `design.md`「変えるファイル」のとおり。`crates/areka-session/src/ghost_session.rs`（778）・`ghost_session_runtime.rs`（257）・`ghost_switch_boot.rs`（453）・`runtime_boot.rs`（263）は、中身が少し動いた。依存の足し外しは無い。
-- 規模: 19 タスク（承認済み）。タスク 1 は Windows での測り。机は要らない。
-- 先に要るもの: 無し（`play-package` の前の先頭）。
-- 並べられない相手: `msix-app-identity`（`boot_config.rs`・`ghost_switch_boot.rs`・`ghost_switch_entry.rs`・`ghost_seat_extra.rs`・`write_failure.rs`・`areka-session` の `lib.rs`・`main.rs`・`update/desk.rs` が重なる）・`msix-single-application`（`main.rs`）・`msix-notification-listener`（`main.rs`）・`script-impact-tiers`（`readme/opener.rs`）・`ghost-material-metadata`・`ghost-uuid`（`catalog.rs`）。v0.4.2 の MSIX の 3 本が着地してから始める。
-- 優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し。
+- 前提の変化: `crate-tangle-interface` に合わせて、設計は 2026-12-31 に直してある（`ConfigInputs` と `SeatGhost` は `areka-interface` に在る）。前の測りが挙げた MSIX の 3 本と `script-impact-tiers` は着地した。
+- 古くなった記述: 設計が名指す `load_display_scaling`（`crates/areka-placement/src/display_scaling.rs`）は無い。今は `lib.rs` が `load_restored_state` を 1 回呼び、その値を表示倍率と「話すときに手前に出る」の両方へ渡す。直すのは `lib.rs` の側だけになる。
+- 見つけた穴: 設計とタスクに、呼び手の `crates/areka-runtime/examples/overflow-probe/setup.rs`（`prepare_ghost_windows` と `build_boot_assets_with_shell`）が載っていない。タスク 4.1・4.2 の例の直しに足す。`element-keyframe-motion` も同じファイルを直す。
+- 触るファイル: 設計の「変えるファイル」のとおり。引数の型の直しは、`crates/areka/src/{runtime_tests,session_tests,placement_tests}/` と `crates/areka-runtime/src/placement_tests/` のテストにも及ぶ（関わる名前を書くファイルは 36 個）。
+- 規模: 19 タスク。タスク 1 は Windows での測りで、机は要らない。
+- 先に要るもの: 実装は `crate-tangle-tests-home` の着地の後（上の 4 つのフォルダが動く）。`ghost-material-metadata`・`ghost-uuid` より先に着地すると、向こうは `GhostHome` を使うだけで済む。
+- 同時に実装しない相手: `ghost-material-metadata`・`ghost-uuid`（`catalog.rs`）・`dressup-state-save`・`double-boot-guard`・`tasktray-ghost-icon`・`tasktray-minimize`・`tasktray-icon-animation`（`seat_icons.rs`・`icon_image.rs`）・`backlog-canon-store`。
+- 優先度の区分: A。

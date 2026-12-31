@@ -45,7 +45,7 @@
 - kanade の本番のコードで `areka_shiori_client` の通信の型を引いてよいのは、今までどおり `kanade/shiori/real.rs` だけである。応答の見出しの型は、ここで kanade の型へ写す。
 - kanade は席も宛先の相手も知らない。席を引くのは `areka-session` だけである。
 - 新しい外部クレートは足さない。
-- **先に着地していること**: `minute-hour-events`・`currentghost-property-others`・`balloon-markers`（どれも設計が `main` に在る）。`balloon-markers` は、`SstpShow`・`TalkMeta::sstp`・`Waiting::show` を作る。`currentghost-property-others` の `ShownSurfaces` が無いと、話し終えた時点のサーフェスの番号を正しく引けない（3.3）。
+- **先に着地していること**: `currentghost-property-others`・`balloon-markers`（どれも設計が `main` に在る）。`balloon-markers` は、`SstpShow`・`TalkMeta::sstp`・`Waiting::show` を作る。`currentghost-property-others` の `ShownSurfaces` が無いと、話し終えた時点のサーフェスの番号を正しく引けない（3.3）。
 
 ### Revalidation Triggers
 - 応答から読む見出しか要求の見出しを足す: `capability` の見出しの表（`shiori-capability-notify` が作る `client/capability.rs`）。
@@ -729,7 +729,7 @@ pub(crate) enum LineupChange {
 
 ## ほかの spec との順
 
-`minute-hour-events`・`currentghost-property-others`・`balloon-markers` は、先に着地していることを着手の条件にする。ほかは、どの順で着地しても働くように書いた。後の側がすることは次のとおり。
+`currentghost-property-others`・`balloon-markers` は、先に着地していることを着手の条件にする。ほかは、どの順で着地しても働くように書いた。後の側がすることは次のとおり。
 
 | spec | 分け合う所 | 後に着地する側がすること |
 |---|---|---|

@@ -87,15 +87,11 @@
 5. スリープの間に時刻が過ぎた予約を、復帰したときに起こすか。
 6. 外部から来た台本の予約を受けるか。
 
-## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- 前提の変化: `mcp-shiori-query` が `kanade/msg.rs`・`actor.rs`・`lib.rs` を変えたが、`ScriptRaise` の型と腕、殻が 1 通を処理し終えるまで待つ作りは同じ。設計はそのまま使える。影響の段の表には 4 つのタグの行がもう在る（段は低）。
-- 数を固定するテスト: 受け口 13 → 14・起動の列 15 → 16・席の消し方（`areka-session` の分）12 → 13 は設計のとおり。`AREKA_PRODUCERS` は 66 → 68 になる（設計のとおり）。
-- 今の行数: `kanade/actor.rs` 964・`kanade/msg.rs` 759・`runtime/lib.rs` 812・`runtime/consumer_ledger.rs` 464・`session/runtime_boot.rs` 263・`session/ghost_session_runtime.rs` 257・`session/ghost_switch_boot.rs` 475。どれも足した後で 1,000 行に収まる。
-- `composite-shell` から取り込む物: `runtime/lib.rs`（モジュールの宣言の並び・`RuntimeInputs` の欄 `roots`）と `session/runtime_boot.rs`・`runtime_boot_tests.rs`（同じ欄）。受け口の列は変わらないので、設計は変えなくてよい。
+- 前提の変化: 設計は 12-30 の `main` と `crate-tangle-interface` の着地に合わせて直してある。数を固定するテストの今の値（受け口 13・起動の列 15・席の消し方 12・`AREKA_PRODUCERS` 66）も設計のとおり。
+- 順の約束: 降ろす理由の型 `Restart` と `take_down` の引数は `file-watch-directives` と分け合う。この spec が先に着地して作る。
 - パラレルの流れの中では、4 つのタグは読み捨てになる（時間なしの `raise` も同じ）。足す仕事は無い。
-- 触るファイル: 設計の File Structure Plan のとおり。`crates/dola/src/cue/command.rs` は読むだけ。`Cargo.lock`・`main.rs`・`events_allowed.rs` には触らない。
-- 先に要るもの: 無し。最初のタスクで SSP を測る。
-- 同じウェーブに置かない相手: `minute-hour-events`・`shiori-error-level-keep-value`・`shell-tooltip`・`click-wait-tag`・`dressup-change-events`（どれも `msg.rs` ほか）・`actor-enter` と `text-ruby`（`consumer_ledger.rs`）。
-- 規模: 12 タスク。分割はしない。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
-- 古くなった記述: 設計の `doc/ssp-mcp/areka-tools.md:177` の例は、今は 214 行目に在る。
+- 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。`consumer_ledger_agreement_tests.rs` と `zorder_wiring_tests.rs` は移った先で直す。`Cargo.lock`・`main.rs`・`events_allowed.rs` には触らない。
+- 先に要るもの: 無し。最初のタスクで SSP を測る（測る間もほかのタスクは進めてよい）。
+- 規模: 22 タスク。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

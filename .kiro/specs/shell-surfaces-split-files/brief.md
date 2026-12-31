@@ -87,3 +87,13 @@
 - この spec の `design.md` は、キーフレームの継ぎ目を「後勝ちは `parse_files` が流す順に従う」「新しい転記の列は `ShellText` に足す」とだけ書いている。行を見分けるためのファイルの番号は書かれていないので、実装の前に足す。
 - 今の行数: `shell_target.rs` 990。
 - 出どころ: `completed/keyframe-definition/design.md`「Revalidation Triggers」・「fold」、`completed/keyframe-definition/requirements.md`「決めたこと」11。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 設計は `composite-shell`・`shell-tooltip`・`keyframe-definition` の着地より前の形で書かれている。要る物は全部 `main` に在るので、待つ相手は無い。実装の前に、設計とタスクを今のコードで書き直す。要件は、下の決めが増える分だけ直す。
+- 書き直しで足す物: `KeyframeRow` のファイルの番号と使う 5 か所（上の申し送り）、借りる相手の `surfaces***.txt` を読む道（`shell_weave_read.rs`）、`LentText` の添字の合わせ方、tooltipブレスの読む順。
+- 見つけた穴: `animation-sort` の値は `crates/areka-emo-compose/src/lenders.rs` の `LenderFacts::animation_sort` にも在る。`ShapeIssue::UnknownAnimationSort` は `shell_target_issue_log.rs`・`shell_weave_log.rs`・`shell_weave_override_log.rs` も見分けに使うので、外すときに 3 つとも直す。
+- 触るファイル: 設計の一覧に、`lenders.rs`・`keyframe/{fold,applied}.rs`・`shell/keyframe_lines.rs`・`shell_target_issue_log.rs`・`shell_weave{,_read,_copy,_log,_override_log,_tables}.rs` が加わる。`shell/decode.rs` は 961 行、`shell_target.rs` は 990 行。移すテストの 4 つの木には触らない。
+- 規模: 今の計画は 12 タスク。書き直すと増える。
+- 先に要るもの: 無し。最初の SSP の測りの結果しだいで、止めて開発者に報告する。
+- 優先度の区分: C。

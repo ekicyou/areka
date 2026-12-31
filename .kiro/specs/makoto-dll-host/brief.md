@@ -117,12 +117,10 @@ x64 in-proc（SHIORI4。2026-10-23 に COM の `IShiori` から C ABI の `ekicy
 
 - 同じプロセスで SHIORI を動かす道（`ShioriWiring::InProc`）は消え、SHIORI の実体はどの版でも別プロセスの helper になった。本文の「x64 in-proc（SHIORI4…）」は「x64 の SHIORI4（C ABI・helper の道）」と読み替える。MAKOTO の DLL も helper の道に並ぶ。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- 前提の変化: 中身の前提（`translate-pipeline`・`charset-canon`・`shiori-loadu`）は全部着地済み。差し込む口は `crates/areka-kanade/src/translate.rs` の `MakotoChain`（kanade のスレッドで同期に呼ばれ、期限つきで返す責任を持つ）、本番の結線は `crates/areka-ghost/src/runtime.rs` の `makoto: TranslateSeams::passthrough().makoto` の 1 行のまま。ゴーストは 2 体以上が同時に動くので、鎖と helper はゴーストごとに持つ。
-- 触るファイル: descript の読みは `crates/areka-parsers/src/package/{model.rs（145）, resolve_shell.rs（231・ゴースト）, resolve_bind.rs（シェル）}`・新規 `crates/areka-shiori-client/src/makoto.rs`（`charset.rs` を呼ぶ）と `lib.rs`・新規 `crates/areka-shiori-makoto-testdll/`（置き場ごとの印は `areka-shiori-testdll` に倣う）・`crates/areka-ghost/src/runtime.rs`（891）と新規 `makoto_wiring.rs`・`crates/areka-session/src/boot_config.rs`（811）・`tools/test-all.ps1` の「build i686 artifacts」の段・`Cargo.lock`・COMPAT §5／§8・台帳 `assets.toml`。`shiori3.rs`・`client.rs` と根の `Cargo.toml` には触らない。
-- 気を付けること: SHIORI の道は load の後に版を問い合わせる（`shiori_wiring.rs` の `probe_version`）。MAKOTO の helper ではこの問い合わせを通さない。
-- 規模: L。
-- 先に要るもの: なし。新しいクレートで `Cargo.lock` が動く＝依存を足す spec は 1 ウェーブに 1 本。
-- 優先度の区分: C。要件定義のモデル: Opus（helper の起こし方・期限・降ろし方は SHIORI、見出しの読みは SHIORI/2.x の先例に乗る。原典の書式は「原典の追記」に写してある）。
-- 古くなった記述: `package/resolve.rs`・`crates/areka/src/boot_config.rs`・`crates/areka/src/emo2_boot/` は無くなった。Desired Outcome の 6（付け外しの命令）は `makoto-reload-directives` の範囲。Current State の行番号と「helper は DLL 1 本の `main.rs`」の記述は古い（今は `crates/areka-shiori-host/src/{window.rs, engine.rs, shiori_proxy.rs}`）。
+- **行数の余裕が無い**: `crates/areka-ghost/src/runtime.rs` は 940 行で、設計の見込みの 60 行を足すと上限の 1,000 行に達する。`tasks.md` の許す「隣のファイルへ移す」を最初から行う。移す先は、`makoto-reload-directives` が最初に作る `runtime_shutdown.rs` と同じ切り方にすると、二度移さずに済む。
+- **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **気を付けること**: SHIORI の道は load の後に版を問い合わせる（`shiori_wiring.rs` の `probe_version`）。MAKOTO の helper ではこの問い合わせを通さない。
+- **先に要るもの**: 無し。ワークスペースに新しいクレートを 1 つ足すので、`Cargo.lock` が変わる（外部の依存は増えない）。`makoto-reload-directives` がこの spec の実装を待つ。
+- **規模**: 27 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

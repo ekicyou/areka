@@ -100,3 +100,11 @@
 - `consumer_ledger_test_support.rs` に `execute,filewatch` の見本を足すと、`crates/areka/src/runtime_tests/script_impact_tests.rs` の `low_tags_reach_every_recording_sink_and_add_no_record` と `each_install_and_update_tag_is_sent_and_leaves_one_impact_record` が赤になる（インストール・更新・説明書の 3 つの受け口だけを登録して、記録の数と、中と高の見本の数（開く系を除く）を数えるため）。`FileWatchCueSink` の登録を足すか、この見本を対象から外す。
 - 断ったときは影響の記録を残さない。`\![cancel,filewatch]` は低なので、記録は要らない。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `script-impact-tiers` は着地済みで、設計は直してある。`crate-tangle-interface` の着地で `install/desk.rs` は 857 行になったが、足す 4 行は収まる。送出の檻の 2 つの関数は `kanade/actor.rs`（968）の 763 行目から先に在る。
+- 順の約束: 降ろす理由の型 `Restart` と `take_down` の引数は `timer-raise-directives` が作る。その着地の後に実装し、2 つ目を作らない。
+- 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。新しい `file_watch_session_tests.rs` も移った先に置く。`Cargo.lock` が変わる（クレート `areka-file-watch` の行だけ）。`nicxlive-rs` も変えるので、後から入る側が作り直す。
+- 数を固定するテスト: `timer-raise-directives` の後では、受け口は 14 → 15・起動の列は 16 → 17 になる。
+- 規模: 40 タスク。先に要るもの: 上の順だけ。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

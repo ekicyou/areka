@@ -75,20 +75,6 @@
 - **なぜこの spec へ**: 触る場所が同じ＝選択肢の読み（`crates/areka-parsers/src/sakura/lexer.rs` の `legacy_q_title_end`・`legacy_q_star` と `decode.rs` の旧形の見分け）と、選択待ちの区切り（`crates/areka-sakura/src/compile.rs` の `\q` の合図を数える条件・`drive.rs` の選択肢の ID の一覧）。旧形を `\q[タイトル,ID]` と同じ合図へ写せば、下流は区別しなくてよい見込み。
 - **規模**: +2〜3 タスク（読みの写し・旧形の通し番号の扱い・テスト）。旧形の通し番号（`\q0`・`\q1`）が並びや ID の扱いに効くかは、要件の段で ukadoc を引き、読めない点は SSP の MCP で測る（打つ前に許し）。
 
-## 2026-12-24 棚卸61の再測定（main 00a33be94）
-
-- **前提の変化（`parallel-visual-script` の着地）**: `design.md` の「ほかの spec との合わせ方」は、同 spec に設計が無い前提で書かれている。実装の前に、次の 4 点を設計へ足す。
-  1. `crates/areka-sakura/src/parallel.rs` の `read_in_flow` と `tag_name` は、`Instruction` の全部の種類を書き並べた `match` である。`RangeChoice`・`RangeChoiceEnd` の腕が要る。パラレルの流れの中では、`\q`・`\_a` と同じく読み捨てる。
-  2. 対の判定は、アンカーと同じく、読み捨てた命令を除いた列（`compile.rs` と `check_script_judge.rs` の `effective`）に当てる。`append.rs` も `read_all` を通る。
-  3. `crates/areka-emo-text/src/state_reroute.rs`（新しい・149 行）が、まだ現れていない字を別の場所へ移すときに、範囲と `anchor_open` も移す。`OpenSpans` に替えるなら、ここも直し、開いたままの `\__q` を移すテストを足す。
-  4. strict の点の数は増えている。設計の「今の 16 から 4 増える」は数え直す。
-- **行数**: `compile.rs` は 848（設計は 667）で、この spec の後は約 940 になる見込み。`state.rs` 806・`state_append.rs` 178・`state_decoration.rs` 770・`spine.rs` 873。
-- **規模**: 20 タスク。**先に要るもの**: 無い。`Cargo.lock`・`dist/README.txt` には触れない。emo-text に新しいソースは足さない。
-- **同じウェーブに置かない相手**: `backlog-canon-store`（`decode.rs`・`compile.rs`）・`emo-text-color-glyph-reuse`（emo-text の `actor.rs`）。
-- **開発者の許し**: SSP の測りと最後の実機の確かめで、本物のマウスを動かす。
-- **優先度の区分**: A。
-- **引き継ぐ申し送り**: dola は crates.io に公開している。`CueCommand` に種類を足すなら、公開 API の追加として次のリリースへ 1 項目申し送る。
-
 ## 申し送り（`text-combine-upright` より・2026-12-24）
 
 - 後に着地する側が、範囲の選択肢の中に `\![text,combine-upright,12]` を置いたテストを足す。1 字分の正方形の全部が押せることと、題と引数に `12` が入ることを見る。コードの変更は要らない。
@@ -103,3 +89,17 @@
 
 - `script-impact-tiers` が先に着地していたら、増えた命令を `impact_of` に足す（鍵 `__q`）。足さないとコンパイルが止まる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **前提の変化**（着地した spec に合わせて、実装の前に設計へ足す）:
+  1. 命令の種類を全部並べた `match` は `crates/areka-sakura/src/parallel.rs` の `read_in_flow`・`tag_name` と `break_position.rs` の `glyphs_of` にも在る。`RangeChoice`・`RangeChoiceEnd` の腕を足す。パラレルの流れの中では `\q`・`\_a` と同じく読み捨て、中断位置の字の数は 0 とする。
+  2. 対の判定は、読み捨てた命令を除いた列（`compile.rs` と `check_script_judge.rs` の `effective`）に当てる。`append.rs` も `read_all` を通る。
+  3. `crates/areka-emo-text/src/state_reroute.rs` は、範囲と `anchor_open` を別の場所へ移す。`OpenSpans` に替えるなら、ここも直し、開いたままの `\__q` を移すテストを足す。
+  4. strict の点の数は、設計の 16 から増えている。数え直す。
+- **見つけた穴（行数）**: `crates/areka-sakura/src/compile.rs` は 922 行で、設計の増分 93 行を足すと上限の 1,000 行を越える。`talk-flow-tags` の設計が決めた切り出し（選択待ちの時間の読みを `choice_timeout.rs` へ移す）を先に行うか、範囲の腕を子のファイルに置く。
+- **触るファイル**: 設計の表に、上の `parallel.rs`・`break_position.rs`・`state_reroute.rs` と `crates/areka-runtime/src/impact_table.rs` を足す。`crates/areka/src/runtime_tests/` にテストを足すので、`crate-tangle-tests-home` の着地の後に、移った先へ置く。
+- **規模**: 20 タスク。**先に要るもの**: `choice-marker-styling` の着地だけ。emo-text に新しいソースは足さない。`Cargo.lock` に触れない。
+- **開発者の許し**: SSP の測りと実機の確かめで、本物のマウスを動かす。
+- **優先度の区分**: A。
+- **引き継ぐ申し送り**: dola は crates.io に公開している。`CueCommand` に種類を足すなら、公開 API の追加として次のリリースへ 1 項目申し送る。

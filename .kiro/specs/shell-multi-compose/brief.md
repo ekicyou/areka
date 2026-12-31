@@ -115,3 +115,12 @@
 - 相手のシェルを探す所は `areka-ghost/src/catalog_lender.rs` の `find_lender`。読み込みからは `ShellLocator`（本物は `areka-runtime/src/shell_locator.rs`）を通して呼ぶ。別に作らずに使う。
 - 借りたサーフェスには、読み込みのたびに 1,000,000,000 からの番号を割り当てる。番号を控えて持ち越す所は、`areka-emo-compose/src/surface_renumber.rs` の `SurfaceRenumber` を通す。
 - 出どころ: `composite-shell/design.md`「変えるファイル」・「取り込み（`shell_weave*.rs`）」、作者向けの文書 `doc/composite-shell.md`。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 描画の層・`element-animation-easing`・`extra-character-windows`・`actor-enter`・`composite-shell` は着地した。`ghost-material-metadata` は設計まで `main` に在る（借りる前に通す判定 `borrow`・`set_borrowed_shells` をこの spec がつなぐ）。文書は、ほかの spec の実装を待たずに書ける。
+- `backlog-marks-rollback/design.md` の「`shell-multi-compose` への申し送り」を設計で読む。ウィンドウモードを出る時の `BacklogStore::unmark` は、台本のスレッドで命令に着いた時に呼ぶ。
+- `provisional-design.md` は作り直しの前の物で、確かめた事実の控えとして読む。`provisional-design-validation.md` の重大な問題 7 つは、今の決めでも残るかを 1 つずつ見る。
+- pasta の取り決めの版 2（並びの命令を `\![actor,…]` に揃える）が出ているかを、要件の最初に確かめる。
+- 規模: 48〜70 タスク。分割の案（提案）: 舞台の窓と座標、並びとアクターの値、転換、マウスの知らせ、出し直しと残る命令。それぞれ単独で動きを確かめられる。
+- 先に要るもの: `ghost-material-metadata` の着地（役者のシェルを借りる分の実装の前）。優先度の区分: A。要件定義のモデル: Fable（スコープの番号の読み替えを配る直前の 1 か所に置く骨組みと、1 つの窓に何体分ものシェルを描く新しい窓の種類に、先例が無い）。

@@ -67,16 +67,6 @@
 - 直し方の候補: この spec が作る読み手の記録で知らせるか、`shape_issues` に 1 行足すか。後者は合成のクレート（`crates/areka-emo-compose/`）を触る＝要件の段で決める。規模は 1 タスク増える見込み（9〜13 → 10〜14）。
 - `shell/decode.rs` を触る相手（`seriko-pattern-calls`・`shell-mouse-cursor`・新しく起票した `ghost-alias-file`）とは同じウェーブに置かない。
 
-## 2026-12-08 棚卸52の再測定（main 899249f7）
-- **前提の変化**: `surfaces.txt` の半分は済んでいる。`audit-parsers-sakura` で読みの入口 `parse_all`（`crates/areka-parsers/src/shell/parse.rs` 39 行目）が、閉じていないブレス・はぐれた括弧（行番号つき）・読めない数・collisionex と element定義の崩れを `ShellText::issues`（`ShellIssue`）として値で返し、載せる側の `crates/areka-emo-present/src/shell_target.rs` 452 行目が `error!`／`warn!` に出している。バルーンの descript も、鍵が在って数として読めない値を `BalloonModel::key_issues()`（`balloon/model.rs` 286 行目）で返し、`balloon_definitions.rs` が集める。＝議題 ⑴ は「値で返す」で先例が 2 つになった。残るのは、`parse_kv`（`kv/parse.rs` 58 行・35 行目）が飛ばす行と上書きされた行（行番号つき）、areka が読まなかったキー（ゴースト・シェル・バルーンの descript と `surfaces.txt` の知らない語）、`collision-sort` の知らない値（`decode_sort_key` 662 行目・`SortOrder::Other` 669 行目）。
-- **触るファイル**: `crates/areka-parsers/src/{kv/parse.rs 58, shell/decode.rs 800, shell/model.rs 514, shell/parse.rs 87, balloon/parse.rs 251, balloon/model.rs 794}` と兄弟のテスト・記録を出す所（`crates/areka-emo-present/src/shell_target.rs` 986＝上限の近く・足すなら兄弟へ、`balloon_definitions.rs` 195、ゴーストの descript は `crates/areka-ghost/src/{catalog.rs 538, runtime.rs 885}`）・`shape_issues` を選べば `crates/areka-emo-compose/src/plan_issues.rs`（93）。どれも `windows` クレートを使わず、`idle-talk-growth` の直しの候補とも重ならない。テストは `windows` を使う `shell_target_test_support.rs` を直さずに使う形にする。
-- **規模**: 7〜11（10〜14 から、済んだ `surfaces.txt` の崩れとバルーンの数の誤りの分を引いた）。
-- **先に要るもの**: 働きの上では無い（先頭）。同じウェーブに置けない相手: `shell/decode.rs`・`model.rs` を触る `seriko-legacy-pattern-format`・`seriko-script-triggers`・`shell-hover-animation`・`surfaces-basepos`・`shell-surfaces-split-files`・`element-animation-easing`（段 3）・`seriko-interval-combinations`（数値つきの組み合わせを採るとき）、`balloon/parse.rs` を触る `balloon-communicatebox`・`balloon-markers`・`anchor-style-canon`・`emo-text-canon-residue`・`ukadoc-catalog-refresh`。静かな机・人の待ちは要らない。
-- **議題**（今も開いている）: ⑵ 読まなかったキーの数え方（入れ物か、読むキーの一覧 1 つか・descript とバルーンの descript は分けて扱う）。⑶ 記録の上限と水準（`get_log` で見える水準・実在のゴーストは読まないキーを数百行持つ）。⑷ 設定を検査する MCP のツールがまだ要るか（本 spec の後で開発者に聞く）。
-- **優先度の区分**: C のまま（覚え書きからの起票）。**要件定義のモデル**: Opus のまま。**分割の案**: 切らない。
-- **見つけた穴・古くなった記述**: 本文 Current State の「`shell::parse` は常に `Shell` を返し、崩れを黙って捨てる」「バルーンは何も報告しない」は古い（上のとおり）。本文の行数（43・28・576・252）も古い。Upstream の「`mcp-reload`（未完了）」と Adjacent の `seriko-trigger-intervals`・`anchor-tag-canon` は着地済み。`animation*.name` の行は `seriko-script-triggers` が読むまで「読まなかった行」として記録に出る＝記録の期待に入れておく。
-- **v0.2.0 の間の割り込み**: 可（`windows` を使うファイル・`Cargo.toml` に触れず、`idle-talk-growth` の候補とも重ならない）。
-
 ## 申し送り（`zorder-front-back` より・2026-12-24）
 
 - `seriko.zorder`・`seriko.sticky-window` は、ゴーストの `descript.txt` にも書ける。後に着地した側が、2 つを「ゴースト・シェル」の組に登録し、`shell_or_ghost` の引数の型を合わせる。登録を忘れると、正しいゴーストに警告が出る。
@@ -100,3 +90,13 @@
 - `Token::Brace` の `raw` は無くなる。行の原文と番号は、全部のブレスで `lex_with_lines` の `BraceLines` だけが持ち、tooltipブレスの転記もそこから読む。
 - 設計の「`raw` はそのまま使う」（`shell-tooltip` との重なりの行）を、実装を始めるときの /kiro-validate-design で直す。`lex_with_lines` と `BraceLines` の形は変わらない。
 - 出どころ: `completed/keyframe-definition/design.md`「lexer」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 設計の「ほかの spec との順」のうち、`composite-shell`・`shell-tooltip`・`keyframe-definition` は着地した。`choice-marker-styling` も実装の前に着地する。4 本とも「相手が先のとき」の列の作業をする。
+- 登録に足すキー: 頭の `keyframe`、`animation*.keyframe`、`animation*.name`、`%.tooltips`、頭の無い `surface.alias`、`cursor.notselect.*` の 10 個。
+- 見つけた穴: 借りる相手のシェルの `descript.txt` は、`crates/areka-emo-present/src/shell_weave_read.rs` が `parse_kv` と `author_dpi` で読む。設計の「変えるファイル」に無いので足す。
+- 触るファイル: 読み手は設計のとおりと上の 1 本。直すテストは、設計の数え方の 61 より多い。移すテストの 4 つの木では、本体の `runtime_tests/` の `assets_tests.rs`・`frame/{switch_finish,switch}_tests.rs` に触る。
+- 規模: 28 タスク。シェルの読み手・配置・バルーンの読み手を広く触る。シェルの読み手を触るほかの spec を全部先に着地させ、最後に実装する。
+- 先に要るもの: 働きの上では無し。
+- 優先度の区分: C。

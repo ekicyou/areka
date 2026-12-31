@@ -63,7 +63,7 @@ def table_specs(sec, wave):
     """Specs of the wave's row ("| **C1**… | ① `name`… |") in the wave table."""
     for l in sec:
         if l.startswith(f"| **{wave}**"):
-            return re.findall(r"[①-⑳] `([a-zA-Z0-9-]+)`", l.split(" | ")[1])
+            return re.findall(r"[①-⑳㉑-㉟] `([a-zA-Z0-9-]+)`", l.split(" | ")[1])
     return []
 
 

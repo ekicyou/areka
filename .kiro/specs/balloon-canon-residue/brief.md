@@ -123,21 +123,18 @@
 - **この spec で満たすこと**: 項目 2 の「どちらの側に出るかで偶数・奇数を自動で選ぶ」に、台本が奇数の ID を書いたときも同じ対（`ID & !1` と `ID | 1`）の中から置いた側の絵を選ぶ、を含める。どっとさくらのメニューを決定論のテストと実機の確かめの検体に足す。
 - **優先度**: 区分 B（実機で見える崩れ・持ち主はこの spec）。v0.1.0 の版の門には入れない（ぱすたは `\b[1]` を使わない）。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: 今の範囲は項目 2（面の偶数・奇数を、バルーンの出る側で選ぶ）・3（`defaultsurface`）・5（`balloonc*` の相方側）・6（多面の検体）だけ。項目 1 は `balloon-markers`、4 は完了 `mcp-reload`、7・8・10 は完了 `balloon-lifecycle-events`、9 は `talk-fast-forward`、11・12・14・15 は `emo-text-canon-residue` へ移った。項目 2 を先に作る。
-- **項目 2 の決まり**: SSP の動きは測り済み（上の 2026-11-01 の節）＝実機の測りを待たずに設計できる。`\b[名前]` の箱には面が無いので当てない。残る議題は、位置の決まった後に側が変わったとき（ドラッグ・`\![set,balloonalign]`・頭上と足元）に選び直すか。
-- **項目 3 の鍵**: ukadoc では、シェルの descript.txt の `balloon.defaultsurface`（全員に共通）と `sakura.`・`kero.`・`char*.` の付いた鍵で、ゴーストの descript.txt にも書ける。シェルの側が勝ち、人ごとの鍵が共通の鍵に勝つ。既定は 0。areka は今も読まない。
-- **項目 5 の使い手が無い**: `balloon-communicatebox` は入力の部品を windows-reactor で描く決めになった。`balloonc*` の絵を使う予定が残っているかを要件で開発者に聞き、無ければ範囲から外す。
-- **触るファイル**: `crates/areka-emo-present/src/balloon.rs`（850）・`crates/areka-runtime/src/frame/attach.rs`（577・`surface_id: 0` の直書きは 501 行目）・`crates/areka-placement/src/{config,resolver}.rs`（727・712）・`crates/areka-seriko/src/actor.rs`（791・`CueCommand::BalloonSurface` の腕は 568 行目）・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/compat-architecture.md` §8・多面の検体（新規）。
-- **規模**: 10〜14 タスク（項目 5 を外せば 9〜12）。
-- **先に要るもの**: 働きの上では無し。`balloon-markers`・`talk-fast-forward` とは系列の表 `SeriesFamily`、`balloon-font-file` とは `frame/attach.rs`、`seriko-script-triggers` とは seriko の `actor.rs` が重なる。
-- **優先度の区分**: 項目 2 は B（実機で見える崩れ）、ほかは C。
-- **要件定義のモデル**: Opus。
-- **古くなった記述**: 本文の Scope・Desired Outcome・Constraints（「M1 では着手しない」）と、`crates/areka/src/emo2_boot/`・`crates/areka/src/placement/` のパス。
-
 ## 申し送り（`balloon-offset-rescale-fix` より・2026-12-24）
 
 - `settle_balloon_extent` で直すこと: 台本の値が無い左のバルーンは、初めて表示された面の大きさが違っても、前の大きさの標準に残る。左で幅 300 のつもりで解いた後に幅 340 の面が出ると、−340 ではなく −300 のままになる。
 - 左右を選び直すかの論点に足すこと: 左右が自動のバルーンの側は、ほかのキャラクターの幅でも決まる（キャラクターの並ぶ位置が動くため）。ほかのキャラクターの面の幅が替わって、自分の中心が画面の中央を越えても、バルーンは前の側に残る。拡大率の処理を待つ間に操作を預けた場合だけは、最後の幅で決め直した側（例: 750 と −450）になる。選び直すかを決めるときに、この場面も答えに含める。
 - `install_balloon` の引数は `(world, running, placement, settled, route)` である。標準を解く拡大率は `layout_dpi`（反映ずみの拡大率）で読む。
 - 窓の大きさを書く口を足すときは `note_late_extent` を呼ぶ。拡大率の処理を待つ間に標準を解く入口を足すときは、`completed/balloon-offset-rescale-fix/design.md` の「待ちの間に標準を解く所」の表へ足し、`WaitingBalloonOps` に預ける。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **前提の変化**: 設計は `balloon-offset-rescale-fix` の着地の前に書いた。`BalloonDirection`（`crates/areka-parsers/src/balloon/face_pair.rs`）、`placed_direction`（`crates/areka-placement/src/resolver.rs`）、側の控え `BalloonSettled`（`balloon_settled.rs`）は、もう在る。新しく作らずに使う。
+- **決め直すこと**: 設計の窓の控え `BalloonSideRule` は、今の `BalloonSettled` と同じ「どの側に置いたか」を持つ。1 つにまとめるか、役目を分けるかを決める。
+- **古くなった記述**: `design.md` の 132・133・135・137・140・208 行目の `reinstall_balloon` は無くなった。`layout_dpi`・`WaitingBalloonOps`・`note_late_extent` は設計に出てこない（使い方は上の申し送り）。
+- **先に要るもの**: 無し。設計の直しは今できる。`balloon-directional-offset-keys` とは `areka-placement` の多くのファイルが重なるので、続けて実装する。
+- **重なる相手**: `element-keyframe-motion` とは `crates/areka-runtime/src/{lib,frame}.rs` と `frame/{wiring,drain_resnap,scale_text}.rs`。`drain_resnap.rs`（976 行）は、向こうの着地で 885 行に減る。
+- **規模**: 27 タスク。**優先度の区分**: 項目 2 は B（実機で見える崩れ・SSP の動きは測り済み）、ほかは C。**要件定義のモデル**: 不要（タスクまで承認済み）。

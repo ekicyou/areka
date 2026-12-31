@@ -83,3 +83,12 @@
 3. 15 秒を待っている間に、利用者が選択肢の選択中・ドラッグ中・メニューを開いているとき、送るか待つか。
 4. `OnSurfaceChange`（サーフェスが変わったときのイベント・台帳は担当なし）を一緒に入れるか。推奨は入れない（契機が別で、使う検体も見ていない）。
 5. 交代モードで隠れているゴーストに送るか。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 設計とタスクは `crate-tangle-interface` の着地に合わせて直してある。`minute-hour-events` を待つ理由（`events.rs` の行数）は無くなった。どちらが先でもよい。
+- 設計で直す所: 新しいテスト `ghost_swap/board_restricted_tests.rs` は `areka-session` の下に書いてあるが、`board.rs` は `crates/areka-interface/src/swap_board/` に在る。テストもそこへ置く。
+- 今の行数: `kanade/actor.rs` 968・`events.rs` 815・`areka-emo-text/src/actor.rs` 952（設計は 888）・`frame/wiring.rs` 475・`balloon_visibility_phase.rs` 974。どれも足した後で 1,000 行に収まる。
+- 今の版の spec と重なる所: `element-keyframe-motion` と `frame.rs`・`frame/wiring.rs`、`text-reveal-keyframe` と `areka-emo-text/src/actor.rs`。後から入る側が合わせる。
+- 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。新しい `frame_stage_facts_e2e_tests.rs` も移った先に置く。`Cargo.lock` には触らない。
+- 規模: 37 タスク。先に要るもの: 無し。SSP の測りが 2 回ある。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

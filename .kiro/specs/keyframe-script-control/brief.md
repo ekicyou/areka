@@ -65,17 +65,17 @@
 2. `\s[-1]` で隠したキャラクターに当てた `--wait`（推し: 時計は進むので、そのまま終わりまで待つ）。
 3. パラレルの台本（`parallel-visual-script`）から当てた動きの印（どの流れが始めたか）。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- 前提の変化: 長さの先に決まらない処理を待つ区切りは、`window-timed-directives` が作った。`crates/dola/src/cue/command.rs` の `BarrierKind::WaitForRelease` で台本を止め、`CuePlayer::resolve_release` で解く。`--event=` つきの `\![move]` が使っている（`crates/areka-sakura/src/{timed, compile, drive}.rs`）。`--wait` はこれに乗せ、新しい区切りを作らない。区切りに着く前に届いた解きも 1 つ覚えるので、すぐ終わる動きでも止まらない。
-- 長さの決まる `--wait`（`\![transition,…]` の `--time`）は、`TimedTiming::script_wait` のように、台本の組み立てのときに長さを足す形が前例。
-- 台本が始めた変化を終わりの値へ飛ばす前例も在る（`crates/areka-runtime/src/frame/timed_window.rs` の `conclude_talk`。始めたトークの番号で見分ける）。「始めた台本の印」はこれに倣う。
-- 触るファイル: `crates/areka-runtime/src/{consumer_ledger.rs 462, frame.rs}` と受け手の新しいファイル・`crates/areka-sakura/src/{timed, compile, drive}.rs`。
-- 先に要るもの: `element-keyframe-motion` の設計（動きの台帳）・`keyframe-definition` の設計（値とオプションの読み手）。着手中の `parallel-visual-script` が台本の再生と待ちを何本もの流れに分けるので、その設計が main に入ってから待ちの所を設計する。
-- 規模: 23〜29 タスク（`--wait` が軽くなった分、下の端に寄る）。優先度の区分: A。要件定義のモデル: Opus（待ちも飛ばしも前例に乗る）。
-- 古くなった記述: Current State の「`--wait` の前例が無い」「待ちの区切りは 2 種類」「`conclude_tagged` は areka の使い手が 0」、Approach の「新しい区切りとして作る」、行の番号。
-
 ## 申し送り（`keyframe-definition` より・2026-12-30）
 
 - 合成シェルでは、名前の表がシェルごとに 1 つ在る（`ShellKeyframes::table`＝自前・`table_of`＝書いたシェル）。借りたサーフェスに台本から当てる名前をどちらの表で引くかを、要件で決める。
 - 出どころ: `completed/keyframe-definition/design.md`「fold」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `keyframe-definition` と `parallel-visual-script` は着地した。`element-keyframe-motion` は設計とタスクまで `main` に在る（台帳は `areka-emo-compose/src/motion/ledger.rs`・相は `areka-runtime/src/frame/keyframe_motion.rs`）。要件と設計は、同 spec のコードを待たずに書ける。実装は同 spec の着地の後。
+- `--wait` は在る仕組みに乗せる: `crates/dola/src/cue/command.rs` の `BarrierKind::WaitForRelease` で台本を止め、`CuePlayer::resolve_release` で解く。区切りに着く前に届いた解きも 1 つ覚える。長さの決まる `\![transition,…]` の `--wait` は、`TimedTiming::script_wait` のように台本の組み立てで長さを足す形が前例。必ず 1 回だけ解く札 `ReleaseGuard` を `anim-script-control`（設計済み）が作る。先に着地した側の物を使う。
+- 始めた台本の印: `frame/timed_window.rs` の `conclude_talk` が前例。`talk-fast-forward`（設計済み）は、足す変化に `Transition::flow` を持たせ、`ConcludeTarget::covers` で選ぶよう求めている。
+- 余白: `element-keyframe-motion` の見積もりは、シェルの側で当てた動きだけを数える。台本の動きの余白はこの spec が足す。
+- 触るファイル: `motion/` の `issue.rs`・`place.rs`・`margin.rs`・`ledger.rs`、`areka-runtime` の `consumer_ledger.rs`・`frame.rs`・`frame/keyframe_motion.rs` と新しい受け手、`areka-sakura` の `timed.rs`・`compile.rs`・`drive.rs`、受け手の表のテスト（今は本体の `runtime_tests/`。`crate-tangle-tests-home` で動く）。`element-keyframe-image` とは `motion/` と相が重なるので、実装は順に行う。
+- 規模: 23〜29 タスク。タスクの数を理由に `--wait` を切り出さない。優先度の区分: A。要件定義のモデル: Opus。
+- 古くなった記述: Current State の「`--wait` の前例が無い」「待ちの区切りは 2 種類」「`conclude_tagged` は areka の使い手が 0」、Approach の「新しい区切りとして作る」、行の番号。

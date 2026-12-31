@@ -7529,3 +7529,218 @@ Wave C54（見込み）リリース（v0.4.2 の spec は 0 本）
 ### 旧・focus.md の棚卸しの基準実数
 
 - 棚卸しの基準実数（2026-12-28 更新 79・棚卸67・`main` `13ced3d8c` 基準・その前は 2026-12-27 更新 78＝棚卸66・`67bd7f922`）: 完了 **502**（`completed/` 直下の実測エントリ数） / **spec.json 有りの active = 54**（全部、タスク分解まで済んで実装を待つ） / **brief-only = 72**（合わせて 126 本。`.kiro/specs/` 直下の実測で、`roadmap.md` の spec 台帳の 126 本と一致）。open PR 0 本。M1 は 2026-09-11、M2 は 2026-10-02 に完成宣言済み（PR#210）。**公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04・PR#421）・`v0.2.0`（12-09）・`v0.2.1`（12-10）・`v0.3.0`（12-12）・`v0.4.0`（12-25）・`v0.4.1`（12-26）**。**着手の大枠は「版の段」**（今の版は v0.4.2＝MSIX 版とストア公開・残り 0 本）。**クレートの構成の整理 5 本を、今の版と並べて本線の先頭で流す**（正本は「ウェーブ編成」）。**1 ウェーブは最大 6 本。今の版の先頭を先に取り、開発者が解くまで 1 席を windows-reactor の列〔版の行に入れずいつも割り込み〕に充て（メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ）、残りの席には今の版の着地とリリースを遅らせない spec を、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」の順に割り込みとして入れ、1 ウェーブをなるべく 6 本にする**（2026-12-07 開発者・2026-12-09 改め・判定の正本は `/kiro-next` のスキルの「Version gate」）。**同じ版の中の並びは 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者指示・並べ方の手順の正本は `/kiro-next` のスキル）。**棚卸60のウェーブ「仕様1」＝62 本は、クラウドで要件・設計・タスク分解までを進め、文書だけを `main` へ入れる**（2026-12-23 開発者の指示・6 本の上限を当てはめない・続きの仕様2〜仕様6 は 46 本・正本は「ウェーブ編成」）。
+
+## 2026-12-31 棚卸69退避（`roadmap.md` から逐語で移した・main `137efa233`）
+
+### 旧・ウェーブ表の C55 と文書だけの本線
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C55**（実装 3 本を足す・Fable 0・Opus 3） | ① ✅ `keyframe-definition`（v0.4.5・A・27・12-31 着地） ② `choice-marker-styling`（C・17） ③ `nicxlive-rs`（D・45）。✅ `crate-tangle-interface`（12-31 着地）の横に並べた | `/kiro-validate-design <名>` | **`crate-tangle-interface` が触った所**: `crates/{areka,areka-session,areka-input,areka-runtime,areka-interface,areka-ghost}`・`crates/crate-survey/limits.toml`・`doc/crate-survey.md`・未完了の spec の文書。3 本はこの 6 クレートに触れない。<br>① parsers・emo-atlas・emo-compose・emo-present ／ ② emo-text・parsers のバルーンの読み手（emo-text に新しいファイルを足さない） ／ ③ 新しい 2 クレート・`tools/`・CI・公開の段。<br>**約束**: `Cargo.lock`・`Cargo.toml`・`THIRD-PARTY-NOTICES.md`・`structure.md`・`tech.md` の重なりは、後から着地する方が取り込んで作り直す（1 ウェーブに 1 本の席の決まりと、`keyframe-definition` のタスク冒頭の「`Cargo.lock` を変えるほかの spec と同時に進めない」は、この 3 本と interface の間には掛けない） |
+| **文書だけの本線**（クラウド） | 仕様2（23 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C55 とも並べてよい。✅ `crate-tangle-owners`（12-27 着地）が文書を直した 7 本（✅ `composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
+
+### 旧・C55 の開始コマンド
+
+**C55 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C55 残り 2本（割り込み）
+【割り込み】
+Opus
+/kiro-validate-design choice-marker-styling
+/kiro-validate-design nicxlive-rs
+```
+
+### 旧・その先のウェーブ（2026-12-29 の見込み）
+
+見込みなので、次の棚卸で確かめ直す。C56〜C59 は 1 ウェーブ 6 本まで埋める。v0.4.5 は働きの依存が 4 段で、C55〜C58 と、公開の `/release 0.4.5` を見込み、`crate-tangle-src-folders` はその後に流す。仕様2〜仕様6 は文書だけのウェーブで、どのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
+
+仕様3 からは「入る条件」の設計が `main` に入った spec から 1 本ずつ始めてよい（ウェーブの全部がそろうのを待たない）。「の設計」と書いていない行も、相手の設計が `main` に在ればよい。「着地」と書いた行だけは、実装が `main` に入るのを待つ。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C56 | `crate-tangle-tests-home`・`shiori-error-level-keep-value`（残りの席は次の棚卸で、背骨のテストの木に触れないものから選ぶ） | ✅ `crate-tangle-interface`（12-31 着地） | Opus |
+| `/release 0.4.5` の後 | `crate-tangle-src-folders` | `crate-tangle-tests-home` の着地と v0.4.5 の公開 | 済み（Opus） |
+| 仕様2 | `text-ruby` | ✅ `text-typesetting` | Opus |
+| 仕様2 | `text-align-shadow-canon` | ✅ `text-typesetting`（必須ではないが、後の方が書き直しが少ない） | Opus |
+| 仕様2 | `anchor-style-canon` | `choice-marker-styling` | Opus |
+| 仕様2 | `text-reveal-keyframe` | ✅ `keyframe-definition` | Opus |
+| 仕様2 | `anim-script-control` | `seriko-script-triggers` | Opus |
+| 仕様2 | `element-keyframe-motion` | ✅ `keyframe-definition`・`surface-overflow-draw` | Opus |
+| 仕様2 | `desktop-change-events` | `os-state-events` | Opus |
+| 仕様2 | `now-playing-events` | `os-state-events` | Opus |
+| 仕様2 | `makoto-reload-directives` | `makoto-dll-host` | Opus |
+| 仕様2 | `sstp-receive` | ✅ `mcp-shiori-query`（12-27 着地）。要件の段で「受け口」16〜20 と `sstp-receive-methods` 10〜13 に切る | Opus |
+| 仕様2 | `backlog-marks-rollback` | `backlog-canon-store` | Opus |
+| 仕様2 | `tasktray-icon-animation` | `tasktray-ghost-icon` | Opus |
+| 仕様2 | `update-check-options` | `network-update-canon-order` | Opus |
+| 仕様2 | `puppet-d3d11-draw` | `nicxlive-rs` | Opus |
+| 仕様2 | `sakura-time-directives` | ✅ `parallel-visual-script`（12-24 着地） | Opus |
+| 仕様2 | `sakura-embed-directive` | ✅ `parallel-visual-script`（12-24 着地） | Fable |
+| 仕様2 | `talk-fast-forward` | ✅ `parallel-visual-script`（12-24 着地）と `click-wait-tag` | Opus |
+| 仕様2 | `link-context-copy` | ✅ `popup-menu-redesign`（12-23 着地） | Opus |
+| 仕様2 | `start-menu-entry` | ✅ `popup-menu-redesign`（12-23 着地） | Opus |
+| 仕様2 | `tasktray-minimize` | ✅ `popup-menu-redesign`（12-23 着地）と `tasktray-ghost-icon` | Opus |
+| 仕様2 | `sound-canon-tags` | ✅ `flele`（12-23 着地） | Opus |
+| 仕様2 | `flele-music-formats` | ✅ `flele`（12-23 着地） | Opus |
+| 仕様2 | `popup-menu-shell-look` | ✅ `popup-menu-redesign`（12-23 着地） | Opus |
+| 仕様3 | `balloon-link-hover` | `link-context-copy`・✅ `shell-tooltip` | Opus |
+| 仕様3 | `element-keyframe-image` | `element-keyframe-motion` | Opus |
+| 仕様3 | `keyframe-script-control` | `element-keyframe-motion`・✅ `parallel-visual-script`（12-24 着地） | Opus |
+| 仕様3 | `backlog-viewer` | `backlog-marks-rollback`・✅ `reactor-compact-settings` | Opus |
+| 仕様3 | `shell-multi-compose` | ✅ `composite-shell`・✅ `actor-enter`・`ghost-material-metadata`・✅ `parallel-visual-script`（12-24 着地）。要件の段で 5 本ほどに切る（48〜70 タスク） | Fable |
+| 仕様3 | `puppet-blend-full` | `puppet-d3d11-draw` | Opus |
+| 仕様3 | `puppet-shell` | `puppet-d3d11-draw` | Opus |
+| 仕様3 | `sound-fade-directive` | `sound-canon-tags` | Opus |
+| 仕様3 | `voice-lip-sync` | `sound-canon-tags`・✅ `flele`（12-23 着地） | Opus |
+| 仕様3 | `talk-linked-voice` | `sound-canon-tags`・`click-wait-tag`・`backlog-canon-store`・✅ `flele`（12-23 着地） | Opus |
+| 仕様3 | `inputbox-user-input` | ✅ `reactor-compact-settings` | Opus |
+| 仕様3 | `script-consent-window` | ✅ `reactor-compact-settings`・✅ `script-impact-tiers` | Opus |
+| 仕様4 | `balloon-window-keyframe` | `keyframe-script-control`・`surface-overflow-draw` | Opus |
+| 仕様4 | `play-package` | `shell-multi-compose`・`master-folder-resolve`・`ghost-material-metadata` | Opus |
+| 仕様4 | `fullscreen-consent` | `shell-multi-compose` | Opus |
+| 仕様4 | `puppet-hit-id` | `puppet-shell` | Opus |
+| 仕様5 | `play-open-directive` | `play-package` | Opus |
+| 仕様5 | `puppet-keyframe-param` | `puppet-hit-id`・✅ `keyframe-definition`・`element-keyframe-motion` | Opus |
+| 仕様6 | `puppet-sample-shell` | `puppet-keyframe-param` | Opus |
+
+```
+Wave C56（見込み）2本（整理 1本＋割り込み 1本）
+【構造の整理】
+Opus
+/kiro-start crate-tangle-tests-home
+
+【割り込み】
+Opus
+/kiro-validate-design shiori-error-level-keep-value
+```
+
+```
+Wave 仕様2（見込み） 23本（文書だけ・Fable 1・Opus 22）
+【後の版 v0.4.5】
+Opus
+/kiro-start text-reveal-keyframe
+/kiro-start element-keyframe-motion
+
+【後の版 v0.5.0】
+Opus
+/kiro-start backlog-marks-rollback
+/kiro-start sound-canon-tags
+
+【いつか】
+Fable
+/kiro-start sakura-embed-directive
+Opus
+/kiro-start text-align-shadow-canon
+/kiro-start makoto-reload-directives
+/kiro-start sstp-receive
+/kiro-start update-check-options
+/kiro-start puppet-d3d11-draw
+/kiro-start sakura-time-directives
+
+【windows-reactor】
+Opus
+/kiro-start tasktray-icon-animation
+/kiro-start popup-menu-shell-look
+/kiro-start tasktray-minimize
+
+【版に縛らない】
+Opus
+/kiro-start text-ruby
+/kiro-start anchor-style-canon
+/kiro-start anim-script-control
+/kiro-start desktop-change-events
+/kiro-start now-playing-events
+/kiro-start talk-fast-forward
+/kiro-start link-context-copy
+/kiro-start start-menu-entry
+/kiro-start flele-music-formats
+```
+
+```
+Wave 仕様3（見込み） 12本（文書だけ・Fable 1・Opus 11）
+【後の版 v0.4.5】
+Opus
+/kiro-start element-keyframe-image
+/kiro-start keyframe-script-control
+
+【後の版 v0.5.0】
+Fable
+/kiro-start shell-multi-compose
+Opus
+/kiro-start backlog-viewer
+/kiro-start sound-fade-directive
+/kiro-start voice-lip-sync
+/kiro-start talk-linked-voice
+
+【いつか】
+Opus
+/kiro-start puppet-blend-full
+/kiro-start puppet-shell
+
+【windows-reactor】
+Opus
+/kiro-start balloon-link-hover
+/kiro-start inputbox-user-input
+/kiro-start script-consent-window
+```
+
+```
+Wave 仕様4（見込み） 4本（文書だけ・Fable 0・Opus 4）
+【後の版 v0.4.5】
+Opus
+/kiro-start balloon-window-keyframe
+
+【後の版 v0.5.0】
+Opus
+/kiro-start play-package
+/kiro-start fullscreen-consent
+
+【いつか】
+Opus
+/kiro-start puppet-hit-id
+```
+
+```
+Wave 仕様5（見込み） 2本（文書だけ・Fable 0・Opus 2）
+【後の版 v0.5.0】
+Opus
+/kiro-start play-open-directive
+
+【いつか】
+Opus
+/kiro-start puppet-keyframe-param
+```
+
+```
+Wave 仕様6（見込み） 1本（文書だけ・Fable 0・Opus 1）
+【いつか】
+Opus
+/kiro-start puppet-sample-shell
+```
+
+### 旧・クラウドでは進めない spec から外した行
+
+| `crate-tangle-tests-home` | 移すテストの一覧が同じ訳で古くなる。実装の直前に書く |
+
+### 旧・直接修正候補の「直したもの」
+
+> **2026-12-29 棚卸68で直したもの**: 完了した spec の印が付いていなかったテーマの節の 28 行・「1 ファイル 1,000 行」と `main.rs` の行数・ストアの初回の提出の記述・`balloon-link-hover` へ残る実機の確かめ・`product.md` の同梱の説明（ストア版には「窓際のぱすたさん」を入れない）・マニュアルの作者向けの頁（合成シェルの書き方への道を足した）。
+>
+> それより前は history「2026-12-29 棚卸68退避」の旧「直接修正候補」から辿る。
+
+## 棚卸68の裁定（2026-12-29・main `56ceff094`）
+
+> ウェーブ C53 は 6 本とも着地し、v0.4.2 と v0.4.3 を公開した。今の版は v0.4.5（残り 6 本）。
+
+1. **早道で進めた**: 前のウェーブが全部着地し、新しい起票も決めも無いので、前回の見込みを 1 つ進めた。
+2. **測り直した 1 本**: `crate-tangle-interface`。上向きの口は 35（`BodySystems` 16・`SessionHooks` 14・`TooltipPort` 4・`InputHooks` 1）。`TooltipPort` は `shell-tooltip` が足した束。束の名前を設計で名指し、実装を待つ spec が 10 本あるので、その文書の直しも範囲に入れる。
+3. **ウェーブ C55**: `crate-tangle-interface` の横に、同じファイルを触らない 3 本を並べる。文書だけの仕様2 は並べてよい。
+4. **v0.4.5 の公開まで**: v0.4.5 の 4 ウェーブ（C55〜C58）と公開の見込み。`crate-tangle-src-folders` は公開の後。
+5. **申し送り**: 着地した 7 本の残り物は、引き継ぐ先の brief に全部書いてある。持ち主の無かった 2 件（合成シェルのメモリの外れ値・片付けの失敗の 1 行）は覚え書きに足した。
+6. **分割・まとめ・起票**: なし。
+7. **開発者の手が要る物**: ストアの認定の結果の確認と、その後の手順（`doc/store/checklist.md` の 7〜8 章）。
+
+### 旧・focus.md の棚卸しの基準実数
+
+- 棚卸しの基準実数（2026-12-29 更新 80・棚卸68・`main` `56ceff094` 基準・その前は 2026-12-28 更新 79＝棚卸67・`13ced3d8c`）: 完了 **504**（`completed/` 直下の実測エントリ数） / **spec.json 有りの active = 76**（全部、タスク分解まで済んで実装を待つ） / **brief-only = 48**（合わせて 124 本。`.kiro/specs/` 直下の実測で、`roadmap.md` の spec 台帳の 124 本と一致）。open PR 0 本。M1 は 2026-09-11、M2 は 2026-10-02 に完成宣言済み（PR#210）。**公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04・PR#421）・`v0.2.0`（12-09）・`v0.2.1`（12-10）・`v0.3.0`（12-12）・`v0.4.0`（12-25）・`v0.4.1`（12-26）・`v0.4.2`（12-29）・`v0.4.3`（12-29）**。**着手の大枠は「版の段」**（今の版は v0.4.5＝キーフレームの動き・残り 5 本）。**クレートの構成の整理 5 本を、今の版と並べて本線の先頭で流す**（正本は「ウェーブ編成」）。**1 ウェーブは最大 6 本。今の版の先頭を先に取り、開発者が解くまで 1 席を windows-reactor の列〔版の行に入れずいつも割り込み〕に充て（メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ）、残りの席には今の版の着地とリリースを遅らせない spec を、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」の順に割り込みとして入れ、1 ウェーブをなるべく 6 本にする**（2026-12-07 開発者・2026-12-09 改め・判定の正本は `/kiro-next` のスキルの「Version gate」）。**同じ版の中の並びは 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者指示・並べ方の手順の正本は `/kiro-next` のスキル）。**棚卸60のウェーブ「仕様1」＝62 本は、クラウドで要件・設計・タスク分解までを進め、文書だけを `main` へ入れる**（2026-12-23 開発者の指示・6 本の上限を当てはめない・続きの仕様2〜仕様6 は 46 本・正本は「ウェーブ編成」）。
