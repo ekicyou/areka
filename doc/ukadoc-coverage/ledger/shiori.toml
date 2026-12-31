@@ -28,7 +28,7 @@
 # **677 行のうち 484 行に記入済みで、193 行は意図的に空**である。空にしてあるのは、着手の順番を
 # 考える対象にならない 3 つの状態の行——`implemented` 21・`alias` 3・`not-applicable` 169——で、
 # この 3 つを足すと 193 になる。下の群の欄が「**優先度**: `""`」と書いてある 7 つの群（群 1・3・5・
-# 6・9・12・15）がこれに当たる。記入済みの 484 行についてこの索引に書いてあるのは群ごとの既定値で
+# 6・9・12・15。群 12 は調査時点の値）がこれに当たる。記入済みの 484 行についてこの索引に書いてあるのは群ごとの既定値で
 # あり、段階（A〜E）と数値はいずれも**仮置き**である。最終的な順序を決めるのは統合担当の
 # `ukadoc-coverage-roadmap` である。
 #
@@ -459,21 +459,40 @@
 #
 # - **対象**: ステータスコード・`Value`・`ErrorLevel`・`ErrorDescription`。
 # - **件数**: 4
-# - **状態**: `implemented`
+# - **状態**: `ErrorLevel` は `degraded`、ほかの 3 件は `implemented`
 # - **テーマ**: 空（`[]`）
-# - **優先度**: `""`
-# - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `parse_response` と
-#   `parse_status_code`、および `crates/areka-shiori-client/src/client.rs` の `map_get_result`。
+# - **優先度**: `A18`（調査時点は `""`）
+# - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `parse_response`・
+#   `parse_status_code`・`read_header_fields`、および `crates/areka-shiori-client/src/client.rs` の
+#   `keeps_value`・`map_get_result`・`read_notify_status`。
 # - **共通 `note`**:
 #
 #   ```
 #   壊れ方: 該当なし。areka はステータスコードと Value・ErrorLevel・ErrorDescription を読み取って
 #   使っている。
-#   ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
-#   返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
-#   ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
-#   3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
+#   値を使う条件: ErrorLevel が付いていても、204 を除く 200 番台で Value が在れば値を使う（空の Value も
+#   在るとして扱い、レベルは問わない）。
+#   ログ: ErrorLevel が付いていて値を使うときと、ふつうの NOTIFY の応答に ErrorLevel が在るときは
+#   shiori_reply_with_error_level を 1 行残す（初めての中身は warn、同じ接続での 2 度目からは debug）。
+#   GET と他のゴーストからの NOTIFY では、400・500（他のゴーストからの NOTIFY では 400〜599 番）と、
+#   ErrorLevel が付いていて値を使わない応答は SHIORI のエラーとして呼び出し元へ返り、kanade が返事なしに
+#   写して warn（shiori_error_response。OnTranslate では translate_reply）を 1 行残す。ステータス行から
+#   数値が取れない応答と、UTF-8 でない SHIORI4 の応答は読み取り失敗になり、error（他のゴーストからの
+#   NOTIFY では warn）を残す。ふつうの NOTIFY の読めない応答では何も残さない。3.0 の応答の読めない
+#   バイトは代替文字に替えて読み続ける。
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行）と
+#   read_header_fields（ヘッダの分岐）、crates/areka-shiori-client/src/client.rs の keeps_value・
+#   map_get_result・read_notify_status。
+#   ```
+#
+#   `ErrorLevel` の行だけ、1 つ目の段落（壊れ方）を次に替える。
+#
+#   ```
+#   壊れ方: 黙っては壊れない。値は使い、エラーが起きたことも記録に残るが、画面には出さない。
+#   正典との違い: 正典は「ユーザーになにかしらのエラーが起きたことが通知される」とする。areka は画面に
+#   出さず、記録だけに残す。開発者の決め（2026-12-23）「SHIORI の辞書のエラーは、画面には出さず記録だけに
+#   残す」による。先送りではなく、作らない。理由: areka は失敗をゴーストの台詞で伝える方針である。
+#   見て直せるのは主に辞書の作者で、記録で確かめられる。
 #   ```
 #
 # ---
@@ -15700,8 +15719,8 @@ note = """
 並びとして現れてさえいれば拾う。
 既知の限界 2 件: ⑴ 先行するヘッダの値が非 ASCII で、しかも ISO-2022-JP のように後続を ASCII の
 状態へ戻さない符号化になっていると、綴りがそのままのバイトで現れず走査が届かない（ヘッダの
-無い応答と同じ扱いになる）。⑵ 片道のイベント（NOTIFY）の応答は読まずに捨てるので、採用の
-根拠に用いない。
+無い応答と同じ扱いになる）。⑵ ふつうの片道のイベント（NOTIFY）の応答は、ErrorLevel を記録に
+残すほかは使わないので、採用の根拠に用いない。
 ログ: 採用による切替は shiori-charset の charset_switched が詳細で 1 行。解決できない綴りは
 同 target の charset_label_unresolved（同じ綴りの初回だけ警告・以後は詳細。鍵は前後の空白を
 落とし ASCII 小文字化して持つので、大文字小文字の違いで警告が重複しない）。強制中にヘッダが
@@ -15728,17 +15747,26 @@ note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
 壊れ方: 該当なし。areka はステータスコードと Value・ErrorLevel・ErrorDescription を読み取って
 使っている。
-ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
-返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
-ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
-parse_response の ErrorDescription の腕が値を取り、client.rs の map_get_result がエラーへ
+値を使う条件: ErrorLevel が付いていても、204 を除く 200 番台で Value が在れば値を使う（空の Value も
+在るとして扱い、レベルは問わない）。
+ログ: ErrorLevel が付いていて値を使うときと、ふつうの NOTIFY の応答に ErrorLevel が在るときは
+shiori_reply_with_error_level を 1 行残す（初めての中身は warn、同じ接続での 2 度目からは debug）。
+GET と他のゴーストからの NOTIFY では、400・500（他のゴーストからの NOTIFY では 400〜599 番）と、
+ErrorLevel が付いていて値を使わない応答は SHIORI のエラーとして呼び出し元へ返り、kanade が返事なしに
+写して warn（shiori_error_response。OnTranslate では translate_reply）を 1 行残す。ステータス行から
+数値が取れない応答と、UTF-8 でない SHIORI4 の応答は読み取り失敗になり、error（他のゴーストからの
+NOTIFY では warn）を残す。ふつうの NOTIFY の読めない応答では何も残さない。3.0 の応答の読めない
+バイトは代替文字に替えて読み続ける。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行）と
+read_header_fields（ヘッダの分岐）、crates/areka-shiori-client/src/client.rs の keeps_value・
+map_get_result・read_notify_status。
+read_header_fields の ErrorDescription の分岐が値を取り、client.rs の map_get_result がエラーへ
 写すときに添える。
+値を使うときは、在れば記録に添える。
 """
 
 [entry."ukadoc:spec_shiori3:ErrorLevel_20_5bSSP_62e1_5f35_5d:1"]
-status = "implemented"
+status = "degraded"
 introduced = ""
 owner = ""
 priority = "A18"
@@ -15746,15 +15774,26 @@ values = []
 links = []
 note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
-壊れ方: 該当なし。areka はステータスコードと Value・ErrorLevel・ErrorDescription を読み取って
-使っている。
-ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
-返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
-ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
-parse_response の ErrorLevel の腕が値を取り、client.rs の map_get_result がこの値の有無だけで
-エラーの枝へ倒す（ステータスコードが 200 でも倒れる）。
+壊れ方: 黙っては壊れない。値は使い、エラーが起きたことも記録に残るが、画面には出さない。
+正典との違い: 正典は「ユーザーになにかしらのエラーが起きたことが通知される」とする。areka は画面に
+出さず、記録だけに残す。開発者の決め（2026-12-23）「SHIORI の辞書のエラーは、画面には出さず記録だけに
+残す」による。先送りではなく、作らない。理由: areka は失敗をゴーストの台詞で伝える方針である。
+見て直せるのは主に辞書の作者で、記録で確かめられる。
+値を使う条件: ErrorLevel が付いていても、204 を除く 200 番台で Value が在れば値を使う（空の Value も
+在るとして扱い、レベルは問わない）。
+ログ: ErrorLevel が付いていて値を使うときと、ふつうの NOTIFY の応答に ErrorLevel が在るときは
+shiori_reply_with_error_level を 1 行残す（初めての中身は warn、同じ接続での 2 度目からは debug）。
+GET と他のゴーストからの NOTIFY では、400・500（他のゴーストからの NOTIFY では 400〜599 番）と、
+ErrorLevel が付いていて値を使わない応答は SHIORI のエラーとして呼び出し元へ返り、kanade が返事なしに
+写して warn（shiori_error_response。OnTranslate では translate_reply）を 1 行残す。ステータス行から
+数値が取れない応答と、UTF-8 でない SHIORI4 の応答は読み取り失敗になり、error（他のゴーストからの
+NOTIFY では warn）を残す。ふつうの NOTIFY の読めない応答では何も残さない。3.0 の応答の読めない
+バイトは代替文字に替えて読み続ける。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行）と
+read_header_fields（ヘッダの分岐）、crates/areka-shiori-client/src/client.rs の keeps_value・
+map_get_result・read_notify_status。
+read_header_fields の ErrorLevel の分岐が値を取り、client.rs の map_get_result と read_notify_status が
+有無と keeps_value で決め、値の中身は見ない。
 """
 
 [entry."ukadoc:spec_shiori3:ID:1"]
@@ -15892,7 +15931,7 @@ note = """
 kanade へ渡す。kanade は local・external を大文字小文字を無視して読み、ヘッダが無いときは local とする。
 応答の台本の実効のレベルは、元のイベントの出どころのレベルをこの値で下げるだけで上げない（external
 から local へは戻さない）。external の応答で始まる台本は外部扱いになり、出どころで制限されるタグ
-（\\![enter,nouserbreakmode] など）が止まる。NOTIFY の応答は今どおり読まない。
+（\\![enter,nouserbreakmode] など）が止まる。NOTIFY の応答の SecurityLevel は今どおり使わない。
 壊れ方: 該当なし。
 ログ: 読めない値（local でも external でもない）は warn のログ response_security_level_unreadable
 （イベントの ID と値）を 1 行残し、ヘッダが無いものとして扱う。応答で外部扱いへ下げたトークごとに
@@ -16022,12 +16061,20 @@ note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
 壊れ方: 該当なし。areka はステータスコードと Value・ErrorLevel・ErrorDescription を読み取って
 使っている。
-ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
-返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
-ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
-parse_response のヘッダ名を大文字小文字を無視して比べる分岐のうち Value の腕が値を取り、
+値を使う条件: ErrorLevel が付いていても、204 を除く 200 番台で Value が在れば値を使う（空の Value も
+在るとして扱い、レベルは問わない）。
+ログ: ErrorLevel が付いていて値を使うときと、ふつうの NOTIFY の応答に ErrorLevel が在るときは
+shiori_reply_with_error_level を 1 行残す（初めての中身は warn、同じ接続での 2 度目からは debug）。
+GET と他のゴーストからの NOTIFY では、400・500（他のゴーストからの NOTIFY では 400〜599 番）と、
+ErrorLevel が付いていて値を使わない応答は SHIORI のエラーとして呼び出し元へ返り、kanade が返事なしに
+写して warn（shiori_error_response。OnTranslate では translate_reply）を 1 行残す。ステータス行から
+数値が取れない応答と、UTF-8 でない SHIORI4 の応答は読み取り失敗になり、error（他のゴーストからの
+NOTIFY では warn）を残す。ふつうの NOTIFY の読めない応答では何も残さない。3.0 の応答の読めない
+バイトは代替文字に替えて読み続ける。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行）と
+read_header_fields（ヘッダの分岐）、crates/areka-shiori-client/src/client.rs の keeps_value・
+map_get_result・read_notify_status。
+read_header_fields のヘッダ名を大文字小文字を無視して比べる分岐のうち Value の腕が値を取り、
 client.rs の map_get_result がそれを呼び出し元へ返す。
 """
 
@@ -16120,14 +16167,23 @@ note = """
 この行の向き: レスポンス側（SHIORI が返し、ベースウェアが読む側にあたるヘッダ）。
 壊れ方: 該当なし。areka はステータスコードと Value・ErrorLevel・ErrorDescription を読み取って
 使っている。
-ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
-返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
-ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
+値を使う条件: ErrorLevel が付いていても、204 を除く 200 番台で Value が在れば値を使う（空の Value も
+在るとして扱い、レベルは問わない）。
+ログ: ErrorLevel が付いていて値を使うときと、ふつうの NOTIFY の応答に ErrorLevel が在るときは
+shiori_reply_with_error_level を 1 行残す（初めての中身は warn、同じ接続での 2 度目からは debug）。
+GET と他のゴーストからの NOTIFY では、400・500（他のゴーストからの NOTIFY では 400〜599 番）と、
+ErrorLevel が付いていて値を使わない応答は SHIORI のエラーとして呼び出し元へ返り、kanade が返事なしに
+写して warn（shiori_error_response。OnTranslate では translate_reply）を 1 行残す。ステータス行から
+数値が取れない応答と、UTF-8 でない SHIORI4 の応答は読み取り失敗になり、error（他のゴーストからの
+NOTIFY では warn）を残す。ふつうの NOTIFY の読めない応答では何も残さない。3.0 の応答の読めない
+バイトは代替文字に替えて読み続ける。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行）と
+read_header_fields（ヘッダの分岐）、crates/areka-shiori-client/src/client.rs の keeps_value・
+map_get_result・read_notify_status。
 parse_response がステータス行を parse_status_code に渡して数値を取り出し、client.rs の
 map_get_result が 400 と 500 をエラーの枝へ、204 をスクリプト無しの成功へ、それ以外を
 Value を返す枝へ振り分ける。
+204 を除く 200 番台かどうかは、ErrorLevel の付いた応答の値を使うかの条件にも使う。
 SHIORI/2.x の相手: 読み込みの直後に GET Version SHIORI/2.6 を 1 本送り、答えの先頭の行の版の字
 （SHIORI/2. か SHIORI/3. か・状態の番号は見ない）で相手の版を決める。2.x と決まった相手の
 応答も、状態の番号は 3.0 と同じ map_get_result で振り分け、値は Value の代わりに Sentence

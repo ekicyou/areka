@@ -62,7 +62,7 @@
   - _Depends: 1.2, 2.3_
   - _Dispatch: mechanical — 文の下書きは設計に在る_
   - _Requirements: 6.1, 6.4_
-- [ ] 4.2 (P) 網羅台帳とその写しを直し、報告を作り直す
+- [x] 4.2 (P) 網羅台帳とその写しを直し、報告を作り直す
   - 直す順と文は設計の「Documents」に従う。`ErrorLevel` の行は `degraded` にし、開発者の決めの日付と理由を書く。4 行の担当の欄は変えない
   - 応答の `Charset` と `SecurityLevel` の行に在る、NOTIFY の応答を読まないという文も、設計の文に直す
   - `briefing-shiori.md` の冒頭の件数は変えず、調査時点の数だと断る 1 文を足す
