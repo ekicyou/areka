@@ -301,3 +301,4 @@
 - 6.1: 8.1 まで、`runtime_tests/spine_children.rs` が確保を数える 3 組の仮の親を務める。その `use` の並びが、`spine_tests/mod.rs` の出発点になる。
 - 6.2: `spine_tests/mod.rs` は子を `#[path]` なしで、ファイルの名前のまま宣言する（`boot_smoke_tests` は `spine_boot_smoke_tests` になった）。6.3 で移すファイルは、`super::conformance_support` のような短い名前の参照を確かめる。
 - 6.2: areka-session のテストの所要が 305 秒から 437 秒へ延びた。ほかのビルドと重なっていたので、数える確保器のせいかは分からない。次の走りで見る。
+- 6.3 の前に `main`（PR #937〜#939）を取り込んだ。4 つの木と、その支えに変更は無い。areka-shiori-client のテストは増減と改名が在るので、11.4 の前後の突き合わせでは、この crate の差を `main` の分として扱う。
