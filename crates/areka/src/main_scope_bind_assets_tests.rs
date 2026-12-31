@@ -1,6 +1,7 @@
+use areka_emo_atlas::WicDecoderArm;
+use areka_runtime::assets::build_shell_assets;
 use areka_seriko::{NamedBindResult, ScopeStates, apply_named_bind};
 
-use super::*;
 use crate::scope_bind_fixture_test_support::{
     BLUE, CHAR2_CATEGORY, GREEN, KERO_CATEGORY, RED, SAKURA_CATEGORY, scope_bind_ghost,
 };

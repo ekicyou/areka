@@ -27,15 +27,15 @@ use wintf::*;
 #[global_allocator]
 static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
 
+/// 本体の系を登録した World で、切替・起動・読み直しを通すテスト。
+#[cfg(test)]
+mod body_switch_tests;
 #[cfg(test)]
 mod crash_report_tests;
 #[cfg(test)]
 mod file_tree_test_support;
 #[cfg(test)]
 mod memory_test_support;
-/// `areka-runtime` は本体を使えないので、本体の部品も使う runtime のテストはここに置く。
-#[cfg(test)]
-mod runtime_tests;
 /// 本体のテストへ emo2 検体を配る入口（crate ごとに 1 つ）。
 #[cfg(test)]
 mod sample_test_support;
@@ -686,3 +686,8 @@ mod main_examples_shell_parse_tests;
 #[cfg(test)]
 #[path = "main_zorder_wiring_tests.rs"]
 mod main_zorder_wiring_tests;
+
+/// スコープごとの既定の着せ替えと既定の面が、シェルの資産に届くことのテスト。
+#[cfg(test)]
+#[path = "main_scope_bind_assets_tests.rs"]
+mod main_scope_bind_assets_tests;

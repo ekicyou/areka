@@ -5,7 +5,7 @@
 //! 確かめること: 結線状態を作り直す経路（読み直し・切り替え）ではオフから始まり、台本の組は無く、
 //! オンのまま降ろした記録が理由つきで 1 行残る。作り直さない経路（SHIORI だけの読み直し）では
 //! 状態と台本の組がそのまま残り、降ろした記録は残らない。
-//! シェルとバルーンの切り替えは `frame/switch_stay_on_top_tests.rs` が固定する。
+//! シェルとバルーンの切り替えは areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs` が固定する。
 
 use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
 use areka_kanade::ChangeOrigin;
@@ -14,10 +14,10 @@ use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::RuntimeWiring;
 use crate::sample_test_support::switch_rig;
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::zorder_group_ledger::{GroupSource, parse_zorder_tokens};
+use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::reload_args::DescriptNotes;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};

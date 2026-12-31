@@ -180,14 +180,14 @@
   - _Dispatch: standard — 支えの切り出しと、ファイルの分けがある_
   - _Requirements: 1.2, 1.5, 1.6, 2.5, 4.1, 4.3_
 
-- [ ] 8. 本体に残るテストを `runtime_tests/` から出す
+- [x] 8. 本体に残るテストを `runtime_tests/` から出す
 - [x] 8.1 確保を数える 3 組を `talk_alloc_tests/` へ移す
   - 3 組の 25 本と支えを移す。中のモジュールの名前は変えない。確保の見張りの例外表の道を直し、件数を保つ
   - 完了の形: 3 組の 25 本が、`tools/test-all.ps1` と同じ名前の絞り込みで本体の実行ファイルから選ばれて通る
   - _Dispatch: mechanical — フォルダの引っ越しと道の直し_
   - _Requirements: 1.6, 2.3, 3.6, 6.3, 6.4_
 
-- [ ] 8.2 本体の系を使う残りの 21 本を移し、`runtime_tests/` を消す
+- [x] 8.2 本体の系を使う残りの 21 本を移し、`runtime_tests/` を消す
   - 検体の束 2 本・台帳の一致 5 本・台本の影響 10 本を、試す本体の部品の隣へ移す
   - 最前面の一生 3 本と値の書き込みの口 1 本を、新しい `body_switch_tests/` へ移す
   - 代わりの親の 9 ファイルと `runtime_tests/` を消す
@@ -310,3 +310,6 @@
 - 7.3: 見張り `bindings_visibility` は `pub use …bindings…` を禁じる。ほかの crate のテストが要る束縛の値は、`test-support` の部品の `pub const` で開く。
 - 7.3: 本体の `bindings.rs` の使われない定数の警告は、テストのビルドでだけ止める（`main.rs` の `mod bindings;` の `cfg_attr`）。
 - 8.1: 未完了の spec の文書が、移す前の `crates/areka/src/runtime_tests/alloc_talk_*` を名指している（`alloc-talk-cage-flakes/brief.md:14`・`areka-test-parallel-flakes/brief.md:107-108`・`backlog-canon-store`〔design.md:444・research.md:115〕・`sakura-time-directives/design.md:151`・`dressup-change-events/design.md:788`）。新しい置き場は `crates/areka/src/talk_alloc_tests/`。7.2 の件と合わせて、完了のときに申し送る。
+- 8.2: 消えた `runtime_tests/` を名指す未完了の spec の文書は、`grep -rn "runtime_tests/" .kiro/specs --include=*.md` で引ける（`consumer_ledger_agreement_tests.rs`・`script_impact_tests.rs`・`property_set_ports_tests.rs` など）。完了のときに、対応表（research.md の 14）を添えてまとめて申し送る。
+- 8.2: `property_set_ports_tests` の宣言は `pub(crate)` のままである。使い手の `ghost_session_shell_tooltips_routes_tests.rs` が 9.x で `body_switch_tests/` へ移ったら、ただの `mod` に戻し、`use` を `super::` にする。
+- 11.2 への追加: areka-runtime の `consumer_ledger.rs:40` と `consumer_ledger_agreement_tests.rs:4` は `body_register_consumer_ledger_tests.rs` を、areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs:6` は本体の `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` を指すように直す。

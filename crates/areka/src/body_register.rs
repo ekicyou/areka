@@ -31,3 +31,11 @@ pub(crate) fn register_body(world: &mut World) {
 #[cfg(test)]
 #[path = "body_register_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "body_register_consumer_ledger_tests.rs"]
+mod consumer_ledger_tests;
+
+#[cfg(test)]
+#[path = "body_register_script_impact_tests.rs"]
+mod script_impact_tests;

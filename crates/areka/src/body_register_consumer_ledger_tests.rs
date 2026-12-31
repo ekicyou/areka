@@ -10,29 +10,29 @@
 //!    尾の無い形（第 1 引数だけ）も配り、第 1 引数なしは裸と空の第 1 引数（`""`＋尾）の両方を配る。
 //! 3. `set,position` 系・`reload` の仲間など、表に無い名前も 13 のどれにも届かない。
 //!
-//! 見本の組が表の行と一致することの判定は、`areka-runtime` の同じ名前のファイルにある。
+//! 見本の組が表の行と一致することの判定は、`areka-runtime` の `consumer_ledger_agreement_tests.rs` にある。
 
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 
-use super::super::change_cue::ChangeCueSink;
-use super::super::move_cue::MoveCueSink;
-use super::super::reload_cue::ReloadCueSink;
-use super::super::talk_clock::TalkClock;
-use super::super::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
-use super::super::user_break_cue::{NoUserBreakCueSink, NoUserBreakSignal};
-use super::super::window_state_cue::WindowStateCueSink;
-use super::super::zorder_cue::ZOrderCueSink;
-use super::test_support::{carrier_cue, ledger_keys, samples};
-use super::{CommandConsumer, ConsumerLedger};
 use crate::install::install_cue::InstallCueSink;
 use crate::update::update_cue::UpdateCueSink;
 use crate::window_open_cue::WindowOpenCueSink;
 use areka_runtime::call_cue::CallCueSink;
+use areka_runtime::change_cue::ChangeCueSink;
+use areka_runtime::consumer_ledger::test_support::{carrier_cue, ledger_keys, samples};
+use areka_runtime::consumer_ledger::{CommandConsumer, ConsumerLedger};
+use areka_runtime::move_cue::MoveCueSink;
 use areka_runtime::other_ghost_cue::OtherGhostCueSink;
+use areka_runtime::reload_cue::ReloadCueSink;
 use areka_runtime::switch_cue::SwitchCueSink;
+use areka_runtime::talk_clock::TalkClock;
+use areka_runtime::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
+use areka_runtime::user_break_cue::{NoUserBreakCueSink, NoUserBreakSignal};
+use areka_runtime::window_state_cue::WindowStateCueSink;
+use areka_runtime::zorder_cue::ZOrderCueSink;
 use areka_session::readme::readme_cue::ReadmeCueSink;
 
 // ---------------------------------------------------------------- 道具立て
