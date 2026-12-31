@@ -1,12 +1,12 @@
 //! 本物の起動（切替の試験台）を通し、tooltipブレスの定義リストが席の配線に届き、読み直しで保たれることを見る。
 
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::io::Write as _;
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_tooltip_table::ShellTooltipTable;
-use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig};
 use areka_sylphya::{
@@ -49,7 +49,7 @@ fn head(table: &ShellTooltipTable) -> Option<String> {
 const HEAD: &str = "currentghost.seriko.tooltip.scope(0).textlist(Head).text";
 
 fn reader(rig: &SwitchRig) -> &SylphyaReader {
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
         .sylphya_reader()

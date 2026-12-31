@@ -4,9 +4,9 @@
 
 **Purpose**: 素材（ゴースト・シェル・バルーン・劇）を 1 つの文字列（素材 ID）で指し、決まった順で 1 つのフォルダに決める。素材の作者が `descript.txt` に書いた支援先・「借りないで」の印・アクターの差し替えの宣言を読み、利用者には「情報」メニューで作者と利用条件を見せる。遊ぶ人がアクターのシェルを差し替えた選択を覚え、出すシェルと大きさの比を答える。
 
-**Users**: 演劇の作者は素材 ID と `actor*` の宣言を書く。素材の作者は `supporturl`・`borrowable` を書く。利用者は「情報」→「作者」「利用条件」を使う。`composite-shell`・`shell-multi-compose`・差し替えを選ぶ画面の spec は、この spec の関数を呼ぶ。
+**Users**: 演劇の作者は素材 ID と `actor*` の宣言を書く。素材の作者は `supporturl`・`borrowable` を書く。利用者は「情報」→「作者」「利用条件」を使う。`shell-multi-compose`・差し替えを選ぶ画面の spec は、この spec の関数を呼ぶ。
 
-**Impact**: 目録の素性（`Identity`）が 7 項目から 11 項目に増える。シェル専用だった 3 段の識別子が 4 種類の素材で共通になる。ID も新しいキーも無い素材の動きは変えない。
+**Impact**: 目録の素性（`Identity`）が 6 項目から 10 項目に増える。シェル専用だった 3 段の識別子が 4 種類の素材で共通になる。ID も新しいキーも無い素材の動きは変えない。
 
 この設計は Linux のクラウドのセッションで書いた。**Windows のビルド・テスト・実機の動き・SSP の動き・処理時間は確かめていない**。確かめていない値は「Windows で測る値」の節にまとめ、測ることを最初のタスクに置く。
 
@@ -38,12 +38,12 @@
 - 今借りているシェルを知らせる口（知らせるのは借りる側の spec）。
 - アクターの宣言の解釈、相手への要求の検査、選択の記憶の書式と置き場、出すシェルの決め方、大きさの比の計算。
 - 借りた素材の状態をしまうフォルダの決め方（中身は決めない）。
-- 作者向けの文書 `doc/material-metadata.md`、対応表の行、`dist/README.txt` と `doc/settings-map.md` の直し。
+- 作者向けの文書 `doc/material-metadata.md`、対応表の行、マニュアル（`book/src/usage-menu.md`・`authors.md`）と `doc/settings-map.md` の直し。
 
 ### Out of Boundary
 - 借りたシェルを読み込んで描くこと、比を掛けること、状態（着せ替えなど）の中身。
 - 差し替えを選ぶ画面と、その画面を開く入口。
-- `areka-emo-present` の `composite-shell` の読み込みに判定をつなぐ口の形（`composite-shell` が決める。この spec は、上の層から呼べる関数を用意する）。
+- 合成シェルの相手の探し方（着地済みの `composite-shell` の要件 2 のまま）。この spec は、当たった相手に「借りないで」の判定を当てることと、借りているシェルをメニューへ知らせることだけを足す。
 - `play/` の走査、劇の master フォルダの決め方。
 - `\![change,shell,…]`・`\![change,balloon,…]`・`\![change,ghost,…]` の探し方（名前とフォルダ名のまま）。
 - `areka.compose`・`areka.colorspace` の読み方（キーの大小を区別するまま）。
@@ -53,7 +53,7 @@
 - クレートの向き: `areka-parsers` ← {`areka-ghost`, `areka-placement`} ← `areka-runtime` ← `areka-session` ← `areka`。`areka-placement` は `areka-ghost` に依存しない。`areka-emo-present` は `areka-parsers`・`areka-emo-atlas`・`areka-emo-compose`・`areka-actor` を知り、`areka-ghost` を知らない。この向きに逆らう依存を足さない。新しい外部の依存は足さない。
 - `areka-ghost` の新しいファイルは、`areka-parsers`・`areka-user-data`（`profile_areka_root`）・`tracing` だけを使う。絵・COM・World を使わない。
 - `areka-sylphya` には、覚える鍵を 1 つ足すだけにする。
-- `popup-menu-redesign`（PC で実装済み・`main` に未着地）が `MenuItem` の形を変える。メニューの実装は、その着地の後に行い、`MenuItem` の組み立てをその形に合わせる。
+- メニューの項目は、着地済みの `popup-menu-redesign` の `MenuItem`（絵の欄 `icon` が在る）で組む。固定の項目の絵は `menu/icons.rs` が持つ。
 - `master-folder-resolve` が先に着地していれば、master フォルダはその関数で引く。着地していなければ `ghost/master` と書き、引く所を `material_ident.rs` の 1 関数に閉じる。
 
 ### Revalidation Triggers
@@ -75,7 +75,7 @@
 - URL は `areka_session::readme::opener` の専用のスレッドが `ShellExecuteExW` で開き、失敗は記録だけにする。行き先（`Destination`）は `tag` の欄を持つ。
 - 表情の別名は `areka_emo_compose::SurfaceKeys`（`character_alias`・`surface_name`）が持ち、面の番号は `EmoWorld::surface_ids` が返す。どちらも絵を復号せずに `EmoWorld::build_with_images_quiet` で作れる。
 - 覚える値は sylphya の `PersistKey`（`Copy`・文字列を持てない）で、層ごとの `<根>/sylphya.sqlite` に入る。読み取りだけの走りと、書けないときの扱いは sylphya が持つ。
-- 1 ファイル 1,000 行の上限がある。`catalog.rs` 636・`catalog_roots.rs` 605・`shell_target.rs` 992・`boot_config.rs` 811。新しい働きは新しいファイルに置く。
+- 1 ファイル 1,000 行の上限がある。2026-12-31 の `main` で `catalog.rs` 702・`catalog_roots.rs` 606・`catalog_tests.rs` 810・`shell_target.rs` 968・`boot_config.rs` 833。新しい働きは新しいファイルに置く。
 
 ### Architecture Pattern & Boundary Map
 
@@ -155,7 +155,7 @@ graph TB
 | シェルの事実 | `areka-emo-present`・`areka-emo-compose`（今の版） | 面の番号と別名 | 絵を復号しない |
 | 高さ | `areka-placement` の `measure_char_native` | 既定のサーフェスの高さ | COM と WIC が要る。Windows だけ |
 | 記憶 | `areka-sylphya` の `PersistKey`（sqlite） | 差し替えの選択 | 鍵を 1 つ足す |
-| メニュー | `areka` の `menu/`（WinUI3 と Win32） | 「作者」「利用条件」 | `popup-menu-redesign` の後に実装 |
+| メニュー | `areka` の `menu/`（WinUI3 と Win32） | 「作者」「利用条件」 | 着地済みの `MenuItem` の形で組む |
 
 ### 設計で決めたこと（`research.md` 9.2 の 12 件）
 
@@ -167,8 +167,8 @@ graph TB
 | 4 | 識別子の型の名前と `shell_id` の残し方 | 型は `Ident`・`IdentSource`（`material_ident.rs`）。`shell_id.rs` は残し、`ShellId`・`ShellIdSource` を型の別名に、`shell_id()` を共通の関数の呼び出しにする。`memory_folder`・`shell_memory_root` はそのまま | 3 段の決まりが 1 か所になる。今の呼び手とテストは名前を変えずに通る。最上位のシェルの識別子と記憶のフォルダ名は変わらない（要件 1.6） |
 | 5 | 記録を出す所と、1 度に抑える所 | 探す関数を、記録を出さずに答えの値だけを返す芯（`locate_quiet`・`borrow_quiet`）と、その答えを記録する薄い包み（`locate`・`borrow`）に分ける。メニュー・選べるシェルの一覧・`material_id_of`・`choose` は芯だけを使う。最上位のかぶりとキーの値の警告は、`areka-session` が起動・インストール・更新・置き場の変更の 4 つの場面でだけ記録する。入れ物の中のかぶり（指されたときに出す）は `MaterialNotes`（出した鍵の集まり）で 1 度に抑え、同じ 4 つの場面で空にする。`MaterialNotes` は `Arc` で共有し、引数で渡す | メニューを開くたびに同じ警告が積もらない（要件 4.4）。調べの関数が World を取らないので、World を作る前の起動・背景のスレッドのインストールと更新・置き場の変更のスレッドから呼べる。引数で渡すので、テストは毎回新しい物を使えて、並んで走っても結果が変わらない |
 | 6 | 素性に識別子を入れるか | 入れる（要件 7.1）。`Identity.ident` に値と段を持つ。`identity()` は記録を出さず、読めない `install.txt` は 4 つの場面の調べが記録する | 要件のとおり。目録はメニューを開くたびに読まれるので、中で警告を出すと同じ行が積もる。`id` の無い素材では `install.txt` も読むので、読む時間を測る |
-| 7 | 別名の集め方の置き場 | `areka-emo-present` の `shell_target_inventory.rs` の 1 か所。今 `load_shell_target_with` に直に書かれている読み込みの前半を 1 つの関数に切り出し、本物の読み込みと、絵を復号しない読み（`read_surface_inventory`）の両方が呼ぶ | 別名を混ぜる処理は今 `areka-emo-present` の中にしか無い。同じ関数を通るので、`composite-shell`・`shell-surfaces-split-files` が集め方を変えても、検査と表示が同じ結果になる。`shell_target.rs` は 992 行から減る |
-| 8 | `composite-shell` へ判定を渡す形 | `areka-ghost` に `borrow`（探す順と印の判定を 1 回で行う関数）を置く。`areka-emo-present` からは呼べないので、`areka-ghost` を知る上の層（`areka-runtime` より上）が `borrow` を呼び、解けたフォルダを読み込みへ渡す。口の形は `composite-shell` が決める | クレートの向きを変えない。判定が 1 つの関数に入っているので、探す順だけを通して印を通さない呼び方ができない |
+| 7 | 別名の集め方の置き場 | `areka-emo-present` の `shell_target_inventory.rs` の 1 か所。今 `load_shell_target_with` に直に書かれている読み込みの前半を 1 つの関数に切り出し、本物の読み込みと、絵を復号しない読み（`read_surface_inventory`）の両方が呼ぶ | 別名を混ぜる処理は今 `areka-emo-present` の中にしか無い。同じ関数を通るので、`composite-shell`・`shell-surfaces-split-files` が集め方を変えても、検査と表示が同じ結果になる。`shell_target.rs` は 968 行から減る |
+| 8 | `composite-shell` へ判定を渡す形 | `areka-ghost` に `borrow`（探す順と印の判定を 1 回で行う関数）を置く。素材 ID で借りる道は、必ずここを通す。着地済みの `composite-shell` はフォルダ名で相手を探すので `borrow` を通さず、相手を探す `find_lender` の 1 か所で、当たった相手に同じ印の決まりを当てる（material_borrow の節） | クレートの向きを変えない。`composite-shell` の「足す所は `find_lender` の 1 か所」に合い、合成シェルの探し方が変わらない。印の決まりは 1 つの関数に入っている |
 | 9 | 高さを測る時機 | アクターが登場したときに、役者を描く側が 1 回測り、アクターが出ている間はその値を持つ。この spec は、比を計算する関数と、フォルダから 1 つの側の高さを測る関数（復号器を引数で受ける）を用意する。比は覚えない | 差し替えたシェルは、描く側がどのみち読み込む。作者の指定のシェルだけを、測るために読む。値をファイルに覚えると、シェルが更新されたときに古い値になる |
 | 10 | URL を開く口の出どころの印 | `areka_session::readme::open_url(world, seat, url, tag)` を足す。`http://`・`https://` だけを通し、`tag` を `Destination.tag` に入れる。`tag` は `menu:author:page`・`menu:author:support`・`menu:author:source` | 今の `open_link` は `mailto:` も通し、`tag` が説明書のリンク用の固定の値である。開く処理そのもの（専用のスレッドと記録）は今のまま使う |
 | 11 | キーの大小の扱いを先例にも当てるか | 当てない。新しい 6 つのキーは大小を区別しない（要件 5.4）。`areka.compose`・`areka.colorspace` は今のまま区別する | 要件の「変えないこと」に、2 つのキーの読み方がある。新しいキーは目録と同じ `parse_kv_lowercased` の道で読むので、区別しない方が自然である |
@@ -247,9 +247,9 @@ doc/
 - `crates/areka-parsers/src/lib.rs` — `pub mod material;` を足す。
 - `crates/areka-ghost/src/lib.rs` — 新しいモジュールの宣言と、`//!` の一覧の行を足す。
 - `crates/areka-ghost/src/shell_id.rs` — `ShellId`・`ShellIdSource` を型の別名にし、`shell_id()` と `shell_id_clashes()` を共通の関数の呼び出しにする。`memory_folder` を `pub(crate)` にし、頭の字（`id-`・`dir-`）を引数に取る芯を足す。`id-` の名前と `shell_memory_root` は変えない。
-- `crates/areka-ghost/src/catalog.rs` — `Identity` に 4 項目を足し、`identity()` で組む。`pub(crate)` の読み手を 2 つ足す: `read_descript_state`（`descript.txt` の「読めた・無い・在るのに読めない」を分けて返す。今の `descript_of` は後の 2 つをどちらも `no_descript` で返す）と、`install_text_quiet`（記録を出さず、読めない理由を値で返す。今の `install_text` はこれを呼んで警告を出す包みにする）。`//!` と `Identity` のコメントの「7 項目」を直す。
-- `crates/areka-ghost/src/catalog_tests.rs` — `Identity` の全項目を書いている 5 か所を直す（797 行。足りなければ新しい `catalog_identity_tests.rs` に分ける）。
-- `crates/areka-emo-present/src/shell_target.rs` — `load_shell_target_with` の前半（`list_file_names` から `descript.txt` の読みまで）を `shell_target_inventory.rs` の `read_shell_front` へ移し、その呼び出しに替える。子モジュールの宣言と `pub use` を足す。992 行から 100 行ほど減る見込みである。
+- `crates/areka-ghost/src/catalog.rs` — `Identity` に 4 項目を足し、`identity()` で組む。`pub(crate)` の読み手を 2 つ足す: `read_descript_state`（`descript.txt` の「読めた・無い・在るのに読めない」を分けて返す。今の `descript_of` は後の 2 つをどちらも `no_descript` で返す）と、`install_text_quiet`（記録を出さず、読めない理由を値で返す。今の `install_text` はこれを呼んで警告を出す包みにする）。`//!` と `Identity` のコメントの「6 項目」を直す。
+- `crates/areka-ghost/src/catalog_tests.rs` — `Identity` の全項目を書いている所を直す（810 行。足りなければ新しい `catalog_identity_tests.rs` に分ける）。`catalog_all_shells_tests.rs` の 2 か所も直す。ほかのクレートの組み立ては `..Default::default()` なので直さない。
+- `crates/areka-emo-present/src/shell_target.rs` — `load_shell_target_with` の前半（`list_file_names` から、合成シェルの相手を写す `weave` まで）を `shell_target_inventory.rs` の `read_shell_front` へ移し、その呼び出しに替える。子モジュールの宣言と `pub use` を足す。968 行から減る。
 - `crates/areka-emo-present/src/load_records.rs` — `LoadRecords` に `Silent`（失敗の `error!` も出さない）を足す。
 - `crates/areka-placement/src/descript_window_keys.rs` — `DefaultSurfaces` に、スコープごとの値から作る `pub` の作り手を 1 つ足す（`areka-runtime` から呼ぶため）。表示の側の読み方は変えない。
 - `crates/areka-runtime/src/lib.rs` — 新しいモジュールの宣言。
@@ -257,15 +257,17 @@ doc/
 - `crates/areka-session/src/alert.rs` — `remembered_text` の `match`（`PersistKey` を全部並べている）に `ActorSwap` の行を足す。足さないとビルドが通らない。
 - `crates/areka-session/src/roots/report.rs` — `ReportOccasion::Update` を足す。`log_shell_id_clashes` は残し、`material_report.rs` から呼ぶ。
 - `crates/areka-session/src/roots/mod.rs`・`lib.rs` — 新しいモジュールの宣言。
-- `crates/areka-session/src/readme.rs` — `open_url` と `tag` の定数を足す（364 行）。
+- `crates/areka-session/src/readme.rs` — `open_url` と `tag` の定数を足す（373 行）。
 - `crates/areka-session/src/boot_config.rs` — `log_shell_id_clashes` の呼び出しを外す（起動の調べは `main.rs` が別のスレッドで起こす）。
 - `crates/areka/src/main.rs` — `Arc<MaterialNotes>` を作り、起動の調べのスレッドを起こし、World の資源に入れる。
 - `crates/areka/src/install/worker.rs`・`before_boot_ports.rs`・`crates/areka/src/roots/edit.rs`・`crates/areka/src/update/worker.rs` — `MaterialNotes` の写しを受け取り、`log_shell_id_clashes` の呼び出しを `log_material_survey` に替える（更新の後は新しく足す）。
-- `crates/areka/src/menu/info_frame.rs`・`captions.rs` — 「情報」の子に「作者」「利用条件」を足す。`mod.rs` は、新しいファイルの `mod` の行だけ。
+- `crates/areka-ghost/src/catalog_lender.rs`・`crates/areka-runtime/src/shell_locator.rs` と、探す口を作る所（`areka-runtime` の `lib.rs`・`switch_assets.rs`、`areka-session` の `ghost_session.rs`、`areka` の `offline_dump/mod.rs`） — 合成シェルの相手に印の判定を当て、使っているゴーストのフォルダを渡す。
+- `crates/areka-emo-present/src/shell_locator.rs`・`shell_weave*.rs`・`shell_target.rs` — 印で断った相手の記録と、写した相手のフォルダを読み込みの結果から取り出す口。
+- `crates/areka/src/menu/info_frame.rs`・`captions.rs`・`icons.rs` — 「情報」の子に「作者」「利用条件」を足す。`mod.rs` は、新しいファイルの `mod` の行だけ。
 - `crates/areka/src/menu/readme_load.rs` — 1 つのファイルを読んで 1 タブの記述を組む関数を公開する（今の `read_one` を使う）。
-- `doc/compat-architecture.md` §8・`dist/README.txt`「■ 右クリックメニュー」・`doc/settings-map.md` 5.6・`doc/ukadoc-coverage/ledger/*.toml`（`craftmanurl` の行の `owner`）。
+- `doc/compat-architecture.md` §8・`book/src/usage-menu.md`（「情報」の行）・`book/src/authors.md`（作者向けの文書への案内）・`doc/settings-map.md`（「予定の項目」の 2 行）・`doc/ukadoc-coverage/ledger/*.toml`（`craftmanurl` の 3 行と `termsbutton.caption` の行）。
 
-`popup-menu-redesign` が書き換える範囲と重なるのは `info_frame.rs`・`captions.rs` と `MenuItem` の組み立てだけである。ほかの spec が持つファイルへの直しは、上に挙げた行に限る。
+ほかの spec が持つファイルへの直しは、上に挙げた行に限る。
 
 ## System Flows
 
@@ -434,7 +436,7 @@ flowchart TD
 | 13.5 | 対応表 | `doc/compat-architecture.md` §8 | − | − |
 | 13.6 | 決定論のテスト | 各 `*_tests.rs` | Testing Strategy | − |
 | 13.7 | 今の検体が前と同じ | 回帰のテスト | Testing Strategy | − |
-| 13.8 | 利用者向けの説明 | `dist/README.txt`・`doc/settings-map.md` | − | − |
+| 13.8 | 利用者向けの説明 | `book/src/usage-menu.md`・`doc/settings-map.md` | − | − |
 
 ## Components and Interfaces
 
@@ -461,7 +463,7 @@ flowchart TD
 | borrowed_shells | areka-session | 今借りているシェルを受け取る | 8.2 | なし | State |
 | actor_swap port | areka-session | 差し替えの 5 つの口 | 10.1〜10.4・10.9・10.11・12.1・12.7 | actor_swap・shell_facts・sylphya（P0） | Service・State |
 | author_sheet | areka | 「作者」に並べる中身を組む | 8.1〜8.4・8.9・8.10 | catalog・borrowed_shells・material_lookup（P0） | Service |
-| author_frame | areka | 「作者」の項目と動作 | 8.1・8.3〜8.5 | author_sheet・open_url（P0）・`popup-menu-redesign`（P1） | Service |
+| author_frame | areka | 「作者」の項目と動作 | 8.1・8.3〜8.5 | author_sheet・open_url（P0） | Service |
 | terms_frame | areka | 「利用条件」の項目と動作 | 8.8・8.9・5.9 | readme_load・reactor（P0） | Service |
 
 下の `interface` の欄は Rust の署名で書く。細部の名前は実装で変えてよいが、引数と答えの形は保つ。署名に出る `seat: GhostSeatId` は、今のコードが持つ「動いているゴーストの番号」で、アクターとは関係が無い。
@@ -730,8 +732,12 @@ pub fn borrow(ctx: &LookupContext, borrower: &Borrower, id: &MaterialId) -> Look
 ```
 
 **Implementation Notes**
-- 呼ぶ spec: `composite-shell`（ほかの入れ物のシェルのサーフェスを取り込む前）・`shell-multi-compose`（`\![actor,enter,…]` の `--shell` を解くとき）・この spec の `actor_swap`。
-- `composite-shell` の読み込みは `areka-emo-present` で起きる。そこからは `areka-ghost` を呼べないので、`areka-ghost` を知る層が先に `borrow` を呼び、`Found.dir` を読み込みへ渡す。先に着地した側に判定が無ければ、後に着地した側がつなぐ（要件の Adjacent expectations）。
+- `borrow` を呼ぶ spec: `shell-multi-compose`（`\![actor,enter,…]` の `--shell` を解くとき）・この spec の `actor_swap`。
+- **着地済みの合成シェルの借用**: `composite-shell` は `find_lender` で相手をフォルダ名で探し、印を見ていない。この spec が判定をつなぐ。
+  - 探し方と順は変えない（要件 3.1）。`find_lender` が当てた相手に、`borrow_verdict` と同じ決まりを当てる。断ったときは `LenderMissReason` に「借りないで」を足して返し、読み込みは今の「相手が見つからない」ときと同じに続ける。
+  - 自分の物かどうかは、`LenderHome`（行を書いたシェルの入れ物）でなく、その合成シェルを使っているゴーストのフォルダで決める。`LenderHome` は、相手の相手を探すときに相手の入れ物へ替わるので、判定に使うと、印のあるシェルを孫借りで貸してしまう。使っているゴーストのフォルダは、探す口（`RootsShellLocator`）を作るときに渡す。
+  - 断った記録（`material_borrow_refused`。借りる側は使っているゴースト）は、表示のための読みで相手ごとに 1 度だけ出し、採寸の読みでは出さない。相手の素材 ID は `material_id_of` で作り、作れなければフォルダ名で組む。
+  - 印のある相手を借りられるかは、使うゴーストによって分かれる（要件 3.1）。
 
 #### material_clash
 
@@ -802,7 +808,7 @@ pub fn material_state_root(roots: &BasewareRoots, borrower: &Borrower, found: &F
 - 場所を答えない 2 つの場合: `material_id_of` が `None` のとき（探して当たった素材では起きない見込み）と、フォルダのパスが UTF-16 で 200 単位を越えるとき。どちらも `warn!`（`event = "material_state_unavailable"`・理由）を 1 行出して `None` を返す。パスを黙って切り詰めない。200 は、中に置くファイル名の分を残して Windows の 260 字の上限に収める値である。areka が長いパスを有効にしているかは確かめていないので、PC で確かめる。
 - 素材の側で `id` が足されたり、同じ識別子の素材が先の順に増えたりすると、段の名前が変わり、状態は前のフォルダに残る（最上位のシェルの `memory_folder` と同じ性質）。
 - fs に触れない。フォルダを作るのは呼び手。
-- 呼ぶ spec: `composite-shell`・`shell-multi-compose`・`actor-enter`。差し替えの選択は、ここではなく sylphya の鍵に入れる。
+- 呼ぶ spec: `shell-multi-compose`・`actor-enter`。着地済みの `composite-shell` は、相手の状態をしまわないので呼ばない。差し替えの選択は、ここではなく sylphya の鍵に入れる。
 
 #### catalog（直し）
 
@@ -821,7 +827,6 @@ pub struct Identity {
     /// descript の id の値（今のまま）。
     pub id: Option<String>,
     pub readme: Option<PathBuf>,
-    pub has_thumbnail: bool,
     /// 3 段で決めた識別子と段。
     pub ident: Ident,
     pub craftmanurl: Option<String>,
@@ -948,8 +953,9 @@ pub fn list_candidates(
 | Requirements | 9.5 |
 
 **Responsibilities & Constraints**
-- `read_shell_front` は、今 `load_shell_target_with` に直に書かれている前半を、順を変えずに移した関数である: `list_file_names` → `select_surface_images` → `surfaces.txt` を `parse_all` → `alias.txt` を混ぜる → 数字の画像の解決 → 面が 1 つも無いときの `Err` → `descript.txt` の読み。`list_file_names` もここへ移す。
+- `read_shell_front` は、今 `load_shell_target_with` に直に書かれている前半を、順を変えずに移した関数である: `list_file_names` → `select_surface_images` → `surfaces.txt` を `parse_all` → `alias.txt` を混ぜる → 数字の画像の解決 → 面が 1 つも無いときの `Err` → `descript.txt` の読み → 合成シェルなら相手のサーフェスを写す（`weave`）。`list_file_names` もここへ移す。相手を写すと面の番号と別名が変わるので、`weave` までを前半に入れる。
 - 本物の読み込み（`load_shell_target_with`）は `read_shell_front` を呼んでから `build_core` へ進む。`read_surface_inventory` は同じ関数を呼んでから `EmoWorld::build_with_images_quiet` で面の表を組む。写したコードを持たないので、2 つの読みが食い違わない。
+- 相手を探す口が要るので、2 つの関数はフォルダでなく、着地済みの `ShellSource`（読むフォルダ・使うゴーストのフォルダ・探す口）を受ける。
 - 返すのは `surface_ids` の集まりと `alias_snapshot`（`SurfaceKeys`）と、シェルの `descript.txt` の表。絵は読まない。COM は要らない。
 - 今の `LoadRecords::Quiet` は、読み込みを `Err` で終える失敗の `error!`（`list_file_names` のフォルダの一覧の失敗・`surfaces.txt` の読みの失敗・面が無い）を出す。`read_surface_inventory` は、選べるシェルの一覧を作る道から何度も呼ばれる。そこで `LoadRecords` に `Silent` を足し、失敗を `Err` の値だけで返す。`Emit`・`Quiet` の記録は変えない。
 
@@ -957,7 +963,7 @@ pub fn list_candidates(
 ```rust
 /// 絵を復号する前までの読みの結果。
 pub(crate) struct ShellFront { /* ファイル名・選んだ面の画像・別名を混ぜた定義・descript の文 ほか */ }
-pub(crate) fn read_shell_front(shell_dir: &Path, records: LoadRecords) -> Result<ShellFront, ShellLoadError>;
+pub(crate) fn read_shell_front(source: &ShellSource<'_>, records: LoadRecords) -> Result<ShellFront, ShellLoadError>;
 
 pub struct SurfaceInventory {
     pub surfaces: BTreeSet<u32>,
@@ -966,12 +972,12 @@ pub struct SurfaceInventory {
     pub descript: BTreeMap<String, String>,
 }
 /// LoadRecords::Silent で読む。記録を出さない。
-pub fn read_surface_inventory(shell_dir: &Path) -> Result<SurfaceInventory, ShellLoadError>;
+pub fn read_surface_inventory(source: &ShellSource<'_>) -> Result<SurfaceInventory, ShellLoadError>;
 ```
 
 **Implementation Notes**
-- 検証: 今の `shell_target` のテストが、切り出しの前後で同じに通ることを確かめる。`read_surface_inventory` は、検体のシェルの面の番号と別名で確かめる（COM は要らない）。
-- リスク: `shell-surfaces-split-files`・`composite-shell` が読み込みの前半を変えるときは、`read_shell_front` を直す。検査と表示は同じ関数を通るので、片方だけが変わることは無い。
+- 検証: 今の `shell_target` のテストが、切り出しの前後で同じに通ることを確かめる。`read_surface_inventory` は、検体のシェルと合成シェルの面の番号と別名で確かめる（COM は要らない）。
+- リスク: `shell-surfaces-split-files` が読み込みの前半を変えるときは、`read_shell_front` を直す。検査と表示は同じ関数を通るので、片方だけが変わることは無い。
 
 ### areka-runtime
 
@@ -985,7 +991,7 @@ pub fn read_surface_inventory(shell_dir: &Path) -> Result<SurfaceInventory, Shel
 **Responsibilities & Constraints**
 - 既定のサーフェスの番号は、シェルの `descript.txt` の `*.seriko.defaultsurface` → そのシェルを持つゴーストの `descript.txt` の同じキー → 正典の既定（本体側 0・ほか 10）の順で決める（要件 11.3）。この順は、差し替えの検査と比にだけ使う。表示の側（`DefaultSurfaces` をゴーストだけから作る今の道）は変えない。
 - `has_expression(side, name)` は `keys.character_alias(side, name)` か `keys.surface_name(name)` のどちらかが在れば真（要件 9.5）。
-- 「側が在る」の決まりは 1 つにする: `side_exists(side)` は、上の順で決めたその側の既定のサーフェスの番号が `surfaces` に在れば真（要件 9.8）。その番号が無いときに、ほかの面へ下がらない。
+- 「側が在る」の決まりは 1 つにする: `side_exists(side)` は、上の順で決めたその側の既定のサーフェスの番号が `surfaces` に在れば真（要件 9.8）。その番号が無いときに、ほかの既定の番号へ下がらない。合成シェルでは、同じ番号を、着地済みの `SurfaceKeys::initial_surface`（別名 → まとめ書きの行き先）で直してから、在るかを見る。まとめ書きだけで組んだ合成シェルでも、側が在ると答えるためである。
 - この決まりは、表示の側（`measure.rs` の `initial_surface_of`）と違う。表示は、何かを出すために、候補のうちシェルに在る最初の面へ下がる。検査で同じ下がり方をすると、相方の絵を持たないシェルにも側 1 が在ることになり、要求の検査と比が別の側の絵で通る。高さも同じ決まりで測り、`side_exists` が偽の側は測らない。
 - `sides()` は、0・1 と、別名の持ち主か `descript.txt` の `char<N>.` に現れる N のうち、`side_exists` が真の物。
 
@@ -996,7 +1002,8 @@ pub fn swap_default_surfaces(
     owner_ghost_descript: Option<&BTreeMap<String, String>>,
 ) -> DefaultSurfaces;
 
-pub struct FolderShellFacts;   // ShellFactsSource の実装
+/// ShellFactsSource の実装。合成シェルを読むために、相手を探す口を持つ。
+pub struct FolderShellFacts { /* 相手を探す口 */ }
 ```
 
 #### actor_swap_ratio
@@ -1012,18 +1019,18 @@ pub struct FolderShellFacts;   // ShellFactsSource の実装
 - 引数は 2 つの高さだけで、表情・着せ替え・切り抜き・台本の拡大率を取らない。同じ 2 つのシェルと側からは同じ値になる（要件 11.4）。
 - 比のほかの値（座標の補正など）を返さない（要件 11.7）。
 - `CastDecision.shell` が `Chosen` でなければ、測らずに 1 を答える（要件 11.5）。
-- フォルダから測る関数は、絵の復号器を引数で受ける（今の採寸の `load_shell_target_quiet` と同じ `&impl ElementDecoder`）。本番は WIC の復号器を COM を初期化したスレッドで渡し、テストは `areka-emo-atlas` の `MemoryDecoder` を渡す。
+- フォルダから測る関数は、絵の復号器を引数で受ける（今の採寸の `load_shell_target_from` と同じ `&impl ElementDecoder`）。合成シェルも測るので、相手を探す口（`&dyn ShellLocator`）も受け、`LoadMode::Measure` で読む。本番は WIC の復号器を COM を初期化したスレッドで渡し、テストは `areka-emo-atlas` の `MemoryDecoder` を渡す。
 
 ##### Service Interface
 ```rust
 /// 既に組んだ面の表から測る（描く側が読み込んだシェル用）。
 pub fn side_height_in_tables(side: u32, shell: (&EmoWorld, &AtlasTable), defaults: &DefaultSurfaces) -> Result<u32, String>;
 /// フォルダから読んで測る（作者の指定のシェル用）。絵は decoder が復号する。
-pub fn measure_side_height(shell_dir: &Path, owner_ghost: Option<&Path>, side: u32, decoder: &impl ElementDecoder) -> Result<u32, String>;
+pub fn measure_side_height(shell_dir: &Path, owner_ghost: Option<&Path>, side: u32, locator: &dyn ShellLocator, decoder: &impl ElementDecoder) -> Result<u32, String>;
 /// 純粋な計算。
 pub fn size_ratio(author_height: Result<u32, String>, chosen_height: Result<u32, String>) -> f32;
 /// 決めた結果から比を答える。Chosen のときだけ measure_side_height を 2 回呼び、ほかは測らずに 1。
-pub fn ratio_for(decision: &CastDecision, decoder: &impl ElementDecoder) -> f32;
+pub fn ratio_for(decision: &CastDecision, locator: &dyn ShellLocator, decoder: &impl ElementDecoder) -> f32;
 ```
 - 呼ぶ spec: `shell-multi-compose`。アクターの登場のときに 1 回呼び、アクターが出ている間はその値を拡大率に掛ける。
 
@@ -1086,7 +1093,7 @@ pub fn set_borrowed_shells(world: &mut World, seat: GhostSeatId, shells: Vec<Bor
 pub fn borrowed_shells(world: &World, seat: GhostSeatId) -> &[BorrowedShell];
 ```
 - 開けなかった失敗は、今の開く専用のスレッドが記録する（要件 8.6）。メッセージボックスは出さない。
-- `set_borrowed_shells` を呼ぶのは `composite-shell` と `shell-multi-compose`。着地の時点では呼び手が無く、一覧は空である。鍵は `GhostSeatId`（動いているゴーストの番号）とする。劇の窓が別の鍵を持つなら、劇を起こす spec が `borrowed_shells` に鍵を足す。
+- 着地済みの `composite-shell` の分は、この spec が知らせる。起動・シェルの切り替え・読み直しで面の表が替わる所で、読み込みの結果から相手のフォルダを取り出し、`set_borrowed_shells` で一覧を入れ替える。合成シェルでなければ空にする。使っているゴーストの中のシェルと、そのゴーストに結び付いたエイリアスは、借りている物に数えない。役者の分は `shell-multi-compose` が知らせる。鍵は `GhostSeatId`（動いているゴーストの番号）とする。劇の窓が別の鍵を持つなら、劇を起こす spec が `borrowed_shells` に鍵を足す。
 - ゴーストが降りたときに、その番号の一覧を消す。
 
 #### actor_swap port
@@ -1115,7 +1122,7 @@ pub fn choose(world: &mut World, seat: GhostSeatId, actor: &str, shell: &Materia
 pub fn reset(world: &mut World, seat: GhostSeatId, actor: &str);
 /// あるアクターに出すシェル。写しを読むだけで、COM を使わない。
 pub fn casting(world: &World, seat: GhostSeatId, actor: &str, author: &AuthorCast) -> CastDecision;
-/// 出すシェルの比（areka-runtime の ratio_for をそのまま見せる）。絵の復号器を受ける。
+/// 出すシェルの比（areka-runtime の ratio_for をそのまま見せる）。相手を探す口と絵の復号器を受ける。
 pub use areka_runtime::actor_swap_ratio::ratio_for as casting_ratio;
 
 /// World の資源。動いているゴーストごとの、選択の作業用の写し（GhostSeatId → SwapChoices）。
@@ -1148,7 +1155,7 @@ pub struct SwapMemory { /* … */ }
 - 素材の下の子: 「作者のページ」（`craftmanurl` が在るとき）・「支援先」（`supporturl` が在るとき）・「利用条件」（借りている最上位のシェルに利用条件のファイルが在るとき）。子が 1 つも無い素材は、名前だけの選べない項目にする（要件 8.4）。
 - 未導入の素材は、`depend*` の素材 ID を芯（`locate_quiet`）で引いて `NotInstalled` の物だけを並べる。見出しは `［未導入］素材 ID`。取得先が在れば「取得先」を子に出す（要件 8.10）。芯は `MaterialNotes` に触れないので、記録の 1 度を消費しない。
 - 動作は `open_url`（`tag` は 3 つの定数）と、利用条件を出す関数だけである。
-- 項目名は `captions.rs` に定数で置く。正典に当たるリソース名が無いので、`caption_resource` は `None` にする。
+- 項目名は `captions.rs` に定数で置く。「利用条件」の `caption_resource` は、正典の `termsbutton.caption` にする。「作者」と、その下の項目には、正典に当たるリソース名が無いので `None` にする。
 
 ```rust
 pub(crate) enum AuthorEntry {
@@ -1168,7 +1175,7 @@ pub(crate) fn author_item(world: &World, ctx: &MenuContext) -> MenuItem;
 
 **Implementation Notes**
 - `info_frame.rs` の `info_item` の子を「説明書」「作者」「利用条件」「バージョン情報」の順にする。`INFO_CHILD_CAPTIONS` は今の 2 件のまま残し、新しい 2 件は別の定数にする。
-- `popup-menu-redesign` の着地の後に実装する。`MenuItem` にアイコンなどの欄が増えていれば、その決まりに合わせる。
+- `MenuItem.icon` は、固定の項目（「作者」「利用条件」）の絵を `icons.rs` に足して入れる。素材と動作の行は `None` でよい。
 - 劇の窓から開いたメニューは、劇の窓が出来たとき（`play-package`・`shell-multi-compose`）に、同じ `author_sheet` を劇の入れ物で呼ぶ。この spec では、ゴーストの窓のメニューだけを作る。
 
 #### terms_frame
@@ -1274,7 +1281,7 @@ v1|さくら=shell:example-dress,0|先生=shell:Emily%252FPhase4.5/master,*
 ### Integration Tests
 - material_lookup: 一時フォルダに根を 2 本とゴーストを作り、親なしの順（エイリアス → 自分 → 最上位）、根の順とフォルダ名の順、親つきは親の中だけ、ほかのゴーストの中に当てないこと、置き場ごとのフォルダ名の当て方、`menu,hidden`、一時の置き場、劇の借りる側と 3 段の ID、読めない `descript.txt`、未導入の記録に取得先が載ること、目録が隠す素材に当たらないこと、劇の中のゴーストのシェルが `Owner::Own` になること、芯（`locate_quiet`・`borrow_quiet`）を何度呼んでも記録が 1 行も出ないこと（要件 3.1〜3.11・4.4・6.5・8.11）。
 - `dot_sakura.nar`（3 つのシェルが同じ `id`）: `shell:dot_sakura/dot_sakura` が `master` に当たること、`sakura50` の `material_id_of` がフォルダ名の ID を返して引き直すと `sakura50` に当たること、かぶりの警告が `MaterialNotes` で 1 度になり `clear` の後にまた出ること（要件 2.6・3.6・4.3・4.4）。
-- material_borrow: シェルの印・ゴーストの印とシェルの `1`・自分の入れ物・最上位のシェル・更新で付いた印が次の呼び出しから効くこと（要件 6.1〜6.7・6.9）。
+- material_borrow: シェルの印・ゴーストの印とシェルの `1`・自分の入れ物・最上位のシェル・更新で付いた印が次の呼び出しから効くこと（要件 6.1〜6.7・6.9）。合成シェルでは、印のある相手を断ること、相手の相手が印つきなら断ること、最上位の合成シェルが、使っているゴーストの中のシェルを名指すときは通すこと、記録が 1 度だけ出ること（要件 3.1・6.4・6.5・6.7）。
 - material_report: `log_material_survey` を直に呼び、かぶり・キーの警告・読めない `install.txt` が 1 度ずつ出て、目録を 2 回読んでも増えないこと。`spawn_material_survey` は `JoinHandle` を待って同じ記録を確かめる（要件 1.5・4.1・4.2・4.4・5.5）。
 - actor_swap port: 選ぶ → 置き場を読み直す → 同じ答え、書きを待たずに続けて 2 つ選んでも両方が残ること、元に戻す、受け付けない選択で記憶が変わらないこと、未導入になったシェルの記憶が残り戻れば使われること、`\![set,property,areka.actor.swap,…]` が断られること（要件 10.2・10.3・10.9・10.11・12.1・12.7）。
 - 回帰: 新しいキーも `id` も無い検体（`emo2`・`claudia`・`konnoyayame`）で、目録の並び・起動の解決・シェルの切り替え・更新のテストが、この spec の前と同じに通ること（要件 1.7・5.7・6.8・7.4・13.7）。
@@ -1308,15 +1315,15 @@ spec は分けない。2 段で作る。全部が 1 本の PR で、`/kiro-compl
 7. 1 つの置き場の当て方（`material_store.rs`）。
 8. 置き場の順・親・答え（`material_lookup.rs`。芯と包み）。
 9. 最上位のかぶりと `MaterialNotes`（`material_clash.rs`）。
-10. 「借りないで」の判定（`material_borrow.rs`）。
+10. 「借りないで」の判定（`material_borrow.rs`）。合成シェルの借用へのつなぎは、素材 ID を作る 11 の後に行う。
 11. 引き直せる素材 ID と、借りた素材の状態のフォルダ（`material_write.rs`・`material_state.rs`）。
 12. 調べの関数（`material_report.rs` の `log_material_survey` と、スレッドの包み）。
 13. 4 つの場面からの呼び出し（`Arc<MaterialNotes>` の受け渡し・`main.rs`・3 つの仕事）と、目録と調べの時間の測定（PC）。
-14. URL を開く入口と、借りているシェルの口（`readme.rs`・`borrowed_shells.rs`）。
+14. URL を開く入口と、借りているシェルの口（`readme.rs`・`borrowed_shells.rs`）。合成シェルの分をここで知らせる。
 15. 「作者」の中身（`author_sheet.rs`）。
 16. 「作者」の項目と「情報」への差し込み（`author_frame.rs`・`info_frame.rs`・`captions.rs`）。4 段の見え方を PC で確かめる。
 17. 「利用条件」（`terms_frame.rs`・`readme_load.rs`）。
-18. 作者向けの文書の前半・対応表・`dist/README.txt`・`doc/settings-map.md`。
+18. 作者向けの文書の前半・対応表・マニュアル・`doc/settings-map.md`。
 19. 今の検体の回帰。
 
 **第 2 段（要件 9〜12。使う側を待つ）**
@@ -1329,15 +1336,15 @@ spec は分けない。2 段で作る。全部が 1 本の PR で、`/kiro-compl
 26. 残りの口（`swappable_actors`・`spawn_candidates`・`casting`・`casting_ratio`・ゴーストが降りたときの片付け）。
 27. 通しのテスト・作者向けの文書の後半（宣言と比）・pasta へ知らせる文面の用意。
 
-**末端のタスクの見積もり: 27（幅は 25〜30）**。上限は 30 である。検証の勧めのとおり、小さいタスクをまとめた（状態のフォルダを 11 へ・鍵を 25 へ・時間の測定を 13 へ・面の読みと `ShellFacts` を 20 へ）うえで、大きいタスクを 2 つに分けた（調べの関数と呼び出し元・5 つの口）。8 と 20 は今も大きく、タスクを作るときにどちらも 2 つに割れば 29 になる。Windows のビルドとテストを 1 度も走らせていない見積もりなので、幅の上の端は上限に届く。越えると分かったときの選び方は「設計の討議で決めたこと」の 1 に書く。
+上の並びは作る順で、タスクの分け方ではない。タスクは `tasks.md` が 1 本ずつの粒度で決める。
 
-pasta へ知らせる時機は 2 回である。1 回目は、この spec が `main` に入ったとき（`/kiro-complete` の後）で、キーの名前と文書の置き場を知らせる。2 回目は、この spec を含む版を公開したとき（`/release` の後）である。どちらもタスクの外なので、27 で文面を用意し、開発者が送る。
+pasta へ知らせる時機は 2 回である。1 回目は、この spec が `main` に入ったとき（`/kiro-complete` の後）で、キーの名前と文書の置き場を知らせる。2 回目は、この spec を含む版を公開したとき（`/release` の後）である。どちらもタスクの外なので、タスクでは文面だけを用意し、開発者が送る。
 
 第 2 段の部品は、着地の時点で本番の呼び手が無い。呼ぶ spec は次のとおりである。
 
 | 部品 | 呼ぶ spec |
 |---|---|
-| `borrow`・`material_state_root`・`set_borrowed_shells` | `composite-shell`・`shell-multi-compose` |
+| `borrow`・`material_state_root`・`set_borrowed_shells` | `shell-multi-compose`（合成シェルの借用と知らせは、この spec がつなぐ） |
 | `decide_casting`・`casting`・`casting_ratio`・`side_height_in_tables` | `shell-multi-compose` |
 | `swappable_actors`・`spawn_candidates`・`choose`・`reset` | 差し替えを選ぶ画面の spec（次の棚卸で持ち主を決める） |
 | `material_id_of`・`MaterialId` の書き方 | `areka-usage-stats`・外の U1 |
@@ -1346,9 +1353,9 @@ pasta へ知らせる時機は 2 回である。1 回目は、この spec が `m
 
 次の 4 つは、開発者がどれも推す案で承認した。
 
-1. **タスクの数が 30 を越えたとき**。見積もりは 27（25〜30）。越えると分かったら、要件を削らずに次のどれかを選ぶ。⑴ 上限を越えるのを認める。⑵ 第 1 段の 2〜4（文字列の読み手の 3 つ）を 1 つにまとめる。⑶ `spawn_candidates`（一覧を別のスレッドで作る包み）だけを、差し替えを選ぶ画面の spec へ渡す。**決めは ⑵**。3 つとも `areka-parsers` の中の、fs に触れない関数で、まとめてもレビューの範囲が広がらない。
+1. **タスクの分け方**。要件を削らず、部品をほかの spec へ渡さない。タスクは 1 本ずつの粒度で分ける。
 2. **`areka.actor.swap` を SHIORI が `\![get,property,…]` で読めること**。**決めは、断らない**。要件 10.3 は「保存も通知もしない」で、読むことは禁じていない。断るには、鍵の表に「名前で読むのを断る」行の種類を足すことになり、`areka-sylphya` の直しが増える。代わりに、値の書式を約束しないことを作者向けの文書に書く。SHIORI に選択を見せるときは、`property-catalog-lists` が形を決めた口を足す。
-3. **作者向けの文書の置き場**。**決めは、`doc/material-metadata.md` に置き、配布物（`dist/`）には入れない**。読むのは素材と演劇の作者で、利用者向けの説明は `dist/README.txt` に載せる。pasta へは、リポジトリの `main` のこのパスを変わらない URL として知らせる。
+3. **作者向けの文書の置き場**。**決めは、`doc/material-metadata.md` に置き、配布物（`dist/`）には入れない**。読むのは素材と演劇の作者で、利用者向けの説明はマニュアル（`book/src/usage-menu.md`）に載せる。pasta へは、リポジトリの `main` のこのパスを変わらない URL として知らせる。
 4. **`.rtf` の利用条件**。**決めは、土台の文字の窓では出さず、OS の関連付けで開く**。土台には `.rtf` を出す所が無い。関連付けが無い PC では開けないので、そのときは記録だけを残す（要件 8.6 と同じ扱い）。
 
 ## Supporting References

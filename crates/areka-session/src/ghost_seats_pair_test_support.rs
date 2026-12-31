@@ -1,5 +1,6 @@
 //! 実際の窓や外部のプロセスなしに 2 体以上のゴーストの席を組むテストの支え。
 
+use areka_interface::seat_current::GhostSeatCurrent;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -10,8 +11,8 @@ use areka_placement::source::GhostTitles;
 use areka_placement::spawn::spawn_ghost_windows;
 use bevy_ecs::world::World;
 
-use crate::boot_config::BootContext;
-use crate::ghost_session::{GhostSeatCurrent, GhostSeatOrigin, GhostSeats, GhostSession};
+use crate::ghost_session::{GhostSeatOrigin, GhostSession};
+use areka_interface::boot_context::BootContext;
 
 /// テストが据える席の中身。
 pub struct SeatFixture {
@@ -50,14 +51,20 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
     }
 
     let mut session = GhostSession::for_test(Some(kanade), ghost_dir);
-    session.replace_notices_for_test(notices);
-    if !world.contains_non_send::<GhostSeats>() {
-        world.insert_non_send(GhostSeats::default());
-    }
-    world.non_send_mut::<GhostSeats>().put(seat, session);
+    session.seated.replace_notices_for_test(notices);
+    crate::ghost_session::ghost_seats::store_session_for_test(world, seat, session);
 
     spawn_seat_windows_for_test(world, seat, &scopes, &title);
     seat
+}
+
+/// 席を、起動の台詞を終えたら周りへ `OnOtherGhostBooted` を知らせる席にする。
+pub fn tell_others_on_arrival_for_test(world: &mut World, seat: GhostSeatId) {
+    areka_placement::seat::put_in_seat_map(
+        world,
+        seat,
+        crate::seat_arrival::ArrivalPending::Booted,
+    );
 }
 
 /// 席に `scopes` の窓（HWND の無い偽の窓・題は `title`）を生やす。

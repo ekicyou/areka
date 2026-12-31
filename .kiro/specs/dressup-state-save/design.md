@@ -45,8 +45,8 @@
 
 ### Allowed Dependencies
 
-- `Cargo.toml` は変えない。`areka-seriko` は `areka-sylphya` を知らない。記録の型は `areka-seriko` が持ち、`areka-session` が記憶の鍵と値へ写す。
-- `areka-runtime` は `areka-session` を名指さない。今の口の束 `SessionHooks` と、依頼に載せる関数で受ける。
+- 外部のクレートを足さない。今は `test-support` でだけ付く 2 つの依存を、いつも付く依存にする。記録の型を名指す `areka-session` → `areka-seriko` と、置き場に書けるかを確かめる `areka-runtime` → `areka-user-data` である。どちらも `test-support` の並びから `dep:` の語を外し、重なる `[dev-dependencies]` の行を消す。ほかの `Cargo.toml` は変えない。`areka-seriko` は `areka-sylphya` を知らない。記録の型は `areka-seriko` が持ち、`areka-session` が記憶の鍵と値へ写す。
+- `areka-runtime` は `areka-session` を名指さず、呼び返しもしない。起動では、`areka-session` が `areka-runtime` の 2 つの関数の間で記録を読み、値で渡す。差し替えでは、`areka-session` が置き場を値で依頼に載せ、`areka-runtime` の背景のスレッドが、自分のクレートの関数で読む。`areka-session` から `areka-runtime` へは、関数を渡さない。`areka-runtime` から `areka-seriko` へは、書いた結果を送る `DressReporter` を渡す。`prepare_runtime` が作り、中身は `WakingSender` で送るだけである。
 - seriko のスレッドは、UI と kanade の返事を待たない。記録は送るだけで、ファイルにも触らない。
 
 ### Revalidation Triggers
@@ -64,8 +64,8 @@
 ### 今の作りで守ること
 
 - 着せ替えの合図と差し替えの依頼は、seriko の 1 本の受信箱を送った順に通る。順はこれだけで決まる。
-- `spawn_seriko` は、呼んだスレッドの上で `ScopeStates` を作ってからスレッドを起こす。kanade と番人はその後に起きる（`runtime/lib.rs` の `wire_runtime`）。
-- 読み直しの控えに着せ替えが載るのは、姿を 1 度でも出し、`dynamic_binds` に組を持つスコープだけである（`shell_carry::capture_for_reload`）。差は生の既定との間で取る（`decide_binds`）。
+- `spawn_seriko` は、呼んだスレッドの上で `ScopeStates` を作ってからスレッドを起こす。kanade と番人はその後に起きる（`session/ghost_session.rs` の `boot_wired` が、`runtime/lib.rs` の `prepare_runtime` → `boot_runtime` の順に呼ぶ）。
+- 読み直しの控えに着せ替えが載るのは、普通のシェルでは、姿を 1 度でも出し、`dynamic_binds` に組を持つスコープだけである。読み直しの前か後が合成シェルのときは、差か名前の控えの在る全部のスコープが載る（`shell_carry::capture_for_reload`）。差は生の既定との間で取る（`decide_binds`）。
 - 番人は、書きを受けた時の置き場を写して列に入れる（`FileWrite::root`）。1 件ごとに層を付けて外すので、今の層と違う置き場へも書ける。
 - 記憶のシェルの層は、差し替えの後始末（`finish_shell` の `set_shell_dir`）で初めて付け替わる。
 - 降ろすときは、番人が先に止まり、seriko が後に止まる（`SessionRemains::finish`）。
@@ -76,9 +76,10 @@
 graph LR
     Menu[dress menu] -->|user dress and initial| Seriko[seriko live record]
     Script[talk cues] --> Seriko
-    File[(shell memory)] -->|boot read on UI thread| Session[session dress memory]
-    File -->|switch read on build thread| Session
-    Session -->|DressMemory at spawn or in Replace| Seriko
+    Session[session dress memory] -->|DressPlace| Read[runtime read_memory]
+    File[(shell memory)] -->|boot read on UI thread| Read
+    File -->|switch read on build thread| Read
+    Read -->|DressMemory at spawn or in Replace| Seriko
     Seriko -->|DressWrite with root| UI[session drain on UI thread]
     UI -->|PersistWriteAt| Guardian[sylphya guardian]
     Guardian --> File
@@ -124,18 +125,27 @@ graph LR
 
 ### 起動
 
-1. `wire_runtime` が資産を作る。シェルのフォルダと定義はここで決まる。
-2. 口 `boot_dress` を呼ぶ。`areka-session` が置き場を決め、記憶を読み、エイリアスのシェルなら書けるかを確かめ、`DressMemory` を返す。
-3. `spawn_seriko_with_memory` が、スレッドを起こす前に全部のスコープへ戻す。`carried` のスコープには戻さない。
-4. 番人と kanade が起きる。上流の起動の一覧は、戻した後の値になる。最初の台本はその後に流れる。
+`areka-session` の `boot_wired`（UI のスレッド）が、次の 1〜3 を続けて呼ぶ。
 
-資産を作れなければ 2 へ進まないので、記録は読まれず、変わらない（要件 4.9）。
+1. `areka_runtime::load_runtime_assets` が資産を作って返す。シェルのフォルダと定義はここで決まる。
+2. 自分の `dress_memory::boot_dress` を呼ぶ。置き場を決め、`areka_runtime::dress_read::read_memory` で記憶を読み、エイリアスのシェルなら書けるかを確かめ、`DressMemory` を返す。
+3. `areka_runtime::prepare_runtime` に、資産と `DressMemory` を値で渡す。その中の `spawn_seriko_with_memory` が、スレッドを起こす前に全部のスコープへ戻す。`carried` のスコープには戻さない。
+4. `boot_runtime` で番人と kanade が起きる。上流の起動の一覧は、戻した後の値になる。最初の台本はその後に流れる。
+
+資産を作れなければ `boot_wired` は 1 で戻り、2 へ進まないので、記録は読まれず、変わらない（要件 4.9）。
 
 ### ゴーストの読み直しと持ち越し
 
-控えは降ろす前に取れている。`ghost_switch_between.rs` の `boot_target` が、控えのうち着せ替えを持つスコープの番号を資源 `CarriedDress` に置いてから `boot_into` を呼び、戻ったら成否によらず消す。口 `boot_dress` は、その番号と起動で窓を作るスコープ（`descript.scopes`）の両方に在るものだけを `carried` に入れる。
+控えは降ろす前に取れている。`ghost_switch_between.rs` の `boot_target` が、控えのうち着せ替えを持つスコープの番号を資源 `CarriedDress` に置いてから `boot_into` を呼び、戻ったら成否によらず消す。`CarriedDress` は、次の 3 つの番号の並びと、前のシェルが合成シェルだったかを持つ。`boot_dress` は資産ができた後に呼ばれるので、そこで後のシェルが合成かを引数で受け取り、`carried` に入れるスコープを選ぶ。
 
-- 窓を作らないスコープを外さないのは、装着の繰り返しが窓の在るスコープしか回らず、控えが使われないからである。外すと、控えも記録も効かない。
+| 並び | 中身 | `carried` に入れる物 |
+|---|---|---|
+| 着た組の控え（`ShellCarry::binds`） | 窓が在り、姿を出し、着た組を持つスコープ | 前も後も合成でないとき、起動で窓を作るスコープ（`descript.scopes`）にも在る物 |
+| 名前の控え（`ShellCarry::dress`） | 既定との差か名前の控えの在るスコープ | 前か後が合成のとき（`restores_by_lender`）、全部。窓の有無を問わない |
+| 初期状態のスコープ | 初登場の役者が立って既定になり、その後に着せ替えの無いスコープ | いつも全部 |
+
+- 合成でないときに窓を作らないスコープを外さないのは、装着の繰り返しが窓の在るスコープしか回らず、控えが使われないからである。外すと、控えも記録も効かない。合成のときは、窓の無いスコープにも控えが戻るので、外さないと記録と二重に重なる。
+- 初期状態のスコープは、着た組も名前の控えも持たないので、どちらの控えにも載らない。seriko では、`ScopeStates::dress` に中身の空の `ScopeDress` が在ることで見分けられる（登場の `replace_dress` が入れる）。`WornBinds` の写しにこの番号の集まりを足し、控えを取る時に読む。`restore_scope` と `InitialArm` は、既定に戻した後に空の `ScopeDress` を残さず、項目ごと消す。残すと、この集まりに数えられる。起動で記録を重ねないと指定されたスコープにも、同じ印（中身の空の `ScopeDress`）を残す。残さないと、続けて 2 度目に読み直した時に控えから漏れ、台本が脱がせた物が記録から戻る（要件 3.4）。
 - `carried` のスコープも、記録そのものは seriko が持つ。読み直した後の操作は、その記録に重なる。
 
 | 読み直す前の姿 | 控え | 読み直した後 |
@@ -144,6 +154,7 @@ graph LR
 | 記録から戻したまま（姿を出していない） | 載らない | 記録から戻る。同じ姿になる |
 | 記録の帽子を台本が脱がせた | 載る。差は無い | 記録を重ねないので、脱いだまま |
 | 記録も操作も無い | 載らない | 既定 |
+| 初登場の役者が立って既定の姿 | 初期状態のスコープとして載る | 記録を重ねないので、既定のまま。起動し直せば記録の姿に戻る |
 
 戻した結果が既定と同じ組になったスコープは、`dynamic_binds` に組を残さない。残すと「持ち越した」と数えられ、読み直しで変わった既定に記録が重ならなくなる。
 
@@ -151,8 +162,8 @@ graph LR
 
 | 段 | スレッド | 記録に関わること |
 |---|---|---|
-| 受理（`accept_skin_with`） | UI | 置き場とエイリアスかどうかを決め、読む関数を依頼に載せる |
-| 資産づくり（`build_shell`） | 背景 | 資産ができた後に、記録を読み、書けるかを確かめる |
+| 受理（`accept_skin_with`） | UI | 置き場とエイリアスかどうかを決め、値 `DressPlace` で依頼に載せる。ファイルは読まない |
+| 資産づくり（`build_shell`） | 背景 | 資産ができた後に、依頼の置き場を `read_memory` に渡し、記録を読み、書けるかを確かめる |
 | 待ち | UI | 操作は前のシェルに当たり、前のシェルの置き場の札で書かれる |
 | `commit` | UI | `split` が `DressMemory` を `SerikoReplace::Shell` へ移すだけ。ファイルは読まない |
 | 差し替え | seriko | 下の順 |
@@ -162,7 +173,7 @@ graph LR
 - **置き場が同じ**: seriko の記録を使い、読んだ物は捨てる。書けるかの判定も前のままにする。seriko の側が「分からない」で、今度は読めていれば、まだ「分からない」スコープだけ、`merge_later` で読んだ記録にこの走りの操作を重ねて「記録あり」にする。書く側の `Merge` と同じ関数なので、seriko の記録とファイルが食い違わない。
 - **置き場が違う**: 読んだ物に入れ替える。
 - `commit` より前の失敗・中止・取りやめでは、seriko にも記憶にも何も起きない。
-- `commit` の後に窓の置き換えが失敗したとき（`stage = "attach"`）は、seriko は新しいシェル、記憶の層は前のシェルのままになる。操作の知らせは seriko の置き場の札を持つので、正しい記録に入る。どの記録も書き換えない。着せ替えが新しいシェルの物になるのは今の動きで、`dressup-change-events` と `shell-descript-default-surface`（どちらも設計が `main` に在る）も同じに扱う。対応表のこの失敗の行（383 行目）は、`shell-descript-default-surface` が持ち主である。同 spec は、頼んだ後の失敗では別名・着せ替え・既定の面が新しいシェルの物になると書く。この spec は、その行に「戻した着せ替えの記録も新しいシェルの物を使い、操作はそのシェルの記録に入る」の 1 文を足すだけにする。
+- `commit` の後に窓の置き換えが失敗したとき（`stage = "attach"`）は、seriko は新しいシェル、記憶の層は前のシェルのままになる。操作の知らせは seriko の置き場の札を持つので、正しい記録に入る。どの記録も書き換えない（要件 3.10 のただし書き）。着せ替えが新しいシェルの物になるのは今の動きで、`dressup-change-events` と `shell-descript-default-surface`（どちらも設計が `main` に在る）も同じに扱う。対応表のこの失敗の行（383 行目）は、`shell-descript-default-surface` が持ち主である。同 spec は、頼んだ後の失敗では別名・着せ替え・既定の面が新しいシェルの物になると書く。この spec は、その行に「戻した着せ替えの記録も新しいシェルの物を使い、操作はそのシェルの記録に入る」の 1 文を足すだけにする。
 
 **バルーンの差し替え**でも `forget_unkept` が、窓の無いスコープの着せ替えを捨てる。戻してあった組も消えるので、残すスコープ（`keep`）に無くて記録に在るスコープへ、もう 1 度記録を戻す（要件 3.12）。足した後に外したスコープも、起動の直後と同じ姿に戻る。
 
@@ -176,7 +187,7 @@ SHIORI だけの読み直しでは seriko が残るので、何もしない（�
 
 ### 降ろす時
 
-知らせの線の受け手は `GhostSession` が持ち、`detach_for_reap` で `SessionRemains` へ移る。`finish` が seriko を join した後に、残った知らせを `save_scope` で直に書く。
+知らせの線の受け手は `GhostSession` の `SeatedSession` が持ち、`detach_for_reap` で `SessionRemains` へ移る。`finish` が seriko を join した後に、残った知らせを `save_scope` で直に書く。
 
 - seriko が止まった後なので、降ろし始める直前の操作まで全部入る。番人も止まっているので、先に頼んだ書きを追い越さない。
 - 降ろす道（ゴーストの切り替え・席だけの終了・アプリの終了）は、どれも `finish` を通る。seriko を join したときは、線が閉じるまで汲む。実行系の終了か join に失敗したときは、`finish` が seriko を待たずに戻る。そのときは、届いている分だけを待たずに汲んで書く（`try_iter`）。最後の操作が落ちうるのは、この失敗の道だけである。
@@ -201,8 +212,10 @@ crates/areka-seriko/src/          # それぞれに兄弟の *_tests.rs を置�
 ├── actor_initial.rs              # 最初の姿に戻す腕と、記録に関わる SerikoSink の口
 └── actor_memory_tests.rs         # 起動・差し替え・操作・最初の姿を受信箱から（actor_initial.rs の分も）
 crates/areka-session/src/         # 同じく *_tests.rs を置く
-├── dress_memory.rs               # 置き場・読み・書けるかの確かめ・入れ直した後の読み直し
+├── dress_memory.rs               # 置き場の決め方・起動の記録・入れ直した後の読み直し
 └── dress_memory_write.rs         # 汲み出しの系・まとめ・読み直して重ねる・降ろした後の書き
+crates/areka-runtime/src/         # 同じく *_tests.rs を置く
+└── dress_read.rs                 # 置き場の型・記録の読み・書けるかの確かめ（起動・差し替え・入れ直しが使う）
 crates/areka/src/
 ├── menu/dress_initial_item.rs    # 「最初の姿に戻す」の項目（と *_tests.rs）
 └── runtime_tests/dress_memory_tests.rs   # 操作から次の起動まで通すテスト
@@ -215,21 +228,21 @@ crates/areka/src/
 | `sylphya/persist/mod.rs`（395）・`keytable.rs`（272） | `PersistKey::Dressup { scope: u32 }` と正規名の往復、`file("areka.dressup.scope(*).record")` の 1 行 |
 | `sylphya/actor.rs`（642）・`guardian.rs`（523） | `SylphyaMsg::PersistWriteAt` と `Effect` の同名、`SylphyaPublisher::persist_write_at`、番人の腕 1 つ |
 | `seriko/state.rs`（919） | モジュールの宣言・欄 1 つ・`new` の初期値。約 5 行 |
-| `seriko/state_hover.rs`（138） | `publish_worn` から「既定と違うスコープ」の写しも出す |
+| `seriko/state_hover.rs`（138） | `publish_worn` から「既定と違うスコープ」と「初期状態のスコープ」の写しも出す |
 | `seriko/actor.rs`（791） | `spawn_seriko_with_memory`（`spawn_seriko` は記録なしで呼ぶだけにする）、`SerikoMsg` に 2 種類、`SerikoReplace::Shell` に欄 `dress`、差し替えの腕に数行 |
 | `seriko/actor_bind.rs`（123） | 上流が切り出す「当てて記録して出す」部分で、当てた後に `note_dress` を呼ぶ |
 | `seriko/actor_sink.rs`（212）・`lib.rs`（93） | 写しの欄、宣言と再公開 |
-| `runtime/session_hooks.rs`（82） | 口 `boot_dress`。`NO_BODY` は `None` を返す |
-| `runtime/lib.rs`（787） | 口を呼んで seriko へ渡す。知らせの線を作り、受け手を `RuntimeOutcome` で返す |
-| `runtime/switch_assets.rs`（354） | `SwitchBuildRequest::Shell` に読む関数、`SwapBuilt::Shell` に結果 |
+| `runtime/lib.rs`（821） | `prepare_runtime` から資産づくりを `load_runtime_assets` へ分け、残りが `DressMemory` を引数で受けて seriko へ渡す。知らせの線を作り、受け手を `RuntimeOutcome` で返す |
+| `runtime/switch_assets.rs`（382）・`Cargo.toml` | `SwitchBuildRequest::Shell` に置き場、`SwapBuilt::Shell` に読んだ記録。`build_shell` の終わりで読む。`areka-user-data` をいつも付く依存にする |
+| `crates/areka-user-data/src/establish.rs`（514）・`lib.rs`（336）・`session/write_failure.rs`（288） | 書けるかの確かめ `probe_dir` を `write_failure.rs` から `establish.rs` へ移して公開する。中身は変えず、今の呼び手 `check_boot_dirs` は移した先を呼ぶ。`probe_dir` だけを見る 2 つのテストも一緒に移す |
 | `runtime/frame/switch.rs`（937） | `split` で欄を移す 2 行 |
-| `runtime/shell_carry.rs`（441） | 着せ替えを控えたスコープの番号を返す関数 |
+| `runtime/shell_carry.rs`（441） | 着せ替えを控えたスコープの番号を、3 つの並びで返す関数 |
 | `runtime/dress_source.rs`（上流が作る） | `reset_by_user`。`change_by_user` の隣 |
-| `session/hooks.rs`（147）・`lib.rs`（181）・`alert.rs`（546） | 口の中身を据える・宣言・語「着せ替え」 |
-| `session/ghost_switch_between.rs`（102） | `CarriedDress` を置いて消す |
-| `session/shell_balloon_switch.rs`（483） | 依頼に読む関数を載せる |
-| `session/ghost_session.rs`（763）・`ghost_session_handle.rs`（299）・`seat_reaper.rs`（257） | 線の欄を 3 つの型で運び、`finish` で汲む。系の登録 1 行 |
-| `areka/src/install/desk.rs`（795） | `record_installed` から 1 行 |
+| `session/lib.rs`（183）・`alert.rs`（549）・`Cargo.toml` | 宣言・語「着せ替え」・`areka-seriko` をいつも付く依存にする |
+| `session/ghost_switch_between.rs`（115） | `CarriedDress` を置いて消す |
+| `session/shell_balloon_switch.rs`（491） | 依頼に置き場を載せる |
+| `session/ghost_session.rs`（801）・`ghost_session_handle.rs`（224）・`seat_reaper.rs`（257） | `boot_wired` が、資産づくりの後に `boot_dress` を呼んで渡す。線の欄を 3 つの型で運び、`finish` で汲む。系の登録 1 行 |
+| `areka/src/install/desk.rs`（857） | `record_installed` から 1 行 |
 | `areka/src/menu/dressup_frame.rs`（`popup-menu-shell-look` が作る） | 子の末尾に区切り線と項目を足す |
 
 **1,000 行の上限**: `state.rs` と `switch.rs` は上流 2 本も足す。着手の時に数え直す。`state.rs` が越えそうなら、窓の知らせと舞台の写し（`note_stage`・`stage_slots`・`StageView`）を `state_stage.rs` へ移す。`switch.rs` が越えそうなら、`split` を `frame/switch_split.rs` へ移す。どちらも動きを変えない移動だけを 1 つのコミットにする。
@@ -242,6 +255,7 @@ crates/areka/src/
 - `doc/compat-architecture.md` §8 のほかの分: M1〜M11 の決めと根拠と確かめの有無、番号を振り直した後の `\![reload,ghost]` では姿が違いうること、書く時が SSP と違いうること。「シェルを差し替えた後に…着せ替えは新しいシェルの `descript.txt` の既定に戻す」の行（382 行目）を「既定に記録を重ねる」に直し、定義点に `state_memory.rs` を足す。
 - `dist/README.txt`（説明の引っ越しの後はマニュアルの章）: 「右クリックメニュー」に「最初の姿に戻す」、「記憶の置き場」にシェルごとの着せ替え、台本による着せ替えは残らないこと、「エイリアス」に書けないフォルダでは覚えないこと。鍵の名前は載せない。
 - `doc/freeshell.md` 4 節: 最上位のシェルの着せ替えも、ゴーストごとに分かれることを 1 行。
+- `.kiro/steering/structure.md`: `areka-session` の依存の文で、`areka-seriko` を「`test-support` でだけ付く」の並びから、いつも付く依存の並びへ移す。`areka-runtime` の依存の文でも `areka-user-data` を同じに移し、`areka-user-data` の節の「`areka-runtime`（`test-support` とテスト）」と、`probe_dir` を移すと変わる `open_dir_for_add` の使い手の文を直す。依存を替えるタスクで一緒に直す。
 - 網羅台帳: 保存は ukadoc の項目に無いので、足す行と登記する `owner` は無い見込みである。実装を始めるときに、`assets.toml` の `bindgroup*.default` の 3 行の説明が「起動の姿はいつも既定」と読めないかを確かめ、直したら生成物を作り直す。
 
 ## Requirements Traceability
@@ -274,7 +288,7 @@ crates/areka/src/
 | 4.3 | 使えない記録を操作の時に消す | DressRecord, LiveRecord | `drop_unusable` |
 | 4.4, 4.5, 4.6 | 選び方の決まり | DressRecord, RestorePlan | `drop_unusable` と `apply_named_bind` |
 | 4.8 | 連れは今の定義から | RestorePlan | `worn_binds` だけに入れる |
-| 4.9 | 定義を読めない | BootRestore, SwapRestore | 資産の失敗では口も読みも通らない |
+| 4.9 | 定義を読めない | BootRestore, SwapRestore | 資産の失敗では `boot_dress` も読みも通らない |
 | 5.1, 5.2, 5.3 | 壊れた値 | MemoryRead, LiveRecord | 状態の表の「壊れている」 |
 | 5.4, 5.5 | 開けないファイル・メッセージボックスなし | MemoryRead | 「分からない」・ログだけ |
 | 5.6, 5.7 | 読み直して重ねる・読めなければ上書きしない | WriteLine | `DressChangeKind::Merge`・`settle_write` |
@@ -301,7 +315,7 @@ crates/areka/src/
 | LiveRecord（`state_memory.rs`） | seriko | 今の記録・覚える・知らせる | 1.1〜1.10, 2.4, 3.6, 4.3, 4.4, 5.2, 5.3, 8.1 | 上の 2 つ・`DressCause`（P0） |
 | BootRestore・SwapRestore（`actor.rs`） | seriko | 戻す時 | 3.1〜3.12 | LiveRecord（P0） |
 | InitialArm（`actor_initial.rs`・`dress_source.rs`） | seriko・runtime | 最初の姿に戻す | 6.1〜6.4 | ToldDress・`DressTouched`（P0） |
-| MemoryRead（`dress_memory.rs`） | session | 置き場・読み・確かめ | 2.3, 2.6, 2.8〜2.12, 5.1, 5.4 | `try_load_scope`・`shell_tier`・`probe_dir`（P0） |
+| MemoryRead（`dress_memory.rs`・`runtime/dress_read.rs`） | session・runtime | 置き場（session）・読みと確かめ（runtime） | 2.3, 2.6, 2.8〜2.12, 5.1, 5.4 | `try_load_scope`・`shell_tier`・`probe_dir`（P0） |
 | WriteLine（`dress_memory_write.rs`） | session | 汲んで書く・降ろした後の書き | 2.1, 2.5, 5.6, 5.7, 8.2 | WriteAt・`WriteFailureTx`（P0） |
 | InitialItem（`dress_initial_item.rs`） | areka | メニューの項目 | 6.5〜6.7 | `popup-menu-shell-look`（P0） |
 
@@ -399,7 +413,7 @@ pub(crate) fn restore_scope(
 #### LiveRecord（`state_memory.rs`）
 
 ```rust
-/// 置き場 1 つを読んだ結果。`areka-session` が作る。
+/// 置き場 1 つを読んだ結果。`areka-runtime` の `read_memory` が作る。
 pub struct DressMemory {
     pub root: PathBuf,
     /// ログの欄（ゴーストとシェルのフォルダ名）。
@@ -478,7 +492,7 @@ pub fn spawn_seriko_with_memory<O>(
 ```
 
 - `spawn_seriko` の署名は変えない。50 か所を超える呼び手に触らない。
-- `dress` が `None` の差し替え（読む関数の無いテスト）では、記録を外して既定にする。
+- `dress` が `None` の差し替え（依頼に置き場の無いテスト）では、記録を外して既定にする。
 - 入れ直した後の `DressMemory` は、置き場が今と同じときだけ受け取り、`saving` は前のままにする。
 
 #### InitialArm（`actor_initial.rs`・`dress_source.rs`）
@@ -498,36 +512,69 @@ pub fn reset_by_user(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 - 項目ごとに当てないのは、`mustselect` の脱衣が断られ、台本で着せた分が残るからである。
 - 姿が既に既定でも、記録（壊れた物を含む）が在れば消して `Remove` を送る。「分からない」のときも `Remove` を送る。消した後は「記録なし」なので、次の操作は `Put` になり、前の記録は読み直されない。
 - `saving` が偽のときは姿だけを戻す。ファイルの記録は消せないので残り、次に戻す時に効く。`warn!` を 1 件残す。
-- `dress_altered` は、`WornBinds` と同じ形の写し（スコープの集まり）を読む。着ている組か記録が変わるたびに seriko が書き、「分からない」スコープはいつも含む。メニューの供給関数は `&World` から `SessionHooks::seriko_sink` で引ける。
+- `dress_altered` は、`WornBinds` と同じ形の写し（スコープの集まり）を読む。着ている組か記録が変わるたびに seriko が書き、「分からない」スコープはいつも含む。メニューの供給関数は `&World` から `areka_interface::seat_ghost::seat_seriko` で送り手を引ける。
 
 ### areka-runtime
 
 ```rust
-/// SessionHooks の口。記録を使わない起動では `None`。
-pub boot_dress: fn(&mut World, ghost_dir: &Path, shell_dir: &Path, scopes: &[u32]) -> Option<DressMemory>,
-/// SwitchBuildRequest::Shell の欄。背景のスレッドが、資産ができた後に 1 回呼ぶ。
-pub type DressReader = Box<dyn Fn() -> Option<DressMemory> + Send>;
+/// 起動の資産（今の `prepare_runtime` の前半が作る物）。まだどのアクターも起こしていない。
+pub struct RuntimeAssets { /* BootAssets・ComposeMode・スコープを後から足す材料 ScopeSources */ }
+impl RuntimeAssets {
+    /// 起動で読んだシェルのフォルダ。
+    pub fn shell_dir(&self) -> Option<&Path>;
+    /// 起動で読んだシェルが合成シェルか（資産が持つ借り口の表 `Lenders::is_composite` から答える）。
+    pub fn composite(&self) -> bool;
+}
+/// 資産を作る。失敗は今と同じに記録して `None`。引数は今の `prepare_runtime` と同じ。
+pub fn load_runtime_assets(
+    inputs: &RuntimeInputs, scopes: &[u32], author_dpi: AuthorDpi, shell: Option<&str>, default_surfaces: &DefaultSurfaces,
+) -> Option<RuntimeAssets>;
+/// 線を作り、seriko を起こす。記録を使わない起動では `dress` が `None`。
+pub fn prepare_runtime(assets: RuntimeAssets, dress: Option<DressMemory>) -> PreparedRuntime;
+
+// dress_read.rs
+/// 記録の置き場 1 つ。`areka-session` の `place_of` が作り、値で渡す。
+#[derive(Clone)]
+pub struct DressPlace { pub root: PathBuf, pub alias: bool, pub label: DressLabel }
+/// 記録を読み、書けるかを確かめる。スレッドを選ばない。起動と入れ直しは UI、差し替えは背景で呼ぶ。`carried` は空で返す。
+pub fn read_memory(place: &DressPlace, backend: &Arc<dyn StoreBackend>) -> DressMemory;
+// SwitchBuildRequest::Shell { …, dress: Option<DressPlace> }
+// SwapBuilt::Shell { …, dress: Option<DressMemory> }
 ```
 
-`wire_runtime` の引数は増やさない。シェルのフォルダは資産の `ShellWorldSource::shell_dir` を使う。
+差し替えでは、`build_shell` が、資産・配置の値・位置の記憶のすべてができた後に、依頼の `dress` を `read_memory` に 1 回渡し、結果を `SwapBuilt::Shell` に入れる。置き場の口は、位置の記憶の読み（`load_restored_state`）と同じ `fs_backend()` を使う。資産を作れなければ、読む前に失敗で戻る。
+
+`shell_dir` は、資産が今も持つ `ShellWorldSource::shell_dir` を返す。資産づくりと seriko の起動の間に在るのは `boot_dress` だけなので、起動の順は変わらない。記録は seriko を起こす前に値で渡り、`areka-runtime` が上の層を呼ぶ所は増えない。`prepare_runtime` を呼ぶ今のテストは、2 つの関数を続けて呼ぶ形に直す。
+
+`areka-session` の `boot_wired` の並び:
+
+```rust
+let assets = areka_runtime::load_runtime_assets(&wiring, &descript.scopes, descript.author_dpi, shell, &descript.default_surfaces)
+    .ok_or(BootWiringFailed)?;
+let shell_dir = assets.shell_dir().map(Path::to_path_buf);
+let composite = assets.composite();
+let dress = shell_dir.and_then(|dir| dress_memory::boot_dress(world, &ghost_dir, &dir, &descript.scopes, composite));
+let prepared = areka_runtime::prepare_runtime(assets, dress);
+// 続く boot_runtime と finish は今のまま
+```
 
 ### areka-session
 
-#### MemoryRead（`dress_memory.rs`）
+#### MemoryRead（`dress_memory.rs` と `areka-runtime` の `dress_read.rs`）
+
+置き場を決めるのは `dress_memory.rs`、読みと確かめは上の `read_memory` である。
 
 ```rust
-pub(crate) struct DressPlace { pub root: PathBuf, pub alias: bool, pub label: DressLabel }
 pub(crate) fn place_of(world: &mut World, ghost_dir: &Path, shell_dir: &Path) -> DressPlace;
-/// スレッドを選ばない。起動は UI、差し替えは背景で呼ぶ。
-pub(crate) fn read_memory(place: &DressPlace, backend: &Arc<dyn StoreBackend>) -> DressMemory;
-pub(crate) fn boot_dress(world: &mut World, ghost_dir: &Path, shell_dir: &Path, scopes: &[u32]) -> Option<DressMemory>;
+/// `place_of` → `read_memory` の順に呼び、`carried` を入れて返す。`composite` は、起こすシェルが合成シェルか。
+pub(crate) fn boot_dress(world: &mut World, ghost_dir: &Path, shell_dir: &Path, scopes: &[u32], composite: bool) -> Option<DressMemory>;
 /// 入れ直したシェルを使っている席の記録を読み直して seriko へ渡す。
 pub fn reread_installed(world: &mut World, ghost_folder: &str, shell_folder: &str);
 ```
 
 - 置き場は `shell_memory_root`、エイリアスかは `shell_tier(…) == ShellTier::Alias` で決める。`layer_root` は呼ぶたびに `shared_shell_in_use` を残すので使わない。
 - 読みは `try_load_scope`。`None` なら「分からない」、鍵が無ければ「記録なし」、値を読み取れなければ `error!` を残して「壊れている」にする。
-- **書けるかの確かめ**: エイリアスのシェルで、`withholds(root)` が偽のときだけ、読みと同じスレッドで `write_failure::probe_dir` を 1 回呼ぶ。この確かめはファイルもフォルダも作らない。失敗なら `saving` を偽にし、`warn!` を残す。ほかの種類のシェルと、読み取りだけの走りでは確かめず、`saving` は真にする。
+- **書けるかの確かめ**: エイリアスのシェルで、`withholds(root)` が偽のときだけ、読みと同じスレッドで `areka_user_data::probe_dir` を 1 回呼ぶ。この確かめはファイルもフォルダも作らない。失敗なら `saving` を偽にし、`warn!` を残す。ほかの種類のシェルと、読み取りだけの走りでは確かめず、`saving` は真にする。
 - 確かめを通った後の書きの失敗は、エイリアスのシェルでも今の決まりどおり終わる。「使い始め」は、起動と、別のシェルから切り替えた時である。同じシェルの読み直しでは前の判定を保ち、離れて戻れば確かめ直す。
 
 #### WriteLine（`dress_memory_write.rs`）
@@ -563,7 +610,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ### areka（メニュー）
 
-`dress_initial_item.rs` は、`initial_item(world, ctx) -> MenuItem` を 1 つ持つ。名前は「最初の姿に戻す」、`caption_resource` は無し、選べるかは `dress_altered`、動作は `reset_by_user` である。着せ替えの枠が、子の並びの末尾に区切り線とこの項目を足す。枠が出ないシェルではこの項目も出ない（6.7）。送り手が引けない席では選べない。
+`dress_initial_item.rs` は、`initial_item(world, ctx) -> MenuItem` を 1 つ持つ。名前は「最初の姿に戻す」、`caption_resource` は無し、選べるかは `dress_altered`、動作は `reset_by_user` である。着せ替えの枠が、子の並びの末尾に区切り線とこの項目を足す。枠が出ないシェルではこの項目も出ない（6.7）。見出しが選べないシェルでは、この項目も選べない。まれなので、見出しの側は変えない（6.6）。送り手が引けない席では選べない。
 
 ## Data Models
 
@@ -601,8 +648,8 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 1. **名前の有無**（7.3）: `drop_unusable` が引く名前を、自前とすべての借り口の和にする。読めなかった相手（`shell_lender_missing`）が 1 つでも在れば、`complete` を偽にして、無い名前も記録に残す。戻す時だけ、記録の写しから `WornPartGone` に当たるカテゴリも飛ばす。読めない相手の水着を着ていたときに、「制服を脱いだ」だけが効いて何も着ない姿になるのを防ぐためである。記録そのものは変えないので、相手が読めれば水着に戻る。
 2. **複数を選べないか**: `drop_unusable` の 2 と `settle_category` は、その名前のカテゴリを持つ所のどれにも `multiple` が無いときだけ当てる。
 3. **戻し方**: `restore_scope` の `apply_named_bind` は、向こうの設計で借り口が在れば `bind_lent.rs` へ分かれる。着た順に当て直すので、`ScopeDress` の `worn` と `notes` の両方ができる。`multiple` の借り口とそうでない借り口が混ざると、同じ組に戻らないことがある。
-4. **覚える項目**: 前後の差の代わりに、その操作が `notes` に足した分（外れた名前と操作した名前）を入れる。当てた項目を足す決まり（1.9）は同じ。
-5. **最初の姿と持ち越し**: `InitialArm` は `ScopeDress` を丸ごと既定に戻す。起こす時に外すスコープは、向こうの控え（`DressCarry` か `notes`）を持つスコープにする。
+4. **覚える項目**: 名前ごとに「持ち主のどれかで着ているか」を操作の前後で比べ、変わった名前だけを入れる。`notes` に足した分は使わない。同じカテゴリの、着ていなかったパーツまで「脱いだ」で入るからである。当てた項目を足す決まり（1.9）は同じ。
+5. **最初の姿と持ち越し**: `InitialArm` は `ScopeDress` を丸ごと既定に戻す。起こす時に外すスコープは、向こうの控え（`DressCarry` か `notes`）を持つスコープの全部にする（「ゴーストの読み直しと持ち越し」の表）。
 
 置き場は合成シェル自身のフォルダから決まるので、相手の記録とは混ざらない（7.2）。
 
@@ -678,7 +725,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 8. 同・差し替え: `Rebased` が戻した組を運び、既定の組を 1 度も出さない（3.2、3.8）。同じ置き場では、読んだ物より後の操作が残る（3.3）。別の置き場では、差し替えの前の操作が前の置き場の札、後の操作が新しい札を持つ（2.4）。「分からない」の後に読めた差し替えで合流する。バルーンの差し替えの後も、窓の無いスコープの組が残る（3.12）。
 9. 同・最初の姿: 台本で着せた分も消え、上流の `take_dress` が 1 組・`user` を返す。変わらなければ 0 件。ほかのスコープは変わらない。姿が既定で記録だけ在るときも `Remove` が出る（6.1〜6.4、6.6）。
 10. sylphya: `persist_tests.rs` の往復、`keytable_tests.rs`（ファイルの行 23 → 24。数の入ったテストの名前も直す・`FIXED_WRITER_NAMES`・全部の鍵の `match`）、`table_rows_tests.rs`。`guardian_tests.rs` に、層を付け替えた後の `PersistWriteAt` が前の置き場へ入ること（2.4、7.5）。
-11. `dress_memory_tests.rs`: 3 種類のシェルの置き場、「記録なし」と「分からない」の分け、書けないエイリアスのシェルで `saving` が偽になり、ゴーストの中のシェルでは確かめないこと、読み取りだけの走りで確かめないこと（2.3、2.6、2.12、5.4）。書けないフォルダは、今の `write_failure_probe_tests.rs` と同じ作り方をする。
+11. `dress_memory_tests.rs`（session）: 3 種類のシェルの置き場。`dress_read_tests.rs`（runtime）: 「記録なし」と「分からない」の分け、書けないエイリアスのシェルで `saving` が偽になり、ゴーストの中のシェルでは確かめないこと、読み取りだけの走りで確かめないこと（2.3、2.6、2.12、5.4）。書けないフォルダは、今の `write_failure_probe_tests.rs` と同じ作り方をする。
 12. `dress_memory_write_tests.rs`: 1 回の汲み出しで 1 スコープ 1 件、`Merge` の 4 行、消えた水着の例を `Merge` で行う、1 件目が書かれる前の 2 件目（2.7、5.6、5.7）。`alert_memory_write_tests.rs` の `remembered_text_covers_every_key`（2.5）。
 
 ### Integration Tests
@@ -687,12 +734,12 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 14. `session/seat_reaper_tests.rs`: seriko が止まる間際の知らせが、番人の無い状態で書かれる。実行系の終了が失敗しても、届いている分は待たずに書かれる。書けなければ受け口に届く（2.1、2.5）。
 15. `session/` の切り替えのテスト: 中止・取りやめ・失敗で記録が変わらない（3.10）。装着の失敗の後の操作が、新しいシェルの置き場に入る（2.4）。同じシェルを 2 つの席で使うと、スコープごとに後の方が残る（2.7）。
 16. 綴り: 大小の違う字で起動・メニュー・読み直しをしても、`place_of` が同じ字を返す。同じシェルの読み直しを待つ間に選んだ分が残る。読み取りだけの走りで A → B → A と替えると、走りの間に選んだ姿が戻る（2.8）。
-17. `runtime_tests/dress_memory_tests.rs`: Introduction の例（水着と帽子を選んで降ろし、起こす）を通し、起動の `OnNotifyDressupInfo` の値と、`OnDressupChanged` が 0 件であることを見る（3.1、3.6、3.7、3.9）。帽子をかぶせ、台本が脱がせ、ゴーストを読み直すと脱いだまま、起動し直すとかぶった姿になる（3.4、10.3）。姿を出していないスコープ 2 の記録が、読み直しの後にも戻る。控えに在って窓の無いスコープにも記録が戻る。
+17. `runtime_tests/dress_memory_tests.rs`: Introduction の例（水着と帽子を選んで降ろし、起こす）を通し、起動の `OnNotifyDressupInfo` の値と、`OnDressupChanged` が 0 件であることを見る（3.1、3.6、3.7、3.9）。帽子をかぶせ、台本が脱がせ、ゴーストを読み直すと脱いだまま、起動し直すとかぶった姿になる（3.4、10.3）。姿を出していないスコープ 2 の記録が、読み直しの後にも戻る。合成でないシェルでは、控えに在って窓の無いスコープにも記録が戻る。合成シェルの窓の無いスコープでは、台本が脱がせた帽子が戻らない。初登場の役者が既定の姿で立った後に読み直すと既定のまま、起動し直すとかぶった姿になる（3.4）。
 18. 同: SHIORI だけの読み直しで着せ替えが変わらず、その後の操作が新しい番人から書かれる（3.5）。
 19. 入れ直し: `refresh,1` で使っているシェルを入れ直し、`\![reload,shell]` で既定の姿になる。`refresh` なしなら記録が残る（2.11）。seriko の側では、違う置き場の物を受け取らず、`saving` と今の姿を保つ。更新と、最上位のシェルの削除・入れ直しで記録が残る（2.9、2.10）。
 20. `offline_dump` のテスト: シェルの記憶に記録を置いても、書き出す組が変わらず、ファイルも変わらない（7.1）。
 21. `dress_initial_item_tests.rs`: 末尾で、直前が区切り線。選べる・選べないの 4 通り。`hidden` で出ない。選んで降ろし、起こすと既定の姿で、ファイルに鍵が無い（6.5〜6.7）。
-22. 合成シェル（後から着地する側が足す）: 借りたサーフェスの着せ替えが合成シェルの記録に入り、相手のフォルダが変わらない。読めない相手が在る間は名前を消さない（7.2、7.3）。
+22. 合成シェル（後から着地する側が足す）: 借りたサーフェスの着せ替えが合成シェルの記録に入り、相手のフォルダが変わらない。着ていなかった同じカテゴリのパーツは記録に入らない。読めない相手が在る間は名前を消さない（7.2、7.3）。
 23. 役者（`actor-enter` の側が足す）: 登場・退場で記録が変わらず、最初の役者は戻した姿で立つ（7.4）。
 
 ### 実機の確かめ（Windows・実装の後）
@@ -707,7 +754,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ## タスクの順
 
-順と大きさは `tasks.md` に在る（24 タスク）。合成シェルが先に着地しているか、サブメニューの区切り線が無ければ、着手の時に 1〜3 つ増える。
+順と大きさは `tasks.md` に在る。
 
 ## 次の棚卸へ渡すこと
 
@@ -720,4 +767,4 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 > 4. 着せ替えの枠の子を組む所を 1 か所にし、右クリックしたキャラクターの分だけを出す。`menu,hidden` のときは枠を出さない。
 > 5. 生きている決まり 6 から着せ替えのメニューを外さないと決まったら、`dressup-state-save` も始められない。
 
-あわせて、`dressup-state-save` の brief の見積もり（5〜8）を 24 タスクに改め、版の置き場と台帳への登記を決める。
+あわせて、`dressup-state-save` の版の置き場と台帳への登記を決める。

@@ -26,6 +26,7 @@ use areka_input::seat_route::seat_wiring;
 use areka_input::{MouseWiring, PendingDoubleClick, char_scope};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_scope};
 use areka_placement::seat_windows::seat_windows_epoch;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 use crate::bindings::HWND;
 use crate::taskbar_button::TaskbarButtonWindow;
@@ -535,7 +536,7 @@ fn run_show(
         plan,
         guard: _guard,
     } = ready;
-    let _hold = areka_input::hold::engage();
+    let _hold = areka_runtime::hold::engage();
     let outcome = display(&request, owner, &plan, show);
     finish(outer, &request, &plan, outcome);
 }
@@ -585,7 +586,7 @@ pub(crate) fn log_shown(request: &MenuRequest, items: usize, via: Via) {
 }
 
 /// メニューが閉じた後の仕事: 結果を記録し、表示中に届いた預かりを捨て、選ばれた項目の動作を
-/// 1 回だけ呼ぶ。
+/// 1 回だけ呼ぶ。動作が送った知らせは、戻る前に受け手へ渡す。
 ///
 /// 外側の World は `try_borrow_mut` で借りる。ここはメニューの表示が戻った直後で、表示中に
 /// 入れ子で回っていた tick はどれも自分の借用を返し終えているので、通常は借りられる。
@@ -616,6 +617,7 @@ fn finish(
         return world_unavailable(scope, "world busy");
     };
     act(ecs.world_mut(), request, selected);
+    drain_layer_notices(ecs.world_mut());
 }
 
 /// 閉じた結果を記録し、選ばれた項目の動作を引き当てる。

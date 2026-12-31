@@ -24,6 +24,8 @@
 
 ### 🔴 問題 2: 写しを書く側どうしの決まりが足りず、新しい一覧が消えるか、UI が背景の走査を待つ
 
+> 今の形: `areka-session/src/hooks.rs` は無い。バルーンの切り替えの書き換えは `areka-runtime/src/frame/switch.rs` の `set_current_balloon`。写し `GhostLists` は `areka-runtime/src/ghost_lists.rs` に置き、ここから直に呼ぶ。中身は `design.md` が正本。
+
 - **何が起きるか（消える）**: 写しは 3 つの一覧を 1 つの `Arc` にまとめ、丸ごと差し替える。`rescan` と `refresh_*` は走査の鍵で 1 つずつ通るが、`settle` と、`begin_boot` が起きている並びを載せる所は、どの鍵の下で読み直して書くかが決まっていない。次の順で起きると、入れたばかりのゴーストが次の起動まで一覧に出ない。
   1. UI の `settle` が古い写しを読む。
   2. `install` のスレッドの `rescan` が新しい写しを入れる。

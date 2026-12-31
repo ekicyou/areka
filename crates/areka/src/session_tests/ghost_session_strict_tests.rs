@@ -3,20 +3,22 @@
 use areka_kanade::{BootOrigin, ChangedFrom};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest;
-use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
+use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test, session_for_test};
+use areka_session::ghost_session::SeatedSession;
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_resolve::BalloonDecision;
-use areka_session::boot_resolve::GhostDecision;
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
+use areka_interface::boot_context::ModulePolicy;
+use areka_interface::seat_current::BalloonDecision;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::GhostDecision;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::ghost_session::*;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use std::path::PathBuf;
 
-/// 結線が成立しない入力（ゴーストの根もバルーンの根も実在しない）。`wire_runtime` は資産の
+/// 結線が成立しない入力（ゴーストの根もバルーンの根も実在しない）。`prepare_runtime` は資産の
 /// 組立で失敗し World に触れない。fallback の腕へ倒れれば LogSink の起動が試みられ、その起点
 /// 不在が `warn!` で残る。
 fn unwirable_inputs() -> GhostBootInputs {
@@ -33,7 +35,7 @@ fn unwirable_inputs() -> GhostBootInputs {
             roots: None,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        modules: areka_session::boot_request::ModulePolicy::Load,
+        modules: ModulePolicy::Load,
     }
 }
 
@@ -85,6 +87,7 @@ fn strict_boot_returns_err_without_falling_back() {
     let (descript, ghost, balloon) = decisions();
 
     let mut strict_world = World::new();
+    crate::menu::register_notices(&mut strict_world);
     let (strict, strict_events) = capture(|| {
         boot_ghost_strict(
             &mut strict_world,
@@ -95,6 +98,7 @@ fn strict_boot_returns_err_without_falling_back() {
             &balloon,
         )
     });
+    areka_runtime::layer_notice_drain::drain_layer_notices(&mut strict_world);
     let strict_is_err = matches!(strict, Err(BootWiringFailed));
     let strict_state = (
         strict_world.first_seat_map::<MouseWiring>().is_some(),
@@ -112,10 +116,10 @@ fn strict_boot_returns_err_without_falling_back() {
             &balloon,
         )
     });
-    let lenient_has_runtime = lenient.kanade().is_some();
+    let lenient_has_runtime = lenient.ghost.kanade().is_some();
     // 置き場（NonSend）へ置いて読み返す。実行系が無くても起動に渡した根は読める。
     seat_for_test(&mut lenient_world, lenient);
-    let slot_dir = session_for_test(&lenient_world).map(|s| s.ghost_dir().to_path_buf());
+    let slot_dir = ghost_for_test(&lenient_world).map(|s| s.ghost_dir().to_path_buf());
 
     assert_eq!(
         (
@@ -140,22 +144,17 @@ fn strict_boot_returns_err_without_falling_back() {
     );
 }
 
-/// 作り口（[`GhostBootInputsSource`]）に渡した由来が、起動の結線の入力（`RuntimeInputs`）へ
-/// そのまま載る。本番の組み立て（[`GhostBootInputs::production`]）を閉じた作り口で、
-/// 3 つの由来をそれぞれ通す。
+/// 本番の組み立て（[`boot_inputs`]）に渡した由来が、起動の結線の入力（`RuntimeInputs`）へ
+/// そのまま載る。3 つの由来をそれぞれ通す。
 #[test]
 fn origin_given_to_source_reaches_wiring_inputs() {
-    let helper_dir = PathBuf::from("ghost_session_strict_tests/使わない/helper");
-    let source = GhostBootInputsSource(Box::new(move |cfg, origin| {
-        // 置き場は `None`（本物の環境で置き場を決めない）。
-        GhostBootInputs::production(
-            cfg,
-            helper_dir.clone(),
-            origin,
-            None,
-            areka_session::boot_request::ModulePolicy::Load,
-        )
-    }));
+    // 組むだけで起こさないので、文脈のパスは使われない。
+    let root = areka_ghost::BasewareRoot::new(PathBuf::from("ghost_session_strict_tests/使わない"));
+    let mut world = World::new();
+    crate::install_boot_context(
+        &mut world,
+        areka_session::ghost_switch_test_support::boot_context(&root, "A"),
+    );
     let cfg = ConfigInputs {
         ghost_root: PathBuf::from("ghost_session_strict_tests/ghost/B"),
         balloon_root: PathBuf::from("ghost_session_strict_tests/balloon/b"),
@@ -175,10 +174,10 @@ fn origin_given_to_source_reaches_wiring_inputs() {
 
     let carried: Vec<BootOrigin> = origins
         .iter()
-        .map(|origin| (source.0)(&cfg, origin.clone()).wiring.boot_origin)
+        .map(|origin| boot_inputs(&world, &cfg, origin.clone()).wiring.boot_origin)
         .collect();
 
-    assert_eq!(carried, origins, "作り口に渡した由来が結線の入力へ載らない");
+    assert_eq!(carried, origins, "渡した由来が結線の入力へ載らない");
 }
 
 /// LogSink へ倒れた旗: 旗が立つのは fallback の腕だけで、倒れた先の
@@ -210,7 +209,10 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         &ghost,
         &balloon,
     );
-    let failed_flag = (failed.logsink_fallback(), failed.runtime().is_some());
+    let failed_flag = (
+        failed.seated.logsink_fallback(),
+        failed.ghost.runtime().is_some(),
+    );
 
     // 倒れた先が成功する形（バルーンの根だけが無い）。
     let mut rig = switch_rig(vec![("A", FakeShiori::ConnectFail)]);
@@ -238,7 +240,7 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             roots: None,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        modules: areka_session::boot_request::ModulePolicy::Load,
+        modules: ModulePolicy::Load,
     };
     let fallen = boot_ghost(
         &mut rig.world,
@@ -247,15 +249,19 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         &ghost_a,
         &balloon_missing,
     );
-    let fallen_flag = (fallen.logsink_fallback(), fallen.runtime().is_some());
+    let fallen_flag = (
+        fallen.seated.logsink_fallback(),
+        fallen.ghost.runtime().is_some(),
+    );
     seat_for_test(&mut rig.world, fallen);
     let down = rig.shutdown();
 
     // 結線ありの腕（切替と同じ経路・同じ土台で起こし直す）とテスト用の組み立て。
     rig.boot("A");
-    let wired_flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
+    let wired_flag = session_for_test(&rig.world).map(SeatedSession::logsink_fallback);
     let wired_down = rig.shutdown();
     let for_test = GhostSession::for_test(None, PathBuf::from("ghost_session_strict_tests/ghost"))
+        .seated
         .logsink_fallback();
 
     assert_eq!(

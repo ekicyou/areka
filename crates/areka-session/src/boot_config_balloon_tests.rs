@@ -5,9 +5,10 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::boot_config::resolve_balloon_for_ghost;
+use crate::boot_resolve::DEFAULT_BALLOON_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::{events_named, no_pick};
-use crate::boot_resolve::{BalloonRoute, DEFAULT_BALLOON_FOLDER};
 use crate::session_end::test_support::put_memory;
+use areka_interface::seat_current::BalloonRoute;
 use log_capture_kit::{CapturedEvent, capture};
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
@@ -232,7 +233,8 @@ fn ghost_balloon_hides_root_once_per_hidden_entry() {
 mod switch_balloon {
     use super::{no_pick, put_memory};
     use crate::boot_config::resolve_balloon_for_ghost;
-    use crate::boot_resolve::{BalloonRoute, DEFAULT_BALLOON_FOLDER};
+    use crate::boot_resolve::DEFAULT_BALLOON_FOLDER;
+    use areka_interface::seat_current::BalloonRoute;
     use std::path::{Path, PathBuf};
     use temp_path_kit::TempPath;
 

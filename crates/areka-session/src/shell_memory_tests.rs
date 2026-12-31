@@ -7,9 +7,10 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::{Aliases, ShellAlias};
+use areka_interface::boot_context::BootContext;
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
-use areka_runtime::session_hooks::SessionHooks;
+use areka_runtime::frame::set_shell_dir;
 use areka_sylphya::{AskerId, PersistScope, WriteOutcome};
 use areka_user_data::profile_areka_root;
 use bevy_ecs::world::World;
@@ -18,11 +19,11 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
-use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test, session_for_test};
 use crate::ghost_session::boot_shell_tests::{
     add_hidden_shell_from, mounted_shell, remember_shell,
 };
-use crate::ghost_session::{GhostSession, RuntimeRebuild, rebuild_runtime_in_place};
+use crate::ghost_session::{GhostSession, RuntimeRebuild, SeatedSession, rebuild_runtime_in_place};
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, boot_context, copy_tree, standard_script,
 };
@@ -74,13 +75,13 @@ fn scripted() -> FakeShiori {
 }
 
 fn kept(rig: &SwitchRig) -> Option<String> {
-    let runtime = session_for_test(&rig.world)?.runtime()?;
+    let runtime = ghost_for_test(&rig.world)?.runtime()?;
     let kvs = runtime.sylphya_reader().kvs(AskerId::new("test"));
     kvs.get_in(PersistScope::Shell, KEPT)
 }
 
 fn put(rig: &SwitchRig, value: &str) {
-    let runtime = session_for_test(&rig.world).unwrap().runtime().unwrap();
+    let runtime = ghost_for_test(&rig.world).unwrap().runtime().unwrap();
     let kvs = runtime.sylphya_reader().kvs(AskerId::new("test"));
     assert_eq!(
         kvs.put(PersistScope::Shell, &[(KEPT, value)]),
@@ -112,10 +113,8 @@ fn add_alias(world: &mut World, dir: &Path) {
     });
 }
 
-fn hook_set_shell_dir(world: &mut World, dir: &Path) -> bool {
-    crate::hooks::install(world);
-    let hooks = *world.resource::<SessionHooks>();
-    (hooks.set_shell_dir)(world, GhostSeatId::FIRST, dir.to_path_buf())
+fn switch_shell(world: &mut World, dir: &Path) -> bool {
+    set_shell_dir(world, GhostSeatId::FIRST, dir.to_path_buf())
 }
 
 /// 最上位のシェルだけがゴーストの側になり、記録の欄がそろう。起動の文脈が無くても段は同じに分かれ、
@@ -154,6 +153,7 @@ fn only_a_top_shell_is_kept_on_the_ghost_side_and_recorded() {
             panic!("使い始めの記録はちょうど 1 件: {events:?}");
         };
         assert_eq!(record.level, tracing::Level::INFO);
+        assert_eq!(record.target, "areka_session::shell_memory");
         let path = |dir: &Path| Some(dir.display().to_string());
         let fields = [
             "ghost_dir",
@@ -200,7 +200,7 @@ fn both_boots_keep_the_top_shell_untouched() {
         let memory = ghost_side(&rig.root.ghost_dir("A"), "id-DRESS-ID");
         let ((), events) = capture(|| rig.boot("A"));
         assert_eq!(
-            session_for_test(&rig.world).map(GhostSession::logsink_fallback),
+            session_for_test(&rig.world).map(SeatedSession::logsink_fallback),
             Some(fallback)
         );
         assert_eq!(mounted_shell(&rig), Some(dress.clone()));
@@ -233,7 +233,7 @@ fn switches_and_rebuilds_follow_the_tier_of_the_shell() {
         ("2", &alias, profile_areka_root(&alias), 0),
         ("3", &master, profile_areka_root(&master), 0),
     ] {
-        let (switched, events) = capture(|| hook_set_shell_dir(&mut rig.world, shell));
+        let (switched, events) = capture(|| switch_shell(&mut rig.world, shell));
         assert!(switched);
         assert_eq!(in_use(&events).len(), records, "{}", shell.display());
         assert_eq!(kept(&rig), None, "{}", shell.display());
@@ -260,7 +260,7 @@ fn the_same_top_shell_with_a_new_id_moves_to_a_new_memory() {
     put(&rig, "1");
     write_id(&dress, "new-id");
 
-    let (switched, events) = capture(|| hook_set_shell_dir(&mut rig.world, &dress));
+    let (switched, events) = capture(|| switch_shell(&mut rig.world, &dress));
 
     assert!(switched);
     let ids: Vec<_> = in_use(&events).iter().map(|e| e.field("id")).collect();
@@ -272,7 +272,7 @@ fn the_same_top_shell_with_a_new_id_moves_to_a_new_memory() {
         assert!(store.is_file(), "{folder}");
     }
     write_id(&dress, "dress-id");
-    assert!(hook_set_shell_dir(&mut rig.world, &dress));
+    assert!(switch_shell(&mut rig.world, &dress));
     assert_eq!(kept(&rig).as_deref(), Some("1"));
     assert!(rig.shutdown());
     assert_untouched(&dress);
@@ -293,7 +293,7 @@ fn a_seat_without_a_runtime_records_nothing() {
                 GhostSession::for_test(Some(tx.clone()), ghost_dir),
             );
         }
-        let (switched, events) = capture(|| hook_set_shell_dir(&mut world, &dress));
+        let (switched, events) = capture(|| switch_shell(&mut world, &dress));
         assert!(!switched);
         assert_eq!(in_use(&events).len(), 0);
     }

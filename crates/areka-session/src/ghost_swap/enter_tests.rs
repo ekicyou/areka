@@ -1,5 +1,7 @@
 //! 交代モードの入り切りのテスト（窓・隠す側のトークの中断・待っていた台本の再生・断り）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -13,24 +15,24 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::board::SwitchCause;
 use super::gate::tests::{fields, some, start, world_at};
 use super::windows::tests::{Seat, marks, seat};
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::ghost_seat_extra::boot_extra_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use crate::seat_closing::{SeatClosing, begin_app_ending, request_close, request_close_all};
+use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::swap_board::board::SwitchCause;
 
 pub(super) fn board(world: &World) -> MutexGuard<'_, Board> {
-    lock(&world.resource::<GhostSwap>().board)
+    lock(&world.resource::<SwapBoard>().0)
 }
 
 /// 窓（HWND は偽）と門を持つ席が並ぶ、交代モードが切の World。
 pub(super) fn off_with<const N: usize>(names: [&str; N]) -> (World, [Seat; N]) {
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));
-    world.insert_resource(crate::body_systems::NO_BODY);
     world.init_resource::<SeatClosing>();
     let seats = names.map(|name| seat(&mut world, name));
     (world, seats)
@@ -183,8 +185,9 @@ pub(super) fn boot_extra(rig: &mut SwitchRig, folder: &str) -> GhostSeatId {
 
 pub(super) fn status(rig: &SwitchRig, seat: GhostSeatId) -> StatusQueryReply {
     let (reply, answer) = areka_actor::reply_channel();
-    let seats = rig.world.non_send::<GhostSeats>();
-    let kanade = seats.get(seat).and_then(|s| s.kanade()).expect("kanade");
+    let kanade = seat_ghost(&rig.world, seat)
+        .and_then(|s| s.kanade())
+        .expect("kanade");
     kanade
         .send(KanadeMsg::StatusQuery { reply })
         .expect("kanade が動いている");
@@ -199,8 +202,7 @@ pub(super) fn until_choosing(rig: &SwitchRig, seats: &[GhostSeatId]) -> bool {
     rig.wait_for(|| {
         at = at + TimeSpan::from_millis(100);
         seats.iter().all(|&seat| {
-            let sessions = rig.world.non_send::<GhostSeats>();
-            let dispatcher = sessions.get(seat).and_then(|s| s.dispatcher());
+            let dispatcher = seat_ghost(&rig.world, seat).and_then(|s| s.dispatcher());
             let _ = dispatcher
                 .expect("dispatcher")
                 .send(DispatcherMsg::Tick { now: at });
@@ -230,7 +232,7 @@ pub(super) fn named<const N: usize>(
 
 fn down(rig: &mut SwitchRig, extra: &[GhostSeatId]) -> bool {
     let extra_down = extra.iter().all(|&seat| {
-        let session = rig.world.non_send_mut::<GhostSeats>().take(seat);
+        let session = take_seat_session_for_test(&mut rig.world, seat);
         session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok())
     });
     extra_down & rig.shutdown()
@@ -249,9 +251,7 @@ fn entering_stops_only_the_hidden_talk_and_the_ghost_is_free_at_the_next_tick() 
     let (entered, events) = capture(|| toggle(&mut rig.world, a));
     let b_idle = until_idle(&rig, b);
     let a_kept = choosing(&rig, a);
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(b)
+    seat_ghost(&rig.world, b)
         .and_then(|s| s.kanade())
         .expect("B の kanade")
         .send(KanadeMsg::Tick { now: dola::now() })

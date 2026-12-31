@@ -1,16 +1,20 @@
 //! 進行役のテスト（期限・塞がり・同じ刻みの切り替え・放した台本の行き先・居なくなった後）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_interface::marks::BusyMarks;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::skin::SkinKind;
 use areka_kanade::ChangeOrigin;
 use areka_placement::follow::begin_char_drag;
 use areka_placement::seat::{GhostSeatId, put_in_seat_map, take_from_seat_map};
 use areka_placement::seat_windows::seat_windows;
-use areka_runtime::reload_args::ReloadTarget;
-use areka_runtime::skin_switch::{SkinKind, SkinSwitchInFlight};
+use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_talk::{StartKind, TalkId};
 use dola::time::testing::at_ms;
 use dola::{TimePoint, TimeSpan};
@@ -19,25 +23,21 @@ use wintf::ecs::drag::DraggingState;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::world::tick_waker::testing;
 
-use super::super::board::{Board, OCCUPANCY, SwitchCause, Turn};
 use super::super::gate::tests::{fields, some, start, world_at};
 use super::super::gate::{bind_pending, enroll};
 use super::super::windows::tests::{Seat, marks, seat};
-use super::super::{GhostSwap, lock};
 use super::*;
-use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::boot_resolve_tests::events_named;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::seat_for_test;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
-use crate::ghost_switch::{SwitchInFlight, SwitchStage};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use crate::reload::test_support::plant_skin_switch;
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 use crate::session_end::test_support::reservation;
-use crate::switch_copy::SwitchCopy;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::swap_board::board::{Board, OCCUPANCY, SwitchCause, Turn};
+use areka_interface::switch_in_flight::{SwitchCopy, SwitchInFlight, SwitchStage};
 
 pub(in crate::ghost_swap) type Now = Arc<Mutex<TimePoint>>;
 
@@ -50,7 +50,7 @@ pub(in crate::ghost_swap) fn set(now: &Now, at: TimePoint) {
 }
 
 fn board(world: &World) -> MutexGuard<'_, Board> {
-    lock(&world.resource::<GhostSwap>().board)
+    lock(&world.resource::<SwapBoard>().0)
 }
 
 /// 窓と門を持つ席を `names` の順に据え、最初の席を表示中にして交代モードに入れる。
@@ -59,8 +59,6 @@ pub(in crate::ghost_swap) fn on_with<const N: usize>(
     names: [&str; N],
 ) -> (World, [Seat; N]) {
     let mut world = world_at(now);
-    crate::hooks::install(&mut world);
-    world.insert_resource(NO_BODY);
     let seats = names.map(|name| seat(&mut world, name));
     {
         let mut board = board(&world);
@@ -280,26 +278,29 @@ const SEAT_BLOCKS: [Block; 7] = [
     ),
 ];
 
-const BODY_BLOCKS: [Block; 2] = [
+fn set_busy(world: &mut World, words: &[&'static str], raised: bool) {
+    let mut marks = world.get_resource_or_init::<BusyMarks>();
+    for word in words {
+        marks.set(word, raised);
+    }
+}
+
+/// 両方の印が立っていれば、理由はインストールになる。
+const BUSY_BLOCKS: [Block; 3] = [
     (
         "install",
-        |world, _| {
-            world.insert_resource(BodySystems {
-                install_busy: |_| true,
-                ..NO_BODY
-            })
-        },
-        |world, _| world.insert_resource(NO_BODY),
+        |world, _| set_busy(world, &[BUSY_INSTALL], true),
+        |world, _| set_busy(world, &[BUSY_INSTALL], false),
     ),
     (
         "update",
-        |world, _| {
-            world.insert_resource(BodySystems {
-                update_busy: |_| true,
-                ..NO_BODY
-            })
-        },
-        |world, _| world.insert_resource(NO_BODY),
+        |world, _| set_busy(world, &[BUSY_UPDATE], true),
+        |world, _| set_busy(world, &[BUSY_UPDATE], false),
+    ),
+    (
+        "install",
+        |world, _| set_busy(world, &[BUSY_UPDATE, BUSY_INSTALL], true),
+        |world, _| set_busy(world, &[BUSY_UPDATE, BUSY_INSTALL], false),
     ),
 ];
 
@@ -307,7 +308,7 @@ const BODY_BLOCKS: [Block; 2] = [
 #[test]
 fn due_turn_waits_for_every_block_and_switches_once_it_clears() {
     let _lock = testing::lock();
-    for (reason, block, clear) in SEAT_BLOCKS.into_iter().chain(BODY_BLOCKS) {
+    for (reason, block, clear) in SEAT_BLOCKS.into_iter().chain(BUSY_BLOCKS) {
         let (mut world, [a, b]) = on_with(&clock(), ["A", "B"]);
         block(&mut world, a.id);
         let quiet = tick(&mut world);
@@ -385,14 +386,11 @@ fn start_held_after_an_operation_was_accepted_is_dropped() {
 #[test]
 fn hidden_seat_loses_its_start_only_while_sending_off() {
     let welcoming = SwitchStage::Welcoming {
-        attempt: crate::ghost_switch::WelcomeAttempt::Target,
+        attempt: areka_interface::switch_in_flight::WelcomeAttempt::Target,
     };
     for (stage, dropped) in [(SwitchStage::SendOff, 1), (welcoming, 0)] {
         let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);
-        world.insert_resource(BodySystems {
-            update_busy: |_| true,
-            ..NO_BODY
-        });
+        set_busy(&mut world, &[BUSY_UPDATE], true);
         put_in_seat_map(&mut world, b.id, reservation(stage));
         hold(&b, 1, "B");
         let events = tick(&mut world);
@@ -406,7 +404,7 @@ fn hidden_seat_loses_its_start_only_while_sending_off() {
 fn due_turn_waits_for_the_open_menu() {
     let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);
     hold(&b, 1, "B");
-    let menu = areka_input::hold::engage();
+    let menu = areka_runtime::hold::engage();
     let events = tick(&mut world);
     let blocked = events_named(&events, "ghost_swap_turn_blocked");
     assert_eq!(fields(blocked[0], ["reason"]), some(["menu"]));
@@ -497,10 +495,7 @@ fn release_without_a_dispatcher_is_recorded() {
 
 /// 放したトークの終わりが門へ届くまで、席の dispatcher の時計を進める。
 pub(in crate::ghost_swap) fn play_out(rig: &SwitchRig, seat: GhostSeatId) -> bool {
-    let dispatcher = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    let dispatcher = seat_ghost(&rig.world, seat)
         .and_then(|s| s.dispatcher().cloned())
         .expect("席の dispatcher");
     let mut at = dola::now();
@@ -552,7 +547,7 @@ fn released_scripts_play_on_the_dispatcher_of_their_own_seat() {
     let playing = board(&rig.world).turn_due(at_ms(0) + OCCUPANCY);
     let b_played = play_out(&rig, b);
 
-    let b_session = rig.world.non_send_mut::<GhostSeats>().take(b);
+    let b_session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = b_session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
 

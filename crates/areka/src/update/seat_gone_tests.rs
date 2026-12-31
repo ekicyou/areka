@@ -11,11 +11,10 @@ use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
-use wintf::ecs::world::WakingSender;
 
 use crate::seat_cues::test_support::put_fake_cues_for_test;
 use crate::session_tests::{events_named, write_descript};
-use crate::update::desk::{UpdateDesk, ask_reload_for_test, drain, update_current};
+use crate::update::desk::{UpdateDesk, ask_reload_for_test, drain, update_current, with_desk};
 use crate::update::update_test_support::raised;
 use crate::update::worker::UpdateJob;
 use crate::update::{RawUpdateRequest, TargetKind, UpdateTail};
@@ -23,7 +22,7 @@ use crate::update::{RawUpdateRequest, TargetKind, UpdateTail};
 struct Seat {
     id: GhostSeatId,
     kanade: Receiver<KanadeMsg>,
-    script: WakingSender<RawUpdateRequest>,
+    script: crate::seat_cues::BootSender<RawUpdateRequest>,
     _notices: Sender<KanadeNotice>,
 }
 
@@ -61,7 +60,7 @@ fn desk_world(root: &TempPath, base: &BasewareRoot) -> (World, Receiver<UpdateJo
     crate::update::register(&mut world);
     world.insert_resource(boot_context_named(root.path(), base, "a", "kaku"));
     let (worker, jobs) = mpsc::channel();
-    world.non_send_mut::<UpdateDesk>().worker = Some(worker);
+    with_desk(&mut world, |desk| desk.worker = Some(worker));
     (world, jobs)
 }
 
@@ -89,7 +88,9 @@ fn unseating_the_running_update_seat_records_its_work_and_drops_the_late_result(
         world.non_send::<UpdateDesk>().held.is_some(),
         "答え待ちの間の B の要求は預かる"
     );
-    world.non_send_mut::<UpdateDesk>().after_switch = Some((base.ghost_dir("b"), tail()));
+    with_desk(&mut world, |desk| {
+        desk.after_switch = Some((base.ghost_dir("b"), tail()))
+    });
 
     let ((), events) = capture(|| on_unwired_close(&mut world, b.id, 0));
 
@@ -184,7 +185,9 @@ fn unseating_the_last_seat_leaves_no_update_work_and_drops_the_late_result() {
         .send(RawUpdateRequest::Current(vec![TargetKind::Ghost]))
         .expect("受け端は生きている");
     drain(&mut world);
-    world.non_send_mut::<UpdateDesk>().after_switch = Some((base.ghost_dir("a"), tail()));
+    with_desk(&mut world, |desk| {
+        desk.after_switch = Some((base.ghost_dir("a"), tail()))
+    });
 
     let (session, events) = capture(|| unseat(&mut world, a.id));
 

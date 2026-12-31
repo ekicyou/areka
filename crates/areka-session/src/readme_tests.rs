@@ -47,7 +47,7 @@ fn with_opener(world: &mut World, ghost_dir: PathBuf) -> Receiver<OpenJob> {
 
 /// 開く系の行き先（`\j` の URL）。
 fn url_request(url: &str) -> ReadmeRequest {
-    ReadmeRequest::Open {
+    ReadmeRequest {
         dest: super::opener_test_support::dest_url(url),
         runner: areka_talk::TalkRunner::default(),
         impact: None,
@@ -98,10 +98,11 @@ fn register_readme_drain_keeps_an_existing_opener() {
     let jobs = with_opener(&mut world, PathBuf::from("C:\\ghosts\\sample"));
 
     register_readme_drain(&mut world);
-    let ReadmeRequest::Open { dest, .. } = url_request("https://example.com/") else {
-        unreachable!("url_request は Open を返す");
-    };
-    opener::submit(&world, GhostSeatId::FIRST, dest);
+    opener::submit(
+        &world,
+        GhostSeatId::FIRST,
+        url_request("https://example.com/").dest,
+    );
 
     assert!(
         jobs.try_recv().is_ok(),
@@ -137,10 +138,10 @@ fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
     wire_readme(&mut world, vec![PathBuf::from("readme.txt")], old_rx);
     bind_pending_readme(&mut world, GhostSeatId::FIRST);
     old_tx
-        .send(ReadmeRequest::Readme)
+        .send(url_request("https://example.com/"))
         .expect("受信端が生きている");
     old_tx
-        .send(ReadmeRequest::Readme)
+        .send(url_request("https://example.com/"))
         .expect("受信端が生きている");
 
     let (_new_tx, new_rx) = mpsc::channel::<ReadmeRequest>();
@@ -327,100 +328,6 @@ fn association_path_warns_once_when_the_key_file_is_missing() {
     }
 }
 
-thread_local! {
-    static BODY_OPENED: std::cell::RefCell<Vec<(GhostSeatId, String)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// 台本の説明書の要求は本体の口 `open_readme` へ渡し、開く処理へは直に渡さない。
-#[test]
-fn drain_hands_the_script_readme_request_to_the_body() {
-    let dir = TempPath::new("readme-drain-body");
-    std::fs::write(dir.child("readme.txt"), "t").expect("一時ディレクトリへ書けるはず");
-    let mut world = World::new();
-    let tx = wired(&mut world, dir.child("readme.txt"));
-    let jobs = with_opener(&mut world, dir.path().to_path_buf());
-    world.insert_resource(crate::body_systems::BodySystems {
-        open_readme: |_, seat, tag| {
-            BODY_OPENED.with(|o| o.borrow_mut().push((seat, tag.to_owned())))
-        },
-        ..crate::body_systems::NO_BODY
-    });
-
-    tx.send(ReadmeRequest::Readme)
-        .expect("受信口は生存している");
-    drain_readme_requests(&mut world);
-
-    assert_eq!(
-        BODY_OPENED.with(|o| std::mem::take(&mut *o.borrow_mut())),
-        vec![(GhostSeatId::FIRST, SCRIPT_README_TAG.to_owned())]
-    );
-    assert!(jobs.try_recv().is_err(), "本体の口が開き方を決める");
-}
-
-thread_local! {
-    static SETTINGS_OPENED: std::cell::RefCell<Vec<(GhostSeatId, Option<String>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// 台本の設定の窓の頼みは、席と ID のまま本体の口 `open_settings` へ渡す。
-#[test]
-fn drain_hands_the_settings_request_to_the_body() {
-    let mut world = World::new();
-    let tx = wired(&mut world, PathBuf::from("readme.txt"));
-    world.insert_resource(crate::body_systems::BodySystems {
-        open_settings: |_, seat, id| {
-            SETTINGS_OPENED.with(|o| o.borrow_mut().push((seat, id.map(str::to_owned))))
-        },
-        ..crate::body_systems::NO_BODY
-    });
-
-    tx.send(ReadmeRequest::Settings { id: None })
-        .expect("受信口は生存している");
-    tx.send(ReadmeRequest::Settings {
-        id: Some("ghost2".to_owned()),
-    })
-    .expect("受信口は生存している");
-    drain_readme_requests(&mut world);
-
-    assert_eq!(
-        SETTINGS_OPENED.with(|o| std::mem::take(&mut *o.borrow_mut())),
-        vec![
-            (GhostSeatId::FIRST, None),
-            (GhostSeatId::FIRST, Some("ghost2".to_owned())),
-        ]
-    );
-}
-
-/// 本体を差し込まない走りの既定の口は debug の記録を 1 行残すだけで、落ちない。
-#[test]
-fn no_body_open_settings_only_records_a_debug_line() {
-    let mut world = World::new();
-    let ((), logs) = capture_lines(LineFormat::LevelTargetFields, || {
-        (crate::body_systems::NO_BODY.open_settings)(&mut world, GhostSeatId::FIRST, Some("x"))
-    });
-
-    assert_eq!(logs.len(), 1, "記録は 1 行: {logs:?}");
-    assert!(
-        logs[0].contains("level=DEBUG") && logs[0].contains("settings_open_skipped"),
-        "{logs:?}"
-    );
-}
-
-/// 本体の口が無いとき（`NO_BODY`）の `open_readme` は OS の関連付けへ渡す道（`open_from_world`）。
-#[test]
-fn no_body_open_readme_hands_the_file_to_the_opener() {
-    let dir = TempPath::new("readme-no-body");
-    std::fs::write(dir.child("readme.txt"), "t").expect("一時ディレクトリへ書けるはず");
-    let mut world = World::new();
-    let _tx = wired(&mut world, dir.child("readme.txt"));
-    let jobs = with_opener(&mut world, dir.path().to_path_buf());
-
-    (crate::body_systems::NO_BODY.open_readme)(&mut world, GhostSeatId::FIRST, MENU_TAG);
-
-    assert_eq!(jobs.try_recv().expect("1 件渡す").destination.tag, MENU_TAG);
-}
-
 // -------------------------------------------------------------------------
 // is_available
 // -------------------------------------------------------------------------
@@ -535,7 +442,7 @@ fn take_pending_returns_every_queued_request_and_leaves_none() {
     let mut world = World::new();
     let tx = wired(&mut world, PathBuf::from("readme.txt"));
     for _ in 0..3 {
-        tx.send(ReadmeRequest::Readme)
+        tx.send(url_request("https://example.com/"))
             .expect("受信口は生存している");
     }
 
@@ -546,47 +453,28 @@ fn take_pending_returns_every_queued_request_and_leaves_none() {
     );
 }
 
-/// 取り出しは説明書と開く系を届いた順に開く処理へ渡す（説明書は台本の綴り）。
+/// 取り出しは開く系の要求を届いた順に開く処理へ渡す。
 #[test]
-fn drain_hands_readme_and_open_requests_over_in_arrival_order() {
-    let dir = TempPath::new("readme-drain-order");
-    let readme = dir.child("readme.txt");
-    std::fs::write(&readme, "説明書").expect("一時ディレクトリへ書けるはず");
+fn drain_hands_open_requests_over_in_arrival_order() {
     let mut world = World::new();
-    let tx = wired(&mut world, readme.clone());
-    let jobs = with_opener(&mut world, dir.path().to_path_buf());
+    let tx = wired(&mut world, PathBuf::from("readme.txt"));
+    let jobs = with_opener(&mut world, PathBuf::from("ghost"));
+    let urls = ["https://example.com/a", "https://example.com/b"];
 
-    tx.send(ReadmeRequest::Readme)
-        .expect("受信口は生存している");
-    tx.send(url_request("https://example.com/a"))
-        .expect("受信口は生存している");
-    tx.send(ReadmeRequest::Readme)
-        .expect("受信口は生存している");
+    for url in urls {
+        tx.send(url_request(url)).expect("受信口は生存している");
+    }
     drain_readme_requests(&mut world);
 
     let got: Vec<(Target, String)> = jobs
         .try_iter()
         .map(|j| (j.destination.target, j.destination.tag))
         .collect();
-    let readme_target = Target::Path(
-        std::path::absolute(&readme)
-            .expect("絶対パスにできる")
-            .to_string_lossy()
-            .into_owned(),
-    );
     assert_eq!(
         got,
-        vec![
-            (readme_target.clone(), SCRIPT_README_TAG.to_owned()),
-            (
-                Target::Url("https://example.com/a".to_owned()),
-                "\\j[https://example.com/a]".to_owned()
-            ),
-            (readme_target, SCRIPT_README_TAG.to_owned()),
-        ],
-        "届いた順に 3 件を渡す"
+        urls.map(|url| (Target::Url(url.to_owned()), format!("\\j[{url}]"))),
+        "届いた順に 2 件を渡す"
     );
-    assert_eq!(SCRIPT_README_TAG, "\\![open,readme]", "台本の綴り");
 }
 
 // -------------------------------------------------------------------------
@@ -646,7 +534,7 @@ fn open_from_world_skips_a_missing_file_with_a_warning_and_no_submit() {
     let jobs = with_opener(&mut world, dir.path().to_path_buf());
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        open_from_world(&world, GhostSeatId::FIRST, SCRIPT_README_TAG)
+        open_from_world(&world, GhostSeatId::FIRST, MENU_TAG)
     });
 
     assert!(jobs.try_recv().is_err(), "無いファイルは渡さない");
@@ -662,9 +550,9 @@ fn open_from_world_skips_a_missing_file_with_a_warning_and_no_submit() {
 // set_path（descript の読み直しで替える値）
 // -------------------------------------------------------------------------
 
-/// 置き場を差し替えた後の取り出しは、新しい置き場を開く処理へ渡す（受信端はそのまま使う）。
+/// 置き場を差し替えた後は、新しい置き場を開く処理へ渡す（受信端はそのまま使う）。
 #[test]
-fn set_path_makes_the_drain_open_the_new_readme() {
+fn set_path_makes_the_new_readme_open() {
     let dir = TempPath::new("readme-set-path");
     let old = dir.child("readme.txt");
     let new = dir.child("readme-new.txt");
@@ -675,9 +563,11 @@ fn set_path_makes_the_drain_open_the_new_readme() {
     let jobs = with_opener(&mut world, dir.path().to_path_buf());
 
     set_path(&mut world, GhostSeatId::FIRST, vec![new.clone()]);
-    tx.send(ReadmeRequest::Readme)
-        .expect("差し替えの後も同じ受信端が生きている");
-    drain_readme_requests(&mut world);
+    assert!(
+        tx.send(url_request("https://example.com/")).is_ok(),
+        "差し替えの後も同じ受信端が生きている"
+    );
+    open_from_world(&world, GhostSeatId::FIRST, MENU_TAG);
 
     let job = jobs.try_recv().expect("1 件渡す");
     let abs = std::path::absolute(&new)
@@ -726,7 +616,7 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
             root: a,
         }),
     };
-    let script = |url: &str| ReadmeRequest::Open {
+    let script = |url: &str| ReadmeRequest {
         dest: super::opener_test_support::dest_url(url),
         runner: runner_a.clone(),
         impact: None,
@@ -737,9 +627,8 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
     let jobs = with_opener(&mut world, displayed.clone());
     tx.send(script("https://example.com/a"))
         .expect("受信口は生存している");
-    tx.send(ReadmeRequest::Readme)
-        .expect("受信口は生存している");
     drain_readme_requests(&mut world);
+    open_from_world(&world, GhostSeatId::FIRST, MENU_TAG);
     let got: Vec<_> = jobs.try_iter().map(|j| j.context.runner).collect();
     assert_eq!(got.len(), 2, "{got:?}");
     assert_eq!(got[0], runner_a, "台本の要求は A");

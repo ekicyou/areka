@@ -9,9 +9,10 @@ use log_capture_kit::capture;
 
 use super::stop_tests::{boot_pair, booted, ghost, pump, rig, seats};
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::ghost_seats_shutdown::{SeatToDown, shutdown_all_seats, take_seats_for_exit};
 use crate::ghost_switch_test_support::SwitchRig;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_runtime::app_exit::quit_app;
 
 fn memory_failure() -> PersistFailure {
     PersistFailure {

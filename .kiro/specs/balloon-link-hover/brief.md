@@ -105,7 +105,7 @@
 
 ## 申し送り（`shell-tooltip` より・2026-12-24）
 
-- ツールチップの部品は `shell-tooltip` が作る。この spec は、同じ口（`TooltipPort`・`TooltipRequest`・`TooltipProgress`）を使い、別の部品を作らない。待ち時間と文字の決め方は、この spec が決める。
+- ツールチップの部品は `shell-tooltip` が作る。この spec は、同じ線（注文 `TooltipOrder` と報告 `TooltipReport`）と型 `TooltipRequest`・`TooltipProgress`（`crates/areka-interface/src/tooltip.rs`）を使い、別の部品を作らない。待ち時間と文字の決め方は、この spec が決める。
 - 避ける範囲には、語の矩形とカーソルを合わせた矩形を渡せる。
 - 出どころ: `completed/shell-tooltip/requirements.md`「Boundary Context」、同 `design.md`「TooltipPort」。
 
@@ -116,7 +116,7 @@
 
 ## 申し送り（`shell-tooltip` より・2026-12-29・着地）
 
-- 部品と口は着地した。`TooltipPort`（`crates/areka-input/src/tooltip_port.rs`）に `ready`・`show`・`progress`・`hide` がある。部品の種類は、実機で測って `Flyout` に決めた。
+- 部品は着地した。`crates/areka-interface/src/tooltip.rs` に、使えるかの印 `TooltipAvailability`、注文 `TooltipOrder`（`Show`・`Hide`・`Declined`）、報告 `TooltipReport` がある。部品の種類は、実機で測って `Flyout` に決めた。
 - 同時に出るのは 1 つだけで、後の `show` は前のツールチップを消す。論点: キャラクターの当たり判定の番とバルーンの範囲の番が同じ時に出そうとしたとき、どちらを残すか。
 - SHIORI への問い合わせは `KanadeMsg::ReferencedResourceQuery` で送れる。リソースの名前は許可の表（`crates/areka-kanade/src/schedule/resources.rs`）に足す。
 - カーソルの大きさは Windows の設定で変わる。避ける範囲は `crates/areka-input/src/cursor_answer.rs` の答えを使う。

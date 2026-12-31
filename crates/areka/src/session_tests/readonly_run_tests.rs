@@ -31,11 +31,12 @@ use super::{publisher_of, read_back, tree};
 use crate::after_run;
 use crate::install::{InstallOrder, InstallOrigin};
 use crate::update::{RawUpdateRequest, TargetKind, UpdateReason};
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_placement::persist::{char_pos_entries, persist_entries};
 use areka_placement::resolver::PointPx;
+use areka_runtime::app_exit::quit_app;
 use areka_runtime::spine::RecordedCall;
-use areka_session::app_exit::{ExitOrigin, FirstExit, quit_app};
-use areka_session::boot_config::BootContext;
 use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::readonly::ReadOnlyRun;
@@ -141,7 +142,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
             &[&PersistKey::BootCount.to_canonical_key(), "7"],
         ));
         rig.world.resource_mut::<BootContext>().roots_origin =
-            areka_session::roots::RootsOrigin::Default;
+            areka_interface::boot_context::RootsOrigin::Default;
         crate::roots::add_root(&mut rig.world, picked.clone());
         publisher.barrier().expect("記憶の書き手は生きている");
 
@@ -220,7 +221,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         check(
             rig.world
                 .get_resource::<FirstExit>()
-                .is_some_and(|f| areka_session::app_exit::write_failure_of(&f.0).is_none()),
+                .is_some_and(|f| areka_interface::exit::write_failure_of(&f.0).is_none()),
             "書けない失敗が致命の机に届いた",
         );
     });

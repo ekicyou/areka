@@ -38,6 +38,8 @@
 
 ### 2.3 UI の側から kanade へ渡す道
 
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
+
 - `areka-seriko` と `areka-kanade` は互いに依存しない。両方を知るのは `areka-runtime` から後ろのクレートである。
 - 手本は 2 つ在る。
   - UI のフレームから席の kanade へ送る: `runtime/frame/move_complete.rs` の `send_move_finished`。`SessionHooks` の `events_withheld`（隠れた席）と `kanade`（席の今の送り手）を使う。
@@ -265,6 +267,8 @@
 
 ## 11. 次の段への引き継ぎ
 
+> 今の形: `events_withheld` は `areka-interface/src/swap_board.rs` の `withholds_events`。
+
 **要件の討議で決めること**
 
 1. 8.6 の期限切れの扱い（6 章の 1）
@@ -306,6 +310,10 @@
 
 ### 12.2 調べたこと
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
+> 今の形: `withholds_events` は `areka-interface/src/swap_board.rs`。
+
 **受信箱の順**
 
 - 見た所: `areka-actor/src/retained.rs`（`push`・`pop`・`next_seq`）、`areka-sakura/src/drive.rs` の `settle_after_tick`・`on_close`、`seriko/actor_sink.rs`、`areka-ghost/src/dispatcher.rs`・`dispatcher_hold.rs`。
@@ -342,6 +350,8 @@
 4.2 で乙を退けた理由（戻す手順）は、kanade が返事を待つ間に次の知らせを処理しないことで消える。
 
 ### 12.4 まとめと削り
+
+> 今の形: `events_withheld` は `areka-interface/src/swap_board.rs` の `withholds_events`。
 
 - **1 つにまとめた**: 起動・読み直し・シェルの切り替え・知らせの組の全部が、同じ `DressSource` から値を取る。一覧の綴りも 1 つの関数になる。
 - **今ある物を使った**: 要求の組み立ては `events::raise`、断る条件は `change::drop_reason`、道の綴りは `skin_ref_path`、起動の挟み方は `BootDefaultPositions`、口の形は `BootRecordSink`。

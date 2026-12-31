@@ -164,7 +164,7 @@ fn closed_gate_stops_mouse_sends_and_open_gate_lets_them_through() {
         .spawn(crate::pointer_test_support::first_seat_char(0))
         .id();
 
-    let guard = crate::hold::engage();
+    let guard = areka_runtime::hold::engage();
     let press = bubble_pointer_mods(10, 20, DoubleClick::Left, false, false);
     on_char_pointer_pressed(&mut world, w, w, &press);
     on_char_pointer_moved(
@@ -190,7 +190,7 @@ fn closed_gate_swallows_the_press_without_pending_or_record() {
         .spawn(crate::pointer_test_support::first_seat_char(0))
         .id();
 
-    let _guard = crate::hold::engage();
+    let _guard = areka_runtime::hold::engage();
     let ev = Phase::Bubble(PointerState {
         client_point: wintf::ecs::Point { x: 14, y: 8 },
         double_click: DoubleClick::Right,
@@ -209,7 +209,7 @@ fn closed_gate_swallows_the_press_without_pending_or_record() {
         ..Default::default()
     };
     assert!(
-        crate::hold::take_swallowed_release(&up),
+        areka_runtime::hold::take_swallowed_release(&up),
         "押しは飲まれている"
     );
 }
@@ -222,7 +222,7 @@ fn forced_evacuation_works_while_the_gate_is_closed() {
     let w = world
         .spawn(crate::pointer_test_support::first_seat_char(0))
         .id();
-    let _guard = crate::hold::engage();
+    let _guard = areka_runtime::hold::engage();
     let ev = bubble_pointer_mods(10, 20, DoubleClick::Left, true, true);
     assert!(on_char_pointer_pressed(&mut world, w, w, &ev));
     assert!(exit_requested(&world));

@@ -8,12 +8,12 @@ use tracing::{debug, error, info, warn};
 
 use areka_emo_present::{PresentCommand, TargetId, TextSlotView};
 use areka_emo_text::actor::TextLayerRuntime;
+use areka_interface::seat_ghost::seat_seriko;
 use areka_parsers::balloon::BalloonModel;
 use dola::cue::ActorKey;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 
-use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
 use areka_placement::display_scaling::seat_display_scaling;
@@ -235,7 +235,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     let BootAssets {
         shells,
         balloons,
-        // resolver は attach では未使用（seriko へは `wire_runtime` が手渡す）。
+        // resolver は attach では未使用（seriko へは `prepare_runtime` が手渡す）。
         resolver: _,
         // static_binds はシェルの初回表示には使わない（初回表示は最初の `\s` cue が駆動する
         // Show{shell,id,binds=static_binds} に載る・起動時オンの bindgroup default は seriko が保持）。
@@ -360,7 +360,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
 
     // strict の判定に使う今のシェルとバルーンの事実を、装着した表示の層から入れる。
     // 置き場のゴーストが無ければ判定もしない。
-    if let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) {
+    if let Some(sink) = seat_seriko(world, seat) {
         let scopes = window_scopes.iter().filter_map(|&s| window_scope(s));
         sink.set_facts(skin_facts_copy::copy(wiring.presenter(), scopes));
     }

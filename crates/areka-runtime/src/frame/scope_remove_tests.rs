@@ -177,11 +177,7 @@ fn removing_a_scope_leaves_nothing_of_it_in_the_seat_fields_targets_or_text_laye
         "文字の層の文字が残らない"
     );
     assert_eq!(rig.window_scopes(), vec![0, 1], "窓を片付ける");
-    assert_eq!(
-        rig.world.resource::<WindowsChanged>().0,
-        2,
-        "足しと外しで 1 回ずつ"
-    );
+    assert_eq!(rig.window_notices(), 2, "足しと外しで 1 回ずつ");
     assert_eq!(
         count_level(&logs, "ERROR") + count_level(&logs, "WARN"),
         0,
@@ -222,11 +218,7 @@ fn removing_a_pending_scope_drops_its_held_commands_and_the_next_naming_makes_it
     );
     assert!(rig.wiring.scope_adds.pending.is_empty());
     assert!(rig.wiring.attached(), "作成待ちが無くなった");
-    assert_eq!(
-        rig.world.resource::<WindowsChanged>().0,
-        0,
-        "窓は増減していない"
-    );
+    assert_eq!(rig.window_notices(), 0, "窓は増減していない");
 
     rig.name(3);
     rig.phase();

@@ -20,7 +20,7 @@ use super::*;
 use crate::menu::ghost_frame::tests::{FrameShape, boot_context, searched_dirs, shape};
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use crate::session_tests::events_named;
-use areka_session::boot_config::BootContext;
+use areka_interface::boot_context::BootContext;
 use areka_session::ghost_session::GhostSession;
 
 // ---------------------------------------------------------------- 道具立て

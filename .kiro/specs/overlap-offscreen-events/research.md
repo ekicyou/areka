@@ -64,6 +64,8 @@
 
 ### 2.4 kanade への送り方
 
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
+
 | 道 | 今の決まり | この spec での使い勝手 |
 | --- | --- | --- |
 | `KanadeMsg::RaiseEvent` | 許可表に在る名前だけ送る。起動・終了・切り替えの途中は `warn!` を 1 行残して捨てる（`areka-kanade/src/schedule/change.rs:88-118`）。返信端を付ければ `NotSteady` などが返る | 動くが、送れない時期に 2 秒ごと・100 ミリ秒ごとに試すと `warn!` が並ぶ。前に知らせた内容を確定するには、返信を待つ作りが要る |
@@ -239,6 +241,8 @@ L3 で見直しを `Tick` に置くと、遅れて送る知らせの Reference2�
 
 ## 8. 設計で決めること
 
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
+
 1. 外形の求め方（P1・P2・P3）と、消す重ね方で大きめに出ることを受け入れるか。
 2. 再生中のコマを外形に入れるか（6 節の 1）。
 3. 「アニメーションを含めた外形」で数えるアニメーション（全部か、着ている着せ替えと抽選で動く物だけか）と、求める時機。
@@ -293,6 +297,8 @@ L3 で見直しを `Tick` に置くと、遅れて送る知らせの Reference2�
 | 後から当てる値の使い手 | 2026-12-23 の `main` に `set_target_looks` の本番の呼び手は無い。使うと書いているのは `element-keyframe-motion` の `brief.md` で、`parallel-visual-script` の文書には出てこない | 判定に入れない |
 
 ### 10.3 まとめの 3 つの見方
+
+> 今の形: `SessionHooks` と `hooks.rs` は無い。席の値は `areka-interface` の `seat_ghost`（`seat_kanade` ほか）と `swap_board`（`withholds_events`）から読み、席の値の書き換えは `areka-runtime` の `frame/switch.rs`、記憶の投函は `last_skin.rs`。
 
 - **一般化**: 4 つのイベントは「要素の並びが前と違えば送る」という 1 つの形で書ける。自分の分と全体の分は、要素の綴りと、動いている者を集める範囲だけが違う。`Kind` 1 つで分け、比べ・Reference・送る列は共通にした。移動の間・移動の終わり・ふだんの判定も、同じ 1 つの段を通し、時機の条件だけを分けた。
 - **作るか、在る物を使うか**: 作業領域・組の帳簿・返事の再生・送れない時期・挨拶の見分けは、今の物をそのまま使う。外形の計算は、`plan_cap.rs` の写しと `outline_walk::walk` を使い、和集合だけを新しく作る。外のライブラリは要らない。

@@ -11,7 +11,7 @@
 ## Current State
 
 - **⑴ 使用中のフォルダへの上書き**: シェルとバルーンの宛先は、ゴーストを降ろさずに入れる道を通る（`crates/areka/src/install/judge.rs` の `destination_of`＝種類が `Shell`・`Balloon` なら `Destination::Elsewhere`）。完了 `ghost-install` 要件 7.8 は「使用中で入れ替えられなければ要件 5 の失敗として扱う（宛先は元のまま）」と決めているが、**areka 自身（絵の読み込み・フォントなど）か SHIORI がそのフォルダのファイルを開いたまま掴んでいるかは、ソースからは決められない**（同 spec の設計 Risk 2）。実機の記録は 0 件（同 spec の `signoff.md` 項目 3 で確かめたのは、ゴーストを降ろして窓が 0 枚になった後の上書きだけ）。確定は `areka-nar` の `rename` 2 回で、掴まれていたときに「元のまま」で止まるのか、片方だけ動くのかも実機では未確認。
-- **⑵ 起動中のゴーストへ入れる途中の Windows の終了**: 一周は「降ろす → 展開 → 起こし直す」。完了 `ghost-install` 要件 8.1〜8.3 は「終了の後始末に入った時点で展開中なら上限 3 秒待つ」を持つが、**展開の間は窓が 0 枚で、Windows の終了の知らせ（`WM_ENDSESSION`）を受ける窓が無い**（受け手は `crates/areka/src/session_end.rs` の `on_os_session_end`）。後始末が呼ばれずにプロセスが終わらされうる（同 spec の設計 Risk 1）。確定の 2 手の間で断たれると宛先のフォルダは無く、元の中身は `<根>/.nar-work/` の下に 7 日残る（`crates/areka-nar/src/install.rs` の `SURVIVOR_RETENTION`）。実機で測れたのは所要（降ろしてから展開し終えるまで 277 ms）だけ。
+- **⑵ 起動中のゴーストへ入れる途中の Windows の終了**: 一周は「降ろす → 展開 → 起こし直す」。完了 `ghost-install` 要件 8.1〜8.3 は「終了の後始末に入った時点で展開中なら上限 3 秒待つ」を持つが、**展開の間は窓が 0 枚で、Windows の終了の知らせ（`WM_ENDSESSION`）を受ける窓が無い**（受け手は `crates/areka/src/session_end_body.rs` の `on_os_session_end`）。後始末が呼ばれずにプロセスが終わらされうる（同 spec の設計 Risk 1）。確定の 2 手の間で断たれると宛先のフォルダは無く、元の中身は `<根>/.nar-work/` の下に 7 日残る（`crates/areka-nar/src/install.rs` の `SURVIVOR_RETENTION`）。実機で測れたのは所要（降ろしてから展開し終えるまで 277 ms）だけ。
 - 次の起動は今日どおり（前回のゴーストが見つからない `warn!` を残して次の候補へ進む＝`ghost-install` 要件 8.8）。
 
 ## Desired Outcome
@@ -38,7 +38,7 @@
 
 - 宛先の判定と「降ろさずに入れる」道（`crates/areka/src/install/judge.rs`・手続き）
 - 掴みを外して付け直す口（present の装着の片付け）
-- 窓 0 枚の区間の Windows の終了の受け手（`session_end.rs` と降ろして起こし直す一周）
+- 窓 0 枚の区間の Windows の終了の受け手（`session_end_body.rs` と降ろして起こし直す一周）
 
 ## Out of Boundary
 
@@ -71,7 +71,7 @@
 - brief の記述はすべて実物と一致した。
 - **静的に分かったこと（⑴ 掴み・仮説）**: 絵は `crates/areka-emo-atlas/src/decode/wic_arm.rs` が `CreateDecoderFromFilename` → `CopyPixels` で自前の領域へ写し、関数の終わりで手放す。DirectWrite へフォントファイルを登録する API は使っていない。areka がシェル・バルーンのファイルを開いたまま持ち続ける道は静的には見当たらない（読み込みの最中の一瞬は在りうる）。**実機で確かめる価値は残る**（SHIORI の側が掴む道は別）。
 - **静的に分かったこと（⑵ 窓 0 枚・仮説）**: host-32 の結線が作る `ParentMessageWindow`（`crates/areka-ghost/src/shiori_wiring.rs`）は message-only の窓で、`WM_ENDSESSION` の一斉配信は届かない見込み＝窓 0 枚の区間に受け手は居ない。
-- **触るファイル（測った結果で変わる）**: `crates/areka/src/install/{judge.rs, procedure.rs, overwrite.rs, desk.rs}`・`crates/areka/src/session_end.rs`・`crates/areka/src/app_exit.rs`・テスト（`install/desk_overwrite_tests.rs`・`session_end_tests.rs`・`session_end_deadline_tests.rs`）・`dist/README.txt`・`doc/compat-architecture.md`。
+- **触るファイル（測った結果で変わる）**: `crates/areka/src/install/{judge.rs, procedure.rs, overwrite.rs, desk.rs}`・`crates/areka-session/src/session_end.rs`・`crates/areka/src/session_end_body.rs`・`crates/areka-runtime/src/app_exit.rs`・テスト（`install/desk_overwrite_tests.rs`・`session_end_tests.rs`・`session_end_deadline_tests.rs`）・`dist/README.txt`・`doc/compat-architecture.md`。
 - **同じウェーブの他の spec との約束（必ず守る）**: `crates/areka-nar/`（`install-companion-reading`）・`crates/areka/src/install/terms.rs`（同）・`crates/areka/src/emo2_boot/frame/drain_resnap.rs`（`restart-chain-finalize-stall`）・`crates/areka/src/main.rs` と `ghost_session.rs`（`mcp-server-core` と、その次の `mcp-tool-entrances`）には触らない。扱いがこれらに及ぶと分かったら、そこで止めて報告する。
 - **議題**: ⑴ 掴みを外して入れるか既知の制限にするか（測った後）／⑵ 窓 0 枚の区間に受け手（隠れたトップレベルの窓など）を残すか説明書に書くか／Windows を本当に終える実機の 1 回を開発者が行うか。
 - 関連: 起こし直しの後の `deferrals=600` の WARN は別 spec `restart-chain-finalize-stall` が直す（同じ場面の実機でこの WARN を見ても本 spec では追わない）。利用条件の文の切り詰めが絵文字を割る件は棚卸⑳で直した。
@@ -105,7 +105,7 @@
   - `install-companion-reading` が `crates/areka-nar/src/{manifest,plan,names}.rs` を変えた（同梱の探索の順と、階層つきの取り出し元）。確定の `rename` 2 回の作り（`install.rs`）には触れていない＝⑴ の「どちらの `rename` で止まるか」の問いはそのまま。
   - ⑴ の仮説に 1 か所の読み口が増えた: `animated-image-decode` が動く絵を `crates/areka-emo-atlas/src/decode/image_arm.rs` で読む（`std::fs::File` を `BufReader` で開き、コマを読み終えると関数の終わりで手放す）。WIC の `wic_arm.rs` と同じく読む間だけ掴む形で、持ち続ける道は増えていない。
   - `dist/README.txt` には「■ 動く絵の上限」の節が足されたが、「■ 既知の制限」の `.nar-work` に 7 日残る旨の行はそのまま。
-- 触るファイル（並走の照合用・測った結果で変わる）: 棚卸㉑のまま＝`crates/areka/src/install/{judge.rs, procedure.rs, overwrite.rs, desk.rs}` と兄弟のテスト・`crates/areka/src/session_end.rs`・`app_exit.rs` とそのテスト・（掴みを外すなら）`balloon-font-file` が作るフォント集の片付けの口・`dist/README.txt`（「■ 既知の制限」）・`doc/compat-architecture.md`。
+- 触るファイル（並走の照合用・測った結果で変わる）: 棚卸㉑のまま＝`crates/areka/src/install/{judge.rs, procedure.rs, overwrite.rs, desk.rs}` と兄弟のテスト・`crates/areka-session/src/session_end.rs`・`crates/areka/src/session_end_body.rs`・`crates/areka-runtime/src/app_exit.rs` とそのテスト・（掴みを外すなら）`balloon-font-file` が作るフォント集の片付けの口・`dist/README.txt`（「■ 既知の制限」）・`doc/compat-architecture.md`。
 - 共有しうる相手: 「■ 既知の制限」を触る `winget-manifest-submission`・`release-code-signing`・`update-check-options`（同じ節の別の行）。`crates/areka-nar/` は今も触らない約束。
 - 議題（答えで作業が変わるものだけ）: 棚卸㉑のまま（⑴ 掴みを外すか既知の制限か／⑵ 窓 0 枚の区間に受け手を残すか説明書か／Windows を本当に終える実機の 1 回を開発者が行うか／⑴ を `balloon-font-file` の後に測るか）。加えて、⑵ だけを先に（`balloon-font-file` を待たずに）回すか。
 - 見つけた穴: なし。

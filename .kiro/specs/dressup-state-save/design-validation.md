@@ -35,6 +35,8 @@
 
 ## 3. ソースと突き合わせた結果
 
+> 今の形: `wire_runtime` は無い。`boot_wired` が `prepare_runtime` の後に `boot_runtime` を直に呼ぶ。
+
 | 確かめた事柄 | 結果 |
 |---|---|
 | 起動で戻す順 | `spawn_seriko` は、呼んだスレッドで `ScopeStates::new` を済ませてからスレッドを起こす。kanade を起こす `boot_runtime` は `wire_runtime` の後ろに在る。戻した組は、最初の `Show` と起動の一覧より先に決まる |

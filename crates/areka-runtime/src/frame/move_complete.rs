@@ -1,5 +1,7 @@
 //! 移動の終わりの種から知らせを作り、kanade へ渡す。
 
+use areka_interface::seat_ghost::seat_kanade;
+use areka_interface::swap_board::withholds_events;
 use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
@@ -10,7 +12,6 @@ use tracing::{info, warn};
 
 use super::timed_move::{MoveEndKind, MoveEnded};
 use crate::move_cue::{MoveMode, ReleaseToken};
-use crate::session_hooks::SessionHooks;
 
 /// 種の知らせの中身。ID の無い移動は `None`。
 fn notice_of(ended: &MoveEnded) -> Option<MoveCompleteNotice> {
@@ -43,7 +44,7 @@ pub(super) fn send_move_finished(
         }
         return;
     };
-    if (SessionHooks::of(world).events_withheld)(world, seat) {
+    if withholds_events(world, seat) {
         let released = ended
             .release
             .map(|token| token.hand_over().release(now).is_ok());
@@ -70,7 +71,7 @@ pub(super) fn send_move_finished(
         release: ended.release.map(ReleaseToken::hand_over),
     };
     let message = KanadeMsg::MoveFinished(finished);
-    let unsent = match (SessionHooks::of(world).kanade)(world, seat) {
+    let unsent = match seat_kanade(world, seat) {
         Some(kanade) => kanade.send(message).err().map(|e| e.0),
         None => Some(message),
     };

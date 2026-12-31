@@ -1,18 +1,23 @@
 //! 読み直しのテストが分け合う小道具（`#[test]` を持たない）。
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
 use std::sync::mpsc;
 
 use areka_actor::reply_channel;
 use areka_ghost::BasewareRoot;
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use bevy_ecs::world::World;
 
-use crate::boot_config::{BootContext, ConfigInputs, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use crate::shell_balloon_switch::SkinKind;
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
+
+/// 差し替えの相の終わりの知らせを、読み直しの窓口が受けるようにする。
+pub fn receive_notices(world: &mut World) {
+    crate::session_notices::register_notice_receiver(world);
+}
 
 /// 起動の文脈（今のゴースト `A`・今のバルーン `kaku`・置き場は `temp` の下）。
 pub fn boot_context(temp: &Path, root: &BasewareRoot) -> BootContext {
@@ -28,10 +33,11 @@ pub fn boot_context_named(
 ) -> BootContext {
     BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: temp.join("profile"),
         helper_dir: temp.join("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(ghost),

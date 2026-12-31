@@ -7,7 +7,7 @@ use areka_mcp::tools::{Pending, ToolCall, ToolRequest, get_property};
 use areka_placement::seat::GhostSeatIndex;
 use areka_reactor::EditSerial;
 use areka_runtime::spine::SPIN_WAIT;
-use areka_session::ghost_seats_test_support::{first_seat, session_for_test};
+use areka_session::ghost_seats_test_support::{first_seat, ghost_for_test};
 use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_session::log_file::retention::read_keep_days;
@@ -307,7 +307,7 @@ fn a_failed_write_answers_failed_and_keeps_the_days() {
     let _turn = take_turn();
     let mut rig = rig();
     let app_dir = rig.app_dir();
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
         .sylphya_publisher()

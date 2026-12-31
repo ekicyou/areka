@@ -13,6 +13,7 @@ use std::time::Instant;
 use areka_emo_compose::ComposeMode;
 use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{DisplayZoom, TargetId};
+use areka_interface::skin::SkinKind;
 use areka_placement::balloon_limit::apply_balloon_limit;
 use areka_placement::chain_finalize::AdjacencyMark;
 use areka_placement::descript_window_keys::read_balloon_syncscale;
@@ -55,7 +56,6 @@ use super::switch::next_default_basis;
 use super::{balloon_target, shell_target};
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use crate::scaling_write::ScalingChange;
-use crate::skin_switch::SkinKind;
 use crate::switch_assets::{SwapBuilt, SwitchBuildRequest, build_swap};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;

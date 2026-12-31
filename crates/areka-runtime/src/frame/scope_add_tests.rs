@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_actor::reply_channel;
 use areka_emo_atlas::WicDecoderArm;
@@ -16,11 +16,11 @@ use areka_emo_compose::{BindSet, EmoWorld, PatternState, box_index, fold_boxes};
 use areka_emo_present::PresentOutcome;
 use areka_emo_text::actor::{TextLayerRuntime, present_frame};
 use areka_emo_text::state::TextLayerConfig;
+use areka_interface::layer_notice::{LayerNotice, subscribe};
 use areka_parsers::shell::{parse, parse_boxes};
 use areka_placement::resolver::{ScopeInput, SizePx};
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_seriko::{AnimationTable, DisplayCommand, SerikoLoopConfig};
-use bevy_ecs::prelude::Resource;
 use dola::cue::{CueCommand, CueProbe, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
@@ -35,17 +35,13 @@ use super::super::{run_attach_phase, run_drain_phase};
 use super::*;
 use crate::assets::build_shell_assets;
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
-use crate::session_hooks::NO_BODY;
-use crate::session_hooks::test_support::{SeatedSeriko, seated_sink};
+use crate::seat_ghost_test_support::SeatedSeriko;
 use crate::{BootAssets, BootWiringError};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
 type BuildResult = Result<ScopeBuilt, ScopeBuildError>;
 type Requests = Rc<RefCell<Vec<(ScopeBuildRequest, Sender<BuildResult>)>>>;
-
-#[derive(Resource, Default)]
-struct WindowsChanged(u32);
 
 fn show(target: TargetId, surface_id: u32) -> PresentCommand {
     PresentCommand::ShowSurface {
@@ -180,6 +176,7 @@ struct Rig {
     wiring: RuntimeWiring,
     named: Sender<ScopeNamed>,
     requests: Requests,
+    notices: Receiver<LayerNotice>,
     _gpu: crate::spine::GpuPermit,
 }
 
@@ -204,12 +201,7 @@ impl Rig {
             is_primary: true,
         });
         world.put_first_seat_state(placement_basis(BTreeMap::new(), 2));
-        world.init_resource::<WindowsChanged>();
-        world.insert_resource(SessionHooks {
-            scope_windows_changed: |w, _| w.resource_mut::<WindowsChanged>().0 += 1,
-            seriko_sink: seated_sink,
-            ..NO_BODY
-        });
+        let notices = subscribe(&mut world);
         let mut wiring = bare_wiring(assets);
         run_attach_phase(&mut wiring, SEAT, &mut world);
         assert!(wiring.attached(), "前提: 起動の装着が済んでいる");
@@ -247,6 +239,7 @@ impl Rig {
             wiring,
             named,
             requests,
+            notices,
             _gpu: gpu,
         }
     }
@@ -293,6 +286,14 @@ impl Rig {
             .expect("席の窓の表")
             .scopes()
             .collect()
+    }
+
+    /// 前に数えてから届いた、席の窓が増減した知らせの数。
+    fn window_notices(&self) -> usize {
+        self.notices
+            .try_iter()
+            .filter(|n| matches!(n, LayerNotice::SeatWindowsChanged { seat } if *seat == SEAT))
+            .count()
     }
 
     fn say(&self, scope: u32, text: &str) {
@@ -445,7 +446,7 @@ fn naming_makes_and_attaches_windows_on_the_tick_the_result_arrives_then_replays
         "同じ巡にバルーンの文字の層まで繋がる"
     );
     assert!(rig.wiring.attached(), "作成待ちが無くなった");
-    assert_eq!(rig.world.resource::<WindowsChanged>().0, 1);
+    assert_eq!(rig.window_notices(), 1);
     assert_eq!(count_level(&logs, "ERROR"), 0, "{logs:#?}");
     assert_eq!(
         logs.iter().filter(|l| l.contains("scope_added")).count(),
@@ -574,7 +575,7 @@ fn missing_window_materials_fail_the_scope_without_leaving_a_window() {
     assert!(rig.wiring.scope_adds.failed.contains(&3));
     assert_eq!(rig.window_scopes(), vec![0, 1]);
     assert_eq!(rig.has_targets(3), (false, false));
-    assert_eq!(rig.world.resource::<WindowsChanged>().0, 0);
+    assert_eq!(rig.window_notices(), 0);
 }
 
 #[test]
@@ -712,7 +713,6 @@ fn no_seriko_sink_leaves_one_warn_and_the_scope_is_still_added() {
 #[test]
 fn settling_a_switch_without_seat_windows_warns_once_and_asks_for_no_build() {
     let mut world = World::new();
-    world.insert_resource(NO_BODY);
     let mut wiring = bare_wiring(boot_assets());
     let requests = with_fake_builder(&mut wiring);
     let declared = BTreeSet::from([0, 1, 2]);
@@ -822,6 +822,9 @@ mod props_display;
 
 #[path = "scope_add_scaling_tests.rs"]
 mod scaling;
+
+#[path = "scope_add_hidden_tests.rs"]
+mod hidden;
 
 /// 「常に手前に表示」がオンの間に足したスコープの窓にも、オフのときは付けない印が付く。
 #[test]

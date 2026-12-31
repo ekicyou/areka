@@ -36,6 +36,7 @@ use crate::install::install_cue::InstallCueSink;
 use crate::mcp::check_script_judge::diagnose;
 use crate::sample_test_support::switch_rig;
 use crate::update::update_cue::UpdateCueSink;
+use crate::window_open_cue::WindowOpenCueSink;
 
 /// 届いた合図を全部控える受け口。
 #[derive(Clone, Default)]
@@ -244,15 +245,10 @@ impl Sent {
 
     /// 影響の記録と、開くときに記録へ載る段の付いた要求の数。
     fn marks(&self) -> usize {
-        let stamped = self.opened.iter().filter(|request| {
-            matches!(
-                request,
-                ReadmeRequest::Open {
-                    impact: Some(_),
-                    ..
-                }
-            )
-        });
+        let stamped = self
+            .opened
+            .iter()
+            .filter(|request| request.impact.is_some());
         self.impacts().len() + stamped.count()
     }
 
@@ -276,13 +272,15 @@ fn send(
     readonly: bool,
     receivers: bool,
 ) -> Sent {
-    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
+    let (install_tx, install_rx) = crate::seat_cues::test_support::bound_channel();
+    let (update_tx, update_rx) = crate::seat_cues::test_support::bound_channel();
+    let (window_tx, window_rx) = crate::seat_cues::test_support::bound_channel();
     let (open_tx, open_rx) = mpsc::channel();
-    let receivers = receivers.then_some((install_rx, update_rx, open_rx));
-    let registered: [Box<dyn BootCueSink>; 3] = [
+    let receivers = receivers.then_some((install_rx, update_rx, window_rx, open_rx));
+    let registered: [Box<dyn BootCueSink>; 4] = [
         Box::new(InstallCueSink::with_readonly(install_tx, readonly)),
         Box::new(UpdateCueSink::with_readonly(update_tx, readonly)),
+        Box::new(WindowOpenCueSink::new(window_tx)),
         Box::new(ReadmeCueSink::new(open_tx)),
     ];
     let meta = TalkMeta {
@@ -300,10 +298,12 @@ fn send(
             copy.emit(carrier_cue(name, args));
         }
     });
-    let (requests, opened) = receivers.map_or((0, Vec::new()), |(install, update, open)| {
-        let requests = install.try_iter().count() + update.try_iter().count();
-        (requests, open.try_iter().collect())
-    });
+    let (requests, opened) =
+        receivers.map_or((0, Vec::new()), |(install, update, window, open)| {
+            let requests =
+                install.try_iter().count() + update.try_iter().count() + window.try_iter().count();
+            (requests, open.try_iter().collect())
+        });
     Sent {
         requests,
         opened,
@@ -433,8 +433,8 @@ fn a_request_without_a_receiver_leaves_only_the_send_failure() {
 
 #[test]
 fn a_copy_forgets_the_caller_of_the_talk_it_was_copied_from() {
-    let (install_tx, _install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, _update_rx) = wintf::ecs::world::waking_channel();
+    let (install_tx, _install_rx) = crate::seat_cues::test_support::bound_channel();
+    let (update_tx, _update_rx) = crate::seat_cues::test_support::bound_channel();
     let cases: [(Box<dyn BootCueSink>, &str, &[&str]); 2] = [
         (
             Box::new(InstallCueSink::with_readonly(install_tx, false)),

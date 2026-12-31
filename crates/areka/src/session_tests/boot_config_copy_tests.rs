@@ -6,8 +6,9 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, resolve_boot_from};
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::boot_config::PrepareGhost;
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute, seed_session_mark};
+use areka_session::boot_resolve::seed_session_mark;
 use areka_session::roots::user_root::CopyRefused;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

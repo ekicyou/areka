@@ -20,7 +20,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use real_run_kit::{Launch, RealRun, Run};
 
-use super::answers::{edges_in, measured_of, overlaps, plant_memory, planted_place};
+use super::answers::{
+    edges_in, measured_of, overlaps, plant_memory, planted_place, with_collisions,
+};
 use super::{
     Asked, NUDGE_EVERY, TIP_CLOSED, TIP_OPENED, character_standing, facts, glide, judged_look,
     on_tip, on_window, other_rect, settled_tip,
@@ -159,14 +161,7 @@ fn banded(surfaces: &str) -> String {
             format!("collision{i},0,{top},{},{bottom},{}\n", BODY.0, r.name)
         })
         .collect();
-    let body: String = surfaces
-        .lines()
-        .filter(|l| *l != "collision1,133,270,229,326,Bust")
-        .map(|l| match l {
-            "collision0,93,62,271,130,Head" => bands.clone(),
-            l => format!("{l}\n"),
-        })
-        .collect();
+    let body = with_collisions(surfaces, &bands);
     let texts = rows(&|r| r.text.map(|text| format!("{},{}\n", r.name, text())));
     let cursors = rows(&|r| {
         r.cursor

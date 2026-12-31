@@ -2,23 +2,24 @@
 //!
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget};
+use areka_interface::seat_ghost::seat_kanade;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
+use super::SwitchVerdict;
 use super::boot_event_tests::{self, a_rebooted, default_rebooted, request_switch_to_a};
-use super::{SwitchInFlight, SwitchVerdict};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
-use crate::reload::{
-    ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, request_reload,
-};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
+use areka_interface::switch_in_flight::SwitchInFlight;
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::spine::RecordedCall;
 
 /// A の台本（`OnGhostChanged` には台本で応える＝`OnBoot` へ続かない）。
@@ -55,16 +56,18 @@ fn break_boot(rig: &mut SwitchRig, folder: &'static str) {
     let original = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据わっている");
-    rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &crate::boot_config::ConfigInputs, origin| {
-            let mut inputs = (original.0)(cfg, origin);
-            if cfg.ghost_root.ends_with(folder) {
-                inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
-            }
-            inputs
-        },
-    )));
+        .expect("作り口が据わっている")
+        .into_replaced();
+    rig.world
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &areka_interface::seat_current::ConfigInputs, origin, modules| {
+                let mut inputs = original(cfg, origin, modules);
+                if cfg.ghost_root.ends_with(folder) {
+                    inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
+                }
+                inputs
+            },
+        )));
 }
 
 /// `reload_failed` の理由（記録の順）。
@@ -535,7 +538,7 @@ fn a_failed_shiori_rebuild_of_the_default_ghost_is_fatal() {
 /// 打ち切られて赤。
 #[test]
 fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
-    use crate::app_exit::{ExitOrigin, FirstExit};
+    use areka_interface::exit::{ExitOrigin, FirstExit};
 
     let mut rig = boot_event_tests::running_a(vec![("A", a_shiori_script())]);
     let profile = rig.app_dir();
@@ -678,8 +681,8 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
     rig.plant_last_balloon("A", "inner");
     rig.boot_with_balloon(
         "A",
-        crate::boot_resolve::BalloonDecision {
-            route: crate::boot_resolve::BalloonRoute::Memory,
+        areka_interface::seat_current::BalloonDecision {
+            route: areka_interface::seat_current::BalloonRoute::Memory,
             dir: inner.clone(),
             folder: Some("inner".to_owned()),
         },
@@ -700,7 +703,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
     assert_eq!(
         (balloon.route, balloon.folder.as_deref(), balloon.dir),
         (
-            crate::boot_resolve::BalloonRoute::Memory,
+            areka_interface::seat_current::BalloonRoute::Memory,
             Some("inner"),
             inner
         ),
@@ -715,8 +718,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
 
 /// 置き場のゴーストの kanade への送り口。
 fn kanade_of(rig: &SwitchRig) -> std::sync::mpsc::Sender<areka_kanade::KanadeMsg> {
-    crate::hooks::session_of(&rig.world, GhostSeatId::FIRST)
-        .and_then(|session| session.kanade())
+    seat_kanade(&rig.world, GhostSeatId::FIRST)
         .cloned()
         .expect("置き場のゴーストは kanade を持つ")
 }
@@ -815,4 +817,23 @@ fn a_shiori_reload_and_a_ghost_switch_each_rebuild_the_other_ghost_link_with_the
     assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
     assert!(booted, "起動の台本が値を立てる");
     assert_eq!(switched, Some(TalkNoticeMode::Off), "{events:?}");
+}
+
+/// 起動の文脈の SHIORI の読み方の指定が、切替の起動入力へ届く。
+#[test]
+fn a_switch_boots_with_the_module_policy_of_the_boot_context() {
+    use areka_interface::boot_context::{BootContext, ModulePolicy};
+    let mut rig = running_a();
+    let seen = rig.record_modules();
+    rig.world.resource_mut::<BootContext>().modules = ModulePolicy::Skip;
+
+    let verdict = request_switch_to_a(&mut rig, None);
+    let rebooted = rig.pump_talking_until(a_rebooted);
+    let down = rig.shutdown();
+
+    assert_eq!(
+        (verdict, rebooted, down),
+        (SwitchVerdict::Accepted, true, true)
+    );
+    assert_eq!(*seen.borrow(), [ModulePolicy::Skip]);
 }

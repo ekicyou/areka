@@ -2,6 +2,7 @@
 
 use super::*;
 use areka_emo_present::{ScaleRatio, TargetId};
+use areka_interface::swap_board::SwapBoard;
 
 fn scale(num: u32, den: u32, dpi: u16) -> AppliedScale {
     AppliedScale {
@@ -152,17 +153,11 @@ fn five_references_are_after_before_after_before_scope() {
     );
 }
 
-fn world_with_seam(
-    withheld: fn(&World, GhostSeatId) -> bool,
-) -> (World, GhostSeatId, std::sync::mpsc::Receiver<KanadeMsg>) {
+fn world_with_seam() -> (World, GhostSeatId, std::sync::mpsc::Receiver<KanadeMsg>) {
     let mut world = World::new();
     let seat = areka_placement::test_support::ensure_first_seat(&mut world);
     let (tx, rx) = std::sync::mpsc::channel();
     world.insert_resource(ScaleEventSeam(tx));
-    world.insert_resource(SessionHooks {
-        events_withheld: withheld,
-        ..crate::session_hooks::NO_BODY
-    });
     (world, seat, rx)
 }
 
@@ -171,8 +166,9 @@ fn one_event() -> Vec<ScaleEvent> {
 }
 
 #[test]
-fn scale_event_is_withheld_when_the_hook_says_so() {
-    let (world, seat, rx) = world_with_seam(|_, _| true);
+fn scale_event_is_withheld_while_the_hidden_seat_has_a_waiting_script() {
+    let (mut world, seat, rx) = world_with_seam();
+    world.insert_resource(SwapBoard::withholding_for_test(seat));
     let ((), events) = log_capture_kit::capture(|| raise_scale_events(&world, seat, one_event()));
     assert_eq!(rx.try_iter().count(), 0);
     assert!(
@@ -185,8 +181,8 @@ fn scale_event_is_withheld_when_the_hook_says_so() {
 }
 
 #[test]
-fn scale_event_is_sent_when_the_hook_does_not_withhold() {
-    let (world, seat, rx) = world_with_seam(|_, _| false);
+fn scale_event_is_sent_to_a_seat_that_is_not_withheld() {
+    let (world, seat, rx) = world_with_seam();
     raise_scale_events(&world, seat, one_event());
     assert_eq!(rx.try_iter().count(), 1);
 }
@@ -230,7 +226,8 @@ fn a_zoom_change_during_a_tag_change_references_exclude_the_tag() {
 
 #[test]
 fn a_zoom_change_during_a_tag_change_is_withheld_while_hidden() {
-    let (world, seat, rx) = world_with_seam(|_, _| true);
+    let (mut world, seat, rx) = world_with_seam();
+    world.insert_resource(SwapBoard::withholding_for_test(seat));
     let events = plan_scale_notices(&[change(
         0,
         Some(tagged(scale(1, 1, 96), 150.0, 150.0)),

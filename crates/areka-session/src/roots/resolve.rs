@@ -4,6 +4,7 @@
 //! 環境変数と記憶のファイルを読むのは `mod.rs` の薄い口だけ。
 //! 控え（飛ばした項目）と「既定へ倒した」は結果に載せ、記録は [`super::report`] が残す。
 
+use areka_interface::boot_context::RootsOrigin;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
@@ -19,14 +20,6 @@ pub const EXE_TOKEN: &str = "<exe>";
 pub(crate) const MEMORY_SEPARATOR: char = '|';
 /// `AREKA_ROOT` の項目の区切り（引用符は解かない）。
 const ENV_SEPARATOR: u16 = b';' as u16;
-
-/// 並び全体の出どころ（並びで 1 つ）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RootsOrigin {
-    EnvVar,
-    Memory,
-    Default,
-}
 
 /// 並びに入れなかった項目（記録用）。
 #[derive(Clone, Debug, PartialEq, Eq)]

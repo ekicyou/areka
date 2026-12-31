@@ -134,12 +134,12 @@ fn desk_returns_to_idle_and_forgets_the_worker_after_a_panic() {
     world.init_resource::<Schedules>();
     register(&mut world);
     let (worker, _jobs) = mpsc::channel();
-    let asks = {
-        let mut desk = world.non_send_mut::<UpdateDesk>();
+    let asks = with_desk(&mut world, |desk| {
         desk.worker = Some(worker);
         desk.stage = Stage::Running;
         desk.asks_tx.clone()
-    };
+    })
+    .expect("窓口は据えてある");
     asks.send(DeskAsk::WorkerPanicked).expect("窓口へ入れる");
     drain(&mut world);
     let desk = world.non_send::<UpdateDesk>();

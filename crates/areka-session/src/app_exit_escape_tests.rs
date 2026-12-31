@@ -20,7 +20,6 @@ fn handler_ctrl_shift_left_double_click_despawns_all_ghost_windows_without_sendi
         },
         stepping_clock(1000, 1000),
     );
-    crate::app_exit::install_input_hooks(&mut world);
     world.spawn(GhostWindowMarker {
         seat: areka_placement::seat::GhostSeatId::FIRST,
     });
@@ -58,7 +57,6 @@ fn handler_ctrl_shift_left_double_click_despawns_all_ghost_windows_without_sendi
 #[test]
 fn escape_works_without_mouse_wiring() {
     let mut world = World::new();
-    crate::app_exit::install_input_hooks(&mut world);
     world.insert_non_send(wintf::AppExit::new());
     world.spawn(GhostWindowMarker {
         seat: areka_placement::seat::GhostSeatId::FIRST,
@@ -93,7 +91,6 @@ fn only_escape_terminates_ghost_windows() {
         },
         stepping_clock(1000, 1000),
     );
-    crate::app_exit::install_input_hooks(&mut world);
     let w = world
         .spawn((
             GhostWindowMarker {
@@ -146,18 +143,14 @@ fn only_escape_terminates_ghost_windows() {
     );
 }
 
-/// 本番の組み立て（`register_systems`）だけで強制退避の口が据わり、結線前の
-/// Ctrl+左ダブルクリックが窓を閉じて終了を指示する。
+/// 本番の組み立て（`register_systems`）だけで、結線前の Ctrl+左ダブルクリックが
+/// 押した処理の中で全部の窓を閉じて終了を指示する。
 #[test]
-fn register_systems_installs_the_escape_hook() {
+fn escape_closes_every_window_after_register_systems() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(wintf::AppExit::new());
-    crate::ghost_session::register_systems(&mut world, crate::body_systems::NO_BODY);
-    assert!(
-        world.contains_resource::<areka_input::hooks::InputHooks>(),
-        "register_systems が強制退避の口を据える"
-    );
+    crate::ghost_session::register_systems(&mut world);
 
     world.spawn(GhostWindowMarker {
         seat: areka_placement::seat::GhostSeatId::FIRST,
@@ -171,16 +164,12 @@ fn register_systems_installs_the_escape_hook() {
 
     let ev = bubble_pointer(10, 20, DoubleClick::Left, true);
     assert!(on_char_pointer_pressed(&mut world, w, w, &ev));
-    assert_eq!(
-        ghost_count(&mut world),
-        0,
-        "据わった口で全ゴースト窓が閉じる"
-    );
+    assert_eq!(ghost_count(&mut world), 0, "全ゴースト窓が閉じる");
     assert!(
         world
             .get_non_send::<wintf::AppExit>()
             .expect("受け口を挿している")
             .is_requested(),
-        "据わった口は終了を指示する"
+        "強制退避は終了を指示する"
     );
 }

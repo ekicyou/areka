@@ -14,11 +14,13 @@ use wintf::AppExit;
 
 use super::fallback_tests::{root_with, switching_world};
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_seats_test_support::seat_slot_for_test;
 use crate::session_end::test_support::levels_of;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::layer_notice::{LayerNotice, subscribe};
+use areka_interface::switch_in_flight::SwitchStage;
 
 fn set_stage_to(world: &mut World, stage: SwitchStage) {
     world
@@ -71,6 +73,65 @@ fn cancel_notice_clears_reservation_with_one_info() {
         ),
         "(予約・1 度目の記録・予約なしの記録・終了の指示): {events:?} / {again:?}"
     );
+}
+
+/// 切替を終えた通知は、切替先に着いたかを `SwitchEnded` で 1 件知らせ、定常到達はその後に `SeatSteady` を 1 件知らせる。
+/// 予約の無い定常到達は `SeatSteady` だけ、予約の無い中止は何も知らせない。
+#[test]
+fn a_finished_switch_and_a_steady_ghost_are_told_in_order() {
+    let tmp = TempPath::new("ghost-switch-told");
+    let root = root_with(&tmp, &["A", "B"]);
+    let steady = || KanadeNotice::Steady;
+    let cancelled = || KanadeNotice::ChangeCancelled {
+        reason: CancelReason::UserBreak,
+    };
+    let welcoming = |attempt| Some(SwitchStage::Welcoming { attempt });
+    type Case = (
+        Option<SwitchStage>,
+        fn() -> KanadeNotice,
+        &'static [&'static str],
+    );
+    let cases: [Case; 6] = [
+        (
+            welcoming(WelcomeAttempt::Target),
+            steady,
+            &["ended:true", "steady"],
+        ),
+        (
+            welcoming(WelcomeAttempt::Default),
+            steady,
+            &["ended:false", "steady"],
+        ),
+        (Some(SwitchStage::SendOff), steady, &["steady"]),
+        (None, steady, &["steady"]),
+        (Some(SwitchStage::SendOff), cancelled, &["ended:false"]),
+        (None, cancelled, &[]),
+    ];
+    for (stage, notice, expected) in cases {
+        let mut world = switching_world(&root, "B");
+        match stage {
+            Some(stage) => set_stage_to(&mut world, stage),
+            None => drop(world.take_first_seat_map::<SwitchInFlight>()),
+        }
+        let inbox = subscribe(&mut world);
+
+        on_notice(&mut world, GhostSeatId::FIRST, notice());
+
+        let told: Vec<_> = inbox
+            .try_iter()
+            .map(|told| match told {
+                LayerNotice::SwitchEnded {
+                    seat: GhostSeatId::FIRST,
+                    reached_target,
+                } => format!("ended:{reached_target}"),
+                LayerNotice::SeatSteady {
+                    seat: GhostSeatId::FIRST,
+                } => "steady".to_owned(),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(told, expected, "{:?}", notice());
+    }
 }
 
 /// 迎え入れ（既定）で失敗の停止 → 予約が消え、終了が指示され最初の出所が SHIORI の失敗

@@ -58,6 +58,8 @@
 
 ### 起動・切り替え・読み直し
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime` → `PreparedRuntime::finish`。`wire_runtime` は無い。
+
 - `wire_runtime` は今、`boot_runtime` の後に `set_descript_base` を呼び、これが台帳を空にする（`areka-runtime/src/lib.rs:695, 723`、`zorder_group_ledger.rs` の `set_descript_base`）。据える所を前へ移す変更は必要で、正しい。
 - 番人を起こした直後に登録すれば、SHIORI も台本も書きの列もまだ動いていない（`runtime.rs` の `boot_wired`）。
 - SHIORI だけの読み直しは、残してある `CueSinkSources` から `boot_runtime` を呼ぶ（`areka-session/src/ghost_session_runtime.rs`）。同じ台帳が新しい番人に登録される。

@@ -7,13 +7,14 @@ use areka_ghost::dispatcher::DispatcherMsg;
 use areka_placement::seat::GhostSeatId;
 use areka_talk::{StartTalk, TalkId};
 
-use super::board::{Board, GateKey, Turn};
-use super::{GhostSwap, lock};
-use crate::boot_config::ConfigInputs;
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
-use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use super::GhostSwap;
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use crate::ghost_session::{GhostBootInputsSource, RuntimeRebuild, rebuild_runtime_in_place};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_interface::swap_board::board::{Board, GateKey, Turn};
+use areka_interface::swap_board::{SwapBoard, lock};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -39,11 +40,11 @@ fn displayed_a() -> (SwitchRig, GateKey) {
 }
 
 fn board(rig: &SwitchRig) -> MutexGuard<'_, Board> {
-    lock(&rig.world.resource::<GhostSwap>().board)
+    lock(&rig.world.resource::<SwapBoard>().0)
 }
 
 fn dispatcher(rig: &SwitchRig) -> Sender<DispatcherMsg> {
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|s| s.dispatcher().cloned())
         .expect("席の dispatcher")
 }
@@ -75,20 +76,23 @@ fn failed_boot_leaves_no_key_behind() {
     let original = rig
         .world
         .remove_non_send::<GhostBootInputsSource>()
-        .expect("作り口が据わっている");
-    rig.world.insert_non_send(GhostBootInputsSource(Box::new(
-        move |cfg: &ConfigInputs, origin| {
-            let mut inputs = (original.0)(cfg, origin);
-            inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
-            inputs
-        },
-    )));
+        .expect("作り口が据わっている")
+        .into_replaced();
+    rig.world
+        .insert_non_send(GhostBootInputsSource::Replaced(Box::new(
+            move |cfg: &ConfigInputs, origin, modules| {
+                let mut inputs = original(cfg, origin, modules);
+                inputs.wiring.ghost_root = cfg.ghost_root.join("実在しない根");
+                inputs
+            },
+        )));
 
     let answer = rebuild_runtime_in_place(&mut rig.world, SEAT, "A");
     assert!(matches!(answer, RuntimeRebuild::BootFailed), "{answer:?}");
     let swap = rig.world.resource::<GhostSwap>();
+    let board_place = &rig.world.resource::<SwapBoard>().0;
     assert_eq!(swap.pending, None, "預かった鍵を捨てる");
-    assert_eq!(Arc::strong_count(&swap.board), 1, "落ちていない門が無い");
+    assert_eq!(Arc::strong_count(board_place), 1, "落ちていない門が無い");
     assert_eq!(board(&rig).key_at(SEAT), None);
     assert_eq!(board(&rig).displayed_seat(), Some(SEAT));
     assert!(rig.shutdown());

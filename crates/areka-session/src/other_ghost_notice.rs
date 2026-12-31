@@ -1,5 +1,6 @@
 //! 周りへの知らせ: 受け手の絞り・5 つのイベントの Reference の組み立て・送り。
 
+use areka_interface::seat_ghost::seat_kanade;
 use areka_kanade::{ChangeOrigin, KanadeMsg, ShioriMethod};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use bevy_ecs::world::World;
@@ -83,19 +84,15 @@ pub(crate) fn send_get(
     if withhold_event(world, seat, id) {
         return false;
     }
-    let sent = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat))
-        .and_then(|session| session.kanade())
-        .is_some_and(|k| {
-            k.send(KanadeMsg::RaiseEvent {
-                id: id.to_owned(),
-                references: refs,
-                method: ShioriMethod::Get,
-                reply: None,
-            })
-            .is_ok()
-        });
+    let sent = seat_kanade(world, seat).is_some_and(|k| {
+        k.send(KanadeMsg::RaiseEvent {
+            id: id.to_owned(),
+            references: refs,
+            method: ShioriMethod::Get,
+            reply: None,
+        })
+        .is_ok()
+    });
     if sent {
         tracing::debug!(
             event = "other_ghost_notice_sent",

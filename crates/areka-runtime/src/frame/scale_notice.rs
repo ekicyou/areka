@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::mpsc::Sender;
 
 use areka_emo_present::{AppliedScale, DisplayZoom, ScaleChange, TargetId};
+use areka_interface::seat_ghost::seat_kanade;
+use areka_interface::swap_board::withholds_events;
 use areka_kanade::{KanadeMsg, ShioriMethod};
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
@@ -18,7 +20,6 @@ use tracing::{debug, info, warn};
 use super::RuntimeWiring;
 use super::display_scaling::note_capped;
 use crate::scope_scale::{percent_text, scaling_text};
-use crate::session_hooks::SessionHooks;
 use crate::target_map::{TargetWindow, target_scope};
 
 /// テストだけが入れる送り先（本番は入れない＝置き場のゴーストの kanade へ送る）。
@@ -80,7 +81,7 @@ pub(super) fn note_scale_caps(
 }
 
 fn raise_scale_events(world: &World, seat: GhostSeatId, events: Vec<ScaleEvent>) {
-    if (SessionHooks::of(world).events_withheld)(world, seat) {
+    if withholds_events(world, seat) {
         for event in &events {
             info!(
                 event = "ghost_swap_event_withheld",
@@ -94,7 +95,7 @@ fn raise_scale_events(world: &World, seat: GhostSeatId, events: Vec<ScaleEvent>)
     }
     let kanade = match world.get_resource::<ScaleEventSeam>() {
         Some(seam) => Some(seam.0.clone()),
-        None => (SessionHooks::of(world).kanade)(world, seat).cloned(),
+        None => seat_kanade(world, seat).cloned(),
     };
     for event in events {
         let (id, scope) = (event.id, event.scope);

@@ -14,14 +14,13 @@
 //! 開けない自分宛の荷物・断り・読み飛ばした指定・送出の失敗のいずれも `warn!` で記録する。
 //! 受信端が閉じていても台本は殺さない（記録して継続する）。
 
-use wintf::ecs::world::WakingSender;
-
-use areka_ghost::sink::BootCueSink;
+use areka_ghost::sink::{BootCueSink, BootKey};
 use areka_runtime::script_impact::{ImpactCaller, record_command};
 use areka_talk::{ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
 
+use crate::seat_cues::{BootSender, Unsent};
 use crate::update::{CURRENT_ALL, RawUpdateRequest, TargetKind};
 
 /// 今の 3 つを更新する（`all` と同じ）。
@@ -47,11 +46,10 @@ fn is_update_option(param: &str) -> bool {
 
 /// 台本の更新の受け口。
 ///
-/// 配送は台本ごとに受け口を複製する（どの複製も受け口を作ったゴーストの席の受け端へ届く）。台本ごとに出どころを
+/// 起動ごとと台本ごとに複製する（どの複製も同じ受け端へ、受け持つ起動の鍵を添えて送る）。台本ごとに出どころを
 /// 控えるので、[`Clone`] を持たずに [`BootCueSink`] を自分で実装する。
 pub(crate) struct UpdateCueSink {
-    /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
-    tx: WakingSender<RawUpdateRequest>,
+    tx: BootSender<RawUpdateRequest>,
     /// 読み取りだけの走りか（要求は送り、断りの記録は窓口が残す）。
     readonly: bool,
     /// 今の台本の出どころ（影響の記録に載せる）。
@@ -59,12 +57,12 @@ pub(crate) struct UpdateCueSink {
 }
 
 impl UpdateCueSink {
-    pub(crate) fn new(tx: WakingSender<RawUpdateRequest>) -> Self {
+    pub(crate) fn new(tx: BootSender<RawUpdateRequest>) -> Self {
         Self::with_readonly(tx, areka_session::readonly::is_on())
     }
 
     /// 読み取りだけかを差し替える口（テストが読み取りだけの走りを差す）。
-    pub(crate) fn with_readonly(tx: WakingSender<RawUpdateRequest>, readonly: bool) -> Self {
+    pub(crate) fn with_readonly(tx: BootSender<RawUpdateRequest>, readonly: bool) -> Self {
         Self {
             tx,
             readonly,
@@ -76,6 +74,10 @@ impl UpdateCueSink {
 impl BootCueSink for UpdateCueSink {
     fn clone_box(&self) -> Box<dyn BootCueSink> {
         Box::new(Self::with_readonly(self.tx.clone(), self.readonly))
+    }
+
+    fn bind_boot(&mut self, boot: BootKey) {
+        self.tx.bind_boot(boot);
     }
 
     fn begin_talk(&mut self, _talk_id: TalkId, origin: ScriptOrigin, meta: &TalkMeta) {
@@ -131,15 +133,15 @@ impl dola::cue::CueSink for UpdateCueSink {
             );
         }
 
-        if let Err(err) = self.tx.send(parsed.request) {
-            warn!(
+        match self.tx.send(parsed.request) {
+            Err(Unsent::Closed(request)) => warn!(
                 event = "update_cue_send_failed",
-                request = ?err.0,
+                request = ?request,
                 "[UpdateCueSink] 更新の要求を送り出せなかった（窓口が無い）"
-            );
-        } else if !self.readonly {
+            ),
             // 読み取りだけの走りでは窓口が断って記録するので、ここでは残さない。
-            record_command(&self.caller, name, &params);
+            Ok(()) if !self.readonly => record_command(&self.caller, name, &params),
+            Ok(()) | Err(Unsent::NoKey) => {}
         }
     }
 }

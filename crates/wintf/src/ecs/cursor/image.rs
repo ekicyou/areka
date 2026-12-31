@@ -18,7 +18,7 @@ pub struct OwnedCursor(HCURSOR);
 
 // SAFETY: OwnedCursor は自分で作った `HCURSOR` を持つ。
 // 作る: 例外として作るスレッドと使うスレッドが違うことがある。UI スレッドでは areka-input の `CharCursors::bundled` と
-// areka-runtime の `ShellCursorAssets::cursor_for` が `from_cur_bytes` で作り、起動の `wire_runtime` が `load_file` で作る。
+// areka-runtime の `ShellCursorAssets::cursor_for` が `from_cur_bytes` で作り、起動の `prepare_runtime` が `load_file` で作る。
 // 着替えでは areka-runtime の作業スレッド `areka-switch-assets`（`spawn_switch_build` の `build_swap` → `build_shell` →
 // `build_shell_assets` → `build_shell_cursors`）が `.ani` を `load_file` で作り、mpsc で UI スレッドへ移す。使う: UI スレッドだけ
 // （`handle()` を NonSend の `CharCursors`・`GhostSeatMap<ShellCursorAssets>` の持ち主がカーソルの答えで読む）。捨てる: たいていは

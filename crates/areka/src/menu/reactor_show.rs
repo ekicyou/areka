@@ -1,11 +1,11 @@
 //! 右クリックメニューを WinUI3 で出すか Win32 で出すかの分かれ道。
 
-use areka_input::hold::HoldGuard;
 use areka_reactor::{
     FoundationState, ItemId, Outcome, PageRequest, PartDescription, PendingOutcome, PointedRow,
     PopupBounds, ScreenPoint, SettingsWindowDescription, TextWindowDescription, TextWindowId,
     UnavailableReason,
 };
+use areka_runtime::hold::HoldGuard;
 use bevy_ecs::world::World;
 use std::path::PathBuf;
 #[cfg(test)]
@@ -234,7 +234,7 @@ fn open_winui(world: &mut World, ready: ReadyMenu) {
         return fall_back(world, ready, FallbackReason::NoReactorDesk);
     };
     log_shown(&ready.request, ready.plan.item_count(), Via::WinUi3);
-    let hold = hold_now.then(areka_input::hold::engage);
+    let hold = hold_now.then(areka_runtime::hold::engage);
     let mut desk = desk(world);
     desk.last_serial += 1;
     desk.open = Some(OpenMenu {
@@ -267,7 +267,7 @@ pub(crate) fn poll_menu_outcome(world: &mut World) {
         return;
     };
     if open.hold.is_none() && foundation_state(world) == Some(FoundationState::Usable) {
-        open.hold = Some(areka_input::hold::engage());
+        open.hold = Some(areka_runtime::hold::engage());
     }
     if !open.close_sent && !open.ready.request.alive(world) {
         open.source.close(world);

@@ -2,12 +2,13 @@
 //!
 //! 置き場のゴーストは kanade の送出端と seriko の送り手だけを持つテスト用の組み立て（実行系が無いので
 //! 今のシェルは分からず、シェルの段は始められない）。差し替えの相の合図（`skin_applied`・
-//! `skin_phase_ended`）はここから直に呼ぶ（本番の呼び手は `areka-runtime` の `frame/switch.rs` で、
-//! 口の束（`areka-runtime` の `session_hooks.rs`。中身は `hooks.rs` が据える）を通って届く）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
+//! `skin_phase_ended`）はここから直に呼ぶ（本番の出どころは `areka-runtime` の `frame/switch.rs`。
+//! `skin_phase_ended` は知らせの受け手 `session_notices.rs` が呼ぶ）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
 //! 判定は集めてから 1 回。
 
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
-use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test};
+use areka_interface::reload_in_flight::{DescriptParts, skin_applied};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_user_data::profile_areka_root;
@@ -30,11 +31,11 @@ use wintf::ecs::world::tick_waker::testing;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::readme::ReadmeWiring;
-use areka_runtime::reload_args::DescriptParts;
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute};
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 
 struct Rig {
     world: World,
@@ -325,6 +326,35 @@ fn applied_phase_end_starts_the_next_step() {
     );
 }
 
+/// 毎フレームの相の中で差し替えが終わっても、続きの段は同じ巡のうちに始まる
+/// （相の間は席の表に結線が無いので、始めるのは相を抜けた後でなければならない）。
+#[test]
+fn the_next_step_starts_in_the_cycle_whose_frame_phase_ends() {
+    let mut rig = rig("areka-reload-skin-next-in-frame");
+    test_support::receive_notices(&mut rig.world);
+    let kaku = rig.root.balloon_dir("kaku");
+    let shell = rig.root.ghost_dir("A").join("shell").join("master");
+    plant(
+        &mut rig.world,
+        &[SkinStep::Balloon],
+        true,
+        (SkinKind::Shell, shell.clone()),
+    );
+    test_support::plant_skin_switch(&mut rig.world, SkinKind::Shell, &shell);
+    let (_, events) = capture(|| {
+        areka_runtime::frame::frame_system(&mut rig.world);
+        drain_layer_notices(&mut rig.world);
+    });
+    assert_eq!(
+        (
+            ends(&events),
+            waits(&rig.kanade),
+            skin_in_flight(&rig.world)
+        ),
+        (vec![], vec![false], Some((SkinKind::Balloon, kaku)))
+    );
+}
+
 /// 差し替えが済まずに相が終わったら `reload_failed(skin_failed)` を残して止まる（残りの段は始めない）。
 #[test]
 fn phase_end_without_applied_fails_and_stops() {
@@ -515,9 +545,9 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
         GhostSeatId::FIRST,
         req(parts(true, false, false)),
     );
-    let session = session_for_test(&rig.world).unwrap();
-    let sakura = session.names().and_then(|n| n.sakura_name.clone());
-    let shell_dir = session.runtime().map(|r| r.mount().shell.dir.clone());
+    let ghost = ghost_for_test(&rig.world).unwrap();
+    let sakura = ghost.names().and_then(|n| n.sakura_name.clone());
+    let shell_dir = ghost.runtime().map(|r| r.mount().shell.dir.clone());
     let readme = rig
         .world
         .first_seat_map::<ReadmeWiring>()
@@ -577,7 +607,7 @@ fn descript_reload_reads_with_the_shell_alias_folder() {
     {
         let mut ctx = rig
             .world
-            .get_resource_mut::<crate::boot_config::BootContext>()
+            .get_resource_mut::<areka_interface::boot_context::BootContext>()
             .expect("起動の文脈");
         ctx.roots = ctx.roots.clone().with_aliases(areka_ghost::Aliases {
             shells: vec![areka_ghost::ShellAlias {
@@ -587,7 +617,7 @@ fn descript_reload_reads_with_the_shell_alias_folder() {
             ..areka_ghost::Aliases::default()
         });
     }
-    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+    let moved = crate::ghost_seats_test_support::ghost_for_test_mut(&mut rig.world)
         .is_some_and(|s| s.set_shell_dir(alias.clone(), profile_areka_root(&alias)));
     let descript = ghost_root.join("ghost").join("master").join("descript.txt");
     let text = std::fs::read_to_string(&descript).unwrap();
@@ -611,7 +641,7 @@ fn descript_reload_reads_with_the_shell_alias_folder() {
         )
     });
     let sakura =
-        session_for_test(&rig.world).and_then(|s| s.names().and_then(|n| n.sakura_name.clone()));
+        ghost_for_test(&rig.world).and_then(|s| s.names().and_then(|n| n.sakura_name.clone()));
     let reserved = skin_in_flight(&rig.world);
     rig.world.take_first_seat_map::<ReloadInFlight>();
     let shutdown_ok = rig.shutdown();

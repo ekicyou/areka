@@ -1,5 +1,6 @@
 //! 席の窓を隠す・出す口のテスト（印・マウスの知らせ・バルーンの畳み・窓の増減と作り直し）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -10,7 +11,7 @@ use areka_kanade::{KanadeMsg, KanadeNotice, MouseEventKind};
 use areka_placement::scope_add::remove_scope_windows;
 use areka_placement::seat_windows::{put_seat_state, seat_windows};
 use areka_placement::test_support::give_fake_handles;
-use areka_runtime::session_hooks::SessionHooks;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
@@ -19,10 +20,10 @@ use wintf::ecs::Point;
 use wintf::ecs::WindowHidden;
 use wintf::ecs::pointer::PointerState;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
+use wintf::ecs::world::tick_waker::testing;
 
-use super::super::board::{SwitchCause, Turn};
 use super::super::gate::{bind_pending, enroll};
-use super::super::{GhostSwap, install, lock};
+use super::super::install;
 use super::*;
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_pair_input_test_support::{FakeInputEnds, put_fake_input_for_test};
@@ -30,10 +31,11 @@ use crate::ghost_seats_pair_test_support::{
     SeatFixture, add_seat_for_test, spawn_seat_windows_for_test,
 };
 use crate::ghost_seats_pair_wiring_test_support::{FakeWiringEnds, put_fake_wiring_for_test};
-use crate::ghost_session::{
-    GhostSeatOrigin, GhostSeats, commit_ghost_windows, prepare_ghost_windows,
-};
+use crate::ghost_session::{GhostSeatOrigin, commit_ghost_windows, prepare_ghost_windows};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::layer_notice::{LayerNotice, tell};
+use areka_interface::swap_board::board::{SwitchCause, Turn};
+use areka_interface::swap_board::lock;
 
 pub(in crate::ghost_swap) struct Seat {
     pub(in crate::ghost_swap) id: GhostSeatId,
@@ -79,8 +81,8 @@ pub(in crate::ghost_swap) fn seat(world: &mut World, name: &str) -> Seat {
 fn pair() -> (World, Seat, Seat) {
     let mut world = World::new();
     install(&mut world);
-    crate::hooks::install(&mut world);
-    world.insert_resource(crate::body_systems::NO_BODY);
+    areka_input::seat_route::register_notice_receiver(&mut world);
+    crate::session_notices::register_notice_receiver(&mut world);
     let a = seat(&mut world, "Alpha");
     let b = seat(&mut world, "Beta");
     (world, a, b)
@@ -88,7 +90,7 @@ fn pair() -> (World, Seat, Seat) {
 
 /// `shown` を表示中にして交代モードに入れる（窓はまだ合わせない）。
 fn enter(world: &World, shown: GhostSeatId) {
-    let mut board = lock(&world.resource::<GhostSwap>().board);
+    let mut board = lock(&world.resource::<SwapBoard>().0);
     let key = board.key_at(shown).expect("結んだ鍵");
     board.enter(key);
 }
@@ -96,7 +98,7 @@ fn enter(world: &World, shown: GhostSeatId) {
 /// 表示を `to` へ替え、両方の席の窓を合わせる。
 fn switch(world: &mut World, from: GhostSeatId, to: GhostSeatId) {
     {
-        let mut board = lock(&world.resource::<GhostSwap>().board);
+        let mut board = lock(&world.resource::<SwapBoard>().0);
         let key = board.key_at(to).expect("結んだ鍵");
         board
             .request_handover(key, SwitchCause::GhostSwitch)
@@ -123,6 +125,14 @@ fn folds(seat: &Seat) -> usize {
         .try_iter()
         .filter(|s| matches!(s, TalkLifecycleSignal::UserBreak { .. }))
         .count()
+}
+
+/// スコープの窓を増減した系と同じく、その場で窓の印を合わせてから知らせ、受け手まで回す。
+fn windows_changed(world: &mut World, seat: GhostSeatId) {
+    let _wakes = testing::lock();
+    seat_hidden::sync_seat_windows(world, seat);
+    tell(world, LayerNotice::SeatWindowsChanged { seat });
+    drain_layer_notices(world);
 }
 
 /// 居る窓をそのままに、HWND のまだ無い 1 スコープの窓を席へ足す。
@@ -210,15 +220,44 @@ fn windows_added_to_a_hidden_seat_are_born_hidden() {
 
     for seat in [&a, &b] {
         add_scope(&mut world, seat.id, 2);
-        (world.resource::<SessionHooks>().scope_windows_changed)(&mut world, seat.id);
+        windows_changed(&mut world, seat.id);
     }
     assert_eq!(marks(&world, a.id), [false; 6]);
     assert_eq!(marks(&world, b.id), [true; 6]);
     assert_eq!(folds(&b), 0, "もう隠れている席は畳み直さない");
 
     assert!(remove_scope_windows(&mut world, b.id, 2));
-    (world.resource::<SessionHooks>().scope_windows_changed)(&mut world, b.id);
+    windows_changed(&mut world, b.id);
     assert_eq!(marks(&world, b.id), [true; 4]);
+}
+
+/// 門の無い席の窓が増減したとき、隠さなかった記録は 1 回の増減につき 1 行だけ残る。
+#[test]
+fn window_change_on_a_seat_without_a_gate_logs_once() {
+    let (mut world, a, _b) = pair();
+    let (kanade, _session_kanade) = mpsc::channel();
+    let (_notice_tx, notices) = mpsc::channel();
+    let ungated = add_seat_for_test(
+        &mut world,
+        SeatFixture {
+            name: "Gamma".to_string(),
+            sakura_name: String::new(),
+            ghost_dir: PathBuf::from("ghost/Gamma"),
+            kanade,
+            notices,
+            scopes: vec![0, 1],
+        },
+    );
+    enter(&world, a.id);
+
+    let ((), events) = log_capture_kit::capture(|| windows_changed(&mut world, ungated));
+
+    assert_eq!(marks(&world, ungated), [false; 4]);
+    let kept = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_swap_seat_kept_shown"))
+        .count();
+    assert_eq!(kept, 1, "{events:?}");
 }
 
 /// 実行系を組み直した隠れている席は、新しいマウスの結線も閉じたままになる。
@@ -254,20 +293,6 @@ fn off_mode_touches_nothing() {
     }
 }
 
-/// 門の無い席（SHIORI へ結べずに起きたゴースト）は交代の相手でないので、入の間も隠さない。
-#[test]
-fn seat_without_a_gate_is_never_hidden() {
-    let mut world = World::new();
-    install(&mut world);
-    lock(&world.resource::<GhostSwap>().board).enter_remembered();
-    let only = areka_placement::test_support::ensure_first_seat(&mut world);
-    spawn_seat_windows_for_test(&mut world, only, &[0, 1], "門なし");
-
-    sync_seat(&mut world, only);
-
-    assert_eq!(marks(&world, only), [false; 4]);
-}
-
 /// 投函した窓の閉包が着くのを待って走らせる。
 fn apply_window_commands(rig: &mut SwitchRig) {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -288,7 +313,7 @@ fn booted_windows_are_born_in_the_state_of_their_seat() {
     let script = || FakeShiori::Scripted(Box::new(|| standard_script("")));
     let mut rig = SwitchRig::new(vec![("A", script()), ("B", script())]);
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
-    lock(&rig.world.resource::<GhostSwap>().board).enter_remembered();
+    lock(&rig.world.resource::<SwapBoard>().0).enter_remembered();
     let cfg = rig.cfg("A");
     let prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
     rig.boot("A");
@@ -301,10 +326,35 @@ fn booted_windows_are_born_in_the_state_of_their_seat() {
     apply_window_commands(&mut rig);
 
     let seen = (marks(&rig.world, a), marks(&rig.world, b));
-    let b_session = rig.world.non_send_mut::<GhostSeats>().take(b);
+    let b_session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = b_session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
 
     assert_eq!(seen, (vec![false; 4], vec![true; 4]), "(1 体目, 2 体目)");
     assert_eq!(down, (true, true));
+}
+
+/// 本物の起動の道でも、門の無い席の窓を作ったとき、隠さなかった記録は 1 行だけ残る。
+#[test]
+fn booted_windows_of_a_seat_without_a_gate_log_once() {
+    let mut rig = SwitchRig::new(vec![("A", FakeShiori::WiringFail)]);
+    rig.world.insert_resource(WintfTaskPool::with_threads(1));
+    lock(&rig.world.resource::<SwapBoard>().0).enter_remembered();
+    let cfg = rig.cfg("A");
+    let prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
+    rig.boot("A");
+    commit_ghost_windows(&mut rig.world, prepared, GhostSeatId::FIRST);
+
+    let ((), events) = log_capture_kit::capture(|| {
+        apply_window_commands(&mut rig);
+        drain_layer_notices(&mut rig.world);
+    });
+    let marks = marks(&rig.world, GhostSeatId::FIRST);
+    assert!(rig.shutdown());
+
+    let kept = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_swap_seat_kept_shown"))
+        .count();
+    assert_eq!((marks, kept), (vec![false; 4], 1), "{events:?}");
 }

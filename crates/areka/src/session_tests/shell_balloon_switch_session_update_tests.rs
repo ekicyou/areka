@@ -21,11 +21,11 @@ use super::count;
 use crate::sample_test_support::switch_rig;
 use crate::update::desk::{ask_reload_for_test, resolve_targets};
 use crate::update::{RawUpdateRequest, TargetKind};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::ScriptedShioriBackendBuilder;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
     LapRig, SECOND, UNBOUNDED, calls_a, current_shell, got, idle, kinds, lap_rig_on,
 };
-use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{
     BALLOON, FakeShiori, SwitchRig, copy_tree, standard_script,
 };

@@ -253,3 +253,44 @@ fn a_worker_that_panics_while_extracting_lets_the_switch_boot_the_ghost() {
         "{events:?}"
     );
 }
+
+/// 降ろした後に背景のスレッドがもう答えを待っていなければ、窓口は書庫を捨て、待たせた切替を同じ取り出しの中で
+/// 続けて同じゴーストを起こし直す（窓口は空く）。
+#[test]
+fn a_switch_whose_answer_is_unread_boots_the_ghost_at_once() {
+    let mut rig = running("A", &[]);
+    let dir = TempPath::new("desk-overwrite-between-unread");
+    let archive = NarArchive::open(&write_archive(&dir, "A", &[])).expect("書庫を開ける");
+    let (reply, answer) = reply_channel();
+    asks(&rig)
+        .send(DeskAsk::Overwrite {
+            archive,
+            target_ghost: None,
+            reply,
+        })
+        .expect("窓口の頼みの受信端は生きている");
+    drop(answer);
+
+    let (finished, events) = capture(|| {
+        rig.pump_talking_until(|rig| {
+            rig.calls("A").len() == 2 && rig.world.first_seat_map::<SwitchInFlight>().is_none()
+        })
+    });
+    let busy = crate::install::desk::is_busy(&rig.world);
+    let touched = rig.root.ghost_dir("A").join(MARKER).exists();
+    assert!(rig.shutdown());
+
+    assert_eq!(
+        (finished, busy, touched),
+        (true, false, false),
+        "(起こし直した・忙しい・展開した): {events:?}"
+    );
+    let counts = [
+        "install_reply_unread",
+        "ghost_switch_booted",
+        "ghost_switch_no_hold",
+        "layer_notice_drain_not_settled",
+    ]
+    .map(|name| events_named(&events, name).len());
+    assert_eq!(counts, [1, 1, 0, 0], "{events:?}");
+}

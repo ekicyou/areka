@@ -185,6 +185,8 @@ YAYA の検体は、中身の無い返事を 204 で返す（`claudia` の `yaya
 
 ### 7.1 サーフェスの番号
 
+> 今の形: `SessionHooks` は無い。席の `SerikoSink` は `areka-interface` の `seat_ghost::seat_seriko` で引く。
+
 kanade が今のサーフェスを知る道は無い。`currentghost.scope(N).surface.num` は名前の一覧に在るだけで（`crates/areka-sylphya/src/vocab/dotted.rs:100`・`:141`）、値を答える実装は無い。`Status` にも `status_query.rs` にもサーフェスは無い。
 
 | 出どころ | 今使えるか | 要件 3 との合い方 |
@@ -209,6 +211,8 @@ kanade が今のサーフェスを知る道は無い。`currentghost.scope(N).su
 `areka-kanade` は `areka-seriko` に依存していない（`crates/areka-kanade/Cargo.toml`）。**番号は画面の側で読んで知らせに載せる**形にすると、依存を足さず、差し替えも 1 か所で済む。
 
 ### 7.2 交代モードで隠れているか
+
+> 今の形: `is_hidden` は `areka-interface` の `swap_board.rs` に在り、`areka-runtime` が直に読む。口は足さない。
 
 kanade は隠れていることを知らない。`is_hidden` を持つのは `areka-session` で、イベントの送り手が送る前に自分で見ている（`ghost_swap/mod.rs:79-103`）。毎秒の `Tick` はここを通らず、隠れたゴーストにも届く。
 
@@ -409,6 +413,8 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 - **減らしたもの**: kanade に「待っている」状態を持たない。`TalkDone` を別に数えない。M2 が外れたときに要る欄（待ち時間）は、測るまで足さない。
 
 ### 15.3 前の章と変えた決め
+
+> 今の形: `SessionHooks` は無い。隠れているかは、`areka-runtime` が `areka-interface` の `swap_board::is_hidden` を直に読む。
 
 | 前の章 | 変えたこと | 理由 |
 | --- | --- | --- |
@@ -628,7 +634,6 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 - M9〜M17 は未確認である。
 - 「すべて終了」の途中で残す処理は、席の止まりの判定の中でいちばん込み入った所に入る。残す席が無いときの道を変えないことを、今の `seat_closing_*` のテストで守る。
 - WinUI3 のメニューで、灰色にした見出しの子が開かないことは、実機でしか確かめられない。
-- タスクの数は約 29 本の見込みで、分け方によっては 30 本を超える。
 
 ## 18. 検証の指摘と、決まったことの反映（2026-12-23）
 
@@ -643,6 +648,8 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 - 名指しの切り替え（`handover::to_running`）を頼めるのは、表示中の席だけである。隠れた席は、自分の台本の `\![change,ghost]` では戻れない。
 
 ### 18.2 抜け出す道
+
+> 今の形: 届く道が在るかは、`areka-session` の `restriction::leave_reachable` が、窓の見え方と `areka-interface` の `TooltipAvailability` から答える。口は足さない。
 
 - 通知領域のアイコンは、土台が `Usable` のときだけ出る。`reactor_show::foundation_state` が答えるので、`trigger.rs` の `ask` で読める。`&mut World` が要るため、結線を借りる前に読む。
 - `areka-session` は、土台も OS の窓の見え方も知らない。本体の口の束 `BodySystems` に欄を 1 つ足す。全部の欄を書いて組むのは、`main.rs`・`NO_BODY`・`body_systems_tests.rs` の `RECORDING` である。
@@ -661,4 +668,4 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 
 ### 18.5 規模
 
-末端のタスクは 36 本（前半 12・後半 24）と数え直した。17.4 の「約 29 本」は、通しのテスト 3 つを 1 本に数え、測りを分けず、上の決めを含んでいなかった。
+規模は L のまま。1 本ずつの分け方は `tasks.md` に従う。

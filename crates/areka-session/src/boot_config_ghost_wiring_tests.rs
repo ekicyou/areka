@@ -1,6 +1,6 @@
 use super::*;
-use crate::boot_request::ModulePolicy;
 use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
+use areka_interface::boot_context::ModulePolicy;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::MountError;
 use std::path::PathBuf;

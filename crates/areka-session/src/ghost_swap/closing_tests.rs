@@ -6,14 +6,15 @@ use areka_talk::StartKind;
 use dola::time::testing::at_ms;
 use log_capture_kit::capture;
 
-use super::board::{OCCUPANCY, SwitchCause, Turn};
 use super::director::tests::{clock, hold, on_with, set, shown, talk, tick};
 use super::enter_tests::{board, boot_extra, named};
 use super::gate::tests::{some, start};
 use super::operation_tests::{ghost, rig, run, settled};
 use super::*;
+use crate::seat_closing::request_close;
 use crate::seat_closing::stop_tests::finish;
-use crate::seat_closing::{SeatClosing, request_close};
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::swap_board::board::{OCCUPANCY, SwitchCause, Turn};
 
 /// 隠れている席の終了を受け付けると、待っていた台本と予約を捨て、別れの台詞は待たされない。
 #[test]

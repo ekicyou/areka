@@ -6,9 +6,9 @@ mod names;
 mod run;
 
 use areka_actor::{ReplyReceiver, reply_channel};
+use areka_interface::seat_ghost::seat_ghost;
 use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod};
 use areka_placement::seat::seat_scope;
-use areka_session::ghost_session::GhostSeats;
 use areka_session::ghost_swap::{is_booting, withhold_event};
 use bevy_ecs::prelude::{Entity, World};
 use tracing::{debug, info, warn};
@@ -25,7 +25,7 @@ struct KeyPressState(Option<Hold>);
 
 /// 近道に当たらなかった押下を受ける。何も返さない（受け手は常に OS の既定の動きへ渡す）。
 pub(crate) fn on_key_down(world: &mut World, window: Entity, key: KeyDown) {
-    let skipped = if areka_input::hold::is_held() {
+    let skipped = if areka_runtime::hold::is_held() {
         Some("menu_open")
     } else if is_os_close(key) {
         Some("os_close")
@@ -116,8 +116,7 @@ fn send(
         );
         return None;
     };
-    let seats = world.get_non_send::<GhostSeats>();
-    let Some(session) = seats.as_ref().and_then(|seats| seats.get(seat)) else {
+    let Some(ghost) = seat_ghost(world, seat) else {
         info!(
             event = "key_press_not_sent",
             reason = "switching",
@@ -138,7 +137,7 @@ fn send(
     if withhold_event(world, seat, EVENT_ID) {
         return None;
     }
-    let Some(kanade) = session.kanade() else {
+    let Some(kanade) = ghost.kanade() else {
         warn!(
             event = "key_press_not_sent",
             reason = "no_kanade",

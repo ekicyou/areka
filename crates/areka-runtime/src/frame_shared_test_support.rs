@@ -28,18 +28,18 @@ use areka_placement::source::GhostTitles;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::test_support::give_fake_handles;
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use areka_interface::seat_ghost::SeatGhost;
 use areka_kanade::KanadeMsg;
 use areka_kanade::resources::ResourceOutcome;
-use areka_placement::seat::GhostSeatId;
-use bevy_ecs::prelude::Resource;
+use areka_placement::seat::{GhostSeatId, put_in_seat_map};
 use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 
 use super::test_support::{placement_basis, resnap_world};
-use crate::session_hooks::{NO_BODY, SessionHooks};
 
 /// 位置の線の送り口と、それを受ける headless な結線。
 pub fn wiring() -> (Sender<PositionCue>, RuntimeWiring) {
@@ -391,14 +391,6 @@ pub fn pair_gap(world: &World, width_1: u32) -> i32 {
     x(0) - (x(1) + width_1 as i32)
 }
 
-/// 試験の席の SHIORI への送り口（照会の答えは受け手から返す）。
-#[derive(Resource)]
-pub struct TestKanade(Sender<KanadeMsg>);
-
-pub fn test_kanade(world: &World, _: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
-    world.get_resource::<TestKanade>().map(|k| &k.0)
-}
-
 pub fn bare_world() -> World {
     let (mut world, _) = resnap_world();
     let rect = RectI {
@@ -424,14 +416,11 @@ pub fn world_with_kanade() -> (World, Receiver<KanadeMsg>) {
     (world, rx)
 }
 
-/// 席の kanade の送り口を据え、届いた伝言の受け手を返す。
+/// 最初の席のゴーストを kanade の送り口だけを持つものにし、届いた伝言の受け手を返す。
 pub fn attach_kanade(world: &mut World) -> Receiver<KanadeMsg> {
     let (tx, rx) = mpsc::channel();
-    world.insert_resource(TestKanade(tx));
-    world.insert_resource(SessionHooks {
-        kanade: test_kanade,
-        ..NO_BODY
-    });
+    let ghost = SeatGhost::for_test(Some(tx), PathBuf::new());
+    put_in_seat_map(world, GhostSeatId::FIRST, ghost);
     rx
 }
 

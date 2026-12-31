@@ -113,7 +113,7 @@ pub struct PlacementConfig {
     pub scopes: BTreeMap<usize, ScopeConfig>,
     /// shell `seriko.zorder` の生転記。
     ///
-    /// 起動では `crates/areka/src/ghost_session.rs` が読み出して `areka_runtime::wire_runtime` へ渡し、
+    /// 起動では `crates/areka-session/src/ghost_session.rs` が読み出して `areka_runtime::PreparedRuntime::finish` へ渡し、
     /// `areka_runtime::frame::wiring` の `RuntimeWiring::seed_zorder_descript_base` を通って基底グループになる。
     /// シェルの切り替えでは `crates/areka-runtime/src/frame/switch.rs` が据え直す
     /// （解釈器はタグ入口と共通・`areka_runtime::frame::zorder_descript`）。

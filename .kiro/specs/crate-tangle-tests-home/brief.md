@@ -78,3 +78,12 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 - 規模: 12〜20 タスクのまま（行は増えたが、木の数は同じ）。30 を超えそうなら要件の段で諮る。
 - 先に要るもの: `crate-tangle-interface` の着地（状態の型が下へ降りないと、テストを下へ移せない）。要件は先に書けるが、移すテストの一覧と設計は着地の後に書く。
 - 優先度の区分: A。要件定義のモデル: Opus。
+
+## 申し送り（crate-tangle-interface より）
+
+- 状態と知らせの型は、新しいクレート `areka-interface` に在る（席の状態・切り替えと読み直しの印・起動の材料・`LayerNotice`・`SeatGhost`）。`SessionHooks`・`BodySystems`・`InputHooks`・`TooltipPort` は無い。下の層から上の層へは `LayerNotice` の知らせで伝える。
+- 移す木の大きさ（着地の時点）: 本体の `runtime_tests/` 79 ファイル・23,079 行、`session_tests/` 33・9,224 行、`placement_tests/` 6・1,501 行、runtime の `placement_tests/` 20・10,884 行。
+- `test-support` の連鎖に `areka-interface/test-support` が加わった。`areka-session` の `test-support` には `areka-seriko`、`areka-runtime` には `areka-user-data` の任意の依存が増えた。
+- 移すときに見直しが要る点: `LayerNotice` を送るテストの World には、取り出しの段（`LayerNoticeDrain`）が要る。無いと取り出しが panic する。受け手が本体に在る知らせのテストは、下のクレートへ移すと受け手が居ない。
+- `Input` の系の順は名前で決めてある。順を確かめるテストは、本体の系と `areka-session` の系の両方を名指す。
+- 参照先: `.kiro/specs/completed/crate-tangle-interface/` の `design.md` と `research.md` 16 章。

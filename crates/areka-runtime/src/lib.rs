@@ -7,6 +7,8 @@
 //! 各サブモジュールが機能の実装を持つ。
 
 pub mod adapter;
+/// 終了の統合操作。全窓を閉じてから終了を指示する `quit_app` を持つ。
+pub mod app_exit;
 pub mod assets;
 /// バルーン面 0 の原点画素から背景色を導く（無効表示の混色の相手）。
 mod balloon_background;
@@ -33,9 +35,14 @@ pub mod change_cue;
 pub mod consumer_ledger;
 pub mod frame;
 pub mod hit_region;
+pub mod hold;
 pub(crate) mod hover_inject;
 /// タグの影響の段の表と、段を引く関数。
 pub mod impact_table;
+/// 差し替えたシェル・バルーンを記憶へ投函する。
+pub mod last_skin;
+/// 層の間の知らせの取り出しの段を回す関数と系。
+pub mod layer_notice_drain;
 /// `\![set,scaling]`・`\![set,alpha]` の引数の読み。
 pub mod look_cue_args;
 pub mod move_cue;
@@ -56,8 +63,8 @@ pub mod scope_scale;
 pub mod script_impact;
 /// 出どころで実行を制限するタグの判定の表。
 pub(crate) mod script_restriction;
-/// 本体の口の束（本体の状態を同期で読み書きする関数のポインタ）。
-pub mod session_hooks;
+/// 席の窓へ隠す印を付け外しする。
+pub mod seat_hidden;
 /// シェル・バルーンの切替先の名前の解決とインストールの控え。
 pub mod shell_balloon_resolve;
 /// 箱の束（置き場所の表・別名の写し・在るサーフェス番号・フォントの探す場所）。
@@ -70,6 +77,8 @@ pub mod shell_cursor_assets;
 pub mod shell_cursor_table;
 /// 合成シェルが借りる相手を、根の並びで探す口。
 pub mod shell_locator;
+/// シェルの層の記憶の置き場を決める。
+pub mod shell_memory;
 pub mod shell_tooltip_table;
 /// 表示の層から今のシェルとバルーンの事実を写す。
 pub mod skin_facts_copy;
@@ -109,6 +118,10 @@ static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::n
 // 検体をここから引くので、保持（＝検体の木の複製）はテストバイナリあたり 1 回で済む。
 #[cfg(test)]
 pub(crate) mod sample_test_support;
+
+// 席の表へ、seriko の送り手を持つゴーストを置く補助。
+#[cfg(test)]
+pub(crate) mod seat_ghost_test_support;
 
 // areka-runtime のテストと本体のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]
@@ -181,8 +194,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex, Weak};
 
 use areka_emo_compose::ComposeMode;
 use areka_emo_present::shell_locator::ShellLocator;
@@ -192,8 +205,8 @@ use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::sink::EmoTextSink;
 use areka_emo_text::state::TextLayerConfig;
 use areka_ghost::ticker::{LoopTickerConfig, Tick, TickerMsg, spawn_loop_ticker};
-use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
-use areka_kanade::{BootOrigin, KanadeNotice};
+use areka_ghost::{ShioriWiring, TickerMode};
+use areka_kanade::BootOrigin;
 use areka_parsers::package::MountError;
 use areka_seriko::{
     AnimationTable, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng, spawn_seriko,
@@ -241,22 +254,11 @@ pub struct CueSinkSources {
     pub scope_tx: scope_cue::ScopeNamingTx,
 }
 
-/// 実行系の側の起動（本番は `areka_session::runtime_boot::boot_runtime`・[`wire_runtime`] の手順 5 で呼ぶ）。
-/// 同期の関数のポインタで受け、`wire_runtime` を総称にしない（字面 `pub fn wire_runtime(` を照合するテストのため）。
-/// `Err` は `areka_ghost::boot_with_origin` の失敗そのもの（分類した記録は起動の関数が残す）。
-pub type BootRuntimeFn = fn(
-    &mut World,
-    RuntimeInputs,
-    &CueSinkSources,
-    Sender<KanadeNotice>,
-    Option<&str>,
-) -> Result<areka_ghost::GhostRuntime, GhostBootError>;
-
 /// 統合結線の構築時（load-time）失敗を観測可能化する誤り型（log-first）。
 ///
 /// 各段（mount／shell 読み込み＝一覧＋読取＋parse＋bake／balloon 組立）の失敗を
-/// `#[from]` 変換で集約する。呼び手（`wire_runtime`／`classify_wiring_error`）が
-/// `MountError::StartPointMissing` 系＝想定内 `warn!`・他＝`error!` に分類して `wired=false` を
+/// `#[from]` 変換で集約する。[`prepare_runtime`] が
+/// `MountError::StartPointMissing` 系＝想定内 `warn!`・他＝`error!` に分類して（`classify_wiring_error`）`None` を
 /// 返し（`ghost_session::boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本のフォールバック boot へ倒し、
 /// `ghost_session::boot_ghost_strict` は `Err` を返す）、本型はバリアントを観測可能にするのみ
 /// （panic せず `Err` を返す）。
@@ -330,44 +332,31 @@ impl From<ShellLoadError> for BootWiringError {
 }
 
 // ===========================================================================
-// wire_runtime 統合結線 — 完成済みの各トラックを束ねる最後の一結線。
+// 統合結線 — 完成済みの各トラックを束ねる最後の一結線（実行系を起こす前と後に分かれる）。
 // ===========================================================================
 
-/// `wire_runtime` の結果（`ghost_session` の結線ありの腕が `GhostSession` へ束ね、
-/// 終了処理（`GhostSession::shutdown`）で消費する）。
-///
-/// - `ghost`: boot 成立時の [`areka_ghost::GhostRuntime`]（不成立時は `None`）。
-/// - `seriko`: seriko アクターの [`areka_actor::ActorHandle`]（不成立時は `None`）。
-/// - `wired`: 実 sink 結線が成立したか（`false` の帰結は呼び手が決める: `boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本の
-///   フォールバックへ倒し、`boot_ghost_strict` は `Err` を返す）。
-/// - `loop_ticker`: SERIKO ループ ticker（[`spawn_loop_ticker`]）の停止端（不成立時 `None`）。
-/// - `seriko_sink`: seriko の送り手の複製（不成立時 `None`・持ち主は `GhostSession` だけ）。
-/// - `sources`: 受け口の送出端の束（不成立時 `None`）。
+/// 成立した結線の結果（[`PreparedRuntime::finish`] が返し、`ghost_session` の結線ありの腕が `GhostSession` へ束ね、
+/// 終了処理（`GhostSession::shutdown`）で消費する）。欄が `Option` なのは、結線の無いセッションも同じ形で持つため。
 pub struct RuntimeOutcome {
-    /// boot 成立時の ghost ランタイム（不成立時 `None`）。
-    pub ghost: Option<areka_ghost::GhostRuntime>,
-    /// seriko アクターの join ハンドル（不成立時 `None`）。
+    /// seriko アクターの join ハンドル。
     pub seriko: Option<areka_actor::ActorHandle>,
-    /// 実 sink 結線が成立したか（`false` の帰結は呼び手が決める）。
-    pub wired: bool,
     /// SERIKO ループ ticker（16ms 実時計・[`spawn_loop_ticker`]）の停止端。
-    /// 終了処理（`GhostSession::shutdown`）が [`TickerMsg::Close`] を送って ticker を止める
-    /// （不成立時は ticker を起こさないため `None`）。
+    /// 終了処理（`GhostSession::shutdown`）が [`TickerMsg::Close`] を送って ticker を止める。
     pub loop_ticker: Option<std::sync::mpsc::Sender<TickerMsg>>,
-    /// seriko の送り手の複製（シェル・バルーンの差し替えを seriko へ頼む口・不成立時 `None`）。
-    /// 持ち主は `GhostSession` だけで、降ろす最初の段（loop ticker の停止）で落ちる——降ろした後も
+    /// seriko の送り手の複製（シェル・バルーンの差し替えを seriko へ頼む口）。
+    /// 持ち主は `SeatGhost` だけで、降ろす最初の段（loop ticker の停止）で落ちる——降ろした後も
     /// World に残る置き場（`RuntimeWiring` ほか）に持たせると、seriko の join が戻らない。
     pub seriko_sink: Option<SerikoSink>,
-    /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む・不成立時 `None`）。
+    /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む）。
     /// 持ち主は `GhostSession` で、降ろす最初の段で落とす。
     pub sources: Option<CueSinkSources>,
-    /// 起動で読んだゴーストの合成の色空間（シェル・バルーンの切り替えはこの値で作り直す・不成立時は既定）。
+    /// 起動で読んだゴーストの合成の色空間（シェル・バルーンの切り替えはこの値で作り直す）。
     pub compose_mode: ComposeMode,
-    /// 毎フレームの相の結線（不成立時 `None`）。席を据える所が席の識別子で席の表へ入れる。
+    /// 毎フレームの相の結線。席を据える所が席の識別子で席の表へ入れる。
     pub wiring: Option<RuntimeWiring>,
 }
 
-/// `wire_runtime` の入力の束（ゴーストごとに変わる値と、SHIORI の結線の差し替え口）。
+/// 起動の結線の入力の束（ゴーストごとに変わる値と、SHIORI の結線の差し替え口）。
 ///
 /// `GhostBootOptions` には欄を足さず、`ghost_root`・`shiori`・`ticker`・`app_profile_dir` の
 /// 値の出所をここへ移すだけである。本番は `Helper { helper_dir }`・`Real` 既定・
@@ -397,7 +386,7 @@ pub struct RuntimeInputs {
 /// を取り、入れ替えてもコンパイルが通る——通ったまま「シェルだけバルーンの縮尺で描かれる」
 /// 静かな誤表示になる（`frame::AuthorDpis` が attach 側で防ぐのと同じ罠が、こちらは
 /// 構築側にある）。名前付きフィールドを持つ [`AuthorDpi`] から**この 1 箇所だけ**で
-/// 位置引数へ落とし、その 1 箇所を檻に入れる（`wire_runtime` は生の `u16` を触らない）。
+/// 位置引数へ落とし、その 1 箇所を檻に入れる（[`prepare_runtime`] は生の `u16` を触らない）。
 /// `shell` は起動のシェル（`None` は既定のシェル）。
 #[allow(clippy::too_many_arguments)]
 fn build_boot_assets_for(
@@ -459,19 +448,40 @@ const _: fn() = || {
     assert_boot_surface_bounds::<SerikoSink>();
 };
 
-/// UI 基盤構築後・`run()` 前に呼ぶ統合結線（UI スレッド）。
+/// 実行系を起こす前までに組んだ結線（[`prepare_runtime`] が返す）。
 ///
-/// seriko／sakura／emo-present／emo-text／actor＋dola のエンジンを束ねて「動くアプリ」にする最後の一結線。
-/// `main.rs` 私有型（`ConfigInputs`）へは結合せず解決済みルートパスを受け取る。**新規機構は作らない**
-/// ——構築入力の組立と各エンジンの結線＋二段の観測に徹する。
+/// 実行系を起こせなかったときは落とすだけでよい: seriko の送り手が全部落ち、受け口の切断で
+/// seriko のスレッドが自分で終わる。
+pub struct PreparedRuntime {
+    // 落ちる順は欄の順: seriko は送り手が全部落ちて初めて終わるので、束を取っ手より先に落とす。
+    sources: CueSinkSources,
+    seriko: areka_actor::ActorHandle,
+    scope_sources: Option<frame::ScopeSources>,
+    assets: BootAssets,
+    compose_mode: ComposeMode,
+    scope_generation: Arc<std::sync::atomic::AtomicU64>,
+    scope_rx: Receiver<scope_cue::ScopeNamed>,
+    window_state_rx: Receiver<WindowStateDirective>,
+    zorder_rx: Receiver<ZOrderDirective>,
+    lifecycle_rx: Receiver<TalkLifecycleSignal>,
+    move_rx: Receiver<PositionCue>,
+    /// 差し替えの荷物の置き場（強く持つのは seriko のスレッドの中の表示の橋渡しだけ）。
+    swap_slot: Weak<Mutex<Option<switch_assets::SwapPayload>>>,
+    rx: areka_actor::RetainedReceiver<PresentCommand>,
+    runtime: Rc<RefCell<TextLayerRuntime>>,
+    line_config: TextLayerConfig,
+    presenter: EmoPresenter,
+}
+
+/// 結線のうち、実行系を起こす前まで（UI 基盤構築後・`run()` 前に UI スレッドで呼ぶ）。
+///
+/// 呼び手は `prepare_runtime` → 実行系の起動（束 [`PreparedRuntime::sources`] を渡す）→
+/// [`PreparedRuntime::finish`] の順に呼ぶ。**新規機構は作らない**——構築入力の組立と各エンジンの結線に徹する。
 ///
 /// # 手順
 /// 1. `build_boot_assets_for`（`scopes` は配置の準備が descript から導いた窓のスコープの集まり。作者基準 DPI は
 ///    引数 `author_dpi`＝placement の準備が読んだ値をそのまま搬送。シェルは引数 `shell`＝配置の準備が
-///    決めた起動のシェルで、手順5 の起動へも同じ値を渡す）。`Err` は `classify_wiring_error`
-///    （起点不在＝`warn!`・他＝`error!`）の上 `wired=false` を呼び手へ返す
-///    （`ghost_session::boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本のフォールバック boot へ
-///    倒し、`ghost_session::boot_ghost_strict` は `Err` を返す）。
+///    決めた起動のシェルで、呼び手は実行系の起動へも同じ値を渡す）。
 /// 2. [`EmoPresenter::new`]／[`TextLayerRuntime::new`]（`Rc<RefCell<>>`）／[`spawn_emo_text`]
 ///    （UI スレッド前提）。
 /// 3. [`TalkClock::new`]（`dola::now` 注入）。
@@ -480,53 +490,19 @@ const _: fn() = || {
 ///    **SurfaceResolver 突き合わせ**: `resolver`（非 Clone）は `spawn_seriko`
 ///    が値消費し、`static_binds`（Clone）は clone して seriko へ渡す。`RuntimeWiring` が保持する
 ///    `BootAssets` の `resolver` は attach で読まれないため無害なプレースホルダ（空 alias 表）で埋める。
-/// 5. 受け口の送出端の束（`CueSinkSources`）を組み、実行系の側の起動（引数 `boot_runtime`＝[`BootRuntimeFn`]）
-///    （束の複製から sink を組んで `areka_ghost::boot_with_origin`・成立後にだけ受信端を据える）を呼ぶ。
-///    `shiori`／`ticker`／`app_profile_dir` は [`RuntimeInputs`] の値＝本番は `Helper`／`Real`。`Err` は
-///    `areka-session` の `is_benign_boot_error` で分類（起点不在＝`warn!`・他＝`error!`）＋`wired=false`。停止通知の送出端は
-///    引数 `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（ここでは channel を
-///    作らない・受信端は呼び手が席のセッションに持たせる）。
-/// 6. [`RuntimeWiring`] を組み、shell 設定由来の重なりの基底を据えてから（`zorder_descript`＝
-///    placement の準備が読んだ `seriko.zorder` の値）`RuntimeOutcome::wiring` で返す（席を据える所が
-///    席の表 `GhostSeatMap<RuntimeWiring>` へ入れる・毎フレームの相の
-///    `Update` への登録は [`register_frame_system`] が `ghost_session::register_systems` から
-///    プロセスに 1 回行う・self-gating）。成立時
-///    `info!`「wire 成立」マーカーを発火（実 fixture の smoke テストがこの存在を assert する）。
-/// 7. `RuntimeOutcome{ ghost: Some, seriko: Some, wired: true }` を返す。
+/// 5. 受け口の送出端の束（[`CueSinkSources`]）を組む。
 ///
 /// # 失敗（log-first・panic しない）
-/// いずれの手順の失敗も `warn!`／`error!`＋`RuntimeOutcome{ ghost: None, seriko: None,
-/// wired: false }` を呼び手へ返す（`ghost_session::boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本の boot へ倒し、
-/// `ghost_session::boot_ghost_strict` は `Err` を返す）。boot の前に
-/// 起こした seriko は、boot 失敗時 `surface_sink` drop で inbox 切断→worker 自然終了ゆえ handle を
-/// drop（非 RAII・detach）して打ち切る（hang させない）。
-#[allow(clippy::too_many_arguments)]
-pub fn wire_runtime(
-    world: &mut World,
-    inputs: RuntimeInputs,
+/// 資産の組立の失敗は `classify_wiring_error`（起点不在＝`warn!`・他＝`error!`）で記録して `None` を返す
+/// （アクターはまだ 1 つも起こしていない）。帰結は呼び手が決める（`ghost_session::boot_ghost` は `LogSink` 1 本と
+/// `DiscardSink` 1 本のフォールバック boot へ倒し、`ghost_session::boot_ghost_strict` は `Err` を返す）。
+pub fn prepare_runtime(
+    inputs: &RuntimeInputs,
     scopes: &[u32],
     author_dpi: AuthorDpi,
-    zorder_descript: Option<&str>,
-    kanade_stop: Sender<KanadeNotice>,
     shell: Option<&str>,
     default_surfaces: &DefaultSurfaces,
-    boot_runtime: BootRuntimeFn,
-) -> RuntimeOutcome {
-    /// 実 sink 結線が成立しなかった結果（`wired=false`・帰結は呼び手が決める: `boot_ghost` は `LogSink` 1 本と `DiscardSink` 1 本の
-    /// boot へ倒し、`boot_ghost_strict` は `Err` を返す）。
-    fn fallback() -> RuntimeOutcome {
-        RuntimeOutcome {
-            ghost: None,
-            seriko: None,
-            wired: false,
-            loop_ticker: None,
-            seriko_sink: None,
-            sources: None,
-            compose_mode: ComposeMode::default(),
-            wiring: None,
-        }
-    }
-
+) -> Option<PreparedRuntime> {
     // 作者基準 DPI は placement の準備が **1 度だけ**読んだ値を
     // `main` から `ghost_session::boot_ghost` 経由で受け取る（採寸 k₀ と attach が同じ宣言を見る）。
     // 隣接 u16 2 引数への落とし込みは [`build_boot_assets_for`] 1 箇所に閉じる。
@@ -545,7 +521,7 @@ pub fn wire_runtime(
         Ok(assets) => assets,
         Err(err) => {
             classify_wiring_error(&err);
-            return fallback();
+            return None;
         }
     };
 
@@ -570,7 +546,7 @@ pub fn wire_runtime(
     let bridge = PresentBridge::new(tx).with_swap_slot(swap_slot.clone());
     // 受信端が窓の側にある 4 本の線（PresentBridge と同型の配線）: talk スレッドの受け口が送出端、
     // UI スレッドの RuntimeWiring が受信端を持つ。送出端は束（`CueSinkSources`）に載り、実行系を
-    // 起こすたびに複製されて受け口になる（起動の関数［引数 `boot_runtime`］の側）。
+    // 起こすたびに複製されて受け口になる（起動の関数の側）。
     // - move: frame 相の drain が消費。
     // - 表示ライフサイクル: 会話の開始と、待機を含む占有区間の終端が台本の時刻で
     //   届き、タイムアウト計測の破棄と起点になる。
@@ -670,13 +646,6 @@ pub fn wire_runtime(
         shell_source,
     };
 
-    // loop ticker 用の tick 送出端: SerikoSink を 1 本 clone して保持する。全 clone は単一 seriko
-    // inbox への送信端で配送意味は同一。boot 失敗時はこの clone が inbox を生かし続けない
-    // よう明示 drop する（worker 自然終了・下記）。
-    let tick_sink = surface_sink.clone();
-    // セッションへ返す複製（シェル・バルーンの差し替えの口）。
-    // 持ち主は `GhostSession` だけで、降ろす最初の段で落ちる。boot 失敗時は下で tick_sink と一緒に落とす。
-    let session_sink = surface_sink.clone();
     // 起動の最初の台本は装着より先に流れ得るので、起動のスコープの値を表へ、面の集まりを seriko へ、
     // 実行系を起こす前に入れる。`set_facts` は strict の判定まで装着の前から始めてしまうので呼ばない。
     frame::prefill_boot_props(&balloon_props, &wiring_assets.balloons, &line_config);
@@ -692,8 +661,8 @@ pub fn wire_runtime(
     let sources = CueSinkSources {
         surface: surface_sink,
         text: emo_text_sink,
-        clock: clock.clone(),
-        balloon_props: balloon_props.clone(),
+        clock,
+        balloon_props,
         move_tx,
         lifecycle_tx,
         zorder_tx,
@@ -715,68 +684,102 @@ pub fn wire_runtime(
             default_surfaces: default_surfaces.clone(),
         });
 
-    // 実行系の側の起動（引数 `boot_runtime`）。sink の並び・boot の失敗の分類と記録・
-    // 受信端が窓の側に無い線（readme・中断・ghost の切替・shell/balloon の切替・読み直し）の
-    // 据え付けは向こうが持ち、Err のとき World は変わっていない。停止通知の送出端は引数
-    // `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（受信端は呼び手が
-    // 席のセッションに持たせる）。これが在ることで、終了挨拶を再生し終えてから窓が閉じる。
-    let Ok(ghost_runtime) = boot_runtime(world, inputs, &sources, kanade_stop, shell) else {
-        // spawn 済み seriko の後始末: tick 用 clone（tick_sink）・セッションへ返す複製（session_sink）・
-        // 束（sources）が inbox を生かし続けるため、ここで明示 drop する。全 Sender が消えると inbox
-        // 切断→worker 自然終了する。ActorHandle は非 RAII（drop で detach）ゆえ join せず drop で
-        // 打ち切る（万一 boot が dispatcher へ move 後に失敗しても hang しない）。
-        drop(tick_sink);
-        drop(session_sink);
-        drop(sources);
-        drop(seriko_handle);
-        return fallback();
-    };
-
-    let mut wiring = RuntimeWiring::new(
-        presenter,
-        rx,
-        move_rx,
-        lifecycle_rx,
+    Some(PreparedRuntime {
+        sources,
+        seriko: seriko_handle,
+        scope_sources,
+        assets: wiring_assets,
+        compose_mode,
+        scope_generation,
+        scope_rx,
+        window_state_rx,
         zorder_rx,
+        lifecycle_rx,
+        move_rx,
+        swap_slot: Arc::downgrade(&swap_slot),
+        rx,
         runtime,
-        clock,
-        wiring_assets,
-    );
-    wiring.swap_slot = std::sync::Arc::downgrade(&swap_slot);
-    wiring.set_balloon_props(balloon_props, line_config);
-    // shell 設定（`seriko.zorder`）由来の基底を、席の表へ載せる前に据える。ここはまだこの結線状態で走る
-    // 最初の `Update` の手前であり、取り出しの相も 1 度も走っていない——ゆえに基底は**タグの実行を待たずに**
-    // 最初の維持の巡から効く。解釈できない値は理由とともに記録され、グループを 1 本も
-    // 載せずに起動が続く（この呼出は失敗を返さない）。
-    wiring.seed_zorder_descript_base(zorder_descript);
-    // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
-    wiring.attach_window_state_rx(window_state_rx);
-    if let Some(scope_sources) = scope_sources {
-        wiring.install_scope_adds(scope_rx, scope_generation, scope_sources);
+        line_config,
+        presenter,
+    })
+}
+
+impl PreparedRuntime {
+    /// 実行系を起こすときに複製する受け口の送出端の束。
+    pub fn sources(&self) -> &CueSinkSources {
+        &self.sources
     }
 
-    // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を tick_sink（SerikoSink クローン）経由で seriko
-    // へ届ける。ghost の loop ticker は seriko を一切知らず、クロージャがその継ぎ目（依存方向: areka が
-    // ghost の spawn_loop_ticker を seriko の SerikoSink へ結線・ghost→seriko 依存は張らない）。
-    let (loop_ticker_stop, _loop_ticker_handle) = spawn_loop_ticker(
-        LoopTickerConfig::default(),
-        Box::new(move |tick: Tick| {
-            tick_sink.send_tick(tick.now);
-        }),
-    );
+    /// 実行系が起きた後の残り。[`RuntimeWiring`] を組み、loop ticker を起こす。
+    ///
+    /// `zorder_descript` は placement の準備が読んだ `seriko.zorder` の値。[`RuntimeWiring`] は返すだけで、席を据える
+    /// 所が席の表 `GhostSeatMap<RuntimeWiring>` へ入れる（毎フレームの相の `Update` への登録は
+    /// [`register_frame_system`] が `ghost_session::register_systems` からプロセスに 1 回行う・self-gating）。
+    /// 最後に `info!`「wire 成立」マーカーを発火する（実 fixture の smoke テストがこの存在を assert する）。
+    pub fn finish(self, zorder_descript: Option<&str>) -> RuntimeOutcome {
+        let Self {
+            sources,
+            seriko,
+            scope_sources,
+            assets,
+            compose_mode,
+            scope_generation,
+            scope_rx,
+            window_state_rx,
+            zorder_rx,
+            lifecycle_rx,
+            move_rx,
+            swap_slot,
+            rx,
+            runtime,
+            line_config,
+            presenter,
+        } = self;
+        let mut wiring = RuntimeWiring::new(
+            presenter,
+            rx,
+            move_rx,
+            lifecycle_rx,
+            zorder_rx,
+            runtime,
+            sources.clock.clone(),
+            assets,
+        );
+        wiring.swap_slot = swap_slot;
+        wiring.set_balloon_props(sources.balloon_props.clone(), line_config);
+        // shell 設定（`seriko.zorder`）由来の基底を、席の表へ載せる前に据える。ここはまだこの結線状態で走る
+        // 最初の `Update` の手前であり、取り出しの相も 1 度も走っていない——ゆえに基底は**タグの実行を待たずに**
+        // 最初の維持の巡から効く。解釈できない値は理由とともに記録され、グループを 1 本も
+        // 載せずに起動が続く（この呼出は失敗を返さない）。
+        wiring.seed_zorder_descript_base(zorder_descript);
+        // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
+        wiring.attach_window_state_rx(window_state_rx);
+        if let Some(scope_sources) = scope_sources {
+            wiring.install_scope_adds(scope_rx, scope_generation, scope_sources);
+        }
 
-    // wire 成立マーカー（実 fixture の smoke テストがこの info! の存在を assert する）。
-    info!("runtime: 実 sink 結線が成立しました（wire 成立）");
+        // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を seriko
+        // へ届ける。ghost の loop ticker は seriko を一切知らず、クロージャがその継ぎ目（依存方向: areka が
+        // ghost の spawn_loop_ticker を seriko の SerikoSink へ結線・ghost→seriko 依存は張らない）。
+        let tick_sink = sources.surface.clone();
+        let (loop_ticker_stop, _loop_ticker_handle) = spawn_loop_ticker(
+            LoopTickerConfig::default(),
+            Box::new(move |tick: Tick| {
+                tick_sink.send_tick(tick.now);
+            }),
+        );
 
-    RuntimeOutcome {
-        ghost: Some(ghost_runtime),
-        seriko: Some(seriko_handle),
-        wired: true,
-        loop_ticker: Some(loop_ticker_stop),
-        seriko_sink: Some(session_sink),
-        sources: Some(sources),
-        compose_mode,
-        wiring: Some(wiring),
+        // wire 成立マーカー（実 fixture の smoke テストがこの info! の存在を assert する）。
+        info!("runtime: 実 sink 結線が成立しました（wire 成立）");
+
+        RuntimeOutcome {
+            seriko: Some(seriko),
+            loop_ticker: Some(loop_ticker_stop),
+            seriko_sink: Some(sources.surface.clone()),
+            sources: Some(sources),
+            compose_mode,
+            wiring: Some(wiring),
+        }
     }
 }
 
@@ -794,10 +797,13 @@ pub fn wire_runtime(
 /// 担う（段をまたぐ順序指定は書けない）——`Update` は末尾の段より前なので、相が組んだ
 /// 望む鎖は同じ巡のうちに適用系が読む。
 /// 上流の鎖より後に置くのは、拡大率の相が読むモニタ表がその巡の最新であるため。
+///
+/// 層の間の知らせの取り出し（[`layer_notice_drain`]）も、相の前後の位置へ一緒に登録する。
 pub fn register_frame_system(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Update, frame_system.after(update_typewriters));
+    layer_notice_drain::register(world);
 }
 
 /// 実 entropy の種（`RandomState` はプロセスごとのランダム鍵で初期化され、作るたびに鍵が変わる）。

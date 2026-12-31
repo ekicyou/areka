@@ -1,6 +1,7 @@
 //! シェル・バルーンの切替の入口の断りと、受理の送りの順の決定論テスト（GPU なし）。
 
 use crate::ghost_seats_test_support::seat_for_test;
+use areka_interface::marks::BusyMarks;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
@@ -16,8 +17,8 @@ use log_capture_kit::{LineFormat, capture_lines};
 use wintf::ecs::world::tick_waker::testing;
 
 use super::*;
-use crate::body_systems::NO_BODY;
 use crate::ghost_session::GhostSession;
+use crate::ghost_switch::BUSY_INSTALL;
 
 fn menu_or_script(origin: SkinOrigin) -> SkinRequest {
     SkinRequest {
@@ -36,10 +37,9 @@ fn lines_with(logs: &[String], event: &str) -> usize {
 #[test]
 fn installing_refuses_menu_requests_only() {
     let mut world = World::new();
-    world.insert_resource(BodySystems {
-        install_busy: |_| true,
-        ..NO_BODY
-    });
+    world
+        .get_resource_or_init::<BusyMarks>()
+        .set(BUSY_INSTALL, true);
 
     let (menu, menu_logs) = capture_lines(LineFormat::LevelTargetFields, || {
         request_skin_switch(

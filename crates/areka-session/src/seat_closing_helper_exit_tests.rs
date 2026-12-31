@@ -1,3 +1,4 @@
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -7,7 +8,6 @@ use bevy_ecs::prelude::*;
 use log_capture_kit::capture;
 
 use super::{silent_close, treats_as_close};
-use crate::app_exit::{ExitOrigin, FirstExit, fault_of};
 use crate::ghost_session::GhostSeats;
 use crate::ghost_switch_test_support::{FakeShiori, Stall};
 use crate::seat_closing::request_close_all;
@@ -15,6 +15,7 @@ use crate::seat_closing::stop_tests::{
     boot_pair, booted, finish, ghost, memory, pump, rig, route, script, seats,
 };
 use crate::session_mark::{MarkVerdict, session_mark_verdict};
+use areka_interface::exit::{ExitOrigin, FirstExit, fault_of};
 
 /// 手空きの確かめ（500 ms ごと）より十分に長い、旗を待つ上限。
 const FLAG_WAIT: Duration = Duration::from_secs(10);
@@ -95,13 +96,8 @@ fn accept_records_the_death_observed_before_sending_not_a_fresh_read() {
         0,
         true,
     );
-    let closing = world.resource::<crate::seat_closing::SeatClosing>();
-    assert!(
-        closing
-            .closing
-            .iter()
-            .any(|e| e.seat == seat && e.helper_gone_at_accept)
-    );
+    let closing = world.resource::<areka_interface::seat_closing::SeatClosing>();
+    assert_eq!(closing.helper_gone_at_accept(seat), Some(true));
 }
 
 #[test]
@@ -122,10 +118,7 @@ fn close_all_ends_silently_when_one_seat_closes_and_the_other_faults_after_its_h
         .get_mut(b)
         .expect("B の席")
         .replace_notices_for_test(b_rx);
-    let probe = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(b)
+    let probe = seat_ghost(&rig.world, b)
         .and_then(|s| s.runtime())
         .expect("B の実行系")
         .shiori_probe()

@@ -5,7 +5,8 @@
 use super::*;
 use crate::cli::listen::ListenNote;
 use crate::cli::{ListenPlan, StartupOptions};
-use areka_session::boot_request::{BootRequest, ModulePolicy};
+use areka_interface::boot_context::ModulePolicy;
+use areka_session::boot_request::BootRequest;
 use std::path::PathBuf;
 
 /// `args[0]` に exe を足して読む。

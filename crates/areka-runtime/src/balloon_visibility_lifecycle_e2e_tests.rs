@@ -55,7 +55,7 @@ fn script_occupancy_end_becomes_the_measurement_anchor_in_the_decision_core() {
     // 紛れ込む。どのテストが先に走るかは並行実行の都合で決まるため、捕捉窓の外で先に確定させる。
     let timeout = configured_timeout();
 
-    // ── 本番 `wire_runtime` と同型: 単一 channel の送出端を sink へ、受信端を配線へ ──
+    // ── 本番の起動の結線（`prepare_runtime` が作る線）と同型: 単一 channel の送出端を sink へ、受信端を配線へ ──
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let runtime = runtime();
     // 時刻源は手で進める（受け口が落ちる瞬間に止まった時刻を読むため）。

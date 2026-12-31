@@ -1,5 +1,7 @@
 //! 交代モードの入り切りの記憶のテスト（値の読み・書き手・読み取りだけの走り・覚えた状態の起動）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::sync::{Arc, Mutex};
 
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -8,7 +10,6 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::super::board::Mode;
 use super::super::gate::tests::{fields, some, world_at};
 use super::super::toggle;
 use super::super::windows::tests::seat;
@@ -16,9 +17,10 @@ use super::*;
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::boot_resolve::{app_roots, read_last, read_last_ghost};
 use crate::ghost_seat_extra::boot_extra_seat;
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_session::GhostSeatOrigin;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use crate::seat_closing::SeatClosing;
+use areka_interface::seat_closing::SeatClosing;
+use areka_interface::swap_board::board::Mode;
 use areka_placement::seat::GhostSeatId;
 
 fn put(app: &Path, key: PersistKey, value: &str) {
@@ -49,8 +51,7 @@ fn rig(folders: &[&'static str]) -> SwitchRig {
 
 /// 書き手の席の投函が済むまで待つ。
 fn settle(rig: &SwitchRig) {
-    let seats = rig.world.non_send::<GhostSeats>();
-    let runtime = seats.get(GhostSeatId::FIRST).and_then(|s| s.runtime());
+    let runtime = seat_ghost(&rig.world, GhostSeatId::FIRST).and_then(|s| s.runtime());
     let publisher = runtime.expect("実行系").sylphya_publisher();
     publisher.barrier().expect("記憶の書き手は生きている");
 }
@@ -101,7 +102,7 @@ fn every_switch_is_remembered_unless_the_run_is_readonly() {
     }
     seen.push(stored(&app));
     put(&app, PersistKey::GhostSwapMode, "on");
-    drop(lock(&rig.world.resource::<GhostSwap>().board).suspend());
+    drop(lock(&rig.world.resource::<SwapBoard>().0).suspend());
     toggle(&mut rig.world, GhostSeatId::FIRST);
     settle(&rig);
     seen.push(stored(&app));
@@ -124,11 +125,10 @@ fn switch_without_a_writer_is_stored_directly() {
     rig.boot("A");
     let ctx = rig
         .world
-        .remove_resource::<crate::boot_config::BootContext>();
+        .remove_resource::<areka_interface::boot_context::BootContext>();
     assert!(rig.shutdown());
     let app = rig.app_dir();
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));
-    world.insert_resource(crate::body_systems::NO_BODY);
     world.init_resource::<SeatClosing>();
     world.insert_resource(ctx.expect("起動の文脈"));
     let a = seat(&mut world, "A");
@@ -155,7 +155,7 @@ fn remembered_mode_boots_the_first_ghost_shown_and_queues_the_rest() {
     let dir = rig.root.ghost_dir("B");
     let b = boot_extra_seat(&mut rig.world, &dir, GhostSeatOrigin::Startup).expect("B");
 
-    let board = Arc::clone(&rig.world.resource::<GhostSwap>().board);
+    let board = Arc::clone(&rig.world.resource::<SwapBoard>().0);
     let key = lock(&board).key_at(b).expect("結んだ鍵");
     let queued = rig.wait_for(|| lock(&board).held_by(key).is_some());
     let seen = {
@@ -166,7 +166,7 @@ fn remembered_mode_boots_the_first_ghost_shown_and_queues_the_rest() {
             [GhostSeatId::FIRST, b].map(|seat| board.is_hidden(seat)),
         )
     };
-    let session = rig.world.non_send_mut::<GhostSeats>().take(b);
+    let session = take_seat_session_for_test(&mut rig.world, b);
     let b_down = session.is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
 

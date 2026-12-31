@@ -188,9 +188,9 @@ crates/
 | `areka-runtime/src/frame/wiring.rs`（451） | `zorder_rx`・`zorder_ledger` の 2 欄を `zorder: ZOrderShare` の 1 欄にする。`seed_zorder_descript_base` を消し、`reseed_zorder_descript_base` は残す。`test_support` の口を直す |
 | `areka-runtime/src/frame.rs`（608） | 相の呼び出しの引数 |
 | `areka-runtime/src/zorder_cue.rs`（157） | 送り先を `ZOrderShare` にする。`ZOrderDirective` は `zorder_apply.rs` へ移し、ここから出し直す |
-| `areka-runtime/src/lib.rs`（787） | 線を作る代わりに `ZOrderShare` を作り、`boot_runtime` を呼ぶ前に descript の組を据える。`CueSinkSources` の `zorder_tx` を `zorder` にする |
+| `areka-runtime/src/lib.rs`（787） | 引数 `zorder_descript` を `PreparedRuntime::finish` から `prepare_runtime` へ移す。線を作る代わりに `prepare_runtime` が `ZOrderShare` を作り、descript の組を据える（`areka-session` が `boot_runtime` を呼ぶ前）。`CueSinkSources` の `zorder_tx` を `zorder` にする |
 | `areka-session/src/runtime_boot.rs`（238） | 受け口へ `ZOrderShare` を渡す。`boot_with_gate` へ速い住み場所を渡す |
-| `areka-session/src/ghost_session.rs`（763） | `boot_with_gate` の引数の形だけ |
+| `areka-session/src/ghost_session.rs`（763） | `boot_wired` が `descript.zorder_raw` を、`finish` でなく `prepare_runtime` へ渡す。ほかは `boot_with_gate` の引数の形だけ |
 | `areka-session/src/ghost_session_scope_scale.rs` | `write_text` の誤りの型だけ |
 | `areka-ghost/src/runtime_gate.rs`（75）・`runtime.rs`（891） | `BootExtras` を足し、番人を起こした直後に登録する。`runtime.rs` は +5 行以内 |
 | `areka-ghost/src/prop_set_script_sink.rs`（96） | この種の名前だけ、積んだ後に待つ |
@@ -212,7 +212,9 @@ crates/
 - 台帳へ書くテストの口 `zorder_ledger_mut`（`areka` の `runtime_tests/` の 3 ファイルが使う）: `ZOrderShare` を通して書く形へ替える。
 - 記録の出口を見張る `this_phase_emits_no_records_of_its_own`（`zorder_drain_tests.rs`）の対象に `zorder_apply.rs` を足す。足さないと、移した関数が見張りから外れる。
 - `zorder_cue_tests.rs` の `disconnected_receiver_is_recorded_and_does_not_panic` は、線が無くなって起こらない場合になるので消す。起こす順を見るテストが探す字面 `self.tx.send(` は `share.with(` に替える。
-- `zorder_wiring_tests.rs:296` は、descript の組を据えるのが `boot_runtime` の呼び出しより前に在ることを見る形へ替える。
+- `areka-runtime` の `zorder_wiring_tests.rs:296` は、`prepare_runtime` の本文だけを見る形へ替える。descript の組を据える呼び出しが 1 つだけ在り、`CueSinkSources` を組む所より前に在ることを見る。`boot_runtime` は `prepare_runtime` が返した束を受け取るので、据えるのは必ず起動より前になる。
+- `areka/src/runtime_tests/zorder_wiring_tests.rs` の `the_entry_point_carries_the_shell_setting_into_the_wiring`: 探す字面を、`finish` へ渡す行から `prepare_runtime` へ渡す行に替える。
+- `areka-runtime/src/wire_tests.rs`: `prepare_runtime` を呼ぶ 2 か所（67・96 行目）に引数を足す。
 
 ### 変える文書
 
@@ -255,8 +257,8 @@ sequenceDiagram
 
 ### 起動
 
-1. `wire_runtime` が `ZOrderShare` を作り、descript の組を据える。
-2. `boot_runtime` を呼ぶ。`boot_wired` は番人を起こした直後、SHIORI と台本のスレッドを起こす前に、速い住み場所を登録する。
+1. `prepare_runtime` が `ZOrderShare` を作り、descript の組を据える。
+2. `areka-session` が `boot_runtime` を呼ぶ。`boot_wired` は番人を起こした直後、SHIORI と台本のスレッドを起こす前に、速い住み場所を登録する。
 3. ここから届くタグと書き込みは、descript の組の上に当たる。後から台帳を空にする処理は無い。
 4. 窓が出たフレームで、UI スレッドの相が鎖を公開する。
 

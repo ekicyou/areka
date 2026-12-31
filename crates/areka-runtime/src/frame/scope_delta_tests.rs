@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::resolver::PointPx;
 use areka_placement::scope_set::declared_scopes;
@@ -12,10 +13,9 @@ use wintf::ecs::WindowPos;
 
 use super::*;
 use crate::frame::switch::run_switch_phase;
-use crate::shell_balloon_resolve::SkinCandidate;
 use crate::shell_box_assets::ShellBoxAssets;
 use crate::shell_cursor_assets::ShellCursorAssets;
-use crate::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
+use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 
 fn kv(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs

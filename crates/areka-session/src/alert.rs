@@ -31,7 +31,8 @@ use crate::bindings::{
     TaskDialogIndirect, WPARAM,
 };
 
-use crate::roots::{RootError, RootsOrigin};
+use crate::roots::RootError;
+use areka_interface::boot_context::RootsOrigin;
 
 /// 告知を抑える環境変数。設定されていれば抑える。
 /// ただし未設定・空・空白だけ・"0" は「設定されていない」と読む（`AREKA_TICK_GATE=0` と同じく 0 で切れる）。

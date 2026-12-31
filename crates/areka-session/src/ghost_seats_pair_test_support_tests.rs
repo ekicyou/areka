@@ -1,3 +1,4 @@
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -66,15 +67,14 @@ fn two_seats_each_reach_their_own_windows_and_fake_kanade() {
             }
         }
 
-        let session = world.non_send::<GhostSeats>();
-        let session = session.get(seat).expect("席にセッションが居る");
-        session
+        let ghost = seat_ghost(&world, seat).expect("席にゴーストが居る");
+        ghost
             .kanade()
             .expect("偽の kanade の送り口がある")
             .send(KanadeMsg::Boot)
             .unwrap();
         assert!(matches!(ends.kanade.try_recv(), Ok(KanadeMsg::Boot)));
-        assert_eq!(session.ghost_dir(), PathBuf::from(format!("ghost/{name}")));
+        assert_eq!(ghost.ghost_dir(), PathBuf::from(format!("ghost/{name}")));
     }
 
     let windows_a = seat_windows(&world, seat_a).unwrap().clone();

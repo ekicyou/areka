@@ -25,6 +25,7 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::{BindSet, SettledSurface, SurfaceRenumber};
+use areka_interface::seat_ghost::seat_seriko;
 use areka_seriko::{BIND_COMMAND, BindChoicePolicy, BindResolver, DefaultBinds, scope_namespace};
 use bevy_ecs::world::World;
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
@@ -32,7 +33,6 @@ use dola::{DynamicValue, TimePoint, TimeSpan};
 use tracing::{error, info, warn};
 
 use super::frame::{RuntimeWiring, resolve_frame_now};
-use super::session_hooks::SessionHooks;
 use super::target_map::shell_target;
 use areka_placement::descript_window_keys::fallback_candidates;
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
@@ -285,7 +285,7 @@ pub fn capture_for_reload(
         return Some(ShellCarry::default());
     };
     let presenter = wiring.presenter();
-    let sink = seat.and_then(|seat| (SessionHooks::of(world).seriko_sink)(world, seat));
+    let sink = seat.and_then(|seat| seat_seriko(world, seat));
     if sink.is_none() {
         warn!(
             event = "reload_shell_carry_unavailable",
@@ -350,7 +350,7 @@ pub(crate) fn restore_hidden(world: &World, seat: GhostSeatId, hidden: &[(u32, u
     if hidden.is_empty() {
         return;
     }
-    let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) else {
+    let Some(sink) = seat_seriko(world, seat) else {
         warn!(
             event = "reload_shell_replay_unavailable",
             seat = %seat,
@@ -378,7 +378,7 @@ pub fn replay(
         return;
     }
     // 送り手を先に確かめる: 無いのに「出し直す」と書かない。
-    let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) else {
+    let Some(sink) = seat_seriko(world, seat) else {
         warn!(
             event = "reload_shell_replay_unavailable",
             seat = %seat,

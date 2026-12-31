@@ -1,12 +1,12 @@
 //! 置換語 2 つの値の決定論テスト。
 //!
 //! 確かめること: 入れる前は置き換えない・入れた後は台詞の `%lastghostname`／`%lastobjectname` が
-//! 置き換わる・バルーンだけなら `%lastghostname` は前の値のまま・複数なら最後のゴースト・
-//! ゴーストを起こし直した後も載せ直される。
+//! 置き換わる・バルーンだけなら `%lastghostname` は前の値のまま・複数なら最後のゴースト。
+//! ゴーストを起こし直した後の載せ直しは areka-session のテストが確かめる。
 //!
 //! 置き換わるかは本番と同じ道筋で見る: 載せる口で記憶の書き手（本物の sylphya）へ載せ、反映の柵を
 //! 掛けてから、台詞の開始で凍結する表（`from_sylphya_provider`＝`talk_snapshot`）を作り、
-//! `resolve_system_var` で展開する。起こし直しは偽の SHIORI の土台で本物の起動の結線を通す。
+//! `resolve_system_var` で展開する。
 
 use areka_ghost::sylphya_wiring::{from_sylphya_provider, spawn_ghost_sylphya};
 use areka_runtime::spine::{SPIN_WAIT, join_bounded};
@@ -21,7 +21,7 @@ use crate::session_tests::events_named;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
 /// 値を本物の記憶の書き手へ載せ、台詞の開始の表で 2 語を展開する（`%lastghostname`, `%lastobjectname`）。
-fn resolved(names: &LastInstallNames) -> (ResolvedVar, ResolvedVar) {
+fn resolved(names: &LastNameWords) -> (ResolvedVar, ResolvedVar) {
     let parts = spawn_ghost_sylphya(ScopeRoots::default(), None);
     let asker = AskerId::new("ghost/install-names");
     publish(&parts.publisher, asker.clone(), names);
@@ -46,8 +46,8 @@ fn raw(name: &str) -> ResolvedVar {
     ResolvedVar::PassThrough(format!("%{name}"))
 }
 
-fn names_of(world: &World) -> Option<LastInstallNames> {
-    world.get_resource::<LastInstallNames>().cloned()
+fn names_of(world: &World) -> Option<LastNameWords> {
+    world.get_resource::<LastNameWords>().cloned()
 }
 
 /// 入れる前: 値は World に無く、載せる語も無い＝台詞の 2 語はそのまま通る。
@@ -56,7 +56,7 @@ fn before_any_install_nothing_is_replaced() {
     let world = World::new();
     assert_eq!(names_of(&world), None, "入れるまで World に無い");
     assert_eq!(
-        resolved(&LastInstallNames::default()),
+        resolved(&LastNameWords::default()),
         (raw("lastghostname"), raw("lastobjectname"))
     );
 }
@@ -75,7 +75,7 @@ fn after_a_ghost_install_both_words_are_replaced() {
     let names = names_of(&world).expect("入れた後は World に在る");
     assert_eq!(
         names,
-        LastInstallNames {
+        LastNameWords {
             ghost: Some("ニュービー".to_owned()),
             object: Some("あたらしいゴースト".to_owned()),
         }
@@ -115,7 +115,7 @@ fn several_installs_leave_the_last() {
     update(&mut world, "ゴースト乙".to_owned(), Some("乙".to_owned()));
     assert_eq!(
         names_of(&world),
-        Some(LastInstallNames {
+        Some(LastNameWords {
             ghost: Some("乙".to_owned()),
             object: Some("ゴースト乙".to_owned()),
         })
@@ -125,52 +125,25 @@ fn several_installs_leave_the_last() {
     assert_eq!(resolved(&names), (text("乙"), text("乙の服")));
 }
 
-/// 起こし直し: 入れる前に起こしたゴーストへは載せない。入れた後は、起こし直したゴーストの記憶の
-/// 書き手（そのゴーストの問い合わせ元）へ値を載せ直す（`BODY_SYSTEMS` の `after_runtime_wired` から）。
+/// ゴーストが居る間に入れると、値を今のゴーストの記憶の書き手へ載せる。
 #[test]
-fn reboot_reseeds_the_values_into_the_new_ghost() {
-    let mut rig = switch_rig(vec![
-        (
-            "A",
-            FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
-        ),
-        (
-            "B",
-            FakeShiori::Scripted(Box::new(|| standard_script("\\0B\\e"))),
-        ),
-    ]);
-    let ((), before) = capture(|| rig.boot("A"));
-    assert!(
-        events_named(&before, "install_names_reseeded").is_empty(),
-        "入れる前は載せない"
-    );
+fn an_install_while_a_ghost_runs_publishes_to_that_ghost() {
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
+    )]);
+    rig.boot("A");
 
-    let ((), updated) = capture(|| {
+    let ((), events) = capture(|| {
         update(
             &mut rig.world,
             "ゴースト甲".to_owned(),
             Some("甲".to_owned()),
         )
     });
-    let updated = events_named(&updated, "install_names_updated");
-    assert_eq!(updated.len(), 1);
-    assert_eq!(
-        updated[0].field("published"),
-        Some("true"),
-        "今のゴーストへ載せた"
-    );
     assert!(rig.shutdown(), "A を降ろす");
 
-    let ((), after) = capture(|| rig.boot("B"));
-    let reseeded = events_named(&after, "install_names_reseeded");
-    assert_eq!(reseeded.len(), 1, "起こしたら 1 回載せ直す");
-    assert_eq!(reseeded[0].field_str("ghost"), Some("甲"));
-    assert_eq!(reseeded[0].field_str("object"), Some("ゴースト甲"));
-    let asker = reseeded[0].field_str("asker").expect("問い合わせ元が載る");
-    assert_eq!(
-        std::path::Path::new(asker),
-        rig.root.ghost_dir("B").join("ghost").join("master"),
-        "起こし直した B の問い合わせ元（B の SHIORI のフォルダ）へ載せる"
-    );
-    assert!(rig.shutdown(), "B を降ろす");
+    let updated = events_named(&events, "install_names_updated");
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].field("published"), Some("true"));
 }

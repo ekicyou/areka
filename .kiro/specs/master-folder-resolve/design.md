@@ -47,7 +47,7 @@
 ## Architecture
 
 ### Existing Architecture Analysis
-- 起動の材料は `ConfigInputs`（`boot_config.rs:15`）→ `RuntimeInputs`（`areka-runtime/src/lib.rs:347`）→ `GhostBootOptions` の順に渡る。`ConfigInputs` を組む本番の箇所は 3 つ（`boot_config.rs:377`・`ghost_switch_boot.rs:412`・`ghost_seat_extra.rs:86`）で、起動・切り替えと読み直し・2 体目以降の 3 つの入口に 1 つずつ当たる。
+- 起動の材料は `ConfigInputs`（`areka-interface/src/seat_current.rs`）→ `RuntimeInputs`（`areka-runtime/src/lib.rs:347`）→ `GhostBootOptions` の順に渡る。`ConfigInputs` を組む本番の箇所は 3 つ（`boot_config.rs:377`・`ghost_switch_boot.rs:412`・`ghost_seat_extra.rs:86`）で、起動・切り替えと読み直し・2 体目以降の 3 つの入口に 1 つずつ当たる。
 - `ConfigInputs` は席の決め `CurrentGhost.cfg` に残る。実行系の起動に失敗した席にもある。
 - `\![reload,shiori]` は席の `cfg` から実行系だけを組み直す（`ghost_session_runtime.rs` の `rebuild_runtime_in_place`）。`\![reload,ghost]` と更新の後の読み直しは `boot_into` を通り、`cfg` を組み直す。
 - `GhostBootOptions` には欄を足さない決まりがある（`runtime.rs` の `boot_with_kanade_stop` の doc）。追加の値は `BootShell` のような引数で渡している。
@@ -62,7 +62,7 @@ graph TB
     Cfg[ConfigInputs home]
     PreBoot[memory read and write check and placement]
     Runtime[RuntimeInputs and BootShell]
-    Seat[GhostSession home]
+    Seat[SeatGhost home]
     SeatUse[menu and icon and update and reload and shell switch]
     Offline[offline dump]
     Locate --> Catalog
@@ -90,7 +90,7 @@ graph TB
 | D3 | 文字コード | 今の読み手と同じ `decode(…, Ansi)` と `parse_kv_lowercased`。`type` は前後の空白を落とし、ASCII の大小を無視して `ghost` と比べる | `decode` は失敗を返さない。化けて `type` が読めなければ「`type` が無い」になり、今までの置き場へ移って 5.2 の記録が残る |
 | D4 | 目録での 2 度読み | 今までのゴーストでは読みが増えない（失敗する open が 1 回と、フォルダの有無の確かめが 1 回）。新しい置き場のゴーストだけ、選ぶときと素性を読むときの 2 回読む | 避けるには読んだ表を型に持たせることになり、起動の間じゅう古い中身を持ち回る。1 体につき小さいファイル 1 つなので割に合わない |
 | D5 | 入れ物の中の `ghost\`・`shell\` | フォルダの名前が `ghost` か `shell` なら、どの入口でも新しい置き場を見ない（下の「名前で除くフォルダ」） | 失敗のしかたも、エラーに出るパスも今と同じになる。`--offline-dump` にも同じ関数で効く。置き場の直下だけを例外にする案は、書庫を `<根>\ghost\` へ直に展開したときに、壊れたゴーストを目録に載せるので採らない |
-| D6 | 値を持つ所 | 起動の材料は `ConfigInputs.home`、席は `GhostSession.home` | 実行系の無い席にも値がある。`mount()` を見て、無ければ選び直す、という分岐が要らない |
+| D6 | 値を持つ所 | 起動の材料は `ConfigInputs.home`、席は `SeatGhost.home` | 実行系の無い席にも値がある。`mount()` を見て、無ければ選び直す、という分岐が要らない |
 | D7 | 記録の所 | `boot_home`。`ConfigInputs` を組む 3 か所が 1 回ずつ呼ぶ | 倒れ先の再試行は `ConfigInputs` を組み直さないので 1 件で済む。窓やバルーンの準備で失敗しても残る |
 | D8 | 入れ物へ上がる 2 か所 | `ShioriMount` に入れ物のパス `ghost_root` を足す | `config.rs` は `mount.shiori` を、`real_connect` は `ShioriMount` を受け取るので、欄 1 つで両方が済む。`real_connect` の引数は変わらない |
 
@@ -139,10 +139,10 @@ doc/ghost-master-folder.md     # 作者向けの文書
 - `tests/common/mod.rs`・`src/bind_tests.rs` — `resolve_with_shell` へ渡す引数を替える。
 
 `areka-session`
-- `boot_config.rs` — `ConfigInputs`・`resolve_boot_with`・`resolve_balloon_for_ghost`・`resolve_balloon_or_last_resort`・`point_ghost`。前回きれいに終わらなかったゴーストの名前は、目録の項目が持つ `identity.name` を使う（読み直さない）。
+- `areka-interface/src/seat_current.rs` — `ConfigInputs`。`boot_config.rs` — `resolve_boot_with`・`resolve_balloon_for_ghost`・`resolve_balloon_or_last_resort`・`point_ghost`。前回きれいに終わらなかったゴーストの名前は、目録の項目が持つ `identity.name` を使う（読み直さない）。
 - `boot_resolve.rs` — `read_last_balloon`・`read_last_shell`・`ghost_roots`・`decide_boot_shell` は `&GhostHome`、`running_name` は `&CurrentGhost` を受ける。
-- `ghost_session.rs`・`ghost_session_handle.rs`・`ghost_session_runtime.rs` — `GhostSession.ghost_dir` を `home` に替える。`ghost_dir()` は残し、`home()` を足す。
-- `runtime_boot.rs`・`boot_seam.rs`・`shell_memory.rs`・`hooks.rs`・`write_failure.rs`・`reload.rs`・`shell_balloon_switch.rs`・`readme/opener.rs`・`same_folder_pin.rs` — 席か起動の `home` を渡す。`reload.rs` の `start_switch` は `CurrentGhost` から `ghost` だけを写しているので、`running_name` を呼べるように全体を借りる。
+- `areka-interface/src/seat_ghost.rs`・`ghost_session.rs`・`ghost_session_handle.rs`・`ghost_session_runtime.rs` — `SeatGhost` の `ghost_dir` を `home` に替える。`ghost_dir()` は残し、`home()` を足す。
+- `runtime_boot.rs`・`boot_seam.rs`・`shell_memory.rs`・`areka-runtime` の `frame/switch.rs` と `shell_memory.rs`・`write_failure.rs`・`reload.rs`・`shell_balloon_switch.rs`・`readme/opener.rs`・`same_folder_pin.rs` — 席か起動の `home` を渡す。`reload.rs` の `start_switch` は `CurrentGhost` から `ghost` だけを写しているので、`running_name` を呼べるように全体を借りる。
 - `ghost_switch_boot.rs`・`ghost_seat_extra.rs` — `boot_home` を呼ぶ。`ghost_switch_entry.rs`・`ghost_call.rs` — 相手の `sakura.name` を読むときに `GhostHome::locate` を呼ぶ。
 - `alert.rs` — 置くフォルダの条件の文。
 - `lib.rs` — `boot_home` の宣言。
@@ -213,7 +213,7 @@ sequenceDiagram
     Home-->>Entry: GhostHome
     Entry->>Pre: balloon memory and write check and placement
     Entry->>Run: ConfigInputs home
-    Run-->>Seat: GhostSession with same home
+    Run-->>Seat: SeatGhost with same home
     Note over Run,Seat: fallback retry uses the same home
 ```
 
@@ -238,13 +238,13 @@ sequenceDiagram
 | 2.5 | シェルやバルーンだけのフォルダを載せない | GhostHome | `SkipReason::NotGhost`・`NoType` | 選び方 |
 | 2.6 | 名前が `ghost`・`shell` なら新しい置き場を見ない | GhostHome | `locate` | 名前で除くフォルダ |
 | 3.1 | SHIORI の読み込みと渡すフォルダ | マウント | `ShioriMount.dir` | 起動 1 回 |
-| 3.2 | ファイルの探し方と `readme`・`readme.charset` | 席の利用者 | `GhostSession::home` | — |
+| 3.2 | ファイルの探し方と `readme`・`readme.charset` | 席の利用者 | `SeatGhost::home` | — |
 | 3.3 | 「ゴーストのフォルダ」は入れ物 | マウント・席の利用者 | `ShioriMount.ghost_root`・`root()` | — |
 | 3.4 | 名前とフォルダの記録は入れ物から | マウント | `listed_ghost_name`・`ghost_label` | — |
 | 3.5 | `descript.txt` の読み直し | 席の利用者（`reload.rs`） | `resolve_with_shell(home)` | — |
 | 3.6 | 更新の対象 | 席の利用者（`update/desk.rs`） | `home.master()` | — |
 | 3.7 | インストールと `accept` | 席の利用者（`install/`） | `master_install_keys(home)` | — |
-| 3.8 | 動いている間は同じ master | ConfigInputs・GhostSession | `home` | 起動 1 回 |
+| 3.8 | 動いている間は同じ master | ConfigInputs・SeatGhost | `home` | 起動 1 回 |
 | 4.1 | 記憶は master の下 | マウント・記憶の根 | `profile_areka_root(home.master())` | — |
 | 4.2 | 最上位のシェルの記憶 | 記憶の根 | `shell_memory_root(home)` | — |
 | 4.3 | 起動の前後で同じ場所 | ConfigInputs | `home` | 起動 1 回 |
@@ -283,9 +283,9 @@ sequenceDiagram
 | マウント | areka-parsers・areka-ghost | 選んだ master でゴーストを開き、入れ物のパスも渡す | 1.3, 1.4, 3.1, 3.3, 3.4, 7.4 | GhostHome (P0) | Service |
 | 目録 | areka-ghost | 走査と、渡されたフォルダの見分け | 2.1〜2.3 | GhostHome (P0) | Service |
 | boot_home | areka-session | 起動 1 回に 1 回選んで記録する | 5.1〜5.4 | GhostHome (P0) | Service |
-| ConfigInputs・GhostSession | areka-session | 選んだ値を起動の始めから席まで運ぶ | 3.8, 4.3 | boot_home (P0) | State |
+| ConfigInputs・SeatGhost | areka-interface | 選んだ値を起動の始めから席まで運ぶ | 3.8, 4.3 | boot_home (P0) | State |
 | 記憶の根 | areka-ghost・areka-session・areka-placement | 記憶の場所を master から作る | 4.1, 4.2, 4.4, 6.2 | GhostHome (P0) | Service |
-| 席の利用者 | areka-session・areka | 説明書・アイコン・更新・読み直し・照合 | 3.2, 3.5〜3.7 | GhostSession (P0) | — |
+| 席の利用者 | areka-session・areka | 説明書・アイコン・更新・読み直し・照合 | 3.2, 3.5〜3.7 | SeatGhost (P0) | — |
 | 文言と文書 | areka-session・doc・dist | 受け取れるフォルダの形を伝える | 7.1〜7.4, 8.1〜8.7 | — | — |
 | 見張り | log-capture-kit | 決まりを通らない箇所を見つける | 9.6 | `workspace_scan` (P0) | — |
 
@@ -424,20 +424,22 @@ pub(crate) fn boot_home(ghost_dir: &Path) -> GhostHome;
 - 切り替えに失敗して既定のゴーストを起こすのは、別のゴーストの起動なので、別に数える。
 - ゴーストのフォルダと認められず、起動に進まないときは残さない。要件 7.2 の記録が代わりになる。
 
-#### ConfigInputs・GhostSession
+#### ConfigInputs・SeatGhost
 
 ```rust
+// areka-interface
 pub struct ConfigInputs { pub home: GhostHome, pub balloon_root: PathBuf }
 // areka-runtime
 pub struct RuntimeInputs { pub home: GhostHome, /* ほかの欄は今のまま */ }
 
-impl GhostSession {
+// areka-interface
+impl SeatGhost {
     pub fn home(&self) -> &GhostHome;
     pub fn ghost_dir(&self) -> &Path; // home().root()
 }
 ```
-- State model: 値は `boot_home` の 1 回で決まり、`ConfigInputs` → `RuntimeInputs` → `GhostSession` の順に写しが渡る。席の `CurrentGhost.cfg` にも同じ値が残る。
-- 実行系の起動に失敗した席も `GhostSession.home` を持つので、説明書・アイコン・更新は選び直さずに動く。
+- State model: 値は `boot_home` の 1 回で決まり、`ConfigInputs` → `RuntimeInputs` → `SeatGhost` の順に写しが渡る。席の `CurrentGhost.cfg` にも同じ値が残る。
+- 実行系の起動に失敗した席も `SeatGhost.home` を持つので、説明書・アイコン・更新は選び直さずに動く。
 - `GhostSession::for_test` は引数を変えず、中で `GhostHome::locate` を呼ぶ。
 
 ### 席の利用者
@@ -449,9 +451,9 @@ impl GhostSession {
 | `reactor/seat_icons.rs`・`icon_image.rs` | `icon_image::resolve` は `&GhostHome` を受け取り、`GhostPlace { master, root }` を作る。通知領域は席の `cfg.home` を渡す。探す順は変えない |
 | `reactor/desk.rs`（メニューの一覧のアイコン・`popup-menu-redesign` が追加） | 起動していないゴーストも並ぶので、席の値は使えない。一覧の絵を解く所で `GhostHome::locate(dir)` を呼ぶ。`icon` の値も目録の走査で選んだ master から来るので、同じ選び方になる。見張りの許可表に 1 行足す |
 | `update/desk.rs` | `Here` に `home` を持たせる。`target` は `descript.txt` のあるフォルダを引数で受ける |
-| `reload.rs` `reload_names` | `session.home()` で読み、失敗の記録に `home.descript()` を出す |
+| `reload.rs` `reload_names` | 席の `SeatGhost::home()` で読み、失敗の記録に `home.descript()` を出す |
 | `shell_balloon_switch.rs` → `SwitchBuildRequest::Shell` | `ghost_root` の代わりに `home` を渡す |
-| `hooks.rs` → `shell_memory::layer_root` | `home` を渡す |
+| `areka-runtime` の `frame/switch.rs`（`set_shell_dir`） → `areka-runtime` の `shell_memory::layer_root` | `home` を渡す |
 | `install/worker.rs` `ghost_facts` | 窓口の返事に付いた `home` で `master_install_keys` を呼ぶ |
 
 ### 文言と文書

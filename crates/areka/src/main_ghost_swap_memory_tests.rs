@@ -4,7 +4,7 @@
 
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_placement::seat_windows::seat_windows;
-use areka_session::ghost_session::GhostSeats;
+use areka_session::ghost_session::ghost_seats::take_seat_session_for_test;
 use areka_session::ghost_swap::toggle;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots};
@@ -82,10 +82,7 @@ fn boot_with(mode: &str) -> (Vec<bool>, bool, [Option<String>; 2]) {
     let steady = rig.pump_until(|_| read_last_ghost(&app).as_deref() == Some("A|B"));
     let memory = [read_session_mark(&app), read_last_ghost(&app)];
     let was_on = !toggle(&mut rig.world, GhostSeatId::FIRST);
-    let b_down = rig
-        .world
-        .non_send_mut::<GhostSeats>()
-        .take(b)
+    let b_down = take_seat_session_for_test(&mut rig.world, b)
         .is_some_and(|s| s.shutdown(areka_kanade::CloseReason::System).is_ok());
     let down = (b_down, rig.shutdown());
     assert_eq!(

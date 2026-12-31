@@ -19,11 +19,12 @@
 
 use std::sync::mpsc::Sender;
 
+use areka_interface::skin::SkinKind;
 use dola::cue::TalkCue;
 use tracing::{debug, warn};
 use wintf::ecs::world::TickWaker;
 
-use super::skin_switch::{SkinKind, SkinRequestRaw};
+use super::skin_switch::SkinRequestRaw;
 
 /// コマンド名（ゴースト・シェル・バルーンの切替の汎用の名前）。
 const NAME_CHANGE: &str = "change";

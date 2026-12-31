@@ -1,6 +1,6 @@
-//! 正準台帳と `runtime` の 13 の受け口の自己選別の一致の檻。
+//! 正準台帳と `runtime` の 13 の担当の受け口の自己選別の一致の檻。
 //!
-//! 13 の受け口をそれぞれ本物の送信端つきで組み、1 つの `\!` の cue を全員へ配って、どの送信端に
+//! 開く系の担当（`ReadmeSink`）だけは、外を開く受け口と窓を開く受け口の 2 つで受ける。受け口をそれぞれ本物の送信端つきで組み、1 つの `\!` の cue を全員へ配って、どの送信端に
 //! 指令が届いたかを見る（配送は全員へ同じ cue を配る broadcast なので、本番と同じ形）。
 //!
 //! 1. 表が担当を言う各行（見本つき）→ その担当の受け口だけに届く。担当が `runtime` の外の行は
@@ -29,6 +29,7 @@ use super::test_support::{carrier_cue, ledger_keys, samples};
 use super::{CommandConsumer, ConsumerLedger};
 use crate::install::install_cue::InstallCueSink;
 use crate::update::update_cue::UpdateCueSink;
+use crate::window_open_cue::WindowOpenCueSink;
 use areka_runtime::call_cue::CallCueSink;
 use areka_runtime::other_ghost_cue::OtherGhostCueSink;
 use areka_runtime::switch_cue::SwitchCueSink;
@@ -64,7 +65,7 @@ fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
     }
 }
 
-/// 13 の受け口を本物の送信端つきで組み、1 つの cue を全員へ配って、指令が届いた受け口を返す。
+/// 受け口を本物の送信端つきで組み、1 つの cue を全員へ配って、指令が届いた受け口を返す。
 ///
 /// 中断の無効化の受け口とバルーンの寿命の受け口は、どの cue でも最初に話の始まり・落とすと話の終わりを
 /// 送るので、前者は出入り（`Enter`／`Leave`）、後者は待ち時間の指定（`BalloonTimeout`）だけを「届いた」と数える。
@@ -77,12 +78,13 @@ fn reached_by(cue: TalkCue) -> Vec<CommandConsumer> {
     let (move_tx, move_rx) = channel();
     let (zorder_tx, zorder_rx) = channel();
     let (readme_tx, readme_rx) = channel();
+    let (window_open_tx, window_open_rx) = crate::seat_cues::test_support::bound_channel();
     let (user_break_tx, user_break_rx) = channel();
     let (change_tx, change_rx) = channel();
     let (switch_tx, switch_rx) = channel();
     let (call_tx, call_rx) = channel();
-    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
+    let (install_tx, install_rx) = crate::seat_cues::test_support::bound_channel();
+    let (update_tx, update_rx) = crate::seat_cues::test_support::bound_channel();
     let (lifecycle_tx, lifecycle_rx) = channel();
     let (reload_tx, reload_rx) = channel();
     let (window_state_tx, window_state_rx) = channel();
@@ -94,6 +96,7 @@ fn reached_by(cue: TalkCue) -> Vec<CommandConsumer> {
         )),
         Box::new(ZOrderCueSink::new(zorder_tx)),
         Box::new(ReadmeCueSink::new(readme_tx)),
+        Box::new(WindowOpenCueSink::new(window_open_tx)),
         Box::new(NoUserBreakCueSink::new(user_break_tx)),
         Box::new(ChangeCueSink::new(change_tx)),
         Box::new(SwitchCueSink::new(switch_tx)),
@@ -112,6 +115,11 @@ fn reached_by(cue: TalkCue) -> Vec<CommandConsumer> {
         sink.emit(cue.clone());
     }
     drop(sinks);
+    let opens = readme_rx.try_iter().count() + window_open_rx.try_iter().count();
+    assert!(
+        opens <= 1,
+        "開く系の要求は 2 つの受け口のどちらか 1 つだけが送る"
+    );
 
     let hits = [
         (move_rx.try_iter().count() > 0, CommandConsumer::MoveSink),
@@ -119,10 +127,7 @@ fn reached_by(cue: TalkCue) -> Vec<CommandConsumer> {
             zorder_rx.try_iter().count() > 0,
             CommandConsumer::ZOrderSink,
         ),
-        (
-            readme_rx.try_iter().count() > 0,
-            CommandConsumer::ReadmeSink,
-        ),
+        (opens > 0, CommandConsumer::ReadmeSink),
         (
             user_break_rx
                 .try_iter()

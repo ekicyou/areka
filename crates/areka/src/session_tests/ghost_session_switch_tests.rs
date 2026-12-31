@@ -26,11 +26,11 @@ use crate::menu::{Frame, MenuWiring};
 use crate::runtime_tests::spine::SpineHarness;
 use crate::sample_test_support::switch_rig;
 use areka_input::user_break::UserBreakWiring;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::{RecordedCall, ScriptedShioriHandle};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use areka_session::ghost_session::{GhostBootInputs, GhostSession};
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::ghost_session::{GhostBootInputs, SeatedSession};
 use areka_session::ghost_switch_test_support::{
     CONNECT_ERR, FakeShiori, SwitchRig, standard_script,
 };
@@ -245,7 +245,7 @@ pub(super) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, Scripted
             roots: None,
         },
         helper_dir: PathBuf::from("session_tests/使わない/helper"),
-        modules: areka_session::boot_request::ModulePolicy::Load,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
     };
     (inputs, handle)
 }
@@ -271,7 +271,7 @@ fn abs(rig: &SwitchRig, folder: &str) -> String {
 
 /// セッションの知らせの受信端が生きた送出端（そのゴーストの kanade）につながっているか。
 /// 未読の通知は読み捨て、最後が `Empty` なら生きている。
-pub(super) fn notice_rx_live(session: &GhostSession) -> bool {
+pub(super) fn notice_rx_live(session: &SeatedSession) -> bool {
     loop {
         match session.notices().try_recv() {
             Ok(_) => continue,
@@ -338,7 +338,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
     let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     // 切替先の新しい単位は LogSink へ倒れた旗を持たない（倒れた理由を引き継がない）。
     let fallback = areka_session::ghost_seats_test_support::session_for_test(&rig.world)
-        .map(areka_session::ghost_session::GhostSession::logsink_fallback);
+        .map(areka_session::ghost_session::SeatedSession::logsink_fallback);
     let expected_changing = Some(vec![
         "Bのさくら".to_owned(),
         "automatic".to_owned(),

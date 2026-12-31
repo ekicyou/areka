@@ -32,7 +32,6 @@ const END: TimePoint = TimePoint::from_ticks(1_000 * 10_000);
 /// 置き場にゴースト（kanade への送出端を持つか持たないか）を据えた World。
 fn world_with_ghost(kanade: Option<Sender<KanadeMsg>>) -> World {
     let mut world = World::new();
-    areka_session::hooks::install(&mut world);
     seat_for_test(
         &mut world,
         GhostSession::for_test(
@@ -120,10 +119,8 @@ fn timeout_frame_sends_one_notice_to_the_ghost_in_the_slot() {
 /// 送れなかった理由を番号つきで警告 1 行に残す。
 #[test]
 fn notice_without_a_ghost_in_the_slot_is_not_sent_and_logged() {
-    let mut no_slot = World::new();
-    areka_session::hooks::install(&mut no_slot);
+    let no_slot = World::new();
     let mut empty_slot = World::new();
-    areka_session::hooks::install(&mut empty_slot);
     seat_slot_for_test(&mut empty_slot, None);
     let no_kanade = world_with_ghost(None);
 

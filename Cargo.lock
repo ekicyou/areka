@@ -37,6 +37,7 @@ dependencies = [
  "areka-emo-text",
  "areka-ghost",
  "areka-input",
+ "areka-interface",
  "areka-kanade",
  "areka-mcp",
  "areka-mcp-bridge",
@@ -206,6 +207,7 @@ dependencies = [
  "areka-emo-present",
  "areka-emo-text",
  "areka-ghost",
+ "areka-interface",
  "areka-kanade",
  "areka-parsers",
  "areka-placement",
@@ -218,6 +220,24 @@ dependencies = [
  "log-capture-kit",
  "tracing",
  "windows-core",
+ "wintf",
+]
+
+[[package]]
+name = "areka-interface"
+version = "0.4.3"
+dependencies = [
+ "areka-actor",
+ "areka-ghost",
+ "areka-kanade",
+ "areka-parsers",
+ "areka-placement",
+ "areka-seriko",
+ "areka-sylphya",
+ "areka-talk",
+ "bevy_ecs",
+ "dola",
+ "temp-path-kit",
  "wintf",
 ]
 
@@ -344,6 +364,7 @@ dependencies = [
  "areka-emo-present",
  "areka-emo-text",
  "areka-ghost",
+ "areka-interface",
  "areka-kanade",
  "areka-parsers",
  "areka-placement",
@@ -407,6 +428,7 @@ dependencies = [
  "areka-emo-text",
  "areka-ghost",
  "areka-input",
+ "areka-interface",
  "areka-kanade",
  "areka-parsers",
  "areka-placement",

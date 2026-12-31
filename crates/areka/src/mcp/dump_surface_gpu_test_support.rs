@@ -12,7 +12,7 @@
 //! `log_capture_kit`（`capture`・`count_levels`）を直接使う。
 
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::panic::Location;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -260,7 +260,7 @@ impl GpuRig {
                 }
             }
             let (tx, rx) = reply_channel();
-            let sent = session_for_test(&world)
+            let sent = ghost_for_test(&world)
                 .and_then(|session| session.kanade())
                 .is_some_and(|kanade| {
                     kanade

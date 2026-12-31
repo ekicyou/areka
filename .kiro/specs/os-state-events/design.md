@@ -46,7 +46,9 @@
 ### Allowed Dependencies
 
 - `os_events` → `seat_broadcast`・`system_env`（`OsNotice`・`Registration`・`NoticeOutlet`・`InstantPort`・`value/power.rs`）・`TalkClock`・`wintf` の `waking_channel`／`TickWaker`。
-- `seat_broadcast` → `other_ghost_notice`（受け手の絞り）・`ghost_swap`・`areka-kanade`・`areka-actor`。
+- `tasktray-minimize` が先に着地していれば、`os_events` → `iconify`（`on_session_connection` だけ）。
+- `seat_broadcast` → `seat_closing`・`ghost_switch`・`seat_arrival`（受け手の絞り）・`ghost_swap`・`areka-kanade`・`areka-actor`。
+- `other_ghost_notice` → `seat_broadcast`（送らない理由。逆向きには引かない）。
 - `system_env` は `os_events` を引かない。`NoticeOutlet` の実体だけを受け取る。
 - `areka-kanade` と `areka-ghost` は OS・電池・`areka-session` を知らないままにする。受け取るのは Reference の 4 つの文字列を返す関数だけ。
 - **外部のクレートもワークスペースの依存の辺も足さない**。`Cargo.lock` は変えない。
@@ -68,7 +70,7 @@
 - **席は UI スレッドの `World` にだけ在る**。知らせのスレッドは席へ直に送れない。
 - **窓の手続きの再入**: `wintf-winmsg-executor` の窓は、手続きの最中に入れ子で届いた知らせを既定の処理へ回す（`Window::new_checked_ex`）。`recv_timeout` は知らせを配らないので、待つ間に入れ子は起きず、ほかの知らせは列に残って後で届く。
 - **時計**: `dola::now()` は眠りの間は進まない。
-- **隣の設計**: `minute-hour-events`・`desktop-change-events`・`now-playing-events` は `brief.md` だけで、従う設計は無い。`system-property-values`・`key-press-event`・`shiori-capability-notify` は設計済み・未実装。
+- **隣の spec**（2026-12-30 の `main` で見直した）: `key-press-event` は着地済みで、許す名前の表 `schedule/events_allowed.rs`・`ghost_swap::is_booting`・`mark_booting_for_test` はもう在る。`system-property-values`・`shiori-capability-notify`・`property-catalog-lists`・`minute-hour-events`・`desktop-change-events`・`now-playing-events`・`tasktray-minimize` はタスク分解まで済み、未実装。`desktop-change-events` は本書の列・判定・配りの口を使う設計で、`now-playing-events` と `tasktray-minimize` とのつなぎは「相手が先に着地しているとき」に書く。
 
 ### Architecture Pattern & Boundary Map
 
@@ -155,11 +157,11 @@ crates/pilot/examples/pilot-os-events-probe/             # M1〜M10 と追加の
 | `crates/areka-session/src/lib.rs`（181） | モジュールの宣言 2 つ |
 | `crates/areka-session/src/ghost_session.rs`（763） | `register_systems` で `os_events::install`。簡易の起動（`boot_ghost` の倒れ先）に電池の関数を渡す |
 | `crates/areka-session/src/runtime_boot.rs` | `boot_runtime` が電池の関数を渡す |
-| `crates/areka-session/src/other_ghost_notice.rs`（142） | 受け手から除く条件を `unreceptive_reason` に出し、`recipients` もそれを使う。答えは変えない |
-| `crates/areka-session/src/seat_closing.rs`（637） | `app_ending` を crate の中へ公開する |
+| `crates/areka-session/src/other_ghost_notice.rs`（142） | 受け手から除く条件を `seat_broadcast` の `unreceptive_reason` へ移し、`recipients` もそれを使う。答えは変えない。`now-playing-events` が先に着地していれば、`send_get_to_all` の中身を `broadcast` に寄せる |
+| `crates/areka-interface/src/seat_closing.rs` | `app_ending` は公開されているので、直さずに使う |
 | `crates/areka-session/src/system_env/` の `notice.rs`・`port.rs`・`os/notify.rs`・`os/machine.rs`・`sampler.rs`・`value/power.rs`・`fake_test_support.rs`・`../system_env.rs` | 「向こうの設計に足すこと」のとおり |
 | `crates/tool-bindings/src/areka-session.system_env.txt` と生成物 | 登録の関数・GUID・`PBT_*`・`SPI_GETSCREENSAVETIMEOUT`・レジストリの読み |
-| `crates/areka-kanade/src/schedule/events_allowed.rs` | 末尾に 14 行（表がまだ移っていなければ先に移す） |
+| `crates/areka-kanade/src/schedule/events_allowed.rs` | 末尾に 14 行 |
 | `crates/areka-kanade/src/schedule/events_tests.rs`（762） | 許す名前の写しに 14 語 |
 | `crates/areka-kanade/src/msg.rs`（740）・`src/lib.rs` | `KanadeConfig` の欄 1 つと型の公開 |
 | `crates/areka-kanade/src/schedule/types.rs`・`mod.rs`（823）・`boot.rs`（364） | 相 `BootBattery`。`phase_label`・`is_live_phase`・`dispatch_phase`・**`awaits_reply`** にも足す |
@@ -259,6 +261,7 @@ stateDiagram-v2
 | `Deciding` | `Suspending` | `OnSysResume`（`auto`）、待たせた知らせ、`OnSysSuspend` |
 | `Deciding` | `ResumedAuto` | 出さない（二重の知らせ） |
 | `Deciding` | ほかの知らせ | 列へ入れる |
+| `Awake`（起動してから `OnSysResume` をまだ送っていない） | `ResumedByUser` | `OnSysResume`（`normal`）を 1 回、電池の見直し。眠りと自動の復帰の知らせがどちらも無くても待たない（2.10） |
 | `Awake`（`auto` を送った後） | `ResumedByUser` | `OnSysResume`（`normal`）を 1 回だけ |
 | `Awake`（復帰の知らせから 2 秒以内） | `ResumedAuto` | 出さない（登録の知らせと一斉の知らせの二重。`normal` をすぐ決めた後に来る分を、次の復帰と取り違えない） |
 | `Awake`（`normal` を送った後・眠っていない） | `ResumedByUser` | 出さない（二重の知らせ） |
@@ -346,7 +349,7 @@ pub(crate) fn broadcast(
     receipts: Option<&mut Vec<SeatReceipt>>,
 ) -> usize;
 
-/// 席へ周りの知らせを送らない理由（`None` は送ってよい）。`other_ghost_notice.rs` に置く。
+/// 席へ周りの知らせを送らない理由（`None` は送ってよい）。`other_ghost_notice` の `recipients` も使う。
 pub(crate) fn unreceptive_reason(world: &World, seat: GhostSeatId) -> Option<&'static str>;
 ```
 
@@ -355,7 +358,7 @@ pub(crate) fn unreceptive_reason(world: &World, seat: GhostSeatId) -> Option<&'s
 - 終了・切り替えの前に今の台詞の終わりを待っている席は、kanade の `drop_reason` が断り、`warn!(raise_event_not_steady)` を残す。
 - 起動の挨拶が始まってから `basewareversion` の往復が済むまでに送った分は、受信箱に残って定常に入ってから届く。`key-press-event` と同じく許す。
 - 送れなければ `warn!(seat_event_send_failed)` を残し、次の席へ進む。
-- **後の spec の使い方**: `desktop-change-events` と `now-playing-events` は、自分の変化を `SeatEvent` の列にして `broadcast` を呼ぶ。`desktop-change-events` は `OsNotice` の変種を `OsEventOutlet` の通す一覧に足し、UI スレッドの系で自分の判定へ渡す。`now-playing-events` は自分の列を持つ。復帰を待つ間に待たせるかは、それぞれが決める。
+- **後の spec の使い方**: `desktop-change-events` は、自分の変化を `SeatEvent` の列にして `broadcast` を呼ぶ。`now-playing-events` も、本 spec が先に着地していれば同じにする（向こうが先のときは「相手が先に着地しているとき」）。`desktop-change-events` は `OsNotice` の変種を `OsEventOutlet` の通す一覧に足し、UI スレッドの系で自分の判定へ渡す。`now-playing-events` は自分の列を持つ。復帰を待つ間に待たせるかは、それぞれが決める。
 
 ### 受け渡し（`os_events/outlet.rs`・`os_events.rs`）
 
@@ -556,10 +559,18 @@ fn screensaver_profile(&self) -> Result<ScreenSaverProfile, EnvError>;   // Inst
 
 | 隣 | 本 spec を先に実装するなら |
 |---|---|
-| `system-property-values` | 向こうのタスク 2.1・2.4・2.8・2.9・3.3（電源とスクリーンセーバー）・4.2（刻みの骨組み）・5.1・5.2・5.6（登録の立て直し）が要る。向こうの設計の名前と置き場で作り、向こうの `tasks.md` に済みを付ける。別の窓や刻みは作らない。推すのは向こうの実装を先に終えること |
-| `key-press-event` | `ALLOWED_EVENT_IDS` を `schedule/events_allowed.rs` へ同じ形で移し（`#[path]` の宣言と再公開・2 つの判定は残す）、`ghost_swap::is_booting` と `mark_booting_for_test` も向こうの署名のまま作る |
+| `system-property-values` | 向こうのタスクのうち、次の中身のものが要る: OS の値を返す 2 つの口と偽の OS・Windows の束縛と本物の口の骨組み・起動の途中で読み口を渡す束・値の持ち主と全部の起動の道での登録・電源とスクリーンセーバーの読み・5 秒の刻みの骨組み・知らせの渡し先と、モニターとセッションの知らせ・知らせの窓の骨組み・知らせの登録の立て直し。向こうの設計の名前と置き場で作り、向こうの `tasks.md` に済みを付ける。別の窓や刻みは作らない。推すのは向こうの実装を先に終えること |
 | `shiori-capability-notify` | `BootBattery` を `BootInit` の次に置く。`capability` を後から入れる側が、呼ぶ場所を移す |
 | `property-catalog-lists` | `BootHooks` を先に作った側の形に、欄を 1 つ足すだけにする |
+
+### 相手が先に着地しているとき
+
+どちらも後に着地した側がつなぐ。相手がまだ `main` に無ければ、ここでは何も足さず、向こうがつなぐ。
+
+| 相手 | 本 spec が足すこと |
+|---|---|
+| `tasktray-minimize` | 系の手順 ⑷ で、1 つの変化を `broadcast` へ渡した直後に、先頭のイベントが `OnSessionDisconnect` なら `areka_session::iconify::on_session_connection(world, false)`、`OnSessionReconnect` なら `true` を呼ぶ。OS の知らせに直につながないので、同じ知らせの繰り返しでは呼ばれず、復帰を待つ間は `OnSysResume` の後になる。終わりの途中も手順 ⑴ で呼ばれない |
+| `now-playing-events` | `other_ghost_notice::send_get_to_all` の中身を `broadcast`（GET のイベント 1 つ・受け取りなし）に寄せる。名前と引数は変えないので、呼び手（Windows の通知と再生中の曲）は変わらない。起動の途中の席は、kanade の `drop_reason` でなく送る側が除く。Reference を記録に出さない決まりは守る。記録の名前は `broadcast` のもの（`seat_event_sent`・`seat_event_skipped`・`seat_event_send_failed`）に替わる |
 
 ## Error Handling
 
@@ -631,24 +642,24 @@ fn screensaver_profile(&self) -> Result<ScreenSaverProfile, EnvError>;   // Inst
 
 ## 文書
 
-- **始めるとき**: `git show origin/main:` で 4 つの隣の設計と実装の有無を見直す。`doc/ukadoc-coverage/ledger/shiori.toml` の 14 行の `owner` を本 spec にする。
+- **始めるとき**: `git show origin/main:` で、「隣の spec」に挙げた全部の設計と実装の有無を見直す。`doc/ukadoc-coverage/ledger/shiori.toml` の 14 行の `owner` を本 spec にする。
 - **終わるとき**: 14 行に状態と根拠を書く。許す名前の 14 行の URL は `// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#<名前>:1` の形にする。`briefing.md` と `briefing-shiori.md` の件数を数え直し、`ukadoc-survey` の `report` → `report-summary` → `check` の順に走らせ、`cargo test -p ukadoc-survey` を通す。
 - **§8 に書くこと**: 送る細かさ・`Low` と `Critical` をたびに送ること・順・電池なしの値・`normal`／`auto` の決め方と 2 回目・スリープの直前の 1 秒・スクリーンセーバーの名前の形と最大 6 秒の遅れ・切り替えの順・ロック中の再生・隠れているゴースト・`backup` を使わないこと・33% と 5% ちょうどの扱い・起動の途中の知らせが後から届きうる 2 つの短い間・予告なしに眠った後（電池切れなど）は、利用者が起こしてもたいてい `auto` になること。測った値か未確認かを添え、SSP と違う所はその違いも書く。
 
-## 作る順とタスクの見込み
+## 作る順
 
-1. 始める手順と先進坑（1）
-2. M1〜M10・A1〜A4 を測り、要件と設計を直す（1）
-3. 許す名前 14 行（1）・配りの口（1）
-4. 電池の判定（1）・モニターとセッションとスクリーンセーバーの判定（1）
-5. 向こうの窓へ足す登録・腕・出口（1）・`OsTracker`（1）・UI スレッドの系（1）・スクリーンセーバーの刻みと読み（1）
-6. kanade の相（1）・`BootHooks` と 2 つの起動の道（1）
+1. 始める手順と先進坑
+2. M1〜M10・A1〜A4 を測り、要件と設計を直す
+3. 許す名前 14 行・配りの口
+4. 電池の判定・モニターとセッションとスクリーンセーバーの判定
+5. 向こうの窓へ足す登録・腕・出口・`OsTracker`・UI スレッドの系・スクリーンセーバーの刻みと読み
+6. kanade の相・`BootHooks` と 2 つの起動の道
 7. **ここで止まる**: M5〜M7 が測れて仮の答えのとおりなら進む。そうでなければ開発者の決めを待つ
-8. `SleepGate`（1）・登録と判定へのつなぎ（1）・スリープの待ち（1）
-9. 席の場面の通し（1）・終了と起動の並びの通し（1）
-10. 実機の確かめ（1）・台帳と §8（1）
+8. `SleepGate`・登録と判定へのつなぎ・スリープの待ち
+9. 席の場面の通し・終了と起動の並びの通し
+10. 実機の確かめ・台帳と §8
 
-合計 **19**。20 を超えたらスクリーンセーバー（5 の 1 つと判定の一部）を切り出す。3 の 2 つ、4 の 2 つ、6 は並べて進められる。
+3 の 2 つ、4 の 2 つ、6 は並べて進められる。
 
 ## 設計の話し合いで決めたこと
 

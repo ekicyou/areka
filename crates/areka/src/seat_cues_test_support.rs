@@ -1,32 +1,71 @@
-//! 2 体の World の席ごとに、台本のインストール・更新の要求の偽の受け端を据えるテストの支え。
+//! 台本のインストール・更新の要求の送り口を、起動せずに用意するテストの支え。
 
-use wintf::ecs::world::WakingSender;
+use std::fmt::Debug;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
-use areka_placement::seat::{GhostSeatId, put_in_seat_map};
+use areka_ghost::sink::BootKey;
+use areka_interface::layer_notice::{LayerNotice, tell};
+use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
 
-use super::SeatCueInbox;
+use super::{BootInbox, BootSender, SharedBoots, open, register};
 use crate::install::RawInstallRequest;
 use crate::update::RawUpdateRequest;
 
-/// 席に受け端を据え、その席の台本の受け口と同じ送り口（インストール・更新）を返す。
+/// 起動が振る鍵と重ならない鍵。
+fn fake_boot() -> BootKey {
+    static NEXT: AtomicU64 = AtomicU64::new(1 << 32);
+    BootKey(NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+fn sender<T: Debug + 'static>(world: &mut World, boot: BootKey) -> BootSender<T> {
+    let mut tx = match world.get_non_send::<BootInbox<T>>() {
+        Some(inbox) => inbox.tx.clone(),
+        None => open(world),
+    };
+    tx.bind_boot(boot);
+    tx
+}
+
+/// 席に新しい起動の鍵を当て、その席の台本の受け口と同じ送り口（インストール・更新）を返す。
 pub(crate) fn put_fake_cues_for_test(
     world: &mut World,
     seat: GhostSeatId,
-) -> (
-    WakingSender<RawInstallRequest>,
-    WakingSender<RawUpdateRequest>,
-) {
-    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
-    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
-    put_in_seat_map(
+) -> (BootSender<RawInstallRequest>, BootSender<RawUpdateRequest>) {
+    register(world);
+    let boot = fake_boot();
+    let senders = (sender(world, boot), sender(world, boot));
+    tell(
         world,
-        seat,
-        SeatCueInbox {
-            install_tx: install_tx.clone(),
-            install_rx,
-            update_rx,
+        LayerNotice::SeatBound {
+            seat,
+            boot: Some(boot),
         },
     );
-    (install_tx, update_tx)
+    senders
+}
+
+/// 受け口だけを試すときの、鍵の付いた送り口と受信端。
+pub(crate) fn bound_channel<T: Debug>() -> (BootSender<T>, BoundReceiver<T>) {
+    let (tx, rx) = wintf::ecs::world::waking_channel();
+    let tx = BootSender {
+        tx,
+        boots: SharedBoots::default(),
+        boot: Some(fake_boot()),
+    };
+    (tx, BoundReceiver(rx))
+}
+
+/// 要求だけを読む受信端。
+pub(crate) struct BoundReceiver<T>(Receiver<(BootKey, T)>);
+
+impl<T> BoundReceiver<T> {
+    pub(crate) fn try_iter(&self) -> impl Iterator<Item = T> + '_ {
+        self.0.try_iter().map(|(_, request)| request)
+    }
+
+    pub(crate) fn try_recv(&self) -> Result<T, TryRecvError> {
+        self.0.try_recv().map(|(_, request)| request)
+    }
 }

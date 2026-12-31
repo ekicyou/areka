@@ -1,3 +1,4 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -21,7 +22,8 @@ use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_switch::GhostSpec;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, boot_context, standard_script};
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
 
 struct Seat {
     id: GhostSeatId,
@@ -322,7 +324,7 @@ fn a_dropped_gap_without_a_session_is_a_stopped_caller() {
     let caller = rig.caller();
     let (gap, _) = gap(Gap::Overtaken);
     rig.plant(gap, SwitchCopy::None);
-    let session = rig.world.non_send_mut::<GhostSeats>().take(caller);
+    let session = take_seat_session_for_test(&mut rig.world, caller);
     assert!(session.is_some());
 
     let (got, _) = rig.advance();
@@ -403,7 +405,7 @@ fn on_ghost_called(rig: &SwitchRig, folder: &str) -> Vec<Vec<String>> {
 }
 
 fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
-    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();

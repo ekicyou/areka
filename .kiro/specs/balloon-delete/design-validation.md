@@ -14,6 +14,8 @@
 
 ### 1. `network-update-canon-order` の後では、更新の途中でも削除が始まりうる
 
+> 今の形: `update_yield` は、印 `BUSY_UPDATE_RUNNING` と `areka-session` の `ghost_switch::yield_auto_update` に分かれた。中身は `design.md` が正本。
+
 - **問題**: `claim` の手順 5 は、`update_yield` が在ればそれだけを見る（`design.md`「`claim`」）。相手の設計が `update_yield`（`yield_to`）の答えを決めているのは、段が `AutoProbing` のときと `Idle` のときだけで、手で頼んだ更新がゴーストの答えを待つ段 `AwaitingExec` の答えは書かれていない（`network-update-canon-order/design.md:702`）。`AwaitingExec` と `Running` を断るのは、別の口 `update_refuses_switch` の役目である（同 `:701`）。切り替えの入口は 2 つを順に呼ぶ。
 - **影響**: `AwaitingExec` で `update_yield` が真を返す実装になると、削除が始まった後に更新が `Running` へ進む（同 `:293`）。受け付けの判定 `update::judge` はもう通り過ぎているので、足した断りは効かない。`\![updateother,…]` は使っていないバルーンも更新するので、ごみ箱へ移している途中のフォルダへ、更新がファイルを書きうる。要件 5.1・5.2 に反する。
 - **直し方**:

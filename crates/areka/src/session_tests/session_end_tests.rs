@@ -18,17 +18,18 @@ use wintf::AppExit;
 
 use super::levels_of;
 use crate::sample_test_support::switch_rig;
+use crate::session_end_body::on_os_session_end;
 use crate::{after_run, finish_after_run};
-use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_config::{BootContext, CurrentGhost};
-use areka_session::boot_resolve::{
-    BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, seed_session_mark,
+use areka_interface::boot_context::BootContext;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_current::{
+    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
 };
+use areka_session::boot_resolve::{read_session_mark, seed_session_mark};
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
-use areka_session::session_end::test_support::{fault, on_close_ref0};
-use areka_session::session_end::{SessionEnded, end_session_within, on_os_session_end};
+use areka_session::session_end::SessionEnded;
+use areka_session::session_end::test_support::{end_session, fault, on_close_ref0};
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
 /// 戻りの送出端から運行の通知を席の受信端へ積める。
@@ -40,10 +41,11 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let (tx, rx) = mpsc::channel();
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
-        roots_origin: areka_session::roots::RootsOrigin::EnvVar,
+        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: false,
+        modules: areka_interface::boot_context::ModulePolicy::Load,
         startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost_dir.clone(),
@@ -91,8 +93,7 @@ fn session_end_takes_ghost_down_with_system_close_and_clears_mark() {
     seed_session_mark(&app, "A").expect("印を書く");
     let steady = rig.wait_steady();
 
-    let ((), first_events) =
-        capture(|| end_session_within(&mut rig.world, Duration::from_secs(60)));
+    let ((), first_events) = capture(|| end_session(&mut rig.world, Duration::from_secs(60)));
     let calls_after_first = rig.calls("A").last().cloned().unwrap_or_default();
     let observed = (
         steady,

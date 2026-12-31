@@ -13,7 +13,6 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::world::tick_waker::testing;
 
-use super::super::board::Turn;
 use super::super::director::tests::{clock, on_with, shown, tick};
 use super::super::enter_tests::{board, boot_extra, named, until_idle};
 use super::super::gate::tests::{admit_at, some, start};
@@ -31,6 +30,7 @@ use crate::ghost_switch::{
 };
 use crate::ghost_switch_test_support::SwitchRig;
 use crate::seat_closing::stop_tests::finish;
+use areka_interface::swap_board::board::Turn;
 
 /// A・`extra` を起こし、A を表示中にして交代モードに入れる。C は目録に在る。
 fn swapping<const N: usize>(extra: [&str; N]) -> (SwitchRig, GhostSeatId, [GhostSeatId; N]) {

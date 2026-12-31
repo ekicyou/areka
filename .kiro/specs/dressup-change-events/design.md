@@ -101,7 +101,7 @@ graph LR
 | D4 列 | 1 件ずつ往復する。残りは状態に列として持つ | 途中の期限切れで残りを送らずに済む。1 つの一括に並べると、応答しない SHIORI へ最大 98 件を順に待つ |
 | D5 ゴーストの読み直し | 着せ替えを戻した直後に、UI が `SendList` の合図を送る | 戻す合図は先に seriko の受信箱へ入っているので、一覧は必ず戻した後の値になる |
 | D6 許す名前の表 | `events_allowed.rs` に 2 行。先に実装するなら同じ形で移す | `key-press-event` の設計に従う |
-| D7 隠れた席 | `events_withheld` を通さない | この門は、画面の操作を隠れた席へ送らないためのもの。交代モードで門が持っている台本は、kanade から見れば「流れている」ので、組はその終わりまで待つ |
+| D7 隠れた席 | `withholds_events`（`areka-interface` の `swap_board`）を通さない | この門は、画面の操作を隠れた席へ送らないためのもの。交代モードで門が持っている台本は、kanade から見れば「流れている」ので、組はその終わりまで待つ |
 | D8 `OnTranslate` の Reference3 | 特別に扱わない | 項目の区切りも欄の区切りもバイト値 1 になるが、1 項目はいつも 6 欄なので、6 つずつ数えれば戻せる。SSP の形は未確認 |
 | D9 名前と置き場 | 下の File Structure Plan のとおり | — |
 
@@ -263,7 +263,7 @@ crates/areka/src/runtime_tests/
 | `areka-ghost/src/runtime_gate.rs`（75）・`runtime.rs`（891） | `BootShell` に欄 `dress` を足し、`boot_wired` が `KanadeConfig` へ移す |
 | `session/shell_memory.rs`（60）・`runtime_boot.rs`（238） | `BootShell` の新しい欄。`boot_runtime` が `sources.surface` から `DressSource` を作って入れる |
 | `session/shell_balloon_switch.rs`（483） | シェルのとき、切れ目を頼む直前に `HoldBegan` |
-| `session/reload.rs`（847） | `start_shiori` で `HoldBegan`。上の表の終わり方で `HoldEnded` |
+| `session/reload.rs`（789） | `start_shiori` で `HoldBegan`。上の表の終わり方で `HoldEnded` |
 | `runtime/frame/switch.rs`（937） | `finish_shell` の `reload_skin_applied` の前に `SendList`。`run_switch_phase` の終わりの腕に、シェルのとき `HoldEnded` |
 | `runtime/frame/attach.rs`（577） | `replay` の後、控えが在ったとき（ゴーストの読み直し）だけ `SendList` |
 | `runtime/shell_carry.rs`（441） | `emit_binds` の命令名を `BIND_NOEVENT_COMMAND` に替え、説明を合わせる |

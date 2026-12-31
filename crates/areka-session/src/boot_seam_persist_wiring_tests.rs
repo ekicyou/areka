@@ -78,7 +78,7 @@ fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
 /// 戻し）はシェル（Ghost）を書く。どの経路も App の範囲（最後のゴースト・印）は書かない（名簿が書く）。
 #[test]
 fn last_used_is_deferred_only_for_the_switch_route() {
-    use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+    use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
     let run = |route: GhostRoute| {
         let shared: Arc<dyn StoreBackend> = MemBackend::new();
         let roots = ScopeRoots {

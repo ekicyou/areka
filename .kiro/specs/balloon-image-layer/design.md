@@ -146,7 +146,7 @@ graph TB
 | 12 | 窓の子の並び | 場所が窓の子に持つ面を手前と奥に分けて数える関数を 1 つ置き、並びの式はそれを足すだけにする | `balloon-markers`・`balloon-element-order` の式のどちらにも同じ形で入る |
 | 13 | `actor_present.rs` の切り出し | しない（+8 行の見込み）。着手時に 985 行を超えていたら、`arrange_lines` を `actor_arrange.rs` へ移す | 移し先は `text-typesetting` の設計が決めた名前。先に移っていれば何もしない |
 | 14 | `ImageSeam`・`FixedOverlaySeam` | 2 つとも消す | 使わない型の説明が、別の置き場所を約束したまま残る |
-| 15 | 2 本に分けるか | 分けない（要件の議題 13）。タスクを「画像を手に入れる所」→「置いて描く所」の順に並べる | タスクは 30 件。`research.md` §13 |
+| 15 | 2 本に分けるか | 分けない（要件の議題 13）。タスクを「画像を手に入れる所」→「置いて描く所」の順に並べる | 前半は、後半を待たずに文中の画像だけで確かめ終えられる。`research.md` §13 |
 
 ### 文字の下の画像の重ね方
 まとめの中では画像どうしを `SOURCE_OVER` で重ね、まとめ全体を `SOURCE_ATOP` でバルーンの絵へ重ねる。バルーンの絵の色と不透明度を `Cb`・`αb`、画像を順に 1・2 とすると、答えの色は `Cb(1−α1)(1−α2) + αb(C1(1−α2) + C2)`、不透明度は `αb` になる（色は乗算済み）。画像を 1 枚ずつ `SOURCE_ATOP` で重ねたときと同じ式である。
@@ -209,7 +209,10 @@ graph TB
 | `emo-text-color-glyph-reuse` | `actor_present.rs`（+8）・`marker_surface.rs`（`ArrowPictures`）・`actor.rs` | 絵の置き場 `PictureStore` は字と矢印の物なので使わない。座標の画像は段の一覧に持つ | 同じ |
 | `balloon-delete`・`zorder-front-back` | 重なりなし（`areka/balloon_delete`・`areka-placement` を触る。emo-text・台本の読み・`dump_balloon` に触らない） | — | — |
 | `parallel-visual-script`（着地済み・`9f4e417`） | 流れで当てる命令の網羅の `match`（`areka-sakura/src/parallel.rs` の `read_in_flow`・`tag_name`）・`compile.rs`（848 行）・`state*.rs` | パラレルの流れの中では、文字・`\_l`・`\f` と同じに `PlacedImage` を読み捨てて記録する（`false`・綴りは `\_b`）。`doc/parallel-script.md` の「読み捨てるタグ」に 1 つ足す | — |
-| `click-wait-tag` | 矢印の `present_markers` を `actor_marker.rs` へ移す・待ちの印の面・`EmptyPages` | 待ちの印の面を `front` に数える。画像の足された所で `EmptyPages::text_added` を通し、`page_cleared`・`head_cleared` へ渡す `had_text` を `has_content` で求める | 相手が同じ 2 つを入れる |
+| `click-wait-tag` | 矢印の `present_markers` を `actor_marker.rs` へ移す・待ちの印の面・`EmptyPages` | 待ちの印の面を `front` に数える。画像の足された所で `EmptyPages::text_added` を通し、`page_cleared`・`head_cleared` へ渡す `had_text` を `has_content` で求める。台詞の途中の全消去の合図 `ClearPage` でも、全部の場所の画像を文字と一緒に消す。`dump_balloon` の待ちの印の層は、文字の上の画像の手前に置く | 相手が同じ 4 つを入れる |
+| `sakura-embed-directive` | `\![embed]` の続きの始まり（`Playback::start_main`）と、画像の支度の待ち（`CueSink::prepare`・`is_ready`）・`actor.rs` の切り出し | 続きをすぐ始める道でも、`start_main` で支度を頼む。`is_ready` が偽なら、起点を押さず `advance_to_last_tick` も呼ばずに、ふつうの開始と同じ道で次の刻みへ回し、読み終えた後の最初の刻みで始める（5.5）。`actor_slot.rs` が在れば、`TextSlotBinding::picture` はそこに足す | 相手が、続きをすぐ始める前に `is_ready` を見る。文中の画像でも同じ（PR の本文で相手へ渡す） |
+| `text-reveal-keyframe` | `state_reveal_fade.rs` の `finish_fades`・`lookahead.rs`・`actor.rs` | 座標の画像には、作者の決めた動きを当てない。フェードだけを使う（7.3） | 相手が同じ事を確かめる |
+| `talk-fast-forward` | 速く進めた時の `TextMsg::Advanced` → `finish_fades` | `finish_fades` が画像も「いきなり」にするので、足す物は無い。速く進めた時に画像も出し切ることを確かめる | 同じ |
 | `talk-flow-tags` | `\_s` の組・`compile.rs` | 座標の画像の合図も、文中の画像と同じに組の全員へ置き、7.12 のテストを足す | `\_s` は今のコードでは効かないので、相手が腕と 7.12 のテストを足す（PR の本文で `talk-flow-tags` へ渡す） |
 | `range-choice-tag`・`balloon-break-position`・`script-impact-tiers` | 命令の網羅の `match` | `PlacedImage` は字に数えない（`fills_range` は偽・`glyphs_of` は 0 字・鍵は `_b`） | 相手の `match` でコンパイルが止まる |
 
@@ -384,7 +387,7 @@ flowchart TD
 | 5.2 | 透過 | InlineImageLoad | 上流の `InlineImageAlpha` | |
 | 5.3 | 切り抜きと拡大縮小 | InlineImageTag | `crop`・`placed_size` | |
 | 5.4 | 上限と合計 | InlineImageLoad | 同じ運搬名なので 1 つの合計 | |
-| 5.5 | 始まりだけ待つ | InlineImageLoad | 上流の `is_ready` | |
+| 5.5 | 始まりだけ待つ | InlineImageLoad | 上流の `is_ready`。`\![embed]` の続きは「ほかの設計との合わせ方」 | |
 | 6.1 | 番号 | PeResources, IconPixels | `IconRef::Index` | 判定の順 |
 | 6.2 | リソース ID | PeResources | `IconRef::Id` | 判定の順 |
 | 6.3 | 両方で使える | ResourceLoad | 束へ同じ `InlineImage` | |
@@ -418,7 +421,7 @@ flowchart TD
 | 8.4 | 知らないオプション | compile | `inline_image_option_ignored` | |
 | 8.5 | 1 度・256 文字 | InlineImageLoad | `log_head` | |
 | 8.6 | 文中のリソース | ResourceLoad | 上流 9.1 の道 | |
-| 9.1 | 知らないタグと言わない | ImageForm | `UnknownTag` の印を付けない | |
+| 9.1 | 知らないタグと言わない | ImageForm | `UnknownTag` の印を付けない。パラレルの流れの中は、読み捨ての 1 件だけを答える | |
 | 9.2 | 読めない引数 | StrictPoints | `InlineImageUnreadable` | |
 | 9.3 | 無視した | StrictPoints | `InlineImageIgnored` | |
 | 9.4 | ファイルを見ない | StrictPoints | 引数だけを読む | |
@@ -799,8 +802,8 @@ impl TextSlotView {
 
 | # | 測ること | 仮の答え | 外れたら直す所 |
 |---|---|---|---|
-| T1 | `emo-surface` の 2 番目の子に `SOURCE_ATOP` のまとめを置いたとき、絵の面が 1 枚のままで、α が 0・127・128・255 の所の値が変わらないか（WARP と実の GPU）。バルーンの絵のまとめが既に別の面に上がっている所へ画像が現れたときの、最初のフレームも見る | 変わらない | 文字の下の画像も窓の子の面にする。`UnderLayer::OnPicture` を、バルーンの絵の形で切り抜く面へ替える。`areka-emo-present` に絵の計画をもう 1 組写す口が要り、**タスクが 2 件ほど増える**。半透明の所では 3.3 を満たせず、要件の見直しが要る |
-| T2 | 送りとフェードの間の、バルーンの絵の描き直しの時間 | 1 フレームの予算に収まる | `PlacedLayer` だけ。まとめに矩形の切り抜きを付け、描き直す範囲を画像の範囲へ狭める |
+| T1 | `emo-surface` の 2 番目の子に `SOURCE_ATOP` のまとめを置いたとき、絵の面が 1 枚のままで、α が 0・127・128・255 の所の値が変わらないか（WARP と実の GPU）。バルーンの絵のまとめが既に別の面に上がっている所へ画像が現れたときの、最初のフレームも見る | 変わらない | 文字の下の画像も窓の子の面にする。`UnderLayer::OnPicture` を、バルーンの絵の形で切り抜く面へ替える。`areka-emo-present` に絵の計画をもう 1 組写す口が要る。半透明の所では 3.3 を満たせず、要件の見直しが要る |
+| T2 | 送りとフェードの間の、バルーンの絵の描き直しの時間 | 1 フレームの全部が予算（画面の更新が 60 Hz のときの 16.7 ミリ秒）に収まる | `PlacedLayer` だけ。まとめに矩形の切り抜きを付け、描き直す範囲を画像の範囲へ狭める |
 | T3 | `C:\Windows\System32\shell32.dll` に組が無く、`SystemResources\shell32.dll.mun` が同じ読み手で読め、番号と ID が OS の答え（`ExtractIconExW`・`FindResourceW`）と合うか | 合う | 場所の規則は `mun_path` だけ。形式が違えば、`PeResources` の内側を `LoadLibraryExW`（データとして開く）に替える。口 `load_icon` は変わらない |
 | T4 | 組の並び順が OS の番号と合うか（`areka.exe` と、名前つきの組を持つ exe） | 合う | `PeResources` の番号の数え方 |
 | T5 | 32 ビットで α が全部 0 の絵を、OS が抜き型で描くか | 描く | `dib.rs` の 1 つの条件 |
@@ -899,3 +902,5 @@ SSP の測りで骨組みが変わる値は無い。
 5. **`ImageSeam`・`FixedOverlaySeam`**: 消す。上流の設計の「座標の形のために残す」とは食い違うので、PR の本文で次の棚卸へ渡す。
 6. **読めない引数の文面**: 文中の画像に限らない文に替える。
 7. **`\_s` の組**: 全員のバルーンに置く（要件 7.12）。
+
+2026-12-30 に、親セッションが次の 4 件を推奨案で確定した。`\![embed]` の続きの画像は、読み終えるまで次の刻みへ回す（要件 5.5）。要件 9.1 に、パラレルの流れの中で読み捨てる場合の例外を書く。T2 の予算は 16.7 ミリ秒とする。「ほかの設計との合わせ方」に、`sakura-embed-directive`・`text-reveal-keyframe`・`talk-fast-forward` の行と、`click-wait-tag` の `ClearPage`・待ちの印の層を足す。

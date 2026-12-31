@@ -12,9 +12,10 @@ use bevy_ecs::world::World;
 
 use crate::ghost_call_progress::CallRx;
 use crate::ghost_session::ghost_seats::UnseatingGhost;
-use crate::ghost_switch::{ChangeRx, SwitchInFlight, SwitchStage, WelcomeAttempt, wire_change_rx};
-use crate::reload::{ReloadInFlight, ReloadStage};
+use crate::ghost_switch::{ChangeRx, wire_change_rx};
 use crate::shell_balloon_switch::{SwitchRx, wire_switch_rx};
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadStage};
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
 
 /// 起動は席を据えるより先に走るので、起動で作った受信端は席を据えるまでここで預かる。
 struct PendingSwitchLines {
