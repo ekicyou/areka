@@ -20,6 +20,7 @@ use ::symphonia::core::units::{Duration, TimeBase, Timestamp};
 use ::symphonia::default::{get_codecs, get_probe};
 
 use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo, check_format};
+use crate::types::Tags;
 
 /// 長さの分からない wav では、symphonia がシークの先のバイトの位置を検査せずに掛け算する。
 const MAX_SEEK_FRAME: u64 = 1 << 40;
@@ -164,6 +165,11 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         used: 0,
         ended: false,
     }))
+}
+
+/// 曲のタグ。鳴らせない形式は断る。
+pub(super) fn read_tags(file: File) -> Result<Tags, OpenError> {
+    open(file).map(|_| Tags::default())
 }
 
 /// 鳴らす音声のトラック。

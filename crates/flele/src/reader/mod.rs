@@ -8,26 +8,37 @@ mod tests;
 #[cfg(feature = "wma")]
 mod wma;
 
+use std::any::Any;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 #[cfg(any(feature = "symphonia", feature = "wma"))]
 use std::ops::RangeInclusive;
 use std::path::Path;
 
-use crate::types::FailureKind;
+use crate::types::{FailureKind, Tags};
 
-/// 頭まで戻したファイルから読み手を作る関数。
-type OpenReader = fn(File) -> Result<Box<dyn Reader>, OpenError>;
+/// 形式ごとの入り口。どちらも、頭まで戻したファイルを受け取る。
+#[derive(Clone, Copy)]
+struct Format {
+    open: fn(File) -> Result<Box<dyn Reader>, OpenError>,
+    read_tags: fn(File) -> Result<Tags, OpenError>,
+}
 
 #[cfg(feature = "symphonia")]
-const SYMPHONIA: Option<OpenReader> = Some(symphonia::open);
+const SYMPHONIA: Option<Format> = Some(Format {
+    open: symphonia::open,
+    read_tags: symphonia::read_tags,
+});
 #[cfg(not(feature = "symphonia"))]
-const SYMPHONIA: Option<OpenReader> = None;
+const SYMPHONIA: Option<Format> = None;
 
 #[cfg(feature = "wma")]
-const WMA: Option<OpenReader> = Some(wma::open);
+const WMA: Option<Format> = Some(Format {
+    open: wma::open,
+    read_tags: |_| Ok(Tags::default()),
+});
 #[cfg(not(feature = "wma"))]
-const WMA: Option<OpenReader> = None;
+const WMA: Option<Format> = None;
 
 #[cfg(any(feature = "symphonia", feature = "wma"))]
 const MAX_CHANNELS: usize = 8;
@@ -80,10 +91,13 @@ pub(crate) struct LoopTags {
 pub(crate) struct ReadError(pub String);
 
 /// 開くときの失敗。
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
-pub(crate) struct OpenError {
+pub struct OpenError {
+    /// 失敗の種類。
     pub kind: FailureKind,
+    /// 説明の文。
     pub message: String,
 }
 
@@ -105,22 +119,37 @@ impl OpenError {
 
 /// ファイルを開き、頭の並びで形式を見分けて、その形式の読み手を返す。
 pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
-    let (file, open_reader) = find_format(path)?;
-    open_reader(file)
+    let (file, format) = find_format(path)?;
+    (format.open)(file)
 }
 
-/// ファイルを開いて形式を見分け、頭まで戻したファイルと、その形式の開き手を返す。
-fn find_format(path: &Path) -> Result<(File, OpenReader), OpenError> {
+/// ファイルを開き、頭の並びで形式を見分けて、曲のタグを読む。鳴らせないファイルは断る。
+pub(crate) fn read_tags(path: &Path) -> Result<Tags, OpenError> {
+    let (file, format) = find_format(path)?;
+    (format.read_tags)(file)
+}
+
+/// `catch_unwind` が受け止めた panic の理由。
+pub(crate) fn panic_reason(payload: &(dyn Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("unknown panic")
+}
+
+/// ファイルを開いて形式を見分け、頭まで戻したファイルと、その形式の入り口を返す。
+fn find_format(path: &Path) -> Result<(File, Format), OpenError> {
     let mut file = File::open(path).map_err(OpenError::io)?;
     let head = format_head(&mut file).map_err(OpenError::io)?;
     file.rewind().map_err(OpenError::io)?;
 
-    let (feature, open_reader) =
+    let (feature, format) =
         detect(&head).ok_or_else(|| OpenError::unsupported("unknown file header"))?;
-    let open_reader = open_reader.ok_or_else(|| {
+    let format = format.ok_or_else(|| {
         OpenError::unsupported(format_args!("the feature `{feature}` is disabled"))
     })?;
-    Ok((file, open_reader))
+    Ok((file, format))
 }
 
 /// 形式を見分ける並び。ID3v2 のタグの後ろが ADTS のときだけ、タグを飛ばした先を返す。
@@ -168,8 +197,8 @@ fn check_format(sample_rate: u32, channels: usize) -> Result<(), OpenError> {
     Ok(())
 }
 
-/// 頭の並びから、読む機能の名前と、それが入っていれば開き手を返す。
-fn detect(head: &[u8]) -> Option<(&'static str, Option<OpenReader>)> {
+/// 頭の並びから、読む機能の名前と、それが入っていれば入り口を返す。
+fn detect(head: &[u8]) -> Option<(&'static str, Option<Format>)> {
     let symphonia = |feature, enabled: bool| Some((feature, SYMPHONIA.filter(|_| enabled)));
     if head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE") {
         symphonia("wav", cfg!(feature = "wav"))
