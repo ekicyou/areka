@@ -9,7 +9,7 @@ use nicxlive_sys::{
 };
 
 use crate::error::{Error, Result, check, read_text};
-use crate::gate::enter;
+use crate::gate::{Call, enter};
 
 /// パラメータの表の 1 行。
 #[derive(Clone, PartialEq, Debug)]
@@ -147,9 +147,10 @@ impl<'a> PuppetRef<'a> {
     /// # Errors
     ///
     /// [`Error::InvalidArgument`] for a key of another puppet (see [`ParamKey`]), and [`Error::Reentrant`] inside
-    /// a host callback or a command window. [`Error::Native`] or [`Error::Exception`] when nicxlive fails.
+    /// a host callback or a command window. [`Error::Poisoned`] after a failure that leaves the renderer unusable.
+    /// [`Error::Native`] or [`Error::Exception`] when nicxlive fails.
     pub fn value(&self, key: ParamKey) -> Result<ParamState> {
-        let _call = enter("PuppetRef::value")?;
+        let _call = self.0.enter("PuppetRef::value")?;
         self.0.axes(key)?;
         let mut state = NicxParamValue {
             value: [0.0; 2],
@@ -187,7 +188,8 @@ impl<'a> PuppetRef<'a> {
 /// it back as it is, and deforms the puppet as at the nearest end of the range.
 ///
 /// Every update gives [`Error::InvalidArgument`] for NaN and infinity, and [`Error::Reentrant`] inside a host
-/// callback or a command window. An update that gives an error changes nothing.
+/// callback or a command window. After a failure that leaves the renderer unusable, it gives [`Error::Poisoned`].
+/// An update that gives an error changes nothing.
 ///
 /// It stays on the thread of its renderer:
 ///
@@ -234,7 +236,7 @@ impl PuppetMut<'_> {
     ///
     /// The errors of [`set`](Self::set).
     pub fn set_x(&mut self, key: ParamKey, x: f32) -> Result<()> {
-        let _call = enter("PuppetMut::set_x")?;
+        let _call = self.0.enter("PuppetMut::set_x")?;
         self.0.axes(key)?;
         self.0.write(key, NICX_AXIS_X, [x, 0.0])
     }
@@ -247,7 +249,7 @@ impl PuppetMut<'_> {
     ///
     /// The errors of [`set`](Self::set): a parameter with one axis does not fit.
     pub fn set_y(&mut self, key: ParamKey, y: f32) -> Result<()> {
-        let _call = enter("PuppetMut::set_y")?;
+        let _call = self.0.enter("PuppetMut::set_y")?;
         if self.0.axes(key)? != ParamAxes::Two {
             return Err(UNFIT_AXES);
         }
@@ -273,7 +275,7 @@ impl PuppetMut<'_> {
     ///
     /// Only those of every update (see [`PuppetMut`]).
     pub fn set_scale(&mut self, sx: f32, sy: f32) -> Result<()> {
-        let _call = enter("PuppetMut::set_scale")?;
+        let _call = self.0.enter("PuppetMut::set_scale")?;
         self.0.scale = Some(finite([sx, sy])?);
         Ok(())
     }
@@ -286,7 +288,7 @@ impl PuppetMut<'_> {
     ///
     /// Only those of every update (see [`PuppetMut`]).
     pub fn set_translation(&mut self, tx: f32, ty: f32) -> Result<()> {
-        let _call = enter("PuppetMut::set_translation")?;
+        let _call = self.0.enter("PuppetMut::set_translation")?;
         self.0.translation = Some(finite([tx, ty])?);
         Ok(())
     }
@@ -320,6 +322,8 @@ pub(crate) struct Puppet {
     pub(crate) scale: Option<[f32; 2]>,
     /// The translation for the next tick, kept for the same reason.
     pub(crate) translation: Option<[f32; 2]>,
+    /// Set with the mark of the renderer: nicxlive must not get another call for this puppet but the clean-up.
+    pub(crate) poisoned: bool,
 }
 
 impl Puppet {
@@ -335,6 +339,7 @@ impl Puppet {
             parts,
             scale: None,
             translation: None,
+            poisoned: false,
         }
     }
 
@@ -405,6 +410,15 @@ impl Puppet {
         Ok(Self::new(handle, params, parts))
     }
 
+    /// この Puppet の操作の入口。
+    fn enter(&self, op: &'static str) -> Result<Call> {
+        let call = enter(op)?;
+        if self.poisoned {
+            return Err(Error::Poisoned);
+        }
+        Ok(call)
+    }
+
     /// 鍵が指すパラメータの軸の数。別の Puppet の鍵は断る。
     fn axes(&self, key: ParamKey) -> Result<ParamAxes> {
         match self.params.get(key.index) {
@@ -416,7 +430,7 @@ impl Puppet {
     }
 
     fn set(&mut self, op: &'static str, key: ParamKey, value: ParamValue) -> Result<()> {
-        let _call = enter(op)?;
+        let _call = self.enter(op)?;
         let (axes, value) = match (self.axes(key)?, value) {
             (ParamAxes::One, ParamValue::Scalar(x)) => (NICX_AXIS_X, [x, 0.0]),
             (ParamAxes::Two, ParamValue::Vec2(value)) => (NICX_AXIS_X | NICX_AXIS_Y, value),
@@ -427,7 +441,7 @@ impl Puppet {
 
     /// `axes` の軸だけを書く。ほかの軸の値は使わない。
     ///
-    /// Call it inside a [`Call`](crate::gate::Call), with a key and axes that were checked.
+    /// Call it inside a [`Call`], with a key and axes that were checked.
     fn write(&mut self, key: ParamKey, axes: u32, value: [f32; 2]) -> Result<()> {
         let [x, y] = finite(value)?;
         // SAFETY: the puppet is alive on this thread.

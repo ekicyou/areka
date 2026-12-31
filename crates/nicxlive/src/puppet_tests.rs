@@ -69,24 +69,31 @@ fn last_scale_and_translation_are_kept() {
 }
 
 #[test]
-fn updates_and_reads_inside_a_call_are_refused() {
+fn updates_and_reads_are_refused_inside_a_call_and_when_poisoned() {
+    fn results(puppet: &mut Puppet, key: ParamKey) -> [Result<()>; 7] {
+        let mut borrowed = PuppetMut(puppet);
+        [
+            borrowed.as_ref().value(key).map(drop),
+            borrowed.set(key, ParamValue::Scalar(1.0)),
+            borrowed.set_x(key, 1.0),
+            borrowed.set_y(key, 1.0),
+            borrowed.set_by_name("Eye", ParamValue::Scalar(1.0)),
+            borrowed.set_scale(2.0, 2.0),
+            borrowed.set_translation(2.0, 2.0),
+        ]
+    }
+
     let row = param("Eye", 0, 70);
     let key = row.key;
     let mut puppet = Puppet::new(null_mut(), vec![row], vec![]);
-    let mut borrowed = PuppetMut(&mut puppet);
     let call = enter("outer").unwrap();
-    let results = [
-        borrowed.as_ref().value(key).map(drop),
-        borrowed.set(key, ParamValue::Scalar(1.0)),
-        borrowed.set_x(key, 1.0),
-        borrowed.set_y(key, 1.0),
-        borrowed.set_by_name("Eye", ParamValue::Scalar(1.0)),
-        borrowed.set_scale(2.0, 2.0),
-        borrowed.set_translation(2.0, 2.0),
-    ];
-    drop(call);
-    for result in results {
+    for result in results(&mut puppet, key) {
         assert!(matches!(result, Err(Error::Reentrant { .. })), "{result:?}");
+    }
+    drop(call);
+    puppet.poisoned = true;
+    for result in results(&mut puppet, key) {
+        assert!(matches!(result, Err(Error::Poisoned)), "{result:?}");
     }
     assert_eq!((puppet.scale, puppet.translation), (None, None));
 }

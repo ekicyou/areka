@@ -2,17 +2,22 @@
 
 use std::any::Any;
 use std::fs;
-use std::mem;
+use std::mem::{self, ManuallyDrop};
 use std::panic::resume_unwind;
 use std::path::Path;
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
+use std::slice;
 
 use nicxlive_sys::{
-    NicxPuppet, NicxRenderTargets, NicxRenderer, NicxResult, nicx_puppet_load_memory,
+    NICX_BUFFER_DEFORM, NICX_BUFFER_UVS, NICX_BUFFER_VERTICES, NICX_EXCEPTION, NicxPuppet,
+    NicxRenderTargets, NicxRenderer, NicxResult, nicx_frame_begin, nicx_frame_commands,
+    nicx_frame_emit, nicx_frame_flush, nicx_frame_indices, nicx_frame_shared_buffer,
+    nicx_puppet_load_memory, nicx_puppet_set_scale, nicx_puppet_set_translation, nicx_puppet_tick,
     nicx_puppet_unload, nicx_renderer_create, nicx_renderer_destroy, nicx_renderer_render_targets,
 };
 
 use crate::error::{Error, Result, check, check_clean_up};
+use crate::frame::Frame;
 use crate::gate::{Call, RuntimeShare, clean_up, contain, enter};
 use crate::host::{HostBridge, HostFailure, TextureHandle, TextureHost, TextureStats, size};
 use crate::log::TARGET;
@@ -43,6 +48,16 @@ pub struct RenderTargets {
 }
 
 /// nicxlive の Renderer。手放すと後始末される。
+///
+/// A frame is [`begin_frame`](Self::begin_frame), [`tick`](Self::tick) and
+/// [`with_commands`](Self::with_commands), in this order, also without a puppet; another order gives
+/// [`Error::CallOrder`]. Parameters can be moved at any time outside the command window, and the next tick uses
+/// them. Loading or unloading a puppet ends a frame that was begun.
+///
+/// After [`Error::Exception`] from a tick or from making the commands, the renderer is unusable: only
+/// [`close`](Self::close), dropping it, [`texture_stats`](Self::texture_stats), [`host`](Self::host) and
+/// [`host_mut`](Self::host_mut) are left, and every other operation on it and its puppet gives
+/// [`Error::Poisoned`]. The tables of the puppet can still be read.
 ///
 /// Several renderers can live at the same time, all on one thread: while a renderer lives, creating one on
 /// another thread gives [`Error::OtherThread`].
@@ -92,14 +107,7 @@ impl<H: TextureHost + 'static> Renderer<H> {
     /// or a command window. [`Error::Native`] or [`Error::Exception`] when nicxlive fails. The host is dropped
     /// then.
     pub fn new(config: RendererConfig, host: H) -> Result<Self> {
-        let (Ok(width @ 1..), Ok(height @ 1..)) = (
-            i32::try_from(config.viewport_width),
-            i32::try_from(config.viewport_height),
-        ) else {
-            return Err(Error::InvalidArgument {
-                what: "the viewport sides must be from 1 to i32::MAX",
-            });
-        };
+        let (width, height) = viewport(config.viewport_width, config.viewport_height)?;
         let _call = enter("Renderer::new")?;
         Ok(Self {
             native: Some(Native::create(width, height, host)?),
@@ -134,8 +142,17 @@ impl<H: TextureHost + 'static> Renderer<H> {
         self.native_mut().load(bytes, Puppet::read)
     }
 
-    fn enter_load(&self, op: &'static str) -> Result<Call> {
+    /// 後始末でない操作の入口。
+    fn enter(&self, op: &'static str) -> Result<Call> {
         let call = enter(op)?;
+        if self.native().stage == Stage::Poisoned {
+            return Err(Error::Poisoned);
+        }
+        Ok(call)
+    }
+
+    fn enter_load(&self, op: &'static str) -> Result<Call> {
+        let call = self.enter(op)?;
         if self.native().puppet.is_some() {
             return Err(Error::CallOrder {
                 op,
@@ -158,11 +175,12 @@ impl<H: TextureHost + 'static> Renderer<H> {
     ///
     /// Continues a panic of the host, after the puppet is unloaded.
     pub fn unload(&mut self) -> Result<()> {
-        let call = enter("Renderer::unload")?;
+        let call = self.enter("Renderer::unload")?;
         let native = self.native_mut();
         let Some(puppet) = native.puppet.take() else {
             return Ok(());
         };
+        native.stage = Stage::Idle;
         let result = check("nicx_puppet_unload", native.unload(puppet.handle()));
         let panic = native.take_panic();
         drop(call);
@@ -182,6 +200,166 @@ impl<H: TextureHost + 'static> Renderer<H> {
         self.native_mut().puppet.as_mut().map(PuppetMut)
     }
 
+    /// フレームを始める。途中のフレームが在れば、それを捨てる。
+    ///
+    /// The host makes the render targets again when the viewport differs from the last frame.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidArgument`] for a viewport side that is 0 or does not fit in an `i32`; nothing changes
+    /// then. [`Error::Reentrant`] inside a host callback or a command window, and [`Error::Native`] or
+    /// [`Error::Exception`] when nicxlive fails.
+    pub fn begin_frame(&mut self, viewport_width: u32, viewport_height: u32) -> Result<()> {
+        let _call = self.enter("Renderer::begin_frame")?;
+        let (width, height) = viewport(viewport_width, viewport_height)?;
+        let native = self.native_mut();
+        // The old frame is gone even when the new one fails.
+        native.stage = Stage::Idle;
+        // SAFETY: the renderer is alive on this thread, and `&mut self` rules out a borrow from the bridge.
+        let result = unsafe { nicx_frame_begin(native.renderer, width, height) };
+        check("nicx_frame_begin", result)?;
+        native.stage = Stage::Begun;
+        Ok(())
+    }
+
+    /// パペットを経過秒だけ進める。パペットが無ければ、フレームの段だけを進める。
+    ///
+    /// # Errors
+    ///
+    /// [`Error::CallOrder`] unless [`begin_frame`](Self::begin_frame) was the last step, and
+    /// [`Error::InvalidArgument`] for a time that is negative or not finite; nothing changes then.
+    /// [`Error::Reentrant`] inside a host callback or a command window, and [`Error::Native`] or
+    /// [`Error::Exception`] when nicxlive fails.
+    pub fn tick(&mut self, delta_seconds: f64) -> Result<()> {
+        let op = "Renderer::tick";
+        let _call = self.enter(op)?;
+        let native = self.native_mut();
+        if native.stage != Stage::Begun {
+            return Err(Error::CallOrder {
+                op,
+                state: "`begin_frame` must come right before it",
+            });
+        }
+        if !(delta_seconds.is_finite() && delta_seconds >= 0.0) {
+            return Err(Error::InvalidArgument {
+                what: "the time must be finite and not negative",
+            });
+        }
+        if let Some(puppet) = &native.puppet {
+            let (handle, scale, translation) = (puppet.handle(), puppet.scale, puppet.translation);
+            if let Some([x, y]) = scale {
+                // SAFETY: the puppet is alive on this thread, and `&mut self` rules out a borrow from the bridge.
+                let result = unsafe { nicx_puppet_set_scale(handle, x, y) };
+                native.check_frame("nicx_puppet_set_scale", result)?;
+            }
+            if let Some([x, y]) = translation {
+                // SAFETY: as above.
+                let result = unsafe { nicx_puppet_set_translation(handle, x, y) };
+                native.check_frame("nicx_puppet_set_translation", result)?;
+            }
+            // SAFETY: as above.
+            let result = unsafe { nicx_puppet_tick(handle, delta_seconds) };
+            native.check_frame("nicx_puppet_tick", result)?;
+        }
+        native.stage = Stage::Ticked;
+        Ok(())
+    }
+
+    /// 命令の窓を開く。描画の命令を作り、`f` に借用で渡し、`f` から戻るか panic したらフレームを終える。
+    ///
+    /// Inside `f`, every operation of every renderer and puppet that needs nicxlive gives [`Error::Reentrant`],
+    /// and a renderer that is dropped is cleaned up right after the window. Return
+    /// [`Frame::to_owned`] to use the commands later.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::CallOrder`] unless [`tick`](Self::tick) was the last step. [`Error::Reentrant`] inside a host
+    /// callback or a command window. [`Error::Native`] or [`Error::Exception`] when nicxlive fails, also when a
+    /// command of a broken model points outside of the shared buffers. `f` is not called then. The frame is over
+    /// after the last two; begin the next one.
+    ///
+    /// If nicxlive cannot end the frame after `f`, its error replaces the result of `f`. When `f` panicked, that
+    /// error is only logged.
+    ///
+    /// # Panics
+    ///
+    /// Continues a panic of `f`, after the frame is ended.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use nicxlive::{OwnedFrame, Renderer, Result, TextureHost};
+    /// fn frame<H: TextureHost + 'static>(renderer: &mut Renderer<H>) -> Result<OwnedFrame> {
+    ///     renderer.begin_frame(320, 240)?;
+    ///     renderer.tick(1.0 / 60.0)?;
+    ///     let mut indices = Vec::new();
+    ///     renderer.with_commands(|frame, _host| {
+    ///         indices = frame.indices().to_vec();
+    ///         frame.to_owned()
+    ///     })
+    /// }
+    /// ```
+    ///
+    /// The borrows cannot leave the window, neither as a result nor through a variable:
+    ///
+    /// ```compile_fail
+    /// # use nicxlive::{Renderer, TextureHost};
+    /// fn frame<H: TextureHost + 'static>(renderer: &mut Renderer<H>) {
+    ///     _ = renderer.with_commands(|frame, _| frame.indices());
+    /// }
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use nicxlive::{Renderer, TextureHost};
+    /// fn frame<H: TextureHost + 'static>(renderer: &mut Renderer<H>) {
+    ///     _ = renderer.with_commands(|_, host| host);
+    /// }
+    /// ```
+    ///
+    /// ```compile_fail,E0521
+    /// # use nicxlive::{Renderer, TextureHost};
+    /// fn frame<H: TextureHost + 'static>(renderer: &mut Renderer<H>) {
+    ///     let mut indices = &[][..];
+    ///     _ = renderer.with_commands(|frame, _| indices = frame.indices());
+    /// }
+    /// ```
+    ///
+    /// ```compile_fail,E0521
+    /// # use nicxlive::{Renderer, TextureHost};
+    /// fn frame<H: TextureHost + 'static>(renderer: &mut Renderer<H>) {
+    ///     let mut first = None;
+    ///     _ = renderer.with_commands(|frame, _| first = frame.commands().next());
+    /// }
+    /// ```
+    ///
+    /// Nor can `f` use the renderer itself:
+    ///
+    /// ```compile_fail,E0500
+    /// # use nicxlive::{Renderer, TextureHost};
+    /// fn frame<H: TextureHost + 'static>(renderer: &mut Renderer<H>) {
+    ///     _ = renderer.with_commands(|_, _| _ = renderer.host_mut());
+    /// }
+    /// ```
+    pub fn with_commands<R>(&mut self, f: impl FnOnce(&Frame<'_>, &mut H) -> R) -> Result<R> {
+        let op = "Renderer::with_commands";
+        // Declared first, so the clean-ups that wait for the end of the window run after the flush.
+        let call = self.enter(op)?;
+        let native = self.native_mut();
+        if native.stage != Stage::Ticked {
+            return Err(Error::CallOrder {
+                op,
+                state: "`tick` must come right before it",
+            });
+        }
+        native.stage = Stage::Idle;
+        let emitted = native.emit()?;
+        let frame = emitted.frame()?;
+        let host = native.bridge.host_mut();
+        let result = call.window(|| f(&frame, host));
+        emitted.flush()?;
+        Ok(result)
+    }
+
     /// 描き先の情報を返す。
     ///
     /// # Errors
@@ -189,7 +367,7 @@ impl<H: TextureHost + 'static> Renderer<H> {
     /// [`Error::Reentrant`] inside a host callback or a command window, and [`Error::Native`] or
     /// [`Error::Exception`] when nicxlive fails.
     pub fn render_targets(&self) -> Result<RenderTargets> {
-        let _call = enter("Renderer::render_targets")?;
+        let _call = self.enter("Renderer::render_targets")?;
         let mut targets = NicxRenderTargets {
             render: 0,
             composite: 0,
@@ -258,6 +436,15 @@ impl<H: TextureHost + 'static> Renderer<H> {
     }
 }
 
+fn viewport(width: u32, height: u32) -> Result<(i32, i32)> {
+    match (i32::try_from(width), i32::try_from(height)) {
+        (Ok(width @ 1..), Ok(height @ 1..)) => Ok((width, height)),
+        _ => Err(Error::InvalidArgument {
+            what: "the viewport sides must be from 1 to i32::MAX",
+        }),
+    }
+}
+
 const TAKEN_AT_THE_END: &str = "only `close` and `drop` take it";
 
 impl<H: TextureHost + 'static> Drop for Renderer<H> {
@@ -281,11 +468,24 @@ impl<H: TextureHost + 'static> Drop for Renderer<H> {
     }
 }
 
+/// フレームの段。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Stage {
+    Idle,
+    /// `begin_frame` が済んだ。
+    Begun,
+    /// `tick` が済んだ。
+    Ticked,
+    /// 後始末だけを受ける。[`Native::poison`] だけが入れる。
+    Poisoned,
+}
+
 /// shim の Renderer と、それより長く生きる物。後始末は [`destroy`](Self::destroy) だけが行う。
 ///
 /// The fields after `renderer` are in the order in which they must go.
 struct Native<H> {
     renderer: *mut NicxRenderer,
+    stage: Stage,
     puppet: Option<Puppet>,
     bridge: HostBridge<H>,
     _share: RuntimeShare,
@@ -313,6 +513,7 @@ impl<H: TextureHost> Native<H> {
         check("nicx_renderer_create", result)?;
         Ok(Self {
             renderer,
+            stage: Stage::Idle,
             puppet: None,
             bridge,
             _share: share,
@@ -327,6 +528,7 @@ impl<H: TextureHost> Native<H> {
         bytes: &[u8],
         read: unsafe fn(*mut NicxPuppet) -> Result<Puppet>,
     ) -> Result<PuppetMut<'_>> {
+        self.stage = Stage::Idle;
         let mut handle = null_mut();
         // SAFETY: the renderer is alive on this thread, `bytes` is readable, and `&mut self` rules out a borrow
         // from the bridge.
@@ -342,6 +544,35 @@ impl<H: TextureHost> Native<H> {
                 Err(error)
             }
         }
+    }
+
+    /// Renderer とその Puppet を、後始末だけを受ける状態にする。
+    fn poison(&mut self) {
+        self.stage = Stage::Poisoned;
+        if let Some(puppet) = &mut self.puppet {
+            puppet.poisoned = true;
+        }
+    }
+
+    /// 命令を取り出す。失敗しても Flush する。
+    ///
+    /// Call it inside a [`Call`], once after each tick.
+    fn emit(&mut self) -> Result<Emitted> {
+        let emitted = Emitted(self.renderer);
+        // SAFETY: the renderer is alive on this thread, the count is writable, and `&mut self` rules out a
+        // borrow from the bridge.
+        let result = unsafe { nicx_frame_emit(self.renderer, &mut 0) };
+        self.check_frame("nicx_frame_emit", result)?;
+        Ok(emitted)
+    }
+
+    /// Tick と取り出しの [`check`]。C++ の例外は、上流の状態を途中で止めている。
+    fn check_frame(&mut self, op: &'static str, result: NicxResult) -> Result<()> {
+        if result == NICX_EXCEPTION {
+            // Before `check`: a `tracing` subscriber can panic there.
+            self.poison();
+        }
+        check(op, result)
     }
 
     /// パペットを後始末する。結果の値に関係なく、ハンドルは使えなくなる。
@@ -376,6 +607,75 @@ impl<H: TextureHost> Native<H> {
         let stats = self.bridge.stats();
         (self.bridge.into_host(), stats, panic)
     }
+}
+
+/// 取り出しの結果。手放すと Flush する。
+///
+/// The [`Call`] that made it stays until it is gone, so no other call replaces the result.
+struct Emitted(*mut NicxRenderer);
+
+impl Emitted {
+    fn frame(&self) -> Result<Frame<'_>> {
+        let renderer = self.0;
+        // SAFETY: the renderer is alive on this thread and the outputs are writable. The shim gives as many
+        // elements as it counts, 2 for each vertex, and they stay until the flush, which ends `self`.
+        unsafe {
+            let buffer = |which| {
+                read("nicx_frame_shared_buffer", 2, |data, count| {
+                    nicx_frame_shared_buffer(renderer, which, data, count)
+                })
+            };
+            Frame::new(
+                read("nicx_frame_commands", 1, |data, count| {
+                    nicx_frame_commands(renderer, data, count)
+                })?,
+                read("nicx_frame_indices", 1, |data, count| {
+                    nicx_frame_indices(renderer, data, count)
+                })?,
+                [
+                    buffer(NICX_BUFFER_VERTICES)?,
+                    buffer(NICX_BUFFER_UVS)?,
+                    buffer(NICX_BUFFER_DEFORM)?,
+                ],
+            )
+        }
+    }
+
+    fn flush(self) -> Result<()> {
+        check("nicx_frame_flush", ManuallyDrop::new(self).end())
+    }
+
+    fn end(&self) -> NicxResult {
+        // SAFETY: the renderer is alive on this thread. The function does not call the host.
+        unsafe { nicx_frame_flush(self.0) }
+    }
+}
+
+impl Drop for Emitted {
+    fn drop(&mut self) {
+        let result = self.end();
+        // This can run during a panic, and a `tracing` subscriber can panic too.
+        contain(|| check_clean_up("nicx_frame_flush", result));
+    }
+}
+
+/// shim の列を借りる。`width` は、数えた 1 つぶんの要素の数。
+///
+/// # Safety
+///
+/// `get` gives a pointer to `count * width` elements that live for `'a`, or NULL with 0.
+unsafe fn read<'a, T>(
+    op: &'static str,
+    width: usize,
+    get: impl FnOnce(&mut *const T, &mut usize) -> NicxResult,
+) -> Result<&'a [T]> {
+    let (mut data, mut count) = (null(), 0);
+    check(op, get(&mut data, &mut count))?;
+    if count == 0 {
+        return Ok(&[]);
+    }
+    // SAFETY: the caller promises it.
+    Ok(unsafe { slice::from_raw_parts(data, count * width) })
 }
 
 #[cfg(test)]

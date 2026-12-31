@@ -1,5 +1,7 @@
 #[path = "puppet/common/mod.rs"]
 mod common;
+#[path = "puppet/frame_test.rs"]
+mod frame_test;
 #[path = "puppet/lifecycle_test.rs"]
 mod lifecycle_test;
 #[path = "puppet/manifest_test.rs"]

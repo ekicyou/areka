@@ -38,7 +38,6 @@ impl<'a> Frame<'a> {
     ///
     /// [`Error::Native`] when a command has an unknown kind, or a range or an index that does not fit in the
     /// arrays: a broken model can cause it. A range of no elements fits wherever it points.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
     pub(crate) fn new(
         commands: &'a [NicxCommand],
         indices: &'a [u16],
@@ -53,12 +52,10 @@ impl<'a> Frame<'a> {
         };
         for (i, raw) in commands.iter().enumerate() {
             if let Err(problem) = check(raw, arrays) {
+                let op = "reading the frame";
                 let message = format!("command {i} has {problem}");
-                tracing::warn!(target: TARGET, "{message}");
-                return Err(Error::Native {
-                    op: "reading the frame",
-                    message,
-                });
+                tracing::warn!(target: TARGET, op, "{message}");
+                return Err(Error::Native { op, message });
             }
         }
         Ok(Self { commands, arrays })

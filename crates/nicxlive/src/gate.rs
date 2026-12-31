@@ -154,7 +154,6 @@ pub(crate) struct Call {
 
 impl Call {
     /// 利用者の関数を、命令の窓の中の印で呼ぶ。戻るか panic すると、呼び出しの中の印に戻る。
-    #[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
     pub(crate) fn window<R>(&self, f: impl FnOnce() -> R) -> R {
         struct Close;
         impl Drop for Close {

@@ -340,16 +340,16 @@ stateDiagram-v2
     Ticked --> Idle: with_commands
     Begun --> Idle: load か unload
     Ticked --> Idle: load か unload
-    Idle --> Poisoned: ホストの失敗か panic か例外
-    Begun --> Poisoned: ホストの失敗か panic か例外
-    Ticked --> Poisoned: ホストの失敗か panic か例外
+    Idle --> Poisoned: ホストの失敗か panic
+    Begun --> Poisoned: ホストの失敗か panicか、Tick の例外
+    Ticked --> Poisoned: ホストの失敗か panicか、取り出しの例外
     Poisoned --> [*]: drop か close
 ```
 
 - `tick` は `Begun` でだけ、`with_commands` は `Ticked` でだけ受ける。ほかの状態では nicxlive を呼ばずに `Error::CallOrder` を返す。Puppet が無い Renderer でも同じ 3 段を踏む（`tick` は何もせずに状態だけ進める）。
 - `begin_frame` はどの状態からでも受ける。途中で止めたフレームを捨てて、次のフレームを始められる。
 - パラメータの更新・拡大率・平行移動は、窓の外ならどの状態でも受ける。値は次の `tick` から効く。拡大率と平行移動は、安全な API が値を預かり、次の `tick` が上流を呼ぶ直前に shim へ渡す。上流は Tick の後の取り出しでも今の拡大率と平行移動を読むので、`Ticked` で直に渡すと、1 フレームの中に古い値と新しい値の行列が混ざる（`Arch Chan Model.inp` で、DrawPart 39 件のうち 23 件の行列が変わった）。
-- ホストの失敗・ホストの panic・Tick か取り出しの中の C++ の例外の後は `Poisoned` になる。`Poisoned` では、`drop` と `close` のほかの操作を `Error::Poisoned` で断る。
+- ホストの失敗・ホストの panic・Tick か取り出しの中の C++ の例外の後は `Poisoned` になる。フレームの開始の例外は誤りを返すだけで、状態は変わらない（上流の開始は Puppet に触らず、次の開始が描き先を作り直す）。`Poisoned` では、手放すこと・`close`・統計とホストの読み出し・表の読み出しのほかの操作を `Error::Poisoned` で断る。
 
 ### 実行時の持ち主
 

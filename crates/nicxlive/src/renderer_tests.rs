@@ -1,17 +1,16 @@
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::rc::Rc;
 
 use nicxlive_sys::{
-    NICX_BUFFER_DEFORM, NICX_BUFFER_UVS, NICX_BUFFER_VERTICES, NICX_OK, nicx_frame_begin,
-    nicx_frame_commands, nicx_frame_emit, nicx_frame_indices, nicx_frame_shared_buffer,
-    nicx_puppet_tick, nicx_puppet_unload, nicx_runtime_init, nicx_runtime_term,
+    NICX_OK, nicx_frame_commands, nicx_puppet_unload, nicx_runtime_init, nicx_runtime_term,
 };
 
 use super::*;
 use crate::error::HostError;
-use crate::frame::{Command, Frame};
+use crate::frame::Command;
 use crate::gate::tests::runtime_lock;
 use crate::host::TextureDesc;
 use crate::puppet::PartId;
@@ -79,11 +78,8 @@ fn renderer_with_targets(release: Option<Box<dyn FnMut()>>) -> (Renderer<Host>, 
         release,
         ..Host::default()
     };
-    let renderer = Renderer::new(CONFIG, host).unwrap();
-    let _call = enter("frame").unwrap();
-    // SAFETY: the renderer is alive on this thread, and nothing borrows from its bridge.
-    let result = unsafe { nicx_frame_begin(renderer.native().renderer, 64, 32) };
-    assert_eq!(result, NICX_OK);
+    let mut renderer = Renderer::new(CONFIG, host).unwrap();
+    renderer.begin_frame(64, 32).unwrap();
     assert_eq!(living.borrow().len(), 2);
     (renderer, living)
 }
@@ -364,7 +360,6 @@ fn real_frame_with_empty_meshes_is_readable_and_a_broken_index_is_refused() {
     let positions = with_first_frame(
         &[NO_VERTICES, "", TRIANGLE, NO_INDICES, TRIANGLE],
         |frame| {
-            let frame = frame.unwrap_or_else(|error| panic!("{error}"));
             assert_eq!(frame.vertices().vertex_count(), 7);
             let parts = frame.commands().map(|command| match command {
                 Command::DrawPart(part) => part,
@@ -387,7 +382,8 @@ fn real_frame_with_empty_meshes_is_readable_and_a_broken_index_is_refused() {
             });
             rows.collect::<Vec<_>>()
         },
-    );
+    )
+    .unwrap();
     let triangle = vec![[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]];
     assert_eq!(
         positions,
@@ -395,63 +391,47 @@ fn real_frame_with_empty_meshes_is_readable_and_a_broken_index_is_refused() {
     );
 
     // No shared buffer has any element.
-    with_first_frame(&[NO_VERTICES], |frame| {
-        assert_eq!(frame.map(|frame| frame.len()).unwrap(), 1);
-    });
+    assert_eq!(
+        with_first_frame(&[NO_VERTICES], |frame| frame.len()).unwrap(),
+        1
+    );
 
     let broken = TRIANGLE.replace("[2,0,1]", "[2,0,60000]");
-    with_first_frame(&[TRIANGLE, &broken], |frame| {
-        assert!(matches!(
-            frame,
-            Err(Error::Native { message, .. }) if message.contains("command 1 has an index")
-        ));
-    });
+    assert!(matches!(
+        with_first_frame(&[TRIANGLE, &broken], |_| panic!("the window must stay closed")),
+        Err(Error::Native { message, .. }) if message.contains("command 1 has an index")
+    ));
     assert_runtime_is_over();
 }
 
 /// `model_with_parts` の最初のフレームを `read` に渡す。
-fn with_first_frame<R>(meshes: &[&str], read: impl FnOnce(Result<Frame<'_>>) -> R) -> R {
-    /// `width` は、数えた 1 つぶんの要素の数。
-    ///
-    /// # Safety
-    ///
-    /// `get` gives a pointer to `count * width` elements that live for `'a`, or NULL with 0.
-    unsafe fn slice<'a, T>(
-        width: usize,
-        get: impl FnOnce(&mut *const T, &mut usize) -> NicxResult,
-    ) -> &'a [T] {
-        let (mut data, mut count) = (std::ptr::null(), 0);
-        assert_eq!(get(&mut data, &mut count), NICX_OK);
-        if count == 0 {
-            return &[];
-        }
-        // SAFETY: the caller promises it.
-        unsafe { std::slice::from_raw_parts(data, count * width) }
-    }
-
+fn with_first_frame<R>(meshes: &[&str], read: impl FnOnce(&Frame<'_>) -> R) -> Result<R> {
     let (mut renderer, _) = renderer_with_targets(None);
     renderer.load_bytes(&model_with_parts(meshes)).unwrap();
-    let native = renderer.native();
-    let handle = native.puppet.as_ref().unwrap().handle();
-    let renderer = native.renderer;
-    let _call = enter("frame").unwrap();
-    let mut count = 0;
-    // SAFETY: the renderer and the puppet are alive on this thread, and nothing borrows from the bridge. The
-    // result stays until the next change, which comes after `read`.
-    unsafe {
-        assert_eq!(nicx_puppet_tick(handle, 0.0), NICX_OK);
-        assert_eq!(nicx_frame_emit(renderer, &mut count), NICX_OK);
-        assert_eq!(count, meshes.len());
-        read(Frame::new(
-            slice(1, |data, count| nicx_frame_commands(renderer, data, count)),
-            slice(1, |data, count| nicx_frame_indices(renderer, data, count)),
-            [NICX_BUFFER_VERTICES, NICX_BUFFER_UVS, NICX_BUFFER_DEFORM].map(|which| {
-                slice(2, |data, count| {
-                    nicx_frame_shared_buffer(renderer, which, data, count)
-                })
-            }),
-        ))
-    }
+    advance(&mut renderer);
+    let result = renderer.with_commands(|frame, _| read(frame));
+    assert_flushed(&renderer);
+    result
+}
+
+fn advance(renderer: &mut Renderer<Host>) {
+    renderer.begin_frame(64, 32).unwrap();
+    renderer.tick(0.0).unwrap();
+}
+
+/// 取り出しの結果がもう読めないこと。
+#[track_caller]
+fn assert_flushed(renderer: &Renderer<Host>) {
+    assert_eq!(emitted_commands(renderer.native().renderer), 0);
+}
+
+/// 今読める命令の数。
+fn emitted_commands(renderer: *mut NicxRenderer) -> usize {
+    let (mut data, mut count) = (null(), usize::MAX);
+    // SAFETY: the outputs are writable, and the shim refuses a handle that it does not know.
+    let result = unsafe { nicx_frame_commands(renderer, &mut data, &mut count) };
+    assert_eq!(result, NICX_OK);
+    count
 }
 
 /// `mesh` の欄の JSON ごとに、パーツを 1 つ持つモデル。番号は 1 から順に付く。
@@ -472,4 +452,133 @@ fn model_with_parts(meshes: &[&str]) -> Vec<u8> {
     );
     let length = u32::try_from(json.len()).unwrap().to_be_bytes();
     [&model[..8], &length, json.as_bytes(), rest].concat()
+}
+
+const POINT: &str = r#""mesh":{"verts":[9,8],"uvs":[1,1],"indices":[],"origin":[0,0]},"#;
+
+#[test]
+fn frame_is_flushed_after_the_window_and_after_its_panic() {
+    let _lock = runtime_lock();
+    let (mut renderer, _) = renderer_with_targets(None);
+    renderer.load_bytes(&model_with_parts(&[POINT])).unwrap();
+    let native = renderer.native().renderer;
+
+    advance(&mut renderer);
+    let readable = renderer.with_commands(|_, _| emitted_commands(native));
+    assert_eq!(readable.unwrap(), 1);
+    assert_flushed(&renderer);
+
+    advance(&mut renderer);
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        renderer.with_commands(|_, _| panic_any("window"))
+    }));
+    assert_eq!(result.unwrap_err().downcast_ref(), Some(&"window"));
+    assert_flushed(&renderer);
+}
+
+#[test]
+fn failed_flush_is_returned_but_does_not_replace_a_panic() {
+    /// The restart drops the handles, so the shim refuses to flush.
+    fn restart() {
+        // SAFETY: the lock and the owner keep the other threads out of nicxlive, and the caller does not read
+        // the frame any more.
+        unsafe {
+            assert_eq!(nicx_runtime_term(), NICX_OK);
+            assert_eq!(nicx_runtime_init(), NICX_OK);
+        }
+    }
+
+    let _lock = runtime_lock();
+    let (mut renderer, _) = renderer_with_targets(None);
+    renderer.tick(0.0).unwrap();
+    let result = renderer.with_commands(|_, _| restart());
+    assert!(matches!(
+        result,
+        Err(Error::InvalidArgument {
+            what: "nicx_frame_flush"
+        })
+    ));
+    drop(renderer);
+
+    let (mut renderer, _) = renderer_with_targets(None);
+    renderer.tick(0.0).unwrap();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        renderer.with_commands(|_, _| {
+            restart();
+            panic_any("window")
+        })
+    }));
+    assert_eq!(result.unwrap_err().downcast_ref(), Some(&"window"));
+    drop(renderer);
+    assert_runtime_is_over();
+}
+
+/// `work` の間、shim の Renderer から上流のハンドルを外す。Tick と取り出しは、それを探して例外を投げる。
+fn without_upstream<R>(
+    renderer: &mut Renderer<Host>,
+    work: impl FnOnce(&mut Renderer<Host>) -> R,
+) -> R {
+    let field = renderer.native().renderer.cast::<*mut c_void>();
+    // SAFETY: the renderer is alive on this thread, and its first field is the handle that nicxlive gave.
+    let upstream = unsafe { field.replace(null_mut()) };
+    let result = work(renderer);
+    // SAFETY: as above.
+    unsafe { field.write(upstream) };
+    result
+}
+
+#[track_caller]
+fn assert_poisoned<T>(result: Result<T>) {
+    assert!(matches!(result.map(drop), Err(Error::Poisoned)));
+}
+
+#[test]
+fn exception_in_a_tick_or_an_emit_leaves_only_the_clean_up() {
+    let _lock = runtime_lock();
+    for (in_tick, close) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut renderer, living) = renderer_with_targets(None);
+        renderer.load_bytes(&textured_model()).unwrap();
+        renderer.begin_frame(64, 32).unwrap();
+        let (result, thrower) = if in_tick {
+            let result = without_upstream(&mut renderer, |renderer| renderer.tick(0.0));
+            (result, "nicx_puppet_tick")
+        } else {
+            renderer.tick(0.0).unwrap();
+            let result = without_upstream(&mut renderer, |renderer| {
+                renderer.with_commands(|_, _| panic!("the window must stay closed"))
+            });
+            (result, "nicx_frame_emit")
+        };
+        assert!(
+            matches!(
+                &result,
+                Err(Error::Exception { op, message }) if *op == thrower && !message.is_empty()
+            ),
+            "{result:?}"
+        );
+
+        assert_poisoned(renderer.begin_frame(64, 32));
+        assert_poisoned(renderer.tick(0.0));
+        assert_poisoned(renderer.with_commands(|_, _| panic!("the window must stay closed")));
+        assert_poisoned(renderer.load_bytes(&textured_model()));
+        assert_poisoned(renderer.load_file("no such puppet.inx"));
+        assert_poisoned(renderer.unload());
+        assert_poisoned(renderer.render_targets());
+        let mut puppet = renderer.puppet_mut().unwrap();
+        assert!(puppet.as_ref().params().is_empty());
+        assert_poisoned(puppet.set_scale(2.0, 2.0));
+        assert_poisoned(puppet.set_translation(2.0, 2.0));
+
+        assert_eq!(living.borrow().len(), 3);
+        assert_eq!(renderer.texture_stats().current, 3);
+        assert_eq!(renderer.host().created, 3);
+        renderer.host_mut().created = 0;
+        if close {
+            assert_eq!(renderer.close().unwrap().1.released, 3);
+        } else {
+            drop(renderer);
+        }
+        assert!(living.borrow().is_empty());
+        assert_runtime_is_over();
+    }
 }

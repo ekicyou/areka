@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use nicxlive::{HostError, TextureDesc, TextureHandle, TextureHost, TextureStats};
+use nicxlive::{
+    HostError, Renderer, RendererConfig, TextureDesc, TextureHandle, TextureHost, TextureStats,
+};
 
 /// 実行時は 1 つのスレッドが持つので、Renderer を作るテストは 1 本ずつ回す。Renderer より先に取る。
 pub fn runtime_lock() -> MutexGuard<'static, ()> {
@@ -56,6 +58,17 @@ impl TextureHost for CountingHost {
         stats.current -= 1;
         self.0.set(stats);
     }
+}
+
+/// モデルを読んだ Renderer。
+pub fn loaded(name: &str) -> Renderer<CountingHost> {
+    let config = RendererConfig {
+        viewport_width: 320,
+        viewport_height: 240,
+    };
+    let mut renderer = Renderer::new(config, CountingHost::default()).unwrap();
+    renderer.load_bytes(&model(name)).unwrap();
+    renderer
 }
 
 /// モデルの中身。取り寄せたモデルが無いか、一覧と大きさが違えば、取り寄せのコマンドを示して失敗する。
