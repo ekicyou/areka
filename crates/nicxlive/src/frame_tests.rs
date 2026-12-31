@@ -8,6 +8,7 @@ use nicxlive_sys::{
 };
 
 use super::*;
+use crate::gate::tests::runtime_lock;
 
 /// `first` から 1 ずつ増える値の列。
 fn run<const N: usize>(first: f32) -> [f32; N] {
@@ -383,6 +384,7 @@ type Field<P> = (&'static str, fn(&mut P, u32), u32);
 
 #[test]
 fn ranges_are_refused_one_past_the_end() {
+    let _lock = runtime_lock();
     let arrays = Arrays::new();
     let changed = |change: fn(&mut NicxPartPacket, u32), value| {
         let mut part = part();
@@ -436,6 +438,7 @@ fn ranges_are_refused_one_past_the_end() {
 
 #[test]
 fn counts_and_index_values_are_checked_against_the_vertices() {
+    let _lock = runtime_lock();
     let arrays = Arrays::new();
     let with_count = |vertex_count| {
         [
@@ -505,6 +508,7 @@ fn empty_ranges_are_accepted_wherever_they_point() {
 
 #[test]
 fn unknown_values_are_refused_and_name_their_command() {
+    let _lock = runtime_lock();
     let arrays = Arrays::new();
     for kind in [7, u32::MAX] {
         assert!(arrays.refusal(command(kind)).is_some());

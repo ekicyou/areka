@@ -5,6 +5,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 
 /// 実行時を取り合う単体テストの共通の錠。[`RuntimeShare`] より先に取り、後で手放す。
+///
+/// Tests that emit events of nicxlive take it too: without a subscriber they can be the first to reach an event while
+/// another test has one installed, and `tracing` would then keep that event switched off in every thread
+/// until the next subscriber is installed.
 pub(crate) fn runtime_lock() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
     LOCK.lock().unwrap_or_else(PoisonError::into_inner)
@@ -122,6 +126,7 @@ impl Drop for PanicsOnDrop {
 
 #[test]
 fn panic_in_a_clean_up_neither_escapes_nor_loses_the_others() {
+    let _lock = runtime_lock();
     let ran = Ran::default();
     let defer_all = || {
         ran.defer(1);

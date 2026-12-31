@@ -4,6 +4,7 @@ use std::ptr::null;
 use nicxlive_sys::{NicxCreateTextureFn, NicxReleaseTextureFn, NicxUpdateTextureFn};
 
 use super::*;
+use crate::gate::tests::runtime_lock;
 
 const NATIVE_DESC: NicxTextureDesc = NicxTextureDesc {
     width: 11,
@@ -353,6 +354,7 @@ fn first_panic_stays_when_the_releases_panic_too() {
 
 #[test]
 fn panic_comes_before_an_earlier_error() {
+    let _lock = runtime_lock();
     let (mut bridge, native) = connect(Host {
         create: Act::Fail("error"),
         release: Act::Panic("panic"),

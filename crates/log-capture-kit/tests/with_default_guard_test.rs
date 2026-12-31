@@ -193,7 +193,8 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
     ),
     (
         "crates/nicxlive/src/renderer_tests.rs",
-        "受け手が panic しても、ホストの失敗と panic が呼び手へ届くことを見る。共有の捕捉の受け手は panic せず、\
+        "受け手が panic しても、ホストの失敗と panic が呼び手へ届くことと、後始末まで残ったホストの誤りがログへ出る\
+         ことを見る。後者は、非公開の中継に誤りを控えさせるので、単体テストに置く。共有の捕捉の受け手は panic せず、\
          上と同じ理由で共有 crate にも依存できない",
     ),
 ];

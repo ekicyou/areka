@@ -1,6 +1,7 @@
 use nicxlive_sys::nicx_layout;
 
 use super::*;
+use crate::gate::tests::runtime_lock;
 
 fn no_text() -> String {
     panic!("the last error text must not be read")
@@ -63,9 +64,9 @@ fn text_that_cannot_be_read_gives_the_error_of_either_call() {
     }
 }
 
-// nicx_layout does not touch the runtime, so this needs no lock.
 #[test]
 fn shim_failure_leaves_its_text_for_this_thread() {
+    let _lock = runtime_lock();
     // SAFETY: the shim checks for NULL outputs.
     let result = unsafe { nicx_layout(0, null_mut(), 0, null_mut()) };
     assert_eq!(last_error_text(), "nicx_layout: NULL output");

@@ -1,13 +1,16 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::fmt::Debug;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use nicxlive_sys::{
     NICX_OK, NicxTextureDesc, nicx_frame_commands, nicx_puppet_unload, nicx_runtime_init,
     nicx_runtime_term,
 };
+use tracing::field::Field;
 
 use super::*;
 use crate::error::HostError;
@@ -235,7 +238,7 @@ fn host_panic_leaves_close_when_the_shim_fails_and_the_subscriber_panics() {
     unsafe { HostBridge::<Host>::release(renderer.native().bridge.user_data(), 999) };
     restart_runtime();
     let closed = catch_unwind(AssertUnwindSafe(|| {
-        tracing::subscriber::with_default(PanickingSubscriber, || renderer.close().map(drop))
+        tracing::subscriber::with_default(panicking_subscriber(), || renderer.close().map(drop))
     }));
     assert_eq!(closed.unwrap_err().downcast_ref(), Some(&"release"));
     assert_eq!(Rc::strong_count(&living), 1);
@@ -381,7 +384,7 @@ fn host_failure_comes_before_the_failure_of_the_same_shim_call() {
             let result = catch_unwind(AssertUnwindSafe(|| {
                 let mut run = || without_upstream(&mut renderer, operation);
                 if subscriber_panics {
-                    tracing::subscriber::with_default(PanickingSubscriber, run)
+                    tracing::subscriber::with_default(panicking_subscriber(), run)
                 } else {
                     run()
                 }
@@ -423,9 +426,14 @@ fn fail_host(renderer: &mut Renderer<Host>) {
 }
 
 /// 出来事を受けるたびに panic する、`tracing` の受け手。
-struct PanickingSubscriber;
+fn panicking_subscriber() -> impl tracing::Subscriber {
+    OnEvent(|_| panic_any("subscriber"))
+}
 
-impl tracing::Subscriber for PanickingSubscriber {
+/// 出来事を関数へ渡す、`tracing` の受け手。
+struct OnEvent<F: Fn(&tracing::Event<'_>) + Send + Sync + 'static>(F);
+
+impl<F: Fn(&tracing::Event<'_>) + Send + Sync + 'static> tracing::Subscriber for OnEvent<F> {
     fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
         true
     }
@@ -438,13 +446,35 @@ impl tracing::Subscriber for PanickingSubscriber {
 
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
 
-    fn event(&self, _: &tracing::Event<'_>) {
-        panic_any("subscriber")
+    fn event(&self, event: &tracing::Event<'_>) {
+        self.0(event);
     }
 
     fn enter(&self, _: &tracing::span::Id) {}
 
     fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[test]
+fn host_error_left_for_the_clean_up_is_logged() {
+    let _lock = runtime_lock();
+    let (mut renderer, _) = renderer_with_targets(None);
+    fail_host(&mut renderer);
+    let events = Arc::<Mutex<Vec<_>>>::default();
+    let seen = events.clone();
+    let recorder = OnEvent(move |event| {
+        let (target, level) = (event.metadata().target(), *event.metadata().level());
+        event.record(&mut |field: &Field, value: &dyn Debug| {
+            let text = format!("{field}={value:?}");
+            seen.lock().unwrap().push((target, level, text));
+        });
+    });
+    tracing::subscriber::with_default(recorder, || renderer.close().map(drop)).unwrap();
+    let text = "message=the texture host failed during a clean-up: no memory";
+    assert_eq!(
+        *events.lock().unwrap(),
+        [("nicxlive::native", tracing::Level::ERROR, text.to_owned())]
+    );
 }
 
 #[test]
@@ -460,7 +490,7 @@ fn exception_leaves_only_the_clean_up_when_the_subscriber_panics() {
             renderer.tick(0.0).unwrap();
         }
         let result = catch_unwind(AssertUnwindSafe(|| {
-            tracing::subscriber::with_default(PanickingSubscriber, || {
+            tracing::subscriber::with_default(panicking_subscriber(), || {
                 without_upstream(&mut renderer, if in_tick { tick } else { window })
             })
         }));

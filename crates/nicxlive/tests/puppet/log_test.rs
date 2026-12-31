@@ -274,11 +274,14 @@ fn failures_of_the_clean_up_arrive() {
     );
 }
 
-/// 解放のたびに panic するホスト。
-struct PanicsInRelease;
+/// 作成を `creations` 回だけ受け、解放のたびに panic するホスト。
+struct PanicsInRelease {
+    creations: usize,
+}
 
 impl TextureHost for PanicsInRelease {
     fn create(&mut self, _: &TextureDesc) -> std::result::Result<TextureHandle, HostError> {
+        self.creations = self.creations.checked_sub(1).ok_or("no memory")?;
         Ok(TextureHandle::new(NonZeroUsize::MIN))
     }
 
@@ -301,9 +304,21 @@ impl TextureHost for PanicsInRelease {
 #[test]
 fn panic_of_the_host_while_a_renderer_is_dropped_arrives() {
     let _lock = runtime_lock();
-    let mut renderer = Renderer::new(CONFIG, PanicsInRelease).unwrap();
+    let mut renderer = Renderer::new(CONFIG, PanicsInRelease { creations: 2 }).unwrap();
     renderer.begin_frame(4, 4).unwrap();
     let ((), events) = recorded(|| drop(renderer));
     let text = "the texture host panicked during a clean-up: release";
     assert_eq!(events, [event(Level::ERROR, None, text)]);
+}
+
+#[test]
+fn error_of_the_host_before_its_panic_arrives() {
+    let _lock = runtime_lock();
+    let mut renderer = Renderer::new(CONFIG, PanicsInRelease { creations: 1 }).unwrap();
+    let model = small_model(2, &[]);
+    let (loaded, events) =
+        recorded(|| catch_unwind(AssertUnwindSafe(|| renderer.load_bytes(&model).map(drop))));
+    assert_eq!(loaded.unwrap_err().downcast_ref(), Some(&"release"));
+    let text = "the texture host failed before it panicked: no memory";
+    assert_eq!(events.last(), Some(&event(Level::ERROR, None, text)));
 }

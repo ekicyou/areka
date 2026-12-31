@@ -1,6 +1,7 @@
 use std::ptr::null_mut;
 
 use super::*;
+use crate::gate::tests::runtime_lock;
 
 fn forwarded(message: &[u8]) -> String {
     let mut seen = None;
@@ -35,6 +36,7 @@ fn panic_in_the_receiver_does_not_leave_the_relay() {
 
 #[test]
 fn relay_works_without_a_subscriber() {
+    let _lock = runtime_lock();
     // SAFETY: the pointer and the length come from one literal.
     unsafe { relay(null_mut(), c"\xfftext".as_ptr(), 5) };
 }
