@@ -10,15 +10,17 @@ use areka_emo_atlas::{
 use areka_emo_compose::keyframe::{CopiedBraces, KeyframeReading, KeyframeSource};
 use areka_emo_compose::motion::Margin;
 use areka_emo_compose::{BindSet, EmoWorld, PatternState};
+use areka_emo_present::balloon_definitions::FaceDefinition;
 use areka_emo_present::{PresentCommand, TargetId};
+use areka_parsers::balloon::parse_str;
 use areka_parsers::shell::parse_all;
 use areka_placement::spawn::GhostWindows;
 use dola::time::testing::at_ms;
-use wintf::ecs::FrameTime;
+use wintf::ecs::{FrameTime, WindowHandle, WindowHidden};
 
-use super::super::run_drain_phase;
 use super::super::shared_test_support::wiring;
 use super::super::test_support::resnap_world;
+use super::super::{balloon_target, run_drain_phase};
 use super::*;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
@@ -114,6 +116,35 @@ impl Rig {
         let subject = presenter.motion_subject(shell_target(scope)).expect("装着");
         let motions = &mut keyframe_motion.motions;
         motions.margin(scope, subject.world, subject.atlas, EM)
+    }
+
+    /// スコープ 0 に、設定ファイルが `descript` のバルーンの定義を入れる。
+    fn define_balloon(&mut self, descript: &str) {
+        let face0 = FaceDefinition {
+            model: parse_str(descript, None),
+            arrows: Default::default(),
+        };
+        let definitions = ScopeBalloonDefinitions::single(0, face0);
+        self.wiring.balloon_definitions.insert(0, definitions);
+    }
+
+    /// スコープ 0 に、作者の DPI が `author_dpi` のバルーンを装着する。
+    fn attach_balloon(&mut self, author_dpi: u16) {
+        let window = self.windows.balloon_window(0).expect("窓");
+        let (emo_world, atlas) = shell("");
+        let target = balloon_target(0);
+        let presenter = &mut self.wiring.presenter;
+        presenter.attach_target(target, window, emo_world, atlas, author_dpi);
+    }
+
+    /// 作者の DPI が `shell_dpi` のシェルの、スコープ 0 の 1em。
+    fn em(&self, shell_dpi: u16) -> f64 {
+        let RuntimeWiring {
+            presenter,
+            balloon_definitions,
+            ..
+        } = &self.wiring;
+        em_px(presenter, balloon_definitions, 0, shell_dpi)
     }
 
     /// 装着されていない対象を、1 フレームに 2 つの面で出直させる。
@@ -251,4 +282,79 @@ fn one_added_allocation_turns_the_cage_red() {
     let counts = counted_frames(&mut Rig::new(&["", ""]), 10, Some(4));
     let allocs: Vec<u64> = counts.iter().map(|tally| tally.allocs).collect();
     assert_eq!(allocs, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
+}
+
+#[test]
+fn one_em_is_the_font_height_of_the_balloon_in_the_pixels_of_the_shell() {
+    let mut rig = Rig::new(&[MOVING]);
+    rig.define_balloon("font.height,20");
+    for (shell_dpi, balloon_dpi, em) in [
+        (96, 96, 20.0),
+        (192, 96, 40.0),
+        (96, 192, 10.0),
+        (144, 96, 30.0),
+        (96, 144, 20.0 * 96.0 / 144.0),
+    ] {
+        rig.attach_balloon(balloon_dpi);
+        let got = rig.em(shell_dpi);
+        assert!(
+            (got - em).abs() < 1e-9,
+            "シェル {shell_dpi}・バルーン {balloon_dpi}: {got}"
+        );
+    }
+}
+
+#[test]
+fn a_balloon_without_a_usable_font_height_counts_as_twelve() {
+    let mut rig = Rig::new(&[MOVING]);
+    rig.attach_balloon(96);
+    for descript in ["", "font.height,0", "font.height,-20", "font.height,28px"] {
+        rig.define_balloon(descript);
+        assert_eq!(rig.em(192), 24.0, "{descript:?}");
+    }
+}
+
+#[test]
+fn a_scope_without_a_balloon_takes_twelve_without_a_ratio() {
+    assert_eq!(Rig::new(&[MOVING]).em(192), 12.0);
+}
+
+#[test]
+fn a_balloon_defined_but_not_attached_takes_its_height_without_a_ratio() {
+    let mut rig = Rig::new(&[MOVING]);
+    rig.define_balloon("font.height,20");
+    assert_eq!(rig.em(192), 20.0);
+}
+
+#[test]
+fn a_surface_not_shown_is_gone_whatever_the_window_is() {
+    for (hidden, minimized) in [(false, false), (true, false), (false, true), (true, true)] {
+        let case = format!("隠れ {hidden}・最小化 {minimized}");
+        assert_eq!(presence(false, hidden, minimized), Presence::Gone, "{case}");
+        let shown = if hidden || minimized {
+            Presence::Covered
+        } else {
+            Presence::Seen
+        };
+        assert_eq!(presence(true, hidden, minimized), shown, "{case}");
+    }
+}
+
+/// 窓は、隠す印が無ければ、面が出たフレームの後の段で作られて見える。まだ作られていなくても見えていると数える。
+#[test]
+fn a_window_is_covered_only_while_the_hidden_mark_is_on() {
+    let mut rig = Rig::new(&[MOVING]);
+    let window = rig.windows.char_window(0).expect("窓");
+    assert!(rig.world.get::<WindowHandle>(window).is_some(), "前提");
+    for created in [true, false] {
+        if !created {
+            rig.world.entity_mut(window).remove::<WindowHandle>();
+        }
+        assert_eq!(window_presence(&rig.world, window, true), Presence::Seen);
+        rig.world.entity_mut(window).insert(WindowHidden);
+        assert_eq!(window_presence(&rig.world, window, true), Presence::Covered);
+        assert_eq!(window_presence(&rig.world, window, false), Presence::Gone);
+        rig.world.entity_mut(window).remove::<WindowHidden>();
+        assert_eq!(window_presence(&rig.world, window, true), Presence::Seen);
+    }
 }

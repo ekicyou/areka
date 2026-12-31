@@ -314,7 +314,7 @@
   - _Dispatch: standard — 相の並びと席の持ち物に部品をつなぐ_
   - _Requirements: 1.3, 6.7, 16.2, 16.3_
 
-- [ ] 9.2 1em と、見えているかを求める
+- [x] 9.2 1em と、見えているかを求める
   - 1em は、そのスコープのバルーンの面 0 の `font.height`（無いか 0 なら 12）に、シェルとバルーンの作者の DPI の比を掛ける。バルーンの無いスコープは比を 1 とする
   - 面が出ていなければ「消えている」、窓が隠れているか最小化なら「隠れている」、ほかは「見えている」とする
   - 完了の姿: DPI の違う組・`font.height` の無いバルーン・バルーンの無いスコープの 1em と、3 つの状態がテストで固定されている
@@ -536,3 +536,4 @@
 - 8.1: 移した後の `drain_resnap.rs` は 907 行。はじめの「900 行以下」は設計の見積もり違いだったので、決まりの 1,000 行に直した。2 つのログの target は、置き場に合わせて `areka_runtime::frame::drain_fold` に変わった（古い名前を読む所は無い）。`TickWaker` を呼ぶファイルの一覧（`areka` の `tick_gate_config_producers_tests.rs`）も書き換えた。相が `TickWaker` を呼ぶ 9.4 でも、この一覧に足す。
 - 8.2: 相は `wiring.present_drain.take_reappeared()` を 1 フレームに 1 度だけ呼ぶ（返った値を捨てると空になる。読まなくても次の取り出しの頭で空になる）。`#[cfg_attr(not(test), expect(dead_code))]` は 9.1 で外す。シェルの入れ替え（`ReplaceTarget`）は数えない。新しい実体で台帳が作り直されるからである。`FrameTime` は World を作るときに入り、本番では外れないので、時刻が無くて控えを失うことは無い。
 - 9.1: 相は、席の窓の一覧（`GhostWindows`）に在るスコープを番号順に見る。`remove_scope` は同じフレームでこの一覧から外れるので、台帳もそのフレームで捨てられる。動きの無いシェルへ替えたとき、古い値と余白は残らない（`attach_target` が初めの値から始める）。9.3 と 9.4 の、余白・値・起床の呼び出しは、`scopes` が空なら戻る所より後の、`scopes` を回す中に置く。動きの在る席では、出直しの控えを 9.3 で読む。
+- 9.2: `em_px(presenter, balloon_definitions, scope, subject.author_dpi)` と `window_presence(world, subject.window, subject.shown)` を使う。付いている `expect(dead_code)` は 9.3 で外す。`window_presence` が `is_minimized` を呼び忘れても赤になるテストは無いので、11.3 で、最小化の間に動きの描き直しが無いことを見る。バルーンの切り替えで、新しい DPI と新しい定義が別のフレームに届くと、1 フレームだけ古い高さと新しい DPI の 1em になり、余白が少し広めに残りうる（10.4 で気を付ける）。
