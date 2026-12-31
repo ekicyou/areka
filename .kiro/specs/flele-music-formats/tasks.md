@@ -42,9 +42,9 @@
   - _Dispatch: standard — ID3 を飛ばす処理を新しく書く_
   - _Requirements: 1.2, 1.3, 1.4, 1.5, 3.9, 3.10, 4.3, 6.5_
 
-- [ ] 2.2 鳴らす音声のトラックを選び、読めない中身を断る
+- [x] 2.2 鳴らす音声のトラックを選び、読めない中身を断る
   - 設計の「トラックの選び方」の 6 つの決まりを実装する。M4A の中身の形式の機能が片方だけ切られているときは、その名前を文に書く
-  - 作ったデコーダーの周波数がトラックと違う M4A を、HE-AAC として断る
+  - 作ったデコーダーの周波数がトラックより低い M4A を、HE-AAC として断る。65,535 Hz を超える AAC は、デコーダーの周波数で受ける
   - DRM つき・HE-AAC の 2 つの書き方は、検体の M4A の箱をテストの中で書き換えて作る。この書き換えの道具は、2.3・2.5 と、3 のタグのテストからも使えるようにする
   - Requirement 3 の基準 2〜8 の断るファイルと鳴らすファイルを 1 つずつ確かめる。断るファイルでは、種類が「形式を読めない」で、理由の語が説明の文に入ることを見る
   - AAC の 1〜2・ALAC の 1〜6・AIFF の 1〜8 チャンネルと周波数の範囲、章つきと画像つきのファイルが断られないことを確かめるテストが、既定の形と、`aac` だけ・`alac` だけの形で通る
@@ -185,3 +185,9 @@
   - _Boundary: `areka-sound` の TagWorker（画像。統合）_
   - _Dispatch: standard — ファイルを書いて消す処理を、相手の設計に沿って書く_
   - _Requirements: 8.1, 8.6_
+
+## Implementation Notes
+
+- full suite: left to /kiro-complete
+- 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
+- 2.2: テストの道具 `specimen`・`edit_box`・`replace_once` は `reader/symphonia_music_tests.rs` に在り、`reader/tags_tests.rs` から `super::super::symphonia::music_tests::` で使える。`edit_box` は `stco` を直さないので、大きさが変わる書き換えは `moov` が後ろに在る検体（`fragments.m4a` のほか全部）だけで使う

@@ -1,14 +1,15 @@
-//! symphonia で wav・Ogg Vorbis・FLAC・MP3 を読む読み手。
+//! symphonia で wav・Ogg Vorbis・FLAC・MP3・AAC・ALAC・AIFF を読む読み手。
 
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
 
 use ::symphonia::core::audio::Channels;
-use ::symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use ::symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_ALAC};
+use ::symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use ::symphonia::core::errors::Error;
 use ::symphonia::core::formats::probe::Hint;
 use ::symphonia::core::formats::well_known::{
-    FORMAT_ID_FLAC, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
+    FORMAT_ID_FLAC, FORMAT_ID_ISOMP4, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
 };
 use ::symphonia::core::formats::{
     FormatId, FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType,
@@ -73,26 +74,17 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
     let mut format = probe(&file)?;
     let loop_tags = read_loop_tags(&mut *format);
 
-    // 2 本目のパケットに当たると、symphonia の Ogg のシークが終わらなくなる。
-    let streams = format.tracks().len();
-    if streams > 1 {
-        return Err(OpenError::unsupported(format_args!("{streams} streams")));
-    }
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| OpenError::unsupported("no readable audio track"))?;
-    let params = track
-        .codec_params
-        .as_ref()
-        .and_then(|params| params.audio())
-        .ok_or_else(|| OpenError::unsupported("no audio parameters"))?;
-
-    let sample_rate = params.sample_rate.unwrap_or(0);
+    let (track, params) = audio_track(&*format)?;
+    let format_id = format.format_info().format;
+    let sample_rate = if format_id == FORMAT_ID_ISOMP4 && params.codec == CODEC_ID_AAC {
+        mp4_aac_rate(params)?
+    } else {
+        params.sample_rate.unwrap_or(0)
+    };
     let channels = params.channels.as_ref().unwrap_or(&Channels::None);
     let count = channels.count();
     check_format(sample_rate, count)?;
 
-    let format_id = format.format_info().format;
     let is_wav = format_id == FORMAT_ID_WAVE;
     let is_mp3 = format_id == FORMAT_ID_MP3;
     let block_frames = params.frames_per_block.unwrap_or(1);
@@ -126,9 +118,7 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         seekable,
         loop_tags,
     };
-    let decoder = get_codecs()
-        .make_audio_decoder(params, &AudioDecoderOptions::default())
-        .map_err(open_error)?;
+    let decoder = make_decoder(params)?;
     let track_id = track.id;
     Ok(Box::new(SymphoniaReader {
         file,
@@ -145,6 +135,99 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         used: 0,
         ended: false,
     }))
+}
+
+/// 鳴らす音声のトラック。
+fn audio_track(format: &dyn FormatReader) -> Result<(&Track, &AudioCodecParameters), OpenError> {
+    let is_mp4 = format.format_info().format == FORMAT_ID_ISOMP4;
+    let track = if is_mp4 {
+        if format.first_track(TrackType::Video).is_some() {
+            return Err(OpenError::unsupported("the file has a video track"));
+        }
+        let mut tracks = format
+            .tracks()
+            .iter()
+            .filter(|track| track.track_type() == Some(TrackType::Audio));
+        let track = tracks.next();
+        if tracks.next().is_some() {
+            return Err(OpenError::unsupported("more than one audio track"));
+        }
+        // DRM つきの音声は、symphonia では種類の無いトラックになる。
+        track.ok_or_else(|| {
+            OpenError::unsupported("no readable audio track (the file may be protected by DRM)")
+        })?
+    } else {
+        // 2 本目のパケットに当たると、symphonia の Ogg のシークが終わらなくなる。
+        let streams = format.tracks().len();
+        if streams > 1 {
+            return Err(OpenError::unsupported(format_args!("{streams} streams")));
+        }
+        format
+            .default_track(TrackType::Audio)
+            .ok_or_else(|| OpenError::unsupported("no readable audio track"))?
+    };
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .ok_or_else(|| OpenError::unsupported("no audio parameters"))?;
+
+    let (feature, enabled, max_channels) = match params.codec {
+        CODEC_ID_AAC => ("aac", cfg!(feature = "aac"), 2),
+        // 7 と 8 チャンネルでは、symphonia の並びとマスクが合わない。
+        CODEC_ID_ALAC => ("alac", cfg!(feature = "alac"), 6),
+        _ if is_mp4 => {
+            return Err(OpenError::unsupported(
+                "the audio in the MP4 file is neither AAC nor ALAC",
+            ));
+        }
+        _ => return Ok((track, params)),
+    };
+    if !enabled {
+        return Err(OpenError::unsupported(format_args!(
+            "the feature `{feature}` is disabled"
+        )));
+    }
+    let channels = params.channels.as_ref().map_or(0, Channels::count);
+    if channels > max_channels {
+        return Err(OpenError::unsupported(format_args!(
+            "{channels} channels of {}",
+            feature.to_uppercase()
+        )));
+    }
+    Ok((track, params))
+}
+
+fn make_decoder(params: &AudioCodecParameters) -> Result<Box<dyn AudioDecoder>, OpenError> {
+    get_codecs()
+        .make_audio_decoder(params, &AudioDecoderOptions::default())
+        .map_err(|error| match params.codec {
+            CODEC_ID_AAC => {
+                OpenError::unsupported(format_args!("HE-AAC or another non-LC AAC ({error})"))
+            }
+            _ => open_error(error),
+        })
+}
+
+/// M4A の AAC の周波数。トラックの欄は 16 ビットなので、入らない周波数はデコーダーの値を使う。
+fn mp4_aac_rate(params: &AudioCodecParameters) -> Result<u32, OpenError> {
+    let track = params.sample_rate.unwrap_or(0);
+    let decoded = make_decoder(params)?
+        .codec_params()
+        .sample_rate
+        .unwrap_or(0);
+    if decoded == track || decoded > u32::from(u16::MAX) {
+        Ok(decoded)
+    } else if decoded < track {
+        // AAC-LC の後ろに SBR を書き足した HE-AAC では、symphonia は SBR を見落とし、半分の周波数の音を返す。
+        Err(OpenError::unsupported(format_args!(
+            "HE-AAC (the track is {track} Hz but its AAC-LC part is {decoded} Hz)"
+        )))
+    } else {
+        Err(OpenError::unsupported(format_args!(
+            "the track is {track} Hz but its AAC is {decoded} Hz"
+        )))
+    }
 }
 
 fn probe(file: &File) -> Result<Box<dyn FormatReader>, OpenError> {
@@ -423,6 +506,9 @@ impl Reader for SymphoniaReader {
     }
 }
 
+#[cfg(test)]
+#[path = "symphonia_music_tests.rs"]
+pub(super) mod music_tests;
 #[cfg(test)]
 #[path = "symphonia_specimen_tests.rs"]
 mod specimen_tests;
