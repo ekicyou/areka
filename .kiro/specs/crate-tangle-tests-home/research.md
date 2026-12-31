@@ -853,7 +853,7 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | areka-session | `ghost_seats_pair_wiring_test_support.rs`（モジュール）・`GhostSession::with_memory_publisher`・`reload_test_support.rs` の `receive_notices`・`shell_balloon_switch_request_test_support.rs` の `folder`・`spine_harness_helpers_test_support.rs` の `drain_settled`・`variant_name`・`bump_balloon_window_dpi`・`bump_char_window_dpi` |
 
 - 外に使い手の在る支えの中で使われる `resnap_world`・`dpi_world`・`session` は、`pub(crate)` に狭めた。モジュールの `scale_notice` と `crate_source_test_support` は、外へ開くのをやめた（`crate_source!` はクレートの根から引ける）。
-- `SpineHarness`・`FrameHarness`・倍率の知らせの `Cage` のメソッドは、型を外のテストが使うので、外が呼ばないものも型と一緒に残した。
+- `SpineHarness`・`FrameHarness`・倍率の知らせの `Cage` のメソッドは、型を外のテストが使うので、外が呼ばないものも型と一緒に残した。門の鍵 `ShowGateKey` と `show_gate` も残した。`show_gate` は、`SpineHarness::boot_with_gate` の引数の型 `ShowGate` を作るただ 1 つの関数だからである。
 
 ## 18. 上限の行と、赤になる確かめ
 

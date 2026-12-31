@@ -321,3 +321,7 @@
 - 11.4: 7.6 で入れ子の `mod doc_tables` を外したので、`records_match_check_script_diagnostics` のモジュールの道が対応表と違った。関数の名前・本文・印は同じなので、要件 3.1 の内として対応表に理由を書いた。
 - 11.4: PR の前に `main` が進んでいたら、取り込んでから、変わったクレートの前の一覧を取り直して突き合わせる（要件 3.5・8.5）。
 - full suite: left to /kiro-complete。`tools/test-all.ps1` は、確保の 3 組の段だけを切り出して確かめた（research.md の 19）。
+- 最終の検証: PR の本文に 1 行書く。`frame_scale_notice_integration_tests.rs`・`strict_judges_tests.rs`・`zorder_wiring_tests.rs` は支えを切り出したので、git の既定の閾値では移動に見えない（`-M30` で見える）。
+- 最終の検証: `areka-shiori-client` のテストは、i686 の `areka-shiori-host` と `areka-shiori-testdll` を先に組まないと 6 本が赤になる。組んだ後は全部緑だった。
+- 最終の検証（範囲の外）: `.claude/agents/perf-review.md:47` は `-p areka` で `transition_atomicity_tests` を走らせるが、そのテストは前から areka-runtime に在るので 0 本しか当たらない。完了の棚卸で扱う。
+- 最終の検証: `areka-runtime/src/frame/switch.rs` は 996 行、`transition_judge_tests.rs` は 999 行である。次に行を足す spec は、1,000 行の見張りに当たる。
