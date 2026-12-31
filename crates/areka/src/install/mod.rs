@@ -21,6 +21,7 @@ use areka_session::exit_wait::{self, WorkGate};
 
 mod announce;
 mod before_boot_ports;
+mod bootghost;
 mod content;
 pub(crate) mod desk;
 pub(crate) mod destination;

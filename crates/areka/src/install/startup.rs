@@ -430,7 +430,7 @@ impl BootTarget {
         }
     }
 
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             BootTarget::Positional => "positional",
             BootTarget::GhostOption => "ghost_option",
