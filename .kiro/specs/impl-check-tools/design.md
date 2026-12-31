@@ -134,7 +134,7 @@ target/impl-check/             # 実行時に作る。git の対象外
 - `tools/test-all.ps1`: 検査の組の `cursor art check` の後、`perf loop selftest` の前に 3 段を足し、冒頭の説明にも 3 行を足す。
 - `doc/testing.md`: 節「実装とレビューの確かめの道具」を足す。
 - `.claude/skills/kiro-impl/SKILL.md`: 実装係とレビュー係へ渡す文と、それを付ける場所を足す。
-- `.claude/skills/kiro-complete/SKILL.md`: ステップ 5-2 の呼び方を記録の保存つきに直し、7-4 とチェックリストの呼び方を合わせ、検査の組の説明に 3 段を足す。
+- `.claude/skills/kiro-complete/SKILL.md`: ステップ 5-2 の呼び方を記録の保存つきに直し、7-4 とチェックリストの呼び方を合わせ（7-4 は `target\full-test-2.log` に保存し、1 回目の赤の記録を残す）、検査の組の説明に 3 段を足す。
 - `.kiro/steering/tech.md`: 検査の段の説明に 3 段を足す。
 
 ## System Flows
@@ -176,7 +176,7 @@ stateDiagram-v2
     Look --> Clean: no state file
     Look --> Restore: hash equals broken
     Look --> Clean: hash equals original
-    Look --> Refuse: other content or missing file
+    Look --> Refuse: other content, missing file or damaged copy
     Restore --> Clean: hash equals original after restore
     Restore --> Refuse: hash differs or write failed
     Clean --> [*]
@@ -306,13 +306,14 @@ function Write-Report([string]$Head, [string[]]$Items, [string[]]$Tail, [string]
 - 組は `==> <段>`、`Running ... (<実行ファイル>)`、`Doc-tests <クレート>` の行で始まる。どれも無い出力は全体を 1 組とする。
 - 結果は組の最後の `test result:` の行から取る。赤のテストの出力に似た行が入るためである。
 - `Names` は、その行の直前の `failures:` から後の、4 字下げの行である。`test ... FAILED` の行は、別の出力が割り込むので使わない。
-- `Abnormal` は、`running N tests` か `error: test failed`（`doctest` を含む）が在るのに `test result:` が無い組である。
+- `Abnormal` は、`running N tests` か `error: test failed`（`doctest` を含む）が在るのに `test result:` が無い組か、`error: test failed` が在るのに最後の `test result:` が `FAILED` でない組である。後者は、緑の結果を出した後にプロセスが落ちた場合に当たる。
 - `Failed` と `Names` の数が違う組は、名前を読めなかった赤として呼び手が扱う。
 
 **Implementation Notes**
 
 - 3 本とも、本体を `try` で囲み、例外の文を `Show-Ascii` に通して 1 行で出し、1 で終わる。
 - 子の `PATH` は `Get-MsvcLinkPath` で直し、`CARGO_TERM_COLOR=never` を置く。どちらも自分のプロセスの環境だけを変える。
+- `Show-Ascii` は既定で 80 文字に切る。`Write-Report` は上限なし（0）で呼び、パスとテストの名前を切らない。
 - 記録と JSON は UTF-8 として読む。端末の文字コードは読まず、変えない。
 
 ### 道具
@@ -346,7 +347,7 @@ pwsh -NoProfile -File tools/impl-check-break.ps1 -Restore
 1. 引数を読み、`Local\areka-impl-check-break-<作業木のフォルダ名>` の Mutex を `Enter-RunLock` で取る。取れなければ、何にも触らずに 1 で終わる。
 2. 残りを調べ、壊れたままなら戻す。`-Restore` はここで終わる。戻したときも、残りが無かったときも 0 である。
 3. ファイルが作業木の中に在ることを確かめ、バイト列とハッシュを読む。元の文字列の数を、重なりも含めて数える。
-4. 壊す前のテストを走らせる。すべて緑で、1 件以上走ったときだけ進む。
+4. 壊す前のテストを走らせる。cargo の終了コードが 0 で、すべて緑で、1 件以上走ったときだけ進む。
 5. ファイルのハッシュを読み直す。手順 3 と違えば、壊さずに 1 で終わる。待つ間の編集を失わないためである。
 6. 写しと状態を書き、壊し、テストを走らせる。
 7. `finally` で戻し、ハッシュを比べ、一致したら `pending` を消す。
@@ -358,7 +359,7 @@ pwsh -NoProfile -File tools/impl-check-break.ps1 -Restore
 | 壊す前のテスト | 壊した後のテスト | 終了コード |
 |---|---|---|
 | 緑 | 名前の読めた赤が 1 件以上 | 0 |
-| 緑 | すべて緑 | 2 |
+| 緑 | cargo の終了コードが 0 で、すべて緑 | 2 |
 | 緑 | コンパイルの失敗、走った数が 0、異常終了、時間切れ、cargo の失敗 | 1 |
 | 緑でない、または走った数が 0 | 走らせない | 1 |
 
@@ -368,6 +369,7 @@ pwsh -NoProfile -File tools/impl-check-break.ps1 -Restore
 
 - **State model**: `pending\original.bin`（元のバイト列）と `pending\state.json`（`path`、`originalSha256`、`brokenSha256`）。
 - **Persistence & consistency**: `original.bin` → `state.json`（別名で書いてから改名）→ ソースの差し替えの順に書く。`state.json` が無ければ、まだ壊していない。
+- 戻す前に `original.bin` のハッシュを `originalSha256` と比べる。違えば、ソースに書かずに `Refuse` と同じ扱いにする。
 - **Concurrency strategy**: Mutex は、プロセスが消えると OS が放す。強制終了の後に手で消す物は残らない。
 - 差し替えは、ほかのプロセスがファイルを開いていると失敗する。戻すときだけ 300 ミリ秒おきに 10 回まで試し、だめなら残りとして残す。
 
@@ -386,6 +388,8 @@ log: C:\...\target\impl-check\break-20261231-193000-1234
 **Implementation Notes**
 
 - Risks: 道具だけが強制終了されると、起こしたテストが残ることがある。残ったテストは自分の実行ファイルを開いているので、終わるまで次のリンクが失敗しうる。文書に書く。
+- Risks: 写しと状態は `target\` に在るので、強制終了の後に `cargo clean` をすると消える。先に `-Restore` を走らせるよう文書に書く。
+- Risks: 走っている間に同じ作業木で別の cargo を走らせると、壊したコードを建てる。Mutex が防ぐのは同じ道具の 2 本目だけなので、文書に書く。
 - Risks: 走っている間に対象のファイルを編集すると、戻すときに失われる。文書に書く。
 
 #### Warnings
@@ -457,7 +461,7 @@ pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log <file> -Times <n> [-RunTim
 - 作業フォルダは `crates\<パッケージ>` とする。パッケージの名前は、実行ファイルのパスの `build\` の次から取る。フォルダに `Cargo.toml` が無ければ問題とする。
 - 走らせる前に、実行ファイルが在ることと、更新時刻が記録の更新時刻より新しくないことを確かめる。合わなければ、理由を添えて問題とする。
 - 名前の最後の `::` より後が `gui_` で始まるテストと、`gui tests` の段の赤は、窓を出すテストとして扱う。`-DeskHeld` が無ければ走らせず、必要な指定を添えて問題とする。在れば `--ignored --test-threads=1` を付ける。
-- 1 回の結果は、赤 1 件か異常終了か上限越えなら赤、緑 1 件なら緑とする。1 本だけを走らせるので、異常終了したテストの名前は分かっている。走った数が 0 なら、その場で打ち切って問題とする。
+- 1 回の結果は、赤 1 件か異常終了か上限越えなら赤、緑 1 件で終了コードが 0 なら緑とする。緑の結果を出した後に 0 以外で終わった回は異常終了とする。1 本だけを走らせるので、異常終了したテストの名前は分かっている。走った数が 0 なら、その場で打ち切って問題とする。
 
 **終わり方**: 問題が在れば 1、無くて赤の回が在れば 2、どちらも無ければ 0。赤が 0 件の記録では、`0 red tests in the log` を出して 0 で終わる。
 
@@ -492,8 +496,9 @@ pwsh -NoProfile -File tools/impl-check.selftest.ps1 <break|warnings|rerun>
 
 - **`doc/testing.md`**: 節「実装とレビューの確かめの道具」を足す。道具ごとに、使う場面、呼び方、終了コードを書く。ほかに次を書く。
   - 壊す所をファイルで渡す例と、強制終了の後に `-Restore` で戻す手順。残りの中身が違うと言われて止まったときの直し方。
+  - 強制終了の後は `cargo clean` より先に `-Restore` を走らせること。壊す道具が動いている間は、同じ作業木で別の cargo を走らせず、対象のファイルを編集しないこと。
   - 先に同じ引数の `cargo test --no-run` で建てること。冷えたビルドは 480 秒に収まらないことがある。
-  - 全体テストの記録を保存する形（下の `kiro-complete` と同じ 2 つ）と、それを `-Log` に渡す例。長い回し直しはバックグラウンドで呼ぶこと。
+  - 全体テストの記録を保存する形（下の `kiro-complete` と同じ 2 つ）と、それを `-Log` に渡す例。長い回し直しはバックグラウンドで呼ぶこと。全体テストが終わるまで同じ作業木で建て直さないこと（記録の途中の建て直しは、道具が見つけられない）。回し直しは 1 本ずつ走るので、並列のときだけ起きる赤は緑になりうること。
   - 窓を出すテストの回し直し: `pwsh -NoProfile -File tools/real-run.ps1 -Desk "rerun gui tests" -- pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5 -DeskHeld`。主の会話が机を持つときは `-Desk` を省く。
 - **`kiro-impl` の `SKILL.md`**: 実装係とレビュー係への文を、机の 2 文と同じ形で置き、各プロンプトの終わりに付ける。`templates/` は変えない。リポジトリに `tools/impl-check-break.ps1` が在るときだけ付けると書き、pasta と同じ文を保てるようにする。
   - 両方へ: 壊して赤を見る、新しい警告を見る、記録の赤を回し直すときは 3 本の道具を使う。呼び方は `doc/testing.md` に在る。
@@ -529,7 +534,7 @@ cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\fu
 | 赤（改行、引用符、日本語、`/` で始まる文字列をファイルで渡す） | 0（1.11） |
 | すべて緑 | 2（1.5） |
 | 壊す前から赤、壊す前に 0 件 | 1、壊さない（1.10） |
-| コンパイルの失敗、異常終了 | 1（1.6） |
+| コンパイルの失敗、異常終了、緑の結果を出した後の異常終了 | 1（1.6） |
 | 時間切れ（終わらないテスト、`-TimeoutSec 60`） | 1、テストのプロセスが残らない（1.7, 2.11） |
 | 途中の失敗（写した共通の部品の `Invoke-Logged` を、2 回目に例外を出す関数で上書きする） | 1（2.2） |
 | 壊れた状態で木ごと強制終了 → `-Restore`、同じく → 新しい起動 | 戻した名前が出る（2.4, 2.10） |
@@ -551,7 +556,7 @@ cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\fu
 | `alloc_talk_*` の赤 | 回し直す（4.7） |
 | `gui_` の赤（窓を出さない検体） | 指定なしは 1 で走らせない。`-DeskHeld` で走る（5.1, 5.2） |
 | 段が `FAIL` で赤が 0 件、`SKIP`、`OK` の段に赤 | 1（4.12） |
-| 異常終了、文書テスト、テストでない段 | 1（4.8） |
+| 異常終了、同じ段に赤と「緑の結果を出した後の異常終了」が在る記録、文書テスト、テストでない段 | 1（4.8） |
 | 実行ファイルが無い、記録より新しい、記録が `target\` の外 | 1、走らせない（4.9） |
 | 終わらないテスト | その回を赤と数える（4.13） |
 
