@@ -51,6 +51,8 @@ mod session_tests;
     clippy::too_many_arguments,
     clippy::type_complexity
 )]
+// 生成物には、ほかのクレートのテストだけが同じ値を使う定数も残る。使われない物の警告は通常のビルドが出す。
+#[cfg_attr(test, allow(dead_code))]
 mod bindings;
 
 /// 生の値から Win32 の取っ手を組む（この crate で取っ手を組み直すのはここだけ）。

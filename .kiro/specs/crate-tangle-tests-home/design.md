@@ -578,7 +578,7 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 
 1. **emo2 の取得の置き場**: `sample-ghost-kit` に置く。areka-session に置くと、`[dependencies]` に `sample-ghost-kit` が要り、4.9 に反する。
 2. **`crate_source!` の 2 本のテスト**: マクロと一緒に areka-runtime へ移す。対応表に行を足し、突き合わせでも読み替える。
-3. **本体の使われない定数**: `switch_cursor` が移ると、本体の生成物 `bindings.rs` の `IDC_CROSS`・`IDC_HELP` を使う所が無くなる。3.2 に従い、`bindings.rs` と `crates/tool-bindings/src/areka.txt` は変えない。`bindings` は使われない物の警告を止めてあるので、警告は増えない。
+3. **本体の使われない定数**: `switch_cursor` が移ると、本体の生成物 `bindings.rs` の `IDC_CROSS`・`IDC_HELP` を使う所が無くなる。3.2 に従い、`bindings.rs` と `crates/tool-bindings/src/areka.txt` は変えない。`bindings` は使われない物の警告を止めていないので、`main.rs` の `mod bindings;` に `#[cfg_attr(test, allow(dead_code))]` を付け、テストのビルドでだけ止める。通常のビルドは、使われない物の警告を今までどおり出す。
 4. **テストのソースも調べる見張りの 2 本**: 歩く範囲に移した先のクレートを足す（「見張りと確保の組の段」の表）。
 
 ## Supporting References

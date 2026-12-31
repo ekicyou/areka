@@ -25,9 +25,6 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
 use std::sync::mpsc;
 
-// シェル・バルーンの差し替えの相。
-mod switch;
-
 // move drain の置き場の檻。ハーネスに乗るので **x64 のみ**で接続する（常時テストに x86 を用いない）。
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_move_order_tests.rs"]

@@ -6,13 +6,13 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use areka_interface::layer_notice::{LayerNotice, subscribe};
 use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_runtime::layer_notice_drain::drain_layer_notices;
-use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,7 +35,7 @@ use dola::cue::{ActorKey, CueCommand, TalkCue};
 use log_capture_kit::{CapturedEvent, capture, count, events_named};
 use tracing::Level;
 
-use super::run_switch_phase;
+use crate::ghost_session::GhostSession;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
@@ -48,12 +48,12 @@ use areka_placement::sticky_group_ledger::{
 };
 use areka_placement::zorder_group_ledger::GroupSource;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::frame::switch::run_switch_phase;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
 use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
 use areka_runtime::switch_assets::{SwapPayload, SwapSlot};
-use areka_session::ghost_session::GhostSession;
 use face_tests::new_balloon_definitions;
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::wiring::test_support::{last_drain_mut, zorder_ledger};
@@ -190,7 +190,7 @@ fn rig(kind: SkinKind, with_memory: bool) -> Rig {
 
 /// [`rig`] の土台を `world`（窓を組んだ World など）の上に、後始末の残り `finish` で組む。
 fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinish) -> Rig {
-    areka_session::reload::test_support::receive_notices(&mut world);
+    crate::reload::test_support::receive_notices(&mut world);
     let store: Arc<dyn StoreBackend> = MemBackend::new();
     let roots = ScopeRoots {
         app: Some(PathBuf::from("/app")),
@@ -481,7 +481,7 @@ fn shell_success_raises_on_shell_changed_and_records_only_last_shell() {
         .iter()
         .map(|g| g.source)
         .collect();
-    let balloon = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
         .expect("席の決め")
         .balloon
         .clone();
@@ -536,7 +536,7 @@ fn balloon_success_raises_on_balloon_change_and_records_only_last_balloon() {
         count(&events, "skin_switch_failed", Level::ERROR),
         stage(&rig.world),
         rig.wiring.balloon_model_scopes(),
-        areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        crate::ghost_seats_test_support::current_for_test(&rig.world)
             .expect("席の決め")
             .balloon
             .clone(),

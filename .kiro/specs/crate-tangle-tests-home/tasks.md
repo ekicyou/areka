@@ -150,7 +150,7 @@
   - _Dispatch: standard — 代わりの親が配っていた名前を、子ごとに書き下ろす_
   - _Requirements: 1.3, 1.7, 2.6, 2.8, 3.6, 3.8, 5.2_
 
-- [ ] 7.3 切替の相の 47 本を `seated_frame_tests/` へ移す
+- [x] 7.3 切替の相の 47 本を `seated_frame_tests/` へ移す
   - 切替の本体・仕上げ・読み直し・席の組・カーソル・最前面のテストを移す。子のテストを自分で宣言している組は、その組のまま移す
   - カーソルの 1 本のために、areka-input のテスト用の定数 2 つを外へ開く。本体の生成物 `bindings.rs` は変えない
   - 目安に近い `switch_finish_tests.rs` の行数を数え、1,000 行を超えたらテーマで分ける
@@ -307,3 +307,5 @@
 - 7.1: 支えの引き先は、`areka_session::descript_file_test_support`（`write_descript`）・`areka_session::session_end::test_support`（`put_memory`・`reservation`）・`crate::file_tree_test_support`・`crate::memory_test_support`・`crate::seat_cues::test_support`（`play_into`）。`write_descript` は、この時点では本体だけが使う。10 で、areka-session の側の使い手が在るかを確かめる。
 - 7.2: `seated_frame_tests/` の形。`mod.rs` は `#[path]` なしの子の宣言だけを持ち、子は `areka_runtime::<道>::*` と、足りない名前の `use` を自分で書く。元の `super::test_support` は `areka_runtime::<部品>::test_support`、`super::super::test_support` は `areka_runtime::frame::test_support` になる。関数の本文の中にも出るので、本文も探す。
 - 7.2: 11.2 の後も、未完了の spec の `surface-restore-event/design.md:290` は、移す前の `runtime_tests/frame/status_report_tests.rs` を名指したままである（ほかの spec の文書は変えない）。完了のときに申し送る。
+- 7.3: 見張り `bindings_visibility` は `pub use …bindings…` を禁じる。ほかの crate のテストが要る束縛の値は、`test-support` の部品の `pub const` で開く。
+- 7.3: 本体の `bindings.rs` の使われない定数の警告は、テストのビルドでだけ止める（`main.rs` の `mod bindings;` の `cfg_attr`）。

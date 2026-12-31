@@ -3,4 +3,7 @@
 mod balloon_visibility_phase_notice_tests;
 mod status_report_stage_tests;
 mod status_report_tests;
+mod switch_finish_tests;
+mod switch_seat_pair_tests;
+mod switch_tests;
 mod window_state_tests;

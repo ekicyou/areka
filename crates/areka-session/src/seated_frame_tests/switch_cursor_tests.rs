@@ -32,7 +32,7 @@ fn all_head(scope: u32, x: i64, y: i64) -> areka_runtime::hit_region::HitRegion 
 /// 後始末がカーソルを `hand_to` しないと、前の表の help が返って赤。
 #[test]
 fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
-    use crate::bindings::{IDC_CROSS, IDC_HELP};
+    use areka_input::pointer_test_support::{IDC_CROSS, IDC_HELP};
     use areka_runtime::shell_cursor_table::SystemCursor;
     use windows_core::PCWSTR;
     use wintf::ecs::cursor::{CursorAsk, CursorQuery, CursorReply, CursorTrigger, stock_cursor};

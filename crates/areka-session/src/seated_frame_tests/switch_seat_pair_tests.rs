@@ -1,11 +1,14 @@
 //! 2 体の World で、シェル・バルーンの切り替えの完了が求めた席にだけ効く檻。
 
-use areka_session::ghost_session::ghost_seats::store_session_for_test;
+use crate::ghost_session::ghost_seats::store_session_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use crate::ghost_session::{GhostSession, seat_current};
+use crate::ghost_switch_test_support::boot_context;
 use areka_actor::reply_channel;
 use areka_emo_compose::BindSet;
 use areka_ghost::BasewareRoot;
@@ -20,13 +23,10 @@ use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
 use areka_seriko::{
     BindResolver, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
-use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::ghost_session::{GhostSession, seat_current};
-use areka_session::ghost_switch_test_support::boot_context;
 use bevy_ecs::world::World;
 
-use super::run_switch_phase;
-use super::test_support::{balloon_built, shell_built};
+use areka_runtime::frame::switch::run_switch_phase;
+use areka_runtime::frame::switch::test_support::{balloon_built, shell_built};
 
 struct Seat {
     id: GhostSeatId,

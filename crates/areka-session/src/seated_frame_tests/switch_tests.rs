@@ -6,10 +6,10 @@
 //! 差し替えの依頼の数は、アクターを閉じて join した後に器へ並んだ合図 `Rebased` の数で数える。
 //! 判定は集めてから 1 回。
 
+use crate::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use areka_interface::seat_ghost::SeatGhost;
 use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -26,15 +26,15 @@ use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture, count, events_named};
 use tracing::Level;
 
-use super::run_switch_phase;
-use super::test_support::{FRAME_AT, balloon_built, shell_built};
+use crate::ghost_session::GhostSession;
 use areka_interface::switch_in_flight::SwitchStage;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::frame::switch::run_switch_phase;
+use areka_runtime::frame::switch::test_support::{FRAME_AT, balloon_built, shell_built};
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::Progress;
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
-use areka_session::ghost_session::GhostSession;
 
 // ---------------------------------------------------------------- 土台
 
@@ -503,7 +503,7 @@ fn ghost_switch_in_flight_wins_before_the_replace() {
     deliver(&mut rig, Ok(shell_built()));
     frame(&mut rig);
     rig.world
-        .put_first_seat_map(areka_session::session_end::test_support::reservation(
+        .put_first_seat_map(crate::session_end::test_support::reservation(
             SwitchStage::SendOff,
         ));
     reply(
