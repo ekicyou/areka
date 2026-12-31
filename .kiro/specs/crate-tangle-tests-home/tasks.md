@@ -325,3 +325,8 @@
 - 最終の検証: `areka-shiori-client` のテストは、i686 の `areka-shiori-host` と `areka-shiori-testdll` を先に組まないと 6 本が赤になる。組んだ後は全部緑だった。
 - 最終の検証（範囲の外）: `.claude/agents/perf-review.md:47` は `-p areka` で `transition_atomicity_tests` を走らせるが、そのテストは前から areka-runtime に在るので 0 本しか当たらない。完了の棚卸で扱う。
 - 最終の検証: `areka-runtime/src/frame/switch.rs` は 996 行、`transition_judge_tests.rs` は 999 行である。次に行を足す spec は、1,000 行の見張りに当たる。
+
+- 完了時に `main`（PR #932・#940・#941）を取り込んだ。4 つの木に足されたテストは無い。新しいテストの 6 つのファイルが `crate::session_tests` から支えを引いていたので、`log-capture-kit` と `file_tree_test_support` へ直した。ソースのテストの名前と `#[ignore]` は、取り込んだ `main` と 1 本ずつ一致した（余りも不足も 0）。全体のコンパイルの警告は 350、門は超過 0 件。
+- 完了時にその場で解決（1 件）: `.claude/agents/perf-review.md` の `transition_atomicity_tests` の走らせ方を、在りかの areka-runtime に直した。
+- 完了時に申し送り（3 件と、まとめて 1 件）: `alloc-talk-cage-flakes`・`crate-tangle-src-folders`・`areka-test-parallel-flakes` の brief。前の場所を名指すほかの未完了の spec には、roadmap に 1 行を足し、対応表（research.md の 14）を示した。
+- 完了時に起票: 0 件。

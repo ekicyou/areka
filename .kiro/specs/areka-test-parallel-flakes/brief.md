@@ -160,3 +160,7 @@
 - 触るファイル: `crates/areka/src/session_tests/readonly_sites_tests.rs`（件 1）、`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`（件 6）、`crates/areka/src/markdown/{builder,images}_tests.rs`（件 12）、`areka-session` の `shell_balloon_switch_session_balloon_tests.rs`・`seat_notices_tests.rs`・`seat_closing_*_tests.rs`・`ghost_call_flow_tests.rs`・`ghost_quit_switch_tests.rs`（件 4・5・7・8）、`areka-reactor` の `foundation_tests.rs`、`real-run-kit` の `tests/fake_mcp_test.rs`、`crates/areka/tests/` の 4 ファイル（件 2・10）、`tools/perf/invoke-perf-run.selftest.ps1`。
 - 件 1 のファイルは `crate-tangle-tests-home` が引っ越す木に在る。実装はその着地の後に始める。
 - 規模: 10〜14 タスク。先に要るもの: 上の引っ越し。負荷を掛けて赤を再現するときは、負荷テストの机が要る。優先度の区分: B。要件定義のモデル: Opus。
+
+## 申し送り（crate-tangle-tests-home より・2027-01-01）
+
+- この文書が名指す `crates/areka/src/runtime_tests/` と `session_tests/` はもう無い。前の場所から後の場所を引く対応表は `.kiro/specs/completed/crate-tangle-tests-home/research.md` の 14。

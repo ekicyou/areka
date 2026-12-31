@@ -124,3 +124,11 @@ A（開発者が起票を頼んだ）。
 - `sakura-time-directives` は、3 つの組の台本から `\_q` を外す。同じファイルなので、続けて実装する。後の側が、残りの数を取り直す。
 - 触るファイル: `alloc_talk_*` の 5 ファイル、`crates/alloc-count-kit/src/lib.rs`（301 行）と、原因が製品に在ったときの直し。
 - 規模: 4〜7 タスク。優先度の区分: A。要件定義のモデル: Opus。Windows で赤を再現するので、クラウドでは進めない。
+
+## 申し送り（crate-tangle-tests-home より・2027-01-01）
+
+- 置き場が変わった。3 つの組と足場は `crates/areka/src/talk_alloc_tests/` に在る（前は `crates/areka/src/runtime_tests/`）。実行ファイルは本体の `areka` のまま、組の名前も変わらない。
+- `tools/test-all.ps1` の 3 つの組の段は、テストが 1 本も走らないと `no tests ran: <組の名前>` を出して赤になる。
+- `alloc_talk_shiori_tests` の赤は、引っ越しの前のコードでも後のコードでも出る。同じ条件で並べて走らせると、赤の出た走りは前が 24 回中 4 回、後が 24 回中 8 回だった。差の値（±164・±768・−1,092 など）と、赤になるテストは両方で重なる。頻度が変わったかどうかは、この回数では言えない。
+- 再現のしかた: 8 本の組を 6 本ずつ並べて走らせると、約 5 分に 1〜3 回赤が出る。
+- 参照先: `.kiro/specs/completed/crate-tangle-tests-home/tasks.md` の Implementation Notes の 6.1・6.3。
