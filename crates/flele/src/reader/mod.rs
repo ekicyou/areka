@@ -9,7 +9,7 @@ mod tests;
 mod wma;
 
 use std::fs::File;
-use std::io::{Read, Seek};
+use std::io::{self, Read, Seek, SeekFrom};
 #[cfg(any(feature = "symphonia", feature = "wma"))]
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -88,7 +88,7 @@ pub(crate) struct OpenError {
 }
 
 impl OpenError {
-    fn io(error: std::io::Error) -> Self {
+    fn io(error: io::Error) -> Self {
         Self {
             kind: FailureKind::Open,
             message: format!("could not open the file: {error}"),
@@ -105,12 +105,14 @@ impl OpenError {
 
 /// ファイルを開き、頭の並びで形式を見分けて、その形式の読み手を返す。
 pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
+    let (file, open_reader) = find_format(path)?;
+    open_reader(file)
+}
+
+/// ファイルを開いて形式を見分け、頭まで戻したファイルと、その形式の開き手を返す。
+fn find_format(path: &Path) -> Result<(File, OpenReader), OpenError> {
     let mut file = File::open(path).map_err(OpenError::io)?;
-    let mut head = Vec::new();
-    file.by_ref()
-        .take(16)
-        .read_to_end(&mut head)
-        .map_err(OpenError::io)?;
+    let head = format_head(&mut file).map_err(OpenError::io)?;
     file.rewind().map_err(OpenError::io)?;
 
     let (feature, open_reader) =
@@ -118,7 +120,38 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
     let open_reader = open_reader.ok_or_else(|| {
         OpenError::unsupported(format_args!("the feature `{feature}` is disabled"))
     })?;
-    open_reader(file)
+    Ok((file, open_reader))
+}
+
+/// 形式を見分ける並び。ID3v2 のタグの後ろが ADTS のときだけ、タグを飛ばした先を返す。
+fn format_head(file: &mut (impl Read + Seek)) -> io::Result<Vec<u8>> {
+    let head = read_head(file, 0)?;
+    if let Some(end) = id3v2_end(&head) {
+        let after_tag = read_head(file, end)?;
+        if is_adts_frame(&after_tag) {
+            return Ok(after_tag);
+        }
+    }
+    Ok(head)
+}
+
+fn read_head(file: &mut (impl Read + Seek), start: u64) -> io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(start))?;
+    let mut head = Vec::new();
+    file.take(16).read_to_end(&mut head)?;
+    Ok(head)
+}
+
+/// 先頭の ID3v2 のタグが終わる位置。
+fn id3v2_end(head: &[u8]) -> Option<u64> {
+    let &[b'I', b'D', b'3', version, _, flags, a, b, c, d, ..] = head else {
+        return None;
+    };
+    let size = [a, b, c, d]
+        .iter()
+        .fold(0, |size, byte| size << 7 | u64::from(byte & 0x7f));
+    let has_footer = version >= 4 && flags & 0x10 != 0;
+    Some(10 + size + if has_footer { 10 } else { 0 })
 }
 
 /// 読める周波数とチャンネルの数でなければ、知らない形式にする。
@@ -148,9 +181,20 @@ fn detect(head: &[u8]) -> Option<(&'static str, Option<OpenReader>)> {
         symphonia("mp3", cfg!(feature = "mp3"))
     } else if head.starts_with(ASF_HEADER) {
         Some(("wma", WMA))
+    } else if head.get(4..8) == Some(b"ftyp") {
+        symphonia("aac, alac", cfg!(any(feature = "aac", feature = "alac")))
+    } else if is_adts_frame(head) {
+        symphonia("aac", cfg!(feature = "aac"))
+    } else if head.starts_with(b"FORM") && matches!(head.get(8..12), Some(b"AIFF" | b"AIFC")) {
+        symphonia("aiff", cfg!(feature = "aiff"))
     } else {
         None
     }
+}
+
+/// AAC（ADTS）の枠の頭か。
+fn is_adts_frame(head: &[u8]) -> bool {
+    matches!(head, [0xff, b1, ..] if b1 & 0xf6 == 0xf0)
 }
 
 /// MPEG の Layer III の枠の頭か。同じ同期の並びで始まる AAC（ADTS）と Layer I・II を除く。
