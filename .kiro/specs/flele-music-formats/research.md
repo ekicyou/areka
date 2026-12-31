@@ -577,3 +577,70 @@ Windows（x64）の実機で、`flele` の公開の API だけを使う使い捨
 2027-01-01 に、iTunes か iPhone の DRM の無い曲を 2 曲、設計の「開発者に頼むこと」の文で開発者に頼んだ。文は次のとおりである。
 
 > iTunes か iPhone で作った、DRM の無い曲を 2 曲用意してください。AAC（普通の `.m4a`）を 1 曲と、Apple Lossless を 1 曲です。曲はリポジトリに入れません。Windows の PC で鳴らして、次の 4 つを見てください。(1) 鳴ること。(2) 先頭と末尾で、音が欠けたり余分な無音が入ったりしないこと。(3) 曲の全体をループしたときのつなぎ目。(4) 曲名などのタグ。鳴らないときは、記録に出た理由の文を教えてください。
+
+## 19. 機能の組み合わせと 2 つの CPU 向けの組み立てを確かめた結果（2027-01-01）
+
+ホストは `x86_64-pc-windows-msvc`。どの命令も終了コードは 0 で、失敗したテストも、cargo の警告と誤りも無かった。
+
+### テスト
+
+表の数は「成功／失敗／無視」である。無視の 1 件は、どの形も同じ負荷のテスト（`load_of_eight_stereo_sounds_with_31_bands`）。
+
+| 命令 | ライブラリ | `real_output_test` | 例 `novel_scene` | 文書の例 |
+|---|---|---|---|---|
+| `cargo test -p flele` | 664／0／1 | 3／0／0 | 3／0／0 | 2／0／0 |
+| `cargo test -p flele --no-default-features` | 559／0／1 | 0／0／0 | 組み立てない（`wav` が要る） | 2／0／0 |
+| `cargo test -p flele --no-default-features --features aac` | 614／0／1 | 0／0／0 | 同上 | 2／0／0 |
+| `cargo test -p flele --no-default-features --features alac` | 614／0／1 | 0／0／0 | 同上 | 2／0／0 |
+| `cargo test -p flele --no-default-features --features aiff` | 614／0／1 | 0／0／0 | 同上 | 2／0／0 |
+
+### 組み立てと検査
+
+| 命令 | 結果 |
+|---|---|
+| `cargo build -p flele`（x64） | 成功 |
+| `cargo check -p flele --all-targets --target aarch64-pc-windows-msvc` | 成功 |
+| `cargo clippy -p flele --all-targets` | 成功、警告 0 |
+| `cargo fmt --all -- --check` | 成功、差分 0 |
+
+arm64 は `cargo check` だけで、リンクと実行は確かめていない。
+
+### 依存の木
+
+命令は `cargo tree -p flele -e normal` で、「切る」形は `--no-default-features --features` に残りの機能を全部渡した。表の名前は、頭の `symphonia-` を省いた。
+
+| 形 | 出た `symphonia` のクレート |
+|---|---|
+| 既定 | `symphonia`、bundle-flac、bundle-mp3、codec-aac、codec-adpcm、codec-alac、codec-pcm、codec-vorbis、common、core、format-isomp4、format-ogg、format-riff、metadata |
+| `aac` だけを切る | 既定から codec-aac が消える |
+| `alac` だけを切る | 既定から codec-alac が消える |
+| `aiff` だけを切る | 既定と同じ（format-riff と codec-pcm は `wav` も使う） |
+| `aac` と `alac` を切る | 既定から codec-aac、codec-alac、format-isomp4 が消える（common は `flac` と `vorbis` も使う） |
+| `wav` だけを切る | 既定から codec-adpcm が消える（format-riff と codec-pcm は `aiff` が使う） |
+| 全部切る | 1 つも出ない |
+| `aac` だけを入れる | `symphonia`、codec-aac、common、core、format-isomp4、metadata |
+| `alac` だけを入れる | `symphonia`、codec-alac、common、core、format-isomp4、metadata |
+| `aiff` だけを入れる | `symphonia`、codec-pcm、core、format-riff、metadata |
+
+切った機能だけが使うクレートは、どの形にも出なかった。
+
+### 切った形式の `read_tags`
+
+`tags_tests.rs` の `files_without_tags_have_no_items_and_disabled_formats_name_their_feature` が、切った形式の検体を公開の `read_tags` に渡し、種類が `Unsupported` で、文に機能の名前と `disabled` が入ることを確かめる。上の 5 つの形の全部で走って成功した。切った側を実際に通ったのは次の形である。
+
+| 切った形式 | 通った形 |
+|---|---|
+| AAC（M4A と ADTS） | 全部切る、`alac` だけ、`aiff` だけ |
+| ALAC | 全部切る、`aac` だけ、`aiff` だけ |
+| AIFF | 全部切る、`aac` だけ、`alac` だけ |
+
+足りない所は無かったので、テストは足していない。
+
+### Media Foundation を呼ばないこと
+
+コードで次を確かめた。
+
+- `MFStartup` などの Media Foundation の関数を引くのは `reader/wma/mod.rs` だけである。`mfplat.dll` と `mfreadwrite.dll` の名前も、テストを除くとこのファイルにしか無い。
+- `wma` のモジュール（`reader/mod.rs`）と `bindings_wma`（`lib.rs`）は、機能 `wma` が在るときだけ組み立てる。
+- `wma::` を指すのは `reader/mod.rs` の定数 `WMA` だけで、`detect` が `WMA` を返すのは、頭が ASF の GUID のときだけである。M4A（`ftyp`）・ADTS・AIFF（`FORM`）は `SYMPHONIA` へ行く。`open` と `read_tags` はどちらもこの道を通る。
+- `aac`・`alac`・`aiff` を 1 つだけ入れた形には `wma` のモジュールが無い。その形で、足した形式のテストが成功した。
