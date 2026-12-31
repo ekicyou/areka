@@ -73,7 +73,7 @@
   - _Dispatch: mechanical — 足す行と値を設計の表が示している_
   - _Requirements: 2.5, 3.5, 6.2_
 
-- [ ] 2.5 切れたファイルと壊れたファイルを失敗として終える
+- [x] 2.5 切れたファイルと壊れたファイルを失敗として終える
   - フレームの途中で切れた ADTS を、正常な終わりでなく「途中で読めなくなった」にする。フレームの切れ目で切れた ADTS は正常に終わる
   - 切れた M4A の 2 通りと切れた AIFF が、設計の「Error Handling」の表の種類で失敗することを確かめる
   - 頭の並びを残して中身を壊したファイルを、AAC（ADTS と M4A）・ALAC・AIFF で作る。形式ごとに、誤りになる例を 1 つは持つ
@@ -192,3 +192,6 @@
 - 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
 - 2.2: テストの道具 `specimen`・`edit_box`・`replace_once` は `reader/symphonia_music_tests.rs` に在り、`reader/tags_tests.rs` から `super::super::symphonia::music_tests::` で使える。`edit_box` は `stco` を直さないので、大きさが変わる書き換えは `moov` が後ろに在る検体（`fragments.m4a` のほか全部）だけで使う
 - 2.4: 実物の 88.2／96 kHz の AAC（ffmpeg 9.1）でも、300 か所のシークが続けて読んだ値と一致した（使い捨てで測った）。中身の無いトラックを音声のほかに持つ M4A は、symphonia のソースの上ではシークを断るかもしれない。測っていない
+- 2.5: ADTS は、次のフレームの頭の 7 バイトの途中で切れても正常に終わる（symphonia が終わりとして返す）。README（4.3）の「切れ目で切れた ADTS」の文に、この場合も書く
+- 2.5: symphonia は壊れたヘッダーの一部で panic する。あふれの検査が在る形では AIFF のチャンネルの数（開くとき）・断片に分けた M4A・`stts`、無い形でも断片に分けた M4A。読み手のスレッドの `run` が受け止める。`read_tags`（3.1）にも `catch_unwind` が要る
+- 2.5: `reader/symphonia_music_tests.rs` は 913 行。上限の 1,000 行に近いので、足すテストは別のファイルに置く

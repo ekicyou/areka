@@ -126,18 +126,43 @@ fn alac_header(rate: u32, channels: u8) -> Vec<u8> {
     })
 }
 
+/// `tone.aac` を枠に分ける。
+fn adts_frames() -> Vec<Vec<u8>> {
+    let mut file = specimen("tone.aac");
+    let mut frames = Vec::new();
+    while !file.is_empty() {
+        let size =
+            usize::from(file[3] & 3) << 11 | usize::from(file[4]) << 3 | usize::from(file[5] >> 5);
+        let rest = file.split_off(size);
+        frames.push(std::mem::replace(&mut file, rest));
+    }
+    frames
+}
+
 /// `tone.aac` の全部の枠の、チャンネルの数を替える。
 fn adts_header(channels: u8) -> Vec<u8> {
-    let mut file = specimen("tone.aac");
-    let mut at = 0;
-    while at < file.len() {
-        let size = usize::from(file[at + 3] & 3) << 11
-            | usize::from(file[at + 4]) << 3
-            | usize::from(file[at + 5] >> 5);
-        file[at + 2] = file[at + 2] & !1 | channels >> 2;
-        file[at + 3] = file[at + 3] & 0x3f | channels << 6;
-        at += size;
+    let mut frames = adts_frames();
+    for frame in &mut frames {
+        frame[2] = frame[2] & !1 | channels >> 2;
+        frame[3] = frame[3] & 0x3f | channels << 6;
     }
+    frames.concat()
+}
+
+/// 検体の M4A の `moov` を音声の前へ移し、音声の位置（`stco`）を合わせる。
+fn moov_first(name: &str) -> Vec<u8> {
+    let path = [b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stco"];
+    let mut file = specimen(name);
+    let mdat = file.windows(4).position(|kind| kind == b"mdat").unwrap() - 4;
+    let size = u32::from_be_bytes(file[mdat..mdat + 4].try_into().unwrap()) as usize;
+    let moov_size = file.len() - (mdat + size);
+    file = edit_box(name, &path, |stco| {
+        assert_eq!(stco[4..8], [0, 0, 0, 1]);
+        let at = u32::from_be_bytes(stco[8..].try_into().unwrap()) + moov_size as u32;
+        stco[8..].copy_from_slice(&at.to_be_bytes());
+    });
+    assert_eq!(file[mdat + size + 4..][..4], *b"moov");
+    file[mdat..].rotate_right(moov_size);
     file
 }
 
@@ -664,6 +689,225 @@ fn seek_in_alac_and_aiff_gives_the_same_samples() {
     for (enabled, name) in [(ALAC, "alac.m4a"), (AIFF, "pcm.aiff")] {
         if enabled {
             assert_seeks(name, &specimen(name), 0.0, None);
+        }
+    }
+}
+
+/// 開いて終わりまで読む。読めたフレームの数と、終わりの誤りを返す。
+fn read_to_end(name: &str, bytes: &[u8]) -> (usize, Option<String>) {
+    let (_dir, reader) = open_bytes(bytes);
+    let mut reader = reader.unwrap_or_else(|error| panic!("{name}: {error}"));
+    let channels = usize::from(reader.info().channels.count);
+    let mut out = Vec::new();
+    let error = loop {
+        match reader.read(&mut out, 700) {
+            Ok(0) => break None,
+            Ok(_) => assert!(out.len() < 200_000, "{name}: never ends"),
+            Err(error) => break Some(error.0),
+        }
+    };
+    (out.len() / channels, error)
+}
+
+fn assert_reads_to_end(name: &str, bytes: &[u8], frames: usize, error: Option<&str>) {
+    let (read, ended) = read_to_end(name, bytes);
+    assert_eq!((read, ended.as_deref()), (frames, error), "{name}");
+}
+
+const END_OF_FILE: Option<&str> = Some("unexpected end of file");
+
+#[test]
+fn adts_cut_inside_a_frame_fails_after_the_whole_frames() {
+    if !AAC {
+        return;
+    }
+    let file = specimen("tone.aac");
+    let whole: usize = adts_frames()[..20].iter().map(Vec::len).sum();
+    let header = 7;
+    for (name, size, frames, error) in [
+        ("whole", file.len(), 46_080, None),
+        ("between frames", whole, 20_480, None),
+        // symphonia は、頭の途中で終わるファイルを、切れ目で終わる物と同じに返す。
+        ("inside a header", whole + header - 1, 20_480, None),
+        ("after a header", whole + header, 20_480, END_OF_FILE),
+        ("inside a frame", whole + 100, 20_480, END_OF_FILE),
+        ("without the last byte", file.len() - 1, 45_056, END_OF_FILE),
+    ] {
+        assert_reads_to_end(name, &file[..size], frames, error);
+    }
+}
+
+#[test]
+fn seek_in_cut_adts_fails_from_the_cut_on() {
+    if !AAC {
+        return;
+    }
+    let whole: usize = adts_frames()[..20].iter().map(Vec::len).sum();
+    let (_dir, reader) = open_bytes(&specimen("tone.aac")[..whole + 100]);
+    let mut reader = reader.unwrap_or_else(|error| panic!("{error}"));
+    for frame in [20_480, 21_504, 22_528, 100_000] {
+        assert!(reader.seek(frame).is_err(), "frame {frame}");
+    }
+    let mut out = Vec::new();
+    reader.seek(20_479).unwrap();
+    assert_eq!(reader.read(&mut out, 1).unwrap(), 1);
+    let error = reader.read(&mut out, 1).unwrap_err().0;
+    assert_eq!(Some(error.as_str()), END_OF_FILE);
+}
+
+#[test]
+fn cut_m4a_and_aiff_fail_at_opening_or_at_the_first_read() {
+    for (enabled, name, frames) in [(AAC, "tone.m4a", 46_080), (ALAC, "alac.m4a", 2_000)] {
+        if !enabled {
+            continue;
+        }
+        let file = specimen(name);
+        for size in [file.len() / 2, file.len() - 1] {
+            assert_refused(name, &file[..size], "missing moov atom");
+        }
+        let file = moov_first(name);
+        assert_reads_to_end(name, &file, frames, None);
+        for size in [file.len() / 2, file.len() - 1] {
+            let error = "malformed stream: isomp4: no atom pending read";
+            assert_reads_to_end(name, &file[..size], 0, Some(error));
+        }
+    }
+    if AIFF {
+        for name in ["pcm.aiff", "mulaw.aifc"] {
+            let file = specimen(name);
+            for size in [file.len() / 2, file.len() - 1] {
+                assert_refused(name, &file[..size], "unexpected end of file");
+            }
+        }
+    }
+}
+
+#[test]
+fn damaged_audio_is_read_to_the_end_or_fails() {
+    fn flip(bytes: &mut [u8], step: usize) {
+        for byte in bytes.iter_mut().skip(step / 2).step_by(step) {
+            *byte ^= 0x55;
+        }
+    }
+    fn fill_half(bytes: &mut [u8], value: u8) {
+        let half = bytes.len() / 2;
+        bytes[half..].fill(value);
+    }
+    let adts = |edit: &dyn Fn(&mut [u8])| {
+        let mut frames = adts_frames();
+        edit(&mut frames[20]);
+        frames.concat()
+    };
+    let mdat = |name, edit: &dyn Fn(&mut [u8])| edit_box(name, &[b"mdat"], |mdat| edit(mdat));
+    let chunk_place = |name| {
+        let path = [b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stco"];
+        edit_box(name, &path, |stco| stco[8..12].fill(0xff))
+    };
+    let invalid = Some("malformed stream: aac: invalid data");
+    if AAC {
+        for (name, bytes, frames, error) in [
+            (
+                "ADTS flipped",
+                adts(&|frame| flip(&mut frame[7..], 7)),
+                20_480,
+                invalid,
+            ),
+            (
+                "ADTS zeros",
+                adts(&|frame| frame[7..].fill(0)),
+                20_480,
+                invalid,
+            ),
+            (
+                "ADTS ones",
+                adts(&|frame| frame[7..].fill(0xff)),
+                46_080,
+                None,
+            ),
+            (
+                "ADTS header",
+                adts(&|frame| frame[..7].fill(0)),
+                20_480,
+                invalid,
+            ),
+            (
+                "ADTS frame size",
+                adts(&|frame| frame[4] ^= 0x10),
+                20_480,
+                Some("unexpected end of bitstream"),
+            ),
+            (
+                "M4A flipped",
+                mdat("tone.m4a", &|mdat| flip(mdat, 7)),
+                0,
+                invalid,
+            ),
+            (
+                "M4A zeros",
+                mdat("tone.m4a", &|mdat| fill_half(mdat, 0)),
+                21_504,
+                invalid,
+            ),
+            ("M4A chunk place", chunk_place("tone.m4a"), 0, END_OF_FILE),
+        ] {
+            assert_reads_to_end(name, &bytes, frames, error);
+        }
+    }
+    if ALAC {
+        for (name, bytes, frames, error) in [
+            (
+                "ALAC flipped",
+                mdat("alac.m4a", &|mdat| flip(mdat, 3)),
+                0,
+                Some("malformed stream: alac: unused header bits not 0"),
+            ),
+            (
+                "ALAC flipped thinly",
+                mdat("alac.m4a", &|mdat| flip(mdat, 50)),
+                2_000,
+                None,
+            ),
+            (
+                "ALAC zeros",
+                mdat("alac.m4a", &|mdat| fill_half(mdat, 0)),
+                2_000,
+                None,
+            ),
+            ("ALAC chunk place", chunk_place("alac.m4a"), 0, END_OF_FILE),
+        ] {
+            assert_reads_to_end(name, &bytes, frames, error);
+        }
+    }
+    if AIFF {
+        let chunk = |name, offset, value: u32| {
+            let mut file = specimen("pcm.aiff");
+            put(&mut file, name, offset, &value.to_be_bytes());
+            file
+        };
+        for (name, bytes, reason) in [
+            ("FORM size", chunk(b"FORM", 0, 0), "invalid riff length"),
+            (
+                "COMM size",
+                chunk(b"COMM", 0, u32::MAX),
+                "chunk length exceeds parent",
+            ),
+            (
+                "SSND size",
+                chunk(b"SSND", 0, u32::MAX),
+                "chunk length exceeds parent",
+            ),
+            (
+                "small SSND size",
+                chunk(b"SSND", 0, 4),
+                "invalid chunk size for sound chunk",
+            ),
+            (
+                "SSND offset",
+                chunk(b"SSND", 4, u32::MAX),
+                "sound data offset too large",
+            ),
+        ] {
+            assert_refused(name, &bytes, reason);
         }
     }
 }

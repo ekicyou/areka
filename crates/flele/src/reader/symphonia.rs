@@ -439,7 +439,14 @@ impl SymphoniaReader {
                 }
                 Ok(None) => break,
                 // 長さの分からない wav は、ファイルの終わりをこの誤りで知らせる。
-                Err(error) if is_end_of_data(&error) && self.info.length.is_none() => break,
+                // ADTS では、枠の途中で切れた印である。
+                Err(error)
+                    if is_end_of_data(&error)
+                        && self.info.length.is_none()
+                        && self.format.format_info().format != FORMAT_ID_ADTS =>
+                {
+                    break;
+                }
                 Err(error) => return Err(read_error(error)),
             };
             if packet.track_id != self.track_id
