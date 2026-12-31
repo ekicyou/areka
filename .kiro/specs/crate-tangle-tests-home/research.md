@@ -865,3 +865,17 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | areka-placement の `[dev-dependencies]` に areka-input を足す | `OVER   dep_edge crate=areka-placement to=areka-input kind=dev max=0 now=1` |
 
 `test_tree_lines` は、`mod` で宣言していないファイルも数える。
+
+## 19. 確保の 3 組が 1 本も走らないときの赤
+
+`tools/test-all.ps1` の確保の 3 組の段は、終了コードが 0 でも記録に `^running [1-9]\d* tests?` の行が無ければ赤にし、`no tests ran: <組の名前>` を出す。名前が当たらないとき、libtest は 0 本のまま終了コード 0 で終わるからである。記録を文で読む道具はほかに無い（`tools/encoding-check.ps1` が `test-all.ps1` を読むが、見るのは `Step` の定義だけである）。
+
+確かめは、`test-all.ps1` の構文木から同じ段を取り出して走らせる使い捨ての台本（`target\tangle-tests\t113\stage.ps1`）で行った。
+
+| 渡したもの | 段の結果 |
+|---|---|
+| 正しい 3 つの名前（5・8・12 本） | 緑 |
+| 当たらない名前（0 本・終了コード 0） | 赤（`no tests ran` の行が出る） |
+| libtest が受け付けない引数（終了コード 101） | 赤（終了コードは 101 のまま） |
+| `running` の行が無い出力（終了コード 0） | 赤 |
+| `running 0 tests` と `running 12 tests` が並ぶ出力 | 緑 |
