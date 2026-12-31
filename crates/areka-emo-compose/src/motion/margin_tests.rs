@@ -29,8 +29,19 @@ const MOTIONS: &[(&str, &str)] = &[
     ("左へ30", "target,translate-x\nframe,100%,-30"),
     ("見えないほど左へ", "target,translate-x\nframe,100%,-0.001"),
     ("左へ4半em", "target,translate-x\nframe,100%,-0.25em"),
+    ("左へ1と見えない分", "target,translate-x\nframe,100%,-1.001"),
+    ("左へ1と少し", "target,translate-x\nframe,100%,-1.01"),
+    ("左へ半分", "target,translate-x\nframe,100%,-50%"),
     ("右へ30", "target,translate-x\nframe,100%,30"),
     ("右へ半分", "target,translate-x\nframe,100%,50%"),
+    (
+        "戻ってから右へ半分",
+        "target,translate-x\nframe,0%,30,cubic-bezier(0.3,-1.5,0.7,1)\nframe,100%,50%",
+    ),
+    (
+        "戻ってから右へ2割",
+        "target,translate-x\nframe,0%,30,cubic-bezier(0.3,-1.5,0.7,1)\nframe,100%,20%",
+    ),
     ("下へ10", "target,translate-y\nframe,100%,10"),
     ("下へ30", "target,translate-y\nframe,100%,30"),
     ("斜め", "target,translate\nframe,100%,-5 3"),
@@ -41,18 +52,24 @@ const MOTIONS: &[(&str, &str)] = &[
         "target,rotate\nframe,0%,-10deg\nframe,100%,10deg",
     ),
     ("10度傾く", "target,rotate\nframe,100%,10deg"),
+    ("90度を跨いで傾く", "target,skew-x\nframe,100%,120deg"),
     ("30度傾く", "target,rotate\nframe,100%,30deg"),
     ("消える", "target,alpha\nframe,100%,0%"),
     ("開く", "target,clipping\nframe,100%,-50 0 100% 200%"),
     ("全部開く", "target,clipping\nframe,100%,0 0 100% 100%"),
     ("半分に縮む", "target,scaling\nframe,100%,50%"),
+    ("倍に伸びる", "target,scaling\nframe,100%,200%"),
+    (
+        "始められない",
+        "rate,2000%\niteration-count,infinite\ntarget,translate-x\nframe,100%,-30",
+    ),
     (
         "狭める",
         "target,clipping\nframe,0%,40 0 60 50\nframe,100%,40 0 60 50",
     ),
 ];
 
-fn scene(surfaces: &str) -> Scene {
+pub(super) fn scene(surfaces: &str) -> Scene {
     let motions = MOTIONS.iter();
     let braces = motions.map(|(name, rows)| format!("keyframe.{name}\n{{\ntime,1s\n{rows}\n}}\n"));
     let text = braces.collect::<String>() + surfaces;
@@ -68,7 +85,7 @@ fn reach(surfaces: &str, surface: u32) -> Reach {
 }
 
 #[track_caller]
-fn assert_moved(got: Reach, expected: Edges) {
+pub(super) fn assert_moved(got: Reach, expected: Edges) {
     let near = |(got, want): (&Option<f64>, Option<f64>)| match (got, want) {
         (Some(got), Some(want)) => (got - want).abs() < 1e-4,
         (got, want) => got.is_none() && want.is_none(),

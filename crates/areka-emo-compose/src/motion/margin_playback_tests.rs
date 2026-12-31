@@ -5,16 +5,20 @@ use dola::TimePoint;
 
 use super::tests::NONE;
 use super::*;
+use crate::bind::BindSet;
 use crate::draw_plan::{DrawPlan, PlanItem};
+use crate::import::{ImportKey, ImportUse};
 use crate::look::{Affine, Look, Looks};
 use crate::look_apply::apply_looks;
+use crate::method::is_implemented_name;
 use crate::motion::issue::{Acceptance, accepts};
 use crate::motion::layer::Layers;
 use crate::motion::place::applied_at;
 use crate::motion::playback::Playback;
 use crate::motion::test_support::Scene;
 use crate::normalized::Transform;
-use crate::pattern::PatternState;
+use crate::origin::PathStep;
+use crate::pattern::{ImportFrame, PatternFrame, PatternState};
 use crate::plan_test_support::plan_of;
 
 /// 刻む時刻（1 秒は 1000 万）。
@@ -158,13 +162,15 @@ fn seen(plan: &DrawPlan, atlas: &AtlasTable, hemmed: bool) -> Vec<Option<[f64; 4
     all
 }
 
-/// 時刻 `ticks` に、表示したサーフェス自身のほかの相手へ本物の再生が当てる値と、そのうちの絵 1 枚の切り抜きだけ。
-fn looks_at(scene: &Scene, facts: &[crate::PictureFacts], ticks: i64) -> [Looks; 2] {
+/// 時刻 `ticks` に、描いている相手へ本物の再生が当てる値と、そのうちの絵 1 枚の切り抜きだけ。
+///
+/// `own` が偽なら、表示したサーフェス自身の動きを除く。
+fn looks_at(scene: &Scene, facts: &[crate::PictureFacts], ticks: i64, own: bool) -> [Looks; 2] {
     let (mut moving, mut opened) = (Looks::new(), Looks::new());
     for one in facts {
         let steps = &one.path.steps;
         let applied = applied_at(scene.world.keyframes(), &one.path);
-        let Some(applied) = applied.filter(|_| !steps.is_empty()) else {
+        let Some(applied) = applied.filter(|_| own || !steps.is_empty()) else {
             continue;
         };
         let wide = |(width, height)| (f64::from(width), f64::from(height));
@@ -218,12 +224,37 @@ fn looks_at(scene: &Scene, facts: &[crate::PictureFacts], ticks: i64) -> [Looks;
 /// - 部品の切り抜きは比べる相手に入れない。隠すだけなので、残った所は切り抜かないときの絵の中に在り、
 ///   切り抜かないときの絵が外へ出ていなければ、止まった絵の中に在る。
 pub(super) fn shortage(scene: &Scene, surface: u32, times: &[i64]) -> Option<String> {
-    let reach = Walk::new(&scene.world, &scene.atlas, 20.0).reach(surface);
-    let plan = scene.plan(surface, &[], &PatternState::default());
+    shortage_with(scene, surface, &[], &PatternState::default(), times)
+}
+
+/// 着せ替えが `binds`、コマが `pattern` のときの [`shortage`]。
+pub(super) fn shortage_with(
+    scene: &Scene,
+    surface: u32,
+    binds: &[u32],
+    pattern: &PatternState,
+    times: &[i64],
+) -> Option<String> {
+    let mut walk = Walk::new(&scene.world, &scene.atlas, 20.0);
+    let plan = scene.plan(surface, binds, pattern);
     let mut checked = Checked::default();
-    let short = shortage_of(scene, &plan, reach, times, &mut checked);
+    let short = shortage_in(scene, &mut walk, &plan, times, &mut checked);
     assert!(checked.pictures > 0, "比べた絵が無い");
     short
+}
+
+/// 計画が `plan` のときの [`shortage`]。サーフェス自身の動きを除いた中身と、加えた全体の両方を比べる。
+fn shortage_in(
+    scene: &Scene,
+    walk: &mut Walk,
+    plan: &DrawPlan,
+    times: &[i64],
+    checked: &mut Checked,
+) -> Option<String> {
+    let inside = walk.reach(plan.surface_id);
+    let whole = walk.shown(plan.surface_id).expect("表示できる");
+    shortage_of(scene, plan, (inside, false), times, checked)
+        .or_else(|| shortage_of(scene, plan, (whole, true), times, checked))
 }
 
 /// [`shortage_of`] が実際に比べた数。
@@ -235,11 +266,12 @@ struct Checked {
     edges: usize,
 }
 
-/// 計画が `plan`、見積もりが `reach` のときの [`shortage`]。比べた数を `checked` に足す。
+/// 計画が `plan`、見積もりが `reach`（`own` はサーフェス自身の動きを含むか）のときの [`shortage`]。
+/// 比べた数を `checked` に足す。
 fn shortage_of(
     scene: &Scene,
     plan: &DrawPlan,
-    reach: Reach,
+    (reach, own): (Reach, bool),
     times: &[i64],
     checked: &mut Checked,
 ) -> Option<String> {
@@ -248,7 +280,7 @@ fn shortage_of(
     let facts = plan.picture_facts(atlas);
     let (mut out, mut scratch) = (plan.clone(), Default::default());
     for &ticks in times {
-        let [moving, opened] = looks_at(scene, &facts, ticks);
+        let [moving, opened] = looks_at(scene, &facts, ticks, own);
         let mut draw = |looks, hemmed| {
             apply_looks(plan, atlas, looks, &mut out, &mut scratch, &mut Vec::new());
             seen(&out, atlas, hemmed)
@@ -363,11 +395,41 @@ fn random_options(dice: &mut Dice, motions: u64, cuts: bool) -> String {
     options
 }
 
-/// 入れ子が 3 段までの、element だけのシェル。`surface0` は外形になる絵と、部品を 1 つは持つ。
-/// `surface3` のほかは、どれも表示したサーフェスとして確かめる。
+/// アニメーション 1 つの行。置くサーフェスは `after` より後ろの番号だけにして、循環を作らない。
+fn random_group(dice: &mut Dice, id: u64, count: u64, after: i64, motions: u64) -> String {
+    let bind = dice.one_in(2);
+    let interval = if bind { "bind" } else { "random,4" };
+    let mut text = format!("animation{id}.interval,{interval}\n");
+    for index in 0..dice.between(1, 3) {
+        let (x, y) = (dice.between(-40, 40), dice.between(-40, 40));
+        let row = match dice.below(8) {
+            0 => format!("import,{},0,{x},{y}", SMALL[1 + dice.below(3) as usize].0),
+            1..=3 if bind && id + 1 < count => format!("insert,{}", id + 1),
+            word => {
+                let word = ["overlay", "asis", "base", "replace"][word as usize % 4];
+                format!("{word},{},0,{x},{y}", dice.between(after + 1, LAST as i64))
+            }
+        };
+        text += &format!("animation{id}.pattern{index},{row}\n");
+    }
+    if dice.one_in(4) {
+        return text;
+    }
+    text += &format!("animation{id}.keyframe,m{}", dice.below(motions));
+    if dice.one_in(3) {
+        let (x, y) = (dice.between(-80, 180), dice.between(-20, 60));
+        text += &format!(",--transform-origin,{x}%,{y}px");
+    }
+    text + "\n"
+}
+
+/// 乱数のシェルの、一番後ろのサーフェスの番号。
+const LAST: u64 = 3;
+
+/// 入れ子が 3 段までの、部品・まとまり・サーフェス自身の動きの在るシェル。`surface0` は外形になる絵と、
+/// 部品を 1 つは持つ。`surface3` のほかは、どれも表示したサーフェスとして確かめる。
 fn random_shell(dice: &mut Dice) -> String {
     const MOTION_COUNT: u64 = 6;
-    const LAST: u64 = 3;
     let mut text = String::new();
     for name in 0..MOTION_COUNT {
         let rows = random_motion(dice);
@@ -395,12 +457,60 @@ fn random_shell(dice: &mut Dice) -> String {
             text += &format!("element{number},{method},{what},{x},{y}{options}\n");
             number += 1;
         }
-        if surface > 0 && dice.one_in(2) {
+        if surface < LAST {
+            let count = dice.below(4);
+            for id in 0..count {
+                text += &random_group(dice, id, count, surface as i64, MOTION_COUNT);
+            }
+        }
+        if dice.one_in(2) {
             text += &format!("keyframe,m{}\n", dice.below(MOTION_COUNT));
         }
         text += "}\n";
     }
     text
+}
+
+/// アニメーションごとに、今のコマを無作為に選ぶ（出さないこともある）。部品の中のコマも、どのサーフェスの分も選ぶ。
+fn random_pattern(dice: &mut Dice, scene: &Scene, shown: u32) -> PatternState {
+    let (world, mut state) = (&scene.world, PatternState::default());
+    for surface in world.surface_ids() {
+        for animation in &world.surface(surface).expect("在る面").animations {
+            if dice.one_in(2) {
+                continue;
+            }
+            let position = dice.below(animation.patterns.len() as u64) as usize;
+            let pattern = &animation.patterns[position];
+            let (id, x, y) = (animation.id, pattern.x, pattern.y);
+            let key = ImportKey {
+                surface,
+                animation: id,
+                position,
+            };
+            if let Some(ImportUse::Sheet(picture)) = world.import_table().row(key) {
+                let frame = ImportFrame { picture, x, y };
+                state.set_part_import(surface, id, frame);
+                if surface == shown {
+                    state.set_import(id, frame);
+                }
+            } else if let Ok(surface_id) = u32::try_from(pattern.surface_id)
+                && is_implemented_name(pattern.method.as_str())
+            {
+                let method = ComposeMethod::from_name(pattern.method.as_str());
+                let frame = PatternFrame {
+                    surface_id,
+                    method,
+                    x,
+                    y,
+                };
+                state.set_part(surface, id, frame.clone());
+                if surface == shown {
+                    state.set(id, frame);
+                }
+            }
+        }
+    }
+    state
 }
 
 #[test]
@@ -418,11 +528,10 @@ fn random_motions_mostly_change_their_value() {
     assert!(changing > 900, "値の変わる動きが少ない: {changing}");
 }
 
-/// まとまりと、表示したサーフェス自身の動きは、ここではまだ作らない。
 #[test]
 fn every_edge_a_motion_pushes_out_in_random_shells_is_inside_the_estimate() {
     let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
-    let (mut pushed, mut checked) = (0, Checked::default());
+    let (mut pushed, mut grouped, mut checked) = (0, 0, Checked::default());
     for nth in 0..SHELLS {
         let text = random_shell(&mut dice);
         let scene = Scene::new(&text, SMALL);
@@ -432,27 +541,30 @@ fn every_edge_a_motion_pushes_out_in_random_shells_is_inside_the_estimate() {
         let mut walk = Walk::new(&scene.world, &scene.atlas, 20.0);
         for shown in 0..3 {
             // 原点の右下に何も描かないサーフェスは、計画を組めない。
-            let binds = Default::default();
-            let plan = plan_of(
-                &scene.world,
-                &scene.atlas,
-                shown,
-                &binds,
-                &PatternState::default(),
-            );
+            let worn: Vec<u32> = (0..3).filter(|_| dice.one_in(2)).collect();
+            let binds = BindSet::from_ids(worn.iter().copied());
+            let pattern = random_pattern(&mut dice, &scene, shown);
+            let plan = plan_of(&scene.world, &scene.atlas, shown, &binds, &pattern);
             let Ok(plan) = plan else {
                 continue;
             };
-            let reach = walk.reach(shown);
-            let short = shortage_of(&scene, &plan, reach, &times, &mut checked);
-            assert_eq!(short, None, "{nth} 個目の surface{shown}\n{text}");
-            pushed += usize::from(reach.moved != NONE);
+            let short = shortage_in(&scene, &mut walk, &plan, &times, &mut checked);
+            assert_eq!(
+                short, None,
+                "{nth} 個目の surface{shown}・着せ替え {worn:?}・{pattern:?}\n{text}"
+            );
+            pushed += usize::from(walk.reach(shown).moved != NONE);
+            let group = |path: crate::PicturePath| {
+                matches!(path.steps.last(), Some(PathStep::Animation(_)))
+            };
+            grouped += usize::from(plan.pictures().any(group));
         }
     }
     assert!(
         pushed > SHELLS,
         "動きが絵を外へ出すサーフェスが少ない: {pushed}"
     );
+    assert!(grouped > SHELLS, "まとまりを描いた計画が少ない: {grouped}");
     // 絵の数が変わる時刻と、止まったときに見えない絵は比べないので、比べた数も確かめる。
     assert!(
         checked.pictures > 20 * SHELLS && checked.edges > 20 * SHELLS,
