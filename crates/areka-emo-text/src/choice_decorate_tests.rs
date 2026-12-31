@@ -67,8 +67,8 @@ fn style_only(style: Option<&str>, font_color: Rgb) -> ResolvedChoiceStyle {
     ResolvedChoiceStyle::resolve(&selected, &BalloonCursor::default(), font_color)
 }
 
-/// 状態は選択肢ごとにマウスで決まり、上書きは自分の状態と自分の選択肢だけに効く。アンカーは
-/// 乗ったときだけ選択中の印になる。
+/// 状態は選択肢ごとにマウスで決まり、`\f[cursor*]` の上書きは自分の状態と自分の選択肢だけに効く。
+/// アンカーは乗ったときだけ選択中の印になり、どちらの上書きも効かない。
 #[test]
 fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
     const RED: Rgb = (255, 0, 0);
@@ -77,10 +77,17 @@ fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
     style.not_selected.shape = MarkerShape::Underline;
     style.not_selected.pen = BLUE;
     let mut changed = span(1, 2..4);
-    changed.marker.selected.shape = Some(MarkerShape::Underline);
-    changed.marker.not_selected.font = Some(RED);
+    changed.marker.choice.selected.shape = Some(MarkerShape::Underline);
+    changed.marker.choice.not_selected.font = Some(RED);
+    for over in [
+        &mut changed.marker.anchor.selected,
+        &mut changed.marker.anchor.not_selected,
+    ] {
+        over.shape = Some(MarkerShape::None);
+    }
     let anchor = ChoiceSpan {
         kind: SpanKind::Anchor,
+        marker: changed.marker,
         ..span(2, 4..6)
     };
     let spans = [span(0, 0..2), changed, anchor];

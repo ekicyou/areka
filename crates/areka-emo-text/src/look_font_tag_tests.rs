@@ -11,7 +11,8 @@
 //! キーの一覧は、いずれも件数を断言してから回す（表が痩せても緑にならないようにする）。
 
 use super::*;
-use crate::color::{MarkerOverride, MarkerShape};
+use crate::anchor_look::AnchorMarkerOverride;
+use crate::color::{ChoiceMarkerOverride, MarkerOverride, MarkerShape};
 
 // ------------------------------------------------------------------ 真偽 5 キー
 
@@ -44,7 +45,7 @@ fn split_layers() -> LookLayers {
         strike: true,
         outline: true,
         script: Script::Sup,
-        marker: ChoiceMarkerOverride::default(),
+        marker: MarkerOverrides::default(),
     };
     let disable = TextLook {
         name: vec!["Meiryo".to_owned()].into(),
@@ -56,7 +57,7 @@ fn split_layers() -> LookLayers {
         strike: false,
         outline: false,
         script: Script::Sub,
-        marker: ChoiceMarkerOverride::default(),
+        marker: MarkerOverrides::default(),
     };
     LookLayers {
         default,
@@ -71,6 +72,13 @@ fn split_layers() -> LookLayers {
 /// 既定層とも無効表示層とも全項目が異なる「盛った見た目」（戻しが本当に丸ごと置き換えたかを
 /// 見るための出発点）。
 fn styled_look() -> TextLook {
+    const UNDERLINE: MarkerOverride = MarkerOverride {
+        shape: Some(MarkerShape::Underline),
+        brush: None,
+        font: None,
+        pen: None,
+        method: None,
+    };
     TextLook {
         name: vec!["Consolas".to_owned()].into(),
         height: 33.0,
@@ -81,12 +89,15 @@ fn styled_look() -> TextLook {
         strike: false,
         outline: false,
         script: Script::None,
-        marker: ChoiceMarkerOverride {
-            selected: MarkerOverride {
-                shape: Some(MarkerShape::Underline),
+        marker: MarkerOverrides {
+            choice: ChoiceMarkerOverride {
+                selected: UNDERLINE,
                 ..Default::default()
             },
-            ..Default::default()
+            anchor: AnchorMarkerOverride {
+                visited: UNDERLINE,
+                ..Default::default()
+            },
         },
     }
 }
@@ -443,34 +454,6 @@ fn the_keys_owned_by_later_specs_do_not_change_the_look() {
         vec!["shadowstyle", "1"],
     ];
     assert_eq!(unowned.len(), 4, "寄せ・影として試すキーの母数");
-    // ukadoc の「選択肢マーカー変更コマンド」の `anchor…` の各項目の見出しのキー 18 と、
-    // 「文字変更コマンド」の `anchor.font.color`（18＋1＝19）。前方一致ではなく
-    // 数え上げで「他の持ち物」になる。
-    let marker_keys = [
-        "anchorstyle",
-        "anchorcolor",
-        "anchorbrushcolor",
-        "anchorpencolor",
-        "anchorfontcolor",
-        "anchormethod",
-        "anchornotselectstyle",
-        "anchornotselectcolor",
-        "anchornotselectbrushcolor",
-        "anchornotselectpencolor",
-        "anchornotselectfontcolor",
-        "anchornotselectmethod",
-        "anchorvisitedstyle",
-        "anchorvisitedcolor",
-        "anchorvisitedbrushcolor",
-        "anchorvisitedpencolor",
-        "anchorvisitedfontcolor",
-        "anchorvisitedmethod",
-        "anchor.font.color",
-    ];
-    assert_eq!(marker_keys.len(), 19, "ukadoc の anchor… のキーの母数");
-    let unowned = unowned
-        .into_iter()
-        .chain(marker_keys.iter().map(|key| vec![*key, "red"]));
     for args in unowned {
         let before = styled_look();
         let mut look = before.clone();
@@ -590,7 +573,7 @@ fn classify_font_tag_tells_ignored_unknown_key_or_nothing() {
     }
 }
 
-/// 選択肢の印の 12 個のキーは効くので、分類は何も言わない（描画方法の縮退と値の誤りも同じ）。
+/// 選択肢とアンカーの印の 31 個のキーは効くので、分類は何も言わない（描画方法の縮退と値の誤りも同じ）。
 #[test]
 fn classify_font_tag_does_not_call_a_marker_key_ignored() {
     let rows = [
@@ -603,10 +586,18 @@ fn classify_font_tag_does_not_call_a_marker_key_ignored() {
         ("method", "xorpen"),
         ("style", "abc"),
     ];
-    for state in ["cursor", "cursornotselect"] {
-        for (suffix, value) in rows {
-            let args = [format!("{state}{suffix}"), value.to_owned()];
-            assert_eq!(classify_font_tag(&args), None, "{args:?} の分類");
-        }
+    let states = [
+        "cursor",
+        "cursornotselect",
+        "anchor",
+        "anchornotselect",
+        "anchorvisited",
+    ];
+    let keyed = states
+        .iter()
+        .flat_map(|state| rows.map(|(suffix, value)| (format!("{state}{suffix}"), value)));
+    for (key, value) in keyed.chain([("anchor.font.color".to_owned(), "red")]) {
+        let args = [key, value.to_owned()];
+        assert_eq!(classify_font_tag(&args), None, "{args:?} の分類");
     }
 }

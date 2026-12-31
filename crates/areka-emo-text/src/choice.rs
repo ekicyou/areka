@@ -481,8 +481,8 @@ pub fn glyph_cells(
 
 /// 選択肢の列と 1:1 の、印を描く結果（純粋）。
 ///
-/// `hover` の範囲は種類を問わず選択中の定義の値、ほかの選択肢は非選択中の定義の値に、それぞれの
-/// 上書きを重ねる。乗っていないアンカーは空。
+/// 選択肢は、`hover` なら選択中、ほかは非選択中の定義の値に、選択肢の上書きを重ねる。アンカーは
+/// `hover` なら選択肢の選択中の定義の値、ほかは空で、上書きは重ねない。
 pub fn choice_paints(
     spans: &[ChoiceSpan],
     hover: Option<usize>,
@@ -491,12 +491,12 @@ pub fn choice_paints(
     spans
         .iter()
         .map(|span| {
-            if hover == Some(span.ordinal) {
-                style.selected.paint(&span.marker.selected)
-            } else if span.kind == SpanKind::Choice {
-                style.not_selected.paint(&span.marker.not_selected)
-            } else {
-                ChoicePaint::default()
+            let hovered = hover == Some(span.ordinal);
+            match span.kind {
+                SpanKind::Choice if hovered => style.selected.paint(&span.marker.choice.selected),
+                SpanKind::Choice => style.not_selected.paint(&span.marker.choice.not_selected),
+                SpanKind::Anchor if hovered => style.selected.paint(&Default::default()),
+                SpanKind::Anchor => ChoicePaint::default(),
             }
         })
         .collect()

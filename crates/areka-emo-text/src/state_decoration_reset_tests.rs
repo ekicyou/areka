@@ -497,7 +497,7 @@ fn a_record_key_keeps_the_value_list_not_a_joined_spelling() {
     );
 }
 
-// ------------------------------------- 選択肢の印の記録
+// ------------------------------------- 選択肢とアンカーの印の記録
 
 /// 本文に `needle` を含む `warn` の（actor, key, value）と、理由が在ること。
 fn records<'a>(events: &'a [CapturedEvent], needle: &str) -> Vec<[Option<&'a str>; 3]> {
@@ -523,7 +523,15 @@ fn a_marker_method_fallback_is_recorded_once_per_talk() {
         }
         state.apply_cue(&font("0", &["cursormethod", "copypen"]));
         state.apply_cue(&font("0", &["cursormethod", "maskpen"]));
-        state.apply_cue(&font("0", &["cursornotselectmethod", "xorpen"]));
+        let others = [
+            "cursornotselectmethod",
+            "anchormethod",
+            "anchornotselectmethod",
+            "anchorvisitedmethod",
+        ];
+        for key in others.iter().chain(&others) {
+            state.apply_cue(&font("0", &[key, "xorpen"]));
+        }
         state.apply_cue(&cue("0", TimeSpan::ZERO, CueCommand::ClearAll));
         state.apply_cue(&font("0", &["cursormethod", "xorpen"]));
     });
@@ -535,10 +543,13 @@ fn a_marker_method_fallback_is_recorded_once_per_talk() {
             row("cursormethod", "xorpen"),
             row("cursormethod", "maskpen"),
             row("cursornotselectmethod", "xorpen"),
+            row("anchormethod", "xorpen"),
+            row("anchornotselectmethod", "xorpen"),
+            row("anchorvisitedmethod", "xorpen"),
             row("cursormethod", "xorpen"),
         ]
     );
-    assert_eq!(warns(&events, ""), 4, "ほかの警告は出ない");
+    assert_eq!(warns(&events, ""), 7, "ほかの警告は出ない");
 }
 
 /// アンカーの色の語は `\f[color,…]` と同じ文面で、書いたキーを載せて残す。
@@ -574,6 +585,10 @@ fn a_bad_marker_value_keeps_the_item_and_is_recorded_once() {
         ("cursormethod", "black", vec![]),
         ("cursornotselectbrushcolor", "red", vec!["default.cursor"]),
         ("cursorfontcolor", "red", vec!["1", "2"]),
+        ("anchorstyle", "underline", vec!["Square"]),
+        ("anchorvisitedpencolor", "red", vec!["default.plain"]),
+        ("anchornotselectmethod", "black", vec!["black", "white"]),
+        ("anchor.font.color", "red", vec![]),
     ] {
         let (state, events) = capture(|| {
             let mut state = TextLayerState::default();

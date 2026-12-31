@@ -59,7 +59,7 @@ fn styled() -> TextLook {
         strike: false,
         outline: true,
         script: Script::Sub,
-        marker: ChoiceMarkerOverride::default(),
+        marker: MarkerOverrides::default(),
     }
 }
 
@@ -373,19 +373,22 @@ fn a_name_without_a_candidate_leaves_the_font_alone() {
     expect_refused(&["name", "", ""], REASON_NO_CANDIDATE);
 }
 
-// ------------------------------------------------------------- 選択肢の印（cursor…）
+// --------------------------------------------- 選択肢とアンカーの印（cursor…・anchor…）
 
-/// 選択肢の印の 2 つの状態——キーの接頭辞と、その状態の上書きを指す場所。
+/// 選択肢の 2 つとアンカーの 3 つの印の状態——キーの接頭辞と、その状態の上書きを指す場所。
 type MarkerState = (
     &'static str,
-    fn(&mut ChoiceMarkerOverride) -> &mut MarkerOverride,
+    fn(&mut MarkerOverrides) -> &mut MarkerOverride,
 );
-const MARKER_STATES: [MarkerState; 2] = [
-    ("cursor", |marker| &mut marker.selected),
-    ("cursornotselect", |marker| &mut marker.not_selected),
+const MARKER_STATES: [MarkerState; 5] = [
+    ("cursor", |marker| &mut marker.choice.selected),
+    ("cursornotselect", |marker| &mut marker.choice.not_selected),
+    ("anchor", |marker| &mut marker.anchor.selected),
+    ("anchornotselect", |marker| &mut marker.anchor.not_selected),
+    ("anchorvisited", |marker| &mut marker.anchor.visited),
 ];
 
-/// 12 個のキーは、その状態のその項目だけを動かす。
+/// 状態ごとの 30 個のキーは、その状態のその項目だけを動かす。
 #[test]
 fn a_marker_key_moves_only_its_own_item_of_its_own_state() {
     type Row = (&'static str, &'static str, fn(&mut MarkerOverride));
@@ -532,4 +535,24 @@ fn a_marker_value_that_cannot_be_read_leaves_the_marker_alone() {
             expect_refused(&args, reason);
         }
     }
+}
+
+/// `\f[anchor.font.color,…]` は状態ごとの文字の色とは別の 1 項目だけを動かし、`default` で消える。
+#[test]
+fn the_anchor_text_color_key_moves_only_its_own_item() {
+    const KEY: &str = "anchor.font.color";
+    let note = expect_only(&[KEY, "red"], |look| {
+        look.marker.anchor.font = Some((255, 0, 0));
+    });
+    assert_eq!(note, None);
+    expect_refused(&[KEY], REASON_COMPONENT_COUNT);
+    expect_refused(&[KEY, "300", "0", "0"], REASON_OUT_OF_RANGE);
+
+    let mut look = styled();
+    for args in [[KEY, "red"], ["anchorfontcolor", "blue"], [KEY, "default"]] {
+        apply_font_tag(&mut look, &value_layers(), &args).expect("正しい指定");
+    }
+    let mut want = MarkerOverrides::default();
+    want.anchor.selected.font = Some((0, 0, 255));
+    assert_eq!(look.marker, want);
 }

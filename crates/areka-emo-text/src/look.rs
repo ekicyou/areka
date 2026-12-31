@@ -8,7 +8,7 @@
 //! ## 3 つの部品
 //!
 //! - [`TextLook`]——1 文字に効く見た目の全項目（候補列・大きさ・色・太字・斜体・下線・
-//!   打ち消し線・白抜き・上下付き・選択肢の印の上書き）。値型で、等値なら畳み込める。送り幅に効く項目だけを
+//!   打ち消し線・白抜き・上下付き・印の上書き）。値型で、等値なら畳み込める。送り幅に効く項目だけを
 //!   取り出した [`FontKey`] が計測と書式生成の鍵になる。
 //! - [`LookLayers`]——既定・無効表示の 2 層と、選択肢文字色の 2 色（選択中・非選択中）。
 //!   無効表示は**色だけ**が混色で、他の項目は既定と同じ。
@@ -42,9 +42,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Deref;
 use std::sync::Arc;
 
+use crate::anchor_look::MarkerOverrides;
 use crate::color::{
-    ChoiceMarkerOverride, ColorWords, CursorText, MarkerSet, REASON_VALUE_COUNT, mix_disabled,
-    parse_color,
+    ColorWords, CursorText, MarkerSet, REASON_VALUE_COUNT, mix_disabled, parse_color,
 };
 
 /// 上下付き（語彙のみ・表示は変えない・後勝ちの排他なので enum で同時に 1 値）。
@@ -120,7 +120,7 @@ impl Hash for FontNames {
 
 /// 1 文字に効く見た目の全項目（値型・等値なら同じ番号へ畳み込まれる）。
 ///
-/// 後続仕様（寄せ・影・アンカー）はここへフィールドを足す。足した項目は
+/// 後続仕様（寄せ・影）はここへフィールドを足す。足した項目は
 /// 「戻す操作」（見た目の丸ごと置換）に自動で含まれ、[`StyleTable`] の畳み込みにも自動で効く。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLook {
@@ -142,8 +142,8 @@ pub struct TextLook {
     pub outline: bool,
     /// 上下付き——語彙のみ（表示に効かない）。
     pub script: Script,
-    /// 選択肢の印の上書き（字には効かないので、装飾の表へ入れる前に空にする）。
-    pub marker: ChoiceMarkerOverride,
+    /// 選択肢とアンカーの印の上書き（字には効かないので、装飾の表へ入れる前に空にする）。
+    pub marker: MarkerOverrides,
 }
 
 /// `==` と同じ同値の鍵——大きさは `0.0` と `-0.0` を同じビットへ寄せる（`==` が等しいとみなす
@@ -185,7 +185,7 @@ impl TextLook {
             strike: false,
             outline: false,
             script: Script::None,
-            marker: ChoiceMarkerOverride::default(),
+            marker: MarkerOverrides::default(),
         }
     }
 
@@ -520,7 +520,7 @@ pub enum Note {
     /// アンカーの色定義がまだ無いので **`default` と同じ色**を適用した。
     /// 呼び手は `warn!` を 1 台詞に 1 度残す。本物のアンカー色を実装するときはこの腕を差し替える。
     AnchorColorAsDefault,
-    /// `\f[cursormethod,…]`／`cursornotselectmethod` の、計算に背景の色が要る描画方法——
+    /// 印の描画方法のキー（`cursormethod`・`anchormethod` など 5 個）の、計算に背景の色が要る描画方法——
     /// 受け取って `none` と同じに塗る。呼び手は `warn!` を 1 台詞に 1 度残す。
     MarkerMethodFallback,
     /// このモジュールが意味を与えないキー——見た目を変えない。値を捨てずに保つのと
@@ -672,37 +672,9 @@ fn script_of_key(key: &str) -> Option<Script> {
     }
 }
 
-/// このモジュールが意味を与えないキー（寄せ 2・影 2・`anchor…` 19）。
+/// このモジュールが意味を与えないキー（寄せ 2・影 2）。
 /// 一覧に無いキーは前方一致で拾わず不明のキーにする（書き損じを `warn!` で残す）。
-///
-/// `anchor…` のうち 18 は ukadoc の「選択肢マーカー変更コマンド」の各項目の
-/// 見出しのキー（`anchorcolor` と `anchorbrushcolor` のように 1 項目に 2 つ並ぶものは両方）。
-/// `anchor…` の残り 1 は「文字変更コマンド」の `anchor.font.color`（18＋1＝19）。
-const UNOWNED_KEYS: [&str; 23] = [
-    "align",
-    "valign",
-    "shadowcolor",
-    "shadowstyle",
-    "anchorstyle",
-    "anchorcolor",
-    "anchorbrushcolor",
-    "anchorpencolor",
-    "anchorfontcolor",
-    "anchormethod",
-    "anchornotselectstyle",
-    "anchornotselectcolor",
-    "anchornotselectbrushcolor",
-    "anchornotselectpencolor",
-    "anchornotselectfontcolor",
-    "anchornotselectmethod",
-    "anchorvisitedstyle",
-    "anchorvisitedcolor",
-    "anchorvisitedbrushcolor",
-    "anchorvisitedpencolor",
-    "anchorvisitedfontcolor",
-    "anchorvisitedmethod",
-    "anchor.font.color",
-];
+const UNOWNED_KEYS: [&str; 4] = ["align", "valign", "shadowcolor", "shadowstyle"];
 
 /// 所有外のキーか（[`UNOWNED_KEYS`] の完全一致）。
 fn is_unowned(key: &str) -> bool {
@@ -741,7 +713,7 @@ fn single_value<'a>(key: &str, values: &[&'a str]) -> Result<&'a str, FontTagIss
 /// - 値を持つ 3 キー——`height`（相対はそのとき効いている大きさ・百分率は既定の大きさが基準）・
 ///   `color`（解析は [`crate::color::parse_color`]）・`name`（候補列は
 ///   記述順のまま）。いずれも**当該項目以外は触らない**。
-/// - 選択肢の印の 12 個のキー（`cursor…`）——[`TextLook::marker`] の 1 項目だけを動かす。
+/// - 選択肢とアンカーの印の 31 個のキー（`cursor…`・`anchor…`）——[`TextLook::marker`] の 1 項目だけを動かす。
 /// - 所有外のキー——見た目を変えず [`Note::Unowned`]。
 ///
 /// # 事前条件・事後条件

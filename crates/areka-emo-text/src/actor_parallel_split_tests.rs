@@ -20,33 +20,39 @@ use crate::actor::lookahead_tests::{
 };
 use crate::actor::test_support::{balloon, capture_checked, level_count, pump_until_idle};
 use crate::actor::{ResolvedBalloonText, TextLayerRuntime};
-use crate::color::{ChoiceMarkerOverride, MarkerShape};
+use crate::anchor_look::MarkerOverrides;
+use crate::color::MarkerShape;
 use crate::look::{LookLayers, StyleId, TextLook};
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
 use crate::sink::TextMsg;
-use crate::state::{BoxTraits, SpanKind, TextItem, TextLayerState};
+use crate::state::{BoxTraits, ChoiceSpan, SpanKind, TextItem, TextLayerState};
 
 /// 全角 40 字が 1 行に入る幅。
 const WIDE: (u32, u32) = (810, 200);
 
 /// 1 つの場所の中身（境目を除く）: 項目・字の時刻・見た目・現れ方・範囲。
 #[derive(Debug, PartialEq)]
-struct Content {
+pub(super) struct Content {
     items: Vec<TextItem>,
     times: Vec<TimePoint>,
     looks: Vec<TextLook>,
     modes: Vec<RevealMode>,
-    spans: Vec<(
-        SpanKind,
-        String,
-        std::ops::Range<usize>,
-        ChoiceMarkerOverride,
-    )>,
+    spans: Vec<(SpanKind, String, std::ops::Range<usize>, MarkerOverrides)>,
     look: TextLook,
 }
 
-fn contents(state: &TextLayerState) -> BTreeMap<PlaceKey, Content> {
+/// 範囲の、自分の種類の印の上書きだけ（ほかの種類の欄は、描くときに読まない）。
+pub(super) fn own_marker(span: &ChoiceSpan) -> MarkerOverrides {
+    let mut own = span.marker;
+    match span.kind {
+        SpanKind::Choice => own.anchor = Default::default(),
+        SpanKind::Anchor => own.choice = Default::default(),
+    }
+    own
+}
+
+pub(super) fn contents(state: &TextLayerState) -> BTreeMap<PlaceKey, Content> {
     let places = state.places().filter(|(_, s)| !s.is_empty());
     places
         .map(|(key, s)| {
@@ -71,7 +77,7 @@ fn contents(state: &TextLayerState) -> BTreeMap<PlaceKey, Content> {
                 spans: s
                     .choices()
                     .iter()
-                    .map(|c| (c.kind, c.id.clone(), c.glyph_range.clone(), c.marker))
+                    .map(|c| (c.kind, c.id.clone(), c.glyph_range.clone(), own_marker(c)))
                     .collect(),
                 look: s.current_look().clone(),
             };
@@ -212,8 +218,8 @@ fn moved_glyphs_after_a_marker_override_keep_the_default_look() {
         assert_eq!(state.glyph_styles(), [StyleId::DEFAULT; 3], "{place:?}");
         assert!(state.styles().is_empty(), "{place:?}");
         let marker = state.current_look().marker;
-        assert_eq!(marker.selected.shape, Some(MarkerShape::Underline));
-        assert_eq!(marker.not_selected.brush, Some((255, 0, 0)));
+        assert_eq!(marker.choice.selected.shape, Some(MarkerShape::Underline));
+        assert_eq!(marker.choice.not_selected.brush, Some((255, 0, 0)));
     }
 }
 
@@ -450,7 +456,7 @@ fn a_range_cut_by_a_flow_surface_stays_clickable_on_both_sides() {
 }
 
 /// 箱 a の既定の無効表示の色を普通のバルーンと違う値にして、箱の種類を選んだ文字の層。
-fn runtime_with_box(follow: FontFollow) -> RefCell<TextLayerRuntime> {
+pub(super) fn runtime_with_box(follow: FontFollow) -> RefCell<TextLayerRuntime> {
     let rt = runtime();
     let mut looks = LookLayers::default();
     looks.disable.color = (1, 2, 3);
@@ -464,12 +470,12 @@ fn runtime_with_box(follow: FontFollow) -> RefCell<TextLayerRuntime> {
     rt
 }
 
-fn font(at: i64, key: &str, value: &str) -> TalkCue {
+pub(super) fn font(at: i64, key: &str, value: &str) -> TalkCue {
     let args = vec![key.to_owned(), value.to_owned()];
     cue("0", at, CueCommand::command_carrier(FONT_TAG_CARRIER, args))
 }
 
-fn choice(at: i64, duration: u32, text: &str) -> TalkCue {
+pub(super) fn choice(at: i64, duration: u32, text: &str) -> TalkCue {
     let command = CueCommand::Choice {
         id: text.into(),
         text: text.into(),
@@ -481,14 +487,14 @@ fn choice(at: i64, duration: u32, text: &str) -> TalkCue {
     }
 }
 
-fn markers(rt: &RefCell<TextLayerRuntime>, place: TextPlace) -> Vec<ChoiceMarkerOverride> {
+pub(super) fn markers(rt: &RefCell<TextLayerRuntime>, place: TextPlace) -> Vec<MarkerOverrides> {
     let rt = rt.borrow();
     let state = rt.state().place_state(&place_of(place)).expect("場所");
-    state.choices().iter().map(|s| s.marker).collect()
+    state.choices().iter().map(own_marker).collect()
 }
 
 /// 流れの `\s` で移った選択肢の印の上書きは、本文に `\s` を書いた台本と同じになる。スコープに従う箱でも、
-/// 自分の指定を持つ箱に閉じる箱でも。アンカーは空のまま移る。
+/// 自分の指定を持つ箱に閉じる箱でも。アンカーには選択肢の上書きが付かない。
 #[test]
 fn a_moved_choice_takes_the_marker_override_of_its_new_place() {
     for follow in [FontFollow::Scope, FontFollow::Balloon] {
@@ -530,10 +536,14 @@ fn a_moved_choice_takes_the_marker_override_of_its_new_place() {
         let [link, moved] = markers(&flow, boxed("a"))[..] else {
             panic!("アンカーと選択肢が移る")
         };
-        assert_eq!(link, ChoiceMarkerOverride::default(), "{follow:?}");
-        assert_eq!(moved.selected.shape, Some(MarkerShape::None), "{follow:?}");
+        assert_eq!(link, MarkerOverrides::default(), "{follow:?}");
+        assert_eq!(
+            moved.choice.selected.shape,
+            Some(MarkerShape::None),
+            "{follow:?}"
+        );
         let brush = (follow == FontFollow::Scope).then_some((1, 2, 3));
-        assert_eq!(moved.selected.brush, brush, "{follow:?}");
+        assert_eq!(moved.choice.selected.brush, brush, "{follow:?}");
         assert_ne!(markers(&flow, TextPlace::Balloon), [moved], "{follow:?}");
     }
 }
@@ -557,7 +567,7 @@ fn a_moved_choice_keeps_a_marker_override_that_is_no_longer_current() {
         rt.borrow_mut().advance(at_ms(1100));
         let shapes: Vec<_> = markers(&rt, boxed("a"))
             .iter()
-            .map(|m| m.selected.shape)
+            .map(|m| m.choice.selected.shape)
             .collect();
         let current = (follow == FontFollow::Scope).then_some(MarkerShape::Underline);
         assert_eq!(shapes, [Some(MarkerShape::Square), current], "{follow:?}");
@@ -575,7 +585,7 @@ fn a_returned_choice_joins_the_kept_side_and_its_marker_override() {
     };
     let shapes = |place| -> Vec<_> {
         let markers = markers(&rt, place);
-        markers.iter().map(|m| m.selected.shape).collect()
+        markers.iter().map(|m| m.choice.selected.shape).collect()
     };
     send_cues(
         &rt,
@@ -641,7 +651,7 @@ fn adjacent_choices_with_the_same_id_stay_two_choices() {
         let (flow, talk) = (run(false), run(true));
         let shapes: Vec<_> = markers(&flow, place.clone())
             .iter()
-            .map(|m| m.selected.shape)
+            .map(|m| m.choice.selected.shape)
             .collect();
         assert_eq!(
             shapes,

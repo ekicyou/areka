@@ -16,7 +16,8 @@ use dola::cue::{ActorKey, CueCommand};
 
 use super::super::test_support::{choice, close, cue, font, open, spans, text};
 use super::super::{ActorTextState, TextItem, TextLayerState};
-use crate::color::{ChoiceMarkerOverride, CursorText, MarkerShape};
+use crate::anchor_look::MarkerOverrides;
+use crate::color::{CursorText, MarkerShape};
 use crate::look::{StyleId, TextLook};
 
 fn st<'a>(state: &'a TextLayerState, actor: &str) -> &'a ActorTextState {
@@ -394,7 +395,7 @@ fn font_default_resets_look_without_clearing_content() {
 
 // --------------------------------------- 所有外キーと自己選別
 
-/// 所有外のキー（寄せ・影・アンカー）は値を保持し、表示を変えない。
+/// 所有外のキー（寄せ・影）は値を保持し、表示を変えない。
 #[test]
 fn unowned_keys_are_retained_without_changing_the_look() {
     let mut state = TextLayerState::default();
@@ -403,8 +404,6 @@ fn unowned_keys_are_retained_without_changing_the_look() {
 
     state.apply_cue(&font("0", &["align", "center"]));
     state.apply_cue(&font("0", &["shadowcolor", "255", "0", "0"]));
-    state.apply_cue(&font("0", &["anchorbrushcolor", "1"]));
-    state.apply_cue(&font("0", &["anchor.font.color", "blue"]));
 
     let actor = st(&state, "0");
     assert_eq!(actor.current_look(), &before, "見た目は 1 項目も変わらない");
@@ -417,8 +416,6 @@ fn unowned_keys_are_retained_without_changing_the_look() {
         Some(["255".to_owned(), "0".to_owned(), "0".to_owned()].as_slice()),
         "引数列は記述順のまま保つ"
     );
-    assert!(actor.unowned_vocab().contains_key("anchorbrushcolor"));
-    assert!(actor.unowned_vocab().contains_key("anchor.font.color"));
 }
 
 /// 同じ所有外キーが 2 度来たら最新の引数列を保つ。
@@ -464,17 +461,25 @@ fn malformed_font_tag_leaves_the_look_unchanged() {
     assert_eq!(st(&state, "0").current_look(), &before);
 }
 
-// ------------------------------- 選択肢の印の上書き
+// ------------------------------- 選択肢とアンカーの印の上書き
 
-/// 選択中の形と非選択中の線の色を上書きした状態。
+/// 選択肢の 2 つの状態と、アンカーの 3 つの状態と `anchor.font.color` を上書きした状態。
 fn state_with_marker() -> TextLayerState {
     let mut state = TextLayerState::default();
-    state.apply_cue(&font("0", &["cursorstyle", "underline"]));
-    state.apply_cue(&font("0", &["cursornotselectpencolor", "red"]));
+    for args in [
+        ["cursorstyle", "underline"],
+        ["cursornotselectpencolor", "red"],
+        ["anchorstyle", "square"],
+        ["anchornotselectfontcolor", "blue"],
+        ["anchorvisitedmethod", "black"],
+        ["anchor.font.color", "lime"],
+    ] {
+        state.apply_cue(&font("0", &args));
+    }
     state
 }
 
-fn marker(state: &TextLayerState, actor: &str) -> ChoiceMarkerOverride {
+fn marker(state: &TextLayerState, actor: &str) -> MarkerOverrides {
     st(state, actor).current_look().marker
 }
 
@@ -491,8 +496,8 @@ fn a_marker_override_does_not_style_ordinary_glyphs() {
     state.apply_cue(&text("0", "い"));
     let bold = look_of(&state, "0", 1);
     assert!(bold.bold);
-    assert_eq!(bold.marker, ChoiceMarkerOverride::default());
-    assert_ne!(marker(&state, "0"), ChoiceMarkerOverride::default());
+    assert_eq!(bold.marker, MarkerOverrides::default());
+    assert_ne!(marker(&state, "0"), MarkerOverrides::default());
 }
 
 /// 開いているアンカーの中でも、印の指定は字に効かない（下線が付くだけ）。
@@ -508,16 +513,19 @@ fn a_marker_override_does_not_style_glyphs_in_an_open_anchor() {
     assert_eq!(look_of(&state, "0", 0), &underlined);
 }
 
-/// 選択肢は足したときの上書きを持ち、アンカーは持たない。後の `\f`（一括の戻しも）と別のスコープの `\f` は、
-/// 足した選択肢を変えない。
+/// 選択肢もアンカーも、足したときの上書きを持つ。アンカーが開いた後の `\f`（一括の戻しも）と別のスコープの `\f` は、
+/// 足した範囲を変えない。
 #[test]
-fn a_choice_keeps_the_marker_override_of_its_time() {
+fn a_range_keeps_the_marker_override_of_its_time() {
     let mut state = state_with_marker();
     let first = marker(&state, "0");
     state.apply_cue(&open("0", "x", &[]));
     state.apply_cue(&choice("0", "a", "あ"));
+    state.apply_cue(&font("0", &["anchorstyle", "none"]));
     state.apply_cue(&close("0"));
+    state.apply_cue(&font("0", &["anchor.font.color", "default"]));
     state.apply_cue(&font("1", &["cursorstyle", "none"]));
+    state.apply_cue(&font("1", &["anchorstyle", "underline"]));
     state.apply_cue(&font("0", &["cursorstyle", "square"]));
     let second = marker(&state, "0");
     state.apply_cue(&choice("0", "b", ""));
@@ -525,12 +533,12 @@ fn a_choice_keeps_the_marker_override_of_its_time() {
     state.apply_cue(&choice("0", "c", "う"));
 
     assert_ne!(first, second);
-    let none = ChoiceMarkerOverride::default();
+    let none = MarkerOverrides::default();
     let kept: Vec<_> = spans(&state, "0").iter().map(|s| s.marker).collect();
-    assert_eq!(kept, [none, first, second, none]);
+    assert_eq!(kept, [first, first, second, none]);
 }
 
-/// 一括の戻し 2 つと台本の先頭は、2 つの状態の上書きを全部消す。
+/// 一括の戻し 2 つと台本の先頭は、選択肢とアンカーの上書きを全部消す。
 #[test]
 fn every_reset_clears_the_marker_override() {
     for reset in [
@@ -539,13 +547,9 @@ fn every_reset_clears_the_marker_override() {
         cue("0", TimeSpan::ZERO, CueCommand::ClearAll),
     ] {
         let mut state = state_with_marker();
-        assert_ne!(marker(&state, "0"), ChoiceMarkerOverride::default());
+        assert_ne!(marker(&state, "0"), MarkerOverrides::default());
         state.apply_cue(&reset);
-        assert_eq!(
-            marker(&state, "0"),
-            ChoiceMarkerOverride::default(),
-            "{reset:?}"
-        );
+        assert_eq!(marker(&state, "0"), MarkerOverrides::default(), "{reset:?}");
     }
 }
 
@@ -554,11 +558,25 @@ fn every_reset_clears_the_marker_override() {
 fn content_clear_keeps_the_marker_override() {
     let mut state = state_with_marker();
     let before = marker(&state, "0");
-    assert_eq!(before.selected.shape, Some(MarkerShape::Underline));
-    assert_eq!(before.not_selected.pen, Some((255, 0, 0)));
+    assert_eq!(before.choice.selected.shape, Some(MarkerShape::Underline));
+    assert_eq!(before.choice.not_selected.pen, Some((255, 0, 0)));
+    assert_eq!(before.anchor.selected.shape, Some(MarkerShape::Square));
+    assert_eq!(before.anchor.font, Some((0, 255, 0)));
     state.apply_cue(&text("0", "あ"));
     state.apply_cue(&cue("0", TimeSpan::ZERO, CueCommand::Clear));
     assert_eq!(marker(&state, "0"), before);
+}
+
+/// `default` は、その 1 項目だけを後に開くアンカーから消す。
+#[test]
+fn a_default_value_drops_one_item_from_later_anchors() {
+    let mut state = state_with_marker();
+    let before = marker(&state, "0");
+    state.apply_cue(&font("0", &["anchornotselectfontcolor", "default"]));
+    state.apply_cue(&open("0", "x", &[]));
+    let mut want = before;
+    assert!(want.anchor.not_selected.font.take().is_some(), "前提");
+    assert_eq!(spans(&state, "0")[0].marker, want);
 }
 
 /// 上書きはスコープごと。
@@ -566,7 +584,7 @@ fn content_clear_keeps_the_marker_override() {
 fn a_marker_override_stays_in_its_scope() {
     let mut state = state_with_marker();
     state.apply_cue(&text("1", "あ"));
-    assert_eq!(marker(&state, "1"), ChoiceMarkerOverride::default());
+    assert_eq!(marker(&state, "1"), MarkerOverrides::default());
 }
 
 /// 語で書いた色は、バルーンの 2 層が替わると新しい定義で決め直す。
@@ -574,9 +592,9 @@ fn a_marker_override_stays_in_its_scope() {
 fn a_marker_color_word_follows_the_attached_layers() {
     let mut state = TextLayerState::default();
     state.apply_cue(&font("0", &["cursorfontcolor", "default.cursornotselect"]));
-    assert_eq!(marker(&state, "0").selected.font, Some((0, 0, 0)));
+    assert_eq!(marker(&state, "0").choice.selected.font, Some((0, 0, 0)));
     state.set_look_layers(&ActorKey::from("0"), other_layers());
-    assert_eq!(marker(&state, "0").selected.font, Some((3, 2, 1)));
+    assert_eq!(marker(&state, "0").choice.selected.font, Some((3, 2, 1)));
 }
 
 // ------------------------------- 系列の印と試験だけの数え

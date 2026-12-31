@@ -57,7 +57,8 @@ use areka_emo_compose::{BoxName, FontFollow};
 use areka_sakura::contract::FONT_TAG_CARRIER;
 use dola::cue::ActorKey;
 
-use crate::color::{ChoiceMarkerOverride, REASON_METHOD_NEEDS_BACKGROUND};
+use crate::anchor_look::MarkerOverrides;
+use crate::color::REASON_METHOD_NEEDS_BACKGROUND;
 use crate::look::{LookLayers, Note, Script, StyleId, StyleTable, TextLook, apply_font_tag};
 use crate::place::{PlaceKey, TextPlace};
 
@@ -313,15 +314,15 @@ impl Decoration {
 }
 
 impl Decoration {
-    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。選択肢の印の上書きは字に効かないので空にする
+    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。印の上書きは字に効かないので空にする
     /// ——残すと、印の指定だけで字が「既定と違う見た目」になる。
     pub(super) fn look_to_push(&self, anchor_open: bool) -> Cow<'_, TextLook> {
         let mut look = Cow::Borrowed(&self.current);
         if anchor_open {
             look.to_mut().underline = true;
         }
-        if look.marker != ChoiceMarkerOverride::default() {
-            look.to_mut().marker = ChoiceMarkerOverride::default();
+        if look.marker != MarkerOverrides::default() {
+            look.to_mut().marker = MarkerOverrides::default();
         }
         look
     }
@@ -574,7 +575,7 @@ impl ActorTextState {
             .insert((RECORD_MARKER_METHOD, key.to_owned(), owned))
             && !quiet
         {
-            tracing::warn!(actor = %actor, key, value = values.join(","), reason = REASON_METHOD_NEEDS_BACKGROUND, "選択肢の印の描画方法を縮退した——none と同じに塗る");
+            tracing::warn!(actor = %actor, key, value = values.join(","), reason = REASON_METHOD_NEEDS_BACKGROUND, "印の描画方法を縮退した——none と同じに塗る");
         }
     }
 
