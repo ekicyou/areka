@@ -145,7 +145,7 @@
 
 - 選択肢の文字の影（`cursor.font.shadow*`・`cursor.notselect.font.shadow*` の 8 行）は、`choice-marker-styling` では作らない。影の描き方を作るのはこの spec なので、ここで引き取るかを要件で決める。推す案は引き取る方である。
 - 引き取るなら、網羅台帳の 8 行の持ち主を、実装を始めるときに `choice-marker-styling` からこの spec へ替える。
-- 出どころ: `choice-marker-styling/requirements.md`「Boundary Context」の決め 3。
+- 出どころ: `completed/choice-marker-styling/requirements.md`「Boundary Context」の決め 3。
 
 ## 申し送り（`choice-marker-styling` より・2026-12-31）
 
