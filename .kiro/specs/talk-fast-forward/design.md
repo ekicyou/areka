@@ -293,6 +293,7 @@ sequenceDiagram
 |---|---|
 | 表示・位置・重なり・常に手前・寿命 | 取り出しを `while_open` の中で行い、閉じていれば取り出さない |
 | 文字 | 止めなくてよい。UI のスレッドがフレームの間にだけ受け取るので、途中の物は入らない |
+| キーフレームの命令（`ScriptMotionCue`。`keyframe-script-control` のコードが在るとき） | 表示の線と同じに止める。閉じていれば、控えは命令を取り出さず、上限でも当てない |
 | スコープの名指し（`scope_add.rs:293`） | 止めない。窓の組み立てを頼むだけで、窓は表示の指令を当てるまで出ない。早く頼むほど、窓が早くできる |
 
 **上限と中断**: 最初に止めたフレームから 500 ミリ秒が過ぎたら、⑴〜⑷ を見ずに `warn!`（`again_hold_timeout`）を残して開く。着く前に受け口が落ちたときも、⑴〜⑷ を見ずに次のフレームで開く。`\![embed]` の返事を待つ場合（「`\![embed]` の継ぎ目」）を除くと、始まりから着くまでは 1 回の刻みの中で済み、間に中断や置き換えの伝言は入らないので、これは再生の panic のときだけである。着いた後に中断か置き換えが来たときは、着いた所までが線に在るので、ふつうに開く。閉じている間に次の出し直しの 1 本が始まったら、番号だけを替え、上限の起点は最初のまま変えない。出し直しが続いても、画面が 500 ミリ秒より長く止まることは無い。フレームの時刻が無い世界では、上限を数えられないので止めない。
@@ -912,10 +913,10 @@ areka の Windows の実行で確かめる値は次のとおりである。
 | `backlog-marks-rollback`（設計済み） | `head_len`・警告 `play_again_not_first`・担当の表の行 `("play", Some("again"))` は、先に着地した側が `areka-sakura` と `areka-runtime` に 1 つずつ作り、後の側が使う。行を 2 つ足すと、表を組む時に panic する。同 spec の受け口は、合図が来れば効く印とみなす |
 | `backlog-canon-store`（設計済み） | 合図を飛ばさずに順に配るので、同じ項目が貯まる。同 spec の受け口は `advanced` を上書きしない |
 | `sakura-time-directives`（設計済み） | `\_q` の字の時刻は、同 spec が時刻の表に直すときに決める。長さ 0 の字も、この spec の手順では「今」の項目として進む。`head_len` は長さでなく命令の種類で見るので、`\_q` の中の字も先頭を終わらせる。同 spec が足す `Instruction` の腕を `head_len` に書く |
-| `sound-canon-tags`・`anim-script-control`・`talk-flow-tags` | 足す区切りと待つ命令は、「次の区切りへ進める手順」と「出し直しの印の先頭」の表に行を足し、速く進めている時は `now` で解く。`talk-flow-tags` の `\__w[時間]` は長さを持つ合図なので、足す物は無い。`anim-script-control` の待ちは、`--event=` つきの同期の `\![move]` と同じ `WaitForRelease` で、受け口が 1 回だけ使う札 `ReleaseGuard` で解く（同 spec の設計の Revalidation Triggers）。後に着地した側は次の 2 つを足す。⑴ 区切りの種類を控え、飛ばす待ち（音・アニメーション）と、解けるまで待つ待ち（`--event=` の移動・返事待ち）を見分ける。⑵ 飛ばした区切りの札を無効にし、後から届いた解きを次の区切りに当てない |
+| `sound-canon-tags`・`anim-script-control`・`talk-flow-tags` | 足す区切りと待つ命令は、「次の区切りへ進める手順」と「出し直しの印の先頭」の表に行を足し、速く進めている時は `now` で解く。`talk-flow-tags` の `\__w[時間]` は長さを持つ合図なので、足す物は無い。`anim-script-control` の待ちは、`--event=` つきの同期の `\![move]` と同じ `WaitForRelease` で、受け口が 1 回だけ使う札 `ReleaseGuard` で解く（同 spec の設計の Revalidation Triggers）。後に着地した側は次の 2 つを足す。⑴ 区切りの種類を控え、飛ばす待ち（音・アニメーション）と、解けるまで待つ待ち（`--event=` の移動・返事待ち・キーフレームの `--wait`）を見分ける。⑵ 飛ばした区切りの札を無効にし、後から届いた解きを次の区切りに当てない |
 | `sakura-time-critical` | `\t` の区間のクリックは kanade を通らないので、そのまま進む。後の側がテストする |
 | `sakura-embed-directive`（設計済み） | 「`\![embed]` の継ぎ目」の J1〜J8 のとおり。後に着地した側が全部を足す。J5 は `backlog-marks-rollback` のコードも在るときに要る。相手の文書にも、同じ中身のタスクを書いた |
-| `keyframe-script-control`・`balloon-window-keyframe` | 足す変化は `Transition::flow` を持たせ、`ConcludeTarget::covers` で選ぶ |
+| `keyframe-script-control`・`balloon-window-keyframe` | キーフレームの命令は、位置の指令の線でなく、型を持つ別の線（`ScriptMotionCue`）で UI へ届く。飛ばす合図と消す合図も、命令との順を保つために、その線に通す。UI の側の口（`ScriptMotionDesk::conclude(hit, at)` と、線の項目 `ScriptMotionCue::Reset` の受け取り）は `keyframe-script-control` が作る。後に着地した側が次を足す。⑴ 受け口 `ScriptMotionSink` に `advanced` の腕を足し、線の項目 `ScriptMotionCue::Conclude { target: ConcludeTarget, at }` を送る。UI は `ConcludeTarget::covers` で流れを選び、その流れの終わりのある変化を終わりの姿へ飛ばす。⑵ `ScriptMotionSink` に `\![play,again]` の腕を足し、`ScriptMotionCue::Reset` を送る。台本の動き・行き先の値・止めた扱いが全部消え、シェルの側の動きは続く。担当の表の行は、`backlog-marks-rollback` の行と同じ決まりで分け合う。⑶ `--wait` の付いた `\![keyframe,…]`・`\![transition,…]` の待ちは、解けるまで待つ種類とする。速く進めている時も `now` で越えず、⑴ でその流れの変化を飛ばす。同 spec の控えが札を解き、台本が進む。⑷ 「次の区切りへ進める手順」と「出し直しの印の先頭」の表に、3 つの命令の行を足す。⑸ 命令の線を「止める線」の表のとおりに止める。⑹ 同 spec は、同じ時刻の表示の指令を `PresentBridge` で 1 通（束）にまとめて送る。`PresentBridge` が仕切り `HoldFence` を受けた時に束が開いていれば、束を線へ入れた後で `fence_passed` を呼ぶ。先に呼ぶと、束が線に入る前に `AgainHold` が開く。⑺ 同 spec は `CueSink` に `caught_up()` を足す。再生が、時刻の来た合図を配り終えて、次の時刻・区切り・終わりのどれかで止まった時の知らせである。この spec の `advanced(at)` は、速く進めた物が区切りに着いたか終わった時だけの知らせで、役目が違う。2 つとも残す。`balloon-window-keyframe` が足す変化も、同じ線と控えに乗る |
 | `shell-descript-default-surface` | 既定の面の読みを変えるときは、`naming_defaults` の 1 か所を直せば、出し直しにも効く |
 | `balloon-element-order`・`range-choice-tag` ほか、`compile.rs`・`drive.rs`・`dispatcher.rs` を触る spec | 同じウェーブで実装しない |
 

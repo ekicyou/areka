@@ -136,9 +136,12 @@ fn keeps_its_pixels_in_progress(talk: &mut Talk, what: &str, exact: bool, room: 
         let want = talk.in_new_pictures(&show, window);
         let moves = matches!(show, Moving(_));
         let row = (u32::from(exact), 1);
+        // 矩形の在る行は、残りの絵と同じ貸し方の、矩形の絵を足す。
+        let boxed = matches!(talk.canvas.residents[0].content, ResidentContent::Choice(_));
+        let rest = if boxed { (row.0 * 2, 2) } else { row };
         let counts = match moves {
-            true => [row, (0, 0), (1, 1)],
-            false => [row, row, (0, 0)],
+            true => [rest, (0, 0), (1, 1)],
+            false => [rest, row, (0, 0)],
         };
         talk.dirty_pool::<2>(room);
         let got = talk.split_pictures(|t| _ = t.show_again(&show));
@@ -151,7 +154,7 @@ fn keeps_its_pixels_in_progress(talk: &mut Talk, what: &str, exact: bool, room: 
         talk.exec.pictures().drop_work_pictures();
         let tile = *talk.exec.pictures().pooled_sizes().last().expect("絵");
         talk.exec.pictures().fail();
-        talk.dirty::<2>(tile, true);
+        talk.dirty::<3>(tile, true);
         let got = talk.split_pictures(|t| _ = t.show_again(&show));
         assert_eq!(got, counts.map(|(_, lent)| (0, lent)), "{what}: 同じ寸");
         let got = talk.raw(window);

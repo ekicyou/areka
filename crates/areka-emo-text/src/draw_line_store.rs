@@ -11,6 +11,8 @@
 //! - 下線は行に焼かず areka が塗る。下線のある行は
 //!   [`line_layout_with_strokes`](LineLayoutStore::line_layout_with_strokes) の `decorate` が
 //!   線の行の箱からのはみ出しを返し、実測のはみ出しと欄ごとの大きい方で合わせて持つ。
+//! - 選択肢の印の下線はマウスの出入りで変わるので、行の鍵に入れず、区間と拡大率の別の鍵で
+//!   持つ（[`measure_marker_strokes`](LineLayoutStore::measure_marker_strokes)）。
 //! - はみ出しは行の箱の辺から測り、行の終わりの側（横書き＝右・縦書き＝下）だけは行の長さ
 //!   （字の送りの和）から測る。
 //! - 行送り軸の箱寸は呼び手が渡す `block_extent`。**既定だけの行は `font_height`**
@@ -52,6 +54,16 @@ struct CachedLineLayout {
     strokes: Vec<StrokeRect>,
     /// 線を集めた拡大率のビット（画素への寄せが拡大率で変わるので、違えば組み直す）。
     scale_bits: u32,
+    /// 選択肢の印の下線（無い行は `None`）。
+    marker: Option<MarkerStrokes>,
+}
+
+/// 覚えた印の下線の幾何（`ranges` と `scale_bits` が鍵）。
+struct MarkerStrokes {
+    ranges: Vec<(u32, u32)>,
+    scale_bits: u32,
+    overhang: LineOverhang,
+    strokes: Vec<StrokeRect>,
 }
 
 /// 行 TextLayout の生成・キャッシュを担う共有ストア（複数の描画実行が**同一経路**で
@@ -173,12 +185,7 @@ impl LineLayoutStore {
         self.creations += 1;
         let (stroke_overhang, strokes) = decorate(&layout)?;
         let measured = measure_line_overhang(&layout, mode)?;
-        let overhang = LineOverhang {
-            top: measured.top.max(stroke_overhang.top),
-            bottom: measured.bottom.max(stroke_overhang.bottom),
-            left: measured.left.max(stroke_overhang.left),
-            right: measured.right.max(stroke_overhang.right),
-        };
+        let overhang = wider(measured, stroke_overhang);
         self.cache.insert(
             index,
             CachedLineLayout {
@@ -188,20 +195,76 @@ impl LineLayoutStore {
                 overhang,
                 strokes,
                 scale_bits: scale.to_bits(),
+                marker: None,
             },
         );
         Ok(layout)
     }
 
-    /// キャッシュ済み行の実測インクはみ出し（[`LineOverhang`]）——`ViewboxExecutor` が plan へ渡す。
+    /// キャッシュ済み行の実測インクはみ出し（[`LineOverhang`]・印の下線の分も含む）——`ViewboxExecutor` が plan へ渡す。
     /// 未生成 index は `None`（呼び手は既定 0＝em ボックス丈として扱う）。
     pub(crate) fn overhang(&self, index: usize) -> Option<LineOverhang> {
-        self.cache.get(&index).map(|c| c.overhang)
+        self.cache.get(&index).map(|c| match &c.marker {
+            Some(marker) => wider(c.overhang, marker.overhang),
+            None => c.overhang,
+        })
     }
 
     /// キャッシュ済み行の下線の矩形（原点 (0, 0)・線の無い行と未生成 index は空）。
     pub(crate) fn strokes(&self, index: usize) -> &[StrokeRect] {
         self.cache.get(&index).map_or(&[], |c| &c.strokes)
+    }
+
+    /// 印の下線の幾何を覚える。区間か拡大率が前と違うときだけ `measure` を呼ぶ。空の区間は消す。
+    ///
+    /// 行の TextLayout は組み直さない。行を組み直すか捨てると、この覚えも消える。`measure` が失敗した行は
+    /// 捨てる（下線を集めた後に戻すのが失敗した行を掴ませない）。
+    pub(crate) fn measure_marker_strokes(
+        &mut self,
+        index: usize,
+        ranges: &[(u32, u32)],
+        scale: f32,
+        measure: impl FnOnce(
+            &IDWriteTextLayout,
+        ) -> Result<(LineOverhang, Vec<StrokeRect>), TextLayerError>,
+    ) -> Result<(), TextLayerError> {
+        let Some(line) = self.cache.get_mut(&index) else {
+            return Ok(());
+        };
+        if ranges.is_empty() {
+            line.marker = None;
+            return Ok(());
+        }
+        let scale_bits = scale.to_bits();
+        if line
+            .marker
+            .as_ref()
+            .is_some_and(|m| m.ranges == ranges && m.scale_bits == scale_bits)
+        {
+            return Ok(());
+        }
+        let (overhang, strokes) = match measure(&line.layout) {
+            Ok(measured) => measured,
+            Err(err) => {
+                self.forget(index);
+                return Err(err);
+            }
+        };
+        line.marker = Some(MarkerStrokes {
+            ranges: ranges.to_vec(),
+            scale_bits,
+            overhang,
+            strokes,
+        });
+        Ok(())
+    }
+
+    /// 覚えた印の下線の矩形（原点 (0, 0)・無い行は空）。
+    pub(crate) fn marker_strokes(&self, index: usize) -> &[StrokeRect] {
+        self.cache
+            .get(&index)
+            .and_then(|c| c.marker.as_ref())
+            .map_or(&[], |m| &m.strokes)
     }
 
     /// キャッシュを全破棄する（Clear cue の適用点・全部を捨てるのはこの口だけ）。
@@ -220,6 +283,16 @@ impl LineLayoutStore {
     /// （`line_layout_creations`）へ集計するために非テストビルドでも読む。
     pub(crate) fn creations(&self) -> u64 {
         self.creations
+    }
+}
+
+/// 2 つのはみ出しの、欄ごとの大きい方。
+fn wider(a: LineOverhang, b: LineOverhang) -> LineOverhang {
+    LineOverhang {
+        top: a.top.max(b.top),
+        bottom: a.bottom.max(b.bottom),
+        left: a.left.max(b.left),
+        right: a.right.max(b.right),
     }
 }
 
