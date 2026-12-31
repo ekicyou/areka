@@ -513,3 +513,69 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | `transition_judge_verdict_tests.rs` | 39 | areka-runtime | `transition_judge_tests/transition_judge_verdict_tests.rs` | 遷移の判定器 |
 | `transition_signoff_procedure_tests.rs` | 14 | areka-runtime | `transition_judge_tests/transition_signoff_procedure_tests.rs` | 遷移の判定器 |
 | `transition_signoff_tests.rs` | 6 | areka-runtime | `transition_judge_tests/transition_signoff_tests.rs` | 遷移の判定器 |
+
+## 15. 着手の前の控え
+
+前の一覧・前の値・突き合わせのスクリプトは `target\tangle-tests\` に置く（コミットしない）。前の物は `before\`、後の物は `after\` に入る。
+
+| 控え | 取り方 | ファイル（`before\` の下） |
+|---|---|---|
+| テストの一覧と `#[ignore]` の一覧 | `bash target/tangle-tests/list.sh before` | `lists.json`（実行ファイルごと）・`list-all.log`・`list-ignored.log` |
+| 取ったときの環境 | 同じスクリプトが書く | `conditions.txt` |
+| モジュールの木と Cargo の行 | 同じスクリプトが書く | `modules.json`・`cargo-rows.json` |
+| `crate-survey` | `cargo run -p crate-survey -- measure --out target/tangle-tests/before/survey.json` | `survey.json`・`survey.txt` |
+| 警告の数 | `cargo check --workspace --all-targets -j 8` | `check.log` |
+
+### 15.1 一覧の条件
+
+- 引数は `cargo test --workspace --no-fail-fast -j 4 -- --list` と、それに `--ignored` を足した物である。`-j 4` は `tools/test-all.ps1` と同じで、一覧の中身には影響しない。
+- 先に `cargo test --workspace --no-run -j 4 --message-format=json` で建て、実行ファイルの名前からクレートとターゲットを引く。同じ名前の実行ファイルが 2 つあっても、クレートとターゲットの組で分かれる。文書のテストはクレートごとに分け、行の番号を除いて比べる。
+- ターゲットは `x86_64-pc-windows-msvc`（`--target` は付けない）、rustc と cargo は 1.101.0、機能の指定は無し。環境変数は `CARGO_BUILD_JOBS=4`・`RUST_TEST_THREADS=4`・`RUST_BACKTRACE=1` である。
+
+### 15.2 突き合わせのスクリプト（`match.py`）
+
+- `python target/tangle-tests/match.py compare target/tangle-tests/before target/tangle-tests/after` で、不足・余り・`#[ignore]` の差・表とクレートの違うテスト・表のどの行にも当たらない 4 つの木のテスト・クレートごとの本数を出す。`cover` は、前の一覧だけを表に当てる。
+- 前と後のモジュールの名前は、その時点のソースの `mod` の宣言を根から辿って求める。`#[path]` と入れ子の `mod` も辿る。表は、ファイルからファイルへの読み替えにだけ使う。
+- 分けるファイル 15 本は、どの関数がどちらへ行くかをスクリプトの `SPLIT` に関数の名前で書いた。14 章の理由の欄が名指す物を関数の本体が使うかどうかで決め、本数が表の行と合うことを確かめた。
+- `main` を取り込んでテストの数が変わったら、`list.sh before` で前の一覧を取り直す（3.5）。
+
+### 15.3 前の数
+
+| 数 | 前 |
+|---|---|
+| テストの総数（226 の実行ファイルと文書のテスト） | 24,970 |
+| `#[ignore]` の付いたテスト | 182 |
+| 警告（`cargo check --workspace --all-targets`） | 350（すべて `dead_code`） |
+| `crate-survey` の `test_trees` | 4 |
+| `crate-survey` の `test_tree_lines` | 44,688 |
+
+一覧は 2026-12-31 に `355ca0427` で取った。背骨の 4 クレートの本数は次のとおり。クレートの合計は、`tests/` と文書のテストを含む。ほかのクレートの本数は `match.py compare` が出す。
+
+| クレート | 合計 | `src/` のテスト | そのうち `#[ignore]` |
+|---|---|---|---|
+| areka-placement | 1,657 | 1,656 | 0 |
+| areka-runtime | 2,012 | 2,010 | 3 |
+| areka-session | 1,211 | 1,211 | 5 |
+| areka | 2,727 | 2,467 | 3 |
+
+- 前の一覧を 14 章の表に当てると、588 本と `crate_source_test_support.rs` の 2 本の合わせて 590 本が 128 行に当たる。本数の違う行も、どの行にも当たらないテストも無い。
+- 590 本のうち `#[ignore]` は、`judges_a_real_machine_transition_log` と `judges_a_real_machine_offset_log` の 2 本である。どちらも areka-runtime の中で移る。
+- 空の表で比べると、同じ一覧どうしは差が 0 件、1 行消した一覧とは不足が 1 件と出る。
+
+警告のクレートごとの内訳は、areka 17・areka-session 30・areka-runtime 9・areka-placement 21・areka-emo-text 33・areka-emo-present 21・areka-emo-atlas 24・areka-shiori-client 13・areka-shiori-host 24・areka-shiori-host-ipc 20・areka-update 4・crash-report-kit 4・wintf 128・wintf-winmsg-executor 2 である。どれも本番のターゲットから出ていて、テストのターゲットだけから出るものは無い。
+
+`test-support` の行（背骨のクレート）は次のとおり。areka-placement は空、本体は機能を持たない。
+
+- areka-runtime: `dep:areka-shiori-client`・`dep:crash-report-kit`・`dep:areka-user-data`・`areka-interface/test-support`・`areka-placement/test-support`・`dola/test-support`
+- areka-input: `areka-placement/test-support`
+- areka-session: `dep:areka-shiori-client`・`dep:areka-emo-present`・`dep:areka-seriko`・`areka-interface/test-support`・`areka-runtime/test-support`
+
+`[dev-dependencies]` の行は次のとおり。★ は `test-support` を付けて引く物である。
+
+| クレート | 数 | 行 |
+|---|---|---|
+| areka-placement | 7 | `async-io`・`crash-report-kit`・`log-capture-kit`・`sample-ghost-kit`・`temp-path-kit`・`tracing-subscriber`・`wintf`★ |
+| areka-runtime | 14 | `alloc-count-kit`・`areka-interface`★・`areka-placement`★・`areka-shiori-client`・`areka-user-data`・`async-io`・`crash-report-kit`・`dola`★・`image`・`log-capture-kit`・`sample-ghost-kit`・`temp-path-kit`・`tracing-subscriber`・`wintf`★ |
+| areka-input | 10 | `areka-emo-atlas`・`areka-interface`★・`areka-parsers`・`areka-placement`★・`areka-runtime`★・`areka-seriko`・`areka-sylphya`・`dola`★・`log-capture-kit`・`wintf`★ |
+| areka-session | 14 | `areka-emo-compose`・`areka-emo-present`・`areka-emo-text`・`areka-input`★・`areka-interface`★・`areka-placement`★・`areka-runtime`★・`areka-seriko`・`areka-shiori-client`・`log-capture-kit`・`rusqlite`・`sample-ghost-kit`・`temp-path-kit`・`wintf`★ |
+| areka | 18 | `alloc-count-kit`・`areka-emo-text`★・`areka-input`★・`areka-session`★・`areka-shiori-client`・`areka-shiori-testdll-v4`・`areka-user-data`・`dola`★・`httparse`・`image`・`log-capture-kit`・`real-run-kit`・`sample-ghost-kit`・`serde_json`・`temp-path-kit`・`tokio`・`tracing-subscriber`・`wintf`★ |

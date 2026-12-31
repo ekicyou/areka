@@ -19,7 +19,7 @@
   - _Dispatch: standard — 増えたテストの置き場を決まりで判断する_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.7, 1.8_
 
-- [ ] 1.2 前の一覧と前の値を控え、突き合わせのスクリプトを作る
+- [x] 1.2 前の一覧と前の値を控え、突き合わせのスクリプトを作る
   - `cargo test --workspace -- --list` と `--list --ignored` の出力を実行ファイルごとに分けて `target\` の下へ控える。使った引数・ターゲット・環境を `research.md` に書く
   - `crate-survey measure` の JSON、警告の数、背骨のクレートの `test-support` の行と `[dev-dependencies]` の行も控える
   - 14 章の表で前の名前を読み替え、後の一覧と多重集合で比べる使い捨ての Python のスクリプトを `target\` の下に作る。コミットしない
@@ -281,3 +281,4 @@
 
 - 1.1: `ghost_session_restart_tests.rs` の areka-session へ行く 8 本のうち 6 本は `emo2_balloon` を使う（2.2 で先に移る）。`emo2_root`・`emo2_balloon_root` は areka-runtime へ移る `measure_bake_count_tests.rs` も使う。
 - full suite: left to /kiro-complete（全タスク共通）。
+- 1.2: 前の控えは `target\tangle-tests\before\`、突き合わせは同じフォルダの `match.py`。分けるファイルの行き先の名前を表で変えたら、`match.py` の `SPLIT` も変える。11.4 で `list.sh after` を回す前に `after\` を消す（途中で失敗すると古い一覧が残る）。警告の前の数は 350。
