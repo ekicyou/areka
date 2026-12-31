@@ -4,10 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
+use areka_ghost::catalog_roots::find_ghost;
 use areka_ghost::{BasewareRoots, StoreKind};
 use bevy_ecs::world::World;
 
 use super::before_boot_ports::BootPorts;
+use super::bootghost::{BootGhost, decide_boot_ghost};
 use super::ends::Completion;
 use super::package_notice::{SourceResult, with_source_result};
 use super::procedure::{ArchiveEnd, InstallPorts, run_order};
@@ -48,6 +50,8 @@ pub(crate) struct StartupInstall {
     carried: Vec<CarriedInstall>,
     /// `callghost` で起動の後に呼ぶゴーストのフォルダ名（起動の後に World へ移す）。
     call_after_boot: Option<String>,
+    /// 入れたパッケージの `bootghost` で選んだ起動のゴーストのフォルダ名（使うときだけ）。
+    boot_ghost: Option<String>,
 }
 
 #[derive(Debug)]
@@ -137,12 +141,14 @@ impl StartupInstall {
             }),
             carried: Vec::new(),
             call_after_boot: None,
+            boot_ghost: None,
         }
     }
 
     /// 根が決まった後に 1 回だけ（2 回目からは何もせず None）。`initial_install.nar` の依頼を先に、
-    /// `--install` の並びを後に、別々の依頼として起動の前の口で手続きへ渡し、入った書庫を消し
-    /// （`initial_install.nar` はいつも・`--install` は `deletesource` のときだけ）、控えを self に残す。
+    /// `--install` の並びを後に、別々の依頼として起動の前の口で手続きへ渡す。書庫は、`initial_install.nar` なら
+    /// 1 つでも入れば消し、`--install` なら `deletesource` があって全部入ったときだけ消す（一部だけのパッケージは
+    /// 残る）。入らなかった物の警告は消した後に出す。控えと、`bootghost` で選んだゴーストを self に残す。
     /// 読み取りだけなら出どころごとに断り、何も入れず何も消さない。答えは `callghost` で起動の後に
     /// 呼ぶゴーストのフォルダ名（使うときだけ）。
     pub(crate) fn run_before_boot(
@@ -174,18 +180,27 @@ impl StartupInstall {
             );
             return None;
         }
-        let mut args_ends = Vec::new();
+        let (mut initial_ends, mut args_ends) = (Vec::new(), Vec::new());
         if before.readonly {
             for order in &orders {
                 super::record_readonly_refused(order.origin, order.archives.len());
             }
         } else {
-            args_ends = self.install_orders(roots, &orders, pending.delete_source, before);
+            (initial_ends, args_ends) =
+                self.install_orders(roots, &orders, pending.delete_source, before);
         }
+        let boot_target = BootTarget::of(request);
+        let all_ends: Vec<&ArchiveEnd> = initial_ends.iter().chain(&args_ends).collect();
+        self.boot_ghost = match decide_boot_ghost(boot_target, &all_ends, |value| {
+            find_ghost(roots, value).map(|found| found.identity.folder)
+        }) {
+            BootGhost::Choose { folder } => Some(folder),
+            BootGhost::Skip(_) | BootGhost::NotGiven => None,
+        };
         let facts = CallGhostFacts {
             requested: pending.call_ghost,
             readonly: before.readonly,
-            boot_target: BootTarget::of(request),
+            boot_target,
             ends: &args_ends,
         };
         match decide_call_ghost(&facts) {
@@ -194,16 +209,16 @@ impl StartupInstall {
         }
     }
 
-    /// 依頼を順に手続きへ渡し、記録して入った書庫を消し、溜めた警告を出す。答えは `--install` の依頼の終わり方
-    /// （`initial_install.nar` の分は `callghost` の判断へ渡さない）。
+    /// 依頼を順に手続きへ渡し、記録して入った書庫を消し、溜めた警告を出す。答えは `initial_install.nar` と
+    /// `--install` の依頼の終わり方（`callghost` の判断へは後者だけを渡す）。
     fn install_orders(
         &mut self,
         roots: &BasewareRoots,
         orders: &[InstallOrder],
         delete_source: bool,
         before: &BeforeBootEnv,
-    ) -> Vec<ArchiveEnd> {
-        let mut args_ends = Vec::new();
+    ) -> (Vec<ArchiveEnd>, Vec<ArchiveEnd>) {
+        let (mut initial_ends, mut args_ends) = (Vec::new(), Vec::new());
         let mut ports = BootPorts::new(roots.clone(), before.alert_suppressed);
         for order in orders {
             tracing::info!(
@@ -244,10 +259,12 @@ impl StartupInstall {
             }
             if is_args {
                 args_ends = ends;
+            } else {
+                initial_ends = ends;
             }
         }
         self.carried.extend(ports.take_carried());
-        args_ends
+        (initial_ends, args_ends)
     }
 }
 
@@ -286,7 +303,8 @@ pub(crate) fn resolve_boot(
 /// 中身（テストは根の結果・旗・選び方を差し込む）。根が決まれば起動の前の道を通し、決まらなければ
 /// 入れる物があれば取り出して warn `startup_install_not_submitted`（`reason=root_missing`）を 1 件残す。どちらの後も
 /// 起動の解決へ進む（根の記録と告知の場面は `resolve_boot_with` が出す）。`callghost` の相手は起動の選びへ渡さず
-/// `startup` に残す。写さずに起こす（直に指された）ゴーストが入れ先の中なら、決まった後にここで止める。
+/// `startup` に残し、`bootghost` で選んだゴーストは求めの写しに詰めて渡す。
+/// 写さずに起こす（直に指された）ゴーストが入れ先の中なら、決まった後にここで止める。
 pub(crate) fn resolve_boot_with_env(
     resolved: Result<areka_session::roots::ResolvedRoots, areka_session::roots::RootError>,
     request: &BootRequest,
@@ -306,9 +324,13 @@ pub(crate) fn resolve_boot_with_env(
             }
         }
     }
+    let request = BootRequest {
+        package_ghost: startup.boot_ghost.take(),
+        ..request.clone()
+    };
     let booted = areka_session::boot_config::resolve_boot_with(
         resolved,
-        request,
+        &request,
         app_profile_dir,
         pick,
         prepare_ghost,
@@ -472,7 +494,7 @@ impl BootTarget {
 /// `callghost` の判断の答え。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CallGhost {
-    /// 起動の後に呼ぶゴーストのフォルダ名（並びの最後に入ったゴーストの書庫の本体の `place` の末尾）。
+    /// 起動の後に呼ぶゴーストのフォルダ名（並びの最後に入ったゴーストの `place` の末尾）。
     Choose {
         folder: String,
     },
@@ -508,13 +530,17 @@ pub(crate) fn decide_call_ghost(facts: &CallGhostFacts<'_>) -> CallGhost {
     } else if let Some(target) = facts.boot_target {
         CallGhost::Skip(CallGhostSkip::BootTargetGiven(target))
     } else {
-        let folder = facts.ends.iter().rev().find_map(|end| match end {
-            ArchiveEnd::Installed(items) if items.first().is_some_and(|i| i.kind == "ghost") => {
-                Path::new(&items[0].place)
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-            }
-            _ => None,
+        let folder = facts.ends.iter().rev().find_map(|end| {
+            let items = end.items();
+            // 単体の書庫は本体（先頭）だけを見る。
+            let body = match end {
+                ArchiveEnd::Installed(_) => items.first(),
+                _ => items.iter().rfind(|item| item.kind == "ghost"),
+            };
+            let ghost = body.filter(|item| item.kind == "ghost")?;
+            Path::new(&ghost.place)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
         });
         match folder {
             Some(folder) => CallGhost::Choose { folder },

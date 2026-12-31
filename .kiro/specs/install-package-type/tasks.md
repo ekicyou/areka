@@ -201,7 +201,7 @@
   - _Depends: 3.1_
   - _Dispatch: mechanical — 判断の順と記録の語を設計が書いている_
   - _Requirements: 5.1, 5.3, 5.4, 5.5, 5.6, 8.4_
-- [ ] 6.4 `bootghost` と `callghost` を起動の一周につなぐ
+- [x] 6.4 `bootghost` と `callghost` を起動の一周につなぐ
   - `initial_install.nar` と `--install` の全部の終わり方を扱った順に 6.3 へ渡し、選んだフォルダ名を起動の求めの写しに詰めて、起動の解決へ渡す
   - `callghost` は、一部だけ入ったパッケージも含めて、`--install` で最後に入ったゴーストを選ぶ。`bootghost` は利用者の指定に数えない
   - `callghost` の相手が起動したゴーストと同じなら、今の決まりのまま呼ばない

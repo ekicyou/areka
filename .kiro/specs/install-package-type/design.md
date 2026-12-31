@@ -420,7 +420,7 @@ fn delete_sources(origin: InstallOrigin, archives: &[PathBuf]) -> Vec<(PathBuf, 
 
 - `deletesource` を見るのは、今と同じく呼び手（`!is_args || delete_source`）である。出どころごとの条件は `sources_to_delete` の中に 1 か所だけ置く。同じパスを 2 回書いたときの「どれか 1 回でも条件を満たせば消す」は今のまま。
 - **パッケージの警告を 1 回だけ出す順（要件 4.10・6.5）**: `run_order` → `sources_to_delete` → `delete_sources` → `ports.take_notices()` を取り出し、消そうとした `initial_install.nar` なら結果の行を足して画面を出す。溜めた物を取り出すと空になるので、2 回は出ない。足す行は「この書庫は消しました。もう一度入れるには、書庫を用意し直してください。」か「この書庫を消せませんでした。次の起動でもう一度入ります。」。`--install` の書庫には足さない（一部だけなら消さず、全部入って消すのは利用者の指定どおりのため）。
-- `decide_call_ghost` は `ends` を後ろから見て、`end.items()` の後ろから最初の `kind == "ghost"` を選ぶ。一部だけ入ったパッケージも見る。先頭の `package` を含む `event_items` は使わない。`boot_target` には今までどおり利用者の指定だけを渡し、`bootghost` は指定に数えない。
+- `decide_call_ghost` は `ends` を後ろから見て、`end.items()` の後ろから最初の `kind == "ghost"` を選ぶ。単体の書庫は、本体がいつも先頭にあるので、今までどおり先頭だけを見る（結果は同じ）。一部だけ入ったパッケージも見る。先頭の `package` を含む `event_items` は使わない。`boot_target` には今までどおり利用者の指定だけを渡し、`bootghost` は指定に数えない。
 - `end_word` は `Package` を `installed`・`partial`・`none_installed` の 3 語にする。
 
 ### `install/bootghost.rs` と `areka-session`
