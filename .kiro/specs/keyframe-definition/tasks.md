@@ -318,3 +318,7 @@
 - 8.3: `doc/ukadoc-coverage/briefing-assets.md` の表は調査時点の写しで、始める前から台帳とずれている（実装済み 96・未対応 23 に対し、台帳は 101・18）。この spec では触らない。
 - 8.4: `.kiro/steering/tech.md` の「dola を引く crate」の一覧には、この spec の前から `flele` が無い（`crates/flele/Cargo.toml` は dola を引く）。`crate-tangle-interface` が同じ文を直しているので、ここでは足していない。
 - 最終の検証（1 回目の直し）: 1 行の同じ種類の間違いを 1 件にまとめた。自前の行は、自前が使った量だけで上限を見る。element の行の座標の欄に `--name`・`--keyframe`・`--transform-origin` が在れば `OptionInCoordinates` を残す（正典のオプションだけの行は今までどおり記録しない）。要件 12.6 の文も、「決めたこと」18 に合わせた。
+
+- 完了時にその場で解決（4 件）: 要件 10.3 に、`animation*.name` の余った欄を無視することを足した。`doc/composite-shell.md` の「記録」に、キーフレームの記録の行を足した。`tech.md` の「dola を引く crate」に `flele` を足した。`text-reveal-keyframe`・`seriko-script-triggers` の設計が当てにする口の名前を、実装と照らした（違いなし）。
+- 完了時の申し送り（2 件）: `text-reveal-keyframe`・`seriko-script-triggers` の brief。ほかの 5 本（`element-keyframe-motion`・`element-keyframe-image`・`keyframe-script-control`・`shell-surfaces-split-files`・`config-parse-diagnostics`）には、実装の途中で書いてある。
+- 完了時の起票: 0 件。直さない物は 3 つ。`briefing-assets.md` は調査時点の写しなので台帳に合わせない。フォルダの外を指す `import` だけの番号の `NoPattern` は、読める pattern が残らないことを言う詳細記録なので、文を変えない。1 MB の極端なシェルの読み込みの秒数は、`research.md` に測った値を残してある。

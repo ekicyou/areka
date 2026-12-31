@@ -186,7 +186,7 @@
 #### Acceptance Criteria
 1. When `animation*.keyframe,名前…` の行が在るとき, the areka shall そのアニメーションのまとまりを相手とする参照として渡し、組・再生のオプション・`--transform-origin` を要件 9 の 2 と同じ決まりで読む。
 2. When 同じアニメーションに `animation*.keyframe` の行が 2 つ以上在るとき, the areka shall 書いた順に全部を並べて当てたものとし、`--transform-origin` は後の物を使い、使わなかった物を記録する。
-3. When `animation*.name,名前` の行が在るとき, the areka shall そのアニメーションに名前を付けて渡す。同じブレスの同じ番号に 2 行以上在るときは後の行を使う。名前が空の行と、同じブレスの中で pattern が 1 つも無い番号の行は使わず、その行のために新しいアニメーションを作らない。どの場合も新しい記録を残さない。
+3. When `animation*.name,名前` の行が在るとき, the areka shall そのアニメーションに名前を付けて渡す。同じブレスの同じ番号に 2 行以上在るときは後の行を使う。名前が空の行と、同じブレスの中で pattern が 1 つも無い番号の行は使わず、その行のために新しいアニメーションを作らない。名前の後ろの余った欄は無視する。どの場合も新しい記録を残さない。
 4. If `animation*.keyframe` を書いた番号に、同じブレスの中で pattern が 1 つも無いとき, then the areka shall 参照を無視して記録し、その行のために新しいアニメーションを作らない。
 5. When 同じサーフェスの同じ番号のアニメーションが後のブレスや追記で定義されたとき, the areka shall 今の先勝ちの決まりに従い、後の定義の `animation*.name` と `animation*.keyframe` も pattern と一緒に捨てる。
 6. The areka shall `animation*.name` と `animation*.keyframe` の行を、アニメーションの新旧の書式の判定に数えない。
