@@ -15,7 +15,7 @@ mod playback;
 mod span;
 
 pub use issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts};
-pub use ledger::ShellMotions;
+pub use ledger::{MotionInput, ShellMotions};
 
 #[cfg(test)]
 pub(crate) mod test_support;
