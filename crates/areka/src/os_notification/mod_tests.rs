@@ -11,14 +11,14 @@ use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_tes
 use areka_sylphya::persist::withhold::WithholdGuard;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, levels_of};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::event::Content;
 use super::watcher::Access;
 use super::*;
-use crate::session_tests::{levels_of, tree, unwritable};
+use crate::session_tests::{tree, unwritable};
 
 const MARK: &str = "目印の文";
 

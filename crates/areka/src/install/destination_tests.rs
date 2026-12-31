@@ -5,8 +5,8 @@ use areka_nar::InstallRoots;
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::session_tests::{events_named, hold, tree, write_descript};
-use log_capture_kit::capture;
+use crate::session_tests::{hold, tree, write_descript};
+use log_capture_kit::{capture, events_named};
 
 pub(super) fn put_ghost(root: &Path, folder: &str) {
     write_descript(

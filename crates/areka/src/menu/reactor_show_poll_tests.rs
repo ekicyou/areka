@@ -9,7 +9,7 @@ use areka_reactor::{
 };
 use areka_runtime::hold::is_held;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use tracing::Level;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::pointer::{ButtonReleased, Phase, PointerState};
@@ -22,7 +22,6 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, PlanEntry};
 use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, use_spawn_win32_for_test};
-use crate::session_tests::events_named;
 
 type Fake = Rc<RefCell<FakeFoundation>>;
 

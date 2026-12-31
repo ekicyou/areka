@@ -16,14 +16,13 @@ use areka_ghost::BasewareRoot;
 use areka_kanade::{ChangeOrigin, KanadeMsg};
 use areka_reactor::{MenuIcon, MenuPicture};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{MenuAction, wire_menu};
-use crate::session_tests::events_named;
 use areka_interface::boot_context::BootContext;
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_session::ghost_session::GhostSession;

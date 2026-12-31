@@ -4,10 +4,10 @@
 //! 「引数なしの起動で記録が 1 件」「引数の腕は読まないこと」「引数のゴーストの中の `balloon\` も数えること」だけ。
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
-use crate::session_tests::{events_named, no_pick, put_memory, resolve_boot_from};
+use crate::session_tests::{no_pick, put_memory, resolve_boot_from};
 use areka_interface::seat_current::BalloonRoute;
 use areka_session::boot_resolve::DEFAULT_BALLOON_FOLDER;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
 

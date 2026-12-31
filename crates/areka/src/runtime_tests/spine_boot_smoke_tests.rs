@@ -1,9 +1,7 @@
 use areka_shiori_client::ExitKind;
 
-use super::{
-    LoopDriver, Progress, RecordedCall, ScriptedShioriBackend, SpineHarness, capture_logs,
-    wait_until,
-};
+use super::{LoopDriver, Progress, RecordedCall, ScriptedShioriBackend, SpineHarness, wait_until};
+use log_capture_kit::capture_logs;
 
 // ===========================================================================
 // 足場のスモークテスト

@@ -1,10 +1,9 @@
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::menu::plan::{self, PlanEntry};
-use crate::session_tests::events_named;
 
 fn ctx(seat: GhostSeatId, scope: u32) -> MenuContext {
     MenuContext { seat, scope }

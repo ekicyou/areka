@@ -20,7 +20,7 @@ use std::thread;
 use areka_kanade::RaiseOutcome;
 use areka_nar::NarArchive;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
@@ -28,7 +28,7 @@ use crate::install::desk::InstallDesk;
 use crate::install::procedure::procedure_test_support::{ghost_nar, order_of, write_nar};
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{events_named, write_descript};
+use crate::session_tests::write_descript;
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_runtime::spine::{
     Progress, RecordedCall, WaitFailure, join_bounded, join_thread_bounded, wait_recv,

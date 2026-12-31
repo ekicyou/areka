@@ -14,7 +14,7 @@
 // 直後を追い越さない刻みで進める。実時間の待機は用いない。
 // =============================================================================
 
-use crate::session_tests::events_named;
+use log_capture_kit::events_named;
 use std::sync::{Arc, Mutex};
 
 use areka_ghost::sink::BootCueSink;

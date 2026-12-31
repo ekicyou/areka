@@ -32,11 +32,10 @@ use areka_sylphya::{
 };
 use bevy_ecs::world::World;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, count, events_named};
 use tracing::Level;
 
 use super::run_switch_phase;
-use crate::session_tests::{count, events_named};
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_interface::seat_current::{ConfigInputs, CurrentGhost};

@@ -15,14 +15,14 @@ use areka_kanade::online::OnlineCounter;
 use areka_kanade::resources::ResourceOutcome;
 use areka_kanade::{KanadeMsg, RaiseOutcome};
 use areka_runtime::spine::{Progress, join_bounded, wait_recv};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{events_named, junction, tree, write_descript};
+use crate::session_tests::{junction, tree, write_descript};
 use crate::update::{SummaryKind, UpdateOrder};
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::SeatMapForTest as _;

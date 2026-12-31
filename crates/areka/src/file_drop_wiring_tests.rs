@@ -10,13 +10,12 @@ use std::sync::mpsc;
 use areka_kanade::{KanadeMsg, ShioriMethod};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::window::OnFilesDropped;
 
 use super::{ON_DIRECTORY_DROP, ON_FILE_DROP2, attach_file_drop_receivers, on_ghost_files_dropped};
 use crate::install::{self, InstallOrder, InstallOrigin};
-use crate::session_tests::events_named;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_session::ghost_session::GhostSession;
 

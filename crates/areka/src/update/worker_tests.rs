@@ -22,13 +22,12 @@ use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod, WaitBudget};
 use areka_runtime::spine::{Progress, SPIN_WAIT, join_bounded, join_thread_bounded, wait_recv};
 use areka_update::{Fetch, FetchError};
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, warn_or_worse};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::session_tests::write_descript;
-use crate::session_tests::{events_named, warn_or_worse};
 use crate::update::update_test_support::close;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateOrder, UpdateReason};
 use areka_ghost::{BasewareRoot, BasewareRoots};

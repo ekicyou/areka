@@ -125,33 +125,6 @@ pub(crate) fn writable(dir: &Path) {
     std::fs::create_dir_all(dir).expect("置き場のフォルダを作る");
 }
 
-/// `event` の記録の水準（届いた順）。
-pub(crate) fn levels_of(
-    events: &[log_capture_kit::CapturedEvent],
-    event: &str,
-) -> Vec<tracing::Level> {
-    events_named(events, event)
-        .into_iter()
-        .map(|e| e.level)
-        .collect()
-}
-
-/// `warn!` の記録の `event` 欄（届いた順）。
-pub(crate) fn warns(events: &[log_capture_kit::CapturedEvent]) -> Vec<Option<&str>> {
-    events
-        .iter()
-        .filter(|e| e.level == tracing::Level::WARN)
-        .map(|e| e.field_str("event"))
-        .collect()
-}
-
-/// `event` の記録が最初に現れた位置。
-pub(crate) fn position_of(events: &[log_capture_kit::CapturedEvent], event: &str) -> Option<usize> {
-    events
-        .iter()
-        .position(|e| e.field_str("event") == Some(event))
-}
-
 /// 台本の文字列を本番と同じ解析と組み立てで cue にし、受け口へ最後まで配る。
 pub(crate) fn play_into(script: &str, sink: impl dola::cue::CueSink + 'static) {
     let instructions = areka_parsers::sakura::parse(script);
@@ -201,39 +174,6 @@ pub(crate) fn hold(path: &Path) -> std::fs::File {
         .share_mode(1 /* FILE_SHARE_READ */)
         .open(path)
         .unwrap_or_else(|err| panic!("{} を掴めるはず: {err}", path.display()))
-}
-
-/// `event` の記録（`event` 欄で引く）。
-pub(crate) fn events_named<'a>(
-    events: &'a [log_capture_kit::CapturedEvent],
-    event: &str,
-) -> Vec<&'a log_capture_kit::CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(event))
-        .collect()
-}
-
-/// warn 以上の記録。
-pub(crate) fn warn_or_worse(
-    events: &[log_capture_kit::CapturedEvent],
-) -> Vec<&log_capture_kit::CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.level <= tracing::Level::WARN)
-        .collect()
-}
-
-/// `event` の記録のうち水準が `level` の件数。
-pub(crate) fn count(
-    events: &[log_capture_kit::CapturedEvent],
-    event: &str,
-    level: tracing::Level,
-) -> usize {
-    events_named(events, event)
-        .iter()
-        .filter(|e| e.level == level)
-        .count()
 }
 
 /// 今のゴースト・バルーンの決め方を書き換える（argv で決まった側は最後に使ったものを書かない）。

@@ -312,13 +312,13 @@ fn user_root_mark_survives_add_remove_front() {
 mod apply {
     use super::*;
     use crate::roots::roots_test_support::world;
-    use crate::session_tests::{events_named, put_ghost};
+    use crate::session_tests::put_ghost;
     use areka_interface::boot_context::BootContext;
     use areka_runtime::spine::{Progress, wait_until};
     use areka_session::ghost_seats_test_support::{current_for_test, seat_for_test};
     use areka_session::ghost_session::GhostSession;
     use areka_session::roots::{decode_memory, read_memory};
-    use log_capture_kit::capture;
+    use log_capture_kit::{capture, events_named};
     use std::sync::{Arc, Mutex};
 
     /// 根の下に読めるゴースト 1 体を置く。

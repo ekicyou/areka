@@ -10,10 +10,10 @@
 
 use areka_sylphya::SylphyaPublisher;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use wintf::ecs::{FrameTime, Update};
 
-use super::{events_named, publisher_of, routes, unwritable, writable};
+use super::{publisher_of, routes, unwritable, writable};
 use crate::sample_test_support::switch_rig;
 use areka_interface::exit::FirstExit;
 use areka_interface::seat_current::{BalloonRoute, GhostRoute};

@@ -23,12 +23,12 @@ use areka_seriko::{
 };
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{capture, count, events_named, level_count};
 use temp_path_kit::TempPath;
 use tracing::Level;
 use wintf::ecs::Input;
 
-use super::{count, events_named, write_descript};
+use super::write_descript;
 use crate::update::desk::insert_running_desk_for_test;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{
@@ -154,10 +154,6 @@ fn sent(rx: &Receiver<KanadeMsg>) -> Vec<Option<Option<GapRaise>>> {
             _ => None,
         })
         .collect()
-}
-
-fn level_count(events: &[CapturedEvent], level: Level) -> usize {
-    events.iter().filter(|e| e.level == level).count()
 }
 
 pub(super) fn absolute(path: &Path) -> String {

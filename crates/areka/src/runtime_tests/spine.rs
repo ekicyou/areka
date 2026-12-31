@@ -61,7 +61,7 @@ use areka_seriko::{
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::cue::ActorKey;
-use log_capture_kit::{LineFormat, capture_lines};
+use log_capture_kit::capture_logs;
 
 use crate::sample_test_support::acquire_emo2;
 use areka_shiori_client::ExitKind;
@@ -109,24 +109,6 @@ fn make_world_with_gpu() -> (GpuPermit, World) {
 
 // 汲み出しの定石は `areka_runtime::spine` に 1 つだけ置き、兄弟のテストへここから渡す。
 pub(super) use areka_runtime::spine::pump_until_idle;
-
-// ===========================================================================
-// ログ捕捉（硬化機構の唯一の定義元 `log-capture-kit` への委譲）
-//
-// `run_attach_phase` の `info!(planned, attached, ...)`（縮退がバグを隠さない檻の
-// 観測点）をこのスレッド上で捕捉して件数一致を assert する。行の形は 1 イベント 1 行、
-// `level=… target=…` に続けてフィールドを訪問順で ` name=value`。
-//
-// 捕捉窓の機序（callsite の interest キャッシュがプロセス全体で 1 つであることと、その塞ぎ方）は
-// `areka_runtime` の `frame_test_support.rs` の解説と同じで、正本は `log_capture_kit` の crate doc。
-// 向こうの `capture_logs` は `cfg(test)` だけで立つため本体側からは読み込めず、ここに同じ 3 行を置く。
-// ===========================================================================
-
-/// クロージャ `f` 実行中に**現在のスレッド**で発火した tracing イベントを 1 行 1 件で返す。
-fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
-    let ((), lines) = capture_lines(LineFormat::LevelTargetFields, f);
-    lines
-}
 
 // ===========================================================================
 // SpineHarness（再利用可能な結線ハーネス・兄弟のテストがこの上に構築する）

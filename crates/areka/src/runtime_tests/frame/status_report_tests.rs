@@ -9,7 +9,6 @@
 // 表示層の照会は headless の実 `EmoPresenter` を 1 件だけ踏ませ、残りは観測を直接与える。
 // =============================================================================
 
-use crate::session_tests::events_named;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -22,7 +21,7 @@ use areka_emo_text::state::TextLayerConfig;
 use super::test_support::{binding, obs, obs_box};
 use super::*;
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::{last_sent, runtime_busy_logged};
 

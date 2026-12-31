@@ -16,12 +16,11 @@ use areka_mcp::tools::get_property::Args;
 use areka_mcp::tools::{ToolCall, ToolRequest};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, levels_of};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::{FrameFinalize, Input, Update};
 
-use super::levels_of;
 use crate::menu::{Frame, MenuWiring};
 use crate::runtime_tests::spine::SpineHarness;
 use crate::sample_test_support::switch_rig;
@@ -555,7 +554,7 @@ fn switch_to_self_takes_down_and_reboots_a() {
 
 /// `event` の記録の `field` の値の列。
 fn field_of(events: &[CapturedEvent], event: &str, field: &str) -> Vec<Option<String>> {
-    super::events_named(events, event)
+    log_capture_kit::events_named(events, event)
         .into_iter()
         .map(|e| e.field_str(field).map(str::to_owned))
         .collect()

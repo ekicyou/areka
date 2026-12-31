@@ -14,7 +14,7 @@ use areka_ghost::catalog_roots::{Aliases, ShellAlias};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, levels_of};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
@@ -24,7 +24,6 @@ use super::{
 };
 use crate::menu::captions::QueryReply;
 use crate::session_tests::write_descript;
-use crate::session_tests::{events_named, levels_of};
 use crate::update::update_test_support::slot_world;
 use crate::update::{RawUpdateRequest, SummaryKind, TargetKind, TargetSpec, UpdateReason};
 use areka_runtime::layer_notice_drain::drain_layer_notices;

@@ -24,11 +24,10 @@ use areka_seriko::{
     SurfaceResolver, spawn_seriko,
 };
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, count, events_named};
 use tracing::Level;
 
 use super::run_switch_phase;
-use crate::session_tests::{count, events_named};
 use areka_interface::switch_in_flight::SwitchStage;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::source::{DescriptSource, GhostTitles};

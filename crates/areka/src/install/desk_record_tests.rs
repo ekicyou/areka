@@ -19,7 +19,7 @@ use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{
     first_seat, ghost_for_test, ghost_for_test_mut, seat_slot_for_test,
 };
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, count, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
@@ -28,7 +28,7 @@ use crate::install::destination::CatalogDestinations;
 use crate::install::procedure::InstalledRecord;
 use crate::install::worker::{carry_record, catalog_spelling};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{count, events_named, write_descript};
+use crate::session_tests::write_descript;
 use areka_interface::last_name_words::LastNameWords;
 use areka_runtime::shell_balloon_resolve::{LastInstalledBalloon, LastInstalledShell};
 use areka_runtime::skin_switch::SkinSwitchInFlight;

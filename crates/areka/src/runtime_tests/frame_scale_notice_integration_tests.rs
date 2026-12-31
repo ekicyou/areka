@@ -17,11 +17,11 @@
 // 送り先は ⑴〜⑶ と ⑹ が継ぎ目（`ScaleEventSeam`）、⑷ が置き場のゴーストの本物の kanade、⑸ は送り先なし。
 // =============================================================================
 
-use crate::session_tests::events_named;
 use areka_emo_compose::{BindSet, PatternState};
 use areka_interface::swap_board::SwapBoard;
 use areka_kanade::{KanadeConfig, KanadeMsg};
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use log_capture_kit::events_named;
 
 use areka_runtime::scope_scale::scaling_text;
 use areka_runtime::target_map::{TargetWindow, shell_target};

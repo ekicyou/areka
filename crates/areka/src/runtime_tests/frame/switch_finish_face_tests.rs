@@ -3,8 +3,8 @@
 //! 土台は親（`switch_finish_tests.rs`）の頼んだ段の組み立てをそのまま使う。
 
 use super::*;
-use crate::session_tests::events_named;
 use areka_emo_present::balloon_definitions::{FaceDefinition, ScopeBalloonDefinitions};
+use log_capture_kit::events_named;
 
 /// 新しいバルーンの束（面 0 だけ・前の束と見分けられる書体の大きさ）。
 pub(super) fn new_balloon_definitions(scope: u32) -> ScopeBalloonDefinitions {

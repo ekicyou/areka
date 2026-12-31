@@ -12,11 +12,10 @@ use std::time::Duration;
 
 use areka_kanade::{KanadeNotice, KanadeStopCause, KanadeStopped, ShioriFaultKind};
 use bevy_ecs::prelude::*;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, levels_of};
 use temp_path_kit::TempPath;
 use wintf::AppExit;
 
-use super::levels_of;
 use crate::sample_test_support::switch_rig;
 use crate::session_end_body::on_os_session_end;
 use crate::{after_run, finish_after_run};
@@ -106,7 +105,7 @@ fn session_end_takes_ghost_down_with_system_close_and_clears_mark() {
         levels_of(&first_events, "os_session_end_begin"),
         levels_of(&first_events, "session_mark_cleared"),
         levels_of(&first_events, "os_session_end_done"),
-        super::events_named(&first_events, "os_session_end_done")
+        log_capture_kit::events_named(&first_events, "os_session_end_done")
             .first()
             .map(|e| (e.field("ms").is_some(), e.field("shiori_cut"))),
     );

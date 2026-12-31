@@ -13,11 +13,10 @@ use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::PathBuf;
 
-use log_capture_kit::capture;
+use log_capture_kit::{capture, count};
 use tracing::Level;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::count;
 use crate::sample_test_support::switch_rig;
 use crate::update::desk::{ask_reload_for_test, resolve_targets};
 use crate::update::{RawUpdateRequest, TargetKind};

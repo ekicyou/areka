@@ -99,7 +99,7 @@ mod boot {
     #[test]
     fn boot_lists_roots_and_counts_hidden_only_without_argv() {
         let has = |events: &[log_capture_kit::CapturedEvent], name: &str| {
-            !crate::session_tests::events_named(events, name).is_empty()
+            !log_capture_kit::events_named(events, name).is_empty()
         };
         let root = TempPath::under_target("boot-records");
         let (_, events) = capture(|| {
@@ -264,7 +264,7 @@ mod switch_balloon {
         seed_session_mark(&app_dir, "落ちた子").expect("印を書く");
         let (first, events) = capture(boot);
         let second = boot();
-        let found = crate::session_tests::levels_of(&events, "session_mark_found");
+        let found = log_capture_kit::levels_of(&events, "session_mark_found");
         let with_mark = (
             GhostRoute::Default,
             Some(DEFAULT_GHOST_FOLDER.to_owned()),
@@ -308,7 +308,7 @@ mod switch_balloon {
             .expect("argv で決まる")
             .3
         });
-        let found = crate::session_tests::levels_of(&events, "session_mark_found").len();
+        let found = log_capture_kit::levels_of(&events, "session_mark_found").len();
         assert_eq!(
             (got, found, read_session_mark(&app_dir)),
             (None, 0, Some("落ちた子".to_owned())),

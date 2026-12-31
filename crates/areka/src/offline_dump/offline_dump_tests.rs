@@ -8,12 +8,11 @@ use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_compose::{BindSet, ComposeError, Composer, PatternState};
 use areka_emo_present::load_shell_target;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 
 use super::offline_dump_test_support::{self as fixture, ShellSpec};
 use super::{read_scope, run};
 use crate::cli::OfflineDumpRequest;
-use crate::session_tests::events_named;
 use areka_session::log_history::hold;
 
 fn com_init() {

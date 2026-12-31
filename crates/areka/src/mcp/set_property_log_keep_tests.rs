@@ -12,14 +12,13 @@ use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_session::log_file::retention::read_keep_days;
 use areka_sylphya::persist::withhold::WithholdGuard;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::set_property_tests::documented;
 use super::*;
 use crate::mcp::kanade_fake_test_support::try_outcome;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::settings::log_keep::tests::{take_turn, watch_days_field};
 use crate::settings::log_keep::{shown, written_outside};
 

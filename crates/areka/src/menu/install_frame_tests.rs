@@ -12,11 +12,10 @@ use std::sync::mpsc;
 
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
-use crate::session_tests::events_named;
 use areka_session::exit_wait::begin_close;
 
 /// メニューを結線し「インストール」枠を登記した World（`desk` が真なら窓口も据える）。

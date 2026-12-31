@@ -13,14 +13,13 @@ use areka_ghost::BasewareRoot;
 use areka_kanade::KanadeMsg;
 use areka_runtime::spine::{Progress, wait_recv};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, warns};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
-use crate::session_tests::events_named;
 use crate::session_tests::reservation;
-use crate::session_tests::{warns, write_descript};
+use crate::session_tests::write_descript;
 use crate::update::refs::executing_refs;
 use crate::update::update_test_support::{raised, slot_world};
 use crate::update::{SubmitVerdict, SummaryKind, UpdateOrder, UpdateReason, submit};

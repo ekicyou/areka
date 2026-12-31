@@ -1,4 +1,4 @@
-//! 走りの状態の口の呼び手を、本体の `src` と `areka-session` の `src` を歩いて固める構造の試験。
+//! 走りの状態の口の呼び手を、本体・`areka-session`・`log-capture-kit` の `src` を歩いて固める構造の試験。
 
 use std::path::Path;
 
@@ -51,14 +51,15 @@ fn files_calling(files: &[(String, String)], needle: &str, def: &str) -> Vec<Str
 #[test]
 fn engage_is_called_only_from_main_and_the_offline_dump() {
     let mut files = all_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
-    files.extend(
-        all_sources(&areka_session::crate_source_test_support::crate_path(
-            "areka-session",
-            "src",
-        ))
-        .into_iter()
-        .map(|(rel, src)| (format!("areka-session/{rel}"), src)),
-    );
+    for krate in ["areka-session", "log-capture-kit"] {
+        files.extend(
+            all_sources(&areka_session::crate_source_test_support::crate_path(
+                krate, "src",
+            ))
+            .into_iter()
+            .map(|(rel, src)| (format!("{krate}/{rel}"), src)),
+        );
+    }
     let def = ["fn engage", "("].concat();
     // 較正: 走査が main.rs の本文を見ている。
     let calibration = ["use areka_", "session::"].concat();

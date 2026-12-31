@@ -132,7 +132,7 @@ fn positional_ghost_with_random_logs_unused_random() {
     let (got, events) = capture(|| answer(&boot(&tmp, &[&argv, "--random"], no_pick)));
     assert_eq!(got, (GhostRoute::Argv, PathBuf::from(&argv), None));
     assert_eq!(
-        super::levels_of(&events, "random_unused"),
+        log_capture_kit::levels_of(&events, "random_unused"),
         vec![tracing::Level::INFO]
     );
 }
@@ -203,7 +203,7 @@ fn absolute_path_adds_temporary_root_at_head() {
         (tmp.child("ext").as_path(), true)
     );
     assert_eq!(
-        super::levels_of(&events, "temporary_root_added"),
+        log_capture_kit::levels_of(&events, "temporary_root_added"),
         vec![tracing::Level::INFO]
     );
 }
@@ -221,7 +221,7 @@ fn absolute_path_under_root_ghost_store_adds_no_temporary_root() {
     assert_eq!(got.4.roots.roots().len(), 1);
     assert!(!got.4.roots.roots()[0].is_temporary());
     assert_eq!(
-        super::levels_of(&events, "temporary_root_added"),
+        log_capture_kit::levels_of(&events, "temporary_root_added"),
         Vec::<tracing::Level>::new()
     );
 }
@@ -254,7 +254,7 @@ fn absolute_path_not_a_ghost_folder_falls_back_to_usual() {
     );
     assert_eq!(got.4.roots.roots().len(), 1);
     assert_eq!(
-        super::levels_of(&events, "ghost_option_not_ghost_dir"),
+        log_capture_kit::levels_of(&events, "ghost_option_not_ghost_dir"),
         vec![tracing::Level::WARN]
     );
 }
@@ -269,7 +269,7 @@ fn next_boot_does_not_find_the_temporary_ghost_in_memory() {
     assert_eq!(got.1.route, GhostRoute::Default);
     assert_eq!(got.4.roots.roots().len(), 1, "一時の置き場は残らない");
     assert_eq!(
-        super::levels_of(&events, "last_ghost_not_found"),
+        log_capture_kit::levels_of(&events, "last_ghost_not_found"),
         vec![tracing::Level::WARN]
     );
 }
@@ -309,7 +309,7 @@ fn name_not_found_falls_back_to_usual() {
         (GhostRoute::Memory, Some("g1"))
     );
     assert_eq!(
-        super::levels_of(&events, "ghost_option_not_found"),
+        log_capture_kit::levels_of(&events, "ghost_option_not_found"),
         vec![tracing::Level::WARN]
     );
 }
@@ -363,7 +363,7 @@ fn pointed_ghost_with_random_logs_unused_random() {
         (GhostRoute::Pointed, Some("g1"))
     );
     assert_eq!(
-        super::levels_of(&events, "random_unused"),
+        log_capture_kit::levels_of(&events, "random_unused"),
         vec![tracing::Level::INFO]
     );
 }

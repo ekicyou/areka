@@ -39,7 +39,7 @@ use areka_placement::test_support::{
     CountingBackend, KEYWORD_BALLOON_DESCRIPT, WA, give_fake_handles, synth_declared_dpi_ghost,
 };
 use areka_placement::waiting_balloon_ops::apply_waiting_ops;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 /// ドラッグでずらしたバルーンのずらし（標準のずらしと必ず違う値）。
@@ -161,14 +161,6 @@ fn saved_offset(map: &HashMap<PersistKey, String>, scope: u32) -> Option<(String
 /// 記憶に入れた [`DRAGGED`] のずらし（`saved_offset` の形）。
 fn dragged_saved() -> Option<(String, String)> {
     Some((DRAGGED.x.to_string(), DRAGGED.y.to_string()))
-}
-
-fn events_named(events: &[CapturedEvent], name: &str) -> Vec<CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .cloned()
-        .collect()
 }
 
 /// キーワードのバルーン（`windowposition.x,center`）で組む合成の検体（本文は `reseed_tests` と同じ共有の定数）。

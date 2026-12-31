@@ -36,7 +36,7 @@
   - _Requirements: 6.1, 6.7, 8.4_
 
 - [ ] 2. どのクレートからも引く支えを下へ移す
-- [ ] 2.1 記録を読む関数を `log-capture-kit` へ移す
+- [x] 2.1 記録を読む関数を `log-capture-kit` へ移す
   - 設計の「read」が挙げる関数を、名前・引数・戻りを変えずに移し、クレートの根から公開する。`capture_logs` も移す
   - 使う側の `use` をすべて新しい道へ直す。前の道の再公開は残さない。関数の中に埋まっている `refusals` と `level_count` は、呼ぶ側に同じ名前の薄い関数を残し、テストの本体を変えない
   - `readonly_body_tests.rs` と `readme_body_tests.rs` の見張りの範囲に `log-capture-kit` を足す。判定と期待する値は変えない
@@ -284,3 +284,6 @@
 - 1.2: 前の控えは `target\tangle-tests\before\`、突き合わせは同じフォルダの `match.py`。分けるファイルの行き先の名前を表で変えたら、`match.py` の `SPLIT` も変える。11.4 で `list.sh after` を回す前に `after\` を消す（途中で失敗すると古い一覧が残る）。警告の前の数は 350。
 - 1.3: 木の外の 102 ファイルが `crate::session_tests::…` を引く。`use` でなく本体の中で呼ぶ所は `research.md` 16.3 の表。移すときのコメントの直しは 16.5（11.2 は木の道に加えてファイル名だけの検索もする）。本体の根へ移した支えは `ukadoc-survey` の候補の入力に入るので、移した後に `cargo test -p ukadoc-survey` も回す。
 - 1.3（開発者への報告）: `log-capture-kit` と `sample-ghost-kit` へ移る関数は、自分のクレートを飛ばす見張り（`with_default_guard_test.rs`・`sample_path_guard_test.rs`）の範囲から出る。見張る綴りは 1 つも含まないので、範囲は足さない。
+- 2.1: `level_count` は呼ぶ側の書き方が変わらないので、薄い関数を残さず直接引く。1 つのファイルだけが使う、名前の違う読み手（`warnings`・`count_of` など）と、4 つの木の外の同じ名前の私有の関数は、設計の一覧に無いので残す。
+- 2.1: 本体のテストを回す前に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` で中継を建てる（無いと `the_shiori_setproperty_request_…` が赤になる。この作業場では建て済み）。
+- 2.1: `structure.md` の Log Capture Kit の Modules の行（532 行目の近く）に `read.rs` が無い。11.2 で足す。

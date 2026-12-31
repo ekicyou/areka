@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use areka_actor::ReplySender;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
-use log_capture_kit::{CapturedEvent, capture, count_levels};
+use log_capture_kit::{CapturedEvent, capture, count_levels, warn_or_worse};
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{
@@ -16,7 +16,6 @@ use crate::mcp::kanade_fake_test_support::{
 };
 use crate::mcp::resolve::{CANNOT_FIND, NOT_ACTIVE};
 use crate::mcp::{McpLater, drain};
-use crate::session_tests::warn_or_worse;
 
 const SCRIPT: &str = r"\0\s[0]hello\e";
 

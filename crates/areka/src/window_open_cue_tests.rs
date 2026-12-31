@@ -14,13 +14,12 @@ use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::readme::readme_cue::ReadmeCueSink;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use tracing::Level;
 
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 
 type Ends = (Receiver<KanadeMsg>, Sender<KanadeNotice>);
 

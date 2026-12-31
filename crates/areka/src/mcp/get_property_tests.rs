@@ -23,11 +23,10 @@ use areka_placement::seat::GhostSeatId;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::ghost_for_test;
 use areka_sylphya::AskerId;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
-use crate::session_tests::events_named;
 
 fn runtime_of(world: &World) -> &areka_ghost::GhostRuntime {
     ghost_for_test(&world)

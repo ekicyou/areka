@@ -57,7 +57,7 @@ fn prepare_ghost_windows_without_task_pool_fails_before_preparing() {
         (opened, reopened)
     });
 
-    let missing = super::levels_of(&events, "task_pool_missing");
+    let missing = log_capture_kit::levels_of(&events, "task_pool_missing");
     assert_eq!(
         (
             matches!(opened, Err(OpenWindowsError::TaskPoolMissing)),
@@ -365,7 +365,7 @@ fn boot_with_a_rejected_sticky_value_logs_and_keeps_booting() {
 
     let (mut world, events) = boot_windows_with_descript_line("seriko.sticky-window,0");
 
-    let rejected = super::levels_of(&events, "sticky_group_rejected");
+    let rejected = log_capture_kit::levels_of(&events, "sticky_group_rejected");
     let groups = world
         .first_seat_state::<StickyGroupLedger>()
         .map(|ledger| ledger.groups().len());
@@ -400,7 +400,7 @@ fn commit_without_task_pool_logs_error() {
         )
     });
     assert_eq!(
-        super::levels_of(&events, "task_pool_missing"),
+        log_capture_kit::levels_of(&events, "task_pool_missing"),
         [tracing::Level::ERROR],
         "作業プールの欠落が記録されない: {events:?}"
     );
@@ -494,7 +494,8 @@ fn boots_twice_in_one_process_without_double_registration() {
     // ── 2 周目（新しい台本・新しい複製） ──
     let sample2 = acquire_emo2();
     let ((session2, shiori2), round2_events) = capture(|| boot_round(&mut world, &sample2));
-    let round2_replaced = super::events_named(&round2_events, "menu_registration_replaced").len();
+    let round2_replaced =
+        log_capture_kit::events_named(&round2_events, "menu_registration_replaced").len();
     // 起動は席を据える前に走るので、入力の結線は席を据えるまで預かりに在る。
     areka_input::seat_route::bind_pending_input(
         &mut world,

@@ -12,7 +12,7 @@ use areka_runtime::scaling_write::ScalingChange;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_sylphya::persist::withhold::WithholdGuard;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::set_property_tests::{documented, text_of};
@@ -20,7 +20,6 @@ use super::*;
 use crate::mcp::kanade_fake_test_support::try_outcome;
 use crate::mcp::set_property_scaling::{ScalingKey, check_scaling, scaling_key};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 
 const SHELL: &str = "areka.scaling.shell";
 const SYNC: &str = "areka.scaling.balloonsync";

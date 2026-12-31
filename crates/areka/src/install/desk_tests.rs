@@ -16,7 +16,7 @@ use areka_actor::{ReplyReceiver, reply_channel};
 use areka_ghost::BasewareRoot;
 use areka_kanade::{CancelReason, KanadeMsg, KanadeNotice, RaiseOutcome, ShioriMethod};
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, warns};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
@@ -26,7 +26,7 @@ use crate::install::procedure::InstalledRecord;
 use crate::install::procedure::procedure_test_support::{ghost_nar, order_of, write_nar};
 use crate::install::worker::OverwriteAnswer;
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
-use crate::session_tests::{events_named, reservation, warns, write_descript};
+use crate::session_tests::{reservation, write_descript};
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::exit_wait::begin_close;

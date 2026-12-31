@@ -15,14 +15,14 @@ use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::PathBuf;
 
 use areka_kanade::ChangeOrigin;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, warns};
 use tracing::Level;
 use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::{UpdateDesk, ask_reload_for_test};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{events_named, reservation, warns};
+use crate::session_tests::reservation;
 use crate::update::UpdateTail;
 use crate::update::update_test_support::{plant_committed, refs_of};
 use areka_interface::boot_context::BootContext;

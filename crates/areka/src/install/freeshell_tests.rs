@@ -13,7 +13,7 @@ use areka_runtime::shell_balloon_resolve::{
 };
 use areka_runtime::skin_switch::SkinSpec;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use sample_ghost_kit::{NarBuilder, install_txt};
 use temp_path_kit::TempPath;
 
@@ -24,7 +24,7 @@ use crate::install::before_boot_ports::BootPorts;
 use crate::install::desk::place_last_installed;
 use crate::install::destination::{CatalogDestinations, install_into};
 use crate::install::worker::carry_record;
-use crate::session_tests::{events_named, junction, tree, write_descript};
+use crate::session_tests::{junction, tree, write_descript};
 
 /// 名乗り方 2 通り（`type` の行と、読み取った種別）。
 const HEADS: [(&str, InstallKind); 2] = [

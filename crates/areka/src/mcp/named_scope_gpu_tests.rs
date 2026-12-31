@@ -4,11 +4,11 @@
 //! `Input`・`Update` の段・MCP の受け口をそのまま回す）。検体の emo2 は `char2.` 以降の鍵を持たないので、
 //! 起動の窓はスコープ 0・1 だけで、`\p[3]` は descript に無いスコープを名指す。
 
-use crate::session_tests::count;
 use areka_placement::resolver::RectPx;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::{SeatStateForTest as _, SeatWindowsForTest as _};
 use areka_session::ghost_switch_test_support::BALLOON;
+use log_capture_kit::count;
 
 use areka_mcp::tools::check_script::render;
 use areka_mcp::tools::{ToolCall, ToolRequest, outcome, sakurascript};

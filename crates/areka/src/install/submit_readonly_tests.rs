@@ -12,12 +12,11 @@ use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, warns};
 use tracing::Level;
 
 use super::*;
 use crate::install::procedure::procedure_test_support::order_of;
-use crate::session_tests::{events_named, warns};
 use areka_session::ghost_session::GhostSession;
 use areka_session::readonly::ReadOnlyRun;
 

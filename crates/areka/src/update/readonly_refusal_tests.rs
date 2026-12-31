@@ -13,12 +13,11 @@ use std::sync::mpsc::Receiver;
 use areka_ghost::BasewareRoot;
 use areka_kanade::KanadeMsg;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, warns};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
-use crate::session_tests::events_named;
-use crate::session_tests::{warns, write_descript};
+use crate::session_tests::write_descript;
 use crate::update::desk::{self, Stage, UpdateDesk};
 use crate::update::update_test_support::{raised, slot_world};
 use crate::update::{RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason, submit};

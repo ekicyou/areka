@@ -29,7 +29,7 @@ use areka_sylphya::store::{MemBackend, StoreBackend};
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
 use areka_talk::{ScriptOrigin, StartTalk, TalkId, TalkMeta, TalkRunner, TalkSender};
 use dola::cue::{CueCommand, CueSink, TalkCue};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, assert_ignored_warning, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use crate::install::install_cue::InstallCueSink;
@@ -102,15 +102,6 @@ fn check(script: &str) -> Vec<(&'static str, String, &'static str)> {
         .into_iter()
         .map(|d| (d.kind.as_str(), d.text, d.message))
         .collect()
-}
-
-#[track_caller]
-fn assert_ignored_warning(event: &CapturedEvent, tag: &str) {
-    assert_eq!(event.field_str("event"), Some("raw_ignored"), "{tag}");
-    // 記録の `head` は命令の名前（英数字と `.`・`_`・`-`）までで、引数を持たない。
-    let name = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-    let head = tag.split_at(3 + tag[3..].find(|c| !name(c)).unwrap_or(0)).0;
-    assert_eq!(event.field("head"), Some(head), "{tag}");
 }
 
 /// strict の記録が `check_script` と同じ種類・文面・綴りを持つ。

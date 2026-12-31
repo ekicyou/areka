@@ -20,12 +20,11 @@ use areka_kanade::{
 };
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, warn_or_worse};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
 use crate::install::desk::insert_busy_desk_for_test;
-use crate::session_tests::warn_or_worse;
 use crate::update::desk::insert_running_desk_for_test;
 use areka_interface::boot_context::BootContext;
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
@@ -99,16 +98,7 @@ fn refuse(
     request: ReloadRequest,
 ) -> (ReloadVerdict, Vec<(Level, String, String)>, usize) {
     let (verdict, events) = capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, request));
-    let refused = super::events_named(&events, "reload_refused")
-        .into_iter()
-        .map(|e| {
-            (
-                e.level,
-                e.field_str("reason").unwrap_or_default().to_owned(),
-                e.field("ghost").unwrap_or_default().to_owned(),
-            )
-        })
-        .collect();
+    let refused = log_capture_kit::refusals(&events, "reload_refused");
     let warns = warn_or_worse(&events).len();
     (verdict, refused, warns)
 }
@@ -227,7 +217,7 @@ fn closing_returns_closing_and_exit_drops_the_mark() {
     let mut rig = rig("areka-reload-closing");
     plant_reload(&mut rig.world);
     let (_, events) = capture(|| areka_session::exit_wait::begin_close(&mut rig.world));
-    let dropped = super::events_named(&events, "reload_dropped")
+    let dropped = log_capture_kit::events_named(&events, "reload_dropped")
         .into_iter()
         .map(|e| {
             (
@@ -242,7 +232,7 @@ fn closing_returns_closing_and_exit_drops_the_mark() {
     plant_ghost_switch(&mut rig.world);
     let (verdict, events) =
         capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Ghost)));
-    let closing = super::events_named(&events, "reload_refused")
+    let closing = log_capture_kit::events_named(&events, "reload_refused")
         .into_iter()
         .map(|e| (e.level, e.field_str("reason").map(str::to_owned)))
         .collect::<Vec<_>>();
@@ -284,7 +274,7 @@ fn descript_words_warn_per_word_and_no_words_refuses() {
     };
     let (verdict, events) = capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, req));
     let words = |event: &str| {
-        super::events_named(&events, event)
+        log_capture_kit::events_named(&events, event)
             .into_iter()
             .map(|e| (e.level, e.field("word").map(str::to_owned)))
             .collect::<Vec<_>>()
@@ -295,8 +285,8 @@ fn descript_words_warn_per_word_and_no_words_refuses() {
             words("reload_descript_unsupported"),
             words("reload_descript_unknown"),
             words("reload_descript_no_words"),
-            super::events_named(&events, "reload_refused").len(),
-            super::events_named(&events, "reload_started").len(),
+            log_capture_kit::events_named(&events, "reload_refused").len(),
+            log_capture_kit::events_named(&events, "reload_started").len(),
         ),
         (
             ReloadVerdict::Refused(RefusedReason::NoWords),
@@ -327,7 +317,7 @@ fn accepted_leaves_one_started_record() {
         },
     };
     let (verdict, events) = capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, req));
-    let started = super::events_named(&events, "reload_started")
+    let started = log_capture_kit::events_named(&events, "reload_started")
         .into_iter()
         .map(|e| {
             (
@@ -343,8 +333,8 @@ fn accepted_leaves_one_started_record() {
         (
             verdict,
             started,
-            super::events_named(&events, "reload_descript_unknown").len(),
-            super::events_named(&events, "reload_failed")
+            log_capture_kit::events_named(&events, "reload_descript_unknown").len(),
+            log_capture_kit::events_named(&events, "reload_failed")
                 .iter()
                 .map(|e| (
                     e.level,
@@ -397,7 +387,7 @@ fn drain_hands_script_requests_to_the_desk() {
         .unwrap();
     }
     let ((), events) = capture(|| drain(&mut rig.world));
-    let started = super::events_named(&events, "reload_started")
+    let started = log_capture_kit::events_named(&events, "reload_started")
         .into_iter()
         .map(|e| {
             (
@@ -470,7 +460,7 @@ fn ghost_reload_reserves_the_current_ghost() {
                 .first_seat_map::<SwitchInFlight>()
                 .map(|f| f.target.dir.clone()),
             reserved,
-            super::events_named(&events, "reload_failed").len(),
+            log_capture_kit::events_named(&events, "reload_failed").len(),
             boot_origin_override(&rig.world, GhostSeatId::FIRST),
             wants_runtime_only(&rig.world, GhostSeatId::FIRST),
         ),
@@ -718,7 +708,7 @@ fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
                 .first_seat_map::<SwitchInFlight>()
                 .map(|f| f.target.dir.clone()),
             reserved,
-            super::events_named(&events, "reload_failed").len(),
+            log_capture_kit::events_named(&events, "reload_failed").len(),
             wants_runtime_only(&rig.world, GhostSeatId::FIRST),
             boot_origin_override(&rig.world, GhostSeatId::FIRST),
         ),
@@ -766,7 +756,7 @@ fn shiori_gap_replies_other_than_reached_drop_the_mark() {
             None => drop(reply),
         }
         let ((), events) = capture(|| drain(&mut rig.world));
-        let ends = super::events_named(&events, "reload_failed")
+        let ends = log_capture_kit::events_named(&events, "reload_failed")
             .into_iter()
             .map(|e| {
                 (

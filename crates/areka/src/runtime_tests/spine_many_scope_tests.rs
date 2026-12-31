@@ -22,9 +22,10 @@ use wintf::ecs::pointer::{ButtonReleased, OnPointerReleased, Phase, PointerState
 use super::test_support::{boot_finished, opaque_count};
 use super::{
     Entity, ExitKind, Point, PresentCommand, Progress, RecordedCall, ScriptedShioriBackend,
-    SpineHarness, WindowPos, World, all_shown, capture_logs, count_level, give_fake_handles,
-    run_move_drain_with, shell_target, wait_until, wait_until_paced,
+    SpineHarness, WindowPos, World, all_shown, count_level, give_fake_handles, run_move_drain_with,
+    shell_target, wait_until, wait_until_paced,
 };
+use log_capture_kit::capture_logs;
 
 /// スコープ 2 の窓へ当てるポインタの位置（窓 client 物理 px・窓の中）。
 const AT: Point = Point { x: 30, y: 40 };

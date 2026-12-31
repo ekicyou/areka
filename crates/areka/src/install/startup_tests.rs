@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use super::*;
 use crate::install::judge::{FailureWord, InstalledItem};
 use crate::install::procedure::procedure_test_support::{self, with_terms, write_nar};
-use crate::session_tests::{events_named, hold, warn_or_worse};
+use crate::session_tests::hold;
 use areka_session::boot_request::BootRequest;
+use log_capture_kit::{events_named, warn_or_worse};
 
 fn item(kind: &'static str, place: &str) -> InstalledItem {
     InstalledItem {

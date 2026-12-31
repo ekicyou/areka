@@ -11,7 +11,7 @@ use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::path::PathBuf;
 
 use super::shell_balloon_switch_tests::absolute;
-use super::{events_named, write_descript};
+use super::write_descript;
 use crate::sample_test_support::switch_rig;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::RecordedCall;
@@ -20,6 +20,7 @@ use areka_session::ghost_switch_test_support::{FakeShiori, copy_tree, standard_s
 use areka_session::shell_balloon_switch::{
     SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
+use log_capture_kit::events_named;
 
 /// 入口の受理の記録 `skin_switch_requested` の（kind・to・origin）の列。
 fn requested(

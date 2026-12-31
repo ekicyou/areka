@@ -3,11 +3,10 @@ use std::sync::mpsc::channel;
 use super::*;
 use crate::menu::plan::{self, PlanEntry};
 use crate::menu::{Frame, ItemBody, MenuAction, MenuContext, MenuItem, captions};
-use crate::session_tests::events_named;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{RuntimeVersion, StartFailure};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
