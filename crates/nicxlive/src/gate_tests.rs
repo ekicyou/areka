@@ -116,7 +116,7 @@ fn deferred_clean_ups_run_in_order_when_the_mark_returns() {
     assert_eq!(MARK.get(), Mark::Idle);
 }
 
-struct PanicsOnDrop;
+pub(crate) struct PanicsOnDrop;
 
 impl Drop for PanicsOnDrop {
     fn drop(&mut self) {

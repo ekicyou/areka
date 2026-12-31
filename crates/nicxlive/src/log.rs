@@ -1,6 +1,7 @@
 //! nicxlive のログを `tracing` へ流す中継。
 
 use std::ffi::{c_char, c_void};
+use std::mem;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
@@ -35,11 +36,15 @@ unsafe fn forward(message: *const c_char, length: usize, emit: impl FnOnce(&str)
         return;
     }
     // A panic can only come from the `tracing` subscriber, so it is not reported through `tracing`.
-    let _ = catch_unwind(AssertUnwindSafe(|| {
+    let result = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `message` is not NULL, so it points to `length` readable bytes.
         let bytes = unsafe { slice::from_raw_parts(message.cast::<u8>(), length) };
         emit(&String::from_utf8_lossy(bytes));
     }));
+    if let Err(payload) = result {
+        // Dropping the payload could panic again.
+        mem::forget(payload);
+    }
 }
 
 #[cfg(test)]

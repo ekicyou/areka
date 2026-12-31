@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::{Mutex, MutexGuard};
@@ -183,8 +184,26 @@ pub extern "C" fn release_texture(user_data: *mut c_void, handle: usize) {
     host.calls.borrow_mut().push(Call::Release(handle));
 }
 
-pub fn temporary_file(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
+/// 同時に走るほかのプロセスと重ならない置き場。手放すとファイルを消す。
+pub fn temporary_file(name: &str) -> TemporaryFile {
+    let name = format!("{}-{name}", std::process::id());
+    TemporaryFile(Path::new(env!("CARGO_TARGET_TMPDIR")).join(name))
+}
+
+pub struct TemporaryFile(PathBuf);
+
+impl Deref for TemporaryFile {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TemporaryFile {
+    fn drop(&mut self) {
+        _ = std::fs::remove_file(&self.0);
+    }
 }
 
 pub fn empty_model() -> Vec<u8> {

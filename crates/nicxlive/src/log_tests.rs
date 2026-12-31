@@ -1,7 +1,8 @@
+use std::panic::panic_any;
 use std::ptr::null_mut;
 
 use super::*;
-use crate::gate::tests::runtime_lock;
+use crate::gate::tests::{PanicsOnDrop, runtime_lock};
 
 fn forwarded(message: &[u8]) -> String {
     let mut seen = None;
@@ -32,6 +33,8 @@ fn null_message_is_ignored() {
 fn panic_in_the_receiver_does_not_leave_the_relay() {
     // SAFETY: the pointer and the length come from one literal.
     unsafe { forward(c"text".as_ptr(), 4, |_| panic!("receiver")) };
+    // SAFETY: as above.
+    unsafe { forward(c"text".as_ptr(), 4, |_| panic_any(PanicsOnDrop)) };
 }
 
 #[test]

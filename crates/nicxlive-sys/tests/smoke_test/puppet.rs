@@ -17,7 +17,7 @@ fn file_and_memory_loads_make_the_same_calls_and_the_renderer_can_load_again() {
 
     for (model, has_texture) in [(empty_model(), false), (textured_model(), true)] {
         let path = temporary_file("same-calls.inx");
-        std::fs::write(&path, &model).unwrap();
+        std::fs::write(&*path, &model).unwrap();
 
         let mut logs = Vec::new();
         for from_file in [true, false, true] {
@@ -79,7 +79,7 @@ fn unreadable_puppet_is_a_failure_with_a_text_and_leaves_the_renderer_usable() {
         (&broken_json, ""),
     ] {
         let path = temporary_file("unreadable.inx");
-        std::fs::write(&path, data).unwrap();
+        std::fs::write(&*path, data).unwrap();
         for from_file in [true, false] {
             let (result, puppet) = if from_file {
                 load_file(renderer, &path)
@@ -101,8 +101,8 @@ fn unreadable_puppet_is_a_failure_with_a_text_and_leaves_the_renderer_usable() {
     }
 
     let wrong_extension = temporary_file("puppet.bin");
-    std::fs::write(&wrong_extension, &model).unwrap();
-    for path in [&wrong_extension, Path::new("")] {
+    std::fs::write(&*wrong_extension, &model).unwrap();
+    for path in [&*wrong_extension, Path::new("")] {
         assert_eq!(load_file(renderer, path), (NICX_FAILURE, ptr::null_mut()));
         assert!(!last_error().is_empty());
     }
@@ -120,7 +120,7 @@ fn puppet_functions_refuse_invalid_arguments() {
     let renderer = host.create_renderer(64, 64);
     let model = empty_model();
     let path = temporary_file("invalid-arguments.inx");
-    std::fs::write(&path, &model).unwrap();
+    std::fs::write(&*path, &model).unwrap();
 
     let mut path_with_nul = path.to_str().unwrap().as_bytes().to_vec();
     path_with_nul.extend(b"\0.inx");
@@ -182,7 +182,7 @@ fn non_ascii_path_opens_only_where_narrow_paths_are_utf8() {
     let _runtime = runtime();
     let renderer = host.create_renderer(64, 64);
     let path = temporary_file("人形.inx");
-    std::fs::write(&path, empty_model()).unwrap();
+    std::fs::write(&*path, empty_model()).unwrap();
 
     let expected = if narrow_paths_are_utf8() {
         NICX_OK
@@ -237,6 +237,42 @@ fn failed_unloading_is_reported_once_and_never_blocks_the_renderer() {
     );
     assert_eq!(destroy(renderer.cast()), NICX_INVALID_ARGUMENT);
     assert_eq!(unload(puppet), NICX_INVALID_ARGUMENT);
+}
+
+#[test]
+fn failed_load_keeps_a_puppet_that_an_earlier_failed_unloading_left() {
+    let missing = temporary_file("no such puppet.inx");
+    failed_load_keeps_the_left_puppet(|renderer| load_file(renderer, &missing).0);
+    failed_load_keeps_the_left_puppet(|renderer| load_memory(renderer, b"not a puppet").0);
+}
+
+fn failed_load_keeps_the_left_puppet(load: impl FnOnce(*mut NicxRenderer) -> NicxResult) {
+    let host = Host::new(100);
+    let _runtime = runtime();
+    let [owner, other] = [(); 2].map(|()| host.create_renderer(64, 64));
+    let puppet = load_textured_puppet(owner);
+    let field = owner.cast::<*mut c_void>();
+    // SAFETY: どちらも生きていて、先頭の欄は上流のハンドルである。
+    let (upstream_owner, upstream_puppet) =
+        unsafe { (field.read(), puppet.cast::<*mut c_void>().read()) };
+
+    // 上流が後始末の途中で止まったときと同じく、shim の控えだけが消える。
+    // SAFETY: `owner` は生きている。上流は NULL の Renderer を断る。
+    unsafe { field.write(ptr::null_mut()) };
+    assert_eq!(unload(puppet), NICX_FAILURE);
+    // SAFETY: `owner` は生きていて、元の値を戻す。
+    unsafe { field.write(upstream_owner) };
+    host.take_calls();
+
+    assert_eq!(load(other), NICX_FAILURE);
+
+    // SAFETY: 上流は、知らないハンドルの中身を読まずに断る。
+    let result = unsafe { njgUnloadPuppet(upstream_owner, upstream_puppet) };
+    assert_eq!(result, 0, "the failed load unloaded the puppet");
+    assert_eq!(host.take_calls(), [Call::Release(100)]);
+    for renderer in [owner, other] {
+        assert_eq!(destroy(renderer.cast()), NICX_OK);
+    }
 }
 
 fn unload_behind_the_shim(renderer: *mut NicxRenderer, puppet: *mut NicxPuppet) {

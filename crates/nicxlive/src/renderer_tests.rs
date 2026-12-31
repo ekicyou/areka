@@ -4,6 +4,7 @@ use std::fmt::Debug;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nicxlive_sys::{
@@ -304,6 +305,78 @@ fn host_panic_in_the_unload_after_unreadable_tables_comes_before_their_error() {
     assert_eq!(living.borrow().len(), 2);
     assert_poisoned(renderer.begin_frame(64, 32));
     renderer.host_mut().release = None;
+    renderer.close().unwrap();
+    assert!(living.borrow().is_empty());
+    assert_runtime_is_over();
+}
+
+#[test]
+fn subscriber_panic_while_the_tables_are_read_leaves_no_puppet() {
+    let _lock = runtime_lock();
+    for host_panics in [false, true] {
+        let (mut renderer, living) = renderer_with_targets(None);
+        if host_panics {
+            renderer.host_mut().release = Some(Box::new(|| panic_any("release")));
+        }
+        let loaded = catch_unwind(AssertUnwindSafe(|| {
+            let call = enter("load").unwrap();
+            let subscriber = OnEvent(move |event| {
+                if host_panics && *event.metadata().level() == tracing::Level::ERROR {
+                    panic_any(PanicsWhenDropped);
+                }
+                panic_any("subscriber")
+            });
+            let loaded = tracing::subscriber::with_default(subscriber, || {
+                renderer.native_mut().load(&textured_model(), |_| {
+                    check("tables", NICX_EXCEPTION)?;
+                    unreachable!("the subscriber panics")
+                })
+            });
+            finish(call, loaded).map(drop)
+        }));
+        let expected = if host_panics { "release" } else { "subscriber" };
+        assert_eq!(loaded.unwrap_err().downcast_ref(), Some(&expected));
+        assert_eq!(living.borrow().len(), 2);
+
+        renderer.host_mut().release = None;
+        if host_panics {
+            assert_poisoned(renderer.load_bytes(&textured_model()));
+        } else {
+            renderer.load_bytes(&textured_model()).unwrap();
+        }
+        renderer.close().unwrap();
+        assert!(living.borrow().is_empty());
+        assert_runtime_is_over();
+    }
+}
+
+#[test]
+fn first_subscriber_panic_reaches_the_caller_when_the_unload_after_it_fails_too() {
+    let _lock = runtime_lock();
+    let (mut renderer, living) = renderer_with_targets(None);
+    let events = AtomicUsize::new(0);
+    let subscriber = OnEvent(move |event| {
+        if *event.metadata().level() == tracing::Level::ERROR {
+            panic_any(events.fetch_add(1, Ordering::Relaxed) + 1);
+        }
+    });
+    let loaded = catch_unwind(AssertUnwindSafe(|| {
+        let call = enter("load").unwrap();
+        let loaded = tracing::subscriber::with_default(subscriber, || {
+            renderer.native_mut().load(&textured_model(), |handle| {
+                // SAFETY: the puppet was just loaded on this thread, and nothing borrows from the bridge. The
+                // shim refuses the handle from now on without reading it.
+                assert_eq!(unsafe { nicx_puppet_unload(handle) }, NICX_OK);
+                check("tables", NICX_EXCEPTION)?;
+                unreachable!("the subscriber panics")
+            })
+        });
+        finish(call, loaded).map(drop)
+    }));
+    assert_eq!(loaded.unwrap_err().downcast_ref(), Some(&1_usize));
+    assert_eq!(living.borrow().len(), 2);
+
+    renderer.load_bytes(&textured_model()).unwrap();
     renderer.close().unwrap();
     assert!(living.borrow().is_empty());
     assert_runtime_is_over();

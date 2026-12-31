@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::fs;
 use std::mem::{self, ManuallyDrop};
-use std::panic::resume_unwind;
+use std::panic::{catch_unwind, resume_unwind};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::slice;
@@ -637,15 +637,20 @@ impl<H: TextureHost> Native<H> {
             contain(|| check_clean_up("nicx_puppet_unload", unloaded));
         }
         self.settle("nicx_puppet_load_memory", result)?;
+        // A `tracing` subscriber can panic in `read`, and the shim must not keep the puppet then, either.
         // SAFETY: the puppet was just loaded on this thread.
-        match unsafe { read(handle) } {
-            Ok(puppet) => Ok(PuppetMut(self.puppet.insert(puppet))),
-            Err(error) => {
-                let unloaded = self.unload(handle);
-                self.take_host_failure("nicx_puppet_unload", unloaded)?;
-                check_clean_up("nicx_puppet_unload", unloaded);
-                Err(error.into())
-            }
+        let failure = match catch_unwind(|| unsafe { read(handle) }) {
+            Ok(Ok(puppet)) => return Ok(PuppetMut(self.puppet.insert(puppet))),
+            Ok(Err(error)) => Ok(error),
+            // Dropping the payload could panic again.
+            Err(payload) => Err(ManuallyDrop::new(payload)),
+        };
+        let unloaded = self.unload(handle);
+        self.take_host_failure("nicx_puppet_unload", unloaded)?;
+        contain(|| check_clean_up("nicx_puppet_unload", unloaded));
+        match failure {
+            Ok(error) => Err(error.into()),
+            Err(payload) => resume_unwind(ManuallyDrop::into_inner(payload)),
         }
     }
 

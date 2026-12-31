@@ -18,6 +18,25 @@ pub fn runtime_lock() -> MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// このプロセスだけのフォルダ。テストが失敗しても消える。
+pub struct TempFolder(pub PathBuf);
+
+impl TempFolder {
+    /// `name` は、テストごとに変える。
+    pub fn new(name: &str) -> Self {
+        let name = format!("{name}-{}", std::process::id());
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// 作成と解放を数えるホスト。写しは同じ数を見る。ハンドルは作った順の番号で、1 から始まる。
 #[derive(Clone, Default)]
 pub struct CountingHost(Rc<Cell<TextureStats>>);
@@ -137,14 +156,13 @@ fn every_model_is_on_the_shelf() {
 
 #[test]
 fn missing_or_cut_model_fails_with_the_fetch_command() {
-    let shelf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("puppet-model-shelf");
-    std::fs::create_dir_all(&shelf).unwrap();
-    std::fs::write(shelf.join("Aka.inx"), b"TRNSRTS\0").unwrap();
+    let shelf = TempFolder::new("puppet-model-shelf");
+    std::fs::write(shelf.0.join("Aka.inx"), b"TRNSRTS\0").unwrap();
     for (name, problem) in [
         ("Aka.inx", "8 bytes, but models.tsv lists 17731911"),
         ("Midori.inx", "Midori.inx: "),
     ] {
-        let reason = fetched_model(&shelf, name).unwrap_err();
+        let reason = fetched_model(&shelf.0, name).unwrap_err();
         assert!(reason.contains(problem), "{reason}");
         assert!(reason.contains("tools/puppet-model-fetch.ps1"), "{reason}");
     }

@@ -581,7 +581,7 @@
 - **6.2 誤りの型とログの中継**: `check` は shim の呼び出しの直後、同じスレッドで、印を戻す前に呼ぶ。印を戻すときの後回しの後始末が、最後の誤りの文を置き換えうる。
   - `check` の中で `tracing` の受け手が panic すると、その後のコードは走らない。6.5 の `Poisoned` は、それでも立つ所で立てる。`Drop` からは panic を外へ出さない。
   - 引数の誤りは操作の名前だけを持ち、shim の詳しい文は利用者へ渡らない（設計の型が決まった文しか持たないため）。
-  - 捕まえた panic の中身を捨てるときの `Drop` がまた panic すると、プロセスが止まる。C++ へは漏れない。6.4 のホストの中継は中身を持ち続けるので、そこで扱いを決める。
+  - 捕まえた panic の中身を捨てるときの `Drop` がまた panic すると、プロセスが止まる。C++ へは漏れない。6.4 のホストの中継は中身を持ち続けるので、そこで扱いを決める。（完了の棚卸で改めた）
   - 8.4 のテストは、出所の名前に加えて段階（ログは `debug!`・失敗は `warn!`・例外は `error!`）も見る。今のテストは段階を変えても赤にならない。
 - **6.3 RuntimeGate**: 入口は `gate::enter`、窓は `Call::window`、Renderer 1 つ分の持ち分は `RuntimeShare`、手放した値の後始末は `gate::clean_up`。実行時を取る単体テストは `gate::tests::runtime_lock()` を先に取る。
   - 6.5 の `new` は `enter` → `RuntimeShare::acquire` の順に呼ぶ（持ち分が `Call` の中で先に手放される）。
@@ -603,7 +603,7 @@
 - **6.6 読み込みと 2 つの表**: `unload` が shim で失敗しても Puppet は手放し、誤りを返す。同じ Renderer で読み直せる（ヘッダーの約束）。
   - 6.10 まで残る動き: 読み込みの途中でホストが失敗しても `Ok` が返り、失敗は中継に残る。直す所は `Native::load` の shim の呼び出しの直後と、表の失敗の後始末の後。
   - 6.7 で固める: `ParamKey` の添え字と UUID を 0 に変えても、今のテストは緑のまま。先頭でないパラメータを鍵で動かして読み返すことと、添え字が範囲の中の別の Puppet の鍵を断ることを見る。
-  - 表を読めない失敗のログの途中で `tracing` の受け手が panic すると、shim の Puppet は Renderer を手放すまで残り、次の読み込みは引数の誤りになる。壊れはしないので、手当てはしない。
+  - 表を読めない失敗のログの途中で `tracing` の受け手が panic すると、shim の Puppet は Renderer を手放すまで残り、次の読み込みは引数の誤りになる。壊れはしないので、手当てはしない。（完了の棚卸で改めた）
   - パーツの表は、パーツ 1 つごとに木を 2 回たどるので、読み込みの時間がノードの数の 2 乗で伸びる。shim の `shortcut:` のコメントのとおりで、測ってはいない。
 - **6.7 パラメータの更新と読み出し**: 拡大率と平行移動は `Puppet::scale`・`Puppet::translation`（`Option`・`None` は未設定）に預かる。6.9 の `tick` が shim の Tick の直前に渡す。後始末で消え、次の Puppet は未設定から始まる。
   - Tick がパラメータの `value` を書き換えるのは 3 つだけである（同梱のソースで確認）: 物理・つながれた別のパラメータ（どちらも、いつも）と、自動の動き（パラメータの混ぜ方が `Forced` のときだけ）。9.2 のクレートの文書にも 3 つとも書く。手元の 4 つのモデルには、パラメータどうしのつながりが無い。
@@ -701,6 +701,13 @@
   - `has_emission_or_bump` の上流の条件 `textures.size() > 2` は、配列の大きさが 3 で固定なのでいつも真である。値を決めるのは、発光か凹凸のテクスチャが在るかだけである。
 - **10.1 最後の CI**: <https://github.com/ekicyou/areka/actions/runs/52989444689>（先頭 `01a385bd4`）で、7 つのジョブが 1 回目で全部緑。テストを実行する 5 つのジョブ（x64 の 2 つ・ARM64 の機械の 2 つ・Linux）の本数は同じで、`nicxlive` の単体 64・統合 74・文書 16、`nicxlive-sys` の 44。`arm64-md` と `arm64-mt` はテストを実行せず、ビルドとリンクと検査だけをする（`arm64-md` は AVX2 の指定が無いこと、`arm64-mt` は取り込み表に VC++ の実行時の DLL が無いこと）。
   - 手元の x64（Windows）でも、`cargo test -p nicxlive-sys -p nicxlive`・`cargo check --workspace --all-targets`・`cargo fmt --all -- --check`・`cargo test -p log-capture-kit`・`tools/nicxlive-vendor.ps1 -Check` が緑。
+- **完了時にその場で解決**（棚卸・2027-01-01）
+  - 読み込みの失敗の後始末は、その読み込みが上流に登録した Puppet だけを片付ける。前の後始末の失敗で残った物は巻き込まない（`nicx_shim.cpp` の `discard_failed_load`）。残った物は、上流の実行時を終えるときに消える。
+  - 表を読む途中で `tracing` の受け手が panic しても、shim の Puppet を片付けてから panic を呼び手へ返す。同じ Renderer で読み直せる（`Native::load`）。6.6 の「手当てはしない」を改めた。
+  - ログの中継は、捕まえた panic の中身を捨てずに忘れる（`log.rs` の `forward`）。中身を捨てるときの `Drop` がまた panic しても、プロセスは止まらない（6.2）。
+  - テストの一時ファイルの名前をプロセスごとに変えた。8.4 の、同じ `target` で 2 つ同時に走らせると壊れる件も解けた。
+  - `structure.md` の一覧に `tools/cursor-art.ps1` と `.github/workflows/manual.yml` を足した（9.4）。
+  - 申し送り 3 本（`puppet-d3d11-draw`・`puppet-shell`・`puppet-keyframe-param` の brief）。起票 0 件。
 - **10.2 完了の報告の申し送り**（`/kiro-complete` の報告へそのまま写す。括弧の中の番号は、もとになるこの Implementation Notes の項）
   - **1. 開発者にお願いすること**
     - `nicxlive-sys` と `nicxlive` の最初の版を、名前を取るための 0.0.1 として、手元から crates.io へ出す。時期は、この PR が `main` に入った後で、次のリリースの前。手順は `doc/crates-io-publish.md` の「8. `nicxlive-sys` と `nicxlive` の最初の版 0.0.1 を出す」。出さずに `/release` を打つと、タグを打つ前に止まる。
@@ -741,15 +748,13 @@
     - `puppet-d3d11-draw`: Tick したフレームは全部描く必要がある。あちらの要件 5 の 7 と設計の `advance` は、すでにこの決まりに合っている（9.2）。
     - `puppet-d3d11-draw` と `puppet-shell`: 2 体の 1 フレーム（Tick と取り出し。絵を描く時間は含まない）は、中央値 13.7 ミリ秒、95% の値 19.8 ミリ秒だった。1 体は 4.1 と 5.1。Midori・頭のパラメータを毎フレーム動かす・areka の release と同じ最適化・x64 で 1 回の計測。60 fps の 16.7 ミリ秒を 95% の値が超える。原因は調べていないので、2 体のときの時間を早めに測る（7.6）。
   - **7. 範囲の外で見つけた物**
-    - `.kiro/steering/structure.md` の道具と workflow の一覧に、`tools/cursor-art.ps1` と `.github/workflows/manual.yml` が載っていない（9.4）。
+    - `.kiro/steering/structure.md` の道具と workflow の一覧に、`tools/cursor-art.ps1` と `.github/workflows/manual.yml` が載っていない（9.4）。完了の棚卸で足した。
     - 上流は、自動の動きの sine を普通の形（`"axis":0,"range":[..]`）で持つファイルの読み込みに失敗する。`core/automation/package.cpp` が `range` を `axis` の欄から読むためである（7.3）。直していない。
     - ARM64 の CI の機械のイメージには、MSVC が C1001 で落ちるという報告がある（actions/runner-images の 15328 番）。この 2 クレートでは起きていない。`arm64-run-*` のビルドが赤になったら、まずこれを疑う（7.7）。
   - **8. 確かめていないこと**
     - `miri` は回していない。ホストの中継のポインタの扱いは、読んで確かめただけである（6.4）。
     - 2 体のときに時間が 1 体の 2 倍を超える原因（7.6）。
     - パーツの表を作る時間は、ノードの数の 2 乗で伸びる。どれだけかかるかは測っていない（6.6）。
-    - `param_test::memory_load_matches_file_load` は決まったファイルの名前 `target\tmp\memory-load.inp` を使う。同じ `target` で `puppet` のテストを 2 つ同時に走らせると壊れる。1 つずつなら影響しない（8.4）。
-    - 起こりにくい 2 つの道は直していない（最終検証で、コードを読んで見つけた。メモリは壊れない）。⑴ 上流が Puppet の後始末の途中で例外を投げると、その後の別の Renderer の読み込みの失敗が、残った Puppet を一緒に後始末する（`nicx_shim.cpp` の `discard_failed_load`）。⑵ 読み込んだ表を読めず、しかもその失敗のログの途中で `tracing` の受け手が panic すると、その Renderer は `close` か破棄まで次の読み込みを断る。
     - 読み込みの途中の後始末が失敗する道（`Native::load` の `contain`）と、`check` を持ち主のロックの外で呼ぶことには、テストが無い（6.3・8.4）。
     - 取り出しの途中の例外の後始末など、常設のテストで固定できていない所がある。コードは上流と見比べた（5.6）。
     - 8.4 のくり返しの 30 回のうち 3 回は、結果を確かめずに記録を消した。その後の 64 回は全部緑だった（8.4）。

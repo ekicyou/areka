@@ -9,7 +9,7 @@ use nicxlive::{
 use nicxlive_sys::{NICX_CMD_DRAW_PART, NicxCommand};
 
 use crate::common::raw::{Call, Recorder, Source, raw_outcome};
-use crate::common::{loaded, model, runtime_lock};
+use crate::common::{TempFolder, loaded, model, runtime_lock};
 
 /// 1 軸のパラメータと 2 軸のパラメータを持つモデル。
 const ARCH_CHAN: &str = "Arch Chan Model.inp";
@@ -338,12 +338,12 @@ fn outcome_of_the_file_load(path: &Path) -> Outcome {
 fn memory_load_matches_file_load() {
     let _lock = runtime_lock();
     let bytes = model(ARCH_CHAN);
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("memory-load.inp");
+    let folder = TempFolder::new("memory-load");
+    let path = folder.0.join("puppet.inp");
     std::fs::write(&path, &bytes).unwrap();
 
     let file = outcome_of_the_file_load(&path);
     let memory = outcome_of_the_memory_load(&bytes);
-    std::fs::remove_file(&path).unwrap();
 
     assert_eq!((file.params.len(), file.parts.len()), (19, 33));
     assert_eq!(file.commands.len(), 49);

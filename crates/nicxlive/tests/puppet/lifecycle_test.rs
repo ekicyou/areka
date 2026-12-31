@@ -9,7 +9,7 @@ use nicxlive::{
     TextureHandle, TextureHost, TextureStats,
 };
 
-use crate::common::{CountingHost, model, runtime_lock};
+use crate::common::{CountingHost, TempFolder, model, runtime_lock};
 
 fn config(viewport_width: u32, viewport_height: u32) -> RendererConfig {
     RendererConfig {
@@ -316,11 +316,10 @@ fn textures_of_a_puppet_are_all_released() {
 #[test]
 fn puppet_is_loaded_from_a_path_that_is_not_ascii() {
     let _lock = runtime_lock();
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("人形の置き場");
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = TempFolder::new("人形の置き場");
     let mut renderer = renderer(&CountingHost::default());
     for name in ["empty08.inx", "拡張子の無い写し"] {
-        let path = folder.join(name);
+        let path = folder.0.join(name);
         std::fs::write(&path, model("empty08.inx")).unwrap();
         let puppet = renderer.load_file(&path).unwrap();
         assert!(puppet.as_ref().parts().is_empty());

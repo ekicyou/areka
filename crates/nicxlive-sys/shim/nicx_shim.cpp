@@ -304,15 +304,21 @@ NicxResult load_from_memory(void* renderer, const std::uint8_t* data, std::size_
     return result;
 }
 
-// 上流は、表へ載せた後で失敗した読み込みの Puppet を残す。shim の控えに無い物がそれである。
-void discard_failed_load(void* renderer) {
+std::vector<void*> upstream_puppets() {
+    std::lock_guard<std::mutex> lock(gMutex);
+    std::vector<void*> handles;
+    for (const auto& loaded : gPuppets) handles.push_back(loaded.first);
+    return handles;
+}
+
+// 上流は、表へ載せた後で失敗した読み込みの Puppet を残す。読み込みの前の表 `before` に無い物がそれである。
+// 後始末の途中の例外で残った、ほかの Renderer の Puppet には触らない。
+void discard_failed_load(void* renderer, const std::vector<void*>& before) {
     void* left = nullptr;
     {
         std::lock_guard<std::mutex> lock(gMutex);
         for (const auto& loaded : gPuppets) {
-            if (std::none_of(gPuppetTable.begin(), gPuppetTable.end(),
-                             [&](const auto& known) { return known.second->upstream == loaded.first; }))
-                left = loaded.first;
+            if (std::find(before.begin(), before.end(), loaded.first) == before.end()) left = loaded.first;
         }
         if (!left) return;
         gRenderers.at(renderer)->puppetHandles.assign(1, left);
@@ -329,6 +335,7 @@ NicxResult load_puppet(NicxRenderer* renderer, const void* input, NicxPuppet** o
         if (renderer->puppet) return failed(NICX_INVALID_ARGUMENT, "the renderer already has a puppet");
         gEmitted = nullptr;
 
+        const std::vector<void*> before = upstream_puppets();
         auto created = std::make_unique<NicxPuppet>();
         NicxPuppet* const puppet = created.get();
         puppet->renderer = renderer;
@@ -339,7 +346,7 @@ NicxResult load_puppet(NicxRenderer* renderer, const void* input, NicxPuppet** o
             *out_puppet = puppet;
         } else {
             gPuppetTable.erase(puppet);
-            discard_failed_load(renderer->upstream);
+            discard_failed_load(renderer->upstream, before);
         }
         return result;
     }, NICX_FAILURE);
