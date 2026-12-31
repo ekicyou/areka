@@ -1,4 +1,4 @@
-//! 走りの状態の口の呼び手を、本体・`areka-session`・`log-capture-kit`・`sample-ghost-kit` の `src` を歩いて固める構造の試験。
+//! 走りの状態の口の呼び手を、本体・`areka-session`・`areka-runtime`・`log-capture-kit`・`sample-ghost-kit` の `src` を歩いて固める構造の試験。
 
 use std::path::Path;
 
@@ -51,9 +51,14 @@ fn files_calling(files: &[(String, String)], needle: &str, def: &str) -> Vec<Str
 #[test]
 fn engage_is_called_only_from_main_and_the_offline_dump() {
     let mut files = all_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
-    for krate in ["areka-session", "log-capture-kit", "sample-ghost-kit"] {
+    for krate in [
+        "areka-runtime",
+        "areka-session",
+        "log-capture-kit",
+        "sample-ghost-kit",
+    ] {
         files.extend(
-            all_sources(&areka_session::crate_source_test_support::crate_path(
+            all_sources(&areka_runtime::source_text_test_support::crate_path(
                 krate, "src",
             ))
             .into_iter()

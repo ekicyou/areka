@@ -13,7 +13,7 @@
 use areka_placement::test_support::measure_template::{
     SHELL_PARSE, assert_no_blind_spot_literals, code_only,
 };
-use areka_session::crate_source;
+use areka_runtime::crate_source;
 
 /// 較正（当たり）: 本文の中の実際の呼び出しを [`code_only`] が落とさない。
 ///

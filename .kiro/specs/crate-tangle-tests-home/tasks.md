@@ -51,7 +51,7 @@
   - _Dispatch: mechanical — 設計が口を示した関数の引っ越しと `use` の直し_
   - _Requirements: 4.1, 4.3, 4.5, 4.6, 6.2_
 
-- [ ] 2.3 ほかのクレートのソースを読むマクロ `crate_source!` を areka-runtime へ移す
+- [x] 2.3 ほかのクレートのソースを読むマクロ `crate_source!` を areka-runtime へ移す
   - マクロと、それを試す 2 本のテストを一緒に移す。`crate_path` の再公開は持たせず、使う側は元の持ち主から引く
   - 本体の `[dev-dependencies]` に `areka-runtime` の `test-support` を直接足す
   - `engage` の見張りの範囲に areka-runtime を足す
@@ -289,3 +289,4 @@
 - 2.1: `structure.md` の Log Capture Kit の Modules の行（532 行目の近く）に `read.rs` が無い。11.2 で足す。
 - 2.2: 道は `sample_ghost_kit::emo2::…`（クレートの根では公開しない）。`crates/areka-placement/src/sample_test_support.rs:3` のコメントが本体の `sample_test_support.rs` を同じ役の窓口として名指すので、11.2 で `sample_ghost_kit::emo2` に直す。
 - 2.2: `target\nar-samples\fetched\` の検体が無いと `sample-ghost-kit` の 3 本が赤になる。この作業場にはほかの作業場から写し、検算の値が合うことを確かめた。
+- 2.3: `crates/areka/Cargo.toml` の「配置の支えは連鎖で開く」のコメントは、10 で `areka-placement` を直接付けるときに消す。

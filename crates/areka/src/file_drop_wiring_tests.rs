@@ -496,7 +496,7 @@ fn missing_archive_is_recorded_and_goes_to_file_drop2() {
 fn production_sources_name_only_the_two_sent_events() {
     let sources = [
         include_str!("file_drop.rs"),
-        areka_session::crate_source!("wintf", "src/ecs/window_proc/drop_files.rs"),
+        areka_runtime::crate_source!("wintf", "src/ecs/window_proc/drop_files.rs"),
     ];
     let count = |word: &str| {
         let lit = format!("\"{word}\"");

@@ -144,10 +144,6 @@ pub mod boot_seam;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_switch_test_support;
 
-/// 別の crate のファイルを読む読み口（`crate_source!`・`crate_path`）。
-#[cfg(any(test, feature = "test-support"))]
-pub mod crate_source_test_support;
-
 /// テストがゴーストの置き場を組む唯一の入口。
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_test_support;

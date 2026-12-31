@@ -15,11 +15,11 @@ fn crate_of(name: &str) -> Option<(std::path::PathBuf, &'static str)> {
             "main.rs",
         )),
         "areka_session" => Some((
-            areka_session::crate_source_test_support::crate_path("areka-session", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-session", "src"),
             "lib.rs",
         )),
         "areka_update" => Some((
-            areka_session::crate_source_test_support::crate_path("areka-update", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-update", "src"),
             "lib.rs",
         )),
         _ => None,
@@ -40,7 +40,7 @@ fn locate(target: &str) -> Result<(), String> {
         }
         // `::` を含まない明示の target はゴーストの実行時のファイルに字面がある。
         let path =
-            areka_session::crate_source_test_support::crate_path("areka-ghost", "src/runtime.rs");
+            areka_runtime::source_text_test_support::crate_path("areka-ghost", "src/runtime.rs");
         let text = std::fs::read_to_string(&path)
             .map_err(|e| format!("{target}: {} を読めない: {e}", path.display()))?;
         let literal = format!("target: \"{target}\"");

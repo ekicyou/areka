@@ -900,7 +900,7 @@ fn winhttp_is_spelled_only_in_two_production_files() {
     .into_iter()
     .chain(
         ["areka-session", "areka-runtime", "areka-input"].map(|krate| {
-            let src = areka_session::crate_source_test_support::crate_path(krate, "src");
+            let src = areka_runtime::source_text_test_support::crate_path(krate, "src");
             (krate, src)
         }),
     ) {

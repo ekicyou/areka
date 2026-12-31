@@ -98,9 +98,11 @@ temp-path-kit = { path = "../temp-path-kit" }
 sample-ghost-kit = { path = "../sample-ghost-kit" }
 # 実機の試験の窓口。検体の窓口を持つので [dependencies] へは置かない。
 real-run-kit = { path = "../real-run-kit" }
-# 入力・集めた層のテストの支えを本体のテストにだけ開ける（配置・実行系の支えは areka-session からだけ連鎖で開く）。
+# 入力・集めた層のテストの支えを本体のテストにだけ開ける（配置の支えは連鎖で開く）。
 areka-input = { path = "../areka-input", features = ["test-support"] }
 areka-session = { path = "../areka-session", features = ["test-support"] }
+# ソースを読むテストの読み口（`crate_source!`）を本体のテストが直接引く。
+areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 # オフラインの書き出しの検体の PNG を書き、書き出した PNG を RGBA で読む。
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # `areka.exe --mcp-bridge` の通しのテストが areka-mcp-bridge と共有する、偽の受け口と応答の読み取り（tests/mcp_bridge_exe_test.rs）。

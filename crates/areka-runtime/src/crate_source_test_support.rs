@@ -1,4 +1,4 @@
-//! テストが別の crate のファイルを読むときの読み口（`areka-session` と本体のテストが使う・中身は `areka-runtime` の `crate_path` 1 つ）。
+//! テストが別の crate のファイルを読むときの読み口（`areka-runtime`・`areka-session`・本体のテストが使う・道を返すのは `source_text_test_support` の `crate_path`）。
 //!
 //! 読んでよいのは、読む側の crate が依存する crate（依存の向きに下の crate）だけ。`krate` は `crates/` の下の
 //! フォルダ名（`wintf`・`areka-placement` など）で書く。読む側の crate 自身のファイルはここを通さず、相対の
@@ -23,12 +23,9 @@ macro_rules! crate_source {
     };
 }
 
-/// 読み口の中身は `areka-runtime` の `crate_path`（ワークスペースのテストで 1 つ）。
-pub use areka_runtime::source_text_test_support::crate_path;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::source_text_test_support::crate_path;
 
     /// 在る読み先は道を返し、マクロは中身を読む。
     #[test]

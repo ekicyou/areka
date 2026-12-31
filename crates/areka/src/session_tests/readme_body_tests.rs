@@ -17,23 +17,23 @@ fn only_the_os_port_spells_shell_execute() {
         ("areka", Path::new(env!("CARGO_MANIFEST_DIR")).join("src")),
         (
             "areka-runtime",
-            areka_session::crate_source_test_support::crate_path("areka-runtime", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-runtime", "src"),
         ),
         (
             "areka-input",
-            areka_session::crate_source_test_support::crate_path("areka-input", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-input", "src"),
         ),
         (
             "areka-session",
-            areka_session::crate_source_test_support::crate_path("areka-session", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-session", "src"),
         ),
         (
             "log-capture-kit",
-            areka_session::crate_source_test_support::crate_path("log-capture-kit", "src"),
+            areka_runtime::source_text_test_support::crate_path("log-capture-kit", "src"),
         ),
         (
             "sample-ghost-kit",
-            areka_session::crate_source_test_support::crate_path("sample-ghost-kit", "src"),
+            areka_runtime::source_text_test_support::crate_path("sample-ghost-kit", "src"),
         ),
     ];
     let mut hits = Vec::new();
