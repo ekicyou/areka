@@ -5,12 +5,11 @@ mod layer;
 mod ledger;
 mod margin;
 mod place;
+#[cfg_attr(not(test), expect(dead_code))]
 mod playback;
 mod span;
 
-pub use issue::{
-    Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts, rejection_reason,
-};
+pub use issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, TargetKind, accepts};
 
 #[cfg(test)]
 pub(crate) mod test_support;

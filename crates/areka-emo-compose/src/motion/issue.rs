@@ -136,7 +136,7 @@ fn spelling(target: &KeyframeTarget) -> &'static str {
 }
 
 /// dola が再生を拒んだ理由を、[`MotionFault::Rejected`] に入れる文（「ため」に続く形）にする。
-pub fn rejection_reason(rejection: KeyframeRejection) -> String {
+pub(crate) fn rejection_reason(rejection: KeyframeRejection) -> String {
     use KeyframeRejection as R;
     match rejection {
         R::MissingEdgePoint => "最初か最後の点が無い",

@@ -93,7 +93,7 @@
   - _Dispatch: mechanical — 設計が形と式を与えている_
   - _Requirements: 2.2, 2.3, 2.5_
 
-- [ ] 4.2 (P) 定義と再生のオプションから、動き 1 つを始められるようにする
+- [x] 4.2 (P) 定義と再生のオプションから、動き 1 つを始められるようにする
   - 定義の点・形・回数・間を dola の頼みに写し、再生のオプションが在ればその値を使う。長さは px・em・割合の成分のまま渡し、`default` の点は `default` のまま渡す
   - `translate` は横と縦、`clipping` は px と割合の 2 つの実行系に分け、同じ種を渡す。ほかは 1 つにする
   - 拒まれた動きは、1 回が短すぎる物とほかの理由に分けて返す
@@ -503,3 +503,4 @@
 - 3.1: `holds_until` の答えは割合としては正確なので、起きる時刻へ直すときに切り下げない（切り下げると、起きたフレームで前の値のままになる）。2 つの関数の `expect(dead_code)` は、3.2 が呼び始めたら外す
 - 3.2: `KeyframeTrack` は dola に無いので、2 つの口を比べるテストは足していない（`text-reveal-keyframe` が受け持つ）。`crates/wintf/src/ecs/dola/mod.rs` の `tick_dola_animators` の説明は「途中なら旗を立てる」のままで、値の変わらない区間では古い。wintf に触る 10.9 で一緒に直す
 - 4.1: `stack` は `clipping` と `image` に `add` が来ても `replace` と同じに答える。横と縦の振り分けは呼び手が行う。当て具合 1 の `replace` も `under + (value - under)` で求めるので、2 進で割り切れない値のテストは許容差で比べる
+- 4.2: `mod playback` の `expect(dead_code)` は、台帳（6.x）が最初の呼び手を足したら外す。`Playback::start` は `image` に `NotYetUsable` を返すので、台帳は先に `accepts` を尋ねる（まとまりと表示したサーフェスの `image` は「使えない」が正しい）
