@@ -241,6 +241,8 @@ sequenceDiagram
 
 片方のメニューだけで起きるときは、その行だけを行う。Win32 で起きなければ、閉じる押下のために `win32.rs` は触らない。
 
+**測った結果（`measurements.md`）**: どちらも仮の答えのとおりだった。WinUI3 は門だけで足り、Win32 は下の取り除きを足した。`MenuHoldRelease` は作っていない。
+
 **仮の答えのときの `win32::show`**: `TrackPopupMenuEx` の戻りが「何も選ばれなかった」のとき、`PeekMessageW(null, WM_LBUTTONDOWN, WM_LBUTTONDBLCLK, PM_REMOVE)` を、取れなくなるまで呼ぶ。この範囲は左の押下・離し・ダブルクリックの 3 つである。`PeekMessageW` は範囲に関わらず `WM_QUIT` を取り出すので、`WM_QUIT` なら `PostQuitMessage` で積み直して抜ける。取り除いた押下は wintf に届かないので、キャラクターの窓・箱・バルーンのどれにも効かない。後から届く離しは、控えが無いのでクリックにならない（`OtherWindow`）。
 
 ## Requirements Traceability
@@ -445,6 +447,7 @@ pub(crate) fn write(world: &mut World, text: &str) -> windows_core::Result<()>;
 | クリップボードへ書けない | 何もせず動き続ける。告知は出さない（4.6） | `error!` `link_copy_failed`（`error`・`hresult`） |
 | 左を押している・表示中・座標を写せない | メニューを出さない | `trace!` `link_menu_ignored`（`reason`） |
 | 押したリンクの外で離した | 何も出さない | `trace!` `link_menu_ignored`（`reason = "released_elsewhere"`） |
+| Win32 のメニューを閉じた後、前面を元の窓へ戻せない | そのまま続ける | `debug!` `menu_foreground_not_returned` |
 | 文字の層を借りられない | リンクが無いとして今の道へ流す（押した時）・何も出さない（離した時） | 今の `balloon_runtime_borrow_failed` |
 | WinUI3 で開けない | 今の `fall_back` で Win32 へ移る | 今の `menu_fallback` |
 | Win32 でも開けない・持ち主の窓が無い | メニューを出さない | 今の `menu_display_failed` |
