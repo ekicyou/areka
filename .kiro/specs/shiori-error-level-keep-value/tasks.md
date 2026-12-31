@@ -45,7 +45,7 @@
   - _Dispatch: standard — 今まで読まなかった応答を読む道を足す_
   - _Requirements: 3.6, 3.7, 4.6, 5.2, 5.3, 5.4_
 
-- [ ] 3. コードの説明を新しい決まりに合わせる
+- [x] 3. コードの説明を新しい決まりに合わせる
   - 設計の「説明の直し」の表の全部を直す。spec の名前と要件の番号は書かない。`shiori3.rs` の説明に、見出しの個数を数える検査に当たる綴りを書かない
   - 完了の形: 「`ErrorLevel` が付けばいつもエラー」「NOTIFY の応答は読まない」と読める説明が、表の所に残っていない。`areka-shiori-client`・`areka-kanade`・`areka-ghost` のテストが通る
   - _Depends: 2.3_
@@ -93,5 +93,5 @@
 
 - 1.2: SSP 2.9.53 の動きは全部の組で仮の答えのとおりだった（`research.md` の 17 章）。測る道具とゴーストは `target\error-level-ghost\` に在り、5 でも同じゴーストを使う。`none` の走りの `T50` の出力には SSP に設定した個人の名前が入るので、リポジトリへ写さない。
 - 1.2（範囲外・完了時の棚卸で起票する）: 会話中のふつうのイベント（`OnMouseDoubleClick` など）に空の `Value` が返ると、SSP は今の台詞を続けるが、areka は空の台本に入れ替える（`crates/areka-kanade/src/schedule/steady.rs` の `on_reply`。コードを読んだ結論）。`ErrorLevel` の無い応答で今も在る違いで、要件 1.4 の実装の後は `ErrorLevel` つきの応答にも及ぶ。
-- 2.1: 新しいワークツリーでは、`areka-shiori-client` の結合テストの前に `cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc` が要る。
+- 2.1・3: 新しいワークツリーでは、`areka-shiori-client` と `areka-ghost` のテストの前に、`cargo build -p areka-shiori-testdll-v4 -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host -p areka-shiori-testdll-v4 --target x86_64-pc-windows-msvc` が要る。
 - 2.3: `the_plain_notify_never_reads_status_and_the_new_one_never_adopts` は `the_plain_notify_never_judges_by_the_reply_and_the_status_reading_one_never_adopts` に改名した。`notify`・`notify_with_headers`・`map_get_result`・`read_notify_status` の説明は 2.1 と 2.3 で直した。

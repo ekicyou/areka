@@ -3,10 +3,12 @@
 //!
 //! # 責務
 //! - [`Shiori3Client::get`] — 応答を要するイベント。前半（`encode_for`）→ `send_request`
-//!   → 後半（`parse_for`）を結線し、200 は `Some(Value)`／204 は `None`／400・500・
-//!   `ErrorLevel` は `Err(RequestError::Shiori)` を返す。
+//!   → 後半（`parse_for`）を結線し、200 は `Some(Value)`／204 は `None`／400・500 は
+//!   `Err(RequestError::Shiori)` を返す。`ErrorLevel` つきは、204 を除く 200 番台に値が在れば
+//!   値を返して記録を 1 行書き（初めての中身は警告）、ほかは `Err` にする。
 //! - [`Shiori3Client::notify`] — 片道イベント。前半だけを通して**同期 `request()` 往復**で
-//!   送出し、返却 response（例 204）を破棄して `Ok(())` を返す（片道 IPC 化しない）。
+//!   送出し、返却 response（例 204）は `ErrorLevel` だけを
+//!   読んで記録し、ほかは捨てて `Ok(())` を返す（片道 IPC 化しない）。
 //!
 //! # 文字コードの交渉
 //! 交渉の判断は 1 往復の前半 `encode_for`（現在の文字コードで符号化し置換を記録）と
@@ -36,8 +38,8 @@
 //!
 //! # 失敗経路のログ規律
 //! 失敗は握り潰さず必ず `Err(RequestError::..)` として surface する。transport／parse の
-//! 失敗で `unwrap()`／`panic!` しない。SHIORI エラー応答（400/500/ErrorLevel）も panic せず
-//! `Err(RequestError::Shiori(..))` を返す。
+//! 失敗で `unwrap()`／`panic!` しない。SHIORI エラー応答（400・500 と、値を使わない
+//! `ErrorLevel` つき）も panic せず `Err(RequestError::Shiori(..))` を返す。
 
 use std::time::Duration;
 
@@ -75,7 +77,8 @@ pub struct CarriedReply {
 /// host-32 SHIORI 出口 API（downstream `kanade` が消費）。
 ///
 /// 「イベント→Value」の単一 request 出口 API であり、codec / wire / HGLOBAL の内部型を露出
-/// しない。GET＝応答待ち・NOTIFY＝投げきり（同期往復・応答破棄）。
+/// しない。GET＝応答待ち・NOTIFY＝投げきり（同期往復・応答は
+/// `ErrorLevel` だけを読んで記録し、ほかは捨てる）。
 ///
 /// # 借用と `!Send`
 /// `&'a ParentMessageWindow` を借用する。窓は `!Send` ゆえ client も `!Send`（専用スレッド駆動
@@ -157,7 +160,8 @@ impl<'a> Shiori3Client<'a> {
     /// `parse_response` を結線する。結果は [`map_get_result`] の意味論に従い:
     /// - 200（＋その他の非エラー status）→ `Ok(Some(Value))`／Value 欠落なら `Ok(None)`
     /// - 204 → `Ok(None)`（成功・スクリプト無し）
-    /// - 400 / 500 / `ErrorLevel` あり → `Err(RequestError::Shiori(ShioriError::Status{..}))`
+    /// - 400 / 500、値を使わない `ErrorLevel` つき → `Err(RequestError::Shiori(ShioriError::Status{..}))`
+    /// - 値の在る 200 番台（204 を除く）の `ErrorLevel` つき → 値を返し、記録を 1 行書く
     /// - 311 / 312 等の許容 status → `Ok(value)`（drop せず区別可能）
     ///
     /// `status` は `Status` ヘッダの wire 値（`None`⇒行を出さない）であり、codec へ verbatim に透過する
@@ -168,7 +172,7 @@ impl<'a> Shiori3Client<'a> {
     /// - transport 送出失敗（helper 応答不能）→ [`RequestError::Ipc`]
     /// - 未ハンドシェイク → [`RequestError::Handshake`]（構造上通常起きない）
     /// - malformed 応答 → [`RequestError::Shiori`]（`ShioriError::Parse`）
-    /// - SHIORI エラー応答（400/500/ErrorLevel）→ [`RequestError::Shiori`]（`ShioriError::Status`）
+    /// - SHIORI エラー応答（400・500 と、値を使わない `ErrorLevel` つき）→ [`RequestError::Shiori`]（`ShioriError::Status`）
     pub fn get(
         &mut self,
         id: &str,
@@ -302,8 +306,8 @@ impl<'a> Shiori3Client<'a> {
     /// 読めない応答は警告を 1 行書いて成功として扱う。
     ///
     /// # Errors
-    /// transport 失敗は [`Shiori3Client::get`] と同じ。400 番台・500 番台・`ErrorLevel` つきの応答は
-    /// [`RequestError::Shiori`]（`ShioriError::Status`）。
+    /// transport 失敗は [`Shiori3Client::get`] と同じ。400 番台・500 番台と、値を使わない `ErrorLevel` つきの
+    /// 応答は [`RequestError::Shiori`]（`ShioriError::Status`）。GET なら値を使う応答は成功にする。
     pub fn notify_reading_status_with_headers(
         &mut self,
         id: &str,
@@ -374,6 +378,7 @@ fn encode_for(
 ///
 /// **GET だけが呼ぶ**（片道イベントの応答からは採用しない）。記録は `map_get_result`
 /// より前に行う——応答の status が 204／400／500 であっても `Charset` ヘッダは採用対象である。
+/// `ErrorLevel` つきで値を使う応答には、記録を 1 行書く（初めての中身は警告）。
 /// `note_response` が記録する文字コード名は「採用後の現在値」であり、
 /// 読み手が実際に復号に使った文字コードと一致する。2.x の値の見出しは要求の種類と資源の印で選ぶ。
 /// 読めない応答は長さと 1 行目（先頭 80 バイトまで）を `error!` で書いてから返す
@@ -436,6 +441,7 @@ fn first_line_of(resp: &[u8]) -> std::borrow::Cow<'_, str> {
 ///
 /// 400 番台・500 番台と、値を使わない（[`keeps_value`] でない）`ErrorLevel` つきを
 /// 状態の番号つきのエラーにし、ほかは成功にする。
+/// 値を使う `ErrorLevel` つきの応答は、記録を 1 行書く（初めての中身は警告）。
 /// 交渉の状態は読むだけで採らない。読めない応答は `other_ghost_notify_unreadable` を
 /// 警告で 1 行書いて `Ok(())` にする。
 fn read_notify_status(
