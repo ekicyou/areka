@@ -480,7 +480,7 @@ fn stage_driver_reports_a_closed_inbox_without_swallowing_or_panicking() {
 /// 檻に入れる判断分岐:
 /// - **投函先が kanade であり本数が 1 対 1 であること**: kanade Tick を 1 本投函すると
 ///   `OnSecondChange` がちょうど 1 件現れる（`schedule/steady.rs`）。dispatcher 側へ投げて
-///   いたら 0 件のままである（`spine.rs` の標準台本が `OnSecondChange` を持たないのはこのため）。
+///   いたら 0 件のままである（`spine_harness_test_support.rs` の標準台本が `OnSecondChange` を持たないのはこのため）。
 /// - **待ちが増やさないこと**: 完了条件が成立しない段を有界待ち切れまで回しても件数が 1 のまま
 ///   ＝繰り返す注入（再生側）が SHIORI 呼出を 1 件も起こしていない。交信の列は等値照合ゆえ、
 ///   待ちの最中に 1 本でも増えると期待列が満たせなくなる。

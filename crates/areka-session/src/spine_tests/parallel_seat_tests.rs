@@ -2,15 +2,15 @@
 
 use std::sync::atomic::AtomicBool;
 
+use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use crate::ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test;
+use crate::ghost_swap;
 use areka_ghost::Admission;
 use areka_kanade::KanadeMsg;
 use areka_kanade::host_post::{HostPost, PostOptions};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{SeatWindowsForTest as _, seat_windows};
 use areka_placement::spawn::GhostWindowMarker;
-use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
-use areka_session::ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test;
-use areka_session::ghost_swap;
 use areka_talk::{StartTalk, TalkId};
 use bevy_ecs::prelude::With;
 use wintf::ecs::{WindowHidden, WindowPos};
@@ -141,7 +141,7 @@ fn nothing_held_by_a_flow_is_applied_after_the_windows_are_closed() {
         .filter(|line| line.contains("reset_window_pos_held"));
     assert_eq!(held.count(), 1, "前提: 並べ直しは預かられた");
     let world = &mut stage.rig.harness_mut().world;
-    assert!(areka_session::ghost_quit::run_ghost_quit_phase(world));
+    assert!(crate::ghost_quit::run_ghost_quit_phase(world));
     let _ = shown_rx.try_iter().count();
 
     let logs = capture_logs(|| {

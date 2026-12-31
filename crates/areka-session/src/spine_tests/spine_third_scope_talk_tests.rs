@@ -31,8 +31,8 @@ use super::{
     ShowGateKey, SpineHarness, TalkLifecycleSignal, count_level, shell_target, show_gate,
     wait_until, wait_until_paced,
 };
+use crate::ghost_quit::run_ghost_quit_phase;
 use areka_interface::exit::{ExitOrigin, FirstExit, fault_of};
-use areka_session::ghost_quit::run_ghost_quit_phase;
 use log_capture_kit::capture_logs;
 
 /// 起動の台本。scope 0・1 の台詞の間に scope 2 の面と台詞を挟み、その後ろへ scope 0 の目印の面

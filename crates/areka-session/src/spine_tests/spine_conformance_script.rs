@@ -29,7 +29,7 @@
 //!    （`crates/areka-kanade/src/schedule/choice.rs` の `plan_cascade` が `On` 始まりを
 //!    `CascadePlan::Named` へ写す）。
 
-use super::conformance_support::{DisplayProjection, RecordedStatus};
+use super::spine_conformance_support::{DisplayProjection, RecordedStatus};
 use super::{ExitKind, RecordedCall, ScriptedShioriBackend, ScriptedShioriHandle, shell_target};
 
 // ===========================================================================
@@ -40,7 +40,7 @@ use super::{ExitKind, RecordedCall, ScriptedShioriBackend, ScriptedShioriHandle,
 ///
 /// `begin_ms` は前段の `limit_ms` 以上から始まり、注入時刻は `limit_ms` を超えない。
 /// `limit_ms` に達したら以後は注入せず観測だけを待つ——注入時刻が
-/// 観測を追い越すと待っている条件そのものが壊れるためである（`spine.rs` の実測）。
+/// 観測を追い越すと待っている条件そのものが壊れるためである（`spine_harness_test_support.rs` の実測）。
 pub(super) struct LapStage {
     /// 段名（表示指令の台帳の第 1 要素にもなる）。
     pub(super) name: &'static str,
@@ -189,7 +189,7 @@ pub(super) const SECOND_CHANGE_RESPONSES: usize = MAX_SECOND_CHANGE_CALLS + SECO
 /// `OnFirstBoot` の Ref0（消滅回数の 10 進文字列）。
 ///
 /// 出所: `crates/areka-kanade/src/schedule/events.rs`（`vanish_count.to_string()`）。
-/// spine ハーネスは起動のたびに永続状態の置き場を消してから起動する（`spine.rs`）ため、
+/// spine ハーネスは起動のたびに永続状態の置き場を消してから起動する（`spine_harness_test_support.rs`）ため、
 /// 消滅回数は常に 0 である。
 pub(super) const FIRST_BOOT_VANISH_COUNT: &str = "0";
 

@@ -57,13 +57,13 @@ use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::conformance_script::{
+use super::spine_conformance_script::{
     CHOICE_MAIN_MENU, CHOICE_MOVE_APPLY, CHOICE_MOVE_MENU, CHOICE_TALK_INTERVAL_MENU,
     LABEL_MAIN_MENU, LABEL_MOVE_APPLY, LABEL_MOVE_MENU, LABEL_TALK_INTERVAL_MENU, LAP_STAGES,
     LapStage, MENU_CLICK, MouseProbe, SECOND_CHANGE_BUSY, SECOND_CHANGE_PLAYABLE, STROKE_KERO,
     STROKE_SAKURA, TICK_STEP_MS, lap_backend,
 };
-use super::conformance_support::{
+use super::spine_conformance_support::{
     CollectedCommand, Inbox, Injection, LapDriver, StageFailure, StageObservation, StagePlan,
     StageSink, WaitInjection,
 };
@@ -723,7 +723,7 @@ fn conformance_lap_walks_every_stage_to_its_completion() {
     //     （`crates/areka-emo-text/src/actor.rs` の `choice_active`）だけなので、ここで 1 度
     //     読んで写しの正しさを固定する。`pump_text` は文字層 UI アクターの drain だけ、`advance_text` は
     //     最後に注入した時刻までに時刻の来た合図を当てるだけを行い、交信も表示指令も 1 件も増やさない
-    //     （`spine.rs`）。
+    //     （`spine_harness_test_support.rs`）。
     sink.harness.pump_text();
     sink.harness
         .advance_text(dola::time::testing::at_ms(sink.last_inject_ms as i64));

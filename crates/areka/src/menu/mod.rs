@@ -582,6 +582,9 @@ mod registry_tests;
 mod wiring_tests;
 
 #[cfg(test)]
+mod menu_four_scope_tests;
+
+#[cfg(test)]
 mod seat_pair_test_support;
 
 #[cfg(test)]

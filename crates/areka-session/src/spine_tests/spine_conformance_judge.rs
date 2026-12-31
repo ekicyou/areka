@@ -42,10 +42,12 @@
 //! （[`assert_display_collected_within_declared_stage`]）。
 
 use super::super::RecordedCall;
-use super::super::conformance_script::{
+use super::super::spine_conformance_script::{
     LAP_STAGES, expected_calls, expected_display, expected_statuses,
 };
-use super::super::conformance_support::{CollectedCommand, DisplayProjection, project_display};
+use super::super::spine_conformance_support::{
+    CollectedCommand, DisplayProjection, project_display,
+};
 use super::{LapLedgers, get_calls};
 
 /// 差分に並べる食い違いの最大行数（これを超えたら以降は省略する）。

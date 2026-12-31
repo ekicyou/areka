@@ -15,7 +15,7 @@
 
 use std::time::Instant;
 
-use super::conformance_script::{LapStage, TICK_STEP_MS};
+use super::spine_conformance_script::{LapStage, TICK_STEP_MS};
 use super::{
     INJECT_PACE, Progress, RecordedCall, ScriptedShioriBackend, SpineHarness, WaitFailure,
     wait_until_with,
@@ -322,7 +322,7 @@ impl StageSink for SpineHarness {
 }
 
 thread_local! {
-    /// [`SpineHarness`] が採った表示の指令の数（`spine.rs` に口を足さないための置き場）。
+    /// [`SpineHarness`] が採った表示の指令の数（`spine_harness_test_support.rs` に口を足さないための置き場）。
     /// shortcut: 同じスレッドの足場どうしで数を共有する（増えるだけなので目印には足りる）。足場が
     /// 自分の数を持つ必要が出たら `SpineHarness` の欄へ移す。
     static TAKEN_PRESENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
