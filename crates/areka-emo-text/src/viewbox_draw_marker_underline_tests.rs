@@ -1,4 +1,4 @@
-//! 印の下線（位置と太さ・面の端での寄せ・覚えの鍵・途中の字の濃さと動きと継ぎ目）の檻。
+//! 印の下線（位置と太さ・面の端での寄せ・覚えの鍵・途中の字の濃さと動きと継ぎ目）と、途中の字の下の矩形と枠の濃さの檻。
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -34,6 +34,60 @@ const MODES: [WritingMode; 3] = [
 
 const RED: (u8, u8, u8) = (255, 0, 0);
 const RED_BGRA: [u8; 4] = [0, 0, 255, 255];
+
+const FILL: (u8, u8, u8) = (200, 210, 240);
+const FRAME: (u8, u8, u8) = (90, 60, 20);
+
+/// 塗りと枠だけの印。
+const BOXED: ChoicePaint = ChoicePaint {
+    fill: Some(FILL),
+    text: None,
+    frame: Some(FRAME),
+    underline: None,
+};
+
+const fn bgra((r, g, b): (u8, u8, u8)) -> [u8; 4] {
+    [b, g, r, 255]
+}
+
+/// どの画素も 1 階調以内で同じか。
+fn near(got: &[u8], want: &[u8]) -> bool {
+    got.iter().zip(want).all(|(g, w)| g.abs_diff(*w) <= 1)
+}
+
+/// `got` のどの画素も、不透明度 `opacity` の `under` の上に同じ不透明度の `over` を重ねた値と 1 階調以内か
+/// （2 枚が重なる画素は、置くたびに 8 ビットへ丸めるので、不透明度 × 半階調だけ広く取る）。
+fn stacked(got: &[u8], under: &[u8], over: &[u8], opacity: f32) -> bool {
+    let px = |bytes| <[u8]>::as_chunks::<4>(bytes).0;
+    px(got)
+        .iter()
+        .zip(px(under).iter().zip(px(over)))
+        .all(|(got, (under, over))| {
+            let seen_through = 1.0 - f32::from(over[3]) / 255.0 * opacity;
+            let shared = over[3] != 0 && under[3] != 0;
+            let limit = if shared { 1.0 + opacity / 2.0 } else { 1.0 };
+            (0..4).all(|c| {
+                let want = (f32::from(over[c]) + f32::from(under[c]) * seen_through) * opacity;
+                (f32::from(got[c]) - want).abs() <= limit
+            })
+        })
+}
+
+/// 行の中の向きへも交わる向きへも動いた、不透明度 `opacity` の字。
+fn hopping(glyphs: Range<u32>, opacity: f32) -> Vec<PosedGlyph> {
+    let pose = GlyphPose {
+        offset: (3.0, -4.0),
+        tilt: 0.0,
+        center: (0.0, 0.0),
+    };
+    glyphs
+        .map(|glyph| PosedGlyph {
+            glyph,
+            opacity,
+            pose,
+        })
+        .collect()
+}
 
 /// 線だけの印。
 fn lined(pen: (u8, u8, u8)) -> ChoicePaint {
@@ -416,9 +470,9 @@ fn marker_strokes_are_measured_once_per_ranges_and_scale() {
 }
 
 /// 途中の字の行では、色の違う 2 つの選択肢も不透明度 1 なら焼き分けない行と一致し、下線は上の字の濃さと動きに従う。
-/// 矩形と枠は、字が見える前から不透明である。
+/// 字が見える前は、矩形も枠も下線も見えない。
 #[test]
-fn a_marker_underline_follows_its_glyphs_while_the_rectangle_is_opaque() {
+fn a_marker_follows_the_opacity_of_its_glyphs_and_its_underline_their_motion() {
     let mut rig = Rig::new();
     let first = ChoicePaint {
         text: Some((20, 160, 60)),
@@ -428,15 +482,9 @@ fn a_marker_underline_follows_its_glyphs_while_the_rectangle_is_opaque() {
         text: Some((200, 30, 200)),
         ..lined((30, 60, 210))
     };
-    let boxed = ChoicePaint {
-        fill: Some((200, 210, 240)),
-        frame: Some((90, 60, 20)),
-        ..Default::default()
-    };
     let all = |opacity: f32| ((0..3).map(|i| (i, opacity)).collect(), Vec::new());
     for mode in MODES {
         let lines = Lines::new(mode, (100, 60), 20, &["・・・"]);
-        let blank = Lines::new(mode, (100, 60), 20, &["\u{3000}\u{3000}\u{3000}"]);
         for k in [1.0, 1.25] {
             let two = lines.with(0, 0..0, &[(0..1, first), (1..3, second)]);
             let instant = lines.fresh(&mut rig, &two, k);
@@ -483,16 +531,206 @@ fn a_marker_underline_follows_its_glyphs_while_the_rectangle_is_opaque() {
 
             let paint = ChoicePaint {
                 underline: Some(RED),
-                ..boxed
+                ..BOXED
             };
             let hidden = lines.with(0, 0..0, &[(0..3, paint)]);
+            let moving = (Vec::new(), hopping(0..3, 0.0));
+            for fades in [all(0.0), moving] {
+                assert!(
+                    lines
+                        .midway(&mut rig, &hidden, k, fades)
+                        .iter()
+                        .all(|v| *v == 0),
+                    "{mode:?} k={k}: 字の見える前は何も見えない"
+                );
+            }
+        }
+    }
+}
+
+/// 矩形と枠は、選択肢ごとに、その最も濃い字の濃さで描かれ、字が動いても動かない（3 方式・2 倍率）。
+#[test]
+fn a_box_has_the_opacity_of_its_most_opaque_glyph_and_never_moves() {
+    let mut rig = Rig::new();
+    let paint = ChoicePaint {
+        underline: Some(RED),
+        ..BOXED
+    };
+    let still = |glyphs: &[(usize, f32)]| (glyphs.to_vec(), Vec::new());
+    for mode in MODES {
+        let lines = Lines::new(mode, (100, 60), 20, &["・・・"]);
+        let blank = Lines::new(mode, (100, 60), 20, &["\u{3000}\u{3000}\u{3000}"]);
+        for k in [1.0, 1.25] {
+            let one = lines.with(0, 0..0, &[(0..3, paint)]);
+            let instant = lines.fresh(&mut rig, &one, k);
+            for color in [FILL, FRAME, RED] {
+                assert!(
+                    instant.as_chunks::<4>().0.contains(&bgra(color)),
+                    "前提: {mode:?} k={k} {color:?} が見える"
+                );
+            }
+            let mut row = |opacity: f32| {
+                let fades = still(&[(0, opacity), (1, opacity), (2, opacity)]);
+                lines.midway(&mut rig, &one, k, fades)
+            };
+            assert!(row(1.0) == instant, "{mode:?} k={k}: 不透明度 1");
+            let half = row(0.5);
+            let box_only = blank.fresh(&mut rig, &blank.with(0, 0..0, &[(0..3, BOXED)]), k);
+            let glyphs = lines.fresh(&mut rig, &lines.with(0, 0..0, &[(0..3, lined(RED))]), k);
             assert!(
-                lines.midway(&mut rig, &hidden, k, all(0.0))
-                    == blank.fresh(&mut rig, &blank.with(0, 0..0, &[(0..3, boxed)]), k),
-                "{mode:?} k={k}: 字の見える前は不透明な矩形と枠だけ"
+                stacked(&half, &box_only, &glyphs, 0.5),
+                "{mode:?} k={k}: 塗り・枠・下線・字が同じ濃さで、下線と字が上に重なる"
+            );
+
+            let boxes = |choices: &[Range<usize>]| {
+                let choices: Vec<_> = choices.iter().map(|c| (c.clone(), BOXED)).collect();
+                blank.with(0, 0..0, &choices)
+            };
+            let parts = [0..1, 1..3].map(|c| blank.fresh(&mut rig, &boxes(&[c]), k));
+            let each = [
+                (still(&[(0, 0.25), (1, 0.75), (2, 0.5)]), [0.25, 0.75]),
+                (still(&[(0, 0.25), (1, 0.5)]), [0.25, 1.0]),
+                (still(&[(1, 0.5), (2, 0.5)]), [1.0, 0.5]),
+                ((Vec::new(), hopping(0..3, 0.5)), [0.5, 0.5]),
+                ((vec![(0, 0.0)], hopping(1..3, 1.0)), [0.0, 1.0]),
+                (
+                    (vec![(0, 0.25), (1, 0.25)], hopping(2..3, 0.75)),
+                    [0.25, 0.75],
+                ),
+            ];
+            for (fades, opacities) in each {
+                let what = format!("{mode:?} k={k} {fades:?}");
+                let got = blank.midway(&mut rig, &boxes(&[0..1, 1..3]), k, fades);
+                let want: Vec<f32> = (0..got.len())
+                    .map(|at| (0..2).map(|c| f32::from(parts[c][at]) * opacities[c]).sum())
+                    .collect();
+                assert!(
+                    got.iter()
+                        .zip(&want)
+                        .all(|(g, w)| (f32::from(*g) - w).abs() <= 1.0),
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
+/// 選択肢の画素は、同じ行に濃さの違う字が在っても無くても変わらない（3 方式・2 倍率）。
+#[test]
+fn a_fading_choice_looks_the_same_beside_a_glyph_of_another_opacity() {
+    let mut rig = Rig::new();
+    let paint = ChoicePaint {
+        underline: Some(RED),
+        ..BOXED
+    };
+    for mode in MODES {
+        let lines = Lines::new(mode, (100, 60), 20, &["・・・"]);
+        let canvas = lines.with(0, 0..0, &[(0..2, paint)]);
+        for k in [1.0, 1.25] {
+            let mut row = |own: f32, other: f32| {
+                let glyphs = vec![(0, own), (1, own), (2, other)];
+                lines.midway(&mut rig, &canvas, k, (glyphs, Vec::new()))
+            };
+            let beside = row(0.0, 1.0);
+            for own in [0.25, 0.5, 0.75, 1.0] {
+                let alone = row(own, own);
+                for other in [0.0, 0.1, 0.9] {
+                    let got = row(own, other);
+                    let mut compared = 0;
+                    for (at, beside) in beside.as_chunks::<4>().0.iter().enumerate() {
+                        if *beside != [0; 4] {
+                            continue;
+                        }
+                        let (a, b) = (&alone[at * 4..][..4], &got[at * 4..][..4]);
+                        assert!(
+                            near(a, b),
+                            "{mode:?} k={k} 画素 {at}: 不透明度 {own} の選択肢が {a:?}・不透明度 {other} の字の隣で {b:?}"
+                        );
+                        compared += usize::from(a[3] != 0);
+                    }
+                    assert!(compared > 0, "前提: {mode:?} k={k} 選択肢が見える");
+                }
+            }
+        }
+    }
+}
+
+/// 途中の字の矩形は、ほかの字と、動いた自分の字を隠さない（3 方式・2 倍率）。
+#[test]
+fn a_fading_box_stays_below_every_glyph() {
+    let mut rig = Rig::new();
+    for mode in MODES {
+        let lines = Lines::new(mode, (100, 60), 20, &["・・・"]);
+        // 先頭の字は選択肢に入らないが、そのインクの半分は矩形の中に在る。
+        let half = |paint| {
+            let mut canvas = lines.with(0, 0..0, &[(0..3, paint)]);
+            let ResidentContent::Choice(line) = &mut canvas.residents[0].content else {
+                panic!("選択肢の行のはず");
+            };
+            Arc::make_mut(&mut line.segments)[0].inline_range.0 = lines.em as f32 * 0.5;
+            canvas
+        };
+        let (boxed, bare) = (half(BOXED), half(ChoicePaint::default()));
+        let own = bgra(lines.font.color);
+        for k in [1.0, 1.25] {
+            let instant = lines.fresh(&mut rig, &boxed, k);
+            let after = vec![(1, 1.0), (2, 1.0)];
+            let apart = vec![(0, 0.999), (1, 1.0), (2, 1.0)];
+            for glyphs in [after, apart] {
+                let what = format!("{mode:?} k={k} {glyphs:?}");
+                let got = lines.midway(&mut rig, &boxed, k, (glyphs, Vec::new()));
+                assert!(near(&got, &instant), "{what}");
+            }
+            let mut moved =
+                |canvas| lines.midway(&mut rig, canvas, k, (Vec::new(), hopping(1..3, 1.0)));
+            let (over, alone) = (moved(&boxed), moved(&bare));
+            let ink = alone.as_chunks::<4>().0.iter().map(|p| *p == own);
+            assert!(
+                ink.clone().any(|own| own),
+                "前提: {mode:?} k={k} 字が見える"
+            );
+            assert!(
+                over.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(ink)
+                    .all(|(p, ink)| !ink || *p == own),
+                "{mode:?} k={k}: 字は矩形の上"
             );
         }
     }
+}
+
+/// 濃さと姿だけのフレームでは矩形の絵も焼き直さず、字が落ち着くと絵を手放す。
+#[test]
+fn the_picture_of_a_box_is_kept_while_only_opacity_changes() {
+    let mut rig = Rig::new();
+    let lines = Lines::new(WritingMode::HorizontalTb, (100, 60), 20, &["・・・"]);
+    let canvas = lines.with(0, 0..0, &[(1..3, BOXED)]);
+    let mut surface = rig.attach(lines.image, 1.0);
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let mut frame = |exec: &mut ViewboxExecutor, opacity: f32| {
+        exec.set_line_fades(vec![LineGlyphFade {
+            line: 0,
+            glyphs: vec![(1, opacity)],
+            moving: hopping(2..3, opacity * 0.5),
+        }]);
+        lines.render(&mut rig, (exec, &mut surface), &canvas, 1.0);
+        exec.fade_bakes()
+    };
+    let first = frame(&mut exec, 0.3);
+    let boxes: Vec<_> = exec.fade_pictures.rows[&0]
+        .box_pictures
+        .iter()
+        .flatten()
+        .map(|p| p.hold.watch())
+        .collect();
+    assert_eq!(boxes.len(), 1, "矩形の絵");
+    assert_eq!(frame(&mut exec, 0.6), first, "焼き直さない");
+    assert_eq!(boxes[0].strong_count(), 3, "控え・行の覚え・節が持つ");
+    lines.render(&mut rig, (&mut exec, &mut surface), &canvas, 1.0);
+    assert_eq!(boxes[0].strong_count(), 1, "控えだけが持つ");
+    rig.keep(exec);
 }
 
 /// 見分けの筆が割った継ぎ目は、線の色と字の元の効果の両方が同じ 2 片だけがつながる。

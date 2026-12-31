@@ -354,7 +354,7 @@ impl ViewboxExecutor {
 
     /// 行 `draw` の帯を塗った絵へ、変換 `world` の下に字を描くときの、覚えた字の絵の使い回しの入力。
     pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2, faces: RowFaces) -> Reuse {
-        let bands: Vec<_> = draw.bands.iter().map(|(rect, _)| *rect).collect();
+        let bands: Vec<_> = draw.bands.iter().map(|(rect, ..)| *rect).collect();
         Reuse::new(&self.pictures, &bands, world, faces.edged)
     }
 
@@ -398,7 +398,7 @@ impl ViewboxExecutor {
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
-        for (rect, fill) in &draw.bands {
+        for (rect, fill, _) in &draw.bands {
             self.dc.fill_rectangle(rect, fill);
         }
         let options = self.text_draw_options();

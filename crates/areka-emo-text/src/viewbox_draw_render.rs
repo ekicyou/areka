@@ -303,9 +303,9 @@ impl ViewboxExecutor {
         }
 
         let mut bands = Vec::new();
-        for (choice, seg) in choice
+        for (choice, at, seg) in choice
             .iter()
-            .flat_map(|c| c.segments.iter().map(move |seg| (c, seg)))
+            .flat_map(|c| (0..).zip(&*c.segments).map(move |(at, seg)| (c, at, seg)))
         {
             // 帯は em ボックス丈（font.height）ではなく choice.band_extent
             // （横書きは descent 込みの丈・縦書きは em）を、行矩形の左辺（横書きは
@@ -322,11 +322,11 @@ impl ViewboxExecutor {
             );
             if let Some(fill) = seg.paint.fill {
                 let fill = self.solid_brush(color_f(fill), "CreateSolidColorBrush(fill)")?;
-                bands.push((rect, fill));
+                bands.push((rect, fill, at));
             }
             if let Some(frame) = seg.paint.frame {
                 let frame = self.solid_brush(color_f(frame), "CreateSolidColorBrush(frame)")?;
-                bands.extend(frame_rects(rect).map(|side| (side, frame.clone())));
+                bands.extend(frame_rects(rect).map(|side| (side, frame.clone(), at)));
             }
         }
         let marked = choice.map_or_else(MarkerRanges::default, |choice| {
@@ -620,8 +620,8 @@ pub(super) struct LineDraw {
     pub(super) layout: IDWriteTextLayout,
     /// 既定の文字色のブラシ（効果の無い字と、効果の無い下線を塗る）。
     pub(super) text_brush: D2D1SolidColorBrush,
-    /// 印の帯と枠の矩形と筆（描く順・image px・住人 transform＋block_offset 反映）。どちらも無い行は空。
-    pub(super) bands: Vec<(RectF, D2D1SolidColorBrush)>,
+    /// 印の帯と枠の矩形と筆と、その選択肢の行の中の番号（描く順・image px・住人 transform＋block_offset 反映）。どちらも無い行は空。
+    pub(super) bands: Vec<(RectF, D2D1SolidColorBrush, usize)>,
     /// 塗る下線（作者の下線と印の下線・画像の画素・寄せ済み）。下線の区間の無い行は空。
     pub(super) strokes: Vec<LineStroke>,
     /// 塗る印（目印の字ごと・印の無い行は空）。

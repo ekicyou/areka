@@ -9,11 +9,11 @@ use wintf::ecs::color::{ComposeMode, brush_color, intermediate_format, prepare_d
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
-use super::decoration::marker_ranges;
+use super::decoration::{marker_ranges, segment_glyphs};
 use super::glyphs::{ColorPath, GlyphTarget, MarkShift, StruckLine, draw_layout_split_at};
 use super::nodes::RecordedLine;
 use super::pictures::{Picture, PictureUse};
-use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
+use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures, share_pictures};
 use super::record::{LineInput, row_tiles};
 use super::render::{LineDraw, MarkerPaint, text_points};
 use super::underline::paint_level;
@@ -52,12 +52,86 @@ impl FadePictures {
     }
 }
 
-/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵）。絵を持つ間は、その札も持つ。
+/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵と、印の矩形と枠の絵）。絵を持つ間は、その札も持つ。
 pub(super) struct FadeRow {
     key: LineKey,
     pub rest: Vec<(PxRect, Picture)>,
     pub glyphs: GlyphBitmaps,
+    /// 残りの絵の下に置く、選択肢ごとの矩形と枠（描く順）。
+    pub boxes: Vec<FadeBox>,
+    /// `boxes` を焼いた絵（1 枚ごとに、残りの絵の区切りと同じ並びの絵を持つ）。
+    pub box_pictures: Vec<Vec<Picture>>,
     pub range_independent: bool,
+}
+
+/// 選択肢 1 つの矩形と枠。
+pub(super) struct FadeBox {
+    /// 選択肢の行の中の番号（`LineDraw::bands` の 3 つ目の値）。
+    segment: usize,
+    /// 選択肢の字の番号。
+    glyphs: Vec<u32>,
+    /// 焼いた絵の番号と、その絵の中の枠（行の範囲と同じ座標の物理ピクセル）。
+    pub picture: usize,
+    pub cell: PxRect,
+}
+
+impl FadeBox {
+    /// 最も濃い字の不透明度（途中でない字を含むか、字が無ければ `None`）。
+    pub(super) fn opacity(&self, fade: &LineFade) -> Option<f32> {
+        let mut most = None;
+        for &glyph in &self.glyphs {
+            most = Some(fade.opacity(glyph)?.max(most.unwrap_or(0.0)));
+        }
+        most
+    }
+}
+
+/// 途中の字を含む選択肢が在る行の、選択肢ごとの矩形と枠（無ければ空で、矩形と枠は残りの絵へ焼く）。
+///
+/// 字の絵へ焼くと、ほかの字の絵より上に重なるので、どの字よりも下に置く別の絵へ焼く。
+fn fading_boxes(
+    draw: &LineDraw,
+    resident: &Resident,
+    glyphs: &[PositionedGlyph],
+    fade: &LineFade,
+    k: f32,
+) -> Vec<FadeBox> {
+    let ResidentContent::Choice(choice) = &resident.content else {
+        return Vec::new();
+    };
+    let mut boxes: Vec<FadeBox> = Vec::new();
+    for (rect, _, segment) in &draw.bands {
+        let cell = PxRect {
+            left: (rect.left * k).floor() as i32,
+            top: (rect.top * k).floor() as i32,
+            right: (rect.right * k).ceil() as i32,
+            bottom: (rect.bottom * k).ceil() as i32,
+        };
+        match boxes.last_mut().filter(|b| b.segment == *segment) {
+            Some(FadeBox { cell: held, .. }) => {
+                *held = PxRect {
+                    left: held.left.min(cell.left),
+                    top: held.top.min(cell.top),
+                    right: held.right.max(cell.right),
+                    bottom: held.bottom.max(cell.bottom),
+                }
+            }
+            None => boxes.push(FadeBox {
+                segment: *segment,
+                glyphs: segment_glyphs(glyphs, &choice.segments[*segment]),
+                picture: 0,
+                cell,
+            }),
+        }
+    }
+    if boxes.iter().all(|b| b.opacity(fade).is_none()) {
+        return Vec::new();
+    }
+    let cells: Vec<_> = boxes.iter().map(|b| b.cell).collect();
+    for (b, picture) in boxes.iter_mut().zip(share_pictures(&cells)) {
+        b.picture = picture;
+    }
+    boxes
 }
 
 /// 焼き分けで塗る線 1 片（下線か打ち消し線）。
@@ -356,8 +430,12 @@ impl ViewboxExecutor {
             .filter(|(_, g)| &*g.text == MARKER_GLYPH)
             .map(|(i, _)| fade.parts().position(|m| m.contains(&(i as u32))))
             .collect();
+        let boxes = fading_boxes(draw, resident, glyphs, fade, k);
+        let box_count = boxes.iter().map(|b| b.picture + 1).max().unwrap_or(0);
         let tile = TileInput {
             draw,
+            boxes: &boxes,
+            box_count,
             dots: &dots,
             k,
             plan: &plan,
@@ -374,7 +452,7 @@ impl ViewboxExecutor {
                 .GetMaximumBitmapSize()
         };
         let mut rest = Vec::new();
-        let mut pictures = vec![Vec::new(); plan.count];
+        let mut pictures = vec![Vec::new(); plan.count + box_count];
         for at in row_tiles(spec.range, max) {
             let (bitmap, baked) = self.bake_fade_tile(&tile, at)?;
             rest.push((at, bitmap));
@@ -382,6 +460,7 @@ impl ViewboxExecutor {
                 tiles.push(picture);
             }
         }
+        let box_pictures = pictures.split_off(plan.count);
         #[cfg(test)]
         {
             self.fade_pictures.rest_bakes += 1;
@@ -400,6 +479,8 @@ impl ViewboxExecutor {
             key: spec.key.clone(),
             rest,
             glyphs,
+            boxes,
+            box_pictures,
             range_independent: !draw.has_image() && !plan.faces.bitmap,
         })
     }
@@ -427,7 +508,7 @@ impl ViewboxExecutor {
             .map_err(device_err("印の文字の色の筆の同一性"))
     }
 
-    /// 区切り `tile` の残りの絵と字の絵を、控えから借りて焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
+    /// 区切り `tile` の残りの絵と、字の絵に矩形と枠の絵を続けた並びを、控えから借りて焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
     fn bake_fade_tile(
         &self,
         input: &TileInput,
@@ -445,14 +526,18 @@ impl ViewboxExecutor {
             taken.map_err(device_err(what))
         };
         let rest = take(PictureUse::Rest, input.exact, "CreateBitmap(残りの絵)")?;
-        let pictures = (0..input.plan.count)
+        let count = input.plan.count;
+        let pictures = (0..count + input.box_count)
             .map(|at| {
                 // 動いている字は後で傾くことがあり、傾けて置くと、絵の寸が違うだけで画素が変わる。
-                let (of, exact) = match at < input.grouped {
-                    true => (PictureUse::Group, input.exact),
-                    false => (PictureUse::Moving, true),
+                let (of, exact, what) = if at >= count {
+                    (PictureUse::Rest, input.exact, "CreateBitmap(矩形と枠の絵)")
+                } else if at < input.grouped {
+                    (PictureUse::Group, input.exact, "CreateBitmap(字の絵)")
+                } else {
+                    (PictureUse::Moving, true, "CreateBitmap(字の絵)")
                 };
-                take(of, exact, "CreateBitmap(字の絵)")
+                take(of, exact, what)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let picture_of = |part: usize| input.plan.picture_of[part].map(|at| &pictures[at].bitmap);
@@ -467,8 +552,6 @@ impl ViewboxExecutor {
             unsafe { dc.SetTarget(&picture.bitmap) };
             self.dc.clear(None);
         }
-        // SAFETY: 的を残りの絵へ戻す。
-        unsafe { dc.SetTarget(&rest.bitmap) };
         let (left, top) = (-tile.left as f32, -tile.top as f32);
         let shift = Matrix3x2::translation(left, top);
         let scale = Matrix3x2 {
@@ -479,9 +562,15 @@ impl ViewboxExecutor {
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
-        for (rect, fill) in &draw.bands {
+        for (rect, fill, segment) in &draw.bands {
+            let apart = input.boxes.iter().find(|b| b.segment == *segment);
+            let to = apart.map_or(&rest, |b| &pictures[count + b.picture]);
+            // SAFETY: 描いている最中の DC の的を、生きている絵へ替える。
+            unsafe { dc.SetTarget(&to.bitmap) };
             self.dc.fill_rectangle(rect, fill);
         }
+        // SAFETY: 的を残りの絵へ戻す。
+        unsafe { dc.SetTarget(&rest.bitmap) };
         let color = if self.text_draw_options() & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT == 0 {
             ColorPath::Mono
         } else if self.compose == ComposeMode::F16 {
@@ -591,6 +680,9 @@ impl ViewboxExecutor {
 /// 区切りによらない焼き分けの入力。
 struct TileInput<'a> {
     draw: &'a LineDraw,
+    /// 残りの絵と別に焼く矩形と枠と、その絵の枚数。
+    boxes: &'a [FadeBox],
+    box_count: usize,
     dots: &'a [(RectF, ID2D1Bitmap1)],
     k: f32,
     plan: &'a PicturePlan,

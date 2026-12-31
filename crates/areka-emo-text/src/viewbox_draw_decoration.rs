@@ -150,7 +150,7 @@ pub(crate) fn marker_ranges(
             segments
                 .iter()
                 .rev()
-                .filter(|seg| center > seg.inline_range.0 && center < seg.inline_range.1)
+                .filter(|seg| holds(seg, center))
                 .find_map(|seg| pick(&seg.paint))
         };
         extend(&mut ranges.text, at, units, top(|paint| paint.text));
@@ -159,6 +159,20 @@ pub(crate) fn marker_ranges(
         at += units;
     }
     ranges
+}
+
+/// 行の中の位置 `center` が選択肢の中か。
+fn holds(seg: &ChoiceRowSegment, center: f32) -> bool {
+    center > seg.inline_range.0 && center < seg.inline_range.1
+}
+
+/// 選択肢 `seg` の字の番号（字の決め方は [`marker_ranges`] と同じ）。
+pub(super) fn segment_glyphs(glyphs: &[PositionedGlyph], seg: &ChoiceRowSegment) -> Vec<u32> {
+    (0..)
+        .zip(glyphs)
+        .filter(|(_, g)| !g.text.is_empty() && holds(seg, g.inline_pos + g.advance * 0.5))
+        .map(|(at, _)| at)
+        .collect()
 }
 
 /// 位置 `at` の字を区間の列の終わりへ足す（続きで同じ色なら伸ばす・色が無ければ何もしない）。

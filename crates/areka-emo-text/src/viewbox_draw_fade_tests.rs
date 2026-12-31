@@ -760,7 +760,7 @@ fn band_only(
                 m32: PAD,
                 ..Matrix3x2::identity()
             });
-            for (rect, fill) in &draw.bands {
+            for (rect, fill, _) in &draw.bands {
                 wrapped.fill_rectangle(rect, fill);
             }
         },
