@@ -691,3 +691,9 @@
   - 9.5 への申し送り: `.claude/skills/kiro-complete/SKILL.md` の 438〜439 行（段の一覧・公開前の確認が 3 クレートのまま）が古い。
 - **9.4 steering**: `structure.md` の道具と workflow の一覧に、`tools/cursor-art.ps1` と `.github/workflows/manual.yml` が前から載っていない（この spec の範囲の外・完了の棚卸で扱う）。
 - **9.5 完了の手順**: 読むだけの部分（PR を探す・CI が要るかの判定・緑と赤の見分け）は、過去の緑の回 `5f7413f99` と赤の回 `195d44058` で確かめた。`gh pr edit`・`gh pr ready`・`gh pr merge --match-head-commit` は本番で動かしておらず、この spec の完了が最初になる。`.claude/settings.json` は `gh pr create` と `gh pr merge` だけを許可しているので、`gh pr edit` と `gh pr ready` で許可を求められるか、止められることがある（許可を広げるのは開発者だけ）。
+- **8.4 ログのテスト（実装済み・レビュー前）**: PC の再起動のため、独立レビューの前で 2026-12-31 に止めた。`log_test.rs` に 8 本。手元の x64 で `cargo test -p nicxlive --test puppet` が 73 本、`cargo test -p log-capture-kit` が緑。変異 17 個は全部赤。
+  - 再開の手順: `/kiro-impl` の机の見張りを始め直し、8.4 の独立レビュー（opus）から始める。続きは 9.1・9.2・10.1・10.2・`/kiro-validate-impl`。
+  - レビューで見る点 ⑴: `puppet` のくり返しは、最後の組が 30 回中 30 回緑で、その前の組は 27 回だけが「73 passed」の行に合った。残る 3 回の記録は読む前に消したので、本物の失敗か、出力の行が混ざっただけかは分からない。全部の出力を残してくり返し直す。
+  - レビューで見る点 ⑵: 見張りの例外は、タスクの 1 件でなく 2 件を足した（件数は 14 から 16）。もう 1 件は 6.10 で足した `crates/nicxlive/src/renderer_tests.rs` で、これが表に無いと見張りはもともと赤になる。
+  - `param_test::memory_load_matches_file_load` は決まった名前 `target\tmp\memory-load.inp` を使うので、`puppet` を同じ `target` で 2 つ同時に走らせると壊れる（1 つずつなら影響しない）。
+  - 試していない所: 読み込みの途中の後始末の失敗（`Native::load` の `contain`・公開の API から起こす道が見つからない）と、持ち主のロックの外で呼ばれる `check`（6.3）。

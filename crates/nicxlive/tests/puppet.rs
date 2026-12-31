@@ -10,6 +10,8 @@ mod frame_test;
 mod host_test;
 #[path = "puppet/lifecycle_test.rs"]
 mod lifecycle_test;
+#[path = "puppet/log_test.rs"]
+mod log_test;
 #[path = "puppet/manifest_test.rs"]
 mod manifest_test;
 #[path = "puppet/model_count_test.rs"]

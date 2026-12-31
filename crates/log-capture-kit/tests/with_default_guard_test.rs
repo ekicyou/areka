@@ -185,10 +185,21 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
         "crates/wintf/tests/support/diag_channels_off.rs",
         "同上（確保を数える窓の受け手を包んで診断の線を消す）",
     ),
+    (
+        "crates/nicxlive/tests/puppet/log_test.rs",
+        "nicxlive のログと失敗の文が tracing へ届くことを見る。crates.io に出すクレートは、テスト用の依存でも\
+         共有 crate に依存できないので、受け手を直に差す。このテストのバイナリでは、nicxlive の出来事は実行時の\
+         錠の中でだけ出るので、窓の途中でほかのスレッドが発行点を先に登録することは無い",
+    ),
+    (
+        "crates/nicxlive/src/renderer_tests.rs",
+        "受け手が panic しても、ホストの失敗と panic が呼び手へ届くことを見る。共有の捕捉の受け手は panic せず、\
+         上と同じ理由で共有 crate にも依存できない",
+    ),
 ];
 
 /// [`ALLOWED_DIRECT_CALLS`] の件数（逐語）。表を増やすときはここも編集する。
-const ALLOWED_DIRECT_CALLS_COUNT: usize = 14;
+const ALLOWED_DIRECT_CALLS_COUNT: usize = 16;
 
 /// ⑵ の別表（相対パス・理由）。
 const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[
