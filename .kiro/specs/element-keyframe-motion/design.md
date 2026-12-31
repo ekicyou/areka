@@ -713,12 +713,12 @@ pub(super) fn run_keyframe_motion_phase(
 );
 ```
 
-1. 装着の前か、フレームの時刻が無ければ戻る。
-2. 席に無くなったスコープの台帳を `retain_scopes` で捨てる。残りのスコープを見て、`has_motion` が真の物だけを `scopes`（使い回す）に入れる。1 つも無ければ、出直しの控えを空にして戻る。確保も口の呼び出しも起床も無い（要件 16.2）。
+1. 装着の前なら戻る。席に無くなったスコープの台帳を `retain_scopes` で捨ててから、フレームの時刻が無ければ戻る。同じシェルのままスコープが外れて付け直されると、窓の余白は 0 に戻る。外れたフレームで台帳を捨てておかないと、余白を渡し直せない。
+2. 残りのスコープを見て、`has_motion` が真の物だけを `scopes`（使い回す）に入れる。1 つも無ければ、出直しの控えを空にして戻る。確保も口の呼び出しも起床も無い（要件 16.2）。
 3. スコープごとに `motion_subject` を引き、`Presence` を決める。`shown` が偽なら `Gone`。窓に `WindowHidden` が在るか、`WindowHandle::is_minimized` が真なら `Covered`。ほかは `Seen`。
 4. 1em を求める。`balloon_definitions[scope]` の面 0 の `font.height`（無いか 0 なら 12）に、シェルとバルーンの `author_dpi` の比を掛ける。どちらも `motion_subject` で読む（バルーンは、そのスコープのバルーンの対象で引く）。バルーンの無いスコープは比を 1 とする。
-5. `margin` が値を返せば `set_target_overflow` へ渡す。見えていない間も行う。
-6. `advance` が値を返せば `set_target_looks` へ渡す。`Err` なら `looks_failed` を呼ぶ。描けない間は起こさず、次に相が走ったときに渡し直す（失敗の記録は口が残している）。
+5. `motion_subject` が無いスコープでは `margin` を呼ばない（渡せなかったことを台帳は知らない）。`margin` が値を返せば `set_target_overflow` へ渡す。見えていない間も行う。
+6. `advance` が値を返せば `set_target_looks` へ渡す。`Err` なら `looks_failed` を呼ぶ。描けない間は起こさず、次に相が走ったときに渡し直す（失敗の記録は口が残している）。計画の無いまま渡せたフレームでは、次のフレームを 1 度だけ頼む（そのフレームで替わったサーフェスの動きを、計画が来たときに始めるため）。
 7. 返った記録を、上の「issue」の強さで残す。
 8. 全部のスコープの `next` をまとめ、`EveryFrame` なら `wake`、`At(t)` なら `arm_wake_at(t, now)`、`Never` なら何もしない。
 

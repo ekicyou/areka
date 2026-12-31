@@ -1,5 +1,6 @@
 //! 席 1 つの動きの台帳。スコープごとに、今のシェルの動きを持つ。
 
+use std::array::from_fn;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ use dola::runtime::{IterationCount, NextChange};
 
 use super::issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, accepts};
 use super::layer::{Basis, Layers};
+use super::margin::{Margin, shell_margin};
 use super::place::{Applied, Place, applied_at, center_of};
 use super::playback::{Playback, earlier};
 use crate::draw_plan::DrawPlan;
@@ -94,6 +96,10 @@ struct ScopeLedger {
     em: f64,
     /// 時刻と 1em によらず、次の答えで値を返すか。
     stale: bool,
+    /// 余白を見積もった 1em。まだ見積もっていなければ `None`。
+    margin_em: Option<f64>,
+    /// 今まで見積もった余白の、辺ごとの最大。渡した値でもある。
+    margin: Margin,
 }
 
 /// 今描いている相手 1 つ。
@@ -143,6 +149,7 @@ impl ShellMotions {
 
     /// スコープの動きを、フレームの時刻に合わせる。見えない間は、値も起きる時刻も答えない。
     /// 使えない動きの記録を `issues` へ足す。同じサーフェスの同じ相手と同じ定義の分は、読み込みごとに 1 度だけ。
+    /// 読み直しの前のシェルに居るスコープは、記録を返さない。
     pub fn advance(
         &mut self,
         input: MotionInput<'_>,
@@ -168,6 +175,23 @@ impl ShellMotions {
         ledger.answer(input.em, input.now)
     }
 
+    /// 渡す余白。渡し直さなくてよければ `None`。見積もるのは、台帳が新しいときと 1em が替わったときだけ。
+    pub fn margin(
+        &mut self,
+        scope: u32,
+        world: &EmoWorld,
+        atlas: &AtlasTable,
+        em: f64,
+    ) -> Option<Margin> {
+        let ledger = self.ledger(scope, world.keyframes()).0;
+        if ledger.margin_em.replace(em) == Some(em) {
+            return None;
+        }
+        let (before, estimate) = (ledger.margin, shell_margin(world, atlas, em));
+        ledger.margin = from_fn(|i| before[i].max(estimate[i]));
+        (ledger.margin != before).then_some(ledger.margin)
+    }
+
     /// 値を画面に映せなかった。次に呼ばれたとき、もう 1 度値を返す。
     pub fn looks_failed(&mut self, scope: u32) {
         if let Some(ledger) = self.scopes.get_mut(&scope) {
@@ -181,11 +205,12 @@ impl ShellMotions {
     }
 
     /// スコープの台帳と、席の種と、席の記録の覚え。台帳は、前と別の実体なら空から作り直す。
+    /// 台帳のシェルが、最後に台帳を作った実体でなければ、覚えは渡さない。
     fn ledger(
         &mut self,
         scope: u32,
         keyframes: &Arc<ShellKeyframes>,
-    ) -> (&mut ScopeLedger, &mut u64, &mut Reported) {
+    ) -> (&mut ScopeLedger, &mut u64, Option<&mut Reported>) {
         let mut create = || {
             let latest = self.latest.as_ref();
             if latest.is_none_or(|latest| !Arc::ptr_eq(latest, keyframes)) {
@@ -198,7 +223,13 @@ impl ShellMotions {
         if !Arc::ptr_eq(&ledger.keyframes, keyframes) {
             *ledger = create();
         }
-        (ledger, &mut self.seed, &mut self.reported)
+        let latest = self.latest.as_ref();
+        let current = latest.is_some_and(|latest| Arc::ptr_eq(latest, keyframes));
+        (
+            ledger,
+            &mut self.seed,
+            current.then_some(&mut self.reported),
+        )
     }
 }
 
@@ -206,7 +237,8 @@ impl ShellMotions {
 struct Starter<'a> {
     seed: &'a mut u64,
     now: TimePoint,
-    reported: &'a mut Reported,
+    /// 前のシェルの台帳なら `None`。記録は出さず、覚えもしない。
+    reported: Option<&'a mut Reported>,
     lenders: &'a Lenders,
     issues: &'a mut Vec<MotionIssue>,
 }
@@ -215,7 +247,10 @@ impl Starter<'_> {
     /// 使えない動きを、まだ返していなければ記録に足す。
     fn report(&mut self, applied: &Applied<'_>, def: &KeyframeDef, fault: MotionFault) {
         let (surface, slot, keyframe) = (applied.surface, applied.slot, id_of(def));
-        if self.reported.insert((surface, slot, keyframe.clone())) {
+        let Some(reported) = self.reported.as_deref_mut() else {
+            return;
+        };
+        if reported.insert((surface, slot, keyframe.clone())) {
             let lent = self.lenders.origin(surface);
             self.issues.push(MotionIssue {
                 surface,
@@ -245,6 +280,8 @@ impl ScopeLedger {
             em: 0.0,
             // 前のシェルの値が画面に残っていても、最初の答えで替わる。
             stale: true,
+            margin_em: None,
+            margin: [0; 4],
         }
     }
 
@@ -478,3 +515,7 @@ mod unseen_tests;
 #[cfg(test)]
 #[path = "ledger_issue_tests.rs"]
 mod issue_tests;
+
+#[cfg(test)]
+#[path = "ledger_margin_tests.rs"]
+mod margin_tests;

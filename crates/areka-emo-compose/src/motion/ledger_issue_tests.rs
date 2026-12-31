@@ -175,6 +175,41 @@ fn a_reload_tells_it_once_more_even_when_the_scopes_move_one_after_another() {
 }
 
 #[test]
+fn a_scope_still_on_the_old_shell_tells_nothing_of_it() {
+    let rest = "surface1\n{\nelement0,overlay,arm.png,0,0\n}\n";
+    let mut stage = Stage::over(scene(&format!("{TURNING}{rest}")));
+    let frame = |stage: &mut Stage, scope, surface, secs| {
+        stage.scope = scope;
+        stage.appear(surface, &[]);
+        stage.reappeared = true;
+        stage.told(secs)
+    };
+    assert_eq!(frame(&mut stage, 0, 0, 0.0), [TURN]);
+    assert_eq!(frame(&mut stage, 1, 1, 0.0), [""; 0]);
+
+    // 読み直したシェルでは、同じ組が別の理由で使えない。
+    let new = Scene::new(
+        &format!(
+            "keyframe.回る\n{{\ntarget,image\ntime,1s\nframe,0%,arm.png\n}}\n\
+             surface0\n{{\nelement0,overlay,body.png,0,0\nkeyframe,回る\n}}\n{rest}"
+        ),
+        PICTURES,
+    );
+    let mut before = std::mem::replace(&mut stage.scene, new);
+    assert_eq!(frame(&mut stage, 0, 1, 1.0), [""; 0]);
+    std::mem::swap(&mut stage.scene, &mut before);
+    assert_eq!(frame(&mut stage, 1, 0, 1.0), [""; 0]);
+    std::mem::swap(&mut stage.scene, &mut before);
+    assert_eq!(
+        frame(&mut stage, 1, 0, 2.0),
+        [
+            "shell: サーフェス 0 のサーフェス自身の動き `回る` は`image` がこの相手では使えない値なので、この動きを使いません"
+        ]
+    );
+    assert_eq!(frame(&mut stage, 0, 0, 3.0), [""; 0]);
+}
+
+#[test]
 fn two_scopes_on_two_shells_do_not_tell_it_every_frame() {
     let mut stage = Stage::over(scene(TURNING));
     let mut other = scene(TURNING);

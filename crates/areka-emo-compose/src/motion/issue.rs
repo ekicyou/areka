@@ -18,14 +18,14 @@ pub enum TargetKind {
 
 /// 相手がその値を受けられるか。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Acceptance {
+pub(crate) enum Acceptance {
     Yes,
     Unsupported,
     NotYet,
 }
 
 /// 相手ごとに受けられる値の表を引く。
-pub fn accepts(kind: TargetKind, target: &KeyframeTarget) -> Acceptance {
+pub(crate) fn accepts(kind: TargetKind, target: &KeyframeTarget) -> Acceptance {
     use KeyframeTarget as T;
     use TargetKind as K;
     match (target, kind) {
