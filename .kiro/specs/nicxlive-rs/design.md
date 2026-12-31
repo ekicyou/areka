@@ -557,8 +557,8 @@ stateDiagram-v2
 - 上流の構造体（`NjgQueuedCommand` など）は外へ出さない。`nicx_frame_emit` が、Renderer ごとの作業用の配列へ `NicxCommand` として写す。インデックスは 1 フレームぶんを 1 本の配列へ写し、命令は位置と数で指す。配列は容量を保つので、慣らした後は確保が起きない。
 - パーツの番号は上流のノードの UUID（`uint32_t`）である。`nicx_frame_emit` が、上流の `backend->queue` の同じ添え字の `PartDrawPacket::node` から読む。上流のソースは変えない。
 - `nicx_puppet_tick` と `nicx_frame_emit` は、上流を呼ぶ前に、その Renderer の描き先（`setCurrentRenderBackend`）と viewport（`inSetViewport`）を入れ直す。2 つの Renderer のフレームを交互に進めても、ほかの Renderer の大域の値が残らない。
-- 上流の時計はプロセスに 1 つで、どの Puppet の Tick でも進む。shim は Puppet ごとに時刻を持ち、Tick の直前に上流の時計をその値へ合わせてから `njgTickPuppet` を呼ぶ。合わせないと、Puppet が N 体のとき `currentTime()` が N 倍の速さで進み、sine の自動の動きが 1 体だけのときと変わる。
-- `nicx_runtime_init` は `njgRuntimeInit` の後で `inUpdate` を 1 回呼ぶ。上流の時計の「前の時刻」はスレッドごとの変数で、実行時を終えても残る。呼ばないと、同じスレッドで実行時を作り直した後の最初の Tick の経過秒が負になる（Linux で実行して確認）。
+- 上流の時計はプロセスに 1 つで、どの Puppet の Tick でも進む。shim は Puppet ごとに時刻を持ち、上流の時計（`gUnityTimeTicker`）か「前の時刻」（`lastTime()`）がその値と違うときは、Tick の直前に合わせてから `njgTickPuppet` を呼ぶ。失敗した Tick は時刻を進めない。合わせないと、Puppet が N 体のとき `currentTime()` が N 倍の速さで進み、sine の自動の動きが 1 体だけのときと変わる。
+- `nicx_runtime_init` は `njgRuntimeInit` の後で `inUpdate` を 1 回呼ぶ。始まっている実行時をほかのスレッドから始めると、上流は黙って受ける。この呼び出しが例外になり、`NICX_EXCEPTION` で断れる。
 - shim は 1 つの Renderer に 1 つの Puppet だけを受ける（2 つ目は `NICX_INVALID_ARGUMENT`）。Renderer を破棄するときに Puppet が残っていれば、先に後始末する。
 - shim は呼ぶ順（フレームの開始 → Tick → 取り出し）を強制しない。
 

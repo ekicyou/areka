@@ -9,11 +9,16 @@ use crate::common::{CountingHost, model_with_tiny_textures, runtime_lock};
 /// 読むモデルと viewport。
 type Setup = (&'static str, [u32; 2]);
 
-const SETUPS: [Setup; 3] = [
+const SETUPS: [Setup; 4] = [
     ("Aka.inx", [320, 240]),
     ("Midori.inx", [200, 480]),
     ("Arch Chan Model.inp", [64, 64]),
+    ("Aka.inx with a sine", [320, 240]),
 ];
+const AKA: usize = 0;
+const MIDORI: usize = 1;
+const ARCH_CHAN: usize = 2;
+const SINE: usize = 3;
 
 const FRAMES: usize = 6;
 const DELTA: f64 = 1.0 / 60.0;
@@ -52,6 +57,26 @@ fn shot(frame: &Frame<'_>) -> Shot {
     commands.collect()
 }
 
+fn bytes(name: &str) -> Vec<u8> {
+    match name.strip_suffix(" with a sine") {
+        Some(plain) => with_a_sine(&model_with_tiny_textures(plain)),
+        None => model_with_tiny_textures(name),
+    }
+}
+
+/// `Breath` を、進んだ秒の 3 倍の角度の sine で 0 から 1 まで動かすモデル。
+fn with_a_sine(model: &[u8]) -> Vec<u8> {
+    // nicxlive reads the range of a binding from its axis.
+    const AUTOMATION: &str = r#""automation":[{"type":"sine","name":"Sine","bindings":[{"param":"Breath","axis":[0,1]}],"speed":3.0,"sine_type":"Sin"}]"#;
+    let length = u32::from_be_bytes(model[8..12].try_into().unwrap()) as usize;
+    let (json, rest) = model[12..].split_at(length);
+    let json = std::str::from_utf8(json).unwrap();
+    assert_eq!(json.matches(r#""automation":null"#).count(), 1);
+    let json = json.replace(r#""automation":null"#, AUTOMATION);
+    let length = u32::try_from(json.len()).unwrap().to_be_bytes();
+    [&model[..8], &length, json.as_bytes(), rest].concat()
+}
+
 fn deforms(shot: &Shot) -> Vec<&[[u32; 2]]> {
     let parts = shot.iter().flatten();
     parts.map(|part| part.deforms.as_slice()).collect()
@@ -73,9 +98,7 @@ fn run(
                 viewport_height,
             };
             let mut renderer = Renderer::new(config, CountingHost::default()).unwrap();
-            renderer
-                .load_bytes(&model_with_tiny_textures(name))
-                .unwrap();
+            renderer.load_bytes(&bytes(name)).unwrap();
             renderer
         })
         .collect();
@@ -120,12 +143,11 @@ fn solo() -> &'static [Vec<Shot>] {
     })
 }
 
-/// 命令の数と、DrawPart ごとの値が、1 体だけのときと同じこと。
+/// 命令の数と、DrawPart ごとの値が、1 体だけのときの初めのフレームからと同じこと。
 #[track_caller]
 fn assert_same_as_solo(at: usize, measured: &[Shot], context: &str) {
     let name = SETUPS[at].0;
-    let alone = &solo()[at];
-    assert_eq!(measured.len(), alone.len());
+    let alone = &solo()[at][..measured.len()];
     for (frame, (measured, alone)) in measured.iter().zip(alone).enumerate() {
         let place = format!("{context}: {name}, frame {frame}");
         assert_eq!(measured.len(), alone.len(), "{place}: number of commands");
@@ -157,11 +179,12 @@ fn assert_same_as_solo(at: usize, measured: &[Shot], context: &str) {
     }
 }
 
-fn assert_together_is_solo(count: usize) {
+fn assert_together_is_solo<const COUNT: usize>(together: [usize; COUNT]) {
     for order in [Order::OneByOne, Order::Interleaved] {
-        let shots = run(&SETUPS[..count], order, |_, _| {});
-        for (at, shots) in shots.iter().enumerate() {
-            assert_same_as_solo(at, shots, &format!("{count} renderers, {order:?}"));
+        let shots = run(&together.map(|at| SETUPS[at]), order, |_, _| {});
+        for (at, shots) in together.into_iter().zip(&shots) {
+            assert_eq!(shots.len(), FRAMES);
+            assert_same_as_solo(at, shots, &format!("{COUNT} renderers, {order:?}"));
         }
     }
 }
@@ -182,27 +205,83 @@ fn deforms_move_by_themselves_and_differ_between_the_models() {
             assert!(moved, "{name}, frame {frame}");
         }
     }
-    let [aka, midori, arch_chan] = [0, 1, 2].map(|at| deforms(&solo()[at][FRAMES - 1]));
+    let [aka, midori, arch_chan] =
+        [AKA, MIDORI, ARCH_CHAN].map(|at| deforms(&solo()[at][FRAMES - 1]));
     assert!(aka != midori && midori != arch_chan && arch_chan != aka);
 }
 
 #[test]
 fn two_renderers_match_solo() {
     let _lock = runtime_lock();
-    assert_together_is_solo(2);
+    assert_together_is_solo([AKA, MIDORI]);
 }
 
 #[test]
 fn three_renderers_match_solo() {
     let _lock = runtime_lock();
-    assert_together_is_solo(3);
+    assert_together_is_solo([AKA, MIDORI, ARCH_CHAN]);
+}
+
+#[test]
+fn sine_beside_other_puppets_matches_solo() {
+    let _lock = runtime_lock();
+    assert_together_is_solo([SINE, MIDORI]);
+    assert_together_is_solo([SINE, ARCH_CHAN, SINE]);
+}
+
+/// 1 体だけのときの値も同じ時計を通るので、1 体だけとの比べでは止まった時計を見逃す。波を式の値と比べる。
+#[test]
+fn sine_follows_the_seconds_of_its_own_puppet_and_moves_the_deform() {
+    // Before this tick nicxlive rebuilds its tasks and drops the wave.
+    const FIRST_WAVE: usize = 3;
+    let _lock = runtime_lock();
+    for setups in [&[SETUPS[SINE]][..], &[SETUPS[SINE], SETUPS[MIDORI]]] {
+        run(setups, Order::OneByOne, |ticks, renderers| {
+            if ticks >= FIRST_WAVE {
+                let puppet = renderers[0].puppet().unwrap();
+                let state = puppet.value(puppet.param_key("Breath").unwrap()).unwrap();
+                let wave = f64::from(state.latest_internal[0]);
+                let expected = ((ticks as f64 * DELTA * 3.0).sin() + 1.0) / 2.0;
+                assert!(
+                    (wave - expected).abs() < 1e-6,
+                    "{} renderers, {ticks} ticks: {wave}, not {expected}",
+                    setups.len()
+                );
+            }
+        });
+    }
+    let pairs = solo()[SINE].iter().zip(&solo()[AKA]);
+    for (frame, (sine, plain)) in pairs.enumerate().skip(FIRST_WAVE - 1) {
+        assert!(deforms(sine) != deforms(plain), "frame {frame}");
+    }
+}
+
+#[test]
+fn puppet_loaded_after_frames_of_another_matches_solo() {
+    const LOAD: usize = 2;
+    let _lock = runtime_lock();
+    for order in [Order::OneByOne, Order::Interleaved] {
+        let setups = [SETUPS[SINE], SETUPS[MIDORI]];
+        let shots = run(&setups, order, |frame, renderers| {
+            if frame == LOAD {
+                renderers[0].unload().unwrap();
+                renderers[0].load_bytes(&bytes(setups[0].0)).unwrap();
+            }
+        });
+        let context = format!("loaded again, {order:?}");
+        assert_same_as_solo(SINE, &shots[0][LOAD..], &context);
+        assert_same_as_solo(MIDORI, &shots[1], &context);
+    }
 }
 
 #[test]
 fn moving_a_parameter_of_one_puppet_leaves_the_other_as_it_is_alone() {
     const START: usize = 2;
     let _lock = runtime_lock();
-    for (moved, other, order) in [(0, 1, Order::OneByOne), (1, 0, Order::Interleaved)] {
+    for (moved, other, order) in [
+        (AKA, MIDORI, Order::OneByOne),
+        (MIDORI, AKA, Order::Interleaved),
+    ] {
         let shots = run(&SETUPS[..2], order, |frame, renderers| {
             if frame >= START {
                 let mut puppet = renderers[moved].puppet_mut().unwrap();

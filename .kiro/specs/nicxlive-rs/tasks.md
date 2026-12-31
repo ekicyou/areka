@@ -639,4 +639,8 @@
   - 今の時刻を読むのは自動の動きの sine だけ（`core/automation/sine.hpp`）。物理は経過秒だけを読む。Aka に sine を足したモデルを ada-static と並べると、フレーム 1 から deform が 1 体だけのときと違った。
   - 今の固定したコミットでは、普通の形のファイル（`"axis":0,"range":[..]`）の sine は読み込みが失敗する（`core/automation/package.cpp` が `range` を `axis` の欄から読むため）。食い違いが出たのは、上流の書き出さない形に書き換えたモデルだけである。
   - 決め（開発者の承認済み）: 時計を Puppet ごとに分けて直す。shim が Puppet ごとに時刻を持ち、Tick の直前に `gUnityTimeTicker` をその値に戻して `inUpdate` を呼ぶ。shim は `unity_native.cpp` を取り込んでいるので、上流のソースは変えない。
+  - 直した結果（x64）: sine を足したモデルをほかの 1 体・2 体と並べても、後から読み直しても、1 体だけのときとビットまで同じ。直す前の shim では 3 本が赤になる。レビュー承認。Linux と ARM64 の緑は CI で見る。
+  - 時計を合わせるのは、時計か「前の時刻」が違うときだけにする。いつも `inUpdate` を呼ぶと、ほかのスレッドの Tick の例外が上流の錠の外で起き、`/EHs` を確かめるテストが効かなくなる。
+  - 値を覚えない変異を赤にするのは `sine_follows_the_seconds_of_its_own_puppet_and_moves_the_deform` だけなので、テストを減らすときも残す。
+  - 9.1 への申し送り: `nicx_shim.h` の `nicx_puppet_tick` の説明に「時計は Puppet ごとに在り、読み込みで 0 から始まり、成功した自分の Tick でだけ進む」と書く。
 - **的から i686 を外し、ARM64 のテストを実行する（2026-12-31・開発者の承認済み）**: areka で 32 ビットなのは古い SHIORI の DLL を動かす補助の exe だけで、パペットを使わない。以後のタスクの確かめは x64（手元）・ARM64 と Linux（CI）で行う。完了したタスクの文と、上の記録の i686 の値は、その時点の記録として残す。

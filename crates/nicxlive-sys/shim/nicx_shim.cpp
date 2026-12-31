@@ -144,6 +144,8 @@ struct NicxRenderer {
 struct NicxPuppet {
     void* upstream{nullptr};
     NicxRenderer* renderer{nullptr};
+    // 成功した Tick で進んだ秒の合計。
+    double time{0.0};
 };
 
 namespace {
@@ -573,7 +575,7 @@ NicxResult nicx_last_error_message(char* buffer, std::size_t capacity, std::size
 NicxResult nicx_runtime_init(void) {
     return guarded([] {
         njgRuntimeInit();
-        // 上流の時計の「前の時刻」は終了の後も残る。ここで進めないと、次の Tick の経過秒が負になる。
+        // 始まっている実行時をほかのスレッドから始めると、上流は黙って受ける。そのときに、ここで例外になる。
         inUpdate();
         return NICX_OK;
     });
@@ -795,8 +797,17 @@ NicxResult nicx_puppet_tick(NicxPuppet* puppet, double delta_seconds) {
         if (!gPuppetTable.contains(puppet)) return unknown_puppet();
         gEmitted = nullptr;
         return with_current(*puppet->renderer, [&]() -> NicxResult {
+            // 上流の時計はプロセスに 1 つで、どの Puppet の Tick でも進む。この Puppet の時刻へ戻し、
+            // 「前の時刻」も inUpdate で揃える。
+            // 合っているときは呼ばない。呼ぶと、ほかのスレッドの Tick の例外が、上流の錠の外で起きるようになり、
+            // /EHs を確かめるテストが効かなくなる。
+            if (gUnityTimeTicker != puppet->time || lastTime() != puppet->time) {
+                gUnityTimeTicker = puppet->time;
+                inUpdate();
+            }
             if (njgTickPuppet(puppet->upstream, delta_seconds) != NjgResult::Ok)
                 return failed(NICX_FAILURE, "cannot tick the puppet");
+            puppet->time = gUnityTimeTicker;
             return NICX_OK;
         });
     });

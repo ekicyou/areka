@@ -576,11 +576,12 @@ fn first_tick_after_a_restart_is_like_the_very_first() {
 
 /// 上流の時計はスレッドごとなので、ほかのスレッドの Tick は、上流が錠を持ったまま例外を投げる。
 #[test]
-fn exception_inside_a_tick_releases_the_lock_of_nicxlive() {
+fn exception_inside_a_tick_releases_the_lock_of_nicxlive_and_does_not_advance() {
     let host = Host::new(100);
     let _runtime = runtime();
     let renderer = host.create_renderer(64, 64);
     let puppet = load_arch_chan(renderer);
+    begin_frame(renderer, 64, 64);
 
     // 錠が残ると次の呼び出しは戻らない。待ち続けずに、プロセスごと落とす。
     let (finished, watch) = mpsc::channel::<()>();
@@ -591,17 +592,41 @@ fn exception_inside_a_tick_releases_the_lock_of_nicxlive() {
             std::process::abort();
         }
     });
-    let shared = AtomicPtr::new(puppet);
-    let result = thread::scope(|scope| {
-        let ticking = scope.spawn(|| tick(shared.load(Ordering::Relaxed), 0.016));
-        ticking.join().unwrap()
-    });
-    assert_eq!(result, NICX_EXCEPTION);
+    let fail_on_another_thread = || {
+        let shared = AtomicPtr::new(puppet);
+        let result = thread::scope(|scope| {
+            let ticking = scope.spawn(|| tick(shared.load(Ordering::Relaxed), 0.016));
+            ticking.join().unwrap()
+        });
+        assert_eq!(result, NICX_EXCEPTION);
+    };
+    fail_on_another_thread();
     assert_eq!(tick(puppet, 0.016), NICX_OK, "{}", last_error());
     drop(finished);
     watchdog.join().unwrap();
 
     assert_eq!(emit(renderer), (NICX_OK, 49));
+    let first = Frame::read(renderer).resolved();
+
+    // 先に進んだ Puppet の時刻は、失敗した Tick の後も、このスレッドの上流の「前の時刻」に残る。
+    let other_host = Host::new(500);
+    let other = other_host.create_renderer(64, 64);
+    let ahead = load_arch_chan(other);
+    for _ in 0..5 {
+        assert_eq!(tick(ahead, 0.016), NICX_OK, "{}", last_error());
+    }
+    fail_on_another_thread();
+    let second = run_frame(renderer, puppet, 64, 64, 0.016).resolved();
+    assert_eq!(destroy(other.cast()), NICX_OK);
+    assert_eq!(destroy(renderer.cast()), NICX_OK);
+
+    let host = Host::new(100);
+    let renderer = host.create_renderer(64, 64);
+    let puppet = load_arch_chan(renderer);
+    for (number, after_failure) in [first, second].into_iter().enumerate() {
+        let frame = run_frame(renderer, puppet, 64, 64, 0.016).resolved();
+        assert!(after_failure == frame, "failure before frame {number}");
+    }
     assert_eq!(destroy(renderer.cast()), NICX_OK);
 }
 
