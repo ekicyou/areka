@@ -297,3 +297,336 @@ ukadoc は「通知されるレベルはユーザーが設定変更可能。通�
 - `mcp-shiori-query` が着地していた。逆にするテストが 1 件（`carried_reply` の値の在る行）、直す文書が 1 つ（`doc/ssp-mcp/areka-tools.md`）増えた。行番号と報告の件数は今の値に直した。
 - `query_shiori` の答えの形は変えないと決めた（開発者の承認）。値の在る `ErrorLevel` つきの応答は `NG:` から `OK:` に変わり、答えだけではエラーに気付けないので、`get_log` での探し方を説明に書く。答えに `ErrorLevel` の行を足す案は、`ErrorLevel` を kanade へ渡さない境を越えるので採らなかった。
 - ビルド・テスト・SSP の測定はしていない。
+
+## 16. 測るためのゴースト（2026-12-31）
+
+8 章の案 1 のとおり、YAYA の辞書 1 本で決まった応答を返すゴースト `error-level-probe` を作った。置き場所はワークツリーの `target\error-level-ghost\` で、リポジトリには入れていない。
+
+### 作り
+
+| ファイル（`ghosts\error-level-probe\` の下） | 中身 |
+|---|---|
+| `ghost\master\yaya.dll` | 検体 `claudia` の写し（ファイルの版 6.6.2.0・32 ビット） |
+| `ghost\master\yaya.txt` | 下の設定。システム辞書は読まない |
+| `ghost\master\probe.dic` | 下の辞書 |
+| `ghost\master\username_mode.dic` | `UsernameMode { 'none' }` の 1 行。`none`（204）・`plain`（`ErrorLevel` なしの 200）・`critical` のどれかに書き替えて起動し直す |
+| `ghost\master\descript.txt` | `shiori,yaya.dll` など |
+| `ghost\master\profile\ghost.dat` | `shiori.log,1`。SSP の開発用パレットの「SHIORI呼出ログ有効」に当たる。ゴーストごとの設定なので、SSP の本体の設定は変えない |
+| `shell\master\` | 単色の `surface0.png` と `surface10.png` |
+
+`yaya.txt`:
+
+```
+charset, UTF-8
+dic, probe.dic
+dic, username_mode.dic
+iolog, off
+save.auto, off
+```
+
+`probe.dic` の全文:
+
+```
+// 要求の ID ごとに決まった応答をそのまま返す。システム辞書は読まない。
+load
+{
+	C_CRLF = CHR(13, 10)
+	ArmTranslate = ''
+	ArmDoubleClick = ''
+}
+
+unload
+{
+}
+
+request
+{
+	_lines = SPLIT(_argv[0], C_CRLF)
+	_id = ''
+	foreach _lines; _line {
+		if SUBSTR(_line, 0, 4) == 'ID: ' {
+			_id = SUBSTR(_line, 4, STRLEN(_line) - 4)
+		}
+	}
+	if SUBSTR(_lines[0], 0, 4) != 'GET ' {
+		NoContent
+		return
+	}
+	Reply(_id)
+}
+
+// 引数: 状態の行, Value
+Plain
+{
+	'SHIORI/3.0 ' + _argv[0] + C_CRLF + 'Charset: UTF-8' + C_CRLF + 'Value: ' + _argv[1] + C_CRLF + C_CRLF
+}
+
+// 引数: 状態の行, Value, ErrorLevel
+WithLevel
+{
+	'SHIORI/3.0 ' + _argv[0] + C_CRLF + 'Charset: UTF-8' + C_CRLF + 'Value: ' + _argv[1] + C_CRLF + 'ErrorLevel: ' + _argv[2] + C_CRLF + 'ErrorDescription: probe error' + C_CRLF + C_CRLF
+}
+
+NoContent
+{
+	'SHIORI/3.0 204 No Content' + C_CRLF + 'Charset: UTF-8' + C_CRLF + C_CRLF
+}
+
+Menu
+{
+	_s = '\1\s[-1]\0\s[0]\_qErrorLevel の組\n'
+	_s += '\q[T00 なし,OnT00]\q[T01 info,OnT01]\q[T02 notice,OnT02]\n'
+	_s += '\q[T03 warning,OnT03]\q[T04 error,OnT04]\q[T05 critical,OnT05]\n'
+	_s += '\q[T06 知らない語,OnT06]\q[T07 空,OnT07]\q[T08 二つ,OnT08]\n'
+	_s += '会話中の空の Value: \q[T20 なし,OnT20]\q[T21 critical,OnT21]\n'
+	_s += '会話中の比べ: \q[T22 台詞,OnT22]\q[T23 204,OnT23]\n'
+	_s += 'ダブルクリックで空: \q[T24 なし,OnT24]\q[T25 critical,OnT25]\n'
+	_s += '\q[T30 204,OnT30]\q[T31 204 critical,OnT31]\n'
+	_s += '\q[T32 403,OnT32]\q[T33 403 critical,OnT33]\n'
+	_s += '\q[T34 501,OnT34]\q[T35 501 critical,OnT35]\n'
+	_s += 'OnTranslate: \q[T40 なし,OnT40]\q[T41 critical,OnT41]\n'
+	_s += '\q[T50 username,OnT50]\_q\e'
+	_s
+}
+
+// 引数: 組の番号, 会話の途中で起こすイベント（空なら起こさない）
+LongTalk
+{
+	_s = '\0\s[0]'
+	if _argv[1] != '' {
+		_s += '\![timerraise,3000,1,' + _argv[1] + ']'
+	}
+	_s += _argv[0] + ' 1\w9\w9\n' + _argv[0] + ' 2\w9\w9\n' + _argv[0] + ' 3\w9\w9\n' + _argv[0] + ' 4\w9\w9\n' + _argv[0] + ' 5\w9\w9\n' + _argv[0] + ' 終わり\e'
+	_s
+}
+
+// 引数: ID
+Reply
+{
+	case _argv[0] {
+		when 'OnBoot', 'OnMenu' {
+			Plain('200 OK', Menu)
+		}
+		when 'OnClose' {
+			Plain('200 OK', '\-\e')
+		}
+		when 'OnT00' {
+			Plain('200 OK', '\0\s[0]T00 台詞\e')
+		}
+		when 'OnT01' {
+			WithLevel('200 OK', '\0\s[0]T01 台詞\e', 'info')
+		}
+		when 'OnT02' {
+			WithLevel('200 OK', '\0\s[0]T02 台詞\e', 'notice')
+		}
+		when 'OnT03' {
+			WithLevel('200 OK', '\0\s[0]T03 台詞\e', 'warning')
+		}
+		when 'OnT04' {
+			WithLevel('200 OK', '\0\s[0]T04 台詞\e', 'error')
+		}
+		when 'OnT05' {
+			WithLevel('200 OK', '\0\s[0]T05 台詞\e', 'critical')
+		}
+		when 'OnT06' {
+			WithLevel('200 OK', '\0\s[0]T06 台詞\e', 'fatal')
+		}
+		when 'OnT07' {
+			WithLevel('200 OK', '\0\s[0]T07 台詞\e', '')
+		}
+		when 'OnT08' {
+			WithLevel('200 OK', '\0\s[0]T08 台詞\e', 'warning' + CHR(1) + 'critical')
+		}
+		when 'OnT10' {
+			Plain('200 OK', '')
+		}
+		when 'OnT11' {
+			WithLevel('200 OK', '', 'critical')
+		}
+		when 'OnT12' {
+			Plain('200 OK', '\0\s[0]T12 途中の台詞\e')
+		}
+		when 'OnT20' {
+			Plain('200 OK', LongTalk('T20', 'OnT10'))
+		}
+		when 'OnT21' {
+			Plain('200 OK', LongTalk('T21', 'OnT11'))
+		}
+		when 'OnT22' {
+			Plain('200 OK', LongTalk('T22', 'OnT12'))
+		}
+		when 'OnT23' {
+			Plain('200 OK', LongTalk('T23', 'OnT13'))
+		}
+		when 'OnT24' {
+			ArmDoubleClick = 'OnT10'
+			Plain('200 OK', LongTalk('T24', ''))
+		}
+		when 'OnT25' {
+			ArmDoubleClick = 'OnT11'
+			Plain('200 OK', LongTalk('T25', ''))
+		}
+		when 'OnMouseDoubleClick' {
+			_id = 'OnMenu'
+			if ArmDoubleClick != '' {
+				_id = ArmDoubleClick
+				ArmDoubleClick = ''
+			}
+			Reply(_id)
+		}
+		when 'OnT30' {
+			Plain('204 No Content', '\0\s[0]T30 台詞\e')
+		}
+		when 'OnT31' {
+			WithLevel('204 No Content', '\0\s[0]T31 台詞\e', 'critical')
+		}
+		when 'OnT32' {
+			Plain('403 Forbidden', '\0\s[0]T32 台詞\e')
+		}
+		when 'OnT33' {
+			WithLevel('403 Forbidden', '\0\s[0]T33 台詞\e', 'critical')
+		}
+		when 'OnT34' {
+			Plain('501 Not Implemented', '\0\s[0]T34 台詞\e')
+		}
+		when 'OnT35' {
+			WithLevel('501 Not Implemented', '\0\s[0]T35 台詞\e', 'critical')
+		}
+		when 'OnT40', 'OnT41' {
+			ArmTranslate = _argv[0]
+			Plain('200 OK', '\0\s[0]' + _argv[0] + ' 元の台詞\e')
+		}
+		when 'OnTranslate' {
+			_arm = ArmTranslate
+			ArmTranslate = ''
+			if _arm == 'OnT40' {
+				Plain('200 OK', '\0\s[0]T40 訳した台詞\e')
+			}
+			elseif _arm == 'OnT41' {
+				WithLevel('200 OK', '\0\s[0]T41 訳した台詞\e', 'critical')
+			}
+			else {
+				NoContent
+			}
+		}
+		when 'OnT50' {
+			Plain('200 OK', '\0\s[0]T50 名前は「%username」\e')
+		}
+		when 'username' {
+			if UsernameMode == 'plain' {
+				Plain('200 OK', 'なまえ素')
+			}
+			elseif UsernameMode == 'critical' {
+				WithLevel('200 OK', 'なまえ重', 'critical')
+			}
+			else {
+				NoContent
+			}
+		}
+		others {
+			NoContent
+		}
+	}
+}
+```
+
+### ID の一覧
+
+`OnBoot`・`OnMenu`・ダブルクリックで選択肢が並び、選ぶと次の ID のイベントが起きる。
+
+| ID | 応答 |
+|---|---|
+| `OnT00` | 200・`Value` あり・`ErrorLevel` なし（基準） |
+| `OnT01`〜`OnT05` | 200・`Value` あり × `info`・`notice`・`warning`・`error`・`critical` |
+| `OnT06`・`OnT07`・`OnT08` | 同じく、知らない語（`fatal`）・空・`warning` と `critical` をバイト値 1 で並べた値 |
+| `OnT10`・`OnT11` | 200・空の `Value`。`ErrorLevel` なし（基準）・`critical` |
+| `OnT12`・`OnT13` | 比べる相手。`ErrorLevel` の無い台詞・204 |
+| `OnT20`〜`OnT23` | 長い台詞。始まりから 3 秒後に `\![timerraise]` で `OnT10`〜`OnT13` を起こす |
+| `OnT24`・`OnT25` | 長い台詞。次のダブルクリック 1 回だけ、`OnT10`・`OnT11` と同じ応答を返す |
+| `OnT30`・`OnT31` | 204・`Value` あり。`ErrorLevel` なし・`critical` |
+| `OnT32`・`OnT33` | 403・`Value` あり。`ErrorLevel` なし・`critical` |
+| `OnT34`・`OnT35` | 501・`Value` あり。`ErrorLevel` なし・`critical` |
+| `OnT40`・`OnT41` | 200 の台詞の後、次の `OnTranslate` 1 回だけに訳を返す。`ErrorLevel` なし・`critical` |
+| `OnT50` | `%username` を含む台詞 |
+
+`OnT20`・`OnT21` は `\![timerraise]` で起こすので、会話中の空の `Value` はマウスを使わずに流せる。
+
+### 走らせ方
+
+SSP は、起動オプションだけで設定を変えずにこのゴーストを読める（SSP ヘルプ `ssphelp:functions/option`）。
+
+```
+C:\wintools\ssp\ssp.exe --option readonly --sstp-listen 9890 --fmo-name ArekaErrorLevelProbe --ghost "<ワークツリー>\target\error-level-ghost\ghosts\error-level-probe"
+```
+
+- `--ghost` に絶対パスを渡すと、その親フォルダを、その起動の間だけ読み込み先に足す。`C:\wintools\ssp` にファイルやリンクを置かずに済む。
+- `--option readonly` は設定・履歴・キャッシュを保存せず、すでに動いている SSP があっても別に起動する。待ち受けの番号と FMO の名前を分けるので、開発者の SSP（9801）とは混ざらない。
+- `target\error-level-ghost\drive.py` は、この形で SSP を起こし、9890 番の MCP（`POST /api/mcp/v1`）の `sakurascript` で `\![raise,OnT03]` のように組を流し、最後に `\-` で終わらせる。`--via event` なら `raise_event` で流す。スクリプトログ・エラーログ・バルーンの絵・SHIORI のログの写しを `out\` に残す。
+
+```
+pwsh -NoProfile -File tools/real-run.ps1 -- python target/error-level-ghost/drive.py --username none --out <名前> T00 T03
+```
+
+### 書いた文字列がそのまま応答になるか
+
+32 ビットの PowerShell から `yaya.dll` の `load`・`request`・`unload` を直に呼び、窓を出さずに全部の ID を確かめた（`target\error-level-ghost\check32.ps1`、結果は `out\check32.txt`）。`request` の返した文字列は、改行（CR+LF）・空の見出し・バイト値 1 を含めて、そのまま応答になった。別の手段への替えは要らない。`OnT03` の応答:
+
+```
+SHIORI/3.0 200 OK
+Charset: UTF-8
+Value: \0\s[0]T03 台詞\e
+ErrorLevel: warning
+ErrorDescription: probe error
+```
+
+NOTIFY と知らない ID には 204 を返す。
+
+### SSP のログ
+
+SSP 2.9.53（`ssp.exe` のファイルの版は 2.9.53.3000）で、`T00` と `T03` を 1 回ずつ流した（2026-12-31 14:10）。`ssp_shiori_log.txt` に、`ErrorLevel` の無い 200 と `warning` の付いた 200 が、書いたとおりに出た。
+
+`OnT00`:
+
+```
+-----send------------------------
+GET SHIORI/3.0
+Charset: UTF-8
+SecurityLevel: local
+SecurityOrigin: null
+Sender: SSP
+SenderType: internal,raise
+Status: talking
+ID: OnT00
+
+
+-----response--------------------
+SHIORI/3.0 200 OK
+Charset: UTF-8
+Value: \0\s[0]T00 台詞\e
+```
+
+`OnT03`:
+
+```
+-----send------------------------
+GET SHIORI/3.0
+Charset: UTF-8
+SecurityLevel: local
+SecurityOrigin: null
+Sender: SSP
+SenderType: internal,raise
+Status: talking
+ID: OnT03
+
+
+-----response--------------------
+SHIORI/3.0 200 OK
+Charset: UTF-8
+Value: \0\s[0]T03 台詞\e
+ErrorLevel: warning
+ErrorDescription: probe error
+```
+
+- 同じ走りのスクリプトログには、`[Ghost:OnT00]` と `[Ghost:OnT03]` の台詞が同じ形で並んだ。エラーログには `OnT03` の `[Warning] error-level-probe : probe error` が 1 行出た。バルーンの絵は撮れていないので、台詞が再生されたかの判定は、表の組を全部流すときに行う。
+- `--option readonly` でも `ssp_shiori_log.txt` は書かれ、`ghost.dat` の `shiori.log,1` も効いた。
+- 走りの前後で `C:\wintools\ssp\data\profile` のファイルは変わらなかった。先に動いていた SSP も動いたままだった。
