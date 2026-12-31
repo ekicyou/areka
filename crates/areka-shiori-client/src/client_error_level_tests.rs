@@ -1,4 +1,7 @@
-//! `ErrorLevel` の付いた応答を、値を使う応答とエラー応答に分ける判定の表のテスト。
+//! `ErrorLevel` の付いた応答を、値を使う応答とエラー応答に分ける判定と、その記録のテスト。
+
+use log_capture_kit::CapturedEvent;
+use tracing::Level;
 
 use super::*;
 
@@ -70,9 +73,41 @@ fn get(version: ShioriVersion, resp: &[u8]) -> Result<Option<ValueReply>, Reques
 }
 
 fn notify(version: ShioriVersion, resp: &[u8]) -> Result<(), RequestError> {
-    let negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
     let req = a_request(Method::Notify);
-    read_notify_status(version, &negotiator, &req, resp, false)
+    read_notify_status(version, &mut negotiator, &req, resp, false)
+}
+
+/// `f` の結果と、その間に出た「値を使った」記録を返す。
+fn recorded<T>(f: impl FnOnce() -> T) -> (T, Vec<CapturedEvent>) {
+    let (out, mut events) = log_capture_kit::capture(f);
+    events.retain(|e| e.field_str("event") == Some("shiori_reply_with_error_level"));
+    (out, events)
+}
+
+/// 値を使う 200 の応答を 1 つ流し、出た記録がちょうど 1 行であることを確かめて返す。
+fn kept_record(
+    version: ShioriVersion,
+    negotiator: &mut CharsetNegotiator,
+    method: Method,
+    id: &str,
+    level: &str,
+    description: Option<&str>,
+) -> CapturedEvent {
+    let rest = description.map_or(String::new(), |d| format!("ErrorDescription: {d}\r\n"));
+    let resp = response(version, 200, Some("hi"), Some(level), &rest);
+    let req = ShioriRequest {
+        id,
+        ..a_request(method)
+    };
+    let (ok, mut records) = recorded(|| match method {
+        Method::Get => parse_for(version, negotiator, &req, &resp, false).is_ok(),
+        Method::Notify => read_notify_status(version, negotiator, &req, &resp, false).is_ok(),
+    });
+    let case = format!("{version:?} {method:?} {id} {level:?} {description:?}");
+    assert!(ok, "{case}");
+    assert_eq!(records.len(), 1, "{case}");
+    records.remove(0)
 }
 
 fn assert_status_error(err: RequestError, status: u16, level: Option<&str>, case: &str) {
@@ -111,7 +146,10 @@ fn get_uses_the_value_beside_an_error_level_only_in_the_200_range_except_204() {
                 };
                 for (value, want) in VALUES.into_iter().zip(wants) {
                     let case = format!("{version:?} {status} {value:?} {level:?}");
-                    let got = get(version, &response(version, status, value, level, ""));
+                    let resp = response(version, status, value, level, "");
+                    let (got, records) = recorded(|| get(version, &resp));
+                    let kept = level.is_some() && want != ERR;
+                    assert_eq!(records.len(), usize::from(kept), "{case}");
                     match (got, want) {
                         (Ok(reply), Some(want)) => {
                             assert_eq!(reply.map(|r| r.value).as_deref(), want, "{case}");
@@ -175,7 +213,10 @@ fn notify_accepts_an_error_level_only_where_get_uses_the_value() {
                 };
                 for (value, want) in VALUES.into_iter().zip(wants) {
                     let case = format!("{version:?} {status} {value:?} {level:?}");
-                    let got = notify(version, &response(version, status, value, level, ""));
+                    let resp = response(version, status, value, level, "");
+                    let (got, records) = recorded(|| notify(version, &resp));
+                    let kept = level.is_some() && want == OK;
+                    assert_eq!(records.len(), usize::from(kept), "{case}");
                     assert_eq!(got.is_ok(), want, "{case}: {got:?}");
                     if let Err(err) = got {
                         assert_status_error(err, status, level, &case);
@@ -189,7 +230,122 @@ fn notify_accepts_an_error_level_only_where_get_uses_the_value() {
 #[test]
 fn a_2x_reply_ignores_the_error_level() {
     let resp = b"SHIORI/2.6 200 OK\r\nSentence: hi\r\nErrorLevel: critical\r\n\r\n";
-    let reply = get(ShioriVersion::Shiori2, resp).expect("2.x の 200 は成功");
+    let ((reply, notified), records) = recorded(|| {
+        (
+            get(ShioriVersion::Shiori2, resp),
+            notify(ShioriVersion::Shiori2, resp),
+        )
+    });
+    let reply = reply.expect("2.x の 200 は成功");
     assert_eq!(reply.map(|r| r.value).as_deref(), Some("hi"));
-    assert!(notify(ShioriVersion::Shiori2, resp).is_ok());
+    assert!(notified.is_ok());
+    assert_eq!(records.len(), 0);
+}
+
+#[test]
+fn a_kept_value_leaves_one_warning_with_the_level_and_the_description() {
+    // (`ErrorLevel`, `ErrorDescription`, 記録の `error_level`, 記録の `error_description`)
+    let rows = [
+        ("info", None, r#""info""#, None),
+        ("", Some(""), r#""""#, Some(r#""""#)),
+        (
+            "warning\u{1}critical",
+            Some("a\rb\u{1}c"),
+            r#""warning\u{1}critical""#,
+            Some(r#""a\rb\u{1}c""#),
+        ),
+    ];
+    for version in VERSIONS {
+        for (method, name) in [(Method::Get, "GET"), (Method::Notify, "NOTIFY")] {
+            for (level, description, want_level, want_description) in rows {
+                let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+                let record = kept_record(
+                    version,
+                    &mut negotiator,
+                    method,
+                    "OnBoot",
+                    level,
+                    description,
+                );
+                let case = format!("{version:?} {name} {level:?}");
+                assert_eq!(record.level, Level::WARN, "{case}");
+                assert_eq!(record.target, "areka-shiori-host", "{case}");
+                assert_eq!(
+                    record.message(),
+                    "SHIORI の応答に ErrorLevel が付いている",
+                    "{case}"
+                );
+                assert_eq!(record.field_str("method"), Some(name), "{case}");
+                assert_eq!(record.field_str("id"), Some("OnBoot"), "{case}");
+                assert_eq!(record.field("status"), Some("200"), "{case}");
+                assert_eq!(record.field("error_level"), Some(want_level), "{case}");
+                assert_eq!(
+                    record.field("error_description"),
+                    want_description,
+                    "{case}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_same_content_drops_to_debug_within_one_connection() {
+    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    let steps = [
+        (Method::Get, "OnBoot", "warning", Some("a"), Level::WARN),
+        (Method::Get, "OnBoot", "warning", Some("a"), Level::DEBUG),
+        (Method::Notify, "OnBoot", "warning", Some("a"), Level::DEBUG),
+        (Method::Get, "OnClose", "warning", Some("a"), Level::WARN),
+        (Method::Get, "OnBoot", "critical", Some("a"), Level::WARN),
+        (Method::Get, "OnBoot", "warning", Some("b"), Level::WARN),
+        (Method::Get, "OnBoot", "warning", Some(""), Level::WARN),
+        (Method::Get, "OnBoot", "warning", None, Level::WARN),
+        (Method::Get, "OnBoot", "warning", None, Level::DEBUG),
+    ];
+    for (i, (method, id, level, description, want)) in steps.into_iter().enumerate() {
+        let version = ShioriVersion::Shiori3;
+        let record = kept_record(version, &mut negotiator, method, id, level, description);
+        assert_eq!(record.level, want, "{i} 番目");
+    }
+    let mut reloaded = CharsetNegotiator::new(Charset::UTF_8, false);
+    let version = ShioriVersion::Shiori3;
+    let record = kept_record(
+        version,
+        &mut reloaded,
+        Method::Get,
+        "OnBoot",
+        "warning",
+        Some("a"),
+    );
+    assert_eq!(record.level, Level::WARN);
+}
+
+#[test]
+fn new_content_stays_a_warning_after_64_kinds_are_remembered() {
+    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    // 文字コードの警告の集まりが先に一杯でも、こちらの数には入らない。
+    for i in 0..64 {
+        negotiator.note_request(&format!("OnCharset{i}"), 1);
+    }
+    let mut level_of = |description: &str| {
+        kept_record(
+            ShioriVersion::Shiori3,
+            &mut negotiator,
+            Method::Get,
+            "OnSecondChange",
+            "warning",
+            Some(description),
+        )
+        .level
+    };
+    for i in 0..64 {
+        assert_eq!(level_of(&format!("{i}")), Level::WARN, "{i}");
+    }
+    for _ in 0..3 {
+        assert_eq!(level_of("new"), Level::WARN);
+    }
+    for i in 0..64 {
+        assert_eq!(level_of(&format!("{i}")), Level::DEBUG, "{i}");
+    }
 }

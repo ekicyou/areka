@@ -628,10 +628,10 @@ fn notify3(
     Charset,
     Vec<log_capture_kit::CapturedEvent>,
 ) {
-    let negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
     let req = a_request(Method::Notify, "OnOtherGhostTalk", Charset::UTF_8);
     let (result, events) = log_capture_kit::capture(|| {
-        read_notify_status(ShioriVersion::Shiori3, &negotiator, &req, resp, false)
+        read_notify_status(ShioriVersion::Shiori3, &mut negotiator, &req, resp, false)
     });
     (result, negotiator.current(), events)
 }

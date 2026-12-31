@@ -43,7 +43,7 @@ use std::time::Duration;
 
 use areka_shiori_host_ipc::MsgTag;
 
-use crate::charset::CharsetNegotiator;
+use crate::charset::{CharsetNegotiator, warn_then_debug};
 use crate::error::{RequestError, ShioriError};
 use crate::parent_window::{ParentMessageWindow, SendError};
 use crate::process_host::request_timeout_from_env;
@@ -401,6 +401,7 @@ fn parse_for(
             );
         })?;
     negotiator.note_response(parsed.charset_header.as_deref(), parsed.decode_had_errors);
+    warn_kept_value(negotiator, req, &parsed);
     Ok(parsed)
 }
 
@@ -439,7 +440,7 @@ fn first_line_of(resp: &[u8]) -> std::borrow::Cow<'_, str> {
 /// 警告で 1 行書いて `Ok(())` にする。
 fn read_notify_status(
     version: ShioriVersion,
-    negotiator: &CharsetNegotiator,
+    negotiator: &mut CharsetNegotiator,
     req: &ShioriRequest<'_>,
     resp: &[u8],
     is_resource: bool,
@@ -455,7 +456,10 @@ fn read_notify_status(
                 error_description: parsed.error_description,
             }))
         }
-        Ok(_) => Ok(()),
+        Ok(parsed) => {
+            warn_kept_value(negotiator, req, &parsed);
+            Ok(())
+        }
         Err(ShioriError::Parse) => {
             tracing::warn!(
                 target: "areka-shiori-host",
@@ -503,6 +507,43 @@ fn map_send_error(err: SendError) -> RequestError {
 /// `ErrorLevel` が付いていても値を使う応答か（204 を除く 200 番台で、値の見出しが在る）。
 fn keeps_value(parsed: &ParsedResponse) -> bool {
     (200..300).contains(&parsed.status) && parsed.status != 204 && parsed.value.is_some()
+}
+
+/// `ErrorLevel` が付いていても値を使う応答を 1 行記録する（当たらない応答では何もしない）。
+fn warn_kept_value(
+    negotiator: &mut CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    parsed: &ParsedResponse,
+) {
+    if keeps_value(parsed) {
+        record_error_level(negotiator, req, parsed);
+    }
+}
+
+/// 応答の `ErrorLevel` を 1 行記録する（無ければ何もしない。同じ接続での同じ中身は DEBUG）。
+fn record_error_level(
+    negotiator: &mut CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    parsed: &ParsedResponse,
+) {
+    let Some(level) = parsed.error_level.as_deref() else {
+        return;
+    };
+    let description = parsed.error_description.as_deref();
+    warn_then_debug!(
+        target: "areka-shiori-host",
+        negotiator.first_error_level(req.id, level, description),
+        event = "shiori_reply_with_error_level",
+        method = match req.method {
+            Method::Get => "GET",
+            Method::Notify => "NOTIFY",
+        },
+        id = req.id,
+        status = parsed.status,
+        error_level = ?level,
+        error_description = description.map(tracing::field::debug),
+        "SHIORI の応答に ErrorLevel が付いている"
+    );
 }
 
 /// [`ParsedResponse`] を GET の結果 `Result<Option<String>, RequestError>` へ写す純関数。
