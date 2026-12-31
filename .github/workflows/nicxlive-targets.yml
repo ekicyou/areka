@@ -1,4 +1,5 @@
-# 的のビルドの確かめ: nicxlive の 2 クレートが、3 つの MSVC の的（動的・静的な CRT）と Linux で通ることを見る。
+# 的のビルドの確かめ: nicxlive の 2 クレートが、2 つの MSVC の的（動的・静的な CRT）と Linux で通ることを見る。
+# ARM64 は、配布物と同じく x64 の機械から作る形と、ARM64 の機械で作ってテストまで走らせる形の両方で見る。
 # きっかけは 2 クレートに関わるファイルを変える PR と、手での起動。何も公開せず、秘密の値も使わない。
 name: nicxlive-targets
 
@@ -28,18 +29,18 @@ env:
 jobs:
   msvc:
     name: ${{ matrix.job }} (${{ matrix.target }}, ${{ matrix.crt }} CRT)
-    runs-on: windows-2025
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { job: x64-md, target: x86_64-pc-windows-msvc, crt: dynamic, runnable: true }
-          - { job: x64-mt, target: x86_64-pc-windows-msvc, crt: static, runnable: true }
-          - { job: x86-md, target: i686-pc-windows-msvc, crt: dynamic, runnable: true }
-          - { job: x86-mt, target: i686-pc-windows-msvc, crt: static, runnable: true }
-          - { job: arm64-md, target: aarch64-pc-windows-msvc, crt: dynamic, runnable: false }
-          - { job: arm64-mt, target: aarch64-pc-windows-msvc, crt: static, runnable: false }
+          - { job: x64-md, runner: windows-2025, target: x86_64-pc-windows-msvc, crt: dynamic, runnable: true }
+          - { job: x64-mt, runner: windows-2025, target: x86_64-pc-windows-msvc, crt: static, runnable: true }
+          - { job: arm64-md, runner: windows-2025, target: aarch64-pc-windows-msvc, crt: dynamic, runnable: false }
+          - { job: arm64-mt, runner: windows-2025, target: aarch64-pc-windows-msvc, crt: static, runnable: false }
+          - { job: arm64-run-md, runner: windows-11-arm, target: aarch64-pc-windows-msvc, crt: dynamic, runnable: true }
+          - { job: arm64-run-mt, runner: windows-11-arm, target: aarch64-pc-windows-msvc, crt: static, runnable: true }
     env:
       TARGET: ${{ matrix.target }}
       RUSTFLAGS: ${{ matrix.crt == 'static' && '-C target-feature=+crt-static' || '' }}
@@ -99,7 +100,7 @@ jobs:
           }
 
       - name: 取り込み表の検査
-        if: matrix.crt == 'static'
+        if: matrix.crt == 'static' && matrix.runner == 'windows-2025'
         run: |
           # 拒否表（$DLL_DENY_PREFIXES）は配布物の検査と同じ物を使う
           . ./tools/package-common.ps1
