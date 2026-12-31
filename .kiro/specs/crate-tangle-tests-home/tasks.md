@@ -92,7 +92,7 @@
   - _Dispatch: standard — 埋まっている組み立てを、受け取る形に切り出す_
   - _Requirements: 4.1, 4.3, 4.5, 4.9, 5.8_
 
-- [ ] 5.2 席の並びの確保を数える 2 本を areka-placement へ移す
+- [x] 5.2 席の並びの確保を数える 2 本を areka-placement へ移す
   - 先に、数える確保器を areka-placement の `lib.rs` にテストの条件で据え、`alloc-count-kit` をテストの依存に足し、依存する側の名簿に加える。確保器を据えた形で前からあるテストが通ることを確かめてから、2 本を移す
   - 2 本の見張りの範囲に areka-placement を足す
   - 足した前提の宣言を対応表に書く
