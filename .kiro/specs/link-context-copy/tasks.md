@@ -79,7 +79,7 @@
   - _Dispatch: standard — 2 つの窓の行の引き方をつなぐ_
   - _Requirements: 2.1, 2.2, 2.10, 4.2, 5.1_
 
-- [ ] 4. メニューとクリップボードの部品
+- [x] 4. メニューとクリップボードの部品
 - [x] 4.1 (P) 枠の無い項目と、開き元「リンク」をメニューに足す
   - 計画の動作の表の枠を無くてもよい形にし、渡された順に項目を並べる作り口を足す。枠の種類は増やさない
   - 開き元「リンク」は、バルーンや席が消えても閉じず、持ち主をタスクバーのボタンの窓にし、Win32 へ移るときも案内の項目を足さない
@@ -90,7 +90,7 @@
   - _Dispatch: standard — 決まった形を 3 つのファイルへ通す_
   - _Requirements: 2.4, 2.12, 4.3, 5.1_
 
-- [ ] 4.2 クリップボードへ Unicode の文字を書く
+- [x] 4.2 クリップボードへ Unicode の文字を書く
   - 束縛の一覧に Win32 の関数を足して作り直す。書く順・開けないときの 5 回の試し・メモリの持ち主は設計の Clipboard の節（1.2 の答えを入れたもの）のとおりにする
   - `unsafe` には `// SAFETY:` を付け、`win32.rs` の頭の説明を、`unsafe` が `clipboard.rs` にもあると分かるように直す
   - メニューの机に差し替え口を足し、テストが偽の書き手を入れられるようにする
@@ -159,3 +159,4 @@
 - 3.3: 箱のテストは `shell_box_margin_tests.rs` の `Stage` を公開範囲だけ広げて使い、本物の押下・離しの受け手を通す。3.4 も同じ足場を使える。
 - 3.4: `Left` は areka-input では記録を出さない。設計の `link_menu_ignored`（`reason = "released_elsewhere"`）は 5.2 の振り分けで出す。本体のテストは `press_link_for_test(world)`（`test-support`）で控えを書く。どのリンクとも合わないので、答えは必ず `Left` になる。
 - 4.1: `cargo test -p areka` は約 20 分・5 GB を超えたので、課題ごとの確かめは `--bin areka menu::` に絞り、crate 全体は最終検証で 1 回回す。先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` が要る。`MenuPlan::from_items` は `&` を逃がさない（呼び手の `item_label` が行う）。
+- 4.2: 本番の書き込みの手順（開く・空にする・渡す・閉じる）は、テストでは走らせていない。実機の 6.2 で確かめる。書き手は `MenuDesk::write_clipboard` から取り、テストは `use_write_clipboard_for_test` で替える。

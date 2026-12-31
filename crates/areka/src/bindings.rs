@@ -1,5 +1,6 @@
 windows_core::link!("user32.dll" "system" fn AppendMenuW(hmenu : HMENU, uflags : UINT, uidnewitem : UINT_PTR, lpnewitem : windows_core::PCWSTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ClientToScreen(hwnd : HWND, lppoint : LPPOINT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn CloseClipboard() -> windows_core::BOOL);
 windows_core::link!("ole32.dll" "system" fn CoCreateInstance(rclsid : *const IID, punkouter : *mut core::ffi::c_void, dwclscontext : DWORD, riid : *const IID, ppv : *mut LPVOID) -> windows_core::HRESULT);
 windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, dwcoinit : DWORD) -> windows_core::HRESULT);
 windows_core::link!("ole32.dll" "system" fn CoTaskMemFree(pv : LPVOID));
@@ -14,6 +15,7 @@ windows_core::link!("user32.dll" "system" fn DestroyWindow(hwnd : HWND) -> windo
 windows_core::link!("dwmapi.dll" "system" fn DwmInvalidateIconicBitmaps(hwnd : HWND) -> windows_core::HRESULT);
 windows_core::link!("dwmapi.dll" "system" fn DwmSetIconicThumbnail(hwnd : HWND, hbmp : HBITMAP, dwsitflags : DWORD) -> windows_core::HRESULT);
 windows_core::link!("dwmapi.dll" "system" fn DwmSetWindowAttribute(hwnd : HWND, dwattribute : DWORD, pvattribute : LPCVOID, cbattribute : DWORD) -> windows_core::HRESULT);
+windows_core::link!("user32.dll" "system" fn EmptyClipboard() -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetLastError() -> DWORD);
 windows_core::link!("user32.dll" "system" fn GetMenuItemCount(hmenu : HMENU) -> i32);
 windows_core::link!("user32.dll" "system" fn GetMenuItemID(hmenu : HMENU, npos : i32) -> UINT);
@@ -23,9 +25,15 @@ windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : w
 windows_core::link!("comdlg32.dll" "system" fn GetOpenFileNameW(param0 : LPOPENFILENAMEW) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetSubMenu(hmenu : HMENU, npos : i32) -> HMENU);
 windows_core::link!("user32.dll" "system" fn GetSystemMetricsForDpi(nindex : i32, dpi : UINT) -> i32);
+windows_core::link!("kernel32.dll" "system" fn GlobalAlloc(uflags : UINT, dwbytes : SIZE_T) -> HGLOBAL);
+windows_core::link!("kernel32.dll" "system" fn GlobalFree(hmem : HGLOBAL) -> HGLOBAL);
+windows_core::link!("kernel32.dll" "system" fn GlobalLock(hmem : HGLOBAL) -> LPVOID);
+windows_core::link!("kernel32.dll" "system" fn GlobalUnlock(hmem : HGLOBAL) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name : windows_core::PCWSTR, r#type : UINT, cx : i32, cy : i32, fuload : UINT) -> HANDLE);
+windows_core::link!("user32.dll" "system" fn OpenClipboard(hwndnewowner : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn SetClipboardData(uformat : UINT, hmem : HANDLE) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
 windows_core::link!("user32.dll" "system" fn SetWindowTextW(hwnd : HWND, lpstring : windows_core::PCWSTR) -> windows_core::BOOL);
@@ -142,6 +150,7 @@ pub struct BITMAPINFOHEADER {
 }
 pub const BI_RGB: i32 = 0;
 pub type BYTE = u8;
+pub const CF_UNICODETEXT: i32 = 13;
 pub type CLSCTX = i32;
 pub const CLSCTX_INPROC_SERVER: CLSCTX = 1;
 pub type COINIT = i32;
@@ -165,6 +174,7 @@ pub const FOS_PICKFOLDERS: _FILEOPENDIALOGOPTIONS = 32;
 pub const FileOpenDialog: windows_core::GUID =
     windows_core::GUID::from_u128(0xdc1c5a9c_e88a_4dde_a5a1_60f82a20aef7);
 pub const GENERIC_READ: u32 = 2147483648;
+pub const GMEM_MOVEABLE: i32 = 2;
 pub const GUID_WICPixelFormat32bppRGBA: windows_core::GUID =
     windows_core::GUID::from_u128(0xf5c7ad2d_6a8d_43dd_a7a8_a29935261ae9);
 pub type HANDLE = *mut core::ffi::c_void;
@@ -181,6 +191,7 @@ pub struct HDC__ {
     pub unused: i32,
 }
 pub type HGDIOBJ = *mut core::ffi::c_void;
+pub type HGLOBAL = *mut core::ffi::c_void;
 pub type HINSTANCE = *mut HINSTANCE__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -1361,6 +1372,7 @@ pub struct RGBQUAD {
 }
 pub type SIGDN = i32;
 pub const SIGDN_FILESYSPATH: SIGDN = -2147123200;
+pub type SIZE_T = usize;
 pub const SM_CXICON: i32 = 11;
 pub const SM_CXSMICON: i32 = 49;
 pub const SM_CYICON: i32 = 12;

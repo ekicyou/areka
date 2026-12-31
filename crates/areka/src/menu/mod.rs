@@ -10,6 +10,7 @@
 //!
 //! 配下の module は役割ごとに分かれる: [`layout`]（並びの表）・[`icons`]（固定の項目と見出しの図形）・[`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
+//! [`clipboard`]（クリップボードへの書き込み）・
 //! [`ghost_frame`]（「ゴースト」枠の供給関数）・
 //! [`call_ghost_frame`]（「他のゴーストを呼ぶ」枠の供給関数）・
 //! [`ghost_swap_frame`]（「交代モード」枠の供給関数）・
@@ -27,6 +28,7 @@
 pub(crate) mod balloon_frame;
 pub(crate) mod call_ghost_frame;
 pub(crate) mod captions;
+mod clipboard;
 pub(crate) mod close_all_frame;
 pub(crate) mod describe;
 pub(crate) mod ghost_frame;
@@ -277,6 +279,8 @@ pub(crate) struct MenuDesk {
     fallback_warned: bool,
     /// Win32 の道を起こす関数。本番は [`trigger::spawn_win32`]。
     spawn_win32: SpawnWin32,
+    /// クリップボードへ文字列を書く関数。本番は [`clipboard::write`]。
+    write_clipboard: clipboard::WriteClipboard,
 }
 
 /// Win32 の道を起こす関数の型（テストは OS のメニューを出さずに書き留めるだけの関数を差し込む）。
@@ -292,6 +296,7 @@ impl MenuDesk {
             last_serial: 0,
             fallback_warned: false,
             spawn_win32: trigger::spawn_win32,
+            write_clipboard: clipboard::write,
         }
     }
 }
@@ -422,6 +427,15 @@ pub(crate) fn use_to_screen_for_test(world: &mut World, to_screen: ToScreen) {
 #[cfg(test)]
 pub(crate) fn use_spawn_win32_for_test(world: &mut World, spawn_win32: SpawnWin32) {
     desk(world).spawn_win32 = spawn_win32;
+}
+
+/// クリップボードへ書く関数を差し替える（実際のクリップボードに触れないテスト用）。
+#[cfg(test)]
+pub(crate) fn use_write_clipboard_for_test(
+    world: &mut World,
+    write_clipboard: clipboard::WriteClipboard,
+) {
+    desk(world).write_clipboard = write_clipboard;
 }
 
 /// 画面座標への写しを差し替えて結線し、最初の席へ移す（実窓の無いテスト用）。
