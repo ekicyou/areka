@@ -176,3 +176,7 @@ mod tests;
 #[cfg(test)]
 #[path = "package_stop_tests.rs"]
 mod stop_tests;
+
+#[cfg(test)]
+#[path = "package_event_tests.rs"]
+mod event_tests;

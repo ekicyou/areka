@@ -25,7 +25,7 @@ use areka_session::alert::YesNo;
 /// 起動中のゴーストのフォルダ名。
 pub(in crate::install) const RUNNING: &str = "running";
 /// 起動中のゴーストの `sakura.name`。
-pub(super) const RUNNING_SAKURA: &str = "さくら";
+pub(in crate::install) const RUNNING_SAKURA: &str = "さくら";
 /// 起動中のゴーストの `install.accept` の 2 番目の名前。
 pub(super) const RUNNING_ALIAS: &str = "kinoko";
 
@@ -80,6 +80,8 @@ pub(in crate::install) struct FakePorts {
     /// 在れば `install_elsewhere` が入れずに確定の段の I/O の失敗を返す（生き残りはこの列）。
     pub elsewhere_error: Option<Vec<SurvivingTree>>,
     pub overwrite: OverwriteScript,
+    /// 在れば、起動中のゴーストを入れた後の素性の `sakura.name`。
+    pub sakura_after_overwrite: Option<&'static str>,
     /// `exit_started` の答え。
     pub exit_started: bool,
     pub calls: Vec<Call>,
@@ -117,6 +119,7 @@ impl FakePorts {
             elsewhere_closed: false,
             elsewhere_error: None,
             overwrite: OverwriteScript::Run,
+            sakura_after_overwrite: None,
             exit_started: false,
             calls: Vec::new(),
         }
@@ -222,7 +225,12 @@ impl InstallPorts for FakePorts {
         self.calls.push(Call::Overwrite(target_ghost.clone()));
         match self.overwrite {
             OverwriteScript::Run => {
-                Overwritten::Ran(self.install(&archive, target_ghost.as_deref()))
+                let result = self.install(&archive, target_ghost.as_deref());
+                if let (Some(sakura), Some(facts)) = (self.sakura_after_overwrite, &mut self.facts)
+                {
+                    facts.sakura_name = Some(sakura.to_owned());
+                }
+                Overwritten::Ran(result)
             }
             OverwriteScript::NotRunning => Overwritten::NotRunning(archive),
             OverwriteScript::Closed => Overwritten::Closed,

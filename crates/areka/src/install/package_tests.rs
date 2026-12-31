@@ -65,6 +65,7 @@ fn a_ghost_and_a_balloon_go_in_as_one_install() {
             ]),
         ]
     );
+    assert_eq!(ports.raised()[2].1, ["package", PACKAGE_NAME, "newbie"]);
     assert!(ghost.join("ghost/master/descript.txt").is_file());
     assert!(balloon.join("descript.txt").is_file());
 
@@ -202,6 +203,11 @@ fn a_folder_without_install_txt_is_warned_but_not_counted_as_missed() {
     let (end, events) = run_package(&mut ports, nar);
 
     assert_eq!(end.completion(), Completion::All);
+    assert_eq!(
+        ports.raised_ids(),
+        ["OnInstallBegin", "OnInstallCompleteEx", "OnInstallComplete"]
+    );
+    assert!(ports.under_root("ghost/newbie").is_dir());
     assert_eq!(
         notices(&ports),
         [format!(
