@@ -6,12 +6,12 @@ use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, GhostSeatNames, SeatMapForTest, forget_seat, put_in_seat_map,
 };
 use areka_runtime::hit_region::HitRegion;
-use areka_runtime::session_hooks::{NO_BODY, SessionHooks};
 use log_capture_kit::capture;
 
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::boot_resolve_tests::events_named;
+use areka_interface::exit::{ExitOrigin, FirstExit};
+use areka_interface::seat_closing::seat_leaving;
 
 fn no_hit(scope: u32, _x: i64, _y: i64) -> HitRegion {
     HitRegion {
@@ -267,21 +267,15 @@ fn an_unwired_seat_is_not_counted_as_closing() {
     );
 }
 
-/// 入力の層が引く口は、1 体の終了では閉じた席だけ、全体の終了とアプリの終わりではどの席も真。
+/// 入力の層が読む席の終わりは、1 体の終了では閉じた席だけ、全体の終了とアプリの終わりではどの席も真。
 #[test]
-fn the_seat_leaving_hook_is_true_for_each_of_the_three_endings() {
+fn seat_leaving_is_true_for_each_of_the_three_endings() {
     let leaving = |end: fn(&mut World, GhostSeatId)| {
         let mut world = World::new();
-        crate::hooks::install(&mut world);
         let (a, _a_rx) = seat(&mut world, "a");
         let (b, _b_rx) = seat(&mut world, "b");
         end(&mut world, a);
-        let hook = world.resource::<SessionHooks>().seat_leaving;
-        assert!(
-            !(NO_BODY.seat_leaving)(&world, a),
-            "本体の無い World の答え"
-        );
-        (hook(&world, a), hook(&world, b))
+        (seat_leaving(&world, a), seat_leaving(&world, b))
     };
     assert_eq!(
         [

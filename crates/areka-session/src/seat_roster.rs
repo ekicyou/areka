@@ -390,7 +390,7 @@ pub fn try_update(
     change: impl FnOnce(&mut SeatRoster, &Path) -> Result<(), PersistFailure>,
 ) -> Result<(), PersistFailure> {
     let Some((dir, argv_session)) = world
-        .get_resource::<crate::boot_config::BootContext>()
+        .get_resource::<areka_interface::boot_context::BootContext>()
         .map(|ctx| (ctx.app_profile_dir.clone(), ctx.argv_session))
     else {
         tracing::debug!(

@@ -55,13 +55,12 @@ fn gpu_frame_world() -> (
     areka_placement::spawn::GhostWindows,
 ) {
     let (mut world, gw) = dpi_world();
-    areka_session::hooks::install(&mut world);
     let gpu = gpu_on(&mut world);
     world.put_first_seat_map(BalloonHover::default());
     (gpu, world, gw)
 }
 
-/// 実 emo2 資産で結線資源を組む（本番 `wire_runtime` 手順 6 と同じ構築点）。
+/// 実 emo2 資産で結線資源を組む（本番の `PreparedRuntime::finish` と同じ構築点）。
 fn boot_wiring(
     rx: areka_actor::RetainedReceiver<PresentCommand>,
     lifecycle_rx: Receiver<TalkLifecycleSignal>,
@@ -546,7 +545,7 @@ fn new_ghost_holdings_start_with_a_fresh_ledger_after_a_switch() {
     );
     drop(old_wiring);
 
-    let _ = areka_session::app_exit::close_windows_for_restart(
+    let _ = areka_runtime::app_exit::close_windows_for_restart(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );

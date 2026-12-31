@@ -1,16 +1,16 @@
 //! 交代モードの入り切りの記憶の読み書き（App の範囲の 1 つの鍵）。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, save_scope};
 use bevy_ecs::world::World;
 
-use super::{GhostSwap, lock};
-use crate::boot_config::BootContext;
 use crate::boot_resolve::{app_roots, read_last};
-use crate::ghost_session::GhostSeats;
 use crate::ghost_session::ghost_seats::app_scope_writer_seat;
+use areka_interface::boot_context::BootContext;
+use areka_interface::swap_board::{SwapBoard, lock};
 
 /// 入の値（切は空文字）。
 const ON: &str = "on";
@@ -41,7 +41,7 @@ pub fn set_remembered(world: &mut World, on: bool) {
     if !on {
         return;
     }
-    let Some(swap) = world.get_resource::<GhostSwap>() else {
+    let Some(swap) = world.get_resource::<SwapBoard>() else {
         tracing::warn!(
             event = "ghost_swap_memory_unused",
             reason = "not_installed",
@@ -49,7 +49,7 @@ pub fn set_remembered(world: &mut World, on: bool) {
         );
         return;
     };
-    lock(&swap.board).enter_remembered();
+    lock(&swap.0).enter_remembered();
     tracing::info!(
         event = "ghost_swap_remembered",
         "[ghost_swap] 覚えていた交代モードで始める"
@@ -62,9 +62,7 @@ pub fn set_remembered(world: &mut World, on: bool) {
 pub(super) fn remember(world: &mut World, on: bool) {
     let value = if on { ON } else { "" };
     let entries = vec![(PersistKey::GhostSwapMode, value.to_owned())];
-    let runtime = app_scope_writer_seat(world)
-        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
-        .and_then(|session| session.runtime());
+    let runtime = app_scope_writer_seat(world).and_then(|seat| seat_ghost(world, seat)?.runtime());
     if let Some(runtime) = runtime {
         runtime
             .sylphya_publisher()

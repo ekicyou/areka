@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
+use areka_interface::seat_ghost::{seat_kanade, seat_seriko};
 use areka_kanade::{BalloonBinding, ExecutionStateUpdate, KanadeMsg};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_seriko::StageNote;
@@ -28,7 +29,6 @@ use dola::cue::ActorKey;
 use tracing::{debug, error, warn};
 
 use super::{RuntimeWiring, resolve_frame_now};
-use crate::session_hooks::SessionHooks;
 use crate::target_map::balloon_target;
 
 /// 最後に kanade へ送った組と、番号が取れない scope の警告済み集合と、最後に取れた番号
@@ -205,7 +205,7 @@ fn send_stages(
         );
         return;
     };
-    let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
+    let sink = seat_seriko(world, seat);
     report_stage_observed(
         ledger,
         observed,
@@ -251,7 +251,7 @@ fn report_stage_observed(
     }
 }
 
-/// 照会の配線: 表示層 2 本と文字の層の `shown_boxes` を引き、置き場のゴーストの kanade（本体の口）へ送る。
+/// 照会の配線: 表示層 2 本と文字の層の `shown_boxes` を引き、置き場のゴーストの kanade へ送る。
 ///
 /// `scopes` は装着済みバルーンの scope 昇順（[`run_status_report_phase`] が作る）。
 pub fn report_balloons(
@@ -318,7 +318,7 @@ fn report_observed(
         ledger.bindings = bindings;
         return;
     }
-    let Some(kanade) = (SessionHooks::of(world).kanade)(world, seat) else {
+    let Some(kanade) = seat_kanade(world, seat) else {
         // 切替の最中など。台帳を保ち、ゴーストが据わった最初のフレームで送る。
         debug!(
             event = "balloon_status_no_ghost",

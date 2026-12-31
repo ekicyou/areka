@@ -3,6 +3,7 @@
 //! 1. 起こしたゴーストの知らせは、そのゴーストの席の受信端へ届く（起動ごとに channel を作る）。
 //! 2. 席を降ろすとき、受信端に残った知らせは `seat`・`ghost`・件数・種類つきの 1 行で記録して捨てる。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -11,11 +12,11 @@ use areka_runtime::spine::{Progress, wait_recv};
 use bevy_ecs::world::World;
 use log_capture_kit::{LineFormat, capture_lines};
 
-use crate::boot_config::{ConfigInputs, CurrentGhost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_seats_test_support::session_for_test;
 use crate::ghost_session::{GhostSeatOrigin, GhostSession, seat_session, unseat};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
 
 fn current(dir: &std::path::Path) -> CurrentGhost {
     CurrentGhost {
@@ -66,7 +67,7 @@ fn unseating_logs_and_discards_the_notices_left_in_the_seat() {
     let dir = PathBuf::from(r"C:\ghosts\a");
     let (tx, rx) = mpsc::channel();
     let mut session = GhostSession::for_test(None, dir.clone());
-    session.replace_notices_for_test(rx);
+    session.seated.replace_notices_for_test(rx);
     let seat = seat_session(&mut world, session, current(&dir), GhostSeatOrigin::Startup);
     tx.send(KanadeNotice::Steady).unwrap();
     tx.send(KanadeNotice::ChangeCancelled {
@@ -92,7 +93,7 @@ fn unseating_logs_and_discards_the_notices_left_in_the_seat() {
     );
     let down = down.expect("降ろした席のゴーストが返る");
     assert!(
-        down.notices().try_recv().is_err(),
+        down.seated.notices().try_recv().is_err(),
         "残った知らせは汲んで捨てた"
     );
 }
@@ -168,11 +169,7 @@ fn rebuilding_b_drains_only_b_notices() {
 }
 
 fn shut_down(rig: &mut SwitchRig, seat: areka_placement::seat::GhostSeatId) -> bool {
-    let Some(session) = rig
-        .world
-        .non_send_mut::<crate::ghost_session::GhostSeats>()
-        .take(seat)
-    else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();

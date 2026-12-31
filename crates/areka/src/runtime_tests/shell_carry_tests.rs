@@ -77,7 +77,6 @@ fn replay_shows_the_decided_surfaces_and_binds_through_seriko() {
         out,
     );
     let mut world = World::new();
-    areka_session::hooks::install(&mut world);
     seat_for_test(
         &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/A")).with_seriko_sink(sink),

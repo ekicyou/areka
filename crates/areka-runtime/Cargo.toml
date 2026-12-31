@@ -11,9 +11,11 @@ repository.workspace = true
 
 [features]
 # 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける（spec: runtime-crate-split 要件 3.1／3.2）。
-test-support = ["dep:areka-shiori-client", "dep:crash-report-kit", "dep:areka-user-data", "areka-placement/test-support", "dola/test-support"]
+test-support = ["dep:areka-shiori-client", "dep:crash-report-kit", "dep:areka-user-data", "areka-interface/test-support", "areka-placement/test-support", "dola/test-support"]
 
 [dependencies]
+# 層の間で受け渡す型（状態・印・知らせ・受け口の列）。
+areka-interface = { path = "../areka-interface" }
 wintf = { path = "../wintf" }
 dola = { path = "../dola" }
 # 窓配置（spec: runtime-crate-split 要件 1.5）。runtime は配置の上に乗り、本体（areka）には依存しない。
@@ -42,6 +44,8 @@ tracing = { workspace = true }
 windows-core = { workspace = true }
 
 [dev-dependencies]
+# テストが席のゴーストと盤を組む（本番の表の同じ依存に機能を足すだけ）。
+areka-interface = { path = "../areka-interface", features = ["test-support"] }
 # テストの支えが記憶の根を組む（test-support の任意の依存と同じ crate）。
 areka-user-data = { path = "../areka-user-data" }
 wintf = { path = "../wintf", features = ["test-support"] }

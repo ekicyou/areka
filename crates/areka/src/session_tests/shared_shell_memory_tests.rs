@@ -4,17 +4,21 @@
 //! 偽物にする。確かめること: 値はゴーストの側に入って残り、シェルのフォルダの木には何も足されないこと・
 //! ゴーストの中のシェルやほかのゴーストの値と混ざらないこと・識別子が変わっても前の置き場が残ること。
 
+use areka_interface::seat_ghost::seat_ghost;
+use areka_session::ghost_session::ghost_seats::{
+    store_session_for_test, take_seat_session_for_test,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::RaiseOutcome;
 use areka_nar::NarArchive;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
-use areka_runtime::session_hooks::SessionHooks;
+use areka_runtime::frame::set_shell_dir;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
-use areka_session::ghost_session::{GhostSeatOrigin, GhostSeats};
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{
@@ -116,8 +120,7 @@ fn install_dress(rig: &SwitchRig, id: &str) -> PathBuf {
 }
 
 fn set_shell(rig: &mut SwitchRig, dir: &Path) {
-    let hooks = *rig.world.resource::<SessionHooks>();
-    assert!((hooks.set_shell_dir)(
+    assert!(set_shell_dir(
         &mut rig.world,
         GhostSeatId::FIRST,
         dir.to_path_buf()
@@ -125,8 +128,9 @@ fn set_shell(rig: &mut SwitchRig, dir: &Path) {
 }
 
 fn kvs(rig: &SwitchRig, seat: GhostSeatId) -> areka_sylphya::Kvs {
-    let seats = rig.world.non_send::<GhostSeats>();
-    let runtime = seats.get(seat).and_then(|s| s.runtime()).expect("実行系");
+    let runtime = seat_ghost(&rig.world, seat)
+        .and_then(|s| s.runtime())
+        .expect("実行系");
     runtime.sylphya_reader().kvs(AskerId::new("test"))
 }
 
@@ -258,9 +262,8 @@ fn two_ghosts_wearing_one_top_shell_do_not_mix_their_values() {
     }
 
     assert!(rig.shutdown());
-    let mut seats = rig.world.non_send_mut::<GhostSeats>();
-    let session = seats.take(b).expect("B のゴースト");
-    seats.put(a, session);
+    let session = take_seat_session_for_test(&mut rig.world, b).expect("B のゴースト");
+    store_session_for_test(&mut rig.world, a, session);
     assert!(rig.shutdown());
     assert_eq!(changed(&before, &tree(&dress)), NOTHING);
 }

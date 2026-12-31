@@ -17,13 +17,13 @@ use super::ghost_session_switch_tests::{
 use crate::menu::{Frame, MenuWiring};
 use crate::sample_test_support::acquire_emo2;
 use areka_input::user_break::UserBreakWiring;
+use areka_interface::seat_current::BalloonDecision;
+use areka_interface::seat_current::ConfigInputs;
+use areka_interface::seat_current::GhostDecision;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_placement::spawn::GhostWindowMarker;
+use areka_runtime::app_exit;
 use areka_runtime::spine::{Progress, ScriptedShioriHandle, run_bounded_watching, wait_until};
-use areka_session::app_exit;
-use areka_session::boot_config::ConfigInputs;
-use areka_session::boot_resolve::BalloonDecision;
-use areka_session::boot_resolve::GhostDecision;
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
 use areka_session::ghost_session::*;
 use areka_session::readme::ReadmeWiring;
 use bevy_ecs::schedule::Schedules;
@@ -429,6 +429,7 @@ pub(super) fn boot_round(
     };
     let (inputs, handle) = scripted_inputs(sample);
     let session = boot_ghost(world, inputs, &descript, &ghost, &balloon);
+    areka_runtime::layer_notice_drain::drain_layer_notices(world);
     (session, handle)
 }
 
@@ -467,12 +468,8 @@ fn boots_twice_in_one_process_without_double_registration() {
         seat: areka_placement::seat::GhostSeatId::FIRST,
     });
 
-    register_systems(&mut world, crate::BODY_SYSTEMS);
-    // 本体の口は最初の巡より前に据わる（据え忘れは本番で `session_hooks_missing` の縮退になる）。
-    assert!(
-        world.contains_resource::<areka_runtime::session_hooks::SessionHooks>(),
-        "register_systems が本体の口を据えていない"
-    );
+    register_systems(&mut world);
+    crate::body_register::register_body(&mut world);
     let lens_before = systems_lens(&world);
 
     // ── 1 周目 ──
@@ -516,7 +513,7 @@ fn boots_twice_in_one_process_without_double_registration() {
     let frames = world
         .first_seat_map::<MenuWiring>()
         .map(|w| w.registry.registered_frames());
-    let kanade_stop_live = notice_rx_live(&session2);
+    let kanade_stop_live = notice_rx_live(&session2.seated);
     let user_break_live = world
         .first_seat_map_mut::<UserBreakWiring>()
         .is_some_and(|w| w.flag_source_connected());

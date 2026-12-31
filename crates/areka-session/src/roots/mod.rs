@@ -8,6 +8,8 @@ pub mod report;
 mod resolve;
 pub mod user_root;
 
+#[cfg(any(test, feature = "test-support"))]
+use areka_interface::boot_context::RootsOrigin;
 pub use resolve::*;
 
 use std::ffi::OsString;

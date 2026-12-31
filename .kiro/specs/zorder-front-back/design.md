@@ -174,7 +174,7 @@ crates/
 | `areka-placement/src/lib.rs`（662）・`seat_windows.rs`（261） | 搬送の欄の型と、モジュールの宣言 |
 | `areka-placement/src/test_support.rs` | テスト用の `shell_value`・`seed_shell_sticky` |
 | `areka-session/src/ghost_session.rs`（763） | `StartupDescriptValues::zorder_raw` の型と、渡す 2 行（287・674 行目） |
-| `areka-runtime/src/lib.rs`（787） | `wire_runtime` の引数 `zorder_descript` の型 |
+| `areka-runtime/src/lib.rs`（787） | `prepare_runtime` の引数 `zorder_descript` の型 |
 | `areka-runtime/src/zorder_apply.rs`（土台の後 約 270） | `ZOrderSpec` を `apply_tag` へ渡す。記録の本文に前後の形の欄を足す（+80 行） |
 | `areka-runtime/src/frame/zorder_descript.rs`（126） | 値と出所を受ける。前後の形を渡し、記録する（+40 行） |
 | `areka-runtime/src/frame/zorder_drain.rs`（372・土台の後は減る） | `compose_plan` が設定の種類で組み方を選ぶ |
@@ -189,7 +189,7 @@ crates/
 - **`refused_scopes` を読む物**: `zorder_group_ledger_rebase_tests.rs` の 4 か所を `refused` に替える。
 - **`seed_sticky_descript` を呼ぶ物**: 29 ファイルの約 50 か所。`Some("0,1")` をそのまま渡せる `test_support::seed_shell_sticky` に名前だけを替える。
 - **値の型が変わる物**: `placement_prepare_tests.rs:612-667`、`persist_osuwari_tests.rs:580`、`frame_display_scaling_boot_test_support.rs:349`。`zorder_raw: None` と書いた所（`areka`・`areka-session` の 8 ファイル）は変わらない。
-- **字面を探す物**: `areka/src/runtime_tests/zorder_wiring_tests.rs:101` の `zorder_raw.as_deref()` と、`areka-runtime/src/zorder_wiring_tests.rs:321` の `zorder_descript: Option<&str>,`。
+- **字面を探す物**: `areka/src/runtime_tests/zorder_wiring_tests.rs:96` の `zorder_raw.as_deref()` と、`areka-runtime/src/zorder_wiring_tests.rs:321` の `zorder_descript: Option<&str>`。
 - **`as_deref()` で値を比べる物**: `config.rs:694-695` の `seam_fields_raw_transcription`。
 - **descript を当てる関数を直に呼ぶ物**: `areka-runtime/src/frame/zorder_drain_written_order_tests.rs`。
 - **ファイルの名簿**: `areka-placement/src/spawn_zorder_pair_deferred_tests.rs:76-81` に `src/zorder_front_back.rs` を足す。`areka-runtime` の側は本番ファイルが増えないので変わらない。
@@ -646,7 +646,7 @@ fn shell_or_ghost(
 - 欄の名前は変えない。型が変わるので、出所を落とした渡し方はコンパイルが通らない。
 - `config.rs:157, 159` の `// ukadoc:` の 2 行は、値を採る式の隣に残す。調査台帳 `assets.toml` の 2 つの項の、ただ 1 つの証拠である。消すと整合の検査が赤になる。
 - 値の無い行 `seriko.zorder,` も、キーは空の値で残る（`areka-parsers/src/kv/parse.rs`）。空の値は `UnparsableToken` として断られ、記録に残る（要件 7.3）。
-- 同じ型で運ぶ欄は、`PreparedPlacement` の 2 つ、`StartupDescriptValues::zorder_raw`、`SeatWindowsSeed::sticky_window_raw`（`Option<&DescriptValue>`）、`wire_runtime` の `zorder_descript`（同）である。
+- 同じ型で運ぶ欄は、`PreparedPlacement` の 2 つ、`StartupDescriptValues::zorder_raw`、`SeatWindowsSeed::sticky_window_raw`（`Option<&DescriptValue>`）、`prepare_runtime` の `zorder_descript`（同）である。
 - シェルの切り替えは、同じ関数を `areka-runtime/src/frame/switch.rs:750-754` で通る。ゴーストの descript.txt もその時に読み直される。読めなければ切り替えそのものが失敗し、前のシェルと前の設定のまま続く（`areka-parsers/src/package/resolve_shell.rs` の `read_ghost_descript`・`areka-runtime/src/switch_assets.rs:255`）。このとき error の記録 `skin_switch_failed`（`stage=build`）が残る（`areka-runtime/src/frame/switch.rs:219`）。同じファイルを続けて 2 回読むので、2 回目だけが失敗したときは、空の表で続き（`areka-placement/src/source.rs:149-150`）、ゴーストの側の指定は無いものになる。どちらも今の動きで、本 spec は変えない。
 
 #### StickyGroupLedger の拡張

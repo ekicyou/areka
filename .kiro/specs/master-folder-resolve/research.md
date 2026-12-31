@@ -99,6 +99,10 @@
 
 ### 4.1 1 回だけ解いて持ち回るか、使うたびに解くか
 
+> 今の形: `hooks.rs` は無い。シェルの切り替えの置き場は `areka-runtime/src/frame/switch.rs` の `set_shell_dir` が `shell_memory::layer_root` で決める。
+
+> 今の形: `ConfigInputs`・`BalloonRoute` は `areka-interface/src/seat_current.rs`、`BootContext` は `boot_context.rs`。
+
 今は、起動の 1 回で少なくとも次の場面が別々に master を組む: 目録 → 記憶の先読み → 書けるかの確かめ → 配置の準備 → 位置の記憶 → 資産 → 実行系の起動。動き始めた後は、実行系の `mount().shiori.dir` が最初の値を持ち続けるが、2.1 の「席」の箇所はそれを使わずに組み直す。
 
 使うたびに解くと、動いている間に `master\descript.txt` が増えたとき、次の食い違いが起きる。
@@ -209,6 +213,8 @@
 
 ### 案 C: 解く関数は 1 つにし、動いている席だけは起動のときの値を使う
 
+> 今の形: `hooks.rs` は無い。シェルの切り替えの置き場は `areka-runtime/src/frame/switch.rs` の `set_shell_dir` が `shell_memory::layer_root` で決める。
+
 1. `areka-parsers` に純粋な選び・有無の確かめ・`shiori_dir` の置き換えを作る。
 2. `MountModel` に入れ物を足し、上がる 2 か所をやめる。
 3. 目録と起動の前の段は、解く関数を呼ぶ。
@@ -288,6 +294,8 @@
 
 ### 11.1 新しく分かったこと
 
+> 今の形: `ConfigInputs`・`BalloonRoute` は `areka-interface/src/seat_current.rs`、`BootContext` は `boot_context.rs`。
+
 | 事柄 | 分かったこと | 設計への影響 |
 |---|---|---|
 | `ConfigInputs` を組む本番の箇所 | 3 か所だけ（`boot_config.rs:377`・`ghost_switch_boot.rs:412`・`ghost_seat_extra.rs:86`）。起動の 3 つの入口と 1 対 1 で、倒れ先の再試行は組み直さない | 選ぶ所と記録する所をここにできる。§4.4 の候補 1〜3 より前の段なので、窓やバルーンの準備の失敗でも記録が残る |
@@ -306,7 +314,7 @@
 | 1 | 返す値に選んだ理由を含める。読んだ結果から状態を決める部分だけを純粋にする | D1・GhostHome |
 | 2 | `NotFound`・`NotADirectory` が「無い」、ほかは「あるのに読めない」。`master` がファイルならフォルダが無いのと同じ | D2 |
 | 3 | 条件は `type,ghost`（討議で決定）と、内側のフォルダの見分け。選ぶ型に置くので `--offline-dump` にも効く | D5 |
-| 4 | `GhostSession.home`。実行系の無い席でも値がある | D6 |
+| 4 | `SeatGhost.home`。実行系の無い席でも値がある | D6 |
 | 5 | 渡す。`ConfigInputs.home` が起動の前の段と実行系の起動の両方へ行く | 起動 1 回の流れ |
 | 6 | 引数の型を `&GhostHome` に替える | 案 C から変えた点 |
 | 7 | `ShioriMount.ghost_root` に持たせる。`real_connect` の引数は変えない | D8 |

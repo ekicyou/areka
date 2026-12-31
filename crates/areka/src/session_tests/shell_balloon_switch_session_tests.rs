@@ -3,10 +3,11 @@
 //! 偽の SHIORI を持つゴースト A（`ghost_switch_test_support` の土台）を本番と同じ入口
 //! （[`areka_session::ghost_session::boot_ghost`]）で起こし、同じ World の上でセッションの持ち物と降ろし方を判定する。
 
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::path::PathBuf;
 
 use super::shell_balloon_switch_tests::absolute;
@@ -17,7 +18,7 @@ use areka_runtime::spine::RecordedCall;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, copy_tree, standard_script};
 use areka_session::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 
 /// 入口の受理の記録 `skin_switch_requested` の（kind・to・origin）の列。
@@ -43,10 +44,11 @@ fn session_holding_seriko_sink_shuts_down_within_bound() {
         FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
     )]);
     rig.boot("A");
-    let held = session_for_test(&rig.world).map(|session| session.seriko_sink().is_some());
+    let held = ghost_for_test(&rig.world).map(|session| session.seriko().is_some());
     let shutdown_ok = rig.shutdown();
     let for_test_held = GhostSession::for_test(None, PathBuf::from("for_test"))
-        .seriko_sink()
+        .ghost
+        .seriko()
         .is_some();
 
     assert_eq!(
@@ -169,7 +171,7 @@ fn worn_shared_shell_is_not_confused_with_a_same_named_ghost_shell() {
     rig.boot("A");
     spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
     let steady = rig.wait_steady();
-    let mounted = session_for_test(&rig.world)
+    let mounted = ghost_for_test(&rig.world)
         .and_then(|s| s.current_shell_dir())
         .map(std::path::Path::to_path_buf);
     let marks = |rig: &areka_session::ghost_switch_test_support::SwitchRig| -> Vec<String> {

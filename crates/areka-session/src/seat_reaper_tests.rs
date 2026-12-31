@@ -183,7 +183,7 @@ fn real_sessions_go_down_on_the_background_thread() {
 
     let mut reaper = SeatReaper::default();
     for down in take_seats_for_exit(&mut rig.world) {
-        let ghost = seat_names(&down.session).name;
+        let ghost = seat_names(&down.session.ghost).name;
         reaper.reap(
             down.seat,
             ghost,

@@ -4,9 +4,9 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_kanade::{KanadeMsg, KanadeNotice, ShioriMethod, WaitBudget};
 use areka_placement::seat::GhostSeatIndex;
-use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_sylphya::persist::withhold::WithholdGuard;
 use areka_sylphya::store::fs_backend;

@@ -9,7 +9,7 @@ use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use wintf::ecs::world::WakingSender;
 
-use crate::install::desk::{InstallDesk, desk_world, drain};
+use crate::install::desk::{InstallDesk, desk_world, drain, with_desk};
 use crate::install::worker::DeskAsk;
 use crate::install::{InstallOrder, InstallOrigin, submit};
 use crate::session_tests::events_named;
@@ -69,11 +69,11 @@ fn order(seat: Option<GhostSeatId>) -> InstallOrder {
 fn desk_with_worker() -> (World, Receiver<InstallOrder>, WakingSender<DeskAsk>) {
     let mut world = desk_world();
     let (worker, orders) = mpsc::channel();
-    let asks = {
-        let mut desk = world.non_send_mut::<InstallDesk>();
+    let asks = with_desk(&mut world, |desk| {
         desk.worker = Some(worker);
         desk.asks_tx.clone()
-    };
+    })
+    .expect("窓口は据えてある");
     (world, orders, asks)
 }
 
@@ -146,7 +146,7 @@ fn closing_one_seat_drops_its_install_work_and_records_it_under_the_unseated_sea
 #[test]
 fn forgetting_the_last_seat_drops_orderless_work_with_a_record() {
     let (mut world, _orders, asks) = desk_with_worker();
-    world.non_send_mut::<InstallDesk>().busy = true;
+    with_desk(&mut world, |desk| desk.busy = true);
     let held = ask_raise(&asks, false);
     drain(&mut world);
     submit(&mut world, order(None));

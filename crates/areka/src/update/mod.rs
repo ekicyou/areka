@@ -3,18 +3,22 @@
 //! メニューと台本の受け口は、対象を解く前の要求 [`RawUpdateRequest`] を窓口へ運び、窓口が解いた
 //! 依頼 [`UpdateOrder`] を手続きへ渡す。取得・照合・確定は `areka-update` のエンジンに任せる。
 
+use areka_interface::cue_sinks::ScriptCueSinks;
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
+use areka_input::input_slot::InputSlot;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
-use wintf::ecs::pointer::dispatch_pointer_events;
 
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
-use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{self, WorkGate};
-use areka_session::ghost_session::{GhostSeats, seat_current};
+use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::switch_in_flight;
 
 pub(crate) mod desk;
@@ -204,7 +208,7 @@ fn judge(
                 reason = reason.as_ref_str(),
                 "[update] ゴーストの答えを待っているので、要求を預かります"
             );
-            world.non_send_mut::<desk::UpdateDesk>().held = Some((seat, raw, reason));
+            desk::with_desk(world, |desk| desk.held = Some((seat, raw, reason)));
             return SubmitVerdict::Held;
         }
         (desk::Stage::Idle, _) => {}
@@ -212,14 +216,14 @@ fn judge(
     if switch_in_flight(world, seat).is_some() {
         return SubmitVerdict::NotSteady;
     }
-    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
-    let (Some(ctx), Some(session)) = (world.get_resource::<BootContext>(), session) else {
+    let (Some(ctx), Some(ghost)) = (world.get_resource::<BootContext>(), seat_ghost(world, seat))
+    else {
         return SubmitVerdict::NoContext;
     };
-    let Some(kanade) = session.kanade().cloned() else {
+    let Some(kanade) = ghost.kanade().cloned() else {
         return SubmitVerdict::NoContext;
     };
-    let ghost_dir = session.ghost_dir().to_path_buf();
+    let ghost_dir = ghost.ghost_dir().to_path_buf();
     let ghost_folder = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
     let roots = ctx.roots.clone();
     let targets = desk::resolve_targets(world, seat, &raw);
@@ -248,19 +252,46 @@ fn judge(
     desk::hand_over(world, job)
 }
 
-/// 窓口を据え、取り出しの系を Input の段（`dispatch_pointer_events` の後＝投げ込みの捌きの後）へ
-/// 登録し、門 `update` を片付けの関数と一緒に終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・
-/// 呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを起こし直しても作り直さない。
+/// 窓口を据え、取り出しの系を Input の段（[`InputSlot::BeforeChoiceDrain`]＝投げ込みの捌きの後）へ
+/// 登録し、門 `update` を終了の待ちへ登記し、席の消し方と知らせの受け手を登録する（プロセスに 1 回・
+/// 呼び手は `register_body`）。窓口はゴーストを起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
-    world.insert_non_send(desk::UpdateDesk::new(gate.clone()));
+    desk::insert_desk(world, desk::UpdateDesk::new(gate.clone()));
+    let sink = update_cue::UpdateCueSink::new(crate::seat_cues::open(world));
     world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, desk::drain.after(dispatch_pointer_events));
-    exit_wait::register_gate(world, "update", gate, desk::discard_for_exit);
+        .get_resource_or_init::<ScriptCueSinks>()
+        .register(Box::new(sink));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        desk::drain
+            .in_set(InputSlot::BeforeChoiceDrain)
+            .after(crate::mcp::drain),
+    );
+    exit_wait::register_gate(world, "update", gate);
     world
         .get_resource_or_init::<GhostSeatForgetters>()
         .register(seat_gone::forget_update_seat);
+    let inbox = subscribe(world);
+    world.insert_non_send(ExitNotices(inbox));
+    world.resource_mut::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_exit_notice
+            .in_set(LayerNoticeOrder::Body)
+            .after(crate::install::take_notices),
+    );
+}
+
+/// 終了の始まりの知らせの受信端。
+struct ExitNotices(Receiver<LayerNotice>);
+
+fn take_exit_notice(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<ExitNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::ExitStarted = notice {
+            desk::discard_for_exit(world);
+        }
+    }
 }
 
 #[cfg(test)]

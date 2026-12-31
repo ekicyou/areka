@@ -756,4 +756,4 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 
 - 調べた事・試作の結果・比べた案: `research.md`（2・3・11 章）。
 - SSP の測り M1〜M3: `.kiro/specs/completed/seriko-animation-options/research.md` の 8.5 節。
-- 名前の置き場: `.kiro/specs/keyframe-definition/design.md`。
+- 名前の置き場: `.kiro/specs/completed/keyframe-definition/design.md`。

@@ -84,3 +84,11 @@
 - 行の見た目を変える入力を足したら、行の鍵 `LineKey` にも入れる。入れないと、台詞の切れ目で残した行が古い見た目のまま出る。
 - 縁の画素が描き先の絵の寸で変わる描き（字より先に塗る帯・細い線・大きい字など）を足したら、`LineDraw::needs_exact` に入れる。絵は控えから借りるので、寸の違う絵に描くと縁の画素が変わりうる。
 - 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。
+
+## 申し送り（`keyframe-definition` より・2026-12-31）
+
+- 設計が当てにしている口は、設計のとおりの名前で在る。`KeyframeTable::{read, get, expand}`・`KeyframeTable` の `Default`・`ShellTarget::keyframes()` である。
+- `lex_with_lines` と、ブレスを写す `keyframe_brace`（`shell/keyframe_lines.rs`）は `areka-parsers` の中だけの公開（`pub(crate)`）である。`split_keyframes` を同じクレートに置けば、そのまま呼べる。
+- `KeyframeIssue::message_in(file, surface)` の文は、今も頭が `shell: ` で始まる。作者の定義の `KeyframeOrigin` も `Shell` のままである。
+- 記録に載せる名前は、頭の 64 文字で切って `…` を付ける。
+- 出どころ: `completed/keyframe-definition/design.md`「issue」。

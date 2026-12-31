@@ -2,15 +2,21 @@
 //!
 //! A は切替の土台（[`SwitchRig`]）の最初の席、B は検査用の入口で起こした 2 つ目の席（どちらも偽の SHIORI）。
 
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
+use areka_interface::seat_ghost::seat_ghost;
 use std::path::Path;
 use std::sync::mpsc;
 
+use areka_interface::reload_in_flight::{
+    DescriptParts, ReloadInFlight, ReloadOrigin, ReloadTarget,
+};
+use areka_interface::skin::SkinKind;
 use areka_kanade::CloseReason;
 use areka_placement::seat::{
     GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map,
 };
 use areka_placement::seat_windows::seat_windows_epoch;
-use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use log_capture_kit::capture;
@@ -24,10 +30,10 @@ use crate::ghost_session::GhostSeats;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::other_ghost_notice::changed_refs;
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::seat_arrival::{ArrivalPending, GhostFace};
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_kanade::ChangeOrigin;
 
@@ -81,10 +87,7 @@ fn b_view(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
     (
         rig.calls("B").iter().map(|c| kinds(c)).collect(),
         seat_windows_epoch(&rig.world, b),
-        rig.world
-            .non_send::<GhostSeats>()
-            .get(b)
-            .is_some_and(|s| s.runtime().is_some()),
+        seat_ghost(&rig.world, b).is_some_and(|s| s.runtime().is_some()),
     )
 }
 
@@ -118,16 +121,14 @@ fn b_view_without_notice(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
 }
 
 fn shell_of(rig: &SwitchRig, seat: GhostSeatId) -> String {
-    rig.world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    seat_ghost(&rig.world, seat)
         .and_then(|s| s.current_shell_folder())
         .expect("今のシェル")
 }
 
 /// 席のセッションを取り出して有界に降ろす。
 fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
-    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+    let Some(session) = take_seat_session_for_test(&mut rig.world, seat) else {
         return true;
     };
     let (session, _wiring) = session.into_sendable_for_test();
@@ -234,10 +235,7 @@ fn a_ghost_reload_closes_only_a_windows_and_leaves_b_alone() {
 
 /// 席の今のシェル・バルーンのフォルダ名。
 fn current_skins(rig: &SwitchRig, seat: GhostSeatId) -> (String, String) {
-    let shell = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    let shell = seat_ghost(&rig.world, seat)
         .and_then(|s| s.current_shell_folder())
         .expect("今のシェル");
     let balloon = crate::ghost_session::seat_current(&rig.world, seat)
@@ -340,12 +338,7 @@ fn script_balloon_change_on_b_starts_on_b_only() {
     let mut now = rig.frame_time();
     let started = rig.pump_input_until(|rig| {
         now = now + dola::TimeSpan::from_millis(100);
-        if let Some(dispatcher) = rig
-            .world
-            .non_send::<GhostSeats>()
-            .get(b)
-            .and_then(|s| s.dispatcher())
-        {
+        if let Some(dispatcher) = seat_ghost(&rig.world, b).and_then(|s| s.dispatcher()) {
             let _ = dispatcher.send(areka_ghost::dispatcher::DispatcherMsg::Tick { now });
         }
         skin_switching(rig, a) || skin_switching(rig, b)
@@ -427,10 +420,7 @@ fn ghost_switch_keeps_the_seat_and_renames_it() {
 fn descript_reload_rewrites_the_seat_names() {
     let mut rig = running_a(vec![("A", a_script())]);
     let seat = first_seat(&rig.world).expect("A の席");
-    let root = rig
-        .world
-        .non_send::<GhostSeats>()
-        .get(seat)
+    let root = seat_ghost(&rig.world, seat)
         .map(|s| s.ghost_dir().to_path_buf())
         .expect("A のフォルダ");
     rename_in_descript(&root, "A2");
@@ -789,6 +779,35 @@ fn taking_b_down_drains_only_b_notices() {
         (vec![b.to_string()], 1),
         "汲んだ行の席・A に残る知らせの数"
     );
+}
+
+/// 切り替えで降ろした席は 2 つの表から消え、kanade と seriko の送り手が落ちる。
+#[test]
+fn take_down_drops_both_senders() {
+    use crate::ghost_seats_test_support::watched_seriko;
+    use crate::ghost_session::{GhostSession, ghost_seats::store_session_for_test};
+
+    let mut world = bevy_ecs::world::World::new();
+    let (kanade_tx, kanade) = mpsc::channel();
+    let (sink, seriko) = watched_seriko();
+    let session = GhostSession::for_test(Some(kanade_tx), Path::new("ghosts").join("A"))
+        .with_seriko_sink(sink);
+    store_session_for_test(&mut world, GhostSeatId::FIRST, session);
+
+    super::take_down(&mut world, GhostSeatId::FIRST);
+
+    assert!(seat_ghost(&world, GhostSeatId::FIRST).is_none());
+    assert!(
+        world
+            .non_send::<GhostSeats>()
+            .get(GhostSeatId::FIRST)
+            .is_none()
+    );
+    assert!(matches!(
+        kanade.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+    assert!(seriko.disconnected());
 }
 
 /// A の席が切り替わったら、C が起動の台詞を終えた後に B へ `OnOtherGhostChanged` を 1 回だけ送る（C には送らない）。

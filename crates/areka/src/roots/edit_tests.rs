@@ -313,8 +313,8 @@ mod apply {
     use super::*;
     use crate::roots::roots_test_support::world;
     use crate::session_tests::{events_named, put_ghost};
+    use areka_interface::boot_context::BootContext;
     use areka_runtime::spine::{Progress, wait_until};
-    use areka_session::boot_config::BootContext;
     use areka_session::ghost_seats_test_support::{current_for_test, seat_for_test};
     use areka_session::ghost_session::GhostSession;
     use areka_session::roots::{decode_memory, read_memory};

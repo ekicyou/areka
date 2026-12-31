@@ -25,6 +25,8 @@
 
 ### 🔴 2. 交代モードの間の「ゴーストの切り替え」と「呼ぶ」が、待ちに止められる
 
+> 今の形: 交代モードの盤は `areka-interface/src/swap_board/board.rs`（`Board`・`admit`・`turn_due`）。
+
 - **問題**: 交代モード（完了 `resident-ghost-rotation`）で、相手がもう起きているとき、切り替えと「呼ぶ」は kanade を通らない。`handover::to_running` が順番の状態機械に予約を置くだけで（`session/src/ghost_swap/handover.rs:23`・`ghost_switch_entry.rs:218`・`ghost_call.rs:172`）、`pending_change` も切れ目の見張りも立たない。番は、表示中のゴーストのトークが終わるまで来ない（`board.rs` の `turn_due` が `Playing` を返す）。`settle` の 2・3 が見るのは kanade の控えと見張りだけなので、待ちを打ち切らない。設計・要件・調べのどれにも、交代モードの記述が無い。
 - **影響**: `\x` で待つゴーストの上で、メニューから別のゴーストを選ぶか呼んでも、クリックするまで何も起きない。要件 8.4・8.5 が名指しする 2 つの操作に当たる。起きていない相手を選んだときも、起動が済んだ後の予約（`ghost_call_progress.rs:209`）で同じ所に止まる。
 - **直し方**:
@@ -80,6 +82,8 @@
 
 ## 小さな指摘
 
+> 今の形: `hold::is_held` は `areka-runtime/src/hold.rs`。
+
 1. **「足し忘れはコンパイルで止まる」は一部でしか成り立たない**（設計の決定 1）。止まるのは `dola` の `sink.rs`、`ghost` の `sink.rs`、emo-text の `state.rs` と `actor.rs` の最初の `match` である。次の所は `_` の腕か `matches!` なので黙って通る。
    - `dola/src/cue/runtime.rs` の `step`（242〜244 行）
    - `emo-text/src/lookahead.rs:77`・`:193`・`:285`
@@ -96,7 +100,7 @@
 
 ## 最終判定
 
-**GO（条件付き）**。重大な問題 3 件は、合図 1 件・伝言 2 件と、出口の規則の条件を足せば直る。作り直しは要らない。タスクは 23 から 24〜25 に増える見込みで、上限の 30 に収まる。
+**GO（条件付き）**。重大な問題 3 件は、合図 1 件・伝言 2 件と、出口の規則の条件を足せば直る。作り直しは要らない。
 
 次にすること:
 

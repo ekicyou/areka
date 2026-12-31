@@ -1,6 +1,6 @@
 # Brief: click-wait-tag
 
-> 起票: 2026-12-23 棚卸60で `talk-fast-forward` から切り出した（同 brief の棚卸56の「分割の案」の後半）。合わせて 32〜40 タスクで、上限の 30 を超えていたため。
+> 起票: 2026-12-23 棚卸60で `talk-fast-forward` から切り出した（同 brief の棚卸56の「分割の案」の後半）。
 
 ## Problem
 
@@ -104,10 +104,10 @@
 - 前提の変化（`balloon-break-position`）: `break_position.rs` の `glyphs_of` に、クリック待ちの腕（0 字）を足す。`prev_glyph` を消す条件にも、クリック待ちと `\![play,next]` を足す。`drive.rs` は `parse_noted`・`BreakTrail`・`TalkDone::new` を使う形に変わったので、設計の差し込む位置を読み直す。
 - 前提の変化（`text-typesetting`）: 行の割り当ては `actor_arrange.rs` へ移り、`actor_present.rs` は 932 行になった。先読みに禁則の計画が加わったので、ページを消した後も全文と食い違わないことを確かめる。
 - `composite-shell` から取り込む物: 同じファイル（emo-text の `actor_box.rs`、seriko の `actor.rs`・`talk.rs`・`looper_trigger.rs`、`areka-runtime` の `lib.rs`・`frame.rs`・`frame/{wiring, scope_add}.rs`・`shell_box_assets.rs`、`areka-session` の `runtime_boot.rs`）を触るが、場所は別で、設計と食い違う所は無い。借りた面の番号は、記録や控えに書かない。
-- 数を固定するテストの今の値: 検出点 21（この spec で 26）・emo-text の純粋な層 135・受け口 13 と起動の列 17・`AREKA_PRODUCERS` 65。タスク 1.1 で設計を直す。
+- 数を固定するテストの今の値: 検出点 21（この spec で 26）・emo-text の純粋な層 135・受け口 13 と起動の列 15・`AREKA_PRODUCERS` 66。
 - 今の行数: `compile.rs` 911（足すと 970 行前後になるので、先に分けるかを決める）・`balloon_visibility_phase.rs` 974・kanade の `actor.rs` 964・`msg.rs` 759・`crates/areka-ghost/src/runtime.rs` 940・emo-text の `actor.rs` 952・`state.rs` 806・`drive.rs` 820・`dispatcher.rs` 730。
 - 触るファイル: 設計のとおりと、`consumer_ledger.rs`（`(play, next)` の行）・`impact_table.rs`・`impact_table_tests.rs`・`doc/impact-tiers.md`。kanade は `msg.rs`・`actor.rs`・`schedule/{mod, types, user_break, script_raise}.rs`（`events.rs`・`events_allowed.rs`・`steady.rs` は触らない）。emo-text に新しいファイルを 4 つ足す。`main.rs`・`Cargo.lock` には触らない。
-- 規模: 29 タスク（上限は 30）。影響の段の表と、パラレルの流れとの合わせ方は、今のタスクの中に入れる。30 を超えそうなら、タスク 1.3 のとおり開発者に諮る。
+- 規模: タスクの分けは `tasks.md` に在る。影響の段の表と、パラレルの流れとの合わせ方も、そこに入れる。
 - 先に要るもの: 無し。最初に SSP を測る（測る前に開発者の許しを得る）。`clickwait` の絵柄は開発者に見せて決める。
 - 同じウェーブに置かない相手: `text-ruby`（emo-text・`consumer_ledger.rs`）・`timer-raise-directives`・`shell-tooltip`・`dressup-change-events`・`minute-hour-events`・`shiori-error-level-keep-value`（kanade）・`actor-enter`（seriko・`consumer_ledger.rs`）。
 - 優先度の区分: A。`talk-fast-forward` がこの spec を待つ。要件定義のモデル: 済み（実装から始める）。分割の案: 無し。

@@ -151,13 +151,13 @@ mod dispatching {
     use std::sync::mpsc::{self, Receiver};
     use std::time::Duration;
 
+    use areka_interface::exit::ExitOrigin;
     use areka_kanade::resources::{ResourceId, ResourceOutcome};
     use areka_kanade::{CloseReason, KanadeMsg};
     use areka_placement::seat::{forget_seat, put_in_seat_map};
     use areka_reactor::{
         FoundationState, HiddenWindow, Outcome, ScreenPoint, StartFailure, UnavailableReason,
     };
-    use areka_session::app_exit::ExitOrigin;
     use areka_session::ghost_seats_pair_input_test_support::{
         FakeInputEnds, put_fake_input_for_test,
     };

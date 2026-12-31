@@ -42,7 +42,7 @@ use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 /// 毎フレーム結線の NonSend 状態。
 ///
-/// `EmoPresenter`（`!Send`）・`Receiver`（`!Sync`）・`Rc<RefCell<TextLayerRuntime>>`（`!Send`）を内包するため NonSend resource として `wire_runtime` が挿入し、排他 system [`frame_system`] が remove→各相→insert で駆動する。
+/// `EmoPresenter`（`!Send`）・`Receiver`（`!Sync`）・`Rc<RefCell<TextLayerRuntime>>`（`!Send`）を内包するため NonSend の席の表（`GhostSeatMap<RuntimeWiring>`）へ席を据える所が入れ、排他 system [`frame_system`] が席ごとに取り出し→各相→戻しで駆動する。
 ///
 /// # フィールドの可視性が 2 種類ある理由
 ///
@@ -73,7 +73,7 @@ pub struct RuntimeWiring {
     pub(super) move_talk_ends_seen: Cell<u64>,
     /// talk スレッド（`BalloonLifecycleSink`）からの表示ライフサイクル信号受信端（バルーン可視性相が消費）。
     ///
-    /// [`super::super::wire_runtime`] が `mpsc::channel::<TalkLifecycleSignal>()` を作り、送出端を `GhostBootOptions.sinks` の 4 本目（`BalloonLifecycleSink`）へ、受信端をここへ渡す。会話の開始（[`TalkLifecycleSignal::TalkStarted`]）と、待機を含む占有区間の終端（[`TalkLifecycleSignal::DisplayEndAt`]）が、効く絶対の時刻つきで FIFO に届く。送り手はもう 1 つあり、UI スレッドの押下ハンドラが送出端の複製から利用者の中断（[`TalkLifecycleSignal::UserBreak`]）を同じ線へ流す。
+    /// [`prepare_runtime`](crate::prepare_runtime) が `mpsc::channel::<TalkLifecycleSignal>()` を作る。送出端は束 `CueSinkSources` から `GhostBootOptions.sinks` の 4 本目（`BalloonLifecycleSink`）へ、受信端は [`PreparedRuntime::finish`](crate::PreparedRuntime::finish) がここへ渡す。会話の開始（[`TalkLifecycleSignal::TalkStarted`]）と、待機を含む占有区間の終端（[`TalkLifecycleSignal::DisplayEndAt`]）が、効く絶対の時刻つきで FIFO に届く。送り手はもう 1 つあり、UI スレッドの押下ハンドラが送出端の複製から利用者の中断（[`TalkLifecycleSignal::UserBreak`]）を同じ線へ流す。
     ///
     /// 取り出しは可視性相の `try_iter` による全件 drain。受信前の信号はチャネル自身が預かるので、attach 前に始まった会話の信号も落ちない。
     pub lifecycle_rx: Receiver<TalkLifecycleSignal>,
@@ -81,7 +81,7 @@ pub struct RuntimeWiring {
     pub lifecycle_held: HeldQueue<TalkLifecycleSignal>,
     /// talk スレッド（`ZOrderCueSink`）からの重なりの指令受信端（[`run_zorder_drain_phase`](super::zorder_drain::run_zorder_drain_phase) が消費）。
     ///
-    /// [`super::super::wire_runtime`] が `mpsc::channel::<ZOrderDirective>()` を作り、送出端を `GhostBootOptions.sinks` の 5 本目（`ZOrderCueSink`）へ、受信端をここへ渡す。`\![set,zorder,…]`／`\![reset,zorder]` の解釈前のトークン列が到着順に届く。
+    /// [`prepare_runtime`](crate::prepare_runtime) が `mpsc::channel::<ZOrderDirective>()` を作る。送出端は束 `CueSinkSources` から `GhostBootOptions.sinks` の 5 本目（`ZOrderCueSink`）へ、受信端は [`PreparedRuntime::finish`](crate::PreparedRuntime::finish) がここへ渡す。`\![set,zorder,…]`／`\![reset,zorder]` の解釈前のトークン列が到着順に届く。
     ///
     /// 窓の正本（`GhostWindows`）が World に載るまで取り出しの相は `try_iter` を呼ばず、チャネル自身が保留バッファを兼ねる（起動直後のタグも落ちない）。
     pub(super) zorder_rx: Receiver<ZOrderDirective>,
@@ -144,7 +144,7 @@ pub struct RuntimeWiring {
     /// 返信の送り手）は橋渡しと一緒に消え、頼んだ段は返信の脱落を見て印を消す。ここが強く持つと
     /// 送り手が生き続け、印が残って以後の切替がずっと断られる。seriko の送り手もここに持たせない
     /// （降ろした後も World に残るので、持たせると seriko の join が戻らない＝持ち主は
-    /// `GhostSession` だけ）。
+    /// `SeatGhost` だけ）。
     pub swap_slot: Weak<Mutex<Option<SwapPayload>>>,
     /// このフレームの drain（表示の指令の適用）に費やした時間（毎フレーム `frame_system` が
     /// 書く）。差し替えの相が、置き換えの返信のそろったフレームの `swap_ms` へ足す。
@@ -184,7 +184,7 @@ pub struct PropertyTables {
 }
 
 impl RuntimeWiring {
-    /// 結線資源を構築する（`wire_runtime` が呼ぶ）。`assets` は `Some` で保持し、attach フェーズ（[`run_attach_phase`]）が `take` で高々 1 回消費する。`move_rx`／`lifecycle_rx`／`zorder_rx` は各 sink（talk スレッド）と対の受信端。可視性の持ち越し状態と重なりの台帳は外から与えず初期値から始める。
+    /// 結線資源を構築する（`PreparedRuntime::finish` が呼ぶ）。`assets` は `Some` で保持し、attach フェーズ（[`run_attach_phase`]）が `take` で高々 1 回消費する。`move_rx`／`lifecycle_rx`／`zorder_rx` は各 sink（talk スレッド）と対の受信端。可視性の持ち越し状態と重なりの台帳は外から与えず初期値から始める。
     pub fn new(
         presenter: EmoPresenter,
         rx: RetainedReceiver<PresentCommand>,
@@ -287,7 +287,7 @@ impl RuntimeWiring {
 
     /// shell 設定（`seriko.zorder`）由来の基底を台帳へ据える（起動の段の入口）。
     ///
-    /// 台帳は `frame` の内側に閉じているので、起動の結線（`wire_runtime`）はこの口から触る。呼ぶのは結線状態 1 つにつき `insert_non_send` より前（その結線状態で走る最初の `Update` より前）の 1 回だけで（起こし直しでは `boot_ghost` が新しい結線状態で呼ぶ）、基底はタグの実行を待たずに最初の維持の巡から効く。
+    /// 台帳は `frame` の内側に閉じているので、起動の結線（`PreparedRuntime::finish`）はこの口から触る。呼ぶのは結線状態 1 つにつき席の表へ載せるより前（その結線状態で走る最初の `Update` より前）の 1 回だけで（起こし直しでは `boot_ghost` が新しい結線状態で呼ぶ）、基底はタグの実行を待たずに最初の維持の巡から効く。
     ///
     /// 解釈・拒否・記録はすべて [`apply_descript_base`] が持ち、ここは台帳への到達だけを引き受ける。
     ///
@@ -312,7 +312,7 @@ impl RuntimeWiring {
 
     /// 当たり判定 resolver への読み口。
     ///
-    /// 内包する [`EmoPresenter`] を読み取り専用で貸し出す。本体の入力の層の `resolve_hit_owned` が [`crate::hit_region::resolve_hit_region`] の第 2 引数（`&EmoPresenter`）へそのまま渡す。所有・可変アクセスは frame 相に閉じたまま。呼び手は `.map(RuntimeWiring::presenter)` の関数パス形で借りるので、`.presenter()` の grep では見つからない。
+    /// 内包する [`EmoPresenter`] を読み取り専用で貸し出す。areka-input の `resolve_hit_owned` が [`crate::hit_region::resolve_hit_region`] の第 2 引数（`&EmoPresenter`）へそのまま渡す。所有・可変アクセスは frame 相に閉じたまま。呼び手は `.map(RuntimeWiring::presenter)` の関数パス形で借りるので、`.presenter()` の grep では見つからない。
     pub fn presenter(&self) -> &EmoPresenter {
         &self.presenter
     }
@@ -332,7 +332,7 @@ impl RuntimeWiring {
 
     /// 文字層 runtime への共有ハンドル読み口。
     ///
-    /// 本体の入力の層（バルーンの入力）の `on_balloon_pointer_moved` などが、`Rc::clone` して
+    /// areka-input（バルーンの入力）の `on_balloon_pointer_moved` などが、`Rc::clone` して
     /// world 側の借用を即座に解く形で選択肢のハイライト・確定を橋渡しする。`runtime` の所有・
     /// 可変アクセスは frame 相の text フェーズに閉じたまま、配線層へは read 口のみを開ける。
     pub fn runtime(&self) -> &Rc<RefCell<TextLayerRuntime>> {

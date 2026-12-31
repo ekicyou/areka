@@ -6,6 +6,7 @@ use std::sync::mpsc::Receiver;
 
 use areka_ghost::catalog_roots::list_ghosts;
 use areka_ghost::{BasewareRoots, GhostEntry};
+use areka_input::input_slot::InputSlot;
 use areka_kanade::{BootOrigin, ChangeOrigin, ChangedFrom, GapLeft, TalkGap};
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map,
@@ -26,23 +27,23 @@ use crate::ghost_swap::handover;
 use crate::ghost_switch::GhostSpec;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::is_closing;
-use crate::switch_copy::{SwitchCopy, take_done};
+use crate::switch_copy::take_done;
+use areka_interface::switch_in_flight::SwitchCopy;
 
 /// 進めの系を入力の段（`dispatch_pointer_events` の後）へ登録し、席の忘れの口と終わりの門を据える
 /// （プロセスに 1 回・呼び手は `ghost_session::register_systems`）。
 pub(crate) fn register(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_call_requests.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_call_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::other_ghost_line::drain_other_ghost_lines),
+    );
     world
         .get_resource_or_init::<GhostSeatForgetters>()
         .register(forget_call);
-    exit_wait::register_gate(
-        world,
-        "ghost-call",
-        Arc::new(WorkGate::default()),
-        discard_for_exit,
-    );
+    exit_wait::register_gate(world, "ghost-call", Arc::new(WorkGate::default()));
     crate::other_ghost_line::register(world);
 }
 
@@ -276,7 +277,7 @@ fn forget_call(world: &mut World, caller: GhostSeatId) {
 }
 
 /// アプリの終わりに全部の控えを捨てる。
-fn discard_for_exit(world: &mut World) {
+pub(crate) fn discard_for_exit(world: &mut World) {
     for caller in seats_in_map::<CallInFlight>(world) {
         if let Some(flight) = take_from_seat_map::<CallInFlight>(world, caller) {
             dropped(caller, &flight, "exit");

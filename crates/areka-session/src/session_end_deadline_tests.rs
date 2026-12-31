@@ -1,7 +1,7 @@
 //! OS のセッションの終了で SHIORI を待つ上限（[`SESSION_END_SHIORI_LIMIT`]）のテスト。
 //!
 //! 偽の SHIORI の土台（`SwitchRig`）で A を起こし、台本の「解かれるまで固まる」呼び出し
-//! （`hold_at`）で段ごとに待ちを作ってから、上限を引数で受ける入口 [`end_session_within`] を呼ぶ。
+//! （`hold_at`）で段ごとに待ちを作ってから、上限を引数で受けるテストの入口 [`end_session`] を呼ぶ。
 //! 補助のスレッドは偽の SHIORI が固まったこと（`holding()`）を見てから見張りの手動の口
 //! （`cut_now`）を呼ぶ。固まっている間は後始末が戻れず、固まりを解くのは見張りだけなので、
 //! 発火の時点の段は時刻に依らず決まる（`cut_now` は見張りを張る前に呼んでも予約として残る）。
@@ -31,7 +31,8 @@
 //! 補助プロセスが終わった後の観測は areka-shiori-client の短絡のテストが固定する）。
 //! 呼び出しの外（`idle`）の段は見張り部品のテスト（`areka-kanade` の `probe_tests.rs`）が見る。
 
-use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
+use crate::ghost_seats_test_support::{ghost_for_test, take_session_for_test};
+use areka_interface::seat_ghost::SeatGhost;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -39,10 +40,10 @@ use areka_kanade::{CloseReason, ShioriBusy, ShioriCut, ShioriProbe, WaitBudget};
 use areka_shiori_client::{ExitKind, RequestError};
 use log_capture_kit::capture;
 
+use super::SESSION_END_SHIORI_LIMIT;
+use super::test_support::end_session as end_session_with_limit;
 use super::test_support::{event_field, on_close_ref0};
-use super::{SESSION_END_SHIORI_LIMIT, end_session_within};
 use crate::boot_resolve::{read_session_mark, seed_session_mark};
-use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_runtime::spine::hold_support::HoldAt;
 use areka_runtime::spine::{
@@ -110,8 +111,8 @@ fn boot_held(hold: HoldAt) -> SwitchRig {
 
 /// 置き場の A の見張り部品（`cut_now` の口）。
 fn probe_of(rig: &SwitchRig) -> ShioriProbe {
-    session_for_test(&rig.world)
-        .and_then(GhostSession::runtime)
+    ghost_for_test(&rig.world)
+        .and_then(SeatGhost::runtime)
         .expect("置き場の A に実行系が在る")
         .shiori_probe()
         .clone()
@@ -133,7 +134,7 @@ fn cut_when_held(handle: ScriptedShioriHandle, probe: ShioriProbe) -> JoinHandle
 fn end_session(rig: &mut SwitchRig, limit: Duration, cut: bool) -> Observed {
     let handle = rig.handle("A");
     let cutter = cut.then(|| cut_when_held(handle.clone(), probe_of(rig)));
-    let ((), events) = capture(|| end_session_within(&mut rig.world, limit));
+    let ((), events) = capture(|| end_session_with_limit(&mut rig.world, limit));
     let held_seen = cutter.map(|c| c.join().expect("補助のスレッドは panic しない"));
     let calls = rig.calls("A").last().cloned().unwrap_or_default();
     Observed {

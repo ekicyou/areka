@@ -2,7 +2,7 @@
 
 use super::parse_tests::{run, s, split};
 use super::*;
-use areka_session::boot_request::ModulePolicy;
+use areka_interface::boot_context::ModulePolicy;
 
 fn pending_words(parsed: &Parsed) -> Vec<&str> {
     parsed

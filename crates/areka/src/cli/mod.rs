@@ -10,7 +10,8 @@ pub(crate) mod parse;
 
 use std::path::PathBuf;
 
-use areka_session::boot_request::{BootRequest, ModulePolicy};
+use areka_interface::boot_context::ModulePolicy;
+use areka_session::boot_request::BootRequest;
 pub(crate) use listen::ListenPlan;
 
 /// 起動オプションの中身。

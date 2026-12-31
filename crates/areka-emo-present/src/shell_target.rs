@@ -28,6 +28,7 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, BakeError, ElementDecoder, PackConfig, SetId,
     SurfaceSet, UseSelfAlpha, bake_quiet, bake_with_limits,
 };
+use areka_emo_compose::keyframe::{KeyframeIssue, KeyframeReading, ShellKeyframes};
 use areka_emo_compose::{
     AssetColorSpace, BaseImageReport, BoxLayout, BoxReport, ComposeMode, ElementKind, EmoWorld,
     Lenders, LentKeys, NestReport, element_kind, fold_boxes, shape_issues,
@@ -50,7 +51,7 @@ use crate::shell_weave::picture::image_fields;
 use crate::shell_weave::read::author_dpi;
 use crate::shell_weave::sets::{BakeList, split_by_set};
 use crate::shell_weave::{SetDir, Woven, weave};
-use issue_log::{log_nest_issue, log_shape_issues, undrawn_elements};
+use issue_log::{log_keyframe_issues, log_nest_issue, log_shape_issues, undrawn_elements};
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
 pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
@@ -211,6 +212,8 @@ pub struct ShellTarget {
     region_masks: Arc<areka_emo_compose::RegionMasks>,
     /// 借り口の表と鍵の表（合成シェルでなければ空・組む面の表すべてに載せる）。
     lent: (Arc<Lenders>, LentKeys),
+    /// 割り当てたキーフレーム（組む面の表すべてに載せる）。
+    keyframes: Arc<ShellKeyframes>,
 }
 
 // `EmoWorld` は `Debug` を持たないので手で書く（面の表は有無だけを出す）。
@@ -237,6 +240,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("world", &self.world.as_ref().map(|_| "EmoWorld"))
             .field("region_masks", &self.region_masks.unreadable())
             .field("lent", &self.lent)
+            .field("keyframes", &self.keyframes)
             .finish()
     }
 }
@@ -287,6 +291,7 @@ impl ShellTarget {
         world.set_lenders(self.lent.0.clone(), self.lent.1.clone());
         world.bind_atlas(&self.atlas, SetId(0));
         world.set_region_masks(self.region_masks.clone());
+        world.set_keyframes(self.keyframes.clone());
         world.set_asset_space(self.asset_space);
         world.set_compose_mode(self.compose_mode);
         world
@@ -458,6 +463,7 @@ fn load_shell_target_with(
         image_elements,
         cursor_braces,
         tooltip_braces,
+        keyframes,
         mut issues,
         mut lent,
     } = areka_parsers::shell::parse_all(&content);
@@ -502,6 +508,7 @@ fn load_shell_target_with(
 
     let mut traced = None;
     let mut writers = Vec::new();
+    let mut lent_braces = Default::default();
     let (shell, dirs, lent_tables) = if lent.uses_syntax {
         let clips = digit_image::nested_clips(&shell);
         let own = OwnShell {
@@ -521,6 +528,7 @@ fn load_shell_target_with(
             over_lines,
             own_braces,
             writers: by_brace,
+            copied_from,
             override_notes,
             own_clips,
         } = weave(source, own, use_self_alpha, records);
@@ -535,7 +543,7 @@ fn load_shell_target_with(
         digit_image::settle_clips(&mut issues, clips, |field| {
             is_image.contains(&(borrowed.own.as_str(), field))
         });
-        writers = by_brace;
+        (writers, lent_braces) = (by_brace, copied_from);
         traced = Some((borrowed, unfit, over_lines, override_notes, own_clips));
         (shell, dirs, (lenders, keys))
     } else {
@@ -547,8 +555,11 @@ fn load_shell_target_with(
         (shell, vec![own], Default::default())
     };
 
-    let mut target = build_core(
+    let traced_lenders = traced.as_ref().map(|t| &t.0);
+    let reading = keyframe::read_keyframes(&keyframes, &shell, traced_lenders, lent_braces);
+    let (mut target, keyframe_issues) = build_core(
         shell,
+        reading,
         &boxes,
         selection,
         &dirs,
@@ -573,6 +584,7 @@ fn load_shell_target_with(
                 tracing::warn!("{}", issue.message());
             }
         }
+        log_keyframe_issues(&keyframe_issues, traced_lenders, &target.lent.0);
         if target.ignored_pna != 0 {
             tracing::warn!(
                 shell_dir = %shell_dir.display(),
@@ -612,7 +624,6 @@ fn load_shell_target_with(
             .filter(|issue| shape_surface(issue).is_none_or(own));
         log_shape_issues(&own_shapes.cloned().collect::<Vec<_>>(), None);
         digit_image::log_surfaces_over_images(&unused);
-        let traced_lenders = traced.as_ref().map(|t| &t.0);
         log_box_issues(&target.box_report.issues, traced_lenders, &target.lent.0);
         for line in undrawn_elements(undrawn, image_elements) {
             tracing::warn!(
@@ -705,8 +716,10 @@ pub(crate) fn build_shell_target_with_boxes(
         dir: shell_dir.to_path_buf(),
         use_self_alpha,
     };
+    let reading = keyframe::read_keyframes(&Default::default(), &shell, None, Default::default());
     build_core(
         shell,
+        reading,
         boxes,
         selection,
         &[own],
@@ -716,13 +729,16 @@ pub(crate) fn build_shell_target_with_boxes(
         LoadRecords::Emit,
         AnimationLimits::current(),
     )
+    .0
 }
 
 /// 核の中身（1 本）。`dirs` は絵の組ごとのフォルダと透過の設定（添字は [`SetId`]・0 はシェル自身）、
 /// `writers` はブレスごとの書いたシェルの借り口（[`Woven::writers`]）、`lent` は借り口の表と鍵の表（合成シェルでなければ空）。`records` は焼く段と面の表の記録を出すかどうかだけを切り替える。
+/// 2 つ目に返すのは、キーフレームの読み込みで分かった間違い（記録を出すのは呼び手）。
 #[allow(clippy::too_many_arguments)] // 中の核 1 本の引数。束ねる型は作らない。
 fn build_core(
     shell: Shell,
+    reading: KeyframeReading,
     boxes: &[BoxDefinition],
     selection: SurfaceImageSelection,
     dirs: &[SetDir],
@@ -731,18 +747,19 @@ fn build_core(
     decoder: &impl ElementDecoder,
     records: LoadRecords,
     limits: AnimationLimits,
-) -> ShellTarget {
+) -> (ShellTarget, Vec<KeyframeIssue>) {
     let images = selection.images;
 
     // 土台に使う画像は面の表を組んで初めて決まる（`element0` が在る面では使わない）。
     // この表は捨てずに持ち、`take_world` が 1 度渡す。
-    let mut probe = if records.emits() {
-        EmoWorld::build_with_lenders(&shell, &images, lent.0.clone(), lent.1.clone())
-    } else {
-        let mut quiet = EmoWorld::build_with_images_quiet(&shell, &images);
-        quiet.set_lenders(lent.0.clone(), lent.1.clone());
-        quiet
-    };
+    let (mut probe, keyframe_issues) = EmoWorld::build_with_keyframes(
+        &shell,
+        &images,
+        lent.0.clone(),
+        lent.1.clone(),
+        reading,
+        records.emits(),
+    );
     let base_images = probe.base_images().clone();
     let dangling = probe.dangling_pattern_targets();
     let (box_layout, box_report) = fold_boxes(boxes, &images, &probe);
@@ -799,12 +816,13 @@ fn build_core(
         bake_quiet(&sets, decoder, PackConfig::default())
     };
 
-    ShellTarget {
+    let target = ShellTarget {
         shell,
         images,
         atlas: baked.table,
         bake_errors: baked.errors,
         bake_error_sets: baked.error_sets,
+        keyframes: probe.keyframes().clone(),
         base_images,
         dangling,
         boxes: box_layout,
@@ -820,7 +838,8 @@ fn build_core(
         world: Some(probe),
         region_masks,
         lent,
-    }
+    };
+    (target, keyframe_issues)
 }
 
 /// シェルのフォルダ**直下**の**ファイル**の名前を 1 回の走査で集める。
@@ -906,6 +925,9 @@ pub(crate) mod issue_log;
 
 #[path = "shell_target_digit_image.rs"]
 pub(crate) mod digit_image;
+
+#[path = "shell_target_keyframe.rs"]
+mod keyframe;
 
 #[cfg(test)]
 #[path = "shell_target_test_support.rs"]

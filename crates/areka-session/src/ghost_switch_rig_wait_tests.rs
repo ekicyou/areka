@@ -12,13 +12,13 @@ use areka_ghost::ShioriWiring;
 use areka_kanade::BootOrigin;
 
 use super::{FakeShiori, SwitchRig, standard_script};
-use crate::ghost_session::GhostBootInputsSource;
+use crate::ghost_session::boot_inputs;
 use areka_runtime::spine::WaitFailure;
 
 /// 足場の作り口を `folder` について直に 1 回呼び、SHIORI の結線を返す（ゴーストは起こさない）。
 fn call_factory(rig: &SwitchRig, folder: &str) -> ShioriWiring {
     let cfg = rig.cfg(folder);
-    let inputs = (rig.world.non_send::<GhostBootInputsSource>().0)(&cfg, BootOrigin::Plain);
+    let inputs = boot_inputs(&rig.world, &cfg, BootOrigin::Plain);
     inputs.wiring.shiori
 }
 

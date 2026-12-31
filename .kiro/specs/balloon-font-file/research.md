@@ -368,6 +368,8 @@ DWRITE_FONT_FILE_TYPE・DWRITE_FONT_FACE_TYPE
 
 ### 選ばなかった案
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 | 所 | 選ばなかった案 | 理由 |
 |---|---|---|
 | 書体の欄 | 番号だけを持ち、使う所が置き場から引く | 公開の `create_text_format` ほかの引数が増え、渡し忘れが見た目の違いでしか出ない |

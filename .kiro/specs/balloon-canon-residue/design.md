@@ -231,7 +231,7 @@ crates/areka/src/session_tests/
 - `areka-runtime/src/frame/display_scaling.rs`: バルーンの切り替えの後の標準の材料を、出している面の原寸で書く。
 - `areka-runtime/src/frame/wiring.rs`（451）・`frame.rs`（608）: 相の置き場と呼び出しを足す。
 - `areka-runtime/src/frame/drain_resnap.rs`（973・上限まで 27 行）: 取り出しの相 `run_drain_phase` で、バルーンの `ShowSurface` を当てる前に `is_stale_balloon_face` を呼ぶ 1 か所を足す。
-- `areka-runtime/src/lib.rs`（787）: `wire_runtime` の引数と、起動の先渡しを足す。
+- `areka-runtime/src/lib.rs`（787）: `prepare_runtime` の引数と、起動の先渡しを足す。
 - `areka-session/src/ghost_session.rs`（763）: `StartupDescriptValues` と窓を作る閉包へ値を通す。
 
 ### 直すファイル（文書・実装のとき）
@@ -278,7 +278,7 @@ sequenceDiagram
 ### 起動
 
 1. 配置の準備が descript を 1 回読み、面 0 で測り、標準の位置と側の決まりを解く。既定の面もここで 1 回読む。
-2. `wire_runtime` が、側・定義の語・既定の面からスコープごとの材料を組む。実行系を起こす前に、プロパティの表へ材料と面の値を入れ、seriko へ「材料 → 面の集まり」の順に送る。この順なら、側を知らない選びが 1 度も起きない。
+2. `prepare_runtime` が、側・定義の語・既定の面からスコープごとの材料を組む。実行系を起こす前に、プロパティの表へ材料と面の値を入れ、seriko へ「材料 → 面の集まり」の順に送る。この順なら、側を知らない選びが 1 度も起きない。
 3. 装着の相が、表が選んだ面を見えないまま出し、その面の定義と `windowposition` を当てる。
 4. 同じ巡の大きさの照合が、面 0 で測った窓を選んだ面の大きさに直し、位置を直す。
 5. バルーンは文字が出た巡に初めて見える。4 と同じ巡に見えるときの描画の順は未検証（「Windows と SSP で測ること」）。
@@ -710,7 +710,7 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 - 相の契機は毎フレーム。スコープごとに窓の `BalloonSideRule` を読み、`sent` と同じで `dirty` でもなければ戻る。何も変わらない巡に確保は無い。
 - 変わったスコープは、表の `set_policy` を先に呼ぶ。返った面が表示層の今の面と違えば、可視性を変えない `ShowSurface` をその場で当て、`select_balloon_face` → そのスコープの大きさの照合 → `settle_balloon_extent` を続けて通す。窓がまだ装着されていないスコープでは出さない（装着が出す）。その後、変わった分をまとめて seriko へ 1 通で送る。seriko の送り手がまだ無い巡は `dirty` のまま残し、次の巡に送る。
 - `replace_defaults`（シェルの切り替え）と `replace_words`（バルーンの切り替え）は、それぞれ既定の面と語の表を替えて全スコープを `dirty` にする。
-- `wire_runtime` は引数 `balloon_faces: &BalloonFaceSeeds` を取る。`boot_policies` の結果を表と seriko の両方へ入れ、`FacePolicyBook` にも同じ値を控える。
+- `prepare_runtime` は引数 `balloon_faces: &BalloonFaceSeeds` を取る。`boot_policies` の結果を表と seriko の両方へ入れ、`FacePolicyBook` にも同じ値を控える。
 
 #### AttachFace（`frame/attach.rs`・`frame/scope_add.rs`）
 
@@ -800,7 +800,7 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 | `StartupDescriptValues` を組む所: `areka-session` の `app_exit_seat_tests.rs` 108 行・`ghost_switch_test_support.rs` 567 行、`areka` の `ghost_session_restart_tests.rs` 385・413 行・`write_failure_sites_tests.rs` 322 行・`ghost_session_strict_tests.rs` 41 行・`readonly_sites_tests.rs` 406 行・`main_session_mark_write_tests.rs` 108 行・`main_session_mark_tests.rs` 163 行 | `balloon_faces` に既定の値を足す |
 | `crates/areka-runtime/src/frame/display_scaling_reseed_tests.rs` 399 行 `the_side_not_swapped_returns_to_its_material_from_before_the_swap` | バルーンの欄の期待を、採寸の値から出している面の原寸へ替える。コンパイルでは見つからない |
 | `SeatWindowsSeed` を組む所: `frame_display_scaling_boot_test_support.rs` 346 行・`placement_prepare_scaling_tests.rs` 163 行・`persist_osuwari_tests.rs` 577 行 | 側の表を足す |
-| `crates/areka-runtime/src/wire_tests.rs` 72・139 行 | `wire_runtime` の引数を足す |
+| `crates/areka-runtime/src/wire_tests.rs` の `prepare`（67 行）と `prepare_runtime_returns_none_on_missing_ghost_root`（96 行） | `prepare_runtime` の引数を足す |
 
 値が変わらない見込みのもの（確かめる）: 側を渡さずに `\b[1]`・`\b[5]` を出すテスト（`actor_stage_tests.rs`・`actor_stage_close_tests.rs`・`actor_scope_tests.rs`・`film_playback_e2e_tests.rs`・`scope_add_tests.rs`）、`state_balloon_face_tests.rs`、`balloon_props_tests.rs`、`script_balloon_apply_tests.rs` 812 行（`reanchor_after_balloon_resize` は変えない）、`check_script_tests.rs`（診断が 1 件減っても下限の 8 を割らない）。
 

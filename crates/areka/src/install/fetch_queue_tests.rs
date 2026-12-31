@@ -78,15 +78,14 @@ fn held_make() -> (MakeFetch, Held) {
 /// 窓口を据え、取得の道具を差し替えた World。依頼は待ち行列に残す。
 fn desk_world(make: MakeFetch, dir: PathBuf) -> World {
     let mut world = super::desk_world();
-    {
-        let mut desk = world.non_send_mut::<InstallDesk>();
+    with_desk(&mut world, |desk| {
         desk.fetch_tools = FetchTools {
             dir,
             make,
             online: &ONLINE,
         };
         desk.busy = true;
-    }
+    });
     world
 }
 
@@ -242,7 +241,7 @@ fn closed_gate_skips_the_fetch_and_still_reports_done() {
     let tmp = TempPath::new("fetch-queue-closing");
     let gate = Arc::new(WorkGate::default());
     let mut world = World::new();
-    register_gate(&mut world, "install-fetch", gate.clone(), |_| {});
+    register_gate(&mut world, "install-fetch", gate.clone());
     let _ = begin_close(&mut world);
     let calls = Arc::new(AtomicUsize::new(0));
     let make: MakeFetch = {

@@ -125,3 +125,16 @@ fn image_reader_ignores_cursor_braces() {
     assert_eq!(with.surfaces[0].collisions.len(), 1);
     assert_eq!(with.surfaces[0].animations.len(), 1);
 }
+
+/// キーフレームのブレスは、名前が `.cursor` で終わっても cursorブレスとして拾わない。
+#[test]
+fn keyframe_brace_named_like_a_cursor_is_not_picked() {
+    for heading in ["keyframe.押す.cursor", "Keyframe.押す.cursor"] {
+        let text = format!("{heading}\n{{\ntarget,alpha\n}}\n{WITH_CURSORS}");
+        assert_eq!(
+            parse_cursor_braces(&text),
+            parse_cursor_braces(WITH_CURSORS),
+            "{heading}"
+        );
+    }
+}

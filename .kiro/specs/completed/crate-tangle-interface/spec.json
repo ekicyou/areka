@@ -1,0 +1,27 @@
+{
+  "feature_name": "crate-tangle-interface",
+  "created_at": "2026-12-29T04:16:03Z",
+  "updated_at": "2026-12-31T01:22:16Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-31T00:40:08Z",
+      "full_test": { "passed_at": "2026-12-31T01:22:16Z", "commit": "b576d8b2bfcb7d695a54ffe05b887db6129259c7" }
+    }
+  },
+  "ready_for_implementation": true
+}

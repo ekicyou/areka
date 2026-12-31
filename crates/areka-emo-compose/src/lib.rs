@@ -19,7 +19,7 @@
 //! ## 制約
 //!
 //! Rust 2024・tokio 不使用。依存はワークスペース既存基盤のみ
-//! （`areka-parsers`・`areka-emo-atlas`・`bevy_ecs`・`tracing`・`thiserror`）。
+//! （`areka-parsers`・`areka-emo-atlas`・`bevy_ecs`・`dola`・`tracing`・`thiserror`）。
 //! wintf の visual/window/WUC/描画 API には依存しない決定的な純粋合成処理であり、
 //! 自らスレッド生成・async・channel を持たず、UI スレッド上の emo 専用 World に常駐する。
 
@@ -75,6 +75,7 @@ pub use boxes::{
     BoxDef, BoxIssue, BoxLayout, BoxName, BoxPlacement, BoxReport, FontFollow, fold_boxes,
 };
 pub mod fold;
+pub mod keyframe;
 mod outline_walk;
 pub mod plan;
 mod plan_always;

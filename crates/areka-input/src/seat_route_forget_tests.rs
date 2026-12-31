@@ -1,12 +1,17 @@
 use std::sync::mpsc;
 
+use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_placement::scope_add::remove_scope_windows;
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::test_support::{titles, two_scope_placements};
 use areka_runtime::balloon_hover::BalloonHover;
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use bevy_ecs::world::World;
+use wintf::ecs::pointer::OnPointerPressed;
+use wintf::ecs::world::tick_waker::testing;
 
-use super::{bind_pending_input, forget_gone_windows};
+use super::{bind_pending_input, forget_gone_windows, register_notice_receiver};
 use crate::balloon::test_support::{TWO_BOX_SHELL, box_name};
 use crate::balloon::{BalloonWiring, wire_balloon_choice};
 use crate::shell_box::ShellBoxHover;
@@ -83,4 +88,32 @@ fn calling_without_wiring_or_without_removal_is_harmless() {
     forget_gone_windows(&mut world, seat);
     let mouse = in_seat_map::<MouseWiring>(&world, seat).unwrap();
     assert_eq!(mouse.throttle.len(), 2);
+}
+
+/// 登録した受け手は、席の窓が増減した知らせで、今の窓の全部へ受け手を付け、外したスコープの覚えを
+/// 消す。1 つの知らせで働くのは 1 回だけ。
+#[test]
+fn the_registered_receiver_attaches_and_forgets_once_per_notice() {
+    let _wakes = testing::lock();
+    let (mut world, seat, _rx) = wired_two_scopes();
+    register_notice_receiver(&mut world);
+    remember_both_scopes(&mut world, seat);
+    assert!(remove_scope_windows(&mut world, seat, 1));
+    let gw = seat_windows(&world, seat).expect("席の窓").clone();
+    let windows = [gw.char_window(0), gw.balloon_window(0)].map(|w| w.expect("スコープ 0 の窓"));
+    let attached = |world: &World| windows.map(|w| world.get::<OnPointerPressed>(w).is_some());
+
+    tell(&world, LayerNotice::SeatWindowsChanged { seat });
+    assert_eq!(attached(&world), [false; 2], "送るだけでは受け手は走らない");
+    drain_layer_notices(&mut world);
+    assert_eq!(attached(&world), [true; 2]);
+    let hover = in_seat_map::<BalloonHover>(&world, seat).unwrap();
+    assert!(hover.is_balloon_hovered(0) && !hover.is_balloon_hovered(1));
+
+    for window in windows {
+        world.entity_mut(window).remove::<OnPointerPressed>();
+    }
+    tell(&world, LayerNotice::SeatSteady { seat });
+    drain_layer_notices(&mut world);
+    assert_eq!(attached(&world), [false; 2], "前の知らせは済んでいる");
 }

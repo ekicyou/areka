@@ -158,9 +158,9 @@ reason = "持ち主から引く形に揃えた"
 
 [[limit]]
 metric = "hooks"
-crate = "areka-runtime"
-bundle = "SessionHooks"
-max = 12
+crate = "areka-placement"
+bundle = "GhostSeatForgetters"
+max = 1
 reason = "口の束を広げない"
 
 [[limit]]
@@ -201,7 +201,7 @@ reason = "下の層から本体を引かない"
 上限と同じ行は、`ABSENT` に当たるときだけ出る。`LOWER` と `ABSENT` の両方に当たる行は両方に出る。次は出力の例である。
 
 ```
-OVER   hooks crate=areka-runtime bundle=SessionHooks max=12 now=13
+OVER   hooks crate=areka-placement bundle=GhostSeatForgetters max=1 now=2
 LOWER  redundant_deps crate=areka max=16 now=12
 ABSENT non_owner_routes crate=areka-talk item=TalkID class=all max=0 now=0
 gate: 3 limits, 1 over, 1 can be lowered, 1 not in source

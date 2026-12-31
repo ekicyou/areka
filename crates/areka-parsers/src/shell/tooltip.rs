@@ -2,7 +2,7 @@
 //!
 //! 転記だけを行い、検証も記録もしない（失敗しない）。行を分けて厳しく読むのは下流。
 
-use super::lexer::is_tooltip_heading;
+use super::lexer::{BraceLines, is_tooltip_heading};
 
 /// tooltipブレス 1 つの転記。
 #[derive(Clone, Debug, PartialEq)]
@@ -14,9 +14,13 @@ pub struct TooltipBrace {
 }
 
 /// 閉じたブレス 1 つが tooltipブレスなら転記する（`parse_all` が呼ぶ）。
-pub(crate) fn tooltip_brace(header: &[String], raw: &[String]) -> Option<TooltipBrace> {
+pub(crate) fn tooltip_brace(header: &[String], lines: &BraceLines) -> Option<TooltipBrace> {
     is_tooltip_heading(header).then(|| TooltipBrace {
         heading: header.join(","),
-        lines: raw.to_vec(),
+        lines: lines
+            .body
+            .iter()
+            .map(|(_, text)| text.to_string())
+            .collect(),
     })
 }

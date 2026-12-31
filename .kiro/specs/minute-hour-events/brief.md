@@ -87,7 +87,7 @@
 
 ## 申し送り（`overlap-offscreen-events` より・2026-12-24）
 
-- `OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 にも、`overlap-offscreen-events` のタスク 5.2 が用意する値の読み口をつなぐ。向こうが先に着地していたら、この spec がつなぐ。3 つのイベントを 1 つの関数から作れば、そのまま入る。
+- `OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 にも、`overlap-offscreen-events` が用意する、見切れと重なりの値の読み口をつなぐ。向こうが先に着地していたら、この spec がつなぐ。3 つのイベントを 1 つの関数から作れば、そのまま入る。
 - 出どころ: `overlap-offscreen-events/tasks.md`「この spec の外へ渡すこと」。
 
 ## 2026-12-28 棚卸67の再測定（main 13ced3d8c）

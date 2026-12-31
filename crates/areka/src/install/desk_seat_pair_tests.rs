@@ -80,11 +80,11 @@ fn a_drop_on_b_reaches_only_b_and_a_result_for_a_gone_seat_is_logged_and_dropped
         .expect("書庫を置ける");
     let mut world = desk_world();
     let (worker, orders) = mpsc::channel();
-    let asks = {
-        let mut desk = world.non_send_mut::<InstallDesk>();
+    let asks = with_desk(&mut world, |desk| {
         desk.worker = Some(worker);
         desk.asks_tx.clone()
-    };
+    })
+    .expect("窓口は据えてある");
     let a = seat(&mut world, "a");
     let b = seat(&mut world, "b");
     let b_window = seat_windows(&world, b.id)
@@ -151,7 +151,7 @@ fn a_url_install_asked_by_b_becomes_an_order_on_b() {
             online: &ONLINE,
         },
     );
-    world.non_send_mut::<InstallDesk>().busy = true;
+    with_desk(&mut world, |desk| desk.busy = true);
     let _a = seat(&mut world, "a");
     let b = seat(&mut world, "b");
 

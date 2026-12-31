@@ -7,7 +7,7 @@
 //! [`UserBreakWiring`]・旗の取り出し [`drain_no_user_break_signals`]・押下の入口 [`on_left_press`] が
 //! それを World の上で動かす。箱の押下の入口は `on_box_press`（判断は `shell_box` の
 //! `judge_box_press`・`fold_talking`）。持ち物を World へ据える結線が [`wire_user_break`]（ゴーストごと）、
-//! 取り出しの登録が [`register_user_break_drain`]（本体の系の登録の口からプロセスに 1 回）。
+//! 取り出しの登録が [`register_user_break_drain`]（`areka_session::ghost_session::register_systems` からプロセスに 1 回）。
 
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -217,8 +217,8 @@ fn drain_seat(seat: GhostSeatId, wiring: &mut UserBreakWiring) {
 /// 中断の持ち物を作り、席を据えるまで預ける（`seat_route::bind_pending_input` が席の表へ移す）。
 /// 旗の取り出しの登録は [`register_user_break_drain`] が行う。
 ///
-/// 呼び手は本体の、実行系が成立した後に受信端を据える側（ゴーストの起動ごとに n 回＝
-/// 状態の載せ替え。系の登録は本体の系の登録の口からプロセスに 1 回）。
+/// 呼び手は areka-session の、実行系が成立した後に受信端を据える側（ゴーストの起動ごとに n 回＝
+/// 状態の載せ替え。系の登録は `areka_session::ghost_session::register_systems` からプロセスに 1 回）。
 pub fn wire_user_break(
     world: &mut World,
     flag_rx: Receiver<NoUserBreakSignal>,
@@ -238,7 +238,7 @@ pub fn wire_user_break(
 /// なので、前に 1 本置いても順序は循環しない。隣の取り出し（`fn register_readme_drain`・
 /// `fn register_choice_drain`）はどれも「後」で、取り出しで「前」に置くのはここだけである。
 ///
-/// 呼び手は本体の系の登録の口（プロセスに 1 回）。
+/// 呼び手は `areka_session::ghost_session::register_systems`（プロセスに 1 回）。
 pub fn register_user_break_drain(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,

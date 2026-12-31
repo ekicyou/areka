@@ -6,10 +6,10 @@
 //! （kanade は受け取った照会に必ず答えるか、受け手を落とす）。
 
 use std::collections::BTreeMap;
-use std::sync::mpsc::Sender;
 use std::sync::{Mutex, PoisonError};
 
 use areka_actor::{ReplyReceiver, reply_channel};
+use areka_interface::seat_ghost::seat_kanade;
 use areka_kanade::KanadeMsg;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_placement::reset_pos::reset_window_positions;
@@ -22,8 +22,6 @@ use bevy_ecs::prelude::Component;
 use bevy_ecs::world::World;
 use tracing::warn;
 use wintf::ecs::world::TickWaker;
-
-use crate::session_hooks::SessionHooks;
 
 type QueryReply = Vec<(ResourceId, ResourceOutcome)>;
 
@@ -75,7 +73,7 @@ pub fn gate(world: &World, seat: GhostSeatId) -> ResetGate {
     ResetGate {
         answered: seat_state::<DefaultPosAnswered>(world, seat).is_some(),
         in_flight,
-        can_send: !in_flight && kanade(world, seat).is_some(),
+        can_send: !in_flight && seat_kanade(world, seat).is_some(),
         ..ResetGate::default()
     }
 }
@@ -155,12 +153,6 @@ pub fn poll(world: &mut World, seat: GhostSeatId) {
     }
 }
 
-fn kanade(world: &World, seat: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
-    world
-        .get_resource::<SessionHooks>()
-        .and_then(|hooks| (hooks.kanade)(world, seat))
-}
-
 fn send(
     world: &mut World,
     seat: GhostSeatId,
@@ -178,7 +170,7 @@ fn send(
             }
         })
         .collect();
-    let kanade = kanade(world, seat).ok_or("no_kanade")?;
+    let kanade = seat_kanade(world, seat).ok_or("no_kanade")?;
     let (reply, rx) = reply_channel();
     kanade
         .send(KanadeMsg::ResourceQuery { ids, reply })

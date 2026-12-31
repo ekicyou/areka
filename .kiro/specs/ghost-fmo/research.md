@@ -16,6 +16,8 @@
 
 ### 2.1 窓の番号をいつ知るか
 
+> 今の形: `quit_app`・`close_windows_for_restart` は `areka-runtime/src/app_exit.rs`、`FirstExit` は `areka-interface/src/exit.rs`。
+
 | 問い | 答え | 場所 |
 |---|---|---|
 | どこに在るか | 席の entity の部品 `ScopeRectWiring` の `ScopeWindowTable`（スコープ → キャラクターとバルーンの `WindowKey(isize)`）。HWND の値だけを持つので、スレッドをまたげる | `session/ghost_session_scope_rect.rs:23`・`:57`・`:91` |
@@ -53,6 +55,8 @@
 SHIORI だけの読み直しは `rebuild_runtime_in_place`（`session/ghost_session_runtime.rs:78`）が実行系だけを作り直す。前の kanade が覚えていた番号は消えるので、**番号が変わらなくても、新しい kanade へ今の表を渡す**呼び出しが要る。`wire` の後か、`KanadeConfig` の欄で渡す。
 
 ### 2.4 終わりの道
+
+> 今の形: `quit_app`・`close_windows_for_restart` は `areka-runtime/src/app_exit.rs`、`FirstExit` は `areka-interface/src/exit.rs`。消す頼みは `quit_app` からでなく `exit_wait::begin_close` から出す。中身は `design.md` が正本。
 
 | 終わり方 | 窓と席 | FMO でいること |
 |---|---|---|
@@ -259,6 +263,8 @@ SHIORI だけの読み直しは `rebuild_runtime_in_place`（`session/ghost_sess
 - 束縛の生成器が、上に挙げた API の名前を全部引けるか。
 
 ## 11. 設計の段で決めたことと、直したこと
+
+> 今の形: 消す頼みは、2 つの終わりの道がどちらも通る `exit_wait::begin_close` から出す。中身は `design.md` が正本。
 
 - 6 章の議題は、推奨どおりに決めた（`design.md`「主な決め」）。議題 5 は、定数 `RECHECK` を「しない」で置き、測りの後に決める。議題 10 は、3 秒の見張りに任せる形で書き、話し合いで確かめる。検体の辞書の `GET_PROPERTY` は関数の定義だけで、終了の処理からは呼ばれていない。
 - **表の差し替えの拾い方**: 表は `RwLock` の中で差し替わるので、ECS の変化の印が立たない。`sync_scope_window_table` が差し替えたときに `set_changed` を呼ぶ形にした。実行系の組み直しは部品ごとの入れ直しなので、そのまま印が立つ。

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 
+use areka_input::input_slot::InputSlot;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -37,9 +38,13 @@ pub(crate) fn install(world: &mut World) {
         rx,
         picking: Arc::new(AtomicBool::new(false)),
     });
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain
+            .after(dispatch_pointer_events)
+            .after(crate::os_notification::handle_deliveries)
+            .before(InputSlot::BeforeChoiceDrain),
+    );
 }
 
 /// 受ける系（UI スレッド）: 届いたフォルダを順に追加の入口へ渡す。受け口が無ければ無操作。

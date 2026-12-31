@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 ///
 /// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
 /// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
-const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -30,11 +30,6 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
     (
         "areka-input/char_watch.rs",
         crate_source!("areka-input", "src/char_watch.rs"),
-        "TickWaker::new().wake_after(",
-    ),
-    (
-        "areka-input/hold.rs",
-        crate_source!("areka-input", "src/hold.rs"),
         "TickWaker::new().wake_after(",
     ),
     (
@@ -143,6 +138,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "TickWaker::new().wake()",
     ),
     (
+        "areka-runtime/hold.rs",
+        crate_source!("areka-runtime", "src/hold.rs"),
+        "TickWaker::new().wake_after(",
+    ),
+    (
         "areka-runtime/hover_inject.rs",
         crate_source!("areka-runtime", "src/hover_inject.rs"),
         "TickWaker::new().wake()",
@@ -175,6 +175,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
     (
         "areka-runtime/scope_cue.rs",
         crate_source!("areka-runtime", "src/scope_cue.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/seat_hidden.rs",
+        crate_source!("areka-runtime", "src/seat_hidden.rs"),
         "TickWaker::new().wake()",
     ),
     (
@@ -228,11 +233,6 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "TickWaker::new().wake()",
     ),
     (
-        "areka-session/ghost_swap/windows.rs",
-        crate_source!("areka-session", "src/ghost_swap/windows.rs"),
-        "TickWaker::new().wake()",
-    ),
-    (
         "areka-session/readme/readme_cue.rs",
         crate_source!("areka-session", "src/readme/readme_cue.rs"),
         "TickWaker::new().wake()",
@@ -260,11 +260,6 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
     (
         "areka/install/fetch_url.rs",
         crate_source!("areka", "src/install/fetch_url.rs"),
-        "WakingSender<",
-    ),
-    (
-        "areka/install/install_cue.rs",
-        crate_source!("areka", "src/install/install_cue.rs"),
         "WakingSender<",
     ),
     (
@@ -346,11 +341,6 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "areka/update/desk.rs",
         crate_source!("areka", "src/update/desk.rs"),
         "waking_channel()",
-    ),
-    (
-        "areka/update/update_cue.rs",
-        crate_source!("areka", "src/update/update_cue.rs"),
-        "WakingSender<",
     ),
     (
         "areka/update/worker.rs",

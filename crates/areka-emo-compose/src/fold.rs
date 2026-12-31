@@ -18,11 +18,18 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
 use crate::base_image::SurfaceImages;
+use crate::keyframe::{BlockRef, KeyframeFold};
 use crate::lenders::{Lenders, LentTable, Origin, log_surface};
 use crate::method::ComposeMethod;
 use crate::nesting::{ElementKind, element_kind};
 use crate::normalized::{NormalizedElement, SurfaceMaster, Transform};
 use crate::world::{AliasMap, OsuwariPoints, Records, SurfaceId, SurfaceIndex};
+
+/// [`fold_shell_with_keyframes`] を、キーフレームの割り当てなしで呼ぶ。
+#[cfg(test)]
+pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records) {
+    fold_shell_with_keyframes(world, shell, records, None);
+}
 
 /// `Shell.definitions` を登場順に single-pass で走査し `World` へ畳み込む。
 ///
@@ -37,7 +44,14 @@ use crate::world::{AliasMap, OsuwariPoints, Records, SurfaceId, SurfaceIndex};
 ///
 /// 記録の行を出すかどうかは `records` で切り替える
 /// （枝の選び方と面の表への書き込みは変えない）。
-pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records) {
+///
+/// `keyframes` が在れば、同じ走査の中でキーフレームの行もサーフェスへ割り当てる。
+pub(crate) fn fold_shell_with_keyframes(
+    world: &mut World,
+    shell: &Shell,
+    records: Records,
+    mut keyframes: Option<&mut KeyframeFold<'_>>,
+) {
     let lenders = world
         .get_resource::<LentTable>()
         .map(|table| table.0.clone())
@@ -48,7 +62,10 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
         match *def {
             DefRef::Surface(index) => match shell.surfaces.get(index) {
                 Some(surface) => {
-                    fold_plain_surface(world, surface, &lenders, records, &mut added, &mut copied)
+                    let keyframes = keyframes.as_deref_mut();
+                    let keyframes = keyframes.map(|fold| (BlockRef::Surface(index), fold));
+                    let (added, copied) = (&mut added, &mut copied);
+                    fold_plain_surface(world, surface, &lenders, records, added, copied, keyframes)
                 }
                 None if records.emits() => {
                     // 転記層と定義ストリームの不整合（本来生じない）。パニックせず観測可能化する。
@@ -62,7 +79,10 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
             },
             DefRef::Append(index) => match shell.appends.get(index) {
                 Some(append) => {
-                    fold_append(world, append, &lenders, records, &mut added, &mut copied)
+                    let keyframes = keyframes.as_deref_mut();
+                    let keyframes = keyframes.map(|fold| (BlockRef::Append(index), fold));
+                    let (added, copied) = (&mut added, &mut copied);
+                    fold_append(world, append, &lenders, records, added, copied, keyframes)
                 }
                 None if records.emits() => {
                     // 転記層と定義ストリームの不整合（本来生じない）。パニックせず観測可能化する。
@@ -223,12 +243,17 @@ fn fold_plain_surface(
     records: Records,
     added: &mut HashMap<u32, Numbers>,
     copied: &mut Copied,
+    keyframes: Option<(BlockRef, &mut KeyframeFold<'_>)>,
 ) {
     let ids = expand_targets_with(&surface.targets, records);
     let lines = body_lines(&surface.elements, &surface.collisions, &surface.animations);
     if !may_copy(copied, "surfaces", &ids, lines, records) {
         return;
     }
+    let mut keyframes = keyframes.map(|(block, fold)| {
+        fold.begin(block, &surface.elements);
+        fold
+    });
     for id in ids {
         let later = normalize_surface(id, surface);
         let existing = world.resource::<SurfaceIndex>().0.get(&id).copied();
@@ -245,11 +270,17 @@ fn fold_plain_surface(
                     );
                 }
                 let numbers = added.entry(id).or_insert_with(|| Numbers::of(&master));
+                if let Some(fold) = &mut keyframes {
+                    fold.apply(id, |number| !numbers.animations.contains(&number));
+                }
                 let origin = lenders.origin(id);
                 add_lines(&mut master, later, Source::Brace, origin, records, numbers);
             }
             None => {
                 added.remove(&id);
+                if let Some(fold) = &mut keyframes {
+                    fold.apply(id, |_| true);
+                }
                 upsert_surface(world, id, later, records);
             }
         }
@@ -268,7 +299,7 @@ enum Source {
 /// 追記と 2 つ目の波括弧の 1 つの足し方（SSP 2.9.29 の測り）。
 ///
 /// - element: 同じ element番号でも前の行を残して両方を足す。layer 昇順への安定ソート（同じ番号の
-///   中は前の行が先）は畳み込みの最後に 1 度（[`fold_shell_with`]）。同じ番号が重なったときだけ
+///   中は前の行が先）は畳み込みの最後に 1 度（[`fold_shell_with_keyframes`]）。同じ番号が重なったときだけ
 ///   `warn!`（SSP も「二重定義」の Warning を出す）。
 /// - animation: すでにある animation番号の後の行は interval も pattern も捨てる（先勝ち・`warn!`）。
 ///   無い番号は末尾へ足す。
@@ -359,7 +390,7 @@ fn add_lines(
 /// in-place に足す（despawn/respawn しない）。波括弧が 1 行も無くても [`SurfaceImages`] に画像が在る番号は
 /// 「既にある面」に数え、空の [`SurfaceMaster`] をその場で作ってから同じ追記を行う。
 /// どちらにも無い id は新設せず `warn`（借りたサーフェスなら `debug`）でスキップする。
-/// 登場順の走査（[`fold_shell_with`]）ゆえ、後続で定義される surface へは遡及しない。
+/// 登場順の走査（[`fold_shell_with_keyframes`]）ゆえ、後続で定義される surface へは遡及しない。
 fn fold_append(
     world: &mut World,
     append: &SurfaceAppend,
@@ -367,12 +398,17 @@ fn fold_append(
     records: Records,
     added: &mut HashMap<u32, Numbers>,
     copied: &mut Copied,
+    keyframes: Option<(BlockRef, &mut KeyframeFold<'_>)>,
 ) {
     let ids = expand_targets_with(&append.targets, records);
     let lines = body_lines(&append.elements, &append.collisions, &append.animations);
     if !may_copy(copied, "surfaces", &ids, lines, records) {
         return;
     }
+    let mut keyframes = keyframes.map(|(block, fold)| {
+        fold.begin(block, &append.elements);
+        fold
+    });
     let append_elements: Vec<NormalizedElement> =
         append.elements.iter().map(normalize_element).collect();
 
@@ -428,6 +464,9 @@ fn fold_append(
             animations: append.animations.iter().map(normalize_animation).collect(),
         };
         let numbers = added.entry(id).or_insert_with(|| Numbers::of(&master));
+        if let Some(fold) = &mut keyframes {
+            fold.apply(id, |number| !numbers.animations.contains(&number));
+        }
         let origin = lenders.origin(id);
         add_lines(&mut master, later, Source::Append, origin, records, numbers);
     }
@@ -451,7 +490,7 @@ fn fold_osuwari_point(world: &mut World, targets: &[AppendTarget], point: Osuwar
 /// 番号 `id` が、ファイル名だけで置かれた絵を持つか。
 ///
 /// [`SurfaceImages`] は面の表を組む入口（[`crate::EmoWorld::build_with_images`]）が畳み込みの前に
-/// 置く。[`fold_shell_with`] を直に呼ぶテストは置かないことがあるので、欠けていれば「画像 0 件」と
+/// 置く。[`fold_shell_with_keyframes`] を直に呼ぶテストは置かないことがあるので、欠けていれば「画像 0 件」と
 /// 読む（畳み込みだけを通した素の結果＝本仕様の適用前と同じ振る舞い）。
 fn has_base_image(world: &World, id: u32) -> bool {
     world
@@ -461,7 +500,7 @@ fn has_base_image(world: &World, id: u32) -> bool {
 
 /// 別名か面の名前の 1 エントリを持ち主ごとに `AliasMap` へ収集する。
 ///
-/// 登場順 single-pass 走査（[`fold_shell_with`]）と併せて、同じ持ち主の同じ鍵は後勝ちで決定的に
+/// 登場順 single-pass 走査（[`fold_shell_with_keyframes`]）と併せて、同じ持ち主の同じ鍵は後勝ちで決定的に
 /// なる。id リストはソート・重複除去せず記述順のまま複製する（alias の順序付き
 /// ターゲット列・BindSet の正規化とは別物）。
 fn fold_alias(world: &mut World, alias: &SurfaceAlias, records: Records) {
@@ -678,6 +717,10 @@ mod merge_tests;
 #[cfg(test)]
 #[path = "fold_method_tests.rs"]
 mod method_tests;
+
+#[cfg(test)]
+#[path = "fold_keyframe_tests.rs"]
+mod keyframe_tests;
 
 #[cfg(test)]
 #[path = "fold_osuwari_point_tests.rs"]

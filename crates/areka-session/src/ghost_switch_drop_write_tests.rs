@@ -13,8 +13,8 @@ use wintf::AppExit;
 
 use super::fallback_tests::{root_with, switching_world};
 use super::*;
-use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::boot_resolve_tests::count_event;
+use areka_interface::exit::{ExitOrigin, FirstExit};
 
 #[test]
 fn switch_drop_write_failure_is_fatal_and_does_not_boot_target() {

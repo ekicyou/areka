@@ -25,7 +25,7 @@
 - バルーンを消す操作も、ファイルをごみ箱へ移すコードも無い。`areka` の束縛（`crates/tool-bindings/src/areka.txt`）には `CoCreateInstance` と `IShellItem` が在り、STA の初期化は `crates/areka-session/src/readme/os_port.rs` の `init_com_for_shell` に在る。
 - 使えるバルーンの一覧は `balloons_for`（`crates/areka-ghost/src/catalog_roots.rs`）。エイリアス → ゴーストの中 → 根の順に並べる。ゴースト自身がエイリアスのときも、その中の `balloon\` を載せる。
 - 場所の比べ `same_root` は綴りだけを見て、実体を見ない。実体は同じファイルの `real_dir`（`canonicalize`・今は私有）で引ける。
-- 更新中かを見る口は、ゴーストの切り替えの入口の手の要求と、シェル・バルーンの切り替えにしか掛からない。`accept_switch` と `start_call` は見ない。`update_busy` に相乗りしても、削除の間を守れない。
+- 更新中かの印（`BusyMarks` の語 `BUSY_UPDATE`）を見るのは、ゴーストの切り替えの入口の手の要求と、シェル・バルーンの切り替えだけである。`accept_switch` と `start_call` は見ない。この印に相乗りしても、削除の間を守れない。
 - 尋ねる画面は `crates/areka-session/src/alert.rs` に在る。
 
 ## Desired Outcome
@@ -130,7 +130,7 @@ pub(crate) enum RecycleError { ComInit(String), NotRecyclable, Refused(String), 
 pub(crate) fn move_to_recycle_bin(target: &Deletable) -> Result<(), RecycleError>;
 ```
 
-本体の口の束 `BodySystems` に `balloon_being_deleted: fn(&World) -> Option<PathBuf>` を足す。`Some` の間が「削除の間」である。
+`areka-interface` の `marks.rs` に、印 `BarredBalloon(Option<RealPath>)` と、読む関数 `barred_balloon` を足す。値が在る間が「削除の間」である。印は、削除の窓口が段から計算して書く。
 
 起動の鎖の引数（`shell-companion-balloon` が足す、引き継ぐシェル `running`）を、次の型にまとめる。
 
@@ -144,7 +144,7 @@ pub struct ChainContext<'a> {
 }
 ```
 
-`exclude` は `balloons_for` の直後に一覧から外すので、どの段も選ばない。2 つの根が同じ場所を指すことがあるので、比べるのは実体のパスにする。動いている間の `boot_into`・`boot_extra_seat_with` が `balloon_being_deleted` の値を渡し、最初の起動は無しを渡す。最後の手段で既定のゴーストを解くときも同じ値を使う。外した結果が空なら、今の `NoBalloon` と同じに最後の手段へ進む。
+`exclude` は `balloons_for` の直後に一覧から外すので、どの段も選ばない。2 つの根が同じ場所を指すことがあるので、比べるのは実体のパスにする。動いている間の `boot_into`・`boot_extra_seat_with` が `barred_balloon` の値を渡し、最初の起動は無しを渡す。最後の手段で既定のゴーストを解くときも同じ値を使う。外した結果が空なら、今の `NoBalloon` と同じに最後の手段へ進む。
 
 ### 消してよい場所の判定（`judge`）
 
@@ -185,7 +185,7 @@ stateDiagram-v2
   - `request_skin_switch_with`・`accept_switch`・`start_call` は `warn!(balloon_deleting)` を残して今の `Busy` を返す。
   - `request_reload` は、判定 `overlap_or_context` で断る（断りの理由 `RefusedReason::BalloonDeleting`・台本と MCP のどちらの要求でも）。`start_shiori` が `OnDestroy` を送るより前である。シェル・バルーン・descript の読み直しは `accept_skin` を直に呼ぶが、同じ判定を先に通る。`claim` は読み直しの印が在れば断るので、`OnDestroy` の後に削除が始まることも無い。
   - インストールの机は、次の書庫を渡さずに待つ。更新の受け付けは断る。
-- **設定のリセット**: `shell-companion-balloon` の `request_ghost_reset` の「忙しくないか」の判定に、`balloon_being_deleted` を足す。足すのはこの spec である。
+- **設定のリセット**: `shell-companion-balloon` の `request_ghost_reset` の「忙しくないか」の判定に、`barred_balloon` を足す。足すのはこの spec である。
 - **断れない道**: SHIORI が落ちた席の戻し（`fall_back_seat` → `switch_to_default` → `boot_into`）は止めず、`ChainContext::exclude` で候補から外す。`LastResort::Kept` のバルーンは使用中なので、消す対象にならない。
 - **知らせ**: 失敗したときと `claim` で断ったときは、`tell_not_done` で題と理由を出す。成功は知らせない。次にメニューを開くと一覧から消えている。
 - **途中の終了**: `Deleting` は終了の待ち（`WorkGate`）に登記し、移し終わるまで今の上限の時間だけ待つ。
@@ -229,8 +229,8 @@ stateDiagram-v2
 | `crates/areka/src/balloon_delete/judge.rs`・`survey.rs`・`recycle.rs` | 場所の判定・指しているもの・ごみ箱 |
 | `crates/areka/src/balloon_delete/{balloon_delete,judge,survey,recycle}_tests.rs` | 上の 4 つのテスト |
 | `crates/areka/src/menu/delete_balloon_frame.rs`・`delete_balloon_frame_tests.rs` | 「バルーンを削除」の枠 |
-| 変える: `areka/src/menu/{mod,captions,icons,layout}.rs` | 枠 `DeleteBalloon`（「更新・インストール・置き場」のまとまり） |
-| 変える: `areka/src/main.rs`・`areka-session/src/body_systems.rs` | 口と窓口の登録 |
+| 変える: `areka/src/menu/{mod,captions,icons,layout}.rs` | 枠 `DeleteBalloon`（「更新・インストール・置き場」のまとまり）と、`mod.rs` での登記 |
+| 変える: `areka-interface/src/marks.rs`・`areka/src/body_register.rs`・`areka/src/main.rs` | 印・窓口の登録・`balloon_delete` の宣言 |
 | 変える: `areka-session/src/{shell_balloon_switch,ghost_switch_entry,ghost_call,reload,ghost_reset}.rs` | 削除の間の断り |
 | 変える: `areka-session/src/{boot_config,ghost_switch_boot,ghost_seat_extra}.rs` | `ChainContext` と候補から外すこと |
 | 変える: `areka/src/install/desk.rs`（795 行）・`areka/src/update/desk.rs`（839 行） | 待つ・断る |
@@ -281,7 +281,7 @@ stateDiagram-v2
 
 | spec | 重なる所 | 約束 |
 |---|---|---|
-| `network-update-canon-order` | 更新の受け付け・`reload.rs` | 断りは更新の判定と別の口 `balloon_being_deleted` で行う。手で頼んだ更新も自動の更新も、始める条件に「削除の間でない」を足す |
+| `network-update-canon-order` | 更新の受け付け・`reload.rs` | 断りは更新の判定と別の印 `BarredBalloon` で行う。手で頼んだ更新も自動の更新も、始める条件に「削除の間でない」を足す |
 | `audit-app-leftovers`・`timer-raise-directives` | `ghost_switch_boot.rs` の `take_down` | この spec が触るのは `boot_into` のバルーンを決める所だけ |
 | `double-boot-guard` | 別の areka が使うバルーン・`alert.rs` | この spec は別のプロセスの使用中を調べない。あちらは場面 `AlertScene` を足す |
 | `master-folder-resolve`・`ghost-uuid` | 読み手・`find_balloon_by_name` | 今ある関数を通すので、あちらの置き換えがそのまま効く |

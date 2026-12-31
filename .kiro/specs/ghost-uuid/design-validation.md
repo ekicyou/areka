@@ -26,6 +26,8 @@
 
 ## 軽い直し
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 1. **`activeghostlist` の値の出どころ**: 「重なりの約束」は、3 つの一覧の 4 つの名前を `Identity::uuid_keys` から出すと書く。`activeghostlist` は起きているゴーストの一覧なので、起動の後に `descript.txt` が書き換わると、要件 5.6 の値（起こしたときの値）と食い違う。`activeghostlist` だけは `RunningUuid` から出すと書き分ける。
 2. **`RunningUuid` の読む口**: `sstp-receive` の `Get…MetaInfoList` と 1 の `activeghostlist` は、`uuid()` のほかに 3 つの元の値も使う。型は `pub(crate)` なので、`areka-session` の外からも読めない。今は広げず、「後に着地した方が、`UuidKeys` の写しを返す口を足す」と書けば足りる。
 3. **2 席のテストの支えが `put_session` を通らない**: `ghost_seats_pair_test_support.rs` の `add_seat_for_test` は `GhostSeats::put` を直に呼ぶので、席に `RunningUuid` が付かない。`other_ghost_target_tests` と同じ支えを使う `other_ghost_uuid_tests` では、UUID がいつも一致しなくなる。このファイルを変えるファイルに足し、`GhostSession::for_test` は空の値で作り、テストが UUID を渡せる口を 1 つ用意する。

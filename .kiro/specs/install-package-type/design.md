@@ -131,7 +131,7 @@ graph TD
 | `crates/areka/src/install/judge.rs`・`judge_tests.rs` | `failure_word` の腕を 1 つ |
 | `crates/areka/src/install/terms.rs`（72） | `NarArchive` でない物からも引ける `find_terms_in` |
 | `crates/areka/src/install/worker.rs`（540） | `DeskPorts` の 4 つの口・`DeskAsk::ExitStarted`・門の名前に中身のフォルダ名 |
-| `crates/areka/src/install/desk.rs`（795） | `DeskAsk::ExitStarted` に答える腕 |
+| `crates/areka/src/install/desk.rs`（857） | `DeskAsk::ExitStarted` に答える腕 |
 | `crates/areka/src/install/desk_exit_tests.rs`（222） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
 | `crates/areka/src/install/before_boot_ports.rs`（132） | パッケージの警告を溜めて渡す・`ON_INSTALL_REFUSE` の `use` |
 | `crates/areka/src/install/startup.rs`（488） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |
@@ -141,7 +141,7 @@ graph TD
 | `crates/areka-session/src/boot_request.rs` | `package_ghost` と `Clone` |
 | `crates/areka-session/src/boot_config.rs`（811） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
 | `crates/areka/src/cli/parse_tests.rs` | `BootRequest` の組み立てに 1 欄 |
-| `dist/README.txt`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
+| `book/src/options.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
 
 ## Components and Interfaces
 
@@ -539,7 +539,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | `startup_bootghost_chosen` | info | `folder`・`value` |
 | `startup_bootghost_skipped` | info。`InvalidName` と `NotFound` は warn | `value`・`reason`（`boot_target_given`／`invalid_name`／`not_found`）・`target` |
 | `startup_source_deleted`・`startup_source_delete_failed` | 今と同じ | 今と同じ |
-| `install_accept`・`install_refused`・`install_refused_no_ghost`・`install_failed`・`install_survivor`・`install_terms`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
+| `install_accept`・`install_refused`・`install_refused_no_ghost`・`install_failed`・`install_survivor`・`install_terms`・`install_terms_nested_skipped`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
 
 ### 安全
 新しいパスは作らない。検証を終えた相対パスから先頭の 1 段を外すだけなので、外へ出る形にはならない。`bootghost` は 1 階層の名前だけを受け、置き場の目録にあるゴーストにしか当たらない。
@@ -614,12 +614,12 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 8.1・8.2 | 「測る手順」「仮の答えと、外れたら直す所」 |
 | 8.3・8.4 | `package_tests`・`package_stop_tests`・`bootghost_tests`・`startup_package_tests` |
 | 8.5 | 実機の確かめ |
-| 8.6・8.7 | `dist/README.txt`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
+| 8.6・8.7 | `book/src/options.md`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
 
 ## 実装の順と、ほかの spec との重なり
 順は、SSP の測定 → `areka-nar` → `ends.rs`・`announce.rs`・`content.rs` の切り出し（単体のテストが通ることを確かめる）→ `package.rs` と画面 → `startup.rs`・`bootghost.rs`・`areka-session` → 文書と実機。`areka-nar` と `areka-session` の部分は互いに触るファイルが無いので、並べて進められる。
 
-`install-live-target-hazards`（`procedure.rs`・`judge.rs`・`desk.rs`）と `shell-companion-balloon`（`boot_config.rs`）とは同時に実装しない。
+`install-live-target-hazards`（`procedure.rs`・`judge.rs`・`desk.rs`）・`shell-companion-balloon`（`boot_config.rs`）・`double-boot-guard`（`desk.rs`・`worker.rs`・`startup.rs`）とは同時に実装しない。
 
 ## 設計の討議で決めた事
 

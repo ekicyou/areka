@@ -7,6 +7,7 @@
 //! 状態と台本の組がそのまま残り、降ろした記録は残らない。
 //! シェルとバルーンの切り替えは `frame/switch_stay_on_top_tests.rs` が固定する。
 
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
 use areka_kanade::ChangeOrigin;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -15,13 +16,12 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::RuntimeWiring;
 use crate::sample_test_support::switch_rig;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::zorder_group_ledger::{GroupSource, parse_zorder_tokens};
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
-use areka_session::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
-};
+use areka_runtime::reload_args::DescriptNotes;
+use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use areka_session::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, request_reload};
+use areka_session::reload::{ReloadRequest, request_reload};
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::window_state::test_support::{on, on_mut};
 use areka_runtime::frame::wiring::test_support::{

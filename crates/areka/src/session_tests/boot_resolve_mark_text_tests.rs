@@ -15,7 +15,9 @@ use wintf::ecs::{FrameTime, Update};
 
 use super::{events_named, publisher_of, routes, unwritable, writable};
 use crate::sample_test_support::switch_rig;
-use areka_session::app_exit::FirstExit;
+use areka_interface::exit::FirstExit;
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
+use areka_runtime::last_skin::{record_last_balloon, record_last_shell};
 use areka_session::boot_resolve::*;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 

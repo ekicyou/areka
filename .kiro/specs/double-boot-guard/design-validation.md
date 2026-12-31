@@ -22,6 +22,8 @@
 
 ### 🔴 重大な指摘 2: 別の席の定常到達を「待ち終わり」と数え、起動の途中に受けた `--ghost` が失われる
 
+> 今の形: `BodySystems` は無い。上の層へは知らせ `LayerNotice`・印・`ScriptCueSinks` への登録で伝える（`structure.md`）。定常の知らせは `LayerNotice::SeatSteady`。
+
 - **懸念**: 「定常を待つ」は、プロセスで最初の `on_steady` を 1 回見たら終わる。`BodySystems::on_steady` は `fn(&mut World)` で、どの席が定常に入ったかを渡さない（`session/body_systems.rs` 30 行目、`session/ghost_switch_notice.rs` 173 行目）。起動では、前回の並びの残りのゴーストも `boot_restored` が続けて起こす（`main.rs` の 265 行目の後）。
 - **影響**: 2 体目の SHIORI が先に読み終わると、先頭の席はまだ定常でない。そこから呼ぶと `talk_gap::begin` が `NotSteady` を返し（`kanade/schedule/talk_gap.rs` の `begin`）、`ghost_call_cancelled` を残して取りやめになる。2 つ目はもう終了コード 0 で終わっているので、頼んだゴーストは来ない。前回 2 体以上で終えた利用者に起きる。
 - **提案**: 定常に入ったかを席ごとに持つ。`on_notice` の `KanadeNotice::Steady` の腕は席を知っているので、そこで席の entity に印を付け、その席でゴーストを起こし直すときに外す。進め役は、呼び手に選んだ席の印を見る。印を `areka-session` に置けば、`BodySystems` の形は変わらない。`desk_tests` に「2 体目だけが先に定常に入る」筋書きを足す。
@@ -70,6 +72,8 @@
 3. `/kiro-spec-tasks double-boot-guard` を実行する。W10 の測りは、ほかの実装より先に置く。
 
 ## 実物との突き合わせ
+
+> 今の形: `body_systems_tests` は無い。
 
 | 設計の主張 | 確かめた物 | 結果 |
 |---|---|---|

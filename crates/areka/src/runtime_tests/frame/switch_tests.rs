@@ -6,9 +6,10 @@
 //! 差し替えの依頼の数は、アクターを閉じて join した後に器へ並んだ合図 `Rebased` の数で数える。
 //! 判定は集めてから 1 回。
 
+use areka_interface::seat_ghost::SeatGhost;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::seat_for_test;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -28,18 +29,16 @@ use tracing::Level;
 
 use super::run_switch_phase;
 use crate::session_tests::{count, events_named};
+use areka_interface::switch_in_flight::SwitchStage;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_runtime::assets::{BalloonAssets, BalloonScopeAssets, ScopeAssets, ShellAssets};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
-use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::Progress;
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::SwitchStage;
-use areka_session::shell_balloon_switch::SkinKind;
 
 // ---------------------------------------------------------------- 土台
 
@@ -77,7 +76,6 @@ fn rig(kind: SkinKind) -> Rig {
     let (kanade_tx, kanade) = mpsc::channel();
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(FRAME_AT));
-    areka_session::hooks::install(&mut world);
     seat_for_test(
         &mut world,
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")).with_seriko_sink(sink),
@@ -696,8 +694,8 @@ fn no_frame_time_at_commit_drops_with_one_error() {
 fn seriko_send_failure_empties_the_slot() {
     let mut rig = rig(SkinKind::Balloon);
     // 置き場のゴーストの seriko を先に止める（送り手は残るが受信端が消える）。
-    session_for_test(&rig.world)
-        .and_then(GhostSession::seriko_sink)
+    ghost_for_test(&rig.world)
+        .and_then(SeatGhost::seriko)
         .unwrap()
         .close()
         .unwrap();

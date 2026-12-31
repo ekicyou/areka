@@ -6075,19 +6075,18 @@ note = """
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.name_2c_5b9a_7fa9_540d:1"]
-status = "absent"
+status = "vocabulary-only"
 introduced = "2.8.24"
-owner = ""
+owner = "keyframe-definition"
 priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::decode_animations が値にするのは、接尾辞が `interval` の行と `pattern` で始まる行だけで、それ以外の接尾辞の行はどの走査にも拾われない。
-areka-parsers の shell モジュールには記録の呼び出しが 1 つも無いので、落としたことはどこにも残らない。
-アニメーションに付けた定義名は保持されないので、名前で名指しして動かす道が無い。
-この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
+壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::keyframe_lines が行を読み、areka-emo-compose の keyframe::applied がアニメーションの名前として持って、動かす側へ渡す。名前を使う命令はまだ無い（seriko-script-triggers が作る）ので、名前で名指しして動かすことはできない。
+同じブレスの同じ番号に 2 行以上あれば後の行を使う。名前が空の行と、同じブレスに pattern定義が 1 つも無い番号の行は使わない。どれも記録は出さない。
 見出しの `*` は 1 個以上の数字。
 束: アニメーションの定義・読む経路が無い（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 28——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+束の名前と順位は、この行が未対応だった当時の仕分けの綴りをそのまま残している。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2c_30aa_30d7_30b7_30e7_30f3:1"]

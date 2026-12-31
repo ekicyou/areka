@@ -30,7 +30,7 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         // zorder_cue_tests.rs の set_zorder_becomes_a_set_directive_carrying_the_element_tokens／reset_zorder_becomes_a_reset_directive
         ("set", Some("zorder"), vec!["zorder", "1", "0"]),
         ("reset", Some("zorder"), vec!["zorder"]),
-        // readme_cue_tests.rs の bare_open_readme_sends_exactly_one_request
+        // readme_cue_tests.rs の classify_window_open_reads_the_two_spellings
         ("open", Some("readme"), vec!["readme"]),
         // readme_cue_tests.rs の open_forms_and_jump_send_classified_destination
         // （`open` の 5 組と `\j`）
@@ -43,7 +43,7 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("open", Some("explorer"), vec!["explorer", r"C:\x"]),
         ("open", Some("editor"), vec!["editor", "a.txt", "3"]),
         ("open", Some("mailer"), vec!["mailer", "a@b.c"]),
-        // readme_cue_tests.rs の configurationdialog_sends_a_settings_request_with_the_optional_id
+        // readme_cue_tests.rs の classify_window_open_reads_the_two_spellings
         (
             "open",
             Some("configurationdialog"),

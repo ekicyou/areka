@@ -1,3 +1,4 @@
+use crate::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -12,7 +13,8 @@ use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_switch::on_notice;
 use crate::other_ghost_notice::{arrived_refs, changed_refs};
-use crate::seat_closing::{SeatClosing, request_close};
+use crate::seat_closing::request_close;
+use areka_interface::seat_closing::SeatClosing;
 
 struct Seat {
     id: GhostSeatId,
@@ -157,9 +159,7 @@ fn assert_skipped(caller_state: impl FnOnce(&mut World, &[Seat]), reason: &str) 
 fn a_caller_that_stopped_is_not_told_but_the_others_are() {
     assert_skipped(
         |world, seats| {
-            world
-                .non_send_mut::<crate::ghost_session::GhostSeats>()
-                .take(seats[0].id);
+            take_seat_session_for_test(world, seats[0].id);
         },
         "caller_gone",
     );

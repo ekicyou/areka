@@ -529,9 +529,8 @@ fn no_descript_keys_is_silent() {
 #[test]
 fn descript_balloon_agrees_with_runtime_switch() {
     use crate::shell_balloon_switch::SkinSpec;
-    use areka_runtime::shell_balloon_resolve::{
-        NotFoundReason, SkinCandidate, resolve_skin_target,
-    };
+    use areka_interface::skin::SkinCandidate;
+    use areka_runtime::shell_balloon_resolve::{NotFoundReason, resolve_skin_target};
 
     let root = root();
     let listed = matching(&root);

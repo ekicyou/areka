@@ -4,11 +4,12 @@
 //! 残りのフォルダを見る。根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, save_scope};
+use areka_interface::seat_current::GhostRoute;
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::{BootResolved, resolve_boot_with};
 use areka_session::boot_resolve::{
-    DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, seed_session_mark,
+    DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, seed_session_mark,
 };
 use areka_session::seat_roster::SeatRoster;
 use bevy_ecs::prelude::World;

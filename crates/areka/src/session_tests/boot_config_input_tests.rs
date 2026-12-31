@@ -6,8 +6,8 @@
 
 mod boot {
     use crate::session_tests::{no_pick, resolve_boot_from, save_scope};
+    use areka_interface::seat_current::{BalloonRoute, GhostRoute};
     use areka_session::alert::AlertScene;
-    use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
     use log_capture_kit::capture;
     use std::path::Path;
     use temp_path_kit::TempPath;
@@ -138,10 +138,10 @@ mod boot {
 
 mod switch_balloon {
     use crate::session_tests::{no_pick, put_ghost, resolve_boot_from, save_scope};
+    use areka_interface::seat_current::{BalloonRoute, GhostRoute};
     use areka_session::boot_config::resolve_balloon_for_ghost;
     use areka_session::boot_resolve::{
-        BalloonRoute, DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, read_session_mark,
-        seed_session_mark,
+        DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, read_session_mark, seed_session_mark,
     };
     use log_capture_kit::capture;
     use std::path::{Path, PathBuf};

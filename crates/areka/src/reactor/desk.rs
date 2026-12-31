@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use areka_input::input_slot::InputSlot;
 use areka_kanade::WaitBudget;
 use areka_reactor::{
     Foundation, FoundationConfig, FoundationState, NotifyIconSource, PictureSource, RuntimeCheck,
@@ -11,10 +12,9 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules, SystemSet};
 use bevy_ecs::world::World;
 use tracing::{debug, error, info};
 use wintf::ecs::Input;
-use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::TickWaker;
 
-use super::icon_image;
+use super::{icon_image, tooltip};
 
 pub(crate) const START_LIMIT: Duration = Duration::from_secs(10);
 /// 通常の終了の道の待ちの上限（OS のセッションの終了の道は渡された予算の残り）。
@@ -61,7 +61,9 @@ pub(crate) fn install(world: &mut World, runtime_check: RuntimeCheck) {
 pub(crate) fn register(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,
-        pump.in_set(ReactorPumped).after(dispatch_pointer_events),
+        pump.in_set(ReactorPumped)
+            .in_set(InputSlot::BeforeChoiceDrain)
+            .after(crate::settings::collect_written),
     );
 }
 
@@ -76,12 +78,14 @@ pub(crate) fn pump(world: &mut World) {
     if desk.foundation.state() == FoundationState::Starting {
         TickWaker::new().wake_after(desk.start_deadline.saturating_duration_since(now));
     }
+    tooltip::mark_availability(world);
 }
 
 /// 資源が在れば止める。終了コードにも起動中の印にも触れない。
 pub(crate) fn stop(world: &mut World, budget: WaitBudget) {
     if let Some(mut desk) = world.get_non_send_mut::<ReactorDesk>() {
         desk.stop(budget);
+        tooltip::report_stopped(world);
     }
 }
 

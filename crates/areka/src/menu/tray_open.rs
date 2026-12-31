@@ -1,6 +1,7 @@
 //! 通知領域のアイコンの右クリックからメニューを開く入口。
 //!
-//! 断る順は「表示中か問い合わせ中 → ゴーストが居ない → 結線が無い」。窓の見え方は読まない。
+//! 先に届いている知らせを片付けてから判断する。断る順は「表示中か問い合わせ中 → ゴーストが居ない →
+//! 結線が無い」。窓の見え方は読まない。
 //! 断らなければ席の今の結線・窓の組の世代・スコープ 0 で要求を作り、キャラクターと同じ
 //! [`trigger::ask`] へ渡す。
 
@@ -24,6 +25,7 @@ pub(crate) fn open_from_tray(
     at: ScreenPoint,
     now: Instant,
 ) -> bool {
+    super::take_notices(world);
     let reason = match refusal(world, seat) {
         Err(reason) => reason,
         Ok(windows_epoch) => {

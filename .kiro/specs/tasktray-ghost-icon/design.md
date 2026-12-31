@@ -34,24 +34,25 @@
 - 元の値と差し替えを重ねる決まり（`compose`）。
 - 台本が指すファイルの断り方（ネットワーク上の場所・フォルダの外・連番の `.ico`）。
 - `areka_reactor::probe_icon`（絵が読めるかの答え）。
+- `sstp-receive` が先に着地しているときの、`EXECUTE` の `SetTrayIcon` のつなぎ（1.10）。
 
 ### Out of Boundary
 - アイコンの登録・出し直し・消去・文言の切り詰め・絵の寸法合わせ（`tasktray-icon` が持つ `reactor_thread/tray.rs`・`tray_picture.rs`）。この spec は `TrayIcon` を送るだけで、これらの動きを変えない。
 - 再生の指定の値の解釈。この spec は「再生の指定が在った」ことだけを読み、値は読まずに記録する。
 - 最小化しているかどうかの状態と、`icon.minimize` の読み取り。
 - 台本の出どころでタグを断る判定（`script_restriction.rs` に行を足さない）。
+- SSTP の要求の読み・宛先とレベルの決め方・断りの順（`sstp-receive`）。1.10 では、その決まりの上で命令 1 つをつなぐだけにする。
 
 ### Allowed Dependencies
-- `areka-runtime` → `areka-ghost`（`BootCueSink`・`TalkMeta`・`TalkRunner`）・`dola`・`wintf`（`WakingSender`）。
-- `areka-session` → 受け口の並びの長さだけ（`BodySystems::cue_sinks`）。
-- `areka`（本体）→ `areka-runtime`・`areka-session`・`areka-placement`（席の表）・`areka-sakura`（`talk_path`）・`areka-reactor`。
+- `areka-runtime` → `areka-ghost`（`TalkRunner`）。
+- `areka`（本体）→ `areka-interface`（`ScriptCueSinks`）・`areka-ghost`（`BootCueSink`・`TalkMeta`）・`dola`・`areka-runtime`・`areka-session`・`areka-placement`（席の表）・`areka-sakura`（`talk_path`）・`areka-reactor`。
 - `areka-reactor` は areka のほかのクレートの型（席・ゴースト・台本）を知らない。渡すのはパスと読み手の関数だけ。
 - 依存のクレートを足さない。
 
 ### Revalidation Triggers
 - `TrayIconCue` か `compose` の形が変わる → `tasktray-minimize`・`tasktray-icon-animation`。
 - `GhostSeatCurrent` を、席を据える・据え直す以外の所で入れ直す変更が入る → 差し替えが意図せず消える。5.2・5.4 を見直す。
-- `reseat_session` の中の順（部品の入れ直し → 受信端の結び）が変わる → 5.2・5.5 を見直す。
+- `reseat_session` の中の順（部品の入れ直し → 起動の鍵を席に当てる）が変わる → 5.2・5.5 を見直す。
 - `load_file` の読み方が変わる → `probe_icon` は同じ関数を呼ぶので追従する。別の読み方を足すときは、`probe_icon` も通ることを確かめる。
 
 ## Architecture
@@ -61,8 +62,8 @@
 - 席の部品 `GhostSeatNames` か `GhostSeatCurrent` が入れ直されると、observer が `sync_seat` を積む。`sync_seat` は descript.txt を読み、`TrayIcon { tip, label, image }` を組んで `Foundation::set_icon` へ送る（`crates/areka/src/reactor/seat_icons.rs`）。
 - 絵は reactor のスレッドで読まれ、読めなければ標準のアイコンに替わる。失敗を主スレッドへ返す道は無い。そのため、送る前に読めるかを調べないと 3.3 を満たせない。
 - `GhostSeatCurrent` を入れ直すのは、本番では `seat_session`（席を作る）と `reseat_session`（据え直す）の 2 か所だけである。descript の読み直し（`rewrite_seat_names`）は名前だけを入れ直す。バルーンの切り替えは中身の書き換えなので入れ直しにならず、SHIORI だけの読み直し（`rebuild_runtime_in_place`）は部品に触らない。この違いが、5.2 と 5.4 の区別とそのまま一致する。
-- `reseat_session` は、部品の入れ直し → `put_session`（受信端を席に結ぶ）の順に進む。差し替えを捨てるのを受信端を結ぶ所に置くと、先に走る `sync_seat` が前のゴーストの差し替えを次のゴーストへ送ってしまう。
-- 切り替えの間は、降ろした後に更新の書き込みを待つことが在る（`ghost_switch_between.rs` の `hold_between`）。この間は、前のゴーストの受信端が席に残ったまま刻みが回る。
+- `reseat_session` は、部品の入れ直し → `put_session`（席を据えた知らせ `SeatBound` を送る。`seat_cues` がそれを読み、起動の鍵を席に当てる）の順に進む。差し替えを捨てるのを鍵を当てる所に置くと、先に走る `sync_seat` が前のゴーストの差し替えを次のゴーストへ送ってしまう。
+- 切り替えの間は、降ろした後に更新の書き込みを待つことが在る（`ghost_switch_between.rs` の `boot_or_hold`）。この間は、前のゴーストの起動の鍵が席に残ったまま刻みが回る。
 
 ### Architecture Pattern & Boundary Map
 
@@ -73,7 +74,7 @@ graph TB
         Parser[parse_tray_icon]
     end
     subgraph MainThread
-        Inbox[SeatCueInbox]
+        Inbox[seat_cues BootInbox]
         Drain[tray_script drain]
         Resolve[icon_image resolve_script]
         Probe[probe_icon]
@@ -98,7 +99,7 @@ graph TB
 ```
 
 **Architecture Integration**:
-- 形: 受け口は送るだけにし、ファイルと席に触るのは主スレッドにする。先例（`ReadmeCueSink`・`seat_cues.rs`）と同じである。
+- 形: 受け口は送るだけにし、ファイルと席に触るのは主スレッドにする。先例（`WindowOpenCueSink`・`seat_cues.rs`）と同じである。
 - 依存の向き（本体の `reactor/` の中）: `icon_image`・`icon_override` → `seat_icons` → `tray_script`。左のファイルは右のファイルを引かない。
 - 新しい部品の理由: 引数の読み分けは純粋な関数にしてファイルと席なしで試すため、差し替えの値は `seat_icons.rs` に「席を写す」と「台本を当てる」の 2 つの用を持たせないために分ける。
 - 今の形を保つ所: 席の番号がアイコンの鍵であること、observer は送る仕事を積むだけにすること、`TrayIcon` の形。
@@ -107,7 +108,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| 台本の受け口 | `areka-runtime`・`dola`（今の版） | タグの読み分けと送り | 依存の追加なし |
+| 台本の受け口 | `areka-runtime`・`areka`・`dola`（今の版） | タグの読み分けと送り | 依存の追加なし |
 | World | `bevy_ecs` 0.20.1 | 席の部品・observer・`Input` 段の系 | 同上 |
 | 絵 | `LoadImageW`・`areka-emo-atlas` の `WicDecoderArm` | 読めるかの確かめ | 今の読み方を呼ぶだけ |
 | 通知領域 | `areka-reactor` の `Foundation::set_icon` | 当てる | 変更なし |
@@ -116,8 +117,8 @@ graph TB
 
 | 決め | 内容 | 理由と、採らなかった案 |
 |---|---|---|
-| D1 受け口の置き場 | `crates/areka-runtime/src/tray_icon_cue.rs`。読み分けと送りだけを行う | ほかの受け口と同じ場所。台帳の一致の檻もここの見本を使う |
-| D2 受信端の道 | 今の `BodySystems::cue_sinks` を 2 つから 3 つにし、`SeatCueInbox` に受信端を足す | 預かり・席への結び・席の忘れが既に在り、SHIORI だけの読み直しでも結び直される。`areka-session` に新しい預かりを作る案は、ファイルを解く所が本体に在るので、本体へ渡す段が 1 つ増える |
+| D1 受け口の置き場 | 合図の型と読み分けは `crates/areka-runtime/src/tray_icon_cue.rs`、送るだけの受け口は `crates/areka/src/reactor/tray_icon_sink.rs` | 受け口が持つ送り口 `BootSender` は本体の `seat_cues` の型なので、受け口も本体に置く（インストール・更新・窓を開く受け口と同じ）。読み分けは送り口を知らずに試せる |
+| D2 受信端の道 | `seat_cues::open::<TrayIconCue>` で受け端を開き、受け口を `areka-interface` の `ScriptCueSinks` へ自分で登録する | 起動の鍵と席の対応・席の忘れが既に在り、SHIORI だけの読み直しでも結び直される。`areka-session` に新しい預かりを作る案は、ファイルを解く所が本体に在るので、本体へ渡す段が 1 つ増える |
 | D3 差し替えの置き場 | 席の entity の部品 `SeatIcon`（元の値＋差し替え） | 席が消えると一緒に消える。`RuntimeWiring` に置く案は、窓の表が無い間に汲まれないので 1.7 を満たせない |
 | D4 捨てる時点 | `Insert<GhostSeatCurrent>` の observer の中で、その場で捨てる | `sync_seat` は observer から積まれて後で走るので、observer どうしの順に関わらず、送るのは捨てた後になる |
 | D5 読めるかの確かめ | 主スレッドで `probe_icon` を呼び、読めたときだけ差し替えの値を変える | 当てる前に決まるので、断ったときに戻す物が無い。失敗を reactor から返す案は、値を後から戻す仕組みと順番の番号が要る |
@@ -129,9 +130,11 @@ graph TB
 ### 新しいファイル
 ```
 crates/areka-runtime/src/
-├── tray_icon_cue.rs          # 差し替えのタグの読み分けと受け口 TrayIconCueSink
-└── tray_icon_cue_tests.rs    # 読み分け・送り・記録
+├── tray_icon_cue.rs          # 差し替えの合図の型と、タグの読み分け
+└── tray_icon_cue_tests.rs    # 読み分け
 crates/areka/src/reactor/
+├── tray_icon_sink.rs         # 差し替えのタグの受け口 TrayIconCueSink と、その登録
+├── tray_icon_sink_tests.rs   # 送り・記録・トークごとの控え
 ├── icon_override.rs          # 席の元の値と差し替えの値・重ねる決まり・捨てる observer
 ├── icon_override_tests.rs    # 値の移り変わり・重ね合わせ・捨てる時点
 ├── tray_script.rs            # 届いた合図を汲み、解いて・確かめて・当てる系と記録
@@ -141,27 +144,24 @@ crates/areka/tests/reactor_real_run/
 └── tray_script_run.rs        # 実機の確かめ（tray.rs から #[path] でつなぐ）
 ```
 
-### 直すファイル（行数は 2026-12-23 の実測）
-- `crates/areka-runtime/src/lib.rs`（787） — `pub mod tray_icon_cue;`。
-- `crates/areka-runtime/src/consumer_ledger.rs`（462） — 担当 `TrayIconSink`（正典の URL つき）と行 `("set", Some("tasktrayicon"), TrayIconSink)`。
-- `crates/areka-runtime/src/consumer_ledger_test_support.rs`（192） — 見本 1 行。
-- `crates/areka-runtime/src/strict_judges_tests.rs`（243） — `set,tasktrayicon` に担当が在り、`set,trayicon` に無いこと。
+### 直すファイル（行数は 2026-12-31 の実測）
+- `crates/areka-runtime/src/lib.rs`（821） — `pub mod tray_icon_cue;`。
+- `crates/areka-runtime/src/consumer_ledger.rs`（468） — 担当 `TrayIconSink`（正典の URL つき）と行 `("set", Some("tasktrayicon"), TrayIconSink)`。
+- `crates/areka-runtime/src/consumer_ledger_test_support.rs`（197） — 見本 1 行。
+- `crates/areka-runtime/src/strict_judges_tests.rs`（244） — `set,tasktrayicon` に担当が在り、`set,trayicon` に無いこと。
 - `crates/areka-runtime/src/script_restriction_tests.rs` — 担当の種類を全部並べる分岐に、新しい担当を 1 行。
-- `crates/areka-session/src/body_systems.rs`（110） — `cue_sinks` の長さを 3 に。`NO_BODY` の捨てる受け口も 3 つに。
-- `crates/areka-session/src/runtime_boot.rs`（238） — 3 つ目を並びの末尾（番号 17）に置く。並びの説明を直す。
-- `crates/areka-session/src/runtime_boot_tests.rs`（457） — 受け口の数 17 → 18 と、テストの名前。
-- `crates/areka/src/seat_cues.rs`（125） — 受信端を 1 つ足す・`take_tray_icon`・汲まずに捨てる分の記録。
-- `crates/areka/src/seat_cues_test_support.rs`（32）・`seat_cues_tests.rs`（126） — 配列の長さと、足した線。
-- `crates/areka/src/reactor/mod.rs`（26） — 新しい 2 つの登録。
-- `crates/areka/src/reactor/seat_icons.rs`（148） — 組んだ元の値を `SeatIcon` に書き、送るのは `compose` の結果にする。断る理由の字は `IconUnusable` の側へ移す。
-- `crates/areka/src/reactor/icon_image.rs`（90）・`icon_image_tests.rs`（205） — `resolve_script` と断る理由 2 つ。
+- `crates/areka/src/seat_cues.rs`（279） — 汲まずに捨てる差し替えの合図の記録。
+- `crates/areka/src/seat_cues_test_support.rs`（71）・`seat_cues_tests.rs`（445） — 登録された受け口の数（3 → 4）と、足した線。
+- `crates/areka/src/reactor/mod.rs`（33） — 新しい 3 つの登録。
+- `crates/areka/src/reactor/seat_icons.rs`（142） — 組んだ元の値を `SeatIcon` に書き、送るのは `compose` の結果にする。断る理由の字は `IconUnusable` の側へ移す。
+- `crates/areka/src/reactor/icon_image.rs`（102）・`icon_image_tests.rs`（205） — `resolve_script` と断る理由 2 つ。
 - `crates/areka-reactor/src/reactor_thread/tray_picture.rs`（240）・`tray_picture_tests.rs`（319）・`reactor_thread/mod.rs`（595）・`lib.rs`（32） — `probe_icon` とその公開。
-- `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（284） — 受け口 13 → 14。
-- `crates/areka/src/tick_gate_config_producers_tests.rs` — `WakingSender` を名指す本番のファイルの一覧に `tray_icon_cue.rs` の 1 行（64 → 65）。
+- `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（323） — 受け口 13 → 14。
 - `crates/areka/tests/reactor_real_run/tray.rs`（802） — `tray_script_run.rs` をつなぐ 2 行だけ。`tray_restart.rs` は、立ち上げ直しと拡大率の道具の見える範囲だけを広げてよい。
-- `README.md`・`dist/README.txt`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
+- `book/src/usage.md`・`book/src/authors.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
+- `sstp-receive` が先に着地しているときだけ: `crates/areka-sstp/src/execute.rs`（`Command` の値）・`crates/areka/src/sstp/execute.rs`（`match` の腕）とその兄弟のテスト。
 
-`crates/areka/src/main.rs` は直さない（`seat_cues::cue_sinks` と `reactor::register` の名前が変わらないため）。`seat_icons_tests.rs` も直さず、今の動きが変わっていないことの確かめに使う（7.1）。どのファイルも 1,000 行を超えない。
+`crates/areka/src/main.rs` と `body_register.rs` は直さない（登録は、`register_body` が今も呼ぶ `reactor::register` の中で行うため）。`areka-session` も直さない（`runtime_sinks` は、登録された受け口を数を問わずに並べるため）。`seat_icons_tests.rs` も直さず、今の動きが変わっていないことの確かめに使う（7.1）。どのファイルも 1,000 行を超えない。
 
 ## System Flows
 
@@ -200,15 +200,15 @@ sequenceDiagram
     participant O as discard observer
     participant S as SeatIcon
     participant Y as sync_seat
-    participant B as bind_pending
+    participant B as seat_cues bind
     participant D as tray_script
     R->>O: GhostSeatCurrent の入れ直し
     O->>S: 差し替えを捨てて記録する
     R->>Y: 積まれた仕事
     Y->>S: 新しい元の値を書く
     Y->>Y: 新しい元の絵と既定の文言を送る
-    R->>B: 新しい受信端を結ぶ
-    B->>B: 前の受信端に残った合図を記録して捨てる
+    R->>B: SeatBound で新しい起動の鍵を当てる
+    B->>B: 前の起動の鍵の 汲んでいない合図を記録する
     D->>S: 次の刻みで 起動の台本の差し替えを当てる
 ```
 
@@ -218,7 +218,7 @@ sequenceDiagram
 | 異常で止まったゴーストの代わりに、既定のゴーストが同じ席で起きる | 在る | 捨てる（記録の理由は `ghost_replaced`） |
 | 代わりを起こさずに席を降ろす | 席の entity ごと消える | 席と一緒に捨てる（`seat_closed`） |
 | descript の読み直し（`ghost` を含む） | 無い（名前だけ） | 残す。差し替えていない側だけが新しい値になる |
-| SHIORI だけの読み直し | 無い | 残す。受信端は替わり、汲んでいない合図は `rebound` で捨てる（インストールと更新の頼みと同じ） |
+| SHIORI だけの読み直し | 無い | 残す。起動の鍵は替わり、汲んでいない合図は `rebound` で捨てる（インストールと更新の頼みと同じ） |
 | シェル・バルーンの切り替えと読み直し | 無い | 残す |
 | 切り替えの最中（降ろしてから据えるまで） | 無い | 前の絵と文言を出し続ける |
 
@@ -230,11 +230,12 @@ sequenceDiagram
 | 1.2 | 文言を替える | tray_icon_cue・icon_override | `parse_tray_icon`・`compose` | 差し替え |
 | 1.3 | テキストが無ければ変えない | tray_icon_cue・icon_override | `text: None` | 差し替え |
 | 1.4 | 新しい差し替えに置き換える | icon_override | `ScriptIcon::apply` | 差し替え |
-| 1.5 | ほかのゴーストを変えない | seat_cues・tray_script | 席ごとの受信端 | 差し替え |
+| 1.5 | ほかのゴーストを変えない | seat_cues・tray_script | 起動の鍵と席の対応 | 差し替え |
 | 1.6 | 喋るゴーストへ当てる | TrayIconCueSink | ゴーストごとの受け口・出どころを見ない | 差し替え |
 | 1.7 | 窓が見えない間も当てる | tray_script | `Input` 段の系・`WakingSender` | 差し替え |
 | 1.8 | 長さと制御文字 | 今の `tray.rs` の `tip_units` | `TrayIcon.tip` | — |
 | 1.9 | 再生を止めない | TrayIconCueSink | 送るだけ | 差し替え |
+| 1.10 | SSTP の `SetTrayIcon` | tray_icon_cue・TrayIconCueSink・seat_cues・`sstp/execute.rs` | `parse_tray_icon`・`tray_icon_sender` | — |
 | 2.1 | 探す順 | icon_image | `resolve_script` | 差し替え |
 | 2.2 | 受け付ける絵 | tray_picture | `probe_icon`＝`load_file` | 差し替え |
 | 2.3 | 1 コマ目 | 今の `load_file`・`decode` | `TrayIcon.image` | — |
@@ -259,7 +260,7 @@ sequenceDiagram
 | 5.2 | 起き直しで捨てる | icon_override | `Insert<GhostSeatCurrent>`・`Remove<GhostSeat>` | 据え直し |
 | 5.3 | 切り替えの間は前のまま | icon_override・tray_script | 部品が残る・居ない席の合図を捨てる | 据え直し |
 | 5.4 | ほかの読み直しでは保つ | icon_override・seat_icons | 名前だけの入れ直し | 据え直し |
-| 5.5 | 起動の台本の差し替え | seat_cues・tray_script | 結んだ後に汲む | 据え直し |
+| 5.5 | 起動の台本の差し替え | seat_cues・tray_script | 鍵を当てた後に汲む | 据え直し |
 | 5.6 | 立ち上げ直し・拡大率 | 今の `tray.rs` の `reapply` | 表が `TrayIcon` を持つ | — |
 | 5.7 | 引き継がない | icon_override | 記憶に書かない | — |
 | 6.1 | 再生の指定を働かせない | tray_icon_cue | `ParsedTag.playback` | — |
@@ -272,7 +273,7 @@ sequenceDiagram
 | 7.2 | メニューとクリック | 変更なし | `IconId`＝席の番号 | — |
 | 7.3 | アイコンが無いとき | 今の `Foundation::set_icon` | 送らずに終わる | — |
 | 7.4 | イベントを足さない | 全体 | kanade に触らない | — |
-| 7.5 | `trayicon` を受けない | tray_icon_cue・consumer_ledger | 行を足さない | — |
+| 7.5 | `trayicon` を受けない | TrayIconCueSink・consumer_ledger | 行を足さない | — |
 | 7.6 | 何も無い間は呼ばない | tray_script | 合図が無ければ送らない | — |
 | 8.1 | 当たった記録 | tray_script | `tray_icon_script_applied` | 差し替え |
 | 8.2 | 捨てた記録 | icon_override | `tray_icon_script_discarded` | 据え直し |
@@ -288,9 +289,10 @@ sequenceDiagram
 
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
-| tray_icon_cue | areka-runtime | タグを読み分けて送る | 1.2, 1.3, 1.6, 1.9, 3.4, 3.6, 3.8, 4.1–4.4, 6.1–6.6, 7.5 | `BootCueSink`（P0）・`WakingSender`（P0） | Service, Event |
+| tray_icon_cue | areka-runtime | タグを読み分ける | 1.2, 1.3, 1.10, 3.4, 3.8, 4.1–4.4, 6.1–6.6 | `TalkRunner`（P0） | Service |
+| tray_icon_sink（`TrayIconCueSink`） | areka | タグを拾って送る | 1.6, 1.9, 1.10, 3.6, 7.5 | tray_icon_cue（P0）・`ScriptCueSinks`（P0）・seat_cues（P0） | Event |
 | consumer_ledger | areka-runtime | 担当の表 | 7.5, 8.3 | — | State |
-| seat_cues | areka | 受信端を席に結ぶ | 1.5, 3.5, 5.5 | 席の表（P0） | State |
+| seat_cues | areka | 合図を席に当てる | 1.5, 3.5, 5.5 | 席の表（P0） | State |
 | icon_image | areka | 台本のファイルを解く | 2.1, 3.1, 3.2, 3.7, 6.4 | `talk_path`（P0） | Service |
 | tray_picture（`probe_icon`） | areka-reactor | 読めるかを答える | 2.2, 3.3 | `load_file`（P0） | Service |
 | icon_override | areka | 値・重ね合わせ・捨てる | 1.4, 4.5, 4.6, 5.1–5.4, 5.7, 7.1, 8.2 | 席の部品（P0） | State |
@@ -303,10 +305,10 @@ sequenceDiagram
 
 | Field | Detail |
 |-------|--------|
-| Intent | 差し替えのタグの引数を読み分け、実行したゴーストの置き場を添えて送る |
-| Requirements | 1.2, 1.3, 1.6, 1.9, 3.4, 3.6, 3.8, 4.1, 4.2, 4.3, 4.4, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 7.5 |
+| Intent | 差し替えのタグの引数を読み分ける |
+| Requirements | 1.2, 1.3, 1.10, 3.4, 3.8, 4.1, 4.2, 4.3, 4.4, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6 |
 
-**Contracts**: Service [x] / Event [x]
+**Contracts**: Service [x]
 
 ##### Service Interface
 ```rust
@@ -334,27 +336,22 @@ pub enum PictureField {
 }
 
 /// 読み分けの結果（`tasktrayicon` より後ろの引数を受ける）。
-struct ParsedTag<'a> {
-    directive: TrayIconDirective,
+pub struct ParsedTag<'a> {
+    pub directive: TrayIconDirective,
     /// 働かせなかった再生の指定（分かれた値も含む・書かれた順）。
-    playback: Vec<&'a str>,
+    pub playback: Vec<&'a str>,
     /// テキストの欄に在った `--reset` か知らない指定。
-    text_option: Option<&'a str>,
+    pub text_option: Option<&'a str>,
     /// どれでもない余りの引数。
-    extra: Vec<&'a str>,
+    pub extra: Vec<&'a str>,
 }
 
-enum TagRefusal<'a> {
+pub enum TagRefusal<'a> {
     NoFileField,
     OptionInFileField(&'a str),
 }
 
-fn parse_tray_icon<'a>(args: &[&'a str]) -> Result<ParsedTag<'a>, TagRefusal<'a>>;
-
-pub struct TrayIconCueSink { /* tx: WakingSender<TrayIconCue>, runner: TalkRunner */ }
-impl TrayIconCueSink {
-    pub fn new(tx: WakingSender<TrayIconCue>) -> Self;
-}
+pub fn parse_tray_icon<'a>(args: &[&'a str]) -> Result<ParsedTag<'a>, TagRefusal<'a>>;
 ```
 
 **読み分けの決まり**（上から順に見る）
@@ -380,37 +377,67 @@ impl TrayIconCueSink {
 - テキストは 2 番目の欄だけから取る。`--interval=random,5,お知らせ` の「お知らせ」は文言にならず `extra` に入る。
 - 引用符は台本の字句の段で外れるので、`"--foo"` と `--foo` は区別できない。`--` に英字が続く文言は書けない。
 
-**受け口の働き**
-- `("set", "tasktrayicon")` の組だけを拾い、ほかは `debug` で読み飛ばす。開けない荷物の `set` に警告を出すのは今までどおり `ZOrderCueSink` で、この受け口は `debug` だけにする。
-- `begin_talk` で `TalkMeta.runner` を控える。`Clone` を持たず、`clone_box` は控えを既定に戻す（`ReadmeCueSink` と同じ）。
-- 出どころ（`ScriptOrigin`）は見ない。
-- ファイル・World・OS には触らない。送れなければ警告を残して台本を続ける。
-
 #### consumer_ledger
 - `CommandConsumer::TrayIconSink` を足し、説明に `\![set,tasktrayicon,…]` の正典の URL を書く。URL は、網羅台帳の行の鍵と同じ目録の項目を指すものにする。
 - `check_script` は strict の判定（`ArekaStrictJudges`）を通してこの表を引くので、行を足すだけで 8.3 を満たす。
 
 ### areka（本体）
 
+#### tray_icon_sink
+
+| Field | Detail |
+|-------|--------|
+| Intent | 差し替えのタグを拾い、実行したゴーストの置き場を添えて送る |
+| Requirements | 1.6, 1.9, 1.10, 3.6, 7.5 |
+
+**Contracts**: Event [x]
+
+```rust
+pub(crate) struct TrayIconCueSink { /* tx: BootSender<TrayIconCue>, runner: TalkRunner */ }
+impl TrayIconCueSink {
+    pub(crate) fn new(tx: BootSender<TrayIconCue>) -> Self;
+}
+/// 受け端を開き、受け口を `ScriptCueSinks` へ登録する（プロセスに 1 回・`reactor::register` から）。
+pub(super) fn register(world: &mut World);
+```
+
+**受け口の働き**
+- `("set", "tasktrayicon")` の組だけを拾い、ほかは `debug` で読み飛ばす。開けない荷物の `set` に警告を出すのは今までどおり `ZOrderCueSink` で、この受け口は `debug` だけにする。
+- `begin_talk` で `TalkMeta.runner` を控える。`Clone` を持たず、`clone_box` は控えを既定に戻す（`ReadmeCueSink` と同じ）。`bind_boot` は、受けた起動の鍵を送り口へ渡す（`WindowOpenCueSink` と同じ）。
+- 出どころ（`ScriptOrigin`）は見ない。
+- ファイル・World・OS には触らない。送り口が `Unsent::Closed` を返したら警告を残して台本を続ける。
+
+**SSTP の `SetTrayIcon`**（`sstp-receive` が先に着地しているときだけ・1.10）
+- `areka-sstp` の `Command` に値を足し、501 の `Fixed` を外す。リモート不可の印は残すので、`external` は今までどおり宛先を選ぶ前に 420 になる。
+- 引数の前に `tasktrayicon` を付けて `parse_tray_icon` で読み、`TagRefusal` になるものは 400 とする。読めたら `TrayIconCueSink` に合図を 1 つ渡し、当たるのを待たずに 204 とする。ファイルが見つからないなどの断りは、台本のときと同じく記録にだけ残る。
+- 受け口は、宛先の席の今の起動の鍵を持つ送り口（`seat_cues` の `tray_icon_sender`。インストールの `install_sender` と同じ形）から作り、`begin_talk` で宛先のゴーストの名前と置き場を渡す。
+- `sstp-receive` の申し送りは `parse_tray_icon` を `pub(crate)` にすると書くが、呼ぶ側は別のクレート（`areka`）なので届かない。台本の受け口も `areka` に在り、`parse_tray_icon` は `pub` なので、読めるかを答える別の関数は足さない。
+- `sstp-receive` が後に着地するなら、この節の物は作らない。
+
 #### seat_cues
 
 | Field | Detail |
 |-------|--------|
-| Intent | 差し替えの合図の受信端を、インストール・更新の受信端と同じ道で席に結ぶ |
+| Intent | 差し替えの合図を、インストール・更新の要求と同じ道で席に当てる |
 | Requirements | 1.5, 3.5, 5.5 |
 
 ```rust
-pub(crate) fn cue_sinks(world: &World) -> [Box<dyn BootCueSink>; 3];
-/// 届いている差し替えの合図を、席を起きた順・席の中は届いた順に全件取り出す。
-pub(crate) fn take_tray_icon(world: &World) -> Vec<(GhostSeatId, TrayIconCue)>;
+/// 機能の受け端を開き、鍵の無い送り口を返す（既存）。`T` に `TrayIconCue` を入れて使う。
+pub(crate) fn open<T: 'static>(world: &mut World) -> BootSender<T>;
+/// 届いている要求を、席を起きた順・席の中は届いた順に全件取り出す（既存）。
+pub(crate) fn take<T: 'static>(world: &mut World) -> Vec<(GhostSeatId, T)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DropReason { Rebound, SeatClosed, GhostGone, Exiting }
+/// 起動 `boot` の、窓口へ渡していない合図を、届いた順に写して返す（新規・取り出さない）。
+fn unread_cues(world: &mut World, boot: BootKey) -> Vec<TrayIconCue>;
 /// 当てずに捨てた合図を記録する（`tray_script` も呼ぶ）。
 pub(crate) fn record_dropped(seat: GhostSeatId, cue: &TrayIconCue, reason: DropReason);
 ```
-- 受信端を結び直すとき（`bind_pending`）と席を忘れるとき（`forget`）に、汲んでいない差し替えの合図を 1 件ずつ `record_dropped` で記録する。ゴーストの名前は合図の `runner.name` から取る。結び直す時点では席の名前が次のゴーストに替わっているためである。
+- ゴーストを起こすたびに、`areka-session` の `runtime_sinks` が、登録された受け口の複製に起動の鍵を渡す。受け口は合図に鍵を添えて送り、`take` が鍵の当たっている席を答える。
+- 席に別の鍵を当てるとき（`bind`）と席を忘れるとき（`forget`・鍵を消す前）に、前の鍵の、汲んでいない差し替えの合図を 1 件ずつ `record_dropped` で記録する。今の `unread` は数だけを返し、名前とファイルが要るこの記録には使えないので、合図を返す `unread_cues` を足す。合図そのものは、今と同じく、鍵が席を失った後の `take` が捨てる。ゴーストの名前は合図の `runner.name` から取る。鍵を当てる時点では席の名前が次のゴーストに替わっているためである。
 - 捨てた記録はここに置き、`tray_script` から呼ぶ。`seat_cues` は `reactor/` を引かない。
+- `file` の欄は、書かれたファイル名にする。取り消しの合図では、空のファイル名なら空、`--reset` なら `--reset` と書く。
 - インストールと更新の記録（`seat_cue_requests_dropped`）の欄と出る条件は変えない。
 
 #### icon_image
@@ -587,7 +614,7 @@ pub fn probe_icon(
 | `tray_icon_tag_extra_ignored` | warn | ghost・args | 余りの引数（カンマの入った文言を引用符で囲み忘れた、など） |
 | `tray_icon_tag_send_failed` | warn | ghost | 受信端が無い |
 | `tray_icon_script_refused` | warn | seat・ghost・file・reason（`not_found`／`outside_ghost`／`network_path`／`no_place`／`unreadable: …`） | 解けない・読めない（3.1・3.2・3.3・3.7） |
-| `tray_icon_tag_dropped` | info | seat・ghost・file・reason（`rebound`／`seat_closed`／`ghost_gone`／`exiting`） | 当てる相手が居ない（3.5） |
+| `tray_icon_tag_dropped` | info | seat・ghost・file・reason（`rebound`／`seat_closed`／`ghost_gone`／`exiting`） | 当てる相手が居ない（3.5）。`file` は、空のファイル名なら空、`--reset` なら `--reset` |
 | `tray_icon_script_applied` | info | seat・ghost・picture と text（`replaced`／`restored`／`kept`）・file | 当たった（8.1） |
 | `tray_icon_script_discarded` | info | seat・ghost・reason（`ghost_reloaded`／`ghost_replaced`／`seat_closed`）・picture と text（在ったか） | 捨てた（8.2） |
 
@@ -599,7 +626,8 @@ pub fn probe_icon(
 代役は 3 つ使う。通知領域は今の `FakeTray`、絵が読めるかは `drain_with` に渡す関数、在るかどうかは `resolve_script` に渡す関数である。席の「ゴーストが居る」は `GhostSession::for_test` を `GhostSeats` に入れて作る。
 
 ### Unit Tests
-- `tray_icon_cue_tests.rs`: 読み分けの表の全行（1.3・3.4・3.8・4.1〜4.4・6.1〜6.6）。`raw_args` の形で `["tasktrayicon"]` と `["tasktrayicon",""]` が別の結果になること。`--interval=random,5` の `5` が文言にならないこと。`set,trayicon` を拾わないこと（7.5）。`clone_box` の後に前のトークの `runner` が残らないこと。受信端が閉じていても落ちないこと（3.6）。
+- `tray_icon_cue_tests.rs`: 読み分けの表の全行（1.3・3.4・3.8・4.1〜4.4・6.1〜6.6）。`raw_args` の形で `["tasktrayicon"]` と `["tasktrayicon",""]` が別の結果になること。`--interval=random,5` の `5` が文言にならないこと。
+- `tray_icon_sink_tests.rs`: `set,trayicon` を拾わないこと（7.5）。`clone_box` の後に前のトークの `runner` が残らないこと。受信端が閉じていても落ちないこと（3.6）。
 - `icon_image_tests.rs`: ネットワーク上の場所の書き方 5 つで、`exists` が 1 度も呼ばれないこと（3.7）。`ghost/master` が先であること（2.1）。連番の先頭が在る・無い・両方無い・先頭がフォルダの外（6.4）。今の `resolve` が `\\…` の `icon` を今と同じ理由で扱うこと。
 - `icon_override_tests.rs`: `apply` の全部の組み合わせと `Applied`（1.4・4.5）。`compose` が絵と文言を別々に選ぶこと。`own` を最小化用の値に替えても差し替えが勝ち、取り消すと `own` の値になること（`tasktray-minimize` との約束）。
 - `tray_picture_tests.rs`: `probe_icon` が `.ico`・ANI・読み手が読む PNG で `Ok`、どちらも読めないファイルで理由つきの `Err` になること（2.2・3.3）。
@@ -608,11 +636,12 @@ pub fn probe_icon(
 - 絵と文言が替わり、2 体のもう片方には仕事が 0 であること（1.1・1.2・1.5）。
 - 断る理由ごとに、仕事が 0 で、`SeatIcon` が変わらず、警告が 1 件であること（3.1・3.2・3.3・3.7）。
 - 同じパスで 2 回差し替えると 2 回送ること（2.5）。10 回差し替えても、`tray_icon_interval_ignored` が増えないこと（D6）。
-- 据え直し: 名前と `GhostSeatCurrent` を一緒に入れ直すと、送られるのが新しい元の値の 1 回だけで、前の差し替えが 1 度も送られないこと。続けて結んだ受信端の合図が当たること（5.2・5.5・8.2）。違うフォルダの既定のゴーストへ同じ席で戻す形でも、同じに捨てること。捨てる observer を外すと赤になることも確かめる。
-- 名前だけの入れ直しで差し替えが残り、差し替えていない側だけが新しくなること（5.4・4.6）。受信端だけの結び直しで残ること（SHIORI だけの読み直し）。
+- 据え直し: 名前と `GhostSeatCurrent` を一緒に入れ直すと、送られるのが新しい元の値の 1 回だけで、前の差し替えが 1 度も送られないこと。続けて当てた鍵の合図が当たること（5.2・5.5・8.2）。違うフォルダの既定のゴーストへ同じ席で戻す形でも、同じに捨てること。捨てる observer を外すと赤になることも確かめる。
+- 名前だけの入れ直しで差し替えが残り、差し替えていない側だけが新しくなること（5.4・4.6）。起動の鍵だけの当て直しで残ること（SHIORI だけの読み直し）。
 - セッションの居ない席に届いた合図が `ghost_gone` で捨てられ、アイコンが変わらないこと（3.5・5.3）。
 - 窓を持たない席で当たること（1.7）。合図の無い刻みで仕事が 0 であること（7.6）。
-- 直しの要る今のテストは、受け口の数（17 → 18・13 → 14）・配列の長さ・担当を並べる分岐の 1 行だけである（8.6）。
+- `sstp-receive` が先に着地しているとき: `SetTrayIcon` の合図の中身・204・400・420（1.10）。
+- 直しの要る今のテストは、受け口の数（登録された受け口 3 → 4・台帳のテスト 13 → 14）・担当を並べる分岐の 1 行だけである（8.6）。
 
 ### E2E（Windows 11 の実機・`tray_script_run.rs`）
 1. `.ico` と PNG で差し替え、文言を見る。空のファイル名と `--reset` で戻す。
@@ -645,7 +674,8 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 
 ## 文書の直し
 
-- `README.md`・`dist/README.txt`: 絵と文言の説明に「ゴーストの台本で替わることがある」を足し、「重ねると areka/ゴーストの名前 と出る」を「ふだんは」と分かる書き方に直す（9.1）。
+- `book/src/usage.md`（「通知領域のアイコン」の節）: 絵と文言の説明に「ゴーストの台本で替わることがある」を足し、「「areka/ゴーストの名前」と出ます」を「ふだんは」と分かる書き方に直す（9.1）。
+- `book/src/authors.md`（「通知領域のアイコンの絵」の節）: 台本で絵と文言を差し替える書き方・空のファイル名と `--reset` での戻し方・動く絵が動かないことを足す（9.1）。
 - `doc/compat-architecture.md`: 通知領域のアイコンの文言の行の近くに、差し替えの行を足す。書くのは、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱い（9.2）。
 - 網羅台帳: 行の `status` は `degraded` にする（動くが、絵が動かない分だけ正典と違うため）。`owner` の登記は、この文書だけのウェーブでは行わず、実装のときに行う。値は、descript の `icon` の行と同じく、残りを持つ `tasktray-icon-animation` にする（9.3）。
 
@@ -659,4 +689,4 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 4. **余りの引数**: 差し替えを断らず、警告だけ残す。
 5. **読めるかの確かめ**: 主スレッドで始める。背景へ移すかは「W1 の判断の決まり」に従う。
 
-ほかの危険: `consumer_ledger.rs`・`runtime_boot.rs` とその数のテストは、受け口を足すほかの spec（`tasktray-balloon`・`tasktray-minimize` など）と重なる。後に着地する側が数を直す。
+ほかの危険: `consumer_ledger.rs`・`seat_cues.rs` とその数のテストは、受け口を足すほかの spec（`tasktray-balloon`・`tasktray-minimize` など）と重なる。後に着地する側が数を直す。

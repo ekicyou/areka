@@ -97,7 +97,7 @@ fn begun(sink: &dyn BootCueSink) -> Box<dyn BootCueSink> {
 #[test]
 fn parallel_sinks_follow_the_order_of_the_talk_sinks() {
     let rig = stopped_rig();
-    let (talk, _lines) = runtime_sinks(&World::new(), &rig.sources);
+    let (talk, _lines) = runtime_sinks(&World::new(), &rig.sources, BootKey(1));
     let of_talk: Vec<_> = talk
         .iter()
         .flat_map(|sink| reached(&rig, sink.clone_box()))
@@ -203,7 +203,7 @@ fn a_section_of_the_boot_talk_reaches_the_flow_sinks() {
     .build();
     let mut world = World::new();
     let inputs = emo2_inputs(&sample, backend);
-    let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
+    let (runtime, _) = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
         &mut world,

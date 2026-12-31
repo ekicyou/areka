@@ -3,7 +3,7 @@
 use super::*;
 use crate::session_tests::{events_named, play_into, warns};
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::TryRecvError;
 
 use areka_kanade::online::OnlineCounter;
 use bevy_ecs::world::World;
@@ -16,6 +16,7 @@ use areka_runtime::consumer_ledger::test_support::{broken_custom_cue, carrier_cu
 use crate::install::fetch_url::FetchTools;
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::install::{self, InstallOrder, InstallOrigin, desk};
+use crate::seat_cues::test_support::{BoundReceiver, bound_channel};
 use areka_runtime::spine::{Progress, wait_until};
 
 // ---------------------------------------------------------------- 道具立て
@@ -27,8 +28,8 @@ const URL: &str = "https://example.com/files/hana.nar";
 const BODY: &[u8] = b"PK\x03\x04 nar body";
 
 /// 読み取りだけでない受け口（取りに行くのは窓口なので、受け口だけではネットへ出ない）。
-fn sink() -> (InstallCueSink, Receiver<RawInstallRequest>) {
-    let (tx, rx) = wintf::ecs::world::waking_channel();
+fn sink() -> (InstallCueSink, BoundReceiver<RawInstallRequest>) {
+    let (tx, rx) = bound_channel();
     (InstallCueSink::with_readonly(tx, false), rx)
 }
 
@@ -37,6 +38,17 @@ fn emit_one(name: &str, tokens: &[&str]) -> (Vec<RawInstallRequest>, Vec<Capture
     let (mut sink, rx) = sink();
     let ((), events) = capture(|| sink.emit(carrier_cue(name, tokens)));
     (rx.try_iter().collect(), events)
+}
+
+/// 台本の文字列を受け口へ配り、送られた要求を窓口へ渡す。
+fn play_to_desk(world: &World, script: &str) {
+    let (sink, rx) = sink();
+    play_into(script, sink);
+    for request in rx.try_iter() {
+        desk::raw_sender(world)
+            .send(request)
+            .expect("窓口の受信端は生きている");
+    }
 }
 
 fn script_raw(path: &str) -> RawInstallRequest {
@@ -68,10 +80,9 @@ fn script_string_becomes_one_script_request_with_the_path() {
 fn script_string_reaches_the_desk_queue_as_one_script_order() {
     let mut world = desk::desk_world();
     desk::insert_busy_desk_for_test(&mut world);
-    let sink = InstallCueSink::new(desk::raw_sender(&world));
 
     let ((), events) = capture(|| {
-        play_into(&format!(r"\![execute,install,path,{ABSOLUTE}]\e"), sink);
+        play_to_desk(&world, &format!(r"\![execute,install,path,{ABSOLUTE}]\e"));
         desk::drain(&mut world);
     });
 
@@ -123,10 +134,9 @@ fn relative_or_empty_path_warns_once_and_sends_nothing() {
 #[test]
 fn relative_path_in_a_script_string_reaches_no_order() {
     let mut world = desk::desk_world();
-    let sink = InstallCueSink::new(desk::raw_sender(&world));
 
     let ((), events) = capture(|| {
-        play_into(r"\![execute,install,path,in\hana.nar]\e", sink);
+        play_to_desk(&world, r"\![execute,install,path,in\hana.nar]\e");
         desk::drain(&mut world);
     });
 
@@ -178,10 +188,9 @@ fn url_arm_starts_one_fetch_and_one_script_request_arrives() {
             online: &ONLINE,
         },
     );
-    let sink = InstallCueSink::new(desk::raw_sender(&world));
 
     let ((), events) =
-        capture(|| play_into(&format!(r"\![execute,install,url,{URL},nar]\e"), sink));
+        capture(|| play_to_desk(&world, &format!(r"\![execute,install,url,{URL},nar]\e")));
     wait_until(
         "取得した書庫が依頼になる",
         Progress::Unknown,
@@ -276,7 +285,7 @@ fn url_refusals_warn_once_and_start_nothing() {
 /// info を 1 件残す。受け口を落とすと受信端は閉じる＝送り物 0。
 #[test]
 fn readonly_fetch_refuses_the_url_without_sending_or_warning() {
-    let (tx, rx) = wintf::ecs::world::waking_channel();
+    let (tx, rx) = bound_channel();
     let mut sink = InstallCueSink::with_readonly(tx, true);
     let ((), events) =
         capture(|| sink.emit(carrier_cue("execute", &["install", "url", URL, "nar"])));

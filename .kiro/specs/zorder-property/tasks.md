@@ -58,7 +58,7 @@
   - 相の引数が変わるので、共通の関数・`areka` の 2 つの呼び手・字面を探すテストを直す。`areka-runtime` の側の、ファイルの名簿を見るテストに新しいファイルを足す
   - 消す据え付けの口の名前が残っている説明文（`areka-placement` の設定の読み手）を直す
   - descript の組が起動の前に据わるテストが緑になり、今のタグのテストが期待する値を変えずに緑のままである
-  - _Boundary: ZOrderShare, run_zorder_drain_phase, wire_runtime_
+  - _Boundary: ZOrderShare, run_zorder_drain_phase, prepare_runtime, boot_wired_
   - _Dispatch: standard, effort high — 錠の決まりは設計に在るが、起動・相・切り替えにまたがる_
   - _Requirements: 2.7, 2.8, 4.5, 5.7_
 - [ ] 3.4 タグの受け口が、届いたタグをその場で台帳へ当てるようにする

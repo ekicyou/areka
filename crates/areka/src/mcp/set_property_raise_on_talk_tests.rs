@@ -3,15 +3,16 @@
 use std::cell::RefCell;
 use std::sync::mpsc;
 
+use areka_interface::reload_in_flight::{ReloadOrigin, ReloadTarget};
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest, get_property};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_reactor::EditSerial;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use areka_session::reload::{ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use areka_session::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use areka_sylphya::persist::withhold::WithholdGuard;
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;

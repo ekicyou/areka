@@ -12,24 +12,24 @@
 //! 実時間に依らない: 進みは偽の SHIORI の記録・窓口の段・kanade の返信端の受け取りで揃える。
 
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_seats_test_support::ghost_for_test;
 use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::{Path, PathBuf};
 
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::desk::{Stage, UpdateDesk};
+use super::desk::{Stage, UpdateDesk, with_desk};
 use super::update_test_support::{plant_committed, refs_of};
 use super::{RawUpdateRequest, TargetKind};
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::menu::captions::send_query;
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::events_named;
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::resources::ResourceId;
 use areka_runtime::spine::{HOMEURL_RESOURCE, RecordedCall, SPIN_WAIT};
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 
 /// 偽の配布サイト（ネットワークには出ない）。
@@ -86,7 +86,7 @@ fn running_a(local: Option<&[u8]>) -> SwitchRig {
     let site = FakeFetch::new()
         .serve(&format!("{HOMEURL}updates2.dau"), manifest.as_bytes())
         .serve(&format!("{HOMEURL}{FILE}"), BODY);
-    rig.world.non_send_mut::<UpdateDesk>().new_fetch = site.maker();
+    with_desk(&mut rig.world, |desk| desk.new_fetch = site.maker());
     rig.plant_boot_record("A");
     rig.boot("A");
     assert!(rig.wait_steady(), "A が定常に着く");
@@ -193,7 +193,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     // 予約の切替は kanade へ送ってある。同じ送出端で照会を 1 往復させ、返事を受けた時点で kanade は
     // 切替の要求を捌き終えている。まだ定常（再生中）なら照会は SHIORI まで届く＝切替は台詞の完了待ち。
     let before = homeurl_gets(&rig);
-    let kanade = session_for_test(&rig.world)
+    let kanade = ghost_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .expect("A の kanade の送出端");
     send_query(&kanade, vec![ResourceId::Fixed(HOMEURL_RESOURCE)])

@@ -24,12 +24,11 @@ use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
-use crate::app_exit::FirstExit;
-use crate::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict, request_ghost_switch,
-};
+use crate::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig};
 use crate::session_end::test_support::{levels_of, reservation};
+use areka_interface::exit::FirstExit;
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_recv};
 
 /// 台詞を返さない台本（`OnBoot`・`OnGhostChanged` とも 204）。

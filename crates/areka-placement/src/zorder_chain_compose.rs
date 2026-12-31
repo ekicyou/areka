@@ -192,7 +192,7 @@ fn is_intra_scope_pair(front: &GroupElement, back: &GroupElement) -> bool {
 }
 
 /// 席の望む鎖が前回と違っていれば受け口の席の鍵へ置き、印を立てる。ほかの席の鍵には触れない。
-/// 呼び手は指令消化の相（`areka_runtime::frame::zorder_drain`）・席の閉じ（`areka_session::app_exit`）・実窓のテスト。
+/// 呼び手は指令消化の相（`areka_runtime::frame::zorder_drain`）・席の閉じ（`areka_runtime::app_exit`）・実窓のテスト。
 ///
 /// # 同じ内容の巡では触れない
 ///

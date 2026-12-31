@@ -4,9 +4,10 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, put_ghost, resolve_boot_from, save_scope};
+use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::boot_config::{BootResolved, PrepareGhost};
 use areka_session::boot_resolve::{
-    BalloonRoute, DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, seed_session_mark,
+    DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, seed_session_mark,
 };
 use areka_session::roots::user_root::CopyRefused;
 use log_capture_kit::capture;

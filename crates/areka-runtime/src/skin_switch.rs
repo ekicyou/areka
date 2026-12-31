@@ -1,7 +1,7 @@
 //! シェル・バルーンの切替の型。
 //!
 //! 本体を引かない型と Reference の組み立ての規則（[`skin_ref_name`]・[`skin_ref_path`]）を置く。
-//! 要求の入口（`areka_session::shell_balloon_switch`）が出し直すのは要求と判定の 5 型だけで、ほかはここを直に引く。
+//! 要求の入口（`areka_session::shell_balloon_switch`）が出し直すのは要求と判定の 4 型だけで、ほかはここを直に引く。
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -11,26 +11,17 @@ use std::time::Instant;
 use areka_actor::ReplyReceiver;
 use areka_emo_present::PresentOutcome;
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
+use areka_interface::skin::{SkinCandidate, SkinKind};
 use areka_kanade::{MarkedEnd, TalkGap};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::source::DescriptSource;
 use areka_sylphya::PersistKey;
 
 use super::scope_build::ShellWorldSource;
-use super::shell_balloon_resolve::SkinCandidate;
 use super::shell_box_assets::ShellBoxAssets;
 use super::shell_cursor_assets::ShellCursorAssets;
 use super::shell_tooltip_table::ShellTooltipTable;
 use super::switch_assets::{SwapBuilt, SwapNatives, SwitchBuildError};
-
-/// 切替の種別。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkinKind {
-    /// シェル（今のゴーストの `shell/` の下）。
-    Shell,
-    /// バルーン（ベースウェアの根の `balloon/` の下）。
-    Balloon,
-}
 
 /// 台本の `\![change,shell,名(,--option=raise-event)]`・`\![change,balloon,名]` から届く切替要求
 /// （受け口 `SwitchCueSink` が talk スレッドから送る）。名前は台本の字面のまま（無変形）。

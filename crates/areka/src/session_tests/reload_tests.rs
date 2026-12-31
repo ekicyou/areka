@@ -3,10 +3,13 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
+use areka_interface::reload_in_flight::{
+    DescriptParts, ReloadInFlight, ReloadOrigin, ReloadStage, ReloadTarget,
+};
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::session_for_test;
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use areka_session::ghost_seats_test_support::{ghost_for_test, seat_for_test, seat_slot_for_test};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
@@ -21,22 +24,19 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use tracing::Level;
 
-use crate::install::desk::{InstallDesk, insert_busy_desk_for_test};
+use crate::install::desk::insert_busy_desk_for_test;
 use crate::session_tests::warn_or_worse;
-use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
+use crate::update::desk::insert_running_desk_for_test;
+use areka_interface::boot_context::BootContext;
+use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage, WelcomeAttempt};
 use areka_runtime::reload_args::DescriptNotes;
-use areka_runtime::reload_args::DescriptParts;
-use areka_runtime::reload_args::ReloadTarget;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch::SwitchInFlight;
-use areka_session::ghost_switch::{SwitchEnd, SwitchStage, WelcomeAttempt};
+use areka_session::ghost_switch::SwitchEnd;
 use areka_session::log_history::TARGET_ERROR;
 use areka_session::reload::test_support::{boot_context, plant_skin_switch};
 use areka_session::reload::*;
-use areka_session::shell_balloon_switch::SkinKind;
 
 struct Rig {
     world: World,
@@ -52,7 +52,6 @@ fn rig(label: &str) -> Rig {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_resource(boot_context(temp.path(), &root));
-    world.insert_resource(crate::BODY_SYSTEMS);
     let (tx, kanade) = mpsc::channel();
     seat_for_test(
         &mut world,
@@ -137,9 +136,9 @@ fn refusals_in_order_leave_one_record_each() {
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
     rig.world.take_first_seat_map::<SkinSwitchInFlight>();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<UpdateDesk>();
+    crate::update::desk::remove_desk_for_test(&mut rig.world);
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<InstallDesk>();
+    crate::install::desk::remove_desk_for_test(&mut rig.world);
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
 
     use RefusedReason as R;
@@ -339,7 +338,7 @@ fn accepted_leaves_one_started_record() {
             )
         })
         .collect::<Vec<_>>();
-    let dir = session_for_test(&rig.world).map(|session| session.ghost_dir().display().to_string());
+    let dir = ghost_for_test(&rig.world).map(|session| session.ghost_dir().display().to_string());
     assert_eq!(
         (
             verdict,

@@ -31,7 +31,6 @@ fn world_with_seriko() -> World {
         MockSurfaceOutput::new(),
     );
     let mut world = World::new();
-    areka_session::hooks::install(&mut world);
     seat_for_test(
         &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/test")).with_seriko_sink(sink),
@@ -55,7 +54,6 @@ fn attach_balloon(presenter: &mut EmoPresenter, scope: u32) {
 #[test]
 fn empty_slot_in_the_phase_keeps_the_ledger() {
     let mut world = World::new();
-    areka_session::hooks::install(&mut world);
     seat_slot_for_test(&mut world, None);
     let mut presenter = EmoPresenter::new();
     attach_balloon(&mut presenter, 0);

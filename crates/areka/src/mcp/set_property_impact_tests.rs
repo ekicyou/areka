@@ -6,7 +6,7 @@ use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use areka_runtime::script_impact::IMPACT_TARGET;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::{
-    seat_for_test, session_for_test, take_session_for_test,
+    ghost_for_test, seat_for_test, take_session_for_test,
 };
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -218,7 +218,7 @@ fn withheld_and_failed_writes_leave_no_record() {
     }
     drop(guard);
 
-    session_for_test(&rig.world)
+    ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
         .sylphya_publisher()

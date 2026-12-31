@@ -1,6 +1,7 @@
 //! `get_expression_table` の本物の処理。
 //! 今のシェルのフォルダの `surfacetable.txt` を読み、SSP の日本語の既定の名前と重ねた表を素の値で答える。
 
+use areka_interface::seat_ghost::seat_ghost;
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -13,7 +14,6 @@ use bevy_ecs::world::World;
 
 use super::dump_surface::{Work, work_elsewhere};
 use super::resolve::ActiveGhost;
-use areka_session::ghost_session::GhostSeats;
 
 /// 既定の名前（SSP の日本語の表と同じ 15 件・ID の昇順）。言語の設定は読まない。
 const DEFAULT_NAMES: [(u32, &str); 15] = [
@@ -105,10 +105,8 @@ fn load(shell_dir: &Path) -> SurfaceTable {
 /// 15 件をその場で答える。World は読むだけで、送り口・SHIORI・サーフェスに触れず、ファイルを書かない。
 /// `args` は入口で解決済みなので使わない。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, _args: Args, reply: ReplyTo) {
-    let shell_dir = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(ghost.seat))
-        .and_then(|session| session.runtime())
+    let shell_dir = seat_ghost(world, ghost.seat)
+        .and_then(|seated| seated.runtime())
         .map(|runtime| runtime.mount().shell.dir.clone());
     let Some(dir) = shell_dir else {
         tracing::warn!("[get_expression_table] シェルのフォルダを引けない: 既定の名前だけで答える");

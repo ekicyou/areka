@@ -359,7 +359,7 @@ fn emitted_cues_fire_at_the_frame_time() {
 /// の `error!` を 1 件残し、決め方の記録も合図も出さない。
 #[test]
 fn replay_without_frame_time_logs_an_error_and_sends_no_cue() {
-    let seriko = crate::session_hooks::test_support::SerikoWorld::new();
+    let seriko = crate::seat_ghost_test_support::SerikoWorld::new();
     let ((), events) = log_capture_kit::capture(|| {
         replay(
             &seriko.world,
@@ -398,14 +398,13 @@ fn replay_without_frame_time_logs_an_error_and_sends_no_cue() {
     assert!(seriko.finish().is_empty());
 }
 
-/// スコープ 0 に服 A（100）を着せた seriko を本体の口に据え、`show` ならスコープ 0 の面を hover の鍵の
+/// スコープ 0 に服 A（100）を着せた seriko を席に据え、`show` ならスコープ 0 の面を hover の鍵の
 /// 組（200）つきで表示層に出してから、読み直しの前の控えを取る。`pending` は、前の読み直しから
 /// 渡されてまだ使われていない控え。
 fn capture_with_worn_dress(show: bool, pending: Option<ShellCarry>) -> ShellCarry {
     use crate::frame::shared_test_support::wiring_with;
     use crate::frame::test_support::{gpu_attach_world, placement_basis};
-    use crate::session_hooks::test_support::{seat_sink, seated_sink};
-    use crate::session_hooks::{NO_BODY, SessionHooks};
+    use crate::seat_ghost_test_support::seat_sink;
     use areka_emo_compose::PatternState;
     use areka_emo_present::{EmoPresenter, PresentCommand};
     use areka_emo_text::actor::TextLayerRuntime;
@@ -434,10 +433,6 @@ fn capture_with_worn_dress(show: bool, pending: Option<ShellCarry>) -> ShellCarr
         is_primary: true,
     });
     world.put_first_seat_state(placement_basis(std::collections::BTreeMap::new(), 1));
-    world.insert_resource(SessionHooks {
-        seriko_sink: seated_sink,
-        ..NO_BODY
-    });
     let (mut sink, actor) = spawn_seriko(
         SurfaceResolver::new(std::collections::BTreeMap::new()),
         DefaultBinds::uniform(set(&[])),

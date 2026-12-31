@@ -134,8 +134,8 @@ pub(crate) fn drain_choice_selections(world: &mut World) {
 /// dispatcher 投函端を作り、席を据えるまで預ける（`seat_route::bind_pending_input` が席の表へ移す）。
 /// drain 排他システムの登録は [`register_choice_drain`] が行う。
 ///
-/// 本体がゴーストの起動ごとに**同期**（schedule 実行外の World 変更）で呼ぶ（状態の載せ替え＝n 回。
-/// 系の登録は本体の系の登録の口からプロセスに 1 回）。同期呼出ゆえ実行中スケジュールを触らない。
+/// areka-session がゴーストの起動ごとに**同期**（schedule 実行外の World 変更）で呼ぶ（状態の載せ替え＝n 回。
+/// 系の登録は `areka_session::ghost_session::register_systems` からプロセスに 1 回）。同期呼出ゆえ実行中スケジュールを触らない。
 ///
 /// Precondition: drain の時点で `wire_balloon_choice` 済み（`ChoiceSelectionInbox` 存在・挿入どうしは互いを読まない）。
 /// Postcondition: 以降のフレームで受信済み通知は全件送出試行済み・失敗は warn 記録。
@@ -148,7 +148,7 @@ pub fn wire_choice_drain(world: &mut World, dispatcher: Sender<DispatcherMsg>) {
 /// ordering は `dispatch_pointer_events` の**後**——押下ハンドラが同一フレームで発行した
 /// [`ChoiceSelection`] をそのフレームのうちに転送する（1 フレーム遅延を作らない）。
 ///
-/// 呼び手は本体の系の登録の口（プロセスに 1 回）。
+/// 呼び手は `areka_session::ghost_session::register_systems`（プロセスに 1 回）。
 pub fn register_choice_drain(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Input,

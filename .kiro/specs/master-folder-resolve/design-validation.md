@@ -33,10 +33,14 @@
 
 ## 良い点
 
+> 今の形: `ConfigInputs`・`BalloonRoute` は `areka-interface/src/seat_current.rs`、`BootContext` は `boot_context.rs`。
+
 1. **選ぶ時刻が 1 つに決まる**: `ConfigInputs` を組む 3 か所（`boot_config.rs:377`・`ghost_switch_boot.rs:412`・`ghost_seat_extra.rs:86`）で選ぶので、起動の前の記憶、書けるかの確かめ、窓の配置、実行系、席が同じ master を使う（要件 3.8・4.3）。記録を 1 件にする条件（要件 5.3）も同じ場所で満たせる。
 2. **誤りを見つけられる**: 引数の型を替えるので、選んでいないパスを渡すとコンパイルが止まる。起動の後に値の違う `master\descript.txt` を書き足すテストは、席での選び直しを必ず見つける。
 
 ## 流れをたどった結果
+
+> 今の形: `layer_root` は `areka-runtime/src/shell_memory.rs` で、`frame/switch.rs` の `set_shell_dir` が呼ぶ。`hooks.rs` は無い。
 
 | 流れ | 結果 |
 |---|---|

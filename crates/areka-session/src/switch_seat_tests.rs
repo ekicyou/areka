@@ -3,8 +3,8 @@ use bevy_ecs::world::World;
 use log_capture_kit::capture;
 
 use super::forget_switch_seat;
-use crate::ghost_switch::{SwitchStage, WelcomeAttempt};
 use crate::session_end::test_support::reservation;
+use areka_interface::switch_in_flight::{SwitchStage, WelcomeAttempt};
 
 #[test]
 fn a_dropped_switch_records_its_stage_in_snake_case() {

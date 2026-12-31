@@ -18,6 +18,9 @@
 - **設計の所**: 「`areka-nar`」の「守る事」・「変えるファイル」
 
 ### 🔴 指摘 2: `exit_started` が `FirstExit` だけを見ると、「すべて終了」の最中に警告の画面が出る
+
+> 今の形: `SeatClosing` と `app_ending` は `areka-interface/src/seat_closing.rs`。
+
 - **問題**: ゴーストが 2 体以上のとき、「すべて終了」は `SeatClosing` の `all` を立て、席ごとに別れの台詞を待つ。`FirstExit` が World に入るのは、最後の席が止まって `quit_app` を呼んだときである。依頼の席が先に降りると口が閉じ、窓口は「終了ではない」と答える。
 - **影響**: 終了の最中に画面が出る。「areka が動き続ける」ときだけ画面を出す要件 3.8 に合わない。設計の未決 3 は、知らせが届く直前の一瞬だけを挙げている。この場合は、残りの席が別れの台詞を終えるまで続く。
 - **直し方**: `areka-session` の `seat_closing` にある `refusal_all` は、`FirstExit`・`app_ending`・`all` の 3 つを見る。これを `pub` の関数（例 `is_app_closing(world) -> bool`）で開き、`DeskAsk::ExitStarted` の答えに使う。「変えるファイル」に `seat_closing.rs` を、`desk_exit_tests.rs` に「すべて終了の途中」の 1 件を足す。

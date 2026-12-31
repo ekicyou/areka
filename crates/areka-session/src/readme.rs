@@ -1,8 +1,7 @@
 //! ゴーストの説明書。
 //!
-//! 説明書を開く要求、開くファイルの決め方（ゴースト descript の `readme` キー）、
-//! World への結線と要求の取り出しを置く。開く系の要求も
-//! 同じ取り出しを通り、説明書も含めて開く処理の 1 か所（[`opener::submit_for_talk`]・[`opener::submit`]）へ渡す。
+//! 開くファイルの決め方（ゴースト descript の `readme` キー）と World への結線、台本の開く系の要求の取り出しを置く。
+//! 説明書も開く系も、開く処理の 1 か所（[`opener::submit_for_talk`]・[`opener::submit`]）へ渡す。
 //! メニューにも入力配線にも依存しない葉の module である。
 //!
 //! 開くファイルは決めて渡すだけで、中身も `readme.charset` も読まない。
@@ -11,6 +10,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_input::input_slot::InputSlot;
 use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
@@ -22,27 +22,14 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-/// 台本の受け口から届く要求。
-// 要求は台本のタグ 1 つにつき 1 つで、溜まらない。箱に入れても得が無い。
-#[allow(clippy::large_enum_variant)]
-pub enum ReadmeRequest {
-    /// 引数なしの `\![open,readme]`。
-    ///
-    /// 中身を持たないのは、開くファイルが要求ごとではなく起動時に決まるからである
-    /// （引数付きの `\![open,readme,種類,名前]` は送出側が警告して捨てる）。
-    Readme,
-    /// 開く系の行き先と、そのトークの実行するゴースト。
-    Open {
-        dest: destination::Destination,
-        runner: TalkRunner,
-        impact: Option<ImpactStamp>,
-    },
-    /// 台本の `\![open,configurationdialog,ID]`（ID は第 2 引数・無ければ `None`）。
-    Settings { id: Option<String> },
+/// 台本の受け口から届く開く系の要求（行き先と、そのトークの実行するゴースト）。
+pub struct ReadmeRequest {
+    pub(crate) dest: destination::Destination,
+    pub(crate) runner: TalkRunner,
+    /// 開くときに残す影響の記録の材料（影響の低いタグは `None`）。
+    pub impact: Option<ImpactStamp>,
 }
 
-/// 台本の説明書の要求の綴り（記録の `tag`）。
-const SCRIPT_README_TAG: &str = "\\![open,readme]";
 /// メニューの「説明書」の印（記録の `tag`）。
 pub const MENU_TAG: &str = "menu:readme";
 /// 説明書の窓のリンクの印（記録の `tag`）。
@@ -134,9 +121,13 @@ pub(crate) fn set_path(world: &mut World, seat: GhostSeatId, candidates: Vec<Pat
 ///
 /// 呼び手は `ghost_session::register_systems`（プロセスに 1 回）。
 pub(crate) fn register_readme_drain(world: &mut World) {
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_readme_requests.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        drain_readme_requests
+            .after(dispatch_pointer_events)
+            .after(InputSlot::AfterBalloonLeave)
+            .after(crate::ghost_switch::drain_change_requests),
+    );
     if world.contains_resource::<opener::Opener>() {
         return;
     }
@@ -224,8 +215,8 @@ pub fn is_available(world: &World, seat: GhostSeatId) -> bool {
 
 /// 決めたファイルを開く処理の 1 か所へ渡す。
 ///
-/// メニューの「説明書」（`tag`＝[`MENU_TAG`]）と台本の `\![open,readme]`（台本の綴り）の両方が
-/// ここへ届く。OS は直接呼ばず、絶対パスにした行き先を [`opener::submit`] へ渡す。開けなかった
+/// メニューの「説明書」（`tag`＝[`MENU_TAG`]）と台本の `\![open,readme]`（`tag`＝台本の綴り）の両方が、
+/// 本体の説明書の窓を出せないときに届く。OS は直接呼ばず、絶対パスにした行き先を [`opener::submit`] へ渡す。開けなかった
 /// 失敗は開く専用のスレッドが記録するので、ゴーストの動作はそのまま続ける。
 ///
 /// 説明書のファイルが無ければ渡さず、要求 1 件につき 1 行を `warn!` で記録して戻る。
@@ -305,7 +296,7 @@ pub fn open_link(world: &World, url: &str, runner: TalkRunner) {
 ///
 /// 受け口を空にするのを 1 か所に閉じ、「全件取り出して 1 件も残さない」を OS に触れずに
 /// 確かめられるようにする（渡す処理そのものは [`drain_readme_requests`] 側）。
-fn take_pending(world: &World) -> Vec<(GhostSeatId, ReadmeRequest)> {
+fn take_pending(world: &World) -> Vec<ReadmeRequest> {
     let Some(map) = world.get_non_send::<GhostSeatMap<ReadmeWiring>>() else {
         tracing::trace!(
             event = "readme_drain_no_wiring",
@@ -314,31 +305,14 @@ fn take_pending(world: &World) -> Vec<(GhostSeatId, ReadmeRequest)> {
         return Vec::new();
     };
     map.iter()
-        .flat_map(|(seat, wiring)| wiring.rx.try_iter().map(move |request| (seat, request)))
+        .flat_map(|(_, wiring)| wiring.rx.try_iter())
         .collect()
 }
 
 /// 溜まった要求を届いた順に全件取り出し、開く処理へ渡す（Input スケジュールの system）。
-///
-/// 説明書は台本の綴りで本体の口 `open_readme` へ、開く系は入口 [`opener::submit_for_talk`] へ。
-pub(crate) fn drain_readme_requests(world: &mut World) {
-    for (seat, request) in take_pending(world) {
-        match request {
-            ReadmeRequest::Readme => (crate::body_systems::BodySystems::of(world).open_readme)(
-                world,
-                seat,
-                SCRIPT_README_TAG,
-            ),
-            ReadmeRequest::Open {
-                dest,
-                runner,
-                impact,
-            } => opener::submit_for_talk(world, dest, runner, impact),
-            ReadmeRequest::Settings { id } => (crate::body_systems::BodySystems::of(world)
-                .open_settings)(
-                world, seat, id.as_deref()
-            ),
-        }
+pub fn drain_readme_requests(world: &mut World) {
+    for request in take_pending(world) {
+        opener::submit_for_talk(world, request.dest, request.runner, request.impact);
     }
 }
 

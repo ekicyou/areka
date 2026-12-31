@@ -10,7 +10,6 @@
 //! 台本の特別な名前（`random`・`sequential`・`lastinstalled`）は、入口が目録を読んだ直後に
 //! [`resolve_special_name`] で目録のフォルダ名へ解いてから突き合わせる。
 
-use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use areka_ghost::catalog_roots::list_ghosts;
@@ -24,26 +23,29 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use crate::app_exit::{WindowsClosed, close_windows_for_restart};
-use crate::body_systems::BodySystems;
-use crate::boot_config::{
-    BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
-};
-use crate::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_folder,
-};
+use crate::boot_config::{LastResort, resolve_balloon_or_last_resort};
+use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, pick_index, running_folder};
 use crate::ghost_session::{
-    GhostBootInputsSource, GhostSeats, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
+    GhostBootInputsSource, RuntimeRebuild, boot_ghost_strict, boot_inputs, commit_ghost_windows,
     rebuild_runtime_in_place, reopen_ghost_windows, seat_current, seat_running,
 };
+use areka_interface::boot_context::BootContext;
+use areka_interface::seat_current::{ConfigInputs, CurrentGhost};
+use areka_interface::seat_current::{GhostDecision, GhostRoute};
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name, seats_in_map,
     take_from_seat_map,
 };
+use areka_runtime::app_exit::{WindowsClosed, close_windows_for_restart};
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;
 use areka_runtime::special_name::{NameResolution, resolve_special_name};
+
+/// ネットワーク更新が切替・読み直しを断ってほしい間、`BusyMarks` に立てる語。
+pub const BUSY_UPDATE: &str = "update";
+/// インストールが切替・読み直しを断ってほしい間、`BusyMarks` に立てる語。
+pub const BUSY_INSTALL: &str = "install";
 
 /// 切替要求（入口 [`request_ghost_switch`] の型）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,57 +89,6 @@ pub enum SwitchVerdict {
     NotDisplayed,
     /// 切替先を利用者ごとの置き場へ写せず、入れ先から起こすことになるので断った（今のゴーストを続ける）。
     CopyRefused,
-}
-
-/// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SwitchTarget {
-    pub dir: PathBuf,
-    pub folder: String,
-    /// `descript.txt` の `name`（無ければフォルダ名）。
-    pub name: String,
-    /// `descript.txt` の `sakura.name`（切替先だけ読む）。
-    pub sakura_name: Option<String>,
-}
-
-/// 直前のゴースト（`OnGhostChanged` の Ref0・2・3 の材料）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PrevGhost {
-    pub dir: PathBuf,
-    pub name: Option<String>,
-    pub sakura_name: Option<String>,
-    /// シェルのフォルダ名（無ければ空）。
-    pub shell_folder: String,
-}
-
-/// 切替の段。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SwitchStage {
-    /// kanade へ切替の要求を送り、送り出しの握手の終わり（停止通知）を待っている。
-    SendOff,
-    /// 起こしたゴーストの定常到達を待っている（起こしたのが切替先か既定か）。
-    Welcoming { attempt: WelcomeAttempt },
-    /// 前のゴーストは止まったが写しが終わっていない（[`super::switch_copy::poll`] が続きを走らせる）。
-    CopyWait,
-}
-
-/// 迎え入れているゴースト（既定へ戻す試みは 1 回だけ＝`Default` からは戻らない）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WelcomeAttempt {
-    Target,
-    Default,
-}
-
-/// 切替の予約（席の表に席ごと・在ればその席は切替中）。二重要求の判定はその席の予約の有無で行う。
-#[derive(Debug)]
-pub struct SwitchInFlight {
-    pub target: SwitchTarget,
-    pub prev: PrevGhost,
-    pub stage: SwitchStage,
-    /// 切替先を起こすときの起動の知らせ（[`SwitchRequest::boot_event`] の写し）。
-    pub boot_event: Option<(&'static str, Vec<String>)>,
-    /// 写しの見込み（受理の直後に [`super::switch_copy::start`] が決める）。
-    pub copy: super::switch_copy::SwitchCopy,
 }
 
 /// 予約の終わり（[`end_switch`] へ渡す出口の語彙）。
@@ -190,14 +141,14 @@ mod entry;
 #[path = "ghost_switch_notice.rs"]
 mod notice;
 
+use areka_interface::switch_in_flight::{SwitchInFlight, WelcomeAttempt};
 pub(crate) use boot::fall_back_seat;
 pub use boot::switch_to;
 #[cfg(test)]
 use boot::take_down;
 use boot::{boot_into, fatal, set_stage, stop_closing_target, switch_to_default};
 pub(crate) use entry::ChangeRx;
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use entry::drain_change_requests;
+pub use entry::drain_change_requests;
 pub use entry::request_ghost_switch;
 pub(crate) use entry::{
     accept_switch, register_change_drain, resolve_switch_target, wire_change_rx,
@@ -209,7 +160,7 @@ pub(crate) use notice::{drop_switch_for_close, on_ghost_stopped};
 
 #[path = "ghost_switch_between.rs"]
 mod between;
-pub use between::{hold_between, resume_between};
+pub use between::resume_between;
 
 #[cfg(test)]
 #[path = "ghost_switch_between_tests.rs"]

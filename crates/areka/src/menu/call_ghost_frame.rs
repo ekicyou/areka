@@ -11,8 +11,8 @@ use bevy_ecs::world::World;
 
 use super::ghost_frame::ghost_entries;
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
+use areka_interface::boot_context::BootContext;
 use areka_placement::seat::seat_ghost_name;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_call::{CallRequest, request_ghost_call};
 use areka_session::ghost_session::seat_running;
 use areka_session::ghost_swap;

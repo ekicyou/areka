@@ -55,6 +55,8 @@
 
 ### 2.3 起動の順
 
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
+
 1. `prepare_ghost_windows_for_shell`（`placement/lib.rs`）: descript を読む → 面 0 で測る → 面 0 の `windowposition` を合流 → 位置を解く。
 2. `wire_runtime`（`runtime/lib.rs` 482 行）: 654 行で `prefill_boot_props`、655 行で `send_balloon_faces`、695 行で実行系を起こす。**ここから台本が流れうる**。
 3. UI の最初のフレーム: 窓ができ、`run_attach_phase` が面 0 を見えないまま出す。
@@ -216,6 +218,8 @@ M2 だけでは要件 6.2 を満たせない。M1 の解き直しはどちらで
 どれを採っても最後の行では、1.2・1.3・作者の語のどれか 1 つを守れない。
 
 ## 6. 今のテストへの影響
+
+> 今の形: 起動の結線は `areka_runtime::prepare_runtime` → `areka_session` の `runtime_boot::boot_runtime`（`ghost_session::boot_wired` が直に呼ぶ）→ `PreparedRuntime::finish`。`wire_runtime` と型 `BootRuntimeFn` は無い。
 
 動かして確かめたものは無い。読んで見つけた範囲である。
 

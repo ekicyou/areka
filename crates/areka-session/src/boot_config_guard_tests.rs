@@ -10,11 +10,12 @@ use crate::boot_request::BootRequest;
 use crate::boot_resolve::boot_resolve_tests::{
     assert_one_event, count_event, events_named, no_pick, put_ghost,
 };
-use crate::boot_resolve::{DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute};
+use crate::boot_resolve::{DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER};
 use crate::package::InstallSide;
 use crate::readonly::tests::tree;
 use crate::roots::user_root::{CopyRefused, writable_ghost_with};
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_interface::seat_current::GhostRoute;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, store::fs_backend};
 use log_capture_kit::{CapturedEvent, capture};
 use std::cell::RefCell;

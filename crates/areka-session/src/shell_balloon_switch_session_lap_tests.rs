@@ -7,7 +7,9 @@
 //! 段（`frame_system`）をそのまま回す。台詞は置き場のゴーストの dispatcher へ合成の Tick を
 //! 注入して進める（止めれば台詞の時計は進まない）。判定は集めてから 1 回・降ろすのは有界に行う。
 
-use crate::ghost_seats_test_support::session_for_test;
+use crate::ghost_seats_test_support::ghost_for_test;
+use areka_interface::reload_in_flight::{ReloadInFlight, ReloadOrigin, ReloadTarget};
+use areka_interface::skin::SkinKind;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
@@ -25,15 +27,15 @@ use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
-use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
-    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_input::user_break::UserBreakWiring;
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
-use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
+use areka_runtime::reload_args::DescriptNotes;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::ScriptedShioriBackendBuilder;
 use areka_runtime::target_map::shell_target;
@@ -153,7 +155,7 @@ fn sizes(of: [(i32, i32); 2]) -> Vec<Option<(i32, i32)>> {
 
 /// 置き場のゴーストの記憶の書き手へ柵を掛ける（書き終えた記憶を実 fs から読めるようにする）。
 pub(super) fn fence(rig: &SwitchRig) {
-    let fenced = session_for_test(&rig.world)
+    let fenced = ghost_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .is_some_and(|runtime| runtime.sylphya_publisher().barrier().is_ok());
     assert!(fenced, "記憶の書き手へ柵を掛けられない");
@@ -341,7 +343,7 @@ fn a_parallel_flow_goes_on_over_a_shell_reload() {
         });
     assert!(greeted, "起動の台詞が終わる");
 
-    session_for_test(&lap.rig.world)
+    ghost_for_test(&lap.rig.world)
         .and_then(|session| session.dispatcher())
         .expect("配送が在る")
         .send(DispatcherMsg::StartParallel(StartTalk::new(
