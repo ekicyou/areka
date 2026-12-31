@@ -943,6 +943,10 @@ pub struct TextureDesc {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TextureHandle(core::num::NonZeroUsize);
+impl TextureHandle {
+    pub const fn new(value: core::num::NonZeroUsize) -> Self;
+    pub const fn get(self) -> core::num::NonZeroUsize;
+}
 pub type HostError = Box<dyn std::error::Error + Send + Sync + 'static>;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct TextureStats { pub created: u64, pub released: u64, pub current: u64 }

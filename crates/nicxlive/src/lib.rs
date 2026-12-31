@@ -2,6 +2,8 @@
 
 mod error;
 mod gate;
+mod host;
 mod log;
 
 pub use error::{Error, HostError, Result};
+pub use host::{TextureDesc, TextureHandle, TextureHost, TextureStats};
