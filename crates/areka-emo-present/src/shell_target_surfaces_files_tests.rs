@@ -349,6 +349,41 @@ fn issues_name_the_file_they_are_in() {
     );
 }
 
+/// キーフレームの記録も、行が在ったファイルの名前と、そのファイルの中の行の番号を載せる。
+#[test]
+fn keyframe_issues_name_the_file_their_row_is_in() {
+    let named = "surface0\n{\nelement0,overlay,a.png,0,0,--name,身\n}\n";
+    let dir = shell(
+        "surfaces-files-keyframe",
+        &[
+            ("surfaces.txt", named),
+            ("surfaces2.txt", ""),
+            ("surfaces3.txt", named),
+            ("surfaces4.txt", "keyframe.\n{\n}\n"),
+        ],
+    );
+    fs::write(dir.child("a.png"), []).expect("ファイル作成");
+    let _held = hold(&dir.child("surfaces2.txt"));
+
+    let dec = decoder_with(dir.path(), &["a.png"]);
+    let (result, events) = capture(|| load_shell_target(dir.path(), &dec));
+    result.expect("読める");
+
+    let warned: Vec<String> = warn_lines(&events)
+        .into_iter()
+        .filter(|line| line.contains(" 行目（ブレス "))
+        .collect();
+    assert_eq!(warned.len(), 2, "{warned:?}");
+    assert!(
+        warned[0].starts_with("shell: surfaces3.txt の 4 行目（ブレス `surface0`）"),
+        "{warned:?}"
+    );
+    assert!(
+        warned[1].starts_with("shell: surfaces4.txt の 2 行目（ブレス `keyframe.`）"),
+        "{warned:?}"
+    );
+}
+
 /// 宛先が `shell_target` の行のうち、`needle` を含むもの。
 fn lines<'a>(events: &'a [CapturedEvent], level: Level, needle: &str) -> Vec<&'a CapturedEvent> {
     let mut hits = from_shell_target(events, level);

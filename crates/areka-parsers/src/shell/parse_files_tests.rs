@@ -1,8 +1,11 @@
 //! `parse_files`（複数の文面を 1 つのシェルに読む）の単体テスト。
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
 use super::{
-    AppendTarget, BoxDefinition, DefRef, FileIssue, PointHost, ShellIssue, ShellText, SortOrder,
-    parse_all, parse_files,
+    AppendTarget, BoxDefinition, DefRef, FileIssue, KeyframeRow, KeyframeText, PointHost,
+    ShellIssue, ShellText, SortOrder, parse_all, parse_files,
 };
 
 /// どの列にも 1 つ以上積む文面。番号の読めない見出しと旧書式の行で崩れも積む。
@@ -20,11 +23,14 @@ size,20,10
 surface0,confiserie:5
 {
 element0,overlay,a.png,0,0,--name,身
-element1,balloon,箱,1,2
+element1,balloon,箱,1,2,--name,札
 element2,unknown,b.png,0,0
 collision0,1,2,3,4,Head
 animation0.interval,always
 animation0.pattern0,overlay,100,50,0,0
+animation0.name,瞬き
+keyframe,hop
+Keyframe,hop
 point.osuwaripos.x,7
 name,素
 }
@@ -78,7 +84,7 @@ collision0,5,6,7,8,Bust
 surface1,confiserie:7
 {
 element0,overlay,e.png,0,0,--name,身
-element1,balloon,箱,3,4
+element1,balloon,箱,3,4,--name,札
 element2,unknown,f.png,0,0
 name,脇
 }
@@ -87,6 +93,9 @@ surface.append0,confiserie:8
 element3,overlay,g.png,0,0,--name,足
 animation1.interval,always
 animation1.pattern0,overlay,101,50,0,0
+animation1.name,揺れ
+keyframe,step
+Keyframe,step
 point.osuwaripos.y,9
 }
 sakura.surface.alias
@@ -123,6 +132,24 @@ fn joined_and_split() -> (ShellText, ShellText<FileIssue>) {
         parse_all(&format!("{FIRST}{SECOND}")),
         parse_files([FIRST, padded.as_str()]),
     )
+}
+
+/// キーフレームに関わる行の全部（列ごと）。
+fn keyframe_rows(text: &mut KeyframeText) -> [Vec<&mut Arc<KeyframeRow>>; 7] {
+    let mut rows: [Vec<_>; 7] = Default::default();
+    let [heads, bodies, elements, own, animations, balloons, miscased] = &mut rows;
+    for brace in &mut text.braces {
+        heads.push(&mut brace.head);
+        bodies.extend(&mut brace.rows);
+    }
+    for block in text.surfaces.values_mut().chain(text.appends.values_mut()) {
+        elements.extend(block.elements.iter_mut().map(|element| &mut element.row));
+        own.extend(block.own.iter_mut().map(|(_, row)| row));
+        animations.extend(block.animations.iter_mut().map(|line| &mut line.row));
+    }
+    balloons.extend(&mut text.balloon_rows);
+    miscased.extend(&mut text.miscased_rows);
+    rows
 }
 
 fn at(file: usize, issue: ShellIssue) -> FileIssue {
@@ -213,8 +240,23 @@ fn surfaces_appends_aliases_boxes_and_points_continue_in_reading_order() {
 
 #[test]
 fn tooltips_keyframes_and_lent_forms_continue_with_the_indices_of_the_shell() {
-    let (joined, split) = joined_and_split();
+    let (joined, mut split) = joined_and_split();
     assert_eq!(split.tooltip_braces, joined.tooltip_braces);
+
+    // 行と見出しは、文面の番号のほかは続けて書いた文面と同じ。
+    for (at, column) in keyframe_rows(&mut split.keyframes).into_iter().enumerate() {
+        let mut files = BTreeSet::new();
+        for row in column {
+            let file = usize::from(row.line > FIRST.lines().count());
+            assert_eq!(row.file, file, "{row:?}");
+            files.insert(row.file);
+            Arc::make_mut(row).file = 0;
+        }
+        assert_eq!(files, BTreeSet::from([0, 1]), "列 {at}");
+    }
+    let overrides = split.lent.overrides.iter_mut();
+    let files: Vec<usize> = overrides.map(|o| std::mem::take(&mut o.file)).collect();
+    assert_eq!(files, [0, 0, 1, 1]);
     assert_eq!(split.keyframes, joined.keyframes);
     assert_eq!(split.lent, joined.lent);
 
@@ -296,7 +338,8 @@ element0,overlay,e.png,0,0
             ),
         ]
     );
-    assert_eq!(text.keyframes.surfaces[&1].elements[0].row.line, 3);
+    let row = &text.keyframes.surfaces[&1].elements[0].row;
+    assert_eq!((row.file, row.line), (1, 3));
 }
 
 #[test]

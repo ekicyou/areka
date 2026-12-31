@@ -51,6 +51,8 @@ use crate::package::split_scope;
 #[derive(Default)]
 pub(crate) struct Reading {
     range_width: u64,
+    /// 今の文面の番号（渡した順・0 始まり）。
+    pub(super) file: usize,
     heading: String,
     pub(crate) issues: Vec<ShellIssue>,
     formats: FormatSeen,
@@ -115,7 +117,11 @@ impl Reading {
         if let Some(lent) = &mut self.lent
             && !targets.is_empty()
         {
-            lent.overrides.push(LentTargets { brace, targets });
+            lent.overrides.push(LentTargets {
+                file: self.file,
+                brace,
+                targets,
+            });
         }
     }
 

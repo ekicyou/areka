@@ -84,6 +84,7 @@ pub fn parse_files<'a>(texts: impl IntoIterator<Item = &'a str>) -> ShellText<Fi
     let mut keyframes = KeyframeText::default();
     let mut issues = Vec::new();
     for (file, input) in texts.into_iter().enumerate() {
+        reading.file = file;
         let (tokens, brace_lines) = lex_with_lines(input);
         let mut brace_lines = brace_lines.iter();
         for token in &tokens {
@@ -96,13 +97,13 @@ pub fn parse_files<'a>(texts: impl IntoIterator<Item = &'a str>) -> ShellText<Fi
                     cursor_braces.extend(cursor_brace(header, body));
                     if let Some(lines) = brace_lines.next() {
                         tooltip_braces.extend(tooltip_brace(header, lines));
-                        keyframes.braces.extend(keyframe_brace(header, lines));
+                        keyframes.braces.extend(keyframe_brace(header, lines, file));
                         let (in_surfaces, in_appends) = (
                             shell.surfaces.len() > surfaces,
                             shell.appends.len() > appends,
                         );
                         if in_surfaces || in_appends {
-                            let block = keyframe_block(header, body, lines, &mut keyframes);
+                            let block = keyframe_block(header, body, lines, file, &mut keyframes);
                             if block != KeyframeBlock::default() {
                                 if in_surfaces {
                                     keyframes.surfaces.insert(surfaces, block);

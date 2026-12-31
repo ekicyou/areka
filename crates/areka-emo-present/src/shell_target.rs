@@ -576,7 +576,12 @@ fn load_shell_target_with(
                 tracing::warn!("{message}");
             }
         }
-        log_keyframe_issues(&keyframe_issues, traced_lenders, &target.lent.0);
+        log_keyframe_issues(
+            &keyframe_issues,
+            &files.names,
+            traced_lenders,
+            &target.lent.0,
+        );
         if target.ignored_pna != 0 {
             tracing::warn!(
                 shell_dir = %shell_dir.display(),

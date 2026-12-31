@@ -24,9 +24,10 @@ pub(crate) fn undrawn_elements(
 }
 
 /// キーフレームの間違いを 1 件 1 行にする。自前の行は `warn!`、借りた相手の行は相手の作者の問題なので `debug!`。
-/// 借りたサーフェスは、相手の名前と相手での番号で書く。
+/// 借りたサーフェスは、相手の名前と相手での番号で書く。`names` は、自前の読んだファイルの名前（読んだ順）。
 pub(crate) fn log_keyframe_issues(
     issues: &[KeyframeIssue],
+    names: &[String],
     traced: Option<&Traced>,
     lenders: &Lenders,
 ) {
@@ -46,7 +47,10 @@ pub(crate) fn log_keyframe_issues(
                     issue.message_in(SURFACES_TXT, spelled)
                 )
             }
-            None => tracing::warn!(target: TARGET, "{}", issue.message_in(SURFACES_TXT, spelled)),
+            None => {
+                let file = &names[issue.row.file];
+                tracing::warn!(target: TARGET, "{}", issue.message_in(file, spelled))
+            }
         }
     }
 }

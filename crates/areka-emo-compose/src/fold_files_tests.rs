@@ -3,9 +3,11 @@
 //! 文面の列を `parse_files` に渡して面の表を組む。ファイル名と座標はテストのための作り物。
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use areka_parsers::shell::{Interval, parse_files};
 
+use crate::keyframe::{CopiedBraces, KeyframeFault, KeyframeReading, KeyframeSource};
 use crate::log_capture::capture_logs;
 use crate::world::EmoWorld;
 
@@ -148,4 +150,63 @@ collision1,0,0,30,30,Added
     assert_eq!(elements(&world, 10), vec![(0, "a0.png"), (1, "add.png")]);
     assert_eq!(collisions(&world, 10), vec![(0, "Old"), (1, "Added")]);
     assert!(!logs.contains("level=WARN"), "{logs}");
+}
+
+/// 渡した順の文面のキーフレームの記録の（文面の番号, 行の番号, 種類）。
+fn keyframe_faults(texts: &[&str]) -> Vec<(usize, usize, KeyframeFault)> {
+    let text = parse_files(texts.iter().copied());
+    let source = KeyframeSource {
+        text: &text.keyframes,
+        shell: &text.shell,
+    };
+    let reading = KeyframeReading::new(&[source], CopiedBraces::default());
+    let (_, issues) = EmoWorld::build_with_keyframes(
+        &text.shell,
+        &BTreeMap::new(),
+        Arc::default(),
+        Default::default(),
+        reading,
+        false,
+    );
+    let issues = issues.into_iter();
+    issues
+        .map(|issue| (issue.row.file, issue.row.line, issue.fault))
+        .collect()
+}
+
+#[test]
+fn the_same_name_on_the_same_line_of_two_files_is_taken_once_per_file() {
+    let named = "surface0\n{\nelement0,overlay,a.png,0,0,--name,身\n}\n";
+    let taken = || KeyframeFault::NameTaken("身".into());
+
+    assert_eq!(keyframe_faults(&[named]), []);
+    assert_eq!(keyframe_faults(&[named, named]), [(1, 3, taken())]);
+    assert_eq!(
+        keyframe_faults(&[named, named, named]),
+        [(1, 3, taken()), (2, 3, taken())]
+    );
+}
+
+/// 行を読む段の記録と、割り当てた後の記録が同じ種類でも、違うファイルの行なら 1 件にまとめない。
+#[test]
+fn faults_on_the_same_line_of_two_files_stay_apart() {
+    let once = "surface0\n{\nkeyframe,hop\n}\n";
+    let twice = "surface0\n{\nkeyframe,hop,hop\n}\n";
+    let fault = || KeyframeFault::AppliedTwice(vec!["hop".into()]);
+
+    assert_eq!(keyframe_faults(&[twice]), [(0, 3, fault())]);
+    assert_eq!(
+        keyframe_faults(&[once, twice]),
+        [(0, 3, fault()), (1, 3, fault())]
+    );
+}
+
+#[test]
+fn keyframe_faults_are_listed_by_file_then_line() {
+    let late = "\n\n\nkeyframe.\n{\n}\n";
+    let early = "surface0\n{\nkeyframe\n}\nkeyframe.\n{\n}\n";
+    let places: Vec<_> = (keyframe_faults(&[late, early]).into_iter())
+        .map(|(file, line, _)| (file, line))
+        .collect();
+    assert_eq!(places, [(0, 4), (1, 3), (1, 5)]);
 }
