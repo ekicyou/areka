@@ -1,4 +1,4 @@
-//! 「色指定」の解析と無効表示の混色（純粋層）。
+//! 「色指定」の解析・無効表示の混色・選択肢マーカーの値（純粋層）。
 //!
 //! ukadoc は `\f[color,色指定]` の値の書式を `\f` 直下の注（※）で 1 度だけ定め、影の色・
 //! 選択肢マーカーの色・アンカーの色はいずれも「指定方法については※下記参照」と同じ注を指す。
@@ -24,10 +24,10 @@
 //!
 //! ## 本モジュールが知らないこと
 //!
-//! - **語彙の解決**——`default`／`disable`／`default.cursor` 等が実際にどの色になるかは
-//!   2 層（既定・無効表示・選択肢文字色）を持つ側の領分であり、ここでは [`ColorSpec`] の
-//!   語彙として返すに留める（`parse_cursor_coord` と同じ「語彙と解決の分離」）。
-//! - **記録**——解析の失敗は [`ColorParseError`] の理由として返すだけで、`warn!` を出すのは
+//! - **語が指す色**——`default`／`disable`／`default.cursor` 等が実際にどの色かは
+//!   2 層（既定・無効表示・選択肢文字色）を持つ側の領分で、[`ColorSpec::resolve`] は
+//!   渡された [`ColorWords`] から引くだけ。
+//! - **記録**——解析の失敗は理由として返すだけで、`warn!` を出すのは
 //!   キーと値を知っている呼び手（`\f` の状態機械）の担当。
 //!   本モジュールは全入力で値を返す全域関数で、panic も `error!` も持たない。
 
@@ -204,6 +204,356 @@ pub fn mix_disabled(text: (u8, u8, u8), background: (u8, u8, u8)) -> (u8, u8, u8
         component(text.1, background.1),
         component(text.2, background.2),
     )
+}
+
+/// 色（赤・緑・青）。
+pub type Rgb = (u8, u8, u8);
+
+/// 選択肢マーカーの形状。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MarkerShape {
+    /// `square`——矩形。
+    Square,
+    /// `underline`——下線。
+    Underline,
+    /// `square+underline`——矩形と下線。
+    SquareUnderline,
+    /// `none`——印を出さない。
+    None,
+}
+
+impl MarkerShape {
+    /// 形状の語を読む（小文字の完全一致。descript の側は小文字に直してから渡す）。
+    pub fn parse(word: &str) -> Option<MarkerShape> {
+        match word {
+            "square" => Some(MarkerShape::Square),
+            "underline" => Some(MarkerShape::Underline),
+            "square+underline" => Some(MarkerShape::SquareUnderline),
+            "none" => Some(MarkerShape::None),
+            _ => None,
+        }
+    }
+
+    /// 矩形を持つ形か。
+    pub fn has_rect(self) -> bool {
+        matches!(self, MarkerShape::Square | MarkerShape::SquareUnderline)
+    }
+
+    /// 下線を持つ形か。
+    pub fn has_underline(self) -> bool {
+        matches!(self, MarkerShape::Underline | MarkerShape::SquareUnderline)
+    }
+}
+
+/// 選択肢マーカーの矩形の中の塗り方（描画方法）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MarkerMethod {
+    /// `none`・`copypen`——塗りの色のまま。
+    Plain,
+    /// `black`——黒。
+    Black,
+    /// `white`——白。
+    White,
+    /// `notcopypen`——塗りの色の各成分を反転した色。
+    Inverted,
+    /// `nop`——塗らない。
+    Nop,
+    /// 計算に背景の色が要る 11 個——[`MarkerMethod::Plain`] と同じに塗り、呼び手が記録する。
+    Fallback,
+}
+
+impl MarkerMethod {
+    /// 描画方法の名前を読む（`SetROP2` の 16 個と `none`・小文字の完全一致）。
+    pub fn parse(word: &str) -> Option<MarkerMethod> {
+        match word {
+            "none" | "copypen" => Some(MarkerMethod::Plain),
+            "black" => Some(MarkerMethod::Black),
+            "white" => Some(MarkerMethod::White),
+            "notcopypen" => Some(MarkerMethod::Inverted),
+            "nop" => Some(MarkerMethod::Nop),
+            "notmergepen" | "masknotpen" | "maskpennot" | "not" | "xorpen" | "notmaskpen"
+            | "maskpen" | "notxorpen" | "mergenotpen" | "mergepennot" | "mergepen" => {
+                Some(MarkerMethod::Fallback)
+            }
+            _ => None,
+        }
+    }
+
+    /// 矩形の中を塗る色（`None` は塗らない）。
+    pub fn fill(self, brush: Rgb) -> Option<Rgb> {
+        match self {
+            MarkerMethod::Plain | MarkerMethod::Fallback => Some(brush),
+            MarkerMethod::Black => Some((0, 0, 0)),
+            MarkerMethod::White => Some((255, 255, 255)),
+            MarkerMethod::Inverted => Some((!brush.0, !brush.1, !brush.2)),
+            MarkerMethod::Nop => None,
+        }
+    }
+}
+
+/// 選択肢の文字の色の語が引く色（既定は黒）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CursorText {
+    /// `default.cursor`——選択中の色。
+    pub selected: Rgb,
+    /// `default.cursornotselect`——非選択中の色。
+    pub not_selected: Rgb,
+}
+
+/// 色の語が引く色の一式。
+#[derive(Clone, Copy, Debug)]
+pub struct ColorWords {
+    /// `default`・`default.plain` の色。
+    pub default: Rgb,
+    /// `disable` の色。
+    pub disable: Rgb,
+    /// 選択肢の語の色。
+    pub cursor: CursorText,
+}
+
+impl ColorSpec {
+    /// 語を色に決める。2 つ目は、アンカーの語を既定の色で代えたかどうか。
+    pub fn resolve(self, words: &ColorWords) -> (Rgb, bool) {
+        match self {
+            ColorSpec::Rgb(r, g, b) => ((r, g, b), false),
+            ColorSpec::Default | ColorSpec::DefaultPlain => (words.default, false),
+            ColorSpec::Disable => (words.disable, false),
+            ColorSpec::DefaultCursor => (words.cursor.selected, false),
+            ColorSpec::DefaultCursorNotSelect => (words.cursor.not_selected, false),
+            ColorSpec::DefaultAnchor
+            | ColorSpec::DefaultAnchorNotSelect
+            | ColorSpec::DefaultAnchorVisited => (words.default, true),
+        }
+    }
+}
+
+/// 値がちょうど 1 つでない——値なし（`\f[bold]`・`\f[height]`）と値が 2 つ以上
+/// （`\f[bold,1,0]`・`\f[height,15,20]`）の両方。
+pub(crate) const REASON_VALUE_COUNT: &str = "値がちょうど 1 つでない";
+/// 選択肢マーカーの形状の 4 語にも `default` にも無い値。
+pub(crate) const REASON_UNKNOWN_SHAPE: &str = "未知の形状（語は小文字のみ）";
+/// 描画方法の 17 個の名前にも `default` にも無い値。
+pub(crate) const REASON_UNKNOWN_METHOD: &str = "未知の描画方法（名前は小文字のみ）";
+/// 描画方法の名前は正しいが、計算に背景の色が要るので `none` と同じに塗る。
+pub(crate) const REASON_METHOD_NEEDS_BACKGROUND: &str = "計算に背景の色が要る描画方法は再現しない";
+/// 塗りか線の色に、文字の色だけに使える 3 語が書かれた。
+pub(crate) const REASON_TEXT_COLOR_WORD: &str = "文字の色だけに使える語";
+
+/// 選択肢マーカーの 5 項目。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerItem {
+    /// 形状。
+    Shape,
+    /// 塗りの色。
+    Brush,
+    /// 文字の色。
+    Font,
+    /// 線の色。
+    Pen,
+    /// 描画方法。
+    Method,
+}
+
+impl MarkerItem {
+    /// `\f` のキーから状態の接頭辞を除いた残りを項目へ引く（`color` と `brushcolor` は別名）。
+    pub fn of_suffix(suffix: &str) -> Option<MarkerItem> {
+        match suffix {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorstyle_2c_5f62_72b6_5d:1
+            "style" => Some(MarkerItem::Shape),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5bcursorbrushcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5bcursornotselectbrushcolor_2c_8272_6307_5b9a_5:1
+            "color" | "brushcolor" => Some(MarkerItem::Brush),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectfontcolor_2c_8272_6307_5b9a_5d:1
+            "fontcolor" => Some(MarkerItem::Font),
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorpencolor_2c_8272_6307_5b9a_5d:1
+            "pencolor" => Some(MarkerItem::Pen),
+            "method" => Some(MarkerItem::Method),
+            _ => None,
+        }
+    }
+}
+
+/// 上書きを入れた結果のうち、呼び手の記録が要るもの。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerSet {
+    /// 記録は要らない。
+    Done,
+    /// 描画方法を `none` と同じ塗りへ縮退させた。
+    MethodFallback,
+    /// アンカーの色の語を既定の色で代えた。
+    AnchorColorAsDefault,
+}
+
+/// 1 つの状態の印の上書き（`None` の項目は定義の値に従う）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MarkerOverride {
+    /// 形状。
+    pub shape: Option<MarkerShape>,
+    /// 塗りの色。
+    pub brush: Option<Rgb>,
+    /// 文字の色。
+    pub font: Option<Rgb>,
+    /// 線の色。
+    pub pen: Option<Rgb>,
+    /// 描画方法。
+    pub method: Option<MarkerMethod>,
+}
+
+impl MarkerOverride {
+    /// 1 項目を入れる（値が `default` 1 つなら消す）。`Err` は理由で、そのとき自分は変わらない。
+    pub fn set(
+        &mut self,
+        item: MarkerItem,
+        values: &[&str],
+        words: &ColorWords,
+    ) -> Result<MarkerSet, &'static str> {
+        let reset = matches!(values, ["default"]);
+        let slot = match item {
+            MarkerItem::Shape => {
+                self.shape = if reset {
+                    None
+                } else {
+                    Some(MarkerShape::parse(single_word(values)?).ok_or(REASON_UNKNOWN_SHAPE)?)
+                };
+                return Ok(MarkerSet::Done);
+            }
+            MarkerItem::Method => {
+                self.method = if reset {
+                    None
+                } else {
+                    Some(MarkerMethod::parse(single_word(values)?).ok_or(REASON_UNKNOWN_METHOD)?)
+                };
+                return Ok(if self.method == Some(MarkerMethod::Fallback) {
+                    MarkerSet::MethodFallback
+                } else {
+                    MarkerSet::Done
+                });
+            }
+            MarkerItem::Brush => &mut self.brush,
+            MarkerItem::Font => &mut self.font,
+            MarkerItem::Pen => &mut self.pen,
+        };
+        if reset {
+            *slot = None;
+            return Ok(MarkerSet::Done);
+        }
+        let spec = parse_color(values).map_err(|error| error.reason)?;
+        let text_only = matches!(
+            spec,
+            ColorSpec::DefaultPlain | ColorSpec::DefaultCursor | ColorSpec::DefaultCursorNotSelect
+        );
+        if text_only && item != MarkerItem::Font {
+            return Err(REASON_TEXT_COLOR_WORD);
+        }
+        let (color, anchor_as_default) = spec.resolve(words);
+        *slot = Some(color);
+        Ok(if anchor_as_default {
+            MarkerSet::AnchorColorAsDefault
+        } else {
+            MarkerSet::Done
+        })
+    }
+}
+
+fn single_word<'a>(values: &[&'a str]) -> Result<&'a str, &'static str> {
+    match values {
+        [one] => Ok(one),
+        _ => Err(REASON_VALUE_COUNT),
+    }
+}
+
+/// 選択肢の 2 つの状態の印の上書き（空が既定）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ChoiceMarkerOverride {
+    /// 選択中（`cursor…`）。
+    pub selected: MarkerOverride,
+    /// 非選択中（`cursornotselect…`）。
+    pub not_selected: MarkerOverride,
+}
+
+impl ChoiceMarkerOverride {
+    /// `\f` の 1 件を入れる。選択肢マーカーの 12 個のキーでなければ `None`。
+    pub fn apply(
+        &mut self,
+        key: &str,
+        values: &[&str],
+        words: &ColorWords,
+    ) -> Option<Result<MarkerSet, &'static str>> {
+        let (state, suffix) = match key.strip_prefix("cursornotselect") {
+            Some(suffix) => (&mut self.not_selected, suffix),
+            None => (&mut self.selected, key.strip_prefix("cursor")?),
+        };
+        let item = MarkerItem::of_suffix(suffix)?;
+        Some(state.set(item, values, words))
+    }
+}
+
+/// 印の文字の色の決まり方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerFont {
+    /// その文字の元の色のまま。
+    Original,
+    /// いつもこの色。
+    Fixed(Rgb),
+    /// 矩形を塗るときだけこの色（反転の印）。塗らないときは元の色のまま。
+    OnFill(Rgb),
+}
+
+/// 1 つの状態の印の定義の値（書かれていない項目を埋めた後）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkerDef {
+    /// 形状。
+    pub shape: MarkerShape,
+    /// 塗りの色。
+    pub brush: Rgb,
+    /// 文字の色。
+    pub font: MarkerFont,
+    /// 線の色。
+    pub pen: Rgb,
+    /// 描画方法。
+    pub method: MarkerMethod,
+}
+
+/// 1 つの選択肢の印を描く結果（全部 `None` なら素の行と同じ描きになる）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChoicePaint {
+    /// 矩形の中を塗る色。
+    pub fill: Option<Rgb>,
+    /// 矩形の枠の色。
+    pub frame: Option<Rgb>,
+    /// 下線の色。
+    pub underline: Option<Rgb>,
+    /// 文字の色（`None` は文字の元の色のまま）。
+    pub text: Option<Rgb>,
+}
+
+impl MarkerDef {
+    /// 定義の値に上書きを重ねて、印を描く結果を決める。
+    pub fn paint(&self, over: &MarkerOverride) -> ChoicePaint {
+        let shape = over.shape.unwrap_or(self.shape);
+        let brush = over.brush.unwrap_or(self.brush);
+        let pen = Some(over.pen.unwrap_or(self.pen));
+        let method = over.method.unwrap_or(self.method);
+        let fill = method.fill(brush).filter(|_| shape.has_rect());
+        ChoicePaint {
+            fill,
+            frame: pen.filter(|_| shape.has_rect() && fill != pen),
+            underline: pen.filter(|_| shape.has_underline()),
+            text: over.font.or(match self.font {
+                MarkerFont::Original => None,
+                MarkerFont::Fixed(color) => Some(color),
+                MarkerFont::OnFill(color) => fill.map(|_| color),
+            }),
+        }
+    }
+
+    /// 定義の値だけで描いたときの文字の色（元の色のままなら `plain`）。
+    pub fn text_or(&self, plain: Rgb) -> Rgb {
+        self.paint(&MarkerOverride::default()).text.unwrap_or(plain)
+    }
 }
 
 /// HTML/CSS の拡張色名キーワード 147 語（SVG 1.1／CSS Color 3 の色名全体・すべて小文字）。

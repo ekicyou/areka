@@ -6,7 +6,7 @@ use areka_parsers::balloon::BalloonModel;
 use dola::cue::ActorKey;
 use tracing::{debug, info, trace, warn};
 
-use crate::choice::CursorFallback;
+use crate::choice::{CursorFallback, cursor_fallbacks};
 use crate::place::PlaceKey;
 use crate::region::{TextRegion, inline_axis_name};
 #[cfg(doc)]
@@ -38,8 +38,8 @@ impl ResolveInputs {
     }
 
     /// 覚えた入力の選択肢の飾りの縮退の値（飾りの警告の「前の値」）。
-    fn cursor_fallback(&self) -> CursorFallback {
-        CursorFallback::of(self.model.cursor())
+    fn cursor_fallbacks(&self) -> Vec<CursorFallback> {
+        cursor_fallbacks(&self.model)
     }
 
     /// 覚えた入力の宣言の生の値（書字方向と行の組み方の記録の「前の宣言」）。
@@ -223,7 +223,7 @@ impl TextLayerRuntime {
     ) {
         let place = PlaceKey::balloon(actor);
         // 飾りの警告の前の値は、記憶を消す直の登録口より前に取り出す。
-        let previous = self.cursor_fallback_at(&place);
+        let previous = self.cursor_fallbacks_at(&place);
         self.register_actor(actor.clone(), binding, resolved);
         self.remember_inputs(
             actor,
@@ -237,10 +237,10 @@ impl TextLayerRuntime {
     }
 
     /// 場所の記憶の入力から取り出した飾りの縮退の値（記憶が無ければ `None`）。
-    fn cursor_fallback_at(&self, place: &PlaceKey) -> Option<CursorFallback> {
+    fn cursor_fallbacks_at(&self, place: &PlaceKey) -> Option<Vec<CursorFallback>> {
         self.resolve_inputs
             .get(place)
-            .map(ResolveInputs::cursor_fallback)
+            .map(ResolveInputs::cursor_fallbacks)
     }
 
     /// 場所の記憶の入力から取り出した宣言の生の値（記憶が無ければ `None`）。
@@ -268,13 +268,13 @@ impl TextLayerRuntime {
         model: &BalloonModel,
         image_size: (u32, u32),
         background: (u8, u8, u8),
-        previous: Option<CursorFallback>,
+        previous: Option<Vec<CursorFallback>>,
         previous_declarations: Option<Declarations>,
     ) {
         decoration::warn_cursor_fallback(
             &self.balloon_label_of(actor),
-            &CursorFallback::of(model.cursor()),
-            previous.as_ref(),
+            &cursor_fallbacks(model),
+            previous.as_deref(),
         );
         note_direction_declarations(model, previous_declarations.as_ref().map(|it| &it.0));
         note_typesetting_declarations(model, previous_declarations.as_ref().map(|it| &it.1));
@@ -371,7 +371,7 @@ impl TextLayerRuntime {
         let resolved = self.resolve_stamped(actor, model, binding.image_size, background);
         if current == binding && self.layout_input.get(&place) == Some(&resolved) {
             // 中の段: 解いた値が今と同じ——記憶だけを新しい入力へ替える（不変条件は保たれる）。
-            let previous = self.cursor_fallback_at(&place);
+            let previous = self.cursor_fallbacks_at(&place);
             let previous_declarations = self.declarations_at(&place);
             self.remember_inputs(
                 actor,
