@@ -166,3 +166,4 @@
 - 6.1: `link_destination.rs` の前の場所（`readme/destination.rs`）を指す記述が、進行中のほかの spec の文書（`check-script-arg-checks/design.md`・`balloon-link-hover/brief.md` ほか）に残る。完了時の棚卸で扱う。`\__q` は areka がまだ読まないので、コピーのメニューも出ない。
 - 6.2: 2 回目の走りは 64 件中 63 件が緑で、残る 1 件は道具の期待値の誤りと判断した（走りは赤で終わっている）。全体テストは /kiro-complete に任せる。
 - 最終検証: `areka` の全テストは 2,508 本が緑、2 本が赤（`a_long_talk_leaves_nothing_beyond_a_short_one` の −768 と `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` の −124）。既知の揺れ（`alloc-talk-cage-flakes`）と同じ試験・同じ値で、その 2 本だけの回し直しは 4 回とも緑。その前の走りは、ほかのセッションのテストと重なった PC のメモリ不足で途中で落ちたので、並列 8 本で回した。
+- 完了時の棚卸し: その場で解決 0 件、申し送り 5 件（`alloc-talk-cage-flakes`・`real-run-input-guard-observations`・`mouse-gesture-event`・`tasktray-minimize`・`popup-menu-shell-look`）、起票 0 件。`balloon-link-hover`・`check-script-arg-checks`・`click-wait-tag`・`range-choice-tag` への申し送りは実装の前に済んでいる。
