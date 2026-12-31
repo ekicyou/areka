@@ -5,7 +5,7 @@
 //!
 //! - `\_l` の直後のグリフの左上が、描画開始点 (22,20) からの相対 (60,42) ＝ **(82,62)** に置かれること、
 //! - 選択肢 2 行のグリフ矩形と、hover の強調帯（[`highlight_band_extent`] が決める丈）がすべて描画範囲 `[22,309]×[20,158]` の内側に収まること、
-//! - 選択肢の見た目（[`ResolvedChoiceStyle`]）が検体の `cursor.*` の宣言から実際に導かれること
+//! - 選択肢の見た目（[`MarkerDef`]）が検体の `cursor.*` の宣言から実際に導かれること
 //!
 //! を固定する。経路は既存の `kero_menu_capacity_test.rs` と同じで、検体だけが違う。
 //!
@@ -27,9 +27,8 @@
 //! [`super::region`] の寸法の門が先に赤で止まる。
 
 use areka_emo_text::actor::ResolvedBalloonText;
-use areka_emo_text::choice::{
-    ResolvedChoiceStyle, annotate_lines, derive_hit_rows, highlight_band_extent, line_bands,
-};
+use areka_emo_text::choice::{annotate_lines, derive_hit_rows, highlight_band_extent, line_bands};
+use areka_emo_text::color::{ChoicePaint, MarkerDef, MarkerFont, MarkerMethod, MarkerShape};
 use areka_emo_text::layout::PositionedLine;
 use areka_emo_text::state::{ChoiceSpan, TextLayerState};
 use areka_emo_text::writing::WritingMode;
@@ -422,12 +421,15 @@ fn the_choice_style_is_derived_from_the_cursor_declaration() {
         "検体の宣言から読んだ色が ((192,214,242),(0,20,50)) ではなく ({want_fill:?},{want_text:?})"
     );
 
-    let style = resolve_staysee(0).choice_style;
+    let style = resolve_staysee(0).choice_style.selected;
     assert_eq!(
         style,
-        ResolvedChoiceStyle::SquareFill {
-            fill: want_fill,
-            text: want_text,
+        MarkerDef {
+            shape: MarkerShape::Square,
+            brush: want_fill,
+            font: MarkerFont::Fixed(want_text),
+            pen: declared_color(&text, "cursor.pen.color"),
+            method: MarkerMethod::Plain,
         },
         "`cursor.style,square` から導かれる見た目が 四角い塗り（塗り {want_fill:?}・文字 {want_text:?}）\
          ではなく {style:?}"
@@ -449,31 +451,38 @@ fn choice_style_follows_the_cursor_style_declaration() {
         "検体の `descript.txt` に `{DECLARED}` の行が無い（対照の前提が崩れている）"
     );
 
-    // `none` を宣言すると目印そのものが無くなる（塗りも hover 文字色も出ない）。
+    // `none` を宣言すると矩形も枠も無くなり、宣言した文字の色だけが残る。
+    let want_text = declared_color(&text, "cursor.font.color");
     let none = resolve_variant(&text.replace(DECLARED, "cursor.style,none"));
     assert_eq!(
-        none,
-        ResolvedChoiceStyle::NoMarker,
+        none.paint(&Default::default()),
+        ChoicePaint {
+            text: Some(want_text),
+            ..Default::default()
+        },
         "`cursor.style,none` から導かれる見た目が 目印なし ではなく {none:?}"
     );
 
     // 塗り色の宣言を変えると、導かれる塗り色も追随する（色が焼き付けられていない）。
     let repainted =
         resolve_variant(&text.replace("cursor.brush.color.r,192", "cursor.brush.color.r,7"));
-    let want_text = declared_color(&text, "cursor.font.color");
     assert_eq!(
-        repainted,
-        ResolvedChoiceStyle::SquareFill {
-            fill: (7, 214, 242),
-            text: want_text,
+        repainted.paint(&Default::default()),
+        ChoicePaint {
+            fill: Some((7, 214, 242)),
+            frame: Some(declared_color(&text, "cursor.pen.color")),
+            underline: None,
+            text: Some(want_text),
         },
         "塗り色の赤成分を 192 から 7 へ宣言し直したのに、導かれた見た目が {repainted:?}"
     );
 }
 
-/// 定義の文字列の写しから、本体側（scope 0）の選択肢の見た目を解く（対照専用）。
-fn resolve_variant(text: &str) -> ResolvedChoiceStyle {
-    ResolvedBalloonText::resolve(&parse_str(text, None), scope_image_size(0)).choice_style
+/// 定義の文字列の写しから、本体側（scope 0）の選択中の印の定義の値を解く（対照専用）。
+fn resolve_variant(text: &str) -> MarkerDef {
+    ResolvedBalloonText::resolve(&parse_str(text, None), scope_image_size(0))
+        .choice_style
+        .selected
 }
 
 /// 定義の文字列から `<接頭辞>.r/g/b` の 3 成分を読む（宣言そのものを期待値の源にする）。

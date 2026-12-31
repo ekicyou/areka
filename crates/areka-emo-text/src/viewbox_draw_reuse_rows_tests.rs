@@ -1,6 +1,7 @@
 //! 描き手の本番の道の行が、覚えた字の絵の有り無しで 1 バイトも違わない検査（実 GPU）。
 
 use super::*;
+use crate::color::ChoicePaint;
 use crate::viewbox_draw::test_support::{replay, shown_rows};
 
 const IMAGE: (u32, u32) = (300, 200);
@@ -135,7 +136,19 @@ fn rows_of_emoji_keep_their_pixels_settled_fading_and_moving() {
     ]);
 }
 
-/// 太字と斜体の字の隣・色の違う走りの後ろの、空白をはさむ走り・ホバーの帯の上の行。
+/// 先頭の字に、塗らずに枠だけの印を付ける。
+fn framed(talk: &mut Talk) {
+    talk.hover(0);
+    let ResidentContent::Choice(choice) = &mut talk.canvas.residents[0].content else {
+        panic!("選択肢の行のはず");
+    };
+    Arc::make_mut(&mut choice.segments)[0].paint = ChoicePaint {
+        frame: Some((105, 25, 25)),
+        ..Default::default()
+    };
+}
+
+/// 太字と斜体の字の隣・色の違う走りの後ろの、空白をはさむ走り・ホバーの帯の上・枠だけの印の上の行。
 #[test]
 fn dressed_rows_of_emoji_keep_their_pixels() {
     let emphasis: fn(&mut Talk) = |t| {
@@ -171,6 +184,13 @@ fn dressed_rows_of_emoji_keep_their_pixels() {
             font: EMOJI_FONT,
             text: "\u{1f600}\u{3000}\u{1f34e}",
             dress: |t| t.hover(0),
+            part: 2..3,
+            counts: [[[(1, 1); 3], [(0, 2); 3]]; 2],
+        },
+        Row {
+            font: EMOJI_FONT,
+            text: "\u{1f600}\u{3000}\u{1f34e}",
+            dress: framed,
             part: 2..3,
             counts: [[[(1, 1); 3], [(0, 2); 3]]; 2],
         },
@@ -216,7 +236,7 @@ fn hovering_and_leaving_without_a_talk_boundary_keeps_the_pixels() {
                     if let (None, ResidentContent::Choice(choice)) =
                         (hovered, &mut talk.canvas.residents[0].content)
                     {
-                        (choice.hovered, choice.highlight) = (None, None);
+                        Arc::make_mut(&mut choice.segments)[0].paint = Default::default();
                     }
                     let count = talk.show(&Settled);
                     (drawn_and_placed(count), talk.raw(window))

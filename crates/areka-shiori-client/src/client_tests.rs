@@ -225,12 +225,12 @@ fn map_get_result_500_is_shiori_status_error() {
     );
 }
 
-/// 200 だが `ErrorLevel` 付き → エラー扱い（error_level 先読み）。
+/// 200 ＋ Value は `ErrorLevel` 付きでも → `Ok(Some(v))`。
 #[test]
-fn map_get_result_200_with_error_level_is_error() {
+fn map_get_result_200_with_value_and_error_level_is_some() {
     let parsed = ParsedResponse {
         status: 200,
-        value: Some("ignored".to_string()),
+        value: Some("hi".to_string()),
         error_level: Some("warning".to_string()),
         error_description: None,
         charset_header: None,
@@ -238,18 +238,8 @@ fn map_get_result_200_with_error_level_is_error() {
         security_level: None,
         pass_thru: vec![],
     };
-    let err = map_get_result(parsed).expect_err("ErrorLevel 付きはエラー");
-    assert!(
-        matches!(
-            err,
-            RequestError::Shiori(ShioriError::Status {
-                status: 200,
-                error_level: Some(_),
-                ..
-            })
-        ),
-        "ErrorLevel 付きは status に関わらず Shiori エラー: got {err:?}"
-    );
+    let ok = map_get_result(parsed).expect("値の在る 200 は ErrorLevel 付きでも Ok");
+    assert_eq!(ok, Some("hi".to_string()));
 }
 
 /// 311 → `Ok(value)`（OnTeach 系・drop せず区別可能）。
@@ -638,10 +628,10 @@ fn notify3(
     Charset,
     Vec<log_capture_kit::CapturedEvent>,
 ) {
-    let negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
     let req = a_request(Method::Notify, "OnOtherGhostTalk", Charset::UTF_8);
     let (result, events) = log_capture_kit::capture(|| {
-        read_notify_status(ShioriVersion::Shiori3, &negotiator, &req, resp, false)
+        read_notify_status(ShioriVersion::Shiori3, &mut negotiator, &req, resp, false)
     });
     (result, negotiator.current(), events)
 }
@@ -717,10 +707,10 @@ fn a_3_0_notify_reading_status_treats_unreadable_as_ok_with_one_warn() {
     assert_eq!(warns[0].field_str("id"), Some("OnOtherGhostTalk"));
 }
 
-/// 今の NOTIFY の口は応答を読まない（400 でも成功・Charset を採らない）ことを本文で縛り、
-/// 新しい口は状態を読む道だけを通ることを確かめる。
+/// ふつうの NOTIFY の口は応答を成否に使わない（400 でも成功・`ErrorLevel` の記録だけ）ことを
+/// 本文で縛り、状態を読む口は状態を読む道だけを通ることを確かめる。
 #[test]
-fn the_plain_notify_never_reads_status_and_the_new_one_never_adopts() {
+fn the_plain_notify_never_judges_by_the_reply_and_the_status_reading_one_never_adopts() {
     const SELF_SOURCE: &str = include_str!("client.rs");
     let source = SELF_SOURCE.replace('\r', "");
     let body_of = |head: &str| {
@@ -735,7 +725,7 @@ fn the_plain_notify_never_reads_status_and_the_new_one_never_adopts() {
     };
     let plain = body_of("    pub fn notify_with_headers(");
     assert!(!plain.contains("read_notify_status"));
-    assert!(plain.contains("let _discarded"));
+    assert!(plain.contains("warn_notify_error_level("));
     let reading = body_of("    pub fn notify_reading_status_with_headers(");
     assert!(reading.contains("read_notify_status("));
     for forbidden in ["parse_for", "note_response"] {
@@ -776,7 +766,12 @@ fn carried_reply_keeps_the_status_and_headers_beside_the_get_judgment() {
         ("503 Service Unavailable", "", 503, Some(None)),
         ("400 Bad Request", "", 400, None),
         ("500 Internal Server Error", "", 500, None),
-        ("200 OK", "ErrorLevel: warning\r\nValue: hi\r\n", 200, None),
+        (
+            "200 OK",
+            "ErrorLevel: warning\r\nValue: hi\r\n",
+            200,
+            Some(Some("hi")),
+        ),
         ("200 OK", "ErrorLevel: warning\r\n", 200, None),
     ];
     for (line, rest, status, judged) in rows {

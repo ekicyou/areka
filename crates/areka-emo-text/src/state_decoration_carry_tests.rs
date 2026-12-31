@@ -543,6 +543,51 @@ fn without_boxes_owner_never_leaves_balloon() {
     );
 }
 
+// ---- 選択肢の印の上書き
+
+/// 印の上書きは、ほかの `\f` と同じ分け方で箱へ付いていく（語の色は、行き先の既定で決まる）。
+/// 書いた字の見た目には入らない。
+#[test]
+fn the_marker_override_goes_with_the_script_decoration() {
+    let mut state = state();
+    let marker = |state: &TextLayerState, place| {
+        let s = state.place_state(&at("0", place)).expect("場所の状態");
+        s.current_look().marker
+    };
+    font(&mut state, "0", &["cursorstyle", "underline"]);
+    font(&mut state, "0", &["cursorbrushcolor", "disable"]);
+    let own = marker(&state, TextPlace::Balloon);
+    let disabled = |place: &TextPlace| Some(layers_of(place).disable.color);
+    assert_eq!(own.selected.brush, disabled(&TextPlace::Balloon));
+
+    state.copy_script(&key("0"), &TextPlace::Balloon, &bx("a"));
+    let carried = marker(&state, bx("a"));
+    assert_eq!(carried.selected.shape, own.selected.shape);
+    assert_eq!(carried.selected.brush, disabled(&bx("a")));
+
+    assert_eq!(now(&mut state, "0"), default_of(&TextPlace::Balloon));
+}
+
+/// 行き先が箱へ替わっても、先に足した選択肢の上書きは変わらない。後の選択肢は、箱の今の上書きを持つ。
+#[test]
+fn a_new_destination_leaves_the_earlier_choice_as_it_was() {
+    let mut state = state();
+    show(&mut state, "0", 3);
+    font(&mut state, "0", &["cursorbrushcolor", "disable"]);
+    let choice = |id| super::super::test_support::choice("0", id, "は");
+    state.apply_cue(&choice("a"));
+    show(&mut state, "0", 0);
+    state.apply_cue(&choice("b"));
+    for place in [TextPlace::Balloon, bx("a")] {
+        let there = state.place_state(&at("0", place.clone())).expect("場所");
+        let [span] = there.choices() else {
+            panic!("{:?}", there.choices())
+        };
+        let disabled = layers_of(&place).disable.color;
+        assert_eq!(span.marker.selected.brush, Some(disabled), "{place:?}");
+    }
+}
+
 // ---- 差分の写し
 
 /// 同じ手順を `REPLAY_ALL`（全部当て直す形）の偽／真で流し、（状態, 写しで当てた指定の数）を返す。

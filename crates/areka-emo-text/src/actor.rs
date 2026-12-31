@@ -130,8 +130,7 @@ pub struct ResolvedBalloonText {
     pub wrap: WrapMode,
     /// 禁則の強さと句読点のぶら下げ（キー `line_break`・`hanging_punctuation`）。
     pub typesetting: Typesetting,
-    /// hover ハイライトスタイルの解決正規形（balloon `cursor.*` モデル＋既定文字色から一点解決）。
-    /// 装飾（`decorate_canvas`）が hover 行へ焼く塗り/文字色の源。
+    /// 選択肢の印の定義の値（`cursor.*`・`cursor.notselect.*`）。`choice_paints` が上書きを重ねて描く結果にする。
     pub choice_style: ResolvedChoiceStyle,
     /// スクロールの矢印の置き場（`arrow0`／`arrow1` の左上・image px）。モデルの矢印の鍵を
     /// 広がり（普通のバルーン＝面の画像・箱＝箱の大きさ）で解いた値。
@@ -286,7 +285,7 @@ pub struct TextLayerRuntime {
     unresolved_warned: BTreeSet<PlaceKey>,
     /// 窓を作っている途中の actor（未解決を debug で記録する・`actor_forget.rs`・装着先の登録で消える）。
     expected: BTreeSet<ActorKey>,
-    /// actor → hover 注入状態（`None`＝ハイライト無し・[`inject_choice_hover`](Self::inject_choice_hover)
+    /// actor → hover 注入状態（`None`＝どれも選択中でない・[`inject_choice_hover`](Self::inject_choice_hover)
     /// で更新・present_actor の装飾が読む・UI スレッド専用）。
     choice_hover: HashMap<PlaceKey, Option<usize>>,
     /// actor → 提示フレーム同期ヒット行スナップショット（[`choice_hit_rows`](Self::choice_hit_rows)
@@ -615,11 +614,11 @@ impl TextLayerRuntime {
             .map(|render| render.executor.stats())
     }
 
-    /// hover 状態注入。`None`＝ハイライト無し。UI スレッド専用（runtime は `!Send`）。
+    /// hover 状態注入。`None`＝どれも選択中でない。UI スレッド専用（runtime は `!Send`）。
     ///
     /// 注入値は actor ごとに保持し、次の提示フレームの装飾が読む。`ordinal` が現存選択肢スパンに
-    /// 無い場合も panic せずそのまま保持し、描画時に「ハイライト無し」として縮退する
-    /// （`decorate_canvas` が hover 印を付けない）。縮退検出時は `debug!` を一件出す。
+    /// 無い場合も panic せずそのまま保持し、描画時はどの選択肢も非選択中として
+    /// 描く（`choice_paints` が決める）。縮退検出時は `debug!` を一件出す。
     pub fn inject_choice_hover(&mut self, actor: &ActorKey, hover: Option<usize>) {
         self.inject_choice_hover_at(&PlaceKey::balloon(actor), hover);
     }
@@ -627,7 +626,7 @@ impl TextLayerRuntime {
     /// 場所を指す hover 状態注入（箱の選択肢の強調）。意味は
     /// [`inject_choice_hover`](Self::inject_choice_hover) と同じで、宛先が場所の鍵になる。
     pub fn inject_choice_hover_at(&mut self, place: &PlaceKey, hover: Option<usize>) {
-        // 現存スパンに無い ordinal は縮退（ハイライト無し）。検出を debug ログに残す。
+        // 現存スパンに無い ordinal は、どの選択肢も非選択中として描く。検出を debug ログに残す。
         if let Some(ordinal) = hover {
             let exists = self
                 .state
@@ -637,7 +636,7 @@ impl TextLayerRuntime {
                 debug!(
                     actor = %place.actor,
                     ordinal,
-                    "inject_choice_hover: 現存選択肢スパンに無い ordinal——ハイライト無しとして縮退（保持のみ・panic なし）"
+                    "inject_choice_hover: 現存選択肢スパンに無い ordinal——どの選択肢も非選択中として描く（保持のみ・panic なし）"
                 );
             }
         }

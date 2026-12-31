@@ -135,7 +135,7 @@ fn cyclic_run_and_clean_shutdown() {
             "反復 {i}: GET は fixture 固定 Value を返す（R3.2/3.3）"
         );
 
-        // NOTIFY: 片道イベント（fixture は 204・client は応答を破棄して Ok(())）。
+        // NOTIFY: 片道イベント（fixture は 204・client は応答を成否に使わず Ok(())）。
         client
             .notify(TEST_NOTIFY_ID, &[], None)
             .unwrap_or_else(|e| panic!("反復 {i}: NOTIFY(OnTestNotify) が Err（{e:?}）"));
@@ -174,7 +174,7 @@ fn cyclic_run_and_clean_shutdown() {
 ///   別物である（helper 不在は `resolve_helper_exe` が引き続き panic する）。
 /// - env 設定済みだが**指定 DLL が不在**なら明示 fail（silent skip を認めない）。
 /// - env 設定済みで**存在**する場合は `N_PASTA = 300` 回の `notify("OnSecondChange", ..)` 連打を行い
-///   （応答内容非依存＝notify は破棄契約ゆえ実 DLL の応答内容に依らず **transport 健全性のみ**を観測。
+///   （応答内容非依存＝notify は応答を成否に使わないので実 DLL の応答内容に依らず **transport 健全性のみ**を観測。
 ///   イベント運行の意味論検証はしない＝kanade 領分）、helper 生存を確認したうえで
 ///   **正規の clean shutdown**（UNLOAD → 正常終了 → exit0）で `ExitKind::Clean` を観測する。
 ///

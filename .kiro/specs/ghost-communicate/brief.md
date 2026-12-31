@@ -101,3 +101,11 @@
 - 起動の並びが 1 件増える。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。並びを書いたテストは移った先で直す。
 - 要件の追加が残る所: タスク 8（SHIORI/2.x の分）は、測った後に開発者が続け方を決め、文書を足してから作る。1〜7 はそれを待たない。
 - 規模: 32 タスク。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
+
+## 申し送り（`shiori-error-level-keep-value` より・2026-12-31）
+
+- 変わった事実: 状態が 204 を除く 200 番台で `Value` の在る応答は、`ErrorLevel` が付いていても値を使う（空の `Value` も在るとして扱う）。定義点は `crates/areka-shiori-client/src/client.rs` の `keeps_value`。
+- 変わった事実: ふつうの NOTIFY の応答も読み、`ErrorLevel` が在れば `shiori_reply_with_error_level` を 1 行記録する（同じ中身の 2 度目からは DEBUG）。成否は変えず、`ErrorLevel` では断られたとしない。
+- 見直しが要る所: `design.md` の「NOTIFY の応答は読まずに捨てる」と「`ErrorLevel` の付いた応答では値ごと `Err` になるので、宛先も届かない」の 2 か所が古い。
+- 論点: 値を使う `ErrorLevel` つきの応答では、台詞が再生される。その応答の Reference0（宛先）も使うかを、設計の確かめ直しで決める。
+- 参照先: `completed/shiori-error-level-keep-value/design.md`。

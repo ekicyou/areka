@@ -191,6 +191,7 @@ fn anchor_only_scope_is_hit_active_but_not_choice_active() {
             label: "あ".into(),
             references: vec![],
             glyph_range: 0..1,
+            marker: Default::default(),
         }],
         "前提: 範囲は箱の場所にある"
     );
