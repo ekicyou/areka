@@ -1,4 +1,6 @@
 //! nicxlive（nijilive 形式のパペットを動かす C++ のライブラリ）の生の束縛。
+//!
+#![doc = include_str!("../README.md")]
 
 // 名前を使わないと rustc は libz-sys をリンクせず、nicxlive が呼ぶ zlib の関数が見つからない。
 use libz_sys as _;
@@ -7,8 +9,12 @@ mod raw;
 pub use raw::*;
 
 /// 固定したコミット（`vendor/PIN.toml` の値）。
+///
+/// The commit id of the bundled nicxlive sources, 40 hexadecimal digits.
 pub const NICXLIVE_COMMIT: &str = env!("NICXLIVE_SYS_COMMIT");
 /// 同梱した Boost の版（`vendor/PIN.toml` の値）。
+///
+/// The version of the bundled Boost headers, such as `1.90.0`.
 pub const BOOST_VERSION: &str = env!("NICXLIVE_SYS_BOOST_VERSION");
 
 const _: () = assert!(

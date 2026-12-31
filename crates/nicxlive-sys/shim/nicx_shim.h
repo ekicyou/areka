@@ -221,7 +221,9 @@ NicxResult nicx_puppet_param_get(NicxPuppet* puppet, size_t index, NicxParamValu
 
 /* Writes the axes named by `axes` (NICX_AXIS_X, NICX_AXIS_Y or both) and leaves the other one as it is; the
    next tick uses the value. No axis, an unknown bit, and NICX_AXIS_Y on a parameter whose is_vec2 is 0 give
-   NICX_INVALID_ARGUMENT. The values are neither checked nor clamped to the range. */
+   NICX_INVALID_ARGUMENT. The values are neither checked nor clamped to the range.
+   A tick can overwrite the value: physics and other parameters do so on every tick for the parameters they
+   drive, and an automation does so when the merge mode of the parameter is Forced. */
 NicxResult nicx_puppet_param_set(NicxPuppet* puppet, size_t index, uint32_t axes, float x, float y);
 
 /* The parts are in tree order, parts with the same name included. `out_part_id` receives the UUID of the
@@ -244,7 +246,8 @@ NicxResult nicx_puppet_set_translation(NicxPuppet* puppet, float tx, float ty);
 NicxResult nicx_frame_begin(NicxRenderer* renderer, int32_t viewport_width, int32_t viewport_height);
 
 /* Advances the puppet by `delta_seconds`. The value is not checked; nicxlive takes one that is not positive
-   and finite as 0. */
+   and finite as 0. Each puppet has its own clock: it starts at 0 when the puppet is loaded and advances only by
+   the successful ticks of that puppet, not by those of other puppets. */
 NicxResult nicx_puppet_tick(NicxPuppet* puppet, double delta_seconds);
 
 /* Makes the commands of the frame and gives their number: 0 without a puppet. `out_command_count` is written
