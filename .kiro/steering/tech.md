@@ -1,6 +1,6 @@
 ---
 inclusion: always
-updated_at: 2026-12-28
+updated_at: 2026-12-31
 ---
 
 # Technology Stack
@@ -126,19 +126,28 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 
 #### フルテスト（`tools/test-all.ps1`＝完了ゲートの正本・2026-09-24）
 
-ワークスペース全体の合否は `pwsh -NoProfile -File tools/test-all.ps1 [-Format] [-License]` 1 本で判定する（`kiro-complete` はアーカイブをコミットした後に `-Format -License` で 1 回だけ裏で呼び、その待ち時間に文書更新を並行する。`-Format` は先に `cargo fmt --all` で整形し、`-License` は検査の組の最後に `cargo deny check` と `cargo about generate` を回す。末尾の一覧に検査したコミットと、始めた時点の未コミットの変更の件数が出る）。素の `cargo test --workspace` では足りない理由と、スクリプトが守っていること:
+ワークスペース全体の合否は `pwsh -NoProfile -File tools/test-all.ps1 [-Format] [-License]` 1 本で判定する（`kiro-complete` はアーカイブをコミットした後に `-Format -License` で 1 回だけ裏で呼び、その待ち時間に文書更新を並行する。`-Format` は先に `cargo fmt --all` で整形し、`-License` は検査の組の最後に `cargo deny check` と `cargo about generate` を回す。`cargo about` が `failed to validate`（`about.toml` の `clarify` の SHA-256 が合わない）を出したら、終了コードが 0 でも段は赤になる。末尾の一覧に検査したコミットと、始めた時点の未コミットの変更の件数が出る）。素の `cargo test --workspace` では足りない理由と、スクリプトが守っていること:
 
 - **x64 のテストが i686 の成果物を要する**: host-32 の e2e は i686 の helper exe を別プロセスで起こし、i686 の偽 `shiori.dll` を読ませる。成果物が無いと「先にビルドせよ」で **panic する**（黙って飛ばさない設計）。スクリプトは `rustup target add` と i686 ビルド（helper・偽 DLL）と、今の機械の arch の helper の明示のターゲットでのビルドを先に行う
 - **i686 でしか走らないテストがある**: in-process で i686 DLL を読むテストは x64 では理由付き `ignore`。`--target i686-pc-windows-msvc` で host-32 系（`-helper`・`-ipc`）を別に回す
 - **判定は終了コードで行う**: `| Select-String` で絞ると終了コードが失われ赤でも通って見える。`--no-fail-fast` で最初の赤いバイナリの後ろも回し、段ごとの合否を最後に一覧する
 - **重いビルドを同時に走らせない**: `-j 4`（ページング不足 os error 1455 の回避）。`cargo deny`／`cargo about` を含む検査は、x64 のビルドと並べると rustc がメモリ不足で落ちるので、ビルドが済んでから起こす
-- **全体テストの代わりに回すもの**（タスク・レビュー・`/kiro-validate-impl`。全体テストは `/kiro-complete` の 1 回だけ）: 触ったクレートの `cargo test -p <クレート>`、`cargo check --workspace --all-targets`、`cargo fmt --all -- --check`、リポジトリ全体を見張る `cargo test -p log-capture-kit`。触った `tools/*.ps1` に `-SelfTest` があればそれも回す。`areka` を触ったときは下の「トークの確保のテスト」の 3 つを別のプロセスに分けると短く済む。`cargo test -p areka` の前には `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を回す（SHIORI の道のテストが本物の補助プロセスを使い、無いと赤になる）
+- **全体テストの代わりに回すもの**（タスク・レビュー・`/kiro-validate-impl`。全体テストは `/kiro-complete` の 1 回だけ）: 触ったクレートの `cargo test -p <クレート>`、`cargo check --workspace --all-targets`、`cargo fmt --all -- --check`、リポジトリ全体を見張る `cargo test -p log-capture-kit`。触った `tools/*.ps1` に `-SelfTest` があればそれも回す。`nicxlive-sys`・`nicxlive` のテストの前には `tools/puppet-model-fetch.ps1` でモデルを取り寄せる（無いとテストは失敗する）。`areka` を触ったときは下の「トークの確保のテスト」の 3 つを別のプロセスに分けると短く済む。`cargo test -p areka` の前には `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を回す（SHIORI の道のテストが本物の補助プロセスを使い、無いと赤になる）
 - **トークの確保のテストは別のプロセス**: `areka` の単体テスト `alloc_talk_tests`・`alloc_talk_shiori_tests`・`alloc_talk_ways_tests`（25 本）は、`alloc-count-kit` の錠で 1 プロセスに 1 本ずつしか走らず、ほかのテストのスレッドも待たせる。スクリプトは段 `x64 workspace tests` から `--skip` で外し、組ごとに 1 つのプロセスで並べて回す（記録は `target/test-all/alloc_talk_*.log`）。外す名前と回す名前は同じ一覧から作るので、一覧に無い新しい組は `x64 workspace tests` で走る
 - **ビルド → テスト ∥ 検査**: 段 `build x64 tests`（`cargo test --workspace --no-run -j 4`）の後に、テストでない検査（`fmt --check`・束縛の 2 段・道具の検査・`-License` の 2 段）を `-ChecksOnly` の別のプロセスで裏に起こし、テストの実行と並べる（検査の組の中は直列・低い優先度・記録は `target/test-all/checks.log`）。段 `wait for checks` が終わりを待ち、合否を末尾の一覧へ混ぜる。i686 のテストは、x64 のテストが起こしている最中の helper の exe を建て直しうるので、テストの組に直列で残す。下の各段の「後」「前」は組の中の順
-- 実物の SHIORI・実機サインオフ用のテストは環境変数（`AREKA_EMO2_REAL_RUN`・`AREKA_SHIORI_PASTA_DLL` など）が無ければ飛ばす＝フルテストの対象外。ネットへ出るテストは常時テストに入れない（通信するのはテストの前の段 `sample fetch` だけで、テストは通信しない）
-- **URL の行の検体は先に取り寄せる**（2026-10-19 `areka-P0-sample-url-fetch`）: 最初の段 `sample fetch`（`tools/sample-fetch.ps1`）が URL の行の書庫を置き場へ取り寄せる。失敗したら `sample fetch` を FAIL として載せ、`cargo test` を回す段（`x64 workspace tests`・`i686 tests (host-32)`）を `skipped (sample fetch failed)` として回さず、ほかの段は回して終了コード 1 で終わる（段 `dola toml feature tests` は検体を使わないので取り寄せが赤でも回る）。段 `sample fetch check`（`tools/sample-fetch.ps1 -SelfTest`・ネットを使わない）はほかの道具の自分の検査と並ぶ
+- 実物の SHIORI・実機サインオフ用のテストは環境変数（`AREKA_EMO2_REAL_RUN`・`AREKA_SHIORI_PASTA_DLL` など）が無ければ飛ばす＝フルテストの対象外。ネットへ出るテストは常時テストに入れない（通信するのはテストの前の段 `sample fetch` と `puppet model fetch` だけで、テストは通信しない）
+- **URL の行の検体は先に取り寄せる**（2026-10-19 `areka-P0-sample-url-fetch`）: 最初の段 `sample fetch`（`tools/sample-fetch.ps1`）が URL の行の書庫を置き場へ取り寄せる。失敗したら `sample fetch` を FAIL として載せ、ワークスペースと host-32 の `cargo test` を回す段（`build x64 tests`・`x64 workspace tests`・`alloc_talk_*`・`gui tests`・`i686 tests (host-32)`）を `skipped (sample fetch failed)` として回さず、ほかの段は回して終了コード 1 で終わる（段 `dola toml feature tests` は検体を使わないので取り寄せが赤でも回る）。段 `sample fetch check`（`tools/sample-fetch.ps1 -SelfTest`・ネットを使わない）はほかの道具の自分の検査と並ぶ
+- **パペットのモデルも先に取り寄せる**: 2 つ目の段 `puppet model fetch`（`tools/puppet-model-fetch.ps1`・的のビルドの CI と同じコマンド）が、テスト用のモデルを `target/puppet-models/` に置く。失敗したら `sample fetch` の失敗と同じ段を `skipped (puppet model fetch failed)` として回さない。検査の組には、段 `nicxlive vendor check`（`tools/nicxlive-vendor.ps1 -Check`・同梱した nicxlive と Boost の照合）と段 `nicxlive vendor selftest`（同じ道具の `-SelfTest`）と段 `puppet model fetch check`（`tools/puppet-model-fetch.ps1 -SelfTest`）が、段 `sample fetch check` の後に並ぶ（どれもネットを使わない）
 - **段 `dola toml feature tests`**（`cargo test -p dola --features toml --no-fail-fast -j 4`・`x64 workspace tests` の直後・ネットを使わない）: 全体テストは任意の機能を有効にしないので、`dola` の機能 `toml` の下のテスト（TOML の往復と境界）を名指しで回す（2026-11-13 `dola-yaml-backend`）
 - **段 `dola non-windows check`**（`rustup target add x86_64-unknown-linux-gnu` のあと `cargo check -p dola --features toml --target x86_64-unknown-linux-gnu -j 4`・段 `dola toml feature tests` の直後）: Windows でない target で dola がコンパイルできることを確かめる。時刻の型・変換・直列化が Windows の API に依らないことを示す（`dola::now()` は Windows の target にだけ在る）
+
+#### 的のビルドの CI（`.github/workflows/nicxlive-targets.yml`）
+
+PR で `nicxlive-sys` と `nicxlive` のテストを回す CI は、これ 1 つ。**この CI が赤の PR はマージしない**。
+
+- **走る条件**: 手での起動（`workflow_dispatch`）と、次の `paths` に当たる PR: `crates/nicxlive-sys/**`・`crates/nicxlive/**`・`.github/workflows/nicxlive-targets.yml`・`vendors/puppet_models/**`・`tools/puppet-model-fetch.ps1`・`tools/nicxlive-vendor.ps1`・`tools/nicxlive-bindings.ps1`
+- **的**: x64 と ARM64 の MSVC（動的と静的な CRT）と、Linux x64。i686 は的でない。ARM64 は x64 の機械でのビルドとリンクに加え、ARM64 の機械でテストまで走らせる
+- 何も公開せず、秘密の値を使わない
 
 #### テストの待ちと、負荷の下で許す赤（申し開き・2026-10-09 `areka-P0-ghost-session-test-load-flake`）
 
@@ -150,7 +159,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **段 `release notes check`**（`tools/release-notes.ps1 -SelfTest`・段 `encoding check` の後、`-License` の段の前・ネットを使わない）: リリースノートの道具の自分の検査。見本の題名と見本の見どころ（`tools/release-notes-fixture/`）から作った詳しいリリースノートと Release の本文が期待の文と 1 字違わず同じこと、見本から 1 か所ずつ外した見どころが決まった欠けの名前で落ちること、`doc/release-notes/v*.md` の実物が全部通ることを確かめる（2026-10-11 `areka-P0-release-notes-highlights`）
 - **段 `roadmap overview check`**（`.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest`・段 `release notes check` の後、`-License` の段の前・ネットを使わない）: 俯瞰の HTML の道具の自分の検査。文言のファイル（`.claude/skills/kiro-next/overview/roadmap-overview.strings.json`）とひな形（同じフォルダの `roadmap-overview.template.html`）の形、見本の roadmap（同じフォルダの `roadmap-overview-fixture/`）から読んだデータと組み立てた HTML が期待のとおりなこと、見本から 1 か所ずつ崩した入力が決まった名前で落ちることを確かめる。実物の `roadmap.md` は通さない（書き方が変わるたびに赤にしないため・2026-10-16 `areka-P0-roadmap-overview-html`。道具と文言・ひな形・見本は同じ日に `tools/` からスキルのフォルダへ移した）
 - **段 `helper sync check`**（`tools/sync-helpers.ps1 -SelfTest`・段 `roadmap overview check` の後・ネットを使わない）と**最後の段 `helpers beside areka.exe`**（`tools/sync-helpers.ps1`・`-License` の段の後）: 明示のターゲットで建てた helper（段 `build i686 artifacts` と `build host-arch helper`）を `target\debug\areka-shiori-host.<arch>.exe` へ写し、写した先の機械の種類が名前の arch と合うかで合否を返す。x86 と今の機械の arch は必ず要り、ほかは建ててあれば置く。cargo の出力（接尾辞なしの `areka-shiori-host.exe`）には触れない。機械の種類の読みは `areka-shiori-client` の `helper_select::image_machine` と同じ規則。自分の検査の段 `sample fetch check` はこの後に回る
-- **段 `package check`**（`tools/package.ps1 -SelfTest`・段 `sample fetch check` の後・ネットを使わない）: 梱包の道具の自分の検査。判定の関数（`Test-RunLog`・`Test-ZipContent`・`Read-PeInfo`・`Get-DeniedImports`・`Test-PackageArgs`）を、コミット済みの検体だけで回す（中身は `tools/package.selftest.ps1` と、それが読み込む MSIX の分 `tools/msix.selftest.ps1`）。梱包の道具は PowerShell 7.3 以上が要る
+- **段 `package check`**（`tools/package.ps1 -SelfTest`・段 `puppet model fetch check` の後・ネットを使わない）: 梱包の道具の自分の検査。判定の関数（`Test-RunLog`・`Test-ZipContent`・`Read-PeInfo`・`Get-DeniedImports`・`Test-PackageArgs`）を、コミット済みの検体だけで回す（中身は `tools/package.selftest.ps1` と、それが読み込む MSIX の分 `tools/msix.selftest.ps1`）。梱包の道具は PowerShell 7.3 以上が要る
 - **段 `store submit check`**（`tools/store-submit.ps1 -SelfTest`・段 `package check` の後・ネットを使わない）: ストアへ提出する道具の自分の検査
 - **段 `winget pr check`**（`tools/winget-pr.ps1 -SelfTest`・段 `store submit check` の後・ネットを使わない）: winget へ PR を出す道具の自分の検査
 - **段 `exe install check`**（`tools/exe-install.selftest.ps1`・段 `winget pr check` の後・ネットを使わない）: exe を机へ置く手順（`tools/exe-install.ps1`）の分かれ道を、`target\exe-install-selftest\` の下の偽の置き場と偽の確かめで回す。本物の置き場には触れない
@@ -163,7 +172,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 
 **道具が端末へ出す文は ASCII だけ・端末の文字コードを書き替えない**（`tools/` と `tools/perf/` のスクリプト、スキルの中のスクリプト、workflow の `run:` の本文・子の中でも書き替えない）: 進みの表示・失敗の文・判定の結果の行・投げる例外の文は英語（ASCII）で書く。`[Console]::OutputEncoding` などの代入や `chcp` で端末を書き替えて逃げない。子のプロセスの出力を値として読む所（JSON・パス・版）は `tools/utf8-child.ps1` の `Invoke-Utf8Child` で UTF-8 のバイトとして読む。子の出力をそのまま写すだけの所は中身を書き替えない。写す所でも、子の出力を `2>&1 |` などパイプで受けて写すと端末の文字コードで解かれて化ける（932 の端末で `cargo deny` の罫線が `笏娯楳` のように崩れた）ので、`Invoke-Utf8Child` で読んでから行として写すか、パイプに通さず端末へ直接書かせる。注記・段の名前（workflow）・手順書の地の文は日本語のままでよい
 
-**テストの門は手元のフルテスト（`tools/test-all.ps1`）のまま。ビルドと配布だけを GitHub Actions に乗せる**（公開のきっかけはタグ `v*` の push・`.github/workflows/release.yml`。x64 と arm64 の zip と SHA256、それに詳しいリリースノート（一つ前のタグからの本線の変更の一覧・`tools/release-notes.ps1`）を作って GitHub Release を公開する。Release の本文は、その版の見どころ（`doc/release-notes/v{版}.md`・版上げの PR で書く）と詳しいリリースノートへのリンクで、GitHub に一覧を作らせない。添付は zip 2 つ・`.sha256` 2 つ・`release-notes-v{版}.md` の 5 つ。見どころのファイルが無いか形が欠けていれば、組み立ての前に止まる。手で始めて公開しない試しの走りもある。ストアへ提出する `.msixupload` は走りの成果物に残し、Release には添付しない）。`release.yml` の成功の後は `store-winget.yml` が winget の PR とストアへの提出を行う（提出は変数 `STORE_SUBMIT` が `on` のときだけ）。`main` への PR では `pr-check.yml` がビルドと winget のマニフェストの検査だけを確かめ、何も公開しない（流れとやり直し方は `doc/release-flow.md`）。zip の起動確認（配布スクリプトの `-Check`）は窓を出すので CI では回さず、手元で通す（スキル `/release` の手順）。テストを GitHub Actions へ移すことは 2026-09-24 に検討して見送った。テストの主役は実窓・WUC・GPU 描画の GUI 層で、ホスト型の実行環境で同じ水準を確かめられる見込みが薄いため（デバッグビルドの `GraphicsCore::new()` は D3D11 デバッグ層を要求し、グラフィックス ツールが無ければ旗を外して作り直す——実 GPU が要る事情は変わらない等）。
+**テストの門は手元のフルテスト（`tools/test-all.ps1`）のまま。ビルドと配布だけを GitHub Actions に乗せる**（公開のきっかけはタグ `v*` の push・`.github/workflows/release.yml`。x64 と arm64 の zip と SHA256、それに詳しいリリースノート（一つ前のタグからの本線の変更の一覧・`tools/release-notes.ps1`）を作って GitHub Release を公開する。Release の本文は、その版の見どころ（`doc/release-notes/v{版}.md`・版上げの PR で書く）と詳しいリリースノートへのリンクで、GitHub に一覧を作らせない。添付は zip 2 つ・`.sha256` 2 つ・`release-notes-v{版}.md` の 5 つ。見どころのファイルが無いか形が欠けていれば、組み立ての前に止まる。手で始めて公開しない試しの走りもある。ストアへ提出する `.msixupload` は走りの成果物に残し、Release には添付しない）。`release.yml` の成功の後は `store-winget.yml` が winget の PR とストアへの提出を行う（提出は変数 `STORE_SUBMIT` が `on` のときだけ）。`main` への PR では `pr-check.yml` がビルドと winget のマニフェストの検査だけを確かめ、何も公開しない（流れとやり直し方は `doc/release-flow.md`）。zip の起動確認（配布スクリプトの `-Check`）は窓を出すので CI では回さず、手元で通す（スキル `/release` の手順）。テストを GitHub Actions へ移すことは 2026-09-24 に検討して見送った（例外は窓も GPU も使わない 2 クレートの的のビルドの CI・Testing 節）。テストの主役は実窓・WUC・GPU 描画の GUI 層で、ホスト型の実行環境で同じ水準を確かめられる見込みが薄いため（デバッグビルドの `GraphicsCore::new()` は D3D11 デバッグ層を要求し、グラフィックス ツールが無ければ旗を外して作り直す——実 GPU が要る事情は変わらない等）。
 
 ## Development Environment
 
@@ -171,8 +180,10 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - Rust 2024 Edition
 - **対応する OS は Windows 11 以降**（WinUI3 の土台 `areka-reactor` が Windows App Runtime の 2.6.4 以上を使うため。Windows 10 で動かすための手当ては入れない）。コードの下限としては Windows.UI.Composition 対応・ブレンドの口 `ID2D1DeviceContext6::BlendImage` が要る（Windows 10 1903 より前では、`-source-atop` の語は `SOURCE_ATOP` で、それ以外のブレンドは `SOURCE_OVER` で描かれる）
 - Visual Studio Build Tools（Windows SDKが必要）
+- C++ のビルドの道具（MSVC・C++20。`nicxlive-sys` が同梱の C++ をビルドする。Linux では C++20 のコンパイラ）
 - `cargo-deny`・`cargo-about`（全体テストの `-License` の段）
 - Python 3.11 以上（全体テストの段 `perf loop selftest`）
+- `bindgen-cli` と libclang（`tools/nicxlive-bindings.ps1` で束縛を作り直すか照合するときだけ。版と探す場所はこの道具の中に書いてある）
 
 ### マルチアーキテクチャ・ターゲット（host-32 トラック）
 - 最終成果物は **x64＋arm64 ネイティブ両対応**、**i686 は 32bit SHIORI 駆動の helper のみ**（helper 自身は x86・x64・arm64 の 3 つで建てて配布物に入れる）（ターゲットは crate 境界で分離・`cfg` 分岐回避）
@@ -201,13 +212,13 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 
 ## crates.io への公開
 
-- **出すのは areka の外でも使える汎用のライブラリだけ**（今は `wintf`・`dola`・`wintf-winmsg-executor`。`wintf-winmsg-executor` は `wintf` の土台）。`areka` は crates.io の 0.0.1 が名前の確保だけで、本体と部品は出さない（利用者は配布の zip で入れる）
+- **出すのは areka の外でも使える汎用のライブラリだけ**（今は `wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つ。`wintf-winmsg-executor` は `wintf` の土台で、`nicxlive-sys`〔同梱の C++ と生の束縛〕は `nicxlive`〔安全な API〕の土台）。`areka` は crates.io の 0.0.1 が名前の確保だけで、本体と部品は出さない（利用者は配布の zip で入れる）
 - **出さないクレートは `publish = false # 理由`** と、印と理由を同じ行に書く。この行を `[package]` の最後の行に置かない（cargo-about 0.9.2 は `license` を受け継ぐクレートでその辺りへ 1 行を差し込み、日本語の途中に当たると落ちる。LF の作業木で起きる）。**新しいクレートを足すときは `publish` の行と理由を必ず書く**（書き忘れは全体テストの段が止める）。`flele` は今は出さない。出すと決めたら、`publish = false` を外すときに `crates/flele/README.md` の導入の行（リポジトリを指す `git = …`）を版の指定に替える
 - **確認は `tools/crates-io.ps1`**: 引数なし＝包むだけ（ネットを使わない）・`-Verify`＝組み立てまで（crates.io の索引を読む）・`-Pending`＝ワークスペースの版がまだ crates.io に無いクレートの名前だけを出す
 - **全体テストの段はネットを使わない形で包む**（Testing 節の「ネットへ出るテストは常時テストに入れない」のまま）。組み立てまでの形は手順書と公開の段が使う
 - **公開の段は `.github/workflows/crates-io.yml`**: タグ `v*` の push を自分で受け、同じタグの `release.yml` の回が緑で終わるのを待ってから出す（`release.yml` は呼ばない・`workflow_run` は crates.io の Trusted Publishing が断るので使わない）。やり直しは `workflow_dispatch`（Actions の画面の「Run workflow」に版を渡す）。crates.io への認証は Trusted Publishing だけ（長く使える鍵をリポジトリにも GitHub の秘密の置き場にも置かない）
 - **版の数字の付け方**は `product.md`「版の付け方」
-- **版を上げるときに動かすのは根の `Cargo.toml` の 3 行**（`[workspace.package]` の `version`・`[workspace.dependencies]` の `dola` と `wintf-winmsg-executor` の `version`）と `Cargo.lock`。各クレートの `Cargo.toml` は動かさない
+- **版を上げるときに動かすのは根の `Cargo.toml` の 4 行**（`[workspace.package]` の `version`・`[workspace.dependencies]` の `dola`・`wintf-winmsg-executor`・`nicxlive-sys` の `version`）と `Cargo.lock`。`=` を付けるのは `nicxlive-sys` の行だけで、パッチの版でも C の口が変わりうるため、`nicxlive` と同じ版だけを組ませる。各クレートの `Cargo.toml` は動かさない
 - 手順書（Trusted Publishing の設定・やり直し・手元から出す予備の手順）は `doc/crates-io-publish.md`
 
 ## Key Technical Decisions

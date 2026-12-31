@@ -143,7 +143,7 @@ pub trait ShioriBackend {
     ) -> Result<(), RequestError> {
         self.notify(id, references, status)
     }
-    /// 応答の状態を読むヘッダつきの NOTIFY（400・500・`ErrorLevel` つきを `Err` にする）。
+    /// 応答の状態を読むヘッダつきの NOTIFY（400・500 番台と、値を使わない `ErrorLevel` つきを `Err` にする）。
     ///
     /// 既定は [`Self::notify_with_headers`] を呼ぶ（応答を読まない受け手は今と同じに動く）。
     fn notify_reading_status_with_headers(

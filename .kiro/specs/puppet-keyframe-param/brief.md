@@ -75,3 +75,11 @@ frame,100%,0.8,ease-out
 - 触るファイル: `keyframe-definition` が作る `target` の読み手・`element-keyframe-motion` が作る台帳・`puppet-shell` が作る Tick の前の口。どれもまだ無い。
 - 規模: 8〜14 タスク。分割の案: なし。
 - 優先度の区分: D。要件定義のモデル: Opus。
+
+## 申し送り（`nicxlive-rs` より・2027-01-01）
+
+根拠は `.kiro/specs/completed/nicxlive-rs/tasks.md` の Implementation Notes（括弧の中は項の番号）。
+
+- パラメータの更新は次の Tick から効く。拡大率と平行移動は Tick の前に渡す（5.5。`nicxlive` が預かって渡す）。
+- Tick がパラメータの値を書き換えることがある。物理・つながれた別のパラメータと、混ぜ方が `Forced` のときの自動の動きの 3 つ（6.7）。キーフレームで動かす値とぶつかったときの扱いを決める。
+- 範囲の外の値は丸めずに残り、変形だけが範囲の端と同じになる（7.5）。

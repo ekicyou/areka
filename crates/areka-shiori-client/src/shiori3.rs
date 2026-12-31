@@ -177,7 +177,7 @@ use crate::pass_thru::{PASS_THRU_PREFIXES, has_prefix};
 ///
 /// `parse_response` は純粋なワイヤパーサであり、status を verbatim に保持する
 /// （200/204/311/312/400/500/その他）。400/500 を `ShioriError::Status` へ写像したり
-/// ドロップしたりはしない — その意味論的判断（400/500/`ErrorLevel` → エラー）は
+/// ドロップしたりはしない — どの応答をエラーとするかの判断は
 /// 呼び手（`Shiori3Client::get`）が `status` を検分して行う。codec を純粋に保ち、
 /// timeout と SHIORI エラーの区別は client に委ねる。
 #[derive(Debug, Clone, PartialEq, Eq)]
