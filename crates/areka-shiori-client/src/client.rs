@@ -246,11 +246,11 @@ impl<'a> Shiori3Client<'a> {
         Ok(Some(parsed))
     }
 
-    /// 片道イベントを送る（同期 `request()` 往復・応答破棄）。
+    /// 片道イベントを送る（同期 `request()` 往復・応答は `ErrorLevel` だけを読んで記録し、ほかは捨てる）。
     ///
     /// NOTIFY も GET と同一の `send_request(Request, ..)` 同期往復で送出する（**片道 IPC 化しない**）。DLL は NOTIFY でも常に response（例 204）を返し、その応答 HGLOBAL の caller-free は
-    /// helper 側で処理済ゆえ、本 API は bytes を受け取って**破棄**するだけでよい（解析も surface も
-    /// しない）。片道化すると応答 HGLOBAL の解放漏れを招くため、GET と同一契約に統一する。
+    /// helper 側で処理済ゆえ、本 API は `ErrorLevel` だけを読んで記録し、ほかは捨てる（成否と文字コードには
+    /// 使わない）。片道化すると応答 HGLOBAL の解放漏れを招くため、GET と同一契約に統一する。
     ///
     /// `status` は GET と同じく `Status` ヘッダの wire 値を codec へ verbatim に透過する（中身は解釈しない・
     /// `None`⇒行を出さない）。
@@ -269,7 +269,7 @@ impl<'a> Shiori3Client<'a> {
     }
 
     /// [`Shiori3Client::notify`] の追加のヘッダつき版。
-    /// 応答は `notify` と同じく破棄する。
+    /// 応答は `notify` と同じく、`ErrorLevel` だけを読んで記録し、ほかは捨てる。
     ///
     /// # Errors
     /// [`Shiori3Client::notify`] と同じ。
@@ -287,12 +287,12 @@ impl<'a> Shiori3Client<'a> {
         let Some(bytes) = encode_for(self.version, self.negotiator, &req, self.is_resource) else {
             return Ok(());
         };
-        let _discarded = self
+        let resp = self
             .window
             .send_request(MsgTag::Request, &bytes, timeout)
             .map_err(map_send_error)?;
-        // 返却 response（例 204）は破棄する。片道イベントの応答は採用の根拠に用いないため、
-        // 1 往復の後半をここでは通らない。
+        // 片道イベントの応答は採用の根拠に用いないため、1 往復の後半をここでは通らない。
+        warn_notify_error_level(self.version, self.negotiator, &req, &resp, self.is_resource);
         Ok(())
     }
 
@@ -517,6 +517,19 @@ fn warn_kept_value(
 ) {
     if keeps_value(parsed) {
         record_error_level(negotiator, req, parsed);
+    }
+}
+
+/// ふつうの NOTIFY の応答に `ErrorLevel` が在れば 1 行記録する（成否も文字コードも変えない）。
+fn warn_notify_error_level(
+    version: ShioriVersion,
+    negotiator: &mut CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    resp: &[u8],
+    is_resource: bool,
+) {
+    if let Ok(parsed) = parse_by_version(version, negotiator, req, resp, is_resource) {
+        record_error_level(negotiator, req, &parsed);
     }
 }
 

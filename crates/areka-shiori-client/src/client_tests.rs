@@ -707,10 +707,10 @@ fn a_3_0_notify_reading_status_treats_unreadable_as_ok_with_one_warn() {
     assert_eq!(warns[0].field_str("id"), Some("OnOtherGhostTalk"));
 }
 
-/// 今の NOTIFY の口は応答を読まない（400 でも成功・Charset を採らない）ことを本文で縛り、
-/// 新しい口は状態を読む道だけを通ることを確かめる。
+/// ふつうの NOTIFY の口は応答を成否に使わない（400 でも成功・`ErrorLevel` の記録だけ）ことを
+/// 本文で縛り、状態を読む口は状態を読む道だけを通ることを確かめる。
 #[test]
-fn the_plain_notify_never_reads_status_and_the_new_one_never_adopts() {
+fn the_plain_notify_never_judges_by_the_reply_and_the_status_reading_one_never_adopts() {
     const SELF_SOURCE: &str = include_str!("client.rs");
     let source = SELF_SOURCE.replace('\r', "");
     let body_of = |head: &str| {
@@ -725,7 +725,7 @@ fn the_plain_notify_never_reads_status_and_the_new_one_never_adopts() {
     };
     let plain = body_of("    pub fn notify_with_headers(");
     assert!(!plain.contains("read_notify_status"));
-    assert!(plain.contains("let _discarded"));
+    assert!(plain.contains("warn_notify_error_level("));
     let reading = body_of("    pub fn notify_reading_status_with_headers(");
     assert!(reading.contains("read_notify_status("));
     for forbidden in ["parse_for", "note_response"] {

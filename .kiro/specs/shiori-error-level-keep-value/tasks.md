@@ -19,7 +19,7 @@
   - _Dispatch: standard — 結果を読み取り、判定と文書の直しをする_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7, 2.1_
 
-- [ ] 2. `ErrorLevel` の付いた応答の値を使い、記録に残す
+- [x] 2. `ErrorLevel` の付いた応答の値を使い、記録に残す
 - [x] 2.1 値を使う条件を 1 つに書き、GET と他のゴーストからの NOTIFY の判定に使う
   - 条件は「204 を除く 200 番台で、値の見出しが在る」。エラーの判定を 204 の判定より先に行う順は保つ
   - 値を捨てる形を固定している今のテスト 2 件（`map_get_result_200_with_error_level_is_error` と、`carried_reply_keeps_the_status_and_headers_beside_the_get_judgment` の値の在る行）を、値が返る形に逆にする
@@ -37,7 +37,7 @@
   - _Depends: 2.1_
   - _Dispatch: standard — 段の決まりと上限の扱いを新しく書く_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.7, 3.8, 5.3, 5.4_
-- [ ] 2.3 ふつうの NOTIFY の応答に付いた `ErrorLevel` も記録する
+- [x] 2.3 ふつうの NOTIFY の応答に付いた `ErrorLevel` も記録する
   - 応答からレベルを読み、在れば状態と値によらず 2.2 と同じ記録を残す。結果はいつも成功で、台詞・状態・`Charset` は使わない。読めない応答では何も書かない
   - 応答を読まないことを本文で縛っている今のテスト 1 件を、成否と文字コードに使わないことを縛る形に直す
   - 完了の形: `areka-shiori-client` のテストで、レベルの付いた応答だけが 1 行の記録になり、400・500 でも成功のままで、交渉の文字コードが変わらない。`areka-kanade` のテストが通る
@@ -94,3 +94,4 @@
 - 1.2: SSP 2.9.53 の動きは全部の組で仮の答えのとおりだった（`research.md` の 17 章）。測る道具とゴーストは `target\error-level-ghost\` に在り、5 でも同じゴーストを使う。`none` の走りの `T50` の出力には SSP に設定した個人の名前が入るので、リポジトリへ写さない。
 - 1.2（範囲外・完了時の棚卸で起票する）: 会話中のふつうのイベント（`OnMouseDoubleClick` など）に空の `Value` が返ると、SSP は今の台詞を続けるが、areka は空の台本に入れ替える（`crates/areka-kanade/src/schedule/steady.rs` の `on_reply`。コードを読んだ結論）。`ErrorLevel` の無い応答で今も在る違いで、要件 1.4 の実装の後は `ErrorLevel` つきの応答にも及ぶ。
 - 2.1: 新しいワークツリーでは、`areka-shiori-client` の結合テストの前に `cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc` が要る。
+- 2.3: `the_plain_notify_never_reads_status_and_the_new_one_never_adopts` は `the_plain_notify_never_judges_by_the_reply_and_the_status_reading_one_never_adopts` に改名した。`notify`・`notify_with_headers`・`map_get_result`・`read_notify_status` の説明は 2.1 と 2.3 で直した。

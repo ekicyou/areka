@@ -289,6 +289,95 @@ fn a_kept_value_leaves_one_warning_with_the_level_and_the_description() {
     }
 }
 
+/// ふつうの NOTIFY の応答を 1 つ流し、その間に出た記録を全部返す。
+fn plain_notify(
+    version: ShioriVersion,
+    negotiator: &mut CharsetNegotiator,
+    resp: &[u8],
+) -> Vec<CapturedEvent> {
+    let req = a_request(Method::Notify);
+    log_capture_kit::capture(|| warn_notify_error_level(version, negotiator, &req, resp, false)).1
+}
+
+#[test]
+fn a_plain_notify_records_every_error_level_and_nothing_else() {
+    for version in VERSIONS {
+        for status in [200, 204, 400, 500] {
+            for value in VALUES {
+                for level in std::iter::once(None).chain(LEVELS.map(Some)) {
+                    let case = format!("{version:?} {status} {value:?} {level:?}");
+                    let resp = response(version, status, value, level, "ErrorDescription: a\r\n");
+                    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+                    let events = plain_notify(version, &mut negotiator, &resp);
+                    assert_eq!(events.len(), usize::from(level.is_some()), "{case}");
+                    let (Some(record), Some(level)) = (events.first(), level) else {
+                        continue;
+                    };
+                    assert_eq!(
+                        record.field_str("event"),
+                        Some("shiori_reply_with_error_level"),
+                        "{case}"
+                    );
+                    assert_eq!(record.level, Level::WARN, "{case}");
+                    assert_eq!(record.field_str("method"), Some("NOTIFY"), "{case}");
+                    assert_eq!(record.field_str("id"), Some("OnBoot"), "{case}");
+                    let status = status.to_string();
+                    assert_eq!(record.field("status"), Some(status.as_str()), "{case}");
+                    let level = format!("{level:?}");
+                    assert_eq!(record.field("error_level"), Some(level.as_str()), "{case}");
+                    assert_eq!(record.field("error_description"), Some(r#""a""#), "{case}");
+                    let again = plain_notify(version, &mut negotiator, &resp);
+                    assert_eq!(again.len(), 1, "{case}");
+                    assert_eq!(again[0].level, Level::DEBUG, "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_plain_notify_stays_silent_on_an_unreadable_or_2x_reply() {
+    use areka_shiori_host_ipc::frames::encode_v4_reply;
+    let rows = [
+        (ShioriVersion::Shiori3, Vec::new()),
+        (
+            ShioriVersion::Shiori3,
+            b"garbage\r\nErrorLevel: error\r\n\r\n".to_vec(),
+        ),
+        (ShioriVersion::Shiori4, vec![0]),
+        (
+            ShioriVersion::Shiori4,
+            encode_v4_reply(200, b"ErrorLevel: error\r\nValue: \xff\r\n"),
+        ),
+        (
+            ShioriVersion::Shiori4,
+            encode_v4_reply(-1, b"ErrorLevel: error\r\n"),
+        ),
+        (
+            ShioriVersion::Shiori2,
+            b"SHIORI/2.6 200 OK\r\nErrorLevel: error\r\n\r\n".to_vec(),
+        ),
+    ];
+    for (version, resp) in rows {
+        let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+        let events = plain_notify(version, &mut negotiator, &resp);
+        assert_eq!(events.len(), 0, "{version:?} {resp:?}");
+    }
+}
+
+#[test]
+fn a_plain_notify_never_adopts_the_charset_of_the_reply() {
+    let resp = b"SHIORI/3.0 200 OK\r\nCharset: EUC-JP\r\nErrorLevel: error\r\n\r\n";
+    let version = ShioriVersion::Shiori3;
+    let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    assert_eq!(plain_notify(version, &mut negotiator, resp).len(), 1);
+    assert_eq!(negotiator.current(), Charset::UTF_8);
+
+    let req = a_request(Method::Get);
+    parse_for(version, &mut negotiator, &req, resp, false).expect("読める応答");
+    assert_ne!(negotiator.current(), Charset::UTF_8);
+}
+
 #[test]
 fn the_same_content_drops_to_debug_within_one_connection() {
     let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
