@@ -151,9 +151,14 @@ graph TB
 crates/areka-emo-compose/src/
 ├── picture_facts.rs            # (120) 描いている対象ごとの大きさ・元の画像の大きさ・静的な切り抜き。look_apply.rs の子モジュール
 ├── picture_facts_tests.rs      # (180)
+├── keyframe/
+│   ├── stack.rs                # (40)  値 1 つを重ねる関数
+│   └── stack_tests.rs          # (80)
 └── motion/
     ├── mod.rs                  # (60)  公開の口の再輸出と説明
+    ├── test_support.rs         # (120) surfaces.txt の文字から面の表・キーフレーム・描く計画を組むテストの足場 Scene
     ├── issue.rs                # (110) MotionIssue と文言・受けられる target の表 accepts
+    ├── issue_tests.rs          # (120)
     ├── playback.rs             # (260) 動き 1 つ。頼みを組む・刻む・値と次に変わる時刻
     ├── playback_tests.rs       # (420)
     ├── layer.rs                # (230) 重ね方・単位の換算・Look にする
@@ -193,9 +198,10 @@ crates/areka-runtime/examples/overflow-probe/
 | `dola/src/runtime/timeline_manager/keyframe.rs`（231） | `PointTrack::holds_until`。今の 2 つの関数は残す | 270 |
 | `dola/src/runtime/facade_keyframe.rs`（366） | `next_change` の腕 1 つ | 375 |
 | `dola/src/runtime/facade_keyframe_wake_tests.rs`（300） | 固定している 1 行を直し、新しい確かめを足す（下の「dola」） | 420 |
-| `areka-emo-compose/src/look_apply.rs`（868） | 子モジュールの宣言 1 つ | 872 |
-| `areka-emo-compose/src/lib.rs`（285） | `pub mod motion;` と冒頭の説明 | 290 |
-| `areka-emo-present/src/presenter.rs`（255）・`target.rs`（272）・`hub.rs`（392）・`show.rs`（544） | 宣言と公開。欄 `shown_serial` と、その始めの値、表示が成り立った所で進める 3 行 | 550 以下 |
+| `areka-emo-compose/src/look_apply.rs`（868） | 子モジュールの宣言 1 つ（`#[path = "picture_facts.rs"]`）と `PictureFacts` の再輸出 | 873 |
+| `areka-emo-compose/src/keyframe/mod.rs`（34） | `mod stack;` と `stack` の再輸出 | 36 |
+| `areka-emo-compose/src/lib.rs`（285） | `pub mod motion;` と冒頭の説明、`PictureFacts` の再輸出 | 290 |
+| `areka-emo-present/src/presenter.rs`（255）・`target.rs`（272）・`hub.rs`（392）・`show.rs`（544） | 宣言と公開。欄 `shown_serial` と、その始めの値、表示が成り立った所で進める 3 行。`presenter/replace.rs` の `DetachedState` で番号を引き継ぐ | 550 以下 |
 | `areka-runtime/src/frame/drain_resnap.rs`（976） | `DrainFold`・`MAX_DRAIN_PER_FRAME`・`drain_present_commands` を `drain_fold.rs` へ移し、名前を引き直す | 885 |
 | `areka-runtime/src/frame.rs`（623） | 宣言・相の呼び出し・頭の順の説明 | 642 |
 | `areka-runtime/src/frame/wiring.rs`（475） | 欄 `keyframe_motion` 1 つ | 482 |
@@ -388,7 +394,7 @@ impl DrawPlan {
 }
 ```
 
-- 画像の element: `source` は切り抜く前の画像の大きさ、`shown` は静的な `--clipping` の矩形（`AtlasTable::unclipped`）。
+- 画像の element: `source` は切り抜く前の画像の大きさ、`shown` は静的な `--clipping` の矩形。`AtlasTable::unclipped` が答えるのは切り抜く前の絵と左上だけなので、右下は切り抜いた絵の大きさを足して求める。
 - 入れ子のサーフェスを置いた element: `source` は `Fit::from`、`Fit` が無ければ置いたサーフェスの外形。
 - まとまりとサーフェス: `source` は `size` と同じ。`shown` は全体。
 
@@ -407,7 +413,7 @@ pub struct MotionIssue {
     pub slot: Slot,
     pub keyframe: DefId,
     pub fault: MotionFault,
-    /// 借りたサーフェスの、相手のフォルダと相手での番号（`Lenders::origin`）。自前なら `None`。
+    /// 借りたサーフェスの、相手のフォルダと相手での番号（`Lenders::origin` の答えから側を除いた物）。自前なら `None`。
     pub lent: Option<(String, u32)>,
 }
 /// 定義の身元。シェルを 1 度読み込む間だけ通じる。
@@ -547,6 +553,8 @@ pub(crate) fn shell_margin(world: &EmoWorld, atlas: &AtlasTable, em: f64) -> Mar
 
 **歩き方**: 数える物は `plan_bounds.rs` と同じで、全部のサーフェスの element・element が置くサーフェス・全部のアニメーションの描く pattern である。サーフェスごとに次の 2 つの矩形を 1 度だけ求めて覚え、置く側へ `Fit` と位置を掛けて渡す。再帰を使わず、明示のスタックで後ろから回る。手間は、サーフェスごとの行の数の和と、上の使い回しで残った参照の数の和に比例する。
 
+`SurfaceMaster::elements` の行は `ElementKey` の `nth` を持たない。並びは番号の順なので、同じ番号の続きを数えて求める（`plan_static.rs` と同じ数え方）。
+
 | 矩形 | 中身 |
 |---|---|
 | `rest` | 値を当てないときの、全部の絵を囲む矩形 |
@@ -663,7 +671,7 @@ impl EmoPresenter {
 }
 ```
 
-`shown_serial` は、`apply_show` が `last_show` を書き替える所で、前と違うときだけ 1 進める。装着の作り直し・差し替え・時間つきの窓の出し直しも全部この漏斗を通るので、相が契機を 1 つずつ拾わなくてよい。`plan` の組が要る読み口は、この 1 つにまとめる。
+`shown_serial` は、`apply_show` が `last_show` を書き替える所で、前と違うときだけ 1 進める。装着の作り直し・差し替え・時間つきの窓の出し直しも全部この漏斗を通るので、相が契機を 1 つずつ拾わなくてよい。ただし差し替え（`presenter/replace.rs` の `apply_replace`）は対象を作り直すので、`DetachedState` に番号を載せて引き継ぐ（引き継がないと 0 に戻り、前と同じ番号になりうる）。`plan` の組が要る読み口は、この 1 つにまとめる。
 
 ### areka-runtime
 

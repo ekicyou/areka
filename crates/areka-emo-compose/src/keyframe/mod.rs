@@ -6,6 +6,7 @@ mod fold;
 mod issue;
 mod number;
 mod play;
+mod stack;
 mod table;
 mod values;
 
