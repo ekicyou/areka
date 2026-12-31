@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use areka_ghost::BasewareRoots;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
 
+use super::announce::ON_INSTALL_REFUSE;
 use super::destination::install_into;
 use super::judge::GhostFacts;
-use super::procedure::{InstallPorts, InstalledRecord, ON_INSTALL_REFUSE, Overwritten, Raised};
+use super::procedure::{InstallPorts, InstalledRecord, Overwritten, Raised};
 use super::startup::CarriedInstall;
 use super::terms::TermsNotice;
 use super::worker::carry_record;

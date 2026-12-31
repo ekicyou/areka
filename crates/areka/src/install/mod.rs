@@ -19,6 +19,7 @@ use wintf::ecs::Input;
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::exit_wait::{self, WorkGate};
 
+mod announce;
 mod before_boot_ports;
 pub(crate) mod desk;
 pub(crate) mod destination;

@@ -30,7 +30,7 @@ pub(super) const RUNNING_ALIAS: &str = "kinoko";
 
 /// 口への呼び出し 1 回。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Call {
+pub(in crate::install) enum Call {
     Raise(&'static str, Vec<String>),
     Facts,
     Ask(TermsNotice),
@@ -42,7 +42,7 @@ pub(super) enum Call {
 
 /// `overwrite_running` の応え方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OverwriteScript {
+pub(in crate::install) enum OverwriteScript {
     /// 本物の `areka-nar` で入れる。
     Run,
     /// もう起動中のゴーストではない（書庫を返す）。
@@ -51,7 +51,7 @@ pub(super) enum OverwriteScript {
 }
 
 /// 台本どおりに応える偽の口。根は一時フォルダで、起動中のゴースト `running` が居る。
-pub(super) struct FakePorts {
+pub(in crate::install) struct FakePorts {
     pub root: TempPath,
     pub facts: Option<GhostFacts>,
     /// イベントごとの応え（無ければ返事なし）。
@@ -68,7 +68,7 @@ pub(super) struct FakePorts {
 }
 
 impl FakePorts {
-    pub(super) fn new() -> Self {
+    pub(in crate::install) fn new() -> Self {
         let root = TempPath::under_target("install-procedure");
         let master = root
             .path()
@@ -110,7 +110,7 @@ impl FakePorts {
     }
 
     /// 送られたイベント（名前と Reference）を順に。
-    pub(super) fn raised(&self) -> Vec<(&'static str, Vec<String>)> {
+    pub(in crate::install) fn raised(&self) -> Vec<(&'static str, Vec<String>)> {
         self.calls
             .iter()
             .filter_map(|call| match call {

@@ -14,33 +14,17 @@ use areka_nar::{
     SkippedCompanion, SurvivingTree,
 };
 
+use super::announce::{self, Closed};
 use super::destination::no_shell_root;
 pub(crate) use super::ends::ArchiveEnd;
+use super::ends::Miss;
 use super::judge::{
     AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, alias_target_refused,
-    complete_ex_refs, complete_legacy_refs, destination_of, failure_word, judge_accept, kind_word,
-    refuse_refs,
+    destination_of, failure_word, judge_accept, kind_word, refuse_refs,
 };
 use super::terms::{TermsNotice, find_terms, nested_terms};
 use super::{InstallOrder, InstallOrigin};
 use areka_session::alert::YesNo;
-
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallBegin:1
-const ON_INSTALL_BEGIN: &str = "OnInstallBegin";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallCompleteEx:1
-const ON_INSTALL_COMPLETE_EX: &str = "OnInstallCompleteEx";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallComplete:1
-const ON_INSTALL_COMPLETE: &str = "OnInstallComplete";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallCompleteAll:1
-const ON_INSTALL_COMPLETE_ALL: &str = "OnInstallCompleteAll";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallFailure:1
-const ON_INSTALL_FAILURE: &str = "OnInstallFailure";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallRefuse:1
-pub(super) const ON_INSTALL_REFUSE: &str = "OnInstallRefuse";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostTermsAccept:1
-const ON_GHOST_TERMS_ACCEPT: &str = "OnGhostTermsAccept";
-// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostTermsDecline:1
-const ON_GHOST_TERMS_DECLINE: &str = "OnGhostTermsDecline";
 
 /// 手続きが外とやり取りする口（本番は背景のスレッド・テストは偽物）。
 pub(crate) trait InstallPorts {
@@ -103,9 +87,6 @@ pub(crate) struct InstalledRecord {
     pub ghost_folder: Option<String>,
 }
 
-/// 口が「閉じた」を返した（終了が始まった・ゴーストが居ない・往復が失敗した）。以後は送らない。
-struct Closed;
-
 /// 依頼 1 件を並んだ順に扱い、書庫ごとの終わり方を返す。
 ///
 /// 口が閉じた書庫があれば、そこで抜ける（以後の書庫は扱わず、イベントも送らない）。
@@ -130,7 +111,7 @@ pub(crate) fn run_order(order: &InstallOrder, ports: &mut dyn InstallPorts) -> V
             .map(|lists| lists.concat());
         if let Some(items) = all {
             // 最後の知らせ。閉じていても、この後に送るものは無い。
-            let _ = send(ports, ON_INSTALL_COMPLETE_ALL, complete_ex_refs(&items));
+            let _ = announce::all_completed(ports, &items);
         }
     }
     ends
@@ -185,7 +166,7 @@ fn archive_steps(
         "[install] 書庫の手続きを始めます"
     );
     ports.begin_archive(path);
-    send(ports, ON_INSTALL_BEGIN, Vec::new())?;
+    announce::begun(ports)?;
 
     // 読み取りと検査（1 バイトも書かない）。
     let archive = match NarArchive::open(path) {
@@ -218,7 +199,8 @@ fn archive_steps(
                 running = %facts.name,
                 "[install] 別のゴーストを指名した書庫なので断ります"
             );
-            send(ports, ON_INSTALL_REFUSE, refuse_refs(&accept, manifest))?;
+            let refs = refuse_refs(&accept, manifest);
+            announce::missed(ports, &Miss::Refused { accept, refs })?;
             return Ok(go_on(ArchiveEnd::Refused));
         }
         AcceptVerdict::AcceptMissing => {
@@ -296,17 +278,7 @@ fn archive_steps(
 
     // 締めの知らせ（応えが無いときだけ旧仕様へ続ける）。結果は一度受けておき、
     // 飛ばした同梱があれば「閉じた」でも警告を求めてから返す。
-    let closing =
-        send(ports, ON_INSTALL_COMPLETE_EX, complete_ex_refs(&items)).and_then(|raised| {
-            if raised == Raised::NoReply {
-                send(
-                    ports,
-                    ON_INSTALL_COMPLETE,
-                    complete_legacy_refs(&outcome.name, &items),
-                )?;
-            }
-            Ok(())
-        });
+    let closing = announce::completed(ports, &outcome.name, &items);
     if !outcome.skipped.is_empty() {
         let (title, body) = skipped_notice(path, &outcome.name, &items, &outcome.skipped);
         ports.warn_skipped(&title, &body);
@@ -338,10 +310,12 @@ fn alias_step(
         "[install] 宛先が開発中のフォルダ（エイリアス）に当たるので、書き込まずに断ります"
     );
     let word = FailureWord::Unsupported;
-    send(
+    announce::missed(
         ports,
-        ON_INSTALL_FAILURE,
-        vec![word.as_ref_str().to_owned()],
+        &Miss::Failed {
+            word,
+            rolled_back: true,
+        },
     )?;
     Ok(Some(ArchiveEnd::Failed(word)))
 }
@@ -371,7 +345,7 @@ fn terms_step(
     match answer {
         YesNo::Yes => {
             tracing::info!(event = "install_terms", %archive, file = notice.file, answer = "accept", "[install] 利用条件が受諾されました");
-            send(ports, ON_GHOST_TERMS_ACCEPT, Vec::new())?;
+            announce::terms_accepted(ports)?;
             return Ok(None);
         }
         YesNo::No => {
@@ -384,30 +358,8 @@ fn terms_step(
             tracing::error!(event = "install_terms", %archive, file = notice.file, answer = "unavailable", "[install] 利用条件の画面を出せなかったので、拒否として扱います");
         }
     }
-    send(ports, ON_GHOST_TERMS_DECLINE, Vec::new())?;
+    announce::missed(ports, &Miss::Declined)?;
     Ok(Some(ArchiveEnd::Declined))
-}
-
-/// イベントを送って応えを記録する。`Closed` なら以後は送らない。
-fn send(
-    ports: &mut dyn InstallPorts,
-    id: &'static str,
-    references: Vec<String>,
-) -> Result<Raised, Closed> {
-    let raised = ports.raise(id, references);
-    if raised == Raised::Unsent {
-        tracing::debug!(
-            event = "install_event_unsent",
-            id,
-            "[install] 起動の前なので、イベントを送りませんでした"
-        );
-        return Ok(raised);
-    }
-    tracing::info!(event = "install_event", id, raised = ?raised, "[install] イベントを送りました");
-    match raised {
-        Raised::Closed => Err(Closed),
-        other => Ok(other),
-    }
 }
 
 /// 失敗 1 件の要約（`install_failed` の欄）。
@@ -463,14 +415,13 @@ fn fail(
     path: &Path,
     failure: Failure<'_>,
 ) -> Result<ArchiveEnd, Closed> {
-    let word = failure.word.as_ref_str();
     tracing::error!(
         event = "install_failed",
         archive = %path.display(),
         kind = failure.kind,
         phase = failure.phase,
         rolled_back = failure.rolled_back,
-        word,
+        word = failure.word.as_ref_str(),
         "[install] 書庫を入れられませんでした"
     );
     for survivor in failure.survivors {
@@ -482,7 +433,13 @@ fn fail(
             "[install] 宛先を元へ戻せませんでした。元の中身は kept_at に残っていて、7 日で消えます"
         );
     }
-    send(ports, ON_INSTALL_FAILURE, vec![word.to_owned()])?;
+    announce::missed(
+        ports,
+        &Miss::Failed {
+            word: failure.word,
+            rolled_back: failure.rolled_back,
+        },
+    )?;
     Ok(ArchiveEnd::Failed(failure.word))
 }
 

@@ -1,8 +1,13 @@
 //! インストールの終わり方の値（書庫 1 本とパッケージの中身ごと）。
 
+use std::path::Path;
+
 use areka_nar::SkippedCompanion;
 
 use super::judge::{FailureWord, InstalledItem};
+
+/// パッケージの識別子。
+const PACKAGE: &str = "package";
 
 /// 書庫 1 本の終わり方。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +38,14 @@ impl ArchiveEnd {
             ArchiveEnd::Installed(items) => items.clone(),
             ArchiveEnd::Package(package) => package.items(),
             _ => Vec::new(),
+        }
+    }
+
+    /// 完了のイベントに載せる並び（単体の書庫は [`Self::items`] と同じ）。
+    pub(crate) fn event_items(&self, archive: &Path) -> Vec<InstalledItem> {
+        match self {
+            ArchiveEnd::Package(package) => package.event_items(archive),
+            _ => self.items(),
         }
     }
 }
@@ -67,6 +80,53 @@ impl PackageEnd {
         self.installed()
             .flat_map(|content| content.items.iter().cloned())
             .collect()
+    }
+
+    /// 完了のイベントに載せる並び（先頭はパッケージ自身・続けて入った物）。
+    pub(crate) fn event_items(&self, archive: &Path) -> Vec<InstalledItem> {
+        let package = InstalledItem {
+            kind: PACKAGE,
+            name: self.name.clone(),
+            place: archive.display().to_string(),
+        };
+        std::iter::once(package).chain(self.items()).collect()
+    }
+
+    /// 1 つも入らなかったときに知らせる 1 件（入った物があるか、全部が利用条件の拒否なら None）。
+    ///
+    /// 最後の `accept` 違いを選び、無ければ最後の失敗を選ぶ。失敗の `invalid type` は `unsupported` に替える。
+    pub(crate) fn summary_miss(&self) -> Option<Miss> {
+        if self.installed().next().is_some() {
+            return None;
+        }
+        let latest_first = || {
+            self.contents
+                .iter()
+                .rev()
+                .filter_map(|report| match &report.end {
+                    ContentEnd::Missed { miss, .. } => Some(miss),
+                    ContentEnd::Installed(_) => None,
+                })
+        };
+        let refused = latest_first().find_map(|miss| match miss {
+            Miss::Refused { accept, .. } => Some(Miss::Refused {
+                accept: accept.clone(),
+                refs: vec![accept.clone(), PACKAGE.to_owned(), self.name.clone()],
+            }),
+            _ => None,
+        });
+        refused.or_else(|| {
+            latest_first().find_map(|miss| match *miss {
+                Miss::Failed { word, rolled_back } => Some(Miss::Failed {
+                    word: match word {
+                        FailureWord::InvalidType => FailureWord::Unsupported,
+                        other => other,
+                    },
+                    rolled_back,
+                }),
+                _ => None,
+            })
+        })
     }
 
     fn installed(&self) -> impl Iterator<Item = &InstalledContent> {
@@ -129,4 +189,4 @@ pub(crate) enum Miss {
 
 #[cfg(test)]
 #[path = "ends_tests.rs"]
-mod tests;
+pub(super) mod tests;
