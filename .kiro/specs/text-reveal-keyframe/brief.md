@@ -84,3 +84,20 @@
 - 行の見た目を変える入力を足したら、行の鍵 `LineKey` にも入れる。入れないと、台詞の切れ目で残した行が古い見た目のまま出る。
 - 縁の画素が描き先の絵の寸で変わる描き（字より先に塗る帯・細い線・大きい字など）を足したら、`LineDraw::needs_exact` に入れる。絵は控えから借りるので、寸の違う絵に描くと縁の画素が変わりうる。
 - 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。
+
+## 申し送り（`keyframe-definition` より・2026-12-31）
+
+- 設計が当てにしている口は、設計のとおりの名前で在る。`KeyframeTable::{read, get, expand}`・`KeyframeTable` の `Default`・`ShellTarget::keyframes()` である。
+- `lex_with_lines` と、ブレスを写す `keyframe_brace`（`shell/keyframe_lines.rs`）は `areka-parsers` の中だけの公開（`pub(crate)`）である。`split_keyframes` を同じクレートに置けば、そのまま呼べる。
+- `KeyframeIssue::message_in(file, surface)` の文は、今も頭が `shell: ` で始まる。作者の定義の `KeyframeOrigin` も `Shell` のままである。
+- 記録に載せる名前は、頭の 64 文字で切って `…` を付ける。
+- 出どころ: `completed/keyframe-definition/design.md`「issue」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 上流の `keyframe-definition` は着地した。設計の「上流は実装が無い」は古い。頼みの 2 つは採られなかったので、設計の「そのまま着地したとき、この spec がすること」のとおりに進める。
+- `ShellBoxAssets` の欄を全部書いているテストは、今も設計の挙げた 3 か所だけ（ほかの組み立ては `..default()`）。
+- 先に要るもの: `crate-tangle-tests-home` の着地。直す 3 つのテストと、新しい `switch_keyframe_tests.rs` の置き場（`runtime_tests/frame/`）が、同 spec で動く。着手のときに、移った先を探して合わせる。
+- `choice-marker-styling` が `actor*.rs`・`state.rs`・`viewbox_draw_pose.rs`・`lib.rs` を変えるので、行の番号と `resolve_with_background` の呼び方を引き直す。純粋層の数の期待は 135 のまま。
+- 順: `element-keyframe-motion` とは dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` と `keyframe/{mod,stack}.rs` が重なる。先に着地した側の `stack` を、後の側が使う。
+- 規模: 31 タスク。

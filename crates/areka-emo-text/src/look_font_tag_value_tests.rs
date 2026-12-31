@@ -14,8 +14,9 @@
 
 use super::*;
 use crate::color::{
-    REASON_COMPONENT_COUNT, REASON_MIXED_NOTATION, REASON_NOT_A_NUMBER, REASON_OUT_OF_RANGE,
-    REASON_UNKNOWN_TOKEN,
+    MarkerMethod, MarkerOverride, MarkerShape, REASON_COMPONENT_COUNT, REASON_MIXED_NOTATION,
+    REASON_NOT_A_NUMBER, REASON_OUT_OF_RANGE, REASON_TEXT_COLOR_WORD, REASON_UNKNOWN_METHOD,
+    REASON_UNKNOWN_SHAPE, REASON_UNKNOWN_TOKEN,
 };
 
 /// 大きさ・色・フォント名が既定層・無効表示層・選択肢文字色で**すべて違う** 2 層＋1 色。
@@ -37,7 +38,10 @@ fn value_layers() -> LookLayers {
             color: (140, 145, 150),
             ..TextLook::ukadoc_default()
         },
-        cursor_text: (7, 8, 9),
+        cursor_text: CursorText {
+            selected: (7, 8, 9),
+            not_selected: (9, 8, 7),
+        },
     }
 }
 
@@ -55,6 +59,7 @@ fn styled() -> TextLook {
         strike: false,
         outline: true,
         script: Script::Sub,
+        marker: ChoiceMarkerOverride::default(),
     }
 }
 
@@ -257,8 +262,8 @@ fn a_color_vocabulary_resolves_to_the_right_layer() {
         ("default", layers.default.color),
         ("default.plain", layers.default.color),
         ("disable", layers.disable.color),
-        ("default.cursor", layers.cursor_text),
-        ("default.cursornotselect", layers.cursor_text),
+        ("default.cursor", layers.cursor_text.selected),
+        ("default.cursornotselect", layers.cursor_text.not_selected),
     ];
     assert_eq!(cases.len(), 5);
     for (word, want) in cases {
@@ -366,4 +371,165 @@ fn a_name_without_a_candidate_leaves_the_font_alone() {
     expect_refused(&["name"], REASON_NO_CANDIDATE);
     expect_refused(&["name", ""], REASON_NO_CANDIDATE);
     expect_refused(&["name", "", ""], REASON_NO_CANDIDATE);
+}
+
+// ------------------------------------------------------------- 選択肢の印（cursor…）
+
+/// 選択肢の印の 2 つの状態——キーの接頭辞と、その状態の上書きを指す場所。
+type MarkerState = (
+    &'static str,
+    fn(&mut ChoiceMarkerOverride) -> &mut MarkerOverride,
+);
+const MARKER_STATES: [MarkerState; 2] = [
+    ("cursor", |marker| &mut marker.selected),
+    ("cursornotselect", |marker| &mut marker.not_selected),
+];
+
+/// 12 個のキーは、その状態のその項目だけを動かす。
+#[test]
+fn a_marker_key_moves_only_its_own_item_of_its_own_state() {
+    type Row = (&'static str, &'static str, fn(&mut MarkerOverride));
+    let rows: [Row; 6] = [
+        ("style", "underline", |m| {
+            m.shape = Some(MarkerShape::Underline)
+        }),
+        ("color", "red", |m| m.brush = Some((255, 0, 0))),
+        ("brushcolor", "blue", |m| m.brush = Some((0, 0, 255))),
+        ("pencolor", "lime", |m| m.pen = Some((0, 255, 0))),
+        ("fontcolor", "white", |m| m.font = Some((255, 255, 255))),
+        ("method", "notcopypen", |m| {
+            m.method = Some(MarkerMethod::Inverted)
+        }),
+    ];
+    for (state, slot) in MARKER_STATES {
+        for (suffix, value, patch) in rows {
+            let key = format!("{state}{suffix}");
+            let note = expect_only(&[&key, value], |look| patch(slot(&mut look.marker)));
+            assert_eq!(note, None, "{key} は記録を要さない");
+        }
+    }
+}
+
+/// 別名の 2 つのキーは同じ項目で、後に書いた方が残る。`default` はその項目だけを消す。
+#[test]
+fn marker_aliases_share_one_item_and_default_clears_only_it() {
+    let layers = value_layers();
+    for (state, slot) in MARKER_STATES {
+        let mut look = styled();
+        let mut run = |suffix: &str, value: &str| {
+            let key = format!("{state}{suffix}");
+            apply_font_tag(&mut look, &layers, &[&key, value]).expect("正しい指定");
+            *slot(&mut look.marker)
+        };
+        assert_eq!(run("brushcolor", "red").brush, Some((255, 0, 0)));
+        assert_eq!(run("color", "blue").brush, Some((0, 0, 255)));
+        assert_eq!(run("brushcolor", "lime").brush, Some((0, 255, 0)));
+        run("style", "none");
+        let cleared = MarkerOverride {
+            shape: Some(MarkerShape::None),
+            ..Default::default()
+        };
+        assert_eq!(
+            run("color", "default"),
+            cleared,
+            "{state} の塗りだけが消える"
+        );
+        assert_eq!(run("style", "default"), MarkerOverride::default());
+    }
+}
+
+/// 色のキーは `\f[color,…]` と同じ書き方を受け、同じ語から同じ色と同じ印を得る。
+/// 塗りと線は、文字の色だけに使える 3 語を拒む。
+#[test]
+fn a_marker_color_reads_the_same_words_as_the_text_color() {
+    let layers = value_layers();
+    let values: [&[&str]; 12] = [
+        &["1", "2", "3"],
+        &["0%", "50%", "100%"],
+        &["#f0a"],
+        &["red"],
+        &["disable"],
+        &["default.anchor"],
+        &["default.anchornotselect"],
+        &["default.anchorvisited"],
+        &["zzz"],
+        &["default.plain"],
+        &["default.cursor"],
+        &["default.cursornotselect"],
+    ];
+    for (state, slot) in MARKER_STATES {
+        for value in values {
+            let mut text = styled();
+            let args = [&["color"], value].concat();
+            let want = apply_font_tag(&mut text, &layers, &args);
+            for suffix in ["color", "brushcolor", "pencolor", "fontcolor"] {
+                let key = format!("{state}{suffix}");
+                let args = [&[key.as_str()], value].concat();
+                let text_only = matches!(
+                    value,
+                    ["default.plain" | "default.cursor" | "default.cursornotselect"]
+                );
+                match &want {
+                    Ok(_) if text_only && suffix != "fontcolor" => {
+                        expect_refused(&args, REASON_TEXT_COLOR_WORD);
+                    }
+                    Ok(want) => {
+                        let note = expect_only(&args, |look| {
+                            let state = slot(&mut look.marker);
+                            *match suffix {
+                                "fontcolor" => &mut state.font,
+                                "pencolor" => &mut state.pen,
+                                _ => &mut state.brush,
+                            } = Some(text.color);
+                        });
+                        assert_eq!(note, *want, "{args:?} の印");
+                    }
+                    Err(issue) => expect_refused(&args, issue.reason),
+                }
+            }
+        }
+    }
+}
+
+/// 計算に背景の色が要る描画方法は受け取って印を返す。ほかの名前と戻しは印を返さない。
+#[test]
+fn a_marker_method_that_falls_back_is_marked() {
+    for (state, slot) in MARKER_STATES {
+        let key = format!("{state}method");
+        for (word, method, want) in [
+            (
+                "mergepennot",
+                Some(MarkerMethod::Fallback),
+                Some(Note::MarkerMethodFallback),
+            ),
+            ("nop", Some(MarkerMethod::Nop), None),
+            ("default", None, None),
+        ] {
+            let note = expect_only(&[&key, word], |look| slot(&mut look.marker).method = method);
+            assert_eq!(note, want, "\\f[{key},{word}] の印");
+        }
+    }
+}
+
+/// 値が無い・多い・読めない指定は項目を変えず、理由を返す（語は小文字だけ）。
+#[test]
+fn a_marker_value_that_cannot_be_read_leaves_the_marker_alone() {
+    for (state, _) in MARKER_STATES {
+        let rows: [(&str, &[&str], &str); 9] = [
+            ("style", &[], REASON_VALUE_COUNT),
+            ("style", &["square", "none"], REASON_VALUE_COUNT),
+            ("style", &["Underline"], REASON_UNKNOWN_SHAPE),
+            ("method", &[], REASON_VALUE_COUNT),
+            ("method", &["black", "white"], REASON_VALUE_COUNT),
+            ("method", &["R2_BLACK"], REASON_UNKNOWN_METHOD),
+            ("pencolor", &[], REASON_COMPONENT_COUNT),
+            ("brushcolor", &["1", "2"], REASON_COMPONENT_COUNT),
+            ("fontcolor", &["300", "0", "0"], REASON_OUT_OF_RANGE),
+        ];
+        for (suffix, values, reason) in rows {
+            let key = format!("{state}{suffix}");
+            let args = [&[key.as_str()], values].concat();
+            expect_refused(&args, reason);
+        }
+    }
 }

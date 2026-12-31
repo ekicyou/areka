@@ -38,8 +38,6 @@ pub(crate) enum Token {
     Brace {
         header: Vec<String>,
         body: Vec<Vec<String>>,
-        /// tooltipブレスの本体の各行の原文（前後トリム済み）。ほかのブレスでは空。
-        raw: Vec<String>,
     },
     /// ブレスに属さないトップレベル行を CSV 分割したフィールド列。
     /// 例: `charset,UTF-8`（decode がスキップ判定する）。
@@ -53,19 +51,31 @@ pub(crate) enum Token {
     Stray { line: usize },
 }
 
+/// 閉じたブレス 1 つの、行の番号（1 始まり）と原文（前後の空白を除いた物）。
+pub(crate) struct BraceLines<'a> {
+    pub(crate) heading: (usize, &'a str),
+    /// `Token::Brace` の `body` と同じ並び・同じ長さ。
+    pub(crate) body: Vec<(usize, &'a str)>,
+}
+
 /// 有意な 1 行（1 始まりの行の番号・前後トリム済みの原文・欄）。
 type Row<'a> = (usize, &'a str, Vec<String>);
 
-/// 開いているブレス（見出しの欄・見出し行の番号・本体の行）。
+/// 開いているブレス（見出しの行・本体の行）。
 struct Open<'a> {
-    header: Vec<String>,
-    line: usize,
+    heading: Row<'a>,
     body: Vec<Row<'a>>,
 }
 
 /// surfaces.txt 文字列を構文トークン列へ分割する（mod 内非公開・失敗しない）。
 pub(crate) fn lex(input: &str) -> Vec<Token> {
+    lex_with_lines(input).0
+}
+
+/// `lex` の答えと、閉じたブレスごとの行の番号と原文（`Token::Brace` の登場順に 1 つずつ）。
+pub(crate) fn lex_with_lines(input: &str) -> (Vec<Token>, Vec<BraceLines<'_>>) {
     let mut tokens: Vec<Token> = Vec::new();
+    let mut lines: Vec<BraceLines> = Vec::new();
     // ブレスの外で、`{` を待つ有意な行。
     let mut pending: Vec<Row> = Vec::new();
     let mut open: Option<Open> = None;
@@ -77,22 +87,20 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
             continue;
         }
         match (line, open.take()) {
-            ("}", Some(brace)) => tokens.push(close(brace)),
+            ("}", Some(brace)) => close(brace, &mut tokens, &mut lines),
             ("{", Some(mut brace)) => {
                 // `}` の抜け: 本体の行から見出しを選べれば、その前の行で前のブレスを閉じる。
                 match pick_heading(&brace.body) {
                     Some(at) => {
-                        let (line, _, header) = brace.body.split_off(at).swap_remove(0);
-                        let heading = heading_text(&brace.header);
+                        let heading = brace.body.split_off(at).swap_remove(0);
                         let reopened = Token::Reopened {
-                            heading,
-                            line: brace.line,
+                            heading: heading_text(&brace.heading.2),
+                            line: brace.heading.0,
                         };
-                        tokens.push(close(brace));
+                        close(brace, &mut tokens, &mut lines);
                         tokens.push(reopened);
                         open = Some(Open {
-                            header,
-                            line,
+                            heading,
                             body: Vec::new(),
                         });
                     }
@@ -110,15 +118,14 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
                     continue;
                 };
                 // 見出しより前の行はトップレベル、見出しと `{` の間の行はコメント。
-                let (line, _, header) = pending.split_off(at).swap_remove(0);
+                let heading = pending.split_off(at).swap_remove(0);
                 tokens.extend(
                     pending
                         .drain(..)
                         .map(|(_, _, fields)| Token::TopLevel(fields)),
                 );
                 open = Some(Open {
-                    header,
-                    line,
+                    heading,
                     body: Vec::new(),
                 });
             }
@@ -134,11 +141,11 @@ pub(crate) fn lex(input: &str) -> Vec<Token> {
     );
     if let Some(brace) = open {
         tokens.push(Token::Unclosed {
-            heading: heading_text(&brace.header),
-            line: brace.line,
+            heading: heading_text(&brace.heading.2),
+            line: brace.heading.0,
         });
     }
-    tokens
+    (tokens, lines)
 }
 
 /// 崩れの名指しに使う見出しの原文。頭の 64 字で切る（崩れは 1 件ごとに見出しを持つので、
@@ -152,19 +159,19 @@ pub(crate) fn heading_text(header: &[String]) -> String {
     }
 }
 
-/// 開いているブレスを閉じた `Brace` にする。
-fn close(brace: Open) -> Token {
-    let raw = if is_tooltip_heading(&brace.header) {
-        let rows = brace.body.iter();
-        rows.map(|(_, raw, _)| raw.to_string()).collect()
-    } else {
-        Vec::new()
-    };
-    Token::Brace {
-        header: brace.header,
-        body: brace.body.into_iter().map(|(.., fields)| fields).collect(),
-        raw,
-    }
+/// 開いているブレスを閉じ、`Brace` とその行の番号・原文を 1 つずつ積む。
+fn close<'a>(brace: Open<'a>, tokens: &mut Vec<Token>, lines: &mut Vec<BraceLines<'a>>) {
+    let (number, text, header) = brace.heading;
+    let (rows, body) = brace
+        .body
+        .into_iter()
+        .map(|(number, text, fields)| ((number, text), fields))
+        .unzip();
+    tokens.push(Token::Brace { header, body });
+    lines.push(BraceLines {
+        heading: (number, text),
+        body: rows,
+    });
 }
 
 /// `{` の見出しにする行の位置を選ぶ。最初の欄が areka の読むブレスの名である最も近い行、
@@ -177,7 +184,7 @@ fn pick_heading(lines: &[Row]) -> Option<usize> {
 }
 
 /// areka の読むブレスの名（`descript`・`surface*`・`*.surface.alias`・`balloon.*`・`*.cursor`・
-/// `*.tooltips`）。
+/// `*.tooltips`・英字の大小を問わない `keyframe.*`）。
 fn is_brace_name(head: &str) -> bool {
     head == "descript"
         || head.starts_with("surface")
@@ -185,11 +192,21 @@ fn is_brace_name(head: &str) -> bool {
         || head.starts_with("balloon.")
         || head.ends_with(".cursor")
         || is_tooltip_name(head)
+        || is_keyframe_name(head)
 }
 
-/// 見出しの先頭の欄が tooltipブレスの名（`*.tooltips`）か。
+/// `keyframe.` で始まる名か（英字の大小は問わない）。
+pub(crate) fn is_keyframe_name(head: &str) -> bool {
+    const PREFIX: &str = "keyframe.";
+    head.get(..PREFIX.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(PREFIX))
+}
+
+/// 見出しの先頭の欄が tooltipブレスの名（`*.tooltips`）か。`keyframe.*` は含まない。
 pub(crate) fn is_tooltip_heading(header: &[String]) -> bool {
-    header.first().is_some_and(|head| is_tooltip_name(head))
+    header
+        .first()
+        .is_some_and(|head| is_tooltip_name(head) && !is_keyframe_name(head))
 }
 
 fn is_tooltip_name(head: &str) -> bool {

@@ -580,7 +580,7 @@ pub(super) fn choice_canvas_from(
     }
 }
 
-/// 塗りの色（premultiplied BGRA・α=255）＝ `SquareFill { fill: (105, 25, 25) }`。
+/// 塗りの色（premultiplied BGRA・α=255）＝ (105, 25, 25)。
 pub(super) const FILL_BGRA: [u8; 4] = [25, 25, 105, 255];
 
 /// 列 `x0..x1`（全 y）の画素のうち `pred` が真のものを数える（BGRA 密配列・幅 `w`）。

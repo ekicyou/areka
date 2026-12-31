@@ -77,7 +77,7 @@
 |---|---|---|
 | **サーフェスの外形は着せ替えにもコマにも依らず、シェルを読み込むときに全部の面の分が出来ている** | `EmoWorld::bind_atlas` が最後に `SurfaceExtents`（番号 → 外形）を作る。`walk_extent` は有効・無効を問わず全部の着せ替えを辿る。`build_plan` は `world.extent(id)` をそのまま返す | 測り直しも遅延計算も要らない。番号と外形を値で写すだけで足りる。ギャップ分析 2.5 節の 1・2 は当たらない |
 | **`surfaces.txt` に定義のある面は、画像だけの面を足す前の面の表と一致する** | `EmoWorld::build_with` は、定義の畳み込み（`surface.append` を画像だけの面に足した分を含む）→ `apply_base_images` の順 | その間で番号を控えれば `defined` になる。`shell_target.rs`（968 行）に手を入れない |
-| **合成シェルの借りたサーフェスは、番号を直して 1 つの `Shell` へ写した後に、同じ `EmoWorld` へ畳み込まれる** | `areka-emo-present/src/shell_weave_copy.rs`・`EmoWorld::build_with_lenders` | 自前のサーフェスと同じ道で、`all` と `defined` の両方に入る。除く処理は足さない |
+| **合成シェルの借りたサーフェスは、番号を直して 1 つの `Shell` へ写した後に、同じ `EmoWorld` へ畳み込まれる** | `areka-emo-present/src/shell_weave_copy.rs`・`EmoWorld::build_with_keyframes` | 自前のサーフェスと同じ道で、`all` と `defined` の両方に入る。除く処理は足さない |
 | シェルの差し替えで、seriko は番号の引き継ぎを含む `ShellSurfaceFallback::settle` で面を替え、名指しの候補と番号の集まりも `replace_naming` で替える | `areka-seriko/src/actor.rs` の `Replace` の腕・`shell_fallback.rs` | 表も同じ関数と同じ材料を使う。`shell_fallback::decide` はバルーン用である |
 | 切り替えの後始末は、外して作り直したスコープの面を seriko に出し直させる | `settle_after_switch` → `SerikoSink::send_reshow` | 外したスコープの番号を、出し直しまで覚えておく |
 | 作れなかったスコープの面を、seriko は忘れない。`\s` なしで名指し直しても、面を出し直さない | `fail_scope`・`on_scope_named` の `shell_decided` | 「外れた」の印を、名指しでは下ろさない |

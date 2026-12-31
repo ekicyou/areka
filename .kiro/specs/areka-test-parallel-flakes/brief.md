@@ -151,3 +151,12 @@
   - 色つきの字を焼いて置いた絵と、直に描いた絵の画素を比べる実 GPU の試験である。焼いた絵が誤っているのか、直の描きが揺れたのかは、赤の文からは分からない。
   - `full-test-speedup` も、所要の長い試験としてこの試験を挙げている。
 - **参照先**: `completed/text-typesetting/verification/baseline.md`。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化 1: `mcp/check_script_tests.rs` の揺れ（Current State の件 3）は、`check-script-arg-checks` が直す（要件・設計・タスクが `main` に在る）。原因も分かっている（裏のスレッドの答えが、「まだ答えが無い」ことの確かめより先に届く）。**この spec の範囲から外す。**
+- 前提の変化 2: 件 13 は `alloc-talk-cage-flakes` へ移した。件 3 という番号は 2 つ在る。残る件 3 は `fake_mcp_test` の方である。
+- 提案（未決）: 件 14（`areka-emo-text` の色つきの字の画素）は、GPU の読み戻しの揺れをまとめて見る `wintf-gpu-test-load-flakes` へ移す。
+- 触るファイル: `crates/areka/src/session_tests/readonly_sites_tests.rs`（件 1）、`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`（件 6）、`crates/areka/src/markdown/{builder,images}_tests.rs`（件 12）、`areka-session` の `shell_balloon_switch_session_balloon_tests.rs`・`seat_notices_tests.rs`・`seat_closing_*_tests.rs`・`ghost_call_flow_tests.rs`・`ghost_quit_switch_tests.rs`（件 4・5・7・8）、`areka-reactor` の `foundation_tests.rs`、`real-run-kit` の `tests/fake_mcp_test.rs`、`crates/areka/tests/` の 4 ファイル（件 2・10）、`tools/perf/invoke-perf-run.selftest.ps1`。
+- 件 1 のファイルは `crate-tangle-tests-home` が引っ越す木に在る。実装はその着地の後に始める。
+- 規模: 10〜14 タスク。先に要るもの: 上の引っ越し。負荷を掛けて赤を再現するときは、負荷テストの机が要る。優先度の区分: B。要件定義のモデル: Opus。

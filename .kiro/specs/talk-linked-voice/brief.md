@@ -70,16 +70,19 @@
 - 時刻は正確に（声の終わりと文字の終わりを丸めない・更新が遅れたら過ぎた分だけ進める）。
 - 失敗を黙って捨てない。メッセージボックスは出さない。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **前提の変化**: Current State の「dola に外の完了を待つバリアは無い」は古い。`BarrierKind::WaitForRelease` が在り（`crates/dola/src/cue/command.rs:102`）、`CuePlayer::resolve_release` で解く。今の使い手は `--event=` つきの同期の `\![move]`（`crates/areka-sakura/src/compile.rs:314`）。`\_V` の待ちは `sound-canon-tags` がこの継ぎ目を使うかを決めるので、この spec も同じ物を使う。
-- **先に要るもの**: `flele`（声の終わりの時刻）・`sound-canon-tags`（鳴らした声を指す手がかりと areka の側の接続）・`click-wait-tag`（続きの命令 `\![play,next]` を持つ・棚卸60で `talk-fast-forward` から切り出した）・`backlog-canon-store`（項目の形。聞き直しの分）。どれも設計が済むまで、この spec の設計は書けない。
-- **規模**: 10〜14 タスク。**優先度の区分**: A。
-- **要件定義のモデル**: Opus（待ちの継ぎ目に先例ができたので、dola に新しい区切りを足さない見込み）。
-
 ## 申し送り（flele-spatial-effects より・2026-12-26）
 
 - **定位の口**: `Mixer::set_placement(id, Some(Placement { side, distance }))` と、鳴らす前の `PlayRequest::effects.placement`。`side` は -100（左）〜100（右）、`distance` は 1 までが元の大きさで、それより遠いと距離に反比例して小さくなり、高い音もこもる。`None` で外す。変更は約 30 ミリ秒かけて移る。
 - **聞こえ方**: 定位を付けたステレオの音は、左右を平均した 1 つの点から聞こえる。鳴るのは前の左右のスピーカーだけ。バランスは定位の上に重なる。
 - **論点**: 窓の位置から `side` と `distance` を求める式は `flele` に無い。声の位置を話し手の窓から決めるなら、この spec が持つ。
 - 参照: `.kiro/specs/completed/flele-spatial-effects/design.md` と `crates/flele/README.md` の「Effects」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 先に要る 4 本（`sound-canon-tags`・`click-wait-tag`・`talk-fast-forward`・`backlog-canon-store`）の設計が全部 `main` に在る。この spec の要件と設計は、実装の着地を待たずに書ける。
+- 続きの時間を延ばす所は決まっている。`click-wait-tag` の設計は「`WaitSpec::timeout` の数え始めを `WaitTracker::due` の 1 か所で動かす」と書いている。dola に新しい区切りは足さない（`BarrierKind::WaitForRelease` が在る）。
+- **見つけた穴**: `sound-canon-tags` の設計は、音に話し手のスコープも台詞の番号も持たせず、声も `Bus::Effect` で鳴らす。声と台詞の結び付きは、この spec が `areka-sound` の一覧に足す。`voice-lip-sync` も同じ結び付きを使う。
+- `sakura-embed-directive` の設計は、`TalkMeta::follows_up` を立てる条件を変える。設計で読む。
+- 触るファイル: `crates/areka-sound/src/`、待ちの帳簿 `WaitTracker` の在る所、`areka-ghost` の `backlog_store.rs`・`backlog_sink.rs`、新しい命令を作るなら `consumer_ledger.rs`・`impact_table.rs`。
+- 規模: 10〜14 タスク。先に要るもの: 上の 4 本の着地（実装の前）。優先度の区分: A。要件定義のモデル: Opus。
+- 要件の最初に、pasta のセッションへ相談する。答えを待つ間は、設計が進まない。

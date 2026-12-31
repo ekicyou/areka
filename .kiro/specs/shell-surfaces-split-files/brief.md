@@ -73,3 +73,27 @@
 - 論点: 分けたファイルに書かれた tooltipブレスも読むか。定義の番号は書いた順なので、読む順が `currentghost.seriko.tooltip.scope(ID).textlist.index(ID2)` の答えに出る。
 - 今の行数: `shell_target.rs` 968。
 - 出どころ: `completed/shell-tooltip/design.md` の「TooltipBrace（areka-parsers）」。
+
+## 申し送り（`keyframe-definition` より・2026-12-31）
+
+- キーフレームに関わる行は、書いたシェルと行の番号の組で見分けている。1 つのシェルが 2 つ以上のファイルから読まれると、違うファイルの同じ行の番号を取り違える。`KeyframeRow`（`crates/areka-parsers/src/shell/keyframe_lines.rs`）にファイルの番号を足し、次の所を合わせる。
+  - `KeyframeFold::apply`（`crates/areka-emo-compose/src/keyframe/fold.rs`）: 固有名を採った行が自分自身かを、シェルと行の番号で見る。取り違えると、重なりの記録が出ない。
+  - `Merged`（同じファイル）: 割り当てた後の記録を 1 行 1 件にする表の鍵。違う行の記録が 1 件になる。
+  - `KeyframeReading::finish`（`keyframe/applied.rs`）: 読む段と割り当てた後の記録を合わせる鍵と、記録の並べ替え。
+  - `KeyframeText::surfaces`・`appends` の鍵: `Shell.surfaces`・`Shell.appends` の位置。ファイルごとに読んだ物をつなぐなら、`Shell` の位置と同じだけずらす。
+  - `log_keyframe_issues`（`crates/areka-emo-present/src/shell_target_issue_log.rs`）: いつも `surfaces.txt` と書く。行のファイルの名前に替える。
+- 同じ名前のキーフレームの定義がファイルをまたいで在るときは、読み込んだ順で最後の定義を丸ごと使う。`KeyframeText::braces` を読む順につなげば、そのとおりになる。
+- `Token::Brace` の `raw` は無くなった。上の `shell-tooltip` の申し送りの `raw` は古い。行の番号と原文は、`lexer.rs` の `lex_with_lines` が `BraceLines` で返す。
+- この spec の `design.md` は、キーフレームの継ぎ目を「後勝ちは `parse_files` が流す順に従う」「新しい転記の列は `ShellText` に足す」とだけ書いている。行を見分けるためのファイルの番号は書かれていないので、実装の前に足す。
+- 今の行数: `shell_target.rs` 990。
+- 出どころ: `completed/keyframe-definition/design.md`「Revalidation Triggers」・「fold」、`completed/keyframe-definition/requirements.md`「決めたこと」11。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 設計は `composite-shell`・`shell-tooltip`・`keyframe-definition` の着地より前の形で書かれている。要る物は全部 `main` に在るので、待つ相手は無い。実装の前に、設計とタスクを今のコードで書き直す。要件は、下の決めが増える分だけ直す。
+- 書き直しで足す物: `KeyframeRow` のファイルの番号と使う 5 か所（上の申し送り）、借りる相手の `surfaces***.txt` を読む道（`shell_weave_read.rs`）、`LentText` の添字の合わせ方、tooltipブレスの読む順。
+- 見つけた穴: `animation-sort` の値は `crates/areka-emo-compose/src/lenders.rs` の `LenderFacts::animation_sort` にも在る。`ShapeIssue::UnknownAnimationSort` は `shell_target_issue_log.rs`・`shell_weave_log.rs`・`shell_weave_override_log.rs` も見分けに使うので、外すときに 3 つとも直す。
+- 触るファイル: 設計の一覧に、`lenders.rs`・`keyframe/{fold,applied}.rs`・`shell/keyframe_lines.rs`・`shell_target_issue_log.rs`・`shell_weave{,_read,_copy,_log,_override_log,_tables}.rs` が加わる。`shell/decode.rs` は 961 行、`shell_target.rs` は 990 行。移すテストの 4 つの木には触らない。
+- 規模: 今の計画は 12 タスク。書き直すと増える。
+- 先に要るもの: 無し。最初の SSP の測りの結果しだいで、止めて開発者に報告する。
+- 優先度の区分: C。

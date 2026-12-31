@@ -117,14 +117,6 @@
 ## 2026-10-30 `seriko-pattern-calls` の要件の議論からの申し送り（議題 2・開発者「承認」）
 - interval の `never` のアニメーションを「呼ばれるだけの相手」として seriko の表に載せる所（抽選はしない）は `seriko-pattern-calls`（要件 11）が持つ。この spec は同じ相手へ `\i[*]` の口を足すだけになる（`yen-e`・`animation*.name` はこの spec のまま）。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **版**: 版に縛らない列のまま（棚卸54の決め）。`shell-hover-animation`（v0.4.0）とは seriko の同じファイルを分け合うだけで働きの依存は無い＝列の順を入れ替え、`shell-hover-animation` が先でもよい。同じウェーブには置かない。
-- **先に要るもの**: 働きの上では無し（先頭）。受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419）と見本 `consumer_ledger_{tests,agreement_tests}.rs`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`。型 `Animation`（`shell/model.rs:123`）の欄は今も id・interval・patterns＝`animation*.name` は今も読まない。
-- **触るファイル**（行数）: `areka-parsers/src/sakura/decode.rs`（490）・`areka-sakura/src/compile.rs`（589）・受け手の表と見本・`areka-parsers/src/shell/{model.rs 638, decode.rs 861}` か新しい転記のファイル・seriko の `table.rs`（646）・`actor.rs`（948）・`looper.rs`（921）・`trigger.rs`（287）・`looper_trigger.rs`（336）・`parts_trigger.rs`（186）・`looper_calls.rs`（343）・`parts_calls.rs`（298）・台帳の 3 行。`actor.rs`・`looper.rs` は 1,000 行の手前＝足すなら兄弟へ。依存の追加は無い。
-- **規模**: 7〜10 のまま。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。**分割の案**: なし。
-- **同じウェーブに置けない相手**: `shell-hover-animation`・`seriko-interval-combinations`・`seriko-animation-options`（seriko の同じファイル）・受け手の表に行を足す spec・台本の読み手と `compile.rs` を触る spec（`window-timed-directives` ほか）。
-- **見つけた穴・古くなった記述**: 台帳 `assets.toml` の `yen-e` の行の備考は今も「駆動する 3 つの語」（7943 行目）と書く。`\e` の知らせと、閉じ忘れたリンクを閉じる cue との前後は設計で決める。
-
 ## 申し送り（キーフレームの文法より）
 
 - `animation*.name` は、`keyframe-definition`（キーフレームの書き方の読み取り）と `keyframe-script-control`（台本から名前で指す）も使う。先に着いた方が読み取りを作り、もう一方は使う。同じ番号の行に `animation*.keyframe` も増えるので、名前の運び方は「pattern の外の、番号ごとの事実」をまとめて持てる形が合う。正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md) の 5 章。
@@ -155,3 +147,20 @@
 
 - `script-impact-tiers` が先に着地していたら、`\i` を知らないタグの例に使うテストを別のタグに替える（`crates/areka/src/mcp/check_script_judge_tests.rs` の `row02_bracketed_unknown_tag_including_i_and_entity`）。`\i[ID]` の段は、段の表の鍵 `i`（低）である。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`keyframe-definition` より・2026-12-31）
+
+- `animation*.name` の読み取りは `main` に在る。設計の「名前の読み取りが無い場合」の作業は要らない。
+- 名前は `EmoWorld::keyframes()` の `surface(id)` が返す `SurfaceKeyframes::animations` の、番号ごとの `AnimationKeyframes::name` に在る。無ければ `None`。
+- 1 つのサーフェスで名前が重なったアニメーションは、記録せずに全部残して渡す。どれを呼ぶかはこの spec が決める。
+- 網羅台帳の `animation*.name` は `vocabulary-only` に変えてある。
+- 出どころ: `completed/keyframe-definition/design.md`「動かす側への渡し方」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 名前の読み取りは `main` に在り、設計の「名前の読み取りが無い場合」の作業は要らない。
+- 見つけた穴: `frame/switch.rs` は 988 行（設計は 937 行で見積もった）。この spec の 8 行を足すと 996 行になり、同じファイルに足す `shell-descript-default-surface` の分が残らない。後の側が、足す前にファイルを分ける。
+- 今の行数: `compile.rs` 922、`drive.rs` 820、seriko の `looper.rs` 944・`actor.rs` 854、`areka-runtime` の `lib.rs` 821。
+- 触るファイル: 設計のとおり。`frame/wiring.rs` と `areka-runtime` の `lib.rs` が `element-keyframe-motion` と重なるので、実装は同 spec の後にする。本体の `runtime_tests/` のテスト 5 つも直すので、`crate-tangle-tests-home` の後にする。
+- 規模: 29 タスク。先に要るもの: 無し。最初に SSP を測る（開発者の許しを得る）。
+- 優先度の区分: A。`anim-script-control` がこの spec の実装を待つ。

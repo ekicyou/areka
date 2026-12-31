@@ -34,6 +34,8 @@
 | `crate-tangle-interface` | `a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` | 長い → 短いに +260、短い → 短いに −260（どちらも回数の差は 5） |
 | `crate-tangle-interface` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −32（確保と解放の回数は同じ） |
 | `crate-tangle-interface` | `one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` | −164（40 のはずが −124。確保 891 回、解放 895 回） |
+| `choice-marker-styling` | `a_second_identical_talk_leaves_no_live_bytes` | −164（確保 1,455 回、解放 1,460 回） |
+| `choice-marker-styling` | `a_second_silent_second_change_round_trip_leaves_no_live_bytes` | −1,132（確保 57 回、解放 74 回） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 
@@ -106,3 +108,12 @@ A（開発者が起票を頼んだ）。
 - 3 つの組は、1 プロセスに 1 本ずつしか走らない。待つ側の試験がテストのスレッドを塞ぐので、`cargo test -p areka` をそのまま走らせると、ほかの試験も進まなくなる。今は 3 組を `--skip` で外して走らせている。
 - 論点: 待つ側がスレッドを塞がない形にするか、ふだんの走りから外す形にするか。
 - 組の足場 `alloc_talk_test_support.rs` は `SpineHarness` を使う。`SpineHarness` は捨てた後も GPU の装置を残す（`spine-gpu-device-release`）。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 赤が `crate-tangle-interface` で 4 件増えた（表に在る）。原因はまだ分からない。
+- 着地の順: `crate-tangle-tests-home` が `crates/areka/src/runtime_tests/` を引っ越すので、直しはその後にする。原因の調べは、その前に今の `main` で始められる。
+- `tools/test-all.ps1` は 3 つの組を `areka` の実行ファイルから名前で起こす。組が別のクレートへ移ったら、起こす相手も変わる。
+- `sakura-time-directives` は、3 つの組の台本から `\_q` を外す。同じファイルなので、続けて実装する。後の側が、残りの数を取り直す。
+- 触るファイル: `alloc_talk_*` の 5 ファイル、`crates/alloc-count-kit/src/lib.rs`（301 行）と、原因が製品に在ったときの直し。
+- 規模: 4〜7 タスク。優先度の区分: A。要件定義のモデル: Opus。Windows で赤を再現するので、クラウドでは進めない。

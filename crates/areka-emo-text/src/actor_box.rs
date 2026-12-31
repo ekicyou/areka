@@ -27,7 +27,7 @@ use super::present::{MAX_SURFACE_AREA, MAX_SURFACE_SIDE, over_surface_limit};
 use super::{
     ResolvedBalloonText, SurfaceKeyResolver, TextLayerRuntime, TextSlotBinding, attach, decoration,
 };
-use crate::choice::{CursorFallback, HitRectPx};
+use crate::choice::{HitRectPx, cursor_fallbacks};
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::place::{PlaceKey, TextPlace};
 use crate::region::{ImagePx, PhysicalPx, ScaleContract};
@@ -609,7 +609,7 @@ impl TextLayerRuntime {
             attach::warn_coarse_wrap_threshold(name, &resolved, None);
             decoration::warn_ignored_origin(name, &resolved, None);
             decoration::warn_clipped_near_edges(name, &resolved, None);
-            decoration::warn_cursor_fallback(name, &CursorFallback::of(def.model.cursor()), None);
+            decoration::warn_cursor_fallback(name, &cursor_fallbacks(&def.model), None);
         }
         let (w, h) = (i64::from(def.size.0), i64::from(def.size.1));
         // 潰れの記録。`def` の借用が切れた後に呼ぶ。

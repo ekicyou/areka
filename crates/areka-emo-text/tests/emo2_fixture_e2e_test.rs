@@ -22,7 +22,7 @@
 //! ## 経路（実 fixture → 実 style / 実 cue 列 → 描画 → readback）
 //!
 //! 1. 実 `descript.txt`＋`balloons0s.txt` を **実 balloon パーサ**（`parse_str`・2 層マージ）で読み、
-//!    実 `cursor.*` を `ResolvedChoiceStyle::SquareFill{(105,25,25),(255,255,255)}` へ解決（値は実
+//!    実 `cursor.*` を 塗り (105,25,25)＋枠 (65,0,0)＋白文字の矩形へ解決（値は実
 //!    descript から来る——in-code ハードコードでない）。
 //! 2. 実 `menu.pasta` の `＊メインメニュー選択肢` 本文からさくらスクリプト断片を抽出し、**実 sakura
 //!    パイプライン**（`areka_parsers::sakura::parse` →`areka_sakura::compile`）で cue 列へコンパイルする
@@ -30,7 +30,7 @@
 //! 3. コンパイル済み Command cue を `apply_cue` で runtime へ載せ、**headless GPU 供給面**
 //!    （`com_world` 相当・実窓なし）へ present して read_back する。
 //! 4. 選択肢が描かれ（行帯にインク・数＝メニュー項目数）、ヒット行が実台本の id／label を反映し、
-//!    ordinal 1（先頭でない行）の hover が実 fixture の SquareFill ハイライト（塗り(105,25,25)＋白文字）を
+//!    ordinal 1（先頭でない行）の hover が実 fixture の 矩形のハイライト（塗り(105,25,25)＋白文字）を
 //!    当該行にのみ出すことを固定する。
 //!
 //! 短メニュー＝領域内に収まるのでスクロール完全対応は追わない。型／語彙シーム
@@ -42,15 +42,16 @@ mod support;
 use dola::time::testing::ms;
 use support::present_at;
 use support::{
-    Band, assert_hover_band, dump_png_on_white, fill_pixels_in_rect, make_world_with_gpu,
-    opaque_count, read_back, spawn_reserved_slot, surface_size, to_canvas_local,
-    white_pixels_in_rect,
+    Band, assert_hover_band, count_in_rect, dump_png_on_white, fill_pixels_in_rect,
+    make_world_with_gpu, opaque_count, read_back, spawn_reserved_slot, surface_size,
+    to_canvas_local, white_pixels_in_rect,
 };
 
 use support::fixture::{command_cues, emo2_balloon_root, menu_script, merged_model};
 
 use areka_emo_text::actor::{ChoiceHitRow, ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use areka_emo_text::choice::ResolvedChoiceStyle;
+use areka_emo_text::color::{ChoicePaint, MarkerDef, MarkerFont, MarkerMethod, MarkerShape};
 use areka_emo_text::region::TextRegion;
 use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::writing::WritingMode;
@@ -82,10 +83,10 @@ const EXPECTED_MENU: &[(&str, &str)] = &[
     ("Onメニュー閉じる", "閉じる"),
 ];
 
-// ══ テスト 1: 実 fixture の cursor.* が実 parse で SquareFill へ解決される（GPU 不要） ══════════
+// ══ テスト 1: 実 fixture の cursor.* が実 parse で矩形の印へ解決される（GPU 不要） ══════════
 
 /// Observable: 実 emo2 `descript.txt`＋`balloons0s.txt` を**実 balloon パーサ**で 2 層
-/// マージすると、(a) 実 `cursor.*` が `SquareFill{fill:(105,25,25), text:(255,255,255)}` へ解決され、
+/// マージすると、(a) 実 `cursor.*` が 塗り (105,25,25)＋枠 (65,0,0)＋白文字の矩形へ解決され、
 /// (b) 実フォント `Yu Gothic UI`／`font.height,28` を持ち、(c) validrect が非退化領域
 /// (36,46)-(356,168) へ解決される（基層のみでは退化・画像別層マージで成立）。
 #[test]
@@ -104,24 +105,33 @@ fn real_emo2_fixture_descript_resolves_square_fill_style() {
         "実 descript の font.height は 28（in-code でなく実 parse 値）"
     );
 
-    // 実 cursor.* → SquareFill（値は実 descript の brush/font から来る——ハードコードでない）。
+    // 実 cursor.* → 矩形の印（値は実 descript の brush/font から来る——ハードコードでない）。
     let default_font = {
         let c = model.font().color();
         (c.r().unwrap_or(0), c.g().unwrap_or(0), c.b().unwrap_or(0))
     };
-    let style = ResolvedChoiceStyle::resolve(Some(model.cursor()), default_font);
+    let style =
+        ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), default_font);
     assert_eq!(
-        style,
-        ResolvedChoiceStyle::SquareFill {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
+        style.selected,
+        MarkerDef {
+            shape: MarkerShape::Square,
+            brush: (105, 25, 25),
+            font: MarkerFont::Fixed((255, 255, 255)),
+            pen: (65, 0, 0),
+            method: MarkerMethod::Plain,
         },
-        "実 emo2 fixture の cursor.* は SquareFill（塗り(105,25,25)＋白文字(255,255,255)）へ解決される"
+        "実 emo2 fixture の cursor.* は塗り(105,25,25)＋枠(65,0,0)＋白文字(255,255,255)の矩形へ解決される"
+    );
+    assert_eq!(
+        style.not_selected.paint(&Default::default()),
+        ChoicePaint::default(),
+        "実 emo2 fixture は非選択中の印を出さない"
     );
     assert_eq!(
         ResolvedBalloonText::resolve(&model, IMAGE_SIZE).choice_style,
         style,
-        "ResolvedBalloonText.choice_style（通し経路が読む値）も同一 SquareFill"
+        "ResolvedBalloonText.choice_style（通し経路が読む値）も同一"
     );
 }
 
@@ -205,12 +215,12 @@ fn real_menu_pasta_compiles_to_choice_cursor_cue_sequence() {
 
 // ══ テスト 3: 実 fixture ＋ 実 cue 列を headless 描画し readback で検証する（GPU・headless） ══════
 
-/// Observable: 実 emo2 fixture（実 descript の SquareFill＋実 validrect）へ、
+/// Observable: 実 emo2 fixture（実 descript の矩形の印＋実 validrect）へ、
 /// 実 menu.pasta 由来の cue 列（Choice/NewLine/Cursor）を通し経路
 /// （`register_actor`→`apply_cue`→`present_frame`→`inject_choice_hover`→`read_back`）で描くと、
 /// (a) 3 選択肢が描かれ（非退化インク）ヒット行が実台本の id／label を反映し、(b) `\_l[5em,2lh]`
 /// 由来で最終項目（ordinal 2）が字下げされ（rect.left が先頭項目より右）、(c) ordinal 1 の hover が
-/// 実 fixture の SquareFill ハイライト（塗り(105,25,25)＋白文字）を当該行にのみ出す（非 hover 行は塗らない）。
+/// 実 fixture の 矩形のハイライト（塗り(105,25,25)＋白文字）を当該行にのみ出す（非 hover 行は塗らない）。
 /// 短メニュー＝領域内に収まりスクロールを要さない。
 ///
 /// 診断 PNG（実ジオメトリの実フォント出力）を `AREKA_DIAG_OUT`（無指定は `CARGO_TARGET_TMPDIR`）へ保存する。
@@ -297,7 +307,7 @@ fn real_emo2_menu_cue_sequence_renders_and_hovers_headless() {
 
     assert!(
         fill_pixels_in_rect(&hover, w, h, row1_cl) > 0,
-        "hover 行に実 fixture の SquareFill 塗り色(105,25,25)画素が載る: canvas-local {row1_cl:?}"
+        "hover 行に実 fixture の 塗り色(105,25,25)画素が載る: canvas-local {row1_cl:?}"
     );
     assert!(
         white_pixels_in_rect(&hover, w, h, row1_cl) > 0,
@@ -308,7 +318,7 @@ fn real_emo2_menu_cue_sequence_renders_and_hovers_headless() {
     assert_eq!(
         fill_pixels_in_rect(&hover, w, h, row0_cl),
         0,
-        "非 hover 行には SquareFill 塗り色画素が載らない: canvas-local {row0_cl:?}"
+        "非 hover 行には 塗り色画素が載らない: canvas-local {row0_cl:?}"
     );
 
     // ── (d) 実機不具合の回帰検査: hover 行のインクがハイライト矩形から縦にほぼはみ出さない ──
@@ -354,13 +364,22 @@ fn real_emo2_menu_cue_sequence_renders_and_hovers_headless() {
             line_top: BAND_HEIGHT,
             height: BAND_HEIGHT,
             offset: BAND_OFFSET,
+            // 線の色が塗りと違うので、帯の内側に 1 画素の枠が在る。
+            frame: 1,
         },
     );
+    // 帯の上端と下端の行は、左右の端まで枠の色。
+    let (left, right) = (row1_cl.0.ceil(), row1_cl.2.floor());
+    for y in [row1_cl.1, row1_cl.3 - 1.0] {
+        let edge = (left, y, right, y + 1.0);
+        let frame = count_in_rect(&hover, w, h, edge, |px| px == [0, 0, 65, 255]);
+        assert_eq!(frame, (right - left) as usize, "y{y} の行が枠の色 (65,0,0)");
+    }
 
     // ── 診断: read_back（premultiplied BGRA）を白背景へ合成して PNG を保存する（実ジオメトリ目視） ──
     let path = dump_png_on_white("emo2_fixture_menu_hover.png", &hover, w, h);
     eprintln!(
         "[emo2-fixture-e2e] 実 fixture 統合 PNG を保存: {path} ({w}x{h}・emo2-kakukaku descript＋\
-         menu.pasta メインメニュー 3 項目・ordinal 1「エモの位置調整」hover＝SquareFill 塗り(105,25,25)＋白文字)"
+         menu.pasta メインメニュー 3 項目・ordinal 1「エモの位置調整」hover＝塗り(105,25,25)＋白文字)"
     );
 }

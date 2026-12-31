@@ -297,7 +297,7 @@ impl Bench {
                 origin: ORIGIN,
                 layout,
                 text_brush,
-                hover: None,
+                bands: Vec::new(),
                 strokes: Vec::new(),
                 markers: Vec::new(),
                 marks: Vec::new(),

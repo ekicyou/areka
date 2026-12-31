@@ -83,9 +83,11 @@
 
 ## 申し送り（`keyframe-definition` より・2026-12-24）
 
-- 次の 2 つの記録は、動かす側であるこの spec が残す。相手が受けられない `target` と、1 回が 100 ミリ秒より短い `infinite` である。`keyframe-definition` は、`time` の書き忘れだけを記録する。
-- 定義は `EmoWorld::keyframes().surface(id)` で引く。部品として置かれたサーフェスも、その番号で同じ値を引く。
-- 出どころ: `keyframe-definition/requirements.md` の仮定 10、`keyframe-definition/design.md`「動かす側への渡し方」。
+- 次の 2 つの記録は、動かす側であるこの spec が残す。相手が受けられない `target` と、1 回が 100 ミリ秒より短い `infinite` である。受けられる値は相手で決まり、1 回の長さは当てる側のオプションで変わる。短すぎる `infinite` は dola の再生の口が断るので、断られたときに記録する。`keyframe-definition` は、受けられない `target` の参照もそのまま渡す。`time` の行が無い定義は `keyframe-definition` が読み込みのときに記録し、長さ 0 で渡すので、`--time` を書かずに `infinite` で当てれば短すぎる `infinite` にも当たる。
+- 定義は `ShellTarget::keyframes()`（`areka-emo-present`）か `EmoWorld::keyframes()` が返す `ShellKeyframes` の `surface(id)` で引く。部品として置かれたサーフェスも、その番号で同じ値を引く。
+- 定義の身元（`KeyframeDef` の `shell` と `name` の組）は、1 度の読み込みの中でだけ通じる。`shell` の `SetId` は、その読み込みでシェルを並べた位置だからである。
+- `alpha` の値は、負の値や `100%` を超える値も書かれたまま渡る（`%` の無い 1 を超える数だけは `keyframe-definition` が捨てる）。0%〜100% に収めるのはこの spec である。
+- 出どころ: `completed/keyframe-definition/requirements.md` の「決めたこと」10、`completed/keyframe-definition/design.md`「動かす側への渡し方」。
 
 ## 申し送り（`surface-overflow-draw` より・2026-12-26）
 
@@ -123,3 +125,11 @@
 ### 見直しが要る論点
 
 - 傾けたまとめの縁の薄さ: 縦横とも傾けたまとめ（回転や `skew`）の中の絵は、逆行列の `f32` の誤差で、縁の画素が 1/16 ほど薄くなりうる。余白の有無によらない。まとめの 1 枚の範囲は `sheet_aabb`（`crates/wintf/src/ecs/graphics/visual/draw/builder.rs`）が同じ誤差を丸めるが、中の絵の項は丸めていない。直すと、動かしていない傾いた絵の画素も変わる。この spec は傾けたまとめを動かすので、直すかどうかと、画素が変わってよい範囲を決める。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `keyframe-definition` が着地した。設計が当てにする型（`ShellKeyframes`・`KeyframeDef`・`PlayOptions`・`TargetKeyframes`・`ElementKey`・`AppliedKeyframe`）は、設計のとおりの名前と形で `crates/areka-emo-compose/src/keyframe/` に在る。`ShellTarget::keyframes()` と `EmoWorld::keyframes()` は `&Arc<ShellKeyframes>` を返す。`AppliedKeyframe` の中身は `def()` と `options()` で読む。
+- 見つけた穴: `talk-fast-forward` の設計も、`frame/drain_resnap.rs` の同じ畳みの部分（`PresentDrainBuffers`・`DrainFold`・`drain_present_commands`・`MAX_DRAIN_PER_FRAME`）を `frame/present_drain.rs` へ移す。この spec の移し先は `frame/drain_fold.rs`。先に着地した側のファイルを後の側が使い、2 つ作らない。
+- 触るファイル: 移すテストの 4 つの木（本体の `runtime_tests/`・`session_tests/`・`placement_tests/`、runtime の `placement_tests/`）には触らない。`areka-runtime` の `lib.rs` と `frame.rs` のテストの宣言は、`crate-tangle-tests-home` も直す。
+- 順: `text-reveal-keyframe` とは dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` と `keyframe/{mod,stack}.rs` が重なる。先に着地した側の `stack` を、後の側が使う。
+- 規模: 51 タスク。初めの 1.4・1.5 と終わりの 11.2 は、静かな PC での測り（1 回 7 分）。1.4 の結果で続けるかを決める。

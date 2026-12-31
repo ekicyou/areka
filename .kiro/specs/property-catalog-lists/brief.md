@@ -87,18 +87,6 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 
 - `ghostlist`・`balloonlist`・`activeghostlist` の括弧の中の UUID は、`ghost-uuid` の照合で引く。括弧の中を小文字にする今の `key.rs` の扱いは `ghost-uuid` が直す（base64 は大小を区別する）。後に着地した方が、一覧の根に UUID の照合をつなぐ。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **前提の変化**: 先に要るものは全部着地した（`currentghost-property-tree`・`property-query-channels`・`property-name-case-fold`・`baseware-root-list`）。働きの上の待ちは無い。
-- **動く値の口は在る**: `SylphyaReader::register_pull`（読まれた時に読み手が答える・`crates/areka-sylphya/src/pull.rs`）。読み手はほかのスレッドの返事を待ってはいけない約束なので、起動中の席の表などは写しを持って答える。出し直しの点は、読むたびに数えるか写しを持つかで変わる（設計で決める）。
-- **古くなった記述**: 「動く値を出す口が無い」「`activeghostlist` は 1 体だけ」は誤り。複数のゴーストが同時に動き、起動順は `GhostSeatIndex::in_boot_order` で引ける。`list_ghosts`・`list_balloons` は `crates/areka-ghost/src/catalog_roots.rs` に在り、根の並び（`BasewareRoots`）を受ける。`crates/areka/src/emo2_boot/` は無くなった（結線は `crates/areka-session/src/ghost_session*.rs`）。
-- **正典（ukadoc の MCP・12-23）**: 名前で引く形は「ゴースト名・本体側名・パス」。2.9.35 から UUID も受け、ほかのどれにも一致しないときに照合する。項目が増えた分の行は台帳に無い。
-- **触るファイル**: `crates/areka-sylphya/src/vocab/dotted.rs`（459）・新しい読み手（`areka-session`。手本は `ghost_session_balloon_props.rs`）・`ghost_session.rs`（763）の登録・台帳 `property.toml`（持ち主の 120 行のうち `system.*` の 25 行を除く 95 行）・`doc/compat-architecture.md` §8。
-- **規模**: M（10〜14）。**先に要るもの**: 無し。`ghost-uuid` とは後に着地した方が UUID の照合をつなぐ。`currentghost.sound.*` の値は `sound-canon-tags`。
-- **同じファイルを作り直す相手**: `ghost-material-metadata`（`catalog.rs` の素性）。
-- **優先度の区分**: C。**要件定義のモデル**: Opus。
-- **議題**: `ghostlist(0)` を番号と読むか名前と読むか（SSP は名前と読む＝`doc/ssp-mcp/survey.md` 7.3 節の 5）。areka に基盤の無い枝（`headlinelist`・`pluginlist`・`history`・`rateofuselist`・`.ext.*`）は語彙と値なしの登記まで。
-
 ## 申し送り（`ghost-material-metadata` より・2026-12-24）
 
 - `ghost-material-metadata` が `descript.txt` の新しいキー `supporturl`・`borrowable` を読む。SHIORI からこの 2 つを読むプロパティの口は、この spec が受け持つ。
@@ -116,3 +104,13 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 - 要件の決めの 5（サムネイルは最上位の `thumbnail.png` だけを見る）は、理由が成り立たなくなった。メニューはもう、8 つの拡張子・番号付きの名前・`ghost/master/` まで探す。実装を始める前に、決めの 5 と、設計の対応する行を決め直す。
 - 探す関数は `crates/areka-ghost/src/catalog.rs` に在る: `thumbnail_files`（候補のファイル全部を返す）と `ghost_thumbnail_dirs`（ゴーストの探すフォルダ）。`Identity::has_thumbnail` は無くなった。
 - SSP の `ghostlist(...).thumbnail` は、`.jpg`・`.pnr`・番号付きのファイルも返す（`menu-thumbnail-preview` の `requirements.md` の実測）。番号付きが複数在るときにどれを返すかも決める。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **決め直すこと**: サムネイルの決めの 5 が、`requirements.md` 218 行目、`design.md` 174 行目（`THUMBNAIL_FILE`＝今は無い）と 560 行目に残っている。候補のファイルが複数あるとき、どれを返すかを開発者が決める。`supporturl`・`borrowable` のプロパティを入れるかも決まっていない。
+- **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **消えるファイル**: この spec が直す `crates/areka-placement/src/zorder_property_deferral_tests.rs` を、`zorder-property` は削除する。`zorder-property` が先に着地していれば、この直しは要らない。
+- **行数の余裕**: `crates/areka-runtime/src/frame/switch.rs` は 988 行（上限 1,000 行）。
+- **守ること**: 動く値の読み手は、ほかのスレッドの返事を待たない。SSP は `ghostlist(0)` の `0` を名前と読む（`doc/ssp-mcp/survey.md` 7.3 節の 5）。
+- **先に要るもの**: 無し。`ghost-uuid` とは後に着地した側が UUID の照合をつなぐ。`ghost-material-metadata`・`ghost-uuid` とは `catalog.rs` が重なるので、同時に実装しない。
+- **規模**: 22 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

@@ -79,17 +79,6 @@
 - 黙って壊れる経路を残さない（`--text` が無い・断られた・読み捨てたを記録する）。
 - 実機の確かめは、OS の通知の設定を入れた机で行う。手順に設定の見方を書く。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: 冒頭の「windows-reactor 待ち・着手しない」は終わった。`tasktray-icon` が着地し、通知領域は wintf でなく `areka-reactor` が持つ。アイコンはゴーストの席ごとに 1 つ在るので、通知は台本を実行したゴーストのアイコンから出し、イベントも同じゴーストへ送る。
-- **作り**: `Shell_NotifyIcon` の `NIF_INFO` で出し、`NIN_BALLOONUSERCLICK`・`NIN_BALLOONTIMEOUT`・`NIN_BALLOONHIDE` を受ける。知らせは `receiver.rs` → `Notice` → 主スレッドの今の道に乗る。
-- **最初のタスクの測り**: Windows 11 で、押した・閉じた・時間切れ・集中モード・通知の設定が切のときに、どの知らせがどの順で来るか。答えで変わるのは、知らせをイベントへ写す表だけ。
-- **触るファイル**: `crates/areka-reactor/src/{api.rs, bridge.rs, foundation.rs}`・`reactor_thread/{tray.rs（793）, receiver.rs（231）}`・`crates/tool-bindings/src/areka-reactor.txt`・`crates/areka/src/reactor/`（新しいファイル）・`crates/areka-runtime/src/consumer_ledger.rs`（462・`emo2_boot/` から移った）と新しい受け口・kanade の `schedule/events.rs`（1,000 行ちょうど＝組み立ては新しいファイルへ）・網羅台帳の 3 行。
-- **先に要るもの**: 無し。
-- **ファイルの重なり**: `tasktray-ghost-icon`・`tasktray-minimize`・`tasktray-icon-animation`（アイコンと受け手の表）。設計は並べて進められ、実装は 1 本ずつ。
-- **規模**: 6〜10。**優先度の区分**: A。
-- **要件定義のモデル**: Opus（前は Fable。知らせを主スレッドへ渡して順に送る先例が `tasktray-icon` に在り、時機の新しい約束は要らない）。
-- **古くなった記述**: Boundary Candidates の「wintf の通知領域の部品」。
-
 ## 申し送り（`msix-notification-listener` より・2026-12-28）
 
 - `msix-notification-listener` は、ほかのアプリの Windows の通知を拾い、`OnOSNotification` でゴーストへ送る。台本から出した通知を拾い直すと、通知を出す返事がまた通知を呼び、止まらなくなる。
@@ -98,3 +87,12 @@
   - zip 版: `msix-notification-listener` は自分の通知を見分けない。何も足さないと、台本の通知を `OnOSNotification` が拾い、返事がまた通知を出す繰り返しになりうる。
   - MSIX 版: 自分のパッケージの家族名の通知は送らない。確かめたのは、包みの中で動かしたコマンドが出したトーストだけで、この spec が使う出し方（`Shell_NotifyIcon`）の通知に同じ家族名が付くかは測っていない。家族名を読めなかった通知は、そのまま送られる。
 - 参照先: `.kiro/specs/completed/msix-notification-listener/design.md` の Revalidation Triggers と、`verification/handover.md` の B。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **前提の変化**: 冒頭の「windows-reactor 待ち・着手しない」は終わった。要件・設計・タスクが `main` に在り、先に着地が要る spec は無い。
+- **古くなった記述**: 上の「申し送り（`msix-notification-listener` より）」の「自分の通知を拾い直すことの記載が無い」は、もう当たらない。要件 9・決定 13・設計の `os_notification/own.rs`・タスク 1.8 と 5.5 が受け持つ。Boundary Candidates の「wintf の通知領域の部品」も古い（通知領域は `areka-reactor` が持つ）。
+- **古くなった行数**: `areka-reactor` の `api.rs` は 543、`reactor_thread/mod.rs` は 674、`receiver.rs` は 234 行。どれも上限には遠い。
+- **同時に実装しない相手**: `tasktray-ghost-icon`・`tasktray-minimize`・`tasktray-icon-animation`。`tasktray-ghost-icon` が先なら、受け口の数は設計の数に 1 を足す。
+- **人を待つ所**: 通知を押す・Windows の通知の設定を変える・自己署名の MSIX 版（タスク 1.6〜1.8・5.4・5.5）。1.6〜1.8 の結果しだいで、実装を止めて報告する。
+- **規模**: 33 タスク。**優先度の区分**: A。

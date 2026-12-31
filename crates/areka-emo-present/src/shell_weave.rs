@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use areka_emo_atlas::UseSelfAlpha;
 use areka_emo_compose::fold::MAX_COPIED_LINES;
+use areka_emo_compose::keyframe::CopiedBraces;
 use areka_emo_compose::{Lenders, LentKeys};
 use areka_parsers::shell::{
     AliasOwner, AliasTarget, DefRef, LenderId, LenderName, LentText, Shell,
@@ -61,6 +62,8 @@ pub(crate) struct Woven {
     pub own_braces: (usize, usize),
     /// `surfaces`、`appends` の順に並べた、ブレスごとの書いたシェルの借り口。
     pub writers: Vec<LenderId>,
+    /// 写したブレスが、書いたシェルのどこに在ったか（`SetId` は `dirs` の添字）。
+    pub copied_from: CopiedBraces,
     /// 当てられなかった上書き。
     pub override_notes: Vec<OverrideNote>,
     /// 自前の行が切り抜く、相手の画像。
@@ -103,6 +106,7 @@ pub(crate) fn weave(
         animation_writers,
         own_braces,
         writers,
+        copied_from,
         override_notes,
         own_clips,
         ..
@@ -119,6 +123,7 @@ pub(crate) fn weave(
         over_lines,
         own_braces,
         writers,
+        copied_from,
         override_notes,
         own_clips,
     }
@@ -846,3 +851,7 @@ mod cost_tests;
 #[cfg(test)]
 #[path = "shell_weave_doc_tests.rs"]
 mod doc_tests;
+
+#[cfg(test)]
+#[path = "shell_weave_keyframe_tests.rs"]
+mod keyframe_tests;

@@ -14,9 +14,9 @@ use crate::shell_locator::{
 };
 
 /// どの名前にも同じフォルダを答え、尋ねられた回数を数える口。
-struct FixedLocator {
-    dir: PathBuf,
-    asked: Cell<usize>,
+pub(super) struct FixedLocator {
+    pub(super) dir: PathBuf,
+    pub(super) asked: Cell<usize>,
 }
 
 impl ShellLocator for FixedLocator {

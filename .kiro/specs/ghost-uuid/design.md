@@ -499,7 +499,7 @@ fn reads_as_value(kind: Kind, arg: &str) -> bool;
 
 ## 重なりの約束
 
-実装を始めるときに、`/kiro-validate-design` で今のコードとのずれを確かめ、下の spec が先に着地していないかを見る。2026-12-23 の時点では、どの spec にも `design.md` が無い。
+実装を始めるときに、`/kiro-validate-design` で今のコードとのずれを確かめ、下の spec が先に着地していないかを見る。
 
 | spec | 重なる所 | 約束 |
 |---|---|---|

@@ -77,3 +77,17 @@ frame,100%,default
 
 1. 番号の面を見せたとき、その中の着せ替えと SERIKO のアニメーションも動くか（推し: 今の入れ子の決まりのまま）。
 2. 外形に数える番号の面の範囲（推し: 今の入れ子の決まりと同じに数える。止まった絵の大きさなので `surface-overflow-draw` の余白ではない）。
+
+## 申し送り（`keyframe-definition` より・2026-12-30）
+
+- 合成シェルが借りたサーフェスのキーフレームも渡る。`image` の値の番号と絵は、定義を書いたシェル（`KeyframeDef::shell`）の物として読む。合成シェルの番号と絵の組への読み替えは、この spec が作る。
+- 相手の `image` の値だけが指すサーフェスは、今の取り込み（`shell_weave.rs` の `trace`）がたどらないので、写されない。たどる所もこの spec が足す。
+- 出どころ: `completed/keyframe-definition/design.md`「動かす側への渡し方」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `keyframe-definition` が着地した。`image` の値は `KeyframeValue::Image`（書かれた綴りのまま）で渡る。`element-keyframe-motion` は設計とタスクまで `main` に在るので、要件と設計は、同 spec のコードを待たずに書ける。実装は同 spec の着地の後。
+- 見つけた穴: `element-keyframe-motion` の台帳は、描いた後の計画から相手を求め、値だけを渡す（`MotionOutput::looks`）。`Look` に絵を替える欄は無い。`image` は計画を変え、番号のサーフェスを出すと、その中の相手も増える。計画 → 台帳 → 絵の差し替え → 計画と回るので、同じフレームの中で何回組み直して止めるかを、要件と設計で決める。1 フレーム遅らせる形は採れない。
+- 見つけた穴: `keyframe-script-control` とは触るファイルが重なる（`motion/` の `issue.rs`・`ledger.rs` と `frame/keyframe_motion.rs`）。Adjacent の「触るファイルが違う見込み」は古い。実装は順に行う。
+- 触るファイル: ほかに `areka-emo-atlas` の `manifest.rs`・`areka-emo-compose` の `nesting.rs`・`plan_extent.rs`・`areka-emo-present` の `shell_target.rs`（990 行。足す処理は別のファイルに置く）・`shell_weave.rs`。
+- 規模: 12〜16 タスク。優先度の区分: A。要件定義のモデル: Opus。

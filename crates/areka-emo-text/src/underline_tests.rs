@@ -198,9 +198,9 @@ fn pull_inside_vertical_leaves_strokes_of_columns_wholly_outside() {
 fn overhang_horizontal_goes_into_bottom_only() {
     let strokes = [rect(0.0, 24.0, 80.0, 26.0), rect(80.0, 24.0, 120.0, 27.5)];
     assert_eq!(
-        stroke_overhang(&strokes, WritingMode::HorizontalTb, 25.0),
+        stroke_overhang(&strokes, WritingMode::HorizontalTb, 25.0, 1.25),
         LineOverhang {
-            bottom: 2.5,
+            bottom: 2.5 + 0.8,
             ..Default::default()
         }
     );
@@ -209,26 +209,28 @@ fn overhang_horizontal_goes_into_bottom_only() {
         stroke_overhang(
             &[rect(0.0, -1.0, 80.0, 1.0)],
             WritingMode::HorizontalTb,
-            25.0
+            25.0,
+            1.25
         ),
         LineOverhang {
-            top: 1.0,
+            top: 1.0 + 0.8,
             ..Default::default()
         }
     );
 }
 
-/// 縦書き: はみ出しは left／right の欄だけに入る（行内の軸のはみ出しは数えない）。
+/// 縦書き: はみ出しは left／right の欄だけに、1 装置画素を足して入る（行内の軸のはみ出しは数えない）。
 #[test]
 fn overhang_vertical_goes_into_left_or_right_only() {
     assert_eq!(
         stroke_overhang(
             &[rect(-3.0, -9.0, -1.0, 99.0)],
             WritingMode::VerticalRl,
-            28.0
+            28.0,
+            1.25
         ),
         LineOverhang {
-            left: 3.0,
+            left: 3.0 + 0.8,
             ..Default::default()
         }
     );
@@ -236,10 +238,11 @@ fn overhang_vertical_goes_into_left_or_right_only() {
         stroke_overhang(
             &[rect(27.0, 0.0, 29.0, 80.0)],
             WritingMode::VerticalLr,
-            28.0
+            28.0,
+            1.25
         ),
         LineOverhang {
-            right: 1.0,
+            right: 1.0 + 0.8,
             ..Default::default()
         }
     );
@@ -252,12 +255,13 @@ fn overhang_is_zero_when_strokes_fit_or_are_absent() {
         stroke_overhang(
             &[rect(0.0, 20.0, 80.0, 22.0)],
             WritingMode::HorizontalTb,
-            25.0
+            25.0,
+            1.25
         ),
         LineOverhang::default()
     );
     assert_eq!(
-        stroke_overhang(&[], WritingMode::VerticalRl, 25.0),
+        stroke_overhang(&[], WritingMode::VerticalRl, 25.0, 1.25),
         LineOverhang::default()
     );
 }

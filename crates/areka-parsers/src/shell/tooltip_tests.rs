@@ -150,3 +150,18 @@ fn a_well_formed_text_ending_with_the_brace_has_the_same_issues() {
     with.tooltip_braces.clear();
     assert_eq!(with, without);
 }
+
+#[test]
+fn a_keyframe_brace_named_like_tooltips_is_not_picked() {
+    for heading in ["keyframe.押す.tooltips", "Keyframe.押す.tooltips"] {
+        let keyframe = format!("{heading}\n{{\ntarget,alpha\n}}\n");
+        assert_eq!(
+            same_definitions(BEFORE, &format!("{keyframe}{TOOLTIPS}"), AFTER),
+            [brace(
+                "sakura.tooltips",
+                &["Head,痛い , です", "Head[a,b],文"]
+            )],
+            "{heading}"
+        );
+    }
+}

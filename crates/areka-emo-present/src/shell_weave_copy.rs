@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use areka_emo_atlas::SetId;
 use areka_emo_compose::fold::{MAX_COPIED_LINES, body_lines, expand_targets};
+use areka_emo_compose::keyframe::{CopiedBraces, CopiedFrom};
 use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
 use areka_parsers::shell::{
@@ -40,6 +42,8 @@ pub(crate) struct Copied {
     pub own_braces: (usize, usize),
     /// `surfaces`、`appends` の順に並べた、ブレスごとの書いたシェルの借り口。
     pub writers: Vec<LenderId>,
+    /// 写したブレスが、書いたシェルのどこに在ったか。
+    pub copied_from: CopiedBraces,
     /// 借りたサーフェスに上書きで足したアニメーション（サーフェスの番号, アニメーションの番号）→ 足したシェルの借り口。
     pub animation_writers: BTreeMap<(u32, u32), LenderId>,
     /// 当てられなかった上書き。
@@ -186,6 +190,7 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
     let mut writers = Writers {
         surfaces: vec![LenderId::default(); own_braces.0],
         appends: vec![LenderId::default(); own_braces.1],
+        copied_from: CopiedBraces::default(),
     };
     let mut definitions = Vec::new();
     for (&(lender, id), &number) in &numbered.numbers {
@@ -226,6 +231,7 @@ fn copy_within(own: OwnShell<'_>, traced: &Traced, limit: usize) -> Copied {
         over_lines,
         own_braces,
         writers: [writers.surfaces, writers.appends].concat(),
+        copied_from: writers.copied_from,
         animation_writers,
         override_notes: overrides.notes,
         own_clips,
@@ -260,6 +266,7 @@ impl Source<'_> {
 struct Writers {
     surfaces: Vec<LenderId>,
     appends: Vec<LenderId>,
+    copied_from: CopiedBraces,
 }
 
 /// 相手のサーフェス 1 つを定義するブレスを `shell` へ写し、その並びを `definitions` の末尾へ足す。
@@ -271,19 +278,25 @@ fn copy_surface<'a>(
     number: u32,
     renumber: impl Fn(LenderId) -> Renumber<'a>,
 ) {
-    let mut add = |writer, mut brace: Surface| {
+    let mut add = |writer, mut brace: Surface, from: Option<CopiedFrom>| {
         brace.targets = vec![AppendTarget::Single(number)];
         renumber(writer).lines(
             &mut brace.elements,
             &mut brace.collisions,
             &mut brace.animations,
         );
+        let copied = from.map(|from| (shell.surfaces.len(), from));
+        writers.copied_from.surfaces.extend(copied);
         shell.surfaces.push(brace);
         writers.surfaces.push(writer);
         DefRef::Surface(shell.surfaces.len() - 1)
     };
-    definitions.extend(head.map(|(lender, head)| add(lender, head)));
+    definitions.extend(head.map(|(lender, head)| add(lender, head, None)));
     for &(from, row) in rows {
+        let copied_from = |at| CopiedFrom {
+            shell: SetId(row.shell as u32 + 1),
+            at,
+        };
         definitions.push(match row.def {
             // 見出しは写さない（番号の多い見出しを、番号の数だけ写すことになる）。
             DefRef::Surface(at) => {
@@ -294,7 +307,7 @@ fn copy_surface<'a>(
                     collisions: brace.collisions.clone(),
                     animations: brace.animations.clone(),
                 };
-                add(row.writer, brace)
+                add(row.writer, brace, Some(copied_from(at)))
             }
             DefRef::Append(at) => {
                 let brace = &from.appends[at];
@@ -309,6 +322,8 @@ fn copy_surface<'a>(
                     &mut brace.collisions,
                     &mut brace.animations,
                 );
+                let copied = (shell.appends.len(), copied_from(at));
+                writers.copied_from.appends.extend([copied]);
                 shell.appends.push(brace);
                 writers.appends.push(row.writer);
                 DefRef::Append(shell.appends.len() - 1)

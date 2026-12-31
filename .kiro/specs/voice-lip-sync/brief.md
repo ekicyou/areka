@@ -61,3 +61,13 @@
 - **値**: 0〜100 の大きさ（RMS・いちばん大きいチャンネル）と、測った時刻（`flele::now()` と同じ時計）。音声の処理の区切り（ふつう 10 ミリ秒）ごとに変わる。EQ とこもらせるフィルタの後、定位と音量の前で測るので、声の音量を下げても値は変わらない。
 - **0 と `None`**: 一時停止とシークの間は 0。読み込み中・デバイスが無い・測るよう頼んでいない・加工を作れなかったときは `None`（分からない）。`None` のとき口をどう動かすか（文字の表示へ戻すか）は、この spec の要件の段で決める。
 - 参照: `.kiro/specs/completed/flele-spatial-effects/design.md` と `crates/flele/README.md` の「Effects」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `flele-spatial-effects` は着地した。`sound-canon-tags` の設計も `main` に在る。
+- **見つけた穴**: `sound-canon-tags` の設計のままでは、この spec に要る物が 3 つ足りない。どれもこの spec が足す。
+  1. 音の受け口は合図のスコープを見ない。どの話し手の声かが残らない。
+  2. `\_v` もループ以外の音も同じ系統 `Bus::Effect` で鳴る。声と効果音の見分けが無い。
+  3. `Mixer` は `areka-sound` の中に閉じている。音量を頼む口（`set_metered`）と読む口（`loudness`）を外へ出し、背骨のどの層がつなぐかを決める。`areka-runtime` は `areka-sound` を使わない約束である。
+- 触るファイル: `crates/areka-sound/src/`（受け口・一覧・公開の口）、`areka-seriko`（`talk.rs`・`actor.rs`）、つなぐ層（`areka-session` の見込み）、シェルの書き方を足すなら `areka-parsers`。`talk.rs` は `choice-marker-styling` が書き換え、`talk-flow-tags` も触る。
+- 規模: 8〜12 タスク。先に要るもの: `sound-canon-tags` の着地（実装の前）。話し手との結び付きは、`talk-linked-voice` と同じ形にする。先に設計した側が決める。優先度の区分: A。要件定義のモデル: Opus。

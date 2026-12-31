@@ -58,15 +58,11 @@ Win32 の採り口を 1 か所に集め（偽の値を差せる継ぎ目つき�
 - 共有しうる相手: `currentghost-property-tree`・`currentghost-property-others`・`property-catalog-lists`・`mcp-get-property`。
 - 議題: `system.cpu.*`・`memory.*` などの読みを毎回 Win32 へ問い合わせるか、間隔を置いて採るか（動く値の口の形しだい）。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- **前提の変化**: `currentghost-property-tree`・`property-query-channels`・`property-name-case-fold` が着地した。働きの上の待ちは無い。「読む時に問い合わせる」口は `SylphyaReader::register_pull` で在る。読み手はほかのスレッドの返事を待ってはいけない約束。
-- **誤りの訂正**: `system.dnd.mode` は投げ込みの様子ではない。正典は「邪魔しない」モード（`quiet`／`normal`）。
-- **正典が増えた（ukadoc の MCP・12-23）**: `system.holiday.(キー)`・`system.wallpaper.(キー)`・`system.monitor.index(ID).wallpaper.(キー)`・`system.monitor.power`。`system.cpu.(キー)` には `usage`・`cores`・`logicalprocessors`・`clockboost`・`cache` などが並ぶ。台帳の `system.*` の 25 行は古い写しで、増えた分の行は無い（`ukadoc-catalog-refresh`）。どこまで持つかを要件で決める。
-- **均した値**: `system.cpu.load`・`system.memory.load` は「分単位程度で移動平均」。読む時に採るだけでは作れない＝間隔を置いて採る仕事が要る。
-- **`bpp` の源**: 窓が居るモニターの色の深さは `crates/areka-session/src/ghost_session_scope_monitor.rs` が読んでいる。同じ読み方を使える。
-- **Win32 の機能**: 根の `Cargo.toml` の `windows` の機能は要らなくなった。使う名前を指示書（`crates/tool-bindings/src/<crate>.txt`）に足して束縛を作り直す＝依存を足す席は使わない。
-- **触るファイル**: 新しい採り口（`crates/areka-session/src/` の見込み）・その crate の指示書と `bindings.rs`・`ghost_session.rs`（763）の登録・`crates/areka-sylphya/src/vocab/dotted.rs`（459）・台帳 `property.toml`・`doc/compat-architecture.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
-- **規模**: M〜L（14〜18。増えた項目は含まない）。**先に要るもの**: 無し。`system.monitor.power` の源は `os-state-events` の `OnDisplayPowerStatus` と同じ。
-- **優先度の区分**: C。**要件定義のモデル**: Opus。
-- **議題**: 増えた項目（祝日・壁紙・モニタの電源）を本 spec で持つか、値なしの登記にするか。
+- **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。 `os-state-events` と `desktop-change-events` も `BootHooks` に欄を足す設計なので、この spec の形を元にすると直しが少ない。
+- **守ること**: 動く値の読み手は、ほかのスレッドの返事を待たない。`system.dnd.mode` は「邪魔しない」モード（`quiet`／`normal`）である。
+- **Windows での測定**: 最初の測定（M1〜M19）は、スリープ・ロック・VPN の切断などを実際に起こすので、開発者の許しが要る。結果しだいで要件の文が変わる項目（M7・M8・M13）がある。
+- **行数の余裕**: `crates/areka-ghost/src/runtime.rs` は 940 行（上限 1,000 行）。
+- **先に要るもの**: 無し。`os-state-events` がこの spec を待つ。プロパティの列では先頭に置く。
+- **規模**: 57 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

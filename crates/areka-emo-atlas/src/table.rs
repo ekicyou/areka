@@ -20,7 +20,7 @@ pub struct ElementId(pub u32);
 
 /// SurfaceSet の序数（出所の識別・重複排除キーの一部）。
 /// （`AtlasKey` が含むため契約層の table.rs に置き、manifest.rs はここから import する。）
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct SetId(pub u32);
 
 /// ソースキー＝出所セット＋無改変相対パス＋絵の種類（環境非依存・デバッグ逆引き用に保持）。

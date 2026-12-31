@@ -1029,6 +1029,8 @@ not_applicable = 0
 2026-12-19 に `version-info-menu` が説明書の窓の文字コードの宣言 `readme.charset` を、ゴースト・シェル・バルーンの descript で未対応から実装済みへ移した（`descript_ghost` は実装済み 43・未対応 27、`descript_balloon` は実装済み 38・未対応 108、`descript_shell` は実装済み 41・未対応 59 になった）。
 2026-12-20 に `reactor-settings-window` が右クリックメニューの「設定…」（`configurationbutton.caption`）の項目名を引くようにし、語彙のみから実装済みへ移した（`list_shiori_resource` は実装済み 32・語彙のみ 127 になった）。
 2026-12-23 に `popup-menu-redesign` が右クリックメニューの「すべて終了」（`quitbutton.caption`）の項目名を引くようにし、語彙のみから実装済みへ移した（`list_shiori_resource` は実装済み 33・語彙のみ 126 になった）。
+2026-12-31 に `choice-marker-styling` がバルーンの descript の選択肢の印の 15 項目を移した。`cursor.style` と `cursor.notselect.*` の 10 項目（影を除く）を未対応から、`cursor.pen.color.*` の 3 項目を語彙のみから実装済みへ、`cursor.blendmethod` を語彙のみから縮退へ移した（11 個の描画方法は、計算に背景の色が要るので `none` と同じに塗る）。`descript_balloon` は実装済み 52・語彙のみ 5・縮退 8・未対応 97 になった。
+2026-12-31 に `keyframe-definition` がサーフェスの `animation*.name` を読んで名前を渡すようにし（名前を使う命令はまだ無い）、未対応から語彙のみへ移した（`descript_shell_surfaces` は語彙のみ 10・未対応 17 になった）。
 
 ```toml
 [[barrier]]
@@ -1042,10 +1044,10 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_balloon"
-implemented = 38
-vocabulary_only = 9
-degraded = 7
-absent = 108
+implemented = 52
+vocabulary_only = 5
+degraded = 8
+absent = 97
 alias = 0
 not_applicable = 0
 
@@ -1061,9 +1063,9 @@ not_applicable = 0
 [[barrier]]
 page = "descript_shell_surfaces"
 implemented = 101
-vocabulary_only = 9
+vocabulary_only = 10
 degraded = 5
-absent = 18
+absent = 17
 alias = 4
 not_applicable = 0
 ```
