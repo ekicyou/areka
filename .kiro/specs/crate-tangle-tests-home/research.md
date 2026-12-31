@@ -327,6 +327,8 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 
 本数の合計は 588 本で、4 つの木の全部のファイルを載せてある（スクリプトで、ファイルの過不足・本数・行き先の名前の重なりを確かめた）。支えの関数ごとの行き先は `design.md` の「移す支えの行き先」にある。行き先が 2 つあるファイルは分ける。
 
+実装の始めに、`origin/main` の `d20c0058b` を取り込んだ `7a4eb67a1` で数え直した。4 つの木は 138 ファイル・588 本で、増えたものも減ったものも無い。行き先の名前は今あるファイルと重ならず、置き場の決まらないテストも無い。
+
 | 木 | areka-placement | areka-runtime | areka-session | areka |
 |---|---|---|---|---|
 | `areka/src/runtime_tests/`（254） | 2 | 20 | 182 | 50 |
@@ -457,7 +459,7 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | `ghost_session_switch_memory_tests.rs` | 4 | areka | `body_switch_tests/ghost_session_switch_memory_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
 | `ghost_session_switch_tests.rs` | 6 | areka | `body_switch_tests/ghost_session_switch_tests.rs` | `switch_rig` の `register_body`、または `mcp`・`menu`・`update` |
 | `ghost_session_restart_tests.rs` | 8 | areka-session | `ghost_session_restart_tests.rs` | `ghost_session::{prepare_ghost_windows, reopen_ghost_windows}` |
-| `ghost_session_restart_tests.rs` | 1 | areka | `body_switch_tests/ghost_session_restart_twice_tests.rs` | `register_body`・`menu`（`boots_twice_…`） |
+| `ghost_session_restart_tests.rs` | 1 | areka | `body_switch_tests/ghost_session_restart_twice_tests.rs` | `register_body`・`menu`（`boots_twice_…`）。支え `boot_round`・`shutdown_bounded` も一緒に移す |
 | `log_history_convention_body_tests.rs` | 2 | areka | `body_rule_tests/log_history_convention_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
 | `readme_body_tests.rs` | 1 | areka | `body_rule_tests/readme_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
 | `readonly_body_tests.rs` | 2 | areka | `body_rule_tests/readonly_body_tests.rs` | 本体のソースか、本体の書き込みの口 |
