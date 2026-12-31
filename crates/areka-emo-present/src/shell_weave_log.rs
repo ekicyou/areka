@@ -403,7 +403,7 @@ fn log_pictures(load: &LenderLoad<'_>) {
 fn log_breakage(load: &LenderLoad<'_>) {
     for read in &load.traced.shells {
         let folder = read.dir.display();
-        let surfaces = read.issues.iter().map(|issue| issue.message());
+        let surfaces = read.issues.iter().map(|found| found.issue.message());
         let aliases = read.alias_issues.iter();
         let aliases = aliases.map(|issue| issue.message_in(ALIAS_TXT));
         for message in surfaces.chain(aliases) {

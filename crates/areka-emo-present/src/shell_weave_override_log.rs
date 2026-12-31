@@ -8,8 +8,8 @@ use areka_parsers::shell::{LenderId, PatternWord, pattern_word};
 use super::Traced;
 use super::log::{LenderLoad, TARGET, nest_surface, shape_surface, written};
 use super::overrides::{NoteKind, OverrideNote, cut};
-use crate::shell_target::SURFACES_TXT;
 use crate::shell_target::issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
+use crate::shell_target::surfaces_files::SURFACES_TXT;
 
 /// 当てられなかった上書きを記録する。`notes` は合成シェルの書いた分。相手の中の見出しは、相手の作者の問題なので
 /// `debug!` に留める。

@@ -5,7 +5,7 @@
 //! 経由でメモリ上の復号器で通す）。
 //!
 //! `select_surface_images` は `surface<数字>.png` というファイル名の慣習だけで置かれた絵を、
-//! その番号の面の画像として認める。`surfaces.txt` に `element` 行が 1 本も無いシェル
+//! その番号の面の画像として認める。surfaces のファイルに `element` 行が 1 本も無いシェル
 //! （里々・YAYA の標準テンプレート）はこれにすべてを委ねる。名前の判定はバルーン側と同じ
 //! `crate::image_name::face_digits_of`（接頭辞 `surface`）。
 //!
@@ -37,7 +37,7 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::read_bindgroup_defaults_quiet;
 use areka_parsers::shell::{
     AppendTarget, BoxDefinition, CursorBrace, DrawMethod, Element, ElementOptions, ElementPath,
-    LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
+    FileIssue, LenderId, Shell, ShellText, Surface, TooltipBrace, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -52,9 +52,7 @@ use crate::shell_weave::read::author_dpi;
 use crate::shell_weave::sets::{BakeList, split_by_set};
 use crate::shell_weave::{SetDir, Woven, weave};
 use issue_log::{log_keyframe_issues, log_nest_issue, log_shape_issues, undrawn_elements};
-
-/// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
-pub(crate) const SURFACES_TXT: &str = "surfaces.txt";
+use surfaces_files::read_surfaces_files;
 
 /// シェルの設定ファイル名（透過の宣言 `seriko.use_self_alpha` を [`load_shell_target`] が読む）。
 pub(crate) const DESCRIPT_TXT: &str = "descript.txt";
@@ -169,10 +167,10 @@ pub enum ShellLoadError {
 ///
 /// 面の表（[`EmoWorld`]）は複製できないため、読み込みで組んだ 1 つだけを持ち
 /// （[`ShellTarget::take_world`] が 1 度だけ渡す）、他は [`ShellTarget::build_world`] が呼ばれるたびに
-/// 組み直す。入力（`surfaces.txt` の解析結果と「番号 → 面の画像」の対応）は読み込みの間ずっと
+/// 組み直す。入力（surfaces のファイルの解析結果と「番号 → 面の画像」の対応）は読み込みの間ずっと
 /// 変わらないので、何度組んでも結果は同じである。
 pub struct ShellTarget {
-    /// `surfaces.txt` の解析結果（面の表を組むたびに読み直さない）。
+    /// surfaces のファイルをまとめた解析結果（面の表を組むたびに読み直さない）。
     shell: Shell,
     /// 番号 → 面の画像のファイル名（採った綴りのまま）。使わなかった番号も含む全体。
     images: BTreeMap<u32, String>,
@@ -327,7 +325,8 @@ impl ShellTarget {
 /// 焼くのを最後に回すのは、どの面の画像を土台に**使う**かが面の表を組んでみないと決まらない
 /// ため（[`EmoWorld`] の構築は焼いた結果を要しない）。
 ///
-/// 文字コードは `surfaces.txt` 自身の `charset,<名前>` 宣言に従い、未宣言は既定（Ansi）。
+/// `surfaces.txt` と分けた `surfaces***.txt` を読む順に開き、1 つの設定にまとめる。
+/// 文字コードはファイルごとの `charset,<名前>` 宣言に従い、未宣言は既定（Ansi）。
 ///
 /// # Errors
 ///
@@ -335,7 +334,7 @@ impl ShellTarget {
 /// （[`ShellLoadError::Read`]）・合成シェルでないのに面が 1 つも無い（[`ShellLoadError::Empty`]）。
 /// 一覧の中の 1 件だけが取れない場合は、その 1 件を飛ばして続行する（失敗にしない）。
 ///
-/// `surfaces.txt` が無い、または面を 1 つも定義しないときは、面の画像が 1 つ以上在れば画像だけで
+/// どのファイルも面を 1 つも定義しないときは、面の画像が 1 つ以上在れば画像だけで
 /// 面を組み、そのことと面の数を `info!` で 1 行残す。
 ///
 /// # 記録
@@ -440,22 +439,18 @@ fn load_shell_target_with(
         }
     }
 
-    let surfaces_path = shell_dir.join(SURFACES_TXT);
-    let (content, surfaces_txt) = match std::fs::read(&surfaces_path) {
-        Ok(bytes) => (decode(&bytes, DefaultEncoding::Ansi), "empty"),
-        Err(source) if source.kind() == std::io::ErrorKind::NotFound => (String::new(), "missing"),
-        Err(source) => {
+    let (files, text) = read_surfaces_files(shell_dir, &names).inspect_err(|failed| {
+        if let ShellLoadError::Read { path, source } = failed {
             tracing::error!(
-                path = %surfaces_path.display(),
+                path = %path.display(),
                 error = %source,
                 "shell: surfaces.txt の読み取りに失敗"
             );
-            return Err(ShellLoadError::Read {
-                path: surfaces_path,
-                source,
-            });
         }
-    };
+    })?;
+    if records.emits() {
+        files.log_read();
+    }
     let ShellText {
         shell,
         mut boxes,
@@ -466,7 +461,7 @@ fn load_shell_target_with(
         keyframes,
         mut issues,
         mut lent,
-    } = areka_parsers::shell::parse_all(&content);
+    } = text;
     let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, &mut lent, records);
     let unused =
         digit_image::resolve_digit_images(&mut shell, &mut issues, &names, &selection.images);
@@ -474,7 +469,7 @@ fn load_shell_target_with(
     if image_only && selection.images.is_empty() && !lent.uses_syntax {
         tracing::error!(
             shell_dir = %shell_dir.display(),
-            surfaces_txt,
+            surfaces_txt = files.surfaces_txt,
             "shell: シェルに面が 1 つも無い（surfaces.txt が面を定義せず、面の画像も無い）"
         );
         return Err(ShellLoadError::Empty {
@@ -577,11 +572,12 @@ fn load_shell_target_with(
     }
 
     if records.emits() {
-        for issue in &issues {
+        for FileIssue { file, issue } in &issues {
+            let message = issue.message_in(&files.names[*file]);
             if issue.severity() == tracing::Level::ERROR {
-                tracing::error!("{}", issue.message());
+                tracing::error!("{message}");
             } else {
-                tracing::warn!("{}", issue.message());
+                tracing::warn!("{message}");
             }
         }
         log_keyframe_issues(&keyframe_issues, traced_lenders, &target.lent.0);
@@ -667,7 +663,7 @@ fn load_shell_target_with(
         if image_only && !target.images.is_empty() {
             tracing::info!(
                 shell_dir = %shell_dir.display(),
-                surfaces_txt,
+                surfaces_txt = files.surfaces_txt,
                 surfaces = target.images.len(),
                 "shell: surfaces.txt が面を定義しないので、面の画像だけで面を組んだ"
             );
@@ -916,6 +912,9 @@ pub(crate) fn base_image_surface(id: u32, file: &str) -> Surface {
 
 #[path = "shell_target_regions.rs"]
 mod regions;
+
+#[path = "shell_target_surfaces_files.rs"]
+pub(crate) mod surfaces_files;
 
 #[path = "shell_target_alias_file.rs"]
 pub(crate) mod alias_file;

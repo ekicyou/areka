@@ -7,7 +7,7 @@ use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{BoxIssue, Lenders, NestIssue, ShapeIssue};
 use areka_parsers::shell::ElementLine;
 
-use super::SURFACES_TXT;
+use super::surfaces_files::SURFACES_TXT;
 use crate::shell_weave::Traced;
 use crate::shell_weave::override_log::written_number;
 

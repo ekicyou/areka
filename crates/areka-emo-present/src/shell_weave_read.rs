@@ -11,9 +11,9 @@ use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::kv::parse_kv;
 use areka_parsers::package::{BindGroupDefaults, points_outside, read_bindgroup_defaults_quiet};
 use areka_parsers::shell::{
-    AliasFile, AliasOwner, Animation, Collision, CollisionShape, Element, ElementLine,
+    AliasFile, AliasOwner, Animation, Collision, CollisionShape, Element, ElementLine, FileIssue,
     KeyframeBlock, KeyframeText, LentText, PatternWord, Shell, ShellIssue, ShellText,
-    parse_alias_file, parse_all, pattern_word, split_lent_picture,
+    parse_alias_file, parse_files, pattern_word, split_lent_picture,
 };
 
 use super::copy::{dress_numbers, own_lines};
@@ -23,8 +23,9 @@ use crate::scale::DEFAULT_AUTHOR_DPI;
 use crate::shell_target::alias_file::{ALIAS_TXT, prepend_aliases};
 use crate::shell_target::digit_image::{digit_images, resolve_digit_images};
 use crate::shell_target::issue_log::undrawn_elements;
+use crate::shell_target::surfaces_files::SURFACES_TXT;
 use crate::shell_target::{
-    DESCRIPT_TXT, SURFACES_TXT, SurfaceImageSelection, list_file_names, select_surface_images,
+    DESCRIPT_TXT, SurfaceImageSelection, list_file_names, select_surface_images,
 };
 
 /// 読んだ相手のフォルダ 1 つ。
@@ -57,7 +58,7 @@ pub(crate) struct ReadShell {
     /// フォルダの外を指すので除いた絵の、書かれたパス。
     pub outside: BTreeSet<String>,
     /// `surfaces.txt` の崩れ。
-    pub issues: Vec<ShellIssue>,
+    pub issues: Vec<FileIssue>,
     /// `alias.txt` の崩れ。
     pub alias_issues: Vec<ShellIssue>,
     pub use_self_alpha: UseSelfAlpha,
@@ -122,7 +123,7 @@ pub(crate) fn read_shell(dir: &Path, records: LoadRecords) -> Result<ReadShell, 
         cursor_braces: _,
         tooltip_braces: _,
         mut keyframes,
-    } = parse_all(&text_of(SURFACES_TXT)?);
+    } = parse_files([text_of(SURFACES_TXT)?.as_str()]);
     let AliasFile {
         aliases,
         issues: alias_issues,
