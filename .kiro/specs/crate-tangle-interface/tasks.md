@@ -422,3 +422,7 @@
 - 10: 11 クレートのテストを並べて回したとき、`alloc_talk_shiori_tests` の 2 本が赤（単独では緑）。`a_second_emo2_talk_through_shiori_leaves_no_live_bytes` は −32（期待 0・確保 3,811・解放 3,811）、`one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` は −124（期待 40・確保 891・解放 895）。32 バイトのずれは `alloc-talk-cage-flakes` の brief にまだ無い大きさ。7.12 の値と一緒に brief へ申し送った。
 - 全体テスト: `/kiro-complete` で 1 回だけ回す。
 - 最終の検証（2026-12-31）: GO。要件 82 項目・統合・設計・機械の確かめと、本物の areka を起こす確かめに合格。起こしたのは、起動と終了の 5 本（`smoke_boot_loop_exit`）、起動時のインストールの 2 本（`startup_install_real_run`）、本物のツールチップの 3 本（`gui_tooltip_hover_`。`AREKA_REACTOR_REAL_RUN=1` が無いと、測らずに ok と出る）。全体テストは `/kiro-complete` で 1 回だけ回す。動かしていないもの: ゴーストの切替・ネットワーク更新・本物の OS 終了。
+- 完了時にその場で解決（1 件）: `doc/compat-architecture.md` の名前とファイルの組を、スクリプトで全部照らした。古かった 9 か所を直し、残りは合っていた（9.4 の約 30 組の件は、これで終わり）。
+- 完了時に取り下げ（1 件）: 7.8 のツールチップと重なりの順の件は、直さない。`wintf` の `tooltip/mod.rs` に、覆われるのは長くても 100 ミリ秒という決めが在る。
+- 完了時に起票済みと確かめたもの: 5.4 の揺れは `check-script-arg-checks` の要件と `areka-test-parallel-flakes` の件 3 に在る。`alloc_talk` の揺れは `alloc-talk-cage-flakes` に在る。`frame/switch.rs` が 988 行である件は `makoto-reload-directives` の research.md に在る。
+- 完了時の申し送り（1 件）: `crate-tangle-tests-home` の brief.md。新しい起票は 0 件。
