@@ -4,7 +4,6 @@
 //!
 //! 1. 当てるタグの表の行のうち台帳に担当の在る行 → その担当の受け口 1 つだけに、1 件届く。
 //! 2. 表の行のうち担当の無い行 → 合図にはなるが、どの受け口も拾わない。
-//! 3. 台帳の行のうち表に無い行 → 組み立てが捨て、合図にならない（区間も始まらない）。
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -16,7 +15,6 @@ use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_parsers::package::{BindGroupDefaults, BindGroupName, ScopeBinds};
-use areka_sakura::contract::SCOPE_TAG_CARRIER;
 use areka_sakura::parallel::APPLIED_COMMANDS;
 use areka_sakura::{ParallelStart, Playback};
 use areka_seriko::{
@@ -192,23 +190,4 @@ fn applied_rows_without_an_owner_become_a_cue_nobody_takes() {
         assert_eq!(cues_of(&tag), 1, "{tag}");
         assert_eq!(reached(&tag), [], "{tag}");
     }
-}
-
-/// ⑶ 台帳の行のうち当てるタグの表に無い物は、流れでは合図にならない。表に在る物は 1 つの合図になる。
-#[test]
-fn ledger_rows_outside_the_table_become_no_cue() {
-    let mut dropped = 0;
-    for (name, _, args) in samples() {
-        // `\p` は `\!` の表でなく、スコープの切り替えとして当たる。
-        if name == SCOPE_TAG_CARRIER {
-            continue;
-        }
-        let applied = APPLIED_COMMANDS
-            .iter()
-            .any(|row| row_covers(row, name, &args));
-        let tag = tag(name, &args);
-        assert_eq!(cues_of(&tag), usize::from(applied), "{tag}");
-        dropped += usize::from(!applied);
-    }
-    assert!(dropped > 0, "表に無い行を少なくとも 1 つ確かめた");
 }

@@ -17,8 +17,8 @@ use std::time::Instant;
 
 use super::conformance_script::{LapStage, TICK_STEP_MS};
 use super::{
-    INJECT_PACE, Progress, RecordedCall, ScriptedShioriBackend, ShioriBackend, SpineHarness,
-    WaitFailure, wait_until_with,
+    INJECT_PACE, Progress, RecordedCall, ScriptedShioriBackend, SpineHarness, WaitFailure,
+    wait_until_with,
 };
 use areka_emo_present::PresentCommand;
 use areka_ghost::dispatcher::DispatcherMsg;

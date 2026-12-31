@@ -990,3 +990,7 @@ type Targets = Vec<(
 #[cfg(any(test, feature = "test-support"))]
 #[path = "switch_test_support.rs"]
 pub mod test_support;
+
+#[cfg(test)]
+#[path = "switch_split_tests.rs"]
+mod split_tests;

@@ -17,12 +17,12 @@ use super::*;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{LineFormat, capture_lines};
 
+use crate::app_exit::close_windows_for_restart;
 use areka_placement::chain_finalize::{
     CHAIN_FINALIZE_STALL_FRAMES, ChainFinalizeStall, ChainFinalized,
 };
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::follow::MonitorSnapshot;
-use areka_runtime::app_exit::close_windows_for_restart;
 use wintf::ecs::window::ZOrderChainPlan;
 
 /// 確定が連鎖を解き直したときの記録の本文（`finalize_chain_once_with` の info）。

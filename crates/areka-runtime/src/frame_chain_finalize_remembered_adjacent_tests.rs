@@ -4,8 +4,8 @@
 //!
 //! 200% で隣り合って覚えた組を 100% で起動すると、記憶の位置（下端の中央）のまま今の幅で立つ
 //! ので隙間 359 が開く。並べ直しは覚えた印 `left` を見てこの組を今の幅で隣り合わせ、印 `none`・
-//! 印の無い古い記憶・覚えたときと同じ幅では誰も動かさない（その檻は `areka-runtime` の同名の
-//! ファイル）。隣り合わせた位置は記憶に書かない。
+//! 印の無い古い記憶・覚えたときと同じ幅では誰も動かさない（その檻は
+//! `frame_chain_finalize_remembered_tests.rs`）。隣り合わせた位置は記憶に書かない。
 //!
 //! 窓を作る閉包（`ghost_session.rs`）はテストから呼べないので、同じ順を
 //! `persist_test_support::boot_remembered` で踏む。
@@ -22,11 +22,11 @@ use super::shared_test_support::{
     gap, low_sizes, lower_the_scale, pair_gap, remembered_placements, seat_remembered_pair,
 };
 use super::test_support::{FakeReports, FrameHarness, PerTargetSizes, pos_of};
+use crate::app_exit::close_windows_for_restart;
+use crate::frame::persist_test_support::{PersistStore, WORK_AREA, persist_world};
 use areka_placement::chain_finalize::{AdjacencyMark, ChainFinalized};
 use areka_placement::persist::{char_pos_entries, persist_entries};
 use areka_placement::resolver::{PointPx, ScopePlacement};
-use areka_runtime::app_exit::close_windows_for_restart;
-use areka_runtime::frame::persist_test_support::{PersistStore, WORK_AREA, persist_world};
 use log_capture_kit::{LineFormat, capture_lines};
 
 /// 窓の一式を作り、全スコープを記憶から戻した形にして（既定の位置を外し、相方に `mark` を据える）、

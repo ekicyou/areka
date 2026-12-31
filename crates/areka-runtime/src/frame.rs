@@ -629,3 +629,23 @@ mod receiver_wake_tests;
 #[cfg(test)]
 #[path = "frame_text_fade_wake_tests.rs"]
 mod text_fade_wake_tests;
+
+// 窓を全部閉じたあとの次の窓の一式の確定。
+#[cfg(test)]
+#[path = "frame_chain_finalize_restart_tests.rs"]
+mod chain_finalize_restart_tests;
+
+// 起動・作り直しの並べ直しが記憶から戻した組を覚えた印で隣り合わせる檻。
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_chain_finalize_remembered_adjacent_tests.rs"]
+mod chain_finalize_remembered_adjacent_tests;
+
+// 相順そのものの検査。実 emo2 資産＋実 GPU で `frame_system` をそのまま駆動する。
+#[cfg(test)]
+#[path = "frame_visibility_integration_tests.rs"]
+mod visibility_integration_tests;
+
+// 倍率の変わりの相の同じフレームの檻。
+#[cfg(test)]
+#[path = "frame_scale_notice_integration_tests.rs"]
+mod scale_notice_integration_tests;

@@ -459,6 +459,10 @@ mod tests;
 mod agreement_tests;
 
 #[cfg(test)]
+#[path = "consumer_ledger_parallel_tests.rs"]
+mod parallel_tests;
+
+#[cfg(test)]
 #[path = "consumer_ledger_timed_options_tests.rs"]
 mod timed_options_tests;
 

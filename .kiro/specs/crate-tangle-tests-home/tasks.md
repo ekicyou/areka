@@ -82,7 +82,7 @@
   - _Dispatch: standard — ファイルを分け、読む道をクレートごとに書き分ける_
   - _Requirements: 1.2, 1.5, 1.6, 2.4, 2.5, 2.7_
 
-- [ ] 5. areka-runtime と areka-placement のテストを移す
+- [x] 5. areka-runtime と areka-placement のテストを移す
 - [x] 5.1 相を回す土台の支えを areka-runtime の `test-support` へ移す
   - 設計の表で行き先が areka-runtime の 5 組（GPU の World の土台・倍率の知らせの土台・切替の部品・台帳の読み・台本の再生）を移す。検体の道は引数で受け取り、記録の捕捉は呼ぶ側が包む
   - 元のテストのファイルには、同じ名前で「捕まえて支えを呼ぶ」だけの関数を残し、テストの本体を変えない
@@ -100,7 +100,7 @@
   - _Dispatch: standard — 確保器の前提をまだ組んで確かめていない_
   - _Requirements: 1.2, 1.5, 3.6, 3.7, 6.2_
 
-- [ ] 5.3 `runtime_tests/` のうち areka-runtime だけで組める 20 本を移す
+- [x] 5.3 `runtime_tests/` のうち areka-runtime だけで組める 20 本を移す
   - 置き場の違うテストが混ざる 6 ファイル（適合の支え・台帳・切替の 2 ファイル・倍率の知らせ・可視・台本の影響）は、対応表のとおりテストの単位で分ける。行が多く残る側の履歴を保つ
   - `remembered` の 3 本は、同じ名前のファイルが在るので対応表の別の名前にし、x64 だけで組む印を保つ
   - 本物の親から宣言し、足りない `use` だけを足す。`frame/switch.rs` に足す宣言は 5.1 と同じ扱いにし、行数を数える
@@ -294,3 +294,6 @@
 - 5.1: `cargo test -p areka-runtime` の `(lib test)` に「使われない」の警告が 3 つ出る（`FRAME_AT`・`shell_built`・`balloon_built`）。使うテストが 5.3 で移れば消える。5.3 の終わりに 0 を確かめる。機能がまとめて付くワークスペースの 350 では見えないので、以後のタスクも、触ったクレートの `(lib test)` の警告を別に見る。
 - 5.1: 移すときに要る薄い関数: `frame_scale_notice_integration_tests.rs` のトレイト `Emo2Cage`（分けた両側に要る）・`frame_visibility_integration_tests.rs` の `boot_wiring`・`script_impact_tests.rs` の `play`。`frame/switch.rs` は 992 行。
 - 5.1: `consumer_ledger_test_support.rs` のモジュールの説明に、足した `tag`・`row_covers`・`cues_of` が無い（11.2）。
+- 5.3: 両側に残す薄い関数は「捕まえて支えを呼ぶ」だけにする。記録の絞り込みや判定が入っていたら、写しになる前に `log-capture-kit` の読み手（`warn_or_worse` など）へ替える。
+- 5.3: 11.2 の台帳は、`frame_scale_notice_integration_tests.rs` を名指す 5 か所（`property.toml`・`shiori.toml`）に areka-runtime の側のファイルも足す（場面 ⑴⑵⑶⑹ が移った）。
+- 5.3: 本体に残した `frame_visibility_integration_tests.rs` の使わない `use` は、子が `use super::*` で受け取る。7.x で一緒に移す。

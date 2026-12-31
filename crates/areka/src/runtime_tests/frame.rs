@@ -14,7 +14,6 @@ use dola::cue::ActorKey;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
-use wintf::ecs::DPI;
 use wintf::ecs::FrameTime;
 use wintf::ecs::SizeI;
 // 中で記録を出す私有の関数は渡し口から同じ名前で引く。
@@ -43,10 +42,6 @@ mod stay_on_top_lifecycle_tests;
 // ghost の読み直しで控えた面を装着の相が出し直す檻。
 #[path = "frame_attach_carry_tests.rs"]
 mod carry_tests;
-// 窓を全部閉じたあとの次の窓の一式の確定。
-#[cfg(test)]
-#[path = "frame_chain_finalize_restart_tests.rs"]
-mod chain_finalize_restart_tests;
 // 並べ直しから記憶まで。共有の部品と、それを使うテストファイル（1,000 行の上限に合わせて分けてある）。
 #[cfg(test)]
 #[path = "frame_chain_finalize_persist_nowrite_tests.rs"]
@@ -60,13 +55,7 @@ mod chain_finalize_persist_test_support;
 #[cfg(test)]
 #[path = "frame_chain_finalize_persist_tests.rs"]
 mod chain_finalize_persist_tests;
-// 起動・作り直しの並べ直しが記憶から戻した組を覚えた印で隣り合わせる檻。
-// ハーネスに乗るので **x64 のみ**で接続する。
-#[cfg(all(test, target_pointer_width = "64"))]
-#[path = "frame_chain_finalize_remembered_tests.rs"]
-mod chain_finalize_remembered_tests;
-// 相順そのものの検査。実 emo2 資産＋実 GPU で
-// `frame_system` をそのまま駆動し、相を並べ替えたときにだけ壊れる性質を主張する。
+// 席のゴーストへ届く知らせの検査。実 emo2 資産＋実 GPU で `frame_system` をそのまま駆動する。
 #[cfg(test)]
 #[path = "frame_visibility_integration_tests.rs"]
 mod visibility_integration_tests;

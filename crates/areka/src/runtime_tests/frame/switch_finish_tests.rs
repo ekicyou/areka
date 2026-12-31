@@ -941,36 +941,6 @@ fn balloon_switch_renames_the_balloon_warning_field() {
     );
 }
 
-/// 切り替えの分け方は、スコープごとの面の事実と名前の値を後始末の組へ運ぶ。
-#[test]
-fn balloon_split_carries_each_scope_props_into_the_finish() {
-    let areka_runtime::switch_assets::SwapBuilt::Balloon {
-        mut assets,
-        natives,
-    } = super::test_support::balloon_built()
-    else {
-        unreachable!("balloon_built はバルーンの資産")
-    };
-    let names = Arc::new(areka_runtime::balloon_props::BalloonNames {
-        name: "海辺".to_owned(),
-        ..Default::default()
-    });
-    for b in &mut assets.balloons {
-        b.props.facts.image_count = b.scope + 7;
-        b.props.names = Arc::clone(&names);
-    }
-    let built = areka_runtime::switch_assets::SwapBuilt::Balloon { assets, natives };
-    let (_, _, finish) = super::split(built, 1, dola::time::testing::at_ms(1_000));
-    let SwapFinish::Balloon { scopes, .. } = finish else {
-        unreachable!("バルーンの後始末")
-    };
-    let got: Vec<_> = scopes
-        .iter()
-        .map(|(scope, _, _, props)| (*scope, props.facts.image_count, props.names.name.as_str()))
-        .collect();
-    assert_eq!(got, vec![(0, 7, "海辺"), (1, 8, "海辺")]);
-}
-
 #[path = "switch_finish_box_tests.rs"]
 mod box_tests;
 #[path = "switch_cursor_tests.rs"]

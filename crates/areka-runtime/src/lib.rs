@@ -169,6 +169,10 @@ mod frame_schedule_tests;
 #[cfg(test)]
 mod wire_tests;
 
+// 台本の SHIORI が残す、進行状態の記録の受け入れ確認。
+#[cfg(test)]
+mod spine_status_ledger_tests;
+
 // 遷移の観測ログの判定器と、そのテスト・実機のログの確認の置き場。
 #[cfg(test)]
 mod transition_judge_tests;
