@@ -203,7 +203,7 @@
   - _Dispatch: standard — 土台を、検体と一時フォルダを受け取る形に切り出す_
   - _Requirements: 1.2, 1.5, 3.1, 4.1, 4.3, 4.9_
 
-- [ ] 9.2 切替の要求の 7 本と再起動の 8 本を areka-session へ移す
+- [x] 9.2 切替の要求の 7 本と再起動の 8 本を areka-session へ移す
   - 切替の要求の土台を、9.1 と同じ受け取り方で areka-session の `test-support` へ移す。同じ名前のファイルが在るので、テストは対応表の別の名前にする
   - 本体の机を使う 1 本と、本体の系を登録して 2 度起動する 1 本は、`body_switch_tests/` へ分ける。後の 1 本が使う `boot_round` と `shutdown_bounded` も一緒に移す
   - まだ `session_tests/` に在るファイルと支えを使い合う所は、支えを `pub(crate)` に広げて `use` を直す。写しは作らない
@@ -314,3 +314,4 @@
 - 8.2: `property_set_ports_tests` の宣言は `pub(crate)` のままである。使い手の `ghost_session_shell_tooltips_routes_tests.rs` が 9.x で `body_switch_tests/` へ移ったら、ただの `mod` に戻し、`use` を `super::` にする。
 - 11.2 への追加: areka-runtime の `consumer_ledger.rs:40` と `consumer_ledger_agreement_tests.rs:4` は `body_register_consumer_ledger_tests.rs` を、areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs:6` は本体の `body_switch_tests/frame_stay_on_top_lifecycle_tests.rs` を指すように直す。
 - 9.1: 土台の形は `Rig::new(root: &Path, held: Box<dyn Any>)`。預かり物は構造体の最後の欄に置き、最後に落とす。テストの側の `rig` は一時フォルダを作って渡すだけ、`refuse` は捕まえて `log_capture_kit::refusals` へイベントの名前を渡すだけにする。
+- 9.2: `ghost_session_switch_tests` と `ghost_session_restart_twice_tests` の宣言は、フォルダをまたぐ間だけ `pub(crate)` である。9.4・9.5 で使い手が同じフォルダに揃ったら、ただの `mod` と `super::` に戻す。

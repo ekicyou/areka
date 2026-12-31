@@ -192,7 +192,7 @@ pub(super) fn lap_rig(a: FakeShiori, b: FakeShiori) -> SwitchRig {
 }
 
 /// `Input`／`Update`／`FrameFinalize` の各段に載っている系の数。
-pub(super) fn systems_lens(world: &World) -> [usize; 3] {
+pub(crate) fn systems_lens(world: &World) -> [usize; 3] {
     let schedules = world.resource::<Schedules>();
     [
         schedules.get(Input).map_or(0, |s| s.systems_len()),
@@ -222,7 +222,7 @@ pub(super) fn ask(
 
 /// 偽の SHIORI（標準の台本）・検体の複製・時計なし・記憶の置き場なしで入力の束を組む。
 /// 台本は呼ぶたびに新しい。偽の SHIORI の観測口も返す（降ろしの待ちの目印＝呼び出しの数）。
-pub(super) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, ScriptedShioriHandle) {
+pub(crate) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, ScriptedShioriHandle) {
     let (backend, handle) = SpineHarness::standard_backend("\\s[0]\\e");
     let inputs = GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
@@ -263,7 +263,7 @@ fn abs(rig: &SwitchRig, folder: &str) -> String {
 
 /// セッションの知らせの受信端が生きた送出端（そのゴーストの kanade）につながっているか。
 /// 未読の通知は読み捨て、最後が `Empty` なら生きている。
-pub(super) fn notice_rx_live(session: &SeatedSession) -> bool {
+pub(crate) fn notice_rx_live(session: &SeatedSession) -> bool {
     loop {
         match session.notices().try_recv() {
             Ok(_) => continue,

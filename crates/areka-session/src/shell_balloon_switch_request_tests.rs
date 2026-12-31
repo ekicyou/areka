@@ -2,24 +2,19 @@
 //!
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立てに、テスト用の seriko の送り手を
 //! 持たせたもの。実行系が無いので今のシェルは無く、`OnShellChanging` の Ref1 は空文字列になる
-//! （Ref1 の実物は `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
+//! （Ref1 の実物は本体の `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 //! 目録は一時フォルダに実物の `descript.txt` を置いて読む。判定は集めてから 1 回。
 
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+use areka_interface::boot_context::BootContext;
 use areka_interface::skin::{SkinCandidate, SkinKind};
+use areka_kanade::{GapRaise, ShioriMethod};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
-use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
-
-use areka_actor::reply_channel;
-use areka_emo_compose::BindSet;
-use areka_ghost::BasewareRoot;
-use areka_kanade::{GapRaise, KanadeMsg, ShioriMethod};
-use areka_seriko::{
-    BindResolver, MockSurfaceOutput, SerikoLoopConfig, SerikoSink, SurfaceResolver, spawn_seriko,
+use areka_runtime::skin_switch::{
+    SkinRequestRaw, SkinSwitchInFlight, skin_ref_name, skin_ref_path,
 };
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
@@ -28,140 +23,21 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 use wintf::ecs::Input;
 
-use crate::update::desk::insert_running_desk_for_test;
-use areka_interface::boot_context::BootContext;
-use areka_interface::seat_current::{
-    BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
-};
-use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
-use areka_runtime::frame::RuntimeWiring;
-use areka_runtime::frame::shared_test_support::wiring;
-use areka_runtime::skin_switch::{
-    SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
-};
-use areka_session::descript_file_test_support::write_descript;
-use areka_session::ghost_session::GhostSession;
-use areka_session::shell_balloon_switch::*;
+use super::test_support::{PLAIN, Rig, absolute, folder, marker_folder, name, req, sent, session};
+use super::*;
+use crate::descript_file_test_support::write_descript;
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 
 // ---------------------------------------------------------------- 土台
 
-/// 一時の根と、文脈・置き場・結線をそろえた World（今のゴーストは `A`・今のバルーンは `kaku`）。
-struct Rig {
-    world: World,
-    /// kanade の代わり（置き場のゴーストの送出端の受信端）。
-    kanade: Receiver<KanadeMsg>,
-    root: BasewareRoot,
-    _temp: TempPath,
-}
-
-/// テスト用の seriko の送り手（空の定義・ループ無し・出力は観測用の器）。
-fn test_seriko_sink() -> SerikoSink {
-    spawn_seriko(
-        SurfaceResolver::new(BTreeMap::new()),
-        areka_seriko::DefaultBinds::uniform(BindSet::default()),
-        BindResolver::empty(),
-        SerikoLoopConfig::disabled(),
-        MockSurfaceOutput::new(),
-    )
-    .0
-}
-
-/// 置き場のゴースト（kanade の送出端と seriko の送り手を持つかを選ぶ）。
-fn session(
-    root: &BasewareRoot,
-    kanade: Option<mpsc::Sender<KanadeMsg>>,
-    seriko: bool,
-) -> GhostSession {
-    let s = GhostSession::for_test(kanade, root.ghost_dir("A"));
-    if seriko {
-        s.with_seriko_sink(test_seriko_sink())
-    } else {
-        s
-    }
-}
-
+/// 一時フォルダを根にした World。
 fn rig(label: &str) -> Rig {
     let temp = TempPath::under_target(label);
-    let root = BasewareRoot::new(temp.path().to_path_buf());
-    let shell = root.ghost_dir("A").join("shell");
-    write_descript(&shell.join("master"), "name,通常");
-    write_descript(&shell.join("summer"), "name,夏服");
-    write_descript(&root.balloon_dir("kaku"), "name,かくかく");
-    write_descript(&root.balloon_dir("fluffy"), "name,ふわふわ");
-
-    let mut world = World::new();
-    world.init_resource::<Schedules>();
-    world.insert_resource(BootContext {
-        roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
-        roots_origin: areka_interface::boot_context::RootsOrigin::EnvVar,
-        app_profile_dir: temp.path().join("profile"),
-        helper_dir: temp.path().join("helper"),
-        argv_session: false,
-        modules: areka_interface::boot_context::ModulePolicy::Load,
-        startup: CurrentGhost {
-            cfg: ConfigInputs {
-                ghost_root: root.ghost_dir("A"),
-                balloon_root: root.balloon_dir("kaku"),
-            },
-            ghost: GhostDecision {
-                route: GhostRoute::Default,
-                dir: root.ghost_dir("A"),
-                folder: Some("A".to_owned()),
-            },
-            balloon: BalloonDecision {
-                route: BalloonRoute::Default,
-                dir: root.balloon_dir("kaku"),
-                folder: Some("kaku".to_owned()),
-            },
-        },
-    });
-    let (tx, kanade) = mpsc::channel();
-    seat_for_test(&mut world, session(&root, Some(tx), true));
-    world.put_first_seat_map(wiring().1);
-    spawn_seat_windows_for_test(&mut world, GhostSeatId::FIRST, &[0, 1], "A");
-    Rig {
-        world,
-        kanade,
-        root,
-        _temp: temp,
-    }
+    let root = temp.path().to_path_buf();
+    Rig::new(&root, Box::new(temp))
 }
 
-fn req(kind: SkinKind, target: SkinSpec, origin: SkinOrigin) -> SkinRequest {
-    SkinRequest {
-        kind,
-        target,
-        origin,
-    }
-}
-
-fn name(s: &str) -> SkinSpec {
-    SkinSpec::Name(s.to_owned())
-}
-
-fn folder(s: &str) -> SkinSpec {
-    SkinSpec::Folder(s.to_owned())
-}
-
-const PLAIN: SkinOrigin = SkinOrigin::Script { raise_event: false };
 const RAISE: SkinOrigin = SkinOrigin::Script { raise_event: true };
-
-/// kanade に届いた便り（待ちの依頼は印、それ以外は `None`）。
-fn sent(rx: &Receiver<KanadeMsg>) -> Vec<Option<Option<GapRaise>>> {
-    rx.try_iter()
-        .map(|m| match m {
-            KanadeMsg::AwaitTalkGap { raise, .. } => Some(raise),
-            _ => None,
-        })
-        .collect()
-}
-
-pub(super) fn absolute(path: &Path) -> String {
-    std::path::absolute(path)
-        .expect("絶対パスにする")
-        .display()
-        .to_string()
-}
 
 /// 印のイベント（`OnShellChanging`・Ref0＝切替先の名前・Ref1＝今のシェルの名前・Ref2＝絶対パス）。
 fn changing(to_name: &str, current_name: &str, to_dir: &Path) -> GapRaise {
@@ -174,32 +50,6 @@ fn changing(to_name: &str, current_name: &str, to_dir: &Path) -> GapRaise {
         ],
         method: ShioriMethod::Get,
     }
-}
-
-/// 進行中の印を直に据える（受信端は空の線）。
-fn plant_marker(world: &mut World) {
-    world.put_first_seat_map(SkinSwitchInFlight {
-        kind: SkinKind::Shell,
-        target: SkinCandidate {
-            dir: PathBuf::from("planted"),
-            folder: "planted".to_owned(),
-            name: None,
-            hidden: false,
-            shared: false,
-        },
-        stage: SkinSwitchStage::Waiting {
-            gap: Some(reply_channel().1),
-            gap_result: None,
-            build: mpsc::channel().1,
-            built: None,
-        },
-    });
-}
-
-fn marker_folder(world: &World) -> Option<String> {
-    world
-        .first_seat_map::<SkinSwitchInFlight>()
-        .map(|m| m.target.folder.clone())
 }
 
 // ---------------------------------------------------------------- 断り
@@ -216,57 +66,8 @@ fn refuse(rig: &mut Rig, request: SkinRequest, event: &str) -> (SkinVerdict, usi
     )
 }
 
-/// 判定は 進行中 → ゴースト切替中 → 更新中 → 文脈なし → 該当なし の順。断りの全部を立ててから
-/// 1 つずつ外し、各段で名指しの `warn!` が 1 件・kanade への便りが 0 件、最後に受理へ至る。
-#[test]
-fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
-    let mut rig = rig("areka-skin-entry-refusals");
-    plant_marker(&mut rig.world);
-    rig.world
-        .put_first_seat_map(areka_session::session_end::test_support::reservation(
-            SwitchStage::SendOff,
-        ));
-    insert_running_desk_for_test(&mut rig.world);
-    rig.world.take_first_seat_map::<RuntimeWiring>();
-    let unknown = || req(SkinKind::Shell, name("無い"), PLAIN);
-
-    let mut got = Vec::new();
-    got.push(refuse(&mut rig, unknown(), "skin_switch_busy"));
-    rig.world.take_first_seat_map::<SkinSwitchInFlight>();
-    got.push(refuse(&mut rig, unknown(), "skin_switch_ghost_switching"));
-    rig.world.take_first_seat_map::<SwitchInFlight>();
-    got.push(refuse(&mut rig, unknown(), "skin_switch_updating"));
-    crate::update::desk::remove_desk_for_test(&mut rig.world);
-    got.push(refuse(&mut rig, unknown(), "skin_switch_no_context"));
-    rig.world.put_first_seat_map(wiring().1);
-    got.push(refuse(&mut rig, unknown(), "skin_switch_unknown"));
-    let marker_before_accept = marker_folder(&rig.world);
-    let accepted = request_skin_switch(
-        &mut rig.world,
-        GhostSeatId::FIRST,
-        req(SkinKind::Shell, name("夏服"), PLAIN),
-    );
-
-    assert_eq!(
-        (got, marker_before_accept, accepted, sent(&rig.kanade).len()),
-        (
-            vec![
-                (SkinVerdict::Busy, 1, 1, 0),
-                (SkinVerdict::GhostSwitching, 1, 1, 0),
-                (SkinVerdict::Updating, 1, 1, 0),
-                (SkinVerdict::NoContext, 1, 1, 0),
-                (SkinVerdict::NotFound, 1, 1, 0),
-            ],
-            None,
-            SkinVerdict::Accepted,
-            1,
-        ),
-        "(断りの各段の (判定, 名指しの warn!, warn! の総数, 便り), 受理の前の印, 最後の判定, 受理の便り)"
-    );
-}
-
 /// 文脈なし: 置き場のゴースト・起動の文脈（根）・kanade の送出端・seriko の送り手のどれが欠けても
-/// `warn!` 1 件で断り、kanade へは何も送らず印も置かない（結線の欠けは上の順の判定が見る）。
+/// `warn!` 1 件で断り、kanade へは何も送らず印も置かない（結線の欠けは本体の順の判定（`shell_balloon_switch_desk_tests.rs`）が見る）。
 #[test]
 fn missing_context_refuses_with_one_warning() {
     let cases: [(&str, fn(&mut Rig)); 4] = [
@@ -495,7 +296,7 @@ fn exit_cleanup_drops_the_marker_with_one_info() {
     );
     let had = marker_folder(&rig.world);
     let ((), events) = capture(|| {
-        areka_session::exit_wait::begin_close(&mut rig.world);
+        crate::exit_wait::begin_close(&mut rig.world);
     });
     let dropped: Vec<_> = events_named(&events, "skin_switch_dropped")
         .into_iter()
