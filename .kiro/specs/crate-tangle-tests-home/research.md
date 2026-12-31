@@ -737,7 +737,7 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | `wintf/src/ecs/window/zorder_pair_deferred_vocabulary_tests.rs:18`・`:104` | `spawn_zorder_pair_deferred_tests.rs`（配置と本体の 2 つ） | areka-placement の物は同じ名前。もう 1 つは areka-runtime の `zorder_cue_pair_deferred_tests.rs` | 11.2 |
 | `areka-seriko/src/looper_film_count_tests.rs:5`〜`6` | `areka` の `spine_seriko_loop_tests.rs` | `areka-session` の同じ名前 | 11.2 |
 | `runtime_tests/` の `spine_conformance_lap_tests.rs:726`・`spine_conformance_script.rs:43`・`:192`・`spine_conformance_support.rs:325`・`spine_conformance_support_tests.rs:485` | `spine.rs`（本体の足場） | `spine_harness_test_support.rs` | 6.3 |
-| `runtime_tests/strict_judges_tests.rs:34` | 同上 | 引く先に合わせる。`pump_until_idle` の定義は areka-runtime の `spine.rs` | 7.6 |
+| `runtime_tests/strict_judges_tests.rs:34` | 同上 | 引く先に合わせる。`pump_until_idle` の定義は areka-runtime の `spine.rs` | 6.1 |
 | `runtime_tests/frame_stay_on_top_lifecycle_tests.rs:8` | `frame/switch_stay_on_top_tests.rs` | areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs` | 8.2 |
 
 11.2 では、4 つの木の名前のほかに、14 章の「前のファイル」の名前だけでも検索する。ほかのクレートに在る同じ名前のファイルを指すものは直さない。名前が変わらないファイルを指すものは、クレートかフォルダを書き添えてあるときだけ直す。

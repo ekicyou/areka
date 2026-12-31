@@ -30,11 +30,10 @@ mod doc_tables {
     use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 
     use crate::mcp::check_script_judge::diagnose;
-    use areka_session::log_history::{FieldText, Kind, TARGET_ERROR, draft};
-    // この中の汲み尽くしは背骨の足場（`spine.rs`）のものを使う。
-    use crate::runtime_tests::spine::pump_until_idle;
     use areka_runtime::shell_box_assets::ShellBoxAssets;
+    use areka_runtime::spine::pump_until_idle;
     use areka_runtime::strict_judges::ArekaStrictJudges;
+    use areka_session::log_history::{FieldText, Kind, TARGET_ERROR, draft};
 
     const DOC: &str = include_str!("../../../../doc/ssp-mcp/areka-tools.md");
     const GHOST: &str = "窓際のぱすたさん";

@@ -11,8 +11,9 @@ mod balloon_visibility;
 mod consumer_ledger;
 mod frame;
 mod shell_carry;
-// 本体の `ghost_session_{reload,restart}_tests` も背骨の足場（`SpineHarness`）を使う。
-pub(crate) mod spine;
+// 背骨の足場（`SpineHarness`）を使う子の宣言。
+#[path = "spine_children.rs"]
+mod spine;
 mod strict_judges;
 
 // タグ入口の結線と shell 設定の起動時結線のうち、areka-session と本体の側の字面（`runtime_boot.rs`・`main.rs`）を押さえる 2 本。

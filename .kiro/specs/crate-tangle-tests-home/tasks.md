@@ -109,7 +109,7 @@
   - _Requirements: 1.2, 1.5, 2.5, 2.6, 2.7, 3.6_
 
 - [ ] 6. 背骨の足場と、その上のテストを areka-session へ移す
-- [ ] 6.1 足場 `SpineHarness` を areka-session の `test-support` へ移す
+- [x] 6.1 足場 `SpineHarness` を areka-session の `test-support` へ移す
   - 検体の取得・フォルダの道・記録の捕捉をトレイト `SpineKit` で受け取る形にする。World・登録する系・席・欄の落ちる順は変えない
   - 足場の小さな関数の支えも移し、足場を受け取るものにだけ型の引数を付ける
   - areka-session の `test-support` に、足場が直接使う 4 つ（`areka-emo-compose`・`areka-emo-text`・`areka-placement/test-support`・`dola/test-support`）を足す。`sample-ghost-kit` と `log-capture-kit` は `[dependencies]` に置かない
@@ -297,3 +297,5 @@
 - 5.3: 両側に残す薄い関数は「捕まえて支えを呼ぶ」だけにする。記録の絞り込みや判定が入っていたら、写しになる前に `log-capture-kit` の読み手（`warn_or_worse` など）へ替える。
 - 5.3: 11.2 の台帳は、`frame_scale_notice_integration_tests.rs` を名指す 5 か所（`property.toml`・`shiori.toml`）に areka-runtime の側のファイルも足す（場面 ⑴⑵⑶⑹ が移った）。
 - 5.3: 本体に残した `frame_visibility_integration_tests.rs` の使わない `use` は、子が `use super::*` で受け取る。7.x で一緒に移す。
+- 6.1: 確保を数える `alloc_talk_shiori_tests` の赤は、移す前のコードでも出る。同じ条件で並べて比べると、赤の出た走りは移す前（5.3 のコミット）が 24 回中 4 回、移した後が 24 回中 8 回だった。差の値（±164・±768・−1,092 など）と赤になるテストは両方で重なる。頻度の差は、この回数では有るとも無いとも言えない。原因は `alloc-talk-cage-flakes` の持ち場。8 本の組を 6 本ずつ並べて走らせると、約 5 分に 1〜3 回再現する（申し送り）。
+- 6.1: 8.1 まで、`runtime_tests/spine_children.rs` が確保を数える 3 組の仮の親を務める。その `use` の並びが、`spine_tests/mod.rs` の出発点になる。

@@ -167,6 +167,14 @@ pub mod ghost_seats_pair_readme_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_switch_test_support;
 
+/// 背骨の足場 `SpineHarness`（台本の SHIORI・実 GPU の World・実 sink の結線）。
+#[cfg(any(test, feature = "test-support"))]
+pub mod spine_harness_test_support;
+
+/// 背骨の足場の観測の補助。
+#[cfg(any(test, feature = "test-support"))]
+pub mod spine_harness_helpers_test_support;
+
 #[cfg(test)]
 mod boot_switch_notices_tests;
 #[cfg(test)]

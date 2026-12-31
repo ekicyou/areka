@@ -23,7 +23,7 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::{FrameFinalize, Input, Update};
 
 use crate::menu::{Frame, MenuWiring};
-use crate::runtime_tests::spine::SpineHarness;
+use crate::sample_test_support::SpineHarness;
 use crate::sample_test_support::switch_rig;
 use areka_input::user_break::UserBreakWiring;
 use areka_interface::exit::{ExitOrigin, FirstExit};
