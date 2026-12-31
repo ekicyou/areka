@@ -10,6 +10,8 @@ mod host_test;
 mod lifecycle_test;
 #[path = "puppet/manifest_test.rs"]
 mod manifest_test;
+#[path = "puppet/model_count_test.rs"]
+mod model_count_test;
 #[path = "puppet/param_test.rs"]
 mod param_test;
 #[path = "puppet/part_test.rs"]
