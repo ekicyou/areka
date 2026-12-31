@@ -11,6 +11,7 @@
 //! 配下の module は役割ごとに分かれる: [`layout`]（並びの表）・[`icons`]（固定の項目と見出しの図形）・[`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
 //! [`clipboard`]（クリップボードへの書き込み）・
+//! [`link_menu`]（リンクの右クリックで開くコピーのメニュー）・
 //! [`ghost_frame`]（「ゴースト」枠の供給関数）・
 //! [`call_ghost_frame`]（「他のゴーストを呼ぶ」枠の供給関数）・
 //! [`ghost_swap_frame`]（「交代モード」枠の供給関数）・
@@ -37,6 +38,7 @@ mod icons;
 pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 mod layout;
+mod link_menu;
 pub(crate) mod os_notification_frame;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
