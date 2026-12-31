@@ -136,7 +136,7 @@
   - _Dispatch: standard — 新しい道具を設計の契約から組む_
   - _Requirements: 14.10, 14.12_
 
-- [ ] 5. shim の全部と生の束縛を作る
+- [x] 5. shim の全部と生の束縛を作る
 - [x] 5.1 束縛を作り直す道具と生の束縛、ヘッダーの指紋の照合を作る
   - 束縛を作り直す机に `bindgen-cli` 0.73.2 と libclang を入れる。道具は版を確かめ、無ければ入れ方の 1 行を出して失敗する
   - `tools/nicxlive-bindings.ps1` が、shim のヘッダーから生の束縛（`src/raw.rs`）を、設計の RawBindings の指定（的を `x86_64-pc-windows-msvc` に固定した C11 の読み）で作る。先頭にヘッダーの指紋（FNV-1a 64 ビット）の定数を書き、1,000 行を超えたら失敗する。`-Check` は作り直して今の束縛と比べる
@@ -199,7 +199,7 @@
   - _Dispatch: standard, effort high — 上流の命令を shim の構造体へ写し、Renderer ごとに大域の値を入れ直す_
   - _Requirements: 5.3, 5.12, 5.13, 10.1, 10.7_
 
-- [ ] 5.7 CI に取り寄せと束縛の検査を足し、`nicxlive-sys` のテストを 4 つの的で通す
+- [x] 5.7 CI に取り寄せと束縛の検査を足し、`nicxlive-sys` のテストを 4 つの的で通す
   - テストを実行する 5 つのジョブ（x64 と i686 の 2 つの CRT・Linux）の先頭に、モデルの取り寄せの段を足す。全体テストと同じコマンドを使い、取り寄せた物は `actions/cache`（鍵は一覧の SHA-256）で持つ
   - Linux のジョブに、束縛の検査（`tools/nicxlive-bindings.ps1 -Check`）の段を足す。ジョブの中で、道具が固定した版の `bindgen-cli` と libclang を入れる
   - Windows の PC で、x64 と i686 の `cargo test -p nicxlive-sys`（`layout_test`・`source_list_test`・`smoke_test`）を緑にする。実の MSVC でも構造体の配置が同じ（M4）ことが、ここで確かまる
@@ -558,3 +558,6 @@
   - 5.7 の Linux で 1 画素ずれうる値: Tick の前の描き先の入れ直しのテストの、合成の描き先の大きさ 133x107。赤になったら大きさは固めず、古いテクスチャ 2 枚が自分のホストへ返ることと、もう片方のホストに何も届かないことを残す。
   - 常設のテストで固定できていない所（コードは上流と欄ごとに見比べて正しい）: 取り出しの途中の例外の後始末・ノードが NULL の命令・`texture_count` と `auto_scaled` の取り違え・頂点と UV と deform の位置と間隔どうしの取り違え・マスクの `origin` の 2 成分。手元のモデルでは値が同じか、起こせない。
   - `smoke_test` は、テクスチャ 3 枚を小さな画像に替えたモデルを使う（1 回の読み込みが約 0.5 秒から 0.03 秒）。本物のモデルは 2 つのテストだけが読む。
+- **5.7 CI の取り寄せと束縛の検査**: 先頭 `d3c403bae` で 7 つのジョブが 1 回目で緑（https://github.com/ekicyou/areka/actions/runs/52884375452 ）、`pr-check` も緑。Linux の `smoke_test` は 32 件すべて緑で、5.6 で心配した描き先の大きさ 133x107 もずれなかった。`raw.rs` は Linux の libclang 18 と rustfmt 1.99.0 でも同じ 491 行になった。
+  - その前の回（`195d44058`）は Linux だけが赤だった。取り寄せの道具の自己検査が使う `file:///` の URL が、Linux で空になっていた。取り寄せの本体の誤りではない。
+  - モデルと `bindgen-cli` の控えは PR ごとに分かれるので、新しい PR の初回は取り寄せと `bindgen-cli` のビルドが走る。Linux のジョブは控えが無い回で 5 分 15 秒だった。
