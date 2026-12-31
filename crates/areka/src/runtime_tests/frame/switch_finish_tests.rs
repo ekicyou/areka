@@ -947,7 +947,7 @@ fn balloon_split_carries_each_scope_props_into_the_finish() {
     let areka_runtime::switch_assets::SwapBuilt::Balloon {
         mut assets,
         natives,
-    } = super::tests::balloon_built()
+    } = super::test_support::balloon_built()
     else {
         unreachable!("balloon_built はバルーンの資産")
     };

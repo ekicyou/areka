@@ -26,7 +26,7 @@ use areka_session::ghost_switch_test_support::boot_context;
 use bevy_ecs::world::World;
 
 use super::run_switch_phase;
-use super::tests::{balloon_built, shell_built};
+use super::test_support::{balloon_built, shell_built};
 
 struct Seat {
     id: GhostSeatId,

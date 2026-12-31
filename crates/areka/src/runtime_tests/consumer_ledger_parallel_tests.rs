@@ -16,10 +16,9 @@ use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_parsers::package::{BindGroupDefaults, BindGroupName, ScopeBinds};
-use areka_parsers::sakura::parse;
 use areka_sakura::contract::SCOPE_TAG_CARRIER;
 use areka_sakura::parallel::APPLIED_COMMANDS;
-use areka_sakura::{ParallelStart, Playback, SystemVarSnapshot, compile, compile_parallel};
+use areka_sakura::{ParallelStart, Playback};
 use areka_seriko::{
     BindResolver, DefaultBinds, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
@@ -29,27 +28,11 @@ use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 
 use super::super::talk_clock::TalkClock;
-use super::test_support::samples;
+use super::test_support::{cues_of, row_covers, samples, tag};
 use super::{CommandConsumer, ConsumerLedger};
 use areka_runtime::CueSinkSources;
 use areka_runtime::move_cue::PositionCue;
 use areka_runtime::scope_cue::ScopeNamingTx;
-
-/// 名前と引数の列を台本の字にする（`\!` でない綴りの運び手は、名前がそのままタグの綴り）。
-fn tag(name: &str, args: &[&str]) -> String {
-    let args = args.join(",");
-    match (name.starts_with('\\'), args.is_empty()) {
-        (true, true) => name.to_owned(),
-        (true, false) => format!("{name}[{args}]"),
-        (false, true) => format!(r"\![{name}]"),
-        (false, false) => format!(r"\![{name},{args}]"),
-    }
-}
-
-/// 表の行 `row` が、名前 `name`・引数 `args` のタグに当たるか。
-fn row_covers(row: &[&str], name: &str, args: &[&str]) -> bool {
-    row[0] == name && args.starts_with(&row[1..])
-}
 
 /// 着せ替え「腕,伸び」を持つシェルの名前表（`bind` の見本が効く形）。
 fn arm_resolver() -> BindResolver {
@@ -168,23 +151,6 @@ fn reached(tag: &str) -> Vec<CommandConsumer> {
     hits.into_iter()
         .flat_map(|(consumer, count)| std::iter::repeat_n(consumer, count))
         .collect()
-}
-
-/// パラレルの 1 本に書いたタグの合図の数。区間に書いても同じ合図になることも確かめる。
-fn cues_of(tag: &str) -> usize {
-    let alone = compile_parallel(&parse(&format!(r"\![parallel]{tag}")));
-    let section = compile(
-        &parse(&format!(r"\![parallel,1]{tag}\![parallel,0]")),
-        &SystemVarSnapshot::default(),
-    )
-    .sections;
-    let expected: Vec<_> = (!alone.is_empty()).then_some(&alone).into_iter().collect();
-    assert_eq!(
-        format!("{section:?}"),
-        format!("{expected:?}"),
-        "{tag}: 区間に書いた形"
-    );
-    alone.cues().len()
 }
 
 /// ⑴ 台帳に担当の在る行の見本は、その担当の受け口だけに 1 件届く。受け手を足した人が流れの列へ

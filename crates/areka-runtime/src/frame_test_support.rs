@@ -36,12 +36,12 @@ use super::*;
 /// throwaway な `EmoWorld`（空 shell から build・`plan_attachments` は emo_world を読まない）。
 ///
 /// `EmoWorld::build` は空 `Shell` に対し entity ゼロの空 World を返す寛容契約（COM/GPU 不要）。
-fn empty_world() -> EmoWorld {
+pub(super) fn empty_world() -> EmoWorld {
     EmoWorld::build(&areka_parsers::shell::parse(""))
 }
 
 /// 空アトラス（headless 構築・`plan_attachments` は atlas を読まない）。
-fn empty_atlas() -> AtlasTable {
+pub(super) fn empty_atlas() -> AtlasTable {
     AtlasTable::new(Vec::new(), Vec::new(), Vec::new())
 }
 

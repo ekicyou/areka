@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use areka_ghost::sink::BootCueSink;
 use areka_mcp::tools::{ToolCall, ToolRequest, outcome, sakurascript};
@@ -18,16 +17,16 @@ use areka_runtime::consumer_ledger::ConsumerLedger;
 use areka_runtime::consumer_ledger::test_support::{carrier_cue, ledger_keys, samples};
 use areka_runtime::impact_table::{IMPACT_ROWS, Impact, Second, TagForm, impact_of_command};
 use areka_runtime::script_impact::IMPACT_TARGET;
+use areka_runtime::script_impact::test_support::replay;
 use areka_runtime::spine::RecordedCall;
 use areka_runtime::strict_judges::ArekaStrictJudges;
-use areka_sakura::strict::{MSG_UNKNOWN_COMMAND, RECORD_TARGET, StrictHooks};
-use areka_sakura::{SakuraMsg, SystemVarSnapshot, talk_handler};
+use areka_sakura::strict::{MSG_UNKNOWN_COMMAND, RECORD_TARGET};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::readme::ReadmeRequest;
 use areka_session::readme::readme_cue::ReadmeCueSink;
 use areka_sylphya::store::{MemBackend, StoreBackend};
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
-use areka_talk::{ScriptOrigin, StartTalk, TalkId, TalkMeta, TalkRunner, TalkSender};
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta, TalkRunner, TalkSender};
 use dola::cue::{CueCommand, CueSink, TalkCue};
 use log_capture_kit::{CapturedEvent, assert_ignored_warning, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -70,25 +69,7 @@ impl Recorder {
 
 /// 台本を呼んだスレッドの上で最後まで再生し、残った警告と誤りの記録を順に返す。
 fn play(script: &str, strict: bool, sinks: Vec<Box<dyn CueSink + Send>>) -> Vec<CapturedEvent> {
-    let ((), events) = capture(|| {
-        let (tx, _rx) = mpsc::channel::<DispatcherMsg>();
-        let hooks = StrictHooks {
-            ghost: "A".into(),
-            judges: Arc::new(ArekaStrictJudges::canonical()),
-        };
-        let mut handle = talk_handler(sinks, SystemVarSnapshot::default(), tx, Some(hooks));
-        let mut flow = handle(SakuraMsg::Start(StartTalk {
-            strict,
-            ..StartTalk::new(TalkId(1), script)
-        }));
-        for second in 0..60 {
-            if flow.is_break() {
-                return;
-            }
-            flow = handle(SakuraMsg::Tick(dola::time::testing::at_ms(second * 1_000)));
-        }
-        panic!("再生が終わらない: {script}");
-    });
+    let ((), events) = capture(|| replay(script, strict, sinks));
     events
         .into_iter()
         .filter(|ev| ev.level <= tracing::Level::WARN)

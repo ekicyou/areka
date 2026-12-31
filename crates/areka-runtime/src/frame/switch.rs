@@ -986,3 +986,7 @@ type Targets = Vec<(
     areka_emo_atlas::AtlasTable,
     u16,
 )>;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "switch_test_support.rs"]
+pub mod test_support;

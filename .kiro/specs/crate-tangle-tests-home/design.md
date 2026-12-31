@@ -133,7 +133,7 @@ crates/areka-runtime/src/
 ├── crate_source_test_support.rs            # crate_source!（areka-session から）
 ├── frame_gpu_cage_test_support.rs          # gpu_frame_world・boot_wiring・advance_frame・reveal_text
 ├── frame_scale_notice_cage_test_support.rs # 倍率の知らせの Cage
-├── frame/switch_test_support.rs            # shell_built・balloon_built・empty_atlas・empty_world・FRAME_AT
+├── frame/switch_test_support.rs            # shell_built・balloon_built・FRAME_AT
 ├── consumer_ledger_test_support.rs         # 今あるファイルへ cues_of・row_covers・tag を足す
 └── script_impact_test_support.rs           # 台本の再生 replay
 crates/areka-session/src/
@@ -401,7 +401,7 @@ pub(crate) type SpineHarness = areka_session::spine_harness_test_support::SpineH
 | `crate_source!` と、その 2 本のテスト | runtime・session・本体 | areka-runtime の `crate_source_test_support.rs` | — |
 | `gpu_frame_world`・`boot_wiring`・`advance_frame`・`reveal_text` | runtime・session | areka-runtime の `frame_gpu_cage_test_support.rs` | ゴーストとバルーンの道 |
 | 倍率の知らせの `Cage` | runtime・session | areka-runtime の `frame_scale_notice_cage_test_support.rs` | — |
-| `shell_built`・`balloon_built`・`empty_atlas`・`empty_world`・`FRAME_AT` | runtime・session | areka-runtime の `frame/switch_test_support.rs` | — |
+| `shell_built`・`balloon_built`・`FRAME_AT` | runtime・session | areka-runtime の `frame/switch_test_support.rs`。中で使う `empty_atlas`・`empty_world` は `frame_test_support.rs` に在る同じ中身を引く | — |
 | `cues_of`・`row_covers`・`tag` | runtime・session | areka-runtime の `consumer_ledger_test_support.rs` | — |
 | 台本の再生（`script_impact` の `play` の中身） | runtime・本体 | areka-runtime の `script_impact_test_support.rs` の `replay` | 記録の捕捉は呼ぶ側が包む |
 | `MinimalGhost` | session | areka-session の `#[cfg(test)]` | — |

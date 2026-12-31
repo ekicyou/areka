@@ -16,22 +16,19 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
 
 use areka_actor::{ActorHandle, ReplySender, reply_channel};
-use areka_emo_atlas::AtlasTable;
-use areka_emo_compose::{BindSet, EmoWorld};
+use areka_emo_compose::BindSet;
 use areka_kanade::{GapLeft, KanadeMsg, MarkedEnd, RaiseOutcome, TalkGap};
 use areka_seriko::{
-    AnimationTable, BindResolver, DisplayCommand, MockSurfaceOutput, RebaseKind, SerikoLoopConfig,
-    SurfaceResolver, spawn_seriko,
+    BindResolver, DisplayCommand, MockSurfaceOutput, RebaseKind, SerikoLoopConfig, SurfaceResolver,
+    spawn_seriko,
 };
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture, count, events_named};
 use tracing::Level;
 
 use super::run_switch_phase;
+use super::test_support::{FRAME_AT, balloon_built, shell_built};
 use areka_interface::switch_in_flight::SwitchStage;
-use areka_placement::reseed::BalloonPlacementInputs;
-use areka_placement::source::{DescriptSource, GhostTitles};
-use areka_runtime::assets::{BalloonAssets, BalloonScopeAssets, ScopeAssets, ShellAssets};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::test_support::{headless_wiring_with, zero_clock};
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
@@ -42,9 +39,6 @@ use areka_session::ghost_session::GhostSession;
 // ---------------------------------------------------------------- 土台
 
 type BuildResult = Result<SwapBuilt, SwitchBuildError>;
-
-/// 土台の World のフレームの時刻。
-const FRAME_AT: dola::TimePoint = dola::time::testing::at_ms(1_000);
 
 struct Rig {
     world: World,
@@ -130,78 +124,6 @@ fn reply(rig: &mut Rig, gap: TalkGap) {
 
 fn deliver(rig: &mut Rig, built: BuildResult) {
     rig.build.as_ref().unwrap().send(built).unwrap();
-}
-
-fn empty_world() -> EmoWorld {
-    EmoWorld::build(&areka_parsers::shell::parse(""))
-}
-
-fn empty_atlas() -> AtlasTable {
-    AtlasTable::new(Vec::new(), Vec::new(), Vec::new())
-}
-
-/// scope 0・1 の新しいシェルの資産（作者の DPI は 120）。
-///
-/// 本体の切り替えのテスト 4 本も同じ資産を使うので、純関数を確かめるテストの土台でもここに置く。
-pub(super) fn shell_built() -> SwapBuilt {
-    SwapBuilt::Shell {
-        natives: Default::default(),
-        assets: ShellAssets {
-            shells: [0, 1]
-                .map(|scope| ScopeAssets {
-                    scope,
-                    emo_world: empty_world(),
-                    atlas: empty_atlas(),
-                    initial_surface_id: 0,
-                })
-                .into(),
-            resolver: SurfaceResolver::new(BTreeMap::new()),
-            static_binds: areka_seriko::DefaultBinds::uniform(BindSet::default()),
-            bind_resolver: BindResolver::empty(),
-            loop_table: AnimationTable::empty(),
-            author_dpi: 120,
-            bake_failures: Vec::new(),
-            boxes: areka_runtime::shell_box_assets::ShellBoxAssets::default(),
-            cursors: areka_runtime::shell_cursor_assets::ShellCursorAssets::default(),
-            tooltips: Default::default(),
-            naming_defaults: Default::default(),
-            shell_source: None,
-        },
-        source: DescriptSource {
-            ghost_kv: BTreeMap::new(),
-            shell_kv: BTreeMap::new(),
-            shell_dir: PathBuf::from("shell/B"),
-            titles: GhostTitles::from_scope_titles([(0, "s".to_string())]),
-        },
-        balloon: BalloonPlacementInputs {
-            author_dpi: 96,
-            windowpositions: BTreeMap::new(),
-        },
-        restored: Vec::new(),
-        declared: [0, 1].into(),
-    }
-}
-
-/// scope 0・1 の新しいバルーンの資産（作者の DPI は 144）。
-pub(super) fn balloon_built() -> SwapBuilt {
-    SwapBuilt::Balloon {
-        natives: Default::default(),
-        assets: BalloonAssets {
-            balloons: [0, 1]
-                .map(|scope| BalloonScopeAssets {
-                    scope,
-                    emo_world: empty_world(),
-                    atlas: empty_atlas(),
-                    definitions: areka_runtime::assets::empty_definitions(scope),
-                    background_color: (255, 255, 255),
-                    name: String::new(),
-                    props: Default::default(),
-                })
-                .into(),
-            loop_tables: [0, 1].map(|s| (s, AnimationTable::empty())).into(),
-            author_dpi: 144,
-        },
-    }
 }
 
 fn build_failure() -> BuildResult {

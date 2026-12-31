@@ -371,6 +371,14 @@ pub mod balloon_runtime_test_support;
 #[path = "frame_shared_test_support.rs"]
 pub mod shared_test_support;
 
+#[cfg(any(test, feature = "test-support"))]
+#[path = "frame_gpu_cage_test_support.rs"]
+pub mod gpu_cage_test_support;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "frame_scale_notice_cage_test_support.rs"]
+pub mod scale_notice_cage_test_support;
+
 #[cfg(test)]
 #[path = "frame_transition_test_support.rs"]
 pub mod transition_test_support;

@@ -15,12 +15,9 @@
 // 反復回数のみによる有界化は 1 つも用いない。
 // =============================================================================
 
-use areka_placement::seat::SeatMapForTest as _;
-use areka_runtime::balloon_hover::BalloonHover;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
-use areka_emo_text::state::TextLayerConfig;
 use dola::cue::{CueCommand, TalkCue};
 use wintf::ecs::Visual;
 use wintf::ecs::layout::Arrangement;
@@ -31,66 +28,20 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use log_capture_kit::{CapturedEvent, ExpectField, capture, events_containing};
 use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
 
-use super::test_support::{
-    dpi_world, dress_dpi_windows, gpu_on, size_of, spawn_resnap_windows, zero_clock,
-};
+use super::gpu_cage_test_support::{self, advance_frame, gpu_frame_world, reveal_text};
+use super::test_support::{dress_dpi_windows, size_of, spawn_resnap_windows};
 use super::*;
 
 // ---------------------------------------------------------------------------
 // 檻の組み立て
 // ---------------------------------------------------------------------------
 
-/// 相順の檻の World（2 スコープ窓＋偽 `WindowHandle`＋全窓 DPI 96＋実 GPU 資源）。
-///
-/// attach 相のゲートは `GhostWindows`＋`GraphicsCore`＋`WucGraphicsResource::is_valid()` の
-/// 連言ゆえ、本番の相順を駆動するにはこの 3 点が要る。本番 UI スレッドと同じ MTA で COM を
-/// 初期化する（記憶: areka WUC は MTA スレッドで動く）。実 GPU（`GraphicsCore::new()` は D3D の HARDWARE・WARP には落ちない）。
-///
-/// 滞在の記録（`BalloonHover`）も置く。無いと「抑止なし」へ倒れる誤りのログが観測窓へ混ざる。
-///
-/// 先頭は GPU の装置の許可（`GpuPermit`）。組の束縛は後のものから捨てられるので、先頭に置くと装置より後に返る。
-fn gpu_frame_world() -> (
-    areka_runtime::spine::GpuPermit,
-    World,
-    areka_placement::spawn::GhostWindows,
-) {
-    let (mut world, gw) = dpi_world();
-    let gpu = gpu_on(&mut world);
-    world.put_first_seat_map(BalloonHover::default());
-    (gpu, world, gw)
-}
-
-/// 実 emo2 資産で結線資源を組む（本番の `PreparedRuntime::finish` と同じ構築点）。
+/// 実 emo2 資産で結線資源を組む。
 fn boot_wiring(
     rx: areka_actor::RetainedReceiver<PresentCommand>,
     lifecycle_rx: Receiver<TalkLifecycleSignal>,
 ) -> RuntimeWiring {
-    let assets = build_boot_assets(&emo2_root(), &emo2_balloon_root(), &[0, 1], 96, 96)
-        .expect("emo2 fixture の BootAssets 組立は成功する");
-    RuntimeWiring::new(
-        EmoPresenter::new(),
-        rx,
-        mpsc::channel::<PositionCue>().1,
-        lifecycle_rx,
-        mpsc::channel::<areka_runtime::zorder_cue::ZOrderDirective>().1,
-        Rc::new(RefCell::new(TextLayerRuntime::new(
-            TextLayerConfig::default(),
-        ))),
-        zero_clock(),
-        assets,
-    )
-}
-
-/// 本番の相順を 1 フレーム分回す（`frame_system` の donor 手順をそのまま通す）。
-///
-/// 相を個別に呼ばないのが要点である——相順の性質を見たい檻が相を自分で並べたら、檻は自分の
-/// 並べ方を検査するだけになる。
-fn advance_frame(world: &mut World, wiring: RuntimeWiring) -> RuntimeWiring {
-    world.put_first_seat_map(wiring);
-    frame_system(world);
-    world
-        .take_first_seat_map::<RuntimeWiring>()
-        .expect("frame_system は取り出した結線資源を必ず戻す")
+    gpu_cage_test_support::boot_wiring(&emo2_root(), &emo2_balloon_root(), rx, lifecycle_rx)
 }
 
 /// 本制御が発行していない可視性変化として記録された行だけを取り出す。
@@ -99,17 +50,6 @@ fn explicit_lines(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
         .into_iter()
         .filter(|e| e.field("trigger") == Some("\"explicit\""))
         .collect()
-}
-
-/// 当該 scope へ可視グリフを流し込む（`at=0ms` 起点・注入時刻が進むほど文字がリビールされる）。
-fn reveal_text(wiring: &RuntimeWiring, scope: u32, text: &str) {
-    wiring.runtime().borrow_mut().apply_cue(&TalkCue::scheduled(
-        dola::TimePoint::ZERO,
-        dola::TimeSpan::ZERO,
-        ActorKey::from(scope.to_string()),
-        CueCommand::Text(text.into()),
-        dola::TimeSpan::from_millis(text.chars().count() as u32 * 250),
-    ));
 }
 
 /// 窓 entity の `DPI` を現在値と必ず異なる実機水準（96／192）へ差し替え、その新 DPI を返す。

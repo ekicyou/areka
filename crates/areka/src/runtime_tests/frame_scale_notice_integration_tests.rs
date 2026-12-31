@@ -17,101 +17,25 @@
 // 送り先は ⑴〜⑶ と ⑹ が継ぎ目（`ScaleEventSeam`）、⑷ が置き場のゴーストの本物の kanade、⑸ は送り先なし。
 // =============================================================================
 
-use areka_emo_compose::{BindSet, PatternState};
+use areka_emo_compose::BindSet;
 use areka_interface::swap_board::SwapBoard;
 use areka_kanade::{KanadeConfig, KanadeMsg};
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use log_capture_kit::events_named;
 
-use areka_runtime::scope_scale::scaling_text;
-use areka_runtime::target_map::{TargetWindow, shell_target};
+use areka_runtime::target_map::shell_target;
 
-use super::super::scale_notice::ScaleEventSeam;
+use super::super::scale_notice_cage_test_support::Cage;
 use super::*;
 
-/// 檻: GPU の World・runtime の結線・表示の指令の送出端。
-struct Cage {
-    world: World,
-    wiring: Option<RuntimeWiring>,
-    present_tx: areka_actor::RetainedSender<PresentCommand>,
-    _lifecycle_tx: mpsc::Sender<TalkLifecycleSignal>,
-    gw: areka_placement::spawn::GhostWindows,
-    /// GPU の装置の許可。欄は宣言の順に落ちるので、最後に置いて装置の世界より後に返す。
-    _gpu: areka_runtime::spine::GpuPermit,
+/// 検体の置き場を渡して檻を作る口。
+trait Emo2Cage {
+    fn new(dpi: u16) -> Self;
 }
 
-impl Cage {
-    /// 全窓の DPI を `dpi` にした檻（まだ 1 フレームも回さない）。
+impl Emo2Cage for Cage {
     fn new(dpi: u16) -> Self {
-        let (gpu, mut world, gw) = gpu_frame_world();
-        for scope in gw.scopes().collect::<Vec<_>>() {
-            for e in [
-                gw.char_window(scope).expect("char 窓がある"),
-                gw.balloon_window(scope).expect("balloon 窓がある"),
-            ] {
-                world.entity_mut(e).insert(DPI::from_dpi(dpi, dpi));
-            }
-        }
-        let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
-        let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
-        let wiring = boot_wiring(present_rx, lifecycle_rx);
-        Self {
-            world,
-            wiring: Some(wiring),
-            present_tx,
-            _lifecycle_tx: lifecycle_tx,
-            gw,
-            _gpu: gpu,
-        }
-    }
-
-    /// 継ぎ目を入れ、その受信端を返す。
-    fn seam(&mut self) -> mpsc::Receiver<KanadeMsg> {
-        let (tx, rx) = mpsc::channel();
-        self.world.insert_resource(ScaleEventSeam(tx));
-        rx
-    }
-
-    /// 本番の相順を 1 フレーム回す。
-    fn frame(&mut self) {
-        let wiring = self.wiring.take().expect("結線は檻が持つ");
-        self.wiring = Some(advance_frame(&mut self.world, wiring));
-    }
-
-    /// scope 0 のシェルへ面 0 の表示を送る（次のフレームの drain が適用する）。
-    fn show_shell(&self) {
-        self.present_tx
-            .send(PresentCommand::ShowSurface {
-                target: shell_target(0),
-                surface_id: 0,
-                binds: BindSet::default(),
-                pattern: PatternState::default(),
-                reply: None,
-            })
-            .expect("受信端は結線資源が保持している");
-    }
-
-    /// scope 0 のシェルの窓の DPI を替える。
-    fn set_shell_dpi(&mut self, dpi: u16) {
-        let window = self.gw.char_window(0).expect("char 窓がある");
-        self.world
-            .entity_mut(window)
-            .insert(DPI::from_dpi(dpi, dpi));
-    }
-
-    /// 表の scope 0 のシェルの `scaling` の文字（行が無ければ `None`）。
-    fn shell_scaling(&self) -> Option<String> {
-        let table = self.wiring.as_ref().expect("結線").scope_scale_table();
-        table
-            .get(0, TargetWindow::Shell)
-            .map(|v| scaling_text(v.ratio, v.tag))
-    }
-
-    /// 装着し、scope 0 のシェルを表示した（倍率が初めて決まった）ところまで回す。
-    fn boot_and_show_shell(&mut self) {
-        self.frame();
-        self.show_shell();
-        self.frame();
+        Self::with_samples(&emo2_root(), &emo2_balloon_root(), dpi)
     }
 }
 

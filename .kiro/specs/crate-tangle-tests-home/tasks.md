@@ -83,7 +83,7 @@
   - _Requirements: 1.2, 1.5, 1.6, 2.4, 2.5, 2.7_
 
 - [ ] 5. areka-runtime と areka-placement のテストを移す
-- [ ] 5.1 相を回す土台の支えを areka-runtime の `test-support` へ移す
+- [x] 5.1 相を回す土台の支えを areka-runtime の `test-support` へ移す
   - 設計の表で行き先が areka-runtime の 5 組（GPU の World の土台・倍率の知らせの土台・切替の部品・台帳の読み・台本の再生）を移す。検体の道は引数で受け取り、記録の捕捉は呼ぶ側が包む
   - 元のテストのファイルには、同じ名前で「捕まえて支えを呼ぶ」だけの関数を残し、テストの本体を変えない
   - `balloon_visibility` の `phase` を外へ開く条件を、テストか `test-support` にそろえる
@@ -291,3 +291,6 @@
 - 2.2: `target\nar-samples\fetched\` の検体が無いと `sample-ghost-kit` の 3 本が赤になる。この作業場にはほかの作業場から写し、検算の値が合うことを確かめた。
 - 2.3: `crates/areka/Cargo.toml` の「配置の支えは連鎖で開く」のコメントは、10 で `areka-placement` を直接付けるときに消す。
 - 4: 11.2 で直すコメント: `areka-placement/src/measure_template_tests.rs:17-20`（後の場所は `areka-runtime/src/assets_measure_template_tests.rs` と `areka/src/main_examples_shell_parse_tests.rs` の 2 つ）・`measure_test_support.rs:1`・`test_support.rs:329`・`structure.md:306`。
+- 5.1: `cargo test -p areka-runtime` の `(lib test)` に「使われない」の警告が 3 つ出る（`FRAME_AT`・`shell_built`・`balloon_built`）。使うテストが 5.3 で移れば消える。5.3 の終わりに 0 を確かめる。機能がまとめて付くワークスペースの 350 では見えないので、以後のタスクも、触ったクレートの `(lib test)` の警告を別に見る。
+- 5.1: 移すときに要る薄い関数: `frame_scale_notice_integration_tests.rs` のトレイト `Emo2Cage`（分けた両側に要る）・`frame_visibility_integration_tests.rs` の `boot_wiring`・`script_impact_tests.rs` の `play`。`frame/switch.rs` は 992 行。
+- 5.1: `consumer_ledger_test_support.rs` のモジュールの説明に、足した `tag`・`row_covers`・`cues_of` が無い（11.2）。
