@@ -8,7 +8,7 @@
 |---|---|
 | SSP | `ssp.exe` 2.9.53。普段使いの SSP の写しを `<m>\template\ssp` に作り、1 本測るごとに `<m>\runs\<場面>\ssp` へ写して使う。普段使いの SSP には書き込まず、SSTP も送らない |
 | 写した物 | `ssp.exe`・`data`（下の 2 つと `profile` を除く）・バルーン `ssp`・記録用のゴースト。`data\SSPH.exe` は、本体更新の展開と時計の書き換えをさせないために写さない。`data\runonce_config.txt` は、自動更新を有効にする初期設定なので写さない |
-| 設定 | `data\profile\app.dat` を測るたびに書く。本体・言語・ゴーストの自動更新と時計合わせは切り、前回のゴーストは記録用のゴーストにする |
+| 設定 | `data\profile\app.dat` を測るたびに書く。本体・言語・ゴーストの自動更新と時計合わせは切り、前回のゴーストは記録用のゴーストにする。行 12 だけは、名前とフォルダを替えた写し `recorder2` も足し、前回 2 体が動いていたことにする |
 | 起動の引数 | `--option bootunlock,standalone --sstp-listen <9911 からの番号> --fmo-name SspMeasure<番号>`。関連付けから開く場合は、これに `--install <書庫>` を足す |
 | 書庫の渡し方 | 起動した後に入れる場面は、写しの SSP の SSTP で記録用のゴーストへ `\![execute,install,path,<書庫のフルパス>]` を渡し、ゴーストの台本として再生させる（2 節の `OnMeasureScript`）。起動の途中に入れる場面は、`ssp.exe` の隣に `initial_install.nar` を置くか、`--install` で渡す |
 | 関連付けの代わり | `.nar` を SSP に関連付けるとレジストリが書き換わるので、関連付けはしない。起動オプション `--install` を付けて `ssp.exe` を起こす |
@@ -41,8 +41,11 @@
 | 8 一部だけ入る `initial_install.nar` | `initial-partial` | `initial-partial` | `initial_install.nar` が消えるか、利用条件の画面が最上位と 1 体目で出るか（出たら受諾する） |
 | 9 比べる物 | `terms-inside`・`all-refused`・`empty-package`・`single-ghost`・`single-refused`・`single-terms` | 書庫と同じ名前の 6 つと、`single-terms` を拒否する `single-terms-decline` | 中身だけに利用条件があるとき、1 つも入らないとき、中身が 0 のとき、単体の書庫のときのイベントと画面 |
 | 10 比べる物 | `none-refused-first`・`none-unknown-first`・`none-two-accepts`・`terms-two-inside` | 書庫と同じ名前の 4 つ | 1 つも入らないときに、どの中身の理由がイベントに載るか。中身の 2 つに利用条件があるとき、画面が何回出るか |
+| 11 `bootghost` のあるパッケージ 2 本 | `bootghost-two-a`・`bootghost-two-b` | `bootghost-two-options`（`--install` に a・b の順で 2 本）・`bootghost-initial-and-option`（a を `initial_install.nar`、b を `--install`） | 起きるのが a の `pk_two_a1` か、b の `pk_two_b1` か。どちらの `bootghost` も使われなければ、最後に入った `pk_two_b2` が起きる |
+| 12 前回の並び | `bootghost-directory` | `restore-two`（書庫なし）・`restore-two-bootghost`（`initial_install.nar`） | 前回 2 体が動いていたことにして起こす。`restore-two` で `recorder` と `recorder2` が 2 体とも起きるかを確かめ、`restore-two-bootghost` で `pk_boot_dir` のほかに前回の 2 体も起きるかを見る |
+| 13 失敗だけ | `fail-` で始まる 10 本 | 書庫と同じ名前の 10 | `accept` の違いが無く、1 つも入らないときに、`OnInstallFailure` が何件届き、どの理由が載るか。同じ種類の失敗 2 つで種類ごとの理由を見てから、扱わない種別とほかの 3 種類を両方の順に並べた書庫と比べる |
 
-どの場面も `python <m>\run.py <場面>` で測る。`row1`〜`row10` で行ごと、`all` で全部をまとめて測れる（同時に 4 本まで）。1 本ごとに `<m>\runs\<場面>\result.txt` へ、次の物が出る。
+どの場面も `python <m>\run.py <場面>` で測る。`row1`〜`row13` で行ごと、`all` で全部をまとめて測れる（同時に 4 本まで）。1 本ごとに `<m>\runs\<場面>\result.txt` へ、次の物が出る。
 
 - 届いたイベント・開いた画面・画面への答えを、時刻の順に並べた表（毎秒のイベントと、起動のときの状態の知らせは省く。省かない物は隣の `events.txt`）
 - 入った物の置き場と、できた順
@@ -53,7 +56,7 @@
 
 ## 4. 書庫の作り
 
-- どれも通常の zip で、行 1〜8 の書庫は `<m>\build.py`、行 9・10 の書庫は `<m>\extra.py` が作る。フォルダだけのエントリは入れず、パスの区切りは `/`、`install.txt` は UTF-8、改行は CRLF。
+- どれも通常の zip で、行 1〜8 の書庫は `<m>\build.py`、行 9〜11 と行 13 の書庫は `<m>\extra.py` が作る。フォルダだけのエントリは入れず、パスの区切りは `/`、`install.txt` は UTF-8、改行は CRLF。
 - 中身の直下には `mark.txt` を置き、書庫と中身のフォルダの名前を書いた。入った後の置き場と、中身との対応を見るためのもので、`2_plain` にも置いた。`nested` の `2_nested` では、内側の `inner_ghost` に置いた。
 - ゴーストの中身は `install.txt`・`mark.txt`・`ghost/master/descript.txt`・`shell/master/`（単色の絵 2 枚と `descript.txt`）だけの小さな物。`sakura.name` は `accept-inside` の 1 体目が `束の中A` で、ほかも書庫の中で重ならない。
 - バルーンの中身は `vendors/sample_ghost/areka-balloon.nar` の写しで、名前と置き場だけを替えた。
@@ -652,6 +655,108 @@ name,二条2
 directory,pk_tt_2
 ```
 
+### `bootghost` を比べる 2 本（行 11）
+
+中身のゴーストは 4 体とも、記録用のゴーストと同じ仕掛けを持つ。
+
+### `bootghost-two-a.nar`
+
+- 目次の順（最上位）: `install.txt` → `1_ghost/` → `2_ghost/`
+- 21 ファイル・4,054,752 バイト・sha256 `bfc06f98d565b912e1645e9f5db5c7e3d9a435435382bfa075e3bf9ef53c6d98`
+
+```text
+[install.txt]
+charset,UTF-8
+type,package
+name,二束a
+bootghost,pk_two_a1
+
+[1_ghost/install.txt]
+charset,UTF-8
+type,ghost
+name,二束aの起こすゴースト
+directory,pk_two_a1
+
+[2_ghost/install.txt]
+charset,UTF-8
+type,ghost
+name,二束aの最後のゴースト
+directory,pk_two_a2
+```
+
+### `bootghost-two-b.nar`
+
+- 目次の順（最上位）: `install.txt` → `1_ghost/` → `2_ghost/`
+- 21 ファイル・4,054,752 バイト・sha256 `dbbae88cdff3d19c7512d91bf0e742e235e193a195d71098fa57a64382798de4`
+
+```text
+[install.txt]
+charset,UTF-8
+type,package
+name,二束b
+bootghost,pk_two_b1
+
+[1_ghost/install.txt]
+charset,UTF-8
+type,ghost
+name,二束bの起こすゴースト
+directory,pk_two_b1
+
+[2_ghost/install.txt]
+charset,UTF-8
+type,ghost
+name,二束bの最後のゴースト
+directory,pk_two_b2
+```
+
+### 失敗だけのパッケージ（行 13）
+
+どの書庫も、最上位の `install.txt` の後に、中身を 2 つ持つ。名前は `fail-<1 つ目>-<2 つ目>` で、最上位の `name` は `失敗のたば <1 つ目> <2 つ目>`。目次の順も同じ。`accept` は書かない。
+
+| 書庫 | ファイル数 | バイト | sha256 |
+|---|---|---|---|
+| `fail-unknown-unknown.nar` | 5 | 804 | `f987182b2feb99b235e7535ebdd69c9b5805aa531498ae8570455c618e902347` |
+| `fail-nested-nested.nar` | 15 | 3,241 | `b896fc89d47becaef4f84943305779725aff613c6b0ba4b65568813ad6220272` |
+| `fail-notype-notype.nar` | 13 | 2,581 | `60e0676e3a75d256b3d3c681a37a2450b6c8858294d1c3ddae4ba2d032e33ce4` |
+| `fail-nodir-nodir.nar` | 13 | 2,546 | `c542fddaa636fb4a0699035c8eb8e5176f212839c0e5d8e7a345956298d0776e` |
+| `fail-unknown-nested.nar` | 10 | 2,040 | `7e751dfef1c27aff2bd6f4769d82c87a2eee0d38fe6dd5727d64569a33959232` |
+| `fail-nested-unknown.nar` | 10 | 2,040 | `0358e4393efb9cbc6cdf5e37a57c754243a0bdca9f5cf381d799261d849a624f` |
+| `fail-unknown-notype.nar` | 9 | 1,709 | `6c354ef812f4d65d4793307376c0cee40c6fe43e0b0b2c7a7a0069523a170d43` |
+| `fail-notype-unknown.nar` | 9 | 1,709 | `395bb7e2d65becd328fcb643d3e33cdc0c931eb0c6ec4184e53c3e5c36cb9bbb` |
+| `fail-unknown-nodir.nar` | 9 | 1,690 | `87482242cbf8315e0d8f90c538c53ed6f60d9fd67b402992353afa909f8c7f6f` |
+| `fail-nodir-unknown.nar` | 9 | 1,690 | `3db5c0b2c13f992f859ab41e93ee4c7b9f8e475b6c0ebb7e06f60bb2cc0bff0f` |
+
+中身の `install.txt` は次の 4 種類。2 つ目に置くときは、番号の `1` が `2` になる。`unknown` は扱わない種別、`nested` は入れ子のパッケージ、`notype` は `type` の行が無いゴースト、`nodir` は `directory` の行が無いゴースト。
+
+```text
+[1_unknown/install.txt]
+charset,UTF-8
+type,nosuchtype
+name,1_unknown
+directory,1_unknown
+
+[1_nested/install.txt]
+charset,UTF-8
+type,package
+name,内側1
+
+[1_nested/inner_ghost/install.txt]
+charset,UTF-8
+type,ghost
+name,失内1
+directory,pk_f_inner1
+
+[1_notype/install.txt]
+charset,UTF-8
+name,失notype1
+directory,pk_f_notype1
+
+[1_nodir/install.txt]
+charset,UTF-8
+type,ghost
+name,失nodir1
+```
+
 ## 5. 記録用のゴーストを SSP で起こした結果
 
 2026-12-31 14:16 に、排他テストの机を取り、帯を出して `python <m>\run.py boot` を 1 回走らせた。結果は `boot: ok`。`<m>\runs\boot\result.txt` と `events.txt` に残した。
@@ -676,11 +781,11 @@ directory,pk_tt_2
 - SSTP の返事を `result.txt` に残す。
 - `\-` で終わらなければ、ゴーストの窓へ `WM_CLOSE` を送る。それでも終わらないときだけ、プロセスを止める。
 
-2026-12-31 14:21 からの測りは、全部この直した道具で行った。台本は記録用のゴーストの返事として再生され、書庫が入った。`\-` は、イベントを記録するゴーストが起きた場面では全部で効き、SSP が自分で終わった。効かなかったのは `initial-partial` だけで、このときに起きたゴーストは測り用の仕掛けを持たないので、道具がプロセスを止めた。
+2026-12-31 14:21 からの測りは、全部この直した道具で行った。台本は記録用のゴーストの返事として再生され、書庫が入った。`\-` で SSP が自分で終わらなかったのは `initial-partial` と `restore-two` の 2 つで、道具がプロセスを止めた。`initial-partial` で起きたゴーストは測り用の仕掛けを持たない。`restore-two` ではゴーストが 2 体起きていた。
 
 ## 6. 測った結果
 
-2026-12-31 の 14:21〜14:29 に、SSP 2.9.53 で `boot` のほかの 28 の場面を測った。証拠は `<m>\runs\<場面>\result.txt` にあり、起動の途中の知らせまで含む全部のイベントは、隣の `events.txt` にある。表の「証拠」にはフォルダ名を書く。SSP のエラーの記録は、どの場面でも 0 行だった。
+2026-12-31 の 14:21〜14:29 に、SSP 2.9.53 で `boot` のほかの 28 の場面を測り、同じ日の 15:05 に行 11 と行 12 の 4 つの場面を、15:13〜15:14 に行 13 の 10 の場面を測った。証拠は `<m>\runs\<場面>\result.txt` にあり、起動の途中の知らせまで含む全部のイベントは、隣の `events.txt` にある。表の「証拠」にはフォルダ名を書く。SSP のエラーの記録は、どの場面でも 0 行だった。
 
 イベントの欄の `<1>` は、区切りのバイト値 1 を表す。「完了の 3 件」は、`OnInstallCompleteEx` → `OnInstallComplete` → `OnInstallCompleteAll` がこの順で 1 回ずつ届いたことを表す。3 件が続けて届いたのは、記録用のゴーストが `OnInstallCompleteEx` に `204 No Content` を返したときの結果で、台本を返したときは測っていない。
 
@@ -713,6 +818,10 @@ directory,pk_tt_2
 | 7 フォルダ名を書いた `bootghost` | `initial_install.nar` でも `--install` でも、`起こすゴースト` は起きず、最後に入った `起こさない3` が起きた。前回のゴースト `recorder` も起きなかった | `bootghost-folder-initial`・`bootghost-folder-option` |
 | 7 `directory` を書いた `bootghost` | `initial_install.nar` でも `--install` でも、`起こすゴースト`（入れた後のフォルダ名 `pk_boot_dir`）が起きた | `bootghost-directory-initial`・`bootghost-directory-option` |
 | 8 一部だけ入る `initial_install.nar` | 利用条件の画面は 1 回だけで、最上位の物が出た。断られるシェルのほかの 2 体が入り、`bootghost` が無いので、最後に入った `一部だけゴースト3` が起きた。このゴーストはイベントを記録しないので、窓の題名と SSP の状態の記録で見分けた | `initial-partial` |
+| 11 `--install` に 2 本 | a、b の順に 4 体とも入り、b の `bootghost` が指す `pk_two_b1` だけが起きた。最後に入った `pk_two_b2` も、a の `pk_two_a1` も起きなかった | `bootghost-two-options` |
+| 11 `initial_install.nar` と `--install` | `initial_install.nar` の a が先、`--install` の b が後に入り、上と同じく `pk_two_b1` だけが起きた | `bootghost-initial-and-option` |
+| 12 書庫なし（比べる元） | `recorder`、`recorder2` の順に 2 体とも起き、どちらにも `OnBoot` が届いた。測りの道具が書いた前回の並びを、SSP が復元している | `restore-two` |
+| 12 `bootghost` つきの `initial_install.nar` | 同じ前回の並びから起こすと、`pk_boot_dir` だけが起き、前回の 2 体は起きなかった。終わった後の `app.dat` のゴーストは `pk_boot_dir` の 1 体だけ | `restore-two-bootghost` |
 
 ### 6.3 起動の途中に入れたときに共通する事
 
@@ -730,6 +839,8 @@ directory,pk_tt_2
 | `none-two-accepts` | 上と同じ形で 1 件だけ届いた。Reference0 は、後の中身が指した `だれか2` |
 | `none-refused-first`・`none-unknown-first` | `accept` で断られる中身と知らない種別の中身を、どちらの順に並べても、`all-refused` と同じ形の `OnInstallRefuse` が 1 件だけ届いた。`OnInstallFailure` は無い |
 | `empty-package` | `OnInstallBegin` の後に、`OnInstallFailure` が 1 件だけ届いた。Reference0 は `unsupported` |
+| `fail-unknown-unknown`・`fail-nested-nested`・`fail-notype-notype`・`fail-nodir-nodir` | 同じ種類の失敗が 2 つのとき、4 種類とも、`OnInstallBegin` の後に `OnInstallFailure` が 1 件だけ届いた。Reference は 0 番だけで、`unsupported`。何も入らず、画面も出なかった |
+| `fail-unknown-nested`・`fail-nested-unknown`・`fail-unknown-notype`・`fail-notype-unknown`・`fail-unknown-nodir`・`fail-nodir-unknown` | 違う種類の失敗を、どちらの順に並べても、上と同じ 1 件だけが届いた。種類ごとの理由がどれも `unsupported` なので、どの中身の理由が載ったのかは見分けられない |
 | `single-ghost` | 単体の書庫 1 本でも完了の 3 件が届いた。`OnInstallCompleteAll` も含む。Reference0 は `ghost`、Reference1 は中身の名前。Reference2 は入った置き場の 1 件だけで、書庫のパスは載らない。`OnInstallComplete` に Reference2 は無い |
 | `single-refused` | `OnInstallBegin` の後に、`OnInstallRefuse` が 1 件届いた。Reference1 は `shell`、Reference2 はシェルの名前 |
 | `single-terms` | 画面が 1 回出て、受諾の後に `OnInstallBegin` と完了の 3 件が届いた。`OnGhostTermsAccept` は無い |
@@ -745,45 +856,50 @@ directory,pk_tt_2
 
 ## 7. 仮の答えとの比べ
 
-design.md「仮の答えと、外れたら直す所」の表の全部の行を、上の結果と比べた。
+測る前に置いた仮の答えの全部の行を、上の結果と比べた。決めた後の動きは、design.md「仮の答えと、外れたら直す所」の表にある。
 
 | 要件 | 仮の答え | 判定 | SSP 2.9.53 の動き | 扱い |
 |---|---|---|---|---|
 | 2.2 | フォルダ名の順 | 同じ | 目次が逆の順でも、フォルダ名の順（`order`） | — |
-| 2.3・2.4 | 最上位で 1 回と、中身ごとに 1 回 | 違う | 書庫 1 本につき 1 回だけ。最上位の物、無ければ最初に見つかった中身の物を出す（`terms-accept`・`terms-inside`・`terms-two-inside`） | 開発者の決め待ち |
+| 2.3・2.4 | 最上位で 1 回と、中身ごとに 1 回 | 違う | 書庫 1 本につき 1 回だけ。最上位の物、無ければ最初に見つかった中身の物を出す（`terms-accept`・`terms-inside`・`terms-two-inside`） | 要件のまま残す。最上位で 1 回と、中身ごとに 1 回出す。違いは対応表に書く（2026-12-31 決定） |
 | 2.6 | 起動中のゴーストとだけ照合 | 同じ | 同じパッケージのゴーストを指すシェルは入らない（`accept-inside`） | — |
 | 2.10 | 後の中身で上書き | 同じ | 後の中身で上書きし、2 件とも載る。その前に尋ねる画面が出る所は、下の表に書く（`same-place`） | — |
 | 3.1 | 残りを続ける | 同じ | 断られた位置によらず、残りが入る（`refused-head`・`refused-middle`・`refused-tail`） | — |
 | 3.2 | 戻さない | 同じ | 先に入った中身は残る（`refused-middle`・`refused-tail`・`write-fail`） | — |
 | 3.4 | 飛ばして続ける | 同じ | 飛ばして残りが入る（`no-install-txt`） | — |
 | 3.5 | 入れ子は断る | 同じ | 内側の中身は入らず、残りが入る（`nested`） | — |
-| 4.1・4.2・4.5・4.14 | 始まりと締めは 1 回・断りは中身ごと・受諾は受諾ごと | 違う | 始まりと `OnInstallCompleteEx` が 1 回なのは同じ。断りは、1 つでも入れば知らせず、1 つも入らないときに 1 件だけ送る。受諾のイベントは送らない（`refused-head`・`all-refused`・`terms-accept`） | 開発者の決め待ち |
-| 4.3 | 識別子 `package` を載せない | 違う | 先頭の 1 件として、識別子 `package`・パッケージの名前・書庫のフルパスが載る（`order`） | 開発者の決め待ち |
-| 4.10 | 一部だけなら画面を出す | 違う | 画面もイベントも出ない（`refused-head`・`no-install-txt`） | 開発者の決め待ち |
+| 4.1・4.2・4.5・4.14 | 始まりと締めは 1 回・断りは中身ごと・受諾は受諾ごと | 違う | 始まりと `OnInstallCompleteEx` が 1 回なのは同じ。断りは、1 つでも入れば知らせず、1 つも入らないときに 1 件だけ送る。`accept` の違いが無く失敗だけのときも、`OnInstallFailure` の 1 件だけ（`fail-` で始まる 10 の場面）。受諾のイベントは送らない（`refused-head`・`all-refused`・`terms-accept`） | 断りと失敗は SSP に合わせ、1 つも入らないときだけ 1 件送る。受諾と拒否のイベントは ukadoc のとおり送り、違いを対応表に書く（2026-12-31 決定） |
+| 4.3 | 識別子 `package` を載せない | 違う | 先頭の 1 件として、識別子 `package`・パッケージの名前・書庫のフルパスが載る（`order`） | SSP に合わせ、先頭に同じ 1 件を載せる（2026-12-31 決定） |
+| 4.10 | 一部だけなら画面を出す | 違う | 画面もイベントも出ない（`refused-head`・`no-install-txt`） | 要件のまま残し、画面を出す。違いは対応表に書く（2026-12-31 決定） |
 | 5.2 | `initial_install.nar` と `--install` の両方 | 同じ | 両方で効く（`bootghost-directory-initial`・`bootghost-directory-option`） | — |
 | 5.4（引く名前） | 入れた後のフォルダ名 | 同じ | `directory` の値で引ける。書庫の中のフォルダ名では引けない（`bootghost-directory-initial`・`bootghost-folder-initial` ほか 2 つ） | — |
-| 5.6 | 最後のパッケージ | 未測 | `bootghost` のあるパッケージを 2 本入れる場面を作っていない | 開発者の決め待ち |
-| 5.7 | 前回の並びを復元しない | 未測 | 前回のゴーストが 1 体のときは、そのゴーストは起きず、起きたゴーストが次の起動用に書かれた。2 体以上の並びは測っていない（`bootghost-directory-initial`） | 開発者の決め待ち |
-| 6.1 | 1 つでも入れば消す | 違う | 一部だけでも、`initial_install_complete.nar` へ名前を変えて残す（`initial-partial`） | 開発者の決め待ち |
+| 5.6 | 最後のパッケージ | 同じ | 後に入ったパッケージの `bootghost` が指すゴーストだけが起きる（`bootghost-two-options`・`bootghost-initial-and-option`） | — |
+| 5.7 | 前回の並びを復元しない | 同じ | 前回の 2 体は起きず、起きたゴーストだけが次の起動用に書かれる（`restore-two-bootghost`）。書庫が無ければ、同じ並びの 2 体とも起きる（`restore-two`） | — |
+| 6.1 | 1 つでも入れば消す | 違う | 一部だけでも、`initial_install_complete.nar` へ名前を変えて残す（`initial-partial`） | 要件のまま残し、消す。違いは対応表に書く（2026-12-31 決定） |
 
-表に無い所でも、要件と違う動きが見えた。扱いはどれも開発者の決め待ち。
+表に無い所でも、測ったときの要件と違う動きが見えた。「要件の文」は、測ったときの文を書く。
 
-| 要件 | 要件の文 | SSP 2.9.53 の動き |
-|---|---|---|
-| 1.5 | 中身が 0 のときの理由は `invalid type` | `unsupported`（`empty-package`） |
-| 2.10 | 上書きの前に尋ねるとは書いていない | 同じパッケージの中の重なりでも、尋ねる画面が出る（`same-place`） |
-| 3.3 | 書き込みに失敗した中身の入れ先を、入れる前へ戻す | 戻さない。書けなかったファイルだけが古いまま残り、入った物として知らせる（`write-fail`） |
-| 4.2 | 入った物の場所を入れた順に載せる | 場所は、入れた順に全部載る。違うのは、先頭に `package` の分として書庫のフルパスが 1 件多い所だけ（`order`） |
-| 4.4 | `OnInstallComplete` に、入った物の先頭の 2 件を載せる | パッケージと、最初に入った中身の名前が載る（`order`） |
-| 4.6 | 最上位の利用条件を拒まれたら、`OnInstallBegin` の後に `OnGhostTermsDecline` を送る | どちらも送らない。画面が `OnInstallBegin` より先に出る（`terms-decline-top`） |
-| 4.8・4.9 | 一部だけ入ったときと、パッケージ 1 本だけのときは、`OnInstallCompleteAll` を送らない | どちらでも送る（`refused-head`・`order`）。単体の書庫 1 本でも送る（`single-ghost`） |
-| 5.5 | `bootghost` のゴーストが見つからなければ、いつもの選び方で起動する | 前回のゴーストではなく、最後に入ったゴーストが起きる（`bootghost-folder-initial`・`bootghost-folder-option`） |
+| 要件 | 要件の文 | SSP 2.9.53 の動き | 扱い |
+|---|---|---|---|
+| 1.5 | 中身が 0 のときの理由は `invalid type` | `unsupported`（`empty-package`） | SSP に合わせ、`unsupported` にする（2026-12-31 決定） |
+| 2.10 | 上書きの前に尋ねるとは書いていない | 同じパッケージの中の重なりでも、尋ねる画面が出る（`same-place`） | 要件のまま残し、尋ねない。単体の書庫と同じ決まりで、この spec では変えない。違いは対応表に書く（2026-12-31 決定） |
+| 3.3 | 書き込みに失敗した中身の入れ先を、入れる前へ戻す | 戻さない。書けなかったファイルだけが古いまま残り、入った物として知らせる（`write-fail`） | 要件のまま残し、元へ戻して失敗に数える。違いは対応表に書く（2026-12-31 決定） |
+| 4.2 | 入った物の場所を入れた順に載せる | 場所は、入れた順に全部載る。違うのは、先頭に `package` の分として書庫のフルパスが 1 件多い所だけ（`order`） | SSP に合わせ、先頭に書庫のフルパスを載せる（2026-12-31 決定） |
+| 4.4 | `OnInstallComplete` に、入った物の先頭の 2 件を載せる | パッケージと、最初に入った中身の名前が載る（`order`） | SSP に合わせる（2026-12-31 決定） |
+| 4.6 | 最上位の利用条件を拒まれたら、`OnInstallBegin` の後に `OnGhostTermsDecline` を送る | どちらも送らない。画面が `OnInstallBegin` より先に出る（`terms-decline-top`） | 要件のまま残し、ukadoc のとおり送る。違いは対応表に書く（2026-12-31 決定） |
+| 4.8・4.9 | 一部だけ入ったときと、パッケージ 1 本だけのときは、`OnInstallCompleteAll` を送らない | どちらでも送る（`refused-head`・`order`）。単体の書庫 1 本でも送る（`single-ghost`） | 要件のまま残し、書庫が 2 本以上で全部入ったときだけ送る。単体の書庫と一緒に変えるかは、この spec の外で決める（2026-12-31 決定） |
+| 4.16 | 失敗だけで 1 つも入らないとき、`OnInstallFailure` に最後に失敗した中身の理由を載せる。`type` か `directory` の行が無い中身の理由は `invalid type` | 違う。どちらの中身でも `unsupported`（`fail-notype-notype`・`fail-nodir-nodir`・`fail-unknown-notype`・`fail-unknown-nodir`）。扱わない種別と入れ子は、areka も `unsupported` で同じ（`fail-unknown-unknown`・`fail-nested-nested`） | SSP に合わせ、この 1 件に載せる理由が `invalid type` のときは `unsupported` に替える。`fileio` などはそのまま載せる（「SSP に合わせる」決めの中で、設計で選んだ） |
+| 5.5 | `bootghost` のゴーストが見つからなければ、いつもの選び方で起動する | 前回のゴーストではなく、最後に入ったゴーストが起きる（`bootghost-folder-initial`・`bootghost-folder-option`） | 要件のまま残し、いつもの選び方で起動する。違いは対応表に書く（2026-12-31 決定） |
 
 ## 8. 測っていない事
 
 - `10` と `2` のように数字の桁が違うフォルダ名と、大文字と小文字が混ざるフォルダ名の順
-- `bootghost` のあるパッケージを 1 回の起動で 2 本入れたとき（要件 5.6）
-- 2 体以上の前回の並びがあるときの `bootghost`（要件 5.7）
+- `--install` に 2 本を b、a の順で渡したとき。行 11 では渡した順と書庫の名前の順が同じなので、SSP がどちらの順で扱うかは分けられない
+- 後のパッケージの `bootghost` が見つからないか、後のパッケージに `bootghost` が無いとき、前のパッケージの値が使われるか
+- 前回 2 体が動いていて、`bootghost` つきの書庫を `--install` で渡したとき。行 12 は `initial_install.nar` だけで測った
+- 1 つも入らないときに、`OnInstallFailure` に `unsupported` 以外の理由が載る場合があるか。測った 4 種類の失敗（扱わない種別・入れ子・`type` 無し・`directory` 無し）は全部 `unsupported` だったので、どの中身の理由が載るのかも、中身によらない決まった語なのかも分からない
+- `type` か `directory` の行が無い単体の書庫で、`OnInstallFailure` に載る理由
+- 中身のゴーストがバルーンを同梱しているときの、完了のイベントの並び
 - 起動するゴーストを `--ghost` で指定したときの `bootghost`
 - パッケージの `install.txt` に `name` が無いとき
 - `.nar` の関連付けから開いたとき。代わりに `--install` で測った
