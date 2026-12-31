@@ -18,7 +18,7 @@ use tracing::Level;
 use super::event::Content;
 use super::watcher::Access;
 use super::*;
-use crate::session_tests::{tree, unwritable};
+use crate::file_tree_test_support::{tree, unwritable};
 
 const MARK: &str = "目印の文";
 

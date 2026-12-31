@@ -12,7 +12,7 @@ use super::procedure_test_support::{
     shell_nar, supplement_nar, with_terms,
 };
 use super::*;
-use crate::session_tests::write_descript;
+use areka_session::descript_file_test_support::write_descript;
 use log_capture_kit::events_named;
 
 fn refs(values: &[&str]) -> Vec<String> {

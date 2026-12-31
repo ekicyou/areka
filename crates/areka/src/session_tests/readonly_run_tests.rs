@@ -27,9 +27,10 @@ use dola::cue::CueSink;
 use log_capture_kit::capture;
 
 use super::ghost_session_switch_tests::{A_TO_B, ghost_a, lap_rig, pump_to_welcomed};
-use super::{publisher_of, read_back, tree};
 use crate::after_run;
+use crate::file_tree_test_support::tree;
 use crate::install::{InstallOrder, InstallOrigin};
+use crate::memory_test_support::{publisher_of, read_back};
 use crate::update::{RawUpdateRequest, TargetKind, UpdateReason};
 use areka_interface::boot_context::BootContext;
 use areka_interface::exit::{ExitOrigin, FirstExit};

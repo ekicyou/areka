@@ -23,8 +23,9 @@ use dola::cue::CueSink;
 use temp_path_kit::TempPath;
 
 use super::write_failure_sites_tests::KINDS;
-use super::{publisher_of, read_back, routes, tree};
 use crate::boot_first_ghost;
+use crate::file_tree_test_support::tree;
+use crate::memory_test_support::{publisher_of, read_back, routes};
 use crate::sample_test_support::switch_rig;
 use areka_interface::boot_context::BootContext;
 use areka_interface::exit::{ExitOrigin, FirstExit};
@@ -59,7 +60,7 @@ fn reached_desk(
 
 /// 切替の予約（切替先 B は実際に起こすので、根の下の本物のフォルダを指す）。
 fn reservation(rig: &SwitchRig, stage: SwitchStage) -> SwitchInFlight {
-    let mut r = super::reservation(stage);
+    let mut r = areka_session::session_end::test_support::reservation(stage);
     r.target.dir = rig.root.ghost_dir("B");
     r.prev.dir = rig.root.ghost_dir("A");
     r

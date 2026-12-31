@@ -20,12 +20,13 @@ use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
+use crate::file_tree_test_support::{junction, tree};
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{junction, tree, write_descript};
 use crate::update::{SummaryKind, UpdateOrder};
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;

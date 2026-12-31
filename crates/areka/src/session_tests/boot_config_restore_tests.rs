@@ -3,7 +3,8 @@
 //! 起動中の印と「最後に使ったゴースト」の並びを置き場に据え、起動の席・Reference7 の名前・復元する
 //! 残りのフォルダを見る。根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
-use crate::session_tests::{no_pick, save_scope};
+use crate::memory_test_support::save_scope;
+use crate::session_tests::no_pick;
 use areka_interface::seat_current::GhostRoute;
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
 use areka_session::alert::AlertScene;

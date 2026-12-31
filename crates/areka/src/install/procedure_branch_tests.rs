@@ -13,7 +13,7 @@ use super::procedure_test_support::{
     order_of, run_many, run_one, shell_nar, supplement_nar, with_terms,
 };
 use super::*;
-use crate::session_tests::tree;
+use crate::file_tree_test_support::tree;
 
 /// 締めの知らせになりうるイベント（`OnGhostTermsAccept` と `OnInstallBegin` 以外）。
 const CLOSING: [&str; 5] = [

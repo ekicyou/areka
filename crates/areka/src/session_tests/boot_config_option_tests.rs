@@ -3,7 +3,9 @@
 //! テストの口 `resolve_boot_from` に引数の列を渡し（中で読み方を通す）、経路・場所・起動中の印の値を見る。
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
-use crate::session_tests::{no_pick, put_ghost, resolve_boot_from, save_scope};
+use crate::file_tree_test_support::put_ghost;
+use crate::memory_test_support::save_scope;
+use crate::session_tests::{no_pick, resolve_boot_from};
 use areka_interface::seat_current::{BalloonRoute, GhostRoute};
 use areka_session::boot_config::{BootResolved, PrepareGhost};
 use areka_session::boot_resolve::{

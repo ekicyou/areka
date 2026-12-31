@@ -28,11 +28,11 @@ use crate::install::destination::CatalogDestinations;
 use crate::install::procedure::InstalledRecord;
 use crate::install::worker::{carry_record, catalog_spelling};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::write_descript;
 use areka_interface::last_name_words::LastNameWords;
 use areka_runtime::shell_balloon_resolve::{LastInstalledBalloon, LastInstalledShell};
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::boot_resolve::read_last_balloon;
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::ghost_switch::LastInstalledGhost;
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 

@@ -311,8 +311,8 @@ fn user_root_mark_survives_add_remove_front() {
 
 mod apply {
     use super::*;
+    use crate::file_tree_test_support::put_ghost;
     use crate::roots::roots_test_support::world;
-    use crate::session_tests::put_ghost;
     use areka_interface::boot_context::BootContext;
     use areka_runtime::spine::{Progress, wait_until};
     use areka_session::ghost_seats_test_support::{current_for_test, seat_for_test};

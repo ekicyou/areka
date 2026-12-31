@@ -26,11 +26,12 @@ use crate::install::procedure::InstalledRecord;
 use crate::install::procedure::procedure_test_support::{ghost_nar, order_of, write_nar};
 use crate::install::worker::OverwriteAnswer;
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
-use crate::session_tests::{reservation, write_descript};
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
 use areka_runtime::layer_notice_drain::drain_layer_notices;
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_session::GhostSession;
+use areka_session::session_end::test_support::reservation;
 
 // ---------------------------------------------------------------- 道具立て
 

@@ -503,7 +503,9 @@ fn ghost_switch_in_flight_wins_before_the_replace() {
     deliver(&mut rig, Ok(shell_built()));
     frame(&mut rig);
     rig.world
-        .put_first_seat_map(crate::session_tests::reservation(SwitchStage::SendOff));
+        .put_first_seat_map(areka_session::session_end::test_support::reservation(
+            SwitchStage::SendOff,
+        ));
     reply(
         &mut rig,
         TalkGap::Reached {

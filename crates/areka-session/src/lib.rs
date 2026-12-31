@@ -148,6 +148,10 @@ pub mod boot_seam;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_switch_test_support;
 
+/// テストが定義のファイル `descript.txt` を書く支え。
+#[cfg(any(test, feature = "test-support"))]
+pub mod descript_file_test_support;
+
 /// テストがゴーストの置き場を組む唯一の入口。
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_test_support;

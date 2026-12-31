@@ -23,10 +23,10 @@ use super::{
     resolve_targets, update_current, with_desk,
 };
 use crate::menu::captions::QueryReply;
-use crate::session_tests::write_descript;
 use crate::update::update_test_support::slot_world;
 use crate::update::{RawUpdateRequest, SummaryKind, TargetKind, TargetSpec, UpdateReason};
 use areka_runtime::layer_notice_drain::drain_layer_notices;
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::exit_wait::begin_close;
 use areka_session::ghost_switch::on_notice;
 

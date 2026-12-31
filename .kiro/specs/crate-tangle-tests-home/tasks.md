@@ -135,7 +135,7 @@
   - _Requirements: 1.3, 1.5, 2.5, 2.8, 3.1, 6.2_
 
 - [ ] 7. 席を使うテストを areka-session へ移す
-- [ ] 7.1 `session_tests/mod.rs` に残る支えを、使う場所へ移す
+- [x] 7.1 `session_tests/mod.rs` に残る支えを、使う場所へ移す
   - 定義のファイルを書く `write_descript` を areka-session の `test-support` へ、ファイルの木を作る 6 つと記憶を読み書きする 4 つを本体のテストの条件の下へ移す。受け口へ流す `play_into` は、本体の席の合図の支えに足す
   - `put_memory` と `reservation` は、areka-session の元の場所から直接引く。使う側の `use` をすべて直し、再公開は残さない
   - 完了の形: `session_tests/mod.rs` に在るのが、子の宣言と、起動の設定を読む 2 つの支えだけである
@@ -302,3 +302,6 @@
 - 6.2: `spine_tests/mod.rs` は子を `#[path]` なしで、ファイルの名前のまま宣言する（`boot_smoke_tests` は `spine_boot_smoke_tests` になった）。6.3 で移すファイルは、`super::conformance_support` のような短い名前の参照を確かめる。
 - 6.2: areka-session のテストの所要が 305 秒から 437 秒へ延びた。ほかのビルドと重なっていたので、数える確保器のせいかは分からない。次の走りで見る。
 - 6.3 の前に `main`（PR #937〜#939）を取り込んだ。4 つの木と、その支えに変更は無い。areka-shiori-client のテストは増減と改名が在るので、11.4 の前後の突き合わせでは、この crate の差を `main` の分として扱う。
+- 6.3: areka-session のテストの所要は、足場の 64 本だけで 83 秒、残りの 1,204 本で 471 秒（ほかの走りと並べて測った）。延びは、移した本数の分とほかの走りの負荷で説明がつく。
+- 6.3: 足場を移した後の確保を数える 2 組（ways・shiori）を 1 回ずつ走らせ、赤 3 本の値は −768・+164・−1,092 だった。移す前から出ている値である。
+- 7.1: 支えの引き先は、`areka_session::descript_file_test_support`（`write_descript`）・`areka_session::session_end::test_support`（`put_memory`・`reservation`）・`crate::file_tree_test_support`・`crate::memory_test_support`・`crate::seat_cues::test_support`（`play_into`）。`write_descript` は、この時点では本体だけが使う。10 で、areka-session の側の使い手が在るかを確かめる。

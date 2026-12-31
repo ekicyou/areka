@@ -89,7 +89,9 @@ fn plant_reload(world: &mut World) {
 }
 
 fn plant_ghost_switch(world: &mut World) {
-    world.put_first_seat_map(super::reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(areka_session::session_end::test_support::reservation(
+        SwitchStage::SendOff,
+    ));
 }
 
 /// 1 件の要求を記録つきで出し、(判定, `reload_refused` の (水準, 理由, ゴースト) の並び, warn 以上の総数)。

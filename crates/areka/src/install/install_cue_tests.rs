@@ -1,7 +1,7 @@
 //! `InstallCueSink` の自己選別と送り出しの決定論テスト。
 
 use super::*;
-use crate::session_tests::play_into;
+use crate::seat_cues::test_support::play_into;
 use std::path::PathBuf;
 use std::sync::mpsc::TryRecvError;
 

@@ -29,6 +29,10 @@ static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::n
 
 #[cfg(test)]
 mod crash_report_tests;
+#[cfg(test)]
+mod file_tree_test_support;
+#[cfg(test)]
+mod memory_test_support;
 /// `areka-runtime` は本体を使えないので、本体の部品も使う runtime のテストはここに置く。
 #[cfg(test)]
 mod runtime_tests;

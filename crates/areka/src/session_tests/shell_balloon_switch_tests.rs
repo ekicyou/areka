@@ -28,7 +28,6 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 use wintf::ecs::Input;
 
-use super::write_descript;
 use crate::update::desk::insert_running_desk_for_test;
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{
@@ -40,6 +39,7 @@ use areka_runtime::frame::shared_test_support::wiring;
 use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::ghost_session::GhostSession;
 use areka_session::shell_balloon_switch::*;
 
@@ -223,7 +223,9 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
     let mut rig = rig("areka-skin-entry-refusals");
     plant_marker(&mut rig.world);
     rig.world
-        .put_first_seat_map(super::reservation(SwitchStage::SendOff));
+        .put_first_seat_map(areka_session::session_end::test_support::reservation(
+            SwitchStage::SendOff,
+        ));
     insert_running_desk_for_test(&mut rig.world);
     rig.world.take_first_seat_map::<RuntimeWiring>();
     let unknown = || req(SkinKind::Shell, name("無い"), PLAIN);

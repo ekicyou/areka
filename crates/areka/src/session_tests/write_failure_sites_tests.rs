@@ -22,8 +22,9 @@ use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use dola::cue::CueSink;
 use temp_path_kit::TempPath;
 
-use super::{publisher_of, reservation, routes, unwritable, writable};
 use crate::boot_first_ghost;
+use crate::file_tree_test_support::{unwritable, writable};
+use crate::memory_test_support::{publisher_of, routes};
 use crate::sample_test_support::switch_rig;
 use areka_interface::boot_context::BootContext;
 use areka_interface::exit::{ExitOrigin, FirstExit};
@@ -38,6 +39,7 @@ use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_session::StartupDescriptValues;
 use areka_session::ghost_switch::{on_notice, switch_to};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+use areka_session::session_end::test_support::reservation;
 use areka_session::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use areka_session::write_failure::*;
 use areka_sylphya::PersistFailure;

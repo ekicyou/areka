@@ -20,11 +20,12 @@ use temp_path_kit::TempPath;
 use super::procedure_test_support::{Call, FakePorts, order_of, run_one, with_terms, write_nar};
 use super::*;
 use crate::file_drop::sort_drops;
+use crate::file_tree_test_support::{junction, tree};
 use crate::install::before_boot_ports::BootPorts;
 use crate::install::desk::place_last_installed;
 use crate::install::destination::{CatalogDestinations, install_into};
 use crate::install::worker::carry_record;
-use crate::session_tests::{junction, tree, write_descript};
+use areka_session::descript_file_test_support::write_descript;
 
 /// 名乗り方 2 通り（`type` の行と、読み取った種別）。
 const HEADS: [(&str, InstallKind); 2] = [

@@ -27,10 +27,10 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::install::fetch_url_test_support::FakeFetch;
-use crate::session_tests::write_descript;
 use crate::update::update_test_support::close;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateOrder, UpdateReason};
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::exit_wait::{ClosingWaits, begin_close, register_gate};
 use areka_session::package::InstallSide;
 

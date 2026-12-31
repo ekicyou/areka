@@ -18,8 +18,8 @@ use super::{InstallPorts, InstalledRecord, Overwritten, Raised};
 use crate::install::judge::GhostFacts;
 use crate::install::terms::TermsNotice;
 use crate::install::{InstallOrder, InstallOrigin};
-use crate::session_tests::write_descript;
 use areka_session::alert::YesNo;
+use areka_session::descript_file_test_support::write_descript;
 
 /// 起動中のゴーストのフォルダ名。
 pub(super) const RUNNING: &str = "running";

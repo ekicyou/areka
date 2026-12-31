@@ -18,13 +18,13 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
-use crate::session_tests::reservation;
-use crate::session_tests::write_descript;
 use crate::update::refs::executing_refs;
 use crate::update::update_test_support::{raised, slot_world};
 use crate::update::{SubmitVerdict, SummaryKind, UpdateOrder, UpdateReason, submit};
 use areka_interface::switch_in_flight::SwitchStage;
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::exit_wait::begin_close;
+use areka_session::session_end::test_support::reservation;
 
 // ---------------------------------------------------------------- 道具立て
 

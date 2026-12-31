@@ -16,12 +16,11 @@ use temp_path_kit::TempPath;
 
 use areka_runtime::consumer_ledger::test_support::{broken_custom_cue, carrier_cue};
 
-use crate::seat_cues::test_support::{BoundReceiver, bound_channel};
-use crate::session_tests::play_into;
-use crate::session_tests::write_descript;
+use crate::seat_cues::test_support::{BoundReceiver, bound_channel, play_into};
 use crate::update::TargetKind::{self, Balloon, Ghost, Shell};
 use crate::update::desk;
 use crate::update::update_test_support::slot_world;
+use areka_session::descript_file_test_support::write_descript;
 
 // ---------------------------------------------------------------- 道具立て
 

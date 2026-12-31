@@ -29,7 +29,7 @@ use sample_ghost_kit::{fold_tree, install_txt};
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::tree;
+use crate::file_tree_test_support::tree;
 use crate::install::destination::install_into;
 use crate::sample_test_support::switch_rig;
 use crate::update::desk::shared_shell_tests::{FILE, HOMEURL, answer_kanade, order_current_shell};

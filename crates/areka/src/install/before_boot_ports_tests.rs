@@ -19,7 +19,7 @@ use crate::install::procedure::procedure_test_support::{
 };
 use crate::install::procedure::{ArchiveEnd, run_order};
 use crate::install::startup::CarriedInstall;
-use crate::session_tests::write_descript;
+use areka_session::descript_file_test_support::write_descript;
 
 /// 空の根の上の口（告知は抑止）。
 fn ports(root: &TempPath) -> BootPorts {

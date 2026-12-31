@@ -11,10 +11,10 @@ use areka_session::ghost_seats_test_support::ghost_for_test;
 use std::path::PathBuf;
 
 use super::shell_balloon_switch_tests::absolute;
-use super::write_descript;
 use crate::sample_test_support::switch_rig;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::RecordedCall;
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, copy_tree, standard_script};
 use areka_session::shell_balloon_switch::{
