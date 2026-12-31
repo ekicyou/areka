@@ -218,7 +218,7 @@ crates/nicxlive-sys/
 ├── tests/
 │   ├── layout_test.rs          # nicx_layout の値と Rust の配置の照合
 │   ├── source_list_test.rs     # sources.rs と上流の CMakeLists.txt・同梱の木の突き合わせ
-│   └── smoke_test.rs           # 生の束縛で empty08.inx を 1 フレーム進める
+│   └── smoke_test/             # 生の束縛の口ごとのテスト（main・runtime・renderer・puppet・tables・frame・support）
 └── vendor/
     ├── .gitattributes          # * -text（バイトを変えない）
     ├── PIN.toml                # 固定したコミット・Boost の版・書庫の URL と SHA-256
@@ -571,7 +571,7 @@ stateDiagram-v2
 | `ensurePuppetTextures`・`applyTextureCommands` | メモリからの読み込みの後半（上流の `njgLoadPuppet` と同じ順） |
 | `unityLog`・`gLogCallback`・`gLogUserData` | メモリからの読み込みのログ。ファイルからの読み込みの誤りの文（上流はログにだけ出す）の控え |
 
-公開のヘッダーから使う名前: `fmt::inLoadPuppetFromMemory`・`fmt::inVerifyMagicBytes`・`Puppet::getAllParts`・`Puppet::parameters`・`Node::uuid`・`Node::name`・`PartDrawPacket::node`・`setCurrentRenderBackend`・`getCurrentRenderBackend`・`inSetViewport`・`inUpdate`・`inDrainPendingTextureDisposals`。
+公開のヘッダーから使う名前: `fmt::inLoadPuppetFromMemory`・`fmt::inVerifyMagicBytes`・`Puppet::getAllParts`・`Puppet::parameters`・`Node::uuid`・`Node::name`・`PartDrawPacket::node`・`QueueRenderBackend::queue`・`setCurrentRenderBackend`・`getCurrentRenderBackend`・`inSetViewport`・`inViewportWidth`・`inPopViewport`・`inUpdate`・`inDrainPendingTextureDisposals`。
 
 **Contracts**: Service [x] / State [x]
 
@@ -605,7 +605,7 @@ stateDiagram-v2
 | `nicx_frame_flush(renderer)` | Flush | `njgFlushCommandBuffer` |
 
 - Preconditions: ハンドルは shim が返した物で、まだ破棄していない。出力のポインタは NULL でない。
-- Postconditions: 名前のバッファが短いとき、shim はバッファの外へ書かず、要る長さを返す（結果は `NICX_OK`）。`nicx_frame_*` の読み取りが返すポインタは、同じスレッドの次の nicxlive の呼び出しまで有効である。
+- Postconditions: 名前のバッファが短いとき、shim はバッファの外へ書かず、要る長さを返す（結果は `NICX_OK`）。`nicx_frame_*` の読み取りが結果を返すのは、最後に取り出した Renderer だけである。どの Renderer のでも、次のフレームの開始・Tick・取り出し・Flush・読み込み・後始末・破棄か、実行時の終了までが有効で、その後と、失敗した取り出しの後は NULL と 0 を `NICX_OK` で返す（共有バッファはプロセスに 1 組で、中身が動くため）。取り出しは Tick 1 回につき 1 回だけ行う。Tick をせずに 2 回目を取り出すと、上流は命令の一部を出さない。
 - Invariants: shim の関数から例外は出ない。構造体の大きさと欄の位置は、`nicx_shim.cpp` の `static_assert` の数と同じである。
 
 ##### State Management
@@ -618,6 +618,8 @@ stateDiagram-v2
 - Integration: メモリからの読み込みは、上流の `njgLoadPuppet` の後半（Part のテクスチャの結び直し・Projectable の印・`rescanNodes`・`build`・表への登録・テクスチャの作成）を同じ順で行う。上流がこの手順を変えると食い違うので、テスト `memory_load_matches_file_load` が、ファイルからの読み込み（上流の道）とメモリからの読み込みの結果（パラメータ・パーツ・命令・頂点と deform の値）が同じことを確かめる。
 - Validation: `nicx_shim.cpp` に、構造体ごとの大きさと欄ごとの位置の `static_assert` を置く。数は的に依らない 1 組である。
 - Risks: 上流がファイルの中の名前を変えると shim がコンパイルできなくなる。コミットを上げるときに気づける。
+- 命令の写し: ノードが NULL の命令のパーツの番号は 0 にする。知らない種類・32 ビットに収まらない大きさ・上流の列との数の食い違いは、例外でなく `NICX_FAILURE` にする。Tick か取り出しの途中の例外の後は、前の描き先に戻し、上流に残った viewport とカメラも取り除く。
+- 命令の数はフレームごとに変わる: 上流は、中身の変わらない動的な合成を描き直す命令を出さない（`Arch Chan Model.inp` は 1 フレーム目が 49 件で、次からは減る）。描く側は、合成の描き先のテクスチャをフレームをまたいで持ち続ける。
 
 #### RawBindings
 
@@ -1213,7 +1215,7 @@ pub enum Error {
 
 - `layout_test::every_struct_matches_the_shim`（`nicxlive-sys`）: `nicx_layout` の値と Rust の配置が、9 つの構造体の全部の欄で同じ（5.7・5.8）。
 - `source_list_test::lists_match_the_upstream_cmake`: ビルドの一覧と上流の `CMakeLists.txt`・同梱の木が同じ（2.3・3.6）。
-- `smoke_test::empty_puppet_runs_one_frame_through_the_raw_api`: 生の束縛で `empty08.inx` を読み、0 件の命令を得る。NULL と知らないハンドルで `NICX_INVALID_ARGUMENT` が返り、短いバッファで要る長さが返る（5.6・5.10・5.11）。
+- `smoke_test::empty_puppet_runs_one_frame_through_the_raw_api`: 生の束縛で `empty08.inx` を読み、0 件の命令を得る。NULL と知らないハンドルの `NICX_INVALID_ARGUMENT` と、短いバッファで要る長さが返ることは、同じフォルダの口ごとのテストで見る（5.6・5.10・5.11）。
 - `manifest_test::no_workspace_crate_dependency`: 2 クレートの `Cargo.toml` に、`nicxlive-sys` のほかの path の依存が無い（1.2・1.3）。
 - `gate` の単体テスト: 印が `Idle` でないときの入口が `Reentrant` を返し、後回しの列が印の戻りで空になる（8.7・11.7）。
 

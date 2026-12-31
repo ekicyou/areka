@@ -127,16 +127,6 @@ NICX_LAYOUT(NicxCommand, 544, 8, NICX_COMMAND_FIELDS);
 NICX_LAYOUT(NicxRenderTargets, 32, 8, NICX_RENDER_TARGETS_FIELDS);
 NICX_LAYOUT(NicxTextureStats, 24, 8, NICX_TEXTURE_STATS_FIELDS);
 
-// 呼ばない。shim が頼る上流の名前と型が変わったら、ここでコンパイルを止める。
-[[maybe_unused]] static std::uint32_t upstream_names(void* renderer) {
-    inSetViewport(0, 0);
-    std::uint32_t sum = 0;
-    for (const auto& command : gRenderers.at(renderer)->backend->queue) {
-        if (const std::shared_ptr<nodes::Part> part = command.partPacket.node.lock()) sum += part->uuid;
-    }
-    return sum;
-}
-
 struct NicxRenderer {
     void* upstream{nullptr};
     void* user_data{nullptr};
@@ -148,6 +138,7 @@ struct NicxRenderer {
     NicxPuppet* puppet{nullptr};
     std::vector<NicxCommand> commands{};
     std::vector<std::uint16_t> indices{};
+    SharedBufferSnapshot shared{};
 };
 
 struct NicxPuppet {
@@ -160,6 +151,10 @@ namespace {
 // 呼び手へ渡したハンドルの表。ここに無いポインタの中身は読まない。
 std::unordered_map<NicxRenderer*, std::unique_ptr<NicxRenderer>> gRendererTable;
 std::unordered_map<NicxPuppet*, std::unique_ptr<NicxPuppet>> gPuppetTable;
+
+// 取り出しの結果を読める Renderer。共有バッファはプロセスに 1 組で、ほかの Renderer の呼び出しでも
+// 置き場と位置が変わるので、読めるのは最後に取り出した 1 つだけにする。
+const NicxRenderer* gEmitted{nullptr};
 
 thread_local std::string tLastError;
 NicxLogFn gLogReceiver{nullptr};
@@ -330,6 +325,7 @@ NicxResult load_puppet(NicxRenderer* renderer, const void* input, NicxPuppet** o
         if (!gRendererTable.contains(renderer)) return unknown_renderer();
         if (!input || !out_puppet) return failed(NICX_INVALID_ARGUMENT, "puppet load: NULL input or output");
         if (renderer->puppet) return failed(NICX_INVALID_ARGUMENT, "the renderer already has a puppet");
+        gEmitted = nullptr;
 
         auto created = std::make_unique<NicxPuppet>();
         NicxPuppet* const puppet = created.get();
@@ -368,6 +364,177 @@ NicxResult with_parameter(NicxPuppet* puppet, std::size_t index, Body&& body) no
             return failed(NICX_INVALID_ARGUMENT, "the parameter index is out of range");
         return body(*d_runtime::ngRequireObject(loaded.parameters[index]));
     });
+}
+
+// `renderer` の描き先と viewport を上流の大域の値に入れて、`body` を呼ぶ。
+template <class Body>
+NicxResult with_current(const NicxRenderer& renderer, Body&& body) {
+    // 合成の途中で例外が出ると、上流は積んだ viewport とカメラを残す。最初の 1 組は上流が下ろさせない。
+    struct Restore {
+        std::shared_ptr<RenderBackend> backend;
+        std::size_t viewports;
+        ~Restore() {
+            while (inViewportWidth.size() > viewports) inPopViewport();
+            setCurrentRenderBackend(backend);
+        }
+    } restore{getCurrentRenderBackend(), (std::max<std::size_t>)(inViewportWidth.size(), 1)};
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        setCurrentRenderBackend(gRenderers.at(renderer.upstream)->backend);
+    }
+    inSetViewport(renderer.viewport_width, renderer.viewport_height);
+    return body();
+}
+
+std::uint32_t to_u32(std::size_t value) {
+    if (value > UINT32_MAX) throw std::length_error("an offset or a count of the frame does not fit in 32 bits");
+    return static_cast<std::uint32_t>(value);
+}
+
+void copy_matrix(const nodes::Mat4& from, float (&to)[16]) noexcept {
+    static_assert(sizeof(from) == sizeof(to));
+    std::memcpy(to, &from, sizeof(to));
+}
+
+template <class From, class To>
+void copy_indices(NicxRenderer& renderer, const From& from, To& to) {
+    if (!from.indices && from.indexCount > 0) throw std::invalid_argument("nicxlive gave an index count without indices");
+    to.index_offset = to_u32(renderer.indices.size());
+    to.index_count = to_u32(from.indexCount);
+    to.index_handle = from.indexHandle;
+    renderer.indices.insert(renderer.indices.end(), from.indices, from.indices + from.indexCount);
+}
+
+// `queued` は `from` の元で、上流が写さないノードを持つ。
+void copy_part(NicxRenderer& renderer, const NjgPartDrawPacket& from, const nodes::PartDrawPacket& queued,
+               NicxPartPacket& to) {
+    copy_matrix(from.modelMatrix, to.model_matrix);
+    copy_matrix(from.renderMatrix, to.render_matrix);
+    to.render_rotation = from.renderRotation;
+    to.tint[0] = from.clampedTint.x;
+    to.tint[1] = from.clampedTint.y;
+    to.tint[2] = from.clampedTint.z;
+    to.screen_tint[0] = from.clampedScreen.x;
+    to.screen_tint[1] = from.clampedScreen.y;
+    to.screen_tint[2] = from.clampedScreen.z;
+    to.opacity = from.opacity;
+    to.emission_strength = from.emissionStrength;
+    to.mask_threshold = from.maskThreshold;
+    to.blend_mode = from.blendingMode;
+    to.flags = (from.isMask ? NICX_PART_IS_MASK : 0) | (from.renderable ? NICX_PART_RENDERABLE : 0) |
+               (from.useMultistageBlend ? NICX_PART_MULTISTAGE_BLEND : 0) |
+               (from.hasEmissionOrBumpmap ? NICX_PART_EMISSION_OR_BUMP : 0);
+    if (const std::shared_ptr<nodes::Part> node = queued.node.lock()) to.part_id = node->uuid;
+    to.texture_count = to_u32(from.textureCount);
+    std::copy_n(from.textureHandles, 3, to.texture_handles);
+    to.origin[0] = from.origin.x;
+    to.origin[1] = from.origin.y;
+    to.vertex_offset = to_u32(from.vertexOffset);
+    to.vertex_stride = to_u32(from.vertexAtlasStride);
+    to.uv_offset = to_u32(from.uvOffset);
+    to.uv_stride = to_u32(from.uvAtlasStride);
+    to.deform_offset = to_u32(from.deformOffset);
+    to.deform_stride = to_u32(from.deformAtlasStride);
+    to.vertex_count = to_u32(from.vertexCount);
+    copy_indices(renderer, from, to);
+}
+
+void copy_mask(NicxRenderer& renderer, const NjgMaskDrawPacket& from, NicxMaskPacket& to) {
+    copy_matrix(from.modelMatrix, to.model_matrix);
+    copy_matrix(from.mvp, to.mvp);
+    to.origin[0] = from.origin.x;
+    to.origin[1] = from.origin.y;
+    to.vertex_offset = to_u32(from.vertexOffset);
+    to.vertex_stride = to_u32(from.vertexAtlasStride);
+    to.deform_offset = to_u32(from.deformOffset);
+    to.deform_stride = to_u32(from.deformAtlasStride);
+    to.vertex_count = to_u32(from.vertexCount);
+    copy_indices(renderer, from, to);
+}
+
+void copy_dynamic_pass(const NjgDynamicCompositePass& from, NicxDynamicPass& to) {
+    std::copy_n(from.textures, 3, to.textures);
+    to.stencil = from.stencil;
+    to.orig_buffer = from.origBuffer;
+    to.texture_count = to_u32(from.textureCount);
+    to.auto_scaled = from.autoScaled;
+    to.scale[0] = from.scale.x;
+    to.scale[1] = from.scale.y;
+    to.rotation_z = from.rotationZ;
+    std::copy_n(from.origViewport, 4, to.orig_viewport);
+    to.draw_buffer_count = from.drawBufferCount;
+    to.has_stencil = from.hasStencil;
+}
+
+// 命令の種類が使う欄だけを写す。ほかの欄は 0 のままにする。
+void copy_command(NicxRenderer& renderer, const NjgQueuedCommand& from, const QueuedCommand& queued,
+                  NicxCommand& to) {
+    switch (from.kind) {
+    case NjgRenderCommandKind::DrawPart:
+        to.kind = NICX_CMD_DRAW_PART;
+        copy_part(renderer, from.partPacket, queued.partPacket, to.part);
+        return;
+    case NjgRenderCommandKind::BeginDynamicComposite:
+        to.kind = NICX_CMD_BEGIN_DYNAMIC_COMPOSITE;
+        copy_dynamic_pass(from.dynamicPass, to.dynamic_pass);
+        return;
+    case NjgRenderCommandKind::EndDynamicComposite:
+        to.kind = NICX_CMD_END_DYNAMIC_COMPOSITE;
+        copy_dynamic_pass(from.dynamicPass, to.dynamic_pass);
+        return;
+    case NjgRenderCommandKind::BeginMask:
+        to.kind = NICX_CMD_BEGIN_MASK;
+        to.uses_stencil = from.usesStencil;
+        return;
+    case NjgRenderCommandKind::ApplyMask:
+        to.kind = NICX_CMD_APPLY_MASK;
+        to.mask_is_dodge = from.maskApplyPacket.isDodge;
+        if (from.maskApplyPacket.kind == ::MaskDrawableKind::Mask) {
+            to.mask_source = NICX_MASK_SOURCE_MASK;
+            copy_mask(renderer, from.maskApplyPacket.maskPacket, to.mask);
+        } else {
+            to.mask_source = NICX_MASK_SOURCE_PART;
+            copy_part(renderer, from.maskApplyPacket.partPacket, queued.maskApplyPacket.partPacket, to.part);
+        }
+        return;
+    case NjgRenderCommandKind::BeginMaskContent: to.kind = NICX_CMD_BEGIN_MASK_CONTENT; return;
+    case NjgRenderCommandKind::EndMask: to.kind = NICX_CMD_END_MASK; return;
+    }
+    throw std::invalid_argument("nicxlive gave an unknown command kind");
+}
+
+NicxResult copy_frame(NicxRenderer& renderer, const CommandQueueView& view) {
+    const SharedBufferSnapshot& shared = renderer.shared;
+    for (const auto& [slice, count] : {std::pair{shared.vertices, shared.vertexCount},
+                                       std::pair{shared.uvs, shared.uvCount},
+                                       std::pair{shared.deform, shared.deformCount}}) {
+        if (slice.length != count * 2 || (!slice.data && count > 0))
+            return failed(NICX_FAILURE, "nicxlive gave a shared buffer with a wrong length");
+    }
+    std::shared_ptr<QueueRenderBackend> backend;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        backend = gRenderers.at(renderer.upstream)->backend;
+    }
+    // 上流は、描画の列の 1 件ごとに命令を 1 つ、同じ順で作る。
+    if (backend->queue.size() != view.count) return failed(NICX_FAILURE, "nicxlive gave a wrong number of commands");
+
+    renderer.commands.clear();
+    renderer.indices.clear();
+    for (std::size_t i = 0; i < view.count; ++i)
+        copy_command(renderer, view.commands[i], backend->queue[i], renderer.commands.emplace_back());
+    return NICX_OK;
+}
+
+// 取り出しの結果の 1 本を渡す。読めない Renderer と空の列は、NULL と 0 になる。
+template <class T>
+NicxResult read_frame(NicxRenderer* renderer, const T* data, std::size_t count, const T** out_data,
+                      std::size_t* out_count) noexcept {
+    if (!out_data || !out_count) return failed(NICX_INVALID_ARGUMENT, "frame read: NULL output");
+    if (gEmitted != renderer) count = 0;
+    *out_data = count > 0 ? data : nullptr;
+    *out_count = count;
+    return NICX_OK;
 }
 
 } // namespace
@@ -414,6 +581,7 @@ NicxResult nicx_runtime_init(void) {
 
 NicxResult nicx_runtime_term(void) {
     return guarded([] {
+        gEmitted = nullptr;
         gPuppetTable.clear();
         gRendererTable.clear();
         njgRuntimeTerm();
@@ -468,6 +636,7 @@ NicxResult nicx_renderer_destroy(NicxRenderer* renderer) {
         // Puppet の後始末に失敗しても、Renderer は破棄する。先に表から外して最後まで進める。
         const auto owned = gRendererTable.extract(renderer);
         if (owned.empty()) return unknown_renderer();
+        gEmitted = nullptr;
         const NicxResult unloaded = renderer->puppet ? nicx_puppet_unload(renderer->puppet) : NICX_OK;
         njgDestroyRenderer(renderer->upstream);
         return unloaded;
@@ -520,6 +689,7 @@ NicxResult nicx_puppet_unload(NicxPuppet* puppet) {
         // 上流が途中で例外を投げると、同じ Puppet をもう一度は後始末できない。先に控えを外す。
         const auto owned = gPuppetTable.extract(puppet);
         if (owned.empty()) return unknown_puppet();
+        gEmitted = nullptr;
         puppet->renderer->puppet = nullptr;
         if (njgUnloadPuppet(puppet->renderer->upstream, puppet->upstream) != NjgResult::Ok)
             return failed(NICX_FAILURE, "cannot unload the puppet");
@@ -601,6 +771,88 @@ NicxResult nicx_puppet_set_translation(NicxPuppet* puppet, float tx, float ty) {
         if (!gPuppetTable.contains(puppet)) return unknown_puppet();
         if (njgSetPuppetTranslation(puppet->upstream, tx, ty) != NjgResult::Ok)
             return failed(NICX_FAILURE, "cannot set the puppet translation");
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_frame_begin(NicxRenderer* renderer, std::int32_t viewport_width, std::int32_t viewport_height) {
+    return guarded([&]() -> NicxResult {
+        if (!gRendererTable.contains(renderer)) return unknown_renderer();
+        if (viewport_width < 1 || viewport_height < 1)
+            return failed(NICX_INVALID_ARGUMENT, "nicx_frame_begin: viewport side is less than 1");
+        gEmitted = nullptr;
+        const FrameConfig config{viewport_width, viewport_height};
+        if (njgBeginFrame(renderer->upstream, &config) != NjgResult::Ok)
+            return failed(NICX_FAILURE, "cannot begin the frame");
+        renderer->viewport_width = viewport_width;
+        renderer->viewport_height = viewport_height;
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_puppet_tick(NicxPuppet* puppet, double delta_seconds) {
+    return guarded([&]() -> NicxResult {
+        if (!gPuppetTable.contains(puppet)) return unknown_puppet();
+        gEmitted = nullptr;
+        return with_current(*puppet->renderer, [&]() -> NicxResult {
+            if (njgTickPuppet(puppet->upstream, delta_seconds) != NjgResult::Ok)
+                return failed(NICX_FAILURE, "cannot tick the puppet");
+            return NICX_OK;
+        });
+    });
+}
+
+NicxResult nicx_frame_emit(NicxRenderer* renderer, std::size_t* out_command_count) {
+    return guarded([&]() -> NicxResult {
+        if (!gRendererTable.contains(renderer)) return unknown_renderer();
+        if (!out_command_count) return failed(NICX_INVALID_ARGUMENT, "nicx_frame_emit: NULL output");
+        gEmitted = nullptr;
+        CommandQueueView view{};
+        const NicxResult emitted = with_current(*renderer, [&]() -> NicxResult {
+            if (njgEmitCommands(renderer->upstream, &view) != NjgResult::Ok ||
+                njgGetSharedBuffers(renderer->upstream, &renderer->shared) != NjgResult::Ok)
+                return failed(NICX_FAILURE, "cannot emit the commands");
+            return NICX_OK;
+        });
+        if (emitted != NICX_OK) return emitted;
+        // 写しの途中の失敗は、上流の状態を壊していないので、上流の例外と分ける。
+        const NicxResult copied = guarded([&] { return copy_frame(*renderer, view); }, NICX_FAILURE);
+        if (copied != NICX_OK) return copied;
+        gEmitted = renderer;
+        *out_command_count = view.count;
+        return NICX_OK;
+    });
+}
+
+NicxResult nicx_frame_commands(NicxRenderer* renderer, const NicxCommand** out_commands, std::size_t* out_count) {
+    if (!gRendererTable.contains(renderer)) return unknown_renderer();
+    return read_frame(renderer, renderer->commands.data(), renderer->commands.size(), out_commands, out_count);
+}
+
+NicxResult nicx_frame_indices(NicxRenderer* renderer, const std::uint16_t** out_indices, std::size_t* out_count) {
+    if (!gRendererTable.contains(renderer)) return unknown_renderer();
+    return read_frame(renderer, renderer->indices.data(), renderer->indices.size(), out_indices, out_count);
+}
+
+NicxResult nicx_frame_shared_buffer(NicxRenderer* renderer, std::uint32_t which, const float** out_data,
+                                    std::size_t* out_vertex_count) {
+    if (!gRendererTable.contains(renderer)) return unknown_renderer();
+    const SharedBufferSnapshot& shared = renderer->shared;
+    switch (which) {
+    case NICX_BUFFER_VERTICES:
+        return read_frame(renderer, shared.vertices.data, shared.vertexCount, out_data, out_vertex_count);
+    case NICX_BUFFER_UVS: return read_frame(renderer, shared.uvs.data, shared.uvCount, out_data, out_vertex_count);
+    case NICX_BUFFER_DEFORM:
+        return read_frame(renderer, shared.deform.data, shared.deformCount, out_data, out_vertex_count);
+    default: return failed(NICX_INVALID_ARGUMENT, "nicx_frame_shared_buffer: unknown buffer");
+    }
+}
+
+NicxResult nicx_frame_flush(NicxRenderer* renderer) {
+    return guarded([&]() -> NicxResult {
+        if (!gRendererTable.contains(renderer)) return unknown_renderer();
+        gEmitted = nullptr;
+        njgFlushCommandBuffer(renderer->upstream);
         return NICX_OK;
     });
 }

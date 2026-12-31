@@ -71,11 +71,15 @@ typedef struct NicxParamValue {
     float value[2], latest_internal[2];
 } NicxParamValue;
 
+/* A vertex range of a packet counts floats of a shared buffer: vertex i has x at data[offset + i] and
+   y at data[stride + offset + i]. An index range counts elements of nicx_frame_indices. A matrix has its
+   four rows one after another. */
+
 typedef struct NicxPartPacket {
     float model_matrix[16], render_matrix[16];
     float render_rotation, tint[3], screen_tint[3], opacity, emission_strength, mask_threshold;
     int32_t blend_mode;
-    uint32_t flags, part_id, texture_count;
+    uint32_t flags, part_id, texture_count; /* part_id is 0 when nicxlive gives no node */
     uint64_t texture_handles[3]; /* albedo, emissive, bump; 0 means none */
     float origin[2];
     uint32_t vertex_offset, vertex_stride, uv_offset, uv_stride, deform_offset, deform_stride;
@@ -98,6 +102,10 @@ typedef struct NicxDynamicPass {
     uint32_t has_stencil, reserved;
 } NicxDynamicPass;
 
+/* Every field that the kind does not use is 0:
+   DRAW_PART uses `part`; BEGIN_DYNAMIC_COMPOSITE and END_DYNAMIC_COMPOSITE use `dynamic_pass`;
+   BEGIN_MASK uses `uses_stencil`; APPLY_MASK uses `mask_source`, `mask_is_dodge` and, as `mask_source`
+   says, `part` or `mask`; BEGIN_MASK_CONTENT and END_MASK use nothing. */
 typedef struct NicxCommand {
     uint32_t kind, uses_stencil, mask_source, mask_is_dodge;
     NicxPartPacket part;
@@ -226,6 +234,37 @@ NicxResult nicx_puppet_part_info(NicxPuppet* puppet, size_t index, uint32_t* out
    the tick and the emit changes only a part of the commands of that frame. The values are not checked. */
 NicxResult nicx_puppet_set_scale(NicxPuppet* puppet, float sx, float sy);
 NicxResult nicx_puppet_set_translation(NicxPuppet* puppet, float tx, float ty);
+
+/* A frame is begin, tick, emit, reads and flush, in this order. The order is not checked: another order
+   gives a frame that misses commands or has old values, not a crash. Frames of several renderers may
+   alternate. */
+
+/* Begins a frame and sets the viewport of the renderer; the sides must be 1 or more. The two render targets
+   are created again when the size differs from the last frame. */
+NicxResult nicx_frame_begin(NicxRenderer* renderer, int32_t viewport_width, int32_t viewport_height);
+
+/* Advances the puppet by `delta_seconds`. The value is not checked; nicxlive takes one that is not positive
+   and finite as 0. */
+NicxResult nicx_puppet_tick(NicxPuppet* puppet, double delta_seconds);
+
+/* Makes the commands of the frame and gives their number: 0 without a puppet. `out_command_count` is written
+   only on success. Emit once for each tick: nicxlive uses up what the tick prepared. A dynamic composite that
+   did not change has no commands of its own; its texture is drawn as the last emit that had them left it. */
+NicxResult nicx_frame_emit(NicxRenderer* renderer, size_t* out_command_count);
+
+/* Give the result of the last nicx_frame_emit: the commands, the indices of all of them, and a shared buffer
+   (NICX_BUFFER_*) of 2 * `*out_vertex_count` floats, all x first and then all y. The shared buffers hold the
+   vertices of the puppets of every renderer.
+   The result can be read until the next begin, tick, emit or flush of a frame, load or unload of a puppet, or
+   end of a renderer or of the runtime, for whichever renderer; the pointers are valid as long. Outside that
+   time, and when there is nothing, the pointer is NULL and the count is 0, with NICX_OK. */
+NicxResult nicx_frame_commands(NicxRenderer* renderer, const NicxCommand** out_commands, size_t* out_count);
+NicxResult nicx_frame_indices(NicxRenderer* renderer, const uint16_t** out_indices, size_t* out_count);
+NicxResult nicx_frame_shared_buffer(NicxRenderer* renderer, uint32_t which, const float** out_data,
+                                    size_t* out_vertex_count);
+
+/* Ends the frame: its result can no longer be read. */
+NicxResult nicx_frame_flush(NicxRenderer* renderer);
 
 #ifdef __cplusplus
 }
