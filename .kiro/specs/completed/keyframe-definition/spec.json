@@ -1,7 +1,7 @@
 {
   "feature_name": "keyframe-definition",
   "created_at": "2026-12-23T10:39:43Z",
-  "updated_at": "2026-12-31T01:24:19Z",
+  "updated_at": "2026-12-31T02:09:48Z",
   "language": "ja",
   "phase": "completed",
   "approvals": {
@@ -19,7 +19,8 @@
     },
     "implementation": {
       "completed": true,
-      "completed_at": "2026-12-31T01:24:19Z"
+      "completed_at": "2026-12-31T01:24:19Z",
+      "full_test": { "passed_at": "2026-12-31T02:09:48Z", "commit": "0a341e9390bc924285395aeac4c6495b68e7bd48" }
     }
   },
   "ready_for_implementation": true
