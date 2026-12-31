@@ -40,7 +40,7 @@ use super::shell_box::{
     next_box_hover,
 };
 use super::user_break::on_box_press;
-use crate::link_press::link_at;
+use crate::link_press::{LinkAt, link_at};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
@@ -82,7 +82,7 @@ fn read_point(
         tracing::error!(
             event = "balloon_runtime_borrow_failed",
             scope,
-            "runtime try_borrow 失敗（箱の写し）: 箱の前段を素通り"
+            "runtime try_borrow 失敗（箱の写し）: 箱が無いものとして扱う"
         );
         return None;
     };
@@ -240,6 +240,31 @@ pub(super) fn on_box_pointer_pressed(
     press_with_point(world, seat, scope, state, point)
 }
 
+/// シェルの窓の、離した点の下の箱のリンク。
+pub(crate) fn box_link_under(
+    world: &World,
+    window: Entity,
+    state: &PointerState,
+) -> Option<LinkAt> {
+    let (seat, scope, runtime, mut point) = locate(world, window, state)?;
+    let at = (state.client_point.x as f32, state.client_point.y as f32);
+    point.on_marker = finished_talking(world, seat)
+        && on_box_arrow(world, &runtime, scope, point.hit.as_ref(), at);
+    link_in_point(seat, scope, &point, at)
+}
+
+/// 写しの点の下のリンク。
+fn link_in_point(
+    seat: GhostSeatId,
+    scope: usize,
+    point: &BoxPoint,
+    (x, y): (f32, f32),
+) -> Option<LinkAt> {
+    let hit = point.hit.as_ref().filter(|_| !point.on_marker)?;
+    let place = box_place(scope, &hit.name);
+    link_at(seat, place, point.active, &point.rows, x, y)
+}
+
 /// 点（シェルの窓のクライアント物理 px）が箱の矢印の画素か。文字の層を借りられなければ `true`
 /// （リンクとして扱わない）。
 fn on_box_arrow(
@@ -256,7 +281,7 @@ fn on_box_arrow(
         tracing::error!(
             event = "balloon_runtime_borrow_failed",
             scope,
-            "runtime try_borrow 失敗（箱のリンクの右の押下）: リンクとして扱わない"
+            "runtime try_borrow 失敗（箱の矢印の下のリンク）: リンクとして扱わない"
         );
         return true;
     };
@@ -334,12 +359,10 @@ pub(super) fn press_with_point(
         verdict = ?verdict,
         "箱の中の押下の結論"
     );
-    let link = if state.right_down && !point.on_marker {
-        let place = box_place(scope, &hit.name);
-        link_at(seat, place, point.active, &point.rows, x, y)
-    } else {
-        None
-    };
+    let link = state
+        .right_down
+        .then(|| link_in_point(seat, scope, &point, (x, y)))
+        .flatten();
     let recorded = link.is_some();
     if let Some(link) = link {
         world.insert_resource(link.key);

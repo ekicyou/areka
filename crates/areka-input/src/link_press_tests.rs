@@ -236,3 +236,44 @@ fn only_the_next_right_press_forgets_the_pressed_link() {
         "控えが無くてもよい"
     );
 }
+
+#[test]
+fn a_release_without_a_pressed_link_or_of_another_button_is_no_link() {
+    let mut world = World::new();
+    let window = world.spawn_empty().id();
+    let released = |right, left| PointerState {
+        released: ButtonReleased {
+            right,
+            left,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert_eq!(
+        take_link_release(&mut world, window, &released(true, false)),
+        LinkRelease::NoLink,
+        "控えが無い"
+    );
+
+    press_link_for_test(&mut world);
+    let before = world.resource::<PressedLink>().clone();
+    for other in [released(false, true), released(false, false)] {
+        assert_eq!(
+            take_link_release(&mut world, window, &other),
+            LinkRelease::NoLink
+        );
+        assert_eq!(world.get_resource::<PressedLink>(), Some(&before));
+    }
+
+    let right = released(true, false);
+    assert_eq!(
+        take_link_release(&mut world, window, &right),
+        LinkRelease::Left,
+        "バルーンでもキャラクターでもない窓"
+    );
+    assert_eq!(
+        take_link_release(&mut world, window, &right),
+        LinkRelease::NoLink,
+        "控えは取り出し済み"
+    );
+}

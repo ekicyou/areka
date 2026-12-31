@@ -1,5 +1,6 @@
 //! 箱のリンクの右の押下と離しのテスト。
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
@@ -17,6 +18,7 @@ use wintf::ecs::world::{
 use wintf::ecs::{FrameTime, Point, SurfaceCreationStats};
 
 use super::*;
+use crate::balloon::test_support::capture_logs;
 use crate::click::on_char_pointer_released;
 use crate::on_char_pointer_pressed;
 use crate::pointer_test_support::take_pending;
@@ -90,7 +92,8 @@ fn right((x, y): (i32, i32), double_click: DoubleClick) -> PointerState {
     }
 }
 
-fn release_right(s: &mut Stage, (x, y): (i32, i32)) {
+/// 本番と同じく、クリックの受け手の後に控えを取り出す。
+fn release_right(s: &mut Stage, (x, y): (i32, i32)) -> LinkRelease {
     let state = PointerState {
         client_point: Point { x, y },
         released: ButtonReleased {
@@ -100,7 +103,16 @@ fn release_right(s: &mut Stage, (x, y): (i32, i32)) {
         ..Default::default()
     };
     let (world, window) = (&mut s.f.world, s.f.entity);
-    on_char_pointer_released(world, window, window, &Phase::Bubble(state));
+    on_char_pointer_released(world, window, window, &Phase::Bubble(state.clone()));
+    take_link_release(world, window, &state)
+}
+
+fn same(candidate: &str) -> LinkRelease {
+    LinkRelease::Same {
+        seat: GhostSeatId::FIRST,
+        scope: 0,
+        candidates: vec![candidate.to_owned()],
+    }
 }
 
 fn pressed_link(s: &Stage) -> Option<(SpanKind, &str)> {
@@ -135,14 +147,18 @@ fn a_right_click_on_a_box_link_is_recorded_and_kept_from_the_ghost() {
     for talking in [NoUserBreakSignal::TalkStarted, NoUserBreakSignal::TalkEnded] {
         let what = format!("{talking:?}");
         signal(&mut s, talking);
-        for (kind, id) in [(SpanKind::Choice, "OnYes"), (SpanKind::Anchor, "x")] {
+        for (kind, id, label) in [
+            (SpanKind::Choice, "OnYes", "い"),
+            (SpanKind::Anchor, "x", "あ"),
+        ] {
             let at = point_of(&s, id);
             for double_click in [DoubleClick::None, DoubleClick::Right] {
                 s.f.world.remove_resource::<PressedLink>();
                 assert!(press(&mut s, right(at, double_click)), "{what} {id}");
                 assert_eq!(pressed_link(&s), Some((kind, id)), "{what}");
                 assert!(take_pending(&mut s.f.world).is_none(), "{what} {id}");
-                release_right(&mut s, at);
+                assert_eq!(release_right(&mut s, at), same(label), "{what} {id}");
+                assert_eq!(pressed_link(&s), None, "{what} {id}");
                 assert!(s.f.shell().is_empty(), "{what} {id}");
                 assert_no_selection_nor_break(&s, &what);
             }
@@ -159,17 +175,17 @@ fn a_right_click_off_a_box_link_reaches_the_ghost_as_before() {
     assert!(in_a_box(NO_LINK) && in_a_box(blank) && !in_a_box(OUTSIDE_THE_BOXES));
     for at in [NO_LINK, OUTSIDE_THE_BOXES, blank] {
         assert!(press(&mut s, right(link, DoubleClick::None)));
-        release_right(&mut s, link);
+        assert_eq!(release_right(&mut s, at), LinkRelease::Left, "{at:?}");
         for (double_click, double) in [(DoubleClick::None, false), (DoubleClick::Right, true)] {
             assert_eq!(press(&mut s, right(at, double_click)), double, "{at:?}");
-            assert_eq!(pressed_link(&s), None, "{at:?}: 前の控えも消える");
+            assert_eq!(pressed_link(&s), None, "{at:?}: リンクを控えない");
             let surface = (at.0 as i64, at.1 as i64);
             assert_eq!(
                 take_pending(&mut s.f.world).map(|p| (p.scope, p.surface_pos, p.region)),
                 double.then(|| (0, surface, Some("Head".to_owned()))),
                 "{at:?}"
             );
-            release_right(&mut s, at);
+            assert_eq!(release_right(&mut s, at), LinkRelease::NoLink, "{at:?}");
             let sent = s.f.shell();
             let [KanadeMsg::Mouse(up)] = &sent[..] else {
                 panic!("{at:?}: 離しの知らせが 1 件");
@@ -247,7 +263,7 @@ fn compose(world: &mut World) {
 }
 
 #[test]
-fn a_right_press_on_a_box_arrow_is_a_link_press_only_while_talking() {
+fn a_box_arrow_is_a_link_for_the_right_button_only_while_talking() {
     let mut s = stage(None);
     s.f.runtime.borrow_mut().set_balloon_markers(
         ActorKey::from("0"),
@@ -304,6 +320,58 @@ fn a_right_press_on_a_box_arrow_is_a_link_press_only_while_talking() {
     };
     assert!(recorded(&mut s, beside), "矢印の透けた画素");
     assert!(!recorded(&mut s, arrow_px), "話し終えた後の矢印の画素");
+    assert!(recorded(&mut s, beside));
+    assert_eq!(release_right(&mut s, arrow_px), LinkRelease::Left);
     signal(&mut s, NoUserBreakSignal::TalkStarted);
     assert!(recorded(&mut s, arrow_px), "話している最中");
+    assert!(matches!(
+        release_right(&mut s, arrow_px),
+        LinkRelease::Same { .. }
+    ));
+}
+
+#[test]
+fn releasing_on_another_box_link_is_left() {
+    let mut s = rig();
+    let (choice, anchor) = (point_of(&s, "OnYes"), point_of(&s, "x"));
+    assert!(press(&mut s, right(choice, DoubleClick::None)));
+    assert_eq!(release_right(&mut s, anchor), LinkRelease::Left);
+}
+
+#[test]
+fn a_link_that_grew_while_pressed_answers_the_label_at_release() {
+    let mut s = rig();
+    apply(
+        &s,
+        [
+            CueCommand::Clear,
+            anchor_begin(),
+            CueCommand::Text("あ".into()),
+        ],
+    );
+    s.frame(30_000);
+    let link = point_of(&s, "x");
+    assert!(press(&mut s, right(link, DoubleClick::None)));
+    apply(&s, [CueCommand::Text("い".into())]);
+    s.frame(40_000);
+    assert_eq!(release_right(&mut s, link), same("あい"));
+}
+
+#[test]
+fn a_box_release_without_the_text_layer_is_left_and_logs_an_error() {
+    let mut s = rig();
+    let link = point_of(&s, "OnYes");
+    assert!(press(&mut s, right(link, DoubleClick::None)));
+    let runtime = Rc::clone(&s.f.runtime);
+    let held = runtime.borrow_mut();
+    let mut answer = LinkRelease::NoLink;
+    let logs = capture_logs(|| answer = release_right(&mut s, link));
+    drop(held);
+    assert_eq!(answer, LinkRelease::Left);
+    let errors: Vec<_> = logs.iter().filter(|l| l.contains("level=ERROR")).collect();
+    assert_eq!(errors.len(), 1, "{logs:?}");
+    assert!(
+        errors[0].contains("balloon_runtime_borrow_failed") && errors[0].contains("scope=0"),
+        "{logs:?}"
+    );
 }

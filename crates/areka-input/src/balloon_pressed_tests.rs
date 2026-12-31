@@ -21,7 +21,9 @@ use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::world::World;
 use dola::TimePoint;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
-use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, PointerState, dispatch_pointer_events};
+use wintf::ecs::pointer::{
+    ButtonReleased, DoubleClick, OnPointerPressed, PointerState, dispatch_pointer_events,
+};
 use wintf::ecs::world::{PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{Point, Window};
 
@@ -31,7 +33,7 @@ use super::super::test_support::{
 };
 use super::super::{BalloonWiring, ChoiceSelection, dispatch_selection, hit_choice_row};
 use super::on_balloon_pointer_pressed;
-use crate::link_press::PressedLink;
+use crate::link_press::{LinkRelease, PressedLink, take_link_release};
 use crate::user_break::{UserBreakWiring, drain_no_user_break_signals};
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::frame::balloon_runtime_test_support::manual_balloon_runtime;
@@ -235,9 +237,9 @@ fn transparent_pixel_and_no_arrow_flow_to_the_usual_click() {
 }
 
 /// 話し終えた後の矢印の画素の右の押下は、下にリンクが在っても控えない。透けた画素と、話している
-/// 最中の矢印の画素は、左クリックがリンクに当たるので控える。
+/// 最中の矢印の画素は、左クリックがリンクに当たるので控える。離しも同じに見る。
 #[test]
-fn right_press_on_an_arrow_pixel_is_not_a_link_press_after_the_talk() {
+fn an_arrow_pixel_is_not_a_link_for_the_right_button_after_the_talk() {
     let mut rig = rig();
     let actor = ActorKey::from("0");
     {
@@ -283,8 +285,27 @@ fn right_press_on_an_arrow_pixel_is_not_a_link_press_after_the_talk() {
     };
     assert!(recorded(&mut rig, UP_TRANSPARENT), "透けた画素");
     assert!(!recorded(&mut rig, UP), "矢印の画素");
+
+    let window = rig.world.get::<ChildOf>(rig.marker).unwrap().parent();
+    let release_on_the_arrow = |rig: &mut Rig| {
+        let state = PointerState {
+            client_point: Point { x: UP.0, y: UP.1 },
+            released: ButtonReleased {
+                right: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        take_link_release(&mut rig.world, window, &state)
+    };
+    assert!(recorded(&mut rig, UP_TRANSPARENT));
+    assert_eq!(release_on_the_arrow(&mut rig), LinkRelease::Left);
     rig.start_talking();
     assert!(recorded(&mut rig, UP), "話している最中");
+    assert!(matches!(
+        release_on_the_arrow(&mut rig),
+        LinkRelease::Same { .. }
+    ));
 }
 
 /// 話し終えたかの判断: 持ち物が無い（結線前）は話していない扱い・台詞の始まりで偽・終わりで真。

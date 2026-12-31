@@ -7,6 +7,7 @@ use std::sync::mpsc;
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::sink::EmoTextSink;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::spawn::{BalloonWindowMarker, GhostWindowMarker};
 use areka_runtime::hold;
 use areka_runtime::spine::{GpuPermit, pump_until_idle};
 use areka_runtime::user_break_cue::NoUserBreakSignal;
@@ -22,6 +23,7 @@ use crate::balloon::test_support::{
     headless_runtime_wiring, insert_wiring, row_center, zero_clock,
 };
 use crate::balloon::{ChoiceSelection, on_balloon_pointer_pressed};
+use crate::pointer_test_support::first_seat_char;
 use crate::user_break::{UserBreakWiring, drain_no_user_break_signals};
 
 const OFF_LINK: (i32, i32) = (118, 58);
@@ -32,20 +34,25 @@ struct Rig {
     window: Entity,
     runtime: Rc<RefCell<TextLayerRuntime>>,
     selections: mpsc::Receiver<ChoiceSelection>,
-    _text: (EmoTextSink, JoinHandle<()>),
+    text: (EmoTextSink, JoinHandle<()>),
     /// GPU の装置の許可。World の装置より後に返すので欄の最後。
     _permit: GpuPermit,
 }
 
 fn rig() -> Rig {
+    let mut rig = rig_before_the_choice_wait();
+    rig.text.0.choice_wait_began();
+    pump_until_idle();
+    rig
+}
+
+fn rig_before_the_choice_wait() -> Rig {
     let runtime = empty_runtime();
     runtime.borrow_mut().apply_cue(&choice_cue("0"));
     for cue in anchor_cues("0") {
         runtime.borrow_mut().apply_cue(&cue);
     }
-    let (mut sink, join) = spawn_emo_text(Rc::clone(&runtime));
-    sink.choice_wait_began();
-    pump_until_idle();
+    let text = spawn_emo_text(Rc::clone(&runtime));
     let (permit, mut world, window) = gpu_balloon_world(&runtime, 1.0, (120, 60), (0, 0));
     world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let selections = insert_wiring(&mut world);
@@ -54,7 +61,7 @@ fn rig() -> Rig {
         window,
         runtime,
         selections,
-        _text: (sink, join),
+        text,
         _permit: permit,
     }
 }
@@ -99,6 +106,25 @@ impl Rig {
         (taken, logs)
     }
 
+    fn release_on(&mut self, window: Entity, (x, y): (i32, i32)) -> (LinkRelease, Vec<String>) {
+        let state = PointerState {
+            client_point: Point { x, y },
+            released: ButtonReleased {
+                right: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut answer = LinkRelease::NoLink;
+        let logs = capture_logs(|| answer = take_link_release(&mut self.world, window, &state));
+        assert!(!self.world.contains_resource::<PressedLink>());
+        (answer, logs)
+    }
+
+    fn release(&mut self, at: (i32, i32)) -> LinkRelease {
+        self.release_on(self.window, at).0
+    }
+
     fn pressed_link(&self) -> Option<(SpanKind, &str)> {
         self.world.get_resource::<PressedLink>().map(|p| {
             assert_eq!(
@@ -115,6 +141,14 @@ impl Rig {
 
     fn choice_is_live(&self) -> bool {
         self.runtime.borrow().choice_active(&ActorKey::from("0"))
+    }
+}
+
+fn same(candidate: &str) -> LinkRelease {
+    LinkRelease::Same {
+        seat: GhostSeatId::FIRST,
+        scope: 0,
+        candidates: vec![candidate.to_owned()],
     }
 }
 
@@ -139,7 +173,7 @@ fn a_right_press_on_a_link_is_recorded_without_selecting_or_breaking() {
 }
 
 #[test]
-fn a_right_press_is_recorded_both_while_talking_and_after() {
+fn a_right_click_works_both_while_talking_and_after() {
     let mut rig = rig();
     let (flag_tx, flag_rx) = mpsc::channel();
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel();
@@ -157,6 +191,7 @@ fn a_right_press_is_recorded_both_while_talking_and_after() {
         drain_no_user_break_signals(&mut rig.world);
         assert!(rig.press(right(point)).0);
         assert_eq!(rig.pressed_link(), Some((SpanKind::Choice, "OnYes")));
+        assert_eq!(rig.release(point), same("はい"));
     }
     assert!(lifecycle_rx.try_recv().is_err(), "中断を知らせない");
     assert!(kanade_rx.try_recv().is_err(), "中断を求めない");
@@ -273,4 +308,78 @@ fn a_right_press_without_the_text_layer_logs_an_error_and_records_nothing() {
     let errors = logs.iter().filter(|l| l.contains("level=ERROR")).count();
     assert_eq!(errors, 1, "{logs:?}");
     assert!(has(&logs, "balloon_runtime_borrow_failed"), "{logs:?}");
+    assert!(has(&logs, "scope=0"), "{logs:?}");
+}
+
+#[test]
+fn a_right_click_works_before_the_choice_wait_begins() {
+    let mut rig = rig_before_the_choice_wait();
+    let point = rig.point_of(SpanKind::Choice);
+    assert!(rig.press(right(point)).0);
+    assert_eq!(rig.release(point), same("はい"));
+    assert_eq!(rig.selected(), None);
+    assert!(rig.choice_is_live());
+}
+
+#[test]
+fn releasing_on_the_pressed_link_answers_its_candidates_once() {
+    let mut rig = rig();
+    for (kind, label) in [(SpanKind::Choice, "はい"), (SpanKind::Anchor, "あい")] {
+        let point = rig.point_of(kind);
+        assert!(rig.press(right(point)).0);
+        assert_eq!(rig.release(point), same(label));
+        assert_eq!(rig.release(point), LinkRelease::NoLink);
+    }
+}
+
+#[test]
+fn releasing_off_the_pressed_link_is_left() {
+    let mut rig = rig();
+    let (choice, anchor) = (
+        rig.point_of(SpanKind::Choice),
+        rig.point_of(SpanKind::Anchor),
+    );
+    for (what, at) in [("リンクの外", OFF_LINK), ("別のリンク", anchor)] {
+        assert!(rig.press(right(choice)).0);
+        assert_eq!(rig.release(at), LinkRelease::Left, "{what}");
+    }
+
+    let character = rig.world.spawn(first_seat_char(0)).id();
+    let next_scope = rig
+        .world
+        .spawn((
+            BalloonWindowMarker { scope: 1 },
+            GhostWindowMarker {
+                seat: GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    let seatless = rig.world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    for (what, window) in [
+        ("キャラクターの窓", character),
+        ("別のスコープのバルーン", next_scope),
+        ("席の引けない窓", seatless),
+    ] {
+        assert!(rig.press(right(choice)).0);
+        let (answer, _) = rig.release_on(window, choice);
+        assert_eq!(answer, LinkRelease::Left, "{what}");
+    }
+}
+
+#[test]
+fn a_release_without_the_text_layer_is_left_and_logs_an_error() {
+    let mut rig = rig();
+    let point = rig.point_of(SpanKind::Choice);
+    assert!(rig.press(right(point)).0);
+    let runtime = Rc::clone(&rig.runtime);
+    let held = runtime.borrow_mut();
+    let (answer, logs) = rig.release_on(rig.window, point);
+    drop(held);
+    assert_eq!(answer, LinkRelease::Left);
+    let errors: Vec<_> = logs.iter().filter(|l| l.contains("level=ERROR")).collect();
+    assert_eq!(errors.len(), 1, "{logs:?}");
+    assert!(
+        errors[0].contains("balloon_runtime_borrow_failed") && errors[0].contains("scope=0"),
+        "{logs:?}"
+    );
 }

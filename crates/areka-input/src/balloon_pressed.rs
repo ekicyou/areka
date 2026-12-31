@@ -18,7 +18,7 @@ use areka_runtime::hold;
 
 use super::user_break::UserBreakWiring;
 use super::{BalloonWiring, click_selection, dispatch_selection};
-use crate::link_press::{forget_on_right_press, link_at};
+use crate::link_press::{LinkAt, forget_on_right_press, link_at};
 
 /// バルーン窓のポインタ押下ハンドラ（Bubble のみ処理・確定クリック発行）。
 ///
@@ -92,8 +92,7 @@ pub(crate) fn on_balloon_pointer_pressed(
         return false;
     };
 
-    let finished = finished_talking(world, seat);
-    let recorded = state.right_down && record_link(world, &runtime, seat, &actor, (x, y), finished);
+    let recorded = state.right_down && record_link(world, &runtime, seat, scope, (x, y));
     if !state.left_down {
         return recorded;
     }
@@ -102,7 +101,7 @@ pub(crate) fn on_balloon_pointer_pressed(
     // 話し終えた後だけ、矢印の当たり（α ≥ 0.5 の画素）を先に取る。当たれば送って押下を消費し、
     // 閉じる働き・選択肢やリンクの確定へ流さない。話している最中・当たらないなら今の流れへ。
     // 矢印かどうかは送り手の entity でなく押下の点で決める（不透明な絵の上では送り手は絵の entity）。
-    if finished && press_arrow(world, &runtime, &actor, (x, y), scope) {
+    if finished_talking(world, seat) && press_arrow(world, &runtime, &actor, (x, y), scope) {
         return true;
     }
 
@@ -173,34 +172,59 @@ pub(crate) fn finished_talking(world: &World, seat: GhostSeatId) -> bool {
     areka_placement::seat::in_seat_map::<UserBreakWiring>(world, seat).is_none_or(|w| !w.talking())
 }
 
-/// 押下の点の下のリンクを控えて `true`。リンクが無い・話し終えた後の矢印の画素なら `false`。
+/// 押下の点の下のリンクを控えて `true`。リンクが無ければ `false`。
 fn record_link(
     world: &mut World,
     runtime: &RefCell<TextLayerRuntime>,
     seat: GhostSeatId,
-    actor: &ActorKey,
+    scope: usize,
     point: (f32, f32),
-    finished: bool,
 ) -> bool {
+    let Some(link) = link_under_point(world, runtime, seat, scope, point) else {
+        return false;
+    };
+    world.insert_resource(link.key);
+    true
+}
+
+/// 普通のバルーンの窓の、離した点の下のリンク。
+pub(crate) fn balloon_link_under(
+    world: &World,
+    window: Entity,
+    state: &PointerState,
+) -> Option<LinkAt> {
+    let scope = world.get::<BalloonWindowMarker>(window)?.scope;
+    let seat = crate::window_seat(world, window)?;
+    let runtime = crate::window_runtime_wiring(world, window)?.runtime();
+    let point = (state.client_point.x as f32, state.client_point.y as f32);
+    link_under_point(world, runtime, seat, scope, point)
+}
+
+/// 点の下のリンク。話し終えた後の矢印の画素は、左クリックが矢印になるのでリンクとして扱わない。
+fn link_under_point(
+    world: &World,
+    runtime: &RefCell<TextLayerRuntime>,
+    seat: GhostSeatId,
+    scope: usize,
+    point: (f32, f32),
+) -> Option<LinkAt> {
     let Ok(rt) = runtime.try_borrow() else {
         tracing::error!(
             event = "balloon_runtime_borrow_failed",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "runtime try_borrow 失敗（リンクの右の押下）: リンクとして扱わない"
+            scope,
+            "runtime try_borrow 失敗（右ボタンの下のリンク）: リンクとして扱わない"
         );
-        return false;
+        return None;
     };
-    let place = PlaceKey::balloon(actor);
-    if finished && rt.marker_at_point(world, &place, point).is_some() {
-        return false;
+    let actor = ActorKey::from(scope.to_string());
+    let place = PlaceKey::balloon(&actor);
+    if finished_talking(world, seat) && rt.marker_at_point(world, &place, point).is_some() {
+        return None;
     }
-    let (active, rows) = (rt.hit_active(actor), rt.choice_hit_rows(actor));
-    let Some(link) = link_at(seat, place, active, rows, point.0, point.1) else {
-        return false;
-    };
-    world.insert_resource(link.key);
-    true
+    let (active, rows) = (rt.hit_active(&actor), rt.choice_hit_rows(&actor));
+    link_at(seat, place, active, rows, point.0, point.1)
 }
 
 /// 押下の点（窓のクライアント物理 px）がそのスコープの普通のバルーンの矢印に当たれば、その向きへ

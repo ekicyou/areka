@@ -4,11 +4,15 @@ use areka_emo_text::actor::ChoiceHitRow;
 use areka_emo_text::place::PlaceKey;
 use areka_emo_text::state::SpanKind;
 use areka_placement::seat::GhostSeatId;
+use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::link_text::copy_candidates;
+use areka_runtime::target_map::window_scope;
 use bevy_ecs::prelude::*;
 use wintf::ecs::pointer::PointerState;
 
-use crate::balloon::hit_choice_row;
+use crate::balloon::{balloon_link_under, hit_choice_row};
+use crate::char_scope;
+use crate::shell_box_handler::box_link_under;
 
 /// 押したリンクの身元。題は再生中に伸びるので持たない。World に高々 1 つ。
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
@@ -74,6 +78,43 @@ pub(crate) fn forget_on_right_press(world: &mut World, state: &PointerState) {
     if state.right_down {
         world.remove_resource::<PressedLink>();
     }
+}
+
+/// 右の離し 1 回。控えを取り出し、離した点の下のリンクと比べる。
+pub fn take_link_release(world: &mut World, window: Entity, state: &PointerState) -> LinkRelease {
+    if !state.released.right {
+        return LinkRelease::NoLink;
+    }
+    let Some(pressed) = world.remove_resource::<PressedLink>() else {
+        return LinkRelease::NoLink;
+    };
+    let (scope, released) = match world.get::<BalloonWindowMarker>(window) {
+        Some(marker) => (
+            window_scope(marker.scope),
+            balloon_link_under(world, window, state),
+        ),
+        None => (
+            char_scope(world, window),
+            box_link_under(world, window, state),
+        ),
+    };
+    match scope {
+        Some(scope) => judge_release(&pressed, scope, released),
+        None => LinkRelease::Left,
+    }
+}
+
+/// リンクの上で右ボタンが押された控えを World へ書く（テスト用）。どの窓で離しても `Left` になる。
+#[cfg(any(test, feature = "test-support"))]
+pub fn press_link_for_test(world: &mut World) {
+    world.insert_resource(PressedLink {
+        seat: GhostSeatId::FIRST,
+        place: PlaceKey::balloon(&"0".into()),
+        kind: SpanKind::Choice,
+        ordinal: 0,
+        id: "pressed-for-test".to_owned(),
+        references: Vec::new(),
+    });
 }
 
 /// 控えと、離した点の下のリンクを比べる。`scope` は離した窓のスコープ番号。
