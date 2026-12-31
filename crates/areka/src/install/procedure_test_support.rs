@@ -16,6 +16,7 @@ use temp_path_kit::TempPath;
 
 use super::{InstallPorts, InstalledRecord, Overwritten, Raised};
 use crate::install::judge::GhostFacts;
+use crate::install::package_notice::PackageNotice;
 use crate::install::terms::TermsNotice;
 use crate::install::{InstallOrder, InstallOrigin};
 use crate::session_tests::write_descript;
@@ -37,7 +38,20 @@ pub(in crate::install) enum Call {
     Elsewhere(Option<String>),
     Overwrite(Option<String>),
     Record(InstalledRecord),
-    Warn { title: String, body: String },
+    Warn {
+        title: String,
+        body: String,
+    },
+    BeginContent {
+        archive: PathBuf,
+        folder: String,
+    },
+    ContentsDone,
+    WarnPackage {
+        archive: PathBuf,
+        notice: PackageNotice,
+    },
+    ExitStarted,
 }
 
 /// `overwrite_running` の応え方。
@@ -64,6 +78,8 @@ pub(in crate::install) struct FakePorts {
     /// 在れば `install_elsewhere` が入れずに確定の段の I/O の失敗を返す（生き残りはこの列）。
     pub elsewhere_error: Option<Vec<SurvivingTree>>,
     pub overwrite: OverwriteScript,
+    /// `exit_started` の答え。
+    pub exit_started: bool,
     pub calls: Vec<Call>,
 }
 
@@ -98,12 +114,13 @@ impl FakePorts {
             elsewhere_closed: false,
             elsewhere_error: None,
             overwrite: OverwriteScript::Run,
+            exit_started: false,
             calls: Vec::new(),
         }
     }
 
     /// 根の下のパス。
-    pub(super) fn under_root(&self, relative: &str) -> PathBuf {
+    pub(in crate::install) fn under_root(&self, relative: &str) -> PathBuf {
         relative
             .split('/')
             .fold(self.root.path().to_path_buf(), |path, part| path.join(part))
@@ -121,7 +138,7 @@ impl FakePorts {
     }
 
     /// 飛ばした同梱の警告（題名と本文）を順に。
-    pub(super) fn warned(&self) -> Vec<(String, String)> {
+    pub(in crate::install) fn warned(&self) -> Vec<(String, String)> {
         self.calls
             .iter()
             .filter_map(|call| match call {
@@ -132,7 +149,7 @@ impl FakePorts {
     }
 
     /// 送られたイベントの名前を順に。
-    pub(super) fn raised_ids(&self) -> Vec<&'static str> {
+    pub(in crate::install) fn raised_ids(&self) -> Vec<&'static str> {
         self.raised().into_iter().map(|(id, _)| id).collect()
     }
 
@@ -219,6 +236,29 @@ impl InstallPorts for FakePorts {
             body: body.to_owned(),
         });
     }
+
+    fn begin_content(&mut self, path: &Path, folder: &str) {
+        self.calls.push(Call::BeginContent {
+            archive: path.to_path_buf(),
+            folder: folder.to_owned(),
+        });
+    }
+
+    fn contents_done(&mut self) {
+        self.calls.push(Call::ContentsDone);
+    }
+
+    fn warn_package(&mut self, archive: &Path, notice: PackageNotice) {
+        self.calls.push(Call::WarnPackage {
+            archive: archive.to_path_buf(),
+            notice,
+        });
+    }
+
+    fn exit_started(&mut self) -> bool {
+        self.calls.push(Call::ExitStarted);
+        self.exit_started
+    }
 }
 
 /// 書庫を一時フォルダへ書き、そのパスを返す（フォルダは `dir` が生きている間だけ在る）。
@@ -229,10 +269,10 @@ pub(crate) fn write_nar(dir: &TempPath, file: &str, builder: NarBuilder) -> Path
 }
 
 /// `run_one` が書く書庫のファイル名。
-pub(super) const ARCHIVE: &str = "archive.nar";
+pub(in crate::install) const ARCHIVE: &str = "archive.nar";
 
 /// 本物の書庫 1 本（ファイル名は `ARCHIVE`）を偽の口で一周させ、記録ごと返す。
-pub(super) fn run_one(
+pub(in crate::install) fn run_one(
     ports: &mut FakePorts,
     builder: NarBuilder,
 ) -> (Vec<super::ArchiveEnd>, Vec<CapturedEvent>) {

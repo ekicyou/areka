@@ -2,7 +2,7 @@
 //!
 //! 書庫 1 本の一周（`OnInstallBegin` → 読み取りと検査 → `accept` の照合 → 利用条件 → 展開 →
 //! 入れた後の記録 → 締めの知らせ）と、依頼 1 件の一周を正典の順で進める。World も
-//! スレッドも門も知らず、外とのやり取りは口 [`InstallPorts`] の 8 つだけ（本番は背景の
+//! スレッドも門も知らず、外とのやり取りは口 [`InstallPorts`] だけ（本番は背景の
 //! スレッドの口・テストは偽物）。口に切替を頼む関数は無い＝手続きが切替を要求することは
 //! 型の上で起きない。
 
@@ -15,6 +15,7 @@ use super::content::{Source, open_failed, run_content};
 pub(crate) use super::ends::ArchiveEnd;
 use super::ends::{ContentEnd, Miss};
 use super::judge::{GhostFacts, InstalledItem};
+use super::package_notice::PackageNotice;
 use super::terms::TermsNotice;
 use super::{InstallOrder, InstallOrigin};
 use areka_session::alert::YesNo;
@@ -45,6 +46,14 @@ pub(crate) trait InstallPorts {
     fn record(&mut self, record: InstalledRecord);
     /// 飛ばした同梱があったことを利用者へ警告する（OK だけの画面）。答えは持たない。
     fn warn_skipped(&mut self, title: &str, body: &str);
+    /// パッケージの中身 1 つを扱い始める（`path` は書庫のパス・`folder` は中身のフォルダ名）。
+    fn begin_content(&mut self, path: &Path, folder: &str);
+    /// 中身を全部扱い終えた（途中でやめたときも呼ぶ）。
+    fn contents_done(&mut self);
+    /// パッケージの警告（OK だけの画面）。答えは持たない。
+    fn warn_package(&mut self, archive: &Path, notice: PackageNotice);
+    /// 口が閉じた後に 1 回尋ねる: アプリの終了が始まったか。
+    fn exit_started(&mut self) -> bool;
 }
 
 /// イベントを送った結果。

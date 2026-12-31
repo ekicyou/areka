@@ -30,6 +30,7 @@ use wintf::ecs::world::WakingSender;
 use super::destination::install_into;
 use super::fetch_url::download_dir;
 use super::judge::GhostFacts;
+use super::package_notice::PackageNotice;
 use super::procedure::{InstallPorts, InstalledRecord, Overwritten, Raised, run_order};
 use super::startup::CarriedInstall;
 use super::terms::TermsNotice;
@@ -174,6 +175,8 @@ pub(crate) struct DeskPorts {
     ghost_dir: Option<PathBuf>,
     /// 今扱っている書庫のパス（`begin_archive` で覚える）。
     archive: PathBuf,
+    /// 今扱っているパッケージの中身のフォルダ名（単体の書庫と、中身を扱っていない間は None）。
+    content: Option<String>,
 }
 
 impl DeskPorts {
@@ -185,6 +188,7 @@ impl DeskPorts {
             running: None,
             ghost_dir: None,
             archive: PathBuf::new(),
+            content: None,
         }
     }
 
@@ -205,6 +209,7 @@ impl DeskPorts {
 impl InstallPorts for DeskPorts {
     fn begin_archive(&mut self, path: &Path) {
         self.archive = path.to_path_buf();
+        self.content = None;
         // 書く前の段で終了が始まれば、途中でやめた書庫として記録される。
         if !self.gate.begin(path.display().to_string()) {
             // 終了が始まっている。以後の頼みは窓口が落とすので、手続きは閉じた扱いで止まる。
@@ -287,10 +292,13 @@ impl InstallPorts for DeskPorts {
             None => self.ghost_facts()?.roots,
         };
         // 門: 名前を宛先つきへ差し替える。終了が始まっていれば書く段へ入らない。
-        if !self
-            .gate
-            .begin(gate_label(&self.archive, &roots, archive, target_ghost))
-        {
+        if !self.gate.begin(gate_label(
+            &self.archive,
+            self.content.as_deref(),
+            &roots,
+            archive,
+            target_ghost,
+        )) {
             return None;
         }
         if !self.gate.enter_write() {
@@ -326,7 +334,13 @@ impl InstallPorts for DeskPorts {
                 running,
             }) => (archive, roots, running),
         };
-        let label = gate_label(&self.archive, &roots, &archive, target_ghost.as_deref());
+        let label = gate_label(
+            &self.archive,
+            self.content.as_deref(),
+            &roots,
+            &archive,
+            target_ghost.as_deref(),
+        );
         if !self.gate.begin(label) || !self.gate.enter_write() {
             self.gate.end();
             return Overwritten::Closed;
@@ -362,6 +376,35 @@ impl InstallPorts for DeskPorts {
         let installed = carry_record(self.roots.as_ref(), self.ghost_dir.as_deref(), record);
         // 窓口が居なければ記録は反映されない。続く `raise` が閉じた扱いで手続きを止める。
         let _ = self.ask(|reply| DeskAsk::Record { installed, reply });
+    }
+
+    fn begin_content(&mut self, path: &Path, folder: &str) {
+        self.content = Some(folder.to_owned());
+        // 前の中身を書き終えると門は名前を手放すので、中身ごとに置き直す。
+        if !self.gate.begin(work_label(path, Some(folder))) {
+            tracing::debug!(
+                event = "install_gate_closed",
+                archive = %path.display(),
+                content = folder,
+                "[install] 終了が始まっているので、パッケージの中身を扱い始めません"
+            );
+        }
+    }
+
+    fn contents_done(&mut self) {
+        self.content = None;
+        // 締めの知らせを待つ間に終了が始まっても、扱い終えた中身を「途中でやめた」と記録させない。
+        self.gate.end();
+    }
+
+    fn warn_package(&mut self, _archive: &Path, notice: PackageNotice) {
+        alert::warn_ok(&notice.title, &notice.body, alert::suppressed());
+    }
+
+    fn exit_started(&mut self) -> bool {
+        // 窓口は終了の後始末に入ると返信端を落とす。
+        self.ask(|reply| DeskAsk::ExitStarted { reply })
+            .unwrap_or(true)
     }
 }
 
@@ -512,9 +555,18 @@ fn note_hidden_free_shell(roots: &BasewareRoots, ghost_dir: &Path, folder: &str)
     }
 }
 
-/// 門に置く記録用の名前（書庫のパスと宛先）。宛先の根は並びの全部を `; ` でつなぐ。
+/// 扱っている物の記録用の名前（書庫のパスと、パッケージなら中身のフォルダ名）。
+fn work_label(path: &Path, content: Option<&str>) -> String {
+    match content {
+        Some(folder) => format!("{} の中身 {folder}", path.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// 門に置く記録用の名前（扱っている物と宛先）。宛先の根は並びの全部を `; ` でつなぐ。
 fn gate_label(
     path: &Path,
+    content: Option<&str>,
     roots: &BasewareRoots,
     archive: &NarArchive,
     target_ghost: Option<&str>,
@@ -531,7 +583,7 @@ fn gate_label(
         .join("; ");
     format!(
         "{} → 根 {roots} の {:?} {}{target}",
-        path.display(),
+        work_label(path, content),
         manifest.kind,
         manifest.directory
     )
