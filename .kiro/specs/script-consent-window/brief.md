@@ -76,3 +76,11 @@ areka 自身の窓（WinUI3・`areka-reactor`）で尋ねる。バルーンは�
 - `script-impact-tiers` は着地した。段は `areka_runtime::impact_table`（`impact_of`・`impact_of_command`）で引く。決まりは `doc/impact-tiers.md`。
 - 出どころは `ImpactCaller`（`crates/areka-runtime/src/script_impact.rs`）が持つ。MCP の台本から起きたイベントの応答は `event_reply` になり、MCP とは書かれない。尋ねる条件を MCP に絞ると、`\![raise,…]` で呼んだ先の台本は対象から外れる。
 - 高で実装済みなのは、開く系のタグと `\j`。今は OS へ渡せた後に記録を 1 件残す。尋ねて断られたときは、記録を残さない形に合わせる。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 台本を待たせる先例が在る。`BarrierKind::WaitForRelease`（`crates/areka-sakura/src/compile.rs` が `\![move,--event=]` に使う）で、`sound-canon-tags` の設計が区切りごとの番号を足す。返事を待つ間の扱いは、この形と比べて決める。
+- 高のタグは `opener.rs` の `submit_for_talk` を通る。受け付けると背景のスレッドが OS へ渡し、台本はもう先へ進んでいる。止めて尋ねるなら、受け口が合図を受けた時点に手を入れる。
+- 触るファイル: `crates/areka-session/src/readme/{opener,readme_cue}.rs`、`areka-reactor` の `api.rs` と `reactor_thread/window/`、`crates/areka/src/` の新しい受け手、`areka-runtime` の `script_impact.rs`。台本を待たせるなら `areka-sakura` の `compile.rs` も触る。`opener.rs` は `ghost-uuid`・`master-folder-resolve` も触る。
+- 規模: 6〜10 タスク。先に要るもの: 無い（台本を待たせるなら `sound-canon-tags` の設計を読む。`main` に在る）。優先度の区分: C。要件定義のモデル: Opus。
+- 要件で決めることの 1（そもそも尋ねるか）は、答えしだいで仕事が無くなる。最初に開発者へ聞く。

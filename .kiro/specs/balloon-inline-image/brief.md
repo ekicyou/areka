@@ -66,15 +66,6 @@
 - 透過は areka の決まりに従う（2026-10-05 の裁定「α 付きの画像を正しく使うのが原則・宣言の無いときは α を使う」）。
 - 決定論のテストは必達。
 
-## 2026-10-23 棚卸㉙の測り
-
-- **触るファイル**: `crates/areka-parsers/src/sakura/{decode.rs 502, model.rs 172}`・`crates/areka-sakura/src/compile.rs`（481）・`crates/dola/src/cue/command.rs`（種類を足すと、網羅の match を持つ emo-text・`crates/areka-ghost/src/sink.rs`・seriko へ連鎖する）・emo-text の `layout.rs`・`draw.rs`・`state.rs`・`lib.rs`＋新しいファイル（画像の 1 文字の並べと描画）・画像を読む所・`crates/areka/src/mcp/check_script*`（台本の検査に `\_b` を知らせる）・台帳 `sakura-script.toml` の 3〜6 行。
-- **規模**: M（10〜14 タスク。座標の形を入れると 13〜17）。
-- **先に要るもの**: 働きの上では無い。同じウェーブに置けない相手（v0.1.0）: emo-text を触る `balloon-scroll-arrows`・`vertical-choice-hover-band`・`choice-ranges-one-function`・`default-balloon-selfmade`・`real-run-log-noise`、`sakura/decode.rs`・`compile.rs` を触る `script-small-tags`・`stay-on-top-directives`。`consumer_ledger.rs` の列（`\!` の受け手の表）・kanade の `schedule/events.rs`・`input_events/`・パーサの `balloon/` には触らない（`\_b` は `\!` ではない）。**1 本だけの席**: emo-text に新しいファイルを足す＝使う。SSP での測り（行の高さと縦の位置）は開発者の機械の SSP。
-- **優先度の区分**: C。
-- **要件定義のモデル**: Opus（再生の指示を 1 種類足して文字の層で描く形は先例が多い）。
-- **議題の候補**: ⑴ 座標の形も入れるか。⑵ 行の高さと縦の位置（SSP で測る）。⑶ 正典の既定「左上の色を透過」と areka の「宣言の無いときは α」の差をどう扱うか（決まりどおり α・差を §8 に書く、を推奨）。⑷ 画像をどのクレートで読むか（emo-text の中／emo-present から渡す）。⑸ base64 を入れるか。⑹ 動く画像（APNG・WebP）を文中で動かすか。
-
 ## 申し送り（talk-script-metadata より・2026-11-28 着地）
 
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
@@ -108,3 +99,14 @@
 - 計画の番号も合わせる。`typeset_plan` は次のひと続きの始まりを、字の数だけ進めて決めている。画像も通し番号を 1 つ取るなら、その分も進めないと、画像の後ろの字の折り返しがずれる。
 - 画像の番号で `TypesetPlan::may_hang` を聞かない。`may_hang` は「その番号以前で始まる最後の単位」で答えるので、計画に無い番号を正しく見分けない。
 - 参照先: `completed/text-typesetting/design.md` の「後の spec が使う口」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **前提の変化**: 設計は 2026-12-23 に書いた。その後に着地したコードのうち、設計とタスクが挙げていない所が次のとおり在る。部品の分け方は変わらない。`/kiro-validate-design` で足す。
+  1. 命令の種類を全部並べた `match`: `crates/areka-sakura/src/parallel.rs` の `read_in_flow`・`tag_name` と `break_position.rs` の `glyphs_of`。`Instruction::InlineImage` の腕を足す。画像を中断位置の字に数えるかは設計で決める。
+  2. `crates/areka-emo-text/src/state_reroute.rs`: 流れの `\s` で、まだ現れていない字を別の場所へ移す。画像も通し番号を 1 つ取るので、一緒に移すかを決めてテストを足す。
+  3. 選択肢の見た目は、選択肢ごとの `ChoicePaint` になった（`choice-marker-styling`）。画像を含む範囲の帯は、この形に合わせる。
+  4. 純粋な層の数は 135（設計は 122）。`compile.rs` は 922 行、`actor_present.rs` は 934 行である。
+- **触るファイル**: 設計の表に、上の 3 ファイルと `typeset_plan.rs`・`crates/areka-runtime/src/impact_table.rs`・`doc/parallel-script.md` を足す。`crates/areka/src/runtime_tests/` のテストは、`crate-tangle-tests-home` の着地の後に、移った先で直す。
+- **規模**: 31 タスク。**先に要るもの**: 働きの上では無い。SSP での測りが要る。
+- **優先度の区分**: C。

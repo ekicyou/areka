@@ -92,3 +92,12 @@
 4. `otherghostname` を送る時機。顔ぶれが変わったときだけか、サーフェスの番号が変わるたびか。推奨は顔ぶれが変わったとき。SSP で測って確かめる。
 5. 同じ本体側名のゴーストが 2 体居るときの宛先。
 6. Reference1 に入れる台本を、書いたままにするか、`OnTranslate` の後のものにするか。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 着手の条件のうち `minute-hour-events` は、`events.rs` の行数だけが理由だった。今は 815 行なので、待たなくてよい。`currentghost-property-others`（`ShownSurfaces`）と `balloon-markers`（`SstpShow`・`Waiting::show`）の実装は、今も先に要る。
+- 今の行数: `kanade/actor.rs` 968・`msg.rs` 770・`schedule/mod.rs` 831・`session/ghost_session_handle.rs` 224・`session/reload.rs` 789・`session/seat_closing.rs` 591。本文の「`actor.rs` は 984 行、`events.rs` は 1,000 行」は古い。
+- `file-watch-directives` が先に着地していれば、送出の檻は `kanade/actor_egress.rs` へ移っている。
+- 起動の並びが 1 件増える。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。並びを書いたテストは移った先で直す。
+- 要件の追加が残る所: タスク 8（SHIORI/2.x の分）は、測った後に開発者が続け方を決め、文書を足してから作る。1〜7 はそれを待たない。
+- 規模: 32 タスク。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。

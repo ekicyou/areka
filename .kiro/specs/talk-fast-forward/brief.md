@@ -104,17 +104,6 @@
 - 進めた合図を配り終えた後、文字の相より前に `TextLayerRuntime::finish_fades` を呼ぶと、その時点までに届いた字が即座に不透明になる（呼んだ後に届いた字は普通にフェードする。置き直しで時刻が動いても不透明度は下がらない）。この口は text-reveal-fade が用意して試験済み（`finish_fades_settles_every_place_and_survives_an_origin_shift`）。呼ぶ側の結線はこの spec の持ち分。
 - 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。
 
-## 2026-12-12 棚卸56の再測定（main 8db2be08）
-- 前提の変化: 「既読スキップ基盤」の時刻の側は、`dola-interrupt-ticks` でほとんど着地している（`crates/dola/src/cue/` の `reanchor`・`shift_origin`・`step` と、起点が動いたことを受け手へ知らせる `origin_set`。文字・seriko・表示の寿命の受け口はこの知らせをもう受けている）。`\x` の受け皿も在る（`BarrierKind::WaitForInput`・`resolve_click`）。`reanchor`・`shift_origin`・`resolve_click` の本番の呼び手はまだ無い。seriko の `talk.rs` の写しの件（10-10 の申し送り）は、起点の知らせに乗せれば追従する見込み＝要件の段で確かめる。
-- `parallel-visual-script`（v0.4.0）は、この spec を待たない（あちらの棚卸56の節）。順は逆で、あちらが先＝パラレルに書いた進める命令を主の流れへ効かせるのは、この spec の仕事。あちらから引き取る 4 つ＝その道・既読スキップの間の区間の配り方・出し直しの印で流れを止めること・続きの命令の返事が印の在る 1 本だったときの終わり方。版は縛らないままでよい。
-- 先に要るもの: 働きの上では `parallel-visual-script`（上の 4 つの分だけ。ほかは待たない）。列の上では先頭でない＝文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` → `text-typesetting` の後、台本のコンパイルの列で `range-choice-tag` の後。
-- 規模: 合わせて 32〜40（見込み。設計メモ `01-playback-control.md` の 13 章の束 2・3＝26〜33 に、残る基盤と上の 4 つを足した）。
-- 分割の案: 前半 `talk-fast-forward`（18〜23＝クリックで進める・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,again]`・パラレルからの 4 つ・件 A）＝`crates/areka-input/src/{balloon_pressed, user_break(435), shell_box(149), shell_box_handler(402)}.rs`・kanade の `msg.rs`（675）・`actor.rs`・`schedule/`・`crates/areka-talk/src/lib.rs`・`crates/areka-ghost/src/dispatcher.rs`（461）・`crates/areka-sakura/src/{drive(638), compile(589)}.rs`・dola の `cue/`・`crates/areka-runtime/src/consumer_ledger.rs`（424）。後半 `click-wait-tag`（仮・14〜17＝`\x`・`\x[noclear]`・`clickwaitmarker.*`・`\![play,next]`）＝`crates/areka-parsers/src/{sakura/{decode(490), model(185)}, balloon/{model, parse}}.rs`・`compile.rs`・`drive.rs`・`dispatcher.rs`・kanade の `schedule/`・`crates/areka-emo-present/src/balloon_marker.rs`（400）・emo-text の `state.rs`・`state_decoration.rs`・`actor.rs`・`marker_surface.rs` と新しいファイル（`lib.rs` の席）・台帳 `ledger/{sakura-script,assets}.toml`。後半は前半の後（`compile.rs`・`drive.rs`・`dispatcher.rs` を分け合う）。
-- 優先度の区分: A（roadmap「シェル内バルーン」節の開発者の確定 6「進める」・pasta の依頼 01）。
-- 要件定義のモデル: 前半・後半とも Opus に下げる（Fable の根拠だった「止まる点の後ろの時刻の付け替え」は dola に在り、UI からトークのスレッドへの頼みは選択肢の解決・中断と同じ 1 本の線に乗る）。Fable に戻す条件＝要件の段で、その線に乗らない新しい順の約束が要ると分かったとき。
-- 議題（持ち越し）: ⑴ ダブルクリックの 1 打目が進める操作として食われる順 ⑵ 印を文字の面の中で描くか emo-present で重ねるか ⑶ 箱の上で押して動かしたとき、進めることとドラッグの開始を両方起こすか。（`\x` の後ろの時刻をどう付け替えるかは、dola の `reanchor` で答えが出た。）
-- 古くなった記述: 本文の `crates/areka/src/emo2_boot/talk_clock.rs` は `crates/areka-runtime/src/talk_clock.rs`、`crates/areka/src/input_events/` と件 A の `user_break.rs` は `crates/areka-input/src/`。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。
-
 ## 申し送り（text-reveal-dance より）
 
 - `TextLayerRuntime::finish_fades` は、フェードに加えて字の動き（跳ねる・揺れる）も止める。呼んだ次のフレームで、届いている字は定位置に不透明で出る。呼び口と呼ぶ順は変わらない。
@@ -144,3 +133,12 @@
 - `\![play,again]` の出し直しでは、`actor-enter` がしまった着せ替えを全員分捨てる（今立っている人の名札は残す）。捨てる働きは `actor-enter` が `areka-seriko` に用意してテストする。印を読んでこの働きを呼ぶ結線は、この spec の持ち分。
 - `actor-enter` は `consumer_ledger.rs` に `play,again` の行を足さない。
 - 根拠は `.kiro/specs/completed/actor-enter/requirements.md` の要件 5.6。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 見つけた穴: `element-keyframe-motion` の設計も、`frame/drain_resnap.rs` の同じ畳みの部分（`PresentDrainBuffers`・`DrainFold`・`drain_present_commands`・`MAX_DRAIN_PER_FRAME`）を `frame/drain_fold.rs` へ移す。この spec の移し先は `frame/present_drain.rs`。先に着地した側のファイルを後の側が使い、2 つ作らない。
+- 前提の変化: 本文と申し送りの古いパスと順は、設計が書き直した形が正しい。
+- 触るファイル: 設計のとおり。`frame.rs`・`frame/{drain_resnap,wiring}.rs`・`areka-runtime` の `lib.rs` が `element-keyframe-motion` と重なるので、実装は同 spec の後にする。本体の `runtime_tests/` のテスト 4 つも直すので、`crate-tangle-tests-home` の後にする。
+- 規模: 45 タスク。
+- 先に要るもの: `click-wait-tag` の実装。設計とタスクは済んでいるので、着地の後に /kiro-validate-design で「着手のときに引き直す所」だけを照らす。
+- 優先度の区分: A。

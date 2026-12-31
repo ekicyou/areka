@@ -70,3 +70,11 @@ dola の連続値（値を時間で変える口）を、音の単位の「名前
 ## 2026-12-19 申し送り: フェードは flele の口で
 
 `/kiro-discovery` で、サウンドのサブシステム `flele` を起票した。`flele` は BGM のフェードとクロスフェードを自分の働きとして持ち、時刻は dola の時刻で受ける。この spec の「dola の連続値を音量の口へつなぐ」は、`flele` のフェードの口を命令の時刻から呼ぶ形と比べて、設計の段で選ぶ。フェードの値の読み出しは `flele` の状態の読み出しから出す。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 先に要る設計は `main` に在る。`flele` は着地済みで、`Mixer::fade(id, Fade { target, duration, at, stop_at_end })` がこの命令の中身をそのまま持つ。途中の値は `Mixer::status` の `FadeStatus` で読める。dola の連続値をつなぐ仕事は要らない見込み。
+- `sound-canon-tags` の設計は、新しいクレート `areka-sound` に音の判断をまとめ、`Mixer` を外へ出さない。名前から音を引くのは `desk.rs` の `SoundDesk`、命令の読みは `command.rs` の `SoundOp` で、フェードはこの 2 つに足す。
+- 要件で決めること: 受け口 `handles` は `sound` と `\8` だけを受ける。`play` の `sound,fade` を同じ受け口に渡すか、`play` の側から `SoundPort` へ頼むか。
+- 触るファイル: `crates/areka-sound/src/{command,desk,sink,out,out_flele}.rs`、`areka-runtime` の `consumer_ledger.rs`・`impact_table.rs` とテスト、出し直しの頭で終わりの値へ飛ばす所（`sound-canon-tags` の設計の「出し直しの印」に乗せる）。
+- 規模: 5〜8 タスク。先に要るもの: `sound-canon-tags` の着地（実装の前）。優先度の区分: A。要件定義のモデル: Opus。

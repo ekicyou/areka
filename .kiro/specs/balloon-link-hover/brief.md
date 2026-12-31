@@ -92,17 +92,6 @@
 - ツールチップは、文字の周りの余白を WinUI の標準より広げない。長い文は折り返し、空の行や飾りの余白を足さない。
 - 余白を変える必要が出たら、数は `reactor-compact-settings` の寸法の表に置く。ツールチップは操作する部品ではないので、`reactor-compact-settings` の着地は待たなくてよい。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: ツールチップは windows-reactor で描く決め（棚卸54）のまま。出す口は wintf の `ecs/tooltip/` でなく `areka-reactor`。ただし「ツールチップの種類は `reactor-popup-menu` の議題 6 の答えを受ける」は成り立たない。同 spec は答えを出さずに着地し、この spec と `shell-tooltip` が自分で確かめると決めた。`areka-reactor` の `PartDescription` は今も `Menu` だけ。
-- **種類の選びは最初のタスクで測る**: `Flyout`（`ShowMode=Transient`）・`Popup`・`ToolTip` のうち、前面を取らず、カーソルの下に来ても出入りが乱れず、外を押したときにバルーンの選択が 1 回で効くもの。先進坑では `Flyout` が前面を取らずに座標どおり出た（`completed/reactor-foundation/brief.md`）。設計は「文字と位置を渡して出す・消す」口で書き、種類は `areka-reactor` の中に閉じる。
-- **前提の変化 2**: `mouse-hover-event` が、止まったと見なす時計（`crates/areka-input/src/hover_region.rs` の `RestClock`・OS の設定の時間）を作った。今はキャラクターの当たり判定だけが使う。バルーンの範囲でも同じ決まりを使う。
-- **引き継ぐこと**: 当たりの行 `ChoiceHitRow` は種類・ID・題・引数を持つ窓の物理ピクセルの矩形で、描き直しのたびに作り直される。止まっている間に範囲が作り直されたときの扱いを設計で決める。遅れて届く答えを番の印で突き合わせる形は、wintf の `TooltipTurnToken`・`supply_text`（`crates/wintf/src/ecs/tooltip/`）が手本になる。
-- **触るファイル**: kanade の `schedule/events.rs`（**1,000 行＝上限ちょうど**・先に中身を兄弟へ出す）・`msg.rs`（740）・`actor.rs`（988）・`schedule/{mod.rs 823, resources.rs 336}`／`crates/areka-input/src/{balloon.rs, balloon_moved.rs, balloon_exit.rs}` と箱の側／`crates/areka-reactor/src/api.rs` と `reactor_thread/`／台帳 `shiori.toml` の 3 行／`doc/compat-architecture.md` §8。
-- **規模**: 11〜14。切らない。**優先度の区分**: A。
-- **先に要るもの**: `link-context-copy` の設計（行き先を決める関数の 1・2 段目と、下の層から上の層への知らせの形）。`range-choice-tag` は範囲も同じ `ChoiceHitRow` で届くので、直には待たない。`shell-tooltip` と `areka-reactor` のツールチップの口を分け合う＝先に設計した方が口を決め、後の方が使う。
-- **要件定義のモデル**: Opus に改める（番の印・止まった時計・SHIORI への照会の 3 つとも先例が在る）。
-- **古くなった記述**: 本文の「`wintf-tooltip` の「動的な表示」の口を使う」・Upstream の `wintf-tooltip`・`crates/areka/src/input_events/`（今は `crates/areka-input/src/`）。
-
 ## 申し送り（`shell-tooltip` より・2026-12-24）
 
 - ツールチップの部品は `shell-tooltip` が作る。この spec は、同じ線（注文 `TooltipOrder` と報告 `TooltipReport`）と型 `TooltipRequest`・`TooltipProgress`（`crates/areka-interface/src/tooltip.rs`）を使い、別の部品を作らない。待ち時間と文字の決め方は、この spec が決める。
@@ -123,3 +112,12 @@
 - 主画面より上の画面での位置は、実機で合うことを確かめた（棚卸㉓の申し送り。`areka-reactor` の部品での結果で、`wintf` の口は使っていない）。
 - 台詞でバルーンが手前へ上げ直されても、ツールチップはその手前に残る作りだが、バルーンとの順は実機で測っていない。
 - 出どころ: `completed/shell-tooltip/design.md` の「TooltipPort」、同じフォルダの `measurements.md`。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 先に要る設計が全部 `main` に在る。`link-context-copy` の設計は、行き先の関数 `link_targets(kind, id, references)` を `crates/areka-runtime/src/link_text.rs` に置き、`readme/destination.rs` を `areka-runtime/src/link_destination.rs` へ移す。この spec は `link_targets` を呼ぶだけで、`dead_code` の印は触らない。複数の行き先の見せ方は、この spec が決める。
+- ツールチップの部品（`areka-interface/src/tooltip.rs`・`areka-reactor` の `reactor_thread/tooltip.rs`）は着地済みで、`areka-reactor` は変えない見込み。
+- 引き継ぐこと: 当たりの行 `ChoiceHitRow` は描き直しのたびに作り直される。止まっている間に作り直されたときの扱いを決める。止まったと見なす時計は `hover_region.rs` の `RestClock`、番の突き合わせは `tooltip_turn.rs`（498 行）が手本になる。範囲の選択肢も同じ `ChoiceHitRow` で届く。
+- 触るファイル: `areka-input` の `balloon.rs`（461）・`balloon_moved.rs`・`balloon_exit.rs`・`shell_box_handler.rs`・`tooltip_turn.rs` と新しいファイル、kanade の `schedule/{events_allowed,events,resources}.rs`（200・815・351）、網羅台帳 `shiori.toml` の 3 行。
+- 規模: 9〜12 タスク。先に要るもの: `link-context-copy` の着地（実装の前）。`range-choice-tag`・`sakura-time-critical` は設計だけ。優先度の区分: A。要件定義のモデル: Opus。
+- 古くなった記述: Approach と Upstream の `wintf-tooltip` の口、`crates/areka/src/input_events/`、「古いパスの直し」の節。

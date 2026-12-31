@@ -33,3 +33,12 @@ ukadoc は、既定の面の番号 `sakura.`・`kero.`・`char*.seriko.defaultsu
 - 区分 C（ukadoc の拾い残し）。版の割り当てとロードマップへの登記は次の棚卸で決める。
 - 起動の窓の大きさの測りが変わるので、シェルに書いたゴーストでは起動の位置が今と変わりうる。
 - SSP の測りは要件の段で要るかを決める。測るなら開発者に許しを取る。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: `composite-shell` の着地で、seriko の側はほとんど `main` に在る。`SerikoReplace::Shell` の欄 `naming_defaults`、入れ替えの口 `LoopRuntime::replace_naming`、選ぶ番号の集合 `naming_surface_ids` である。タスク 3.2 で残るのは、候補がシェルの値から作られることの確かめとテストだけになる。
+- 残る仕事: `read_default_surfaces` の引数と読む順、`ShellWorldSource` の欄、失敗の腕で `settle_after_switch` を呼ぶ所、テスト。
+- 先に要るもの: 設計は `seriko-missing-surface-default` の `SurfaceResolver::fallback()` を前提にするが、集合は `naming_surface_ids` で引ける。実装を始めるときの /kiro-validate-design で前提を外せば、働きの上では待たない。ファイルが重なるので、実装の順は同 spec の後のままがよい。
+- 見つけた穴: `frame/switch.rs` は 988 行（設計は 937 行で見積もった）。1,000 行の上限まで 12 行しか無い。`seriko-script-triggers` も同じファイルに 8 行ほど足す。
+- 規模: 13 タスクから減る見込み。
+- 優先度の区分: C。

@@ -235,7 +235,7 @@ crates/areka-session/src/
 ├── restriction_escape_tests.rs          # 抜け出す道（終了の制限より先に書く）
 ├── seat_closing_restricted_tests.rs     # Alt+F4・「すべて終了」・タスクバー
 └── ghost_swap/
-    ├── board_restricted_tests.rs        # 待たせる・自分の台本を先に放す・名指しは通す
+    ├── board_restricted_tests.rs        # 置き場は `crates/areka-interface/src/swap_board/`（`board.rs` の隣）。待たせる・自分の台本を先に放す・名指しは通す
     └── director_restricted_tests.rs     # 進行役がモードを写す・隠れてもモードが続く
 crates/areka/src/menu/
 ├── leave_restriction_frame.rs           # 「制限モード強制解除」の枠（約 50 行）

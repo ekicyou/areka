@@ -101,12 +101,6 @@
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝v0.3.0 から windows-reactor 待ちの段へ移した。入力欄は WinUI3 で描ける部品で、`balloon-communicatebox` と同じ扱い。windows-reactor のアプリ化の仕様が下りてきたら測り直す。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 入力欄は windows-reactor で描く決め（棚卸54）＝フライアウトは `areka-reactor` に集める。棚卸㉓の議題 1（OS 標準の部品か、バルーンに合わせた箱か）は「`areka-reactor` の WinUI3 の入力の部品」の向きに答えが寄った（決めは要件の段）。部品は先に `balloon-communicatebox` が作り、本 spec はそれを使う（2026-10-23 の申し送りのまま）。
-- **先に要るもの**: `reactor-compact-settings`（✅ `reactor-foundation` は着地済み）。
-- **前の再測定から引き継ぐこと**: `On` で始まる ID は選択肢・アンカーと同じ道（`is_allowed_choice_event`・`msg.rs` の `EventId`）に乗せられる。入力の種類は新しいファイルに置き、kanade の `msg.rs`（675）・`schedule/mod.rs`（758）・`lib.rs` に数行ずつ・`schedule/events.rs`（986・上限の近く）に数行。受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419）へ移っている（棚卸㉓の `emo2_boot/consumer_ledger.rs` は古い）。
-- **規模**: 12〜16 のまま（入力の部品を `balloon-communicatebox` が作るので下振れの見込み）。**優先度の区分**: C のまま。**要件定義のモデル**: Fable のまま。
-
 ## 2026-12-22 の申し送り
 
 - `\![open,dateinput,…]` を使うゴーストが 2 体見つかった。検体 `claudia` の 10-09 版（`yaya_menu.dic`・期間の始めと終わりの日付を `\![open,dateinput,ID,0,年,月,日]` で聞く）と、手元の SSP の `lnx_countdown_to_the_end`（`dic01_base.txt`）。`dateinput` を範囲に入れるかを、要件の段でもう一度決める。
@@ -150,3 +144,12 @@
 - **閉じた窓の中身**: 文章の窓は、閉じた知らせを受けて `reactor_thread/app.rs` の記述を手放す（`window/held.rs`）。新しい窓が大きな中身を持つなら、同じように手放すかを設計で決める。
 - **測り方**: `crates/areka/tests/window_reopen_real_run.rs`（使い方は `doc/testing.md`）。
 - 参照先: `.kiro/specs/completed/reactor-window-reopen-growth/research.md` の 24・28 節と、`design.md` の「Revalidation Triggers」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- 前提の変化: 本体が出す受け口は、`ScriptCueSinks`（`crates/areka-interface/src/cue_sinks.rs`）に登録する。手本は `crates/areka/src/window_open_cue.rs`。許すイベントの名前の表は `crates/areka-kanade/src/schedule/events_allowed.rs`（200 行）へ分かれた。
+- 引き継ぐこと: `On` で始まる ID は、選択肢・アンカーと同じ道（`is_allowed_choice_event`）に乗せられる。入力欄は windows-reactor で描く。議題 1 の答えは `areka-reactor` の部品である。
+- 触るファイル: `areka-reactor` の `api.rs`（543 行）と `reactor_thread/`（新しい部品）、`crates/areka/src/` の新しいフォルダ、kanade の `schedule/`（新しいファイル 1 つと、`events_allowed.rs`・`events.rs`・`mod.rs`・`msg.rs` に数行）、`areka-runtime` の `consumer_ledger.rs`（468 行）・`impact_table.rs`・それぞれのテスト、網羅台帳の 4 行。
+- 担当の行を足すと、`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` も直す。`crate-tangle-tests-home` がこの木を引っ越すので、実装はその着地の後に始める。
+- 規模: 12〜16 タスク。先に要るもの: 無い。優先度の区分: C。要件定義のモデル: Opus。
+- 古くなった記述: 本文の `crates/areka/src/emo2_boot/` のパスと行数。

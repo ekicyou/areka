@@ -92,20 +92,15 @@
 - `boot_config::resolve_balloon_for_ghost` の `Err(NoBalloon)` が、新しい最後の段 `resolve_balloon_or_last_resort` の唯一の入口になった（切り替えは今のバルーン `BalloonRoute::Kept`、起動は既定のゴーストのバルーン `BalloonRoute::DefaultGhost`）。候補の集め方を変えて `NoBalloon` を返す条件が変わるなら、`boot_config_last_resort_tests.rs` と `ghost_switch_last_resort_tests.rs` を見直す論点になる。
 - 最後の段の経路は前回のバルーンを書かない（`BalloonRoute::writes_memory`）。参照: completed/ghost-switch-balloon-fallback の design.md「Revalidation Triggers」。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **前提の変化**: カタログの鎖の前の 4 本が着地した。先に要るものは無い。`freeshell-install` で、シェルの居場所が 2 つになった（ゴーストの `shell/` と、最上位の `shell/`＝どのゴーストからも使える）。`accept` の無い `type,shell` も入る。どちらも `install.txt` はシェルのフォルダに残り、同梱のバルーンは根の `balloon/` に入る＝推しの「読む」案はどちらにも効く。1 つのフリーシェルの紐づけは、それを使う全部のゴーストに効く。
-- **使える部品**: 同梱の最初の 1 個を読む `companion_balloon`（`crates/areka-ghost/src/catalog.rs`・フォルダを受ける）。起動のシェルを決める `decide_boot_shell`（`crates/areka-session/src/boot_resolve.rs`・根の並びとゴーストのフォルダだけから決まる）。バルーンを決める 1 か所 `resolve_balloon_for_ghost`（`boot_config.rs`）。この中でシェルを先に決めれば、起動とゴーストの切り替えの両方に効く。
-- **決める鎖**: 記憶 → ゴーストの descript の 2 つの鍵 → 同梱の最初の 1 個 → 唯一 → 既定 → 無作為。候補は `balloons_for`（ゴーストの中の `balloon/` が先・根の和が後）。
-- **着替え**: 切替の進行中の印は今も席ごとに 1 つ。シェルの資産づくりの依頼 `SwitchBuildRequest::Shell` は、今のバルーンのフォルダを受け取っている。議題 4 で「一度に替える」を選ぶと、`switch_assets.rs`・`shell_balloon_switch.rs`・`frame/switch.rs` がバルーンも一緒に運ぶ形になる。
-- **触るファイル**: `crates/areka-session/src/{boot_config.rs 811, boot_resolve.rs 729, shell_balloon_switch.rs 483}`・`crates/areka-runtime/src/{switch_assets.rs 354, frame/switch.rs 937}`（上限の 1,000 行が近い）・`doc/compat-architecture.md` §8・台帳 `assets.toml`。`crates/areka/src/emo2_boot/` は無くなった。
-- **規模**: M（10〜14。議題 4 で「一度に替える」なら 12〜16）。**先に要るもの**: 無し。
-- **同じファイルを触る相手**: `master-folder-resolve`（`boot_config.rs`・`boot_resolve.rs`・`catalog.rs`）・`balloon-font-file`（`frame/switch.rs`）。
-- **優先度の区分**: C。**要件定義のモデル**: Opus（決めは開発者に聞く 4 つで、部品はどれも前例がある）。
-- **議題**: 上の Approach の 4 つ。足す 1 つ＝シェルに紐づくバルーンが、ゴーストの中の `balloon/` の同じ名前を指せるか。
-
 ## 申し送り（`network-update-canon-order` より・2026-12-24）
 
 - `recommended.balloon`・`recommended.balloon.path` を読むのは、この spec である。`network-update-canon-order` は、更新するバルーンの決め方の先頭に、推奨の指定を足すことを求めている（同 spec の要件 7.9）。
 - **決め（開発者）**: 推奨の指定を、更新の対象選びに入れる。`declared_balloon` の先頭の段に置く。履歴とシェルの指定は入れない。2 本のうち後に着地した側が、この段と、推奨が在れば推奨のバルーンが更新の対象になる試験を足す。`design.md` の「`network-update-canon-order`」の行は直してある。
 - 出どころ: `network-update-canon-order/requirements.md` の要件 7.9、同 `design.md`「Docs」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **先に着地させる理由**: `crates/areka-runtime/src/frame/switch.rs` は 988 行で、上限の 1,000 行に近い。この spec の分け方で約 700 行に減る。同じファイルに行を足す `currentghost-property-others`・`property-catalog-lists`・`makoto-reload-directives`・`balloon-canon-residue`・`balloon-directional-offset-keys` より先に実装する。
+- **確かめること**: `areka-session` は、上の層を呼び返す口の数の上限が 0 になった（`crates/crate-survey/limits.toml` の `hooks`）。設計の `AskDesk` は `show`・`tell` の関数ポインタと、答えの後に呼ぶ `then` を持つ。`Resource` にすると上限を超える。`then` は上の層の処理を受け取る形なので、答えを知らせで返す形にするかを /kiro-validate-design で決める。
+- **先に要るもの**: 無し。`balloon-delete` がこの spec の実装を待つ。
+- **規模**: 37 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

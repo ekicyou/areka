@@ -173,15 +173,14 @@
 - メニューの項目は、サムネイルを探すフォルダを持てるようになった（`ItemBody::Choice` の `thumbnail_dirs`）。着せ替えの項目に絵は要らないので、空のままでよい。
 - 同じウェーブに置かない相手のうち、`menu-thumbnail-preview` は着地した。
 
-## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- **残る範囲**: 着せ替えのメニューだけ（`sakura.menu`・`kero.menu`・`char*.menu` の `auto`／`hidden`・`menuitem*`・`menuitemex*`・`mustselect`・今の着衣の印・選んだときの着せ替え）。標準の `MenuFlyout` のサブメニューとチェックで作れる。**外れる範囲**は `menu.*` の色・絵・字（オーナードロー）。件 11・12 は WinUI3 のメニューでは起きない（上の「実機の確かめの答え」）。
-- **先に要るもの**: 実装は `dressup-change-events` の着地の後。`change_by_user`・`take_dress`・`bind_list.rs` の `DressItem`（`must_select`・`multiple`・`worn`・`id`）を使う。要件・設計・タスクは、向こうの設計が `main` に在るので先に書ける。向こうの SSP の測り（M7・M9・M10）で口が変わりうるので、実装の前に `/kiro-validate-design` をかけ直す。
-- **`composite-shell` から取り込む物**: 一覧は `dress_list`（今見えている面の持ち主の分が先、自分の分が後、同じ名前は 1 つ）を使い、番号でなく名前で渡す。見えている面で一覧が変わるので、メニューを開くたびに取り直す。
-- **要件で決めること**: `menu`・`menuitem*`・`hidden` を誰の descript から読むか（案: 借りる側の自分の分だけ。`menuitem*` の番号も自分の番号として名前に直す。貸す側の `menu` の行は `composite-shell` では運ばれない）。
-- **前提の変化**: `menu-thumbnail-preview` が着地した。項目の形が `ItemBody::Choice { action, thumbnail_dirs }` と `MenuItem.icon` に変わった。
-- **触るファイル**: `crates/areka/src/menu/{mod 515, plan 203, layout 56, icons 77, captions 361}.rs`・新しい `dressup_frame.rs`・`crates/areka-seriko/src/{actor_sink, bind_list}.rs`・シェルの descript の読み取り（`crates/areka-parsers/src/package/`。`menu` を読む所はまだ無い）・網羅台帳 `assets.toml`。kanade・`consumer_ledger.rs`・`main.rs`・`Cargo.lock`・emo-text・wintf・`areka-reactor` には触らない。
-- **見つけた穴**: 前の測りは `plan.rs` を落としていた。サブメニューの子に仕切りを置く形が今は無く、`menuitem*` の `-` に要る（`dressup-state-save` も使う）。`take_dress` は UI スレッドから返事を待つ往復なので、待ち方を設計で決める。
-- **引き継ぐこと**: `sakura.recommendsites` の判定は `popup-menu-extra-resources` の ⑵ と一緒に持つ。SSP の並びは `completed/areka-P0-pasta-in-windows-verification/ssp-measurement.md` に在り、残り（カテゴリの順・仕切り）は実機で 1 回見る。サブキャラクターのメニューにも着せ替えが出る。
-- **同じウェーブに置かない相手**: `dressup-change-events`・`dressup-state-save`・`actor-enter`（`areka-seriko`）・`start-menu-entry`・`tasktray-minimize`（`menu/`）。
-- **規模**: 7〜10（仕切りの分で 1 増えた）。**優先度の区分**: A。**要件定義のモデル**: Opus。**分割の案**: なし。
+- **残る範囲**: 着せ替えのメニューだけ。`menu.*` の色・絵・字（オーナードロー）は外れる。中身は要件・設計・タスクが正本である。
+- **先に要るもの**: 実装は `dressup-change-events` の着地の後。向こうの SSP の測り（M7・M9・M10）で口が変わりうるので、実装の前に `/kiro-validate-design` をかけ直す。
+- **見つけた穴**: `currentghost-property-others` の設計も `*.menu` を読む（`crates/areka-placement/src/descript_window_keys.rs` の `read_dressup_menus`）。そこには「この spec は `read_dressup_menus` を使う」と書いてあるが、この spec の設計は `crates/areka-parsers/src/package/resolve_bind_menu.rs` で自分で読む。読み手を 2 つ作らないように、後から実装する側が、先に着地した読み手を使う形に直す。
+- **`dressup-change-events` からの申し送り**: 選んだときは `change_by_user` を使う。台本の途中で送ると決めるなら、`settle` の引き取る条件を替える（M9 は、この spec の S1 として測る）。
+- **引き継ぐこと**: `sakura.recommendsites` の判定は `popup-menu-extra-resources` の ⑵ と一緒に持つ。
+- **触るファイル**: 設計のとおり。`crates/areka/src/{runtime_tests,session_tests}/` も直すので、`crate-tangle-tests-home` の着地の後の置き場に合わせる。
+- **同時に実装しない相手**: `dressup-change-events`・`dressup-state-save`・`start-menu-entry`・`tasktray-minimize`・`ghost-material-metadata`（`menu/`）。枠の数は、後から着地する側が数え直す。
+- **人を待つ所**: メニューの図形（ハンガー）を開発者が選ぶ。S1 の測りが外れたら、開発者の返事を待つ。
+- **規模**: 26 タスク。**優先度の区分**: A。

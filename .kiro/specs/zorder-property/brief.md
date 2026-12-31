@@ -64,20 +64,15 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 - `crates/wintf/src/ecs/window/window_beside.rs` は `window_band.rs` の OS の口（`os_top`・`os_next`・`os_in_band`・`os_is_other_app`・`os_write`）と `write_band` を共有する。テストの偽の画面は `window_band_test_support.rs` に在る。
 - ゴーストがほかの窓に座っている間は、そのゴーストの窓の一式を相手の直上か直下に保つ。相手の事実を読み直したとき、帯の指令や鎖の計画の変化があるとき、重なりの変化が知らされたときに確かめて、違えば直す。書いても望みの順にならなかった項目は、重なりの変化の知らせだけでは書き直さない。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **前提の変化**: 先に要るもの（`currentghost-property-tree`・`property-query-channels`・`property-name-case-fold`）は全部着地した。働きの上の待ちは無い。
-- **正典が増えた（ukadoc の MCP・12-23）**: SSP 2.9.35 で `front`・`back` の形（`front,0,1;back,3`）が加わった。この形は 1 要素でもよく、ほかの形と混ぜると後に書いた方になる。設定が 1 つも無ければ値なし。空の文字列を書くと「すべてのZオーダー設定が解除される」。読んだ値を書き戻せば元に戻る。上の「完全語彙」は 2.8.78 の分だけ。
-- **穴**: areka のタグ `\![set,zorder]` と descript の `seriko.zorder` は `front`・`back` を受けない。持ち主の spec も無い。本 spec が足すか、別に起票して本 spec は今の 2 つの形だけにするかを要件で決める（足すなら規模が増える）。
-- **読む側**: `SylphyaReader::register_pull`。台帳は UI の側に在るので、読み手は写しから答える。
-- **書く側**: `RuntimeCommandSink` は消えた。`SET_EFFECTIVE` に載せた名前は、鍵の表（`crates/areka-sylphya/src/keytable.rs`）が運行の命令として断る＝載せるだけでは書けない。鍵の表に専用の行を足す形になる。書いた後に席へ知らせる手本は `crates/areka-runtime/src/scaling_write.rs`。
-- **台帳**: `crates/areka-placement/src/zorder_group_ledger.rs`（729）へ移った。`rebase_descript`（descript の組の取り替え）が増えた。文字列へ戻す関数と、全部置き換える口は今も無い。
-- **触るファイル**: 上の 3 本・`zorder_property_deferral_tests.rs`（`areka-sylphya` の全ソースを `zorder` で走査する見張り＝同じ変更で改める）・`crates/areka-runtime/src/frame/zorder_drain.rs`（372）・`ghost_session.rs` の登録・`doc/compat-architecture.md` §8・台帳 `property.toml`（1 行）。`crates/areka/src/emo2_boot/` は無くなった。
-- **規模**: S〜M（8〜11。`front`・`back` のタグまで持つなら 12〜15）。**先に要るもの**: 無し。`zorder-chain-residue` の B-4（文書の行）は引き取ってよい。
-- **優先度の区分**: C。**要件定義のモデル**: Opus。
-- **議題**: `front`・`back` を持つか。空の文字列で descript の基本の組も消すか（正典は「すべて」）。
-
 ## 申し送り（`script-impact-tiers` より・2026-12-24）
 
 - `script-impact-tiers` が先に着地していたら、`set_property.rs` の `push_write` に、新しい引数 `value` を渡す。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 2026-12-31 棚卸69の再測定（main 137efa233）
+
+- **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **消すファイルの相手**: この spec が削除する `crates/areka-placement/src/zorder_property_deferral_tests.rs` を、`property-catalog-lists` は直す設計である。後に着地した側が合わせる。
+- **行数の余裕**: `crates/areka-ghost/src/runtime.rs` は 940 行（上限 1,000 行）。
+- **先に要るもの**: 無し。`zorder-front-back` がこの spec の実装を待つ。`element-keyframe-motion` とは `crates/areka-runtime/src/{lib,frame}.rs` と `frame/wiring.rs` が重なる。
+- **規模**: 19 タスク。**優先度の区分**: C。**要件定義のモデル**: 不要（タスクまで承認済み）。

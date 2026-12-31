@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **着手の条件**: `minute-hour-events`・`currentghost-property-others`・`balloon-markers` の実装が `main` に入っていること。2 つ目が作る今のサーフェスの表と、3 つ目が作る台詞ごとのマーカーの値を使う。
+> **着手の条件**: `currentghost-property-others`・`balloon-markers` の実装が `main` に入っていること。1 つ目が作る今のサーフェスの表と、2 つ目が作る台詞ごとのマーカーの値を使う。
 > 実装を始める前に `/kiro-validate-design ghost-communicate` を行い、今のコードとのずれを直す（文書だけのウェーブの約束）。隣の spec のどれが先に着地したかは、design.md の「ほかの spec との順」で確かめる。
 > kanade の `schedule/` に触るほかの spec とは同時に実装しない。
 > 実装・テスト・測りは Windows で行う。この計画を書いた環境では、どれも動かしていない。

@@ -58,17 +58,12 @@
 2. `ErrorLevel` が `error`・`critical` のときも台詞を再生するか。里々のソースは、値をいつも `critical` で返す。
 3. 記録の段を、`info` のときも WARN にするか。
 
-## 2026-12-28 棚卸67の再測定（main 13ced3d8c）
+## 2026-12-31 棚卸69の再測定（main 137efa233）
 
-- 前提の変化: `mcp-shiori-query` が先に着地した。設計の「ほかの spec との順」の表の「相手が先に着地」の列で進める。`exchange_get` は `parse_for` を通るので、記録は `parse_for` に足すだけで `query_shiori` にも出る。
-- `mcp-shiori-query` の着地で直す所（設計の「変えるファイル」に無い物）:
-  - `client_tests.rs` の `carried_reply_keeps_the_status_and_headers_beside_the_get_judgment`。`ErrorLevel` と `Value` が在る 200 の行の期待値を、値が返る形に変える。
-  - `doc/ssp-mcp/areka-tools.md` の `query_shiori` の節（618 行目）。「`ErrorLevel` の付いた応答（状態が 200 でも）」はエラー応答だと書いている。着地の後は、値の在る 200 は `OK:` で答え、台本も再生する。
-- `ParsedResponse` に欄 `pass_thru` が増えた。設計のテストは応答をバイト列から作るので、影響しない。`shiori/real.rs` の説明の直しは、GET の腕が `outcome_of_get` と `carry_call` に分かれた後の文に合わせる。
-- 今の行数: `client.rs` 549（約 70 増える）・`charset.rs` 293・`client_tests.rs` 816・`shiori3.rs` 400・`kanade/msg.rs` 759・`shiori/real.rs` 786。
-- 古くなった位置: 設計の `doc/compat-architecture.md` の 287・325・397 行目は、今は 289・327・399 行目。
-- `composite-shell` と重なるのは `doc/compat-architecture.md` だけ。取り込む口は無い。
-- 触るファイル: 設計の File Structure Plan のとおりと、上の 2 つ。`kanade/msg.rs` は説明の文だけ。`Cargo.lock`・`main.rs`・`actor.rs`・`events_allowed.rs` には触らない。
+- 前提の変化: `mcp-shiori-query` は着地済みなので、設計の「ほかの spec との順」の「相手が先に着地」の列で進める。`exchange_get` は `parse_for` を通るので、記録は `parse_for` に足すだけで `query_shiori` にも出る。`crate-tangle-interface` の影響は無い。
+- 設計の「変えるファイル」に無い物で、直すもの: `client_tests.rs` の `carried_reply_keeps_the_status_and_headers_beside_the_get_judgment`（`ErrorLevel` と `Value` が在る 200 の行を、値が返る形に変える）と、`doc/ssp-mcp/areka-tools.md` の `query_shiori` の節のエラー応答の説明（627 行目）。
+- `shiori/real.rs` の説明の直しは、GET の腕が `outcome_of_get` と `carry_call` に分かれた後の文に合わせる。
+- 今の行数: `client.rs` 549・`charset.rs` 293・`client_tests.rs` 816・`shiori3.rs` 400・`shiori/real.rs` 786。設計の `doc/compat-architecture.md` の行番号は古いので、文で引く。
+- 触るファイル: 設計のとおりと上の 2 つ。`kanade` と `areka-ghost` は説明の文だけなので、`ondestroy-on-exit`・`ghost-communicate`（`client.rs` を触る）のほかとは、コードの行が重ならない。`Cargo.lock`・`main.rs`・`actor.rs`・`events_allowed.rs` には触らない。
 - 先に要るもの: 無し。最初のタスクで SSP を測る。
-- 同じウェーブに置かない相手: `kanade/msg.rs` を触る spec（`minute-hour-events`・`timer-raise-directives`・`shell-tooltip`・`click-wait-tag`・`dressup-change-events`）。
-- 規模: 10 タスク。分割はしない。優先度の区分: B。要件定義のモデル: 済み（実装から始める）。
+- 規模: 10 タスク。優先度の区分: B。要件定義のモデル: 済み（実装から始める）。

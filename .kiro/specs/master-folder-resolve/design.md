@@ -131,7 +131,7 @@ doc/ghost-master-folder.md     # 作者向けの文書
 - `runtime_gate.rs`・`runtime.rs` — `BootShell` に `home`。`boot_wired` がそれでマウントする。`home` があるときは、その入れ物が `GhostBootOptions.ghost_root` と同じフォルダであることを `debug_assert!` で確かめる。
 
 `areka-placement`・`areka-runtime`（引数を `&GhostHome` に替えるだけ）
-- `areka-placement/src/persist.rs`（`load_restored_state`）、`source.rs`（`load_descript_source_for_shell`）、`display_scaling.rs`（`load_display_scaling`）、`lib.rs`（`prepare_ghost_windows_for_shell`・`prepare_stages_for_shell`）。シェル名なしの入口 `prepare_ghost_windows`・`prepare_ghost_windows_with_work_area`・`load_descript_source` も同じ型にそろえる（本番の呼び手は無い）。
+- `areka-placement/src/persist.rs`（`load_restored_state`）、`source.rs`（`load_descript_source_for_shell`）、`lib.rs`（`prepare_ghost_windows_for_shell`・`prepare_stages_for_shell`）。シェル名なしの入口 `prepare_ghost_windows`・`prepare_ghost_windows_with_work_area`・`load_descript_source` も同じ型にそろえる（本番の呼び手は無い。例の `areka-runtime/examples/overflow-probe/setup.rs` は呼び手なので一緒に直す）。
 - `areka-runtime/src/assets.rs`（`build_boot_assets`・`build_boot_assets_with_shell`・`build_shell_assets`・`build_shell_assets_with_limits`・`read_ghost_compose_mode`）、`lib.rs`（`RuntimeInputs`・`build_boot_assets_for`）、`switch_assets.rs`（`SwitchBuildRequest::Shell`）、`scope_build.rs`（`ScopeBuildRequest`）、`frame/scope_add.rs`（`ScopeSources`）。
 - 呼び手の例 `areka-placement/examples/window-placement.rs`・`areka-runtime/examples/collision-probe/setup.rs` — `GhostHome::locate` で作って渡す。
 
