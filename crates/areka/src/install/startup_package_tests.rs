@@ -16,6 +16,10 @@ use crate::install::package::package_test_support::{
 use crate::install::procedure::procedure_test_support::{ghost_nar, with_terms, write_nar};
 use crate::session_tests::{events_named, hold, position_of};
 use areka_interface::seat_current::GhostRoute;
+use areka_session::boot_config::BootResolved;
+use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_session::GhostSession;
+use areka_session::reload::test_support::boot_context;
 
 const DELETED: &str = "この書庫は消しました。もう一度入れるには、書庫を用意し直してください。";
 const DELETE_FAILED: &str = "この書庫を消せませんでした。次の起動でもう一度入ります。";
@@ -140,6 +144,10 @@ fn initial_install_with_nothing_installed_stays_without_a_dialog() {
     assert!(initial.is_file());
     assert!(events_named(&events, DIALOG).is_empty(), "{events:?}");
     assert!(events_named(&events, "startup_source_deleted").is_empty());
+    let done = one(&events, "install_package_done");
+    assert_eq!(done.field("missed"), Some(r#"[("b", "refused")]"#));
+    one(&events, "install_refused_no_ghost");
+    assert_no_event_sent(&events);
 }
 
 /// `deletesource` があっても、一部だけの書庫は残り、全部入った書庫だけが消える。結果の行は付かない。
@@ -306,4 +314,235 @@ fn callghost_picks_the_last_ghost_of_a_partial_package() {
         let folder = chosen.to_owned();
         assert_eq!(answer, CallGhost::Choose { folder });
     }
+}
+
+/// 起動の前はどのイベントも送らない（送ろうとした分は `install_event_unsent` に残る）。
+fn assert_no_event_sent(events: &[CapturedEvent]) {
+    assert!(
+        events_named(events, "install_event").is_empty(),
+        "{events:?}"
+    );
+    assert!(!events_named(events, "install_event_unsent").is_empty());
+}
+
+/// 起動の前の道から起動の解決までを、求め・旗・`initial_install.nar` のフォルダを指定して 1 回通す。
+fn boot_request(
+    root: &TempPath,
+    install_args: InstallArgs,
+    exe_dir: Option<PathBuf>,
+    request: &BootRequest,
+    before: BeforeBootEnv,
+) -> (BootResolved, StartupInstall, Vec<CapturedEvent>) {
+    let mut startup = StartupInstall::new_with(install_args, exe_dir);
+    let (got, events) = log_capture_kit::capture(|| {
+        resolve_boot_with_env(
+            areka_session::roots::single_env(root.path().to_path_buf()),
+            request,
+            &mut startup,
+            before,
+            &root.child("app-profile"),
+            |_| 0,
+            |_, dir| Ok(dir.to_path_buf()),
+        )
+    });
+    (got.unwrap_or_else(|_| panic!("決まる")), startup, events)
+}
+
+/// 起こすゴーストの経路とフォルダ名。
+fn booted(got: &BootResolved) -> (GhostRoute, String) {
+    let folder = got.1.dir.file_name().expect("フォルダ名");
+    (got.1.route, folder.to_string_lossy().into_owned())
+}
+
+/// 利用者の指定があれば、指定が当たらなくても `bootghost` を使わず、`callghost` も使わない。
+#[test]
+fn a_user_given_target_wins_over_bootghost() {
+    let dir = TempPath::under_target("startup-package-nar");
+    let nar = ghosts_nar(&dir, "given.nar", Some("zeta"), &["zeta"]);
+    for (label, target) in [
+        ("positional", "positional"),
+        ("option", "ghost_option"),
+        ("missing_option", "ghost_option"),
+        ("random", "random"),
+    ] {
+        let root = root_with("startup-package-target", &["g1"], Some("g1"));
+        let request = BootRequest {
+            positional_ghost: (label == "positional").then(|| root.path().join("ghost").join("g1")),
+            ghost: match label {
+                "option" => Some("g1".to_owned()),
+                "missing_option" => Some("nobody".to_owned()),
+                _ => None,
+            },
+            random: label == "random",
+            ..Default::default()
+        };
+        let install_args = args(vec![nar.clone()], true);
+        let (got, startup, events) = boot_request(&root, install_args, None, &request, QUIET);
+        assert!(root.path().join("ghost/zeta").is_dir(), "{label}: 入る");
+        assert_eq!(booted(&got).1, "g1", "{label}");
+        let skipped = one(&events, "startup_bootghost_skipped");
+        assert_eq!(skipped.field_str("reason"), Some("boot_target_given"));
+        assert!(
+            skipped.field("target").is_some_and(|t| t.contains(target)),
+            "{label}"
+        );
+        assert!(events_named(&events, "startup_bootghost_chosen").is_empty());
+        assert_eq!(call_after_boot(startup), None, "{label}");
+    }
+}
+
+#[test]
+fn readonly_installs_nothing_deletes_nothing_and_ignores_bootghost() {
+    let root = root_with("startup-package-readonly", &["g1"], Some("g1"));
+    let exe = TempPath::under_target("startup-package-exe");
+    let initial = ghosts_nar(&exe, INITIAL_INSTALL_FILE, Some("first"), &["first"]);
+    let nar = ghosts_nar(&exe, "args.nar", Some("second"), &["second"]);
+    let install_args = InstallArgs {
+        archives: vec![nar.clone()],
+        call_ghost: true,
+        delete_source: true,
+    };
+    let before = BeforeBootEnv {
+        readonly: true,
+        ..QUIET
+    };
+    let exe_dir = Some(exe.path().to_path_buf());
+    let request = BootRequest::default();
+    let (got, startup, events) = boot_request(&root, install_args, exe_dir, &request, before);
+    assert_eq!(booted(&got), (GhostRoute::Memory, "g1".to_owned()));
+    assert!(initial.is_file() && nar.is_file());
+    for folder in ["first", "second"] {
+        assert!(!root.path().join("ghost").join(folder).exists(), "{folder}");
+    }
+    assert_eq!(events_named(&events, "readonly_refused").len(), 2);
+    for name in [
+        "install_package_opened",
+        "startup_source_deleted",
+        "startup_bootghost_chosen",
+        "startup_bootghost_skipped",
+        DIALOG,
+    ] {
+        assert!(events_named(&events, name).is_empty(), "{name}: {events:?}");
+    }
+    assert_eq!(call_after_boot(startup), None);
+}
+
+/// MSIX 版は `initial_install.nar` の `bootghost` を読まず、`--install` の分だけが効く。
+#[test]
+fn msix_uses_only_the_bootghost_of_the_install_args() {
+    let dir = TempPath::under_target("startup-package-nar");
+    for (value, expected) in [
+        (None, (GhostRoute::Memory, "g1")),
+        (Some("second"), (GhostRoute::Pointed, "second")),
+    ] {
+        let root = root_with("startup-package-msix", &["g1"], Some("g1"));
+        let exe = TempPath::under_target("startup-package-exe");
+        let initial = ghosts_nar(&exe, INITIAL_INSTALL_FILE, Some("first"), &["first"]);
+        let nar = ghosts_nar(&dir, "msix.nar", value, &["second"]);
+        let exe_dir = initial_install_dir(true, Some(exe.path().to_path_buf()));
+        let install_args = args(vec![nar], false);
+        let request = BootRequest::default();
+        let (got, _, events) = boot_request(&root, install_args, exe_dir, &request, QUIET);
+        assert_eq!(booted(&got), (expected.0, expected.1.to_owned()));
+        assert!(initial.is_file(), "消さない");
+        assert!(!root.path().join("ghost/first").exists(), "入れない");
+        one(&events, "install_package_opened");
+        assert!(events_named(&events, "startup_source_deleted").is_empty());
+    }
+}
+
+/// 一部だけ入ったパッケージでも `bootghost` と `callghost` が効き、前回の並びは復元せず、
+/// 断られた中身は記録だけに残る。
+#[test]
+fn a_partial_package_decides_bootghost_and_callghost_without_sending_events() {
+    let root = root_with("startup-package-partial", &["g1", "g2"], Some("g1|g2"));
+    let dir = TempPath::under_target("startup-package-nar");
+    let nar = with_ghost(package_nar(&["bootghost,zeta"]), "c0", "zeta");
+    let nar = with_shell(with_ghost(nar, "c1", "alpha"), "c2", "さくら");
+    let nar = write_nar(&dir, "partial.nar", nar);
+    let install_args = args(vec![nar], true);
+    let request = BootRequest::default();
+    let (got, startup, events) = boot_request(&root, install_args, None, &request, QUIET);
+    assert_eq!(booted(&got), (GhostRoute::Pointed, "zeta".to_owned()));
+    assert!(got.5.is_empty(), "復元しない: {:?}", got.5);
+    assert_eq!(call_after_boot(startup).as_deref(), Some("alpha"));
+    let done = one(&events, "install_package_done");
+    assert_eq!(done.field_str("end"), Some("partial"));
+    assert_eq!(done.field("missed"), Some(r#"[("c2", "refused")]"#));
+    assert!(events_named(&events, "install_refused_no_ghost").is_empty());
+    assert_no_event_sent(&events);
+    one(&events, DIALOG);
+}
+
+#[test]
+fn bootghost_and_callghost_naming_the_same_ghost_do_not_call_it_again() {
+    let root = root_with("startup-package-same", &[], None);
+    let dir = TempPath::under_target("startup-package-nar");
+    let nar = ghosts_nar(&dir, "same.nar", Some("alpha"), &["zeta", "alpha"]);
+    let install_args = args(vec![nar], true);
+    let request = BootRequest::default();
+    let (got, startup, _) = boot_request(&root, install_args, None, &request, QUIET);
+    assert_eq!(booted(&got), (GhostRoute::Pointed, "alpha".to_owned()));
+
+    let base = areka_ghost::BasewareRoot::new(root.path().to_path_buf());
+    let mut world = World::new();
+    world.insert_resource(boot_context(root.path(), &base));
+    let (tx, rx) = std::sync::mpsc::channel();
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), got.1.dir.clone()),
+    );
+    install(&mut world, startup);
+    let ((), events) = log_capture_kit::capture(|| crate::install::startup_call::run(&mut world));
+    one(&events, "startup_callghost_already_running");
+    assert!(events_named(&events, "startup_callghost_requested").is_empty());
+    assert!(rx.try_recv().is_err());
+}
+
+/// 全部入っても飛ばしたフォルダがあれば、`initial_install.nar` を消してから警告を 1 回出す。
+#[test]
+fn skipped_folder_in_a_fully_installed_initial_package_is_warned_once() {
+    let root = TempPath::under_target("startup-package-root");
+    let exe = TempPath::under_target("startup-package-exe");
+    let nar = with_ghost(package_nar(&[]), "a", "first")
+        .file("docs/readme.txt", b"memo")
+        .done();
+    let initial = write_nar(&exe, INITIAL_INSTALL_FILE, nar);
+    let events = boot(&root, Vec::new(), Some(&exe));
+    assert!(!initial.exists());
+    let done = one(&events, "install_package_done");
+    assert_eq!(done.field_str("end"), Some("installed"));
+    let body = body(&events);
+    assert!(body.contains("docs") && body.ends_with(DELETED), "{body}");
+}
+
+/// 起動の途中でも利用条件の画面は出す（抑止では拒否になり、何も入らず残る）。
+#[test]
+fn top_terms_are_asked_before_boot_and_declining_keeps_the_initial_package() {
+    let root = TempPath::under_target("startup-package-root");
+    let exe = TempPath::under_target("startup-package-exe");
+    let nar = with_terms(with_ghost(package_nar(&[]), "a", "first"));
+    let initial = write_nar(&exe, INITIAL_INSTALL_FILE, nar);
+    let events = boot(&root, Vec::new(), Some(&exe));
+    one(&events, "ask");
+    assert!(initial.is_file());
+    assert!(!root.path().join("ghost/first").exists());
+    assert!(events_named(&events, DIALOG).is_empty(), "{events:?}");
+    assert_no_event_sent(&events);
+}
+
+/// 控えは `initial_install.nar`、`--install` の順で、中身は扱った順。
+#[test]
+fn package_contents_are_carried_in_handling_order() {
+    let root = TempPath::under_target("startup-package-root");
+    let exe = TempPath::under_target("startup-package-exe");
+    let initial = with_balloon(with_ghost(package_nar(&[]), "a", "zeta"), "b", "round");
+    write_nar(&exe, INITIAL_INSTALL_FILE, initial);
+    let nar = ghosts_nar(&exe, "args.nar", None, &["alpha"]);
+    let mut startup =
+        StartupInstall::new_with(args(vec![nar], false), Some(exe.path().to_path_buf()));
+    let roots = BasewareRoots::single(root.path().to_path_buf());
+    startup.run_before_boot(&roots, &BootRequest::default(), &QUIET);
+    let folders: Vec<_> = startup.carried.iter().map(|c| c.folder.as_str()).collect();
+    assert_eq!(folders, ["zeta", "round", "alpha"]);
 }
