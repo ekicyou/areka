@@ -229,7 +229,7 @@
   - _Depends: 6.5_
   - _Dispatch: mechanical — 書く事を要件が挙げている_
   - _Requirements: 8.6_
-- [ ] 7.2 (P) 対応表と網羅台帳を、実装後の動きに合わせる
+- [x] 7.2 (P) 対応表と網羅台帳を、実装後の動きに合わせる
   - 正典が書いていない所で決めた動きと理由を、`doc/compat-architecture.md` に書く。SSP と違うまま残す所は、設計「仮の答えと、外れたら直す所」の表で「違うまま残す」とある行を全部書く。拒否の種類の数は 16 に直す
   - 移した関数の場所を「定義点」に書いた `doc/compat-architecture.md` の 2 行（`archive_steps`・`terms_step`）を直す
   - `assets.toml` の `bootghost`・`type`・`directory` の行と、書庫を開く関数を `NarArchive::open` と書いた 11 項目を直す。`bootghost` の担当は登記してある。`shiori.toml` は、イベントの名前の置き場を指す 8 か所と、拒否の種類の数を直す
