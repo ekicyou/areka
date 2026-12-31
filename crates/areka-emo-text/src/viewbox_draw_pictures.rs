@@ -132,7 +132,7 @@ pub(crate) struct Picture {
 pub(crate) enum PictureUse {
     /// 行の絵。
     Row,
-    /// 残りの絵。
+    /// 残りの絵と、印の矩形と枠の絵。
     Rest,
     /// 字の絵。
     Group,
