@@ -10,8 +10,15 @@ type Motion = (KeyframeTarget, Composition, [f64; 2], f64);
 
 const CENTER: (f64, f64) = (3.0, 4.0);
 
+const BASIS: Basis = Basis {
+    em: 12.0,
+    size: (10.0, 20.0),
+    source: (30.0, 40.0),
+    shown: [1.0, 2.0, 3.0, 4.0],
+};
+
 fn layered(motions: &[Motion], center: (f64, f64)) -> Look {
-    let mut layers = Layers::new();
+    let mut layers = Layers::new(&BASIS);
     for (target, composition, [first, second], weight) in motions {
         let mut rows = [[0.0; 4]; 2];
         rows[0][0] = *first;
@@ -20,7 +27,7 @@ fn layered(motions: &[Motion], center: (f64, f64)) -> Look {
             _ => rows[0][1] = *second,
         }
         let weight = *weight;
-        layers.put(target, *composition, &Sampled { rows, weight });
+        layers.put(target, *composition, &Sampled { rows, weight }, &BASIS);
     }
     layers.look(center)
 }

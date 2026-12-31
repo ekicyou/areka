@@ -1,10 +1,24 @@
 //! 動きの値を軸ごとに重ね、長さの単位を画素に直して、見た目の値にする計算。
 
+use std::array::from_fn;
 use std::slice::from_mut;
 
 use super::playback::Sampled;
 use crate::keyframe::{Axes, Composition, KeyframeTarget, stack};
-use crate::look::Look;
+use crate::look::{Crop, Look};
+
+/// 長さの単位を画素に直す基準。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Basis {
+    /// 1em の画素の数。
+    pub em: f64,
+    /// 相手の幅・高さ。
+    pub size: (f64, f64),
+    /// 切り抜きを数える座標の幅・高さ。
+    pub source: (f64, f64),
+    /// 切り抜きの動きを当てていないときに見せる矩形（左・上・右・下）。
+    pub shown: [f64; 4],
+}
 
 /// 重ねている途中の答え。2 つ組は横・縦。
 pub(crate) struct Layers {
@@ -13,36 +27,58 @@ pub(crate) struct Layers {
     skew: [f64; 2],
     rotate: f64,
     alpha: f64,
+    clipping: [f64; 4],
+    clipped: bool,
 }
 
 impl Layers {
     /// 何も重ねていない答え。
-    pub fn new() -> Self {
+    pub fn new(basis: &Basis) -> Self {
         Self {
             translate: [0.0; 2],
             scale: [1.0; 2],
             skew: [0.0; 2],
             rotate: 0.0,
             alpha: 1.0,
+            clipping: basis.shown,
+            clipped: false,
         }
     }
 
     /// 動き 1 つの今の値を、前までの答えに重ねる。
-    pub fn put(&mut self, target: &KeyframeTarget, composition: Composition, value: &Sampled) {
+    pub fn put(
+        &mut self,
+        target: &KeyframeTarget,
+        composition: Composition,
+        value: &Sampled,
+        basis: &Basis,
+    ) {
         use KeyframeTarget as T;
 
         let Sampled {
             rows: [first, second],
             weight,
         } = *value;
-        let pair = [first[0], first[1]];
+        let length = |[px, em, ratio, _]: [f64; 4], whole| px + em * basis.em + ratio * whole;
+        let (width, height) = basis.size;
         let (under, values) = match target {
-            T::Translate(axes) => (on(&mut self.translate, *axes), [first[0], second[0]]),
-            T::Scaling(axes) => (on(&mut self.scale, *axes), pair),
-            T::Skew(axes) => (on(&mut self.skew, *axes), pair),
-            T::Rotate => (from_mut(&mut self.rotate), pair),
-            T::Alpha => (from_mut(&mut self.alpha), pair),
-            T::Clipping | T::Image => return,
+            T::Translate(axes) => {
+                let along = if *axes == Axes::Y { height } else { width };
+                let values = [length(first, along), length(second, height), 0.0, 0.0];
+                (on(&mut self.translate, *axes), values)
+            }
+            T::Scaling(axes) => (on(&mut self.scale, *axes), first),
+            T::Skew(axes) => (on(&mut self.skew, *axes), first),
+            T::Rotate => (from_mut(&mut self.rotate), first),
+            T::Alpha => (from_mut(&mut self.alpha), first),
+            T::Clipping => {
+                self.clipped = true;
+                let (width, height) = basis.source;
+                let wholes = [width, height, width, height];
+                let values = from_fn(|i| first[i] + second[i] * wholes[i]);
+                (&mut self.clipping[..], values)
+            }
+            T::Image => return,
         };
         for (under, value) in under.iter_mut().zip(values) {
             *under = stack(target, composition, *under, value, weight);
@@ -52,6 +88,7 @@ impl Layers {
     /// 重ね終えた答えを、`center` を変形の中心にした見た目の値にする。
     pub fn look(self, center: (f64, f64)) -> Look {
         let pair = |[x, y]: [f64; 2]| (x as f32, y as f32);
+        let [left, top, right, bottom] = self.clipping.map(|edge| edge as f32);
         Look {
             translate: pair(self.translate),
             scale: pair(self.scale),
@@ -59,7 +96,12 @@ impl Layers {
             rotate: self.rotate as f32,
             opacity: self.alpha.clamp(0.0, 1.0) as f32,
             center: Some(pair(center.into())),
-            crop: None,
+            crop: self.clipped.then_some(Crop {
+                left,
+                top,
+                right,
+                bottom,
+            }),
         }
     }
 }
@@ -76,3 +118,7 @@ fn on(pair: &mut [f64; 2], axes: Axes) -> &mut [f64] {
 #[cfg(test)]
 #[path = "layer_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "layer_basis_tests.rs"]
+mod basis_tests;
