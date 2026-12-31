@@ -579,3 +579,195 @@ areka-runtime が areka-session をテストの依存に持つと、areka-runtim
 | areka-input | 10 | `areka-emo-atlas`・`areka-interface`★・`areka-parsers`・`areka-placement`★・`areka-runtime`★・`areka-seriko`・`areka-sylphya`・`dola`★・`log-capture-kit`・`wintf`★ |
 | areka-session | 14 | `areka-emo-compose`・`areka-emo-present`・`areka-emo-text`・`areka-input`★・`areka-interface`★・`areka-placement`★・`areka-runtime`★・`areka-seriko`・`areka-shiori-client`・`log-capture-kit`・`rusqlite`・`sample-ghost-kit`・`temp-path-kit`・`wintf`★ |
 | areka | 18 | `alloc-count-kit`・`areka-emo-text`★・`areka-input`★・`areka-session`★・`areka-shiori-client`・`areka-shiori-testdll-v4`・`areka-user-data`・`dola`★・`httparse`・`image`・`log-capture-kit`・`real-run-kit`・`sample-ghost-kit`・`serde_json`・`temp-path-kit`・`tokio`・`tracing-subscriber`・`wintf`★ |
+
+## 16. 木を名指す物・`src/` を読むテスト・ほかの spec との重なり
+
+`db691b6b9` で、git が管理するファイルの全部を検索した。検索した語は、4 つの木のフォルダとモジュールの名前、移す 138 ファイルの名前、`crate_source!`・`crate_path`・`include_str!`・`CARGO_MANIFEST_DIR`・`read_dir` である。次の物は直さないので、一覧に入れていない。
+
+- 過去の記録: `roadmap-history.md`・`doc/ideas/`・`.kiro/specs/completed/`。
+- 未完了の spec の文書: 65 本が木の名前を書いている。14 章で前の場所から後の場所を引く（6.7）。
+- `.kiro/steering/roadmap.md` の 525・586・1640・1968・1969 行: 起票と棚卸の記録で、当時の場所を書いている。
+
+「タスク」の欄は、直すタスクの番号である。
+
+### 16.1 見張り
+
+**道を書いた例外表と名簿**（場所の書き換えだけを行い、件数は変えない）
+
+| 見張り | 行 | 今の値 → 後の値 | タスク |
+|---|---|---|---|
+| `log-capture-kit/tests/file_length_guard_test.rs` | 64 | `areka-runtime/src/placement_tests/transition_judge_verdict_tests.rs` → `…/transition_judge_tests/…` | 3 |
+| `log-capture-kit/tests/with_default_guard_test.rs` | 177 | `areka/src/runtime_tests/alloc_idle_tests.rs` → `areka-session/src/spine_tests/…` | 6.2 |
+| 同上 | 181 | `areka/src/runtime_tests/alloc_talk_test_support.rs` → `areka/src/talk_alloc_tests/…` | 8.1 |
+| `log-capture-kit/tests/workspace_scan_test.rs` | 322 | `areka/src/runtime_tests/spine_display_tests.rs` → `areka-session/src/spine_tests/…` | 6.3 |
+| `log-capture-kit/tests/alloc_count_guard_test.rs` | 15〜23 | `KNOWN_DEV_DEPENDENTS` に areka-placement と areka-session を足す（例外表ではなく、依存する側の名簿） | 5.2・6.2 |
+| `transition_signoff_procedure_tests.rs`（areka-runtime の `placement_tests/`） | 65〜66 | 文字列 `src/placement_tests/transition_judge_offset_signoff_tests.rs` → `src/transition_judge_tests/…` | 3 |
+
+`log-capture-kit` のほかの例外表（`sample_path`・`temp_path`・`sync_send`・`cue_command_log`・`readonly_withhold`・`owner_path`・`bindings_visibility`）は、4 つの木のファイルを 1 つも書いていない。
+
+**本番だけを調べる見張り**（範囲は変えない）
+
+テストかどうかは、どれもファイル名の終わりか名前の一部で決める。
+
+| 見張り | 調べる範囲 | 除くファイル名 |
+|---|---|---|
+| `session_end_deadline_body_tests.rs` の 2 本（本体の `session_tests/`） | areka・runtime・input・session の `src/` | `_tests.rs`・`_support.rs` |
+| `areka/src/update/worker_tests.rs:895` `winhttp_is_spelled_only_in_two_production_files` | 同じ 4 つ | `_tests.rs`・`_test_support.rs` |
+| `areka/src/tick_gate_config_producers_tests.rs:496` `the_areka_table_lists_every_file_that_wakes_the_tick` | 上の 4 つと placement・emo-text | `_tests.rs`・`test_support.rs` |
+| `areka-runtime/src/frame_attach_tests.rs:656` `every_production_scan_of_the_actor_map_is_registered` | `crates/` の全部 | `_tests.rs`・`_test.rs`・`test_support` を含む名前・`tests/` |
+| `areka-session/src/sylphya_spelling_tests.rs` の 2 本（記憶のファイル名・`rusqlite`） | `crates/` の全部 | 同上 |
+| `log-capture-kit/tests/sync_send_guard_test.rs` | `crates/` の全部 | `_tests.rs`・`_test_support.rs`・`tests/`・`examples/` |
+| `spawn_zorder_pair_deferred_tests.rs`（areka-runtime の `placement_tests/`）と、`areka-placement/src/` の同じ名前のファイル | 自分のクレートの `src/` の `zorder_*` | `_tests.rs`・`_test_support.rs` |
+
+移す先の `frame/zorder_drain_*_branch_coverage_*` は、名前の終わりが上の形なので、`zorder_*` の名簿に入らない。
+
+**テストのソースも調べる見張り**
+
+| 見張り | 調べる範囲 | 移した後 | タスク |
+|---|---|---|---|
+| `readonly_body_tests.rs:52` `engage_is_called_only_from_main_and_the_offline_dump` | areka・session | 設計の表のクレートを足す | 2.1（`log-capture-kit`）・2.2（`sample-ghost-kit`）・2.3（runtime）・5.2（placement） |
+| `readme_body_tests.rs:14` `only_the_os_port_spells_shell_execute` | areka・runtime・input・session | 設計の表のクレートを足す | 2.1（`log-capture-kit`）・2.2（`sample-ghost-kit`）・5.2（placement） |
+| `sylphya_spelling_tests.rs` `removed_injection_port_and_decision_struct_are_nowhere` | `crates/` の全部 | 移したファイルは全部、範囲に残る | — |
+| `log-capture-kit` の `file_length`・`cue_command_log`・`readonly_withhold`・`temp_path`・`bindings_visibility` | `crates/` の全部 | 同上 | — |
+| `log-capture-kit` の `with_default` | `crates/` の全部。`log-capture-kit/src/` は除く | ファイルは全部残る。`read.rs` へ移す関数だけが外れる（下の報告 1） | — |
+| `log-capture-kit` の `sample_path` | `crates/` の全部。`sample-ghost-kit/src/` は除く | ファイルは全部残る。`emo2.rs` へ移す関数だけが外れる（下の報告 1） | — |
+
+足すクレートの `src/` に、`readonly::engage` と `ShellExecute` の綴りは今は無い。`areka-input` へ移すファイルは無いので、`engage` の見張りには足さない。
+
+**ほかの物**
+
+- `log_history_convention_body_tests.rs` は、規則の表が名指すモジュールの在りかだけを確かめる。範囲を歩かないので変えない。
+- `wintf/src/ecs/graphics/format_tests.rs:170` は、wintf・areka-emo-text・areka-emo-present の `src/` を歩く。ファイル名の終わりが `_tests.rs`・`_test_support.rs` のものは除く。3 つとも、移すファイルの元でも先でもない。
+- ほかの wintf・areka-reactor・areka-emo-text・areka-nar・areka-update・areka-impl-watch・tool-bindings の `src/` を歩くテストは、自分のクレートだけを読む。`areka-placement/src/zorder_property_deferral_tests.rs` は areka-sylphya、`real-run-kit/src/launch_tests.rs` は本番の決まったファイルだけを読む。どれも関わらない。
+- `ukadoc-survey` のテストは `crates/` の全部を読むが、台帳の「テスト:」の道が在るかは確かめない。台帳の道は 11.2 で直せばよい。
+
+#### 開発者へ報告する見張り
+
+設計が挙げた 2 本のほかに、調べるクレートが限られていて、移したテストのファイルが範囲から外れる見張りは無い。範囲は足さない。次の 2 件は、ファイルの引っ越しとは別の理由で、調べる行が変わる。
+
+| 番号 | 起きること | 案 |
+|---|---|---|
+| 1 | `with_default` は `log-capture-kit/src/` を、`sample_path` は `sample-ghost-kit/src/` を、仕掛けの定義の場所として除く。4 つの木から `read.rs` と `emo2.rs` へ移す関数（`capture_logs`・`emo2_balloon` ほか）は、この 2 本から見えなくなる | 今のままにする。移す関数は見張りの語を使っていない。除く範囲を狭めると、判定を変えることになる |
+| 2 | `runtime_tests/spine.rs` は名前の終わりが `_tests.rs` でも `_test_support.rs` でもないので、「本番だけを調べる見張り」のうち `zorder_*` を除く 6 つが、今は本番のファイルとして読んでいる。`spine_harness_test_support.rs` になると読まない | 今のままにする。足場は本番のコードではなく、設計もこの綴りで本番と分けると決めている |
+
+`spine.rs` のほかに、今の名前で本番に数えられているファイルは、`mod.rs`・代わりの親の 9 ファイル・`spine_conformance_{judge,script}.rs`・`spine_conformance_support.rs`（一部の見張り）・`alloc_talk_test_support_shiori.rs`（一部の見張り）・`transition_judge{,_offset,_verdict}.rs` である。`mod.rs` と代わりの親を除いて名前は変わらず、移した先も範囲に入る。
+
+### 16.2 クレートのソースか文書を、決まった道で読むテスト
+
+| ファイル | 読む物 | タスク |
+|---|---|---|
+| `crate_path`・`crate_source!` を `areka_session::` から引く本体のテスト: `file_drop_wiring_tests.rs:500`・`tick_gate_config_producers_tests.rs`・`update/worker_tests.rs:904`・`session_tests/{log_history_convention_body,readme_body,readonly_body,session_end_deadline_body}_tests.rs`・`placement_tests/{measure_bake_count,measure_template,zorder_group_branch_coverage,zorder_inversion_branch_coverage}_tests.rs`・`runtime_tests/zorder_wiring_tests.rs` | 引く道が areka-runtime へ変わる | 2.3 |
+| `areka-session/src/boot_shell_tests.rs:342` | 同上 | 2.3 |
+| `measure_template_tests.rs:25`・`:38`・`:55`・`:80`、`measure_bake_count_tests.rs:163` | areka-runtime の `src/` と `examples/`、検体。自分のクレートになる物は相対の `include_str!` にする | 4 |
+| `measure_template_tests.rs:76` | 本体の `examples/emo-present/setup.rs`。本体へ分ける 1 本 | 4 |
+| `zorder_{group,inversion}_branch_coverage_tests.rs` | placement・runtime・wintf の `src/`。runtime の物だけを相対の `include_str!` にする | 4 |
+| `transition_judge_offset_tests.rs:793` | 隣の `transition_judge_offset.rs`。一緒に移るので変えない | — |
+| `strict_judges_tests.rs:39` | `doc/ssp-mcp/areka-tools.md`。深さが変わる | 7.6 |
+| `zorder_wiring_tests.rs:30`・`:33`・`:73`・`:76` | areka-runtime の `lib.rs` ほか、areka-session の `ghost_session.rs`、本体の `main.rs` | 7.6 |
+
+本番のファイルを読むほかの `include_str!` は、4 つの木を読まない。
+
+### 16.3 支えの前の道を使うテスト
+
+| 前の道 | 4 つの木の外のファイル | タスク |
+|---|---|---|
+| `crate::session_tests::…` | 102（`install/` 27・`menu/` 17・`mcp/` 15・`update/` 14・`settings/` 5・`offline_dump/` 4・ほか 20） | 記録の読み手は 2.1、`write_descript`・`tree`・`junction`・`hold`・`put_ghost`・`unwritable`・`writable`・`save_scope`・`publisher_of`・`play_into`・`reservation`・`put_memory` は 7.1、`resolve_boot_from`・`no_pick` は 9.3 |
+| `crate::sample_test_support::{acquire_emo2, emo2_root, emo2_balloon_root}` | `mcp/get_property_tests.rs` の 1（木の中は 8） | 2.2 |
+| `crate::placement_tests::transition_judge` | `areka-runtime/src/frame_transition_atomicity_tests.rs:63`・`frame_transition_test_support.rs:24` | 3 |
+| 木の宣言 | `areka/src/main.rs:32`・`:35`・`:41` | 4・8.2・9.5 |
+| 木の宣言 | `areka-runtime/src/lib.rs:170` | 3 |
+
+`crate::runtime_tests::…` を引くのは、木の中のファイルだけである。
+
+`use` の行のほかに、関数の本体の中で前の道をそのまま呼ぶ所が在る。`use` だけを書き換えると残るので、同じタスクで直す。
+
+| タスク | 本体の中の呼び出し |
+|---|---|
+| 2.1 | `main_session_mark_tests.rs:543`、`offline_dump/` の `bind_spec_tests.rs:80`・`:179`、`render_tests.rs:360`、`surface_list_tests.rs:23`・`:31`、`session_tests/boot_config_input_tests.rs:102`・`:267`・`:311` |
+| 3 | `areka-runtime/src/placement_tests/transition_signoff_procedure_tests.rs:148` |
+| 7.1 | `install/startup_flow_tests.rs:429`・`:469`・`:476`・`:502`、`runtime_tests/frame/switch_tests.rs:585` |
+| 9.3 | 無い。`resolve_boot_from` と `no_pick` は `use` で引く |
+
+### 16.4 道具・台帳・文書
+
+| 物 | 行 | 直す物 | タスク |
+|---|---|---|---|
+| `tools/test-all.ps1` | 91 | `$allocTalk` の 3 つの名前は変えない。0 本を赤にする確かめを足す | 11.3 |
+| `tools/load-flake.ps1`・`tools/perf/`・`.github/` | — | 木を名指す所は無い | — |
+| `crates/crate-survey/limits.toml` | — | 木を名指す行は無い。上限の行を足す | 11.1 |
+| `doc/ukadoc-coverage/ledger/property.toml` | 221・237・313・329・345・361・377・394・411・427・443・461・478・495・512・529・546・562・578・714・730・747・763・779・815・833・1079・1096・1115・1132・1151 | 「テスト:」の 31 行 | 11.2 |
+| `doc/ukadoc-coverage/ledger/shiori.toml` | 1421・5911 | 「テスト:」の 2 行 | 11.2 |
+| `doc/compat-architecture.md` | 251・255・328・330・331・334・342・343・344・383・385・386・442・443 | 判定のテストの道 14 行。255 行の `transition_judge.rs:711` ほかの行番号は、今のファイルともずれている | 11.2 |
+| `doc/crate-survey.md` | 193 | 木の例 `src/runtime_tests` | 11.2 |
+| `doc/emo2-conformance-scope.md` | 25 | `spine_conformance_script.rs:728` ほか。行番号も、今のファイルとずれている | 11.2 |
+| `doc/ssp-mcp/areka-tools.md` | 6・167・169・335 | `strict_judges_tests.rs` の道と名前、`consumer_ledger_agreement_tests.rs` の名前 | 11.2 |
+| `.kiro/steering/structure.md` | 303・304・306・353・357・376 | 木の説明 | 11.2 |
+| 同上 | 335・338・354・356・358・363・367・368・375・377・378・534・542・549、Alloc Count Kit の節（524 行から） | `test-support` を付ける相手とテストの依存、`crate_source!` と emo2 の取得の置き場 | 11.2 |
+| `.kiro/steering/tech.md`・`.claude/skills/kiro-complete/SKILL.md` | 136・438 | 確保の 3 組の名前。変わらないので直さない | — |
+| `.claude/skills/kiro-complete/SKILL.md` | 667 | 過去の PR の例。直さない | — |
+
+台帳と文書で名指すファイルのうち、2 つに分かれるものは、関数の名前で行き先を決める。関数を書いていない `frame_scale_notice_integration_tests.rs`（`property.toml` の 461・730・833 行と `shiori.toml` の 2 行）は、areka-runtime と areka-session の 2 つの道を書く。
+
+### 16.5 ソースのコメント
+
+どれも 11.2 で直す。例外は、ファイルごと消えるか書き直す `mod.rs` で、移すタスクで直す。
+
+| 場所 | 行 |
+|---|---|
+| `areka-placement/src/` | `measure_template_tests.rs:20`・`measure_test_support.rs:1`・`spawn_zorder_pair_deferred_tests.rs:12`・`test_support.rs:287`・`:329`・`:466` |
+| `areka-runtime/src/` | `assets_tests.rs:220`・`:230`、`balloon_visibility_lifecycle_e2e_tests.rs:16`、`consumer_ledger.rs:40`、`consumer_ledger_agreement_tests.rs:4`、`consumer_ledger_test_support.rs:1`、`frame_drain_text_tests.rs:142`、`frame_transition_branch_tests.rs:13`、`lib.rs:103`〜`104`、`shell_carry_tests.rs:12`、`shell_carry_test_support.rs:1`、`spine.rs:8`・`:37`・`:352`、`zorder_wiring_tests.rs:19` |
+| `areka-runtime/src/frame/` | `drain_resnap.rs:950`・`status_report_stage_tests.rs:7`・`status_report_test_support.rs:1`・`:54`・`status_report_tests.rs:6`・`window_state_test_support.rs:1`・`:62`・`window_state_tests.rs:5`・`wiring.rs:419`・`work_area_sync.rs:276` |
+| `areka-session/src/` | `ghost_quit.rs:119`・`session_end_tests.rs:4` |
+| `areka-emo-present/src/presenter/transition_record.rs` | 81 |
+| `areka-shiori-client/src/shiori3_charset_tests.rs` | 47 |
+| `areka/src/` | `mcp/check_script_tests.rs:204`、`update/worker_tests.rs:856` |
+| `wintf/src/` | `ecs/window/zorder_pair_test_support.rs:91`・`runtime/tick_bridge.rs:381` |
+| 「本体のテスト」が使うと書いた説明 | areka-runtime の `consumer_ledger.rs:465`・`frame.rs:369`・`frame/status_report.rs:362`・`frame/window_state.rs:242`・`lib.rs:126`・`shell_carry.rs:525`・`source_text_test_support.rs:1`・`balloon_visibility_phase_test_support.rs:57`・`spine.rs:9`、areka-placement の `measure.rs:714`・`reseed.rs:807`・`reseed_test_support.rs:1`・`spawn.rs:835`・`test_support.rs:5`・`:8`。移した後も本体が使うものは残す |
+| `Cargo.toml` の `test-support` の説明 | areka-placement・areka-runtime・areka-input・areka-session の 13 行目。areka の 101 行目は 10 で消す |
+| 移すファイルの中 | `transition_judge.rs:47`、`transition_signoff_tests.rs:10`、`transition_judge_offset_signoff_tests.rs:231`、`spine.rs:122`・`:437`、`frame_visibility_integration_tests.rs:118`、`frame_chain_finalize_persist_{nowrite,restart}_tests.rs:4` と `frame_chain_finalize_persist_tests.rs:4`、`frame_schedule_tests.rs:5`、`placement_tests/measure_template_tests.rs:3`・`:34`、`zorder_branch_coverage_test_support.rs:1`〜`2`、`zorder_group_branch_coverage_tests.rs:14`〜`15`、`zorder_inversion_branch_coverage_tests.rs:4`〜`5`、`zorder_wiring_tests.rs:2`・`:11` |
+
+**フォルダを書かずに、ファイルの名前だけを書いたコメント**
+
+4 つの木の名前で検索しても当たらない。14 章で名前・クレートが変わるか、2 つに分かれるか、消えるファイルの全部を、`.rs` の有る形と無い形で検索した。上の表に無く、移した後に合わなくなるものは次のとおり。
+
+| 場所 | 書いてある名前 | 後の名前 | タスク |
+|---|---|---|---|
+| `areka/src/menu/ghost_frame_tests.rs:9`・`install_frame_tests.rs:8`・`update_frame_tests.rs:7` | `ghost_session_restart_tests.rs`（2 周の登記の一覧＝`boots_twice_…`） | `body_switch_tests/ghost_session_restart_twice_tests.rs` | 11.2 |
+| `areka-placement/src/face_windowposition_tests.rs:5` | `reset_balloon_pos_tests.rs` | areka-runtime の `switch_assets_reset_balloon_pos_tests.rs` | 11.2 |
+| `wintf/src/ecs/window/zorder_pair_deferred_vocabulary_tests.rs:18`・`:104` | `spawn_zorder_pair_deferred_tests.rs`（配置と本体の 2 つ） | areka-placement の物は同じ名前。もう 1 つは areka-runtime の `zorder_cue_pair_deferred_tests.rs` | 11.2 |
+| `areka-seriko/src/looper_film_count_tests.rs:5`〜`6` | `areka` の `spine_seriko_loop_tests.rs` | `areka-session` の同じ名前 | 11.2 |
+| `runtime_tests/` の `spine_conformance_lap_tests.rs:726`・`spine_conformance_script.rs:43`・`:192`・`spine_conformance_support.rs:325`・`spine_conformance_support_tests.rs:485` | `spine.rs`（本体の足場） | `spine_harness_test_support.rs` | 6.3 |
+| `runtime_tests/strict_judges_tests.rs:34` | 同上 | 引く先に合わせる。`pump_until_idle` の定義は areka-runtime の `spine.rs` | 7.6 |
+| `runtime_tests/frame_stay_on_top_lifecycle_tests.rs:8` | `frame/switch_stay_on_top_tests.rs` | areka-session の `seated_frame_tests/switch_stay_on_top_tests.rs` | 8.2 |
+
+11.2 では、4 つの木の名前のほかに、14 章の「前のファイル」の名前だけでも検索する。ほかのクレートに在る同じ名前のファイルを指すものは直さない。名前が変わらないファイルを指すものは、クレートかフォルダを書き添えてあるときだけ直す。
+
+ほかに、次の 4 つに気を付ける。
+
+- `spine_conformance_lap_tests.rs:559` の失敗の文は、`spine_close_wiring_tests.rs` と `spine_conformance_support_tests.rs` が `boot_finished` で待つと書いている。どちらも同じ名前で `spine_tests/` へ移り、`boot_finished` を使うテストも後者に残る。6.3 で直す所は無い。
+- `transition_signoff_tests.rs:38` と `transition_judge_offset_signoff_tests.rs:384` は、使い手に見せる走らせ方を文字列で持つ。`-p areka` と書いてあるが、テストは今も areka-runtime に在る。10 行と 231 行のコメントと一緒に、3 で `-p areka-runtime` へ直す。絞り込みの語は変えない。
+- `ghost_session_switch_tests.rs:247` の `"session_tests/使わない/helper"` は、支えの中の、在りもしない道の文字列である。11.2 の検索に残るので、移す 9.4 で、ほかのファイルと同じくファイルの名前（`ghost_session_switch_tests/…`）に替える。
+- 別の物なので直さないもの: `ukadoc-survey` の `candidates.rs:102`・`candidates_tests.rs:432`・`:440`、`pilot` の `count_tests.rs:67`、wintf の `graphics/visual/` の `placement_tests`、`areka-ghost/src/runtime.rs:907`、`areka-session/src/ghost_session_runtime.rs:291`、`areka-session/src/seat_closing.rs:567`。
+
+### 16.6 走っている spec との重なり
+
+2026-12-31 に、`git worktree list` のワークツリーを読むだけで数えた。変えたファイルは、`origin/main` との分かれ目からのコミットと、コミットしていない分の合計である。比べた相手は、4 つの木と、この spec が直すファイル（設計の「Modified Files」と 16.1〜16.5）である。
+
+**4 つの木のファイルを変えている spec は無い。** 直すファイルの重なりは、4 本の spec の 9 ファイルである。
+
+| spec | 変えたファイル | 今の重なり | これから重なる所（その spec の設計とタスク） |
+|---|---|---|---|
+| `install-package-type` | 43 | 4: `areka/src/install/` の `freeshell_tests.rs`・`procedure_alias_tests.rs`・`procedure_branch_tests.rs`・`procedure_test_support.rs`。`use` の行の近くと、公開の広さ | `install/desk_exit_tests.rs`・`install/startup_tests.rs`、`compat-architecture.md` |
+| `shiori-error-level-keep-value` | 23 | 3: `compat-architecture.md`（289・327 行ほか）・`areka-tools.md`・台帳の `shiori.toml`。この spec が直す 328 行の隣を変えている | — |
+| `link-context-copy` | 28 | 1: `areka-runtime/src/lib.rs`（モジュールの宣言 2 行） | `menu/runtime_guide_tests.rs`、`structure.md`、`compat-architecture.md` |
+| `nicxlive-rs` | 2,998 | 1: `Cargo.lock` | `with_default_guard_test.rs`（例外を 1 件足すので、件数が 14 から変わる）、`tools/test-all.ps1`、`structure.md` |
+| `element-keyframe-motion` | 42 | 0 | `areka-runtime` の `lib.rs`・`frame.rs`、`structure.md`、`compat-architecture.md` |
+| `keyframe-script-control` | 8 | 0 | `areka-runtime` の `consumer_ledger.rs`・`consumer_ledger_test_support.rs`・`frame.rs`、`areka-tools.md` |
+| `anchor-style-canon`・`shell-surfaces-split-files` | 4・7 | 0 | `compat-architecture.md` |
+| `font-size-keywords` | 5 | 0 | `strict_judges_tests.rs`・`file_length_guard_test.rs`・`areka-tools.md`。この spec の着地を待つ |
+| `flele-music-formats` | 3 | 0 | `structure.md` |
+| `impl-check-tools` | 3 | 0 | 無い。`tools/test-all.ps1` の記録を読むだけで、段は変えない |
+
+要件の「Adjacent expectations」が挙げる spec のうち、`makoto-dll-host` と `crate-tangle-src-folders` はワークツリーが無く、まだ走っていない。前者は `tools/test-all.ps1` の i686 の段を変え、後者は `structure.md` と `limits.toml` を変える。
+
+ほかのワークツリー（着地した `choice-marker-styling`、棚卸、ストアの提出など）は、数に入れていない。重なりがあっても着手を待たず、後から着地する側が合わせる（8.4）。`with_default_guard_test.rs` の件数は、`nicxlive-rs` が先に着地したら、取り込んだ `main` の件数を保つ。

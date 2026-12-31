@@ -27,7 +27,7 @@
   - _Dispatch: standard — 分けたファイルの読み替えを含む突き合わせを組む_
   - _Requirements: 3.3, 3.4, 7.1_
 
-- [ ] 1.3 木を名指す物・`src/` を読むテスト・ほかの spec との重なりを一覧にする
+- [x] 1.3 木を名指す物・`src/` を読むテスト・ほかの spec との重なりを一覧にする
   - 4 つの木の場所かモジュールの名前を名指す見張り・道具・台帳・文書・コメントと、クレートの `src/` を読むテストを、ワークスペース全体から検索して `research.md` に一覧を作る
   - 見張りを「道を書いた例外表」「本番だけを調べる」「テストのソースも調べる」に分け、直すタスクの番号を付ける。設計が挙げた 2 本のほかに、テストのソースも調べて範囲から外れる見張りが在れば、範囲を足さずに開発者へ報告する
   - 走っているほかの spec と触るファイルの重なりを数え、在れば開発者へ報告する。重なりを理由に止まらない
@@ -282,3 +282,5 @@
 - 1.1: `ghost_session_restart_tests.rs` の areka-session へ行く 8 本のうち 6 本は `emo2_balloon` を使う（2.2 で先に移る）。`emo2_root`・`emo2_balloon_root` は areka-runtime へ移る `measure_bake_count_tests.rs` も使う。
 - full suite: left to /kiro-complete（全タスク共通）。
 - 1.2: 前の控えは `target\tangle-tests\before\`、突き合わせは同じフォルダの `match.py`。分けるファイルの行き先の名前を表で変えたら、`match.py` の `SPLIT` も変える。11.4 で `list.sh after` を回す前に `after\` を消す（途中で失敗すると古い一覧が残る）。警告の前の数は 350。
+- 1.3: 木の外の 102 ファイルが `crate::session_tests::…` を引く。`use` でなく本体の中で呼ぶ所は `research.md` 16.3 の表。移すときのコメントの直しは 16.5（11.2 は木の道に加えてファイル名だけの検索もする）。本体の根へ移した支えは `ukadoc-survey` の候補の入力に入るので、移した後に `cargo test -p ukadoc-survey` も回す。
+- 1.3（開発者への報告）: `log-capture-kit` と `sample-ghost-kit` へ移る関数は、自分のクレートを飛ばす見張り（`with_default_guard_test.rs`・`sample_path_guard_test.rs`）の範囲から出る。見張る綴りは 1 つも含まないので、範囲は足さない。
