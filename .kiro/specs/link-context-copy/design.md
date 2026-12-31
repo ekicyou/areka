@@ -173,13 +173,13 @@ crates/areka/src/menu/
 
 **areka**
 - `src/menu/mod.rs`（588） — `on_char_release` に分かれ目を足す。`on_balloon_release` を足し、`attach_release_handlers` が普通のバルーンの窓にも付ける。`MenuDesk` にクリップボードの差し替え口を足す。
-- `src/menu/trigger.rs`（748） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し。
+- `src/menu/trigger.rs`（748） — `MenuOrigin::Link` と 5 つの `match` の腕、`record_result` の欄 `frame`、タスクバーの窓を引く関数の切り出し、開き元ごとの Win32 の表示関数の選択。
 - `src/menu/plan.rs`（203） — 動作の表の枠を `Option<Frame>` にし、枠の無い計画の作り口を足す。
 - `src/menu/reactor_show.rs`（361） — `fall_back` は、開き元が `Link` なら案内の項目を足さない。
-- `src/menu/win32.rs`（186） — **測りの答えが「Win32 で、`TrackPopupMenuEx` が戻った後に届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。
+- `src/menu/win32.rs`（186） — **測りの答えが「Win32 で、`TrackPopupMenuEx` が戻った後に届く」のときだけ**、閉じた押下を取り除く処理を足す（[閉じる押下](#閉じる押下)）。加えて、頭の説明「メニューの `unsafe` はこのファイルとテストだけ」を、`clipboard.rs` もあると分かるように直す。この説明の直しは測りの結果に関わらず行う。W3 で前面が戻らなかったので、閉じた後に前面を戻す `show_and_return_foreground` も足す。使うのは開き元が `Link` のときだけである。
 - `src/menu/{mod,trigger,reactor_show}.rs` — **測りの答えが「門が開いた後に届く・配られる」のときだけ**、門の取っ手を机に残して後で放す（MenuHoldRelease）。
 - `plan.action` の戻り値を見るテスト（`plan_tests.rs`・`layout_tests.rs`・`runtime_guide_tests.rs`・`trigger_wired_tests.rs`） — 枠の期待を `Some(…)` に書き直す。
-- `src/bindings.rs` — 束縛の作り直し。閉じる押下の直しをするときだけ、`PeekMessageW`・`PostQuitMessage`・`GetQueueStatus` と要る定数のうち、使う物も足す。
+- `src/bindings.rs` — 束縛の作り直し。閉じる押下の直しをするときだけ、`PeekMessageW`・`PostQuitMessage`・`GetQueueStatus` と要る定数のうち、使う物も足す。前面を戻す直しには `GetForegroundWindow` を足す。
 
 **ほか**
 - `tool-bindings/src/areka.txt`
@@ -239,7 +239,7 @@ sequenceDiagram
 | Win32 で、メニューが開いている間に届くが、配られるのは門が開いた後 | 取り除く代わりに、WinUI3 の「門が開いた後に届く」の行と同じ形で門の取っ手を残す |
 | 両方のメニューとも、外の押下が選択肢・キャラクターに効かない | **右クリックメニューのコードに手を入れない**（3.7） |
 
-片方のメニューだけで起きるときは、その行だけを行う。Win32 で起きなければ `win32.rs` は触らない。
+片方のメニューだけで起きるときは、その行だけを行う。Win32 で起きなければ、閉じる押下のために `win32.rs` は触らない。
 
 **仮の答えのときの `win32::show`**: `TrackPopupMenuEx` の戻りが「何も選ばれなかった」のとき、`PeekMessageW(null, WM_LBUTTONDOWN, WM_LBUTTONDBLCLK, PM_REMOVE)` を、取れなくなるまで呼ぶ。この範囲は左の押下・離し・ダブルクリックの 3 つである。`PeekMessageW` は範囲に関わらず `WM_QUIT` を取り出すので、`WM_QUIT` なら `PostQuitMessage` で積み直して抜ける。取り除いた押下は wintf に届かないので、キャラクターの窓・箱・バルーンのどれにも効かない。後から届く離しは、控えが無いのでクリックにならない（`OtherWindow`）。
 
@@ -299,7 +299,7 @@ sequenceDiagram
 | LinkMenu | areka `menu/link_menu.rs` | 計画を作り、開き、選ばれたら書く | 2.1, 2.3–2.6, 2.11–2.13, 3.3, 4.1, 4.2, 4.4, 4.6 | `reactor_show::begin`・Clipboard (P0) | Service |
 | MenuOrigin・MenuPlan | areka `menu/trigger.rs`・`plan.rs`・`reactor_show.rs` | 開き元 `Link` と、枠の無い項目 | 2.4, 2.12, 4.3 | — | State |
 | Clipboard | areka `menu/clipboard.rs` | Win32 で書く | 4.1, 4.5 | Win32 (P0) | Service |
-| Win32Close | areka `menu/win32.rs` | 閉じた押下を取り除く（測りしだい） | 3.4, 3.7 | Win32 (P0) | — |
+| Win32Close | areka `menu/win32.rs` | 閉じた押下を取り除く（測りしだい）。リンクのメニューでは、閉じた後に前面を戻す | 3.4, 3.7 | Win32 (P0) | — |
 | MenuHoldRelease | areka `menu/{mod,trigger,reactor_show}.rs` | 門の取っ手を残し、押下が配られてから放す（測りしだい） | 3.4, 3.7 | `areka_runtime::hold` (P0) | State |
 
 ### areka-runtime

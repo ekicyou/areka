@@ -16,6 +16,7 @@ windows_core::link!("dwmapi.dll" "system" fn DwmInvalidateIconicBitmaps(hwnd : H
 windows_core::link!("dwmapi.dll" "system" fn DwmSetIconicThumbnail(hwnd : HWND, hbmp : HBITMAP, dwsitflags : DWORD) -> windows_core::HRESULT);
 windows_core::link!("dwmapi.dll" "system" fn DwmSetWindowAttribute(hwnd : HWND, dwattribute : DWORD, pvattribute : LPCVOID, cbattribute : DWORD) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn EmptyClipboard() -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetLastError() -> DWORD);
 windows_core::link!("user32.dll" "system" fn GetMenuItemCount(hmenu : HMENU) -> i32);
 windows_core::link!("user32.dll" "system" fn GetMenuItemID(hmenu : HMENU, npos : i32) -> UINT);

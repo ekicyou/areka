@@ -513,7 +513,7 @@ pub(crate) type ShowResult = std::result::Result<Option<u32>, win32::ShowError>;
 
 /// 表示のタスク（UI スレッドの実行器に載る）。メニューを出し、閉じた後に動作を 1 回だけ行う。
 ///
-/// 中身は [`run_show`] を本番の表示関数（[`win32::show`]）で呼ぶだけで、途中で待つ点は無い。
+/// 中身は [`run_show`] を本番の表示関数（[`show_function`]）で呼ぶだけで、途中で待つ点は無い。
 /// 旗の持ち主はこのタスクが抱えるので、1 度も進まないまま捨てられても旗は降りる。
 async fn show_task(
     outer: Weak<RefCell<EcsWorld>>,
@@ -527,11 +527,20 @@ async fn show_task(
         plan,
         guard,
     };
-    run_show(&outer, ready, owner, win32::show);
+    let show = show_function(ready.request.origin);
+    run_show(&outer, ready, owner, show);
+}
+
+/// 本番の表示関数。リンクの持ち主は見えない窓なので、閉じた後に前面を戻す。
+fn show_function(origin: MenuOrigin) -> fn(HWND, (i32, i32), &MenuPlan) -> ShowResult {
+    match origin {
+        MenuOrigin::Link => win32::show_and_return_foreground,
+        MenuOrigin::Window { .. } | MenuOrigin::TrayIcon { .. } => win32::show,
+    }
 }
 
 /// メニュー 1 枚分の仕事: 表示（[`display`]）→ 後始末と動作（[`finish`]）。表示の関数は引数で
-/// 受ける（本番は [`win32::show`]。テストは OS のメニューを出さずに結果だけを返す閉包を渡す）。
+/// 受ける（本番は [`show_function`]。テストは OS のメニューを出さずに結果だけを返す閉包を渡す）。
 ///
 /// 旗の持ち主はこの関数の終わりまで生きているので、表示中の印は動作が終わるまで立っている。
 /// 途中で戻る経路が増えても、降ろすのは持ち主の `Drop` なので降ろし忘れは起きない。

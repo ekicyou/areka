@@ -384,3 +384,26 @@ fn a_window_request_whose_window_is_gone_does_not_release_the_foreground() {
 
     assert_eq!(fake.borrow().releases, 0);
 }
+
+/// Win32 の表示で前面を戻すのはリンクだけで、ほかの開き元の表示は変えない。
+#[test]
+fn only_the_link_menu_returns_the_foreground_after_the_win32_menu() {
+    type Show = fn(HWND, (i32, i32), &MenuPlan) -> ShowResult;
+    let mut world = World::new();
+    let seat = seat(&mut world);
+    let entity = world.spawn_empty().id();
+    let shown_by = |request: MenuRequest| show_function(request.origin);
+    let plain = win32::show as Show;
+    assert!(std::ptr::fn_addr_eq(
+        shown_by(window_request(entity, seat)),
+        plain
+    ));
+    assert!(std::ptr::fn_addr_eq(
+        shown_by(tray_request(&world, seat)),
+        plain
+    ));
+    assert!(std::ptr::fn_addr_eq(
+        shown_by(link_request(seat)),
+        win32::show_and_return_foreground as Show
+    ));
+}

@@ -13,11 +13,11 @@ use wintf::ecs::window::standing_to_client;
 use wintf::ecs::{Point, WindowHandle};
 
 use crate::bindings::{
-    AppendMenuW, ClientToScreen, CreatePopupMenu, DestroyMenu, GetLastError, HMENU, HWND,
-    MF_CHECKED, MF_ENABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG,
-    PM_REMOVE, POINT, PeekMessageW, PostMessageW, PostQuitMessage, SetForegroundWindow,
-    SetLastError, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, TrackPopupMenuEx,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_NULL, WM_QUIT,
+    AppendMenuW, ClientToScreen, CreatePopupMenu, DestroyMenu, GetForegroundWindow, GetLastError,
+    HMENU, HWND, MF_CHECKED, MF_ENABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
+    MF_UNCHECKED, MSG, PM_REMOVE, POINT, PeekMessageW, PostMessageW, PostQuitMessage,
+    SetForegroundWindow, SetLastError, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN,
+    TrackPopupMenuEx, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_NULL, WM_QUIT,
 };
 
 use super::plan::{MenuPlan, PlanEntry};
@@ -84,6 +84,35 @@ pub(crate) fn show(
     }
 
     outcome(selected, error)
+}
+
+/// [`show`] と同じに出し、閉じた後も持ち主が前面に残っていれば、出す前に前面だった窓へ戻す。
+///
+/// 持ち主が見えない窓（タスクバーのボタンの窓）のときに使う。残すと、ゴーストの窓が受ける
+/// キーの近道が、利用者がゴーストを押し直すまで効かない。
+pub(crate) fn show_and_return_foreground(
+    owner: HWND,
+    screen_pos: (i32, i32),
+    plan: &MenuPlan,
+) -> std::result::Result<Option<u32>, ShowError> {
+    // SAFETY: 引数なし。前面の窓の値を読むだけである。
+    let before = unsafe { GetForegroundWindow() };
+    let result = show(owner, screen_pos, plan);
+    // SAFETY: 同上。
+    let now = unsafe { GetForegroundWindow() };
+    // SAFETY: 窓ハンドルを値で渡すだけで、もう無い窓には API が失敗を返す。
+    if returns_foreground(before, owner, now) && !unsafe { SetForegroundWindow(before) }.as_bool() {
+        tracing::debug!(
+            event = "menu_foreground_not_returned",
+            "[menu] SetForegroundWindow refused the window that was in front before the menu"
+        );
+    }
+    result
+}
+
+/// 閉じた後に前面を戻すか。利用者がメニューの外の窓を押して前面が移っていれば戻さない。
+fn returns_foreground(before: HWND, owner: HWND, now: HWND) -> bool {
+    now == owner && before != owner && !before.is_null()
 }
 
 /// `TrackPopupMenuEx` の戻り値と最終エラーを結果へ分ける。未選択なら、残った左押下を取り除く。

@@ -29,6 +29,7 @@
   GENERIC_READ
   GMEM_MOVEABLE
   GUID_WICPixelFormat32bppRGBA
+  GetForegroundWindow
   GetLastError
   GetMenuItemCount
   GetMenuItemID

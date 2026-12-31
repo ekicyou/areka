@@ -324,3 +324,19 @@ fn a_choice_or_a_failure_leaves_the_queue_alone() {
 
     assert_eq!(queued(), LEFT_PRESSES.map(|message| (message, 0)));
 }
+
+fn fake_window(raw: usize) -> HWND {
+    crate::handle_from_raw(raw as *mut std::ffi::c_void)
+}
+
+/// 持ち主が前面に残ったときだけ、出す前の窓へ戻す。
+#[test]
+fn the_foreground_returns_only_when_the_owner_kept_it() {
+    let (balloon, owner, other) = (fake_window(1), fake_window(2), fake_window(3));
+    let none = std::ptr::null_mut();
+    assert!(returns_foreground(balloon, owner, owner));
+    assert!(!returns_foreground(balloon, owner, other), "外の窓を押した");
+    assert!(!returns_foreground(balloon, owner, none), "移る途中");
+    assert!(!returns_foreground(none, owner, owner), "前の窓が無い");
+    assert!(!returns_foreground(owner, owner, owner), "もとから持ち主");
+}
