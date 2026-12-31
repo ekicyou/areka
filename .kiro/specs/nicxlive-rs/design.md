@@ -287,7 +287,7 @@ tools/
 - `.kiro/steering/structure.md` — 2 クレートと `vendors/puppet_models/` の項を足す。
 - `README.md`（根）の「前提」 — Visual Studio の C++ のビルドの道具（MSVC・C++20）が要ることを書く。
 - `.claude/skills/kiro-complete/SKILL.md`・`.kiro/steering/workflow.md` — PR の使い回しと、的のビルドの CI の緑を待ってからマージする手順を足す（TargetCi の Implementation Notes）。`kiro-complete/SKILL.md` の全体テストの段の一覧に、新しい段と検査も足す。
-- `crates/log-capture-kit/tests/with_default_guard_test.rs` — 例外の表に `crates/nicxlive/tests/puppet/log_test.rs` の 1 件を理由つきで足し、件数の定数を直す。
+- `crates/log-capture-kit/tests/with_default_guard_test.rs` — 例外の表に `crates/nicxlive/tests/puppet/log_test.rs` と `crates/nicxlive/src/renderer_tests.rs` の 2 件を理由つきで足し、件数の定数を直す。
 
 ## System Flows
 
@@ -1274,7 +1274,7 @@ pub enum Error {
 12. **要件より広げた所**: `TextureHost::update` が誤りを返せる（要件 11.5・11.10）。EndDynamicComposite に描き先の情報を付ける（9.5）。`Renderer::close` がホストと最後の統計を返す（6.13）。Tick と取り出しの中の C++ の例外の後は、後始末だけを受ける（12.8）。4 つとも要件に書き足した。
 13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定は `dola` と同じ形（`=` を付けない）にする。`release` スキルの手順を直す。
 14. **文書のコメントの言葉**: 1 行目を日本語、続きを英語にする。README は英語にする。
-15. **ログのテストの受け手**: `log_test` は `tracing` の受け手を差す。ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`log_test.rs` の 1 件を理由つきで足す。2 クレートは kit に依存できない（要件 1.2）ためである。
+15. **ログのテストの受け手**: `log_test` は `tracing` の受け手を差す。ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`log_test.rs` と、ログの中で panic する受け手を差す `src/renderer_tests.rs` の 2 件を理由つきで足す。2 クレートは kit に依存できない（要件 1.2）ためである。
 16. **`pub use raw::*`**: `nicxlive-sys` は生の束縛を公開するのが役目なので、束縛のモジュールを `raw` の名前で公開する。見張り `bindings_visibility_guard_test` には掛からない。
 17. **zlib**: 新しい依存 `libz-sys`（機能 `static`）で引く。同梱する案は、同梱とライセンスの式が増えるので採らなかった。
 18. **`cargo about`**: `about.toml` の `clarify` で同梱物のライセンスのファイルを指す。この設定は未検証で、載らなければ `about.hbs` に固定の節を足す。実装のタスクで確かめる。

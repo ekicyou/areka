@@ -388,7 +388,7 @@
   - _Dispatch: standard — 今のジョブの段を、別の機械へ写して確かめる_
   - _Requirements: 4.1, 15.1, 15.2, 15.3, 15.10_
 
-- [ ] 8. ライセンス・公開の段・全体テストへ 2 クレートを足す
+- [x] 8. ライセンス・公開の段・全体テストへ 2 クレートを足す
 - [x] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
   - `crates/nicxlive-sys/licenses/` に、nicxlive の `LICENSE`（BSD-2-Clause・Inochi2D Project と nijigenerate Project の著作権の表示）・Boost の `LICENSE_1_0.txt`・stb_image の表示・上流の imagefmt の `LICENSE`・上流の `core/licenses/` の 16 ファイルを置き、包みの `include` に入れる
   - `license` の欄が、`nicxlive-sys` は `MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant`、`nicxlive` は `MIT` である
@@ -420,10 +420,10 @@
   - _Dispatch: mechanical — 今の段と検査の並びに、同じ形で足す_
   - _Requirements: 2.9, 14.12, 14.13, 16.12, 17.6_
 
-- [ ] 8.4 ログが `tracing` へ届くことのテストと、見張りの例外を足す
+- [x] 8.4 ログが `tracing` へ届くことのテストと、見張りの例外を足す
   - `log_test`: 壊れたバイト列を読ませて上流のログと失敗の文を出させ、出所 `nicxlive::native` の出来事として届くことを確かめる。shim が受け止めた例外の文も届く。UTF-8 でないバイトを含む文が、置き換え文字つきで届く。受け手が無いときも、読み込みの結果が変わらない
   - テストは `tracing` の受け手を直に差す。2 クレートは `log-capture-kit` に依存できないためである
-  - ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`crates/nicxlive/tests/puppet/log_test.rs` の 1 件を理由つきで足し、件数の定数を 1 つ増やす（2 クレートの外のファイルを直す、境界をまたぐ作業である）
+  - ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`crates/nicxlive/tests/puppet/log_test.rs` と `crates/nicxlive/src/renderer_tests.rs` の 2 件を理由つきで足し、件数の定数を 2 つ増やす（2 クレートの外のファイルを直す、境界をまたぐ作業である）
   - `cargo test -p nicxlive --test puppet` と `cargo test -p log-capture-kit` が緑になる
   - 場所: Linux でも確かめられる
   - _Depends: 6.2_
@@ -691,9 +691,8 @@
   - 9.5 への申し送り: `.claude/skills/kiro-complete/SKILL.md` の 438〜439 行（段の一覧・公開前の確認が 3 クレートのまま）が古い。
 - **9.4 steering**: `structure.md` の道具と workflow の一覧に、`tools/cursor-art.ps1` と `.github/workflows/manual.yml` が前から載っていない（この spec の範囲の外・完了の棚卸で扱う）。
 - **9.5 完了の手順**: 読むだけの部分（PR を探す・CI が要るかの判定・緑と赤の見分け）は、過去の緑の回 `5f7413f99` と赤の回 `195d44058` で確かめた。`gh pr edit`・`gh pr ready`・`gh pr merge --match-head-commit` は本番で動かしておらず、この spec の完了が最初になる。`.claude/settings.json` は `gh pr create` と `gh pr merge` だけを許可しているので、`gh pr edit` と `gh pr ready` で許可を求められるか、止められることがある（許可を広げるのは開発者だけ）。
-- **8.4 ログのテスト（実装済み・レビュー前）**: PC の再起動のため、独立レビューの前で 2026-12-31 に止めた。`log_test.rs` に 8 本。手元の x64 で `cargo test -p nicxlive --test puppet` が 73 本、`cargo test -p log-capture-kit` が緑。変異 17 個は全部赤。
-  - 再開の手順: `/kiro-impl` の机の見張りを始め直し、8.4 の独立レビュー（opus）から始める。続きは 9.1・9.2・10.1・10.2・`/kiro-validate-impl`。
-  - レビューで見る点 ⑴: `puppet` のくり返しは、最後の組が 30 回中 30 回緑で、その前の組は 27 回だけが「73 passed」の行に合った。残る 3 回の記録は読む前に消したので、本物の失敗か、出力の行が混ざっただけかは分からない。全部の出力を残してくり返し直す。
-  - レビューで見る点 ⑵: 見張りの例外は、タスクの 1 件でなく 2 件を足した（件数は 14 から 16）。もう 1 件は 6.10 で足した `crates/nicxlive/src/renderer_tests.rs` で、これが表に無いと見張りはもともと赤になる。
+- **8.4 ログのテスト**: `log_test.rs` に 8 本。レビューは `puppet` の全体を 64 回くり返し、64 回とも緑（73 本・終了コードで判定・全部の出力を残した）。それより前のくり返しで、30 回のうち 3 回の結果を確かめないまま記録を消した。その 3 回が何だったかは分からない。
+  - 見張りの例外は 2 件（件数は 14 から 16）。`src/renderer_tests.rs` は、ログの中で panic する受け手を差す（6.10 で足した）。
+  - くり返しを並べるときは、exe の写しの中の `\target\tmp` を同じ長さの別の名前へ書き換え、組ごとに置き場を分けた。
   - `param_test::memory_load_matches_file_load` は決まった名前 `target\tmp\memory-load.inp` を使うので、`puppet` を同じ `target` で 2 つ同時に走らせると壊れる（1 つずつなら影響しない）。
   - 試していない所: 読み込みの途中の後始末の失敗（`Native::load` の `contain`・公開の API から起こす道が見つからない）と、持ち主のロックの外で呼ばれる `check`（6.3）。
