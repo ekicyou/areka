@@ -97,6 +97,7 @@ impl EmoPresenter {
                 scale_baseline: None,
                 native_size: None,
                 last_show: None,
+                shown_serial: 0,
                 held_pattern: None,
                 stage_generation: 0,
                 acked_generation: 0,

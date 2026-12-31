@@ -170,6 +170,8 @@ pub(super) struct PresentTarget {
     /// `Hide` では**消さない**（キャッシュ・装着と同じく保持する）。再表示するか否かは可視ゲートが
     /// 決めるのであって、入力を捨てて決めるのではない（`Hide` → 再 show の復帰経路を壊さない）。
     pub(super) last_show: Option<(u32, BindSet, PatternState)>,
+    /// `last_show` の中身が替わるたびに進む番号。0 始まり・差し替えでは引き継いで進める。
+    pub(super) shown_serial: u64,
     /// **出すときに使うコマ**（隠れている間に預かった指令のコマ）。
     ///
     /// 置くのは指令の入口（`hub.rs` の `ShowSurface` の腕）だけで、外から所有され・見えておらず・
