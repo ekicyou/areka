@@ -263,3 +263,7 @@
 - ワークツリーを作ったばかりだと `areka-session` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` が赤になる。先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を回す。
 - **完了のときの申し送り**: `install-live-target-hazards` の brief は、直す場所に `procedure.rs`・`judge.rs`・`overwrite.rs`・`desk.rs` だけを挙げている。照合から展開までは `install/content.rs` の `run_content` へ移ったので、brief に書き足す。
 - full suite: left to /kiro-complete
+- **完了の棚卸**: その場で解決 1 件・申し送り 2 件・起票 1 件。
+  - 完了時にその場で解決: 警告と利用条件の画面で、NUL より後ろが消え、名前の改行で行が割れていた。画面を出す `show_box` で NUL を空白に替えて題名を 1 行にし、単体の書庫の警告の行も制御文字を空白にした。
+  - 申し送り: `install-live-target-hazards`（`run_content` への移動とパッケージの途中の終了）・`play-package`（パッケージの中の劇）。
+  - 起票: `install-complete-notice`（`OnInstallCompleteAll` を送る条件・後から消えた物の知らせ方。どちらも開発者の決めが要る）。
