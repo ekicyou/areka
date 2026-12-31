@@ -343,7 +343,7 @@ map_get_result・read_notify_status。
 | 3.7, 3.8 | 同じ中身の段と上限 | ErrorLevelRecord | 新 6 |
 | 4.1, 4.2, 4.3 | ほかのエラー応答は変えない | KeepRule | 新 1、`actor_error_response_tests.rs` |
 | 4.4 | 回数で終わらせない | KeepRule | 覚える集まりは記録の段を選ぶだけで、成否の判定には使わない。回数で終わらせる所は足さない |
-| 4.5, 4.6 | NOTIFY の成否 | KeepRule, ErrorLevelRecord | 新 3・新 5、`the_plain_notify_never_reads_status_and_the_new_one_never_adopts` |
+| 4.5, 4.6 | NOTIFY の成否 | KeepRule, ErrorLevelRecord | 新 3・新 5、`the_plain_notify_never_judges_by_the_reply_and_the_status_reading_one_never_adopts` |
 | 4.7 | 2.x は読まない | KeepRule | 新 4 |
 | 5.1, 5.2, 5.3, 5.4 | 決定論テスト | ErrorLevelTests | 新 1〜6・逆 1・逆 2 |
 | 6.1, 6.2, 6.3, 6.4, 6.5 | 文書 | Documents | 道具と、写しの行単位の比較 |

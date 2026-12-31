@@ -50,7 +50,7 @@ pub enum ShioriError {
     /// SHIORI/3.0 応答が規約に整合しない（status 行欠落等）。
     #[error("malformed SHIORI/3.0 response")]
     Parse,
-    /// SHIORI が非成功ステータスを返した（400 / 500）。値の無い 200 の `ErrorLevel` つきもここへ来る。
+    /// SHIORI が非成功ステータスを返した（400 / 500）。値を使わない `ErrorLevel` つきの応答もここへ来る。
     ///
     /// `error_level` / `error_description` は応答ヘッダ由来の付随情報で、
     /// 欠落し得るため `Option`。表示はあるものだけを括弧に添える（無ければ出さない）。
