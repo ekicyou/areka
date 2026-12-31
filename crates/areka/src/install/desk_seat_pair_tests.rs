@@ -6,13 +6,12 @@ use areka_kanade::{KanadeMsg, KanadeNotice, RaiseOutcome};
 use areka_placement::seat::{GhostSeatId, forget_seat};
 use areka_placement::seat_windows::seat_windows;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::world::WakingSender;
 
 use super::*;
 use crate::file_drop::{ON_FILE_DROP2, on_ghost_files_dropped};
-use crate::session_tests::events_named;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 
 struct Seat {

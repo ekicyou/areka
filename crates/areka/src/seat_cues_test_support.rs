@@ -69,3 +69,18 @@ impl<T> BoundReceiver<T> {
         self.0.try_recv().map(|(_, request)| request)
     }
 }
+
+/// 台本の文字列を本番と同じ解析と組み立てで cue にし、受け口へ最後まで配る。
+pub(crate) fn play_into(script: &str, sink: impl dola::cue::CueSink + 'static) {
+    let instructions = areka_parsers::sakura::parse(script);
+    let compiled = areka_sakura::compile(
+        &instructions,
+        &areka_sakura::sysvar::SystemVarSnapshot::default(),
+    );
+    let sheet = compiled
+        .sheet
+        .with_absolute_start_time(dola::TimePoint::ZERO);
+    let mut player = dola::cue::CuePlayer::from_sheet(&sheet).expect("原点は刻印済み");
+    player.register_sink(Box::new(sink));
+    player.tick(sheet.absolute_end_time().expect("原点は刻印済み"));
+}

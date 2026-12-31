@@ -2,12 +2,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use areka_reactor::{Block, BlockBody};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::world::waking_channel;
 
 use super::*;
-use crate::session_tests::events_named;
 
 const SJIS_AIU: &[u8] = b"\x82\xa0\x82\xa2\x82\xa4";
 

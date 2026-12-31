@@ -7,13 +7,12 @@ use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{ScopeRoots, load_scope_raw};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::try_outcome;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 
 const NOT_FOUND: &str = "Cannot find such property name.";
 

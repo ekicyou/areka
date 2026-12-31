@@ -121,3 +121,11 @@ pub fn record_kept_value(caller: &ImpactCaller, layer: &str, property_name: &str
 #[cfg(test)]
 #[path = "script_impact_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "script_impact_boot_count_tests.rs"]
+mod boot_count_tests;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "script_impact_test_support.rs"]
+pub mod test_support;

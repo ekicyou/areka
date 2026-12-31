@@ -14,7 +14,7 @@ use areka_reactor::{
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::hold::is_held;
 use bevy_ecs::prelude::Resource;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use tracing::Level;
 use wintf::ecs::drag::{DragState, end_dragging, start_preparing, update_drag_state};
 use wintf::ecs::pointer::ButtonReleased;
@@ -28,7 +28,6 @@ use crate::menu::trigger::{act, ask, record_result};
 use crate::menu::{
     MenuWiring, use_spawn_win32_for_test, use_to_screen_for_test, use_write_clipboard_for_test,
 };
-use crate::session_tests::events_named;
 
 const RAW_WINDOW: usize = 0x1234;
 const SCOPE: u32 = 1;

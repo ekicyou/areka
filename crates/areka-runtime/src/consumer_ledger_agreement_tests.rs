@@ -1,8 +1,8 @@
 //! 正準台帳の見本の組が表の行とちょうど同じ組であることの檻。
 //!
 //! 見本の一覧は表の行と一致すること自体を判定する（行を足して見本を足し忘れれば赤）。
-//! `runtime` の受け口へ見本を実際に配って一致を見る檻は、`areka` の `runtime_tests/` の同じ名前の
-//! ファイルにある。
+//! `runtime` の受け口へ見本を実際に配って一致を見る檻は、`areka` の
+//! `body_register_consumer_ledger_tests.rs` にある。
 
 use std::collections::BTreeSet;
 

@@ -116,7 +116,7 @@ pub fn ghost_quit_system(world: &mut World) {
 ///
 /// 呼び手は `ghost_session::register_systems` で、プロセスに 1 回、[`register_frame_system`](areka_runtime::register_frame_system) の
 /// 直後に呼ぶ。終了相は知らせの取り出しと毎フレームの相より前に走る。順序の相手が登録されていない
-/// World でも登録は通る（`runtime_tests/frame_schedule_tests.rs` がこの形を固定する）。
+/// World でも登録は通る（`ghost_quit_frame_schedule_tests.rs` がこの形を固定する）。
 pub fn register_ghost_quit_phase(world: &mut World) {
     world.resource_mut::<Schedules>().add_systems(
         Update,
@@ -149,3 +149,7 @@ mod seat_default_positions_tests;
 #[cfg(test)]
 #[path = "ghost_quit_seats_tests.rs"]
 mod ghost_quit_seats_tests;
+
+#[cfg(test)]
+#[path = "ghost_quit_frame_schedule_tests.rs"]
+mod ghost_quit_frame_schedule_tests;

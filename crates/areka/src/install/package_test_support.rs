@@ -1,11 +1,10 @@
 //! パッケージの書庫を組み、偽の口で一周させるテストの道具。
 
-use log_capture_kit::CapturedEvent;
+use log_capture_kit::{CapturedEvent, events_named};
 use sample_ghost_kit::{NarBuilder, install_txt};
 
 use crate::install::ends::{ArchiveEnd, PackageEnd};
 use crate::install::procedure::procedure_test_support::{Call, FakePorts, run_one};
-use crate::session_tests::events_named;
 
 /// 組むパッケージの `name`。
 pub(in crate::install) const PACKAGE_NAME: &str = "つめあわせ";

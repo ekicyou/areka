@@ -1,8 +1,7 @@
 //! panic の知らせの組み立て・書き出し・記録の決定論テスト。
 
 use super::*;
-use crate::session_tests::events_named;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 fn sample(location: Option<&str>, thread: &str) -> PanicReport {

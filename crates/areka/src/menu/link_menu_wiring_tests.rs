@@ -10,7 +10,7 @@ use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::{BalloonWindowMarker, GhostWindowMarker};
 use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use tracing::Level;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::pointer::{Phase, PointerState};
@@ -18,7 +18,6 @@ use wintf::ecs::pointer::{Phase, PointerState};
 use super::trigger::{MenuOrigin, ReadyMenu};
 use super::wiring_tests::{press_right, right_release, shared_fixture, take_query};
 use super::*;
-use crate::session_tests::events_named;
 
 const SCOPE: u32 = 1;
 

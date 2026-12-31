@@ -9,13 +9,16 @@ use temp_path_kit::TempPath;
 
 use super::tests::{QUIET, ghost_nar};
 use super::*;
+use crate::cli::parse::parse_boot_config_test_support::no_pick;
+use crate::file_tree_test_support::put_ghost;
 use crate::install::procedure::procedure_test_support::{balloon_nar, write_nar};
-use crate::session_tests::{events_named, no_pick, position_of, put_ghost, save_scope};
+use crate::memory_test_support::save_scope;
 use areka_interface::seat_current::GhostRoute;
 use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::boot_config::BootResolved;
 use areka_session::boot_resolve::DEFAULT_BALLOON_FOLDER;
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistScope};
+use log_capture_kit::{events_named, position_of};
 
 /// 既定のバルーンだけを置いた根（ゴーストは `ghosts`・記憶は `remember`）。
 pub(super) fn root_with(label: &str, ghosts: &[&str], remember: Option<&str>) -> TempPath {
@@ -427,7 +430,7 @@ fn boot_direct(
 fn install_tree(label: &str) -> (TempPath, InstallSide) {
     let tmp = TempPath::under_target(label);
     put_ghost(&tmp.child("exe").join("ghost").join("g1"));
-    crate::session_tests::write_descript(
+    areka_session::descript_file_test_support::write_descript(
         &tmp.child("exe")
             .join("balloon")
             .join(DEFAULT_BALLOON_FOLDER),
@@ -467,14 +470,14 @@ fn ghost_pointed_inside_the_install_folder_stops_the_boot_in_any_spelling() {
     let g1 = tmp.child("exe").join("ghost").join("g1");
     let verbatim = PathBuf::from(format!(r"\\?\{}", g1.display()));
     let link = tmp.child("links").join("g1");
-    crate::session_tests::junction(&link, &g1);
+    crate::file_tree_test_support::junction(&link, &g1);
     let near = relative(&g1);
     assert!(near.is_relative() && near.is_dir(), "{}", near.display());
     let by_option = |dir: &Path| BootRequest {
         ghost: Some(dir.display().to_string()),
         ..Default::default()
     };
-    let exe_before = crate::session_tests::tree(&tmp.child("exe"));
+    let exe_before = crate::file_tree_test_support::tree(&tmp.child("exe"));
     let place = tmp.child("user").join("ghost").join("g1");
     for (request, dir) in [
         (positional(&g1), &g1),
@@ -500,7 +503,10 @@ fn ghost_pointed_inside_the_install_folder_stops_the_boot_in_any_spelling() {
             })
         );
     }
-    assert_eq!(crate::session_tests::tree(&tmp.child("exe")), exe_before);
+    assert_eq!(
+        crate::file_tree_test_support::tree(&tmp.child("exe")),
+        exe_before
+    );
     let mut written = std::fs::read_dir(tmp.child("user")).expect("書ける根");
     assert!(written.next().is_none());
 }

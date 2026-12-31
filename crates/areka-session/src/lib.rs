@@ -10,6 +10,10 @@
 )]
 mod bindings;
 
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
 /// 終わる相（席の受信端を汲む `run_ghost_quit_phase`・`ghost_quit_system`・`register_ghost_quit_phase`）。
 pub mod ghost_quit;
 
@@ -144,9 +148,9 @@ pub mod boot_seam;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_switch_test_support;
 
-/// 別の crate のファイルを読む読み口（`crate_source!`・`crate_path`）。
+/// テストが定義のファイル `descript.txt` を書く支え。
 #[cfg(any(test, feature = "test-support"))]
-pub mod crate_source_test_support;
+pub mod descript_file_test_support;
 
 /// テストがゴーストの置き場を組む唯一の入口。
 #[cfg(any(test, feature = "test-support"))]
@@ -157,8 +161,8 @@ pub mod ghost_seats_test_support;
 pub mod ghost_seats_pair_test_support;
 
 /// 2 体の World の席ごとに毎フレームの相の偽の結線を据える入口。
-#[cfg(any(test, feature = "test-support"))]
-pub mod ghost_seats_pair_wiring_test_support;
+#[cfg(test)]
+mod ghost_seats_pair_wiring_test_support;
 
 /// 2 体の World の席ごとに入力の偽の結線を据える入口。
 #[cfg(any(test, feature = "test-support"))]
@@ -171,6 +175,18 @@ pub mod ghost_seats_pair_readme_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_switch_test_support;
 
+/// 背骨の足場 `SpineHarness`（台本の SHIORI・実 GPU の World・実 sink の結線）。
+#[cfg(any(test, feature = "test-support"))]
+pub mod spine_harness_test_support;
+
+/// 背骨の足場の観測の補助。
+#[cfg(any(test, feature = "test-support"))]
+pub mod spine_harness_helpers_test_support;
+
+/// 台本を strict で再生する支えと、その記録の読み。
+#[cfg(any(test, feature = "test-support"))]
+pub mod strict_replay_test_support;
+
 #[cfg(test)]
 mod boot_switch_notices_tests;
 #[cfg(test)]
@@ -178,6 +194,10 @@ mod crash_report_tests;
 #[cfg(test)]
 mod memory_copy_tests;
 #[cfg(test)]
+mod seated_frame_tests;
+#[cfg(test)]
 mod shared_shell_boot_tests;
+#[cfg(test)]
+mod spine_tests;
 #[cfg(test)]
 mod sylphya_spelling_tests;

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use tracing::Level;
 
 use super::*;
@@ -17,7 +17,6 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, MenuPlan, PlanEntry};
 use crate::menu::trigger::{InFlightGuard, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, desk, use_spawn_win32_for_test};
-use crate::session_tests::events_named;
 
 #[test]
 fn route_without_desk_falls_back_to_win32() {

@@ -273,3 +273,11 @@ fn install_lines(
 #[cfg(test)]
 #[path = "runtime_boot_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "runtime_boot_consumer_ledger_tests.rs"]
+mod consumer_ledger_tests;
+
+#[cfg(test)]
+#[path = "runtime_boot_zorder_wiring_tests.rs"]
+mod zorder_wiring_tests;

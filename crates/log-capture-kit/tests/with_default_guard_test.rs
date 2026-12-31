@@ -174,11 +174,11 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
         "同上（確保を数える窓の受け手を包んで診断の線を消す）",
     ),
     (
-        "crates/areka/src/runtime_tests/alloc_idle_tests.rs",
+        "crates/areka-session/src/spine_tests/alloc_idle_tests.rs",
         "同上（確保を数える窓の受け手を包んで診断の線を消す）",
     ),
     (
-        "crates/areka/src/runtime_tests/alloc_talk_test_support.rs",
+        "crates/areka/src/talk_alloc_tests/alloc_talk_test_support.rs",
         "同上（確保を数える窓の受け手を包んで診断の線を消す）",
     ),
     (

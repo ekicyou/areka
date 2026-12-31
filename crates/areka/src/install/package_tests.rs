@@ -2,6 +2,7 @@
 //!
 //! 偽の口の上で本物の `areka-nar` を走らせ、入る物・イベント・終わり方・記録・警告を見る。
 
+use log_capture_kit::events_named;
 use sample_ghost_kit::{Corrupt, NarBuilder, install_txt};
 use tracing::Level;
 
@@ -15,7 +16,6 @@ use crate::install::procedure::Raised;
 use crate::install::procedure::procedure_test_support::{
     ARCHIVE, Call, FakePorts, balloon_nar, joined, run_many, with_terms,
 };
-use crate::session_tests::events_named;
 use areka_session::alert::YesNo;
 
 #[test]

@@ -707,3 +707,27 @@ mod parse_install_tests;
 #[cfg(test)]
 #[path = "parse_extra_ghost_tests.rs"]
 mod parse_extra_ghost_tests;
+
+#[cfg(test)]
+#[path = "parse_boot_config_test_support.rs"]
+pub(crate) mod parse_boot_config_test_support;
+
+#[cfg(test)]
+#[path = "parse_boot_config_balloon_tests.rs"]
+mod parse_boot_config_balloon_tests;
+
+#[cfg(test)]
+#[path = "parse_boot_config_copy_tests.rs"]
+mod parse_boot_config_copy_tests;
+
+#[cfg(test)]
+#[path = "parse_boot_config_input_tests.rs"]
+mod parse_boot_config_input_tests;
+
+#[cfg(test)]
+#[path = "parse_boot_config_option_tests.rs"]
+mod parse_boot_config_option_tests;
+
+#[cfg(test)]
+#[path = "parse_boot_config_restore_tests.rs"]
+mod parse_boot_config_restore_tests;

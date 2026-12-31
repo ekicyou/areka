@@ -2,8 +2,8 @@
 // バルーンの表示の届けの決定論テスト（観測列から組を作る純関数の分岐）。
 //
 // 不可視・未装着・番号あり・番号なし・箱だけ・番号の覚え直しの分岐と、席にゴーストの居ない
-// World では何も送らないことを見る。送る・見送る・警告の側は本体の
-// `runtime_tests/frame/status_report_tests.rs` が持つ。
+// World では何も送らないことを見る。送る・見送る・警告の側は `areka-session` の
+// `seated_frame_tests/status_report_tests.rs` が持つ。
 // =============================================================================
 
 use super::test_support::{binding, obs, obs_box, showing_ledger};

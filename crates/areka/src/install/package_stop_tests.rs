@@ -2,7 +2,7 @@
 //!
 //! 閉じる場所ごとに、残る中身・送るイベント・記録・画面を見る。
 
-use log_capture_kit::CapturedEvent;
+use log_capture_kit::{CapturedEvent, events_named};
 use sample_ghost_kit::NarBuilder;
 use tracing::Level;
 
@@ -14,7 +14,6 @@ use crate::install::procedure::Raised;
 use crate::install::procedure::procedure_test_support::{
     ARCHIVE, FakePorts, OverwriteScript, RUNNING, balloon_nar, run_many, with_terms,
 };
-use crate::session_tests::events_named;
 use areka_session::alert::YesNo;
 
 /// 中身 a（ゴースト）が入った後に、中身 b の途中か締めで口が閉じる場面。

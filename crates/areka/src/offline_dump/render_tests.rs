@@ -357,7 +357,7 @@ fn render_failure_adds_only_info() {
         .count();
     assert_eq!(errors, 1, "error は描き手の 1 行だけ: {events:?}");
     assert!(
-        crate::session_tests::levels_of(&events, "offline_dump_surface_skipped")
+        log_capture_kit::levels_of(&events, "offline_dump_surface_skipped")
             .contains(&tracing::Level::INFO),
         "飛ばした info: {events:?}"
     );

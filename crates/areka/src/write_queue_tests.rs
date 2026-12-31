@@ -3,10 +3,9 @@
 use std::sync::mpsc;
 
 use areka_runtime::spine::SPIN_WAIT;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
-use crate::session_tests::events_named;
 
 fn signal(tx: &mpsc::Sender<u32>, n: u32) -> Job {
     let tx = tx.clone();

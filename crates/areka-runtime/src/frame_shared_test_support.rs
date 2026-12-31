@@ -1,4 +1,4 @@
-//! frame のテストが `areka-runtime` と本体の両方で使う補助（結線・定常のハーネス・拡大率と
+//! frame のテストが `areka-runtime` と上の層の両方で使う補助（結線・定常のハーネス・拡大率と
 //! 檻の寸の定数・拡大率の変化と鎖の詰め直しの駆動・3 体の鎖の窓の一式）。`frame_test_support.rs` は 1,000 行の上限に近いので
 //! 兄弟のファイルに置く。
 
@@ -7,13 +7,19 @@ use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+#[cfg(test)]
 use wintf::ecs::window::drain_window_pos_commands;
 use wintf::ecs::{Point, SizeI, WindowPos};
 
+#[cfg(test)]
 use super::persist_test_support::{WORK_AREA, boot_remembered};
+#[cfg(test)]
 use super::shell_target;
-use super::test_support::{FakeReports, size_of};
-use super::test_support::{FrameHarness, PerTargetSizes, pos_of, synth_assets, zero_clock};
+#[cfg(test)]
+use super::test_support::FakeReports;
+use super::test_support::{
+    FrameHarness, PerTargetSizes, pos_of, size_of, synth_assets, zero_clock,
+};
 use super::{BootAssets, RuntimeWiring};
 use crate::move_cue::PositionCue;
 use crate::talk_lifecycle::TalkLifecycleSignal;
@@ -21,7 +27,9 @@ use crate::zorder_cue::ZOrderDirective;
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::TextLayerConfig;
-use areka_placement::chain_finalize::{AdjacencyMark, ChainFinalized, ScopeChainState};
+#[cfg(test)]
+use areka_placement::chain_finalize::AdjacencyMark;
+use areka_placement::chain_finalize::{ChainFinalized, ScopeChainState};
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
@@ -97,35 +105,43 @@ pub const BALLOON_SPAWN_SIZE: (u32, u32) = (223, 158);
 pub const BASE_OFFSETS: [PointPx; 2] = [PointPx { x: -412, y: -25 }, PointPx { x: 285, y: -19 }];
 
 /// scope0 の実表示寸（200%・実機の幅 764）。
-pub const HIGH_SIZE_0: (u32, u32) = (764, 1094);
+#[cfg(test)]
+pub(crate) const HIGH_SIZE_0: (u32, u32) = (764, 1094);
 
 /// scope0 の実表示寸（100%）。
-pub const LOW_SIZE_0: (u32, u32) = (382, 547);
+#[cfg(test)]
+pub(crate) const LOW_SIZE_0: (u32, u32) = (382, 547);
 
 /// scope1 の実表示寸（200%・実機の幅 672）。
-pub const HIGH_SIZE_1: (u32, u32) = (672, 596);
+#[cfg(test)]
+pub(crate) const HIGH_SIZE_1: (u32, u32) = (672, 596);
 
 /// scope1 の実表示寸（100%）。
-pub const LOW_SIZE_1: (u32, u32) = (336, 298);
+#[cfg(test)]
+pub(crate) const LOW_SIZE_1: (u32, u32) = (336, 298);
 
 /// 詰め直しを入れないときに 100% で残る隙間（実機 359px の決定論版）。
-pub const GAP_WITHOUT_REALIGN: i32 = 359;
+#[cfg(test)]
+pub(crate) const GAP_WITHOUT_REALIGN: i32 = 359;
 
 pub fn sizes(s0: (u32, u32), s1: (u32, u32)) -> PerTargetSizes {
     PerTargetSizes::new([(0, Some(s0)), (1, Some(s1))])
 }
 
-pub fn low_sizes() -> PerTargetSizes {
+#[cfg(test)]
+pub(crate) fn low_sizes() -> PerTargetSizes {
     sizes(LOW_SIZE_0, LOW_SIZE_1)
 }
 
-pub fn high_sizes() -> PerTargetSizes {
+#[cfg(test)]
+pub(crate) fn high_sizes() -> PerTargetSizes {
     sizes(HIGH_SIZE_0, HIGH_SIZE_1)
 }
 
 /// `dpi` で起動して scope1 を scope0 の左に隣り合わせ、全スコープの既定の位置を外す
 /// （記憶から戻した形）。
-pub fn boot_remembered_at(
+#[cfg(test)]
+pub(crate) fn boot_remembered_at(
     harness: &mut FrameHarness,
     source: &mut FakeReports,
     dpi: u16,
@@ -161,12 +177,14 @@ pub fn boot_remembered_at(
 }
 
 /// 200% で起動して隣り合わせ、全スコープの既定の位置を外す（記憶から戻した形）。
-pub fn boot_remembered_at_high(harness: &mut FrameHarness, source: &mut FakeReports) {
+#[cfg(test)]
+pub(crate) fn boot_remembered_at_high(harness: &mut FrameHarness, source: &mut FakeReports) {
     boot_remembered_at(harness, source, HIGH_DPI, HIGH_SIZE_0, HIGH_SIZE_1);
 }
 
 /// 拡大率の変化を 1 フレームで流し込む。
-pub fn change_scale(
+#[cfg(test)]
+pub(crate) fn change_scale(
     harness: &mut FrameHarness,
     source: &mut FakeReports,
     dpi: u16,
@@ -182,12 +200,14 @@ pub fn change_scale(
 }
 
 /// 200% → 100% を 1 フレームで流し込む。
-pub fn lower_the_scale(harness: &mut FrameHarness, source: &mut FakeReports) {
+#[cfg(test)]
+pub(crate) fn lower_the_scale(harness: &mut FrameHarness, source: &mut FakeReports) {
     change_scale(harness, source, LOW_DPI, LOW_SIZE_0, LOW_SIZE_1);
 }
 
 /// 100% → 200% を 1 フレームで流し込む。
-pub fn raise_the_scale(harness: &mut FrameHarness, source: &mut FakeReports) {
+#[cfg(test)]
+pub(crate) fn raise_the_scale(harness: &mut FrameHarness, source: &mut FakeReports) {
     change_scale(harness, source, HIGH_DPI, HIGH_SIZE_0, HIGH_SIZE_1);
 }
 
@@ -237,7 +257,8 @@ pub fn char_width(harness: &FrameHarness, scope: usize) -> i32 {
 }
 
 /// scope0 の左端 − scope1 の右端（scope1 が scope0 の左に隣り合う並び）。
-pub fn gap(harness: &FrameHarness) -> i32 {
+#[cfg(test)]
+pub(crate) fn gap(harness: &FrameHarness) -> i32 {
     char_pos(harness, 0).0 - (char_pos(harness, 1).0 + char_width(harness, 1))
 }
 
@@ -334,11 +355,13 @@ pub fn chain3_pos(world: &World, gw: &GhostWindows, scope: usize) -> (i32, i32) 
 // ── 200% で覚えて記憶から戻した組 ──────────────────────────────────────────────
 
 /// 組の判断の行の本文（`finalize_chain_once_with` の info）。
-pub const PAIR_LINE: &str = "記憶から戻した組の判断";
+#[cfg(test)]
+pub(crate) const PAIR_LINE: &str = "記憶から戻した組の判断";
 
 /// 200% で覚えた並び（下端に接地・相方は本体の左に隣り合う）を、200% の大きさの配置にする。
 /// 置き直しで 100% の絵を出すと、下端の中央を保って今の幅で立つ（記憶から戻した形と同じ）。
-pub fn remembered_placements() -> Vec<ScopePlacement> {
+#[cfg(test)]
+pub(crate) fn remembered_placements() -> Vec<ScopePlacement> {
     let high = [HIGH_SIZE_0, HIGH_SIZE_1];
     let body_x = 1600;
     [(0usize, body_x), (1, body_x - HIGH_SIZE_1.0 as i32)]
@@ -374,7 +397,8 @@ pub fn remembered_placements() -> Vec<ScopePlacement> {
 
 /// 全スコープを記憶から戻した形（相方に `mark`）で窓を立て、置き直しの指令を捨てる。
 /// 並べ直しは回さない（呼び手が記録を捕まえて回す）。
-pub fn seat_remembered_pair(
+#[cfg(test)]
+pub(crate) fn seat_remembered_pair(
     world: &mut World,
     placements: &[ScopePlacement],
     mark: Option<AdjacencyMark>,
@@ -385,7 +409,8 @@ pub fn seat_remembered_pair(
 }
 
 /// 本体の左端 − 相方の右端。
-pub fn pair_gap(world: &World, width_1: u32) -> i32 {
+#[cfg(test)]
+pub(crate) fn pair_gap(world: &World, width_1: u32) -> i32 {
     let gw = world.first_seat_windows();
     let x = |scope| pos_of(world, gw.char_window(scope).unwrap()).unwrap().x;
     x(0) - (x(1) + width_1 as i32)

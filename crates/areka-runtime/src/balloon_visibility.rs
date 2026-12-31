@@ -520,10 +520,10 @@ struct ContentDecisions {
 // リポジトリの 1 ファイル 1,000 行の上限を越えるため。子モジュールは親の非公開項目
 // （[`BalloonVisibilityState::per_scope`] 等）へ到達できるので、相関数は判断中核と同一の可視性の内側に
 // 置ける。外へはテストのビルド（`test-support`）でだけ開く。
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "balloon_visibility_phase.rs"]
 pub mod phase;
-#[cfg(not(feature = "test-support"))]
+#[cfg(not(any(test, feature = "test-support")))]
 #[path = "balloon_visibility_phase.rs"]
 mod phase;
 

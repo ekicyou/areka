@@ -11,9 +11,9 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::seat_cues::test_support::put_fake_cues_for_test;
-use crate::session_tests::write_descript;
 use crate::update::TargetKind;
 use crate::update::update_test_support::raised;
+use areka_session::descript_file_test_support::write_descript;
 
 struct Seat {
     id: GhostSeatId,

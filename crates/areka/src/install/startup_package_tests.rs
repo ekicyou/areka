@@ -2,19 +2,19 @@
 
 use std::path::PathBuf;
 
-use log_capture_kit::CapturedEvent;
+use log_capture_kit::{CapturedEvent, events_named, position_of};
 use temp_path_kit::TempPath;
 
 use super::flow_tests::{args, boot as boot_through, call_after_boot, root_with, route};
 use super::tests::{QUIET, run_once};
 use super::*;
+use crate::file_tree_test_support::hold;
 use crate::install::ends::tests as ends;
 use crate::install::judge::FailureWord;
 use crate::install::package::package_test_support::{
     one, package_nar, with_balloon, with_ghost, with_shell,
 };
 use crate::install::procedure::procedure_test_support::{ghost_nar, with_terms, write_nar};
-use crate::session_tests::{events_named, hold, position_of};
 use areka_interface::seat_current::GhostRoute;
 use areka_session::boot_config::BootResolved;
 use areka_session::ghost_seats_test_support::seat_for_test;

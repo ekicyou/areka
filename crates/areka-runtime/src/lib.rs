@@ -102,8 +102,8 @@ pub mod window_state_cue;
 pub mod zorder_cue;
 
 // 決定論 spine テストハーネスのうち本体を引かない待ちの部品と台本の SHIORI。
-// 自分のテストと、本体のテスト（`test-support` で付く）が使う。背骨の足場は本体の
-// `runtime_tests/spine.rs` にある。
+// 自分のテストと、上の層のテスト（`test-support` で付く）が使う。背骨の足場は `areka-session` の
+// `spine_harness_test_support.rs` にある。
 #[cfg(any(test, feature = "test-support"))]
 pub mod spine;
 
@@ -125,9 +125,13 @@ pub(crate) mod sample_test_support;
 #[cfg(test)]
 pub(crate) mod seat_ghost_test_support;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と上の層のテストが使う補助。
 #[cfg(any(test, feature = "test-support"))]
 pub mod source_text_test_support;
+
+/// 別の crate のファイルを読む読み口のマクロ（`crate_source!`）。
+#[cfg(any(test, feature = "test-support"))]
+mod crate_source_test_support;
 
 // film の E2E（本物の読み手から合成まで）。
 #[cfg(test)]
@@ -167,9 +171,13 @@ mod frame_schedule_tests;
 #[cfg(test)]
 mod wire_tests;
 
-// 本体を引かず、配置と runtime だけを使うテストと判定器の置き場。
+// 台本の SHIORI が残す、進行状態の記録の受け入れ確認。
 #[cfg(test)]
-mod placement_tests;
+mod spine_status_ledger_tests;
+
+// 遷移の観測ログの判定器と、そのテスト・実機のログの確認の置き場。
+#[cfg(test)]
+mod transition_judge_tests;
 
 // 余白・値・面・倍率・位置が同じフレームに変わる並びを、フレームごとに読むテスト。
 #[cfg(all(test, target_pointer_width = "64"))]

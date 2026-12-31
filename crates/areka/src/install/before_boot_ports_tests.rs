@@ -10,7 +10,7 @@ use std::path::Path;
 
 use areka_ghost::BasewareRoots;
 use areka_nar::InstallKind;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, count, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
@@ -21,7 +21,7 @@ use crate::install::procedure::procedure_test_support::{
 };
 use crate::install::procedure::{ArchiveEnd, run_order};
 use crate::install::startup::CarriedInstall;
-use crate::session_tests::{count, events_named, write_descript};
+use areka_session::descript_file_test_support::write_descript;
 
 /// 空の根の上の口（告知は抑止）。
 fn ports(root: &TempPath) -> BootPorts {

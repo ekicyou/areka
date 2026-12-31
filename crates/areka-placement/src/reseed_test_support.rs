@@ -1,4 +1,4 @@
-//! `reseed` のテストの補助のうち、本体のテストも使う 3 つ（`booted_world`・`new_shell`・
+//! `reseed` のテストの補助のうち、`areka-session` のテストも使う 3 つ（`booted_world`・`new_shell`・
 //! `char_positions`）と、それらが中で使う補助。
 //! テストだけが使う補助は `reseed_tests.rs` に残す。
 

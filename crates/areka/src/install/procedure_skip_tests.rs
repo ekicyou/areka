@@ -12,7 +12,7 @@ use super::procedure_test_support::{
     ARCHIVE, Call, FakePorts, RUNNING, RUNNING_SAKURA, ghost_nar, run_one, shell_nar,
 };
 use super::*;
-use crate::session_tests::events_named;
+use log_capture_kit::events_named;
 
 /// 本文の最後の行。
 const SUBSTITUTE: &str = "入らなかったバルーンの代わりに、入っている別のバルーンが使われます。";

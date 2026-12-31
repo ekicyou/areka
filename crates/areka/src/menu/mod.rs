@@ -660,6 +660,9 @@ mod wiring_tests;
 mod link_menu_wiring_tests;
 
 #[cfg(test)]
+mod menu_four_scope_tests;
+
+#[cfg(test)]
 mod seat_pair_test_support;
 
 #[cfg(test)]

@@ -9,7 +9,7 @@
 //!    があれば送らない）／scope 2 以降は自分（`char{N}`）の名前表で引く／descript の既定の書き換え
 //!    （1→0・0→1）は持ち越さない
 //!
-//! 読み直しの印の有無と seriko への送り方は、`areka` の `runtime_tests/` の同じ名前のファイルにある。
+//! 読み直しの印の有無と seriko への送り方は、`areka-session` の `reload_shell_carry_tests.rs` にある。
 
 use super::test_support::set;
 use super::*;

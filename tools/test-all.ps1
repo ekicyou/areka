@@ -191,6 +191,11 @@ else {
                 $p.WaitForExit()
                 Copy-Log "target/test-all/$name.log"
                 $global:LASTEXITCODE = $p.ExitCode
+                # 名前が当たらないと libtest は 1 本も走らせずに 0 で終わる
+                if ($p.ExitCode -eq 0 -and -not (Select-String -LiteralPath "target/test-all/$name.log" -Pattern '^running [1-9]\d* tests?' -Quiet)) {
+                    Write-Host "no tests ran: $name"
+                    $global:LASTEXITCODE = 1
+                }
             }
         }
         if ($p) { $results[$name].Seconds = [int]($p.ExitTime - $p.StartTime).TotalSeconds }

@@ -245,9 +245,9 @@ fn hand_over_stage_names_for_the_record() {
 
 mod answer_and_attributes {
     use super::*;
-    use crate::session_tests::events_named;
     use crate::taskbar_button::TaskbarButtonWindow;
     use bevy_ecs::schedule::{Schedule, ScheduleLabel};
+    use log_capture_kit::events_named;
 
     #[derive(Resource, Default)]
     struct FakeCalls {
