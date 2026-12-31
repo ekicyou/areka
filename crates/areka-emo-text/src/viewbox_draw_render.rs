@@ -201,7 +201,8 @@ impl ViewboxExecutor {
         self.line_store
             .measure_marker_strokes(index, &ranges, k, |layout| {
                 let mut strokes = Vec::new();
-                // 描くときと同じく区間ごとに集める（続く 2 つの区間を 1 本に測らない）。
+                // 決まった色の線は、描くときと同じく区間ごとに集める。字の色の線は、描くときは作者の下線と
+                // まとめて集めるが、その線は、分けて集めた線の行送りの軸の範囲から出ない。
                 for &(start, length) in &ranges {
                     let range = DWRITE_TEXT_RANGE {
                         startPosition: start,

@@ -104,7 +104,7 @@
   - _Dispatch: standard — 層をまたぐ結線で、形は設計が与えている_
   - _Requirements: 1.14, 2.6, 2.9, 3.1, 3.2, 3.3, 3.6, 3.10, 4.2, 4.7, 4.8, 4.9, 4.10, 4.12_
 
-- [ ] 4.2 字へ下線を書き込むのをやめ、印の下線だけで描く
+- [x] 4.2 字へ下線を書き込むのをやめ、印の下線だけで描く
   - アンカーの字を、飾りが無ければ既定の見た目のまま足す。字の下線を見ていた今のテスト（`state_anchor_tests.rs`・`actor_parallel_split_tests.rs`）は、書き込まない形の期待値へ直す
   - 直した直後に `after` を書いて `before` と比べ、`design.md` の「Windows で測る値」の 1〜3 を測る。外れたら、同じ表の「外れたら直す所」だけを直す
   - 作者の下線の見え方を見張る今のテスト（`actor_underline_present_tests.rs`）は、期待値を変えずに通す
@@ -171,10 +171,4 @@
 - 3.2: アンカーの色の語を普通の色で代えるという古い説明が、`doc/compat-architecture.md`（§8・279 行の辺り）と `doc/ukadoc-coverage/ledger/sakura-script.toml`（4854 行の辺り）の 2 か所に残る。6.3 で両方を直す。`actor_attach.rs` の 169 行の辺りの注記「2 層（既定・無効表示・選択肢文字色）」にアンカーの色が抜けている。警告の名前を替えに同じファイルを触る 4.4 で直す。
 - 4.1: `mark_anchor_visited` は描くための起床を起こさない（設計どおり）。押した後に描く回が来ることを 4.3 で確かめる。
 - 4.1（範囲外の揺れ）: `viewbox_draw_glyph_bake_tests.rs` の `baked_and_placed_emoji_match_the_direct_draw` が、同じテスト一式を 2 本同時に走らせたときに 1 度だけ赤になった。単独では 2 回とも緑。絵文字を実 GPU で焼くテストで、印もアンカーも使わない。原因は確かめていない。
-- 4.2（途中・2026-12-31 に PC の再起動のため中断）: `look_to_push` は下線を立てない形になり、完了の項目のテストも足した。変更の後の画素は `before` と 408 枚すべて一致し、全部の飛び先を訪問済みにしても一致した。残りは次のとおり。
-  1. 変更の後の `cargo test -p areka-emo-text`（全部の対象）・clippy・`cargo check --workspace --all-targets` をまだ走らせていない（変更の前の赤 10 件が緑になるかも未確認）。
-  2. 「Windows で測る値」の 3 の広い測り: 大きさの違う作者の下線の字の隣にアンカーを置き、面の端で、全部を作者の下線にした行と比べる（隙間・拡大率 1.0／1.25／1.5・横と縦・書体 3 つ）。測りの差し込みは `target/anchor-handover/sweep_patch_4_2.py`。
-  3. `viewbox_draw_render.rs` の 204 行の辺りの注記を、2 の結果に合わせて直す。
-  4. `research.md` に 15 節（測った値の 1〜3）を書く。
-  5. `an_anchor_without_anchor_keys_looks_like_the_authored_underline` は約 750 場面で 60 秒を超える。場面を絞り、`\n[250]`・`\n[1050]` の行が本当に面の端に来るかを確かめる。
-  6. その後にレビューを受ける。係へ渡す文の元は `target/anchor-handover/`（`impl.md`・`review.md`・`debug.md`）、`before` の写しは同じ所の `before-backup`。
+- 4.2: 「Windows で測る値」の 1〜3 は、台本から通しても仮の答えどおりだった（`research.md` 15 節）。`before` の写しは `target/anchor-handover/before-backup` にも在る。
