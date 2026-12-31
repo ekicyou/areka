@@ -3,14 +3,14 @@
 //! 実フォント出力の目視確認（既定フォント盲点の回避）のため、test-local 最小 fixture を tests 配下に
 //! 自前で用意する。fixture は `tests/fixtures/emo2-choice/`:
 //!
-//! - `descript-cursor.txt` — cursor.* 指定バルーン（SquareFill 実導出＝塗り(105,25,25)＋白文字(255,255,255)）。
-//! - `descript-plain.txt`  — cursor.* 未指定バルーン（Invert 縮退＝塗り=既定 font.color・文字=255−c）。
+//! - `descript-cursor.txt` — cursor.* 指定バルーン（矩形の印＝塗り(105,25,25)＋白文字(255,255,255)）。
+//! - `descript-plain.txt`  — cursor.* 未指定バルーン（反転の印＝塗り=既定 font.color・文字=255−c）。
 //! - `menu.txt`            — 短メニュー台本（4 項目・注入 cue 列の対応表）。
 //!
 //! 本テストは 3 本（開始点の [`choice_fixtures_start_at_writing_corner_regardless_of_image_size`] と次の 2 本）:
 //! 1. [`fixtures_parse_to_expected_choice_styles`]（純・GPU 不要）: fixture descript を**実 balloon
-//!    パーサ**（`areka_parsers::balloon::parse_str`）で parse し、cursor.* 指定→`SquareFill`・
-//!    未指定→`Invert` へ解決されることを固定する（fixture が実 parse される descript である証明）。
+//!    パーサ**（`areka_parsers::balloon::parse_str`）で parse し、cursor.* 指定→矩形の印・
+//!    未指定→反転の印へ解決されることを固定する（fixture が実 parse される descript である証明）。
 //! 2. [`real_font_menu_hover_render_dumps_png`]（GPU・headless）: `descript-cursor.txt` を実フォントで
 //!    解決し、4 項目メニュー＋ordinal 1（先頭でない行）の hover を通し経路（`register_actor`→`apply_cue`→
 //!    `inject_choice_hover`→`present_frame`→`read_back`）で描画する。pixel 檻（hover 行のセグメント
@@ -34,6 +34,7 @@ use std::path::PathBuf;
 
 use areka_emo_text::actor::{ChoiceHitRow, ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use areka_emo_text::choice::ResolvedChoiceStyle;
+use areka_emo_text::color::{ChoicePaint, MarkerDef, MarkerFont, MarkerMethod, MarkerShape};
 use areka_emo_text::region::TextRegion;
 use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::writing::WritingMode;
@@ -69,6 +70,11 @@ fn plain_model() -> BalloonModel {
 fn font_color_tuple(model: &BalloonModel) -> (u8, u8, u8) {
     let c = model.font().color();
     (c.r().unwrap_or(0), c.g().unwrap_or(0), c.b().unwrap_or(0))
+}
+
+fn resolve_style(model: &BalloonModel) -> ResolvedChoiceStyle {
+    let font_color = font_color_tuple(model);
+    ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), font_color)
 }
 
 // ══ 開始点の檻: origin 未宣言（正典推奨形）でも書字開始角 (5,5) が変わらない（GPU 不要） ══════
@@ -109,57 +115,67 @@ fn choice_fixtures_start_at_writing_corner_regardless_of_image_size() {
 // ══ テスト 1: fixture descript が実 parse で期待スタイルへ解決される（GPU 不要） ══════════════
 
 /// Observable: test-local fixture の 2 descript を**実 balloon パーサ**で parse すると、
-/// cursor.* 指定バルーンは `SquareFill { fill:(105,25,25), text:(255,255,255) }`・cursor.* 未指定
-/// バルーンは `Invert` へ解決される。fixture は実フォント（Yu Gothic UI）を font.name に持つ
+/// cursor.* 指定バルーンは 塗り (105,25,25)＋白文字の矩形・cursor.* 未指定
+/// バルーンは反転の印へ解決される。fixture は実フォント（Yu Gothic UI）を font.name に持つ
 /// （既定 ＭＳ ゴシック盲点の回避＝実フォント目視確認の前提）。
 #[test]
 fn fixtures_parse_to_expected_choice_styles() {
-    // ── cursor.* 指定 → SquareFill（実導出・`src/actor_test_support.rs` の cursor_model と同値） ──
+    // ── cursor.* 指定 → 矩形の印（`src/actor_test_support.rs` の cursor_model と同値） ──
     let cursor = cursor_model();
     assert_eq!(
         cursor.font().name(),
         Some("Yu Gothic UI"),
         "cursor fixture は実フォントを指定する（既定 ＭＳ ゴシック盲点の回避・7.6）"
     );
-    let cursor_style =
-        ResolvedChoiceStyle::resolve(Some(cursor.cursor()), font_color_tuple(&cursor));
+    let square = MarkerDef {
+        shape: MarkerShape::Square,
+        brush: (105, 25, 25),
+        font: MarkerFont::Fixed((255, 255, 255)),
+        pen: (105, 25, 25),
+        method: MarkerMethod::Plain,
+    };
+    let cursor_style = resolve_style(&cursor);
     assert_eq!(
-        cursor_style,
-        ResolvedChoiceStyle::SquareFill {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        },
-        "cursor.* 指定 fixture は SquareFill（塗り(105,25,25)＋白文字(255,255,255)）へ解決される"
+        cursor_style.selected, square,
+        "cursor.* 指定 fixture は塗り(105,25,25)＋白文字(255,255,255)の矩形へ解決される"
+    );
+    assert_eq!(
+        cursor_style.not_selected.paint(&Default::default()),
+        ChoicePaint::default(),
+        "cursor.notselect.* の無い fixture は非選択中の印を出さない"
     );
 
-    // ── cursor.* 未指定 → Invert（矩形反転） ──
+    // ── cursor.* 未指定 → 反転の印 ──
     let plain = plain_model();
     assert_eq!(
         plain.font().name(),
         Some("Yu Gothic UI"),
         "plain fixture も実フォントを指定する"
     );
-    let plain_style = ResolvedChoiceStyle::resolve(Some(plain.cursor()), font_color_tuple(&plain));
+    let plain_style = resolve_style(&plain);
+    let (r, g, b) = font_color_tuple(&plain);
     assert_eq!(
-        plain_style,
-        ResolvedChoiceStyle::Invert,
-        "cursor.* 未指定 fixture は Invert（矩形反転）へ解決される"
+        plain_style.selected,
+        MarkerDef {
+            brush: (r, g, b),
+            font: MarkerFont::OnFill((255 - r, 255 - g, 255 - b)),
+            pen: (r, g, b),
+            ..square
+        },
+        "cursor.* 未指定 fixture は反転の印へ解決される"
     );
 
     // ── ResolvedBalloonText 経由でも同一スタイルを運ぶ（通し経路が読む choice_style） ──
     let image = (200u32, 120u32);
     assert_eq!(
         ResolvedBalloonText::resolve(&cursor, image).choice_style,
-        ResolvedChoiceStyle::SquareFill {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        },
-        "ResolvedBalloonText.choice_style も cursor fixture では SquareFill"
+        cursor_style,
+        "ResolvedBalloonText.choice_style も cursor fixture では同じ印"
     );
     assert_eq!(
         ResolvedBalloonText::resolve(&plain, image).choice_style,
-        ResolvedChoiceStyle::Invert,
-        "ResolvedBalloonText.choice_style も plain fixture では Invert"
+        plain_style,
+        "ResolvedBalloonText.choice_style も plain fixture では同じ印"
     );
 
     // ── menu.txt の台本を実 sakura パイプラインへ通した選択肢 (id, 表示文字) の列が、注入 cue 列
@@ -207,7 +223,7 @@ fn newline_cue() -> TalkCue {
 }
 
 /// Observable: cursor.* 指定 fixture を**実フォント（Yu Gothic UI）**で解決し、4 項目メニュー
-/// ＋ordinal 1 の hover を通し経路で描画すると、(a) hover 行のセグメント矩形へ SquareFill 塗り色
+/// ＋ordinal 1 の hover を通し経路で描画すると、(a) hover 行のセグメント矩形へ 塗り色
 /// (105,25,25)＋白文字画素が載り（pixel 檻）、(b) その read_back を白背景へ合成した PNG が既知パスへ
 /// 保存される（実フォント出力の目視確認を pixel 檻へ伴わせる）。
 ///
@@ -264,10 +280,10 @@ fn real_font_menu_hover_render_dumps_png() {
     let row1_cl = to_canvas_local(&rows[1], ox, oy);
     let row2_cl = to_canvas_local(&rows[2], ox, oy);
 
-    // 画素の検査: hover 行（ordinal 1）へ SquareFill 塗り色＋白文字が載る。
+    // 画素の検査: hover 行（ordinal 1）へ 塗り色＋白文字が載る。
     assert!(
         fill_pixels_in_rect(&hover, w, h, row1_cl) > 0,
-        "hover 行に SquareFill 塗り色(105,25,25)画素が載る: canvas-local {row1_cl:?}"
+        "hover 行に 塗り色(105,25,25)画素が載る: canvas-local {row1_cl:?}"
     );
     assert!(
         white_pixels_in_rect(&hover, w, h, row1_cl) > 0,
@@ -278,7 +294,7 @@ fn real_font_menu_hover_render_dumps_png() {
     assert_eq!(
         fill_pixels_in_rect(&hover, w, h, row0_cl),
         0,
-        "非 hover 行には SquareFill 塗り色画素が載らない: canvas-local {row0_cl:?}"
+        "非 hover 行には 塗り色画素が載らない: canvas-local {row0_cl:?}"
     );
 
     // ── 回帰検査（実機不具合「hover 文字の下が切れる」）: インクがハイライト矩形からほぼはみ出さない ──
@@ -314,6 +330,7 @@ fn real_font_menu_hover_render_dumps_png() {
             line_top: 22,
             height: 22,
             offset: BAND_OFFSET_20,
+            frame: 0,
         },
     );
 
@@ -321,6 +338,6 @@ fn real_font_menu_hover_render_dumps_png() {
     let path = dump_png_on_white("choice_menu_hover_realfont.png", &hover, w, h);
     eprintln!(
         "[choice-fixture] 実フォント目視確認 PNG を保存: {path} ({w}x{h}・font=Yu Gothic UI・\
-         4 項目メニュー・ordinal 1「いいえ」hover＝SquareFill 塗り(105,25,25)＋白文字)"
+         4 項目メニュー・ordinal 1「いいえ」hover＝塗り(105,25,25)＋白文字)"
     );
 }

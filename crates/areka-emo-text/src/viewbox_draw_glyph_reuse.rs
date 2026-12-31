@@ -25,7 +25,7 @@ use crate::viewbox::PxRect;
 /// 覚えた字の絵の使い回しの入力。
 pub(in super::super) struct Reuse {
     pub pictures: Rc<LayerPictures>,
-    /// 字より先に塗った帯の、行の絵か残りの絵の物理ピクセルの矩形（外向きに丸めたもの）。
+    /// 行の帯の物理ピクセルの矩形（外向きに丸めたもの）。重なる字は、覚えた絵を置かずに直に描く。
     pub under: Vec<PxRect>,
     /// 行が、縁の画素が的の絵の寸で変わりうる描きを含むか（続きの絵を区切りと同じ寸で借りる）。
     pub edged: bool,

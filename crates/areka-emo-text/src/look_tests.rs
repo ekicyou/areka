@@ -32,7 +32,10 @@ fn balloon_layers() -> LookLayers {
         20.0,
         (10, 20, 30),
         (200, 210, 220),
-        (7, 8, 9),
+        CursorText {
+            selected: (7, 8, 9),
+            not_selected: (9, 8, 7),
+        },
         &[],
         &[],
     )
@@ -148,7 +151,14 @@ fn font_key_ignores_the_items_that_do_not_move_the_advance() {
 fn layers_without_a_balloon_definition_are_the_ukadoc_defaults() {
     let layers = LookLayers::default();
     assert_eq!(layers.default, TextLook::ukadoc_default());
-    assert_eq!(layers.cursor_text, (0, 0, 0), "選択肢文字色の既定は黒");
+    assert_eq!(
+        layers.cursor_text,
+        CursorText {
+            selected: (0, 0, 0),
+            not_selected: (0, 0, 0),
+        },
+        "選択肢文字色の既定は黒"
+    );
     assert_eq!(
         layers.disable.color,
         (85, 85, 85),
@@ -168,7 +178,13 @@ fn a_balloon_definition_fills_each_readable_item() {
     );
     assert_eq!(layers.default.height, 20.0);
     assert_eq!(layers.default.color, (10, 20, 30));
-    assert_eq!(layers.cursor_text, (7, 8, 9));
+    assert_eq!(
+        layers.cursor_text,
+        CursorText {
+            selected: (7, 8, 9),
+            not_selected: (9, 8, 7),
+        }
+    );
 }
 
 /// フォント名の定義が無い（候補列が空）ときは正典の既定名へ落ちる。
@@ -179,7 +195,7 @@ fn an_absent_font_name_falls_back_to_the_ukadoc_default_name() {
         20.0,
         (10, 20, 30),
         (0, 0, 0),
-        (0, 0, 0),
+        CursorText::default(),
         &[],
         &[],
     );
@@ -200,7 +216,7 @@ fn a_non_positive_font_height_falls_back_to_twelve() {
             height,
             (0, 0, 0),
             (255, 255, 255),
-            (0, 0, 0),
+            CursorText::default(),
             &[],
             &[],
         );
@@ -255,7 +271,10 @@ fn the_background_moves_the_disable_color_and_nothing_else() {
         12.0,
         (255, 255, 255),
         (255, 255, 255),
-        (1, 2, 3),
+        CursorText {
+            selected: (1, 2, 3),
+            not_selected: (1, 2, 3),
+        },
         &[],
         &[],
     );
@@ -264,7 +283,10 @@ fn the_background_moves_the_disable_color_and_nothing_else() {
         12.0,
         (255, 255, 255),
         (0, 0, 0),
-        (1, 2, 3),
+        CursorText {
+            selected: (1, 2, 3),
+            not_selected: (1, 2, 3),
+        },
         &[],
         &[],
     );
@@ -292,7 +314,7 @@ fn font_overrides_fill_the_default_layer_and_carry_into_the_disable_layer() {
         12.0,
         (0, 0, 0),
         (255, 255, 255),
-        (0, 0, 0),
+        CursorText::default(),
         &[
             vec!["bold".to_owned(), "1".to_owned()],
             vec!["underline".to_owned(), "true".to_owned()],
@@ -319,7 +341,7 @@ fn disable_overrides_change_only_the_disable_layer() {
         12.0,
         (0, 0, 0),
         (255, 255, 255),
-        (0, 0, 0),
+        CursorText::default(),
         &[],
         &[
             vec!["italic".to_owned(), "1".to_owned()],
@@ -340,7 +362,7 @@ fn a_malformed_override_does_not_block_the_others() {
         12.0,
         (0, 0, 0),
         (255, 255, 255),
-        (0, 0, 0),
+        CursorText::default(),
         &[
             vec!["height".to_owned(), "そんな値".to_owned()],
             vec!["bold".to_owned(), "1".to_owned()],

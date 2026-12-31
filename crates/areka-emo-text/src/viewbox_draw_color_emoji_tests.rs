@@ -7,11 +7,10 @@ use crate::bindings::IDWriteFactory2;
 use crate::bindings::{
     D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
 };
-use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
-};
-use crate::choice::test_support::span;
-use crate::choice::{ResolvedChoiceStyle, annotate_lines, decorate_canvas, line_bands};
+use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
+use crate::choice::test_support::{filled, hover_paints, span, square_fill};
+use crate::choice::{annotate_lines, decorate_canvas, line_bands};
+use crate::color::ChoicePaint;
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont};
 use crate::layout::{PositionedGlyph, WrapPlan};
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -248,16 +247,15 @@ fn hovered_choice_keeps_emoji_own_colors() {
     assert_eq!(base.residents.len(), 1, "「あ😀い」は 1 行");
 
     // 行の全体を選択肢 0 にする（範囲は住人ローカル）。
-    let make_choice = |highlight: Option<HighlightPaint>, hovered: Option<usize>| {
+    let make_choice = |paint: ChoicePaint| {
         choice_canvas_from(&base, |run| ChoiceLineContent {
             run: run.clone(),
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, run.size.0),
+                paint,
             }]
             .into(),
-            hovered,
-            highlight,
             band_extent: run.size.1,
             band_offset: 0.0,
         })
@@ -286,13 +284,7 @@ fn hovered_choice_keeps_emoji_own_colors() {
     let (w, _) = surface.size();
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
-    let hover_canvas = make_choice(
-        Some(HighlightPaint {
-            fill,
-            text: (255, 255, 255),
-        }),
-        Some(0),
-    );
+    let hover_canvas = make_choice(filled(fill, (255, 255, 255)));
     exec.render(
         &hover_canvas,
         &window,
@@ -306,7 +298,7 @@ fn hovered_choice_keeps_emoji_own_colors() {
     let hovered = rig.read(&surface);
 
     exec.render(
-        &make_choice(None, None),
+        &make_choice(ChoicePaint::default()),
         &window,
         &font,
         mode,
@@ -369,10 +361,7 @@ fn undisplayed_spaces_leave_underlines_and_bands_pixel_identical() {
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗")
         .clone();
-    let hover = ResolvedChoiceStyle::SquareFill {
-        fill: (105, 25, 25),
-        text: (255, 255, 255),
-    };
+    let hover = square_fill();
 
     let mut shoot = |mode: WritingMode,
                      text: &str,
@@ -435,9 +424,7 @@ fn undisplayed_spaces_leave_underlines_and_bands_pixel_identical() {
             canvas = decorate_canvas(
                 canvas,
                 &annotate_lines(&lines, &[span(0, 0..glyphs)]),
-                Some(0),
-                hover,
-                font.color,
+                &hover_paints(1, Some(0), hover),
                 &region,
                 mode,
                 &line_bands(&lines, mode, &metrics),

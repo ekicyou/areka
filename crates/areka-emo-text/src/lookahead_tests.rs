@@ -14,6 +14,7 @@ use dola::cue::{ActorKey, CueCommand, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;
+use crate::color::CursorText;
 use crate::look::LookLayers;
 use crate::place::TextPlace;
 use crate::segment::segment_plan;
@@ -666,7 +667,10 @@ fn attached_layers() -> LookLayers {
         20.0,
         (255, 0, 0),
         (255, 255, 255),
-        (0, 0, 255),
+        CursorText {
+            selected: (0, 0, 255),
+            not_selected: (0, 0, 255),
+        },
         &[],
         &[],
     )
