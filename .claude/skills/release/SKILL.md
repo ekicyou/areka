@@ -16,11 +16,11 @@ Perform exactly one release by executing `procedure.md` (next to this file) from
 
 ## Outline (details are in procedure.md)
 
-1. 前提を確かめる — GitHub permissions, work tree (checked with `git merge-tree` before anything changes), main, open PRs on the 3 root files, current and next version, tags, handover notes in the roadmap, the PR check (`pr-check.yml`) of the latest merged PR that has one.
-2. 版を上げる — root `Cargo.toml` (3 lines), `Cargo.lock`, the date line of `dist/README.txt`, the highlights file `doc/release-notes/v{版}.md`, and the bundled ghosts (emo2.nar refreshed from the published copy; 窓際のぱすたさん is fetched at build time only when `BUNDLE_PASTA` in `tools/package.ps1` is `$true`).
+1. 前提を確かめる — GitHub permissions, work tree (checked with `git merge-tree` before anything changes), main, open PRs on the 3 root files, current and next version, tags, handover notes in the roadmap, the PR check (`pr-check.yml`) of the latest merged PR that has one, and that all five published crates already have a version on crates.io (stop if not; the developer publishes the first version by hand).
+2. 版を上げる — root `Cargo.toml` (4 lines), `Cargo.lock`, the date line of `dist/README.txt`, the highlights file `doc/release-notes/v{版}.md`, and the bundled ghosts (emo2.nar refreshed from the published copy; 窓際のぱすたさん is fetched at build time only when `BUNDLE_PASTA` in `tools/package.ps1` is `$true`).
 3. 手元で確かめる — decide the test range from the newest full-test mark (`full_test` in spec.json) and the diff to main: checks only, checks plus some tests, or the full tests; always with `-License`; then the diff range table, startup check (opens a window), pre-publish check, highlights check.
 4. 版上げの PR — commit the 5 files (plus `vendors/sample_ghost/emo2.nar` and its README when 2.4 replaced it), open the PR, take in main if it moved, squash merge. No approval stop.
-5. タグ — put an annotated tag on the squash commit and push that one tag. No approval stop.
+5. タグ — after checking again that all five crates have a version on crates.io, put an annotated tag on the squash commit and push that one tag. No approval stop.
 6. 見守る — the release run, the crates.io run and the store-winget run (it starts when the release run ends), each waited for in the background with `gh run watch`; on red, apply the table and let the developer decide. Read the Store submission (submitted, already done, switched off or failed) and the winget PR, both made by CI; Store certification and the winget review are not waited for.
 7. 報告する — one report in Japanese that includes the full text of the highlights. The developer reads the highlights here and may ask for a fix; then follow 「公開の後に見どころの直しを頼まれたら」.
 

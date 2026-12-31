@@ -37,7 +37,7 @@
 | `freeshell.md` | フリーシェル（どのゴーストからも使えるシェル）の書式の基準（`install.txt`・`descript.txt` の書き方・入れ先と探す順・記憶・更新・断られる書き方） | 今も効く |
 | `settings-map.md` | 設定画面の地図（項目の一覧と扱い・ページの分け方・段ごとの姿・新しい項目の置き場所の決まり・正典の ID の対応） | 今も効く |
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |
-| `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す手順書 | 今も効く |
+| `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` を crates.io へ出す手順書 | 今も効く |
 | `msix-packaging.md` | MSIX 版の作り方と、手元での確かめ方の手順書（署名・インストール・Windows Sandbox・WACK・開発者の手で行う作業） | 今も効く |
 | `release-flow.md` | タグの push から zip 版・ストア版・winget・crates.io に出るまでの流れと、失敗したときの影響とやり直し方 | 今も効く |
 | `impl-watch.md` | 机の貸し出し `areka-impl-watch` の手順書（道具のエラー文がこの場所を名指す） | 今も効く |

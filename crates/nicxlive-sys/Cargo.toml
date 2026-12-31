@@ -1,0 +1,31 @@
+[package]
+name = "nicxlive-sys"
+workspace = "../.."
+description = "Raw bindings and a bundled C++ build of nicxlive, a runtime for nijilive puppets"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND HPND-sell-variant"
+repository.workspace = true
+publish = true
+links = "nicxlive"
+include = [
+    "build.rs",
+    "build/**",
+    "shim/**",
+    "src/**/*.rs",
+    "vendor/**",
+    "licenses/**",
+    "README.md",
+    "LICENSE-MIT",
+]
+
+[dependencies]
+libz-sys = { version = "1.1", default-features = false, features = ["static"] }
+
+[build-dependencies]
+cc = { version = "1.2.22", features = ["parallel"] }
+
+[package.metadata.docs.rs]
+default-target = "x86_64-unknown-linux-gnu"
+targets = []

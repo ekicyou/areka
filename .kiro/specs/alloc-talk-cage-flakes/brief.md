@@ -39,11 +39,13 @@
 | `shiori-error-level-keep-value` | `a_long_box_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +768、短い → 短いに −604（回数の差は 14 と −9） |
 | `shiori-error-level-keep-value` | `a_second_decorated_talk_through_shiori_leaves_no_live_bytes` | +768（確保 1,834 回、解放 1,820 回） |
 | `shiori-error-level-keep-value` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | −768（40 のはずが −728。確保 1,841 回、解放 1,854 回） |
+| `nicxlive-rs` | `a_second_identical_talk_through_the_counting_shiori_leaves_no_live_bytes` | +164（確保 2,322 回、解放 2,317 回）。組だけの回し直しでは −164 |
+| `nicxlive-rs` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | +112（確保と解放の回数は同じ） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 
 - 同じ大きさ（164・768・1,168）が、正と負の両方で、別の試験にも出る。
-- 1 本だけで回し直した記録は、すべて緑である。`alloc_talk_tests` の 5 本だけを並べた走りでは、1 回赤が出た（`audit-app-leftovers`）。
+- 1 本だけで回し直した記録は、すべて緑である。`alloc_talk_tests` の 5 本だけを並べた走りでは、2 回赤が出た（`audit-app-leftovers`・`nicxlive-rs`）。
 - **見立て（確かめていない）**: トークが残した物ではなく、別のスレッドの確保か解放が、数える区間の境をまたいでいる。
 - 前に、よく似た赤を 1 つ直している。`settle_kanade` が答えを受けてすぐ受け口を捨てたので、受け口の通り道が kanade のスレッドで、区間の外に解放されていた。返信端が落ちるのを待つ形に直した（`completed/windows-rs-migration/tasks.md` の Implementation Notes の 5.5）。
 - `settle_actors` は dispatcher と kanade の 2 つを待つ。数えるのは、印の付いたすべてのスレッドの確保と解放である。ほかに印の付くスレッドが在るかは、調べていない。
