@@ -2,6 +2,8 @@
 mod command_test;
 #[path = "puppet/common/mod.rs"]
 mod common;
+#[path = "puppet/error_test.rs"]
+mod error_test;
 #[path = "puppet/frame_test.rs"]
 mod frame_test;
 #[path = "puppet/host_test.rs"]
