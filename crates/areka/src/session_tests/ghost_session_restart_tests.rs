@@ -11,11 +11,8 @@ use sample_ghost_kit::SampleRoot;
 use wintf::AppExit;
 use wintf::ecs::Input;
 
-use super::ghost_session_switch_tests::{
-    emo2_balloon, notice_rx_live, scripted_inputs, systems_lens,
-};
+use super::ghost_session_switch_tests::{notice_rx_live, scripted_inputs, systems_lens};
 use crate::menu::{Frame, MenuWiring};
-use crate::sample_test_support::acquire_emo2;
 use areka_input::user_break::UserBreakWiring;
 use areka_interface::seat_current::BalloonDecision;
 use areka_interface::seat_current::ConfigInputs;
@@ -29,6 +26,7 @@ use areka_session::readme::ReadmeWiring;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
+use sample_ghost_kit::emo2::{acquire_emo2, emo2_balloon};
 use wintf::ecs::widget::bitmap_source::CommandSender;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 

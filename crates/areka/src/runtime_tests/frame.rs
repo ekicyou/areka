@@ -18,12 +18,12 @@ use wintf::ecs::DPI;
 use wintf::ecs::FrameTime;
 use wintf::ecs::SizeI;
 // 中で記録を出す私有の関数は渡し口から同じ名前で引く。
-use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use areka_emo_text::state::TextLayerConfig;
 use areka_runtime::assets::build_boot_assets;
 use areka_runtime::frame::drain_resnap::test_support::{finalize_chain_once_with, resnap_with};
 use areka_runtime::frame::test_support::{gpu_attach_world, zero_clock};
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
+use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
 use std::sync::mpsc;
 
 mod status_report;

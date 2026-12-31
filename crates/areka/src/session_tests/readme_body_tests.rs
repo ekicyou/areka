@@ -6,7 +6,7 @@ use std::path::Path;
 // 見張り
 // -------------------------------------------------------------------------
 
-/// 本体（`crates/areka/src`）・`crates/areka-runtime/src`・`crates/areka-input/src`・`crates/areka-session/src`・`crates/log-capture-kit/src` の 5 つの木の下で OS の「開く」関数
+/// 本体（`crates/areka/src`）・`crates/areka-runtime/src`・`crates/areka-input/src`・`crates/areka-session/src`・`crates/log-capture-kit/src`・`crates/sample-ghost-kit/src` の 6 つの木の下で OS の「開く」関数
 /// （Shell と Execute を繋いだ名）を綴るのは OS の境界のファイルだけ。
 ///
 /// 針は連結で組み、このファイルには繋いだ綴りを書かない（見張り自身を数えないように）。
@@ -30,6 +30,10 @@ fn only_the_os_port_spells_shell_execute() {
         (
             "log-capture-kit",
             areka_session::crate_source_test_support::crate_path("log-capture-kit", "src"),
+        ),
+        (
+            "sample-ghost-kit",
+            areka_session::crate_source_test_support::crate_path("sample-ghost-kit", "src"),
         ),
     ];
     let mut hits = Vec::new();

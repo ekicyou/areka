@@ -25,11 +25,11 @@ use dola::cue::{CueCommand, TalkCue};
 use wintf::ecs::Visual;
 use wintf::ecs::layout::Arrangement;
 
-use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use areka_runtime::assets::build_boot_assets;
 use areka_runtime::balloon_visibility::phase::test_support::LINE_TAG;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use log_capture_kit::{CapturedEvent, ExpectField, capture, events_containing};
+use sample_ghost_kit::emo2::{emo2_balloon_root, emo2_root};
 
 use super::test_support::{
     dpi_world, dress_dpi_windows, gpu_on, size_of, spawn_resnap_windows, zero_clock,

@@ -63,9 +63,9 @@ use bevy_ecs::world::World;
 use dola::cue::ActorKey;
 use log_capture_kit::capture_logs;
 
-use crate::sample_test_support::acquire_emo2;
 use areka_shiori_client::ExitKind;
 use sample_ghost_kit::SampleRoot;
+use sample_ghost_kit::emo2::acquire_emo2;
 use wintf::ecs::{DPI, Point, WindowPos};
 use wintf::executor::JoinHandle;
 

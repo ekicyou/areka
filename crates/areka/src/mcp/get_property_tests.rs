@@ -587,7 +587,8 @@ mod balloon_props {
 
     use super::scope_rect::boot_with_windows;
     use super::*;
-    use crate::sample_test_support::{acquire_emo2, switch_rig_of};
+    use crate::sample_test_support::switch_rig_of;
+    use sample_ghost_kit::emo2::acquire_emo2;
 
     const NAMES: [&str; 6] = [
         "currentghost.balloon.scope(0).validwidth",

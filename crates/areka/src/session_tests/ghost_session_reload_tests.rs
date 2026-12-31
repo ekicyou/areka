@@ -4,11 +4,11 @@ use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 
 use super::ghost_session_restart_tests::{boot_round, shutdown_bounded};
-use crate::sample_test_support::acquire_emo2;
 use areka_parsers::package::GhostNames;
 use areka_session::ghost_session::*;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
+use sample_ghost_kit::emo2::acquire_emo2;
 use std::path::PathBuf;
 
 /// 名前の差し替え: 実行系があれば委ねて真を返し、`names()` が新しい名前を読む。

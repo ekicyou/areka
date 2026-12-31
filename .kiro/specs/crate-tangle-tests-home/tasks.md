@@ -44,7 +44,7 @@
   - _Dispatch: standard — 埋まっている関数の切り出しと、多くの使う側の直しがある_
   - _Requirements: 4.4, 4.5, 4.6, 3.1, 6.2_
 
-- [ ] 2.2 emo2 の検体の取得を `sample-ghost-kit` へ移す
+- [x] 2.2 emo2 の検体の取得を `sample-ghost-kit` へ移す
   - 設計の「emo2」の 4 つの関数を、中身を変えずに移し、使う側の `use` を直す。`switch_rig`・`switch_rig_of` は本体に残す
   - 2 本の見張りの範囲に `sample-ghost-kit` を足す
   - 完了の形: 4 つの関数の定義が `sample-ghost-kit` だけに在り、本体と `sample-ghost-kit` のテストが通る
@@ -287,3 +287,5 @@
 - 2.1: `level_count` は呼ぶ側の書き方が変わらないので、薄い関数を残さず直接引く。1 つのファイルだけが使う、名前の違う読み手（`warnings`・`count_of` など）と、4 つの木の外の同じ名前の私有の関数は、設計の一覧に無いので残す。
 - 2.1: 本体のテストを回す前に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` で中継を建てる（無いと `the_shiori_setproperty_request_…` が赤になる。この作業場では建て済み）。
 - 2.1: `structure.md` の Log Capture Kit の Modules の行（532 行目の近く）に `read.rs` が無い。11.2 で足す。
+- 2.2: 道は `sample_ghost_kit::emo2::…`（クレートの根では公開しない）。`crates/areka-placement/src/sample_test_support.rs:3` のコメントが本体の `sample_test_support.rs` を同じ役の窓口として名指すので、11.2 で `sample_ghost_kit::emo2` に直す。
+- 2.2: `target\nar-samples\fetched\` の検体が無いと `sample-ghost-kit` の 3 本が赤になる。この作業場にはほかの作業場から写し、検算の値が合うことを確かめた。

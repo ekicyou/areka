@@ -18,6 +18,7 @@ use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture, levels_of};
 use sample_ghost_kit::SampleRoot;
+use sample_ghost_kit::emo2::emo2_balloon;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::{FrameFinalize, Input, Update};
 
@@ -217,14 +218,6 @@ pub(super) fn ask(
         .ok()
         .flatten()
         .map(|a| (a.ghost, a.outcome))
-}
-
-/// emo2 の同梱バルーンのフォルダ。
-pub(super) fn emo2_balloon(sample: &SampleRoot) -> PathBuf {
-    sample
-        .balloon("emo2-kakukaku")
-        .expect("emo2 の同梱バルーン")
-        .to_path_buf()
 }
 
 /// 偽の SHIORI（標準の台本）・検体の複製・時計なし・記憶の置き場なしで入力の束を組む。
