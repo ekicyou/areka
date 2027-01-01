@@ -155,3 +155,6 @@
 - 4.2（範囲外・`/kiro-complete` の棚卸で直す）: `doc/composite-shell.md` の 188 行の近くは、借りる書き方を書けるのは「`surfaces.txt` だけ」とするが、分けたファイルでも読む。`doc/ukadoc-coverage/briefing-assets.md` の 346 行の近くは、分けたファイルを読む経路が無いとする。
 - 4.2（範囲外・上の 1.1 の 2 件の起票に含める）: `doc/compat-architecture.md` の 301 行の近くは、ブレスのまとめ方を「SSP 2.9.29 と同じ」とするが、2.9.53.3000 の測りでは `interval` の書き直しと element の順が違う。
 - 4.1: 実機の台本は `target\iyago-run\run.ps1`。`SendInput` を使うので、走りごとに開発者の許可を得てから、排他テストの机と帯の中で回す（`doc/pasta-real-run.md`）。
+- 完了時にその場で解決: `doc/composite-shell.md`・`briefing-assets.md`・`doc/compat-architecture.md`（同じ面の番号の行）の古い記述を直した。
+- 完了時に起票: SSP との違い 2 件を `surface-redefinition-ssp-gap` へ（今の動きが開発者の決めに基づくため、開発者の決めが要る）。
+- 完了時に申し送り: `config-parse-diagnostics`・`ghost-material-metadata` の brief。

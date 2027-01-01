@@ -647,8 +647,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 93
-snapshot_on = "2026-12-31"
+count = 94
+snapshot_on = "2027-01-01"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
