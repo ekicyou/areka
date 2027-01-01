@@ -310,8 +310,9 @@ function Write-Report([string]$Head, [string[]]$Items, [string[]]$Tail, [string]
 
 **`Read-TestLog` の規則**
 
-- 組は `==> <段>`、`Running ... (<実行ファイル>)`、`Doc-tests <クレート>` の行で始まる。どれも無い出力は全体を 1 組とする。
+- 組は `==> <段>`、`Running ... (<実行ファイル>)`、`Doc-tests <クレート>` の行で始まる。どれも無い出力は全体を 1 組とする。`Running` と `Doc-tests` は行の途中でも見出しと読む。`--test-threads=1` では、テストの途中で終わったプロセスが改行を残さず、次の見出しが同じ行に続くためである。`==>` は行の頭だけで読む。
 - 結果は組の最後の `test result:` の行から取る。赤のテストの出力に似た行が入るためである。
+- 文書テストの組だけは、`running N tests` から `test result:` までの塊が 2 つ以上並ぶことがある（エディション 2024 の rustdoc は、まとめて建てた分と 1 本ずつ建てた分を別の塊で出す）。塊ごとに最後の結果を取り、走った数、赤の数、名前を足す。塊は、`test result:` の行の後に来る `running N tests` の行で分ける。
 - `Names` は、その行の直前の `failures:` から後の、4 字下げの行である。`test ... FAILED` の行は、別の出力が割り込むので使わない。
 - `Abnormal` は、`running N tests` か `error: test failed`（`doctest` を含む）が在るのに `test result:` が無い組か、`error: test failed` が在るのに最後の `test result:` が `FAILED` でない組である。後者は、緑の結果を出した後にプロセスが落ちた場合に当たる。
 - `Failed` と `Names` の数が違う組は、名前を読めなかった赤として呼び手が扱う。
