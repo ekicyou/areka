@@ -1,19 +1,25 @@
 <#
 .SYNOPSIS
-  全体テスト（tools/test-all.ps1）の記録を読み、赤のテストを、回し直せる物と回し直せない問題に分ける。
+  全体テスト（tools/test-all.ps1）の記録で赤になったテストを、建て済みの同じ実行ファイルで指定の回数だけ回し直す。
 
 .DESCRIPTION
-  pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log <記録> -Times <回数>
+  pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log <記録> -Times <1 から 1000> [-RunTimeoutSec <秒>] [-DeskHeld]
 
   記録は、全体テストの標準出力と標準エラーを 1 つに保存したファイルで、この作業木の target\ の下に在る物だけを受ける。
   相対パスは作業木の根から数える。最後まで進んだ記録だけを読み、段の合否と、記録から読んだ赤を突き合わせる。
 
+  赤のテストは 1 本ずつ、1 回ごとに別のプロセスで、crates\<クレート> を作業フォルダにして走らせる。ビルドはしない。
+  -RunTimeoutSec は 1 回ごとの上限（省くと 600 秒）。越えたら止めて、その回を赤と数える。
+  窓を出すテスト（gui_ で始まる名前か、gui tests の段）は、排他テストの机を持つときに付ける -DeskHeld が在るときだけ走らせる。
+
   終了コード:
-    0  記録に赤が無い
-    1  確かめられなかった（読めない記録、回し直せない赤、回されなかった段、まだ回し直していない赤など）。理由を出す
+    0  記録に赤が無い。または、回し直しがすべて緑
+    2  回し直しで 1 回以上赤になった
+    1  確かめられなかった（読めない記録、回し直せない赤、回されなかった段など）。理由を出す。回し直せる赤は走らせてから終わる
 
   出力は ASCII で 10 行以内。target\impl-check\rerun-<日時>-<pid>\ に次を残す:
-    summary.txt   問題と赤のテストの全部
+    summary.txt      問題と、テストごとの赤の回数の全部
+    <番号>-<回>.log  1 回ごとの出力
 #>
 #Requires -Version 7
 
@@ -59,10 +65,14 @@ $items = [string[]]@()
 $tail = @()
 $folder = ''
 try {
-    $own = Read-CheckArgs $PSCommandPath @('Log', 'Times') @()
+    $own = Read-CheckArgs $PSCommandPath @('Log', 'Times', 'RunTimeoutSec') @('DeskHeld')
     if ($own.Rest.Count) { throw 'no arguments are taken after --' }
     foreach ($name in 'Log', 'Times') { if (-not $own[$name]) { throw "no -$name" } }
-    if ($own['Times'] -cnotmatch '\A[1-9][0-9]{0,5}\z') { throw "-Times takes a whole number from 1 to 999999: $($own['Times'])" }
+    if ($own['Times'] -cnotmatch '\A([1-9][0-9]{0,2}|1000)\z') { throw "-Times takes a whole number from 1 to 1000: $($own['Times'])" }
+    $times = [int]$own['Times']
+    $seconds = $own['RunTimeoutSec'] ?? '600'
+    if ($seconds -cnotmatch '\A[1-9][0-9]{0,5}\z') { throw "-RunTimeoutSec takes whole seconds from 1 to 999999: $seconds" }
+    $limit = [int]$seconds * 1000
 
     $log = [IO.Path]::GetFullPath($own['Log'], $root)
     # 同じ相対パスの実行ファイルがこの作業木にも在りうるので、ほかの作業木の記録は中身では見分けられない。
@@ -74,6 +84,14 @@ try {
     $groups = @(Read-TestLog $lines)
     if (-not @($groups | Where-Object Exe).Count) { throw 'cannot read the log: no line names a test program (Running ...); save both stdout and stderr' }
     $redGroups = @($groups | Where-Object { $_.Failed -or $_.Abnormal })
+
+    # 段ごとの、cargo が赤と知らせた実行ファイルと文書テストの数。見出しを読めずに前の組へ混ざった赤を見つける。
+    $told = @{}
+    $at = ''
+    switch -Regex -CaseSensitive ($lines) {
+        '\A==> (.+)\z' { $at = $Matches[1] }
+        'error: (?:doc)?test failed, to rerun' { $told[$at]++ }
+    }
 
     # alloc_talk_* の段は、この実行ファイルを cargo を通さずに起こすので、段の中に見出しが無い。
     $talkExe = @($lines | Where-Object { $_ -cmatch 'Running unittests src\\main\.rs \((target\\debug\\build\\areka[\\/].+)\)\z' } | ForEach-Object { $Matches[1] } | Select-Object -Unique)
@@ -91,6 +109,7 @@ try {
             continue
         }
         if (-not $found.Count) { $problems += "${step}: failed, but the log has no red test of this step (not a test step, or a failed build)" }
+        elseif ($told[$step] -gt $found.Count) { $problems += "${step}: cargo reports $($told[$step]) red test programs, but only $($found.Count) can be read from the log" }
         foreach ($group in $found) {
             $program = $group.Exe -replace '.*\\'
             if ($group.Abnormal) { $problems += "${step}: ended abnormally, the names of the tests are not known: $($group.Doc ? 'doc tests' : $program)"; continue }
@@ -98,24 +117,53 @@ try {
             if ($group.Failed -ne $group.Names.Count) { $problems += "${step}: $($group.Failed) red, but the names of the tests cannot be read: $program"; continue }
             $exe = $group.Exe
             if (-not $exe -and $step -clike 'alloc_talk_*' -and $talkExe.Count -eq 1) { $exe = $talkExe[0] }
-            $exe = $exe.Replace('/', '\')
-            $why = Get-Obstacle $exe
-            foreach ($test in $group.Names) {
-                if ($why) { $problems += "$step  ${test}: $why" }
-                else { $reds += [pscustomobject]@{ Step = $step; Test = $test; Exe = $exe } }
-            }
+            foreach ($test in $group.Names) { $reds += [pscustomobject]@{ Step = $step; Test = $test; Exe = $exe.Replace('/', '\') } }
         }
     }
 
     $folder = New-RunFolder $root 'rerun'
     $tail = @("log: $folder")
-    $items = [string[]]@($problems; foreach ($red in $reds) { "$($red.Step)  $($red.Test)  not rerun" })
-    [IO.File]::WriteAllLines("$folder\summary.txt", $items)
-    if ($items.Count) { $head = "$($problems.Count) problems, $($reds.Count) red tests not rerun" }
-    else {
-        $head = '0 red tests in the log'
-        $code = 0
+    $results = @()
+    $again = 0
+    $number = 0
+    foreach ($red in $reds) {
+        $number++
+        $name = "$($red.Step)  $($red.Test)"
+        $gui = $red.Step -ceq 'gui tests' -or ($red.Test -split '::')[-1] -clike 'gui_*'
+        if ($gui -and -not $own['DeskHeld']) { $problems += "${name}: shows a window, not run; hold the exclusive-test desk and add -DeskHeld"; continue }
+        $words = @('--exact', $red.Test) + @(if ($gui) { '--ignored', '--test-threads=1' })
+        $failed = 0
+        $late = 0
+        for ($run = 1; $run -le $times; $run++) {
+            $why = Get-Obstacle $red.Exe
+            if ($why) { break }
+            $crate = $red.Exe -replace '\A.*?\\build\\([^\\]+)\\.*\z', '$1'
+            $output = "$folder\$number-$run.log"
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            try { $r = Invoke-Logged "$root\$($red.Exe)" $words "$root\crates\$crate" $output '' $limit }
+            catch {
+                # 上限で止めた後に、記録を放さないプロセスが残った。その回も上限越えである。
+                if ($clock.ElapsedMilliseconds -lt $limit) { throw }
+                $r = @{ TimedOut = $true }
+            }
+            if ($r.TimedOut) { $late++; $failed++; continue }
+            # テストが残した子が、まだ書き込み用に開いていることが在る。
+            $reader = [IO.StreamReader]::new([IO.File]::Open($output, 'Open', 'Read', 'ReadWrite'))
+            try { $seen = @(Read-TestLog ($reader.ReadToEnd() -split '\r?\n')) } finally { $reader.Dispose() }
+            $last = $seen[-1]
+            if ($r.Code -eq 0 -and $last.Ran -and -not $last.Failed -and -not $last.Abnormal) { continue }
+            if (-not @($seen | Where-Object { $_.Ran -or $_.Abnormal }).Count) { $why = "no test ran in run $run of $times (exit code $($r.Code)); ignored, or not in this program"; break }
+            $failed++
+        }
+        if ($why) { $problems += "${name}: $why"; continue }
+        if ($failed) { $again++ }
+        $results += "$failed/$times red  $name$($late ? "  timed out $late" : '')"
     }
+
+    $items = [string[]]@($problems; $results)
+    [IO.File]::WriteAllLines("$folder\summary.txt", $items)
+    $head = $items.Count ? "$($problems.Count) problems, $again of $($results.Count) rerun tests red" : '0 red tests in the log'
+    $code = $problems.Count ? 1 : $again ? 2 : 0
 }
 catch {
     $items = @()
