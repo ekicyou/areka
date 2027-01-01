@@ -846,6 +846,7 @@ fn finish_balloon(
             "バルーンの切り替えで、標準の位置の材料の作者の DPI を入れ替え、面の windowposition を解き直す"
         );
     }
+    wiring.balloon_author_dpi = author_dpi;
     let tools = MeasureTools::default();
     for (scope, definitions, background, props) in scopes {
         // 文字の層は同じフレームの再追従が新しいスロットへ結び直す（そのとき背景色も焼き直り、

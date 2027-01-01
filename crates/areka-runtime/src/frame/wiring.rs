@@ -39,6 +39,7 @@ use crate::scaling_write::{ScalingChange, ScalingSender};
 use crate::scope_scale::ScopeScaleCells;
 use crate::shell_tooltip_table::ShellTooltipTable;
 use areka_emo_text::state::TextLayerConfig;
+use areka_placement::AuthorDpi;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 /// 毎フレーム結線の NonSend 状態。
@@ -119,6 +120,9 @@ pub struct RuntimeWiring {
     /// scope → 面ごとの定義の束（装着・バルーンの切り替えが入れる）。
     /// 今の定義（`balloon_models`）はここから書き手 [`super::balloon_face::select_balloon_face`] が引く。
     pub balloon_definitions: HashMap<u32, ScopeBalloonDefinitions>,
+    /// `balloon_definitions` を読んだときの、バルーンの作者の DPI（装着と、バルーンの切り替えが、定義と一緒に書く。
+    /// 後から足すスコープは、同じ DPI で組み立てる）。
+    pub(super) balloon_author_dpi: u16,
     /// scope → 今の定義の面の番号（書き手 [`super::balloon_face::select_balloon_face`] だけが書く）。
     pub balloon_faces: HashMap<u32, u32>,
     /// 文字層 k 追従で `text_slot_view` が `None` だった scope の警告済み集合（エッジガード）。
@@ -226,6 +230,7 @@ impl RuntimeWiring {
             runtime,
             balloon_models: HashMap::new(),
             balloon_definitions: HashMap::new(),
+            balloon_author_dpi: AuthorDpi::DEFAULT.balloon,
             balloon_faces: HashMap::new(),
             text_scale_warned: BTreeSet::new(),
             unconnected_text: BTreeMap::new(),

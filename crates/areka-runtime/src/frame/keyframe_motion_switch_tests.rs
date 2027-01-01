@@ -5,12 +5,15 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt::Display;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use areka_actor::{ActorHandle, RetainedReceiver, RetainedSender, reply_channel, retained_channel};
 use areka_emo_compose::ComposeMode;
+use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::TextLayerConfig;
 use areka_interface::seat_ghost::SeatGhost;
@@ -24,7 +27,7 @@ use areka_placement::seat::{
     GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map, take_from_seat_map,
 };
 use areka_placement::seat_windows::put_seat_state;
-use areka_placement::source::GhostTitles;
+use areka_placement::source::{GhostTitles, load_balloon_author_dpi};
 use areka_placement::spawn::spawn_ghost_windows;
 use areka_seriko::{SerikoLoopConfig, SerikoSink, SurfaceResolver, spawn_seriko};
 use dola::TimeSpan;
@@ -44,10 +47,13 @@ use crate::frame::test_support::placement_basis;
 use crate::sample_test_support::emo2_balloon_root;
 use crate::shell_locator::RootsShellLocator;
 use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
-use crate::switch_assets::SwapSlot;
+use crate::switch_assets::{SwapBuilt, SwapSlot};
 
-/// 1 秒に 1 px、`from` から `to` まで 4 秒で動く定義。
-fn walk(name: &str, target: &str, from: i32, to: i32, more: &str) -> String {
+#[path = "keyframe_motion_balloon_tests.rs"]
+mod balloon;
+
+/// `from` から `to` まで 4 秒で動く定義。
+fn walk(name: &str, target: &str, from: i32, to: impl Display, more: &str) -> String {
     format!(
         "keyframe.{name}\n{{\ntarget,{target}\ntime,4s\neasing,linear\n{more}\n\
          frame,0%,{from}\nframe,100%,{to}\n}}\n"
@@ -56,7 +62,7 @@ fn walk(name: &str, target: &str, from: i32, to: i32, more: &str) -> String {
 
 /// 面 0 の要素 1 の点 `dot` が `step`・要素 2 の白い点が `tide` で動くシェル。`tide` は全部の相手が分け合い、
 /// 終わらない。サーフェス自身には、使えない回転も当たっている。
-fn moving(dot: &str, step: (i32, i32), tide: (&str, i32, i32)) -> String {
+fn moving(dot: &str, step: (i32, impl Display), tide: (&str, i32, i32)) -> String {
     let (along, from, to) = tide;
     [
         &*walk("step", "translate-x", step.0, step.1, "fill-mode,forwards"),
@@ -82,6 +88,7 @@ fn moving(dot: &str, step: (i32, i32), tide: (&str, i32, i32)) -> String {
 /// - `big`: 外形が大きく、緑が右、白が上へはみ出す（0, 5, 9, 0）
 /// - `still`: 動きが無い
 /// - `hop`: 青が 2 秒ごとに跳ぶ（0, 0, 7, 0）
+/// - `lean`: 赤が 4 秒で 0.5em 左へ、白が右へはみ出す（0.5em, 0, 7, 0）
 fn shells() -> Fixture {
     let fixture = fixture("");
     let hop = "keyframe.hop\n{\ntarget,translate-x\ntime,4s\neasing,step-end\n\
@@ -93,6 +100,10 @@ fn shells() -> Fixture {
         ("other", &moving("green", (24, 20), ("translate-y", -5, -1))),
         ("slim", &moving("red", (8, 12), ("translate-x", 14, 18))),
         ("big", &moving("green", (48, 44), ("translate-y", -5, -1))),
+        (
+            "lean",
+            &moving("red", (0, "-0.5em"), ("translate-x", 18, 22)),
+        ),
         ("still", still),
         ("hop", hop),
     ] {
@@ -127,6 +138,8 @@ struct Desktop {
     /// 最後のフレームに残った、使えない動きの記録の数。
     ignored: usize,
     fixture: Fixture,
+    /// ゴーストを起こすときのバルーン。
+    balloon: PathBuf,
     _gpu: GpuPermit,
 }
 
@@ -159,6 +172,10 @@ fn open_windows(world: &mut World, seat: GhostSeatId, x: i32) {
 impl Desktop {
     /// 最初の席でシェル `folder` のゴーストを起こす。面はまだ出していない。
     fn new(folder: &str) -> Self {
+        Self::with_balloon(folder, shells(), emo2_balloon_root())
+    }
+
+    fn with_balloon(folder: &str, fixture: Fixture, balloon: PathBuf) -> Self {
         let (mut world, _) = screen_world();
         let gpu = gpu_on(&mut world);
         let desk = Desk::adopt(&mut world, InsetsPx::default());
@@ -168,7 +185,8 @@ impl Desktop {
             voices: BTreeMap::new(),
             start: dola::now() + TimeSpan::from_millis(3_600_000),
             ignored: 0,
-            fixture: shells(),
+            fixture,
+            balloon,
             _gpu: gpu,
         };
         desktop.seat_ghost(FIRST, folder);
@@ -203,10 +221,10 @@ impl Desktop {
         let (fixture, roots) = (&self.fixture, self.fixture.roots());
         let assets = build_boot_assets_with_shell(
             &fixture.ghost(),
-            &emo2_balloon_root(),
+            &self.balloon,
             &[0, 1],
             96,
-            96,
+            load_balloon_author_dpi(&self.balloon),
             Some(folder),
             &RootsShellLocator::new(move || roots),
             &fixture.defaults,
@@ -281,7 +299,13 @@ impl Desktop {
     /// 台詞の切れ目に達し、シェル `folder` の資産も揃ったフレーム（`secs` 秒）。ここで seriko へ差し替えを
     /// 頼むので、画面はまだ前のシェルのまま。続く [`Self::deliver`] が 1 つのスコープずつ置き換えを届ける。
     fn ask_shell(&mut self, folder: &str, secs: u32) {
+        let dir = self.fixture.ghost().join("shell").join(folder);
         let built = built(&self.fixture, folder);
+        self.ask(SkinKind::Shell, &dir, built, secs);
+    }
+
+    fn ask(&mut self, kind: SkinKind, dir: &Path, built: SwapBuilt, secs: u32) {
+        let folder = dir.file_name().expect("フォルダの名前");
         let (gap_tx, gap) = reply_channel();
         let reached = TalkGap::Reached {
             marked: None,
@@ -289,10 +313,10 @@ impl Desktop {
         };
         assert!(gap_tx.send(reached).is_ok());
         let flight = SkinSwitchInFlight {
-            kind: SkinKind::Shell,
+            kind,
             target: SkinCandidate {
-                dir: self.fixture.ghost().join("shell").join(folder),
-                folder: folder.to_owned(),
+                dir: dir.to_owned(),
+                folder: folder.to_string_lossy().into_owned(),
                 name: None,
                 hidden: false,
                 shared: false,

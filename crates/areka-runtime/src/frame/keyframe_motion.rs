@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use areka_emo_compose::motion::{MotionInput, MotionIssue, MotionOutput, Presence, ShellMotions};
+use areka_emo_present::OverflowMargin;
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
-use areka_emo_present::{EmoPresenter, OverflowMargin};
 use areka_emo_text::draw::DEFAULT_FONT_HEIGHT;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -18,7 +18,7 @@ use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 
 use super::scale_text::arm_wake_at;
-use super::{RuntimeWiring, balloon_target, resolve_frame_now, shell_target};
+use super::{RuntimeWiring, resolve_frame_now, shell_target};
 use crate::target_map::window_scope;
 
 /// 席 1 つの動きの台帳と、相がフレームをまたいで使い回す入れ物。
@@ -58,6 +58,7 @@ pub(super) fn run_keyframe_motion_phase(
         presenter,
         present_drain,
         balloon_definitions,
+        balloon_author_dpi,
         keyframe_motion:
             KeyframeMotionPhase {
                 motions,
@@ -89,7 +90,12 @@ pub(super) fn run_keyframe_motion_phase(
         let Some(subject) = presenter.motion_subject(target) else {
             continue;
         };
-        let em = em_px(presenter, balloon_definitions, scope, subject.author_dpi);
+        let em = em_px(
+            balloon_definitions,
+            *balloon_author_dpi,
+            scope,
+            subject.author_dpi,
+        );
         let margin = motions.margin(scope, subject.world, subject.atlas, em);
         let without_plan = subject.plan.is_none();
         let input = MotionInput {
@@ -152,8 +158,8 @@ fn note_ignored(scope: u32, issue: &MotionIssue) {
 /// 作者の DPI が `shell_dpi` のシェルの絵での、スコープの 1em の画素の数。
 /// バルーンの面 0 の定義だけから決め、台本が変えた面や文字の大きさは見ない。
 fn em_px(
-    presenter: &EmoPresenter,
     definitions: &HashMap<u32, ScopeBalloonDefinitions>,
+    balloon_dpi: u16,
     scope: u32,
     shell_dpi: u16,
 ) -> f64 {
@@ -164,8 +170,6 @@ fn em_px(
         None | Some(0) => f64::from(DEFAULT_FONT_HEIGHT),
         Some(height) => f64::from(height),
     };
-    let balloon = presenter.motion_subject(balloon_target(scope));
-    let balloon_dpi = balloon.map_or(shell_dpi, |balloon| balloon.author_dpi);
     height * f64::from(shell_dpi) / f64::from(balloon_dpi)
 }
 

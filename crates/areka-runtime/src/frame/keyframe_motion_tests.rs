@@ -18,9 +18,9 @@ use areka_placement::spawn::GhostWindows;
 use dola::time::testing::at_ms;
 use wintf::ecs::{FrameTime, WindowHandle, WindowHidden};
 
+use super::super::run_drain_phase;
 use super::super::shared_test_support::wiring;
 use super::super::test_support::resnap_world;
-use super::super::{balloon_target, run_drain_phase};
 use super::*;
 
 #[path = "keyframe_motion_hand_tests.rs"]
@@ -153,23 +153,14 @@ impl Rig {
         self.wiring.balloon_definitions.insert(0, definitions);
     }
 
-    /// スコープ 0 に、作者の DPI が `author_dpi` のバルーンを装着する。
-    fn attach_balloon(&mut self, author_dpi: u16) {
-        let window = self.windows.balloon_window(0).expect("窓");
-        let (emo_world, atlas) = shell("");
-        let target = balloon_target(0);
-        let presenter = &mut self.wiring.presenter;
-        presenter.attach_target(target, window, emo_world, atlas, author_dpi);
-    }
-
     /// 作者の DPI が `shell_dpi` のシェルの、スコープ 0 の 1em。
     fn em(&self, shell_dpi: u16) -> f64 {
         let RuntimeWiring {
-            presenter,
             balloon_definitions,
+            balloon_author_dpi,
             ..
         } = &self.wiring;
-        em_px(presenter, balloon_definitions, 0, shell_dpi)
+        em_px(balloon_definitions, *balloon_author_dpi, 0, shell_dpi)
     }
 
     /// 装着されていない対象を、1 フレームに 2 つの面で出直させる。
@@ -320,7 +311,7 @@ fn one_em_is_the_font_height_of_the_balloon_in_the_pixels_of_the_shell() {
         (144, 96, 30.0),
         (96, 144, 20.0 * 96.0 / 144.0),
     ] {
-        rig.attach_balloon(balloon_dpi);
+        rig.wiring.balloon_author_dpi = balloon_dpi;
         let got = rig.em(shell_dpi);
         assert!(
             (got - em).abs() < 1e-9,
@@ -332,7 +323,6 @@ fn one_em_is_the_font_height_of_the_balloon_in_the_pixels_of_the_shell() {
 #[test]
 fn a_balloon_without_a_usable_font_height_counts_as_twelve() {
     let mut rig = Rig::new(&[MOVING]);
-    rig.attach_balloon(96);
     for descript in ["", "font.height,0", "font.height,-20", "font.height,28px"] {
         rig.define_balloon(descript);
         assert_eq!(rig.em(192), 24.0, "{descript:?}");
@@ -342,13 +332,6 @@ fn a_balloon_without_a_usable_font_height_counts_as_twelve() {
 #[test]
 fn a_scope_without_a_balloon_takes_twelve_without_a_ratio() {
     assert_eq!(Rig::new(&[MOVING]).em(192), 12.0);
-}
-
-#[test]
-fn a_balloon_defined_but_not_attached_takes_its_height_without_a_ratio() {
-    let mut rig = Rig::new(&[MOVING]);
-    rig.define_balloon("font.height,20");
-    assert_eq!(rig.em(192), 20.0);
 }
 
 #[test]

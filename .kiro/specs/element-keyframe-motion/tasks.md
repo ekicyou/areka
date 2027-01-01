@@ -372,7 +372,7 @@
   - _Dispatch: standard — 切り替えの足場と 10.2 の足場をつなぐ_
   - _Requirements: 10.5, 10.6, 10.7, 12.2, 12.3_
 
-- [ ] 10.4 バルーンの切り替えと 1em の変化を、フレームごとに確かめる
+- [x] 10.4 バルーンの切り替えと 1em の変化を、フレームごとに確かめる
   - バルーンの切り替えで 1em が変わったとき、動きが頭に戻らず、次のフレームから新しい 1em の値になり、余白が 1 度だけ広がることを確かめる
   - 台本の `\b` と `\f[height]` では、1em も余白も変わらないことを確かめる
   - 完了の姿: 2 つの並びで、フレームごとの値と余白がテストで固定されている
@@ -537,9 +537,10 @@
 - 8.1: 移した後の `drain_resnap.rs` は 907 行。はじめの「900 行以下」は設計の見積もり違いだったので、決まりの 1,000 行に直した。2 つのログの target は、置き場に合わせて `areka_runtime::frame::drain_fold` に変わった（古い名前を読む所は無い）。`TickWaker` を呼ぶファイルの一覧（`areka` の `tick_gate_config_producers_tests.rs`）も書き換えた。相が `TickWaker` を呼ぶ 9.4 でも、この一覧に足す。
 - 8.2: 相は `wiring.present_drain.take_reappeared()` を 1 フレームに 1 度だけ呼ぶ（返った値を捨てると空になる。読まなくても次の取り出しの頭で空になる）。`#[cfg_attr(not(test), expect(dead_code))]` は 9.1 で外す。シェルの入れ替え（`ReplaceTarget`）は数えない。新しい実体で台帳が作り直されるからである。`FrameTime` は World を作るときに入り、本番では外れないので、時刻が無くて控えを失うことは無い。
 - 9.1: 相は、席の窓の一覧（`GhostWindows`）に在るスコープを番号順に見る。`remove_scope` は同じフレームでこの一覧から外れるので、台帳もそのフレームで捨てられる。動きの無いシェルへ替えたとき、古い値と余白は残らない（`attach_target` が初めの値から始める）。9.3 と 9.4 の、余白・値・起床の呼び出しは、`scopes` が空なら戻る所より後の、`scopes` を回す中に置く。動きの在る席では、出直しの控えを 9.3 で読む。
-- 9.2: `em_px(presenter, balloon_definitions, scope, subject.author_dpi)` と `window_presence(world, subject.window, subject.shown)` を使う。付いている `expect(dead_code)` は 9.3 で外す。`window_presence` が `is_minimized` を呼び忘れても赤になるテストは無いので、11.3 で、最小化の間に動きの描き直しが無いことを見る。バルーンの切り替えで、新しい DPI と新しい定義が別のフレームに届くと、1 フレームだけ古い高さと新しい DPI の 1em になり、余白が少し広めに残りうる（10.4 で気を付ける）。
+- 9.2（`em_px` の引数と、DPI が別のフレームに届く件は、10.4 で直した）: `em_px(presenter, balloon_definitions, scope, subject.author_dpi)` と `window_presence(world, subject.window, subject.shown)` を使う。付いている `expect(dead_code)` は 9.3 で外す。`window_presence` が `is_minimized` を呼び忘れても赤になるテストは無いので、11.3 で、最小化の間に動きの描き直しが無いことを見る。バルーンの切り替えで、新しい DPI と新しい定義が別のフレームに届くと、1 フレームだけ古い高さと新しい DPI の 1em になり、余白が少し広めに残りうる（10.4 で気を付ける）。
 - 9.3: 相は、`motion_subject` を 1 度借りて余白と値の両方を求め、余白・値の順に渡す。次のフレームを頼むのは、計画の無いまま渡して計画が戻ったときだけである（設計の 6 を直した）。9.4 では、`set_target_looks` が `Err` を返したスコープの `next` を起床に数えない。2 つのスコープの両方に余白と値が届くことを見るテストは 9.4 で足す。動いている間、dola の `Playback` が 1 フレームに 6 回（550 バイト）確保する。要件には反しないが、10.9 で減らせるかを見る。`doc/compat-architecture.md` の「余白を渡す本番のコードは無い」は 12.2 で直す。
 - 9.4: 起床の口（wintf の `tick_wake.rs`）は席や相をまたいで 1 つで、早い方の時刻を残す（`fetch_min`）。そのため相はスコープごとに `arm_wake_at` を呼ぶだけでよく、まとめる手間は要らない。1 時間より長い待ちは、1 時間ごとに 1 度だけ相が走る（描き直しは無い）。`keyframe_motion_wake_tests.rs` の描き直しの数え方は、`Arrangement` だけの変化と、節が消えるだけの変化を見ない。10.x で `clipping` を数えるときは `Arrangement` を足す。
 - 10.1: 途中・終わった後・書き出しの画素は `presenter/motion_warp_tests.rs` に在る。動きの中まで `--transform-origin` が届くことを見るテストが無かったので、同じファイルに足した。せん断は `look_warp_tests` と `layer_tests`、画面の拡大率と余白の中の絵は `overflow_warp_tests` が見ている。
 - 10.2: フレームの足場は `keyframe_motion_frames_tests.rs` の `Screen`。`Screen::frame(秒, [指令])` が本番の `run_seat_phases` を回し、描き終えた面の画素を、絵の色・左端の位置・濃さの文字にして返す。`seen()` は窓の余白だけを引き、Visual とその親のずれは足していない。余白が絵と同じフレームで替わる 10.3 と 10.4 では、`frame_overflow_order_tests` の `ink_from_standing` のように、ずれも足して読む。窓を OS が出す段（`UISetup`）は回していないので、窓が出る瞬間は 11.3 で見る。
 - 10.3: 切り替えの足場は `keyframe_motion_switch_tests.rs` の `Desktop`。シェルをファイルから読み、本番の差し替えの相・seriko・橋渡しを通す。外形の大きさが違うシェルへの切り替えは、レビューの後に足した。シェルを替えるときに窓の余白を 0 へ戻す処理は、ここでは差が出ず、`areka-emo-present` の `overflow::target_tests` が見ている。ゴーストの切り替えは、窓を閉じる所だけが本番の関数で、席の組み直しは手で行っている。OS の窓が動くのと絵が替わるのが同じ画面の更新に乗るかは、11.3 で見る。
+- 10.4: バルーンの切り替えの指令が 2 フレームに分かれると、1em が前の文字の大きさと新しい DPI から決まり、動きが 1 フレームだけ飛び、余白も広がったままになっていた。バルーンの DPI を `RuntimeWiring::balloon_author_dpi` に置き、`balloon_definitions` と一緒に書く形に直した。**起票の候補**: シェルの切り替えは、バルーンの設定ファイルの `dpi` を読み直して、席の標準の位置の材料へ入れる（`switch_assets.rs` の `build_shell` と `switch.rs` の `finish_shell`）。ファイルを書き直した後にシェルだけを切り替えると、読み込み済みのバルーンと違う DPI で位置を計算する。前から在る問題で、ここでは直していない。`frame/switch.rs` は 989 行で、上限の 1,000 行に近い。
