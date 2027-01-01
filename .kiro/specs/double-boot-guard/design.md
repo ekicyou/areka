@@ -52,7 +52,7 @@
 ## Architecture
 
 ### Existing Architecture Analysis
-- `main` は `readonly::engage`（173 行）→ `write_failure::check_user_root`（175）→ `log_file::start`（176）→ `resolve_boot`（200）→ MCP（217）→ `WinApp`（234）→ 最初のゴースト（304）→ `run()`（323）と進む。`log_file::start` までの記録は溜まっているだけで、置き場へは書かれない。
+- `main` は `readonly::engage`（176 行）→ `write_failure::check_user_root`（178）→ `log_file::start`（179）→ `resolve_boot`（203）→ MCP（220）→ `WinApp`（237）→ 最初のゴースト（308）→ `run()`（327）と進む。`log_file::start` までの記録は溜まっているだけで、置き場へは書かれない。
 - `run()` は別れの台詞が終わるまで戻らない（上限 30 秒）。最後のゴーストの終了を受け付けた時点は `areka-session` の `seat_closing` にある。
 - MCP の受け口が、別のスレッドの要求を UI のスレッドへ渡す形の先例になる。違いは、起動の途中（UI がまだ回らない間）にも答えること。
 - ゴーストを呼ぶときの `OnGhostCalling` は、呼ぶ側が定常に入る前だと取りやめになる（`areka-kanade` の `talk_gap::begin` が `NotSteady` を返す）。起動の途中に受けた頼みは、定常を待ってから呼ぶ。
@@ -154,7 +154,7 @@ crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こ
 
 | ファイル（今の行数） | 変えること | 後の見込み |
 |---|---|---|
-| `crates/areka/src/main.rs`（698） | 入口・受け口を開ける・MCP の取っ手を預ける・告知の前に放す 5 か所・据え付け・系の登録（`body_register.rs` の `register_body` の後） | 732 |
+| `crates/areka/src/main.rs`（702） | 入口・受け口を開ける・MCP の取っ手を預ける・告知の前に放す 5 か所・据え付け・系の登録（`body_register.rs` の `register_body` の後） | 736 |
 | `crates/areka/src/cli/mod.rs`（77）・`parse.rs`（733） | `StartupOptions::guard: GuardWords`。2 語を効く語の枝へ移す | 82・739 |
 | `crates/areka/src/install/mod.rs`（207） | `InstallOrigin::Handoff`・`TicketState`・`ticket_state` | 240 |
 | `crates/areka/src/install/worker.rs`（594） | 引き渡しの依頼のときだけ、消してから `DeskAsk::OrderEnds` を送る | 614 |
@@ -362,11 +362,11 @@ flowchart TB
 
 | `main.rs` の所 | 告知 |
 |---|---|
-| `resolve_boot` の `Err`（202 行） | 場面の告知 |
-| `check_boot` の失敗（208） | `stop_boot` |
-| `prepare_ghost_windows` の失敗（287） | 起動窓を開けない |
-| `boot_first_ghost` の失敗（312） | `stop_boot` |
-| `run()` の後の `tell_at_close`（410） | 上の 2 段目で放し済み |
+| `resolve_boot` の `Err`（205 行） | 場面の告知 |
+| `check_boot` の失敗（211） | `stop_boot` |
+| `prepare_ghost_windows` の失敗（291） | 起動窓を開けない |
+| `boot_first_ghost` の失敗（316） | `stop_boot` |
+| `run()` の後の `tell_at_close`（414） | 上の 2 段目で放し済み |
 
 `resolve_boot` の中の利用条件と警告の画面は、起動が続くので放さない（6.1）。
 
