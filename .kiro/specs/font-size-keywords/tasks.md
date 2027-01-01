@@ -52,3 +52,8 @@
 - タスク 3: 警告は同じ種類・キー・値の組ごとに 1 台詞 1 度しか残らない。「警告が出ない」と「出る」を同じ捕捉で確かめるときは、状態を新しく作り直す。
 - タスク 3: GPU の画素を比べる `baked_and_placed_emoji_match_the_direct_draw`（`areka-emo-text`）が 1 度だけ 2 画素の違いで落ち、その後の 3 回の走りでは通った。原因は調べていない。本 spec の変更とは関わりが無い（範囲外）。
 - タスク 4: `.kiro/steering/roadmap.md` の font-size-keywords の説明は、9 語で大きさが変わらない前提のまま。`/kiro-complete` のロードマップ更新で直す。
+- 最終検証: `cargo test -p areka` の走りで `talk_alloc_tests` の 3 本が落ちた。組だけの回し直しは 25 本とも通った。`alloc-talk-cage-flakes` に載っている揺れと同じ種類で、3 つの組の台本は `\f[height,…]` を使わない。`/kiro-complete` で同 spec の表へ次の 3 行を足す。
+  - `a_second_emo2_talk_through_shiori_leaves_no_live_bytes`: −144（確保と解放の回数は同じ）
+  - `a_second_balloon_timeout_through_shiori_leaves_no_live_bytes`: −164（確保 10,168 回、解放 10,173 回）
+  - `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red`: +164（40 のはずが 204。確保 1,834 回、解放 1,828 回）
+- 最終検証: 本物の `areka.exe` を `emo2` で 1 回立て、9 語で書いた字の絵が、同じ倍率の百分率で書いた絵と 1 バイトも違わないことを `dump_balloon` で確かめた。9 語の警告は出ず、`check_script` の診断も 0 件だった。
