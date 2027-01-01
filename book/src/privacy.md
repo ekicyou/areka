@@ -59,7 +59,7 @@ areka は、次の情報を利用者の PC のファイルに書きます。
 
 areka は、これらのファイルを暗号化しません。読める人とプログラムは、次のとおりです。
 
-- `%LOCALAPPDATA%` と `%TEMP%` の中のファイルは、Windows の標準の設定では、同じ Windows アカウントの利用者と、PC の管理者が読めます。
+- `%LOCALAPPDATA%`・`%APPDATA%`・`%TEMP%` の中のファイルは、Windows の標準の設定では、同じ Windows アカウントの利用者と、PC の管理者が読めます。
 - zip を展開したフォルダと、利用者が決めたフォルダの中のファイルは、そのフォルダを読める人が読めます。場所によっては、同じ PC のほかの利用者も読めます。
 - 同じ Windows アカウントで動くプログラムは、ゴーストのプログラムも含めて、これらのファイルを読めます。
 
@@ -152,7 +152,7 @@ Before you delete anything, close areka with "すべて終了" (Exit all) in the
 
 areka does not encrypt these files. The following people and programs can read them.
 
-- With the standard Windows settings, files in `%LOCALAPPDATA%` and `%TEMP%` can be read by the user of the same Windows account and by administrators of the PC.
+- With the standard Windows settings, files in `%LOCALAPPDATA%`, `%APPDATA%` and `%TEMP%` can be read by the user of the same Windows account and by administrators of the PC.
 - Files in the folder where you extracted the zip file, and in folders you chose yourself, can be read by anyone who can read that folder. Depending on where it is, other users of the same PC can read them too.
 - Programs running under the same Windows account, including the programs of ghosts, can read these files.
 

@@ -21,7 +21,7 @@ winget で 0.0.2 を入れた方は、上げ直す前に「[0.0.2 から上げ�
 | --- | --- | --- | --- |
 | 入れ方 | ダウンロードして展開する | ターミナルでコマンドを打つ | ターミナルでコマンドを打つか、Microsoft Store のアプリで探す |
 | areka が入る場所 | 貴方が決めたフォルダ | winget が決めたフォルダ | Windows が決めたフォルダ |
-| 起動のしかた | `areka.exe` を開く。**【0.4.5 から】** [「スタートメニューに登録」](usage-menu.md#メニューの項目)を選んだ後は、スタートメニューの「areka」でも開ける | ターミナルで `areka` と打つ。**【0.4.5 から】** 「スタートメニューに登録」を選んだ後は、スタートメニューの「areka」でも開ける | スタートメニューの「areka」を開く |
+| 起動のしかた | `areka.exe` を開く | ターミナルで `areka` と打つ | スタートメニューの「areka」を開く |
 | 後から入れたゴーストと記憶の場所 | `areka.exe` と同じフォルダの中 | `%LOCALAPPDATA%\areka\` | `%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` |
 | 上げ直し方 | 新しい zip を同じフォルダに展開する | コマンドを打つ | Microsoft Store が自動で上げ直す |
 | 上げ直したときの、同梱のゴースト | 新しい zip の中身に替わる（記憶は残る） | 替わらない。「ネットワーク更新」で新しくする | 替わらない。「ネットワーク更新」で新しくする |
@@ -29,6 +29,8 @@ winget で 0.0.2 を入れた方は、上げ直す前に「[0.0.2 から上げ�
 | areka を外したときの、後から入れたゴーストと記憶 | `areka.exe` のあるフォルダを消すと、一緒に消える | 残る | 一緒に消える |
 | **【0.4.2 から】** [Windows の通知](privacy.md#windows-の通知)の拾い方 | 5 秒ごとに読む | 5 秒ごとに読む | 届いたときに、Windows から知らせを受ける |
 | [Claude Desktop とつなぐ](claude-desktop.md)中継（頼みを areka へ取り次ぐプログラム）の起動のしかた | Claude Desktop が `areka-mcp-bridge.exe` を動かす | Claude Desktop が `areka-mcp-bridge.exe` を動かす | Claude Desktop が `areka.exe` に `--mcp-bridge` を付けて動かす |
+
+**【0.4.5 から】** zip と winget で入れた areka は、右クリックメニューの[「スタートメニューに登録」](usage-menu.md#メニューの項目)を選ぶと、次からスタートメニューの「areka」でも起動できます。
 
 **【0.4.2 から】** 通知は、右クリックメニューの「通知を受け取る」を選ぶまで読まれません。5 秒ごとに読む入れ方では、その間に届いて消えた通知は拾われません。
 
@@ -381,7 +383,7 @@ areka を外しても、次の物は残ります。要らなければ、手で�
 | 0.0.2 が書いた areka 全体の記憶 | `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` の中の、`Areka.Areka.Portable` で始まるフォルダ | winget で 0.0.2 から上げ直して使っていたとき |
 | `PATH` の項目 | Windows の環境変数 | winget で入れたとき。消し方は「[「Review PATH for …」と出たら](#review-path-for-と出たら)」 |
 | 自分で足した[置き場](usage-folders.md#置き場とは)のフォルダ | 貴方が選んだ場所 | ゴーストやバルーンを置くフォルダを、メニューで足したとき |
-| **【0.4.5 から】** スタートメニューの「areka」 | スタートメニューの「プログラム」のフォルダ（ふつうは `%APPDATA%\Microsoft\Windows\Start Menu\Programs\`）の `areka.lnk` | 「スタートメニューに登録」の印（チェック）を外さずに areka を外したとき |
+| **【0.4.5 から】** スタートメニューの「areka」 | スタートメニューの「プログラム」のフォルダ（ふつうは `%APPDATA%\Microsoft\Windows\Start Menu\Programs\`）の `areka.lnk` | 「スタートメニューに登録」の印（チェック）を外さずに areka を外したとき。登録した後で `areka.exe` の場所を変え、選び直さずに外したとき |
 | Windows App Runtime | Windows の中 | 自分で入れたとき。ほかのアプリも使うことがある |
 
 > **注意**
