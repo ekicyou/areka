@@ -46,6 +46,51 @@ fn default_charset(default: DefaultEncoding) -> Charset {
     }
 }
 
+/// 最初の文字コードの候補 1 つ。
+pub(crate) struct CharsetCandidate<'a> {
+    pub key: &'static str,
+    pub label: Option<&'a str>,
+    pub forced: bool,
+}
+
+/// 最初の文字コードの決定の結果。
+pub(crate) struct CharsetDecision<'a> {
+    pub charset: Charset,
+    pub forced: bool,
+    /// 採った候補の鍵。既定値なら `"default"`。
+    pub source: &'static str,
+    /// 読めなかった候補（鍵・書かれたラベル・理由）を候補の順に並べる。
+    pub rejected: Vec<(&'static str, &'a str, &'static str)>,
+}
+
+/// 候補の順に最初の文字コードを決める（読めない値は飛ばし、全部だめなら [`default_charset`]）。
+pub(crate) fn decide_charset<'a>(
+    candidates: &[CharsetCandidate<'a>],
+    default: DefaultEncoding,
+) -> CharsetDecision<'a> {
+    let mut rejected = Vec::new();
+    for &CharsetCandidate { key, label, forced } in candidates {
+        let Some(label) = label else { continue };
+        match Charset::for_label(label) {
+            Ok(charset) => {
+                return CharsetDecision {
+                    charset,
+                    forced,
+                    source: key,
+                    rejected,
+                };
+            }
+            Err(error) => rejected.push((key, label, error.reason())),
+        }
+    }
+    CharsetDecision {
+        charset: default_charset(default),
+        forced: false,
+        source: "default",
+        rejected,
+    }
+}
+
 /// descript の 2 キーから初期の文字コードを決め、交渉状態を組み立てる。
 ///
 /// 優先順は `shiori.forceencoding` ＞ `shiori.encoding` ＞ 既定（[`default_charset`]）。
@@ -55,28 +100,26 @@ fn default_charset(default: DefaultEncoding) -> Charset {
 ///
 /// 警告の `fallback` には最終的に採用した正規名を書くため、決定を先に済ませてから警告・情報の順に記録する。
 pub(crate) fn initial_charset(shiori: &ShioriMount, default: DefaultEncoding) -> CharsetNegotiator {
-    // 退けた宣言（キー名・生ラベル・理由）。後退先が決まるまで記録を保留する。
-    let mut rejected: Vec<(&'static str, &str, &'static str)> = Vec::new();
-    let mut decided: Option<(Charset, bool, &'static str)> = None;
-
-    if let Some(label) = shiori.force_encoding.as_deref() {
-        match Charset::for_label(label) {
-            Ok(charset) => decided = Some((charset, true, "forceencoding")),
-            Err(error) => rejected.push(("shiori.forceencoding", label, error.reason())),
-        }
-    }
-    if decided.is_none()
-        && let Some(label) = shiori.encoding.as_deref()
-    {
-        match Charset::for_label(label) {
-            Ok(charset) => decided = Some((charset, false, "encoding")),
-            Err(error) => rejected.push(("shiori.encoding", label, error.reason())),
-        }
-    }
-    let (charset, forced, source) = match decided {
-        Some(decision) => decision,
-        None => (default_charset(default), false, "default"),
-    };
+    let CharsetDecision {
+        charset,
+        forced,
+        source,
+        rejected,
+    } = decide_charset(
+        &[
+            CharsetCandidate {
+                key: "shiori.forceencoding",
+                label: shiori.force_encoding.as_deref(),
+                forced: true,
+            },
+            CharsetCandidate {
+                key: "shiori.encoding",
+                label: shiori.encoding.as_deref(),
+                forced: false,
+            },
+        ],
+        default,
+    );
 
     for (key, label, reason) in rejected {
         tracing::warn!(
@@ -93,7 +136,8 @@ pub(crate) fn initial_charset(shiori: &ShioriMount, default: DefaultEncoding) ->
         target: LOG_TARGET,
         event = "charset_initial",
         charset = charset.name(),
-        source,
+        // 記録の語は `shiori.` を付けない（`forceencoding`・`encoding`・`default`）。
+        source = source.trim_start_matches("shiori."),
         "SHIORI 通信の初期の文字コードを決定した"
     );
 
@@ -565,3 +609,7 @@ mod shiori_wiring_version_tests;
 #[cfg(test)]
 #[path = "shiori_wiring_handshake_tests.rs"]
 mod shiori_wiring_handshake_tests;
+
+#[cfg(test)]
+#[path = "shiori_wiring_decide_charset_tests.rs"]
+mod shiori_wiring_decide_charset_tests;
