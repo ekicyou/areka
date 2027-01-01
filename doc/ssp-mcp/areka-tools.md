@@ -150,7 +150,7 @@ OK:1 diagnostics
 | 9 | `unreadable_argument` | 閉じていない `[`／`"`（そこから台本の末尾までが捨てられる） | `\s[0` | `\s[0]` |
 | 10 | `unreadable_argument` | 台本を読む段が既定の値へ落とした引数 | `\_w[abc]`・`\n[abc]`・`\p[x]`・`\q[題]` | `\_w[500]`・`\n[half]`・`\p[1]`・`\q[題,ID]` |
 | 11 | `unreadable_argument` | `\![set,choicetimeout,…]` の読めない時間 | `\![set,choicetimeout,abc]` | `\![set,choicetimeout,5000]` |
-| 12 | `ignored` | 受け取るが表示を変えない `\f` のキー | `\f[sub,1]`・`\f[align,center]`・`\f[height,large]` | `\f[bold,1]` |
+| 12 | `ignored` | 受け取るが表示を変えない `\f` のキー | `\f[sub,1]`・`\f[align,center]` | `\f[bold,1]`・`\f[height,large]` |
 | 13 | `unknown_tag` | 知らない `\f` のキー・キーの無い `\f`（値の誤りは診ない） | `\f[colour,red]`・`\f[]` | `\f[color,red]`・`\f[bold,abc]` |
 | 14 | `unpaired_tag` | 閉じ `\_a` の無いアンカーの開き（アンカーは台本の終わりまで続く） | `\_a[x]` | `\_a[x]あ\_a` |
 | 15 | `unpaired_tag` | アンカーが開いている間の新しい開き（診断は新しい開きに付く） | `\_a[x]あ\_a[y]い\_a` | `\_a[x]あ\_a\_a[y]い\_a` |

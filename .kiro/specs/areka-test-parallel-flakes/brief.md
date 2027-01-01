@@ -172,3 +172,7 @@
 ## 申し送り（start-menu-entry より・2027-01-01）
 
 - **件 14 の追加**: 横書きの `baked_and_placed_emoji_match_the_direct_draw` が、完了の全体テストでも 1 回赤になった。赤の文は「位置 625.3219: 同じ描きの画素が違う」（`viewbox_draw_test_support.rs` の `switches`。同じ位置を 2 回描いた絵が違う）。同じ実行ファイルで 1 本だけを回し直すと、3 回とも緑だった。原因は調べていない。
+
+## 申し送り（font-size-keywords より・2027-01-01）
+
+- **件 14 の追加**: 横書きの `baked_and_placed_emoji_match_the_direct_draw` が、`cargo test -p areka-emo-text` の中で 1 回赤になった（違う画素 2）。その後の 3 回の走りでは緑だった。原因は調べていない。
