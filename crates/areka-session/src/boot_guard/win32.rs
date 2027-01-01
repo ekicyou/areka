@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use windows_core::{BOOL, HSTRING, NTSTATUS, PCWSTR, PWSTR};
 
 use super::door::{ConnError, Connection};
-use super::enter::Take;
+use super::enter::{Exchange, RefusedWhy, SilentWhy, Take};
+use super::wire::{AnswerWord, HEAD_LEN, Head, read_head};
 use crate::bindings::*;
 
 /// パイプの片道の控え（バイト）。これより長い頼みは、相手が読むのに合わせて届く。
@@ -320,6 +321,62 @@ impl PipeEnd {
         Ok(Self { pipe, done, stop })
     }
 
+    /// 1 つ目の areka の受け口につなぐ。受け口が空くのは待たない。
+    fn connect(name: &str) -> Result<Self, SilentWhy> {
+        let broken = |failure: OsFailure| SilentWhy::Broken(failure.code);
+        let done = new_event().map_err(broken)?;
+        let stop = StopSignal::new().map_err(broken)?;
+        let name = HSTRING::from(name);
+        // `SECURITY_IDENTIFICATION` は、受け口の持ち主にこちらの権限を使わせないため。
+        // SAFETY: `name` は呼び出しの間生きている、NUL で終わる文字列。ほかの口は省いている。
+        let pipe = unsafe {
+            CreateFileW(
+                PCWSTR(name.as_ptr()),
+                GENERIC_READ | GENERIC_WRITE as u32,
+                0,
+                ptr::null_mut(),
+                OPEN_EXISTING as u32,
+                (SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION | FILE_FLAG_OVERLAPPED) as u32,
+                ptr::null_mut(),
+            )
+        };
+        if pipe == INVALID_HANDLE_VALUE {
+            let code = last_code();
+            return Err(match code as i32 {
+                ERROR_FILE_NOT_FOUND => SilentWhy::NoDoor,
+                ERROR_PIPE_BUSY => SilentWhy::Busy,
+                ERROR_ACCESS_DENIED => SilentWhy::Denied,
+                _ => SilentWhy::Broken(code),
+            });
+        }
+        // SAFETY: 今開いた取っ手で、ほかに持ち主はいない。
+        let pipe = unsafe { OwnedHandle::from_raw_handle(pipe) };
+        Ok(Self { pipe, done, stop })
+    }
+
+    /// 受け口を作ったプロセスの番号。
+    fn server_process(&self) -> Result<u32, OsFailure> {
+        let mut process = 0;
+        // SAFETY: 取っ手は `self` が持っていて開いていて、`process` は生きている変数。
+        let read = unsafe { GetNamedPipeServerProcessId(self.pipe.as_raw_handle(), &mut process) };
+        if read.as_bool() {
+            Ok(process)
+        } else {
+            Err(OsFailure::last("GetNamedPipeServerProcessId"))
+        }
+    }
+
+    /// 前面の権利を、受け口を作ったプロセスへ譲る。
+    fn yield_foreground(&self) -> Result<(), OsFailure> {
+        let process = self.server_process()?;
+        // SAFETY: 渡すのは番号だけ。
+        if unsafe { AllowSetForegroundWindow(process) }.as_bool() {
+            Ok(())
+        } else {
+            Err(OsFailure::last("AllowSetForegroundWindow"))
+        }
+    }
+
     /// 相手がつながるのを待つ。`deadline` が無ければ、止める合図まで待つ。
     pub(crate) fn wait_client(&mut self, deadline: Option<Instant>) -> Result<(), ConnError> {
         // SAFETY: 渡すのは取っ手と `OVERLAPPED` だけで、バッファは無い。
@@ -481,6 +538,62 @@ impl Connection for PipeEnd {
         // 読み残しがあると閉じたことが分からないので、読み捨てながら待つ。
         let mut rest = [0; 1024];
         while self.read(&mut rest, deadline).is_ok() {}
+    }
+}
+
+/// 1 つ目の areka の受け口 `pipe` へ頼みを 1 回送り、答えを 1 つ読む。
+pub(crate) fn exchange(
+    pipe: &str,
+    frame: &[u8],
+    yield_foreground: bool,
+    deadline: Instant,
+) -> Exchange {
+    let mut door = match PipeEnd::connect(pipe) {
+        Ok(door) => door,
+        Err(why) => return Exchange::Silent { sent: false, why },
+    };
+    if yield_foreground && let Err(failure) = door.yield_foreground() {
+        tracing::debug!(
+            event = "boot_foreground_not_yielded",
+            call = failure.call,
+            code = failure.code,
+            "[boot_guard] 前面の権利を 1 つ目の areka へ譲れません"
+        );
+    }
+    // 受け口が頭だけで断っても、答えた後に残りを読み捨てるので、書きは終わり、答えを読める。
+    if let Err(error) = door.write_all(frame, deadline) {
+        return silent(false, error);
+    }
+    let mut head = [0; HEAD_LEN];
+    match door.read_exact(&mut head, deadline) {
+        Ok(()) => heard(read_head(head), frame.len() - HEAD_LEN),
+        Err(error) => silent(true, error),
+    }
+}
+
+fn silent(sent: bool, error: ConnError) -> Exchange {
+    let why = match error {
+        ConnError::Broken(code) => SilentWhy::Broken(code),
+        // 頼む側の止める合図は、だれも上げない。
+        ConnError::TimedOut | ConnError::Stopped => SilentWhy::TimedOut,
+    };
+    Exchange::Silent { sent, why }
+}
+
+/// 答えの頭を読み取る。`body_len` は送った頼みの本文の長さ。
+fn heard(head: Option<Head>, body_len: usize) -> Exchange {
+    match head.and_then(|head| head.answer()) {
+        Some(AnswerWord::Accepted) => Exchange::Accepted,
+        Some(AnswerWord::Closing) => Exchange::Closing,
+        Some(AnswerWord::NotPicked) => Exchange::Silent {
+            sent: true,
+            why: SilentWhy::NotPicked,
+        },
+        Some(AnswerWord::TooLong) => Exchange::Refused(RefusedWhy::TooLong { bytes: body_len }),
+        Some(AnswerWord::Malformed) => Exchange::Refused(RefusedWhy::Malformed),
+        Some(AnswerWord::VersionMismatch) | None => Exchange::Refused(RefusedWhy::Version {
+            theirs: head.map(|head| head.version),
+        }),
     }
 }
 

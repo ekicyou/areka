@@ -1,5 +1,6 @@
 use super::*;
 use crate::boot_guard::name::{guard_names, settle};
+use crate::boot_guard::wire::{KIND_REQUEST, MAX_BODY, VERSION, answer_head};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
@@ -435,6 +436,203 @@ fn a_client_through_the_network_is_refused() {
 
     assert!(open_client(&name.replacen(r"\\.\", r"\\localhost\", 1)).is_err());
     assert!(open_client(&name).is_ok());
+}
+
+#[test]
+fn an_exchange_hands_over_the_frame_and_reads_every_answer() {
+    let (_tmp, name, me) = pipe_fixture("boot-ask-answers");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+    let not_picked = Exchange::Silent {
+        sent: true,
+        why: SilentWhy::NotPicked,
+    };
+    let version = |theirs| Exchange::Refused(RefusedWhy::Version { theirs });
+    let mut newer = answer_head(AnswerWord::VersionMismatch);
+    newer[4] = 7;
+    let mut unknown_kind = answer_head(AnswerWord::Accepted);
+    unknown_kind[6] = 0x7f;
+    let mut wrong_mark = answer_head(AnswerWord::Accepted);
+    wrong_mark[0] = b'X';
+    // パイプの控えより長い頼みも、全部届く。
+    let frame = request(4 * PIPE_BUFFER as usize + 1);
+
+    for (answer, expected) in [
+        (answer_head(AnswerWord::Accepted), Exchange::Accepted),
+        (answer_head(AnswerWord::Closing), Exchange::Closing),
+        (answer_head(AnswerWord::NotPicked), not_picked),
+        (
+            answer_head(AnswerWord::Malformed),
+            Exchange::Refused(RefusedWhy::Malformed),
+        ),
+        (newer, version(Some(7))),
+        (unknown_kind, version(Some(VERSION))),
+        (wrong_mark, version(None)),
+    ] {
+        for yield_foreground in [false, true] {
+            let asked = ask(&name, &frame, yield_foreground);
+            door.wait_client(soon(LONG)).unwrap();
+            let mut received = vec![0xff; frame.len()];
+            door.read_exact(&mut received, in_(LONG)).unwrap();
+            assert!(received == frame);
+            door.write_all(&answer, in_(LONG)).unwrap();
+            door.wait_peer_close(in_(LONG));
+            door.disconnect().unwrap();
+
+            assert_eq!(asked.join().unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn a_request_refused_by_its_head_alone_still_hears_the_answer() {
+    let (_tmp, name, me) = pipe_fixture("boot-ask-too-long");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    let asked = ask(&name, &request(MAX_BODY + 1), false);
+    door.wait_client(soon(LONG)).unwrap();
+    door.read_exact(&mut [0; HEAD_LEN], in_(LONG)).unwrap();
+    door.write_all(&answer_head(AnswerWord::TooLong), in_(LONG))
+        .unwrap();
+    door.wait_peer_close(in_(LONG));
+
+    assert_eq!(
+        asked.join().unwrap(),
+        Exchange::Refused(RefusedWhy::TooLong {
+            bytes: MAX_BODY + 1
+        })
+    );
+}
+
+#[test]
+fn a_door_that_cannot_be_reached_is_told_apart() {
+    let unsent = |why| Exchange::Silent { sent: false, why };
+    let frame = request(0);
+    let (_tmp, name, me) = pipe_fixture("boot-ask-unreached");
+    assert_eq!(
+        exchange(&name, &frame, false, in_(LONG)),
+        unsent(SilentWhy::NoDoor)
+    );
+
+    let door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+    let first = connect(&name);
+    assert_eq!(
+        exchange(&name, &frame, false, in_(LONG)),
+        unsent(SilentWhy::Busy)
+    );
+    drop((first, door));
+
+    let anonymous = Identity {
+        sid: "S-1-5-7".into(),
+        ..me
+    };
+    let _door = PipeEnd::open_door(&name, &anonymous, StopSignal::new().unwrap()).unwrap();
+    assert_eq!(
+        exchange(&name, &frame, false, in_(LONG)),
+        unsent(SilentWhy::Denied)
+    );
+}
+
+#[test]
+fn a_silent_door_ends_the_exchange_at_the_deadline() {
+    let small = request(0);
+    let large = request(4 * PIPE_BUFFER as usize);
+    for (frame, sent) in [(small, true), (large, false)] {
+        let (_tmp, name, me) = pipe_fixture("boot-ask-silent");
+        let _door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+        let started = Instant::now();
+        let heard = exchange(&name, &frame, false, started + SHORT);
+
+        assert_eq!(
+            heard,
+            Exchange::Silent {
+                sent,
+                why: SilentWhy::TimedOut
+            }
+        );
+        assert!(started.elapsed() >= SHORT / 2);
+    }
+}
+
+#[test]
+fn a_door_that_goes_away_breaks_the_exchange() {
+    let frame = request(4 * PIPE_BUFFER as usize);
+    for (read, sent) in [(frame.len(), true), (HEAD_LEN, false)] {
+        let (_tmp, name, me) = pipe_fixture("boot-ask-broken");
+        let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+        let asked = ask(&name, &frame, false);
+        door.wait_client(soon(LONG)).unwrap();
+        door.read_exact(&mut vec![0; read], in_(LONG)).unwrap();
+        drop(door);
+
+        let heard = asked.join().unwrap();
+        assert!(
+            matches!(heard, Exchange::Silent { sent: s, why: SilentWhy::Broken(code) } if s == sent && code != 0),
+            "{heard:?}"
+        );
+    }
+}
+
+#[test]
+fn the_door_cannot_act_as_the_one_who_asks() {
+    let (tmp, name, me) = pipe_fixture("boot-ask-identity");
+    let file = tmp.path().join("mine.txt");
+    std::fs::write(&file, "mine").unwrap();
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    // 相手の権限はスレッドに付くので、スレッドごと捨てる。
+    let door = thread::spawn(move || {
+        door.wait_client(soon(LONG)).unwrap();
+        door.read_exact(&mut [0; HEAD_LEN], in_(LONG)).unwrap();
+        // SAFETY: 取っ手は `door` が持っていて開いている。
+        let borrowed = unsafe { ImpersonateNamedPipeClient(door.pipe.as_raw_handle()) };
+        (borrowed.as_bool(), File::open(&file).map(drop))
+    });
+    exchange(&name, &request(0), false, in_(LONG));
+
+    let (borrowed, opened) = door.join().unwrap();
+    assert!(borrowed);
+    assert_eq!(
+        opened.unwrap_err().raw_os_error(),
+        Some(ERROR_BAD_IMPERSONATION_LEVEL)
+    );
+}
+
+#[test]
+fn the_foreground_goes_to_the_process_that_holds_the_door() {
+    let (_tmp, name, me) = pipe_fixture("boot-ask-server");
+    let _door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    let client = PipeEnd::connect(&name).unwrap();
+
+    assert_eq!(client.server_process(), Ok(std::process::id()));
+}
+
+/// 本文が `body_len` バイトの頼み。
+fn request(body_len: usize) -> Vec<u8> {
+    let mut frame = answer_head(AnswerWord::Accepted).to_vec();
+    frame[6..8].copy_from_slice(&KIND_REQUEST.to_le_bytes());
+    frame[8..].copy_from_slice(&(body_len as u32).to_le_bytes());
+    frame.extend((0..body_len).map(|at| at as u8));
+    frame
+}
+
+/// 別のスレッドから頼む。受け口が次の相手を待ち始めるまで、頼み直す。
+fn ask(pipe: &str, frame: &[u8], yield_foreground: bool) -> thread::JoinHandle<Exchange> {
+    let (pipe, frame) = (pipe.to_owned(), frame.to_vec());
+    let deadline = in_(LONG);
+    thread::spawn(move || {
+        loop {
+            match exchange(&pipe, &frame, yield_foreground, deadline) {
+                Exchange::Silent {
+                    why: SilentWhy::Busy,
+                    ..
+                } if Instant::now() < deadline => thread::sleep(Duration::from_millis(1)),
+                heard => return heard,
+            }
+        }
+    })
 }
 
 /// `target\` の下の置き場と、その受け口の名前と、自分。

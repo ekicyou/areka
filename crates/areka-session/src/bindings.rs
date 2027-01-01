@@ -45,6 +45,7 @@ windows_core::link!("user32.dll" "system" "GetWindowLongW" fn GetWindowLongPtrW(
 windows_core::link!("user32.dll" "system" fn GetWindowLongPtrW(hwnd : HWND, nindex : i32) -> LONG_PTR);
 windows_core::link!("user32.dll" "system" fn GetWindowRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetWindowTextW(hwnd : HWND, lpstring : windows_core::PWSTR, nmaxcount : i32) -> i32);
+windows_core::link!("advapi32.dll" "system" fn ImpersonateNamedPipeClient(hnamedpipe : HANDLE) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsIconic(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn KillTimer(hwnd : HWND, uidevent : UINT_PTR) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn LocalFree(hmem : HLOCAL) -> HLOCAL);
@@ -179,15 +180,14 @@ pub struct DPI_AWARENESS_CONTEXT__ {
 pub type DWORD = u32;
 pub const ENUM_CURRENT_SETTINGS: DWORD = 4294967295;
 pub const ERROR_ACCESS_DENIED: i32 = 5;
+pub const ERROR_BAD_IMPERSONATION_LEVEL: i32 = 1346;
 pub const ERROR_BROKEN_PIPE: i32 = 109;
 pub const ERROR_FILE_NOT_FOUND: i32 = 2;
 pub const ERROR_IO_PENDING: i32 = 997;
-pub const ERROR_NOT_FOUND: i32 = 1168;
 pub const ERROR_NO_DATA: i32 = 232;
 pub const ERROR_OPERATION_ABORTED: i32 = 995;
 pub const ERROR_PIPE_BUSY: i32 = 231;
 pub const ERROR_PIPE_CONNECTED: i32 = 535;
-pub const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
 pub const E_FAIL: windows_core::HRESULT = windows_core::HRESULT(0x80004005_u32 as _);
 pub const FILE_FLAG_FIRST_PIPE_INSTANCE: i32 = 524288;
 pub const FILE_FLAG_OVERLAPPED: i32 = 1073741824;
