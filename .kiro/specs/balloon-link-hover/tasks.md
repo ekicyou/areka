@@ -14,7 +14,7 @@
   - _Dispatch: standard — 進行役が自分で行い、下請けに出さない_
   - _Requirements: 1.7, 6.1_
 
-- [ ] 2. 土台: 送れる名前と、点の下のリンク
+- [x] 2. 土台: 送れる名前と、点の下のリンク
 - [x] 2.1 (P) 2 つのイベントと `balloon_tooltip` を、ゴーストへ送れる名前に足す
   - イベントの許可表に `OnChoiceHover`・`OnAnchorHover` を、リソースの許可表に `balloon_tooltip` を、ukadoc の URL の注記つきで足す。色の 2 つのリソースは足さない
   - 名前の数を書いた説明と、許可表の固定のテストを合わせる
@@ -42,7 +42,7 @@
   - _Dispatch: mechanical — 設計が形と移す先を決めている_
   - _Requirements: 1.3, 2.3, 2.8_
 
-- [ ] 3. 中心: 止まりの判定とツールチップ
+- [x] 3. 中心: 止まりの判定とツールチップ
 - [x] 3.1 リンクの上で止まったことを数え、イベントを送る
   - 毎 tick の見張りに、カーソルの居る窓の下のリンクを引く段と、滞在を進める段を足す。普通のバルーンと箱の両方を見る
   - 滞在の鍵は、`design.md` の「滞在の始まりと終わり」のとおりにする。場所の内容が消された回数は、文字の層の読み口を公開して使う
@@ -106,7 +106,7 @@
   - _Dispatch: standard — 普通のバルーン・箱・キャラクターを 1 つの場面で組む_
   - _Requirements: 4.6, 4.7, 4.8, 6.1_
 
-- [ ] 4. 実機の確かめ
+- [x] 4. 実機の確かめ
 - [x] 4.1 リンクのツールチップの実機の走りを作る
   - 今あるツールチップの走りと同じ作りで、`gui_tooltip_link_hover_` で始まる `#[ignore]` のテストを足し、`doc/testing.md` に回し方を書く。今の 2 項の本数と、`gui_tooltip_` で絞ったときに回る範囲も直す
   - 測る点は `design.md` の「実機」に並ぶ全部とする。カーソルは、リンクへ入った後にもう 1 px 動かす。y が負の画面が無いときは「測れない」と残す
@@ -122,7 +122,7 @@
   - _Dispatch: standard — 測った結果の読みと、外れたときの直しがある_
   - _Requirements: 4.4, 4.5, 4.7, 4.8, 6.2_
 
-- [ ] 5. 文書
+- [x] 5. 文書
 - [x] 5.1 (P) 網羅台帳と互換の記録を実物に合わせる
   - 台帳の `balloon_tooltip`・`OnChoiceHover`・`OnAnchorHover` の 3 行を実物に合わせ、持ち主を `balloon-link-hover` にする
   - 台帳を直した後、`cargo run -p ukadoc-survey -- report` と `cargo run -p ukadoc-survey -- report-summary` で報告を作り直し、`doc/ukadoc-coverage/` の `briefing.md` の件数と `roadmap-draft.md` の spec の行を合わせる
