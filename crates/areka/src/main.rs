@@ -128,6 +128,9 @@ mod start_menu;
 /// 起動オプションの読み方。
 mod cli;
 
+/// 動いている areka への引き渡し。
+mod boot_handoff;
+
 /// オフラインの書き出し（`--offline-dump`）。
 mod offline_dump;
 mod panic_report;
