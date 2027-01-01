@@ -137,6 +137,7 @@ fn rig() -> Rig {
             transparent: false,
             wheel: 0,
             pressed: false,
+            on_link: false,
         },
         gate: None,
     };

@@ -59,6 +59,13 @@ pub(super) struct LinkSight {
     link: Option<(LinkAt, u64)>,
 }
 
+impl LinkSight {
+    /// 窓 `window` の中で、カーソルがリンクの上に居るか。
+    pub(super) fn is_link_in(&self, window: Entity) -> bool {
+        self.window == window && self.link.is_some()
+    }
+}
+
 /// カーソルの居る窓ごとに、点の下のリンクを引く。
 pub(super) fn look(world: &mut World) -> Vec<LinkSight> {
     thread_local! {

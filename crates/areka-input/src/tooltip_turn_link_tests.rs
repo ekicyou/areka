@@ -12,6 +12,9 @@ use log_capture_kit::CapturedEvent;
 use super::super::super::tooltip_turn::state_tests::{hides, install_fake, set_progress, shows};
 use super::*;
 
+#[path = "link_hover_region_tests.rs"]
+mod region;
+
 type Reply = ReplySender<Option<ResourceOutcome>>;
 
 /// 答え 1 つ（送り口だけが落ちたら無し）。

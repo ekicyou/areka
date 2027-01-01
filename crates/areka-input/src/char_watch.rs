@@ -69,6 +69,8 @@ struct Over {
     wheel: i16,
     /// この刻みにどれかのボタンの押しが届いた（配りの前なので押した刻みの旗が残っている）。
     pressed: bool,
+    /// 箱のリンクの上（下の当たり判定のツールチップと `OnMouseHover` だけを止める）。
+    on_link: bool,
 }
 
 fn send_hover(wiring: &MouseWiring, scope: u32, s: HoverSend) {
@@ -95,6 +97,9 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
     let mut overs = collect_overs(world);
     let news = collect_news(world);
     let links = link_hover::look(world);
+    for (_, over) in &mut overs {
+        over.on_link = links.iter().any(|l| l.is_link_in(over.window));
+    }
     for seat in seats {
         let (mine, rest): (Vec<_>, Vec<_>) = overs.into_iter().partition(|(s, _)| *s == seat);
         overs = rest;
@@ -142,6 +147,7 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
                     transparent: owner == window,
                     wheel,
                     pressed,
+                    on_link: false,
                 },
             ))
         })
@@ -497,7 +503,7 @@ fn watch_rest(
     for o in overs {
         let hidden = world.get::<WindowHidden>(o.window).is_some();
         let wiring = mouse_wiring_mut(world, seat);
-        let closed = wiring.is_closed() || hidden;
+        let closed = wiring.is_closed() || hidden || o.on_link;
         let (hover_ms, buttons_held) = (wiring.hover_ms, wiring.buttons_held);
         let Some(state) = wiring.hover.get_mut(&o.window) else {
             continue;
@@ -507,7 +513,7 @@ fn watch_rest(
             now_ms,
             moved: moved_windows.contains(&o.window),
             // areka の押下の控えは読まない（押したまま窓を離れると左の控えが残る道がある）。
-            held: o.pressed || (in_region && !state.rest.spent && buttons_held()),
+            held: !o.on_link && (o.pressed || (in_region && !state.rest.spent && buttons_held())),
             closed,
         };
         let (next, plan) = plan_rest(state.rest, in_region, seen, hover_ms);

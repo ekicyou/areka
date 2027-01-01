@@ -277,9 +277,10 @@ pub(super) fn advance(world: &mut World, seat: GhostSeatId, overs: &[Over]) {
         return;
     };
     let over = overs.iter().find(|o| o.window == turn.window);
-    let same_stay = in_seat_map::<MouseWiring>(world, seat)
-        .and_then(|w| w.hover.get(&turn.window))
-        .is_some_and(|s| s.rest.spent);
+    let same_stay = !over.is_some_and(|o| o.on_link)
+        && in_seat_map::<MouseWiring>(world, seat)
+            .and_then(|w| w.hover.get(&turn.window))
+            .is_some_and(|s| s.rest.spent);
     let pressed = over.is_some_and(|o| o.pressed);
     let now = sight(world, &turn, over.map(|o| o.client), pressed, same_stay);
     let next = proceed(world, turn, now);
