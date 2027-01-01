@@ -215,6 +215,33 @@ fn a_running_ghost_is_answered_with_its_seat() {
     rig.assert_nobody_called();
 }
 
+/// 動いているかの問いは、扱う側と同じ席を答え、何も頼まず、記録も残さない。
+#[test]
+fn asking_for_the_running_seat_changes_nothing() {
+    let mut rig = Rig::new(&["A", "B", "C"]);
+    let a = rig.run_stored("A");
+    let b = rig.run_stored("B");
+    let x = rig.run(ghost(&rig.tmp.child("elsewhere"), "X"));
+    enter_for_test(&mut rig.world, a);
+    let path = |dir: PathBuf| GhostPoint::Path(dir);
+    let name = |name: &str| GhostPoint::Name(name.to_owned());
+
+    for (point, seat) in [
+        (path(rig.store().join("B")), Some(b)),
+        (name("Bname"), Some(b)),
+        (path(rig.tmp.child("elsewhere").join("X")), Some(x)),
+        (name("Xname"), None),
+        (path(rig.store().join("C")), None),
+        (name("C"), None),
+        (name("nobody"), None),
+    ] {
+        let (found, events) = capture(|| running_seat(&rig.world, &point));
+        assert_eq!(found, seat, "{point:?}");
+        assert!(events.is_empty(), "{events:?}");
+    }
+    rig.assert_nobody_called();
+}
+
 #[test]
 fn a_running_ghost_outside_the_stores_is_found_by_its_folder_only() {
     let mut rig = Rig::new(&["A"]);

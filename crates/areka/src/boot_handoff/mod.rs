@@ -1,6 +1,7 @@
 //! 動いている areka への引き渡し。
 
 pub(crate) mod ask;
+pub(crate) mod desk;
 pub(crate) mod hold;
 
 use std::path::{Path, PathBuf};

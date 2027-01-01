@@ -252,7 +252,7 @@
   - _Dispatch: standard — 入口の答えから記録・告知・終了コードへつなぐ_
   - _Requirements: 1.2, 2.4, 3.8, 5.4, 6.5, 7.4, 7.6, 8.2, 8.4_
 
-- [ ] 5.4 届いた頼みを順に扱い、窓を手前に出してゴーストを呼ぶ
+- [x] 5.4 届いた頼みを順に扱い、窓を手前に出してゴーストを呼ぶ
   - 刻みごとに箱から頼みを取り出し、その刻みで全部のゴーストの窓を 1 回手前に出す。前の頼みが終わっていなくても待たせない。扱った結果を記録する
   - ゴーストの指定は届いた順に 1 件ずつ扱う。先頭の席が定常に入る前・前の呼び出しか切り替えの途中・先頭の席が居ない間は待つ。待ちの上限は合わせて 60 秒とし、過ぎれば理由を warn で残して次へ進む
   - 先頭の席に SHIORI が無いときは定常を待たない。頼みの無い引き渡しでは、ゴーストへ何も送らない
@@ -387,3 +387,4 @@
 - 5.1: 頼みの番号は 5.3 が 1 回の起動で 1 つだけ作り、送り直しでも同じ番号を使う。位置のゴーストを絶対に直せないときの warn は `boot_request_path_not_absolute`（設計は名前を決めていない）。
 - 5.2: `ProcessHold::new(guard)` で作り、MCP は `keep_mcp` で預ける。6.1 は今の `_mcp` の位置（`app` より前の宣言）に置く。`keep_until_exit` も箱を閉じ切って残りを記録し、MCP を畳む。6.2 は、OS のセッションの終了の後（`SessionEnded` が在る）も `keep_until_exit` を選ぶ（設計に足した）。warn `boot_request_dropped` を書く所が 3 つになる 5.7 で、`areka` の側の 2 つ（`hold.rs`・`desk.rs`）を `boot_handoff` の小さな関数 1 つにまとめる。
 - 5.3: 6.1 は `StartupInstall::new` へ `opts.install.clone()` を渡し、`log_file::start()` を `finish()` より前に呼び、`startup_install` を `finish()` の後まで生かす（warn `startup_install_not_submitted` が告知の後に出て、ログのファイルに入る）。`enter` は受け口を開けない。薄い包みの `enter` と `finish` は試験が通らないので、6.1 の本物の areka の確かめが最初の走りになる。
+- 5.4: 毎刻みの系は `boot_handoff::desk::run`（6.1 で登録する）。`step` の間は `HandoffDesk` が World から外れている（`resource_scope`）ので、5.6 の `call_installed` と 5.7 の `ExitStarted` の受け手がその中で走る道が無いかを確かめる。交代モードで隠れたゴーストが、自分の読み直しの途中なら「見えている」と数えられ、表示が切り替わらない（記録は `running` で `windows=0`・起きるのはごく短い間だけなので受け入れた）。前面の権利を渡せない起こし方では debug `boot_foreground_not_yielded` が 1 件増えるので、記録の総数を見る試験は数えから外す。

@@ -68,22 +68,43 @@ pub fn call_blocked(world: &World) -> bool {
     front_seat(world).is_some_and(|seat| operation(world, seat).is_some())
 }
 
+/// 指定のゴーストが動いている席（動いていないか、見つからなければ `None`。何も頼まない）。
+pub fn running_seat(world: &World, point: &GhostPoint) -> Option<GhostSeatId> {
+    match find(world, point)? {
+        Found::Running(seat) => Some(seat),
+        Found::Stored(_) => None,
+    }
+}
+
 /// 受け取ったゴーストの指定を、動いている席か、先頭のゴーストからの呼び出しへ結び付ける。
 pub fn serve_ghost_point(world: &mut World, point: &GhostPoint) -> GhostServed {
+    match find(world, point) {
+        Some(Found::Running(seat)) => show(world, seat),
+        Some(Found::Stored(folder)) => call(world, folder),
+        None => GhostServed::NotServed {
+            reason: "not_found",
+        },
+    }
+}
+
+/// 指定から見つけたゴースト。
+enum Found {
+    Running(GhostSeatId),
+    /// 動いていない（置き場の並びのフォルダ名）。
+    Stored(String),
+}
+
+fn find(world: &World, point: &GhostPoint) -> Option<Found> {
     if let GhostPoint::Path(path) = point
         && let Some(seat) = seat_at(world, path)
     {
-        return show(world, seat);
+        return Some(Found::Running(seat));
     }
-    let Some(folder) = listed_folder(world, point) else {
-        return GhostServed::NotServed {
-            reason: "not_found",
-        };
-    };
-    match seat_running(world, &folder, None) {
-        Some(seat) => show(world, seat),
-        None => call(world, folder),
-    }
+    let folder = listed_folder(world, point)?;
+    Some(match seat_running(world, &folder, None) {
+        Some(seat) => Found::Running(seat),
+        None => Found::Stored(folder),
+    })
 }
 
 /// フォルダ `path` のゴーストが動いている席（置き場の外から起こしたゴーストも見つかる）。

@@ -121,7 +121,9 @@ fn a_handed_over_ask_is_recorded_and_ends_without_an_alert() {
     );
 
     assert_eq!(events_named(&events, "boot_guard_checked").len(), 1);
-    assert_eq!(events.len(), 3, "{events:?}");
+    // 前面に居ないプロセスは前面の権利を譲れないので、その記録は走らせ方しだいで出る。
+    let yielding = events_named(&events, "boot_foreground_not_yielded").len();
+    assert_eq!(events.len() - yielding, 3, "{events:?}");
     let written = std::fs::read_dir(profile.path()).map_or(0, Iterator::count);
     assert_eq!(written, 0, "記憶の置き場には何も書かない");
 }
