@@ -101,7 +101,7 @@ impl FakeDll {
         self.0.changed.notify_all();
     }
 
-    /// 次からの `call`（読み込みか降ろし）を失敗させる。
+    /// 次からの `call`（読み込み・降ろし・終わらせる手）を失敗させる。
     pub(crate) fn fail_at(&self, call: FakeCall) {
         self.lock().fail_at = Some(call);
     }
@@ -150,6 +150,9 @@ impl FakeDll {
         Arc::new(move || {
             let mut state = dll.lock();
             state.calls.push(FakeCall::Kill);
+            if state.fail_at == Some(FakeCall::Kill) {
+                return Err("refused to end".to_owned());
+            }
             state.end();
             dll.0.changed.notify_all();
             Ok(())

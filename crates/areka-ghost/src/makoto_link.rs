@@ -6,18 +6,24 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use areka_actor::spawn_actor;
+use areka_shiori_client::CharsetNegotiator;
+use areka_shiori_client::makoto::{
+    MakotoOutcome, MakotoReply, Unencodable, UnusableReason, build_execute, parse_reply,
+};
 
-use crate::makoto_peer::KillPeer;
+use crate::makoto_peer::{ExchangeFailure, KillPeer, MakotoPeer};
 use crate::makoto_wiring::{LinkPlan, MakotoSide};
 
 const LOG_TARGET: &str = "ghost-makoto";
+
+/// 要求の `Sender` に書く名前。
+const SENDER: &str = "areka";
 
 /// DLL 1 本の状態。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LinkState {
     Loading,
     Ready,
-    #[cfg_attr(not(test), expect(dead_code, reason = "台詞の往復がまだ無い"))]
     Calling,
     Unloading,
     /// 失敗して外した。もう呼ばない。
@@ -53,6 +59,10 @@ struct LinkRecord {
 struct Links {
     next_id: u64,
     records: BTreeMap<u64, LinkRecord>,
+    /// 最後に届いた結果（仕事の番号と台詞）。待つのは一度に 1 人なので、1 件で足りる。
+    ///
+    /// DLL が [`LinkState::Gone`] になった後でも取り出せるよう、DLL ごとの記録とは別に持つ。
+    result: Option<(u64, String)>,
 }
 
 /// 1 体のゴーストの、終わっていない DLL の状態。1 つの鍵と条件変数で守る。
@@ -119,6 +129,15 @@ impl LinkCell {
     ///
     /// 今の状態から `to` へ進めなければ何も変えず、今の状態を `Err` で返す。
     pub(crate) fn write(&self, to: LinkState) -> Result<Written, LinkState> {
+        self.write_with(to, None)
+    }
+
+    /// 状態と台詞の結果を一度に書く。状態を書けなければ、結果も置かない。
+    fn write_with(
+        &self,
+        to: LinkState,
+        result: Option<(u64, String)>,
+    ) -> Result<Written, LinkState> {
         let mut links = self.board.lock();
         let Some(record) = links.records.get_mut(&self.id) else {
             return Err(LinkState::Gone);
@@ -133,6 +152,9 @@ impl LinkCell {
         } else {
             record.kill.clone()
         };
+        if result.is_some() {
+            links.result = result;
+        }
         self.board.changed.notify_all();
         Ok(Written { from, kill })
     }
@@ -148,6 +170,14 @@ impl Links {
         self.records
             .get(&id)
             .map_or(LinkState::Gone, |record| record.state)
+    }
+
+    /// 番号 `seq` の仕事の結果を取り出す。状態より先に見れば、外れた DLL の結果も失わない。
+    #[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
+    fn take_result(&mut self, seq: u64) -> Option<String> {
+        self.result
+            .take_if(|(arrived, _)| *arrived == seq)
+            .map(|(_, script)| script)
     }
 }
 
@@ -178,6 +208,14 @@ pub struct AlreadyAbandoned;
 /// 接続のスレッドへ渡す仕事。
 #[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
 pub(crate) enum LinkJob {
+    /// 台詞を 1 つ DLL へ通し、結果を [`LinkBoard`] へ置く。
+    Execute {
+        /// 結果を受け取るときの番号。同じ [`LinkBoard`] の中で使い回さない。
+        seq: u64,
+        script: String,
+        /// 元のイベントの ID（無ければ空）。
+        source_id: String,
+    },
     /// DLL を降ろして終わる。送り端が全部落ちたときも同じに扱う。
     Unload,
 }
@@ -216,26 +254,32 @@ macro_rules! link_log {
 pub(crate) fn spawn_link(board: &Arc<LinkBoard>, plan: LinkPlan, idle_interval: Duration) -> Link {
     let cell = board.add();
     let name = format!("makoto-{}-{}", plan.side.as_str(), plan.order);
-    let own_cell = cell.clone();
+    let gone = GoneOnDrop(cell.clone());
     let (jobs, _) = spawn_actor(&name, move |jobs| {
-        run_link(&own_cell, plan, &jobs, idle_interval);
+        run_link(gone, plan, &jobs, idle_interval)
     });
     Link { cell, jobs }
 }
 
-/// 落ちるときに [`LinkState::Gone`] を書く番人。スレッドが panic しても書く。
-struct GoneOnDrop<'a>(&'a LinkCell);
+/// 落ちるときに [`LinkState::Gone`] を書く番人。スレッドが panic しても、起こせなくても書く。
+struct GoneOnDrop(LinkCell);
 
-impl Drop for GoneOnDrop<'_> {
+impl Drop for GoneOnDrop {
     fn drop(&mut self) {
         // 終わりを書くのはこの番人だけなので、断られることは無い。
         let _ = self.0.write(LinkState::Gone);
     }
 }
 
-fn run_link(cell: &LinkCell, plan: LinkPlan, jobs: &Receiver<LinkJob>, idle_interval: Duration) {
+fn run_link(
     // 先に置いたものほど後に落ちる。相手と窓を落とし終えてから `Gone` を書くため、最初に置く。
-    let _gone = GoneOnDrop(cell);
+    gone: GoneOnDrop,
+    plan: LinkPlan,
+    jobs: &Receiver<LinkJob>,
+    idle_interval: Duration,
+) {
+    let cell = &gone.0;
+    let mut negotiator = plan.negotiator;
     let label = LinkLabel {
         ghost: plan.ghost,
         side: plan.side,
@@ -262,7 +306,7 @@ fn run_link(cell: &LinkCell, plan: LinkPlan, jobs: &Receiver<LinkJob>, idle_inte
                 label,
                 event = "makoto_loaded",
                 order = plan.order,
-                charset = plan.negotiator.current().name(),
+                charset = negotiator.current().name(),
                 charset_source = plan.charset_source,
                 "MAKOTO の DLL を読み込んだ"
             );
@@ -288,6 +332,27 @@ fn run_link(cell: &LinkCell, plan: LinkPlan, jobs: &Receiver<LinkJob>, idle_inte
 
     loop {
         match jobs.recv_timeout(idle_interval) {
+            Ok(LinkJob::Execute {
+                seq,
+                script,
+                source_id,
+            }) => {
+                let source_id = if source_id.is_empty() {
+                    "none"
+                } else {
+                    &source_id
+                };
+                let call = Call {
+                    cell,
+                    label: &label,
+                    seq,
+                    source_id,
+                };
+                if call.execute(script, peer.as_mut(), &mut negotiator) {
+                    continue;
+                }
+                return;
+            }
             Ok(LinkJob::Unload) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -297,13 +362,7 @@ fn run_link(cell: &LinkCell, plan: LinkPlan, jobs: &Receiver<LinkJob>, idle_inte
                 log_late(&label, "idle");
                 return;
             }
-            link_log!(
-                error,
-                label,
-                event = "makoto_dll_disabled",
-                reason = "exited",
-                "MAKOTO の補助のプロセスが終わっていたので、DLL を鎖から外す"
-            );
+            log_disabled(&label, "exited", None);
             return;
         }
         if cell.state() == LinkState::Abandoned {
@@ -335,6 +394,160 @@ fn run_link(cell: &LinkCell, plan: LinkPlan, jobs: &Receiver<LinkJob>, idle_inte
             reason = reason.as_str(),
             "MAKOTO の DLL を降ろせなかった"
         ),
+    }
+}
+
+/// 台詞 1 つの往復。
+struct Call<'a> {
+    cell: &'a LinkCell,
+    label: &'a LinkLabel,
+    seq: u64,
+    source_id: &'a str,
+}
+
+impl Call<'_> {
+    /// 台詞を DLL へ通し、結果と状態を書く。DLL をまだ使えるなら真を返す。
+    fn execute(
+        &self,
+        script: String,
+        peer: &mut dyn MakotoPeer,
+        negotiator: &mut CharsetNegotiator,
+    ) -> bool {
+        let Self {
+            label, source_id, ..
+        } = *self;
+        if self.cell.write(LinkState::Calling).is_err() {
+            log_late(label, "request");
+            return false;
+        }
+        let charset = negotiator.current();
+        let request = match build_execute(SENDER, &script, charset) {
+            Ok(request) => request,
+            Err(Unencodable(count)) => {
+                if self.finish(LinkState::Ready, script).is_none() {
+                    return false;
+                }
+                link_log!(
+                    warn,
+                    label,
+                    event = "makoto_unencodable",
+                    source_id,
+                    charset = charset.name(),
+                    count,
+                    "台詞に送る文字コードで表せない文字があるので、DLL を呼ばずに元の台詞を使う"
+                );
+                return true;
+            }
+        };
+        if request.removed > 0 {
+            link_log!(
+                debug,
+                label,
+                event = "makoto_script_sanitized",
+                source_id,
+                removed = request.removed,
+                "台詞から CR・LF・NUL を除いて送る"
+            );
+        }
+
+        let response = match peer.exchange(&request.bytes) {
+            Ok(response) => response,
+            Err(failure) => {
+                self.disable(script, &failure);
+                return false;
+            }
+        };
+        let MakotoReply {
+            outcome,
+            charset_header,
+            decode_had_errors,
+        } = parse_reply(&response, negotiator.policy());
+        let (result, unused) = match outcome {
+            MakotoOutcome::Translated(translated) => (translated, None),
+            unused => (script, Some(unused)),
+        };
+        if self.finish(LinkState::Ready, result).is_none() {
+            return false;
+        }
+        negotiator.note_response(charset_header.as_deref(), decode_had_errors);
+        match unused {
+            Some(MakotoOutcome::NoContent) => link_log!(
+                debug,
+                label,
+                event = "makoto_no_content",
+                source_id,
+                "DLL が台詞を変えなかった"
+            ),
+            Some(MakotoOutcome::Unusable(why)) => {
+                let (reason, status) = match why {
+                    UnusableReason::NotMakoto => ("not_makoto", None),
+                    UnusableReason::Status(status) => ("status", Some(status)),
+                    UnusableReason::NoString => ("no_string", None),
+                };
+                link_log!(
+                    warn,
+                    label,
+                    event = "makoto_reply_unusable",
+                    source_id,
+                    reason,
+                    status,
+                    "DLL の応答を使えないので、元の台詞を使う"
+                );
+            }
+            Some(MakotoOutcome::Translated(_)) | None => {}
+        }
+        true
+    }
+
+    /// 結果と状態を書く。期限で切られた後なら、捨てたことを残して `None` を返す。
+    fn finish(&self, to: LinkState, result: String) -> Option<Written> {
+        let written = self.cell.write_with(to, Some((self.seq, result))).ok();
+        if written.is_none() {
+            log_late(self.label, "request");
+        }
+        written
+    }
+
+    /// 往復に失敗した DLL を外し、まだ動いていれば終わらせる。
+    fn disable(&self, script: String, failure: &ExchangeFailure) {
+        let Some(written) = self.finish(LinkState::Disabled, script) else {
+            return;
+        };
+        let (reason, detail) = match failure {
+            ExchangeFailure::Exited => ("exited", None),
+            ExchangeFailure::TimedOut => ("timeout", None),
+            ExchangeFailure::Broken(detail) => ("transport", Some(detail.as_str())),
+        };
+        log_disabled(self.label, reason, detail);
+        if *failure != ExchangeFailure::Exited {
+            kill_peer(self.label, written.kill);
+        }
+    }
+}
+
+/// DLL を鎖から外したことを残す。`Disabled` を書けた側だけが呼ぶ。
+fn log_disabled(label: &LinkLabel, reason: &'static str, detail: Option<&str>) {
+    link_log!(
+        error,
+        label,
+        event = "makoto_dll_disabled",
+        reason,
+        detail,
+        "MAKOTO の DLL を使えなくなったので、鎖から外す"
+    );
+}
+
+/// 相手を終わらせる。鍵を放してから呼ぶ。
+fn kill_peer(label: &LinkLabel, kill: Option<KillPeer>) {
+    let killed = kill.map_or_else(|| Err("no kill handle".to_owned()), |kill| kill());
+    if let Err(detail) = killed {
+        link_log!(
+            warn,
+            label,
+            event = "makoto_kill_failed",
+            detail = detail.as_str(),
+            "MAKOTO の補助のプロセスを終わらせられなかった"
+        );
     }
 }
 

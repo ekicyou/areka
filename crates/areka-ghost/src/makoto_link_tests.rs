@@ -13,7 +13,7 @@ use super::LinkState::*;
 use super::{
     AlreadyAbandoned, KillPeer, Link, LinkBoard, LinkCell, LinkJob, LinkState, spawn_link,
 };
-use crate::makoto_peer::{ExchangeFailure, LoadStage};
+use crate::makoto_peer::{ExchangeFailure, LoadStage, MakotoConnector};
 use crate::makoto_test_support::{FakeCall, FakeDll};
 use crate::makoto_wiring::{LinkPlan, MakotoSide};
 use crate::test_log_capture::{capture_events, label_of};
@@ -303,17 +303,21 @@ fn start(board: &Arc<LinkBoard>, dll: &FakeDll) -> Link {
 }
 
 fn start_with_idle(board: &Arc<LinkBoard>, dll: &FakeDll, idle_interval: Duration) -> Link {
-    let plan = LinkPlan {
+    let negotiator = CharsetNegotiator::new(Charset::SHIFT_JIS, false);
+    spawn_link(board, plan(negotiator, dll.connector()), idle_interval)
+}
+
+fn plan(negotiator: CharsetNegotiator, connect: MakotoConnector) -> LinkPlan {
+    LinkPlan {
         ghost: "emo".to_owned(),
         side: MakotoSide::Shell,
         order: 2,
         dll: "tail.dll".to_owned(),
         dll_path: ["home", "tail.dll"].iter().collect(),
-        negotiator: CharsetNegotiator::new(Charset::SHIFT_JIS, false),
+        negotiator,
         charset_source: "charset",
-        connect: dll.connector(),
-    };
-    spawn_link(board, plan, idle_interval)
+        connect,
+    }
 }
 
 fn wait_for(cell: &LinkCell, wanted: LinkState) {
@@ -498,6 +502,12 @@ fn a_link_cut_at_any_stage_ends_without_a_second_warning_or_error() {
                 wanted.remove(0);
             }
             assert_eq!(records(&events), wanted, "{stage:?}, killed: {killed}");
+            let late = match stage {
+                FakeCall::Load => "loading",
+                FakeCall::Unload => "unloading",
+                _ => "idle",
+            };
+            assert_eq!(field(&events, "makoto_late_result", "stage"), late);
         }
     }
 }
@@ -518,3 +528,6 @@ fn a_link_cut_before_it_takes_the_unload_job_does_not_call_the_dll() {
     );
     assert_eq!(dll.count(FakeCall::Unload), 0);
 }
+
+#[path = "makoto_link_execute_tests.rs"]
+mod execute_tests;
