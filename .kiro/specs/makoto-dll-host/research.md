@@ -378,3 +378,13 @@ S3 を勧める。どの形でも次が要る。
 ## 13. 設計討議の結果（2026-12-23）
 
 設計の検証（`design-validation.md`・判定 GO）が挙げた重大な点 2 つと、未決の点 2 つを、開発者が推奨案で決めた。中身と理由は `design.md` の「設計討議で決めたこと」にある。検証の案 ⒜ は「待ちを切ったとき」に旗を立てる形だったが、猶予の中で応答が間に合った場合も溜まった通知は同じだけあるので、「片付けに入った時点で待っていたとき」に変えた。
+
+## 14. 実装の前の検証の結果（2027-01-01）
+
+`main` の `d206c1c90` で設計とのずれを調べた。判定は GO で、要件は変わらない。コードを読んだだけで、ビルドとテストはしていない。決めた 3 点は `design.md` の「設計討議で決めたこと」の 5〜7 にある。根拠は次のとおり。
+
+- **OS の終了の順**: `crates/areka/src/session_end_body.rs` の `end_session` は、`end_session_from` → `drain_layer_notices` → `stop_reactor` → `done` の順に呼ぶ。土台の停止と `os_session_end_done` は、`end_session_from` の外にある。
+- **起動の入口**: `BootHooks` は `main` にまだ無い。`system-property-values` の設計が同じ名前と引数の並びを使う。`zorder-property` と `currentghost-property-others` も起動に差し込みを足す。
+- **分割**: `makoto-reload-directives` の設計が、最初のタスクで同じ切り方をすると決めている。
+- **申し送り**: `makoto-reload-directives` の設計は `boot_with_makoto` の名前を使う。この spec の完了のときに、`boot_with_hooks` へ変わったことと、分割が済んだことを伝える。
+- **ほかの spec の状態**: `ghost-fmo` と `config-parse-diagnostics` は未着地なので、今のままならタスク 6.1 と 6.2 は確かめるだけで終わる。
