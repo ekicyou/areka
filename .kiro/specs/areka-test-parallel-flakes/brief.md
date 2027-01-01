@@ -185,3 +185,7 @@
   - 直し方の案: 数える前に `frames_until(UNBOUNDED, |rig| got(rig, "OnShellChanged", 1))` で待つ。きょうだいのテスト（`shell_balloon_switch_session_lap_tests.rs`）は `got(…) && idle(…)` で待っている。
 - **変わった事実**: 背骨の足場と支えは、片付けで GPU の装置を放すようになった。`areka-session` の通しの走りの最大は、1,016 スレッド・7,512 MB から 200 スレッド・1,451 MB へ減った。件 4・5・8 の赤は、前の混み方で出たものである。今も出るかを、先に確かめる。
 - **参照先**: `completed/spine-gpu-device-release/verification/peak-after.md` と `tasks.md` の Implementation Notes の 7.1。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+- wintf の `emit_group_sampling_tests::shrunken_group_averages_one_line_in_eight_pixels` が、絞り込んで並行に回すと時々赤になった。`element-keyframe-motion` で描画を直す前のコードでも出た。別の走りでは再現していない。原因は調べていない。

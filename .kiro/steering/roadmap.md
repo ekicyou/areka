@@ -543,6 +543,7 @@ Opus
 | `install-complete-notice`（**01-01 起票**・完了 `install-package-type` の棚卸から） | その他・区分 C | 書庫 1 本のときの `OnInstallCompleteAll`（SSP は送り、areka は送らない）と、先に入れたシェルが後のゴーストの `refresh,1` で消えたときの知らせ方を決め、単体の書庫とパッケージを一緒に直す | S | 版に縛らない・インストールの列（`crates/areka/src/install/`＝`install-live-target-hazards`・`double-boot-guard` と同じウェーブに置かない） | なし | − |
 | `surface-redefinition-ssp-gap`（**01-01 起票**・完了 `shell-surfaces-split-files` の棚卸から） | その他・区分 C | 後の `surface`ブレスが `interval` の行から書き直したアニメーション（SSP は後の定義に置き換え、areka は先の定義を使う）と、element の重なりの順（SSP は書いた順、areka は番号の昇順）を、SSP に合わせるか決める | S | 版に縛らない・シェルの合成の列（`crates/areka-emo-compose/src/fold.rs`＝`element-keyframe-motion`・`keyframe-script-control`・`shell-multi-compose`・`surfaces-basepos` と同じウェーブに置かない） | なし | − |
 | `tooltip-open-over-cursor`（**01-01 起票**・完了 `balloon-link-hover` の棚卸から） | バグ・区分 B | カーソルの上側に出るツールチップが、出始めの一瞬だけカーソルを覆い、「離れた」と数えられて消え、約 0.6 秒後に出直すことがある。ゴーストへ余分な `OnMouseLeave`・`OnMouseEnter` も届く。起きる割合を測り、原因を確かめて直す | S | 版に縛らない・windows-reactor の列（`crates/areka-reactor/src/reactor_thread/tooltip.rs`） | ✅ `shell-tooltip`・✅ `balloon-link-hover` | − |
+| `keyframe-redraw-load`（**01-02 起票**・完了 `element-keyframe-motion` の棚卸から） | その他・区分 A | 呼吸や揺れで動き続けるシェルの、待機の CPU（呼吸 1 つで約 8.8%）を、絵の質を落とさずに下げる。入れ物を通さない描画・することの無い係の費用・作業用の絵の作り直しの 3 つを調べ、効く物を入れる | M | 版に縛らない・wintf の描画の列（`crates/wintf/src/ecs/graphics/visual/draw/`） | `element-keyframe-motion` | − |
 
 ## 覚え書き（brief なし・引受先が消えたまま忘れないための一覧）
 
@@ -2813,3 +2814,13 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 #### Specs (dependency order)
 
 - [ ] tooltip-open-over-cursor -- ツールチップが出始めにカーソルを覆い、消えて出直すことがあるのを直す（区分 B・S）。Dependencies: none
+
+### 動き続けるシェルの描き直しの負荷の残り 1 本（2027-01-02 起票）
+
+> 出どころは完了 `element-keyframe-motion` の棚卸。着手の席は次の棚卸で組む。測りに排他テストの机とひとり占めが要る。
+
+- **申し送りを足した brief**: `keyframe-script-control`・`element-keyframe-image`・`text-reveal-keyframe`・`surfaces-basepos`・`overlap-offscreen-events`・`talk-fast-forward`・`areka-test-parallel-flakes`。
+
+#### Specs (dependency order)
+
+- [ ] keyframe-redraw-load -- 動き続けるシェルの待機の CPU を、絵の質を落とさずに下げる（区分 A・M）。Dependencies: element-keyframe-motion
