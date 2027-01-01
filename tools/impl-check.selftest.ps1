@@ -350,6 +350,31 @@ function Assert-CopyKept {
 
 function Read-BrokenLog { [IO.File]::ReadAllText((Get-Item "$tree\target\impl-check\break-*\broken.log").FullName) }
 
+$depLib = 'crates\dep\src\lib.rs'
+
+# 道具の出力が挙げる記録のフォルダ。
+function Get-LogFolder {
+    [CmdletBinding()]
+    param([string[]]$Lines)
+    Assert-Lines $Lines "log: $tree\target\impl-check\warnings-*"
+    @($Lines -clike 'log: *')[0].Substring(5)
+}
+
+function Assert-Kept {
+    [CmdletBinding()]
+    param([string[]]$Lines, [string]$Name, [string[]]$Want)
+    $kept = [IO.File]::ReadAllText("$(Get-LogFolder $Lines)\$Name")
+    Assert ($kept -ceq -join @($Want | ForEach-Object { "$_`r`n" })) "${Name}: $kept"
+}
+
+# 結論が $Head で、項目と new.txt が、ちょうど $Want の並びであることを見る。
+function Assert-Items {
+    [CmdletBinding()]
+    param([string[]]$Lines, [string]$Head, [string[]]$Want)
+    Assert ($Lines[0] -ceq $Head -and (@($Lines -clike '  *') -join "`n") -ceq (@($Want | ForEach-Object { "  $_" }) -join "`n")) "wanted '$Head' and $($Want.Count) items: $($Lines -join ' | ')"
+    Assert-Kept $Lines 'new.txt' $Want
+}
+
 # 項目は、自分だけの新しい作業木を今の場所にして走る。
 $checks = @{
     break    = [ordered]@{
@@ -640,7 +665,90 @@ function Invoke-Logged {
         }
     }
     warnings = [ordered]@{
-        'warnings specimen' = { Assert-Green }
+        'warnings specimen'  = { Assert-Green }
+        'warnings new'       = {
+            # lib とテストで 2 回出る警告、マクロの中の警告、.. を通るパスの警告。
+            Write-Specimen $depLib "fn unused() {}`n$($specimen[$depLib])`n"
+            Write-Specimen 'crates\areka\src\main.rs' "#[path = `"../tests/extra.rs`"]`nmod extra;`nmacro_rules! make {`n    () => { fn made() {} };`n}`nmake!();`n$($specimen['crates\areka\src\main.rs'])`n"
+            Write-Specimen 'crates\areka\tests\extra.rs' "fn far() {}`n"
+            $want = @(
+                'crates/areka/src/main.rs:4:16 dead_code: function `made` is never used'
+                'crates/areka/tests/extra.rs:1:4 dead_code: function `far` is never used'
+                'crates/dep/src/lib.rs:1:4 dead_code: function `unused` is never used')
+            $first = Invoke-Tool 2
+            Assert-Items $first 'impl-check-warnings: 3 new warnings, 0 excluded' $want
+            Assert (@([IO.File]::ReadAllLines("$(Get-LogFolder $first)\check.json") -cmatch 'function `unused` is never used').Count -eq 2) 'the warning did not come twice'
+            # 変えていないコードの 2 回目。cargo は控えの警告を、違う順で出すことが在る。
+            $second = Invoke-Tool 2
+            Assert ((Get-LogFolder $first) -cne (Get-LogFolder $second)) 'the second run did not keep its own log'
+            Assert (($first -cnotlike 'log: *' -join "`n") -ceq ($second -cnotlike 'log: *' -join "`n")) "the second run differs: $($second -join ' | ')"
+        }
+        'warnings excluded'  = {
+            # 名前が bindings.rs でも、指示書に無いファイルは除かない。
+            Write-Specimen 'crates\areka\src\bindings.rs' "$($specimen['crates\areka\src\bindings.rs'])`nfn gone() {}`n"
+            $lines = Invoke-Tool 0
+            Assert-Items $lines 'impl-check-warnings: 0 new warnings, 1 excluded' @()
+            Assert-Kept $lines 'excluded.txt' @('crates/areka/src/bindings.rs:2:4 dead_code: function `gone` is never used')
+            Write-Specimen $depLib "mod bindings;`n$($specimen[$depLib])`n"
+            Write-Specimen 'crates\dep\src\bindings.rs' "fn own() {}`n"
+            Assert-Items (Invoke-Tool 2) 'impl-check-warnings: 1 new warnings, 1 excluded' @('crates/dep/src/bindings.rs:1:4 dead_code: function `own` is never used')
+            [IO.File]::WriteAllText("$tree\crates\tool-bindings\src\areka.txt", "--in default`n")
+            Assert-Lines (Invoke-Tool 1) 'impl-check-warnings: failed: no --out line *'
+        }
+        'warnings package'   = {
+            # フォルダと名前の違うクレートは、package_id の形が違う。
+            foreach ($path in 'Cargo.toml', 'Cargo.lock', 'crates\areka\Cargo.toml') {
+                Write-Specimen $path ($specimen[$path] -replace 'crates/dep', 'crates/folder' -replace '\.\./dep', '../folder')
+            }
+            [IO.Directory]::Move("$tree\crates\dep", "$tree\crates\folder")
+            Write-Specimen 'crates\folder\src\lib.rs' "fn unused() {}`n$($specimen[$depLib])`n"
+            Write-Specimen 'crates\areka\src\main.rs' "fn own() {}`n$($specimen['crates\areka\src\main.rs'])`n"
+            $own = 'crates/areka/src/main.rs:1:4 dead_code: function `own` is never used'
+            $dep = 'crates/folder/src/lib.rs:1:4 dead_code: function `unused` is never used'
+            $lines = Invoke-Tool 2 @('-Package', 'areka')
+            Assert-Items $lines 'impl-check-warnings: 1 new warnings, 0 excluded' @($own)
+            Assert ([IO.File]::ReadAllText("$(Get-LogFolder $lines)\check.json").Contains('function `unused` is never used')) 'cargo did not show the warning of the dependency'
+            Assert-Items (Invoke-Tool 2 @('-Package', 'dep')) 'impl-check-warnings: 1 new warnings, 0 excluded' @($dep)
+            Assert-Items (Invoke-Tool 2 @('-Package', 'areka,dep')) 'impl-check-warnings: 2 new warnings, 0 excluded' @($own, $dep)
+            Assert-Lines (Invoke-Tool 1 @('-Package', 'areka,none')) 'impl-check-warnings: failed: *package ID*none*'
+            foreach ($bad in 'are*', 'areka,', 'dep@0.0.0') {
+                Assert-Lines (Invoke-Tool 1 @('-Package', $bad)) 'impl-check-warnings: failed: -Package takes *'
+            }
+            Assert-Lines (Invoke-Tool 1 @('--', '-p', 'areka')) 'impl-check-warnings: failed: no arguments *'
+        }
+        'warnings compile'   = {
+            Write-Specimen $depLib "fn unused() {}`n$($specimen[$depLib].Replace('a + b', '"a"'))`n"
+            $lines = Invoke-Tool 1
+            Assert-Lines $lines 'impl-check-warnings: failed: the check did not finish: crates/dep/src/lib.rs:3:5 E0308: mismatched types'
+            Assert (@($lines -clike '*new warning*').Count -eq 0) "a count beside the failure: $($lines -join ' | ')"
+            Write-Specimen 'crates\dep\Cargo.toml' '[package'
+            Assert-Lines (Invoke-Tool 1) 'impl-check-warnings: failed: the check did not finish: error: *'
+        }
+        'warnings of cargo'  = {
+            Write-Specimen 'crates\dep\Cargo.toml' "$($specimen['crates\dep\Cargo.toml'])`nnonsense = 1`n"
+            $lines = Invoke-Tool 0
+            Assert-Items $lines 'impl-check-warnings: 0 new warnings, 0 excluded' @()
+            Assert ([IO.File]::ReadAllText("$(Get-LogFolder $lines)\check.err.log") -cmatch 'unused manifest key: package\.nonsense') 'check.err.log does not have the warning of cargo'
+        }
+        'warnings no place'  = {
+            Write-Specimen '.cargo\config.toml' "$($specimen['.cargo\config.toml'])`nrustflags = [`"-Ctarget-feature=+nonsense`"]`n"
+            $lines = Invoke-Tool 2
+            Assert-Lines $lines @('impl-check-warnings: 2 new warnings, 0 excluded', '  areka: *nonsense*', '  dep: *nonsense*')
+        }
+        'warnings i686'      = {
+            Write-Specimen $depLib "#[cfg(target_arch = `"x86`")]`nfn narrow() {}`n$($specimen[$depLib])`n"
+            Assert-Items (Invoke-Tool 0) 'impl-check-warnings: 0 new warnings, 0 excluded' @()
+            Assert-Items (Invoke-Tool 2 '-I686') 'impl-check-warnings: 1 new warnings, 0 excluded' @('crates/dep/src/lib.rs:2:4 dead_code: function `narrow` is never used')
+        }
+        'warnings many'      = {
+            # 行の番号は、文字ではなく数の順に並ぶ。
+            Write-Specimen $depLib "$(-join @(1..12 | ForEach-Object { "fn f$_() {}`n" }))$($specimen[$depLib])`n"
+            $want = @(1..12 | ForEach-Object { "crates/dep/src/lib.rs:${_}:4 dead_code: function ``f$_`` is never used" })
+            $lines = Invoke-Tool 2
+            Assert-Lines $lines @('impl-check-warnings: 12 new warnings, 0 excluded', "  12 in all, 5 not shown; full list: $(Get-LogFolder $lines)\new.txt")
+            Assert (($lines[1..7] -join "`n") -ceq (@($want[0..6] | ForEach-Object { "  $_" }) -join "`n")) "the first 7 are not shown: $($lines -join ' | ')"
+            Assert-Kept $lines 'new.txt' $want
+        }
     }
     rerun    = [ordered]@{
         'rerun specimen' = { Assert-Green }
