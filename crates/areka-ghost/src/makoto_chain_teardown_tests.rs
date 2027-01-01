@@ -8,7 +8,7 @@ use tracing::Level;
 
 use super::*;
 use crate::makoto_link::LinkState::{Abandoned, Ready};
-use crate::makoto_peer::{LoadStage, MakotoLoadFailure};
+use crate::makoto_peer::{LoadStage, MakotoConnector, MakotoLoadFailure};
 
 /// もう過ぎている期限。
 fn past() -> Instant {

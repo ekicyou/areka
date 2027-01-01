@@ -1,16 +1,19 @@
-//! MAKOTO の鎖の材料（使う DLL と最初の文字コードの決め方、DLL 1 本の材料、待つ上限）。
+//! MAKOTO の鎖の材料（使う DLL と最初の文字コードの決め方、DLL 1 本の材料、待つ上限）と、起動での組み立て。
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use areka_parsers::charset::DefaultEncoding;
-use areka_parsers::package::{ShioriMount, read_makoto_decl};
+use areka_parsers::package::{MountModel, ShioriMount, read_makoto_decl};
 use areka_shiori_client::CharsetNegotiator;
 use areka_shiori_client::helper_select::HelperSet;
 use areka_shiori_client::process_host::request_timeout_from_env;
 
+use crate::makoto_chain::MakotoHost;
 use crate::makoto_link::LOG_TARGET;
 use crate::makoto_peer::{MakotoConnector, helper_connector};
+use crate::runtime::ShioriWiring;
 use crate::shiori_wiring::{CharsetCandidate, decide_charset, ghost_label, shiori_candidates};
 
 /// 片付けに入ってから、MAKOTO の応答か読み込みを待つ時間。
@@ -163,6 +166,82 @@ pub fn plan_side(source: SideSource<'_>) -> Vec<LinkPlan> {
             dll,
         })
         .collect()
+}
+
+/// ゴーストの起動での、鎖の作り方。
+#[derive(Default)]
+pub enum MakotoWiring {
+    /// SHIORI を補助のプロセスで動かすときだけ、同じ置き場の補助のプロセスで両側を組む。ほかは 0 本。
+    #[default]
+    Production,
+    /// SHIORI の結線に依らず、渡した置き場と上限で両側を組む。
+    Helpers {
+        /// 補助の exe の置き場。
+        helpers: HelperSet,
+        /// 待つ上限。
+        limits: MakotoLimits,
+    },
+    /// 渡した材料で組む（偽の相手を使うテスト）。
+    Custom {
+        /// 両側の材料。側ごとに、並びの順に鎖へ入る。
+        plans: Vec<LinkPlan>,
+        /// 待つ上限。
+        limits: MakotoLimits,
+    },
+}
+
+impl MakotoWiring {
+    /// 両側の鎖を組み、DLL を起こし始める。読み込みは待たない。
+    pub(crate) fn start(
+        self,
+        shiori: &ShioriWiring,
+        mount: &MountModel,
+        default_encoding: DefaultEncoding,
+    ) -> Arc<MakotoHost> {
+        let (plans, limits) = self.plan(shiori, mount, default_encoding);
+        let (ghost, shell): (Vec<_>, Vec<_>) = plans
+            .into_iter()
+            .partition(|plan| plan.side == MakotoSide::Ghost);
+        let host = MakotoHost::new(limits);
+        for (side, plans) in [(MakotoSide::Ghost, ghost), (MakotoSide::Shell, shell)] {
+            host.swap(side, plans)
+                .expect("a chain nobody else holds is not torn down");
+        }
+        host
+    }
+
+    /// 両側の材料と上限を決める。補助のプロセスは起こさない。
+    fn plan(
+        self,
+        shiori: &ShioriWiring,
+        mount: &MountModel,
+        default_encoding: DefaultEncoding,
+    ) -> (Vec<LinkPlan>, MakotoLimits) {
+        let (helpers, limits) = match (self, shiori) {
+            (Self::Custom { plans, limits }, _) => return (plans, limits),
+            (Self::Helpers { helpers, limits }, _) => (helpers, limits),
+            (Self::Production, ShioriWiring::Helper { helper_dir }) => {
+                (HelperSet::in_dir(helper_dir), MakotoLimits::production())
+            }
+            (Self::Production, ShioriWiring::Custom(_)) => {
+                return (Vec::new(), MakotoLimits::production());
+            }
+        };
+        let side = |side, dir, first_order| {
+            plan_side(SideSource {
+                side,
+                dir,
+                shiori: &mount.shiori,
+                default_encoding,
+                helpers: &helpers,
+                limits,
+                first_order,
+            })
+        };
+        let mut plans = side(MakotoSide::Ghost, &mount.shiori.dir, 1);
+        plans.extend(side(MakotoSide::Shell, &mount.shell.dir, plans.len() + 1));
+        (plans, limits)
+    }
 }
 
 #[cfg(test)]

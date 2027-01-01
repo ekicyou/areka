@@ -402,6 +402,47 @@ fn the_sample_ghosts_of_the_repository_have_no_dll() {
     assert!(checked > 0);
 }
 
+#[test]
+fn a_boot_plans_both_sides_only_when_shiori_or_the_caller_uses_helpers() {
+    let ghost = Ghost::new("shiori,dummy.dll\r\nmakoto,[a.dll,b.dll]\r\n");
+    put(&ghost.shell(), "makoto.dll", "");
+    let mount = resolve_with_shell(ghost.temp.path(), DefaultEncoding::Ansi, None).expect("mounts");
+    let planned = |wiring: MakotoWiring, shiori: &ShioriWiring| {
+        let (plans, limits) = wiring.plan(shiori, &mount, DefaultEncoding::Ansi);
+        let dlls = plans
+            .into_iter()
+            .map(|plan| (plan.side, plan.order, plan.dll_path))
+            .collect::<Vec<_>>();
+        (dlls, limits)
+    };
+    let both = vec![
+        (MakotoSide::Ghost, 1, mount.shiori.dir.join("a.dll")),
+        (MakotoSide::Ghost, 2, mount.shiori.dir.join("b.dll")),
+        (MakotoSide::Shell, 3, mount.shell.dir.join("makoto.dll")),
+    ];
+    let helper = ShioriWiring::Helper {
+        helper_dir: ghost.temp.path().to_path_buf(),
+    };
+    let modules_skipped = ShioriWiring::Custom(Box::new(crate::shiori_wiring::empty_connect()));
+    let fake_shiori = ShioriWiring::Custom(Box::new(|| Err("never connected".to_owned())));
+
+    assert_eq!(
+        planned(MakotoWiring::default(), &helper),
+        (both.clone(), MakotoLimits::production())
+    );
+    for shiori in [&modules_skipped, &fake_shiori] {
+        assert_eq!(
+            planned(MakotoWiring::default(), shiori),
+            (Vec::new(), MakotoLimits::production())
+        );
+    }
+    let helpers = MakotoWiring::Helpers {
+        helpers: HelperSet::default(),
+        limits: LIMITS,
+    };
+    assert_eq!(planned(helpers, &fake_shiori), (both, LIMITS));
+}
+
 const EXPECTED_MS: &str = "AREKA_TEST_MAKOTO_EXPECTED_MS";
 
 /// 環境変数はプロセス全体のものなので、値ごとに自分を子として起こして確かめる。

@@ -119,6 +119,7 @@ impl GhostRuntime {
             shiori_probe: _,
             outside_writes,
             host_sink,
+            makoto: _,
         } = self;
 
         let mut failures: Vec<(&'static str, areka_actor::ActorError)> = Vec::new();
@@ -272,6 +273,7 @@ impl GhostRuntime {
             shiori_probe: _,
             outside_writes: _,
             host_sink,
+            makoto: _,
         } = self;
         if let Some(sink) = host_sink {
             sink.close();

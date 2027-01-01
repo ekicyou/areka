@@ -3,9 +3,12 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use areka_shiori_client::{Charset, CharsetNegotiator};
+
 use crate::makoto_peer::{
     ExchangeFailure, KillPeer, LoadStage, MakotoConnector, MakotoLoadFailure, MakotoPeer,
 };
+use crate::makoto_wiring::{LinkPlan, MakotoSide};
 
 /// 合図を待つ上限。越えたらテストを失敗させる。
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -122,6 +125,18 @@ impl FakeDll {
         self.lock().calls.iter().filter(|c| **c == call).count()
     }
 
+    /// `call` が呼ばれるまで待つ。
+    pub(crate) fn wait_called(&self, call: FakeCall) {
+        let (state, _) = self
+            .0
+            .changed
+            .wait_timeout_while(self.lock(), PATIENCE, |state| !state.calls.contains(&call))
+            .unwrap();
+        let calls = state.calls.clone();
+        drop(state);
+        assert!(calls.contains(&call), "never called {call:?}: {calls:?}");
+    }
+
     /// この DLL を読み込む手。
     pub(crate) fn connector(&self) -> MakotoConnector {
         let dll = self.clone();
@@ -188,6 +203,37 @@ impl FakeDll {
 
     fn lock(&self) -> MutexGuard<'_, FakeState> {
         self.0.state.lock().unwrap()
+    }
+}
+
+/// 届いた台詞を `change` で変えて返す DLL。
+pub(crate) fn changing(change: impl Fn(&str) -> String + Send + 'static) -> FakeDll {
+    FakeDll::new(move |request| {
+        let request = str::from_utf8(request).expect("UTF-8 request");
+        let script = request
+            .lines()
+            .find_map(|line| line.strip_prefix("String: "))
+            .expect("the request carries a script");
+        Ok(format!("MAKOTO/2.0 200 OK\r\nString: {}\r\n\r\n", change(script)).into_bytes())
+    })
+}
+
+/// 届いた台詞の末尾に `tail` を足して返す DLL。
+pub(crate) fn appending(tail: &'static str) -> FakeDll {
+    changing(move |script| format!("{script}{tail}"))
+}
+
+/// 偽の DLL 1 本の材料（名前は順番から付ける）。
+pub(crate) fn plan(side: MakotoSide, order: usize, connect: MakotoConnector) -> LinkPlan {
+    LinkPlan {
+        ghost: "emo".to_owned(),
+        side,
+        order,
+        dll: format!("{order}.dll"),
+        dll_path: format!("{order}.dll").into(),
+        negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
+        charset_source: "default",
+        connect,
     }
 }
 

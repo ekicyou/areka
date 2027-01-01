@@ -1,6 +1,6 @@
 //! ghost 結線層の起動・終了統括（`GhostRuntime`／`boot`／`shutdown`）。
 //!
-//! 起動は `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`、動作中の差し替えは
+//! 起動は `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_hooks`、動作中の差し替えは
 //! `set_shell_dir`（シェルのフォルダ）・`set_balloon_dir`（バルーンの層）と `set_names`（名前）、終了は `shutdown`／
 //! `shutdown_within`／`into_parts`。
 
@@ -27,16 +27,18 @@ use areka_sylphya::{
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher_with_gate};
 use crate::host_request_sink::GhostHostSink;
+use crate::makoto_chain::MakotoHost;
 use crate::outside_writes::{OutsideWriteTicket, OutsideWrites};
 use crate::prop_get_sink::PropGetCueSink;
 use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::PropSetCueSink;
 use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
-pub use crate::runtime_gate::{BootShell, boot_with_balloon, boot_with_gate};
+pub use crate::runtime_gate::{
+    BootHooks, BootShell, boot_with_balloon, boot_with_gate, boot_with_hooks,
+};
 use crate::script_raise_sink::ScriptRaiseCueSink;
 use crate::sink::BootCueSink;
-use crate::talk_gate::TalkGate;
 use crate::ticker::{TickerConfig, TickerMsg, spawn_ticker};
 
 #[path = "runtime_shutdown.rs"]
@@ -168,6 +170,8 @@ pub struct GhostRuntime {
     shiori_probe: ShioriProbe,
     /// 本体の受け側（helper の結線のときだけ）。`down_tx` の複製を持つので終了の手順で閉じる。
     host_sink: Option<Arc<GhostHostSink>>,
+    /// MAKOTO の鎖（kanade の差し込み口の閉包と共有する）。
+    makoto: Arc<MakotoHost>,
 }
 
 impl GhostRuntime {
@@ -207,6 +211,13 @@ impl GhostRuntime {
     /// SHIORI の待ちの見張り部品（テストが手動の口 `cut_now` で見張りを起こすための読み口）。
     pub fn shiori_probe(&self) -> &ShioriProbe {
         &self.shiori_probe
+    }
+
+    /// MAKOTO の鎖の入れ物（片付けの手と、後からの入れ替えの口）。
+    ///
+    /// 写しを持ったままだと、終了の手順を通らずに実行系を落としたときに DLL が降りない。
+    pub fn makoto(&self) -> &Arc<MakotoHost> {
+        &self.makoto
     }
 
     /// 今のシェルのフォルダ（`mount.shell.dir`）を書き換え、sylphya のシェルの層を付け替える。
@@ -381,7 +392,7 @@ pub fn boot_with_origin(
     boot_with_balloon(options, kanade_stop, origin, shell, None, persist_failures)
 }
 
-/// 起こす入口の共通の中身（入口は `runtime_gate` の 2 つ）。
+/// 起こす入口の共通の中身（入口は `runtime_gate` の `boot_with_hooks`）。
 pub(crate) fn boot_wired(
     mut options: GhostBootOptions,
     kanade_stop: Option<Sender<KanadeNotice>>,
@@ -389,7 +400,7 @@ pub(crate) fn boot_wired(
     shell: BootShell<'_>,
     balloon_dir: Option<&Path>,
     persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
-    gate: Option<Box<dyn TalkGate>>,
+    hooks: BootHooks,
 ) -> Result<GhostRuntime, GhostBootError> {
     let BootShell {
         name: shell,
@@ -480,6 +491,10 @@ pub(crate) fn boot_wired(
     let (start_tx, start_rx) = mpsc::channel::<areka_talk::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
 
+    let makoto = hooks
+        .makoto
+        .start(&options.shiori, &mount, options.default_encoding);
+
     let mut host_sink = None;
     let connect: Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send> =
         match options.shiori {
@@ -532,10 +547,17 @@ pub(crate) fn boot_wired(
     let (prop_writes, prop_writes_handle) = spawn_prop_write_queue(prop_write_port);
     let translate_source = settled_source(prop_writes.clone(), translate_source);
     let system_var_source = settled_source(prop_writes.clone(), system_var_source);
-    // 展開は写しの源から組み、ほかの口は素通し。
+    // 0 本でも鎖につなぐ。後から DLL を載せても差し込み口を作り直さない。
     let seams = TranslateSeams {
         expand: crate::translate_wiring::make_script_expander(translate_source),
-        ..TranslateSeams::passthrough()
+        makoto: {
+            let host = Arc::clone(&makoto);
+            Box::new(move |script, source_id| host.translate(script, source_id))
+        },
+        discard_backlog: {
+            let host = Arc::clone(&makoto);
+            Box::new(move || host.discard_backlog())
+        },
     };
     let (kanade_tx, kanade_handle) = spawn_kanade_translating(
         config,
@@ -566,7 +588,7 @@ pub(crate) fn boot_wired(
         options.parallel_sinks,
         system_var_source,
         strict,
-        gate,
+        hooks.gate,
     );
 
     let start_relay_handle = spawn_relay::<areka_talk::TalkCommand, DispatcherMsg>(
@@ -619,6 +641,7 @@ pub(crate) fn boot_wired(
         shiori_probe,
         outside_writes: OutsideWrites::default(),
         host_sink,
+        makoto,
     })
 }
 
@@ -657,3 +680,7 @@ mod names_tests;
 #[cfg(test)]
 #[path = "runtime_choice_wake_tests.rs"]
 mod choice_wake_tests;
+
+#[cfg(test)]
+#[path = "runtime_makoto_tests.rs"]
+mod makoto_tests;

@@ -3,12 +3,10 @@
 use std::thread;
 use std::time::Duration;
 
-use areka_shiori_client::{Charset, CharsetNegotiator};
-
 use super::*;
 use crate::makoto_link::LinkState::{Gone, Loading, Unloading};
-use crate::makoto_peer::{ExchangeFailure, MakotoConnector};
-use crate::makoto_test_support::{FakeCall, FakeDll};
+use crate::makoto_peer::ExchangeFailure;
+use crate::makoto_test_support::{FakeCall, FakeDll, appending, changing, plan};
 use crate::makoto_wiring::MakotoSide::{Ghost, Shell};
 use crate::test_log_capture::{capture_events, label_of};
 use crate::test_support::run_bounded;
@@ -23,37 +21,8 @@ fn host() -> Arc<MakotoHost> {
     })
 }
 
-/// 届いた台詞を `change` で変えて返す DLL。
-fn changing(change: impl Fn(&str) -> String + Send + 'static) -> FakeDll {
-    FakeDll::new(move |request| {
-        let request = str::from_utf8(request).expect("UTF-8 request");
-        let script = request
-            .lines()
-            .find_map(|line| line.strip_prefix("String: "))
-            .expect("the request carries a script");
-        Ok(format!("MAKOTO/2.0 200 OK\r\nString: {}\r\n\r\n", change(script)).into_bytes())
-    })
-}
-
-fn appending(tail: &'static str) -> FakeDll {
-    changing(move |script| format!("{script}{tail}"))
-}
-
 fn answering(reply: Result<&'static str, ExchangeFailure>) -> FakeDll {
     FakeDll::new(move |_| reply.clone().map(|text| text.as_bytes().to_vec()))
-}
-
-fn plan(side: MakotoSide, order: usize, connect: MakotoConnector) -> LinkPlan {
-    LinkPlan {
-        ghost: "emo".to_owned(),
-        side,
-        order,
-        dll: format!("{order}.dll"),
-        dll_path: format!("{order}.dll").into(),
-        negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
-        charset_source: "default",
-        connect,
-    }
 }
 
 fn fill(

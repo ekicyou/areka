@@ -20,14 +20,14 @@
 //! - `makoto_chain`（crate 内） — MAKOTO の鎖の入れ物。台詞をゴースト側、シェル側の順に通す。
 //! - `makoto_link`（crate 内） — MAKOTO の DLL 1 本を受け持つスレッドと状態、外から終わらせる手の置き場。
 //! - `makoto_peer`（crate 内） — MAKOTO の DLL 1 本の相手の口と失敗の種類、補助のプロセスを使う相手。
-//! - `makoto_wiring`（crate 内） — MAKOTO の鎖の材料。
+//! - `makoto_wiring`（crate 内） — MAKOTO の鎖の材料と、起動での組み立て。
 //! - `outside_writes`（crate 内） — 実行系の外からの書きを数え、記憶を閉じる前に待つ部品。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。
 //! - [`prop_sink`] — 汎用プロパティ SET キュー（`areka.prop.set`）の受け口。
 //! - [`prop_set_script_sink`] — `\![set,property,名前,値]` の受け口（書きの列へ積む）。
 //! - [`prop_write_queue`] — `\![set,property]` の書きを届いた順に書く書きの列。
 //! - [`relay`] — 相互依存の循環を解く汎用転送コンポーネント。
-//! - `runtime_gate`（crate 内） — バルーンのフォルダつき・再生の開始の門つきの起こす入口（`runtime` から公開）。
+//! - `runtime_gate`（crate 内） — バルーンのフォルダつき・再生の開始の門つき・差し込みつきの起こす入口（`runtime` から公開）。
 //! - [`script_raise_sink`] — `\![raise]`・`\![notify]` の受け口（台本が名前を書いたイベントを kanade へ頼む）。
 //! - [`shell_id`] — シェルの識別子と、シェルの層の記憶の置き場。
 //! - [`shiori_wiring`] — 本番の SHIORI 接続手続き（i686 helper 経由）。
@@ -37,7 +37,8 @@
 //! - [`ticker`] — 差し替え可能な時刻供給コンポーネント。
 //! - `translate_wiring`（crate 内） — 翻訳（`OnTranslate`）のための写しの源の結線。
 //!
-//! 公開 facade: `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_gate`／`BootShell`／`GhostRuntime`／
+//! 公開 facade: `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_gate`／
+//! `boot_with_hooks`／`BootShell`／`BootHooks`／`GhostRuntime`／
 //! `GhostBootOptions`／`ShioriWiring`／`TickerMode`／`GhostBootError`／`GhostParts`／
 //! `GhostHandles`／`GhostShutdownError`／`SystemVarSource`／`SystemVarWiring` を re-export する。
 
@@ -91,14 +92,14 @@ pub use makoto_peer::{
     ExchangeFailure, KillPeer, LoadStage, MakotoConnector, MakotoLoadFailure, MakotoPeer,
 };
 pub use makoto_wiring::{
-    LinkPlan, MAKOTO_TEARDOWN_GRACE, MAKOTO_UNLOAD_LIMIT, MakotoLimits, MakotoSide, SideSource,
-    plan_side,
+    LinkPlan, MAKOTO_TEARDOWN_GRACE, MAKOTO_UNLOAD_LIMIT, MakotoLimits, MakotoSide, MakotoWiring,
+    SideSource, plan_side,
 };
 pub use outside_writes::OutsideWriteTicket;
 pub use runtime::{
-    BootShell, GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime,
+    BootHooks, BootShell, GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime,
     GhostShutdownError, ShioriWiring, SystemVarSource, SystemVarWiring, TickerMode, boot,
-    boot_with_balloon, boot_with_gate, boot_with_kanade_stop, boot_with_origin,
+    boot_with_balloon, boot_with_gate, boot_with_hooks, boot_with_kanade_stop, boot_with_origin,
 };
 // 再生の開始の門。
 pub use talk_gate::{Admission, TalkGate};
