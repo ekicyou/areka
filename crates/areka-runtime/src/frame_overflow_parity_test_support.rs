@@ -362,13 +362,19 @@ impl Drop for Desk {
     }
 }
 
-/// 本番の段と系を持ち、[`resnap_world`] と同じ窓と作業領域を持つ World（この PC のモニタは見ない）。
-pub(crate) fn screen_world() -> (World, GhostWindows) {
+/// 本番の段と系を持つ、窓もモニタも無い World（この PC のモニタは見ない）。
+pub(crate) fn bare_screen_world() -> World {
     let mut world = std::mem::take(EcsWorld::new().world_mut());
     let mut monitors = world.query_filtered::<Entity, With<Monitor>>();
     for monitor in monitors.iter(&world).collect::<Vec<_>>() {
         world.despawn(monitor);
     }
+    world
+}
+
+/// [`bare_screen_world`] に、[`resnap_world`] と同じ窓と作業領域を置いたもの。
+pub(crate) fn screen_world() -> (World, GhostWindows) {
+    let mut world = bare_screen_world();
     let windows = spawn_resnap_windows(&mut world);
     let monitors = resnap_world().0.remove_resource::<MonitorSnapshot>();
     world.insert_resource(monitors.expect("作業領域"));
