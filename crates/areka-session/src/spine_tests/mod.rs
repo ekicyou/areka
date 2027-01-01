@@ -40,6 +40,7 @@ mod alloc_idle_tests;
 mod append_choice_tests;
 mod append_script_test_support;
 mod append_script_tests;
+mod gpu_release_tests;
 mod parallel_script_tests;
 mod parallel_seat_tests;
 mod parallel_window_tests;

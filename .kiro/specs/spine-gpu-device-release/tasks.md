@@ -36,7 +36,7 @@
   - _Dispatch: mechanical — 設計が 3 つの形とテストの中身を示している_
   - _Requirements: 1.5_
 
-- [ ] 3.2 足場の片付けを直し、戻りを防ぐテストを足す
+- [x] 3.2 足場の片付けを直し、戻りを防ぐテストを足す
   - 足場の片付けで、受け取りの仕事を手放す所を、終わらせて確かめる形へ替える。ほかの片付けの順は変えない。
   - 足場で字を描き、片付けの前に文字の面が在ることと数が 1 より大きいことを、片付けの後に数が 1 であることを確かめるテストを足す。失敗の文に数を出す。`#[ignore]` は付けない。
   - 直しを一時的に外してテストを走らせ、赤の出力を記録する（M3）。その後、直しを戻す。
@@ -116,3 +116,4 @@
 - 1: `d206c1c90` から `c2eb114ce` まで（3 コミット。PR#943・#944・#945）を、設計が名指すファイルと関数に突き合わせた。型や関数の形・処理の順・要件に響くずれは無い。件数のずれが 1 つ在る。`actor_choice_marker_tests.rs` の `Scene` を使う子のテストのファイルが 2 つ増えた（`actor_anchor_marker_tests.rs`・`actor_anchor_marker_pixels_tests.rs`）。`Scene` の欄の順を直せば、2 つにも効く。`research.md` の 4 章の表を直した。
 - 2.1: 6 か所とも片付けの後に装置が残り（9・9・24・9・16・9）、ループを 1 回回すと 1 に戻る。ほかの持ち主は無い。`LapRig` を使うファイルは `research.md` の表のほかに 2 つ在る（`shell_balloon_switch_composite_tests.rs`・`shared_shell_boot_tests.rs`）。同じ支えなので 4.1 の直しで効く。数え方は `verification/device-refs.md` に在る。
 - 2.2: 前の値は `areka`（3 組を外す）474・2,873.6 MB、`areka-session` の `ghost_` 402・3,563.2 MB、残り 694・4,596.2 MB。並走は `--test-threads=4`（利用者の環境変数と同じ）。ほかの作業場のビルドが続く中で測ったので、揺れの幅は分からない。`areka` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` は `target\x86_64-pc-windows-msvc\debug\areka-shiori-host.exe` が無くて失敗した。7.1 の前に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` で建て、前との違いとして記録に書く。
+- 3.2: 直しを外すと片付けの後の参照は 9、直しが在ると 1。`finish_ui_task` の失敗は `areka-session` と `areka` の走りで 0 件なので、残る送信端は無い。`areka` の全部の走りで `alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回赤になった（+768・−604 バイト）。`alloc-talk-cage-flakes` に同じ値の行が在る（きょうだいのテスト `a_long_box_talk_…`）。数える区間に片付けは入らないので、この直しとは関係が無い。組だけの 3 回の走りは緑。
