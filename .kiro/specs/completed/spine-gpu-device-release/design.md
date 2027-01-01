@@ -89,7 +89,7 @@
 |---|---|
 | `areka-session/src/spine_tests/gpu_release_tests.rs` | 足場の戻りを防ぐテスト 1 本 |
 | `areka-session/src/ghost_session_switch_gpu_release_tests.rs` | A → B → A → B → A の切り替えのテスト 1 本 |
-| `.kiro/specs/spine-gpu-device-release/verification/` の記録 | 呼び手の一覧・支えごとの数・前と後の計測・切り替えと終了の計測 |
+| `.kiro/specs/completed/spine-gpu-device-release/verification/` の記録 | 呼び手の一覧・支えごとの数・前と後の計測・切り替えと終了の計測 |
 
 ### Modified Files
 
@@ -304,7 +304,7 @@ N2 が N1 を超えたら、要件の不成立として扱う。緑にするた�
 
 ### 計測
 
-記録は `.kiro/specs/spine-gpu-device-release/verification/` に置く。使い捨てのテストと採取のスクリプトはコミットせず、要る所を記録に写す。
+記録は `.kiro/specs/completed/spine-gpu-device-release/verification/` に置く。使い捨てのテストと採取のスクリプトはコミットせず、要る所を記録に写す。
 
 | | 測る物 | いつ | 机 |
 |---|---|---|---|
