@@ -356,7 +356,7 @@ $depLib = 'crates\dep\src\lib.rs'
 function Get-LogFolder {
     [CmdletBinding()]
     param([string[]]$Lines)
-    Assert-Lines $Lines "log: $tree\target\impl-check\warnings-*"
+    Assert-Lines $Lines "log: $tree\target\impl-check\$target-*"
     @($Lines -clike 'log: *')[0].Substring(5)
 }
 
@@ -373,6 +373,81 @@ function Assert-Items {
     param([string[]]$Lines, [string]$Head, [string[]]$Want)
     Assert ($Lines[0] -ceq $Head -and (@($Lines -clike '  *') -join "`n") -ceq (@($Want | ForEach-Object { "  $_" }) -join "`n")) "wanted '$Head' and $($Want.Count) items: $($Lines -join ' | ')"
     Assert-Kept $Lines 'new.txt' $Want
+}
+
+# {0} が真なら、緑の結果を出した後に終了コード 3 で終わるテストの中身。
+$failAtExit = @'
+unsafe extern "C" {{
+            fn atexit(call: extern "C" fn()) -> i32;
+            fn _exit(code: i32) -> !;
+        }}
+        extern "C" fn fail() {{
+            // SAFETY: only ends the process and never returns.
+            unsafe {{ _exit(3) }}
+        }}
+        if {0} {{
+            // SAFETY: fail takes no arguments and lives until the process ends.
+            unsafe {{ atexit(fail) }};
+        }}
+'@
+
+$fullLog = "$tree\target\full.log"
+$rerunFull = @('-Log', 'target\full.log', '-Times', '2')
+
+# 命令を走らせ、標準出力と標準エラーを、出た順のまま 1 つの文字列で返す。
+function Read-Output {
+    [CmdletBinding()]
+    param([int]$Code, [string]$Command)
+    $null = [IO.Directory]::CreateDirectory("$tree\target")
+    cmd /d /c "($Command) > target\part.log 2>&1"
+    $text = [IO.File]::ReadAllText("$tree\target\part.log")
+    Assert ($LASTEXITCODE -eq $Code) "${Command}: exit $LASTEXITCODE, wanted ${Code}: $text"
+    $text
+}
+
+# tools/test-all.ps1 の記録と同じ形で、target\full.log を書く。
+# $Steps は、テストの段の名前ごとの @(状態, 本物の出力)。$Check は、検査の組の段 encoding check の状態。
+function Write-FullLog {
+    [CmdletBinding()]
+    param([System.Collections.Specialized.OrderedDictionary]$Steps, [string]$Check = 'OK')
+    $list = { param([System.Collections.Specialized.OrderedDictionary]$States, [string]$Scope)
+        foreach ($name in $States.Keys) {
+            $state = $States[$name]
+            $state -ceq 'SKIP' ? "SKIP  $name (skipped (sample fetch failed))" : "$($state.PadRight(4))  $name (1 s, exit code $($state -ceq 'OK' ? 0 : 101))"
+        }
+        if ($Scope -ceq 'steps') { "`nTHIRD-PARTY-NOTICES.md has changes (dependencies changed; include it in the commit)" }
+        $red = @($States.Values | Where-Object { $_ -ceq 'FAIL' }).Count
+        $red ? "`nred: $red $Scope" : "`nall $Scope green"
+    }
+    $checkStates = [ordered]@{ 'fmt --check' = 'OK'; 'encoding check' = $Check }
+    $states = [ordered]@{ 'sample fetch' = @($Steps.Values | Where-Object { $_[0] -ceq 'SKIP' }).Count ? 'FAIL' : 'OK' }
+    $text = @("`n==> sample fetch"
+        foreach ($name in $Steps.Keys) {
+            $states[$name] = $Steps[$name][0]
+            "`n==> $name$($states[$name] -ceq 'SKIP' ? ' skipped (sample fetch failed)' : '')"
+            $Steps[$name][1]
+        }
+        "`n==> wait for checks"
+        foreach ($name in $checkStates.Keys) { "`n==> $name" }
+        "`n==== check results (commit 0123456, uncommitted changes at start: 0) ===="
+        & $list $checkStates 'checks'
+        "`n==> helpers beside areka.exe"
+        "`n==== results (commit 0123456, uncommitted changes at start: 0) ====")
+    $states['wait for checks'] = 'OK'
+    foreach ($name in $checkStates.Keys) { $states[$name] = $checkStates[$name] }
+    $states['helpers beside areka.exe'] = 'OK'
+    [IO.File]::WriteAllText($fullLog, (($text + @(& $list $states 'steps')) -join "`n") + "`n")
+}
+
+# 記録の中の、正規表現 $Find に当たる所を $Put に置き換えて道具を起こし、1 で終わって $Want が出ることを見る。記録は元に戻す。
+function Assert-EditedLog {
+    [CmdletBinding()]
+    param([string]$Find, [string]$Put, [string]$Want)
+    $text = [IO.File]::ReadAllText($fullLog)
+    Assert ($text -cmatch $Find) "the log has no $Find"
+    [IO.File]::WriteAllText($fullLog, ($text -creplace $Find, $Put))
+    Assert-Lines (Invoke-Tool 1 $rerunFull) $Want
+    [IO.File]::WriteAllText($fullLog, $text)
 }
 
 # 項目は、自分だけの新しい作業木を今の場所にして走る。
@@ -605,20 +680,7 @@ mod tests {
             Assert ((Read-BrokenLog) -cmatch '(?m)^test tests::adds \.\.\. FAILED') 'no readable red beside the abnormal end'
         }
         'break abnormal green' = {
-            Write-DepTest @'
-unsafe extern "C" {
-            fn atexit(call: extern "C" fn()) -> i32;
-            fn _exit(code: i32) -> !;
-        }
-        extern "C" fn fail() {
-            // SAFETY: only ends the process and never returns.
-            unsafe { _exit(3) }
-        }
-        if super::add(1, 2) != 3 {
-            // SAFETY: fail takes no arguments and lives until the process ends.
-            unsafe { atexit(fail) };
-        }
-'@
+            Write-DepTest ($failAtExit -f 'super::add(1, 2) != 3')
             Assert-Break 1 @('*failed: *ended abnormally: dep-*', 'restored: * same as before') ($addToSub + '-p', 'dep', '--', 'extra')
             Assert ((Read-BrokenLog) -cmatch '(?m)^test result: ok\. 1 passed') 'the result was not green before the abnormal end'
         }
@@ -751,7 +813,118 @@ function Invoke-Logged {
         }
     }
     rerun    = [ordered]@{
-        'rerun specimen' = { Assert-Green }
+        'rerun specimen'   = { Assert-Green }
+        'rerun no red'     = {
+            $green = Read-Output 0 'cargo test --locked'
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('OK', $green); 'i686 tests (host-32)' = @('OK', $green) })
+            $lines = Invoke-Tool 0 $rerunFull
+            Assert ($lines[0] -ceq 'impl-check-rerun: 0 red tests in the log' -and $lines.Count -eq 2) "not only 0 red: $($lines -join ' | ')"
+            $notDone = 'impl-check-rerun: failed: the log does not reach the end of the full test*'
+            $notRead = 'impl-check-rerun: failed: cannot read *'
+            Assert-EditedLog '(?s)\n==> wait for checks.*' '' $notDone
+            # 検査の組の終わりだけが在る。
+            Assert-EditedLog '(?s)(?<=\nall checks green\n).*' '' $notDone
+            Assert-EditedLog '(?s)(?<=\n==== results [^\n]+\n).*' '' $notDone
+            Assert-EditedLog '\nall steps green\n' '' $notDone
+            # 終わりまで達した記録の後ろに、途中で切れた記録が続く。
+            Assert-EditedLog '(?<=\nall steps green\n)\z' "`n==> sample fetch`n" $notDone
+            Assert-EditedLog '(?<=\n)all steps green' 'red: 1 steps' $notRead
+            Assert-EditedLog '(?<=\n)OK(?=    sample fetch )' 'ok' $notRead
+            Assert-EditedLog '(?m)^     Running ' '     Started ' $notRead
+        }
+        'rerun steps'      = {
+            $green = Read-Output 0 'cargo test --locked'
+            $failed = ': failed, but the log has no red test of this step*'
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('FAIL', $green) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) "  x64 workspace tests$failed"
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('OK', $green) }) 'FAIL'
+            Assert-Lines (Invoke-Tool 1 $rerunFull) "  encoding check$failed"
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('SKIP', ''); 'dola toml feature tests' = @('OK', $green) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @("  sample fetch$failed", '  x64 workspace tests: skipped*')
+            Write-DepTest 'panic!()'
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('OK', (Read-Output 101 'cargo test --locked --no-fail-fast')) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) '  x64 workspace tests: OK in the list, but the log has a red test program*'
+            Assert-EditedLog '\nOK    x64 workspace tests [^\n]+' '' '  x64 workspace tests: not in the list*'
+        }
+        'rerun red'        = {
+            Write-DepTest 'panic!()'
+            $red = Read-Output 101 'cargo test --locked --no-fail-fast'
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('FAIL', $red) })
+            $item = '  x64 workspace tests  tests::extra'
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @('impl-check-rerun: 0 problems, 1 red tests not rerun', "$item  not rerun")
+            Assert-EditedLog '(?m)^    tests::extra\r?\n' '' '  x64 workspace tests: *names*cannot be read*dep-*'
+            Assert ($red -cmatch '\((target\\debug)(\\build\\dep/.+\.exe)\)') "no program of dep: $red"
+            $exe = "$tree\$($Matches[1])$($Matches[2])"
+            Assert-EditedLog '(?<=\()target\\debug\\build\\dep/\w+\\out' 'target\debug\deps' "${item}: *cannot tell the crate*"
+            $i686 = "$tree\target\i686-pc-windows-msvc\debug$($Matches[2])"
+            $asI686 = @('(?<=\()target\\debug(?=\\build\\dep/)', 'target\i686-pc-windows-msvc\debug')
+            Assert-EditedLog @asI686 "${item}: no such program: *"
+            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($i686))
+            [IO.File]::Copy($exe, $i686)
+            Assert-EditedLog @asI686 "$item  not rerun"
+            [IO.Directory]::Move("$tree\crates\dep", "$tree\crates\other")
+            Assert-Lines (Invoke-Tool 1 $rerunFull) "${item}: no such folder of a crate: *dep"
+            [IO.Directory]::Move("$tree\crates\other", "$tree\crates\dep")
+            [IO.File]::SetLastWriteTimeUtc($exe, [IO.File]::GetLastWriteTimeUtc($fullLog).AddSeconds(1))
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @('impl-check-rerun: 1 problems, 0 red tests not rerun', "${item}: rebuilt after the log: *")
+            [IO.File]::Delete($exe)
+            Assert-Lines (Invoke-Tool 1 $rerunFull) "${item}: no such program: *"
+        }
+        'rerun alloc'      = {
+            $main = 'crates\areka\src\main.rs'
+            Write-Specimen $main "$($specimen[$main])`n#[cfg(test)]`nmod alloc_talk_tests {`n    #[test]`n    fn talks() {`n        panic!()`n    }`n}`n"
+            # 同じクレートの、違う実行ファイル。
+            Write-Specimen 'crates\areka\tests\other.rs' "#[test]`nfn other() {}`n"
+            $green = Read-Output 0 'cargo test --locked -- --skip alloc_talk_tests::'
+            Assert ($green -cmatch 'unittests src\\main\.rs \((.+\.exe)\)') "no program of areka: $green"
+            $exe = $Matches[1].Replace('/', '\')
+            $red = Read-Output 101 "cd crates\areka && ..\..\$exe alloc_talk_tests::"
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('OK', $green); 'alloc_talk_tests' = @('FAIL', $red) })
+            $item = '  alloc_talk_tests  alloc_talk_tests::talks'
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @('impl-check-rerun: 0 problems, 1 red tests not rerun', "$item  not rerun")
+            Assert-EditedLog 'unittests src\\main\.rs' 'unittests src\lib.rs' "${item}: *does not name its program"
+            [IO.File]::Delete("$tree\$exe")
+            Assert-Lines (Invoke-Tool 1 $rerunFull) "${item}: no such program: $exe"
+        }
+        'rerun abnormal'   = {
+            Write-DepTest 'panic!()'
+            Write-ArekaTest ($failAtExit -f 'super::answer() == 42')
+            $red = Read-Output 101 'cargo test --locked --no-fail-fast'
+            Assert ($red -cmatch '(?m)^test result: ok\. 2 passed') "the result was not green before the abnormal end: $red"
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('FAIL', $red) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @(
+                'impl-check-rerun: 1 problems, 1 red tests not rerun', '  x64 workspace tests: ended abnormally*areka-*.exe', '  x64 workspace tests  tests::extra  not rerun')
+        }
+        'rerun exit 0'     = {
+            # 途中で終わったテストの行に、次の実行ファイルの見出しが続く。
+            Write-DepTest 'panic!()'
+            Write-ArekaTest 'std::process::exit(0)'
+            $red = Read-Output 101 'cargo test --locked --no-fail-fast -- --test-threads=1'
+            Assert ($red -cmatch '(?m)^test tests::extra \.\.\. +Running unittests ') "no heading in the middle of a line: $red"
+            Write-FullLog ([ordered]@{ 'gui tests' = @('FAIL', $red) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @('  gui tests: ended abnormally*areka-*.exe', '  gui tests  tests::extra  not rerun')
+            Write-FullLog ([ordered]@{ 'gui tests' = @('OK', (Read-Output 0 'cargo test --locked -p areka -- --test-threads=1')) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) '  gui tests: OK in the list, but the log has a red test program*areka-*.exe'
+        }
+        'rerun doc'        = {
+            Write-Specimen $depLib "/// ```````n/// panic!();`n/// ```````n$($specimen[$depLib])`n"
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('FAIL', (Read-Output 101 'cargo test --locked --no-fail-fast')) })
+            Assert-Lines (Invoke-Tool 1 $rerunFull) @('impl-check-rerun: 1 problems, 0 red tests not rerun', '  x64 workspace tests: 1 red doc tests*')
+        }
+        'rerun arguments'  = {
+            $green = Read-Output 0 'cargo test --locked -p dep'
+            Write-FullLog ([ordered]@{ 'x64 workspace tests' = @('OK', $green) })
+            # 名前の頭が target と同じ、隣のフォルダに置く。
+            $null = [IO.Directory]::CreateDirectory("$tree\target-other")
+            [IO.File]::Copy($fullLog, "$tree\target-other\full.log")
+            Assert-Lines (Invoke-Tool 1 @('-Log', "$tree\target-other\full.log", '-Times', '2')) 'impl-check-rerun: failed: the log is not under target of this worktree: *'
+            Assert-Lines (Invoke-Tool 1 @('-Log', 'target\none.log', '-Times', '2')) 'impl-check-rerun: failed: no such log: *'
+            Assert-Lines (Invoke-Tool 1 @('-Times', '2')) 'impl-check-rerun: failed: no -Log'
+            Assert-Lines (Invoke-Tool 1 @('-Log', 'target\full.log')) 'impl-check-rerun: failed: no -Times'
+            Assert-Lines (Invoke-Tool 1 @('-Log', 'target\full.log', '-Times', '0')) 'impl-check-rerun: failed: -Times takes *'
+            Assert-Lines (Invoke-Tool 1 ($rerunFull + '--' + 'x')) 'impl-check-rerun: failed: no arguments *'
+            Assert-Lines (Invoke-Tool 0 @('-Log', $fullLog, '-Times', '2')) 'impl-check-rerun: 0 red tests in the log'
+        }
     }
 }
 
