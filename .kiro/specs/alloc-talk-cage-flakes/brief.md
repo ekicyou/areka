@@ -44,6 +44,12 @@
 | `nicxlive-rs` | `a_second_identical_talk_through_the_counting_shiori_leaves_no_live_bytes` | +164（確保 2,322 回、解放 2,317 回）。組だけの回し直しでは −164 |
 | `nicxlive-rs` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | +112（確保と解放の回数は同じ） |
 | `shell-surfaces-split-files` | `a_long_choice_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +132、短い → 短いに −164（回数の差は 5 と −5）。同じ実行ファイルの回し直しは、1 本だけも組の 12 本も緑 |
+| `flele-music-formats` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | +832（確保 3,818 回、解放 3,809 回）。1 本だけの回し直しは緑 |
+| `start-menu-entry` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −56（確保と解放の回数は同じ）。1 本だけの回し直しは 3 回とも緑 |
+| `start-menu-entry` | `a_long_decorated_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +768、短い → 短いに −768（回数の差は 14 と −14）。1 本だけの回し直しは 3 回とも緑 |
+| `font-size-keywords` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −144（確保と解放の回数は同じ）。組だけの回し直しは 25 本とも緑 |
+| `font-size-keywords` | `a_second_balloon_timeout_through_shiori_leaves_no_live_bytes` | −164（確保 10,168 回、解放 10,173 回）。同上 |
+| `font-size-keywords` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | +164（40 のはずが 204。確保 1,834 回、解放 1,828 回）。同上 |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 

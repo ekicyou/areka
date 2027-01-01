@@ -40,7 +40,7 @@ use super::shell_box::{
     next_box_hover,
 };
 use super::user_break::on_box_press;
-use crate::link_press::{LinkAt, link_at};
+use crate::link_press::{LinkAt, copy_key, link_at};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
@@ -240,7 +240,7 @@ pub(super) fn on_box_pointer_pressed(
     press_with_point(world, seat, scope, state, point)
 }
 
-/// シェルの窓の、離した点の下の箱のリンク。
+/// シェルの窓の、ポインタの点の下の箱のリンク。
 pub(crate) fn box_link_under(
     world: &World,
     window: Entity,
@@ -359,13 +359,14 @@ pub(super) fn press_with_point(
         verdict = ?verdict,
         "箱の中の押下の結論"
     );
-    let link = state
+    let key = state
         .right_down
         .then(|| link_in_point(seat, scope, &point, (x, y)))
-        .flatten();
-    let recorded = link.is_some();
-    if let Some(link) = link {
-        world.insert_resource(link.key);
+        .flatten()
+        .and_then(copy_key);
+    let recorded = key.is_some();
+    if let Some(key) = key {
+        world.insert_resource(key);
     }
     recorded || verdict != BoxPressVerdict::ShellOp
 }

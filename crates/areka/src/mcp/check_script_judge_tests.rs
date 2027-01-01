@@ -253,10 +253,16 @@ fn append_and_no_choice_timeout_are_not_reported() {
 
 #[test]
 fn row12_font_key_accepted_without_effect() {
-    for script in [r"\f[sub,1]", r"\f[align,center]", r"\f[height,large]"] {
+    for script in [r"\f[sub,1]", r"\f[align,center]"] {
         fires(script, Kind::Ignored, MSG_IGNORED);
     }
     silent(r"\f[bold,1]");
+    for word in [
+        "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
+        "smaller",
+    ] {
+        silent(&format!(r"\f[height,{word}]"));
+    }
 }
 
 #[test]

@@ -23,7 +23,7 @@ use crate::msg::{ShioriCall, ShioriOutcome};
 use crate::schedule::resource_id::ResourceId;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 
-/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 17 名＋更新 2 名＋既定位置 8 名＋ツールチップ 1 名の 29 名）。
+/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 17 名＋更新 2 名＋既定位置 8 名＋ツールチップ 2 名の 30 名）。
 ///
 /// イベント発火の許可集合（[`crate::schedule::events::ALLOWED_EVENT_IDS`]）とは**別族**である。
 /// egress ガードは「イベント許可 ∨ リソース許可」で判定するため、本集合の要素は許可外拒否を
@@ -34,7 +34,7 @@ use crate::status::{ExecutionSnapshot, ExecutionStatus};
 /// ・「バルーン位置初期化」の項目名・「すべて終了」の項目名・「他のゴーストを呼ぶ」の項目名・「設定…」の項目名
 /// ・「ネットワーク更新」の項目名の古い名前 `updatebuttoncaption`
 /// ・「情報」枠の項目名 `inforootbutton.caption` と「バージョン情報」の項目名 `firststaffbutton.caption`
-/// ・シェルのツールチップの文字 `tooltip`
+/// ・シェルのツールチップの文字 `tooltip` とバルーンのリンクのツールチップの文字 `balloon_tooltip`
 /// である。`popupmenu.type` 系は**問い合わせない**裁定なので載せない。
 /// n≧2 の `char*.popupmenu.visible` は番号つきの名前（[`ResourceId::Numbered`]）として運ぶので載せない。
 ///
@@ -108,6 +108,9 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     // シェルのツールチップの文字。Reference つきで聞く。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#tooltip:1
     "tooltip",
+    // バルーンのリンクのツールチップの文字。Reference つきで聞く。色の 2 語は問い合わせないので載せない。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#balloon_tooltip:1
+    "balloon_tooltip",
 ];
 
 /// `id` がリソース送出許可集合（[`ALLOWED_RESOURCE_IDS`]）に属するかを判定する。
@@ -234,8 +237,9 @@ mod tests {
                 "kero.defaultleft",
                 "kero.defaulttop",
                 "tooltip",
+                "balloon_tooltip",
             ],
-            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋「設定…」の項目名＋「情報」枠と「バージョン情報」の項目名＋本体側／相方側の既定位置 4 語ずつと「すべて終了」の項目名＋シェルのツールチップの 29 名"
+            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋「設定…」の項目名＋「情報」枠と「バージョン情報」の項目名＋本体側／相方側の既定位置 4 語ずつと「すべて終了」の項目名＋シェルとバルーンのツールチップの 30 名"
         );
     }
 
@@ -283,6 +287,20 @@ mod tests {
             assert!(
                 !is_allowed_resource_id(id),
                 "{id} は windows-reactor 待ちか取らない裁定の名前なので許可集合に属してはならない"
+            );
+        }
+    }
+
+    /// バルーンのツールチップの色の 2 語は問い合わせないので許可集合に**入れない**。
+    #[test]
+    fn balloon_tooltip_color_names_are_not_allowed() {
+        for id in [
+            "balloon_tooltip.font.color",
+            "balloon_tooltip.background.color",
+        ] {
+            assert!(
+                !is_allowed_resource_id(id),
+                "{id} は問い合わせない名前なので許可集合に属してはならない"
             );
         }
     }

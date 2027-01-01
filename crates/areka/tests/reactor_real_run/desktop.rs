@@ -204,6 +204,12 @@ impl Records {
         self.lines.push(line);
     }
 
+    /// 答えが外れた行。
+    pub fn missed(&self) -> Vec<&str> {
+        let lines = self.lines.iter().map(String::as_str);
+        lines.filter(|l| l.contains("answer=not_met")).collect()
+    }
+
     /// 走りの名を頭に付けたファイルへ、`text` をそのまま残す。
     pub fn save(&self, label: &str, text: &str) {
         let path = self.dir.join(format!("{}-{label}", self.name));

@@ -1,24 +1,27 @@
-//! symphonia で wav・Ogg Vorbis・FLAC・MP3 を読む読み手。
+//! symphonia で wav・Ogg Vorbis・FLAC・MP3・AAC・ALAC・AIFF を読む読み手。
 
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
 
 use ::symphonia::core::audio::Channels;
-use ::symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use ::symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_ALAC};
+use ::symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use ::symphonia::core::errors::Error;
 use ::symphonia::core::formats::probe::Hint;
 use ::symphonia::core::formats::well_known::{
-    FORMAT_ID_FLAC, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
+    FORMAT_ID_ADTS, FORMAT_ID_FLAC, FORMAT_ID_ISOMP4, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
 };
 use ::symphonia::core::formats::{
     FormatId, FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType,
 };
 use ::symphonia::core::io::{MediaSource, MediaSourceStream};
 use ::symphonia::core::meta::MetadataOptions;
-use ::symphonia::core::units::{Duration, Timestamp};
+use ::symphonia::core::units::{Duration, TimeBase, Timestamp};
 use ::symphonia::default::{get_codecs, get_probe};
 
+use super::tags::collect;
 use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo, check_format};
+use crate::types::Tags;
 
 /// 長さの分からない wav では、symphonia がシークの先のバイトの位置を検査せずに掛け算する。
 const MAX_SEEK_FRAME: u64 = 1 << 40;
@@ -32,6 +35,8 @@ const OGG_WARM_UP: i64 = 8_192;
 /// symphonia は、シークした先の最後のページに誤った時刻を付け、前のページから続くパケットを捨て、
 /// 末尾の近くのシークを断るので、いつも 1 ページより手前へ移ってから進む。
 const OGG_LEAD: i64 = 1 << 20;
+/// AAC は、前の枠と重ねて音を作る。
+const AAC_WARM_UP: i64 = 1_024;
 
 /// シークの先のどれだけ手前から読むか。
 struct SeekRule {
@@ -72,27 +77,20 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
     let fact_frames = read_fact(&mut file);
     let mut format = probe(&file)?;
     let loop_tags = read_loop_tags(&mut *format);
+    let itunes_gap_tag = raw_tag(&mut *format, "com.apple.iTunes:iTunSMPB");
 
-    // 2 本目のパケットに当たると、symphonia の Ogg のシークが終わらなくなる。
-    let streams = format.tracks().len();
-    if streams > 1 {
-        return Err(OpenError::unsupported(format_args!("{streams} streams")));
-    }
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| OpenError::unsupported("no readable audio track"))?;
-    let params = track
-        .codec_params
-        .as_ref()
-        .and_then(|params| params.audio())
-        .ok_or_else(|| OpenError::unsupported("no audio parameters"))?;
-
-    let sample_rate = params.sample_rate.unwrap_or(0);
+    let (track, params) = audio_track(&*format)?;
+    let format_id = format.format_info().format;
+    let is_mp4 = format_id == FORMAT_ID_ISOMP4;
+    let sample_rate = if is_mp4 && params.codec == CODEC_ID_AAC {
+        mp4_aac_rate(params)?
+    } else {
+        params.sample_rate.unwrap_or(0)
+    };
     let channels = params.channels.as_ref().unwrap_or(&Channels::None);
     let count = channels.count();
     check_format(sample_rate, count)?;
 
-    let format_id = format.format_info().format;
     let is_wav = format_id == FORMAT_ID_WAVE;
     let is_mp3 = format_id == FORMAT_ID_MP3;
     let block_frames = params.frames_per_block.unwrap_or(1);
@@ -113,8 +111,36 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         length = length
             .and_then(|end| i64::try_from(end).ok()?.checked_sub(origin))
             .and_then(|frames| u64::try_from(frames).ok());
+    } else if format_id == FORMAT_ID_ADTS {
+        // 平均の枠の大きさから出した見積もりである。
+        length = None;
+    } else if is_mp4 {
+        if track.time_base != TimeBase::try_from_recip(sample_rate) {
+            return Err(OpenError::unsupported(
+                "the time scale is not the sample rate",
+            ));
+        }
+        // 断片に分けた MP4 は、ファイルかトラックのヘッダーの長さが 0 である。
+        let is_fragmented = format.media_info().duration == Some(Duration::ZERO);
+        length = track
+            .duration
+            .map(Duration::get)
+            .filter(|&frames| frames > 0 && !is_fragmented);
+        if let Some((before, frames)) = itunes_gap_tag
+            .zip(length)
+            .and_then(|(value, end)| itunes_gap(&value, end))
+        {
+            origin = before;
+            length = Some(frames);
+        }
     }
-    let seek_rule = seek_rule(track, format_id, block_frames, length);
+    let seek_rule = seek_rule(
+        track,
+        format_id,
+        format.tracks().len(),
+        block_frames,
+        length,
+    );
 
     let info = SourceInfo {
         sample_rate,
@@ -126,9 +152,7 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         seekable,
         loop_tags,
     };
-    let decoder = get_codecs()
-        .make_audio_decoder(params, &AudioDecoderOptions::default())
-        .map_err(open_error)?;
+    let decoder = make_decoder(params)?;
     let track_id = track.id;
     Ok(Box::new(SymphoniaReader {
         file,
@@ -145,6 +169,110 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
         used: 0,
         ended: false,
     }))
+}
+
+/// 曲のタグ。鳴らせない形式は断る。
+pub(super) fn read_tags(file: File) -> Result<Tags, OpenError> {
+    open(file.try_clone().map_err(OpenError::io)?)?;
+    let mut format = probe(&file)?;
+    // wav では、末尾に ID3v1 が在るときだけタグが渡る。wav のタグは、いつも無いことにする。
+    if format.format_info().format == FORMAT_ID_WAVE {
+        return Ok(Tags::default());
+    }
+    Ok(collect(format.metadata()))
+}
+
+/// 鳴らす音声のトラック。
+fn audio_track(format: &dyn FormatReader) -> Result<(&Track, &AudioCodecParameters), OpenError> {
+    let is_mp4 = format.format_info().format == FORMAT_ID_ISOMP4;
+    let track = if is_mp4 {
+        if format.first_track(TrackType::Video).is_some() {
+            return Err(OpenError::unsupported("the file has a video track"));
+        }
+        let mut tracks = format
+            .tracks()
+            .iter()
+            .filter(|track| track.track_type() == Some(TrackType::Audio));
+        let track = tracks.next();
+        if tracks.next().is_some() {
+            return Err(OpenError::unsupported("more than one audio track"));
+        }
+        // DRM つきの音声は、symphonia では種類の無いトラックになる。
+        track.ok_or_else(|| {
+            OpenError::unsupported("no readable audio track (the file may be protected by DRM)")
+        })?
+    } else {
+        // 2 本目のパケットに当たると、symphonia の Ogg のシークが終わらなくなる。
+        let streams = format.tracks().len();
+        if streams > 1 {
+            return Err(OpenError::unsupported(format_args!("{streams} streams")));
+        }
+        format
+            .default_track(TrackType::Audio)
+            .ok_or_else(|| OpenError::unsupported("no readable audio track"))?
+    };
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .ok_or_else(|| OpenError::unsupported("no audio parameters"))?;
+
+    let (feature, enabled, max_channels) = match params.codec {
+        CODEC_ID_AAC => ("aac", cfg!(feature = "aac"), 2),
+        // 7 と 8 チャンネルでは、symphonia の並びとマスクが合わない。
+        CODEC_ID_ALAC => ("alac", cfg!(feature = "alac"), 6),
+        _ if is_mp4 => {
+            return Err(OpenError::unsupported(
+                "the audio in the MP4 file is neither AAC nor ALAC",
+            ));
+        }
+        _ => return Ok((track, params)),
+    };
+    if !enabled {
+        return Err(OpenError::unsupported(format_args!(
+            "the feature `{feature}` is disabled"
+        )));
+    }
+    let channels = params.channels.as_ref().map_or(0, Channels::count);
+    if channels > max_channels {
+        return Err(OpenError::unsupported(format_args!(
+            "{channels} channels of {}",
+            feature.to_uppercase()
+        )));
+    }
+    Ok((track, params))
+}
+
+fn make_decoder(params: &AudioCodecParameters) -> Result<Box<dyn AudioDecoder>, OpenError> {
+    get_codecs()
+        .make_audio_decoder(params, &AudioDecoderOptions::default())
+        .map_err(|error| match params.codec {
+            CODEC_ID_AAC => {
+                OpenError::unsupported(format_args!("HE-AAC or another non-LC AAC ({error})"))
+            }
+            _ => open_error(error),
+        })
+}
+
+/// M4A の AAC の周波数。トラックの欄は 16 ビットなので、入らない周波数はデコーダーの値を使う。
+fn mp4_aac_rate(params: &AudioCodecParameters) -> Result<u32, OpenError> {
+    let track = params.sample_rate.unwrap_or(0);
+    let decoded = make_decoder(params)?
+        .codec_params()
+        .sample_rate
+        .unwrap_or(0);
+    if decoded == track || decoded > u32::from(u16::MAX) {
+        Ok(decoded)
+    } else if decoded < track {
+        // AAC-LC の後ろに SBR を書き足した HE-AAC では、symphonia は SBR を見落とし、半分の周波数の音を返す。
+        Err(OpenError::unsupported(format_args!(
+            "HE-AAC (the track is {track} Hz but its AAC-LC part is {decoded} Hz)"
+        )))
+    } else {
+        Err(OpenError::unsupported(format_args!(
+            "the track is {track} Hz but its AAC is {decoded} Hz"
+        )))
+    }
 }
 
 fn probe(file: &File) -> Result<Box<dyn FormatReader>, OpenError> {
@@ -192,14 +320,17 @@ fn without_block_padding(frames: u64, block_frames: u64, fact: Option<u64>) -> u
         .unwrap_or(frames)
 }
 
-fn read_loop_tags(format: &mut dyn FormatReader) -> Option<LoopTags> {
+fn raw_tag(format: &mut dyn FormatReader, name: &str) -> Option<String> {
     let mut metadata = format.metadata();
     let tags = &metadata.skip_to_latest()?.media.tags;
-    let value = |name: &str| {
-        tags.iter()
-            .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))
-            .and_then(|tag| tag.raw.value.to_string().trim().parse().ok())
-    };
+    let tag = tags
+        .iter()
+        .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))?;
+    Some(tag.raw.value.to_string())
+}
+
+fn read_loop_tags(format: &mut dyn FormatReader) -> Option<LoopTags> {
+    let mut value = |name| raw_tag(format, name)?.trim().parse().ok();
     let tags = LoopTags {
         start: value("LOOPSTART"),
         length: value("LOOPLENGTH"),
@@ -208,9 +339,24 @@ fn read_loop_tags(format: &mut dyn FormatReader) -> Option<LoopTags> {
     tags.start.or(tags.length).or(tags.end).map(|_| tags)
 }
 
+/// `iTunSMPB` の、前の余分と、余分を除いた長さ。ファイルの長さと合うときだけ返す。
+fn itunes_gap(value: &str, end: u64) -> Option<(i64, u64)> {
+    let mut fields = value
+        .split_whitespace()
+        .skip(1)
+        .map(|field| u64::from_str_radix(field, 16).ok());
+    let mut next = || fields.next().flatten();
+    let (before, after, frames) = (next()?, next()?, next()?);
+    let rest = end.checked_sub(before.checked_add(frames)?)?;
+    // 最後の枠の長さを縮めて書くエンコーダーでは、後ろの余分の一部しかファイルに残らない。
+    let fits = frames > 0 && rest <= after;
+    fits.then_some((i64::try_from(before).ok()?, frames))
+}
+
 fn seek_rule(
     track: &Track,
     format_id: FormatId,
+    tracks: usize,
     block_frames: u64,
     length: Option<u64>,
 ) -> SeekRule {
@@ -237,6 +383,17 @@ fn seek_rule(
         }
         // 後ろへ戻ると、symphonia は前に読んだ枠の番号と比べて、続く枠を捨てる。
         FORMAT_ID_FLAC => rule.reopen = true,
+        FORMAT_ID_ADTS => {
+            rule.warm_up = AAC_WARM_UP;
+            rule.lead = AAC_WARM_UP;
+        }
+        FORMAT_ID_ISOMP4 => {
+            rule.warm_up = AAC_WARM_UP;
+            // 章のトラックが音声より短いと、symphonia はその終わりより後ろへのシークを断るので、先頭から読む。
+            rule.lead = if tracks > 1 { i64::MAX } else { AAC_WARM_UP };
+            // 終わりまで読んだ後のシークでは、開き直さないと次の読み取りが誤りになる。
+            rule.reopen = true;
+        }
         _ => {}
     }
     rule
@@ -298,7 +455,14 @@ impl SymphoniaReader {
                 }
                 Ok(None) => break,
                 // 長さの分からない wav は、ファイルの終わりをこの誤りで知らせる。
-                Err(error) if is_end_of_data(&error) && self.info.length.is_none() => break,
+                // ADTS では、枠の途中で切れた印である。
+                Err(error)
+                    if is_end_of_data(&error)
+                        && self.info.length.is_none()
+                        && self.format.format_info().format != FORMAT_ID_ADTS =>
+                {
+                    break;
+                }
                 Err(error) => return Err(read_error(error)),
             };
             if packet.track_id != self.track_id
@@ -397,15 +561,18 @@ impl Reader for SymphoniaReader {
         let rule = &self.seek_rule;
         let ts = target.saturating_add(self.origin);
         let skip_to = target.saturating_sub(rule.warm_up);
-        self.format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Timestamp {
-                    ts: Timestamp::new(ts.saturating_sub(rule.lead).max(rule.first)),
-                    track_id: self.track_id,
-                },
-            )
-            .map_err(read_error)?;
+        // 開き直すと先頭に居る。中身の無いトラックが在ると、symphonia は先頭へのシークも断る。
+        if !(rule.reopen && rule.lead == i64::MAX) {
+            self.format
+                .seek(
+                    SeekMode::Accurate,
+                    SeekTo::Timestamp {
+                        ts: Timestamp::new(ts.saturating_sub(rule.lead).max(rule.first)),
+                        track_id: self.track_id,
+                    },
+                )
+                .map_err(read_error)?;
+        }
         self.decoder.reset();
 
         let channels = self.channels();
@@ -423,6 +590,9 @@ impl Reader for SymphoniaReader {
     }
 }
 
+#[cfg(test)]
+#[path = "symphonia_music_tests.rs"]
+pub(super) mod music_tests;
 #[cfg(test)]
 #[path = "symphonia_specimen_tests.rs"]
 mod specimen_tests;

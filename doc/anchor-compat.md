@@ -141,7 +141,7 @@
 |---|---|
 | `anchor-style-canon`（見た目の作者指定・実装済み） | 2.1 の 8・9 と 2.4・2.5 の決めを持つ。`\f[anchor*]`・`\f[anchor.font.color]`・descript の `anchor.*`（影の 12 項目を除く）を 3 つの状態の見た目に使い、押した飛び先を覚える。影の 12 項目は `text-align-shadow-canon` が持つ |
 | `range-choice-tag`（`\__q` の範囲の選択肢） | 開きから閉じまでの文字を 1 つの範囲にする記録（`state_anchor.rs`）と、選択肢とアンカーが種類違いで並ぶ共通の範囲の列（`ChoiceSpan` の `kind`＝`SpanKind`）の上に乗る。開きと閉じの対応の判定（`pair_anchors`）、崩れた形と別の場所へ書いた文字の扱い（2.1 の 2a〜2c・2.2 の D-1・D-2）を揃えるかどうかは、その spec で決める |
-| `balloon-link-hover`（`OnAnchorHover`・行き先の説明） | 当たりの行（`ChoiceHitRow`）が種類・ID・範囲の文字・引数を持つので、アンカーの上にマウスがあることと、イベントに載せる材料をそこから読める。ホバーの判定の順（2.1 の 7）と Reference0 の文字の決め（2.1 の 10）を共有する |
+| `balloon-link-hover`（`OnAnchorHover`・行き先の説明） | 着地済み。当たりの行（`ChoiceHitRow`）の種類・ID・範囲の文字・引数から、ホバーの判定の順（2.1 の 7）と Reference0 の文字の決め（2.1 の 10）のとおりに `OnAnchorHover`（選択肢は `OnChoiceHover`）の Reference を作る。正典は止まったと見なす時間・回数・答えが無いときの表示・返った台本と選択肢の待ちの関係に黙っている。`balloon_tooltip` は乗ったときでなく止まったときに 1 回尋ね、アンカーでも尋ねる。ホバーのイベントに台本を返すと選択肢の待ちが置き換わり、`\C` で始めれば待ちが残る。答えが無いときに行き先を出すのは areka 独自の働きである。どれも SSP では測っていない。決めの一覧は `compat-architecture.md` §8「ツールチップ（リンクの説明）」 |
 | `link-context-copy`（右クリックでの行き先のコピー） | 着地済み。右ボタンと中ボタンの押下は、今もアンカーの選択にしない。右ボタンを押したリンクは `areka-input` の `link_press.rs`（`PressedLink`）が控え、同じリンクの上で離すと、当たりの行（種類・ID・引数・範囲の文字）から `areka-runtime` の `link_text.rs` がコピーする文字列を決める。箱のリンクの上で始まった右クリックでは、マウスのイベントをゴーストへ送らない |
 
 4 本が前提にしてよいもの:
