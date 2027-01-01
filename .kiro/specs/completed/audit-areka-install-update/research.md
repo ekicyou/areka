@@ -686,7 +686,7 @@ C26 の約束（roadmap の C26 の行）: ⑴ ほかの 2 本の持ち物は持
 
 ### 書き足した brief
 
-- `.kiro/specs/link-context-copy/brief.md` と `.kiro/specs/balloon-link-hover/brief.md`: 古いパス `crates/areka/src/readme/destination.rs` を今のパス `crates/areka-session/src/readme/destination.rs` として読む件を書き足した（どちらも `completed/` でないことを確かめた。`crates/areka/src/readme/` は今は無い）。
+- `.kiro/specs/link-context-copy/brief.md` と `.kiro/specs/completed/balloon-link-hover/brief.md`: 古いパス `crates/areka/src/readme/destination.rs` を今のパス `crates/areka-session/src/readme/destination.rs` として読む件を書き足した（どちらも `completed/` でないことを確かめた。`crates/areka/src/readme/` は今は無い）。
 
 ### 知らせなかったもの
 
