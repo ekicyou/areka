@@ -28,7 +28,7 @@ pub use package::{
     IdentityAnswer, PackageIdentity, PackageRun, ZipWhy, detect_package_run, package_data_dir,
     read_identity,
 };
-pub use within::is_same_or_below;
+pub use within::{fold_case, is_same_or_below, resolved};
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};

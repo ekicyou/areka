@@ -81,6 +81,9 @@ pub mod boot_config;
 /// 起動前の解決は `install::startup::resolve_boot` が、記憶の書き込みは boot 成功直後の `on_boot_ok` が結線する。
 pub mod boot_resolve;
 
+/// 記憶の置き場ごとに areka を 1 つにする見張りと、2 つ目からの頼みの受け口。
+pub mod boot_guard;
+
 /// 窓への閉鎖要求の受け手。
 pub mod app_exit;
 
