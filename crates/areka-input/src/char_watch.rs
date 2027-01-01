@@ -3,6 +3,7 @@
 //! キャラ窓ごとに出入り（`OnMouseEnter`／`Leave`／`EnterAll`／`LeaveAll`）とホイール
 //! （`OnMouseWheel`）を見張って kanade へ送る排他の系。処理の順は、出る窓を入る窓より先・出入りをホイールより先。
 //! 出入りは移動の間引きを通さない。横のホイールは読まない。
+//! バルーンと箱のリンクの滞在（`OnChoiceHover`・`OnAnchorHover`）は `link_hover.rs` が見張る。
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -93,12 +94,14 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
     let seats = seats_in_map::<MouseWiring>(world);
     let mut overs = collect_overs(world);
     let news = collect_news(world);
+    let links = link_hover::look(world);
     for seat in seats {
         let (mine, rest): (Vec<_>, Vec<_>) = overs.into_iter().partition(|(s, _)| *s == seat);
         overs = rest;
         let mine = mine.into_iter().map(|(_, o)| o).collect();
         watch_seat(world, seat, mine, &news, &mut read_lines);
     }
+    link_hover::step(world, links);
     tooltip_turn::drop_orphan(world);
     for (_, over) in overs {
         crate::seat_route::warn_unresolved_once::<MouseWiring>(world, over.window);
@@ -607,6 +610,9 @@ fn wheel_box(
 
 #[path = "cursor_answer.rs"]
 pub mod cursor_answer;
+
+#[path = "link_hover.rs"]
+mod link_hover;
 
 #[path = "tooltip_turn.rs"]
 pub mod tooltip_turn;

@@ -43,7 +43,7 @@
   - _Requirements: 1.3, 2.3, 2.8_
 
 - [ ] 3. 中心: 止まりの判定とツールチップ
-- [ ] 3.1 リンクの上で止まったことを数え、イベントを送る
+- [x] 3.1 リンクの上で止まったことを数え、イベントを送る
   - 毎 tick の見張りに、カーソルの居る窓の下のリンクを引く段と、滞在を進める段を足す。普通のバルーンと箱の両方を見る
   - 滞在の鍵は、`design.md` の「滞在の始まりと終わり」のとおりにする。場所の内容が消された回数は、文字の層の読み口を公開して使う
   - 今ある止まりの時計で数え、機会が来たら種類に合う 1 語だけを GET で送る。Reference は行から 1 回作る。期限には tick の起こしを預ける
@@ -148,3 +148,4 @@
 - 1: 見た範囲は `d206c1c90` から `c2eb114ce` まで（コードの変更は PR#943 と PR#944 の 2 つ）。型・関数の形・処理の順・要件に響くずれは無い。行数と行番号のずれは `doc/compat-architecture.md`（1,238 行）と `doc/anchor-compat.md`（157 行・直す行は `:144`）の 2 つで、`design.md` を直した。
 - 1: `sakura-time-critical` と `range-choice-tag` は、どちらも未着地。2.2 と 3.6 の条件つきの項は行わない。5.1 の「`sakura-time-critical` の brief へ 5 項を書き写す」は行う。
 - 1: brief の申し送り（`anchor-style-canon`）の論点は、設計のとおり「強調の控え（`choice_hover`）を使わず、当たりの行を自分で引く」で決まっている。`settle_after_selection` と `dispatch_selection` の引数が増えたが、この spec は触らない。
+- 3.1: tick の起こしを預けるファイルを足したら、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` へ 1 行足す。入力のクレートのテストでは見つからないので、後のタスクも `cargo test -p areka --bin areka -- --skip talk_alloc --skip alloc_talk` を最後に 1 回回す。確保のテストと全体テストは `/kiro-complete` に任せる。

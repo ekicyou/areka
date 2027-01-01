@@ -707,7 +707,7 @@ impl TextLayerState {
     }
 
     /// その場所（箱の場所も）の内容が消された回数（配置の覚えの鍵）。読むだけで状態を変えない。
-    pub(crate) fn clears_at(&self, place: &PlaceKey) -> u64 {
+    pub fn clears_at(&self, place: &PlaceKey) -> u64 {
         self.clears.get(place).copied().unwrap_or(0)
     }
 

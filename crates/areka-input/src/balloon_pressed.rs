@@ -187,7 +187,7 @@ fn record_link(
     true
 }
 
-/// 普通のバルーンの窓の、離した点の下のリンク。
+/// 普通のバルーンの窓の、ポインタの点の下のリンク。
 pub(crate) fn balloon_link_under(
     world: &World,
     window: Entity,

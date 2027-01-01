@@ -1,0 +1,189 @@
+//! リンクの滞在の見張り: カーソルの居る窓の下のリンクを引き、止まったら `OnChoiceHover`・`OnAnchorHover` を送る。
+//!
+//! 止まりの決まりは [`plan_rest`] のもの。滞在はリンクの身元と、その場所の内容が消された回数で見分ける。
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::time::Duration;
+
+use areka_emo_text::actor::ChoiceHitRow;
+use areka_emo_text::state::SpanKind;
+use areka_kanade::KanadeMsg;
+use areka_kanade::change::ShioriMethod;
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use bevy_ecs::prelude::*;
+use tracing::debug;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
+use wintf::ecs::find_owner_window;
+use wintf::ecs::pointer::PointerState;
+use wintf::ecs::world::TickWaker;
+
+use crate::balloon::balloon_link_under;
+use crate::hover_region::{RestClock, RestPlan, RestSighting, plan_rest};
+use crate::link_press::{LinkAt, PressedLink};
+use crate::shell_box_handler::box_link_under;
+use crate::{MouseWiring, window_runtime_wiring, window_seat};
+
+/// カーソルの居る窓ごとの控え（鍵は窓の entity）。
+#[derive(Resource, Default)]
+struct LinkHovers(HashMap<Entity, Seen>);
+
+struct Seen {
+    /// 前に見た窓の中の位置。
+    client: (i64, i64),
+    stay: Option<LinkStay>,
+}
+
+struct LinkStay {
+    link: PressedLink,
+    /// その場所の内容が消された回数。
+    clears: u64,
+    /// カーソルが動いてこのリンクの上に居ることが分かったか。
+    entered: bool,
+    rest: RestClock,
+}
+
+/// 1 刻みぶんの、カーソルの居る窓 1 つの見え方。
+pub(super) struct LinkSight {
+    window: Entity,
+    seat: GhostSeatId,
+    client: (i64, i64),
+    link: Option<(LinkAt, u64)>,
+}
+
+/// カーソルの居る窓ごとに、点の下のリンクを引く。
+pub(super) fn look(world: &mut World) -> Vec<LinkSight> {
+    thread_local! {
+        static OWNERS: CachedQuery<Entity, With<PointerState>> = const { Cell::new(None) };
+    }
+    let owners: Vec<Entity> = with_cached_query(&OWNERS, world, |q, world| q.iter(world).collect());
+    owners
+        .into_iter()
+        .filter_map(|owner| {
+            let state = world.get::<PointerState>(owner)?;
+            let window = find_owner_window(world, owner)?;
+            let seat = window_seat(world, window)?;
+            let link = if world.get::<BalloonWindowMarker>(window).is_some() {
+                balloon_link_under(world, window, state)
+            } else if world.get::<CharWindowMarker>(window).is_some() {
+                box_link_under(world, window, state)
+            } else {
+                return None;
+            };
+            Some(LinkSight {
+                window,
+                seat,
+                client: (state.client_point.x.into(), state.client_point.y.into()),
+                link: link.and_then(|link| {
+                    let runtime = window_runtime_wiring(world, window)?.runtime();
+                    let clears = runtime
+                        .try_borrow()
+                        .ok()?
+                        .state()
+                        .clears_at(&link.key.place);
+                    Some((link, clears))
+                }),
+            })
+        })
+        .collect()
+}
+
+/// 滞在を 1 刻み進め、期限が来ていれば機会を始める。カーソルの居なくなった窓の控えは捨てる。
+pub(super) fn step(world: &mut World, sights: Vec<LinkSight>) {
+    world.init_resource::<LinkHovers>();
+    let mut before = std::mem::take(&mut world.resource_mut::<LinkHovers>().0);
+    let mut seat_now: HashMap<GhostSeatId, u64> = HashMap::new();
+    for sight in sights {
+        let prev = before.remove(&sight.window);
+        let moved = prev.as_ref().is_some_and(|p| p.client != sight.client);
+        let stay = sight.link.map(|(link, clears)| {
+            let mut stay = prev
+                .and_then(|p| p.stay)
+                .filter(|s| s.link == link.key && s.clears == clears)
+                .unwrap_or_else(|| LinkStay {
+                    link: link.key,
+                    clears,
+                    entered: false,
+                    rest: RestClock::default(),
+                });
+            stay.entered |= moved;
+            if stay.entered
+                && let Some(wiring) = in_seat_map_mut::<MouseWiring>(world, sight.seat)
+            {
+                let now_ms = *seat_now
+                    .entry(sight.seat)
+                    .or_insert_with(|| (wiring.now_ms)());
+                let seen = RestSighting {
+                    now_ms,
+                    moved,
+                    held: false,
+                    closed: wiring.is_closed(),
+                };
+                let (rest, plan) = plan_rest(stay.rest, true, seen, wiring.hover_ms);
+                stay.rest = rest;
+                match plan {
+                    RestPlan::Idle => {}
+                    RestPlan::Wait { due_ms } => {
+                        TickWaker::new().wake_after(Duration::from_millis(due_ms - now_ms));
+                    }
+                    RestPlan::Due => {
+                        stay.rest.spent = true;
+                        begin_opportunity(world, sight.seat, &link.row);
+                    }
+                }
+            }
+            stay
+        });
+        let seen = Seen {
+            client: sight.client,
+            stay,
+        };
+        world
+            .resource_mut::<LinkHovers>()
+            .0
+            .insert(sight.window, seen);
+    }
+}
+
+/// 機会 1 回: リンクの種類に合うイベントを送り、結果を残す。
+fn begin_opportunity(world: &World, seat: GhostSeatId, row: &ChoiceHitRow) {
+    let (kind, event) = match row.kind {
+        SpanKind::Choice => ("choice", "OnChoiceHover"),
+        SpanKind::Anchor => ("anchor", "OnAnchorHover"),
+    };
+    let sent = send_event(world, seat, event, link_references(row));
+    debug!(
+        event = "link_hover_opportunity",
+        seat = %seat,
+        kind,
+        id = row.id,
+        sent = if sent { event } else { "" },
+        reason = if sent { "" } else { "not_sent" },
+        "リンクの上で止まった"
+    );
+}
+
+/// イベントに載せる列: 題・ID・付随する引数（空の引数も残す）。
+fn link_references(row: &ChoiceHitRow) -> Vec<String> {
+    [&row.label, &row.id]
+        .into_iter()
+        .chain(&row.references)
+        .cloned()
+        .collect()
+}
+
+/// イベントを GET で送る。返り値は送れたか（kanade が止まっていれば偽）。
+fn send_event(world: &World, seat: GhostSeatId, id: &str, references: Vec<String>) -> bool {
+    let msg = KanadeMsg::RaiseEvent {
+        id: id.to_owned(),
+        references,
+        method: ShioriMethod::Get,
+        reply: None,
+    };
+    in_seat_map::<MouseWiring>(world, seat).is_some_and(|w| w.sender.send(msg).is_ok())
+}
+
+#[cfg(test)]
+#[path = "link_hover_tests.rs"]
+mod tests;

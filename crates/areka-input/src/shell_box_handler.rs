@@ -240,7 +240,7 @@ pub(super) fn on_box_pointer_pressed(
     press_with_point(world, seat, scope, state, point)
 }
 
-/// シェルの窓の、離した点の下の箱のリンク。
+/// シェルの窓の、ポインタの点の下の箱のリンク。
 pub(crate) fn box_link_under(
     world: &World,
     window: Entity,
