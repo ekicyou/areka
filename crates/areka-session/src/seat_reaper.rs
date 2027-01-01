@@ -8,6 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
+use areka_ghost::{GhostRuntime, GhostShutdownError};
 use areka_kanade::{CloseReason, KanadeMsg, KanadeNotice, ShioriCut, WaitBudget};
 use areka_placement::seat::GhostSeatId;
 use wintf::ecs::world::{WakingSender, waking_channel};
@@ -16,7 +17,7 @@ use wintf::ecs::world::{WakingSender, waking_channel};
 ///
 /// **落としても何も起きない。降ろすのは必ず [`SessionRemains::finish`] を呼ぶこと。**
 pub struct SessionRemains {
-    pub(crate) ghost: Option<areka_ghost::GhostRuntime>,
+    pub(crate) ghost: Option<GhostRuntime>,
     pub(crate) seriko: Option<areka_actor::ActorHandle>,
     /// 降ろし終えるまで持つだけの欄（kanade への送出端の写しと知らせの受信端）。
     pub(crate) _kanade: Option<Sender<KanadeMsg>>,
@@ -37,24 +38,34 @@ impl SessionRemains {
         reason: CloseReason,
         budget: Option<WaitBudget>,
     ) -> (windows_core::Result<()>, Option<ShioriCut>) {
-        // 終了握手: OnClose 応答の再生完了待ちは kanade の `ForceQuit` 終了系列内で処理される。
         let mut cut = None;
-        if let Some(runtime) = self.ghost {
-            let result = match budget {
-                Some(budget) => {
-                    let (result, fired) = runtime.shutdown_within(reason, budget);
-                    cut = fired;
-                    result
-                }
-                None => runtime.shutdown(reason),
-            };
-            if let Err(err) = result {
-                tracing::error!(error = %err, "ghost 結線層の終了統括に失敗しました");
-                return (
-                    Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL)),
-                    cut,
-                );
+        let result = self.finish_with(|runtime| match budget {
+            Some(budget) => {
+                let (result, fired) = runtime.shutdown_within(reason, budget);
+                cut = fired;
+                result
             }
+            None => runtime.shutdown(reason),
+        });
+        (result, cut)
+    }
+
+    /// 期限なしの [`SessionRemains::finish`] と同じ手順で降ろし、MAKOTO の DLL の降ろしは始めるだけで待たない。
+    pub(crate) fn finish_leaving_makoto(self, reason: CloseReason) -> windows_core::Result<()> {
+        self.finish_with(|runtime| runtime.shutdown_leaving_makoto(reason))
+    }
+
+    /// 降ろす手順の本体（実行系の終わらせ方は `down` が決める）。
+    fn finish_with(
+        self,
+        down: impl FnOnce(GhostRuntime) -> Result<(), GhostShutdownError>,
+    ) -> windows_core::Result<()> {
+        // 終了握手: OnClose 応答の再生完了待ちは kanade の `ForceQuit` 終了系列内で処理される。
+        if let Some(runtime) = self.ghost
+            && let Err(err) = down(runtime)
+        {
+            tracing::error!(error = %err, "ghost 結線層の終了統括に失敗しました");
+            return Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL));
         }
 
         // seriko inbox への送信端は 4 本ある: (a) ghost 側の `SerikoSink`（上の `shutdown` が drop）、
@@ -65,13 +76,10 @@ impl SessionRemains {
             && let Err(err) = seriko.join()
         {
             tracing::error!(error = %err, "seriko アクターの join に失敗しました");
-            return (
-                Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL)),
-                cut,
-            );
+            return Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL));
         }
 
-        (Ok(()), cut)
+        Ok(())
     }
 }
 
