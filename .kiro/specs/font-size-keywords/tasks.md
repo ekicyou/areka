@@ -57,3 +57,5 @@
   - `a_second_balloon_timeout_through_shiori_leaves_no_live_bytes`: −164（確保 10,168 回、解放 10,173 回）
   - `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red`: +164（40 のはずが 204。確保 1,834 回、解放 1,828 回）
 - 最終検証: 本物の `areka.exe` を `emo2` で 1 回立て、9 語で書いた字の絵が、同じ倍率の百分率で書いた絵と 1 バイトも違わないことを `dump_balloon` で確かめた。9 語の警告は出ず、`check_script` の診断も 0 件だった。
+
+- 完了時の棚卸（2027-01-01）: その場で解決 0 件・申し送り 3 件（`alloc-talk-cage-flakes` へ揺れ 3 行、`areka-test-parallel-flakes` の件 14 へ 1 行、`check-script-arg-checks` へ語の扱いの変化）・起票 0 件。
