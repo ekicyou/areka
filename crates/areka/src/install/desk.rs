@@ -31,6 +31,7 @@ use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use bevy_ecs::world::World;
 use wintf::ecs::world::{WakingSender, waking_channel};
 
+use super::ends::ArchiveEnd;
 use super::fetch_url::{self, FetchJob, FetchTools};
 use super::judge::GhostFacts;
 use super::names;
@@ -69,6 +70,10 @@ pub(crate) struct InstallDesk {
     pub(super) worker: Option<Sender<InstallOrder>>,
     /// 背景のスレッドが依頼を扱っている最中か。
     pub(super) busy: bool,
+    /// 背景のスレッドが扱っている引き渡しの依頼の札。
+    pub(super) running_ticket: Option<u32>,
+    /// 終わった引き渡しの依頼の札と終わり方（取り出されるまで、最後の 1 件だけ預かる）。
+    pub(super) ticket_ends: Option<(u32, Vec<ArchiveEnd>)>,
     /// 背景のスレッドへ最後に渡した依頼の席。
     pub(super) order_seat: Option<GhostSeatId>,
     /// 背景のスレッドへ最後に渡した依頼の宛先のゴーストの名前（席が降りた後の記録に使う）。
@@ -111,6 +116,8 @@ impl InstallDesk {
             queue: VecDeque::new(),
             worker: None,
             busy: false,
+            running_ticket: None,
+            ticket_ends: None,
             order_seat: None,
             order_ghost: String::new(),
             asks_tx,
@@ -470,12 +477,22 @@ pub(crate) fn discard_for_exit(world: &mut World) {
 fn answer(world: &mut World, ask: DeskAsk) {
     let closing = world.non_send::<InstallDesk>().gate.is_closing();
     match ask {
+        DeskAsk::OrderEnds { ticket, ends } => {
+            with_desk(world, |desk| {
+                desk.running_ticket = None;
+                desk.ticket_ends = Some((ticket, ends));
+            });
+        }
         DeskAsk::OrderDone => {
-            with_desk(world, |desk| desk.busy = false);
+            with_desk(world, |desk| {
+                desk.busy = false;
+                desk.running_ticket = None;
+            });
         }
         DeskAsk::WorkerPanicked => {
             with_desk(world, |desk| {
                 desk.busy = false;
+                desk.running_ticket = None;
                 desk.worker = None;
             });
             overwrite::on_worker_panicked(world);
@@ -728,10 +745,11 @@ fn hand_next_order(world: &mut World) {
             // 取っ手は持たない（落としても join しない）。終了で待つのは門の役目。
             spawn_worker(desk.asks_tx.clone(), desk.gate.clone()).0
         });
-        let seat = order.seat;
+        let (seat, ticket) = (order.seat, order.origin.ticket());
         let sent = worker.send(order);
         if sent.is_ok() {
             desk.busy = true;
+            desk.running_ticket = ticket;
             desk.order_seat = seat;
         } else {
             desk.worker = None;
