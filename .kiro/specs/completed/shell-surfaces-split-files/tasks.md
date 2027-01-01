@@ -158,3 +158,4 @@
 - 完了時にその場で解決: `doc/composite-shell.md`・`briefing-assets.md`・`doc/compat-architecture.md`（同じ面の番号の行）の古い記述を直した。
 - 完了時に起票: SSP との違い 2 件を `surface-redefinition-ssp-gap` へ（今の動きが開発者の決めに基づくため、開発者の決めが要る）。
 - 完了時に申し送り: `config-parse-diagnostics`・`ghost-material-metadata` の brief。
+- 完了の全体テスト（コミット a793d8744）は 42 段のうち 41 段が緑、`alloc_talk_ways_tests` の 1 本（`a_long_choice_talk_leaves_nothing_beyond_a_short_one`）が赤。同じ実行ファイルの回し直しは、1 本だけも組の 12 本も緑。原因は未解明。開発者の裁定で、既知の揺れとして `alloc-talk-cage-flakes` へ申し送って進めた。全体テスト済みの印は書いていない。
