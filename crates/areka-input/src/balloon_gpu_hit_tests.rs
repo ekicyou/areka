@@ -172,7 +172,11 @@ fn only_a_sent_left_press_on_an_anchor_remembers_it() {
             middle_down,
             ..Default::default()
         });
-        assert!(!on_balloon_pointer_pressed(&mut world, window, window, &ev));
+        // 右の押下はコピーのためにリンクを控えるので、受け取ったと答える。
+        assert_eq!(
+            on_balloon_pointer_pressed(&mut world, window, window, &ev),
+            right_down
+        );
     }
     assert!(rx.try_recv().is_err(), "右と中は選択を送らない");
     assert!(!rt.borrow().anchor_visited("x", &references), "右と中");
