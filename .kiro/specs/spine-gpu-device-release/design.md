@@ -14,7 +14,7 @@
 
 ### Goals
 - 足場 `SpineHarness` を片付けたら、D2D の参照の数が 1 に戻る。
-- 同じ形で装置を残す 5 つの支えも直す。
+- 同じ形で装置を残す 5 つの支えと、支えを通さないテスト 1 本も直す。
 - 足場の片付けと、本番と同じ経路のゴーストの切り替えを、常設のテストで見張る。
 - スレッドの数とメモリを、直しの前と後に測って残す。
 
@@ -65,7 +65,7 @@
 | 案 | 良い点 | 足りない点 | 判断 |
 |---|---|---|---|
 | (a) 捨てるときにループを回す小さな欄 `PumpOnDrop` を、装置と送信端の後・許可の前に置く | 片付けの関数を持たない支えにも効く。順を欄の並びで表せる | 終わらなかった仕事は見つけられない | 5 つの支えに採る |
-| (b) 片付けの関数の中で呼ぶ関数 `finish_ui_task` | 仕事の終わりを確かめられる | `Frontend`・`areka-input` の `Rig`・`areka-emo-text` の `Rig` は片付けの関数を持たない | 足場だけに採る |
+| (b) 片付けの関数の中で呼ぶ関数 `finish_ui_task` | 仕事の終わりを確かめられる | `Frontend`・`areka-input` の `Rig`・`areka-emo-text` の `Rig` は片付けの関数を持たない | 足場と、`JoinHandle` を手に持つテスト 1 本に採る |
 | (c) `GpuPermit` の `Drop` で回す | 変更が 1 か所 | 許可の仕組みを変える（範囲外）。許可を持たない `areka-emo-text` に効かない。終わりも確かめられない | 採らない |
 
 足場に欄 `PumpOnDrop` を足さない理由は 2 つある。足場は `JoinHandle` を持つので (b) で終わりまで確かめられる。また、欄を足すと、足場をほどいて組み直す 2 か所（`areka-session/src/spine_tests/alloc_idle_tests.rs`・`areka/src/talk_alloc_tests/alloc_talk_test_support.rs`）も直すことになる。
@@ -104,6 +104,7 @@
 | `areka/src/mcp/dump_surface_gpu_test_support.rs` | `GpuRig` の `_gpu` の前に `_pump` |
 | `areka-runtime/src/same_script_test_support.rs` | `Frontend` の `_gpu` の前に `_pump` |
 | `areka-input/src/link_press_balloon_tests.rs` | `Rig` の `_permit` の前に `_pump` |
+| `areka-input/src/balloon_choice_settle_tests.rs` | GPU で描く 1 本の終わりで仕事を終わらせる |
 | `areka-emo-text/src/actor_test_support.rs` | 同じ役の小さな型 `PumpOnDrop` |
 | `areka-emo-text/src/actor_lookahead_tests.rs` | `Rig` の最後の欄に `_pump` |
 | `areka-emo-text/src/actor_choice_marker_tests.rs` | `Scene` の欄 `talk` を `rig` の前へ移す |
@@ -150,7 +151,7 @@ sequenceDiagram
 | 2.4 | 実 GPU・`#[ignore]` なし | `gpu_release_tests.rs` |
 | 3.1, 3.4 | 呼び手の一覧と、描かない物の数 | 計測 M1 |
 | 3.2 | 支えごとに 1 本を測る | 計測 M1・`D2dRefs` |
-| 3.3 | 残す支えを直す | `PumpOnDrop`（5 つの支え） |
+| 3.3 | 残す支えとテストを直す | `PumpOnDrop`（5 つの支え）・`finish_ui_task`（支えを通さない 1 本） |
 | 4.1, 4.2, 4.6 | 切り替えで残らない | `ghost_session_switch_gpu_release_tests.rs` |
 | 4.3 | 終了が止まらない | 計測 M5 |
 | 4.4 | 本番と同じ経路で測る | 計測 M4・M5 |
@@ -227,6 +228,18 @@ impl D2dRefs {
 - テストの関数の中では、`talk` を `rig` より後に宣言している。後から宣言した変数が先に落ちるので、直さなくてよい。
 - `actor_choice_marker_tests.rs` の `Scene` は `rig` が `talk` より前の欄である。このままでは、ループを回す時点で送信端が残る。`talk` を `rig` の前へ移す。
 
+### 支えを通さないテスト 1 本
+
+`areka-input/src/balloon_choice_settle_tests.rs` の `a_pressed_choice_row_settles_and_pressing_it_again_selects_nothing_without_warn` は、`runtime_in_choice_wait()` で仕事を起こし、同じ実行時を `gpu_balloon_world` へ渡して描く。送信端と `JoinHandle` は `world` と許可より先に宣言してあるので、後に落ちる。
+
+このテストの終わりで、次の順に片付ける。
+
+1. 送信端を捨てる。
+2. `finish_ui_task("emo-text", join)` を呼ぶ。
+3. `rt` を捨てる。この後、関数の終わりで `world`、許可の順に落ちる。`world` の結線が持つ実行時の複製も、許可より先に落ちる。
+
+同じファイルのほかのテストは GPU を使わないので、変えない。
+
 **ループを回しても数が 1 を超えるとき**: 次の順に調べる。
 1. `Rc::downgrade` で取った `Weak` の `strong_count()` を見る。0 でなければ、`TextLayerRuntime` の持ち主が残っている。
 2. 0 なら、テストの変数が描画の資源を持っていないか、ほかの席が残っていないかを見る。
@@ -266,22 +279,24 @@ GPU は要らない。`spawn_local` で起こした仕事を使う。
 
 **土台**: `lap_rig_of` に A と B を渡す。どちらも `OnBoot` と `OnGhostChanged` に同じ字の台本を返す。B の起動の記録と `WintfTaskPool::with_threads(1)` を置く。`shell_balloon_switch_session_abort_tests.rs` の `rig_ab` と同じ形である。
 
-**切り替えの 1 回**:
-1. `request_ghost_switch` を呼び、相手が起きて `SwitchInFlight` が消えるまで `frames_until` で回す。
-2. `drain_task_pool_commands(&mut world)` を呼ぶ。切り替えは、窓を作る閉包を `WintfTaskPool` へ積むだけで、本番では `Input` の段がそれを World へ当てる。`LapRig` はこの段を回さないので、テストが直に呼ぶ。閉包は別のスレッドから届くので、`seat_windows(world, seat)` が `Some` になるまで有界に待つ。
-3. 新しい窓へ、`give_fake_handles` で偽の `WindowHandle` を付ける。`world.flush()` の後に `DPI::from_dpi(96, 96)` を入れる。`WindowHandle` を足したときのフックが `DPI` を後から書くので、この順にする。最初の窓を作る `spawn_windows` も同じ順である。
-4. スコープ 0 の文字の面ができ、トークが終わるまで `frames_until` で回す。
+足場を作った後、最初に 1 回だけ `drain_task_pool_commands` を `Input` の段へ登録する。切り替えは、窓を作る閉包を `WintfTaskPool` へ積むだけで、本番では `Input` の段がそれを World へ当てる。`LapRig::frames_until` は `Input` の段を毎回回すが、この系は登録されていない。`boot_switch_notices_tests.rs` が同じ登録をしている。
 
-`frames_until` の条件の閉包は World を変えられない。2 と 3 は、`frames_until` の呼び出しの間に行う。
+**切り替えの 1 回**:
+1. 相手の起動の回数を控えてから、`request_ghost_switch` を呼ぶ。
+2. `frames_until(NO_TICKS, …)` で、次の 3 つがそろうまで回す。`SwitchInFlight` が消える。相手の起動の回数が増える。`seat_windows(world, seat)` が `Some` になる。台詞の時計は進めないので、窓が付く前に台詞が終わることは無い。
+3. 新しい窓へ、`give_fake_handles` で偽の `WindowHandle` を付ける。`world.flush()` の後に `DPI::from_dpi(96, 96)` を入れる。`WindowHandle` を足したときのフックが `DPI` を後から書くので、この順にする。最初の窓を作る `spawn_windows` も同じ順である。
+4. `frames_until(UNBOUNDED, …)` で、スコープ 0 の文字の面ができ、トークが終わるまで回す。
+
+起動の回数も見るのは、切り替えが始まる前に手順 2 を通り抜けないためである。
 
 **確かめること**:
 - A が最初に落ち着いたときの D2D の数を N1、B を経て A に戻ったときの数を N2 とする。N2 が N1 以下である。失敗の文に両方の数を出す。
 - どちらの時点でも、文字の面が在る。
 - 切り替えるたびに、前のゴーストの `TextLayerRuntime` の `Weak` が `upgrade()` で `None` を返す。
 
-**まだ分からないこと**: 次の 2 つは、走らせないと分からない。
-- 新しいゴーストの台本は、手順 2 と 3 で窓が付く前に始まりうる。窓が付いた後に字が描かれない場合は、相手が起きるのを待つ間も 1 フレームごとに手順 2 と 3 を挟む。
-- N1 と N2 が同じ値に落ち着くか。最初の A の窓は `spawn_windows` が、戻ったときの A の窓は切り替えの閉包が作るので、作り方が違う。最初に使ったときだけ作られる共有の資源も在りうる。
+**空振りしない理由**: 前のゴーストの `Rc` の複製を 1 つわざと持って走らせ、`Weak` の確かめが赤になることを 1 回見て記録する（M4）。
+
+**まだ分からないこと**: N1 と N2 が同じ値に落ち着くかは、走らせないと分からない。最初の A の窓は `spawn_windows` が、戻ったときの A の窓は切り替えの閉包が作るので、作り方が違う。最初に使ったときだけ作られる共有の資源も在りうる。
 
 N2 が N1 を超えたら、要件の不成立として扱い、緑にするためにテストを緩めない。まず、もう 1 周した数 N3 と比べて、増え続ける漏れか、1 回だけの増えかを分ける。1 回だけの増えなら、持ち主を突き止め、比べる始点を 1 周の後へずらしてよいかを開発者へ相談する。
 
@@ -293,17 +308,17 @@ N2 が N1 を超えたら、要件の不成立として扱い、緑にするた�
 
 | | 測る物 | いつ | 机 |
 |---|---|---|---|
-| M1 | 受け取りの仕事を起こす所の一覧（`research.md` の 4 章を始まりにする）。5 つの支えごとに 1 本、片付けの後の D2D の数 | 直しの前と後 | 要らない |
+| M1 | 受け取りの仕事を起こす所の一覧（`research.md` の 4 章を始まりにする）。5 つの支えごとに 1 本と、支えを通さない 1 本の、片付けの後の D2D の数 | 直しの前と後 | 要らない |
 | M2 | 字を描いて片付ける走りを 1 プロセスで 4 回。1 回目と 4 回目の後のスレッドの数とプライベートメモリ | 足場の直しの後 | 要らない |
 | M3 | `finish_ui_task` を `drop(text_pump)` へ戻した、戻りを防ぐテストの赤の出力 | 1 回 | 要らない |
-| M4 | 切り替えのテストの N1・N2 と `Weak` の結果 | テストができた後 | 要らない |
+| M4 | 切り替えのテストの N1・N2 と `Weak` の結果。`Rc` の複製をわざと持ったときの赤の出力 | テストができた後 | 要らない |
 | M5 | 実機の areka の終了。終了の指示からプロセスが消えるまでの時間と、プロセスが残らないこと | 1 回 | 排他テストの机と帯 |
 | M6 | `areka-session` と `areka` のテストの、最大のスレッドの数と最大のプライベートメモリ | 直しの前と後に 1 回ずつ | 要らない |
 
 - **机**: `doc/impl-watch.md` の決まりでは、窓を出さない GPU のテスト、`cargo test -p`、メモリの量だけを見る走りは机を取らない。M5 は実の窓を出すので、`tools/real-run.ps1 -Desk` で走らせる。
-- **M1**: `areka-emo-text` からは `D2dRefs` を引けない。同じ数え方を使い捨てで書いて測る。支えの外に `D2dRefs` を持ち、支えを捨てた後に読む。
-- **M5**: `AREKA_APP_SMOKE_EXIT_MS` で、字を出した後に自分で閉じさせる。本番と同じ `quit_app` から `shutdown_all_seats` までを通る。
-- **M6**: 今ある `tools/` には、テストのプロセスのスレッドの数とメモリを採る物が無い。`cargo test -p <クレート>` を走らせ、別の PowerShell が 0.5 秒ごとに、この作業場の `target` の下のテストの実行ファイルを見る。スレッドは `Threads.Count` の最大、メモリは `PrivateMemorySize64` の最大を採る。前と後で、機械と `--test-threads` をそろえ、ほかのビルドが走っていない時に測る。どちらの値も記録に書く。
+- **M1**: `areka-emo-text` からは `D2dRefs` を引けない。同じ数え方を使い捨てで書いて測る（`viewbox_draw_pictures_tests.rs` の `holders` が先例）。支えの外に `D2dRefs` を持ち、支えを捨てた後に読む。
+- **M5**: `AREKA_APP_SMOKE_EXIT_MS` で、字を出した後に自分で閉じさせる。本番と同じ `quit_app` から `shutdown_all_seats` までを通る。検体の根は作業場の `target\` の下に置く。
+- **M6**: 今ある `tools/` には、テストのプロセスのスレッドの数とメモリを採る物が無い。`cargo test -p <クレート>` を走らせ、別の PowerShell が 0.5 秒ごとに、この作業場の `target\debug\` の下のテストの実行ファイル（`cargo test --no-run` が名前を出す物）だけを見る。最大を出した実行ファイルの名前も残す。スレッドは `Threads.Count` の最大、メモリは `PrivateMemorySize64` の最大を採る。前と後で、機械と `--test-threads` をそろえ、ほかのビルドが走っていない時に測る。どちらの値も記録に書く。
 - **M6 の分け方**: `areka` は、`tools/test-all.ps1` と同じ 3 組（`alloc_talk_tests`・`alloc_talk_shiori_tests`・`alloc_talk_ways_tests`）を `--skip` で外す。全体テストの記録では `areka` が 363 秒、`areka-session` が 358 秒なので、10 分に収まる見込みである。超えたらモジュールの名前で分け、前と後を同じ分け方で測る。ビルドの時間は含めない。
 
 ### 終わりの確かめ
@@ -326,7 +341,7 @@ N2 が N1 を超えたら、要件の不成立として扱い、緑にするた�
 
 1. 直しの前の計測（M6 の前・M1 の前と一覧）。
 2. 3 つの支え・足場の直し・戻りを防ぐテスト（M2・M3）。
-3. 5 つの支えの直し（M1 の後）。
+3. 5 つの支えと、支えを通さない 1 本の直し（M1 の後）。
 4. 切り替えのテスト（M4）。
 5. 終了の確かめ（M5）。
 6. 直しの後の計測（M6 の後）と終わりの確かめ。

@@ -111,6 +111,7 @@
 | `areka-runtime/src/same_script_test_support.rs`（`Frontend`）のうち、`drawn()` を呼ぶ `receivers_follow_tests.rs:458` の 1 本 | `spawn_emo_text`（243 行）と `another_text_sink`（294 行） | 回さない | **残る見込み・要計測**（1 本の中で `Frontend` を 3 回作る） |
 | `Frontend` を使うほかのテスト（`receivers_follow_tests.rs`・`same_script_append_tests.rs`・`same_script_everywhere_tests.rs`） | 同上 | 回さない | 仕事は残る。文字の相（`run_text_phase`）を回さないので、装置は握らない見込み。要計測 |
 | `areka-input/src/link_press_balloon_tests.rs`（`Rig`・12 本） | `spawn_emo_text`（55 行） | 回さない | **残る見込み・要計測**（`gpu_balloon_world` が `present_frame` で描く。`balloon_test_support.rs:356`） |
+| `areka-input/src/balloon_choice_settle_tests.rs` の最後の 1 本 | `spawn_emo_text`（37 行） | 回さない | **残る見込み・要計測**（185 行で `gpu_balloon_world` へ渡して描く。設計の検証で見つけた） |
 | `areka-emo-text/src/actor_lookahead_tests.rs`（`Rig`）のうち、世界を `com_world()`（実 GPU）へ差し替えて `present_frame` で描く 3 ファイル: `actor_choice_marker_tests.rs`（9 本）・`actor_reveal_motion_margin_tests.rs`（12 本）・`actor_typeset_choice_tests.rs`（6 本） | `spawn_emo_text` | 台本の途中だけ。`Rig` と `Talk` が落ちた後は回さない | **残る見込み・要計測**。描かないテストも中に在る |
 | `areka-emo-text/tests/attach_wiring_test.rs`・`draw_readback_test.rs`（2 本）・`typeset_drop_space_readback_test.rs`・`viewbox_scroll_test.rs` | `spawn_emo_text` | **`close()` の後に回す** | 残らない。途中で失敗したときだけ残る |
 
@@ -124,7 +125,7 @@
 | `areka-emo-text/tests/pipeline_test.rs` | 同上 | 残らない |
 | `areka-emo-text/src/actor_lookahead_tests.rs`（`Rig`）を GPU 無しで使うテスト・`actor_tests.rs`・`sink_probe_tests.rs`・`sink_parallel_tests.rs`・`sink_talk_end_tests.rs` | 最後には回さない | 残る |
 | `areka-emo-text/src/actor_test_support.rs:544`・`src/sink.rs:324` | テストによる | 一部で残る |
-| `areka-input/src/balloon_choice_settle_tests.rs` | 回さない | 残る |
+| `areka-input/src/balloon_choice_settle_tests.rs` の GPU を使わないテスト | 回さない | 残る |
 | `areka-runtime/src/frame_receiver_wake_tests.rs`（4 か所）・`receivers_follow_tests.rs` と `receivers_follow_place_tests.rs` の `TextOnly` | 最後には回さない | 残る |
 | `areka-runtime/src/frame_text_advance_tests.rs`・`strict_judges_tests.rs` | `strict_judges_tests.rs` は送信端の落ちの後に回す。`frame_text_advance_tests.rs` の `queue_text` は送信端が関数の終わりまで生きるので、回した後に落ちる | 前者は残る。後者は残らない |
 | `areka-runtime/src/wire_tests.rs`（`prepare_runtime`） | 回さない | 残る |
