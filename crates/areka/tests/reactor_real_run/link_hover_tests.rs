@@ -50,6 +50,11 @@ fn the_scripts_hold_one_link_that_opens_nothing() {
         r"\0\s[900]\_a[OnLinkAnchor,https://example.com/anchor]公式サイト\_a\e"
     );
     assert!(RAISED.script().ends_with(r"]\_w[8000]\v\_w[6000]\e"));
+    assert!(
+        BALLOON_HIDDEN
+            .script()
+            .ends_with(r"]\_w[8000]\b[-1]\_w[3000]\e")
+    );
 }
 
 #[test]

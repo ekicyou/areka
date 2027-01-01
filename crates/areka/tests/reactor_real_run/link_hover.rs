@@ -7,7 +7,8 @@
 //! 答えは `target\reactor-link-hover\<走り>.txt` に 1 点 1 行で残す。頭の `can_measure` の行は、その走りの
 //! 測る点が測れるか。`unmeasured` は残すだけで、`not_met` が 1 行でもあれば、その行を全部書いて落とす。
 //!
-//! - `gui_tooltip_link_hover_on_a_balloon`（約 1 分）: 選択肢とアンカーの行き先・ゴーストの答え・長い URL。
+//! - `gui_tooltip_link_hover_on_a_balloon`（約 1 分）: 選択肢とアンカーの行き先・ゴーストの答え・長い URL・
+//!   出ている間の `\b[-1]`。
 //! - `gui_tooltip_link_hover_in_a_shell_box`（約 1 分）: 箱のリンクで、選択肢とアンカーの行き先・ゴーストの答え。
 //! - `gui_tooltip_link_hover_raised_and_clicked`（約 1 分）: 台詞の途中の `\v` の後の重なり・1 回目の左クリック。
 //! - `gui_tooltip_link_hover_above_the_primary_screen`（約 30 秒）: y が負の画面での位置。画面が無ければ、
@@ -111,6 +112,11 @@ const LONG: Link = Link {
 const RAISED: Link = Link {
     name: "raised",
     then: r"\_w[8000]\v\_w[6000]",
+    ..CHOICE
+};
+const BALLOON_HIDDEN: Link = Link {
+    name: "balloon_hidden",
+    then: r"\_w[8000]\b[-1]\_w[3000]",
     ..CHOICE
 };
 
@@ -351,6 +357,20 @@ fn measure_raise(rec: &mut Records, stage: &mut Stage) {
     hide(rec, stage, &RAISED, &open);
 }
 
+/// カーソルを動かさないまま台本が `\b[-1]` でバルーンを隠すと、ツールチップも消えるか。
+fn measure_balloon_hide(rec: &mut Records, stage: &mut Stage) {
+    let closed = stage.count(TIP_CLOSED);
+    if open(rec, stage, &BALLOON_HIDDEN).is_none() {
+        return;
+    }
+    let gone = wait_new(&stage.child.run, TIP_CLOSED, closed, 12).is_some();
+    let (cause, on_screen) = (stage.last_cause(HIDDEN), stage.child.menus().len());
+    rec.add(format!(
+        "balloon_hide closed={gone} cause={cause} on_screen={on_screen} answer={}",
+        verdict(gone && cause == "Hidden" && on_screen == 0)
+    ));
+}
+
 /// 出ている間の 1 回目の左クリックが、選択になるか。
 fn measure_click(rec: &mut Records, stage: &mut Stage) {
     let Some(open) = open(rec, stage, &CHOICE) else {
@@ -426,13 +446,20 @@ fn gui_tooltip_link_hover_on_a_balloon() {
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     wait_desktop();
     let screens = screens();
-    let points = ["choice", "anchor", "ghost_answer", "long_url_wraps"];
+    let points = [
+        "choice",
+        "anchor",
+        "ghost_answer",
+        "long_url_wraps",
+        "balloon_hidden",
+    ];
     let rec = head("balloon", &screens, &points);
     measure_on(rec, screens[0], |rec, stage| {
         let one_line = measure(rec, stage, &CHOICE, 0);
         measure(rec, stage, &ANCHOR, 0);
         measure_lines(rec, stage, &ANSWER, one_line);
         measure_lines(rec, stage, &LONG, one_line);
+        measure_balloon_hide(rec, stage);
     });
 }
 

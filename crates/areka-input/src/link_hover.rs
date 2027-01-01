@@ -18,7 +18,7 @@ use tracing::debug;
 use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::pointer::PointerState;
 use wintf::ecs::world::TickWaker;
-use wintf::ecs::{WindowDragging, WindowHidden, find_owner_window};
+use wintf::ecs::{WindowDragging, find_owner_window};
 
 use super::tooltip_turn::{self, LinkSeen};
 use super::{press_arrived, window_origin};
@@ -26,7 +26,7 @@ use crate::balloon::balloon_link_under;
 use crate::hover_region::{RestClock, RestPlan, RestSighting, plan_rest};
 use crate::link_press::{LinkAt, PressedLink};
 use crate::shell_box_handler::box_link_under;
-use crate::{MouseWiring, window_runtime_wiring, window_seat};
+use crate::{MouseWiring, window_hidden, window_runtime_wiring, window_seat};
 
 /// カーソルの居る窓ごとの控え（鍵は窓の entity）。
 #[derive(Resource, Default)]
@@ -119,7 +119,7 @@ fn track(
     let Some(prev) = before.get(&window) else {
         let mut others = before
             .iter()
-            .filter(|(w, _)| world.get::<WindowHidden>(**w).is_none())
+            .filter(|(w, _)| !window_hidden(world, **w))
             .peekable();
         let moved = others.peek().is_some() && others.all(|(_, seen)| seen.screen != screen);
         return (moved, screen);
@@ -157,8 +157,8 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashS
                     rest: RestClock::default(),
                 });
             stay.entered |= moved;
-            let shut = world.get::<WindowHidden>(sight.window).is_some()
-                || tooltip_turn::leaving(world, sight.seat);
+            let shut =
+                window_hidden(world, sight.window) || tooltip_turn::leaving(world, sight.seat);
             if !stay.entered {
                 stay.rest.spent |= sight.pressed;
             } else if let Some(wiring) = in_seat_map_mut::<MouseWiring>(world, sight.seat) {

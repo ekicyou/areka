@@ -152,3 +152,6 @@
 - 3.2: `link_hover_tests.rs` は 938 行ある。後のタスクのテストは別の兄弟のファイルへ置く。`step` の `drag_ended` は、`char_watch` が集めた `&HashSet<Entity>` をそのまま受け取る形にし、`design.md` も合わせた。
 - 3.4: `TurnTarget::Link` の `references` は付随する引数だけを持つ（題は入れない）。リンクの番のテストは `tooltip_turn_link_tests.rs`（`link_hover::tests` の子）にある。3.6 では、2 つの窓に同じ刻みに `PointerState` が在り、片方がリンクの番の窓である場面も 1 つ固定する。
 - 4.1: 実機の走りは `unmeasured` では落ちない。合否は緑かどうかでなく、`target\reactor-link-hover\` の記録を読んで決める（`\v` の前の 8 秒が足りないと `unmeasured(raised_before_it_opened)` になる）。
+- 最終検証: バルーンだけを隠す道（`\b[-1]` と台詞の後の片付け）は `WindowHidden` を付けない。窓が隠れたかは `areka-input` の `window_hidden` で決める。隠れの試験は、表示層の本物の的を隠して作る。
+- 最終検証: `design.md` の「設計の決め D」（ほかに動く物が無ければ、消えるまで最長で約 0.5 秒）を、リンクが消えた後だけでなくバルーンが隠れた後にも広げた。開発者はまだ見ていない。
+- 範囲外: キャラクターの当たり判定のツールチップを出したままカーソルを動かさず `\s[-1]` で隠すと、ツールチップが残りそうである。`tooltip_turn.rs` の `sight` が、キャラクターの窓では `WindowHidden` しか見ないため。コードを読んだだけで、試していない。前からある動きで、この spec では直していない。

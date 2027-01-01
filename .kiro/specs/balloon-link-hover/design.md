@@ -109,11 +109,12 @@ graph TD
 | ファイル | 見込みの行数 | 役割 |
 |---|---|---|
 | `crates/areka-input/src/link_hover.rs` | 260 | リンクの滞在、動いたかの判定、イベントの送出 |
-| `crates/areka-input/src/link_hover_tests.rs` | 600 | 滞在と送出のテスト（普通のバルーンと箱） |
+| `crates/areka-input/src/link_hover_tests.rs` | 940 | 滞在と送出のテスト（普通のバルーンと箱） |
 | `crates/areka-input/src/tooltip_turn_link_tests.rs` | 450 | 番のリンク側のテスト（答え・行き先・消すきっかけ・記録） |
 | `crates/areka-input/src/link_hover_region_tests.rs` | 300 | 箱のリンクと、下の当たり判定のテスト |
-| `crates/areka-input/src/link_hover_crossing_tests.rs` | 480 | 対象をまたぐ動きと、ツールチップの有る無しの比べのテスト |
-| `crates/areka/tests/reactor_real_run/link_hover.rs` | 500 | 実機の走り `gui_tooltip_link_hover_` |
+| `crates/areka-input/src/link_hover_crossing_tests.rs` | 590 | 対象をまたぐ動き、ツールチップの有る無しの比べ、表示層が隠したバルーンのテスト |
+| `crates/areka/tests/reactor_real_run/link_hover.rs` | 540 | 実機の走り `gui_tooltip_link_hover_` |
+| `crates/areka/tests/reactor_real_run/link_hover_tests.rs` | 100 | 実機の走りの支度のテスト（areka を起こさない） |
 
 ### Modified Files
 
@@ -121,6 +122,7 @@ graph TD
 |---|---|---|---|
 | `crates/areka-input/src/char_watch.rs` | 670 | 700 | `link_hover` の宣言と 2 つの呼び出し。`Over` に `on_link`。`watch_rest` の門 |
 | `crates/areka-input/src/tooltip_turn.rs` | 498 | 640 | `TurnTarget`、リンクの入口、文字の準備、リンクの記録 |
+| `crates/areka-input/src/lib.rs` | 679 | 693 | 窓が隠れているかの `window_hidden` |
 | `crates/areka-input/src/link_press.rs` | 140 | 150 | `LinkAt` が行の写しを持つ。候補の絞り込みを右クリックの判定へ移す |
 | `crates/areka-input/src/balloon_pressed.rs` | 264 | 266 | `record_link` で候補の無いリンクを除く |
 | `crates/areka-input/src/shell_box_handler.rs` | 473 | 475 | `press_with_point` で候補の無いリンクを除く |
@@ -133,13 +135,22 @@ graph TD
 | `crates/areka-kanade/src/schedule/change_tests.rs` | 576 | 640 | 返事の置き換え・`\C`・204 のテスト |
 | `crates/areka-input/src/link_press_tests.rs` | 279 | 285 | 候補の読み方が変わる 2 本 |
 | `crates/areka-input/src/tooltip_turn_state_tests.rs` | 844 | 846 | `Over` の欄が 1 つ増える。期待する値は変えない |
+| `crates/areka-input/src/char_watch_tests.rs` | 470 | 470 | 文字の層を借りられない記録が 2 件になるので、ホイールの 1 件を見分ける |
+| `crates/areka-input/src/shell_box_margin_tests.rs` | 384 | 384 | 絵の支度 `shell_assets` を `pub(crate)` にする |
+| `crates/areka/src/tick_gate_config_producers_tests.rs` | 514 | 519 | 起こす側の一覧に `link_hover.rs` |
 | `crates/areka/tests/reactor_real_run/tooltip.rs` | 899 | 902 | 実機の走りの宣言 |
+| `crates/areka/tests/reactor_real_run/desktop.rs` | 429 | 435 | 外れた答えの行を集める `missed` |
+| `crates/areka/tests/reactor_real_run/tooltip_hover.rs` | 892 | 961 | 支度・検体・見た目の記録を、リンクの走りと共有する。終わりに前面を元の窓へ返す |
+| `crates/areka/tests/reactor_real_run/tooltip_order.rs` | 144 | 154 | 重なりの読みを、バルーンの窓でも使えるようにする |
+| `crates/areka/tests/support/bindings.rs`・`crates/tool-bindings/src/areka.dev.txt` | 1,283・155 | 1,284・156 | `SetForegroundWindow` |
 | `doc/testing.md` | 299 | 300 | 実機の走りの説明 |
 | `doc/ukadoc-coverage/ledger/shiori.toml` | 16,328 | 16,340 | 3 行（`:1150`・`:1800`・`:12095`） |
 | `doc/ukadoc-coverage/` の `briefing.md`・`report/shiori.md`・`report/summary.md`・`roadmap-draft.md` | — | — | 台帳の 3 行に合わせて、報告を作り直し、件数と spec の行を合わせる |
 | `doc/compat-architecture.md` | 1,238 | 1,264 | §8 に「ツールチップ（リンクの説明）」の節 |
 | `doc/anchor-compat.md` | 157 | 157 | `:144` の行 |
 | `book/src/usage-menu.md` | 273 | 290 | 「リンクの行き先をコピーする」の手前に 1 項 |
+| `book/src/install.md` | 394 | 395 | Windows App Runtime の有る無しの表に「リンクの説明」の行 |
+| `.kiro/specs/sakura-time-critical/brief.md` | 94 | 104 | 時間の区間で 2 つのイベントを止める 5 項の申し送り |
 
 ### 変えないことを確かめるファイル
 
@@ -319,7 +330,7 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashS
 | 窓の控え | 動いたと見なす条件 |
 |---|---|
 | 在る | `client` が変わり、かつ画面の位置が控えの `screen` と違う |
-| 無い | 隠れていないほかの窓の控えが前の刻みに 1 つ以上在り、どの `screen` とも違う |
+| 無い | 隠れていない（`window_hidden` が偽の）ほかの窓の控えが前の刻みに 1 つ以上在り、どの `screen` とも違う |
 
 - 画面の位置は、`client` が変わった刻み、窓を初めて見た刻み、窓のドラッグの間と終わった刻みに控え直す。ドラッグは `client` を変えずに窓とカーソルを一緒に動かすので、控え直さないと、放した後に下へ出たバルーンを「動いた」と誤る。見分け方は今の見張りと同じ（`WindowDragging` と、`char_watch` が集める `drag_ended`）で、集めた値を `step` へ渡す。取り外しの読み手は増やさない。
 - 台本などが窓を動かしても `client` が古い間は控えを書き換えない。このため、窓が動いた直後も、その後に届く `WM_MOUSEMOVE` で `client` だけが変わったときも、動いたことにならない。
@@ -344,10 +355,11 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashS
 | `now_ms` | 席の `MouseWiring.now_ms` |
 | `moved` | 上の判定 |
 | `held` | この刻みに押下が届いた |
-| `closed` | `MouseWiring::is_closed()`、`WindowHidden`、`tooltip_turn::leaving(席)`、まだ使っていない滞在で `buttons_held()` が真、のどれか |
+| `closed` | `MouseWiring::is_closed()`、`window_hidden(窓)`、`tooltip_turn::leaving(席)`、まだ使っていない滞在で `buttons_held()` が真、のどれか |
 
 - ボタンが押されたままなだけでは `spent` にせず、放すまで時計を止める。前のリンクを押した指が上がる前に次の台詞が同じ所へ選択肢を出しても、その選択肢の 1 回は残る（2.1・2.9）。
 - `now_ms` は、滞在の在る席だけで、1 刻みに 1 回読む。
+- `window_hidden(窓)`（`crates/areka-input/src/lib.rs`）は、`WindowHidden` が在るか、`BalloonWindowMarker` の窓で `presenter().target_visible(balloon_target(スコープ))` が `Some(false)` なら真を返す。`\b[-1]` と自動で閉じる相は絵を隠すだけで、`WindowHidden` を付けず、当たりの行と `PointerState` も残すので、`WindowHidden` だけでは分からない。表示層に相手が居ない `None` は隠れていないと見なす。
 - 止まったと見なす時間は `MouseWiring.hover_ms` で、`OnMouseHover` と同じ。
 - 送れない場面では時計が `Paused` になり、終わった刻みから数え直す（2.10）。`entered` が偽なら数え直さない。メニューが開いている間に別のリンクが下へ来た場合がこれに当たり、2.5 に従う。
 - 期限が来たら、`spent` を真にしてから機会を始める。
@@ -424,7 +436,7 @@ pub(super) struct LinkSeen { client: (i64, i64), pressed: bool, spent: bool }
 | 記録の名前 | `shell_tooltip_*` | `link_tooltip_*` |
 
 - 新しい滞在の時計は `spent` が偽で始まる。リンクが替わると `spent` が偽になり、番は終わる。番の側で鍵を比べる必要は無い。
-- 窓が隠れたかは、`WindowHidden` が在るか、`CharWindowMarker` と `BalloonWindowMarker` のどちらも無いかで決める。キャラクターの窓での結果は今と同じである。
+- 窓が隠れたかは、`window_hidden(窓)` が真か、`CharWindowMarker` と `BalloonWindowMarker` のどちらも無いかで決める。キャラクターの窓での結果は今と同じである。見張りは表示の相より前に回るので、バルーンが隠れたことは次の刻みで分かる。
 - 消すきっかけの順（`end_cause`）は変えない。きっかけを答えより先に見るので、滞在が終わった後に届いた答えも行き先も出ない（4.3）。番を捨てると受け口も消え、後の滞在には使われない。
 
 ##### 文字の準備
@@ -529,7 +541,7 @@ fn destination_text(kind: SpanKind, id: &str, references: &[String]) -> Option<S
 
 ### 実機（6.2）
 
-`gui_tooltip_link_hover_` の走りで、行き先が出て消える・答えが代わりに出る・箱・`\v` でバルーンが手前へ上がった後の重なり・長い URL の折り返し（4.5）・1 回目の左クリック（4.7）・前面の窓（4.8）を 1 回ずつ測る。カーソルは、リンクへ入った後にもう 1 px 動かす（設計の決め A）。主画面より上の画面は、画面の並びを読み、y が負の画面があるときだけ測る。無ければ「測れない」と残す。結果は `research.md` に書く。
+`gui_tooltip_link_hover_` の走りで、行き先が出て消える・答えが代わりに出る・箱・`\v` でバルーンが手前へ上がった後の重なり・`\b[-1]` でバルーンが隠れると消える・長い URL の折り返し（4.5）・1 回目の左クリック（4.7）・前面の窓（4.8）を 1 回ずつ測る。カーソルは、リンクへ入った後にもう 1 px 動かす（設計の決め A）。主画面より上の画面は、画面の並びを読み、y が負の画面があるときだけ測る。無ければ「測れない」と残す。結果は `research.md` に書く。
 
 ## ほかの spec との重なり
 
@@ -544,9 +556,9 @@ fn destination_text(kind: SpanKind, id: &str, references: &[String]) -> Option<S
 | 番号 | 決め | 例 |
 |---|---|---|
 | 設計の決め A | areka の窓の外から入った最初の刻みは動いたと数えない。OS のカーソルの位置を毎回読めば、別のアプリの上で動かした後にバルーンが下へ出たときを誤って数える | デスクトップから 1 回の移動でリンクへ飛び、そのまま止まると、何も出ない。1 px 動くと 400 ms 後に出る |
-| 設計の決め B | 隠れたバルーンがまた出たとき、OS が `PointerState` を外していれば 2.5、残していれば 2.10 に従う | 選択肢の上で止まったままバルーンが隠れて、また出る。外れていれば動くまで出ず、残っていれば出た時刻から数え直す。どちらでもよい |
+| 設計の決め B | 隠れたバルーンがまた出たとき、OS が `PointerState` を外していれば 2.5、残していれば 2.10 に従う | 選択肢の上で止まったままバルーンが隠れて、また出る。外れていれば動くまで出ず、残っていれば出た時刻から数え直す。どちらでもよい。箱は隠れるとリンクも当たりから消えるので、同じリンクが戻っても新しい滞在になり、2.5 に従う |
 | 設計の決め C | 動かないカーソルの下から箱のリンクが消えたら、下の当たり判定はその時刻から数え直す | 頭に重なる箱の選択肢の上で止まっている間に台詞が終わると、400 ms 後に頭の `OnMouseHover` が届く |
-| 設計の決め D | リンクが消えた後、ほかに動く物が無ければ、ツールチップは心拍まで残る。早めるための起こしは足さない | 台詞が終わって選択肢が消え、絵も止まっているとき、説明だけが最大で約 0.5 秒残る |
+| 設計の決め D | リンクが消えたかバルーンが隠れた後、ほかに動く物が無ければ、ツールチップは心拍まで残る。早めるための起こしは足さない | 台詞が終わって選択肢が消え、絵も止まっているとき、説明だけが最大で約 0.5 秒残る |
 
 ## タスク分解への申し送り
 

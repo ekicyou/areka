@@ -38,16 +38,18 @@ use areka_emo_present::EmoPresenter;
 use areka_interface::exit::ExitOrigin;
 use areka_kanade::{ClickButton, CloseReason, KanadeMsg, MouseButton, MouseEventKind, MouseInput};
 use bevy_ecs::prelude::*;
+use wintf::ecs::WindowHidden;
 use wintf::ecs::drag::{OnDragEnd, OnDragStart};
 use wintf::ecs::pointer::{DoubleClick, OnPointerMoved, OnPointerPressed, Phase, PointerState};
 
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
 use areka_placement::seat_windows::seat_window_entities;
-use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_runtime::app_exit::quit_app;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
 use areka_runtime::hold;
+use areka_runtime::target_map::balloon_target;
 use throttle::{MouseMoveThrottle, plan_mouse_move};
 
 /// UI スレッド所有のマウス入力配信資源（NonSend）。
@@ -496,6 +498,18 @@ fn mouse_wiring_mut(world: &mut World, seat: GhostSeatId) -> &mut MouseWiring {
 /// 窓の席の毎フレームの結線（窓に席の印が無い・席に結線が無ければ `None`）。
 pub(crate) fn window_runtime_wiring(world: &World, window: Entity) -> Option<&RuntimeWiring> {
     in_seat_map::<RuntimeWiring>(world, window_seat(world, window)?)
+}
+
+/// 窓が隠れているか。バルーンの窓は、表示層が絵を隠しただけ（`\b[-1]`・自動で閉じる）でも隠れている。
+///
+/// 表示層に相手が居なければ、隠れていないと答える。
+pub(crate) fn window_hidden(world: &World, window: Entity) -> bool {
+    let picture_hidden = || {
+        let scope = world.get::<BalloonWindowMarker>(window)?.scope;
+        let presenter = window_runtime_wiring(world, window)?.presenter();
+        Some(!presenter.target_visible(balloon_target(scope as u32))?)
+    };
+    world.get::<WindowHidden>(window).is_some() || picture_hidden().unwrap_or(false)
 }
 
 /// キャラ窓のポインタ移動ハンドラ（Bubble のみ処理）。

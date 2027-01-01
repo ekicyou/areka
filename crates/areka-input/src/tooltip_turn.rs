@@ -27,14 +27,14 @@ use areka_runtime::skin_switch::SkinSwitchInFlight;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
 use windows_core::w;
+use wintf::ecs::DPI;
 use wintf::ecs::cursor::cursor_size_for_dpi;
-use wintf::ecs::{DPI, WindowHidden};
 
 use super::link_hover::kind_name;
 use super::{Over, cursor_answer, window_origin};
-use crate::MouseWiring;
 use crate::bindings::{ERROR_FILE_NOT_FOUND, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use crate::link_press::PressedLink;
+use crate::{MouseWiring, window_hidden};
 
 /// ツールチップの注文の受信端（NonSend・土台を持つ層が自分の登録で取り出す）。
 pub struct TooltipOrdersRx(pub Receiver<TooltipOrder>);
@@ -322,7 +322,7 @@ fn sight(
     let seen = TurnSighting {
         seat_gone: wiring.is_none(),
         leaving: leaving(world, turn.seat),
-        hidden: world.get::<WindowHidden>(window).is_some() || unmarked,
+        hidden: window_hidden(world, window) || unmarked,
         pressed: pressed || wiring.is_some_and(|w| (w.buttons_held)()),
         closed: wiring.is_some_and(MouseWiring::is_closed),
         same_stay,

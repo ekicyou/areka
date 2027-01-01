@@ -311,6 +311,7 @@ fn the_first_right_click_offers_the_copies_with_and_without_a_tooltip() {
 struct Closing {
     s: Scene,
     place: Where,
+    balloon: Entity,
     start: TimePoint,
     trace: Vec<Frame>,
 }
@@ -354,26 +355,60 @@ impl Closing {
         wiring.balloon_models.insert(0, plain_model((0, 0)));
         let (emo_world, atlas) = shell_assets();
         let target = balloon_target(0);
+        let scene_window = s.window();
         let world = s.world();
-        let window = world.spawn(Window::default()).id();
-        let presenter = &mut wiring.presenter;
-        presenter.attach_target(target, window, emo_world, atlas, 96);
+        let balloon = match place {
+            Where::Balloon => scene_window,
+            Where::ShellBox => {
+                let marker = GhostWindowMarker {
+                    seat: GhostSeatId::FIRST,
+                };
+                let balloon = (BalloonWindowMarker { scope: 0 }, marker, Window::default());
+                world.spawn(balloon).id()
+            }
+        };
+        wiring
+            .presenter
+            .attach_target(target, balloon, emo_world, atlas, 96);
+        world.put_first_seat_map(wiring);
+        let mut closing = Closing {
+            s,
+            place,
+            balloon,
+            start,
+            trace: Vec::new(),
+        };
+        closing.show_balloon();
+        closing
+    }
+
+    fn show_balloon(&mut self) {
         let show = PresentCommand::ShowSurface {
-            target,
+            target: balloon_target(0),
             surface_id: 1000,
             binds: BindSet::default(),
             pattern: PatternState::default(),
             reply: None,
         };
-        presenter.apply(world, show);
-        assert_eq!(presenter.target_visible(target), Some(true), "前提");
+        self.order(show, true);
+    }
+
+    /// 台本の `\b[-1]` と自動で閉じる相が出す、普通の隠し方。
+    fn hide_balloon(&mut self) {
+        let hide = PresentCommand::Hide {
+            target: balloon_target(0),
+            reply: None,
+        };
+        self.order(hide, false);
+    }
+
+    fn order(&mut self, command: PresentCommand, visible: bool) {
+        let world = self.s.world();
+        let mut wiring = world.take_first_seat_map::<RuntimeWiring>().unwrap();
+        wiring.presenter.apply(world, command);
+        let now = wiring.presenter.target_visible(balloon_target(0));
+        assert_eq!(now, Some(visible), "前提");
         world.put_first_seat_map(wiring);
-        Closing {
-            s,
-            place,
-            start,
-            trace: Vec::new(),
-        }
     }
 
     /// 本番の順（見張り、受け手、離脱の後始末、可視性の相）で 1 フレーム回す。`to` は動いた先。
@@ -471,5 +506,82 @@ fn a_tooltip_changes_neither_the_highlight_nor_when_the_balloon_closes() {
         let mut expected = [Some(true); 11];
         expected[10] = Some(false);
         assert_eq!(visible, expected, "{place:?}");
+    }
+}
+
+/// 普通に隠れたバルーンには窓を隠す印が付かず、当たりの行と `PointerState` も残る。
+#[test]
+fn a_hidden_balloon_gives_no_opportunity_and_counts_again_from_its_return() {
+    let mut c = Closing::new(Where::Balloon, true);
+    let on = c.s.on(SpanKind::Choice);
+    c.s.enter(on, 0);
+    c.s.quiet(200);
+    c.hide_balloon();
+    for ms in [300, 400, 5_000] {
+        c.s.quiet(ms);
+    }
+    assert_eq!(c.s.on(SpanKind::Choice), on, "前提: 当たりの行が残る");
+    c.show_balloon();
+    c.s.quiet(6_000);
+    c.s.quiet(6_399);
+    assert_eq!(c.s.heard(6_400).len(), 2, "イベントと問い合わせ");
+}
+
+#[test]
+fn hiding_the_balloon_ends_the_query_and_the_shown_tooltip() {
+    for shown in [false, true] {
+        let mut c = Closing::new(Where::Balloon, true);
+        let on = c.s.on(SpanKind::Choice);
+        let mut reply = Some(c.s.ask(on, 0).2);
+        if shown {
+            reply.take().unwrap().send(answered("説明")).unwrap();
+            c.s.quiet(500);
+            set_progress(TooltipProgress::Shown);
+            c.s.quiet(600);
+            assert_eq!(sequence(), [(true, 1)], "前提");
+        }
+        c.hide_balloon();
+        let log = logged(|| c.s.quiet(700));
+        let expected = if shown {
+            "DEBUG link_tooltip_hidden choice/x - - [Hidden]"
+        } else {
+            "DEBUG link_tooltip_opportunity choice/x none false [ended_before_shown]"
+        };
+        assert_eq!(log, [expected], "出た後={shown}");
+
+        if let Some(reply) = reply {
+            // 番と一緒に受け口が消えていれば、送れない。
+            let _ = reply.send(answered("説明"));
+        }
+        c.show_balloon();
+        for ms in [800, 1_200, 5_000] {
+            c.s.quiet(ms);
+        }
+        let expected: &[_] = if shown { &[(true, 1), (false, 1)] } else { &[] };
+        assert_eq!(
+            sequence(),
+            expected,
+            "出た後={shown}: 使った滞在では出直さない"
+        );
+    }
+}
+
+#[test]
+fn moving_in_from_a_hidden_balloon_waits_for_a_move() {
+    for hidden in [false, true] {
+        let mut c = Closing::new(Where::ShellBox, false);
+        let (on, balloon) = (c.s.on(SpanKind::Choice), c.balloon);
+        c.s.point_in(balloon, (on.0 + 40, on.1));
+        c.s.quiet(0);
+        c.s.leave(balloon);
+        c.s.point(on);
+        if hidden {
+            c.hide_balloon();
+            c.s.silent_until_nudged(on, 10, "隠れたバルーンから");
+        } else {
+            c.s.quiet(10);
+            c.s.quiet(409);
+            assert_eq!(c.s.heard(410).len(), 1);
+        }
     }
 }
