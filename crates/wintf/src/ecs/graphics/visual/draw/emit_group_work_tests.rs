@@ -192,3 +192,29 @@ fn work_bitmap_takes_the_format_of_the_compose_mode() {
         assert_eq!(work.formats(), vec![intermediate_format(mode)], "{mode:?}");
     }
 }
+
+#[test]
+fn nested_groups_keep_one_work_bitmap_each() {
+    let mut world = World::new();
+    let (root, g, _) = anchored_group(&mut world, (4.0, 4.0, 8.0, 8.0));
+    let inner = world
+        .spawn((
+            Visual::default(),
+            at(3.5, 9.5, 6.0, 4.0),
+            group(D2D1_COMPOSITE_MODE_SOURCE_OVER),
+            ChildOf(g),
+        ))
+        .id();
+    paint(&mut world, inner, (0.0, 0.0, 6.0, 4.0), RED);
+    let commands = tree_commands(&mut world, root, None);
+    let mut work = GroupWork::default();
+
+    let first = replay_x2(&commands, &mut work);
+    for _ in 0..3 {
+        assert_eq!(replay_x2(&commands, &mut work).bytes, first.bytes);
+    }
+
+    assert_eq!(work.len(), 2);
+    assert_eq!(work.created(), 2);
+    pixel_near(&first, RED, 10, 22);
+}
