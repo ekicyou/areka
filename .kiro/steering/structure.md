@@ -503,15 +503,17 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - `areka-shiori-client` - x64＋arm64 側ホスト。`shiori2.rs` が SHIORI/2.x の書き方（読み込みの直後の版の確かめ・2.x の要求への組み替え・`Sentence`／`String` の答えの読み）を持ち、`Shiori3Client` が接続の版で書き方を選ぶ（`shiori2-protocol` 2026-10-24 完了・表は `doc/compat-architecture.md` §8）
 - `areka-shiori-host` - helper 実行体（x86・x64・arm64 で建つ・`wintf-winmsg-executor` の message pump 上）。lib の `run` で試験のプロセスからも回せる
 - `areka-shiori-testdll`・`-loadu`・`-v4` - 試験用の SHIORI DLL（出力は `shiori.dll`・`shiori_loadu.dll`・`shiori_v4.dll`）
+- `areka-shiori-makoto-testdll` - 試験用の MAKOTO DLL（出力は `makoto.dll`）
 - トランスポートは **WM_COPYDATA 一本化＋再入 RESPONSE**（named pipe 不要）。x64⟷x86 を跨ぐのは生バイト列のみ
 - 下流ユニット（shiori-load／request／lifecycle）はこの seam の上に増分
 
 ### Test DLL Fixture Crates（areka-shiori-testdll ほか）
 **Location**: `/crates/areka-shiori-testdll/`
-**Purpose**: 実 SHIORI 境界を踏む決定論テストの fixture DLL 群（いずれも cdylib・テスト専用）:
+**Purpose**: 実 SHIORI・MAKOTO 境界を踏む決定論テストの fixture DLL 群（いずれも cdylib・テスト専用）:
 - **`areka-shiori-testdll`**: 最小 SHIORI DLL fixture（出力名 `shiori.dll`・**i686**）。pasta 非依存の決定的 LOAD／request E2E を成立させる host-32 トラック所有の最小実装（flat-C の `load`/`unload`/`request` 3 エクスポート・署名正確源は `vendors/pasta` の windows.rs）。
 - **`areka-shiori-testdll-loadu`**（`/crates/areka-shiori-testdll-loadu/`）: 2 本目の最小 SHIORI DLL fixture（出力名 `shiori_loadu.dll`・**i686**）。flat-C の `loadu`/`load`/`unload`/`request` 4 エクスポートで、初期化の入口のどちらが呼ばれ何を受け取ったかを env `AREKA_SHIORI_TESTDLL_LOADU_RECORD` のファイルへ記録し、`AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` が偽を返す。helper の i686 限定テスト（`crates/areka-shiori-host/src/shiori_proxy_loadu_tests.rs`）だけが読む（所在は env `AREKA_SHIORI_TESTDLL_LOADU_DLL` で上書き可）。既存の `areka-shiori-testdll` は無改変のまま並べる（`areka-P0-shiori-loadu`）。
 - **`areka-shiori-testdll-v4`**（`/crates/areka-shiori-testdll-v4/`）: SHIORI4 の C ABI（`shiori_get_api`）を持つ試験用の DLL（出力名 `shiori_v4.dll`）。ファイル名の幹で働きが変わり、`_v3` で終われば v3 互換だけ、`_loadfail` で終われば v4 の load が失敗する。helper（`areka-shiori-host`）・`areka-shiori-client`・`areka-ghost`・`areka` の v4 のテストが読む
+- **`areka-shiori-makoto-testdll`**（`/crates/areka-shiori-makoto-testdll/`）: MAKOTO/2.0 の試験用の DLL（出力名 `makoto.dll`・**i686**）。受けた台詞をそのまま 200 で返す
 
 ### Pilot (Two-Tunnel Knowledge) Crate
 **Location**: `/crates/pilot/`

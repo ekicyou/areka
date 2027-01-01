@@ -493,6 +493,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "areka-shiori-makoto-testdll"
+version = "0.4.3"
+dependencies = [
+ "windows-core",
+]
+
+[[package]]
 name = "areka-shiori-testdll"
 version = "0.4.3"
 dependencies = [

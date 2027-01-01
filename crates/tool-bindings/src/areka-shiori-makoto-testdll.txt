@@ -1,0 +1,6 @@
+--out crates/areka-shiori-makoto-testdll/src/bindings.rs
+--dead-code
+--filter
+  GlobalAlloc
+  GlobalFree
+  HGLOBAL

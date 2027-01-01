@@ -23,6 +23,7 @@ const INSTRUCTIONS: &[&str] = &[
     "areka-shiori-client.dev",
     "areka-shiori-host",
     "areka-shiori-host-ipc",
+    "areka-shiori-makoto-testdll",
     "areka-shiori-testdll",
     "areka-shiori-testdll-loadu",
     "areka-shiori-testdll-v4",

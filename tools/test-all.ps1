@@ -9,7 +9,7 @@
   2. puppet model fetch: パペットのモデルの取り寄せ（tools/puppet-model-fetch.ps1 を別のプロセスで・CI と同じコマンド）。
      失敗したら sample fetch の失敗と同じ段を回さない（skipped の理由は puppet model fetch failed）
   3. i686 ターゲットの導入（入っていれば何もしない）
-  4. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の areka-shiori-client e2e が spawn／load する
+  4. i686 の成果物（helper・偽 DLL 4 つ）のビルド＝x64 の areka-shiori-client e2e が spawn／load する
   5. 今の機械の arch の helper を明示のターゲット（x86_64-pc-windows-msvc か aarch64-pc-windows-msvc）で建てる＝x64 の試験の実際の helper はこの出力を直に指し、最後の段がこれを target\debug へ写す
   6. 今の機械の arch の偽 DLL（areka-shiori-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
   7. -Format のときだけ cargo fmt --all で整形する
@@ -160,7 +160,7 @@ else {
     # 赤になった取り寄せの段の名前（空なら両方緑）
     $fetchFailed = @('sample fetch', 'puppet model fetch' | Where-Object { $results[$_].Code -ne 0 }) -join ', '
     Step 'add i686 target' { rustup target add $i686 }
-    Step 'build i686 artifacts' { cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 --target $i686 }
+    Step 'build i686 artifacts' { cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 -p areka-shiori-makoto-testdll --target $i686 }
     Step 'build host-arch helper' { cargo build -p areka-shiori-host --target $hostTarget }
     Step 'build x64 test dll' { cargo build -p areka-shiori-testdll }
     if ($Format) { Step 'cargo fmt (format)' { cargo fmt --all } }
