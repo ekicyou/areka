@@ -1,12 +1,11 @@
 //! 台本が順番待ちの隠れているゴーストへ宛てた台本とイベントを断ることのテスト。
 
-use crate::session_tests::events_named;
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::KanadeMsg;
 use areka_mcp::tools::{Pending, get_status, query_shiori, raise_event, sakurascript};
 use areka_session::ghost_swap;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 
 use super::kanade_fake_test_support::{answer, body_and_error, try_outcome};
 use super::resolve::resolve_seats_tests::two_seat_world;

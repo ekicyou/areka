@@ -92,3 +92,13 @@
 
 - 後に着地するなら、`model.rs` に足す運び名の説明を「読む段が落とす」にそろえる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`balloon-link-hover` より・2027-01-01）
+
+`balloon-link-hover` が先に着地した。バルーンのリンクの上でマウスが止まると、`areka-input` が `OnChoiceHover`（選択肢）か `OnAnchorHover`（アンカー）を `KanadeMsg::RaiseEvent` で送る。上に書いた `Input::Mouse` の抑えはこの経路を通らないので、この spec で次の 5 項を足し、時間の区間の間は 2 つのイベントを送らないようにする。
+
+1. 場所: `crates/areka-kanade/src/schedule/change.rs` の `on_raise_event` で、`drop_reason` の判定の次。
+2. 条件: `id` が `OnChoiceHover` か `OnAnchorHover` で、時間の区間の状態（`schedule/time_critical.rs` に置く見立ての判定）が「区間の外」でない。区間が始まる途中も含める。
+3. 動き: 状態を変えず、空の一括を返す。積まないので、区間の後にも送られない。
+4. 記録: `debug!(target: "kanade", event = "mouse_time_critical", id, reason)`。`reason` は区間の中なら `time_critical`、始まる途中なら `time_critical_starting`。
+5. テスト: `schedule/change_tests.rs` に、2 つのイベントが始まる途中と区間の中で送られず、区間の外で送られることを足す。同じ状態で、SHIORI リソース `balloon_tooltip` の照会は送られることも足す（ツールチップは区間の間も出す。照会は状態機械を通らないので、コードは足さない）。

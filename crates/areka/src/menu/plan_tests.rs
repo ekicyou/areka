@@ -2,7 +2,7 @@
 //!
 //! 確かめること: 未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
 //! チェック位置・無効の写し・識別子の一意性と逆引き・アクセラレータ記法 `&` の 2 系統。
-//! 17 枠が全部在るときの並びとまとめの見出しは、表のテスト（`layout_tests.rs`）が確かめる。
+//! 18 枠が全部在るときの並びとまとめの見出しは、表のテスト（`layout_tests.rs`）が確かめる。
 //!
 //! 期待値はすべて書き下した値で、[`build`] 自身から導かない。
 
@@ -74,7 +74,7 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
         },
     );
     let trace = world.resource::<Trace>().0.clone();
-    (frame, trace)
+    (frame.expect("登記の項目には枠がある"), trace)
 }
 
 /// 探すフォルダを引けるのは選べる「選ぶ行」だけ（印の有無は問わない）。選んだときの動作は葉と同じに引ける。
@@ -115,6 +115,47 @@ fn only_selectable_choices_have_thumbnail_dirs() {
     );
     assert_eq!(run(&plan, 2), (Frame::Ghost, vec!["marked"]));
     assert_eq!(plan.item_count(), 5);
+}
+
+/// 項目の列から作った計画は、渡した順に 1 からの識別子で並び、枠を持たず、自分の動作を引ける。
+#[test]
+fn listed_items_keep_their_order_and_have_no_frame() {
+    let item = |label: &str, tag: &'static str| -> (String, MenuAction) {
+        let action = Rc::new(move |world: &mut World, _: &MenuContext| {
+            world.resource_mut::<Trace>().0.push(tag)
+        });
+        (label.to_owned(), action)
+    };
+    let plan = MenuPlan::from_items(vec![
+        item("コピー: b", "b"),
+        item("コピー: a", "a"),
+        item("コピー: x && y", "c"),
+    ]);
+
+    assert_eq!(
+        plan.entries,
+        [
+            plain(1, "コピー: b"),
+            plain(2, "コピー: a"),
+            plain(3, "コピー: x && y"),
+        ]
+    );
+    assert_eq!(plan.item_count(), 3);
+    assert!(plan.thumbnail_dirs.is_empty());
+    let mut world = World::new();
+    world.init_resource::<Trace>();
+    let ctx = MenuContext {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+        scope: 0,
+    };
+    for id in 1..=3 {
+        let (frame, action) = plan.action(id).expect("選べる項目");
+        assert_eq!(frame, None, "{id}");
+        action(&mut world, &ctx);
+    }
+    assert_eq!(world.resource::<Trace>().0, ["b", "a", "c"]);
+    assert!(plan.action(0).is_none());
+    assert!(plan.action(4).is_none());
 }
 
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。

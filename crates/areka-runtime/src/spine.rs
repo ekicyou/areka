@@ -5,8 +5,8 @@
 //!   「解かれるまで固まる」台本の置き場 [`hold_support`]（`spine_hold_support.rs`）。
 //!
 //! 背骨の足場（`SpineHarness`・`make_world_with_gpu` ほか＝⑶）とそれを使う spine の
-//! テストは本体の部品も使うので、本体の `runtime_tests/spine.rs` に置く。
-//! このモジュールは `#[cfg(any(test, feature = "test-support"))]` で立ち、本体のテストは `test-support` で使う。
+//! テストは上の層の部品も使うので、`areka-session` の `spine_harness_test_support.rs` と `spine_tests/` に置く。
+//! このモジュールは `#[cfg(any(test, feature = "test-support"))]` で立ち、上の層のテストは `test-support` で使う。
 //!
 //! **「sleep 不使用」の射程**: spine で言う sleep 不使用とは
 //! **時刻を進めるために sleep しない**ことであり（時刻前進は注入 Tick のみ＝決定論の源）、
@@ -24,17 +24,23 @@
 //! `test-support` のときだけ付く optional の依存と、自分のテストのための `[dev-dependencies]` の 2 行で置く。
 
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
+use std::pin::pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Waker};
 
 use areka_kanade::{ShioriBackend, ShioriUnblock};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use bevy_ecs::world::World;
+use windows_core::{IUnknown, Interface};
+use wintf::executor::JoinHandle;
 
 use self::hold_support::{HoldAt, HoldGate};
 
 // ===========================================================================
 // 進行状態の記録（第 2 系統）の型と本体
 //
-// 台本の SHIORI（下）が書き込み、本体の適合一周走行（`runtime_tests/spine_conformance_support.rs`）が
+// 台本の SHIORI（下）が書き込み、`areka-session` の適合一周走行（`spine_tests/spine_conformance_support.rs`）が
 // 読む。定義は 1 つで、⑵ と同じ所に置く。
 // ===========================================================================
 
@@ -343,13 +349,60 @@ pub fn pump_until_idle() {
     wintf::executor::MessageLoop::run(|_, _| wintf::executor::FilterResult::Forward);
 }
 
+/// UI スレッドの仕事を終わらせる（送信端を全部落とした後に呼ぶ・終わらなければ panic）。
+#[track_caller]
+pub fn finish_ui_task(name: &str, task: JoinHandle<()>) {
+    pump_until_idle();
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(
+        pin!(task).poll(&mut cx).is_ready(),
+        "UI の仕事 `{name}` が片付けの後も終わっていない（送信端が残っている）"
+    );
+}
+
+/// 捨てるときに UI のループを 1 回回す欄（装置と送信端の欄の後・許可の欄の前に置く）。
+pub struct PumpOnDrop;
+
+impl Drop for PumpOnDrop {
+    fn drop(&mut self) {
+        // 巻き戻りの途中で受け手が panic すると、二重の panic でプロセスが落ちる。
+        if !std::thread::panicking() {
+            pump_until_idle();
+        }
+    }
+}
+
+/// D2D の装置の参照を数える口（自分の 1 件を含む）。
+pub struct D2dRefs(IUnknown);
+
+impl D2dRefs {
+    /// 世界の D2D の装置の参照を 1 件持つ（持つ間は装置が生きる）。
+    pub fn of(world: &World) -> Self {
+        let core = world.resource::<wintf::ecs::GraphicsCore>();
+        let device = core.d2d_device().expect("D2D の装置が無い");
+        let device = device.as_interface::<crate::bindings::ID2D1Device>();
+        Self(device.cast().expect("IUnknown への cast"))
+    }
+
+    /// 今の参照の数（ほかの持ち主が止まっているときに読む）。
+    pub fn count(&self) -> u32 {
+        // SAFETY: `self.0` が参照を 1 件持つので、指す先は呼び出しの間生きている。AddRef と Release は
+        // 対で呼び、参照の数を変えない。
+        unsafe {
+            let raw = self.0.as_raw();
+            (self.0.vtable().AddRef)(raw);
+            (self.0.vtable().Release)(raw)
+        }
+    }
+}
+
 #[path = "spine_hold_support.rs"]
 pub mod hold_support;
 #[cfg(test)]
 #[path = "spine_wait_tests.rs"]
 mod wait_tests;
 
-// 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の欄へそのまま渡す口（`test-support` のときだけ・
+// `areka-session` のテストが使う私有の欄へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。
 #[cfg(feature = "test-support")]
 pub mod test_support {

@@ -15,6 +15,8 @@ use dola::TimeSpan;
 
 use log_capture_kit::{CapturedEvent, capture};
 
+use crate::color::Rgb;
+use crate::draw::ResolvedFont;
 use crate::look::{LookLayers, Script};
 
 /// 捕捉した記録のうち、本文に `needle` を含む `warn` の件数。
@@ -198,6 +200,49 @@ fn attaching_re_resolves_a_relative_height_against_the_new_default() {
     );
 }
 
+/// 語で変えた大きさも、装着で新しい既定を基準に解き直される。
+#[test]
+fn attaching_re_resolves_a_size_word_against_the_new_default() {
+    let mut state = TextLayerState::default();
+    state.apply_cue(&font("0", &["height", "large"]));
+    assert_eq!(st(&state, "0").current_look().height, 14.4);
+    state.apply_cue(&font("0", &["height", "larger"]));
+    assert_eq!(st(&state, "0").current_look().height, 17.279999);
+
+    state.set_look_layers(&ActorKey::from("0"), attached_layers());
+
+    assert_eq!(st(&state, "0").current_look().height, 28.8);
+}
+
+/// 大きさの語は記録を出さず、戻す指定で既定の大きさに戻る。
+#[test]
+fn the_size_words_are_silent_and_can_be_reset() {
+    let ((), events) = capture(|| {
+        let mut state = TextLayerState::default();
+        for word in [
+            "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
+            "smaller",
+        ] {
+            state.apply_cue(&font("0", &["height", word]));
+        }
+        state.apply_cue(&font("0", &["height", "default"]));
+        assert_eq!(st(&state, "0").current_look().height, 12.0);
+
+        state.apply_cue(&font("0", &["height", "large"]));
+        state.apply_cue(&font("0", &["default"]));
+        assert_eq!(st(&state, "0").current_look().height, 12.0);
+
+        // 掛けると無限大になる値。件数 0 の主張が捕捉の空振りでないことの対照。
+        // 同じ値の記録は 1 台詞に 1 度だけなので、上の `larger` の記録に隠れないよう状態を作り直す。
+        let mut state = TextLayerState::default();
+        state.apply_cue(&font("0", &["height", "3e38"]));
+        state.apply_cue(&font("0", &["height", "larger"]));
+        assert_eq!(st(&state, "0").current_look().height, 3e38);
+    });
+
+    assert_eq!(warns(&events, ""), 1, "{events:?}");
+}
+
 /// 無効表示を土台にした状態で装着すると、**新しい無効表示の層**へ載せ直す。
 ///
 /// 較正——土台の層を憶えず既定へ載せ直す実装なら、色が新しい既定の色（255,0,0）になって赤。
@@ -292,19 +337,17 @@ fn the_record_returns_after_the_talk_starts_again() {
     );
 }
 
-/// 語彙のみの項目・スタイルシートの語・アンカー色も同じ 1 度化を通る。
+/// 語彙のみの項目も同じ 1 度化を通る。
 #[test]
 fn the_vocabulary_only_records_are_also_capped_at_one() {
     let ((), events) = capture(|| {
         let mut state = TextLayerState::default();
         for _ in 0..2 {
             state.apply_cue(&font("0", &["outline", "1"]));
-            state.apply_cue(&font("0", &["height", "x-large"]));
-            state.apply_cue(&font("0", &["color", "default.anchor"]));
         }
     });
 
-    assert_eq!(warns(&events, "\\f の指定を適用できない"), 3);
+    assert_eq!(warns(&events, "\\f の指定を適用できない"), 1);
 }
 
 // ----------------------------------- 上下付きが有効なまま文字が追記された
@@ -497,7 +540,7 @@ fn a_record_key_keeps_the_value_list_not_a_joined_spelling() {
     );
 }
 
-// ------------------------------------- 選択肢の印の記録
+// ------------------------------------- 選択肢とアンカーの印の記録
 
 /// 本文に `needle` を含む `warn` の（actor, key, value）と、理由が在ること。
 fn records<'a>(events: &'a [CapturedEvent], needle: &str) -> Vec<[Option<&'a str>; 3]> {
@@ -523,7 +566,15 @@ fn a_marker_method_fallback_is_recorded_once_per_talk() {
         }
         state.apply_cue(&font("0", &["cursormethod", "copypen"]));
         state.apply_cue(&font("0", &["cursormethod", "maskpen"]));
-        state.apply_cue(&font("0", &["cursornotselectmethod", "xorpen"]));
+        let others = [
+            "cursornotselectmethod",
+            "anchormethod",
+            "anchornotselectmethod",
+            "anchorvisitedmethod",
+        ];
+        for key in others.iter().chain(&others) {
+            state.apply_cue(&font("0", &[key, "xorpen"]));
+        }
         state.apply_cue(&cue("0", TimeSpan::ZERO, CueCommand::ClearAll));
         state.apply_cue(&font("0", &["cursormethod", "xorpen"]));
     });
@@ -535,35 +586,91 @@ fn a_marker_method_fallback_is_recorded_once_per_talk() {
             row("cursormethod", "xorpen"),
             row("cursormethod", "maskpen"),
             row("cursornotselectmethod", "xorpen"),
+            row("anchormethod", "xorpen"),
+            row("anchornotselectmethod", "xorpen"),
+            row("anchorvisitedmethod", "xorpen"),
             row("cursormethod", "xorpen"),
         ]
     );
-    assert_eq!(warns(&events, ""), 4, "ほかの警告は出ない");
+    assert_eq!(warns(&events, ""), 7, "ほかの警告は出ない");
 }
 
-/// アンカーの色の語は `\f[color,…]` と同じ文面で、書いたキーを載せて残す。
-#[test]
-fn an_anchor_color_word_is_recorded_with_the_written_key() {
-    let ((), events) = capture(|| {
-        let mut state = TextLayerState::default();
-        for key in ["color", "cursorfontcolor", "cursornotselectpencolor"] {
-            for _ in 0..2 {
-                state.apply_cue(&font("0", &[key, "default.anchor"]));
-            }
-        }
-    });
+/// バルーン定義の文面から、本番の解決で 2 層と色の語の色を組む。
+fn defined_layers(descript: &str) -> LookLayers {
+    ResolvedFont::resolve(&areka_parsers::balloon::parse_str(descript, None)).looks
+}
 
-    assert_eq!(
-        records(&events, "\\f の指定を適用できない"),
-        ["color", "cursorfontcolor", "cursornotselectpencolor"].map(|key| [
-            Some("0"),
-            Some(key),
-            Some("default.anchor")
-        ])
-    );
-    let reasons: std::collections::BTreeSet<_> =
-        events.iter().filter_map(|e| e.field("reason")).collect();
-    assert_eq!(reasons.len(), 1, "文面は同じ: {reasons:?}");
+/// 普通の文字が 10,20,30 で、アンカーの 3 つの状態の文字の色を書いた定義。
+const ANCHOR_COLORS: &str = "\
+font.color.r,10\r\nfont.color.g,20\r\nfont.color.b,30\r\n\
+anchor.font.color.r,100\r\nanchor.font.color.g,150\r\nanchor.font.color.b,200\r\n\
+anchor.notselect.font.color.r,1\r\nanchor.notselect.font.color.g,2\r\nanchor.notselect.font.color.b,3\r\n\
+anchor.visited.font.color.r,4\r\nanchor.visited.font.color.g,5\r\nanchor.visited.font.color.b,6\r\n";
+
+/// アンカーの色の 3 語は、どの色のキーでも定義の色になり（指定の無いバルーンでは普通の文字の色）、
+/// 警告を残さない。
+#[test]
+fn anchor_color_words_use_the_defined_colors_without_a_record() {
+    type Read = fn(&TextLook) -> Option<Rgb>;
+    let keys: [(&str, Read); 8] = [
+        ("color", |look| Some(look.color)),
+        ("cursorfontcolor", |look| look.marker.choice.selected.font),
+        ("cursorbrushcolor", |look| look.marker.choice.selected.brush),
+        ("cursornotselectpencolor", |look| {
+            look.marker.choice.not_selected.pen
+        }),
+        ("anchorfontcolor", |look| look.marker.anchor.selected.font),
+        ("anchornotselectcolor", |look| {
+            look.marker.anchor.not_selected.brush
+        }),
+        ("anchorvisitedpencolor", |look| {
+            look.marker.anchor.visited.pen
+        }),
+        ("anchor.font.color", |look| look.marker.anchor.font),
+    ];
+    let words = [
+        "default.anchor",
+        "default.anchornotselect",
+        "default.anchorvisited",
+    ];
+    let unwritten = "font.color.r,10\r\nfont.color.g,20\r\nfont.color.b,30\r\n";
+    for (descript, colors) in [
+        (ANCHOR_COLORS, [(100, 150, 200), (1, 2, 3), (4, 5, 6)]),
+        (unwritten, [(10, 20, 30); 3]),
+    ] {
+        let layers = defined_layers(descript);
+        let ((), events) = capture(|| {
+            let mut state = TextLayerState::default();
+            state.set_look_layers(&ActorKey::from("0"), layers);
+            for (key, read) in keys {
+                for (word, color) in words.into_iter().zip(colors) {
+                    state.apply_cue(&font("0", &[key, word]));
+                    let got = read(st(&state, "0").current_look());
+                    assert_eq!(got, Some(color), "{key},{word}");
+                }
+            }
+            // 記録の窓が生きていることの対照。
+            state.apply_cue(&font("0", &["color", "zzz"]));
+        });
+        assert_eq!(warns(&events, ""), 1, "対照の 1 件だけ");
+    }
+}
+
+/// バルーンが替わると、アンカーの色の語で色を付けた後に足す字は、新しい定義の色になる。
+#[test]
+fn anchor_color_words_follow_a_swapped_balloon() {
+    let actor = ActorKey::from("0");
+    let mut state = TextLayerState::default();
+    state.set_look_layers(&actor, defined_layers(ANCHOR_COLORS));
+    state.apply_cue(&font("0", &["color", "default.anchor"]));
+    state.apply_cue(&text("0", "あ"));
+    assert_eq!(look_of(&state, "0", 0).color, (100, 150, 200));
+
+    // 替わるのはアンカーの文字の色だけ。
+    let swapped = ANCHOR_COLORS.replace("anchor.font.color.r,100", "anchor.font.color.r,90");
+    state.set_look_layers(&actor, defined_layers(&swapped));
+    state.apply_cue(&text("0", "い"));
+    assert_eq!(look_of(&state, "0", 1).color, (90, 150, 200));
 }
 
 /// 印の値の誤りは項目を変えず、1 台詞に 1 件だけ残して再生を続ける。
@@ -574,6 +681,10 @@ fn a_bad_marker_value_keeps_the_item_and_is_recorded_once() {
         ("cursormethod", "black", vec![]),
         ("cursornotselectbrushcolor", "red", vec!["default.cursor"]),
         ("cursorfontcolor", "red", vec!["1", "2"]),
+        ("anchorstyle", "underline", vec!["Square"]),
+        ("anchorvisitedpencolor", "red", vec!["default.plain"]),
+        ("anchornotselectmethod", "black", vec!["black", "white"]),
+        ("anchor.font.color", "red", vec![]),
     ] {
         let (state, events) = capture(|| {
             let mut state = TextLayerState::default();
@@ -637,19 +748,11 @@ fn the_disable_tag_is_a_bulk_reset_too() {
 #[test]
 fn no_failure_path_is_swallowed_without_a_record() {
     // （腕の綴り, その腕が通る記録）——`Ok(None)` だけが「失敗でないので記録なし」。
-    const ARMS: [(&str, Option<&str>); 7] = [
+    const ARMS: [(&str, Option<&str>); 5] = [
         ("Ok(None) => {}", None),
         ("Ok(Some(Note::Unowned)) =>", Some("tracing::debug!")),
         (
             "Ok(Some(Note::VocabularyOnly { key })) =>",
-            Some("self.warn_once("),
-        ),
-        (
-            "Ok(Some(Note::StylesheetKeyword)) =>",
-            Some("self.warn_once("),
-        ),
-        (
-            "Ok(Some(Note::AnchorColorAsDefault)) =>",
             Some("self.warn_once("),
         ),
         (

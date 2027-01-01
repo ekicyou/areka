@@ -2,13 +2,12 @@
 
 use areka_kanade::sstp::QueryAnswer;
 use areka_mcp::tools::{ToolCall, ToolRequest};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, warn_or_worse};
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{answer, body_and_error, ghost, rig};
 use crate::mcp::resolve::{CANNOT_FIND, NOT_ACTIVE};
 use crate::mcp::{McpLater, dispatch, drain};
-use crate::session_tests::warn_or_worse;
 
 fn args(event: &str, references: &[&str], passthru: &[(&str, &str)]) -> Args {
     Args {

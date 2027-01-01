@@ -14,9 +14,8 @@ use bevy_ecs::world::World;
 use super::{
     PendingResetRaise, ResetDecision, decide_reset, poll_reset_raise, raise_reset_window_pos,
 };
-use crate::session_tests::events_named;
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 
 fn outcome_of(events: &[CapturedEvent]) -> Vec<(tracing::Level, String)> {
     events_named(events, "reset_pos_menu_outcome")

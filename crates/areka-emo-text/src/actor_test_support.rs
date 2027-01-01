@@ -87,6 +87,18 @@ pub(crate) fn pump_until_idle() {
     MessageLoop::run(|_, _| FilterResult::Forward);
 }
 
+/// 捨てるときに UI のループを 1 回回す欄（装置と送信端の欄の後に置く）。
+pub(crate) struct PumpOnDrop;
+
+impl Drop for PumpOnDrop {
+    fn drop(&mut self) {
+        // 巻き戻りの途中で受け手が panic すると、二重の panic でプロセスが落ちる。
+        if !std::thread::panicking() {
+            pump_until_idle();
+        }
+    }
+}
+
 /// テスト用 BalloonModel（幾何のみ・font 未指定＝既定 ＭＳ ゴシック 12px・
 /// validrect 未指定＝画像全域・wordwrap 未指定＝右辺折返し）。
 pub(crate) fn geo_model() -> BalloonModel {
@@ -632,6 +644,6 @@ pub(crate) const IGNORED_ORIGIN_MESSAGE: &str = "origin に指定した文字の
 pub(crate) const FONT_HEIGHT_ZERO: &str =
     "font.height が 0（DirectWrite fontsize は正値必須）のため既定値 12 へフォールバックする";
 
-/// 選択肢の印の定義の値の警告。
-pub(crate) const CURSOR_FALLBACK_MESSAGE: &str =
-    "バルーンの定義の選択肢の印の値は、そのとおりには描けないので既定で描く";
+/// 選択肢とアンカーの印の定義の値の警告。
+pub(crate) const MARKER_FALLBACK_MESSAGE: &str =
+    "バルーンの定義の印の値は、そのとおりには描けないので既定で描く";

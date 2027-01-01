@@ -12,7 +12,7 @@ use super::super::test_support::{
 use super::super::{TextLayerRuntime, TextSlotBinding};
 use super::present_frame;
 use crate::canvas::ResidentContent;
-use crate::color::{ChoicePaint, Rgb};
+use crate::color::{ChoicePaint, MarkerPen, Rgb};
 use crate::place::{PlaceKey, TextPlace};
 use crate::writing::WritingMode;
 
@@ -50,23 +50,29 @@ const SELECTED: ChoicePaint = ChoicePaint {
 const IDLE: ChoicePaint = ChoicePaint {
     fill: None,
     frame: None,
-    underline: Some((100, 110, 120)),
+    underline: Some(MarkerPen::Fixed((100, 110, 120))),
     text: Some((130, 140, 150)),
 };
-/// 乗っていないアンカー。
+/// `anchor.*` の無い定義で、乗っていないアンカー。
 const PLAIN: ChoicePaint = ChoicePaint {
     fill: None,
     frame: None,
-    underline: None,
+    underline: Some(MarkerPen::Glyph),
     text: None,
+};
+/// `anchor.*` の無い [`DEFINITION`] で、乗ったアンカー。
+const ANCHOR_SELECTED: ChoicePaint = ChoicePaint {
+    underline: Some(MarkerPen::Glyph),
+    ..SELECTED
 };
 
 /// スコープ 0 の文字の場所 1 つ（普通のバルーンか箱）と、そこへ流す台本。
 struct Scene {
+    // 送信端を持つ `talk` は、ループを回す `rig` より先に落とす。
+    talk: Talk,
     rig: Rig,
     place: PlaceKey,
     binding: TextSlotBinding,
-    talk: Talk,
     now: TimeSpan,
 }
 
@@ -154,13 +160,7 @@ impl Scene {
             rt.sync_box_bindings(&mut self.rig.world, &shell);
         }
         present_frame(&mut rt, &mut self.rig.world, self.talk.at(self.now)).expect("提示");
-        let memo = rt.surfaces[&self.place].frame_memo.as_ref();
-        let residents = &memo.expect("提示した").canvas.residents;
-        let segments = residents.iter().flat_map(|r| match &r.content {
-            ResidentContent::Choice(line) => line.segments.to_vec(),
-            _ => Vec::new(),
-        });
-        segments.map(|s| s.paint).collect()
+        presented(&rt, &self.place)
     }
 
     /// マウスを `hover` へ動かして提示した描く結果。
@@ -194,6 +194,17 @@ impl Scene {
     }
 }
 
+/// 場所が最後に提示した描く結果（列の順）。
+fn presented(rt: &TextLayerRuntime, place: &PlaceKey) -> Vec<ChoicePaint> {
+    let memo = rt.surfaces[place].frame_memo.as_ref();
+    let residents = &memo.expect("提示した").canvas.residents;
+    let segments = residents.iter().flat_map(|r| match &r.content {
+        ResidentContent::Choice(line) => line.segments.to_vec(),
+        _ => Vec::new(),
+    });
+    segments.map(|s| s.paint).collect()
+}
+
 /// 定義の値が状態ごとに出て、台本の値は後に書いた選択肢の書いた項目だけを替え、アンカーには
 /// 効かない。色の語は、選択中と非選択中それぞれの定義の色になる。
 #[test]
@@ -205,12 +216,12 @@ fn definition_and_script_reach_the_painted_result() {
         r"\_a[c]う\_a",
     );
     let scripted_selected = ChoicePaint {
-        underline: SELECTED.frame,
+        underline: SELECTED.frame.map(MarkerPen::Fixed),
         text: IDLE.text,
         ..Default::default()
     };
     let scripted_idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         text: SELECTED.text,
         ..Default::default()
     };
@@ -222,7 +233,7 @@ fn definition_and_script_reach_the_painted_result() {
             [IDLE, scripted_idle, PLAIN],
             [SELECTED, scripted_idle, PLAIN],
             [IDLE, scripted_selected, PLAIN],
-            [IDLE, scripted_idle, SELECTED],
+            [IDLE, scripted_idle, ANCHOR_SELECTED],
         ]
     );
 }
@@ -254,7 +265,7 @@ fn a_box_paints_the_same_result_as_the_balloon() {
     assert!(shots[0] != shots[1], "マウスで画素が変わる");
     assert!(shots[0] == shots[5], "前の印が残らない");
     let first_idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..IDLE
     };
     let second_idle = ChoicePaint {
@@ -267,14 +278,14 @@ fn a_box_paints_the_same_result_as_the_balloon() {
     };
     let second_selected = ChoicePaint {
         fill: Some((255, 255, 255)),
-        underline: SELECTED.frame,
+        underline: SELECTED.frame.map(MarkerPen::Fixed),
         ..first_selected
     };
     let idle = [first_idle, second_idle, PLAIN, IDLE];
     let mut expected = [idle; 6];
     expected[1][0] = first_selected;
     expected[2][1] = second_selected;
-    expected[3][2] = SELECTED;
+    expected[3][2] = ANCHOR_SELECTED;
     expected[4][3] = SELECTED;
     assert_eq!(results, expected);
 }
@@ -305,7 +316,7 @@ fn switched_while_shown(switch: fn(&mut TextLayerRuntime, TextSlotBinding, &Ball
     let mut scene = Scene::balloon(script);
     scene.play_until(ms(500));
     let word_idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         text: SELECTED.text,
         ..IDLE
     };
@@ -322,7 +333,7 @@ fn switched_while_shown(switch: fn(&mut TextLayerRuntime, TextSlotBinding, &Ball
     let next_selected = ChoicePaint {
         fill: None,
         frame: None,
-        underline: Some((41, 51, 61)),
+        underline: Some(MarkerPen::Fixed((41, 51, 61))),
         text: Some((71, 81, 91)),
     };
     let next_idle = ChoicePaint {
@@ -370,11 +381,11 @@ fn a_finished_choice_is_painted_as_not_selected_under_the_mouse() {
     let selected = ChoicePaint {
         fill: None,
         frame: None,
-        underline: SELECTED.frame,
+        underline: SELECTED.frame.map(MarkerPen::Fixed),
         ..SELECTED
     };
     let idle = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..IDLE
     };
     for (how, finish) in [
@@ -395,8 +406,8 @@ fn press(rt: &mut TextLayerRuntime) {
     rt.settle_choices_at(&balloon("0"));
 }
 
-/// アンカーの前と中に 10 項目を全部指定しても、マウスの乗ったアンカーは選択中の定義の値だけで描き、
-/// 乗っていないアンカーには印を付けない。
+/// アンカーの前と中に選択肢の 10 項目を全部指定しても、マウスの乗ったアンカーは選択中の定義の値だけで描き、
+/// 乗っていないアンカーは字の色の下線だけになる。
 #[test]
 fn a_hovered_anchor_ignores_every_script_override() {
     let overrides = concat!(
@@ -417,14 +428,14 @@ fn a_hovered_anchor_ignores_every_script_override() {
     };
     let choice_selected = ChoicePaint {
         fill: Some((255, 255, 255)),
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..choice_idle
     };
     assert_eq!(
         [None, Some(0), Some(1)].map(|hover| scene.hovered(hover)),
         [
             [PLAIN, choice_idle],
-            [SELECTED, choice_idle],
+            [ANCHOR_SELECTED, choice_idle],
             [PLAIN, choice_selected],
         ]
     );
@@ -464,7 +475,7 @@ fn shaped_paints((_, rect, line): (&str, bool, bool)) -> (ChoicePaint, ChoicePai
     let paint = |fill, pen, text| ChoicePaint {
         fill: rect.then_some(fill),
         frame: rect.then_some(pen),
-        underline: line.then_some(pen),
+        underline: line.then_some(MarkerPen::Fixed(pen)),
         text: Some(text),
     };
     (
@@ -515,7 +526,7 @@ impl Ground {
     }
 
     /// 面の全部の画素が、`markers`（行ごとの矩形と印・後ろが上）から決まる色かを確かめる。
-    /// `underlined` は作者かアンカーの下線の在る範囲。字の縁の画素だけは、在ることだけを見る。
+    /// `underlined` は作者の下線の在る範囲。字の縁の画素だけは、在ることだけを見る。
     fn assert_painted(
         &self,
         what: &str,
@@ -537,8 +548,12 @@ impl Ground {
                 }
             }
             if underlined.iter().any(|a| inside(*a, x, y)) {
-                pen = pen.or(Some(text));
+                pen = pen.or(Some(MarkerPen::Glyph));
             }
+            let pen = pen.map(|pen| match pen {
+                MarkerPen::Fixed(color) => color,
+                MarkerPen::Glyph => text,
+            });
             let (over, cover) = match (self.line[at], pen, self.glyphs[at]) {
                 (line @ 1.., Some(pen), _) => (pen, line),
                 (_, _, glyph) => (text, glyph),
@@ -652,7 +667,7 @@ fn a_choice_inside_an_anchor_is_painted_on_top() {
                 scene.hovered(hover);
                 let what = format!("{} 中は {} {hover:?}", mode.1, choice_shape.0);
                 let markers = [(&anchor[..], paints[0]), (&choice[..], paints[1])];
-                ground.assert_painted(&what, &scene.pixels(), &markers, &anchor);
+                ground.assert_painted(&what, &scene.pixels(), &markers, &[]);
             }
         }
     }
@@ -681,3 +696,9 @@ fn a_marker_underline_replaces_the_authored_one_only_inside_the_choice() {
         }
     }
 }
+
+#[path = "actor_anchor_marker_tests.rs"]
+mod anchor_marker_tests;
+
+#[path = "actor_anchor_marker_pixels_tests.rs"]
+mod anchor_marker_pixels_tests;

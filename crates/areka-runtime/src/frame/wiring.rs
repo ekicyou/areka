@@ -425,7 +425,7 @@ impl RuntimeWiring {
     }
 }
 
-// 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の欄へそのまま渡す口（`test-support` のときだけ・
+// 上の層のテストが使う私有の欄へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。
 #[cfg(feature = "test-support")]
 pub mod test_support {

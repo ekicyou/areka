@@ -16,7 +16,7 @@ use areka_session::ghost_seats_test_support::ghost_for_test;
 use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::{Path, PathBuf};
 
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::desk::{Stage, UpdateDesk, with_desk};
@@ -25,7 +25,6 @@ use super::{RawUpdateRequest, TargetKind};
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::menu::captions::send_query;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::resources::ResourceId;
 use areka_runtime::spine::{HOMEURL_RESOURCE, RecordedCall, SPIN_WAIT};

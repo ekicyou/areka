@@ -539,3 +539,21 @@ fn a_permit_wait_with_returns_is_never_cut_by_the_total_limit() {
         assert!(text.contains(want), "「{want}」が文に無い: {text}");
     }
 }
+
+/// 終わる仕事は、ループを回して終わりを確かめてから戻る。
+#[test]
+fn finishing_a_ui_task_that_ends_returns() {
+    let ran = std::rc::Rc::new(Cell::new(false));
+    let done = std::rc::Rc::clone(&ran);
+    let task = wintf::executor::spawn_local(async move { done.set(true) });
+    super::finish_ui_task("ends", task);
+    assert!(ran.get());
+}
+
+/// 終わらない仕事は、待ち続けずに仕事の名前を含む文で失敗する。
+#[test]
+#[should_panic(expected = "UI の仕事 `never-ends`")]
+fn finishing_a_ui_task_that_never_ends_panics_with_its_name() {
+    let task = wintf::executor::spawn_local(std::future::pending::<()>());
+    super::finish_ui_task("never-ends", task);
+}

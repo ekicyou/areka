@@ -10,10 +10,11 @@ publish = false # areka 本体の部品・areka の中でしか意味を持た�
 repository.workspace = true
 
 [features]
-# 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
+# 上の層のテストが使う支えを開ける・使う側は dev-dependency か自分の test-support でだけ付ける。
 # 切替の足場が runtime の台本の SHIORI（spine）と偽の SHIORI の戻り値の型を使う。番人の crate は連鎖させない。
 # 倍率の読み手の支えが表示層の型を、席の組み立ての支えが seriko の送り手の型を使う。
-test-support = ["dep:areka-shiori-client", "dep:areka-emo-present", "dep:areka-seriko", "areka-interface/test-support", "areka-runtime/test-support"]
+# 背骨の足場（SpineHarness）と strict の再生の支えが合成の型・文字層の起動・時刻の組み立てを使う。足場は配置の窓の支えも使う。
+test-support = ["dep:areka-shiori-client", "dep:areka-emo-present", "dep:areka-seriko", "dep:areka-emo-compose", "dep:areka-emo-text", "areka-interface/test-support", "areka-placement/test-support", "areka-runtime/test-support", "dola/test-support"]
 
 [dependencies]
 # 層の間で受け渡す型（状態・印・知らせ・受け口の列）。
@@ -37,6 +38,9 @@ areka-actor = { path = "../areka-actor" }
 areka-user-data = { path = "../areka-user-data" }
 # 表示層の倍率の型（倍率と DPI の読み手のテストの支えが名指す・test-support でだけ付く）。
 areka-emo-present = { path = "../areka-emo-present", optional = true }
+# 合成の型と文字層の起動（背骨の足場と strict の再生が名指す・test-support でだけ付く）。
+areka-emo-compose = { path = "../areka-emo-compose", optional = true }
+areka-emo-text = { path = "../areka-emo-text", optional = true }
 # 集めた層は配置・実行系・入力の上に乗り、本体（areka）には依存しない。
 areka-placement = { path = "../areka-placement" }
 areka-runtime = { path = "../areka-runtime" }
@@ -61,6 +65,7 @@ wintf = { path = "../wintf", features = ["test-support"] }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # テスト用一時パスをプロセス間で一意に組み立てる窓口の唯一の定義元。
 # 依存 0（std のみ）の leaf・publish = false・テスト専用。log-capture-kit と同じく
 # [dependencies] へは決して置かない。
@@ -78,10 +83,14 @@ areka-seriko = { path = "../areka-seriko" }
 # テストの World に置く文字層・合成の型（本番の表には要らない・ワークスペースの中）。
 areka-emo-text = { path = "../areka-emo-text" }
 areka-emo-compose = { path = "../areka-emo-compose" }
+# 窓の知らせのテストが表示層へ渡す空の絵の表の型（ワークスペースの中）。
+areka-emo-atlas = { path = "../areka-emo-atlas" }
 # 層の間の型・runtime・配置・入力のテストの支えを集めた層のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
 areka-interface = { path = "../areka-interface", features = ["test-support"] }
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
 areka-input = { path = "../areka-input", features = ["test-support"] }
+# テストの時刻の組み立て（dola の test-support）。
+dola = { path = "../dola", features = ["test-support"] }
 # 写しの試験で、別の接続として書きの途中を作る。
 rusqlite = { workspace = true }

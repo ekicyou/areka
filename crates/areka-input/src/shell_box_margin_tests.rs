@@ -66,7 +66,7 @@ element3,balloon,b,20,112
 }
 ";
 
-fn shell_assets() -> (EmoWorld, areka_emo_atlas::AtlasTable) {
+pub(crate) fn shell_assets() -> (EmoWorld, areka_emo_atlas::AtlasTable) {
     let base = Path::new("shell/master");
     let surfaces = parse("surface1000\n{\nelement0,overlay,p.png,0,0\n}\n").surfaces;
     let (w, h) = NATIVE;
@@ -99,21 +99,21 @@ fn place_at(x: f32, y: f32) -> Arrangement {
     }
 }
 
-fn cue(command: CueCommand) -> TalkCue {
+pub(crate) fn cue(command: CueCommand) -> TalkCue {
     TalkCue::scheduled(TimePoint::ZERO, ms(0), ActorKey::from("0"), command, ms(0))
 }
 
 /// シェルと 2 つの箱の選択肢を提示した結線。`_gpu` は World より後に捨てる。
-struct Stage {
-    f: Fixture,
-    l: BoxName,
-    r: BoxName,
+pub(crate) struct Stage {
+    pub(crate) f: Fixture,
+    pub(crate) l: BoxName,
+    pub(crate) r: BoxName,
     b: BoxName,
     presenter: EmoPresenter,
     _gpu: GpuPermit,
 }
 
-fn stage(margin: Option<OverflowMargin>) -> Stage {
+pub(crate) fn stage(margin: Option<OverflowMargin>) -> Stage {
     let mut f = Fixture::new().with_runtime();
     let gpu = gpu_on(&mut f.world);
     f.world.entity_mut(f.entity).insert((
@@ -197,7 +197,7 @@ impl Stage {
     }
 
     /// 本番の順（箱の同期 → 文字の提示 → 配置の計算）で 1 フレーム回す。
-    fn frame(&mut self, at: u32) {
+    pub(crate) fn frame(&mut self, at: u32) {
         let view = self
             .presenter
             .text_slot_view(TargetId(0))
@@ -227,12 +227,12 @@ impl Stage {
         ((row.top + row.bottom) / 2.0) as i32
     }
 
-    fn rows(&self, name: &BoxName) -> Vec<ChoiceHitRow> {
+    pub(crate) fn rows(&self, name: &BoxName) -> Vec<ChoiceHitRow> {
         let rt = self.f.runtime.borrow();
         rt.choice_hit_rows_at(&box_place(0, name)).to_vec()
     }
 
-    fn shown(&self) -> Vec<ShownBox> {
+    pub(crate) fn shown(&self) -> Vec<ShownBox> {
         let rt = self.f.runtime.borrow();
         rt.shown_boxes(&ActorKey::from("0")).to_vec()
     }

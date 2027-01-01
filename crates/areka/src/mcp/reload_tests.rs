@@ -9,12 +9,11 @@ use std::cell::Cell;
 use areka_actor::ReplyError;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use bevy_ecs::schedule::Schedules;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use tracing::Level;
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{self, body_and_error, ghost};
-use crate::session_tests::events_named;
 use areka_session::log_history::TARGET_ERROR;
 
 fn call(world: &mut World, target: &str) -> (Pending, Vec<CapturedEvent>) {

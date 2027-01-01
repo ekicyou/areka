@@ -8,12 +8,11 @@ use areka_placement::raise_on_talk::RaiseOnTalkSetting;
 use areka_placement::seat::{GhostSeatNames, forget_seat};
 use areka_placement::seat_windows::put_seat_state;
 use areka_reactor::{FoundationState, StartFailure, UnavailableReason};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use tracing::Level;
 
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
-use crate::session_tests::events_named;
 
 pub(super) fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
     let mut world = World::new();

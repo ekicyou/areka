@@ -584,7 +584,7 @@ fn scale_size_px(
 
 /// 読み込みの対象から採寸用の `(EmoWorld, AtlasTable)` を組む（シェル読み込みの権威を呼ぶだけ）。
 ///
-/// 一覧・`surfaces.txt` の読取と解析・「番号 → 面の画像」の決定・bake はすべて
+/// 一覧・`surfaces.txt` と分けたファイルの読取と解析・「番号 → 面の画像」の決定・bake はすべて
 /// [`load_shell_target_from`]（ここでは記録を出さない [`LoadMode::Measure`]）が行う。起動時の資産組立（`areka_runtime::assets::build_shell_assets`）も
 /// 同じ入口を通るので、採寸した窓寸と実際に合成される枠が食い違わない（列挙の規則が
 /// 2 実装に分かれると実機でしか現れない欠陥になる。`measure_balloon_surface0` の説明と同じ理由）。
@@ -711,7 +711,7 @@ fn compose_size(
 #[path = "measure_tests.rs"]
 mod tests;
 
-/// 本体のテストが呼ぶ私有の関数への口（`test-support` のときだけ）。
+/// `areka-runtime` のテストが呼ぶ私有の関数への口（`test-support` のときだけ）。
 #[cfg(feature = "test-support")]
 #[path = "measure_test_support.rs"]
 pub mod test_support;

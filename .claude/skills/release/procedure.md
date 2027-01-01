@@ -2,7 +2,7 @@
 
 areka のリリース 1 回分の手順。段・コマンド・判定・表はこの文書が正本で、`SKILL.md` は約束と段の要約だけを持つ。もとは繰り返し spec `areka-P0-release-cycle` の設計とタスクで、2026-10-11 にここへ移した（同 spec は `.kiro/specs/completed/` の記録で、実行には使わない）。
 
-使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`・`curl.exe`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
+使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`tools/puppet-model-fetch.ps1`・`gh`・`git`・`cargo`・`curl.exe`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
 
 ## 読み方
 
@@ -90,9 +90,9 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 
 ### 1.3 今の版と、そのタグを確かめる
 
-- 根の `Cargo.toml` の `[workspace.package]` の `version` と `[workspace.dependencies]` の `dola` の `version` と `wintf-winmsg-executor` の `version` の 3 行を読み、同じ値なら `{旧版}` とする。違えば止まる。
+- 根の `Cargo.toml` の `[workspace.package]` の `version` と `[workspace.dependencies]` の `dola` の `version` と `wintf-winmsg-executor` の `version` と `nicxlive-sys` の `version` の 4 行を読み（`nicxlive-sys` だけは頭に `=` が付くので、`=` を外して比べる）、同じ値なら `{旧版}` とする。違えば止まる。
 - `git ls-remote --quiet --tags {remote} refs/tags/v{旧版}` が 1 行であること。0 行なら前の回が「マージの後・タグの前」で止まっている。版を上げずに止まり、題が `chore(release): v{旧版}` のマージ済みの PR を `gh pr list --state merged --search "chore(release): v{旧版} in:title" --json number,mergeCommit` で示して、その squash のコミットで段 5 から続けるかを開発者に聞く。
-- 判定: 3 行の版が一致し、`v{旧版}` が在る。
+- 判定: 4 行の版が一致し、`v{旧版}` が在る。
 
 ### 1.4 次のリリースへの申し送りを読む
 
@@ -127,14 +127,21 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 - 段 2 以降から続ける再開では、版を上げる前に済んでいるので、もう一度は見ない。
 - 判定: 2 つとも終了コード 0 で、取った走りが `completed` で `success`。終わっていない・成功でない・当たる PR が無いときは、PR の番号・走りの URL・状態を示して止まる。走りのやり直しも直しも、開発者が決める。
 
+### 1.7 公開する 5 クレートがどれも crates.io に版を持つことを確かめる
+
+公開の走りは、1 つも版の無いクレートが在ると何も出さずに止まる。止まるのはタグと GitHub Release が公開された後なので、先にここで確かめる。3.4 の `-Verify` は版の無いクレートでも緑になる。
+
+- `pwsh -NoProfile -File tools/crates-io.ps1 -Pending` を回す。見るのは終了コードだけで、標準出力の名前（作業木の版がまだ出ていないクレート）は見ない。
+- 判定: 終了コード 0（`dola`・`wintf`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つとも版を持つ）。0 でなければ止まり、`FAIL` の行を示す。`has no version on crates.io yet` なら、最初の版（`nicxlive-sys` と `nicxlive` は 0.0.1）の公開と Trusted Publishing の設定を開発者に頼む（`doc/crates-io-publish.md` 8 節と 2 節。この手順は `cargo publish` を回さない）。この確かめで分かるのは版が在るかどうかだけで、2 クレートの Trusted Publishing が設定済みかは分からない（設定は `doc/crates-io-publish.md` 8 節、設定が無いまま公開の段が止まったときのやり直しは 5 節）。
+
 ## 段 2: 版を上げる
 
 ### 2.1 版上げの道具で根の `Cargo.toml` と `Cargo.lock` の版を上げる
 
 - **いつものやり方**: 1.5 で道具が在ると分かったら、指示が無い回は `cargo set-version --bump patch --workspace`、指示がある回は `cargo set-version {版} --workspace` を回す。`--locked` は付けない（`Cargo.lock` を書き直すので、付けると失敗する）。
-- **代わりのやり方**（道具が無いか、根の `Cargo.toml` の `dola` の行か `wintf-winmsg-executor` の行が動かなかったとき）: 3 行を Edit で直し、`cargo update -w` で `Cargo.lock` を揃える。
+- **代わりのやり方**（道具が無いか、根の `Cargo.toml` の `dola` の行か `wintf-winmsg-executor` の行か `nicxlive-sys` の行が動かなかったとき）: 4 行を Edit で直し（`nicxlive-sys` の `=` は残す）、`cargo update -w` で `Cargo.lock` を揃える。
 - どちらのやり方を使ったかを覚え、最後の報告に書く。
-- 判定: 根の `Cargo.toml` の 3 行（`[workspace.package]` の `version`・`dola` の `version`・`wintf-winmsg-executor` の `version`）がどれも `{版}` を読む。読まなければ止まる。正しく上がったかの判定は 3.2 が持つ。
+- 判定: 根の `Cargo.toml` の 4 行（`[workspace.package]` の `version`・`dola` の `version`・`wintf-winmsg-executor` の `version`・`nicxlive-sys` の `version`）がどれも `{版}` を読む（`nicxlive-sys` は `={版}`）。読まなければ止まる。正しく上がったかの判定は 3.2 が持つ。
 
 ### 2.2 `dist/README.txt` の「時点」の行の日付を直す
 
@@ -302,12 +309,12 @@ else echo "desk: id=$ID repo=$R"; fi
   | 根の `Cargo.toml`・`Cargo.lock` の版の数字のほか、`rust-toolchain*`・`.cargo/**`、`tools/test-all.ps1` | 全体テスト |
   | この表のどの行にも当たらない物、どの行か迷う物 | 全体テスト |
   | 無い | 検査の組だけ |
-  | `areka` が使わないクレートのファイル（`ukadoc-survey` など。上の `cargo tree` が `did not match any packages` で終わる） | 検査の組 ＋ `cargo test --no-fail-fast -j 4 -p {クレート}` |
+  | `areka` が使わないクレートのファイル（`ukadoc-survey` など。上の `cargo tree` が `did not match any packages` で終わる） | 検査の組 ＋ `cargo test --no-fail-fast -j 4 -p {クレート}`（`nicxlive-sys` と `nicxlive` は先に `pwsh -NoProfile -File tools/puppet-model-fetch.ps1`） |
   | `.kiro/specs/**`・`doc/**`・`dist/**`・`book/**`・根の `*.md`・`vendors/**` の `README.md` | 検査の組 ＋ 下の「文書を読む試験」 |
   | `tools/**`・`.github/**`・`.claude/**` の、上のほかの物 | 検査の組だけ（道具の自己確認が入っている。CI のビルドは 1.6 で見てある） |
   | `vendors/sample_ghost/emo2.nar`（2.4 の差し替えも、前の回の分も） | 検査の組 ＋ 下の「emo2 を読む試験」 |
 
-- **検査の組**: `pwsh -NoProfile -File tools/test-all.ps1 -ChecksOnly -License`（約 6 分）。`-License` は `THIRD-PARTY-NOTICES.md` を作り直すので、どの範囲でも省かない。
+- **検査の組**: `pwsh -NoProfile -File tools/test-all.ps1 -ChecksOnly -License`（全体テストのテストの組と並べた 2027-01-01 の走りでは、段の合計が約 39 分。単独の時間は測っていない）。`-License` は `THIRD-PARTY-NOTICES.md` を作り直すので、どの範囲でも省かない。
 - **文書を読む試験**: `cargo test --no-fail-fast -j 4 -p ukadoc-survey -p log-capture-kit`。加えて、変わったファイルごとに `git grep -lF '{ファイルの名前}' -- 'crates/**/*.rs'` を引き、ほかのクレートの試験が読んでいれば、`cargo test -p {クレート} {試験のモジュールの名前}` で、その試験だけを足す。
 - **emo2 を読む試験**（約 15 分）: 先に取り寄せと補助の exe をそろえる。`areka` のクレートの試験は入れず、3.3 の起動の確かめが、差し替えた emo2 で本体を動かす。
 
@@ -332,7 +339,7 @@ else echo "desk: id=$ID repo=$R"; fi
 |---|---|---|
 | 動いたファイルの集まり | `git diff --numstat HEAD` | `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md` の 3 つが在り、ほかに在ってよいのは `dist/README.txt` と、2.4 で emo2 を差し替えた回の `vendors/sample_ghost/emo2.nar`・`vendors/sample_ghost/README.md` だけ。その版の見どころのファイルは、まだ git に入っていない新しいファイルなので、ここには出ず、次の行に出る |
 | 新しいファイル | `git status --porcelain` の `??` の行 | `doc/release-notes/v{版}.md` の 1 行だけ（ほかの物は 1 行も無い） |
-| `Cargo.toml` | `git diff -U0 HEAD -- Cargo.toml` | 足した行 3・消した行 3。`[workspace.package]` の `version` の行と `wintf-winmsg-executor` の行と `dola` の行で、どれも `{旧版}` が `{版}` になっただけ |
+| `Cargo.toml` | `git diff -U0 HEAD -- Cargo.toml` | 足した行 4・消した行 4。`[workspace.package]` の `version` の行と `wintf-winmsg-executor` の行と `dola` の行と `nicxlive-sys` の行で、どれも `{旧版}` が `{版}` になっただけ（`nicxlive-sys` の行は `={旧版}` が `={版}` になる） |
 | `Cargo.lock` | `git diff -U0 HEAD -- Cargo.lock` | 消した行は全部 `version = "{旧版}"`、足した行は全部 `version = "{版}"` で、どちらも `N` 行。それ以外の行（外部のクレートの行を含む）は 0 行 |
 | `THIRD-PARTY-NOTICES.md` | `git diff -U0 HEAD -- THIRD-PARTY-NOTICES.md` | 消した行は全部「`- {ワークスペースのクレートの名前} {旧版}`」、足した行は全部同じ名前の「`{版}`」で、数が同じ。それ以外の行は 0 行 |
 | `dist/README.txt` | `git diff -U0 HEAD -- dist/README.txt` | 足した行 1・消した行 1 で、「時点」の行の日付だけ（同じ日に 2 回目の版上げなら 0 行でよい） |
@@ -349,7 +356,7 @@ else echo "desk: id=$ID repo=$R"; fi
 
 ### 3.4 公開前の確かめを回す
 
-- `pwsh -NoProfile -File tools/crates-io.ps1 -Verify -Version {版}` を回す。
+- `pwsh -NoProfile -File tools/crates-io.ps1 -Verify -Version {版}` を裏で回し、終わりの知らせを待つ（約 13 分。`nicxlive-sys` の C++ のビルドを含み、前景の上限 10 分を超える）。
 - 判定: 終了コード 0。赤なら、赤の理由も報告する。
 
 ### 3.5 見どころの検査を回す
@@ -391,10 +398,11 @@ else echo "desk: id=$ID repo=$R"; fi
 ### 5.1 タグを打つコミットを確かめる
 
 - `git fetch --quiet {remote} main` の後、`git merge-base --is-ancestor {sha} {remote}/main` が 0 であること。
-- `git show {sha}:Cargo.toml` の 3 行の版が `{版}` と 1 字違わず同じであること。タグの名前は `v{版}`。
+- `git show {sha}:Cargo.toml` の 4 行の版が `{版}` と 1 字違わず同じであること（`nicxlive-sys` の行は `={版}`）。タグの名前は `v{版}`。
 - `git ls-remote --quiet --tags {remote} refs/tags/v{版}` が 0 行であることを、もう一度確かめる。
 - 手元のタグを読む。`git rev-parse --verify --quiet refs/tags/v{版}^{commit}` が失敗する（手元に無い）か、`{sha}` を返すこと。別のコミットを返したら止まる（手元のタグも消さない）。
-- 判定: 4 つとも当たる。外れたら止まって報告する。
+- 1.7 の判定をもう一度当てる（段 5 から再開した回も、タグの前に必ず通る）。
+- 判定: 5 つとも当たる。外れたら止まって報告する。
 
 ### 5.2 タグを打って push する
 
@@ -496,7 +504,7 @@ gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --stat
 開発者がその回に明示して承認したときだけ行う（「タグを付け直してよい」）。承認は 1 回の付け直しにだけ効く。
 
 1. どこにも公開していないことを確かめる。`gh release view v{版} --json isDraft` が「無い」（下書きも無い）、`pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}` が公開する全部のクレートの名前を出す、題が `store-winget v{版}` のどの走りでも段「ストアへ提出する」が `success` でない、winget の PR が無い（後の 2 つは 6.2 のコマンドで読む。`{Release の終わり}` の条件は外し、題の合う走りを全部見る）。1 つでも外れたら、付け直さずに止まる。
-2. 直しは、ふつうの PR で main に入っていること。`git fetch --quiet {remote} main` の後、`git rev-parse {remote}/main` を新しい `{sha}` とし、5.1 の 1・2 つ目（main からの到達・`Cargo.toml` の 3 行の版）と、そのコミットでの `git show {sha}:doc/release-notes/v{版}.md` が在ることを確かめる。
+2. 直しは、ふつうの PR で main に入っていること。`git fetch --quiet {remote} main` の後、`git rev-parse {remote}/main` を新しい `{sha}` とし、5.1 の 1・2 つ目（main からの到達・`Cargo.toml` の 4 行の版）と、そのコミットでの `git show {sha}:doc/release-notes/v{版}.md` が在ることを確かめる。
 3. 付け直して、その 1 本だけを押す。この 2 つは許可の一覧に入れない。開発者が、そのたびに許可の確認に答える。
 
    ```bash
@@ -544,7 +552,7 @@ gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --stat
 
 | 見えた事実 | 始める位置 |
 |---|---|
-| この枝の版上げの PR が無く、作業木の変更が版上げの 5 つのファイルと 2.4 の emo2 の 2 つの内側だけで、根の `Cargo.toml` の 3 行が同じ版 | PR を出す前に切れた回。`{版}` は作業木の `Cargo.toml` の版、`{旧版}` は `git show HEAD:Cargo.toml` の版。「確かめた main」は `git merge-base {remote}/main HEAD`（枝が取り込んである main）。1.2 と、1.3・1.5 のタグの確かめ（`v{旧版}` が在り、`v{版}` が無い）を回してから、2.2 から続ける（見どころのファイルが在れば書き直さず、2.3 の読み直しと `-Check` から。段 3 が全部を判定し直す） |
+| この枝の版上げの PR が無く、作業木の変更が版上げの 5 つのファイルと 2.4 の emo2 の 2 つの内側だけで、根の `Cargo.toml` の 4 行が同じ版 | PR を出す前に切れた回。`{版}` は作業木の `Cargo.toml` の版、`{旧版}` は `git show HEAD:Cargo.toml` の版。「確かめた main」は `git merge-base {remote}/main HEAD`（枝が取り込んである main）。1.2 と、1.3・1.5 のタグの確かめ（`v{旧版}` が在り、`v{版}` が無い）を回してから、2.2 から続ける（見どころのファイルが在れば書き直さず、2.3 の読み直しと `-Check` から。段 3 が全部を判定し直す） |
 | この枝の版上げの PR が無く、作業木がきれいで、先頭のコミットの題（`git log -1 --format=%s`）が `chore(release): v` で始まる | コミットの後・PR の前に切れた回。`{版}` は `git show HEAD:Cargo.toml` の版。4.1 の push から。「確かめた main」は覚えていない物として扱う |
 | この枝の版上げの PR が無く、上の 2 行に当たらず、`git status --porcelain` が 0 行 | 段 1 から（新しい回） |
 | この枝の版上げの PR が開いている | `git status --porcelain` が 0 行でなければ止まる。`{旧版}` は `git show {remote}/main:Cargo.toml` の版。「確かめた main」は覚えていない物として、4.2 から（4.2 の 2〜6 を必ず 1 回行う。3.1 を回していない main との組み合わせをマージしない） |
@@ -567,7 +575,8 @@ gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --stat
 - Identity の設定の名前（`MSIX_IDENTITY_NAME`・`MSIX_IDENTITY_PUBLISHER`・`MSIX_PUBLISHER_DISPLAY_NAME`）と、足りないときに出る文（6.3）。成果物の名前 `msixupload` と残す日数。
 - `doc/release-flow.md` の 4 章のやり直し方（6.3 が指している）と、`doc/store/checklist.md` の場所。
 - `release.yml`・`crates-io.yml` のきっかけ（タグ `v*` の push）・待ちの上限・Release に添える物の数（今は 5 つ）・Release の本文のもと（今はその版の見どころのファイル）。
-- 版の置き場（今は根の `Cargo.toml` の 3 行だけ）。4 行目が増えたら段 1.3・2.1・3.2・5.1 と再開の表を直す。
+- 版の置き場（今は根の `Cargo.toml` の 4 行だけ）。行が増減したら段 1.3・2.1・3.2・5.1 と再開の表と「タグの付け直し」を直す。
+- `tools/crates-io.ps1` の公開する一覧（今は 5 クレート）。変われば 1.7 を直す。
 - `tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1` の引数の名前や終了コードの意味。
 - 全体テストの印 `full_test` の形と決まり（`.kiro/steering/kiro-spec-schema.md`）。emo2 を読むクレートの集まり（3.1）。
 - `areka-impl-watch.exe` のコマンドの名前・引数・出力の 1 行・終了コードの意味（`doc/impl-watch.md`）。変われば「机の段」の呼ぶ形と終わり方の表を合わせ直す。

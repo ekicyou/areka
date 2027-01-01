@@ -176,6 +176,7 @@ fn open_changes_nothing_under_the_root() {
     );
     for archive in &archives {
         let _ = NarArchive::open(archive);
+        let _ = OpenedNar::open(archive);
     }
 
     assert_eq!(tree(root), before, "open が根の下の何かを変えた");

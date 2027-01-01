@@ -206,6 +206,7 @@ pub(crate) struct Frontend {
     registered: BalloonLifecycleSink,
     /// トークの受け口が落ちた時の時計の読み（ミリ秒）。
     end_ms: Arc<AtomicI64>,
+    _pump: crate::spine::PumpOnDrop,
     /// 欄は書いた順に捨てられるので、装置の許可は装置（`world`）より後の最後に置く。
     _gpu: crate::spine::GpuPermit,
 }
@@ -250,6 +251,7 @@ impl Frontend {
             registered,
             end_ms,
             _windows: windows,
+            _pump: crate::spine::PumpOnDrop,
             _gpu: gpu,
         }
     }

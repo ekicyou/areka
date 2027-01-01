@@ -8,9 +8,9 @@
 //! ## 3 つの部品
 //!
 //! - [`TextLook`]——1 文字に効く見た目の全項目（候補列・大きさ・色・太字・斜体・下線・
-//!   打ち消し線・白抜き・上下付き・選択肢の印の上書き）。値型で、等値なら畳み込める。送り幅に効く項目だけを
+//!   打ち消し線・白抜き・上下付き・印の上書き）。値型で、等値なら畳み込める。送り幅に効く項目だけを
 //!   取り出した [`FontKey`] が計測と書式生成の鍵になる。
-//! - [`LookLayers`]——既定・無効表示の 2 層と、選択肢文字色の 2 色（選択中・非選択中）。
+//! - [`LookLayers`]——既定・無効表示の 2 層と、選択肢の 2 色・アンカーの 3 色の文字色。
 //!   無効表示は**色だけ**が混色で、他の項目は既定と同じ。
 //! - [`StyleTable`]／[`StyleId`]／[`GlyphStyles`]——「既定と異なる見た目」だけを番号付きで
 //!   持つ追記専用の表。番号 0（[`StyleId::DEFAULT`]）は「そのスコープの既定の見た目」を指す
@@ -42,9 +42,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Deref;
 use std::sync::Arc;
 
+use crate::anchor_look::MarkerOverrides;
 use crate::color::{
-    ChoiceMarkerOverride, ColorWords, CursorText, MarkerSet, REASON_VALUE_COUNT, mix_disabled,
-    parse_color,
+    AnchorText, ColorWords, CursorText, MarkerSet, REASON_VALUE_COUNT, mix_disabled, parse_color,
 };
 
 /// 上下付き（語彙のみ・表示は変えない・後勝ちの排他なので enum で同時に 1 値）。
@@ -120,7 +120,7 @@ impl Hash for FontNames {
 
 /// 1 文字に効く見た目の全項目（値型・等値なら同じ番号へ畳み込まれる）。
 ///
-/// 後続仕様（寄せ・影・アンカー）はここへフィールドを足す。足した項目は
+/// 後続仕様（寄せ・影）はここへフィールドを足す。足した項目は
 /// 「戻す操作」（見た目の丸ごと置換）に自動で含まれ、[`StyleTable`] の畳み込みにも自動で効く。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLook {
@@ -142,8 +142,8 @@ pub struct TextLook {
     pub outline: bool,
     /// 上下付き——語彙のみ（表示に効かない）。
     pub script: Script,
-    /// 選択肢の印の上書き（字には効かないので、装飾の表へ入れる前に空にする）。
-    pub marker: ChoiceMarkerOverride,
+    /// 選択肢とアンカーの印の上書き（字には効かないので、装飾の表へ入れる前に空にする）。
+    pub marker: MarkerOverrides,
 }
 
 /// `==` と同じ同値の鍵——大きさは `0.0` と `-0.0` を同じビットへ寄せる（`==` が等しいとみなす
@@ -185,7 +185,7 @@ impl TextLook {
             strike: false,
             outline: false,
             script: Script::None,
-            marker: ChoiceMarkerOverride::default(),
+            marker: MarkerOverrides::default(),
         }
     }
 
@@ -219,12 +219,13 @@ pub struct FontKey {
     pub italic: bool,
 }
 
-/// 既定・無効表示・選択肢文字色。
+/// 既定・無効表示・選択肢とアンカーの文字色。
 ///
 /// `\f[default]`／`\f[キー,default]` の戻し先が [`LookLayers::default`]、
 /// `\f[disable]`／`\f[キー,disable]` の戻し先が [`LookLayers::disable`]、
 /// `\f[color,default.cursor]`／`default.cursornotselect` が引く色が
-/// [`LookLayers::cursor_text`]。
+/// [`LookLayers::cursor_text`]、`\f[color,default.anchor]`／`default.anchornotselect`／
+/// `default.anchorvisited` が引く色が [`LookLayers::anchor_text`]。
 #[derive(Clone, Debug, PartialEq)]
 pub struct LookLayers {
     /// 既定の見た目（バルーン定義＋正典の既定）。
@@ -233,6 +234,8 @@ pub struct LookLayers {
     pub disable: TextLook,
     /// 選択肢の既定文字色（バルーン定義の選択中と非選択中の文字色）。
     pub cursor_text: CursorText,
+    /// アンカーの既定文字色（バルーン定義の選択中・非選択中・訪問済みの文字色）。
+    pub anchor_text: AnchorText,
 }
 
 impl LookLayers {
@@ -242,6 +245,7 @@ impl LookLayers {
             default: self.default.color,
             disable: self.disable.color,
             cursor: self.cursor_text,
+            anchor: self.anchor_text,
         }
     }
 
@@ -260,6 +264,9 @@ impl LookLayers {
     ///   1 件は `\f` と**同じ形のトークン列**（`[0]` がキー、`[1..]` が値の列）で、
     ///   `disable.font.bold,1` なら `["bold", "1"]`。項目を名指ししないので、読めるキーが
     ///   増えても本関数の形は変わらない。
+    ///
+    /// [`LookLayers::anchor_text`] は 3 つとも既定の文字色で返す。定義の色は
+    /// [`crate::draw::ResolvedFont::resolve_with_background`] が入れる。
     pub fn from_balloon(
         name_candidates: Vec<String>,
         height: f32,
@@ -298,6 +305,7 @@ impl LookLayers {
             disable_overrides,
         );
         LookLayers {
+            anchor_text: AnchorText::uniform(default.color),
             default,
             disable,
             cursor_text,
@@ -330,6 +338,7 @@ fn apply_overrides(
         default: layer.clone(),
         disable: layer.clone(),
         cursor_text,
+        anchor_text: AnchorText::uniform(layer.color),
     };
     for tokens in overrides {
         let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
@@ -346,7 +355,7 @@ fn apply_overrides(
 }
 
 impl Default for LookLayers {
-    /// バルーン定義が無いときの 2 層——正典の既定・背景は白・選択肢文字色は黒。
+    /// バルーン定義が無いときの 2 層——正典の既定・背景は白・選択肢とアンカーの文字色は黒。
     fn default() -> LookLayers {
         LookLayers::from_balloon(
             Vec::new(),
@@ -512,15 +521,7 @@ pub enum Note {
         /// どの項目か（`"sub"`／`"sup"`／`"outline"`）。
         key: &'static str,
     },
-    /// スタイルシートの大きさキーワード（`xx-small`〜`xx-large`・`larger`・`smaller`）——
-    /// 語彙として受理するが**大きさは変えない**。
-    /// 呼び手は `warn!` を 1 台詞に 1 度残す。
-    StylesheetKeyword,
-    /// 色の値の `default.anchor`／`default.anchornotselect`／`default.anchorvisited`——
-    /// アンカーの色定義がまだ無いので **`default` と同じ色**を適用した。
-    /// 呼び手は `warn!` を 1 台詞に 1 度残す。本物のアンカー色を実装するときはこの腕を差し替える。
-    AnchorColorAsDefault,
-    /// `\f[cursormethod,…]`／`cursornotselectmethod` の、計算に背景の色が要る描画方法——
+    /// 印の描画方法のキー（`cursormethod`・`anchormethod` など 5 個）の、計算に背景の色が要る描画方法——
     /// 受け取って `none` と同じに塗る。呼び手は `warn!` を 1 台詞に 1 度残す。
     MarkerMethodFallback,
     /// このモジュールが意味を与えないキー——見た目を変えない。値を捨てずに保つのと
@@ -569,23 +570,21 @@ impl FontTagIssue {
 /// 診るべき `\f` の分類（[`classify_font_tag`]）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontClass {
-    /// 受け取るだけで見た目を変えない（語彙だけ・所有外・スタイルシートの語）。
+    /// 受け取るだけで見た目を変えない（語彙だけ・所有外）。
     Ignored,
     /// 知らないキー・キーなし。
     UnknownKey,
 }
 
 /// `\f` を使い捨ての見た目に適用し、受け取るだけのキーは `Ignored`、知らないキー・キーなしは
-/// `UnknownKey`。値の誤りと、他の `Ok`（`AnchorColorAsDefault` を含む）は診ない（None）。
+/// `UnknownKey`。値の誤りと、他の `Ok` は診ない（None）。
 /// `check_script` と strict の再生が同じ物差しで引く。
 pub fn classify_font_tag(args: &[String]) -> Option<FontClass> {
     let layers = LookLayers::default();
     let mut look = layers.default.clone();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match apply_font_tag(&mut look, &layers, &args) {
-        Ok(Some(Note::VocabularyOnly { .. } | Note::Unowned | Note::StylesheetKeyword)) => {
-            Some(FontClass::Ignored)
-        }
+        Ok(Some(Note::VocabularyOnly { .. } | Note::Unowned)) => Some(FontClass::Ignored),
         Ok(_) => None,
         Err(issue) => match issue.failure() {
             FontTagFailure::UnknownKey | FontTagFailure::NoKey => Some(FontClass::UnknownKey),
@@ -608,13 +607,21 @@ pub(crate) const REASON_HEIGHT_NOT_POSITIVE: &str = "大きさが正の有限値
 /// `\f[name]` に候補が 1 つも無い（値なし、または候補がすべて空文字列）。
 pub(crate) const REASON_NO_CANDIDATE: &str = "フォント名の候補が無い";
 
-/// スタイルシートの大きさキーワード——**語彙として受理するだけ**で大きさを変えない。
+/// スタイルシートの大きさの 9 語と、語ごとの基準・倍率（分子, 分母）。語は**小文字の完全一致のみ**。
 ///
-/// CSS の絶対サイズ 7 語（`xx-small`〜`xx-large`）と相対サイズ 2 語（`larger`／`smaller`）。
-/// ukadoc は「スタイルシートのサイズ指定も可能」としか述べず、どの語が何ピクセルになるかを
-/// 定めないので、areka は換算そのものを見送る。語は 6 語の規律と同じ**小文字の完全一致のみ**。
-pub(crate) const STYLESHEET_SIZE_KEYWORDS: [&str; 9] = [
-    "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger", "smaller",
+/// ukadoc は「スタイルシートのサイズ指定も可能」としか述べず、語も大きさも定めないので、
+/// CSS に合わせた（絶対の 7 語は CSS Fonts Module Level 4 の対応表、`larger`／`smaller` は
+/// CSS2 の段の比 1.2）。
+const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
+    ("xx-small", HeightSpec::OfDefault(3.0, 5.0)),
+    ("x-small", HeightSpec::OfDefault(3.0, 4.0)),
+    ("small", HeightSpec::OfDefault(8.0, 9.0)),
+    ("medium", HeightSpec::OfDefault(1.0, 1.0)),
+    ("large", HeightSpec::OfDefault(6.0, 5.0)),
+    ("x-large", HeightSpec::OfDefault(3.0, 2.0)),
+    ("xx-large", HeightSpec::OfDefault(2.0, 1.0)),
+    ("larger", HeightSpec::OfCurrent(6.0, 5.0)),
+    ("smaller", HeightSpec::OfCurrent(5.0, 6.0)),
 ];
 
 /// 真偽値で切り替える項目が受ける 6 語（**小文字の完全一致のみ**）。
@@ -672,37 +679,9 @@ fn script_of_key(key: &str) -> Option<Script> {
     }
 }
 
-/// このモジュールが意味を与えないキー（寄せ 2・影 2・`anchor…` 19）。
+/// このモジュールが意味を与えないキー（寄せ 2・影 2）。
 /// 一覧に無いキーは前方一致で拾わず不明のキーにする（書き損じを `warn!` で残す）。
-///
-/// `anchor…` のうち 18 は ukadoc の「選択肢マーカー変更コマンド」の各項目の
-/// 見出しのキー（`anchorcolor` と `anchorbrushcolor` のように 1 項目に 2 つ並ぶものは両方）。
-/// `anchor…` の残り 1 は「文字変更コマンド」の `anchor.font.color`（18＋1＝19）。
-const UNOWNED_KEYS: [&str; 23] = [
-    "align",
-    "valign",
-    "shadowcolor",
-    "shadowstyle",
-    "anchorstyle",
-    "anchorcolor",
-    "anchorbrushcolor",
-    "anchorpencolor",
-    "anchorfontcolor",
-    "anchormethod",
-    "anchornotselectstyle",
-    "anchornotselectcolor",
-    "anchornotselectbrushcolor",
-    "anchornotselectpencolor",
-    "anchornotselectfontcolor",
-    "anchornotselectmethod",
-    "anchorvisitedstyle",
-    "anchorvisitedcolor",
-    "anchorvisitedbrushcolor",
-    "anchorvisitedpencolor",
-    "anchorvisitedfontcolor",
-    "anchorvisitedmethod",
-    "anchor.font.color",
-];
+const UNOWNED_KEYS: [&str; 4] = ["align", "valign", "shadowcolor", "shadowstyle"];
 
 /// 所有外のキーか（[`UNOWNED_KEYS`] の完全一致）。
 fn is_unowned(key: &str) -> bool {
@@ -738,10 +717,11 @@ fn single_value<'a>(key: &str, values: &[&'a str]) -> Result<&'a str, FontTagIss
 /// - 真偽 5 項目 `bold`／`italic`／`underline`／`strike`／`outline`——6 語で当該項目だけを
 ///   動かす。`outline` は状態だけ更新して表示は変えない。
 /// - 上下付き `sub`／`sup`——同じ 6 語で解釈し、後から指定した方が先を外す。
-/// - 値を持つ 3 キー——`height`（相対はそのとき効いている大きさ・百分率は既定の大きさが基準）・
-///   `color`（解析は [`crate::color::parse_color`]）・`name`（候補列は
-///   記述順のまま）。いずれも**当該項目以外は触らない**。
-/// - 選択肢の印の 12 個のキー（`cursor…`）——[`TextLook::marker`] の 1 項目だけを動かす。
+/// - 値を持つ 3 キー——`height`（相対と `larger`／`smaller` はそのとき効いている大きさ、
+///   百分率と絶対の 7 語は既定の大きさが基準）・
+///   `color`（解析は [`crate::color::parse_color`]）・`name`（候補列は記述順のまま）。
+///   いずれも**当該項目以外は触らない**。
+/// - 選択肢とアンカーの印の 31 個のキー（`cursor…`・`anchor…`）——[`TextLook::marker`] の 1 項目だけを動かす。
 /// - 所有外のキー——見た目を変えず [`Note::Unowned`]。
 ///
 /// # 事前条件・事後条件
@@ -784,7 +764,6 @@ pub fn apply_font_tag(
         return match result {
             Ok(MarkerSet::Done) => Ok(None),
             Ok(MarkerSet::MethodFallback) => Ok(Some(Note::MarkerMethodFallback)),
-            Ok(MarkerSet::AnchorColorAsDefault) => Ok(Some(Note::AnchorColorAsDefault)),
             Err(reason) => Err(issue(key, values, reason)),
         };
     }
@@ -855,11 +834,12 @@ fn apply_script(
     }))
 }
 
-/// `\f[height,…]` の値の読み——**大きさをどう決めるか**の 6 通り。
+/// `\f[height,…]` の値の読み——**大きさをどう決めるか**の 7 通り。
 ///
 /// 「基準は何か」を型で分けておくのが肝で、[`HeightSpec::Relative`] は**そのとき効いている
 /// 大きさ**、[`HeightSpec::Percent`] は**既定の見た目の大きさ**という別の基準を持つ。
 /// 両者を同じ「数値」に潰すと基準の取り違えが型に映らない。
+#[derive(Clone, Copy)]
 enum HeightSpec {
     /// `N`——em を image px で直に指定。
     Absolute(f32),
@@ -871,8 +851,10 @@ enum HeightSpec {
     Default,
     /// `disable`——大きさだけを無効表示層へ。
     Disable,
-    /// スタイルシートの大きさキーワード——語彙のみ（大きさを変えない）。
-    Keyword,
+    /// 既定の見た目の大きさ × 分子 ÷ 分母。
+    OfDefault(f32, f32),
+    /// そのとき効いている大きさ × 分子 ÷ 分母。
+    OfCurrent(f32, f32),
 }
 
 /// 大きさの値 1 つを [`HeightSpec`] へ（読めなければ `None`）。
@@ -886,8 +868,8 @@ fn parse_height(value: &str) -> Option<HeightSpec> {
         "disable" => return Some(HeightSpec::Disable),
         _ => {}
     }
-    if STYLESHEET_SIZE_KEYWORDS.contains(&value) {
-        return Some(HeightSpec::Keyword);
+    if let Some((_, spec)) = STYLESHEET_SIZES.iter().find(|(word, _)| *word == value) {
+        return Some(*spec);
     }
     if let Some(body) = value.strip_suffix('%') {
         return body.parse().ok().map(HeightSpec::Percent);
@@ -901,7 +883,7 @@ fn parse_height(value: &str) -> Option<HeightSpec> {
 /// `\f[height,…]`——大きさだけを動かす。
 ///
 /// 結果が正の有限値にならなければ**大きさを変えず**理由を返す。この検査は
-/// 6 通りすべての出口に 1 つだけ置く——`0` の直指定も、相対指定で 0 以下へ落ちた場合も、
+/// 7 通りすべての出口に 1 つだけ置く——`0` の直指定も、相対指定で 0 以下へ落ちた場合も、
 /// `inf`／`NaN` も、同じ 1 か所で止まる。
 fn apply_height(
     current: &mut TextLook,
@@ -919,7 +901,9 @@ fn apply_height(
         HeightSpec::Percent(percent) => layers.default.height * percent / 100.0,
         HeightSpec::Default => layers.default.height,
         HeightSpec::Disable => layers.disable.height,
-        HeightSpec::Keyword => return Ok(Some(Note::StylesheetKeyword)),
+        // 掛けてから割る。倍率を先に小数にすると `large` と `120%` がずれる。
+        HeightSpec::OfDefault(n, d) => layers.default.height * n / d,
+        HeightSpec::OfCurrent(n, d) => current.height * n / d,
     };
     if !next.is_finite() || next <= 0.0 {
         return Err(issue(key, values, REASON_HEIGHT_NOT_POSITIVE));
@@ -931,8 +915,7 @@ fn apply_height(
 /// `\f[color,…]`——文字色だけを動かす。
 ///
 /// 書式の解析は [`crate::color::parse_color`] の唯一の担当で、語から色への
-/// 解決は [`crate::color::ColorSpec::resolve`] が持つ。アンカー 3 語はアンカーの色定義がまだ無いので既定層へ
-/// 落とし、呼び手が warn を残せるよう印を返す。
+/// 解決は [`crate::color::ColorSpec::resolve`] が持つ。
 fn apply_color(
     current: &mut TextLook,
     layers: &LookLayers,
@@ -940,9 +923,8 @@ fn apply_color(
     values: &[&str],
 ) -> Result<Option<Note>, FontTagIssue> {
     let spec = parse_color(values).map_err(|error| issue(key, values, error.reason))?;
-    let (color, anchor_as_default) = spec.resolve(&layers.words());
-    current.color = color;
-    Ok(anchor_as_default.then_some(Note::AnchorColorAsDefault))
+    current.color = spec.resolve(&layers.words());
+    Ok(None)
 }
 
 /// `\f[name,…]`——フォント名の候補列だけを動かす。

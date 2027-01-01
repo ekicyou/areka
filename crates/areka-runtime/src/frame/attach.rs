@@ -37,7 +37,7 @@ use super::{
 /// - `unused_assets`: 資産はあるが窓が無い scope（呼び手が `debug!`＋破棄）。
 ///
 /// 純粋・決定論（GPU 不要）。attach フェーズは件数を `info!` に出すだけで、`items.len()` が期待窓数と
-/// 一致することの表明は本体の spine のテストが持つ（warn+skip 縮退が scope 導出バグを隠さないための檻）。
+/// 一致することの表明は`areka-session` の spine のテストが持つ（warn+skip 縮退が scope 導出バグを隠さないための檻）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttachPlan {
     /// 窓と資産の双方が揃った scope の装着項目（`window_scopes` 出現順）。

@@ -8,6 +8,7 @@ use super::super::{TIP_OPENED, center, settled_tip};
 use super::{
     OPEN_SECS, RAISED_BY_SCRIPT, RAISED_FOR_TALK, Region, SHORT, Stage, TALK, now_ms, stamp_ms,
 };
+use crate::bindings::HWND;
 use crate::common::lines_with;
 use crate::desktop::{Records, hwnds, windows_of};
 use crate::probe::{menus_above, topmost, verdict};
@@ -16,34 +17,43 @@ const WRONG: &str = "unmeasured(not_shown_or_wrong_band)";
 
 /// ツールチップがキャラクターより手前か。見えている土台の窓が 1 つでなければ `None`。
 pub(super) fn in_front(stage: &Stage) -> Option<bool> {
+    in_front_of(stage, stage.h)
+}
+
+/// ツールチップが窓 `under` より手前か。`None` は [`in_front`] と同じ。
+pub(in super::super) fn in_front_of(stage: &Stage, under: HWND) -> Option<bool> {
     let wins = windows_of(stage.child.run.pid());
     let menus = stage.child.menus();
     let [tip] = menus.as_slice() else {
         return None;
     };
-    menus_above(&hwnds(&wins), &[tip.h as isize], &[stage.h as isize])
+    menus_above(&hwnds(&wins), &[tip.h as isize], &[under as isize])
 }
 
-/// 出てから `limit` までの重なりの読み（時刻と、手前か）。
-fn watch(stage: &Stage, limit: Duration) -> Vec<(u64, Option<bool>)> {
+/// `limit` の間の、窓 `under` との重なりの読み（時刻と、手前か）。
+pub(in super::super) fn watch(
+    stage: &Stage,
+    under: HWND,
+    limit: Duration,
+) -> Vec<(u64, Option<bool>)> {
     let until = Instant::now() + limit;
     let mut seen: Vec<(u64, Option<bool>)> = Vec::new();
     while Instant::now() < until {
-        seen.push((now_ms(), in_front(stage)));
+        seen.push((now_ms(), in_front_of(stage, under)));
         sleep(Duration::from_millis(5));
     }
     seen
 }
 
 /// 読みの始めと、後ろへ回った最初の時刻。
-pub(super) fn order_of(seen: &[(u64, Option<bool>)]) -> (Option<bool>, Option<u64>) {
+pub(in super::super) fn order_of(seen: &[(u64, Option<bool>)]) -> (Option<bool>, Option<u64>) {
     let first = seen.first().and_then(|s| s.1);
     let behind = seen.iter().find(|s| s.1 == Some(false)).map(|s| s.0);
     (first, behind)
 }
 
 /// 出た後に手前へ上げ直されても、読んだすべての時点でツールチップがキャラクターより手前だったか。
-pub(super) fn raised_answer(
+pub(in super::super) fn raised_answer(
     opened: Option<u64>,
     raised: Option<u64>,
     seen: &[(u64, Option<bool>)],
@@ -80,9 +90,9 @@ fn record_order(
     while stage.count(TIP_OPENED) == opened && Instant::now() < until {
         sleep(Duration::from_millis(2));
     }
-    let mut seen = watch(stage, Duration::from_millis(300));
+    let mut seen = watch(stage, stage.h, Duration::from_millis(300));
     act(stage);
-    seen.extend(watch(stage, Duration::from_millis(2_500)));
+    seen.extend(watch(stage, stage.h, Duration::from_millis(2_500)));
     let line = lines_with(&stage.child.run, TIP_OPENED)
         .get(opened)
         .cloned();

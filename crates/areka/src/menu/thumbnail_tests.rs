@@ -15,7 +15,7 @@ use areka_reactor::{FoundationState, ItemId, Outcome, PointedRow, ScreenRect, Un
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use dola::time::testing::at_ms;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::WindowCreationFailed;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, WintfTaskPool};
@@ -32,7 +32,6 @@ use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest, ReadyMenu};
 use crate::menu::{
     Frame, ItemBody, MenuItem, desk, plan, register_menu_poll, use_spawn_win32_for_test,
 };
-use crate::session_tests::events_named;
 
 type Fake = Rc<RefCell<FakeFoundation>>;
 

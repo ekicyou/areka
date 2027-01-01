@@ -1,6 +1,6 @@
 //! 並びの表（[`SECTIONS`]）と計画の組み立て（[`build`]）を合わせた決定論テスト。
 //!
-//! 確かめること: 17 枠が全部在るときの並び・一部の枠が無いときの区切り線とまとめの見出し・
+//! 確かめること: 18 枠が全部在るときの並び・一部の枠が無いときの区切り線とまとめの見出し・
 //! まとめの見出しの選べる選べない・まとめた項目の枠と動作・問い合わせる名前。
 //!
 //! 期待値はすべて書き下した値で、[`SECTIONS`]・[`Frame::ALL`]・[`build`] から導かない。
@@ -41,7 +41,7 @@ fn child(label: &'static str) -> MenuItem {
     item(label, None, act(label))
 }
 
-/// 17 枠すべての登記の写し（登記の添字の順）。名前とリソース名は本番の枠と同じ。
+/// 18 枠すべての登記の写し（登記の添字の順）。名前とリソース名は本番の枠と同じ。
 pub(in crate::menu) fn full_snapshot() -> Vec<(Frame, MenuItem)> {
     let list = |children| ItemBody::Submenu(children);
     [
@@ -58,6 +58,7 @@ pub(in crate::menu) fn full_snapshot() -> Vec<(Frame, MenuItem)> {
         (Frame::RootFront, list(vec![child("D:/front")])),
         (Frame::RootRemove, list(vec![child("D:/remove")])),
         (Frame::OsNotification, act("os_notification")),
+        (Frame::StartMenu, act("start_menu")),
         (Frame::Settings, act("settings")),
         (
             Frame::Info,
@@ -82,7 +83,7 @@ pub(in crate::menu) fn full_snapshot() -> Vec<(Frame, MenuItem)> {
 }
 
 /// [`full_snapshot`] から作ったメニューの姿。項目は「番号 名前」、見出しは「名前 ▸」、子は字下げ。
-pub(in crate::menu) const FULL_OUTLINE: [&str; 31] = [
+pub(in crate::menu) const FULL_OUTLINE: [&str; 32] = [
     "ゴースト ▸",
     "  1 さくら",
     "他のゴーストを呼ぶ ▸",
@@ -107,13 +108,14 @@ pub(in crate::menu) const FULL_OUTLINE: [&str; 31] = [
     "    12 D:/remove",
     "──",
     "13 通知を受け取る",
-    "14 設定…",
+    "14 スタートメニューに登録",
+    "15 設定…",
     "情報 ▸",
-    "  15 説明書",
-    "  16 バージョン情報",
+    "  16 説明書",
+    "  17 バージョン情報",
     "──",
-    "17 終了",
-    "18 すべて終了",
+    "18 終了",
+    "19 すべて終了",
 ];
 
 /// 計画の姿。選べない行には「（灰色）」を付ける。
@@ -182,12 +184,12 @@ fn every_frame_is_placed_exactly_once() {
         .map(|frame| *frame as usize)
         .collect();
     placed.sort_unstable();
-    assert_eq!(placed, (0..17).collect::<Vec<_>>());
-    assert_eq!(Frame::ALL.len(), 17);
+    assert_eq!(placed, (0..18).collect::<Vec<_>>());
+    assert_eq!(Frame::ALL.len(), 18);
 }
 
 #[test]
-fn all_seventeen_frames_make_fourteen_rows_and_four_separators() {
+fn all_eighteen_frames_make_fifteen_rows_and_four_separators() {
     let plan = build(full_snapshot(), &CaptionMap::default());
 
     assert_eq!(outline(&plan.entries), FULL_OUTLINE);
@@ -196,8 +198,54 @@ fn all_seventeen_frames_make_fourteen_rows_and_four_separators() {
         .iter()
         .filter(|e| **e == PlanEntry::Separator)
         .count();
-    assert_eq!((plan.entries.len() - separators, separators), (14, 4));
-    assert_eq!(plan.item_count(), 18);
+    assert_eq!((plan.entries.len() - separators, separators), (15, 4));
+    assert_eq!(plan.item_count(), 19);
+}
+
+/// 「スタートメニューに登録」の枠が無ければ、行も区切り線も番号もその枠が無いときの姿になる。
+#[test]
+fn without_the_start_menu_frame_the_outline_has_no_trace_of_it() {
+    let mut snapshot = full_snapshot();
+    snapshot.retain(|(frame, _)| *frame != Frame::StartMenu);
+
+    let plan = build(snapshot, &CaptionMap::default());
+
+    assert_eq!(
+        outline(&plan.entries),
+        [
+            "ゴースト ▸",
+            "  1 さくら",
+            "他のゴーストを呼ぶ ▸",
+            "  2 うにゅう",
+            "3 交代モード",
+            "──",
+            "シェル ▸",
+            "  4 夏服",
+            "バルーン ▸",
+            "  5 丸い枠",
+            "位置を戻す ▸",
+            "  6 シェル位置初期化",
+            "  7 バルーン位置初期化",
+            "──",
+            "8 ネットワーク更新",
+            "9 インストール…",
+            "置き場 ▸",
+            "  10 置き場を追加…",
+            "  置き場を先頭へ ▸",
+            "    11 D:/front",
+            "  置き場を外す ▸",
+            "    12 D:/remove",
+            "──",
+            "13 通知を受け取る",
+            "14 設定…",
+            "情報 ▸",
+            "  15 説明書",
+            "  16 バージョン情報",
+            "──",
+            "17 終了",
+            "18 すべて終了",
+        ]
+    );
 }
 
 #[test]
@@ -339,7 +387,11 @@ fn grouped_items_keep_their_frame_and_action() {
                     scope: 0,
                 },
             );
-            (id, frame, world.resource::<Trace>().0.clone())
+            (
+                id,
+                frame.expect("登記の項目には枠がある"),
+                world.resource::<Trace>().0.clone(),
+            )
         })
         .collect();
 
@@ -366,7 +418,7 @@ fn the_guide_goes_above_the_first_section() {
 
     assert_eq!(
         outline(&plan.entries),
-        [&["19 案内", "──"][..], &FULL_OUTLINE[..]].concat()
+        [&["20 案内", "──"][..], &FULL_OUTLINE[..]].concat()
     );
 }
 

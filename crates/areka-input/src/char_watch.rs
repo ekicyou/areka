@@ -3,6 +3,7 @@
 //! キャラ窓ごとに出入り（`OnMouseEnter`／`Leave`／`EnterAll`／`LeaveAll`）とホイール
 //! （`OnMouseWheel`）を見張って kanade へ送る排他の系。処理の順は、出る窓を入る窓より先・出入りをホイールより先。
 //! 出入りは移動の間引きを通さない。横のホイールは読まない。
+//! バルーンと箱のリンクの滞在（`OnChoiceHover`・`OnAnchorHover`）は `link_hover.rs` が見張る。
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -68,6 +69,8 @@ struct Over {
     wheel: i16,
     /// この刻みにどれかのボタンの押しが届いた（配りの前なので押した刻みの旗が残っている）。
     pressed: bool,
+    /// 箱のリンクの上（下の当たり判定のツールチップと `OnMouseHover` だけを止める）。
+    on_link: bool,
 }
 
 fn send_hover(wiring: &MouseWiring, scope: u32, s: HoverSend) {
@@ -93,16 +96,26 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
     let seats = seats_in_map::<MouseWiring>(world);
     let mut overs = collect_overs(world);
     let news = collect_news(world);
+    let links = link_hover::look(world);
+    for (_, over) in &mut overs {
+        over.on_link = links.iter().any(|l| l.is_link_in(over.window));
+    }
     for seat in seats {
         let (mine, rest): (Vec<_>, Vec<_>) = overs.into_iter().partition(|(s, _)| *s == seat);
         overs = rest;
         let mine = mine.into_iter().map(|(_, o)| o).collect();
         watch_seat(world, seat, mine, &news, &mut read_lines);
     }
+    link_hover::step(world, links, &news.drag_ended);
     tooltip_turn::drop_orphan(world);
     for (_, over) in overs {
         crate::seat_route::warn_unresolved_once::<MouseWiring>(world, over.window);
     }
+}
+
+/// この刻みにどれかのボタンの押しが届いたか。
+fn press_arrived(s: &PointerState) -> bool {
+    s.left_down || s.right_down || s.middle_down || s.xbutton1_down || s.xbutton2_down
 }
 
 /// PointerState の持ち主からキャラ窓を引く（持ち主は 1 窓に高々 1 つ）。席の印の無い窓は除く。
@@ -115,12 +128,7 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
             q.iter(world)
                 .map(|(e, s)| {
                     let client = (s.client_point.x as i64, s.client_point.y as i64);
-                    let pressed = s.left_down
-                        || s.right_down
-                        || s.middle_down
-                        || s.xbutton1_down
-                        || s.xbutton2_down;
-                    (e, client, s.wheel.vertical, pressed)
+                    (e, client, s.wheel.vertical, press_arrived(s))
                 })
                 .collect()
         });
@@ -139,6 +147,7 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
                     transparent: owner == window,
                     wheel,
                     pressed,
+                    on_link: false,
                 },
             ))
         })
@@ -494,7 +503,7 @@ fn watch_rest(
     for o in overs {
         let hidden = world.get::<WindowHidden>(o.window).is_some();
         let wiring = mouse_wiring_mut(world, seat);
-        let closed = wiring.is_closed() || hidden;
+        let closed = wiring.is_closed() || hidden || o.on_link;
         let (hover_ms, buttons_held) = (wiring.hover_ms, wiring.buttons_held);
         let Some(state) = wiring.hover.get_mut(&o.window) else {
             continue;
@@ -504,7 +513,7 @@ fn watch_rest(
             now_ms,
             moved: moved_windows.contains(&o.window),
             // areka の押下の控えは読まない（押したまま窓を離れると左の控えが残る道がある）。
-            held: o.pressed || (in_region && !state.rest.spent && buttons_held()),
+            held: !o.on_link && (o.pressed || (in_region && !state.rest.spent && buttons_held())),
             closed,
         };
         let (next, plan) = plan_rest(state.rest, in_region, seen, hover_ms);
@@ -607,6 +616,9 @@ fn wheel_box(
 
 #[path = "cursor_answer.rs"]
 pub mod cursor_answer;
+
+#[path = "link_hover.rs"]
+mod link_hover;
 
 #[path = "tooltip_turn.rs"]
 pub mod tooltip_turn;

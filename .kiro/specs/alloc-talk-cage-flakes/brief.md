@@ -36,14 +36,25 @@
 | `crate-tangle-interface` | `one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` | −164（40 のはずが −124。確保 891 回、解放 895 回） |
 | `choice-marker-styling` | `a_second_identical_talk_leaves_no_live_bytes` | −164（確保 1,455 回、解放 1,460 回） |
 | `choice-marker-styling` | `a_second_silent_second_change_round_trip_leaves_no_live_bytes` | −1,132（確保 57 回、解放 74 回） |
+| `link-context-copy` | `a_long_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに −768、短い → 短いは 0（確保 181,520 回、解放 181,534 回） |
+| `link-context-copy` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | −164（40 のはずが −124。確保 1,863 回、解放 1,867 回） |
 | `shiori-error-level-keep-value` | `a_long_box_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +768、短い → 短いに −604（回数の差は 14 と −9） |
 | `shiori-error-level-keep-value` | `a_second_decorated_talk_through_shiori_leaves_no_live_bytes` | +768（確保 1,834 回、解放 1,820 回） |
 | `shiori-error-level-keep-value` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | −768（40 のはずが −728。確保 1,841 回、解放 1,854 回） |
+| `nicxlive-rs` | `a_second_identical_talk_through_the_counting_shiori_leaves_no_live_bytes` | +164（確保 2,322 回、解放 2,317 回）。組だけの回し直しでは −164 |
+| `nicxlive-rs` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | +112（確保と解放の回数は同じ） |
+| `shell-surfaces-split-files` | `a_long_choice_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +132、短い → 短いに −164（回数の差は 5 と −5）。同じ実行ファイルの回し直しは、1 本だけも組の 12 本も緑 |
+| `flele-music-formats` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | +832（確保 3,818 回、解放 3,809 回）。1 本だけの回し直しは緑 |
+| `start-menu-entry` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −56（確保と解放の回数は同じ）。1 本だけの回し直しは 3 回とも緑 |
+| `start-menu-entry` | `a_long_decorated_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +768、短い → 短いに −768（回数の差は 14 と −14）。1 本だけの回し直しは 3 回とも緑 |
+| `font-size-keywords` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −144（確保と解放の回数は同じ）。組だけの回し直しは 25 本とも緑 |
+| `font-size-keywords` | `a_second_balloon_timeout_through_shiori_leaves_no_live_bytes` | −164（確保 10,168 回、解放 10,173 回）。同上 |
+| `font-size-keywords` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | +164（40 のはずが 204。確保 1,834 回、解放 1,828 回）。同上 |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 
 - 同じ大きさ（164・768・1,168）が、正と負の両方で、別の試験にも出る。
-- 1 本だけで回し直した記録は、すべて緑である。`alloc_talk_tests` の 5 本だけを並べた走りでは、1 回赤が出た（`audit-app-leftovers`）。
+- 1 本だけで回し直した記録は、すべて緑である。`alloc_talk_tests` の 5 本だけを並べた走りでは、2 回赤が出た（`audit-app-leftovers`・`nicxlive-rs`）。
 - **見立て（確かめていない）**: トークが残した物ではなく、別のスレッドの確保か解放が、数える区間の境をまたいでいる。
 - 前に、よく似た赤を 1 つ直している。`settle_kanade` が答えを受けてすぐ受け口を捨てたので、受け口の通り道が kanade のスレッドで、区間の外に解放されていた。返信端が落ちるのを待つ形に直した（`completed/windows-rs-migration/tasks.md` の Implementation Notes の 5.5）。
 - `settle_actors` は dispatcher と kanade の 2 つを待つ。数えるのは、印の付いたすべてのスレッドの確保と解放である。ほかに印の付くスレッドが在るかは、調べていない。
@@ -120,3 +131,17 @@ A（開発者が起票を頼んだ）。
 - `sakura-time-directives` は、3 つの組の台本から `\_q` を外す。同じファイルなので、続けて実装する。後の側が、残りの数を取り直す。
 - 触るファイル: `alloc_talk_*` の 5 ファイル、`crates/alloc-count-kit/src/lib.rs`（301 行）と、原因が製品に在ったときの直し。
 - 規模: 4〜7 タスク。優先度の区分: A。要件定義のモデル: Opus。Windows で赤を再現するので、クラウドでは進めない。
+
+## 申し送り（crate-tangle-tests-home より・2027-01-01）
+
+- 置き場が変わった。3 つの組と足場は `crates/areka/src/talk_alloc_tests/` に在る（前は `crates/areka/src/runtime_tests/`）。実行ファイルは本体の `areka` のまま、組の名前も変わらない。
+- `tools/test-all.ps1` の 3 つの組の段は、テストが 1 本も走らないと `no tests ran: <組の名前>` を出して赤になる。
+- `alloc_talk_shiori_tests` の赤は、引っ越しの前のコードでも後のコードでも出る。同じ条件で並べて走らせると、赤の出た走りは前が 24 回中 4 回、後が 24 回中 8 回だった。差の値（±164・±768・−1,092 など）と、赤になるテストは両方で重なる。頻度が変わったかどうかは、この回数では言えない。
+- 再現のしかた: 8 本の組を 6 本ずつ並べて走らせると、約 5 分に 1〜3 回赤が出る。
+- 参照先: `.kiro/specs/completed/crate-tangle-tests-home/tasks.md` の Implementation Notes の 6.1・6.3。
+
+## 申し送り（spine-gpu-device-release より・2027-01-01）
+
+- **赤が 1 件増えた**: `alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` が、`cargo test -p areka` を通しで走らせたときに 1 回赤になった（+768・−604 バイト）。3 つの組だけの走り 3 回と、完了の前の 25 本の走りでは緑だった。数える区間に足場の片付けは入らないので、この spec の直しとは関係が無い。
+- **変わった事実**: `SpineHarness` は、片付けで文字の受け取りの仕事を終わらせ、GPU の装置を放すようになった。上の「捨てた後も GPU の装置を残す」は、もう当たらない。
+- **参照先**: `completed/spine-gpu-device-release/verification/red-before-fix.md` と `tasks.md` の Implementation Notes の 3.2。

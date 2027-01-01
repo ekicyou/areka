@@ -20,6 +20,7 @@ pub mod click;
 mod drag;
 mod hover_region;
 pub mod input_slot;
+pub mod link_press;
 mod release_inside;
 pub mod seat_route;
 pub mod shell_box;
@@ -37,16 +38,18 @@ use areka_emo_present::EmoPresenter;
 use areka_interface::exit::ExitOrigin;
 use areka_kanade::{ClickButton, CloseReason, KanadeMsg, MouseButton, MouseEventKind, MouseInput};
 use bevy_ecs::prelude::*;
+use wintf::ecs::WindowHidden;
 use wintf::ecs::drag::{OnDragEnd, OnDragStart};
 use wintf::ecs::pointer::{DoubleClick, OnPointerMoved, OnPointerPressed, Phase, PointerState};
 
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
 use areka_placement::seat_windows::seat_window_entities;
-use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_runtime::app_exit::quit_app;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
 use areka_runtime::hold;
+use areka_runtime::target_map::{balloon_target, shell_target};
 use throttle::{MouseMoveThrottle, plan_mouse_move};
 
 /// UI スレッド所有のマウス入力配信資源（NonSend）。
@@ -497,6 +500,21 @@ pub(crate) fn window_runtime_wiring(world: &World, window: Entity) -> Option<&Ru
     in_seat_map::<RuntimeWiring>(world, window_seat(world, window)?)
 }
 
+/// 窓が隠れているか。表示層が絵を隠しただけ（`\s[-1]`・`\b[-1]`・バルーンの自動で閉じる）でも隠れている。
+///
+/// 表示層に相手が居なければ、隠れていないと答える。
+pub(crate) fn window_hidden(world: &World, window: Entity) -> bool {
+    let picture_hidden = || {
+        let target = match world.get::<BalloonWindowMarker>(window) {
+            Some(balloon) => balloon_target(balloon.scope as u32),
+            None => shell_target(world.get::<CharWindowMarker>(window)?.scope as u32),
+        };
+        let presenter = window_runtime_wiring(world, window)?.presenter();
+        Some(!presenter.target_visible(target)?)
+    };
+    world.get::<WindowHidden>(window).is_some() || picture_hidden().unwrap_or(false)
+}
+
 /// キャラ窓のポインタ移動ハンドラ（Bubble のみ処理）。
 ///
 /// `CharWindowMarker.scope` と `PointerState.client_point`（窓 client 物理 px・前処理せず resolver へ
@@ -598,6 +616,7 @@ pub fn on_char_pointer_pressed(
         return true;
     }
 
+    link_press::forget_on_right_press(world, state);
     if hold::note_press(state) {
         return true;
     }

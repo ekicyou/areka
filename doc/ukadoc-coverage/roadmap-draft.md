@@ -636,7 +636,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
   同ページの残り 4 見出し（`bootghost` と、`delete.txt`・`developer_options.txt` の行の書式 3 件）の
   うち `delete.txt` の行の書式 1 件は 2026-09-19 に宛先を `areka-P0-network-update` で埋めた（下の
   3 行目）。残る 3 件（`bootghost` と `developer_options.txt` の行の書式 2 件）は宛先を空のまま
-  残してあり、その理由は台帳の備考にある。
+  残してあり、その理由は台帳の備考にある。`bootghost` は 2026-12-31 に
+  `install-package-type` が宛先を埋めた。
 - **裁定が要る重なり 2 行目**: 段階 B「更新」の `areka-P0-network-update`。この spec は
   2026-09-18 に起票されて説明書を持つので、この行も「まだ無い名前の案」ではなくなっている。
   2026-09-19 にその spec が束の構成 id のうち `delete.txt` の行の書式 1 項目を自分の宛先として
@@ -646,8 +647,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 92
-snapshot_on = "2026-12-30"
+count = 95
+snapshot_on = "2027-01-01"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -708,7 +709,7 @@ wave = "W15"
 name = "anchor-style-canon"
 stage = "A"
 bundle = "バルーンのリンク"
-owner_count = 59
+owner_count = 47
 wave = "文字とバルーンの列（choice-marker-styling の隣）"
 
 [[spec]]
@@ -833,8 +834,8 @@ wave = "W13"
 [[spec]]
 name = "text-align-shadow-canon"
 none = true
-reason = "束はまだ割り当てていない。分割 ⑵ で受け持つ寄せ 2 と影 3 は 2026-09-13 に分割元 areka-P0-text-decoration-canon の完了に合わせてこの名前へ付け替えた（当時 5 件）。2026-09-17 に areka-P0-balloon-font-descript-keys の完了でバルーン定義の影 4 件の宛先がこの名前へ移った（9 件）。2026-12-31 に choice-marker-styling の完了で選択肢の影 8 件の宛先がこの名前へ移った（17 件）"
-owner_count = 17
+reason = "束はまだ割り当てていない。分割 ⑵ で受け持つ寄せ 2 と影 3 は 2026-09-13 に分割元 areka-P0-text-decoration-canon の完了に合わせてこの名前へ付け替えた（当時 5 件）。2026-09-17 に areka-P0-balloon-font-descript-keys の完了でバルーン定義の影 4 件の宛先がこの名前へ移った（9 件）。2026-12-31 に choice-marker-styling の完了で選択肢の影 8 件の宛先がこの名前へ移った（17 件）。2027-01-01 に anchor-style-canon の実装でアンカーの影 12 件の宛先がこの名前へ移った（29 件）"
+owner_count = 29
 wave = "W15"
 
 [[spec]]
@@ -1333,6 +1334,27 @@ stage = "A"
 bundle = "サーフェスアニメーション"
 owner_count = 1
 wave = "C55-①"
+
+[[spec]]
+name = "shell-surfaces-split-files"
+stage = "A"
+bundle = "サーフェスアニメーション"
+owner_count = 1
+wave = "C56"
+
+[[spec]]
+name = "install-package-type"
+stage = "B"
+bundle = "インストール"
+owner_count = 1
+wave = "C56-㉕"
+
+[[spec]]
+name = "balloon-link-hover"
+stage = "A"
+bundle = "会話"
+owner_count = 3
+wave = "C56-⑩"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1345,18 +1367,18 @@ spec 台帳で、この表はそれを写した写真である。
 
 | 順位 | 束 | 候補 spec 名の案 | 依存する既存 spec | 波の案 |
 | ---: | --- | --- | --- | --- |
-| 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・3 件）／`balloon-break-position`（C52-⑥・1 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件） | 第 1 波（先頭ウェーブ） |
+| 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・3 件）／`balloon-break-position`（C52-⑥・1 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件）／`balloon-link-hover`（C56-⑩・3 件） | 第 1 波（先頭ウェーブ） |
 | 2 | 窓の配置と重なり | `areka-P0-window-placement-canon` | `currentghost-property-tree`（W15・2 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（完了・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・6 件）／`stay-on-top-directives`（v0.1.0・3 件）／`shell-scale-linkage`（v0.1.0・7 件）／`mcp-scope-rect-property`（v0.1.0・2 件）／`defaultx-canon`（C39-③・36 件）／`currentghost-property-others`（いつか・5 件）／`scope-currentmonitor-property`（v0.4.0・4 件）／`balloon-script-offset-align`（C28-④・2 件）／`window-snap`（C43-③・8 件） | 第 1 波（先頭ウェーブ） |
 | 3 | 名前の記憶 | `areka-P0-user-name-memory` | `currentghost-property-tree`（W15・1 件）／`areka-P0-package-mount`（完了・2 件）／`areka-P0-sylphya`（完了・2 件）／`areka-P0-sakura-dialogue-tags`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件） | 第 1 波（先頭ウェーブ） |
 | 4 | 起動と挨拶 | `areka-P0-boot-greeting-canon` | `areka-P0-charset-canon`（完了・2 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・3 件） | 第 1 波（先頭ウェーブ） |
 | 5 | バルーンの文字 | `areka-P0-balloon-font-canon`（残余） | `currentghost-property-tree`（W15・13 件）／`text-align-shadow-canon`（W15・9 件）／`areka-P0-text-decoration-canon`（完了・16 件）／`areka-P0-balloon-font-descript-keys`（完了・7 件）／`areka-P0-balloon-parse`（完了・5 件）／`areka-P0-balloon-vertical-canon`（完了・4 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`script-small-tags`（v0.1.0・1 件） | 第 1 波（先頭ウェーブ） |
-| 6 | サーフェスアニメーション | `areka-P0-seriko-animation-canon` | `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件） | 第 1 波（先頭ウェーブ） |
+| 6 | サーフェスアニメーション | `areka-P0-seriko-animation-canon` | `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件）／`shell-surfaces-split-files`（C56・1 件） | 第 1 波（先頭ウェーブ） |
 | 7 | 入力窓とダイアログ | `areka-P0-inputbox-dialog` | **0 本** | 第 2 波 |
 | 7 | 自発発話 | `areka-P0-idle-talk-canon` | **0 本** | 第 2 波 |
 | 8 | 終了 | `areka-P0-shutdown-canon` | **0 本** | 第 2 波 |
 | 9 | キーとゲームパッド | `areka-P0-key-gamepad-events` | `key-press-event`（C46-④・1 件） | 第 2 波 |
 | 10 | descript の転記 | `areka-P0-descript-transcribe` | `balloon-canon-residue`（W14・4 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-ghost-standard-balloon`（C4-⑪・2 件）／`descript-window-keys`（v0.1.0・1 件） | 第 2 波 |
-| 10 | バルーンのリンク | `anchor-style-canon`（既存 spec がそのまま引受先・構成 60 件のうち未対応の 59 件の全数を `owner` に持つ。残る 1 件は `areka-P0-anchor-tag-canon` が実装済みにした） | `anchor-style-canon`（文字とバルーンの列・59 件）／`areka-P0-anchor-tag-canon`（C5-①・1 件） | 第 2 波 |
+| 10 | バルーンのリンク | `anchor-style-canon`（既存 spec がそのまま引受先・構成 60 件のうち 47 件を `owner` に持ち、全部を実装済みか縮退にした。影の 12 件は `text-align-shadow-canon` が持つ。残る 1 件は `areka-P0-anchor-tag-canon` が実装済みにした） | `anchor-style-canon`（文字とバルーンの列・47 件）／`text-align-shadow-canon`（W15・12 件）／`areka-P0-anchor-tag-canon`（C5-①・1 件） | 第 2 波 |
 | 10 | マウスの矢印 | `areka-P0-mouse-cursor-canon` | `currentghost-property-tree`（W15・15 件）／`shell-mouse-cursor`（v0.1.0・2 件） | 第 2 波 |
 | 11 | メニュー | `areka-P0-ownerdraw-menu-canon` | `areka-P0-popup-menu-minimal`（A0・8 件）／`property-catalog-lists`（W16・4 件）／`areka-P0-shell-balloon-switch`（B8・2 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件）／`areka-P0-ghost-install`（B5-②・1 件）／`areka-P0-network-update`（B7・1 件）／`areka-P0-ghost-shell-balloon-switch`（B3-①・1 件）／`areka-P0-move-canon`（v0.0.3・1 件）／`areka-P0-window-link-directives`（C10-②・1 件）／`popup-menu-shell-look`（v0.1.0・22 件）／`popup-menu-extra-resources`（C15-⑥・1 件） | 第 2 波 |
 | 12 | 撫で | `areka-P0-touch-events-canon` | `currentghost-property-tree`（W15・5 件）／`areka-P0-shell-parse`（完了・1 件）／`areka-P0-mouse-drag-events`（C3-④・2 件）／`mouse-click-wheel-events`（v0.1.0・3 件）／`collisionex-regions`（C22-①・1 件）／`mouse-hover-event`（C44-③・1 件）／`shell-tooltip`（C53-④・7 件） | 第 2 波 |
@@ -1378,7 +1400,7 @@ spec 台帳で、この表はそれを写した写真である。
 
 | 順位 | 束 | 候補 spec 名の案 | 依存する既存 spec | 波の案 |
 | ---: | --- | --- | --- | --- |
-| 1 | インストール | `areka-P0-nar-install`（同じ綴りの既存 spec と重なる・裁定待ち） | `areka-P0-nar-install`（A0・11 件）／`areka-P0-ghost-install`（B5-②・12 件） | 第 3 波 |
+| 1 | インストール | `areka-P0-nar-install`（同じ綴りの既存 spec と重なる・裁定待ち） | `areka-P0-nar-install`（A0・11 件）／`areka-P0-ghost-install`（B5-②・12 件）／`install-package-type`（C56-㉕・1 件） | 第 3 波 |
 | 1 | 更新 | `areka-P0-network-update`（同じ綴りの既存 spec と重なる・裁定待ち） | `areka-P0-network-update`（A4・1 件） | 第 3 波 |
 | 2 | 切替 | `areka-P0-shell-balloon-switch` | `currentghost-property-tree`（W15・4 件）／`sakura-time-directives`（W16・2 件）／`areka-P0-kero-balloon`（完了・1 件）／`areka-P0-ghost-shell-balloon-switch`（B3-①・3 件）／`areka-P0-ghost-change-name-resolution`（B4-②・2 件）／`areka-P0-shell-balloon-switch`（B8・5 件）／`areka-P0-mcp-reload`（C9-④・3 件）／`script-small-tags`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・2 件） | 第 3 波 |
 | 3 | 消滅 | `areka-P0-vanish-canon` | **0 本** | 第 3 波 |
@@ -1826,7 +1848,7 @@ spec 台帳で、この表はそれを写した写真である。
 - 現状（棚卸の時点の数。2026-12-20 に台帳から数え直すと実装済み 20・未対応 16・語彙のみ 9・縮退 2）: 構成 47 件の状態は実装済み 2・未対応 27・語彙のみ 16・縮退 2 で、壊れる 75 件のうち 4 件がここにある。M1 の実機一周はこの束を 3 項目（項目 3・4・10）で見て合格しているが、それは emo2 が使う範囲の再生である。
 - 何が変わるか: シェルの定義に書かれた再生の指定が一通り効き、面の切り替えと重ね絵が作者の意図どおりに動く。
 
-**依存する既存 spec**: `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件）
+**依存する既存 spec**: `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）／`keyframe-definition`（C55-①・1 件）／`shell-surfaces-split-files`（C56・1 件）
 
 **構成 id（全 47 件）**
 

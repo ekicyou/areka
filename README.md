@@ -58,7 +58,7 @@
 対応する OS は Windows 11 以降（64 ビット版）です。入れ方は次の 3 通りです。
 
 - **zip**: [GitHub Releases](https://github.com/ekicyou/areka/releases) から、パソコンの CPU に合う zip（x64 か arm64）を入手し、展開して `areka.exe` を開きます。手元で組むこともできます（下の「ビルド」）。
-- **winget**: `winget install -e --id Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます（スタートメニューには出ません）。新しい版が winget に載るのは、winget の側の承認の後です。
+- **winget**: `winget install -e --id Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます。**【0.4.5 から】** 起動した後に、右クリックメニューの「スタートメニューに登録」を選ぶと、次からスタートメニューの「areka」でも起動できます。新しい版が winget に載るのは、winget の側の承認の後です。
 - **Microsoft Store** **【ストアでの公開の後】**: `winget install -e --name areka -s msstore` で入れるか、Microsoft Store のアプリで「areka」を検索して入れ、スタートメニューから「areka」を開きます。areka が Microsoft Store で公開された後に使えます。
 
 | | zip | winget | Microsoft Store **【ストアでの公開の後】** |
@@ -74,7 +74,7 @@
 
 詳しい手順と Windows App Runtime の入れ方は「[入れ方](https://ekicyou.github.io/areka/install.html)」、起動・終了・通知領域のアイコンは「[使い方](https://ekicyou.github.io/areka/usage.html)」、メニューと設定の窓は「[右クリックメニューと窓](https://ekicyou.github.io/areka/usage-menu.html)」、ゴーストや記憶の置き場は「[置き場と記憶](https://ekicyou.github.io/areka/usage-folders.html)」にあります。
 
-crates.io に版を出しているのは、汎用のライブラリ `wintf`・`dola`・`wintf-winmsg-executor` だけです。crates.io の `areka` は名前を確保するための 0.0.1 だけで、本体と部品は出していません。`cargo install areka` は areka の入れ方ではありません（32 ビットの補助 exe が付きません）。
+crates.io へ出すのは、汎用のライブラリ `wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つだけです（`nicxlive-sys` と `nicxlive` は、この 2 つが `main` に入った後に最初の版 0.0.1 を出し、次のリリースから areka と同じ版で出します）。crates.io の `areka` は名前を確保するための 0.0.1 だけで、本体と部品は出していません。`cargo install areka` は areka の入れ方ではありません（32 ビットの補助 exe が付きません）。
 
 ---
 
@@ -84,6 +84,7 @@ crates.io に版を出しているのは、汎用のライブラリ `wintf`・`d
 
 - Windows 11 以降
 - Rust（stable・2024 Edition）と Visual Studio Build Tools（Windows SDK）
+- Visual Studio の C++ のビルドの道具（MSVC・C++20）。`nicxlive-sys` が同梱の C++ をビルドします
 - PowerShell 7.3 以上（`pwsh`）
 - rustup のターゲット `i686-pc-windows-msvc`（32 ビットの補助 exe とテスト用 DLL）。`tools/` のスクリプトが自分で追加します
 - 配布物を作るとき（`tools/package.ps1`。x64 だけを作るときも要る）: Visual Studio の部品 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`。ターゲット `aarch64-pc-windows-msvc` は、スクリプトが自分で追加します

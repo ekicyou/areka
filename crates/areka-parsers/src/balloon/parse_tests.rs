@@ -5,7 +5,7 @@
 //! - 負値保持（`validrect.bottom,-56` → `Some(-56)`、`wordwrappoint.x,-34` → `Some(-34)`）。
 //! - 非負保持。ピクセル解決は行わない。
 //! - 寛容（未知キー無視／非数値 → `None`／空入力 → 全 `None`）。
-//! - 非モデル化 distractor キー（`anchor.font.color.r` 等）が正規キーへ漏れないこと。
+//! - 接頭辞付きの distractor キー（`anchor.font.color.r` 等）が正規キーへ漏れないこと。
 //! - RGB 部分欠落が個別 `None`（`font.color.r` のみ存在）。
 //! - `writing_mode` の生文字列転記 4 パターン（単層／画像別上書き後勝ち／未指定＝`None`／
 //!   未知値素通し・解釈しない）。
@@ -156,7 +156,7 @@ fn non_numeric_and_out_of_range_demote_to_none() {
     assert_eq!(got.origin().x(), Some(12));
 }
 
-/// 未知キー・非モデル化 distractor キーは正規キーへ漏れず無視される。
+/// 未知キー・接頭辞付きの distractor キーは正規キーへ漏れず無視される。
 /// `anchor.font.color.r`・`number.font.height`・`sstpmessage.font.height`・`cursor.font.color.r`
 /// は正規の `font.color.r`／`font.height` を汚染しない（完全一致キー引きゆえ）。
 #[test]

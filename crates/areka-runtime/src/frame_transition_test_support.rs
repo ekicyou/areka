@@ -21,7 +21,7 @@ use super::test_support::{
     s2_monitors_with_work_area, s2_work_area_for_dpi, size_of,
 };
 use super::{balloon_target, shell_target};
-use crate::placement_tests::transition_judge::WRITES_PER_WINDOW_MAX;
+use crate::transition_judge_tests::transition_judge::WRITES_PER_WINDOW_MAX;
 
 /// キーワード素材の揃え種別（中央上＝バルーン下端がシェル画像上端に接する）。
 pub const KEYWORD_MODE: BalloonXMode = BalloonXMode::CenterTop;

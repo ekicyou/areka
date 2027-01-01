@@ -44,7 +44,7 @@
 
 ### Allowed Dependencies
 
-- `choice-marker-styling` が決める `ColorWords`・`ColorSpec::resolve`・`ChoicePaint`・`choice_paints`・`cursor_fallbacks`・`warn_cursor_fallback`。同 spec の実装が `main` に入ってから始める。
+- `choice-marker-styling` が決める `ColorWords`・`ColorSpec::resolve`・`ChoicePaint`・`choice_paints`・`marker_fallbacks`・`warn_marker_fallback`（後の 2 つの名前は `anchor-style-canon` が付けた）。同 spec の実装が `main` に入ってから始める。
 - 区間の全文 `TalkLookahead`（`usable_section`）、書き足しの境目 `Seam.tail`、`run` の区切りの計算（`segment_plan`・`typeset_plan`）。
 - 行の描き手 `Painter`・`MarkShift`、行の範囲 `LineOverhang`、行の記録の鍵 `LineKey`。
 - 新しいクレートへの依存も、新しい Windows の API の束縛も足さない。
@@ -524,12 +524,12 @@ fn span_shadow(shadows: &SpanShadows, kind: SpanKind, hovered: bool, visited: bo
 - `span_shadow` は、アンカーでは「乗っている → `anchor`」「訪問済み → `anchor_visited`」「それ以外 → `anchor_not_selected`」の順で選ぶ。
 - `choice_paints` は、印の答えを出した後に `paint.shadow` へ `span_shadow` の答えを入れる。描画方法は見ない（9.8）。選択中でないアンカーは、影のほかは `ChoicePaint::default()` のままになる。
 - `ShadowOverride::default()` は「字の影のまま」なので、20 キーの無いバルーンでは `ChoicePaint` の描きは変わらない。
-- 読めない値は `cursor_fallbacks` の列に足す。普通のバルーンと箱で、値が変わったときに 1 度だけ警告する今の決まりをそのまま使う（9.7・9.12）。
+- 読めない値は `marker_fallbacks` の列に足す。普通のバルーンと箱で、値が変わったときに 1 度だけ警告する今の決まりをそのまま使う（9.7・9.12）。
 - `MarkerDef`・`MarkerOverride` には触れない。
 
 ## 隣の spec との着地の順
 
-`choice-marker-styling` は先に着地している前提である。着手のときに `ChoicePaint`・`choice_paints`・`cursor_fallbacks`・`ColorWords` の形を確かめる。ほかは、先に `main` へ入った設計が共有の部品を決め、後の側が合わせる。
+`choice-marker-styling` は先に着地している前提である。着手のときに `ChoicePaint`・`choice_paints`・`marker_fallbacks`・`ColorWords` の形を確かめる。ほかは、先に `main` へ入った設計が共有の部品を決め、後の側が合わせる。
 
 ### 訪問済みの影（9.11）と `anchor-style-canon`
 
@@ -698,7 +698,7 @@ panic する道は足さない。
 | 8.10, 8.11, 8.12 | 影の描き | `bake_fade_tile` の `marked` |
 | 9.1, 9.2, 9.3, 9.4, 9.5, 9.8 | 選択肢とアンカーの影 | `span_shadow`・`ShadowOverride::over` |
 | 9.6 | 選択肢とアンカーの影 | `ChoicePaint.shadow` が鍵に入る |
-| 9.7, 9.12 | 選択肢とアンカーの影 | `cursor_fallbacks` |
+| 9.7, 9.12 | 選択肢とアンカーの影 | `marker_fallbacks` |
 | 9.9, 9.10, 9.11 | 選択肢とアンカーの影 | `SpanShadows::resolve`・`span_shadow` の `visited` |
 | 10.1, 10.2 | 寄せの配置・`valign` | `inline_pos` を読む今の道・`BlockShifts::split` |
 | 10.3, 10.4, 10.5, 10.6, 10.7 | 寄せの状態 | `reset_look_to`・`sync_placement`・`ScriptDelta` |

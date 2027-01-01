@@ -8,21 +8,26 @@ use super::char_watch;
 use super::tests::{Rig, rig, set_surface};
 use super::tooltip_turn::state_tests::{hides, install_fake, logged, set_progress, shows};
 use crate::balloon::test_support::{empty_runtime, headless_runtime_wiring, zero_clock};
+use crate::shell_box_handler::margin_tests::shell_assets;
 use crate::user_break::{UserBreakWiring, drain_no_user_break_signals};
 use areka_actor::ReplySender;
+use areka_emo_compose::{BindSet, PatternState};
+use areka_emo_present::PresentCommand;
 use areka_interface::tooltip::{TooltipId, TooltipProgress};
 use areka_kanade::resources::ResourceOutcome;
 use areka_kanade::{HoverEdge, KanadeMsg, MouseEventKind};
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::frame::test_support::gpu_on;
 use areka_runtime::hold::{self, HoldGuard};
+use areka_runtime::target_map::shell_target;
 use areka_runtime::user_break_cue::NoUserBreakSignal;
 use bevy_ecs::prelude::*;
 use std::cell::Cell;
 use std::sync::mpsc;
 use wintf::ecs::pointer::{Phase, PointerState};
-use wintf::ecs::{Point, SizeI, WindowHidden, WindowPos};
+use wintf::ecs::{Point, SizeI, Window, WindowHidden, WindowPos};
 
 thread_local! {
     static HELD: Cell<bool> = const { Cell::new(false) };
@@ -413,6 +418,45 @@ fn each_way_out_hides_the_tooltip_in_that_tick() {
         leave(&mut s);
         s.assert_hidden_once_as(600, cause);
     }
+}
+
+/// 台本の `\s[-1]` は窓に隠れの印を付けず、表示層の絵だけを隠す。
+#[test]
+fn hiding_only_the_shell_picture_hides_the_tooltip() {
+    // World より後に捨てる。
+    let _gpu;
+    let mut s = shown();
+    _gpu = gpu_on(&mut s.rig.world);
+    s.rig.world.entity_mut(s.window).insert(Window::default());
+    let (emo_world, atlas) = shell_assets();
+    let target = shell_target(1);
+    let show = PresentCommand::ShowSurface {
+        target,
+        surface_id: 1000,
+        binds: BindSet::default(),
+        pattern: PatternState::default(),
+        reply: None,
+    };
+    let hide = PresentCommand::Hide {
+        target,
+        reply: None,
+    };
+    let world = &mut s.rig.world;
+    let mut wiring = world.take_first_seat_map::<RuntimeWiring>().unwrap();
+    wiring
+        .presenter
+        .attach_target(target, s.window, emo_world, atlas, 96);
+    wiring.presenter.apply(world, show);
+    assert_eq!(wiring.presenter.target_visible(target), Some(true), "前提");
+    world.put_first_seat_map(wiring);
+    s.at(500);
+    assert_eq!(hides(), [], "見えている間は残る");
+
+    let world = &mut s.rig.world;
+    let mut wiring = world.take_first_seat_map::<RuntimeWiring>().unwrap();
+    wiring.presenter.apply(world, hide);
+    world.put_first_seat_map(wiring);
+    s.assert_hidden_once_as(600, "Hidden");
 }
 
 #[test]

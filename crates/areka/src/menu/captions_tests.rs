@@ -105,9 +105,9 @@ fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
 }
 
 /// 対応表は枠の数と同じ長さで、[`Frame::ALL`] の順に各枠の組を並べる。
-/// SHIORI のリソース名を持たないのは、交代モードと置き場の 3 枠と「通知を受け取る」である。
+/// SHIORI のリソース名を持たないのは、交代モードと置き場の 3 枠と「通知を受け取る」「スタートメニューに登録」である。
 #[test]
-fn frame_captions_table_is_the_seventeen_rows() {
+fn frame_captions_table_is_the_eighteen_rows() {
     assert_eq!(
         FRAME_CAPTIONS.len(),
         Frame::ALL.len(),
@@ -153,6 +153,7 @@ fn frame_captions_table_is_the_seventeen_rows() {
             (None, Frame::RootFront, "置き場を先頭へ"),
             (None, Frame::RootRemove, "置き場を外す"),
             (None, Frame::OsNotification, "通知を受け取る"),
+            (None, Frame::StartMenu, "スタートメニューに登録"),
             (
                 Some("configurationbutton.caption"),
                 Frame::Settings,
@@ -207,6 +208,8 @@ fn resource_for_and_default_label_read_the_table() {
     assert_eq!(default_label(Frame::RootRemove), "置き場を外す");
     assert_eq!(resource_for(Frame::OsNotification), None);
     assert_eq!(default_label(Frame::OsNotification), "通知を受け取る");
+    assert_eq!(resource_for(Frame::StartMenu), None);
+    assert_eq!(default_label(Frame::StartMenu), "スタートメニューに登録");
 }
 
 /// 表示可否の問い合わせ先はスコープで選ぶ。

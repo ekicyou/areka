@@ -116,7 +116,7 @@ fn spawn_char_window(world: &mut World) -> Entity {
 }
 
 /// クライアント座標 (30, 40) での右ボタンの解放（Bubble 相）。
-fn right_release() -> Phase<PointerState> {
+pub(super) fn right_release() -> Phase<PointerState> {
     Phase::Bubble(PointerState {
         client_point: Point { x: 30, y: 40 },
         released: ButtonReleased {
@@ -518,7 +518,7 @@ fn registered_frames_after_wiring_are_the_two_builtin_items() {
 
 /// 入力とメニューの結線に同じ受信端を渡し、窓を作って解放ハンドラ（包み）を付けた World。
 /// 順序は本番と同じ: 結線と登録 → 窓 → 装着。
-fn shared_fixture() -> (World, Entity, Receiver<KanadeMsg>) {
+pub(super) fn shared_fixture() -> (World, Entity, Receiver<KanadeMsg>) {
     let (tx, rx) = channel::<KanadeMsg>();
     let mut world = empty_world();
     world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
@@ -536,7 +536,7 @@ fn release_right(world: &mut World, window: Entity) -> bool {
 }
 
 /// キャラ窓の押下の受け手へ右の押下を 1 回配る（控えが書かれる）。
-fn press_right(world: &mut World, window: Entity) {
+pub(super) fn press_right(world: &mut World, window: Entity) {
     let state = PointerState {
         client_point: Point { x: 30, y: 40 },
         right_down: true,
@@ -546,7 +546,9 @@ fn press_right(world: &mut World, window: Entity) {
 }
 
 /// 届いた照会を取り出して返信端を返す。
-fn take_query(rx: &Receiver<KanadeMsg>) -> areka_actor::ReplySender<captions::QueryReply> {
+pub(super) fn take_query(
+    rx: &Receiver<KanadeMsg>,
+) -> areka_actor::ReplySender<captions::QueryReply> {
     match rx.try_recv().expect("照会が届く") {
         KanadeMsg::ResourceQuery { reply, .. } => reply,
         _ => panic!("ResourceQuery を期待"),

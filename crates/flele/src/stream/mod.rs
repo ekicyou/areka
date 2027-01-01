@@ -15,7 +15,7 @@ use std::thread;
 pub(crate) use block::Block;
 use block::BlockMaker;
 
-use crate::reader::{OpenError, Reader, SourceInfo};
+use crate::reader::{OpenError, Reader, SourceInfo, panic_reason};
 use crate::types::{Error, FailureKind, Looping, Position, SoundId};
 
 /// 読み手のスレッドの知らせをエンジンの受け口へ送る口。
@@ -144,11 +144,7 @@ fn run(
             (kind, message)
         }
         Err(payload) => {
-            let reason = payload
-                .downcast_ref::<&str>()
-                .copied()
-                .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-                .unwrap_or("unknown panic");
+            let reason = panic_reason(&*payload);
             tracing::error!(sound = id.0, %path, error = reason, "[reader] the audio reader panicked");
             (
                 FailureKind::Read,

@@ -9,15 +9,14 @@ use std::rc::Rc;
 
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use tracing::Level;
 
 use super::*;
 use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, MenuPlan, PlanEntry};
-use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
+use crate::menu::trigger::{InFlightGuard, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, desk, use_spawn_win32_for_test};
-use crate::session_tests::events_named;
 
 #[test]
 fn route_without_desk_falls_back_to_win32() {
@@ -226,6 +225,32 @@ fn a_missing_or_too_old_runtime_puts_the_guide_on_top() {
         let mut expected = vec![guide_label(), PlanEntry::Separator];
         expected.extend(expected_entries());
         assert_eq!(spawned[0].plan.entries, expected, "{reason:?}");
+        assert_eq!(spawned[0].request.screen_pos, (1030, 2040));
+    }
+}
+
+#[test]
+fn a_link_menu_gets_no_guide_when_the_runtime_is_missing_or_too_old() {
+    for reason in [
+        UnavailableReason::RuntimeMissing,
+        UnavailableReason::RuntimeTooOld {
+            found: RuntimeVersion([1, 2, 3, 4]),
+        },
+    ] {
+        let mut world = test_world();
+        let called = Rc::new(Cell::new(false));
+        let mut menu = ready(&mut world, &called);
+        menu.request.origin = MenuOrigin::Link;
+
+        take(
+            &mut world,
+            menu,
+            route(Some(&FoundationState::Unavailable(reason.clone()))),
+        );
+
+        let spawned = take_spawned(&mut world);
+        assert_eq!(spawned.len(), 1, "{reason:?}");
+        assert_eq!(spawned[0].plan.entries, expected_entries(), "{reason:?}");
         assert_eq!(spawned[0].request.screen_pos, (1030, 2040));
     }
 }

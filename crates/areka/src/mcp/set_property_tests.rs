@@ -17,11 +17,10 @@ use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_runtime::spine::SPIN_WAIT;
 use areka_sylphya::persist::{PersistFailure, PersistFailureCause, PersistScope};
 use areka_sylphya::{AskerId, WriteFailed, WriteOutcome};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::write_queue::WriteQueue;
 
 const DOC: &str = include_str!("../../../../doc/ssp-mcp/areka-tools.md");

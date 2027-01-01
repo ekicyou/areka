@@ -8,8 +8,8 @@
 //! 「起きていないはず」は**主張しない**。起こした跡はプロセスで 1 組しか無く、本番経路が
 //! 同じ跡を残すため、そちらの主張は他の検査の巻き添えで揺れる。
 
+use areka_runtime::crate_source;
 use areka_runtime::source_text_test_support::code_only;
-use areka_session::crate_source;
 use std::path::{Path, PathBuf};
 
 /// 起こす側の一覧（見出し・中身・期待する呼出の字面）。並びは見出しの辞書順。
@@ -35,6 +35,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 67] = [
     (
         "areka-input/lib.rs",
         crate_source!("areka-input", "src/lib.rs"),
+        "TickWaker::new().wake_after(",
+    ),
+    (
+        "areka-input/link_hover.rs",
+        crate_source!("areka-input", "src/link_hover.rs"),
         "TickWaker::new().wake_after(",
     ),
     (
@@ -439,23 +444,23 @@ fn walk_roots() -> [(&'static str, PathBuf); 6] {
         ("areka", Path::new(env!("CARGO_MANIFEST_DIR")).join("src")),
         (
             "areka-emo-text",
-            areka_session::crate_source_test_support::crate_path("areka-emo-text", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-emo-text", "src"),
         ),
         (
             "areka-runtime",
-            areka_session::crate_source_test_support::crate_path("areka-runtime", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-runtime", "src"),
         ),
         (
             "areka-input",
-            areka_session::crate_source_test_support::crate_path("areka-input", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-input", "src"),
         ),
         (
             "areka-session",
-            areka_session::crate_source_test_support::crate_path("areka-session", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-session", "src"),
         ),
         (
             "areka-placement",
-            areka_session::crate_source_test_support::crate_path("areka-placement", "src"),
+            areka_runtime::source_text_test_support::crate_path("areka-placement", "src"),
         ),
     ]
 }

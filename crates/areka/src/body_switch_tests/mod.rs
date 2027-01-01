@@ -1,0 +1,17 @@
+//! 本体の系を登録した World で、切替・起動・読み直しを通すテストの宣言。使う名前は子が自分で引く。
+
+mod frame_stay_on_top_lifecycle_tests;
+mod ghost_session_balloon_props_boot_tests;
+mod ghost_session_reload_tests;
+mod ghost_session_restart_twice_tests;
+mod ghost_session_scope_rect_boot_tests;
+mod ghost_session_scope_scale_boot_tests;
+mod ghost_session_shell_tooltips_boot_tests;
+mod ghost_session_shell_tooltips_routes_tests;
+mod ghost_session_strict_tests;
+pub(crate) mod ghost_session_switch_tests;
+mod property_set_ports_tests;
+mod reload_desks_tests;
+mod shell_balloon_switch_desk_tests;
+mod shell_balloon_switch_session_tests;
+mod shell_balloon_switch_session_update_tests;

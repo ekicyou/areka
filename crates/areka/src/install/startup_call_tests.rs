@@ -3,7 +3,6 @@
 //! 確かめること: 起動の席から `OnGhostCalling` を送らずに 1 回だけ呼ぶこと・呼ぶ相手がもう動いていれば
 //! 呼ばないこと・起動の席が無ければ記録だけ残すこと。根は `TempPath::under_target`。
 
-use crate::session_tests::events_named;
 use std::sync::mpsc::{self, Receiver};
 
 use areka_ghost::BasewareRoot;
@@ -11,7 +10,7 @@ use areka_kanade::KanadeMsg;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_session::GhostSession;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;

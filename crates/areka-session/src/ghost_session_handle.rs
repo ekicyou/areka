@@ -85,8 +85,11 @@ impl SeatedSession {
 
 impl GhostSession {
     /// テスト用の組み立てに記憶の書き手を持たせる（差し替えの後始末の記憶を観測するため）。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_memory_publisher(mut self, publisher: areka_sylphya::SylphyaPublisher) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_memory_publisher(
+        mut self,
+        publisher: areka_sylphya::SylphyaPublisher,
+    ) -> Self {
         self.ghost = self.ghost.with_memory_publisher(publisher);
         self
     }
