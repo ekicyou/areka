@@ -168,6 +168,9 @@ LOOK = shell_text(
         "card.png,112,180,--keyframe,切抜き",
         "bar.png,80,124,--keyframe,はみ出し",
     ])
+    + look_surface(3, "face1.png", "呼吸", [SWAYING])
+    + look_surface(4, "face0.png", "呼吸", [SWAYING]).replace("\n}", "\nelement3,balloon,talk,46,146\n}")
+    + "balloon.talk\n{\nsize,110,40\nfont.height,16\n}\n\n"
     # 相方の側の窓が使う番号。無いと起動の採寸が警告を出す。
     + "surface10\n{\nelement0,overlay,card.png,0,0\n}\n",
 )
