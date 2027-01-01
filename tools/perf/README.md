@@ -247,6 +247,13 @@ python tools/perf/judge-perf.py <run.log> <cpu.csv> --mode verdict --build dev|r
 5. **同じ profile フォルダ**（下記）
 6. **SHIORI ヘルパの有無が同じであること**（下記）
 
+### areka を開いたまま測る場合
+
+`invoke-perf-run.ps1` と `invoke-followup-checks.ps1` は、areka の起動引数の末尾に
+`--option bootunlock,standalone` を付けます。同じ記憶の置き場を使う areka が開いたままでも、
+測る areka は自分で起動します。`invoke-perf-run.ps1` は、この引数も `run-meta.txt` の
+`command_line` に書きます。2 つの areka は同じ記憶を書き合い、後に書いた方が残ります。
+
 ### 5 について — 窓の位置が前回の値を引き継ぎます
 
 areka は前回の窓の位置を `run-meta.txt` の `areka_profile_dir` が指すフォルダに残します。

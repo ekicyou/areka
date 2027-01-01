@@ -598,8 +598,9 @@ try {
 
     $launchedAt = [DateTime]::UtcNow
     try {
+        # 末尾の --option は、開発者が同じ実行体の areka を開いたままでも測る areka が立つように
         $proc = Start-Process -FilePath $exePath `
-            -ArgumentList @("`"$ghostRootFull`"", "`"$balloonRootFull`"") `
+            -ArgumentList @("`"$ghostRootFull`"", "`"$balloonRootFull`"", '--option', 'bootunlock,standalone') `
             -WorkingDirectory $binDirFull `
             -RedirectStandardOutput $runLogPath `
             -RedirectStandardError $errLogPath `
