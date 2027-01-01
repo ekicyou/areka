@@ -132,19 +132,56 @@ function Remove-Specimen {
     }
 }
 
-# 写した道具を起こし、終了コード、ASCII、1 行以上 10 行以内を確かめて、出力の行を返す。
+# 起こした道具の並び。項目が途中で落ちても、最後に木ごと止める。
+$tools = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
+
+# 写した道具を裏で起こす。
+function Start-Tool {
+    [CmdletBinding()]
+    param([string[]]$Arguments = @())
+    $tool = "$tree\tools\impl-check-$target.ps1"
+    Assert ([IO.File]::Exists($tool)) "no such tool: impl-check-$target.ps1"
+    $psi = [System.Diagnostics.ProcessStartInfo]::new((Get-Command pwsh -CommandType Application | Select-Object -First 1).Source)
+    foreach ($word in @('-NoProfile', '-File', $tool) + $Arguments) { $psi.ArgumentList.Add($word) }
+    $psi.WorkingDirectory = $tree
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $psi.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+    $process = [System.Diagnostics.Process]::Start($psi)
+    $tools.Add($process)
+    @{ Arguments = $Arguments; Process = $process; Out = $process.StandardOutput.ReadToEndAsync(); Err = $process.StandardError.ReadToEndAsync() }
+}
+
+# 道具が終わるのを待ち、終了コード、ASCII、1 行以上 10 行以内を確かめて、出力の行を返す。
+function Receive-Tool {
+    [CmdletBinding()]
+    param([int]$Code, [hashtable]$Run)
+    $name = "[$($Run.Arguments)]"
+    # 道具の上限は 480 秒である。
+    Wait-Until { $Run.Process.HasExited -and $Run.Out.IsCompleted -and $Run.Err.IsCompleted } 600 "${name}: the tool did not end"
+    $lines = [string[]]@(($Run.Out.Result -replace '\r?\n\z') -split '\r?\n') + @($Run.Err.Result -split '\r?\n' -ne '')
+    $all = $lines -join ' | '
+    Assert ($Run.Process.ExitCode -eq $Code) "${name}: exit $($Run.Process.ExitCode), wanted ${Code}: $all"
+    Assert ($all -cmatch '\A[ -~]+\z') "${name}: no output or not ASCII: $all"
+    Assert ($lines.Count -le 10) "${name}: $($lines.Count) lines: $all"
+    $lines
+}
+
 function Invoke-Tool {
     [CmdletBinding()]
     param([int]$Code, [string[]]$Arguments = @())
-    $tool = "$tree\tools\impl-check-$target.ps1"
-    Assert ([IO.File]::Exists($tool)) "no such tool: impl-check-$target.ps1"
-    $r = Invoke-Utf8Child pwsh (@('-NoProfile', '-File', $tool) + $Arguments)
-    $lines = [string[]]@(($r.Out -replace '\r?\n\z') -split '\r?\n') + $r.ErrLines
-    $all = $lines -join ' | '
-    Assert ($r.Code -eq $Code) "[$Arguments]: exit $($r.Code), wanted ${Code}: $all"
-    Assert ($all -cmatch '\A[ -~]+\z') "[$Arguments]: no output or not ASCII: $all"
-    Assert ($lines.Count -le 10) "[$Arguments]: $($lines.Count) lines: $all"
-    $lines
+    Receive-Tool $Code (Start-Tool $Arguments)
+}
+
+function Wait-Until {
+    [CmdletBinding()]
+    param([scriptblock]$Done, [int]$Seconds, [string]$Why)
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not (& $Done)) {
+        Assert ($clock.Elapsed.TotalSeconds -lt $Seconds) "$Why in $Seconds s"
+        Start-Sleep -Milliseconds 50
+    }
 }
 
 function Assert-Green {
@@ -164,16 +201,40 @@ function Assert-Break {
     [CmdletBinding()]
     param([int]$Code, [string[]]$Want, [string[]]$Arguments, [string]$Path = 'crates\dep\src\lib.rs', [bool]$Started = $true)
     $file = [IO.Path]::GetFullPath($Path, $tree)
-    $before = [Convert]::ToHexString([IO.File]::ReadAllBytes($file))
-    $lines = Invoke-Tool $Code $Arguments
-    Assert ($before -ceq [Convert]::ToHexString([IO.File]::ReadAllBytes($file))) 'the bytes of the file changed'
-    foreach ($line in $Want) { Assert (@($lines -clike $line).Count -eq 1) "no line '$line': $($lines -join ' | ')" }
-    Assert (-not [IO.Directory]::Exists("$tree\target\impl-check\pending")) 'pending is still there'
+    $before = Read-Hashes $file
+    Assert-Lines (Invoke-Tool $Code $Arguments) $Want
     Assert ([IO.Directory]::Exists("$tree\target\impl-check") -eq $Started) "the tool started a run: $(-not $Started)"
-    $left = @(Get-Process | Where-Object { "$($_.Path)".StartsWith("$tree\", [StringComparison]::OrdinalIgnoreCase) })
+    Assert-Restored $before $file
+}
+
+# ファイルのバイト列が $Before と同じで、残りもプロセスも無く、検体のテストが緑であることを見る。
+function Assert-Restored {
+    [CmdletBinding()]
+    param([string]$Before, [string]$File = $source)
+    Assert ($Before -ceq (Read-Hashes $File)) 'the bytes of the file changed'
+    Assert (-not [IO.Directory]::Exists($pending)) 'pending is still there'
+    $left = @(Get-TreeProcess)
     Assert ($left.Count -eq 0) "processes of this tree are still there: $($left | ForEach-Object Id)"
     Assert-Green
 }
+
+function Assert-Lines {
+    [CmdletBinding()]
+    param([string[]]$Lines, [string[]]$Want)
+    foreach ($line in $Want) { Assert (@($Lines -clike $line).Count -eq 1) "no line '$line': $($Lines -join ' | ')" }
+}
+
+function Get-TreeProcess { Get-Process | Where-Object { "$($_.Path)".StartsWith("$tree\", [StringComparison]::OrdinalIgnoreCase) } }
+
+# ファイルごとの「パス ハッシュ」を 1 つの文字列にする。
+function Read-Hashes {
+    [CmdletBinding()]
+    param([string[]]$Files)
+    @(Get-FileHash -LiteralPath $Files | ForEach-Object { "$($_.Path) $($_.Hash)" }) -join "`n"
+}
+
+$source = "$tree\crates\dep\src\lib.rs"
+$pending = "$tree\target\impl-check\pending"
 
 $addToSub = @('-Path', 'crates\dep\src\lib.rs', '-Find', 'a + b', '-Replace', 'a - b', '--')
 
@@ -199,12 +260,100 @@ function Assert-NotBroken {
     Assert (-not (Test-Path "$tree\target\impl-check\break-*\broken.log")) 'the tests ran a second time'
 }
 
+# 壊れたコードのテストが走り始めるまで進めた道具を返す。テストは、Resume-Tool か 3 分が過ぎるまで終わらない。
+function Start-BrokenTool {
+    [CmdletBinding()]
+    param()
+    $started = "$tree\target\started.txt"
+    Write-DepTest @'
+if super::add(1, 2) != 3 {
+            std::fs::write("../../target/started.txt", "").unwrap();
+            for _ in 0..1800 {
+                if std::path::Path::new("../../target/go.txt").exists() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            panic!();
+        }
+'@
+    foreach ($file in $started, "$tree\target\go.txt") { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+    $run = Start-Tool ($addToSub + '-p', 'dep')
+    Wait-Until { [IO.File]::Exists($started) -or $run.Process.HasExited } 300 'the tests of the broken code did not start'
+    if ($run.Process.HasExited) { throw "the tool ended before its tests of the broken code: $($run.Out.Result)" }
+    Assert ([IO.File]::ReadAllText($source).Contains('a - b')) 'the file is not broken while the tests run'
+    $run
+}
+
+function Resume-Tool {
+    [CmdletBinding()]
+    param([int]$Code, [hashtable]$Run)
+    [IO.File]::WriteAllText("$tree\target\go.txt", '')
+    Receive-Tool $Code $Run
+}
+
+# 壊れた状態で、道具を木ごと強制終了する。返り値: 壊す前のファイルの Read-Hashes
+function Stop-BrokenTool {
+    [CmdletBinding()]
+    param()
+    $run = Start-BrokenTool
+    $run.Process.Kill($true)
+    Wait-Until { $run.Process.HasExited -and -not (Get-TreeProcess) } 60 'the killed processes did not end'
+    Assert ([IO.File]::ReadAllText($source).Contains('a - b')) 'the file is not broken after the kill'
+    $text = [IO.File]::ReadAllText($source)
+    [IO.File]::WriteAllText($source, $text.Replace('a - b', 'a + b'))
+    Read-Hashes $source
+    [IO.File]::WriteAllText($source, $text)
+}
+
+# 壊れた状態で強制終了された残りを、手で作る。
+function Write-Leftover {
+    [CmdletBinding()]
+    param([string]$Path = $source)
+    $null = [IO.Directory]::CreateDirectory($pending)
+    $text = $specimen['crates\dep\src\lib.rs'] + "`n"
+    [IO.File]::WriteAllText("$pending\original.bin", $text)
+    [IO.File]::WriteAllText($Path, $text.Replace('a + b', 'a - b'))
+    $state = @{ path = $Path; originalSha256 = (Get-FileHash "$pending\original.bin").Hash.ToLowerInvariant(); brokenSha256 = (Get-FileHash $Path).Hash.ToLowerInvariant() }
+    [IO.File]::WriteAllText("$pending\state.json", ($state | ConvertTo-Json))
+}
+
+# 道具が残りを断り、ファイル、写し、状態のどれも書き換えず、両方の場所を出すことを見る。
+function Assert-Refused {
+    [CmdletBinding()]
+    param([string]$Why, [string[]]$Arguments = @('-Restore'), [string]$File = $source)
+    $watched = { @(Get-Item @($File, "$pending\*") -ErrorAction Ignore | ForEach-Object { Read-Hashes $_.FullName }) -join "`n" }
+    $before = & $watched
+    $lines = Invoke-Tool 1 $Arguments
+    Assert-Lines $lines "impl-check-break: not restored: *$Why*; copy: $pending\original.bin; *"
+    Assert ($before -ceq (& $watched)) "the refused leftover changed ($Why): $($lines -join ' | ')"
+    Assert (-not (Test-Path "$tree\target\impl-check\break-*")) 'a run started on a refused leftover'
+}
+
+# 壊れたコードのテストが走っている間に $Harm で写しを損ない、ファイルを開いたままにして戻せなくする。
+# 道具が写しと状態を置き直して終わり、ファイルを放した後の -Restore が戻すことを見る。
+function Assert-CopyKept {
+    [CmdletBinding()]
+    param([scriptblock]$Harm)
+    $run = Start-BrokenTool
+    $before = [IO.File]::ReadAllText($source).Replace('a - b', 'a + b')
+    & $Harm
+    $held = [IO.File]::Open($source, 'Open', 'Read', 'Read')
+    try { Assert-Lines (Resume-Tool 1 $run) "impl-check-break: not restored: $source; *; copy: $pending\original.bin; run -Restore" }
+    finally { $held.Dispose() }
+    Assert ([IO.File]::Exists("$pending\original.bin") -and [IO.File]::ReadAllText("$pending\original.bin") -ceq $before) 'the copy is not the original text'
+    Assert ([IO.File]::Exists("$pending\state.json")) 'no state.json'
+    Assert-Lines (Invoke-Tool 0 '-Restore') 'impl-check-break: recovered: crates/dep/src/lib.rs'
+    Assert ([IO.File]::ReadAllText($source) -ceq $before) 'the file was not restored'
+    Assert-Restored (Read-Hashes $source)
+}
+
 function Read-BrokenLog { [IO.File]::ReadAllText((Get-Item "$tree\target\impl-check\break-*\broken.log").FullName) }
 
 # 項目は、自分だけの新しい作業木を今の場所にして走る。
 $checks = @{
     break    = [ordered]@{
-        # いちばん長いので、先に始める。
+        # 長い項目を先に始める。
         'break timeout'        = {
             # 止め損ねても、3 分で自分から終わる。
             Write-DepTest @'
@@ -219,6 +368,137 @@ if super::add(1, 2) != 3 {
             Assert-Break 1 @('*failed: *limit of 60 s*stopped*', 'restored: * same as before') (@('-TimeoutSec', '60') + $addToSub + '-p', 'dep')
             Assert ([IO.File]::Exists("$tree\started.txt")) 'the test did not start before the limit'
             Assert (-not [IO.File]::Exists("$tree\ended.txt")) 'the test ran to its end'
+        }
+        'break kill'           = {
+            $others = { Read-Hashes (Get-ChildItem -LiteralPath $tree -Recurse -File -Force | ForEach-Object FullName | Where-Object { $_ -ne $source -and -not $_.StartsWith("$tree\target\") }) }
+            $othersBefore = & $others
+            $before = Stop-BrokenTool
+            [IO.File]::WriteAllText("$pending\swap.bin", 'stray')
+            Copy-Item -LiteralPath $pending -Destination "$tree\target\kept" -Recurse
+            $broken = [IO.File]::ReadAllBytes($source)
+            Assert-Lines (Invoke-Tool 0 '-Restore') 'impl-check-break: recovered: crates/dep/src/lib.rs'
+            Assert-Restored $before
+            Assert-Lines (Invoke-Tool 0 '-Restore') 'impl-check-break: nothing to restore'
+            # 強制終了の直後の残りを置き直して、新しい起動に戻させる。断る起動も、戻したことを出す。
+            foreach ($run in @(
+                    @{ Code = 2; Find = 'a + b'; Want = 'impl-check-break: not caught, *', 'restored: * same as before' }
+                    @{ Code = 1; Find = 'a * b'; Want = '*found 0 times*' })) {
+                Copy-Item -LiteralPath "$tree\target\kept" -Destination $pending -Recurse
+                [IO.File]::WriteAllBytes($source, $broken)
+                Assert-Lines (Invoke-Tool $run.Code @('-Path', $source, '-Find', $run.Find, '-Replace', 'b + a', '--', '-p', 'dep')) (@('recovered: crates/dep/src/lib.rs') + $run.Want)
+                Assert ($before -ceq (Read-Hashes $source)) 'the new run did not restore the file'
+            }
+            Assert-Restored $before
+            Assert ($othersBefore -and $othersBefore -ceq (& $others)) 'another file of the tree changed'
+        }
+        'break refused'        = {
+            Write-Leftover
+            $broken = [IO.File]::ReadAllText($source)
+            [IO.File]::AppendAllText($source, "// edited`n")
+            Assert-Refused $source
+            Assert-Refused $source ($addToSub + '-p', 'dep')
+            [IO.File]::Delete($source)
+            Assert-Refused $source
+            [IO.File]::WriteAllText($source, $broken)
+            # ここから、ファイルは壊した内容のままで、写しか状態が傷んでいる。
+            $good = [IO.File]::ReadAllText("$pending\original.bin")
+            $state = [IO.File]::ReadAllText("$pending\state.json")
+            [IO.File]::WriteAllText("$pending\original.bin", $good.Substring(1))
+            Assert-Refused $source
+            [IO.File]::Delete("$pending\original.bin")
+            Assert-Refused $source
+            [IO.File]::WriteAllText("$pending\original.bin", $good)
+            foreach ($bad in '', $state.Substring(0, 40), ($state -replace '"originalSha256"', '"none"'), ($state -replace '"path":\s*".*?"', '"path": null')) {
+                [IO.File]::WriteAllText("$pending\state.json", $bad)
+                Assert-Refused 'state.json'
+            }
+            # 作業木の外のファイルを指す状態。ハッシュはすべて合っている。
+            $outside = "$tree-outside"
+            try {
+                $null = [IO.Directory]::CreateDirectory($outside)
+                Write-Leftover "$outside\lib.rs"
+                Assert-Refused "$outside\lib.rs" -File "$outside\lib.rs"
+            }
+            finally { [IO.Directory]::Delete($outside, $true) }
+            [IO.File]::WriteAllText("$pending\state.json", $state)
+            $null = Invoke-Tool 0 '-Restore'
+            Assert ([IO.File]::ReadAllText($source) -ceq $good) 'the file was not restored'
+            Assert-Restored (Read-Hashes $source)
+        }
+        'break not broken yet' = {
+            # 写しの途中、壊す直前、写しを消す途中で強制終了された残り。
+            $before = Read-Hashes $source
+            foreach ($gone in 'state.json', 'none', 'original.bin') {
+                Write-Leftover
+                Write-Specimen 'crates\dep\src\lib.rs' "$($specimen['crates\dep\src\lib.rs'])`n"
+                [IO.File]::Delete("$pending\$gone")
+                Assert-Lines (Invoke-Tool 0 '-Restore') 'impl-check-break: nothing to restore'
+                Assert (-not [IO.Directory]::Exists($pending)) "pending is still there (without $gone)"
+                Assert ($before -ceq (Read-Hashes $source)) "the file changed (without $gone)"
+            }
+        }
+        'break edited'         = {
+            $run = Start-BrokenTool
+            $before = [IO.File]::ReadAllText($source).Replace('a - b', 'a + b')
+            [IO.File]::AppendAllText($source, "// edited`n")
+            $edited = [IO.File]::ReadAllText($source)
+            Assert-Lines (Resume-Tool 1 $run) @('*failed: *changed*during the run*', 'restored: * same as before', "edited: $tree\target\impl-check\break-*\edited.bin")
+            Assert ([IO.File]::ReadAllText((Get-Item "$tree\target\impl-check\break-*\edited.bin").FullName) -ceq $edited) 'edited.bin is not the edited text'
+            Assert ([IO.File]::ReadAllText($source) -ceq $before) 'the file was not restored'
+            Assert-Restored (Read-Hashes $source)
+            # 消えたファイルには、残す物が無い。
+            $run = Start-BrokenTool
+            [IO.File]::Delete($source)
+            Assert-Lines (Resume-Tool 1 $run) @('*failed: *changed*during the run*', 'restored: * same as before')
+            Assert ([IO.File]::ReadAllText($source) -ceq $before) 'the deleted file was not restored'
+            Assert (-not [IO.Directory]::Exists($pending)) 'pending is still there'
+        }
+        'break edit not saved' = {
+            $run = Start-BrokenTool
+            $null = [IO.Directory]::CreateDirectory("$((Get-Item "$tree\target\impl-check\break-*").FullName)\edited.bin")
+            $broken = [IO.File]::ReadAllText($source)
+            [IO.File]::AppendAllText($source, "// edited`n")
+            $edited = Read-Hashes $source
+            $lines = Resume-Tool 1 $run
+            Assert ($edited -ceq (Read-Hashes $source)) 'an edit that was not saved is gone'
+            Assert-Lines $lines "impl-check-break: not restored: $source; *; copy: $pending\original.bin; *"
+            Assert (@($lines -clike '*edited: *').Count -eq 0) 'the tool names an edited.bin that is not there'
+            [IO.File]::WriteAllText($source, $broken)
+            $null = Invoke-Tool 0 '-Restore'
+            Assert-Restored (Read-Hashes $source)
+        }
+        'break second, held'   = {
+            $run = Start-BrokenTool
+            $before = [IO.File]::ReadAllText($source).Replace('a - b', 'a + b')
+            $all = Read-Hashes @($source, "$pending\original.bin", "$pending\state.json")
+            foreach ($arguments in @('-Restore'), ($addToSub + '-p', 'dep')) {
+                Assert-Lines (Invoke-Tool 1 $arguments) '*failed: another impl-check-break * is running; no file was touched'
+            }
+            Assert ($all -ceq (Read-Hashes @($source, "$pending\original.bin", "$pending\state.json"))) 'the second tool touched a file'
+            # 1 本目が戻すときに、ファイルを差し替えられなくする。
+            $held = [IO.File]::Open($source, 'Open', 'Read', 'Read')
+            try {
+                Assert-Lines (Resume-Tool 1 $run) "impl-check-break: not restored: $source; *; copy: $pending\original.bin; run -Restore"
+                Assert-Lines (Invoke-Tool 1 '-Restore') "impl-check-break: not restored: $source; *; copy: $pending\original.bin; run -Restore"
+            }
+            finally { $held.Dispose() }
+            Assert ([IO.File]::ReadAllText("$pending\original.bin") -ceq $before) 'the copy is not the original text'
+            Assert-Lines (Invoke-Tool 0 '-Restore') 'impl-check-break: recovered: crates/dep/src/lib.rs'
+            Assert ([IO.File]::ReadAllText($source) -ceq $before) 'the file was not restored'
+            Assert-Restored (Read-Hashes $source)
+        }
+        'break copy deleted'   = { Assert-CopyKept { [IO.Directory]::Delete($pending, $true) } }
+        'break copy damaged'   = { Assert-CopyKept { [IO.File]::WriteAllText("$pending\original.bin", 'junk') } }
+        'break copy not kept'  = {
+            # 写しを置き直せないときは、無い写しの場所を出さない。
+            $run = Start-BrokenTool
+            [IO.File]::Delete("$pending\original.bin")
+            $null = [IO.Directory]::CreateDirectory("$pending\original.bin")
+            $held = [IO.File]::Open($source, 'Open', 'Read', 'Read')
+            try { $lines = Resume-Tool 1 $run }
+            finally { $held.Dispose() }
+            Assert-Lines $lines "impl-check-break: not restored: $source; *; the copy of the original text could not be written: *"
+            Assert (@($lines -clike '*copy: *').Count -eq 0) 'the tool names a copy that is not there'
         }
         'break specimen'       = { Assert-Green }
         'break red'            = {
@@ -344,6 +624,20 @@ function Invoke-Logged {
             Assert-Break 1 @('impl-check-break: failed: failed midway', 'restored: * same as before') ($addToSub + '-p', 'dep')
             Assert ([IO.File]::ReadAllText("$tree\tools\seen.txt").Contains('a - b')) 'the file was not broken at the failure'
         }
+        'break found overlap'  = {
+            Write-DepTest 'assert_eq!("xyyyx".len(), 5);'
+            Assert-Break 1 '*found 2 times*' @('-Path', 'crates\dep\src\lib.rs', '-Find', 'yy', '-Replace', 'zz', '--', '-p', 'dep') -Started $false
+        }
+        'break arguments'      = {
+            foreach ($flag in '-q', '--verbose', '-rv') {
+                Assert-Lines (Invoke-Tool 1 ($addToSub + '-p', 'dep', $flag)) 'impl-check-break: failed: cargo test -q *'
+            }
+            Write-Leftover
+            foreach ($more in @('-Path', 'crates\dep\src\lib.rs'), @('--', '-p', 'dep')) {
+                Assert-Lines (Invoke-Tool 1 (@('-Restore') + $more)) '*failed: -Restore takes no other arguments'
+            }
+            Assert ([IO.File]::Exists("$pending\state.json")) 'a wrong call touched the leftover'
+        }
     }
     warnings = [ordered]@{
         'warnings specimen' = { Assert-Green }
@@ -371,6 +665,7 @@ if ($item) {
     }
     catch { $failures += $_.Exception.Message ? $_.Exception.Message : 'no reason given' }
     finally {
+        foreach ($process in $tools) { if (-not $process.HasExited) { $process.Kill($true) } }
         try { Remove-Specimen } catch { $failures += "cleanup: $($_.Exception.Message)" }
     }
     if ($failures.Count) { "FAIL selftest ${item}: $(Show-Ascii ($failures -join '; ') 0)"; exit 1 }
