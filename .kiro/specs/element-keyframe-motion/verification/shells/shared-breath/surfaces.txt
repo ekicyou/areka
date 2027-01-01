@@ -23,4 +23,3 @@ surface0-999
 keyframe,呼吸
 element0,overlay,tile.png,0,0
 }
-

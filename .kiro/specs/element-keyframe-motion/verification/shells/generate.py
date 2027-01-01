@@ -146,7 +146,7 @@ def look_surface(number, face_file, own, parts):
 
 
 def shell_text(definitions, blocks):
-    return f"charset,UTF-8\n// generate.py が作る。手で直さない。\n\ndescript\n{{\nversion,1\n}}\n\n{definitions}{blocks}"
+    return f"charset,UTF-8\n// generate.py が作る。手で直さない。\n\ndescript\n{{\nversion,1\n}}\n\n{definitions}{blocks.rstrip()}\n"
 
 
 SWAY = keyframe("揺れ", "rotate", ("0%", "0deg"), ("25%", "12deg"), ("75%", "-12deg"), ("100%", "0deg"), time="2s")

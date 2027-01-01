@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  待機の負荷を場面ごとに 7 分ずつ測り、続けて確保の回数と画面の写しを採る
+  待機の負荷を場面ごとに測る。道具（overflow-probe）か、-Areka で本物の areka
 
 .DESCRIPTION
   負荷テストの机を持っているときだけ、帯の中で走らせる。先に release の道具を組んでおく。
@@ -8,9 +8,19 @@
     cargo build --release -p areka-runtime --example overflow-probe
     pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 still,breath
 
-  場面: README の台本の表に在るシェルの名前。後ろに -30 を付けると 30 回毎秒、-hover を付けるとカーソルを絵の真ん中に置く。
+  道具の場面: README の台本の表に在るシェルの名前。後ろに -30 を付けると 30 回毎秒、-hover を付けるとカーソルを絵の真ん中に置く。
   1 場面は、静かと確かめる → 起こして 20 秒捨てる → 7 分測る。2 つの CPU の値のどちらかが合格の線
   （tools/perf/goals/idle-cpu-load.toml）以上なら、同じ場面を 30 回毎秒で測り直す。全部の後で、測った場面を --allocs で短く走らせ、parts も短く出す。
+
+  本物の areka（areka と i686 の areka-shiori-host の release を先に組む）:
+
+    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 -Areka
+
+  場面: シェルの名前。後ろに -every を付けると値が変わるたびに描き、-cursor を付けるとカーソルを絵の真ん中に置く。
+  省くと 7 つを順に測る。1 場面は、静かと確かめる → 起こして 20 秒捨てる → 2 分測る。cyc の 30 秒ごとの平均が
+  1 ポイントより離れたら、同じ場面をもう 1 度だけ測る（名前の後ろに .2）。
+  -Count は 8 秒ずつの短い走り（約 4 分）。台本の誤りを見つけ、1 秒あたりの描画の回数を数え、画面の写しを採る。
+  描画ごとに記録を 1 行書くので、その CPU は負荷の値に使わない。frames_per_s は回ったフレームの数で、どちらの走りでも出る。
 
   出力は target\motion-load\<時刻>\ の下: summary.txt（1 場面 1 行）・<場面>.csv（1 秒ごと）・<場面>.log・*.png。
   CPU は 1 コアを 100% とする値で、同じ時に 2 通りで読む。
@@ -22,7 +32,7 @@
   終了コード: 0 = 全部測れた。1 = 途中で止まった、または動きか条件が崩れた場面が在る。
 #>
 #Requires -Version 7
-param([string]$Scenes)
+param([string]$Scenes, [switch]$Areka, [switch]$Count)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -31,6 +41,12 @@ $WINDOW_SEC = 420
 $WARMUP_SEC = 20
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../../..')).Path
 $exe = Join-Path $root 'target/release/examples/overflow-probe.exe'
+if ($Areka) {
+    . (Join-Path $PSScriptRoot 'areka-run.ps1')
+    $exe = $arekaExe
+    $WINDOW_SEC = $Count ? 8 : 120
+    if ($Count) { $WARMUP_SEC = 8 }
+}
 
 Add-Type -TypeDefinition @'
 using System; using System.Diagnostics; using System.Runtime.InteropServices;
@@ -245,6 +261,7 @@ function Measure-Load([Diagnostics.Process]$Process, [int[]]$Rect, [int]$Seconds
         Export-Csv -LiteralPath $Csv
     $window = Get-CpuPercent $first $last $Hz
     [pscustomobject]@{
+        Blocks   = Get-Blocks $rows 'cyc'
         Cpu      = $window.Cpu
         Cyc      = $window.Cyc
         CursorIn = @($rows | Where-Object cursor_in).Count
@@ -282,6 +299,71 @@ function Read-Allocs([string[]]$Lines) {
     }) -join ' '
 }
 
+function Get-ArekaScene([string]$Name) {
+    if ($Name -cnotmatch '^([a-z]+)(-every)?(-cursor)?$') { throw "bad scene name: $Name" }
+    $scene = [pscustomobject]@{ Name = $Name; Shell = $Matches[1]; Every = $Matches.ContainsKey(2); Hover = $Matches.ContainsKey(3) }
+    if (-not (Test-Path (Join-Path $PSScriptRoot "shells/$($scene.Shell)/surfaces.txt"))) { throw "no shell: $($scene.Shell)" }
+    $scene
+}
+
+# 測った間の記録から、1 秒あたりの回ったフレームと描き直し、話した台本の数を読む。
+function Read-ArekaLines([string[]]$Lines) {
+    $ticks = @($Lines | Select-String '\[tick\] kind=window .*\bt_ms=(\d+) ticks=(\d+) ')
+    if ($ticks.Count -lt 2) { throw "only $($ticks.Count) tick lines in the window" }
+    $sec = 0.0; $frames = 0
+    $ticks | Select-Object -Skip 1 | ForEach-Object { $sec += [double]$_.Matches[0].Groups[1].Value / 1000; $frames += [int]$_.Matches[0].Groups[2].Value }
+    $draws = @($Lines[$ticks[0].LineNumber..($ticks[-1].LineNumber - 1)] | Select-String '\[render_surface\] damage .*\bmode="(?!skip)').Count
+    [pscustomobject]@{ Frames = $frames / $sec; Draws = $draws / $sec; Scripts = @($Lines | Select-String 'areka::log::script: ').Count }
+}
+
+# 本物の areka の 1 場面を測り、1 行を返す。起こしたプロセスは $script:probe に置く（途中で止まったら呼び手が終わらせる）。
+function Measure-Areka($Scene, [string]$Tag, [string]$Emo2, [string]$Out, [double]$Hz) {
+    $dir = Join-Path $Out $Tag
+    $log = Join-Path $dir 'stdout.log'
+    New-ArekaGhost $Emo2 $dir $Scene.Shell '\s[0]'
+    if ($Count) { & pwsh -NoProfile -File (Join-Path $root 'tools/perf/check-quiet.ps1') -Stage $Tag -OutDir $Out -Goal idle-cpu-load -SampleSec 1 | Out-Host }
+    else { Assert-Quiet $Tag $Out }
+    $extra = @{ AREKA_REACTOR_RUNTIME = $null; RUST_LOG = 'info,wintf::tick=debug' + ($Count ? ',wintf::damage=debug' : '') }
+    if ($Scene.Every) { $extra.AREKA_KEYFRAME_DRAW_EVERY_CHANGE = '1' }
+    $script:probe = Start-Areka $dir (($WARMUP_SEC + $WINDOW_SEC + ($Count ? 10 : 15)) * 1000) $extra
+    if (-not (Wait-ArekaWindow $probe $dir)) { throw "no ghost window: $log" }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Start-Sleep -Seconds 3
+    # キャラクターの窓はバルーンより高い。相方の窓が同じ高さなら、右に立つ方が本体。
+    $r = [KfWin]::Of($probe.Id) | Sort-Object { $_.B - $_.T }, R | Select-Object -Last 1
+    if (-not $r) { throw "no visible window: $Tag" }
+    $rect = [int[]]($r.L, $r.T, $r.R, $r.B)
+    Set-CursorFor $Scene $rect
+    $helper = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($probe.Id)" | Where-Object Name -like 'areka-shiori-host*' | Select-Object -First 1
+    if (-not $helper) { throw "no SHIORI host: $Tag" }
+    $helper = Get-Process -Id $helper.ProcessId
+    $null = $helper.Handle
+    Start-Sleep -Milliseconds ([math]::Max(0, $WARMUP_SEC * 1000 - $clock.ElapsedMilliseconds))
+    $from = @(Get-Content -LiteralPath $log).Count
+    $helperFrom = Read-Cpu $helper $clock
+    $load = Measure-Load $probe $rect $WINDOW_SEC (Join-Path $Out "$Tag.csv") $Hz
+    $helperLoad = Get-CpuPercent $helperFrom (Read-Cpu $helper $clock) $Hz
+    $lines = @(Get-Content -LiteralPath $log)
+    if ($Count) { Invoke-Mouse @('-Action', 'shot', "-X:$($rect[0])", "-Y:$($rect[1])", "-X2:$($rect[2])", "-Y2:$($rect[3])", '-Out', (Join-Path $Out "$Tag.png")) }
+    if (-not $probe.WaitForExit(40000)) { throw "$Tag did not end" }
+    $seen = Read-ArekaLines @($lines | Select-Object -Skip $from)
+    $blocks = [double[]](@($load.Blocks -split '/') | Select-Object -First ([math]::Max(1, [math]::Floor($WINDOW_SEC / 30)))) | Measure-Object -Minimum -Maximum
+    $why = @(
+        if ($probe.ExitCode -ne 0) { "exit $($probe.ExitCode)" }
+        if ($seen.Scripts) { "$($seen.Scripts) talks in the window" }
+        if (($seen.Frames -gt 10) -ne ($Scene.Shell -ne 'still')) { 'the motion is not as the scene says' }
+        if ($load.CursorIn -ne ($Scene.Hover ? $load.Samples : 0)) { 'the cursor is not where the scene says' }
+        if (-not ($lines | Select-String 'AREKA_TICK_GATE=unset -> gate=true' -Quiet)) { 'the tick gate is off' }
+        if ($Scene.Every -ne [bool]($lines | Select-String 'AREKA_KEYFRAME_DRAW_EVERY_CHANGE' -Quiet)) { 'the skip switch is not as the scene says' }
+        $n = @(Get-ArekaWarning $dir | Where-Object { $_ -match $motionWarning }).Count
+        if ($n) { "$n shell/motion warnings" }
+    )
+    [pscustomobject]@{ Good = -not $why; Spread = $blocks.Maximum - $blocks.Minimum
+        Text = '{0} {1}: {2} host_cyc={3:f3} host_cpu={4:f3} frames_per_s={5:f1} draws_per_s={6} rect={7}' -f
+            ($why ? "FAIL ($($why -join ', '))" : 'ok'), $Tag, $load.Text, $helperLoad.Cyc, $helperLoad.Cpu, $seen.Frames,
+            ($Count ? '{0:f1}' -f $seen.Draws : '-'), ($rect -join '/') }
+}
+
 function Get-Conditions {
     $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $power = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes'
@@ -297,9 +379,10 @@ function Get-Conditions {
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 
+if ($Areka -and -not $Scenes) { $Scenes = 'still,breath,breath-every,parts,dither,wide,breath-cursor' }
 $names = @($Scenes -split ',' | Where-Object { $_ })
 if (-not $names) { throw 'name the scenes, e.g. still,breath' }
-$null = $names | ForEach-Object { Get-Scene $_ 0 }
+$null = $names | ForEach-Object { if ($Areka) { Get-ArekaScene $_ } else { Get-Scene $_ 0 } }
 $limit = [double](Select-String -LiteralPath (Join-Path $root 'tools/perf/goals/idle-cpu-load.toml') '^idle_cpu_release_max_pct = ([\d.]+)').Matches[0].Groups[1].Value
 $out = Join-Path $root "target/motion-load/$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 $null = New-Item -ItemType Directory $out
@@ -312,6 +395,20 @@ try {
     Get-Conditions | ForEach-Object { & $say $_ }
     $rate = Measure-CycleRate
     & $say $rate.Text
+    if ($Areka) {
+        $emo2 = Initialize-Areka
+        foreach ($name in $names) {
+            $scene = Get-ArekaScene $name
+            $result = Measure-Areka $scene $name $emo2 $out $rate.Hz
+            & $say $result.Text
+            if ($result.Good -and $result.Spread -gt 1 -and -not $Count) {
+                $result = Measure-Areka $scene "$name.2" $emo2 $out $rate.Hz
+                & $say $result.Text
+            }
+            if (-not $result.Good) { $failed = $true }
+        }
+        exit [int]$failed
+    }
     $todo = [Collections.Generic.Queue[string]]::new([string[]]$names)
     $done = @()
     while ($todo.Count) {
