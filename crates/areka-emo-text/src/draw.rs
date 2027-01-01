@@ -62,6 +62,7 @@ use windows_core::{HSTRING, Interface};
 use wintf::com::shared::DWriteTextFormat;
 
 use crate::TextLayerError;
+use crate::anchor_look::AnchorStyle;
 use crate::bindings::{
     D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
     DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT, DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT,
@@ -153,7 +154,7 @@ pub struct ResolvedFont {
     pub color: (u8, u8, u8),
     /// 行単位の文字装飾の予約シーム（実挙動なし）。
     pub effects: TextEffects,
-    /// 既定／無効表示の 2 層＋選択肢文字色。
+    /// 既定／無効表示の 2 層＋選択肢とアンカーの文字色。
     ///
     /// `\f[default]`／`\f[disable]` の戻し先で、本型が唯一の構築点。
     /// `looks.default` の `name`（＝[`name`](Self::name) ＋ [`fallback_chain`](Self::fallback_chain)）・
@@ -230,15 +231,23 @@ impl ResolvedFont {
             color.b().unwrap_or(0),
         );
 
-        let cursor_text =
-            ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), color)
-                .cursor_text(color);
+        let choice = ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), color);
 
         let mut candidates = Vec::with_capacity(1 + fallback_chain.len());
         candidates.push(name.clone());
         candidates.extend(fallback_chain.iter().cloned());
 
         let overrides = crate::balloon_overrides::overrides(model);
+        let mut looks = LookLayers::from_balloon(
+            candidates,
+            height,
+            color,
+            background,
+            choice.cursor_text(color),
+            &overrides.font,
+            &overrides.disable,
+        );
+        looks.anchor_text = AnchorStyle::resolve(model.anchor(), choice.selected, color).words();
 
         ResolvedFont {
             face: FontFace::regular(&name),
@@ -247,15 +256,7 @@ impl ResolvedFont {
             height,
             color,
             effects: TextEffects::default(),
-            looks: LookLayers::from_balloon(
-                candidates,
-                height,
-                color,
-                background,
-                cursor_text,
-                &overrides.font,
-                &overrides.disable,
-            ),
+            looks,
             inline_marker: InlineMarkerLook::default(),
         }
     }

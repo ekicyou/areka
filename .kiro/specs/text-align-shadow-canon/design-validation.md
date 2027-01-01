@@ -60,7 +60,7 @@
 | 薄れている途中の字の影 | 字の絵に影と字を続けて焼くので、薄い字を通して影は見えない | `viewbox_draw_fade.rs` の `bake_fade_tile` |
 | 影のある行の絵文字 | 使い回しを止めれば、下に影がある覚えた絵は生まれない | `viewbox_draw_record.rs` の `bake_tile` |
 | 選択肢のホバー | `ChoicePaint` は行の記録の鍵に入るので、影だけが変わっても焼き直される | `viewbox_diff.rs` の `LineKey` |
-| `choice-marker-styling` との重なり | `ColorWords`・`ColorSpec::resolve`・`ChoicePaint`・`choice_paints`・`cursor_fallbacks` は、同 spec の設計に同じ名前と形で在る。同 spec の実装はこの版にまだ無いので、着手のときに形を確かめる（設計にも書いてある） | 同 spec の `design.md` の「印の値」「定義の値の解決」 |
+| `choice-marker-styling` との重なり | `ColorWords`・`ColorSpec::resolve`・`ChoicePaint`・`choice_paints`・`marker_fallbacks`（同 spec の設計では `cursor_fallbacks`）は、同 spec の設計に同じ形で在る。同 spec の実装はこの版にまだ無いので、着手のときに形を確かめる（設計にも書いてある） | 同 spec の `design.md` の「印の値」「定義の値の解決」 |
 
 ファイルの数え（純粋層の一覧 135 本に 14 本を足す）と、`PositionedGlyph`・`PushPermit` を直に組むテストの一覧も、今のソースと合った。
 

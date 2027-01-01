@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **着手の前に**: `choice-marker-styling` の実装が `main` に入ってから始める。`/kiro-validate-design text-align-shadow-canon` を行い、今のコードとのずれ、ソースの行数、`ChoicePaint`・`choice_paints`・`cursor_fallbacks`・`ColorWords` の形を確かめる。ほかの隣の spec のどれが先に着地したかも調べ、design.md の「隣の spec との着地の順」の、当てはまる側の作業を関わるタスクに含める。
+> **着手の前に**: `choice-marker-styling` の実装が `main` に入ってから始める。`/kiro-validate-design text-align-shadow-canon` を行い、今のコードとのずれ、ソースの行数、`ChoicePaint`・`choice_paints`・`marker_fallbacks`・`ColorWords` の形を確かめる。ほかの隣の spec のどれが先に着地したかも調べ、design.md の「隣の spec との着地の順」の、当てはまる側の作業を関わるタスクに含める。
 > **環境**: 実装・テスト・測りは Windows で行う。SSP の測りには SSP が要る。この計画を書いた環境では、どれも動かしていない。
 > **書き方**: コードのコメントとテストの名前に、spec の名前と要件の番号を書かない。Rust のファイルは 1,000 行までとする。位置のテストは、横書きと 2 つの縦書きを同じ表で回す。`areka-emo-text` の `src/` にファイルを足すタスクは、`lib.rs` のソースの一覧と数も直す。
 

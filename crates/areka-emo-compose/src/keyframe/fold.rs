@@ -183,8 +183,8 @@ impl<'a> OwnBlock<'a> {
 struct SurfaceState<'a> {
     /// 番号ごとの、今までの element の行の数。
     counts: HashMap<u32, u32>,
-    /// 固有名を採った行の、書いたシェルと行の番号。
-    takers: HashMap<Arc<str>, (SetId, usize)>,
+    /// 固有名を採った行の、書いたシェル・ファイル・行の番号。
+    takers: HashMap<Arc<str>, (SetId, usize, usize)>,
     /// 固有名を採られた element の行。見出しに同じ番号が 2 度在ると、同じ行が 2 度入る。
     losers: Vec<NamedRow<'a>>,
     /// 名前の在るアニメーションの `name` の行。
@@ -246,12 +246,12 @@ impl<'a> KeyframeFold<'a> {
                 if let Some(wanted) = &element.name {
                     match state.takers.entry(wanted.clone()) {
                         Entry::Vacant(free) => {
-                            free.insert((shell, row.line));
+                            free.insert((shell, row.file, row.line));
                         }
                         Entry::Occupied(taker) => {
                             name = None;
                             // 見出しに同じ番号が 2 度在ると、同じ行がもう 1 度来る。
-                            if *taker.get() != (shell, row.line) {
+                            if *taker.get() != (shell, row.file, row.line) {
                                 let name = wanted;
                                 state.losers.push(NamedRow { shell, row, name });
                             }
@@ -450,9 +450,9 @@ fn widen(slot: &mut Option<IssueSurfaces>, surfaces: IssueSurfaces) {
     }
 }
 
-/// サーフェスへ広げてから分かった間違い。鍵は（書いたシェル, 行の番号, 種類）。
+/// サーフェスへ広げてから分かった間違い。鍵は（書いたシェル, ファイル, 行の番号, 種類）。
 #[derive(Default)]
-struct Merged<'a>(BTreeMap<(SetId, usize, MergedKind), MergedIssue<'a>>);
+struct Merged<'a>(BTreeMap<(SetId, usize, usize, MergedKind), MergedIssue<'a>>);
 
 struct MergedIssue<'a> {
     row: &'a Arc<KeyframeRow>,
@@ -472,7 +472,7 @@ impl<'a> Merged<'a> {
         kind: MergedKind,
         surfaces: IssueSurfaces,
     ) -> &mut Vec<Arc<str>> {
-        let issue = match self.0.entry((shell, row.line, kind)) {
+        let issue = match self.0.entry((shell, row.file, row.line, kind)) {
             btree_map::Entry::Vacant(free) => free.insert(MergedIssue {
                 row,
                 names: Vec::new(),
@@ -493,7 +493,7 @@ impl<'a> Merged<'a> {
     fn into_issues(self) -> Vec<KeyframeIssue> {
         let issues = self.0.into_iter();
         issues
-            .map(|((shell, _, kind), mut issue)| {
+            .map(|((shell, .., kind), mut issue)| {
                 // 同じ実体を先に除くと、長い名前を何度も読まずに済む。
                 let mut seen = HashSet::new();
                 issue.names.retain(|name| seen.insert(Arc::as_ptr(name)));

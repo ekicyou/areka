@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
 use areka_parsers::shell::{
-    AppendTarget, DefRef, Element, ElementClip, ElementOptionFault, ElementPath, Shell, ShellIssue,
-    split_lent_picture,
+    AppendTarget, DefRef, Element, ElementClip, ElementOptionFault, ElementPath, FileIssue, Shell,
+    ShellIssue, split_lent_picture,
 };
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
@@ -21,7 +21,7 @@ use crate::image_name::{PNG_ONLY, face_digits_of};
 /// `issues` は `shell` を作った読み手の崩れ（登場順のまま）で、書き換えた欄の切り抜きの崩れを画像のものへ直す。
 pub(crate) fn resolve_digit_images(
     shell: &mut Shell,
-    issues: &mut Vec<ShellIssue>,
+    issues: &mut Vec<FileIssue>,
     names: &[String],
     images: &BTreeMap<u32, String>,
 ) -> BTreeSet<String> {
@@ -129,7 +129,7 @@ pub(crate) fn nested_clips(shell: &Shell) -> Vec<Element> {
 
 /// `シェル:番号` の欄が決まった後に、画像として読む欄（`is_image`）の切り抜きの崩れを画像のものへ直す。
 pub(crate) fn settle_clips(
-    issues: &mut Vec<ShellIssue>,
+    issues: &mut Vec<FileIssue>,
     nested: Vec<Element>,
     is_image: impl Fn(&str) -> bool,
 ) {
@@ -141,14 +141,14 @@ pub(crate) fn settle_clips(
     settle_rows(issues, rows);
 }
 
-fn settle_rows(issues: &mut Vec<ShellIssue>, mut clips: ClipRows) {
-    issues.retain_mut(|issue| {
+fn settle_rows(issues: &mut Vec<FileIssue>, mut clips: ClipRows) {
+    issues.retain_mut(|found| {
         let ShellIssue::ElementOption {
             element,
             text,
             fault: fault @ ElementOptionFault::NestedSurface,
             ..
-        } = issue
+        } = &mut found.issue
         else {
             return true;
         };

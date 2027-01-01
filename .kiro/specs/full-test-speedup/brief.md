@@ -92,3 +92,9 @@
 - `alloc_talk_*` は、`tools/test-all.ps1` が `areka` の実行ファイルから名前で起こしている。引っ越しの後の置き場を先に確かめる。
 - 測るときは、ほかの負荷の無い状態が要る（排他テストの机と実装の机のひとり占め）。測りは 1 回 10 分くらいに分ける。並べ方の確かめに、全体テストが前と後で 1 回ずつ要る。
 - 規模: 8〜12 タスク。優先度の区分: A。要件定義のモデル: Opus。
+
+## 申し送り（impl-check-tools より・2027-01-01）
+
+- 全体テストの記録を読む道具 `tools/impl-check-rerun.ps1` が入った。読み手は `tools/impl-check-common.ps1` の `Read-TestLog` と、`impl-check-rerun.ps1` の `Read-StepList` である。段の見出し `==> <段>`、終わりの一覧 `==== results (`、`OK`／`FAIL`／`SKIP` の行、終わりの行 `red: N steps`／`all steps green` の形を読む。`tools/test-all.ps1` の出力の形か走らせ方を変えるなら、この読み手と自己検査（`tools/impl-check.selftest.ps1 rerun`）も直す。
+- 実行ファイルを並べて走らせると、記録の中で出力が混ざりうる。読み手は、1 つの実行ファイルの出力が続けて書かれることを前提にしている。
+- 検査の組に 3 段（`impl check break`・`impl check warnings`・`impl check rerun`）が増えた。混んだ机での実測は、`break` が 340 秒、`rerun` が 250 秒だった。

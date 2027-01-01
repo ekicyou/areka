@@ -1,4 +1,4 @@
-//! actor の子: 選択肢の待ちの状態（次の追記の台本へ引き継ぐ間も含む）と、選択肢を済みにする口。
+//! actor の子: 選択肢の待ちの状態（次の追記の台本へ引き継ぐ間も含む）と、選択肢を済みにする口・押したアンカーの飛び先を覚える口。
 
 use dola::cue::ActorKey;
 use tracing::debug;
@@ -45,6 +45,18 @@ impl TextLayerRuntime {
                 self.settle_all_choices();
             }
         }
+    }
+
+    /// 押したアンカーの飛び先を覚える（新しいときだけ `debug!` を残す）。
+    pub fn mark_anchor_visited(&mut self, id: &str, references: &[String]) {
+        if self.visited_anchors.insert(id, references) {
+            debug!(id = %id, references = ?references, "押した飛び先を覚えた");
+        }
+    }
+
+    /// 飛び先を覚えているか。
+    pub fn anchor_visited(&self, id: &str, references: &[String]) -> bool {
+        self.visited_anchors.contains(id, references)
     }
 
     /// 選択待ちの始まり。押下と行き違って後から着いたなら、選ばれた後のまま。

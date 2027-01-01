@@ -5,11 +5,7 @@
 //! （[`pattern_edge`]・[`nest_edges`]・[`cycle_classes`]・[`is_implemented_name`]）から引き、写さない。
 //! element定義の辺の循環は [`crate::NestReport`] が既に持つので、ここは pattern定義の辺だけを見る。
 //! 記録は出さない。
-//!
-//! `animation-sort` の知らない値は転記層が原文のまま [`SortOrder::Other`] で運ぶので、その 1 つを
-//! シェル全体の誤りとして集める（合成は既定 `descend` として組む）。
-
-use areka_parsers::shell::SortOrder;
+//! `animation-sort` の知らない値は読みの崩れ（`ShellIssue`）なので、ここには入らない。
 
 use crate::method::{is_implemented_name, is_known_name};
 use crate::nesting::{cycle_classes, nest_edges, pattern_edge};
@@ -19,9 +15,6 @@ use crate::world::EmoWorld;
 /// 定義だけで決まる形の誤り 1 件。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ShapeIssue {
-    /// `animation-sort` の値（原文）が `ascend`／`descend` でない。シェル全体に 1 つの欄なので面の番号は
-    /// 持たない。合成は既定 `descend` として組む。
-    UnknownAnimationSort { value: String },
     /// 面 `surface` の animation `animation` の pattern `pattern` が指す `target` から、入れ子の辺を
     /// たどると `surface` へ戻る（自分自身を指す場合を含む）。合成はその枝を打ち切る。
     Cycle {
@@ -41,17 +34,12 @@ pub enum ShapeIssue {
     },
 }
 
-/// 面の表から形の誤りを集める。並びは知らない `animation-sort` が先頭、続いて面の番号の昇順 → animation の書いた順 → pattern の書いた順で、
+/// 面の表から形の誤りを集める。並びは面の番号の昇順 → animation の書いた順 → pattern の書いた順で、
 /// 1 つの pattern が両方に当たれば `Cycle` が先。
 pub fn shape_issues(world: &EmoWorld) -> Vec<ShapeIssue> {
     let edges = nest_edges(world);
     let cycles = cycle_classes(&edges);
     let mut issues = Vec::new();
-    if let SortOrder::Other(value) = world.animation_sort() {
-        issues.push(ShapeIssue::UnknownAnimationSort {
-            value: value.to_string(),
-        });
-    }
     for surface in world.surface_ids() {
         let Some(master) = world.surface(surface) else {
             continue;
