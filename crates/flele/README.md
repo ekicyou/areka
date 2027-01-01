@@ -236,7 +236,7 @@ Chapter names are ignored. Chapter images depend on their kind: a track marked a
 
 **HE-AAC that does not say so** in its header may play with the high frequencies missing. ADTS headers never say so.
 
-**Positions** are sample frames at the file's own sample rate. In an M4A file whose `iTunSMPB` value (written by iTunes) agrees with the length of the file, the samples the encoder added before and after the audio are not played, and positions and the length leave them out. Otherwise position 0 is the first decoded sample; edit lists are not read. So an AAC file without a usable `iTunSMPB`, including every ADTS file, keeps that padding at its start, at its end and at the join of a loop.
+**Positions** are sample frames at the file's own sample rate. In an M4A file whose `iTunSMPB` value (written by iTunes and by Voice Memos on the iPhone) agrees with the length of the file, the samples the encoder added before and after the audio are not played, and positions and the length leave them out. Otherwise position 0 is the first decoded sample; edit lists are not read. So an AAC file without a usable `iTunSMPB`, including every ADTS file, keeps that padding at its start, at its end and at the join of a loop.
 
 **The length is unknown** for ADTS files and for fragmented MP4 files.
 
@@ -283,7 +283,7 @@ Each item is `None` unless the file has it:
 ## What has been checked
 
 - On an x64 Windows machine, AAC (M4A and ADTS), ALAC and AIFF test files played to the end through XAudio2. This was judged from the notices and the measured loudness, not by ear.
-- Songs made by iTunes or on an iPhone have not been tried yet.
+- Three real files were tried on the same machine: an AAC song and an ALAC recording made by iTunes, and an AAC voice memo made on an iPhone. Each played from its start, played to its end after a seek, and looped as a whole through XAudio2. Their decoded samples matched FFmpeg's from the first frame to the last, with nothing missing or added at the join of the loop, and so did their tags. The two AAC files have an `iTunSMPB` value. Songs bought from the iTunes Store have not been tried.
 - arm64 has only been checked with `cargo check`, never run.
 - The N editions of Windows and Windows 10 have not been tried.
 

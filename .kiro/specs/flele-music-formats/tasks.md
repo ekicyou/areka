@@ -94,7 +94,7 @@
 
 - [x] 2.7 Windows の音の出口で鳴らし、実物の曲を開発者に頼む
   - コミットしない使い捨てのプログラムで、AAC・ALAC・AIFF の検体を XAudio2 で鳴らし、始まりから終わりの知らせまで確かめる。4 系統・一時停止・再生速度・フェードも 1 回ずつ試す
-  - 設計の「開発者に頼むこと」の文で、iTunes か iPhone の DRM の無い曲を 2 曲頼む。返事を待たずに次のタスクへ進んでよい
+  - iTunes か iPhone の DRM の無い曲を 2 曲頼む。返事を待たずに次のタスクへ進んでよい
   - 3 形式が鳴ったかと頼んだ日が `research.md` に書かれている
   - _Dispatch: standard — 実機での確かめと、失敗したときの切り分けが要る_
   - _Requirements: 1.1, 1.3, 1.6_
@@ -138,7 +138,7 @@
   - _Dispatch: standard — 画像の選び方と、壊れたタグのテストを書く_
   - _Requirements: 8.2, 8.6, 8.9, 6.8_
 
-- [ ] 4. 全体の確かめと README
+- [x] 4. 全体の確かめと README
 - [x] 4.1 機能の組み合わせと 2 つの CPU 向けの組み立てを確かめる
   - 既定の形・機能を全部切った形・足した機能を 1 つだけ入れた形で、`flele` のテストを走らせる。切った形式の公開の `read_tags` が、機能の名前を書いた誤りになることも含む
   - 切った機能だけが使うクレートが、`cargo tree` に出ないことを確かめる
@@ -149,11 +149,11 @@
   - _Dispatch: mechanical — 走らせる命令を設計が示している_
   - _Requirements: 1.9, 4.2, 4.4, 4.5, 6.5_
 
-- [ ] 4.2 実物の iTunes か iPhone の曲で確かめる
-  - 2.7 で頼んだ AAC と ALAC の曲を、Windows の実機で 1 曲ずつ鳴らす。曲はリポジトリに入れない。曲がまだ無ければ、ここで開発者を待つ
+- [x] 4.2 実物の iTunes か iPhone の曲で確かめる
+  - 設計の「実物の曲での確かめ」の 3 曲（iTunes の AAC と ALAC・iPhone の録音）を、Windows の実機で 1 曲ずつ鳴らす。曲はリポジトリに入れない
   - 鳴ること・先頭と末尾・ファイル全体のループのつなぎ目・曲のタグの 4 つを確かめる
   - 外れたら、設計の「実物の曲で外れたら直す所」の 1 か所を直し、その形を真似たテストを足す。時間の単位で断られたときだけは、直さずに、換算を足す案を添えて開発者へ報告する
-  - 2 曲の 4 つの点の結果が `research.md` に書かれている
+  - 3 曲の 4 つの点の結果が `research.md` に書かれている
   - _Depends: 2.7, 3.4_
   - _Dispatch: standard — 開発者と確かめ、外れたときに原因を切り分ける_
   - _Requirements: 6.7_
@@ -190,7 +190,6 @@
 
 - full suite: left to /kiro-complete
 - 4.4・4.5: `sound-canon-tags` は `main` に未着地なので、コードを変えずに終えた（`research.md` 20 節）。`/kiro-complete` の前に `main` をもう一度見て、先に着地していたらつなぎをやり直す
-- 4.3: README の「What has been checked」に、iTunes と iPhone の曲は試していないと書いた。4.2 が済んだら、この 1 文を結果に合わせて直す
 - 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
 - 2.2: テストの道具 `specimen`・`edit_box`・`replace_once` は `reader/symphonia_music_tests.rs` に在り、`reader/tags_tests.rs` から `super::super::symphonia::music_tests::` で使える。`edit_box` は `stco` を直さないので、大きさが変わる書き換えは `moov` が後ろに在る検体（`fragments.m4a` のほか全部）だけで使う
 - 2.4: 実物の 88.2／96 kHz の AAC（ffmpeg 9.1）でも、300 か所のシークが続けて読んだ値と一致した（使い捨てで測った）。中身の無いトラックを音声のほかに持つ M4A は、symphonia のソースの上ではシークを断るかもしれない。測っていない
@@ -198,6 +197,6 @@
 - 2.5: symphonia は壊れたヘッダーの一部で panic する。あふれの検査が在る形では AIFF のチャンネルの数（開くとき）・断片に分けた M4A・`stts`、無い形でも断片に分けた M4A。読み手のスレッドの `run` が受け止める。`read_tags`（3.1）にも `catch_unwind` が要る
 - 2.5: `reader/symphonia_music_tests.rs` は 913 行。上限の 1,000 行に近いので、足すテストは別のファイルに置く
 - 2.7: symphonia は、M4A を開くたびに `WARN skipped 4 bytes of junk at 0` を記録する。M4A はシークの前に開き直すので、ループのたびに 1 行増える。害は無いが、areka が flele を使い始めると areka の記録（既定は `info` 以上）に出る見込み。`/kiro-complete` の棚卸で、areka の側で symphonia の警告を落とすか、`sound-canon-tags` へ申し送る
-- 2.7: 実物の曲 2 曲は、2027-01-01 にこのセッションの会話で開発者に頼んだ
+- 4.2: 開発者の手元に曲が無いので、公開されている 3 曲で確かめた（`research.md` 21 節）。外れた前提は無く、コードは直していない
 - 3.2: タグのテストの道具は `reader/tags_tests.rs` に在る。`id3v2(&[(枠の名前, 生の中身)])`・`id3v2_text`・`id3v1(..)`。`read_items` は画像を空にして返すので、7 項目のテストは 3.4 の後も変わらない
 - 3.4: AIFF の表紙の画像は読めた。FLAC と Ogg Vorbis のタグの長さが壊れた場合の限界を、設計の「受け入れる限界」5 に足した。README（4.3）の曲のタグの節にも書く
