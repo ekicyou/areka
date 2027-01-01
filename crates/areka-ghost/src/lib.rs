@@ -16,6 +16,7 @@
 //! - [`config`] — 運行設定の値源解決（`KanadeConfig` 値源・shell descript 読解）。
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
+//! - `helper_launch`（crate 内） — 補助のプロセスを起こして DLL を読ませるまでの手順。
 //! - `outside_writes`（crate 内） — 実行系の外からの書きを数え、記憶を閉じる前に待つ部品。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。
 //! - [`prop_sink`] — 汎用プロパティ SET キュー（`areka.prop.set`）の受け口。
@@ -43,6 +44,7 @@ pub mod catalog_shells;
 pub mod config;
 pub mod dispatcher;
 mod dispatcher_hold;
+mod helper_launch;
 mod host_post_parse;
 mod host_request_sink;
 mod outside_writes;

@@ -10,23 +10,19 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use areka_kanade::{ShioriBackend, ShioriConnection};
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::ShioriMount;
 use areka_shiori_client::helper_select::{self, HelperSet, SelectError, Skipped};
-use areka_shiori_client::process_host::LOAD_ACK_TIMEOUT;
 use areka_shiori_client::{
     Charset, CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox,
     HostRequestSink, ParentMessageWindow, RequestError, Shiori3Client, ShioriVersion,
-    ShutdownError, VersionVerdict, poll_exit_kind, spawn,
+    ShutdownError, VersionVerdict,
 };
-use areka_shiori_host_ipc::MsgTag;
 use areka_shiori_host_ipc::frames::{LoadAck, encode_load_params};
 
-/// ハンドシェイク（HELLO 受領）の上限時間。
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+use crate::helper_launch::{HelperLaunch, LaunchError, launch_helper};
 
 /// 起動時の決定・後退を記録する宛先（`sylphya_wiring` と同じ `ghost-boot`）。
 ///
@@ -177,46 +173,20 @@ pub fn real_connect(
 
         let window = ParentMessageWindow::create()
             .map_err(|e| format!("親 message-only 窓生成に失敗: {e}"))?;
-        let parent_hwnd = window.hwnd_u32();
         let inbox = HostInbox::start(sink).map_err(|e| format!("受信窓の生成に失敗: {e:?}"))?;
 
-        let mut helper = spawn(
-            &selection.helper_exe,
-            &helper_dir,
-            &selection.dll_name,
-            parent_hwnd,
+        let (helper, ack) = launch_helper(
+            &window,
+            HelperLaunch {
+                helper_exe: &selection.helper_exe,
+                load_dir: &helper_dir,
+                dll_name: &selection.dll_name,
+                load_params: &encode_load_params(Some(inbox.hwnd_u32())),
+            },
+            |_| {},
+            |helper_hwnd| inbox.bind_helper(helper_hwnd),
         )
-        .map_err(|e| format!("helper の spawn に失敗: {e}"))?;
-        // HELLO の送り手をこの子に縛る。ポンプの後に呼ぶと確かめが飛ぶので必ずここ。
-        window.expect_helper_pid(helper.pid());
-
-        let Some(helper_hwnd) = window.pump_until_hello_or(HANDSHAKE_TIMEOUT) else {
-            // すぐ終わった helper（引数の誤りなど）なら終わり方を添える。
-            let exit = poll_exit_kind(&mut helper)
-                .map(|kind| format!("・helper は終わり方 {kind:?} で終わった"))
-                .unwrap_or_default();
-            return Err(format!(
-                "上限時間内に helper から HELLO を受領できなかった（ハンドシェイク未完{exit}）"
-            ));
-        };
-        inbox.bind_helper(helper_hwnd);
-
-        // LOAD 先行（helper 内に SHIORI を確立＝REQUEST の構造的前提）。
-        let load_ack = window
-            .send_request(
-                MsgTag::Load,
-                &encode_load_params(Some(inbox.hwnd_u32())),
-                LOAD_ACK_TIMEOUT,
-            )
-            .map_err(|e| format!("LOAD の send_request が失敗（ack 未達）: {e}"))?;
-        let ack = match LoadAck::from_frame(&load_ack) {
-            Ok(LoadAck::Failed) | Err(_) => {
-                return Err(format!(
-                    "SHIORI の LOAD が成功 ack を返さなかった（SHIORI 未確立）: {load_ack:?}"
-                ));
-            }
-            Ok(ack) => ack,
-        };
+        .map_err(launch_error_text)?;
 
         let (version, host_inbox, entry, negotiator) = match ack {
             LoadAck::V4 => (ShioriVersion::Shiori4, Some(inbox), "shiori4", fixed_utf8()),
@@ -272,6 +242,25 @@ pub fn real_connect(
             version,
             host_inbox,
         }) as Box<dyn ShioriBackend>)
+    }
+}
+
+/// 起こす手順の失敗を、接続の失敗の文にする。
+fn launch_error_text(error: LaunchError) -> String {
+    match error {
+        LaunchError::Spawn(e) => format!("helper の spawn に失敗: {e}"),
+        LaunchError::Handshake { exit } => {
+            let exit = exit
+                .map(|kind| format!("・helper は終わり方 {kind:?} で終わった"))
+                .unwrap_or_default();
+            format!("上限時間内に helper から HELLO を受領できなかった（ハンドシェイク未完{exit}）")
+        }
+        LaunchError::LoadRoundTrip(e) => {
+            format!("LOAD の send_request が失敗（ack 未達）: {e}")
+        }
+        LaunchError::LoadRefused(load_ack) => {
+            format!("SHIORI の LOAD が成功 ack を返さなかった（SHIORI 未確立）: {load_ack:?}")
+        }
     }
 }
 
@@ -421,7 +410,7 @@ mod tests {
     use areka_parsers::charset::DefaultEncoding;
     use temp_path_kit::TempPath;
 
-    use areka_shiori_client::RejectingHostSink;
+    use areka_shiori_client::{HandshakeError, RejectingHostSink, SendError, SpawnError};
 
     use super::*;
 
@@ -507,6 +496,39 @@ mod tests {
             usize::from(suffixed.is_some())
         );
         assert_eq!(count("shiori_dll_unselectable", tracing::Level::ERROR), 1);
+    }
+
+    /// 起こす手順の失敗は、段ごとに決まった文になる。
+    #[test]
+    fn launch_errors_keep_their_texts() {
+        for (error, text) in [
+            (
+                LaunchError::Spawn(SpawnError::Spawn(std::io::Error::other("無い"))),
+                "helper の spawn に失敗: failed to spawn helper process: 無い",
+            ),
+            (
+                LaunchError::Handshake { exit: None },
+                "上限時間内に helper から HELLO を受領できなかった（ハンドシェイク未完）",
+            ),
+            (
+                LaunchError::Handshake {
+                    exit: Some(ExitKind::Clean),
+                },
+                "上限時間内に helper から HELLO を受領できなかった\
+                 （ハンドシェイク未完・helper は終わり方 Clean で終わった）",
+            ),
+            (
+                LaunchError::LoadRoundTrip(SendError::Handshake(HandshakeError::Incomplete)),
+                "LOAD の send_request が失敗（ack 未達）: send rejected by handshake gate: \
+                 handshake incomplete: helper HWND not yet established",
+            ),
+            (
+                LaunchError::LoadRefused(vec![0]),
+                "SHIORI の LOAD が成功 ack を返さなかった（SHIORI 未確立）: [0]",
+            ),
+        ] {
+            assert_eq!(launch_error_text(error), text);
+        }
     }
 
     /// descript の文字コードの宣言は、UTF-8 に固めた口では使わなかったことを 1 行書く。

@@ -15,7 +15,7 @@
   - _Requirements: 7.3, 8.2_
 
 - [ ] 1. 土台: SHIORI の接続の共通化と、試験用の DLL
-- [ ] 1.1 補助のプロセスを起こす手順を、SHIORI と MAKOTO が共用できる形に切り出す
+- [x] 1.1 補助のプロセスを起こす手順を、SHIORI と MAKOTO が共用できる形に切り出す
   - 「起こす → 子のプロセス番号を窓に縛る → HELLO を待つ → LOAD を送って返事を読む」を 1 つの関数にし、SHIORI の接続がそれを呼ぶようにする
   - 起こした直後と HELLO の直後に、呼び手が手を挟めるようにする。SHIORI は HELLO の直後に受信窓を縛る。版の問い合わせは SHIORI の側に残す
   - SHIORI の側の誤りの文・記録・順を、切り出す前と同じに保つ
@@ -288,3 +288,4 @@
 ## Implementation Notes
 
 - 0.1: 見た範囲は `d206c1c90`（含まない）から `0b5840ea5` までの 5 コミット（`shell-surfaces-split-files`・`anchor-style-canon`・全体テストの回し直しの文書・`flele-music-formats`・`impl-check-tools`）。設計が名指すファイルと関数に、型・関数の形・処理の順・要件に響くずれは無い。`areka-ghost`・`areka-kanade`・`areka-shiori-client`・`areka-parsers` の `package/` は変わっていない。`areka-session` はテスト 2 本だけが変わった。`tools/test-all.ps1` は検査の段が 3 つ増え、「build i686 artifacts」の段は変わっていない。`BootHooks`・`runtime_shutdown.rs`・`ghost-fmo` と `config-parse-diagnostics` のコードは、どれもまだ `main` に無い。
+- 1.1: 冷えた状態では、`areka-ghost` の shiori4 のテスト 9 本が補助の exe と試験用の DLL を求めて赤になる。先に `tools/test-all.ps1` の「build i686 artifacts」と同じクレートを建て、`cargo build --locked -p areka-shiori-host -p areka-shiori-testdll-v4 --target x86_64-pc-windows-msvc` も走らせる。本文を調べるテストは、`helper_launch.rs` の順と `shiori_wiring.rs` の順の 2 つに分かれ、`launch_helper(` でつながる。
