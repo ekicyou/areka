@@ -5,10 +5,11 @@
 //! [`SeatReaper::wait`] が降ろし中の席を期限まで待つ。背景の仕事の門（`exit_wait`）とは別の口で、門は閉じない。
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
-use areka_ghost::{GhostRuntime, GhostShutdownError};
+use areka_ghost::{GhostRuntime, GhostShutdownError, MAKOTO_TEARDOWN_GRACE, MakotoHost};
 use areka_kanade::{CloseReason, KanadeMsg, KanadeNotice, ShioriCut, WaitBudget};
 use areka_placement::seat::GhostSeatId;
 use wintf::ecs::world::{WakingSender, waking_channel};
@@ -106,9 +107,17 @@ pub struct ReapWait {
     pub cut: Vec<CutSeat>,
 }
 
+/// 降ろし中の席。
+struct Reaping {
+    seat: GhostSeatId,
+    ghost: String,
+    /// 実行系の在る席の、MAKOTO の鎖の写し。
+    makoto: Option<Arc<MakotoHost>>,
+}
+
 /// 降ろしの手（UI スレッドが 1 つ持つ）。
 pub struct SeatReaper {
-    reaping: Vec<(GhostSeatId, String)>,
+    reaping: Vec<Reaping>,
     done_tx: WakingSender<ReapedSeat>,
     done_rx: Receiver<ReapedSeat>,
 }
@@ -133,14 +142,29 @@ impl SeatReaper {
         remains: SessionRemains,
         reason: CloseReason,
     ) {
-        self.reap_with(seat, ghost, move || remains.finish(reason, None).0);
+        let makoto = remains
+            .ghost
+            .as_ref()
+            .map(|runtime| Arc::clone(runtime.makoto()));
+        self.reap_chained(seat, ghost, makoto, move || remains.finish(reason, None).0);
     }
 
     /// 後始末 `teardown` を背景のスレッドで走らせ、待たずに戻る。
+    #[cfg(test)]
     pub(crate) fn reap_with(
         &mut self,
         seat: GhostSeatId,
         ghost: String,
+        teardown: impl FnOnce() -> windows_core::Result<()> + Send + 'static,
+    ) {
+        self.reap_chained(seat, ghost, None, teardown);
+    }
+
+    fn reap_chained(
+        &mut self,
+        seat: GhostSeatId,
+        ghost: String,
+        makoto: Option<Arc<MakotoHost>>,
         teardown: impl FnOnce() -> windows_core::Result<()> + Send + 'static,
     ) {
         let done = self.done_tx.clone();
@@ -188,29 +212,30 @@ impl SeatReaper {
                     ok,
                 });
             });
-        match spawned {
-            Ok(_) => self.reaping.push((seat, ghost)),
-            Err(err) => {
-                tracing::error!(
-                    event = "seat_down_failed",
-                    seat = %seat,
-                    ghost = ghost.as_str(),
-                    error = %err,
-                    "降ろしの手のスレッドを起こせず、席の後始末を走らせられなかった"
-                );
-                self.reaping.push((seat, ghost.clone()));
-                let _ = self.done_tx.send(ReapedSeat {
-                    seat,
-                    ghost,
-                    ok: false,
-                });
-            }
+        if let Err(err) = spawned {
+            tracing::error!(
+                event = "seat_down_failed",
+                seat = %seat,
+                ghost = ghost.as_str(),
+                error = %err,
+                "降ろしの手のスレッドを起こせず、席の後始末を走らせられなかった"
+            );
+            let _ = self.done_tx.send(ReapedSeat {
+                seat,
+                ghost: ghost.clone(),
+                ok: false,
+            });
         }
+        self.reaping.push(Reaping {
+            seat,
+            ghost,
+            makoto,
+        });
     }
 
     /// 降ろし中の席（渡した順）。
     pub fn reaping(&self) -> Vec<GhostSeatId> {
-        self.reaping.iter().map(|(seat, _)| *seat).collect()
+        self.reaping.iter().map(|r| r.seat).collect()
     }
 
     /// 降ろし終えた席を待たずに汲む。
@@ -224,11 +249,18 @@ impl SeatReaper {
 
     /// 降ろし中の席を `budget` の残りの時間だけ待ち、降ろし終えた席と打ち切った席を返す。
     ///
+    /// 待つ前に、残っている席の MAKOTO の期限を予算の中へ縮める。応答しない DLL だけが理由で席を打ち切らないため。
     /// 期限は `budget.started + budget.limit`（今から数え直さない）。打ち切った席は `warn!(seat_down_cut)` を
     /// 残して待ちから外す（その後始末が後から終わっても数えない）。
     pub fn wait(&mut self, budget: WaitBudget) -> ReapWait {
         let deadline = budget.started + budget.limit;
         let mut finished = self.take_finished();
+        // 降ろしの期限も応答と同じ早さにすると、SHIORI が降りるのに時間のかかった席で、正常な DLL まで終わらせてしまう。
+        let reply_until = budget.started + MAKOTO_TEARDOWN_GRACE;
+        let unload_until = budget.started + budget.limit * 2 / 3;
+        for makoto in self.reaping.iter().filter_map(|r| r.makoto.as_ref()) {
+            makoto.hurry(reply_until, unload_until);
+        }
         while !self.reaping.is_empty() {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.done_rx.recv_timeout(left) {
@@ -239,7 +271,7 @@ impl SeatReaper {
         let cut: Vec<CutSeat> = self
             .reaping
             .drain(..)
-            .map(|(seat, ghost)| CutSeat { seat, ghost })
+            .map(|Reaping { seat, ghost, .. }| CutSeat { seat, ghost })
             .collect();
         for CutSeat { seat, ghost } in &cut {
             tracing::warn!(
@@ -253,12 +285,16 @@ impl SeatReaper {
     }
 
     fn settle(&mut self, done: ReapedSeat, finished: &mut Vec<ReapedSeat>) {
-        if let Some(at) = self.reaping.iter().position(|(seat, _)| *seat == done.seat) {
+        if let Some(at) = self.reaping.iter().position(|r| r.seat == done.seat) {
             self.reaping.remove(at);
             finished.push(done);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "seat_reaper_makoto_tests.rs"]
+mod makoto_tests;
 
 #[cfg(test)]
 #[path = "seat_reaper_tests.rs"]
