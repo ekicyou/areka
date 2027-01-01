@@ -1,16 +1,16 @@
 {
   "feature_name": "balloon-link-hover",
   "created_at": "2027-01-01T00:49:20Z",
-  "updated_at": "2027-01-01T00:49:20Z",
+  "updated_at": "2027-01-01T01:24:15Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
@@ -20,5 +20,3 @@
   },
   "ready_for_implementation": false
 }
-
-
