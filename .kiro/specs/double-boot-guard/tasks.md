@@ -322,12 +322,12 @@
   - _Dispatch: mechanical — 起動の引数を足すだけ_
   - _Requirements: 5.1, 10.1_
 
-- [ ] 7.2 (P) 利用者向けの説明を、新しい動きに合わせる
+- [x] 7.2 (P) 利用者向けの説明を、新しい動きに合わせる
   - `dist/README.txt` に、もう 1 度起こしたときの動き・答えないときの知らせ・置き場が違えば同時に立つこと・2 語の働きと同じ記憶を書き合うこと・`--ghost`・位置の引数・`--install`・`callghost`・`deletesource` の動いているときの動きを書く
   - 細かい決まりは、説明の移った先のマニュアル（`book/src/options.md` と `book/src/usage.md`）の同じ内容の章に書く。2 語を「何も変わらない」の一覧から外し、`readonly` の「起動を任せず」の文を直し、`callghost` を使わない条件の文に、動いているときは `--random` を数えないことを足す。動いている areka には任せ、SSP には任せないことを書く
   - `book/src/trouble.md` の「areka を起動できません」の表に、動いている areka が答えないときの行と直し方を足す
   - マニュアルの新しい動きには、`book/AUTHORING.md` の「版の印」のとおり、次に出す予定の版の印を付ける
-  - `initial_install.nar` は、見張りを取った areka だけが入れることを書く
+  - `initial_install.nar` は、自分で起動した areka だけが入れることを書く
   - `japanese-writing` のルールで書く。`dist/README.txt` とマニュアルに、新しい動きと食い違う文が残っていないことを、2 語・「任せ」・「何も変わ」の検索で確かめ、マニュアルの試験が通る
   - _Boundary: UserGuide_
   - _Depends: 6.2_
@@ -393,3 +393,4 @@
 - 5.7: 6.1 は `boot_handoff::desk::register(world)`（`ExitStarted` の受け手）と、系 `desk::run`（`install::desk::drain` の後）の両方を登録する。片方だけだと、終わり際の頼みが記録なしで消える。窓口の `send_held` は、先頭の席に SHIORI の実行部が無く、途中の操作も無いとき、warn `install_event_no_kanade` を残して依頼をやめる。そのため `ghost_swap::operation` を `pub` にした。World を借りている最中に `WM_ENDSESSION` が来ると、wintf が片付けを丸ごと飛ばす（前からの限り・この spec の外）。
 - 6.1: 完了の印は、本物の areka を 2 つ起こす確かめ（`target/t61-real.ps1`）が通ってから付ける（2027-01-02 は画面のロック中で走らせられなかった）。走らせる前に `cargo build --locked -p areka` で exe を作り直す。今ある試験のうち `main_zorder_wiring_tests.rs` だけ、期待する字面に `.inspect_err(|_| hold.let_go())` を足した（`boot_first_ghost` の呼び出しの直後に放す段が入ったため・見る中身は変えていない）。起動の並びの試験は変えていない。
 - 6.2: 完了の印は、6.1 と同じ本物の areka の確かめが通ってから付ける。設定の画面と MCP の書きの列（`write_queue.rs`）は門を持たないが、積んだ仕事は席の書き込みの札（`OutsideWriteTicket`）を持ち、席を降ろす段が待つので、門は要らない。ゴーストを写すスレッド `switch_copy` は門が無く、見張りを放した後も写しが続くことがある（記憶ではない・作業用のフォルダで組んでから名前を変えるので、次の areka に半端な写しは見えない）。
+- 7.2: `initial_install.nar` は、`standalone` などで自分で起動した 2 つ目も今までどおり入れる（要件 4.8 が縛るのは引き渡して終わる 2 つ目だけ）。マニュアルはそのとおりに書き、設計と 7.2 の文を直した。

@@ -824,7 +824,7 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | `dist/README.txt` 「■ 起動」 | 動いているときにもう 1 度起こすと、2 つ目は立たず、動いているゴーストが手前に出る。答えないときは知らせの画面が出る。記憶の置き場が違う areka（zip 版と winget 版など）は同時に立つ | 9.1, 9.5 |
 | 同「■ 起動オプション」と `book/src/options.md` の「受け取るだけで効かない・まだ扱わない」 | `bootunlock`・`standalone` を効く起動オプションに足し、`options.md` の「受け取るだけの語」から外す。2 つ立てると同じ記憶を書き合い、後に書いた方が残ること | 9.2 |
 | `dist/README.txt` と `options.md` の `--ghost`・位置の引数・`--install`・`callghost`・`deletesource` | 動いているときは、動いている areka が呼ぶ・入れる。`--random` と位置のバルーンは使われない | 9.3 |
-| `options.md`「起動の前に入れる」 | 動いている areka に任せること・SSP には任せないことを書く。`callghost` を使わない条件は今の文のままとし、動いているときは `--random` を数えないことを足す。`initial_install.nar` は、見張りを取った areka だけが入れる | 9.3 |
+| `options.md`「起動の前に入れる」 | 動いている areka に任せること・SSP には任せないことを書く。`callghost` を使わない条件は今の文のままとし、動いているときは `--random` を数えないことを足す。`initial_install.nar` は、自分で起動した areka だけが入れる（引き渡して終わる 2 つ目は触らない。`standalone` などで自分で起動した 2 つ目は、今までどおり入れる） | 9.3 |
 | `options.md`「何も書かずに起動する」 | 「動いている areka や SSP に起動を任せず、いつも自分で起動します」の文を、「ほかの areka が動いていても、確かめずに自分で起動する」に直す | 9.4 |
 | `book/src/usage.md`「起動する」 | もう 1 度起こしたときの動きと、置き場が違えば同時に立つこと | 9.1, 9.5, 9.8 |
 | `book/src/trouble.md`「「areka を起動できません」と出る」 | 表に、1 行目が「もう動いている areka が答えないので、起動をやめました。」の行と直し方を足す | 9.8 |
