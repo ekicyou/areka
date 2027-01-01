@@ -1,7 +1,7 @@
 {
   "feature_name": "balloon-link-hover",
   "created_at": "2027-01-01T00:49:20Z",
-  "updated_at": "2027-01-01T12:34:32Z",
+  "updated_at": "2027-01-01T13:19:58Z",
   "language": "ja",
   "phase": "completed",
   "approvals": {
@@ -16,6 +16,11 @@
     "tasks": {
       "generated": true,
       "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2027-01-01T13:19:58Z",
+      "full_test": { "passed_at": "2027-01-01T13:19:58Z", "commit": "45f99d81e93d7b7a9d4a0af865a33fcc907a3997" }
     }
   },
   "ready_for_implementation": true
