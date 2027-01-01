@@ -347,7 +347,7 @@ flowchart TB
 `finish_after_run` へ渡す閉包の中で、今の並びに 1 段を挟む。
 
 1. 降ろし中の席を待つ（`wait_reaping`）→ 残りの席を降ろす → 起動中の印の始末 → `closing.wait`（今のまま）
-2. `reaping_cut`（`wait_reaping` の直後、閉包へ入る前に読んでおく）が偽で、`closing.wait` も書き終えていれば `hold.let_go()`、どちらかが待ちきれなければ `hold.keep_until_exit()`。打ち切られた席は SHIORI を降ろした後に記憶を書くので、放すと次の areka の書き込みと重なる
+2. `reaping_cut`（`wait_reaping` の直後、閉包へ入る前に読んでおく）が偽で、`closing.wait` も書き終えていれば `hold.let_go()`、どちらかが待ちきれなければ `hold.keep_until_exit()`。OS のセッションの終了の後（World に `SessionEnded` が在る。これも閉包へ入る前に読む）も `keep_until_exit()` とする。その道は自分の待ちの答えを残さず、ここの `closing.wait` は門が無くていつも真と答えるため。打ち切られた席は SHIORI を降ろした後に記憶を書くので、放すと次の areka の書き込みと重なる
 3. `ReactorDesk::stop` → `tell_at_close`（告知の画面）→ 今のまま
 
 `let_go` は次の順で行う。

@@ -232,7 +232,7 @@
   - _Dispatch: mechanical — 写し方と期待する値が設計にある_
   - _Requirements: 3.1, 3.6, 3.8, 4.1, 4.2, 4.8, 10.2_
 
-- [ ] 5.2 見張りと MCP の取っ手をまとめ、決まった順に放す
+- [x] 5.2 見張りと MCP の取っ手をまとめ、決まった順に放す
   - MCP の待受を畳む → 受け口を止める → 見張りを放す、の順で放す。箱はその前に閉じ、残っていた頼みを warn で残す。2 回目からは何もせず、落ちるときも同じ順で放す
   - 記憶を書き終えられなかったときのために、見張りと受け口をプロセスの終わりまで残す道を作る
   - 見張りを持たない areka では、MCP だけを扱う
@@ -385,3 +385,4 @@
 - 4.3: 札の結果は 1 つだけ覚え、`ticket_state` が `Finished` を返すのは 1 回だけ。5.6 は `install::desk::drain` の後に見て、次の NAR を出す前に受け取る。NAR を消すのは書き込みの門を閉じた後なので、その間に areka が終わると、入った NAR が残ることがある（入っていない NAR は消さない）。`ArchiveEnd` の型の名前が要るなら `install` から出し直す。
 - 4.4: `raise_all`・`raise_seat` は、試験の作り物の HWND を「見えていない」と数えて 0 を返す。5.4・5.5 の試験は、見えるかを答えるクロージャを受ける `raise_where` を使うか、`raise_all_where` を `pub(crate)` に広げる。
 - 5.1: 頼みの番号は 5.3 が 1 回の起動で 1 つだけ作り、送り直しでも同じ番号を使う。位置のゴーストを絶対に直せないときの warn は `boot_request_path_not_absolute`（設計は名前を決めていない）。
+- 5.2: `ProcessHold::new(guard)` で作り、MCP は `keep_mcp` で預ける。6.1 は今の `_mcp` の位置（`app` より前の宣言）に置く。`keep_until_exit` も箱を閉じ切って残りを記録し、MCP を畳む。6.2 は、OS のセッションの終了の後（`SessionEnded` が在る）も `keep_until_exit` を選ぶ（設計に足した）。warn `boot_request_dropped` を書く所が 3 つになる 5.7 で、`areka` の側の 2 つ（`hold.rs`・`desk.rs`）を `boot_handoff` の小さな関数 1 つにまとめる。
