@@ -869,7 +869,8 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | `boot_request_ghost_served` | info（`NotServed` は warn） | 進め役 | `value`・`result`・`reason` | 3.7, 8.3 |
 | `boot_request_install_done` | info（`Lost` と、受付に断られたとき は warn） | 進め役 | NAR ごとの終わり方の語 | 8.3 |
 | `boot_request_callghost_skipped` | info | 進め役（`callghost` を使わなかった） | `id`・`reason`（`boot_target_given`・`no_ghost_installed`・`readonly`） | 4.5 |
-| `boot_request_dropped` | warn | `sync_door`・進め役・`let_go` | `reason`・頼みの中身・どこまで扱ったか | 6.8 |
+| `boot_request_dropped` | warn | `sync_door`・進め役・`let_go` | `reason`・頼みの中身・どこまで扱ったか（`progress` = `not_taken`・`waiting`・`installing`・`waiting_ghost`） | 6.8 |
+| `install_event_no_kanade` | warn | インストールの窓口 `send_held`（先頭の席に SHIORI の実行部が無く、切り替えや読み直しの途中でもないので、依頼をやめた） | 席・イベント | 4.7 |
 
 2 つ目が書くのは、`log_file::start` を通るログのファイルだけ（8.4）。`readonly` の起動の記録は、今と同じくファイルに残らない。
 

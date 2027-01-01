@@ -2,22 +2,26 @@
 
 use std::collections::VecDeque;
 use std::fmt::Debug;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use areka_ghost::same_folder_name;
+use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use areka_interface::swap_board::is_hidden;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_session::boot_guard::inbox::Inbox;
 use areka_session::boot_guard::wire::{BootAsk, GhostPoint, RequestId};
 use areka_session::boot_handoff::{
-    BootDoor, GhostServed, call_blocked, running_seat, serve_ghost_point,
+    BootDoor, GhostServed, call_blocked, running_seat, serve_ghost_point, sync_door,
 };
 use areka_session::ghost_session::ghost_seats::{front_seat, is_steady, seat_running};
 use areka_session::ghost_switch::BUSY_INSTALL;
 use bevy_ecs::prelude::*;
 use wintf::ecs::world::TickWaker;
 
+use super::{log_dropped, shut_inbox};
 use crate::install::startup::{
     BootTarget, CallGhost, CallGhostFacts, CallGhostSkip, end_word, judge_call_ghost,
 };
@@ -66,6 +70,17 @@ enum Stage {
     },
 }
 
+impl Stage {
+    /// 捨てた頼みの記録に使う語。
+    fn progress(&self) -> &'static str {
+        match self {
+            Stage::Fresh => "waiting",
+            Stage::Installing { .. } => "installing",
+            Stage::Ghost { .. } => "waiting_ghost",
+        }
+    }
+}
+
 /// 窓が見えた刻みに 1 回だけ手前へ出す待ち（`id` は待ちを作った頼み）。
 enum RaiseWait {
     /// どのゴーストの窓も見えていない。
@@ -85,11 +100,58 @@ struct Raise {
     seat: fn(&mut World, GhostSeatId) -> usize,
 }
 
-/// 届いた頼みを箱から取り出して扱う（毎刻みの系・箱が無ければ何もしない）。
-pub(crate) fn run(world: &mut World) {
-    let Some(BootDoor(inbox)) = world.get_resource::<BootDoor>() else {
+/// 終了の始まりの受け手を登録する。
+pub(crate) fn register(world: &mut World) {
+    let notices = subscribe(world);
+    world.insert_non_send(ExitNotices(notices));
+    world.resource_mut::<Schedules>().add_systems(
+        LayerNoticeDrain,
+        take_exit_notice.in_set(LayerNoticeOrder::Body),
+    );
+}
+
+/// 終了の始まりの知らせの受信端。
+struct ExitNotices(Receiver<LayerNotice>);
+
+fn take_exit_notice(world: &mut World) {
+    let notices: Vec<_> = world.non_send::<ExitNotices>().0.try_iter().collect();
+    for notice in notices {
+        if let LayerNotice::ExitStarted = notice {
+            discard_for_exit(world);
+        }
+    }
+}
+
+/// 終了が始まった: 席の様子を見ずに箱を閉じ切り、残りの頼みを全部記録して捨てる。
+fn discard_for_exit(world: &mut World) {
+    let Some(BootDoor(inbox)) = world.get_resource::<BootDoor>().cloned() else {
         return;
     };
+    shut_inbox(&inbox);
+    discard(world, &inbox);
+}
+
+/// 扱い終えていない頼みを記録して捨て、番号を箱に忘れさせる。窓が見えるのを待つ列も空にする。
+fn discard(world: &mut World, inbox: &Inbox) {
+    let Some(mut desk) = world.get_resource_mut::<HandoffDesk>() else {
+        return;
+    };
+    for Work { ask, stage } in desk.works.drain(..) {
+        log_dropped(&ask, stage.progress());
+        inbox.forget(ask.id);
+    }
+    desk.raises.clear();
+}
+
+/// 届いた頼みを箱から取り出して扱う（毎刻みの系・箱が無ければ何もしない）。終わりが始まっていれば、残りを捨てる。
+pub(crate) fn run(world: &mut World) {
+    sync_door(world);
+    let Some(BootDoor(inbox)) = world.get_resource::<BootDoor>().cloned() else {
+        return;
+    };
+    if inbox.is_closing() {
+        return discard(world, &inbox);
+    }
     let asks = inbox.take_all();
     let raise = Raise {
         all: raise_all,
@@ -448,3 +510,7 @@ mod tests;
 #[cfg(test)]
 #[path = "desk_install_tests.rs"]
 mod install_tests;
+
+#[cfg(test)]
+#[path = "desk_exit_tests.rs"]
+mod exit_tests;

@@ -4,6 +4,8 @@ use areka_mcp::McpServer;
 use areka_session::boot_guard::BootGuard;
 use areka_session::boot_handoff::BootDoor;
 
+use super::shut_inbox;
+
 /// 見張りと MCP の待受の取っ手。落とすと [`ProcessHold::let_go`] と同じ順で放す。
 pub(crate) struct ProcessHold {
     mcp: Option<McpServer>,
@@ -52,15 +54,7 @@ impl ProcessHold {
     /// 箱を閉じ切って残っていた頼みを記録し、MCP の待受を畳む。
     fn close_entrances(&mut self) {
         if let Some(guard) = &self.guard {
-            for ask in guard.inbox().shut() {
-                tracing::warn!(
-                    event = "boot_request_dropped",
-                    reason = "closing",
-                    ask = ?ask,
-                    progress = "not_taken",
-                    "[boot_handoff] areka が終わるので、受け取っていない頼みを捨てます"
-                );
-            }
+            shut_inbox(guard.inbox());
         }
         // 見張りより後に畳むと、次の areka の待受の番号が隣へずれる。
         self.mcp = None;

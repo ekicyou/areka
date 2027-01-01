@@ -282,7 +282,7 @@ pub(super) fn late_row(windows: usize, folder: &str) -> (String, String) {
 const MILLI: Duration = Duration::from_millis(1);
 
 /// 見張りを持つ側（受け口を開けてある）。
-fn guard(tmp: &TempPath) -> BootGuard {
+pub(super) fn guard(tmp: &TempPath) -> BootGuard {
     let words = GuardWords::default();
     let (verdict, guard) = boot_guard::enter(false, words, tmp.path(), &ask(0, None));
     assert_eq!(verdict, Verdict::Guarded);

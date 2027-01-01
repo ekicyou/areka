@@ -10,6 +10,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use areka_session::alert::{self, AlertScene, unanswered_reason};
 use areka_session::boot_config::default_app_profile_dir;
 use areka_session::boot_guard::enter::{GaveUpWhy, Verdict};
+use areka_session::boot_guard::inbox::Inbox;
 use areka_session::boot_guard::policy::GuardWords;
 use areka_session::boot_guard::wire::{BootAsk, RequestId};
 use areka_session::boot_guard::{self, BootGuard};
@@ -140,6 +141,24 @@ impl Leave {
                 Err(E_FAIL.into())
             }
         }
+    }
+}
+
+/// 終わりが始まったので捨てる頼みを記録する（`progress` は、どこまで扱ったか）。
+fn log_dropped(ask: &BootAsk, progress: &str) {
+    tracing::warn!(
+        event = "boot_request_dropped",
+        reason = "closing",
+        ask = ?ask,
+        progress,
+        "[boot_handoff] areka が終わるので、扱い終えていない頼みを捨てます"
+    );
+}
+
+/// 箱を閉じ切り、残っていた頼みを記録する（2 回目からは何もしない）。
+fn shut_inbox(inbox: &Inbox) {
+    for ask in inbox.shut() {
+        log_dropped(&ask, "not_taken");
     }
 }
 

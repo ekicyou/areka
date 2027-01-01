@@ -46,6 +46,7 @@ use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
 use areka_session::ghost_session::seat_current;
+use areka_session::ghost_swap::operation;
 use areka_session::ghost_switch::{BUSY_INSTALL, record_last_installed, switch_in_flight};
 use areka_session::seat_closing::is_app_closing;
 
@@ -678,8 +679,9 @@ fn ghost_facts(world: &World) -> Option<GhostFacts> {
     })
 }
 
-/// 手元のイベントの頼みを、条件がそろっていれば注文の席のゴーストへ GET で送る。その席が降りていれば
-/// 記録して捨てる（返信端が落ちるので、背景のスレッドは閉じた扱いで止まる）。
+/// 手元のイベントの頼みを、条件がそろっていれば注文の席のゴーストへ GET で送る。その席が降りているか、
+/// 切り替えなどの途中でないのに kanade が無ければ、記録して捨てる（返信端が落ちるので、背景のスレッドは
+/// 閉じた扱いで止まる）。
 fn send_held(world: &mut World) {
     let Some(seat) = world
         .get_non_send::<InstallDesk>()
@@ -703,6 +705,18 @@ fn send_held(world: &mut World) {
     }
     let switching = switch_in_flight(world, seat).is_some();
     let Some(kanade) = seat_kanade(world, seat).cloned() else {
+        if operation(world, seat).is_none() {
+            with_desk(world, |desk| {
+                let id = desk.held.take().map(|held| held.id);
+                tracing::warn!(
+                    event = "install_event_no_kanade",
+                    seat = %seat,
+                    ghost = desk.order_ghost,
+                    id,
+                    "[install] 注文の席のゴーストに SHIORI の実行部が無いので、イベントを捨てます"
+                );
+            });
+        }
         return;
     };
     let ready = with_desk(world, |desk| {

@@ -12,7 +12,13 @@ use wintf::ecs::world::WakingSender;
 
 use super::*;
 use crate::file_drop::{ON_FILE_DROP2, on_ghost_files_dropped};
+use areka_interface::reload_in_flight::ReloadInFlight;
+use areka_interface::switch_in_flight::SwitchInFlight;
+use areka_placement::seat::take_from_seat_map;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use areka_session::ghost_session::GhostSession;
+use areka_session::ghost_session::ghost_seats::store_session_for_test;
+use areka_session::reload::test_support::{plant_ghost_switch, plant_reload};
 
 struct Seat {
     id: GhostSeatId,
@@ -173,4 +179,61 @@ fn a_url_install_asked_by_b_becomes_an_order_on_b() {
         .map(|order| order.seat)
         .collect();
     assert_eq!(seats, vec![Some(b.id)], "取得した書庫の注文は B の席を持つ");
+}
+
+/// 注文の席に、実行部の無いゴーストが居る窓口。
+fn desk_with_a_ghost_without_shiori() -> (World, GhostSeatId, ReplyReceiver<RaiseOutcome>) {
+    let mut world = desk_world();
+    let (_orders, asks) = fake_worker_for_test(&mut world);
+    let a = seat(&mut world, "a");
+    store_session_for_test(
+        &mut world,
+        a.id,
+        GhostSession::for_test(None, "ghost/a".into()),
+    );
+    let answer = ask_raise(&asks);
+    (world, a.id, answer)
+}
+
+/// 送る相手が現れないイベントは捨てて返事を閉じる（背景のスレッドが待ち続けない）。
+#[test]
+fn an_event_for_a_ghost_without_shiori_is_dropped_with_one_warning() {
+    let (mut world, seat, answer) = desk_with_a_ghost_without_shiori();
+    let ((), events) = capture(|| drain(&mut world));
+    assert!(answer.try_recv().is_err(), "返事は閉じる");
+    assert!(world.non_send::<InstallDesk>().held.is_none());
+    let warned = events_named(&events, "install_event_no_kanade");
+    assert_eq!(warned.len(), 1, "{events:?}");
+    assert_eq!(warned[0].level, tracing::Level::WARN);
+    assert_eq!(warned[0].field("seat"), Some(seat.to_string().as_str()));
+    assert!(warned[0].field("id").unwrap().contains("OnInstallComplete"));
+}
+
+/// 切り替えか読み直しの途中は待ち、終わって実行部が在れば送る。
+#[test]
+fn an_event_waits_while_the_ghost_is_switching_or_reloading() {
+    type Plant = fn(&mut World);
+    type Lift = fn(&mut World, GhostSeatId);
+    let passing: [(Plant, Lift); 2] = [
+        (plant_ghost_switch, |world, seat| {
+            take_from_seat_map::<SwitchInFlight>(world, seat).expect("途中の印");
+        }),
+        (plant_reload, |world, seat| {
+            take_from_seat_map::<ReloadInFlight>(world, seat).expect("途中の印");
+        }),
+    ];
+    for (plant, lift) in passing {
+        let (mut world, seat, answer) = desk_with_a_ghost_without_shiori();
+        plant(&mut world);
+        drain(&mut world);
+        drain(&mut world);
+        assert!(matches!(answer.try_recv(), Ok(None)), "途中は待つ");
+
+        let (kanade, sent) = mpsc::channel();
+        let session = GhostSession::for_test(Some(kanade), "ghost/a".into());
+        store_session_for_test(&mut world, seat, session);
+        lift(&mut world, seat);
+        drain(&mut world);
+        assert_eq!(event_ids(&sent), ["OnInstallComplete"]);
+    }
 }
