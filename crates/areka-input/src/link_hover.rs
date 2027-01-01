@@ -3,7 +3,7 @@
 //! 止まりの決まりは [`plan_rest`] のもの。滞在はリンクの身元と、その場所の内容が消された回数で見分ける。
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use areka_emo_text::actor::ChoiceHitRow;
@@ -15,10 +15,11 @@ use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
 use bevy_ecs::prelude::*;
 use tracing::debug;
 use wintf::ecs::common::{CachedQuery, with_cached_query};
-use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::PointerState;
 use wintf::ecs::world::TickWaker;
+use wintf::ecs::{WindowDragging, WindowHidden, find_owner_window};
 
+use super::{press_arrived, tooltip_turn, window_origin};
 use crate::balloon::balloon_link_under;
 use crate::hover_region::{RestClock, RestPlan, RestSighting, plan_rest};
 use crate::link_press::{LinkAt, PressedLink};
@@ -32,6 +33,8 @@ struct LinkHovers(HashMap<Entity, Seen>);
 struct Seen {
     /// 前に見た窓の中の位置。
     client: (i64, i64),
+    /// `client` が変わった刻みと、ドラッグの間に写した画面の位置。
+    screen: (i64, i64),
     stay: Option<LinkStay>,
 }
 
@@ -49,6 +52,8 @@ pub(super) struct LinkSight {
     window: Entity,
     seat: GhostSeatId,
     client: (i64, i64),
+    /// この刻みにどれかのボタンの押しが届いた。
+    pressed: bool,
     link: Option<(LinkAt, u64)>,
 }
 
@@ -75,6 +80,7 @@ pub(super) fn look(world: &mut World) -> Vec<LinkSight> {
                 window,
                 seat,
                 client: (state.client_point.x.into(), state.client_point.y.into()),
+                pressed: press_arrived(state),
                 link: link.and_then(|link| {
                     let runtime = window_runtime_wiring(world, window)?.runtime();
                     let clears = runtime
@@ -89,17 +95,48 @@ pub(super) fn look(world: &mut World) -> Vec<LinkSight> {
         .collect()
 }
 
+/// カーソルが動いたかと、控えに残す画面の位置。`before` は前の刻みの控え。
+///
+/// 窓だけが動いたときも、遅れて届く `client` は変わる。このため画面の位置も比べる。
+fn track(
+    world: &World,
+    before: &HashMap<Entity, Seen>,
+    sight: &LinkSight,
+    drag_ended: &HashSet<Entity>,
+) -> (bool, (i64, i64)) {
+    let window = sight.window;
+    let origin = window_origin(world, window);
+    let screen = (origin.0 + sight.client.0, origin.1 + sight.client.1);
+    let Some(prev) = before.get(&window) else {
+        let mut others = before
+            .iter()
+            .filter(|(w, _)| world.get::<WindowHidden>(**w).is_none())
+            .peekable();
+        let moved = others.peek().is_some() && others.all(|(_, seen)| seen.screen != screen);
+        return (moved, screen);
+    };
+    let changed = prev.client != sight.client;
+    // ドラッグは `client` を変えずに窓とカーソルを一緒に動かす。ほかの理由で窓が動いた間は、
+    // `client` が古いままなので写さない。
+    let dragged = world.get::<WindowDragging>(window).is_some() || drag_ended.contains(&window);
+    let next = if changed || dragged {
+        screen
+    } else {
+        prev.screen
+    };
+    (changed && prev.screen != screen, next)
+}
+
 /// 滞在を 1 刻み進め、期限が来ていれば機会を始める。カーソルの居なくなった窓の控えは捨てる。
-pub(super) fn step(world: &mut World, sights: Vec<LinkSight>) {
+pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashSet<Entity>) {
     world.init_resource::<LinkHovers>();
     let mut before = std::mem::take(&mut world.resource_mut::<LinkHovers>().0);
     let mut seat_now: HashMap<GhostSeatId, u64> = HashMap::new();
     for sight in sights {
-        let prev = before.remove(&sight.window);
-        let moved = prev.as_ref().is_some_and(|p| p.client != sight.client);
+        let (moved, screen) = track(world, &before, &sight, drag_ended);
+        let prev = before.get_mut(&sight.window).and_then(|p| p.stay.take());
         let stay = sight.link.map(|(link, clears)| {
             let mut stay = prev
-                .and_then(|p| p.stay)
                 .filter(|s| s.link == link.key && s.clears == clears)
                 .unwrap_or_else(|| LinkStay {
                     link: link.key,
@@ -108,17 +145,22 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>) {
                     rest: RestClock::default(),
                 });
             stay.entered |= moved;
-            if stay.entered
-                && let Some(wiring) = in_seat_map_mut::<MouseWiring>(world, sight.seat)
-            {
+            let shut = world.get::<WindowHidden>(sight.window).is_some()
+                || tooltip_turn::leaving(world, sight.seat);
+            if !stay.entered {
+                stay.rest.spent |= sight.pressed;
+            } else if let Some(wiring) = in_seat_map_mut::<MouseWiring>(world, sight.seat) {
                 let now_ms = *seat_now
                     .entry(sight.seat)
                     .or_insert_with(|| (wiring.now_ms)());
                 let seen = RestSighting {
                     now_ms,
                     moved,
-                    held: false,
-                    closed: wiring.is_closed(),
+                    held: sight.pressed,
+                    // 前のリンクを押した指が上がる前に出たリンクの 1 回は、使い切らずに残す。
+                    closed: shut
+                        || wiring.is_closed()
+                        || (!stay.rest.spent && (wiring.buttons_held)()),
                 };
                 let (rest, plan) = plan_rest(stay.rest, true, seen, wiring.hover_ms);
                 stay.rest = rest;
@@ -137,6 +179,7 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>) {
         });
         let seen = Seen {
             client: sight.client,
+            screen,
             stay,
         };
         world

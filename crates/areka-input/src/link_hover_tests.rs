@@ -11,10 +11,13 @@ use std::time::Duration;
 use areka_emo_text::actor::{TextLayerRuntime, present_frame, spawn_emo_text};
 use areka_emo_text::place::PlaceKey;
 use areka_emo_text::sink::EmoTextSink;
+use areka_interface::seat_closing::{CloseScope, SeatClosing};
+use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_interface::tooltip::TooltipAvailability;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::hit_region::HitRegion;
-use areka_runtime::hold;
+use areka_runtime::hold::{self, HoldGuard};
 use areka_runtime::spine::{GpuPermit, pump_until_idle};
 use areka_runtime::user_break_cue::NoUserBreakSignal;
 use dola::cue::{ActorKey, CueCommand, CueSink as _};
@@ -23,10 +26,11 @@ use dola::{TimePoint, TimeSpan};
 use log_capture_kit::capture;
 use tracing::Level;
 use wintf::ecs::world::tick_waker::testing;
-use wintf::ecs::{Point, Window};
+use wintf::ecs::{Point, Window, WindowDragging, WindowHidden, WindowPos};
 use wintf::executor::JoinHandle;
 
 use super::super::char_watch;
+use super::super::tooltip_turn::state_tests::ghost_switch_in_flight;
 use super::*;
 use crate::RegionSource;
 use crate::balloon::hit_choice_row;
@@ -255,12 +259,64 @@ impl Scene {
         at
     }
 
-    fn point(&mut self, (x, y): (i32, i32)) {
+    fn point(&mut self, at: (i32, i32)) {
         let window = self.window();
+        self.point_in(window, at);
+    }
+
+    fn point_in(&mut self, window: Entity, (x, y): (i32, i32)) {
         self.world().entity_mut(window).insert(PointerState {
             client_point: Point { x, y },
             ..Default::default()
         });
+    }
+
+    fn leave(&mut self, window: Entity) {
+        self.world().entity_mut(window).remove::<PointerState>();
+    }
+
+    fn move_window(&mut self, window: Entity, (x, y): (i32, i32)) {
+        let pos = self.world().get::<WindowPos>(window).cloned();
+        let mut pos = pos.unwrap_or_default();
+        pos.position = Some(Point { x, y });
+        self.world().entity_mut(window).insert(pos);
+    }
+
+    /// リンクの無い、別の種類の窓を `at` に足す（バルーンの横ならキャラクターの窓、箱の横ならバルーン）。
+    fn beside(&mut self, at: (i32, i32)) -> Entity {
+        let on_balloon = matches!(self.shown, Windowed::Balloon { .. });
+        let marker = GhostWindowMarker {
+            seat: GhostSeatId::FIRST,
+        };
+        let world = self.world();
+        let other = world.spawn((marker, Window::default())).id();
+        if on_balloon {
+            world
+                .entity_mut(other)
+                .insert(CharWindowMarker { scope: 1 });
+        } else {
+            world
+                .entity_mut(other)
+                .insert(BalloonWindowMarker { scope: 1 });
+        }
+        self.move_window(other, at);
+        other
+    }
+
+    fn mouse(&mut self) -> &mut MouseWiring {
+        self.world().first_seat_map_mut::<MouseWiring>().unwrap()
+    }
+
+    /// 止まったままでは何も届かず、`on` から 1 px 動いて 400 ミリ秒で 1 回届く。
+    fn silent_until_nudged(&mut self, on: (i32, i32), ms: u64, what: &str) {
+        for later in [0, 400, 5_000] {
+            assert_eq!(self.at(ms + later), [], "{what}: {later}");
+        }
+        self.point((on.0 + 1, on.1));
+        for later in [6_000, 6_399] {
+            assert_eq!(self.at(ms + later), [], "{what}: {later}");
+        }
+        assert_eq!(self.at(ms + 6_400).len(), 1, "{what}: 動いた後");
     }
 
     /// 時計を `ms` に合わせて 1 刻み回し、届いたイベントの名前と Reference を返す。
@@ -564,6 +620,319 @@ fn each_opportunity_leaves_one_record() {
             ] {
                 assert_eq!(records[0].field_str(field), Some(value), "{field}");
             }
+        }
+    }
+}
+
+/// リンクのある窓の左上。
+const ORIGIN: (i32, i32) = (1000, 500);
+
+/// 画面の `cursor` が窓の中の (5, 5) になる左上から、左へ `back` ずらした所。
+fn origin_under(cursor: (i32, i32), back: i32) -> (i32, i32) {
+    (cursor.0 - 5 - back, cursor.1 - 5)
+}
+
+/// 窓を `ORIGIN` に置き、選択肢の真ん中の、窓の中と画面の位置を返す。
+fn placed(s: &mut Scene) -> ((i32, i32), (i32, i32)) {
+    let window = s.window();
+    s.move_window(window, ORIGIN);
+    let on = s.on(SpanKind::Choice);
+    (on, (ORIGIN.0 + on.0, ORIGIN.1 + on.1))
+}
+
+/// 放した刻みの最後の動きも、押さえたままの動きも、カーソルが動いたとは数えない。
+#[test]
+fn a_link_that_appears_after_dragging_a_window_waits_for_a_move() {
+    for place in PLACES {
+        for released in [true, false] {
+            let mut s = Scene::new(place, both_links());
+            let (on, cursor) = placed(&mut s);
+            let other = s.beside(origin_under(cursor, 40));
+            s.point_in(other, (5, 5));
+            assert_eq!(s.at(0), []);
+            s.world().entity_mut(other).insert(WindowDragging);
+            s.move_window(other, origin_under(cursor, 20));
+            assert_eq!(s.at(10), []);
+            s.move_window(other, origin_under(cursor, 0));
+            if released {
+                s.world().entity_mut(other).remove::<WindowDragging>();
+            }
+            assert_eq!(s.at(20), []);
+            s.leave(other);
+            s.point(on);
+            s.silent_until_nudged(on, 30, &format!("{place:?} 放した={released}"));
+        }
+    }
+}
+
+/// 前の窓の `PointerState` が 1 刻み遅れて外れても、ほかの所に別の控えが残っていても変わらない。
+#[test]
+fn a_window_that_appears_under_a_still_cursor_waits_for_a_move() {
+    for place in PLACES {
+        for late in [false, true] {
+            let mut s = Scene::new(place, both_links());
+            let (on, cursor) = placed(&mut s);
+            let under = s.beside(origin_under(cursor, 0));
+            let far = s.beside((0, 0));
+            s.point_in(under, (5, 5));
+            s.point_in(far, (5, 5));
+            assert_eq!(s.at(0), []);
+            if !late {
+                s.leave(under);
+            }
+            s.point(on);
+            assert_eq!(s.at(10), []);
+            s.leave(under);
+            s.silent_until_nudged(on, 20, &format!("{place:?} 遅れ={late}"));
+        }
+    }
+}
+
+#[test]
+fn coming_in_from_outside_every_window_waits_for_a_move() {
+    for place in PLACES {
+        let mut s = Scene::new(place, both_links());
+        let (on, _) = placed(&mut s);
+        s.point(on);
+        s.silent_until_nudged(on, 0, &format!("{place:?}"));
+    }
+}
+
+#[test]
+fn moving_in_from_another_window_counts_unless_that_window_is_hidden() {
+    for place in PLACES {
+        for hidden in [false, true] {
+            let what = format!("{place:?} 隠れ={hidden}");
+            let mut s = Scene::new(place, both_links());
+            let (on, cursor) = placed(&mut s);
+            let other = s.beside(origin_under(cursor, 40));
+            s.point_in(other, (5, 5));
+            assert_eq!(s.at(0), []);
+            s.leave(other);
+            s.point(on);
+            if hidden {
+                s.world().entity_mut(other).insert(WindowHidden);
+                s.silent_until_nudged(on, 10, &what);
+            } else {
+                assert_eq!(s.at(10), [], "{what}");
+                assert_eq!(s.at(409), [], "{what}");
+                assert_eq!(s.at(410).len(), 1, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_window_moving_under_a_still_cursor_is_not_a_move() {
+    for place in PLACES {
+        let mut s = Scene::new(place, both_links());
+        let (on, _) = placed(&mut s);
+        let window = s.window();
+        s.point(on);
+        assert_eq!(s.at(0), []);
+        s.move_window(window, (ORIGIN.0 - 30, ORIGIN.1));
+        assert_eq!(s.at(5), []);
+        s.move_window(window, ORIGIN);
+        s.silent_until_nudged(on, 10, &format!("{place:?}"));
+    }
+}
+
+/// 窓が動いてリンクがカーソルの下へ来たとき、窓の中の位置は後の刻みに届く。
+#[test]
+fn a_late_client_position_after_the_window_moved_is_not_a_move() {
+    for place in PLACES {
+        let mut s = Scene::new(place, both_links());
+        let (on, _) = placed(&mut s);
+        let (window, off) = (s.window(), s.off());
+        s.point(off);
+        assert_eq!(s.at(0), []);
+        s.move_window(window, (ORIGIN.0 + off.0 - on.0, ORIGIN.1 + off.1 - on.1));
+        assert_eq!(s.at(10), []);
+        s.point(on);
+        s.silent_until_nudged(on, 20, &format!("{place:?}"));
+    }
+}
+
+#[test]
+fn a_link_replaced_by_the_next_talk_waits_for_a_move() {
+    for place in PLACES {
+        for gone_first in [true, false] {
+            let what = format!("{place:?} 先に消える={gone_first}");
+            let mut s = Scene::new(place, both_links());
+            let on = s.on(SpanKind::Choice);
+            s.enter(on, 0);
+            assert_eq!(s.at(200), [], "{what}");
+            s.apply(vec![CueCommand::Clear]);
+            if gone_first {
+                assert_eq!(s.at(300), [], "{what}");
+                assert_eq!(s.at(400), [], "{what}");
+            }
+            s.apply(both_links());
+            assert_eq!(s.on(SpanKind::Choice), on, "前提: 同じ所: {what}");
+            s.silent_until_nudged(on, 500, &what);
+        }
+    }
+}
+
+/// 動いて入る前の押下（窓の外から入った刻みのまま押す）も、その滞在を使い切る。
+#[test]
+fn a_press_over_a_link_spends_the_stay_until_leaving() {
+    let buttons: [fn(&mut PointerState); 5] = [
+        |p| p.left_down = true,
+        |p| p.right_down = true,
+        |p| p.middle_down = true,
+        |p| p.xbutton1_down = true,
+        |p| p.xbutton2_down = true,
+    ];
+    for place in PLACES {
+        let mut s = Scene::new(place, both_links());
+        let (on, window) = (s.on(SpanKind::Choice), s.window());
+        let mut ms = 0;
+        for entered in [true, false] {
+            for (i, press) in buttons.iter().enumerate() {
+                let what = format!("{place:?} 動いて入った={entered} {i}");
+                if entered {
+                    s.enter(on, ms);
+                } else {
+                    s.leave(window);
+                    assert_eq!(s.at(ms), [], "{what}");
+                    s.point(on);
+                    assert_eq!(s.at(ms), [], "{what}");
+                }
+                press(&mut s.world().get_mut::<PointerState>(window).unwrap());
+                s.mouse().buttons_held = || true;
+                assert_eq!(s.at(ms + 100), [], "{what}");
+                s.point(on);
+                s.mouse().buttons_held = || false;
+                for later in [200, 600, 5_000] {
+                    assert_eq!(s.at(ms + later), [], "{what}: {later}");
+                }
+                s.point((on.0 + 1, on.1));
+                assert_eq!(s.at(ms + 6_000), [], "{what}");
+                assert_eq!(s.at(ms + 7_000), [], "{what}: 動いても");
+                ms += 10_000;
+            }
+        }
+        assert_eq!(s.rest(on, ms).len(), 1, "{place:?}: 出て入り直した");
+    }
+}
+
+#[test]
+fn a_button_held_since_the_previous_link_pauses_the_next_one_until_released() {
+    for place in PLACES {
+        for moved_while_held in [false, true] {
+            let what = format!("{place:?} 押したまま動いた={moved_while_held}");
+            let mut s = Scene::new(place, both_links());
+            let (on, window) = (s.on(SpanKind::Choice), s.window());
+            s.enter(on, 0);
+            s.world().get_mut::<PointerState>(window).unwrap().left_down = true;
+            s.mouse().buttons_held = || true;
+            assert_eq!(s.at(100), [], "{what}");
+            let next = std::iter::once(CueCommand::Clear).chain(both_links());
+            s.apply(next.collect());
+            s.point(on);
+            assert_eq!(s.at(200), [], "{what}");
+            if moved_while_held {
+                s.point((on.0 + 1, on.1));
+            }
+            assert_eq!(s.at(300), [], "{what}");
+            assert_eq!(s.at(5_000), [], "{what}");
+            s.mouse().buttons_held = || false;
+            if moved_while_held {
+                assert_eq!(s.at(6_000), [], "{what}");
+                assert_eq!(s.at(6_399), [], "{what}");
+                assert_eq!(s.at(6_400).len(), 1, "{what}: 放した時刻から");
+            } else {
+                s.silent_until_nudged(on, 6_000, &what);
+            }
+        }
+    }
+}
+
+/// 送れない場面 1 つ: 名前・始め方・終わり方（メニューは預かりを落として終わる）。
+type Shut = (
+    &'static str,
+    fn(&mut Scene) -> Option<HoldGuard>,
+    fn(&mut Scene),
+);
+
+const SHUTS: [Shut; 5] = [
+    ("メニュー", |_| Some(hold::engage()), |_| {}),
+    (
+        "閉じ中",
+        |s| {
+            s.mouse().muted = true;
+            None
+        },
+        |s| s.mouse().muted = false,
+    ),
+    (
+        "隠れ",
+        |s| {
+            let window = s.window();
+            s.world().entity_mut(window).insert(WindowHidden);
+            None
+        },
+        |s| {
+            let window = s.window();
+            s.world().entity_mut(window).remove::<WindowHidden>();
+        },
+    ),
+    (
+        "ゴーストの切り替え",
+        |s| {
+            s.world().put_first_seat_map(ghost_switch_in_flight());
+            None
+        },
+        |s| {
+            s.world().take_first_seat_map::<SwitchInFlight>();
+        },
+    ),
+    (
+        "終わり",
+        |s| {
+            s.world().get_resource_or_init::<SeatClosing>().accept(
+                GhostSeatId::FIRST,
+                CloseScope::One,
+                false,
+            );
+            None
+        },
+        |s| {
+            let mut closing = s.world().resource_mut::<SeatClosing>();
+            closing.release(GhostSeatId::FIRST);
+        },
+    ),
+];
+
+#[test]
+fn a_shut_scene_restarts_the_wait_from_its_end_and_keeps_a_spent_stay_spent() {
+    for place in PLACES {
+        let mut s = Scene::new(place, both_links());
+        let on = s.on(SpanKind::Choice);
+        let mut ms = 0;
+        for (name, begin, end) in SHUTS {
+            let what = format!("{place:?} {name}");
+            s.enter(on, ms);
+            assert_eq!(s.at(ms + 200), [], "{what}");
+            let menu = begin(&mut s);
+            for later in [300, 400, 5_000] {
+                assert_eq!(s.at(ms + later), [], "{what}: {later}");
+            }
+            drop(menu);
+            end(&mut s);
+            assert_eq!(s.at(ms + 6_000), [], "{what}");
+            assert_eq!(s.at(ms + 6_399), [], "{what}");
+            assert_eq!(s.at(ms + 6_400).len(), 1, "{what}");
+
+            let menu = begin(&mut s);
+            assert_eq!(s.at(ms + 7_000), [], "{what}");
+            drop(menu);
+            end(&mut s);
+            for later in [8_000, 9_000] {
+                assert_eq!(s.at(ms + later), [], "{what}: 使った後 {later}");
+            }
+            ms += 10_000;
         }
     }
 }

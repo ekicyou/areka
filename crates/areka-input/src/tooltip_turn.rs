@@ -142,7 +142,7 @@ fn progress(world: &World, id: TooltipId) -> TooltipProgress {
 }
 
 /// 席がシェルかゴーストの切り替え・終わりの途中か。
-fn leaving(world: &World, seat: GhostSeatId) -> bool {
+pub(super) fn leaving(world: &World, seat: GhostSeatId) -> bool {
     in_seat_map::<SkinSwitchInFlight>(world, seat).is_some_and(|f| f.kind == SkinKind::Shell)
         || in_seat_map::<SwitchInFlight>(world, seat).is_some()
         || seat_leaving(world, seat)

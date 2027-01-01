@@ -57,7 +57,7 @@
   - _Dispatch: standard — 新しい見張りを組み、普通のバルーンと箱の両方で確かめる_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.8, 2.1, 2.2, 2.3, 2.4, 2.8, 5.5_
 
-- [ ] 3.2 動かないカーソル・押下・送れない場面で、機会を正しく止める
+- [x] 3.2 動かないカーソル・押下・送れない場面で、機会を正しく止める
   - 窓の中の位置と画面の位置の両方で「動いた」を決め、動いて入ったことが分かるまで数え始めない。窓のドラッグの間と終わった刻みは、画面の位置を控え直す。隠れた窓の控えとは比べない
   - リンクの上の押下は、その滞在の機会を使い切る。前から押されたままのボタンでは使い切らず、放すまで時計を止める
   - メニュー・隠れ・終了と切り替えの間は時計を止め、終わった刻みから数え直す
@@ -149,3 +149,4 @@
 - 1: `sakura-time-critical` と `range-choice-tag` は、どちらも未着地。2.2 と 3.6 の条件つきの項は行わない。5.1 の「`sakura-time-critical` の brief へ 5 項を書き写す」は行う。
 - 1: brief の申し送り（`anchor-style-canon`）の論点は、設計のとおり「強調の控え（`choice_hover`）を使わず、当たりの行を自分で引く」で決まっている。`settle_after_selection` と `dispatch_selection` の引数が増えたが、この spec は触らない。
 - 3.1: tick の起こしを預けるファイルを足したら、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` へ 1 行足す。入力のクレートのテストでは見つからないので、後のタスクも `cargo test -p areka --bin areka -- --skip talk_alloc --skip alloc_talk` を最後に 1 回回す。確保のテストと全体テストは `/kiro-complete` に任せる。
+- 3.2: `link_hover_tests.rs` は 938 行ある。後のタスクのテストは別の兄弟のファイルへ置く。`step` の `drag_ended` は、`char_watch` が集めた `&HashSet<Entity>` をそのまま受け取る形にし、`design.md` も合わせた。

@@ -303,7 +303,7 @@ pub(super) struct LinkSight {
 }
 
 pub(super) fn look(world: &mut World) -> Vec<LinkSight>;
-pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &[Entity]);
+pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashSet<Entity>);
 ```
 
 - 鍵は窓なので、`WM_MOUSELEAVE` が 1 刻み遅れて 2 つの窓に `PointerState` が在っても、互いの控えを壊さない。

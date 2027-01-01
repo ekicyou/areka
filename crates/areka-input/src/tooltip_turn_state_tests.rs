@@ -204,23 +204,7 @@ impl Rig {
     }
 
     fn start_ghost_switch(&mut self) {
-        self.world.put_first_seat_map(SwitchInFlight {
-            target: SwitchTarget {
-                dir: PathBuf::from("ghost/B"),
-                folder: "B".into(),
-                name: "B".into(),
-                sakura_name: None,
-            },
-            prev: PrevGhost {
-                dir: PathBuf::from("ghost/A"),
-                name: None,
-                sakura_name: None,
-                shell_folder: String::new(),
-            },
-            stage: SwitchStage::SendOff,
-            boot_event: None,
-            copy: SwitchCopy::None,
-        });
+        self.world.put_first_seat_map(ghost_switch_in_flight());
     }
 
     fn start_skin_switch(&mut self, kind: SkinKind) {
@@ -240,6 +224,27 @@ impl Rig {
                 built: None,
             },
         });
+    }
+}
+
+/// 始まったばかりのゴーストの切り替え。
+pub(crate) fn ghost_switch_in_flight() -> SwitchInFlight {
+    SwitchInFlight {
+        target: SwitchTarget {
+            dir: PathBuf::from("ghost/B"),
+            folder: "B".into(),
+            name: "B".into(),
+            sakura_name: None,
+        },
+        prev: PrevGhost {
+            dir: PathBuf::from("ghost/A"),
+            name: None,
+            sakura_name: None,
+            shell_folder: String::new(),
+        },
+        stage: SwitchStage::SendOff,
+        boot_event: None,
+        copy: SwitchCopy::None,
     }
 }
 

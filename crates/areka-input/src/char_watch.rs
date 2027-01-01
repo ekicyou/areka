@@ -101,11 +101,16 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
         let mine = mine.into_iter().map(|(_, o)| o).collect();
         watch_seat(world, seat, mine, &news, &mut read_lines);
     }
-    link_hover::step(world, links);
+    link_hover::step(world, links, &news.drag_ended);
     tooltip_turn::drop_orphan(world);
     for (_, over) in overs {
         crate::seat_route::warn_unresolved_once::<MouseWiring>(world, over.window);
     }
+}
+
+/// この刻みにどれかのボタンの押しが届いたか。
+fn press_arrived(s: &PointerState) -> bool {
+    s.left_down || s.right_down || s.middle_down || s.xbutton1_down || s.xbutton2_down
 }
 
 /// PointerState の持ち主からキャラ窓を引く（持ち主は 1 窓に高々 1 つ）。席の印の無い窓は除く。
@@ -118,12 +123,7 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
             q.iter(world)
                 .map(|(e, s)| {
                     let client = (s.client_point.x as i64, s.client_point.y as i64);
-                    let pressed = s.left_down
-                        || s.right_down
-                        || s.middle_down
-                        || s.xbutton1_down
-                        || s.xbutton2_down;
-                    (e, client, s.wheel.vertical, pressed)
+                    (e, client, s.wheel.vertical, press_arrived(s))
                 })
                 .collect()
         });
