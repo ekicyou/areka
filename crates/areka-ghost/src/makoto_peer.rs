@@ -3,7 +3,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use areka_kanade::shiori::real::HELPER_EXIT_GRACE;
 use areka_shiori_client::helper_select::{HelperArch, HelperSet, ImageMachine, read_image_machine};
@@ -17,6 +17,11 @@ use areka_shiori_host_ipc::{IpcError, MsgTag};
 use crate::helper_launch::{HelperLaunch, LaunchError, launch_helper};
 use crate::makoto_link::{KillSlot, LOG_TARGET};
 use crate::shiori_wiring::helper_load_dir;
+
+/// 上限より前に往復が失敗したとき、補助のプロセスの終わりを待つ上限。
+///
+/// 終わりかけのプロセスへの送信は、窓が消えた時点で戻る。プロセスの終わりはその後になり、機械が忙しいほど遅れる。
+const EARLY_FAILURE_EXIT_GRACE: Duration = Duration::from_secs(5);
 
 /// DLL 1 本の相手。接続のスレッドの上だけで生きる（`Send` を要求しない）。
 pub trait MakotoPeer {
@@ -242,9 +247,13 @@ struct HelperPeer {
 
 impl MakotoPeer for HelperPeer {
     fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>, ExchangeFailure> {
+        let started = Instant::now();
         self.window
             .send_request(MsgTag::Request, request, self.request_timeout)
-            .map_err(|e| exchange_failure(self.helper.status_within(HELPER_EXIT_GRACE), &e))
+            .map_err(|e| {
+                let left = self.request_timeout.saturating_sub(started.elapsed());
+                exchange_failure(self.helper.status_within(exit_grace(left)), &e, left)
+            })
     }
 
     fn exited(&mut self) -> bool {
@@ -271,11 +280,28 @@ impl MakotoPeer for HelperPeer {
     }
 }
 
-/// 往復の失敗を分ける。終わったプロセスへの送信は上限と同じ形で失敗するので、先にプロセスの状態を見る。
-fn exchange_failure(status: HelperStatus, error: &SendError) -> ExchangeFailure {
+/// 往復が失敗してから、補助のプロセスの終わりを待つ長さ。`left` は、失敗した時点での上限までの残り。
+///
+/// 往復と合わせて、上限を [`HELPER_EXIT_GRACE`] より長くは超えない。
+fn exit_grace(left: Duration) -> Duration {
+    left.clamp(HELPER_EXIT_GRACE, EARLY_FAILURE_EXIT_GRACE)
+}
+
+/// 往復の失敗を分ける。`left` は [`exit_grace`] と同じ値。
+///
+/// 終わったプロセスへの送信は上限と同じ形で失敗するので、先にプロセスの状態を見る。
+fn exchange_failure(status: HelperStatus, error: &SendError, left: Duration) -> ExchangeFailure {
     match (status, error) {
         (HelperStatus::Exited(_), _) => ExchangeFailure::Exited,
-        (HelperStatus::Running, SendError::Ipc(IpcError::Timeout)) => ExchangeFailure::TimedOut,
+        (HelperStatus::Running, SendError::Ipc(IpcError::Timeout)) => {
+            if left <= HELPER_EXIT_GRACE {
+                ExchangeFailure::TimedOut
+            } else {
+                ExchangeFailure::Broken(
+                    "the exchange ended before the limit without a reply".into(),
+                )
+            }
+        }
         (HelperStatus::Running, error) => ExchangeFailure::Broken(error.to_string()),
     }
 }

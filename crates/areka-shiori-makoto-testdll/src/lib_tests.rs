@@ -172,7 +172,7 @@ fn the_settings_file_decides_whether_load_succeeds() {
 }
 
 #[test]
-fn unload_mark_writes_the_received_path_into_the_received_folder() {
+fn a_mark_writes_the_received_path_into_the_received_folder() {
     let dir = work_dir("mark");
     let received = dir.to_str().unwrap().as_bytes().to_vec();
     let file = dir.join("makoto.testcfg");
@@ -180,6 +180,10 @@ fn unload_mark_writes_the_received_path_into_the_received_folder() {
 
     let loaded = Loaded::open(&file, received.clone()).unwrap();
     assert!(!dir.join("down.txt").exists());
-    loaded.write_unload_mark().unwrap();
+    loaded.write_mark(None).unwrap();
+    assert!(!dir.join("down.txt").exists());
+    loaded
+        .write_mark(loaded.settings.unload_mark.as_deref())
+        .unwrap();
     assert_eq!(std::fs::read(dir.join("down.txt")).unwrap(), received);
 }

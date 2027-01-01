@@ -258,7 +258,7 @@
   - _Dispatch: standard — 場面は設計にあるが、本物のプロセスを使うテストの土台が要る_
   - _Requirements: 3.2, 4.1, 4.3, 5.1, 5.5, 7.1, 9.4_
 
-- [ ] 7.2 本物の補助のプロセスで、失敗と片付けを確かめる
+- [x] 7.2 本物の補助のプロセスで、失敗と片付けを確かめる
   - 応答しない DLL・応答の途中で終わる DLL・応答待ちの最中の期限つきの終了・読み込めない 4 種類の DLL を確かめる
   - 応答待ちの最中の終了では、切ってから kanade が戻るまでの時間も測り、`measurements.md` に足す
   - 完了の状態: 設計の「通しのテスト」の 3〜6 が、`reason` と段の語と `error` の件数まで含めて緑になり、同じ鎖の正しい DLL は働く
@@ -297,7 +297,7 @@
 - 2.3: 捨てる旗が立つと `Tick` も届かないので、別れの台詞を待つ期限は進まない。5.2 では、片付けに入った後に必ず `ForceQuit` を送る。
 - 3.1: 結果と片付けの期限は `LinkBoard` の鍵と条件変数の下に置く。結果を DLL ごとの記録の中に置くと、`Gone` で記録ごと消えて失われるので、別に持つ。終わらせる手が持つのは `HelperTerminator` だけにする。偽の相手は、`release()` の後、次の仕事を渡す前に `hang_at()` を呼ぶ。
 - 3.2: 降ろしが済んでから相手を落とすまでの短い間に期限が来ると、`makoto_unloaded` の後に `makoto_unload_cut` の `warn` が出うる（害は余分な 1 行だけ）。4.1 の接続は、`V4`・`V3Compat` を断るときも `HelperHandle` を持ったまま落とす（落ちるときにプロセスが終わる）。
-- 3.3: 往復の番号 `seq` は DLL ごとでなく `LinkBoard` ごとに重ならない値にする。スレッドが panic すると結果が無いまま `Gone` になるので、待つ側は元の台詞を使う。`exited` と `timeout` の見分け（プロセスの終わりを 100 ミリ秒まで確かめる）は 4.1 の相手の側で行い、`Broken` の文には台詞の中身を入れない。
+- 3.3: 往復の番号 `seq` は DLL ごとでなく `LinkBoard` ごとに重ならない値にする。スレッドが panic すると結果が無いまま `Gone` になるので、待つ側は元の台詞を使う。`exited` と `timeout` の見分けは 4.1 の相手の側で行い、`Broken` の文には台詞の中身を入れない。
 - 3.4: 仕事の送り端を持つ `sides` と、状態を持つ `LinkBoard` は別の鍵で、順は `sides` が先。3.6 の `swap` は、`sides` の鍵を持ったまま `LinkBoard` の片付けの旗を確かめ、起こして入れる。`start_unload` も `sides` の鍵を取る。外した DLL は送り端を落とすことで降ろし、`Unload` は送らない（翻訳の最中の台詞が前の鎖のまま終わるため）。
 - 3.5: `RetiredLinks::wait` は期限が来たら待つのをやめるだけで、DLL を終わらせない（設計に書かれていないので、終わらせるのは片付けの `wait_unloaded` だけにした）。`Condvar` の `wait_timeout_while` は、毒された鍵では最初の通知で戻るので使わない。
 - 3.6: 呼ぶ順は `begin_teardown` → kanade を待つ → `start_unload` → `wait_unloaded`。`start_unload` を飛ばすと、動いている DLL も `unload` を送らずに終わらせる。`hurry` だけが来ても片付けに入ったと扱う。上限は `MakotoHost::limits()` で読む。`LinkJob::Unload` は無くし、降ろしの頼みは送り端を落とすことだけにした（設計も直した）。
@@ -308,3 +308,4 @@
 - 5.3: 降ろしの期限を鎖ごとに取り直す誤りは、実時間の上限を確かめないと捕まらないので、テストにせず読んで確かめた。
 - 6.2: 6.1 と 6.2 は結線していない。2027-01-02 の `main`（`c821e22f8`）に在るのは `config-parse-diagnostics` と `ghost-fmo` の文書だけで、コードは無い。後に着地する側が行う: `config-parse-diagnostics` は鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`read_makoto_decl` を登録した鍵の表で読む。`ghost-fmo` は `MakotoHost::running(side)` を足し、`modulestate` に `makoto-ghost:running`・`makoto-shell:running` を入れ、FMO の片付けを `SessionEndDone::done` より前に置く（設計の「ほかの spec との順」）。完了の前に `main` をもう一度確かめる。
 - 7.1: 範囲外の不具合: `emo2_greeting_e2e_test` の 2 本は決まったフォルダ `target/test-roots/areka_emo2_greeting_ghost_shared` を共有するので、`ghost` のテストの exe を同時に何本も走らせると赤になることがある（1 本なら緑。新しいテストを外しても同じ）。
+- 7.2: 落ちた補助のプロセスへの送信も `Ipc(Timeout)` で戻るので、誤りの種類では落ちたのか応えないのかを分けられない。上限より前の失敗なら 5 秒まで（上限は越えない）、上限に達していれば 100 ミリ秒だけプロセスの終わりを待って決める。SHIORI の側（`areka-kanade` の `real.rs`）は今も 100 ミリ秒で決めており、機械が混むと同じ取り違えが起きるかは確かめていない（範囲外）。4.1 の上限が無制限の不具合では、外すまでに 5 秒かかる。要件 4.8 の記憶の後始末は、通しのテストが道を通るだけで、漏れを見つけるテストは無い。

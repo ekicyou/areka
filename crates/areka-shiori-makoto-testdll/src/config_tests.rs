@@ -59,6 +59,13 @@ fn each_line_selects_its_own_setting() {
             },
         ),
         (
+            "request_mark=asked.txt",
+            Settings {
+                request_mark: Some("asked.txt".into()),
+                ..plain()
+            },
+        ),
+        (
             "unload_mark=ghost side.txt",
             Settings {
                 unload_mark: Some("ghost side.txt".into()),
@@ -101,6 +108,7 @@ fn a_mistyped_line_is_an_error() {
         "load=ok",
         "hang=load",
         "exit=unload",
+        r"request_mark=sub\a.txt",
         "unload_mark=",
         "unload_mark=..",
         r"unload_mark=sub\a.txt",

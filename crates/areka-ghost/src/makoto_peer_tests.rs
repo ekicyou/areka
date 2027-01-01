@@ -208,27 +208,74 @@ fn an_ended_helper_wins_over_the_kind_of_error() {
     let timeout = SendError::Ipc(IpcError::Timeout);
     let refused = SendError::Ipc(IpcError::SendFailed);
     let ended = HelperStatus::Exited(ExitKind::Abnormal(1));
-    for error in [&timeout, &refused] {
-        assert_eq!(exchange_failure(ended, error), ExchangeFailure::Exited);
+    for left in [Duration::ZERO, LIMIT, Duration::MAX] {
+        for error in [&timeout, &refused] {
+            assert_eq!(
+                exchange_failure(ended, error, left),
+                ExchangeFailure::Exited
+            );
+        }
+        assert_eq!(
+            exchange_failure(HelperStatus::Running, &refused, left),
+            ExchangeFailure::Broken(refused.to_string())
+        );
     }
-    assert_eq!(
-        exchange_failure(HelperStatus::Running, &timeout),
-        ExchangeFailure::TimedOut
-    );
-    assert_eq!(
-        exchange_failure(HelperStatus::Running, &refused),
-        ExchangeFailure::Broken(refused.to_string())
-    );
 }
 
-/// 終わらせなければ 60 秒ほど生きる、HELLO を送らないプロセス。
-fn long_lived() -> HelperHandle {
+#[test]
+fn a_running_helper_timed_out_only_when_the_limit_was_reached() {
+    let timeout = SendError::Ipc(IpcError::Timeout);
+    // 時計の刻みで少し早く戻っても、上限に達したと見る。
+    for left in [Duration::ZERO, HELPER_EXIT_GRACE] {
+        assert_eq!(
+            exchange_failure(HelperStatus::Running, &timeout, left),
+            ExchangeFailure::TimedOut,
+            "{left:?}"
+        );
+    }
+    for left in [HELPER_EXIT_GRACE * 2, LIMIT, Duration::MAX] {
+        let failure = exchange_failure(HelperStatus::Running, &timeout, left);
+        assert!(
+            matches!(&failure, ExchangeFailure::Broken(why) if why.contains("before the limit")),
+            "{left:?}: {failure:?}"
+        );
+    }
+}
+
+#[test]
+fn an_early_failure_waits_longer_for_the_end_but_not_past_the_limit() {
+    let second = Duration::from_secs(1);
+    for (left, grace) in [
+        (Duration::ZERO, HELPER_EXIT_GRACE),
+        (HELPER_EXIT_GRACE / 2, HELPER_EXIT_GRACE),
+        (second, second),
+        (LIMIT, EARLY_FAILURE_EXIT_GRACE),
+        (Duration::MAX, EARLY_FAILURE_EXIT_GRACE),
+    ] {
+        assert_eq!(exit_grace(left), grace, "{left:?}");
+    }
+}
+
+/// 終わらせなければ `seconds` 秒ほど生きる、HELLO を送らないプロセス。
+fn lives_for(seconds: u32) -> HelperHandle {
     let mut command = Command::new("ping.exe");
     command
-        .args(["-n", "60", "127.0.0.1"])
+        .args(["-n", &(seconds + 1).to_string(), "127.0.0.1"])
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     spawn_command(command).expect("start ping")
+}
+
+fn long_lived() -> HelperHandle {
+    lives_for(60)
+}
+
+fn silent_peer(helper: HelperHandle, request_timeout: Duration) -> HelperPeer {
+    HelperPeer {
+        helper: HelperLifecycle::new(helper),
+        window: ParentMessageWindow::create().expect("create the window"),
+        request_timeout,
+    }
 }
 
 fn killed() -> HelperStatus {
@@ -239,11 +286,7 @@ fn killed() -> HelperStatus {
 fn a_silent_helper_is_broken_while_it_runs_and_exited_once_it_ended() {
     let helper = long_lived();
     let terminator = helper.terminator().expect("copy the handle");
-    let mut peer = HelperPeer {
-        helper: HelperLifecycle::new(helper),
-        window: ParentMessageWindow::create().expect("create the window"),
-        request_timeout: LIMIT,
-    };
+    let mut peer = silent_peer(helper, Duration::ZERO);
     let events = capture_events(|| {
         peer.on_idle();
         assert!(!peer.exited());
@@ -265,6 +308,13 @@ fn a_silent_helper_is_broken_while_it_runs_and_exited_once_it_ended() {
         events.iter().all(|e| e.level != Level::ERROR),
         "the link thread writes the one record: {events:?}"
     );
+}
+
+#[test]
+fn a_helper_that_ends_a_while_after_an_early_failure_is_exited() {
+    // HELLO が無いので、送信はすぐ失敗する。プロセスは、その 1 秒ほど後に終わる。
+    let mut peer = silent_peer(lives_for(1), LIMIT);
+    assert_eq!(peer.exchange(b"x"), Err(ExchangeFailure::Exited));
 }
 
 /// 接続の手の中でプロセスを起こし、期限切れで切る。`cut_first` なら、起こす前に切る。

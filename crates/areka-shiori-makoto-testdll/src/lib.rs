@@ -9,8 +9,12 @@
 //! - `load=fail`: `load` が偽を返す。
 //! - `hang=request`・`hang=unload`: 戻らない。
 //! - `exit=request`: `request` の途中でプロセスを終わらせる。
+//! - `request_mark=<ファイル名>`: `request` を受けたとき、`load` が受け取ったフォルダにその名前のファイルを書く。
+//!   `hang=request` か `exit=request` があれば、書いてから止まるか終わる。
 //! - `unload_mark=<ファイル名>`: `unload` で、`load` が受け取ったフォルダにその名前のファイルを書く。
-//!   中身は受け取ったパスのバイト列のまま。`hang=unload` があれば、書いてから止まる。
+//!   `hang=unload` があれば、書いてから止まる。
+//!
+//! 印のファイルの中身は、`load` が受け取ったパスのバイト列のまま。
 //!
 //! HGLOBAL の所有は SHIORI の DLL と同じで、入力はこの DLL が解放し、応答は呼び手が解放する。
 
@@ -72,8 +76,9 @@ impl Loaded {
         })
     }
 
-    fn write_unload_mark(&self) -> std::io::Result<()> {
-        match &self.settings.unload_mark {
+    /// `name` があれば、受け取ったフォルダに印のファイルを書く。
+    fn write_mark(&self, name: Option<&str>) -> std::io::Result<()> {
+        match name {
             Some(name) => std::fs::write(self.dir.join(name), &self.received),
             None => Ok(()),
         }
@@ -244,7 +249,7 @@ pub unsafe extern "C" fn load(hdir: HGLOBAL, len: usize) -> bool {
 pub unsafe extern "C" fn unload() -> bool {
     let loaded = LOADED.lock().unwrap().take();
     let Some(loaded) = loaded else { return true };
-    let marked = loaded.write_unload_mark();
+    let marked = loaded.write_mark(loaded.settings.unload_mark.as_deref());
     if let Err(e) = &marked {
         eprintln!("makoto testdll: unload_mark failed: {e}");
     }
@@ -269,7 +274,12 @@ pub unsafe extern "C" fn request(req: HGLOBAL, len: *mut usize) -> HGLOBAL {
         .lock()
         .unwrap()
         .as_ref()
-        .map(|loaded| loaded.settings.clone())
+        .map(|loaded| {
+            if let Err(e) = loaded.write_mark(loaded.settings.request_mark.as_deref()) {
+                eprintln!("makoto testdll: request_mark failed: {e}");
+            }
+            loaded.settings.clone()
+        })
         .unwrap_or_default();
     if settings.hang_request.is_some() {
         hang();

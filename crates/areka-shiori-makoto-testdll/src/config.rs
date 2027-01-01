@@ -15,6 +15,7 @@ pub struct Settings {
     pub hang_request: Option<()>,
     pub hang_unload: Option<()>,
     pub exit_request: Option<()>,
+    pub request_mark: Option<String>,
     pub unload_mark: Option<String>,
 }
 
@@ -48,12 +49,17 @@ impl Settings {
             ("hang", "request") => set(&mut self.hang_request, ()),
             ("hang", "unload") => set(&mut self.hang_unload, ()),
             ("exit", "request") => set(&mut self.exit_request, ()),
-            ("unload_mark", file) if Path::new(file).file_name() == Some(file.as_ref()) => {
-                set(&mut self.unload_mark, file.into())
+            ("request_mark", file) if is_file_name(file) => {
+                set(&mut self.request_mark, file.into())
             }
+            ("unload_mark", file) if is_file_name(file) => set(&mut self.unload_mark, file.into()),
             _ => None,
         }
     }
+}
+
+fn is_file_name(value: &str) -> bool {
+    Path::new(value).file_name() == Some(value.as_ref())
 }
 
 fn set<T>(slot: &mut Option<T>, value: T) -> Option<()> {
