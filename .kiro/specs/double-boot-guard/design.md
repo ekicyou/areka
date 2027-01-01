@@ -124,27 +124,31 @@ graph TB
 ```
 crates/areka-session/src/
 ├── boot_guard/
-│   ├── mod.rs            # 公開の型と BootGuard（持つ・受け口を開ける・放す）（200 行）
-│   ├── name.rs           # パスを揃える・FNV-1a・2 つの名前（120）
-│   ├── policy.rs         # GuardWords・見張りの扱い方・待つ上限（180）
-│   ├── wire.rs           # BootAsk・頭と本文の読み書き（300）
-│   ├── inbox.rs          # 受け口のスレッドと UI が共有する箱（150）
-│   ├── door.rs           # 1 接続の扱いと、受け口のスレッドの回し（200）
-│   ├── enter.rs          # 起動の入口のくり返し（200）
-│   ├── win32.rs          # この部品の unsafe の全部（500）
-│   └── *_tests.rs        # name・policy・wire・inbox・door・enter・win32 の 7 本
-├── boot_handoff.rs       # World の側: 箱の資源・終わりの始まりの判定・ゴーストの指定を扱う（250）
-└── boot_handoff_tests.rs
-crates/areka-session/examples/guard_facts.rs   # 実機の測りの道具（150）
+│   ├── mod.rs            # 公開の型と BootGuard（持つ・受け口を開ける・放す）（255 行）
+│   ├── name.rs           # パスを揃える・FNV-1a・2 つの名前（38）
+│   ├── policy.rs         # GuardWords・見張りの扱い方・待つ上限（78）
+│   ├── wire.rs           # BootAsk・頭と本文の読み書き（235）
+│   ├── inbox.rs          # 受け口のスレッドと UI が共有する箱（187）
+│   ├── door.rs           # 1 接続の扱いと、受け口のスレッドの回し（279）
+│   ├── enter.rs          # 起動の入口のくり返し（203）
+│   ├── win32.rs          # この部品の unsafe の全部（675）
+│   ├── facts.rs          # 実機の測りの道具へ見せる 4 つの動き（文書に載せない）（238）
+│   └── *_tests.rs        # 上の 7 つと mod.rs（boot_guard_tests.rs）の 8 本
+├── boot_handoff.rs       # World の側: 箱の資源・終わりの始まりの判定・ゴーストの指定を扱う（202）
+├── boot_handoff_tests.rs / boot_handoff_ghost_tests.rs
+└── alert_boot_unanswered_tests.rs / ghost_switch_steady_tests.rs
+crates/areka-session/examples/guard_facts.rs   # 実機の測りの道具（52）
 crates/areka/src/
 ├── boot_handoff/
-│   ├── mod.rs            # 入口・World への据え付け・系の登録（150）
-│   ├── ask.rs            # 起動オプションから BootAsk を組む（120）
-│   ├── hold.rs           # ProcessHold（見張りと MCP の取っ手を、告知の前に放す）（100）
-│   ├── desk.rs           # 届いた順に扱う進め役（300）
-│   └── ask_tests.rs / hold_tests.rs / desk_tests.rs / desk_install_tests.rs
-├── seat_raise.rs         # 見えている窓を集めて 1 回で手前に出す（120）
+│   ├── mod.rs            # 入口・World への据え付け・系の登録（177）
+│   ├── ask.rs            # 起動オプションから BootAsk を組む（89）
+│   ├── hold.rs           # ProcessHold（見張りと MCP の取っ手を、告知の前に放す）（90）
+│   ├── desk.rs           # 届いた順に扱う進め役（532）
+│   └── ask_tests.rs / hold_tests.rs / desk_tests.rs / desk_install_tests.rs / desk_exit_tests.rs / boot_handoff_tests.rs
+├── seat_raise.rs         # 見えている窓を集めて 1 回で手前に出す（80）
 ├── seat_raise_tests.rs
+├── cli/parse_guard_tests.rs
+├── install/startup_handover_tests.rs / ticket_tests.rs
 └── body_rule_tests/boot_guard_body_tests.rs   # main.rs の並びと、告知の前に放す所の固定
 crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こす 1 本
 .kiro/specs/double-boot-guard/verification/{measure.md,real-machine.md}
@@ -767,7 +771,7 @@ pub(crate) struct HandoffDesk {
     next_ticket: u32,
 }
 struct Work { ask: BootAsk, stage: Stage }
-enum Stage { Fresh, Installing { ticket: u32 }, Ghost { call: Option<String>, until: Instant } }
+enum Stage { Fresh, Installing { ticket: u32 }, Ghost { call: Option<String>, until: Instant, running: Option<GhostSeatId> } }
 // `id` は頼みの番号（後から残す記録に使う）。
 enum RaiseWait { All { id: RequestId, until: Instant }, Folder { id: RequestId, folder: String, until: Instant } }
 ```
