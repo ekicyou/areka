@@ -364,7 +364,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 - `icons_tests.rs` では `start_menu_frame::register(&mut world, false)` を呼ぶ。資源を据えないので、何も読まない。
 
 ### 実機の確かめ（7.4）
-開発者が自分の端末から起動した areka で行い、`.kiro/specs/start-menu-entry/verification.md` に結果を書く。WinUI3 のメニューと、Windows App Runtime の無い PC か、それに当たる起動で出る Win32 のメニューの両方で行う。
+開発者が自分の端末から起動した areka で行い、`.kiro/specs/completed/start-menu-entry/verification.md` に結果を書く。WinUI3 のメニューと、Windows App Runtime の無い PC か、それに当たる起動で出る Win32 のメニューの両方で行う。
 
 1. 選ぶ → スタートメニューと検索に `areka` が areka のアイコンで出る。出るまでの時間も書く。
 2. スタートメニューから起動する → `areka.exe` を直に開いたときと同じゴーストが出る。
