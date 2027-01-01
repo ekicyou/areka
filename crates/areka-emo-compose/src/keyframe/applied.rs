@@ -201,14 +201,16 @@ impl KeyframeReading {
 
     /// 表・割り当てた結果・記録を 1 つにまとめる。`folded` が `None` でも、定義の記録は返る。
     ///
-    /// 記録は、書いたシェル、行の番号の順に並べる。
+    /// 記録は、書いたシェル、ファイル、行の番号の順に並べる。
     pub(crate) fn finish(self, folded: Option<Folded>) -> (ShellKeyframes, Vec<KeyframeIssue>) {
         let mut issues = self.issues;
         let mut surfaces = BTreeMap::new();
         if let Some(folded) = folded {
             surfaces = folded.surfaces;
-            let key =
-                |issue: &KeyframeIssue| (issue.shell, issue.row.line, discriminant(&issue.fault));
+            let key = |issue: &KeyframeIssue| {
+                let row = &issue.row;
+                (issue.shell, row.file, row.line, discriminant(&issue.fault))
+            };
             let read: HashMap<_, _> = issues
                 .iter()
                 .enumerate()
@@ -221,7 +223,7 @@ impl KeyframeReading {
                 }
             }
         }
-        issues.sort_by_key(|issue| (issue.shell, issue.row.line));
+        issues.sort_by_key(|issue| (issue.shell, issue.row.file, issue.row.line));
         let tables = self.tables;
         (ShellKeyframes { tables, surfaces }, issues)
     }

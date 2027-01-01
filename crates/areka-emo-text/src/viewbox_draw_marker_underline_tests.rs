@@ -15,7 +15,7 @@ use super::underline::RowFaces;
 use crate::TextLayerError;
 use crate::actor::test_support::physical;
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
-use crate::color::ChoicePaint;
+use crate::color::{ChoicePaint, MarkerPen};
 use crate::draw::{LineLayoutStore, ResolvedFont};
 use crate::layout::VisibleWindow;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -26,7 +26,7 @@ use crate::underline::StrokeRect;
 use crate::viewbox::{GlyphPose, LineGlyphFade, LineOverhang, PosedGlyph};
 use crate::writing::WritingMode;
 
-const MODES: [WritingMode; 3] = [
+pub(super) const MODES: [WritingMode; 3] = [
     WritingMode::HorizontalTb,
     WritingMode::VerticalRl,
     WritingMode::VerticalLr,
@@ -74,7 +74,7 @@ fn stacked(got: &[u8], under: &[u8], over: &[u8], opacity: f32) -> bool {
 }
 
 /// 行の中の向きへも交わる向きへも動いた、不透明度 `opacity` の字。
-fn hopping(glyphs: Range<u32>, opacity: f32) -> Vec<PosedGlyph> {
+pub(super) fn hopping(glyphs: Range<u32>, opacity: f32) -> Vec<PosedGlyph> {
     let pose = GlyphPose {
         offset: (3.0, -4.0),
         tilt: 0.0,
@@ -92,18 +92,18 @@ fn hopping(glyphs: Range<u32>, opacity: f32) -> Vec<PosedGlyph> {
 /// 線だけの印。
 fn lined(pen: (u8, u8, u8)) -> ChoicePaint {
     ChoicePaint {
-        underline: Some(pen),
+        underline: Some(MarkerPen::Fixed(pen)),
         ..Default::default()
     }
 }
 
 /// 全角の行だけの台詞と、作者の下線だけを足した見た目 1 つ。
-struct Lines {
+pub(super) struct Lines {
     mode: WritingMode,
     image: (u32, u32),
     em: u32,
-    font: ResolvedFont,
-    styles: StyleTable,
+    pub(super) font: ResolvedFont,
+    pub(super) styles: StyleTable,
     authored: StyleId,
     canvas: ContentCanvas,
     window: VisibleWindow,
@@ -111,7 +111,7 @@ struct Lines {
 
 impl Lines {
     /// `size` は（行の中の向き, 行送りの向き）の面の寸。
-    fn new(mode: WritingMode, size: (u32, u32), em: u32, rows: &[&str]) -> Lines {
+    pub(super) fn new(mode: WritingMode, size: (u32, u32), em: u32, rows: &[&str]) -> Lines {
         let image = match mode {
             WritingMode::HorizontalTb => size,
             _ => (size.1, size.0),
@@ -146,7 +146,7 @@ impl Lines {
     }
 
     /// 行 `row` の字の番号 `authored` に作者の下線を引き、`choices` の字を選択肢にした台詞（どの行も選択肢の行）。
-    fn with(
+    pub(super) fn with(
         &self,
         row: usize,
         authored: Range<usize>,
@@ -198,12 +198,12 @@ impl Lines {
     }
 
     /// 新しい区画と実行部へ 1 フレームだけ描いた画素。
-    fn fresh(&self, rig: &mut Rig, canvas: &ContentCanvas, k: f32) -> Vec<u8> {
+    pub(super) fn fresh(&self, rig: &mut Rig, canvas: &ContentCanvas, k: f32) -> Vec<u8> {
         self.midway(rig, canvas, k, (Vec::new(), Vec::new()))
     }
 
     /// 先頭の行が途中の字（薄れている字, 動いている字）を持つ [`Self::fresh`]。
-    fn midway(
+    pub(super) fn midway(
         &self,
         rig: &mut Rig,
         canvas: &ContentCanvas,
@@ -589,7 +589,7 @@ fn a_marker_follows_the_opacity_of_its_glyphs_and_its_underline_their_motion() {
             );
 
             let paint = ChoicePaint {
-                underline: Some(RED),
+                underline: Some(MarkerPen::Fixed(RED)),
                 ..BOXED
             };
             let hidden = lines.with(0, 0..0, &[(0..3, paint)]);
@@ -612,7 +612,7 @@ fn a_marker_follows_the_opacity_of_its_glyphs_and_its_underline_their_motion() {
 fn a_box_has_the_opacity_of_its_most_opaque_glyph_and_never_moves() {
     let mut rig = Rig::new();
     let paint = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..BOXED
     };
     let still = |glyphs: &[(usize, f32)]| (glyphs.to_vec(), Vec::new());
@@ -679,7 +679,7 @@ fn a_box_has_the_opacity_of_its_most_opaque_glyph_and_never_moves() {
 fn a_fading_choice_looks_the_same_beside_a_glyph_of_another_opacity() {
     let mut rig = Rig::new();
     let paint = ChoicePaint {
-        underline: Some(RED),
+        underline: Some(MarkerPen::Fixed(RED)),
         ..BOXED
     };
     for mode in MODES {

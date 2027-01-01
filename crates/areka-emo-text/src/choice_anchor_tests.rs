@@ -4,6 +4,7 @@
 //! 読まないので、種類がアンカーでも選択肢と同じに働く。ここではそれを、合図（`AnchorBegin`／
 //! `Text`／`Choice`／`AnchorEnd`）から組んだ範囲の列と、決まった字幅の配置（`FixedMetrics`）で
 //! 固定する。範囲の記録そのもの（位置・文字・通し番号）の檻は `state_anchor_tests.rs`。
+//! 同じ配置で、状態ごとの描く結果（[`choice_paints`]）が行のどの区間に載るかも固定する。
 //!
 //! 共通の配置: 横書き・字の丈 10（全角 1 字の送り幅も 10）・描画範囲は原点 (0,0)・幅 40
 //! （全角 4 字で折り返す）。行送りは 12（丈 10＋行間 2）。当たりの帯は行ごとに丈 12・寄せ 1
@@ -12,9 +13,12 @@
 
 use super::test_support::region_in;
 use super::*;
+use crate::color::MarkerPen;
 use crate::layout::{FixedMetrics, LayoutEngine, WrapPlan};
-use crate::state::test_support::{applied, choice, close, open, spans};
+use crate::look::TextLook;
+use crate::state::test_support::{applied, choice, close, font, open, spans};
 use crate::state::{SpanKind, TextLayerState};
+use areka_parsers::balloon::parse_str;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 use dola::{TimePoint, TimeSpan};
@@ -357,5 +361,248 @@ fn highlight_bands_and_hit_rows_share_one_band_in_every_writing_mode() {
                 seg.line_index
             );
         }
+    }
+}
+
+/// 3 つの状態の形と文字の色が違う定義（普通の文字は黒・選択肢は選択中だけが矩形）。
+const DEFINITION: &str = "cursor.style,square
+cursor.brush.color.r,1\ncursor.brush.color.g,1\ncursor.brush.color.b,1
+cursor.font.color.r,2\ncursor.font.color.g,2\ncursor.font.color.b,2
+anchor.style,underline
+anchor.pen.color.r,10\nanchor.pen.color.g,10\nanchor.pen.color.b,10
+anchor.font.color.r,11\nanchor.font.color.g,11\nanchor.font.color.b,11
+anchor.notselect.style,underline
+anchor.notselect.pen.color.r,20\nanchor.notselect.pen.color.g,20\nanchor.notselect.pen.color.b,20
+anchor.notselect.font.color.r,21\nanchor.notselect.font.color.g,21\nanchor.notselect.font.color.b,21
+anchor.visited.style,underline
+anchor.visited.pen.color.r,30\nanchor.visited.pen.color.g,30\nanchor.visited.pen.color.b,30
+anchor.visited.font.color.r,31\nanchor.visited.font.color.g,31\nanchor.visited.font.color.b,31
+";
+
+/// [`DEFINITION`] のアンカーの描く結果（線が `pen`・文字がその次の明るさ）。
+const fn lined(pen: u8) -> ChoicePaint {
+    ChoicePaint {
+        fill: None,
+        frame: None,
+        underline: Some(MarkerPen::Fixed((pen, pen, pen))),
+        text: Some((pen + 1, pen + 1, pen + 1)),
+    }
+}
+const HOVERED: ChoicePaint = lined(10);
+const UNVISITED: ChoicePaint = lined(20);
+const VISITED: ChoicePaint = lined(30);
+/// 乗っていない選択肢。
+const IDLE_CHOICE: ChoicePaint = ChoicePaint {
+    fill: None,
+    frame: None,
+    underline: None,
+    text: None,
+};
+/// 乗った選択肢。
+const HOVERED_CHOICE: ChoicePaint = ChoicePaint {
+    fill: Some((1, 1, 1)),
+    frame: Some((2, 2, 2)),
+    underline: None,
+    text: Some((2, 2, 2)),
+};
+
+/// 時刻 `t` に出ている字を提示と同じ順で装飾した、行ごとの（通し番号, 行内の範囲, 描く結果）。
+fn painted(
+    state: &TextLayerState,
+    t: TimePoint,
+    definition: &str,
+    hover: Option<usize>,
+    visited: &VisitedAnchors,
+) -> Vec<Vec<(usize, (f32, f32), ChoicePaint)>> {
+    let mode = WritingMode::HorizontalTb;
+    let (lines, region) = arranged(state, t, mode);
+    let place = state
+        .actor_state(&ActorKey::from(ACTOR))
+        .expect("場所の状態");
+    let model = parse_str(definition, None);
+    let default = TextLook::ukadoc_default();
+    let style =
+        ResolvedChoiceStyle::resolve(model.cursor(), model.cursor_notselect(), default.color);
+    let paints = choice_paints(
+        place.choices(),
+        hover,
+        &style,
+        &AnchorStyle::resolve(model.anchor(), style.selected, default.color),
+        visited,
+        &GlyphStyles {
+            table: place.styles(),
+            ids: place.glyph_styles(),
+            default: &default,
+        },
+    );
+    let ranges = crate::actor::choice_ranges(&lines, place.choices(), mode, &region, &FixedMetrics);
+    decorate_canvas(
+        ContentCanvas::from_layout(&lines, &region, mode),
+        &ranges.segments,
+        &paints,
+        &region,
+        mode,
+        &ranges.bands,
+    )
+    .residents
+    .iter()
+    .map(|resident| match &resident.content {
+        ResidentContent::Choice(line) => line
+            .segments
+            .iter()
+            .map(|s| (s.ordinal, s.inline_range, s.paint))
+            .collect(),
+        _ => vec![],
+    })
+    .collect()
+}
+
+fn visited(anchors: &[(&str, &[&str])]) -> VisitedAnchors {
+    let mut all = VisitedAnchors::default();
+    for (id, references) in anchors {
+        let references: Vec<String> = references.iter().map(|r| r.to_string()).collect();
+        assert!(all.insert(id, &references));
+    }
+    all
+}
+
+/// 1 行に並ぶ 2 つのアンカーと選択肢は、それぞれの状態の印になる。乗っていれば選択中、ID と引数が
+/// 全部同じ飛び先を覚えていれば訪問済み、ほかは非選択中。選択肢は飛び先の覚えで変わらない。
+#[test]
+fn each_range_on_one_line_takes_its_own_state() {
+    let state = applied(&[
+        open(ACTOR, "x", &["1", "2"]),
+        text("あ"),
+        close(ACTOR),
+        open(ACTOR, "y", &[]),
+        text("い"),
+        close(ACTOR),
+        choice(ACTOR, "x", "う"),
+    ]);
+    let none = VisitedAnchors::default();
+    let other = visited(&[("x", &["2", "1"]), ("x", &["1"]), ("y", &["1"])]);
+    let x = visited(&[("x", &["1", "2"]), ("x", &[])]);
+    for (hover, visited, want) in [
+        (None, &none, [UNVISITED, UNVISITED, IDLE_CHOICE]),
+        (None, &other, [UNVISITED, UNVISITED, IDLE_CHOICE]),
+        (None, &x, [VISITED, UNVISITED, IDLE_CHOICE]),
+        (Some(0), &x, [HOVERED, UNVISITED, IDLE_CHOICE]),
+        (Some(1), &x, [VISITED, HOVERED, IDLE_CHOICE]),
+        (Some(2), &x, [VISITED, UNVISITED, HOVERED_CHOICE]),
+    ] {
+        assert_eq!(
+            painted(&state, TimePoint::ZERO, DEFINITION, hover, visited),
+            [vec![
+                (0, (0.0, 10.0), want[0]),
+                (1, (10.0, 20.0), want[1]),
+                (2, (20.0, 30.0), want[2]),
+            ]],
+            "{hover:?} {visited:?}"
+        );
+    }
+}
+
+/// 折り返したアンカーは行ごとに同じ印を持ち、包んだ選択肢の印はアンカーの印の後（上）に載る。
+#[test]
+fn a_wrapped_anchor_is_marked_on_each_row_under_the_choice_inside() {
+    let state = applied(&[
+        open(ACTOR, "x", &[]),
+        text("あ"),
+        choice(ACTOR, "yes", "はい"),
+        text("いうえ"),
+        close(ACTOR),
+    ]);
+    let x = visited(&[("x", &[])]);
+    for (hover, anchor, choice) in [
+        (None, VISITED, IDLE_CHOICE),
+        (Some(0), HOVERED, IDLE_CHOICE),
+        (Some(1), VISITED, HOVERED_CHOICE),
+    ] {
+        assert_eq!(
+            painted(&state, TimePoint::ZERO, DEFINITION, hover, &x),
+            [
+                vec![(0, (0.0, 40.0), anchor), (1, (10.0, 30.0), choice)],
+                vec![(0, (0.0, 20.0), anchor)],
+            ],
+            "{hover:?}"
+        );
+    }
+}
+
+/// 途中の字の間、印は出た字までにだけ載る。
+#[test]
+fn the_marker_covers_only_the_revealed_glyphs() {
+    let state = applied(&[
+        open(ACTOR, "x", &[]),
+        cue_at(ms(1000), ms(3000), CueCommand::Text("あいう".into())),
+    ]);
+    for shown in 0..=3u32 {
+        let rows = painted(
+            &state,
+            TimePoint::ZERO + ms(1000 * shown + 500),
+            DEFINITION,
+            None,
+            &VisitedAnchors::default(),
+        );
+        let rows: Vec<_> = rows.into_iter().flatten().collect();
+        let want = (shown > 0).then_some((0, (0.0, 10.0 * shown as f32), UNVISITED));
+        assert_eq!(rows, Vec::from_iter(want), "出た字 {shown}");
+    }
+}
+
+/// 塗りと同じ色の字が範囲の途中に 1 字でも在れば、アンカーの文字は塗りの補色になる。範囲の外の字は見ない。
+/// 書かれていない線の色は、範囲の先頭の字の色になる。
+#[test]
+fn the_original_colors_come_from_the_glyphs_of_the_range() {
+    let definition = "anchor.notselect.style,square+underline
+anchor.notselect.brush.color.r,255\nanchor.notselect.brush.color.g,0\nanchor.notselect.brush.color.b,0";
+    let blue = || font(ACTOR, &["color", "0", "0", "255"]);
+    let red = || font(ACTOR, &["color", "255", "0", "0"]);
+    for (inside, text_color) in [(true, Some((0, 255, 255))), (false, None)] {
+        let mut cues = vec![red(), text("あ"), open(ACTOR, "x", &[]), blue(), text("い")];
+        if inside {
+            cues.extend([red(), text("う"), blue()]);
+        }
+        cues.extend([text("え"), close(ACTOR), red(), text("お")]);
+        let rows = painted(
+            &applied(&cues),
+            TimePoint::ZERO,
+            definition,
+            None,
+            &VisitedAnchors::default(),
+        );
+        let paint = rows[0][0].2;
+        assert_eq!(paint.text, text_color, "範囲の中に赤い字: {inside}");
+        assert_eq!(paint.frame, Some((0, 0, 255)));
+        assert_eq!(paint.underline, Some(MarkerPen::Fixed((0, 0, 255))));
+    }
+}
+
+/// 台本の指定は、アンカーでは状態ごとの自分の側だけに効く。
+#[test]
+fn script_overrides_reach_only_their_own_state() {
+    let state = applied(&[
+        font(ACTOR, &["anchorfontcolor", "1", "0", "0"]),
+        font(ACTOR, &["anchornotselectfontcolor", "2", "0", "0"]),
+        font(ACTOR, &["anchorvisitedfontcolor", "3", "0", "0"]),
+        open(ACTOR, "x", &[]),
+        text("あ"),
+        close(ACTOR),
+    ]);
+    let (none, x) = (VisitedAnchors::default(), visited(&[("x", &[])]));
+    for (hover, visited, paint, red) in [
+        (Some(0), &x, HOVERED, 1),
+        (None, &none, UNVISITED, 2),
+        (None, &x, VISITED, 3),
+    ] {
+        let want = ChoicePaint {
+            text: Some((red, 0, 0)),
+            ..paint
+        };
+        assert_eq!(
+            painted(&state, TimePoint::ZERO, DEFINITION, hover, visited),
+            [vec![(0, (0.0, 10.0), want)]],
+            "{hover:?} {red}"
+        );
     }
 }

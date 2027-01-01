@@ -4,11 +4,18 @@ use areka_placement::seat::SeatMapForTest as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use areka_emo_text::actor::TextLayerRuntime;
+use areka_emo_text::actor::{
+    ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame,
+};
 use areka_emo_text::state::SpanKind;
+use areka_runtime::frame::balloon_runtime_test_support::compose_surfaces;
+use bevy_ecs::hierarchy::ChildOf;
+use bevy_ecs::world::World;
 use dola::TimePoint;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
-use dola::time::testing::ms;
+use dola::time::testing::{at_ms, ms};
+use wintf::ecs::pointer::{Phase, PointerState};
+use wintf::ecs::{Point, Visual, Window};
 
 use super::test_support::{
     bubble_move, capture_logs, empty_runtime, gpu_balloon_world, headless_runtime_wiring,
@@ -128,4 +135,144 @@ fn hover_on_a_row_after_a_wrapped_choice_highlights_its_ordinal() {
         Some(row.ordinal),
         "強調は行の index（{index}）でなく ordinal"
     );
+}
+
+/// 飛び先を覚えるのは、送れた左ボタンの押下だけ（ゴーストが選択を受け取る前に覚える）。
+#[test]
+fn only_a_sent_left_press_on_an_anchor_remembers_it() {
+    let rt = empty_runtime();
+    let references = vec!["a".to_owned(), "b".to_owned()];
+    for command in [
+        CueCommand::AnchorBegin {
+            id: "x".into(),
+            references: references.clone(),
+        },
+        CueCommand::Text("あい".into()),
+        CueCommand::AnchorEnd,
+    ] {
+        rt.borrow_mut().apply_cue(&TalkCue::scheduled(
+            TimePoint::ZERO,
+            ms(0),
+            ActorKey::from("0"),
+            command,
+            ms(0),
+        ));
+    }
+    let (_gpu, mut world, window) = gpu_balloon_world(&rt, 1.0, (120, 60), (0, 0));
+    let row = rt.borrow().choice_hit_rows(&ActorKey::from("0"))[0].clone();
+    assert_eq!(row.kind, SpanKind::Anchor, "前提: アンカーの当たり行");
+    let (x, y) = row_center(&row);
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
+    let rx = insert_wiring(&mut world);
+
+    for (right_down, middle_down) in [(true, false), (false, true)] {
+        let ev = Phase::Bubble(PointerState {
+            client_point: Point { x, y },
+            right_down,
+            middle_down,
+            ..Default::default()
+        });
+        // 右の押下はコピーのためにリンクを控えるので、受け取ったと答える。
+        assert_eq!(
+            on_balloon_pointer_pressed(&mut world, window, window, &ev),
+            right_down
+        );
+    }
+    assert!(rx.try_recv().is_err(), "右と中は選択を送らない");
+    assert!(!rt.borrow().anchor_visited("x", &references), "右と中");
+
+    drop(rx);
+    on_balloon_pointer_pressed(&mut world, window, window, &left_press(x, y));
+    assert!(
+        !rt.borrow().anchor_visited("x", &references),
+        "送れなかった押下"
+    );
+
+    let rx = insert_wiring(&mut world);
+    assert!(on_balloon_pointer_pressed(
+        &mut world,
+        window,
+        window,
+        &left_press(x, y)
+    ));
+    assert!(rt.borrow().anchor_visited("x", &references));
+    assert_eq!(rx.try_iter().count(), 1, "選択はまだ受け取られていなかった");
+}
+
+/// 1 か所でアンカーを左ボタンで押すと、次の提示で、同じ飛び先のアンカーがどのスコープでも訪問済みの塗りになる。
+/// 違う飛び先のアンカーは変わらない。
+#[test]
+fn a_left_press_repaints_the_same_destination_in_every_scope_on_the_next_present() {
+    const FILL_BGRA: [u8; 4] = [32, 31, 30, 255];
+    let model = areka_parsers::balloon::parse_str(
+        "anchor.visited.style,square
+anchor.visited.brush.color.r,30\nanchor.visited.brush.color.g,31\nanchor.visited.brush.color.b,32
+",
+        None,
+    );
+    let image = (120, 60);
+    let rt = empty_runtime();
+    let (_gpu, mut world, window) = gpu_balloon_world(&rt, 1.0, image, (0, 0));
+    world.entity_mut(window).insert(Window::default());
+    let scopes = ["0", "1"].map(ActorKey::from);
+    for actor in &scopes {
+        let slot = world.spawn((Visual::default(), ChildOf(window))).id();
+        rt.borrow_mut().register_actor(
+            actor.clone(),
+            TextSlotBinding::new(slot, window, 1.0, image, image),
+            ResolvedBalloonText::resolve(&model, image),
+        );
+        for id in ["x", "y"] {
+            for command in [
+                CueCommand::AnchorBegin {
+                    id: id.into(),
+                    references: vec!["1".into()],
+                },
+                CueCommand::Text("あい".into()),
+                CueCommand::AnchorEnd,
+            ] {
+                rt.borrow_mut().apply_cue(&TalkCue::scheduled(
+                    TimePoint::ZERO,
+                    ms(0),
+                    actor.clone(),
+                    command,
+                    ms(0),
+                ));
+            }
+        }
+    }
+    // スコープごとの、アンカー x と y の当たりの行の中の、訪問済みの塗りの画素の有無。
+    let filled = |world: &mut World| {
+        let mut rt = rt.borrow_mut();
+        present_frame(&mut rt, world, at_ms(10_000)).expect("提示");
+        compose_surfaces(world);
+        scopes.each_ref().map(|actor| {
+            let pixels = rt
+                .surface(actor)
+                .expect("供給面")
+                .read_back(world)
+                .expect("読み戻し");
+            let rows = rt.choice_hit_rows(actor);
+            assert_eq!(rows.len(), 2, "前提: アンカーが 1 行ずつ: {rows:?}");
+            [&rows[0], &rows[1]].map(|row| {
+                let r = row.rect;
+                pixels.as_chunks::<4>().0.iter().enumerate().any(|(i, px)| {
+                    let (x, y) = ((i as u32 % image.0) as f32, (i as u32 / image.0) as f32);
+                    *px == FILL_BGRA && r.left <= x && x < r.right && r.top <= y && y < r.bottom
+                })
+            })
+        })
+    };
+    assert_eq!(filled(&mut world), [[false; 2]; 2], "押す前");
+
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
+    let _rx = insert_wiring(&mut world);
+    let (x, y) = row_center(&rt.borrow().choice_hit_rows(&scopes[0])[0]);
+    assert!(on_balloon_pointer_pressed(
+        &mut world,
+        window,
+        window,
+        &left_press(x, y)
+    ));
+    assert_eq!(filled(&mut world), [[true, false]; 2], "押した後");
 }

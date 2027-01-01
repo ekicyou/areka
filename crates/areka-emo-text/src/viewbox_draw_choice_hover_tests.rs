@@ -1,5 +1,9 @@
+use std::ops::Range;
+use std::sync::Arc;
+
 use super::ViewboxExecutor;
-use super::decoration::{marker_ranges, without_marked};
+use super::decoration::{glyph_underlines, marker_ranges};
+use super::marker_underline_tests::{Lines, MODES, hopping};
 use super::render::frame_rects;
 use super::test_support::{
     FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, fresh_pixels,
@@ -8,9 +12,9 @@ use super::test_support::{
 use crate::bindings::DWRITE_TEXT_RANGE;
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::choice::test_support::filled;
-use crate::color::ChoicePaint;
+use crate::color::{ChoicePaint, MarkerPen};
 use crate::draw::ResolvedFont;
-use crate::look::StyleId;
+use crate::look::{StyleId, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextItem;
 use crate::writing::WritingMode;
@@ -620,64 +624,247 @@ fn marker_ranges_layer_later_choices_and_skip_empty_glyphs() {
                     paint: paint(color),
                 })
                 .collect();
-            let got = marker_ranges(&line(texts), &segments);
-            [got.text, got.underlines].map(|list| {
-                list.iter()
-                    .map(|(range, color)| (range.startPosition, range.length, *color))
-                    .collect::<Vec<_>>()
-            })
+            marker_ranges(&line(texts), &segments)
         };
+        fn triples<T: Copy>(list: &[(DWRITE_TEXT_RANGE, T)]) -> Vec<(u32, u32, T)> {
+            list.iter()
+                .map(|(range, value)| (range.startPosition, range.length, *value))
+                .collect()
+        }
         let text = ranges_of(|text| ChoicePaint {
             text,
             ..Default::default()
         });
-        assert_eq!(text, [want.to_vec(), Vec::new()], "文字の色: {what}");
-        let underline = ranges_of(|underline| ChoicePaint {
-            underline,
+        assert_eq!(triples(&text.text), want, "文字の色: {what}");
+        assert!(text.underlines.is_empty(), "文字の色: {what}");
+        // 赤を字の色の下線、青を決まった色の下線にする。
+        fn pen(color: (u8, u8, u8)) -> MarkerPen {
+            match color {
+                RED => MarkerPen::Glyph,
+                color => MarkerPen::Fixed(color),
+            }
+        }
+        let underline = ranges_of(|color| ChoicePaint {
+            underline: color.map(pen),
             ..Default::default()
         });
-        assert_eq!(underline, [Vec::new(), want.to_vec()], "下線: {what}");
+        let want: Vec<_> = want.iter().map(|&(at, len, c)| (at, len, pen(c))).collect();
+        assert_eq!(triples(&underline.underlines), want, "下線: {what}");
+        assert!(underline.text.is_empty(), "下線: {what}");
     }
 }
 
-/// 作者の下線の区間から、印の下線と重なる所だけが除かれる。
+/// 字の色の下線の区間は、作者の下線から決まった色の印と重なる所を除き、字の色の印の区間を足したもの。
 #[test]
-fn the_authored_ranges_lose_only_what_a_marker_covers() {
+fn glyph_underlines_lose_fixed_marks_and_gain_glyph_colored_ones() {
+    const FIXED: MarkerPen = MarkerPen::Fixed((0, 0, 0));
+    const GLYPH: MarkerPen = MarkerPen::Glyph;
     let range = |(start_position, length)| DWRITE_TEXT_RANGE {
         startPosition: start_position,
         length,
     };
     type Ranges<'a> = &'a [(u32, u32)];
-    let table: [(&str, Ranges, Ranges, Ranges); 8] = [
+    type Marks<'a> = &'a [((u32, u32), MarkerPen)];
+    let table: [(&str, Ranges, Marks, Ranges); 13] = [
         ("印なし", &[(0, 3), (5, 2)], &[], &[(0, 3), (5, 2)]),
-        ("作者の下線なし", &[], &[(0, 3)], &[]),
-        ("同じ区間", &[(2, 3)], &[(2, 3)], &[]),
-        ("中を抜く", &[(0, 6)], &[(2, 2)], &[(0, 2), (4, 2)]),
-        ("端にかかる", &[(2, 4)], &[(0, 3), (5, 4)], &[(3, 2)]),
+        ("作者の下線なし", &[], &[((0, 3), FIXED)], &[]),
+        ("同じ区間", &[(2, 3)], &[((2, 3), FIXED)], &[]),
+        ("中を抜く", &[(0, 6)], &[((2, 2), FIXED)], &[(0, 2), (4, 2)]),
+        (
+            "端にかかる",
+            &[(2, 4)],
+            &[((0, 3), FIXED), ((5, 4), FIXED)],
+            &[(3, 2)],
+        ),
         (
             "接するだけ・離れている",
             &[(4, 2)],
-            &[(0, 1), (2, 2), (6, 1), (9, 1)],
+            &[
+                ((0, 1), FIXED),
+                ((2, 2), FIXED),
+                ((6, 1), FIXED),
+                ((9, 1), FIXED),
+            ],
             &[(4, 2)],
         ),
         (
             "2 つにまたがる",
             &[(0, 3), (3, 3)],
-            &[(2, 2)],
+            &[((2, 2), FIXED)],
             &[(0, 2), (4, 2)],
         ),
         (
             "続く 2 つの印",
             &[(0, 6)],
-            &[(1, 2), (3, 2)],
+            &[((1, 2), FIXED), ((3, 2), FIXED)],
             &[(0, 1), (5, 1)],
         ),
+        ("字の色の印だけ", &[], &[((1, 3), GLYPH)], &[(1, 3)]),
+        (
+            "字の色の印と作者の下線が重なる",
+            &[(0, 6)],
+            &[((2, 2), GLYPH)],
+            &[(0, 2), (2, 2), (4, 2)],
+        ),
+        (
+            "字の色の印が作者の下線の端にかかる",
+            &[(2, 4)],
+            &[((0, 3), GLYPH), ((5, 4), GLYPH)],
+            &[(0, 3), (3, 2), (5, 4)],
+        ),
+        (
+            "字の色の印が作者の下線の前と後ろに在る",
+            &[(4, 2)],
+            &[((0, 1), GLYPH), ((6, 1), GLYPH)],
+            &[(0, 1), (4, 2), (6, 1)],
+        ),
+        (
+            "両方の印",
+            &[(0, 6)],
+            &[((1, 2), GLYPH), ((3, 2), FIXED)],
+            &[(0, 1), (1, 2), (5, 1)],
+        ),
     ];
-    for (what, ranges, cut, want) in table {
-        let ranges: Vec<_> = ranges.iter().copied().map(range).collect();
-        let cut: Vec<_> = cut.iter().map(|&c| (range(c), (0, 0, 0))).collect();
+    for (what, author, marks, want) in table {
+        let author: Vec<_> = author.iter().copied().map(range).collect();
+        let marks: Vec<_> = marks.iter().map(|&(at, pen)| (range(at), pen)).collect();
         let want: Vec<_> = want.iter().copied().map(range).collect();
-        assert_eq!(without_marked(&ranges, &cut), want, "{what}");
+        assert_eq!(glyph_underlines(&author, &marks), want, "{what}");
+    }
+}
+
+/// 字の色の下線だけを持つ印の行は、同じ字に作者の下線を引いた行と 1 画素も違わない
+/// （3 方式・2 倍率・面の端の行・途中の字も）。
+#[test]
+fn a_glyph_colored_marker_underline_is_the_authored_underline() {
+    const LINED: ChoicePaint = ChoicePaint {
+        fill: None,
+        frame: None,
+        underline: Some(MarkerPen::Glyph),
+        text: None,
+    };
+    const GREEN: ChoicePaint = ChoicePaint {
+        text: Some((20, 160, 60)),
+        underline: None,
+        ..LINED
+    };
+    const BLUE: ChoicePaint = ChoicePaint {
+        underline: Some(MarkerPen::Fixed((30, 60, 210))),
+        ..LINED
+    };
+    #[derive(Clone, Copy)]
+    enum Look {
+        Plain,
+        Red,
+        Big,
+    }
+    use Look::{Big, Plain, Red};
+    type Case<'a> = (
+        &'a str,
+        [Look; 4],
+        Range<usize>,
+        &'a [(Range<usize>, ChoicePaint)],
+        Range<usize>,
+    );
+    let cases: [Case; 9] = [
+        ("飾りの無い字", [Plain; 4], 0..0, &[(1..4, LINED)], 1..4),
+        ("作者の下線の後ろ", [Plain; 4], 0..2, &[(2..4, LINED)], 0..4),
+        ("作者の下線の前", [Plain; 4], 2..4, &[(0..2, LINED)], 0..4),
+        ("作者の下線の中", [Plain; 4], 0..4, &[(1..3, LINED)], 0..4),
+        (
+            "色が変わる",
+            [Plain, Red, Red, Plain],
+            0..0,
+            &[(0..4, LINED)],
+            0..4,
+        ),
+        (
+            "作者の下線に続き、色が変わる",
+            [Red, Red, Plain, Red],
+            0..1,
+            &[(1..4, LINED)],
+            0..4,
+        ),
+        (
+            "作者の下線に続き、大きさが変わる",
+            [Plain, Big, Plain, Big],
+            0..1,
+            &[(1..4, LINED)],
+            0..4,
+        ),
+        (
+            "中の選択肢が字の色を決める",
+            [Plain; 4],
+            0..0,
+            &[(0..4, LINED), (1..3, GREEN)],
+            0..4,
+        ),
+        (
+            "中の選択肢が決まった色の線を持つ",
+            [Plain; 4],
+            0..0,
+            &[(0..4, LINED), (1..3, BLUE)],
+            0..4,
+        ),
+    ];
+    let mut rig = Rig::new();
+    for mode in MODES {
+        let mut lines = Lines::new(mode, (90, 47), 20, &["ｇあ・ｙ", "ｇあ・ｙ"]);
+        let default = lines.font.looks.default.clone();
+        for (what, looks, authored, choices, want) in &cases {
+            let mut dressed = |row: usize, under: &Range<usize>, choices: &[_]| {
+                let mut canvas = lines.with(row, 0..0, choices);
+                let ResidentContent::Choice(line) = &mut canvas.residents[row].content else {
+                    panic!("選択肢の行のはず");
+                };
+                for (at, g) in Arc::make_mut(&mut line.run.glyphs).iter_mut().enumerate() {
+                    let mut look = TextLook {
+                        underline: under.contains(&at),
+                        ..default.clone()
+                    };
+                    match looks[at] {
+                        Plain => {}
+                        Red => look.color = (255, 0, 0),
+                        Big => look.height *= 1.5,
+                    }
+                    g.style = lines.styles.intern(&look, &default);
+                }
+                canvas
+            };
+            let bare: Vec<_> = choices
+                .iter()
+                .map(|(at, paint)| {
+                    let underline = paint.underline.filter(|pen| *pen != MarkerPen::Glyph);
+                    (
+                        at.clone(),
+                        ChoicePaint {
+                            underline,
+                            ..*paint
+                        },
+                    )
+                })
+                .collect();
+            let rows =
+                [0, 1].map(|row| [dressed(row, authored, choices), dressed(row, want, &bare)]);
+            let without = dressed(0, &(0..0), &bare);
+            assert!(
+                lines.fresh(&mut rig, &without, 1.0) != lines.fresh(&mut rig, &rows[0][1], 1.0),
+                "前提: {mode:?} {what} 線が見える"
+            );
+            for k in [1.0, 1.25] {
+                for (row, canvases) in rows.iter().enumerate() {
+                    let what = format!("{mode:?} k={k} 行 {row} {what}");
+                    let [marked, authored] =
+                        canvases.each_ref().map(|c| lines.fresh(&mut rig, c, k));
+                    let differ = marked.iter().zip(&authored).filter(|(a, b)| a != b).count();
+                    assert_eq!(differ, 0, "{what}");
+                }
+                let [marked, authored] = rows[0]
+                    .each_ref()
+                    .map(|c| lines.midway(&mut rig, c, k, (vec![(1, 0.5)], hopping(2..3, 0.75))));
+                assert!(marked == authored, "{mode:?} k={k} 途中の字 {what}");
+            }
+        }
     }
 }
 

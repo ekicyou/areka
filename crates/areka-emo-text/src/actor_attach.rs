@@ -6,7 +6,7 @@ use areka_parsers::balloon::BalloonModel;
 use dola::cue::ActorKey;
 use tracing::{debug, info, trace, warn};
 
-use crate::choice::{CursorFallback, cursor_fallbacks};
+use crate::choice::{MarkerFallback, marker_fallbacks};
 use crate::place::PlaceKey;
 use crate::region::{TextRegion, inline_axis_name};
 #[cfg(doc)]
@@ -37,9 +37,9 @@ impl ResolveInputs {
         self.image_size == image_size && self.background == background && self.model == *model
     }
 
-    /// 覚えた入力の選択肢の飾りの縮退の値（飾りの警告の「前の値」）。
-    fn cursor_fallbacks(&self) -> Vec<CursorFallback> {
-        cursor_fallbacks(&self.model)
+    /// 覚えた入力の印の縮退の値（飾りの警告の「前の値」）。
+    fn marker_fallbacks(&self) -> Vec<MarkerFallback> {
+        marker_fallbacks(&self.model)
     }
 
     /// 覚えた入力の宣言の生の値（書字方向と行の組み方の記録の「前の宣言」）。
@@ -165,7 +165,7 @@ impl TextLayerRuntime {
         decoration::warn_ignored_origin(&label, &resolved, previous);
         decoration::warn_clipped_near_edges(&label, &resolved, previous);
         self.note_region_collapse(&place, &label, &resolved);
-        // 2 層（既定・無効表示・選択肢文字色）を純粋状態へ差し込む唯一の点。
+        // 2 層（既定・無効表示。選択肢の文字の色とアンカーの色を含む）を純粋状態へ差し込む唯一の点。
         // 装着も再追従もここへ合流するので、`\f[default]`／`\f[disable]` の戻し先は
         // 常に「今装着されているバルーン定義」で解決した値になる。
         self.state
@@ -223,7 +223,7 @@ impl TextLayerRuntime {
     ) {
         let place = PlaceKey::balloon(actor);
         // 飾りの警告の前の値は、記憶を消す直の登録口より前に取り出す。
-        let previous = self.cursor_fallbacks_at(&place);
+        let previous = self.marker_fallbacks_at(&place);
         self.register_actor(actor.clone(), binding, resolved);
         self.remember_inputs(
             actor,
@@ -237,10 +237,10 @@ impl TextLayerRuntime {
     }
 
     /// 場所の記憶の入力から取り出した飾りの縮退の値（記憶が無ければ `None`）。
-    fn cursor_fallbacks_at(&self, place: &PlaceKey) -> Option<Vec<CursorFallback>> {
+    fn marker_fallbacks_at(&self, place: &PlaceKey) -> Option<Vec<MarkerFallback>> {
         self.resolve_inputs
             .get(place)
-            .map(ResolveInputs::cursor_fallbacks)
+            .map(ResolveInputs::marker_fallbacks)
     }
 
     /// 場所の記憶の入力から取り出した宣言の生の値（記憶が無ければ `None`）。
@@ -253,8 +253,8 @@ impl TextLayerRuntime {
     /// 解き直しの入力を場所の記憶へ入れ直す。装着・再追従の作り直しは `register_actor` の後、
     /// 再追従の中の段は解いた値が `layout_input` に等しいと確かめた後に呼ぶ（不変条件を保つ）。
     ///
-    /// 選択肢の飾りの縮退の値は `previous`（入れ直す前の記憶の値・呼び手が `register_actor` の前に
-    /// 取り出す）と比べて警告し（`warn_cursor_fallback`）、書字方向と行の組み方の宣言も
+    /// 印の縮退の値は `previous`（入れ直す前の記憶の値・呼び手が `register_actor` の前に
+    /// 取り出す）と比べて警告し（`warn_marker_fallback`）、書字方向と行の組み方の宣言も
     /// `previous_declarations` と生の値で比べて記録する（`note_direction_declarations`・
     /// `note_typesetting_declarations`）。
     #[expect(
@@ -268,12 +268,12 @@ impl TextLayerRuntime {
         model: &BalloonModel,
         image_size: (u32, u32),
         background: (u8, u8, u8),
-        previous: Option<Vec<CursorFallback>>,
+        previous: Option<Vec<MarkerFallback>>,
         previous_declarations: Option<Declarations>,
     ) {
-        decoration::warn_cursor_fallback(
+        decoration::warn_marker_fallback(
             &self.balloon_label_of(actor),
-            &cursor_fallbacks(model),
+            &marker_fallbacks(model),
             previous.as_deref(),
         );
         note_direction_declarations(model, previous_declarations.as_ref().map(|it| &it.0));
@@ -371,7 +371,7 @@ impl TextLayerRuntime {
         let resolved = self.resolve_stamped(actor, model, binding.image_size, background);
         if current == binding && self.layout_input.get(&place) == Some(&resolved) {
             // 中の段: 解いた値が今と同じ——記憶だけを新しい入力へ替える（不変条件は保たれる）。
-            let previous = self.cursor_fallbacks_at(&place);
+            let previous = self.marker_fallbacks_at(&place);
             let previous_declarations = self.declarations_at(&place);
             self.remember_inputs(
                 actor,
