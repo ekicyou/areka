@@ -51,7 +51,7 @@
   - _Requirements: 1.6_
 
 - [ ] 4. 足場を使わないテストで装置を放す
-- [ ] 4.1 (P) 3 つのクレートの支えに、捨てるときにループを回す欄を足す
+- [x] 4.1 (P) 3 つのクレートの支えに、捨てるときにループを回す欄を足す
   - `areka-runtime`・`areka-session`・本体の支え 1 つずつに、装置の許可の直前の欄として足す。どれも同じ 1 欄の追加である。
   - 完了の状態: 3 つの支えを使うテストが通り、支えの片付けの後の D2D の参照の数が 1 と測れて `verification/` に在る（M1 の後）。
   - _Boundary: Frontend, LapRig, GpuRig_
@@ -118,3 +118,4 @@
 - 2.2: 前の値は `areka`（3 組を外す）474・2,873.6 MB、`areka-session` の `ghost_` 402・3,563.2 MB、残り 694・4,596.2 MB。並走は `--test-threads=4`（利用者の環境変数と同じ）。ほかの作業場のビルドが続く中で測ったので、揺れの幅は分からない。`areka` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` は `target\x86_64-pc-windows-msvc\debug\areka-shiori-host.exe` が無くて失敗した。7.1 の前に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` で建て、前との違いとして記録に書く。
 - 3.2: 直しを外すと片付けの後の参照は 9、直しが在ると 1。`finish_ui_task` の失敗は `areka-session` と `areka` の走りで 0 件なので、残る送信端は無い。`areka` の全部の走りで `alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回赤になった（+768・−604 バイト）。`alloc-talk-cage-flakes` に同じ値の行が在る（きょうだいのテスト `a_long_box_talk_…`）。数える区間に片付けは入らないので、この直しとは関係が無い。組だけの 3 回の走りは緑。
 - 3.3: 増えは 5 回の走りで最大 0 本・27.6 MB（許す幅は 5 本・50 MB）。直しを外すと 75 本・312.5 MB。
+- 4.1: 片付けの後の参照は 3 つとも 1（前は `LapRig` 9・`GpuRig` 9・`Frontend` 24）。clippy の `dump_surface_gpu_test_support.rs` の `needless_borrow` は前から在る。

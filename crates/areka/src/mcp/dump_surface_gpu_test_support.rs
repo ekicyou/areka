@@ -38,7 +38,7 @@ use crate::sample_test_support::switch_rig;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::balloon_runtime_test_support::compose_surfaces;
 use areka_runtime::spine::{
-    GpuPermit, Progress, RecordedCall, ScriptedShioriBackendBuilder, wait_until,
+    GpuPermit, Progress, PumpOnDrop, RecordedCall, ScriptedShioriBackendBuilder, wait_until,
 };
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
     pump_messages, spawn_windows,
@@ -55,6 +55,7 @@ pub(crate) struct GpuRig {
     pub(crate) rig: SwitchRig,
     /// 巡ごとに wintf の描画面の段を回すか（既定は回す・まだ合成していない相を作るテストだけが止める）。
     pub(in crate::mcp) draw_surfaces: bool,
+    _pump: PumpOnDrop,
     /// GPU の装置の許可（[`GpuPermit`]）。`rig` の World の装置より後に返すので欄の最後。
     _gpu: GpuPermit,
 }
@@ -98,6 +99,7 @@ impl GpuRig {
         Self {
             rig,
             draw_surfaces: true,
+            _pump: PumpOnDrop,
             _gpu: gpu,
         }
     }
