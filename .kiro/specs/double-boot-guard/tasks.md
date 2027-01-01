@@ -195,7 +195,7 @@
   - _Dispatch: mechanical — 今ある効く語の枝へ 2 語を移す_
   - _Requirements: 5.9, 10.1_
 
-- [ ] 4.2 (P) 起動の途中のインストールの部品を、引き渡しでも使えるようにする
+- [x] 4.2 (P) 起動の途中のインストールの部品を、引き渡しでも使えるようにする
   - 絶対に直した NAR の列と `callghost`・`deletesource` を、頼みを組む側へ見せる。引き渡せたら持ち物を空にし、「入れていない」の warn を出さない
   - `callghost` で呼ぶゴーストを選ぶ判断を、記録から切り離して純粋な関数にする。呼ぶ部分も、呼び手の席とフォルダを受け取る関数に切り出す
   - 試験: 引き渡した後に落としても warn は 0 件、引き渡せなかったときは今の warn が 1 件
@@ -381,3 +381,4 @@
 - 3.3: `call_blocked` は `front_seat` が `None` のとき偽なので、5.4 は `front_seat` を別に待つ。`Running`・`DisplaySwitched` は `call_blocked` が真でも答える。`not_found`・`closing`・`no_front_seat` は返すだけで、warn `boot_request_ghost_served` は 5.4 が残す。`serve_ghost_point` はパスをたどり並びを読むので、刻みごとに呼ばず、先に `call_blocked` を見る。届かないネットワークのパスでは UI スレッドが待つことがある。
 - 3.4: `ClosingWaits::wait` の真は「書いている途中の仕事が残っていない」の意味で、書き込みの成功までは答えない（失敗も終わりと数える）。`reaping_cut` は一度真になると戻らない。5.2 で決めること: OS のセッションの終了の `end_session_from` は自分の `closing.wait` の答えを捨てるので、そこで待ちきれなくても、後の `main` の待ちは門が無く真と答える。`shutdown_all_seats` の打ち切り（`shiori_cut`）も `reaping_cut` に入らない。
 - 3.5: 理由の文は `alert::unanswered_reason(&GaveUpWhy)` が作る。`Busy` と `Broken` は「答えなし」の文に数える。終了コード 1 と記録 `boot_guard_gave_up` は 5.3 の仕事。
+- 4.2: `handed_over` は持ち物を無条件に捨てるので、5.3 は引き渡せたときだけ呼ぶ。`judge_call_ghost` は記録を残さず、`call_installed` は答えを返さない。5.6 は「`callghost` を使わなかった」の記録を自分で残し、もう動いていたかは `seat_running` で見る。`call_installed` の記録の文「起動の席から…」は、先頭の席から呼ぶ引き渡しでは事実と違うので、5.6 で両方の道に合う文へ直す（文の字面を見る試験は無い）。

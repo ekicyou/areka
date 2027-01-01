@@ -1,7 +1,7 @@
 //! `--option callghost` の起動の後の呼び出し（最初の刻みで 1 回だけ）。
 
 use areka_kanade::ChangeOrigin;
-use areka_placement::seat::seat_ghost_name;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_session::ghost_call::{CallRequest, request_ghost_call};
 use areka_session::ghost_session::ghost_seats::{orderless_target_seat, seat_running};
 use areka_session::ghost_switch::GhostSpec;
@@ -12,7 +12,7 @@ use bevy_ecs::world::World;
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StartupCallGhost(pub String);
 
-/// 資源を取って、起動の席から呼ぶ（呼ぶ相手がもう動いていれば呼ばない）。資源が無ければ何もしない。
+/// 資源を取って、起動の席から呼ぶ（[`call_installed`]）。資源が無ければ何もしない。
 pub(crate) fn run(world: &mut World) {
     let Some(StartupCallGhost(folder)) = world.remove_resource::<StartupCallGhost>() else {
         return;
@@ -25,6 +25,11 @@ pub(crate) fn run(world: &mut World) {
         );
         return;
     };
+    call_installed(world, caller, folder);
+}
+
+/// 入れたゴースト（フォルダ名）を `caller` の席から `OnGhostCalling` なしで呼ぶ（もう動いていれば呼ばない）。
+pub(crate) fn call_installed(world: &mut World, caller: GhostSeatId, folder: String) {
     if let Some(seat) = seat_running(world, &folder, None) {
         tracing::info!(
             event = "startup_callghost_already_running",

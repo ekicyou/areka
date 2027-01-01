@@ -105,6 +105,13 @@ pub(crate) struct CarriedInstall {
     pub shared_shell: Option<std::path::PathBuf>,
 }
 
+/// 引き渡す頼みを組む側へ貸す中身（絶対に直した `--install` の値と 2 つの語・`initial_install.nar` は入れない）。
+pub(crate) struct InstallRequest<'a> {
+    pub archives: &'a [PathBuf],
+    pub call_ghost: bool,
+    pub delete_source: bool,
+}
+
 impl StartupInstall {
     /// `main` から 1 度だけ（`--help`・`--offline-dump` の早い戻りの後・起動の解決の前）。
     pub(crate) fn new(args: InstallArgs) -> StartupInstall {
@@ -143,6 +150,21 @@ impl StartupInstall {
             call_after_boot: None,
             boot_ghost: None,
         }
+    }
+
+    /// 引き渡す中身（引き渡した後と起動の前に入れた後は空）。
+    pub(crate) fn request(&self) -> InstallRequest<'_> {
+        let pending = self.pending.as_ref();
+        InstallRequest {
+            archives: pending.map_or(&[], |pending| &pending.archives),
+            call_ghost: pending.is_some_and(|pending| pending.call_ghost),
+            delete_source: pending.is_some_and(|pending| pending.delete_source),
+        }
+    }
+
+    /// 動いている areka へ引き渡せた（持ち物を空にし、落としても warn を出さない）。
+    pub(crate) fn handed_over(&mut self) {
+        self.pending = None;
     }
 
     /// 根が決まった後に 1 回だけ（2 回目からは何もせず None）。`initial_install.nar` の依頼を先に、
@@ -375,7 +397,7 @@ pub(crate) fn install(world: &mut World, mut startup: StartupInstall) {
 }
 
 /// 終わり方の語（記録 `startup_install_done` の `results`・並びの残りは `not_started`）。
-pub(super) fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
+pub(crate) fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
     match end {
         Some(ArchiveEnd::Installed(_)) => "installed",
         Some(ArchiveEnd::Refused) => "refused",
@@ -388,7 +410,10 @@ pub(super) fn end_word(end: Option<&ArchiveEnd>) -> &'static str {
 }
 
 /// 1 本ずつ `remove_file`（フォルダは消えない・1 本の失敗でほかをやめない）。答えは書庫ごとの結果。
-fn delete_sources(origin: InstallOrigin, archives: &[PathBuf]) -> Vec<(PathBuf, SourceResult)> {
+pub(crate) fn delete_sources(
+    origin: InstallOrigin,
+    archives: &[PathBuf],
+) -> Vec<(PathBuf, SourceResult)> {
     let delete = |archive: &PathBuf| match std::fs::remove_file(archive) {
         Ok(()) => {
             tracing::info!(
@@ -521,9 +546,9 @@ impl CallGhostSkip {
     }
 }
 
-/// `callghost` を使うか（順＝渡されていない → 読み取りだけ → 指定あり → ゴーストが無い → 選ぶ）。判断は事実だけから決まり、答えを info で 1 件残す（`NotRequested` は残さない）。
-pub(crate) fn decide_call_ghost(facts: &CallGhostFacts<'_>) -> CallGhost {
-    let answer = if !facts.requested {
+/// 純粋: `callghost` を使うか（順＝渡されていない → 読み取りだけ → 指定あり → ゴーストが無い → 選ぶ）。
+pub(crate) fn judge_call_ghost(facts: &CallGhostFacts<'_>) -> CallGhost {
+    if !facts.requested {
         CallGhost::NotRequested
     } else if facts.readonly {
         CallGhost::Skip(CallGhostSkip::Readonly)
@@ -546,7 +571,12 @@ pub(crate) fn decide_call_ghost(facts: &CallGhostFacts<'_>) -> CallGhost {
             Some(folder) => CallGhost::Choose { folder },
             None => CallGhost::Skip(CallGhostSkip::NoGhostInstalled),
         }
-    };
+    }
+}
+
+/// 起動の途中の `callghost` の判断（[`judge_call_ghost`]）。答えを info で 1 件残す（`NotRequested` は残さない）。
+fn decide_call_ghost(facts: &CallGhostFacts<'_>) -> CallGhost {
+    let answer = judge_call_ghost(facts);
     match &answer {
         CallGhost::Choose { folder } => tracing::info!(
             event = "startup_callghost_chosen",
@@ -582,3 +612,7 @@ mod flow_tests;
 #[cfg(test)]
 #[path = "startup_package_tests.rs"]
 mod package_tests;
+
+#[cfg(test)]
+#[path = "startup_handover_tests.rs"]
+mod handover_tests;
