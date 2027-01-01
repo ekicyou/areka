@@ -1,4 +1,5 @@
-//! リンクの滞在の見張り: カーソルの居る窓の下のリンクを引き、止まったら `OnChoiceHover`・`OnAnchorHover` を送る。
+//! リンクの滞在の見張り: カーソルの居る窓の下のリンクを引き、止まったら `OnChoiceHover`・`OnAnchorHover` を送り、
+//! ツールチップの番へ渡す。
 //!
 //! 止まりの決まりは [`plan_rest`] のもの。滞在はリンクの身元と、その場所の内容が消された回数で見分ける。
 
@@ -19,7 +20,8 @@ use wintf::ecs::pointer::PointerState;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowDragging, WindowHidden, find_owner_window};
 
-use super::{press_arrived, tooltip_turn, window_origin};
+use super::tooltip_turn::{self, LinkSeen};
+use super::{press_arrived, window_origin};
 use crate::balloon::balloon_link_under;
 use crate::hover_region::{RestClock, RestPlan, RestSighting, plan_rest};
 use crate::link_press::{LinkAt, PressedLink};
@@ -127,11 +129,14 @@ fn track(
     (changed && prev.screen != screen, next)
 }
 
-/// 滞在を 1 刻み進め、期限が来ていれば機会を始める。カーソルの居なくなった窓の控えは捨てる。
+/// 滞在とリンクのツールチップの番を 1 刻み進め、期限が来ていれば機会を始める。カーソルの居なくなった窓の控えは捨てる。
 pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashSet<Entity>) {
     world.init_resource::<LinkHovers>();
     let mut before = std::mem::take(&mut world.resource_mut::<LinkHovers>().0);
     let mut seat_now: HashMap<GhostSeatId, u64> = HashMap::new();
+    let tooltip_window = tooltip_turn::link_window(world);
+    let mut tooltip_seen = None;
+    let mut due = Vec::new();
     for sight in sights {
         let (moved, screen) = track(world, &before, &sight, drag_ended);
         let prev = before.get_mut(&sight.window).and_then(|p| p.stay.take());
@@ -171,12 +176,19 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashS
                     }
                     RestPlan::Due => {
                         stay.rest.spent = true;
-                        begin_opportunity(world, sight.seat, &link.row);
+                        due.push((sight.window, sight.client, stay.link.clone(), link.row));
                     }
                 }
             }
             stay
         });
+        if tooltip_window == Some(sight.window) {
+            tooltip_seen = Some(LinkSeen {
+                client: sight.client,
+                pressed: sight.pressed,
+                spent: stay.as_ref().is_some_and(|s| s.rest.spent),
+            });
+        }
         let seen = Seen {
             client: sight.client,
             screen,
@@ -187,20 +199,34 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashS
             .0
             .insert(sight.window, seen);
     }
+    tooltip_turn::advance_link(world, tooltip_seen);
+    for (window, client, link, row) in due {
+        let references = link_references(&row);
+        send_hover_event(world, &link, references.clone());
+        tooltip_turn::link_opportunity(world, link.seat, window, client, &link, references);
+    }
 }
 
-/// 機会 1 回: リンクの種類に合うイベントを送り、結果を残す。
-fn begin_opportunity(world: &World, seat: GhostSeatId, row: &ChoiceHitRow) {
-    let (kind, event) = match row.kind {
-        SpanKind::Choice => ("choice", "OnChoiceHover"),
-        SpanKind::Anchor => ("anchor", "OnAnchorHover"),
+/// 記録に書くリンクの種類。
+pub(super) fn kind_name(kind: SpanKind) -> &'static str {
+    match kind {
+        SpanKind::Choice => "choice",
+        SpanKind::Anchor => "anchor",
+    }
+}
+
+/// リンクの種類に合うイベントを送り、結果を残す。
+fn send_hover_event(world: &World, link: &PressedLink, references: Vec<String>) {
+    let event = match link.kind {
+        SpanKind::Choice => "OnChoiceHover",
+        SpanKind::Anchor => "OnAnchorHover",
     };
-    let sent = send_event(world, seat, event, link_references(row));
+    let sent = send_event(world, link.seat, event, references);
     debug!(
         event = "link_hover_opportunity",
-        seat = %seat,
-        kind,
-        id = row.id,
+        seat = %link.seat,
+        kind = kind_name(link.kind),
+        id = link.id,
         sent = if sent { event } else { "" },
         reason = if sent { "" } else { "not_sent" },
         "リンクの上で止まった"

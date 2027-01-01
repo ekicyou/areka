@@ -41,6 +41,9 @@ use crate::shell_box_handler::box_place;
 use crate::shell_box_handler::margin_tests::{Stage, cue, stage};
 use crate::user_break::{UserBreakWiring, drain_no_user_break_signals};
 
+#[path = "tooltip_turn_link_tests.rs"]
+mod tooltip;
+
 #[derive(Clone, Copy, Debug)]
 enum Where {
     Balloon,

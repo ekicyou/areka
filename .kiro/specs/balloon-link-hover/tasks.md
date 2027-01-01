@@ -76,7 +76,7 @@
   - _Dispatch: standard — 着地済みの番を、動きを変えずに組み替える_
   - _Requirements: 4.6_
 
-- [ ] 3.4 リンクの機会で説明か行き先を決め、ツールチップを出して消す
+- [x] 3.4 リンクの機会で説明か行き先を決め、ツールチップを出して消す
   - 機会が来たら、イベントの後に同じ Reference で `balloon_tooltip` を尋ねる。答えが在ればその文字を、無い・空・失敗・送られないときは行き先を全部、1 行に 1 つずつ出す。失敗と送られないときは警告を残す
   - 答えの `\n` の 2 字は改行にし、行き先の `\n` の 2 字は変えない。行き先の中の改行とタブは空白 1 つに替える
   - 滞在の終わり・押下・送れない場面で消し、その前に届かなかった答えは捨てる。滞在を進める段から番を進める
@@ -150,3 +150,4 @@
 - 1: brief の申し送り（`anchor-style-canon`）の論点は、設計のとおり「強調の控え（`choice_hover`）を使わず、当たりの行を自分で引く」で決まっている。`settle_after_selection` と `dispatch_selection` の引数が増えたが、この spec は触らない。
 - 3.1: tick の起こしを預けるファイルを足したら、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` へ 1 行足す。入力のクレートのテストでは見つからないので、後のタスクも `cargo test -p areka --bin areka -- --skip talk_alloc --skip alloc_talk` を最後に 1 回回す。確保のテストと全体テストは `/kiro-complete` に任せる。
 - 3.2: `link_hover_tests.rs` は 938 行ある。後のタスクのテストは別の兄弟のファイルへ置く。`step` の `drag_ended` は、`char_watch` が集めた `&HashSet<Entity>` をそのまま受け取る形にし、`design.md` も合わせた。
+- 3.4: `TurnTarget::Link` の `references` は付随する引数だけを持つ（題は入れない）。リンクの番のテストは `tooltip_turn_link_tests.rs`（`link_hover::tests` の子）にある。3.6 では、2 つの窓に同じ刻みに `PointerState` が在り、片方がリンクの番の窓である場面も 1 つ固定する。

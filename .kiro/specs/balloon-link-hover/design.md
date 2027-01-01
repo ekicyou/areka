@@ -384,6 +384,7 @@ struct TooltipTurn {
 
 enum TurnTarget {
     Region { scope: u32, region: String },
+    /// `references` は付随する引数だけ（題を入れると、URL の題を行き先と取り違える）。
     Link { kind: SpanKind, id: String, references: Vec<String> },
 }
 
