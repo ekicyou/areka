@@ -17,6 +17,9 @@
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
 //! - `helper_launch`（crate 内） — 補助のプロセスを起こして DLL を読ませるまでの手順。
+//! - `makoto_link`（crate 内） — MAKOTO の DLL 1 本の状態と、外から終わらせる手の置き場。
+//! - `makoto_peer`（crate 内） — MAKOTO の DLL 1 本の相手の口と、失敗の種類。
+//! - `makoto_wiring`（crate 内） — MAKOTO の鎖の材料。
 //! - `outside_writes`（crate 内） — 実行系の外からの書きを数え、記憶を閉じる前に待つ部品。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。
 //! - [`prop_sink`] — 汎用プロパティ SET キュー（`areka.prop.set`）の受け口。
@@ -47,6 +50,9 @@ mod dispatcher_hold;
 mod helper_launch;
 mod host_post_parse;
 mod host_request_sink;
+mod makoto_link;
+mod makoto_peer;
+mod makoto_wiring;
 mod outside_writes;
 pub mod prop_get_sink;
 pub mod prop_set_script_sink;
@@ -68,10 +74,20 @@ mod translate_wiring;
 #[cfg(test)]
 mod test_log_capture;
 
+// 偽の MAKOTO の DLL。
+#[cfg(test)]
+mod makoto_test_support;
+
 // src の単体テストが分け合う道具。
 #[cfg(test)]
 mod test_support;
 
+// MAKOTO の鎖の材料と、DLL の相手の口。
+pub use makoto_link::{AlreadyAbandoned, KillSlot};
+pub use makoto_peer::{
+    ExchangeFailure, KillPeer, LoadStage, MakotoConnector, MakotoLoadFailure, MakotoPeer,
+};
+pub use makoto_wiring::{LinkPlan, MakotoLimits, MakotoSide};
 pub use outside_writes::OutsideWriteTicket;
 pub use runtime::{
     BootShell, GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime,

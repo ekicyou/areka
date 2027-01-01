@@ -222,15 +222,19 @@ stateDiagram-v2
     Loading --> Abandoned: deadline
     Calling --> Abandoned: deadline
     Unloading --> Abandoned: deadline
+    Ready --> Abandoned: deadline
     Disabled --> Gone
     Abandoned --> Gone
     Unloading --> Gone
+    Loading --> Gone: thread panicked
+    Ready --> Gone: thread panicked
+    Calling --> Gone: thread panicked
     Gone --> [*]
 ```
 
 - 状態の書き換えは、入れ物の 1 つの鍵の下で行う。**先に書いた側が決め、負けた側は `debug` だけを書く。** 記録が 1 件に保たれるのはこの決まりによる。
 - 鍵を持ったまま、送信・ログ・プロセスの終了を行わない。
-- 降ろしの頼みは、読み込み中や往復中の DLL には仕事の列で待たせる。読み込みか往復が終わってから `Unloading` になり、期限が先に来れば `Abandoned` になる。
+- 降ろしの頼みは、読み込み中や往復中の DLL には仕事の列で待たせる。読み込みか往復が終わってから `Unloading` になり、期限が先に来れば `Abandoned` になる。仕事（台詞か降ろしの頼み）が列にあり、スレッドがまだ取り出していない `Ready` の間に期限が来たときも同じ。
 - `Gone` は、補助のプロセスと窓を落とし終えてスレッドが終わる直前に書く。DLL のファイルが放された合図になる。スレッドが panic しても書かれるよう、落ちるときに書く番人の値で行う。
 
 ## 終わるときの設計
