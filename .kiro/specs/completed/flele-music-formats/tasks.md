@@ -203,3 +203,4 @@
 - 3.4: AIFF の表紙の画像は読めた。FLAC と Ogg Vorbis のタグの長さが壊れた場合の限界を、設計の「受け入れる限界」5 に足した。README（4.3）の曲のタグの節にも書く
 - 完了時にその場で解決: 中身の無いトラックを音声のほかに持つ M4A で、シークとループが断られた。開き直した後は先頭に居るので、symphonia のシークを呼ばずに読み飛ばす。失敗するテストで再現してから直した
 - 完了時に申し送り: 2.7 の symphonia の警告を、`sound-canon-tags` の brief と roadmap の行へ書いた
+- 完了の全体テスト（`1ef87ef60`）は 41 段のうち 2 段が赤。落ちた 2 本だけを回し直して、どちらも緑。`body_is_root_notices_without_cr` は、手で作り直した `THIRD-PARTY-NOTICES.md` が作業コピーで CRLF のままだったため（コミットの中身は LF）。`a_second_emo2_talk_through_shiori_leaves_no_live_bytes`（+832 バイト）は `alloc-talk-cage-flakes` の既知の揺れで、`areka` は `flele` を使っていない
