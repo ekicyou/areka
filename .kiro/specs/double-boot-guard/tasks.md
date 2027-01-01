@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **始める条件**: `ghost-uuid`・`install-package-type`・`ghost-material-metadata`・`network-update-canon-order` のどれも、実装の途中でないこと。着地した物は、このブランチへ取り込んでから始める。取り込んだ物との合わせ方は、`design.md` の「実装の順」と各部品の節にある。
+> **始める条件**: `start-menu-entry` が着地していること。`ghost-uuid`・`ghost-material-metadata`・`network-update-canon-order` のどれも、実装の途中でないこと。着地した物は、このブランチへ取り込んでから始める。取り込んだ物との合わせ方は、`design.md` の「実装の順」と各部品の節にある。
 >
 > **進め方**
 > - 組み立てと試験は Windows で行う。どのタスクも、終わりにワークスペースが組み立てられ、触ったクレートの試験が通る状態にする。
@@ -265,7 +265,8 @@
 - [ ] 5.6 引き渡された NAR を入れてから、ゴーストへ進む
   - 窓口が空いたら、1 件の頼みの NAR を全部まとめて、先頭のゴーストを相手に依頼する。受付に断られたら warn を残してゴーストへ進む
   - 結果が出るか失われたら記録し、ゴーストの指定があればそれを扱う。このとき `callghost` は使わず、使わなかったことを記録する。指定が無く `callghost` があれば、最後に入ったゴーストを `OnGhostCalling` なしで呼ぶ。もう動いていれば呼ばない
-  - パッケージの `bootghost` は読まない。`install-package-type` が着地していれば、`bootghost` つきの書庫の試験も足す
+  - パッケージの `bootghost` は読まない。`bootghost` つきの書庫の試験も足す
+  - 窓口が空いているかは、印 `areka_interface::marks::is_busy` と `BUSY_INSTALL` で見る（`install::desk::is_busy` はテスト専用）
   - `design.md` の Integration Tests の `desk_install_tests` の項目が通る。前の頼みの NAR が終わらなくても、次の頼みで窓が手前に出る
   - _Boundary: HandoffDesk_
   - _Depends: 4.2, 4.3_
@@ -313,9 +314,11 @@
 
 - [ ] 7.2 (P) 利用者向けの説明を、新しい動きに合わせる
   - `dist/README.txt` に、もう 1 度起こしたときの動き・答えないときの知らせ・置き場が違えば同時に立つこと・2 語の働きと同じ記憶を書き合うこと・`--ghost`・位置の引数・`--install`・`callghost`・`deletesource` の動いているときの動きを書く
-  - 細かい決まりは、説明の移った先のマニュアル（`book/src/options.md` と `book/src/usage.md`）の同じ内容の章に書く。2 語を「何も変わらない」の一覧から外し、`readonly` の「起動を任せず」の文と、`callghost` を使わない条件の文を直す。「起動中の areka や SSP には任せず」の趣旨の文があれば、areka には任せ、SSP には任せない、に直す
+  - 細かい決まりは、説明の移った先のマニュアル（`book/src/options.md` と `book/src/usage.md`）の同じ内容の章に書く。2 語を「何も変わらない」の一覧から外し、`readonly` の「起動を任せず」の文を直し、`callghost` を使わない条件の文に、動いているときは `--random` を数えないことを足す。動いている areka には任せ、SSP には任せないことを書く
+  - `book/src/trouble.md` の「areka を起動できません」の表に、動いている areka が答えないときの行と直し方を足す
+  - マニュアルの新しい動きには、`book/AUTHORING.md` の「版の印」のとおり、次に出す予定の版の印を付ける
   - `initial_install.nar` は、見張りを取った areka だけが入れることを書く
-  - `japanese-writing` のルールで書く。2 つの文書に、新しい動きと食い違う文が残っていないことを、2 語・「任せ」・「何も変わ」の検索で確かめ、マニュアルの試験が通る
+  - `japanese-writing` のルールで書く。`dist/README.txt` とマニュアルに、新しい動きと食い違う文が残っていないことを、2 語・「任せ」・「何も変わ」の検索で確かめ、マニュアルの試験が通る
   - _Boundary: UserGuide_
   - _Depends: 6.2_
   - _Dispatch: standard — README とマニュアルに分かれた今の文へ、設計の内容を当てはめる_

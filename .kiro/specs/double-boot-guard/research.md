@@ -111,7 +111,7 @@
   - `cli/parse_tests.rs:431-449`・`:533-550`・`:633`（`bootunlock`・`standalone` を何もしない語とした表。`:633` は `ParseNote` の値だけなので `layered` などに替える）
   - `cli/mod_tests.rs:26,41`（`option_word_noop` が 1 件出ることを見る）
   - `cli/parse_readonly_tests.rs:73` は `options.boot` と `modules` だけを比べる。新しい値を `BootRequest` の外に置けば**直さずに通る**。
-- `session_tests/readonly_body_tests.rs:92` は `engage` が `resolve_boot` より前であることを本文で固定する。間に見張りを足しても通る。同じ形で「`engage` → 見張り → `log_file::start`」を固定できる。
+- `body_rule_tests/readonly_body_tests.rs` は `engage` が `resolve_boot` より前であることを本文で固定する。間に見張りを足しても通る。同じ形で「`engage` → 見張り → `log_file::start`」を固定できる。
 - 道具: `tools/perf/invoke-perf-run.ps1:709` は `AREKA_PROFILE_DIR` が無ければ実行ファイルの隣の置き場を使う。開発者が同じ実行ファイルの areka を開いたまま測ると、測りの areka が立たなくなる（今は 2 つ立って測れていた）。
 - 実機のテスト 1 本は、`profile_dir` に同じフォルダを渡した `RealRun` 2 つで組める。2 つ目は MCP を待ち受けずに終わるので、終わりだけを待つ使い方（`smoke_boot_loop_exit.rs` の `run_to_exit`）に合わせる。
 
