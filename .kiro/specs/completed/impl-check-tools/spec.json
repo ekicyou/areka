@@ -1,7 +1,7 @@
 {
   "feature_name": "impl-check-tools",
   "created_at": "2026-12-31T13:46:05+09:00",
-  "updated_at": "2027-01-01T05:44:12Z",
+  "updated_at": "2027-01-01T06:48:28Z",
   "language": "ja",
   "phase": "completed",
   "approvals": {
@@ -19,7 +19,8 @@
     },
     "implementation": {
       "completed": true,
-      "completed_at": "2027-01-01T05:44:12Z"
+      "completed_at": "2027-01-01T05:44:12Z",
+      "full_test": { "passed_at": "2027-01-01T06:48:28Z", "commit": "bef7e5660cb69175114aa26a89091261f7ad4b74" }
     }
   },
   "ready_for_implementation": false
