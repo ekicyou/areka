@@ -534,10 +534,14 @@ impl Connection for PipeEnd {
         .as_bool()
     }
 
-    fn wait_peer_close(&mut self, deadline: Instant) {
+    fn wait_peer_close(&mut self, deadline: Instant) -> ConnError {
         // 読み残しがあると閉じたことが分からないので、読み捨てながら待つ。
         let mut rest = [0; 1024];
-        while self.read(&mut rest, deadline).is_ok() {}
+        loop {
+            if let Err(ended) = self.read(&mut rest, deadline) {
+                return ended;
+            }
+        }
     }
 }
 

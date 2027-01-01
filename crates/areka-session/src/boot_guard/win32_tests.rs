@@ -1,6 +1,11 @@
 use super::*;
+use crate::boot_guard::door::{DoorLog, serve_connection};
+use crate::boot_guard::inbox::Inbox;
 use crate::boot_guard::name::{guard_names, settle};
-use crate::boot_guard::wire::{KIND_REQUEST, MAX_BODY, VERSION, answer_head};
+use crate::boot_guard::wire::{
+    BootAsk, KIND_REQUEST, MAX_BODY, RequestId, VERSION, answer_head, encode,
+};
+use log_capture_kit::{capture, levels_of};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
@@ -162,7 +167,8 @@ fn the_door_serves_one_client_after_another() {
         assert!(door.peer_connected());
         assert_eq!(door.write_all(&[turn, 1, 2], in_(LONG)), Ok(()));
         // 待たずに切ると、読まれていない答えが捨てられる。
-        door.wait_peer_close(in_(LONG));
+        let ended = door.wait_peer_close(in_(LONG));
+        assert!(matches!(ended, ConnError::Broken(_)), "{ended:?}");
         assert!(!door.peer_connected());
         door.disconnect().unwrap();
 
@@ -187,7 +193,7 @@ fn every_wait_ends_at_its_deadline() {
     );
     assert!(started.elapsed() >= SHORT / 2);
     let started = Instant::now();
-    door.wait_peer_close(started + SHORT);
+    assert_eq!(door.wait_peer_close(started + SHORT), ConnError::TimedOut);
     assert!(started.elapsed() >= SHORT / 2);
 
     // 打ち切った読みが残っていれば、後から届いた頼みの頭を取ってしまう。
@@ -218,10 +224,7 @@ fn the_stop_signal_ends_every_wait_within_a_second() {
         ("connect", |door| door.wait_client(None)),
         ("read", |door| door.read_exact(&mut [0; 4], in_(LONG))),
         ("write", |door| door.write_all(&unread_answer(), in_(LONG))),
-        ("close", |door| {
-            door.wait_peer_close(in_(LONG));
-            Err(ConnError::Stopped)
-        }),
+        ("close", |door| Err(door.wait_peer_close(in_(LONG)))),
     ];
     for (label, wait) in waits {
         let (_tmp, name, me) = pipe_fixture("boot-door-stop");
@@ -292,6 +295,37 @@ fn a_client_that_only_sends_empty_writes_is_cut_off() {
 
     assert_eq!(ended, Err(ConnError::TimedOut));
     flood.join().unwrap();
+}
+
+#[test]
+fn a_client_that_never_closes_after_the_answer_is_recorded_once() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-never-closes");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+    let mut client = connect(&name);
+    door.wait_client(soon(LONG)).unwrap();
+    let ask = BootAsk {
+        id: RequestId::new(1, Duration::ZERO),
+        ghost: None,
+        archives: Vec::new(),
+        call_ghost: false,
+        delete_source: false,
+    };
+    client.write_all(&encode(&ask).unwrap()).unwrap();
+
+    let inbox = Inbox::default();
+    let ((), events) = capture(|| {
+        serve_connection(&mut door, &inbox, &mut DoorLog::default(), Instant::now());
+    });
+
+    let mut answer = [0; HEAD_LEN];
+    client.read_exact(&mut answer).unwrap();
+    assert_eq!(answer, answer_head(AnswerWord::Accepted));
+    assert_eq!(inbox.take_all(), [ask]);
+    assert_eq!(
+        levels_of(&events, "boot_request_abandoned"),
+        [tracing::Level::WARN],
+        "{events:?}"
+    );
 }
 
 #[test]

@@ -575,12 +575,12 @@ pub(crate) trait Connection {
     fn read_exact(&mut self, buf: &mut [u8], deadline: Instant) -> Result<(), ConnError>;
     fn write_all(&mut self, bytes: &[u8], deadline: Instant) -> Result<(), ConnError>;
     fn peer_connected(&mut self) -> bool;
-    /// 相手が閉じるか期限まで待つ。
-    fn wait_peer_close(&mut self, deadline: Instant);
+    /// 相手が閉じるか期限まで待ち、待ちが終わった理由を返す。閉じたときは `Broken`。
+    fn wait_peer_close(&mut self, deadline: Instant) -> ConnError;
 }
 pub(crate) enum ConnError { TimedOut, Stopped, Broken(u32) }
 /// 1 接続を扱い、記録を残す。
-pub(crate) fn serve_connection(conn: &mut impl Connection, inbox: &Inbox, now: Instant);
+pub(crate) fn serve_connection(conn: &mut impl Connection, inbox: &Inbox, log: &mut DoorLog, now: Instant);
 ```
 
 スレッドの本体は「接続を待つ → `serve_connection` → 切る」をくり返す。同時に扱う接続は 1 本だけで、その間の 2 つ目は `ERROR_PIPE_BUSY` を受けて「答えなし」として次の回に送り直す。接続を待つこと自体が 5 回続けて失敗したら、error `boot_door_stopped` を 1 件残してスレッドを終える。areka は動き続ける。
