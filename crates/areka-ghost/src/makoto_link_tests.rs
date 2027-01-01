@@ -1,14 +1,22 @@
-//! DLL 1 本の状態（先に書いた側が決める）・終わらせる手の置き場・偽の相手のテスト。
+//! DLL 1 本の状態（先に書いた側が決める）・終わらせる手の置き場・接続のスレッド・偽の相手のテスト。
 
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Duration;
 
+use areka_shiori_client::{Charset, CharsetNegotiator};
+use log_capture_kit::CapturedEvent;
+use tracing::Level;
+
 use super::LinkState::*;
-use super::{AlreadyAbandoned, KillPeer, LinkBoard, LinkCell, LinkState};
+use super::{
+    AlreadyAbandoned, KillPeer, Link, LinkBoard, LinkCell, LinkJob, LinkState, spawn_link,
+};
 use crate::makoto_peer::{ExchangeFailure, LoadStage};
 use crate::makoto_test_support::{FakeCall, FakeDll};
+use crate::makoto_wiring::{LinkPlan, MakotoSide};
+use crate::test_log_capture::{capture_events, label_of};
 use crate::test_support::run_bounded;
 
 const LIMIT: Duration = Duration::from_secs(40);
@@ -269,6 +277,7 @@ fn the_installed_handle_ends_a_hanging_fake() {
     });
     assert_eq!(peer.exchange(b"a"), Err(ExchangeFailure::Exited));
     assert_eq!(helper.join().expect("cutter"), Ok(()));
+    dll.hang_at(FakeCall::Idle);
     assert!(peer.exited());
     assert!(peer.unload().is_err());
     assert_eq!(dll.count(FakeCall::Kill), 1);
@@ -287,4 +296,225 @@ fn a_fake_cut_before_it_was_spawned_is_ended_at_once() {
     let stage = run_bounded("load", LIMIT, move || loading.join().expect("loader"));
     assert_eq!(stage, Some(LoadStage::Handshake));
     assert_eq!(dll.count(FakeCall::Kill), 1);
+}
+
+fn start(board: &Arc<LinkBoard>, dll: &FakeDll) -> Link {
+    start_with_idle(board, dll, Duration::from_millis(1))
+}
+
+fn start_with_idle(board: &Arc<LinkBoard>, dll: &FakeDll, idle_interval: Duration) -> Link {
+    let plan = LinkPlan {
+        ghost: "emo".to_owned(),
+        side: MakotoSide::Shell,
+        order: 2,
+        dll: "tail.dll".to_owned(),
+        dll_path: ["home", "tail.dll"].iter().collect(),
+        negotiator: CharsetNegotiator::new(Charset::SHIFT_JIS, false),
+        charset_source: "charset",
+        connect: dll.connector(),
+    };
+    spawn_link(board, plan, idle_interval)
+}
+
+fn wait_for(cell: &LinkCell, wanted: LinkState) {
+    let (links, _) = cell
+        .board
+        .changed
+        .wait_timeout_while(cell.board.lock(), LIMIT, |links| {
+            links.state(cell.id) != wanted
+        })
+        .expect("wait");
+    let state = links.state(cell.id);
+    drop(links);
+    assert_eq!(state, wanted);
+}
+
+/// 接続のスレッドの記録の（水準, 語）。どの記録もゴースト・側・DLL を持つことも確かめる。
+fn records(events: &[CapturedEvent]) -> Vec<(Level, String)> {
+    events
+        .iter()
+        .filter(|event| event.target == "ghost-makoto")
+        .map(|event| {
+            let names = ["ghost", "side", "dll"].map(|name| label_of(event, name));
+            let wanted = ["emo", "shell", "tail.dll"].map(|name| Some(name.to_owned()));
+            assert_eq!(names, wanted, "{event:?}");
+            (event.level, label_of(event, "event").expect("named"))
+        })
+        .collect()
+}
+
+fn loaded_then(level: Level, event: &str) -> Vec<(Level, String)> {
+    vec![
+        (Level::INFO, "makoto_loaded".to_owned()),
+        (level, event.to_owned()),
+    ]
+}
+
+fn field(events: &[CapturedEvent], event: &str, name: &str) -> String {
+    let found = events
+        .iter()
+        .find(|found| label_of(found, "event").as_deref() == Some(event));
+    label_of(found.expect("recorded"), name).expect("has the field")
+}
+
+#[test]
+fn a_link_unloads_when_asked_and_when_every_sender_is_gone() {
+    let ask: fn(Link) = |link| link.jobs.send(LinkJob::Unload).expect("link thread");
+    for end in [ask, drop::<Link>] {
+        let dll = echo();
+        let events = capture_events(|| {
+            let link = start(&Arc::default(), &dll);
+            let cell = link.cell.clone();
+            wait_for(&cell, Ready);
+            dll.hang_at(FakeCall::Drop);
+            end(link);
+            dll.wait_hanging();
+            assert_eq!(cell.state(), Unloading, "gone before the peer was let go");
+            dll.release();
+            wait_for(&cell, Gone);
+        });
+        assert_eq!(
+            records(&events),
+            loaded_then(Level::INFO, "makoto_unloaded")
+        );
+        let loaded = ["order", "charset", "charset_source"]
+            .map(|name| field(&events, "makoto_loaded", name));
+        assert_eq!(loaded, ["2", "Shift_JIS", "charset"]);
+        let calls = [FakeCall::Unload, FakeCall::Drop, FakeCall::Kill].map(|call| dll.count(call));
+        assert_eq!(calls, [1, 1, 0]);
+    }
+}
+
+#[test]
+fn a_failed_load_is_one_error_and_leaves_the_other_links_alone() {
+    let (bad, good) = (echo(), echo());
+    bad.fail_at(FakeCall::Load);
+    let events = capture_events(|| {
+        let board = Arc::default();
+        let failed = start(&board, &bad);
+        wait_for(&failed.cell, Gone);
+        let other = start(&board, &good);
+        wait_for(&other.cell, Ready);
+        let cell = other.cell.clone();
+        drop(other);
+        wait_for(&cell, Gone);
+    });
+    let mut wanted = vec![(Level::ERROR, "makoto_load_failed".to_owned())];
+    wanted.extend(loaded_then(Level::INFO, "makoto_unloaded"));
+    assert_eq!(records(&events), wanted);
+    let failure =
+        ["path", "stage", "detail"].map(|name| field(&events, "makoto_load_failed", name));
+    let path = std::path::Path::new("home").join("tail.dll");
+    assert_eq!(
+        failure,
+        [
+            path.display().to_string().as_str(),
+            "load_refused",
+            "refused to load"
+        ]
+    );
+}
+
+#[test]
+fn an_exit_seen_while_idle_takes_the_dll_out_without_waiting_for_a_job() {
+    let dll = echo();
+    let events = capture_events(|| {
+        let link = start(&Arc::default(), &dll);
+        wait_for(&link.cell, Ready);
+        dll.hang_at(FakeCall::Drop);
+        dll.exit();
+        dll.wait_hanging();
+        assert_eq!(link.cell.state(), Disabled);
+        dll.release();
+        wait_for(&link.cell, Gone);
+    });
+    assert_eq!(
+        records(&events),
+        loaded_then(Level::ERROR, "makoto_dll_disabled")
+    );
+    assert_eq!(field(&events, "makoto_dll_disabled", "reason"), "exited");
+    assert!(dll.count(FakeCall::Idle) > 0);
+    assert_eq!(dll.count(FakeCall::Unload), 0);
+}
+
+#[test]
+fn a_failed_unload_is_one_warning_and_the_link_still_ends() {
+    let dll = echo();
+    dll.fail_at(FakeCall::Unload);
+    let events = capture_events(|| {
+        let link = start(&Arc::default(), &dll);
+        wait_for(&link.cell, Ready);
+        link.jobs.send(LinkJob::Unload).expect("link thread");
+        wait_for(&link.cell, Gone);
+    });
+    assert_eq!(
+        records(&events),
+        loaded_then(Level::WARN, "makoto_unload_failed")
+    );
+    assert_eq!(
+        field(&events, "makoto_unload_failed", "reason"),
+        "refused to unload"
+    );
+}
+
+#[test]
+fn a_panicking_link_lets_its_peer_go_and_then_ends() {
+    let dll = echo();
+    dll.panic_at(FakeCall::Load);
+    wait_for(&start(&Arc::default(), &dll).cell, Gone);
+
+    let dll = echo();
+    dll.panic_at(FakeCall::Idle);
+    dll.hang_at(FakeCall::Drop);
+    let link = start(&Arc::default(), &dll);
+    dll.wait_hanging();
+    assert_eq!(link.cell.state(), Ready, "gone before the peer was let go");
+    dll.release();
+    wait_for(&link.cell, Gone);
+}
+
+#[test]
+fn a_link_cut_at_any_stage_ends_without_a_second_warning_or_error() {
+    for stage in [FakeCall::Load, FakeCall::Idle, FakeCall::Unload] {
+        for killed in [true, false] {
+            let dll = echo();
+            dll.hang_at(stage);
+            let events = capture_events(|| {
+                let link = start(&Arc::default(), &dll);
+                if stage == FakeCall::Unload {
+                    link.jobs.send(LinkJob::Unload).expect("link thread");
+                }
+                dll.wait_hanging();
+                let cut = link.cell.write(Abandoned).expect("nobody else writes");
+                if killed {
+                    (cut.kill.expect("installed"))().expect("the fake kill never fails");
+                } else {
+                    dll.release();
+                }
+                wait_for(&link.cell, Gone);
+            });
+            let mut wanted = loaded_then(Level::DEBUG, "makoto_late_result");
+            if stage == FakeCall::Load {
+                wanted.remove(0);
+            }
+            assert_eq!(records(&events), wanted, "{stage:?}, killed: {killed}");
+        }
+    }
+}
+
+#[test]
+fn a_link_cut_before_it_takes_the_unload_job_does_not_call_the_dll() {
+    let dll = echo();
+    let events = capture_events(|| {
+        let link = start_with_idle(&Arc::default(), &dll, LIMIT * 2);
+        wait_for(&link.cell, Ready);
+        assert!(link.cell.write(Abandoned).is_ok());
+        link.jobs.send(LinkJob::Unload).expect("link thread");
+        wait_for(&link.cell, Gone);
+    });
+    assert_eq!(
+        records(&events),
+        loaded_then(Level::DEBUG, "makoto_late_result")
+    );
+    assert_eq!(dll.count(FakeCall::Unload), 0);
 }

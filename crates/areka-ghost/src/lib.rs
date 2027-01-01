@@ -17,7 +17,7 @@
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
 //! - `helper_launch`（crate 内） — 補助のプロセスを起こして DLL を読ませるまでの手順。
-//! - `makoto_link`（crate 内） — MAKOTO の DLL 1 本の状態と、外から終わらせる手の置き場。
+//! - `makoto_link`（crate 内） — MAKOTO の DLL 1 本を受け持つスレッドと状態、外から終わらせる手の置き場。
 //! - `makoto_peer`（crate 内） — MAKOTO の DLL 1 本の相手の口と、失敗の種類。
 //! - `makoto_wiring`（crate 内） — MAKOTO の鎖の材料。
 //! - `outside_writes`（crate 内） — 実行系の外からの書きを数え、記憶を閉じる前に待つ部品。

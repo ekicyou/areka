@@ -16,6 +16,17 @@ pub enum MakotoSide {
     Shell,
 }
 
+impl MakotoSide {
+    /// 記録の `side` とスレッドの名前に書く語。
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ghost => "ghost",
+            Self::Shell => "shell",
+        }
+    }
+}
+
 /// 起こす DLL 1 本の材料。
 pub struct LinkPlan {
     /// ゴーストの名前（記録に使う）。

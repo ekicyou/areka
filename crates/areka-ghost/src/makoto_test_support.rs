@@ -20,6 +20,8 @@ pub(crate) enum FakeCall {
     Exchange,
     Idle,
     Unload,
+    /// 接続のスレッドが相手を落とすところ。相手が終わった後でも止まる。
+    Drop,
     Kill,
 }
 
@@ -27,10 +29,20 @@ pub(crate) enum FakeCall {
 struct FakeState {
     calls: Vec<FakeCall>,
     hang_at: Option<FakeCall>,
+    fail_at: Option<FakeCall>,
+    panic_at: Option<FakeCall>,
     hanging: bool,
     /// 放した回数。同じ呼び出しを止め直しても、前に放した分は止まったままにならない。
     releases: u64,
-    killed: bool,
+    /// 相手のプロセスが終わっているか（自分から終わった場合と、終わらされた場合）。
+    ended: bool,
+}
+
+impl FakeState {
+    fn end(&mut self) {
+        self.ended = true;
+        self.hanging = false;
+    }
 }
 
 type Reply = Box<dyn FnMut(&[u8]) -> Result<Vec<u8>, ExchangeFailure> + Send>;
@@ -89,6 +101,22 @@ impl FakeDll {
         self.0.changed.notify_all();
     }
 
+    /// 次からの `call`（読み込みか降ろし）を失敗させる。
+    pub(crate) fn fail_at(&self, call: FakeCall) {
+        self.lock().fail_at = Some(call);
+    }
+
+    /// 次からの `call` を、止まる番ならその後で、panic させる。
+    pub(crate) fn panic_at(&self, call: FakeCall) {
+        self.lock().panic_at = Some(call);
+    }
+
+    /// 相手が自分から終わる（終わらせる手は数えない）。
+    pub(crate) fn exit(&self) {
+        self.lock().end();
+        self.0.changed.notify_all();
+    }
+
     /// `call` が呼ばれた回数。
     pub(crate) fn count(&self, call: FakeCall) -> usize {
         self.lock().calls.iter().filter(|c| **c == call).count()
@@ -103,13 +131,17 @@ impl FakeDll {
             if slot.install(Arc::clone(&kill)).is_err() {
                 kill().expect("the fake kill never fails");
             }
-            if dll.enter(FakeCall::Load) {
-                return Err(MakotoLoadFailure {
-                    stage: LoadStage::Handshake,
-                    detail: "killed while loading".to_owned(),
-                });
-            }
-            Ok(Box::new(FakePeer(dll)))
+            let (stage, detail) = if dll.enter(FakeCall::Load) {
+                (LoadStage::Handshake, "ended while loading")
+            } else if dll.fails(FakeCall::Load) {
+                (LoadStage::LoadRefused, "refused to load")
+            } else {
+                return Ok(Box::new(FakePeer(dll)));
+            };
+            Err(MakotoLoadFailure {
+                stage,
+                detail: detail.to_owned(),
+            })
         })
     }
 
@@ -118,18 +150,22 @@ impl FakeDll {
         Arc::new(move || {
             let mut state = dll.lock();
             state.calls.push(FakeCall::Kill);
-            state.killed = true;
-            state.hanging = false;
+            state.end();
             dll.0.changed.notify_all();
             Ok(())
         })
     }
 
-    /// 呼び出しを覚え、止める番なら止まる。終わらされていれば真を返す。
+    fn fails(&self, call: FakeCall) -> bool {
+        self.lock().fail_at == Some(call)
+    }
+
+    /// 呼び出しを覚え、止める番なら止まる。相手が終わっていれば真を返す。
     fn enter(&self, call: FakeCall) -> bool {
         let mut state = self.lock();
         state.calls.push(call);
-        let hangs = state.hang_at == Some(call) && !state.killed;
+        let let_go = |state: &FakeState| state.ended && call != FakeCall::Drop;
+        let hangs = state.hang_at == Some(call) && !let_go(&state);
         state.hanging |= hangs;
         let releases = state.releases;
         self.0.changed.notify_all();
@@ -137,13 +173,14 @@ impl FakeDll {
             .0
             .changed
             .wait_timeout_while(state, PATIENCE, |s| {
-                hangs && s.releases == releases && !s.killed
+                hangs && s.releases == releases && !let_go(s)
             })
             .unwrap();
-        let killed = state.killed;
+        let (ended, panics) = (state.ended, state.panic_at == Some(call));
         drop(state);
         assert!(!timeout.timed_out(), "nobody released {call:?}");
-        killed
+        assert!(!panics, "the fake DLL was told to panic at {call:?}");
+        ended
     }
 
     fn lock(&self) -> MutexGuard<'_, FakeState> {
@@ -162,17 +199,26 @@ impl MakotoPeer for FakePeer {
     }
 
     fn exited(&mut self) -> bool {
-        self.0.lock().killed
+        self.0.lock().ended
     }
 
     fn unload(&mut self) -> Result<(), String> {
         if self.0.enter(FakeCall::Unload) {
-            return Err("killed while unloading".to_owned());
+            return Err("ended while unloading".to_owned());
+        }
+        if self.0.fails(FakeCall::Unload) {
+            return Err("refused to unload".to_owned());
         }
         Ok(())
     }
 
     fn on_idle(&mut self) {
         self.0.enter(FakeCall::Idle);
+    }
+}
+
+impl Drop for FakePeer {
+    fn drop(&mut self) {
+        self.0.enter(FakeCall::Drop);
     }
 }
