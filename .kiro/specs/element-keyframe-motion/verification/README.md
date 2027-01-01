@@ -2,7 +2,7 @@
 
 ## 測る検体のシェル（`shells/`）
 
-5 つのシェルは `shells/generate.py` が作る（`python generate.py`。Pillow が要る）。絵と `surfaces.txt` は手で直さず、生成の台本を直して作り直す。
+8 つのシェルは `shells/generate.py` が作る（`python generate.py`。Pillow が要る）。絵と `surfaces.txt` は手で直さず、生成の台本を直して作り直す。
 
 | シェル | 中身 | 場面 |
 |---|---|---|
@@ -11,6 +11,44 @@
 | `parts` | `breath` に、element の上下の揺れ（`translate-y` ±4 px）と、まとまりの傾き（`rotate` ±3 度）を足した物 | W2 |
 | `dither` | `breath` の肩掛けの element を `blend-dither` にした物。呼吸で描き直しが続く | W3 |
 | `wide` | `breath` に、4 辺へ 274 px（外形の長い辺 547 px の半分）まで届く `translate` を足した物 | W4 |
+
+上の 5 つは待機の負荷を測る物で、以下の「揃えた条件」から「`parts` の余白の見え方」までは、この 5 つの話である。残りの 3 つは次のとおり。
+
+| シェル | 中身 | 場面 |
+|---|---|---|
+| `look` | 表情 3 つ（サーフェス 0・1・2）と、相方の側の窓が使うサーフェス 10 | 見え方の確かめ・W6〜W8 |
+| `many-surfaces` | サーフェス 1,000 個（0〜999）。ブレスも呼吸の参照の行も 1,000 | W9 |
+| `shared-breath` | サーフェス 1,000 個（0〜999）。`surface0-999` のブレス 1 つと参照の行 1 つ | W9 |
+
+### `look` の表情
+
+台本の `\s[0]`・`\s[1]`・`\s[2]` で替える。呼吸（サーフェス自身の `scaling-y`・4 秒）は 3 つとも持ち、表情を替えても続く。
+
+| 番号 | 呼吸のほかの動き | 見ること |
+|---|---|---|
+| 0（丸い目と横一文字の口） | 四角い板が下端を軸に ±12 度揺れる（2 秒） | 呼吸と揺れの滑らかさ。体の 1 px の線と縁が途切れないか（W6 の戻し先にも使う） |
+| 1（丸い口） | 揺れに加えて、表情が出たときに全体が 1 度跳ねる（上へ 40 px・0.7 秒） | 跳ねの滑らかさ。0 と続けて替えたときの途切れとちらつき。跳ねで外形の上へ出た部分が欠けないか |
+| 2（三角の口） | 左の板が 1 周 8 秒で回る・右の板が切り抜かれて戻る（3 秒）・赤い帯が右へ 60 px 動いて外形の外へ出る（3 秒） | 斜めの縁と切り抜きの縁（W8）。帯の欠け |
+
+- 板と帯は端の画素まで不透明で、1 px の枠・白い対角線・黒い横線を持つ。縁のがたつきや画素の欠けは、この線で見る。
+- 隠して戻す・最小化から戻す（W6）と、起動と切り替えの最初の絵（W7）は、どの表情でも見られる。`\s[-1]` で隠して `\s[1]` で戻すと、跳ねは頭から始まる。`\s[1]` を出したまま最小化して戻したときは、跳ねは始まらない。
+- 赤い帯の先は、ゴーストが画面の右端に立つと画面の外に出る。帯の欠けを見るときは、ゴーストを左へ寄せる。
+
+### 見積もりの検体
+
+`many-surfaces` と `shared-breath` は、100×200 の板 1 枚を全部のサーフェスで使う。どのサーフェスも呼吸するので、`\s[0]`・`\s[500]`・`\s[999]` はどれも同じ見え方になる。`surfaces.txt` は小さい（約 70 KB 以下）ので、作った物を置いてある。
+
+### 3 つのシェルを本物の areka で確かめる
+
+`load-check.ps1` は、検体 `emo2` の写しのシェルと台本を差し替えて、3 つを順に本物の areka に出す（約 1 分）。`shell_target` か動きの `WARN`・`ERROR` が出るか、400 ms あけた 2 枚の画面の写しが同じなら、`FAIL` と書いて終了コード 1 で終わる。記録と写しは `target\kf-load-check\` に残る。排他テストの机を持ち、リポジトリの根で走らせる。
+
+```text
+cargo build --release -p areka
+cargo build --release -p areka-shiori-host --target i686-pc-windows-msvc
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/load-check.ps1
+```
+
+検体 `emo2` の写し先（`target\debug\nar-sample-path.exe`）が無ければ、`cargo build -p sample-ghost-kit` で作る。
 
 ### 揃えた条件
 
@@ -43,7 +81,13 @@ cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/s
 
 ### 窓を出さない読み取りの確かめ
 
-無い番号を `--surface 99999` で指すと、道具はシェルを読み込んだ後、窓を作る前に終了コード 1 で終わる。`keyframe` の行の書き間違いは `WARN areka_emo_present::shell_target` の行になる。
+無い番号を `--surface 99999` で指すと、道具はシェルを読み込んだ後、窓を作る前に終了コード 1 で終わる。`keyframe` の行の書き間違いは `WARN areka_emo_present::shell_target` の行になる。終わりの `ERROR`（サーフェス 99999 が無い）は、いつも 1 行出る。
+
+```text
+cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/specs/element-keyframe-motion/verification/shells/<名前> --surface 99999
+```
+
+相手に使えない値（サーフェス自身の `rotate` など）の記録は、絵を出したときに出るので、この読み取りでは見えない。
 
 ## 待機の負荷（W1・2026-12-31）
 

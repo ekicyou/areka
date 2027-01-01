@@ -1,6 +1,6 @@
-"""測る検体のシェル 5 つ（絵と surfaces.txt・descript.txt）を、このファイルの隣に作り直す。
+"""検体のシェル（絵と surfaces.txt・descript.txt）を、このファイルの隣に作り直す。
 
-使い方: python generate.py（Pillow が要る）。絵は 5 つで同じバイト列になる。
+使い方: python generate.py（Pillow が要る）。測る 5 つ（still〜wide）の絵は同じバイト列になる。
 """
 
 from pathlib import Path
@@ -15,15 +15,15 @@ SS = 4  # 縁をなめらかにするために大きく描いて縮める倍率
 SKIN, HAIR, DRESS, TRIM, INK = "#f6d3bc", "#3f6f73", "#d9a441", "#f4ead2", "#2b2333"
 
 
-def paint(shapes):
-    image = Image.new("RGBA", (W * SS, H * SS))
+def paint(shapes, size=(W, H)):
+    image = Image.new("RGBA", (size[0] * SS, size[1] * SS))
     draw = ImageDraw.Draw(image)
     for kind, xy, fill in shapes:
         if kind == "polygon":
             draw.polygon([(x * SS, y * SS) for x, y in xy], fill=fill)
         else:
             getattr(draw, kind)([v * SS for v in xy], fill=fill)
-    return image.resize((W, H), Image.BOX)
+    return image.resize(size, Image.BOX)
 
 
 def images():
@@ -58,8 +58,8 @@ def images():
     return {"body.png": body, "arm.png": arm, "ribbon.png": ribbon}
 
 
-def keyframe(name, target, *frames, extra=()):
-    rows = [f"target,{target}", "time,4s", "iteration-count,infinite", "easing,ease-in-out", *extra]
+def keyframe(name, target, *frames, extra=(), time="4s", count="infinite", easing="ease-in-out"):
+    rows = [f"target,{target}", f"time,{time}", f"iteration-count,{count}", f"easing,{easing}", *extra]
     rows += [f"frame,{at},{value}" for at, value in frames]
     return f"keyframe.{name}\n{{\n" + "\n".join(rows) + "\n}\n\n"
 
@@ -98,18 +98,104 @@ SHELLS = {
 }
 
 
+# ここから下は、見え方を確かめる look と、余白の見積もりを測る 2 つ。
+LOOK_W, LOOK_H = 200, 300
+
+
+def hard(size, fill, line):
+    """縁まで不透明な板に、1 px の枠と対角線を引く（縮めないので縁は硬いまま）。"""
+    image = Image.new("RGBA", size, fill)
+    draw = ImageDraw.Draw(image)
+    w, h = size
+    draw.rectangle((0, 0, w - 1, h - 1), outline=INK)
+    draw.line((0, 0, w - 1, h - 1), fill="white")
+    draw.line((0, h // 2, w - 1, h // 2), fill=INK)
+    return image
+
+
+def face(mouth):
+    return paint([
+        ("ellipse", (24, 14, 42, 40), INK),
+        ("ellipse", (78, 14, 96, 40), INK),
+        *mouth,
+    ], (120, 80))
+
+
+def look_images():
+    body = paint([
+        ("ellipse", (20, 4, 180, 150), INK),
+        ("ellipse", (23, 7, 177, 147), SKIN),
+        ("polygon", [(60, 136), (140, 136), (196, 299), (4, 299)], INK),
+        ("polygon", [(62, 139), (138, 139), (192, 296), (8, 296)], DRESS),
+    ], (LOOK_W, LOOK_H))
+    ImageDraw.Draw(body).line((30, 262, 170, 262), fill=INK)  # 呼吸で途切れを見る 1 px の線
+    return {
+        "body.png": body,
+        "face0.png": face([("rectangle", (48, 58, 72, 62), INK)]),
+        "face1.png": face([("ellipse", (44, 46, 76, 72), "#b4535c")]),
+        "face2.png": face([("polygon", [(44, 66), (60, 52), (76, 66)], INK)]),
+        "card.png": hard((64, 64), HAIR, TRIM),
+        "bar.png": hard((120, 20), "#c0455a", TRIM),
+    }
+
+
+def look_surface(number, face_file, own, parts):
+    rows = [f"keyframe,{own}", "element0,overlay,body.png,0,0", f"element1,overlay,{face_file},40,40"]
+    rows += [f"element{n},overlay,{row}" for n, row in enumerate(parts, 2)]
+    return f"surface{number}\n{{\n" + "\n".join(rows) + "\n}\n\n"
+
+
+def shell_text(definitions, blocks):
+    return f"charset,UTF-8\n// generate.py が作る。手で直さない。\n\ndescript\n{{\nversion,1\n}}\n\n{definitions}{blocks}"
+
+
+SWAY = keyframe("揺れ", "rotate", ("0%", "0deg"), ("25%", "12deg"), ("75%", "-12deg"), ("100%", "0deg"), time="2s")
+HOP = keyframe(
+    "跳ね", "translate-y", ("0%", "0"), ("40%", "-40"), ("70%", "0"), ("85%", "-10"), ("100%", "0"),
+    time="700ms", count="1",
+)
+SPIN = keyframe("回る", "rotate", ("0%", "0deg"), ("100%", "360deg"), time="8s", easing="linear")
+CROP = keyframe("切抜き", "clipping", ("0%", "0 0 100% 100%"), ("50%", "30% 20% 70% 55%"), ("100%", "0 0 100% 100%"), time="3s")
+OUT = keyframe("はみ出し", "translate-x", ("0%", "0"), ("50%", "60"), ("100%", "0"), time="3s")
+
+SWAYING = "card.png,68,190,--keyframe,揺れ,--transform-origin,50%,100%"
+LOOK = shell_text(
+    BREATH + SWAY + HOP + SPIN + CROP + OUT,
+    look_surface(0, "face0.png", "呼吸", [SWAYING])
+    + look_surface(1, "face1.png", "呼吸,--keyframe,跳ね", [SWAYING])
+    + look_surface(2, "face2.png", "呼吸", [
+        "card.png,24,180,--keyframe,回る",
+        "card.png,112,180,--keyframe,切抜き",
+        "bar.png,80,124,--keyframe,はみ出し",
+    ])
+    # 相方の側の窓が使う番号。無いと起動の採寸が警告を出す。
+    + "surface10\n{\nelement0,overlay,card.png,0,0\n}\n",
+)
+TILE_BLOCK = "{\nkeyframe,呼吸\nelement0,overlay,tile.png,0,0\n}\n\n"
+MANY = shell_text(BREATH, "".join(f"surface{n}\n{TILE_BLOCK}" for n in range(1000)))
+SHARED = shell_text(BREATH, f"surface0-999\n{TILE_BLOCK}")
+
+
+def write_shell(name, pictures, text, binds=""):
+    folder = HERE / name
+    folder.mkdir(exist_ok=True)
+    for file, picture in pictures.items():
+        picture.save(folder / file, optimize=True)
+    (folder / "surfaces.txt").write_text(text, encoding="utf-8", newline="\n")
+    descript = f"charset,UTF-8\ntype,shell\nname,keyframe-{name}\nseriko.use_self_alpha,1\n{binds}"
+    (folder / "descript.txt").write_text(descript, encoding="utf-8", newline="\n")
+
+
 def main():
     pictures = images()
     assert pictures["arm.png"].getextrema()[3][1] == 128, "肩掛けが半透明でない"
     for name, text in SHELLS.items():
-        folder = HERE / name
-        folder.mkdir(exist_ok=True)
-        for file, picture in pictures.items():
-            assert picture.size == (W, H)
-            picture.save(folder / file, optimize=True)
-        (folder / "surfaces.txt").write_text(text, encoding="utf-8", newline="\n")
-        descript = f"charset,UTF-8\ntype,shell\nname,keyframe-{name}\nseriko.use_self_alpha,1\nsakura.bindgroup10.default,1\n"
-        (folder / "descript.txt").write_text(descript, encoding="utf-8", newline="\n")
+        assert all(picture.size == (W, H) for picture in pictures.values())
+        write_shell(name, pictures, text, "sakura.bindgroup10.default,1\n")
+    write_shell("look", look_images(), LOOK)
+    tile = {"tile.png": hard((100, 200), DRESS, TRIM)}
+    write_shell("many-surfaces", tile, MANY)
+    write_shell("shared-breath", tile, SHARED)
 
 
 if __name__ == "__main__":
