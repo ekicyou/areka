@@ -239,3 +239,44 @@ SHIORI だけの読み直しは、束も仕事も使い回す（`ghost_session_r
 | 5 の 1 と仮定 4 | `GpuRig` を使うテストは本体に在り、`brief.md` の 6.5 GB も `cargo test -p areka` の数である。本体も測らないと、`GpuRig` の直しの効き目は見えない。`areka-emo-text` の `Rig` も同じで、`areka-session` の走りには出ない。本体の確保を数える 3 つの組は、今の走りでも `--skip` で外している |
 | Adjacent expectations | 足場のファイルを触る `keyframe-script-control` が挙がっていない |
 | 過剰な要件 | 見当たらない。4 の 3 は、コードの上ではすでに満たしている（確かめだけが残る） |
+
+---
+
+# 設計の段の調べ（2027-01-01）
+
+調べの種類: 今あるコードへの小さな追加（軽い調べ）。コードを読んだだけで、ビルドも走りもしていない。`origin/main` は d206c1c90 のまま。
+見たスキル: `kiro-spec-design`・`japanese-writing`。
+
+## 分かったこと
+
+- 5 つの支えの欄の順と、最後の送信端が落ちる時を、コードで確かめた。表は `design.md` の「5 つの支え」に在る。
+- `actor_choice_marker_tests.rs` の `Scene` は `rig` を `talk` より前に宣言している。`Rig` の中でループを回すだけでは、`Talk` の送信端が残る。欄の順を入れ替える必要が在る。4 章ではこの点を挙げていなかった。
+- 足場の片付けの前の D2D の数は、起動だけで 9、装着で 23、字を描いて 29 だった（調べの走り）。「1 より大きい」だけでは、字を描いた証拠にならない。戻りを防ぐテストは、文字の面が在ることも確かめる。
+- `areka_runtime::bindings::ID2D1Device` は `D2D1Device::as_interface` にそのまま渡せる（`gpu_on` が使っている）。参照を数える口のために、型を新しく定義しなくてよい。
+- 切り替えで生える窓: `commit_ghost_windows` が、窓を作る閉包を `WintfTaskPool` へ積む。本番では `Input` の段の `drain_task_pool_commands` が当てる。この関数は公開で、テストから `&mut World` で呼べる（`areka/src/mcp/set_property_raise_on_talk_tests.rs:277` に例が在る）。
+- 偽の窓: `areka_placement::test_support::give_fake_handles` が `WindowHandle` を付ける。`WindowHandle` のフックが `DPI` を後から書くので、`world.flush()` の後に `DPI` を入れる（`spawn_windows` と同じ順）。
+- `LapRig` の上のゴーストの切り替えは、`shell_balloon_switch_session_abort_tests.rs` の `rig_ab` に例が在る。ただし、切り替え先の窓と描画までは見ていない。
+- `lap_rig_of` は `ghost_session.rs` の下のモジュールからだけ見える。切り替えのテストは `ghost_session.rs` から接続する。
+- `tools/` に、テストのプロセスのスレッドの数とメモリを採る物は無い。実機の走りの帯と机は `tools/real-run.ps1 -Desk` が持つ。
+
+## 9 章の問いへの答え
+
+| 問い | 決め |
+|---|---|
+| 1. 足場の直し | 案 A。終わりは poll で確かめる |
+| 2. 5 つの支え | 捨てるときにループを回す欄 `PumpOnDrop`。案 D は採らない |
+| 3. どこで数えるか | 戻りを防ぐテストと切り替えのテストだけ。足場の中では毎回数えない（仕事の終わりは毎回確かめる） |
+| 4. 置き場 | `areka-runtime/src/spine.rs`。`areka-emo-text` は自分の支えに小さな型を持つ |
+| 5. 切り替えのテスト | `LapRig` の部品で組む。組み方は書けたが、走らせていない |
+
+## まとめ方の見直し
+
+- **共通にする**: 5 つの支えは「送信端が落ちた後に 1 回回す」で同じである。型を 1 つにした。`areka-emo-text` だけは層の都合で 2 つ目を持つ。
+- **作るか、在る物を使うか**: `pump_until_idle`・`give_fake_handles`・`drain_task_pool_commands`・`LapRig`・`tools/real-run.ps1` を使う。新しく作るのは 3 つの支えだけである。
+- **減らす**: 取り消しの口、計測の道具、許可の変更、足場の中で毎回数える仕組みは作らない。
+
+## 危険
+
+- 切り替えのテストで、比べる 2 つの時点の数がそろわない恐れが在る。もう 1 周した数と比べて原因を分ける。
+- 支えの外に描画の資源を持つテストが在ると、ループを回しても 1 に戻らない。支えごとの計測で見つける。
+- 直しの前の計測を忘れると、後から取り直すのに作業を戻すことになる。コードを変える前のタスクに置く。
