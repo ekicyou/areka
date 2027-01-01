@@ -153,6 +153,26 @@ $env:AREKA_WINDOW_REOPEN="100"; pwsh -NoProfile -File tools/real-run.ps1 -- carg
 - `close_races`・`close_ways`・`reopen_fresh` は増えを測らず、窓の動きを確かめる。後の 2 本は本物のマウスとキーを使う
 - 結果は `target\window-reopen\<走りの名>.txt` に残る。`windows-reactor` か Windows App Runtime の版を上げるときに回す 3 本と、比べる値は `.kiro/steering/tech.md` に在る
 
+### MAKOTO の DLL の実機の確かめ
+
+`crates/areka/tests/makoto_real_run.rs` は、MAKOTO の DLL を置いた検体 `emo2` の写しを本物の areka で起こし、MCP の `sakurascript` で台詞を 2 つ流す。再生へ渡った台本を `get_log` の `script` で読み、DLL が足した語と順を判定する。本物の窓を出すので `#[ignore]` を付けてあり、環境変数を置かなければ、`--ignored` を付けても素通りする。排他テストの机を借り（`doc/impl-watch.md`）、帯を付けて回す。
+
+```powershell
+cargo build --locked --target i686-pc-windows-msvc -p areka-shiori-host -p areka-shiori-makoto-testdll
+cargo test --locked -p areka --test makoto_real_run --no-run
+$env:AREKA_MAKOTO_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --locked -p areka --test makoto_real_run -- --ignored gui_ --test-threads=1 --nocapture
+```
+
+| 環境変数 | 走り |
+|---|---|
+| `AREKA_MAKOTO_REAL_RUN`（空でない値） | 試験用の DLL で 4 回起こす。Shift_JIS の応答が化けないことと、ゴースト側・シェル側・両方の 3 通りを確かめる |
+| `AREKA_MAKOTO_REAL_RUN_DIRS`（`<ゴースト側に置くフォルダ>;<シェル側に置くフォルダ>`） | 渡したフォルダの中身を写しに置き、3 通りで 3 回起こす |
+
+- フォルダの中身は、ゴースト側では `ghost\master`、シェル側では `shell\master` の直下へ写される。検体に同じ名前のファイルが在れば写さず、`not copied (exists)` の行に出す
+- 使う DLL は、フォルダの直下の `makoto.dll` か、1 つだけ在る DLL。名前が `makoto.dll` でなければ、写しの `descript.txt` に `makoto,<名前>` を足す
+- 2 つのフォルダの辞書は、台詞の末尾に別々の語を足すものにする。語が同じだと順を見分けられず、赤になる
+- 再生へ渡った台本・MAKOTO の記録の行・時間は `target\makoto-real-run\` に残る
+
 ### emo2 の実機の試験とくり返し
 
 emo2 の検体を本物の areka で起こす試験は 2 本ある。どちらも環境変数で明示したときだけ子を起こし、明示しなければ素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借り（`doc/impl-watch.md`）、帯を付けて回す（「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」）。1 本ずつ回し、ほかの実機の試験や負荷の走りと重ねない。回す前に、回す回数と所要時間の見込みを示しておく。
