@@ -77,7 +77,7 @@ graph LR
 | パスの比べ | 大文字と小文字を区別しない綴りの比べ（`OsStr::eq_ignore_ascii_case`）。指す先のファイルには触れない | 指す先がつながらない共有に在っても、比べる所で UI スレッドが待たない。登録したときの綴りをそのまま比べるので、ふつうはこれで足りる。別の綴り（リンクや短い名前）で指す物は「別の場所の `areka.exe`」に見え、選ぶと書き替わる |
 | テストの差し込み口 | フォルダと exe は World の資源 `StartMenuLink`、MSIX 版かどうかは登記の引数 | 資源が無い World では、選べない項目になるだけで何も読まない。`ReadOnlyRun`・`InstallSide` と同じ流儀 |
 
-research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`shell_balloon_switch_session_tests.rs` などが本物の結線（`body_register.rs` の `register_body` と、`RuntimeWired` を受けるメニューの受け手）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
+research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`body_switch_tests/shell_balloon_switch_session_tests.rs` などが本物の結線（`body_register.rs` の `register_body` と、`RuntimeWired` を受けるメニューの受け手）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
 
 ### Technology Stack
 
@@ -100,7 +100,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 ```
 
 ### 直すファイル（本番）
-- `crates/areka/src/menu/mod.rs` — `pub(crate) mod start_menu_frame;`、`Frame::StartMenu` を列挙と `Frame::ALL` の `OsNotification` と `Settings` の間に足す（17 → 18）。頭の説明の枠の数と一覧を合わせる。
+- `crates/areka/src/menu/mod.rs` — `pub(crate) mod start_menu_frame;`、`Frame::StartMenu` を列挙と `Frame::ALL` の `OsNotification` と `Settings` の間に足す（17 → 18）。頭の説明の枠の数と一覧を合わせる。`wire_runtime_menu` の説明「全部の枠を登記する」を、MSIX 版では「スタートメニューに登録」を登記しないことに合わせる。
 - `crates/areka/src/menu/layout.rs` — `SECTIONS` の `Row::Frame(Frame::OsNotification)` のすぐ下に `Row::Frame(Frame::StartMenu)`。
 - `crates/areka/src/menu/captions.rs` — `FRAME_CAPTIONS` の同じ位置に `(None, Frame::StartMenu, "スタートメニューに登録")`。
 - `crates/areka/src/menu/icons.rs` — `of_frame` に 1 腕。頭の説明の「手で描いた `bell.svg`」に `start-menu.svg` を足す。
@@ -111,7 +111,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 
 ### 直すファイル（テスト）
 - `menu/mod_registry_tests.rs`・`menu/captions_tests.rs`・`menu/layout_tests.rs`・`menu/icons_tests.rs`・`menu/plan_tests.rs`（頭の説明だけ）
-- `session_tests/ghost_session_restart_tests.rs`・`session_tests/ghost_session_switch_tests.rs`
+- `body_switch_tests/ghost_session_restart_twice_tests.rs`・`body_switch_tests/ghost_session_switch_tests.rs`（`areka-session` の `ghost_session_restart_tests.rs` は別のファイルで、直さない）
 - `main_package_order_tests.rs`
 - `crates/areka/tests/reactor_real_run/menu_look.rs`
 
@@ -360,7 +360,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 - 数と並びを直す。所は「着手前に測り直す所」。
 - `layout_tests.rs` に、`Frame::StartMenu` だけを除いた計画の姿が、今の 31 行と同じになるテストを足す（1.5）。
 - `main_package_order_tests.rs` の `production_passes_the_package_judgement_to_the_bridge_and_initial_install` の列に、`menu/mod.rs` の `start_menu_frame::register(world,areka_session::package::is_msix())` を足す（1.4）。
-- `main_package_order_tests.rs` に、`main.rs` の `start_menu::install(` が 1 回だけ在り、`= boot_first_ghost(` より前に在ることを確かめるテストを足す。呼び手が `main.rs` だけであることは、`readonly_body_tests.rs` の走査と同じ形で確かめる。呼び出しが落ちると項目が黙って薄い色のままになり、テストの土台が呼ぶと本物のスタートメニューに触れるため（1.1・5.2・7.1）。
+- `main_package_order_tests.rs` に、`main.rs` の `start_menu::install(` が 1 回だけ在り、`= boot_first_ghost(` より前に在ることを確かめるテストを足す。呼び手が `main.rs` だけであることは、`body_rule_tests/readonly_body_tests.rs` の走査と同じ形で確かめる。呼び出しが落ちると項目が黙って薄い色のままになり、テストの土台が呼ぶと本物のスタートメニューに触れるため（1.1・5.2・7.1）。
 - `icons_tests.rs` では `start_menu_frame::register(&mut world, false)` を呼ぶ。資源を据えないので、何も読まない。
 
 ### 実機の確かめ（7.4）
@@ -393,7 +393,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 
 ## 着手前に測り直す所
 
-`popup-menu-shell-look` と `tasktray-minimize` も `menu/` に枠を足す。行番号ではなく名前で探し、次を測ってから始める。数は `bab5b2f` で測った。
+`popup-menu-shell-look` と `tasktray-minimize` も `menu/` に枠を足す。行番号ではなく名前で探し、次を測ってから始める。数は `d206c1c90` で測った。
 
 | 所 | 今 → この spec の後 |
 |---|---|
@@ -406,16 +406,16 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | `layout_tests.rs` の行と区切り線・項目の数・案内の番号 | `(14, 4)` → `(15, 4)`・18 → 19・「19 案内」→「20 案内」 |
 | `layout_tests.rs` のテスト名 `all_seventeen_frames_make_fourteen_rows_and_four_separators` | 数に合わせて直す |
 | `icons_tests.rs` の `FIXED`・図形の数 2 か所・1 段目の行 | 21 → 22・21 → 22・14 → 15 |
-| `ghost_session_restart_tests.rs`（2 か所）・`ghost_session_switch_tests.rs`（1 か所）の登記の一覧 | `Frame::OsNotification` の次に 1 つ |
+| `body_switch_tests/` の `ghost_session_restart_twice_tests.rs`（2 か所）・`ghost_session_switch_tests.rs`（1 か所）の登記の一覧 | `Frame::OsNotification` の次に 1 つ |
 | `tests/reactor_real_run/menu_look.rs` の `FIRST_LEVEL` | 14 → 15 |
-| `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 22・14 → 15・21 → 22。⑴ に並ぶ項目の名前にも足す |
+| `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 23・14 → 15・21 → 23。表は今 22 行で、「リンクの行き先をコピー」が本文の数に入っていないので、合わせて数える。内訳は「1 段目の 15 行、見出しの下の 7 項目、リンクを右クリックしたメニューの 1 項目」と書く。⑴ に並ぶ項目の名前には、2 つとも足す |
 | 枠の登記の呼び場所 | `menu/mod.rs` の `wire_runtime_menu`。登記の字面を見るテストも、このファイルを読む |
 | 資源を据える場所 | 今は `fn main` の `package::install` の次。最初のゴーストより前であればよい |
-| 本物の結線でメニューの写しを取るテスト | 今は `shell_balloon_switch_session_tests.rs`。どれも `StartMenuLink` を据えていないこと |
+| 本物の結線でメニューの写しを取るテスト | 今は `body_switch_tests/shell_balloon_switch_session_tests.rs`。どれも `StartMenuLink` を据えていないこと |
 
 ## 利用者向けの文
 
-`x.y.z` は、`main` に入る時点で次に出す予定の版にする（`book/AUTHORING.md` 7 節）。
+版の印は、次に出す予定の 0.4.5 にする（`book/AUTHORING.md` 7 節）。`main` に入る前に予定の版が変わったら、印も直す。
 
 **`dist/README.txt`「■ 起動」**（「winget で入れたときは」の行の次）。頭の「この説明書は … 時点」の日付も直す。
 ```text
@@ -434,14 +434,14 @@ The first time, open a new terminal and run "areka". To start it from the Start 
 
 **`README.md`**（winget の行の「（スタートメニューには出ません）」を削り、文を足す）
 ```text
-**【x.y.z から】** 起動した後に、右クリックメニューの「スタートメニューに登録」を選ぶと、次からスタートメニューの「areka」でも起動できます。
+**【0.4.5 から】** 起動した後に、右クリックメニューの「スタートメニューに登録」を選ぶと、次からスタートメニューの「areka」でも起動できます。
 ```
 
 **マニュアル**
 
 | 所 | 直し方 |
 |---|---|
-| `usage-menu.md` の表（「通知を受け取る」の次） | 「スタートメニューに登録」｜**【x.y.z から】** スタートメニューの「areka」から起動できるようにします。もう一度選ぶと外れます。Microsoft Store から入れた areka には出ません |
+| `usage-menu.md` の表（「通知を受け取る」の次） | 「スタートメニューに登録」｜**【0.4.5 から】** スタートメニューの「areka」から起動できるようにします。もう一度選ぶと外れます。Microsoft Store から入れた areka には出ません |
 | `usage-menu.md` の並びの説明 | 「通知を受け取る」の下に「スタートメニューに登録」が並ぶことを、版の印を付けて足す。「「設定…」のすぐ上」と書いた今の文を、0.4.2 からの並びとして合うように直す |
 | `usage-menu.md` の箇条書き | チェックの付く項目と、名前の変わらない項目に足す。チェックは、今動いている areka を指すときだけ付くと書く |
 | `usage.md`「起動する」の表 | zip と winget の行に、登録した後はスタートメニューの「areka」でも起動できると足す |

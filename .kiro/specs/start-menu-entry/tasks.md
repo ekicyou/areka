@@ -83,20 +83,21 @@
 - [ ] 4.1 起動のときに場所を据え、メニューへ項目を登記する
   - 場所を据えるのは、本体の起動の入口で、最初のゴーストより前に 1 回だけにする。登記は「通知を受け取る」の登記の次に置き、本物の MSIX 版の判定を渡す
   - 登記は、起動の結線の知らせを受けるメニューの受け手が呼ぶ `wire_runtime_menu`（`menu/mod.rs`）に置く。登記の字面を見るテストも、このファイルを読む
-  - ゴーストの再起動と切り替えのテストの、登記の一覧 3 か所に枠を足す
+  - ゴーストの再起動と切り替えのテスト（`body_switch_tests/` の `ghost_session_restart_twice_tests.rs` と `ghost_session_switch_tests.rs`）の、登記の一覧 3 か所に枠を足す
+  - `wire_runtime_menu` の説明「全部の枠を登記する」を、MSIX 版では登記しない枠があることに合わせる
   - 据え付けが 1 回だけで最初のゴーストより前に在ること・呼び手が本体の入口だけであること・本物の判定を渡していることを、それぞれ字面のテストで固定する
   - 本物の結線でメニューの写しを取るテストが、置き場の資源を据えていないことを確かめる
   - `structure.md` に部品の 1 行を足す。使っていない束縛の警告を数え、残った数と名前を `research.md` に書く（単体テストだけが使う 1 つの見込み）
   - 部品・メニュー・本体の入口にまたがるつなぎのタスクである
   - 完了の形: `cargo test -p areka` が緑になり、zip 版の起動の結線で「スタートメニューに登録」が登記の一覧に現れる
-  - _Boundary: main, menu/mod, session_tests, main_package_order_tests, structure.md_
+  - _Boundary: main, menu/mod, body_switch_tests, main_package_order_tests, structure.md_
   - _Dispatch: standard — 置く場所は設計が示し、またがる結線と字面のテストを書く_
   - _Requirements: 1.1, 1.2, 1.4, 1.5, 2.5, 5.2, 7.1, 7.2_
 
 - [ ] 5. 利用者向けの説明
 - [ ] 5.1 (P) 説明書・winget の案内・`README.md` に、登録のしかたを載せる
   - 設計の「利用者向けの文」の案を、`dist/README.txt` の「■ 起動」、winget の日本語と英語の `InstallationNotes`、`README.md` の winget の行に入れる。`InstallationNotes` の後ろの文は変えない
-  - `dist/README.txt` の頭の日付を直す。`README.md` の文には、`main` に入る時点で次に出す予定の版の印を付ける
+  - `dist/README.txt` の頭の日付を直す。`README.md` の文には、`main` に入る時点で次に出す予定の版（0.4.5）の印を付ける
   - 完了の形: 4 つのファイルに登録のしかたが載り、「スタートメニューには出ません」に当たる文が日英とも残っていない。`dist/README.txt` には、フォルダを動かした後の選び直しと、外す前にチェックを外すことも載っている
   - _Boundary: dist, README.md_
   - _Dispatch: mechanical — 入れる文を設計が書いている_
@@ -114,8 +115,8 @@
 
 - [ ] 5.3 (P) 設定の地図で、項目を予定から今の項目へ移す
   - 予定の表から行を外し、設計の文で今の項目の「通知を受け取る」の次に入れる
-  - 今の項目の数・1 段目の行の数・「5 つの出どころ」の⑴の数と名前の並びを合わせる
-  - 完了の形: `doc/settings-map.md` の今の項目の表の行数と、本文の 3 つの数が一致し、予定の表にこの項目が無い
+  - 今の項目の数・1 段目の行の数・「5 つの出どころ」の⑴の数と名前の並びを合わせる。本文の数に入っていない「リンクの行き先をコピー」も数え、今の項目は 23、1 段目は 15 行にする
+  - 完了の形: `doc/settings-map.md` の今の項目の表が 23 行で、見出しの数・内訳（15＋7＋1）・⑴の数がそれに一致し、予定の表にこの項目が無い
   - _Boundary: doc/settings-map.md_
   - _Dispatch: mechanical — 移す行と直す数を設計が挙げている_
   - _Requirements: 6.6_
