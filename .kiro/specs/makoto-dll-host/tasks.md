@@ -55,7 +55,7 @@
   - _Dispatch: standard — 働きの表は設計にあるが、設定の読みと応答の組み立ては新しいコードになる_
   - _Requirements: 9.3_
 
-- [ ] 1.5 今ある部品だけで測れる値を Windows で測る
+- [x] 1.5 今ある部品だけで測れる値を Windows で測る
   - 補助のプロセスを 3 つ並べて起こしたときの時間とメモリ、応答しない DLL への送信が 60 秒より前に失敗で戻る条件を、1.1 の手順と試験用の DLL で測る。測るコードは `areka-ghost` の中に一時的に置き、測り終えたら消す
   - 仮の答えから外れたら「Windows で測る値」の「外れたら直す所」に従い、骨組みは変えない
   - 完了の状態: 測った値・条件・仮の答えとの差が、この spec のフォルダの `measurements.md` に残る
@@ -291,3 +291,4 @@
 - 1.1: 冷えた状態では、`areka-ghost` の shiori4 のテスト 9 本が補助の exe と試験用の DLL を求めて赤になる。先に `tools/test-all.ps1` の「build i686 artifacts」と同じクレートを建て、`cargo build --locked -p areka-shiori-host -p areka-shiori-testdll-v4 --target x86_64-pc-windows-msvc` も走らせる。本文を調べるテストは、`helper_launch.rs` の順と `shiori_wiring.rs` の順の 2 つに分かれ、`launch_helper(` でつながる。
 - 1.3: 束縛の指示のファイルを足すと、`log-capture-kit` の `GENERATED_BINDINGS_COUNT` も 1 つ増やす。i686 の建て方の写しは `.claude/skills/release/procedure.md` にも在り、そこにも新しいクレートを足した。試験用の DLL は、決まった形でない要求に 400 で答える。
 - 1.4: 設定ファイル `<DLL の幹>.testcfg` は BOM なしの UTF-8 で、知らない行・空行・重なった行があると `load` が偽を返す（記録では `load_refused`・理由は補助のプロセスの標準エラーにだけ出る）。`unload_mark` の中身は `load` が受け取ったバイト列のまま（ANSI）なので、比べるなら ASCII のパスにする。`hang=unload` と合わせると、止まる前に印が書かれる。`append` の語は台詞の文字どおりの末尾（`\e` の後）に付く。
+- 1.5: 測った値は `measurements.md`。応答しない DLL への 1 回目の送信は、14 秒でなく上限の 60 秒まで待って `Ipc(Timeout)` で戻る。3 つ並べた起動は約 0.1 秒で、COMPAT §5 に書く遅れ（1 秒）には当たらない。
