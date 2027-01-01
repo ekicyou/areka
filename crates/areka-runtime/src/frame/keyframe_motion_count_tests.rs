@@ -14,6 +14,9 @@ use super::*;
 #[path = "keyframe_motion_quiet_tests.rs"]
 mod quiet;
 
+#[path = "keyframe_motion_beside_tests.rs"]
+mod beside;
+
 /// `drift`・`fade`・`trim`・`breath` は終わらずに変わり続ける。`pause` は 1 秒待ち、1 秒の動きを 1 秒空けて
 /// 2 回見せて止まる。`hop` は 2 秒ごとに跳ぶ。
 const MOTIONS: &str = "\

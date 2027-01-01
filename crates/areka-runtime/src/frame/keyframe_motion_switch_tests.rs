@@ -236,11 +236,15 @@ impl Desktop {
         .expect("起動の資産を組める");
         let (tx, said) = retained_channel();
         let slot = SwapSlot::default();
+        let animations = SerikoLoopConfig {
+            shell_table: assets.loop_tables.shell.clone(),
+            ..SerikoLoopConfig::disabled()
+        };
         let (sink, actor) = spawn_seriko(
             SurfaceResolver::from_keys(assets.boxes.aliases.clone()),
             assets.static_binds.clone(),
             assets.bind_resolver.clone(),
-            SerikoLoopConfig::disabled(),
+            animations,
             PresentBridge::new(tx).with_swap_slot(slot.clone()),
         );
         let text = TextLayerRuntime::new(TextLayerConfig::default());
