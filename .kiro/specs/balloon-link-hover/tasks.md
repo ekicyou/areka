@@ -123,7 +123,7 @@
   - _Requirements: 4.4, 4.5, 4.7, 4.8, 6.2_
 
 - [ ] 5. 文書
-- [ ] 5.1 (P) 網羅台帳と互換の記録を実物に合わせる
+- [x] 5.1 (P) 網羅台帳と互換の記録を実物に合わせる
   - 台帳の `balloon_tooltip`・`OnChoiceHover`・`OnAnchorHover` の 3 行を実物に合わせ、持ち主を `balloon-link-hover` にする
   - 台帳を直した後、`cargo run -p ukadoc-survey -- report` と `cargo run -p ukadoc-survey -- report-summary` で報告を作り直し、`doc/ukadoc-coverage/` の `briefing.md` の件数と `roadmap-draft.md` の spec の行を合わせる
   - 互換の記録の 2 つの文書に、要件 6.4 の中身を書く。SSP で測っていない決めには、測っていないと書く
