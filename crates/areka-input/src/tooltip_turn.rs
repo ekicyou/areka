@@ -57,10 +57,15 @@ struct TooltipTurns {
 struct TooltipTurn {
     seat: GhostSeatId,
     window: Entity,
-    scope: u32,
-    region: String,
+    target: TurnTarget,
     source: TextSource,
     step: TurnStep,
+}
+
+/// 何のツールチップか。
+enum TurnTarget {
+    /// キャラクターの当たり判定。
+    Region { scope: u32, region: String },
 }
 
 /// 文字の出どころ。
@@ -156,41 +161,59 @@ pub(super) fn opportunity(
     hit: (i64, i64),
     region: String,
 ) {
-    if let Some(prev) = turn_slot(world).take() {
-        proceed(world, prev, Err(EndCause::Replaced));
-    }
     let scope = over.scope;
-    let refuse = |reason| log_opportunity(seat, scope, &region, TextSource::None, reason);
-    if leaving(world, seat) {
-        return refuse("leaving");
-    }
-    match world.get_resource::<TooltipAvailability>() {
-        Some(TooltipAvailability::Ready) => {}
-        Some(TooltipAvailability::Starting) => return refuse("starting"),
-        Some(TooltipAvailability::Unavailable(_)) => {
-            order(world, TooltipOrder::Declined);
-            return refuse("unavailable");
-        }
-        None => return refuse("unavailable"),
+    let target = TurnTarget::Region {
+        scope,
+        region: region.clone(),
+    };
+    if let Err(reason) = make_way(world, seat) {
+        return target.log_opportunity(seat, TextSource::None, reason);
     }
     let defined = in_seat_map::<RuntimeWiring>(world, seat)
         .and_then(|w| w.shell_tooltips().by_name(scope, &region));
     let (source, step) = if let Some(entry) = defined {
-        let id = show(world, over, &entry.text);
+        let id = show(world, over.window, over.client, display_text(&entry.text));
         (TextSource::Definition, TurnStep::Opening(id))
-    } else if let Some(answer) = ask(world, seat, scope, hit, &region) {
-        (TextSource::None, TurnStep::Asking(answer))
     } else {
-        return refuse("not_sent");
+        let references = vec![
+            hit.0.to_string(),
+            hit.1.to_string(),
+            "0".into(),
+            scope.to_string(),
+            region,
+            "0".into(),
+        ];
+        let Some(answer) = ask(world, seat, "tooltip", references) else {
+            return target.log_opportunity(seat, TextSource::None, "not_sent");
+        };
+        (TextSource::None, TurnStep::Asking(answer))
     };
     *turn_slot(world) = Some(TooltipTurn {
         seat,
         window: over.window,
-        scope,
-        region,
+        target,
         source,
         step,
     });
+}
+
+/// 前の番を終えて次の機会に備える。出せないときは、その理由を返す。
+fn make_way(world: &mut World, seat: GhostSeatId) -> Result<(), &'static str> {
+    if let Some(prev) = turn_slot(world).take() {
+        proceed(world, prev, Err(EndCause::Replaced));
+    }
+    if leaving(world, seat) {
+        return Err("leaving");
+    }
+    match world.get_resource::<TooltipAvailability>() {
+        Some(TooltipAvailability::Ready) => Ok(()),
+        Some(TooltipAvailability::Starting) => Err("starting"),
+        Some(TooltipAvailability::Unavailable(_)) => {
+            order(world, TooltipOrder::Declined);
+            Err("unavailable")
+        }
+        None => Err("unavailable"),
+    }
 }
 
 /// 席の出入りを決めた後、止まりの時計の前に呼ぶ。番がその席のものでなければ何もしない。
@@ -213,7 +236,7 @@ pub(super) fn advance(world: &mut World, seat: GhostSeatId, overs: &[Over]) {
     };
     let now = match end_cause(seen) {
         Some(cause) => Err(cause),
-        None => over.ok_or(EndCause::LeftRegion),
+        None => over.map(|o| o.client).ok_or(EndCause::LeftRegion),
     };
     let next = proceed(world, turn, now);
     *turn_slot(world) = next;
@@ -231,15 +254,15 @@ pub(super) fn drop_orphan(world: &mut World) {
     }
 }
 
-/// 番を 1 刻み進め、続く番を返す。`now` は今のカーソルか、消すきっかけ（きっかけなら番は必ず終わる）。
+/// 番を 1 刻み進め、続く番を返す。`now` は番の窓の中の今のカーソルの点か、消すきっかけ（きっかけなら番は必ず終わる）。
 fn proceed(
     world: &mut World,
     mut turn: TooltipTurn,
-    now: Result<&Over, EndCause>,
+    now: Result<(i64, i64), EndCause>,
 ) -> Option<TooltipTurn> {
     match &turn.step {
         TurnStep::Asking(answer) => {
-            let Ok(over) = now else {
+            let Ok(client) = now else {
                 turn.log_outcome("ended_before_shown");
                 return None;
             };
@@ -251,14 +274,7 @@ fn proceed(
                     return None;
                 }
                 Ok(Some(Some(ResourceOutcome::Failed(reason)))) => {
-                    warn!(
-                        event = "shell_tooltip_query_failed",
-                        seat = %turn.seat,
-                        scope = turn.scope,
-                        region = turn.region,
-                        reason,
-                        "tooltip の問い合わせが失敗したので、ツールチップを出さない"
-                    );
+                    turn.warn_query_failed(&reason);
                     turn.log_outcome("query_failed");
                     return None;
                 }
@@ -269,7 +285,8 @@ fn proceed(
                 }
             };
             turn.source = TextSource::Shiori;
-            turn.step = TurnStep::Opening(show(world, over, &text));
+            let id = show(world, turn.window, client, display_text(&text));
+            turn.step = TurnStep::Opening(id);
             Some(turn)
         }
         // きっかけより先に結果を読む（後にすると、出たものを出なかったと記録し、失敗の警告を落とす）。
@@ -317,25 +334,17 @@ fn proceed(
     }
 }
 
-/// ゴーストへ `tooltip` を問い合わせ、答えの受け口を返す（kanade が止まっていれば `None`）。
+/// ゴーストへ `resource` を問い合わせ、答えの受け口を返す（kanade が止まっていれば `None`）。
 fn ask(
     world: &World,
     seat: GhostSeatId,
-    scope: u32,
-    hit: (i64, i64),
-    region: &str,
+    resource: &'static str,
+    references: Vec<String>,
 ) -> Option<ReplyReceiver<Option<ResourceOutcome>>> {
     let (reply, answer) = areka_actor::reply_channel();
     let query = ReferencedResourceQuery {
-        id: ResourceId::Fixed("tooltip"),
-        references: vec![
-            hit.0.to_string(),
-            hit.1.to_string(),
-            "0".into(),
-            scope.to_string(),
-            region.into(),
-            "0".into(),
-        ],
+        id: ResourceId::Fixed(resource),
+        references,
         reply,
     };
     in_seat_map::<MouseWiring>(world, seat)?
@@ -345,21 +354,18 @@ fn ask(
     Some(answer)
 }
 
-/// 今のカーソルの点で出す。
-fn show(world: &mut World, over: &Over, raw: &str) -> TooltipId {
-    let origin = window_origin(world, over.window);
-    let at = (
-        (origin.0 + over.client.0) as i32,
-        (origin.1 + over.client.1) as i32,
-    );
-    let dpi = world.get::<DPI>(over.window).copied().unwrap_or_default();
+/// 窓の中の点 `client` で、`text` をそのまま出す。
+fn show(world: &mut World, window: Entity, client: (i64, i64), text: String) -> TooltipId {
+    let origin = window_origin(world, window);
+    let at = ((origin.0 + client.0) as i32, (origin.1 + client.1) as i32);
+    let dpi = world.get::<DPI>(window).copied().unwrap_or_default();
     let dpi = u32::from(dpi.dpi_x);
     let mut size = cursor_size_for_dpi(dpi);
-    if !cursor_answer::shows_cur_picture(world, over.window) {
+    if !cursor_answer::shows_cur_picture(world, window) {
         size = size_with_setting(size, cursor_base_size(), dpi);
     }
     let request = TooltipRequest {
-        text: display_text(raw),
+        text,
         at,
         avoid: cursor_box(at, extent_or_standard(size, dpi)),
     };
@@ -426,49 +432,66 @@ impl TooltipTurn {
     }
 
     fn log_outcome(&self, reason: &str) {
-        log_opportunity(self.seat, self.scope, &self.region, self.source, reason);
+        self.target.log_opportunity(self.seat, self.source, reason);
     }
 
     fn log_hidden(&self, cause: EndCause) {
+        let TurnTarget::Region { scope, region } = &self.target;
         debug!(
             event = "shell_tooltip_hidden",
             seat = %self.seat,
-            scope = self.scope,
-            region = self.region,
+            scope,
+            region,
             ?cause,
             "ツールチップを終えた"
         );
     }
 
+    fn warn_query_failed(&self, reason: &str) {
+        let TurnTarget::Region { scope, region } = &self.target;
+        warn!(
+            event = "shell_tooltip_query_failed",
+            seat = %self.seat,
+            scope,
+            region,
+            reason,
+            "tooltip の問い合わせが失敗したので、ツールチップを出さない"
+        );
+    }
+
     fn warn_show_failed(&self, reason: &str) {
+        let TurnTarget::Region { scope, region } = &self.target;
         warn!(
             event = "shell_tooltip_show_failed",
             seat = %self.seat,
-            scope = self.scope,
-            region = self.region,
+            scope,
+            region,
             reason,
             "ツールチップを出せない"
         );
     }
 }
 
-/// 機会 1 回の結果を残す（`reason` は出さなかった理由・出したときは空）。
-fn log_opportunity(seat: GhostSeatId, scope: u32, region: &str, source: TextSource, reason: &str) {
-    let source = match source {
-        TextSource::None => "none",
-        TextSource::Definition => "definition",
-        TextSource::Shiori => "shiori",
-    };
-    debug!(
-        event = "shell_tooltip_opportunity",
-        seat = %seat,
-        scope,
-        region,
-        source,
-        shown = reason.is_empty(),
-        reason,
-        "ツールチップを出す機会の結果"
-    );
+impl TurnTarget {
+    /// 機会 1 回の結果を残す（`reason` は出さなかった理由・出したときは空）。
+    fn log_opportunity(&self, seat: GhostSeatId, source: TextSource, reason: &str) {
+        let Self::Region { scope, region } = self;
+        let source = match source {
+            TextSource::None => "none",
+            TextSource::Definition => "definition",
+            TextSource::Shiori => "shiori",
+        };
+        debug!(
+            event = "shell_tooltip_opportunity",
+            seat = %seat,
+            scope,
+            region,
+            source,
+            shown = reason.is_empty(),
+            reason,
+            "ツールチップを出す機会の結果"
+        );
+    }
 }
 
 /// `\n` の 2 字と CR・CRLF を改行の文字にする（ほかは触らない・純粋）。
