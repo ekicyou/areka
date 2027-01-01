@@ -5,11 +5,13 @@
 //! 同期に済ませる: 予約を下ろす → 未処理の運行の通知を捌く → 層の間の知らせを受け手へ渡す → 終了を指示する →
 //! ゴーストを「システム」の理由で降ろす → きれいな終わりなら起動中の印を消す → 書いている最中の
 //! 背景の仕事を同じ予算の残りで待つ。続きは本体の受け手が、残った知らせを渡し、WinUI3 の部品の土台
-//! （reactor のスレッド）を同じ予算の残りで止めてから、[`SessionEndDone::done`] で終わりを記録する
-//! （全体で 3 秒）。告知（メッセージボックス）は出さない（OS の終了を塞がない・失敗は記録に残る）。
+//! （reactor のスレッド）を同じ予算の残りで止めてから、[`SessionEndDone::done`] で MAKOTO の DLL が降りるのを
+//! 待ち、終わりを記録する（全体で 3 秒）。告知（メッセージボックス）は出さない（OS の終了を塞がない・失敗は記録に残る）。
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use areka_ghost::MakotoHost;
 use areka_kanade::{CloseReason, WaitBudget};
 use bevy_ecs::prelude::*;
 
@@ -38,17 +40,26 @@ pub struct SessionEnded;
 /// 後始末に入った時点から数える。
 pub const SESSION_END_SHIORI_LIMIT: Duration = Duration::from_secs(3);
 
-/// 後始末の終わりの記録の材料。
+/// 降りない MAKOTO の DLL を終わらせる手間を、予算の中に収めるための余り。
+const MAKOTO_KILL_MARGIN: Duration = Duration::from_millis(200);
+
+/// 後始末の終わりの記録の材料と、最後に待つ MAKOTO の鎖。
 #[must_use = "土台を止めた後に done() で終わりを記録すること"]
 pub struct SessionEndDone {
     started: Instant,
     down_ok: bool,
     shiori_cut: bool,
+    makoto: Vec<Arc<MakotoHost>>,
+    makoto_until: Instant,
 }
 
 impl SessionEndDone {
-    /// 後始末の終わりを記録する（所要は予算の出発点から今まで）。
+    /// MAKOTO の DLL が降りるのを期限まで待ち（期限を過ぎていれば残りをすぐ終わらせる）、後始末の終わりを
+    /// 記録する（所要は予算の出発点から今まで）。
     pub fn done(self) {
+        for chain in &self.makoto {
+            chain.wait_unloaded(self.makoto_until);
+        }
         tracing::info!(
             event = "os_session_end_done",
             ms = self.started.elapsed().as_millis() as u64,
@@ -62,6 +73,7 @@ impl SessionEndDone {
 /// OS のセッションの終了の後始末を済ませ、終わりを記録する値を返す（2 通目以降は何もせず `None`）。
 ///
 /// ゴーストを降ろす待ちと背景の仕事の待ちは、同じ `budget` から数える（足し算にしない）。
+/// MAKOTO の DLL が降りるのは、ここでは待たない（降りない DLL が、印の始末と土台の停止の時間を使うため）。
 /// 呼び手は戻った後に残りの知らせを取り出し、土台を同じ `budget` で止めてから [`SessionEndDone::done`] を呼ぶ。
 ///
 /// 切替の予約を先に下ろすので、後から届く停止通知が切替先を起こさない。未処理の運行の通知は
@@ -184,6 +196,8 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) -> Option<Session
         started,
         down_ok,
         shiori_cut,
+        makoto: down.makoto,
+        makoto_until: started + limit.saturating_sub(MAKOTO_KILL_MARGIN),
     })
 }
 
