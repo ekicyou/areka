@@ -100,3 +100,10 @@
 - 規模: 28 タスク。シェルの読み手・配置・バルーンの読み手を広く触る。シェルの読み手を触るほかの spec を全部先に着地させ、最後に実装する。
 - 先に要るもの: 働きの上では無し。
 - 優先度の区分: C。
+
+## 申し送り（`shell-surfaces-split-files` より・2027-01-01・着地）
+
+- 設計の「ほかの spec との順」の同 spec の行は、「相手が先のとき」の列の作業になる。`FileIssue { file, issue }` と `parse_files` は設計の想定の形で在る（`crates/areka-parsers/src/shell/parse.rs`）。文面 1 つの `parse_all` も残る。
+- 同 spec は `OverriddenAnimationSort`（使わなかった `animation-sort` の知らせ）も足した。`collision-sort` にも同じ知らせを出すかを見る。
+- ファイルの番号を名前に直すのは `crates/areka-emo-present/src/shell_target_surfaces_files.rs` である。
+- 出どころ: `completed/shell-surfaces-split-files/design.md`。

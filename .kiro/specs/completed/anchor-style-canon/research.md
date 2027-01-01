@@ -300,3 +300,208 @@ A を推す。集合の中身（足す・含むかを見る・数）は `windows
 | 先行 spec の着地した形が設計と違う | 最初のタスクで照合する。よりかかる所は `design.md` の表に限った |
 | 下線の道の移し替えで画素が変わる | ソースを変える前に `before` を書く。外れたときに直す所を 3 つ用意した |
 | `areka-input` のファイルが `crate-tangle-interface` で動く | 同 spec の後に着手し、関数の名前で引き直す |
+
+## 12. 先行 spec の実装との照合（2026-12-31）
+
+先行 spec（`choice-marker-styling`）の枝の `e2b5f3ccd` を読み、設計を照合した。`main` は `69fb9a8e7` で、先行 spec はまだ着地していない。ビルドとテストはしていない。結果は `design.md` の「先行 spec の実装との照合」の表に書いた。
+
+- 骨組みが変わるずれは無い。
+- 設計の `MarkerDef::pen_or` は作らない。`MarkerDef.pen` が埋めた後の色なので、そのまま使えばよく、要件の表の書き方とも合う。
+- 印の下線の色の型は `Option<Rgb>` で実装されたので、本 spec が替える。
+- 流れの `\s` で移るアンカーは、移った先の今の上書きに合わせる（2026-12-31 承認）。採らなかった案は、移る前の上書きを保つ形である。リンクの色は途中で変わらないが、本文に `\s` を書いた台本と結果が違い、書体は箱、色は元のバルーンになる。
+- `take_spans` の比べを型の替わりに合わせて機械的に直すと、`\f[anchor*]` が選択肢の印を変える。種類ごとの欄で比べる。
+- 網羅台帳の `owner`（59 行）と `roadmap-draft.md` の `owner_count` は登記済みである。
+
+## 13. 着地した先行 spec との照合（2026-12-31）
+
+先行 spec は `d20c0058b`（#936）で `main` に着地した。`crates/` と `tools/` は、`e2b5f3ccd`・`d20c0058b`・照合したときの HEAD（`c0f0a6511`）のどれも同じである（`git diff` が空）。ビルドとテストはしていない。
+
+- `design.md` が今のコードか先行 spec のものとして名指す型・関数・ファイルを機械で引き、全部在ることを確かめた。無い名前は、本 spec が足すものだけである。
+- 「先行の後」と「今の行」の行数は、全部のファイルで一致する。
+- 「先行 spec の実装との照合」の表の 9 行は、どれも今のコードと一致する。
+- `dispatch_selection` と `settle_after_selection` は、`crates/areka-input/src/balloon.rs` に在る。前者を呼ぶ本番の所は、`balloon_pressed.rs` と `shell_box_handler.rs` の 2 つである。
+- 骨組みが変わるずれは無い。
+
+`design.md` で直した所:
+
+- 先行 spec の着地を待つと書いた文を、着地した後の文へ替えた。
+- `ChoiceSpan` を直に組むテストは、約 12 か所でなく 16 か所である。
+- テストの表に 6 ファイルを足した。`state_append_tests.rs` は、アンカーの字の番号に下線が入ることを期待している。残りの 5 つは、型と関数の名前の替わりが及ぶ。`color_tests.rs` は 934 行なので、新しい表のテストは `anchor_look_tests.rs` に置く。
+
+## 14. 印の下線を 2 通りの色にした直後の計測（2026-12-31）
+
+`design.md` の「Windows で測る値」の 1 と 2 を、実 GPU で測った。どちらも仮の答えのとおりで、「外れたら直す所」の直しは入れていない。アンカーの線はまだ作者の下線の道を通るので、ここで測ったのは、字の色の下線だけを持つ描く結果をテストから直に渡した行である。台本から描いた形での 1〜3 の比べは、アンカーの結線の後に残る。
+
+| # | 測り方 | 結果 |
+|---|---|---|
+| 1 | 字の大きさ 8〜64（57 通り）× 書字方向 3 つ × 6 行の 1,026 行で、`block_extent(run.size)` と `font.height` を比べた | ビットまで同じ（違い 0 行） |
+| 2 | 4 字の行（字の大きさが 8 通り、途中で大きさが変わる行と変わらない行、書字方向 3 つ、拡大率 1・1.25・1.5）で、接する 2 つか 3 つの区間に分けて集めた線と、1 つの区間で集めた線を比べた（432 組） | 本数・位置・長さ・太さとも同じ（違い 0 組） |
+| 1・2 | 字の色の印の下線の行と、作者の下線の同じ行の画素を比べた（書字方向 3 つ、拡大率 1・1.25、面の端の行、途中の字）。作者の下線に接する・重なる、範囲の中で色か大きさが変わる、中の選択肢が文字か線の色を持つ、の形を含む | 違い 0 画素 |
+
+- 1 と 2 の数は一時のテストで測り、テストは残していない。画素の比べは `viewbox_draw_choice_hover_tests.rs` に残した。
+- `before` と比べた 408 枚は、どれも違いが 0 画素だった。今ある選択肢とアンカーの見た目は変わっていない。
+- 大きさの違う字に続けて引く線は、分けて集めると、つないで集めたときと太さと位置が違う。はみ出しは今も印と作者の下線を分けて測る。3 を測るときは、この形を見る。
+
+## 15. 字へ下線を書き込むのをやめた直後の計測（2026-12-31）
+
+`design.md` の「Windows で測る値」の 1〜3 を、台本から通して実 GPU で測った。3 つとも仮の答えのとおりで、「外れたら直す所」の直しは入れていない。その下に書いた別の案（字の色の印の区間を `LineStyles.underlines` へ足す）も使っていない。
+
+| # | 測り方 | 結果 |
+|---|---|---|
+| 1〜3 | 変更の前に書いた `before` の 408 枚と比べた | 違い 0 枚 |
+| 1〜3 | どのアンカーの飛び先も覚えさせてから描き、同じ 408 枚と比べた（マウスの無い場面では訪問済みになる） | 違い 0 枚 |
+| 3 | 大きさの違う字が作者の下線とアンカーにまたがる行（9 通り）を、横書きと縦書き、拡大率 1・1.25・1.5、書体 2 つ、面の端までのすき間 3 つで描き、直す前の描き方と比べた。324 組のうち 185 組は、面の端の 2 画素に線か字がかかっている | 違い 0 組 |
+| 3 | 上の形の線を、作者の下線と印に分けて集めたときと、まとめて集めたときの、行送りの軸の範囲を比べた（7,938 組・書字方向 3 つ・書体 3 つ・拡大率 3 つ） | まとめた線は、分けた線の範囲から 1 度も出ない |
+
+- 3 の「直す前の描き方」は、今のコードで作った。アンカーの字にも作者の下線を書き、字の色の印の区間を測らないようにした。前のコードを組み立てたものではない。
+- 描くときは、字の色の印の下線を作者の下線とまとめて集める。はみ出しは、2 つに分けて測る。分けた線の範囲がまとめた線の範囲を含むので、描いた線は切れず、面の端の寄せも見落とさない。`viewbox_draw_render.rs` の注記をこの形に直した。
+- アンカーの行を、アンカーの無い同じ行と比べると、拡大率 1.5 の 1 つの形で、線の縁の 1 行（241 画素）が 1 段だけ違った。直す前の描き方のアンカーの行も同じ画素になるので、この変更で生じた違いではない。
+- 3 の計測は一時のテストで行い、テストは残していない。訪問済みとマウスの無い見た目と作者の下線が同じ画素になることは、`actor_anchor_marker_tests.rs` に残した。
+
+## 16. 仕上がったコードでの計測（2027-01-01）
+
+コミット `416ef8787` の製品コードで測った。「外れたら直す所」の直しは入れていない。後の `f186e8ddd` と `fd157a6ed` は注記とテストだけを変えたので、結果はそのまま使える。
+
+| 測ること | 測り方 | 結果 |
+|---|---|---|
+| 変更の前と後の画素（要件 2.9・8.5） | `after` の 408 枚を書き、変更の前に書いた `before` と比べた | 違い 0 枚。ファイルのバイト列も全部同じ |
+| 「Windows で測る値」の 4（押した直後に、同じ飛び先のほかのアンカーが替わるか） | 窓を出さないテスト `a_left_press_repaints_the_same_destination_in_every_scope_on_the_next_present`（`balloon_gpu_hit_tests.rs`）を回した | 次の描画で替わる。仮の答えのとおり |
+| 同じ 4 を、画面で | 自動の走り（16.1）で、1 つめの「おなじ行き先」を押した後、マウスを動かす前に撮った絵を、押す前の絵と比べた | 2 つめの「おなじ行き先」が訪問済みに替わった（`areka-balloon` を除く 5 つの場面）。`areka-balloon` は非選択中と訪問済みが同じ見た目なので、違い 0 画素。押してから替わるまでの時間は測っていない |
+| 「Windows で測る値」の 5（`StayseeBalloon` の訪問済みを見分けられるか） | 自動の走りで撮った絵で、字の芯の色を読み、絵を見た | 非選択中は 0,80,180、訪問済みは 0,66,153。4.7 節の値と同じ。上下に並ぶと訪問済みの方が暗いと分かるが、1 つだけでは見分けにくい。仮の答えのとおり直さない |
+
+`after` は比べた後に消した。`before` は書き換えていない。
+
+### 16.1 自動の走り
+
+2027-01-01 の 6:31〜6:33 に、17.5 のコマンドを 1 回だけ回した。画面の拡大率は 200% だった。6 つの場面で areka を 1 つずつ起こし、どれも終了コード 0 で終わった。
+
+最初の判定は、6 つのうち 5 つが合格、`claudia-tategaki` が不合格だった。不合格の項目は「乗せたアンカーが替わる」の 1 つで、違いが 0 画素と出た。
+
+撮った絵を調べると、製品は正しく描いていて、道具の測る範囲が狭かった。
+
+- 1 つめのアンカーの線は x = 688〜689 に在り、乗せると色が 231,211,168 から 185,141,74 に替わっている（違い 360 画素）
+- 道具は、アンカーの字を空白に替えた絵と比べて範囲を決めていた。線は空白にしても残るので、範囲は字の在る x = 691〜718 だけになった
+- 横書きの線は字の下端と重なる高さに在るので、範囲に入っていた
+
+道具の範囲を左へ 3 画素広げ、線だけが替わる形を道具の自己確認に足した。広げた範囲は、隣のアンカーの字にも線にも届かない。走りはやり直さず、同じ絵を直した道具で判定し直した。6 つの場面とも、11 項目が全部期待どおりだった。最初に不合格だった項目は 352 画素の違いになった。線の上下の端は範囲の外に出るので、360 より少ない。
+
+## 17. 実機で見る手順
+
+アンカーの 3 つの状態を、開発者が実際の画面で見て確かめる手順である。17.4 の見え方は、自動の走り（16.1）で撮った絵から読んだ。開発者が見る確かめは、まだ済んでいない。
+
+### 17.1 見る場面
+
+どの場面でも、話さないように辞書を替えた `emo2` が、次の 4 行を表示する。1 つめと 2 つめの「おなじ行き先」は、同じ飛び先を持つ。
+
+```text
+ふつうの文字
+おなじ行き先（１）
+べつの行き先
+おなじ行き先（２）
+```
+
+アンカーは「おなじ行き先」と「べつの行き先」で、「（１）」と「（２）」は普通の文字である。
+
+場面は 6 つある。`claudia` に同梱の `claudia_vertical` は、名前から縦書きのバルーンと考えていたが、横書きだった。readme に「クローディア（頭上）」とあり、キャラクターの頭の上に出すバルーンで、`descript.txt` に `writing_mode` が無い。4.7 節と `design.md`・`tasks.md` の「`claudia`（横書きと縦書き）」は、この思い違いで書いた。検体に縦書きのバルーンは無いので、`claudia` の写しに `writing_mode,vertical_rl` と `wordwrappoint.y,-26` を書いた場面 `claudia-tategaki` を足し、縦書きはこれで見る。
+
+### 17.2 準備
+
+次のコマンドは、ワークツリーの `target\` の下の `areka.exe`・32bit の仲介・検体の写し（`target\nar-samples\manual`）を作り直す。インストール済みの areka とその記憶には触れない。
+
+```powershell
+Set-Location 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0'
+cargo build -p areka --bin areka
+cargo build -p areka-shiori-host --target i686-pc-windows-msvc
+foreach ($n in 'emo2', 'StayseeBalloon', 'claudia', 'areka-balloon') { cargo run -q -p sample-ghost-kit --bin nar-sample-path -- $n }
+```
+
+### 17.3 見方
+
+17.4 の表の後のコマンドを、場面ごとに 1 つずつ実行する。どのディレクトリからでも動く。
+
+コマンドを実行すると、次のことが起きる。
+
+- `target\acs62\<場面の名前>` を消して作り直し、そこから areka を 1 つ起こす。前の走りで撮った絵が要るなら、先に別の所へ写す
+- キャラクターとバルーンの窓が画面に出る。前に出ている窓から入力が移ることがある
+- マウスとキーボードは動かされない
+- 起こした areka は、30 分たつと自分で終わる
+
+操作は次の順にする。
+
+1. 見る: マウスをバルーンの外に置き、2 行目から 4 行目を見る
+2. 乗せる: 1 つめの「おなじ行き先」へマウスを乗せる。乗せたアンカーだけが選択中の見た目になる
+3. 押す: そのまま左ボタンを 1 回押す。マウスを動かす前に、2 つめの「おなじ行き先」が訪問済みの見た目になる
+4. 離す: マウスをバルーンの外へ出す。「おなじ行き先」は 2 つとも訪問済みの見た目になり、「べつの行き先」は変わらない。選択中のときの塗りや下線が残っていないことも見る
+5. もう 1 度出す: コマンドを実行した端末で Enter を押す。同じ 4 行が出直し、「おなじ行き先」は 2 つとも初めから訪問済みの見た目で出る
+
+終えるときは、端末で `q` を打って Enter を押す。起こした areka が閉じる。
+
+### 17.4 見える物
+
+自動の走りの絵で、6 つの場面とも次のとおりに見えた。定義から求めた見込みと違う所は無かった。色は R,G,B で書く。
+
+| 場面 | 見る（非選択中） | 乗せる（選択中） | 押した後（訪問済み） |
+|---|---|---|---|
+| `emo2` | 180,40,40 の文字。下線なし | 文字の色は同じで、下線が付く | 120,26,26 の暗い文字。下線なし |
+| `StayseeBalloon` | 0,80,180 の文字。下線なし | 文字の色は同じで、下線が付く | 0,66,153 の文字。下線なし。非選択中より少し暗いだけで、普通の文字（0,40,100）にも近い |
+| `claudia` | 140,59,31 の文字と、231,211,168 の薄い下線 | 文字の色は同じで、下線が 185,141,74 に濃くなる | 107,78,61 の文字と、227,210,179 の薄い下線 |
+| `claudia_vertical` | `claudia` と同じ | `claudia` と同じ | `claudia` と同じ |
+| `claudia-tategaki` | `claudia` と同じ色。行は右から左へ並び、線は字の左に付く | `claudia` と同じ色。替わるのは左の細い線だけ | `claudia` と同じ色 |
+| `areka-balloon` | 普通の文字と同じ黒の文字と下線 | 22,143,231 の青い塗りと 8,8,194 の枠。文字と下線は 201,255,255 | 非選択中と同じ |
+
+- `areka-balloon` は `anchor.*` を書いていないので、押しても見た目が変わらないのが正しい（要件 2.6）。
+- `areka-balloon` のほかの 5 つの場面では、マウスを乗せても文字の色が変わらない。どれも定義のとおりである。`emo2` と `StayseeBalloon` は `anchor.notselect.*` を書いていないので、非選択中にも `anchor.font.color.*` が使われる。`claudia` の 3 つの場面は、`anchor.font.color.*` と `anchor.notselect.font.color.*` に同じ 140,59,31 を書いている。乗せたときに替わるのは下線だけである。
+- `claudia` の 3 つの場面で、定義に在る影は出ない。影は `text-align-shadow-canon` で描く。
+
+`emo2`:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only emo2
+```
+
+`StayseeBalloon`:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only StayseeBalloon
+```
+
+`claudia`（横書き）:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia
+```
+
+`claudia_vertical`（頭上・横書き）:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia_vertical
+```
+
+`claudia-tategaki`（縦書き）:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia-tategaki
+```
+
+`areka-balloon`:
+
+```powershell
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only areka-balloon
+```
+
+### 17.5 自動の走り
+
+開発者が見る前に、同じ操作を道具に行わせ、状態ごとの絵を残した。結果は 16.1 に在る。もう 1 度回すときは、排他テストの机を取る。
+
+次のコマンドは、20 秒の予告の後にマウスを動かして押す。終わるまで約 3 分の間、マウスとキーボードに触れない。`target\acs62` の下の 6 つの場面を作り直す。
+
+```powershell
+Set-Location 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0'
+pwsh -NoProfile -File tools\real-run.ps1 -- pwsh -NoProfile -File .kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1
+```
+
+- 今回の絵は `target\anchor-handover\acs62-pictures\<場面の名前>` に写してある。次に回すか、17.4 のコマンドを実行すると、`target\acs62` の下の絵は消える。
+- 絵は `target\acs62\<場面の名前>\out` に、`1-look.png`・`2-hover.png`・`3-press.png`・`4-away.png`・`5-again.png` の名で残る。
+- 替わるはずのアンカーが替わり、ほかのアンカーが替わらないことを、画素の違いで調べる。1 つでも違えば終了コードが 1 になる。
+- 判定の範囲は、画面の拡大率 200% に合わせてある。別の拡大率では、縦書きの線を数え落とすかもしれない。
+- 道具が送る台本の頭と終わりの `\_q` を、areka は知らないタグとして捨て、警告を残す。字は 1 つずつ出るが、出そろってから撮るので結果は変わらない。

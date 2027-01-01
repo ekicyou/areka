@@ -18,6 +18,9 @@ mod parse;
 mod marker_tests;
 
 #[cfg(test)]
+mod anchor_tests;
+
+#[cfg(test)]
 mod model_tests;
 
 #[cfg(test)]
@@ -35,7 +38,8 @@ mod validation_tests;
 pub use face_pair::BalloonDirection;
 pub use marker::{ArrowKeys, KeyIssue, MarkerCoord, MarkerPoint};
 pub use model::{
-    BalloonCursor, BalloonModel, CursorColor, DisableFont, Font, FontColor, FontDecorationRaw,
-    FontShadowRaw, Origin, ValidRect, WindowPosition, WindowPositionRaw, WordWrapPoint,
+    BalloonAnchor, BalloonCursor, BalloonModel, CursorColor, DisableFont, Font, FontColor,
+    FontDecorationRaw, FontShadowRaw, Origin, ValidRect, WindowPosition, WindowPositionRaw,
+    WordWrapPoint,
 };
 pub use parse::{parse, parse_str};

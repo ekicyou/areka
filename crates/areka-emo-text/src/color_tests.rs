@@ -433,6 +433,11 @@ const WORDS: ColorWords = ColorWords {
         selected: (3, 3, 3),
         not_selected: (4, 4, 4),
     },
+    anchor: AnchorText {
+        selected: (5, 5, 5),
+        not_selected: (6, 6, 6),
+        visited: (7, 7, 7),
+    },
 };
 
 /// 全項目が書かれた状態（誤りと消去が、狙った項目のほかを動かさないことを見るため）。
@@ -607,23 +612,22 @@ fn marker_rejects_other_keys() {
 /// 色は `\f[color,…]` と同じ書き方で読み、語は読んだ時の色に決める。
 #[test]
 fn marker_colors_read_every_notation_and_resolve_words() {
-    let anchor = MarkerSet::AnchorColorAsDefault;
     for item in [MarkerItem::Brush, MarkerItem::Font, MarkerItem::Pen] {
-        let cases: &[(&[&str], Rgb, MarkerSet)] = &[
-            (&["7", "8", "9"], (7, 8, 9), MarkerSet::Done),
-            (&["100%", "0%", "50%"], (255, 0, 128), MarkerSet::Done),
-            (&["#f0a"], (255, 0, 170), MarkerSet::Done),
-            (&["red"], (255, 0, 0), MarkerSet::Done),
-            (&["disable"], WORDS.disable, MarkerSet::Done),
-            (&["default.anchor"], WORDS.default, anchor),
-            (&["default.anchornotselect"], WORDS.default, anchor),
-            (&["default.anchorvisited"], WORDS.default, anchor),
+        let cases: &[(&[&str], Rgb)] = &[
+            (&["7", "8", "9"], (7, 8, 9)),
+            (&["100%", "0%", "50%"], (255, 0, 128)),
+            (&["#f0a"], (255, 0, 170)),
+            (&["red"], (255, 0, 0)),
+            (&["disable"], WORDS.disable),
+            (&["default.anchor"], WORDS.anchor.selected),
+            (&["default.anchornotselect"], WORDS.anchor.not_selected),
+            (&["default.anchorvisited"], WORDS.anchor.visited),
         ];
-        for (values, color, set) in cases {
+        for (values, color) in cases {
             let mut over = MarkerOverride::default();
             assert_eq!(
                 over.set(item, values, &WORDS),
-                Ok(*set),
+                Ok(MarkerSet::Done),
                 "{item:?} {values:?}"
             );
             let got = match item {
@@ -750,7 +754,7 @@ fn painted(colors: [Option<Rgb>; 4]) -> ChoicePaint {
     ChoicePaint {
         fill,
         frame,
-        underline,
+        underline: underline.map(MarkerPen::Fixed),
         text,
     }
 }

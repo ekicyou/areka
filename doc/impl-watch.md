@@ -393,7 +393,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | `kiro-impl` | 開発者が「走っている負荷テストを記録せよ」と言ったときだけ | `loadrunning --id --repo --purpose` → 済んだら `return` |
 | `kiro-complete` | 完了の手順の前（前置きステップ） | 上の求め方 → 自分の見張りが走っていなければ `watch` → 停止要請を受けていたら `stopped --wait` → `merge --id --repo --spec [--bug] --wait`（バックグラウンド）。番が来るまで手順に入らない |
 | `kiro-complete` | マージの番が来た（`granted merge …`） | 既定の枝を取り込んでから完了の手順へ |
-| `kiro-complete` | アーカイブの後の全体テストの前（回し直しのたびにも） | マージの机を持ったまま `request --id --repo --desk test --purpose "kiro-complete full test" --wait`（バックグラウンド）。番待ちは 1 行 `排他テストの机の番待ち` で伝える。待つ間も並行の文書の作業は進めてよいが、ビルドとテストはしない |
+| `kiro-complete` | アーカイブの後の全体テストの前（落ちたテストの回し直しは、机の要るテストのときだけ） | マージの机を持ったまま `request --id --repo --desk test --purpose "kiro-complete full test" --wait`（バックグラウンド）。番待ちは 1 行 `排他テストの机の番待ち` で伝える。待つ間も並行の文書の作業は進めてよいが、ビルドとテストはしない |
 | `kiro-complete` | 全体テストの走行が終わった（成否によらず・判定より先） | `return --id --desk test`。マージの机は持ち続ける |
 | `kiro-complete` | PR の squash マージが成功した後 | `merged --id --pr --sha`（参加の終わりを兼ねる） |
 | `kiro-complete` | 中断条件・開発者の取りやめで手順をやめるとき | `cancel`（参加は続ける。排他テストの机を持っていればそれも空く） |

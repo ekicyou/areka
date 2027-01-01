@@ -293,7 +293,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 ### Audio Crate（flele）
 **Location**: `/crates/flele/`  
 **Purpose**: XAudio2 で音を鳴らす汎用のライブラリ。BGM・ボイス・効果音・環境音の 4 系統とマスターを持ち、ループ・フェード・ダッキングを行う。音ごとの加工（定位・EQ・プリアンプ・こもらせるフィルタ・音量の測定）、系統ごとのリバーブ、マスターのリミッターも持つ。さくらスクリプトのタグの解釈と areka への接続は持たない  
-**機能（feature）**: `wav`・`vorbis`・`flac`・`mp3`・`wma`。読める形式を 1 つずつ入り切りする（既定は 5 つ全部）。`wma` だけは symphonia でなく、Windows の Media Foundation で読む（`reader/wma/`）  
+**機能（feature）**: `wav`・`vorbis`・`flac`・`mp3`・`wma`・`aac`・`alac`・`aiff`。読める形式を 1 つずつ入り切りする（既定は 8 つ全部）。`wma` だけは symphonia でなく、Windows の Media Foundation で読む（`reader/wma/`）  
 **名前**: `flele` を使うのは、クレート名・フォルダ名・束縛の指示書の名前・README だけ。型・関数・記録の文・設定のキーには入れない  
 **公開**: areka の外でも使える形で作る。開発者が最初の版を手で crates.io へ出すまでは `publish = false`。本番の依存に `publish = false` のクレートを入れない  
 **加工**: 計算は `dsp/`（デバイスも時計も使わない）、XAudio2 に挿す XAPO の殻は `output/xaudio/effect.rs`、命令と移りは `engine/`。XAPO とリバーブの型は bindgen のメタデータに無いので、`output/xaudio/xapo.rs` に手で書く  
@@ -397,7 +397,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - `charset/` - **共通基盤**: BOM 読飛→冒頭 ASCII プリスキャン→charset 宣言/既定 encoding_rs 再デコード（全パーサー共通の入口）。説明書だけは `readme.rs` の `decode_readme` が読む（1 行目の `charset,` の指定を文字コードにし、文から除く）
 - `kv/` - **共通基盤**: KV 読み込み（素朴 BTreeMap・後勝ち・trim）
 - `sakura/` - さくらスクリプト emo2 subset→token（パターン確立元）
-- `shell/` - surfaces.txt→SERIKO/2.0 subset 型付きモデル（四層 model←lexer←decode←parse）。別の型を返す読み手として、シェル内バルーンの箱 `parse_boxes`（`boxes.rs`）と `surfacetable.txt` の転記 `parse_surfacetable`（`surfacetable.rs`・`areka-P0-mcp-expression-table` 2026-10-04・MCP の `get_expression_table` が使う）
+- `shell/` - surfaces.txt→SERIKO/2.0 subset 型付きモデル（四層 model←lexer←decode←parse）。分けた `surfaces***.txt` は `parse_files` が渡した順に 1 つの `Shell` へ続けて読む（ファイルを選んで開くのは `areka-emo-present` の `shell_target_surfaces_files.rs`）。別の型を返す読み手として、シェル内バルーンの箱 `parse_boxes`（`boxes.rs`）と `surfacetable.txt` の転記 `parse_surfacetable`（`surfacetable.rs`・`areka-P0-mcp-expression-table` 2026-10-04・MCP の `get_expression_table` が使う）
 - `balloon/` - balloon descript→幾何＋フォント型付きモデル（descript＋画像別の後勝ち2層マージ）
 - `package/` - `ghost/master/descript.txt` 起点の SHIORI/shell 2点マウント解決（`install.txt` は NAR 配置マニフェスト＝起動時不使用でスコープ外）。`readme_names.rs` は説明書のファイル名の候補と探す順（descript の `readme` の値の後に 9 つ）を持つ
 **Pattern**:

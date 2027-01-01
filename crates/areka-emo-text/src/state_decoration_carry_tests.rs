@@ -543,7 +543,7 @@ fn without_boxes_owner_never_leaves_balloon() {
     );
 }
 
-// ---- 選択肢の印の上書き
+// ---- 選択肢とアンカーの印の上書き
 
 /// 印の上書きは、ほかの `\f` と同じ分け方で箱へ付いていく（語の色は、行き先の既定で決まる）。
 /// 書いた字の見た目には入らない。
@@ -556,14 +556,21 @@ fn the_marker_override_goes_with_the_script_decoration() {
     };
     font(&mut state, "0", &["cursorstyle", "underline"]);
     font(&mut state, "0", &["cursorbrushcolor", "disable"]);
+    font(&mut state, "0", &["anchorvisitedstyle", "square"]);
+    font(&mut state, "0", &["anchor.font.color", "disable"]);
     let own = marker(&state, TextPlace::Balloon);
     let disabled = |place: &TextPlace| Some(layers_of(place).disable.color);
-    assert_eq!(own.selected.brush, disabled(&TextPlace::Balloon));
+    assert_eq!(own.choice.selected.brush, disabled(&TextPlace::Balloon));
 
     state.copy_script(&key("0"), &TextPlace::Balloon, &bx("a"));
     let carried = marker(&state, bx("a"));
-    assert_eq!(carried.selected.shape, own.selected.shape);
-    assert_eq!(carried.selected.brush, disabled(&bx("a")));
+    assert_eq!(carried.choice.selected.shape, own.choice.selected.shape);
+    assert_eq!(carried.choice.selected.brush, disabled(&bx("a")));
+    assert_eq!(
+        carried.anchor.visited.shape,
+        Some(crate::color::MarkerShape::Square)
+    );
+    assert_eq!(carried.anchor.font, disabled(&bx("a")));
 
     assert_eq!(now(&mut state, "0"), default_of(&TextPlace::Balloon));
 }
@@ -584,7 +591,11 @@ fn a_new_destination_leaves_the_earlier_choice_as_it_was() {
             panic!("{:?}", there.choices())
         };
         let disabled = layers_of(&place).disable.color;
-        assert_eq!(span.marker.selected.brush, Some(disabled), "{place:?}");
+        assert_eq!(
+            span.marker.choice.selected.brush,
+            Some(disabled),
+            "{place:?}"
+        );
     }
 }
 

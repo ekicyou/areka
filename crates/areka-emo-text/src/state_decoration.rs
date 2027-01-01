@@ -57,7 +57,8 @@ use areka_emo_compose::{BoxName, FontFollow};
 use areka_sakura::contract::FONT_TAG_CARRIER;
 use dola::cue::ActorKey;
 
-use crate::color::{ChoiceMarkerOverride, REASON_METHOD_NEEDS_BACKGROUND};
+use crate::anchor_look::MarkerOverrides;
+use crate::color::REASON_METHOD_NEEDS_BACKGROUND;
 use crate::look::{LookLayers, Note, Script, StyleId, StyleTable, TextLook, apply_font_tag};
 use crate::place::{PlaceKey, TextPlace};
 
@@ -132,7 +133,7 @@ thread_local! {
 /// [`TextLayerState::set_look_layers`]。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
-    /// 既定・無効表示・選択肢文字色（`\f[...,default]`／`\f[...,disable]` の戻し先）。
+    /// 既定・無効表示・選択肢とアンカーの文字色（`\f[...,default]`／`\f[...,disable]` の戻し先）。
     layers: LookLayers,
     /// いま効いている見た目（次に追記される文字が受け取る値）。
     current: TextLook,
@@ -313,15 +314,12 @@ impl Decoration {
 }
 
 impl Decoration {
-    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。選択肢の印の上書きは字に効かないので空にする
-    /// ——残すと、印の指定だけで字が「既定と違う見た目」になる。
-    pub(super) fn look_to_push(&self, anchor_open: bool) -> Cow<'_, TextLook> {
+    /// 今から足す字の見た目。印の上書きは字に効かないので空にする——残すと、印の指定だけで字が
+    /// 「既定と違う見た目」になる。
+    pub(super) fn look_to_push(&self) -> Cow<'_, TextLook> {
         let mut look = Cow::Borrowed(&self.current);
-        if anchor_open {
-            look.to_mut().underline = true;
-        }
-        if look.marker != ChoiceMarkerOverride::default() {
-            look.to_mut().marker = ChoiceMarkerOverride::default();
+        if look.marker != MarkerOverrides::default() {
+            look.to_mut().marker = MarkerOverrides::default();
         }
         look
     }
@@ -343,7 +341,7 @@ impl ActorTextState {
         &self.decor.current
     }
 
-    /// このスコープの 2 層（既定・無効表示・選択肢文字色）。
+    /// このスコープの 2 層（既定・無効表示・選択肢とアンカーの文字色）。
     ///
     /// 本番の経路にこの読み口の呼び手は無く（差し込みは [`TextLayerState::set_look_layers`]、
     /// 戻し先と載せ直しは `self.decor.layers` の直読み）、呼び手はテストだけ
@@ -380,10 +378,6 @@ impl ActorTextState {
     ///
     /// `actor` は記録（上下付きが有効なまま文字が追記された）に使う——ここが「文字が追記された」ことを
     /// 知る唯一の地点。`quiet` が真（空回しの写し）なら `warn!` を出さない（記録済みの集合は同じく更新する）。
-    ///
-    /// アンカー（`\_a`）の範囲が開いている間は、いま効いている見た目の**写し**に下線を立てて登録する。
-    /// 作者の装飾の状態そのものは変えないので、`\f[default]`／`\f[disable]` の戻し先にも閉じた後の文字にも
-    /// 残らない。範囲の中で作者が下線を切っても、アンカーの下線が勝つ。
     pub(super) fn push_current_style(&mut self, actor: &ActorKey, glyph_count: usize, quiet: bool) {
         if glyph_count == 0 {
             return;
@@ -396,7 +390,7 @@ impl ActorTextState {
 
     /// 今から足す字の見た目の番号（無ければ登録する）。
     pub(super) fn intern_current_look(&mut self) -> StyleId {
-        let look = self.decor.look_to_push(self.anchor_is_open());
+        let look = self.decor.look_to_push();
         self.styles.intern(&look, &self.decor.layers.default)
     }
 
@@ -510,15 +504,6 @@ impl ActorTextState {
                     quiet,
                 );
             }
-            Ok(Some(Note::AnchorColorAsDefault)) => {
-                self.warn_once(
-                    actor,
-                    tokens[0],
-                    &tokens[1..],
-                    "アンカーの色定義がまだ無い——default と同じ色を適用した",
-                    quiet,
-                );
-            }
             Ok(Some(Note::MarkerMethodFallback)) => {
                 self.warn_marker_method_once(actor, tokens[0], &tokens[1..], quiet);
             }
@@ -574,7 +559,7 @@ impl ActorTextState {
             .insert((RECORD_MARKER_METHOD, key.to_owned(), owned))
             && !quiet
         {
-            tracing::warn!(actor = %actor, key, value = values.join(","), reason = REASON_METHOD_NEEDS_BACKGROUND, "選択肢の印の描画方法を縮退した——none と同じに塗る");
+            tracing::warn!(actor = %actor, key, value = values.join(","), reason = REASON_METHOD_NEEDS_BACKGROUND, "印の描画方法を縮退した——none と同じに塗る");
         }
     }
 
