@@ -139,3 +139,4 @@
 - 応答しない共有の上の areka.exe を登録すると、`write_link` が約 42 秒 UI スレッドを止める（`research.md` 12.2）。書きに上限を付けない設計の決めのとおり。
 - 3.1 から 4.1 までの間だけ、`body_register::tests::register_body_seats_the_menu_and_forgets_it_with_the_seat` は赤になる（枠は 18、登記は 17）。4.1 で登記を足すと緑に戻ることを確かめる。
 - 完了時の棚卸（2027-01-01）: その場で解決 1 件（タスクをまたいだ突き合わせで見つけた説明書と設計のずれ）・申し送り 0 件・起票 0 件。応答しない共有へ書くときの待ちは、設計で受け入れ済み。枠の数を後から着地する側が数え直すことは、`popup-menu-shell-look` と `tasktray-minimize` の設計にもう書いてある。
+- 完了の全体テスト（`4f71bcd7c`）は 3 段が赤。コードを変えずに、落ちた 3 本だけを同じ実行ファイルで 3 回ずつ回し直し、9 回とも緑。`baked_and_placed_emoji_match_the_direct_draw` は `areka-test-parallel-flakes`、`a_second_emo2_talk_through_shiori_leaves_no_live_bytes` と `a_long_decorated_talk_leaves_nothing_beyond_a_short_one` は `alloc-talk-cage-flakes` が持つ揺れ。
