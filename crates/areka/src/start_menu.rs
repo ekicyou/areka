@@ -20,6 +20,9 @@ use crate::bindings::{
 const ARGUMENTS_LEN: usize = 1024;
 /// 指す先を読む長さ（字）。`IShellLinkW::GetPath` が返すのは `MAX_PATH` まで。
 const TARGET_LEN: usize = 260;
+/// `.lnk` の見出しの `LinkFlags`（MS-SHLLINK）の最初のバイトの位置と、その中の起動オプション在りの印。
+const LINK_FLAGS_AT: usize = 20;
+const HAS_ARGUMENTS: u8 = 0x20;
 
 /// 短命の STA スレッドで `work` を走らせて待つ。スレッドと COM の失敗も、中の panic も `Err` で返す。
 fn on_sta<T: Send>(work: impl FnOnce() -> io::Result<T> + Send) -> io::Result<T> {
@@ -80,13 +83,13 @@ fn shell_link() -> io::Result<IShellLinkW> {
 fn read_link(path: &Path) -> io::Result<(PathBuf, OsString)> {
     let link = shell_link()?;
     let file: IPersistFile = link.cast()?;
-    let path = HSTRING::from(path);
+    let name = HSTRING::from(path);
     let mut target = [0u16; TARGET_LEN];
     let mut arguments = [0u16; ARGUMENTS_LEN];
-    // SAFETY: `link` と `file` は生きている口。`path` は NUL で終わり、呼び出しの間ずっと生存する。
+    // SAFETY: `link` と `file` は生きている口。`name` は NUL で終わり、呼び出しの間ずっと生存する。
     // 渡す長さはそれぞれの配列の長さと同じで、`WIN32_FIND_DATAW` は省ける引数。
     unsafe {
-        file.Load(path.as_ptr(), STGM_READ as u32).ok()?;
+        file.Load(name.as_ptr(), STGM_READ as u32).ok()?;
         link.GetPath(PWSTR(target.as_mut_ptr()), TARGET_LEN as i32, None, 0)
             .ok()?;
         link.GetArguments(PWSTR(arguments.as_mut_ptr()), ARGUMENTS_LEN as i32)
@@ -100,7 +103,19 @@ fn read_link(path: &Path) -> io::Result<(PathBuf, OsString)> {
             "ショートカットの指す先が空",
         ));
     }
-    Ok((target.into(), until_nul(&arguments)))
+    let arguments = until_nul(&arguments);
+    // 途中で切れた `.lnk` も `Load` は通り、起動オプションが黙って空になる。
+    if arguments.is_empty()
+        && std::fs::read(path)?
+            .get(LINK_FLAGS_AT)
+            .is_some_and(|flags| flags & HAS_ARGUMENTS != 0)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "ショートカットの起動オプションが欠けている",
+        ));
+    }
+    Ok((target.into(), arguments))
 }
 
 fn until_nul(buffer: &[u16]) -> OsString {
