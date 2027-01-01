@@ -14,6 +14,7 @@ use areka_placement::seat::{
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use bevy_ecs::prelude::*;
+use wintf::ecs::world::TickWaker;
 
 use super::{GhostSession, SeatedSession};
 
@@ -111,6 +112,41 @@ pub fn orderless_target_seat(world: &World) -> Option<GhostSeatId> {
             .in_boot_order()
             .next()
     })
+}
+
+/// 先頭のゴーストの席（交代モードでは表示中の席だけ・そうでなければ最も先に起きた席。どちらも止まりかけを除く）。
+pub fn front_seat(world: &World) -> Option<GhostSeatId> {
+    let open = |seat: &GhostSeatId| !crate::seat_closing::is_closing(world, *seat);
+    if crate::ghost_swap::is_on(world) {
+        return crate::ghost_swap::displayed_seat(world).filter(open);
+    }
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .find(open)
+}
+
+/// 席の今のゴーストが定常に入った印。
+#[derive(Component)]
+pub struct SteadySeat;
+
+/// 席の今のゴーストが定常に入ったか。
+pub fn is_steady(world: &World, seat: GhostSeatId) -> bool {
+    world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+        .is_some_and(|entity| world.entity(entity).contains::<SteadySeat>())
+}
+
+/// 定常に入った印を席に付け、次の刻みを起こす（席が無ければ何もしない）。
+pub(crate) fn mark_steady(world: &mut World, seat: GhostSeatId) {
+    if let Some(entity) = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+    {
+        world.entity_mut(entity).insert(SteadySeat);
+        TickWaker::new().wake();
+    }
 }
 
 /// App スコープの記憶の書き手の席（記憶を書く席のうち最も先に起きた席・検査用の入口の席は除く）。
@@ -228,8 +264,15 @@ pub(crate) fn rewrite_seat_names(world: &mut World, seat: GhostSeatId) {
 }
 
 /// 席を据えたときの結線の移し（入力の結線 → 説明書の順）。終えたら席を据えたことを知らせる。
+/// 起こし直した席なら、前のゴーストの定常に入った印を外す（実行系だけの組み直しもここを通る）。
 /// `boot` は席の実行系の起動の鍵（実行系の無い席は `None`）。
 pub(crate) fn bind_seat_wiring(world: &mut World, seat: GhostSeatId, boot: Option<BootKey>) {
+    if let Some(entity) = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+    {
+        world.entity_mut(entity).remove::<SteadySeat>();
+    }
     areka_input::seat_route::bind_pending_input(world, seat);
     crate::readme::bind_pending_readme(world, seat);
     tell(world, LayerNotice::SeatBound { seat, boot });
