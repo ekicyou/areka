@@ -127,3 +127,11 @@
 - 全体テストの記録を読む道具 `tools/impl-check-rerun.ps1` が入った。読み手は `tools/impl-check-common.ps1` の `Read-TestLog` と、`impl-check-rerun.ps1` の `Read-StepList` である。段の見出し `==> <段>`、終わりの一覧 `==== results (`、`OK`／`FAIL`／`SKIP` の行、終わりの行 `red: N steps`／`all steps green` の形を読む。`tools/test-all.ps1` の出力の形か走らせ方を変えるなら、この読み手と自己検査（`tools/impl-check.selftest.ps1 rerun`）も直す。
 - 実行ファイルを並べて走らせると、記録の中で出力が混ざりうる。読み手は、1 つの実行ファイルの出力が続けて書かれることを前提にしている。
 - 検査の組に 3 段（`impl check break`・`impl check warnings`・`impl check rerun`）が増えた。混んだ机での実測は、`break` が 340 秒、`rerun` が 250 秒だった。
+
+## 申し送り（spine-gpu-device-release より・2027-01-01）
+
+- **変わった事実**: 足場が GPU の装置を放すようになり、テストのプロセスの最大が減った（`--test-threads=4`・前と後で 1 回ずつ・ほかの作業場のビルドと重なった走り）。
+  - `areka`（`alloc_talk_*` の 3 組を外す）: 474 スレッド・2,874 MB → 165 スレッド・991 MB。
+  - `areka-session`（通し）: 1,016 スレッド・7,512 MB → 200 スレッド・1,451 MB。
+- 上の「終わりに最大 6.5 GB を使う」は、もう当たらない。同時に走らせる数は、着地の後の値で決める。走りの時間が短くなったとは言えない（混み方がそろっていない）。
+- **参照先**: `completed/spine-gpu-device-release/verification/peak-before.md` と `peak-after.md`（測る道具の全文は前者に在る）。

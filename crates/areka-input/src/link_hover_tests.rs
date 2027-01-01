@@ -18,7 +18,7 @@ use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::hold::{self, HoldGuard};
-use areka_runtime::spine::{GpuPermit, pump_until_idle};
+use areka_runtime::spine::{GpuPermit, finish_ui_task, pump_until_idle};
 use areka_runtime::user_break_cue::NoUserBreakSignal;
 use dola::cue::{ActorKey, CueCommand, CueSink as _};
 use dola::time::testing::at_ms;
@@ -566,13 +566,15 @@ fn a_settled_choice_sends_nothing() {
     for place in PLACES {
         let mut s = Scene::new(place, both_links());
         let (choice, anchor) = (s.on(SpanKind::Choice), s.on(SpanKind::Anchor));
-        let _wait = s.wait_for_a_choice();
+        let (sink, join) = s.wait_for_a_choice();
         let place_key = s.place();
         s.runtime().borrow_mut().settle_choices_at(&place_key);
         s.present();
         assert_eq!(s.rest(choice, 0), [], "{place:?}");
         assert_eq!(s.at(5_000), [], "{place:?}");
         assert_eq!(s.rest(anchor, 6_000).len(), 1, "対照: {place:?}");
+        drop(sink);
+        finish_ui_task("emo-text", join);
     }
 }
 

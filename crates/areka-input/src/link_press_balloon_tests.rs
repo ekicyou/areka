@@ -9,7 +9,7 @@ use areka_emo_text::sink::EmoTextSink;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::spawn::{BalloonWindowMarker, GhostWindowMarker};
 use areka_runtime::hold;
-use areka_runtime::spine::{GpuPermit, pump_until_idle};
+use areka_runtime::spine::{GpuPermit, PumpOnDrop, pump_until_idle};
 use areka_runtime::user_break_cue::NoUserBreakSignal;
 use dola::cue::{ActorKey, CueSink as _};
 use wintf::ecs::Point;
@@ -35,6 +35,7 @@ struct Rig {
     runtime: Rc<RefCell<TextLayerRuntime>>,
     selections: mpsc::Receiver<ChoiceSelection>,
     text: (EmoTextSink, JoinHandle<()>),
+    _pump: PumpOnDrop,
     /// GPU の装置の許可。World の装置より後に返すので欄の最後。
     _permit: GpuPermit,
 }
@@ -62,6 +63,7 @@ fn rig_before_the_choice_wait() -> Rig {
         runtime,
         selections,
         text,
+        _pump: PumpOnDrop,
         _permit: permit,
     }
 }
