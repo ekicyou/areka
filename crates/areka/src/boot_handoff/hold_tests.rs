@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use areka_interface::seat_closing::SeatClosing;
 use areka_session::boot_guard::enter::{UnguardedWhy, Verdict};
 use areka_session::boot_guard::inbox::Inbox;
 use areka_session::boot_guard::policy::GuardWords;
@@ -277,4 +278,38 @@ fn an_areka_without_a_guard_only_closes_mcp() {
         assert!(port_is_free(addr));
         assert!(warn_or_worse(&events).is_empty(), "{events:?}");
     }
+}
+
+/// 降ろし中の席の待ちの打ち切り・OS のセッションの終了・背景の書き込みの待ちの、全部の組み合わせ。
+#[test]
+fn the_end_frees_the_guard_only_when_no_memory_can_still_be_written() {
+    for bits in 0..8 {
+        let [cut, session_ended, unwritten] = [1, 2, 4].map(|bit| bits & bit != 0);
+        let mut world = World::new();
+        world.init_resource::<SeatClosing>();
+        if cut {
+            world.resource_mut::<SeatClosing>().note_reaping_cut();
+        }
+        if session_ended {
+            world.insert_resource(SessionEnded);
+        }
+
+        let profile = TempPath::under_target(&format!("boot-hold-end-{bits}"));
+        let Full { mut hold, addr, .. } = full(profile.path());
+        let ((), events) = capture(|| hold.end(seats_written(&world), !unwritten));
+        assert_one_dropped(&events);
+        assert!(port_is_free(addr));
+        // `main` の取っ手が後から落ちても、答えは変わらない。
+        drop(hold);
+        if bits == 0 {
+            assert_free(profile.path());
+        } else {
+            assert_held(profile.path());
+        }
+    }
+}
+
+#[test]
+fn a_world_where_no_seat_ever_closed_has_written_its_seats() {
+    assert!(seats_written(&World::new()));
 }

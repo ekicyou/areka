@@ -17,7 +17,7 @@
 //! - WinUI3 の部品の土台（`reactor::install`）を起こす。待たずに次へ進み、使えなくても記録だけで続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
 //! - `run()` 復帰後の後始末（`finish_after_run`）: 降ろす（loop ticker → 終了統括 → seriko join）→ 起動中の印の始末
-//!   → 書いている最中の背景の仕事を待つ → WinUI3 の部品の土台（reactor のスレッド）を止める（上限 3 秒・
+//!   → 書いている最中の背景の仕事を待つ → 見張りと MCP の待受を放す → WinUI3 の部品の土台（reactor のスレッド）を止める（上限 3 秒・
 //!   答えは終了コードに混ぜない）→ 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
 
 use bevy_ecs::prelude::*;
@@ -359,6 +359,7 @@ fn main() -> Result<()> {
         app.world().borrow_mut().world_mut(),
         exit_budget,
     );
+    let seats_written = boot_handoff::hold::seats_written(app.world().borrow().world());
 
     // 置き場の単位を取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。窓は
     // `quit_app` が閉じ、残りは `run()` が壊してから戻るので、告知の背後に窓は無い。ゴースト名は
@@ -379,9 +380,10 @@ fn main() -> Result<()> {
         .world_mut()
         .remove_non_send::<reactor::ReactorDesk>();
 
-    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 土台を止める → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
+    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 見張りを放す → 土台を止める → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
     // 決める。告知は降ろした後。① で loop ticker は止まっており、降ろす結果は告知の後で返すので ②③ が
     // 失敗しても告知は出る。利用者が閉じたらそのまま進む。
+    let hold = &mut hold;
     finish_after_run(run, fault, move || {
         // 全部の席を降ろす（席ごとに ① loop ticker Close → ② ghost.shutdown → ③ seriko join）。終了理由は
         // 全窓 close funnel＝ユーザ操作起点。席が空なのは切替の途中の致命か、OS のセッションの終了で降ろし済み
@@ -419,7 +421,9 @@ fn main() -> Result<()> {
         let down = down.map_or(Ok(()), |down| down.result);
 
         // 書いている最中の背景の仕事を待つ（印の始末の後＝待つ間に終わらされても印は済んでいる）。
-        closing.wait(exit_budget);
+        let works_written = closing.wait(exit_budget);
+        // 告知を閉じるまで次の起動を待たせないよう、ここで見張りを放す（まだ書かれうるなら終わりまで残す）。
+        hold.end(seats_written, works_written);
 
         if let Some(mut desk) = reactor_desk {
             desk.stop(areka_kanade::WaitBudget {

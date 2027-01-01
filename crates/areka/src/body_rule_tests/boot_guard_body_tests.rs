@@ -58,3 +58,26 @@ fn main_lets_the_guard_go_right_before_each_boot_alert() {
     }
     assert_eq!(total, wanted.len(), "見張りを放さずに出す告知が在る");
 }
+
+/// 先に放すと、次の areka が書きかけの記憶を読む。告知より後に放すと、画面を閉じるまで次の起動が待つ。
+#[test]
+fn main_ends_the_hold_once_after_the_writes_and_before_the_reactor_stops() {
+    let code = squeezed();
+    let after_run = &code[index_of(&code, "app.run()")..];
+    let at = [
+        "areka_session::seat_closing::wait_reaping(",
+        "letseats_written=boot_handoff::hold::seats_written(",
+        "finish_after_run(run,fault,move||{",
+        "shutdown_all_seats(",
+        "settle_session_mark(mark,",
+        "letworks_written=closing.wait(exit_budget);hold.end(seats_written,works_written);",
+        "desk.stop(",
+        "write_failure::tell_at_close(",
+    ]
+    .map(|call| {
+        assert_eq!(after_run.matches(call).count(), 1, "{call} は 1 回");
+        index_of(after_run, call)
+    });
+    assert!(at.is_sorted(), "終了の並びが違う: {at:?}");
+    assert_eq!(after_run.matches("hold.").count(), 1, "放す所は 1 つ");
+}
