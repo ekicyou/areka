@@ -29,7 +29,7 @@ use super::{
 };
 use crate::bindings::{
     HWND, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-    VK_ESCAPE,
+    SetForegroundWindow, VK_ESCAPE,
 };
 use crate::common::{json, lines_with, mouse, wait_new};
 use crate::desktop::{
@@ -251,22 +251,28 @@ fn spawn(planted: Option<(i32, i32)>, real_runtime: bool, prepare: fn(&Path)) ->
     .spawn()
 }
 
-/// 別のアプリの窓。前面を持ち、落とすと閉じる。
-pub(super) struct OtherApp(isize);
+/// 別のアプリの窓。前面を持ち、落とすと、前面を元の窓へ返して閉じる。
+pub(super) struct OtherApp {
+    h: isize,
+    /// 出す前の前面の窓。
+    before: isize,
+}
 
 impl OtherApp {
     pub(super) fn in_front() -> Self {
         let rect = other_rect(trial_point().1);
-        let other = OtherApp(spawn_other_window(rect));
+        let before = foreground();
+        let h = spawn_other_window(rect);
+        let other = OtherApp { h, before };
         let (x, y) = super::center(rect);
         click(x, y);
         let until = Instant::now() + Duration::from_secs(5);
-        while foreground() != other.0 {
+        while foreground() != other.h {
             assert!(
                 Instant::now() < until,
                 "別のアプリの窓が前面を取れない: {:#x} / {:#x}",
                 foreground(),
-                other.0
+                other.h
             );
             sleep(Duration::from_millis(20));
         }
@@ -276,7 +282,16 @@ impl OtherApp {
 
 impl Drop for OtherApp {
     fn drop(&mut self) {
-        close_window(self.0);
+        // The process ends right after the close, and Windows may then leave no window in front for the next run.
+        if foreground() == self.h {
+            // SAFETY: ハンドルは値で渡すだけで、窓がもう無ければ失敗が返る。
+            let _ = unsafe { SetForegroundWindow(self.before as HWND) };
+            let until = Instant::now() + Duration::from_secs(1);
+            while foreground() != self.before && Instant::now() < until {
+                sleep(Duration::from_millis(20));
+            }
+        }
+        close_window(self.h);
     }
 }
 
