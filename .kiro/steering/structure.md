@@ -513,7 +513,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - **`areka-shiori-testdll`**: 最小 SHIORI DLL fixture（出力名 `shiori.dll`・**i686**）。pasta 非依存の決定的 LOAD／request E2E を成立させる host-32 トラック所有の最小実装（flat-C の `load`/`unload`/`request` 3 エクスポート・署名正確源は `vendors/pasta` の windows.rs）。
 - **`areka-shiori-testdll-loadu`**（`/crates/areka-shiori-testdll-loadu/`）: 2 本目の最小 SHIORI DLL fixture（出力名 `shiori_loadu.dll`・**i686**）。flat-C の `loadu`/`load`/`unload`/`request` 4 エクスポートで、初期化の入口のどちらが呼ばれ何を受け取ったかを env `AREKA_SHIORI_TESTDLL_LOADU_RECORD` のファイルへ記録し、`AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` が偽を返す。helper の i686 限定テスト（`crates/areka-shiori-host/src/shiori_proxy_loadu_tests.rs`）だけが読む（所在は env `AREKA_SHIORI_TESTDLL_LOADU_DLL` で上書き可）。既存の `areka-shiori-testdll` は無改変のまま並べる（`areka-P0-shiori-loadu`）。
 - **`areka-shiori-testdll-v4`**（`/crates/areka-shiori-testdll-v4/`）: SHIORI4 の C ABI（`shiori_get_api`）を持つ試験用の DLL（出力名 `shiori_v4.dll`）。ファイル名の幹で働きが変わり、`_v3` で終われば v3 互換だけ、`_loadfail` で終われば v4 の load が失敗する。helper（`areka-shiori-host`）・`areka-shiori-client`・`areka-ghost`・`areka` の v4 のテストが読む
-- **`areka-shiori-makoto-testdll`**（`/crates/areka-shiori-makoto-testdll/`）: MAKOTO/2.0 の試験用の DLL（出力名 `makoto.dll`・**i686**）。受けた台詞をそのまま 200 で返す
+- **`areka-shiori-makoto-testdll`**（`/crates/areka-shiori-makoto-testdll/`）: MAKOTO/2.0 の試験用の DLL（出力名 `makoto.dll`・**i686**）。受けた台詞をそのまま 200 で返す。DLL の隣に `<DLL の幹>.testcfg` を置くと、語の追加・応答の文字コード・状態の番号・失敗・戻らない・途中の終了・降ろした印を選べる
 
 ### Pilot (Two-Tunnel Knowledge) Crate
 **Location**: `/crates/pilot/`

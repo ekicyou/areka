@@ -55,10 +55,131 @@ fn a_request_that_is_not_makoto_execute_gets_400() {
     }
 }
 
+fn settings(text: &str) -> Settings {
+    Settings::parse(text).unwrap()
+}
+
+/// Shift_JIS で「表」（`95 5C`）を送る要求。
+const SJIS_REQUEST: &[u8] =
+    b"EXECUTE MAKOTO/2.0\r\nString: \\0\x95\x5c\r\nCharset: Shift_JIS\r\n\r\n";
+const UTF8_REQUEST: &[u8] =
+    b"EXECUTE MAKOTO/2.0\r\nString: \\0\xe8\xa1\xa8\r\nCharset: UTF-8\r\n\r\n";
+
 #[test]
-fn load_and_unload_succeed() {
-    // SAFETY: GlobalAlloc した 1 バイトを渡し、所有は load へ移る。
-    assert!(unsafe { load(GlobalAlloc(GMEM_FIXED, 1), 1) });
+fn append_adds_the_word_in_the_charset_of_the_request() {
+    assert_eq!(
+        respond(&settings("append=語"), SJIS_REQUEST),
+        b"MAKOTO/2.0 200 OK\r\nCharset: Shift_JIS\r\nString: \\0\x95\x5c\x8c\xea\r\n\r\n"
+    );
+    assert_eq!(
+        respond(&settings("append=語"), UTF8_REQUEST),
+        b"MAKOTO/2.0 200 OK\r\nCharset: UTF-8\r\nString: \\0\xe8\xa1\xa8\xe8\xaa\x9e\r\n\r\n"
+    );
+}
+
+#[test]
+fn reply_charset_reencodes_the_script_and_names_itself() {
+    assert_eq!(
+        respond(&settings("reply_charset=Shift_JIS"), UTF8_REQUEST),
+        b"MAKOTO/2.0 200 OK\r\nCharset: Shift_JIS\r\nString: \\0\x95\x5c\r\n\r\n"
+    );
+    assert_eq!(
+        respond(&settings("reply_charset=UTF-8"), SJIS_REQUEST),
+        b"MAKOTO/2.0 200 OK\r\nCharset: UTF-8\r\nString: \\0\xe8\xa1\xa8\r\n\r\n"
+    );
+    assert_eq!(
+        respond(
+            &settings("reply_charset=Shift_JIS\nappend=語"),
+            UTF8_REQUEST
+        ),
+        b"MAKOTO/2.0 200 OK\r\nCharset: Shift_JIS\r\nString: \\0\x95\x5c\x8c\xea\r\n\r\n"
+    );
+}
+
+#[test]
+fn a_script_that_cannot_be_converted_gets_400() {
+    for (text, request) in [
+        // Shift_JIS に無い字。
+        ("append=😀", SJIS_REQUEST),
+        (
+            "append=a",
+            b"EXECUTE MAKOTO/2.0\r\nString: \xff\r\nCharset: UTF-8\r\n\r\n",
+        ),
+        (
+            "append=a",
+            b"EXECUTE MAKOTO/2.0\r\nString: a\r\nCharset: nothing\r\n\r\n",
+        ),
+    ] {
+        assert_eq!(respond(&settings(text), request), BAD_REQUEST, "{text}");
+    }
+}
+
+#[test]
+fn status_answers_with_the_number_and_no_string() {
+    for (text, expected) in [
+        ("status=204", "MAKOTO/2.0 204 No Content\r\n\r\n"),
+        ("status=500", "MAKOTO/2.0 500 Internal Server Error\r\n\r\n"),
+        ("status=311", "MAKOTO/2.0 311 Test Status\r\n\r\n"),
+        ("status=204\nappend=a", "MAKOTO/2.0 204 No Content\r\n\r\n"),
+    ] {
+        assert_eq!(
+            respond(&settings(text), UTF8_REQUEST),
+            expected.as_bytes(),
+            "{text}"
+        );
+    }
+    assert_eq!(respond(&settings("status=204"), b"broken"), BAD_REQUEST);
+}
+
+#[test]
+fn load_and_unload_succeed_without_a_settings_file() {
+    let dir = b"C:\\";
+    // SAFETY: GlobalAlloc の null は下の assert で落とす。
+    let hdir = unsafe { GlobalAlloc(GMEM_FIXED, dir.len()) };
+    assert!(!hdir.is_null());
+    // SAFETY: hdir は dir.len() バイトの確保済みの領域で、所有は load へ移る。
+    unsafe {
+        std::ptr::copy_nonoverlapping(dir.as_ptr(), hdir as *mut u8, dir.len());
+        assert!(load(hdir, dir.len()));
+    }
     // SAFETY: 引数を取らない書き出し口。
     assert!(unsafe { unload() });
+}
+
+/// `target/` の下の空のフォルダ。
+fn work_dir(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/makoto-testdll-tests")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn the_settings_file_decides_whether_load_succeeds() {
+    let dir = work_dir("load");
+    let file = dir.join("makoto.testcfg");
+    let open = || Loaded::open(&file, b"C:\\".to_vec());
+
+    assert_eq!(open().unwrap().settings, Settings::default());
+    std::fs::write(&file, "append=語\n").unwrap();
+    assert_eq!(open().unwrap().settings, settings("append=語"));
+    for broken in [&b"load=fail"[..], b"apend=a", b"append=\x95\x5c"] {
+        std::fs::write(&file, broken).unwrap();
+        assert!(open().is_err(), "{broken:?}");
+    }
+}
+
+#[test]
+fn unload_mark_writes_the_received_path_into_the_received_folder() {
+    let dir = work_dir("mark");
+    let received = dir.to_str().unwrap().as_bytes().to_vec();
+    let file = dir.join("makoto.testcfg");
+    std::fs::write(&file, "unload_mark=down.txt").unwrap();
+
+    let loaded = Loaded::open(&file, received.clone()).unwrap();
+    assert!(!dir.join("down.txt").exists());
+    loaded.write_unload_mark().unwrap();
+    assert_eq!(std::fs::read(dir.join("down.txt")).unwrap(), received);
 }

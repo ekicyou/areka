@@ -46,7 +46,7 @@
   - _Dispatch: mechanical — 既存の試験用の DLL と同じ形で、登録先が設計にある_
   - _Requirements: 9.3, 9.5, 9.6_
 
-- [ ] 1.4 試験用の DLL の働きを、隣の設定ファイルで選べるようにする
+- [x] 1.4 試験用の DLL の働きを、隣の設定ファイルで選べるようにする
   - 「試験用の DLL」の表の全行（語を足す・応答の文字コード・状態の番号・読み込みの失敗・戻らない・途中で終わる・降ろした印）を実装する
   - 設定の読みと応答の組み立ては純粋な関数に分ける
   - 完了の状態: 表の行ごとの設定の読みと、応答のバイト列（Shift_JIS を含む）を確かめる単体テストが x64 で緑になり、32 ビット版も建つ
@@ -290,3 +290,4 @@
 - 0.1: 見た範囲は `d206c1c90`（含まない）から `0b5840ea5` までの 5 コミット（`shell-surfaces-split-files`・`anchor-style-canon`・全体テストの回し直しの文書・`flele-music-formats`・`impl-check-tools`）。設計が名指すファイルと関数に、型・関数の形・処理の順・要件に響くずれは無い。`areka-ghost`・`areka-kanade`・`areka-shiori-client`・`areka-parsers` の `package/` は変わっていない。`areka-session` はテスト 2 本だけが変わった。`tools/test-all.ps1` は検査の段が 3 つ増え、「build i686 artifacts」の段は変わっていない。`BootHooks`・`runtime_shutdown.rs`・`ghost-fmo` と `config-parse-diagnostics` のコードは、どれもまだ `main` に無い。
 - 1.1: 冷えた状態では、`areka-ghost` の shiori4 のテスト 9 本が補助の exe と試験用の DLL を求めて赤になる。先に `tools/test-all.ps1` の「build i686 artifacts」と同じクレートを建て、`cargo build --locked -p areka-shiori-host -p areka-shiori-testdll-v4 --target x86_64-pc-windows-msvc` も走らせる。本文を調べるテストは、`helper_launch.rs` の順と `shiori_wiring.rs` の順の 2 つに分かれ、`launch_helper(` でつながる。
 - 1.3: 束縛の指示のファイルを足すと、`log-capture-kit` の `GENERATED_BINDINGS_COUNT` も 1 つ増やす。i686 の建て方の写しは `.claude/skills/release/procedure.md` にも在り、そこにも新しいクレートを足した。試験用の DLL は、決まった形でない要求に 400 で答える。
+- 1.4: 設定ファイル `<DLL の幹>.testcfg` は BOM なしの UTF-8 で、知らない行・空行・重なった行があると `load` が偽を返す（記録では `load_refused`・理由は補助のプロセスの標準エラーにだけ出る）。`unload_mark` の中身は `load` が受け取ったバイト列のまま（ANSI）なので、比べるなら ASCII のパスにする。`hang=unload` と合わせると、止まる前に印が書かれる。`append` の語は台詞の文字どおりの末尾（`\e` の後）に付く。
