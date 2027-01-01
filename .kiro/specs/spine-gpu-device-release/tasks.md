@@ -44,7 +44,7 @@
   - _Dispatch: standard — 字が描かれるまで回すテストの組み立てが要る_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 2.5_
 
-- [ ] 3.3 4 回くり返したときの増えを測る（M2）
+- [x] 3.3 4 回くり返したときの増えを測る（M2）
   - 使い捨てのテストで、字を描いて片付ける走りを 1 つのプロセスで 4 回くり返し、毎回の片付けの後のスレッドの数とプライベートメモリを採る。
   - 完了の状態: 4 回分の値が `verification/` に在り、1 回目から 4 回目への増えが 5 本以下・50 MB 以下である。超えたら、残る持ち主を調べて直す。
   - _Dispatch: mechanical — 要件の前の調べで使った走りと同じ形_
@@ -117,3 +117,4 @@
 - 2.1: 6 か所とも片付けの後に装置が残り（9・9・24・9・16・9）、ループを 1 回回すと 1 に戻る。ほかの持ち主は無い。`LapRig` を使うファイルは `research.md` の表のほかに 2 つ在る（`shell_balloon_switch_composite_tests.rs`・`shared_shell_boot_tests.rs`）。同じ支えなので 4.1 の直しで効く。数え方は `verification/device-refs.md` に在る。
 - 2.2: 前の値は `areka`（3 組を外す）474・2,873.6 MB、`areka-session` の `ghost_` 402・3,563.2 MB、残り 694・4,596.2 MB。並走は `--test-threads=4`（利用者の環境変数と同じ）。ほかの作業場のビルドが続く中で測ったので、揺れの幅は分からない。`areka` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` は `target\x86_64-pc-windows-msvc\debug\areka-shiori-host.exe` が無くて失敗した。7.1 の前に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` で建て、前との違いとして記録に書く。
 - 3.2: 直しを外すと片付けの後の参照は 9、直しが在ると 1。`finish_ui_task` の失敗は `areka-session` と `areka` の走りで 0 件なので、残る送信端は無い。`areka` の全部の走りで `alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回赤になった（+768・−604 バイト）。`alloc-talk-cage-flakes` に同じ値の行が在る（きょうだいのテスト `a_long_box_talk_…`）。数える区間に片付けは入らないので、この直しとは関係が無い。組だけの 3 回の走りは緑。
+- 3.3: 増えは 5 回の走りで最大 0 本・27.6 MB（許す幅は 5 本・50 MB）。直しを外すと 75 本・312.5 MB。
