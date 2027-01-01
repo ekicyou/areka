@@ -377,19 +377,21 @@ pub(crate) fn parse(args: &[String]) -> Parsed {
                     match lower.as_str() {
                         "" => notes.push(ParseNote::WordEmpty),
                         "nobootcheck" | "dontloadmodule" | "readonly" | "callghost"
-                        | "deletesource" => {
+                        | "deletesource" | "bootunlock" | "standalone" => {
                             match lower.as_str() {
                                 "nobootcheck" => options.boot.no_boot_check = true,
                                 "dontloadmodule" => options.modules = ModulePolicy::Skip,
                                 "callghost" => options.install.call_ghost = true,
                                 "deletesource" => options.install.delete_source = true,
+                                "bootunlock" => options.guard.boot_unlock = true,
+                                "standalone" => options.guard.standalone = true,
                                 _ => options.readonly = true,
                             }
                             if !effective.contains(&lower) {
                                 effective.push(lower);
                             }
                         }
-                        "bootunlock" | "standalone" | "layered" | "region" | "dpiaware" => {
+                        "layered" | "region" | "dpiaware" => {
                             notes.push(ParseNote::WordNoop {
                                 word: lower.clone(),
                             });
@@ -699,6 +701,10 @@ mod parse_offline_tests;
 #[cfg(test)]
 #[path = "parse_readonly_tests.rs"]
 mod parse_readonly_tests;
+
+#[cfg(test)]
+#[path = "parse_guard_tests.rs"]
+mod parse_guard_tests;
 
 #[cfg(test)]
 #[path = "parse_install_tests.rs"]
