@@ -119,6 +119,9 @@ mod shared_shell_users;
 /// ベースウェアの根の並びの決め方。
 mod roots;
 
+/// スタートメニューのショートカット。
+mod start_menu;
+
 /// 起動オプションの読み方。
 mod cli;
 
