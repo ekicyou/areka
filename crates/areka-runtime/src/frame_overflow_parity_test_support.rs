@@ -132,9 +132,24 @@ impl Desk {
     ///
     /// 立つ矩形の表はプロセスで 1 つなので、窓の取っ手をここで唯一の値に替える。
     pub(crate) fn adopt(world: &mut World, margin: InsetsPx) -> Self {
-        static NEXT_HANDLE: AtomicUsize = AtomicUsize::new(0x6100_0000);
         let _made_with_the_old_handles = drain_window_pos_commands();
-        let mut windows: Vec<DeskWindow> = world
+        let mut writers = single_threaded_schedule();
+        writers.add_systems((apply_window_pos_changes, apply_window_insets).chain());
+        let mut desk = Desk {
+            windows: Vec::new(),
+            writers,
+            steps: Vec::new(),
+        };
+        desk.adopt_new(world);
+        desk.set_margin(world, margin);
+        desk
+    }
+
+    /// 閉じた窓を手放し、まだ引き取っていない窓だけを引き取る。
+    pub(crate) fn adopt_new(&mut self, world: &mut World) {
+        self.windows.retain(|w| world.get_entity(w.entity).is_ok());
+        static NEXT_HANDLE: AtomicUsize = AtomicUsize::new(0x6100_0000);
+        let found: Vec<DeskWindow> = world
             .query::<(
                 Entity,
                 &GhostWindowMarker,
@@ -142,6 +157,7 @@ impl Desk {
                 Option<&BalloonWindowMarker>,
             )>()
             .iter(world)
+            .filter(|(entity, ..)| self.windows.iter().all(|w| w.entity != *entity))
             .map(|(entity, ghost, character, balloon)| DeskWindow {
                 entity,
                 seat: ghost.seat.get(),
@@ -154,20 +170,12 @@ impl Desk {
                 os: None,
             })
             .collect();
-        assert!(!windows.is_empty(), "前提: 窓がある");
-        windows.sort_by_key(|w| (w.seat, w.scope, w.balloon));
-        for w in &windows {
+        for w in &found {
             world.entity_mut(w.entity).insert(w.handle);
         }
-        let mut writers = single_threaded_schedule();
-        writers.add_systems((apply_window_pos_changes, apply_window_insets).chain());
-        let desk = Desk {
-            windows,
-            writers,
-            steps: Vec::new(),
-        };
-        desk.set_margin(world, margin);
-        desk
+        self.windows.extend(found);
+        assert!(!self.windows.is_empty(), "前提: 窓がある");
+        self.windows.sort_by_key(|w| (w.seat, w.scope, w.balloon));
     }
 
     /// 全部のキャラクターの窓の余白を替える（次の書き込みで効く）。

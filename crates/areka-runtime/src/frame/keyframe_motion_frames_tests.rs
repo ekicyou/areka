@@ -7,6 +7,7 @@
 use areka_emo_compose::{ComposeMethod, PatternFrame};
 use areka_placement::follow::refresh_osuwari_targets;
 use bevy_ecs::schedule::ScheduleLabel;
+use wintf::ecs::window::insets_double::written_offset;
 use wintf::ecs::world::{
     Composition, Draw, FrameCount, PostLayout, PreRenderSurface, RenderSurface,
 };
@@ -15,8 +16,11 @@ use wintf::ecs::{InsetsPx, Visual};
 use super::super::super::super::run_seat_phases;
 use super::*;
 use crate::overflow_parity_test_support::{
-    Desk, margin_of, screen_world, surface_owner, surface_pixels,
+    Desk, margin_of, screen_world, standing_of, surface_owner, surface_pixels,
 };
+
+#[path = "keyframe_motion_switch_tests.rs"]
+mod switch;
 
 /// どの動きも 1 秒に 1 px 動く。`enter` は 1 → 5、`leave` は 9 → 5、`tide` は 10 → 14 を繰り返す。
 /// `appear` は 4 秒で透明から濃くなる。
@@ -69,48 +73,14 @@ impl Screen {
         world.resource_mut::<FrameCount>().0 += 1;
         let retargeted = refresh_osuwari_targets(world);
         run_seat_phases(wiring, SEAT, world, None, &retargeted);
-        world.run_schedule(PostLayout);
-        self.desk.settle(world, "フレーム");
-        for schedule in [
-            Draw.intern(),
-            PreRenderSurface.intern(),
-            RenderSurface.intern(),
-            Composition.intern(),
-        ] {
-            world.run_schedule(schedule);
-        }
-        world.clear_trackers();
+        to_screen(world, &mut self.desk);
         self.seen()
     }
 
-    /// スコープ 0 の画面の一番上の行に在る点を、左から `色@外形の左端からの位置` で並べる（薄ければ濃さも）。
-    /// 窓か面が隠れていれば `hidden` だけ。
+    /// スコープ 0 の画面の点（[`dots_of`]）。
     fn seen(&mut self) -> Vec<String> {
         let window = self.stage.window();
-        let world = &mut self.stage.rig.world;
-        let owner = surface_owner(world, window);
-        let shown = world.get::<Visual>(owner).expect("見た目").is_visible;
-        if !shown || world.get::<WindowHidden>(window).is_some() {
-            return vec!["hidden".into()];
-        }
-        let margin = margin_of(world, window);
-        let (width, bytes) = surface_pixels(world, owner);
-        let row = bytes.chunks(width * 4).nth(margin.top as usize);
-        let pixels = row.expect("外形の一番上の行").chunks(4).enumerate();
-        pixels
-            .filter(|(_, pixel)| pixel[3] > 0)
-            .map(|(x, pixel)| {
-                let alpha = pixel[3];
-                let lit = |color: [u8; 4]| color.map(|c| if c == 255 { alpha } else { 0 });
-                let dot = DOTS.iter().find(|(_, color)| lit(*color) == pixel);
-                let (name, _) = dot.unwrap_or_else(|| panic!("混ざった色 {pixel:?}"));
-                let at = x as i32 - margin.left;
-                match (f64::from(alpha) / 2.55).round() {
-                    100.0 => format!("{name}@{at}"),
-                    percent => format!("{name}@{at} {percent}%"),
-                }
-            })
-            .collect()
+        dots_of(&mut self.stage.rig.world, window)
     }
 
     fn cover(&mut self) {
@@ -123,6 +93,63 @@ impl Screen {
         let world = &mut self.stage.rig.world;
         world.entity_mut(window).remove::<WindowHidden>();
     }
+}
+
+/// 席の相を終えたフレームを、窓への書き込みと合成の段まで進める。
+fn to_screen(world: &mut World, desk: &mut Desk) {
+    world.run_schedule(PostLayout);
+    desk.settle(world, "フレーム");
+    for schedule in [
+        Draw.intern(),
+        PreRenderSurface.intern(),
+        RenderSurface.intern(),
+        Composition.intern(),
+    ] {
+        world.run_schedule(schedule);
+    }
+    world.clear_trackers();
+}
+
+/// キャラクターの窓 `window` の中に見える点を、上の行から・左から `色@外形の左上からの位置` で並べる
+/// （外形の一番上の行に在れば横の位置だけ・薄ければ濃さも）。窓の外へ出た点は切れて見えない。
+/// 窓か面が隠れていれば `hidden` だけ。
+fn dots_of(world: &mut World, window: Entity) -> Vec<String> {
+    let owner = surface_owner(world, window);
+    let shown = world.get::<Visual>(owner).expect("見た目").is_visible;
+    if !shown || world.get::<WindowHidden>(window).is_some() {
+        return vec!["hidden".into()];
+    }
+    let (margin, standing) = (margin_of(world, window), standing_of(world, window));
+    let widened = (
+        standing.right - standing.left + margin.left + margin.right,
+        standing.bottom - standing.top + margin.top + margin.bottom,
+    );
+    let [root, own] = [window, owner].map(|e| written_offset(world, e).expect("見た目"));
+    let origin = ((root.0 + own.0) as i32, (root.1 + own.1) as i32);
+    let (width, bytes) = surface_pixels(world, owner);
+    let pixels = bytes.chunks(4).enumerate();
+    pixels
+        .filter(|(_, pixel)| pixel[3] > 0)
+        .map(|(i, pixel)| {
+            let at = ((i % width) as i32 + origin.0, (i / width) as i32 + origin.1);
+            (at, pixel)
+        })
+        .filter(|((x, y), _)| (0..widened.0).contains(x) && (0..widened.1).contains(y))
+        .map(|((x, y), pixel)| {
+            let alpha = pixel[3];
+            let lit = |color: [u8; 4]| color.map(|c| if c == 255 { alpha } else { 0 });
+            let dot = DOTS.iter().find(|(_, color)| lit(*color) == pixel);
+            let (name, _) = dot.unwrap_or_else(|| panic!("混ざった色 {pixel:?}"));
+            let at = match (x - margin.left, y - margin.top) {
+                (x, 0) => format!("{name}@{x}"),
+                (x, y) => format!("{name}@{x},{y}"),
+            };
+            match (f64::from(alpha) / 2.55).round() {
+                100.0 => at,
+                percent => format!("{at} {percent}%"),
+            }
+        })
+        .collect()
 }
 
 /// 面 4 に、着せ替え `binds` と、アニメーション 8 のコマ（サーフェスの番号と横の位置）を付けて出す。
