@@ -164,3 +164,7 @@
 ## 申し送り（crate-tangle-tests-home より・2027-01-01）
 
 - この文書が名指す `crates/areka/src/runtime_tests/` と `session_tests/` はもう無い。前の場所から後の場所を引く対応表は `.kiro/specs/completed/crate-tangle-tests-home/research.md` の 14。
+
+## 申し送り（anchor-style-canon より・2027-01-01）
+
+- **件 14 の追加**: 同じファイル（`viewbox_draw_glyph_bake_tests.rs`）の横書きの方 `baked_and_placed_emoji_match_the_direct_draw` も、同じテスト一式を 2 本同時に走らせたときに 1 回赤になった。単独では 2 回とも緑だった。選択肢の印もアンカーも使わない試験である。赤の文は残していない。原因は調べていない。

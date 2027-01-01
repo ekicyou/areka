@@ -16,9 +16,9 @@ use crate::bindings::{
     DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory2, IDWriteTextFormat,
 };
 use crate::canvas::ContentCanvas;
-use crate::choice::test_support::square_fill;
+use crate::choice::test_support::{plain_paints, square_fill};
 use crate::choice::{
-    annotate_lines, choice_paints, decorate_canvas, derive_hit_rows, line_bands, to_window_physical,
+    annotate_lines, decorate_canvas, derive_hit_rows, line_bands, to_window_physical,
 };
 use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, FontCatalog, PROBE_MAX_EXTENT, ResolvedFont, create_text_format};
@@ -198,7 +198,7 @@ fn vertical_band_case(
         let canvas = decorate_canvas(
             base.clone(),
             &segments,
-            &choice_paints(&spans, Some(seg.ordinal), &style),
+            &plain_paints(&spans, Some(seg.ordinal), &style),
             &region,
             mode,
             &bands,

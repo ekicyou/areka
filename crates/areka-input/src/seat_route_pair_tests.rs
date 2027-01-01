@@ -9,6 +9,7 @@ use areka_placement::seat::{
 };
 use areka_placement::spawn::{BalloonWindowMarker, GhostWindowMarker};
 use areka_runtime::balloon_hover::BalloonHover;
+use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use areka_runtime::user_break_cue::NoUserBreakSignal;
 use bevy_ecs::world::World;
@@ -18,7 +19,7 @@ use wintf::ecs::pointer::{DoubleClick, Phase, PointerState};
 use super::bind_pending_input;
 use crate::balloon::on_balloon_pointer_moved;
 use crate::balloon::test_support::{
-    TWO_BOX_SHELL, box_name, empty_runtime, headless_runtime_wiring, row, zero_clock,
+    TWO_BOX_SHELL, anchor_row, box_name, empty_runtime, headless_runtime_wiring, row, zero_clock,
 };
 use crate::balloon::wire_balloon_choice;
 use crate::choice_drain::{drain_choice_selections, wire_choice_drain};
@@ -138,6 +139,46 @@ fn a_selection_reaches_only_a_and_leaves_b_playing() {
     );
     assert!(b.kanade.try_iter().next().is_none(), "B を中断しない");
     assert!(b.lifecycle.try_iter().next().is_none(), "B を隠さない");
+}
+
+fn press_anchor(world: &mut World, seat: GhostSeatId, id: &str) {
+    let mut anchor = anchor_row(0, 10.0, 10.0, 90.0, 20.0);
+    anchor.id = id.into();
+    let point = BoxPoint {
+        rows: vec![anchor],
+        ..on_box(true)
+    };
+    assert!(press_with_point(
+        world,
+        seat,
+        0,
+        &pointer((50, 15), DoubleClick::None),
+        point,
+    ));
+}
+
+/// 席の文字の層が、飛び先 `x` と `y` を覚えているか。
+fn visited(world: &World, seat: GhostSeatId) -> [bool; 2] {
+    let wiring = in_seat_map::<RuntimeWiring>(world, seat).expect("文字の層の結線");
+    ["x", "y"].map(|id| wiring.runtime().borrow().anchor_visited(id, &[]))
+}
+
+/// 押した飛び先の記録は席ごとに分かれ、席の文字の層を差し替えると、その席だけが空から始まる。
+#[test]
+fn visited_anchors_stay_in_their_seat_and_go_with_its_text_layer() {
+    let (mut world, a, b) = two_talking_seats();
+
+    press_anchor(&mut world, a.id, "x");
+    press_anchor(&mut world, b.id, "y");
+    assert_eq!(visited(&world, a.id), [true, false]);
+    assert_eq!(visited(&world, b.id), [false, true]);
+
+    put_in_seat_map(&mut world, a.id, headless_runtime_wiring(empty_runtime()));
+    assert_eq!(visited(&world, a.id), [false, false]);
+    assert_eq!(visited(&world, b.id), [false, true]);
+
+    press_anchor(&mut world, a.id, "x");
+    assert_eq!(visited(&world, a.id), [true, false], "新しい層へ覚える");
 }
 
 /// A の中断は A の台本だけを止め、B の台本は止めない。

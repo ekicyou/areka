@@ -27,7 +27,7 @@ use super::present::{MAX_SURFACE_AREA, MAX_SURFACE_SIDE, over_surface_limit};
 use super::{
     ResolvedBalloonText, SurfaceKeyResolver, TextLayerRuntime, TextSlotBinding, attach, decoration,
 };
-use crate::choice::{HitRectPx, cursor_fallbacks};
+use crate::choice::{HitRectPx, marker_fallbacks};
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::place::{PlaceKey, TextPlace};
 use crate::region::{ImagePx, PhysicalPx, ScaleContract};
@@ -581,7 +581,7 @@ impl TextLayerRuntime {
     /// 箱の場所を登録する。配置の入力は普通のバルーンと同じ式で、箱の大きさを画像の大きさとし、
     /// 背景は白を混色の相手とする。はみ出す置き場所は採ったうえで、
     /// （サーフェス番号, 名前）ごとに 1 度だけ警告する。定義の 3 つの警告（折り返しの基準・無視した
-    /// 書き出し位置・選択肢の飾りの縮退）は名前の欄を
+    /// 書き出し位置・印の定義の縮退）は名前の欄を
     /// `balloon.*`ブレスの名前にして、箱の名前ごとに 1 度だけ出す
     /// （登録し直しには前の配置の入力が無いので、毎回出さないよう名前で覚える）。
     /// 描画範囲の潰れは場所の記憶と突き合わせて状態の変わり目に 1 回だけ記録する。
@@ -609,7 +609,7 @@ impl TextLayerRuntime {
             attach::warn_coarse_wrap_threshold(name, &resolved, None);
             decoration::warn_ignored_origin(name, &resolved, None);
             decoration::warn_clipped_near_edges(name, &resolved, None);
-            decoration::warn_cursor_fallback(name, &cursor_fallbacks(&def.model), None);
+            decoration::warn_marker_fallback(name, &marker_fallbacks(&def.model), None);
         }
         let (w, h) = (i64::from(def.size.0), i64::from(def.size.1));
         // 潰れの記録。`def` の借用が切れた後に呼ぶ。

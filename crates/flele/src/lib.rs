@@ -34,14 +34,17 @@ mod output;
 mod reader;
 mod status;
 mod stream;
+mod tags;
 mod types;
 
 pub use api::{Mixer, Reply};
 pub use effects::{Effects, Loudness, Muffle, Placement, Reverb, ReverbPreset};
+pub use reader::OpenError;
 pub use status::{BusStatus, FadeStatus, Snapshot, SoundStatus};
+pub use tags::read_tags;
 pub use types::{
-    Bus, Ducking, EndReason, Error, Fade, FadeIn, FailureKind, Looping, Notice, PlayRequest,
-    Position, SeekTo, SoundId,
+    Artwork, Bus, Ducking, EndReason, Error, Fade, FadeIn, FailureKind, Looping, Notice,
+    PlayRequest, Position, SeekTo, SoundId, Tags,
 };
 
 /// 時刻の「今」（100ns を 1 とする。`dola::now()` と同じ値）。

@@ -725,3 +725,7 @@ mod keyframe_tests;
 #[cfg(test)]
 #[path = "fold_osuwari_point_tests.rs"]
 mod osuwari_point_tests;
+
+#[cfg(test)]
+#[path = "fold_files_tests.rs"]
+mod files_tests;

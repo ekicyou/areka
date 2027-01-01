@@ -134,3 +134,11 @@
 - **変わった事実**: `flele` は WMA を読む。長さは「分からない」（状態の `length` は `None`）として扱い、ループのタグは読まない。Windows に読む機能が無い（N エディションなど）ときは、WMA だけが「形式を読めない」の失敗になる。
 - **見直しが要る論点**: 長さの分からない形式（WMA と、長さの無い MP3 など）では、シークと始まりの位置の失敗がすべて「範囲の外」で返る。ファイルの読み取りが失敗したときも同じで、本当の理由は記録にだけ出る（`crates/flele/src/stream/` の `BlockMaker::seek` と `serve`）。タグの側で 2 つを見分ける必要があるなら、公開の `Error` に種類を足すかを決める。
 - **参照先**: `.kiro/specs/completed/flele-wma-decode/design.md` の「WmaReader」と「Error Handling」。
+
+## 申し送り（flele-music-formats より・2027-01-01 着地）
+
+- **曲のタグの口が在る**: `flele::read_tags(path) -> Result<Tags, OpenError>`。条件つきのタスク 12.1 と 12.2 の条件は満たされた。鳴らせない形式は断る。wav と WMA では、いつもタグが無い。
+- **読める形式が増えた**: AAC-LC（M4A と ADTS）・Apple Lossless（M4A）・AIFF。ADTS の長さは「分からない」になる。
+- **記録に出る警告**: symphonia は、M4A を開くたびに `WARN skipped 4 bytes of junk at 0` を記録する。M4A はシークの前に開き直すので、ループのたびにも 1 行増える。音には影響しない。
+- **見直しが要る論点**: areka が flele を使い始めると、この警告が areka の記録に出る。symphonia の警告を areka の側で落とすか、そのまま残すかを、この spec で決める。落とすなら、壊れた音のファイルを調べるときに要る警告まで消えないかも見る。
+- **参照先**: `.kiro/specs/completed/flele-music-formats/design.md` の「`sound-canon-tags` との約束」と、`crates/flele/README.md`。

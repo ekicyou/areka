@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use areka_emo_atlas::AtlasTable;
-use areka_parsers::shell::parse;
+use areka_parsers::shell::{ShellIssue, parse, parse_all};
 
 use super::{ShapeIssue, shape_issues};
 use crate::Composer;
@@ -161,21 +161,20 @@ const UNKNOWN_SORT: &str = "charset,UTF-8\r\nanimation-sort,sideways\r\n\
     animation0.interval,bind\r\nanimation0.pattern0,overlay,20,0,0,0\r\n}\r\n\
     surface20\r\n{\r\nelement0,overlay,part.png,0,0\r\n}\r\n";
 
-/// 知らない `animation-sort` は面がいくつあっても原文つきで 1 件だけ返る。
+/// 知らない `animation-sort` は読みの崩れとして 1 件だけ返り、面の表の形の誤りには入らない。
 #[test]
-fn unknown_animation_sort_is_one_issue() {
-    let world = EmoWorld::build(&parse(UNKNOWN_SORT));
-    assert_eq!(
-        shape_issues(&world),
-        vec![ShapeIssue::UnknownAnimationSort {
-            value: "sideways".to_string(),
-        }]
-    );
+fn unknown_animation_sort_is_an_issue_of_the_text_and_not_of_the_shape() {
+    let text = parse_all(UNKNOWN_SORT);
+    let unknown = ShellIssue::UnknownAnimationSort {
+        value: "sideways".to_string(),
+    };
+    assert_eq!(text.issues.iter().filter(|i| **i == unknown).count(), 1);
+    assert_eq!(shape_issues(&EmoWorld::build(&text.shell)), vec![]);
 }
 
-/// 知らない `animation-sort` の面を何度組んでも warn は出ず、知らせは debug に留まり、絵は毎回同じ。
+/// 知らない `animation-sort` の面を何度組んでも warn も debug も出ず、絵は毎回同じ。
 #[test]
-fn composing_unknown_sort_repeatedly_adds_no_warn() {
+fn composing_unknown_sort_repeatedly_records_nothing() {
     let (world, atlas) = world_of(UNKNOWN_SORT);
     let binds = BindSet::from_ids([0]);
     let pattern = PatternState::default();
@@ -191,13 +190,8 @@ fn composing_unknown_sort_repeatedly_adds_no_warn() {
         }
     });
     assert!(
-        !logs.contains("level=WARN"),
-        "計画は warn を出さない: {logs}"
-    );
-    assert!(
-        logs.lines()
-            .any(|l| l.contains("level=DEBUG") && l.contains("未知の animation-sort")),
-        "知らない sort は debug に残る: {logs}"
+        !logs.contains("level=WARN") && !logs.contains("level=DEBUG"),
+        "計画は warn も debug も出さない: {logs}"
     );
     assert_eq!(shots[0], shots[1], "計画は毎回同じ");
     assert_eq!(shots[0], shots[2], "計画は毎回同じ");

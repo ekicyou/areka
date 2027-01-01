@@ -419,31 +419,41 @@ git rev-parse --short HEAD   # 起動時のコミット。ステップ7-3 の差
 
 全テストは**必ず全体テストのスクリプト `tools/test-all.ps1` で実行する**。`cargo test --workspace` を直に叩かない——i686 の成果物が無いと host-32 の e2e が panic し、i686 でしか走らないテストは回らず、`| Select-String` で絞れば終了コードが失われて赤でも通って見える。スクリプトは段が赤でも最後まで回して末尾に段ごとの合否を一覧し、1 つでも赤なら終了コード 1 で終わる。
 
-**全体テストの前後の机**（前置きステップで机の段が `on` のときだけ。`off` なら申し込まずに直ちに起動する）: 全体テストはほかのセッションの全体テスト・UI テストとメモリ・ビルド・窓を取り合うので、走行の間だけ排他テストの机を持つ。マージの机は持ったまま（返さない）。この 1〜4 は、この 5-2 の起動にも、7-4 の回し直し（7-1 のメモリ不足の回し直し・開発者の裁定による回し直しを含む）にも、走行ごとに 1 組ずつ行う。完了の手順の中でほかに全体テストや UI テスト（`doc/impl-watch.md` 1 節の判定の基準で排他テストの机を取る段）を回すことになったときも、同じ 1〜4 を走行ごとに 1 組行う。申し込みと返しは走行ごとに 1 回ずつで、4 で記録が消えた走行だけは返さない（申し込みは 4 の 3 で次の走行のために行う）。呼ぶ形は前置きステップの「呼ぶ形」、終わり方は前置きステップの終わり方の表。
+**全体テストの前後の机**（前置きステップで机の段が `on` のときだけ。`off` なら申し込まずに直ちに起動する）: 全体テストはほかのセッションの全体テスト・UI テストとメモリ・ビルド・窓を取り合うので、走行の間だけ排他テストの机を持つ。マージの机は持ったまま（返さない）。この 1〜4 は、この 5-2 の起動にも、7-4 の回し直しのうち机の要るもの（判定の基準は下と同じ）にも、走行ごとに 1 組ずつ行う。完了の手順の中でほかに全体テストや UI テスト（`doc/impl-watch.md` 1 節の判定の基準で排他テストの机を取る段）を回すことになったときも、同じ 1〜4 を走行ごとに 1 組行う。申し込みと返しは走行ごとに 1 回ずつで、4 で記録が消えた走行だけは返さない（申し込みは 4 の 3 で次の走行のために行う）。呼ぶ形は前置きステップの「呼ぶ形」、終わり方は前置きステップの終わり方の表。
 
 1. **申し込む**: `request --id <ID> --repo <R> --desk test --purpose "kiro-complete full test" --wait` をバックグラウンドで申し込む。番待ちは開発者へ 1 行 `排他テストの机の番待ち` と伝えるだけで、承認の止まりにしない（開発者の答えを待たない）。番を待つ間もステップ6 の並行レーンの文書の作業は進めてよい（5-1 のコミットでテストが読むものは確定している）が、ビルドとテストはしない（排他テストの机を待つセッションは止まっていると数えられ、ほかのセッションが計測していることがある）。番が来るまで全体テストを起動しない。
-2. **番が来たら**（`granted test`）: 下のコマンドで全体テストを裏で起動する。
+2. **番が来たら**（`granted test`）: 下の 2 つの形のどちらかで全体テストを裏で起動する。
 3. **走行が終わったら**（完了の通知を受けたら・成否によらず）: 判定（7-1）より先に、直ちに `return --id <ID> --desk test` を前景で呼び、排他テストの机だけを返す。マージの机は持ち続ける。赤を直す間も机を持たない（回し直すときに 1 からまた申し込む）。
 4. **番の待ち・走行の間に見張りか `request --wait` が 3 で終わった**（記録が消えた・申し込みが外された）: 排他テストの机は記録と一緒に消えている。次の順を崩さない。
    1. 見張りを立て直す（マージの机も失っていれば前置きステップの 7 でマージの番を取り直してから）。
    2. 全体テストが走っていれば止めずに、その完了の通知を待つ。その走行には 3 の `return` を呼ばない（返す机はもう無い。申し込み直して来た新しい番を、古い走行の返しで返してしまう）。呼んでしまって 3（断り）で終わったら、終わり方の表のとおり 1 行伝えて続ける。判定（7-1）はその走行の結果で行う。
    3. 走っている全体テストが無くなってから初めて、1 から申し込み直し、番が来てから次の走行を起動する。それより前には申し込まない（番がすぐ来て全体テストが 2 本重なる・来た番を古い走行の返しで失う）。番の待ちの間に終わったのなら、走っている全体テストは無いので直ちに 1 から申し込み直す。
 
+全体テストは、標準出力と標準エラーを `target\` の下の 1 つのファイルに保存して起動する。使うツールの形を、そのまま `run_in_background` で起動する。どちらも全体テストの終了コードをそのまま返す。
+
+Bash ツール:
+
+```bash
+mkdir -p target && pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target/full-test.log 2>&1
+```
+
+PowerShell ツール:
+
 ```powershell
-pwsh -NoProfile -File tools/test-all.ps1 -Format -License   # Bash／PowerShell ツールの run_in_background で起動する
+cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\full-test.log 2>&1'; exit $LASTEXITCODE
 ```
 
 - **必ず `run_in_background` で起動し、完了通知を待つ**（約 32 分・2026-12-12 の実測。うち x64 のビルドが約 5 分・テストの実行が約 26 分）。前面で回すとツールの時間切れで途中の結果しか残らないうえ、待ち時間に何もできない。起動したらすぐステップ6 へ進む（机の番を待つ間に進めていたら、その続き）。
 - **段**（末尾の一覧に出る名前は英語）: 2 つの組が、ビルドの後に並んで走る。合否は末尾の 1 つの一覧にまとまる。
   - **テストの組**: `sample fetch`（検体の URL の行の取り寄せ・`tools/sample-fetch.ps1`・最初の段） → `puppet model fetch`（パペットのモデルの取り寄せ・`tools/puppet-model-fetch.ps1`。この 2 段のどちらかが赤なら、x64 と i686 のテストの段は `skipped` になり回らない） → `add i686 target`（i686 ターゲット導入） → `build i686 artifacts`（helper・偽 DLL 2 つ） → `build host-arch helper`（今の機械の arch の helper を明示のターゲットで建てる・x64 の試験の実際の helper はこの出力を直に指す） → `build x64 test dll`（今の機械の arch の偽 DLL `areka-shiori-testdll`・x64 の試験が読む） → `cargo fmt (format)`（`cargo fmt --all`・`-Format`） → `build x64 tests`（x64 の全テストを建てるだけ・`cargo test --no-run -j 4`） → `x64 workspace tests`（`--no-fail-fast -j 4`） → `alloc_talk_tests`・`alloc_talk_shiori_tests`・`alloc_talk_ways_tests`（トークの確保のテスト・`x64 workspace tests` と並べて別のプロセスで走り、ここで終わりを待つ） → `gui tests`（窓を出すテスト `gui_…` を 1 本ずつ） → `dola toml feature tests`（機能 `toml` を有効にした `dola` のテスト・取り寄せが赤でも回る） → `dola non-windows check`（Windows でない target `x86_64-unknown-linux-gnu` の導入と、機能 `toml` の `dola` の `cargo check`） → `i686 tests (host-32)` → `wait for checks`（検査の組の終わりを待ち、その記録と合否を全体の記録と一覧へ混ぜる） → `helpers beside areka.exe`（最後の段・`tools/sync-helpers.ps1`・明示のターゲットで建てた helper を `target\debug\areka-shiori-host.<arch>.exe` へ写し、機械の種類が名前の arch と合うかを見る）。
-  - **検査の組**（`build x64 tests` の後に裏で起こす・低い優先度・記録は `target/test-all/checks.log`・単独で回すなら `-ChecksOnly`）: `fmt --check` → `bindings drift check`（束縛の生成物の食い違い） → `bindings api guard`（束縛の公開の宣言の見張り） → `crates.io pre-publish check (package only)`（`wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の公開前の確認） → `encoding check`（道具の文字コードの判定・`tools/encoding-check.ps1`・約 40 秒） → `release notes check`（リリースノートの道具の自分の検査・`tools/release-notes.ps1 -SelfTest`） → `roadmap overview check`（俯瞰の HTML の道具の自分の検査・`.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest`） → `helper sync check`（helper を写す道具の自分の検査・`tools/sync-helpers.ps1 -SelfTest`） → `sample fetch check`（取り寄せの道具の自分の検査・`tools/sample-fetch.ps1 -SelfTest`） → `nicxlive vendor check`（同梱した nicxlive と Boost の照合・`tools/nicxlive-vendor.ps1 -Check`） → `nicxlive vendor selftest`（その照合の道具の自分の検査・`tools/nicxlive-vendor.ps1 -SelfTest`） → `puppet model fetch check`（モデルの取り寄せの道具の自分の検査・`tools/puppet-model-fetch.ps1 -SelfTest`） → `package check`（梱包の道具の自分の検査・`tools/package.ps1 -SelfTest`） → `store submit check`（ストアへ提出する道具の自分の検査・`tools/store-submit.ps1 -SelfTest`） → `winget pr check`（winget へ PR を出す道具の自分の検査・`tools/winget-pr.ps1 -SelfTest`） → `exe install check`（exe を机へ置く道具の自分の検査・`tools/exe-install.selftest.ps1`） → `load flake check`（揺れるテストの道具の自分の検査・`tools/load-flake.ps1 -SelfTest`） → `mouse input check`（マウス入力の道具の自分の検査・`tools/mouse-input.ps1 -SelfTest`） → `real run parts check`（帯と走りを包む道具の自分の検査・`tools/real-run.selftest.ps1`） → `app icon check`（アプリアイコンの道具の自分の検査・`tools/app-icon.ps1 -SelfTest`） → `cursor art check`（カーソルの絵の道具の自分の検査・`tools/cursor-art.ps1 -SelfTest`） → `perf loop selftest`（性能改善ループの道具の自分の検査・`tools/perf/perf-loop.ps1 selftest`） → `cargo deny check` → `cargo about generate`（この 2 段は `-License`）。
+  - **検査の組**（`build x64 tests` の後に裏で起こす・低い優先度・記録は `target/test-all/checks.log`・単独で回すなら `-ChecksOnly`）: `fmt --check` → `bindings drift check`（束縛の生成物の食い違い） → `bindings api guard`（束縛の公開の宣言の見張り） → `crates.io pre-publish check (package only)`（`wintf`・`dola`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の公開前の確認） → `encoding check`（道具の文字コードの判定・`tools/encoding-check.ps1`・約 40 秒） → `release notes check`（リリースノートの道具の自分の検査・`tools/release-notes.ps1 -SelfTest`） → `roadmap overview check`（俯瞰の HTML の道具の自分の検査・`.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest`） → `helper sync check`（helper を写す道具の自分の検査・`tools/sync-helpers.ps1 -SelfTest`） → `sample fetch check`（取り寄せの道具の自分の検査・`tools/sample-fetch.ps1 -SelfTest`） → `nicxlive vendor check`（同梱した nicxlive と Boost の照合・`tools/nicxlive-vendor.ps1 -Check`） → `nicxlive vendor selftest`（その照合の道具の自分の検査・`tools/nicxlive-vendor.ps1 -SelfTest`） → `puppet model fetch check`（モデルの取り寄せの道具の自分の検査・`tools/puppet-model-fetch.ps1 -SelfTest`） → `package check`（梱包の道具の自分の検査・`tools/package.ps1 -SelfTest`） → `store submit check`（ストアへ提出する道具の自分の検査・`tools/store-submit.ps1 -SelfTest`） → `winget pr check`（winget へ PR を出す道具の自分の検査・`tools/winget-pr.ps1 -SelfTest`） → `exe install check`（exe を机へ置く道具の自分の検査・`tools/exe-install.selftest.ps1`） → `load flake check`（揺れるテストの道具の自分の検査・`tools/load-flake.ps1 -SelfTest`） → `mouse input check`（マウス入力の道具の自分の検査・`tools/mouse-input.ps1 -SelfTest`） → `real run parts check`（帯と走りを包む道具の自分の検査・`tools/real-run.selftest.ps1`） → `app icon check`（アプリアイコンの道具の自分の検査・`tools/app-icon.ps1 -SelfTest`） → `cursor art check`（カーソルの絵の道具の自分の検査・`tools/cursor-art.ps1 -SelfTest`） → `impl check break`（壊して戻す道具の自分の検査・`tools/impl-check.selftest.ps1 break`） → `impl check warnings`（新しい警告だけを数える道具の自分の検査・`tools/impl-check.selftest.ps1 warnings`） → `impl check rerun`（赤のテストを回し直す道具の自分の検査・`tools/impl-check.selftest.ps1 rerun`） → `perf loop selftest`（性能改善ループの道具の自分の検査・`tools/perf/perf-loop.ps1 selftest`） → `cargo deny check` → `cargo about generate`（この 2 段は `-License`）。
 - **Format Gate**: `-Format` が x64 のビルドの前に `cargo fmt --all` で整形し、検査の組の `fmt --check` が確認する。整形差分はステップ7 のコミットに取り込む。`cargo fmt` が構文エラーで失敗したら中断して報告する（コンパイルできないコードが残っている）。Rust ワークスペースでないリポジトリはチェックリストに「(整形対象不在により省略)」と注記する。
 - **License Gate**: MIT 配布を守るライセンス健全性ゲート。`-License` が検査の組の最後に回す（x64 のビルドと重ねると rustc がメモリ不足で落ちるので、ビルドの後に起こしてテストの実行と並べる）。
   - (a) 汚染ゲート `cargo deny check`: 強コピーレフト（GPL/LGPL/AGPL/MPL 等）や許可外ライセンスの混入を検出する（`deny.toml` があるときだけ意味を持つ）。
   - (b) 第三者謝辞の再生成 `cargo about generate --workspace about.hbs -o THIRD-PARTY-NOTICES.md`（`about.toml` があるときだけ）。差分は依存が変わった証跡で、ステップ7 のコミットに含める。**`Cargo.lock` は追跡しているので、`THIRD-PARTY-NOTICES.md` の差分は同じコミットの `Cargo.lock` の差分と対応する。戻さずに**、`Cargo.lock` に差分が無いのに謝辞だけが変わったら原因（`cargo about` の版・`about.toml`・`about.hbs`）を確かめる。（履歴: `Cargo.lock` を追跡していなかったころは、依存を変えていない枝でも手元の lock の解決の違いで版の上下だけが出ることがあり、環境差として戻していた。2026-09-26 の実走で `thiserror` 2.0.21 → 2.0.20 として出た例がそれ。）
   - ツール未導入時は `cargo install cargo-deny --locked` / `cargo install cargo-about --features cli --locked` で導入してから回す。`deny.toml`・`about.toml` が無いリポジトリでは「(設定不在により省略)」と注記する。
 - **移動後のゲートを兼ねる**: このテストは移動をコミットした後に走るので、ソースからの spec 文書の実ファイル読みがパスの追随漏れで壊れていれば、ここで赤になる。**スキップしない**（以前の「直近の実行結果により省略」は廃止。移動というテスト対象への変更が必ず間に挟まるため）。
-- **スクリプトが無いリポジトリ**（このスキルを別のリポジトリへ移したとき）: `cargo fmt --all`・`cargo fmt --all -- --check`・`cargo test --workspace --no-fail-fast` を 1 本のコマンドにつないで裏で起動し、License Gate は同じコマンドの末尾に直列でつなぐ。
+- **スクリプトが無いリポジトリ**（このスキルを別のリポジトリへ移したとき）: `cargo fmt --all`・`cargo fmt --all -- --check`・`cargo test --workspace --no-fail-fast` を 1 本のコマンドにつないで裏で起動し、License Gate は同じコマンドの末尾に直列でつなぐ。出力は上の形と同じく `target\` の下の 1 つのファイルに保存し、終了コードを失わないようにする。
 
 ### ステップ6: 並行レーン（全体テストの待ち時間に行う作業）
 
@@ -457,7 +467,7 @@ pwsh -NoProfile -File tools/test-all.ps1 -Format -License   # Bash／PowerShell 
   - `THIRD-PARTY-NOTICES.md`——スクリプトが最後に書く。
   - **テストが実ファイルとして読む文書**（`doc/ukadoc-coverage/**` など）。触る前に `git grep -n "<そのファイルのパス>" -- crates tools` でソースから読まれていないことを確かめる（ヒットがコメント行だけなら可）。
 - **`cargo` を回さない**（ビルドの取り合いでメモリ不足になり、全体テストが偽の赤になる）。確認は `git grep`・読み取りだけで行う。
-- 作業の途中でソースの変更が要ると分かったら、並行レーンでは直さず**控えておく**。全体テストの完了後に直し、全体テストを回し直す（ステップ7-4）。
+- 作業の途中でソースの変更が要ると分かったら、並行レーンでは直さず**控えておく**。全体テストの完了後に直し、ステップ7-4 の形で確かめる。
 
 #### 6-1. ROADMAP更新
 
@@ -499,14 +509,14 @@ pwsh -NoProfile -File tools/test-all.ps1 -Format -License   # Bash／PowerShell 
 #### 7-1. 全体テストの判定
 
 - **判定より先に排他テストの机を返す**（机の段が `on` のとき）: 完了の通知を受けたら、成否を読む前に 5-2 の「全体テストの前後の机」の 3（`return --id <ID> --desk test`）を呼ぶ（その走行の返しは 1 回だけ。呼んだ後なら重ねない）。走行の間に記録が消えた（5-2 の「全体テストの前後の机」の 4）走行は返さずに判定へ進み、次の走行の申し込みはこの完了の後に行う。
-- **判定は終了コードと末尾の一覧だけで行う**。ログの途中の `test result:` を拾って合否を決めない。一覧の見出しの「検査したコミット」がステップ5-1 で控えたコミットと一致することを確かめる。
+- **判定は、完了の通知の終了コードと、`target\full-test.log`（スクリプトごと回し直したら、その走行で保存したファイル）の末尾の一覧だけで行う**。ログの途中の `test result:` を拾って合否を決めない。一覧の見出しの「検査したコミット」がステップ5-1 で控えたコミットと一致することを確かめる。
 - **緑**: 7-2 へ進む。
-- **赤**: 赤の段のログを読んで原因を仕分ける。
-  - **ファイルが見つからない系（spec 文書の実ファイル読み）**: ステップ4 の参照パスの追随漏れ。ステップ4-2／4-3 に戻って仕分けをやり直し、修正を追加コミットしてから全体テストを回し直す（7-4）。
+- **赤**: 保存したファイルで赤の段の出力を読み、原因を仕分ける。
+  - **ファイルが見つからない系（spec 文書の実ファイル読み）**: ステップ4 の参照パスの追随漏れ。ステップ4-2／4-3 に戻って仕分けをやり直し、修正を追加コミットしてから、落ちたテストを回し直す（7-4）。
   - **`build i686 artifacts`（i686 成果物ビルド）が赤**: areka-shiori-client の e2e も連鎖して赤になる（成果物が無いと panic する設計）。まず i686 のビルドを直す。
-  - **rustc の `memory allocation ... failed`・壊れた rmeta の `E0463`／`E0786`**: テストの失敗ではなくメモリ不足。並行レーンで `cargo` を回していないか確かめ、7-4 の形で回し直す（机の申し込みと返しを 1 組）。
+  - **rustc の `memory allocation ... failed`・壊れた rmeta の `E0463`／`E0786`**: テストの失敗ではなくメモリ不足。並行レーンで `cargo` を回していないか確かめ、走らなかった分を 7-4 の形で回し直す。
   - **`cargo deny check` が赤**: 下の「License Gate 失敗時」。
-  - **それ以外（コードの赤）**: ワークフローを中断し開発者に報告する。コミットはすべてローカルなので、そのまま直して回し直せる（開発者の裁定で回し直すときも 7-4 の形）。**赤のままステップ8（PR 作成・マージ）へ進まない。**
+  - **それ以外（コードの赤）**: ワークフローを中断し開発者に報告する。コミットはすべてローカルなので、そのまま直して、落ちたテストだけを回し直せる（7-4）。**赤のままステップ8（PR 作成・マージ）へ進まない。**
 
 #### 7-2. 最終コミット
 
@@ -527,7 +537,7 @@ git diff --name-only <5-1 で控えたコミット> HEAD
 ```
 
 - 許される変更: 並行レーンで触ってよいもの（`.kiro/steering/**`・`.claude/skills/**`・`.kiro/specs/completed/{feature-name}/**`）・`THIRD-PARTY-NOTICES.md`・`-Format` の整形による `*.rs` の変更（整形はテストの前の段で行われ、その後のテストが整形後のコードを検査している）。
-- **それ以外が 1 つでもあれば** 7-4 へ（全体テストの回し直し）。
+- **それ以外が 1 つでもあれば** 7-4 へ（変更に関わるテストだけを回す）。
 - 許される変更だけなら、続けて「全体テスト済みの印」を書く。
 
 **全体テスト済みの印**（必須・繰り返し仕様でも書く）: 後のリリースなどが、全体テストを省けるかをこの印で判断する。spec.json の `approvals.implementation` に、次の 1 行を足す（`implementation` が無ければ作る。前の回の印があれば書き換える）。
@@ -542,12 +552,21 @@ git diff --name-only <5-1 で控えたコミット> HEAD
 - **書くのは、`commit` の中身の全体が緑と言えるときだけ**:
   - 全体テストが終了コード 0 で終わった。または、赤だった試験だけを回し直して全部緑になり、全体テストを回したコミットからの差が、上の「許される変更」だけである。
   - コードを直した後に一部の試験しか回していないとき、赤を残したまま開発者の裁定で先へ進むときは、書かない（前の回の印があれば消す）。書かなかった訳を最後の報告に 1 行で残す。読む側は全体テストを回す側に倒れる。
-- 書いた後に 7-4 で回し直したら、書き直す。書いた後に既定ブランチを取り込んでも書き直さない（取り込んだ分は、読む側の差に出る）。
+- 書いた後に 7-4 でコードかテストを直したら、印を消す。書いた後に既定ブランチを取り込んでも書き直さない（取り込んだ分は、読む側の差に出る）。
 - 読み方は `.kiro/steering/kiro-spec-schema.md` の「full_test」。
 
 #### 7-4. 回し直し（必要なときだけ）
 
-7-1 で赤だったとき、または 7-3 でテストの外に出ない変更が見つかったときは、修正をコミットしてから全体テストを回し直す（依存が変わっていなければ `-License` は不要・`-Format` は付ける）。7-1 のメモリ不足の回し直しと、開発者の裁定による回し直しもこの形で行う。回し直しのたびに、5-2 の「全体テストの前後の机」の 1〜4 を 1 組行う（回す前に申し込み、番が来てから起動し、走行が終わったら判定より先に `return --id <ID> --desk test`。走行の間に記録が消えたらその走行は返さず、終わってから次を申し込む）。回し直しの間も並行レーンの規則を守る。緑になるまでステップ8 へ進まない。
+**全体テストは回し直さない。** 7-1 で赤だったとき、または 7-3 でテストに関わる変更が見つかったときは、修正をコミットしてから、次のテストだけを回す。
+
+- **落ちたテスト**: 名前で絞る（`cargo test -p <クレート> <テストの名前>`。i686 の段なら `--target i686-pc-windows-msvc` を付ける）。何も直さずに、毎回赤になるか、ときどき赤になるかを見るときは、建て直す前に `tools/impl-check-rerun.ps1` へ `target\full-test.log` を渡す（`doc/testing.md` の「実装とレビューの確かめの道具」）。テストでない段が赤なら、その段のコマンドだけを回す。
+- **直しで製品のコードを変えたとき**: 変えたモジュールのテストと、それを使う側のテストも、名前で絞って足す。ほかのクレートが使う型や関数の形を変えたら、`cargo check --workspace --all-targets` も通す。
+- **走らなかったテスト**: ビルドの失敗やメモリ不足で走らなかった段は、その段だけを回す。全体テストのスクリプトごと回し直すのは、ほとんどの段が走らなかったときと、開発者が頼んだときだけにする。
+- **整形**: `*.rs` を直したら `cargo fmt --all -- --check` を通す。
+
+机は、回すテストが `doc/impl-watch.md` 1 節の判定の基準で排他テストの机を要るときだけ取る。取るときは、5-2 の「全体テストの前後の机」の 1〜4 を 1 組行う。回し直しの間も並行レーンの規則を守る。落ちたテストが全部緑になるまでステップ8 へ進まない。コードかテストを直したときは「全体テスト済みの印」を書かず（7-3）、PR の body と最後の報告に、赤だったテストの名前と、全体テストを回し直していないことを書く。
+
+全体テストのスクリプトごと回し直すときは、5-2 の 2 つの形の保存先を `target\full-test-2.log` に替えて、`run_in_background` で起動する（3 回目からは `full-test-3.log` のように番号を増やす）。前の記録に上書きせず、1 回目の赤の記録を残す。依存が変わっていなければ `-License` を外す。
 
 ### ステップ8: リモート同期（PR ベース）
 
@@ -634,7 +653,7 @@ fi
 
 - 待つ間も**マージの机を持ち続ける**（`cancel`・`leave`・`merged` を呼ばない）。
 - 待ちを始めた後に HEAD が変わったら（既定の枝の取り込み直しなど）、前の緑を使わない。push し直し、この節の初めからやり直す。
-- 赤を直したら、修正をコミットし、7-4 で全体テストを回し直してから、ステップ8 の初めからやり直す（PR は使い回す）。CI の走りだけをやり直す（`gh run rerun`）かどうかは開発者が決める。
+- 赤を直したら、修正をコミットし、7-4 の形で確かめてから、ステップ8 の初めからやり直す（PR は使い回す）。CI の走りだけをやり直す（`gh run rerun`）かどうかは開発者が決める。
 
 ##### squash マージ
 
@@ -701,12 +720,12 @@ PR の**作成またはマージ（API）が失敗**した場合（コンフリ�
       - [ ] ソース全域（`crates/**/*.rs` 等）を `git grep "{feature-name}"` で検索（4-2(a)。検出ゼロでも実施を記録）
       - [ ] 検出行を「コメント参照（放置可）／実ファイル読み（要更新）」に仕分け済み（4-3）
 - [ ] アーカイブのコミット済み・起動時のコミットを控えた（ステップ5-1）
-- [ ] 全体テスト 1 回: `pwsh -NoProfile -File tools/test-all.ps1 -Format -License` を裏で起動し、終了コード 0・一覧の「検査したコミット」が 5-1 と一致（ステップ5-2・7-1。Format / Test / License / 移動後の各ゲートを兼ねる。スキップ不可。無いリポジトリは `cargo fmt` + `cargo test --workspace --no-fail-fast` + License の 2 コマンド）
+- [ ] 全体テスト 1 回: 5-2 の形（出力を `target\full-test.log` に保存する）で裏で起動し、終了コード 0・保存したファイルの末尾の一覧の「検査したコミット」が 5-1 と一致（ステップ5-2・7-1。Format / Test / License / 移動後の各ゲートを兼ねる。スキップ不可。無いリポジトリは `cargo fmt` + `cargo test --workspace --no-fail-fast` + License の 2 コマンド）
 - [ ] 全体テストの前後の机（ステップ5-2・7-4。机の段が `on` のときだけ）: 走行ごとに、起動の前に `request --desk test --purpose "kiro-complete full test" --wait`（番待ちは 1 行 `排他テストの机の番待ち`）→ `granted test` の後に起動 → 走行の後・判定より先に `return --desk test`。マージの机は持ったまま。走行の間に記録が消えたら、その走行は返さず、終わってから次の走行を申し込む（5-2 の 4）
 - [ ] License Gate（上の `-License`）: `cargo deny check` 成功 + 謝辞再生成（deny.toml/about.toml があるリポジトリ。無ければ「設定不在により省略」）
 - [ ] 並行レーン（ステップ6）: ROADMAP・スキル文書・steering の更新と PR 文面の下書きを全体テストの待ち時間に実施。触ったのは許可範囲だけ・`cargo` を回していない・`.kiro/specs` 直下のディレクトリを増減していない
 - [ ] 最終コミット済み（ステップ7-2）
-- [ ] 検査後の変更がテストの外にあることを `git diff --name-only <5-1> HEAD` で確認済み（ステップ7-3。外に出る変更があれば 7-4 で回し直して緑）
+- [ ] 検査後の変更がテストの外にあることを `git diff --name-only <5-1> HEAD` で確認済み（ステップ7-3。外に出る変更があれば、関わるテストだけを 7-4 の形で回して緑）
 - [ ] 全体テスト済みの印（`approvals.implementation.full_test` の 1 行）を spec.json に書いてコミット済み（ステップ7-3。全体が緑と言えずに書かなかったときは、その訳を記録）
 - [ ] リモート同期完了（ステップ8、PR ベース。解決した `{remote}`/`{default-branch}` を使用）
       - PR 可（非デフォルトブランチ かつ `{remote}` あり かつ `gh` 認証あり）: push → 開いている PR が在れば使い回し、無ければ `gh pr create --base {default-branch} --head <current>` → 的のビルドの CI の確かめ（`targets: none`、または push したコミットの走りの全ジョブが緑。赤ならマージせずに中断・報告）→ 下書きなら `gh pr ready` → `gh pr merge --squash --delete-branch --subject … --body …`（緑待ちをしたら `--match-head-commit <sha>` も。メッセージは `merge-base..HEAD` 履歴を要約）。マージ成否は API 結果のみで判定し、`--delete-branch` のローカル削除警告は非致命として継続。リモートブランチは API 削除、ローカルブランチ／ワークツリーはハーネス teardown へ委譲
@@ -744,13 +763,13 @@ PR の**作成またはマージ（API）が失敗**した場合（コンフリ�
 ### テスト失敗時
 - **症状**: `tools/test-all.ps1`（または `cargo test --workspace`）が失敗
 - **切り分け**: ステップ7-1 の仕分けに従う
-- **対策**: コードの赤ならワークフローを中断し開発者に報告。修正後に回し直す（ステップ7-4）
+- **対策**: コードの赤ならワークフローを中断し開発者に報告。修正後は落ちたテストだけを回し直す（ステップ7-4）
 
 ### License Gate 失敗時
 - **症状**: `cargo deny check` が失敗（許可外ライセンス・強コピーレフト混入を検出）
 - **対策**: ワークフローを中断し開発者に報告。混入 crate と経路を提示し、依存の差し替え／除外か allowlist 妥当性の再検討を仰ぐ。**安易に allow を広げて通さない**（MIT 配布の前提が崩れる）
 - **症状**: `cargo deny` / `cargo about` が未導入（`no such command`）
-- **対策**: `cargo install cargo-deny --locked` / `cargo install cargo-about --features cli --locked` で導入後に再実行（全体テストの再実行はステップ7-4 の形。机の申し込みと返しを 1 組）
+- **対策**: `cargo install cargo-deny --locked` / `cargo install cargo-about --features cli --locked` で導入後に、赤だった段だけを回し直す（ステップ7-4）
 - **症状**: `cargo about generate` が `failed to satisfy license requirements` で失敗
 - **対策**: 出荷対象外の dev-dependency が混入していないか確認（`about.toml` の `ignore-dev-dependencies = true`）。真に出荷される新規ライセンスなら permissive 性を確認のうえ `about.toml` の `accepted` と `deny.toml` の `allow` を揃えて追記
 

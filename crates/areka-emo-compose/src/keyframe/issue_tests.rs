@@ -7,6 +7,7 @@ fn issue(fault: KeyframeFault, surfaces: Option<IssueSurfaces>) -> KeyframeIssue
         shell: SetId(0),
         row: Arc::new(KeyframeRow {
             heading: "keyframe.hop1".into(),
+            file: 0,
             line: 12,
             text: "tiem,600ms".into(),
         }),

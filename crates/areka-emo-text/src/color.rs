@@ -25,7 +25,7 @@
 //! ## 本モジュールが知らないこと
 //!
 //! - **語が指す色**——`default`／`disable`／`default.cursor` 等が実際にどの色かは
-//!   2 層（既定・無効表示・選択肢文字色）を持つ側の領分で、[`ColorSpec::resolve`] は
+//!   2 層（既定・無効表示・選択肢とアンカーの文字色）を持つ側の領分で、[`ColorSpec::resolve`] は
 //!   渡された [`ColorWords`] から引くだけ。
 //! - **記録**——解析の失敗は理由として返すだけで、`warn!` を出すのは
 //!   キーと値を知っている呼び手（`\f` の状態機械）の担当。
@@ -46,11 +46,11 @@ pub enum ColorSpec {
     DefaultCursor,
     /// `default.cursornotselect`——非選択の選択肢の既定文字色。
     DefaultCursorNotSelect,
-    /// `default.anchor`——アンカーの既定文字色（現状は `Default` として扱う）。
+    /// `default.anchor`——選択中のアンカーの既定文字色。
     DefaultAnchor,
-    /// `default.anchornotselect`——非選択アンカーの既定文字色（同上）。
+    /// `default.anchornotselect`——非選択中のアンカーの既定文字色。
     DefaultAnchorNotSelect,
-    /// `default.anchorvisited`——訪問済みアンカーの既定文字色（同上）。
+    /// `default.anchorvisited`——訪問済みのアンカーの既定文字色。
     DefaultAnchorVisited,
 }
 
@@ -300,6 +300,28 @@ pub struct CursorText {
     pub not_selected: Rgb,
 }
 
+/// アンカーの色の語が引く色。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnchorText {
+    /// `default.anchor`——選択中の色。
+    pub selected: Rgb,
+    /// `default.anchornotselect`——非選択中の色。
+    pub not_selected: Rgb,
+    /// `default.anchorvisited`——訪問済みの色。
+    pub visited: Rgb,
+}
+
+impl AnchorText {
+    /// 3 つの状態とも同じ色。
+    pub fn uniform(color: Rgb) -> AnchorText {
+        AnchorText {
+            selected: color,
+            not_selected: color,
+            visited: color,
+        }
+    }
+}
+
 /// 色の語が引く色の一式。
 #[derive(Clone, Copy, Debug)]
 pub struct ColorWords {
@@ -309,20 +331,22 @@ pub struct ColorWords {
     pub disable: Rgb,
     /// 選択肢の語の色。
     pub cursor: CursorText,
+    /// アンカーの語の色。
+    pub anchor: AnchorText,
 }
 
 impl ColorSpec {
-    /// 語を色に決める。2 つ目は、アンカーの語を既定の色で代えたかどうか。
-    pub fn resolve(self, words: &ColorWords) -> (Rgb, bool) {
+    /// 語を色に決める。
+    pub fn resolve(self, words: &ColorWords) -> Rgb {
         match self {
-            ColorSpec::Rgb(r, g, b) => ((r, g, b), false),
-            ColorSpec::Default | ColorSpec::DefaultPlain => (words.default, false),
-            ColorSpec::Disable => (words.disable, false),
-            ColorSpec::DefaultCursor => (words.cursor.selected, false),
-            ColorSpec::DefaultCursorNotSelect => (words.cursor.not_selected, false),
-            ColorSpec::DefaultAnchor
-            | ColorSpec::DefaultAnchorNotSelect
-            | ColorSpec::DefaultAnchorVisited => (words.default, true),
+            ColorSpec::Rgb(r, g, b) => (r, g, b),
+            ColorSpec::Default | ColorSpec::DefaultPlain => words.default,
+            ColorSpec::Disable => words.disable,
+            ColorSpec::DefaultCursor => words.cursor.selected,
+            ColorSpec::DefaultCursorNotSelect => words.cursor.not_selected,
+            ColorSpec::DefaultAnchor => words.anchor.selected,
+            ColorSpec::DefaultAnchorNotSelect => words.anchor.not_selected,
+            ColorSpec::DefaultAnchorVisited => words.anchor.visited,
         }
     }
 }
@@ -360,15 +384,27 @@ impl MarkerItem {
         match suffix {
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectstyle_2c_5f62_72b6_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorstyle_2c_5f62_72b6_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedstyle_2c_5f62_72b6_5d:1
             "style" => Some(MarkerItem::Shape),
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5bcursorbrushcolor_2c_8272_6307_5b9a_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5bcursornotselectbrushcolor_2c_8272_6307_5b9a_5:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchorbrushcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchornotselectbrushcolor_2c_8272_6307_5b9a_5:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchorvisitedbrushcolor_2c_8272_6307_5b9a_5d:1
             "color" | "brushcolor" => Some(MarkerItem::Brush),
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorfontcolor_2c_8272_6307_5b9a_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectfontcolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedfontcolor_2c_8272_6307_5b9a_5d:1
             "fontcolor" => Some(MarkerItem::Font),
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursornotselectpencolor_2c_8272_6307_5b9a_5d:1
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5bcursorpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchornotselectpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorpencolor_2c_8272_6307_5b9a_5d:1
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cf_5banchorvisitedpencolor_2c_8272_6307_5b9a_5d:1
             "pencolor" => Some(MarkerItem::Pen),
             "method" => Some(MarkerItem::Method),
             _ => None,
@@ -383,8 +419,6 @@ pub enum MarkerSet {
     Done,
     /// 描画方法を `none` と同じ塗りへ縮退させた。
     MethodFallback,
-    /// アンカーの色の語を既定の色で代えた。
-    AnchorColorAsDefault,
 }
 
 /// 1 つの状態の印の上書き（`None` の項目は定義の値に従う）。
@@ -448,13 +482,8 @@ impl MarkerOverride {
         if text_only && item != MarkerItem::Font {
             return Err(REASON_TEXT_COLOR_WORD);
         }
-        let (color, anchor_as_default) = spec.resolve(words);
-        *slot = Some(color);
-        Ok(if anchor_as_default {
-            MarkerSet::AnchorColorAsDefault
-        } else {
-            MarkerSet::Done
-        })
+        *slot = Some(spec.resolve(words));
+        Ok(MarkerSet::Done)
     }
 }
 
@@ -491,6 +520,11 @@ impl ChoiceMarkerOverride {
     }
 }
 
+/// 補色（成分ごとに 255 から引いた色）。
+pub(crate) fn complement((r, g, b): Rgb) -> Rgb {
+    (255 - r, 255 - g, 255 - b)
+}
+
 /// 印の文字の色の決まり方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkerFont {
@@ -517,6 +551,15 @@ pub struct MarkerDef {
     pub method: MarkerMethod,
 }
 
+/// 印の下線の色。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerPen {
+    /// いつもこの色。
+    Fixed(Rgb),
+    /// 字に差した色（作者の下線と同じ決め方）。
+    Glyph,
+}
+
 /// 1 つの選択肢の印を描く結果（全部 `None` なら素の行と同じ描きになる）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChoicePaint {
@@ -525,7 +568,7 @@ pub struct ChoicePaint {
     /// 矩形の枠の色。
     pub frame: Option<Rgb>,
     /// 下線の色。
-    pub underline: Option<Rgb>,
+    pub underline: Option<MarkerPen>,
     /// 文字の色（`None` は文字の元の色のまま）。
     pub text: Option<Rgb>,
 }
@@ -541,7 +584,7 @@ impl MarkerDef {
         ChoicePaint {
             fill,
             frame: pen.filter(|_| shape.has_rect() && fill != pen),
-            underline: pen.filter(|_| shape.has_underline()),
+            underline: pen.filter(|_| shape.has_underline()).map(MarkerPen::Fixed),
             text: over.font.or(match self.font {
                 MarkerFont::Original => None,
                 MarkerFont::Fixed(color) => Some(color),

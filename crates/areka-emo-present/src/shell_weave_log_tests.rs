@@ -136,7 +136,10 @@ fn a_display_load_records_each_lender_once_and_keeps_the_lenders_breakage_at_deb
             "animation_id=2",
         ],
         &["循環", "surface_id=1", "animation_id=2"],
-        &["animation-sort", "sideways"],
+        &[
+            "shell: surfaces.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む",
+            "folder=<root>/g/shell/a",
+        ],
         &["surface abc"],
         &["alias.txt", "`x`"],
         &["event=\"shell_lender_line_refused\"", "5,[x:1]"],

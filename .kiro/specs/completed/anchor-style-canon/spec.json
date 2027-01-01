@@ -1,0 +1,26 @@
+{
+  "feature_name": "anchor-style-canon",
+  "created_at": "2026-12-30T14:09:13Z",
+  "updated_at": "2027-01-01T02:08:05Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2027-01-01T02:08:05Z"
+    }
+  },
+  "ready_for_implementation": true
+}
