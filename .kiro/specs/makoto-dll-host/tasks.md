@@ -239,7 +239,7 @@
   - _Dispatch: mechanical — 登録の形と読み替えが設計にある_
   - _Requirements: 1.1, 1.2, 1.9_
 
-- [ ] 6.2 `ghost-fmo` が先に着地していれば、動いている MAKOTO を FMO に載せる
+- [x] 6.2 `ghost-fmo` が先に着地していれば、動いている MAKOTO を FMO に載せる
   - 着手のとき、相手のコードが `main` に在るかを確かめる。まだなら何も変えず、相手が行うことを実装の記録に書いて終える
   - 在れば、側ごとに使える DLL があるかを答える口を鎖に足し、`modulestate` に 2 語を決まった順で入れる。前の値と違うときだけ書き直す
   - OS の終了では、FMO の片付けの後に MAKOTO の降ろしを待つ
@@ -306,3 +306,4 @@
 - 5.1: `BootHooks` は `main` に無かったので、ここで作った（`runtime_gate.rs`）。鎖の入れ物は `GhostRuntime::makoto()` で取る（0 本でも在る）。このとき `areka` の単体テストに 1053 秒かかった（緑。記録にある値は 363 秒）。鎖の有無を比べても遅くなる様子は無く、理由は分かっていない。完了の段の全体テストで見比べる。
 - 5.2: `GhostRuntime` を終了の口を通さずに落とすと kanade が止まらず、鎖の DLL も areka の終わりまで残る（この spec より前からの作り。ふつうの道には無いことを読んで確かめた）。外への書き込みと DLL の両方が固まると、`shutdown` は約 5 秒かかりうる。OS の終了の 3 秒と猶予 1 秒の関係は、5.4 のテストで固定する。
 - 5.3: 降ろしの期限を鎖ごとに取り直す誤りは、実時間の上限を確かめないと捕まらないので、テストにせず読んで確かめた。
+- 6.2: 6.1 と 6.2 は結線していない。2027-01-02 の `main`（`c821e22f8`）に在るのは `config-parse-diagnostics` と `ghost-fmo` の文書だけで、コードは無い。後に着地する側が行う: `config-parse-diagnostics` は鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`read_makoto_decl` を登録した鍵の表で読む。`ghost-fmo` は `MakotoHost::running(side)` を足し、`modulestate` に `makoto-ghost:running`・`makoto-shell:running` を入れ、FMO の片付けを `SessionEndDone::done` より前に置く（設計の「ほかの spec との順」）。完了の前に `main` をもう一度確かめる。
