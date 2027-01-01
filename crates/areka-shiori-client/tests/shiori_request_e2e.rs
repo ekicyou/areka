@@ -127,7 +127,7 @@ fn request_e2e_get_value_and_notify_discard() {
         Some(EXPECTED_GET_VALUE.to_string())
     );
 
-    // NOTIFY: 片道イベント（fixture は 204・client は応答を破棄して Ok(())）。
+    // NOTIFY: 片道イベント（fixture は 204・client は応答を成否に使わず Ok(())）。
     // 誤組立なら fixture は 400 を返すが notify は応答 status を破棄する契約ゆえ、
     // primary assertion は Ok(()) とする（204 決定的経路に依拠）。
     client

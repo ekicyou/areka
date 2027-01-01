@@ -7,7 +7,7 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
-use crate::session_tests::junction;
+use crate::file_tree_test_support::junction;
 
 /// `tmp\ghost` をゴーストのフォルダに、その `ghost\master` を作って返す。
 fn ghost(label: &str) -> (TempPath, PathBuf, PathBuf) {

@@ -383,7 +383,7 @@ pub fn opaque_count(bytes: &[u8]) -> usize {
 }
 
 /// 矩形 `(left, top, right, bottom)` の中で述語に合う画素を数える（矩形は面の内へ切り詰める）。
-fn count_in_rect(
+pub fn count_in_rect(
     bytes: &[u8],
     width: u32,
     height: u32,
@@ -434,7 +434,7 @@ pub fn y_span_where(
 
 // ══ 選択肢の強調の帯 ═══════════════════════════════════════════════════════════════════
 
-/// SquareFill の塗り帯そのもの（`cursor.brush.color` (105,25,25)・premultiplied α=255 ゆえ
+/// 塗り帯そのもの（`cursor.brush.color` (105,25,25)・premultiplied α=255 ゆえ
 /// BGRA=(25,25,105,255)）。
 fn is_fill(px: &[u8]) -> bool {
     px[0] == 25 && px[1] == 25 && px[2] == 105 && px[3] == 255
@@ -451,7 +451,7 @@ fn is_hover_text(px: &[u8]) -> bool {
     px[3] >= 128 && px[0] >= 128
 }
 
-/// SquareFill 塗り色を矩形内で数える。
+/// 塗り色を矩形内で数える。
 pub fn fill_pixels_in_rect(
     bytes: &[u8],
     width: u32,
@@ -493,17 +493,18 @@ const SCAN_MARGIN: u32 = 4;
 /// **緩めてはならない**（開発者の裁定）。
 const BAND_OVERHANG_MAX: u32 = 0;
 
-/// 強調の帯の期待値（hover 行の行矩形の上端・帯の丈・行ボックスの中央へ寄せる量）。
+/// 強調の帯の期待値（hover 行の行矩形の上端・帯の丈・行ボックスの中央へ寄せる量・帯の内側の枠の太さ）。
 pub struct Band {
     pub line_top: u32,
     pub height: u32,
     pub offset: u32,
+    pub frame: u32,
 }
 
 /// hover 行（`row`・canvas-local）の強調の帯を確かめる。走査窓は「hover 行の block 起点−余白
 /// 〜 次の行（`next_row`）の block 起点＋余白」＝帯寸に依存しない独立の窓。
 ///
-/// 確かめること: 帯の丈が `band.height`・塗りがひと続き・帯が `line_top + offset` から・塗りの上端が
+/// 確かめること: 帯の丈が `band.height`・塗りがひと続き・帯が `line_top + offset` から・帯の上端が
 /// ヒット矩形の上端と一致（描画とヒットの単一導出）・窓の中に白文字が在って窓の上下端に接しない・
 /// 字の上端は帯の内・下端のはみ出しは [`BAND_OVERHANG_MAX`]。
 pub fn assert_hover_band(
@@ -525,14 +526,6 @@ pub fn assert_hover_band(
     );
     let fill_span =
         y_span_where(hover, w, x0, x1, y0, y1, is_fill).expect("hover 行に塗り画素が在る");
-    assert_eq!(
-        fill_span.1 - fill_span.0 + 1,
-        band.height,
-        "[{tag}] ハイライト帯の丈は行送り {}: 実測 y{}..{}",
-        band.height,
-        fill_span.0,
-        fill_span.1
-    );
     // 丈は塗りの最小と最大の y で測るので、途中の欠けは別に調べる。
     let gap = (fill_span.0..=fill_span.1)
         .find(|&y| y_span_where(hover, w, x0, x1, y, y + 1, is_fill).is_none());
@@ -540,6 +533,16 @@ pub fn assert_hover_band(
         gap, None,
         "[{tag}] ハイライト帯の塗りがひと続きでない（塗りの無い行がある）: 帯 y{}..{}",
         fill_span.0, fill_span.1
+    );
+    // ここから先は、塗りの上下に枠を足した帯の範囲を見る。
+    let fill_span = (fill_span.0 - band.frame, fill_span.1 + band.frame);
+    assert_eq!(
+        fill_span.1 - fill_span.0 + 1,
+        band.height,
+        "[{tag}] ハイライト帯の丈は行送り {}: 実測 y{}..{}",
+        band.height,
+        fill_span.0,
+        fill_span.1
     );
     let top = band.line_top + band.offset;
     assert_eq!(

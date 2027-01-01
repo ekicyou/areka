@@ -41,7 +41,7 @@ pub(crate) enum CascadePlan {
 ///
 /// 判定はバイト列の前方一致で、大文字小文字を区別する（`script`・`Script:x`・`xscript:y`・
 /// 空文字列は `None`）。`"script:"` の綴りはここ 1 か所にだけ置く。
-pub(crate) fn script_body(id: &str) -> Option<&str> {
+pub fn script_body(id: &str) -> Option<&str> {
     id.strip_prefix("script:")
 }
 

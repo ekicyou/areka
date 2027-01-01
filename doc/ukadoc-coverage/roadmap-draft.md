@@ -636,7 +636,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
   同ページの残り 4 見出し（`bootghost` と、`delete.txt`・`developer_options.txt` の行の書式 3 件）の
   うち `delete.txt` の行の書式 1 件は 2026-09-19 に宛先を `areka-P0-network-update` で埋めた（下の
   3 行目）。残る 3 件（`bootghost` と `developer_options.txt` の行の書式 2 件）は宛先を空のまま
-  残してあり、その理由は台帳の備考にある。
+  残してあり、その理由は台帳の備考にある。`bootghost` は 2026-12-31 に
+  `install-package-type` が宛先を埋めた。
 - **裁定が要る重なり 2 行目**: 段階 B「更新」の `areka-P0-network-update`。この spec は
   2026-09-18 に起票されて説明書を持つので、この行も「まだ無い名前の案」ではなくなっている。
   2026-09-19 にその spec が束の構成 id のうち `delete.txt` の行の書式 1 項目を自分の宛先として
@@ -646,8 +647,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 92
-snapshot_on = "2026-12-30"
+count = 93
+snapshot_on = "2026-12-31"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -722,7 +723,7 @@ wave = "C5-①"
 name = "choice-marker-styling"
 stage = "A"
 bundle = "選択肢の目印"
-owner_count = 39
+owner_count = 31
 wave = "W16"
 
 [[spec]]
@@ -833,8 +834,8 @@ wave = "W13"
 [[spec]]
 name = "text-align-shadow-canon"
 none = true
-reason = "束はまだ割り当てていない。分割 ⑵ で受け持つ寄せ 2 と影 3 は 2026-09-13 に分割元 areka-P0-text-decoration-canon の完了に合わせてこの名前へ付け替えた（当時 5 件）。2026-09-17 に areka-P0-balloon-font-descript-keys の完了でバルーン定義の影 4 件の宛先がこの名前へ移った（9 件）"
-owner_count = 9
+reason = "束はまだ割り当てていない。分割 ⑵ で受け持つ寄せ 2 と影 3 は 2026-09-13 に分割元 areka-P0-text-decoration-canon の完了に合わせてこの名前へ付け替えた（当時 5 件）。2026-09-17 に areka-P0-balloon-font-descript-keys の完了でバルーン定義の影 4 件の宛先がこの名前へ移った（9 件）。2026-12-31 に choice-marker-styling の完了で選択肢の影 8 件の宛先がこの名前へ移った（17 件）"
+owner_count = 17
 wave = "W15"
 
 [[spec]]
@@ -1333,6 +1334,13 @@ stage = "A"
 bundle = "サーフェスアニメーション"
 owner_count = 1
 wave = "C55-①"
+
+[[spec]]
+name = "install-package-type"
+stage = "B"
+bundle = "インストール"
+owner_count = 1
+wave = "C56-㉕"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1362,7 +1370,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 12 | 撫で | `areka-P0-touch-events-canon` | `currentghost-property-tree`（W15・5 件）／`areka-P0-shell-parse`（完了・1 件）／`areka-P0-mouse-drag-events`（C3-④・2 件）／`mouse-click-wheel-events`（v0.1.0・3 件）／`collisionex-regions`（C22-①・1 件）／`mouse-hover-event`（C44-③・1 件）／`shell-tooltip`（C53-④・7 件） | 第 2 波 |
 | 13 | バルーンの付属画像 | `areka-P0-balloon-inline-image` | `balloon-canon-residue`（W14・4 件）／`balloon-scroll-arrows`（v0.1.0・5 件） | 第 2 波 |
 | 14 | イベントの呼び起こし | `areka-P0-raise-event-tag` | `property-query-channels`（W14・1 件） | 第 2 波 |
-| 14 | 選択肢の目印 | `areka-P0-choice-marker-rest`（残余） | `choice-marker-styling`（W16・39 件）／`script-small-tags`（v0.1.0・1 件） | 第 2 波 |
+| 14 | 選択肢の目印 | `areka-P0-choice-marker-rest`（残余） | `choice-marker-styling`（完了・31 件）／`script-small-tags`（v0.1.0・1 件） | 第 2 波 |
 | 15 | 絵の重ね方 | `areka-P0-surface-composition-canon` | `draw-methods-canon`（シェルの element の列・2 件）／`areka-P0-self-alpha-declaration`（C4-⑬・2 件）／`seriko-pattern-calls`（C13・1 件） | 第 2 波 |
 | 16 | 動作モードの出入り | `areka-P0-passive-mode-states` | `areka-P0-status-execution-states`（W15・2 件）／`areka-P0-balloon-break`（α 後・2 件） | 第 2 波 |
 | 17 | 定義ファイルの文字コード | なし（構成 2 件がどちらも実装済みで、作る仕事が残っていない） | **0 本** | 第 2 波 |
@@ -1378,7 +1386,7 @@ spec 台帳で、この表はそれを写した写真である。
 
 | 順位 | 束 | 候補 spec 名の案 | 依存する既存 spec | 波の案 |
 | ---: | --- | --- | --- | --- |
-| 1 | インストール | `areka-P0-nar-install`（同じ綴りの既存 spec と重なる・裁定待ち） | `areka-P0-nar-install`（A0・11 件）／`areka-P0-ghost-install`（B5-②・12 件） | 第 3 波 |
+| 1 | インストール | `areka-P0-nar-install`（同じ綴りの既存 spec と重なる・裁定待ち） | `areka-P0-nar-install`（A0・11 件）／`areka-P0-ghost-install`（B5-②・12 件）／`install-package-type`（C56-㉕・1 件） | 第 3 波 |
 | 1 | 更新 | `areka-P0-network-update`（同じ綴りの既存 spec と重なる・裁定待ち） | `areka-P0-network-update`（A4・1 件） | 第 3 波 |
 | 2 | 切替 | `areka-P0-shell-balloon-switch` | `currentghost-property-tree`（W15・4 件）／`sakura-time-directives`（W16・2 件）／`areka-P0-kero-balloon`（完了・1 件）／`areka-P0-ghost-shell-balloon-switch`（B3-①・3 件）／`areka-P0-ghost-change-name-resolution`（B4-②・2 件）／`areka-P0-shell-balloon-switch`（B8・5 件）／`areka-P0-mcp-reload`（C9-④・3 件）／`script-small-tags`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・2 件） | 第 3 波 |
 | 3 | 消滅 | `areka-P0-vanish-canon` | **0 本** | 第 3 波 |

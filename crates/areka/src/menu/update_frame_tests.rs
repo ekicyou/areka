@@ -4,7 +4,7 @@
 //! 3 つとも更新先が無ければ灰色（1 つに在れば選べる）・走っている間は灰色・選ぶと理由 `manual` の
 //! 依頼がちょうど 1 件受付を通ること・結線をやり直すと枠が置き換えの記録なしに登記し直されること。
 //! 本番の結線（`ghost_session::boot_wired` が起こすたびに登記する）は
-//! `ghost_session_restart_tests.rs`・`ghost_session_switch_tests.rs` の登記の一覧が確かめる。
+//! `body_switch_tests/` の `ghost_session_restart_twice_tests.rs`・`ghost_session_switch_tests.rs` の登記の一覧が確かめる。
 //!
 //! kanade の受信端はすぐ落とす: 受けた依頼で起きる背景スレッドは最初の送出で「kanade が居ない」として
 //! 依頼をやめる（取得へ進まない＝ネットへ出ない）。受付の判定は UI スレッドの記録で見る。
@@ -15,12 +15,11 @@ use std::sync::mpsc;
 use areka_ghost::BasewareRoot;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
-use crate::session_tests::events_named;
 use crate::update::{self, RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason};
 use areka_interface::boot_context::BootContext;
 use areka_interface::seat_current::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};

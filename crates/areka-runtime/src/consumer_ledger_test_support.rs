@@ -1,14 +1,16 @@
-//! `consumer_ledger_agreement_tests.rs` の檻が `areka-runtime` と本体の両方で使う見本の表と台帳の鍵。
+//! `consumer_ledger_agreement_tests.rs` の檻と上の層のテストが使う見本の表と台帳の鍵。
 //!
 //! 受け口のテストが使う cue の作り手（汎用キャリアの `carrier_cue`・演者つきの `actor_carrier_cue`・
 //! 開けない荷物の `broken_custom_cue`）もここに置く。受け口ごとに写しを持たない。
+//! 見本の台本を組む `tag`、表の行との突き合わせ `row_covers`、組めた cue を数える `cues_of` もある。
 
 use super::{ConsumerLedger, LedgerKey};
 use areka_ghost::prop_sink::PROP_SET_CUE_NAME;
-use areka_parsers::sakura::{JUMP_TAG_CARRIER, MARKER_COMMAND, RAISE_TAG_CARRIER};
+use areka_parsers::sakura::{JUMP_TAG_CARRIER, MARKER_COMMAND, RAISE_TAG_CARRIER, parse};
 use areka_sakura::contract::{
     APPEND_TAG_CARRIER, FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK,
 };
+use areka_sakura::{SystemVarSnapshot, compile, compile_parallel};
 use dola::DynamicValue;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use std::collections::BTreeSet;
@@ -194,4 +196,39 @@ pub fn broken_custom_cue(actor: &str, command: &str) -> TalkCue {
         "params=Null は開封できない形である（宛名で分ける枝に入る前提）"
     );
     cue
+}
+
+// ---------------------------------------------------------------- 当てるタグの表との突き合わせ
+
+/// 名前と引数の列を台本の字にする（`\!` でない綴りの運び手は、名前がそのままタグの綴り）。
+pub fn tag(name: &str, args: &[&str]) -> String {
+    let args = args.join(",");
+    match (name.starts_with('\\'), args.is_empty()) {
+        (true, true) => name.to_owned(),
+        (true, false) => format!("{name}[{args}]"),
+        (false, true) => format!(r"\![{name}]"),
+        (false, false) => format!(r"\![{name},{args}]"),
+    }
+}
+
+/// 表の行 `row` が、名前 `name`・引数 `args` のタグに当たるか。
+pub fn row_covers(row: &[&str], name: &str, args: &[&str]) -> bool {
+    row[0] == name && args.starts_with(&row[1..])
+}
+
+/// パラレルの 1 本に書いたタグの合図の数。区間に書いても同じ合図になることも確かめる。
+pub fn cues_of(tag: &str) -> usize {
+    let alone = compile_parallel(&parse(&format!(r"\![parallel]{tag}")));
+    let section = compile(
+        &parse(&format!(r"\![parallel,1]{tag}\![parallel,0]")),
+        &SystemVarSnapshot::default(),
+    )
+    .sections;
+    let expected: Vec<_> = (!alone.is_empty()).then_some(&alone).into_iter().collect();
+    assert_eq!(
+        format!("{section:?}"),
+        format!("{expected:?}"),
+        "{tag}: 区間に書いた形"
+    );
+    alone.cues().len()
 }

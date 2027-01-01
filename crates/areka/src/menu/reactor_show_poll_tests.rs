@@ -9,7 +9,7 @@ use areka_reactor::{
 };
 use areka_runtime::hold::is_held;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use tracing::Level;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::pointer::{ButtonReleased, Phase, PointerState};
@@ -20,9 +20,8 @@ use super::reactor_show_tests::{
 use super::*;
 use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, PlanEntry};
-use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
+use crate::menu::trigger::{InFlightGuard, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, use_spawn_win32_for_test};
-use crate::session_tests::events_named;
 
 type Fake = Rc<RefCell<FakeFoundation>>;
 
@@ -375,6 +374,28 @@ fn unavailable_after_starting_goes_to_win32_with_the_guide() {
     assert_eq!(fallback[0].level, Level::WARN);
     assert!(events_named(&events, "menu_display_failed").is_empty());
     assert!(!is_held());
+}
+
+#[test]
+fn a_link_menu_that_could_not_open_goes_to_win32_without_the_guide() {
+    for outcome in [
+        Outcome::Unavailable(UnavailableReason::RuntimeMissing),
+        Outcome::Failed { detail: "x".into() },
+    ] {
+        let (mut world, fake) = fake_world(FoundationState::Usable);
+        let called = Rc::new(Cell::new(false));
+        let mut menu = ready(&mut world, &called);
+        menu.request.origin = MenuOrigin::Link;
+        begin(&mut world, menu);
+        fake.borrow_mut().outcome = Some(outcome.clone());
+
+        poll_menu_outcome(&mut world);
+
+        assert_eq!(fake.borrow().closes, 0, "{outcome:?}");
+        let spawned = take_spawned(&mut world);
+        assert_eq!(spawned.len(), 1, "{outcome:?}");
+        assert_eq!(spawned[0].plan.entries, expected_entries(), "{outcome:?}");
+    }
 }
 
 #[test]

@@ -1095,14 +1095,15 @@ note = """
 """
 
 [entry."ukadoc:descript_balloon:cursor.blendmethod_2c_30b3_30de_30f3_30c9:1"]
-status = "vocabulary-only"
+status = "degraded"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka-parsers の balloon::map_merged が生の文字列のまま転記するが、合成のしかたを決める枝が無い。areka-emo-text の choice::ResolvedChoiceStyle::resolve は`none` 以外に記録を残すだけで、描画は常に色の塗りで行う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる）。記録: warn!（縮退する名前と知らない名前を、バルーンの名前と元の値つきで、値が決まったときに 1 件。書かれていないときは出ない）。
+areka-parsers の balloon::map_merged が生の文字列のまま転記し、areka-emo-text の color::MarkerMethod が SetROP2 の 16 個と none を読む（大文字と小文字は区別しない）。none と、black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個（正典の既定の notmaskpen と、名指しの mergepennot を含む）は計算に背景の色が要るので、none と同じに塗る。書かれていないときも none として塗る。記録を出すのは actor_decoration::warn_cursor_fallback。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・名前を受けて警告を残す（先に要る仕組み: 選択肢の目印の描画）。束の順位: 14——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1114,8 +1115,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が選択肢の矩形の塗り色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1127,8 +1128,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が選択肢の矩形の塗り色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1140,8 +1141,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が選択肢の矩形の塗り色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1153,8 +1154,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が指した選択肢の文字色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1166,8 +1167,8 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が指した選択肢の文字色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -1179,15 +1180,15 @@ priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::square_fill_from が指した選択肢の文字色に使う。担当 spec は choice-marker-styling。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1196,14 +1197,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1212,14 +1213,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1228,14 +1229,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1244,110 +1245,92 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれている選択肢の文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.brush.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を塗る。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.brush.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を塗る。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.brush.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の塗りの色を決める。形状が矩形を持つときに、矩形の中を塗る。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。3 成分とも書かれていないときに文字の元の色のままにすることを含め、doc/compat-architecture.md の 8 章に areka の決めとして書いた。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1356,14 +1339,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1372,14 +1355,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1388,14 +1371,14 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "choice-marker-styling"
+owner = "text-align-shadow-canon"
 priority = "A14"
 values = ["装い"]
 links = []
@@ -1404,120 +1387,112 @@ note = """
 areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
 選ばれていない選択肢の文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
+担当 spec は text-align-shadow-canon（文字の影を描く。選択肢の印の見た目は完了 spec choice-marker-styling が作り、影の項目を渡した）。
 束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.pen.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.pen.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.pen.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.notselect.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged が読む cursor 系は目印の形・重ね方・塗りの色・枠の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-選ばれていない選択肢の目印の形を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は choice-marker-styling（選択肢の目印の見た目を持つ。バルーン定義側の解決は完了 spec areka-P0-choice-render が置いた土台に乗る）。
-束: 選択肢の目印の見た目・読む経路が無い（先に要る仕組み: 選択肢の目印の描画）。束の順位: 23——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が非選択中の選択肢の印の形状を決める（大文字と小文字は区別しない）。square は塗りと枠の矩形、underline は下線、square+underline は両方、none はどちらも描かない。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.pen.color.b_2c_6570_5024:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の balloon::map_merged が完全一致で引き、`CursorColor` へ転記するが、値を使う経路が無い。読むのは areka-emo-text の choice::cursor_all_unspecified の「cursor 系が 1 つも書かれていないか」の判定だけで、枠線の色を作る枝は存在しない。担当 spec は choice-marker-styling。
-束: 選択肢の目印の見た目・名前だけ受けて使わない（先に要る仕組み: 選択肢の目印の描画）。束の順位: 12——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.pen.color.g_2c_6570_5024:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の balloon::map_merged が完全一致で引き、`CursorColor` へ転記するが、値を使う経路が無い。読むのは areka-emo-text の choice::cursor_all_unspecified の「cursor 系が 1 つも書かれていないか」の判定だけで、枠線の色を作る枝は存在しない。担当 spec は choice-marker-styling。
-束: 選択肢の目印の見た目・名前だけ受けて使わない（先に要る仕組み: 選択肢の目印の描画）。束の順位: 12——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.pen.color.r_2c_6570_5024:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の balloon::map_merged が完全一致で引き、`CursorColor` へ転記するが、値を使う経路が無い。読むのは areka-emo-text の choice::cursor_all_unspecified の「cursor 系が 1 つも書かれていないか」の判定だけで、枠線の色を作る枝は存在しない。担当 spec は choice-marker-styling。
-束: 選択肢の目印の見た目・名前だけ受けて使わない（先に要る仕組み: 選択肢の目印の描画）。束の順位: 12——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "choice-marker-styling"
 priority = "A14"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka の areka-emo-text choice::ResolvedChoiceStyle::resolve が導出するのは`none`（目印なし）と `square`（矩形の塗り）だけで、下線を含む値は記録を 1 度だけ残したうえで矩形の塗りへ落とす。下線を指定したバルーンでは作者の意図と違う目印が出る。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-束: 選択肢の目印の見た目・受けて別のものへ置き換える（先に要る仕組み: 選択肢の目印の描画）。束の順位: 13——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の choice::ResolvedChoiceStyle::resolve が選択中の選択肢の印の形状を決める（大文字と小文字は区別しない）。square は塗りと枠の矩形、underline は下線、square+underline は両方、none はどちらも描かない。担当 spec は choice-marker-styling。
+束: 選択肢の目印の見た目・正典どおりに動く（先に要る仕組み: 選択肢の目印の描画）。束の順位: 65——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:cursor_2c_30d5_30a1_30a4_30eb_540d_20_2f_20mousecursor_2c_30d5_30a1_30a4_30eb_540d:1"]
@@ -3873,7 +3848,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。ghost・shell・freeshell の書庫で、同時インストールのバルーンを無印（balloon）→ balloon0 → balloon1 … の順に探し、<接頭辞>.directory の行が在れば見つかったとし（値が空でも見つかったとして、検査で書庫ごと拒否する）、最初に見つからなかった番号で打ち切る（無印が無くても balloon0 から続ける）。先頭に 0 を付けた綴り（balloon01 など）は番号として数えない。見つかったものを宛先 balloon/<ディレクトリ名>/ に持ち、「何をインストールしたか」の列で本体の後ろに探索の順で並べる（balloon2 は balloon10 より前）。値が 1 階層の名前でなければ書庫ごと拒否する（区切りを _ へ置き換えない）。打ち切りの後ろの番号と先頭に 0 を付けた綴りの鍵は、その接頭辞の *.directory の行が在れば「探索で読まなかった」と鍵ごとに 1 件記録し、値は検査しない。headline・plugin・calendar.skin・calendar.plugin の接頭辞と、ghost・shell・freeshell 以外の書庫に書かれたものは読み飛ばして記録する。探索の順と打ち切りは areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.12（N は 0 以上の整数をすべて読む）を上書きして決めた。起動時とゴーストの切替では、ゴーストの install.txt の同梱の最初の 1 個（無印 → balloon0。areka-ghost の catalog::companion_balloon が読む）がそのゴーストの標準のバルーンになる（areka の boot_resolve::resolve_balloon の同梱の段・areka-P0-ghost-standard-balloon）。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。ghost・shell・freeshell の書庫で、同時インストールのバルーンを無印（balloon）→ balloon0 → balloon1 … の順に探し、<接頭辞>.directory の行が在れば見つかったとし（値が空でも見つかったとして、検査で書庫ごと拒否する）、最初に見つからなかった番号で打ち切る（無印が無くても balloon0 から続ける）。先頭に 0 を付けた綴り（balloon01 など）は番号として数えない。見つかったものを宛先 balloon/<ディレクトリ名>/ に持ち、「何をインストールしたか」の列で本体の後ろに探索の順で並べる（balloon2 は balloon10 より前）。値が 1 階層の名前でなければ書庫ごと拒否する（区切りを _ へ置き換えない）。打ち切りの後ろの番号と先頭に 0 を付けた綴りの鍵は、その接頭辞の *.directory の行が在れば「探索で読まなかった」と鍵ごとに 1 件記録し、値は検査しない。headline・plugin・calendar.skin・calendar.plugin の接頭辞と、ghost・shell・freeshell 以外の書庫に書かれたものは読み飛ばして記録する。探索の順と打ち切りは areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.12（N は 0 以上の整数をすべて読む）を上書きして決めた。起動時とゴーストの切替では、ゴーストの install.txt の同梱の最初の 1 個（無印 → balloon0。areka-ghost の catalog::companion_balloon が読む）がそのゴーストの標準のバルーンになる（areka の boot_resolve::resolve_balloon の同梱の段・areka-P0-ghost-standard-balloon）。
 壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。読み飛ばしは warn!（[areka_nar] manifest entry skipped）。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の COMPANION_SUFFIXES（同時インストールのキーの後半の表）の上の正典 URL の行。
@@ -3887,7 +3862,7 @@ priority = "B1"
 values = ["更新"]
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンごとに、本体の refresh と同じ規則（値が 1 のときだけ全消去して入れ替え）で読む。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンごとに、本体の refresh と同じ規則（値が 1 のときだけ全消去して入れ替え）で読む。
 壊れ方: 無い。記録: なし（値が 1 でないのは異常ではない）。
 束: 更新で消す・残すの指示（要件 8.3 の 14 件）・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 31——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 31 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の COMPANION_SUFFIXES（同時インストールのキーの後半の表）の上の正典 URL の行。
@@ -3901,7 +3876,7 @@ priority = "B1"
 values = ["更新"]
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンごとに、本体の refreshundeletemask と同じ規則で読む（*.refresh,1 のときだけ）。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンごとに、本体の refreshundeletemask と同じ規則で読む（*.refresh,1 のときだけ）。
 壊れ方: 無い。記録: 1 階層のファイル名でない要素は読み飛ばして warn!（[areka_nar] manifest entry skipped）。
 束: 更新で消す・残すの指示（要件 8.3 の 14 件）・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 31——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 31 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の COMPANION_SUFFIXES（同時インストールのキーの後半の表）の上の正典 URL の行。
@@ -3915,7 +3890,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンの、書庫の中の取り出し元として SSP 2.9.00 以降の形で読む。値を \\ と / のどちらでも段に分け、空の段と .. の段を取り除き（.. は手前の段を打ち消さない）、残った段を / で繋いだ相対パスを取り出し元にする（extra\\bal1 は extra/bal1）。段が 1 つも残らない・1 階層の名前でない段が在る・全体が UTF-16 で 200 単位を超える、のどれかなら書庫ごと拒否する。段を 1 つでも取り除いたときだけ、鍵ごとに 1 件「取り除いた」と書かれていた値・取り除いた後の値を記録する（区切りが \\ か / かだけの違いは記録しない）。無い・空なら *.directory と同じ名前を使う。取り出し元が書庫に無いとき（取り出し元の配下に書庫のファイルもフォルダも 1 件も無い。フォルダのエントリだけが在って配下が空のときも同じ）は、断らずにその同梱のバルーンだけを置かずに飛ばし、書庫の残り（ゴースト・シェルの本体と、取り出し元の在るほかの同梱）は今どおり入れる。飛ばした同梱の置き場（<根>/balloon/<*.directory>/）にはフォルダを作らず、すでに在る中身も変えない。インストールは成功として扱い、ゴーストへは今の成功と同じ知らせを送る。飛ばした同梱は 1 件ずつ、鍵（この鍵、書かれていなければ *.directory の鍵）・書かれていた値・置き場の名前を記録し、areka の画面からのインストールでは利用者へ警告のダイアログを 1 つ出す。起動の時のバルーンは、ほかに当たるものが無ければ既定のバルーンになる。この扱いは areka-P0-emily-ghost-verification が、完了 areka-P0-nar-install 要件 5.4 と、areka-P0-install-companion-reading・areka-P0-install-companion-canon の要件 2.5 を上書きして決めた（理由は doc/compat-architecture.md §8）。配置では取り出し元の全ての段を書庫の中の名前と ASCII の大小を無視して段ごとに突き合わせ、全ての段を剥がして宛先の配下へ置く。宛先（*.directory）の無い接頭辞の断片は読み飛ばして記録する。この読み方は areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.9 のうち取り出し元の部分（1 階層の名前に限る）を上書きして決めた。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンの、書庫の中の取り出し元として SSP 2.9.00 以降の形で読む。値を \\ と / のどちらでも段に分け、空の段と .. の段を取り除き（.. は手前の段を打ち消さない）、残った段を / で繋いだ相対パスを取り出し元にする（extra\\bal1 は extra/bal1）。段が 1 つも残らない・1 階層の名前でない段が在る・全体が UTF-16 で 200 単位を超える、のどれかなら書庫ごと拒否する。段を 1 つでも取り除いたときだけ、鍵ごとに 1 件「取り除いた」と書かれていた値・取り除いた後の値を記録する（区切りが \\ か / かだけの違いは記録しない）。無い・空なら *.directory と同じ名前を使う。取り出し元が書庫に無いとき（取り出し元の配下に書庫のファイルもフォルダも 1 件も無い。フォルダのエントリだけが在って配下が空のときも同じ）は、断らずにその同梱のバルーンだけを置かずに飛ばし、書庫の残り（ゴースト・シェルの本体と、取り出し元の在るほかの同梱）は今どおり入れる。飛ばした同梱の置き場（<根>/balloon/<*.directory>/）にはフォルダを作らず、すでに在る中身も変えない。インストールは成功として扱い、ゴーストへは今の成功と同じ知らせを送る。飛ばした同梱は 1 件ずつ、鍵（この鍵、書かれていなければ *.directory の鍵）・書かれていた値・置き場の名前を記録し、areka の画面からのインストールでは利用者へ警告のダイアログを 1 つ出す。起動の時のバルーンは、ほかに当たるものが無ければ既定のバルーンになる。この扱いは areka-P0-emily-ghost-verification が、完了 areka-P0-nar-install 要件 5.4 と、areka-P0-install-companion-reading・areka-P0-install-companion-canon の要件 2.5 を上書きして決めた（理由は doc/compat-architecture.md §8）。配置では取り出し元の全ての段を書庫の中の名前と ASCII の大小を無視して段ごとに突き合わせ、全ての段を剥がして宛先の配下へ置く。宛先（*.directory）の無い接頭辞の断片は読み飛ばして記録する。この読み方は areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.9 のうち取り出し元の部分（1 階層の名前に限る）を上書きして決めた。
 壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。読み飛ばしと、段を取り除いたことは warn!（[areka_nar] manifest entry skipped）。取り出し元が書庫に無くて飛ばした同梱は断らず、warn!（[areka_nar] companion balloon skipped: its source folder is not in the archive）を 1 件ずつ残す。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の COMPANION_SUFFIXES（同時インストールのキーの後半の表）の上の正典 URL の行。
@@ -3969,23 +3944,24 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を InstallManifest.accept に持つ（空値は「無し」）。accept の無い shell はフリーシェルとして受け取り、今のゴーストと照合しない。type,freeshell に書いた accept は使わず、使わなかったことを記録に残す。accept の無い supplement は失敗にする。areka-nar は照合しない。照合と、不一致のときの記録（install_refused）・ゴーストへの知らせ（OnInstallRefuse）は areka-P0-ghost-install の install の判断と手続きが受け持つ。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を InstallManifest.accept に持つ（空値は「無し」）。accept の無い shell はフリーシェルとして受け取り、今のゴーストと照合しない。type,freeshell に書いた accept は使わず、使わなかったことを記録に残す。accept の無い supplement は失敗にする。areka-nar は照合しない。照合と、不一致のときの記録（install_refused）・ゴーストへの知らせ（OnInstallRefuse）は areka-P0-ghost-install の install の判断と手続きが受け持つ。
 壊れ方: 無い（areka-nar は値を持つだけで、この値で書庫を拒否しない）。記録: なし（areka-nar の範囲）。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。
 """
 
 [entry."ukadoc:descript_install:bootghost_2c_30c7_30a3_30ec_30af_30c8_30ea_540d:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.7.52"
-owner = ""
+owner = "install-package-type"
 priority = "B1"
 values = []
 links = []
 note = """
-壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。この欄が意味を持つ type,package の書庫は、manifest.rs の parse_kind が受けない種別として書庫ごと拒否する。受ける種別（ghost など）の install.txt に書かれた場合は、manifest.rs の classify が知らないキーとして ManifestWarning::IgnoredKey にし、展開を終えたときに warn!（[areka_nar] manifest entry skipped）を 1 件残す（値は読まない）。
-束: 配布ファイルを入れる指示・読む経路が無い（先に要る仕組み: 配布と更新の仕組み）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-担当を空のまま残す理由: この欄は type,package——複数の配布物を 1 つに束ねた形——専用である。areka-P0-nar-install は種別を ghost・shell・balloon・supplement の 4 つに限り、package は受け付けない種別として明示的に拒否する。束ねた形を解く仕様はまだ起票されていないので、引受先が実在しない。起票されたらこの行の担当を書くこと。
+実装済み。type,package の書庫の install.txt に書かれた値を areka-nar の manifest::parse_package が読み、起動の途中のインストール（initial_install.nar と、関連付けにあたる起動オプション --install。.nar の関連付けの登録は areka ではしない）で 1 つでも入ったら、入れた後の置き場をフォルダ名で引いて起動のゴーストに選ぶ（crates/areka/src/install/bootghost.rs の decide_boot_ghost・crates/areka/src/install/startup.rs の run_before_boot）。起動した後のインストールでは使わない。ゴーストの指定（位置の引数・--ghost・--random）があれば指定が勝つ。パッケージでない install.txt に書かれた値は知らないキーとして読み飛ばす。細部の裁量は doc/compat-architecture.md §8。
+壊れ方: 無い。記録: 使えば info（startup_bootghost_chosen）。指定があって使わなければ info、名前に使えない値と見つからない値は warn（startup_bootghost_skipped）。
+根拠の場所: crates/areka-nar/src/manifest.rs の PACKAGE_KEYS の上の正典 URL の行。
+束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位の欄は道具（priority-apply）が書き戻す値なので手で触っていない。
 """
 
 [entry."ukadoc:descript_install:charset_2c_6587_5b57_30b3_30fc_30c9:1"]
@@ -3996,7 +3972,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。文字コードは areka-parsers の charset::decode が charset 行を先読みして決める（行が無ければ ANSI 既定）。宣言された綴りは InstallManifest.charset_declared に持つ。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。文字コードは areka-parsers の charset::decode が charset 行を先読みして決める（行が無ければ ANSI 既定）。宣言された綴りは InstallManifest.charset_declared に持つ。
 壊れ方: 黙って壊れる。記録: debug!。宣言された綴りを解けないときは、既定の文字コードへ静かに落ちる（areka-parsers の charset::decode）。
 同じ綴りの見出しは本台帳の 8 ページに並ぶ（ゴースト・シェル・バルーンの descript、プラグインとヘッドラインセンサの descript、インストール指示の install.txt、シェルの surfaces.txt、シェルの surfacetable.txt）。8 つは読み手の有無で状態が二手に割れる——ゴースト・シェル・バルーンの descript とシェルの surfaces.txt は areka-parsers の charset::prescan_charset を通る読む経路があるので実装済み（surfaces.txt は areka-P0-charset-canon の着地でこちらへ移った）、インストール指示の install.txt も areka-nar が areka-parsers の charset::decode を通して読むので実装済み（areka-P0-ghost-install で本体 areka の依存に入った）、プラグインとヘッドラインセンサの descript とシェルの surfacetable.txt はファイルごと開かれないので黙って壊れる。この項目は読む経路のある 5 枚のうちインストール指示の install.txt の側である。名前で引かず、ページを決めてから引くこと。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
@@ -4011,8 +3987,8 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を宛先のフォルダ名として InstallManifest.directory に持つ。無い・空・1 階層の名前でないものは書庫ごと拒否する。
-壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を宛先のフォルダ名として InstallManifest.directory に持つ。無い・空・1 階層の名前でないものは拒否する（単体の書庫は書庫ごと、パッケージの中身はその中身だけ）。パッケージ自身（type,package）の install.txt には要らない。
+壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。拒否した書庫（中身）の宛先には 1 バイトも触れない。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。
 """
@@ -4025,8 +4001,8 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を表示名として InstallManifest.name に持つ（OnInstallComplete の Reference1 に使う）。無い・空は書庫ごと拒否する。
-壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を表示名として InstallManifest.name に持つ（OnInstallComplete の Reference1 に使う）。無い・空は拒否する（単体の書庫とパッケージ自身は書庫ごと、パッケージの中身はその中身だけ）。パッケージ自身の名前は parse_package が読み、完了のイベントの先頭の 1 件に載せる。
+壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。拒否した書庫（中身）の宛先には 1 バイトも触れない。
 同じ綴りの見出しは、ゴースト・シェル・バルーンの descript、インストール指示の install.txt、シェルの surfaces.txt、プラグインとヘッドラインセンサの descript の 7 ページに並ぶ。さらに別ドメインにも同じ綴りがある——プロパティの側（list_propertysystem のページ）とSHIORI の資源の側（list_shiori_resource のページ）である。7 ページは areka の読み手が別々なので状態も割れる——シェル名はareka-ghost の config::resolve_shell_name が読んで起動時のシェル名になり、ゴースト名は areka-parsers の package::resolve が写すだけで誰も読まず、インストール指示の install.txt の名前は areka-nar が表示名として読み、残りはどれも読まれずに終わる。この項目はその install.txt の側である。名前で引かず、ページを決めてから引くこと。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。
@@ -4040,7 +4016,7 @@ priority = "B1"
 values = ["更新"]
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値が 1 のときだけ既存の宛先を全消去してから入れ替え、それ以外は既存を残して同名だけ上書きする。supplement では読まない（重ね置き先がゴースト本体なので、全消去は本体ごと消しかねない）。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値が 1 のときだけ既存の宛先を全消去してから入れ替え、それ以外は既存を残して同名だけ上書きする。supplement では読まない（重ね置き先がゴースト本体なので、全消去は本体ごと消しかねない）。
 壊れ方: 無い。記録: supplement に書かれていて読み飛ばしたときは warn!（[areka_nar] manifest entry skipped）。
 束: 更新で消す・残すの指示（要件 8.3 の 14 件）・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 31——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 31 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。
@@ -4054,7 +4030,7 @@ priority = "B1"
 values = ["更新"]
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。refresh,1 のときだけ読み、コロンで分けて前後の空白を落とした名前を全消去から残す（全階層で）。空の要素は捨てる。supplement では refresh と同じく読まない。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。refresh,1 のときだけ読み、コロンで分けて前後の空白を落とした名前を全消去から残す（全階層で）。空の要素は捨てる。supplement では refresh と同じく読まない。
 壊れ方: 無い。記録: 1 階層のファイル名でない要素は読み飛ばして warn!（[areka_nar] manifest entry skipped）。
 束: 更新で消す・残すの指示（要件 8.3 の 14 件）・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 31——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 31 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。
@@ -4068,8 +4044,8 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を ghost・shell・supplement・balloon の 4 つと、areka が定めた freeshell に写す（キーの大小は区別しないが、値の大小は区別する）。accept の値が無い shell は、freeshell と同じフリーシェル（どのゴーストにも属さない最上位のシェル）として読む。書式は doc/freeshell.md。それ以外（package・calendar・calendar skin・plugin・headline など）と指定なし・空は、受けない種別として書庫ごと拒否する。
-壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位（パッケージは中身ごとの最上位）の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。OpenedNar::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の archive_steps が書庫ごとに開き、crates/areka/src/install/content.rs の run_content が InstallManifest を読んで進め、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を ghost・shell・supplement・balloon の 4 つと、areka が定めた freeshell に写す（キーの大小は区別しないが、値の大小は区別する）。accept の値が無い shell は、freeshell と同じフリーシェル（どのゴーストにも属さない最上位のシェル）として読む。書式は doc/freeshell.md。package は束ねた書庫で、areka-nar の OpenedNar::open が中身ごとの書庫に分ける（manifest::is_package・parse_package。中身の中の package は入れ子としてその中身を拒否する）。それ以外（calendar・calendar skin・plugin・headline など）と指定なし・空は、受けない種別として拒否する（単体の書庫は書庫ごと、パッケージの中身はその中身だけ）。
+壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。拒否した書庫（中身）の宛先には 1 バイトも触れない。
 同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。読まれ方は割れる——ゴースト・シェル・バルーンの descript は areka が開いて読むファイルだが、その中でこの欄だけが引かれない。プラグインの descript はファイルごと開かれない。インストール指示の install.txt（この項目）だけは areka-nar が読んで種別を決める。5 つはページごとに別の項目で、名乗る相手（何の種別か）が違うので、書ける語が同じとはかぎらない。別ドメインに同じ綴りの項目は無い。名前で引かず、ページを決めてから引くこと。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。

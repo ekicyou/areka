@@ -5,13 +5,12 @@ use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistOutcome, ScopeRoots, save_scope};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::world::waking_channel;
 
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::write_queue::push;
 
 fn plant(app_dir: &Path, entries: Vec<(PersistKey, String)>) {

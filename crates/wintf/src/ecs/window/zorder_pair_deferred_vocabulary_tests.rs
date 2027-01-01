@@ -15,7 +15,8 @@
 //! 拾ってしまい、主張が「areka 全体が最小化を実装していない」という別物へすり替わる。
 //! よって対象は**重なり順の機構が全部を書いたファイル**に限る——`zorder_pair` 系の本番
 //! ファイル 5 本と `zorder_chain` 系の本番ファイル 3 本である。areka 側は
-//! 兄弟の `spawn_zorder_pair_deferred_tests.rs` が同じ形で受け持つ。
+//! `areka-placement` の `spawn_zorder_pair_deferred_tests.rs` と `areka-runtime` の
+//! `zorder_cue_pair_deferred_tests.rs` が同じ形で受け持つ。
 //!
 //! 新設ファイルが走査から漏れないことは、
 //! `the_scanned_roster_covers_every_zorder_production_source_in_this_crate` が
@@ -101,7 +102,8 @@ const PRODUCTION_FILES: [&str; 12] = [
 /// 先送り語彙（小文字で保持し、走査も小文字化して行う）と、それが何の入口かの説明。
 ///
 /// 最小化・タスクバーの扱いはまだ先送りのままである。兄弟の areka 側の表（`crates/areka-placement/src/test_support.rs` の
-/// `zorder_pair_deferred`・配置と本体の `spawn_zorder_pair_deferred_tests.rs` が共に使う）と同じ
+/// `zorder_pair_deferred`・配置の `spawn_zorder_pair_deferred_tests.rs` と `areka-runtime` の
+/// `zorder_cue_pair_deferred_tests.rs` が共に使う）と同じ
 /// 2 つの表（この表と [`BAND_NEEDLES`]）を持つ。片方だけを増やすと守りが片肺になるので、どちらの表へ
 /// 足すときも両方のファイル（このファイルと配置の `test_support.rs`）へ足すこと。
 const DEFERRED_NEEDLES: [(&str, &str); 6] = [

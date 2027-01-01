@@ -1,14 +1,14 @@
 //! `InstallCueSink` の自己選別と送り出しの決定論テスト。
 
 use super::*;
-use crate::session_tests::{events_named, play_into, warns};
+use crate::seat_cues::test_support::play_into;
 use std::path::PathBuf;
 use std::sync::mpsc::TryRecvError;
 
 use areka_kanade::online::OnlineCounter;
 use bevy_ecs::world::World;
 use dola::cue::CueSink;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, warns};
 use temp_path_kit::TempPath;
 
 use areka_runtime::consumer_ledger::test_support::{broken_custom_cue, carrier_cue};

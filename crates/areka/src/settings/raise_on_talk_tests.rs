@@ -16,14 +16,13 @@ use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_s
 use areka_sylphya::persist::PersistScope;
 use areka_sylphya::persist::withhold::WithholdGuard;
 use bevy_ecs::schedule::Schedules;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use tracing::Level;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::settings::model::{PageKind, page_id};
 use crate::settings::tests::{fake_world, refreshed, seat};
 use crate::settings::{SettingsDesk, drain_written, on_notice, on_opened, register};

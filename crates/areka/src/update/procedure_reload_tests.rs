@@ -12,9 +12,9 @@ use super::procedure_test_support::{
     script_fetch_failed, script_md5_mismatch, script_none, spec,
 };
 use super::{EngineRun, OrderEnd, Raised};
-use crate::session_tests::events_named;
 use crate::update::refs::TargetEnd;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateReason};
+use log_capture_kit::events_named;
 
 fn reloads(ports: &FakePorts) -> usize {
     ports

@@ -10,7 +10,7 @@
 //! | 作業領域変化を契機とする再スナップ | `frame_transition_branch_tests.rs` の [`a_work_area_only_change_writes_once`]（拡大率 96・120・192） |
 //! | 作業領域源の実行時同期 | `frame_work_area_sync_tests.rs` |
 //! | 再導出結果なしの窓（`None` 経路） | `frame_dpi_reproject_none_tests.rs`（単一フレーム） |
-//! | 判定器の `reason=invisible`／`k-unchanged` の選り分け | `crates/areka-runtime/src/placement_tests/transition_judge_tests.rs`（純関数） |
+//! | 判定器の `reason=invisible`／`k-unchanged` の選り分け | `crates/areka-runtime/src/transition_judge_tests/transition_judge_tests.rs`（純関数） |
 //!
 //! 本ファイルが持つのは、別モニタでの寸法追従・作業領域だけの変化・定常フレームの窓書込 0・
 //! モニタ 0 台・見送られた窓の隣で他窓の遷移が続くことを、複数モニタの作業領域を注入した

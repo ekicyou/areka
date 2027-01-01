@@ -15,14 +15,13 @@ use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::PathBuf;
 
 use areka_kanade::ChangeOrigin;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, warns};
 use tracing::Level;
 use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::{UpdateDesk, ask_reload_for_test};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{events_named, reservation, warns};
 use crate::update::UpdateTail;
 use crate::update::update_test_support::{plant_committed, refs_of};
 use areka_interface::boot_context::BootContext;
@@ -33,6 +32,7 @@ use areka_session::exit_wait::begin_close;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_session::session_end::test_support::reservation;
 
 /// 列を受ける回数の上限（偽の SHIORI の台本に積む数）。
 const TAIL_ROUNDS: usize = 4;

@@ -13,7 +13,7 @@
 // 再生は注入時刻のみで駆動し、実時間の待機は用いない。
 //
 // 時間切れで隠し、受け口の番号の知らせが kanade へ届くまでは、バルーンを可視にできる
-// 実 GPU の檻 `crates/areka/src/runtime_tests/frame_balloon_timeout_notice_e2e_tests.rs` が持つ。
+// 実 GPU の檻 `crates/areka-session/src/seated_frame_tests/frame_balloon_timeout_notice_e2e_tests.rs` が持つ。
 // =============================================================================
 
 use areka_placement::seat::SeatMapForTest;

@@ -60,7 +60,7 @@ use wintf::ecs::window::transition_diag::{
     emit_line, write_line,
 };
 
-use crate::placement_tests::transition_judge::{
+use crate::transition_judge_tests::transition_judge::{
     GROUND_DIFF_MAX, PATH_A_WRITES_MAX, TRANSITION_FRAME_BOUND, TransitionRecord,
     parse_transition_line, summarize,
 };

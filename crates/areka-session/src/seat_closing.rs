@@ -154,6 +154,11 @@ pub fn is_closing(world: &World, seat: GhostSeatId) -> bool {
         .is_some_and(|c| c.contains(seat))
 }
 
+/// アプリの終了か「すべて終了」が始まっているか。
+pub fn is_app_closing(world: &World) -> bool {
+    refusal_all(world).is_some()
+}
+
 /// 切替の続きが、閉じた後の席を起こさないか（アプリの終わりの最中・席を降ろした後なら真）。
 pub(crate) fn boot_withheld_for_close(world: &World, seat: GhostSeatId) -> bool {
     app_ending(world)

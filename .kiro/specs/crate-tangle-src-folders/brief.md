@@ -70,3 +70,10 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 - 列を縮める案は推さない: emo-present・seriko・emo-compose は背骨の整理を待つ理由が薄いが、決め 6（全部を 1 つの PR）と 1.1 に反し、見張りの直しと前後の記録を 2 回作ることになる。
 - 並べられない相手: 7 つのクレートを触る spec の全部と `doc-compat-architecture-rename`。
 - 優先度の区分: A。`/kiro-validate-design` から始める。
+
+## 申し送り（crate-tangle-tests-home より・2027-01-01）
+
+- テストの引っ越しが終わった。areka-session に `spine_tests/`・`seated_frame_tests/`、areka-runtime に `transition_judge_tests/`（前の `placement_tests/`）、本体に `body_switch_tests/`・`body_rule_tests/`・`talk_alloc_tests/` が在る。前の場所から後の場所を引く対応表は `.kiro/specs/completed/crate-tangle-tests-home/research.md` の 14。
+- 複数のクレートにまたがるテストの置き場の決まりは、`structure.md` に書いた。フォルダを切る基準と合うかを見る。
+- `crates/crate-survey/limits.toml` に、テストの木の行数と、背骨の下の層から上の層への依存の上限（どれも 0）を足した。
+- `areka-runtime/src/frame/switch.rs` は 996 行、`transition_judge_tests.rs` は 999 行で、1,000 行の見張りに近い。

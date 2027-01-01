@@ -1,32 +1,40 @@
 use super::ViewboxExecutor;
+use super::decoration::{marker_ranges, without_marked};
+use super::render::frame_rects;
 use super::test_support::{
-    FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, geo_model,
-    glyph_items, opaque_count,
+    FILL_BGRA, Rig, bgra_x_span, build, choice_canvas_from, count_in_x_band, fresh_pixels,
+    geo_model, glyph, glyph_items, live_diff_model_font, opaque_count,
 };
-use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
-};
+use crate::bindings::DWRITE_TEXT_RANGE;
+use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
+use crate::choice::test_support::filled;
+use crate::color::ChoicePaint;
 use crate::draw::ResolvedFont;
+use crate::look::StyleId;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextItem;
 use crate::writing::WritingMode;
+use wintf::numerics::RectF;
 
 /// canvas の GlyphRun 住人を、内包 run が等価な非 hover の Choice 住人へ写す
-/// （`segments` 空・`hovered=None`・`highlight=None`）。transform/effects は不変。
+/// （行の全体が、描く結果の空な選択肢 1 つ）。transform/effects は不変。
 /// 「Choice は GlyphRun と同格の素描画」を検証するための等価変換。
 fn as_choice_canvas(canvas: &ContentCanvas) -> ContentCanvas {
     choice_canvas_from(canvas, |run| ChoiceLineContent {
         run: run.clone(),
-        segments: Vec::new().into(),
-        hovered: None,
-        highlight: None,
+        segments: vec![ChoiceRowSegment {
+            ordinal: 0,
+            inline_range: (0.0, run.size.0),
+            paint: ChoicePaint::default(),
+        }]
+        .into(),
         // 素描画等価の検証ゆえ帯は em ボックス丈（塗りを持たない）・寄せなし。
         band_extent: run.size.1,
         band_offset: 0.0,
     })
 }
 
-/// 非 hover（`highlight=None`）の Choice 住人は、内包 run が
+/// 非 hover の Choice 住人は、内包 run が
 /// 等価な GlyphRun 住人と**readback バイト完全一致**で描画される。GlyphRun canvas と
 /// Choice canvas をそれぞれ独立の executor/供給面へ初回フレーム描画し、read_back を byte 比較する。
 /// （Choice アームが run を GlyphRun と別経路で描く・寸を取り違える等の変異はこの檻で赤くなる。）
@@ -99,11 +107,15 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
         bytes_choice, bytes_glyph,
         "非 hover の Choice 住人は等価な GlyphRun 住人とピクセル同一に描画される（R1.4/R9.5）"
     );
+    assert_eq!(
+        exec_choice.created, exec_glyph.created,
+        "描く結果の空な選択肢では筆を作らない"
+    );
 }
 
 /// hover 中の Choice 行を描画すると
 /// hover セグメント矩形内は塗り色（fill）＋切替文字色（白）の画素になり、セグメント外は素描画
-/// （塗りなし）になる。さらに hover 解除フレーム（highlight=None・同一 executor＝キャッシュ
+/// （塗りなし）になる。さらに hover 解除フレーム（描く結果が空・同一 executor＝キャッシュ
 /// TextLayout 再利用）は塗り画素ゼロ・文字色も既定へ戻る（DrawingEffect リセット正準列＝
 /// キャッシュ層 TextLayout を汚さない）。
 #[test]
@@ -124,16 +136,15 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
     let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let fill = (105u8, 25u8, 25u8);
     let text_color = (255u8, 255u8, 255u8);
-    let make_choice = |highlight: Option<HighlightPaint>, hovered: Option<usize>| {
+    let make_choice = |paint: ChoicePaint| {
         choice_canvas_from(&base_canvas, |run| ChoiceLineContent {
             run: run.clone(),
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0), // 先頭グリフ（resident-local）。
+                paint,
             }]
             .into(),
-            hovered,
-            highlight,
             // 帯は em ボックス丈（10）より**大きい** 12（font 10 の行送り
             // 10+2＝帯の頭打ち値）——実フォント（Yu Gothic UI 比 1.33）の
             // descent 込み帯と同じ関係を檻に持ち込む。hover 解除フレームの
@@ -150,14 +161,8 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
     let fill_bgra = FILL_BGRA;
     let white_bgra = [255u8, 255, 255, 255];
 
-    // ── frame 1: hover 中（highlight=Some）。 ──
-    let hover_canvas = make_choice(
-        Some(HighlightPaint {
-            fill,
-            text: text_color,
-        }),
-        Some(0),
-    );
+    // ── frame 1: hover 中（塗りと文字の色あり）。 ──
+    let hover_canvas = make_choice(filled(fill, text_color));
     exec.render(
         &hover_canvas,
         &window,
@@ -194,8 +199,8 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
         "hover セグメント外の文字は切替色にならない（効果範囲限定・R4.6）"
     );
 
-    // ── frame 2: hover 解除（highlight=None・同一 executor＝行 TextLayout はキャッシュ再利用）。 ──
-    let plain_canvas = make_choice(None, None);
+    // ── frame 2: hover 解除（描く結果が空・同一 executor＝行 TextLayout はキャッシュ再利用）。 ──
+    let plain_canvas = make_choice(ChoicePaint::default());
     exec.render(
         &plain_canvas,
         &window,
@@ -252,16 +257,15 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     // 1 行「あい」（全角 2・font 10）。先頭グリフのみ選択肢セグメント（ordinal 0）にして
     // 帯の丈 12・寄せ 3 を焼く——帯は y3..15（em ボックス丈 10 の外へ 5 画素出る）。
     let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
-    let make_choice = |highlight: Option<HighlightPaint>, hovered: Option<usize>| {
+    let make_choice = |paint: ChoicePaint| {
         choice_canvas_from(&base_canvas, |run| ChoiceLineContent {
             run: run.clone(),
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0),
+                paint,
             }]
             .into(),
-            hovered,
-            highlight,
             band_extent: BAND_EXTENT,
             band_offset: BAND_OFFSET,
         })
@@ -269,13 +273,7 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     let fill_bgra = FILL_BGRA;
 
     // ── frame 1: hover 中。塗りは y3 から始まり y14 で終わる（寄せ 0 なら y0..11）。 ──
-    let hover_canvas = make_choice(
-        Some(HighlightPaint {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        }),
-        Some(0),
-    );
+    let hover_canvas = make_choice(filled((105, 25, 25), (255, 255, 255)));
     exec.render(
         &hover_canvas,
         &window,
@@ -316,7 +314,7 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     );
 
     // ── frame 2: hover 解除（同一 executor＝キャッシュ再利用）。塗りは 1 画素も残らない。 ──
-    let plain_canvas = make_choice(None, None);
+    let plain_canvas = make_choice(ChoicePaint::default());
     exec.render(
         &plain_canvas,
         &window,
@@ -366,13 +364,9 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0),
+                paint: filled((105, 25, 25), (255, 255, 255)),
             }]
             .into(),
-            hovered: Some(0),
-            highlight: Some(HighlightPaint {
-                fill: (105, 25, 25),
-                text: (255, 255, 255),
-            }),
             band_extent: BAND_EXTENT,
             band_offset,
         });
@@ -411,4 +405,323 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
         flat_span.1 - flat_span.0,
         "寄せても帯の厚みは変わらない（帯を広げない）"
     );
+}
+
+/// 1 行に並ぶ 2 つの選択肢は、それぞれ自分の塗りと文字の色で描かれる。
+#[test]
+fn two_choices_on_one_line_are_painted_with_their_own_colors() {
+    let mut rig = Rig::new();
+    let image = (40u32, 20u32);
+    let mut surface = rig.attach(image, 1.0);
+    let (w, _) = surface.size();
+    let mode = WritingMode::HorizontalTb;
+    let font = ResolvedFont::resolve(&geo_model(Some(10)));
+    let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
+    let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
+    let segment = |ordinal, inline_range, paint| ChoiceRowSegment {
+        ordinal,
+        inline_range,
+        paint,
+    };
+    let canvas = choice_canvas_from(&base_canvas, |run| ChoiceLineContent {
+        run: run.clone(),
+        segments: vec![
+            segment(0, (0.0, 10.0), filled((105, 25, 25), (255, 255, 255))),
+            segment(1, (10.0, 20.0), filled((0, 0, 255), (255, 255, 0))),
+        ]
+        .into(),
+        band_extent: 12.0,
+        band_offset: 0.0,
+    });
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    exec.render(
+        &canvas,
+        &window,
+        &font,
+        mode,
+        &ScaleContract::new(1.0),
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("render 失敗");
+    let px = rig.read(&surface);
+
+    let own = [
+        (0, 10, FILL_BGRA, [255u8, 255, 255, 255]),
+        (10, 20, [255, 0, 0, 255], [0, 255, 255, 255]),
+    ];
+    for (at, (x0, x1, _, _)) in own.into_iter().enumerate() {
+        for (of, (_, _, fill, text)) in own.into_iter().enumerate() {
+            for (what, color) in [("塗り", fill), ("文字", text)] {
+                let found = count_in_x_band(&px, w, x0, x1, |p| p == color) > 0;
+                assert_eq!(
+                    found,
+                    at == of,
+                    "選択肢 {at} の範囲に選択肢 {of} の{what}の色"
+                );
+            }
+        }
+    }
+}
+
+/// 選択肢ごとの塗り・枠・文字の色が、自分の字の範囲だけに出る（3 方式）。
+///
+/// 枠は矩形の縁の 1 画素、その内側は塗り。塗らない印は枠だけ、描く結果の空な選択肢は字だけになる。
+#[test]
+fn each_choice_paints_its_own_fill_frame_and_text() {
+    const EM: u32 = 20;
+    const CLEAR: [u8; 4] = [0; 4];
+    const BLACK: [u8; 4] = [0, 0, 0, 255];
+    let paint = |fill, frame, text| ChoicePaint {
+        fill,
+        frame,
+        text,
+        ..Default::default()
+    };
+    // 描く結果と、枠・内側・字の画素（BGRA）。
+    let cells = [
+        (
+            paint(
+                Some((105, 25, 25)),
+                Some((0, 255, 0)),
+                Some((255, 255, 255)),
+            ),
+            [[0, 255, 0, 255], FILL_BGRA, [255; 4]],
+        ),
+        (
+            paint(Some((0, 0, 255)), Some((255, 0, 255)), Some((255, 255, 0))),
+            [[255, 0, 255, 255], [255, 0, 0, 255], [0, 255, 255, 255]],
+        ),
+        (
+            paint(None, Some((255, 0, 0)), None),
+            [[0, 0, 255, 255], CLEAR, BLACK],
+        ),
+        (ChoicePaint::default(), [CLEAR, CLEAR, BLACK]),
+    ];
+    let mut rig = Rig::new();
+    for mode in [
+        WritingMode::HorizontalTb,
+        WritingMode::VerticalRl,
+        WritingMode::VerticalLr,
+    ] {
+        let image = (100, 100);
+        let model = live_diff_model_font(None, Some(EM));
+        let region = TextRegion::resolve(&model, image, mode);
+        let (base, window) = build(&glyph_items("・・・・"), &region, mode, EM as f32);
+        let canvas = choice_canvas_from(&base, |run| ChoiceLineContent {
+            run: run.clone(),
+            segments: (0..)
+                .zip(&cells)
+                .map(|(ordinal, (paint, _))| ChoiceRowSegment {
+                    ordinal,
+                    inline_range: (
+                        (ordinal as u32 * EM) as f32,
+                        ((ordinal as u32 + 1) * EM) as f32,
+                    ),
+                    paint: *paint,
+                })
+                .collect(),
+            band_extent: EM as f32,
+            band_offset: 0.0,
+        });
+        let font = ResolvedFont::resolve(&model);
+        let contract = ScaleContract::new(1.0);
+        let px = fresh_pixels(&mut rig, image, &canvas, &window, &font, mode, &contract);
+        let (dx, dy) = canvas.residents[0].transform.offset();
+        for (at, (_, [frame, inside, text])) in (0u32..).zip(&cells) {
+            let (left, top) = match mode {
+                WritingMode::HorizontalTb => (dx as u32 + at * EM, dy as u32),
+                _ => (dx as u32, dy as u32 + at * EM),
+            };
+            let mut inked = 0;
+            for (x, y) in (0..EM).flat_map(|y| (0..EM).map(move |x| (x, y))) {
+                let i = (((top + y) * image.0 + left + x) * 4) as usize;
+                let got = &px[i..i + 4];
+                let edge = x.min(y).min(EM - 1 - x).min(EM - 1 - y);
+                match edge {
+                    0 => assert_eq!(got, frame, "{mode:?} 選択肢 {at} の枠 ({x}, {y})"),
+                    // 「・」の墨は真ん中だけに在る。
+                    1..4 => assert_eq!(got, inside, "{mode:?} 選択肢 {at} の内側 ({x}, {y})"),
+                    _ => inked += usize::from(got == text),
+                }
+            }
+            assert!(inked > 0, "{mode:?} 選択肢 {at} の字の色");
+        }
+    }
+}
+
+/// 文字の色と下線の区間は、列の後ろの色が上になり、色の無い選択肢は下の色を隠さず、空文字の字を飛ばす。
+#[test]
+fn marker_ranges_layer_later_choices_and_skip_empty_glyphs() {
+    const RED: (u8, u8, u8) = (255, 0, 0);
+    const BLUE: (u8, u8, u8) = (0, 0, 255);
+    // 位置は 1 字 10 ずつ。「𠮷」は UTF-16 で 2 単位。
+    let line = |texts: &[&str]| {
+        let mut at = 0.0;
+        let glyphs = texts.iter().map(|text| {
+            let mut g = glyph(text, StyleId::DEFAULT);
+            g.inline_pos = at;
+            g.advance = if text.is_empty() { 0.0 } else { 10.0 };
+            at += g.advance;
+            g
+        });
+        glyphs.collect::<Vec<_>>()
+    };
+    let plain = ["あ", "𠮷", "い", "う"];
+    type Choices<'a> = &'a [((f32, f32), Option<(u8, u8, u8)>)];
+    type Ranges<'a> = &'a [(u32, u32, (u8, u8, u8))];
+    let table: [(&str, &[&str], Choices, Ranges); 8] = [
+        ("選択肢なし", &plain, &[], &[]),
+        ("色なし", &plain, &[((0.0, 40.0), None)], &[]),
+        (
+            "中の選択肢が上",
+            &plain,
+            &[((0.0, 40.0), Some(RED)), ((10.0, 20.0), Some(BLUE))],
+            &[(0, 1, RED), (1, 2, BLUE), (3, 2, RED)],
+        ),
+        (
+            "中の色なしは隠さない",
+            &plain,
+            &[((0.0, 40.0), Some(RED)), ((10.0, 20.0), None)],
+            &[(0, 5, RED)],
+        ),
+        (
+            "隣り合う同じ色は 1 つ",
+            &plain,
+            &[((0.0, 10.0), Some(RED)), ((10.0, 30.0), Some(RED))],
+            &[(0, 4, RED)],
+        ),
+        (
+            "離れた同じ色は 2 つ",
+            &plain,
+            &[((0.0, 10.0), Some(RED)), ((30.0, 40.0), Some(RED))],
+            &[(0, 1, RED), (4, 1, RED)],
+        ),
+        (
+            "空文字の字を挟んでも途切れない",
+            &["", "あ", "", "い", ""],
+            &[((-1.0, 21.0), Some(RED))],
+            &[(0, 2, RED)],
+        ),
+        (
+            "空文字の字だけ",
+            &["あ", ""],
+            &[((9.0, 11.0), Some(RED))],
+            &[],
+        ),
+    ];
+    for (what, texts, choices, want) in table {
+        let ranges_of = |paint: fn(Option<(u8, u8, u8)>) -> ChoicePaint| {
+            let segments: Vec<_> = (0..)
+                .zip(choices)
+                .map(|(ordinal, &(inline_range, color))| ChoiceRowSegment {
+                    ordinal,
+                    inline_range,
+                    paint: paint(color),
+                })
+                .collect();
+            let got = marker_ranges(&line(texts), &segments);
+            [got.text, got.underlines].map(|list| {
+                list.iter()
+                    .map(|(range, color)| (range.startPosition, range.length, *color))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let text = ranges_of(|text| ChoicePaint {
+            text,
+            ..Default::default()
+        });
+        assert_eq!(text, [want.to_vec(), Vec::new()], "文字の色: {what}");
+        let underline = ranges_of(|underline| ChoicePaint {
+            underline,
+            ..Default::default()
+        });
+        assert_eq!(underline, [Vec::new(), want.to_vec()], "下線: {what}");
+    }
+}
+
+/// 作者の下線の区間から、印の下線と重なる所だけが除かれる。
+#[test]
+fn the_authored_ranges_lose_only_what_a_marker_covers() {
+    let range = |(start_position, length)| DWRITE_TEXT_RANGE {
+        startPosition: start_position,
+        length,
+    };
+    type Ranges<'a> = &'a [(u32, u32)];
+    let table: [(&str, Ranges, Ranges, Ranges); 8] = [
+        ("印なし", &[(0, 3), (5, 2)], &[], &[(0, 3), (5, 2)]),
+        ("作者の下線なし", &[], &[(0, 3)], &[]),
+        ("同じ区間", &[(2, 3)], &[(2, 3)], &[]),
+        ("中を抜く", &[(0, 6)], &[(2, 2)], &[(0, 2), (4, 2)]),
+        ("端にかかる", &[(2, 4)], &[(0, 3), (5, 4)], &[(3, 2)]),
+        (
+            "接するだけ・離れている",
+            &[(4, 2)],
+            &[(0, 1), (2, 2), (6, 1), (9, 1)],
+            &[(4, 2)],
+        ),
+        (
+            "2 つにまたがる",
+            &[(0, 3), (3, 3)],
+            &[(2, 2)],
+            &[(0, 2), (4, 2)],
+        ),
+        (
+            "続く 2 つの印",
+            &[(0, 6)],
+            &[(1, 2), (3, 2)],
+            &[(0, 1), (5, 1)],
+        ),
+    ];
+    for (what, ranges, cut, want) in table {
+        let ranges: Vec<_> = ranges.iter().copied().map(range).collect();
+        let cut: Vec<_> = cut.iter().map(|&c| (range(c), (0, 0, 0))).collect();
+        let want: Vec<_> = want.iter().copied().map(range).collect();
+        assert_eq!(without_marked(&ranges, &cut), want, "{what}");
+    }
+}
+
+/// 枠の 4 本は重ならずに縁の 1 画素を覆い、2 画素より短い辺でも矩形の外へ出ない。
+#[test]
+fn frame_rects_stay_inside_and_never_overlap() {
+    let area = |r: &RectF| {
+        assert!(r.left <= r.right && r.top <= r.bottom, "裏返らない: {r:?}");
+        (r.right - r.left) * (r.bottom - r.top)
+    };
+    for (w, h) in [
+        (10.0, 6.0),
+        (2.0, 5.0),
+        (1.5, 5.0),
+        (5.0, 1.5),
+        (0.5, 0.5),
+        (0.0, 3.0),
+    ] {
+        let outer = RectF {
+            left: 3.0,
+            top: 4.0,
+            right: 3.0 + w,
+            bottom: 4.0 + h,
+        };
+        let rects = frame_rects(outer);
+        for (i, a) in rects.iter().enumerate() {
+            assert!(
+                a.left >= outer.left
+                    && a.top >= outer.top
+                    && a.right <= outer.right
+                    && a.bottom <= outer.bottom,
+                "{w}x{h}: 外へ出ない {a:?}"
+            );
+            for b in &rects[i + 1..] {
+                let across = a.right.min(b.right) - a.left.max(b.left);
+                let along = a.bottom.min(b.bottom) - a.top.max(b.top);
+                assert!(
+                    across <= 0.0 || along <= 0.0,
+                    "{w}x{h}: 重ならない {a:?} {b:?}"
+                );
+            }
+        }
+        let inside = (w - 2.0f32).max(0.0) * (h - 2.0f32).max(0.0);
+        let total: f32 = rects.iter().map(area).sum();
+        assert_eq!(total, w * h - inside, "{w}x{h}: 縁の 1 画素を残らず覆う");
+    }
 }

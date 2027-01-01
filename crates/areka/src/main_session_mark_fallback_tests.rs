@@ -4,9 +4,9 @@
 //! 補助（`first_boot`・`next_boot`・`expected_halted_next` など）は親のものを使う。
 
 use super::*;
-use crate::session_tests::events_named;
 use areka_session::ghost_seats_test_support::{ghost_for_test, session_for_test};
 use areka_session::ghost_session::SeatedSession;
+use log_capture_kit::events_named;
 
 /// 初回の起動が LogSink へ倒れた: argv でなければ帰結を書いた
 /// `warn!(session_mark_pinned_by_fallback)` が 1 件残り、置き場の単位の旗と `run()` の後に組む

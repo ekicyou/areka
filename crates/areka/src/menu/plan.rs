@@ -38,15 +38,38 @@ pub(crate) enum PlanEntry {
 /// 表示直前の計画。並びと、識別子から動作への逆引きを持つ。
 pub(crate) struct MenuPlan {
     pub entries: Vec<PlanEntry>,
-    actions: HashMap<u32, (Frame, MenuAction)>,
+    /// 枠は、登記から作った項目だけが持つ。
+    actions: HashMap<u32, (Option<Frame>, MenuAction)>,
     /// 選べる「選ぶ行」の識別子から、サムネイルを探すフォルダの並びを引く表。
     pub thumbnail_dirs: HashMap<u32, Vec<PathBuf>>,
 }
 
 impl MenuPlan {
-    /// 選ばれた識別子から、その項目を登記した枠と動作を引く。
+    /// 登記に無い項目の列（文言と動作）から計画を作る。識別子は渡された順に 1 から振る。
+    /// 文言の `&` は、呼び手が [`escape_ampersand`] で逃がしておく。
+    pub(crate) fn from_items(items: Vec<(String, MenuAction)>) -> MenuPlan {
+        let mut entries = Vec::new();
+        let mut actions = HashMap::new();
+        for (id, (label, action)) in (1..).zip(items) {
+            entries.push(PlanEntry::Item {
+                id,
+                label,
+                enabled: true,
+                checked: false,
+                icon: None,
+            });
+            actions.insert(id, (None, action));
+        }
+        MenuPlan {
+            entries,
+            actions,
+            thumbnail_dirs: HashMap::new(),
+        }
+    }
+
+    /// 選ばれた識別子から、その項目を登記した枠（登記に無い項目は `None`）と動作を引く。
     /// `Submenu` の見出しや区切り線、知らない識別子には `None`。
-    pub(crate) fn action(&self, id: u32) -> Option<(Frame, MenuAction)> {
+    pub(crate) fn action(&self, id: u32) -> Option<(Option<Frame>, MenuAction)> {
         self.actions
             .get(&id)
             .map(|(frame, action)| (*frame, action.clone()))
@@ -67,7 +90,7 @@ impl MenuPlan {
         action: MenuAction,
     ) -> MenuPlan {
         let id = self.actions.keys().max().map_or(1, |max| max + 1);
-        self.actions.insert(id, (frame, action));
+        self.actions.insert(id, (Some(frame), action));
         self.entries.insert(0, PlanEntry::Separator);
         self.entries.insert(
             0,
@@ -146,7 +169,7 @@ fn convert(
     item: MenuItem,
     captions: &CaptionMap,
     next_id: &mut u32,
-    actions: &mut HashMap<u32, (Frame, MenuAction)>,
+    actions: &mut HashMap<u32, (Option<Frame>, MenuAction)>,
     thumbnail_dirs: &mut HashMap<u32, Vec<PathBuf>>,
 ) -> PlanEntry {
     let label = caption_for(&item, captions);
@@ -170,7 +193,7 @@ fn convert(
     };
     let id = *next_id;
     *next_id += 1;
-    actions.insert(id, (frame, action));
+    actions.insert(id, (Some(frame), action));
     if let Some(dirs) = dirs.filter(|_| item.enabled) {
         thumbnail_dirs.insert(id, dirs);
     }

@@ -610,7 +610,7 @@ pub enum ShioriFailure {
     /// SHIORI エラー（状態の番号を持たないもの）。
     #[error("shiori error response: {0}")]
     Shiori(String),
-    /// 状態の番号つきの SHIORI のエラー応答（400・500・`ErrorLevel` つき）。
+    /// 状態の番号つきの SHIORI のエラー応答（400・500 と、値を使わない `ErrorLevel` つきなど）。
     #[error("shiori error response: {detail}")]
     Status { status: u16, detail: String },
     /// kanade 内部規律違反（境界写像では生成されない・kanade 内部でのみ構成）。

@@ -23,11 +23,10 @@ use areka_placement::seat::GhostSeatId;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::ghost_for_test;
 use areka_sylphya::AskerId;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
-use crate::session_tests::events_named;
 
 fn runtime_of(world: &World) -> &areka_ghost::GhostRuntime {
     ghost_for_test(&world)
@@ -588,7 +587,8 @@ mod balloon_props {
 
     use super::scope_rect::boot_with_windows;
     use super::*;
-    use crate::sample_test_support::{acquire_emo2, switch_rig_of};
+    use crate::sample_test_support::switch_rig_of;
+    use sample_ghost_kit::emo2::acquire_emo2;
 
     const NAMES: [&str; 6] = [
         "currentghost.balloon.scope(0).validwidth",

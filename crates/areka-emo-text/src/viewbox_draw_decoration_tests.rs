@@ -3,7 +3,7 @@
 //! 主に固定する述語は次の 5 つ（後ろの節は下線の区間とはみ出し・既定の見た目の線と色を固定する）。
 //!
 //! 1. **区間の切り出し**——連続する同じ番号が 1 つの区間にまとまり、UTF-16 で 2 単位の文字が
-//!    2 と数えられる（`segment_text_range` と同じ数え方）。区間に切らず行全体を 1 つにする誤りは
+//!    2 と数えられる（`marker_ranges` と同じ数え方）。区間に切らず行全体を 1 つにする誤りは
 //!    区間数と範囲の両方で赤になる。
 //! 2. **既定だけの行**——範囲指定・色の解除・ブラシ生成の**実回数が 0**（保持庫の要素数ではなく
 //!    実際に発行した回数を数える）。描画統計と行レイアウトの生成回数は装飾導入前と同じ字義の値。
@@ -26,9 +26,10 @@ use super::test_support::{
 };
 use super::{DrawStats, ViewboxExecutor};
 use crate::canvas::{
-    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, HighlightPaint, Resident,
-    ResidentContent,
+    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, Resident, ResidentContent,
 };
+use crate::choice::test_support::filled;
+use crate::color::ChoicePaint;
 use crate::draw::ResolvedFont;
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -434,20 +435,15 @@ fn decorated_lines_actually_issue_range_calls() {
 }
 
 /// 選択肢の行の hover セグメントを作る（1 行「あい」の先頭グリフだけがセグメント 0）。
-fn choice_canvas(
-    base: &ContentCanvas,
-    highlight: Option<HighlightPaint>,
-    hovered: Option<usize>,
-) -> ContentCanvas {
+fn choice_canvas(base: &ContentCanvas, paint: ChoicePaint) -> ContentCanvas {
     choice_canvas_from(base, |run| ChoiceLineContent {
         run: run.clone(),
         segments: vec![ChoiceRowSegment {
             ordinal: 0,
             inline_range: (0.0, 10.0),
+            paint,
         }]
         .into(),
-        hovered,
-        highlight,
         band_extent: 12.0,
         band_offset: 0.0,
     })
@@ -482,14 +478,7 @@ fn hover_color_wins_over_decoration_color() {
             }
         }
     }
-    let canvas = choice_canvas(
-        &decorated,
-        Some(HighlightPaint {
-            fill: (105, 25, 25),
-            text: (255, 255, 255),
-        }),
-        Some(0),
-    );
+    let canvas = choice_canvas(&decorated, filled((105, 25, 25), (255, 255, 255)));
 
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
@@ -562,7 +551,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
 
     // ② 選択肢の行——呼び手が既に解除済みなので装飾の側は解除を発行しない。
     RESET_CALLS.with(|c| c.set(0));
-    let choice = choice_canvas(&decorated, None, None);
+    let choice = choice_canvas(&decorated, ChoicePaint::default());
     let mut surface2 = rig.attach(image, 1.0);
     let mut exec2 = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec2
@@ -888,8 +877,9 @@ fn an_underlined_line_overhang_covers_its_stroke() {
     );
 
     assert_eq!(
-        with.bottom, stroke_below,
-        "下線のある行の下のはみ出しは線の下端まで（実測 {} のままは取りこぼし）",
+        with.bottom,
+        stroke_below + 1.0,
+        "下線のある行の下のはみ出しは線の下端の 1 装置画素先まで（実測 {} のままは取りこぼし）",
         without.bottom
     );
     assert_eq!(

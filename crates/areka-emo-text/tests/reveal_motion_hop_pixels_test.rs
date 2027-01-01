@@ -242,11 +242,20 @@ fn the_hover_band_and_the_settled_glyphs_on_it_stay_home_while_glyphs_hop() {
         let d = raised(axes.scale);
 
         let (stage, at) = lone(|s| s.choice("は"), None);
-        let cues = |moving| stage.cues(|_, is_moving| if is_moving { moving } else { NONE });
+        // 矩形は字と一緒に薄れるので、帯だけの面は字を隠しては作れない。インクの無い同じ幅の字で作る。
+        let (blank, _) = lone(|s| s.choice("　"), None);
+        let cues = |stage: &Stage, moving| {
+            stage.cues(|_, is_moving| if is_moving { moving } else { NONE })
+        };
         let mut rig = bench(
             &axes,
             FONT,
-            &[cues(NONE), cues(HIDDEN), cues(HOP), cues(NONE)],
+            &[
+                cues(&stage, NONE),
+                cues(&blank, NONE),
+                cues(&stage, HOP),
+                cues(&stage, NONE),
+            ],
         );
         hover_first(&mut rig, 3);
         rig.advance(at + HALF_MS);

@@ -184,3 +184,7 @@
 - **同時に実装しない相手**: `dressup-change-events`・`dressup-state-save`・`start-menu-entry`・`tasktray-minimize`・`ghost-material-metadata`（`menu/`）。枠の数は、後から着地する側が数え直す。
 - **人を待つ所**: メニューの図形（ハンガー）を開発者が選ぶ。S1 の測りが外れたら、開発者の返事を待つ。
 - **規模**: 26 タスク。**優先度の区分**: A。
+
+## 申し送り（`link-context-copy` より・2027-01-01）
+
+- `crates/areka/src/menu/plan.rs` の `MenuPlan::action` が返す枠は `Option<Frame>` になった。登記から作った項目は `Some`、リンクのコピーの項目だけが `None`。枠を足す設計は変わらない。

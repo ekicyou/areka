@@ -2,7 +2,7 @@
 //!
 //! # なぜ 1 本のテストなのか
 //!
-//! 15 変種それぞれの固定入力をこの 1 本が自分で組み、得た短い語の集合を
+//! 16 変種それぞれの固定入力をこの 1 本が自分で組み、得た短い語の集合を
 //! [`RefuseReason::ALL_KINDS`] と**完全一致**で突き合わせる。別ファイルの兄弟テストの
 //! 結果を集める形にすると、テスト間で状態を共有できないぶん「どれか 1 つが走らなかった」
 //! が集合の欠けとして現れず、母数の減った突合が緑のまま通ってしまう。集合が空なら当然赤になる——完全一致なので恒真にならない。
@@ -45,7 +45,7 @@ fn with_manifest() -> NarBuilder {
         .done()
 }
 
-/// 15 変種それぞれに 1 つずつ対応する固定入力。宣言順は [`RefuseReason::ALL_KINDS`] と同じ。
+/// 16 変種それぞれに 1 つずつ対応する固定入力。宣言順は [`RefuseReason::ALL_KINDS`] と同じ。
 pub(super) fn cases() -> Vec<Case> {
     vec![
         Case {
@@ -199,6 +199,19 @@ pub(super) fn cases() -> Vec<Case> {
                 .done(),
             refused_by_install: true,
         },
+        Case {
+            kind: "EmptyPackage",
+            note: "束ねた書庫に install.txt を持つフォルダが無い（OpenedNar で開く）",
+            nar: NarBuilder::new()
+                .file(
+                    "install.txt",
+                    &install_txt(&["type,package", "name,テスト"]),
+                )
+                .done()
+                .file("docs/readme.txt", b"x")
+                .done(),
+            refused_by_install: false,
+        },
     ]
 }
 
@@ -218,7 +231,7 @@ fn at(records: &[CapturedEvent], level: tracing::Level) -> Vec<&CapturedEvent> {
 
 // ---- 全数対応 ----
 
-/// 15 変種それぞれに固定入力が 1 つ対応し、得た短い語の集合が全数の一覧と完全に一致する。
+/// 16 変種それぞれに固定入力が 1 つ対応し、得た短い語の集合が全数の一覧と完全に一致する。
 ///
 /// 同時に、失敗 1 回につき error の記録がちょうど 1 件出ることと、
 /// その記録が確定済みの件数と巻き戻せたかを欄として持つことも見る。
@@ -234,6 +247,7 @@ fn every_refusal_kind_has_a_fixture_and_is_recorded_once() {
         case.nar.write_to(&path).expect("固定入力を置ける");
 
         let (result, records) = capture(|| match case.refused_by_install {
+            false if case.kind == "EmptyPackage" => OpenedNar::open(&path).map(|_| ()),
             false => NarArchive::open(&path).map(|_| ()),
             true => NarArchive::open(&path)
                 .expect("install で拒否される入力は open を通る")
@@ -300,8 +314,8 @@ fn every_refusal_kind_has_a_fixture_and_is_recorded_once() {
     );
     assert_eq!(
         observed.len(),
-        15,
-        "語彙は 15 変種で閉じる（要件 9.2・取り出し元の無い同梱は断らない）"
+        16,
+        "語彙は 16 変種で閉じる（取り出し元の無い同梱は断らない）"
     );
 }
 

@@ -14,13 +14,13 @@ use dola::cue::CueSink as _;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
-use super::super::destination::classify;
 use super::super::opener_test_support::{
     FakeOs, build_ghost_root, dest_of, ghost_root, open_context,
 };
 use super::{OpenContext, OpenJob, Opener, serve};
 use crate::readme::readme_cue::ReadmeCueSink;
 use crate::readme::{ReadmeRequest, bind_pending_readme, drain_readme_requests, wire_readme};
+use areka_runtime::link_destination::classify;
 
 /// 見本の行き先（`notepad.exe`・`a.txt`・フォルダ `x`）を持つ最小のゴースト。
 struct Fixture {

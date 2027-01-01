@@ -10,12 +10,11 @@ use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_sylphya::WriteOutcome;
 use areka_sylphya::persist::PersistScope;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::settings::model::{MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS};
 use crate::settings::tests::{fake_world, refreshed, seat};
 use crate::settings::{Answer, change_sender, drain_written, on_closed, on_notice, on_opened};

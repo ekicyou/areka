@@ -6,11 +6,11 @@ use areka_placement::seat::{GhostSeatId, forget_seat};
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
 
-use super::destination::Target;
 use super::opener::{OpenJob, Opener};
 use super::*;
 use crate::ghost_seats_pair_readme_test_support::put_fake_readme_for_test;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use areka_runtime::link_destination::Target;
 
 struct Seat {
     id: GhostSeatId,

@@ -375,3 +375,15 @@ fn with_smoke_suppresses_when_either_is_set() {
     assert!(with_smoke(false, Some(0)));
     assert!(with_smoke(true, Some(1000)));
 }
+
+/// 画面は NUL より後ろを出さないので、題名と本文の NUL は空白に替える。本文の改行は残す。
+#[test]
+fn a_nul_does_not_cut_the_shown_text() {
+    assert_eq!(
+        shown_text("利用条件 - a\0b\r\nc", "1 行目\0の続き\n2 行目"),
+        (
+            "利用条件 - a b  c".to_owned(),
+            "1 行目 の続き\n2 行目".to_owned()
+        )
+    );
+}

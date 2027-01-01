@@ -10,13 +10,12 @@ use std::time::Duration;
 use crate::bindings::E_FAIL;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, levels_of};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
 use crate::roots::roots_test_support::{root_with_ghost, roots_of, world};
-use crate::session_tests::{events_named, levels_of};
 use areka_interface::boot_context::BootContext;
 
 /// 選ぶ口の代わりが止まっている間の待ちの上限（固まったときに赤で止めるためだけの値）。

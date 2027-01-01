@@ -28,7 +28,7 @@
 //!
 //! フォント系の項目は行 TextLayout の生成時に 1 度だけ焼く（[`crate::draw::LineLayoutStore`]
 //! が装飾番号列込みで再利用を判定する）。一方**色**は `SetDrawingEffect` でブラシを差すので、
-//! 前フレームの重ね表示（hover）の色がキャッシュ層の TextLayout に残り得る。ゆえに色だけは
+//! 前フレームの重ね表示（選択肢の印）の色がキャッシュ層の TextLayout に残り得る。ゆえに色だけは
 //! 毎フレーム「全範囲の解除 → 装飾の色 → 重ね表示の色」の順で焼き直す
 //! （[`apply_color_ranges`] が前 2 つ・呼び手が最後の 1 つ）。選択肢の行は呼び手が既に全範囲を
 //! 解除しているので、解除を二重に行わないよう `reset = false` で呼ぶ。
@@ -45,7 +45,8 @@ use wintf::ecs::color::{ComposeMode, brush_color};
 use super::{color_f, device_err};
 use crate::TextLayerError;
 use crate::bindings::{DWRITE_TEXT_RANGE, ID2D1SolidColorBrush, IDWriteTextLayout};
-use crate::canvas::GlyphRunContent;
+use crate::canvas::{ChoiceRowSegment, GlyphRunContent};
+use crate::color::{ChoicePaint, Rgb};
 use crate::draw::FontCatalog;
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -62,7 +63,7 @@ pub(crate) struct StyleRun {
 
 /// 行のグリフ列を「連続する同じ装飾番号」の区間へ切る。
 ///
-/// 文字範囲の数え方は選択肢の範囲算出（`viewbox_draw_render.rs` の `segment_text_range`）と同じ——行 TextLayout の
+/// 文字範囲の数え方は印の区間（[`marker_ranges`]）と同じ——行 TextLayout の
 /// text は各グリフの文字列（クラスタ）の連結なので、UTF-16 長の累積がそのまま文字位置になる
 /// （`𠮷` のようなサロゲートペアは 2 単位・ZWJ 列は部品の単位の合計）。グリフの無い行は区間 0 個。
 /// 表示しない空白（空文字の字）は区間を作らない（DirectWrite に長さ 0 の範囲を渡さない）。
@@ -93,6 +94,103 @@ fn style_runs_into(runs: &mut Vec<StyleRun>, glyphs: &[PositionedGlyph]) {
             }),
         }
         acc += units;
+    }
+}
+
+/// 行の中で、選択肢の印が決める文字の色と下線の区間（どちらも重なりは無い・位置の順）。
+#[derive(Default)]
+pub(crate) struct MarkerRanges {
+    pub text: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
+    pub underlines: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
+}
+
+/// `ranges` から `cut` と重なる所を除く。
+pub(crate) fn without_marked(
+    ranges: &[DWRITE_TEXT_RANGE],
+    cut: &[(DWRITE_TEXT_RANGE, Rgb)],
+) -> Vec<DWRITE_TEXT_RANGE> {
+    let mut left = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        let end = range.startPosition + range.length;
+        let mut at = range.startPosition;
+        let mut keep = |from: u32, to: u32| {
+            if from < to {
+                left.push(DWRITE_TEXT_RANGE {
+                    startPosition: from,
+                    length: to - from,
+                });
+            }
+        };
+        for (cut, _) in cut {
+            keep(at, cut.startPosition.min(end));
+            at = at.max(cut.startPosition + cut.length);
+        }
+        keep(at, end);
+    }
+    left
+}
+
+/// 字ごとに、印の決める文字の色と下線の色を求めて区間にまとめる。
+///
+/// 字の中央が入る選択肢のうち、色の決まった列の後ろのものを採る（色の無い選択肢は下の値を隠さない）。
+/// 表示しない空白（空文字の字）は飛ばす。
+pub(crate) fn marker_ranges(
+    glyphs: &[PositionedGlyph],
+    segments: &[ChoiceRowSegment],
+) -> MarkerRanges {
+    let mut ranges = MarkerRanges::default();
+    let mut at: u32 = 0;
+    for g in glyphs {
+        let units = g.text.encode_utf16().count() as u32;
+        if units == 0 {
+            continue;
+        }
+        let center = g.inline_pos + g.advance * 0.5;
+        let top = |pick: fn(&ChoicePaint) -> Option<Rgb>| {
+            segments
+                .iter()
+                .rev()
+                .filter(|seg| holds(seg, center))
+                .find_map(|seg| pick(&seg.paint))
+        };
+        extend(&mut ranges.text, at, units, top(|paint| paint.text));
+        let underline = top(|paint| paint.underline);
+        extend(&mut ranges.underlines, at, units, underline);
+        at += units;
+    }
+    ranges
+}
+
+/// 行の中の位置 `center` が選択肢の中か。
+fn holds(seg: &ChoiceRowSegment, center: f32) -> bool {
+    center > seg.inline_range.0 && center < seg.inline_range.1
+}
+
+/// 選択肢 `seg` の字の番号（字の決め方は [`marker_ranges`] と同じ）。
+pub(super) fn segment_glyphs(glyphs: &[PositionedGlyph], seg: &ChoiceRowSegment) -> Vec<u32> {
+    (0..)
+        .zip(glyphs)
+        .filter(|(_, g)| !g.text.is_empty() && holds(seg, g.inline_pos + g.advance * 0.5))
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// 位置 `at` の字を区間の列の終わりへ足す（続きで同じ色なら伸ばす・色が無ければ何もしない）。
+fn extend(list: &mut Vec<(DWRITE_TEXT_RANGE, Rgb)>, at: u32, units: u32, color: Option<Rgb>) {
+    let Some(color) = color else {
+        return;
+    };
+    match list.last_mut() {
+        Some((last, c)) if *c == color && last.startPosition + last.length == at => {
+            last.length += units;
+        }
+        _ => list.push((
+            DWRITE_TEXT_RANGE {
+                startPosition: at,
+                length: units,
+            },
+            color,
+        )),
     }
 }
 
@@ -270,7 +368,7 @@ pub(crate) fn apply_font_ranges(
 /// 既定と異なる色の区間が 1 つも無ければ何も発行しない。1 つでもあれば
 /// 「（`reset` が真なら）全範囲の解除 → 区間ごとのブラシ」の順で焼く。
 /// 選択肢の行は呼び手が既に全範囲を解除しているので `reset = false` で呼ぶ（二重化を避ける）。
-/// 重ね表示（hover）の色は呼び手がこの後に焼くので、同じ範囲では後勝ちで hover が勝つ。
+/// 重ね表示（選択肢の印）の色は呼び手がこの後に焼くので、同じ範囲では後勝ちで印の色が勝つ。
 pub(crate) fn apply_color_ranges(
     layout: &IDWriteTextLayout,
     runs: &[StyleRun],

@@ -199,3 +199,18 @@ mod persist_wiring_seam_tests;
 #[cfg(test)]
 #[path = "boot_seam_monitor_snapshot_tests.rs"]
 mod monitor_snapshot_seam_tests;
+
+// 起動の準備の関数が返した配置で、並べ直しから記憶までを通す。共有の部品と、それを使うテストファイル
+// （1,000 行の上限に合わせて分けてある）。
+#[cfg(test)]
+#[path = "boot_seam_persist_chain_nowrite_tests.rs"]
+mod persist_chain_nowrite_tests;
+#[cfg(test)]
+#[path = "boot_seam_persist_chain_restart_tests.rs"]
+mod persist_chain_restart_tests;
+#[cfg(test)]
+#[path = "boot_seam_persist_chain_test_support.rs"]
+mod persist_chain_test_support;
+#[cfg(test)]
+#[path = "boot_seam_persist_chain_tests.rs"]
+mod persist_chain_tests;

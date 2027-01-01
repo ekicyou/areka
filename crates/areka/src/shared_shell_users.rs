@@ -62,3 +62,7 @@ pub(crate) fn log_shared_shell_users(
 #[cfg(test)]
 #[path = "shared_shell_users_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shared_shell_users_memory_tests.rs"]
+pub(crate) mod memory_tests;

@@ -185,3 +185,7 @@ pub(in crate::mcp) mod tests;
 #[cfg(test)]
 #[path = "check_script_parallel_tests.rs"]
 mod parallel_tests;
+
+#[cfg(test)]
+#[path = "check_script_judge_replay_tests.rs"]
+mod replay_tests;

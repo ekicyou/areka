@@ -217,7 +217,7 @@ fn build_boot_assets_derives_balloon_loop_tables_per_scope() {
 /// 起動シームの転送が **全 scope** を
 /// アクタ鍵語彙へ写して seriko へ渡す（単一エントリ暫定でない）。
 ///
-/// `prepare_runtime`（lib.rs）と spine ハーネス（本体の `crates/areka/src/runtime_tests/spine.rs`）が共有する転送
+/// `prepare_runtime`（lib.rs）と spine ハーネス（`crates/areka-session/src/spine_harness_test_support.rs`）が共有する転送
 /// [`actor_keyed_balloon_tables`] を実 fixture 由来の写像へ適用し、`SerikoLoopConfig.balloon_tables`
 /// のキー集合が `ActorKey::from(scope.to_string())` で `{"0","1"}` になることを固定する。
 /// 先頭 scope だけを載せる旧形（`{"0"}`）はこの檻で落ちる。
@@ -227,7 +227,7 @@ fn boot_seam_transfers_every_balloon_scope_as_actor_key() {
         .expect("emo2 fixture の BootAssets 組立は成功する");
     let asset_scopes: Vec<u32> = boot.balloons.iter().map(|b| b.scope).collect();
 
-    // 起動シーム（lib.rs／本体の `crates/areka/src/runtime_tests/spine.rs`）が行う転送そのもの。
+    // 起動シーム（lib.rs／`crates/areka-session/src/spine_harness_test_support.rs`）が行う転送そのもの。
     let transferred = actor_keyed_balloon_tables(boot.loop_tables.balloon);
 
     let keys: Vec<ActorKey> = transferred.keys().cloned().collect();

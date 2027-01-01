@@ -3,7 +3,7 @@
 //! 台本の演出は演者ごとに振り分けられずに全員へ配られるので、本受け口にも文字も演技も
 //! 他人宛のコマンドも届く。ここで行うのは次の 2 つに限る。
 //!
-//! 1. **自己選別**——行き先の規則（[`crate::readme::destination::classify`]）が開く系とみなすもの
+//! 1. **自己選別**——行き先の規則（[`areka_runtime::link_destination::classify`]）が開く系とみなすもの
 //!    （`\![open,file|browser|explorer|editor|mailer,…]` と運搬名 `\j` の `\j[ID]`）だけを
 //!    受理し、それ以外（他の名前・`\![open,help]` など他の選別子・裸の `\![open]`・
 //!    キャリアでない cue）は担当外として読み飛ばす。説明書と設定の窓の綴り（[`classify_window_open`]）は
@@ -38,7 +38,7 @@ use areka_runtime::script_impact::{ImpactCaller, stamp};
 use areka_talk::{ScriptOrigin, TalkId, TalkMeta, TalkRunner};
 
 use crate::readme::ReadmeRequest;
-use crate::readme::destination::classify;
+use areka_runtime::link_destination::classify;
 
 /// コマンド名（作り付けの窓や外部を開く汎用の名前）。
 const NAME_OPEN: &str = "open";

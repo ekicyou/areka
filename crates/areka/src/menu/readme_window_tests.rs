@@ -10,12 +10,11 @@ use areka_reactor::{StartFailure, TabBody, TextTab, UnavailableReason};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_session::GhostSession;
 use areka_talk::GhostPlace;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use tracing::Level;
 
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
-use crate::session_tests::events_named;
 
 fn request(tag: &str, release: bool) -> Request {
     Request {
