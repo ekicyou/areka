@@ -6,25 +6,34 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use areka_placement::follow::{BalloonFollow, begin_char_drag};
+use areka_placement::follow::{BalloonFollow, MonitorSnapshot, begin_char_drag};
 use areka_placement::resolver::PointPx;
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
+use areka_placement::spawn::{
+    BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
+};
 use areka_placement::test_support::fake_handle;
 use bevy_ecs::change_detection::DetectChangesMut;
+use bevy_ecs::hierarchy::Children;
+use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedule;
+use bevy_ecs::system::SystemState;
 use wintf::SetWindowPosFlags;
 use wintf::ecs::apply_window_pos_changes;
 use wintf::ecs::drag::{DragConfig, DragEndEvent, DragEvent, DraggingState, OnDrag, OnDragEnd};
 use wintf::ecs::pointer::Phase;
+use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::window::{
     SetWindowPosCommand, WindowInsets, apply_window_insets, drain_window_pos_commands,
     insets_double, standing_rect,
 };
-use wintf::ecs::{InsetsPx, Point, RectI, SizeI, WindowHandle, WindowPos};
+use wintf::ecs::world::EcsWorld;
+use wintf::ecs::{
+    InsetsPx, Point, RectI, SizeI, SurfaceImage, SurfaceReadback, WindowHandle, WindowPos,
+};
 
 use crate::bindings::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
-use crate::frame::test_support::single_threaded_schedule;
+use crate::frame::test_support::{resnap_world, single_threaded_schedule, spawn_resnap_windows};
 
 /// 比べる余白（無し・4 辺同じ・4 辺違い）。
 const MARGINS: [InsetsPx; 3] = [
@@ -343,6 +352,42 @@ impl Drop for Desk {
         insets_double::clear_tables();
         let _residue = drain_window_pos_commands();
     }
+}
+
+/// 本番の段と系を持ち、[`resnap_world`] と同じ窓と作業領域を持つ World（この PC のモニタは見ない）。
+pub(crate) fn screen_world() -> (World, GhostWindows) {
+    let mut world = std::mem::take(EcsWorld::new().world_mut());
+    let mut monitors = world.query_filtered::<Entity, With<Monitor>>();
+    for monitor in monitors.iter(&world).collect::<Vec<_>>() {
+        world.despawn(monitor);
+    }
+    let windows = spawn_resnap_windows(&mut world);
+    let monitors = resnap_world().0.remove_resource::<MonitorSnapshot>();
+    world.insert_resource(monitors.expect("作業領域"));
+    (world, windows)
+}
+
+/// 窓の下の、シェルの描画面の持ち主。
+pub(crate) fn surface_owner(world: &World, window: Entity) -> Entity {
+    let children = world.get::<Children>(window).into_iter();
+    children
+        .flat_map(|c| c.iter())
+        .find(|&e| {
+            world
+                .get::<Name>(e)
+                .is_some_and(|n| n.as_str() == "emo-surface")
+        })
+        .expect("描画面の持ち主")
+}
+
+/// 描画面に描いてある画素（幅と、乗算済み BGRA）。
+pub(crate) fn surface_pixels(world: &mut World, owner: Entity) -> (usize, Vec<u8>) {
+    let mut state = SystemState::<SurfaceReadback>::new(world);
+    let readback = state.get(world).expect("SurfaceReadback");
+    let SurfaceImage::Pixels { width, bytes, .. } = readback.read_all(owner) else {
+        panic!("描画面が読めない");
+    };
+    (width as usize, bytes)
 }
 
 /// `WindowPos` の矩形。

@@ -17,6 +17,10 @@ use crate::spine::GpuPermit;
 #[path = "keyframe_motion_wake_tests.rs"]
 mod wake;
 
+#[cfg(target_pointer_width = "64")]
+#[path = "keyframe_motion_frames_tests.rs"]
+mod frames;
+
 /// スコープ 0 のシェル。
 const BODY: TargetId = TargetId(0);
 
@@ -49,8 +53,12 @@ impl Stage {
         ))
     }
 
-    fn over((emo_world, atlas): (EmoWorld, AtlasTable)) -> Self {
-        let mut rig = Rig::new(&[]);
+    fn over(shell: (EmoWorld, AtlasTable)) -> Self {
+        Self::on(resnap_world(), shell)
+    }
+
+    fn on(desk: (World, GhostWindows), (emo_world, atlas): (EmoWorld, AtlasTable)) -> Self {
+        let mut rig = Rig::on(desk, &[]);
         let gpu = gpu_on(&mut rig.world);
         let window = rig.windows.char_window(0).expect("窓");
         let presenter = &mut rig.wiring.presenter;
@@ -63,13 +71,18 @@ impl Stage {
         presenter.apply(&mut self.rig.world, command);
     }
 
-    /// 面の指令を 1 つのフレームで届け、`ms` の時刻で動きの相まで回す。
-    fn show(&mut self, surfaces: &[u32], ms: i64) {
+    /// 指令を、次の取り出しで届く列に並べる。
+    fn send(&mut self, commands: impl IntoIterator<Item = PresentCommand>) {
         let (tx, rx) = areka_actor::retained_channel();
-        for &surface in surfaces {
-            assert!(tx.send(show(surface)).is_ok());
+        for command in commands {
+            assert!(tx.send(command).is_ok());
         }
         self.rig.wiring.rx = rx;
+    }
+
+    /// 面の指令を 1 つのフレームで届け、`ms` の時刻で動きの相まで回す。
+    fn show(&mut self, surfaces: &[u32], ms: i64) {
+        self.send(surfaces.iter().copied().map(show));
         run_drain_phase(&mut self.rig.wiring, SEAT, &mut self.rig.world);
         self.at(ms);
     }

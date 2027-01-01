@@ -16,8 +16,6 @@ use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::spawn::GhostWindows;
 use areka_sakura::EasingChoice;
-use bevy_ecs::hierarchy::Children;
-use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleLabel;
 use bevy_ecs::system::SystemState;
@@ -26,9 +24,8 @@ use log_capture_kit::capture;
 use tracing::Level;
 use wintf::ecs::window::WindowInsets;
 use wintf::ecs::window::insets_double::written_offset;
-use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::world::{
-    Composition, Draw, EcsWorld, FrameCount, PostLayout, PreRenderSurface, RenderSurface,
+    Composition, Draw, FrameCount, PostLayout, PreRenderSurface, RenderSurface,
 };
 use wintf::ecs::{
     DPI, GlobalArrangement, InsetsPx, RectI, SurfaceGraphics, SurfaceImage, SurfaceInsets,
@@ -36,14 +33,13 @@ use wintf::ecs::{
 };
 
 use crate::assets::build_boot_assets;
-use crate::frame::test_support::{
-    gpu_on, placement_basis, resnap_world, spawn_resnap_windows, zero_clock,
-};
+use crate::frame::test_support::{gpu_on, placement_basis, resnap_world, zero_clock};
 use crate::frame::{RuntimeWiring, frame_system};
 use crate::look_cue_args::{LookValue, ScalingDirective};
 use crate::move_cue::{CueStamp, MotionSpec, PositionCue, parse_move_directive};
 use crate::overflow_parity_test_support::{
-    Desk, Step, margin_of, same_with_every_margin, standing_of, step,
+    Desk, Step, margin_of, same_with_every_margin, screen_world, standing_of, step, surface_owner,
+    surface_pixels,
 };
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use crate::spine::GpuPermit;
@@ -119,15 +115,7 @@ impl Stage {
     }
 
     fn built(base: InsetsPx, never_passes: bool) -> Self {
-        let mut world = std::mem::take(EcsWorld::new().world_mut());
-        // この PC のモニタ表を外し、下の作業領域だけで置く。
-        let mut monitors = world.query_filtered::<Entity, With<Monitor>>();
-        for monitor in monitors.iter(&world).collect::<Vec<_>>() {
-            world.despawn(monitor);
-        }
-        let windows = spawn_resnap_windows(&mut world);
-        let monitors = resnap_world().0.remove_resource::<MonitorSnapshot>();
-        world.insert_resource(monitors.expect("作業領域"));
+        let (mut world, windows) = screen_world();
         let gpu = gpu_on(&mut world);
         world.put_first_seat_state(placement_basis(BTreeMap::new(), 2));
         let assets = build_boot_assets(&emo2_root(), &emo2_balloon_root(), &[0, 1], 96, 96)
@@ -190,16 +178,7 @@ impl Stage {
 
     /// 窓の下の、シェルの描画面の持ち主。
     fn owner(&self, scope: usize) -> Entity {
-        let children = self.world.get::<Children>(self.character(scope));
-        children
-            .into_iter()
-            .flat_map(|c| c.iter())
-            .find(|&e| {
-                self.world
-                    .get::<Name>(e)
-                    .is_some_and(|n| n.as_str() == "emo-surface")
-            })
-            .expect("描画面の持ち主")
+        surface_owner(&self.world, self.character(scope))
     }
 
     /// 席の表示の層へ触る（毎フレームの系と同じく、結線を取り出して戻す）。
@@ -465,15 +444,8 @@ impl Stage {
     /// 利用者に見える本体の絵の左上（立つ矩形の左上から）。窓・根・持ち主・描画面の画素を足して求める。
     fn ink_from_standing(&mut self) -> (i32, i32) {
         let (window, owner) = (self.character(0), self.owner(0));
-        let mut state = SystemState::<SurfaceReadback>::new(&mut self.world);
-        let image = state
-            .get(&self.world)
-            .expect("SurfaceReadback")
-            .read_all(owner);
-        let SurfaceImage::Pixels { width, bytes, .. } = image else {
-            panic!("描画面が読めない");
-        };
-        let row = width as usize * 4;
+        let (width, bytes) = surface_pixels(&mut self.world, owner);
+        let row = width * 4;
         // 200% の補間が縁の外へ薄くにじむ画素は数えない。
         let inked = |p: &[u8; 4]| p[3] >= 128;
         let top = bytes

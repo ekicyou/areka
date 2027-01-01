@@ -41,7 +41,15 @@ fn shell(options: &str) -> (EmoWorld, AtlasTable) {
     )
 }
 
-/// 絵が `body.png`（4×6 の不透明）だけの、`text` のとおりのシェル。`copied` が指すブレスは、同じ文面の相手から借りる。
+/// 1×1 の不透明な絵の名前と色（BGRA）。
+const DOTS: [(&str, [u8; 4]); 4] = [
+    ("red", [0, 0, 255, 255]),
+    ("green", [0, 255, 0, 255]),
+    ("blue", [255, 0, 0, 255]),
+    ("white", [255; 4]),
+];
+
+/// `text` のとおりのシェル。絵は `body.png`（4×6 の不透明）・`ground.png`（16×2 の透明）・[`DOTS`]。`copied` が指すブレスは、同じ文面の相手から借りる。
 fn shell_with(text: &str, copied: CopiedBraces) -> (EmoWorld, AtlasTable) {
     let text = parse_all(text);
     let source = KeyframeSource {
@@ -60,6 +68,11 @@ fn shell_with(text: &str, copied: CopiedBraces) -> (EmoWorld, AtlasTable) {
     let base = Path::new("shell/master");
     let mut decoder = MemoryDecoder::new();
     decoder.insert(base.join("body.png"), 4, 6, 16, vec![255; 96], true);
+    decoder.insert(base.join("ground.png"), 16, 2, 64, vec![0; 128], true);
+    for (name, bgra) in DOTS {
+        let dot = base.join(format!("{name}.png"));
+        decoder.insert(dot, 1, 1, 4, bgra.to_vec(), true);
+    }
     let set = SurfaceSet {
         appends: 0..0,
         surfaces: &text.shell.surfaces,
@@ -88,7 +101,10 @@ struct Rig {
 impl Rig {
     /// `options` のシェルを、スコープ 0 から順に装着する（フレームの時刻は 0）。
     fn new(options: &[&str]) -> Self {
-        let (mut world, windows) = resnap_world();
+        Self::on(resnap_world(), options)
+    }
+
+    fn on((mut world, windows): (World, GhostWindows), options: &[&str]) -> Self {
         world.insert_resource(FrameTime(at_ms(0)));
         let mut wiring = wiring().1;
         for (scope, options) in options.iter().enumerate() {
