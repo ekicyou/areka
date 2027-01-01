@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 17 種（[`Frame::ALL`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 18 種（[`Frame::ALL`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -118,6 +118,8 @@ pub(crate) enum Frame {
     RootRemove,
     /// 通知を受け取る
     OsNotification,
+    /// スタートメニューに登録
+    StartMenu,
     /// 設定…
     Settings,
     /// 情報
@@ -130,7 +132,7 @@ pub(crate) enum Frame {
 
 impl Frame {
     /// 全部の枠（判別値の順）。画面の並びの意味は持たない。
-    pub(crate) const ALL: [Frame; 17] = [
+    pub(crate) const ALL: [Frame; 18] = [
         Frame::Ghost,
         Frame::CallGhost,
         Frame::GhostSwap,
@@ -144,6 +146,7 @@ impl Frame {
         Frame::RootFront,
         Frame::RootRemove,
         Frame::OsNotification,
+        Frame::StartMenu,
         Frame::Settings,
         Frame::Info,
         Frame::Close,
