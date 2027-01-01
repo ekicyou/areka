@@ -17,11 +17,11 @@ use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{
     MenuContext, balloon_frame, close_all_frame, ghost_frame, ghost_swap_frame, install_frame,
     os_notification_frame, reset_balloon_pos_frame, reset_pos_frame, roots_frame, shell_frame,
-    staged_menu, update_frame, wire_menu,
+    staged_menu, start_menu_frame, update_frame, wire_menu,
 };
 
 /// 固定の項目と見出しの既定名。
-const FIXED: [&str; 21] = [
+const FIXED: [&str; 22] = [
     "ゴースト",
     "他のゴーストを呼ぶ",
     "交代モード",
@@ -37,6 +37,7 @@ const FIXED: [&str; 21] = [
     "置き場を先頭へ",
     "置き場を外す",
     "通知を受け取る",
+    "スタートメニューに登録",
     "設定…",
     "情報",
     "説明書",
@@ -84,6 +85,7 @@ fn entries(swap_on: bool) -> Vec<PlanEntry> {
     reset_balloon_pos_frame::register(&mut world);
     close_all_frame::register(&mut world);
     os_notification_frame::register(&mut world);
+    start_menu_frame::register(&mut world, false);
     if swap_on {
         ghost_swap::install(&mut world);
         ghost_swap::enter_for_test(&mut world, GhostSeatId::FIRST);
@@ -146,7 +148,7 @@ fn every_fixed_row_has_its_own_glyph_and_list_children_have_none() {
     let mut glyphs: Vec<&str> = fixed.iter().map(|(l, i)| glyph(l, i)).collect();
     glyphs.sort_unstable();
     glyphs.dedup();
-    assert_eq!(glyphs.len(), 21, "同じ図形を 2 つの行に当てている");
+    assert_eq!(glyphs.len(), 22, "同じ図形を 2 つの行に当てている");
 
     // ゴースト（2 枠）・シェル・バルーン・置き場（2 枠）の子が 1 つずつ在る。
     let names: Vec<&str> = listed.iter().map(|(label, _)| label.as_str()).collect();
@@ -180,7 +182,7 @@ fn glyphs_use_only_move_line_curve_close_within_16() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 21);
+    assert_eq!(checked, 22);
 }
 
 /// 図形の行には、描く側がチェックの印の型を使わない。1 段目の全部が図形の行なら、左端がずれない。
@@ -205,6 +207,6 @@ fn every_first_level_row_keeps_its_glyph_while_the_swap_mode_is_checked() {
             checked_rows.push(label);
         }
     }
-    assert_eq!(count, 14);
+    assert_eq!(count, 15);
     assert_eq!(checked_rows, ["交代モード"]);
 }

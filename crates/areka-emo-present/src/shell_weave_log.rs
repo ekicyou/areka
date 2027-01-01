@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{AtlasTable, BakeError, DecodeError, ElementId, SetId};
 use areka_emo_compose::{EmoWorld, NestIssue, ShapeIssue};
-use areka_parsers::shell::{ElementPath, LenderId, LenderName, LentFault, RefusedLent, SortOrder};
+use areka_parsers::shell::{ElementPath, LenderId, LenderName, LentFault, RefusedLent};
 
 use super::override_log::{is_own_nest, is_own_shape, log_mistakes, own_nests};
 use super::picture::LentClip;
@@ -399,11 +399,29 @@ fn log_pictures(load: &LenderLoad<'_>) {
     }
 }
 
-/// 相手の定義の崩れ。相手の作者の問題なので `debug!` に留める。
+/// 相手の surfaces のファイルの読みと、定義の崩れ。相手の作者の問題なので `debug!` に留める。
 fn log_breakage(load: &LenderLoad<'_>) {
     for read in &load.traced.shells {
         let folder = read.dir.display();
-        let surfaces = read.issues.iter().map(|issue| issue.message());
+        if read.files.read_split_file() {
+            tracing::debug!(
+                target: TARGET,
+                folder = %folder,
+                files = ?read.files.names,
+                "shell: 分けた surfaces のファイルを含めて、この順に読んだ"
+            );
+        }
+        for (path, error) in &read.files.skipped {
+            tracing::debug!(
+                target: TARGET,
+                folder = %folder,
+                path = %path.display(),
+                error = %error,
+                "shell: 分けた surfaces のファイルが開けないので飛ばして続ける"
+            );
+        }
+        let surfaces = read.issues.iter();
+        let surfaces = surfaces.map(|found| found.issue.message_in(&read.files.names[found.file]));
         let aliases = read.alias_issues.iter();
         let aliases = aliases.map(|issue| issue.message_in(ALIAS_TXT));
         for message in surfaces.chain(aliases) {
@@ -459,14 +477,6 @@ fn log_breakage(load: &LenderLoad<'_>) {
                 folder = %folder,
                 rows = ?read.unread_rows,
                 "shell: 借りる相手の descript.txt の読めない行を使わない"
-            );
-        }
-        if let Some(SortOrder::Other(value)) = &read.shell.animation_sort {
-            tracing::debug!(
-                target: TARGET,
-                folder = %folder,
-                value = %value,
-                "shell: animation-sort の値が ascend／descend でないので descend として組む"
             );
         }
     }
@@ -556,7 +566,7 @@ fn log_breakage(load: &LenderLoad<'_>) {
         .iter()
         .filter(|issue| !is_own_shape(load, issue))
     {
-        let Some((name, n)) = shape_surface(issue).and_then(lent) else {
+        let Some((name, n)) = lent(shape_surface(issue)) else {
             continue;
         };
         match issue {
@@ -584,7 +594,6 @@ fn log_breakage(load: &LenderLoad<'_>) {
                 method = %method,
                 "shell: areka が描けない描画メソッドの pattern を描かない"
             ),
-            ShapeIssue::UnknownAnimationSort { .. } => {}
         }
     }
 }
@@ -596,13 +605,10 @@ pub(crate) fn nest_surface(issue: &NestIssue) -> u32 {
     }
 }
 
-/// 形の誤りのサーフェス（シェル全体の欄なら `None`）。
-pub(crate) fn shape_surface(issue: &ShapeIssue) -> Option<u32> {
+/// 形の誤りのサーフェス。
+pub(crate) fn shape_surface(issue: &ShapeIssue) -> u32 {
     match issue {
-        ShapeIssue::Cycle { surface, .. } | ShapeIssue::UndrawnPattern { surface, .. } => {
-            Some(*surface)
-        }
-        ShapeIssue::UnknownAnimationSort { .. } => None,
+        ShapeIssue::Cycle { surface, .. } | ShapeIssue::UndrawnPattern { surface, .. } => *surface,
     }
 }
 

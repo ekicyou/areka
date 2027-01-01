@@ -408,6 +408,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
                     Frame::RootFront,
                     Frame::RootRemove,
                     Frame::OsNotification,
+                    Frame::StartMenu,
                     Frame::Settings,
                     Frame::Info,
                     Frame::Close,

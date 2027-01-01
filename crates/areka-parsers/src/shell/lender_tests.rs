@@ -451,6 +451,7 @@ fn headings_split_own_numbers_from_lent_ones() {
             let expected = LentText {
                 uses_syntax: true,
                 overrides: vec![LentTargets {
+                    file: 0,
                     brace,
                     targets: lent.clone(),
                 }],

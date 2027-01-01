@@ -581,7 +581,7 @@ fn spans(ranges: &[crate::bindings::DWRITE_TEXT_RANGE]) -> Vec<(u32, u32)> {
 }
 
 /// 下線の区間の選びは、解決した見た目の下線が真の区間（既定の区間も対象）。作者の下線
-/// （`\f[underline,1]`）とアンカーの既定の下線（色つき＋下線）は入り、太字だけの区間・
+/// （`\f[underline,1]`）は色つきの区間でも入り、太字だけの区間・
 /// 既定が下線つきでない番号 0 の区間は入らない。UTF-16 で 2 単位の文字（`𠮷`）は 2 と数える。
 #[test]
 fn underline_ranges_pick_the_runs_that_turned_underline_on() {
@@ -595,7 +595,7 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
         },
         &default,
     );
-    let anchor = table.intern(
+    let colored = table.intern(
         &TextLook {
             underline: true,
             color: (0, 0, 255),
@@ -616,7 +616,7 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
             glyph("い", author),
             glyph("う", bold),
             glyph("え", StyleId::DEFAULT),
-            glyph("𠮷", anchor),
+            glyph("𠮷", colored),
         ]
         .into(),
         size: (50.0, 12.0),
@@ -626,7 +626,7 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
     assert_eq!(
         spans(&line.underlines),
         vec![(0, 2), (4, 2)],
-        "作者の下線の区間とアンカーの下線の区間だけが選ばれる"
+        "下線の立った区間だけが選ばれる"
     );
 
     // 既定だけの行は区間を持たない。

@@ -2,7 +2,7 @@
 
 Sound playback for games and desktop mascots on Windows, built on XAudio2. It plays audio files on four buses (BGM, voice, sound effects and ambience) with loops, fades, crossfades and automatic ducking of the BGM under voices. Sounds can be placed to the left, right or far away, equalized, muffled and metered; each bus can have a reverb, and the mix can go through a limiter.
 
-It is made for Windows 11; it has not been tried on Windows 10. It builds for x64 and arm64, but it has never been run on arm64 hardware.
+It is made for Windows 11; it has not been tried on Windows 10. It is meant for x64 and arm64, but it has never been run on arm64 hardware (see [what has been checked](#what-has-been-checked)).
 
 It is not on crates.io yet. Until it is, depend on the repository:
 
@@ -191,19 +191,22 @@ If an effect cannot be set up, the sound plays without it and a warning is logge
 | FLAC | `flac` |
 | MP3 | `mp3` |
 | WMA | `wma` |
+| AAC (AAC-LC, in M4A/MP4 or ADTS files) | `aac` |
+| Apple Lossless (ALAC, in M4A/MP4 files) | `alac` |
+| AIFF and AIFF-C (PCM, μ-law, A-law) | `aiff` |
 
-All five features are on by default. To pick only some, turn the default features off:
+All eight features are on by default. To pick only some, turn the default features off:
 
 ```toml
 flele = { git = "https://github.com/ekicyou/areka", default-features = false, features = ["wav", "vorbis"] }
 ```
 
 - The format is recognized from the start of the file, not from its extension. A file in a format whose feature is off ends with `Failed` (`FailureKind::Unsupported`), and the message names the feature.
-- Not supported: Opus, AAC, MIDI and other formats, and Ogg files with more than one stream.
-- Files may have 1 to 8 channels and a sample rate of 1,000 to 200,000 Hz. More than two channels are mixed down to front left and front right.
+- Not supported: Opus, HE-AAC, MIDI, CAF, MKV/WebM and other formats, AIFF-C with another compression, and Ogg files with more than one stream. See [M4A and AAC](#m4a-and-aac) for the M4A files that are refused.
+- Files may have 1 to 8 channels (AAC: 1 or 2, ALAC: 1 to 6) and a sample rate of 1,000 to 200,000 Hz. More than two channels are mixed down to front left and front right.
 - Files are read while they play.
 
-**Loops.** `Looping::Whole` repeats the whole file. `Looping::Range` plays from the start position to the end of the region, then repeats the region. Its numbers are sample frames at the file's own sample rate (one frame covers all channels), and the end is not included. `Looping::FromTags` takes the region from the `LOOPSTART` and `LOOPLENGTH` (or `LOOPEND`) comments of an Ogg Vorbis or FLAC file, and loops the whole file if they are missing or unusable. WMA tags are not read, so a WMA file loops as a whole.
+**Loops.** `Looping::Whole` repeats the whole file. `Looping::Range` plays from the start position to the end of the region, then repeats the region. Its numbers are sample frames at the file's own sample rate (one frame covers all channels), and the end is not included. `Looping::FromTags` takes the region from the `LOOPSTART` and `LOOPLENGTH` (or `LOOPEND`) comments of an Ogg Vorbis or FLAC file, and loops the whole file if they are missing or unusable. `FromTags` reads no loop region from WMA, AAC, ALAC and AIFF files, so they loop as a whole.
 
 **MP3 positions.** If the file records how many samples the encoder added (the LAME tag does), positions and the length leave them out. If it does not, position 0 is the first decoded sample and the length is unknown.
 
@@ -216,6 +219,73 @@ WMA is decoded by Windows (Media Foundation). On the N editions of Windows, WMA 
 - Files with DRM are not read, and neither are files with video or with two or more audio streams.
 - Windows Media Audio Standard, Professional and Voice have been checked to play. Lossless has not been checked. No kind is refused just for being that kind, if Windows can decode it.
 - In a long file, a seek or a loop that goes to a position far from the start may leave a gap if the file is neither Standard nor Professional, if its header records no duration, or if it is a Standard or Professional file whose audio starts late.
+
+### M4A and AAC
+
+M4A (including `.m4r` ringtones and voice memos), ADTS (`.aac`, also with an ID3 tag in front) and AIFF files are read without Media Foundation.
+
+**Refused**, ending with `Failed` (`FailureKind::Unsupported`):
+
+- files with DRM, such as `.m4p` files and Apple Music downloads;
+- HE-AAC, when it can be told apart;
+- AAC with 3 or more channels, and ALAC with 7 or more;
+- MP4 files with a video track, with two or more audio tracks, or with audio that is neither AAC nor ALAC;
+- MP4 files whose audio track does not count time in samples (its time scale is not the sample rate).
+
+Chapter names are ignored. Chapter images depend on their kind: a track marked as video (such as MPEG-4 or H.264) gets the file refused, while others (such as JPEG) are skipped and the audio plays.
+
+**HE-AAC that does not say so** in its header may play with the high frequencies missing. ADTS headers never say so.
+
+**Positions** are sample frames at the file's own sample rate. In an M4A file whose `iTunSMPB` value (written by iTunes and by Voice Memos on the iPhone) agrees with the length of the file, the samples the encoder added before and after the audio are not played, and positions and the length leave them out. Otherwise position 0 is the first decoded sample; edit lists are not read. So an AAC file without a usable `iTunSMPB`, including every ADTS file, keeps that padding at its start, at its end and at the join of a loop.
+
+**The length is unknown** for ADTS files and for fragmented MP4 files.
+
+**Cut files.** An ADTS file cut exactly between two frames, or inside the 7-byte header of the next frame, cannot be told from a whole one: it ends with `Completed`. So does a fragmented MP4 file that is cut off. An MP4 file that keeps its first fragment in its header (`moov`) plays only that fragment and ends with `Completed`.
+
+## Tags
+
+`read_tags` reads the tags of a song without playing it. It needs no `Mixer`. It reads in the calling thread, which waits until the file has been read and closed, so keep it off threads that must not block.
+
+```rust,no_run
+fn main() -> Result<(), flele::OpenError> {
+    let tags = flele::read_tags("song.m4a")?;
+    let title = tags.title.as_deref().unwrap_or("(no title)");
+    let artist = tags.artist.as_deref().unwrap_or("(unknown artist)");
+    println!("{title} / {artist}");
+    if let Some(artwork) = tags.artwork {
+        println!("{} bytes of {:?}", artwork.data.len(), artwork.media_type);
+    }
+    Ok(())
+}
+```
+
+Each item is `None` unless the file has it:
+
+| `Tags` field | FLAC, Ogg Vorbis | M4A | ID3v2 (MP3, ADTS, AIFF) | ID3v1 | WAV, WMA |
+| --- | --- | --- | --- | --- | --- |
+| `title` | yes | yes | yes | yes | no |
+| `artist` | yes | yes | yes | yes | no |
+| `album_artist` | yes | yes | yes | no | no |
+| `album` | yes | yes | yes | yes | no |
+| `genre` | yes | yes | yes | yes | no |
+| `year` | yes | yes | yes | yes | no |
+| `track` | yes | yes | yes | ID3v1.1 | no |
+| `artwork` | yes | yes | yes | no | no |
+
+- Several artists, album artists or genres are joined with `; `. `year` is the first four digits of a date, and `track` leaves out the total (`3/12` is 3).
+- `artwork` is the picture marked as the front cover, or else the first picture. Empty pictures and links to pictures are passed over.
+- An ID3v1 tag at the end of a file is read only with the `mp3` feature.
+- ID3 tags written in Shift_JIS are not decoded: the garbled items are `None`. Some text, such as half-width katakana only, and possibly EUC-JP, can come back garbled instead.
+- In an ID3v2.4 frame with several genres, a genre given as a number stays a number (`Rock; 17`).
+- A file that cannot be opened, or whose format flele refuses (including one whose feature is off), is an `OpenError`. WMA is the exception: with the `wma` feature on, any file that starts like WMA gives no items.
+- From damaged tags you get what could still be read. A broken tag length is worse in FLAC and Ogg Vorbis: a FLAC file then cannot be opened at all, for tags or for playing, and an Ogg Vorbis file gives no items.
+
+## What has been checked
+
+- On an x64 Windows machine, AAC (M4A and ADTS), ALAC and AIFF test files played to the end through XAudio2. This was judged from the notices and the measured loudness, not by ear.
+- Three real files were tried on the same machine: an AAC song and an ALAC recording made by iTunes, and an AAC voice memo made on an iPhone. Each played from its start, played to its end after a seek, and looped as a whole through XAudio2. Their decoded samples matched FFmpeg's from the first frame to the last, with nothing missing or added at the join of the loop, and so did their tags. The two AAC files have an `iTunSMPB` value. Songs bought from the iTunes Store have not been tried.
+- arm64 has only been checked with `cargo check`, never run.
+- The N editions of Windows and Windows 10 have not been tried.
 
 ## Time
 
@@ -237,7 +307,7 @@ The audio device is not opened until the first `play` or `prepare_output`. After
 
 ## License
 
-[MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). WAV, Ogg Vorbis, FLAC and MP3 are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0. WMA is read with the Media Foundation of Windows.
+[MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). WAV, Ogg Vorbis, FLAC, MP3, AAC, ALAC and AIFF are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0. WMA is read with the Media Foundation of Windows.
 
 The reverb presets and their conversion (`src/dsp/reverb_preset.rs`) are rewritten in Rust, with changes, from [FAudio](https://github.com/FNA-XNA/FAudio), Copyright (c) 2011-2024 Ethan Lee, Luigi Auriemma, and the MonoGame Team, under the zlib license. The full notice is at the top of that file. The license of this crate is therefore `MIT AND Zlib`.
 

@@ -263,6 +263,38 @@ pub enum FailureKind {
     OutOfRange,
 }
 
+/// 曲のタグ。取れない項目は `None`。
+#[non_exhaustive]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tags {
+    /// 題名。
+    pub title: Option<String>,
+    /// 歌手。複数在れば `; ` でつなぐ。
+    pub artist: Option<String>,
+    /// アルバムの歌手。複数在れば `; ` でつなぐ。
+    pub album_artist: Option<String>,
+    /// アルバム。
+    pub album: Option<String>,
+    /// ジャンル。複数在れば `; ` でつなぐ。
+    pub genre: Option<String>,
+    /// 年（4 桁の西暦）。
+    pub year: Option<u16>,
+    /// 曲番号。総数は含まない。
+    pub track: Option<u64>,
+    /// 表紙の画像。
+    pub artwork: Option<Artwork>,
+}
+
+/// 表紙の画像。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Artwork {
+    /// 画像の種類（`image/jpeg` など）。ファイルから分からなければ `None`。
+    pub media_type: Option<String>,
+    /// 画像のファイルの中身。
+    pub data: Vec<u8>,
+}
+
 /// 呼び手の口が返す誤り。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {

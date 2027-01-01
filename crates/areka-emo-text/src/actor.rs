@@ -22,6 +22,7 @@ use dola::time::TimeSpan;
 use tracing::debug;
 use wintf::ecs::color::ComposeMode;
 
+use crate::anchor_look::{AnchorStyle, VisitedAnchors};
 use crate::choice::ResolvedChoiceStyle;
 use crate::cursor_tag::CursorWarnGuard;
 use crate::draw::{DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, ProbeCache, ResolvedFont};
@@ -132,6 +133,8 @@ pub struct ResolvedBalloonText {
     pub typesetting: Typesetting,
     /// 選択肢の印の定義の値（`cursor.*`・`cursor.notselect.*`）。`choice_paints` が上書きを重ねて描く結果にする。
     pub choice_style: ResolvedChoiceStyle,
+    /// アンカーの印の定義の値（`anchor.*`）。`choice_paints` が状態と上書きから描く結果にする。
+    pub anchor_style: AnchorStyle,
     /// スクロールの矢印の置き場（`arrow0`／`arrow1` の左上・image px）。モデルの矢印の鍵を
     /// 広がり（普通のバルーン＝面の画像・箱＝箱の大きさ）で解いた値。
     pub markers: ResolvedMarkerPlacement,
@@ -366,6 +369,8 @@ pub struct TextLayerRuntime {
     /// 選択肢の待ちの状態（`actor_choice_wait.rs`）。トークは 1 体のゴーストで同時に 1 本なので、
     /// 場所ごとでなくランタイムに 1 つ。
     choice_wait: choice_wait::ChoiceWait,
+    /// 押したことのあるアンカーの飛び先。どの消去でも消さず、ランタイムの作り直しで空に戻る。
+    visited_anchors: VisitedAnchors,
     /// 場所 → 手動の送りの状態。書くのは `actor_scroll.rs`・提示（`actor_present.rs`）・
     /// 本ファイルの消去の腕・箱の登録を外す口だけ。
     scrolls: HashMap<PlaceKey, PlaceScroll>,
@@ -453,6 +458,7 @@ impl TextLayerRuntime {
             lookahead: TalkLookahead::default(),
             lookahead_rev: 0,
             choice_wait: Default::default(),
+            visited_anchors: Default::default(),
             scrolls: HashMap::new(),
             balloon_markers: HashMap::new(),
             box_markers: BTreeMap::new(),
