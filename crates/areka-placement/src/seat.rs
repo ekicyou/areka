@@ -295,3 +295,7 @@ impl GhostSeatForgetters {
 #[cfg(test)]
 #[path = "seat_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "seat_alloc_tests.rs"]
+mod seat_alloc_tests;

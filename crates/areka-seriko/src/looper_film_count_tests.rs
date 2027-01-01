@@ -2,7 +2,7 @@
 //!
 //! 動く絵 1 つ（待ち 100ms のコマ 3 枚・終わりなし）だけの表で、16ms の刻みを与える。時刻は
 //! `on_tick(now)`、乱数は注入列だけで決定論（実際の時計・OS に依らない）。動く絵も `always` も
-//! 無い表（`emo2` を含む）の列は `looper_parts_emo2_tests.rs` と `areka` の
+//! 無い表（`emo2` を含む）の列は `looper_parts_emo2_tests.rs` と `areka-session` の
 //! `spine_seriko_loop_tests.rs` が書き換えずに固定している。
 
 use areka_emo_compose::FilmId;

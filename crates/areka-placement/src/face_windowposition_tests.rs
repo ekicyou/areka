@@ -2,7 +2,7 @@
 //!
 //! 窓の一式は起動の準備（`prepare_ghost_windows_with_work_area`）が解いた配置を本番と同じ
 //! `spawn_ghost_windows` で組み、材料は準備が運んだ [`DefaultPlacementBasis`] を置く
-//! （`reset_balloon_pos_tests.rs` と同じやり方）。
+//! （`areka-runtime` の `switch_assets_reset_balloon_pos_tests.rs` と同じやり方）。
 
 use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;

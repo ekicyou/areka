@@ -10,11 +10,11 @@ use areka_parsers::package::README_NAMES;
 use log_capture_kit::{LineFormat, capture_lines};
 use temp_path_kit::TempPath;
 
-use super::destination::Target;
 use super::opener::{OpenJob, Opener};
 use super::*;
 use crate::ghost_session::GhostSession;
 use areka_placement::seat::GhostSeatId;
+use areka_runtime::link_destination::Target;
 
 /// 説明書の持ち物を World へ直に入れる（判断分岐だけを見るここでは結線 `wire_readme` を
 /// 通さない）。送出端は要求を送るために返す。

@@ -126,6 +126,11 @@ pub mod zorder_group_ledger;
 /// どちらも「作者基準 px で書かれた画面オフセット」なので同じ写像を通す
 /// （片方だけ素通しにすると高 DPI で両者の意味論が割れる）。
 pub use windowposition::scale_signed;
+
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
 /// 見本のゴーストの入口（配置のテストだけ）。
 #[cfg(test)]
 mod sample_test_support;

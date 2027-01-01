@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 use areka_ghost::BasewareRoots;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
 
+use super::announce::ON_INSTALL_REFUSE;
 use super::destination::install_into;
 use super::judge::GhostFacts;
-use super::procedure::{InstallPorts, InstalledRecord, ON_INSTALL_REFUSE, Overwritten, Raised};
+use super::package_notice::PackageNotice;
+use super::procedure::{InstallPorts, InstalledRecord, Overwritten, Raised};
 use super::startup::CarriedInstall;
 use super::terms::TermsNotice;
 use super::worker::carry_record;
@@ -27,6 +29,8 @@ pub(crate) struct BootPorts {
     archive: PathBuf,
     /// 入れた物の控え（入れた順）。
     carried: Vec<CarriedInstall>,
+    /// 溜めたパッケージの警告（書庫のパスと、溜めた順）。
+    notices: Vec<(PathBuf, PackageNotice)>,
 }
 
 impl BootPorts {
@@ -36,12 +40,18 @@ impl BootPorts {
             alert_suppressed,
             archive: PathBuf::new(),
             carried: Vec::new(),
+            notices: Vec::new(),
         }
     }
 
     /// 控えを取り出す（入れた順）。
     pub(crate) fn take_carried(&mut self) -> Vec<CarriedInstall> {
         std::mem::take(&mut self.carried)
+    }
+
+    /// 溜めたパッケージの警告を取り出す（書庫のパスと、溜めた順）。
+    pub(crate) fn take_notices(&mut self) -> Vec<(PathBuf, PackageNotice)> {
+        std::mem::take(&mut self.notices)
     }
 
     /// 画面を出す前に、プロセスの DPI の扱いを立てる（UI を作る前に呼ぶ決まり・抑止なら出さない）。
@@ -124,6 +134,20 @@ impl InstallPorts for BootPorts {
     fn warn_skipped(&mut self, title: &str, body: &str) {
         self.before_dialog();
         alert::warn_ok(title, body, self.alert_suppressed);
+    }
+
+    fn begin_content(&mut self, _path: &Path, _folder: &str) {}
+
+    fn contents_done(&mut self) {}
+
+    // 書庫を消した結果を足してから 1 回で出せるように、呼び手が取り出すまで溜める。
+    fn warn_package(&mut self, archive: &Path, notice: PackageNotice) {
+        self.notices.push((archive.to_path_buf(), notice));
+    }
+
+    fn exit_started(&mut self) -> bool {
+        // 起動の前に口は閉じない。
+        false
     }
 }
 

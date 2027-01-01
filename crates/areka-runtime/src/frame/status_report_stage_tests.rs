@@ -3,8 +3,8 @@
 //
 // 前と同じなら送らない・開いたままでも世代が進めば送る・隠した後（面の番号が消える）は
 // 前に知らせた面の番号を保つ・置き場のゴーストが居ないフレームは台帳を変えずに見送る。
-// 届けの相（文字の層を借りられないフレーム・未装着の scope）は本体の
-// `runtime_tests/frame/status_report_stage_tests.rs` が持つ。
+// 届けの相（文字の層を借りられないフレーム・未装着の scope）は `areka-session` の
+// `seated_frame_tests/status_report_stage_tests.rs` が持つ。
 // =============================================================================
 
 use areka_seriko::StageNote;

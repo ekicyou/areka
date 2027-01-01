@@ -4,12 +4,11 @@
 //! `roots_memory_write_failed`（error・欄 dir・reason）と `memory_write_failed` を 1 件ずつ残し、
 //! 最初の出所が `MemoryWriteFailed` になる。書き込みの前に書き換えた起動の文脈の並びは戻さない。
 
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::roots::roots_test_support::{roots_of, world};
-use crate::session_tests::events_named;
 use areka_interface::exit::{ExitOrigin, FirstExit};
 
 #[test]

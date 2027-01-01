@@ -74,6 +74,7 @@ pub use msg::{
 };
 pub use online::OnlineCounter;
 pub use other_ghost::{OtherGhostEvent, OtherGhostId, OtherGhostOutcome};
+pub use schedule::choice::script_body;
 pub use shiori::{
     ShioriBackend, ShioriBusy, ShioriConnection, ShioriCut, ShioriProbe, ShioriUnblock, WaitBudget,
     spawn_shiori_actor,

@@ -15,11 +15,11 @@
 //! # 2 つの片割れ
 //!
 //! 本ファイルは配置の crate の片割れで、(1) と、配置のファイル（`measure.rs`・
-//! `measure_first_frame.rs`・`examples/window-placement.rs`）の走査を持つ。本体のファイル
-//! （`crates/areka-runtime/src/assets.rs`・本体の examples）の走査は本体の
-//! `crates/areka/src/placement_tests/measure_template_tests.rs` が持つ。走査器は 2 つの片割れが
-//! 共に使う [`crate::test_support::measure_template`] に 1 つだけあり、どちらの片割れも自分の
-//! crate の実物で走査器を較正する。
+//! `measure_first_frame.rs`・`examples/window-placement.rs`）の走査を持つ。
+//! `crates/areka-runtime/src/assets.rs` の走査は
+//! `crates/areka-runtime/src/assets_measure_template_tests.rs` が、本体の examples の走査は
+//! `crates/areka/src/main_examples_shell_parse_tests.rs` が持つ。走査器は 3 つの片割れが共に使う
+//! [`crate::test_support::measure_template`] に 1 つだけある。
 //!
 //! 検体は見本のゴーストの受け口（`sample_test_support.rs`）経由でのみ受け、
 //! `vendors/sample_ghost/` の直パスは書かない。

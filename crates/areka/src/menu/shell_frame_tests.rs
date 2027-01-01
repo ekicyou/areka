@@ -13,13 +13,12 @@ use std::rc::Rc;
 
 use areka_ghost::BasewareRoot;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::ghost_frame::tests::{FrameShape, boot_context, searched_dirs, shape};
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
-use crate::session_tests::events_named;
 use areka_interface::boot_context::BootContext;
 use areka_session::ghost_session::GhostSession;
 

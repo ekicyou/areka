@@ -14,7 +14,7 @@ use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_session::reload::{ReloadRequest, ReloadVerdict, request_reload};
 use areka_sylphya::persist::withhold::WithholdGuard;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 
@@ -22,7 +22,6 @@ use super::set_property_tests::documented;
 use super::*;
 use crate::mcp::kanade_fake_test_support::try_outcome;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::settings::raise_on_talk::tests::{Fake, fields, open_desk, shutdown, two_seats, values};
 use crate::settings::raise_on_talk::written_outside;
 

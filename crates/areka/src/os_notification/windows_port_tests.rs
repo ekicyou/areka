@@ -1,11 +1,10 @@
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::Duration;
 
-use log_capture_kit::capture;
+use log_capture_kit::{capture, count};
 
 use super::UserNotificationListenerAccessStatus as Status;
 use super::*;
-use crate::session_tests::count;
 
 #[test]
 fn only_the_allowed_status_is_read_as_allowed() {

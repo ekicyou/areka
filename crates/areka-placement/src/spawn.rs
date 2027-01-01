@@ -832,7 +832,7 @@ mod follow_pipeline_tests;
 #[cfg(test)]
 #[path = "spawn_scope_fn_tests.rs"]
 mod scope_fn_tests;
-/// 本体のテストも使う支え。
+/// `areka-input`・`areka-session` のテストも使う支え。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "spawn_test_support.rs"]
 pub mod test_support;

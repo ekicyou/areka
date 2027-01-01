@@ -10,13 +10,12 @@ use std::sync::mpsc;
 use areka_kanade::{KanadeMsg, ShioriMethod};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::window::OnFilesDropped;
 
 use super::{ON_DIRECTORY_DROP, ON_FILE_DROP2, attach_file_drop_receivers, on_ghost_files_dropped};
 use crate::install::{self, InstallOrder, InstallOrigin};
-use crate::session_tests::events_named;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_session::ghost_session::GhostSession;
 
@@ -497,7 +496,7 @@ fn missing_archive_is_recorded_and_goes_to_file_drop2() {
 fn production_sources_name_only_the_two_sent_events() {
     let sources = [
         include_str!("file_drop.rs"),
-        areka_session::crate_source!("wintf", "src/ecs/window_proc/drop_files.rs"),
+        areka_runtime::crate_source!("wintf", "src/ecs/window_proc/drop_files.rs"),
     ];
     let count = |word: &str| {
         let lit = format!("\"{word}\"");

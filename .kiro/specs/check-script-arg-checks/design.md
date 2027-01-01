@@ -119,6 +119,8 @@ crates/
     └── runtime_tests/script_arg_effect_tests.rs   # 同じ台本を再生して働きの有無を見る（約 380）
 ```
 
+**開く系の判定の今の場所（`link-context-copy` からの申し送り・2026-12-31）**: `crates/areka-session/src/readme/destination.rs` は無くなり、判定は `crates/areka-runtime/src/link_destination.rs`（テストは `link_destination_tests.rs`）に在る。行き先の型（`OpenKind`・`Rejection` を含む）と `link_destinations` は `pub` で、`areka-session` の `readme/` と `areka-runtime` の `link_text.rs` が使う。`strip_prefix_ci` は `link_text.rs` も使うので `pub(crate)` である。この文書の `destination.rs` の記述は、移す前の姿を指す。`open_args.rs` を作るか、`link_destination.rs` に関数を足すかは、実装の前にこの spec で決める。
+
 `change_args.rs`・`update_args.rs`・`install_args.rs`・`open_args.rs` に兄弟のテストは作らない。今の `update_cue_tests.rs`・`judge_tests.rs`・`destination_tests.rs`・`change_cue_tests.rs`・`switch_cue_tests.rs` が再輸出を通して同じ関数を確かめ続ける。
 
 ### 変えるファイル

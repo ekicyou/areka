@@ -17,8 +17,10 @@ const KNOWN_DEV_DEPENDENTS: &[&str] = &[
     "areka-actor",
     "areka-emo-present",
     "areka-emo-text",
+    "areka-placement",
     "areka-runtime",
     "areka-seriko",
+    "areka-session",
     "wintf",
 ];
 

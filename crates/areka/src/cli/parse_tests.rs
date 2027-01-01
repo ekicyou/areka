@@ -72,6 +72,7 @@ fn boot(
         ghost: ghost.map(s),
         random,
         no_boot_check: false,
+        package_ghost: None,
     }
 }
 

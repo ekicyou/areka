@@ -7,12 +7,11 @@ use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistOutcome, ScopeRoots, WriteFailed, save_scope};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 use crate::settings::tests::{fake_world, refreshed, seat};
 use crate::settings::{SettingsDesk, change_sender, drain_written, on_notice};
 use crate::write_queue::{WriteQueue, push};

@@ -22,16 +22,15 @@ use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod, WaitBudget};
 use areka_runtime::spine::{Progress, SPIN_WAIT, join_bounded, join_thread_bounded, wait_recv};
 use areka_update::{Fetch, FetchError};
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, warn_or_worse};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::install::fetch_url_test_support::FakeFetch;
-use crate::session_tests::write_descript;
-use crate::session_tests::{events_named, warn_or_worse};
 use crate::update::update_test_support::close;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateOrder, UpdateReason};
 use areka_ghost::{BasewareRoot, BasewareRoots};
+use areka_session::descript_file_test_support::write_descript;
 use areka_session::exit_wait::{ClosingWaits, begin_close, register_gate};
 use areka_session::package::InstallSide;
 
@@ -853,7 +852,7 @@ fn unmarked_list_does_not_copy_the_balloon_target() {
 
 /// ゴーストの中のバルーンは、印の付いた並びでも写さずに今のフォルダのまま書く。
 /// 起動のときのゴーストが実行ファイルの隣の根に在れば
-/// 起動が書ける根へ写してから動かす（`boot_config_copy_tests`）ので、対象のフォルダは写しの中で、
+/// 起動が書ける根へ写してから動かす（`cli/parse_boot_config_copy_tests.rs`）ので、対象のフォルダは写しの中で、
 /// 更新は写しの中を書く。写されずに隣の根のまま動いたゴースト（写しの失敗など）では、ゴーストそのもの
 /// （`prepare_target` が通さない）と同じく隣の根のゴーストの中を書く。どちらも書く先は
 /// `update_target_begin` の `dir` に残る。
@@ -901,7 +900,7 @@ fn winhttp_is_spelled_only_in_two_production_files() {
     .into_iter()
     .chain(
         ["areka-session", "areka-runtime", "areka-input"].map(|krate| {
-            let src = areka_session::crate_source_test_support::crate_path(krate, "src");
+            let src = areka_runtime::source_text_test_support::crate_path(krate, "src");
             (krate, src)
         }),
     ) {

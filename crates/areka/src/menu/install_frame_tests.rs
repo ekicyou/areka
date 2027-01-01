@@ -5,18 +5,17 @@
 //! 結線をやり直すと登記が新品になり「インストール」枠が置き換えの記録なしに登記し直されること。
 //! 選ぶ画面が出ている間に選べないことは `install/desk_pick_tests.rs` が確かめる（旗は窓口の中）。
 //! 本番の結線（`ghost_session::boot_wired` が起こすたびに登記する）は
-//! `ghost_session_restart_tests.rs`・`ghost_session_switch_tests.rs` の登記の一覧が確かめる。
+//! `body_switch_tests/` の `ghost_session_restart_twice_tests.rs`・`ghost_session_switch_tests.rs` の登記の一覧が確かめる。
 //! 項目の動作は呼ばない（本物の選ぶ画面が出る）。
 
 use std::sync::mpsc;
 
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
-use crate::session_tests::events_named;
 use areka_session::exit_wait::begin_close;
 
 /// メニューを結線し「インストール」枠を登記した World（`desk` が真なら窓口も据える）。

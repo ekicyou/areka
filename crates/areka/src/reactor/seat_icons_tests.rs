@@ -10,7 +10,7 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex, forget_seat};
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::session_tests::events_named;
+use log_capture_kit::events_named;
 
 /// `descript` を `ghost\master\descript.txt` に書いたゴーストのフォルダ。
 fn ghost(label: &str, descript: &str) -> (TempPath, PathBuf) {

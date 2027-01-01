@@ -522,7 +522,7 @@ mod tests;
 #[path = "shell_carry_reload_tests.rs"]
 mod reload_tests;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と areka-session のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "shell_carry_test_support.rs"]
 pub mod test_support;

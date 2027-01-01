@@ -9,7 +9,7 @@
 //! areka 側の 7 本——ペア機構の 2 本（ペア宣言を付ける組立＝`spawn.rs`、その記録＝`diag.rs`）と、
 //! グループ機構が新設した 5 本——は crate ごとに 2 つの片割れで受け持つ。本ファイルは配置の crate の片割れで、配置の 4 本と
 //! 配置の `src` の木を見る。`areka-runtime` の 3 本・帯のファイル・`areka-runtime` の `src` の木は
-//! `crates/areka-runtime/src/placement_tests/spawn_zorder_pair_deferred_tests.rs` が見る。
+//! `crates/areka-runtime/src/zorder_cue_pair_deferred_tests.rs` が見る。
 //! 語の表と走査器は 2 つの片割れが共に使う [`crate::test_support::zorder_pair_deferred`] に
 //! 1 つだけあり、どちらの片割れも自分の crate の実物で較正する。
 //!

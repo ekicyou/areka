@@ -5,7 +5,7 @@
 //! で配る（印の面の上の押下が窓の受け口へ届くこと）。
 
 use areka_placement::seat::SeatMapForTest as _;
-use dola::time::testing::at_ms;
+use dola::time::testing::{at_ms, ms};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,8 +19,11 @@ use areka_emo_text::state::SpanKind;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::world::World;
-use dola::cue::ActorKey;
-use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, PointerState, dispatch_pointer_events};
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
+use wintf::ecs::pointer::{
+    ButtonReleased, DoubleClick, OnPointerPressed, PointerState, dispatch_pointer_events,
+};
 use wintf::ecs::world::{PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{Point, Window};
 
@@ -28,8 +31,9 @@ use super::super::test_support::{
     capture_logs, headless_runtime_wiring, insert_wiring, left_press, newer_by_one,
     runtime_with_active_choice, zero_clock,
 };
-use super::super::{BalloonWiring, ChoiceSelection, dispatch_selection};
+use super::super::{BalloonWiring, ChoiceSelection, dispatch_selection, hit_choice_row};
 use super::on_balloon_pointer_pressed;
+use crate::link_press::{LinkRelease, PressedLink, take_link_release};
 use crate::user_break::{UserBreakWiring, drain_no_user_break_signals};
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::frame::balloon_runtime_test_support::manual_balloon_runtime;
@@ -230,6 +234,78 @@ fn transparent_pixel_and_no_arrow_flow_to_the_usual_click() {
         );
         assert!(unmoved(&rig), "{point:?}: 送らない");
     }
+}
+
+/// 話し終えた後の矢印の画素の右の押下は、下にリンクが在っても控えない。透けた画素と、話している
+/// 最中の矢印の画素は、左クリックがリンクに当たるので控える。離しも同じに見る。
+#[test]
+fn an_arrow_pixel_is_not_a_link_for_the_right_button_after_the_talk() {
+    let mut rig = rig();
+    let actor = ActorKey::from("0");
+    {
+        let mut rt = rig.runtime.borrow_mut();
+        for command in [
+            CueCommand::AnchorBegin {
+                id: "x".into(),
+                references: Vec::new(),
+            },
+            CueCommand::Text("あ".repeat(60)),
+            CueCommand::AnchorEnd,
+        ] {
+            rt.apply_cue(&TalkCue::scheduled(
+                TimePoint::ZERO,
+                ms(0),
+                actor.clone(),
+                command,
+                ms(0),
+            ));
+        }
+        rt.scroll_manual_at(&PlaceKey::balloon(&actor), ScrollDir::Newer, 100);
+        present_frame(&mut rt, &mut rig.world, at_ms(200_000)).expect("リンクを出す提示");
+        for (x, y) in [UP, UP_TRANSPARENT] {
+            assert!(
+                hit_choice_row(rt.choice_hit_rows(&actor), x as f32, y as f32).is_some(),
+                "前提: 矢印の下にリンクが在る: {:?}",
+                rt.choice_hit_rows(&actor)
+            );
+        }
+    }
+    rig.world.run_schedule(PostLayout);
+    rig.world.run_schedule(PreRenderSurface);
+    rig.world.run_schedule(RenderSurface);
+
+    let recorded = |rig: &mut Rig, (x, y): (i32, i32)| {
+        rig.world.entity_mut(rig.marker).insert(PointerState {
+            client_point: Point { x, y },
+            right_down: true,
+            ..Default::default()
+        });
+        dispatch_pointer_events(&mut rig.world);
+        rig.world.contains_resource::<PressedLink>()
+    };
+    assert!(recorded(&mut rig, UP_TRANSPARENT), "透けた画素");
+    assert!(!recorded(&mut rig, UP), "矢印の画素");
+
+    let window = rig.world.get::<ChildOf>(rig.marker).unwrap().parent();
+    let release_on_the_arrow = |rig: &mut Rig| {
+        let state = PointerState {
+            client_point: Point { x: UP.0, y: UP.1 },
+            released: ButtonReleased {
+                right: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        take_link_release(&mut rig.world, window, &state)
+    };
+    assert!(recorded(&mut rig, UP_TRANSPARENT));
+    assert_eq!(release_on_the_arrow(&mut rig), LinkRelease::Left);
+    rig.start_talking();
+    assert!(recorded(&mut rig, UP), "話している最中");
+    assert!(matches!(
+        release_on_the_arrow(&mut rig),
+        LinkRelease::Same { .. }
+    ));
 }
 
 /// 話し終えたかの判断: 持ち物が無い（結線前）は話していない扱い・台詞の始まりで偽・終わりで真。

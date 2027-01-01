@@ -486,6 +486,14 @@ pub fn discard_for_exit(world: &mut World) {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+#[path = "shell_balloon_switch_request_test_support.rs"]
+pub mod test_support;
+
 #[cfg(test)]
 #[path = "shell_balloon_switch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shell_balloon_switch_request_tests.rs"]
+mod request_tests;

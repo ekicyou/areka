@@ -190,7 +190,7 @@ reason = "下の層から本体を引かない"
 - `class` は `prod`・`test`・`all` のどれかで、`reexports` と `non_owner_routes` では必ず書く。`all` は、`reexports` では本番とテストの和、`non_owner_routes` では違う道の数である。
 - `kind` は `normal`・`dev`・`build`・`optional` のどれか。
 - `item` と `bundle` には名前だけを書く。同じクレートに同じ名前のものが何個かあれば、値を足す。クレートそのものの再公開では、`item` にソースの中のクレート名（`-` でなく `_`）を書く。
-- `tree` はクレートのフォルダからの相対パス（例：`src/runtime_tests`）で、`crate` はその木が置いてあるクレートである。
+- `tree` はクレートのフォルダからの相対パス（例：`src/talk_tests`）で、`crate` はその木が置いてあるクレートである。
 - 持ち主がワークスペースの外の項目は `crate` に書けない。`reexports` の行で見張る。
 - `use` の `*` は `non_owner_routes` に出ない。`non_owner_routes` の行は `reexports` の行と組にする。
 

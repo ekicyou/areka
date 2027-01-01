@@ -77,7 +77,7 @@ fn run(ghost_root: &std::path::Path, raw: &str, scope: u32) -> ([Vec<u32>; 4], V
 
 /// 記録のうち `level` の `event` の (category, part) の列。
 fn logged(events: &[CapturedEvent], level: tracing::Level, event: &str) -> Vec<(String, String)> {
-    crate::session_tests::events_named(events, event)
+    log_capture_kit::events_named(events, event)
         .into_iter()
         .filter(|e| e.level == level)
         .map(|e| {
@@ -176,7 +176,7 @@ fn unreadable_specs_warn_and_empty_separators_are_skipped() {
     let raw = ";cloth,casual,2;cloth;acc,a,1,x;cloth,swim,TRUE;;acc,b,0;";
     let ([s0, ..], events) = run(ghost.path(), raw, 0);
     assert_eq!(s0, vec![UNIFORM, HAT, A], "読めた acc,b,0 だけが効く");
-    let unreadable: Vec<String> = crate::session_tests::events_named(&events, UNREADABLE)
+    let unreadable: Vec<String> = log_capture_kit::events_named(&events, UNREADABLE)
         .into_iter()
         .filter(|e| e.level == tracing::Level::WARN)
         .map(|e| e.field_str("spec").unwrap_or_default().to_owned())
