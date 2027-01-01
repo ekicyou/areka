@@ -52,6 +52,9 @@ use crate::switch_assets::{SwapBuilt, SwapSlot};
 #[path = "keyframe_motion_balloon_tests.rs"]
 mod balloon;
 
+#[path = "keyframe_motion_count_tests.rs"]
+mod count;
+
 /// `from` から `to` まで 4 秒で動く定義。
 fn walk(name: &str, target: &str, from: i32, to: impl Display, more: &str) -> String {
     format!(

@@ -78,8 +78,8 @@ impl Desktop {
         }
     }
 
-    /// `script` を再生し、表示の指令 `commands` 個と文字の合図を、`secs` 秒のフレームで届ける。
-    fn play(&mut self, script: &str, commands: usize, secs: u32) {
+    /// `script` を再生し、文字の合図を `secs` 秒のフレームで届くところまで進める。
+    pub(super) fn speak(&mut self, script: &str, secs: u32) {
         let compiled = areka_sakura::compile(
             &areka_parsers::sakura::parse(script),
             &SystemVarSnapshot::default(),
@@ -93,6 +93,11 @@ impl Desktop {
         player.tick(self.at(secs));
         assert!(player.is_completed(), "台本が終わる");
         pump_until_idle();
+    }
+
+    /// `script` を再生し、表示の指令 `commands` 個と文字の合図を、`secs` 秒のフレームで届ける。
+    fn play(&mut self, script: &str, commands: usize, secs: u32) {
+        self.speak(script, secs);
         self.deliver(FIRST, commands);
         self.frame(secs);
     }
