@@ -56,7 +56,7 @@ assertion `left == right` failed
 
 - 175 行は、シェルを替えた直後に、SHIORI への `OnShellChanged` の呼び出しが在ることを確かめる所である。失敗の時は、呼び出しがまだ 1 つも記録されていなかった。
 - 同じテストは、組 1 の走りでは成功した。このテストだけの回し直し（`cargo test -p areka-session --lib a_composite_shell_is_switched_to_and_reloaded -- --test-threads=4`。名前が近い 1 本と合わせて 2 本）でも成功した。
-- 原因は調べていない。負荷で呼び出しの記録が遅れた、という見方は推測である。コードは直していない。
+- 計測の後に、原因をコードから読んだ。テストが `OnShellChanged` の届くのを待たずに数えている（`tasks.md` の Implementation Notes の 7.1）。再現はしていない。コードは直していない。
 
 ## 走りの間のほかのビルド
 
