@@ -341,7 +341,7 @@ flowchart TB
 - NAR とゴーストは、届いた順に 1 件ずつ扱う（6.1）。1 件の中では、NAR を全部扱い終えてからゴーストへ進む（4.6）。
 - もう動いているゴーストの指定は、列の先頭に来た刻みに `running_seat`（`areka-session` の `boot_handoff.rs`・`serve_ghost_point` と同じ探し方・記録なし）で 1 回だけ見分ける。見えていれば待たずに手前へ出す。交代モードで隠れていれば、先頭の席が無い間と、呼び出しや切り替えの途中だけ待つ（定常は待たない）。
 - 「定常を待つ」のは、`OnGhostCalling` を送るゴーストの指定だけ。呼び手に選んだ席の印 `SteadySeat` を見る。前回の並びの 2 体目が先に定常に入っても、先頭の席の印が付くまで待つ。先頭の席に kanade への送出端が無い（SHIORI なしの倒れ）ときも待たない。このときは断りの記録になる。
-- 窓口が空くのを待ってから出すので、出した依頼が列に残っている間に席が降りて捨てられることは無い。
+- 窓口が空くのを待ってから出すので、出した依頼が列に残るのは次の刻みの `drain` まで。その間に席が降りれば依頼は捨てられ、`Lost` として warn を残して次へ進む。
 
 ### 終了と、見張りを放す順
 
@@ -867,7 +867,8 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | `boot_request_raised` | info | 進め役 | `windows`・`named` | 8.3 |
 | `boot_request_raise_expired` | debug | 進め役（窓が現れないまま待ちの期限が過ぎた） | `id`・`named` | 2.3 |
 | `boot_request_ghost_served` | info（`NotServed` は warn） | 進め役 | `value`・`result`・`reason` | 3.7, 8.3 |
-| `boot_request_install_done` | info（`Lost` は warn） | 進め役 | NAR ごとの終わり方の語 | 8.3 |
+| `boot_request_install_done` | info（`Lost` と、受付に断られたとき は warn） | 進め役 | NAR ごとの終わり方の語 | 8.3 |
+| `boot_request_callghost_skipped` | info | 進め役（`callghost` を使わなかった） | `id`・`reason`（`boot_target_given`・`no_ghost_installed`・`readonly`） | 4.5 |
 | `boot_request_dropped` | warn | `sync_door`・進め役・`let_go` | `reason`・頼みの中身・どこまで扱ったか | 6.8 |
 
 2 つ目が書くのは、`log_file::start` を通るログのファイルだけ（8.4）。`readonly` の起動の記録は、今と同じくファイルに残らない。

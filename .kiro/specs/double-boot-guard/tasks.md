@@ -272,7 +272,7 @@
   - _Dispatch: standard — 2 種類の待ちを進め役へ足す_
   - _Requirements: 2.1, 2.3, 3.2_
 
-- [ ] 5.6 引き渡された NAR を入れてから、ゴーストへ進む
+- [x] 5.6 引き渡された NAR を入れてから、ゴーストへ進む
   - 窓口が空いたら、1 件の頼みの NAR を全部まとめて、先頭のゴーストを相手に依頼する。受付に断られたら warn を残してゴーストへ進む
   - 結果が出るか失われたら記録し、ゴーストの指定があればそれを扱う。このとき `callghost` は使わず、使わなかったことを記録する。指定が無く `callghost` があれば、最後に入ったゴーストを `OnGhostCalling` なしで呼ぶ。もう動いていれば呼ばない
   - パッケージの `bootghost` は読まない。`bootghost` つきの書庫の試験も足す
@@ -389,3 +389,4 @@
 - 5.3: 6.1 は `StartupInstall::new` へ `opts.install.clone()` を渡し、`log_file::start()` を `finish()` より前に呼び、`startup_install` を `finish()` の後まで生かす（warn `startup_install_not_submitted` が告知の後に出て、ログのファイルに入る）。`enter` は受け口を開けない。薄い包みの `enter` と `finish` は試験が通らないので、6.1 の本物の areka の確かめが最初の走りになる。
 - 5.4: 毎刻みの系は `boot_handoff::desk::run`（6.1 で登録する）。`step` の間は `HandoffDesk` が World から外れている（`resource_scope`）ので、5.6 の `call_installed` と 5.7 の `ExitStarted` の受け手がその中で走る道が無いかを確かめる。交代モードで隠れたゴーストが、自分の読み直しの途中なら「見えている」と数えられ、表示が切り替わらない（記録は `running` で `windows=0`・起きるのはごく短い間だけなので受け入れた）。前面の権利を渡せない起こし方では debug `boot_foreground_not_yielded` が 1 件増えるので、記録の総数を見る試験は数えから外す。
 - 5.5: `callghost` で起こしたゴースト（5.6）も、`drop_folder_wait` の後に `RaiseWait::Folder` を積む。終わりの片付け（5.7）は `works` と一緒に `raises` も空にする。表示の切り替え（交代モード）の後は待ちを積まないので、切り替わったゴーストがほかのアプリの後ろに出ないかを 7.5 の実機で見る。
+- 5.6: `desk::run` は `install::desk::drain` の後に登録する（6.1）。終わりの片付け（5.7）は、次に `advance` が走る前に `works` と `raises` を空にする（窓口の `discard_for_exit` が先に列を捨てると、同じ頼みが `Lost` としてもう 1 回記録される）。先頭の席が在るのに SHIORI の実行部が無いと、窓口の `send_held` が依頼を持ったまま止まる（窓へ落とした NAR でも前から同じ・起きるのは起動の倒れが 2 つ重なったときだけ）。5.7 で `send_held` の側を直す。

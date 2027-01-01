@@ -54,7 +54,7 @@ pub(crate) fn call_installed(world: &mut World, caller: GhostSeatId, folder: Str
         ghost = seat_ghost_name(world, caller),
         folder = %folder,
         verdict = ?verdict,
-        "[install] 起動の席から callghost のゴーストの呼び出しを求めました（受け付けたかは verdict）"
+        "[install] callghost のゴーストの呼び出しを求めました（受け付けたかは verdict）"
     );
 }
 

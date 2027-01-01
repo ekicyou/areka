@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use std::time::{Duration, Instant};
 
 use areka_ghost::same_folder_name;
+use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use areka_interface::swap_board::is_hidden;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
@@ -12,9 +13,18 @@ use areka_session::boot_guard::wire::{BootAsk, GhostPoint, RequestId};
 use areka_session::boot_handoff::{
     BootDoor, GhostServed, call_blocked, running_seat, serve_ghost_point,
 };
-use areka_session::ghost_session::ghost_seats::{front_seat, is_steady};
+use areka_session::ghost_session::ghost_seats::{front_seat, is_steady, seat_running};
+use areka_session::ghost_switch::BUSY_INSTALL;
 use bevy_ecs::prelude::*;
+use wintf::ecs::world::TickWaker;
 
+use crate::install::startup::{
+    BootTarget, CallGhost, CallGhostFacts, CallGhostSkip, end_word, judge_call_ghost,
+};
+use crate::install::startup_call::call_installed;
+use crate::install::{
+    ArchiveEnd, InstallOrder, InstallOrigin, SubmitVerdict, TicketState, submit, ticket_state,
+};
 use crate::seat_raise::{raise_all, raise_seat};
 
 /// 1 件のゴーストの指定を扱えるようになるまで待つ上限。
@@ -31,6 +41,7 @@ const GHOST_WINDOW_LIMIT: Duration = Duration::from_secs(60);
 pub(crate) struct HandoffDesk {
     works: VecDeque<Work>,
     raises: Vec<RaiseWait>,
+    next_ticket: u32,
 }
 
 struct Work {
@@ -41,10 +52,16 @@ struct Work {
 /// 頼みをどこまで扱ったか。
 enum Stage {
     Fresh,
-    /// ゴーストの指定を扱えるのを `until` まで待つ。
+    /// 出した NAR の依頼が終わるのを待つ（利用条件の画面が利用者を待つので、上限は無い）。
+    Installing {
+        ticket: u32,
+    },
+    /// ゴーストの指定か `callghost` のゴーストを扱えるのを `until` まで待つ。
     Ghost {
+        /// `callghost` で呼ぶ、最後に入ったゴーストのフォルダ名。
+        call: Option<String>,
         until: Instant,
-        /// この段に入った時に、指定のゴーストが動いていた席。
+        /// この段に入った時に、そのゴーストが動いていた席。
         running: Option<GhostSeatId>,
     },
 }
@@ -116,20 +133,67 @@ impl HandoffDesk {
     /// 先頭の頼みから順に、待ちに当たるまで進める。
     fn advance(&mut self, world: &mut World, now: Instant, raise: Raise) {
         while let Some(Work { ask, stage }) = self.works.front_mut() {
-            if let Some(point) = &ask.ghost {
-                let (until, running) = match *stage {
-                    Stage::Ghost { until, running } => (until, running),
-                    // 置き場を読む問いなので、刻みごとには聞かない。
-                    Stage::Fresh => (now + GHOST_WAIT_LIMIT, running_seat(world, point)),
-                };
-                *stage = Stage::Ghost { until, running };
-                match wait_reason(world, running) {
-                    Some(_) if now < until => return,
-                    Some(reason) => log_not_served(ask.id, point, reason),
-                    None => serve(world, ask.id, point, now, raise, &mut self.raises),
+            match stage {
+                Stage::Fresh if ask.archives.is_empty() => {
+                    *stage = ghost_stage(world, ask, &[], now);
+                }
+                Stage::Fresh => {
+                    // 先頭の席が無いのは、まだ誰も立っていないか、表示中のゴーストが終わる間だけなので、
+                    // 上限を置かない。
+                    let Some(seat) = front_seat(world).filter(|_| !is_busy(world, BUSY_INSTALL))
+                    else {
+                        return;
+                    };
+                    let ticket = self.next_ticket;
+                    self.next_ticket += 1;
+                    *stage = match submit_archives(world, ask, seat, ticket) {
+                        SubmitVerdict::Queued => Stage::Installing { ticket },
+                        refused => {
+                            log_not_installed(ask, &format!("{refused:?}"));
+                            ghost_stage(world, ask, &[], now)
+                        }
+                    };
+                }
+                Stage::Installing { ticket } => {
+                    let ends = match ticket_state(world, *ticket) {
+                        TicketState::Waiting => return,
+                        TicketState::Finished(ends) => {
+                            log_install_done(ask, &ends);
+                            ends
+                        }
+                        TicketState::Lost => {
+                            log_not_installed(ask, "lost");
+                            Vec::new()
+                        }
+                    };
+                    *stage = ghost_stage(world, ask, &ends, now);
+                }
+                Stage::Ghost {
+                    call,
+                    until,
+                    running,
+                } => {
+                    let named: Option<&dyn Debug> = match (&ask.ghost, &*call) {
+                        (Some(point), _) => Some(point),
+                        (None, Some(folder)) => Some(folder),
+                        (None, None) => None,
+                    };
+                    match named.and_then(|named| Some((named, wait_reason(world, *running)?))) {
+                        Some(_) if now < *until => return,
+                        Some((named, reason)) => log_not_served(ask.id, named, reason),
+                        None => match (&ask.ghost, call.take()) {
+                            (Some(point), _) => {
+                                serve(world, ask.id, point, now, raise, &mut self.raises);
+                            }
+                            (None, Some(folder)) => {
+                                serve_call(world, ask.id, folder, now, &mut self.raises);
+                            }
+                            (None, None) => {}
+                        },
+                    }
+                    self.works.pop_front();
                 }
             }
-            self.works.pop_front();
         }
     }
 
@@ -159,7 +223,56 @@ impl HandoffDesk {
     }
 }
 
-/// ゴーストの指定をまだ扱えない理由（扱えるなら `None`）。`running` は、そのゴーストが動いている席。
+/// 頼みの NAR を全部 1 つの依頼で窓口へ出す。窓口の取り出しはこの刻みではもう済んでいるので、次の刻みを起こす。
+fn submit_archives(
+    world: &mut World,
+    ask: &BootAsk,
+    seat: GhostSeatId,
+    ticket: u32,
+) -> SubmitVerdict {
+    let order = InstallOrder {
+        archives: ask.archives.clone(),
+        origin: InstallOrigin::Handoff {
+            ticket,
+            delete_source: ask.delete_source,
+        },
+        seat: Some(seat),
+    };
+    let verdict = submit(world, order);
+    TickWaker::new().wake();
+    verdict
+}
+
+/// NAR を扱い終えた頼みの、ゴーストの段（`ends` は NAR の終わり方）。
+fn ghost_stage(world: &World, ask: &BootAsk, ends: &[ArchiveEnd], now: Instant) -> Stage {
+    let facts = CallGhostFacts {
+        requested: ask.call_ghost,
+        readonly: areka_session::readonly::of(world),
+        boot_target: ask.ghost.as_ref().map(|_| BootTarget::GhostOption),
+        ends,
+    };
+    let call = match judge_call_ghost(&facts) {
+        CallGhost::Choose { folder } => Some(folder),
+        CallGhost::Skip(reason) => {
+            log_callghost_skipped(ask.id, reason);
+            None
+        }
+        CallGhost::NotRequested => None,
+    };
+    // 指定のゴーストは置き場を読んで探すので、刻みごとには聞かない。
+    let running = match (&ask.ghost, &call) {
+        (Some(point), _) => running_seat(world, point),
+        (None, Some(folder)) => seat_running(world, folder, None),
+        (None, None) => None,
+    };
+    Stage::Ghost {
+        call,
+        until: now + GHOST_WAIT_LIMIT,
+        running,
+    }
+}
+
+/// ゴーストの指定か `callghost` のゴーストをまだ扱えない理由（扱えるなら `None`）。`running` は、そのゴーストが動いている席。
 fn wait_reason(world: &World, running: Option<GhostSeatId>) -> Option<&'static str> {
     // 待つ間にそのゴーストが終わっていれば、動いていないゴーストと同じに待つ。
     let running = running.filter(|&seat| seat_ghost(world, seat).is_some());
@@ -221,6 +334,26 @@ fn serve(
     );
 }
 
+/// `callghost` のゴーストを先頭の席から呼び、窓が見えたら手前へ出す（もう動いていれば呼ばず、窓にも触らない）。
+fn serve_call(
+    world: &mut World,
+    id: RequestId,
+    folder: String,
+    now: Instant,
+    raises: &mut Vec<RaiseWait>,
+) {
+    let Some(front) = front_seat(world) else {
+        return log_not_served(id, &folder, "no_front_seat");
+    };
+    let running = seat_running(world, &folder, None).is_some();
+    call_installed(world, front, folder.clone());
+    if !running {
+        drop_folder_wait(raises, &folder);
+        let until = now + GHOST_WINDOW_LIMIT;
+        raises.push(RaiseWait::Folder { id, folder, until });
+    }
+}
+
 /// 同じゴーストの窓を 2 回手前へ出さないよう、そのフォルダの待ちをやめる。
 fn drop_folder_wait(raises: &mut Vec<RaiseWait>, folder: &str) {
     raises.retain(|wait| {
@@ -243,11 +376,45 @@ fn seat_of_folder(world: &World, folder: &str) -> Option<GhostSeatId> {
         .find(|&seat| ghost_folder(world, seat).is_some_and(|name| same_folder_name(&name, folder)))
 }
 
-fn log_not_served(id: RequestId, point: &GhostPoint, reason: &str) {
+fn log_install_done(ask: &BootAsk, ends: &[ArchiveEnd]) {
+    let results: Vec<_> = ask
+        .archives
+        .iter()
+        .enumerate()
+        .map(|(index, archive)| (archive, end_word(ends.get(index))))
+        .collect();
+    tracing::info!(
+        event = "boot_request_install_done",
+        id = ?ask.id,
+        results = ?results,
+        "[boot_handoff] 頼まれた書庫を扱い終えました"
+    );
+}
+
+fn log_not_installed(ask: &BootAsk, reason: &str) {
+    tracing::warn!(
+        event = "boot_request_install_done",
+        id = ?ask.id,
+        archives = ?ask.archives,
+        reason,
+        "[boot_handoff] 頼まれた書庫を窓口が受けないか、結果が失われたので、そのまま次へ進みます"
+    );
+}
+
+fn log_callghost_skipped(id: RequestId, reason: CallGhostSkip) {
+    tracing::info!(
+        event = "boot_request_callghost_skipped",
+        id = ?id,
+        reason = reason.word(),
+        "[boot_handoff] 頼みの callghost を使いません"
+    );
+}
+
+fn log_not_served(id: RequestId, named: &dyn Debug, reason: &str) {
     tracing::warn!(
         event = "boot_request_ghost_served",
         id = ?id,
-        value = ?point,
+        value = ?named,
         result = "not_served",
         reason,
         "[boot_handoff] 頼まれたゴーストを呼べません"
@@ -277,3 +444,7 @@ fn log_raise_expired(id: RequestId, named: Option<&dyn Debug>) {
 #[cfg(test)]
 #[path = "desk_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "desk_install_tests.rs"]
+mod install_tests;

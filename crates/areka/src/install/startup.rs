@@ -537,7 +537,7 @@ pub(crate) enum CallGhostSkip {
 }
 
 impl CallGhostSkip {
-    fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             CallGhostSkip::Readonly => "readonly",
             CallGhostSkip::BootTargetGiven(_) => "boot_target_given",

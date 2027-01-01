@@ -12,7 +12,7 @@ use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::world::WakingSender;
 
-use super::desk::{InstallDesk, desk_world, drain, with_desk};
+use super::desk::{InstallDesk, desk_world, drain, fake_worker_for_test, with_desk};
 use super::ends::ArchiveEnd;
 use super::procedure::procedure_test_support::{ghost_nar, write_nar};
 use super::startup::end_word;
@@ -23,12 +23,7 @@ use crate::sample_test_support::switch_rig;
 /// 背景のスレッドの代わりに依頼の受信端を持つ窓口。
 fn desk_with_worker() -> (World, Receiver<InstallOrder>, WakingSender<DeskAsk>) {
     let mut world = desk_world();
-    let (worker, orders) = mpsc::channel();
-    let asks = with_desk(&mut world, |desk| {
-        desk.worker = Some(worker);
-        desk.asks_tx.clone()
-    })
-    .expect("窓口は据えてある");
+    let (orders, asks) = fake_worker_for_test(&mut world);
     (world, orders, asks)
 }
 

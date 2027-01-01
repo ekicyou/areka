@@ -30,9 +30,9 @@ use wintf::ecs::{Input, WindowHandle, WindowHidden};
 use super::*;
 use crate::seat_raise::raise_where;
 
-const SECOND: Duration = Duration::from_secs(1);
+pub(super) const SECOND: Duration = Duration::from_secs(1);
 
-fn ask(number: u32, ghost: Option<&str>) -> BootAsk {
+pub(super) fn ask(number: u32, ghost: Option<&str>) -> BootAsk {
     BootAsk {
         id: RequestId::new(number, Duration::ZERO),
         ghost: ghost.map(|name| GhostPoint::Name(name.into())),
@@ -47,7 +47,7 @@ fn all_shown(_: *mut c_void) -> bool {
 }
 
 /// 偽の窓を全部、見えている窓と数える。
-const RAISE: Raise = Raise {
+pub(super) const RAISE: Raise = Raise {
     all: |world| {
         let seats: Vec<_> = world
             .get_resource::<GhostSeatIndex>()
@@ -63,8 +63,8 @@ struct Seat {
     _notices: Sender<KanadeNotice>,
 }
 
-struct Rig {
-    world: World,
+pub(super) struct Rig {
+    pub(super) world: World,
     /// 起きた順。
     seats: Vec<Seat>,
     start: Instant,
@@ -77,7 +77,7 @@ impl Rig {
         Self::on(World::new())
     }
 
-    fn on(mut world: World) -> Self {
+    pub(super) fn on(mut world: World) -> Self {
         let tmp = TempPath::under_target("boot-desk");
         let root = BasewareRoot::new(tmp.child("root"));
         for folder in ["A", "B", "C", "D"] {
@@ -98,7 +98,7 @@ impl Rig {
     }
 
     /// ゴーストを席に据える（定常には入っていない）。
-    fn seat(&mut self, folder: &str) -> GhostSeatId {
+    pub(super) fn seat(&mut self, folder: &str) -> GhostSeatId {
         let id = self.unseen_seat(folder);
         self.show(self.seats.len() - 1);
         id
@@ -142,7 +142,7 @@ impl Rig {
         }
     }
 
-    fn settle(&mut self, seat: GhostSeatId) {
+    pub(super) fn settle(&mut self, seat: GhostSeatId) {
         let entity = self.seat_entity(seat);
         self.world.entity_mut(entity).insert(SteadySeat);
     }
@@ -153,14 +153,14 @@ impl Rig {
     }
 
     /// 定常に入った席を据える。
-    fn steady_seat(&mut self, folder: &str) -> GhostSeatId {
+    pub(super) fn steady_seat(&mut self, folder: &str) -> GhostSeatId {
         let seat = self.seat(folder);
         self.settle(seat);
         seat
     }
 
     /// 始まりから `after` の刻みを 1 回回す。
-    fn tick(&mut self, after: Duration, asks: Vec<BootAsk>) -> Vec<CapturedEvent> {
+    pub(super) fn tick(&mut self, after: Duration, asks: Vec<BootAsk>) -> Vec<CapturedEvent> {
         let now = self.start + after;
         capture(|| step(&mut self.world, asks, now, RAISE)).1
     }
@@ -171,7 +171,7 @@ impl Rig {
     }
 
     /// 席 `i` へ頼まれた `OnGhostCalling` の相手の名前。控えは利用者の中断で外す。
-    fn finish_calls(&mut self, i: usize) -> Vec<String> {
+    pub(super) fn finish_calls(&mut self, i: usize) -> Vec<String> {
         let called = self
             .sent(i)
             .into_iter()
@@ -196,7 +196,7 @@ impl Rig {
 
     /// どの席の kanade にも何も届いていない。
     #[track_caller]
-    fn assert_silent(&self) {
+    pub(super) fn assert_silent(&self) {
         for (i, seat) in self.seats.iter().enumerate() {
             assert_eq!(seat.kanade.try_iter().count(), 0, "席 {i}");
         }
@@ -204,7 +204,7 @@ impl Rig {
 
     /// 積まれた指令が、席の並び `ops` を 1 つずつ手前へ出す物と同じ。
     #[track_caller]
-    fn assert_raised(&self, ops: &[&[usize]]) {
+    pub(super) fn assert_raised(&self, ops: &[&[usize]]) {
         let mut want = WindowBandQueue::default();
         for seats in ops {
             let windows = seats.iter().flat_map(|&i| self.seats[i].windows.clone());
@@ -219,7 +219,7 @@ impl Rig {
 }
 
 /// ゴーストの指定を扱った記録の（レベル, 値, 結果, 理由）。
-fn served(events: &[CapturedEvent]) -> Vec<(Level, String, String, Option<String>)> {
+pub(super) fn served(events: &[CapturedEvent]) -> Vec<(Level, String, String, Option<String>)> {
     events_named(events, "boot_request_ghost_served")
         .iter()
         .map(|e| {
@@ -233,11 +233,11 @@ fn served(events: &[CapturedEvent]) -> Vec<(Level, String, String, Option<String
         .collect()
 }
 
-fn ok(name: &str, result: &str) -> (Level, String, String, Option<String>) {
+pub(super) fn ok(name: &str, result: &str) -> (Level, String, String, Option<String>) {
     (Level::INFO, value(name), result.to_owned(), None)
 }
 
-fn refused(name: &str, reason: &str) -> (Level, String, String, Option<String>) {
+pub(super) fn refused(name: &str, reason: &str) -> (Level, String, String, Option<String>) {
     let result = "not_served".to_owned();
     (Level::WARN, value(name), result, Some(reason.to_owned()))
 }
@@ -247,7 +247,7 @@ fn value(name: &str) -> String {
 }
 
 /// 窓を手前へ出した記録の（枚数, 名指し）。
-fn raised(events: &[CapturedEvent]) -> Vec<(String, String)> {
+pub(super) fn raised(events: &[CapturedEvent]) -> Vec<(String, String)> {
     events_named(events, "boot_request_raised")
         .iter()
         .map(|e| {
@@ -258,7 +258,7 @@ fn raised(events: &[CapturedEvent]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn raise_row(windows: usize, named: Option<&str>) -> (String, String) {
+pub(super) fn raise_row(windows: usize, named: Option<&str>) -> (String, String) {
     let named = named.map(|name| GhostPoint::Name(name.to_owned()));
     (windows.to_string(), format!("{named:?}"))
 }
@@ -275,7 +275,7 @@ fn expired(events: &[CapturedEvent]) -> Vec<String> {
 }
 
 /// フォルダ名で名指した、窓を手前へ出した記録。
-fn late_row(windows: usize, folder: &str) -> (String, String) {
+pub(super) fn late_row(windows: usize, folder: &str) -> (String, String) {
     (windows.to_string(), format!("{:?}", Some(folder)))
 }
 

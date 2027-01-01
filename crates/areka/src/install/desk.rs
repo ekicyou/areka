@@ -266,6 +266,20 @@ pub(crate) fn insert_busy_desk_for_test(world: &mut World) {
     insert_desk(world, desk);
 }
 
+/// 背景のスレッドの代わりに、渡された依頼の受信端と、窓口への頼みの送出端を返す（テスト用）。
+#[cfg(test)]
+pub(crate) fn fake_worker_for_test(
+    world: &mut World,
+) -> (Receiver<InstallOrder>, WakingSender<DeskAsk>) {
+    let (worker, orders) = std::sync::mpsc::channel();
+    let asks = with_desk(world, |desk| {
+        desk.worker = Some(worker);
+        desk.asks_tx.clone()
+    })
+    .expect("窓口は据えてある");
+    (orders, asks)
+}
+
 /// 窓口を登記した World（テスト用・背景スレッドは起こさない）。取り出しの系を `Input` に足し、
 /// 終わりの待ちの門 `install`・`install-fetch` も登記する。
 #[cfg(test)]
