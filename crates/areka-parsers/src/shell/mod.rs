@@ -4,7 +4,7 @@
 //! - `model`  : 下流共有 I/O 契約型（Shell ルート＋各型＋opaque NewType）
 //! - `lexer`  : 構文層（ブロック/行/ドットキー/CSV/`[id,...]` 配列のトークン化）
 //! - `decode` : 意味層（animationN 集約・append 範囲展開・alias 写像・subset 値正規化）
-//! - `parse`  : 公開 facade（`pub fn parse(input: &str) -> Shell`）
+//! - `parse`  : 公開 facade（`pub fn parse(input: &str) -> Shell`・複数の文面は `parse_files`）
 //!
 //! 依存方向は `model ← lexer ← decode ← parse`。本 `mod.rs` は
 //! `parse` / `Shell` / 各値型を公開面へ `pub use` で集約する。
@@ -63,6 +63,9 @@ mod parse_tests;
 
 #[cfg(test)]
 mod parse_unreadable_tests;
+
+#[cfg(test)]
+mod parse_files_tests;
 
 #[cfg(test)]
 mod validation_tests;
@@ -151,7 +154,7 @@ pub use model::{
     HoverInterval, Interval, OsuwariPoint, Pattern, PatternWait, PointHost, RefusedCombination,
     Shell, ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
-pub use parse::{ShellText, parse, parse_all};
+pub use parse::{FileIssue, ShellText, parse, parse_all, parse_files};
 pub use pattern_word::{
     PatternWord, canonical_method_name, pattern_word, same_canonical, split_targets,
 };

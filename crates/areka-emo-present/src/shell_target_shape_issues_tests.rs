@@ -77,11 +77,10 @@ fn load_warns_each_shape_issue_once() {
     let mut got = warn_lines(&events);
     got.sort();
 
-    let sort = "shell: animation-sort の値が ascend／descend でないので descend として組む";
     let undrawn = "shell: areka が描けない描画メソッドの pattern を描かない";
     let cycle = "shell: pattern の参照が循環するので、先祖へ戻る参照を置かない";
     let mut want = vec![
-        format!("{sort}|value=\"sideways\""),
+        "shell: surfaces.txt の animation-sort の値 `sideways` が ascend／descend でないので descend として組む".to_string(),
         format!("{undrawn}|animation_id=0|method=\"auto\"|pattern=0|surface_id=0"),
         format!("{undrawn}|animation_id=1|method=\"auto\"|pattern=0|surface_id=0"),
         format!("{cycle}|animation_id=0|pattern=0|surface_id=10|target=10"),
