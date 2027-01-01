@@ -21,6 +21,7 @@
   E_POINTER
   EmptyClipboard
   FILEOPENDIALOGOPTIONS
+  FOLDERID_Programs
   FOS_DONTADDTORECENT
   FOS_FORCEFILESYSTEM
   FOS_PATHMUSTEXIST
@@ -54,13 +55,16 @@
   IFileOpenDialog::{}
   IMAGE_ICON
   IModalWindow::{Show}
+  IPersistFile::{Load, Save}
   IShellItem::{GetDisplayName}
+  IShellLinkW::{GetArguments, GetPath, SetArguments, SetPath, SetWorkingDirectory}
   IWICBitmapDecoder::{GetFrame}
   IWICBitmapFrameDecode::{}
   IWICBitmapSource::{CopyPixels, GetSize}
   IWICFormatConverter::{Initialize}
   IWICImagingFactory::{CreateDecoderFromFilename, CreateFormatConverter}
   IWICImagingFactory2::{}
+  KF_FLAG_DONT_VERIFY
   LoadImageW
   MF_BYPOSITION
   MF_CHECKED
@@ -83,14 +87,17 @@
   PeekMessageW
   PostMessageW
   PostQuitMessage
+  SHGetKnownFolderPath
   SIGDN_FILESYSPATH
   SM_CXICON
   SM_CXSMICON
   SM_CYICON
   SM_CYSMICON
+  STGM_READ
   SetClipboardData
   SetForegroundWindow
   SetLastError
+  ShellLink
   TPM_LEFTALIGN
   TPM_RETURNCMD
   TPM_RIGHTBUTTON

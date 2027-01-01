@@ -132,7 +132,7 @@ For each task (one at a time):
   - **Previous learnings**: Include any `## Implementation Notes` entries from tasks.md that are relevant to this task's boundary or dependencies (e.g., "better-sqlite3 requires separate rebuild for Electron"). This prevents the same mistakes from recurring.
 - The implementer subagent will read the spec files and build its own Task Brief (acceptance criteria, completion definition, design constraints, verification method) before implementation
 - Preserve this task context, including selected skill guidance, on every implementer re-dispatch (context requests, review remediation, and debug retries); append the new context or feedback.
-- Append the two desk sentences of "Desk coordination (areka-impl-watch)" verbatim to the end of every implementer prompt (only the first while desk steps are off)
+- Append the two desk sentences of "Desk coordination (areka-impl-watch)" verbatim to the end of every implementer prompt (only the first while desk steps are off), then, after them, both check-tool sentences ("Check-tool sentences", same section)
 - Dispatch via **Agent tool** as a fresh subagent; set `model` and `effort` from the Preflight ladder for this task
 
 **Effort escalation** (local customization — keep when regenerating this skill): this skill explicitly sets the Agent tool's `model` and `effort` on every implementer, reviewer and debugger dispatch from the Preflight ladder and reviewer rule; an explicit level may sit below the session default, and that is intended.
@@ -158,6 +158,7 @@ For each task (one at a time):
   - Preserve the existing task-specific context: task text, spec refs, `_Boundary:_` scope, validation commands, implementer report, and the actual `git diff` as the primary source of truth.
   - Validation commands for the reviewer leave out full-test, UI-test and load-test steps unless the main conversation holds the desk for them at this handoff, and the reviewer prompt then carries the no-desk sentence ("Test commands for the reviewer" in "Desk coordination (areka-impl-watch)")
   - The reviewer subagent will run `git diff` itself to read the actual code changes and verify against the spec
+  - End the review prompt, after everything above, with the first check-tool sentence only ("Check-tool sentences" in "Desk coordination (areka-impl-watch)")
   - Dispatch via **Agent tool** as a fresh subagent; set `model` by the Preflight reviewer rule for this task
 - If review mode is `inline`:
   - Apply `kiro-review` in the parent context using the same task evidence and the actual `git diff`
@@ -191,7 +192,7 @@ For each task (one at a time):
 - Resolve `../kiro-debug/SKILL.md` relative to this skill's directory and pass its absolute path as `DEBUG_PROTOCOL_PATH`
 - Supply the task brief/boundary, exact spec references, failure output, reviewer findings, current changed files/diff, and relevant Implementation Notes/runtime constraints
 - Include attempted fixes and their observed results concisely, without copying the failed workers' conversation history
-- Append the two desk sentences of "Desk coordination (areka-impl-watch)" verbatim to the end of the prompt (only the first while desk steps are off)
+- Append the two desk sentences of "Desk coordination (areka-impl-watch)" verbatim to the end of the prompt (only the first while desk steps are off), then, after them, both check-tool sentences ("Check-tool sentences", same section)
 - Dispatch via **Agent tool** as a fresh subagent with `model` and `effort` one ladder step up (see Preflight); it reads the canonical `kiro-debug` procedure itself
 
 **Handle debug report**:
@@ -212,6 +213,8 @@ For each task (one at a time):
 
 For each selected task (the same Desk timing 2, 3, 4, 5, 8 and 9 as in Autonomous mode apply; with no implementer, the main conversation starts every task without requesting a desk, requests the exclusive-test desk right before a full-test or UI-test step and the load-test desks right before a measurement whose preparation is done, runs the step once after the turn, and runs `return` as soon as that run ends, per the Manual-mode bullet of timing 3):
 
+With no implementer subagent, the main conversation follows the first check-tool sentence itself ("Check-tool sentences", same condition).
+
 **1. Build Task Brief**:
 Before writing any code, read the relevant sections of requirements.md and design.md for this task and clarify:
 - What observable behaviors must be true when done (acceptance criteria)
@@ -225,7 +228,7 @@ Before writing any code, read the relevant sections of requirements.md and desig
 - **REFACTOR**: Improve code structure, remove duplication. All tests must still pass.
 - **VERIFY**: All tests pass (new and existing), no regressions. Confirm verification method passes.
 - **REVIEW**:
-  - `required`: Apply `kiro-review` before marking the task complete. If the host supports fresh subagents in manual mode, use a fresh reviewer (`model` by the Preflight reviewer rule, with this session's model as the implementer's); otherwise perform the review in the main context using the `kiro-review` protocol. Do NOT continue until the verdict is parseably `APPROVED`.
+  - `required`: Apply `kiro-review` before marking the task complete. If the host supports fresh subagents in manual mode, use a fresh reviewer (`model` by the Preflight reviewer rule, with this session's model as the implementer's; end its prompt with the first check-tool sentence, as in Step 3c); otherwise perform the review in the main context using the `kiro-review` protocol. Do NOT continue until the verdict is parseably `APPROVED`.
   - `inline`: Apply `kiro-review` in the main context before marking the task complete.
   - `off`: Skip task-local review, but note that `kiro-validate-impl` becomes the primary quality gate before any feature-level completion claim.
 - **MARK COMPLETE**:
@@ -408,6 +411,10 @@ The execution steps point here as "Desk timing N". Every command uses the call f
 **Two sentences for the implementer and the debugger**: on every dispatch (re-dispatches included), append them verbatim to the end of the prompt. While desk steps are `off`, append only the first: no desk exists this run, so full tests, UI tests and load tests go ahead without one. The templates stay unchanged.
 - `Do not run areka-impl-watch.exe; the controller owns the desk commands.`
 - `Run the full test, a build as heavy as it, or a UI test (tools/test-all.ps1 with any arguments, a workspace-wide cargo test or cargo build, tools/package.ps1, a per-spec real-run tool, standing up areka, a ghost or a window on the real desktop, operating the desktop with SendInput or computer-use) only when this prompt says the exclusive-test desk is held, and a load test (quiet-CPU measurement, deliberate CPU-load reproduction, timing comparison) only when it says the exclusive-test desk and the sole desk are held; crate tests and --ignored tests that show no window and measure no load (memory drawing, CLI, network), runs that only observe memory size, cargo check, clippy, format checks and builds that name their crates need no desk. A new or changed test that shows a window (even 0x0 or no-activate) or starts areka is named gui_... and gets #[ignore = "GUI: ..."]; run gui_ tests only while the exclusive-test desk is held (-- --ignored gui_ --test-threads=1). Wrap every run that shows areka, a ghost or a window on the real desktop, or that sends mouse or keyboard input, in the banner: pwsh -NoProfile -File tools/real-run.ps1 -- <command> [args...] (without -Desk; also when the run sends no input; not for tools/test-all.ps1). If the task needs a desk that is not held, stop before that step and report NEEDS_CONTEXT with "MISSING: exclusive-test desk: <what>" or "MISSING: load-test desks: <what and roughly how long>". Before you ask for the load-test desks, finish all the preparation, including every build the measurement uses; once they are held, do only the measurement. When a desk is said to be held, run the step that needs it once and come back at once, pass or fail: even when it is red, do not fix and rerun while holding the desk, but report NEEDS_CONTEXT with "DESK_RUN_DONE: <result summary>".`
+
+**Check-tool sentences**: append them verbatim to the end of the prompt (after the desk sentences) only when the repository has `tools/impl-check-break.ps1`; without that file, append neither. Desk steps `on` or `off` makes no difference. Implementer and debugger get both, every reviewer gets only the first. The templates stay unchanged.
+- `When you break code to see a test turn red, use tools/impl-check-break.ps1 (never break and restore by hand); to look for new warnings, use tools/impl-check-warnings.ps1 (do not filter cargo check output yourself); to rerun the reds of a full-test log before any fix, use tools/impl-check-rerun.ps1 (do not rebuild with cargo test -p). How to call them: doc/testing.md, section "実装とレビューの確かめの道具".`
+- `A run that shows areka, a ghost or a window on the real desktop, or that takes the mouse or keyboard, needs the banner. How to call it: doc/impl-watch.md and doc/testing.md, section "マウスかキーボードを奪う走りに帯を付ける".`
 
 ### Never
 

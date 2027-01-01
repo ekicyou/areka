@@ -314,7 +314,7 @@ else echo "desk: id=$ID repo=$R"; fi
   | `tools/**`・`.github/**`・`.claude/**` の、上のほかの物 | 検査の組だけ（道具の自己確認が入っている。CI のビルドは 1.6 で見てある） |
   | `vendors/sample_ghost/emo2.nar`（2.4 の差し替えも、前の回の分も） | 検査の組 ＋ 下の「emo2 を読む試験」 |
 
-- **検査の組**: `pwsh -NoProfile -File tools/test-all.ps1 -ChecksOnly -License`（約 6 分）。`-License` は `THIRD-PARTY-NOTICES.md` を作り直すので、どの範囲でも省かない。
+- **検査の組**: `pwsh -NoProfile -File tools/test-all.ps1 -ChecksOnly -License`（全体テストのテストの組と並べた 2027-01-01 の走りでは、段の合計が約 39 分。単独の時間は測っていない）。`-License` は `THIRD-PARTY-NOTICES.md` を作り直すので、どの範囲でも省かない。
 - **文書を読む試験**: `cargo test --no-fail-fast -j 4 -p ukadoc-survey -p log-capture-kit`。加えて、変わったファイルごとに `git grep -lF '{ファイルの名前}' -- 'crates/**/*.rs'` を引き、ほかのクレートの試験が読んでいれば、`cargo test -p {クレート} {試験のモジュールの名前}` で、その試験だけを足す。
 - **emo2 を読む試験**（約 15 分）: 先に取り寄せと補助の exe をそろえる。`areka` のクレートの試験は入れず、3.3 の起動の確かめが、差し替えた emo2 で本体を動かす。
 

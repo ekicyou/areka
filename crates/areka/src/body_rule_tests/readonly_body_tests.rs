@@ -3,7 +3,7 @@
 use std::path::Path;
 
 /// `src_root` の下の `.rs` を全部（試験と試験の土台も含む）`(src/ からの相対パス, 本文)` で集める。
-fn all_sources(src_root: &Path) -> Vec<(String, String)> {
+pub(crate) fn all_sources(src_root: &Path) -> Vec<(String, String)> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
         let entries = std::fs::read_dir(dir).unwrap_or_else(|e| {
             panic!("木を歩けない（走査が空振りする）: {} — {e}", dir.display())
@@ -33,7 +33,7 @@ fn all_sources(src_root: &Path) -> Vec<(String, String)> {
 }
 
 /// 字面 `needle` を含む行（註釈の行と、定義の行 `def` を除く）を持つファイルの相対パス。
-fn files_calling(files: &[(String, String)], needle: &str, def: &str) -> Vec<String> {
+pub(crate) fn files_calling(files: &[(String, String)], needle: &str, def: &str) -> Vec<String> {
     files
         .iter()
         .filter(|(_, src)| {

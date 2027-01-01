@@ -70,6 +70,18 @@ mod doc_tables {
         assert_eq!(RECORD_TARGET, TARGET_ERROR);
     }
 
+    /// スタイルシートの大きさの 9 語は strict の記録を残さない。
+    #[test]
+    fn stylesheet_size_keywords_replay_without_a_record() {
+        for word in [
+            "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
+            "smaller",
+        ] {
+            let script = format!(r"\f[height,{word}]a\e");
+            assert_eq!(play(&script), [], "{word}");
+        }
+    }
+
     /// ⑶ の 22 行: 「出る台本」で文書の種類と文面の記録が 1 件残り、「出ない台本」で残らない。
     #[test]
     fn diagnostic_rows_replay_as_the_document_says() {

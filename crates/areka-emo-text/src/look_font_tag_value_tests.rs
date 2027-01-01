@@ -117,7 +117,7 @@ fn the_three_keys_that_carry_a_value_are_interpreted() {
 #[test]
 fn the_stylesheet_size_keywords_are_the_nine_css_words() {
     assert_eq!(
-        STYLESHEET_SIZE_KEYWORDS.to_vec(),
+        STYLESHEET_SIZES.map(|(word, _)| word).to_vec(),
         vec![
             "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
             "smaller",
@@ -212,7 +212,19 @@ fn a_non_finite_height_leaves_the_size_alone() {
 /// `Default`・`X-Large` は読めない値である。
 #[test]
 fn a_height_value_that_cannot_be_read_leaves_the_size_alone() {
-    for value in ["abc", "15px", "1.2.3", "", "+", "%", "Default", "X-Large"] {
+    for value in [
+        "abc",
+        "15px",
+        "1.2.3",
+        "",
+        "+",
+        "%",
+        "Default",
+        "X-Large",
+        "Large",
+        "xxx-large",
+        "12pt",
+    ] {
         expect_refused(&["height", value], REASON_BAD_HEIGHT);
     }
 }
@@ -224,16 +236,89 @@ fn a_height_needs_exactly_one_value() {
     expect_refused(&["height", "15", "20"], REASON_VALUE_COUNT);
 }
 
-/// スタイルシートの大きさキーワードは語彙として受理し、**大きさは変えず**印を返す。
+/// スタイルシートの 9 語は大きさだけを変える（既定 20・今の大きさ 33）。
 #[test]
-fn a_stylesheet_size_keyword_is_accepted_as_vocabulary_only() {
-    for value in STYLESHEET_SIZE_KEYWORDS {
-        let note = expect_only(&["height", value], |_| {});
-        assert_eq!(
-            note,
-            Some(Note::StylesheetKeyword),
-            "\\f[height,{value}] は語彙のみの印を返す"
-        );
+fn a_stylesheet_size_keyword_changes_only_the_size() {
+    let cases = [
+        ("xx-small", 12.0_f32),
+        ("x-small", 15.0),
+        ("small", 17.777779),
+        ("medium", 20.0),
+        ("large", 24.0),
+        ("x-large", 30.0),
+        ("xx-large", 40.0),
+        ("larger", 39.6),
+        ("smaller", 27.5),
+    ];
+    assert_eq!(cases.len(), 9);
+    for (value, want) in cases {
+        let note = expect_only(&["height", value], |look| look.height = want);
+        assert_eq!(note, None, "{value} は記録を要さない");
+    }
+}
+
+/// `larger`／`smaller` は今の大きさに重ねて効き、絶対の 7 語は重ならない。
+#[test]
+fn relative_size_keywords_stack_and_absolute_ones_do_not() {
+    let layers = value_layers();
+    let mut look = styled();
+    let steps = [
+        ("20", 20.0_f32),
+        ("larger", 24.0),
+        ("larger", 28.8),
+        ("smaller", 24.0),
+        ("smaller", 20.0),
+        ("x-large", 30.0),
+        ("large", 24.0),
+        ("10", 10.0),
+        ("larger", 12.0),
+        ("+10", 22.0),
+        ("smaller", 18.333334),
+        ("50%", 10.0),
+        ("larger", 12.0),
+        ("xx-large", 40.0),
+        ("smaller", 33.333332),
+    ];
+    for (value, want) in steps {
+        apply_font_tag(&mut look, &layers, &["height", value])
+            .unwrap_or_else(|issue| panic!("\\f[height,{value}] が拒まれた: {issue:?}"));
+        assert_eq!(look.height, want, "\\f[height,{value}] の後の大きさ");
+    }
+}
+
+/// 絶対の 7 語は、`\f[disable]` の後でも既定の大きさが基準。
+#[test]
+fn absolute_size_keywords_are_measured_against_the_default_size_while_disabled() {
+    let layers = value_layers();
+    for (value, want) in [("large", 24.0_f32), ("medium", 20.0)] {
+        let mut look = styled();
+        apply_font_tag(&mut look, &layers, &["disable"]).expect("disable は受理される");
+        assert_eq!(look.height, 14.0);
+        apply_font_tag(&mut look, &layers, &["height", value]).expect("語は受理される");
+        assert_eq!(look.height, want, "{value}");
+    }
+}
+
+/// `larger` の結果が有限の値にならなければ大きさを変えない。
+#[test]
+fn larger_that_overflows_leaves_the_size_alone() {
+    let mut look = styled();
+    look.height = 3e38;
+    let issue = apply_font_tag(&mut look, &value_layers(), &["height", "larger"])
+        .expect_err("有限でない大きさは拒まれる");
+    assert_eq!(issue.reason, REASON_HEIGHT_NOT_POSITIVE);
+    assert_eq!(look.height, 3e38);
+}
+
+/// `large` は `120%` とビットまで同じ大きさになる。
+#[test]
+fn large_equals_120_percent_bit_for_bit() {
+    let mut layers = value_layers();
+    layers.default.height = 12.0;
+    for value in ["large", "120%"] {
+        let mut look = styled();
+        apply_font_tag(&mut look, &layers, &["height", value]).expect("受理される");
+        assert_eq!(look.height, 14.4, "{value}");
     }
 }
 

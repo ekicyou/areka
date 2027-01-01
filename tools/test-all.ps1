@@ -44,6 +44,9 @@
   - real run parts check: 帯と走りを包む道具の自分の検査（tools/real-run.selftest.ps1 を別のプロセスで・ネットを使わない・画面と入力と机に触らない）
   - app icon check: アプリアイコンの道具の自分の検査（tools/app-icon.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - cursor art check: カーソルの絵の道具の自分の検査（tools/cursor-art.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  - impl check break: 壊して戻す道具の自分の検査（tools/impl-check.selftest.ps1 break を別のプロセスで・ネットを使わない）
+  - impl check warnings: 新しい警告だけを数える道具の自分の検査（tools/impl-check.selftest.ps1 warnings を別のプロセスで・ネットを使わない）
+  - impl check rerun: 赤のテストを回し直す道具の自分の検査（tools/impl-check.selftest.ps1 rerun を別のプロセスで・ネットを使わない）
   - perf loop selftest: 性能改善ループの道具の自分の検査（tools/perf/perf-loop.ps1 selftest を別のプロセスで）
   - -License のときだけ cargo deny check と cargo about generate（clarify の照合に失敗した警告が出たら赤にし、THIRD-PARTY-NOTICES.md は書き換えない）
   i686 のテストは検査の組へ移さない（x64 のテストが起こしている最中の helper の exe を建て直しうる）。
@@ -127,6 +130,9 @@ if ($ChecksOnly) {
     Step 'real run parts check' { pwsh -NoProfile -File tools/real-run.selftest.ps1 }
     Step 'app icon check' { pwsh -NoProfile -File tools/app-icon.ps1 -SelfTest }
     Step 'cursor art check' { pwsh -NoProfile -File tools/cursor-art.ps1 -SelfTest }
+    Step 'impl check break' { pwsh -NoProfile -File tools/impl-check.selftest.ps1 break }
+    Step 'impl check warnings' { pwsh -NoProfile -File tools/impl-check.selftest.ps1 warnings }
+    Step 'impl check rerun' { pwsh -NoProfile -File tools/impl-check.selftest.ps1 rerun }
     Step 'perf loop selftest' { pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest }
     if ($License) {
         Step 'cargo deny check' { cargo deny check }
