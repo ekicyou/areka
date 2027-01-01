@@ -87,6 +87,18 @@ pub(crate) fn pump_until_idle() {
     MessageLoop::run(|_, _| FilterResult::Forward);
 }
 
+/// 捨てるときに UI のループを 1 回回す欄（装置と送信端の欄の後に置く）。
+pub(crate) struct PumpOnDrop;
+
+impl Drop for PumpOnDrop {
+    fn drop(&mut self) {
+        // 巻き戻りの途中で受け手が panic すると、二重の panic でプロセスが落ちる。
+        if !std::thread::panicking() {
+            pump_until_idle();
+        }
+    }
+}
+
 /// テスト用 BalloonModel（幾何のみ・font 未指定＝既定 ＭＳ ゴシック 12px・
 /// validrect 未指定＝画像全域・wordwrap 未指定＝右辺折返し）。
 pub(crate) fn geo_model() -> BalloonModel {

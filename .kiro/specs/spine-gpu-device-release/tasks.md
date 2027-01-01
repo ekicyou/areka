@@ -68,7 +68,7 @@
   - _Dispatch: mechanical — 設計が位置と片付けの順を示している_
   - _Requirements: 1.4, 3.3_
 
-- [ ] 4.3 (P) `areka-emo-text` の支えを直す
+- [x] 4.3 (P) `areka-emo-text` の支えを直す
   - このクレートは `areka-runtime` を引けないので、自分のテストの支えに同じ役の小さな型を置き、支えの最後の欄に足す。
   - 選択の印のテストの束では、送信端を持つ欄を支えより前へ移す。
   - 直しの後の数は、2.1 の使い捨ての数え方で測る。参照を数える支えは、このクレートからは引けない。
@@ -119,3 +119,4 @@
 - 3.2: 直しを外すと片付けの後の参照は 9、直しが在ると 1。`finish_ui_task` の失敗は `areka-session` と `areka` の走りで 0 件なので、残る送信端は無い。`areka` の全部の走りで `alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回赤になった（+768・−604 バイト）。`alloc-talk-cage-flakes` に同じ値の行が在る（きょうだいのテスト `a_long_box_talk_…`）。数える区間に片付けは入らないので、この直しとは関係が無い。組だけの 3 回の走りは緑。
 - 3.3: 増えは 5 回の走りで最大 0 本・27.6 MB（許す幅は 5 本・50 MB）。直しを外すと 75 本・312.5 MB。
 - 4.1: 片付けの後の参照は 3 つとも 1（前は `LapRig` 9・`GpuRig` 9・`Frontend` 24）。clippy の `dump_surface_gpu_test_support.rs` の `needless_borrow` は前から在る。
+- 4.3: `actor_parallel_tests.rs` の `let (_talk, stages) = walk_flows(&wrapping_rig(), …)` は、`talk` が支えより長く残る。字の配置だけを見て GPU で描かないので、装置は残らない（要件 3.4 により直さない）。

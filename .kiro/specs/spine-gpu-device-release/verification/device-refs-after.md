@@ -5,7 +5,7 @@
 ## 条件
 
 - 測った日: 2027-01-01。
-- コード: `e882d4e51` に、下の表の上の 3 つの支えへ欄を足した物。下の 2 行は、`3c02a8d28` に `areka-input` の直しを足した物。
+- コード: `e882d4e51` に、下の表の上の 3 つの支えへ欄を足した物。`areka-input` の 2 行は、`3c02a8d28` に直しを足した物。`areka-emo-text` の 2 行は、`59f8e0788` に直しを足した物。
 - debug ビルド、実のハードウェア GPU。窓は出していない。
 - テストは支えごとに別の `cargo test` で、1 本だけを走らせた（`--nocapture`）。
 
@@ -22,12 +22,18 @@
 | `Frontend` | `areka-runtime` の `a_preview_of_a_future_script_keeps_the_shown_glyphs_in_place` | 同上 | 24 | 1 |
 | `areka-input` の `Rig` | `areka-input` の `a_right_press_on_a_link_is_recorded_without_selecting_or_breaking` | `_permit` の前の欄 `_pump` | 9 | 1 |
 | 支えを通さない 1 本 | `areka-input` の `a_pressed_choice_row_settles_and_pressing_it_again_selects_nothing_without_warn` | テストの終わりで送信端を捨て、`finish_ui_task`、実行時を捨てる | 9 | 1 |
+| `areka-emo-text` の `Rig`（`Scene` を通す） | `areka-emo-text` の `definition_and_script_reach_the_painted_result` | `Rig` の最後の欄 `_pump`。`Scene` の欄 `talk` を `rig` の前へ移す | 16 | 1 |
+| `areka-emo-text` の `Rig`（直に使う） | `areka-emo-text` の `a_motion_in_the_full_text_rebuilds_the_surface_once_no_later_than_the_first_glyph` | `Rig` の最後の欄 `_pump` | 12 | 1・1 |
 
 `Frontend` のテストは支えを 3 回作る。表は 3 つ目の数である。1 つ目と 2 つ目は、直しの後も 1 だった。
+
+`a_motion_in_the_full_text_…` も支えを 2 回作る。「前」は 2 つ目の数である（1 つ目は 1）。「後」は 2 つの数を並べた。この行の「前」は、直しを入れる直前に同じコードで測った。`Scene` の行の「前」の 16 も、同じ時に測り直して同じ値だった。
 
 ## 測り方
 
 `device-refs.md` の「測り方」と同じコード・同じテストで測った。使い捨ての行は測った後に戻した。
+
+直に使うテストは `device-refs.md` の表に無い。`actor_reveal_motion_margin_tests.rs` の `stage` の中、`rig.world = world;` の直後で `hold("direct", &rig.world)` を呼んだ。`say("before teardown")` は置いていない。
 
 ## 出力
 
@@ -43,4 +49,22 @@ settle test#0 before teardown: d2d=15
 settle test#0 after teardown: d2d=1
 input Rig#0 before teardown: d2d=15
 input Rig#0 after teardown: d2d=1
+```
+
+`areka-emo-text`（直しの前）:
+
+```text
+scene#0 before teardown: d2d=22
+scene#0 after teardown: d2d=16
+direct#0 after teardown: d2d=1
+direct#1 after teardown: d2d=12
+```
+
+`areka-emo-text`（直しの後）:
+
+```text
+scene#0 before teardown: d2d=22
+scene#0 after teardown: d2d=1
+direct#0 after teardown: d2d=1
+direct#1 after teardown: d2d=1
 ```
