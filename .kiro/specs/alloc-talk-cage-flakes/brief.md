@@ -140,7 +140,7 @@ A（開発者が起票を頼んだ）。
 - 再現のしかた: 8 本の組を 6 本ずつ並べて走らせると、約 5 分に 1〜3 回赤が出る。
 - 参照先: `.kiro/specs/completed/crate-tangle-tests-home/tasks.md` の Implementation Notes の 6.1・6.3。
 
-## 申し送り（spine-gpu-device-release より・2027-01-02）
+## 申し送り（spine-gpu-device-release より・2027-01-01）
 
 - **赤が 1 件増えた**: `alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` が、`cargo test -p areka` を通しで走らせたときに 1 回赤になった（+768・−604 バイト）。3 つの組だけの走り 3 回と、完了の前の 25 本の走りでは緑だった。数える区間に足場の片付けは入らないので、この spec の直しとは関係が無い。
 - **変わった事実**: `SpineHarness` は、片付けで文字の受け取りの仕事を終わらせ、GPU の装置を放すようになった。上の「捨てた後も GPU の装置を残す」は、もう当たらない。

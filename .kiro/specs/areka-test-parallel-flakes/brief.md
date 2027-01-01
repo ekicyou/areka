@@ -177,7 +177,7 @@
 
 - **件 14 の追加**: 横書きの `baked_and_placed_emoji_match_the_direct_draw` が、`cargo test -p areka-emo-text` の中で 1 回赤になった（違う画素 2）。その後の 3 回の走りでは緑だった。原因は調べていない。
 
-## 申し送り（spine-gpu-device-release より・2027-01-02）
+## 申し送り（spine-gpu-device-release より・2027-01-01）
 
 - **件 15**: `crates/areka-session/src/shell_balloon_switch_composite_tests.rs` の `a_composite_shell_is_switched_to_and_reloaded_with_the_tables_of_its_lenders` が、`cargo test -p areka-session` の通しの走り（`--test-threads=4`・ほかの作業場のビルドと重なった回）で 1 回赤になった。
   - 赤の文: 175 行の `assert_eq!` で `left: []`。`OnShellChanged` の呼び出しがまだ記録されていない。組に分けた走りと、回し直し 1 回では緑だった。
