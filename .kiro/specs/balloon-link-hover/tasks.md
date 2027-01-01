@@ -4,7 +4,7 @@
 > 各タスクの完了は、触ったクレートの `cargo test` で確かめる。全体テストは `/kiro-complete` の 1 回だけである。
 > 型・場所・順の正本は `design.md` である。新しいテストは、`design.md` の「New Files」の兄弟のファイルに置く。
 
-- [ ] 1. 着地後の `main` と設計を突き合わせる
+- [x] 1. 着地後の `main` と設計を突き合わせる
   - `/kiro-impl` の進行役が自分で行う。開発者との話し合いになりうるので、下請けに出さない
   - 始める前に `anchor-style-canon` が `main` に着地していることを確かめ、`origin/main` を取り込む。未着地なら、始めずに開発者へ知らせて止まる
   - `design.md` の「検証した時点の `main`」から、取り込んだ `main` までの変更のうち、`design.md` が名指すファイルと関数を突き合わせる
@@ -145,4 +145,6 @@
 
 ## Implementation Notes
 
-（タスク 1 の結果を最初に書く）
+- 1: 見た範囲は `d206c1c90` から `c2eb114ce` まで（コードの変更は PR#943 と PR#944 の 2 つ）。型・関数の形・処理の順・要件に響くずれは無い。行数と行番号のずれは `doc/compat-architecture.md`（1,238 行）と `doc/anchor-compat.md`（157 行・直す行は `:144`）の 2 つで、`design.md` を直した。
+- 1: `sakura-time-critical` と `range-choice-tag` は、どちらも未着地。2.2 と 3.6 の条件つきの項は行わない。5.1 の「`sakura-time-critical` の brief へ 5 項を書き写す」は行う。
+- 1: brief の申し送り（`anchor-style-canon`）の論点は、設計のとおり「強調の控え（`choice_hover`）を使わず、当たりの行を自分で引く」で決まっている。`settle_after_selection` と `dispatch_selection` の引数が増えたが、この spec は触らない。

@@ -2,7 +2,7 @@
 
 行番号は、このブランチのソースを読んで確かめた値である。ビルドとテストは実行していない。調べた経過は `research.md` にある。
 
-**検証した時点の `main`**: `d206c1c908dfbd6602cad4c191163de1fa5e5dcf`（`design-validation.md`）。
+**検証した時点の `main`**: `d206c1c908dfbd6602cad4c191163de1fa5e5dcf`（`design-validation.md`）。`c2eb114ce` までの変更は突き合わせ済み（`tasks.md` の Implementation Notes）。
 
 ## Overview
 
@@ -135,8 +135,8 @@ graph TD
 | `doc/testing.md` | 299 | 300 | 実機の走りの説明 |
 | `doc/ukadoc-coverage/ledger/shiori.toml` | 16,328 | 16,340 | 3 行（`:1150`・`:1800`・`:12095`） |
 | `doc/ukadoc-coverage/` の `briefing.md`・`report/shiori.md`・`report/summary.md`・`roadmap-draft.md` | — | — | 台帳の 3 行に合わせて、報告を作り直し、件数と spec の行を合わせる |
-| `doc/compat-architecture.md` | 1,224 | 1,250 | §8 に「ツールチップ（リンクの説明）」の節 |
-| `doc/anchor-compat.md` | 129 | 129 | `:116` の行 |
+| `doc/compat-architecture.md` | 1,238 | 1,264 | §8 に「ツールチップ（リンクの説明）」の節 |
+| `doc/anchor-compat.md` | 157 | 157 | `:144` の行 |
 | `book/src/usage-menu.md` | 273 | 290 | 「リンクの行き先をコピーする」の手前に 1 項 |
 
 ### 変えないことを確かめるファイル
