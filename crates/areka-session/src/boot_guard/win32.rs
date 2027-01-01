@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use windows_core::{BOOL, HSTRING, NTSTATUS, PCWSTR, PWSTR};
 
-use super::door::{ConnError, Connection};
+use super::door::{ConnError, Connection, Listener};
 use super::enter::{Exchange, RefusedWhy, SilentWhy, Take};
 use super::wire::{AnswerWord, HEAD_LEN, Head, read_head};
 use crate::bindings::*;
@@ -542,6 +542,17 @@ impl Connection for PipeEnd {
                 return ended;
             }
         }
+    }
+}
+
+impl Listener for PipeEnd {
+    fn next_client(&mut self) -> Result<(), ConnError> {
+        self.wait_client(None)
+    }
+
+    fn cut(&mut self) -> Result<(), ConnError> {
+        self.disconnect()
+            .map_err(|failure| ConnError::Broken(failure.code))
     }
 }
 

@@ -14,6 +14,8 @@ use super::wire::{
 const ANSWER_RESERVE: Duration = Duration::from_millis(100);
 /// 記録の回数を数えるために番号を覚えておく頼みの数。
 const REMEMBERED: usize = 64;
+/// 受け口を終えるまでに、続けて許す失敗の数。
+const MAX_FAILURES: u32 = 5;
 
 /// 受け口につながった 1 本の接続の口。
 pub(crate) trait Connection {
@@ -25,6 +27,14 @@ pub(crate) trait Connection {
     fn peer_connected(&mut self) -> bool;
     /// 相手が閉じるか期限まで待ち、待ちが終わった理由を返す。閉じたときは `Broken`。
     fn wait_peer_close(&mut self, deadline: Instant) -> ConnError;
+}
+
+/// 相手を 1 つずつ受ける口。
+pub(crate) trait Listener: Connection {
+    /// 次の相手がつながるか、止める合図が来るまで待つ。
+    fn next_client(&mut self) -> Result<(), ConnError>;
+    /// 相手を切り、次の相手を待てるようにする。
+    fn cut(&mut self) -> Result<(), ConnError>;
 }
 
 /// 接続の読み書きや待ちが終わった理由。
@@ -104,6 +114,41 @@ fn first_time(ids: &mut VecDeque<RequestId>, id: RequestId) -> bool {
     }
     ids.push_back(id);
     true
+}
+
+/// 止める合図が来るか、接続を待てなくなるまで、相手を 1 つずつ扱う。
+pub(crate) fn serve_clients(door: &mut impl Listener, inbox: &Inbox) {
+    let mut log = DoorLog::default();
+    let mut failures = 0;
+    loop {
+        let waited = door.next_client();
+        if waited == Err(ConnError::Stopped) {
+            return;
+        }
+        if waited.is_ok() {
+            serve_connection(door, inbox, &mut log, Instant::now());
+        }
+        // 切れない口は、次の待ちが前の相手ですぐ終わる。待ちの失敗と同じに数えないと空回りする。
+        let Err(error) = waited.and(door.cut()) else {
+            failures = 0;
+            continue;
+        };
+        failures += 1;
+        tracing::warn!(
+            event = "boot_door_wait_failed",
+            ?error,
+            failures,
+            "[boot_guard] 受け口で次の相手を待てません"
+        );
+        if failures == MAX_FAILURES {
+            tracing::error!(
+                event = "boot_door_stopped",
+                ?error,
+                "[boot_guard] 受け口を終えます（2 つ目の areka からの頼みは受け取れません）"
+            );
+            return;
+        }
+    }
 }
 
 /// 1 つの接続を扱い、記録を残す。`now` はつながった時刻。切るのは呼び手。

@@ -483,3 +483,142 @@ fn close_or_stop_after_the_answer_leaves_no_warning_even_past_the_limit() {
         assert!(warn_or_worse(&events).is_empty(), "{close:?}: {events:?}");
     }
 }
+
+/// 1 つの相手を受けた答えと、切った答え。
+type Turn = (Result<FakePeer, ConnError>, Result<(), ConnError>);
+
+/// 台本どおりに相手を受ける口。台本が尽きたら止まる。
+#[derive(Default)]
+struct FakeListener {
+    turns: VecDeque<Turn>,
+    peer: Option<FakePeer>,
+    served: Vec<FakePeer>,
+}
+
+impl FakeListener {
+    fn new(turns: impl IntoIterator<Item = Turn>) -> Self {
+        Self {
+            turns: turns.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
+    /// 台本の残りの数と、扱った相手と、残した記録を返す。
+    fn run(mut self, inbox: &Inbox) -> (usize, Vec<FakePeer>, Vec<CapturedEvent>) {
+        let ((), events) = capture(|| serve_clients(&mut self, inbox));
+        (self.turns.len(), self.served, events)
+    }
+
+    fn peer(&mut self) -> &mut FakePeer {
+        self.peer.as_mut().unwrap()
+    }
+}
+
+impl Connection for FakeListener {
+    fn read_exact(&mut self, buf: &mut [u8], deadline: Instant) -> Result<(), ConnError> {
+        self.peer().read_exact(buf, deadline)
+    }
+
+    fn write_all(&mut self, bytes: &[u8], deadline: Instant) -> Result<(), ConnError> {
+        self.peer().write_all(bytes, deadline)
+    }
+
+    fn peer_connected(&mut self) -> bool {
+        self.peer().peer_connected()
+    }
+
+    fn wait_peer_close(&mut self, deadline: Instant) -> ConnError {
+        self.peer().wait_peer_close(deadline)
+    }
+}
+
+impl Listener for FakeListener {
+    fn next_client(&mut self) -> Result<(), ConnError> {
+        assert!(self.peer.is_none(), "前の相手を切る前に、次を待った");
+        match self.turns.front_mut() {
+            None => Err(ConnError::Stopped),
+            Some((Ok(peer), _)) => {
+                self.peer = Some(std::mem::replace(peer, FakePeer::new(Vec::new())));
+                Ok(())
+            }
+            Some((Err(error), _)) => Err(*error),
+        }
+    }
+
+    fn cut(&mut self) -> Result<(), ConnError> {
+        self.served.extend(self.peer.take());
+        self.turns.pop_front().unwrap().1
+    }
+}
+
+const LOST: ConnError = ConnError::Broken(6);
+
+fn served(n: u32) -> Turn {
+    (Ok(FakePeer::new(frame(&ask(n)))), Ok(()))
+}
+
+fn not_waited() -> Turn {
+    (Err(LOST), Ok(()))
+}
+
+fn not_cut() -> Turn {
+    (Ok(FakePeer::cut(Vec::new(), LOST)), Err(LOST))
+}
+
+#[test]
+fn the_door_serves_until_it_is_stopped() {
+    let inbox = Inbox::default();
+    let left = (Ok(FakePeer::cut(Vec::new(), LOST)), Ok(()));
+    let (rest, peers, events) = FakeListener::new([served(1), left, served(2)]).run(&inbox);
+
+    assert_eq!(rest, 0);
+    assert_eq!(
+        peers.iter().map(FakePeer::answer).collect::<Vec<_>>(),
+        [Some(AnswerWord::Accepted), None, Some(AnswerWord::Accepted)]
+    );
+    assert_eq!(inbox.take_all(), [ask(1), ask(2)]);
+    abandoned(&events);
+}
+
+#[test]
+fn the_door_remembers_its_records_across_clients() {
+    let inbox = Inbox::default();
+    let (_, _, events) = FakeListener::new([served(1), served(1)]).run(&inbox);
+    assert_eq!(levels_of(&events, "boot_request_received"), [Level::INFO]);
+
+    let _ = inbox.set_closing(true);
+    let (_, _, events) = FakeListener::new([served(2), served(2)]).run(&inbox);
+    assert_eq!(
+        levels_of(&events, "boot_request_closing"),
+        [Level::INFO, Level::DEBUG]
+    );
+}
+
+#[test]
+fn five_failures_in_a_row_end_the_door_with_one_error() {
+    for failing in [not_waited, not_cut] {
+        let turns = (0..5).map(|_| failing()).chain([served(1)]);
+        let inbox = Inbox::default();
+        let (rest, _, events) = FakeListener::new(turns).run(&inbox);
+
+        assert_eq!(rest, 1, "5 回目で終える");
+        assert!(inbox.take_all().is_empty());
+        assert_eq!(levels_of(&events, "boot_door_stopped"), [Level::ERROR]);
+        assert_eq!(
+            levels_of(&events, "boot_door_wait_failed"),
+            [Level::WARN; 5]
+        );
+    }
+}
+
+#[test]
+fn a_served_client_clears_the_failures_before_it() {
+    let four = || (0..4).map(|_| not_waited());
+    let turns = four().chain([served(1)]).chain(four()).chain([served(2)]);
+    let inbox = Inbox::default();
+    let (rest, _, events) = FakeListener::new(turns).run(&inbox);
+
+    assert_eq!(rest, 0);
+    assert_eq!(inbox.take_all(), [ask(1), ask(2)]);
+    assert!(events_named(&events, "boot_door_stopped").is_empty());
+}
