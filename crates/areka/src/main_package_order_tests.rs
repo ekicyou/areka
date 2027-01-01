@@ -1,6 +1,10 @@
 //! 判定 → 読み取りだけの旗 → 置き場の確かめ → ログのファイル、の並びを `main.rs` の本文で固定する。
 
+use std::path::Path;
+
 use areka_runtime::source_text_test_support::{code_only, index_of};
+
+use crate::body_rule_tests::readonly_body_tests::{all_sources, files_calling};
 
 #[test]
 fn main_judges_then_checks_the_user_root_before_opening_the_log_file() {
@@ -41,6 +45,29 @@ fn main_puts_the_install_guard_in_the_world_once_before_the_first_ghost() {
     assert!(index_of(&code, install) < index_of(&code, "= boot_first_ghost("));
 }
 
+/// 据え忘れると項目が黙って選べないままになり、試験が据えると本物のスタートメニューに触れる。
+#[test]
+fn only_main_puts_the_start_menu_place_in_the_world_once_before_the_first_ghost() {
+    let code = code_only(include_str!("main.rs"));
+    let install = concat!("start_menu::", "install(");
+    assert_eq!(code.matches(install).count(), 1, "据えるのは 1 回");
+    assert!(index_of(&code, install) < index_of(&code, "= boot_first_ghost("));
+
+    let files = all_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+    let def = concat!("fn ", "install(");
+    assert_eq!(
+        files_calling(&files, concat!("start_menu::", "install"), def),
+        ["main.rs"]
+    );
+    // `use super::*` で名前だけで呼べる所は、裸の呼び出しも禁じる。
+    let bare: Vec<_> = files
+        .into_iter()
+        .filter(|(rel, _)| rel.starts_with("start_menu"))
+        .collect();
+    assert_eq!(bare.len(), 2, "start_menu.rs とその試験が走査に見えない");
+    assert!(files_calling(&bare, "install(", def).is_empty());
+}
+
 /// ゴーストを出さない起動は、通知の許可を確かめる据え付けより前に終わる。
 #[test]
 fn main_watches_notifications_only_when_it_shows_a_ghost() {
@@ -62,7 +89,7 @@ fn main_watches_notifications_only_when_it_shows_a_ghost() {
 
 /// 実機でだけ `true` になる判定を、定数や別の値に替えたら赤にする。
 #[test]
-fn production_passes_the_package_judgement_to_the_bridge_and_initial_install() {
+fn production_passes_the_package_judgement_to_the_bridge_initial_install_and_start_menu() {
     let squeezed = |src: &str| code_only(src).split_whitespace().collect::<String>();
     for (code, call) in [
         (
@@ -72,6 +99,10 @@ fn production_passes_the_package_judgement_to_the_bridge_and_initial_install() {
         (
             squeezed(include_str!("install/startup.rs")),
             "initial_install_dir(areka_session::package::is_msix(),",
+        ),
+        (
+            squeezed(include_str!("menu/mod.rs")),
+            "start_menu_frame::register(world,areka_session::package::is_msix())",
         ),
     ] {
         assert_eq!(code.matches(call).count(), 1, "{call} が本番に無い");

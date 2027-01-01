@@ -77,7 +77,7 @@ graph LR
 | パスの比べ | 大文字と小文字を区別しない綴りの比べ（`OsStr::eq_ignore_ascii_case`）。指す先のファイルには触れない | 指す先がつながらない共有に在っても、比べる所で UI スレッドが待たない。登録したときの綴りをそのまま比べるので、ふつうはこれで足りる。別の綴り（リンクや短い名前）で指す物は「別の場所の `areka.exe`」に見え、選ぶと書き替わる |
 | テストの差し込み口 | フォルダと exe は World の資源 `StartMenuLink`、MSIX 版かどうかは登記の引数 | 資源が無い World では、選べない項目になるだけで何も読まない。`ReadOnlyRun`・`InstallSide` と同じ流儀 |
 
-research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`shell_balloon_switch_session_tests.rs` などが本物の結線（`body_register.rs` の `register_body` と、`RuntimeWired` を受けるメニューの受け手）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
+research.md は差し込み口を「引数か資源」としていた。フォルダと exe を資源にしたのは、`body_switch_tests/shell_balloon_switch_session_tests.rs` などが本物の結線（`body_register.rs` の `register_body` と、`RuntimeWired` を受けるメニューの受け手）で起動し、メニューの写しを取るため。結線が引数で本物の場所を渡すと、これらのテストが本物のスタートメニューを読む。資源は `fn main` だけが据えるので、テストは据えない限り読まない。
 
 ### Technology Stack
 
@@ -100,7 +100,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 ```
 
 ### 直すファイル（本番）
-- `crates/areka/src/menu/mod.rs` — `pub(crate) mod start_menu_frame;`、`Frame::StartMenu` を列挙と `Frame::ALL` の `OsNotification` と `Settings` の間に足す（17 → 18）。頭の説明の枠の数と一覧を合わせる。
+- `crates/areka/src/menu/mod.rs` — `pub(crate) mod start_menu_frame;`、`Frame::StartMenu` を列挙と `Frame::ALL` の `OsNotification` と `Settings` の間に足す（17 → 18）。頭の説明の枠の数と一覧を合わせる。`wire_runtime_menu` の説明「全部の枠を登記する」を、MSIX 版では「スタートメニューに登録」を登記しないことに合わせる。
 - `crates/areka/src/menu/layout.rs` — `SECTIONS` の `Row::Frame(Frame::OsNotification)` のすぐ下に `Row::Frame(Frame::StartMenu)`。
 - `crates/areka/src/menu/captions.rs` — `FRAME_CAPTIONS` の同じ位置に `(None, Frame::StartMenu, "スタートメニューに登録")`。
 - `crates/areka/src/menu/icons.rs` — `of_frame` に 1 腕。頭の説明の「手で描いた `bell.svg`」に `start-menu.svg` を足す。
@@ -111,7 +111,7 @@ crates/areka/menu-icons/start-menu.svg  # 図形の原本（手描き）
 
 ### 直すファイル（テスト）
 - `menu/mod_registry_tests.rs`・`menu/captions_tests.rs`・`menu/layout_tests.rs`・`menu/icons_tests.rs`・`menu/plan_tests.rs`（頭の説明だけ）
-- `session_tests/ghost_session_restart_tests.rs`・`session_tests/ghost_session_switch_tests.rs`
+- `body_switch_tests/ghost_session_restart_twice_tests.rs`・`body_switch_tests/ghost_session_switch_tests.rs`（`areka-session` の `ghost_session_restart_tests.rs` は別のファイルで、直さない）
 - `main_package_order_tests.rs`
 - `crates/areka/tests/reactor_real_run/menu_look.rs`
 
@@ -267,7 +267,7 @@ fn write_link(path: &Path, exe: &Path) -> io::Result<()>;
 上限を付けない理由は次のとおり。
 
 - 書く所で打ち切ると、書けたかどうかが分からないまま続くことになる。
-- 指す先が共有に在っても、`Resolve` を呼ばず、比べでもファイルに触れないので、待たない見込みである【未確認】。残るのは、プログラムのフォルダが応答しない共有に在るとき。
+- 指す先が共有に在っても、`Resolve` を呼ばず、比べでもファイルに触れないので、待たない（届かない共有を指すショートカットの読みは 7.7〜24.6 ミリ秒・`research.md` 12.2）。残るのは、プログラムのフォルダが応答しない共有に在るとき。
 - ゴースト・シェル・バルーンの枠も、置き場のフォルダを UI スレッドで直に読んでいて、同じ性質を持つ。
 
 ### メニュー
@@ -360,11 +360,11 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 - 数と並びを直す。所は「着手前に測り直す所」。
 - `layout_tests.rs` に、`Frame::StartMenu` だけを除いた計画の姿が、今の 31 行と同じになるテストを足す（1.5）。
 - `main_package_order_tests.rs` の `production_passes_the_package_judgement_to_the_bridge_and_initial_install` の列に、`menu/mod.rs` の `start_menu_frame::register(world,areka_session::package::is_msix())` を足す（1.4）。
-- `main_package_order_tests.rs` に、`main.rs` の `start_menu::install(` が 1 回だけ在り、`= boot_first_ghost(` より前に在ることを確かめるテストを足す。呼び手が `main.rs` だけであることは、`readonly_body_tests.rs` の走査と同じ形で確かめる。呼び出しが落ちると項目が黙って薄い色のままになり、テストの土台が呼ぶと本物のスタートメニューに触れるため（1.1・5.2・7.1）。
+- `main_package_order_tests.rs` に、`main.rs` の `start_menu::install(` が 1 回だけ在り、`= boot_first_ghost(` より前に在ることを確かめるテストを足す。呼び手が `main.rs` だけであることは、`body_rule_tests/readonly_body_tests.rs` の走査と同じ形で確かめる。呼び出しが落ちると項目が黙って薄い色のままになり、テストの土台が呼ぶと本物のスタートメニューに触れるため（1.1・5.2・7.1）。
 - `icons_tests.rs` では `start_menu_frame::register(&mut world, false)` を呼ぶ。資源を据えないので、何も読まない。
 
 ### 実機の確かめ（7.4）
-開発者が自分の端末から起動した areka で行い、`.kiro/specs/start-menu-entry/verification.md` に結果を書く。WinUI3 のメニューと、Windows App Runtime の無い PC か、それに当たる起動で出る Win32 のメニューの両方で行う。
+開発者が自分の端末から起動した areka で行い、`.kiro/specs/completed/start-menu-entry/verification.md` に結果を書く。WinUI3 のメニューと、Windows App Runtime の無い PC か、それに当たる起動で出る Win32 のメニューの両方で行う。
 
 1. 選ぶ → スタートメニューと検索に `areka` が areka のアイコンで出る。出るまでの時間も書く。
 2. スタートメニューから起動する → `areka.exe` を直に開いたときと同じゴーストが出る。
@@ -379,7 +379,7 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 |---|---|---|---|
 | 1 | `IPersistFile::Save` が `.lnk` で終わらない名前に保存できるか | できる。資料は「絶対パス」だけを求めている | `TEMP_NAME` を `areka.tmp.lnk` にする。保存の間だけ、スタートメニューに 2 つ目が見えうる |
 | 2 | 指す先が無くなった `.lnk` で `GetPath`（旗 0）が元のパスを返すか | 返す | `read_link` の旗を `SLGP_RAWPATH` にし、束縛に 1 つ足す |
-| 3 | 壊れた `.lnk` で `Load` か `GetPath` が失敗するか | `Load` が失敗するか、指す先が空になる。どちらも `Err` | `read_link` の判定を足す |
+| 3 | 壊れた `.lnk` で `Load` か `GetPath` が失敗するか | 測った答え: 空・でたらめなバイトは `Err`。途中で切れた物は `Ok` で返ることがある（`research.md` 12.1） | 直した。頭に「起動オプション在り」の印が立っているのに起動オプションが空なら、`read_link` が `Err` を返す |
 | 4 | メニューを開くまでの時間が、登録の有無でどれだけ延びるか | 50 ミリ秒未満 | `on_sta` の中身だけを、UI スレッドの MTA での直の呼び出しに替えて測り直す。それでも超えるなら、この設計の「開くたびに読む」を見直す |
 | 5 | 260 字以上の exe のパス | `SetPath` が失敗するか、切れたパスが入る。どちらも `save` の確かめで失敗になり、`error!` が残る | 直さない。登録できない制約として受け入れる |
 | 6 | アイコンを入れないと exe のアイコンになるか | なる。資料は「対応する物の絵を使う」と書く | `write_link` に `SetIconLocation(exe, 0)` を足し、束縛に 1 つ足す |
@@ -387,13 +387,13 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | 8 | 上げ直しの後も winget の入れ先のパスが同じか | 同じ（brief と実機の記録による） | 直さない。違えば「別の場所の `areka.exe`」になり、選び直すと直る |
 | 9 | 名前の付け替えだけで、スタートメニューに出て、解除で消えるか | 出る・消える | `save` と削除の後に `SHChangeNotify` を呼び、束縛に足す |
 | 10 | 届かない共有（例: `\\192.0.2.1\x\areka.exe`）を指す `areka.lnk` で、`state` が戻るまでの時間 | 50 ミリ秒未満。`Load` と `GetPath` は指す先に触れない | 読む所（`state`）だけに待ちの上限を付け、超えたら読めない扱い（`warn!` とチェックなし）にする。`thread::scope` は終わりを必ず待つので、そのときは独立したスレッドとチャンネルに替える |
-| 11 | areka を短い名前（`PROGRA~1` の形）のパスで起動したときに、登録できるか | できる。`GetPath` は入れた綴りを返す | 失敗するなら、`install` で exe のパスを `canonicalize` し、頭の `\\?\` を外してから資源に入れる |
+| 11 | areka を短い名前（`PROGRA~1` の形）のパスで起動したときに、登録できるか | 測った答え: `GetPath` は長い名前へ直して返すので、そのままでは登録に失敗する（`research.md` 12.3） | `install` で exe のパスを `canonicalize` し、頭の `\\?\UNC\` を `\\` に替え、`\\?\` を外してから資源に入れる。`canonicalize` に失敗したら元のパスを使う |
 
 50 ミリ秒は、開くのが遅れたと感じない上限として置いた仮の値である。
 
 ## 着手前に測り直す所
 
-`popup-menu-shell-look` と `tasktray-minimize` も `menu/` に枠を足す。行番号ではなく名前で探し、次を測ってから始める。数は `bab5b2f` で測った。
+`popup-menu-shell-look` と `tasktray-minimize` も `menu/` に枠を足す。行番号ではなく名前で探し、次を測ってから始める。数は `d206c1c90` で測った。
 
 | 所 | 今 → この spec の後 |
 |---|---|
@@ -406,16 +406,16 @@ M1.9 0.5L5.6 0.5C6.37 0.5 7 1.13 7 1.9L7 5.6C7 6.37 6.37 7 5.6 7L1.9 7C1.13 7 0.
 | `layout_tests.rs` の行と区切り線・項目の数・案内の番号 | `(14, 4)` → `(15, 4)`・18 → 19・「19 案内」→「20 案内」 |
 | `layout_tests.rs` のテスト名 `all_seventeen_frames_make_fourteen_rows_and_four_separators` | 数に合わせて直す |
 | `icons_tests.rs` の `FIXED`・図形の数 2 か所・1 段目の行 | 21 → 22・21 → 22・14 → 15 |
-| `ghost_session_restart_tests.rs`（2 か所）・`ghost_session_switch_tests.rs`（1 か所）の登記の一覧 | `Frame::OsNotification` の次に 1 つ |
+| `body_switch_tests/` の `ghost_session_restart_twice_tests.rs`（2 か所）・`ghost_session_switch_tests.rs`（1 か所）の登記の一覧 | `Frame::OsNotification` の次に 1 つ |
 | `tests/reactor_real_run/menu_look.rs` の `FIRST_LEVEL` | 14 → 15 |
-| `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 22・14 → 15・21 → 22。⑴ に並ぶ項目の名前にも足す |
+| `doc/settings-map.md` の今の項目・1 段目の行・「5 つの出どころ」の⑴ | 21 → 23・14 → 15・21 → 23。表は今 22 行で、「リンクの行き先をコピー」が本文の数に入っていないので、合わせて数える。内訳は「1 段目の 15 行、見出しの下の 7 項目、リンクを右クリックしたメニューの 1 項目」と書く。⑴ に並ぶ項目の名前には、2 つとも足す |
 | 枠の登記の呼び場所 | `menu/mod.rs` の `wire_runtime_menu`。登記の字面を見るテストも、このファイルを読む |
 | 資源を据える場所 | 今は `fn main` の `package::install` の次。最初のゴーストより前であればよい |
-| 本物の結線でメニューの写しを取るテスト | 今は `shell_balloon_switch_session_tests.rs`。どれも `StartMenuLink` を据えていないこと |
+| 本物の結線でメニューの写しを取るテスト | 今は `body_switch_tests/shell_balloon_switch_session_tests.rs`。どれも `StartMenuLink` を据えていないこと |
 
 ## 利用者向けの文
 
-`x.y.z` は、`main` に入る時点で次に出す予定の版にする（`book/AUTHORING.md` 7 節）。
+版の印は、次に出す予定の 0.4.5 にする（`book/AUTHORING.md` 7 節）。`main` に入る前に予定の版が変わったら、印も直す。
 
 **`dist/README.txt`「■ 起動」**（「winget で入れたときは」の行の次）。頭の「この説明書は … 時点」の日付も直す。
 ```text
@@ -434,14 +434,14 @@ The first time, open a new terminal and run "areka". To start it from the Start 
 
 **`README.md`**（winget の行の「（スタートメニューには出ません）」を削り、文を足す）
 ```text
-**【x.y.z から】** 起動した後に、右クリックメニューの「スタートメニューに登録」を選ぶと、次からスタートメニューの「areka」でも起動できます。
+**【0.4.5 から】** 起動した後に、右クリックメニューの「スタートメニューに登録」を選ぶと、次からスタートメニューの「areka」でも起動できます。
 ```
 
 **マニュアル**
 
 | 所 | 直し方 |
 |---|---|
-| `usage-menu.md` の表（「通知を受け取る」の次） | 「スタートメニューに登録」｜**【x.y.z から】** スタートメニューの「areka」から起動できるようにします。もう一度選ぶと外れます。Microsoft Store から入れた areka には出ません |
+| `usage-menu.md` の表（「通知を受け取る」の次） | 「スタートメニューに登録」｜**【0.4.5 から】** スタートメニューの「areka」から起動できるようにします。もう一度選ぶと外れます。Microsoft Store から入れた areka には出ません |
 | `usage-menu.md` の並びの説明 | 「通知を受け取る」の下に「スタートメニューに登録」が並ぶことを、版の印を付けて足す。「「設定…」のすぐ上」と書いた今の文を、0.4.2 からの並びとして合うように直す |
 | `usage-menu.md` の箇条書き | チェックの付く項目と、名前の変わらない項目に足す。チェックは、今動いている areka を指すときだけ付くと書く |
 | `usage.md`「起動する」の表 | zip と winget の行に、登録した後はスタートメニューの「areka」でも起動できると足す |
@@ -460,7 +460,7 @@ zip のフォルダを動かした後に選び直すことは、`install.md` の
 
 ## Performance
 - 登録していない利用者にかかるのは、開くたびのファイル 1 つの在否の確かめだけ。
-- 起動のときに、スレッド 1 本とフォルダの場所の問い合わせが 1 回足される。数ミリ秒と見込む【未計測】。目に付くほど遅ければ、最初にメニューを開くときまで遅らせる。
+- 起動のときに、スレッド 1 本とフォルダの場所の問い合わせが 1 回足される。release ビルドの起動のログでは、ほかの据え付けも入る区間が 18〜93 ミリ秒だった（`verification.md`）。目に付く遅さではないので、最初にメニューを開くときまで遅らせることはしない。
 - 登録済みなら、スレッド 1 本と小さなファイル 1 つの読みが足される。目安は「確かめていない Windows の動き」の 4。
 
 ## 設計の議論で決めたこと

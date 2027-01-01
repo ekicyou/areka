@@ -36,6 +36,7 @@ windows_core::link!("user32.dll" "system" fn OpenClipboard(hwndnewowner : HWND) 
 windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostQuitMessage(nexitcode : i32));
+windows_core::link!("shell32.dll" "system" fn SHGetKnownFolderPath(rfid : *const KNOWNFOLDERID, dwflags : DWORD, htoken : HANDLE, ppszpath : *mut windows_core::PWSTR) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn SetClipboardData(uformat : UINT, hmem : HANDLE) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
@@ -170,6 +171,14 @@ pub const E_ACCESSDENIED: windows_core::HRESULT = windows_core::HRESULT(0x800700
 pub const E_FAIL: windows_core::HRESULT = windows_core::HRESULT(0x80004005_u32 as _);
 pub const E_POINTER: windows_core::HRESULT = windows_core::HRESULT(0x80004003_u32 as _);
 pub type FILEOPENDIALOGOPTIONS = u32;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct FILETIME {
+    pub dwLowDateTime: DWORD,
+    pub dwHighDateTime: DWORD,
+}
+pub const FOLDERID_Programs: windows_core::GUID =
+    windows_core::GUID::from_u128(0xa77f5d77_2e2b_44c3_a6a2_aba601054a51);
 pub const FOS_DONTADDTORECENT: _FILEOPENDIALOGOPTIONS = 33554432;
 pub const FOS_FORCEFILESYSTEM: _FILEOPENDIALOGOPTIONS = 64;
 pub const FOS_PATHMUSTEXIST: _FILEOPENDIALOGOPTIONS = 2048;
@@ -583,6 +592,74 @@ pub struct INotificationVisual_Vtbl {
     ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    IPersist,
+    IPersist_Vtbl,
+    0x0000010c_0000_0000_c000_000000000046
+);
+windows_core::imp::interface_hierarchy!(IPersist, windows_core::IUnknown);
+#[repr(C)]
+pub struct IPersist_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    GetClassID: usize,
+}
+windows_core::imp::define_interface!(
+    IPersistFile,
+    IPersistFile_Vtbl,
+    0x0000010b_0000_0000_c000_000000000046
+);
+impl core::ops::Deref for IPersistFile {
+    type Target = IPersist;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IPersistFile, windows_core::IUnknown, IPersist);
+impl IPersistFile {
+    pub(crate) unsafe fn Load(
+        &self,
+        pszfilename: LPCOLESTR,
+        dwmode: DWORD,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).Load)(
+                windows_core::Interface::as_raw(self),
+                pszfilename,
+                dwmode,
+            )
+        }
+    }
+    pub(crate) unsafe fn Save(
+        &self,
+        pszfilename: Option<LPCOLESTR>,
+        fremember: bool,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).Save)(
+                windows_core::Interface::as_raw(self),
+                pszfilename.unwrap_or(core::mem::zeroed()) as _,
+                fremember.into(),
+            )
+        }
+    }
+}
+#[repr(C)]
+pub struct IPersistFile_Vtbl {
+    pub base__: IPersist_Vtbl,
+    IsDirty: usize,
+    pub Load: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        LPCOLESTR,
+        DWORD,
+    ) -> windows_core::HRESULT,
+    pub Save: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        LPCOLESTR,
+        windows_core::BOOL,
+    ) -> windows_core::HRESULT,
+    SaveCompleted: usize,
+    GetCurFile: usize,
+}
+windows_core::imp::define_interface!(
     IShellItem,
     IShellItem_Vtbl,
     0x43826d1e_e718_42ee_bc55_a1e261c37bfe
@@ -615,6 +692,118 @@ pub struct IShellItem_Vtbl {
     ) -> windows_core::HRESULT,
     GetAttributes: usize,
     Compare: usize,
+}
+windows_core::imp::define_interface!(
+    IShellLinkW,
+    IShellLinkW_Vtbl,
+    0x000214f9_0000_0000_c000_000000000046
+);
+windows_core::imp::interface_hierarchy!(IShellLinkW, windows_core::IUnknown);
+impl IShellLinkW {
+    pub(crate) unsafe fn GetPath(
+        &self,
+        pszfile: windows_core::PWSTR,
+        cch: i32,
+        pfd: Option<*mut WIN32_FIND_DATAW>,
+        fflags: DWORD,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetPath)(
+                windows_core::Interface::as_raw(self),
+                pszfile,
+                cch,
+                pfd.unwrap_or(core::mem::zeroed()) as _,
+                fflags,
+            )
+        }
+    }
+    pub(crate) unsafe fn SetWorkingDirectory<P0>(&self, pszdir: P0) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<windows_core::PCWSTR>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetWorkingDirectory)(
+                windows_core::Interface::as_raw(self),
+                pszdir.param().abi(),
+            )
+        }
+    }
+    pub(crate) unsafe fn GetArguments(
+        &self,
+        pszargs: windows_core::PWSTR,
+        cch: i32,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetArguments)(
+                windows_core::Interface::as_raw(self),
+                pszargs,
+                cch,
+            )
+        }
+    }
+    pub(crate) unsafe fn SetArguments<P0>(&self, pszargs: P0) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<windows_core::PCWSTR>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetArguments)(
+                windows_core::Interface::as_raw(self),
+                pszargs.param().abi(),
+            )
+        }
+    }
+    pub(crate) unsafe fn SetPath<P0>(&self, pszfile: P0) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<windows_core::PCWSTR>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetPath)(
+                windows_core::Interface::as_raw(self),
+                pszfile.param().abi(),
+            )
+        }
+    }
+}
+#[repr(C)]
+pub struct IShellLinkW_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    pub GetPath: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PWSTR,
+        i32,
+        *mut WIN32_FIND_DATAW,
+        DWORD,
+    ) -> windows_core::HRESULT,
+    GetIDList: usize,
+    SetIDList: usize,
+    GetDescription: usize,
+    SetDescription: usize,
+    GetWorkingDirectory: usize,
+    pub SetWorkingDirectory: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PCWSTR,
+    ) -> windows_core::HRESULT,
+    pub GetArguments: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PWSTR,
+        i32,
+    ) -> windows_core::HRESULT,
+    pub SetArguments: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PCWSTR,
+    ) -> windows_core::HRESULT,
+    GetHotkey: usize,
+    SetHotkey: usize,
+    GetShowCmd: usize,
+    SetShowCmd: usize,
+    GetIconLocation: usize,
+    SetIconLocation: usize,
+    SetRelativePath: usize,
+    Resolve: usize,
+    pub SetPath: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PCWSTR,
+    ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_winrt_interface!(
     IUserNotification,
@@ -1114,8 +1303,12 @@ pub struct IWICPalette_Vtbl {
     IsGrayscale: usize,
     HasAlpha: usize,
 }
+pub const KF_FLAG_DONT_VERIFY: KNOWN_FOLDER_FLAG = 16384;
+pub type KNOWNFOLDERID = windows_core::GUID;
+pub type KNOWN_FOLDER_FLAG = i32;
 pub type LONG = i32;
 pub type LPARAM = isize;
+pub type LPCOLESTR = *const u16;
 pub type LPCVOID = *const core::ffi::c_void;
 pub type LPMSG = *mut MSG;
 pub type LPOFNHOOKPROC = Option<
@@ -1397,6 +1590,9 @@ pub const SM_CXICON: i32 = 11;
 pub const SM_CXSMICON: i32 = 49;
 pub const SM_CYICON: i32 = 12;
 pub const SM_CYSMICON: i32 = 50;
+pub const STGM_READ: i32 = 0;
+pub const ShellLink: windows_core::GUID =
+    windows_core::GUID::from_u128(0x00021401_0000_0000_c000_000000000046);
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TPMPARAMS {
@@ -1613,6 +1809,7 @@ impl windows_core::RuntimeType for UserNotificationListenerAccessStatus {
         b"Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus",
     );
 }
+pub type WCHAR = u16;
 pub type WICBitmapDitherType = i32;
 pub const WICBitmapDitherTypeNone: WICBitmapDitherType = 0;
 pub type WICBitmapPaletteType = i32;
@@ -1626,6 +1823,25 @@ pub struct WICRect {
     pub Y: INT,
     pub Width: INT,
     pub Height: INT,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WIN32_FIND_DATAW {
+    pub dwFileAttributes: DWORD,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub nFileSizeHigh: DWORD,
+    pub nFileSizeLow: DWORD,
+    pub dwReserved0: DWORD,
+    pub dwReserved1: DWORD,
+    pub cFileName: [WCHAR; 260],
+    pub cAlternateFileName: [WCHAR; 14],
+}
+impl Default for WIN32_FIND_DATAW {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
 }
 pub const WM_LBUTTONDBLCLK: i32 = 515;
 pub const WM_LBUTTONDOWN: i32 = 513;
