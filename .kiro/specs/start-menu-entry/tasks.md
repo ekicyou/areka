@@ -95,7 +95,7 @@
   - _Requirements: 1.1, 1.2, 1.4, 1.5, 2.5, 5.2, 7.1, 7.2_
 
 - [ ] 5. 利用者向けの説明
-- [ ] 5.1 (P) 説明書・winget の案内・`README.md` に、登録のしかたを載せる
+- [x] 5.1 (P) 説明書・winget の案内・`README.md` に、登録のしかたを載せる
   - 設計の「利用者向けの文」の案を、`dist/README.txt` の「■ 起動」、winget の日本語と英語の `InstallationNotes`、`README.md` の winget の行に入れる。`InstallationNotes` の後ろの文は変えない
   - `dist/README.txt` の頭の日付を直す。`README.md` の文には、`main` に入る時点で次に出す予定の版（0.4.5）の印を付ける
   - 完了の形: 4 つのファイルに登録のしかたが載り、「スタートメニューには出ません」に当たる文が日英とも残っていない。`dist/README.txt` には、フォルダを動かした後の選び直しと、外す前にチェックを外すことも載っている

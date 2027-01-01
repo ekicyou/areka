@@ -58,7 +58,7 @@
 対応する OS は Windows 11 以降（64 ビット版）です。入れ方は次の 3 通りです。
 
 - **zip**: [GitHub Releases](https://github.com/ekicyou/areka/releases) から、パソコンの CPU に合う zip（x64 か arm64）を入手し、展開して `areka.exe` を開きます。手元で組むこともできます（下の「ビルド」）。
-- **winget**: `winget install -e --id Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます（スタートメニューには出ません）。新しい版が winget に載るのは、winget の側の承認の後です。
+- **winget**: `winget install -e --id Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます。**【0.4.5 から】** 起動した後に、右クリックメニューの「スタートメニューに登録」を選ぶと、次からスタートメニューの「areka」でも起動できます。新しい版が winget に載るのは、winget の側の承認の後です。
 - **Microsoft Store** **【ストアでの公開の後】**: `winget install -e --name areka -s msstore` で入れるか、Microsoft Store のアプリで「areka」を検索して入れ、スタートメニューから「areka」を開きます。areka が Microsoft Store で公開された後に使えます。
 
 | | zip | winget | Microsoft Store **【ストアでの公開の後】** |
