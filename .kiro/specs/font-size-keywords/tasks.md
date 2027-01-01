@@ -23,7 +23,7 @@
   - _Dispatch: mechanical — 型・表・直す場所・期待値を設計がすべて示している_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 3.1, 3.4, 3.5, 3.6, 3.7, 4.1, 4.2, 4.3, 4.4, 5.5, 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 3. (P) 台詞の中での働きをテストで固定する
+- [x] 3. (P) 台詞の中での働きをテストで固定する
   - T11: 語で大きさを変えた後にバルーンが切り替わると、次に書く文字の大きさが新しい既定の大きさから計算し直される。
   - T12: 9 語を順に当てても警告が 0 件で、`\f[height,default]` と `\f[default]` のどちらでも既定の大きさに戻る。同じ捕捉の中で `larger` の結果が有限の値にならない台本を当てると、警告がちょうど 1 件になり、大きさは変わらない。
   - 本番のコードは変えない。落ちたらタスク 2 の誤りとして直す。
@@ -49,3 +49,5 @@
 - タスク 2: `areka` クレートのテスト `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` は、x86_64 の `areka-shiori-host.exe` が無いと落ちる。`cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` の後に通る。
 - タスク 2: `areka` クレートの `talk_alloc_tests` のうち 3 本（`a_second_talk_through_shiori_…`・`a_second_balloon_timeout_through_shiori_…`・`a_second_choice_talk_through_shiori_leaves_no_live_bytes`）が、本番のコードを変える前の走りで 1 度落ち、変えた後の走りでは通った。原因は調べていない。本 spec の変更とは関わりが無い（範囲外）。
 - full suite: left to /kiro-complete
+- タスク 3: 警告は同じ種類・キー・値の組ごとに 1 台詞 1 度しか残らない。「警告が出ない」と「出る」を同じ捕捉で確かめるときは、状態を新しく作り直す。
+- タスク 3: GPU の画素を比べる `baked_and_placed_emoji_match_the_direct_draw`（`areka-emo-text`）が 1 度だけ 2 画素の違いで落ち、その後の 3 回の走りでは通った。原因は調べていない。本 spec の変更とは関わりが無い（範囲外）。
