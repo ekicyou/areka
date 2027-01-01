@@ -33,7 +33,7 @@
 
 - 今の 5 形式の再生の動き。例外は無い。`mp3` に symphonia の `id3v1` を足すが、再生の結果は変わらない〔測〕。
 - `meta.*` の葉への接続と、画像のファイルへの書き出し（`sound-canon-tags`）。下の「着地の順」の場合だけ、接続をこの spec の最後のタスクにする。
-- `engine/`・`output/`・`dsp/`。`stream/` は、panic の理由を取り出す処理を共用の関数へ移すだけにする。
+- `engine/`・`output/`・`dsp/`。`stream/` のテストでないコードは、panic の理由を取り出す処理を共用の関数へ移すだけにする。
 
 ### Allowed Dependencies
 
@@ -93,6 +93,8 @@ crates/flele/
 ├── src/
 │   ├── tags.rs               # 公開の read_tags（panic の受け止め）
 │   ├── tags_tests.rs         # read_tags のテスト
+│   ├── stream/
+│   │   └── music_tests.rs    # 足す形式のループ・シーク・壊れたファイルを、読み手のスレッドで確かめるテスト
 │   └── reader/
 │       ├── tags.rs           # symphonia のタグから Tags を作る
 │       ├── tags_tests.rs     # 形式ごとのタグの値のテスト
@@ -108,6 +110,7 @@ crates/flele/
 - `crates/flele/src/reader/mod.rs` — 見分け、`Format`、`read_tags`、`OpenError` の公開、`cfg` の置き換え、共用の `panic_reason`。
 - `crates/flele/src/reader/symphonia.rs` — トラックの選び方、余分、長さ、`seek_rule`、`next_chunk` の終わりの判定、`read_tags`、先頭の `//!` の行。
 - `crates/flele/src/stream/mod.rs` — panic の理由の取り出しを `reader::panic_reason` に替える。動きは同じ。
+- `crates/flele/src/stream/stream_tests.rs` — `music_tests.rs` と共用する道具。
 - `crates/flele/src/reader/mod_tests.rs` — 下の「期待値が変わる今のテスト」。
 - `crates/flele/README.md`・`crates/flele/tests/specimens/README.md` — 「README」と「検体」の節。
 - `deny.toml`・`about.toml` — 増える 3 クレートの MPL-2.0 の許可。
@@ -278,7 +281,7 @@ AIFF の 1〜8 チャンネルと周波数は、今の `check_format` が見る�
 | AIFF | 0 | symphonia の値 |
 
 - **時間の単位**: symphonia は、M4A の時間の単位がヘッダーの周波数と同じときだけ `num_frames` を渡す〔読〕。下の「65,535 Hz を超える AAC」でも働くように、決めた周波数とトラックの時間の単位を比べ、違えば「the time scale is not the sample rate」で断る。長さはトラックの長さから取る。
-- **断片**: `media_info().duration` が 0 なら断片とみなす。索引（`sidx`）の在る物でも 0 だった〔測〕。
+- **断片**: `media_info().duration` が 0 なら断片とみなす。`mvhd` に長さが在っても、トラックの長さが 0 なら `None` にする。索引（`sidx`）の在る物でも 0 だった〔測〕。
 - **`iTunSMPB`**: 生のタグ `com.apple.iTunes:iTunSMPB` を空白で区切り、2〜4 番目を 16 進数で読む。順に、前の余分・後ろの余分・元の長さである。公開されている iTunes の例は `00000840 000001CA 00000000003F31F6` で、3 つの和は 1,024 の倍数になる（出どころは `research.md`）。
 - **合う条件**: 元の長さが 0 でなく、`前の余分 + 元の長さ ≤ ファイルの長さ ≤ 前の余分 + 元の長さ + 後ろの余分`。ffmpeg 6.1.1 は最後の枠の長さを縮めて書き、9.1 は縮めない。どちらでも使えるように、等しいことは求めない。合わなければ、書かれていない扱いにする。余分が残るだけで、曲は鳴る。
 

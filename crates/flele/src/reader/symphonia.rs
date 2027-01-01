@@ -120,9 +120,12 @@ pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
                 "the time scale is not the sample rate",
             ));
         }
-        // 断片に分けた MP4 は、ヘッダーの長さが 0 である。
+        // 断片に分けた MP4 は、ファイルかトラックのヘッダーの長さが 0 である。
         let is_fragmented = format.media_info().duration == Some(Duration::ZERO);
-        length = track.duration.map(Duration::get).filter(|_| !is_fragmented);
+        length = track
+            .duration
+            .map(Duration::get)
+            .filter(|&frames| frames > 0 && !is_fragmented);
         if let Some((before, frames)) = itunes_gap_tag
             .zip(length)
             .and_then(|(value, end)| itunes_gap(&value, end))

@@ -438,6 +438,21 @@ fn a_box_added_to_the_tags_leaves_the_audio_as_it_was() {
 }
 
 #[test]
+fn fragments_with_a_length_only_in_the_movie_header_have_an_unknown_length() {
+    if !AAC {
+        return;
+    }
+    let plain = specimen("fragments.m4a");
+    let mut file = plain.clone();
+    let duration = file.windows(4).position(|kind| kind == b"mvhd").unwrap() + 20;
+    assert_eq!(file[duration..duration + 4], [0; 4]);
+    file[duration..duration + 4].copy_from_slice(&23_552_u32.to_be_bytes());
+    let (_dir, reader) = open_bytes(&file);
+    assert_eq!(reader.unwrap().info().length, None);
+    assert!(first_frames("edited", &file, 44_100, 2) == first_frames("plain", &plain, 44_100, 2));
+}
+
+#[test]
 fn every_format_gives_its_length_and_the_synthesised_tones() {
     // `skip` は、エンコーダーが前に足した余分。
     for (enabled, name, rate, length, frames, skip, tone) in [

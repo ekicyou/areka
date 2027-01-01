@@ -188,6 +188,7 @@
 
 ## Implementation Notes
 
+- 全体の検証: 断片に分けた M4A で、`mvhd` に長さが在り `mdhd` が 0 のものは、長さが 0 と出て鳴らなかった。0 の長さは「分からない」にし、テストを足した
 - full suite: left to /kiro-complete
 - 4.4・4.5: `sound-canon-tags` は `main` に未着地なので、コードを変えずに終えた（`research.md` 20 節）。`/kiro-complete` の前に `main` をもう一度見て、先に着地していたらつなぎをやり直す
 - 2.2: 65,535 Hz を超える AAC の M4A は、ヘッダーの周波数の欄に半分の値が入り、symphonia は `num_frames` を渡さない。周波数は `mp4_aac_rate` が決める。設計の「開く処理」もこの形に直した
