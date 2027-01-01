@@ -7,8 +7,12 @@
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::name::Name;
+use log_capture_kit::CapturedEvent;
 
 use super::*;
+
+#[path = "keyframe_motion_quiet_tests.rs"]
+mod quiet;
 
 /// `drift`・`fade`・`trim`・`breath` は終わらずに変わり続ける。`pause` は 1 秒待ち、1 秒の動きを 1 秒空けて
 /// 2 回見せて止まる。`hop` は 2 秒ごとに跳ぶ。
@@ -115,11 +119,21 @@ impl Desktop {
         owners
     }
 
-    /// 始まりから `ms` ミリ秒のフレームを、全部の席で画面まで回して数える。
-    fn count(&mut self, ms: u32) -> Counted {
+    /// 次のフレームの時刻を、始まりから `ms` ミリ秒にする。
+    fn set_time(&mut self, ms: u32) {
         let now = self.start + TimeSpan::from_millis(ms);
         self.world.insert_resource(FrameTime(now));
         self.world.resource_mut::<FrameCount>().0 += 1;
+    }
+
+    /// 始まりから `ms` ミリ秒のフレームを、全部の席で画面まで回して数える。
+    fn count(&mut self, ms: u32) -> Counted {
+        self.traced(ms).0
+    }
+
+    /// [`Self::count`] と、そのフレームの全部の記録。
+    fn traced(&mut self, ms: u32) -> (Counted, Vec<CapturedEvent>) {
+        self.set_time(ms);
         let ((), shown) = capture(|| frame_system(&mut self.world));
         let owners = self.owners();
         for (label, owner) in &owners {
@@ -144,7 +158,9 @@ impl Desktop {
             .map(|e| e.field("target_id").expect("対象").to_owned())
             .collect();
         planned.sort();
-        Counted { drawn, planned }
+        let mut events = shown;
+        events.extend(painted);
+        (Counted { drawn, planned }, events)
     }
 }
 
