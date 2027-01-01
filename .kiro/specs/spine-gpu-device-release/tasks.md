@@ -20,7 +20,7 @@
   - _Dispatch: standard — 一覧の漏れの判断と、使い捨ての計測の組み立てが要る_
   - _Requirements: 3.1, 3.2, 3.4_
 
-- [ ] 2.2 クレートごとの最大のスレッドの数とメモリを測る（M6 の前）
+- [x] 2.2 クレートごとの最大のスレッドの数とメモリを測る（M6 の前）
   - `areka-session` と本体のテストを 1 回ずつ走らせ、テストのプロセスの最大のスレッドの数と最大のプライベートメモリを採る。本体は設計が挙げる 3 組を外す。
   - 走りの前にビルドを済ませ、ほかのビルドが走っていない時に測る。1 回が 10 分を超えるなら、モジュールの名前で組に分ける。
   - 採取のスクリプトは作業場の `target\` の下に置き、直しの後の計測でも同じ物を使う。中身は記録に写す。
@@ -115,3 +115,4 @@
 
 - 1: `d206c1c90` から `c2eb114ce` まで（3 コミット。PR#943・#944・#945）を、設計が名指すファイルと関数に突き合わせた。型や関数の形・処理の順・要件に響くずれは無い。件数のずれが 1 つ在る。`actor_choice_marker_tests.rs` の `Scene` を使う子のテストのファイルが 2 つ増えた（`actor_anchor_marker_tests.rs`・`actor_anchor_marker_pixels_tests.rs`）。`Scene` の欄の順を直せば、2 つにも効く。`research.md` の 4 章の表を直した。
 - 2.1: 6 か所とも片付けの後に装置が残り（9・9・24・9・16・9）、ループを 1 回回すと 1 に戻る。ほかの持ち主は無い。`LapRig` を使うファイルは `research.md` の表のほかに 2 つ在る（`shell_balloon_switch_composite_tests.rs`・`shared_shell_boot_tests.rs`）。同じ支えなので 4.1 の直しで効く。数え方は `verification/device-refs.md` に在る。
+- 2.2: 前の値は `areka`（3 組を外す）474・2,873.6 MB、`areka-session` の `ghost_` 402・3,563.2 MB、残り 694・4,596.2 MB。並走は `--test-threads=4`（利用者の環境変数と同じ）。ほかの作業場のビルドが続く中で測ったので、揺れの幅は分からない。`areka` の `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` は `target\x86_64-pc-windows-msvc\debug\areka-shiori-host.exe` が無くて失敗した。7.1 の前に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` で建て、前との違いとして記録に書く。
