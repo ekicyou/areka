@@ -176,3 +176,4 @@
 - 4.4: `warn_cursor_fallback`・`cursor_fallbacks`・`CursorFallback` は `warn_marker_fallback`・`marker_fallbacks`・`MarkerFallback` に替わった。6.3 で、`doc/ukadoc-coverage/ledger/assets.toml` の `cursor.blendmethod` の備考（1106 行の辺り）と、まだ着手していない `text-align-shadow-canon` の design・research・tasks・design-validation に残る古い名前も直す。
 - 5: 場面をまたぐ通しのテストで、製品コードの食い違いは見つからなかった。4.3 で残した「押した次の描画で変わる」は `balloon_gpu_hit_tests.rs` の `a_left_press_repaints_the_same_destination_in_every_scope_on_the_next_present` が窓なしで見る。
 - 6.2: `claudia_vertical` は、頭の上に出す横書きのバルーンで、縦書きではない。実機の確かめは、`claudia` に `writing_mode,vertical_rl` を足した写し `claudia-tategaki` を加えて 6 通りで行う。
+- 完了時の棚卸: その場で解決 0 件（未対応の指摘は無い）。申し送り 2 件（4.1 の揺れ → `areka-test-parallel-flakes` の件 14、`dispatch_selection` の引数と 3 つの状態 → `balloon-link-hover`）。起票 0 件。
